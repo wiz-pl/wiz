@@ -146,7 +146,7 @@ def Scry.AnalysisRun.runInputDigest (p : Scry.Project) (pack : Scry.RulePack) : 
 committed. The rows are the same `QuireFindings` rows the index holds; the store basename
 is the one `cacheFindings` wrote. -/
 def Scry.AnalysisRun.saveAnalysisRun (cache : Scry.CacheOpts) (id : String) (digest : String)
-    (gen : U64) (status : Nat) (rep : Scry.ProjectReport) : EIO Scry.AnalysisRun.RunManifest := do
+    (gen : U64) (status : Nat) (rep : Scry.ProjectReport) : Sys.EIO Scry.AnalysisRun.RunManifest := do
   Scry.mkdirp cache.dir;
   let rows := Scry.QuireFindings.fiDedupe (Scry.rowsOfReport rep);
   let keys := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
@@ -164,7 +164,7 @@ def Scry.AnalysisRun.saveAnalysisRun (cache : Scry.CacheOpts) (id : String) (dig
     (Scry.AnalysisRun.runBaseName (Scry.findingsCachePath cache id)) gen (List.length rows) fp
     reportName humanName sarifName status;
   step4 ← Scry.cacheWriteAtomic (Scry.AnalysisRun.runManifestPath cache id) (Scry.AnalysisRun.runManifestText m);
-  EIO.pure m
+  Sys.EIO.pure m
 
 /-- A manifest plus the projections it names, read back together. -/
 structure Scry.AnalysisRun.RunLoaded where
@@ -178,29 +178,29 @@ the persisted JSON, human and SARIF projections. A missing manifest is `cold`; a
 generation the store does not hold, or whose rows disagree with the manifest, is
 `stale`/`corrupt`. -/
 def Scry.AnalysisRun.loadRunAt (manifestPath : String) :
-    EIO (Except String Scry.AnalysisRun.RunLoaded) := do
-  there ← EIO.lift (FS.exists manifestPath);
+    Sys.EIO (Except String Scry.AnalysisRun.RunLoaded) := do
+  there ← Sys.EIO.lift (Sys.FS.exists manifestPath);
   match there with
-  | .false => EIO.pure (.error "cold")
+  | .false => Sys.EIO.pure (.error "cold")
   | .true => do
-    text ← FS.readFile manifestPath;
+    text ← Sys.FS.readFile manifestPath;
     match Scry.AnalysisRun.runManifestOfText text with
-    | .error e => EIO.pure (.error e)
+    | .error e => Sys.EIO.pure (.error e)
     | .ok m => do
       let dir := Scry.AnalysisRun.runParentDir manifestPath;
-      let store := Path.join dir m.store;
+      let store := Sys.Path.join dir m.store;
       loaded ← Scry.QuireFindings.fiLoadRun store m.generation;
       match loaded with
-      | .error e => EIO.pure (.error e)
+      | .error e => Sys.EIO.pure (.error e)
       | .ok (keys, count, fp) =>
         match Bool.and (Nat.beq count m.rows) (UIntN.beq fp m.fingerprint) with
-        | .false => EIO.pure (.error "stale")
+        | .false => Sys.EIO.pure (.error "stale")
         | .true => do
-          report ← FS.readFile (Path.join dir m.report);
-          human ← FS.readFile (Path.join dir m.human);
-          sarif ← FS.readFile (Path.join dir m.sarif);
-          EIO.pure (.ok (Scry.AnalysisRun.RunLoaded.mk m report human sarif))
+          report ← Sys.FS.readFile (Sys.Path.join dir m.report);
+          human ← Sys.FS.readFile (Sys.Path.join dir m.human);
+          sarif ← Sys.FS.readFile (Sys.Path.join dir m.sarif);
+          Sys.EIO.pure (.ok (Scry.AnalysisRun.RunLoaded.mk m report human sarif))
 
 def Scry.AnalysisRun.loadRun (cache : Scry.CacheOpts) (id : String) :
-    EIO (Except String Scry.AnalysisRun.RunLoaded) :=
+    Sys.EIO (Except String Scry.AnalysisRun.RunLoaded) :=
   Scry.AnalysisRun.loadRunAt (Scry.AnalysisRun.runManifestPath cache id)

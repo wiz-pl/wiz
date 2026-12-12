@@ -4,8 +4,8 @@ import Sys
 
 Serial ports and pseudo-terminals (sys-bytes): termios through `serial.c`.
 
-A port is an `Fd` (lib/Sys): `Serial.open` opens and configures one, and every `Fd`
-operation works on it (`Fd.write`, `Fd.readWithin`, `Fd.readExactlyWithin`, …).
+A port is an `Sys.Fd` (lib/Sys): `Serial.open` opens and configures one, and every `Sys.Fd`
+operation works on it (`Sys.Fd.write`, `Sys.Fd.readWithin`, `Sys.Fd.readExactlyWithin`, …).
 Configuration is always raw: bytes go through untouched (no echo, no line editing,
 no CR/LF translation, no signals), and a read waits for at least one byte; time
 limits are the `…Within` reads'.
@@ -19,8 +19,8 @@ machine the device is plugged into.
 ```
 import Serial
 
-def main : IO Unit := EIO.toIO (Serial.withPort "/dev/ttyUSB1" (Serial.SerialConfig.raw8N1 .b115200)
-  (fun f => Fd.writeUtf8 f "hello"))
+def main : IO Unit := Sys.EIO.toIO (Serial.withPort "/dev/ttyUSB1" (Serial.SerialConfig.raw8N1 .b115200)
+  (fun f => Sys.Fd.writeUtf8 f "hello"))
 ```
 -/
 
@@ -163,7 +163,7 @@ def Serial.SerialSettings.matches (s : Serial.SerialSettings) (c : Serial.Serial
 
 /-- A native result with bit 63 for an error: the value, or the error's message
 (`Sys.message`) for the operation `what`. -/
-def Serial.checkHigh (what : String) (x : IO Nat) : EIO Nat :=
+def Serial.checkHigh (what : String) (x : IO Nat) : Sys.EIO Nat :=
   IO.bind x (fun n => IO.pure (match Nat.lt n 0x8000000000000000 with
     | .true => .ok n
     | .false => .error (Sys.message what (Nat.sub n 0x8000000000000000))))
@@ -171,19 +171,19 @@ def Serial.checkHigh (what : String) (x : IO Nat) : EIO Nat :=
 /-- Set a terminal to raw mode with this configuration. The settings are read back: an
 error if the device did not keep them (a pseudo-terminal is always 8 data bits without
 parity). -/
-def Serial.configure (f : Fd) (c : Serial.SerialConfig) : EIO Unit := do
-  e ← EIO.lift (Fd.withRaw f (fun n => Serial.configureRaw n (Serial.Baud.toIndex c.baud) (Serial.DataBits.toNat c.dataBits)
+def Serial.configure (f : Sys.Fd) (c : Serial.SerialConfig) : Sys.EIO Unit := do
+  e ← Sys.EIO.lift (Sys.Fd.withRaw f (fun n => Serial.configureRaw n (Serial.Baud.toIndex c.baud) (Serial.DataBits.toNat c.dataBits)
     (Serial.Parity.toNat c.parity) (Serial.StopBits.toNat c.stopBits) (Serial.FlowControl.toNat c.flow)));
   match Nat.beq e 100002 with
-  | .true => EIO.fail "configure terminal: the device did not keep these settings (a pseudo-terminal is always 8 data bits without parity)"
+  | .true => Sys.EIO.fail "configure terminal: the device did not keep these settings (a pseudo-terminal is always 8 data bits without parity)"
   | .false => IO.pure (Sys.status "configure terminal" e)
 /-- What a terminal is set to now. -/
-def Serial.settings (f : Fd) : EIO Serial.SerialSettings := do
-  s ← Serial.checkHigh "terminal settings" (Fd.withRaw f Serial.getRaw);
-  EIO.pure (Serial.SerialSettings.ofNat s)
+def Serial.settings (f : Sys.Fd) : Sys.EIO Serial.SerialSettings := do
+  s ← Serial.checkHigh "terminal settings" (Sys.Fd.withRaw f Serial.getRaw);
+  Sys.EIO.pure (Serial.SerialSettings.ofNat s)
 /-- Is the descriptor a terminal? -/
-def Serial.isTty (f : Fd) : IO Bool :=
-  IO.bind (Fd.withRaw f Serial.isTtyRaw) (fun r => IO.pure (Nat.beq r 1))
+def Serial.isTty (f : Sys.Fd) : IO Bool :=
+  IO.bind (Sys.Fd.withRaw f Serial.isTtyRaw) (fun r => IO.pure (Nat.beq r 1))
 
 /-- A terminal's queues, for `Serial.discard`. -/
 inductive Serial.Queue where
@@ -193,11 +193,11 @@ inductive Serial.Queue where
   | output
   | both
 /-- Throw away what is waiting in a queue (`tcflush`). -/
-def Serial.discard (f : Fd) (q : Serial.Queue) : EIO Unit := do
-  Sys.lift "flush terminal" (Fd.withRaw f (fun n => Serial.flushRaw n (match q with | .input => 0 | .output => 1 | .both => 2)))
+def Serial.discard (f : Sys.Fd) (q : Serial.Queue) : Sys.EIO Unit := do
+  Sys.lift "flush terminal" (Sys.Fd.withRaw f (fun n => Serial.flushRaw n (match q with | .input => 0 | .output => 1 | .both => 2)))
 /-- Wait until everything written has gone out on the line (`tcdrain`). -/
-def Serial.drain (f : Fd) : EIO Unit := do
-  Sys.lift "drain terminal" (Fd.withRaw f Serial.drainRaw)
+def Serial.drain (f : Sys.Fd) : Sys.EIO Unit := do
+  Sys.lift "drain terminal" (Sys.Fd.withRaw f Serial.drainRaw)
 
 /-- Open a serial port (or any terminal) for reading and writing, configure it, and throw
 away whatever was waiting in its queues. It does not become the controlling
@@ -206,16 +206,16 @@ terminal, and opening does not wait for a carrier.
 ```
 f ← Serial.open "/dev/ttyUSB1" (Serial.SerialConfig.raw8N1 .b115200);
 ``` -/
-def Serial.open (path : String) (c : Serial.SerialConfig) : EIO Fd := do
-  f ← Fd.open path .readWrite OpenFlags.device;
+def Serial.open (path : String) (c : Serial.SerialConfig) : Sys.EIO Sys.Fd := do
+  f ← Sys.Fd.open path .readWrite Sys.OpenFlags.device;
   Serial.configure f c;
   Serial.discard f .both;
-  EIO.pure f
+  Sys.EIO.pure f
 /-- Open a port, run `body` on it, close it (also when `body` fails). -/
-def Serial.withPort {A : Type} (path : String) (c : Serial.SerialConfig) (body : Fd → EIO A) : EIO A := do
+def Serial.withPort {A : Type} (path : String) (c : Serial.SerialConfig) (body : Sys.Fd → Sys.EIO A) : Sys.EIO A := do
   f ← Serial.open path c;
-  r ← EIO.lift (body f);
-  Fd.close f;
+  r ← Sys.EIO.lift (body f);
+  Sys.Fd.close f;
   IO.pure r
 
 /-- A pseudo-terminal: `controller` is the side a program plays the device on, `path`
@@ -224,12 +224,12 @@ port. The terminal side starts in the usual cooked mode: configure it (or the
 controller) with `Serial.configure` before sending binary data. When nothing has the
 terminal side open any more, reading the controller gives the end of the file. -/
 structure Serial.Pty where
-  controller : Fd
+  controller : Sys.Fd
   path : String
 /-- Make a new pseudo-terminal (`posix_openpt`). -/
-def Serial.Pty.open : EIO Serial.Pty := do
+def Serial.Pty.open : Sys.EIO Serial.Pty := do
   m ← Serial.checkHigh "posix_openpt" Serial.Pty.openRaw;
-  f ← EIO.lift (Fd.adopt m);
-  EIO.lift (Fd.markPtyController f);
-  p ← EIO.lift (Serial.Pty.nameRaw m);
-  EIO.pure (Serial.Pty.mk f p)
+  f ← Sys.EIO.lift (Sys.Fd.adopt m);
+  Sys.EIO.lift (Sys.Fd.markPtyController f);
+  p ← Sys.EIO.lift (Serial.Pty.nameRaw m);
+  Sys.EIO.pure (Serial.Pty.mk f p)

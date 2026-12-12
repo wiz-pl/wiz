@@ -10,24 +10,24 @@ import Scry.Fuzz
 -- grammar, not of a fuzz campaign: a parse error is data (the front end recovers),
 -- and a span says where the parser was, not that the program is safe.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
-def checkNat (label : String) (got want : Nat) : EIO Unit :=
-  EIO.lift (match Nat.beq got want with
+def checkNat (label : String) (got want : Nat) : Sys.EIO Unit :=
+  Sys.EIO.lift (match Nat.beq got want with
     | .true => IO.println (label ++ ": " ++ Nat.repr got)
     | .false => IO.bind
         (IO.println (label ++ ": got " ++ Nat.repr got ++ ", want " ++ Nat.repr want))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 def isEmpty (o : Option Scry.Fuzz.FuzzSpan) : Bool := match o with
   | .none => .true
   | .some _ => .false
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   p ← Scry.Fuzz.parseFile "fixtures/broken.c";
   let x := p.input;
   checkNat "broken: bytes" x.bytes 34;

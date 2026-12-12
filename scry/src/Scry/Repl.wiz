@@ -57,30 +57,30 @@ def Scry.Repl.legacyFindingsPath : String := ".scry-repl/findings.json"
 def Scry.Repl.configPath : String := ".scry-repl/config.json"
 def Scry.Repl.diffPath : String := ".scry-repl/diff.json"
 
-def Scry.Repl.ioOr {A : Type} (what : String) (d : A) (x : EIO A) : IO A :=
+def Scry.Repl.ioOr {A : Type} (what : String) (d : A) (x : Sys.EIO A) : IO A :=
   IO.bind x (fun r => match r with
     | .ok a => IO.pure a
     | .error e => IO.bind (IO.println (what ++ ": " ++ e)) (fun _ => IO.pure d))
 
 partial def Scry.Repl.ensureDir (p : String) : IO Unit := do
-  ok ← FS.exists p;
+  ok ← Sys.FS.exists p;
   match ok with
   | .true => IO.pure ()
-  | .false => Scry.Repl.ioOr p () (FS.createDir p)
+  | .false => Scry.Repl.ioOr p () (Sys.FS.createDir p)
 
 def Scry.Repl.pjoin (a b : String) : String := String.append a (String.append "/" b)
 
-def Scry.Repl.optEIO {A : Type} (what : String) (x : EIO A) : IO (Option A) :=
-  Scry.Repl.ioOr what .none (EIO.bind x (fun a => EIO.pure (.some a)))
+def Scry.Repl.optEIO {A : Type} (what : String) (x : Sys.EIO A) : IO (Option A) :=
+  Scry.Repl.ioOr what .none (Sys.EIO.bind x (fun a => Sys.EIO.pure (.some a)))
 
 def Scry.Repl.write (p text : String) : IO Unit :=
-  Scry.Repl.ioOr p () (FS.writeFile p text)
+  Scry.Repl.ioOr p () (Sys.FS.writeFile p text)
 
 def Scry.Repl.readOpt (p : String) : IO (Option String) := do
-  ok ← FS.exists p;
+  ok ← Sys.FS.exists p;
   match ok with
   | .false => IO.pure .none
-  | .true => Scry.Repl.ioOr p .none (EIO.bind (FS.readFile p) (fun t => EIO.pure (.some t)))
+  | .true => Scry.Repl.ioOr p .none (Sys.EIO.bind (Sys.FS.readFile p) (fun t => Sys.EIO.pure (.some t)))
 
 def Scry.Repl.readJsonOpt (p : String) : IO (Option Json) := do
   t ← Scry.Repl.readOpt p;
@@ -156,7 +156,7 @@ def Scry.Repl.loadOne (i : Nat) (path : String) : IO (Option Scry.Repl.Unit) := 
   -- The cache directory must exist before the first `write`: `saveUnits` creates it
   -- afterwards, which used to lose the cst of the first `load` in a fresh checkout.
   Scry.Repl.ensureDir Scry.Repl.dir;
-  text ← Scry.Repl.ioOr path "" (FS.readFile path);
+  text ← Scry.Repl.ioOr path "" (Sys.FS.readFile path);
   match String.isEmpty text with
   | .true => IO.pure .none
   | .false => do
@@ -164,7 +164,7 @@ def Scry.Repl.loadOne (i : Nat) (path : String) : IO (Option Scry.Repl.Unit) := 
     match st with
     | .none => IO.pure .none
     | .some st => do
-      cst ← Scry.Repl.optEIO path (EIO.lift (Scry.Native.toCstStore path st));
+      cst ← Scry.Repl.optEIO path (Sys.EIO.lift (Scry.Native.toCstStore path st));
       match cst with
       | .none => IO.pure .none
       | .some cst => do
@@ -190,7 +190,7 @@ partial def Scry.Repl.cFilesGo (dir : String) (acc : List String) : List String 
   | .nil => IO.pure (Scry.Repl.sortStrings acc)
   | .cons e rest => do
     let p := String.append dir (String.append "/" e);
-    isD ← FS.isDir p;
+    isD ← Sys.FS.isDir p;
     match isD with
     | .true => match String.startsWith e "." with
       | .true => Scry.Repl.cFilesGo dir acc rest
@@ -202,7 +202,7 @@ partial def Scry.Repl.cFilesGo (dir : String) (acc : List String) : List String 
       | .false => Scry.Repl.cFilesGo dir acc rest
 
 def Scry.Repl.cFiles (dir : String) : IO (List String) := do
-  entries ← Scry.Repl.ioOr dir (.nil : List String) (FS.listDir dir);
+  entries ← Scry.Repl.ioOr dir (.nil : List String) (Sys.FS.listDir dir);
   Scry.Repl.cFilesGo dir .nil entries
 end
 
@@ -230,11 +230,11 @@ def Scry.Repl.loadDir (dir : String) : IO Unit := do
 
 /-- `load "file.c"`: parse a C file once and make it the session's unit. -/
 def Scry.Repl.load (path : String) : IO Unit := do
-  isD ← FS.isDir path;
+  isD ← Sys.FS.isDir path;
   match isD with
   | .true => Scry.Repl.loadDir path
   | .false => do
-    there ← FS.exists path;
+    there ← Sys.FS.exists path;
     match there with
     | .false => IO.println ("load: no such file: " ++ path)
     | .true => do
@@ -536,11 +536,11 @@ def Scry.Repl.migrateRecord (r : Scry.WfRecord) : IO Scry.WfRecord := do
   match String.eq r.artifacts want with
   | .true => IO.pure r
   | .false => do
-    old ← FS.exists r.artifacts;
-    fresh ← FS.exists want;
+    old ← Sys.FS.exists r.artifacts;
+    fresh ← Sys.FS.exists want;
     match old, fresh with
     | .true, .false =>
-      Scry.Repl.ioOr ("findings migrate " ++ r.id) () (FS.rename r.artifacts want)
+      Scry.Repl.ioOr ("findings migrate " ++ r.id) () (Sys.FS.rename r.artifacts want)
     | _, _ => IO.pure ();
     IO.pure { r with artifacts := want }
 
@@ -556,11 +556,11 @@ batch, moving each record's evidence to `.scry-repl/<id>` (P4's body rule). The 
 is left in place as the inspectable export. -/
 def Scry.Repl.migrateStore : IO Unit := do
   let there := Scry.Repl.findingsPath;
-  haveNew ← FS.exists there;
+  haveNew ← Sys.FS.exists there;
   match haveNew with
   | .true => IO.pure ()
   | .false => do
-    haveOld ← FS.exists Scry.Repl.legacyFindingsPath;
+    haveOld ← Sys.FS.exists Scry.Repl.legacyFindingsPath;
     match haveOld with
     | .false => IO.pure ()
     | .true => do
@@ -581,7 +581,7 @@ def Scry.Repl.saveStore (st : Scry.WfStore) : IO Unit := do
 def Scry.Repl.findingsStore : IO Scry.WfStore := do
   Scry.Repl.migrateStore;
   Scry.Repl.ioOr "findings" Scry.wfEmptyStore
-    (EIO.bind (Scry.wfLoadDb Scry.Repl.findingsPath) (fun l => EIO.pure l.store))
+    (Sys.EIO.bind (Scry.wfLoadDb Scry.Repl.findingsPath) (fun l => Sys.EIO.pure l.store))
 
 /-- Run the taint pipeline Optic.over every loaded unit (from the cached CST, never re-parsing
 the C), record the findings in the workflow store, and return the finding count. -/
@@ -595,7 +595,7 @@ def Scry.Repl.taintWith (rules : Option String) : IO Nat := do
        ("counts", Json.mkObj [("findings", Json.ofNat 0)])]);
     IO.pure 0
   | _ => do
-    now ← IO.bind Clock.wall (fun d => IO.pure d.ns);
+    now ← IO.bind Sys.Clock.wall (fun d => IO.pure d.ns);
     st0 ← Scry.Repl.findingsStore;
     pair ← Scry.Repl.runTaintUnits rules st0 now us;
     let rus := pair.1;
@@ -727,7 +727,7 @@ def Scry.Repl.triage (id : String) (state : String) : IO Unit := do
   | .some r => match Scry.WfState.parse state with
     | .none => IO.println ("triage: unknown state \"" ++ state ++ "\"")
     | .some to => do
-      now ← IO.bind Clock.wall (fun d => IO.pure d.ns);
+      now ← IO.bind Sys.Clock.wall (fun d => IO.pure d.ns);
       match Scry.wfTriage r to "scry repl" "" now with
       | .error e => IO.println ("triage: " ++ e)
       | .ok r' => do
@@ -754,7 +754,7 @@ def Scry.Repl.repro (id : String) : IO Nat := do
   match Scry.wfFind st id with
   | .none => do IO.println ("repro: no such finding: " ++ id); IO.pure 1
   | .some r => do
-    ok ← FS.exists r.source;
+    ok ← Sys.FS.exists r.source;
     match ok with
     | .false => do IO.println ("repro: source not found: " ++ r.source); IO.pure 1
     | .true => do
@@ -764,7 +764,7 @@ def Scry.Repl.repro (id : String) : IO Nat := do
       res ← Scry.Repl.ioOr "repro" (Scry.ReproResult.mk "compile-failed" "none" .false
           .false .false .false "exited" 127 0 .false Json.mkNull "" .nil)
           (Scry.reproRun cfg r.source r.artifacts "repro");
-      now ← IO.bind Clock.wall (fun d => IO.pure d.ns);
+      now ← IO.bind Sys.Clock.wall (fun d => IO.pure d.ns);
       Scry.Repl.saveStore (Scry.wfUpsert st (Scry.Repl.withDynamic now r));
       Scry.Repl.emitRepro r.id res;
       IO.pure (match String.eq res.status "ran" with | .true => 0 | .false => 1)
@@ -772,7 +772,7 @@ def Scry.Repl.repro (id : String) : IO Nat := do
 -- ## Diff-aware findings
 
 def Scry.Repl.gitDiff (base source : String) : IO (List Scry.Diff.DiffFile) := do
-  out ← Scry.wfTryOutput "git" ["diff", "-U0", "--no-color", "-M", base, "--", source] "" SpawnOptions.default;
+  out ← Scry.wfTryOutput "git" ["diff", "-U0", "--no-color", "-M", base, "--", source] "" Sys.SpawnOptions.default;
   match out with
   | .none => do
     IO.println "diff: git not found";

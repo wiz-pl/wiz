@@ -14,21 +14,21 @@ import Scry.Repl
 -- through the REPL, reads the store with the workflow loader, repairs a body that
 -- disagrees with its row, and exports the `scry-workflow-store/1` document.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 def stateOf (st : Scry.WfStore) (id : String) : String :=
   match Scry.wfFind st id with
   | .some r => Scry.WfState.show r.state
   | .none => "<missing>"
 
-def run : EIO Unit := do
-  here ← FS.currentDir;
-  tmp ← FS.createTempDir;
-  step ← FS.setCurrentDir tmp;
+def run : Sys.EIO Unit := do
+  here ← Sys.FS.currentDir;
+  tmp ← Sys.FS.createTempDir;
+  step ← Sys.FS.setCurrentDir tmp;
   let id := "f_0000000000000011";
   let oldArt := Scry.Repl.pjoin (Scry.Repl.pjoin Scry.Repl.dir "artifacts") id;
   let newArt := Scry.Repl.pjoin Scry.Repl.dir id;
@@ -40,14 +40,14 @@ def run : EIO Unit := do
   stepd ← Scry.wfEnsureDir oldArt;
   stepw ← Scry.wfWriteBundle r;
   stepm ← Scry.wfEnsureDir Scry.Repl.dir;
-  FS.writeFile Scry.Repl.legacyFindingsPath
+  Sys.FS.writeFile Scry.Repl.legacyFindingsPath
     (Scry.wfStoreText (Scry.WfStore.mk [r]));
 
   -- 1. First use migrates the legacy JSON in one batch and moves the evidence.
-  st ← EIO.lift Scry.Repl.findingsStore;
-  quireThere ← EIO.lift (FS.exists Scry.Repl.findingsPath);
-  bodyThere ← EIO.lift (FS.exists (Scry.Repl.pjoin newArt "finding.json"));
-  oldThere ← EIO.lift (FS.exists oldArt);
+  st ← Sys.EIO.lift Scry.Repl.findingsStore;
+  quireThere ← Sys.EIO.lift (Sys.FS.exists Scry.Repl.findingsPath);
+  bodyThere ← Sys.EIO.lift (Sys.FS.exists (Scry.Repl.pjoin newArt "finding.json"));
+  oldThere ← Sys.EIO.lift (Sys.FS.exists oldArt);
   check "repl store: the Quire store exists" quireThere;
   check "repl store: the body is under <store dir>/<id>" bodyThere;
   check "repl store: the old artifacts directory moved" (Bool.not oldThere);
@@ -56,7 +56,7 @@ def run : EIO Unit := do
       (String.eq (stateOf st id) "new"));
 
   -- 2. A REPL triage writes the Quire store, and the workflow loader sees it.
-  EIO.lift (Scry.Repl.triage id "confirmed");
+  Sys.EIO.lift (Scry.Repl.triage id "confirmed");
   loaded ← Scry.wfLoadDb Scry.Repl.findingsPath;
   check "repl store: the workflow loader sees the triage"
     (String.eq (stateOf loaded.store id) "confirmed");
@@ -78,7 +78,7 @@ def run : EIO Unit := do
   -- 4. The JSON export is the same store rendered as scry-workflow-store/1.
   n ← Scry.findingsCmd ["export", "--format=findings-json", "--db",
     Scry.Repl.findingsPath, "--out", "export.json"];
-  text ← FS.readFile "export.json";
+  text ← Sys.FS.readFile "export.json";
   match Scry.wfStoreOfText text with
   | .error e => check (String.append "repl store: export parses: " e) .false
   | .ok x => do
@@ -86,8 +86,8 @@ def run : EIO Unit := do
     check "repl store: the export carries the triage"
       (String.eq (stateOf x id) "confirmed");
 
-  FS.setCurrentDir here;
-  FS.removeAll tmp;
-  EIO.lift (IO.println "repl store: all checks passed")
+  Sys.FS.setCurrentDir here;
+  Sys.FS.removeAll tmp;
+  Sys.EIO.lift (IO.println "repl store: all checks passed")
 
-def main : IO Unit := EIO.toIO run
+def main : IO Unit := Sys.EIO.toIO run

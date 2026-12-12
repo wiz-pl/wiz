@@ -19,11 +19,11 @@ infixr:66 " :> " => List.cons
 
 -- ## Small things
 
-def Tower.Basic.say (s : String) : EIO Unit := EIO.lift (IO.println s)
-def Tower.Basic.sayAll : List String → EIO Unit
-  | .nil => EIO.pure ()
-  | .cons s rest => EIO.bind (Tower.Basic.say s) (fun u => Tower.Basic.sayAll rest)
-def Tower.Basic.note (s : String) : EIO Unit := EIO.lift (IO.ePrintln ("tower: " & s))
+def Tower.Basic.say (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
+def Tower.Basic.sayAll : List String → Sys.EIO Unit
+  | .nil => Sys.EIO.pure ()
+  | .cons s rest => Sys.EIO.bind (Tower.Basic.say s) (fun u => Tower.Basic.sayAll rest)
+def Tower.Basic.note (s : String) : Sys.EIO Unit := Sys.EIO.lift (Sys.IO.ePrintln ("tower: " & s))
 def Tower.Basic.optEq : Option String → Option String → Bool
   | .some a, .some b => String.eq a b
   | .none, .none => .true
@@ -60,59 +60,59 @@ def Tower.Basic.parent (p : String) : Option String :=
         | .true => .none
         | .false => .some "/"
       | d => .some d
-def Tower.Basic.realPath (p : String) : EIO String := FS.realPath p
+def Tower.Basic.realPath (p : String) : Sys.EIO String := Sys.FS.realPath p
 -- this program
-def Tower.Basic.appPath : EIO String := IO.appPath
+def Tower.Basic.appPath : Sys.EIO String := Sys.IO.appPath
 -- `mkdir -p`
-partial def Tower.Basic.createDirAll (p : String) : EIO Unit := do
-  e ← EIO.lift (FS.isDir p);
+partial def Tower.Basic.createDirAll (p : String) : Sys.EIO Unit := do
+  e ← Sys.EIO.lift (Sys.FS.isDir p);
   match e with
-  | .true => EIO.pure ()
+  | .true => Sys.EIO.pure ()
   | .false => do
     match Tower.Basic.parent p with
     | .some d => Tower.Basic.createDirAll d
-    | .none => EIO.pure ();
-    r ← EIO.lift (FS.createDir p);
+    | .none => Sys.EIO.pure ();
+    r ← Sys.EIO.lift (Sys.FS.createDir p);
     match r with
-    | .ok u => EIO.pure ()
+    | .ok u => Sys.EIO.pure ()
     | .error m => do
-      d ← EIO.lift (FS.isDir p);
+      d ← Sys.EIO.lift (Sys.FS.isDir p);
       match d with
-      | .true => EIO.pure ()
-      | .false => EIO.fail m
+      | .true => Sys.EIO.pure ()
+      | .false => Sys.EIO.fail m
 -- does anything (a file, a directory, a link, even a dangling one) have this name?
-def Tower.Basic.present (p : String) : IO Bool := IO.bind (FS.linkStat p) (fun r => IO.pure (match r with
+def Tower.Basic.present (p : String) : IO Bool := IO.bind (Sys.FS.linkStat p) (fun r => IO.pure (match r with
   | .ok s => .true
   | .error e => .false))
 -- remove a file, a link or a tree, if there is one (links are not followed)
-def Tower.Basic.removeAll (p : String) : EIO Unit := do
-  e ← EIO.lift (Tower.Basic.present p);
+def Tower.Basic.removeAll (p : String) : Sys.EIO Unit := do
+  e ← Sys.EIO.lift (Tower.Basic.present p);
   match e with
-  | .true => FS.removeAll p
-  | .false => EIO.pure ()
+  | .true => Sys.FS.removeAll p
+  | .false => Sys.EIO.pure ()
 
 -- a name no other process uses at the same time
-def Tower.Basic.tmpSuffix : IO String := IO.bind Process.id (fun n => IO.pure (Nat.repr n))
+def Tower.Basic.tmpSuffix : IO String := IO.bind Sys.Process.id (fun n => IO.pure (Nat.repr n))
 -- write a file through a temporary name and a rename (shims read it concurrently)
-def Tower.Basic.writeAtomic (f text : String) : EIO Unit := do
+def Tower.Basic.writeAtomic (f text : String) : Sys.EIO Unit := do
   match Tower.Basic.parent f with
   | .some d => Tower.Basic.createDirAll d
-  | .none => EIO.pure ();
-  suffix ← EIO.lift Tower.Basic.tmpSuffix;
+  | .none => Sys.EIO.pure ();
+  suffix ← Sys.EIO.lift Tower.Basic.tmpSuffix;
   let tmp := f & ".tmp" & suffix;
-  FS.writeFile tmp text;
-  FS.rename tmp f
+  Sys.FS.writeFile tmp text;
+  Sys.FS.rename tmp f
 -- rwxr-xr-x
-def Tower.Basic.makeExecutable (f : String) : EIO Unit := FS.setMode f 493
-def Tower.Basic.writeScript (f text : String) : EIO Unit := do
+def Tower.Basic.makeExecutable (f : String) : Sys.EIO Unit := Sys.FS.setMode f 493
+def Tower.Basic.writeScript (f text : String) : Sys.EIO Unit := do
   Tower.Basic.writeAtomic f text;
   Tower.Basic.makeExecutable f
 -- the text of a file, or "" when there is none
-def Tower.Basic.readFileD (f : String) : EIO String := do
-  r ← EIO.lift (FS.readFile f);
+def Tower.Basic.readFileD (f : String) : Sys.EIO String := do
+  r ← Sys.EIO.lift (Sys.FS.readFile f);
   match r with
-  | .ok t => EIO.pure t
-  | .error e => EIO.pure ""
+  | .ok t => Sys.EIO.pure t
+  | .error e => Sys.EIO.pure ""
 
 -- ## Tower.Basic.Settings
 
@@ -256,20 +256,20 @@ structure Tower.Basic.TEnv where
   -- the command a shim runs to reach tower (a path, then arguments)
   self : List String
 
-def Tower.Basic.TEnv.settingsFile (e : Tower.Basic.TEnv) : String := Path.join e.home "settings"
-def Tower.Basic.TEnv.toolchains (e : Tower.Basic.TEnv) : String := Path.join e.home "toolchains"
-def Tower.Basic.TEnv.binDir (e : Tower.Basic.TEnv) : String := Path.join e.home "bin"
+def Tower.Basic.TEnv.settingsFile (e : Tower.Basic.TEnv) : String := Sys.Path.join e.home "settings"
+def Tower.Basic.TEnv.toolchains (e : Tower.Basic.TEnv) : String := Sys.Path.join e.home "toolchains"
+def Tower.Basic.TEnv.binDir (e : Tower.Basic.TEnv) : String := Sys.Path.join e.home "bin"
 
-def Tower.Basic.TEnv.settings (e : Tower.Basic.TEnv) : EIO Tower.Basic.Settings := do
-  ex ← EIO.lift (FS.exists (Tower.Basic.TEnv.settingsFile e));
+def Tower.Basic.TEnv.settings (e : Tower.Basic.TEnv) : Sys.EIO Tower.Basic.Settings := do
+  ex ← Sys.EIO.lift (Sys.FS.exists (Tower.Basic.TEnv.settingsFile e));
   match ex with
-  | .false => EIO.pure Tower.Basic.Settings.empty
+  | .false => Sys.EIO.pure Tower.Basic.Settings.empty
   | .true => do
-    text ← FS.readFile (Tower.Basic.TEnv.settingsFile e);
+    text ← Sys.FS.readFile (Tower.Basic.TEnv.settingsFile e);
     match Tower.Basic.Settings.parse text with
-    | .ok s => EIO.pure s
-    | .error m => EIO.fail (Tower.Basic.TEnv.settingsFile e & ": " & m)
-def Tower.Basic.TEnv.saveSettings (e : Tower.Basic.TEnv) (s : Tower.Basic.Settings) : EIO Unit := Tower.Basic.writeAtomic (Tower.Basic.TEnv.settingsFile e) (Tower.Basic.Settings.render s)
+    | .ok s => Sys.EIO.pure s
+    | .error m => Sys.EIO.fail (Tower.Basic.TEnv.settingsFile e & ": " & m)
+def Tower.Basic.TEnv.saveSettings (e : Tower.Basic.TEnv) (s : Tower.Basic.Settings) : Sys.EIO Unit := Tower.Basic.writeAtomic (Tower.Basic.TEnv.settingsFile e) (Tower.Basic.Settings.render s)
 
 -- ## Processes
 
@@ -280,40 +280,40 @@ def Tower.Basic.leanVars : List String :=
   "LEAN_SYSROOT" :> "LEAN_AR" :> "LEAN_CC" :> "ELAN_TOOLCHAIN" :> "LD_LIBRARY_PATH" :> .nil
 
 -- How a child ended, as the Lean reference printed it: `exit N` (and `128+N` for a
--- signal), the value Lean's `Output.exitCode` reports.
-def Tower.Basic.exitText : ExitStatus → String
+-- signal), the value Lean's `Sys.Output.exitCode` reports.
+def Tower.Basic.exitText : Sys.ExitStatus → String
   | .exited c => Nat.repr c
   | .signaled s => Nat.repr (128 + s)
 
 -- Run a command, capturing its output (trimmed); an error with its output when it fails.
-def Tower.Basic.runOpts (o : SpawnOptions) (cmd : String) (args : List String) : EIO String := do
-  r ← EIO.lift (Process.outputWith cmd args "" o);
+def Tower.Basic.runOpts (o : Sys.SpawnOptions) (cmd : String) (args : List String) : Sys.EIO String := do
+  r ← Sys.EIO.lift (Sys.Process.outputWith cmd args "" o);
   match r with
-  | .error e => EIO.fail e
-  | .ok o => match ExitStatus.success o.status with
-    | .true => EIO.pure (String.trim o.stdout)
-    | .false => EIO.fail (cmd & " " & String.intercalate " " args & ": exit " & Tower.Basic.exitText o.status & "\n" &
+  | .error e => Sys.EIO.fail e
+  | .ok o => match Sys.ExitStatus.success o.status with
+    | .true => Sys.EIO.pure (String.trim o.stdout)
+    | .false => Sys.EIO.fail (cmd & " " & String.intercalate " " args & ": exit " & Tower.Basic.exitText o.status & "\n" &
         String.trim (o.stderr & o.stdout))
-def Tower.Basic.run (cmd : String) (args : List String) : EIO String := Tower.Basic.runOpts SpawnOptions.default cmd args
+def Tower.Basic.run (cmd : String) (args : List String) : Sys.EIO String := Tower.Basic.runOpts Sys.SpawnOptions.default cmd args
 -- ... in a directory
-def Tower.Basic.runIn (dir cmd : String) (args : List String) : EIO String :=
-  Tower.Basic.runOpts (SpawnOptions.inDir dir SpawnOptions.default) cmd args
+def Tower.Basic.runIn (dir cmd : String) (args : List String) : Sys.EIO String :=
+  Tower.Basic.runOpts (Sys.SpawnOptions.inDir dir Sys.SpawnOptions.default) cmd args
 -- is `cmd` a program we can run?
-def Tower.Basic.have (cmd : String) : EIO Bool := do
-  r ← EIO.lift (Tower.Basic.run cmd ("--version" :> .nil));
+def Tower.Basic.have (cmd : String) : Sys.EIO Bool := do
+  r ← Sys.EIO.lift (Tower.Basic.run cmd ("--version" :> .nil));
   match r with
-  | .ok o => EIO.pure .true
-  | .error e => EIO.pure .false
+  | .ok o => Sys.EIO.pure .true
+  | .error e => Sys.EIO.pure .false
 -- options that remove the variables from a child's environment
-def Tower.Basic.unsetAll : List String → SpawnOptions → SpawnOptions
+def Tower.Basic.unsetAll : List String → Sys.SpawnOptions → Sys.SpawnOptions
   | .nil, o => o
-  | .cons v rest, o => Tower.Basic.unsetAll rest (SpawnOptions.unsetEnv v o)
+  | .cons v rest, o => Tower.Basic.unsetAll rest (Sys.SpawnOptions.unsetEnv v o)
 
 -- ## Toolchain names and info
 
 -- A toolchain's directory name: its spec, with `/` (a branch like `agent/x`) as `--`.
 def Tower.Basic.tcName (spec : String) : String := String.replace (String.replace spec "/" "--") " " "-"
-def Tower.Basic.TEnv.tcDir (e : Tower.Basic.TEnv) (spec : String) : String := Path.join (Tower.Basic.TEnv.toolchains e) (Tower.Basic.tcName spec)
+def Tower.Basic.TEnv.tcDir (e : Tower.Basic.TEnv) (spec : String) : String := Sys.Path.join (Tower.Basic.TEnv.toolchains e) (Tower.Basic.tcName spec)
 
 -- What `tower.info` records about an installed toolchain.
 structure Tower.Basic.Info where
@@ -350,28 +350,28 @@ def Tower.Basic.Info.parseLines : Tower.Basic.Info → List String → Tower.Bas
       | .false => i) rest
 def Tower.Basic.Info.parse (text : String) : Tower.Basic.Info := Tower.Basic.Info.parseLines (Tower.Basic.Info.mk "" "" "" "" "" .nil) (String.splitOn text "\n")
 
-def Tower.Basic.readInfo (dir : String) : EIO (Option Tower.Basic.Info) := do
-  let f := Path.join dir "tower.info";
-  ex ← EIO.lift (FS.exists f);
+def Tower.Basic.readInfo (dir : String) : Sys.EIO (Option Tower.Basic.Info) := do
+  let f := Sys.Path.join dir "tower.info";
+  ex ← Sys.EIO.lift (Sys.FS.exists f);
   match ex with
-  | .false => EIO.pure .none
+  | .false => Sys.EIO.pure .none
   | .true => do
-    t ← FS.readFile f;
-    EIO.pure (.some (Tower.Basic.Info.parse t))
+    t ← Sys.FS.readFile f;
+    Sys.EIO.pure (.some (Tower.Basic.Info.parse t))
 
-def Tower.Basic.installedGo (root : String) : List String → EIO (List String)
-  | .nil => EIO.pure .nil
+def Tower.Basic.installedGo (root : String) : List String → Sys.EIO (List String)
+  | .nil => Sys.EIO.pure .nil
   | .cons n rest => do
     more ← Tower.Basic.installedGo root rest;
-    ex ← EIO.lift (FS.exists (Path.join (Path.join root n) "tower.info"));
+    ex ← Sys.EIO.lift (Sys.FS.exists (Sys.Path.join (Sys.Path.join root n) "tower.info"));
     match Bool.and ex (Bool.not (String.startsWith n ".")) with
-    | .true => EIO.pure (n :> more)
-    | .false => EIO.pure more
+    | .true => Sys.EIO.pure (n :> more)
+    | .false => Sys.EIO.pure more
 -- the installed toolchains (directory names, sorted)
-def Tower.Basic.TEnv.installed (e : Tower.Basic.TEnv) : EIO (List String) := do
-  ex ← EIO.lift (FS.isDir (Tower.Basic.TEnv.toolchains e));
+def Tower.Basic.TEnv.installed (e : Tower.Basic.TEnv) : Sys.EIO (List String) := do
+  ex ← Sys.EIO.lift (Sys.FS.isDir (Tower.Basic.TEnv.toolchains e));
   match ex with
-  | .false => EIO.pure .nil
+  | .false => Sys.EIO.pure .nil
   | .true => do
-    names ← FS.listDir (Tower.Basic.TEnv.toolchains e);
+    names ← Sys.FS.listDir (Tower.Basic.TEnv.toolchains e);
     Tower.Basic.installedGo (Tower.Basic.TEnv.toolchains e) names

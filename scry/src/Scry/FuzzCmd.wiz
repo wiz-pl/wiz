@@ -54,21 +54,21 @@ def Scry.FuzzCmd.fuzzSpanArgs (args : List String) : Except String Scry.FuzzCmd.
   Scry.FuzzCmd.fuzzSpanArgsGo (Scry.FuzzCmd.FuzzSpanOpts.mk .none .none .false .none) args
 
 /-- `scry fuzz-span FILE [--offset N] [--json] [--out FILE]`. -/
-def Scry.FuzzCmd.fuzzSpanCmd (args : List String) : EIO Nat :=
+def Scry.FuzzCmd.fuzzSpanCmd (args : List String) : Sys.EIO Nat :=
   match Scry.FuzzCmd.fuzzSpanArgs args with
-  | .error e => EIO.fail e
+  | .error e => Sys.EIO.fail e
   | .ok o => match o.file with
-    | .none => EIO.fail Scry.FuzzCmd.fuzzSpanUsage
+    | .none => Sys.EIO.fail Scry.FuzzCmd.fuzzSpanUsage
     | .some file => do
       p ← Scry.Fuzz.parseFile file;
       let j := Scry.Fuzz.fuzzInputJsonAt p o.offset;
       match o.out with
       | .some out => do
-        FS.writeFile out (String.append (Json.render j) "\n");
-        EIO.lift (IO.println ("wrote fuzz-span evidence to " ++ out));
-        EIO.pure 0
+        Sys.FS.writeFile out (String.append (Json.render j) "\n");
+        Sys.EIO.lift (IO.println ("wrote fuzz-span evidence to " ++ out));
+        Sys.EIO.pure 0
       | .none => do
         match o.json with
-        | .true => EIO.lift (IO.println (Json.render j))
-        | .false => EIO.lift (IO.println (Scry.Fuzz.fuzzInputText p.input));
-        EIO.pure 0
+        | .true => Sys.EIO.lift (IO.println (Json.render j))
+        | .false => Sys.EIO.lift (IO.println (Scry.Fuzz.fuzzInputText p.input));
+        Sys.EIO.pure 0

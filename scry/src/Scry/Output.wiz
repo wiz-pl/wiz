@@ -339,17 +339,17 @@ def Scry.baselineIdsOfJson (j : Json) : Except String (List String) :=
             "expected a baseline object (\"ids\"), a findings report, or a SARIF log"
   | _ => .error "expected a JSON array, object, or SARIF log"
 
-def Scry.loadBaselineIds (path : String) : EIO (List String) := do
-  present ← EIO.lift (FS.exists path);
+def Scry.loadBaselineIds (path : String) : Sys.EIO (List String) := do
+  present ← Sys.EIO.lift (Sys.FS.exists path);
   match present with
-  | .false => EIO.fail ("baseline " ++ path ++ ": no such file")
+  | .false => Sys.EIO.fail ("baseline " ++ path ++ ": no such file")
   | .true => do
-    text ← FS.readFile path;
+    text ← Sys.FS.readFile path;
     match Json.parse text with
-    | .error e => EIO.fail ("baseline " ++ path ++ ": " ++ e)
+    | .error e => Sys.EIO.fail ("baseline " ++ path ++ ": " ++ e)
     | .ok j => match Scry.baselineIdsOfJson j with
-      | .error e => EIO.fail ("baseline " ++ path ++ ": " ++ e)
-      | .ok ids => EIO.pure ids
+      | .error e => Sys.EIO.fail ("baseline " ++ path ++ ": " ++ e)
+      | .ok ids => Sys.EIO.pure ids
 
 /-- `scry-baseline/1`: the sorted stable ids, nothing else (no timestamp, no machine). -/
 def Scry.renderBaseline (ids : List String) : String :=
@@ -472,7 +472,7 @@ def Scry.emitAddFindings (lang : String) (file : String) (m : Scry.OriginMap)
 /-- Analyse one file and add its findings, warnings and metadata. -/
 def Scry.emitOne (o : Scry.OutputOpts) (pack : Scry.RulePack)
     (baselineMode : Bool) (baselineIds : List String)
-    (acc : Scry.EmitAcc) (file : String) : EIO Scry.EmitAcc := do
+    (acc : Scry.EmitAcc) (file : String) : Sys.EIO Scry.EmitAcc := do
   rep ← Scry.analyzeFile (Scry.emitTaintOpts o file);
   let withFindings := Scry.emitAddFindings o.lang file rep.origins pack baselineMode
     baselineIds acc (Scry.zipFindings rep.findings rep.checks);
@@ -488,12 +488,12 @@ def Scry.emitOne (o : Scry.OutputOpts) (pack : Scry.RulePack)
     files := List.append withFindings.files [report],
     notes := List.append withFindings.notes notes,
     truncated := Bool.or withFindings.truncated rep.truncated };
-  EIO.pure acc'
+  Sys.EIO.pure acc'
 
 partial def Scry.emitAllGo (o : Scry.OutputOpts) (pack : Scry.RulePack)
     (baselineMode : Bool) (baselineIds : List String) :
-    List String → Scry.EmitAcc → EIO Scry.EmitAcc
-  | .nil, acc => EIO.pure acc
+    List String → Scry.EmitAcc → Sys.EIO Scry.EmitAcc
+  | .nil, acc => Sys.EIO.pure acc
   | .cons f rest, acc => do
     acc' ← Scry.emitOne o pack baselineMode baselineIds acc f;
     Scry.emitAllGo o pack baselineMode baselineIds rest acc'
@@ -583,41 +583,41 @@ def Scry.outputArgs (args : List String) : Except String Scry.OutputOpts :=
 
 -- ## Writing and gating
 
-def Scry.emitWrite (out : String) (text : String) : EIO Unit :=
+def Scry.emitWrite (out : String) (text : String) : Sys.EIO Unit :=
   match String.eq out "-" with
-  | .true => EIO.lift (IO.println text)
-  | .false => FS.writeFile out text
+  | .true => Sys.EIO.lift (IO.println text)
+  | .false => Sys.FS.writeFile out text
 
-def Scry.emitSayErr (s : String) : EIO Unit := EIO.lift (IO.ePrintln s)
+def Scry.emitSayErr (s : String) : Sys.EIO Unit := Sys.EIO.lift (Sys.IO.ePrintln s)
 
-partial def Scry.emitForFindings (act : Scry.EmitFinding → EIO Unit) :
-    List Scry.EmitFinding → EIO Unit
-  | .nil => EIO.pure ()
+partial def Scry.emitForFindings (act : Scry.EmitFinding → Sys.EIO Unit) :
+    List Scry.EmitFinding → Sys.EIO Unit
+  | .nil => Sys.EIO.pure ()
   | .cons f rest => do
     act f;
     Scry.emitForFindings act rest
 
-partial def Scry.emitForStrings (act : String → EIO Unit) : List String → EIO Unit
-  | .nil => EIO.pure ()
+partial def Scry.emitForStrings (act : String → Sys.EIO Unit) : List String → Sys.EIO Unit
+  | .nil => Sys.EIO.pure ()
   | .cons s rest => do
     act s;
     Scry.emitForStrings act rest
 
-def Scry.emitGateNew (findings : List Scry.EmitFinding) : EIO Unit :=
+def Scry.emitGateNew (findings : List Scry.EmitFinding) : Sys.EIO Unit :=
   let act := fun (f : Scry.EmitFinding) => Scry.emitSayErr
     ("new finding: " ++ f.id ++ " " ++ f.rule ++ " " ++ f.file ++ ":"
       ++ Nat.repr f.line ++ ":" ++ Nat.repr f.column ++ " (" ++ f.function ++ ")");
   Scry.emitForFindings act findings
 
 /-- `scry findings emit …`: analyse, write both formats, then decide the gate. -/
-def Scry.emitRun (o : Scry.OutputOpts) : EIO Nat := do
+def Scry.emitRun (o : Scry.OutputOpts) : Sys.EIO Nat := do
   pack ← Scry.loadTaintPack o.rules;
   let baselineMode : Bool := match o.baseline with
     | .some _ => .true
     | .none => .false;
   baselineIds ← match o.baseline with
     | .some p => Scry.loadBaselineIds p
-    | .none => EIO.pure ([] : List String);
+    | .none => Sys.EIO.pure ([] : List String);
   found ← Scry.ReportCmd.reportFilesOf o.path;
   acc0 ← Scry.emitAllGo o pack baselineMode baselineIds found.1 Scry.emitEmptyAcc;
   let findings := Scry.emitSortFindings acc0.findings;
@@ -631,19 +631,19 @@ def Scry.emitRun (o : Scry.OutputOpts) : EIO Nat := do
   | .some out => Scry.emitWrite out (String.append (Json.render
       (Scry.emitJson o pack acc0.files findings warnings acc0.notes acc0.total
         acc0.suppressed checked acc0.truncated countBaseline)) "\n")
-  | .none => EIO.pure ();
+  | .none => Sys.EIO.pure ();
   match o.sarifOut with
   | .some out => Scry.emitWrite out (String.append (Json.render
       (Scry.sarifLog o.lang "scry" pack .nil
         (List.append (List.map (fun f => f.sarif) findings)
           (List.map (fun w => w.sarif) warnings)))) "\n")
-  | .none => EIO.pure ();
+  | .none => Sys.EIO.pure ();
   match o.updateBaseline with
   | .some path => do
-    FS.writeFile path (Scry.renderBaseline (List.map (fun f => f.id) findings));
+    Sys.FS.writeFile path (Scry.renderBaseline (List.map (fun f => f.id) findings));
     Scry.emitSayErr ("wrote baseline: " ++ path ++ " ("
       ++ Nat.repr (List.length findings) ++ " id(s))")
-  | .none => EIO.pure ();
+  | .none => Sys.EIO.pure ();
   Scry.emitSayErr ("scry findings emit: " ++ Nat.repr acc0.total ++ " finding(s), "
     ++ Nat.repr (List.length findings) ++ " emitted, "
     ++ Nat.repr acc0.suppressed ++ " baseline-suppressed, "
@@ -660,18 +660,18 @@ def Scry.emitRun (o : Scry.OutputOpts) : EIO Nat := do
     | .some _ => .true
     | .none => .false;
   match updateMode with
-  | .true => EIO.pure 0
+  | .true => Sys.EIO.pure 0
   | .false => do
     match o.baseline with
     | .some _ => Scry.emitGateNew findings
-    | .none => EIO.pure ();
+    | .none => Sys.EIO.pure ();
     Scry.emitForStrings (fun s => Scry.emitSayErr s) (Scry.budgetMessages o.budgets findings);
     match Bool.or newGate (Bool.or failGate budgetGate) with
-    | .true => EIO.pure 1
-    | .false => EIO.pure 0
+    | .true => Sys.EIO.pure 1
+    | .false => Sys.EIO.pure 0
 
 /-- `scry findings emit …`. -/
-def Scry.emitCmd (args : List String) : EIO Nat :=
+def Scry.emitCmd (args : List String) : Sys.EIO Nat :=
   match Scry.outputArgs args with
-  | .error e => EIO.fail e
+  | .error e => Sys.EIO.fail e
   | .ok o => Scry.emitRun o

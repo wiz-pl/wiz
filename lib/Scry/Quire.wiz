@@ -120,7 +120,7 @@ extern "quire_seal" QFnv.seal : Bytes → Nat → Bytes
 def QFormat : U64 := U64.ofNat 2
 /-- The on-disk magic (nonzero; `Store.pickMeta` also requires a valid checksum). -/
 def QMagic : U64 := U64.ofNat 0x5155495245313031
-/-- Child slots in a directory page: `(4096 - 32) / 4`. -/
+/-- Sys.Child slots in a directory page: `(4096 - 32) / 4`. -/
 def QDirCap : Nat := 1016
 /-- Index slots in one index-root page: `(4096 - 32) / 4`. -/
 def QIndexSlots : Nat := 1016
@@ -413,7 +413,7 @@ structure QSnapshot where
 
 /-- The published state of a store. `fd` stays open for commits and compaction. -/
 structure QState where
-  fd : Fd
+  fd : Sys.Fd
   map : Map
   gen : U64
   root : U64
@@ -723,28 +723,28 @@ def QWriterBytes (w : QWriter) : Bytes :=
     | (_, p) => Bytes.append b p) Bytes.empty w.pages
 
 /-- Write `bytes` at page `start`. -/
-def QWriteAt (fd : Fd) (start : Nat) (bytes : Bytes) : EIO Unit := do
-  at ← Fd.seek fd (.start (Nat.mul start pageSize));
-  Fd.write fd bytes
+def QWriteAt (fd : Sys.Fd) (start : Nat) (bytes : Bytes) : Sys.EIO Unit := do
+  at ← Sys.Fd.seek fd (.start (Nat.mul start pageSize));
+  Sys.Fd.write fd bytes
 
 /-- Write the meta slot for `gen` and fsync: the commit point. -/
-def QWriteMeta (fd : Fd) (gen : U64) (m : QMeta) : EIO Unit := do
-  at ← Fd.seek fd (.start (Nat.mul (Nat.mod gen.toNat 2) pageSize));
-  Fd.write fd (QMeta.encode m);
-  Fd.sync fd
+def QWriteMeta (fd : Sys.Fd) (gen : U64) (m : QMeta) : Sys.EIO Unit := do
+  at ← Sys.Fd.seek fd (.start (Nat.mul (Nat.mod gen.toNat 2) pageSize));
+  Sys.Fd.write fd (QMeta.encode m);
+  Sys.Fd.sync fd
 
 /-- One durability point: the pages, one `fdatasync`, the meta slot, one `fsync`. The
 first sync makes the pages durable before the root that points at them; the meta write is
 the commit point and the second sync makes it durable. A group commit is this sequence
 with the pages of *every* accepted transaction in one run, not one sequence per
 transaction. -/
-def QDurable (fd : Fd) (start : Nat) (bytes : Bytes) (gen : U64) (m : QMeta)
+def QDurable (fd : Sys.Fd) (start : Nat) (bytes : Bytes) (gen : U64) (m : QMeta)
     : IO (Except String Unit) := do
   r ← QWriteAt fd start bytes;
   match r with
   | .error e => IO.pure (.error e)
   | .ok _ => do
-    rd ← Fd.dataSync fd;
+    rd ← Sys.Fd.dataSync fd;
     match rd with
     | .error e => IO.pure (.error e)
     | .ok _ => QWriteMeta fd gen m
@@ -814,8 +814,8 @@ def QFactsOfRecords (defs : List IndexDef) (recs : List Rec) : List QFact :=
 
 /-- Write a fresh image (pages from 2) holding `recs` and the indices recomputed from
 them. Returns `(pageCount, root, indexRoot)`. -/
-def QWriteImage (fd : Fd) (src : Map) (recs : List Rec) (indices : List IndexDef)
-    (gen : U64) (del : U64) : EIO (Nat × Nat × Nat) := do
+def QWriteImage (fd : Sys.Fd) (src : Map) (recs : List Rec) (indices : List IndexDef)
+    (gen : U64) (del : U64) : Sys.EIO (Nat × Nat × Nat) := do
   let slots := QSlotsPer (List.length indices);
   let byChunk := WordMap.U64Map.toList (List.foldl (fun m r =>
     let c := Nat.div r.id.toNat 127;
@@ -834,10 +834,10 @@ def QWriteImage (fd : Fd) (src : Map) (recs : List Rec) (indices : List IndexDef
     (QGroupFacts slots (QFactsOfRecords indices recs));
   let last := Nat.add 2 (List.length w3.pages);
   QWriteAt fd 2 (QWriterBytes w3);
-  Fd.dataSync fd;
+  Sys.Fd.dataSync fd;
   QWriteMeta fd gen (QMeta.mk gen (U64.ofNat root) (U64.ofNat indexRoot)
     (U64.ofNat last) del);
-  EIO.pure (last, root, indexRoot)
+  Sys.EIO.pure (last, root, indexRoot)
 
 /-- The unique check for one index: every changed node's key appears nowhere else. -/
 partial def QUniqueForDef (d : IndexDef) (ord : Nat) (slots : Nat)
@@ -920,7 +920,7 @@ partial def QCheckOps (txMap : Map) (txRoot : U64) (stMap : Map) (stRoot : U64)
 
 /-- Re-map the file after a commit that appended pages (`oldPages` unchanged: keep the
 old map). -/
-def QRemap (fd : Fd) (old : Map) (last : Nat) (oldPages : Nat) : IO Map :=
+def QRemap (fd : Sys.Fd) (old : Map) (last : Nat) (oldPages : Nat) : IO Map :=
   match Nat.beq last oldPages with
   | .true => IO.pure old
   | .false => do
@@ -1083,7 +1083,7 @@ def QBatchWrite (publish : Bool) (st : QState) (bytes : Bytes) (g : U64) (meta :
     r0 ← QWriteAt st.fd st.pageCount.toNat bytes;
     match r0 with
     | .error e => IO.pure (.error e)
-    | .ok _ => Fd.dataSync st.fd
+    | .ok _ => Sys.Fd.dataSync st.fd
 
 /-- The group-commit core. With `publish`, the whole batch is one durability point; without
 it (the crash test's hook) the pages are written and synced but the commit record is not,
@@ -1166,62 +1166,62 @@ def QCommit (h : QHandle) (st : QState) (tx : QSnapshot) :
 -- ## Open, get, put, close
 
 /-- The current state of a mapped file. -/
-def QStateOf (fd : Fd) (m : Map) (size : Nat) : EIO QState :=
+def QStateOf (fd : Sys.Fd) (m : Map) (size : Nat) : Sys.EIO QState :=
   match QReadMeta m with
   | .some meta =>
-    EIO.pure (QState.mk fd m meta.txid meta.root meta.indexRoot meta.pageCount meta.delEpoch)
+    Sys.EIO.pure (QState.mk fd m meta.txid meta.root meta.indexRoot meta.pageCount meta.delEpoch)
   | .none =>
     let pages := Nat.max 2 (Nat.div size pageSize);
-    EIO.pure (QState.mk fd m (U64.ofNat 0) (U64.ofNat 0) (U64.ofNat 0)
+    Sys.EIO.pure (QState.mk fd m (U64.ofNat 0) (U64.ofNat 0) (U64.ofNat 0)
       (U64.ofNat pages) (U64.ofNat 0))
 
 /-- Publish an initial meta for a fresh image, so a later open needs no special case. -/
-def QInitMeta (fd : Fd) (st : QState) (m : Map) : EIO QState :=
+def QInitMeta (fd : Sys.Fd) (st : QState) (m : Map) : Sys.EIO QState :=
   match QReadMeta m with
-  | .some _ => EIO.pure st
+  | .some _ => Sys.EIO.pure st
   | .none => do
     QWriteMeta fd st.gen
       (QMeta.mk st.gen st.root st.indexRoot st.pageCount st.delEpoch);
-    EIO.pure st
+    Sys.EIO.pure st
 
 /-- Verify the pages an open serves: the meta slots (always, in `Store.pickMeta`) and,
 when `verify`, the two roots. Page reads later do not re-verify: the checksum is a
 start-up cost here, and a full-tree verify is `O(pages)` (the design note's "optional"). -/
-def QVerifyRoots (m : Map) (st : QState) : EIO QState := do
+def QVerifyRoots (m : Map) (st : QState) : Sys.EIO QState := do
   match Nat.beq st.root.toNat 0 with
-  | .true => EIO.pure st
+  | .true => Sys.EIO.pure st
   | .false => match Store.verifyPage m st.root with
-    | .error e => EIO.fail (StoreError.message e)
+    | .error e => Sys.EIO.fail (StoreError.message e)
     | .ok _ => match Nat.beq st.indexRoot.toNat 0 with
-      | .true => EIO.pure st
+      | .true => Sys.EIO.pure st
       | .false => match Store.verifyPage m st.indexRoot with
-        | .error e => EIO.fail (StoreError.message e)
-        | .ok _ => EIO.pure st
+        | .error e => Sys.EIO.fail (StoreError.message e)
+        | .ok _ => Sys.EIO.pure st
 
 -- ## Locking and refreshing the published state
 
 /-- Run `body` holding `fd`'s lock, releasing it on success, rejection and error. The
-lock belongs to the open file description, so two `Fd.open` calls contend even inside one
+lock belongs to the open file description, so two `Sys.Fd.open` calls contend even inside one
 process, while copies of one handle share it (the in-process `MVar` is what separates
 threads of one handle). A process that dies inside the section leaves the release to the
 kernel. -/
-def QWithLock {A : Type} (fd : Fd) (mode : LockMode) (body : EIO A) : EIO A := do
-  Fd.lock fd mode;
+def QWithLock {A : Type} (fd : Sys.Fd) (mode : Sys.LockMode) (body : Sys.EIO A) : Sys.EIO A := do
+  Sys.Fd.lock fd mode;
   IO.bind body (fun out =>
-    IO.bind (Fd.unlock fd) (fun u =>
+    IO.bind (Sys.Fd.unlock fd) (fun u =>
       match u with
       | .error e => IO.pure (.error e)
       | .ok _ => IO.pure out))
 
 /-- Run `body` holding `fd`'s exclusive lock when it is free; `busy` when another open
 file description holds it. -/
-def QTryWithLock {A : Type} (fd : Fd) (busy : EIO A) (body : EIO A) : EIO A := do
-  l ← Fd.tryLock fd .exclusive;
+def QTryWithLock {A : Type} (fd : Sys.Fd) (busy : Sys.EIO A) (body : Sys.EIO A) : Sys.EIO A := do
+  l ← Sys.Fd.tryLock fd .exclusive;
   match l with
   | .busy => busy
   | .acquired =>
     IO.bind body (fun out =>
-      IO.bind (Fd.unlock fd) (fun u =>
+      IO.bind (Sys.Fd.unlock fd) (fun u =>
         match u with
         | .error e => IO.pure (.error e)
         | .ok _ => IO.pure out))
@@ -1231,14 +1231,14 @@ that has not seen another process's commit keeps its mapping and state (the comm
 and the reason a commit pays no remap). A handle that has must re-map to the published
 file length before it validates and reads the competitor's pages; the meta slots
 themselves are in the first two pages, which every mapping covers. -/
-def QRefresh (fd : Fd) (st : QState) : EIO QState := do
+def QRefresh (fd : Sys.Fd) (st : QState) : Sys.EIO QState := do
   match QReadMeta st.map with
-  | .none => EIO.pure st
+  | .none => Sys.EIO.pure st
   | .some meta =>
     match UIntN.beq meta.txid st.gen with
-    | .true => EIO.pure st
+    | .true => Sys.EIO.pure st
     | .false => do
-      size ← Fd.seek fd (.fromEnd 0);
+      size ← Sys.Fd.seek fd (.fromEnd 0);
       m ← Store.mapFile fd size;
       QStateOf fd m size
 
@@ -1250,8 +1250,8 @@ def QCommitSection {A : Type} (st : QState)
     IO (QState × Except String A) :=
   IO.bind (QWithLock st.fd .exclusive (do
       st' ← QRefresh st.fd st;
-      r ← EIO.lift (body st');
-      EIO.pure r))
+      r ← Sys.EIO.lift (body st');
+      Sys.EIO.pure r))
     (fun r => match r with
       | .error e => IO.pure (st, .error e)
       | .ok x => IO.pure x)
@@ -1260,38 +1260,38 @@ def QCommitSection {A : Type} (st : QState)
 (or publish a generation-0 slot for a fresh image), and optionally verify the two roots.
 The caller holds the exclusive lock, so a concurrent open cannot truncate or initialize
 the file under this one. -/
-def QOpenState (fd : Fd) (verify : Bool) : EIO QState := do
-  size ← Fd.seek fd (.fromEnd 0);
+def QOpenState (fd : Sys.Fd) (verify : Bool) : Sys.EIO QState := do
+  size ← Sys.Fd.seek fd (.fromEnd 0);
   size' ← match Nat.lt size (Nat.mul 2 pageSize) with
     | .true => do
-      Fd.truncate fd (Nat.mul 2 pageSize);
-      EIO.pure (Nat.mul 2 pageSize)
-    | .false => EIO.pure size;
+      Sys.Fd.truncate fd (Nat.mul 2 pageSize);
+      Sys.EIO.pure (Nat.mul 2 pageSize)
+    | .false => Sys.EIO.pure size;
   m ← Store.mapFile fd size';
   st ← QStateOf fd m size';
   st' ← QInitMeta fd st m;
   match verify with
     | .true => QVerifyRoots m st'
-    | .false => EIO.pure st'
+    | .false => Sys.EIO.pure st'
 
 /-- Open (creating if needed) a store. An open is a `stat`, an `mmap` and a meta pick:
 the primary map is not materialised and no index is rebuilt. With `verify`, the two root
 pages are checksummed as well. The handshake takes the exclusive lock (it may create,
 truncate or publish the initial meta) and releases it before returning; the handle does
 not hold a lock between operations. -/
-def openQV (path : String) (indices : List IndexDef) (verify : Bool) : EIO QHandle := do
-  fd ← Fd.open path .readWrite (OpenFlags.mk .true .false .false .false .false .false);
+def openQV (path : String) (indices : List IndexDef) (verify : Bool) : Sys.EIO QHandle := do
+  fd ← Sys.Fd.open path .readWrite (Sys.OpenFlags.mk .true .false .false .false .false .false);
   st ← QWithLock fd .exclusive (QOpenState fd verify);
-  cell ← EIO.lift (MVar.newFull st);
-  EIO.pure (QHandle.mk path cell indices)
+  cell ← Sys.EIO.lift (MVar.newFull st);
+  Sys.EIO.pure (QHandle.mk path cell indices)
 
 /-- Open, verifying the meta and the two root pages (the default). -/
-def openQ (path : String) (indices : List IndexDef) : EIO QHandle :=
+def openQ (path : String) (indices : List IndexDef) : Sys.EIO QHandle :=
   openQV path indices .true
 
 /-- The latest committed snapshot (no map materialisation). -/
-def getQ (h : QHandle) : EIO QSnapshot :=
-  EIO.lift (do
+def getQ (h : QHandle) : Sys.EIO QSnapshot :=
+  Sys.EIO.lift (do
     st ← MVar.read h.state;
     IO.pure (QSnapshot.mk st.gen st.map st.root st.indexRoot h.indices st.delEpoch
       WordMap.U64Map.empty))
@@ -1301,7 +1301,7 @@ meta, the page run, the syncs and the slot switch. A competitor's commit is ther
 either entirely before this section (its pages are in the state this transaction is
 validated against) or entirely after it (this commit is in the state the competitor
 sees). -/
-def putQ (h : QHandle) (tx : QSnapshot) : EIO Outcome :=
+def putQ (h : QHandle) (tx : QSnapshot) : Sys.EIO Outcome :=
   MVar.borrow h.state (fun st hole =>
     IO.bind (QCommitSection st (fun st' => QCommit h st' tx))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
@@ -1315,17 +1315,17 @@ def QSomeOutcome (o : Except String Outcome) : Except String (Option Outcome) :=
 /-- Commit one transaction without waiting for the writer lock: `none` when another open
 file description is in its commit section (the caller decides whether to wait or report
 `busy`), `some out` when the section ran. -/
-def tryPutQ (h : QHandle) (tx : QSnapshot) : EIO (Option Outcome) :=
+def tryPutQ (h : QHandle) (tx : QSnapshot) : Sys.EIO (Option Outcome) :=
   MVar.borrow h.state (fun st hole =>
     IO.bind (QTryWithLock st.fd
-        (EIO.pure ((st, .ok (Option.none : Option Outcome)) :
+        (Sys.EIO.pure ((st, .ok (Option.none : Option Outcome)) :
           QState × Except String (Option Outcome)))
         (do
           st' ← QRefresh st.fd st;
-          r ← EIO.lift (QCommit h st' tx);
-          EIO.pure (r.1, QSomeOutcome r.2)))
+          r ← Sys.EIO.lift (QCommit h st' tx);
+          Sys.EIO.pure (r.1, QSomeOutcome r.2)))
       (fun r => match r with
-        | .error e => MVar.fill h.state hole st (EIO.fail e : EIO (Option Outcome))
+        | .error e => MVar.fill h.state hole st (Sys.EIO.fail e : Sys.EIO (Option Outcome))
         | .ok (st', out) => MVar.fill h.state hole st' (IO.pure out)))
 
 /-- Commit a batch of independent transactions with **one** durability point: the pages
@@ -1340,7 +1340,7 @@ durability grouping of independent transactions, not a logical unit, and one sta
 must not be able to abort the durability of the writers grouped with it. The group is
 atomic at the page level: all accepted entries appear together at one root, and a crash
 before the meta leaves the previous root (all or none). -/
-def putMany (h : QHandle) (txs : List QSnapshot) : EIO (List Outcome) :=
+def putMany (h : QHandle) (txs : List QSnapshot) : Sys.EIO (List Outcome) :=
   MVar.borrow h.state (fun st hole =>
     IO.bind (QCommitSection st (fun st' => QCommitBatchWith .true h st' txs))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
@@ -1348,33 +1348,33 @@ def putMany (h : QHandle) (txs : List QSnapshot) : EIO (List Outcome) :=
 /-- Test hook, not an API: write a batch's pages and `dataSync` them, but do not write the
 commit record. A reopen must still see the previous root: this is the kill between the
 batch's pages and its commit record. -/
-def putManyPagesOnly (h : QHandle) (txs : List QSnapshot) : EIO (List Outcome) :=
+def putManyPagesOnly (h : QHandle) (txs : List QSnapshot) : Sys.EIO (List Outcome) :=
   MVar.borrow h.state (fun st hole =>
     IO.bind (QCommitSection st (fun st' => QCommitBatchWith .false h st' txs))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
 
 /-- Close the descriptor. Outstanding snapshots keep their mapping but not the fd. -/
-def closeQ (h : QHandle) : EIO Unit := do
-  st ← EIO.lift (MVar.read h.state);
-  Fd.close st.fd
+def closeQ (h : QHandle) : Sys.EIO Unit := do
+  st ← Sys.EIO.lift (MVar.read h.state);
+  Sys.Fd.close st.fd
 
 /-- Compact: write the live records (and the recomputed indices) to `<path>.compact`,
 fsync it, rename it Optic.over the path, and reopen. A mapped old snapshot keeps the old
 inode (POSIX), so it survives. -/
-def QDoCompact (path : String) (indices : List IndexDef) (st : QState) : EIO QState := do
+def QDoCompact (path : String) (indices : List IndexDef) (st : QState) : Sys.EIO QState := do
   let tmp := String.append path ".compact";
-  fd ← Fd.open tmp .readWrite (OpenFlags.mk .true .true .false .false .false .false);
-  Fd.truncate fd (Nat.mul 2 pageSize);
+  fd ← Sys.Fd.open tmp .readWrite (Sys.OpenFlags.mk .true .true .false .false .false .false);
+  Sys.Fd.truncate fd (Nat.mul 2 pageSize);
   let recs := QAllRecords st.map st.root;
   QWriteImage fd st.map recs indices st.gen st.delEpoch;
-  Fd.close fd;
-  FS.rename tmp path;
-  fd2 ← Fd.open path .readWrite (OpenFlags.mk .true .false .false .false .false .false);
-  size ← Fd.seek fd2 (.fromEnd 0);
+  Sys.Fd.close fd;
+  Sys.FS.rename tmp path;
+  fd2 ← Sys.Fd.open path .readWrite (Sys.OpenFlags.mk .true .false .false .false .false .false);
+  size ← Sys.Fd.seek fd2 (.fromEnd 0);
   m2 ← Store.mapFile fd2 size;
   st2 ← QStateOf fd2 m2 size;
-  Fd.close st.fd;
-  EIO.pure st2
+  Sys.Fd.close st.fd;
+  Sys.EIO.pure st2
 
 /-- Compact the store behind a handle, publishing the new state. Compaction is offline
 and single-writer: it takes the exclusive lock without waiting and refuses when another
@@ -1382,19 +1382,19 @@ open file description is in its commit section (rewriting and renaming under a l
 writer would leave that writer committing to an unlinked inode). A handle opened before
 the rename must be reopened. On success the old descriptor (and its lock) is closed by
 `QDoCompact`; on failure the lock is released here and the old state is kept. -/
-def compactQ (h : QHandle) : EIO Unit :=
+def compactQ (h : QHandle) : Sys.EIO Unit :=
   MVar.borrow h.state (fun st hole =>
-    IO.bind (Fd.tryLock st.fd .exclusive) (fun l =>
+    IO.bind (Sys.Fd.tryLock st.fd .exclusive) (fun l =>
       match l with
-      | .error e => MVar.fill h.state hole st (EIO.fail e)
+      | .error e => MVar.fill h.state hole st (Sys.EIO.fail e)
       | .ok .busy =>
         MVar.fill h.state hole st
-          (EIO.fail "compact: another process holds the writer lock")
+          (Sys.EIO.fail "compact: another process holds the writer lock")
       | .ok .acquired =>
         IO.bind (QDoCompact h.path h.indices st) (fun r =>
           match r with
-          | .ok st2 => MVar.fill h.state hole st2 (EIO.pure ())
+          | .ok st2 => MVar.fill h.state hole st2 (Sys.EIO.pure ())
           | .error e =>
-            IO.bind (Fd.unlock st.fd) (fun _ =>
-              MVar.fill h.state hole st (EIO.fail e)))))
+            IO.bind (Sys.Fd.unlock st.fd) (fun _ =>
+              MVar.fill h.state hole st (Sys.EIO.fail e)))))
 

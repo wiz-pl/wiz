@@ -54,27 +54,27 @@ def Scry.resolvePath (dir p : String) : String :=
   | .true => p
   | .false => match String.eq dir "" with
     | .true => p
-    | .false => Path.join dir p
+    | .false => Sys.Path.join dir p
 
 /-- Recursively create `p`. -/
-partial def Scry.G.ensureDir (p : String) : EIO Unit :=
+partial def Scry.G.ensureDir (p : String) : Sys.EIO Unit :=
   match String.eq p "" with
-  | .true => EIO.pure ()
+  | .true => Sys.EIO.pure ()
   | .false => do
-    ok ← EIO.lift (FS.exists p);
+    ok ← Sys.EIO.lift (Sys.FS.exists p);
     match ok with
     | .true => do
-      dir ← EIO.lift (FS.isDir p);
+      dir ← Sys.EIO.lift (Sys.FS.isDir p);
       match dir with
-      | .true => EIO.pure ()
-      | .false => EIO.fail (String.append p ": not a directory")
+      | .true => Sys.EIO.pure ()
+      | .false => Sys.EIO.fail (String.append p ": not a directory")
     | .false => do
       let parts := String.splitOn p "/";
       let parent := match List.reverse parts with
         | [] => ""
         | List.cons _ rest => String.intercalate "/" (List.reverse rest);
       Scry.G.ensureDir parent;
-      FS.createDir p
+      Sys.FS.createDir p
 
 -- ## The schema and the id space
 
@@ -251,17 +251,17 @@ def Scry.G.viewOf (s : QSnapshot) (m : Scry.Manifest) : Scry.GraphView :=
   Scry.GraphView.mk calls heads errors m.nodeCount m.edgeRowCount m.relationRowCount
 
 /-- Open the graph, read its current snapshot and the live Optic.view. -/
-def Scry.G.readGraph (path : String) (m : Scry.Manifest) : EIO (Scry.GraphView × Nat) := do
-  ok ← EIO.lift (FS.exists path);
+def Scry.G.readGraph (path : String) (m : Scry.Manifest) : Sys.EIO (Scry.GraphView × Nat) := do
+  ok ← Sys.EIO.lift (Sys.FS.exists path);
   match ok with
-  | .false => EIO.fail (String.append "graph " (String.append path
+  | .false => Sys.EIO.fail (String.append "graph " (String.append path
       " does not exist: run the ingest command first"))
   | .true => do
     h ← openQ path Scry.G.indices;
     s ← getQ h;
     let v := Scry.G.viewOf s m;
     closeQ h;
-    EIO.pure (v, s.gen.toNat)
+    Sys.EIO.pure (v, s.gen.toNat)
 
 -- ## Committing a new snapshot
 
@@ -280,7 +280,7 @@ def Scry.G.commitError : CommitError → String
 
 /-- Commit the encoded graph as a new snapshot. Deletes the previous manifest's ids,
 then sets the new records; returns the new generation. -/
-def Scry.G.commit (path : String) (eg : Scry.G.Encoded) : EIO Nat := do
+def Scry.G.commit (path : String) (eg : Scry.G.Encoded) : Sys.EIO Nat := do
   h ← openQ path Scry.G.indices;
   s ← getQ h;
   let s1 := List.foldl (fun tx id =>
@@ -290,16 +290,16 @@ def Scry.G.commit (path : String) (eg : Scry.G.Encoded) : EIO Nat := do
   o ← putQ h s2;
   closeQ h;
   match o with
-  | .committed g => EIO.pure g.toNat
-  | .rejected e => EIO.fail (Scry.G.commitError e)
+  | .committed g => Sys.EIO.pure g.toNat
+  | .rejected e => Sys.EIO.fail (Scry.G.commitError e)
 
 -- ## Revisions
 
 /-- One file's digest. -/
-def Scry.G.digestFile (root name : String) : EIO Scry.FileDigest := do
-  text ← FS.readFile (Path.join root name);
-  st ← FS.stat (Path.join root name);
-  EIO.pure (Scry.FileDigest.mk name st.size (Scry.revHex (Scry.revFnv text)))
+def Scry.G.digestFile (root name : String) : Sys.EIO Scry.FileDigest := do
+  text ← Sys.FS.readFile (Sys.Path.join root name);
+  st ← Sys.FS.stat (Sys.Path.join root name);
+  Sys.EIO.pure (Scry.FileDigest.mk name st.size (Scry.revHex (Scry.revFnv text)))
 
 /-- A source tree's revision and its file digests. -/
 structure Scry.G.TreeState where
@@ -308,41 +308,41 @@ structure Scry.G.TreeState where
 
 /-- The store files in `root`, in name order (the prototype's tree: `*.facts.json` and
 `*.cst`). A real frontend lists the sources it read; the manifest records that list. -/
-def Scry.G.treeNames (root : String) : EIO (List String) := do
-  names ← FS.listDir root;
-  EIO.pure (List.filter (fun n => Bool.or (String.endsWith n ".facts.json")
+def Scry.G.treeNames (root : String) : Sys.EIO (List String) := do
+  names ← Sys.FS.listDir root;
+  Sys.EIO.pure (List.filter (fun n => Bool.or (String.endsWith n ".facts.json")
     (String.endsWith n ".cst")) names)
 
 /-- Digest every name. -/
-partial def Scry.G.digestAll (root : String) : List String → EIO (List Scry.FileDigest)
-  | [] => EIO.pure []
+partial def Scry.G.digestAll (root : String) : List String → Sys.EIO (List Scry.FileDigest)
+  | [] => Sys.EIO.pure []
   | List.cons n rest => do
     d ← Scry.G.digestFile root n;
     ds ← Scry.G.digestAll root rest;
-    EIO.pure (List.cons d ds)
+    Sys.EIO.pure (List.cons d ds)
 
 /-- Hash the tree: the concatenation of `path`, size and content hash, in name order. -/
-def Scry.G.treeState (root : String) : EIO Scry.G.TreeState := do
+def Scry.G.treeState (root : String) : Sys.EIO Scry.G.TreeState := do
   names ← Scry.G.treeNames root;
   files ← Scry.G.digestAll root names;
   let combined := String.intercalate "\n" (List.map (fun f =>
     String.append f.path (String.append "|" (String.append (Nat.repr f.bytes)
       (String.append "|" f.hash)))) files);
-  EIO.pure (Scry.G.TreeState.mk
+  Sys.EIO.pure (Scry.G.TreeState.mk
     (Scry.Revision.mk "tree" "fnv1a64" (String.append "t_" (Scry.revHex (Scry.revFnv combined)))
       .false "") files)
 
 /-- Run a command, returning its stdout and whether it exited 0. -/
-def Scry.G.capture (cmd : String) (args : List String) : EIO (String × Bool) := do
-  o ← Process.output cmd args "";
-  EIO.pure (o.stdout, ExitStatus.success o.status)
+def Scry.G.capture (cmd : String) (args : List String) : Sys.EIO (String × Bool) := do
+  o ← Sys.Process.output cmd args "";
+  Sys.EIO.pure (o.stdout, Sys.ExitStatus.success o.status)
 
 /-- A git checkout's revision: HEAD, plus a dirty-tree hash when `git status` or
 `git diff HEAD` is non-empty. -/
-def Scry.G.gitRevision (root : String) : EIO Scry.Revision := do
+def Scry.G.gitRevision (root : String) : Sys.EIO Scry.Revision := do
   h ← Scry.G.capture "git" ["-C", root, "rev-parse", "HEAD"];
   match h.2 with
-  | .false => EIO.fail (String.append root " is not a git checkout (or git is unavailable)")
+  | .false => Sys.EIO.fail (String.append root " is not a git checkout (or git is unavailable)")
   | .true => do
     st ← Scry.G.capture "git" ["-C", root, "status", "--porcelain"];
     df ← Scry.G.capture "git" ["-C", root, "diff", "HEAD"];
@@ -350,41 +350,41 @@ def Scry.G.gitRevision (root : String) : EIO Scry.Revision := do
     let dirtyHash := match dirty with
       | .true => Scry.revHex (Scry.revFnv (String.append st.1 df.1))
       | .false => "";
-    EIO.pure (Scry.Revision.mk "git" "git-sha1" (String.trim h.1) dirty dirtyHash)
+    Sys.EIO.pure (Scry.Revision.mk "git" "git-sha1" (String.trim h.1) dirty dirtyHash)
 
 /-- Whether `rev` is present in this checkout. The remote case: a manifest may name a
 revision that is not checked out here; ingest refuses with "fetch first" rather than
 inventing a tree. -/
-def Scry.G.remoteCheck (root rev : String) : EIO (Except String Unit) := do
+def Scry.G.remoteCheck (root rev : String) : Sys.EIO (Except String Unit) := do
   r ← Scry.G.capture "git" ["-C", root, "cat-file", "-e", String.append rev "^{commit}"];
   match r.2 with
-  | .true => EIO.pure (.ok ())
-  | .false => EIO.pure (.error (String.append "revision " (String.append rev
+  | .true => Sys.EIO.pure (.ok ())
+  | .false => Sys.EIO.pure (.error (String.append "revision " (String.append rev
       " is not present in this checkout; fetch it first")))
 
 /-- The current revision of a manifest's source: git when the manifest says git, the
 tree hash otherwise. -/
-def Scry.G.currentRevision (m : Scry.Manifest) : EIO Scry.Revision :=
+def Scry.G.currentRevision (m : Scry.Manifest) : Sys.EIO Scry.Revision :=
   match String.eq m.revision.kind "git" with
   | .true => Scry.G.gitRevision m.source
   | .false => do
     ts ← Scry.G.treeState m.source;
-    EIO.pure ts.revision
+    Sys.EIO.pure ts.revision
 
 -- ## The separate writer lock
 
 /-- The writer lock path. This is not the revision manifest. -/
 def Scry.G.writerPath (graph : String) : String := String.append graph ".writer"
 
-/-- The raw IO action behind an `EIO` (so `finallyWriter` can observe an error and still
+/-- The raw IO action behind an `Sys.EIO` (so `finallyWriter` can observe an error and still
 release the descriptor; `IO.bind` takes a linear action). -/
-def Scry.G.runRaw {A : Type} (x : EIO A) : IO (Except String A) := x
+def Scry.G.runRaw {A : Type} (x : Sys.EIO A) : IO (Except String A) := x
 
 /-- Release and close on every path. -/
-def Scry.G.finallyWriter {A : Type} (fd : Fd) (body : EIO A) : EIO A :=
+def Scry.G.finallyWriter {A : Type} (fd : Sys.Fd) (body : Sys.EIO A) : Sys.EIO A :=
   IO.bind (Scry.G.runRaw body) (fun r =>
-    IO.bind (Fd.unlock fd) (fun u =>
-      IO.bind (Fd.close fd) (fun c =>
+    IO.bind (Sys.Fd.unlock fd) (fun u =>
+      IO.bind (Sys.Fd.close fd) (fun c =>
         match u with
         | .error e => IO.pure (.error e)
         | .ok _ => match c with
@@ -394,14 +394,14 @@ def Scry.G.finallyWriter {A : Type} (fd : Fd) (body : EIO A) : EIO A :=
 /-- Run `body` holding the graph's writer lock. Two ingests cannot interleave their
 read/commit sequence; a live holder is refused, never pre-empted. The revision manifest
 is a different mechanism and is checked by the analysis. -/
-def Scry.G.withWriter {A : Type} (graph : String) (body : EIO A) : EIO A := do
-  fd ← Fd.open (Scry.G.writerPath graph) .readWrite
-    (OpenFlags.mk .true .false .false .false .false .false);
-  l ← Fd.tryLock fd .exclusive;
+def Scry.G.withWriter {A : Type} (graph : String) (body : Sys.EIO A) : Sys.EIO A := do
+  fd ← Sys.Fd.open (Scry.G.writerPath graph) .readWrite
+    (Sys.OpenFlags.mk .true .false .false .false .false .false);
+  l ← Sys.Fd.tryLock fd .exclusive;
   match l with
   | .busy => do
-    Fd.close fd;
-    EIO.fail (String.append "another ingest is writing " graph)
+    Sys.Fd.close fd;
+    Sys.EIO.fail (String.append "another ingest is writing " graph)
   | .acquired => Scry.G.finallyWriter fd body
 
 -- ## Ingest
@@ -426,69 +426,69 @@ def Scry.G.failResult (graph manifestPath : String) (msg : String) : Scry.G.Inge
 
 /-- Read the manifest sidecar, if it exists. A malformed manifest is an error: ingest
 must not overwrite a manifest it cannot understand. -/
-def Scry.G.readManifest (path : String) : EIO (Option Scry.Manifest) := do
-  ok ← EIO.lift (FS.exists path);
+def Scry.G.readManifest (path : String) : Sys.EIO (Option Scry.Manifest) := do
+  ok ← Sys.EIO.lift (Sys.FS.exists path);
   match ok with
-  | .false => EIO.pure .none
+  | .false => Sys.EIO.pure .none
   | .true => do
-    text ← FS.readFile path;
+    text ← Sys.FS.readFile path;
     match Scry.manifestOfText text with
-    | .ok m => EIO.pure (.some m)
-    | .error e => EIO.fail (String.append path (String.append ": " e))
+    | .ok m => Sys.EIO.pure (.some m)
+    | .error e => Sys.EIO.fail (String.append path (String.append ": " e))
 
 /-- Write the manifest atomically (sibling + rename). -/
-def Scry.G.writeManifest (path : String) (m : Scry.Manifest) : EIO Unit := do
+def Scry.G.writeManifest (path : String) (m : Scry.Manifest) : Sys.EIO Unit := do
   let tmp := String.append path ".tmp";
-  FS.writeFile tmp (String.append (Scry.manifestText m) "\n");
-  FS.rename tmp path
+  Sys.FS.writeFile tmp (String.append (Scry.manifestText m) "\n");
+  Sys.FS.rename tmp path
 
 /-- Load one store: JSON first, then the `scry-cst 1` spill. -/
-def Scry.G.loadStore (p : String) : EIO Scry.Facts := do
-  text ← FS.readFile p;
+def Scry.G.loadStore (p : String) : Sys.EIO Scry.Facts := do
+  text ← Sys.FS.readFile p;
   match Scry.Facts.ofText text with
-  | .ok f => EIO.pure f
+  | .ok f => Sys.EIO.pure f
   | .error jsonErr => match Scry.CstStore.ofText text with
     | .ok s => match Scry.CstStore.toFacts s with
-      | .ok f => EIO.pure f
-      | .error cstErr => EIO.fail (String.append p (String.append ": " cstErr))
-    | .error cstErr => EIO.fail (String.append p
+      | .ok f => Sys.EIO.pure f
+      | .error cstErr => Sys.EIO.fail (String.append p (String.append ": " cstErr))
+    | .error cstErr => Sys.EIO.fail (String.append p
         (String.append ": " (String.append jsonErr (String.append " (cst: "
           (String.append cstErr ")")))))
 
 /-- Load every store, stopping at the first error. -/
-partial def Scry.G.loadStores (root : String) : List String → EIO (List Scry.Facts)
-  | [] => EIO.pure []
+partial def Scry.G.loadStores (root : String) : List String → Sys.EIO (List Scry.Facts)
+  | [] => Sys.EIO.pure []
   | List.cons n rest => do
-    f ← Scry.G.loadStore (Path.join root n);
+    f ← Scry.G.loadStore (Sys.Path.join root n);
     fs ← Scry.G.loadStores root rest;
-    EIO.pure (List.cons f fs)
+    Sys.EIO.pure (List.cons f fs)
 
 /-- Read the store's current generation without committing. -/
-def Scry.G.storeGen (path : String) : EIO Nat := do
+def Scry.G.storeGen (path : String) : Sys.EIO Nat := do
   h ← openQ path Scry.G.indices;
   s ← getQ h;
   closeQ h;
-  EIO.pure s.gen.toNat
+  Sys.EIO.pure s.gen.toNat
 
 /-- The body of an ingest, with the writer lock already held. -/
-def Scry.G.ingestTreeBody (root graphPath manifestPath : String) (git : Bool) : EIO Scry.G.IngestResult := do
+def Scry.G.ingestTreeBody (root graphPath manifestPath : String) (git : Bool) : Sys.EIO Scry.G.IngestResult := do
   old ← Scry.G.readManifest manifestPath;
   ts ← (match git with
     | .true => do
       r ← Scry.G.gitRevision root;
-      EIO.pure (Scry.G.TreeState.mk r [])
+      Sys.EIO.pure (Scry.G.TreeState.mk r [])
     | .false => Scry.G.treeState root);
   names ← Scry.G.treeNames root;
   match names with
-  | [] => EIO.pure (Scry.G.failResult graphPath manifestPath
+  | [] => Sys.EIO.pure (Scry.G.failResult graphPath manifestPath
       (String.append "no store files (*.facts.json, *.cst) in " root))
   | List.cons _ _ => do
     fs ← Scry.G.loadStores root names;
     match Scry.mergeFacts fs with
-    | .error e => EIO.pure (Scry.G.failResult graphPath manifestPath e)
+    | .error e => Sys.EIO.pure (Scry.G.failResult graphPath manifestPath e)
     | .ok facts =>
       match Scry.G.encode ts.revision root graphPath ts.files facts old with
-      | .error e => EIO.pure (Scry.G.failResult graphPath manifestPath e)
+      | .error e => Sys.EIO.pure (Scry.G.failResult graphPath manifestPath e)
       | .ok eg => do
         -- The same revision and the same generation is a no-op: no new snapshot.
         let sameRevision : Bool := match old with
@@ -499,7 +499,7 @@ def Scry.G.ingestTreeBody (root graphPath manifestPath : String) (git : Bool) : 
           | .none => .false;
         sg ← (match old with
           | .some _ => Scry.G.storeGen graphPath
-          | .none => EIO.pure 0);
+          | .none => Sys.EIO.pure 0);
         let sameGen : Bool := match old with
           | .some m => Nat.beq sg m.gen
           | .none => .false;
@@ -507,7 +507,7 @@ def Scry.G.ingestTreeBody (root graphPath manifestPath : String) (git : Bool) : 
         match same with
         | .true =>
           let m := match old with | .some x => x | .none => eg.manifest;
-          EIO.pure (Scry.G.IngestResult.mk .true graphPath manifestPath ts.revision m.gen
+          Sys.EIO.pure (Scry.G.IngestResult.mk .true graphPath manifestPath ts.revision m.gen
             .false (List.length fs) (List.length facts.nodes) (List.length facts.edges)
             (List.cons (Scry.IngestDiagnostic.mk "info"
               (String.append "up to date at " (Scry.renderRevision ts.revision)) "" 0 0 0) .nil))
@@ -523,22 +523,22 @@ def Scry.G.ingestTreeBody (root graphPath manifestPath : String) (git : Bool) : 
                     (String.append graphPath
                       (String.append " (generation "
                         (String.append (Nat.repr g) ")")))))));
-          EIO.pure (Scry.G.IngestResult.mk .true graphPath manifestPath ts.revision g .true
+          Sys.EIO.pure (Scry.G.IngestResult.mk .true graphPath manifestPath ts.revision g .true
             (List.length fs) (List.length facts.nodes) (List.length facts.edges)
             (List.cons (Scry.IngestDiagnostic.mk "info" msg "" 0 0 0) .nil))
 
 /-- Ingest a source tree into a Quire graph and write the revision manifest. -/
-def Scry.G.ingestTreeGo (root graphPath manifestPath : String) (git : Bool) : EIO Scry.G.IngestResult := do
+def Scry.G.ingestTreeGo (root graphPath manifestPath : String) (git : Bool) : Sys.EIO Scry.G.IngestResult := do
   Scry.G.ensureDir (Scry.dirName graphPath);
   Scry.G.withWriter graphPath (Scry.G.ingestTreeBody root graphPath manifestPath git)
 
 /-- The safe form: a load/commit error becomes a failed result with a diagnostic, so a
 command can report it without unwinding. -/
-def Scry.G.ingestTree (root graphPath manifestPath : String) (git : Bool) : EIO Scry.G.IngestResult :=
+def Scry.G.ingestTree (root graphPath manifestPath : String) (git : Bool) : Sys.EIO Scry.G.IngestResult :=
   IO.bind (Scry.G.ingestTreeGo root graphPath manifestPath git) (fun r =>
     match r with
-    | .ok x => EIO.pure x
-    | .error e => EIO.pure (Scry.G.failResult graphPath manifestPath e))
+    | .ok x => Sys.EIO.pure x
+    | .error e => Sys.EIO.pure (Scry.G.failResult graphPath manifestPath e))
 
 /-- The ingest result as text. -/
 def Scry.G.renderIngest (r : Scry.G.IngestResult) : String :=
@@ -556,15 +556,15 @@ def Scry.G.renderIngest (r : Scry.G.IngestResult) : String :=
 -- ## The file form
 
 /-- Run every `#ingest` line of a file, paths resolved against the file's directory. -/
-partial def Scry.G.runLines (file dir : String) : List Scry.IngestLine → EIO Scry.G.IngestResult
-  | [] => EIO.pure (Scry.G.IngestResult.mk .true "" "" Scry.emptyRevision 0 .false 0 0 0 [])
+partial def Scry.G.runLines (file dir : String) : List Scry.IngestLine → Sys.EIO Scry.G.IngestResult
+  | [] => Sys.EIO.pure (Scry.G.IngestResult.mk .true "" "" Scry.emptyRevision 0 .false 0 0 0 [])
   | List.cons l rest => do
     let root := Scry.resolvePath dir l.spec.root;
     let dest := Scry.resolvePath dir l.spec.dest;
     r ← Scry.G.ingestTree root dest (String.append dest ".manifest.json") .false;
     let here := List.map (fun d => d.atLine file l.line 0 (Nat.sub l.stop l.start)) r.diagnostics;
     more ← Scry.G.runLines file dir rest;
-    EIO.pure (Scry.G.IngestResult.mk (Bool.and r.ok more.ok)
+    Sys.EIO.pure (Scry.G.IngestResult.mk (Bool.and r.ok more.ok)
       (match String.eq more.graph "" with | .true => r.graph | .false => more.graph)
       (match String.eq more.manifestPath "" with | .true => r.manifestPath | .false => more.manifestPath)
       (match String.eq more.revision.value "" with | .true => r.revision | .false => more.revision)
@@ -573,9 +573,9 @@ partial def Scry.G.runLines (file dir : String) : List Scry.IngestLine → EIO S
       (List.append here more.diagnostics))
 
 /-- `ingestSourceFile`: the command form of an `analysis.wiz`'s declarations. -/
-def Scry.G.ingestSourceFile (file : String) : EIO Scry.G.IngestResult := do
-  text ← FS.readFile file;
+def Scry.G.ingestSourceFile (file : String) : Sys.EIO Scry.G.IngestResult := do
+  text ← Sys.FS.readFile file;
   let lines := Scry.ingestLines text;
   match lines with
-  | [] => EIO.pure (Scry.G.failResult "" "" (String.append "no #ingest declaration in " file))
+  | [] => Sys.EIO.pure (Scry.G.failResult "" "" (String.append "no #ingest declaration in " file))
   | List.cons _ _ => Scry.G.runLines file (Scry.dirName file) lines

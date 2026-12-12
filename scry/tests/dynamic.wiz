@@ -5,11 +5,11 @@ import Json
 import Text
 import Scry.Dynamic
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 def target : String := "/tmp/scry-dynamic/target.c"
 
@@ -89,7 +89,7 @@ def e2eOk (r : Scry.DynReport) : Bool :=
   | "skipped" => .true
   | _ => .false
 
-def parseChecks : EIO Unit := do
+def parseChecks : Sys.EIO Unit := do
   check "asan: one validated crash" (firstEventOk (Scry.dynEventsOfText target asanText)
     "crash" "address" 4);
   check "ubsan: one validated ub" (firstEventOk (Scry.dynEventsOfText target ubText)
@@ -97,7 +97,7 @@ def parseChecks : EIO Unit := do
   check "leak: validated" (firstEventOk (Scry.dynEventsOfText target leakText)
     "leak" "leak" 3)
 
-def coverageChecks : EIO Unit := do
+def coverageChecks : Sys.EIO Unit := do
   let cov := Scry.dynCoverageOf covText "" .true;
   check "coverage: 2/2 lines" (Bool.and (Nat.beq cov.executable 2) (Nat.beq cov.covered 2));
   check "coverage: line 3 hits" (Nat.beq (Scry.dynHitAt cov 3) 1);
@@ -109,12 +109,12 @@ def coverageChecks : EIO Unit := do
   check "correlation: same line" (firstLinkSameLine linked.links);
   check "correlation: line executed" (anyExerciseCovered linked.exercises)
 
-def witnessChecks : EIO Unit := do
+def witnessChecks : Sys.EIO Unit := do
   w0 ← Scry.dynLoadWitness "tests/fixtures/dyn-witness.json";
   check "witness: pcChecked" (String.eq (witnessValidation w0) "pcChecked");
   check "witness: claim none" (String.eq (witnessClaim w0) "none")
 
-def skipCheck : EIO Unit := do
+def skipCheck : Sys.EIO Unit := do
   skipped ← Scry.dynExecute (Scry.DynToolchain.mk .none .nil) (Scry.dynDefaultOpts "bench/dynamic/clean.c");
   check "skip: no compiler is clean" (String.eq skipped.status "skipped");
   chain ← Scry.dynResolve (.some "/nonexistent/scry-cc") ".";
@@ -122,21 +122,21 @@ def skipCheck : EIO Unit := do
     | .none => .true
     | .some _ => .false)
 
-def e2eCheck : EIO Unit := do
-  dir ← FS.createTempDir;
+def e2eCheck : Sys.EIO Unit := do
+  dir ← Sys.FS.createTempDir;
   chain ← Scry.dynResolve .none dir;
-  FS.removeAll dir;
+  Sys.FS.removeAll dir;
   rep ← Scry.dynExecute chain (Scry.dynDefaultOpts "bench/dynamic/stack-oob.c");
   check "e2e: crash or clean skip" (e2eOk rep);
   check "e2e: evidence kind dynamic"
     (String.eq (jsonStr (Scry.dynReportJson rep) "evidenceKind") "dynamic");
   check "e2e: no absence claim" (jsonFalse (Scry.dynReportJson rep) "absence")
 
-def run : EIO Unit := do
+def run : Sys.EIO Unit := do
   parseChecks;
   coverageChecks;
   witnessChecks;
   skipCheck;
   e2eCheck
 
-def main : IO Unit := EIO.toIO run
+def main : IO Unit := Sys.EIO.toIO run

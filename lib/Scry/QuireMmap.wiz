@@ -75,13 +75,13 @@ halves read and write one format:
 
 -- ## The mapping: `mmap`/`munmap` and the wide load
 
-/-- A read-only mapping of a store file. Like `Fd`, an ordinary reference-counted
+/-- A read-only mapping of a store file. Like `Sys.Fd`, an ordinary reference-counted
 `foreign_type`: copies share the mapping and it is unmapped when the last one goes. -/
 foreign_type Map (finalizer := "wiz_store_map_free")
 /-- `mmap` the descriptor read-only. `len` is clamped to the file's size (mapping past
 the end of a file would `SIGBUS` on the first read there), and 0 is `EINVAL`; an error
 is `NULL` and `Sys.errno`. The descriptor may be closed once the map exists. -/
-extern "wiz_store_mmap_ro" Map.ofFd : Fd → Nat → IO Map
+extern "wiz_store_mmap_ro" Map.ofFd : Sys.Fd → Nat → IO Map
 /-- The mapped length in bytes. -/
 extern "wiz_store_map_len" Map.len : Map → Nat
 /-- The little-endian `u64` at byte offset `off`, or `none` when the eight bytes are not
@@ -93,7 +93,7 @@ against `Map.len` (the decoder checks the page once, then reads the page's field
 extern "wiz_store_get_u64" Map.getU64 : Map → Nat → U64
 
 /-- `mmap` a descriptor, failing with the C library's message (`Sys.check`). -/
-def Store.mapFile (fd : Fd) (length : Nat) : EIO Map := Sys.check "mmap" (Map.ofFd fd length)
+def Store.mapFile (fd : Sys.Fd) (length : Nat) : Sys.EIO Map := Sys.check "mmap" (Map.ofFd fd length)
 
 -- ## The format, version 2
 
@@ -663,7 +663,7 @@ def MappedSnapshot.indexBucketWith (s : MappedSnapshot) (value : U64) (verify : 
 
 /-- Map a file and open a snapshot from it: the IO shell the engine's `getDb` uses
 (`mapFile` then `MappedSnapshot.openWith`). -/
-def Store.openSnapshot (fd : Fd) (length : Nat) (verify : Bool) :
-    EIO (Except StoreError MappedSnapshot) := do
+def Store.openSnapshot (fd : Sys.Fd) (length : Nat) (verify : Bool) :
+    Sys.EIO (Except StoreError MappedSnapshot) := do
   m ← Store.mapFile fd length;
-  EIO.pure (MappedSnapshot.openWith m verify)
+  Sys.EIO.pure (MappedSnapshot.openWith m verify)

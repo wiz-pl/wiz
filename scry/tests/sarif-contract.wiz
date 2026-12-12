@@ -21,11 +21,11 @@ import Scry.Budget
 -- is indistinguishable from a complete run; the test asserts the notice is there, the
 -- finding is unchanged, and a budget note passed as a boundary result is promoted too.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 partial def jAt (j : Json) (path : List String) : Json :=
   match path with
@@ -87,10 +87,10 @@ def pack : Scry.RulePack :=
         "attacker data reaches system" [] []
         [Scry.RuleSink.mk "system" (.one 0)]) ]
 
-def parseOk (label : String) (text : String) : EIO Json :=
+def parseOk (label : String) (text : String) : Sys.EIO Json :=
   match Json.parse text with
-  | .ok j => EIO.pure j
-  | .error e => EIO.fail (label ++ " does not parse: " ++ e)
+  | .ok j => Sys.EIO.pure j
+  | .error e => Sys.EIO.fail (label ++ " does not parse: " ++ e)
 
 /-- The primary line of the sink (`demo.c:11`, `system(buf);`), as a provider would
 return it. -/
@@ -99,7 +99,7 @@ def lineAt : Scry.LineTextAt := fun uri line =>
   | .true => .some "  system(buf);  "
   | .false => .none
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   let text := Scry.renderSarifWith "c" "scry" origins pack [(finding, .true)] .nil;
   j ← parseOk "complete run" text;
   let res := resultOf j;

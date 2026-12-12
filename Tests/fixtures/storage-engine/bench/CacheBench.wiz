@@ -55,7 +55,7 @@ def peakRss : IO Nat := do
     | .some n => n
     | .none => 0)
 
-def report (op : String) (rows : Nat) (t0 t1 : Duration) (extra : String) : IO Unit := do
+def report (op : String) (rows : Nat) (t0 t1 : Sys.Duration) (extra : String) : IO Unit := do
   rss ← peakRss;
   IO.println (String.append "BENCH op=" op);
   IO.println (String.append "time_ns " (Nat.toString (Nat.sub t1.ns t0.ns)));
@@ -63,45 +63,45 @@ def report (op : String) (rows : Nat) (t0 t1 : Duration) (extra : String) : IO U
   IO.println (String.append "rows " (i2s rows));
   IO.println extra
 
-def backendOf (s : String) : EIO Scry.CacheBackend :=
+def backendOf (s : String) : Sys.EIO Scry.CacheBackend :=
   match Scry.CacheBackend.ofName s with
-  | .some b => EIO.pure b
-  | .none => EIO.fail "backend must be json or quire"
+  | .some b => Sys.EIO.pure b
+  | .none => Sys.EIO.fail "backend must be json or quire"
 
-def run (backend op ns : String) (dir : String) : EIO Unit := do
+def run (backend op ns : String) (dir : String) : Sys.EIO Unit := do
   n ← match String.parseNat ns with
-    | .some k => EIO.pure k
-    | .none => EIO.fail "bad N";
+    | .some k => Sys.EIO.pure k
+    | .none => Sys.EIO.fail "bad N";
   b ← backendOf backend;
   let cache : Scry.CacheOpts := Scry.CacheOpts.mk .true dir b;
   let rows := rowsOf n;
   let id := "cache-bench";
   match op with
   | "write" => do
-    t0 ← EIO.lift Clock.monotonic;
+    t0 ← Sys.EIO.lift Sys.Clock.monotonic;
     Scry.findingsSave cache id rows;
-    t1 ← EIO.lift Clock.monotonic;
-    EIO.lift (report "write" (List.length rows) t0 t1 (String.append "backend " backend))
+    t1 ← Sys.EIO.lift Sys.Clock.monotonic;
+    Sys.EIO.lift (report "write" (List.length rows) t0 t1 (String.append "backend " backend))
   | "read" => do
-    t0 ← EIO.lift Clock.monotonic;
+    t0 ← Sys.EIO.lift Sys.Clock.monotonic;
     got ← Scry.findingsProbe cache id;
-    t1 ← EIO.lift Clock.monotonic;
+    t1 ← Sys.EIO.lift Sys.Clock.monotonic;
     let k := match got with
       | .ok pr => pr.1
       | .error _ => 0;
-    EIO.lift (report "read" k t0 t1 (String.append "backend " backend))
+    Sys.EIO.lift (report "read" k t0 t1 (String.append "backend " backend))
   | "query" => do
-    t0 ← EIO.lift Clock.monotonic;
+    t0 ← Sys.EIO.lift Sys.Clock.monotonic;
     got ← Scry.findingsQuery cache id 0;
-    t1 ← EIO.lift Clock.monotonic;
+    t1 ← Sys.EIO.lift Sys.Clock.monotonic;
     let k := match got with
       | .ok c => c
       | .error _ => 0;
-    EIO.lift (report "query" k t0 t1 (String.append "backend " backend))
-  | _ => EIO.fail "op must be write, read or query"
+    Sys.EIO.lift (report "query" k t0 t1 (String.append "backend " backend))
+  | _ => Sys.EIO.fail "op must be write, read or query"
 
-def main : IO Unit := EIO.toIO (do
-  args ← EIO.lift IO.args;
+def main : IO Unit := Sys.EIO.toIO (do
+  args ← Sys.EIO.lift IO.args;
   match args with
   | backend :: op :: n :: dir :: _ => run backend op n dir
-  | _ => EIO.fail "usage: cache-bench BACKEND OP N DIR")
+  | _ => Sys.EIO.fail "usage: cache-bench BACKEND OP N DIR")

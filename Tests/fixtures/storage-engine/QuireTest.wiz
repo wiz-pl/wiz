@@ -26,18 +26,18 @@ and `mmap` natives are `wiz run` code). It exercises the format the benchmark us
   inside the batch) rejects only the colliding entry.
 -/
 
-def expect (r : Nat) (what : String) (b : Bool) : EIO Nat :=
+def expect (r : Nat) (what : String) (b : Bool) : Sys.EIO Nat :=
   match b with
-  | .true => EIO.pure (Nat.succ r)
-  | .false => EIO.fail (String.append "check failed: " what)
+  | .true => Sys.EIO.pure (Nat.succ r)
+  | .false => Sys.EIO.fail (String.append "check failed: " what)
 
 def succeeded (o : Outcome) : Bool :=
   match o with
   | .committed _ => .true
   | .rejected _ => .false
 
-/-- An `EIO` action's result as a value, so a test can assert that it *failed*. -/
-def attempt {A : Type} (x : EIO A) : EIO (Except String A) :=
+/-- An `Sys.EIO` action's result as a value, so a test can assert that it *failed*. -/
+def attempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A) :=
   IO.bind x (fun r => IO.pure (.ok r))
 
 def u64 (n : Nat) : U64 := U64.ofNat n
@@ -116,10 +116,10 @@ def rangeCost (s : QSnapshot) (d : IndexDef) (lo hi : U64) : Nat × Scry.QuireCo
 
 /-- The group-commit checks: one generation for a group, the crash between the pages
 and the commit record, and a stale entry rejected on its own. -/
-def batchCommitCheck (dir : String) (r0 : Nat) : EIO Nat := do
+def batchCommitCheck (dir : String) (r0 : Nat) : Sys.EIO Nat := do
   -- ## Group commit: a batch of independent transactions with one durability point
 
-  bh ← openQ (Path.join dir "batch.db") schema;
+  bh ← openQ (Sys.Path.join dir "batch.db") schema;
   b0 ← getQ bh;
   oSeedB ← putQ bh (seedAll b0 10);
   r29 ← expect r0 "batch: the seed commits" (succeeded oSeedB);
@@ -137,7 +137,7 @@ def batchCommitCheck (dir : String) (r0 : Nat) : EIO Nat := do
   r35 ← expect r34 "batch: the pages-only phase prepared every entry"
     (Bool.and (Nat.beq (List.length outs2) 5) (allSucceeded outs2));
   closeQ bh;
-  bh2 ← openQ (Path.join dir "batch.db") schema;
+  bh2 ← openQ (Sys.Path.join dir "batch.db") schema;
   b3 ← getQ bh2;
   r36 ← expect r35 "crash before the commit record: the old generation" (Nat.beq b3.gen.toNat 2);
   r37 ← expect r36 "crash before the commit record: the batch is absent"
@@ -161,21 +161,21 @@ def batchCommitCheck (dir : String) (r0 : Nat) : EIO Nat := do
     (Nat.beq (countRejected outs4) 1);
   r43 ← expect r42 "batch: the other entries commit" (Nat.beq (countCommitted outs4) 2);
   closeQ bh2;
-  bh3 ← openQ (Path.join dir "batch.db") schema;
+  bh3 ← openQ (Sys.Path.join dir "batch.db") schema;
   b5 ← getQ bh3;
   r44 ← expect r43 "batch: the group advances one generation" (Nat.beq b5.gen.toNat 5);
   r45 ← expect r44 "batch: accepted record 20 after reopen" (Nat.beq (countOf b5 20) 111);
   r46 ← expect r45 "batch: accepted record 21 after reopen" (Nat.beq (countOf b5 21) 333);
   r47 ← expect r46 "batch: the stale write did not land" (Nat.beq (countOf b5 3) 999);
   r48 ← expect r47 "batch: the seed is still there" (Nat.beq (countOf b5 5) 5);
-  EIO.pure r48
+  Sys.EIO.pure r48
 
 
 /-- The unique-index checks in a batch: against the base bucket, and inside the
 batch. -/
-def uniqueBatchCheck (dir : String) (r0 : Nat) : EIO Nat := do
+def uniqueBatchCheck (dir : String) (r0 : Nat) : Sys.EIO Nat := do
   -- Unique indices in a batch: a collision against the base, and inside the batch.
-  uh ← openQ (Path.join dir "unique-batch.db") [uniqueLabel];
+  uh ← openQ (Sys.Path.join dir "unique-batch.db") [uniqueLabel];
   u0b ← getQ uh;
   oU0 ← putQ uh (txSet u0b 1 (Node.mk (u32 0) (u64 1) (u32 7)));
   r49 ← expect r0 "unique batch: the first node commits" (succeeded oU0);
@@ -200,21 +200,21 @@ def uniqueBatchCheck (dir : String) (r0 : Nat) : EIO Nat := do
   r56 ← expect r55 "unique batch: the first of the colliding pair commits"
     (Nat.beq (countCommitted outsV) 1);
   closeQ uh;
-  uh2 ← openQ (Path.join dir "unique-batch.db") [uniqueLabel];
+  uh2 ← openQ (Sys.Path.join dir "unique-batch.db") [uniqueLabel];
   u3b ← getQ uh2;
   r57 ← expect r56 "unique batch: reopen keeps node 5" (has u3b 5);
   r58 ← expect r57 "unique batch: reopen has no node 6" (Bool.not (has u3b 6));
   r59 ← expect r58 "unique batch: reopen has no node 3" (Bool.not (has u3b 3));
   closeQ uh2;
-  EIO.pure r59
+  Sys.EIO.pure r59
 
 
 /-- The multi-process contract: two handles on one path are two open file descriptions,
 so `flock` separates them and only the refreshed state inside the exclusive section is
 validated. Both halves are asserted: an independent key from a stale handle must be
 *merged* (refreshed), and a same-key write from a stale handle must be *rejected*. -/
-def multiprocCheck (dir : String) (r0 : Nat) : EIO Nat := do
-  let path := Path.join dir "multiproc.db";
+def multiprocCheck (dir : String) (r0 : Nat) : Sys.EIO Nat := do
+  let path := Sys.Path.join dir "multiproc.db";
   h1 ← openQ path schema;
   h2 ← openQ path schema;
   s0a ← getQ h1;
@@ -242,8 +242,8 @@ def multiprocCheck (dir : String) (r0 : Nat) : EIO Nat := do
   r66 ← expect r65 "multiproc: a stale same-key write is rejected"
     (Bool.not (succeeded oD));
   -- tryPutQ must report busy while another description holds the writer lock.
-  raw ← Fd.open path .read OpenFlags.none;
-  Fd.lock raw .exclusive;
+  raw ← Sys.Fd.open path .read Sys.OpenFlags.none;
+  Sys.Fd.lock raw .exclusive;
   r67 ← expect r66 "multiproc: the test holds the writer lock" .true;
   sB ← getQ h3;
   oTry ← tryPutQ h3 (txSet sB 4 (markNode 6 66));
@@ -252,8 +252,8 @@ def multiprocCheck (dir : String) (r0 : Nat) : EIO Nat := do
   cBusy ← attempt (compactQ h3);
   r69 ← expect r68 "multiproc: compaction refuses a live writer lock"
     (match cBusy with | .error _ => .true | .ok _ => .false);
-  Fd.unlock raw;
-  Fd.close raw;
+  Sys.Fd.unlock raw;
+  Sys.Fd.close raw;
   oTry2 ← tryPutQ h3 (txSet sB 4 (markNode 6 66));
   r70 ← expect r69 "multiproc: tryPutQ commits once the lock is free"
     (match oTry2 with | .some o => succeeded o | .none => .false);
@@ -268,11 +268,11 @@ def multiprocCheck (dir : String) (r0 : Nat) : EIO Nat := do
   r72 ← expect r71 "multiproc: compaction keeps the committed records"
     (Bool.and (Nat.beq (countOf s3 2) 44) (Nat.beq (countOf s3 4) 66));
   closeQ h4;
-  EIO.pure r72
+  Sys.EIO.pure r72
 
-def main : IO Unit := EIO.toIO (do
-  dir ← FS.createTempDir;
-  let path := Path.join dir "quire.db";
+def main : IO Unit := Sys.EIO.toIO (do
+  dir ← Sys.FS.createTempDir;
+  let path := Sys.Path.join dir "quire.db";
   h ← openQ path schema;
   s0 ← getQ h;
   oSeed ← putQ h (seedAll s0 500);
@@ -334,7 +334,7 @@ def main : IO Unit := EIO.toIO (do
   closeQ h2;
 
   -- A unique index (a small store of its own).
-  h3 ← openQ (Path.join dir "unique.db") [uniqueLabel];
+  h3 ← openQ (Sys.Path.join dir "unique.db") [uniqueLabel];
   u0 ← getQ h3;
   o1 ← putQ h3 (QSnapshot.record u0 (u64 1) (.some (.set (Node.mk (u32 0) (u64 0) (u32 7)))));
   r26 ← expect r25 "unique: node 1 commits" (succeeded o1);
@@ -352,6 +352,6 @@ def main : IO Unit := EIO.toIO (do
   r72 ← multiprocCheck dir r59;
 
 
-  FS.removeAll dir;
-  EIO.lift (IO.println (String.append "quire: all checks passed: "
+  Sys.FS.removeAll dir;
+  Sys.EIO.lift (IO.println (String.append "quire: all checks passed: "
     (Nat.toString r72))))

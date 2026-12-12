@@ -17,31 +17,31 @@ import Text
 -- fail. This case is the golden half, in the `grail test` goldens the scry workflow
 -- already runs, so a changed summary is a reviewed diff and not a silent edit.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
-    | .false => IO.bind (IO.ePrintln (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+    | .false => IO.bind (Sys.IO.ePrintln (label ++ ": FAILED"))
+        (fun _ => Sys.Process.exit 1))
 
 structure Res where
   code : Nat
   out : String
   err : String
 
-/-- `scry web` creates its `--out` directory but not its parents (`FS.createDir`, one
+/-- `scry web` creates its `--out` directory but not its parents (`Sys.FS.createDir`, one
 level), so the test makes `build/` first, as `tests/report.wiz` and `tests/emit.wiz` do. -/
-def ensureBuild : EIO Unit := do
-  ok ← EIO.lift (FS.exists "build");
+def ensureBuild : Sys.EIO Unit := do
+  ok ← Sys.EIO.lift (Sys.FS.exists "build");
   match ok with
-  | .true => EIO.pure ()
-  | .false => FS.createDir "build"
+  | .true => Sys.EIO.pure ()
+  | .false => Sys.FS.createDir "build"
 
-def run (args : List String) : EIO Res := do
-  r ← Process.output ".grail/bin/scry" args "";
+def run (args : List String) : Sys.EIO Res := do
+  r ← Sys.Process.output ".grail/bin/scry" args "";
   let code := match r.status with
     | .exited n => n
     | .signaled _ => 99;
-  EIO.pure (Res.mk code r.stdout r.stderr)
+  Sys.EIO.pure (Res.mk code r.stdout r.stderr)
 
 def jAt (j : Json) (path : List String) : Json :=
   match path with
@@ -65,13 +65,13 @@ def jList (j : Json) (path : List String) : List Json :=
   | .arr xs => Json.Jsons.toList xs
   | _ => .nil
 
-def readJson (path : String) : EIO Json := do
-  text ← FS.readFile path;
+def readJson (path : String) : Sys.EIO Json := do
+  text ← Sys.FS.readFile path;
   match Json.parse text with
-  | .ok j => EIO.pure j
+  | .ok j => Sys.EIO.pure j
   | .error e => do
     check (path ++ ": JSON parses (" ++ e ++ ")") .false;
-    EIO.pure Json.mkNull
+    Sys.EIO.pure Json.mkNull
 
 def firstLine (s : String) : String := match String.splitOn s "\n" with
   | .cons l _ => l
@@ -81,10 +81,10 @@ def firstLine (s : String) : String := match String.splitOn s "\n" with
 def relative (p : String) : Bool :=
   Bool.not (Bool.or (String.startsWith p "/") (String.contains p ".."))
 
-def main : IO Unit := EIO.toIO (do
-  bin ← EIO.lift (FS.exists ".grail/bin/scry");
+def main : IO Unit := Sys.EIO.toIO (do
+  bin ← Sys.EIO.lift (Sys.FS.exists ".grail/bin/scry");
   match bin with
-  | .false => EIO.lift (IO.println "web bundle: skip (.grail/bin/scry absent)")
+  | .false => Sys.EIO.lift (IO.println "web bundle: skip (.grail/bin/scry absent)")
   | .true => do
     ensureBuild;
     r ← run ["web", "tests/fixtures/report", "--out", "build/web-bundle-golden",

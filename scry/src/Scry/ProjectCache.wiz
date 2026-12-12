@@ -319,20 +319,20 @@ def Scry.cstFullDigest (s : Scry.CstStore) : String :=
   Nat.repr (UIntN.toNat h21)
 
 /-- Create a directory and its missing parents. -/
-partial def Scry.mkdirp (dir : String) : EIO Unit :=
+partial def Scry.mkdirp (dir : String) : Sys.EIO Unit :=
   match String.isEmpty dir with
-  | .true => EIO.pure ()
+  | .true => Sys.EIO.pure ()
   | .false => do
-    there ← EIO.lift (FS.exists dir);
+    there ← Sys.EIO.lift (Sys.FS.exists dir);
     match there with
-    | .true => EIO.pure ()
+    | .true => Sys.EIO.pure ()
     | .false => do
       let parent := match String.splitOn dir "/" with
         | .nil => ""
         | .cons _ .nil => ""
         | parts => String.intercalate "/" (WordArray.List.dropLast parts);
       Scry.mkdirp parent;
-      FS.createDir dir
+      Sys.FS.createDir dir
 
 /-- The entry path for a key. -/
 def Scry.cachePath (dir key : String) : String :=
@@ -401,43 +401,43 @@ def Scry.cacheEntryOf (key pre text : String) :
 
 /-- Read a cache entry; an absent entry is `cold`, an unreadable one `corrupt` (the run
 recomputes instead of failing), and a mismatched one `miss`. -/
-def Scry.cacheLoad (dir key pre : String) : EIO (Except String (Scry.CstStore × Nat)) := do
+def Scry.cacheLoad (dir key pre : String) : Sys.EIO (Except String (Scry.CstStore × Nat)) := do
   let p := Scry.cachePath dir key;
-  there ← EIO.lift (FS.exists p);
+  there ← Sys.EIO.lift (Sys.FS.exists p);
   match there with
-  | .false => EIO.pure (.error "cold")
+  | .false => Sys.EIO.pure (.error "cold")
   | .true => do
-    textRes ← EIO.lift (FS.readFile p);
+    textRes ← Sys.EIO.lift (Sys.FS.readFile p);
     match textRes with
-    | .error _ => EIO.pure (.error "corrupt")
-    | .ok text => EIO.pure (Scry.cacheEntryOf key pre text)
+    | .error _ => Sys.EIO.pure (.error "corrupt")
+    | .ok text => Sys.EIO.pure (Scry.cacheEntryOf key pre text)
 
 /-- Write `text` to `p` atomically: a sibling `.tmp`, then rename Optic.over the target. A
-`.tmp` that is a symbolic link is refused: `FS.writeFile` opens with `O_TRUNC`, so a
+`.tmp` that is a symbolic link is refused: `Sys.FS.writeFile` opens with `O_TRUNC`, so a
 committed `<entry>.tmp -> ~/.bashrc` would otherwise truncate the target. Both cache
 formats write exactly one record through this function. -/
-def Scry.cacheWriteAtomic (p text : String) : EIO Unit := do
+def Scry.cacheWriteAtomic (p text : String) : Sys.EIO Unit := do
   let tmp := String.append p ".tmp";
-  st ← EIO.lift (FS.linkStat tmp);
+  st ← Sys.EIO.lift (Sys.FS.linkStat tmp);
   match st with
   | .ok s => match s.kind with
-    | .symlink => EIO.fail ("cache: " ++ tmp ++ " is a symbolic link; refusing to write through it")
-    | _ => EIO.pure ()
-  | .error _ => EIO.pure ();
-  FS.writeFile tmp text;
-  FS.rename tmp p
+    | .symlink => Sys.EIO.fail ("cache: " ++ tmp ++ " is a symbolic link; refusing to write through it")
+    | _ => Sys.EIO.pure ()
+  | .error _ => Sys.EIO.pure ();
+  Sys.FS.writeFile tmp text;
+  Sys.FS.rename tmp p
 
 /-- Write a cache entry atomically (sibling `.tmp`, then rename Optic.over the target). -/
-def Scry.cacheSave (dir key pre errors digest cst : String) : EIO Unit := do
+def Scry.cacheSave (dir key pre errors digest cst : String) : Sys.EIO Unit := do
   Scry.mkdirp dir;
   Scry.cacheWriteAtomic (Scry.cachePath dir key)
     (Scry.cacheEntryText key pre errors digest cst)
 
 /-- Overwrite every entry in `dir` with a malformed body (the corruption test). -/
-partial def Scry.corruptCacheEntries (dir : String) : List String → EIO Unit
-  | .nil => EIO.pure ()
+partial def Scry.corruptCacheEntries (dir : String) : List String → Sys.EIO Unit
+  | .nil => Sys.EIO.pure ()
   | .cons name rest => do
-    FS.writeFile (String.append dir (String.append "/" name)) "not a cache entry\n";
+    Sys.FS.writeFile (String.append dir (String.append "/" name)) "not a cache entry\n";
     Scry.corruptCacheEntries dir rest
 
 -- ## The canonical Wil dump (shared with `scry-artifacts`)
@@ -1287,16 +1287,16 @@ def Scry.lowerCacheOf (key cst pre target : String) (errors : Nat)
 /-- Read and validate one lowering entry. An absent entry is `cold`, an unreadable one
 `corrupt`, and another state's entry `miss`; all three recompute. -/
 def Scry.lowerCacheLoad (dir key cst pre target : String) (errors : Nat)
-    (paths texts : List String) : EIO (Except String Scry.Lower.TU) := do
+    (paths texts : List String) : Sys.EIO (Except String Scry.Lower.TU) := do
   let p := Scry.lowerCachePath dir key;
-  there ← EIO.lift (FS.exists p);
+  there ← Sys.EIO.lift (Sys.FS.exists p);
   match there with
-  | .false => EIO.pure (.error "cold")
+  | .false => Sys.EIO.pure (.error "cold")
   | .true => do
-    textRes ← EIO.lift (FS.readFile p);
+    textRes ← Sys.EIO.lift (Sys.FS.readFile p);
     match textRes with
-    | .error _ => EIO.pure (.error "corrupt")
-    | .ok text => EIO.pure (Scry.lowerCacheOf key cst pre target errors paths texts text)
+    | .error _ => Sys.EIO.pure (.error "corrupt")
+    | .ok text => Sys.EIO.pure (Scry.lowerCacheOf key cst pre target errors paths texts text)
 
 /-- The entry text: a fixed header naming every key input and the body's length/digest,
 then the body (one canonical JSON record per line). `Scry.lowerCacheOf` requires all of
@@ -1316,7 +1316,7 @@ def Scry.lowerEntryText (key cst pre target : String) (errors : Nat) (tu : Scry.
 /-- Write one lowering entry atomically (a sibling `.tmp` and a rename, through the same
 `Scry.cacheWriteAtomic` the parse cache uses). -/
 def Scry.lowerCacheSave (dir key cst pre target : String) (errors : Nat)
-    (tu : Scry.Lower.TU) : EIO Unit := do
+    (tu : Scry.Lower.TU) : Sys.EIO Unit := do
   Scry.mkdirp dir;
   Scry.cacheWriteAtomic (Scry.lowerCachePath dir key)
     (Scry.lowerEntryText key cst pre target errors tu)
@@ -1371,19 +1371,19 @@ def Scry.findingsCachePath (cache : Scry.CacheOpts) (id : String) : String :=
 /-- Read the findings index. `error "cold"` when absent, `error "corrupt"` for a
 truncated, garbage or stale document; neither is a failure of the run. -/
 def Scry.findingsLoad (cache : Scry.CacheOpts) (id : String) :
-    EIO (Except String (List Scry.QuireFindings.FindingKey)) :=
+    Sys.EIO (Except String (List Scry.QuireFindings.FindingKey)) :=
   let p := Scry.findingsCachePath cache id;
   match cache.backend with
   | .json => do
     loaded ← Scry.QuireFindings.fiLoadJson p;
     match loaded with
-    | .error e => EIO.pure (.error e)
-    | .ok rows => EIO.pure (.ok (List.map Scry.QuireFindings.FindingsIndexRow.key rows))
+    | .error e => Sys.EIO.pure (.error e)
+    | .ok rows => Sys.EIO.pure (.ok (List.map Scry.QuireFindings.FindingsIndexRow.key rows))
   | .quire => Scry.QuireFindings.fiLoadQuire p
 
 /-- Write the findings index. -/
 def Scry.findingsSave (cache : Scry.CacheOpts) (id : String)
-    (rows : List Scry.QuireFindings.FindingsIndexRow) : EIO Unit :=
+    (rows : List Scry.QuireFindings.FindingsIndexRow) : Sys.EIO Unit :=
   let p := Scry.findingsCachePath cache id;
   match cache.backend with
   | .json => Scry.QuireFindings.fiSaveJson p rows
@@ -1393,22 +1393,22 @@ def Scry.findingsSave (cache : Scry.CacheOpts) (id : String)
 (a warm run is O(1), not a page walk); JSON parses the document, which is the format's
 cost. A missing, truncated or garbage file is a clean `error`. -/
 def Scry.findingsProbe (cache : Scry.CacheOpts) (id : String) :
-    EIO (Except String (Nat × U64 × U64)) :=
+    Sys.EIO (Except String (Nat × U64 × U64)) :=
   let p := Scry.findingsCachePath cache id;
   match cache.backend with
   | .json => do
     loaded ← Scry.QuireFindings.fiLoadJson p;
     match loaded with
-    | .error e => EIO.pure (.error e)
+    | .error e => Sys.EIO.pure (.error e)
     | .ok rows =>
       let ks := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
-      EIO.pure (.ok (List.length ks, Scry.QuireFindings.fiPrint ks, U64.ofNat 0))
+      Sys.EIO.pure (.ok (List.length ks, Scry.QuireFindings.fiPrint ks, U64.ofNat 0))
   | .quire => Scry.QuireFindings.fiProbe p
 
 /-- The index hit: how many findings have `severity`. `quire` answers through the
 severity index (no primary read); `json` parses and filters the document. -/
 def Scry.findingsQuery (cache : Scry.CacheOpts) (id : String) (severity : Nat) :
-    EIO (Except String Nat) :=
+    Sys.EIO (Except String Nat) :=
   let p := Scry.findingsCachePath cache id;
   match cache.backend with
   | .json => Scry.QuireFindings.fiCountSeverityJson p severity
@@ -1423,41 +1423,41 @@ def Scry.severityCounts (rows : List Scry.QuireFindings.FindingsIndexRow) : List
 JSON). `corrupt` removes a damaged Quire image before the fresh commit; a valid store or
 a cold file is appended to. -/
 def Scry.findingsSaveRun (cache : Scry.CacheOpts) (id : String)
-    (rows : List Scry.QuireFindings.FindingsIndexRow) (corrupt : Bool) : EIO U64 :=
+    (rows : List Scry.QuireFindings.FindingsIndexRow) (corrupt : Bool) : Sys.EIO U64 :=
   match cache.backend with
   | .json => do
     Scry.findingsSave cache id rows;
-    EIO.pure (U64.ofNat 0)
+    Sys.EIO.pure (U64.ofNat 0)
   | .quire => do
     match corrupt with
-    | .true => FS.removeAll (Scry.findingsCachePath cache id)
-    | .false => EIO.pure ();
+    | .true => Sys.FS.removeAll (Scry.findingsCachePath cache id)
+    | .false => Sys.EIO.pure ();
     saved ← Scry.QuireFindings.fiSaveRun (Scry.findingsCachePath cache id) rows;
-    EIO.pure saved.1
+    Sys.EIO.pure saved.1
 
 /-- Check the findings index for this run, and write it on a cold or stale entry. The
 report is never read from the index: the index is a derived projection, so an index miss
 cannot change what the analysis reports. A hit requires the same row count and
 fingerprint; a stale or corrupt entry is rewritten. -/
 def Scry.cacheFindings (cache : Scry.CacheOpts) (id : String)
-    (rows0 : List Scry.QuireFindings.FindingsIndexRow) : EIO Scry.FindingsCacheStats :=
+    (rows0 : List Scry.QuireFindings.FindingsIndexRow) : Sys.EIO Scry.FindingsCacheStats :=
   let rows := Scry.QuireFindings.fiDedupe rows0;
   let want := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
   let stats := Scry.FindingsCacheStats.mk (Scry.CacheBackend.show cache.backend) ""
     (List.length rows) (Scry.severityCounts rows) (U64.ofNat 0);
   match cache.enabled with
-  | .false => EIO.pure { stats with reason := "disabled" }
+  | .false => Sys.EIO.pure { stats with reason := "disabled" }
   | .true => do
     loaded ← Scry.findingsProbe cache id;
     match loaded with
     | .ok pr => match Bool.and (Nat.beq pr.1 (List.length want))
           (UIntN.beq pr.2.1 (Scry.QuireFindings.fiPrint want)) with
-      | .true => EIO.pure { stats with reason := "hit", generation := pr.2.2 }
+      | .true => Sys.EIO.pure { stats with reason := "hit", generation := pr.2.2 }
       | .false => do
         Scry.mkdirp cache.dir;
         gen ← Scry.findingsSaveRun cache id rows .false;
-        EIO.pure { stats with reason := "corrupt", generation := gen }
+        Sys.EIO.pure { stats with reason := "corrupt", generation := gen }
     | .error e => do
       Scry.mkdirp cache.dir;
       gen ← Scry.findingsSaveRun cache id rows (String.eq e "corrupt");
-      EIO.pure { stats with reason := e, generation := gen }
+      Sys.EIO.pure { stats with reason := e, generation := gen }

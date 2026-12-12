@@ -107,16 +107,16 @@ The last one distinguishes "no findings" from "did not run": an empty run is not
 
 -- ## Severity and coverage rows
 
-/-- Try an `EIO` action, keeping its failure as a value (the driver must not abort a
+/-- Try an `Sys.EIO` action, keeping its failure as a value (the driver must not abort a
 whole tree on one file). -/
-def Scry.Cs.attempt {A : Type} (x : EIO A) : EIO (Except String A) :=
+def Scry.Cs.attempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A) :=
   IO.bind x (fun r => IO.pure (.ok r))
 
 /-- One line of the report, on standard output. -/
-def Scry.Cs.say (s : String) : EIO Unit := EIO.lift (IO.println s)
+def Scry.Cs.say (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
 /-- One line of the report or a note, on standard error. -/
-def Scry.Cs.sayErr (s : String) : EIO Unit := EIO.lift (IO.ePrintln s)
+def Scry.Cs.sayErr (s : String) : Sys.EIO Unit := Sys.EIO.lift (Sys.IO.ePrintln s)
 
 /-- `error > warning > note`, the order `--fail-on` and the report use. -/
 def Scry.Cs.levelRank : Scry.Severity → Nat
@@ -241,7 +241,7 @@ def Scry.Cs.trimSlash (p : String) : String :=
 def Scry.Cs.join (dir name : String) : String :=
   match String.eq dir "." with
   | .true => name
-  | .false => Path.join dir name
+  | .false => Sys.Path.join dir name
 
 /-- `full` relative to `root` (both without trailing slashes). `full` is returned when it
 is outside `root`. -/
@@ -293,14 +293,14 @@ structure Scry.Cs.CountAcc where
 
 mutual
 partial def Scry.Cs.countNames (dir rel : String) : List String → Scry.Cs.CountAcc →
-    EIO Scry.Cs.CountAcc
-  | .nil, acc => EIO.pure acc
+    Sys.EIO Scry.Cs.CountAcc
+  | .nil, acc => Sys.EIO.pure acc
   | .cons name rest, acc => do
     let full := Scry.Cs.join dir name;
     let relC := match String.isEmpty rel with
       | .true => name
       | .false => String.append rel (String.append "/" name);
-    st ← Scry.Cs.attempt (FS.linkStat full);
+    st ← Scry.Cs.attempt (Sys.FS.linkStat full);
     match st with
     | .error _ => Scry.Cs.countNames dir rel rest acc
     | .ok s => match s.kind with
@@ -317,10 +317,10 @@ partial def Scry.Cs.countNames (dir rel : String) : List String → Scry.Cs.Coun
       | _ => Scry.Cs.countNames dir rel rest acc
 
 partial def Scry.Cs.countDir (dir rel : String) (acc : Scry.Cs.CountAcc) :
-    EIO Scry.Cs.CountAcc := do
-  names ← Scry.Cs.attempt (FS.listDir dir);
+    Sys.EIO Scry.Cs.CountAcc := do
+  names ← Scry.Cs.attempt (Sys.FS.listDir dir);
   match names with
-  | .error _ => EIO.pure acc
+  | .error _ => Sys.EIO.pure acc
   | .ok ns => Scry.Cs.countNames dir rel ns acc
 end
 
@@ -329,14 +329,14 @@ excluded directories are counted (never descended for analysis) and excluded fil
 counted with their rule. -/
 mutual
 partial def Scry.Cs.walkNames (dir rel : String) : List String → Scry.Cs.Walk →
-    EIO Scry.Cs.Walk
-  | .nil, acc => EIO.pure acc
+    Sys.EIO Scry.Cs.Walk
+  | .nil, acc => Sys.EIO.pure acc
   | .cons name rest, acc => do
     let full := Scry.Cs.join dir name;
     let relC := match String.isEmpty rel with
       | .true => name
       | .false => String.append rel (String.append "/" name);
-    st ← Scry.Cs.attempt (FS.linkStat full);
+    st ← Scry.Cs.attempt (Sys.FS.linkStat full);
     match st with
     | .error e => Scry.Cs.walkNames dir rel rest (acc.addError relC e)
     | .ok s => match s.kind with
@@ -361,10 +361,10 @@ partial def Scry.Cs.walkNames (dir rel : String) : List String → Scry.Cs.Walk 
           | .none => Scry.Cs.walkNames dir rel rest (acc.addFile relC full)
       | _ => Scry.Cs.walkNames dir rel rest acc
 
-partial def Scry.Cs.walkDir (dir rel : String) (acc : Scry.Cs.Walk) : EIO Scry.Cs.Walk := do
-  names ← Scry.Cs.attempt (FS.listDir dir);
+partial def Scry.Cs.walkDir (dir rel : String) (acc : Scry.Cs.Walk) : Sys.EIO Scry.Cs.Walk := do
+  names ← Scry.Cs.attempt (Sys.FS.listDir dir);
   match names with
-  | .error e => EIO.pure (acc.addError (match String.isEmpty rel with | .true => dir | .false => rel) e)
+  | .error e => Sys.EIO.pure (acc.addError (match String.isEmpty rel with | .true => dir | .false => rel) e)
   | .ok ns => Scry.Cs.walkNames dir rel ns acc
 end
 
@@ -372,13 +372,13 @@ end
 def Scry.Cs.Walk.finish (w : Scry.Cs.Walk) : Scry.Cs.Walk :=
   { w with files := List.reverse w.files, errors := List.reverse w.errors }
 
-def Scry.Cs.walkTree (dir : String) : EIO Scry.Cs.Walk := do
+def Scry.Cs.walkTree (dir : String) : Sys.EIO Scry.Cs.Walk := do
   w ← Scry.Cs.walkDir dir "" Scry.Cs.Walk.empty;
-  EIO.pure w.finish
+  Sys.EIO.pure w.finish
 
 /-- The pure heart of the walk: apply the exclusion rule to a list of
 `(relative path, path on disk)`. The driver's `walkTree` reaches the same rows through
-`FS.listDir`; the Lean tests, which cannot call `FS` externals, pass the listing in.
+`Sys.FS.listDir`; the Lean tests, which cannot call `FS` externals, pass the listing in.
 `before` (`found + excludedCount`) and each rule's count are the same either way. -/
 def Scry.Cs.walkOfPaths (paths : List (String × String)) : Scry.Cs.Walk :=
   List.foldl (fun w p => match Scry.Cs.exclusionOf p.1 with
@@ -419,12 +419,12 @@ def Scry.Cs.slnProjects (text : String) : List String :=
 mutual
 /-- The files of one project, relative to `root`. `projectFull` may be outside `root`
 (a project referenced by a solution above it). -/
-partial def Scry.Cs.projectFiles (root projectFull : String) : EIO Scry.Cs.Walk := do
+partial def Scry.Cs.projectFiles (root projectFull : String) : Sys.EIO Scry.Cs.Walk := do
   let dir := Scry.Cs.parentDir projectFull;
   let relDir := Scry.Cs.relTo root dir;
-  text ← Scry.Cs.attempt (FS.readFile projectFull);
+  text ← Scry.Cs.attempt (Sys.FS.readFile projectFull);
   match text with
-  | .error e => EIO.pure (Scry.Cs.Walk.empty.addError relDir e)
+  | .error e => Sys.EIO.pure (Scry.Cs.Walk.empty.addError relDir e)
   | .ok body =>
     let items := List.map (fun p => String.trim (Scry.Cs.slashes p))
       (Scry.Cs.csprojIncludes body);
@@ -437,14 +437,14 @@ partial def Scry.Cs.projectFiles (root projectFull : String) : EIO Scry.Cs.Walk 
 /-- Explicit `<Compile Include>` files: read from `dir`, reported relative to `root`.
 The exclusion list still applies, and a missing include is an error row. -/
 partial def Scry.Cs.includeItems (root dir : String) : List String → Scry.Cs.Walk →
-    EIO Scry.Cs.Walk
-  | .nil, acc => EIO.pure acc
+    Sys.EIO Scry.Cs.Walk
+  | .nil, acc => Sys.EIO.pure acc
   | .cons item rest, acc => do
     let full := match String.startsWith item "/" with
       | .true => item
       | .false => Scry.Cs.join dir item;
     let rel := Scry.Cs.relTo root full;
-    there ← EIO.lift (FS.isFile full);
+    there ← Sys.EIO.lift (Sys.FS.isFile full);
     match there with
     | .false => Scry.Cs.includeItems root dir rest
         (acc.addError rel "compile item not found")
@@ -456,11 +456,11 @@ end
 mutual
 /-- The files of a solution: each `.csproj` it names, or the solution's directory when
 it names none. -/
-partial def Scry.Cs.solutionFiles (slnFull : String) : EIO Scry.Cs.Walk := do
+partial def Scry.Cs.solutionFiles (slnFull : String) : Sys.EIO Scry.Cs.Walk := do
   let root := Scry.Cs.parentDir slnFull;
-  text ← Scry.Cs.attempt (FS.readFile slnFull);
+  text ← Scry.Cs.attempt (Sys.FS.readFile slnFull);
   match text with
-  | .error e => EIO.pure (Scry.Cs.Walk.empty.addError slnFull e)
+  | .error e => Sys.EIO.pure (Scry.Cs.Walk.empty.addError slnFull e)
   | .ok body =>
     let projects := Scry.Cs.slnProjects body;
     match projects with
@@ -468,13 +468,13 @@ partial def Scry.Cs.solutionFiles (slnFull : String) : EIO Scry.Cs.Walk := do
     | _ => Scry.Cs.solutionProjects root root projects Scry.Cs.Walk.empty
 
 partial def Scry.Cs.solutionProjects (root dir : String) : List String → Scry.Cs.Walk →
-    EIO Scry.Cs.Walk
-  | .nil, acc => EIO.pure acc
+    Sys.EIO Scry.Cs.Walk
+  | .nil, acc => Sys.EIO.pure acc
   | .cons p rest, acc => do
     let full := match String.startsWith p "/" with
       | .true => p
       | .false => Scry.Cs.join dir p;
-    there ← EIO.lift (FS.isFile full);
+    there ← Sys.EIO.lift (Sys.FS.isFile full);
     match there with
     | .false => Scry.Cs.solutionProjects root dir rest
         ({ acc with errors := List.append acc.errors [(full, "project not found")] })
@@ -491,34 +491,34 @@ structure Scry.Cs.Target where
 
 /-- Discover the `.cs` files of a directory, project, solution or single file. The
 target's own path is not excluded; discovered files are. -/
-def Scry.Cs.discover (path : String) : EIO Scry.Cs.Target := do
-  isDir ← EIO.lift (FS.isDir path);
+def Scry.Cs.discover (path : String) : Sys.EIO Scry.Cs.Target := do
+  isDir ← Sys.EIO.lift (Sys.FS.isDir path);
   match isDir with
   | .true => do
     w ← Scry.Cs.walkTree path;
-    EIO.pure (Scry.Cs.Target.mk path "directory" w)
+    Sys.EIO.pure (Scry.Cs.Target.mk path "directory" w)
   | .false => do
-    isFile ← EIO.lift (FS.isFile path);
+    isFile ← Sys.EIO.lift (Sys.FS.isFile path);
     match isFile with
-    | .false => EIO.fail ("no such file or directory: " ++ path)
+    | .false => Sys.EIO.fail ("no such file or directory: " ++ path)
     | .true =>
       let base := Scry.Cs.baseName path;
       let root := Scry.Cs.parentDir path;
       match String.endsWith base ".csproj" with
       | .true => do
         w ← Scry.Cs.projectFiles root path;
-        EIO.pure (Scry.Cs.Target.mk root "project" w)
+        Sys.EIO.pure (Scry.Cs.Target.mk root "project" w)
       | .false => match String.endsWith base ".sln", String.endsWith base ".slnx" with
         | .true, _ => do
           w ← Scry.Cs.solutionFiles path;
-          EIO.pure (Scry.Cs.Target.mk root "solution" w)
+          Sys.EIO.pure (Scry.Cs.Target.mk root "solution" w)
         | _, .true => do
           w ← Scry.Cs.solutionFiles path;
-          EIO.pure (Scry.Cs.Target.mk root "solution" w)
+          Sys.EIO.pure (Scry.Cs.Target.mk root "solution" w)
         | _, _ => match String.endsWith base ".cs" with
-          | .true => EIO.pure (Scry.Cs.Target.mk root "file"
+          | .true => Sys.EIO.pure (Scry.Cs.Target.mk root "file"
               (Scry.Cs.Walk.empty.addFile base path))
-          | .false => EIO.fail ("not a directory, .cs, .csproj, .sln or .slnx: " ++ path)
+          | .false => Sys.EIO.fail ("not a directory, .cs, .csproj, .sln or .slnx: " ++ path)
 
 -- ## Lowering and results
 
@@ -1047,9 +1047,9 @@ sequence (its findings first, then its `ast` rows), so a rebuild numbers them th
 way. The fourth list is `(file, rows the cap left out)`, for the manifest. -/
 partial def Scry.Cs.bundleModelsGo (raw : List Scry.RuleFinding) (checks : List Bool)
     (m : Scry.OriginMap) :
-    List Scry.Cs.FileResult → EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding ×
+    List Scry.Cs.FileResult → Sys.EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding ×
       List Web.Source.Model.Source.FactRow × List (String × Nat))
-  | .nil => EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
+  | .nil => Sys.EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
       ([] : List Web.Source.Model.Source.FactRow), ([] : List (String × Nat)))
   | .cons r rest => do
     let built := Scry.Cs.reportFileOf r raw checks m 0;
@@ -1058,7 +1058,7 @@ partial def Scry.Cs.bundleModelsGo (raw : List Scry.RuleFinding) (checks : List 
       | 0 => []
       | n => [(r.path, n)];
     more ← Scry.Cs.bundleModelsGo raw checks m rest;
-    EIO.pure (List.cons model.1 more.1,
+    Sys.EIO.pure (List.cons model.1 more.1,
       List.append model.2.1 more.2.1,
       List.append model.2.2 more.2.2.1, List.append dropped more.2.2.2)
 
@@ -1167,7 +1167,7 @@ JSONs, so the shapes are the C export's. Without the Loom runtime this command d
 link, `index.html` is a plain listing of what the data holds, never a blank page. -/
 def Scry.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (t : Scry.Cs.Target)
     (results : List Scry.Cs.FileResult) (analysis : Scry.Cs.Analysis)
-    (r : Scry.Cs.Report) : EIO Unit := do
+    (r : Scry.Cs.Report) : Sys.EIO Unit := do
   models ← Scry.Cs.bundleModelsGo analysis.raw analysis.checks analysis.origins results;
   let files := models.1;
   let findings := Scry.webSortById models.2.1;
@@ -1183,14 +1183,14 @@ def Scry.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (t : Sc
   -- `bundleIndexHtml` writes below mounts `app.js`, which loads `source-static.js` for its
   -- answers. Copying only three of them left the reader unable to answer a hover.
   host ← (match assets with
-    | .none => EIO.pure []
+    | .none => Sys.EIO.pure []
     | .some d => Scry.webCopyHostGo d out
         [("source-app.js", "app.js"), ("source.css", "app.css"),
          ("source-static.js", "source-static.js"),
          ("source-live.js", "source-live.js"),
          ("lsp-client.js", "lsp-client.js")]);
   framework ← (match assets with
-    | .none => EIO.pure []
+    | .none => Sys.EIO.pure []
     | .some d => Scry.webCopyFrameworkGo d out
         ["mount.js", "driver.js", "runtime.js", "adopt.js"]);
   -- The Loom runtime (`--ui`): `app.js` imports `wiz-source-ui.mjs`, so a bundle without
@@ -1199,7 +1199,7 @@ def Scry.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (t : Sc
     (match uiOpt with | .none => Bool.false | .some _ => Bool.true)
     (Scry.Cs.bundleExtra t r truncated filesWithAst);
   _copied ← match uiOpt with
-    | .none => EIO.pure (.false : Bool)
+    | .none => Sys.EIO.pure (.false : Bool)
     | .some src => Scry.webCopyUi src out;
   -- The interactive reader, not a listing: `bundleIndexHtml` wraps the Loom runtime's
   -- SSR in `<div id="app" data-wiz-mode="static">` and `app.js` mounts on it, so the page
@@ -1211,18 +1211,18 @@ def Scry.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (t : Sc
   let ssr := match Json.parse trace with
     | .ok j => Json.getStr j "initial"
     | .error _ => "";
-  FS.writeFile (String.append out "/index.html") (Scry.bundleIndexHtml ssr);
+  Sys.FS.writeFile (String.append out "/index.html") (Scry.bundleIndexHtml ssr);
   -- The scripted walk the reader replays: the same `ui-trace.json` `scry web` writes
   -- (`WebCmd.wiz:410`). Without it the page renders its SSR and cannot step through the
   -- findings, which is what makes the reader interactive rather than a static page.
-  FS.writeFile (String.append out "/ui-trace.json") (String.append trace "\n");
+  Sys.FS.writeFile (String.append out "/ui-trace.json") (String.append trace "\n");
   match truncated with
-  | .nil => EIO.pure ()
+  | .nil => Sys.EIO.pure ()
   | _ => Scry.Cs.sayErr ("note: the bundle's `ast` facts are capped at "
       ++ Nat.repr Scry.Cs.astFactCap ++ " nodes per file; "
       ++ Nat.repr (List.foldl (fun n p => Nat.add n p.2) 0 truncated)
       ++ " node(s) were left out (the manifest's `ast.truncated` names each file)");
-  EIO.lift (IO.println ("wrote source bundle: " ++ out ++ " ("
+  Sys.EIO.lift (IO.println ("wrote source bundle: " ++ out ++ " ("
     ++ Nat.repr (List.length files) ++ " file(s), "
     ++ Nat.repr (List.length findings) ++ " finding(s), "
     ++ Nat.repr (List.length facts) ++ " fact(s); the reader's data/*.json, no timestamp)"))
@@ -1688,14 +1688,14 @@ def Scry.Cs.budgetOf (opts : Scry.Cs.Opts) : Scry.Budget.RunBudget :=
   Scry.Budget.RunBudget.mk opts.timeoutSecs opts.maxNodes opts.maxRounds .false
 
 def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String)
-    (wantStore : Bool) : EIO Scry.Cs.FileResult := do
-  text ← FS.readFile full;
+    (wantStore : Bool) : Sys.EIO Scry.Cs.FileResult := do
+  text ← Sys.FS.readFile full;
   st ← Scry.Native.parse "c_sharp" text;
   let errs := Scry.Native.errorCount st;
-  cst ← EIO.lift (Scry.Native.toCstStoreIn "c_sharp" rel st);
+  cst ← Sys.EIO.lift (Scry.Native.toCstStoreIn "c_sharp" rel st);
   let b := Scry.Cs.budgetOf opts;
   -- Bound before the nested `match`: a `(← ...)` inside a match scrutinee does not parse.
-  now ← EIO.lift Scry.Budget.nowMs;
+  now ← Sys.EIO.lift Scry.Budget.nowMs;
   let nodes := Scry.CstStore.nodeCount cst;
   let kept := Scry.Cs.keptStore wantStore cst rel text;
   let lower := fun (_ : Unit) => Scry.CsLower.Cs.lowerCstWithModels Scry.Models.csModels rel text
@@ -1704,11 +1704,11 @@ def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String
   -- was not analysed has to say why, or its absence from the findings reads as "clean".
   match Scry.Budget.tooManyNodes b rel nodes with
   | .some why =>
-    EIO.pure (Scry.Cs.FileResult.mk rel .false nodes .nil text
+    Sys.EIO.pure (Scry.Cs.FileResult.mk rel .false nodes .nil text
       [Scry.Cs.Diag.mk .error "scry/budget/max-nodes" rel why] .none)
   | .none => match Scry.Budget.expired b startMs now with
     | .true =>
-      EIO.pure (Scry.Cs.FileResult.mk rel .false nodes .nil text
+      Sys.EIO.pure (Scry.Cs.FileResult.mk rel .false nodes .nil text
         [Scry.Cs.Diag.mk .error "scry/budget/timeout" rel
           ("--timeout expired before this file was lowered; nothing here was analysed")]
         .none)
@@ -1719,7 +1719,7 @@ def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String
         -- `none`, `reportFileOf` has nothing to build `ast` rows from, and the manifest still
         -- declares `factKinds: ["sink","flow","ast"]`.
         let r : Scry.Cs.FileResult := { Scry.Cs.resultOfLowered rel text l with store := kept };
-        EIO.pure r
+        Sys.EIO.pure r
       | .false => do
         let pre := Scry.Preprocessed.plain rel text;
         let loc := match Scry.CstStore.firstError cst with
@@ -1731,7 +1731,7 @@ def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String
         -- The recovery tree is not lowered as a result, but its boundary rows are the first
         -- thing the reader can say about the file: they go in as warnings beside the error.
         let warnings := List.map (Scry.Cs.diagOfWarning rel) (lower ()).warnings;
-        EIO.pure (Scry.Cs.FileResult.mk rel .false errs .nil text
+        Sys.EIO.pure (Scry.Cs.FileResult.mk rel .false errs .nil text
           (List.append
             [Scry.Cs.Diag.mk .error "parse failure" loc
               (Nat.repr errs ++ " ERROR/MISSING node(s); the file was not lowered")]
@@ -1739,8 +1739,8 @@ def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String
           kept)
 
 partial def Scry.Cs.analyseAll (opts : Scry.Cs.Opts) (startMs : Nat) (wantStore : Bool) :
-    List (String × String) → EIO (List Scry.Cs.FileResult)
-  | .nil => EIO.pure .nil
+    List (String × String) → Sys.EIO (List Scry.Cs.FileResult)
+  | .nil => Sys.EIO.pure .nil
   | .cons (rel, full) rest => do
     r ← Scry.Cs.attempt (Scry.Cs.analyseFile opts startMs rel full wantStore);
     let fr := match r with
@@ -1748,7 +1748,7 @@ partial def Scry.Cs.analyseAll (opts : Scry.Cs.Opts) (startMs : Nat) (wantStore 
       | .error e => Scry.Cs.FileResult.mk rel .false 1 .nil "" 
           [Scry.Cs.Diag.mk .error "unreadable file" rel e] .none;
     rs ← Scry.Cs.analyseAll opts startMs wantStore rest;
-    EIO.pure (List.cons fr rs)
+    Sys.EIO.pure (List.cons fr rs)
 
 /-- The default C# rule pack: the corpus pack first (a checkout), then an installed
 `rules/csharp.scry`. A tree with no pack still gets its coverage report. -/
@@ -1756,58 +1756,58 @@ def Scry.Cs.defaultPackCandidates : List String :=
   ["scry/corpus/csharp/csharp.scry", "../scry/corpus/csharp/csharp.scry",
    "scry/rules/csharp.scry", "rules/csharp.scry"]
 
-def Scry.Cs.loadPack (rules : Option String) : EIO (Option (String × Scry.RulePack)) :=
+def Scry.Cs.loadPack (rules : Option String) : Sys.EIO (Option (String × Scry.RulePack)) :=
   match rules with
   | .some path => do
-    text ← FS.readFile path;
+    text ← Sys.FS.readFile path;
     pack ← Scry.packFromText path text;
-    EIO.pure (.some (path, pack))
+    Sys.EIO.pure (.some (path, pack))
   | .none => do
     found ← Scry.readFirst Scry.Cs.defaultPackCandidates;
     match found with
-    | .none => EIO.pure .none
+    | .none => Sys.EIO.pure .none
     | .some text => do
       pack ← Scry.packFromText "scry/corpus/csharp/csharp.scry" text;
-      EIO.pure (.some ("scry/corpus/csharp/csharp.scry", pack))
+      Sys.EIO.pure (.some ("scry/corpus/csharp/csharp.scry", pack))
 
 -- ## The command
 
 /-- Write the SARIF report, or the status if there is none. A `do` arm inside a `let`-bound
 `match` does not parse (`Scry.Cs.finish` used to inline it), so the effect lives here. -/
 def Scry.Cs.writeSarifOr (opts : Scry.Cs.Opts) (out : String)
-    (analysis : Scry.Cs.Analysis) (status : Nat) : EIO Nat := do
-  w ← Scry.Cs.attempt (FS.writeFile out (String.append
+    (analysis : Scry.Cs.Analysis) (status : Nat) : Sys.EIO Nat := do
+  w ← Scry.Cs.attempt (Sys.FS.writeFile out (String.append
     (Scry.renderSarifWith "cs" "scry" analysis.origins analysis.pack
       (Scry.zipFindings analysis.raw analysis.checks) .nil) "\n"));
   match w with
   | .error e => do
     Scry.Cs.sayErr ("scry cs: " ++ e);
-    EIO.pure 2
+    Sys.EIO.pure 2
   | .ok _ => do
     Scry.Cs.sayErr ("wrote SARIF 2.1.0: " ++ out ++ " ("
       ++ Nat.repr (List.length analysis.raw) ++ " result(s))");
-    EIO.pure status
+    Sys.EIO.pure status
 
 /-- Write the source bundle, then the SARIF (or the status when there is no bundle). -/
 def Scry.Cs.writeBundleOr (opts : Scry.Cs.Opts) (out : String) (t : Scry.Cs.Target)
     (results : List Scry.Cs.FileResult) (analysis : Scry.Cs.Analysis)
-    (r : Scry.Cs.Report) (writeSarif : EIO Nat) : EIO Nat := do
+    (r : Scry.Cs.Report) (writeSarif : Sys.EIO Nat) : Sys.EIO Nat := do
   w ← Scry.Cs.attempt (Scry.Cs.writeBundle opts.assets opts.ui out t results analysis r);
   match w with
   | .error e => do
     Scry.Cs.sayErr ("scry cs: --bundle " ++ out ++ ": " ++ e);
-    EIO.pure 2
+    Sys.EIO.pure 2
   | .ok _ => writeSarif
 
 /-- Print the report (human or JSON) and return its status. The driver's last step is
 shared by the tainted, untainted and pack-less runs. -/
 def Scry.Cs.finish (opts : Scry.Cs.Opts) (t : Scry.Cs.Target)
-    (results : List Scry.Cs.FileResult) (analysis : Scry.Cs.Analysis) : EIO Nat := do
+    (results : List Scry.Cs.FileResult) (analysis : Scry.Cs.Analysis) : Sys.EIO Nat := do
   let extra := Scry.Cs.coverageOfDiags analysis.coverage;
   let r := Scry.Cs.reportOf opts.target t.kind t.walk results analysis.rulesPath
     analysis.ruleCount analysis.findings extra;
   let status := Scry.Cs.statusOf (.report r opts.failOn);
-  -- A `let` would only *name* the `EIO` action (`let x := f ()` does not run `f`), so the
+  -- A `let` would only *name* the `Sys.EIO` action (`let x := f ()` does not run `f`), so the
   -- report was constructed and never printed: `scry cs` exited 0 with silence on every
   -- path. Bind it with `<-` so `finish` runs it.
   _printed ← (match opts.json with
@@ -1818,41 +1818,41 @@ def Scry.Cs.finish (opts : Scry.Cs.Opts) (t : Scry.Cs.Target)
   -- A `let`-bound `match` whose arm opens a `do` block loses the block's termination (the
   -- parser then reports the *next* `def` as unexpected). Hoisting each such arm into its own
   -- top-level helper keeps the same behaviour and parses.
-  let writeSarif : EIO Nat := match opts.sarif with
-    | .none => EIO.pure status
+  let writeSarif : Sys.EIO Nat := match opts.sarif with
+    | .none => Sys.EIO.pure status
     | .some out => Scry.Cs.writeSarifOr opts out analysis status;
   let done := match opts.bundle with
     | .none => writeSarif
     | .some out => Scry.Cs.writeBundleOr opts out t results analysis r writeSarif;
   done
 
-def Scry.Cs.run (args : List String) : EIO Nat := do
+def Scry.Cs.run (args : List String) : Sys.EIO Nat := do
   match Scry.Cs.parseArgs args with
   | .error e => do
     Scry.Cs.sayErr e;
-    EIO.pure (Scry.Cs.statusOf .usage)
+    Sys.EIO.pure (Scry.Cs.statusOf .usage)
   | .ok opts => do
     found ← Scry.Cs.attempt (Scry.Cs.discover opts.target);
     match found with
     | .error e => do
       Scry.Cs.sayErr ("scry cs: " ++ e);
-      EIO.pure (Scry.Cs.statusOf .usage)
+      Sys.EIO.pure (Scry.Cs.statusOf .usage)
     | .ok t => do
       -- The CST is only kept for `--bundle` (the `ast` facts read it); plain analysis
       -- drops it, so a 75-file tree's memory does not carry a second copy of every parse.
       let wantStore : Bool := match opts.bundle with
         | .some _ => .true
         | .none => .false;
-      startMs ← EIO.lift Scry.Budget.nowMs;
+      startMs ← Sys.EIO.lift Scry.Budget.nowMs;
       results ← Scry.Cs.analyseAll opts startMs wantStore t.walk.files;
       pack ← match opts.taint with
-        | .false => EIO.pure ((.ok .none) : Except String (Option (String × Scry.RulePack)))
+        | .false => Sys.EIO.pure ((.ok .none) : Except String (Option (String × Scry.RulePack)))
         | .true => Scry.Cs.attempt (Scry.Cs.loadPack opts.rules);
       match pack with
       | .error e => match opts.rules with
         | .some _ => do
           Scry.Cs.sayErr ("scry cs: " ++ e);
-          EIO.pure (Scry.Cs.statusOf .usage)
+          Sys.EIO.pure (Scry.Cs.statusOf .usage)
         | .none => Scry.Cs.finish opts t results (Scry.Cs.Analysis.mk .nil .none 0
             [Scry.Cs.Diag.mk .note ("taint not run: " ++ e) "(none)" e]
             [] [] [] (Scry.RulePack.mk .nil))

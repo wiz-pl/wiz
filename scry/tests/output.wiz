@@ -15,11 +15,11 @@ import Scry.Rules
 --   SARIF log, and an unsupported shape is an error (fail closed);
 -- * a budget counts findings and names the count in its message.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
-    | .false => IO.bind (IO.ePrintln (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+    | .false => IO.bind (Sys.IO.ePrintln (label ++ ": FAILED"))
+        (fun _ => Sys.Process.exit 1))
 
 def jAt (j : Json) (path : List String) : Json :=
   match path with
@@ -63,7 +63,7 @@ def originMap (sink line : Nat) (uri : String) : Scry.OriginMap :=
   List.cons (Scry.OriginEntry.mk "main" sink
     (Scry.Origin.mk uri line 3 line 12)) .nil
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   let pack := Scry.RulePack.mk .nil;
   let f := findingAt 7 3;
   let m := originMap 7 3 "a.c";

@@ -17,17 +17,17 @@ import Scry.Repro
 -- load-bearing for the marker. The probes are recorded event files: this lane owns the
 -- record half of the event ABI, not a kernel attach.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
-def loadStore (db : String) : EIO Scry.WfStore := do
-  t ← FS.readFile db;
+def loadStore (db : String) : Sys.EIO Scry.WfStore := do
+  t ← Sys.FS.readFile db;
   match Scry.wfStoreOfText t with
-  | .ok st => EIO.pure st
-  | .error e => EIO.fail e
+  | .ok st => Sys.EIO.pure st
+  | .error e => Sys.EIO.fail e
 
 def findIn (st : Scry.WfStore) (suffix : String) : Option Scry.WfRecord :=
   List.find (fun r => String.endsWith r.source suffix) st.findings
@@ -120,15 +120,15 @@ def pairFixture (envJson : Json) (markerObserved : Bool) : Fixture :=
         , ("recipeDigest", Json.mkStr (Scry.wfHex (Scry.wfFnv recipeText))) ]) ];
   Fixture.mk recipeText recipe evidence
 
-def runChecks : EIO Unit := do
-  dir ← FS.createTempDir;
-  let db := Path.join dir "findings.json";
-  let fake := Path.join dir "fake-cc.sh";
-  let silent := Path.join dir "fake-silent.sh";
-  stepf ← FS.writeFile fake fakePrinting;
-  stepm ← FS.setMode fake 493;
-  steps ← FS.writeFile silent fakeSilent;
-  stepn ← FS.setMode silent 493;
+def runChecks : Sys.EIO Unit := do
+  dir ← Sys.FS.createTempDir;
+  let db := Sys.Path.join dir "findings.json";
+  let fake := Sys.Path.join dir "fake-cc.sh";
+  let silent := Sys.Path.join dir "fake-silent.sh";
+  stepf ← Sys.FS.writeFile fake fakePrinting;
+  stepm ← Sys.FS.setMode fake 493;
+  steps ← Sys.FS.writeFile silent fakeSilent;
+  stepn ← Sys.FS.setMode silent 493;
 
   -- 1. A real scan/refine, then a repro through the plan-derived harness.
   n1 ← Scry.findingsCmd ["scan", "corpus/workflow/cwe78-getenv.c", "--db", db,
@@ -142,8 +142,8 @@ def runChecks : EIO Unit := do
   check "records: scan and refine" (Bool.and (Nat.beq n1 0) (Nat.beq n2 0));
 
   n3 ← Scry.findingsCmd ["repro", rec0.id, "--db", db, "--cc", fake];
-  dyn ← Scry.wfReadJsonOpt (Path.join art "dynamic.json");
-  rep ← Scry.wfReadJsonOpt (Path.join art "repro.json");
+  dyn ← Scry.wfReadJsonOpt (Sys.Path.join art "dynamic.json");
+  rep ← Scry.wfReadJsonOpt (Sys.Path.join art "repro.json");
   check "records: repro ran" (Nat.beq n3 0);
   check "records: evidence schema is /2"
     (String.eq (strAt dyn ["schema"]) "scry-workflow-dynamic/2");
@@ -163,7 +163,7 @@ def runChecks : EIO Unit := do
 
   -- 2. `verify` reads the same env and marker back through the recipe.
   n4 ← Scry.findingsCmd ["verify", rec0.id, "--db", db];
-  ver ← Scry.wfReadJsonOpt (Path.join art "verify/verify.json");
+  ver ← Scry.wfReadJsonOpt (Sys.Path.join art "verify/verify.json");
   check "verify: exit 0 (PoC observed)" (Nat.beq n4 0);
   check "verify: verdict names the observed PoC"
     (String.eq (strAt ver ["verdict"]) "finding-present-poc-observed");
@@ -181,7 +181,7 @@ def runChecks : EIO Unit := do
         (strAt dyn ["pair", "recipeDigest"])));
 
   -- 3. A torn pair is a loud error, not "no dynamic evidence".
-  evText ← FS.readFile (Path.join art "dynamic.json");
+  evText ← Sys.FS.readFile (Sys.Path.join art "dynamic.json");
   let torn := Scry.wfCheckRecordTextPair (.none : Option String) (.some evText);
   check "records: evidence without a recipe is refused"
     (match torn with
@@ -190,16 +190,16 @@ def runChecks : EIO Unit := do
 
   -- Update only the recipe: the evidence's digest is stale.
   n5 ← Scry.findingsCmd ["repro", rec0.id, "--db", db, "--cc", fake];
-  repText ← FS.readFile (Path.join art "repro.json");
-  repJ ← Scry.wfReadJsonOpt (Path.join art "repro.json");
-  dynJ ← Scry.wfReadJsonOpt (Path.join art "dynamic.json");
-  stepa ← FS.writeFile (Path.join art "repro.json") (String.append repText " ");
-  repText2 ← FS.readFile (Path.join art "repro.json");
+  repText ← Sys.FS.readFile (Sys.Path.join art "repro.json");
+  repJ ← Scry.wfReadJsonOpt (Sys.Path.join art "repro.json");
+  dynJ ← Scry.wfReadJsonOpt (Sys.Path.join art "dynamic.json");
+  stepa ← Sys.FS.writeFile (Sys.Path.join art "repro.json") (String.append repText " ");
+  repText2 ← Sys.FS.readFile (Sys.Path.join art "repro.json");
   check "records: a recipe updated alone is refused"
     (match checkPairTexts repText2 repJ dynJ with
     | .error e => String.contains e "digest"
     | .ok _ => .false);
-  stepb ← FS.writeFile (Path.join art "repro.json") repText;
+  stepb ← Sys.FS.writeFile (Sys.Path.join art "repro.json") repText;
   restored ← Scry.wfRequirePair art;
   check "records: restoring the recipe restores the pair" (pairOk restored);
 
@@ -212,12 +212,12 @@ def runChecks : EIO Unit := do
     | .ok _ => .false);
 
   -- 5. A probe with no event is `skipped`, never `passed`/clean.
-  let desc := Path.join dir "execve.probe.json";
-  stepc ← FS.writeFile desc
+  let desc := Sys.Path.join dir "execve.probe.json";
+  stepc ← Sys.FS.writeFile desc
     "{\"schema\":\"wiz-probe/1\",\"attach\":\"syscalls:sys_enter_execve\",\"object_sha256\":\"deadbeef\",\"kernel\":\"test\"}\n";
   n6 ← Scry.findingsCmd ["repro", rec0.id, "--db", db, "--cc", fake, "--probe", desc];
-  dyn6 ← Scry.wfReadJsonOpt (Path.join art "dynamic.json");
-  rep6 ← Scry.wfReadJsonOpt (Path.join art "repro.json");
+  dyn6 ← Scry.wfReadJsonOpt (Sys.Path.join art "dynamic.json");
+  rep6 ← Scry.wfReadJsonOpt (Sys.Path.join art "repro.json");
   check "skip: the probe run exits 1" (Nat.beq n6 1);
   check "skip: status is skipped" (String.eq (strAt dyn6 ["status"]) "skipped");
   check "skip: reason is probe-no-heartbeat"
@@ -231,7 +231,7 @@ def runChecks : EIO Unit := do
   check "skip: the pair passes the record check" (pairOk p6);
 
   n7 ← Scry.findingsCmd ["verify", rec0.id, "--db", db];
-  ver7 ← Scry.wfReadJsonOpt (Path.join art "verify/verify.json");
+  ver7 ← Scry.wfReadJsonOpt (Sys.Path.join art "verify/verify.json");
   check "skip: verify does not claim the PoC"
     (String.eq (strAt ver7 ["verdict"]) "still-reported");
   check "skip: comparison.reproSkipped is true"
@@ -245,13 +245,13 @@ def runChecks : EIO Unit := do
 
   -- 6. Heartbeat true: the event bytes (not stdout) are the marker evidence.
   let marker := strAt rep ["plan", "marker"];
-  let evp := Path.join dir "execve.jsonl";
-  stepe ← FS.writeFile evp
+  let evp := Sys.Path.join dir "execve.jsonl";
+  stepe ← Sys.FS.writeFile evp
     (String.append "{\"schema\":\"scry-probe-event/1\",\"probe\":\"execve\",\"kind\":\"execve\",\"argv\":[\"/bin/sh\",\"-c\",\""
       (String.append marker "\"],\"marker\":false}\n"));
   n8 ← Scry.findingsCmd ["repro", rec0.id, "--db", db, "--cc", silent,
     "--probe", desc, "--probe-events", evp];
-  dyn8 ← Scry.wfReadJsonOpt (Path.join art "dynamic.json");
+  dyn8 ← Scry.wfReadJsonOpt (Sys.Path.join art "dynamic.json");
   check "probe: heartbeat true" (flagAt dyn8 ["probe", "heartbeat"]);
   check "probe: one event recorded" (Nat.beq (Json.getNat (jsonAt dyn8 ["probe"]) "events") 1);
   check "probe: the event argv carries the marker"
@@ -261,12 +261,12 @@ def runChecks : EIO Unit := do
   check "probe: the repro exit is 0" (Nat.beq n8 0);
 
   -- 7. The sanitised twin: a live probe with no marker is `ran`, not `skipped`.
-  let evp2 := Path.join dir "execve-safe.jsonl";
-  stepg ← FS.writeFile evp2
+  let evp2 := Sys.Path.join dir "execve-safe.jsonl";
+  stepg ← Sys.FS.writeFile evp2
     "{\"schema\":\"scry-probe-event/1\",\"probe\":\"execve\",\"kind\":\"execve\",\"argv\":[\"/bin/true\"],\"marker\":false}\n";
   n9 ← Scry.findingsCmd ["repro", rec0.id, "--db", db, "--cc", silent,
     "--probe", desc, "--probe-events", evp2];
-  dyn9 ← Scry.wfReadJsonOpt (Path.join art "dynamic.json");
+  dyn9 ← Scry.wfReadJsonOpt (Sys.Path.join art "dynamic.json");
   check "probe: a live probe with no marker is ran"
     (Bool.and (String.eq (strAt dyn9 ["status"]) "ran") (Nat.beq n9 0));
   check "probe: no marker is not observed"
@@ -287,6 +287,6 @@ def runChecks : EIO Unit := do
   check "rule: the skip reason is probe-no-heartbeat"
     (String.eq (Scry.wfSkipReason silentProbe) "probe-no-heartbeat");
 
-  FS.removeAll dir
+  Sys.FS.removeAll dir
 
-def main : IO Unit := EIO.toIO runChecks
+def main : IO Unit := Sys.EIO.toIO runChecks

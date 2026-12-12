@@ -257,21 +257,21 @@ def Scry.artifactManifest (p : Scry.Project) (cache : Scry.CacheStats) : String 
 
 /-- Write one unit's CST and Wil dumps. -/
 partial def Scry.artifactUnitsGo2 (out : String) (i : Nat) :
-    List Scry.ProjectUnit → EIO Unit
-  | .nil => EIO.pure ()
+    List Scry.ProjectUnit → Sys.EIO Unit
+  | .nil => Sys.EIO.pure ()
   | .cons u rest => do
     let stem := out ++ "/units/" ++ Scry.adPad3 i;
-    FS.writeFile (stem ++ ".cst") (Scry.adStoreDump u.store);
-    FS.writeFile (stem ++ ".tu") (Scry.adUnit u);
+    Sys.FS.writeFile (stem ++ ".cst") (Scry.adStoreDump u.store);
+    Sys.FS.writeFile (stem ++ ".tu") (Scry.adUnit u);
     Scry.artifactUnitsGo2 out (Nat.succ i) rest
 
 /-- Build, dump, and return. -/
-def Scry.artifactRun (args : List String) : EIO Unit := do
+def Scry.artifactRun (args : List String) : Sys.EIO Unit := do
   match Scry.parseArtifactArgs .none
       (Scry.ArtifactOpts.mk "" .none "cc" Scry.CacheOpts.none .false .false .false .none "") args with
   | .error e => do
-    EIO.lift (IO.ePrintln ("scry-artifacts: " ++ e));
-    EIO.lift (Process.exit 2)
+    Sys.EIO.lift (Sys.IO.ePrintln ("scry-artifacts: " ++ e));
+    Sys.EIO.lift (Sys.Process.exit 2)
   | .ok pair => do
     let opts := pair.2;
     r ← Scry.ProjectIO.buildProject pair.1 opts.compdb opts.cc opts.allowErrors
@@ -279,15 +279,15 @@ def Scry.artifactRun (args : List String) : EIO Unit := do
     let p := r.1;
     Scry.mkdirp opts.out;
     Scry.mkdirp (opts.out ++ "/units");
-    FS.writeFile (opts.out ++ "/manifest.txt") (Scry.artifactManifest p r.2);
+    Sys.FS.writeFile (opts.out ++ "/manifest.txt") (Scry.artifactManifest p r.2);
     Scry.artifactUnitsGo2 opts.out 0 p.units;
-    FS.writeFile (opts.out ++ "/project.edb") (Scry.renderProjectEdb p);
-    FS.writeFile (opts.out ++ "/project.summary") (Scry.Project.summary p);
+    Sys.FS.writeFile (opts.out ++ "/project.edb") (Scry.renderProjectEdb p);
+    Sys.FS.writeFile (opts.out ++ "/project.summary") (Scry.Project.summary p);
     pack ← Scry.loadTaintPack opts.rules;
     let rep := Scry.analyzeProject p pack Scry.CacheStats.empty;
-    FS.writeFile (opts.out ++ "/report.json") (Scry.renderProjectJson rep);
-    FS.writeFile (opts.out ++ "/report.sarif") (Scry.renderProjectSarif rep);
-    FS.writeFile (opts.out ++ "/report.human") (Scry.ProjectReport.human rep);
-    EIO.pure ()
+    Sys.FS.writeFile (opts.out ++ "/report.json") (Scry.renderProjectJson rep);
+    Sys.FS.writeFile (opts.out ++ "/report.sarif") (Scry.renderProjectSarif rep);
+    Sys.FS.writeFile (opts.out ++ "/report.human") (Scry.ProjectReport.human rep);
+    Sys.EIO.pure ()
 
-def main : IO Unit := EIO.toIO (IO.bind IO.args Scry.artifactRun)
+def main : IO Unit := Sys.EIO.toIO (IO.bind IO.args Scry.artifactRun)

@@ -125,19 +125,19 @@ extern "scry_edge_label_column" Scry.Native.edgeLabelColumn : Scry.Native.ScrySt
 def Scry.Native.byteLength (s : String) : Nat := Bytes.size (Bytes.ofUtf8 s)
 
 /-- Parse `src` as `lang`, or fail with the shim's message. -/
-def Scry.Native.parse (lang : String) (src : String) : EIO Scry.Native.ScryStore := do
-  st ← EIO.lift (Scry.Native.parseRaw lang src (Scry.Native.byteLength src));
+def Scry.Native.parse (lang : String) (src : String) : Sys.EIO Scry.Native.ScryStore := do
+  st ← Sys.EIO.lift (Scry.Native.parseRaw lang src (Scry.Native.byteLength src));
   match Nat.beq (Scry.Native.storeOk st) 1 with
-  | .true => EIO.pure st
-  | .false => EIO.fail (Scry.Native.storeError st)
+  | .true => Sys.EIO.pure st
+  | .false => Sys.EIO.fail (Scry.Native.storeError st)
 
 /-- Parse `bytes` as `lang`, or fail with the shim's message. `Scry.Native.parse` for
 callers that already hold the file as `Bytes`. -/
-def Scry.Native.parseBytes (lang : String) (bytes : Bytes) : EIO Scry.Native.ScryStore := do
-  st ← EIO.lift (Scry.Native.parseBytesRaw lang bytes);
+def Scry.Native.parseBytes (lang : String) (bytes : Bytes) : Sys.EIO Scry.Native.ScryStore := do
+  st ← Sys.EIO.lift (Scry.Native.parseBytesRaw lang bytes);
   match Nat.beq (Scry.Native.storeOk st) 1 with
-  | .true => EIO.pure st
-  | .false => EIO.fail (Scry.Native.storeError st)
+  | .true => Sys.EIO.pure st
+  | .false => Sys.EIO.fail (Scry.Native.storeError st)
 
 /-- The shim language of a path: `"c_sharp"` for `*.cs`, `"c"` otherwise. -/
 def Scry.Native.languageOf (path : String) : String :=
@@ -148,17 +148,17 @@ def Scry.Native.languageOf (path : String) : String :=
 /-- Parse a source file in the language of its extension (`Scry.Native.languageOf`). The
 file is read as `Bytes` and parsed in place, so a large source is not copied into a
 `String` list. -/
-def Scry.Native.parseFile (path : String) : EIO Scry.Native.ScryStore := do
-  bytes ← FS.readBytes path;
+def Scry.Native.parseFile (path : String) : Sys.EIO Scry.Native.ScryStore := do
+  bytes ← Sys.FS.readBytes path;
   Scry.Native.parseBytes (Scry.Native.languageOf path) bytes
 
 /-- `parseFile`, refusing a file with `ERROR`/`MISSING` nodes: the "malformed input is
 an error" view (the stats view keeps the recovery tree; tree-sitter always returns one). -/
-def Scry.Native.parseChecked (path : String) : EIO Scry.Native.ScryStore := do
+def Scry.Native.parseChecked (path : String) : Sys.EIO Scry.Native.ScryStore := do
   st ← Scry.Native.parseFile path;
   match Nat.beq (Scry.Native.errorCount st) 0 with
-  | .true => EIO.pure st
-  | .false => EIO.fail (path ++ ": " ++ Nat.repr (Scry.Native.errorCount st)
+  | .true => Sys.EIO.pure st
+  | .false => Sys.EIO.fail (path ++ ": " ++ Nat.repr (Scry.Native.errorCount st)
       ++ " ERROR/MISSING node(s); the file is not valid "
       ++ (match String.eq (Scry.Native.languageOf path) "c_sharp" with
         | .true => "C#"
@@ -166,11 +166,11 @@ def Scry.Native.parseChecked (path : String) : EIO Scry.Native.ScryStore := do
 
 /-- Parse C source text (not a file: the preprocessed text after its marker lines were
 blanked), refusing a tree with `ERROR`/`MISSING` nodes. `name` is for the error message. -/
-def Scry.Native.parseCheckedText (name : String) (text : String) : EIO Scry.Native.ScryStore := do
+def Scry.Native.parseCheckedText (name : String) (text : String) : Sys.EIO Scry.Native.ScryStore := do
   st ← Scry.Native.parse "c" text;
   match Nat.beq (Scry.Native.errorCount st) 0 with
-  | .true => EIO.pure st
-  | .false => EIO.fail (name ++ ": " ++ Nat.repr (Scry.Native.errorCount st)
+  | .true => Sys.EIO.pure st
+  | .false => Sys.EIO.fail (name ++ ": " ++ Nat.repr (Scry.Native.errorCount st)
       ++ " ERROR/MISSING node(s); the preprocessed text is not valid C")
 
 -- ## Names and columns into the model store

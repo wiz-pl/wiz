@@ -25,24 +25,24 @@ import Scry.TaintCmd
 --
 -- `cc` must be on PATH (the same requirement as `scry project` itself).
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
-    | .false => IO.bind (IO.ePrintln (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+    | .false => IO.bind (Sys.IO.ePrintln (label ++ ": FAILED"))
+        (fun _ => Sys.Process.exit 1))
 
 def build (dir : String) (cache : Scry.CacheOpts) :
-    EIO (Scry.Project × Scry.CacheStats) :=
+    Sys.EIO (Scry.Project × Scry.CacheStats) :=
   Scry.ProjectIO.buildProject dir .none "cc" .true .false .false .nil cache
 
-def buildSkip (dir : String) : EIO (Scry.Project × Scry.CacheStats) :=
+def buildSkip (dir : String) : Sys.EIO (Scry.Project × Scry.CacheStats) :=
   Scry.ProjectIO.buildProject dir .none "cc" .true .false .true .nil Scry.CacheOpts.none
 
 def reportOf (dir : String) (cache : Scry.CacheOpts) :
-    EIO (Scry.ProjectReport × Scry.CacheStats) := do
+    Sys.EIO (Scry.ProjectReport × Scry.CacheStats) := do
   r ← build dir cache;
   pack ← Scry.loadTaintPack .none;
-  EIO.pure (Scry.analyzeProject r.1 pack r.2, r.2)
+  Sys.EIO.pure (Scry.analyzeProject r.1 pack r.2, r.2)
 
 /-- A report's findings, rendered in order, so two runs can be compared as text. -/
 def findingsText (rep : Scry.ProjectReport) : String :=
@@ -69,7 +69,7 @@ def contains (xs : List String) (x : String) : Bool := List.any (String.eq x) xs
 def countName (p : Scry.Project) (n : String) : Nat :=
   List.length (List.filter (fun s => String.eq s n) p.paths)
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   -- path normalisation and URI escaping (the line-marker/artifact edge cases)
   check "path: a/x/../b.c normalises to a/b.c"
     (String.eq (Scry.normalisePath "a/x/../b.c") "a/b.c");
@@ -135,21 +135,21 @@ def main : IO Unit := EIO.toIO (do
 
   -- the same three cases end to end: the hostile databases are refused before `cc`
   -- runs (the committed `bin/cc1` writes a marker if it is ever executed).
-  b1 ← EIO.lift (Scry.ProjectIO.buildProject "tests/fixtures/project/flags-b" .none "cc"
+  b1 ← Sys.EIO.lift (Scry.ProjectIO.buildProject "tests/fixtures/project/flags-b" .none "cc"
     .true .false .false .nil Scry.CacheOpts.none);
   match b1 with
   | .ok _ => check "flags-b: compile database refused" .false
   | .error e => check "flags-b: compile database refused (-Bbin named)"
       (String.contains e "-Bbin");
-  ran ← EIO.lift (FS.exists "tests/fixtures/project/flags-b/bin/executed");
+  ran ← Sys.EIO.lift (Sys.FS.exists "tests/fixtures/project/flags-b/bin/executed");
   check "flags-b: the committed cc1 never ran" (Bool.not ran);
-  b2 ← EIO.lift (Scry.ProjectIO.buildProject "tests/fixtures/project/flags-rsp" .none "cc"
+  b2 ← Sys.EIO.lift (Scry.ProjectIO.buildProject "tests/fixtures/project/flags-rsp" .none "cc"
     .true .false .false .nil Scry.CacheOpts.none);
   match b2 with
   | .ok _ => check "flags-rsp: response file refused" .false
   | .error e => check "flags-rsp: response file refused (@args.rsp named)"
       (String.contains e "@args.rsp");
-  b3 ← EIO.lift (Scry.ProjectIO.buildProject "tests/fixtures/project/flags-normal" .none "cc"
+  b3 ← Sys.EIO.lift (Scry.ProjectIO.buildProject "tests/fixtures/project/flags-normal" .none "cc"
     .true .false .false .nil Scry.CacheOpts.none);
   match b3 with
   | .error e => check ("flags-normal: still analysed (" ++ e ++ ")") .false
@@ -218,13 +218,13 @@ def main : IO Unit := EIO.toIO (do
   check "project: no duplicates" (Nat.beq (List.length p.dups) 0);
 
   -- --skip-broken: a missing include is recorded, not fatal
-  bad ← FS.createTempDir;
-  FS.writeFile (String.append bad "/good.c") "int good(void) { return 1; }\n";
-  FS.writeFile (String.append bad "/bad.c") "#include <missing-header.h>\nint bad(void) { return 0; }\n";
+  bad ← Sys.FS.createTempDir;
+  Sys.FS.writeFile (String.append bad "/good.c") "int good(void) { return 1; }\n";
+  Sys.FS.writeFile (String.append bad "/bad.c") "#include <missing-header.h>\nint bad(void) { return 0; }\n";
   rs ← buildSkip bad;
   check "skip-broken: one unit" (Nat.beq (List.length rs.1.units) 1);
   check "skip-broken: one skipped TU" (Nat.beq (List.length rs.1.skipped) 1);
-  FS.removeAll bad;
+  Sys.FS.removeAll bad;
 
   -- cross-TU taint, per-file findings and certificates
   rt ← reportOf "corpus/project/taint" Scry.CacheOpts.none;
@@ -283,7 +283,7 @@ def main : IO Unit := EIO.toIO (do
           | .nil => Bool.false);
 
   -- cache: cold, warm, identical findings, every key input, corrupt/truncated entries
-  tmp ← FS.createTempDir;
+  tmp ← Sys.FS.createTempDir;
   let cacheDir := String.append tmp "/cache";
   let cache : Scry.CacheOpts := Scry.CacheOpts.mk .true cacheDir .json;
   check "cache: the frontend stamp is in the key" (Bool.not (String.eq (Scry.cacheKeyFor "frontend-a" "p.c" "p.c" "int f(void);\n" .nil .true .false) (Scry.cacheKeyFor "frontend-b" "p.c" "p.c" "int f(void);\n" .nil .true .false)));
@@ -320,32 +320,32 @@ def main : IO Unit := EIO.toIO (do
 
   -- one source file: its content is the key (not its timestamp)
   let srcDir := String.append tmp "/src";
-  FS.createDir srcDir;
+  Sys.FS.createDir srcDir;
   let srcCache : Scry.CacheOpts := Scry.CacheOpts.mk .true (String.append tmp "/srccache") .json;
   let srcFile := String.append srcDir "/a.c";
-  FS.writeFile srcFile "int f(void) { return 1; }\n";
+  Sys.FS.writeFile srcFile "int f(void) { return 1; }\n";
   b0 ← build srcDir srcCache;
   check "cache: a single-TU project is cold" (Nat.beq b0.2.miss 1);
-  FS.writeFile srcFile "int f(void) { return 1; }\n";
+  Sys.FS.writeFile srcFile "int f(void) { return 1; }\n";
   b1 ← build srcDir srcCache;
   check "cache: rewriting identical source text still hits" (Nat.beq b1.2.hit 1);
-  FS.writeFile srcFile "int f(void) { return 1; }\nint g(void) { return f(); }\n";
+  Sys.FS.writeFile srcFile "int f(void) { return 1; }\nint g(void) { return f(); }\n";
   b2 ← build srcDir srcCache;
   check "cache: a changed source file misses" (Bool.and (Nat.beq b2.2.hit 0) (Nat.beq b2.2.miss 1));
   check "cache: the changed source is what was analysed (two functions)" (Nat.beq (List.length b2.1.funcs) 2);
 
   -- a header is not in the outer key, but its text reaches the preprocessed digest
   let hdrDir := String.append tmp "/hdr";
-  FS.createDir hdrDir;
+  Sys.FS.createDir hdrDir;
   let hdrCache : Scry.CacheOpts := Scry.CacheOpts.mk .true (String.append tmp "/hdrcache") .json;
-  FS.writeFile (String.append hdrDir "/h.h") "#define CALL a\nchar *a(void);\nchar *b(void);\n";
-  FS.writeFile (String.append hdrDir "/m.c") "#include \"h.h\"\nvoid m(void) { CALL(); }\n";
+  Sys.FS.writeFile (String.append hdrDir "/h.h") "#define CALL a\nchar *a(void);\nchar *b(void);\n";
+  Sys.FS.writeFile (String.append hdrDir "/m.c") "#include \"h.h\"\nvoid m(void) { CALL(); }\n";
   h1 ← build hdrDir hdrCache;
   check "cache: a header project is cold" (Nat.beq h1.2.miss 1);
   h2 ← build hdrDir hdrCache;
   check "cache: a header project warms" (Nat.beq h2.2.hit 1);
   check "cache: the header's first macro names the callee" (List.any (fun r => String.eq r.2 "a") h2.1.unresolved);
-  FS.writeFile (String.append hdrDir "/h.h") "#define CALL b\nchar *a(void);\nchar *b(void);\n";
+  Sys.FS.writeFile (String.append hdrDir "/h.h") "#define CALL b\nchar *a(void);\nchar *b(void);\n";
   h3 ← build hdrDir hdrCache;
   check "cache: a changed header misses" (Bool.and (Nat.beq h3.2.hit 0) (Nat.beq h3.2.miss 1));
   check "cache: the changed header's macro is what was parsed" (List.any (fun r => String.eq r.2 "b") h3.1.unresolved);
@@ -354,52 +354,52 @@ def main : IO Unit := EIO.toIO (do
   -- or preprocessing change is a clean miss, never a stale CST. The literal pins
   -- Scry.projectCacheFrontend; a deliberate bump updates this test in the same commit.
   let fmtDir := String.append tmp "/fmt";
-  FS.createDir fmtDir;
+  Sys.FS.createDir fmtDir;
   let fmtCacheDir := String.append tmp "/fmtcache";
   let fmtCache : Scry.CacheOpts := Scry.CacheOpts.mk .true fmtCacheDir .json;
-  FS.writeFile (String.append fmtDir "/x.c") "int x(void) { return 0; }\n";
+  Sys.FS.writeFile (String.append fmtDir "/x.c") "int x(void) { return 0; }\n";
   f0 ← build fmtDir fmtCache;
   check "cache: the one-TU version fixture is cold" (Nat.beq f0.2.miss 1);
-  fnames ← FS.listDir fmtCacheDir;
+  fnames ← Sys.FS.listDir fmtCacheDir;
   -- the same cache directory also holds the lowering entries (`lower-<key>.tu`);
   -- the format test is about the parse entry
   let fentries := List.filter (fun n => Bool.not (String.startsWith n "lower-")) fnames;
   let fentry := match fentries with
     | .cons n _ => String.append fmtCacheDir (String.append "/" n)
     | .nil => "";
-  ftext ← FS.readFile fentry;
+  ftext ← Sys.FS.readFile fentry;
   check "cache: the entry names its format version" (String.startsWith ftext "scry-project-tu 3\n");
   check "cache: the entry names the frontend stamp" (String.contains ftext "frontend cst-1 ts-0.27.2 c-0.24.2 abi-15");
   let oldFront := "frontend cst-1 ts-0.27.2 c-0.24.2 abi-15";
   let fchanged := String.replace ftext oldFront "frontend cst-0 ts-0.0.0 c-0.0.0 abi-0";
   check "cache: the frontend fixture rewrote its stamp" (Bool.not (String.eq fchanged ftext));
-  FS.writeFile fentry fchanged;
+  Sys.FS.writeFile fentry fchanged;
   f1 ← build fmtDir fmtCache;
   check "cache: an entry from another frontend is a clean miss" (Bool.and (Nat.beq f1.2.hit 0) (Bool.and (Nat.beq f1.2.miss 1) (Nat.beq f1.2.corrupt 0)));
   f2 ← build fmtDir fmtCache;
   check "cache: the frontend-mismatched entry warms after rewrite" (Nat.beq f2.2.hit 1);
   -- an entry from an older format version is a miss, not corruption
-  ftext2 ← FS.readFile fentry;
+  ftext2 ← Sys.FS.readFile fentry;
   let fold := String.replace ftext2 "scry-project-tu " "scry-project-tu 99";
   check "cache: the format fixture rewrote its magic" (Bool.not (String.eq fold ftext2));
-  FS.writeFile fentry fold;
+  Sys.FS.writeFile fentry fold;
   f3 ← build fmtDir fmtCache;
   check "cache: an entry from another format is a clean miss" (Bool.and (Nat.beq f3.2.hit 0) (Bool.and (Nat.beq f3.2.miss 1) (Nat.beq f3.2.corrupt 0)));
   f4 ← build fmtDir fmtCache;
   check "cache: the format-mismatched entry warms after rewrite" (Nat.beq f4.2.hit 1);
   -- a truncated entry is recomputed, not a hit and not a crash
-  ftext3 ← FS.readFile fentry;
-  FS.writeFile fentry (String.take (Nat.div (String.length ftext3) 2) ftext3);
+  ftext3 ← Sys.FS.readFile fentry;
+  Sys.FS.writeFile fentry (String.take (Nat.div (String.length ftext3) 2) ftext3);
   f5 ← build fmtDir fmtCache;
   check "cache: a truncated entry is recomputed, not a hit" (Bool.and (Nat.beq f5.2.hit 0) (Bool.and (Nat.lt 0 f5.2.corrupt) (Nat.beq f5.2.miss 1)));
   f6 ← build fmtDir fmtCache;
   check "cache: the truncated entry warms after rewrite" (Nat.beq f6.2.hit 1);
   -- the full-column digest: a body whose columns no longer hash to the recorded digest
   -- is recomputed (not a stale hit). This is the guard for a lossy spill round trip.
-  ftext4 ← FS.readFile fentry;
+  ftext4 ← Sys.FS.readFile fentry;
   let fdigest := String.replace ftext4 "\ndigest " "\ndigest 0";
   check "cache: the digest fixture rewrote its digest" (Bool.not (String.eq fdigest ftext4));
-  FS.writeFile fentry fdigest;
+  Sys.FS.writeFile fentry fdigest;
   f7 ← build fmtDir fmtCache;
   check "cache: a digest mismatch is recomputed" (Bool.and (Nat.beq f7.2.hit 0) (Nat.lt 0 f7.2.corrupt));
   f8 ← build fmtDir fmtCache;
@@ -413,7 +413,7 @@ def main : IO Unit := EIO.toIO (do
   check "cache: a warm CST has the cold parse's full-column digest" sameStore;
 
   -- corrupt every entry, then the run must recompute and rewrite
-  names ← FS.listDir cacheDir;
+  names ← Sys.FS.listDir cacheDir;
   Scry.corruptCacheEntries cacheDir names;
   c3 ← build "corpus/project/taint" cache;
   let s3 := c3.2;
@@ -422,15 +422,15 @@ def main : IO Unit := EIO.toIO (do
   let s4 := c4.2;
   check "cache: warm again after corruption" (Nat.beq s4.hit 3);
   -- a committed symlink at an entry's sibling `.tmp` must not be truncated through
-  FS.writeFile (String.append tmp "/victim.txt") "keep\n";
-  FS.symlink (String.append tmp "/victim.txt") (String.append tmp "/cache/k.tu.tmp");
-  saveRes ← EIO.lift (Scry.cacheSave (String.append tmp "/cache") "k" "pre" "0" "digest" "cst");
+  Sys.FS.writeFile (String.append tmp "/victim.txt") "keep\n";
+  Sys.FS.symlink (String.append tmp "/victim.txt") (String.append tmp "/cache/k.tu.tmp");
+  saveRes ← Sys.EIO.lift (Scry.cacheSave (String.append tmp "/cache") "k" "pre" "0" "digest" "cst");
   let tmpRefused :=
     match saveRes with
     | .error _ => Bool.true
     | .ok _ => Bool.false;
   check "cache: symlink tmp refused" tmpRefused;
-  victimText ← FS.readFile (String.append tmp "/victim.txt");
+  victimText ← Sys.FS.readFile (String.append tmp "/victim.txt");
   check "cache: symlink target unchanged" (String.eq victimText "keep\n");
 
   -- findings index: JSON and Quire round-trip the same rows, and a corrupt or
@@ -470,13 +470,13 @@ def main : IO Unit := EIO.toIO (do
     | .error _ => Bool.false;
   check "index: json severity query" jOk;
   let qpath := Scry.findingsCachePath fquire fid;
-  FS.writeFile qpath "not a quire image\n";
+  Sys.FS.writeFile qpath "not a quire image\n";
   q3 ← Scry.cacheFindings fquire fid frows;
   check "index: corrupt quire is a miss" (String.eq q3.reason "corrupt");
   q4 ← Scry.cacheFindings fquire fid frows;
   check "index: quire hit after repair" (String.eq q4.reason "hit");
-  qb ← FS.readBytes qpath;
-  FS.writeBytes qpath (Bytes.slice qb 0 100);
+  qb ← Sys.FS.readBytes qpath;
+  Sys.FS.writeBytes qpath (Bytes.slice qb 0 100);
   q5 ← Scry.cacheFindings fquire fid frows;
   check "index: truncated quire is a miss" (String.eq q5.reason "corrupt");
 
@@ -513,11 +513,11 @@ def main : IO Unit := EIO.toIO (do
   check "lower: a same-length #line rewrite changes the lowering pre digest" (Bool.not (String.eq (Scry.lowerPreDigest p10) (Scry.lowerPreDigest p20)));
 
   let ldir := String.append tmp "/lower";
-  FS.createDir ldir;
+  Sys.FS.createDir ldir;
   let lcacheDir := String.append tmp "/lowercache";
   let lcache : Scry.CacheOpts := Scry.CacheOpts.mk .true lcacheDir .json;
-  FS.writeFile (String.append ldir "/h.h") "#define VALUE 1\nint helper(int x);\n";
-  FS.writeFile (String.append ldir "/a.c") "#include \"h.h\"\nint main(void) { return helper(VALUE); }\n";
+  Sys.FS.writeFile (String.append ldir "/h.h") "#define VALUE 1\nint helper(int x);\n";
+  Sys.FS.writeFile (String.append ldir "/a.c") "#include \"h.h\"\nint main(void) { return helper(VALUE); }\n";
   l0 ← build ldir lcache;
   check "lower: cold hit 0" (Nat.beq l0.2.lowerHit 0);
   check "lower: cold miss 1" (Nat.beq l0.2.lowerMiss 1);
@@ -533,7 +533,7 @@ def main : IO Unit := EIO.toIO (do
     | .cons b _ => Scry.tuDump b.tu b.path b.errors (Scry.cstFullDigest b.store)
     | .nil => "";
   check "lower: the warm TU dump is byte-identical to cold" (String.eq tu0 tu1);
-  FS.writeFile (String.append ldir "/h.h") "#define VALUE 2\nint helper(int x);\n";
+  Sys.FS.writeFile (String.append ldir "/h.h") "#define VALUE 2\nint helper(int x);\n";
   l2 ← build ldir lcache;
   check "lower: a changed header does not hit" (Nat.beq l2.2.lowerHit 0);
   check "lower: a changed header misses" (Nat.lt 0 l2.2.lowerMiss);
@@ -556,18 +556,18 @@ def main : IO Unit := EIO.toIO (do
   -- every byte offset in that file) but not the preprocessed text, so the CST cache hits
   -- while the lowering cache must miss and re-lower to the new origins
   let cmDir := String.append tmp "/lower-comment";
-  FS.createDir cmDir;
+  Sys.FS.createDir cmDir;
   let cmCacheDir := String.append tmp "/lower-comment-cache";
   let cmCache : Scry.CacheOpts := Scry.CacheOpts.mk .true cmCacheDir .json;
-  FS.writeFile (String.append cmDir "/h.h") "/* one */\nstatic int helper(void) { return 1; }\n";
-  FS.writeFile (String.append cmDir "/a.c") "#include \"h.h\"\nint main(void) { return helper(); }\n";
+  Sys.FS.writeFile (String.append cmDir "/h.h") "/* one */\nstatic int helper(void) { return 1; }\n";
+  Sys.FS.writeFile (String.append cmDir "/a.c") "#include \"h.h\"\nint main(void) { return helper(); }\n";
   m0 ← build cmDir cmCache;
   check "lower: the comment fixture is cold" (Nat.beq m0.2.hit 0);
   check "lower: the comment fixture lowers cold" (Nat.beq m0.2.lowerMiss 1);
   m1 ← build cmDir cmCache;
   check "lower: the comment fixture parse warms" (Nat.beq m1.2.hit 1);
   check "lower: the comment fixture lower warms" (Nat.beq m1.2.lowerHit 1);
-  FS.writeFile (String.append cmDir "/h.h") "/* a much longer comment */\nstatic int helper(void) { return 1; }\n";
+  Sys.FS.writeFile (String.append cmDir "/h.h") "/* a much longer comment */\nstatic int helper(void) { return 1; }\n";
   m2 ← build cmDir cmCache;
   check "lower: a header comment hits the CST cache" (Nat.beq m2.2.hit 1);
   check "lower: a header comment misses the parse cache 0" (Nat.beq m2.2.miss 0);
@@ -585,31 +585,31 @@ def main : IO Unit := EIO.toIO (do
   -- a fresh one-TU project for the corruption cases, so the cache holds exactly one
   -- lowering entry (the header fixture above has an older, still-valid one too)
   let cdir := String.append tmp "/lower-corrupt";
-  FS.createDir cdir;
+  Sys.FS.createDir cdir;
   let ccacheDir := String.append tmp "/lower-corrupt-cache";
   let ccache : Scry.CacheOpts := Scry.CacheOpts.mk .true ccacheDir .json;
-  FS.writeFile (String.append cdir "/c.c") "int c(void) { return 1; }\n";
+  Sys.FS.writeFile (String.append cdir "/c.c") "int c(void) { return 1; }\n";
   c0 ← build cdir ccache;
   check "lower: the corruption fixture writes one entry" (Nat.beq c0.2.lowerWrite 1);
-  cnames ← FS.listDir ccacheDir;
+  cnames ← Sys.FS.listDir ccacheDir;
   let centries := List.filter (fun n => String.startsWith n "lower-") cnames;
   let centry := match centries with
     | .cons n _ => String.append ccacheDir (String.append "/" n)
     | .nil => "";
-  ctext ← FS.readFile centry;
+  ctext ← Sys.FS.readFile centry;
   check "lower: the entry names its format" (String.startsWith ctext "scry-project-lower 1\n");
   check "lower: the entry names the lowerer stamp" (String.contains ctext "lowerer c-lower-1 default-models");
-  FS.writeFile centry (String.take (Nat.div (String.length ctext) 2) ctext);
+  Sys.FS.writeFile centry (String.take (Nat.div (String.length ctext) 2) ctext);
   c1 ← build cdir ccache;
   check "lower: a truncated entry does not hit" (Nat.beq c1.2.lowerHit 0);
   check "lower: a truncated entry is corrupt" (Nat.lt 0 c1.2.lowerCorrupt);
   check "lower: a truncated entry misses" (Nat.beq c1.2.lowerMiss 1);
   c2 ← build cdir ccache;
   check "lower: warms after truncation" (Nat.beq c2.2.lowerHit 1);
-  ctext2 ← FS.readFile centry;
+  ctext2 ← Sys.FS.readFile centry;
   let cbad := String.replace ctext2 "\nfunc\t" "\nfunc\tX";
   check "lower: the body corruption fixture changed" (Bool.not (String.eq cbad ctext2));
-  FS.writeFile centry cbad;
+  Sys.FS.writeFile centry cbad;
   c3 ← build cdir ccache;
   check "lower: a body corruption does not hit" (Nat.beq c3.2.lowerHit 0);
   check "lower: a body corruption is corrupt" (Nat.lt 0 c3.2.lowerCorrupt);
@@ -619,10 +619,10 @@ def main : IO Unit := EIO.toIO (do
   -- two units with identical text at different targets: the target is part of the key,
   -- so one TU's lowering can never be served for the other
   let twinDir := String.append tmp "/lower-twins";
-  FS.createDir twinDir;
+  Sys.FS.createDir twinDir;
   let twinCache : Scry.CacheOpts := Scry.CacheOpts.mk .true (String.append tmp "/lower-twincache") .json;
-  FS.writeFile (String.append twinDir "/a.c") "int twin(void) { return 1; }\n";
-  FS.writeFile (String.append twinDir "/b.c") "int twin(void) { return 1; }\n";
+  Sys.FS.writeFile (String.append twinDir "/a.c") "int twin(void) { return 1; }\n";
+  Sys.FS.writeFile (String.append twinDir "/b.c") "int twin(void) { return 1; }\n";
   t0 ← build twinDir twinCache;
   check "lower: twin cold hit 0" (Nat.beq t0.2.lowerHit 0);
   check "lower: twin cold misses 2" (Nat.beq t0.2.lowerMiss 2);
@@ -630,5 +630,5 @@ def main : IO Unit := EIO.toIO (do
   t1 ← build twinDir twinCache;
   check "lower: both targets hit on the second run" (Nat.beq t1.2.lowerHit 2);
 
-  FS.removeAll tmp;
+  Sys.FS.removeAll tmp;
   check "cache: cleanup" .true)

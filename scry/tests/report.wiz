@@ -18,25 +18,25 @@ import Scry.ReportCmd
 -- * `--diff` prints the suppressed count and keeps the suppressed finding in a details
 --   block instead of deleting it.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
-def run (args : List String) : EIO Nat := Scry.ReportCmd.reportCmd args
+def run (args : List String) : Sys.EIO Nat := Scry.ReportCmd.reportCmd args
 
-def read (p : String) : EIO String := FS.readFile p
+def read (p : String) : Sys.EIO String := Sys.FS.readFile p
 
-def ensureBuild : EIO Unit := do
-  ok ← EIO.lift (FS.exists "build");
+def ensureBuild : Sys.EIO Unit := do
+  ok ← Sys.EIO.lift (Sys.FS.exists "build");
   match ok with
-  | .true => EIO.pure ()
+  | .true => Sys.EIO.pure ()
   | .false => do
-    FS.createDir "build";
-    EIO.pure ()
+    Sys.FS.createDir "build";
+    Sys.EIO.pure ()
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   ensureBuild;
 
   -- 1. One tainted file: sink row, path marks, chain, CWE, evidence.
@@ -108,11 +108,11 @@ def main : IO Unit := EIO.toIO (do
 
   -- 7. security-02/03/04: --out cannot write through a symlink or over an input, and
   -- the walk does not follow directory symlinks.
-  tmp ← FS.createTempDir;
-  FS.writeFile (tmp ++ "/src.c") "int main(void) { return 0; }\n";
-  FS.writeFile (tmp ++ "/victim.txt") "keep me\n";
-  FS.symlink (tmp ++ "/victim.txt") (tmp ++ "/page.html");
-  badLink ← EIO.lift (run [tmp ++ "/src.c", "--out", tmp ++ "/page.html"]);
+  tmp ← Sys.FS.createTempDir;
+  Sys.FS.writeFile (tmp ++ "/src.c") "int main(void) { return 0; }\n";
+  Sys.FS.writeFile (tmp ++ "/victim.txt") "keep me\n";
+  Sys.FS.symlink (tmp ++ "/victim.txt") (tmp ++ "/page.html");
+  badLink ← Sys.EIO.lift (run [tmp ++ "/src.c", "--out", tmp ++ "/page.html"]);
   let linkRefused :=
     match badLink with
     | .error _ => Bool.true
@@ -122,7 +122,7 @@ def main : IO Unit := EIO.toIO (do
   check "out symlink: the target is unchanged" (String.eq victim "keep me\n");
 
   sourceBefore ← read (tmp ++ "/src.c");
-  badInput ← EIO.lift (run [tmp ++ "/src.c", "--out", tmp ++ "/src.c"]);
+  badInput ← Sys.EIO.lift (run [tmp ++ "/src.c", "--out", tmp ++ "/src.c"]);
   let inputRefused :=
     match badInput with
     | .error _ => Bool.true
@@ -131,27 +131,27 @@ def main : IO Unit := EIO.toIO (do
   sourceAfter ← read (tmp ++ "/src.c");
   check "out input: the source is unchanged" (String.eq sourceBefore sourceAfter);
 
-  FS.createDir "build/walk-corpus";
-  FS.createDir "build/walk-outside";
-  FS.writeFile "build/walk-corpus/a.c" "int main(void) { return 0; }\n";
-  FS.writeFile "build/walk-outside/secret.c" "int secret(void) { return 1; }\n";
-  FS.symlink "../walk-outside" "build/walk-corpus/up";
-  FS.symlink ".." "build/walk-corpus/self";
+  Sys.FS.createDir "build/walk-corpus";
+  Sys.FS.createDir "build/walk-outside";
+  Sys.FS.writeFile "build/walk-corpus/a.c" "int main(void) { return 0; }\n";
+  Sys.FS.writeFile "build/walk-outside/secret.c" "int secret(void) { return 1; }\n";
+  Sys.FS.symlink "../walk-outside" "build/walk-corpus/up";
+  Sys.FS.symlink ".." "build/walk-corpus/self";
   n7 ← run ["build/walk-corpus", "--out", "build/walk.html"];
   check "walk: exit 0" (Nat.beq n7 0);
   walked ← read "build/walk.html";
   check "walk: an outside tree behind a symlink stays out"
     (Bool.not (String.contains walked "secret.c"));
   check "walk: the skipped link is reported" (String.contains walked "symbolic link");
-  badCorpus ← EIO.lift (run ["build/walk-corpus", "--out", "build/walk-corpus/page.c"]);
+  badCorpus ← Sys.EIO.lift (run ["build/walk-corpus", "--out", "build/walk-corpus/page.c"]);
   let corpusRefused :=
     match badCorpus with
     | .error _ => Bool.true
     | .ok _ => Bool.false;
   check "out corpus .c: refused" corpusRefused;
-  FS.removeAll "build/walk-corpus";
-  FS.removeAll "build/walk-outside";
-  FS.removeAll tmp;
+  Sys.FS.removeAll "build/walk-corpus";
+  Sys.FS.removeAll "build/walk-outside";
+  Sys.FS.removeAll tmp;
 
   -- 8. Flag validation.
   match Scry.ReportCmd.reportArgs ["tests/fixtures/report/taint.c", "--diff", "HEAD",

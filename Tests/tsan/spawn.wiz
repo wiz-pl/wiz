@@ -6,13 +6,13 @@ import Session
 -- `signal(SIGPIPE, SIG_IGN)` (wiz_sys_spawn_in) must be done once, not raced on, which
 -- is what ThreadSanitizer checks in tests/tsan-conc.sh (docs/stages/25-concurrency.md,
 -- 25a).
-def spawnOne : EIO Unit := do
-  st ← Process.run "true" .nil;
-  EIO.pure ()
+def spawnOne : Sys.EIO Unit := do
+  st ← Sys.Process.run "true" .nil;
+  Sys.EIO.pure ()
 
 def worker (done : MVar Nat) : Nat → IO Unit
   | .zero => MVar.put done 1
-  | .succ n => IO.bind (EIO.toIO spawnOne) (fun _ => worker done n)
+  | .succ n => IO.bind (Sys.EIO.toIO spawnOne) (fun _ => worker done n)
 
 def spawnN (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()

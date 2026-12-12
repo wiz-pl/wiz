@@ -29,13 +29,13 @@ def session : IO Unit := do
   IO.println "repl session continued"
 
 def main : IO Unit := do
-  r ← EIO.bind FS.currentDir (fun here =>
-        EIO.bind FS.createTempDir (fun tmp =>
-          EIO.bind (FS.symlink (Path.join here "tests") (Path.join tmp "tests")) (fun _ =>
-          EIO.bind (FS.symlink (Path.join here "rules") (Path.join tmp "rules")) (fun _ =>
-            EIO.bind (FS.setCurrentDir tmp) (fun _ =>
-              EIO.bind (EIO.lift session) (fun _ =>
-                EIO.bind (FS.setCurrentDir here) (fun _ => FS.removeAll tmp)))))));
+  r ← Sys.EIO.bind Sys.FS.currentDir (fun here =>
+        Sys.EIO.bind Sys.FS.createTempDir (fun tmp =>
+          Sys.EIO.bind (Sys.FS.symlink (Sys.Path.join here "tests") (Sys.Path.join tmp "tests")) (fun _ =>
+          Sys.EIO.bind (Sys.FS.symlink (Sys.Path.join here "rules") (Sys.Path.join tmp "rules")) (fun _ =>
+            Sys.EIO.bind (Sys.FS.setCurrentDir tmp) (fun _ =>
+              Sys.EIO.bind (Sys.EIO.lift session) (fun _ =>
+                Sys.EIO.bind (Sys.FS.setCurrentDir here) (fun _ => Sys.FS.removeAll tmp)))))));
   match r with
   | .ok _ => IO.pure ()
   | .error e => IO.println ("repl session: " ++ e)

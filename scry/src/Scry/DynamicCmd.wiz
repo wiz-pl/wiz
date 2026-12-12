@@ -89,17 +89,17 @@ def Scry.DynamicCmd.dynSitesOf (rep : Scry.TaintReport) : List Scry.DynSite :=
 /-- The full pipeline: probe, compile/run, parse, then static analysis and correlation.
 Static analysis is done with `--allow-errors` because the dynamic run is useful even
 when the frontend recovers from a macro/syntax error. -/
-def Scry.DynamicCmd.dynAnalyze (o : Scry.DynamicCmd.DynCliOpts) : EIO (Scry.DynReport × Option Scry.TaintReport) := do
-  tmp ← FS.createTempDir;
+def Scry.DynamicCmd.dynAnalyze (o : Scry.DynamicCmd.DynCliOpts) : Sys.EIO (Scry.DynReport × Option Scry.TaintReport) := do
+  tmp ← Sys.FS.createTempDir;
   chain ← Scry.dynResolve o.dyn.cc tmp;
-  FS.removeAll tmp;
+  Sys.FS.removeAll tmp;
   rep ← Scry.dynExecute chain o.dyn;
   match o.noStatic with
-  | .true => EIO.pure (Scry.dynAttachStatic .nil "skipped" "--no-static" rep, .none)
+  | .true => Sys.EIO.pure (Scry.dynAttachStatic .nil "skipped" "--no-static" rep, .none)
   | .false => do
     srep ← Scry.analyzeFile { Scry.emptyTaintOpts o.dyn.file with allowErrors := .true };
     let sites := Scry.DynamicCmd.dynSitesOf srep;
-    EIO.pure (Scry.dynAttachStatic sites "ok" "" rep, .some srep)
+    Sys.EIO.pure (Scry.dynAttachStatic sites "ok" "" rep, .some srep)
 
 -- ## Rendering
 
@@ -115,22 +115,22 @@ def Scry.DynamicCmd.dynSarifText (rep : Scry.DynReport) (srep : Option Scry.Tain
     Json.render (Scry.sarifWith "c" "scry" r.origins r.pack
       (Scry.zipFindings r.findings r.checks) extra)
 
-def Scry.DynamicCmd.dynCmd (args : List String) : EIO Nat :=
+def Scry.DynamicCmd.dynCmd (args : List String) : Sys.EIO Nat :=
   match Scry.DynamicCmd.dynArgs args with
-  | .error e => EIO.fail e
+  | .error e => Sys.EIO.fail e
   | .ok o => do
     rep ← Scry.DynamicCmd.dynAnalyze o;
     let report := rep.1;
     let srep := rep.2;
     match o.json with
-    | .true => EIO.lift (IO.println (Json.render (Scry.dynReportJson report)))
-    | .false => EIO.lift (IO.println (Scry.dynRender report));
+    | .true => Sys.EIO.lift (IO.println (Json.render (Scry.dynReportJson report)))
+    | .false => Sys.EIO.lift (IO.println (Scry.dynRender report));
     match o.sarif with
     | .some out => do
-      FS.writeFile out (Scry.DynamicCmd.dynSarifText report srep);
-      EIO.lift (IO.ePrintln ("wrote SARIF 2.1.0: " ++ out
+      Sys.FS.writeFile out (Scry.DynamicCmd.dynSarifText report srep);
+      Sys.EIO.lift (Sys.IO.ePrintln ("wrote SARIF 2.1.0: " ++ out
         ++ " (dynamic evidence, claim none)"))
-    | .none => EIO.pure ();
+    | .none => Sys.EIO.pure ();
     match report.status with
-    | "error" => EIO.pure 1
-    | _ => EIO.pure 0
+    | "error" => Sys.EIO.pure 1
+    | _ => Sys.EIO.pure 0

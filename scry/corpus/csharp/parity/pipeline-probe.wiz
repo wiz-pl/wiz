@@ -1,6 +1,6 @@
 -- The `scry-cs` group's probe (Tests/Groups/ScryCs.lean compiles it with the Scry
 -- package's loader). It runs the real `scry taint` pipeline entry points on the
--- checked-in `scry-cst` spills; a failing check is an `EIO` error, so the program exits
+-- checked-in `scry-cst` spills; a failing check is an `Sys.EIO` error, so the program exits
 -- 1 with the label on stderr. Paths are relative to the repository root.
 import Sys
 import IO
@@ -9,10 +9,10 @@ import Scry.CstStore
 import Scry.Sarif
 import Scry.TaintCmd
 
-def ok (label : String) (b : Bool) : EIO Unit :=
+def ok (label : String) (b : Bool) : Sys.EIO Unit :=
   match b with
-  | .true => EIO.pure ()
-  | .false => EIO.fail (label ++ ": FAILED")
+  | .true => Sys.EIO.pure ()
+  | .false => Sys.EIO.fail (label ++ ": FAILED")
 
 def opts (file rules : String) : Scry.TaintOpts :=
   { Scry.emptyTaintOpts file with rules := .some rules, timeoutSecs := .none }
@@ -38,13 +38,13 @@ def memCount (rep : Scry.TaintReport) (rule : String) : Nat :=
 def hasNote (rep : Scry.TaintReport) (rule : String) : Bool :=
   List.any (fun n => String.eq n.rule rule) rep.budgetNotes
 
-def main : IO Unit := EIO.toIO (do
-  cText ← FS.readFile "scry/tests/fixtures/taint-unsafe.c";
-  cSpill ← FS.readFile "scry/tests/fixtures/taint-unsafe.cst";
-  csText ← FS.readFile "scry/corpus/csharp/parity/taint-unsafe.cs";
-  csSpill ← FS.readFile "scry/corpus/csharp/parity/taint-unsafe.cst";
-  nullText ← FS.readFile "scry/corpus/csharp/parity/null-unsafe.cs";
-  nullSpill ← FS.readFile "scry/corpus/csharp/parity/null-unsafe.cst";
+def main : IO Unit := Sys.EIO.toIO (do
+  cText ← Sys.FS.readFile "scry/tests/fixtures/taint-unsafe.c";
+  cSpill ← Sys.FS.readFile "scry/tests/fixtures/taint-unsafe.cst";
+  csText ← Sys.FS.readFile "scry/corpus/csharp/parity/taint-unsafe.cs";
+  csSpill ← Sys.FS.readFile "scry/corpus/csharp/parity/taint-unsafe.cst";
+  nullText ← Sys.FS.readFile "scry/corpus/csharp/parity/null-unsafe.cs";
+  nullSpill ← Sys.FS.readFile "scry/corpus/csharp/parity/null-unsafe.cst";
   match Scry.CstStore.ofText cSpill, Scry.CstStore.ofText csSpill, Scry.CstStore.ofText nullSpill with
   | .ok cc, .ok sc, .ok nc => do
     let cIdx := Scry.TextIndex.ofString cText;

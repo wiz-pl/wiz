@@ -23,7 +23,7 @@ This module is that contract:
   in `invocations[].toolExecutionNotifications`. `Scry.Native.installTimeout` adds a
   hard `SIGALRM` guard for a single stage that cannot poll.
 
-The clock is monotonic (`Clock.monotonic`), so a deadline never moves backwards.
+The clock is monotonic (`Sys.Clock.monotonic`), so a deadline never moves backwards.
 -/
 
 /-- The limits of one `scry taint` run. Zero/`none` means unbounded. -/
@@ -41,12 +41,12 @@ def Scry.Budget.RunBudget.default : Scry.Budget.RunBudget :=
   Scry.Budget.RunBudget.mk .none .none .none .false
 
 /-- The monotonic clock in milliseconds (the unit the stage lines print). -/
-def Scry.Budget.nowMs : IO Nat := IO.bind Clock.monotonic (fun d => IO.pure (Duration.toMillis d))
+def Scry.Budget.nowMs : IO Nat := IO.bind Sys.Clock.monotonic (fun d => IO.pure (Sys.Duration.toMillis d))
 
 /-- Print a line on **stderr**; `--progress` controls whether it appears. -/
 def Scry.Budget.progress (b : Scry.Budget.RunBudget) (s : String) : IO Unit :=
   match b.progress with
-  | .true => IO.ePrintln s
+  | .true => Sys.IO.ePrintln s
   | .false => IO.pure ()
 
 /-- One stage line: `scry: [stage] name elapsed=NNNms detail`. `detail` may be empty. -/

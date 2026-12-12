@@ -18,23 +18,23 @@ import Text
 -- * the defaults: 900 s and 2 000 000 nodes, named in the usage text a bad flag prints,
 --   so an operator can find the bound without reading the source.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
-    | .false => IO.bind (IO.ePrintln (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+    | .false => IO.bind (Sys.IO.ePrintln (label ++ ": FAILED"))
+        (fun _ => Sys.Process.exit 1))
 
 structure Res where
   code : Nat
   out : String
   err : String
 
-def run (args : List String) : EIO Res := do
-  out ← Process.output ".grail/bin/scry" args "";
+def run (args : List String) : Sys.EIO Res := do
+  out ← Sys.Process.output ".grail/bin/scry" args "";
   let code := match out.status with
     | .exited n => n
     | .signaled _ => 99;
-  EIO.pure (Res.mk code out.stdout out.stderr)
+  Sys.EIO.pure (Res.mk code out.stdout out.stderr)
 
 def has (hay needle : String) : Bool := String.contains hay needle
 
@@ -62,13 +62,13 @@ def jList (j : Json) (path : List String) : List Json :=
 
 def jOpt (j : Json) (k : String) : Option Json := Json.get j k
 
-def say (s : String) : EIO Unit := EIO.lift (IO.println s)
+def say (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
 /-- The target: one file that parses (`Clean.cs` of the repo fixture), so a run over it has
 something to analyse and a budget row has something to refuse. -/
 def target : String := "corpus/csharp/repo/src/Clean.cs"
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   -- the usage text names both defaults
   u ← run ["cs", "--max-nodes", "abc", target];
   check "cs budget: a bad --max-nodes is usage (exit 2)" (Nat.beq u.code 2);

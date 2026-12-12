@@ -15,11 +15,11 @@ import Scry.TaintCmd
 -- which is the shape of "adding an analysis": one `AnalysisSpec` value plus its check
 -- name, with no edit to either pipeline.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 def pack (body : String) : Scry.RulePack := Scry.parseRulePack body
 
@@ -58,12 +58,12 @@ def demoRun : Scry.Registry.AnalysisOutput :=
     (Wil.Program.mk .nil)
     (Scry.PtResult.mk Scry.ptEmpty .nil WordMap.U64Map.empty WordMap.U64Map.empty .nil 0 .true) .nil
 
-def opts (args : List String) : EIO Scry.TaintOpts :=
+def opts (args : List String) : Sys.EIO Scry.TaintOpts :=
   match Scry.taintArgs args with
-  | .ok o => EIO.pure o
-  | .error e => EIO.fail e
+  | .ok o => Sys.EIO.pure o
+  | .error e => Sys.EIO.fail e
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   check "registered checks cover the three shipped names"
     (Bool.and (hasCheck (Scry.Registry.registeredChecks Scry.Registry.analyses) "out-of-bounds-write")
       (Bool.and (hasCheck (Scry.Registry.registeredChecks Scry.Registry.analyses) "out-of-bounds-read")
@@ -81,8 +81,8 @@ def main : IO Unit := EIO.toIO (do
     (List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses packUaf));
   check "a typo check is unknown"
     (hasCheck (Scry.Registry.unknownChecks Scry.Registry.analyses packTypo) "out-of-bounds-writ");
-  oobText ← FS.readFile "rules/oob.scry";
-  uafText ← FS.readFile "rules/uaf.scry";
+  oobText ← Sys.FS.readFile "rules/oob.scry";
+  uafText ← Sys.FS.readFile "rules/uaf.scry";
   check "the shipped oob.scry has no unknown check"
     (List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses (Scry.parseRulePack oobText)));
   check "the shipped uaf.scry has no unknown check"
@@ -112,9 +112,9 @@ def main : IO Unit := EIO.toIO (do
             (List.isEmpty demoRun.warnings))
       | _ => .false);
   -- The CLI path: a pack with an unknown check is refused, not silently empty.
-  FS.writeFile "/tmp/scry-registry-unknown.scry" "rule typo\n  kind memory\n  check out-of-bounds-writ\nend\n";
+  Sys.FS.writeFile "/tmp/scry-registry-unknown.scry" "rule typo\n  kind memory\n  check out-of-bounds-writ\nend\n";
   o ← opts ["tests/fixtures/oob-write-heap.c", "--rules", "/tmp/scry-registry-unknown.scry"];
-  r ← EIO.lift (Scry.analyzeFile o);
+  r ← Sys.EIO.lift (Scry.analyzeFile o);
   check "the CLI refuses an unknown check"
     (match r with
       | .error e => String.contains e "no analysis is registered"

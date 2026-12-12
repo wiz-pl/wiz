@@ -11,7 +11,7 @@ import Scry.QuireCursor
 `quire-bench OP N PATH` (compiled with `wiz build`), where `OP` is `build`, `append`,
 `batch`, `reopen`, `query` or `update`. Each run is one operation; the shell harness
 surrounds it with `/proc/self/status`'s `VmHWM` (peak RSS) and prints the operation's own
-`Clock.monotonic` time.
+`Sys.Clock.monotonic` time.
 
 `append` is `N` independent one-record transactions committed in groups of
 `groupSize` (1000) with `putMany`: one page run, one `fdatasync` and one meta `fsync`
@@ -79,7 +79,7 @@ partial def txsOfGroup (s : QSnapshot) (last : Nat) (i : Nat) : List QSnapshot :
 **one** durability point per group (`putMany`). Each record is still its own transaction
 (its own write-Optic.set, its own outcome); the group shares the `fdatasync` and the meta write.
 This is the operation the old append row measured one commit at a time. -/
-partial def appendLoop (h : QHandle) (n : Nat) (i : Nat) : EIO Unit :=
+partial def appendLoop (h : QHandle) (n : Nat) (i : Nat) : Sys.EIO Unit :=
   match Nat.le i n with
   | .true => do
     s ← getQ h;
@@ -87,8 +87,8 @@ partial def appendLoop (h : QHandle) (n : Nat) (i : Nat) : EIO Unit :=
     outs ← putMany h (txsOfGroup s last i);
     match List.all (fun o => succeeded o) outs with
     | .true => appendLoop h n (Nat.succ last)
-    | .false => EIO.fail "append: rejected"
-  | .false => EIO.pure ()
+    | .false => Sys.EIO.fail "append: rejected"
+  | .false => Sys.EIO.pure ()
 
 /-- A chunk of at most 500 records into one write-Optic.set. -/
 partial def setChunk (s : QSnapshot) (n : Nat) (i : Nat) : QSnapshot :=
@@ -104,22 +104,22 @@ partial def setMany (s : QSnapshot) (n : Nat) (i : Nat) : QSnapshot :=
   | .false => s
 
 /-- A chunk of at most 500 single-record commits. -/
-partial def buildChunk (h : QHandle) (n : Nat) (i : Nat) : EIO Unit :=
+partial def buildChunk (h : QHandle) (n : Nat) (i : Nat) : Sys.EIO Unit :=
   match Nat.le i n with
   | .true => do
     s ← getQ h;
     o ← putQ h (setNode s i);
     match o with
     | .committed _ => buildChunk h n (Nat.succ i)
-    | .rejected _ => EIO.fail "append: rejected"
-  | .false => EIO.pure ()
+    | .rejected _ => Sys.EIO.fail "append: rejected"
+  | .false => Sys.EIO.pure ()
 
 /-- `n` single-record commits (the append path), in chunks of 500. -/
-partial def buildLoop (h : QHandle) (n : Nat) (i : Nat) : EIO Unit :=
+partial def buildLoop (h : QHandle) (n : Nat) (i : Nat) : Sys.EIO Unit :=
   match Nat.le i n with
-  | .true => EIO.bind (buildChunk h (chunkEnd n i) i)
+  | .true => Sys.EIO.bind (buildChunk h (chunkEnd n i) i)
       (fun _ => buildLoop h n (Nat.succ (chunkEnd n i)))
-  | .false => EIO.pure ()
+  | .false => Sys.EIO.pure ()
 
 /-- The peak RSS of this process, from `/proc/self/status`. -/
 def firstWord (s : String) : String :=
@@ -140,87 +140,87 @@ def peakRss : IO Nat := do
     | .some n => n
     | .none => 0)
 
-def report (op : String) (t0 t1 : Duration) (extra : String) : IO Unit := do
+def report (op : String) (t0 t1 : Sys.Duration) (extra : String) : IO Unit := do
   rss ← peakRss;
   IO.println (String.append "BENCH op=" op);
   IO.println (String.append "time_ns " (Nat.toString (Nat.sub t1.ns t0.ns)));
   IO.println (String.append "rss_kb " (Nat.toString rss));
   IO.println extra
 
-def parseN (n : String) : EIO Nat :=
+def parseN (n : String) : Sys.EIO Nat :=
   match String.parseNat n with
-  | .some k => EIO.pure k
-  | .none => EIO.fail "bad N"
+  | .some k => Sys.EIO.pure k
+  | .none => Sys.EIO.fail "bad N"
 
-def parseArg (args : List String) : EIO (String × Nat × String) :=
+def parseArg (args : List String) : Sys.EIO (String × Nat × String) :=
   match args with
   | op :: n :: path :: _ => do
     k ← parseN n;
-    EIO.pure (op, k, path)
-  | _ => EIO.fail "usage: quire-bench OP N PATH"
+    Sys.EIO.pure (op, k, path)
+  | _ => Sys.EIO.fail "usage: quire-bench OP N PATH"
 
-def runBuild (n : Nat) (path : String) : EIO Unit := do
+def runBuild (n : Nat) (path : String) : Sys.EIO Unit := do
   h ← openQ path schema;
   buildLoop h n 1;
   closeQ h
 
 /-- The measured append: one-record transactions, group-committed. -/
-def runAppend (n : Nat) (path : String) : EIO Unit := do
+def runAppend (n : Nat) (path : String) : Sys.EIO Unit := do
   h ← openQ path schema;
   appendLoop h n 1;
   closeQ h
 
-def runBatch (n : Nat) (path : String) : EIO Unit := do
+def runBatch (n : Nat) (path : String) : Sys.EIO Unit := do
   h ← openQ path schema;
   s ← getQ h;
   o ← putQ h (setMany s n 1);
   match o with
   | .committed _ => closeQ h
-  | .rejected _ => EIO.fail "batch: rejected"
+  | .rejected _ => Sys.EIO.fail "batch: rejected"
 
-def runReopen (n : Nat) (path : String) : EIO Unit := do
+def runReopen (n : Nat) (path : String) : Sys.EIO Unit := do
   h ← openQ path schema;
   s ← getQ h;
   let got := QSnapshot.getNode s (u64 n);
   closeQ h;
   match got with
-  | .some _ => EIO.lift (IO.println (String.append "found " (Nat.toString n)))
-  | .none => EIO.fail "reopen: last node absent"
+  | .some _ => Sys.EIO.lift (IO.println (String.append "found " (Nat.toString n)))
+  | .none => Sys.EIO.fail "reopen: last node absent"
 
-def runReopenFast (n : Nat) (path : String) : EIO Unit := do
+def runReopenFast (n : Nat) (path : String) : Sys.EIO Unit := do
   h ← openQV path schema .false;
   s ← getQ h;
   let got := QSnapshot.getNode s (u64 n);
   closeQ h;
   match got with
-  | .some _ => EIO.lift (IO.println (String.append "found " (Nat.toString n)))
-  | .none => EIO.fail "reopen-fast: last node absent"
+  | .some _ => Sys.EIO.lift (IO.println (String.append "found " (Nat.toString n)))
+  | .none => Sys.EIO.fail "reopen-fast: last node absent"
 
-def runQuery (n : Nat) (path : String) : EIO Unit := do
+def runQuery (n : Nat) (path : String) : Sys.EIO Unit := do
   h ← openQ path schema;
   s ← getQ h;
   let res := Scry.QuireCursor.QCursor.foldWith
     (Scry.QuireCursor.QCursor.filterKey (Scry.QuireCore.KeyPred.eq (u64 2)) (Scry.QuireCursor.QSnapshot.indexOnlyRange stateIndex Scry.QuireCore.KeyRange.all s))
     (fun acc _ => Nat.succ acc) 0;
   closeQ h;
-  EIO.lift (IO.println (String.append "count " (Nat.toString res.1)));
-  EIO.lift (IO.println (String.append "cost " (Scry.QuireCore.Cost.show res.2)))
+  Sys.EIO.lift (IO.println (String.append "count " (Nat.toString res.1)));
+  Sys.EIO.lift (IO.println (String.append "cost " (Scry.QuireCore.Cost.show res.2)))
 
-def runCompact (n : Nat) (path : String) : EIO Unit := do
+def runCompact (n : Nat) (path : String) : Sys.EIO Unit := do
   h ← openQ path schema;
   compactQ h;
   closeQ h
 
-def runUpdate (n : Nat) (path : String) : EIO Unit := do
+def runUpdate (n : Nat) (path : String) : Sys.EIO Unit := do
   h ← openQ path schema;
   s ← getQ h;
   o ← putQ h (qsetField (u64 (Nat.div n 2)) Node.labelL (u32 4) s);
   closeQ h;
   match o with
-  | .committed _ => EIO.pure ()
-  | .rejected _ => EIO.fail "update: rejected"
+  | .committed _ => Sys.EIO.pure ()
+  | .rejected _ => Sys.EIO.fail "update: rejected"
 
-def run (op : String) (n : Nat) (path : String) : EIO Unit :=
+def run (op : String) (n : Nat) (path : String) : Sys.EIO Unit :=
   match op with
   | "build" => runBuild n path
   | "append" => runAppend n path
@@ -230,12 +230,12 @@ def run (op : String) (n : Nat) (path : String) : EIO Unit :=
   | "query" => runQuery n path
   | "compact" => runCompact n path
   | "update" => runUpdate n path
-  | _ => EIO.fail "unknown op"
+  | _ => Sys.EIO.fail "unknown op"
 
-def main : IO Unit := EIO.toIO (do
-  args ← EIO.lift IO.args;
+def main : IO Unit := Sys.EIO.toIO (do
+  args ← Sys.EIO.lift IO.args;
   p ← parseArg args;
-  t0 ← EIO.lift Clock.monotonic;
+  t0 ← Sys.EIO.lift Sys.Clock.monotonic;
   run p.1 p.2.1 p.2.2;
-  t1 ← EIO.lift Clock.monotonic;
-  EIO.lift (report p.1 t0 t1 (String.append "n " (Nat.toString p.2.1))))
+  t1 ← Sys.EIO.lift Sys.Clock.monotonic;
+  Sys.EIO.lift (report p.1 t0 t1 (String.append "n " (Nat.toString p.2.1))))

@@ -28,32 +28,32 @@ spans point into the source text it embeds.
 -/
 
 /-- Parse `path` (C, or C# for `*.cs`) and print its columns' spill format. -/
-def Scry.spill (path : String) : EIO Unit := do
+def Scry.spill (path : String) : Sys.EIO Unit := do
   st ← Scry.Native.parseChecked path;
-  store ← EIO.lift (Scry.Native.toCstStore path st);
-  EIO.lift (IO.print (Scry.CstStore.render store))
+  store ← Sys.EIO.lift (Scry.Native.toCstStore path st);
+  Sys.EIO.lift (IO.print (Scry.CstStore.render store))
 
 /-- The original texts of `paths`, in order (an unreadable or pseudo path like
 `<built-in>` gets `""`; the line map still gives its file, line and column). -/
-def Scry.loadTexts (paths : List String) : EIO (List (String × String)) :=
+def Scry.loadTexts (paths : List String) : Sys.EIO (List (String × String)) :=
   match paths with
-  | .nil => EIO.pure .nil
+  | .nil => Sys.EIO.pure .nil
   | .cons p rest => do
     rest' ← Scry.loadTexts rest;
     match String.startsWith p "<" with
-    | .true => EIO.pure (.cons (p, "") rest')
+    | .true => Sys.EIO.pure (.cons (p, "") rest')
     | .false => do
-      there ← EIO.lift (FS.exists p);
+      there ← Sys.EIO.lift (Sys.FS.exists p);
       match there with
-      | .false => EIO.pure (.cons (p, "") rest')
+      | .false => Sys.EIO.pure (.cons (p, "") rest')
       | .true => do
-        t ← FS.readFile p;
-        EIO.pure (.cons (p, t) rest')
+        t ← Sys.FS.readFile p;
+        Sys.EIO.pure (.cons (p, t) rest')
 
 /-- `scry-cst -E FLAGS… FILE`: preprocess `FILE` with `cc -E -ffreestanding FLAGS`, then
 spill the CST of the blanked preprocessed text. -/
-def Scry.spillPreprocessed (flags : List String) (path : String) : EIO Unit := do
-  out ← Process.output "cc" (List.append (.cons "-E" (.cons "-ffreestanding" .nil))
+def Scry.spillPreprocessed (flags : List String) (path : String) : Sys.EIO Unit := do
+  out ← Sys.Process.output "cc" (List.append (.cons "-E" (.cons "-ffreestanding" .nil))
     (List.append flags (.cons path .nil))) "";
   match out.status with
   | .exited 0 => do
@@ -61,9 +61,9 @@ def Scry.spillPreprocessed (flags : List String) (path : String) : EIO Unit := d
     texts ← Scry.loadTexts paths;
     let pre := Scry.preprocess path out.stdout texts;
     st ← Scry.Native.parseCheckedText path pre.text;
-    store ← EIO.lift (Scry.Native.toCstStore path st);
-    EIO.lift (IO.print (Scry.CstStore.render store))
-  | _ => EIO.fail ("cc -E failed (" ++ ExitStatus.toString out.status ++ "): " ++ out.stderr)
+    store ← Sys.EIO.lift (Scry.Native.toCstStore path st);
+    Sys.EIO.lift (IO.print (Scry.CstStore.render store))
+  | _ => Sys.EIO.fail ("cc -E failed (" ++ Sys.ExitStatus.toString out.status ++ "): " ++ out.stderr)
 
 /-- All but the last argument (`some (init, last)`), for `-E FLAGS… FILE`. -/
 def Scry.allButLast : List String → Option (List String × String)
@@ -74,12 +74,12 @@ def Scry.allButLast : List String → Option (List String × String)
     | .none => .none
 
 /-- The usage line on stderr. -/
-def Scry.usage : EIO Unit :=
-  EIO.lift (IO.ePrintln
+def Scry.usage : Sys.EIO Unit :=
+  Sys.EIO.lift (Sys.IO.ePrintln
     "usage: scry-cst [-E [-DFOO=1] [-I dir]…] FILE   (print FILE's scry-cst spill)")
 
 /-- `scry-cst [-E FLAGS…] FILE`. -/
-def main : IO Unit := EIO.toIO (IO.bind IO.args (fun args => match args with
+def main : IO Unit := Sys.EIO.toIO (IO.bind IO.args (fun args => match args with
   | .cons "-E" rest => match Scry.allButLast rest with
     | .some p => Scry.spillPreprocessed p.1 p.2
     | .none => Scry.usage

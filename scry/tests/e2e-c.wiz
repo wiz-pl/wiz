@@ -18,23 +18,23 @@ import Text
 -- The report is the real `--json` (`scry-project-report/1`) and the real `--sarif`
 -- (SARIF 2.1.0); the test parses both, so a schema drift or a malformed log fails here.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 structure Res where
   code : Nat
   out : String
   err : String
 
-def run (args : List String) : EIO Res := do
-  out ← Process.output ".grail/bin/scry" args "";
+def run (args : List String) : Sys.EIO Res := do
+  out ← Sys.Process.output ".grail/bin/scry" args "";
   let code := match out.status with
     | .exited n => n
     | .signaled _ => 99;
-  EIO.pure (Res.mk code out.stdout out.stderr)
+  Sys.EIO.pure (Res.mk code out.stdout out.stderr)
 
 partial def jAt (j : Json) (path : List String) : Json :=
   match path with
@@ -63,12 +63,12 @@ def nthJ : List Json → Nat → Json
   | .cons x _, .zero => x
   | .cons _ xs, .succ k => nthJ xs k
 
-def parseJson (label text : String) : EIO Json :=
+def parseJson (label text : String) : Sys.EIO Json :=
   match Json.parse text with
-  | .ok j => EIO.pure j
+  | .ok j => Sys.EIO.pure j
   | .error e => do
     check (label ++ ": JSON parses (" ++ e ++ ")") .false;
-    EIO.pure Json.mkNull
+    Sys.EIO.pure Json.mkNull
 
 def firstLine (s : String) : String :=
   match String.splitOn s "\n" with
@@ -89,18 +89,18 @@ def findingRules (j : Json) : List String :=
 def warningEntries (j : Json) (field : String) : List Json :=
   List.concat (List.map (fun f => jList f [field]) (jList j ["files"]))
 
-def readText (p : String) : EIO (Except String String) := do
-  ok ← EIO.lift (FS.exists p);
+def readText (p : String) : Sys.EIO (Except String String) := do
+  ok ← Sys.EIO.lift (Sys.FS.exists p);
   match ok with
-  | .false => EIO.pure (.error ("no such file: " ++ p))
+  | .false => Sys.EIO.pure (.error ("no such file: " ++ p))
   | .true => do
-    t ← FS.readFile p;
-    EIO.pure (.ok t)
+    t ← Sys.FS.readFile p;
+    Sys.EIO.pure (.ok t)
 
 def isFindingResult (r : Json) : Bool :=
   String.eq (jStr r ["ruleId"]) "scry/c/command-injection"
 
-def checkSarifJson (label : String) (j : Json) : EIO Unit := do
+def checkSarifJson (label : String) (j : Json) : Sys.EIO Unit := do
   let run0 := nthJ (jList j ["runs"]) 0;
   let rs := jList run0 ["results"];
   check (label ++ ": version 2.1.0") (String.eq (jStr j ["version"]) "2.1.0");
@@ -118,24 +118,24 @@ def checkSarifJson (label : String) (j : Json) : EIO Unit := do
       (jStr (nthJ (jList r ["locations"]) 0) ["physicalLocation",
         "artifactLocation", "uri"]))) rs)
 
-def checkSarifText (label text : String) : EIO Unit :=
+def checkSarifText (label text : String) : Sys.EIO Unit :=
   match Json.parse text with
   | .error e => check (label ++ ": parses (" ++ e ++ ")") .false
   | .ok j => checkSarifJson label j
 
-def sarifCheck (label out : String) : EIO Unit := do
+def sarifCheck (label out : String) : Sys.EIO Unit := do
   readOut ← readText out;
   match readOut with
   | .error e => check (label ++ ": read (" ++ e ++ ")") .false
   | .ok text => checkSarifText label text
 
-def main : IO Unit := EIO.toIO (do
-  bin ← EIO.lift (FS.exists ".grail/bin/scry");
+def main : IO Unit := Sys.EIO.toIO (do
+  bin ← Sys.EIO.lift (Sys.FS.exists ".grail/bin/scry");
   match bin with
-  | .false => EIO.lift (IO.println "e2e-c: skip (.grail/bin/scry absent)")
+  | .false => Sys.EIO.lift (IO.println "e2e-c: skip (.grail/bin/scry absent)")
   | .true => do
-    dir ← FS.createTempDir;
-    let sarif := Path.join dir "project.sarif";
+    dir ← Sys.FS.createTempDir;
+    let sarif := Sys.Path.join dir "project.sarif";
 
     -- 1. clean tree: 0 findings, exit 0, one unit
     r0 ← run ["project", "corpus/project/clean", "--taint", "--json"];
@@ -217,4 +217,4 @@ def main : IO Unit := EIO.toIO (do
     r5 ← run ["project", "corpus/project/none"];
     check "nothing: an empty tree exits 3" (Nat.beq r5.code 3);
 
-    FS.removeAll dir)
+    Sys.FS.removeAll dir)

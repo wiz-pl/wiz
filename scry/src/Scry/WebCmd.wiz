@@ -172,34 +172,34 @@ def Scry.WebCmd.webReportOpts (o : Scry.WebCmd.WebOpts) (file : String) : Scry.R
 `Scry.ReportCmd.reportFileOf`'s (the pipeline `scry report` runs), turned into the reader's tables by
 `Scry.bundleModelOf`; this is the C half, and `scry cs` is the C# half of the same shape. -/
 partial def Scry.WebCmd.webModelsGo (o : Scry.WebCmd.WebOpts) :
-    List String → EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow)
-  | .nil => EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
+    List String → Sys.EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow)
+  | .nil => Sys.EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
       ([] : List Web.Source.Model.Source.FactRow))
   | .cons f rest => do
     rf ← Scry.ReportCmd.reportFileOf (Scry.WebCmd.webReportOpts o f) f;
     let m := Scry.bundleModelOf rf [] 0;
     more ← Scry.WebCmd.webModelsGo o rest;
-    EIO.pure (List.cons m.1 more.1,
+    Sys.EIO.pure (List.cons m.1 more.1,
       List.append m.2.1 more.2.1, List.append m.2.2 more.2.2)
 
 /-- The reader model of one `--source` file: its text, no findings and no facts. The id
 is a content *name* rather than an analysis anchor, because nothing was analysed; the
 path is what `--source` was given (so the live host can form the LSP URI). -/
-def Scry.WebCmd.webSourceOf (path : String) : EIO Web.Source.Model.Source.File := do
-  text ← FS.readFile path;
+def Scry.WebCmd.webSourceOf (path : String) : Sys.EIO Web.Source.Model.Source.File := do
+  text ← Sys.FS.readFile path;
   let i := Web.EditorModel.index text;
-  EIO.pure (Web.Source.Model.Source.File.mk (String.append "src_" (Scry.wfHex (Scry.wfFnv path)))
+  Sys.EIO.pure (Web.Source.Model.Source.File.mk (String.append "src_" (Scry.wfHex (Scry.wfFnv path)))
     path (Scry.webLanguage path) text (Web.EditorModel.lineCount i))
 
 /-- The `--source` files, in flag order, skipping a path that was already named. -/
-partial def Scry.WebCmd.webSourcesGo : List String → List String → EIO (List Web.Source.Model.Source.File)
-  | .nil, _ => EIO.pure []
+partial def Scry.WebCmd.webSourcesGo : List String → List String → Sys.EIO (List Web.Source.Model.Source.File)
+  | .nil, _ => Sys.EIO.pure []
   | .cons p rest, seen => match List.any (fun q => String.eq q p) seen with
     | .true => Scry.WebCmd.webSourcesGo rest seen
     | .false => do
       f ← Scry.WebCmd.webSourceOf p;
       more ← Scry.WebCmd.webSourcesGo rest (List.cons p seen);
-      EIO.pure (List.cons f more)
+      Sys.EIO.pure (List.cons f more)
 
 /-- An answer's `lines` array: `[{"text","code","rule","ellipsis"}]`. -/
 def Scry.WebCmd.webLinesJson (lines : List Web.Hover.Line) : Json :=
@@ -348,23 +348,23 @@ for `scry cs --bundle`), and a directory with no visible file says the search fo
 nothing. Either way the exit status is non-zero, so an empty bundle can never stand in
 for a clean one. A directory that does hold `*.c` files but also `*.cs` files says how
 many C# files it is not reading. -/
-def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : EIO Nat := do
+def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : Sys.EIO Nat := do
   w ← Scry.ReportCmd.reportWalkOf o.path;
   let _guard := match w.files with
     | .nil => match Nat.lt 0 w.cs with
-      | .true => EIO.fail (String.append (Scry.ReportCmd.refuseCsOnly "web" o.path w)
+      | .true => Sys.EIO.fail (String.append (Scry.ReportCmd.refuseCsOnly "web" o.path w)
           " For a bundle of the C#, run `scry cs --bundle DIR " ++ o.path ++ "`.")
-      | .false => EIO.fail ("scry web: no *.c file under " ++ o.path
+      | .false => Sys.EIO.fail ("scry web: no *.c file under " ++ o.path
           ++ " (no files at all were visible: an empty directory, or only hidden entries)."
           ++ " Nothing was written; name a C tree, or C# with `scry cs --bundle DIR " ++ o.path
           ++ "`.")
-    | _ => EIO.pure ();
+    | _ => Sys.EIO.pure ();
   _guard;
-  let note : EIO Unit := match Nat.lt 0 w.cs with
-    | .true => EIO.lift (IO.ePrintln ("note: " ++ o.path ++ " also has "
+  let note : Sys.EIO Unit := match Nat.lt 0 w.cs with
+    | .true => Sys.EIO.lift (Sys.IO.ePrintln ("note: " ++ o.path ++ " also has "
         ++ Nat.repr w.cs ++ " *.cs file(s), which this bundle does not read "
         ++ "(only *.c; use `scry cs --bundle DIR` for those)"))
-    | .false => EIO.pure ();
+    | .false => Sys.EIO.pure ();
   note;
   let files := w.files;
   models ← Scry.WebCmd.webModelsGo o files;
@@ -389,40 +389,40 @@ def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : EIO Nat := do
   -- The host files and the framework.
   assets ← Scry.webFindAssets o.assets;
   hostCopied ← (match assets with
-    | .none => EIO.pure ([] : List String)
+    | .none => Sys.EIO.pure ([] : List String)
     | .some d => Scry.webCopyHostGo d out
         [("source-app.js", "app.js"), ("source.css", "app.css"),
          ("source-static.js", "source-static.js"),
          ("source-live.js", "source-live.js"),
          ("lsp-client.js", "lsp-client.js")]);
   frameworkCopied ← (match assets with
-    | .none => EIO.pure ([] : List String)
+    | .none => Sys.EIO.pure ([] : List String)
     | .some d => do
       -- The framework's module graph, not a hand list: `driver.js` grew an import of
       -- `wire.js` and the copy list did not, so the page's dynamic
       -- `import("./framework/mount.js")` failed with "Failed to fetch dynamically
       -- imported module" while the SSR stayed in place. Copy every `.js` beside it;
       -- the browser loads only what the imports reach.
-      names ← FS.listDir (String.append d "/framework");
+      names ← Sys.FS.listDir (String.append d "/framework");
       Scry.webCopyFrameworkGo d out
         (List.filter (fun n => String.endsWith n ".js") names));
   runtimeCopied ← (match o.ui with
-    | .none => EIO.pure Bool.false
+    | .none => Sys.EIO.pure Bool.false
     | .some src => Scry.webCopyUi src out);
   -- Data files.
   Scry.bundleWriteData out tool bundleFiles bundleFindings bundleFacts hostCopied
     frameworkCopied runtimeCopied [];
   -- The scripted patch trace is a test/first-paint artifact, not part of the data the
   -- browser loads; it sits at the bundle root so `data/` stays the product.
-  FS.writeFile (String.append out "/ui-trace.json") (String.append trace "\n");
-  FS.writeFile (String.append out "/index.html") (Scry.bundleIndexHtml ssr);
-  EIO.lift (IO.println ("wrote source bundle: " ++ out ++ " ("
+  Sys.FS.writeFile (String.append out "/ui-trace.json") (String.append trace "\n");
+  Sys.FS.writeFile (String.append out "/index.html") (Scry.bundleIndexHtml ssr);
+  Sys.EIO.lift (IO.println ("wrote source bundle: " ++ out ++ " ("
     ++ Nat.repr (List.length bundleFiles) ++ " file(s), "
     ++ Nat.repr (List.length bundleFindings) ++ " finding(s), "
     ++ Nat.repr (List.length bundleFacts) ++ " fact(s); no timestamp, stable ids)"));
-  EIO.pure 0
+  Sys.EIO.pure 0
 
-def Scry.WebCmd.webCmd (args : List String) : EIO Nat :=
+def Scry.WebCmd.webCmd (args : List String) : Sys.EIO Nat :=
   match Scry.WebCmd.webArgs args with
   | .ok o => Scry.WebCmd.webRun o
-  | .error e => EIO.fail e
+  | .error e => Sys.EIO.fail e

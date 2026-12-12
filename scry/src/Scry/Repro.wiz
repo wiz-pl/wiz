@@ -151,14 +151,14 @@ def Scry.wfJsonBool (j : Json) (k : String) : Bool :=
 
 def Scry.wfJsonEq (a b : Json) : Bool := String.eq (Json.render a) (Json.render b)
 
-def Scry.wfExitJson (st : ExitStatus) : Json :=
+def Scry.wfExitJson (st : Sys.ExitStatus) : Json :=
   match st with
   | .exited c => Json.mkObj
       [("kind", Json.mkStr "exited"), ("code", Json.ofNat c)]
   | .signaled s => Json.mkObj
       [("kind", Json.mkStr "signaled"), ("signal", Json.ofNat s)]
 
-def Scry.wfOutputJson (o : Output) : Json :=
+def Scry.wfOutputJson (o : Sys.Output) : Json :=
   Json.mkObj
     [ ("status", Scry.wfExitJson o.status)
     , ("stdout", Json.mkStr o.stdout)
@@ -166,46 +166,46 @@ def Scry.wfOutputJson (o : Output) : Json :=
 
 /-- A child that could not even be started (missing compiler/harness) is `none`. -/
 def Scry.wfTryOutput (cmd : String) (args : List String) (input : String)
-    (o : SpawnOptions) : IO (Option Output) := do
-  r ← Process.outputWith cmd args input o;
+    (o : Sys.SpawnOptions) : IO (Option Sys.Output) := do
+  r ← Sys.Process.outputWith cmd args input o;
   IO.pure (match r with
     | .ok out => .some out
     | .error _ => .none)
 
-def Scry.wfWrite (p text : String) : EIO Unit := do
-  FS.writeFile p text
+def Scry.wfWrite (p text : String) : Sys.EIO Unit := do
+  Sys.FS.writeFile p text
 
-def Scry.wfReadIf (p : String) : EIO (Option String) := do
-  ok ← EIO.lift (FS.exists p);
+def Scry.wfReadIf (p : String) : Sys.EIO (Option String) := do
+  ok ← Sys.EIO.lift (Sys.FS.exists p);
   match ok with
   | .true => do
-    t ← FS.readFile p;
-    EIO.pure (.some t)
-  | .false => EIO.pure .none
+    t ← Sys.FS.readFile p;
+    Sys.EIO.pure (.some t)
+  | .false => Sys.EIO.pure .none
 
 /-- Recursively create `p` (an existing non-directory is an error). -/
-partial def Scry.wfEnsureDir (p : String) : EIO Unit :=
+partial def Scry.wfEnsureDir (p : String) : Sys.EIO Unit :=
   match String.eq p "" with
-  | .true => EIO.pure ()
+  | .true => Sys.EIO.pure ()
   | .false => do
-    ok ← EIO.lift (FS.exists p);
+    ok ← Sys.EIO.lift (Sys.FS.exists p);
     match ok with
     | .true => do
-      dir ← EIO.lift (FS.isDir p);
+      dir ← Sys.EIO.lift (Sys.FS.isDir p);
       match dir with
-      | .true => EIO.pure ()
-      | .false => EIO.fail (String.append p ": not a directory")
+      | .true => Sys.EIO.pure ()
+      | .false => Sys.EIO.fail (String.append p ": not a directory")
     | .false => do
       let parts := String.splitOn p "/";
       let parent := match List.reverse parts with
         | .nil => ""
         | .cons _ rest => String.intercalate "/" (List.reverse rest);
       sub1 ← Scry.wfEnsureDir parent;
-      FS.createDir p
+      Sys.FS.createDir p
 
-def Scry.wfReadOr (p fallback : String) : EIO String := do
+def Scry.wfReadOr (p fallback : String) : Sys.EIO String := do
   t ← Scry.wfReadIf p;
-  EIO.pure (match t with | .some s => s | .none => fallback)
+  Sys.EIO.pure (match t with | .some s => s | .none => fallback)
 
 -- ## Sensor evidence and the skip rule
 --
@@ -363,55 +363,55 @@ evidence carries the recipe's digest; `verify` refuses a pair that does not agre
 process that dies between the two renames leaves a torn pair, which is an error, never a
 clean run. -/
 def Scry.wfWriteRecordPair (outDir logText scriptText recipeText evidenceText : String) :
-    EIO Unit := do
+    Sys.EIO Unit := do
   a ← Scry.wfEnsureDir outDir;
-  b ← Scry.wfWrite (Path.join outDir "run.log") logText;
-  c ← Scry.wfWrite (Path.join outDir "repro.sh") scriptText;
-  let recipePath := Path.join outDir "repro.json";
-  let evidencePath := Path.join outDir "dynamic.json";
+  b ← Scry.wfWrite (Sys.Path.join outDir "run.log") logText;
+  c ← Scry.wfWrite (Sys.Path.join outDir "repro.sh") scriptText;
+  let recipePath := Sys.Path.join outDir "repro.json";
+  let evidencePath := Sys.Path.join outDir "dynamic.json";
   d ← Scry.wfWrite (String.append recipePath ".tmp") recipeText;
   e ← Scry.wfWrite (String.append evidencePath ".tmp") evidenceText;
-  f ← FS.rename (String.append recipePath ".tmp") recipePath;
-  FS.rename (String.append evidencePath ".tmp") evidencePath
+  f ← Sys.FS.rename (String.append recipePath ".tmp") recipePath;
+  Sys.FS.rename (String.append evidencePath ".tmp") evidencePath
 
 def Scry.wfOrDefault (o : Option String) (d : String) : String :=
   match o with | .some p => p | .none => d
 
 def Scry.wfDefaultHarnessText : String := "#!/bin/sh\nexec \"$1\"\n"
 
-def Scry.wfWriteIfMissing (o : Option String) (p text : String) : EIO Unit :=
+def Scry.wfWriteIfMissing (o : Option String) (p text : String) : Sys.EIO Unit :=
   match o with
-  | .some _ => EIO.pure ()
+  | .some _ => Sys.EIO.pure ()
   | .none => Scry.wfWrite p text
 
 /-- Read the input text for the child (text only; a binary input is out of scope). -/
 def Scry.wfCompileArgs (baseArgs san : List String) (bin source : String) : List String :=
   List.append baseArgs (List.append san ["-o", bin, source])
 
-def Scry.reproInputText (cfg : Scry.ReproConfig) : EIO String :=
+def Scry.reproInputText (cfg : Scry.ReproConfig) : Sys.EIO String :=
   match cfg.input with
   | .some p => Scry.wfReadOr p cfg.generatedInput
-  | .none => EIO.pure cfg.generatedInput
+  | .none => Sys.EIO.pure cfg.generatedInput
 
 /-- Write a repro record and return its fields. The `outDir` receives `repro.sh`,
 `harness.sh` (when generated), `input.txt` (when generated), `run.log`, `dynamic.json`. -/
 def Scry.wfPrepareRepro (cfg : Scry.ReproConfig) (outDir : String) :
-    EIO (String × String × String × String) :=
-  EIO.bind (Scry.wfEnsureDir outDir) (fun _ =>
-    let harnessPath := Scry.wfOrDefault cfg.harness (Path.join outDir "harness.sh");
-    let inputPath := Scry.wfOrDefault cfg.input (Path.join outDir "input.txt");
-    EIO.bind (Scry.wfWriteIfMissing cfg.harness harnessPath Scry.wfDefaultHarnessText) (fun _ =>
-      EIO.bind (Scry.wfWriteIfMissing cfg.input inputPath cfg.generatedInput) (fun _ =>
-        EIO.bind (Scry.reproInputText cfg) (fun text =>
-          EIO.bind (Scry.wfReadOr harnessPath "") (fun htext =>
-            EIO.pure (harnessPath, inputPath, text, Scry.wfHex (Scry.wfFnv htext)))))))
+    Sys.EIO (String × String × String × String) :=
+  Sys.EIO.bind (Scry.wfEnsureDir outDir) (fun _ =>
+    let harnessPath := Scry.wfOrDefault cfg.harness (Sys.Path.join outDir "harness.sh");
+    let inputPath := Scry.wfOrDefault cfg.input (Sys.Path.join outDir "input.txt");
+    Sys.EIO.bind (Scry.wfWriteIfMissing cfg.harness harnessPath Scry.wfDefaultHarnessText) (fun _ =>
+      Sys.EIO.bind (Scry.wfWriteIfMissing cfg.input inputPath cfg.generatedInput) (fun _ =>
+        Sys.EIO.bind (Scry.reproInputText cfg) (fun text =>
+          Sys.EIO.bind (Scry.wfReadOr harnessPath "") (fun htext =>
+            Sys.EIO.pure (harnessPath, inputPath, text, Scry.wfHex (Scry.wfFnv htext)))))))
 
-def Scry.wfWriteOutputs (outDir logText reproText : String) : EIO Unit := do
-  s1 ← Scry.wfWrite (Path.join outDir "run.log") logText;
-  s2 ← Scry.wfWrite (Path.join outDir "repro.sh") reproText;
-  EIO.pure ()
+def Scry.wfWriteOutputs (outDir logText reproText : String) : Sys.EIO Unit := do
+  s1 ← Scry.wfWrite (Sys.Path.join outDir "run.log") logText;
+  s2 ← Scry.wfWrite (Sys.Path.join outDir "repro.sh") reproText;
+  Sys.EIO.pure ()
 
-def Scry.wfAttemptJson (san : String) (o : Option Output) : Json :=
+def Scry.wfAttemptJson (san : String) (o : Option Sys.Output) : Json :=
   match o with
   | .some out => Json.mkObj [("sanitizer", Json.mkStr san), ("result", Scry.wfOutputJson out)]
   | .none => Json.mkObj [("sanitizer", Json.mkStr san), ("status", Json.mkStr "not-attempted")]
@@ -424,22 +424,22 @@ def Scry.wfReproScript (cc : String) (compileCmd : List String) (timedArgs : Lis
         (String.append (Scry.wfShWords (List.cons "timeout" timedArgs))
           (String.append " < " (String.append (Scry.wfShQuote inputPath) "\n")))))
 
-def Scry.wfRunDirect (harnessPath bin inputText : String) (envOpts : SpawnOptions) :
-    EIO (Output × List String × String) := do
+def Scry.wfRunDirect (harnessPath bin inputText : String) (envOpts : Sys.SpawnOptions) :
+    Sys.EIO (Sys.Output × List String × String) := do
   let args := ["sh", harnessPath, bin];
-  o ← EIO.lift (Scry.wfTryOutput "sh" args inputText envOpts);
-  EIO.pure (match o with
+  o ← Sys.EIO.lift (Scry.wfTryOutput "sh" args inputText envOpts);
+  Sys.EIO.pure (match o with
     | .some x => (x, args, "none")
-    | .none => (Output.mk (ExitStatus.exited 127) "" "harness not found", args, "none"))
+    | .none => (Sys.Output.mk (Sys.ExitStatus.exited 127) "" "harness not found", args, "none"))
 
 def Scry.wfRunRepro (compileOk : Bool) (timedArgs : List String) (harnessPath bin inputText : String)
-    (envOpts : SpawnOptions) (runArgsDirect : List String) : EIO (Output × List String × String) :=
+    (envOpts : Sys.SpawnOptions) (runArgsDirect : List String) : Sys.EIO (Sys.Output × List String × String) :=
   match compileOk with
-  | .false => EIO.pure (Output.mk (ExitStatus.exited 127) "" "not run: compile failed", runArgsDirect, "none")
+  | .false => Sys.EIO.pure (Sys.Output.mk (Sys.ExitStatus.exited 127) "" "not run: compile failed", runArgsDirect, "none")
   | .true => do
-    o ← EIO.lift (Scry.wfTryOutput "timeout" timedArgs inputText envOpts);
+    o ← Sys.EIO.lift (Scry.wfTryOutput "timeout" timedArgs inputText envOpts);
     match o with
-    | .some x => EIO.pure (x, List.append ["timeout"] timedArgs, "timeout")
+    | .some x => Sys.EIO.pure (x, List.append ["timeout"] timedArgs, "timeout")
     | .none => Scry.wfRunDirect harnessPath bin inputText envOpts
 
 structure Scry.CompileResult where
@@ -448,41 +448,41 @@ structure Scry.CompileResult where
   used : String
   fallback : String
   compileOk : Bool
-  compileOut : Output
+  compileOut : Sys.Output
   compileCmd : List String
-  opt1 : Option Output
-  opt2 : Option Output
+  opt1 : Option Sys.Output
+  opt2 : Option Sys.Output
   sanArgs : List String
   baseArgs : List String
 
 structure Scry.ReproRun where
-  runOut : Output
+  runOut : Sys.Output
   runCmd : List String
   timeoutUsed : String
 
-def Scry.wfCompile (cfg : Scry.ReproConfig) (source bin : String) : EIO Scry.CompileResult := do
-  ccOut ← EIO.lift (Scry.wfTryOutput cfg.cc ["--version"] "" SpawnOptions.default);
+def Scry.wfCompile (cfg : Scry.ReproConfig) (source bin : String) : Sys.EIO Scry.CompileResult := do
+  ccOut ← Sys.EIO.lift (Scry.wfTryOutput cfg.cc ["--version"] "" Sys.SpawnOptions.default);
   let ccVersion := match ccOut with
     | .some o => Scry.wfFirstLine o.stdout
     | .none => "";
   let baseArgs := ["-std=c11", "-g", "-O0", "-fno-omit-frame-pointer", "-Wall", "-Wextra"];
   let requested := cfg.sanitize;
   let sanArgs := Scry.reproSanFlags requested;
-  opt1 ← EIO.lift (Scry.wfTryOutput cfg.cc (Scry.wfCompileArgs baseArgs sanArgs bin source) "" SpawnOptions.default);
+  opt1 ← Sys.EIO.lift (Scry.wfTryOutput cfg.cc (Scry.wfCompileArgs baseArgs sanArgs bin source) "" Sys.SpawnOptions.default);
   let attempt1 := match opt1 with
     | .none => "compiler-not-found"
     | .some o => match o.status with | .exited c => if Nat.beq c 0 then "ok" else "failed" | _ => "failed";
   let used1 := Scry.reproSanUsed requested;
   let firstFailed := Bool.not (String.eq attempt1 "ok");
   opt2 ← (match Bool.and firstFailed (Bool.not (String.eq requested "none")) with
-    | .true => EIO.lift (Scry.wfTryOutput cfg.cc (Scry.wfCompileArgs baseArgs .nil bin source) "" SpawnOptions.default)
-    | .false => EIO.pure (.none : Option Output));
+    | .true => Sys.EIO.lift (Scry.wfTryOutput cfg.cc (Scry.wfCompileArgs baseArgs .nil bin source) "" Sys.SpawnOptions.default)
+    | .false => Sys.EIO.pure (.none : Option Sys.Output));
   let useSecond := match opt2 with | .some _ => (.true : Bool) | .none => (.false : Bool);
   let compileOut := match opt2 with
     | .some o => o
     | .none => match opt1 with
       | .some o => o
-      | .none => Output.mk (ExitStatus.exited 127) "" "compiler not found";
+      | .none => Sys.Output.mk (Sys.ExitStatus.exited 127) "" "compiler not found";
   let used := match useSecond with | .true => "none" | .false => used1;
   let fallback := match useSecond with
     | .true => "requested sanitizer build failed; retried without a sanitizer"
@@ -491,35 +491,35 @@ def Scry.wfCompile (cfg : Scry.ReproConfig) (source bin : String) : EIO Scry.Com
   let compileCmd := match useSecond with
     | .true => Scry.wfCompileArgs baseArgs .nil bin source
     | .false => Scry.wfCompileArgs baseArgs sanArgs bin source;
-  EIO.pure (Scry.CompileResult.mk ccVersion requested used fallback compileOk compileOut
+  Sys.EIO.pure (Scry.CompileResult.mk ccVersion requested used fallback compileOk compileOut
     compileCmd opt1 opt2 sanArgs baseArgs)
 
 def Scry.wfExecute (cfg : Scry.ReproConfig) (compileOk : Bool) (harnessPath bin inputText : String)
-    : EIO Scry.ReproRun := do
-  let envOpts := List.foldl (fun o kv => SpawnOptions.setEnv kv.1 kv.2 o)
-    SpawnOptions.default cfg.env;
+    : Sys.EIO Scry.ReproRun := do
+  let envOpts := List.foldl (fun o kv => Sys.SpawnOptions.setEnv kv.1 kv.2 o)
+    Sys.SpawnOptions.default cfg.env;
   let timeoutCmd := String.append (Nat.repr cfg.timeoutSecs) "s";
   let timedArgs := [timeoutCmd, "sh", harnessPath, bin];
   let runArgsDirect := ["sh", harnessPath, bin];
   runResult ← Scry.wfRunRepro compileOk timedArgs harnessPath bin inputText envOpts runArgsDirect;
-  EIO.pure (Scry.ReproRun.mk runResult.1 runResult.2.1 runResult.2.2)
+  Sys.EIO.pure (Scry.ReproRun.mk runResult.1 runResult.2.1 runResult.2.2)
 
 structure Scry.CompileRunResult where
   compile : Scry.CompileResult
   run : Scry.ReproRun
 
 def Scry.wfCompileRun (cfg : Scry.ReproConfig) (source bin harnessPath inputText : String) :
-    EIO Scry.CompileRunResult := do
+    Sys.EIO Scry.CompileRunResult := do
   c ← Scry.wfCompile cfg source bin;
   r ← Scry.wfExecute cfg c.compileOk harnessPath bin inputText;
-  EIO.pure (Scry.CompileRunResult.mk c r)
+  Sys.EIO.pure (Scry.CompileRunResult.mk c r)
 
 def Scry.reproRunC (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
-    (source outDir : String) (tag : String) : EIO Scry.ReproResult :=
-  EIO.bind (Scry.wfPrepareRepro cfg outDir) (fun p0 =>
+    (source outDir : String) (tag : String) : Sys.EIO Scry.ReproResult :=
+  Sys.EIO.bind (Scry.wfPrepareRepro cfg outDir) (fun p0 =>
     let prepared := p0;
-    let bin := Path.join outDir "repro-bin";
-    EIO.bind (Scry.wfCompileRun cfg source bin prepared.1 prepared.2.2.1) (fun c0 =>
+    let bin := Sys.Path.join outDir "repro-bin";
+    Sys.EIO.bind (Scry.wfCompileRun cfg source bin prepared.1 prepared.2.2.1) (fun c0 =>
       let cr := c0;
       let comp := cr.compile;
       let run := cr.run;
@@ -619,7 +619,7 @@ def Scry.reproRunC (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
             , ("traceKind", Json.mkStr traceKind)
             , ("events", Json.mkArr outcome.events)
             , ("trace", Scry.wfListJson interesting)
-            , ("log", Json.mkStr (Path.join outDir "run.log")) ])
+            , ("log", Json.mkStr (Sys.Path.join outDir "run.log")) ])
         , ("pair", Scry.wfEvidencePairJson pairId recipeDigest)
         , ("limits", Json.mkArr (List.map Json.mkStr
             [ "A run is evidence that this harness reached this exit status; it is not a proof of exploitability."
@@ -629,8 +629,8 @@ def Scry.reproRunC (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
       let scriptText := Scry.wfReproScript cfg.cc comp.compileCmd
         (List.append [String.append (Nat.repr cfg.timeoutSecs) "s"] ["sh", harnessPath, bin]) inputPath;
       let evidenceText := String.append (Json.render dynamic) "\n";
-      EIO.bind (Scry.wfWriteRecordPair outDir logText scriptText recipeText evidenceText) (fun _ =>
-        EIO.pure (Scry.ReproResult.mk runStatus
+      Sys.EIO.bind (Scry.wfWriteRecordPair outDir logText scriptText recipeText evidenceText) (fun _ =>
+        Sys.EIO.pure (Scry.ReproResult.mk runStatus
           comp.used comp.compileOk comp.compileOk crashed sanitizerHit
           (match runOut.status with | .exited c => "exited" | .signaled _ => "signaled")
           (match runOut.status with | .exited c => c | .signaled _ => 0)
@@ -645,31 +645,31 @@ def Scry.reproRunC (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
 -- There is no ASAN/UBSAN equivalent here, so the evidence is a concrete run (L1), and
 -- the record says so. A missing SDK is a clean `compile-failed`, never a clean run.
 
-def Scry.reproDotnetVersion : EIO String := do
-  o ← EIO.lift (Scry.wfTryOutput "dotnet" ["--version"] "" SpawnOptions.default);
-  EIO.pure (match o with
+def Scry.reproDotnetVersion : Sys.EIO String := do
+  o ← Sys.EIO.lift (Scry.wfTryOutput "dotnet" ["--version"] "" Sys.SpawnOptions.default);
+  Sys.EIO.pure (match o with
     | .some x => Scry.wfFirstLine x.stdout
     | .none => "")
 
 def Scry.reproRunDotnet (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
-    (source outDir : String) (tag : String) : EIO Scry.ReproResult := do
+    (source outDir : String) (tag : String) : Sys.EIO Scry.ReproResult := do
   stepd ← Scry.wfEnsureDir outDir;
   prepared ← Scry.wfPrepareRepro cfg outDir;
   let harnessPath := prepared.1;
   let inputPath := prepared.2.1;
   let inputText := prepared.2.2.1;
   let harnessHash := prepared.2.2.2;
-  srcText ← FS.readFile source;
-  let program := Path.join outDir "Program.cs";
-  stepw ← FS.writeFile program srcText;
+  srcText ← Sys.FS.readFile source;
+  let program := Sys.Path.join outDir "Program.cs";
+  stepw ← Sys.FS.writeFile program srcText;
   version ← Scry.reproDotnetVersion;
-  let envOpts := List.foldl (fun o kv => SpawnOptions.setEnv kv.1 kv.2 o)
-    (SpawnOptions.inDir outDir SpawnOptions.default) cfg.env;
+  let envOpts := List.foldl (fun o kv => Sys.SpawnOptions.setEnv kv.1 kv.2 o)
+    (Sys.SpawnOptions.inDir outDir Sys.SpawnOptions.default) cfg.env;
   let timedArgs := [String.append (Nat.repr cfg.timeoutSecs) "s", "dotnet", "run", "--file", program];
-  outOpt ← EIO.lift (Scry.wfTryOutput "timeout" timedArgs inputText envOpts);
+  outOpt ← Sys.EIO.lift (Scry.wfTryOutput "timeout" timedArgs inputText envOpts);
   let runOut := match outOpt with
     | .some x => x
-    | .none => Output.mk (ExitStatus.exited 127) "" "dotnet not found";
+    | .none => Sys.Output.mk (Sys.ExitStatus.exited 127) "" "dotnet not found";
   let combined := String.append runOut.stdout runOut.stderr;
   let compileError := String.contains combined "error CS";
   let compileOk := Bool.and (Bool.not compileError) (Bool.not (Nat.beq (match runOut.status with
@@ -750,7 +750,7 @@ def Scry.reproRunDotnet (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe
         , ("traceKind", Json.mkStr traceKind)
         , ("events", Json.mkArr outcome.events)
         , ("trace", Scry.wfListJson (Scry.wfInteresting 12 combined))
-        , ("log", Json.mkStr (Path.join outDir "run.log")) ])
+        , ("log", Json.mkStr (Sys.Path.join outDir "run.log")) ])
     , ("pair", Scry.wfEvidencePairJson pairId recipeDigest)
     , ("limits", Json.mkArr (List.map Json.mkStr
         [ "dotnet runs the source as a file-based app; there is no sanitizer or coverage."
@@ -764,7 +764,7 @@ def Scry.reproRunDotnet (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe
     (String.append "\n--- stderr ---\n" runOut.stderr));
   let evidenceText := String.append (Json.render dynamic) "\n";
   stepr ← Scry.wfWriteRecordPair outDir logText scriptText recipeText evidenceText;
-  EIO.pure (Scry.ReproResult.mk runStatus
+  Sys.EIO.pure (Scry.ReproResult.mk runStatus
     "none" compileOk compileOk crashed .false
     (match runOut.status with | .exited _ => "exited" | .signaled _ => "signaled")
     (match runOut.status with | .exited c => c | .signaled _ => 0)
@@ -772,13 +772,13 @@ def Scry.reproRunDotnet (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe
     markerObserved dynamic logText (Scry.wfInteresting 12 combined))
 
 def Scry.reproRunWith (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
-    (source outDir : String) (tag : String) : EIO Scry.ReproResult :=
+    (source outDir : String) (tag : String) : Sys.EIO Scry.ReproResult :=
   match String.endsWith source ".cs" with
   | .true => Scry.reproRunDotnet cfg probe source outDir tag
   | .false => Scry.reproRunC cfg probe source outDir tag
 
 def Scry.reproRun (cfg : Scry.ReproConfig) (source outDir : String) (tag : String) :
-    EIO Scry.ReproResult :=
+    Sys.EIO Scry.ReproResult :=
   Scry.reproRunWith cfg .none source outDir tag
 
 -- ## Reading the pair back
@@ -908,19 +908,19 @@ def Scry.wfCheckRecordTextPair (recipeText evidenceText : Option String) :
     | .error x, _ => .error (String.append "repro.json is not JSON: " x)
     | _, .error x => .error (String.append "dynamic.json is not JSON: " x)
 
-def Scry.wfReadRecordPair (dir : String) : EIO (Option Scry.ReproRecordPair) := do
-  rt ← Scry.wfReadIf (Path.join dir "repro.json");
-  et ← Scry.wfReadIf (Path.join dir "dynamic.json");
+def Scry.wfReadRecordPair (dir : String) : Sys.EIO (Option Scry.ReproRecordPair) := do
+  rt ← Scry.wfReadIf (Sys.Path.join dir "repro.json");
+  et ← Scry.wfReadIf (Sys.Path.join dir "dynamic.json");
   match Scry.wfCheckRecordTextPair rt et with
-  | .ok x => EIO.pure x
-  | .error e => EIO.fail (String.append e (String.append " (in " (String.append dir ")")))
+  | .ok x => Sys.EIO.pure x
+  | .error e => Sys.EIO.fail (String.append e (String.append " (in " (String.append dir ")")))
 
 /-- `wfReadRecordPair`, plus the pair check. `verify` uses this so a disagreeing pair is
 a loud failure instead of a re-run with the wrong environment or marker. -/
-def Scry.wfRequirePair (dir : String) : EIO (Option Scry.ReproRecordPair) := do
+def Scry.wfRequirePair (dir : String) : Sys.EIO (Option Scry.ReproRecordPair) := do
   p ← Scry.wfReadRecordPair dir;
   match p with
-  | .none => EIO.pure .none
+  | .none => Sys.EIO.pure .none
   | .some x => match Scry.wfCheckPair x.recipeText x.recipe x.evidence with
-    | .error e => EIO.fail ("inconsistent dynamic records in " ++ dir ++ ": " ++ e)
-    | .ok _ => EIO.pure (.some x)
+    | .error e => Sys.EIO.fail ("inconsistent dynamic records in " ++ dir ++ ": " ++ e)
+    | .ok _ => Sys.EIO.pure (.some x)

@@ -196,7 +196,7 @@ def sortedRows (all : List Oracle) : List Oracle :=
   List.filter (fun r => List.any (fun k => Nat.beq r.id k.2) keys) all
 
 /-- A line on stdout. -/
-def say (s : String) : EIO Unit := EIO.lift (IO.println s)
+def say (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
 /-- A row's column `k` (`""` when absent). -/
 def col (r : Web.Source.Model.Source.FactRow) (k : String) : String :=
@@ -214,11 +214,11 @@ def rowId (r : Web.Source.Model.Source.FactRow) : Nat :=
     | .some rest => numOf rest
     | .none => 0
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
-    | .false => IO.bind (IO.ePrintln (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+    | .false => IO.bind (Sys.IO.ePrintln (label ++ ": FAILED"))
+        (fun _ => Sys.Process.exit 1))
 
 /-- One row against its oracle: id, parent, order and span. -/
 def rowOk (r : Web.Source.Model.Source.FactRow) (o : Oracle) : Bool :=
@@ -230,9 +230,9 @@ def rowOk (r : Web.Source.Model.Source.FactRow) (o : Oracle) : Bool :=
 /-- The cases of one store, against the oracle. `checkDepth` is off for the tree whose
 depth goes past the old walk's bound (there the two answers differ by construction). -/
 def sameAsOracle (label text : String) (rows : List (Nat × String × Nat × Nat × Nat))
-    (checkDepth : Bool) : EIO Unit :=
+    (checkDepth : Bool) : Sys.EIO Unit :=
   match Scry.Facts.ofText (factsJson label rows) with
-  | .error e => EIO.lift (IO.println (label ++ ": FAILED (facts: " ++ e ++ ")"))
+  | .error e => Sys.EIO.lift (IO.println (label ++ ": FAILED (facts: " ++ e ++ ")"))
   | .ok facts => do
     let s := Scry.CstStore.ofFacts facts;
     let all := oracleGo s text 0;
@@ -261,7 +261,7 @@ def sameAsOracle (label text : String) (rows : List (Nat × String × Nat × Nat
             | .false => String.eq (col p.1 "depth") p.2.depth) (zipGo got.1 want))
 
 /-- Run the three stores against the oracle. -/
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   sameAsOracle "nested" nestedText nestedRows .true;
   sameAsOracle "unicode" unicodeText unicodeRows .true;
   sameAsOracle "deep" (deepText 600) (deepRows 600) .false)

@@ -19,23 +19,23 @@ import Text
 -- nor .NET; the report is `scry-prover-report/1` and the refutation's SARIF is one
 -- `error` result whose message is the provenance witness.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 structure Res where
   code : Nat
   out : String
   err : String
 
-def run (args : List String) : EIO Res := do
-  out ← Process.output ".grail/bin/scry" args "";
+def run (args : List String) : Sys.EIO Res := do
+  out ← Sys.Process.output ".grail/bin/scry" args "";
   let code := match out.status with
     | .exited n => n
     | .signaled _ => 99;
-  EIO.pure (Res.mk code out.stdout out.stderr)
+  Sys.EIO.pure (Res.mk code out.stdout out.stderr)
 
 partial def jAt (j : Json) (path : List String) : Json :=
   match path with
@@ -64,34 +64,34 @@ def nthJ : List Json → Nat → Json
   | .cons x _, .zero => x
   | .cons _ xs, .succ k => nthJ xs k
 
-def parseJson (label text : String) : EIO Json :=
+def parseJson (label text : String) : Sys.EIO Json :=
   match Json.parse text with
-  | .ok j => EIO.pure j
+  | .ok j => Sys.EIO.pure j
   | .error e => do
     check (label ++ ": JSON parses (" ++ e ++ ")") .false;
-    EIO.pure Json.mkNull
+    Sys.EIO.pure Json.mkNull
 
 def firstLine (s : String) : String :=
   match String.splitOn s "\n" with
   | .cons l _ => l
   | .nil => ""
 
-def readText (p : String) : EIO (Except String String) := do
-  ok ← EIO.lift (FS.exists p);
+def readText (p : String) : Sys.EIO (Except String String) := do
+  ok ← Sys.EIO.lift (Sys.FS.exists p);
   match ok with
-  | .false => EIO.pure (.error ("no such file: " ++ p))
+  | .false => Sys.EIO.pure (.error ("no such file: " ++ p))
   | .true => do
-    t ← FS.readFile p;
-    EIO.pure (.ok t)
+    t ← Sys.FS.readFile p;
+    Sys.EIO.pure (.ok t)
 
-def main : IO Unit := EIO.toIO (do
-  bin ← EIO.lift (FS.exists ".grail/bin/scry");
+def main : IO Unit := Sys.EIO.toIO (do
+  bin ← Sys.EIO.lift (Sys.FS.exists ".grail/bin/scry");
   match bin with
-  | .false => EIO.lift (IO.println "e2e-prover: skip (.grail/bin/scry absent)")
+  | .false => Sys.EIO.lift (IO.println "e2e-prover: skip (.grail/bin/scry absent)")
   | .true => do
-    dir ← FS.createTempDir;
-    let safeSarif := Path.join dir "proved.sarif";
-    let unsafeSarif := Path.join dir "refuted.sarif";
+    dir ← Sys.FS.createTempDir;
+    let safeSarif := Sys.Path.join dir "proved.sarif";
+    let unsafeSarif := Sys.Path.join dir "refuted.sarif";
 
     -- 1. the safe twin: proved, exit 0
     r0 ← run ["prover", "corpus/csharp/taint/cwe78-process-safe.cs",
@@ -170,4 +170,4 @@ def main : IO Unit := EIO.toIO (do
             "scry/prover/no-flow");
         check "sarif-unsafe: the result is an error with the no-flow rule" isNoFlowError;
 
-    FS.removeAll dir)
+    Sys.FS.removeAll dir)

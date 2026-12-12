@@ -463,94 +463,94 @@ def Scry.bundleFileJson (f : Web.Source.Model.Source.File) (findings : List Web.
     ]
 
 /-- Create `p` when it does not exist (one level: the caller makes the parents). -/
-def Scry.bundleEnsureDir (p : String) : EIO Unit := do
-  present ← EIO.lift (FS.exists p);
+def Scry.bundleEnsureDir (p : String) : Sys.EIO Unit := do
+  present ← Sys.EIO.lift (Sys.FS.exists p);
   match present with
   | .true => do
-    isDir ← EIO.lift (FS.isDir p);
+    isDir ← Sys.EIO.lift (Sys.FS.isDir p);
     match isDir with
-    | .true => EIO.pure ()
-    | .false => EIO.fail (p ++ " exists and is not a directory")
-  | .false => FS.createDir p
+    | .true => Sys.EIO.pure ()
+    | .false => Sys.EIO.fail (p ++ " exists and is not a directory")
+  | .false => Sys.FS.createDir p
 
 /-- `data/`, `data/f/` and `framework/` (the reader's three directories). -/
-def Scry.bundleDirs (out : String) : EIO Unit := do
+def Scry.bundleDirs (out : String) : Sys.EIO Unit := do
   Scry.bundleEnsureDir out;
   Scry.bundleEnsureDir (String.append out "/data");
   Scry.bundleEnsureDir (String.append out "/data/f");
   Scry.bundleEnsureDir (String.append out "/framework")
 
 /-- Copy one file; `false` when the source does not exist. -/
-def Scry.webCopy (from to : String) : EIO Bool := do
-  present ← EIO.lift (FS.isFile from);
+def Scry.webCopy (from to : String) : Sys.EIO Bool := do
+  present ← Sys.EIO.lift (Sys.FS.isFile from);
   match present with
-  | .false => EIO.pure .false
+  | .false => Sys.EIO.pure .false
   | .true => do
-    text ← FS.readFile from;
-    FS.writeFile to text;
-    EIO.pure .true
+    text ← Sys.FS.readFile from;
+    Sys.FS.writeFile to text;
+    Sys.EIO.pure .true
 
-/-- Copy a file **as bytes**. `FS.readFile` stops at a NUL byte (its own doc says to use
-`FS.readBytes` for binary data), so copying a `.wasm` with it wrote a 0-byte file and the
+/-- Copy a file **as bytes**. `Sys.FS.readFile` stops at a NUL byte (its own doc says to use
+`Sys.FS.readBytes` for binary data), so copying a `.wasm` with it wrote a 0-byte file and the
 browser aborted with "wasm validation error: at offset 0: failed to match magic number". -/
-def Scry.webCopyBinary (from to : String) : EIO Bool := do
-  present ← EIO.lift (FS.isFile from);
+def Scry.webCopyBinary (from to : String) : Sys.EIO Bool := do
+  present ← Sys.EIO.lift (Sys.FS.isFile from);
   match present with
-  | .false => EIO.pure .false
+  | .false => Sys.EIO.pure .false
   | .true => do
-    bytes ← FS.readBytes from;
-    FS.writeBytes to bytes;
-    EIO.pure .true
+    bytes ← Sys.FS.readBytes from;
+    Sys.FS.writeBytes to bytes;
+    Sys.EIO.pure .true
 
 /-- The first `web/` directory that has the host's files, from the current directory up
 (or `--assets`). -/
-partial def Scry.webFindAssetsGo : List String → EIO (Option String)
-  | .nil => EIO.pure .none
+partial def Scry.webFindAssetsGo : List String → Sys.EIO (Option String)
+  | .nil => Sys.EIO.pure .none
   | .cons d rest => do
-    present ← EIO.lift (FS.isFile (String.append d "/source-app.js"));
+    present ← Sys.EIO.lift (Sys.FS.isFile (String.append d "/source-app.js"));
     match present with
-    | .true => EIO.pure (.some d)
+    | .true => Sys.EIO.pure (.some d)
     | .false => Scry.webFindAssetsGo rest
 
-def Scry.webFindAssets (assets : Option String) : EIO (Option String) :=
+def Scry.webFindAssets (assets : Option String) : Sys.EIO (Option String) :=
   match assets with
   | .some d => do
-    present ← EIO.lift (FS.isDir d);
+    present ← Sys.EIO.lift (Sys.FS.isDir d);
     match present with
-    | .true => EIO.pure (.some d)
-    | .false => EIO.pure .none
+    | .true => Sys.EIO.pure (.some d)
+    | .false => Sys.EIO.pure .none
   | .none => Scry.webFindAssetsGo ["web", "../web", "../../web", "../../../web"]
 
 /-- Copy the host's files (`web/source-*` to the bundle root). -/
 def Scry.webCopyHostGo (assets out : String) :
-    List (String × String) → EIO (List String)
-  | .nil => EIO.pure []
+    List (String × String) → Sys.EIO (List String)
+  | .nil => Sys.EIO.pure []
   | .cons p rest => do
     ok ← Scry.webCopy (String.append assets (String.append "/" p.1))
       (String.append out (String.append "/" p.2));
     more ← Scry.webCopyHostGo assets out rest;
-    EIO.pure (match ok with
+    Sys.EIO.pure (match ok with
       | .true => List.cons p.2 more
       | .false => more)
 
 /-- Copy the framework modules the browser half needs. -/
-def Scry.webCopyFrameworkGo (assets out : String) : List String → EIO (List String)
-  | .nil => EIO.pure []
+def Scry.webCopyFrameworkGo (assets out : String) : List String → Sys.EIO (List String)
+  | .nil => Sys.EIO.pure []
   | .cons n rest => do
     ok ← Scry.webCopy (String.append assets (String.append "/framework/" n))
       (String.append out (String.append "/framework/" n));
     more ← Scry.webCopyFrameworkGo assets out rest;
-    EIO.pure (match ok with
+    Sys.EIO.pure (match ok with
       | .true => List.cons n more
       | .false => more)
 
 /-- Write one `data/f/<id>.json` per file. A loop in the shape `Scry.emitForStrings`
 uses: a `do` block cannot sequence a `List.foldl` of effects as its last statement. -/
 partial def Scry.bundleWriteFilesGo (out : String) (findings : List Web.Source.Model.Source.Finding)
-    (facts : List Web.Source.Model.Source.FactRow) : List Web.Source.Model.Source.File → EIO Unit
-  | .nil => EIO.pure ()
+    (facts : List Web.Source.Model.Source.FactRow) : List Web.Source.Model.Source.File → Sys.EIO Unit
+  | .nil => Sys.EIO.pure ()
   | .cons f rest => do
-    FS.writeFile (String.append out (String.append "/data/f/" (String.append f.id ".json")))
+    Sys.FS.writeFile (String.append out (String.append "/data/f/" (String.append f.id ".json")))
       (String.append (Json.render (Scry.bundleFileJson f findings facts)) "\n");
     Scry.bundleWriteFilesGo out findings facts rest
 
@@ -562,15 +562,15 @@ a C# bundle (whose findings come from the rule pack in its own order) reads the 
 C one. It is a stable insertion sort Optic.over equal ids. -/
 def Scry.bundleWriteData (out tool : String) (files : List Web.Source.Model.Source.File)
     (findings0 : List Web.Source.Model.Source.Finding) (facts : List Web.Source.Model.Source.FactRow)
-    (host framework : List String) (runtime : Bool) (extra : List (String × Json)) : EIO Unit := do
+    (host framework : List String) (runtime : Bool) (extra : List (String × Json)) : Sys.EIO Unit := do
   let findings : List Web.Source.Model.Source.Finding := Scry.webSortById findings0;
   let manifest := Scry.bundleManifestJson tool (Scry.bundleRevision tool files) files
     findings host framework runtime extra;
-  FS.writeFile (String.append out "/data/manifest.json")
+  Sys.FS.writeFile (String.append out "/data/manifest.json")
     (String.append (Json.render manifest) "\n");
-  FS.writeFile (String.append out "/data/files.json")
+  Sys.FS.writeFile (String.append out "/data/files.json")
     (String.append (Json.render (Scry.bundleFilesJson files)) "\n");
-  FS.writeFile (String.append out "/data/findings.json")
+  Sys.FS.writeFile (String.append out "/data/findings.json")
     (String.append (Json.render (Scry.bundleFindingsJson files findings)) "\n");
   Scry.bundleWriteFilesGo out findings facts files
 
@@ -578,15 +578,15 @@ def Scry.bundleWriteData (out tool : String) (files : List Web.Source.Model.Sour
 `Json.parse` can exhaust its stack: a single string of about 50 KB failed in a browser
 probe, while 10 KB worked. The bundle is still written — the limit is the runtime's
 parser, not the data — but the page may show only "Maximum call stack size exceeded". -/
-partial def Scry.bundleWarnLarge : List Web.Source.Model.Source.File → EIO Unit
-  | .nil => EIO.pure ()
+partial def Scry.bundleWarnLarge : List Web.Source.Model.Source.File → Sys.EIO Unit
+  | .nil => Sys.EIO.pure ()
   | .cons f rest => do
     let n := String.length f.text;
     match Nat.lt 40000 n with
-    | .true => EIO.lift (IO.ePrintln (String.append "note: "
+    | .true => Sys.EIO.lift (Sys.IO.ePrintln (String.append "note: "
         (String.append f.path (String.append " is " (String.append (Nat.repr n)
           " characters; the Wasm reader's JSON parser can overflow its stack on a single string of about 50 KB, so this bundle may not mount")))))
-    | .false => EIO.pure ();
+    | .false => Sys.EIO.pure ();
     Scry.bundleWarnLarge rest
 
 /-- Copy the Loom runtime into a bundle: `--ui` names the `.mjs`, and Emscripten fetches its
@@ -594,12 +594,12 @@ partial def Scry.bundleWarnLarge : List Web.Source.Model.Source.File → EIO Uni
 missing `.wasm`, receive the 404 page's `text/html`, and abort with "Response has unsupported
 MIME type 'text/html;charset=utf-8' expected 'application/wasm'". The wasm is optional (a
 module built without one), so a miss is not an error. -/
-def Scry.webCopyUi (src out : String) : EIO Bool := do
+def Scry.webCopyUi (src out : String) : Sys.EIO Bool := do
   m ← Scry.webCopy src (String.append out "/wiz-source-ui.mjs");
   -- `src` ends in `.mjs`; the wasm is the same stem.
   let wasm := String.append (String.dropEnd 4 src) ".wasm";
   _copiedWasm ← Scry.webCopyBinary wasm (String.append out "/wiz-source-ui.wasm");
-  EIO.pure m
+  Sys.EIO.pure m
 
 /-- The reader's page. The first paint is the reader's SSR; `app.js` mounts the Loom
 runtime on it. A missing runtime leaves the SSR in place and one plain reason, never a

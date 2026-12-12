@@ -205,25 +205,25 @@ def Scry.QuireFindings.fiFilterMap {A B : Type} (f : A → Option B) : List A �
     | .none => Scry.QuireFindings.fiFilterMap f xs
 
 /-- Write the JSON index. -/
-def Scry.QuireFindings.fiSaveJson (path : String) (rows0 : List Scry.QuireFindings.FindingsIndexRow) : EIO Unit :=
-  FS.writeFile path (Scry.QuireFindings.fiJsonText (Scry.QuireFindings.fiDedupe rows0))
+def Scry.QuireFindings.fiSaveJson (path : String) (rows0 : List Scry.QuireFindings.FindingsIndexRow) : Sys.EIO Unit :=
+  Sys.FS.writeFile path (Scry.QuireFindings.fiJsonText (Scry.QuireFindings.fiDedupe rows0))
 
 /-- Read the JSON index: `"cold"` when absent, `"corrupt"` for a bad document. -/
-def Scry.QuireFindings.fiLoadJson (path : String) : EIO (Except String (List Scry.QuireFindings.FindingsIndexRow)) := do
-  there ← EIO.lift (FS.exists path);
+def Scry.QuireFindings.fiLoadJson (path : String) : Sys.EIO (Except String (List Scry.QuireFindings.FindingsIndexRow)) := do
+  there ← Sys.EIO.lift (Sys.FS.exists path);
   match there with
-  | .false => EIO.pure (.error "cold")
+  | .false => Sys.EIO.pure (.error "cold")
   | .true => do
-    text ← FS.readFile path;
+    text ← Sys.FS.readFile path;
     match Json.parse text with
-    | .error _ => EIO.pure (.error "corrupt")
+    | .error _ => Sys.EIO.pure (.error "corrupt")
     | .ok j =>
       match String.eq (Json.getStr j "schema") "scry-findings-index/1" with
-      | .false => EIO.pure (.error "corrupt")
+      | .false => Sys.EIO.pure (.error "corrupt")
       | .true =>
         let xs := Json.getList j "rows";
         let rows := Scry.QuireFindings.fiFilterMap Scry.QuireFindings.findingRowOfJson xs;
-        EIO.pure (match Nat.beq (List.length rows) (List.length xs) with
+        Sys.EIO.pure (match Nat.beq (List.length rows) (List.length xs) with
           | .true => .ok rows
           | .false => .error "corrupt")
 
@@ -244,12 +244,12 @@ def Scry.QuireFindings.fiNodes (s : QSnapshot) (rows : List Scry.QuireFindings.F
 
 /-- Write the Quire index: a fresh file, one commit for the rows, the count sentinel and
 the fingerprint sentinel (so a warm read is a meta pick, not a page walk). -/
-def Scry.QuireFindings.fiSaveQuire (path : String) (rows0 : List Scry.QuireFindings.FindingsIndexRow) : EIO Unit := do
+def Scry.QuireFindings.fiSaveQuire (path : String) (rows0 : List Scry.QuireFindings.FindingsIndexRow) : Sys.EIO Unit := do
   let rows := Scry.QuireFindings.fiDedupe rows0;
-  there ← EIO.lift (FS.exists path);
+  there ← Sys.EIO.lift (Sys.FS.exists path);
   match there with
-  | .true => FS.removeAll path
-  | .false => EIO.pure ();
+  | .true => Sys.FS.removeAll path
+  | .false => Sys.EIO.pure ();
   h ← openQ path Scry.QuireFindings.fiIndices;
   s ← getQ h;
   let s := Scry.QuireFindings.fiNodes s rows;
@@ -261,24 +261,24 @@ def Scry.QuireFindings.fiSaveQuire (path : String) (rows0 : List Scry.QuireFindi
   o ← putQ h s;
   closeQ h;
   match o with
-  | .committed _ => EIO.pure ()
-  | .rejected _ => EIO.fail "findings index: commit rejected"
+  | .committed _ => Sys.EIO.pure ()
+  | .rejected _ => Sys.EIO.fail "findings index: commit rejected"
 
-/-- `x` with an `EIO` failure turned into a value (the cache treats it as `corrupt`). -/
-def Scry.QuireFindings.fiAttempt {A : Type} (x : EIO A) : EIO (Except String A) :=
+/-- `x` with an `Sys.EIO` failure turned into a value (the cache treats it as `corrupt`). -/
+def Scry.QuireFindings.fiAttempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A) :=
   IO.bind x (fun r => IO.pure (.ok r))
 
 /-- The warm read: open the meta, check the two sentinels, and return `(rows,
 fingerprint)` without walking the tree. A fresh, truncated or garbage image is
 `"corrupt"` (checked before any record read). -/
-def Scry.QuireFindings.fiProbe (path : String) : EIO (Except String (Nat × U64 × U64)) := do
-  there ← EIO.lift (FS.exists path);
+def Scry.QuireFindings.fiProbe (path : String) : Sys.EIO (Except String (Nat × U64 × U64)) := do
+  there ← Sys.EIO.lift (Sys.FS.exists path);
   match there with
-  | .false => EIO.pure (.error "cold")
+  | .false => Sys.EIO.pure (.error "cold")
   | .true => do
     opened ← Scry.QuireFindings.fiAttempt (openQV path Scry.QuireFindings.fiIndices .true);
     match opened with
-    | .error _ => EIO.pure (.error "corrupt")
+    | .error _ => Sys.EIO.pure (.error "corrupt")
     | .ok h => do
       s ← getQ h;
       let gen := UIntN.toNat s.gen;
@@ -287,7 +287,7 @@ def Scry.QuireFindings.fiProbe (path : String) : EIO (Except String (Nat × U64 
       match ok1 with
       | .false => do
         closeQ h;
-        EIO.pure (.error "corrupt")
+        Sys.EIO.pure (.error "corrupt")
       | .true => do
         let countNode := QSnapshot.getNode s Scry.QuireFindings.fiSentinelId;
         let printNode := QSnapshot.getNode s Scry.QuireFindings.fiFingerprintId;
@@ -299,22 +299,22 @@ def Scry.QuireFindings.fiProbe (path : String) : EIO (Except String (Nat × U64 
                   (UIntN.beq p.label Scry.QuireFindings.fiSentinelLabel)))
           | _, _ => Bool.false;
         match good with
-        | .false => EIO.pure (.error "corrupt")
-        | .true => EIO.pure (match countNode, printNode with
+        | .false => Sys.EIO.pure (.error "corrupt")
+        | .true => Sys.EIO.pure (match countNode, printNode with
           | .some c, .some p => .ok (UIntN.toNat c.count, p.count, s.gen)
           | _, _ => .error "corrupt")
 
 /-- Read the Quire index. The meta generation and the sentinel are checked before any
 page walk, so a fresh, truncated or garbage image is `"corrupt"` and never read as a
 leaf. -/
-def Scry.QuireFindings.fiLoadQuire (path : String) : EIO (Except String (List Scry.QuireFindings.FindingKey)) := do
-  there ← EIO.lift (FS.exists path);
+def Scry.QuireFindings.fiLoadQuire (path : String) : Sys.EIO (Except String (List Scry.QuireFindings.FindingKey)) := do
+  there ← Sys.EIO.lift (Sys.FS.exists path);
   match there with
-  | .false => EIO.pure (.error "cold")
+  | .false => Sys.EIO.pure (.error "cold")
   | .true => do
     opened ← Scry.QuireFindings.fiAttempt (openQV path Scry.QuireFindings.fiIndices .true);
     match opened with
-    | .error _ => EIO.pure (.error "corrupt")
+    | .error _ => Sys.EIO.pure (.error "corrupt")
     | .ok h => do
       s ← getQ h;
       let gen := UIntN.toNat s.gen;
@@ -326,7 +326,7 @@ def Scry.QuireFindings.fiLoadQuire (path : String) : EIO (Except String (List Sc
       match ok2 with
       | .false => do
         closeQ h;
-        EIO.pure (.error "corrupt")
+        Sys.EIO.pure (.error "corrupt")
       | .true => do
         let sentinel := QSnapshot.getNode s Scry.QuireFindings.fiSentinelId;
         let good := match sentinel with
@@ -349,15 +349,15 @@ def Scry.QuireFindings.fiLoadQuire (path : String) : EIO (Except String (List Sc
         closeQ h;
         let ok3 := Bool.and good countOk;
         match ok3 with
-        | .false => EIO.pure (.error "corrupt")
-        | .true => EIO.pure (.ok (List.map Scry.QuireFindings.FindingKey.ofRec rows))
+        | .false => Sys.EIO.pure (.error "corrupt")
+        | .true => Sys.EIO.pure (.ok (List.map Scry.QuireFindings.FindingKey.ofRec rows))
 
 /-- Append one analysis run's rows to the store in **one** commit. Every record the
 commit touches (the rows and the two sentinels) is stamped with the new generation; a
 row the run did not Optic.set keeps its older stamp and is not part of the new run. Returns
 `(generation, rows, fingerprint)`. -/
 def Scry.QuireFindings.fiSaveRun (path : String) (rows0 : List Scry.QuireFindings.FindingsIndexRow) :
-    EIO (U64 × Nat × U64) := do
+    Sys.EIO (U64 × Nat × U64) := do
   h ← openQ path Scry.QuireFindings.fiIndices;
   s ← getQ h;
   let rows := Scry.QuireFindings.fiDedupe rows0;
@@ -370,22 +370,22 @@ def Scry.QuireFindings.fiSaveRun (path : String) (rows0 : List Scry.QuireFinding
   o ← putQ h s;
   closeQ h;
   match o with
-  | .committed g => EIO.pure (g, List.length rows, Scry.QuireFindings.fiPrint keys)
-  | .rejected _ => EIO.fail "findings run: commit rejected"
+  | .committed g => Sys.EIO.pure (g, List.length rows, Scry.QuireFindings.fiPrint keys)
+  | .rejected _ => Sys.EIO.fail "findings run: commit rejected"
 
 /-- Read one generation of the store: the rows the commit at `gen` published, with the
 sentinels' count and fingerprint checked. A generation whose rows are incomplete, or
 whose sentinels do not agree, is `corrupt`; a generation the store never published is
 `stale`. -/
 def Scry.QuireFindings.fiLoadRun (path : String) (gen : U64) :
-    EIO (Except String (List Scry.QuireFindings.FindingKey × Nat × U64)) := do
-  there ← EIO.lift (FS.exists path);
+    Sys.EIO (Except String (List Scry.QuireFindings.FindingKey × Nat × U64)) := do
+  there ← Sys.EIO.lift (Sys.FS.exists path);
   match there with
-  | .false => EIO.pure (.error "cold")
+  | .false => Sys.EIO.pure (.error "cold")
   | .true => do
     opened ← Scry.QuireFindings.fiAttempt (openQV path Scry.QuireFindings.fiIndices .true);
     match opened with
-    | .error _ => EIO.pure (.error "corrupt")
+    | .error _ => Sys.EIO.pure (.error "corrupt")
     | .ok h => do
       s ← getQ h;
       let current := s.gen;
@@ -395,7 +395,7 @@ def Scry.QuireFindings.fiLoadRun (path : String) (gen : U64) :
       match UIntN.beq gen current with
       | .false => do
         closeQ h;
-        EIO.pure (.error "stale")
+        Sys.EIO.pure (.error "stale")
       | .true => do
         let recs := QAllRecords s.map s.root;
         let at := List.filter (fun r => UIntN.beq r.version gen) recs;
@@ -419,10 +419,10 @@ def Scry.QuireFindings.fiLoadRun (path : String) (gen : U64) :
           | .none => Bool.false;
         closeQ h;
         match Bool.and good (Bool.and countOk printOk) with
-        | .false => EIO.pure (.error (match Nat.beq 0 (UIntN.toNat gen) with
+        | .false => Sys.EIO.pure (.error (match Nat.beq 0 (UIntN.toNat gen) with
             | .true => "corrupt"
             | .false => "stale"))
-        | .true => EIO.pure (.ok (keys, List.length rows,
+        | .true => Sys.EIO.pure (.ok (keys, List.length rows,
             match fingerprint with | .some p => p.node.count | .none => U64.ofNat 0))
 
 -- ## Counting a bucket (the index hit)
@@ -431,17 +431,17 @@ def Scry.QuireFindings.fiLoadRun (path : String) (gen : U64) :
 is append-only, so after more than one run its buckets still hold older generations'
 rows; the generation-filtered row read is the exact answer (the sentinels keep the warm
 *probe* O(1), but a count has to see the rows). -/
-def Scry.QuireFindings.fiCountSeverityQuire (path : String) (severity : U32) : EIO (Except String Nat) := do
+def Scry.QuireFindings.fiCountSeverityQuire (path : String) (severity : U32) : Sys.EIO (Except String Nat) := do
   loaded ← Scry.QuireFindings.fiLoadQuire path;
   match loaded with
-  | .error e => EIO.pure (.error e)
-  | .ok rows => EIO.pure (.ok (List.length
+  | .error e => Sys.EIO.pure (.error e)
+  | .ok rows => Sys.EIO.pure (.ok (List.length
       (List.filter (fun k => Nat.beq k.severity (UIntN.toNat severity)) rows)))
 
 /-- The JSON backend's hit: parse the document and filter by severity. -/
-def Scry.QuireFindings.fiCountSeverityJson (path : String) (severity : Nat) : EIO (Except String Nat) := do
+def Scry.QuireFindings.fiCountSeverityJson (path : String) (severity : Nat) : Sys.EIO (Except String Nat) := do
   loaded ← Scry.QuireFindings.fiLoadJson path;
   match loaded with
-  | .error e => EIO.pure (.error e)
-  | .ok rows => EIO.pure (.ok (List.length
+  | .error e => Sys.EIO.pure (.error e)
+  | .ok rows => Sys.EIO.pure (.ok (List.length
       (List.filter (fun r => Nat.beq r.severity severity) rows)))

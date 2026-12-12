@@ -171,35 +171,35 @@ def report (label : String) (value : String) : IO Unit :=
 
 -- ## The test
 
-def main : IO Unit := EIO.toIO (do
-  dir ← FS.createTempDir;
-  let path := Path.join dir "store.wizdb";
-  let pathTorn := Path.join dir "store-torn.wizdb";
-  FS.writeBytes path (storeImage leafPage);
-  FS.writeBytes pathTorn (storeImage leafPageTorn);
-  st ← FS.stat path;
-  EIO.lift (report "len" (showNat st.size));
-  fd ← Fd.open path .read OpenFlags.none;
+def main : IO Unit := Sys.EIO.toIO (do
+  dir ← Sys.FS.createTempDir;
+  let path := Sys.Path.join dir "store.wizdb";
+  let pathTorn := Sys.Path.join dir "store-torn.wizdb";
+  Sys.FS.writeBytes path (storeImage leafPage);
+  Sys.FS.writeBytes pathTorn (storeImage leafPageTorn);
+  st ← Sys.FS.stat path;
+  Sys.EIO.lift (report "len" (showNat st.size));
+  fd ← Sys.Fd.open path .read Sys.OpenFlags.none;
   m ← Sys.check "mmap" (Map.ofFd fd st.size);
-  Fd.close fd;
-  EIO.lift (report "maplen" (showNat (Map.len m)));
+  Sys.Fd.close fd;
+  Sys.EIO.lift (report "maplen" (showNat (Map.len m)));
   match MappedSnapshot.open m with
-  | .error e => EIO.lift (report "open" (StoreError.message e))
+  | .error e => Sys.EIO.lift (report "open" (StoreError.message e))
   | .ok s => do
-    EIO.lift (report "gen" (showNat s.gen.toNat));
-    EIO.lift (report "root" (String.append (showNat s.root.page.toNat)
+    Sys.EIO.lift (report "gen" (showNat s.gen.toNat));
+    Sys.EIO.lift (report "root" (String.append (showNat s.root.page.toNat)
       (String.append " index " (showNat s.indexRoot.toNat))));
-    EIO.lift (report "n10" (showNode (MappedSnapshot.getNode s (U64.ofNat 10))));
-    EIO.lift (report "n20" (showNode (MappedSnapshot.getNode s (U64.ofNat 20))));
-    EIO.lift (report "n30" (showNode (MappedSnapshot.getNode s (U64.ofNat 30))));
-    EIO.lift (report "absent" (showNode (MappedSnapshot.getNode s (U64.ofNat 99))));
-    EIO.lift (report "bucket1" (showBucket (match MappedSnapshot.indexBucket s (U64.ofNat 1) with
+    Sys.EIO.lift (report "n10" (showNode (MappedSnapshot.getNode s (U64.ofNat 10))));
+    Sys.EIO.lift (report "n20" (showNode (MappedSnapshot.getNode s (U64.ofNat 20))));
+    Sys.EIO.lift (report "n30" (showNode (MappedSnapshot.getNode s (U64.ofNat 30))));
+    Sys.EIO.lift (report "absent" (showNode (MappedSnapshot.getNode s (U64.ofNat 99))));
+    Sys.EIO.lift (report "bucket1" (showBucket (match MappedSnapshot.indexBucket s (U64.ofNat 1) with
       | .error _ => [] | .ok ids => ids)));
-    EIO.lift (report "bucket2" (showBucket (match MappedSnapshot.indexBucket s (U64.ofNat 2) with
+    Sys.EIO.lift (report "bucket2" (showBucket (match MappedSnapshot.indexBucket s (U64.ofNat 2) with
       | .error _ => [] | .ok ids => ids)));
-    EIO.lift (report "bucket3" (showBucket (match MappedSnapshot.indexBucket s (U64.ofNat 3) with
+    Sys.EIO.lift (report "bucket3" (showBucket (match MappedSnapshot.indexBucket s (U64.ofNat 3) with
       | .error _ => [] | .ok ids => ids)));
-    EIO.lift (report "oob" (showOpt (Map.getU64At m (Nat.sub st.size 4))));
+    Sys.EIO.lift (report "oob" (showOpt (Map.getU64At m (Nat.sub st.size 4))));
     -- The unaligned load at byte 3 spans the meta's magic (bytes 0–7) and its format
     -- (bytes 8–11): magic's bytes 3–7, then the format's low three bytes.
     let expected := UIntN.lor (UIntN.shiftRight Store.metaMagic 24)
@@ -209,24 +209,24 @@ def main : IO Unit := EIO.toIO (do
       | .some v => match UIntN.beq v expected with
         | .true => "ok"
         | .false => "wrong";
-    EIO.lift (report "unaligned" unaligned);
+    Sys.EIO.lift (report "unaligned" unaligned);
     let bad := match Store.nodeInLeaf m (U64.ofNat 999) 0 with
       | .error (.outOfRange _ _ _) => "outOfRange"
       | .error _ => "other"
       | .ok _ => "ok";
-    EIO.lift (report "badpage" bad);
-  st2 ← FS.stat pathTorn;
-  fd2 ← Fd.open pathTorn .read OpenFlags.none;
+    Sys.EIO.lift (report "badpage" bad);
+  st2 ← Sys.FS.stat pathTorn;
+  fd2 ← Sys.Fd.open pathTorn .read Sys.OpenFlags.none;
   m2 ← Sys.check "mmap" (Map.ofFd fd2 st2.size);
-  Fd.close fd2;
+  Sys.Fd.close fd2;
   match MappedSnapshot.open m2 with
-  | .error e => EIO.lift (report "torn open" (StoreError.message e))
+  | .error e => Sys.EIO.lift (report "torn open" (StoreError.message e))
   | .ok s => do
     let checked := match MappedSnapshot.getNode s (U64.ofNat 10) with
       | .error (.corrupt _ _ _) => "corrupt"
       | .error e => StoreError.message e
       | .ok _ => "ok";
-    EIO.lift (report "verify" checked);
-    EIO.lift (report "skip" (showNode (MappedSnapshot.getNodeWith s (U64.ofNat 10) .false)));
-    EIO.lift (report "clean" (showNode (MappedSnapshot.getNodeWith s (U64.ofNat 20) .false)));
-  FS.removeAll dir)
+    Sys.EIO.lift (report "verify" checked);
+    Sys.EIO.lift (report "skip" (showNode (MappedSnapshot.getNodeWith s (U64.ofNat 10) .false)));
+    Sys.EIO.lift (report "clean" (showNode (MappedSnapshot.getNodeWith s (U64.ofNat 20) .false)));
+  Sys.FS.removeAll dir)

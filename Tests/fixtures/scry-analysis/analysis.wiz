@@ -70,11 +70,11 @@ def checkRevision : IO Bool := do
 
 /-- Flush standard output, then exit (the C `println` is buffered). -/
 def leave (n : Nat) : IO Unit := do
-  f ← File.stdout;
-  r ← File.flush f;
+  f ← Sys.File.stdout;
+  r ← Sys.File.flush f;
   match r with
-  | .ok _ => Process.exit n
-  | .error _ => Process.exit n
+  | .ok _ => Sys.Process.exit n
+  | .error _ => Sys.Process.exit n
 
 def main : IO Unit := do
   match String.eq manifest.revision.kind "unset" with

@@ -18,10 +18,10 @@ def main : IO Unit := do
   IO.println (Nat.toString (StrMap.findD m (Str.ofString "a") 0));
   -- the temporary directory, so the program runs on any machine (and in CI);
   -- the name is fixed, the text is the same for every run, so a concurrent run is safe
-  root ← FS.tempRoot;
-  let path := Path.join root "wiz-std-example.txt";
+  root ← Sys.FS.tempRoot;
+  let path := Sys.Path.join root "wiz-std-example.txt";
   IO.writeFile path "saved";
   s ← IO.readFile path;
   IO.println s;
-  r ← FS.removeFile path;
+  r ← Sys.FS.removeFile path;
   IO.pure ()

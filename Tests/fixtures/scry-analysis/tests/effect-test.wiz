@@ -35,24 +35,24 @@ It checks:
 A non-zero exit means a check failed.
 -/
 
-/-- A value for a branch that `Process.exit` never returns from (the test driver's
+/-- A value for a branch that `Sys.Process.exit` never returns from (the test driver's
 error path). -/
 axiom ScryTest.anyValue {A : Type} : A
 
 /-- Flush standard output, then exit (the C `println` is buffered). -/
 def ScryTest.leave (n : Nat) : IO Unit := do
-  f ← File.stdout;
-  r ← File.flush f;
+  f ← Sys.File.stdout;
+  r ← Sys.File.flush f;
   match r with
-  | .ok _ => Process.exit n
-  | .error _ => Process.exit n
+  | .ok _ => Sys.Process.exit n
+  | .error _ => Sys.Process.exit n
 
-def ScryTest.runEIO {A : Type} (x : EIO A) : IO A := do
+def ScryTest.runEIO {A : Type} (x : Sys.EIO A) : IO A := do
   r ← x;
   match r with
   | .ok a => IO.pure a
   | .error e => do
-    IO.ePrintln (String.append "unexpected EIO error: " e);
+    Sys.IO.ePrintln (String.append "unexpected Sys.EIO error: " e);
     ScryTest.leave 2;
     IO.pure ScryTest.anyValue
 
@@ -83,14 +83,14 @@ def ScryTest.firstNode (r : Scry.ClaimResult) : Nat :=
 partial def ScryTest.copyInto (src dst : String) : List String → IO Unit
   | [] => IO.pure ()
   | List.cons n rest => do
-    text ← ScryTest.runEIO (FS.readFile (Path.join src n));
-    ScryTest.runEIO (FS.writeFile (Path.join dst n) text);
+    text ← ScryTest.runEIO (Sys.FS.readFile (Sys.Path.join src n));
+    ScryTest.runEIO (Sys.FS.writeFile (Sys.Path.join dst n) text);
     ScryTest.copyInto src dst rest
 
 def ScryTest.fixtureNames : List String := ["alpha.facts.json", "beta.facts.json"]
 
-def ScryTest.lockFlags : OpenFlags :=
-  OpenFlags.mk .true .false .false .false .false .false
+def ScryTest.lockFlags : Sys.OpenFlags :=
+  Sys.OpenFlags.mk .true .false .false .false .false .false
 
 /-- Read a manifest or exit. -/
 def ScryTest.manifestOf (path : String) : IO Scry.Manifest := do
@@ -98,25 +98,25 @@ def ScryTest.manifestOf (path : String) : IO Scry.Manifest := do
   match r with
   | .some m => IO.pure m
   | .none => do
-    IO.ePrintln (String.append "no manifest at " path);
+    Sys.IO.ePrintln (String.append "no manifest at " path);
     ScryTest.leave 2;
     IO.pure ScryTest.anyValue
 
 def ScryTest.main : IO Unit := do
-  tmp ← ScryTest.runEIO FS.createTempDir;
-  let fixtures := Path.join tmp "fixtures";
-  ScryTest.runEIO (FS.createDir fixtures);
+  tmp ← ScryTest.runEIO Sys.FS.createTempDir;
+  let fixtures := Sys.Path.join tmp "fixtures";
+  ScryTest.runEIO (Sys.FS.createDir fixtures);
   ScryTest.copyInto "Tests/fixtures/scry-analysis/fixtures" fixtures ScryTest.fixtureNames;
-  alphaText ← ScryTest.runEIO (FS.readFile (Path.join fixtures "alpha.facts.json"));
-  let graphPath := Path.join tmp "graph.quire";
+  alphaText ← ScryTest.runEIO (Sys.FS.readFile (Sys.Path.join fixtures "alpha.facts.json"));
+  let graphPath := Sys.Path.join tmp "graph.quire";
   let manifestPath := String.append graphPath ".manifest.json";
 
   -- 1. ingest into Quire + manifest
   r1 ← ScryTest.runEIO (Scry.G.ingestTree fixtures graphPath manifestPath .false);
   f1 ← ScryTest.checkOne 0 "ingest succeeds" r1.ok;
   f2 ← ScryTest.checkOne f1 "ingest committed a snapshot" r1.committed;
-  gExists ← FS.exists graphPath;
-  mExists ← FS.exists manifestPath;
+  gExists ← Sys.FS.exists graphPath;
+  mExists ← Sys.FS.exists manifestPath;
   f3 ← ScryTest.checkOne f2 "the graph exists" gExists;
   f4 ← ScryTest.checkOne f3 "the manifest exists" mExists;
   f5 ← ScryTest.checkOne f4 "the manifest is at generation 1" (Nat.beq r1.gen 1);
@@ -149,7 +149,7 @@ def ScryTest.main : IO Unit := do
   cur0 ← ScryTest.runEIO (Scry.G.currentRevision m);
   f20 ← ScryTest.checkOne f19 "the current revision is fresh"
     (match Scry.revisionVerdict m cur0 with | .fresh => .true | _ => .false);
-  ScryTest.runEIO (FS.writeFile (Path.join fixtures "alpha.facts.json")
+  ScryTest.runEIO (Sys.FS.writeFile (Sys.Path.join fixtures "alpha.facts.json")
     (String.append alphaText " "));
   cur1 ← ScryTest.runEIO (Scry.G.currentRevision m);
   let verdict := Scry.revisionVerdict m cur1;
@@ -159,13 +159,13 @@ def ScryTest.main : IO Unit := do
     (String.contains (Scry.renderRevisionVerdict verdict) (Scry.renderRevision m.revision));
 
   -- 5. restoring the tree makes a re-ingest a no-op (same snapshot)
-  ScryTest.runEIO (FS.writeFile (Path.join fixtures "alpha.facts.json") alphaText);
+  ScryTest.runEIO (Sys.FS.writeFile (Sys.Path.join fixtures "alpha.facts.json") alphaText);
   r2 ← ScryTest.runEIO (Scry.G.ingestTree fixtures graphPath manifestPath .false);
   f23 ← ScryTest.checkOne f22 "a re-ingest at the same revision is a no-op" (Bool.not r2.committed);
   f24 ← ScryTest.checkOne f23 "the no-op keeps the generation" (Nat.beq r2.gen m.gen);
 
   -- 6. a new revision is a new commit
-  ScryTest.runEIO (FS.writeFile (Path.join fixtures "alpha.facts.json")
+  ScryTest.runEIO (Sys.FS.writeFile (Sys.Path.join fixtures "alpha.facts.json")
     (String.append alphaText "\n"));
   r3 ← ScryTest.runEIO (Scry.G.ingestTree fixtures graphPath manifestPath .false);
   f25 ← ScryTest.checkOne f24 "a new revision commits" r3.committed;
@@ -175,12 +175,12 @@ def ScryTest.main : IO Unit := do
     (Bool.not (String.eq (Scry.renderRevision m2.revision) (Scry.renderRevision m.revision)));
 
   -- 7. a malformed store fails closed
-  let badDir := Path.join tmp "bad";
-  ScryTest.runEIO (FS.createDir badDir);
-  ScryTest.runEIO (FS.writeFile (Path.join badDir "bad.facts.json") "{ this is not json");
-  let badGraph := Path.join tmp "bad.quire";
+  let badDir := Sys.Path.join tmp "bad";
+  ScryTest.runEIO (Sys.FS.createDir badDir);
+  ScryTest.runEIO (Sys.FS.writeFile (Sys.Path.join badDir "bad.facts.json") "{ this is not json");
+  let badGraph := Sys.Path.join tmp "bad.quire";
   rb ← ScryTest.runEIO (Scry.G.ingestTree badDir badGraph (String.append badGraph ".manifest.json") .false);
-  badExists ← FS.exists badGraph;
+  badExists ← Sys.FS.exists badGraph;
   f28 ← ScryTest.checkOne f27 "a malformed store fails" (Bool.not rb.ok);
   f29 ← ScryTest.checkOne f28 "the diagnostic names the file" (ScryTest.anyDiag "bad.facts.json" rb.diagnostics);
   f30 ← ScryTest.checkOne f29 "the diagnostic names the parse error" (ScryTest.anyDiag "invalid JSON" rb.diagnostics);
@@ -188,16 +188,16 @@ def ScryTest.main : IO Unit := do
 
   -- 8. the writer lock is a separate mechanism
   let wpath := Scry.G.writerPath graphPath;
-  fd ← ScryTest.runEIO (Fd.open wpath .readWrite ScryTest.lockFlags);
-  lk ← ScryTest.runEIO (Fd.tryLock fd .exclusive);
+  fd ← ScryTest.runEIO (Sys.Fd.open wpath .readWrite ScryTest.lockFlags);
+  lk ← ScryTest.runEIO (Sys.Fd.tryLock fd .exclusive);
   f32 ← ScryTest.checkOne f31 "the test holds the writer lock"
     (match lk with | .acquired => .true | .busy => .false);
   rw ← ScryTest.runEIO (Scry.G.ingestTree fixtures graphPath manifestPath .false);
   f33 ← ScryTest.checkOne f32 "a held writer lock refuses the ingest" (Bool.not rw.ok);
   f34 ← ScryTest.checkOne f33 "the refusal names the writer"
     (ScryTest.anyDiag "another ingest is writing" rw.diagnostics);
-  ScryTest.runEIO (Fd.unlock fd);
-  ScryTest.runEIO (Fd.close fd);
+  ScryTest.runEIO (Sys.Fd.unlock fd);
+  ScryTest.runEIO (Sys.Fd.close fd);
 
   -- 9. a revision that is not in this checkout is "fetch first"
   remote ← ScryTest.runEIO (Scry.G.remoteCheck "." "0000000000000000000000000000000000000000");
@@ -207,17 +207,17 @@ def ScryTest.main : IO Unit := do
     (match remote with | .error e => String.contains e "fetch it first" | .ok _ => .false);
 
   -- 10. the #ingest file form resolves paths and carries the line
-  let srcFile := Path.join tmp "analysis.wiz";
-  ScryTest.runEIO (FS.writeFile srcFile
+  let srcFile := Sys.Path.join tmp "analysis.wiz";
+  ScryTest.runEIO (Sys.FS.writeFile srcFile
     "import Scry.AnalysisFile\n\n#ingest \"fixtures\" into \"graph2.quire\"\n");
   r4 ← ScryTest.runEIO (Scry.G.ingestSourceFile srcFile);
-  let graph2 := Path.join tmp "graph2.quire";
-  g2 ← FS.exists graph2;
+  let graph2 := Sys.Path.join tmp "graph2.quire";
+  g2 ← Sys.FS.exists graph2;
   f37 ← ScryTest.checkOne f36 "the file command succeeds" r4.ok;
   f38 ← ScryTest.checkOne f37 "the file command writes relative to the file" g2;
   f39 ← ScryTest.checkOne f38 "the diagnostic carries the #ingest line" (Nat.beq (ScryTest.diagLine "ingested" r4.diagnostics) 3);
 
-  ScryTest.runEIO (FS.removeAll tmp);
+  ScryTest.runEIO (Sys.FS.removeAll tmp);
   match f39 with
   | 0 => IO.println "ok: scry-analysis Quire effect test"
   | n => do

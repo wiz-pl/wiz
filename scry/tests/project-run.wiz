@@ -17,18 +17,18 @@ import Scry.QuireFindings
 -- proves a warm row set is a hit, the generation is pinned, and a tampered manifest is
 -- refused. `cc` must be on PATH (as for `scry project`).
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 def build (dir : String) (cache : Scry.CacheOpts) :
-    EIO (Scry.Project × Scry.CacheStats) :=
+    Sys.EIO (Scry.Project × Scry.CacheStats) :=
   Scry.ProjectIO.buildProject dir .none "cc" .true .false .false .nil cache
 
-def run : EIO Unit := do
-  dir ← FS.createTempDir;
+def run : Sys.EIO Unit := do
+  dir ← Sys.FS.createTempDir;
   let cache := Scry.CacheOpts.mk .true dir .quire;
   built ← build "corpus/project/taint" cache;
   let p := built.1;
@@ -88,7 +88,7 @@ def run : EIO Unit := do
         | .none => .false);
 
   -- A manifest naming a generation the store never published is refused.
-  text ← FS.readFile (Scry.AnalysisRun.runManifestPath cache id);
+  text ← Sys.FS.readFile (Scry.AnalysisRun.runManifestPath cache id);
   let badText := String.replace text
     (String.append "\"generation\":" (Nat.repr (UIntN.toNat m.generation)))
     (String.append "\"generation\":"
@@ -96,12 +96,12 @@ def run : EIO Unit := do
   match String.eq badText text with
   | .true => check "manifest: the wrong generation is refused" .false
   | .false => do
-    FS.writeFile (Path.join dir "bad.manifest.json") badText;
-    bad ← Scry.AnalysisRun.loadRunAt (Path.join dir "bad.manifest.json");
+    Sys.FS.writeFile (Sys.Path.join dir "bad.manifest.json") badText;
+    bad ← Scry.AnalysisRun.loadRunAt (Sys.Path.join dir "bad.manifest.json");
     check "manifest: the wrong generation is refused"
       (match bad with | .error _ => .true | .ok _ => .false);
 
-  FS.removeAll dir;
-  EIO.lift (IO.println "analysis run: all checks passed")
+  Sys.FS.removeAll dir;
+  Sys.EIO.lift (IO.println "analysis run: all checks passed")
 
-def main : IO Unit := EIO.toIO run
+def main : IO Unit := Sys.EIO.toIO run

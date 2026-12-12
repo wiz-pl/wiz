@@ -14,16 +14,16 @@ import Scry.Rules
 -- (cleared double free, null after free, realloc reassignment, a freeing branch that
 -- returns, escape-then-free-elsewhere, union type punning) must yield none.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
-def opts (args : List String) : EIO Scry.TaintOpts :=
+def opts (args : List String) : Sys.EIO Scry.TaintOpts :=
   match Scry.taintArgs args with
-  | .ok o => EIO.pure o
-  | .error e => EIO.fail e
+  | .ok o => Sys.EIO.pure o
+  | .error e => Sys.EIO.fail e
 
 def pathHasKind (path : List Scry.PathNode) (k : String) : Bool :=
   List.any (fun p => String.eq (Scry.PathKind.show p.kind) k) path
@@ -45,7 +45,7 @@ def ruleWarnings (rep : Scry.TaintReport) : List Scry.BoundaryFinding :=
   List.filter (fun b => Bool.not (String.eq b.rule "scry/memory/unmodelled-external"))
     rep.memory
 
-def checkRule (label : String) (rep : Scry.TaintReport) : EIO Unit := do
+def checkRule (label : String) (rep : Scry.TaintReport) : Sys.EIO Unit := do
   check (label ++ ": one memory rule in the pack")
     (Nat.beq (List.length (Scry.RulePack.memoryRules rep.pack)) 1);
   check (label ++ ": no leftover memory warning")
@@ -53,7 +53,7 @@ def checkRule (label : String) (rep : Scry.TaintReport) : EIO Unit := do
 
 /-- A vulnerable fixture: one finding, `memory` kind, an alloc -> free -> sink path, and
 the free is in `freeFunc` (the callee for an interprocedural/callback free). -/
-def checkUaf (label file freeFunc : String) (arg : Nat) : EIO Unit := do
+def checkUaf (label file freeFunc : String) (arg : Nat) : Sys.EIO Unit := do
   o ← opts [file, "--rules", "rules/uaf.scry"];
   rep ← Scry.analyzeFile o;
   check (label ++ ": one finding") (Nat.beq (List.length rep.findings) 1);
@@ -73,13 +73,13 @@ def checkUaf (label file freeFunc : String) (arg : Nat) : EIO Unit := do
         | .none => .false);
     check (label ++ ": argument " ++ Nat.repr arg) (Nat.beq f.arg arg)
 
-def checkSafe (label file : String) : EIO Unit := do
+def checkSafe (label file : String) : Sys.EIO Unit := do
   o ← opts [file, "--rules", "rules/uaf.scry"];
   rep ← Scry.analyzeFile o;
   check (label ++ ": zero findings") (Nat.beq (List.length rep.findings) 0);
   checkRule label rep
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   checkUaf "basic" "tests/fixtures/uaf-basic.c" "main" 0;
   checkUaf "conditional" "tests/fixtures/uaf-conditional.c" "main" 0;
   checkUaf "alias" "tests/fixtures/uaf-alias.c" "main" 0;

@@ -18,23 +18,23 @@ import Scry.ProjectIO
 -- * `--fail-on-finding` gates a run without a baseline;
 -- * the web bundle's `data/findings.json` id is the SARIF id (one derivation).
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
-    | .false => IO.bind (IO.ePrintln (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+    | .false => IO.bind (Sys.IO.ePrintln (label ++ ": FAILED"))
+        (fun _ => Sys.Process.exit 1))
 
 structure Res where
   code : Nat
   out : String
   err : String
 
-def run (args : List String) : EIO Res := do
-  r ← Process.output ".grail/bin/scry" args "";
+def run (args : List String) : Sys.EIO Res := do
+  r ← Sys.Process.output ".grail/bin/scry" args "";
   let code := match r.status with
     | .exited n => n
     | .signaled _ => 99;
-  EIO.pure (Res.mk code r.stdout r.stderr)
+  Sys.EIO.pure (Res.mk code r.stdout r.stderr)
 
 def jAt (j : Json) (path : List String) : Json :=
   match path with
@@ -63,15 +63,15 @@ def nthJ : List Json → Nat → Json
   | .cons x _, .zero => x
   | .cons _ xs, .succ k => nthJ xs k
 
-def parseJson (label text : String) : EIO Json :=
+def parseJson (label text : String) : Sys.EIO Json :=
   match Json.parse text with
-  | .ok j => EIO.pure j
+  | .ok j => Sys.EIO.pure j
   | .error e => do
     check (label ++ ": JSON parses (" ++ e ++ ")") .false;
-    EIO.pure Json.mkNull
+    Sys.EIO.pure Json.mkNull
 
-def readJson (path : String) : EIO Json := do
-  text ← FS.readFile path;
+def readJson (path : String) : Sys.EIO Json := do
+  text ← Sys.FS.readFile path;
   parseJson path text
 
 /-- The ids in a JSON report, in file order. -/
@@ -84,16 +84,16 @@ def sarifIds (j : Json) : List String :=
     List.map (fun r => jStr r ["partialFingerprints", "scry/v1"])
       (jList run ["results"])) (jList j ["runs"]))
 
-def ensureBuild : EIO Unit := do
-  ok ← EIO.lift (FS.exists "build");
+def ensureBuild : Sys.EIO Unit := do
+  ok ← Sys.EIO.lift (Sys.FS.exists "build");
   match ok with
-  | .true => EIO.pure ()
-  | .false => FS.createDir "build"
+  | .true => Sys.EIO.pure ()
+  | .false => Sys.FS.createDir "build"
 
-def main : IO Unit := EIO.toIO (do
-  bin ← EIO.lift (FS.exists ".grail/bin/scry");
+def main : IO Unit := Sys.EIO.toIO (do
+  bin ← Sys.EIO.lift (Sys.FS.exists ".grail/bin/scry");
   match bin with
-  | .false => EIO.lift (IO.println "emit: skip (.grail/bin/scry absent)")
+  | .false => Sys.EIO.lift (IO.println "emit: skip (.grail/bin/scry absent)")
   | .true => do
     ensureBuild;
 
@@ -127,10 +127,10 @@ def main : IO Unit := EIO.toIO (do
     r2 ← run ["findings", "emit", "tests/fixtures/emit",
       "--json", "build/emit-2.json", "--sarif", "build/emit-2.sarif"];
     check "determinism: exit 0" (Nat.beq r2.code 0);
-    t1 ← FS.readFile "build/emit-1.json";
-    t2 ← FS.readFile "build/emit-2.json";
-    u1 ← FS.readFile "build/emit-1.sarif";
-    u2 ← FS.readFile "build/emit-2.sarif";
+    t1 ← Sys.FS.readFile "build/emit-1.json";
+    t2 ← Sys.FS.readFile "build/emit-2.json";
+    u1 ← Sys.FS.readFile "build/emit-1.sarif";
+    u2 ← Sys.FS.readFile "build/emit-2.sarif";
     check "determinism: JSON is byte-identical" (String.eq t1 t2);
     check "determinism: SARIF is byte-identical" (String.eq u1 u2);
 

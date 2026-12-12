@@ -77,20 +77,20 @@ def Scry.ProverCmd.proLowerFile (path text spill : String) : Option Scry.ProverC
 /-- A relation's row count. -/
 def Scry.ProverCmd.proRelN (st : Scry.State Nat) (rel : Nat) : Nat := Scry.Db.relSize st.db rel
 
-def Scry.ProverCmd.proDump (st : Scry.State Nat) : EIO Unit := do
-  EIO.lift (IO.println ("src\t" ++ Scry.ProverCmd.proRel st "src" Scry.rtSrc));
-  EIO.lift (IO.println ("param\t" ++ Scry.ProverCmd.proRel st "param" Scry.rtParam));
-  EIO.lift (IO.println ("retsrc\t" ++ Scry.ProverCmd.proRel st "retsrc" Scry.rtRetSrc));
-  EIO.lift (IO.println ("sink\t" ++ Scry.ProverCmd.proRel st "sink" Scry.rtSink));
-  EIO.lift (IO.println ("flow\t" ++ Scry.ProverCmd.proRel st "flow" Scry.rtFlow));
-  EIO.lift (IO.println ("gen\t" ++ Scry.ProverCmd.proRel st "gen" Scry.rtGen));
-  EIO.lift (IO.println ("san\t" ++ Scry.ProverCmd.proRel st "san" Scry.rtSan));
-  EIO.lift (IO.println ("mstore\t" ++ Scry.ProverCmd.proRel st "mstore" Scry.rtMStore));
-  EIO.lift (IO.println ("mload\t" ++ Scry.ProverCmd.proRel st "mload" Scry.rtMLoad));
-  EIO.lift (IO.println ("mtainted\t" ++ Scry.ProverCmd.proRel st "mtainted" Scry.rtMTainted));
-  EIO.lift (IO.println ("guard\t" ++ Scry.ProverCmd.proRel st "guard" Scry.rtGuard));
-  EIO.lift (IO.println ("use\t" ++ Scry.ProverCmd.proRel st "use" Scry.rtUse));
-  EIO.lift (IO.println ("before\t" ++ Scry.ProverCmd.proRel st "before" Scry.rtBefore))
+def Scry.ProverCmd.proDump (st : Scry.State Nat) : Sys.EIO Unit := do
+  Sys.EIO.lift (IO.println ("src\t" ++ Scry.ProverCmd.proRel st "src" Scry.rtSrc));
+  Sys.EIO.lift (IO.println ("param\t" ++ Scry.ProverCmd.proRel st "param" Scry.rtParam));
+  Sys.EIO.lift (IO.println ("retsrc\t" ++ Scry.ProverCmd.proRel st "retsrc" Scry.rtRetSrc));
+  Sys.EIO.lift (IO.println ("sink\t" ++ Scry.ProverCmd.proRel st "sink" Scry.rtSink));
+  Sys.EIO.lift (IO.println ("flow\t" ++ Scry.ProverCmd.proRel st "flow" Scry.rtFlow));
+  Sys.EIO.lift (IO.println ("gen\t" ++ Scry.ProverCmd.proRel st "gen" Scry.rtGen));
+  Sys.EIO.lift (IO.println ("san\t" ++ Scry.ProverCmd.proRel st "san" Scry.rtSan));
+  Sys.EIO.lift (IO.println ("mstore\t" ++ Scry.ProverCmd.proRel st "mstore" Scry.rtMStore));
+  Sys.EIO.lift (IO.println ("mload\t" ++ Scry.ProverCmd.proRel st "mload" Scry.rtMLoad));
+  Sys.EIO.lift (IO.println ("mtainted\t" ++ Scry.ProverCmd.proRel st "mtainted" Scry.rtMTainted));
+  Sys.EIO.lift (IO.println ("guard\t" ++ Scry.ProverCmd.proRel st "guard" Scry.rtGuard));
+  Sys.EIO.lift (IO.println ("use\t" ++ Scry.ProverCmd.proRel st "use" Scry.rtUse));
+  Sys.EIO.lift (IO.println ("before\t" ++ Scry.ProverCmd.proRel st "before" Scry.rtBefore))
 
 -- ## Options
 
@@ -176,26 +176,26 @@ def Scry.ProverCmd.proverPackCandidates : List String :=
    "../scry/corpus/csharp/csharp.scry", "scry/rules/csharp.scry",
    "rules/csharp.scry"]
 
-def Scry.ProverCmd.proverReadFirst : List String → EIO (Option (String × String))
-  | .nil => EIO.pure .none
+def Scry.ProverCmd.proverReadFirst : List String → Sys.EIO (Option (String × String))
+  | .nil => Sys.EIO.pure .none
   | .cons p rest => do
-    ok ← EIO.lift (FS.exists p);
+    ok ← Sys.EIO.lift (Sys.FS.exists p);
     match ok with
     | .true => do
-      text ← FS.readFile p;
-      EIO.pure (.some (p, text))
+      text ← Sys.FS.readFile p;
+      Sys.EIO.pure (.some (p, text))
     | .false => Scry.ProverCmd.proverReadFirst rest
 
-def Scry.ProverCmd.proverLoadPack (path : Option String) : EIO (String × Scry.RulePack) :=
+def Scry.ProverCmd.proverLoadPack (path : Option String) : Sys.EIO (String × Scry.RulePack) :=
   match path with
   | .some p => do
-    text ← FS.readFile p;
-    EIO.pure (p, Scry.parseRulePack text)
+    text ← Sys.FS.readFile p;
+    Sys.EIO.pure (p, Scry.parseRulePack text)
   | .none => do
     found ← Scry.ProverCmd.proverReadFirst Scry.ProverCmd.proverPackCandidates;
     match found with
-    | .some pair => EIO.pure (pair.1, Scry.parseRulePack pair.2)
-    | .none => EIO.fail ("default C# rule pack not found (tried "
+    | .some pair => Sys.EIO.pure (pair.1, Scry.parseRulePack pair.2)
+    | .none => Sys.EIO.fail ("default C# rule pack not found (tried "
         ++ String.intercalate ", " Scry.ProverCmd.proverPackCandidates ++ "); pass --pack FILE")
 
 -- ## The report
@@ -362,90 +362,90 @@ def Scry.ProverCmd.proverCoverageLines (st : Scry.State Nat) : List String :=
 /-- The human report: the `key<TAB>value` lines `check.sh` asserts, in the same order
 the standalone driver printed them. -/
 def Scry.ProverCmd.proverHuman (o : Scry.ProverCmd.ProverOpts) (fn : String) (claim : Scry.Claim)
-    (st : Scry.State Nat) (v : Scry.Verdict) : EIO Unit := do
-  EIO.lift (IO.println ("PROPERTY\t" ++ Scry.Property.show claim.property));
-  EIO.lift (IO.println ("FUNCTION\t" ++ fn));
-  EIO.lift (IO.println ("SRC\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSrc)));
-  EIO.lift (IO.println ("SINK\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSink)));
-  EIO.lift (IO.println ("FLOW\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtFlow)));
-  EIO.lift (IO.println ("GEN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtGen)));
-  EIO.lift (IO.println ("SAN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSan)));
-  EIO.lift (IO.println ("MSTORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMStore)));
-  EIO.lift (IO.println ("MLOAD\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMLoad)));
-  EIO.lift (IO.println ("MTAINTED\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMTainted)));
-  EIO.lift (IO.println ("GUARDS\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtGuard)));
-  EIO.lift (IO.println ("USES\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtUse)));
-  EIO.lift (IO.println ("WRITES\t" ++ Nat.repr (Scry.writeUseCount st)));
-  EIO.lift (IO.println ("BEFORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtBefore)));
+    (st : Scry.State Nat) (v : Scry.Verdict) : Sys.EIO Unit := do
+  Sys.EIO.lift (IO.println ("PROPERTY\t" ++ Scry.Property.show claim.property));
+  Sys.EIO.lift (IO.println ("FUNCTION\t" ++ fn));
+  Sys.EIO.lift (IO.println ("SRC\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSrc)));
+  Sys.EIO.lift (IO.println ("SINK\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSink)));
+  Sys.EIO.lift (IO.println ("FLOW\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtFlow)));
+  Sys.EIO.lift (IO.println ("GEN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtGen)));
+  Sys.EIO.lift (IO.println ("SAN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSan)));
+  Sys.EIO.lift (IO.println ("MSTORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMStore)));
+  Sys.EIO.lift (IO.println ("MLOAD\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMLoad)));
+  Sys.EIO.lift (IO.println ("MTAINTED\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMTainted)));
+  Sys.EIO.lift (IO.println ("GUARDS\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtGuard)));
+  Sys.EIO.lift (IO.println ("USES\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtUse)));
+  Sys.EIO.lift (IO.println ("WRITES\t" ++ Nat.repr (Scry.writeUseCount st)));
+  Sys.EIO.lift (IO.println ("BEFORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtBefore)));
   match o.mode with
   | "--dump" => Scry.ProverCmd.proDump st
   | "--cut" => do
-    EIO.lift (IO.println ("CUT\t" ++ Scry.showCut claim.guards));
-    EIO.lift (IO.println ("VERDICT\t" ++ Scry.Verdict.show v));
+    Sys.EIO.lift (IO.println ("CUT\t" ++ Scry.showCut claim.guards));
+    Sys.EIO.lift (IO.println ("VERDICT\t" ++ Scry.Verdict.show v));
     match v with
-    | .refuted w => EIO.lift (IO.println ("WITNESS\t" ++ w))
-    | .refused r => EIO.lift (IO.println ("REFUSED\t" ++ r))
-    | .vacuous r => EIO.lift (IO.println ("VACUOUS\t" ++ r))
-    | .scriptFailed e => EIO.lift (IO.println ("SCRIPT_FAILED\t" ++ e))
+    | .refuted w => Sys.EIO.lift (IO.println ("WITNESS\t" ++ w))
+    | .refused r => Sys.EIO.lift (IO.println ("REFUSED\t" ++ r))
+    | .vacuous r => Sys.EIO.lift (IO.println ("VACUOUS\t" ++ r))
+    | .scriptFailed e => Sys.EIO.lift (IO.println ("SCRIPT_FAILED\t" ++ e))
     | .proved c => do
       let inv := Scry.invOfClaim c;
-      EIO.lift (IO.println ("ROWS\t" ++ Nat.repr (List.length inv.tainted)));
-      EIO.lift (IO.println ("INV\t" ++ Scry.showInv inv.tainted));
-      EIO.lift (IO.println ("LOCS\t" ++ Scry.showLocs inv.locations))
+      Sys.EIO.lift (IO.println ("ROWS\t" ++ Nat.repr (List.length inv.tainted)));
+      Sys.EIO.lift (IO.println ("INV\t" ++ Scry.showInv inv.tainted));
+      Sys.EIO.lift (IO.println ("LOCS\t" ++ Scry.showLocs inv.locations))
   | _ => do
-    EIO.lift (IO.println ("VERDICT\t" ++ Scry.Verdict.show v));
+    Sys.EIO.lift (IO.println ("VERDICT\t" ++ Scry.Verdict.show v));
     match v with
     | .proved c => do
       let inv := Scry.invOfClaim c;
-      EIO.lift (IO.println ("ROWS\t" ++ Nat.repr (List.length inv.tainted)));
-      EIO.lift (IO.println ("INV\t" ++ Scry.showInv inv.tainted));
-      EIO.lift (IO.println ("LOCS\t" ++ Scry.showLocs inv.locations))
-    | .refuted w => EIO.lift (IO.println ("WITNESS\t" ++ w))
-    | .refused r => EIO.lift (IO.println ("REFUSED\t" ++ r))
-    | .vacuous r => EIO.lift (IO.println ("VACUOUS\t" ++ r))
-    | .scriptFailed e => EIO.lift (IO.println ("SCRIPT_FAILED\t" ++ e))
+      Sys.EIO.lift (IO.println ("ROWS\t" ++ Nat.repr (List.length inv.tainted)));
+      Sys.EIO.lift (IO.println ("INV\t" ++ Scry.showInv inv.tainted));
+      Sys.EIO.lift (IO.println ("LOCS\t" ++ Scry.showLocs inv.locations))
+    | .refuted w => Sys.EIO.lift (IO.println ("WITNESS\t" ++ w))
+    | .refused r => Sys.EIO.lift (IO.println ("REFUSED\t" ++ r))
+    | .vacuous r => Sys.EIO.lift (IO.println ("VACUOUS\t" ++ r))
+    | .scriptFailed e => Sys.EIO.lift (IO.println ("SCRIPT_FAILED\t" ++ e))
 
 -- ## The command
 
-/-- Try an `EIO` action, keeping its failure as a value (usage/IO is exit 2). -/
-def Scry.ProverCmd.proverAttempt {A : Type} (x : EIO A) : EIO (Except String A) :=
+/-- Try an `Sys.EIO` action, keeping its failure as a value (usage/IO is exit 2). -/
+def Scry.ProverCmd.proverAttempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A) :=
   IO.bind x (fun r => IO.pure (.ok r))
 
-def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) : EIO Nat := do
+def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) : Sys.EIO Nat := do
   packPair ← Scry.ProverCmd.proverAttempt (Scry.ProverCmd.proverLoadPack o.pack);
   match packPair with
   | .error e => do
-    EIO.lift (IO.ePrintln ("scry: " ++ e));
-    EIO.pure 2
+    Sys.EIO.lift (Sys.IO.ePrintln ("scry: " ++ e));
+    Sys.EIO.pure 2
   | .ok (packPath, pack) => do
-    fileOk ← EIO.lift (FS.exists file);
+    fileOk ← Sys.EIO.lift (Sys.FS.exists file);
     match fileOk with
     | .false => do
-      EIO.lift (IO.ePrintln ("scry: source not found: " ++ file));
-      EIO.pure 2
+      Sys.EIO.lift (Sys.IO.ePrintln ("scry: source not found: " ++ file));
+      Sys.EIO.pure 2
     | .true => do
       let spillPath := Scry.ProverCmd.spillOf file;
-      spillOk ← EIO.lift (FS.exists spillPath);
+      spillOk ← Sys.EIO.lift (Sys.FS.exists spillPath);
       match spillOk with
       | .false => do
-        EIO.lift (IO.ePrintln ("scry: no checked-in spill: " ++ spillPath
+        Sys.EIO.lift (Sys.IO.ePrintln ("scry: no checked-in spill: " ++ spillPath
           ++ " (regenerate with scry-cst " ++ file ++ ")"));
-        EIO.pure 3
+        Sys.EIO.pure 3
       | .true => do
-        text ← FS.readFile file;
-        spill ← FS.readFile spillPath;
+        text ← Sys.FS.readFile file;
+        spill ← Sys.FS.readFile spillPath;
         match Scry.ProverCmd.proLowerFile file text spill with
         | .none => do
-          EIO.lift (IO.ePrintln ("scry: could not read the spill " ++ spillPath));
-          EIO.pure 3
+          Sys.EIO.lift (Sys.IO.ePrintln ("scry: could not read the spill " ++ spillPath));
+          Sys.EIO.pure 3
         | .some l => do
           let pr := match o.entry with
             | .true => Scry.analyzeC (Wil.program l.funcs) pack
             | .false => Scry.analyze (Wil.program l.funcs) pack;
           match Scry.findResult pr fn with
           | .none => do
-            EIO.lift (IO.ePrintln ("scry: no function " ++ fn ++ " in " ++ file));
-            EIO.pure 3
+            Sys.EIO.lift (Sys.IO.ePrintln ("scry: no function " ++ fn ++ " in " ++ file));
+            Sys.EIO.pure 3
           | .some r => do
             let wantCut := String.eq o.mode "--cut";
             let wantDump := String.eq o.mode "--dump";
@@ -464,32 +464,32 @@ def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) 
               | "--dump" => 0
               | _ => Scry.ProverCmd.verdictStatus v;
             match o.json with
-            | .true => EIO.lift (IO.println (Json.render (Scry.ProverCmd.proverJson o file fn packPath
+            | .true => Sys.EIO.lift (IO.println (Json.render (Scry.ProverCmd.proverJson o file fn packPath
                 (List.length l.funcs) l.warnings (List.length (Scry.programFindings pr))
                 st0 claim v status)))
             | .false => Scry.ProverCmd.proverHuman o fn claim st0 v;
             match o.sarif with
             | .some out => do
-              w ← Scry.ProverCmd.proverAttempt (FS.writeFile out (String.append
+              w ← Scry.ProverCmd.proverAttempt (Sys.FS.writeFile out (String.append
                 (Json.render (Scry.ProverCmd.proverSarif file fn claim v)) "\n"));
               match w with
               | .error e => do
-                EIO.lift (IO.ePrintln ("scry: " ++ e));
-                EIO.pure 2
+                Sys.EIO.lift (Sys.IO.ePrintln ("scry: " ++ e));
+                Sys.EIO.pure 2
               | .ok _ => do
-                EIO.lift (IO.ePrintln ("wrote SARIF 2.1.0: " ++ out ++ " ("
+                Sys.EIO.lift (Sys.IO.ePrintln ("wrote SARIF 2.1.0: " ++ out ++ " ("
                   ++ Nat.repr (match v with | .proved _ => 0 | _ => 1)
                   ++ " result(s))"));
-                EIO.pure status
-            | .none => EIO.pure status
+                Sys.EIO.pure status
+            | .none => Sys.EIO.pure status
 
-def Scry.ProverCmd.proverMain (args : List String) : EIO Nat :=
+def Scry.ProverCmd.proverMain (args : List String) : Sys.EIO Nat :=
   match Scry.ProverCmd.proverArgsGo Scry.ProverCmd.ProverOpts.empty args with
   | .error e => do
-    EIO.lift (IO.ePrintln ("scry: " ++ e));
-    EIO.pure 2
+    Sys.EIO.lift (Sys.IO.ePrintln ("scry: " ++ e));
+    Sys.EIO.pure 2
   | .ok o => match o.file, o.func with
     | .some f, .some fn => Scry.ProverCmd.proverRun o f fn
     | _, _ => do
-      EIO.lift (IO.ePrintln ("scry: " ++ Scry.ProverCmd.proverUsage));
-      EIO.pure 2
+      Sys.EIO.lift (Sys.IO.ePrintln ("scry: " ++ Scry.ProverCmd.proverUsage));
+      Sys.EIO.pure 2

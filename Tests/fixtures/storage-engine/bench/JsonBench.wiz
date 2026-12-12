@@ -7,7 +7,7 @@ import Json
 # The incumbent side of the findings-store benchmark
 
 `json-bench OP N PATH`: the same operations as `QuireBench.wiz`, using the way scry keeps
-its data today — `Json.render` + one whole-file write, `FS.readFile` + `Json.parse` for
+its data today — `Json.render` + one whole-file write, `Sys.FS.readFile` + `Json.parse` for
 every read, and parse/mutate/render/rewrite for an update.
 
 A record is
@@ -17,7 +17,7 @@ A record is
 The array is written as bytes (one rendered record at a time, comma-separated) rather
 than as one `Json.mkArr`: `Json.Jsons.toList`/the renderer are not tail-recursive, and a
 100k-element list would be a 100k-frame recursion in the baseline. The file is still
-one JSON array written with one `FS.writeBytes`; `read`/`parse` is `lib/Json` unchanged.
+one JSON array written with one `Sys.FS.writeBytes`; `read`/`parse` is `lib/Json` unchanged.
 -/
 
 def i2s (n : Nat) : String := Nat.toString n
@@ -70,11 +70,11 @@ def renderAllBytes (n : Nat) : Bytes :=
   Bytes.append (Bytes.ofUtf8 "[")
     (Bytes.append (appendRecs Bytes.empty n 1) (Bytes.ofUtf8 "]"))
 
-def readJson (path : String) : EIO Json := do
-  text ← FS.readFile path;
+def readJson (path : String) : Sys.EIO Json := do
+  text ← Sys.FS.readFile path;
   match Json.parse text with
-  | .error e => EIO.fail (String.append "json parse: " e)
-  | .ok j => EIO.pure j
+  | .error e => Sys.EIO.fail (String.append "json parse: " e)
+  | .ok j => Sys.EIO.pure j
 
 /-- The record's array, or an empty one for a non-array (a parse of the wrong shape). -/
 def arrayOf : Json → Json.Jsons
@@ -159,55 +159,55 @@ def peakRss : IO Nat := do
     | .some n => n
     | .none => 0)
 
-def report (op : String) (t0 t1 : Duration) (extra : String) : IO Unit := do
+def report (op : String) (t0 t1 : Sys.Duration) (extra : String) : IO Unit := do
   rss ← peakRss;
   IO.println (String.append "BENCH op=" op);
   IO.println (String.append "time_ns " (Nat.toString (Nat.sub t1.ns t0.ns)));
   IO.println (String.append "rss_kb " (Nat.toString rss));
   IO.println extra
 
-def parseN (n : String) : EIO Nat :=
+def parseN (n : String) : Sys.EIO Nat :=
   match String.parseNat n with
-  | .some k => EIO.pure k
-  | .none => EIO.fail "bad N"
+  | .some k => Sys.EIO.pure k
+  | .none => Sys.EIO.fail "bad N"
 
-def parseArg (args : List String) : EIO (String × Nat × String) :=
+def parseArg (args : List String) : Sys.EIO (String × Nat × String) :=
   match args with
   | op :: n :: path :: _ => do
     k ← parseN n;
-    EIO.pure (op, k, path)
-  | _ => EIO.fail "usage: json-bench OP N PATH"
+    Sys.EIO.pure (op, k, path)
+  | _ => Sys.EIO.fail "usage: json-bench OP N PATH"
 
-def runBuild (n : Nat) (path : String) : EIO Unit :=
-  FS.writeBytes path (renderAllBytes n)
+def runBuild (n : Nat) (path : String) : Sys.EIO Unit :=
+  Sys.FS.writeBytes path (renderAllBytes n)
 
-def runReopen (n : Nat) (path : String) : EIO Unit := do
+def runReopen (n : Nat) (path : String) : Sys.EIO Unit := do
   j ← readJson path;
   let c := countJsons (arrayOf j);
-  EIO.lift (IO.println (String.append "count " (Nat.toString c)))
+  Sys.EIO.lift (IO.println (String.append "count " (Nat.toString c)))
 
-def runQuery (n : Nat) (path : String) : EIO Unit := do
+def runQuery (n : Nat) (path : String) : Sys.EIO Unit := do
   j ← readJson path;
   let c := countState "o2" (arrayOf j);
-  EIO.lift (IO.println (String.append "count " (Nat.toString c)))
+  Sys.EIO.lift (IO.println (String.append "count " (Nat.toString c)))
 
-def runUpdate (n : Nat) (path : String) : EIO Unit := do
+def runUpdate (n : Nat) (path : String) : Sys.EIO Unit := do
   j ← readJson path;
-  FS.writeBytes path (renderRewritten (arrayOf j) (Nat.div n 2))
+  Sys.FS.writeBytes path (renderRewritten (arrayOf j) (Nat.div n 2))
 
-def run (op : String) (n : Nat) (path : String) : EIO Unit :=
+def run (op : String) (n : Nat) (path : String) : Sys.EIO Unit :=
   match op with
   | "build" => runBuild n path
   | "batch" => runBuild n path
   | "reopen" => runReopen n path
   | "query" => runQuery n path
   | "update" => runUpdate n path
-  | _ => EIO.fail "unknown op"
+  | _ => Sys.EIO.fail "unknown op"
 
-def main : IO Unit := EIO.toIO (do
-  args ← EIO.lift IO.args;
+def main : IO Unit := Sys.EIO.toIO (do
+  args ← Sys.EIO.lift IO.args;
   p ← parseArg args;
-  t0 ← EIO.lift Clock.monotonic;
+  t0 ← Sys.EIO.lift Sys.Clock.monotonic;
   run p.1 p.2.1 p.2.2;
-  t1 ← EIO.lift Clock.monotonic;
-  EIO.lift (report p.1 t0 t1 (String.append "n " (Nat.toString p.2.1))))
+  t1 ← Sys.EIO.lift Sys.Clock.monotonic;
+  Sys.EIO.lift (report p.1 t0 t1 (String.append "n " (Nat.toString p.2.1))))

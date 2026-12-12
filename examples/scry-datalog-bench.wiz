@@ -89,35 +89,35 @@ def tcDb (n : Nat) : Scry.State Nat :=
 def count (st : Scry.State Nat) (rel : Nat) : Nat :=
   Scry.Db.relSize st.db rel
 
-def ms (d : Duration) : Nat := Nat.div d.ns 1000000
+def ms (d : Sys.Duration) : Nat := Nat.div d.ns 1000000
 
 def runTaint (n : Nat) : IO Unit := do
-  tb0 ← Clock.monotonic;
+  tb0 ← Sys.Clock.monotonic;
   let db := chainDb n;
-  tb1 ← Clock.monotonic;
-  t0 ← Clock.monotonic;
+  tb1 ← Sys.Clock.monotonic;
+  t0 ← Sys.Clock.monotonic;
   let r := Scry.eval benchTaint db;
-  t1 ← Clock.monotonic;
+  t1 ← Sys.Clock.monotonic;
   let tainted := match r with | .some st => count st 4 | .none => 0;
   let alerts := match r with | .some st => count st 5 | .none => 0;
   IO.println (String.append "taint n=" (Nat.repr n));
   IO.println (String.append "tainted=" (Nat.repr tainted));
   IO.println (String.append "alerts=" (Nat.repr alerts));
-  IO.println (String.append "build_ms=" (Nat.repr (ms (Duration.sub tb1 tb0))));
-  IO.println (String.append "eval_ms=" (Nat.repr (ms (Duration.sub t1 t0))))
+  IO.println (String.append "build_ms=" (Nat.repr (ms (Sys.Duration.sub tb1 tb0))));
+  IO.println (String.append "eval_ms=" (Nat.repr (ms (Sys.Duration.sub t1 t0))))
 
 def runTc (n : Nat) : IO Unit := do
-  tb0 ← Clock.monotonic;
+  tb0 ← Sys.Clock.monotonic;
   let db := tcDb n;
-  tb1 ← Clock.monotonic;
-  t0 ← Clock.monotonic;
+  tb1 ← Sys.Clock.monotonic;
+  t0 ← Sys.Clock.monotonic;
   let r := Scry.eval benchTc db;
-  t1 ← Clock.monotonic;
+  t1 ← Sys.Clock.monotonic;
   let reach := match r with | .some st => count st 1 | .none => 0;
   IO.println (String.append "tc n=" (Nat.repr n));
   IO.println (String.append "reach=" (Nat.repr reach));
-  IO.println (String.append "build_ms=" (Nat.repr (ms (Duration.sub tb1 tb0))));
-  IO.println (String.append "eval_ms=" (Nat.repr (ms (Duration.sub t1 t0))))
+  IO.println (String.append "build_ms=" (Nat.repr (ms (Sys.Duration.sub tb1 tb0))));
+  IO.println (String.append "eval_ms=" (Nat.repr (ms (Sys.Duration.sub t1 t0))))
 
 
 def dumpRel (st : Scry.State Nat) (rel : Nat) : List String :=
@@ -157,26 +157,26 @@ partial def naiveLoop (p : Scry.Program Nat) (st : Scry.State Nat) (rounds : Nat
     else naiveLoop p r.st k
 
 def runNaive (which : String) (n : Nat) : IO Unit := do
-  tb0 ← Clock.monotonic;
+  tb0 ← Sys.Clock.monotonic;
   let (db, p) := if String.beq which "tc" then (tcDb n, benchTc) else (chainDb n, benchTaint);
-  tb1 ← Clock.monotonic;
-  t0 ← Clock.monotonic;
+  tb1 ← Sys.Clock.monotonic;
+  t0 ← Sys.Clock.monotonic;
   let st := naiveLoop p db (Nat.add (Nat.mul n 2) 16);
-  t1 ← Clock.monotonic;
+  t1 ← Sys.Clock.monotonic;
   let derived := if String.beq which "tc" then count st 1 else Nat.add (count st 4) (count st 5);
   IO.println (String.append "naive " (String.append which (String.append " n=" (Nat.repr n))));
   IO.println (String.append "derived=" (Nat.repr derived));
-  IO.println (String.append "build_ms=" (Nat.repr (ms (Duration.sub tb1 tb0))));
-  IO.println (String.append "eval_ms=" (Nat.repr (ms (Duration.sub t1 t0))))
+  IO.println (String.append "build_ms=" (Nat.repr (ms (Sys.Duration.sub tb1 tb0))));
+  IO.println (String.append "eval_ms=" (Nat.repr (ms (Sys.Duration.sub t1 t0))))
 
 def runInsert (n : Nat) : IO Unit := do
-  start ← Clock.monotonic;
+  start ← Sys.Clock.monotonic;
   let st := List.foldl (fun (acc : Scry.State Nat) (i : Nat) =>
     (Scry.State.addDerivedTuple acc 0 [] 1 [u i]).1) Scry.State.empty (range n);
-  stop ← Clock.monotonic;
+  stop ← Sys.Clock.monotonic;
   IO.println (String.append "insert n=" (Nat.repr n));
   IO.println (String.append "rows=" (Nat.repr (count st 1)));
-  IO.println (String.append "eval_ms=" (Nat.repr (ms (Duration.sub stop start))))
+  IO.println (String.append "eval_ms=" (Nat.repr (ms (Sys.Duration.sub stop start))))
 
 def parseArg : List String → Nat
   | .cons s _ => match String.parseNat s with

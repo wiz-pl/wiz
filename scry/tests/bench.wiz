@@ -19,11 +19,11 @@ import Scry.BenchCmd
 -- The last check is the regression gate: update `bench/baseline.json` with
 -- `scry bench --update-baseline bench/baseline.json` after reviewing a change.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 def path (kind : Scry.PathKind) (func : String) (point : Nat) : List Scry.PathNode :=
   [Scry.PathNode.mk func point 0 kind]
@@ -42,7 +42,7 @@ def benchFinding (rule : String) (kind : Scry.FindingKind) (valid : Bool) :
 def expectOne (rule : String) : List Scry.BenchExpect :=
   [Scry.BenchExpect.mk rule "main" "system" 0 .none .none]
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   -- metrics: 8 TP, 2 FN, 8 TN, 2 FP; one positive slice and one negative slice
   let c := { Scry.benchEmptyCounts with cases := 20, tp := 8, fn := 2, tn := 8, fp := 2 };
   let m := Scry.benchMetricsOf c;
@@ -123,16 +123,16 @@ def main : IO Unit := EIO.toIO (do
 
   -- the gate fails closed: a deleted/invalid baseline, a non-ok run, and a baseline
   -- case removed from the run all fail with --fail-on-regression, and pass without it.
-  dir ← FS.createTempDir;
+  dir ← Sys.FS.createTempDir;
   let gateBase := { Scry.BenchCmd.benchDefaultOpts with baseline := .some "", noTiming := .true,
     failOnRegression := .true };
 
-  let deletedPath := Path.join dir "deleted-baseline.json";
+  let deletedPath := Sys.Path.join dir "deleted-baseline.json";
   let deletedOpts := { gateBase with baseline := .some deletedPath };
   let deletedNoFlag := { deletedOpts with failOnRegression := .false };
-  baseText ← FS.readFile "bench/baseline.json";
-  FS.writeFile deletedPath baseText;
-  FS.removeFile deletedPath;
+  baseText ← Sys.FS.readFile "bench/baseline.json";
+  Sys.FS.writeFile deletedPath baseText;
+  Sys.FS.removeFile deletedPath;
   deletedBaseline ← Scry.benchLoadBaseline deletedPath run;
   let deletedRun := { run with baseline := deletedBaseline };
   check "gate: a deleted baseline fails with the flag"
@@ -146,10 +146,10 @@ def main : IO Unit := EIO.toIO (do
   check "gate: bootstrap permits an explicit first run"
     (Nat.beq (Scry.benchExitCode { deletedOpts with bootstrap := .true } deletedRun) 0);
 
-  let corruptPath := Path.join dir "corrupt-baseline.json";
+  let corruptPath := Sys.Path.join dir "corrupt-baseline.json";
   let corruptOpts := { gateBase with baseline := .some corruptPath };
   let corruptNoFlag := { corruptOpts with failOnRegression := .false };
-  FS.writeFile corruptPath "{ this is not json\n";
+  Sys.FS.writeFile corruptPath "{ this is not json\n";
   corruptBaseline ← Scry.benchLoadBaseline corruptPath run;
   let corruptRun := { run with baseline := corruptBaseline };
   check "gate: a corrupted baseline is invalid"
@@ -212,4 +212,4 @@ def main : IO Unit := EIO.toIO (do
         addedRun.baseline.changes));
   check "gate: a new case fails with the flag"
     (Nat.beq (Scry.benchExitCode fullOpts addedRun) 1);
-  FS.removeAll dir)
+  Sys.FS.removeAll dir)

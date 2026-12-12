@@ -27,7 +27,7 @@ Metrics are computed per CWE and overall from **cases**, not raw alerts:
   source; a forbidden finding's path is the call itself. The source line and sink line
   are checked when the manifest gives them.
 * certificate coverage: the `checked` fraction of reported findings.
-* runtime is wall clock from `Clock.monotonic`, marked informational. It is **not** a
+* runtime is wall clock from `Sys.Clock.monotonic`, marked informational. It is **not** a
   `perf-run` measurement; the perf agent owns those numbers.
 
 A `safe` case with a blocking lowering boundary (an array, a struct field, a control
@@ -354,7 +354,7 @@ def Scry.benchCaseOfJson (root : String) (j : Json) : Scry.BenchCase :=
   let file := Scry.benchJsonStr j "file";
   let rules : Option String := match Json.get j "rules" with
     | .some x => match Json.asString x with
-      | .some s => .some (Path.join root s)
+      | .some s => .some (Sys.Path.join root s)
       | .none => .none
     | .none => .none;
   Scry.BenchCase.mk
@@ -362,7 +362,7 @@ def Scry.benchCaseOfJson (root : String) (j : Json) : Scry.BenchCase :=
     (Scry.benchJsonStringD j "suite" "S2")
     (Scry.benchJsonStringD j "cwe" "unknown")
     file
-    (Path.join root file)
+    (Sys.Path.join root file)
     (Scry.benchJsonStringD j "expect" "unsafe")
     (List.map Scry.benchExpectOfJson (Scry.benchJsonList j "findings"))
     rules
@@ -372,18 +372,18 @@ def Scry.benchCaseOfJson (root : String) (j : Json) : Scry.BenchCase :=
 
 /-- Load one manifest. `.none` means the manifest is not there (a clean skip);
 `.error` means it was found but malformed. -/
-def Scry.benchLoadCorpus (root : String) : EIO (Option Scry.BenchCorpus) := do
-  let manifest := Path.join root "manifest.json";
-  ok ← EIO.lift (FS.exists manifest);
+def Scry.benchLoadCorpus (root : String) : Sys.EIO (Option Scry.BenchCorpus) := do
+  let manifest := Sys.Path.join root "manifest.json";
+  ok ← Sys.EIO.lift (Sys.FS.exists manifest);
   match ok with
-  | .false => EIO.pure .none
+  | .false => Sys.EIO.pure .none
   | .true => do
-    text ← FS.readFile manifest;
+    text ← Sys.FS.readFile manifest;
     match Json.parse text with
-    | .error e => EIO.fail (manifest ++ ": " ++ e)
+    | .error e => Sys.EIO.fail (manifest ++ ": " ++ e)
     | .ok j => do
       let cases := List.map (Scry.benchCaseOfJson root) (Scry.benchJsonList j "cases");
-      EIO.pure (.some (Scry.BenchCorpus.mk root manifest cases))
+      Sys.EIO.pure (.some (Scry.BenchCorpus.mk root manifest cases))
 
 -- ## Boundary classification
 
@@ -645,22 +645,22 @@ def Scry.benchCaseResult (c : Scry.BenchCase) (outcome : String) (findings expec
 
 /-- Analyse one case. Errors are data (a case can be a parse error or an unsupported
 frontend construct); a missing file is `skipped`, not an analysis failure. -/
-def Scry.benchRunCase (measure : Bool) (c : Scry.BenchCase) : EIO Scry.BenchCaseResult := do
-  fileExists ← EIO.lift (FS.exists c.path);
+def Scry.benchRunCase (measure : Bool) (c : Scry.BenchCase) : Sys.EIO Scry.BenchCaseResult := do
+  fileExists ← Sys.EIO.lift (Sys.FS.exists c.path);
   match fileExists with
-  | .false => EIO.pure (Scry.benchCaseResult c "skipped" 0 (List.length c.findings)
+  | .false => Sys.EIO.pure (Scry.benchCaseResult c "skipped" 0 (List.length c.findings)
       0 0 0 0 0 0 0 0 0 .true 0 0 ("missing file " ++ c.path) c.note)
   | .true => do
-    text ← FS.readFile c.path;
+    text ← Sys.FS.readFile c.path;
     let bytes := String.length text;
-    t0 ← EIO.lift Clock.monotonic;
-    rep ← EIO.lift (Scry.analyzeFile (Scry.benchOptsFor c));
-    t1 ← EIO.lift Clock.monotonic;
+    t0 ← Sys.EIO.lift Sys.Clock.monotonic;
+    rep ← Sys.EIO.lift (Scry.analyzeFile (Scry.benchOptsFor c));
+    t1 ← Sys.EIO.lift Sys.Clock.monotonic;
     let ms := match measure with
-      | .true => Duration.toMillis (Duration.sub t1 t0)
+      | .true => Sys.Duration.toMillis (Sys.Duration.sub t1 t0)
       | .false => 0;
     match rep with
-    | .error e => EIO.pure (Scry.benchCaseResult c "error" 0 (List.length c.findings)
+    | .error e => Sys.EIO.pure (Scry.benchCaseResult c "error" 0 (List.length c.findings)
         0 0 0 0 0 0 0 0 0 .true bytes ms e c.note)
     | .ok r => do
       let actual := Scry.benchFindingsOf r;
@@ -678,46 +678,46 @@ def Scry.benchRunCase (measure : Bool) (c : Scry.BenchCase) : EIO Scry.BenchCase
       let note := match String.eq c.note "" with
         | .true => c.reason
         | .false => c.note;
-      EIO.pure (Scry.benchCaseResult c v.outcome (List.length actual)
+      Sys.EIO.pure (Scry.benchCaseResult c v.outcome (List.length actual)
         (List.length c.findings) v.matched v.extra taint forbidden valid reach checked
         boundary blocking v.unknown bytes ms "" note)
 
 partial def Scry.benchRunCases (measure : Bool) (cs : List Scry.BenchCase) :
-    EIO (List Scry.BenchCaseResult) :=
+    Sys.EIO (List Scry.BenchCaseResult) :=
   match cs with
-  | .nil => EIO.pure .nil
+  | .nil => Sys.EIO.pure .nil
   | .cons c rest => do
     r ← Scry.benchRunCase measure c;
     rs ← Scry.benchRunCases measure rest;
-    EIO.pure (.cons r rs)
+    Sys.EIO.pure (.cons r rs)
 
 partial def Scry.benchRunExtras (measure : Bool) (es : List String) :
-    EIO (List Scry.BenchCaseResult × List String) :=
+    Sys.EIO (List Scry.BenchCaseResult × List String) :=
   match es with
-  | .nil => EIO.pure (.nil, .nil)
+  | .nil => Sys.EIO.pure (.nil, .nil)
   | .cons e rest => do
     ec ← Scry.benchLoadCorpus e;
     match ec with
     | .none => do
       r ← Scry.benchRunExtras measure rest;
-      EIO.pure (r.1, .cons ("no manifest at " ++ Path.join e "manifest.json") r.2)
+      Sys.EIO.pure (r.1, .cons ("no manifest at " ++ Sys.Path.join e "manifest.json") r.2)
     | .some c => do
       rs ← Scry.benchRunCases measure c.cases;
       r ← Scry.benchRunExtras measure rest;
-      EIO.pure (List.append rs r.1, r.2)
+      Sys.EIO.pure (List.append rs r.1, r.2)
 
 /-- Run every case of a corpus (and any `--extra` corpora), optionally measuring wall
 time. A missing corpus/extra is reported as skipped, never as a failure. -/
 def Scry.benchRunAll (measure : Bool) (root : String) (extras : List String) :
-    EIO Scry.BenchRunAll := do
+    Sys.EIO Scry.BenchRunAll := do
   main ← Scry.benchLoadCorpus root;
   match main with
-  | .none => EIO.pure (Scry.BenchRunAll.mk "skipped"
-      ("no manifest at " ++ Path.join root "manifest.json") .nil .nil)
+  | .none => Sys.EIO.pure (Scry.BenchRunAll.mk "skipped"
+      ("no manifest at " ++ Sys.Path.join root "manifest.json") .nil .nil)
   | .some corpus => do
     rs ← Scry.benchRunCases measure corpus.cases;
     ex ← Scry.benchRunExtras measure extras;
-    EIO.pure (Scry.BenchRunAll.mk "ok" "" (List.append rs ex.1) ex.2)
+    Sys.EIO.pure (Scry.BenchRunAll.mk "ok" "" (List.append rs ex.1) ex.2)
 
 -- ## Report JSON
 
@@ -1075,19 +1075,19 @@ def Scry.benchAddedInRun (bcases : List Json) (run : Scry.BenchRun) : List Strin
     | .none => .some r.caseId
     | .some _ => .none) run.cases
 
-def Scry.benchLoadBaseline (path : String) (run : Scry.BenchRun) : EIO Scry.BenchBaseline := do
-  ok ← EIO.lift (FS.exists path);
+def Scry.benchLoadBaseline (path : String) (run : Scry.BenchRun) : Sys.EIO Scry.BenchBaseline := do
+  ok ← Sys.EIO.lift (Sys.FS.exists path);
   match ok with
-  | .false => EIO.pure (Scry.BenchBaseline.mk "absent" path .false .nil .nil .nil)
+  | .false => Sys.EIO.pure (Scry.BenchBaseline.mk "absent" path .false .nil .nil .nil)
   | .true => do
-    text ← FS.readFile path;
+    text ← Sys.FS.readFile path;
     match Json.parse text with
-    | .error e => EIO.pure (Scry.BenchBaseline.mk "invalid" path .false
+    | .error e => Sys.EIO.pure (Scry.BenchBaseline.mk "invalid" path .false
         (.cons (Scry.BenchChange.mk "baseline" path "parse" e "") .nil) .nil .nil)
     | .ok j => do
       let fmt := Scry.benchJsonCaseField j "format";
       match String.eq fmt "scry-bench-baseline" with
-      | .false => EIO.pure (Scry.BenchBaseline.mk "invalid" path .false
+      | .false => Sys.EIO.pure (Scry.BenchBaseline.mk "invalid" path .false
           (.cons (Scry.BenchChange.mk "baseline" path "format" fmt "scry-bench-baseline") .nil)
           .nil .nil)
       | .true => do
@@ -1105,30 +1105,30 @@ def Scry.benchLoadBaseline (path : String) (run : Scry.BenchRun) : EIO Scry.Benc
           | .none => .nil;
         let changes := List.append (List.append (List.concat perCase)
           (List.concat missingBaselineCases)) overall;
-        EIO.pure (Scry.BenchBaseline.mk "compared" path (List.isEmpty changes) changes
+        Sys.EIO.pure (Scry.BenchBaseline.mk "compared" path (List.isEmpty changes) changes
           (Scry.benchMissingFromRun bcases run) (Scry.benchAddedInRun bcases run))
 
-def Scry.benchRun (opts : Scry.BenchOpts) : EIO Scry.BenchRun := do
-  t0 ← EIO.lift Clock.monotonic;
+def Scry.benchRun (opts : Scry.BenchOpts) : Sys.EIO Scry.BenchRun := do
+  t0 ← Sys.EIO.lift Sys.Clock.monotonic;
   res ← Scry.benchRunAll (Bool.not opts.noTiming) opts.corpus opts.extras;
-  t1 ← EIO.lift Clock.monotonic;
+  t1 ← Sys.EIO.lift Sys.Clock.monotonic;
   let totalMs := match opts.noTiming with
     | .true => 0
-    | .false => Duration.toMillis (Duration.sub t1 t0);
+    | .false => Sys.Duration.toMillis (Sys.Duration.sub t1 t0);
   let summary := Scry.benchSummaryOf res.cases;
   dyn ← match opts.dynamic with
-    | .true => do d ← Scry.dynBenchRun "bench/dynamic" opts.cc opts.coverage; EIO.pure (.some d)
-    | .false => EIO.pure (.none : Option Scry.DynBenchRun);
+    | .true => do d ← Scry.dynBenchRun "bench/dynamic" opts.cc opts.coverage; Sys.EIO.pure (.some d)
+    | .false => Sys.EIO.pure (.none : Option Scry.DynBenchRun);
   let blank := Scry.BenchRun.mk res.status res.reason opts.corpus
-    (Path.join opts.corpus "manifest.json") (Bool.not opts.noTiming) totalMs res.cases
+    (Sys.Path.join opts.corpus "manifest.json") (Bool.not opts.noTiming) totalMs res.cases
     summary (Scry.BenchBaseline.mk "absent" "" .false .nil .nil .nil) dyn res.skipped;
   match opts.baseline with
-  | .none => EIO.pure blank
+  | .none => Sys.EIO.pure blank
   | .some b => match String.eq res.status "ok" with
-    | .false => EIO.pure blank
+    | .false => Sys.EIO.pure blank
     | .true => do
       br ← Scry.benchLoadBaseline b blank;
-      EIO.pure { blank with baseline := br }
+      Sys.EIO.pure { blank with baseline := br }
 
 def Scry.benchJoinIds (ids : List String) : String := String.intercalate ", " ids
 

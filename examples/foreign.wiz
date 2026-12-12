@@ -10,8 +10,8 @@ def fill : Nat → Bytes → Bytes
   | .succ n, b => Bytes.push (fill n b) (65 + n)
 def main : IO Unit := do
   -- the temporary directory, so the program runs on any machine (and in CI)
-  root ← FS.tempRoot;
-  let path := Path.join root "wiz-ffi-example.txt";
+  root ← Sys.FS.tempRoot;
+  let path := Sys.Path.join root "wiz-ffi-example.txt";
   f ← fopen path "w";
   n ← fputs "written by wiz, closed by a finalizer\n" f;
   -- the finalizer closes the handle; flush so the read below sees the text
@@ -20,5 +20,5 @@ def main : IO Unit := do
   IO.print s;
   IO.println (Bytes.toString (fill 5 Bytes.empty));
   IO.println (Nat.toString (Bytes.size (Bytes.ofString "λx")));
-  r ← FS.removeFile path;
+  r ← Sys.FS.removeFile path;
   IO.pure ()

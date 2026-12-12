@@ -16,11 +16,11 @@ wiz run -I scry/src -I scry/gen Tests/fixtures/storage-engine/QuireFindingsTest.
 ```
 -/
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 def rowsOf : List Scry.QuireFindings.FindingsIndexRow :=
   [ Scry.QuireFindings.FindingsIndexRow.make "rule/a" 0 "io.c" 12 "run" "message one"
@@ -31,8 +31,8 @@ def sameKeys (a b : List Scry.QuireFindings.FindingKey) : Bool :=
   Bool.and (Nat.beq (List.length a) (List.length b))
     (UIntN.beq (Scry.QuireFindings.fiPrint a) (Scry.QuireFindings.fiPrint b))
 
-def main : IO Unit := EIO.toIO (do
-  tmp ← FS.createTempDir;
+def main : IO Unit := Sys.EIO.toIO (do
+  tmp ← Sys.FS.createTempDir;
   let id := "probe";
   let json : Scry.CacheOpts := Scry.CacheOpts.mk .true tmp .json;
   let quire : Scry.CacheOpts := Scry.CacheOpts.mk .true tmp .quire;
@@ -64,14 +64,14 @@ def main : IO Unit := EIO.toIO (do
   jd ← Scry.cacheFindings json "dup" dup;
   check "duplicate ids collapse" (Nat.beq jd.rows 3);
   let qpath := Scry.findingsCachePath quire id;
-  FS.writeFile qpath "not a quire image\n";
+  Sys.FS.writeFile qpath "not a quire image\n";
   q3 ← Scry.cacheFindings quire id rowsOf;
   check "corrupt quire is a miss" (String.eq q3.reason "corrupt");
   q4 ← Scry.cacheFindings quire id rowsOf;
   check "hit after repair" (String.eq q4.reason "hit");
-  qb ← FS.readBytes qpath;
-  FS.writeBytes qpath (Bytes.slice qb 0 100);
+  qb ← Sys.FS.readBytes qpath;
+  Sys.FS.writeBytes qpath (Bytes.slice qb 0 100);
   q5 ← Scry.cacheFindings quire id rowsOf;
   check "truncated quire is a miss" (String.eq q5.reason "corrupt");
-  FS.removeAll tmp;
-  EIO.lift (IO.println "quire-findings: all checks passed"))
+  Sys.FS.removeAll tmp;
+  Sys.EIO.lift (IO.println "quire-findings: all checks passed"))

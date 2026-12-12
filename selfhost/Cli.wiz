@@ -174,7 +174,7 @@ def nowMs : IO Nat := IO.bind (cClockNs 1) (fun ns => IO.pure (Nat.div ns 100000
 def phase (on : Bool) (name : String) (t0 : Nat) : IO Unit := match on with
   | .false => IO.pure ()
   | .true => IO.bind nowMs (fun t1 =>
-    IO.ePrintln (String.append "wiz-time " (String.append name
+    Sys.IO.ePrintln (String.append "wiz-time " (String.append name
       (String.append " " (Nat.toString (Nat.sub t1 t0))))))
 
 -- the default cache directory: `$HOME/.cache/wiz` (the Lean-hosted toolchain's), or
@@ -676,7 +676,7 @@ def emitDiag (o : Opts) (d : Diag) : IO Unit := match d with
     | .infoEval => IO.println (diagLine d)
     -- (`check` prints a warning, on standard output, as the Lean-hosted `wiz` does)
     | .warning => IO.println (diagLine d)
-    | .error => IO.ePrintln (diagLine d)
+    | .error => Sys.IO.ePrintln (diagLine d)
 
 def emitDiags (o : Opts) : List Diag → IO Unit
   | .nil => IO.pure ()
@@ -686,7 +686,7 @@ def emitDiags (o : Opts) : List Diag → IO Unit
 -- there: `Main.elabFile`)
 def emitErrorOnly (d : Diag) : IO Unit := match d with
   | .mk sev _ _ _ _ _ => match sev with
-    | .error => IO.ePrintln (diagLine d)
+    | .error => Sys.IO.ePrintln (diagLine d)
     | _ => IO.pure ()
 
 def emitErrors : List Diag → IO Unit
@@ -695,7 +695,7 @@ def emitErrors : List Diag → IO Unit
 
 def ePrintAll : List String → IO Unit
   | .nil => IO.pure ()
-  | .cons s ss => IO.bind (IO.ePrintln s) (fun u => ePrintAll ss)
+  | .cons s ss => IO.bind (Sys.IO.ePrintln s) (fun u => ePrintAll ss)
 
 -- ------------------------------------------------------------------------------------
 -- Directories
@@ -1032,14 +1032,14 @@ def cacheWriteIf (o : Opts) (use : Bool) (key ext : String) (status : Nat) (payl
 def cacheHitMsg (o : Opts) (key : String) (dir : String) (ro : Bool) : IO Unit :=
   if o.verbose then
     match ro with
-    | .true => IO.ePrintln (String.append "cache hit: " (String.append key
+    | .true => Sys.IO.ePrintln (String.append "cache hit: " (String.append key
         (String.append " (read-only " (String.append dir ")"))))
-    | .false => IO.ePrintln (String.append "cache hit: " key)
+    | .false => Sys.IO.ePrintln (String.append "cache hit: " key)
   else IO.pure ()
 
 def cacheMissMsg (o : Opts) (use : Bool) (key : String) : IO Unit := match use with
-  | .true => if o.verbose then IO.ePrintln (String.append "cache miss: " key) else IO.pure ()
-  | .false => if o.verbose then IO.ePrintln "cache miss: no-cache" else IO.pure ()
+  | .true => if o.verbose then Sys.IO.ePrintln (String.append "cache miss: " key) else IO.pure ()
+  | .false => if o.verbose then Sys.IO.ePrintln "cache miss: no-cache" else IO.pure ()
 
 -- ------------------------------------------------------------------------------------
 -- Pruning (`--cache-prune DAYS`)
@@ -1182,7 +1182,7 @@ def pruneMaybe (o : Opts) : IO Unit := match o.prune with
   | .some days => match o.cache with
     | .none => IO.pure ()
     | .some dir => IO.bind (pruneCache dir days) (fun c =>
-        IO.ePrintln (pruneRender c days dir))
+        Sys.IO.ePrintln (pruneRender c days dir))
 
 -- ------------------------------------------------------------------------------------
 -- The command line
@@ -1463,9 +1463,9 @@ def versionText : String := String.append "wiz-selfhost " wizVersion
 
 -- the Lean-hosted `wiz`'s usage errors: the message, then the usage, exit 2
 def usageError (msg : String) : IO Unit := do
-  IO.ePrintln msg;
-  IO.ePrintln usageText;
-  Process.exit 2
+  Sys.IO.ePrintln msg;
+  Sys.IO.ePrintln usageText;
+  Sys.Process.exit 2
 
 -- ------------------------------------------------------------------------------------
 -- check
@@ -1617,9 +1617,9 @@ def checkGraphRaw (o : Opts) (g : Graph) (tab : List ModSrc) (p : CachePlan) : I
     emitDiags o ds;
     match Nat.beq st 0 with
     | .true => IO.pure ()
-    | .false => Process.exit 1
+    | .false => Sys.Process.exit 1
   | .none => do
-    if o.verbose then IO.ePrintln (String.append "cache miss: " key) else IO.pure ();
+    if o.verbose then Sys.IO.ePrintln (String.append "cache miss: " key) else IO.pure ();
     let p := runGraph o.trustNative o.trustSmt g;
     let lines := linesOf p.run;
     let ds := diagsOf p.tab lines;
@@ -1628,7 +1628,7 @@ def checkGraphRaw (o : Opts) (g : Graph) (tab : List ModSrc) (p : CachePlan) : I
     emitDiags o ds;
     match Nat.beq st 0 with
     | .true => IO.pure ()
-    | .false => Process.exit 1
+    | .false => Sys.Process.exit 1
 
 def checkGraph (o : Opts) (g : Graph) : IO Unit := match g with
   -- `--plain` bypasses the cache: its payload is the *diagnostics* text, so a plain run
@@ -1648,7 +1648,7 @@ def checkGraph (o : Opts) (g : Graph) : IO Unit := match g with
         emitDiags o ds;
         match Nat.beq st 0 with
         | .true => IO.pure ()
-        | .false => Process.exit 1
+        | .false => Sys.Process.exit 1
     | .true => do
       plan ← planOf o g;
       match CachePlan.simple plan with
@@ -1666,9 +1666,9 @@ def checkGraph (o : Opts) (g : Graph) : IO Unit := match g with
           emitDiags o ds;
           match Nat.beq st 0 with
           | .true => IO.pure ()
-          | .false => Process.exit 1
+          | .false => Sys.Process.exit 1
         | .none => do
-          if o.verbose then IO.ePrintln (String.append "cache miss: " key) else IO.pure ();
+          if o.verbose then Sys.IO.ePrintln (String.append "cache miss: " key) else IO.pure ();
           let p := runGraph o.trustNative o.trustSmt g;
           let lines := linesOf p.run;
           let ds := diagsOf p.tab lines;
@@ -1677,11 +1677,11 @@ def checkGraph (o : Opts) (g : Graph) : IO Unit := match g with
           emitDiags o ds;
           match Nat.beq st 0 with
           | .true => IO.pure ()
-          | .false => Process.exit 1
+          | .false => Sys.Process.exit 1
 
 def missingFile (file : String) : IO Unit := do
-  IO.ePrintln (diagLine (Diag.mk .error file 1 1 "no such file" ""));
-  Process.exit 1
+  Sys.IO.ePrintln (diagLine (Diag.mk .error file 1 1 "no such file" ""));
+  Sys.Process.exit 1
 
 def checkCmd (o : Opts) (file : String) : IO Unit := do
   gopt ← loadGraph o.roots file;
@@ -1698,7 +1698,7 @@ def checkCmd (o : Opts) (file : String) : IO Unit := do
 partial def printRefused (file : String) : List String → IO Unit
   | .nil => IO.pure ()
   | .cons m rest => do
-    IO.ePrintln (String.append (String.append file ":") m);
+    Sys.IO.ePrintln (String.append (String.append file ":") m);
     printRefused file rest
 
 /-- `fmt FILE [--check] [--width N] [--explain]`: format the file above `Elab.HostM`
@@ -1725,22 +1725,22 @@ def fmtFile (o : Opts) (file : String) (check : Bool) (width : Nat) (explain : B
         input (columns input) 0 (Run.gs run) "" .nil;
       match r.error with
       | .some e => do
-        IO.ePrintln (String.append (String.append file ":") e);
-        IO.ePrintln (String.append "wiz fmt: " (String.append file ": not formatted (the file did not parse)"));
-        Process.exit 2
+        Sys.IO.ePrintln (String.append (String.append file ":") e);
+        Sys.IO.ePrintln (String.append "wiz fmt: " (String.append file ": not formatted (the file did not parse)"));
+        Sys.Process.exit 2
       | .none => do
         printRefused file r.refused;
         match check with
         | .true => match strEq r.text text with
           | .true => IO.pure ()
           | .false => do
-            IO.ePrintln (String.append "wiz fmt: " (String.append file ": not formatted"));
-            Process.exit 1
+            Sys.IO.ePrintln (String.append "wiz fmt: " (String.append file ": not formatted"));
+            Sys.Process.exit 1
         | .false => do
           IO.print r.text;
           match r.refused with
           | .nil => IO.pure ()
-          | .cons _ _ => Process.exit 1
+          | .cons _ _ => Sys.Process.exit 1
 
 -- ------------------------------------------------------------------------------------
 -- build: the C, to OUT
@@ -1828,20 +1828,20 @@ def targetFlagRefusal (t : String) : List String → Option String
 def legacyRefuse (args : List String) : IO Unit := match targetOf args with
   | .none => IO.pure ()
   | .some t => match targetFlagRefusal t args with
-    | .some m => do IO.ePrintln m; Process.exit 1
+    | .some m => do Sys.IO.ePrintln m; Sys.Process.exit 1
     | .none => match Bool.or (strEq t "c") (Bool.or (strEq t "js") (strEq t "llvm")) with
       | .true => IO.pure ()
       | .false => do
-        IO.ePrintln (match targetKnown t with
+        Sys.IO.ePrintln (match targetKnown t with
           | .true => "error: unsupported target " +++ t +++ ": this toolchain emits C, a JavaScript module (js) and an LLVM module (llvm)"
           | .false => "error: unknown target " +++ t +++ " (choose c, js or llvm)");
-        Process.exit 1
+        Sys.Process.exit 1
 
 -- (`--target js` is the one-shot mode's module; `build`/`run` write and compile C)
 def refuseJsTarget (o : Opts) : IO Unit := match strEq (targetName o) "js" with
   | .true => do
-    IO.ePrintln "error: unsupported target js in `build`/`run`: they write and compile C; the JavaScript module is the one-shot mode's (`wiz --target js`, with input.wiz in the working directory)";
-    Process.exit 1
+    Sys.IO.ePrintln "error: unsupported target js in `build`/`run`: they write and compile C; the JavaScript module is the one-shot mode's (`wiz --target js`, with input.wiz in the working directory)";
+    Sys.Process.exit 1
   | .false => IO.pure ()
 
 -- (C7) The backend's text: `--rc-ir` is the C printer over the IR (RC only, the
@@ -1867,11 +1867,11 @@ def llvmOf (o : Opts) (p : Prepared) : IO (Option String) := do
   | .true => IO.bind (emitErrors ds) (fun u => noneIO)
   | .false => match o.backend with
     | .cons b _ => do
-      IO.ePrintln (String.append "error: the LLVM backend's first slice has no backend flag (C5): " b);
+      Sys.IO.ePrintln (String.append "error: the LLVM backend's first slice has no backend flag (C5): " b);
       noneIO
     | .nil => match genLLVM (Run.gs p.run) with
       | .ok text => someIO text
-      | .err m => do IO.ePrintln (String.append "error: " m); noneIO
+      | .err m => do Sys.IO.ePrintln (String.append "error: " m); noneIO
 
 def cOf (o : Opts) (p : Prepared) : IO (Option String) := match targetIsLLVM o with
   | .true => llvmOf o p
@@ -1888,7 +1888,7 @@ def writeOut (out text : String) : IO Unit := do
   ok ← writeFile out text;
   match ok with
   | .true => IO.pure ()
-  | .false => do IO.ePrintln (String.append "error: cannot write " out); Process.exit 1
+  | .false => do Sys.IO.ePrintln (String.append "error: cannot write " out); Sys.Process.exit 1
 
 -- ------------------------------------------------------------------------------------
 -- build --lib: the C (beside OUT), the header `OUT.h` and the object OUT
@@ -1914,7 +1914,7 @@ def libOf (o : Opts) (p : Prepared) : IO (Option LibText) := do
   match hasError ds with
   | .true => IO.bind (emitErrors ds) (fun u => noneLib)
   | .false => match hasExport ffi with
-    | .false => IO.bind (IO.ePrintln "a library must export something (`export \"name\" f`)") (fun u => noneLib)
+    | .false => IO.bind (Sys.IO.ePrintln "a library must export something (`export \"name\" f`)") (fun u => noneLib)
     | .true => IO.bind (missingLinks (List.reverseOf ffi .nil)) (fun missing => match missing with
       | .cons _ _ => IO.bind (ePrintAll missing) (fun u => noneLib)
       | .nil => someLib (LibText.mk (cText o p lines) (headerTextOf p)))
@@ -2005,19 +2005,19 @@ def writeLib (o : Opts) (out : String) (l : LibText) : IO Unit := do
   let hFile := withExtension out "h";
   okC ← writeFile cFile l.c;
   match okC with
-  | .false => do IO.ePrintln (String.append "error: cannot write " cFile); Process.exit 1
+  | .false => do Sys.IO.ePrintln (String.append "error: cannot write " cFile); Sys.Process.exit 1
   | .true => do
     okH ← writeFile hFile l.h;
     match okH with
-    | .false => do IO.ePrintln (String.append "error: cannot write " hFile); Process.exit 1
+    | .false => do Sys.IO.ePrintln (String.append "error: cannot write " hFile); Sys.Process.exit 1
     | .true => do
       st ← cSystem (objectCommand o cFile out);
       match Nat.beq (exitCodeOf st) 0 with
       | .true => IO.pure ()
       | .false => do
-        IO.ePrintln (String.append "error: the C compiler failed (the C is " (String.append cFile "):"));
-        IO.ePrintln (objectCommand o cFile out);
-        Process.exit 1
+        Sys.IO.ePrintln (String.append "error: the C compiler failed (the C is " (String.append cFile "):"));
+        Sys.IO.ePrintln (objectCommand o cFile out);
+        Sys.Process.exit 1
 
 -- (`--lib` builds the object and the header; `--header` alone is the header text, the
 -- driver's one-shot mode, so the two together stay the header only)
@@ -2037,7 +2037,7 @@ def buildMiss (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) (o
   c ← cOf o p;
   phase on "backend" t0;
   match c with
-  | .none => Process.exit 1
+  | .none => Sys.Process.exit 1
   | .some ctext => do
     t1 ← nowMs;
     if useCache then writeModuleEntries o plan p.flat else IO.pure ();
@@ -2074,7 +2074,7 @@ def buildLibMiss (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String)
     (p : Prepared) : IO Unit := do
   l ← libOf o p;
   match l with
-  | .none => Process.exit 1
+  | .none => Sys.Process.exit 1
   | .some lt => do
     if useCache then writeModuleEntries o plan p.flat else IO.pure ();
     cacheWriteIf o useCache cKey cExt 0 lt.c;
@@ -2113,8 +2113,8 @@ def buildCmd (o : Opts) (file : String) : IO Unit := do
     ensureDir (modDirOf out);
     match Bool.and (targetIsLLVM o) (libMode o) with
     | .true => do
-      IO.ePrintln "error: the LLVM backend's first slice has no --lib (C5): it emits one textual module";
-      Process.exit 1
+      Sys.IO.ePrintln "error: the LLVM backend's first slice has no --lib (C5): it emits one textual module";
+      Sys.Process.exit 1
     | .false => do
       gopt ← loadGraph o.roots file;
       match gopt with
@@ -2139,9 +2139,9 @@ def programCommand (prog : String) (extra : List String) : String :=
 -- reports it) says so, so a SIGSEGV is visible as one instead of "exited with code 0"
 def reportProgramStatus (st : UInt64) : IO Unit :=
   match Nat.beq (waitSignal st) 0 with
-  | .true => IO.ePrintln (String.append "error: the program exited with code "
+  | .true => Sys.IO.ePrintln (String.append "error: the program exited with code "
       (Nat.toString (exitCodeOf st)))
-  | .false => IO.ePrintln (String.append "error: the program was killed by signal "
+  | .false => Sys.IO.ePrintln (String.append "error: the program was killed by signal "
       (Nat.toString (waitSignal st)))
 
 def compileAndRun (o : Opts) (key : String) (ctext : String) (extra : List String) : IO Unit := do
@@ -2150,7 +2150,7 @@ def compileAndRun (o : Opts) (key : String) (ctext : String) (extra : List Strin
   let src := String.append dir "/main.c";
   ok ← writeFile src ctext;
   match ok with
-  | .false => do IO.ePrintln (String.append "error: cannot write " src); Process.exit 1
+  | .false => do Sys.IO.ePrintln (String.append "error: cannot write " src); Sys.Process.exit 1
   | .true => do
     match o.out with
     | .some p => do kept ← writeFile p ctext; IO.pure ()
@@ -2160,16 +2160,16 @@ def compileAndRun (o : Opts) (key : String) (ctext : String) (extra : List Strin
     st ← cSystem cmd;
     match Nat.beq (exitCodeOf st) 0 with
     | .false => do
-      IO.ePrintln (String.append "error: the C compiler failed (the C is " (String.append src "):"));
-      IO.ePrintln cmd;
-      Process.exit 1
+      Sys.IO.ePrintln (String.append "error: the C compiler failed (the C is " (String.append src "):"));
+      Sys.IO.ePrintln cmd;
+      Sys.Process.exit 1
     | .true => do
       st2 ← cSystem (programCommand prog extra);
       match Nat.beq (exitCodeOf st2) 0 with
       | .true => IO.pure ()
       | .false => do
         reportProgramStatus st2;
-        Process.exit 1
+        Sys.Process.exit 1
 
 -- (C5) Compile the slice's LLVM text with `llc` and `cc` and run it. The module calls
 -- `printf` itself, so there is no runtime object to link (yet: the host links its own
@@ -2180,7 +2180,7 @@ def compileAndRunLLVM (o : Opts) (key : String) (lltext : String) (extra : List 
   let src := String.append dir "/main.ll";
   ok ← writeFile src lltext;
   match ok with
-  | .false => do IO.ePrintln (String.append "error: cannot write " src); Process.exit 1
+  | .false => do Sys.IO.ePrintln (String.append "error: cannot write " src); Sys.Process.exit 1
   | .true => do
     match o.out with
     | .some p => do kept ← writeFile p lltext; IO.pure ()
@@ -2192,9 +2192,9 @@ def compileAndRunLLVM (o : Opts) (key : String) (lltext : String) (extra : List 
     st ← cSystem llcCmd;
     match Nat.beq (exitCodeOf st) 0 with
     | .false => do
-      IO.ePrintln (String.append "error: llc failed (the IR is " (String.append src "):"));
-      IO.ePrintln llcCmd;
-      Process.exit 1
+      Sys.IO.ePrintln (String.append "error: llc failed (the IR is " (String.append src "):"));
+      Sys.IO.ePrintln llcCmd;
+      Sys.Process.exit 1
     | .true => do
       let ccCmd := String.append (shellQuote o.cc) (String.append " -O2 -w -o "
         (String.append (shellQuote prog) (String.append " " (String.append (shellQuote obj)
@@ -2202,16 +2202,16 @@ def compileAndRunLLVM (o : Opts) (key : String) (lltext : String) (extra : List 
       st2 ← cSystem ccCmd;
       match Nat.beq (exitCodeOf st2) 0 with
       | .false => do
-        IO.ePrintln (String.append "error: the C compiler failed to link " (String.append obj ":"));
-        IO.ePrintln ccCmd;
-        Process.exit 1
+        Sys.IO.ePrintln (String.append "error: the C compiler failed to link " (String.append obj ":"));
+        Sys.IO.ePrintln ccCmd;
+        Sys.Process.exit 1
       | .true => do
         st3 ← cSystem (programCommand prog extra);
         match Nat.beq (exitCodeOf st3) 0 with
         | .true => IO.pure ()
         | .false => do
           reportProgramStatus st3;
-          Process.exit 1
+          Sys.Process.exit 1
 
 -- the kept text, compiled and run by the selected backend
 def runText (o : Opts) (key : String) (text : String) (extra : List String) : IO Unit :=
@@ -2233,18 +2233,18 @@ def runPrepared (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) 
     let st := statusOf ds;
     if useCache then writeModuleEntries o plan p.flat else IO.pure ();
     match Nat.beq st 0 with
-    | .false => do emitErrors ds; Process.exit 1
+    | .false => do emitErrors ds; Sys.Process.exit 1
     | .true => do
       match targetIsLLVM o with
       | .true => match genLLVM (Run.gs p.run) with
-        | .err m => do IO.ePrintln (String.append "error: " m); Process.exit 1
+        | .err m => do Sys.IO.ePrintln (String.append "error: " m); Sys.Process.exit 1
         | .ok text => do
           cacheWriteIf o useCache cKey cExt 0 text;
           runText o cKey text extra
       | .false => do
         missing ← missingLinks (List.reverseOf (Globals.ffi (Run.gs p.run)) .nil);
         match missing with
-        | .cons _ _ => do ePrintAll missing; Process.exit 1
+        | .cons _ _ => do ePrintAll missing; Sys.Process.exit 1
         | .nil => do
           let ctext := String.append (commentsOf (mapL (fun l => stripAt l) lines))
             (docsText (backendText o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)));
@@ -2305,7 +2305,7 @@ def legacyFinish (args : List String) (text : String) (lines : List String) (gs 
     | .none => printDocs (backendText args text gs)
   | .cons e es => do
     ePrintAll (.cons e es);
-    Process.exit 1
+    Sys.Process.exit 1
 
 def legacyCmd (args : List String) : IO Unit := do
   text ← IO.readFile "input.wiz";
@@ -3516,12 +3516,12 @@ flags (they are not `Opts`: the other commands refuse them). -/
 def fmtCmd (args : List String) : IO Unit := do
   cache ← defaultCache;
   match fmtArgsGo args .nil .false 100 .false with
-  | .err msg => do IO.ePrintln msg; Process.exit 2
+  | .err msg => do Sys.IO.ePrintln msg; Sys.Process.exit 2
   | .ok rest check width explain =>
     match parseOpts rest { optsDefault with cache := .some cache } with
     | .version => IO.println versionText
     | .help => IO.println usageText
-    | .fail msg => do IO.ePrintln msg; Process.exit 1
+    | .fail msg => do Sys.IO.ePrintln msg; Sys.Process.exit 1
     | .err msg => match strEq msg "no FILE" with
       | .true => usageError "unknown command: fmt"
       | .false => usageError msg
@@ -3544,7 +3544,7 @@ def parseThen (k : Kind) (args : List String) : IO Unit := do
     | .version => IO.println versionText
     | .help => IO.println usageText
     -- (the host's `takeTarget`/`--cache-verify` mode errors print the message alone, exit 1)
-    | .fail msg => do IO.ePrintln msg; Process.exit 1
+    | .fail msg => do Sys.IO.ePrintln msg; Sys.Process.exit 1
     -- (the Lean-hosted `wiz` answers a command without its FILE or with extra arguments
     -- with `unknown command: …`; its flags are positional, and it has no `-o` for check)
     | .err msg => match strEq msg "no FILE" with
@@ -3654,7 +3654,7 @@ def dispatch : List String → IO Unit
                   | .true => legacyCmd lead
                   | .false => IO.println usageText)
             | .false => usageError msg
-          | .fail msg => do IO.ePrintln msg; Process.exit 1
+          | .fail msg => do Sys.IO.ePrintln msg; Sys.Process.exit 1
           | .ok _ _ _ => IO.println usageText
           | .version => IO.println versionText
           | .help => IO.println usageText

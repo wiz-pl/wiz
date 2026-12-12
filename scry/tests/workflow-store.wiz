@@ -12,22 +12,22 @@ import Scry.WorkflowCmd
 -- the body/row split, export, triage through the Quire store, repair-on-open and the
 -- refusal paths. The full pipeline is workflow-e2e.wiz; this test is the store contract.
 
-def check (label : String) (ok : Bool) : EIO Unit := do
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit := do
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
-/-- An `EIO` action's result as a value, so the test can assert that it failed. -/
-def attempt {A : Type} (x : EIO A) : EIO (Except String A) :=
+/-- An `Sys.EIO` action's result as a value, so the test can assert that it failed. -/
+def attempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A) :=
   IO.bind x (fun r => IO.pure (.ok r))
 
-def loadStore (db : String) : EIO Scry.WfStore := do
+def loadStore (db : String) : Sys.EIO Scry.WfStore := do
   l ← Scry.wfLoadDb db;
-  EIO.pure l.store
+  Sys.EIO.pure l.store
 
-def bodyOf (db id : String) : EIO (Option Json) :=
-  Scry.wfReadJsonOpt (Path.join (Scry.wfParentDir db) (Path.join id "finding.json"))
+def bodyOf (db id : String) : Sys.EIO (Option Json) :=
+  Scry.wfReadJsonOpt (Sys.Path.join (Scry.wfParentDir db) (Sys.Path.join id "finding.json"))
 
 def lastState (j : Json) : String :=
   match List.reverse (Json.getList j "history") with
@@ -41,14 +41,14 @@ def mkRecord (art id : String) (state : Scry.WfState) (at : Nat)
     (Json.mkObj [("rule", Json.mkStr "command-injection")]) art
     .none .none .none .none .none at at
 
-def run : EIO Unit := do
-  dir ← FS.createTempDir;
-  let json := Path.join dir "findings.json";
-  let quire := Path.join dir "findings.quire";
+def run : Sys.EIO Unit := do
+  dir ← Sys.FS.createTempDir;
+  let json := Sys.Path.join dir "findings.json";
+  let quire := Sys.Path.join dir "findings.quire";
   let idA := "f_0000000000000011";
   let idB := "f_ffffffffffffff22";
-  let artA := Path.join dir idA;
-  let artB := Path.join dir idB;
+  let artA := Sys.Path.join dir idA;
+  let artB := Sys.Path.join dir idB;
   stepd ← Scry.wfEnsureDir artA;
   stepd2 ← Scry.wfEnsureDir artB;
   let recA := mkRecord artA idA .new 100 [Scry.WfHistory.mk .new 100 "tester" "first"];
@@ -58,7 +58,7 @@ def run : EIO Unit := do
   -- A JSON store in the shape the legacy commands wrote (bodies included).
   stepw1 ← Scry.wfWriteBundle recA;
   stepw2 ← Scry.wfWriteBundle recB;
-  FS.writeFile json (Scry.wfStoreText (Scry.WfStore.mk [recA, recB]));
+  Sys.FS.writeFile json (Scry.wfStoreText (Scry.WfStore.mk [recA, recB]));
 
   -- 1. migrate: one batch commit, bodies next to the store.
   nMig ← Scry.findingsCmd ["migrate", "--from", json, "--db", quire];
@@ -99,7 +99,7 @@ def run : EIO Unit := do
   jA2 ← bodyOf quire idA;
   check "triage: the body carries the new state" (String.eq (lastState (match jA2 with
     | .some j => j | .none => Json.mkNull)) "confirmed");
-  legacy ← FS.readFile json;
+  legacy ← Sys.FS.readFile json;
   match Scry.wfStoreOfText legacy with
   | .error _ => check "triage: the JSON export is not the store" .false
   | .ok stJ => check "triage: the JSON store is untouched (still new)"
@@ -108,10 +108,10 @@ def run : EIO Unit := do
         | .none => .false);
 
   -- 3. export: the Quire store renders as scry-workflow-store/1.
-  let out := Path.join dir "export.json";
+  let out := Sys.Path.join dir "export.json";
   nExp ← Scry.findingsCmd ["export", "--format=findings-json", "--db", quire,
     "--out", out];
-  text ← FS.readFile out;
+  text ← Sys.FS.readFile out;
   match Scry.wfStoreOfText text with
   | .error e => check (String.append "export: parses: " e) .false
   | .ok stX => do
@@ -136,7 +136,7 @@ def run : EIO Unit := do
       | .none => .false);
 
   -- 5. a row without a body is an error, not an empty finding.
-  FS.removeAll artB;
+  Sys.FS.removeAll artB;
   missing ← attempt (loadStore quire);
   check "missing body: the load is refused"
     (match missing with | .error _ => .true | .ok _ => .false);
@@ -145,7 +145,7 @@ def run : EIO Unit := do
       | .error e => String.contains e idB
       | .ok _ => .false);
 
-  FS.removeAll dir;
-  EIO.lift (IO.println "workflow store: all checks passed")
+  Sys.FS.removeAll dir;
+  Sys.EIO.lift (IO.println "workflow store: all checks passed")
 
-def main : IO Unit := EIO.toIO run
+def main : IO Unit := Sys.EIO.toIO run

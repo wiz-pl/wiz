@@ -216,8 +216,8 @@ partial def Scry.dynDedupGo (seen : List String) : List String → List String
 
 def Scry.dynDedup (xs : List String) : List String := Scry.dynDedupGo .nil xs
 
-def Scry.dynApplyEnv (env : List (String × String)) (o : SpawnOptions) : SpawnOptions :=
-  List.foldl (fun acc p => SpawnOptions.setEnv p.1 p.2 acc) o env
+def Scry.dynApplyEnv (env : List (String × String)) (o : Sys.SpawnOptions) : Sys.SpawnOptions :=
+  List.foldl (fun acc p => Sys.SpawnOptions.setEnv p.1 p.2 acc) o env
 
 def Scry.dynAfter (s marker : String) : Option String :=
   match String.splitOn s marker with
@@ -226,7 +226,7 @@ def Scry.dynAfter (s marker : String) : Option String :=
     | _ => .some (String.intercalate marker rest)
   | .nil => .none
 
-def Scry.dynStatusText (s : ExitStatus) : String := ExitStatus.toString s
+def Scry.dynStatusText (s : Sys.ExitStatus) : String := Sys.ExitStatus.toString s
 
 -- ## Source locations in sanitizer text
 
@@ -467,56 +467,56 @@ def Scry.dynAttachStatic (sites : List Scry.DynSite) (status reason : String)
 
 /-- A compiled program's outcome. -/
 structure Scry.DynExec where
-  status : ExitStatus
+  status : Sys.ExitStatus
   stdout : String
   stderr : String
   timedOut : Bool
 
-partial def Scry.dynWaitGo (c : Child) (t0 : Duration) (limitMs : Nat) (fuel : Nat) :
-    EIO (Option ExitStatus) :=
+partial def Scry.dynWaitGo (c : Sys.Child) (t0 : Sys.Duration) (limitMs : Nat) (fuel : Nat) :
+    Sys.EIO (Option Sys.ExitStatus) :=
   match fuel with
-  | .zero => EIO.pure .none
+  | .zero => Sys.EIO.pure .none
   | .succ k => do
-    st ← Child.tryWait c;
+    st ← Sys.Child.tryWait c;
     match st with
-    | .some s => EIO.pure (.some s)
+    | .some s => Sys.EIO.pure (.some s)
     | .none => do
-      now ← EIO.lift Clock.monotonic;
-      let ms := Duration.toMillis (Duration.sub now t0);
+      now ← Sys.EIO.lift Sys.Clock.monotonic;
+      let ms := Sys.Duration.toMillis (Sys.Duration.sub now t0);
       match Nat.lt limitMs ms with
-      | .true => EIO.pure .none
+      | .true => Sys.EIO.pure .none
       | .false => do
-        EIO.lift (Clock.sleep (Duration.millis 10));
+        Sys.EIO.lift (Sys.Clock.sleep (Sys.Duration.millis 10));
         Scry.dynWaitGo c t0 limitMs k
 
-def Scry.dynWaitLimit (c : Child) (limitMs : Nat) : EIO (Option ExitStatus) := do
-  t0 ← EIO.lift Clock.monotonic;
+def Scry.dynWaitLimit (c : Sys.Child) (limitMs : Nat) : Sys.EIO (Option Sys.ExitStatus) := do
+  t0 ← Sys.EIO.lift Sys.Clock.monotonic;
   Scry.dynWaitGo c t0 limitMs (Nat.add (Nat.div limitMs 10) 200)
 
 /-- Spawn, wait with a wall-clock limit, then collect the streams. `none` in the result
 means the deadline fired (the child is killed). -/
 def Scry.dynExec (exe : String) (env : List (String × String)) (limitMs : Nat) :
-    EIO Scry.DynExec := do
-  let opts := Scry.dynApplyEnv env (SpawnOptions.default |> SpawnOptions.withStdio .null .piped .piped);
-  c ← Process.spawnWith exe .nil opts;
+    Sys.EIO Scry.DynExec := do
+  let opts := Scry.dynApplyEnv env (Sys.SpawnOptions.default |> Sys.SpawnOptions.withStdio .null .piped .piped);
+  c ← Sys.Process.spawnWith exe .nil opts;
   st ← Scry.dynWaitLimit c limitMs;
   match st with
   | .some s => do
-    out ← Child.readStdout c;
-    err ← Child.readStderr c;
-    EIO.pure (Scry.DynExec.mk s out err .false)
+    out ← Sys.Child.readStdout c;
+    err ← Sys.Child.readStderr c;
+    Sys.EIO.pure (Scry.DynExec.mk s out err .false)
   | .none => do
-    Child.kill c 9;
-    s ← Child.wait c;
-    out ← Child.readStdout c;
-    err ← Child.readStderr c;
-    EIO.pure (Scry.DynExec.mk s out err .true)
+    Sys.Child.kill c 9;
+    s ← Sys.Child.wait c;
+    out ← Sys.Child.readStdout c;
+    err ← Sys.Child.readStderr c;
+    Sys.EIO.pure (Scry.DynExec.mk s out err .true)
 
 -- ## Toolchain discovery
 
-def Scry.dynShell (script : String) : EIO String := do
-  out ← Process.output "sh" (.cons "-c" (.cons script .nil)) "";
-  EIO.pure out.stdout
+def Scry.dynShell (script : String) : Sys.EIO String := do
+  out ← Sys.Process.output "sh" (.cons "-c" (.cons script .nil)) "";
+  Sys.EIO.pure out.stdout
 
 def Scry.dynQuote (s : String) : String :=
   String.append "'" (String.append (String.replace s "'" "'\\''") "'")
@@ -524,40 +524,40 @@ def Scry.dynQuote (s : String) : String :=
 def Scry.dynShellCmd (cmd : String) (args : List String) : String :=
   String.intercalate " " (List.map Scry.dynQuote (.cons cmd args))
 
-def Scry.dynShellStatus (cmdline : String) : EIO Scry.DynExec := do
-  out ← Process.output "sh" (.cons "-c" (.cons cmdline .nil)) "";
-  EIO.pure (Scry.DynExec.mk out.status out.stdout out.stderr .false)
+def Scry.dynShellStatus (cmdline : String) : Sys.EIO Scry.DynExec := do
+  out ← Sys.Process.output "sh" (.cons "-c" (.cons cmdline .nil)) "";
+  Sys.EIO.pure (Scry.DynExec.mk out.status out.stdout out.stderr .false)
 
 def Scry.dynCandidateScript : String :=
   "for c in \"$SCRY_CC\" clang cc gcc; do p=$(command -v \"$c\" 2>/dev/null) && [ -n \"$p\" ] && echo \"$p\"; done; "
   ++ "for p in /nix/store/*clang-wrapper-*/bin/clang /nix/store/*gcc-wrapper-*/bin/gcc; do [ -x \"$p\" ] && echo \"$p\"; done"
 
-def Scry.dynCandidates : EIO (List String) := do
+def Scry.dynCandidates : Sys.EIO (List String) := do
   text ← Scry.dynShell Scry.dynCandidateScript;
-  EIO.pure (Scry.dynDedup (List.filter Scry.dynNotEmpty
+  Sys.EIO.pure (Scry.dynDedup (List.filter Scry.dynNotEmpty
     (List.map String.trim (String.splitOn text "\n"))))
 
-def Scry.dynVersionOf (cc : String) : EIO (Option String) := do
+def Scry.dynVersionOf (cc : String) : Sys.EIO (Option String) := do
   out ← Scry.dynShellStatus (String.append (Scry.dynQuote cc) " --version");
   match out.status with
   | .exited code => match Nat.beq code 0 with
-    | .true => EIO.pure (match List.map String.trim (String.splitOn out.stdout "\n") with
+    | .true => Sys.EIO.pure (match List.map String.trim (String.splitOn out.stdout "\n") with
       | .cons first _ => match String.isEmpty first with
         | .true => .none
         | .false => .some first
       | .nil => .none)
-    | .false => EIO.pure .none
-  | .signaled _ => EIO.pure .none
+    | .false => Sys.EIO.pure .none
+  | .signaled _ => Sys.EIO.pure .none
 
 def Scry.dynSymbolizerScript : String :=
   "for p in \"$SCRY_SYMBOLIZER\" $(command -v llvm-symbolizer 2>/dev/null) /nix/store/*llvm-*/bin/llvm-symbolizer; do [ -x \"$p\" ] && { echo \"$p\"; break; }; done"
 
-def Scry.dynSymbolizer : EIO (Option String) := do
+def Scry.dynSymbolizer : Sys.EIO (Option String) := do
   text ← Scry.dynShell Scry.dynSymbolizerScript;
   let xs := List.filter Scry.dynNotEmpty (List.map String.trim (String.splitOn text "\n"));
   match xs with
-  | .cons p _ => EIO.pure (.some p)
-  | .nil => EIO.pure .none
+  | .cons p _ => Sys.EIO.pure (.some p)
+  | .nil => Sys.EIO.pure .none
 
 def Scry.dynSanitizeFlag (sans : List String) : String :=
   match sans with
@@ -574,61 +574,61 @@ def Scry.dynProbeFlags (sans : List String) : List String :=
 This also rejects a store path built for another architecture, or a wrapper whose
 runtime is broken. -/
 def Scry.dynProbeCompiler (cc : String) (sans : List String) (dir : String) :
-    EIO Bool := do
-  let src := Path.join dir "probe.c";
-  let exe := Path.join dir "probe.out";
-  FS.writeFile src "int main(void){return 0;}\n";
+    Sys.EIO Bool := do
+  let src := Sys.Path.join dir "probe.c";
+  let exe := Sys.Path.join dir "probe.out";
+  Sys.FS.writeFile src "int main(void){return 0;}\n";
   out ← Scry.dynShellStatus (Scry.dynShellCmd cc
     (List.append (Scry.dynProbeFlags sans) (.cons src (.cons "-o" (.cons exe .nil)))));
   match out.status with
   | .exited code => match Nat.beq code 0 with
-    | .false => EIO.pure .false
+    | .false => Sys.EIO.pure .false
     | .true => do
       r ← Scry.dynExec exe .nil 5000;
       match r.status, r.timedOut with
-      | .exited c, .false => EIO.pure (Nat.beq c 0)
-      | _, _ => EIO.pure .false
-  | .signaled _ => EIO.pure .false
+      | .exited c, .false => Sys.EIO.pure (Nat.beq c 0)
+      | _, _ => Sys.EIO.pure .false
+  | .signaled _ => Sys.EIO.pure .false
 
 /-- Try a candidate and return the sanitizers that worked. Address is preferred (it also
 carries LeakSanitizer); undefined is the fallback. -/
-def Scry.dynProbeTool (cc : String) (dir : String) : EIO (Option Scry.DynTool) := do
+def Scry.dynProbeTool (cc : String) (dir : String) : Sys.EIO (Option Scry.DynTool) := do
   v ← Scry.dynVersionOf cc;
   match v with
-  | .none => EIO.pure .none
+  | .none => Sys.EIO.pure .none
   | .some version => do
     okBoth ← Scry.dynProbeCompiler cc (.cons "address" (.cons "undefined" .nil)) dir;
     match okBoth with
     | .true => do
       sym ← Scry.dynSymbolizer;
-      EIO.pure (.some (Scry.DynTool.mk cc version (.cons "address" (.cons "undefined" .nil)) sym))
+      Sys.EIO.pure (.some (Scry.DynTool.mk cc version (.cons "address" (.cons "undefined" .nil)) sym))
     | .false => do
       okAddr ← Scry.dynProbeCompiler cc (.cons "address" .nil) dir;
       match okAddr with
       | .true => do
         sym ← Scry.dynSymbolizer;
-        EIO.pure (.some (Scry.DynTool.mk cc version (.cons "address" .nil) sym))
+        Sys.EIO.pure (.some (Scry.DynTool.mk cc version (.cons "address" .nil) sym))
       | .false => do
         okUb ← Scry.dynProbeCompiler cc (.cons "undefined" .nil) dir;
         match okUb with
         | .true => do
           sym ← Scry.dynSymbolizer;
-          EIO.pure (.some (Scry.DynTool.mk cc version (.cons "undefined" .nil) sym))
-        | .false => EIO.pure .none
+          Sys.EIO.pure (.some (Scry.DynTool.mk cc version (.cons "undefined" .nil) sym))
+        | .false => Sys.EIO.pure .none
 
 /-- Resolve the compiler: the requested one first, then `$SCRY_CC`, `clang`, `cc`, `gcc`
 and the Nix store wrappers. Probing uses `dir` for scratch files. -/
 partial def Scry.dynResolveGo (dir : String) (tried : List String) :
-    List String → EIO Scry.DynToolchain
-  | .nil => EIO.pure (Scry.DynToolchain.mk .none (List.reverse tried))
+    List String → Sys.EIO Scry.DynToolchain
+  | .nil => Sys.EIO.pure (Scry.DynToolchain.mk .none (List.reverse tried))
   | .cons c rest => do
     t ← Scry.dynProbeTool c dir;
     match t with
-    | .some tool => EIO.pure (Scry.DynToolchain.mk (.some tool) (List.reverse (.cons c tried)))
+    | .some tool => Sys.EIO.pure (Scry.DynToolchain.mk (.some tool) (List.reverse (.cons c tried)))
     | .none => Scry.dynResolveGo dir (.cons c tried) rest
 
-def Scry.dynResolve (requested : Option String) (dir : String) : EIO Scry.DynToolchain := do
-  envCc ← EIO.lift (Env.get "SCRY_CC");
+def Scry.dynResolve (requested : Option String) (dir : String) : Sys.EIO Scry.DynToolchain := do
+  envCc ← Sys.EIO.lift (Sys.Env.get "SCRY_CC");
   let explicit := match requested with
     | .some c => .some c
     | .none => envCc;
@@ -638,13 +638,13 @@ def Scry.dynResolve (requested : Option String) (dir : String) : EIO Scry.DynToo
     | .none => found;
   Scry.dynResolveGo dir .nil cands
 
-def Scry.dynFindTool (name : String) : EIO (Option String) := do
+def Scry.dynFindTool (name : String) : Sys.EIO (Option String) := do
   let script := "for p in $(command -v " ++ name ++ " 2>/dev/null) /nix/store/*llvm-*/bin/"
     ++ name ++ "; do [ -x \"$p\" ] && { echo \"$p\"; break; }; done";
   text ← Scry.dynShell script;
   match List.filter Scry.dynNotEmpty (List.map String.trim (String.splitOn text "\n")) with
-  | .cons p _ => EIO.pure (.some p)
-  | .nil => EIO.pure .none
+  | .cons p _ => Sys.EIO.pure (.some p)
+  | .nil => Sys.EIO.pure .none
 
 -- ## The S6a witness contract (recorded, never applied)
 
@@ -680,17 +680,17 @@ def Scry.dynWitnessOfJson (j : Json) : Scry.DynWitness :=
     (Scry.dynJsonStrD j "budget" "")
     .false
 
-def Scry.dynLoadWitness (path : String) : EIO (Option Scry.DynWitness) := do
-  ok ← EIO.lift (FS.exists path);
+def Scry.dynLoadWitness (path : String) : Sys.EIO (Option Scry.DynWitness) := do
+  ok ← Sys.EIO.lift (Sys.FS.exists path);
   match ok with
-  | .false => EIO.pure .none
+  | .false => Sys.EIO.pure .none
   | .true => do
-    text ← FS.readFile path;
+    text ← Sys.FS.readFile path;
     match Json.parse text with
-    | .error _ => EIO.pure .none
+    | .error _ => Sys.EIO.pure .none
     | .ok j => match Json.get j "witness" with
-      | .some w => EIO.pure (.some (Scry.dynWitnessOfJson w))
-      | .none => EIO.pure (.some (Scry.dynWitnessOfJson j))
+      | .some w => Sys.EIO.pure (.some (Scry.dynWitnessOfJson w))
+      | .none => Sys.EIO.pure (.some (Scry.dynWitnessOfJson j))
 
 -- ## The run
 
@@ -700,12 +700,12 @@ def Scry.dynSanitizerText (sans : List String) : String :=
 /-- Run a build command, collecting stdout/stderr (no timeout: a compiler hang is a
 toolchain bug, and the caller can stop the process). -/
 def Scry.dynExecBuild (cmd : String) (args : List String) (input : String) :
-    EIO Scry.DynExec := do
-  out ← Process.output cmd args input;
-  EIO.pure (Scry.DynExec.mk out.status out.stdout out.stderr .false)
+    Sys.EIO Scry.DynExec := do
+  out ← Sys.Process.output cmd args input;
+  Sys.EIO.pure (Scry.DynExec.mk out.status out.stdout out.stderr .false)
 
 def Scry.dynCompile (cc : String) (flags : List String) (src out : String) :
-    EIO Scry.DynExec :=
+    Sys.EIO Scry.DynExec :=
   Scry.dynExecBuild cc (List.append flags (.cons src (.cons "-o" (.cons out .nil)))) ""
 
 def Scry.dynEmptyReport (file status reason : String) : Scry.DynReport :=
@@ -723,51 +723,51 @@ def Scry.dynEnvFor (tool : Scry.DynTool) : List (String × String) :=
 /-- Compile and run, then parse the sanitizer stream and (optionally) coverage. `sites`
 are attached afterwards by `Scry.dynAttachStatic`. -/
 def Scry.dynCoverageRun (tool : Scry.DynTool) (dir base src : String) :
-    EIO Scry.DynCoverage := do
+    Sys.EIO Scry.DynCoverage := do
   profdata ← Scry.dynFindTool "llvm-profdata";
   cov ← Scry.dynFindTool "llvm-cov";
   match profdata with
-  | .none => EIO.pure (Scry.DynCoverage.mk "unavailable"
+  | .none => Sys.EIO.pure (Scry.DynCoverage.mk "unavailable"
       "llvm-profdata/llvm-cov not found" .nil 0 0)
   | .some pd => match cov with
-  | .none => EIO.pure (Scry.DynCoverage.mk "unavailable"
+  | .none => Sys.EIO.pure (Scry.DynCoverage.mk "unavailable"
       "llvm-profdata/llvm-cov not found" .nil 0 0)
   | .some cv => do
-    let cexe := Path.join dir (String.append base ".cov");
+    let cexe := Sys.Path.join dir (String.append base ".cov");
     out ← Scry.dynExecBuild tool.cc (.cons "-O0" (.cons "-g"
       (.cons "-fprofile-instr-generate" (.cons "-fcoverage-mapping"
         (.cons src (.cons "-o" (.cons cexe .nil))))))) "";
     match out.status with
     | .exited code => match Nat.beq code 0 with
-      | .false => EIO.pure (Scry.DynCoverage.mk "unavailable"
+      | .false => Sys.EIO.pure (Scry.DynCoverage.mk "unavailable"
           (Scry.dynTruncate 500 out.stderr) .nil 0 0)
       | .true => do
-        let raw := Path.join dir (String.append base ".profraw");
-        let prof := Path.join dir (String.append base ".profdata");
+        let raw := Sys.Path.join dir (String.append base ".profraw");
+        let prof := Sys.Path.join dir (String.append base ".profdata");
         r ← Scry.dynExec cexe (.cons ("LLVM_PROFILE_FILE", raw) .nil) 15000;
-        has ← EIO.lift (FS.exists raw);
+        has ← Sys.EIO.lift (Sys.FS.exists raw);
         match has with
-        | .false => EIO.pure (Scry.DynCoverage.mk "unavailable"
+        | .false => Sys.EIO.pure (Scry.DynCoverage.mk "unavailable"
             "no profile written (the run aborted before exit)" .nil 0 0)
         | .true => do
           m ← Scry.dynExecBuild pd (.cons "merge" (.cons "-o" (.cons prof
             (.cons raw .nil)))) "";
           match m.status with
           | .exited mc => match Nat.beq mc 0 with
-            | .false => EIO.pure (Scry.DynCoverage.mk "unavailable"
+            | .false => Sys.EIO.pure (Scry.DynCoverage.mk "unavailable"
                 (Scry.dynTruncate 500 m.stderr) .nil 0 0)
             | .true => do
               s ← Scry.dynExecBuild cv (.cons "show" (.cons "--format=text"
                 (.cons cexe (.cons (String.append "-instr-profile=" prof) .nil)))) "";
               match s.status with
               | .exited sc => match Nat.beq sc 0 with
-                | .true => EIO.pure (Scry.dynCoverageOf s.stdout "" .true)
-                | .false => EIO.pure (Scry.dynCoverageOf "" s.stderr .false)
-              | .signaled _ => EIO.pure (Scry.DynCoverage.mk "unavailable"
+                | .true => Sys.EIO.pure (Scry.dynCoverageOf s.stdout "" .true)
+                | .false => Sys.EIO.pure (Scry.dynCoverageOf "" s.stderr .false)
+              | .signaled _ => Sys.EIO.pure (Scry.DynCoverage.mk "unavailable"
                   "llvm-cov failed" .nil 0 0)
-          | .signaled _ => EIO.pure (Scry.DynCoverage.mk "unavailable"
+          | .signaled _ => Sys.EIO.pure (Scry.DynCoverage.mk "unavailable"
               "llvm-profdata failed" .nil 0 0)
-    | .signaled _ => EIO.pure (Scry.DynCoverage.mk "unavailable"
+    | .signaled _ => Sys.EIO.pure (Scry.DynCoverage.mk "unavailable"
         "coverage compile failed" .nil 0 0)
 
 /-- A nonzero exit or a timeout with no sanitizer report is still recorded (as
@@ -789,17 +789,17 @@ def Scry.dynFallbackEvents (opts : Scry.DynOpts) (run : Scry.DynExec) :
           (String.append "signal " (Nat.repr s)) .nil .none .false) .nil
 
 def Scry.dynExecuteTool (tool : Scry.DynTool) (opts : Scry.DynOpts) (dir : String) :
-    EIO Scry.DynReport := do
+    Sys.EIO Scry.DynReport := do
   let base := Scry.dynBasename opts.file;
-  let exe := Path.join dir (String.append base ".dyn");
+  let exe := Sys.Path.join dir (String.append base ".dyn");
   build ← Scry.dynCompile tool.cc (Scry.dynProbeFlags tool.sanitizers) opts.file exe;
   match build.status with
   | .exited code => match Nat.beq code 0 with
     | .false => do
       match Bool.not opts.keep with
-      | .true => FS.removeAll dir
-      | .false => EIO.pure ();
-      EIO.pure { Scry.dynEmptyReport opts.file "error" "compile failed"
+      | .true => Sys.FS.removeAll dir
+      | .false => Sys.EIO.pure ();
+      Sys.EIO.pure { Scry.dynEmptyReport opts.file "error" "compile failed"
           with cc := tool.cc, ccVersion := tool.version, sanitizers := tool.sanitizers,
                workDir := dir,
                buildLog := Scry.dynTruncate 4000 (String.append build.stdout build.stderr) }
@@ -807,43 +807,43 @@ def Scry.dynExecuteTool (tool : Scry.DynTool) (opts : Scry.DynOpts) (dir : Strin
       run ← Scry.dynExec exe (Scry.dynEnvFor tool) (Nat.mul opts.timeoutSecs 1000);
       let events := Scry.dynFallbackEvents opts run (Scry.dynEventsOfText opts.file run.stderr);
       cov ← match opts.coverage with
-        | .false => EIO.pure (Scry.DynCoverage.mk "skipped" "coverage disabled" .nil 0 0)
+        | .false => Sys.EIO.pure (Scry.DynCoverage.mk "skipped" "coverage disabled" .nil 0 0)
         | .true => Scry.dynCoverageRun tool dir base opts.file;
       wit ← match opts.witnessFile with
         | .some q => Scry.dynLoadWitness q
-        | .none => EIO.pure (.none : Option Scry.DynWitness);
+        | .none => Sys.EIO.pure (.none : Option Scry.DynWitness);
       let report := Scry.DynReport.mk opts.file "ok" "" tool.cc tool.version
         tool.sanitizers (match cov.status with | "ok" => "llvm-cov" | _ => "")
         events cov .nil .nil wit (Scry.dynTruncate 2000 build.stderr)
         (Scry.dynTruncate 12000 (String.append run.stdout run.stderr)) dir .nil "skipped" "";
       match Bool.not opts.keep with
-      | .true => FS.removeAll dir
-      | .false => EIO.pure ();
-      EIO.pure report
-  | .signaled _ => EIO.pure { Scry.dynEmptyReport opts.file "error"
+      | .true => Sys.FS.removeAll dir
+      | .false => Sys.EIO.pure ();
+      Sys.EIO.pure report
+  | .signaled _ => Sys.EIO.pure { Scry.dynEmptyReport opts.file "error"
         "compiler terminated by a signal"
       with cc := tool.cc, ccVersion := tool.version, sanitizers := tool.sanitizers }
 
 def Scry.dynExecute (chain : Scry.DynToolchain) (opts : Scry.DynOpts) :
-    EIO Scry.DynReport := do
-  existsFile ← EIO.lift (FS.exists opts.file);
+    Sys.EIO Scry.DynReport := do
+  existsFile ← Sys.EIO.lift (Sys.FS.exists opts.file);
   match existsFile with
-  | .false => EIO.pure (Scry.dynEmptyReport opts.file "error"
+  | .false => Sys.EIO.pure (Scry.dynEmptyReport opts.file "error"
       (String.append opts.file ": no such file"))
   | .true => do
     dir ← match opts.workDir with
       | .some d => do
-        ok ← EIO.lift (FS.exists d);
+        ok ← Sys.EIO.lift (Sys.FS.exists d);
         match ok with
-        | .true => EIO.pure d
-        | .false => do FS.createDir d; EIO.pure d
-      | .none => FS.createTempDir;
+        | .true => Sys.EIO.pure d
+        | .false => do Sys.FS.createDir d; Sys.EIO.pure d
+      | .none => Sys.FS.createTempDir;
     match chain.tool with
     | .none => do
       match Bool.not opts.keep with
-      | .true => FS.removeAll dir
-      | .false => EIO.pure ();
-      EIO.pure { Scry.dynEmptyReport opts.file "skipped"
+      | .true => Sys.FS.removeAll dir
+      | .false => Sys.EIO.pure ();
+      Sys.EIO.pure { Scry.dynEmptyReport opts.file "skipped"
           ("no working compiler with AddressSanitizer or UndefinedBehaviorSanitizer (tried: "
            ++ String.intercalate ", " chain.tried ++ ")") with workDir := dir }
     | .some tool => Scry.dynExecuteTool tool opts dir
@@ -1184,55 +1184,55 @@ def Scry.dynCaseResultOf (id cwe tier file expect : String) (e : Scry.DynExpect)
     (List.length r.events) valid (Scry.dynCaseCoverage r.coverage) r.reason
 
 def Scry.dynBenchCaseWith (chain : Scry.DynToolchain) (root : String)
-    (coverage : Bool) (j : Json) : EIO (Option Scry.DynCaseResult) :=
+    (coverage : Bool) (j : Json) : Sys.EIO (Option Scry.DynCaseResult) :=
   match Scry.dynExpectOfJson j with
-  | .none => EIO.pure .none
+  | .none => Sys.EIO.pure .none
   | .some e => do
     let id := Scry.dynJsonStrD j "id" "";
     let file := Scry.dynJsonStrD j "file" "";
-    let opts := { Scry.dynDefaultOpts (Path.join root file) with coverage := coverage };
+    let opts := { Scry.dynDefaultOpts (Sys.Path.join root file) with coverage := coverage };
     rep ← Scry.dynExecute chain opts;
     let case := Scry.dynCaseResultOf id (Scry.dynJsonStrD j "cwe" "")
       (Scry.dynJsonStrD j "tier" "") file e.expect e rep;
-    EIO.pure (.some case)
+    Sys.EIO.pure (.some case)
 
 partial def Scry.dynBenchCasesWith (chain : Scry.DynToolchain) (root : String)
-    (coverage : Bool) : List Json → EIO (List Scry.DynCaseResult)
-  | .nil => EIO.pure .nil
+    (coverage : Bool) : List Json → Sys.EIO (List Scry.DynCaseResult)
+  | .nil => Sys.EIO.pure .nil
   | .cons j rest => do
     one ← Scry.dynBenchCaseWith chain root coverage j;
     rs ← Scry.dynBenchCasesWith chain root coverage rest;
     match one with
-    | .none => EIO.pure rs
-    | .some c => EIO.pure (.cons c rs)
+    | .none => Sys.EIO.pure rs
+    | .some c => Sys.EIO.pure (.cons c rs)
 
 def Scry.dynResolveRoot (root : String) : IO String := do
-  ok ← FS.exists (Path.join root "manifest.json");
+  ok ← Sys.FS.exists (Sys.Path.join root "manifest.json");
   match ok with
   | .true => IO.pure root
   | .false => do
     let alt := String.append "scry/" root;
-    ok2 ← FS.exists (Path.join alt "manifest.json");
+    ok2 ← Sys.FS.exists (Sys.Path.join alt "manifest.json");
     IO.pure (match ok2 with
       | .true => alt
       | .false => root)
 
 def Scry.dynBenchRun (root0 : String) (cc : Option String) (coverage : Bool) :
-    EIO Scry.DynBenchRun := do
-  root ← EIO.lift (Scry.dynResolveRoot root0);
-  let manifest := Path.join root "manifest.json";
-  ok ← EIO.lift (FS.exists manifest);
+    Sys.EIO Scry.DynBenchRun := do
+  root ← Sys.EIO.lift (Scry.dynResolveRoot root0);
+  let manifest := Sys.Path.join root "manifest.json";
+  ok ← Sys.EIO.lift (Sys.FS.exists manifest);
   match ok with
-  | .false => EIO.pure (Scry.DynBenchRun.mk "skipped"
+  | .false => Sys.EIO.pure (Scry.DynBenchRun.mk "skipped"
       ("no manifest at " ++ manifest) root "none" .nil)
   | .true => do
-    text ← FS.readFile manifest;
+    text ← Sys.FS.readFile manifest;
     match Json.parse text with
-    | .error e => EIO.pure (Scry.DynBenchRun.mk "error" e root "none" .nil)
+    | .error e => Sys.EIO.pure (Scry.DynBenchRun.mk "error" e root "none" .nil)
     | .ok j => do
-      tmp ← FS.createTempDir;
+      tmp ← Sys.FS.createTempDir;
       chain ← Scry.dynResolve cc tmp;
-      FS.removeAll tmp;
+      Sys.FS.removeAll tmp;
       let toolchain := match chain.tool with
         | .some t => String.append t.cc (String.append " (" (String.append t.version ")"))
         | .none => "none";
@@ -1242,7 +1242,7 @@ def Scry.dynBenchRun (root0 : String) (cc : Option String) (coverage : Bool) :
       rs ← Scry.dynBenchCasesWith chain root coverage cases;
       let allSkipped := Bool.and (Bool.not (List.isEmpty rs))
         (List.all (fun r => String.eq r.outcome "skipped") rs);
-      EIO.pure (Scry.DynBenchRun.mk
+      Sys.EIO.pure (Scry.DynBenchRun.mk
         (match allSkipped with | .true => "skipped" | .false => "ok")
         (match allSkipped with
           | .true => "no compiler with ASAN/UBSAN (clean skip)"

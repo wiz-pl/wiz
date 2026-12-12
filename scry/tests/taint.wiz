@@ -22,16 +22,16 @@ import Scry.Certify
 -- related spans), `--fail-on-finding` exit status, and that `--sarif` writes a parseable
 -- file. Spans come from `Wil.Span` through `Scry.originEntries`.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
-def opts (args : List String) : EIO Scry.TaintOpts :=
+def opts (args : List String) : Sys.EIO Scry.TaintOpts :=
   match Scry.taintArgs args with
-  | .ok o => EIO.pure o
-  | .error e => EIO.fail e
+  | .ok o => Sys.EIO.pure o
+  | .error e => Sys.EIO.fail e
 
 partial def jAt (j : Json) (path : List String) : Json :=
   match path with
@@ -100,7 +100,7 @@ def firstFinding (rep : Scry.TaintReport) : Option Scry.RuleFinding :=
   | .cons f _ => .some f
   | .nil => .none
 
-def checkOne (label : String) (rep : Scry.TaintReport) (rule func : String) : EIO Unit := do
+def checkOne (label : String) (rep : Scry.TaintReport) (rule func : String) : Sys.EIO Unit := do
   check (label ++ ": one finding") (Nat.beq (List.length rep.findings) 1);
   check (label ++ ": checked") (List.all (fun b => b) rep.checks);
   match firstFinding rep with
@@ -113,7 +113,7 @@ def checkOne (label : String) (rep : Scry.TaintReport) (rule func : String) : EI
         | .none => .false)
   | .none => check (label ++ ": finding exists") .false
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   -- unsafe: one taint finding, checked, no boundary warning
   o1 ← opts ["tests/fixtures/taint-unsafe.c"];
   rep1 ← Scry.analyzeFile o1;
@@ -524,7 +524,7 @@ def main : IO Unit := EIO.toIO (do
 
   -- parse errors: refused by default, recovered with --allow-errors
   o6 ← opts ["tests/fixtures/taint-macro-errors.c"];
-  r6 ← EIO.lift (Scry.analyzeFile o6);
+  r6 ← Sys.EIO.lift (Scry.analyzeFile o6);
   check "macro errors: refused without --allow-errors"
     (match r6 with | .error _ => .true | .ok _ => .false);
   o6a ← opts ["tests/fixtures/taint-macro-errors.c", "--allow-errors"];
@@ -600,14 +600,14 @@ def main : IO Unit := EIO.toIO (do
     check "sarif: related spans present" (Nat.lt 0 (List.length (jList res ["relatedLocations"])));
 
   -- CLI: --sarif writes a parseable file; --fail-on-finding is the gate
-  buildOk ← EIO.lift (FS.exists "build");
+  buildOk ← Sys.EIO.lift (Sys.FS.exists "build");
   buildUnit ← (match buildOk with
-    | .true => EIO.pure ()
-    | .false => FS.createDir "build");
+    | .true => Sys.EIO.pure ()
+    | .false => Sys.FS.createDir "build");
   oS ← opts ["tests/fixtures/taint-unsafe.c", "--json", "--sarif", "build/taint-unsafe.sarif"];
   nS ← Scry.runTaint oS;
   check "cli --sarif: exit 0" (Nat.beq nS 0);
-  sarifFile ← EIO.lift (IO.readFile "build/taint-unsafe.sarif");
+  sarifFile ← Sys.EIO.lift (IO.readFile "build/taint-unsafe.sarif");
   check "cli --sarif: file parses"
     (match Json.parse sarifFile with | .ok _ => .true | .error _ => .false);
   rFail ← Scry.taintCmd ["tests/fixtures/taint-unsafe.c", "--json", "--fail-on-finding"];

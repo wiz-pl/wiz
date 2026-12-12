@@ -17,14 +17,14 @@ def checkNat (label : String) (got want : Nat) : IO Unit :=
   | .true => IO.println (label ++ ": " ++ Nat.repr got)
   | .false => IO.bind
       (IO.println (label ++ ": got " ++ Nat.repr got ++ ", want " ++ Nat.repr want))
-      (fun _ => Process.exit 1)
+      (fun _ => Sys.Process.exit 1)
 
 def checkStr (label : String) (got want : String) : IO Unit :=
   match String.eq got want with
   | .true => IO.println (label ++ ": " ++ got)
   | .false => IO.bind
       (IO.println (label ++ ": got \"" ++ got ++ "\", want \"" ++ want ++ "\""))
-      (fun _ => Process.exit 1)
+      (fun _ => Sys.Process.exit 1)
 
 def showOpt (o : Option Scry.NodeId) : String := match o with
   | .none => "-"
@@ -33,33 +33,33 @@ def showOpt (o : Option Scry.NodeId) : String := match o with
 def showSpan (s : Scry.Span) : String :=
   "[" ++ Nat.repr s.start ++ "," ++ Nat.repr s.stop ++ ")"
 
-def malformed : EIO Unit := do
-  r ← EIO.lift (Scry.Native.parseChecked "fixtures/broken.c");
+def malformed : Sys.EIO Unit := do
+  r ← Sys.EIO.lift (Scry.Native.parseChecked "fixtures/broken.c");
   match r with
-  | .error e => EIO.lift (IO.println ("malformed: " ++ e))
-  | .ok _ => EIO.fail "parseChecked accepted a malformed C file"
+  | .error e => Sys.EIO.lift (IO.println ("malformed: " ++ e))
+  | .ok _ => Sys.EIO.fail "parseChecked accepted a malformed C file"
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   st ← Scry.Native.parseFile "fixtures/hello.c";
-  cst ← EIO.lift (Scry.Native.toCstStore "fixtures/hello.c" st);
+  cst ← Sys.EIO.lift (Scry.Native.toCstStore "fixtures/hello.c" st);
   let stats := Scry.CstStore.statsOf cst;
-  EIO.lift (checkNat "nodes" stats.nodes 55);
-  EIO.lift (checkNat "edges" stats.edges 54);
-  EIO.lift (checkNat "roots" stats.roots 1);
-  EIO.lift (checkNat "errors" stats.errors 0);
-  EIO.lift (checkNat "max depth" stats.maxDepth 7);
-  EIO.lift (checkStr "root kind" (Scry.CstStore.kindName cst 0) "translation_unit");
-  EIO.lift (checkStr "root span" (showSpan (Scry.CstStore.spanOf cst 0)) "[0,95)");
-  EIO.lift (checkStr "node 1 kind" (Scry.CstStore.kindName cst 1) "function_definition");
-  EIO.lift (checkStr "node 1 parent" (showOpt (Scry.CstStore.parentOf cst 1)) "0");
-  EIO.lift (checkNat "node 1 children" (List.length (Scry.CstStore.childrenOf cst 1)) 3);
-  EIO.lift (checkStr "node 1 next sibling" (showOpt (Scry.CstStore.nextSiblingOf cst 1)) "25");
-  EIO.lift (checkStr "node 2 kind" (Scry.CstStore.kindName cst 2) "primitive_type");
-  EIO.lift (checkStr "node 2 field" (Scry.CstStore.fieldName cst 2) "type");
-  EIO.lift (checkStr "node 2 span" (showSpan (Scry.CstStore.spanOf cst 2)) "[0,3)");
-  EIO.lift (checkStr "node 2 parent" (showOpt (Scry.CstStore.parentOf cst 2)) "1");
-  EIO.lift (checkNat "csr offsets" (WordArray.U32Array.size cst.childOff) 56);
-  EIO.lift (checkNat "csr arcs" (WordArray.U32Array.size cst.children) 54);
-  first ← EIO.lift (Scry.Native.firstChildColumn st);
-  EIO.lift (checkNat "root first child" (UIntN.toNat (WordArray.U32Array.get first 0)) 2);
+  Sys.EIO.lift (checkNat "nodes" stats.nodes 55);
+  Sys.EIO.lift (checkNat "edges" stats.edges 54);
+  Sys.EIO.lift (checkNat "roots" stats.roots 1);
+  Sys.EIO.lift (checkNat "errors" stats.errors 0);
+  Sys.EIO.lift (checkNat "max depth" stats.maxDepth 7);
+  Sys.EIO.lift (checkStr "root kind" (Scry.CstStore.kindName cst 0) "translation_unit");
+  Sys.EIO.lift (checkStr "root span" (showSpan (Scry.CstStore.spanOf cst 0)) "[0,95)");
+  Sys.EIO.lift (checkStr "node 1 kind" (Scry.CstStore.kindName cst 1) "function_definition");
+  Sys.EIO.lift (checkStr "node 1 parent" (showOpt (Scry.CstStore.parentOf cst 1)) "0");
+  Sys.EIO.lift (checkNat "node 1 children" (List.length (Scry.CstStore.childrenOf cst 1)) 3);
+  Sys.EIO.lift (checkStr "node 1 next sibling" (showOpt (Scry.CstStore.nextSiblingOf cst 1)) "25");
+  Sys.EIO.lift (checkStr "node 2 kind" (Scry.CstStore.kindName cst 2) "primitive_type");
+  Sys.EIO.lift (checkStr "node 2 field" (Scry.CstStore.fieldName cst 2) "type");
+  Sys.EIO.lift (checkStr "node 2 span" (showSpan (Scry.CstStore.spanOf cst 2)) "[0,3)");
+  Sys.EIO.lift (checkStr "node 2 parent" (showOpt (Scry.CstStore.parentOf cst 2)) "1");
+  Sys.EIO.lift (checkNat "csr offsets" (WordArray.U32Array.size cst.childOff) 56);
+  Sys.EIO.lift (checkNat "csr arcs" (WordArray.U32Array.size cst.children) 54);
+  first ← Sys.EIO.lift (Scry.Native.firstChildColumn st);
+  Sys.EIO.lift (checkNat "root first child" (UIntN.toNat (WordArray.U32Array.get first 0)) 2);
   malformed)

@@ -4,11 +4,11 @@ import Scry.Report
 -- `Scry.Report`: the pure HTML renderer. Escaping and the page shape are tested here
 -- without a C front end, so the XSS case runs even when the analysis modules are busy.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 def step (kind : String) (line : Nat) : Scry.ReportStep :=
   Scry.ReportStep.mk kind "main" "" line 3 line 12
@@ -30,7 +30,7 @@ def sourceFile : Scry.ReportFile :=
 def page : String :=
   Scry.renderReport (Scry.ReportMeta.mk "scry test" "") [sourceFile]
 
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   -- The escaping function itself.
   check "escape: script tag" (String.eq (Scry.htmlEscape "<script>")
     "&lt;script&gt;");

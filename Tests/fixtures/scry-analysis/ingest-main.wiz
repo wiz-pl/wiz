@@ -22,11 +22,11 @@ checks.
 -/
 
 def ScryAnalysis.leave (n : Nat) : IO Unit := do
-  f ← File.stdout;
-  r ← File.flush f;
+  f ← Sys.File.stdout;
+  r ← Sys.File.flush f;
   match r with
-  | .ok _ => Process.exit n
-  | .error _ => Process.exit n
+  | .ok _ => Sys.Process.exit n
+  | .error _ => Sys.Process.exit n
 
 def ScryAnalysis.report (r : Scry.G.IngestResult) : IO Unit := do
   IO.println (Scry.G.renderIngest r);
@@ -35,7 +35,7 @@ def ScryAnalysis.report (r : Scry.G.IngestResult) : IO Unit := do
   | .false => ScryAnalysis.leave 1
 
 def ScryAnalysis.usage : IO Unit := do
-  IO.ePrintln "usage: scry-analysis DIR --graph FILE [--git] | scry-analysis --file FILE";
+  Sys.IO.ePrintln "usage: scry-analysis DIR --graph FILE [--git] | scry-analysis --file FILE";
   ScryAnalysis.leave 2
 
 def ScryAnalysis.runFile (file : String) : IO Unit := do
@@ -43,7 +43,7 @@ def ScryAnalysis.runFile (file : String) : IO Unit := do
   match r with
   | .ok x => ScryAnalysis.report x
   | .error e => do
-    IO.ePrintln (String.append "scry-analysis: " e);
+    Sys.IO.ePrintln (String.append "scry-analysis: " e);
     ScryAnalysis.leave 1
 
 def main : IO Unit := do
@@ -56,13 +56,13 @@ def main : IO Unit := do
     match r with
     | .ok x => ScryAnalysis.report x
     | .error e => do
-      IO.ePrintln (String.append "scry-analysis: " e);
+      Sys.IO.ePrintln (String.append "scry-analysis: " e);
       ScryAnalysis.leave 1
   | .cons root (.cons "--graph" (.cons dest (.cons "--git" .nil))) => do
     r ← Scry.G.ingestTree root dest (String.append dest ".manifest.json") .true;
     match r with
     | .ok x => ScryAnalysis.report x
     | .error e => do
-      IO.ePrintln (String.append "scry-analysis: " e);
+      Sys.IO.ePrintln (String.append "scry-analysis: " e);
       ScryAnalysis.leave 1
   | _ => ScryAnalysis.usage

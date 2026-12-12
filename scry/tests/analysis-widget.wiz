@@ -12,11 +12,11 @@ import Scry.Facts
 -- emits `<button class="wiz-widget wiz-button">` wrappers, and the fixture once had the
 -- old `<div>` shape.
 
-def check (label : String) (ok : Bool) : EIO Unit :=
-  EIO.lift (match ok with
+def check (label : String) (ok : Bool) : Sys.EIO Unit :=
+  Sys.EIO.lift (match ok with
     | .true => IO.println (label ++ ": ok")
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
-        (fun _ => Process.exit 1))
+        (fun _ => Sys.Process.exit 1))
 
 def nd (id : Nat) (kind field : String) (parent : Option Nat) (s e : Nat) : Scry.Node :=
   Scry.Node.mk (Scry.nodeId id) kind field
@@ -53,11 +53,11 @@ def merged : Scry.Facts := match Scry.mergeFacts [alpha, beta] with
   | .ok f => f
   | .error _ => Scry.emptyGraph
 
-def run : EIO Unit := do
+def run : Sys.EIO Unit := do
   let graphView := Scry.viewOfFacts merged;
   let claim := Scry.claimCalls graphView;
   let got := Scry.analysisBundle claim graphView;
-  text ← FS.readFile "../web/fixtures/scry-analysis-widget.json";
+  text ← Sys.FS.readFile "../web/fixtures/scry-analysis-widget.json";
   match Json.parse text with
   | .error e => check (String.append "analysis widget: the fixture parses: " e) .false
   | .ok want => do
@@ -78,6 +78,6 @@ def run : EIO Unit := do
     check "analysis widget: the claim button is semantic"
       (String.contains html "<button class=\"wiz-widget wiz-button\"");
 
-  EIO.lift (IO.println "analysis widget: all checks passed")
+  Sys.EIO.lift (IO.println "analysis widget: all checks passed")
 
-def main : IO Unit := EIO.toIO run
+def main : IO Unit := Sys.EIO.toIO run

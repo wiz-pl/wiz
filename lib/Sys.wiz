@@ -8,30 +8,30 @@ and file descriptors.
 Everything here is POSIX underneath (`runtime/`, section "system interfaces"). An
 operation that can fail returns `IO (Except String A)`: the error is the C library's
 message for `errno`, after what was being done (`"/x: No such file or directory"`).
-`EIO A` is that type as a monad, for `do` blocks that stop at the first error, and
-`EIO.toIO` runs one as a program (printing the error and exiting with code 1). Like
+`Sys.EIO A` is that type as a monad, for `do` blocks that stop at the first error, and
+`Sys.EIO.toIO` runs one as a program (printing the error and exiting with code 1). Like
 every foreign function, these only run in compiled code (`wiz run`).
 
 Main definitions:
 
-* errors: `EIO`, `Sys.check`, `Sys.lift`;
-* the environment: `Env.get`, `Env.set`, `Env.list`;
-* files and directories: `FS.readFile`, `FS.writeFile`, `FS.listDir`, `FS.stat`,
-  `FS.createTempDir`, `FS.removeAll`, and buffered handles `File`;
-* processes: `Process.output`, `Process.run`, `Process.spawn` (a `Child`), and
-  `Process.spawnWith` with `SpawnOptions`;
-* time: `Duration`, `Clock.monotonic`, `Clock.sleep`;
-* unbuffered descriptors with time limits: `Fd`, `Fd.readWithin`, `Fd.poll`.
+* errors: `Sys.EIO`, `Sys.check`, `Sys.lift`;
+* the environment: `Sys.Env.get`, `Sys.Env.set`, `Sys.Env.list`;
+* files and directories: `Sys.FS.readFile`, `Sys.FS.writeFile`, `Sys.FS.listDir`, `Sys.FS.stat`,
+  `Sys.FS.createTempDir`, `Sys.FS.removeAll`, and buffered handles `Sys.File`;
+* processes: `Sys.Process.output`, `Sys.Process.run`, `Sys.Process.spawn` (a `Sys.Child`), and
+  `Sys.Process.spawnWith` with `Sys.SpawnOptions`;
+* time: `Sys.Duration`, `Sys.Clock.monotonic`, `Sys.Clock.sleep`;
+* unbuffered descriptors with time limits: `Sys.Fd`, `Sys.Fd.readWithin`, `Sys.Fd.poll`.
 
 ```
 import Sys
 
-def main : IO Unit := EIO.toIO (do
-  dir ← FS.createTempDir;
-  FS.writeFile (Path.join dir "a.txt") "hello\n";
-  out ← Process.output "cat" (.cons (Path.join dir "a.txt") .nil) "";
-  EIO.lift (IO.print out.stdout);
-  FS.removeAll dir)
+def main : IO Unit := Sys.EIO.toIO (do
+  dir ← Sys.FS.createTempDir;
+  Sys.FS.writeFile (Sys.Path.join dir "a.txt") "hello\n";
+  out ← Sys.Process.output "cat" (.cons (Sys.Path.join dir "a.txt") .nil) "";
+  Sys.EIO.lift (IO.print out.stdout);
+  Sys.FS.removeAll dir)
 ```
 -/
 
@@ -63,75 +63,75 @@ def Sys.check {A : Type} (what : String) (x : IO A) : IO (Except String A) := do
     | .false => .error (Sys.message what e))
 
 /-- IO that can fail, as a monad: an action whose result is `.ok a` or `.error message`.
-A `do` block in `EIO` stops at the first error. -/
-def EIO (A : Type) : Type := IO (Except String A)
+A `do` block in `Sys.EIO` stops at the first error. -/
+def Sys.EIO (A : Type) : Type := IO (Except String A)
 /-- Succeed with `a`. -/
-def EIO.pure {A : Type} (a : A) : EIO A := IO.pure (.ok a)
+def Sys.EIO.pure {A : Type} (a : A) : Sys.EIO A := IO.pure (.ok a)
 /-- Run `x`; if it succeeded, run `f` on its result; otherwise stop with its error. -/
-def EIO.bind {A B : Type} (x : EIO A) (f : A → EIO B) : EIO B :=
+def Sys.EIO.bind {A B : Type} (x : Sys.EIO A) (f : A → Sys.EIO B) : Sys.EIO B :=
   IO.bind x (fun r => match r with
     | .error e => IO.pure (.error e)
     | .ok a => f a)
-/-- `EIO` is a monad, so `do` notation works for it. -/
-instance : Monad EIO where
-  pure := EIO.pure
-  bind := EIO.bind
-/-- Fail with a message: `EIO.fail "no input"`. -/
-def EIO.fail {A : Type} (e : String) : EIO A := IO.pure (.error e)
-/-- An `IO` action that can't fail, as an `EIO` one (to use `IO.println` inside an `EIO` `do` block). -/
-def EIO.lift {A : Type} (x : IO A) : EIO A := IO.bind x (fun a => IO.pure (.ok a))
+/-- `Sys.EIO` is a monad, so `do` notation works for it. -/
+instance : Monad Sys.EIO where
+  pure := Sys.EIO.pure
+  bind := Sys.EIO.bind
+/-- Fail with a message: `Sys.EIO.fail "no input"`. -/
+def Sys.EIO.fail {A : Type} (e : String) : Sys.EIO A := IO.pure (.error e)
+/-- An `IO` action that can't fail, as an `Sys.EIO` one (to use `IO.println` inside an `Sys.EIO` `do` block). -/
+def Sys.EIO.lift {A : Type} (x : IO A) : Sys.EIO A := IO.bind x (fun a => IO.pure (.ok a))
 
 -- Environment variables. (Setting them is not thread-safe in C: set them before
 -- starting threads.)
 
-/-- Raw `getenv` (sets `Sys.errno` when the variable is not set); use `Env.get`. -/
-extern "wiz_sys_getenv" Env.getRaw : String → IO String
-/-- Raw `setenv`, returning an errno status; use `Env.set`. -/
-extern "wiz_sys_setenv" Env.setRaw : String → String → IO Nat
-/-- Raw `unsetenv`, returning an errno status; use `Env.unset`. -/
-extern "wiz_sys_unsetenv" Env.unsetRaw : String → IO Nat
-/-- Raw `environ`, as a flat list name₁, value₁, name₂, …; use `Env.list`. -/
-extern "wiz_sys_environ" Env.listRaw : IO (List String)
+/-- Raw `getenv` (sets `Sys.errno` when the variable is not set); use `Sys.Env.get`. -/
+extern "wiz_sys_getenv" Sys.Env.getRaw : String → IO String
+/-- Raw `setenv`, returning an errno status; use `Sys.Env.set`. -/
+extern "wiz_sys_setenv" Sys.Env.setRaw : String → String → IO Nat
+/-- Raw `unsetenv`, returning an errno status; use `Sys.Env.unset`. -/
+extern "wiz_sys_unsetenv" Sys.Env.unsetRaw : String → IO Nat
+/-- Raw `environ`, as a flat list name₁, value₁, name₂, …; use `Sys.Env.list`. -/
+extern "wiz_sys_environ" Sys.Env.listRaw : IO (List String)
 
-/-- The value of an environment variable, or `none` if it is not set: `Env.get "HOME"`. -/
-def Env.get (k : String) : IO (Option String) := do
-  r ← Sys.check k (Env.getRaw k);
+/-- The value of an environment variable, or `none` if it is not set: `Sys.Env.get "HOME"`. -/
+def Sys.Env.get (k : String) : IO (Option String) := do
+  r ← Sys.check k (Sys.Env.getRaw k);
   IO.pure (match r with
     | .ok v => .some v
     | .error e => .none)
 /-- Set an environment variable. (Not thread-safe in C: set variables before starting threads.) -/
-def Env.set (k v : String) : EIO Unit := Sys.lift (String.append "setenv " k) (Env.setRaw k v)
-/-- Remove an environment variable. (Not thread-safe in C, like `Env.set`.) -/
-def Env.unset (k : String) : EIO Unit := Sys.lift (String.append "unsetenv " k) (Env.unsetRaw k)
+def Sys.Env.set (k v : String) : Sys.EIO Unit := Sys.lift (String.append "setenv " k) (Sys.Env.setRaw k v)
+/-- Remove an environment variable. (Not thread-safe in C, like `Sys.Env.set`.) -/
+def Sys.Env.unset (k : String) : Sys.EIO Unit := Sys.lift (String.append "unsetenv " k) (Sys.Env.unsetRaw k)
 /-- A flat list name₁, value₁, name₂, … as pairs; the second argument is a name waiting for its value. -/
-def Env.pairsFrom : List String → Option String → List (String × String)
+def Sys.Env.pairsFrom : List String → Option String → List (String × String)
   | .nil, _ => .nil
-  | .cons x rest, .none => Env.pairsFrom rest (.some x)
-  | .cons x rest, .some k => .cons (k, x) (Env.pairsFrom rest .none)
-/-- A flat list name₁, value₁, name₂, … as pairs: `Env.pairs ["A", "1"] = [("A", "1")]`. -/
-def Env.pairs (l : List String) : List (String × String) := Env.pairsFrom l .none
+  | .cons x rest, .none => Sys.Env.pairsFrom rest (.some x)
+  | .cons x rest, .some k => .cons (k, x) (Sys.Env.pairsFrom rest .none)
+/-- A flat list name₁, value₁, name₂, … as pairs: `Sys.Env.pairs ["A", "1"] = [("A", "1")]`. -/
+def Sys.Env.pairs (l : List String) : List (String × String) := Sys.Env.pairsFrom l .none
 /-- Every environment variable with its value, sorted by name. -/
-def Env.list : IO (List (String × String)) := do
-  l ← Env.listRaw;
-  IO.pure (Env.pairs l)
+def Sys.Env.list : IO (List (String × String)) := do
+  l ← Sys.Env.listRaw;
+  IO.pure (Sys.Env.pairs l)
 
 -- Paths.
 
-/-- Two paths joined with a `/`: `Path.join "/tmp" "a.txt" = "/tmp/a.txt"`. -/
-def Path.join (a b : String) : String := String.append a (String.append "/" b)
+/-- Two paths joined with a `/`: `Sys.Path.join "/tmp" "a.txt" = "/tmp/a.txt"`. -/
+def Sys.Path.join (a b : String) : String := String.append a (String.append "/" b)
 
 -- Files and directories.
 
 /-- What a path names: a regular file, a directory, a symbolic link, or something else (a device, a pipe, a socket). -/
-inductive FileKind where
+inductive Sys.FileKind where
   | file
   | dir
   | symlink
   | other
 
-/-- What `FS.stat` says about a path. -/
-structure FileStat where
-  kind : FileKind
+/-- What `Sys.FS.stat` says about a path. -/
+structure Sys.FileStat where
+  kind : Sys.FileKind
   size : Nat
   /-- modification time: seconds since the epoch (`mtimeNs` adds the nanoseconds) -/
   mtime : Nat
@@ -139,93 +139,93 @@ structure FileStat where
   /-- permission bits (`0o755` is 493) -/
   mode : Nat
 
-/-- The `FileKind` for the runtime's code (0 file, 1 directory, 2 link, else other). -/
-def FileKind.ofNat : Nat → FileKind
+/-- The `Sys.FileKind` for the runtime's code (0 file, 1 directory, 2 link, else other). -/
+def Sys.FileKind.ofNat : Nat → Sys.FileKind
   | 0 => .file
   | 1 => .dir
   | 2 => .symlink
   | _ => .other
 
-/-- Raw `getcwd`; use `FS.currentDir`. -/
-extern "wiz_sys_getcwd" FS.getcwdRaw : IO String
-/-- Raw `chdir`, returning an errno status; use `FS.setCurrentDir`. -/
-extern "wiz_sys_chdir" FS.chdirRaw : String → IO Nat
-/-- Raw `mkdir` with a mode; use `FS.createDir`. -/
-extern "wiz_sys_mkdir" FS.mkdirRaw : String → Nat → IO Nat
-/-- Raw `rmdir`; use `FS.removeDir`. -/
-extern "wiz_sys_rmdir" FS.rmdirRaw : String → IO Nat
-/-- Raw `unlink`; use `FS.removeFile`. -/
-extern "wiz_sys_unlink" FS.unlinkRaw : String → IO Nat
-/-- Remove a file or a whole tree; use `FS.removeAll`. -/
-extern "wiz_sys_remove_all" FS.removeAllRaw : String → IO Nat
-/-- Raw `rename`; use `FS.rename`. -/
-extern "wiz_sys_rename" FS.renameRaw : String → String → IO Nat
-/-- Raw `symlink`; use `FS.symlink`. -/
-extern "wiz_sys_symlink" FS.symlinkRaw : String → String → IO Nat
-/-- Raw `chmod`; use `FS.setMode`. -/
-extern "wiz_sys_chmod" FS.chmodRaw : String → Nat → IO Nat
-/-- Raw `readlink`; use `FS.readLink`. -/
-extern "wiz_sys_readlink" FS.readlinkRaw : String → IO String
-/-- Raw `mkdtemp` (a template ending in `XXXXXX` is added); use `FS.createTempDir`. -/
-extern "wiz_sys_mkdtemp" FS.mkdtempRaw : String → IO String
-/-- Raw `stat` (`.true`) or `lstat` (`.false`), as numbers: kind, size, mtime, nanoseconds, mode; use `FS.stat`. -/
-extern "wiz_sys_stat" FS.statRaw : String → Bool → IO (List Nat)
-/-- Raw directory listing; use `FS.listDir`. -/
-extern "wiz_sys_list_dir" FS.listDirRaw : String → IO (List String)
-/-- Raw whole-file read; use `FS.readFile`. -/
-extern "wiz_sys_read_file" FS.readFileRaw : String → IO String
-/-- Raw whole-file write (`.true`: append); use `FS.writeFile` or `FS.appendFile`. -/
-extern "wiz_sys_write_file" FS.writeFileRaw : String → String → Bool → IO Nat
-/-- Raw whole-file read as bytes; use `FS.readBytes`. -/
-extern "wiz_sys_read_bytes" FS.readBytesRaw : String → IO Bytes
-/-- Raw whole-file write of bytes (`.true`: append); use `FS.writeBytes`. -/
-extern "wiz_sys_write_bytes" FS.writeBytesRaw : String → Bytes → Bool → IO Nat
+/-- Raw `getcwd`; use `Sys.FS.currentDir`. -/
+extern "wiz_sys_getcwd" Sys.FS.getcwdRaw : IO String
+/-- Raw `chdir`, returning an errno status; use `Sys.FS.setCurrentDir`. -/
+extern "wiz_sys_chdir" Sys.FS.chdirRaw : String → IO Nat
+/-- Raw `mkdir` with a mode; use `Sys.FS.createDir`. -/
+extern "wiz_sys_mkdir" Sys.FS.mkdirRaw : String → Nat → IO Nat
+/-- Raw `rmdir`; use `Sys.FS.removeDir`. -/
+extern "wiz_sys_rmdir" Sys.FS.rmdirRaw : String → IO Nat
+/-- Raw `unlink`; use `Sys.FS.removeFile`. -/
+extern "wiz_sys_unlink" Sys.FS.unlinkRaw : String → IO Nat
+/-- Remove a file or a whole tree; use `Sys.FS.removeAll`. -/
+extern "wiz_sys_remove_all" Sys.FS.removeAllRaw : String → IO Nat
+/-- Raw `rename`; use `Sys.FS.rename`. -/
+extern "wiz_sys_rename" Sys.FS.renameRaw : String → String → IO Nat
+/-- Raw `symlink`; use `Sys.FS.symlink`. -/
+extern "wiz_sys_symlink" Sys.FS.symlinkRaw : String → String → IO Nat
+/-- Raw `chmod`; use `Sys.FS.setMode`. -/
+extern "wiz_sys_chmod" Sys.FS.chmodRaw : String → Nat → IO Nat
+/-- Raw `readlink`; use `Sys.FS.readLink`. -/
+extern "wiz_sys_readlink" Sys.FS.readlinkRaw : String → IO String
+/-- Raw `mkdtemp` (a template ending in `XXXXXX` is added); use `Sys.FS.createTempDir`. -/
+extern "wiz_sys_mkdtemp" Sys.FS.mkdtempRaw : String → IO String
+/-- Raw `stat` (`.true`) or `lstat` (`.false`), as numbers: kind, size, mtime, nanoseconds, mode; use `Sys.FS.stat`. -/
+extern "wiz_sys_stat" Sys.FS.statRaw : String → Bool → IO (List Nat)
+/-- Raw directory listing; use `Sys.FS.listDir`. -/
+extern "wiz_sys_list_dir" Sys.FS.listDirRaw : String → IO (List String)
+/-- Raw whole-file read; use `Sys.FS.readFile`. -/
+extern "wiz_sys_read_file" Sys.FS.readFileRaw : String → IO String
+/-- Raw whole-file write (`.true`: append); use `Sys.FS.writeFile` or `Sys.FS.appendFile`. -/
+extern "wiz_sys_write_file" Sys.FS.writeFileRaw : String → String → Bool → IO Nat
+/-- Raw whole-file read as bytes; use `Sys.FS.readBytes`. -/
+extern "wiz_sys_read_bytes" Sys.FS.readBytesRaw : String → IO Bytes
+/-- Raw whole-file write of bytes (`.true`: append); use `Sys.FS.writeBytes`. -/
+extern "wiz_sys_write_bytes" Sys.FS.writeBytesRaw : String → Bytes → Bool → IO Nat
 
 /-- The current working directory. -/
-def FS.currentDir : EIO String := Sys.check "getcwd" FS.getcwdRaw
+def Sys.FS.currentDir : Sys.EIO String := Sys.check "getcwd" Sys.FS.getcwdRaw
 /-- Change the current working directory. -/
-def FS.setCurrentDir (p : String) : EIO Unit := Sys.lift p (FS.chdirRaw p)
+def Sys.FS.setCurrentDir (p : String) : Sys.EIO Unit := Sys.lift p (Sys.FS.chdirRaw p)
 /-- Create a directory, with permissions `0o755` (less the umask). Its parent must exist. -/
-def FS.createDir (p : String) : EIO Unit := Sys.lift p (FS.mkdirRaw p 493)
+def Sys.FS.createDir (p : String) : Sys.EIO Unit := Sys.lift p (Sys.FS.mkdirRaw p 493)
 /-- Remove an empty directory. -/
-def FS.removeDir (p : String) : EIO Unit := Sys.lift p (FS.rmdirRaw p)
+def Sys.FS.removeDir (p : String) : Sys.EIO Unit := Sys.lift p (Sys.FS.rmdirRaw p)
 /-- Remove a file or a link. -/
-def FS.removeFile (p : String) : EIO Unit := Sys.lift p (FS.unlinkRaw p)
+def Sys.FS.removeFile (p : String) : Sys.EIO Unit := Sys.lift p (Sys.FS.unlinkRaw p)
 /-- Remove a file, or a directory with everything in it (links are removed, not followed). Use with care. -/
-def FS.removeAll (p : String) : EIO Unit := Sys.lift p (FS.removeAllRaw p)
-/-- `FS.rename src dst`: move or rename a file or directory (replacing `dst` if it is a file). -/
-def FS.rename (src dst : String) : EIO Unit := Sys.lift src (FS.renameRaw src dst)
-/-- `FS.symlink target link` makes `link` point to `target`. -/
-def FS.symlink (target link : String) : EIO Unit := Sys.lift link (FS.symlinkRaw target link)
+def Sys.FS.removeAll (p : String) : Sys.EIO Unit := Sys.lift p (Sys.FS.removeAllRaw p)
+/-- `Sys.FS.rename src dst`: move or rename a file or directory (replacing `dst` if it is a file). -/
+def Sys.FS.rename (src dst : String) : Sys.EIO Unit := Sys.lift src (Sys.FS.renameRaw src dst)
+/-- `Sys.FS.symlink target link` makes `link` point to `target`. -/
+def Sys.FS.symlink (target link : String) : Sys.EIO Unit := Sys.lift link (Sys.FS.symlinkRaw target link)
 /-- Where a symbolic link points (its contents, not resolved). -/
-def FS.readLink (p : String) : EIO String := Sys.check p (FS.readlinkRaw p)
-/-- Set a path's permission bits: `FS.setMode p 493` is `chmod 755 p`. -/
-def FS.setMode (p : String) (mode : Nat) : EIO Unit := Sys.lift p (FS.chmodRaw p mode)
+def Sys.FS.readLink (p : String) : Sys.EIO String := Sys.check p (Sys.FS.readlinkRaw p)
+/-- Set a path's permission bits: `Sys.FS.setMode p 493` is `chmod 755 p`. -/
+def Sys.FS.setMode (p : String) (mode : Nat) : Sys.EIO Unit := Sys.lift p (Sys.FS.chmodRaw p mode)
 /-- The names in a directory, sorted, without `.` and `..`. -/
-def FS.listDir (p : String) : EIO (List String) := Sys.check p (FS.listDirRaw p)
+def Sys.FS.listDir (p : String) : Sys.EIO (List String) := Sys.check p (Sys.FS.listDirRaw p)
 
-/-- A `FileStat` from the numbers of `FS.statRaw`. -/
-def FS.statOf : List Nat → FileStat
+/-- A `Sys.FileStat` from the numbers of `Sys.FS.statRaw`. -/
+def Sys.FS.statOf : List Nat → Sys.FileStat
   | .cons k (.cons s (.cons t (.cons ns (.cons m _)))) =>
-    FileStat.mk (FileKind.ofNat k) s t ns m
-  | _ => FileStat.mk .other 0 0 0 0
+    Sys.FileStat.mk (Sys.FileKind.ofNat k) s t ns m
+  | _ => Sys.FileStat.mk .other 0 0 0 0
 /-- What a path names, following links (`stat`): kind, size, modification time, mode. -/
-def FS.stat (p : String) : EIO FileStat := do
-  l ← Sys.check p (FS.statRaw p .true);
-  EIO.pure (FS.statOf l)
+def Sys.FS.stat (p : String) : Sys.EIO Sys.FileStat := do
+  l ← Sys.check p (Sys.FS.statRaw p .true);
+  Sys.EIO.pure (Sys.FS.statOf l)
 /-- What a path itself is, not following a link (`lstat`). -/
-def FS.linkStat (p : String) : EIO FileStat := do
-  l ← Sys.check p (FS.statRaw p .false);
-  EIO.pure (FS.statOf l)
+def Sys.FS.linkStat (p : String) : Sys.EIO Sys.FileStat := do
+  l ← Sys.check p (Sys.FS.statRaw p .false);
+  Sys.EIO.pure (Sys.FS.statOf l)
 /-- Whether the path exists (following links: a dangling link does not). -/
-def FS.exists (p : String) : IO Bool := do
-  r ← FS.stat p;
+def Sys.FS.exists (p : String) : IO Bool := do
+  r ← Sys.FS.stat p;
   IO.pure (match r with
     | .ok s => .true
     | .error e => .false)
 /-- Whether the path names a file (`.file`) or a directory (`.dir`) (following links; other kinds are never matched). -/
-def FS.kindIs (k : FileKind) (p : String) : IO Bool := do
-  r ← FS.stat p;
+def Sys.FS.kindIs (k : Sys.FileKind) (p : String) : IO Bool := do
+  r ← Sys.FS.stat p;
   IO.pure (match r with
     | .ok s => match s.kind, k with
       | .file, .file => .true
@@ -233,468 +233,468 @@ def FS.kindIs (k : FileKind) (p : String) : IO Bool := do
       | _, _ => .false
     | .error e => .false)
 /-- Whether the path is a directory. -/
-def FS.isDir (p : String) : IO Bool := FS.kindIs .dir p
+def Sys.FS.isDir (p : String) : IO Bool := Sys.FS.kindIs .dir p
 /-- Whether the path is a regular file. -/
-def FS.isFile (p : String) : IO Bool := FS.kindIs .file p
+def Sys.FS.isFile (p : String) : IO Bool := Sys.FS.kindIs .file p
 
 /-- The directory for temporary files: `$TMPDIR`, or `/tmp`. -/
-def FS.tempRoot : IO String := do
-  r ← Env.get "TMPDIR";
+def Sys.FS.tempRoot : IO String := do
+  r ← Sys.Env.get "TMPDIR";
   IO.pure (match r with
     | .some d => d
     | .none => "/tmp")
-/-- A new, empty directory under `FS.tempRoot`, named `wiz-…`; remove it with `FS.removeAll`. -/
-def FS.createTempDir : EIO String := do
-  root ← EIO.lift FS.tempRoot;
-  Sys.check root (FS.mkdtempRaw (Path.join root "wiz-"))
+/-- A new, empty directory under `Sys.FS.tempRoot`, named `wiz-…`; remove it with `Sys.FS.removeAll`. -/
+def Sys.FS.createTempDir : Sys.EIO String := do
+  root ← Sys.EIO.lift Sys.FS.tempRoot;
+  Sys.check root (Sys.FS.mkdtempRaw (Sys.Path.join root "wiz-"))
 
 -- Whole files. (Text stops at a NUL byte: use `Bytes` for binary data.)
-/-- The contents of a file, as text (it stops at a NUL byte: use `FS.readBytes` for binary data). -/
-def FS.readFile (p : String) : EIO String := Sys.check p (FS.readFileRaw p)
-/-- `FS.writeFile p text`: replace the file's contents with `text` (creating it). -/
-def FS.writeFile (p text : String) : EIO Unit := Sys.lift p (FS.writeFileRaw p text .false)
-/-- `FS.appendFile p text`: add `text` at the end of the file (creating it). -/
-def FS.appendFile (p text : String) : EIO Unit := Sys.lift p (FS.writeFileRaw p text .true)
+/-- The contents of a file, as text (it stops at a NUL byte: use `Sys.FS.readBytes` for binary data). -/
+def Sys.FS.readFile (p : String) : Sys.EIO String := Sys.check p (Sys.FS.readFileRaw p)
+/-- `Sys.FS.writeFile p text`: replace the file's contents with `text` (creating it). -/
+def Sys.FS.writeFile (p text : String) : Sys.EIO Unit := Sys.lift p (Sys.FS.writeFileRaw p text .false)
+/-- `Sys.FS.appendFile p text`: add `text` at the end of the file (creating it). -/
+def Sys.FS.appendFile (p text : String) : Sys.EIO Unit := Sys.lift p (Sys.FS.writeFileRaw p text .true)
 /-- The contents of a file, as bytes. -/
-def FS.readBytes (p : String) : EIO Bytes := Sys.check p (FS.readBytesRaw p)
+def Sys.FS.readBytes (p : String) : Sys.EIO Bytes := Sys.check p (Sys.FS.readBytesRaw p)
 /-- Replace the file's contents with the bytes (creating it). -/
-def FS.writeBytes (p : String) (b : Bytes) : EIO Unit := Sys.lift p (FS.writeBytesRaw p b .false)
+def Sys.FS.writeBytes (p : String) (b : Bytes) : Sys.EIO Unit := Sys.lift p (Sys.FS.writeBytesRaw p b .false)
 
-/-- A buffered file handle (C's `FILE *`), closed when the last reference goes (or by `File.close`).
+/-- A buffered file handle (C's `FILE *`), closed when the last reference goes (or by `Sys.File.close`).
 
 Like every foreign handle it is an ordinary (ω) value, so a `Chan.fork` child may
 capture it; the runtime serialises the operations on one handle (25a), so a close
 waits for a read already in progress and later operations are errors. -/
-foreign_type File (finalizer := "wiz_sys_file_free")
-/-- Raw `fopen`; use `File.open`. -/
-extern "wiz_sys_file_open" File.openRaw : String → String → IO File
-/-- The standard stream 0, 1 or 2; use `File.stdin`, `File.stdout`, `File.stderr`. -/
-extern "wiz_sys_file_std" File.std : Nat → IO File
-/-- Raw line read (end of file is errno 100000); use `File.readLine`. -/
-extern "wiz_sys_file_read_line" File.readLineRaw : File → IO String
-/-- Raw read to the end; use `File.readAll`. -/
-extern "wiz_sys_file_read_all" File.readAllRaw : File → IO String
-/-- Raw write; use `File.write`. -/
-extern "wiz_sys_file_write" File.writeRaw : File → String → IO Nat
-/-- Raw `fflush`; use `File.flush`. -/
-extern "wiz_sys_file_flush" File.flushRaw : File → IO Nat
-/-- Raw `fclose`; use `File.close`. -/
-extern "wiz_sys_file_close" File.closeRaw : File → IO Nat
+foreign_type Sys.File (finalizer := "wiz_sys_file_free")
+/-- Raw `fopen`; use `Sys.File.open`. -/
+extern "wiz_sys_file_open" Sys.File.openRaw : String → String → IO Sys.File
+/-- The standard stream 0, 1 or 2; use `Sys.File.stdin`, `Sys.File.stdout`, `Sys.File.stderr`. -/
+extern "wiz_sys_file_std" Sys.File.std : Nat → IO Sys.File
+/-- Raw line read (end of file is errno 100000); use `Sys.File.readLine`. -/
+extern "wiz_sys_file_read_line" Sys.File.readLineRaw : Sys.File → IO String
+/-- Raw read to the end; use `Sys.File.readAll`. -/
+extern "wiz_sys_file_read_all" Sys.File.readAllRaw : Sys.File → IO String
+/-- Raw write; use `Sys.File.write`. -/
+extern "wiz_sys_file_write" Sys.File.writeRaw : Sys.File → String → IO Nat
+/-- Raw `fflush`; use `Sys.File.flush`. -/
+extern "wiz_sys_file_flush" Sys.File.flushRaw : Sys.File → IO Nat
+/-- Raw `fclose`; use `Sys.File.close`. -/
+extern "wiz_sys_file_close" Sys.File.closeRaw : Sys.File → IO Nat
 
 /-- Open a file; `mode` as for `fopen`: "r", "w", "a", "r+", … The handle is close-on-exec:
 a child this program starts does not inherit it (only the std streams are inherited, for
 streams a child is given). -/
-def File.open (p mode : String) : EIO File := Sys.check p (File.openRaw p mode)
+def Sys.File.open (p mode : String) : Sys.EIO Sys.File := Sys.check p (Sys.File.openRaw p mode)
 /-- Standard input. -/
-def File.stdin : IO File := File.std 0
+def Sys.File.stdin : IO Sys.File := Sys.File.std 0
 /-- Standard output. -/
-def File.stdout : IO File := File.std 1
+def Sys.File.stdout : IO Sys.File := Sys.File.std 1
 /-- Standard error. -/
-def File.stderr : IO File := File.std 2
+def Sys.File.stderr : IO Sys.File := Sys.File.std 2
 /-- The next line, without its newline; `none` at the end of the file.
 
 ```
 loop f = do
-  l ← File.readLine f;
+  l ← Sys.File.readLine f;
   match l with | .some s => … | .none => …
 ``` -/
-def File.readLine (f : File) : EIO (Option String) := do
-  l ← EIO.lift (File.readLineRaw f);
-  e ← EIO.lift Sys.errno;
+def Sys.File.readLine (f : Sys.File) : Sys.EIO (Option String) := do
+  l ← Sys.EIO.lift (Sys.File.readLineRaw f);
+  e ← Sys.EIO.lift Sys.errno;
   IO.pure (match Nat.beq e 0 with
     | .true => .ok (.some l)
     | .false => match Nat.beq e 100000 with
       | .true => .ok .none
       | .false => .error (Sys.message "readLine" e))
 /-- The rest of the file, as text. -/
-def File.readAll (f : File) : EIO String := Sys.check "read" (File.readAllRaw f)
+def Sys.File.readAll (f : Sys.File) : Sys.EIO String := Sys.check "read" (Sys.File.readAllRaw f)
 /-- Write text (UTF-8, up to the first NUL). -/
-def File.write (f : File) (s : String) : EIO Unit := Sys.lift "write" (File.writeRaw f s)
+def Sys.File.write (f : Sys.File) (s : String) : Sys.EIO Unit := Sys.lift "write" (Sys.File.writeRaw f s)
 /-- Write out what is buffered. -/
-def File.flush (f : File) : EIO Unit := Sys.lift "flush" (File.flushRaw f)
+def Sys.File.flush (f : Sys.File) : Sys.EIO Unit := Sys.lift "flush" (Sys.File.flushRaw f)
 /-- Close the handle now; later operations on it are errors (a second close too). -/
-def File.close (f : File) : EIO Unit := Sys.lift "close" (File.closeRaw f)
+def Sys.File.close (f : Sys.File) : Sys.EIO Unit := Sys.lift "close" (Sys.File.closeRaw f)
 /-- Print a line on standard error. -/
-def IO.ePrintln (s : String) : IO Unit := do
-  f ← File.stderr;
-  File.write f (String.append s "\n");
+def Sys.IO.ePrintln (s : String) : IO Unit := do
+  f ← Sys.File.stderr;
+  Sys.File.write f (String.append s "\n");
   IO.pure ()
 
 /-- End this program with an exit code (without the leak check). -/
-extern "wiz_sys_exit" Process.exit : Nat → IO Unit
-/-- Run an `EIO` action as a program's `main`: an error is printed on standard error and
-the program exits with code 1. `def main : IO Unit := EIO.toIO (do …)`. -/
-def EIO.toIO (x : EIO Unit) : IO Unit := do
+extern "wiz_sys_exit" Sys.Process.exit : Nat → IO Unit
+/-- Run an `Sys.EIO` action as a program's `main`: an error is printed on standard error and
+the program exits with code 1. `def main : IO Unit := Sys.EIO.toIO (do …)`. -/
+def Sys.EIO.toIO (x : Sys.EIO Unit) : IO Unit := do
   r ← x;
   match r with
   | .ok u => IO.pure u
   | .error e => do
-    IO.ePrintln e;
-    Process.exit 1
+    Sys.IO.ePrintln e;
+    Sys.Process.exit 1
 
 -- Processes.
 
 /-- What a child's standard stream is connected to: this program's own stream (`inherit`), a pipe to this program (`piped`), or `/dev/null` (`null`). -/
-inductive Stdio where
+inductive Sys.Stdio where
   | inherit
   | piped
   | null
-/-- The runtime's code for a `Stdio`. -/
-def Stdio.toNat : Stdio → Nat
+/-- The runtime's code for a `Sys.Stdio`. -/
+def Sys.Stdio.toNat : Sys.Stdio → Nat
   | .inherit => 0
   | .piped => 1
   | .null => 2
 
 /-- How a process ended: its exit code, or the signal that stopped it. -/
-inductive ExitStatus where
+inductive Sys.ExitStatus where
   | exited (code : Nat)
   | signaled (signal : Nat)
-/-- The `ExitStatus` from the runtime's code (below 256 an exit code, else 256 + the signal). -/
-def ExitStatus.ofNat (n : Nat) : ExitStatus :=
+/-- The `Sys.ExitStatus` from the runtime's code (below 256 an exit code, else 256 + the signal). -/
+def Sys.ExitStatus.ofNat (n : Nat) : Sys.ExitStatus :=
   match Nat.lt n 256 with
   | .true => .exited n
   | .false => .signaled (n - 256)
 /-- Whether the process exited with code 0. -/
-def ExitStatus.success : ExitStatus → Bool
+def Sys.ExitStatus.success : Sys.ExitStatus → Bool
   | .exited c => Nat.beq c 0
   | .signaled s => .false
 /-- As text: "exit code 1", "signal 9". -/
-def ExitStatus.toString : ExitStatus → String
+def Sys.ExitStatus.toString : Sys.ExitStatus → String
   | .exited c => String.append "exit code " (Nat.toString c)
   | .signaled s => String.append "signal " (Nat.toString s)
 
 /-- A running (or finished) child process. Its pipes close when the last reference goes.
 
-Like `File` it is an ω value and may be used from two threads: the runtime locks each
+Like `Sys.File` it is an ω value and may be used from two threads: the runtime locks each
 pipe and the wait status (25a), so a second `closeStdin` is an error, two `wait`s
 agree, and `kill` works while another thread waits. -/
-foreign_type Child (finalizer := "wiz_sys_child_free")
-/-- Raw spawn; use `Process.spawn`. -/
-extern "wiz_sys_spawn" Process.spawnRaw : String → List String → Nat → Nat → Nat → IO Child
+foreign_type Sys.Child (finalizer := "wiz_sys_child_free")
+/-- Raw spawn; use `Sys.Process.spawn`. -/
+extern "wiz_sys_spawn" Sys.Process.spawnRaw : String → List String → Nat → Nat → Nat → IO Sys.Child
 /-- The child's process id. -/
-extern "wiz_sys_child_pid" Child.pid : Child → IO Nat
-/-- Raw write to the child's stdin; use `Child.write`. -/
-extern "wiz_sys_child_write" Child.writeRaw : Child → String → IO Nat
-/-- Raw close of the child's stdin; use `Child.closeStdin`. -/
-extern "wiz_sys_child_close_stdin" Child.closeStdinRaw : Child → IO Nat
-/-- Raw read of the child's stdout (1) or stderr (2) to the end; use `Child.readStdout`. -/
-extern "wiz_sys_child_read" Child.readRaw : Child → Nat → IO String
-/-- Raw communicate; use `Child.communicate`. -/
-extern "wiz_sys_child_communicate" Child.communicateRaw : Child → String → IO Nat
-/-- Raw `waitpid`; use `Child.wait`. -/
-extern "wiz_sys_child_wait" Child.waitRaw : Child → IO Nat
-/-- Raw `kill`; use `Child.kill`. -/
-extern "wiz_sys_child_kill" Child.killRaw : Child → Nat → IO Nat
-/-- Raw `execvp`; use `Process.exec`. -/
-extern "wiz_sys_exec" Process.execRaw : String → List String → IO Nat
+extern "wiz_sys_child_pid" Sys.Child.pid : Sys.Child → IO Nat
+/-- Raw write to the child's stdin; use `Sys.Child.write`. -/
+extern "wiz_sys_child_write" Sys.Child.writeRaw : Sys.Child → String → IO Nat
+/-- Raw close of the child's stdin; use `Sys.Child.closeStdin`. -/
+extern "wiz_sys_child_close_stdin" Sys.Child.closeStdinRaw : Sys.Child → IO Nat
+/-- Raw read of the child's stdout (1) or stderr (2) to the end; use `Sys.Child.readStdout`. -/
+extern "wiz_sys_child_read" Sys.Child.readRaw : Sys.Child → Nat → IO String
+/-- Raw communicate; use `Sys.Child.communicate`. -/
+extern "wiz_sys_child_communicate" Sys.Child.communicateRaw : Sys.Child → String → IO Nat
+/-- Raw `waitpid`; use `Sys.Child.wait`. -/
+extern "wiz_sys_child_wait" Sys.Child.waitRaw : Sys.Child → IO Nat
+/-- Raw `kill`; use `Sys.Child.kill`. -/
+extern "wiz_sys_child_kill" Sys.Child.killRaw : Sys.Child → Nat → IO Nat
+/-- Raw `execvp`; use `Sys.Process.exec`. -/
+extern "wiz_sys_exec" Sys.Process.execRaw : String → List String → IO Nat
 /-- This program's process id. -/
-extern "wiz_sys_getpid" Process.id : IO Nat
+extern "wiz_sys_getpid" Sys.Process.id : IO Nat
 
-/-- `Process.spawn cmd args stdin stdout stderr`: start `cmd` (looked up in `PATH`) with
+/-- `Sys.Process.spawn cmd args stdin stdout stderr`: start `cmd` (looked up in `PATH`) with
 arguments, and its streams connected as given:
-`Process.spawn "sort" .nil .piped .piped .inherit`. -/
-def Process.spawn (cmd : String) (args : List String) (stdin stdout stderr : Stdio) : EIO Child :=
-  Sys.check cmd (Process.spawnRaw cmd args (Stdio.toNat stdin) (Stdio.toNat stdout) (Stdio.toNat stderr))
+`Sys.Process.spawn "sort" .nil .piped .piped .inherit`. -/
+def Sys.Process.spawn (cmd : String) (args : List String) (stdin stdout stderr : Sys.Stdio) : Sys.EIO Sys.Child :=
+  Sys.check cmd (Sys.Process.spawnRaw cmd args (Sys.Stdio.toNat stdin) (Sys.Stdio.toNat stdout) (Sys.Stdio.toNat stderr))
 /-- Write to the child's stdin (which must be `.piped`). -/
-def Child.write (c : Child) (s : String) : EIO Unit := Sys.lift "write to child" (Child.writeRaw c s)
+def Sys.Child.write (c : Sys.Child) (s : String) : Sys.EIO Unit := Sys.lift "write to child" (Sys.Child.writeRaw c s)
 /-- Close the child's stdin, so it sees the end of its input (the second close is an error). -/
-def Child.closeStdin (c : Child) : EIO Unit := Sys.lift "close child stdin" (Child.closeStdinRaw c)
+def Sys.Child.closeStdin (c : Sys.Child) : Sys.EIO Unit := Sys.lift "close child stdin" (Sys.Child.closeStdinRaw c)
 /-- The rest of the child's stdout (a pipe), to the end. -/
-def Child.readStdout (c : Child) : EIO String := Sys.check "read child stdout" (Child.readRaw c 1)
+def Sys.Child.readStdout (c : Sys.Child) : Sys.EIO String := Sys.check "read child stdout" (Sys.Child.readRaw c 1)
 /-- The rest of the child's stderr (a pipe), to the end. -/
-def Child.readStderr (c : Child) : EIO String := Sys.check "read child stderr" (Child.readRaw c 2)
+def Sys.Child.readStderr (c : Sys.Child) : Sys.EIO String := Sys.check "read child stderr" (Sys.Child.readRaw c 2)
 /-- Give the child `input` on stdin while collecting its stdout and stderr
-(`Child.readStdout` and `Child.readStderr` then return them): no deadlock when the
-pipes fill up. The stdin must still be a pipe (`Process.spawn` with `.piped`, not
+(`Sys.Child.readStdout` and `Sys.Child.readStderr` then return them): no deadlock when the
+pipes fill up. The stdin must still be a pipe (`Sys.Process.spawn` with `.piped`, not
 taken or closed): `input` that has nowhere to go is an error ("communicate: Bad file
 descriptor"), not dropped. -/
-def Child.communicate (c : Child) (input : String) : EIO Unit := Sys.lift "communicate" (Child.communicateRaw c input)
+def Sys.Child.communicate (c : Sys.Child) (input : String) : Sys.EIO Unit := Sys.lift "communicate" (Sys.Child.communicateRaw c input)
 /-- Wait for the child to end. -/
-def Child.wait (c : Child) : EIO ExitStatus := do
-  n ← Sys.check "wait" (Child.waitRaw c);
-  EIO.pure (ExitStatus.ofNat n)
+def Sys.Child.wait (c : Sys.Child) : Sys.EIO Sys.ExitStatus := do
+  n ← Sys.check "wait" (Sys.Child.waitRaw c);
+  Sys.EIO.pure (Sys.ExitStatus.ofNat n)
 /-- Send the child a signal (15 is SIGTERM, 9 SIGKILL). -/
-def Child.kill (c : Child) (signal : Nat) : EIO Unit := Sys.lift "kill" (Child.killRaw c signal)
+def Sys.Child.kill (c : Sys.Child) (signal : Nat) : Sys.EIO Unit := Sys.lift "kill" (Sys.Child.killRaw c signal)
 
 /-- What a finished process gave: how it ended, and everything it wrote. -/
-structure Output where
-  status : ExitStatus
+structure Sys.Output where
+  status : Sys.ExitStatus
   stdout : String
   stderr : String
 
 /-- Run `cmd` to the end with `input` on stdin, collecting its stdout and stderr:
-`Process.output "echo" (.cons "hi" .nil) ""` has `stdout` "hi\n". -/
-def Process.output (cmd : String) (args : List String) (input : String) : EIO Output := do
-  c ← Process.spawn cmd args .piped .piped .piped;
-  Child.communicate c input;
-  out ← Child.readStdout c;
-  err ← Child.readStderr c;
-  st ← Child.wait c;
-  EIO.pure (Output.mk st out err)
+`Sys.Process.output "echo" (.cons "hi" .nil) ""` has `stdout` "hi\n". -/
+def Sys.Process.output (cmd : String) (args : List String) (input : String) : Sys.EIO Sys.Output := do
+  c ← Sys.Process.spawn cmd args .piped .piped .piped;
+  Sys.Child.communicate c input;
+  out ← Sys.Child.readStdout c;
+  err ← Sys.Child.readStderr c;
+  st ← Sys.Child.wait c;
+  Sys.EIO.pure (Sys.Output.mk st out err)
 /-- Run `cmd` to the end, with this program's streams; how it ended. -/
-def Process.run (cmd : String) (args : List String) : EIO ExitStatus := do
-  c ← Process.spawn cmd args .inherit .inherit .inherit;
-  Child.wait c
+def Sys.Process.run (cmd : String) (args : List String) : Sys.EIO Sys.ExitStatus := do
+  c ← Sys.Process.spawn cmd args .inherit .inherit .inherit;
+  Sys.Child.wait c
 /-- Replace this program by `cmd` (returns only if that fails). -/
-def Process.exec (cmd : String) (args : List String) : EIO Unit := Sys.lift cmd (Process.execRaw cmd args)
+def Sys.Process.exec (cmd : String) (args : List String) : Sys.EIO Unit := Sys.lift cmd (Sys.Process.execRaw cmd args)
 
 ------------------------------------------------------------------------------------
 -- Additions (sys-bytes): paths, time, spawn options, process groups, bytes on handles,
 -- descriptors with time limits. Nothing above changed.
 
-/-- Raw `realpath`; use `FS.realPath`. -/
-extern "wiz_sys_realpath" FS.realPathRaw : String → IO String
+/-- Raw `realpath`; use `Sys.FS.realPath`. -/
+extern "wiz_sys_realpath" Sys.FS.realPathRaw : String → IO String
 /-- An absolute path without `.`, `..` or links (`realpath`; the file must exist). -/
-def FS.realPath (p : String) : EIO String := Sys.check p (FS.realPathRaw p)
-/-- Raw program path; use `IO.appPath`. -/
-extern "wiz_sys_app_path" IO.appPathRaw : IO String
+def Sys.FS.realPath (p : String) : Sys.EIO String := Sys.check p (Sys.FS.realPathRaw p)
+/-- Raw program path; use `Sys.IO.appPath`. -/
+extern "wiz_sys_app_path" Sys.IO.appPathRaw : IO String
 /-- The running program's file (Linux: `/proc/self/exe`; macOS: `_NSGetExecutablePath`; elsewhere an error). -/
-def IO.appPath : EIO String := Sys.check "the program's path" IO.appPathRaw
+def Sys.IO.appPath : Sys.EIO String := Sys.check "the program's path" Sys.IO.appPathRaw
 
-/-- A length of time, as a number of nanoseconds; the clocks give one since their start. `Duration.millis 250`. -/
-structure Duration where
+/-- A length of time, as a number of nanoseconds; the clocks give one since their start. `Sys.Duration.millis 250`. -/
+structure Sys.Duration where
   ns : Nat
 /-- `n` nanoseconds. -/
-def Duration.nanos (n : Nat) : Duration := Duration.mk n
+def Sys.Duration.nanos (n : Nat) : Sys.Duration := Sys.Duration.mk n
 /-- `n` microseconds. -/
-def Duration.micros (n : Nat) : Duration := Duration.mk (n * 1000)
+def Sys.Duration.micros (n : Nat) : Sys.Duration := Sys.Duration.mk (n * 1000)
 /-- `n` milliseconds. -/
-def Duration.millis (n : Nat) : Duration := Duration.mk (n * 1000000)
+def Sys.Duration.millis (n : Nat) : Sys.Duration := Sys.Duration.mk (n * 1000000)
 /-- `n` seconds. -/
-def Duration.seconds (n : Nat) : Duration := Duration.mk (n * 1000000000)
+def Sys.Duration.seconds (n : Nat) : Sys.Duration := Sys.Duration.mk (n * 1000000000)
 /-- The duration in whole milliseconds (rounded down). -/
-def Duration.toMillis (d : Duration) : Nat := Nat.div d.ns 1000000
+def Sys.Duration.toMillis (d : Sys.Duration) : Nat := Nat.div d.ns 1000000
 /-- The sum of two durations. -/
-def Duration.add (a b : Duration) : Duration := Duration.mk (a.ns + b.ns)
+def Sys.Duration.add (a b : Sys.Duration) : Sys.Duration := Sys.Duration.mk (a.ns + b.ns)
 /-- `a - b`, or zero. -/
-def Duration.sub (a b : Duration) : Duration := Duration.mk (Nat.sub a.ns b.ns)
+def Sys.Duration.sub (a b : Sys.Duration) : Sys.Duration := Sys.Duration.mk (Nat.sub a.ns b.ns)
 /-- Whether `a` is shorter than `b`. -/
-def Duration.lt (a b : Duration) : Bool := Nat.lt a.ns b.ns
-/-- Raw clock read (0 monotonic, 1 wall); use `Clock.monotonic` or `Clock.wall`. -/
-extern "wiz_sys_clock_ns" Clock.nsRaw : Nat → IO Nat
-/-- Raw sleep in nanoseconds; use `Clock.sleep`. -/
-extern "wiz_sys_sleep_ns" Clock.sleepRaw : Nat → IO Unit
+def Sys.Duration.lt (a b : Sys.Duration) : Bool := Nat.lt a.ns b.ns
+/-- Raw clock read (0 monotonic, 1 wall); use `Sys.Clock.monotonic` or `Sys.Clock.wall`. -/
+extern "wiz_sys_clock_ns" Sys.Clock.nsRaw : Nat → IO Nat
+/-- Raw sleep in nanoseconds; use `Sys.Clock.sleep`. -/
+extern "wiz_sys_sleep_ns" Sys.Clock.sleepRaw : Nat → IO Unit
 /-- The monotonic clock: since an unspecified start, never set back (for time limits and measuring). -/
-def Clock.monotonic : IO Duration := do
-  n ← Clock.nsRaw 0;
-  IO.pure (Duration.mk n)
+def Sys.Clock.monotonic : IO Sys.Duration := do
+  n ← Sys.Clock.nsRaw 0;
+  IO.pure (Sys.Duration.mk n)
 /-- The wall clock: since 1970-01-01 00:00 UTC (can jump when the system clock is set). -/
-def Clock.wall : IO Duration := do
-  n ← Clock.nsRaw 1;
-  IO.pure (Duration.mk n)
-/-- Wait for a while: `Clock.sleep (Duration.millis 10)`. -/
-def Clock.sleep (d : Duration) : IO Unit := Clock.sleepRaw d.ns
+def Sys.Clock.wall : IO Sys.Duration := do
+  n ← Sys.Clock.nsRaw 1;
+  IO.pure (Sys.Duration.mk n)
+/-- Wait for a while: `Sys.Clock.sleep (Sys.Duration.millis 10)`. -/
+def Sys.Clock.sleep (d : Sys.Duration) : IO Unit := Sys.Clock.sleepRaw d.ns
 
--- Spawn options. `Process.spawn` and friends are `spawnWith SpawnOptions.default`.
+-- Spawn options. `Sys.Process.spawn` and friends are `spawnWith Sys.SpawnOptions.default`.
 /-- A change to a child's environment: set a variable, or remove it. -/
-inductive EnvChange where
+inductive Sys.EnvChange where
   | set (name value : String)
   | unset (name : String)
 /-- Which process group a child joins. -/
-inductive ProcessGroup where
+inductive Sys.ProcessGroup where
   /-- this program's process group (the default) -/
   | inherit
-  /-- a new process group, led by the child (`Child.killGroup` reaches its descendants) -/
+  /-- a new process group, led by the child (`Sys.Child.killGroup` reaches its descendants) -/
   | newGroup
   /-- a new session (`setsid`): no controlling terminal, and a new group -/
   | newSession
-/-- The runtime's code for a `ProcessGroup`. -/
-def ProcessGroup.toNat : ProcessGroup → Nat
+/-- The runtime's code for a `Sys.ProcessGroup`. -/
+def Sys.ProcessGroup.toNat : Sys.ProcessGroup → Nat
   | .inherit => 0
   | .newGroup => 1
   | .newSession => 2
 /-- How to start a process: its streams, working directory, environment and process group.
-`Process.spawn` and friends are `Process.spawnWith` with `SpawnOptions.default`. Build
+`Sys.Process.spawn` and friends are `Sys.Process.spawnWith` with `Sys.SpawnOptions.default`. Build
 options pipeline-style:
-`SpawnOptions.default |> SpawnOptions.inDir d |> SpawnOptions.setEnv k v`. -/
-structure SpawnOptions where
-  stdin : Stdio
-  stdout : Stdio
-  stderr : Stdio
+`Sys.SpawnOptions.default |> Sys.SpawnOptions.inDir d |> Sys.SpawnOptions.setEnv k v`. -/
+structure Sys.SpawnOptions where
+  stdin : Sys.Stdio
+  stdout : Sys.Stdio
+  stderr : Sys.Stdio
   /-- the working directory (`none`: this program's) -/
   cwd : Option String
   /-- start from an empty environment instead of this program's -/
   clearEnv : Bool
   /-- then these changes, in order -/
-  env : List EnvChange
-  group : ProcessGroup
+  env : List Sys.EnvChange
+  group : Sys.ProcessGroup
 /-- This program's streams, directory and environment; the same process group. -/
-def SpawnOptions.default : SpawnOptions := SpawnOptions.mk .inherit .inherit .inherit .none .false .nil .inherit
-/-- Like `SpawnOptions.default`, with all three streams piped. -/
-def SpawnOptions.piped : SpawnOptions := SpawnOptions.mk .piped .piped .piped .none .false .nil .inherit
+def Sys.SpawnOptions.default : Sys.SpawnOptions := Sys.SpawnOptions.mk .inherit .inherit .inherit .none .false .nil .inherit
+/-- Like `Sys.SpawnOptions.default`, with all three streams piped. -/
+def Sys.SpawnOptions.piped : Sys.SpawnOptions := Sys.SpawnOptions.mk .piped .piped .piped .none .false .nil .inherit
 /-- Run in directory `d`. -/
-def SpawnOptions.inDir (d : String) (o : SpawnOptions) : SpawnOptions :=
+def Sys.SpawnOptions.inDir (d : String) (o : Sys.SpawnOptions) : Sys.SpawnOptions :=
   { o with cwd := .some d }
 /-- Add a change to the environment (after the ones already there). -/
-def SpawnOptions.change (c : EnvChange) (o : SpawnOptions) : SpawnOptions :=
+def Sys.SpawnOptions.change (c : Sys.EnvChange) (o : Sys.SpawnOptions) : Sys.SpawnOptions :=
   { o with env := List.append o.env (.cons c .nil) }
 /-- Set an environment variable in the child. -/
-def SpawnOptions.setEnv (k v : String) (o : SpawnOptions) : SpawnOptions := SpawnOptions.change (.set k v) o
+def Sys.SpawnOptions.setEnv (k v : String) (o : Sys.SpawnOptions) : Sys.SpawnOptions := Sys.SpawnOptions.change (.set k v) o
 /-- Remove an environment variable in the child. -/
-def SpawnOptions.unsetEnv (k : String) (o : SpawnOptions) : SpawnOptions := SpawnOptions.change (.unset k) o
+def Sys.SpawnOptions.unsetEnv (k : String) (o : Sys.SpawnOptions) : Sys.SpawnOptions := Sys.SpawnOptions.change (.unset k) o
 /-- Start the child from an empty environment (the changes then apply to it). -/
-def SpawnOptions.emptyEnv (o : SpawnOptions) : SpawnOptions :=
+def Sys.SpawnOptions.emptyEnv (o : Sys.SpawnOptions) : Sys.SpawnOptions :=
   { o with clearEnv := .true }
-/-- Put the child in a `ProcessGroup`. -/
-def SpawnOptions.withGroup (g : ProcessGroup) (o : SpawnOptions) : SpawnOptions :=
+/-- Put the child in a `Sys.ProcessGroup`. -/
+def Sys.SpawnOptions.withGroup (g : Sys.ProcessGroup) (o : Sys.SpawnOptions) : Sys.SpawnOptions :=
   { o with group := g }
 /-- Connect the child's stdin, stdout and stderr as given. -/
-def SpawnOptions.withStdio (i out err : Stdio) (o : SpawnOptions) : SpawnOptions :=
+def Sys.SpawnOptions.withStdio (i out err : Sys.Stdio) (o : Sys.SpawnOptions) : Sys.SpawnOptions :=
   { o with stdin := i, stdout := out, stderr := err }
 /-- The changes as the runtime reads them: `+NAME=value` or `-NAME`. -/
-def EnvChange.encode : List EnvChange → List String
+def Sys.EnvChange.encode : List Sys.EnvChange → List String
   | .nil => .nil
-  | .cons (.set k v) rest => .cons (String.append "+" (String.append k (String.append "=" v))) (EnvChange.encode rest)
-  | .cons (.unset k) rest => .cons (String.append "-" k) (EnvChange.encode rest)
-/-- Raw spawn with options; use `Process.spawnWith`. -/
-extern "wiz_sys_spawn_with" Process.spawnWithRaw : String → List String → Nat → Nat → Nat → String → List String → Bool → Nat → IO Child
+  | .cons (.set k v) rest => .cons (String.append "+" (String.append k (String.append "=" v))) (Sys.EnvChange.encode rest)
+  | .cons (.unset k) rest => .cons (String.append "-" k) (Sys.EnvChange.encode rest)
+/-- Raw spawn with options; use `Sys.Process.spawnWith`. -/
+extern "wiz_sys_spawn_with" Sys.Process.spawnWithRaw : String → List String → Nat → Nat → Nat → String → List String → Bool → Nat → IO Sys.Child
 /-- Start `cmd` (looked up in this program's `PATH`) with these options. -/
-def Process.spawnWith (cmd : String) (args : List String) (o : SpawnOptions) : EIO Child :=
-  Sys.check cmd (Process.spawnWithRaw cmd args (Stdio.toNat o.stdin) (Stdio.toNat o.stdout) (Stdio.toNat o.stderr)
-    (match o.cwd with | .some d => d | .none => "") (EnvChange.encode o.env) o.clearEnv (ProcessGroup.toNat o.group))
-/-- `Process.output` with options (all three streams are piped whatever the options say). -/
-def Process.outputWith (cmd : String) (args : List String) (input : String) (o : SpawnOptions) : EIO Output := do
-  c ← Process.spawnWith cmd args (SpawnOptions.withStdio .piped .piped .piped o);
-  Child.communicate c input;
-  out ← Child.readStdout c;
-  err ← Child.readStderr c;
-  st ← Child.wait c;
-  EIO.pure (Output.mk st out err)
-/-- `Process.run` with options. -/
-def Process.runWith (cmd : String) (args : List String) (o : SpawnOptions) : EIO ExitStatus := do
-  c ← Process.spawnWith cmd args o;
-  Child.wait c
+def Sys.Process.spawnWith (cmd : String) (args : List String) (o : Sys.SpawnOptions) : Sys.EIO Sys.Child :=
+  Sys.check cmd (Sys.Process.spawnWithRaw cmd args (Sys.Stdio.toNat o.stdin) (Sys.Stdio.toNat o.stdout) (Sys.Stdio.toNat o.stderr)
+    (match o.cwd with | .some d => d | .none => "") (Sys.EnvChange.encode o.env) o.clearEnv (Sys.ProcessGroup.toNat o.group))
+/-- `Sys.Process.output` with options (all three streams are piped whatever the options say). -/
+def Sys.Process.outputWith (cmd : String) (args : List String) (input : String) (o : Sys.SpawnOptions) : Sys.EIO Sys.Output := do
+  c ← Sys.Process.spawnWith cmd args (Sys.SpawnOptions.withStdio .piped .piped .piped o);
+  Sys.Child.communicate c input;
+  out ← Sys.Child.readStdout c;
+  err ← Sys.Child.readStderr c;
+  st ← Sys.Child.wait c;
+  Sys.EIO.pure (Sys.Output.mk st out err)
+/-- `Sys.Process.run` with options. -/
+def Sys.Process.runWith (cmd : String) (args : List String) (o : Sys.SpawnOptions) : Sys.EIO Sys.ExitStatus := do
+  c ← Sys.Process.spawnWith cmd args o;
+  Sys.Child.wait c
 
-/-- Raw non-blocking wait (2³² while it runs); use `Child.tryWait`. -/
-extern "wiz_sys_child_try_wait" Child.tryWaitRaw : Child → IO Nat
-/-- Raw signal to a process group; use `Child.killGroup`. -/
-extern "wiz_sys_child_kill_group" Child.killGroupRaw : Child → Nat → IO Nat
+/-- Raw non-blocking wait (2³² while it runs); use `Sys.Child.tryWait`. -/
+extern "wiz_sys_child_try_wait" Sys.Child.tryWaitRaw : Sys.Child → IO Nat
+/-- Raw signal to a process group; use `Sys.Child.killGroup`. -/
+extern "wiz_sys_child_kill_group" Sys.Child.killGroupRaw : Sys.Child → Nat → IO Nat
 /-- How the child ended, or `none` while it runs (does not block). -/
-def Child.tryWait (c : Child) : EIO (Option ExitStatus) := do
-  n ← Sys.check "wait" (Child.tryWaitRaw c);
-  EIO.pure (match Nat.beq n 0x100000000 with
+def Sys.Child.tryWait (c : Sys.Child) : Sys.EIO (Option Sys.ExitStatus) := do
+  n ← Sys.check "wait" (Sys.Child.tryWaitRaw c);
+  Sys.EIO.pure (match Nat.beq n 0x100000000 with
     | .true => .none
-    | .false => .some (ExitStatus.ofNat n))
+    | .false => .some (Sys.ExitStatus.ofNat n))
 /-- A signal to the whole process group the child leads (spawned with `.newGroup` or `.newSession`). -/
-def Child.killGroup (c : Child) (signal : Nat) : EIO Unit := Sys.lift "kill group" (Child.killGroupRaw c signal)
+def Sys.Child.killGroup (c : Sys.Child) (signal : Nat) : Sys.EIO Unit := Sys.lift "kill group" (Sys.Child.killGroupRaw c signal)
 
--- Bytes on a `File` (stdio, buffered: mixes with `readLine` and `write`).
+-- Bytes on a `Sys.File` (stdio, buffered: mixes with `readLine` and `write`).
 --
--- The text operations' encoding: `File.write`, `Child.write` and the other `String`
+-- The text operations' encoding: `Sys.File.write`, `Sys.Child.write` and the other `String`
 -- arguments are written as UTF-8 and end at the first NUL (code point 0); `readLine`,
 -- `readAll` and the other `String` results decode UTF-8 without checking (bytes that
 -- are not UTF-8 come out as wrong characters, not as an error) and end at a NUL byte.
 -- For binary data, or to check the encoding, read `Bytes` and use `Bytes.toUtf8`.
-/-- Raw byte read; use `File.readBytes`. -/
-extern "wiz_sys_file_read_bytes" File.readBytesRaw : File → Nat → IO Bytes
-/-- Raw byte write; use `File.writeBytes`. -/
-extern "wiz_sys_file_write_bytes" File.writeBytesRaw : File → Bytes → IO Nat
-/-- Raw `fseek`; use `File.seek`. -/
-extern "wiz_sys_file_seek" File.seekRaw : File → Nat → Nat → Bool → IO Nat
+/-- Raw byte read; use `Sys.File.readBytes`. -/
+extern "wiz_sys_file_read_bytes" Sys.File.readBytesRaw : Sys.File → Nat → IO Bytes
+/-- Raw byte write; use `Sys.File.writeBytes`. -/
+extern "wiz_sys_file_write_bytes" Sys.File.writeBytesRaw : Sys.File → Bytes → IO Nat
+/-- Raw `fseek`; use `Sys.File.seek`. -/
+extern "wiz_sys_file_seek" Sys.File.seekRaw : Sys.File → Nat → Nat → Bool → IO Nat
 /-- `Sys.check`, with the end of the file (errno 100000) as `none`. -/
-def Sys.checkEof {A : Type} (what : String) (x : IO A) : EIO (Option A) := do
-  a ← EIO.lift x;
-  e ← EIO.lift Sys.errno;
+def Sys.checkEof {A : Type} (what : String) (x : IO A) : Sys.EIO (Option A) := do
+  a ← Sys.EIO.lift x;
+  e ← Sys.EIO.lift Sys.errno;
   IO.pure (match Nat.beq e 0 with
     | .true => .ok (.some a)
     | .false => match Nat.beq e 100000 with
       | .true => .ok .none
       | .false => .error (Sys.message what e))
 /-- Up to `n` bytes (fewer only at the end of the file); `none` at the end. -/
-def File.readBytes (f : File) (n : Nat) : EIO (Option Bytes) := Sys.checkEof "read" (File.readBytesRaw f n)
+def Sys.File.readBytes (f : Sys.File) (n : Nat) : Sys.EIO (Option Bytes) := Sys.checkEof "read" (Sys.File.readBytesRaw f n)
 /-- Write the bytes. -/
-def File.writeBytes (f : File) (b : Bytes) : EIO Unit := Sys.lift "write" (File.writeBytesRaw f b)
+def Sys.File.writeBytes (f : Sys.File) (b : Bytes) : Sys.EIO Unit := Sys.lift "write" (Sys.File.writeBytesRaw f b)
 
 /-- Where `seek` goes: an offset from the start, forwards or back from here, or back from the end. -/
-inductive SeekFrom where
+inductive Sys.SeekFrom where
   | start (offset : Nat)
   | forward (offset : Nat)
   | back (offset : Nat)
   | fromEnd (back : Nat)
 /-- The `whence` of `lseek`/`fseek`: 0 from the start, 1 from here, 2 from the end. -/
-def SeekFrom.whence : SeekFrom → Nat
+def Sys.SeekFrom.whence : Sys.SeekFrom → Nat
   | .start _ => 0
   | .forward _ => 1
   | .back _ => 1
   | .fromEnd _ => 2
-/-- The distance of a `SeekFrom`. -/
-def SeekFrom.offset : SeekFrom → Nat
+/-- The distance of a `Sys.SeekFrom`. -/
+def Sys.SeekFrom.offset : Sys.SeekFrom → Nat
   | .start n => n
   | .forward n => n
   | .back n => n
   | .fromEnd n => n
-/-- Whether a `SeekFrom` goes backwards. -/
-def SeekFrom.negative : SeekFrom → Bool
+/-- Whether a `Sys.SeekFrom` goes backwards. -/
+def Sys.SeekFrom.negative : Sys.SeekFrom → Bool
   | .back _ => .true
   | .fromEnd n => .true
   | _ => .false
-/-- Move, and say where that is (from the start); `File.seek f (.forward 0)` is the position. -/
-def File.seek (f : File) (to : SeekFrom) : EIO Nat :=
-  Sys.check "seek" (File.seekRaw f (SeekFrom.whence to) (SeekFrom.offset to) (SeekFrom.negative to))
+/-- Move, and say where that is (from the start); `Sys.File.seek f (.forward 0)` is the position. -/
+def Sys.File.seek (f : Sys.File) (to : Sys.SeekFrom) : Sys.EIO Nat :=
+  Sys.check "seek" (Sys.File.seekRaw f (Sys.SeekFrom.whence to) (Sys.SeekFrom.offset to) (Sys.SeekFrom.negative to))
 
 /-- An unbuffered POSIX file descriptor, for terminals, pipes and devices, with time limits.
 
-Like `File` and `Child` it is a reference-counted handle (not linear): it is closed when
-the last reference goes, or by `Fd.close`; after that (and on a second `close`) every
+Like `Sys.File` and `Sys.Child` it is a reference-counted handle (not linear): it is closed when
+the last reference goes, or by `Sys.Fd.close`; after that (and on a second `close`) every
 operation is an error "Bad file descriptor", never an operation on a number that has
 since been reused. -/
-foreign_type Fd (finalizer := "wiz_sys_fd_free")
-/-- Raw `open`; use `Fd.open`. -/
-extern "wiz_sys_fd_open" Fd.openRaw : String → Nat → Nat → Nat → IO Fd
-/-- The descriptor 0, 1 or 2; use `Fd.stdin`, `Fd.stdout`, `Fd.stderr`. -/
-extern "wiz_sys_fd_std" Fd.std : Nat → IO Fd
+foreign_type Sys.Fd (finalizer := "wiz_sys_fd_free")
+/-- Raw `open`; use `Sys.Fd.open`. -/
+extern "wiz_sys_fd_open" Sys.Fd.openRaw : String → Nat → Nat → Nat → IO Sys.Fd
+/-- The descriptor 0, 1 or 2; use `Sys.Fd.stdin`, `Sys.Fd.stdout`, `Sys.Fd.stderr`. -/
+extern "wiz_sys_fd_std" Sys.Fd.std : Nat → IO Sys.Fd
 /-- Take ownership of a descriptor number (it is closed with the handle). A number above
 `INT_MAX` is not a descriptor (the runtime would narrow `4294967297` to 1, stdout): it is
 rejected with `EINVAL` (see `Sys.errno`) and the handle is already closed, so every
 operation on it is "Bad file descriptor". Adopting 0, 1 or 2 takes over a standard
 stream, so the handle's close closes it; adopting one number twice gives two owners that
 both close it (close each handle once). -/
-extern "wiz_sys_fd_adopt" Fd.adopt : Nat → IO Fd
-/-- The descriptor's number; see `Fd.withRaw` to keep it valid while it is used. -/
-extern "wiz_sys_fd_raw" Fd.raw : Fd → IO Nat
-/-- Raw `close`; use `Fd.close`. -/
-extern "wiz_sys_fd_close" Fd.closeRaw : Fd → IO Nat
-/-- Keep the handle alive up to this point (used by `Fd.withRaw`). -/
-extern "wiz_sys_fd_keep" Fd.keep : Fd → IO Unit
-/-- (lib/Serial.wiz) Mark a pseudo-terminal controller: its EIO, once the terminal side is closed, is the end of the file. -/
-extern "wiz_sys_fd_set_pty" Fd.markPtyController : Fd → IO Unit
-/-- Raw `pipe`, both ends in one number; use `Fd.pipe`. -/
-extern "wiz_sys_pipe" Fd.pipeRaw : IO Nat
-/-- Raw read with an optional time limit; use `Fd.read` or `Fd.readWithin`. -/
-extern "wiz_sys_fd_read" Fd.readRaw : Fd → Nat → Bool → Nat → IO Bytes
-/-- Raw exact read with an optional time limit; use `Fd.readExactly`. -/
-extern "wiz_sys_fd_read_exact" Fd.readExactRaw : Fd → Nat → Bool → Nat → IO Bytes
-/-- Raw write; use `Fd.write`. -/
-extern "wiz_sys_fd_write" Fd.writeRaw : Fd → Bytes → IO Nat
-/-- Raw wait for readable (1) or writable (2); use `Fd.readableWithin`. -/
-extern "wiz_sys_fd_wait" Fd.waitRaw : Fd → Nat → Bool → Nat → IO Nat
-/-- Raw `lseek`; use `Fd.seek`. -/
-extern "wiz_sys_fd_seek" Fd.seekRaw : Fd → Nat → Nat → Bool → IO Nat
-/-- Raw `fsync`; use `Fd.sync`. -/
-extern "wiz_sys_fd_fsync" Fd.syncRaw : Fd → IO Nat
-/-- Raw `fdatasync`; use `Fd.dataSync`. -/
-extern "wiz_sys_fd_fdatasync" Fd.dataSyncRaw : Fd → IO Nat
-/-- Raw `flock(2)`; use `Fd.lock`/`Fd.tryLock`/`Fd.unlock`. -/
-extern "wiz_sys_fd_flock" Fd.lockRaw : Fd → Nat → Bool → IO Nat
-/-- Raw `ftruncate`; use `Fd.truncate`. -/
-extern "wiz_sys_fd_ftruncate" Fd.truncateRaw : Fd → Nat → IO Nat
-/-- Raw `poll`; use `Fd.poll`. -/
-extern "wiz_sys_fd_poll" Fd.pollRaw : List Fd → List Nat → Bool → Nat → IO (List Nat)
-/-- Raw pipe hand-over; use `Child.takePipe`. -/
-extern "wiz_sys_child_take" Child.takeRaw : Child → Nat → IO Nat
+extern "wiz_sys_fd_adopt" Sys.Fd.adopt : Nat → IO Sys.Fd
+/-- The descriptor's number; see `Sys.Fd.withRaw` to keep it valid while it is used. -/
+extern "wiz_sys_fd_raw" Sys.Fd.raw : Sys.Fd → IO Nat
+/-- Raw `close`; use `Sys.Fd.close`. -/
+extern "wiz_sys_fd_close" Sys.Fd.closeRaw : Sys.Fd → IO Nat
+/-- Keep the handle alive up to this point (used by `Sys.Fd.withRaw`). -/
+extern "wiz_sys_fd_keep" Sys.Fd.keep : Sys.Fd → IO Unit
+/-- (lib/Serial.wiz) Mark a pseudo-terminal controller: its Sys.EIO, once the terminal side is closed, is the end of the file. -/
+extern "wiz_sys_fd_set_pty" Sys.Fd.markPtyController : Sys.Fd → IO Unit
+/-- Raw `pipe`, both ends in one number; use `Sys.Fd.pipe`. -/
+extern "wiz_sys_pipe" Sys.Fd.pipeRaw : IO Nat
+/-- Raw read with an optional time limit; use `Sys.Fd.read` or `Sys.Fd.readWithin`. -/
+extern "wiz_sys_fd_read" Sys.Fd.readRaw : Sys.Fd → Nat → Bool → Nat → IO Bytes
+/-- Raw exact read with an optional time limit; use `Sys.Fd.readExactly`. -/
+extern "wiz_sys_fd_read_exact" Sys.Fd.readExactRaw : Sys.Fd → Nat → Bool → Nat → IO Bytes
+/-- Raw write; use `Sys.Fd.write`. -/
+extern "wiz_sys_fd_write" Sys.Fd.writeRaw : Sys.Fd → Bytes → IO Nat
+/-- Raw wait for readable (1) or writable (2); use `Sys.Fd.readableWithin`. -/
+extern "wiz_sys_fd_wait" Sys.Fd.waitRaw : Sys.Fd → Nat → Bool → Nat → IO Nat
+/-- Raw `lseek`; use `Sys.Fd.seek`. -/
+extern "wiz_sys_fd_seek" Sys.Fd.seekRaw : Sys.Fd → Nat → Nat → Bool → IO Nat
+/-- Raw `fsync`; use `Sys.Fd.sync`. -/
+extern "wiz_sys_fd_fsync" Sys.Fd.syncRaw : Sys.Fd → IO Nat
+/-- Raw `fdatasync`; use `Sys.Fd.dataSync`. -/
+extern "wiz_sys_fd_fdatasync" Sys.Fd.dataSyncRaw : Sys.Fd → IO Nat
+/-- Raw `flock(2)`; use `Sys.Fd.lock`/`Sys.Fd.tryLock`/`Sys.Fd.unlock`. -/
+extern "wiz_sys_fd_flock" Sys.Fd.lockRaw : Sys.Fd → Nat → Bool → IO Nat
+/-- Raw `ftruncate`; use `Sys.Fd.truncate`. -/
+extern "wiz_sys_fd_ftruncate" Sys.Fd.truncateRaw : Sys.Fd → Nat → IO Nat
+/-- Raw `poll`; use `Sys.Fd.poll`. -/
+extern "wiz_sys_fd_poll" Sys.Fd.pollRaw : List Sys.Fd → List Nat → Bool → Nat → IO (List Nat)
+/-- Raw pipe hand-over; use `Sys.Child.takePipe`. -/
+extern "wiz_sys_child_take" Sys.Child.takeRaw : Sys.Child → Nat → IO Nat
 
 /-- How a descriptor is opened: for reading, writing, or both. -/
-inductive Access where
+inductive Sys.Access where
   | read
   | write
   | readWrite
-/-- The runtime's code for an `Access`. -/
-def Access.toNat : Access → Nat
+/-- The runtime's code for an `Sys.Access`. -/
+def Sys.Access.toNat : Sys.Access → Nat
   | .read => 0
   | .write => 1
   | .readWrite => 2
-/-- Flags for `Fd.open` (`O_CREAT`, `O_TRUNC`, …). -/
-structure OpenFlags where
+/-- Flags for `Sys.Fd.open` (`O_CREAT`, `O_TRUNC`, …). -/
+structure Sys.OpenFlags where
   create : Bool
   truncate : Bool
   append : Bool
@@ -705,68 +705,68 @@ structure OpenFlags where
   /-- don't wait in `open` (a serial port waiting for carrier); reads and writes block as usual afterwards -/
   nonBlockingOpen : Bool
 /-- No flags: open what exists. -/
-def OpenFlags.none : OpenFlags := OpenFlags.mk .false .false .false .false .false .false
+def Sys.OpenFlags.none : Sys.OpenFlags := Sys.OpenFlags.mk .false .false .false .false .false .false
 /-- Create the file if it doesn't exist, and empty it. -/
-def OpenFlags.createNew : OpenFlags := OpenFlags.mk .true .true .false .false .false .false
+def Sys.OpenFlags.createNew : Sys.OpenFlags := Sys.OpenFlags.mk .true .true .false .false .false .false
 /-- For terminals and devices: no controlling terminal, don't wait for a carrier. -/
-def OpenFlags.device : OpenFlags := OpenFlags.mk .false .false .false .false .true .true
-/-- `Bool.bit b k`: `k` if `b`, else 0 (for flag words). -/
-def Bool.bit (b : Bool) (k : Nat) : Nat := match b with
+def Sys.OpenFlags.device : Sys.OpenFlags := Sys.OpenFlags.mk .false .false .false .false .true .true
+/-- `Sys.Bool.bit b k`: `k` if `b`, else 0 (for flag words). -/
+def Sys.Bool.bit (b : Bool) (k : Nat) : Nat := match b with
   | .true => k
   | .false => 0
-/-- The runtime's flag word for `OpenFlags`. -/
-def OpenFlags.toNat (f : OpenFlags) : Nat :=
-  Bool.bit f.create 1 + Bool.bit f.truncate 2 + Bool.bit f.append 4 + Bool.bit f.exclusive 8 +
-  Bool.bit f.noControllingTty 16 + Bool.bit f.nonBlockingOpen 32
+/-- The runtime's flag word for `Sys.OpenFlags`. -/
+def Sys.OpenFlags.toNat (f : Sys.OpenFlags) : Nat :=
+  Sys.Bool.bit f.create 1 + Sys.Bool.bit f.truncate 2 + Sys.Bool.bit f.append 4 + Sys.Bool.bit f.exclusive 8 +
+  Sys.Bool.bit f.noControllingTty 16 + Sys.Bool.bit f.nonBlockingOpen 32
 
-/-- Open a path (new files get mode `0o666` less the umask); close-on-exec: `Fd.open "/dev/ttyUSB1" .readWrite OpenFlags.device`. -/
-def Fd.open (p : String) (a : Access) (f : OpenFlags) : EIO Fd := Sys.check p (Fd.openRaw p (Access.toNat a) (OpenFlags.toNat f) 438)
+/-- Open a path (new files get mode `0o666` less the umask); close-on-exec: `Sys.Fd.open "/dev/ttyUSB1" .readWrite Sys.OpenFlags.device`. -/
+def Sys.Fd.open (p : String) (a : Sys.Access) (f : Sys.OpenFlags) : Sys.EIO Sys.Fd := Sys.check p (Sys.Fd.openRaw p (Sys.Access.toNat a) (Sys.OpenFlags.toNat f) 438)
 /-- Standard input. -/
-def Fd.stdin : IO Fd := Fd.std 0
+def Sys.Fd.stdin : IO Sys.Fd := Sys.Fd.std 0
 /-- Standard output. -/
-def Fd.stdout : IO Fd := Fd.std 1
+def Sys.Fd.stdout : IO Sys.Fd := Sys.Fd.std 1
 /-- Standard error. -/
-def Fd.stderr : IO Fd := Fd.std 2
+def Sys.Fd.stderr : IO Sys.Fd := Sys.Fd.std 2
 /-- Close the descriptor now; later operations on it are errors. -/
-def Fd.close (f : Fd) : EIO Unit := Sys.lift "close" (Fd.closeRaw f)
+def Sys.Fd.close (f : Sys.Fd) : Sys.EIO Unit := Sys.lift "close" (Sys.Fd.closeRaw f)
 /-- Run `k` on the descriptor's number (for C code: `link_c` shims), keeping the handle
-open until `k` is done. (A handle is closed after its last use; a bare `Fd.raw` number
+open until `k` is done. (A handle is closed after its last use; a bare `Sys.Fd.raw` number
 outlives that.) -/
-def Fd.withRaw {A : Type} (f : Fd) (k : Nat → IO A) : IO A := do
-  n ← Fd.raw f;
+def Sys.Fd.withRaw {A : Type} (f : Sys.Fd) (k : Nat → IO A) : IO A := do
+  n ← Sys.Fd.raw f;
   a ← k n;
-  Fd.keep f;
+  Sys.Fd.keep f;
   IO.pure a
 /-- A pipe: the end to read from, the end to write to. -/
-def Fd.pipe : EIO (Fd × Fd) := do
-  n ← Sys.check "pipe" Fd.pipeRaw;
-  r ← EIO.lift (Fd.adopt (Nat.mod n 0x100000000));
-  w ← EIO.lift (Fd.adopt (Nat.div n 0x100000000));
-  EIO.pure (r, w)
+def Sys.Fd.pipe : Sys.EIO (Sys.Fd × Sys.Fd) := do
+  n ← Sys.check "pipe" Sys.Fd.pipeRaw;
+  r ← Sys.EIO.lift (Sys.Fd.adopt (Nat.mod n 0x100000000));
+  w ← Sys.EIO.lift (Sys.Fd.adopt (Nat.div n 0x100000000));
+  Sys.EIO.pure (r, w)
 /-- The child's end of its stdin (0), stdout (1) or stderr (2) pipe, to read or write with
-time limits and `Fd.poll`; the `Child` no longer reads or closes it. -/
-def Child.takePipe (c : Child) (i : Nat) : EIO Fd := do
-  n ← Sys.check "take pipe" (Child.takeRaw c i);
-  EIO.lift (Fd.adopt n)
+time limits and `Sys.Fd.poll`; the `Sys.Child` no longer reads or closes it. -/
+def Sys.Child.takePipe (c : Sys.Child) (i : Nat) : Sys.EIO Sys.Fd := do
+  n ← Sys.check "take pipe" (Sys.Child.takeRaw c i);
+  Sys.EIO.lift (Sys.Fd.adopt n)
 
 /-- A result that may come too late: `ready a`, or `timedOut`. -/
-inductive Timed (A : Type) where
+inductive Sys.Timed (A : Type) where
   | ready (a : A)
   | timedOut
 /-- What a read of an exact number of bytes got: all of them, or what came before the end
 of the file or (only when `timed`) before the time ran out. -/
-inductive Got : Bool → Type where
-  | all {0 timed : Bool} (b : Bytes) : Got timed
-  | eof {0 timed : Bool} (b : Bytes) : Got timed
-  | timeout (b : Bytes) : Got .true
+inductive Sys.Got : Bool → Type where
+  | all {0 timed : Bool} (b : Bytes) : Sys.Got timed
+  | eof {0 timed : Bool} (b : Bytes) : Sys.Got timed
+  | timeout (b : Bytes) : Sys.Got .true
 /-- The bytes, however the read ended. -/
-def Got.bytes {0 timed : Bool} (g : Got timed) : Bytes := match g with
+def Sys.Got.bytes {0 timed : Bool} (g : Sys.Got timed) : Bytes := match g with
   | .all b => b
   | .eof b => b
   | .timeout b => b
 
 /-- A read's result from its errno-or-sentinel status: 100000 the end of the file, 100001 the time ran out. -/
-def Sys.readResult (what : String) (e : Nat) (b : Bytes) : Except String (Timed (Option Bytes)) :=
+def Sys.readResult (what : String) (e : Nat) (b : Bytes) : Except String (Sys.Timed (Option Bytes)) :=
   match Nat.beq e 0, Nat.beq e 100000, Nat.beq e 100001 with
   | .true, _, _ => .ok (.ready (.some b))
   | _, .true, _ => .ok (.ready .none)
@@ -774,129 +774,129 @@ def Sys.readResult (what : String) (e : Nat) (b : Bytes) : Except String (Timed 
   | _, _, _ => .error (Sys.message what e)
 
 /-- One read: up to `n` bytes, as many as are there (at least one, waiting for it); `none` at the end of the file. -/
-def Fd.read (f : Fd) (n : Nat) : EIO (Option Bytes) := Sys.checkEof "read" (Fd.readRaw f n .false 0)
-/-- One read like `Fd.read`, giving up when nothing has come within `d`. -/
-def Fd.readWithin (f : Fd) (n : Nat) (d : Duration) : EIO (Timed (Option Bytes)) := do
-  b ← EIO.lift (Fd.readRaw f n .true d.ns);
-  e ← EIO.lift Sys.errno;
+def Sys.Fd.read (f : Sys.Fd) (n : Nat) : Sys.EIO (Option Bytes) := Sys.checkEof "read" (Sys.Fd.readRaw f n .false 0)
+/-- One read like `Sys.Fd.read`, giving up when nothing has come within `d`. -/
+def Sys.Fd.readWithin (f : Sys.Fd) (n : Nat) (d : Sys.Duration) : Sys.EIO (Sys.Timed (Option Bytes)) := do
+  b ← Sys.EIO.lift (Sys.Fd.readRaw f n .true d.ns);
+  e ← Sys.EIO.lift Sys.errno;
   IO.pure (Sys.readResult "read" e b)
 /-- Exactly `n` bytes, unless the end of the file comes first. -/
-def Fd.readExactly (f : Fd) (n : Nat) : EIO (Got .false) := do
-  b ← EIO.lift (Fd.readExactRaw f n .false 0);
-  e ← EIO.lift Sys.errno;
+def Sys.Fd.readExactly (f : Sys.Fd) (n : Nat) : Sys.EIO (Sys.Got .false) := do
+  b ← Sys.EIO.lift (Sys.Fd.readExactRaw f n .false 0);
+  e ← Sys.EIO.lift Sys.errno;
   IO.pure (match Nat.beq e 0, Nat.beq e 100000 with
     | .true, _ => .ok (.all b)
     | _, .true => .ok (.eof b)
     | _, _ => .error (Sys.message "read" e))
 /-- Exactly `n` bytes within `d` in all (or what came: `.eof`, `.timeout`). -/
-def Fd.readExactlyWithin (f : Fd) (n : Nat) (d : Duration) : EIO (Got .true) := do
-  b ← EIO.lift (Fd.readExactRaw f n .true d.ns);
-  e ← EIO.lift Sys.errno;
+def Sys.Fd.readExactlyWithin (f : Sys.Fd) (n : Nat) (d : Sys.Duration) : Sys.EIO (Sys.Got .true) := do
+  b ← Sys.EIO.lift (Sys.Fd.readExactRaw f n .true d.ns);
+  e ← Sys.EIO.lift Sys.errno;
   IO.pure (match Nat.beq e 0, Nat.beq e 100000, Nat.beq e 100001 with
     | .true, _, _ => .ok (.all b)
     | _, .true, _ => .ok (.eof b)
     | _, _, .true => .ok (.timeout b)
     | _, _, _ => .error (Sys.message "read" e))
 /-- Write all of the bytes. -/
-def Fd.write (f : Fd) (b : Bytes) : EIO Unit := Sys.lift "write" (Fd.writeRaw f b)
+def Sys.Fd.write (f : Sys.Fd) (b : Bytes) : Sys.EIO Unit := Sys.lift "write" (Sys.Fd.writeRaw f b)
 /-- Write text, as UTF-8. -/
-def Fd.writeUtf8 (f : Fd) (s : String) : EIO Unit := Fd.write f (Bytes.ofUtf8 s)
+def Sys.Fd.writeUtf8 (f : Sys.Fd) (s : String) : Sys.EIO Unit := Sys.Fd.write f (Bytes.ofUtf8 s)
 /-- Whether there is something to read (or the end of the file) within `d`. -/
-def Fd.readableWithin (f : Fd) (d : Duration) : EIO Bool := do
-  n ← Sys.check "poll" (Fd.waitRaw f 1 .true d.ns);
-  EIO.pure (Nat.beq n 1)
+def Sys.Fd.readableWithin (f : Sys.Fd) (d : Sys.Duration) : Sys.EIO Bool := do
+  n ← Sys.check "poll" (Sys.Fd.waitRaw f 1 .true d.ns);
+  Sys.EIO.pure (Nat.beq n 1)
 /-- Whether a write would not block, within `d`. -/
-def Fd.writableWithin (f : Fd) (d : Duration) : EIO Bool := do
-  n ← Sys.check "poll" (Fd.waitRaw f 2 .true d.ns);
-  EIO.pure (Nat.beq n 1)
-/-- Move, and say where that is (from the start), as `File.seek`. -/
-def Fd.seek (f : Fd) (to : SeekFrom) : EIO Nat :=
-  Sys.check "seek" (Fd.seekRaw f (SeekFrom.whence to) (SeekFrom.offset to) (SeekFrom.negative to))
+def Sys.Fd.writableWithin (f : Sys.Fd) (d : Sys.Duration) : Sys.EIO Bool := do
+  n ← Sys.check "poll" (Sys.Fd.waitRaw f 2 .true d.ns);
+  Sys.EIO.pure (Nat.beq n 1)
+/-- Move, and say where that is (from the start), as `Sys.File.seek`. -/
+def Sys.Fd.seek (f : Sys.Fd) (to : Sys.SeekFrom) : Sys.EIO Nat :=
+  Sys.check "seek" (Sys.Fd.seekRaw f (Sys.SeekFrom.whence to) (Sys.SeekFrom.offset to) (Sys.SeekFrom.negative to))
 /-- Flush this descriptor's data and metadata to stable storage (`fsync`). A commit that
 must survive a crash calls this before publishing the pointer to its pages. -/
-def Fd.sync (f : Fd) : EIO Unit := Sys.lift "fsync" (Fd.syncRaw f)
+def Sys.Fd.sync (f : Sys.Fd) : Sys.EIO Unit := Sys.lift "fsync" (Sys.Fd.syncRaw f)
 /-- Flush this descriptor's data to stable storage (`fdatasync`), leaving metadata that is
 not needed to read the data back to the filesystem. -/
-def Fd.dataSync (f : Fd) : EIO Unit := Sys.lift "fdatasync" (Fd.dataSyncRaw f)
+def Sys.Fd.dataSync (f : Sys.Fd) : Sys.EIO Unit := Sys.lift "fdatasync" (Sys.Fd.dataSyncRaw f)
 /-- Set the file's length in bytes: growing zero-fills, shrinking discards the tail. Only
 for a descriptor whose pages nothing holds mapped past the new end. -/
-def Fd.truncate (f : Fd) (n : Nat) : EIO Unit := Sys.lift "ftruncate" (Fd.truncateRaw f n)
+def Sys.Fd.truncate (f : Sys.Fd) (n : Nat) : Sys.EIO Unit := Sys.lift "ftruncate" (Sys.Fd.truncateRaw f n)
 
--- File locks (flock): one writer, many readers, across processes.
+-- Sys.File locks (flock): one writer, many readers, across processes.
 
 /-- The scope of a file lock: any number of shared readers, or one exclusive writer. -/
-inductive LockMode where
+inductive Sys.LockMode where
   | shared
   | exclusive
-/-- The runtime's code for a `LockMode` (0 shared, 1 exclusive). -/
-def LockMode.toNat : LockMode → Nat
+/-- The runtime's code for a `Sys.LockMode` (0 shared, 1 exclusive). -/
+def Sys.LockMode.toNat : Sys.LockMode → Nat
   | .shared => 0
   | .exclusive => 1
 /-- A non-blocking lock's answer: someone else holds it, or it is ours. -/
-inductive Locked where
+inductive Sys.Locked where
   | acquired
   | busy
 
 /-- Take a lock and wait for it: `LOCK_SH` for a reader, `LOCK_EX` for a writer. The lock
-belongs to this open file description, so two descriptors from two `Fd.open` calls
+belongs to this open file description, so two descriptors from two `Sys.Fd.open` calls
 contend even inside one process, while copies of one handle share it. It is released by
-`Fd.unlock`, by `Fd.close`, and by the kernel when the process exits (so a writer that
+`Sys.Fd.unlock`, by `Sys.Fd.close`, and by the kernel when the process exits (so a writer that
 dies cannot leave the file locked for ever). Advisory: a process that does not lock is
 outside the contract. -/
-def Fd.lock (f : Fd) (m : LockMode) : EIO Unit :=
-  Sys.lift "flock" (Fd.lockRaw f (LockMode.toNat m) .false)
+def Sys.Fd.lock (f : Sys.Fd) (m : Sys.LockMode) : Sys.EIO Unit :=
+  Sys.lift "flock" (Sys.Fd.lockRaw f (Sys.LockMode.toNat m) .false)
 /-- Take a lock, or answer `busy` without waiting: the non-blocking `flock`. -/
-def Fd.tryLock (f : Fd) (m : LockMode) : EIO Locked := do
-  n ← EIO.lift (Fd.lockRaw f (LockMode.toNat m) .true);
+def Sys.Fd.tryLock (f : Sys.Fd) (m : Sys.LockMode) : Sys.EIO Sys.Locked := do
+  n ← Sys.EIO.lift (Sys.Fd.lockRaw f (Sys.LockMode.toNat m) .true);
   match Nat.beq n 100002 with
-  | .true => EIO.pure .busy
+  | .true => Sys.EIO.pure .busy
   | .false => match Nat.beq n 0 with
-    | .true => EIO.pure .acquired
-    | .false => EIO.fail (Sys.message "flock" n)
+    | .true => Sys.EIO.pure .acquired
+    | .false => Sys.EIO.fail (Sys.message "flock" n)
 /-- Release whatever lock this open file description holds (`LOCK_UN`). -/
-def Fd.unlock (f : Fd) : EIO Unit := Sys.lift "flock" (Fd.lockRaw f 2 .false)
+def Sys.Fd.unlock (f : Sys.Fd) : Sys.EIO Unit := Sys.lift "flock" (Sys.Fd.lockRaw f 2 .false)
 
 -- Waiting on several descriptors.
-/-- What `Fd.poll` waits for on a descriptor. -/
-inductive Interest where
+/-- What `Sys.Fd.poll` waits for on a descriptor. -/
+inductive Sys.Interest where
   | readable
   | writable
   | both
-/-- The runtime's code for an `Interest`. -/
-def Interest.toNat : Interest → Nat
+/-- The runtime's code for an `Sys.Interest`. -/
+def Sys.Interest.toNat : Sys.Interest → Nat
   | .readable => 1
   | .writable => 2
   | .both => 3
-/-- What `Fd.poll` found about one descriptor. -/
-structure Readiness where
-  /-- the position in the list given to `Fd.poll` -/
+/-- What `Sys.Fd.poll` found about one descriptor. -/
+structure Sys.Readiness where
+  /-- the position in the list given to `Sys.Fd.poll` -/
   index : Nat
   readable : Bool
   writable : Bool
   /-- the other end hung up, or an error is waiting (the next read or write says which) -/
   hangup : Bool
-/-- A `Readiness` from the runtime's code (index × 8 + flags). -/
-def Readiness.ofNat (n : Nat) : Readiness :=
+/-- A `Sys.Readiness` from the runtime's code (index × 8 + flags). -/
+def Sys.Readiness.ofNat (n : Nat) : Sys.Readiness :=
   let w := Nat.mod n 8;
-  Readiness.mk (Nat.div n 8) (Nat.isOdd w) (Nat.isOdd (Nat.div w 2)) (Nat.isOdd (Nat.div w 4))
-/-- Decode `Fd.poll`'s results. -/
-def Readiness.decode : List Nat → List Readiness
+  Sys.Readiness.mk (Nat.div n 8) (Nat.isOdd w) (Nat.isOdd (Nat.div w 2)) (Nat.isOdd (Nat.div w 4))
+/-- Decode `Sys.Fd.poll`'s results. -/
+def Sys.Readiness.decode : List Nat → List Sys.Readiness
   | .nil => .nil
-  | .cons n rest => .cons (Readiness.ofNat n) (Readiness.decode rest)
+  | .cons n rest => .cons (Sys.Readiness.ofNat n) (Sys.Readiness.decode rest)
 /-- The descriptors of a poll list. -/
-def Fd.pollFds : List (Fd × Interest) → List Fd
+def Sys.Fd.pollFds : List (Sys.Fd × Sys.Interest) → List Sys.Fd
   | .nil => .nil
-  | .cons (f, i) rest => .cons f (Fd.pollFds rest)
+  | .cons (f, i) rest => .cons f (Sys.Fd.pollFds rest)
 /-- The interests of a poll list, as codes. -/
-def Fd.pollEvents : List (Fd × Interest) → List Nat
+def Sys.Fd.pollEvents : List (Sys.Fd × Sys.Interest) → List Nat
   | .nil => .nil
-  | .cons (f, i) rest => .cons (Interest.toNat i) (Fd.pollEvents rest)
+  | .cons (f, i) rest => .cons (Sys.Interest.toNat i) (Sys.Fd.pollEvents rest)
 /-- The descriptors that are ready, in order, waiting at most `d`: empty when the time ran out.
-`Fd.poll (.cons (a, .readable) (.cons (b, .readable) .nil)) (Duration.seconds 1)`. -/
-def Fd.poll (fs : List (Fd × Interest)) (d : Duration) : EIO (List Readiness) := do
-  l ← Sys.check "poll" (Fd.pollRaw (Fd.pollFds fs) (Fd.pollEvents fs) .true d.ns);
-  EIO.pure (Readiness.decode l)
-/-- `Fd.poll` with no time limit. -/
-def Fd.pollForever (fs : List (Fd × Interest)) : EIO (List Readiness) := do
-  l ← Sys.check "poll" (Fd.pollRaw (Fd.pollFds fs) (Fd.pollEvents fs) .false 0);
-  EIO.pure (Readiness.decode l)
+`Sys.Fd.poll (.cons (a, .readable) (.cons (b, .readable) .nil)) (Sys.Duration.seconds 1)`. -/
+def Sys.Fd.poll (fs : List (Sys.Fd × Sys.Interest)) (d : Sys.Duration) : Sys.EIO (List Sys.Readiness) := do
+  l ← Sys.check "poll" (Sys.Fd.pollRaw (Sys.Fd.pollFds fs) (Sys.Fd.pollEvents fs) .true d.ns);
+  Sys.EIO.pure (Sys.Readiness.decode l)
+/-- `Sys.Fd.poll` with no time limit. -/
+def Sys.Fd.pollForever (fs : List (Sys.Fd × Sys.Interest)) : Sys.EIO (List Sys.Readiness) := do
+  l ← Sys.check "poll" (Sys.Fd.pollRaw (Sys.Fd.pollFds fs) (Sys.Fd.pollEvents fs) .false 0);
+  Sys.EIO.pure (Sys.Readiness.decode l)

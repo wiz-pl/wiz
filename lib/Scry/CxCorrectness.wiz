@@ -415,19 +415,19 @@ def cxBatchStatus (b : CxBatch) : Nat :=
     | .true => 0
     | .false => 1
 
-def cxPrintBatch (b : CxBatch) : EIO Nat := do
-  EIO.lift (IO.println (String.intercalate "\n" b.documents));
-  EIO.pure (cxBatchStatus b)
+def cxPrintBatch (b : CxBatch) : Sys.EIO Nat := do
+  Sys.EIO.lift (IO.println (String.intercalate "\n" b.documents));
+  Sys.EIO.pure (cxBatchStatus b)
 
 /-- Run every settlement schedule in a file. A single-schedule file produces the same
 document and exit status as before; a multi-schedule file produces one document per
 case (JSON Lines under `--json`) and exits 0 only when every case diverges. -/
-def cxRunFile (file : String) (rest : List String) : EIO Nat := do
-  text ← FS.readFile file;
+def cxRunFile (file : String) (rest : List String) : Sys.EIO Nat := do
+  text ← Sys.FS.readFile file;
   match cxIngestSettlements text with
-  | .none => EIO.fail ("correctness: " ++ file ++ ": not a settlement schedule")
+  | .none => Sys.EIO.fail ("correctness: " ++ file ++ ": not a settlement schedule")
   | .some ss => match ss with
-    | .nil => EIO.fail ("correctness: " ++ file ++ ": no settlement schedules")
+    | .nil => Sys.EIO.fail ("correctness: " ++ file ++ ": no settlement schedules")
     | .cons _ _ => do
       let json := List.any (fun (a : String) => String.eq a "--json") rest;
       cxPrintBatch (cxBatchOf (List.map (fun (s : CxSchedule) =>
@@ -1042,16 +1042,16 @@ def hcReservationReport (s : HcSchedule) (json : Bool) : CxCaseReport :=
 
 /-- Run every reservation schedule in a file; one document per case, exit 0 only when
 every case diverges, 2 on a transcription failure. -/
-def hcRunFile (file : String) (rest : List String) : EIO Nat := do
-  text ← FS.readFile file;
+def hcRunFile (file : String) (rest : List String) : Sys.EIO Nat := do
+  text ← Sys.FS.readFile file;
   match hcIngestReservations text with
   | .none => do
-    EIO.lift (IO.ePrintln ("correctness: " ++ file ++ ": not a reservation schedule"));
-    EIO.pure 2
+    Sys.EIO.lift (Sys.IO.ePrintln ("correctness: " ++ file ++ ": not a reservation schedule"));
+    Sys.EIO.pure 2
   | .some ss => match ss with
     | .nil => do
-      EIO.lift (IO.ePrintln ("correctness: " ++ file ++ ": no reservation schedules"));
-      EIO.pure 2
+      Sys.EIO.lift (Sys.IO.ePrintln ("correctness: " ++ file ++ ": no reservation schedules"));
+      Sys.EIO.pure 2
     | .cons _ _ => do
       let json := List.any (fun (a : String) => String.eq a "--json") rest;
       cxPrintBatch (cxBatchOf (List.map (fun (s : HcSchedule) =>
@@ -1203,12 +1203,12 @@ def cxIngestCases (text : String) : Option (List CxCase) :=
           | .none => .none
 
 /-- Run every case in a schedule file (either machine) and print one document per case. -/
-def cxRunAllFile (file : String) (rest : List String) : EIO Nat := do
-  text ← FS.readFile file;
+def cxRunAllFile (file : String) (rest : List String) : Sys.EIO Nat := do
+  text ← Sys.FS.readFile file;
   match cxIngestCases text with
-  | .none => EIO.fail ("correctness: " ++ file ++ ": not a schedule file")
+  | .none => Sys.EIO.fail ("correctness: " ++ file ++ ": not a schedule file")
   | .some cs => match cs with
-    | .nil => EIO.fail ("correctness: " ++ file ++ ": no schedules")
+    | .nil => Sys.EIO.fail ("correctness: " ++ file ++ ": no schedules")
     | .cons _ _ => do
       let json := List.any (fun (a : String) => String.eq a "--json") rest;
       cxPrintBatch (cxBatchOf (List.map (fun (c : CxCase) => cxCaseReport c json) cs))
@@ -1220,11 +1220,11 @@ def cxCorrectnessUsage : String :=
   ++ "  correctness FILE --reservation [--json]  the reservation machine\n"
   ++ "  correctness FILE --all [--json]          every case in either machine\n"
 
-def cxCorrectnessRun (args : List String) : EIO Nat :=
+def cxCorrectnessRun (args : List String) : Sys.EIO Nat :=
   match args with
   | .nil => do
-    EIO.lift (IO.ePrintln "usage: scry correctness FILE [--json] [--reservation] [--all]");
-    EIO.pure 2
+    Sys.EIO.lift (Sys.IO.ePrintln "usage: scry correctness FILE [--json] [--reservation] [--all]");
+    Sys.EIO.pure 2
   | .cons file rest =>
     if List.any (fun (a : String) => String.eq a "--all") rest
     then cxRunAllFile file rest

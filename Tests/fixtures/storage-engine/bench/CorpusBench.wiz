@@ -21,7 +21,7 @@ import Scry.TaintCmd
 
 The program builds and analyses `scry/corpus/project/taint` first (so the rows are the
 corpus's real findings, not a synthetic list), then times only the cache operation with
-`Clock.monotonic`. Each run is one process, so peak RSS is that operation's; the harness
+`Sys.Clock.monotonic`. Each run is one process, so peak RSS is that operation's; the harness
 prints the file size. The project analysis is not in the timed region: it is the work a
 *warm* project run would be trying to avoid, not the cache operation itself.
 
@@ -35,12 +35,12 @@ wiz build -I scry/src -I scry/gen Tests/fixtures/storage-engine/bench/CorpusBenc
 def i2s (n : Nat) : String := Nat.toString n
 
 /-- A corpus project's report and findings rows. -/
-def corpusReport (cc : String) : EIO (Scry.ProjectReport × List Scry.QuireFindings.FindingsIndexRow) := do
+def corpusReport (cc : String) : Sys.EIO (Scry.ProjectReport × List Scry.QuireFindings.FindingsIndexRow) := do
   built ← Scry.ProjectIO.buildProject "scry/corpus/project/taint" .none cc .true .false
     .false .nil Scry.CacheOpts.none;
   pack ← Scry.loadTaintPack .none;
   let rep := Scry.analyzeProject built.1 pack built.2;
-  EIO.pure (rep, Scry.rowsOfReport rep)
+  Sys.EIO.pure (rep, Scry.rowsOfReport rep)
 
 def firstWord (s : String) : String :=
   match String.splitOn (String.trim s) " " with
@@ -60,7 +60,7 @@ def peakRss : IO Nat := do
     | .some n => n
     | .none => 0)
 
-def report (op : String) (rows : Nat) (t0 t1 : Duration) (extra : String) : IO Unit := do
+def report (op : String) (rows : Nat) (t0 t1 : Sys.Duration) (extra : String) : IO Unit := do
   rss ← peakRss;
   IO.println (String.append "BENCH op=" op);
   IO.println (String.append "time_ns " (Nat.toString (Nat.sub t1.ns t0.ns)));
@@ -68,12 +68,12 @@ def report (op : String) (rows : Nat) (t0 t1 : Duration) (extra : String) : IO U
   IO.println (String.append "rows " (i2s rows));
   IO.println extra
 
-def backendOf (s : String) : EIO Scry.CacheBackend :=
+def backendOf (s : String) : Sys.EIO Scry.CacheBackend :=
   match Scry.CacheBackend.ofName s with
-  | .some b => EIO.pure b
-  | .none => EIO.fail "backend must be json or quire"
+  | .some b => Sys.EIO.pure b
+  | .none => Sys.EIO.fail "backend must be json or quire"
 
-def run (backend op cc dir : String) : EIO Unit := do
+def run (backend op cc dir : String) : Sys.EIO Unit := do
   b ← backendOf backend;
   let cache : Scry.CacheOpts := Scry.CacheOpts.mk .true dir b;
   pair ← corpusReport cc;
@@ -82,31 +82,31 @@ def run (backend op cc dir : String) : EIO Unit := do
   let id := Scry.ProjectIO.projectIndexId rep.project;
   match op with
   | "write" => do
-    t0 ← EIO.lift Clock.monotonic;
+    t0 ← Sys.EIO.lift Sys.Clock.monotonic;
     Scry.findingsSave cache id rows;
-    t1 ← EIO.lift Clock.monotonic;
-    EIO.lift (report "write" (List.length rows) t0 t1
+    t1 ← Sys.EIO.lift Sys.Clock.monotonic;
+    Sys.EIO.lift (report "write" (List.length rows) t0 t1
       (String.append "backend " backend))
   | "read" => do
-    t0 ← EIO.lift Clock.monotonic;
+    t0 ← Sys.EIO.lift Sys.Clock.monotonic;
     loaded ← Scry.findingsProbe cache id;
-    t1 ← EIO.lift Clock.monotonic;
+    t1 ← Sys.EIO.lift Sys.Clock.monotonic;
     let n := match loaded with
       | .ok pr => pr.1
       | .error _ => 0;
-    EIO.lift (report "read" n t0 t1 (String.append "backend " backend))
+    Sys.EIO.lift (report "read" n t0 t1 (String.append "backend " backend))
   | "query" => do
-    t0 ← EIO.lift Clock.monotonic;
+    t0 ← Sys.EIO.lift Sys.Clock.monotonic;
     q ← Scry.findingsQuery cache id 0;
-    t1 ← EIO.lift Clock.monotonic;
+    t1 ← Sys.EIO.lift Sys.Clock.monotonic;
     let n := match q with
       | .ok k => k
       | .error _ => 0;
-    EIO.lift (report "query" n t0 t1 (String.append "backend " backend))
-  | _ => EIO.fail "op must be write, read or query"
+    Sys.EIO.lift (report "query" n t0 t1 (String.append "backend " backend))
+  | _ => Sys.EIO.fail "op must be write, read or query"
 
-def main : IO Unit := EIO.toIO (do
-  args ← EIO.lift IO.args;
+def main : IO Unit := Sys.EIO.toIO (do
+  args ← Sys.EIO.lift IO.args;
   match args with
   | backend :: op :: cc :: dir :: _ => run backend op cc dir
-  | _ => EIO.fail "usage: corpus-bench BACKEND OP CC DIR")
+  | _ => Sys.EIO.fail "usage: corpus-bench BACKEND OP CC DIR")

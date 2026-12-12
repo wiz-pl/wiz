@@ -16,7 +16,7 @@ runs the same comparison, and `build/schema-check.txt` records the counts.
 
 /-- Print `m` on stderr and give back an empty string (the caller exits 1). -/
 def Scry.fail (m : String) : IO String :=
-  IO.bind (IO.ePrintln m) (fun _ => IO.pure "")
+  IO.bind (Sys.IO.ePrintln m) (fun _ => IO.pure "")
 
 /-- The generated module for the `node-types.json` at `path`. -/
 def Scry.genOf (path : String) : IO String :=
@@ -48,15 +48,15 @@ def Scry.checkSchema (schemaPath jsonPath : String) : IO Unit :=
   IO.bind (Scry.genOf jsonPath) (fun gen => IO.bind (IO.readFile schemaPath) (fun old =>
     match String.eq gen old with
     | .true => IO.println (schemaPath ++ ": up to date")
-    | .false => IO.bind (IO.ePrintln (schemaPath ++ ": STALE. " ++ Scry.firstDiff old gen))
-        (fun _ => Process.exit 1)))
+    | .false => IO.bind (Sys.IO.ePrintln (schemaPath ++ ": STALE. " ++ Scry.firstDiff old gen))
+        (fun _ => Sys.Process.exit 1)))
 
 /-- The CLI: `PATH` or `--check SCHEMA PATH`. -/
 def main : IO Unit := IO.bind IO.args (fun args => match args with
   | .cons "--check" (.cons schemaPath (.cons jsonPath .nil)) =>
     Scry.checkSchema schemaPath jsonPath
   | .cons jsonPath .nil => IO.bind (Scry.genOf jsonPath) (fun out => IO.print out)
-  | _ => IO.bind (IO.ePrintln
+  | _ => IO.bind (Sys.IO.ePrintln
       ("usage: scry-schema PATH            print the generated C.Schema\n"
        ++ "       scry-schema --check SCHEMA PATH  compare with a checked-in module"))
-      (fun _ => Process.exit 2))
+      (fun _ => Sys.Process.exit 2))

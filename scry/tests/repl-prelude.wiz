@@ -6,16 +6,16 @@ import Text
 -- the session, `#check` sees the façade, and the prompt is absent on a pipe.
 def main : IO Unit := do
   let wiz := "../.lake/build/bin/wiz";
-  ok ← FS.exists wiz;
+  ok ← Sys.FS.exists wiz;
   match ok with
   | .false => IO.println "repl prelude: skipped (no .lake/build/bin/wiz)"
   | .true => do
-    resOpt ← IO.bind (Process.outputWith wiz
+    resOpt ← IO.bind (Sys.Process.outputWith wiz
       ["-I", "fixtures", "repl", "--prelude", "ReplPrelude",
-       "--script", "tests/repl-prelude.session"] "" SpawnOptions.default)
+       "--script", "tests/repl-prelude.session"] "" Sys.SpawnOptions.default)
       (fun r => match r with
         | .ok o => IO.pure (.some o)
-        | .error e => IO.bind (IO.ePrintln e) (fun _ => IO.pure (.none : Option Output)));
+        | .error e => IO.bind (Sys.IO.ePrintln e) (fun _ => IO.pure (.none : Option Sys.Output)));
     match resOpt with
     | .none => IO.println "repl prelude: FAILED"
     | .some res => do

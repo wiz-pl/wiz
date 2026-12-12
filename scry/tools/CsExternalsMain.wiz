@@ -19,7 +19,7 @@ argument it reads the frontend's default pack (`scry/corpus/csharp/csharp.scry`,
 `rules/csharp.scry`), so the findings are comparable with `scry cs`'s.
 
 The program is **merged across files**, as `scry cs` does, so a call to a method the tree
-defines is not external. Output is tab-separated for `sort`/`awk`:
+defines is not external. Sys.Output is tab-separated for `sort`/`awk`:
 
     target    <path>
     files     <found> <lowered> <functions>
@@ -69,15 +69,15 @@ def Scry.externSort (rows : List (String × Nat)) : List (String × Nat) :=
 def Scry.externTotal (rows : List (String × Nat)) : Nat :=
   List.foldl (fun n r => Nat.add n r.2) 0 rows
 
-def Scry.externSay (s : String) : EIO Unit := EIO.lift (IO.println s)
+def Scry.externSay (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
-def Scry.externUsage : EIO Unit :=
-  EIO.lift (IO.ePrintln
+def Scry.externUsage : Sys.EIO Unit :=
+  Sys.EIO.lift (Sys.IO.ePrintln
     "usage: cs-externals PATH [PACK.scry]   (PATH as for `scry cs`; TSV table on stdout)")
 
 /-- The analysis and the report: walk, lower every file, merge the program (as `scry cs`
 does), and count the unmodelled callees. -/
-def Scry.externRun (args : List String) : EIO Unit :=
+def Scry.externRun (args : List String) : Sys.EIO Unit :=
   match args with
   | .cons path rest => do
     target ← Scry.Cs.discover path;
@@ -124,4 +124,4 @@ def Scry.externRun (args : List String) : EIO Unit :=
         "count-before\t" ++ Nat.repr r.2 ++ "\t" ++ r.1 ++ "\n") beforeRows))
   | .nil => Scry.externUsage
 
-def main : IO Unit := EIO.toIO (IO.bind IO.args Scry.externRun)
+def main : IO Unit := Sys.EIO.toIO (IO.bind IO.args Scry.externRun)

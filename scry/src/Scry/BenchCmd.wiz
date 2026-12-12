@@ -71,24 +71,24 @@ def Scry.BenchCmd.benchArgs (args : List String) : Except String Scry.BenchOpts 
 
 /-- Try a default path as given, then under `scry/` when run from the repository root. -/
 def Scry.BenchCmd.benchResolve (p : String) : IO String := do
-  ok ← FS.exists p;
+  ok ← Sys.FS.exists p;
   match ok with
   | .true => IO.pure p
   | .false => do
-    ok2 ← FS.exists (String.append "scry/" p);
+    ok2 ← Sys.FS.exists (String.append "scry/" p);
     IO.pure (match ok2 with
       | .true => String.append "scry/" p
       | .false => p)
 
-def Scry.BenchCmd.benchEnsureDir (p : String) : EIO Unit := do
-  ok ← EIO.lift (FS.exists p);
+def Scry.BenchCmd.benchEnsureDir (p : String) : Sys.EIO Unit := do
+  ok ← Sys.EIO.lift (Sys.FS.exists p);
   match ok with
-  | .true => EIO.pure ()
-  | .false => FS.createDir p
+  | .true => Sys.EIO.pure ()
+  | .false => Sys.FS.createDir p
 
-def Scry.BenchCmd.benchWrite (path text : String) : EIO Unit := do
+def Scry.BenchCmd.benchWrite (path text : String) : Sys.EIO Unit := do
   match String.eq path "-" with
-  | .true => EIO.lift (IO.print text)
+  | .true => Sys.EIO.lift (IO.print text)
   | .false => do
     let parent := match String.splitOn path "/" with
       | .cons d rest => match rest with
@@ -96,9 +96,9 @@ def Scry.BenchCmd.benchWrite (path text : String) : EIO Unit := do
         | _ => d
       | .nil => "";
     match String.eq parent "" with
-    | .true => EIO.pure ()
+    | .true => Sys.EIO.pure ()
     | .false => Scry.BenchCmd.benchEnsureDir parent;
-    FS.writeFile path text
+    Sys.FS.writeFile path text
 
 def Scry.BenchCmd.benchSummaryLine (run : Scry.BenchRun) : String :=
   let o := run.summary.overall.metrics;
@@ -132,35 +132,35 @@ def Scry.BenchCmd.benchSummaryLine (run : Scry.BenchRun) : String :=
       | .nil => ""
       | _ => ", absent→present: " ++ Scry.benchJoinIds run.baseline.addedInRun)
 
-def Scry.BenchCmd.benchResolveBaseline (b : Option String) : EIO (Option String) :=
+def Scry.BenchCmd.benchResolveBaseline (b : Option String) : Sys.EIO (Option String) :=
   match b with
-  | .none => EIO.pure .none
+  | .none => Sys.EIO.pure .none
   | .some p => do
-    q ← EIO.lift (Scry.BenchCmd.benchResolve p);
-    EIO.pure (.some q)
+    q ← Sys.EIO.lift (Scry.BenchCmd.benchResolve p);
+    Sys.EIO.pure (.some q)
 
-def Scry.BenchCmd.benchWriteReport (out : Option String) (defaultPath text : String) : EIO Unit :=
+def Scry.BenchCmd.benchWriteReport (out : Option String) (defaultPath text : String) : Sys.EIO Unit :=
   match out with
   | .some p => Scry.BenchCmd.benchWrite p text
   | .none => do
     Scry.BenchCmd.benchEnsureDir "build";
-    FS.writeFile defaultPath text
+    Sys.FS.writeFile defaultPath text
 
-def Scry.BenchCmd.benchMaybeUpdateBaseline (out : Option String) (text : String) : EIO Unit :=
+def Scry.BenchCmd.benchMaybeUpdateBaseline (out : Option String) (text : String) : Sys.EIO Unit :=
   match out with
-  | .some p => FS.writeFile p text
-  | .none => EIO.pure ()
+  | .some p => Sys.FS.writeFile p text
+  | .none => Sys.EIO.pure ()
 
-def Scry.BenchCmd.benchMaybePrint (show : Bool) (run : Scry.BenchRun) : EIO Unit :=
+def Scry.BenchCmd.benchMaybePrint (show : Bool) (run : Scry.BenchRun) : Sys.EIO Unit :=
   match show with
-  | .true => EIO.lift (IO.println (Scry.BenchCmd.benchSummaryLine run))
-  | .false => EIO.pure ()
+  | .true => Sys.EIO.lift (IO.println (Scry.BenchCmd.benchSummaryLine run))
+  | .false => Sys.EIO.pure ()
 
-def Scry.BenchCmd.benchCmd (args : List String) : EIO Nat :=
+def Scry.BenchCmd.benchCmd (args : List String) : Sys.EIO Nat :=
   match Scry.BenchCmd.benchArgs args with
-  | .error e => EIO.fail e
+  | .error e => Sys.EIO.fail e
   | .ok o => do
-    corpus ← EIO.lift (Scry.BenchCmd.benchResolve o.corpus);
+    corpus ← Sys.EIO.lift (Scry.BenchCmd.benchResolve o.corpus);
     baseline ← Scry.BenchCmd.benchResolveBaseline o.baseline;
     let opts := { o with corpus := corpus, baseline := baseline };
     run ← Scry.benchRun opts;
@@ -176,8 +176,8 @@ def Scry.BenchCmd.benchCmd (args : List String) : EIO Nat :=
       (Bool.and (Bool.not (String.eq jsonPath "-")) (Bool.not (String.eq mdPath "-")));
     Scry.BenchCmd.benchMaybePrint show run;
     match Scry.benchGateFailure opts run with
-    | .none => EIO.pure 0
+    | .none => Sys.EIO.pure 0
     | .some msg => do
-      EIO.lift (IO.ePrintln msg);
-      EIO.pure 1
+      Sys.EIO.lift (Sys.IO.ePrintln msg);
+      Sys.EIO.pure 1
 

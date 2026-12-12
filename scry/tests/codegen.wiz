@@ -11,11 +11,11 @@ def main : IO Unit := do
   match Json.parse json with
   | .error e => do
     IO.println ("tree-sitter-c/node-types.json: invalid JSON: " ++ e);
-    Process.exit 1
+    Sys.Process.exit 1
   | .ok j => match Scry.Codegen.generate j with
     | .error e => do
       IO.println ("codegen: " ++ e);
-      Process.exit 1
+      Sys.Process.exit 1
     | .ok out => do
       let types := Scry.Codegen.readNodeTypes j;
       let concrete := List.filter (fun t => Bool.not t.super) types;
@@ -29,4 +29,4 @@ def main : IO Unit := do
       | .true => IO.println "gen/C/Schema.wiz: up to date"
       | .false => do
         IO.println "gen/C/Schema.wiz: STALE (rerun `grail build schema`)";
-        Process.exit 1
+        Sys.Process.exit 1

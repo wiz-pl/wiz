@@ -54,7 +54,7 @@ def Scry.ProjectIO.resolvePath (base p : String) : String :=
   | .true => p
   | .false => match String.startsWith p "/" with
     | .true => p
-    | .false => Path.join base p
+    | .false => Sys.Path.join base p
 
 /-- The directory containing `p` (`"."` when `p` has no slash). -/
 def Scry.ProjectIO.parentDir (p : String) : String :=
@@ -96,37 +96,37 @@ def Scry.ProjectIO.searchDirs (base : String) (flags : List String) : List Strin
 
 /-- The first `dir/path` that exists, or `none`. An absolute `path` is checked as is. -/
 partial def Scry.ProjectIO.firstExisting (dirs : List String) (path : String) :
-    EIO (Option String) :=
+    Sys.EIO (Option String) :=
   match String.startsWith path "/" with
   | .true => do
-    there ← EIO.lift (FS.isFile path);
-    EIO.pure (match there with | .true => .some path | .false => .none)
+    there ← Sys.EIO.lift (Sys.FS.isFile path);
+    Sys.EIO.pure (match there with | .true => .some path | .false => .none)
   | .false => match dirs with
-    | .nil => EIO.pure .none
+    | .nil => Sys.EIO.pure .none
     | .cons d rest => do
       let candidate := Scry.ProjectIO.resolvePath d path;
-      there ← EIO.lift (FS.isFile candidate);
+      there ← Sys.EIO.lift (Sys.FS.isFile candidate);
       match there with
-      | .true => EIO.pure (.some candidate)
+      | .true => Sys.EIO.pure (.some candidate)
       | .false => Scry.ProjectIO.firstExisting rest path
 
 /-- The original texts of `paths`, read through the TU's search path; a pseudo path
 (`<built-in>`) or an unreadable file gets `""` (its line map still works). Header paths
 from `cc -E` are often relative to an `-I` directory, not the compile directory, so the
 search is not just `base/path`. -/
-def Scry.ProjectIO.loadTextsFrom (dirs : List String) : List String → EIO (List (String × String))
-  | .nil => EIO.pure .nil
+def Scry.ProjectIO.loadTextsFrom (dirs : List String) : List String → Sys.EIO (List (String × String))
+  | .nil => Sys.EIO.pure .nil
   | .cons p rest => do
     rest' ← Scry.ProjectIO.loadTextsFrom dirs rest;
     match String.startsWith p "<" with
-    | .true => EIO.pure (List.cons (p, "") rest')
+    | .true => Sys.EIO.pure (List.cons (p, "") rest')
     | .false => do
       found ← Scry.ProjectIO.firstExisting dirs p;
       match found with
-      | .none => EIO.pure (List.cons (p, "") rest')
+      | .none => Sys.EIO.pure (List.cons (p, "") rest')
       | .some full => do
-        t ← FS.readFile full;
-        EIO.pure (List.cons (p, t) rest')
+        t ← Sys.FS.readFile full;
+        Sys.EIO.pure (List.cons (p, t) rest')
 
 /-- Replace each system-header line with spaces of the same length. The line map and every
 offset stay valid; the analyser sees the project's code, not glibc's inline bodies. Calls
@@ -152,63 +152,63 @@ def Scry.ProjectIO.stripSystem (pre : Scry.Preprocessed) : Scry.Preprocessed :=
 /-- Run the preprocessor on one source file: `cc -E -ffreestanding FLAGS FILE` in
 `cwd` (the compile command's directory, when it has one). -/
 def Scry.ProjectIO.preprocess (cc : String) (cwd : Option String) (flags : List String)
-    (file : String) : EIO String := do
+    (file : String) : Sys.EIO String := do
   let args := List.append ["-E", "-ffreestanding"] (List.append flags [file]);
-  let opts : SpawnOptions := match cwd with
-    | .some d => SpawnOptions.inDir d SpawnOptions.piped
-    | .none => SpawnOptions.piped;
-  out ← Process.outputWith cc args "" opts;
+  let opts : Sys.SpawnOptions := match cwd with
+    | .some d => Sys.SpawnOptions.inDir d Sys.SpawnOptions.piped
+    | .none => Sys.SpawnOptions.piped;
+  out ← Sys.Process.outputWith cc args "" opts;
   match out.status with
-  | .exited 0 => EIO.pure out.stdout
-  | _ => EIO.fail (String.append "cc -E failed for " (String.append file
-      (String.append ": " (String.append (ExitStatus.toString out.status)
+  | .exited 0 => Sys.EIO.pure out.stdout
+  | _ => Sys.EIO.fail (String.append "cc -E failed for " (String.append file
+      (String.append ": " (String.append (Sys.ExitStatus.toString out.status)
         (String.append "\n" out.stderr)))))
 
 /-- Parse a preprocessed unit (the cache miss path). -/
 def Scry.ProjectIO.parseUnit (cmd : Scry.CompileCommand) (pre : Scry.Preprocessed) :
-    EIO (Scry.CstStore × Nat) := do
+    Sys.EIO (Scry.CstStore × Nat) := do
   st ← Scry.Native.parse "c" pre.text;
   let errors := Scry.Native.errorCount st;
-  store ← EIO.lift (Scry.Native.toCstStore cmd.file st);
-  EIO.pure (store, errors)
+  store ← Sys.EIO.lift (Scry.Native.toCstStore cmd.file st);
+  Sys.EIO.pure (store, errors)
 
 /-- The source text of a compile command (used only as a cache key component). -/
-def Scry.ProjectIO.readSource (dir file : String) : EIO String :=
-  FS.readFile (Scry.ProjectIO.resolvePath dir file)
+def Scry.ProjectIO.readSource (dir file : String) : Sys.EIO String :=
+  Sys.FS.readFile (Scry.ProjectIO.resolvePath dir file)
 
 /-- Save a cache entry when the run was a miss, returning the updated counters. -/
 def Scry.ProjectIO.saveIfMiss (cache : Scry.CacheOpts) (hit : Bool) (stats : Scry.CacheStats)
-    (dir key pre errors digest cst : String) : EIO Scry.CacheStats :=
+    (dir key pre errors digest cst : String) : Sys.EIO Scry.CacheStats :=
   match Bool.and cache.enabled (Bool.not hit) with
-  | .false => EIO.pure stats
+  | .false => Sys.EIO.pure stats
   | .true => do
     Scry.cacheSave dir key pre errors digest cst;
-    EIO.pure (Scry.CacheStats.writeOne stats)
+    Sys.EIO.pure (Scry.CacheStats.writeOne stats)
 
 /-- Reuse or compute one TU's lowering under the lowering cache: a hit returns the cached
 `Scry.Lower.TU` (no lowering runs), a miss lowers once, records it and writes one atomic entry.
 With the cache off this is exactly one `Scry.Lower.lowerTU` and no extra hashing. -/
 def Scry.ProjectIO.lowerUnit (allowErrors : Bool) (cache : Scry.CacheOpts)
     (cst : Scry.Lower.Cst) (dg target : String) (errors : Nat) (pre : Scry.Preprocessed)
-    (stats : Scry.CacheStats) : EIO (Scry.Lower.TU × Scry.CacheStats) :=
+    (stats : Scry.CacheStats) : Sys.EIO (Scry.Lower.TU × Scry.CacheStats) :=
   match cache.enabled with
-  | .false => EIO.pure (Scry.Lower.lowerTU target cst, stats)
+  | .false => Sys.EIO.pure (Scry.Lower.lowerTU target cst, stats)
   | .true => do
     let lpd := Scry.lowerPreDigest pre;
     let lkey := Scry.lowerCacheKey dg lpd target pre.paths pre.texts allowErrors;
     lowerFound ← Scry.lowerCacheLoad cache.dir lkey dg lpd target errors pre.paths pre.texts;
     match lowerFound with
-    | .ok tu => EIO.pure (tu, Scry.CacheStats.lowerHitOne stats)
+    | .ok tu => Sys.EIO.pure (tu, Scry.CacheStats.lowerHitOne stats)
     | .error r => do
       let tu := Scry.Lower.lowerTU target cst;
       Scry.lowerCacheSave cache.dir lkey dg lpd target errors tu;
-      EIO.pure (tu, Scry.CacheStats.lowerWriteOne (Scry.CacheStats.lowerMissOne stats r))
+      Sys.EIO.pure (tu, Scry.CacheStats.lowerWriteOne (Scry.CacheStats.lowerMissOne stats r))
 
 /-- Build one translation unit: preprocess with `cmd.flags`, reuse or create a cached
 parse, line-map and lower. Returns the unit and the cache counters after this TU. -/
 def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bool)
     (cache : Scry.CacheOpts) (stats0 : Scry.CacheStats) (cmd : Scry.CompileCommand) :
-    EIO (Scry.ProjectUnit × Scry.CacheStats) := do
+    Sys.EIO (Scry.ProjectUnit × Scry.CacheStats) := do
   let cwd : Option String := match String.isEmpty cmd.directory with
     | .true => .none
     | .false => .some cmd.directory;
@@ -228,7 +228,7 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
     sourceText cmd.flags allowErrors keepSystem;
   let pd := Scry.preDigest pre.text;
   found ← match cache.enabled with
-    | .false => EIO.pure (.error "disabled" : Except String (Scry.CstStore × Nat))
+    | .false => Sys.EIO.pure (.error "disabled" : Except String (Scry.CstStore × Nat))
     | .true => Scry.cacheLoad cache.dir key pd;
   let hit : Bool := match found with
     | .ok _ => .true
@@ -241,12 +241,12 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
         | .error r => Scry.CacheStats.missOne stats0 r
         | .ok _ => stats0;
   pair ← match found with
-    | .ok (store, errors) => EIO.pure (store, errors)
+    | .ok (store, errors) => Sys.EIO.pure (store, errors)
     | .error _ => Scry.ProjectIO.parseUnit cmd pre;
   let store := pair.1;
   let errors := pair.2;
   match Bool.and (Nat.lt 0 errors) (Bool.not allowErrors) with
-  | .true => EIO.fail (cmd.file ++ ": " ++ Nat.repr errors
+  | .true => Sys.EIO.fail (cmd.file ++ ": " ++ Nat.repr errors
       ++ " ERROR/MISSING node(s) in the preprocessed text (use --allow-errors)")
   | .false => do
     let cst := Scry.Lower.Cst.ofPreprocessed pre store;
@@ -255,7 +255,7 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
       (Nat.repr errors) dg (Scry.CstStore.render store);
     let target := Scry.normalisePath cmd.file;
     tuStats ← Scry.ProjectIO.lowerUnit allowErrors cache cst dg target errors pre stats2;
-    EIO.pure (Scry.ProjectUnit.mk target pre cst tuStats.1 errors store, tuStats.2)
+    Sys.EIO.pure (Scry.ProjectUnit.mk target pre cst tuStats.1 errors store, tuStats.2)
 
 /-- The units built so far, the cache counters and the TUs skipped by `--skip-broken`. -/
 structure Scry.ProjectIO.BuildUnits where
@@ -267,19 +267,19 @@ structure Scry.ProjectIO.BuildUnits where
 asked. -/
 partial def Scry.ProjectIO.buildUnits (cc : String) (allowErrors : Bool) (keepSystem : Bool)
     (skipBroken : Bool) (cache : Scry.CacheOpts) (stats : Scry.CacheStats) :
-    List Scry.CompileCommand → EIO Scry.ProjectIO.BuildUnits
-  | .nil => EIO.pure (Scry.ProjectIO.BuildUnits.mk .nil stats .nil)
+    List Scry.CompileCommand → Sys.EIO Scry.ProjectIO.BuildUnits
+  | .nil => Sys.EIO.pure (Scry.ProjectIO.BuildUnits.mk .nil stats .nil)
   | .cons cmd rest => do
-    res ← EIO.lift (Scry.ProjectIO.buildUnit cc allowErrors keepSystem cache stats cmd);
+    res ← Sys.EIO.lift (Scry.ProjectIO.buildUnit cc allowErrors keepSystem cache stats cmd);
     match res with
     | .ok r => do
       rs ← Scry.ProjectIO.buildUnits cc allowErrors keepSystem skipBroken cache r.2 rest;
-      EIO.pure (Scry.ProjectIO.BuildUnits.mk (List.cons r.1 rs.units) rs.stats rs.skipped)
+      Sys.EIO.pure (Scry.ProjectIO.BuildUnits.mk (List.cons r.1 rs.units) rs.stats rs.skipped)
     | .error e => match skipBroken with
-      | .false => EIO.fail e
+      | .false => Sys.EIO.fail e
       | .true => do
         rs ← Scry.ProjectIO.buildUnits cc allowErrors keepSystem skipBroken cache stats rest;
-        EIO.pure (Scry.ProjectIO.BuildUnits.mk rs.units rs.stats
+        Sys.EIO.pure (Scry.ProjectIO.BuildUnits.mk rs.units rs.stats
           (List.cons (cmd.file, e) rs.skipped))
 
 -- ## Discovery
@@ -309,41 +309,41 @@ read): `scry cs` is the front end for C#, and an empty `*.c` walk Optic.over a C
 not look like a clean run (`Scry.reportWalk`). -/
 mutual
 partial def Scry.ProjectIO.walkNames (root : String) (visited : List String) (dir : String) :
-    List String → EIO Scry.ProjectIO.Walk
-  | .nil => EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0)
+    List String → Sys.EIO Scry.ProjectIO.Walk
+  | .nil => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0)
   | .cons name rest => do
-    let full := Path.join dir name;
-    st ← FS.linkStat full;
+    let full := Sys.Path.join dir name;
+    st ← Sys.FS.linkStat full;
     here ← match st.kind with
-      | .symlink => EIO.pure (Scry.ProjectIO.Walk.mk .nil (List.cons full .nil) 0)
+      | .symlink => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil (List.cons full .nil) 0)
       | .dir => match String.startsWith name "." with
-        | .true => EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0)
+        | .true => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0)
         | .false => do
-          real ← FS.realPath full;
+          real ← Sys.FS.realPath full;
           match Bool.and (Scry.ProjectIO.underRoot root real)
               (Bool.not (List.any (String.eq real) visited)) with
           | .true => Scry.ProjectIO.walkDir root (List.cons real visited) full
-          | .false => EIO.pure (Scry.ProjectIO.Walk.mk .nil (List.cons full .nil) 0)
+          | .false => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil (List.cons full .nil) 0)
       | .file => match String.endsWith name ".c" with
-        | .true => EIO.pure (Scry.ProjectIO.Walk.mk (List.cons full .nil) .nil 0)
+        | .true => Sys.EIO.pure (Scry.ProjectIO.Walk.mk (List.cons full .nil) .nil 0)
         | .false => match String.endsWith name ".cs" with
-          | .true => EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 1)
-          | .false => EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0)
-      | _ => EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0);
+          | .true => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 1)
+          | .false => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0)
+      | _ => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0);
     tail ← Scry.ProjectIO.walkNames root visited dir rest;
-    EIO.pure (Scry.ProjectIO.Walk.mk (List.append here.files tail.files)
+    Sys.EIO.pure (Scry.ProjectIO.Walk.mk (List.append here.files tail.files)
       (List.append here.links tail.links) (Nat.add here.skipped tail.skipped))
 
 partial def Scry.ProjectIO.walkDir (root : String) (visited : List String)
-    (dir : String) : EIO Scry.ProjectIO.Walk := do
-  names ← FS.listDir dir;
+    (dir : String) : Sys.EIO Scry.ProjectIO.Walk := do
+  names ← Sys.FS.listDir dir;
   Scry.ProjectIO.walkNames root visited dir names
 end
 
 /-- Walk the directory the user named. The root's own real path is the confinement
 base (a symlink the user named explicitly is theirs to follow once). -/
-def Scry.ProjectIO.walkGo (dir : String) : EIO Scry.ProjectIO.Walk := do
-  real ← FS.realPath dir;
+def Scry.ProjectIO.walkGo (dir : String) : Sys.EIO Scry.ProjectIO.Walk := do
+  real ← Sys.FS.realPath dir;
   Scry.ProjectIO.walkDir real (List.cons real .nil) dir
 
 /-- The `*.cs` files under `dir`, counted by a walk with the same roots and the same
@@ -354,50 +354,50 @@ empty, question. A `*.cs` inside a hidden directory is not counted, exactly as t
 walk would not enter that directory. -/
 mutual
 partial def Scry.ProjectIO.countNames (root : String) (visited : List String)
-    (dir : String) : List String → EIO Nat
-  | .nil => EIO.pure 0
+    (dir : String) : List String → Sys.EIO Nat
+  | .nil => Sys.EIO.pure 0
   | .cons name rest => do
-    let full := Path.join dir name;
-    st ← FS.linkStat full;
+    let full := Sys.Path.join dir name;
+    st ← Sys.FS.linkStat full;
     here ← match st.kind with
-      | .symlink => EIO.pure 0
+      | .symlink => Sys.EIO.pure 0
       | .dir => match String.startsWith name "." with
-        | .true => EIO.pure 0
+        | .true => Sys.EIO.pure 0
         | .false => do
-          real ← FS.realPath full;
+          real ← Sys.FS.realPath full;
           match Bool.and (Scry.ProjectIO.underRoot root real)
               (Bool.not (List.any (String.eq real) visited)) with
           | .true => Scry.ProjectIO.countDir root (List.cons real visited) full
-          | .false => EIO.pure 0
+          | .false => Sys.EIO.pure 0
       | .file => match String.endsWith name ".cs" with
-        | .true => EIO.pure 1
-        | .false => EIO.pure 0
-      | _ => EIO.pure 0;
+        | .true => Sys.EIO.pure 1
+        | .false => Sys.EIO.pure 0
+      | _ => Sys.EIO.pure 0;
     tail ← Scry.ProjectIO.countNames root visited dir rest;
-    EIO.pure (Nat.add here tail)
+    Sys.EIO.pure (Nat.add here tail)
 
 partial def Scry.ProjectIO.countDir (root : String) (visited : List String)
-    (dir : String) : EIO Nat := do
-  names ← FS.listDir dir;
+    (dir : String) : Sys.EIO Nat := do
+  names ← Sys.FS.listDir dir;
   Scry.ProjectIO.countNames root visited dir names
 end
 
 /-- The `*.cs` files under the directory `dir`, confined to `dir` as the `*.c` walk is
 confined to its root. -/
-def Scry.ProjectIO.countCs (dir : String) : EIO Nat := do
-  real ← FS.realPath dir;
+def Scry.ProjectIO.countCs (dir : String) : Sys.EIO Nat := do
+  real ← Sys.FS.realPath dir;
   Scry.ProjectIO.countDir real (.nil) dir
 
 /-- Say which links a walk skipped (on stderr, so a pipe's stdout stays a file list).
 `partial`: the recursive call sits under the effect bind, which master's equation
 compiler no longer Scry.AiFixpoint.accepts as a structural call; the list is finite, so this is only a
 termination-check escape, not a different semantics. -/
-partial def Scry.ProjectIO.reportSkippedLinks : List String → EIO Unit
-  | .nil => EIO.pure ()
+partial def Scry.ProjectIO.reportSkippedLinks : List String → Sys.EIO Unit
+  | .nil => Sys.EIO.pure ()
   | .cons l rest => do
-    EIO.lift (IO.ePrintln ("note: skipped symbolic link " ++ l ++ " (not followed)"));
+    Sys.EIO.lift (Sys.IO.ePrintln ("note: skipped symbolic link " ++ l ++ " (not followed)"));
     u ← Scry.ProjectIO.reportSkippedLinks rest;
-    EIO.pure u
+    Sys.EIO.pure u
 
 /-- Sort strings (insertion sort; a project's source list is small). -/
 def Scry.ProjectIO.insertString (x : String) : List String → List String
@@ -425,31 +425,31 @@ with the command-line flags. The command-line flags are checked with the same al
 a database entry (the CLI only Scry.AiFixpoint.accepts `-I`/`-D`/`-U`/`-include`, so this is a guard for
 callers of the library). -/
 partial def Scry.ProjectIO.discover (dir : String) (compdb : Option String)
-    (flags : List String) : EIO (List Scry.CompileCommand) :=
+    (flags : List String) : Sys.EIO (List Scry.CompileCommand) :=
   match compdb with
   | .some f => do
-    text ← FS.readFile f;
+    text ← Sys.FS.readFile f;
     extra ← match Scry.parseCompdbFlags "" flags with
-      | .error e => EIO.fail e
-      | .ok ok => EIO.pure ok;
+      | .error e => Sys.EIO.fail e
+      | .ok ok => Sys.EIO.pure ok;
     match Scry.parseCompdb text with
-    | .error e => EIO.fail e
-    | .ok cmds => EIO.pure (List.map (fun c =>
+    | .error e => Sys.EIO.fail e
+    | .ok cmds => Sys.EIO.pure (List.map (fun c =>
         let c2 := Scry.ProjectIO.normaliseCmd (Scry.ProjectIO.parentDir f) c;
         Scry.CompileCommand.mk c2.directory c2.file (List.append c2.flags extra)) cmds)
   | .none => do
-    let p := Path.join dir "compile_commands.json";
-    there ← EIO.lift (FS.exists p);
+    let p := Sys.Path.join dir "compile_commands.json";
+    there ← Sys.EIO.lift (Sys.FS.exists p);
     match there with
     | .true => Scry.ProjectIO.discover dir (.some p) flags
     | .false => do
       extra ← match Scry.parseCompdbFlags "" flags with
-        | .error e => EIO.fail e
-        | .ok ok => EIO.pure ok;
+        | .error e => Sys.EIO.fail e
+        | .ok ok => Sys.EIO.pure ok;
       w ← Scry.ProjectIO.walkGo dir;
       Scry.ProjectIO.reportSkippedLinks w.links;
       let files := Scry.ProjectIO.sortStrings w.files;
-      EIO.pure (List.map (fun file =>
+      Sys.EIO.pure (List.map (fun file =>
         Scry.CompileCommand.mk "" file extra) files)
 
 /-- Drop a trailing slash from a project root (SARIF URI bases are concatenated). -/
@@ -464,17 +464,17 @@ the project and the cache counters. -/
 def Scry.ProjectIO.buildProject (dir0 : String) (compdb : Option String) (cc : String)
     (allowErrors : Bool) (keepSystem : Bool) (skipBroken : Bool) (flags : List String)
     (cache : Scry.CacheOpts) :
-    EIO (Scry.Project × Scry.CacheStats) := do
+    Sys.EIO (Scry.Project × Scry.CacheStats) := do
   let dir := Scry.ProjectIO.trimRoot dir0;
   cmds ← Scry.ProjectIO.discover dir compdb flags;
   match cmds with
-  | .nil => EIO.fail ("no C translation units in " ++ dir)
+  | .nil => Sys.EIO.fail ("no C translation units in " ++ dir)
   | _ => do
     let stats0 := match cache.enabled with
       | .true => Scry.CacheStats.enabledWith cache.dir
       | .false => Scry.CacheStats.empty;
     r ← Scry.ProjectIO.buildUnits cc allowErrors keepSystem skipBroken cache stats0 cmds;
-    EIO.pure (Scry.projectOfUnitsWith dir r.units r.skipped, r.stats)
+    Sys.EIO.pure (Scry.projectOfUnitsWith dir r.units r.skipped, r.stats)
 
 -- ## Command-line options
 
@@ -627,15 +627,15 @@ partial def Scry.ProjectIO.parseProjectArgs (target : Option String) (opts : Scr
                   | .some _ => .error "scry project takes one DIRECTORY"
 
 /-- `scry project`'s output line helper (kept local: `Scry.Cli` imports this module). -/
-def Scry.ProjectIO.say (s : String) : EIO Unit := EIO.lift (IO.println s)
+def Scry.ProjectIO.say (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
 /-- Print one diagnostic on stderr (the `scry: …` line a shell sees on a failure). -/
-def Scry.ProjectIO.sayErr (s : String) : EIO Unit := EIO.lift (IO.ePrintln s)
+def Scry.ProjectIO.sayErr (s : String) : Sys.EIO Unit := Sys.EIO.lift (Sys.IO.ePrintln s)
 
-/-- Try an `EIO` action, keeping its failure as a value: the driver needs to turn a
+/-- Try an `Sys.EIO` action, keeping its failure as a value: the driver needs to turn a
 build/IO failure into exit 2 (usage/IO) or 3 (nothing analysed) instead of letting the
 top level map every error to 1. -/
-def Scry.ProjectIO.attempt {A : Type} (x : EIO A) : EIO (Except String A) :=
+def Scry.ProjectIO.attempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A) :=
   IO.bind x (fun r => IO.pure (.ok r))
 
 /-- The findings index's project id: a hash of the analysed translation-unit paths. An
@@ -658,72 +658,72 @@ def Scry.ProjectIO.reportStatus (r : Scry.ProjectReport) (failOnFinding : Bool) 
     | .false => 0
 
 /-- Write the facts file, or print it when `out` is `-`. -/
-def Scry.ProjectIO.writeFacts (out : String) (p : Scry.Project) : EIO Unit := do
+def Scry.ProjectIO.writeFacts (out : String) (p : Scry.Project) : Sys.EIO Unit := do
   let text := Scry.renderProjectEdb p;
   match String.eq out "-" with
-  | .true => EIO.lift (IO.print text)
-  | .false => FS.writeFile out text
+  | .true => Sys.EIO.lift (IO.print text)
+  | .false => Sys.FS.writeFile out text
 
 /-- Print the human or JSON report. -/
 def Scry.ProjectIO.emitReport (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) :
-    EIO Unit :=
+    Sys.EIO Unit :=
   match opts.json with
-  | .true => EIO.lift (IO.println (Scry.renderProjectJson r))
+  | .true => Sys.EIO.lift (IO.println (Scry.renderProjectJson r))
   | .false => Scry.ProjectIO.say (Scry.ProjectReport.human r)
 
 /-- Write the SARIF log when `--sarif` was given. -/
-def Scry.ProjectIO.emitSarif (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) : EIO Unit :=
+def Scry.ProjectIO.emitSarif (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) : Sys.EIO Unit :=
   match opts.sarif with
   | .some out => do
-    FS.writeFile out (Scry.renderProjectSarif r);
-    EIO.lift (IO.ePrintln ("wrote project SARIF 2.1.0: " ++ out ++ " ("
+    Sys.FS.writeFile out (Scry.renderProjectSarif r);
+    Sys.EIO.lift (Sys.IO.ePrintln ("wrote project SARIF 2.1.0: " ++ out ++ " ("
       ++ Nat.repr (List.length r.findings) ++ " finding(s), "
       ++ Nat.repr (List.length r.boundaries) ++ " boundary, "
       ++ Nat.repr (List.length r.memory) ++ " memory, "
       ++ Nat.repr (List.length r.project.realPaths) ++ " artifact(s))"))
-  | .none => EIO.pure ()
+  | .none => Sys.EIO.pure ()
 
 /-- The human/JSON/SARIF rendering of one `--taint` report. Returns the exit status. -/
-def Scry.ProjectIO.report (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) : EIO Nat := do
+def Scry.ProjectIO.report (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) : Sys.EIO Nat := do
   Scry.ProjectIO.emitReport opts r;
   Scry.ProjectIO.emitSarif opts r;
-  EIO.pure (Scry.ProjectIO.reportStatus r opts.failOnFinding)
+  Sys.EIO.pure (Scry.ProjectIO.reportStatus r opts.failOnFinding)
 
 /-- Print a stored run's JSON/human report. Both texts end with a newline. -/
 def Scry.ProjectIO.emitReportTexts (opts : Scry.ProjectIO.ProjectOpts) (jsonText humanText : String) :
-    EIO Unit :=
+    Sys.EIO Unit :=
   match opts.json with
-  | .true => EIO.lift (IO.print jsonText)
-  | .false => EIO.lift (IO.print humanText)
+  | .true => Sys.EIO.lift (IO.print jsonText)
+  | .false => Sys.EIO.lift (IO.print humanText)
 
 /-- Write a stored run's SARIF log. -/
 def Scry.ProjectIO.emitSarifText (opts : Scry.ProjectIO.ProjectOpts) (text : String) (rows : Nat) :
-    EIO Unit :=
+    Sys.EIO Unit :=
   match opts.sarif with
   | .some out => do
-    FS.writeFile out text;
-    EIO.lift (IO.ePrintln ("wrote project SARIF 2.1.0: " ++ out ++ " ("
+    Sys.FS.writeFile out text;
+    Sys.EIO.lift (Sys.IO.ePrintln ("wrote project SARIF 2.1.0: " ++ out ++ " ("
       ++ Nat.repr rows ++ " finding(s))"))
-  | .none => EIO.pure ()
+  | .none => Sys.EIO.pure ()
 
 /-- The built-project half of `scry project`: facts, query or taint. With a Quire cache
 the taint report is saved as a run, then **read back** from the run's projections; a
 `--from-run` invocation skips even the build and reads that same snapshot. -/
 def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.ProjectIO.ProjectOpts) :
-    EIO Nat := do
+    Sys.EIO Nat := do
   built ← Scry.ProjectIO.attempt (Scry.ProjectIO.buildProject target opts.compdb opts.cc
     opts.allowErrors opts.keepSystemHeaders opts.skipBroken opts.flags opts.cache);
   match built with
   | .error e => do
     Scry.ProjectIO.sayErr ("scry: " ++ e);
-    EIO.pure (match String.startsWith e "no C translation units" with
+    Sys.EIO.pure (match String.startsWith e "no C translation units" with
       | .true => 3
       | .false => 2)
   | .ok r => do
     let p := r.1;
     match opts.facts with
     | .some out => Scry.ProjectIO.writeFacts out p
-    | .none => EIO.pure ();
+    | .none => Sys.EIO.pure ();
     match query with
     | .false => match opts.taint with
       | .true => do
@@ -731,14 +731,14 @@ def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.Projec
         match packOpt with
         | .error e => do
           Scry.ProjectIO.sayErr ("scry: " ++ e);
-          EIO.pure 2
+          Sys.EIO.pure 2
         | .ok pack => do
           let rep := Scry.analyzeProject p pack r.2;
           let id := Scry.ProjectIO.projectIndexId p;
           idx ← Scry.cacheFindings opts.cache id (Scry.rowsOfReport rep);
           match opts.cacheStats with
           | .true => Scry.ProjectIO.say (Scry.FindingsCacheStats.line idx)
-          | .false => EIO.pure ();
+          | .false => Sys.EIO.pure ();
           match opts.cache.enabled with
           | .false => Scry.ProjectIO.report opts rep
           | .true => match opts.cache.backend with
@@ -751,34 +751,34 @@ def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.Projec
               match loaded with
               | .error e => do
                 Scry.ProjectIO.sayErr ("scry: analysis run: " ++ e);
-                EIO.pure 2
+                Sys.EIO.pure 2
               | .ok run => do
                 Scry.ProjectIO.emitReportTexts opts run.report run.human;
                 Scry.ProjectIO.emitSarifText opts run.sarif run.manifest.rows;
-                EIO.pure run.manifest.status
+                Sys.EIO.pure run.manifest.status
       | .false => do
         Scry.ProjectIO.say (Scry.Project.summary p);
         match opts.cacheStats with
         | .true => Scry.ProjectIO.say (Scry.CacheStats.line r.2)
-        | .false => EIO.pure ();
-        EIO.pure (match List.length p.analyzed with
+        | .false => Sys.EIO.pure ();
+        Sys.EIO.pure (match List.length p.analyzed with
           | 0 => 3
           | _ => 0)
     | .true => match opts.rel with
       | .some rel => match opts.func with
         | .some _ => do
           Scry.ProjectIO.sayErr ("scry: " ++ Scry.ProjectIO.usage .true);
-          EIO.pure 2
+          Sys.EIO.pure 2
         | .none => match Scry.Project.relation p rel with
           | .error e => do
             Scry.ProjectIO.sayErr ("scry: " ++ e);
-            EIO.pure 2
-          | .ok s => do Scry.ProjectIO.say s; EIO.pure 0
+            Sys.EIO.pure 2
+          | .ok s => do Scry.ProjectIO.say s; Sys.EIO.pure 0
       | .none => match opts.func with
-        | .some name => do Scry.ProjectIO.say (Scry.Project.renderFuncs p name); EIO.pure 0
+        | .some name => do Scry.ProjectIO.say (Scry.Project.renderFuncs p name); Sys.EIO.pure 0
         | .none => do
           Scry.ProjectIO.sayErr ("scry: " ++ Scry.ProjectIO.usage .true);
-          EIO.pure 2
+          Sys.EIO.pure 2
 
 /-- The command proper: parse the options, then either read a stored run
 (`--from-run MANIFEST`) or build and analyse the project.
@@ -786,11 +786,11 @@ def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.Projec
 Exit status: `0` a clean run, `1` at/above `--fail-on-finding`, `2` usage/IO (a bad
 flag, an unreadable tree, a failed `cc -E`), `3` nothing analysed (no translation unit,
 or no function in any unit). -/
-def Scry.ProjectIO.runArgs (query : Bool) (args : List String) : EIO Nat := do
+def Scry.ProjectIO.runArgs (query : Bool) (args : List String) : Sys.EIO Nat := do
   match Scry.ProjectIO.parseProjectArgs .none (Scry.ProjectIO.ProjectOpts.default "") args with
   | .error e => do
     Scry.ProjectIO.sayErr ("scry: " ++ e);
-    EIO.pure 2
+    Sys.EIO.pure 2
   | .ok pair => do
     let opts := pair.2;
     match opts.fromRun with
@@ -799,18 +799,18 @@ def Scry.ProjectIO.runArgs (query : Bool) (args : List String) : EIO Nat := do
       match loaded with
       | .error e => do
         Scry.ProjectIO.sayErr ("scry: analysis run: " ++ e);
-        EIO.pure 2
+        Sys.EIO.pure 2
       | .ok run => do
         Scry.ProjectIO.emitReportTexts opts run.report run.human;
         Scry.ProjectIO.emitSarifText opts run.sarif run.manifest.rows;
-        EIO.pure run.manifest.status
+        Sys.EIO.pure run.manifest.status
     | .none => Scry.ProjectIO.runBuilt query pair.1 opts
 
 /-- Run `scry project` (or `query` when `query` is true). `--help` prints that command's
 usage and exits 0, before the positional directory is parsed. -/
-def Scry.ProjectIO.run (query : Bool) (args : List String) : EIO Nat :=
+def Scry.ProjectIO.run (query : Bool) (args : List String) : Sys.EIO Nat :=
   match List.any (fun a => String.eq a "--help") args with
   | .true => do
     Scry.ProjectIO.say (Scry.ProjectIO.usage query);
-    EIO.pure 0
+    Sys.EIO.pure 0
   | .false => Scry.ProjectIO.runArgs query args

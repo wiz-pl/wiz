@@ -22,7 +22,7 @@ points are printed with their source location through the same origin map the dr
 uses.
 -/
 
-def Scry.traceSay (s : String) : EIO Unit := EIO.lift (IO.println s)
+def Scry.traceSay (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
 def Scry.traceContains (hay needle : String) : Bool := String.contains hay needle
 
@@ -41,7 +41,7 @@ def Scry.traceFindings (fs : List Scry.RuleFinding) : List String :=
   List.map (fun f => f.rule ++ "  " ++ f.name ++ "  arg " ++ Nat.repr f.arg
     ++ "  sink " ++ Nat.repr f.sink) fs
 
-def Scry.traceOne (m : Scry.OriginMap) (r : Scry.FuncResult) : EIO Unit := do
+def Scry.traceOne (m : Scry.OriginMap) (r : Scry.FuncResult) : Sys.EIO Unit := do
   Scry.traceSay ("== " ++ r.fn.name);
   Scry.traceSay "lowered:";
   Scry.traceSay (Scry.CsLower.Cs.funcText r.fn);
@@ -67,15 +67,15 @@ def Scry.traceOne (m : Scry.OriginMap) (r : Scry.FuncResult) : EIO Unit := do
   Scry.traceSay (String.intercalate "\n" fs)
 
 -- `traceOne` is an effectful fold; keep the recursion explicit so the tool builds on the
--- same `EIO` as the driver.
-partial def Scry.traceOneP (rs : List Scry.FuncResult) (m : Scry.OriginMap) : EIO Unit :=
+-- same `Sys.EIO` as the driver.
+partial def Scry.traceOneP (rs : List Scry.FuncResult) (m : Scry.OriginMap) : Sys.EIO Unit :=
   match rs with
-  | .nil => EIO.pure ()
+  | .nil => Sys.EIO.pure ()
   | .cons r rest => do
     Scry.traceOne m r;
     Scry.traceOneP rest m
 
-def Scry.traceRun (args : List String) : EIO Unit :=
+def Scry.traceRun (args : List String) : Sys.EIO Unit :=
   match args with
   | .cons path (.cons needle rest) => do
     target ← Scry.Cs.discover path;
@@ -99,4 +99,4 @@ def Scry.traceRun (args : List String) : EIO Unit :=
   | _ => Scry.traceSay
       "usage: cs-trace PATH NEEDLE [PACK.scry]   (PATH as for `scry cs`)"
 
-def main : IO Unit := EIO.toIO (IO.bind IO.args Scry.traceRun)
+def main : IO Unit := Sys.EIO.toIO (IO.bind IO.args Scry.traceRun)

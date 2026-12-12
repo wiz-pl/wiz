@@ -19,21 +19,21 @@ import Scry.TaintCmd
 -- The JSON/SARIF rendering of these fields is covered by `tests/taint.wiz`; this test
 -- prints only stable counts, never elapsed time.
 
-def say (s : String) : EIO Unit := EIO.lift (IO.println s)
+def say (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
-def unless (label : String) (ok : Bool) : EIO Unit :=
+def unless (label : String) (ok : Bool) : Sys.EIO Unit :=
   match ok with
   | .true => say (label ++ ": ok")
-  | .false => EIO.fail (label ++ ": FAILED")
+  | .false => Sys.EIO.fail (label ++ ": FAILED")
 
-def opts (args : List String) : EIO Scry.TaintOpts :=
+def opts (args : List String) : Sys.EIO Scry.TaintOpts :=
   -- Every analysis in this file gets the budget its docstring claims (900 s). The
   -- library default is 300, which the 3.9 MB grammar exceeds on a cold runner; setting
   -- it per call is how one of the three was missed and timed out at 300.
   let args := List.append args (List.cons "--timeout" (List.cons "900" .nil));
   match Scry.taintArgs args with
-  | .ok o => EIO.pure o
-  | .error e => EIO.fail e
+  | .ok o => Sys.EIO.pure o
+  | .error e => Sys.EIO.fail e
 
 partial def countBoundary (bs : List Scry.BoundaryFinding) : Nat :=
   match bs with
@@ -45,25 +45,25 @@ grammar takes more than one second, so the alarm must exit 124 with a message (n
 not print a partial JSON). (It used to use the tree-sitter runtime `parser.c`; after the
 large-function fixes that file finishes in a fraction of a second, so the generated
 grammar is the reliably-slow input.) Skipped when the CLI has not been built. -/
-def timeoutCheck (path : String) : EIO Unit := do
-  bin ← EIO.lift (FS.exists ".grail/bin/scry");
+def timeoutCheck (path : String) : Sys.EIO Unit := do
+  bin ← Sys.EIO.lift (Sys.FS.exists ".grail/bin/scry");
   match bin with
   | .false => say "scale: timeout skip (.grail/bin/scry absent)"
   | .true => do
-    out ← Process.output ".grail/bin/scry"
+    out ← Sys.Process.output ".grail/bin/scry"
       (List.cons "taint" (List.cons path
         (List.cons "--allow-errors" (List.cons "--timeout" (List.cons "1"
           (List.cons "--json" .nil)))))) "";
-    say ("scale: timeout status=" ++ ExitStatus.toString out.status
+    say ("scale: timeout status=" ++ Sys.ExitStatus.toString out.status
       ++ " stdoutBytes=" ++ Nat.repr (String.length out.stdout));
     unless "scale: timeout exit 124" (match out.status with
       | .exited 124 => .true
       | _ => .false);
     unless "scale: timeout message" (String.contains out.stderr "timeout after 1 s")
 
-def scale : EIO Unit := do
+def scale : Sys.EIO Unit := do
   let path := "native/tree-sitter-c/src/parser.c";
-  present ← EIO.lift (FS.exists path);
+  present ← Sys.EIO.lift (Sys.FS.exists path);
   match present with
   | .false => say "scale: skip (native/tree-sitter-c/src/parser.c absent)"
   | .true => do
@@ -86,10 +86,10 @@ def scale : EIO Unit := do
 
     o2 ← opts (List.cons path (List.cons "--allow-errors"
       (List.cons "--max-nodes" (List.cons "1000" .nil))));
-    raw ← EIO.lift (Scry.analyzeFile o2);
+    raw ← Sys.EIO.lift (Scry.analyzeFile o2);
     match raw with
     | .error msg => say ("scale: max-nodes refused: " ++ msg)
-    | .ok _ => EIO.fail "scale: max-nodes refusal: FAILED (the file was analysed)";
+    | .ok _ => Sys.EIO.fail "scale: max-nodes refusal: FAILED (the file was analysed)";
 
     o3 ← opts (List.cons path (List.cons "--allow-errors"
       (List.cons "--max-rounds" (List.cons "1" .nil))));
@@ -103,4 +103,4 @@ def scale : EIO Unit := do
     unless "scale: max-rounds note" (Nat.lt 0 (List.length rep3.budgetNotes));
     timeoutCheck path
 
-def main : IO Unit := EIO.toIO scale
+def main : IO Unit := Sys.EIO.toIO scale

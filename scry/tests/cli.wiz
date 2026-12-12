@@ -10,10 +10,10 @@ import Text
 -- The probes run `.grail/bin/scry` (the real entry point, so the exit status is the one
 -- a script sees); `grail build scry` produces it, and a tree without it skips.
 
-def ok (label : String) : EIO Unit := EIO.lift (IO.println (label ++ ": ok"))
+def ok (label : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println (label ++ ": ok"))
 
-def failed (label why : String) : EIO Unit := EIO.lift
-  (IO.bind (IO.println (label ++ ": FAILED (" ++ why ++ ")")) (fun _ => Process.exit 1))
+def failed (label why : String) : Sys.EIO Unit := Sys.EIO.lift
+  (IO.bind (IO.println (label ++ ": FAILED (" ++ why ++ ")")) (fun _ => Sys.Process.exit 1))
 
 def firstLine (s : String) : String := match String.splitOn s "\n" with
   | .cons l _ => l
@@ -22,8 +22,8 @@ def firstLine (s : String) : String := match String.splitOn s "\n" with
 /-- Run one probe: the exact exit status and the first line of stdout (or stderr for a
 failure, which `scry` writes on stderr) must match. -/
 def probe (label : String) (args : List String) (wantExit : Nat) (wantFirst : String) :
-    EIO Unit := do
-  out ← Process.output ".grail/bin/scry" args "";
+    Sys.EIO Unit := do
+  out ← Sys.Process.output ".grail/bin/scry" args "";
   let code := match out.status with
     | .exited n => n
     | .signaled _ => 99;
@@ -35,15 +35,15 @@ def probe (label : String) (args : List String) (wantExit : Nat) (wantFirst : St
   | .true => ok label
   | .false => failed label ("exit " ++ Nat.repr code ++ ", first line \"" ++ line ++ "\"")
 
-def main : IO Unit := EIO.toIO (do
-  bin ← EIO.lift (FS.exists ".grail/bin/scry");
+def main : IO Unit := Sys.EIO.toIO (do
+  bin ← Sys.EIO.lift (Sys.FS.exists ".grail/bin/scry");
   match bin with
-  | .false => EIO.lift (IO.println "cli: skip (.grail/bin/scry absent)")
+  | .false => Sys.EIO.lift (IO.println "cli: skip (.grail/bin/scry absent)")
   | .true => do
-    out ← Process.output ".grail/bin/scry" ["facts", "fixtures/demo.facts.json"] "";
+    out ← Sys.Process.output ".grail/bin/scry" ["facts", "fixtures/demo.facts.json"] "";
     match out.status with
-    | .exited 0 => EIO.lift (IO.print out.stdout)
-    | _ => failed "facts" (ExitStatus.toString out.status);
+    | .exited 0 => Sys.EIO.lift (IO.print out.stdout)
+    | _ => failed "facts" (Sys.ExitStatus.toString out.status);
     -- `--help` is help, and exits 0, before the positional is parsed.
     probe "project --help" ["project", "--help"] 0 "usage: scry project DIR";
     probe "project query --help" ["project", "query", "--help"] 0
