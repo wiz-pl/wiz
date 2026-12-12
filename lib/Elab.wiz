@@ -493,3 +493,7 @@ def Elab.elabTmOp (stx : Elab.Stx) (ty : Elab.Ty) : Elab.HostM (Elab.Tm ty) :=
 /-- `evalTm` as a `HostM` value; the host validates the type index and evaluates. -/
 def Elab.evalTmOp (ty : Elab.Ty) (t : Elab.Tm ty) : Elab.HostM (Elab.Val ty) :=
   .evalTm ty t (fun v => .pure v)
+
+/-- `checkTm` as a `HostM` value: infer the term's code and return the dependent pair. -/
+def Elab.checkTmOp (stx : Elab.Stx) : Elab.HostM Elab.TmAny :=
+  .checkTm stx (fun t => .pure t)

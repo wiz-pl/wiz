@@ -108,24 +108,40 @@ def runSt (st : CommandState ZeroOneMany) (x : ElabM ZeroOneMany α) :
     (matchPats := st.matchPats) (metaCode := st.metaCode) (classes := st.classes)
     (instances := st.instances) (termInfo := st.termInfo) st.globals x).1
 
-/-- Elaborate `stx` at a base code: infer, zonk, check the inferred type's head against
-the code, and reflect the term as the Wiz `Expr` (returning the updated handles). -/
-def elaborateBase (st : CommandState ZeroOneMany) (tag : Nat) (stx : Syntax) :
-    Except String (RVal × Array (Term ZeroOneMany × Nat)) := do
-  let want ← baseHint tag
-  let t ← match runSt st do
+/-- The code of a base type name, the inverse of `baseHint`. -/
+def baseCode (h : Name) : Except String Nat :=
+  if h == "Nat" then .ok 0 else if h == "Bool" then .ok 1 else if h == "String" then .ok 2
+  else .error s!"the typed witness wires nat, bool and string, not {h}"
+
+/-- Infer `stx`, take the inferred type's head as the base code, and reflect the term.
+This is the shared core of `elabTm` (check the code) and `checkTm` (return the code). -/
+def inferBase (st : CommandState ZeroOneMany) (stx : Syntax) :
+    Except String (Nat × RVal × Array (Term ZeroOneMany × Nat)) := do
+  let (h, t) ← match runSt st do
     let (t, vty) ← Elab.infer {} stx
     solveSortConstraints
     let t ← zonk 0 t
     ensureNoMVars t stx.info
     match hintOf vty with
-    | some h => if h == want then pure t else throwAt stx.info s!"elabTm: expected {want}, the term has type head {h}"
-    | none => throwAt stx.info s!"elabTm: expected {want}, the term's type has no head name"
+    | some h => pure (h, t)
+    | none => throwAt stx.info "the term's type has no head name"
   with
-  | .error e => throw s!"elabTm: {e.msg}"
-  | .ok t => pure t
+  | .error e => throw s!"inferTm: {e.msg}"
+  | .ok p => pure p
+  let tag ← baseCode h
   let (expr, hs) := (Elab.reflect t 0).run #[]
-  pure (expr, hs)
+  pure (tag, expr, hs)
+
+/-- Elaborate `stx` at a base code: infer, check the inferred type's head against the
+code, and reflect the term as the Wiz `Expr` (returning the updated handles). -/
+def elaborateBase (st : CommandState ZeroOneMany) (tag : Nat) (stx : Syntax) :
+    Except String (RVal × Array (Term ZeroOneMany × Nat)) := do
+  let want ← baseHint tag
+  let (got, expr, hs) ← inferBase st stx
+  if got == tag then pure (expr, hs)
+  else do
+    let gotName ← baseHint got
+    throw s!"elabTm: expected {want}, the term has type head {gotName}"
 
 /-- Evaluate a `Tm` reflected at a base code: reify it, check the type index, whnf it
 and reflect the normal form. The handles are the run's (the `Tm` was built by it). -/
@@ -202,7 +218,14 @@ partial def runGo (ctx : HostCtx) (code : Code) (formats source : RVal) (mode : 
         let val := Wiz.Elab.mkCon 0 [expr]
         runGo { ctx with handles := hs } code formats source mode frames
           (apply code fs[modeOff + 2]! val)
-      | 12 => .error "Elab.HostM.checkTm: inference is not wired yet (elabTm/evalTm are)"
+      | 12 => do
+        let stx ← HostMFfi.decodeStx fs[modeOff]!
+        let (tag, expr, hs) ← inferBase ctx.st stx
+        -- the dependent pair `(ty : Ty) × Tm ty`: the `Ty` code, then the `Tm`
+        let pair := Wiz.Elab.mkCon 0
+          [HostMFfi.encodeBaseTy tag, Wiz.Elab.mkCon 0 [expr]]
+        runGo { ctx with handles := hs } code formats source mode frames
+          (apply code fs[modeOff + 1]! pair)
       | 13 =>
         -- the trampoline: run the callee `HostMRes` chain, then the caller's continuation
         let callee := apply code fs[callOff]! fs[callOff + 1]!

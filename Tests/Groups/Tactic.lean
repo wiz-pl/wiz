@@ -180,6 +180,44 @@ def checkTrampoline : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"the trampoline returned {v.tag?} (expected Nat 1)")
 
+
+/-- The inference request: `checkTm` on a numeral returns the dependent pair (its `Ty`
+code, the `Tm`); `evalTm` on the pair's `t.1`/`t.2` gives the value. -/
+def checkInference : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (s : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  t ← Elab.checkTmOp s;\n" ++
+    "  v ← Elab.evalTmOp t.1 t.2;\n" ++
+    "  match v.expr with\n" ++
+    "  | .lit n => Elab.HostM.pure n\n" ++
+    "  | _ => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"inference source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let stx : Syntax := .node info "term.num" #[.node info "num" #[.atom info "42"]]
+  let arg := Wiz.HostMFfi.encodeStx stx
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f arg
+  match Wiz.HostM.runHostMIn { st := st } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 42 => pure ()
+    | _ => throw (IO.userError s!"checkTm returned {v.tag?} (expected Nat 42)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -636,7 +674,8 @@ def tacticGroup : Group where
         checkEq "```wiz\nn : Nat\n⊢ Nat\n```\n\nn : Nat\n⊢ Nat" (LSP.getStr r[0]! ["result", "rendered"])
         checkEq "[\"n : Nat\\n⊢ Nat\"]" (((LSP.get? r[0]! ["result", "messages"]).map (·.compress)).getD "") },
     { name := "(typed witness) elabTm/evalTm: nat, bool and string literals cross the HostM boundary", run := fun _ => checkTypedWitness },
-    { name := "(trampoline) call: a HostM caller and nested HostMRes callees change the result code", run := fun _ => checkTrampoline }
+    { name := "(trampoline) call: a HostM caller and nested HostMRes callees change the result code", run := fun _ => checkTrampoline },
+    { name := "(typed witness) checkTm: inference returns the dependent pair and evalTm consumes it", run := fun _ => checkInference }
   ]
 
 builtin_initialize registerGroup tacticGroup
