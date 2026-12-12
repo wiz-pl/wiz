@@ -148,6 +148,38 @@ def checkTypedWitness : IO Unit := do
   -- string: the literal has no `Expr` constructor, so the value is an opaque handle
   runOne (.node info "term.str" #[.node info "str" #[.atom info "hi"]]) 2 "opaque"
 
+
+/-- The hybrid trampoline: a `HostM` caller `call`s a `HostMRes` callee and the callee
+itself `call`s another `HostMRes` callee; each call changes the result code (Nat -> String
+inside the callee, String -> Nat for the caller) and the host applies one frame per call.
+Checks the final `Nat`: `((7 + 1) as a string).length = 1`. -/
+def checkTrampoline : IO Unit := do
+  let src := "import Elab\n" ++
+    "def inner (s : Elab.Stx) : Elab.HostMRes .nat := Elab.HostMRes.pure 7\n" ++
+    "def middle (_ : Unit) : Elab.HostMRes .string :=\n" ++
+    "  @Elab.HostMRes.call .stx .nat .string inner Elab.StxF.missing (fun n => Elab.HostMRes.pure (Nat.repr (Nat.add n 1)))\n" ++
+    "def top : Elab.HostM Nat :=\n" ++
+    "  @Elab.HostM.call Nat .unit .string middle () (fun s => Elab.HostM.pure (String.length s))\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"trampoline source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["top"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile top: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"top has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "top")
+  match Wiz.HostM.runHostMIn { st := st } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"the trampoline returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -603,7 +635,8 @@ def tacticGroup : Group where
         let (_, r) ← LSP.handle srv ((Lean.Json.parse "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"wiz/plainGoal\",\"params\":{\"textDocument\":{\"uri\":\"file:///t.wiz\"},\"position\":{\"line\":3,\"character\":5}}}").toOption.get!)
         checkEq "```wiz\nn : Nat\n⊢ Nat\n```\n\nn : Nat\n⊢ Nat" (LSP.getStr r[0]! ["result", "rendered"])
         checkEq "[\"n : Nat\\n⊢ Nat\"]" (((LSP.get? r[0]! ["result", "messages"]).map (·.compress)).getD "") },
-    { name := "(typed witness) elabTm/evalTm: nat, bool and string literals cross the HostM boundary", run := fun _ => checkTypedWitness }
+    { name := "(typed witness) elabTm/evalTm: nat, bool and string literals cross the HostM boundary", run := fun _ => checkTypedWitness },
+    { name := "(trampoline) call: a HostM caller and nested HostMRes callees change the result code", run := fun _ => checkTrampoline }
   ]
 
 builtin_initialize registerGroup tacticGroup

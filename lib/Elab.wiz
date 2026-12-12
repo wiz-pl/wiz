@@ -224,6 +224,43 @@ def Elab.TmAny : Type := (ty : Elab.Ty) × Elab.Tm ty
 /-- A value whose code is only known at runtime. -/
 def Elab.ValAny : Type := (ty : Elab.Ty) × Elab.Val ty
 
+/-- The small result codes the callee chains (`HostMRes`) use. The code is an index of
+`HostMRes`, so the kernel's index-universe rule is satisfied (the index type `Res` is in
+`Type`, unlike a `Type` index); `ElRes` is the denotation. This is the `StxF`/`Tm` pattern:
+the result code may change across a `call` while the inductive's parameters stay fixed. -/
+inductive Elab.Res where
+  | unit
+  | nat
+  | bool
+  | string
+  | formats
+  | spans
+  | optDecl
+  | optString
+  | tm (ty : Elab.Ty)
+  | val (ty : Elab.Ty)
+  | tmAny
+  | stx
+  | stxList
+  | expr
+
+/-- The Wiz type a result code denotes. -/
+def Elab.ElRes : Elab.Res → Type
+  | .unit => Unit
+  | .nat => Nat
+  | .bool => Bool
+  | .string => String
+  | .formats => List Elab.Format
+  | .spans => List Elab.Span
+  | .optDecl => Option Elab.Decl
+  | .optString => Option String
+  | .tm ty => Elab.Tm ty
+  | .val ty => Elab.Val ty
+  | .tmAny => Elab.TmAny
+  | .stx => Elab.Stx
+  | .stxList => Elab.StxList
+  | .expr => Expr
+
 /-- The code former: a Wiz type's `Ty` code. A deriver for inductives and instances for
 the base types/functions is the next slice; the class is the extension point. -/
 class Elab.Reflect (α : Type) where
@@ -237,6 +274,46 @@ instance {α β : Type} [Elab.Reflect α] [Elab.Reflect β] : Elab.Reflect (α �
   Elab.Reflect.mk (.pi Elab.Reflect.code Elab.Reflect.code)
 
 /-! ## The requests -/
+
+/-- The callee chain: the same requests as `HostM`, but the result is a **small index**
+(`Res`) instead of a parameter. The explicit-index bind lets a callee's result code
+change; the host runs these chains on its frame stack (the trampoline). `HostM`'s `call`
+takes a `HostMRes` callee and continues a `HostM`; the upper layers and their `do` blocks
+stay on the parameter form. -/
+inductive Elab.HostMRes : Elab.Res → Type where
+  | pure {r : Elab.Res} (a : Elab.ElRes r) : Elab.HostMRes r
+  | formats {r : Elab.Res} (k : List Elab.Format → Elab.HostMRes r) : Elab.HostMRes r
+  | source {r : Elab.Res} (k : String → Elab.HostMRes r) : Elab.HostMRes r
+  | spans {r : Elab.Res} (stx : Elab.Stx) (k : List Elab.Span → Elab.HostMRes r) : Elab.HostMRes r
+  | lookup {r : Elab.Res} (n : String) (k : Option Elab.Decl → Elab.HostMRes r) : Elab.HostMRes r
+  | declare {r : Elab.Res} (d : Elab.Decl) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | freshMeta {r : Elab.Res} (hint : String) (k : Nat → Elab.HostMRes r) : Elab.HostMRes r
+  | unify {r : Elab.Res} (a b : Nat) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
+  | option {r : Elab.Res} (key : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | report {r : Elab.Res} (sev : Elab.Severity) (msg : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | elabTm {r : Elab.Res} (stx : Elab.Stx) (ty : Elab.Ty) (k : Elab.Tm ty → Elab.HostMRes r) : Elab.HostMRes r
+  | evalTm {r : Elab.Res} (ty : Elab.Ty) (t : Elab.Tm ty) (k : Elab.Val ty → Elab.HostMRes r) : Elab.HostMRes r
+  | checkTm {r : Elab.Res} (stx : Elab.Stx) (k : Elab.TmAny → Elab.HostMRes r) : Elab.HostMRes r
+  | call {r1 r2 r : Elab.Res} (f : Elab.ElRes r1 → Elab.HostMRes r2) (a : Elab.ElRes r1)
+      (k : Elab.ElRes r2 → Elab.HostMRes r) : Elab.HostMRes r
+
+/-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
+def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
+    (f : Elab.ElRes r1 → Elab.HostMRes r2) : Elab.HostMRes r2 := match x with
+  | .pure a => f a
+  | .formats k => .formats (fun fs => Elab.HostMRes.bind (k fs) f)
+  | .source k => .source (fun s => Elab.HostMRes.bind (k s) f)
+  | .spans stx k => .spans stx (fun sp => Elab.HostMRes.bind (k sp) f)
+  | .lookup n k => .lookup n (fun d => Elab.HostMRes.bind (k d) f)
+  | .declare d k => .declare d (fun u => Elab.HostMRes.bind (k u) f)
+  | .freshMeta h k => .freshMeta h (fun n => Elab.HostMRes.bind (k n) f)
+  | .unify a b k => .unify a b (fun r => Elab.HostMRes.bind (k r) f)
+  | .option key k => .option key (fun v => Elab.HostMRes.bind (k v) f)
+  | .report sev msg k => .report sev msg (fun u => Elab.HostMRes.bind (k u) f)
+  | .elabTm stx ty k => .elabTm stx ty (fun t => Elab.HostMRes.bind (k t) f)
+  | .evalTm ty t k => .evalTm ty t (fun v => Elab.HostMRes.bind (k v) f)
+  | .checkTm stx k => .checkTm stx (fun t => Elab.HostMRes.bind (k t) f)
+  | .call fn arg k => .call fn arg (fun b => Elab.HostMRes.bind (k b) f)
 
 /-- One request in the free monad: the upper layer builds one of these and the host
 interprets it. `pure` is a completed computation; every request carries its
@@ -268,6 +345,12 @@ inductive Elab.HostM (A : Type) where
   | evalTm (ty : Elab.Ty) (t : Elab.Tm ty) (k : Elab.Val ty → Elab.HostM A)
   /-- Infer a term's code, then return it with the dependent pair. -/
   | checkTm (stx : Elab.Stx) (k : Elab.TmAny → Elab.HostM A)
+  /-- Apply a Wiz function to a typed callee chain and continue the upper layer with its
+  result code. The callee is a `HostMRes` (small index) chain, so its result may have a
+  different type than the caller's; the continuation returns to the parameter form. The
+  host runs the callee on a frame stack (the trampoline). -/
+  | call {r1 r2 : Elab.Res} (f : Elab.ElRes r1 → Elab.HostMRes r2) (a : Elab.ElRes r1)
+      (k : Elab.ElRes r2 → Elab.HostM A) : Elab.HostM A
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -284,6 +367,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .elabTm stx ty k => .elabTm stx ty (fun t => Elab.HostM.bind (k t) f)
   | .evalTm ty t k => .evalTm ty t (fun v => Elab.HostM.bind (k v) f)
   | .checkTm stx k => .checkTm stx (fun t => Elab.HostM.bind (k t) f)
+  | .call fn arg k => .call fn arg (fun b => Elab.HostM.bind (k b) f)
 
 instance : Monad Elab.HostM where
   pure := Elab.HostM.pure
@@ -354,6 +438,26 @@ structure Elab.Ran (A : Type) where
   messages : List String
   next : Nat
 
+/-- The pure interpreter's bridge: a `HostMRes` callee chain as a `HostM` at the
+denoted result type. The callee functions stay `HostMRes` (the `call` keeps them); the
+continuations are converted. `runWith` runs the converted chain, so a second partial
+interpreter (a second trust source) is not needed. -/
+def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes r)
+  | .pure a => .pure a
+  | .formats k => .formats (fun fs => Elab.hostMOfRes (k fs))
+  | .source k => .source (fun s => Elab.hostMOfRes (k s))
+  | .spans stx k => .spans stx (fun sp => Elab.hostMOfRes (k sp))
+  | .lookup n k => .lookup n (fun d => Elab.hostMOfRes (k d))
+  | .declare d k => .declare d (fun u => Elab.hostMOfRes (k u))
+  | .freshMeta h k => .freshMeta h (fun n => Elab.hostMOfRes (k n))
+  | .unify a b k => .unify a b (fun r => Elab.hostMOfRes (k r))
+  | .option key k => .option key (fun v => Elab.hostMOfRes (k v))
+  | .report sev msg k => .report sev msg (fun u => Elab.hostMOfRes (k u))
+  | .elabTm stx ty k => .elabTm stx ty (fun t => Elab.hostMOfRes (k t))
+  | .evalTm ty t k => .evalTm ty t (fun v => Elab.hostMOfRes (k v))
+  | .checkTm stx k => .checkTm stx (fun t => Elab.hostMOfRes (k t))
+  | .call fn arg k => .call fn arg (fun b => Elab.hostMOfRes (k b))
+
 /-- Interpret the requests against `impl`. `none`: the chain ended in a request this
 implementation cannot answer (the partial definition's default; a real failure). -/
 partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (next : Nat)
@@ -372,6 +476,10 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .elabTm _ _ _ => .none
   | .evalTm _ _ _ => .none
   | .checkTm _ _ => .none
+  | .call fn arg k =>
+    match Elab.runWith impl msgs next (Elab.hostMOfRes (fn arg)) with
+    | .some rr => Elab.runWith impl (Elab.Ran.messages rr) (Elab.Ran.next rr) (k (Elab.Ran.value rr))
+    | .none => .none
 
 /-- The value, messages and fresh counter of `m`, from `impl`. -/
 def Elab.run {A : Type} (impl : Elab.Impl) (m : Elab.HostM A) : Option (Elab.Ran A) :=

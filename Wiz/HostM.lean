@@ -16,10 +16,17 @@ checked before its continuation is applied.
 
 Tags (`lib/Elab.wiz`, declaration order):
 
-    Elab.HostM: 0 pure | 1 formats | 2 source | 3 spans | 4 lookup | 5 declare
-                6 freshMeta | 7 unify | 8 option | 9 report | 10 elabTm | 11 evalTm
-                12 checkTm
-    Elab.Ty:    0 nat | 1 bool | 2 string | 3 unit | 4 pi | 5 host
+    Elab.HostM:    0 pure | 1 formats | 2 source | 3 spans | 4 lookup | 5 declare
+                   6 freshMeta | 7 unify | 8 option | 9 report | 10 elabTm | 11 evalTm
+                   12 checkTm | 13 call
+    Elab.HostMRes: the same tags, with the result as the small `Elab.Res` index
+    Elab.Ty:       0 nat | 1 bool | 2 string | 3 unit | 4 pi | 5 host
+
+The `call`/trampoline: `HostM`'s `call` carries a `HostMRes` callee (the small-index
+chain) and a continuation back into `HostM`; the host's `runGo` keeps a frame stack and a
+chain mode (0 `HostM`, 1 `HostMRes`), pushes the caller's continuation on a `call`, runs
+the callee chain through the same handlers, and pops/applies on `pure`. The two inductives
+share the tag/field table; the codes are erased at the FFI.
 
 The typed witness is the first kernel-wiring slice: `elabTm` elaborates a term `Stx` at a
 base code (nat/bool/string), checks the inferred type's head against the code, and returns
@@ -49,6 +56,7 @@ def requestArity : Nat → Nat
   | 10 => 3 -- elabTm stx ty k
   | 11 => 3 -- evalTm ty t k
   | 12 => 2 -- checkTm stx k
+  | 13 => 5 -- call: r1 r2 f a k (the HostMRes form adds the result index: 6)
   | _ => 0
 
 def requestName : Nat → String
@@ -65,6 +73,7 @@ def requestName : Nat → String
   | 10 => "elabTm"
   | 11 => "evalTm"
   | 12 => "checkTm"
+  | 13 => "call"
   | t => s!"request {t}"
 
 /-- The host's state across one `runHostMIn`: the elaborator state the typed witness
@@ -141,21 +150,37 @@ def evalBase (ctx : HostCtx) (tag : Nat) (exprR : RVal) :
   | .ok p => pure p
   pure (expr, hs)
 
-/-- Interpret a `HostM` value from `ctx`: `formats`/`source` from the driver, `pure`
-returns, `elabTm`/`evalTm` from the host elaborator/kernel; every other request says so
-by name. The `HostCtx` (handles) is threaded through the typed requests. -/
-partial def runHostMIn (ctx : HostCtx) (code : Code) (formats source : RVal) (v : RVal) :
-    Except String (RVal × HostCtx) :=
+/-- One continuation frame: the caller's continuation and the chain kind it returns to
+(0 = `HostM`, 1 = `HostMRes`). The `call` request pushes a frame and switches to the
+callee's `HostMRes` chain; `pure` pops a frame and applies the continuation. -/
+structure Frame where
+  k : RVal
+  mode : Nat
+
+/-- The work loop. `mode` is the current chain's kind (0 = `HostM`, 1 = `HostMRes`); the
+requests are the same tags in both, and a `call` always switches to the callee's
+`HostMRes` (mode 1). `formats`/`source` and the typed witness handlers are shared. -/
+partial def runGo (ctx : HostCtx) (code : Code) (formats source : RVal) (mode : Nat)
+    (frames : List Frame) (v : RVal) : Except String (RVal × HostCtx) :=
   match v with
   | .obj t fs =>
-    let arity := requestArity t
-    if arity == 0 then .error s!"Elab.HostM: unknown request tag {t}"
+    let base := requestArity t
+    -- a `HostMRes` constructor carries the result index as field 0 (the `HostM`
+    -- parameter is erased); its `call` carries `r1 r2 r` before `f a k`.
+    let modeOff := if mode == 1 then 1 else 0
+    let callOff := if mode == 1 then 3 else 2
+    let arity := base + modeOff
+    if base == 0 then .error s!"Elab.HostM: unknown request tag {t}"
     else if fs.size != arity then
       .error s!"Elab.HostM.{requestName t}: {fs.size} fields, expected {arity}"
     else match t with
-      | 0 => .ok (fs[0]!, ctx)
-      | 1 => runHostMIn ctx code formats source (apply code fs[0]! formats)
-      | 2 => runHostMIn ctx code formats source (apply code fs[0]! source)
+      | 0 =>
+        -- the chain returned: pop the caller's continuation (or finish)
+        match frames with
+        | [] => .ok (fs[modeOff]!, ctx)
+        | fr :: rest => runGo ctx code formats source fr.mode rest (apply code fr.k fs[modeOff]!)
+      | 1 => runGo ctx code formats source mode frames (apply code fs[modeOff]! formats)
+      | 2 => runGo ctx code formats source mode frames (apply code fs[modeOff]! source)
       | 3 => .error "Elab.HostM.spans: the host has no consumer for this request yet"
       | 4 => .error "Elab.HostM.lookup: the host has no consumer for this request yet"
       | 5 => .error "Elab.HostM.declare: the host has no consumer for this request yet"
@@ -164,21 +189,37 @@ partial def runHostMIn (ctx : HostCtx) (code : Code) (formats source : RVal) (v 
       | 8 => .error "Elab.HostM.option: the host has no consumer for this request yet"
       | 9 => .error "Elab.HostM.report: the host has no consumer for this request yet"
       | 10 => do
-        let stx ← HostMFfi.decodeStx fs[0]!
-        let tag ← HostMFfi.decodeTy fs[1]!
+        let stx ← HostMFfi.decodeStx fs[modeOff]!
+        let tag ← HostMFfi.decodeTy fs[modeOff + 1]!
         let (expr, hs) ← elaborateBase ctx.st tag stx
         let tm := Wiz.Elab.mkCon 0 [expr]
-        runHostMIn { ctx with handles := hs } code formats source (apply code fs[2]! tm)
+        runGo { ctx with handles := hs } code formats source mode frames
+          (apply code fs[modeOff + 2]! tm)
       | 11 => do
-        let tag ← HostMFfi.decodeTy fs[0]!
-        let exprR ← HostMFfi.decodeTmExpr fs[1]!
+        let tag ← HostMFfi.decodeTy fs[modeOff]!
+        let exprR ← HostMFfi.decodeTmExpr fs[modeOff + 1]!
         let (expr, hs) ← evalBase ctx tag exprR
         let val := Wiz.Elab.mkCon 0 [expr]
-        runHostMIn { ctx with handles := hs } code formats source (apply code fs[2]! val)
+        runGo { ctx with handles := hs } code formats source mode frames
+          (apply code fs[modeOff + 2]! val)
       | 12 => .error "Elab.HostM.checkTm: inference is not wired yet (elabTm/evalTm are)"
+      | 13 =>
+        -- the trampoline: run the callee `HostMRes` chain, then the caller's continuation
+        let callee := apply code fs[callOff]! fs[callOff + 1]!
+        runGo ctx code formats source 1 (Frame.mk fs[callOff + 2]! mode :: frames) callee
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
+
+/-- Interpret a `HostM` value from `ctx` on the work loop (mode 0). -/
+def runHostMIn (ctx : HostCtx) (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostCtx) :=
+  runGo ctx code formats source 0 [] v
+
+/-- Interpret a `HostMRes` value on the work loop (mode 1); the callee entry. -/
+def runHostMRes (ctx : HostCtx) (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostCtx) :=
+  runGo ctx code formats source 1 [] v
 
 /-- Interpret a `HostM` value with no elaborator state: the formatter's requests
 (`formats`/`source`) and `pure`. A typed request in this mode says it needs the host
