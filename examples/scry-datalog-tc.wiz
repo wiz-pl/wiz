@@ -17,14 +17,14 @@ def tcStep : Scry.Rule Nat :=
 def tc : Scry.Program Nat := Scry.Program.mk tcOps [2, 2] [] [] [tcBase, tcStep]
 
 def u (n : Nat) : U64 := U64.ofNat n
-def ed (st : Scry.State Nat) (a b : Nat) : Scry.State Nat :=
-  Scry.State.addTuple st 0 [u a, u b]
+def ed (st : Scry.Eval.State Nat) (a b : Nat) : Scry.Eval.State Nat :=
+  Scry.Eval.State.addTuple st 0 [u a, u b]
 
-def tcDb : Scry.State Nat :=
-  ed (ed (ed (ed Scry.State.empty 1 2) 2 3) 3 4) 1 2
+def tcDb : Scry.Eval.State Nat :=
+  ed (ed (ed (ed Scry.Eval.State.empty 1 2) 2 3) 3 4) 1 2
 
 def tcMain : Nat :=
-  match Scry.eval tc tcDb with
+  match Scry.Eval.eval tc tcDb with
   | .none => 999
   | .some st =>
     let pairs := Scry.Db.relSize st.db 1;
@@ -34,7 +34,7 @@ def tcMain : Nat :=
       | .some root =>
         let w := st.expandWitness root;
         let ok := if w.wellFormed then 1 else 0;
-        Scry.Witness.size w * 100000 + ok;
+        Scry.Eval.Witness.size w * 100000 + ok;
     pairs + hit + why
 
 def main : Nat := tcMain

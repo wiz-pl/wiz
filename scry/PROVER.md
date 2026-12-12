@@ -145,7 +145,7 @@ claim)`.
    reason ("the claim's source set is empty" / "the claim's sink set is empty"), never
    `proved`.
 2. **taint closure** — for every rule with a `tainted` head (indices 0, 1, 2, 3, 7 of
-   `ruleTaintProgram`), enumerate `Scry.evalAtoms` over the EDB with relation 4 replaced
+   `ruleTaintProgram`), enumerate `Scry.Eval.evalAtoms` over the EDB with relation 4 replaced
    by `I` and relation 13 by the EDB seeds plus `M`; every match's head
    `(point, register)` must be in `I`. The first miss is `refused` with the rule number
    and the fact.
@@ -154,7 +154,7 @@ claim)`.
 4. **no alert** — enumerate the `alert` rule's body the same way; any match is a
    `refuted` claim with the provenance path and the sink/argument.
 
-It calls neither `Scry.analyze`/`Scry.eval` (the fixpoint) nor `Scry.prove` (the
+It calls neither `Scry.analyze`/`Scry.Eval.eval` (the fixpoint) nor `Scry.prove` (the
 search). The only shared component is the datalog *matcher* (`evalAtoms`), which is
 part of the trusted semantics, not the search: it says which rule instances exist for a
 given database, not which facts the analysis derived.

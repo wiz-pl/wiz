@@ -1027,8 +1027,8 @@ def Scry.CsCmd.Cs.reportFileOf (r : Scry.CsCmd.Cs.FileResult) (raw : List Scry.R
   let pages := List.map (fun p =>
     let f := p.1;
     let sink := Scry.CsCmd.Cs.findingSinkOf m rel f;
-    let placed := Scry.CsCmd.Cs.placedOf r.text (Scry.wfId "cs" f rel) f m;
-    let id := Scry.wfId "cs" f rel;
+    let placed := Scry.CsCmd.Cs.placedOf r.text (Scry.Workflow.wfId "cs" f rel) f m;
+    let id := Scry.Workflow.wfId "cs" f rel;
     { Scry.ReportCmd.reportFindingOf rel m f p.2 .none with
         anchor := id, id := id, sinkLine := sink.line, sinkColumn := sink.column
       , endLine := sink.endLine, endColumn := sink.endColumn

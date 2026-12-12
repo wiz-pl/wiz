@@ -65,10 +65,10 @@ def fixtureBody (pfx name src spill : String) : String :=
   s!"def {pfx}Spill : String := {wizStr spill}\n" ++
   s!"def {pfx}Prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} {pfx}Src {pfx}Spill\n" ++
   s!"def {pfx}Pr : Scry.Interproc.ProgramResult := Scry.Interproc.analyze {pfx}Prog pack\n" ++
-  s!"def {pfx}Edb : Scry.State Nat :=\n" ++
+  s!"def {pfx}Edb : Scry.Eval.State Nat :=\n" ++
   s!"  match Scry.Interproc.findResult {pfx}Pr \"Fixtures.Runner.Main\" with\n" ++
   "  | .some r => r.edb\n" ++
-  "  | .none => Scry.State.empty\n"
+  "  | .none => Scry.Eval.State.empty\n"
 
 /-- `body`'s `#eval` messages are exactly `expected`. -/
 def evalTexts (body : String) (expected : List String) : IO Unit := do
@@ -179,8 +179,8 @@ def group : Group where
         ("#eval String.contains (Scry.Prover.Verdict.show Scry.proverVacuousVerdict) \"vacuous\"\n" ++
          "#eval String.contains (Scry.Prover.Verdict.show Scry.proverVacuousVerdict) \"source set is empty\"\n" ++
          "#eval Scry.Prover.Verdict.isOk Scry.proverVacuousVerdict\n" ++
-         "def srcOnly : Scry.State Nat :=\n" ++
-         "  Scry.State.addTuple Scry.State.empty Scry.RuleTaint.rtSrc [U64.ofNat 0, U64.ofNat 0]\n" ++
+         "def srcOnly : Scry.Eval.State Nat :=\n" ++
+         "  Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtSrc [U64.ofNat 0, U64.ofNat 0]\n" ++
          "def noSink : Scry.Prover.Verdict := Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram srcOnly\n" ++
          "#eval String.contains (Scry.Prover.Verdict.show noSink) \"sink set is empty\"\n" ++
          "#eval Scry.Prover.Verdict.isOk noSink\n")

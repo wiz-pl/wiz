@@ -173,7 +173,7 @@ title and say the picture is in the browser — they cannot draw SVG. The item i
 positioned like a message: the cursor has to be on the `#plot` command (`m.info`), so
 the `range` is the command's range.
 
-The scry analysis (`scry/src/Scry/AnalysisFile.wiz` `Scry.analysisDisplay`) is the second
+The scry analysis (`scry/src/Scry/AnalysisFile.wiz` `Scry.AnalysisFile.analysisDisplay`) is the second
 producer. It emits the same `wiz.widget/1` object with `kind: "scry.analysis"`,
 `mimeType: "text/html"`, a title and summary, and a `scry.analysis/1` extension:
 

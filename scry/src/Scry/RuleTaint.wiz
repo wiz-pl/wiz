@@ -782,9 +782,9 @@ def Scry.RuleTaint.ruleTaintProgramFor (plan : Scry.RuleTaint.FuncPlan) : Scry.P
 
 def Scry.RuleTaint.rtU (n : Nat) : U64 := U64.ofNat n
 
-def Scry.RuleTaint.rtAddTuples (rel : Nat) (rows : List (List Nat)) (st : Scry.State Nat) :
-    Scry.State Nat :=
-  List.foldr (fun row acc => Scry.State.addTuple acc rel (List.map Scry.RuleTaint.rtU row)) st rows
+def Scry.RuleTaint.rtAddTuples (rel : Nat) (rows : List (List Nat)) (st : Scry.Eval.State Nat) :
+    Scry.Eval.State Nat :=
+  List.foldr (fun row acc => Scry.Eval.State.addTuple acc rel (List.map Scry.RuleTaint.rtU row)) st rows
 
 def Scry.RuleTaint.rtPairs (xs : List (Nat × Nat)) : List (List Nat) :=
   List.map (fun p => [p.1, p.2]) xs
@@ -800,8 +800,8 @@ def Scry.RuleTaint.memRows (ops : List Scry.RuleTaint.MemOp) : List (List Nat) :
 /-- The EDB of one function's evaluation: def-use, the rule facts, the memory accesses,
 and the seeds that come from outside (tainted parameters and callee-returned taint). -/
 def Scry.RuleTaint.planInput (plan : Scry.RuleTaint.FuncPlan) (paramTaint : List Nat)
-    (retSeeds : List (Nat × Nat)) : Scry.State Nat :=
-  let st0 := Scry.State.empty;
+    (retSeeds : List (Nat × Nat)) : Scry.Eval.State Nat :=
+  let st0 := Scry.Eval.State.empty;
   let st1 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtFlow (Scry.RuleTaint.rtTriples plan.info.deps) st0;
   let st1b := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtGen (Scry.RuleTaint.rtPairs (Scry.Analysis.defsOf plan.info.g)) st1;
   let st2 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtSrc (Scry.RuleTaint.rtPairs plan.sources) st1b;
@@ -826,7 +826,7 @@ def Scry.RuleTaint.planInput (plan : Scry.RuleTaint.FuncPlan) (paramTaint : List
 
 -- ## Reading a result
 
-def Scry.RuleTaint.rtRows (st : Scry.State Nat) (rel : Nat) : List (List U64) :=
+def Scry.RuleTaint.rtRows (st : Scry.Eval.State Nat) (rel : Nat) : List (List U64) :=
   (Scry.Db.tupleAt st.db rel).toList
 
 def Scry.RuleTaint.rtRowNat (row : List U64) (i : Nat) : Nat :=
@@ -834,13 +834,13 @@ def Scry.RuleTaint.rtRowNat (row : List U64) (i : Nat) : Nat :=
 
 def Scry.RuleTaint.rtNats (row : List U64) : List Nat := List.map (fun x => UIntN.toNat x) row
 
-def Scry.RuleTaint.taintRows (st : Scry.State Nat) : List (Nat × Nat) :=
+def Scry.RuleTaint.taintRows (st : Scry.Eval.State Nat) : List (Nat × Nat) :=
   List.map (fun row => (Scry.RuleTaint.rtRowNat row 0, Scry.RuleTaint.rtRowNat row 1)) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtTainted)
 
-def Scry.RuleTaint.alertRows (st : Scry.State Nat) : List (Nat × Nat) :=
+def Scry.RuleTaint.alertRows (st : Scry.Eval.State Nat) : List (Nat × Nat) :=
   List.map (fun row => (Scry.RuleTaint.rtRowNat row 0, Scry.RuleTaint.rtRowNat row 1)) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtAlert)
 
-def Scry.RuleTaint.badAlertRows (st : Scry.State Nat) : List Nat :=
+def Scry.RuleTaint.badAlertRows (st : Scry.Eval.State Nat) : List Nat :=
   List.map (fun row => Scry.RuleTaint.rtRowNat row 0) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtBadAlert)
 
 def Scry.RuleTaint.flowHasVar (info : Scry.Analysis.FnInfo) (d u v : Nat) : Bool :=
@@ -866,9 +866,9 @@ def Scry.RuleTaint.taintAtUse (info : Scry.Analysis.FnInfo) (rows : List (Nat ×
 
 -- ## Provenance to paths
 
-def Scry.RuleTaint.rtPremiseOfRel {L : Type} (st : Scry.State L) (step : Scry.ProofStep L)
+def Scry.RuleTaint.rtPremiseOfRel {L : Type} (st : Scry.Eval.State L) (step : Scry.Eval.ProofStep L)
     (rel : Nat) : Option Nat :=
-  List.find (fun id => match Scry.stepByIdA st.steps id with
+  List.find (fun id => match Scry.Eval.stepByIdA st.steps id with
     | .none => .false
     | .some s => Nat.beq s.fact.rel rel) step.premises
 
@@ -895,9 +895,9 @@ the `mtainted` half contributes the value's own chain plus the `.store` node, an
 half is the `.load` node. An `mtainted` fact with no premise is a seed from another
 function's summary: the path names that function's store and
 `Scry.Interproc.extendPath` expands it. -/
-partial def Scry.RuleTaint.rtChainKinds {L : Type} (st : Scry.State L) (seeds : List Scry.RuleTaint.MemSeed)
+partial def Scry.RuleTaint.rtChainKinds {L : Type} (st : Scry.Eval.State L) (seeds : List Scry.RuleTaint.MemSeed)
     (id : Nat) : List Scry.RuleTaint.ChainNode :=
-  match Scry.stepByIdA st.steps id with
+  match Scry.Eval.stepByIdA st.steps id with
   | .none => .nil
   | .some step =>
     match Nat.beq step.fact.rel Scry.RuleTaint.rtMTainted with
@@ -912,7 +912,7 @@ partial def Scry.RuleTaint.rtChainKinds {L : Type} (st : Scry.State L) (seeds : 
         let fromTaint := Scry.RuleTaint.rtChainKinds st seeds pid;
         let storeNode : Option (Nat × Nat) :=
           match Scry.RuleTaint.rtPremiseOfRel st step Scry.RuleTaint.rtFlow with
-          | .some fid => match Scry.stepByIdA st.steps fid with
+          | .some fid => match Scry.Eval.stepByIdA st.steps fid with
             | .some fs => .some (Scry.RuleTaint.rtRowNat fs.fact.args 1, Scry.RuleTaint.rtRowNat fs.fact.args 2)
             | .none => .none
           | .none => .none;
@@ -931,8 +931,8 @@ partial def Scry.RuleTaint.rtChainKinds {L : Type} (st : Scry.State L) (seeds : 
         | .none => [(Scry.RuleTaint.mkK here Scry.PathKind.assumed)]
 
 /-- The seed kind of a tainted fact, read from the rule that introduced it. -/
-def Scry.RuleTaint.rtSeedKind (st : Scry.State Nat) (n v : Nat) : Scry.PathKind :=
-  match Scry.State.whyTuple st (Scry.RuleTaint.rtOps) Scry.RuleTaint.rtTainted
+def Scry.RuleTaint.rtSeedKind (st : Scry.Eval.State Nat) (n v : Nat) : Scry.PathKind :=
+  match Scry.Eval.State.whyTuple st (Scry.RuleTaint.rtOps) Scry.RuleTaint.rtTainted
       [U64.ofNat n, U64.ofNat v] with
   | .none => .assumed
   | .some step =>
@@ -950,9 +950,9 @@ def Scry.RuleTaint.chainNodeToPath (d : String) (n : Scry.RuleTaint.ChainNode) :
 /-- The path from the taint seed to the definition `(n, v)` in this function, using the
 engine's provenance (through memory when the definition is a load, and across functions
 through a memory seed). The last node is `(n, v)`; an untainted query gives `[]`. -/
-def Scry.RuleTaint.chainToDef (func : String) (seeds : List Scry.RuleTaint.MemSeed) (st : Scry.State Nat)
+def Scry.RuleTaint.chainToDef (func : String) (seeds : List Scry.RuleTaint.MemSeed) (st : Scry.Eval.State Nat)
     (n v : Nat) : List Scry.PathNode :=
-  match Scry.State.whyTuple st Scry.RuleTaint.rtOps Scry.RuleTaint.rtTainted [U64.ofNat n, U64.ofNat v] with
+  match Scry.Eval.State.whyTuple st Scry.RuleTaint.rtOps Scry.RuleTaint.rtTainted [U64.ofNat n, U64.ofNat v] with
   | .none => .nil
   | .some step =>
     match Scry.RuleTaint.rtChainKinds st seeds step.id with
@@ -964,13 +964,13 @@ def Scry.RuleTaint.chainToDef (func : String) (seeds : List Scry.RuleTaint.MemSe
       List.cons first (List.map (Scry.RuleTaint.chainNodeToPath func) rest)
 
 /-- The tainted definition reaching a sink argument, from the alert's provenance. -/
-def Scry.RuleTaint.alertDef (st : Scry.State Nat) (sink arg : Nat) : Option (Nat × Nat) :=
-  match Scry.State.whyTuple st Scry.RuleTaint.rtOps Scry.RuleTaint.rtAlert [U64.ofNat sink, U64.ofNat arg] with
+def Scry.RuleTaint.alertDef (st : Scry.Eval.State Nat) (sink arg : Nat) : Option (Nat × Nat) :=
+  match Scry.Eval.State.whyTuple st Scry.RuleTaint.rtOps Scry.RuleTaint.rtAlert [U64.ofNat sink, U64.ofNat arg] with
   | .none => .none
   | .some step =>
     match Scry.RuleTaint.rtPremiseOfRel st step Scry.RuleTaint.rtTainted with
     | .none => .none
-    | .some pid => match Scry.stepByIdA st.steps pid with
+    | .some pid => match Scry.Eval.stepByIdA st.steps pid with
       | .none => .none
       | .some s => .some (Scry.RuleTaint.rtRowNat s.fact.args 0, Scry.RuleTaint.rtRowNat s.fact.args 1)
 
@@ -979,8 +979,8 @@ def Scry.RuleTaint.alertDef (st : Scry.State Nat) (sink arg : Nat) : Option (Nat
 structure Scry.RuleTaint.FuncResult where
   fn : Scry.Wil.Func
   plan : Scry.RuleTaint.FuncPlan
-  edb : Scry.State Nat
-  state : Option (Scry.State Nat)
+  edb : Scry.Eval.State Nat
+  state : Option (Scry.Eval.State Nat)
 
 /-- Evaluate one function under an **already prepared** plan. The plan depends only on
 `(function, pack, points-to)`, not on the summary round, so the summary fixpoint builds
@@ -991,7 +991,7 @@ def Scry.RuleTaint.evaluateFuncWithPlan (fn : Scry.Wil.Func) (plan0 : Scry.RuleT
     Scry.RuleTaint.FuncResult :=
   let plan := { plan0 with seeds := Scry.RuleTaint.dedupSeeds memSeeds };
   let edb := Scry.RuleTaint.planInput plan paramTaint retSeeds;
-  Scry.RuleTaint.FuncResult.mk fn plan edb (Scry.eval (Scry.RuleTaint.ruleTaintProgramFor plan) edb)
+  Scry.RuleTaint.FuncResult.mk fn plan edb (Scry.Eval.eval (Scry.RuleTaint.ruleTaintProgramFor plan) edb)
 
 /-- Evaluate one function with an explicit model pack, preparing its plan here. -/
 def Scry.RuleTaint.evaluateFuncWithModels (models : Scry.Models.ModelPack) (fn : Scry.Wil.Func)
@@ -1020,7 +1020,7 @@ there is the first store in this function's plan that writes the location. A loc
 tainted only by a **seed** (no local store) is not re-exported. -/
 def Scry.RuleTaint.resultMemSeeds (r : Scry.RuleTaint.FuncResult) : List Scry.RuleTaint.MemSeed :=
   let st := match r.state with
-    | .none => Scry.State.empty
+    | .none => Scry.Eval.State.empty
     | .some s => s;
   let locs := List.map (fun row => Scry.RuleTaint.rtRowNat row 0) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtMTainted);
   Scry.PointsTo.ptFilterMap (fun l =>
@@ -1066,7 +1066,7 @@ def Scry.RuleTaint.argTaintedIdx (r : Scry.RuleTaint.FuncResult) (idx : WordMap.
 
 def Scry.RuleTaint.resultTaintFindings (r : Scry.RuleTaint.FuncResult) : List Scry.RuleFinding :=
   let st := match r.state with
-    | .none => Scry.State.empty
+    | .none => Scry.Eval.State.empty
     | .some s => s;
   let alerts := Scry.RuleTaint.resultAlerts r;
   Scry.rulePackConcat (fun p =>

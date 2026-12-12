@@ -20,8 +20,8 @@ measurement (`git diff 1fde883a master -- lib/Scry/Store.wiz lib/Scry/Eval.wiz` 
 empty), so the "new" column describes the current engine as well.
 
 The harness also has a third program, `naive`: one round of every rule against the
-whole store, repeated to the fixpoint, using the same kernels (`Scry.evalAtoms`,
-`Scry.applyMatches`). It is a round-scan baseline, *not* the historical "old" engine
+whole store, repeated to the fixpoint, using the same kernels (`Scry.Eval.evalAtoms`,
+`Scry.Eval.applyMatches`). It is a round-scan baseline, *not* the historical "old" engine
 (the old engine was already semi-naive). The authoritative earlier claim is the
 old/new comparison; the naive rows are a separate, smaller experiment.
 

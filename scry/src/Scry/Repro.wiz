@@ -104,7 +104,7 @@ structure Scry.ReproConfig where
   witnessStatus : String
   witnessAuthority : String
   /-- The candidate plan this reproducer was derived from, if any. -/
-  plan : Option Scry.WfPlan
+  plan : Option Scry.Workflow.WfPlan
   /-- `derived`, `supplied`, `template` or `none`. -/
   harnessSource : String
   /-- `candidate.json` when the plan came from a refined candidate. -/
@@ -252,7 +252,7 @@ def Scry.wfProbeLost (events : List Json) : Nat :=
 
 /-- The record's sensor outcome. With no probe this keeps the old stdout marker rule;
 with a probe, only the event bytes count, and no event at all is not a clean run. -/
-def Scry.wfProbeOutcome (probe : Option Scry.ReproProbe) (plan : Option Scry.WfPlan)
+def Scry.wfProbeOutcome (probe : Option Scry.ReproProbe) (plan : Option Scry.Workflow.WfPlan)
     (runText : String) : Scry.ProbeOutcome :=
   let marker := match plan with | .some p => p.marker | .none => "";
   match probe with
@@ -307,7 +307,7 @@ def Scry.wfRunPairId (tag derived marker inputText : String)
     (env : List (String × String)) (runCmd : List String) (runText : String) : String :=
   let envText := String.intercalate ";" (List.map (fun kv => String.append kv.1
     (String.append "=" kv.2)) env);
-  Scry.wfHex (Scry.wfFnv (String.intercalate "\n"
+  Scry.Workflow.wfHex (Scry.Workflow.wfFnv (String.intercalate "\n"
     [ tag, derived, marker, inputText, envText
     , String.intercalate " " runCmd, runText ]))
 
@@ -343,18 +343,18 @@ def Scry.wfReproConfigJson (cfg : Scry.ReproConfig) (probe : Option String)
     [ ("schema", Json.mkStr "scry-workflow-repro/2")
     , ("cc", Json.mkStr cfg.cc)
     , ("sanitize", Json.mkStr cfg.sanitize)
-    , ("harness", Scry.wfOptStrJson cfg.harness)
-    , ("input", Scry.wfOptStrJson cfg.input)
+    , ("harness", Scry.Workflow.wfOptStrJson cfg.harness)
+    , ("input", Scry.Workflow.wfOptStrJson cfg.input)
     , ("generatedInput", Json.mkStr cfg.generatedInput)
     , ("timeoutSecs", Json.ofNat cfg.timeoutSecs)
     , ("env", Scry.wfEnvPairsJson cfg.env)
-    , ("witness", Scry.wfOptStrJson cfg.witness)
+    , ("witness", Scry.Workflow.wfOptStrJson cfg.witness)
     , ("witnessStatus", Json.mkStr cfg.witnessStatus)
     , ("witnessAuthority", Json.mkStr cfg.witnessAuthority)
-    , ("plan", match cfg.plan with | .some p => Scry.wfPlanJson p | .none => Json.mkNull)
+    , ("plan", match cfg.plan with | .some p => Scry.Workflow.wfPlanJson p | .none => Json.mkNull)
     , ("harnessSource", Json.mkStr cfg.harnessSource)
     , ("derivedFrom", Json.mkStr cfg.derivedFrom)
-    , ("probe", Scry.wfOptStrJson probe)
+    , ("probe", Scry.Workflow.wfOptStrJson probe)
     , ("pair", Scry.wfRecipePairJson pairId) ]
 
 /-- The one write path for a dynamic run: `repro.json` (the recipe) and `dynamic.json`
@@ -404,7 +404,7 @@ def Scry.wfPrepareRepro (cfg : Scry.ReproConfig) (outDir : String) :
       Sys.EIO.bind (Scry.wfWriteIfMissing cfg.input inputPath cfg.generatedInput) (fun _ =>
         Sys.EIO.bind (Scry.reproInputText cfg) (fun text =>
           Sys.EIO.bind (Scry.wfReadOr harnessPath "") (fun htext =>
-            Sys.EIO.pure (harnessPath, inputPath, text, Scry.wfHex (Scry.wfFnv htext)))))))
+            Sys.EIO.pure (harnessPath, inputPath, text, Scry.Workflow.wfHex (Scry.Workflow.wfFnv htext)))))))
 
 def Scry.wfWriteOutputs (outDir logText reproText : String) : Sys.EIO Unit := do
   s1 ← Scry.wfWrite (Sys.Path.join outDir "run.log") logText;
@@ -463,7 +463,7 @@ structure Scry.ReproRun where
 def Scry.wfCompile (cfg : Scry.ReproConfig) (source bin : String) : Sys.EIO Scry.CompileResult := do
   ccOut ← Sys.EIO.lift (Scry.wfTryOutput cfg.cc ["--version"] "" Sys.SpawnOptions.default);
   let ccVersion := match ccOut with
-    | .some o => Scry.wfFirstLine o.stdout
+    | .some o => Scry.Workflow.wfFirstLine o.stdout
     | .none => "";
   let baseArgs := ["-std=c11", "-g", "-O0", "-fno-omit-frame-pointer", "-Wall", "-Wextra"];
   let requested := cfg.sanitize;
@@ -535,7 +535,7 @@ def Scry.reproRunC (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
       let logText := String.append "--- stdout ---\n" (String.append runOut.stdout
         (String.append "\n--- stderr ---\n" runOut.stderr));
       let runText := String.append runOut.stdout runOut.stderr;
-      let interesting := Scry.wfInteresting 12 runText;
+      let interesting := Scry.Workflow.wfInteresting 12 runText;
       let sanitizerHit := Bool.or (String.contains runOut.stderr "AddressSanitizer")
         (Bool.or (String.contains runOut.stderr "UndefinedBehaviorSanitizer")
           (String.contains runOut.stderr "runtime error:"));
@@ -565,7 +565,7 @@ def Scry.reproRunC (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
         | .some p => Json.mkStr p.marker
         | .none => Json.mkStr "";
       let planJson := match cfg.plan with
-        | .some p => Scry.wfPlanJson p
+        | .some p => Scry.Workflow.wfPlanJson p
         | .none => Json.mkNull;
       let probePath := match probe with
         | .some p => .some p.path
@@ -574,7 +574,7 @@ def Scry.reproRunC (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
         cfg.env runCmd runText;
       let recipe := Scry.wfReproConfigJson cfg probePath pairId;
       let recipeText := String.append (Json.render recipe) "\n";
-      let recipeDigest := Scry.wfHex (Scry.wfFnv recipeText);
+      let recipeDigest := Scry.Workflow.wfHex (Scry.Workflow.wfFnv recipeText);
       let dynamic := Json.mkObj
         [ ("schema", Json.mkStr "scry-workflow-dynamic/2")
         , ("evidenceKind", Json.mkStr "dynamic")
@@ -607,7 +607,7 @@ def Scry.reproRunC (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
         , ("input", Json.mkObj
             [ ("path", Json.mkStr inputPath)
             , ("bytes", Json.ofNat (String.length inputText))
-            , ("hash", Json.mkStr (Scry.wfHex (Scry.wfFnv inputText))) ])
+            , ("hash", Json.mkStr (Scry.Workflow.wfHex (Scry.Workflow.wfFnv inputText))) ])
         , ("run", Json.mkObj
             [ ("command", Scry.wfListJson runCmd)
             , ("timeout", Json.mkStr timeoutUsed)
@@ -648,7 +648,7 @@ def Scry.reproRunC (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
 def Scry.reproDotnetVersion : Sys.EIO String := do
   o ← Sys.EIO.lift (Scry.wfTryOutput "dotnet" ["--version"] "" Sys.SpawnOptions.default);
   Sys.EIO.pure (match o with
-    | .some x => Scry.wfFirstLine x.stdout
+    | .some x => Scry.Workflow.wfFirstLine x.stdout
     | .none => "")
 
 def Scry.reproRunDotnet (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
@@ -687,7 +687,7 @@ def Scry.reproRunDotnet (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe
     | .false => Scry.wfSkipMessage;
   let markerObserved := outcome.markerObserved;
   let planJson := match cfg.plan with
-    | .some p => Scry.wfPlanJson p
+    | .some p => Scry.Workflow.wfPlanJson p
     | .none => Json.mkNull;
   let markerValue := match cfg.plan with | .some p => p.marker | .none => "";
   let inputValue := match cfg.plan with | .some p => p.inputText | .none => "";
@@ -701,7 +701,7 @@ def Scry.reproRunDotnet (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe
     cfg.env timedArgs combined;
   let recipe := Scry.wfReproConfigJson cfg probePath pairId;
   let recipeText := String.append (Json.render recipe) "\n";
-  let recipeDigest := Scry.wfHex (Scry.wfFnv recipeText);
+  let recipeDigest := Scry.Workflow.wfHex (Scry.Workflow.wfFnv recipeText);
   let traceKind := match outcome.claimed, outcome.heartbeat with
     | .true, .true => "ebpf"
     | .true, .false => "probe-silent"
@@ -738,7 +738,7 @@ def Scry.reproRunDotnet (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe
     , ("input", Json.mkObj
         [ ("path", Json.mkStr inputPath)
         , ("bytes", Json.ofNat (String.length inputText))
-        , ("hash", Json.mkStr (Scry.wfHex (Scry.wfFnv inputText))) ])
+        , ("hash", Json.mkStr (Scry.Workflow.wfHex (Scry.Workflow.wfFnv inputText))) ])
     , ("run", Json.mkObj
         [ ("command", Scry.wfListJson timedArgs)
         , ("timeout", Json.mkStr "timeout")
@@ -749,7 +749,7 @@ def Scry.reproRunDotnet (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe
         , ("markerObserved", Json.mkBool markerObserved)
         , ("traceKind", Json.mkStr traceKind)
         , ("events", Json.mkArr outcome.events)
-        , ("trace", Scry.wfListJson (Scry.wfInteresting 12 combined))
+        , ("trace", Scry.wfListJson (Scry.Workflow.wfInteresting 12 combined))
         , ("log", Json.mkStr (Sys.Path.join outDir "run.log")) ])
     , ("pair", Scry.wfEvidencePairJson pairId recipeDigest)
     , ("limits", Json.mkArr (List.map Json.mkStr
@@ -769,7 +769,7 @@ def Scry.reproRunDotnet (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe
     (match runOut.status with | .exited _ => "exited" | .signaled _ => "signaled")
     (match runOut.status with | .exited c => c | .signaled _ => 0)
     (match runOut.status with | .exited _ => 0 | .signaled s => s)
-    markerObserved dynamic logText (Scry.wfInteresting 12 combined))
+    markerObserved dynamic logText (Scry.Workflow.wfInteresting 12 combined))
 
 def Scry.reproRunWith (cfg : Scry.ReproConfig) (probe : Option Scry.ReproProbe)
     (source outDir : String) (tag : String) : Sys.EIO Scry.ReproResult :=
@@ -815,7 +815,7 @@ def Scry.wfCheckPair (recipeText : String) (recipe evidence : Json) :
       ++ eid ++ "\"); the two records were not written together")
     | .false => .ok ();
   let digest := Scry.wfPairField evidence "recipeDigest";
-  let actual := Scry.wfHex (Scry.wfFnv recipeText);
+  let actual := Scry.Workflow.wfHex (Scry.Workflow.wfFnv recipeText);
   step4 ← match Bool.not (String.eq digest actual) with
     | .true => .error ("dynamic.json was written for a different repro.json (recipe digest "
       ++ digest ++ ", actual " ++ actual

@@ -61,7 +61,7 @@ rules. Three theorems are proved below, all by induction over the flat node list
 /-- Evaluate a list of terms under an environment (the certificate's row constructor). -/
 def Scry.Cert.evalTerms (vals : List (Nat × U64)) : List Scry.Term → List U64
   | .nil => .nil
-  | .cons t ts => .cons (Scry.Term.eval vals t) (Scry.Cert.evalTerms vals ts)
+  | .cons t ts => .cons (Scry.Eval.Term.eval vals t) (Scry.Cert.evalTerms vals ts)
 
 -- ## Small Boolean facts
 
@@ -165,33 +165,33 @@ def Scry.Cert.latVal {L : Type} (ops : Scry.LatOps L) (db : Scry.Db L)
 /-- The Boolean test behind `factHolds`: a tuple is present; a lattice fact's value is
 below the value of its key (`bot` when absent). -/
 def Scry.Cert.factHoldsB {L : Type} (ops : Scry.LatOps L) (db : Scry.Db L)
-    (f : Scry.PFact L) : Bool :=
+    (f : Scry.Eval.PFact L) : Bool :=
   match f with
   | .mk rel args .none => Scry.Db.memTuple db rel args
   | .mk rel args (.some v) => ops.le v (Scry.Cert.latVal ops db rel args)
 
 /-- A fact holds in a database. -/
 def Scry.Cert.factHolds {L : Type} (ops : Scry.LatOps L) (db : Scry.Db L)
-    (f : Scry.PFact L) : Prop :=
+    (f : Scry.Eval.PFact L) : Prop :=
   Scry.Cert.factHoldsB ops db f = .true
 
 /-- A body atom holds under an environment: a positive atom's instantiated row is a
 fact; a negated atom's instantiated row is absent (`db` is the completed lower strata);
 a lattice atom reads the value bound to its lattice variable. -/
 def Scry.Cert.atomHolds {L : Type} (p : Scry.Program L) (db : Scry.Db L)
-    (a : Scry.Atom) (env : Scry.Env L) : Prop :=
+    (a : Scry.Atom) (env : Scry.Eval.Env L) : Prop :=
   match a with
   | .pos rel args =>
-    Scry.Cert.factHolds p.ops db (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none)
+    Scry.Cert.factHolds p.ops db (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none)
   | .neg rel args => Scry.Db.memTuple db rel (Scry.Cert.evalTerms env.vals args) = .false
   | .lat rel key vv =>
-    match Scry.envGet vv env.lats with
+    match Scry.Eval.envGet vv env.lats with
     | .none => False
-    | .some v => Scry.Cert.factHolds p.ops db (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
+    | .some v => Scry.Cert.factHolds p.ops db (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
 
 /-- Every body atom holds under `env`, in order. -/
 def Scry.Cert.bodyHolds {L : Type} (p : Scry.Program L) (db : Scry.Db L) :
-    List Scry.Atom → Scry.Env L → Prop
+    List Scry.Atom → Scry.Eval.Env L → Prop
   | .nil, _ => True
   | .cons a rest, env => Scry.Cert.atomHolds p db a env ∧ Scry.Cert.bodyHolds p db rest env
 
@@ -201,12 +201,12 @@ def Scry.Cert.bodyHolds {L : Type} (p : Scry.Program L) (db : Scry.Db L) :
 always smaller than the node's own position. -/
 inductive Scry.Cert.ProofKind (L : Type) where
   | edb
-  | rule (ri : Nat) (env : Scry.Env L) (pids : List Nat)
+  | rule (ri : Nat) (env : Scry.Eval.Env L) (pids : List Nat)
   | join (left : Nat) (right : Nat)
 
 /-- One node: its fact and how it was obtained. -/
 structure Scry.Cert.ProofNode (L : Type) where
-  fact : Scry.PFact L
+  fact : Scry.Eval.PFact L
   kind : Scry.Cert.ProofKind L
 
 /-- A flat derivation: nodes in premise-first order (node `i` may refer only to
@@ -222,47 +222,47 @@ def Scry.Cert.defaultRule {L : Type} : Scry.Rule L :=
 
 /-- The default node, the result of an out-of-range premise lookup. -/
 def Scry.Cert.defaultNode {L : Type} : Scry.Cert.ProofNode L :=
-  Scry.Cert.ProofNode.mk (Scry.PFact.mk 0 [] .none) .edb
+  Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk 0 [] .none) .edb
 
 /-- The default provenance step, for an out-of-range lookup while explaining. -/
-def Scry.Cert.defaultStep {L : Type} : Scry.ProofStep L :=
-  Scry.ProofStep.mk 0 (Scry.PFact.mk 0 [] .none) .none []
+def Scry.Cert.defaultStep {L : Type} : Scry.Eval.ProofStep L :=
+  Scry.Eval.ProofStep.mk 0 (Scry.Eval.PFact.mk 0 [] .none) .none []
 
 /-- A head fact under an environment. -/
 def Scry.Cert.headFactOf {L : Type} (p : Scry.Program L) (head : Scry.Head L)
-    (env : Scry.Env L) : Scry.PFact L :=
+    (env : Scry.Eval.Env L) : Scry.Eval.PFact L :=
   match head with
-  | .tuple rel args => Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none
+  | .tuple rel args => Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none
   | .lat rel key val =>
-    Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key)
-      (.some (Scry.LExpr.eval p.ops p.funcs val env.lats))
+    Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key)
+      (.some (Scry.Eval.LExpr.eval p.ops p.funcs val env.lats))
 
 /-- A rule's head fact under an environment. -/
 def Scry.Cert.headFact {L : Type} (p : Scry.Program L) (r : Scry.Rule L)
-    (env : Scry.Env L) : Scry.PFact L :=
+    (env : Scry.Eval.Env L) : Scry.Eval.PFact L :=
   Scry.Cert.headFactOf p r.head env
 
 /-- A database is closed under a program: every rule instance whose body holds has its
 head fact. -/
 def Scry.Cert.closed {L : Type} (p : Scry.Program L) (db : Scry.Db L) : Prop :=
-  (ri : Nat) → (env : Scry.Env L) →
+  (ri : Nat) → (env : Scry.Eval.Env L) →
     Nat.lt ri (List.length p.rules) = .true →
     Scry.Cert.bodyHolds p db (WordArray.List.getD p.rules ri Scry.Cert.defaultRule).body env →
     Scry.Cert.factHolds p.ops db (Scry.Cert.headFact p (WordArray.List.getD p.rules ri Scry.Cert.defaultRule) env)
 
 /-- `a` entails `b` (used for the EDB-to-closed-database inclusion). -/
 def Scry.Cert.dbIncl {L : Type} (ops : Scry.LatOps L) (a b : Scry.Db L) : Prop :=
-  (f : Scry.PFact L) → Scry.Cert.factHolds ops a f → Scry.Cert.factHolds ops b f
+  (f : Scry.Eval.PFact L) → Scry.Cert.factHolds ops a f → Scry.Cert.factHolds ops b f
 
 /-- **A fact is in the least fixpoint** iff it holds in every database that contains
 the EDB and is closed under the rules (the intersection of all such databases). -/
 def Scry.Cert.inLfp {L : Type} (p : Scry.Program L) (edb : Scry.Db L)
-    (f : Scry.PFact L) : Prop :=
+    (f : Scry.Eval.PFact L) : Prop :=
   (db : Scry.Db L) → Scry.Cert.dbIncl p.ops edb db → Scry.Cert.closed p db →
     Scry.Cert.factHolds p.ops db f
 
 /-- The conclusion of a derivation (the fact at its root position). -/
-def Scry.Cert.Derivation.concl {L : Type} (d : Scry.Cert.Derivation L) : Option (Scry.PFact L) :=
+def Scry.Cert.Derivation.concl {L : Type} (d : Scry.Cert.Derivation L) : Option (Scry.Eval.PFact L) :=
   .some (Scry.Cert.ProofNode.fact (WordArray.List.getD d.nodes d.root Scry.Cert.defaultNode))
 
 /-- The number of nodes (the certificate's size). -/
@@ -273,7 +273,7 @@ def Scry.Cert.Derivation.size {L : Type} (d : Scry.Cert.Derivation L) : Nat :=
 
 /-- Fact equality for certificates: relation number and columns structurally, lattice
 values through `ops.eq`. Mixed tuple/lattice facts are never equal. -/
-def Scry.Cert.factEq {L : Type} (ops : Scry.LatOps L) (a b : Scry.PFact L) : Bool :=
+def Scry.Cert.factEq {L : Type} (ops : Scry.LatOps L) (a b : Scry.Eval.PFact L) : Bool :=
   match a, b with
   | .mk ra arga .none, .mk rb argb .none =>
     Bool.and (Nat.beq ra rb) (Scry.Cert.rowEqB arga argb)
@@ -283,11 +283,11 @@ def Scry.Cert.factEq {L : Type} (ops : Scry.LatOps L) (a b : Scry.PFact L) : Boo
 
 /-- Structure eta for `PFact`, both directions: the constructor applied to the
 projections is the fact. -/
-def Scry.Cert.pfact_eta {L : Type} (f : Scry.PFact L) :
-    Scry.PFact.mk f.rel f.args f.lat = f := rfl
+def Scry.Cert.pfact_eta {L : Type} (f : Scry.Eval.PFact L) :
+    Scry.Eval.PFact.mk f.rel f.args f.lat = f := rfl
 
-def Scry.Cert.pfact_etaR {L : Type} (f : Scry.PFact L) :
-    f = Scry.PFact.mk f.rel f.args f.lat := rfl
+def Scry.Cert.pfact_etaR {L : Type} (f : Scry.Eval.PFact L) :
+    f = Scry.Eval.PFact.mk f.rel f.args f.lat := rfl
 
 /-- Tuple-fact equality on the fact's fields, with the lattice part as an explicit
 `Option` argument (Wiz's equation compiler reduces an inductive match in a proof, but not
@@ -312,53 +312,53 @@ def Scry.Cert.factEqTLat_sound {L : Type} (rel : Nat) (row : List U64) :
   | .some _, _, _, h => absurd h.1
 
 /-- Tuple-fact equality: `f` is the tuple `(rel, row)`. -/
-def Scry.Cert.factEqT {L : Type} (rel : Nat) (row : List U64) (f : Scry.PFact L) : Bool :=
+def Scry.Cert.factEqT {L : Type} (rel : Nat) (row : List U64) (f : Scry.Eval.PFact L) : Bool :=
   Scry.Cert.factEqTLat rel row f.lat f.rel f.args
 
 /-- A tuple fact `(rel, row)` equal to `f` is the fact `f` itself. -/
 def Scry.Cert.factEqT_true {L : Type} (rel : Nat) (row : List U64) :
-    (f : Scry.PFact L) → Scry.Cert.factEqT rel row f = .true →
-      f = Scry.PFact.mk rel row .none
+    (f : Scry.Eval.PFact L) → Scry.Cert.factEqT rel row f = .true →
+      f = Scry.Eval.PFact.mk rel row .none
   | f, h =>
     let s := Scry.Cert.factEqTLat_sound rel row f.lat f.rel f.args h;
-    let e0 : f = Scry.PFact.mk f.rel f.args f.lat := Scry.Cert.pfact_etaR f;
-    let e1 : Scry.PFact.mk f.rel f.args f.lat =
-        Scry.PFact.mk rel f.args f.lat :=
-      Logic.Eq.congrArg (fun x => Scry.PFact.mk x f.args f.lat) (Logic.Eq.symm s.2.1);
-    let e2 : Scry.PFact.mk rel f.args f.lat = Scry.PFact.mk rel row f.lat :=
-      Logic.Eq.congrArg (fun xs => Scry.PFact.mk rel xs f.lat) (Logic.Eq.symm s.2.2);
-    let e3 : Scry.PFact.mk rel row f.lat = Scry.PFact.mk rel row .none :=
-      Logic.Eq.congrArg (fun l => Scry.PFact.mk rel row l) s.1;
-    @Logic.Eq.trans (Scry.PFact L) f (Scry.PFact.mk f.rel f.args f.lat)
-      (Scry.PFact.mk rel row .none) e0
-      (@Logic.Eq.trans (Scry.PFact L) (Scry.PFact.mk f.rel f.args f.lat)
-        (Scry.PFact.mk rel f.args f.lat) (Scry.PFact.mk rel row .none) e1
-        (@Logic.Eq.trans (Scry.PFact L) (Scry.PFact.mk rel f.args f.lat)
-          (Scry.PFact.mk rel row f.lat) (Scry.PFact.mk rel row .none) e2 e3))
+    let e0 : f = Scry.Eval.PFact.mk f.rel f.args f.lat := Scry.Cert.pfact_etaR f;
+    let e1 : Scry.Eval.PFact.mk f.rel f.args f.lat =
+        Scry.Eval.PFact.mk rel f.args f.lat :=
+      Logic.Eq.congrArg (fun x => Scry.Eval.PFact.mk x f.args f.lat) (Logic.Eq.symm s.2.1);
+    let e2 : Scry.Eval.PFact.mk rel f.args f.lat = Scry.Eval.PFact.mk rel row f.lat :=
+      Logic.Eq.congrArg (fun xs => Scry.Eval.PFact.mk rel xs f.lat) (Logic.Eq.symm s.2.2);
+    let e3 : Scry.Eval.PFact.mk rel row f.lat = Scry.Eval.PFact.mk rel row .none :=
+      Logic.Eq.congrArg (fun l => Scry.Eval.PFact.mk rel row l) s.1;
+    @Logic.Eq.trans (Scry.Eval.PFact L) f (Scry.Eval.PFact.mk f.rel f.args f.lat)
+      (Scry.Eval.PFact.mk rel row .none) e0
+      (@Logic.Eq.trans (Scry.Eval.PFact L) (Scry.Eval.PFact.mk f.rel f.args f.lat)
+        (Scry.Eval.PFact.mk rel f.args f.lat) (Scry.Eval.PFact.mk rel row .none) e1
+        (@Logic.Eq.trans (Scry.Eval.PFact L) (Scry.Eval.PFact.mk rel f.args f.lat)
+          (Scry.Eval.PFact.mk rel row f.lat) (Scry.Eval.PFact.mk rel row .none) e2 e3))
 
 /-- Head equality for a rule instance: tuple heads use the specialized tuple equality,
 lattice heads the general one (with `ops.eq`). -/
 def Scry.Cert.checkHeadEq {L : Type} (p : Scry.Program L) (head : Scry.Head L)
-    (env : Scry.Env L) (fact : Scry.PFact L) : Bool :=
+    (env : Scry.Eval.Env L) (fact : Scry.Eval.PFact L) : Bool :=
   match head with
   | .tuple rel args => Scry.Cert.factEqT rel (Scry.Cert.evalTerms env.vals args) fact
   | .lat _ _ _ => Scry.Cert.factEq p.ops (Scry.Cert.headFactOf p head env) fact
 
 /-- Is `f` in the database (the EDB leaves of a certificate)? -/
 def Scry.Cert.factInDb {L : Type} (p : Scry.Program L) (db : Scry.Db L)
-    (f : Scry.PFact L) : Bool :=
+    (f : Scry.Eval.PFact L) : Bool :=
   Scry.Cert.factHoldsB p.ops db f
 
 /-- `factInDb` is the Boolean form of `factHolds` (definitionally). -/
 def Scry.Cert.factInDb_true {L : Type} :
-    (p : Scry.Program L) → (db : Scry.Db L) → (f : Scry.PFact L) →
+    (p : Scry.Program L) → (db : Scry.Db L) → (f : Scry.Eval.PFact L) →
     Scry.Cert.factInDb p db f = .true → Scry.Cert.factHolds p.ops db f :=
   fun p db f h => h
 
 /-- Check the bodies of a rule instance against the premise positions. The
 environment is supplied by the certificate but every atom is re-instantiated and
 compared with a premise (or the database), so it is not trusted. -/
-def Scry.Cert.checkAtoms {L : Type} (p : Scry.Program L) (db : Scry.Db L) (env : Scry.Env L)
+def Scry.Cert.checkAtoms {L : Type} (p : Scry.Program L) (db : Scry.Db L) (env : Scry.Eval.Env L)
     (done : List (Scry.Cert.ProofNode L)) : List Scry.Atom → List Nat → Bool
   | .nil, .nil => .true
   | .nil, .cons _ _ => .false
@@ -382,11 +382,11 @@ def Scry.Cert.checkAtoms {L : Type} (p : Scry.Program L) (db : Scry.Db L) (env :
       | .nil => .false
       | .cons pid ps' =>
         if Nat.lt pid (List.length done) then
-          match Scry.envGet vv env.lats with
+          match Scry.Eval.envGet vv env.lats with
           | .none => .false
           | .some v =>
             if Scry.Cert.factEq p.ops
-                (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
+                (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
                 (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode))
             then Scry.Cert.checkAtoms p db env done rest ps'
             else .false
@@ -394,7 +394,7 @@ def Scry.Cert.checkAtoms {L : Type} (p : Scry.Program L) (db : Scry.Db L) (env :
 
 /-- A lattice join: both facts have the same relation and key, and the conclusion is
 their join. -/
-def Scry.Cert.checkJoin {L : Type} (p : Scry.Program L) (fa fb f : Scry.PFact L) : Bool :=
+def Scry.Cert.checkJoin {L : Type} (p : Scry.Program L) (fa fb f : Scry.Eval.PFact L) : Bool :=
   match fa, fb, f with
   | .mk ra arga (.some va), .mk rb argb (.some vb), .mk rf argf (.some v) =>
     if Nat.beq ra rb then
@@ -408,8 +408,8 @@ def Scry.Cert.checkJoin {L : Type} (p : Scry.Program L) (fa fb f : Scry.PFact L)
 
 /-- Check the head and body of a rule instance (the bound on `ri` is the caller's). -/
 def Scry.Cert.checkRuleParts {L : Type} (p : Scry.Program L) (db : Scry.Db L)
-    (done : List (Scry.Cert.ProofNode L)) (fact : Scry.PFact L) (head : Scry.Head L)
-    (body : List Scry.Atom) (env : Scry.Env L) (pids : List Nat) : Bool :=
+    (done : List (Scry.Cert.ProofNode L)) (fact : Scry.Eval.PFact L) (head : Scry.Head L)
+    (body : List Scry.Atom) (env : Scry.Eval.Env L) (pids : List Nat) : Bool :=
   if Scry.Cert.checkAtoms p db env done body pids then
     Scry.Cert.checkHeadEq p head env fact
   else .false
@@ -418,7 +418,7 @@ def Scry.Cert.checkRuleParts {L : Type} (p : Scry.Program L) (db : Scry.Db L)
 The kind is an argument so the soundness proof can reduce the match: Wiz reduces an
 inductive match in a proof, but not a structure match. -/
 def Scry.Cert.checkNode {L : Type} (p : Scry.Program L) (db : Scry.Db L)
-    (done : List (Scry.Cert.ProofNode L)) (fact : Scry.PFact L)
+    (done : List (Scry.Cert.ProofNode L)) (fact : Scry.Eval.PFact L)
     (kind : Scry.Cert.ProofKind L) : Bool :=
   match kind with
   | .edb => Scry.Cert.factInDb p db fact
@@ -553,21 +553,21 @@ def Scry.Cert.allInLfp_congr {L : Type} (p : Scry.Program L) (db : Scry.Db L) :
 
 /-- Transport a fact's membership along an equality of facts. -/
 def Scry.Cert.factHolds_congr {L : Type} (ops : Scry.LatOps L) (db : Scry.Db L) :
-    (f g : Scry.PFact L) → f = g →
+    (f g : Scry.Eval.PFact L) → f = g →
     Scry.Cert.factHolds ops db f → Scry.Cert.factHolds ops db g :=
-  fun f g e h => @Logic.Eq.substProp (Scry.PFact L) (fun x => Scry.Cert.factHolds ops db x) f g e h
+  fun f g e h => @Logic.Eq.substProp (Scry.Eval.PFact L) (fun x => Scry.Cert.factHolds ops db x) f g e h
 
 /-- Transport `inLfp` along an equality of facts. -/
 def Scry.Cert.inLfp_congr {L : Type} (p : Scry.Program L) (db : Scry.Db L) :
-    (f g : Scry.PFact L) → f = g → Scry.Cert.inLfp p db f → Scry.Cert.inLfp p db g :=
-  fun f g e h => @Logic.Eq.substProp (Scry.PFact L) (fun x => Scry.Cert.inLfp p db x) f g e h
+    (f g : Scry.Eval.PFact L) → f = g → Scry.Cert.inLfp p db f → Scry.Cert.inLfp p db g :=
+  fun f g e h => @Logic.Eq.substProp (Scry.Eval.PFact L) (fun x => Scry.Cert.inLfp p db x) f g e h
 
 -- ## Soundness: the positive tuple fragment
 
 /-- **The body of a checked rule instance holds in every closed database containing
 the EDB**, given that every premise fact is in the least fixpoint. -/
 def Scry.Cert.checkAtoms_sound {L : Type} (p : Scry.Program L) (db : Scry.Db L)
-    (env : Scry.Env L) (done : List (Scry.Cert.ProofNode L)) :
+    (env : Scry.Eval.Env L) (done : List (Scry.Cert.ProofNode L)) :
     (body : List Scry.Atom) → (pids : List Nat) →
     Scry.Cert.allInLfp p db done →
     Scry.Cert.bodyPos body = .true →
@@ -597,15 +597,15 @@ def Scry.Cert.checkAtoms_sound {L : Type} (p : Scry.Program L) (db : Scry.Db L)
         (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode)) :=
       Scry.Cert.allInLfp_getD p db done hdone pid hb.1;
     let heq : Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode) =
-        Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none :=
+        Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none :=
       Scry.Cert.factEqT_true rel (Scry.Cert.evalTerms env.vals args)
         (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode)) hf.1;
     fun db' hincl hclosed =>
       let hfh : Scry.Cert.factHolds p.ops db'
-          (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) :=
+          (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) :=
         Scry.Cert.factHolds_congr p.ops db'
           (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode))
-          (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) heq
+          (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) heq
           (hprem db' hincl hclosed);
       let hrestHolds : Scry.Cert.bodyHolds p db' rest env :=
         @Scry.Cert.checkAtoms_sound L p db env done rest ps hdone hrest hf.2 db' hincl hclosed;
@@ -626,7 +626,7 @@ def Scry.Cert.checkRuleParts_sound {L : Type} (p : Scry.Program L) (db : Scry.Db
     (hheadEq : (WordArray.List.getD p.rules ri Scry.Cert.defaultRule).head = head) →
     (body : List Scry.Atom) →
     (hbodyEq : (WordArray.List.getD p.rules ri Scry.Cert.defaultRule).body = body) →
-    (env : Scry.Env L) → (pids : List Nat) → (fact : Scry.PFact L) →
+    (env : Scry.Eval.Env L) → (pids : List Nat) → (fact : Scry.Eval.PFact L) →
     Scry.Cert.headTupleB head = .true →
     Scry.Cert.bodyPos body = .true →
     Scry.Cert.checkRuleParts p db done fact head body env pids = .true →
@@ -649,17 +649,17 @@ def Scry.Cert.checkRuleParts_sound {L : Type} (p : Scry.Program L) (db : Scry.Db
           (Scry.Cert.headFact p (WordArray.List.getD p.rules ri Scry.Cert.defaultRule) env) :=
         hclosed ri env hri hbGet;
       let hfh : Scry.Cert.factHolds p.ops db'
-          (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) :=
+          (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) :=
         Scry.Cert.factHolds_congr p.ops db'
           (Scry.Cert.headFact p (WordArray.List.getD p.rules ri Scry.Cert.defaultRule) env)
-          (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none)
+          (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none)
           (Logic.Eq.congrArg (fun hd => Scry.Cert.headFactOf p hd env) hheadEq) hfhGet;
-      let heq : fact = Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none :=
+      let heq : fact = Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none :=
         Scry.Cert.factEqT_true rel (Scry.Cert.evalTerms env.vals args) fact hca.2;
       Scry.Cert.factHolds_congr p.ops db'
-        (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) fact
-        (@Logic.Eq.symm (Scry.PFact L) fact
-          (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) heq) hfh
+        (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) fact
+        (@Logic.Eq.symm (Scry.Eval.PFact L) fact
+          (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) heq) hfh
   | ri, _hri, .lat _ _ _, _hheadEq, _body, _hbodyEq, _env, _pids, _fact, hhead, _hbodyPos, _hcheck =>
     absurd hhead.1
 
@@ -667,7 +667,7 @@ def Scry.Cert.checkRuleParts_sound {L : Type} (p : Scry.Program L) (db : Scry.Db
 def Scry.Cert.checkNode_sound {L : Type} (p : Scry.Program L) (db : Scry.Db L)
     (done : List (Scry.Cert.ProofNode L)) (hprog : Scry.Cert.Program.posTuple p = .true)
     (hdone : Scry.Cert.allInLfp p db done) :
-    (fact : Scry.PFact L) → (kind : Scry.Cert.ProofKind L) →
+    (fact : Scry.Eval.PFact L) → (kind : Scry.Cert.ProofKind L) →
     Scry.Cert.ProofKind.joinFree kind = .true →
     Scry.Cert.checkNode p db done fact kind = .true → Scry.Cert.inLfp p db fact
   | fact, .edb, _hfree, hcheck =>
@@ -734,7 +734,7 @@ def Scry.Cert.checkNodes_sound {L : Type} (p : Scry.Program L) (db : Scry.Db L)
 /-- **`Derivation.check` is sound on the positive tuple fragment**: an accepted
 certificate's conclusion is in the least fixpoint of the program over the EDB. -/
 def Scry.Cert.checkSoundPosTupleStmt {L : Type} (p : Scry.Program L) : Prop :=
-  (db : Scry.Db L) → (d : Scry.Cert.Derivation L) → (f : Scry.PFact L) →
+  (db : Scry.Db L) → (d : Scry.Cert.Derivation L) → (f : Scry.Eval.PFact L) →
     Scry.Cert.Derivation.tuple d = .true →
     Scry.Cert.Derivation.concl d = .some f →
     Scry.Cert.Derivation.check p db d = .true →
@@ -766,7 +766,7 @@ def Scry.Cert.renderRow (row : List U64) : String :=
   String.intercalate "," (List.map (fun x => Nat.repr (UIntN.toNat x)) row)
 
 /-- Render a fact (`r3(1,2)`; a lattice fact adds `=value`). -/
-def Scry.Cert.renderFact {L : Type} (showL : L → String) (f : Scry.PFact L) : String :=
+def Scry.Cert.renderFact {L : Type} (showL : L → String) (f : Scry.Eval.PFact L) : String :=
   let base : String :=
     String.append "r" (String.append (Nat.repr f.rel)
       (String.append "(" (String.append (Scry.Cert.renderRow f.args) ")")));
@@ -811,27 +811,27 @@ def Scry.Cert.explain {L : Type} (p : Scry.Program L) (db : Scry.Db L)
 -- ## Rebuilding a certificate from the evaluator's provenance
 
 /-- Insert a provenance step into a list sorted by id. -/
-def Scry.Cert.insertStep {L : Type} (s : Scry.ProofStep L) :
-    List (Scry.ProofStep L) → List (Scry.ProofStep L)
+def Scry.Cert.insertStep {L : Type} (s : Scry.Eval.ProofStep L) :
+    List (Scry.Eval.ProofStep L) → List (Scry.Eval.ProofStep L)
   | .nil => [s]
   | .cons t ts =>
     if Nat.lt s.id t.id then List.cons s (List.cons t ts)
     else List.cons t (Scry.Cert.insertStep s ts)
 
 /-- Provenance steps sorted by id (a topological order: a premise's id is smaller). -/
-def Scry.Cert.sortSteps {L : Type} : List (Scry.ProofStep L) → List (Scry.ProofStep L)
+def Scry.Cert.sortSteps {L : Type} : List (Scry.Eval.ProofStep L) → List (Scry.Eval.ProofStep L)
   | .nil => []
   | .cons s rest => Scry.Cert.insertStep s (Scry.Cert.sortSteps rest)
 
 /-- The position of a step id in a sorted list. -/
-def Scry.Cert.stepPosL {L : Type} (id : Nat) : List (Scry.ProofStep L) → Nat → Option Nat
+def Scry.Cert.stepPosL {L : Type} (id : Nat) : List (Scry.Eval.ProofStep L) → Nat → Option Nat
   | .nil, _ => .none
   | .cons s rest, i =>
     if Nat.beq s.id id then .some i else Scry.Cert.stepPosL id rest (Nat.succ i)
 
 /-- Renumber premise ids to positions (an unknown id maps past the end, so the checker
 rejects it). -/
-def Scry.Cert.renumberPids {L : Type} (steps : List (Scry.ProofStep L))
+def Scry.Cert.renumberPids {L : Type} (steps : List (Scry.Eval.ProofStep L))
     (ids : List Nat) : List Nat :=
   List.map (fun id =>
     match Scry.Cert.stepPosL id steps 0 with
@@ -842,8 +842,8 @@ def Scry.Cert.renumberPids {L : Type} (steps : List (Scry.ProofStep L))
 positive atom's terms with the premise's row, and bind each lattice variable to the
 premise's value. (A reconstruction that disagrees with the facts is simply rejected by
 the checker, so this is untrusted convenience, not a trusted part.) -/
-def Scry.Cert.envOfAtoms {L : Type} (p : Scry.Program L) (steps : List (Scry.ProofStep L)) :
-    List Scry.Atom → List Nat → Scry.Env L → Option (Scry.Env L)
+def Scry.Cert.envOfAtoms {L : Type} (p : Scry.Program L) (steps : List (Scry.Eval.ProofStep L)) :
+    List Scry.Atom → List Nat → Scry.Eval.Env L → Option (Scry.Eval.Env L)
   | .nil, _, env => .some env
   | .cons a rest, pids, env =>
     match a with
@@ -854,7 +854,7 @@ def Scry.Cert.envOfAtoms {L : Type} (p : Scry.Program L) (steps : List (Scry.Pro
       | .cons pid ps =>
         match (WordArray.List.getD steps pid Scry.Cert.defaultStep).fact with
         | .mk _ row .none =>
-          match Scry.unifyTerms p.ops args row env with
+          match Scry.Eval.unifyTerms p.ops args row env with
           | .some env' => Scry.Cert.envOfAtoms p steps rest ps env'
           | .none => .none
         | .mk _ _ (.some _) => .none
@@ -864,31 +864,31 @@ def Scry.Cert.envOfAtoms {L : Type} (p : Scry.Program L) (steps : List (Scry.Pro
       | .cons pid ps =>
         match (WordArray.List.getD steps pid Scry.Cert.defaultStep).fact with
         | .mk _ row (.some v) =>
-          match Scry.unifyTerms p.ops key row env with
+          match Scry.Eval.unifyTerms p.ops key row env with
           | .some env' =>
-            match Scry.Env.bindLat env' p.ops vv v with
+            match Scry.Eval.Env.bindLat env' p.ops vv v with
             | .some env'' => Scry.Cert.envOfAtoms p steps rest ps env''
             | .none => .none
           | .none => .none
         | .mk _ _ .none => .none
 
 /-- Turn a provenance step into a proof node (rebuilding the environment). -/
-def Scry.Cert.nodeOfStep {L : Type} (p : Scry.Program L) (steps : List (Scry.ProofStep L))
-    (s : Scry.ProofStep L) : Option (Scry.Cert.ProofNode L) :=
+def Scry.Cert.nodeOfStep {L : Type} (p : Scry.Program L) (steps : List (Scry.Eval.ProofStep L))
+    (s : Scry.Eval.ProofStep L) : Option (Scry.Cert.ProofNode L) :=
   match s.rule with
   | .none => .some (Scry.Cert.ProofNode.mk s.fact .edb)
   | .some ri =>
     if Nat.lt ri (List.length p.rules) then
       let rule : Scry.Rule L := WordArray.List.getD p.rules ri Scry.Cert.defaultRule;
       let pids : List Nat := Scry.Cert.renumberPids steps s.premises;
-      match Scry.Cert.envOfAtoms p steps rule.body pids Scry.Env.empty with
+      match Scry.Cert.envOfAtoms p steps rule.body pids Scry.Eval.Env.empty with
       | .some env => .some (Scry.Cert.ProofNode.mk s.fact (.rule ri env pids))
       | .none => .none
     else .none
 
 /-- Turn every provenance step into a proof node. -/
-def Scry.Cert.nodesOfSteps {L : Type} (p : Scry.Program L) (steps : List (Scry.ProofStep L)) :
-    List (Scry.ProofStep L) → Option (List (Scry.Cert.ProofNode L))
+def Scry.Cert.nodesOfSteps {L : Type} (p : Scry.Program L) (steps : List (Scry.Eval.ProofStep L)) :
+    List (Scry.Eval.ProofStep L) → Option (List (Scry.Cert.ProofNode L))
   | .nil => .some []
   | .cons s rest =>
     match Scry.Cert.nodeOfStep p steps s with
@@ -905,11 +905,11 @@ did not produce a valid certificate. Lattice findings are not reconstructed here
 lattice step records the accumulated value, not its contribution, so joining the
 contributions needs an engine that stores them (see the notes). -/
 def Scry.Cert.State.explainTuple {L : Type} (p : Scry.Program L) (edb : Scry.Db L)
-    (st : Scry.State L) (rel : Nat) (row : List U64) : Option (Scry.Cert.Derivation L) :=
+    (st : Scry.Eval.State L) (rel : Nat) (row : List U64) : Option (Scry.Cert.Derivation L) :=
   match st.whyTuple p.ops rel row with
   | .none => .none
   | .some root =>
-    let steps : List (Scry.ProofStep L) :=
+    let steps : List (Scry.Eval.ProofStep L) :=
       Scry.Cert.sortSteps (List.cons root (st.expandWitness root).steps);
     match Scry.Cert.nodesOfSteps p steps steps with
     | .some nodes =>
@@ -1004,7 +1004,7 @@ def Scry.Cert.latVal_le {L : Type} (ops : Scry.LatOps L) (laws : Scry.Cert.LatLa
     (rel : Nat) (key : List U64) :
     Scry.LatOps.le ops (Scry.Cert.latVal ops db rel key)
       (Scry.Cert.latVal ops db' rel key) = .true :=
-  hincl (Scry.PFact.mk rel key (.some (Scry.Cert.latVal ops db rel key)))
+  hincl (Scry.Eval.PFact.mk rel key (.some (Scry.Cert.latVal ops db rel key)))
     (Scry.Cert.le_refl ops laws (Scry.Cert.latVal ops db rel key))
 
 /-- `factEq` is sound: it only compares equal facts.  Written on the fields with the
@@ -1013,22 +1013,22 @@ a structure match), as `factEqTLat` is. -/
 def Scry.Cert.factEq_sound {L : Type} (ops : Scry.LatOps L) (laws : Scry.Cert.LatLaws ops) :
     (ra : Nat) -> (arga : List U64) -> (la : Option L) ->
     (rb : Nat) -> (argb : List U64) -> (lb : Option L) ->
-    Scry.Cert.factEq ops (@Scry.PFact.mk L ra arga la) (@Scry.PFact.mk L rb argb lb) = .true ->
-    @Scry.PFact.mk L ra arga la = @Scry.PFact.mk L rb argb lb
+    Scry.Cert.factEq ops (@Scry.Eval.PFact.mk L ra arga la) (@Scry.Eval.PFact.mk L rb argb lb) = .true ->
+    @Scry.Eval.PFact.mk L ra arga la = @Scry.Eval.PFact.mk L rb argb lb
   | ra, arga, .none, rb, argb, .none, h =>
     let hr : Nat.beq ra rb = .true :=
       Scry.Cert.andLeft (Nat.beq ra rb) (Scry.Cert.rowEqB arga argb) h;
     let ha : Scry.Cert.rowEqB arga argb = .true :=
       Scry.Cert.andRight (Nat.beq ra rb) (Scry.Cert.rowEqB arga argb) h;
-    let e1 : @Scry.PFact.mk L ra arga .none = @Scry.PFact.mk L rb arga .none :=
-      Logic.Eq.congrArg (fun r => @Scry.PFact.mk L r arga .none)
+    let e1 : @Scry.Eval.PFact.mk L ra arga .none = @Scry.Eval.PFact.mk L rb arga .none :=
+      Logic.Eq.congrArg (fun r => @Scry.Eval.PFact.mk L r arga .none)
         (Scry.Cert.natBeq_true ra rb hr);
-    let e2 : @Scry.PFact.mk L rb arga .none = @Scry.PFact.mk L rb argb .none :=
-      Logic.Eq.congrArg (fun xs => @Scry.PFact.mk L rb xs .none)
+    let e2 : @Scry.Eval.PFact.mk L rb arga .none = @Scry.Eval.PFact.mk L rb argb .none :=
+      Logic.Eq.congrArg (fun xs => @Scry.Eval.PFact.mk L rb xs .none)
         (Scry.Cert.rowEqB_true arga argb ha);
-    @Logic.Eq.trans (Scry.PFact L)
-      (@Scry.PFact.mk L ra arga .none) (@Scry.PFact.mk L rb arga .none)
-      (@Scry.PFact.mk L rb argb .none) e1 e2
+    @Logic.Eq.trans (Scry.Eval.PFact L)
+      (@Scry.Eval.PFact.mk L ra arga .none) (@Scry.Eval.PFact.mk L rb arga .none)
+      (@Scry.Eval.PFact.mk L rb argb .none) e1 e2
   | ra, arga, (.some va), rb, argb, (.some vb), h =>
     let hr : Nat.beq ra rb = .true :=
       Scry.Cert.andLeft (Nat.beq ra rb)
@@ -1040,37 +1040,37 @@ def Scry.Cert.factEq_sound {L : Type} (ops : Scry.LatOps L) (laws : Scry.Cert.La
       Scry.Cert.andLeft (Scry.Cert.rowEqB arga argb) (ops.eq va vb) hrest;
     let he : ops.eq va vb = .true :=
       Scry.Cert.andRight (Scry.Cert.rowEqB arga argb) (ops.eq va vb) hrest;
-    let e1 : @Scry.PFact.mk L ra arga (.some va) =
-        @Scry.PFact.mk L rb arga (.some va) :=
-      Logic.Eq.congrArg (fun r => @Scry.PFact.mk L r arga (.some va))
+    let e1 : @Scry.Eval.PFact.mk L ra arga (.some va) =
+        @Scry.Eval.PFact.mk L rb arga (.some va) :=
+      Logic.Eq.congrArg (fun r => @Scry.Eval.PFact.mk L r arga (.some va))
         (Scry.Cert.natBeq_true ra rb hr);
-    let e2 : @Scry.PFact.mk L rb arga (.some va) =
-        @Scry.PFact.mk L rb argb (.some va) :=
-      Logic.Eq.congrArg (fun xs => @Scry.PFact.mk L rb xs (.some va))
+    let e2 : @Scry.Eval.PFact.mk L rb arga (.some va) =
+        @Scry.Eval.PFact.mk L rb argb (.some va) :=
+      Logic.Eq.congrArg (fun xs => @Scry.Eval.PFact.mk L rb xs (.some va))
         (Scry.Cert.rowEqB_true arga argb ha);
-    let e3 : @Scry.PFact.mk L rb argb (.some va) =
-        @Scry.PFact.mk L rb argb (.some vb) :=
-      Logic.Eq.congrArg (fun x => @Scry.PFact.mk L rb argb (.some x))
+    let e3 : @Scry.Eval.PFact.mk L rb argb (.some va) =
+        @Scry.Eval.PFact.mk L rb argb (.some vb) :=
+      Logic.Eq.congrArg (fun x => @Scry.Eval.PFact.mk L rb argb (.some x))
         (laws.eq_sound va vb he);
-    @Logic.Eq.trans (Scry.PFact L)
-      (@Scry.PFact.mk L ra arga (.some va)) (@Scry.PFact.mk L rb arga (.some va))
-      (@Scry.PFact.mk L rb argb (.some vb)) e1
-      (@Logic.Eq.trans (Scry.PFact L)
-        (@Scry.PFact.mk L rb arga (.some va)) (@Scry.PFact.mk L rb argb (.some va))
-        (@Scry.PFact.mk L rb argb (.some vb)) e2 e3)
+    @Logic.Eq.trans (Scry.Eval.PFact L)
+      (@Scry.Eval.PFact.mk L ra arga (.some va)) (@Scry.Eval.PFact.mk L rb arga (.some va))
+      (@Scry.Eval.PFact.mk L rb argb (.some vb)) e1
+      (@Logic.Eq.trans (Scry.Eval.PFact L)
+        (@Scry.Eval.PFact.mk L rb arga (.some va)) (@Scry.Eval.PFact.mk L rb argb (.some va))
+        (@Scry.Eval.PFact.mk L rb argb (.some vb)) e2 e3)
   | _, _, .none, _, _, (.some _), h => absurd h.1
   | _, _, (.some _), _, _, .none, h => absurd h.1
 
 /-- `checkHeadEq` soundness: a checked node fact is the rule head's fact under the
 certificate's environment. -/
 def Scry.Cert.checkHeadEq_sound {L : Type} (p : Scry.Program L) (laws : Scry.Cert.LatLaws p.ops) :
-    (head : Scry.Head L) -> (env : Scry.Env L) -> (fact : Scry.PFact L) ->
+    (head : Scry.Head L) -> (env : Scry.Eval.Env L) -> (fact : Scry.Eval.PFact L) ->
     Scry.Cert.checkHeadEq p head env fact = .true ->
       fact = Scry.Cert.headFactOf p head env
   | .tuple rel args, env, fact, h =>
     Scry.Cert.factEqT_true rel (Scry.Cert.evalTerms env.vals args) fact h
   | .lat rel key val, env, fact, h =>
-    @Logic.Eq.symm (Scry.PFact L) (Scry.Cert.headFactOf p (.lat rel key val) env) fact
+    @Logic.Eq.symm (Scry.Eval.PFact L) (Scry.Cert.headFactOf p (.lat rel key val) env) fact
       (Scry.Cert.factEq_sound p.ops laws
         (Scry.Cert.headFactOf p (.lat rel key val) env).rel
         (Scry.Cert.headFactOf p (.lat rel key val) env).args
@@ -1141,24 +1141,24 @@ def Scry.Cert.bodyNegRelsOk_true_of_bodyHasNeg_false (frozen : Nat -> Bool) :
   | .cons (.neg rel args) rest, h => absurd h.1
 
 /-- A predicate on all facts in a node list (generic form of `allInLfp`). -/
-def Scry.Cert.AllOn {L : Type} (P : Scry.PFact L -> Prop) :
+def Scry.Cert.AllOn {L : Type} (P : Scry.Eval.PFact L -> Prop) :
     List (Scry.Cert.ProofNode L) -> Prop
   | .nil => True
   | .cons n rest => P n.fact ∧ Scry.Cert.AllOn P rest
 
-def Scry.Cert.AllOn_append {L : Type} (P : Scry.PFact L -> Prop) :
+def Scry.Cert.AllOn_append {L : Type} (P : Scry.Eval.PFact L -> Prop) :
     (a b : List (Scry.Cert.ProofNode L)) -> Scry.Cert.AllOn P a -> Scry.Cert.AllOn P b ->
       Scry.Cert.AllOn P (Scry.Cert.appendAll a b)
   | .nil, _, _, hb => hb
   | .cons n rest, b, ha, hb =>
     Logic.And.intro ha.1 (Scry.Cert.AllOn_append P rest b ha.2 hb)
 
-def Scry.Cert.AllOn_single {L : Type} (P : Scry.PFact L -> Prop)
+def Scry.Cert.AllOn_single {L : Type} (P : Scry.Eval.PFact L -> Prop)
     (n : Scry.Cert.ProofNode L) (h : P n.fact) :
     Scry.Cert.AllOn P [n] :=
   Logic.And.intro h Logic.True.intro
 
-def Scry.Cert.AllOn_getD {L : Type} (P : Scry.PFact L -> Prop) :
+def Scry.Cert.AllOn_getD {L : Type} (P : Scry.Eval.PFact L -> Prop) :
     (l : List (Scry.Cert.ProofNode L)) -> Scry.Cert.AllOn P l -> (i : Nat) ->
       Nat.lt i (List.length l) = .true ->
       P (Scry.Cert.ProofNode.fact (WordArray.List.getD l i Scry.Cert.defaultNode))
@@ -1167,7 +1167,7 @@ def Scry.Cert.AllOn_getD {L : Type} (P : Scry.PFact L -> Prop) :
   | .cons n rest, ha, .succ j, hi =>
     Scry.Cert.AllOn_getD P rest ha.2 j hi
 
-def Scry.Cert.AllOn_congr {L : Type} (P : Scry.PFact L -> Prop) :
+def Scry.Cert.AllOn_congr {L : Type} (P : Scry.Eval.PFact L -> Prop) :
     (a b : List (Scry.Cert.ProofNode L)) -> a = b ->
     Scry.Cert.AllOn P a -> Scry.Cert.AllOn P b :=
   fun a b e h => @Logic.Eq.substProp (List (Scry.Cert.ProofNode L)) (fun l => Scry.Cert.AllOn P l)
@@ -1186,7 +1186,7 @@ every database containing `db`, closed under the rules, and satisfying `agree`. 
 `agree` the empty predicate this is vacuous; with `agree = NegTransfer db` it is the
 stratified reading of a derivation at one stratum. -/
 def Scry.Cert.inLfpAgree {L : Type} (p : Scry.Program L) (db : Scry.Db L)
-    (agree : Scry.Db L -> Prop) (f : Scry.PFact L) : Prop :=
+    (agree : Scry.Db L -> Prop) (f : Scry.Eval.PFact L) : Prop :=
   (db' : Scry.Db L) -> Scry.Cert.dbIncl p.ops db db' -> Scry.Cert.closed p db' ->
     agree db' -> Scry.Cert.factHolds p.ops db' f
 
@@ -1194,7 +1194,7 @@ def Scry.Cert.inLfpAgree {L : Type} (p : Scry.Program L) (db : Scry.Db L)
 the EDB on the frozen relations. A stratified program freezes its lower-stratum
 relations, so a negated atom sees exactly the completed lower model. -/
 def Scry.Cert.inLfpNeg {L : Type} (p : Scry.Program L) (frozen : Nat -> Bool)
-    (db : Scry.Db L) (f : Scry.PFact L) : Prop :=
+    (db : Scry.Db L) (f : Scry.Eval.PFact L) : Prop :=
   Scry.Cert.inLfpAgree p db (Scry.Cert.NegTransfer frozen db) f
 
 /-- A `match` on an `Option` known to be `none` is its default. -/
@@ -1216,14 +1216,14 @@ def Scry.Cert.matchSome_eq {A B : Type} (o : Option A) (a : A) (d : B) (f : A ->
 /-- The `lat` branch's Boolean test, with the looked-up value passed explicitly (so a
 proof can case on it as a variable). -/
 def Scry.Cert.checkLatMatchB {L : Type} (p : Scry.Program L) (db : Scry.Db L)
-    (env : Scry.Env L) (done : List (Scry.Cert.ProofNode L))
+    (env : Scry.Eval.Env L) (done : List (Scry.Cert.ProofNode L))
     (rel : Nat) (key : List Scry.Term) (rest : List Scry.Atom)
     (ps : List Nat) (pid : Nat) (o : Option L) : Bool :=
   match o with
   | .none => .false
   | .some v =>
     if Scry.Cert.factEq p.ops
-        (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
+        (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
         (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode))
       then Scry.Cert.checkAtoms p db env done rest ps else .false
 
@@ -1233,14 +1233,14 @@ def Scry.Cert.latHoldsAt {L : Type} (p : Scry.Program L) (db' : Scry.Db L)
     (rel : Nat) (key : List U64) (o : Option L) : Prop :=
   match o with
   | .none => False
-  | .some v => Scry.Cert.factHolds p.ops db' (Scry.PFact.mk rel key (.some v))
+  | .some v => Scry.Cert.factHolds p.ops db' (Scry.Eval.PFact.mk rel key (.some v))
 
 /-- One checked `lat` atom: the value lookup succeeded, the premise matches the body
 fact, and the premise is in the least fixpoint, so the atom holds. -/
 def Scry.Cert.checkLatAtom_sound {L : Type} (p : Scry.Program L) (laws : Scry.Cert.LatLaws p.ops)
     (db : Scry.Db L) (agree : Scry.Db L -> Prop) (db' : Scry.Db L)
     (hincl : Scry.Cert.dbIncl p.ops db db') (hclosed : Scry.Cert.closed p db')
-    (hagree : agree db') (env : Scry.Env L) (done : List (Scry.Cert.ProofNode L))
+    (hagree : agree db') (env : Scry.Eval.Env L) (done : List (Scry.Cert.ProofNode L))
     (rel : Nat) (key : List Scry.Term) (vv : Nat) (rest : List Scry.Atom)
     (ps : List Nat) (pid : Nat)
     (hdone : Scry.Cert.AllOn (Scry.Cert.inLfpAgree p db agree) done)
@@ -1252,32 +1252,32 @@ def Scry.Cert.checkLatAtom_sound {L : Type} (p : Scry.Program L) (laws : Scry.Ce
   | .none, hm => absurd hm.1
   | .some v, hm =>
     let hf : Scry.Cert.factEq p.ops
-          (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
+          (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
           (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode)) = .true ∧
         Scry.Cert.checkAtoms p db env done rest ps = .true :=
       Scry.Cert.ifTrueAnd (Scry.Cert.factEq p.ops
-          (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
+          (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
           (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode)))
         (Scry.Cert.checkAtoms p db env done rest ps) hm;
     let hprem : Scry.Cert.inLfpAgree p db agree
         (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode)) :=
       Scry.Cert.AllOn_getD (Scry.Cert.inLfpAgree p db agree) done hdone pid hbound;
     let heq : Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode) =
-        Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v) :=
-      @Logic.Eq.symm (Scry.PFact L)
-        (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
+        Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v) :=
+      @Logic.Eq.symm (Scry.Eval.PFact L)
+        (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
         (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode))
         (Scry.Cert.factEq_sound p.ops laws
-          (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v)).rel
-          (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v)).args
-          (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v)).lat
+          (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v)).rel
+          (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v)).args
+          (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v)).lat
           (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode)).rel
           (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode)).args
           (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode)).lat hf.1);
     Logic.And.intro
       (Scry.Cert.factHolds_congr p.ops db'
         (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode))
-        (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v)) heq
+        (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v)) heq
         (hprem db' hincl hclosed hagree))
       hf.2
 
@@ -1290,7 +1290,7 @@ def Scry.Cert.checkAtoms_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.
     (db : Scry.Db L) (agree : Scry.Db L -> Prop) (frozen : Nat -> Bool)
     (db' : Scry.Db L)
     (hincl : Scry.Cert.dbIncl p.ops db db') (hclosed : Scry.Cert.closed p db')
-    (hagree : agree db') (env : Scry.Env L) (done : List (Scry.Cert.ProofNode L)) :
+    (hagree : agree db') (env : Scry.Eval.Env L) (done : List (Scry.Cert.ProofNode L)) :
     (body : List Scry.Atom) -> (pids : List Nat) ->
     Scry.Cert.AllOn (Scry.Cert.inLfpAgree p db agree) done ->
     ((rel : Nat) -> (row : List U64) -> frozen rel = .true ->
@@ -1323,14 +1323,14 @@ def Scry.Cert.checkAtoms_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.
         (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode)) :=
       Scry.Cert.AllOn_getD (Scry.Cert.inLfpAgree p db agree) done hdone pid hb.1;
     let heq : Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode) =
-        Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none :=
+        Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none :=
       Scry.Cert.factEqT_true rel (Scry.Cert.evalTerms env.vals args)
         (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode)) hf.1;
     let hfh : Scry.Cert.factHolds p.ops db'
-        (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) :=
+        (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) :=
       Scry.Cert.factHolds_congr p.ops db'
         (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode))
-        (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) heq
+        (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals args) .none) heq
         (hprem db' hincl hclosed hagree);
     let hrestHolds : Scry.Cert.bodyHolds p db' rest env :=
       @Scry.Cert.checkAtoms_sound_all L p laws db agree frozen db' hincl hclosed hagree env done
@@ -1341,23 +1341,23 @@ def Scry.Cert.checkAtoms_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.
     let hokRest : Scry.Cert.bodyNegRelsOk frozen rest = .true :=
       Logic.Eq.trans (Logic.Eq.symm (Scry.Cert.bodyNegRelsOk_lat frozen rel key vv rest)) hok;
     let hb : Nat.lt pid (List.length done) = .true ∧
-        (match Scry.envGet vv env.lats with
+        (match Scry.Eval.envGet vv env.lats with
          | .none => Bool.false
          | .some v =>
            if Scry.Cert.factEq p.ops
-               (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
+               (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
                (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode))
              then Scry.Cert.checkAtoms p db env done rest ps else .false) = .true :=
       Scry.Cert.ifTrueAnd (Nat.lt pid (List.length done))
-        (match Scry.envGet vv env.lats with
+        (match Scry.Eval.envGet vv env.lats with
          | .none => .false
          | .some v =>
            if Scry.Cert.factEq p.ops
-               (Scry.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
+               (Scry.Eval.PFact.mk rel (Scry.Cert.evalTerms env.vals key) (.some v))
                (Scry.Cert.ProofNode.fact (WordArray.List.getD done pid Scry.Cert.defaultNode))
              then Scry.Cert.checkAtoms p db env done rest ps else .false) hcheck;
     let hres := Scry.Cert.checkLatAtom_sound p laws db agree db' hincl hclosed hagree env done
-        rel key vv rest ps pid hdone hb.1 (Scry.envGet vv env.lats) hb.2;
+        rel key vv rest ps pid hdone hb.1 (Scry.Eval.envGet vv env.lats) hb.2;
     let hrestHolds : Scry.Cert.bodyHolds p db' rest env :=
       @Scry.Cert.checkAtoms_sound_all L p laws db agree frozen db' hincl hclosed hagree env done
         rest ps hdone hneg hokRest hres.2;
@@ -1383,9 +1383,9 @@ def Scry.Cert.checkJoin_fields {L : Type} (p : Scry.Program L)
     (rb : Nat) (argb : List U64) (vb : L)
     (rf : Nat) (argf : List U64) (v : L)
     (h : Scry.Cert.checkJoin p
-      (Scry.PFact.mk ra arga (.some va))
-      (Scry.PFact.mk rb argb (.some vb))
-      (Scry.PFact.mk rf argf (.some v)) = .true) :
+      (Scry.Eval.PFact.mk ra arga (.some va))
+      (Scry.Eval.PFact.mk rb argb (.some vb))
+      (Scry.Eval.PFact.mk rf argf (.some v)) = .true) :
     Nat.beq ra rb = .true ∧ Nat.beq rf ra = .true ∧
       Scry.Cert.rowEqB arga argb = .true ∧ Scry.Cert.rowEqB argf arga = .true ∧
       p.ops.eq v (p.ops.join va vb) = .true :=
@@ -1426,13 +1426,13 @@ def Scry.Cert.checkJoin_sound {L : Type} (p : Scry.Program L) (laws : Scry.Cert.
     (ra : Nat) (arga : List U64) (va : L)
     (rb : Nat) (argb : List U64) (vb : L)
     (rf : Nat) (argf : List U64) (v : L)
-    (hfa : Scry.Cert.inLfpAgree p db agree (Scry.PFact.mk ra arga (.some va)))
-    (hfb : Scry.Cert.inLfpAgree p db agree (Scry.PFact.mk rb argb (.some vb)))
+    (hfa : Scry.Cert.inLfpAgree p db agree (Scry.Eval.PFact.mk ra arga (.some va)))
+    (hfb : Scry.Cert.inLfpAgree p db agree (Scry.Eval.PFact.mk rb argb (.some vb)))
     (hcheck : Scry.Cert.checkJoin p
-      (Scry.PFact.mk ra arga (.some va))
-      (Scry.PFact.mk rb argb (.some vb))
-      (Scry.PFact.mk rf argf (.some v)) = .true) :
-    Scry.Cert.inLfpAgree p db agree (Scry.PFact.mk rf argf (.some v)) :=
+      (Scry.Eval.PFact.mk ra arga (.some va))
+      (Scry.Eval.PFact.mk rb argb (.some vb))
+      (Scry.Eval.PFact.mk rf argf (.some v)) = .true) :
+    Scry.Cert.inLfpAgree p db agree (Scry.Eval.PFact.mk rf argf (.some v)) :=
   let hf := Scry.Cert.checkJoin_fields p ra arga va rb argb vb rf argf v hcheck;
   let erel : ra = rb := Scry.Cert.natBeq_true ra rb hf.1;
   let efr : rf = ra := Scry.Cert.natBeq_true rf ra hf.2.1;
@@ -1441,33 +1441,33 @@ def Scry.Cert.checkJoin_sound {L : Type} (p : Scry.Program L) (laws : Scry.Cert.
   let ev : v = p.ops.join va vb := laws.eq_sound v (p.ops.join va vb) hf.2.2.2.2;
   fun db' hincl hclosed hagree =>
     let ha : Scry.Cert.factHolds p.ops db'
-        (Scry.PFact.mk ra arga (.some va)) := hfa db' hincl hclosed hagree;
+        (Scry.Eval.PFact.mk ra arga (.some va)) := hfa db' hincl hclosed hagree;
     let hb0 : Scry.Cert.factHolds p.ops db'
-        (Scry.PFact.mk rb argb (.some vb)) := hfb db' hincl hclosed hagree;
+        (Scry.Eval.PFact.mk rb argb (.some vb)) := hfb db' hincl hclosed hagree;
     let hb1 : Scry.Cert.factHolds p.ops db'
-        (Scry.PFact.mk ra argb (.some vb)) :=
+        (Scry.Eval.PFact.mk ra argb (.some vb)) :=
       Scry.Cert.factHolds_congr p.ops db'
-        (Scry.PFact.mk rb argb (.some vb)) (Scry.PFact.mk ra argb (.some vb))
-        (Logic.Eq.congrArg (fun r => Scry.PFact.mk r argb (.some vb)) (Logic.Eq.symm erel)) hb0;
+        (Scry.Eval.PFact.mk rb argb (.some vb)) (Scry.Eval.PFact.mk ra argb (.some vb))
+        (Logic.Eq.congrArg (fun r => Scry.Eval.PFact.mk r argb (.some vb)) (Logic.Eq.symm erel)) hb0;
     let hb : Scry.Cert.factHolds p.ops db'
-        (Scry.PFact.mk ra arga (.some vb)) :=
+        (Scry.Eval.PFact.mk ra arga (.some vb)) :=
       Scry.Cert.factHolds_congr p.ops db'
-        (Scry.PFact.mk ra argb (.some vb)) (Scry.PFact.mk ra arga (.some vb))
-        (Logic.Eq.congrArg (fun xs => Scry.PFact.mk ra xs (.some vb)) (Logic.Eq.symm earg)) hb1;
+        (Scry.Eval.PFact.mk ra argb (.some vb)) (Scry.Eval.PFact.mk ra arga (.some vb))
+        (Logic.Eq.congrArg (fun xs => Scry.Eval.PFact.mk ra xs (.some vb)) (Logic.Eq.symm earg)) hb1;
     let hjl : Scry.Cert.factHolds p.ops db'
-        (Scry.PFact.mk ra arga (.some (p.ops.join va vb))) :=
+        (Scry.Eval.PFact.mk ra arga (.some (p.ops.join va vb))) :=
       Scry.Cert.join_least p.ops laws va vb (Scry.Cert.latVal p.ops db' ra arga) ha hb;
     let hjoin : Scry.Cert.factHolds p.ops db'
-        (Scry.PFact.mk ra arga (.some v)) :=
+        (Scry.Eval.PFact.mk ra arga (.some v)) :=
       Scry.Cert.factHolds_congr p.ops db'
-        (Scry.PFact.mk ra arga (.some (p.ops.join va vb)))
-        (Scry.PFact.mk ra arga (.some v))
-        (Logic.Eq.congrArg (fun x => Scry.PFact.mk ra arga (.some x)) (Logic.Eq.symm ev)) hjl;
+        (Scry.Eval.PFact.mk ra arga (.some (p.ops.join va vb)))
+        (Scry.Eval.PFact.mk ra arga (.some v))
+        (Logic.Eq.congrArg (fun x => Scry.Eval.PFact.mk ra arga (.some x)) (Logic.Eq.symm ev)) hjl;
     @Logic.Eq.substProp (List U64)
-      (fun x => Scry.Cert.factHolds p.ops db' (Scry.PFact.mk rf x (.some v)))
+      (fun x => Scry.Cert.factHolds p.ops db' (Scry.Eval.PFact.mk rf x (.some v)))
       arga argf (Logic.Eq.symm efarg)
       (@Logic.Eq.substProp Nat
-        (fun x => Scry.Cert.factHolds p.ops db' (Scry.PFact.mk x arga (.some v)))
+        (fun x => Scry.Cert.factHolds p.ops db' (Scry.Eval.PFact.mk x arga (.some v)))
         ra rf (Logic.Eq.symm efr) hjoin)
 
 /-- `checkJoin_sound` on arbitrary facts: the mixed tuple/lattice cases are rejected by
@@ -1477,11 +1477,11 @@ def Scry.Cert.checkJoin_sound_facts {L : Type} (p : Scry.Program L) (laws : Scry
     (ra : Nat) -> (arga : List U64) -> (la : Option L) ->
     (rb : Nat) -> (argb : List U64) -> (lb : Option L) ->
     (rf : Nat) -> (argf : List U64) -> (lf : Option L) ->
-    Scry.Cert.inLfpAgree p db agree (Scry.PFact.mk ra arga la) ->
-    Scry.Cert.inLfpAgree p db agree (Scry.PFact.mk rb argb lb) ->
-    Scry.Cert.checkJoin p (Scry.PFact.mk ra arga la) (Scry.PFact.mk rb argb lb)
-      (Scry.PFact.mk rf argf lf) = .true ->
-    Scry.Cert.inLfpAgree p db agree (Scry.PFact.mk rf argf lf)
+    Scry.Cert.inLfpAgree p db agree (Scry.Eval.PFact.mk ra arga la) ->
+    Scry.Cert.inLfpAgree p db agree (Scry.Eval.PFact.mk rb argb lb) ->
+    Scry.Cert.checkJoin p (Scry.Eval.PFact.mk ra arga la) (Scry.Eval.PFact.mk rb argb lb)
+      (Scry.Eval.PFact.mk rf argf lf) = .true ->
+    Scry.Cert.inLfpAgree p db agree (Scry.Eval.PFact.mk rf argf lf)
   | ra, arga, .some va, rb, argb, .some vb, rf, argf, .some v, hfa, hfb, hcheck =>
     Scry.Cert.checkJoin_sound p laws db agree ra arga va rb argb vb rf argf v
       hfa hfb hcheck
@@ -1499,7 +1499,7 @@ def Scry.Cert.checkRuleParts_sound_all {L : Type} (p : Scry.Program L) (laws : S
     (hheadEq : (WordArray.List.getD p.rules ri Scry.Cert.defaultRule).head = head) ->
     (body : List Scry.Atom) ->
     (hbodyEq : (WordArray.List.getD p.rules ri Scry.Cert.defaultRule).body = body) ->
-    (env : Scry.Env L) -> (pids : List Nat) -> (fact : Scry.PFact L) ->
+    (env : Scry.Eval.Env L) -> (pids : List Nat) -> (fact : Scry.Eval.PFact L) ->
     ((db' : Scry.Db L) -> agree db' -> (rel : Nat) -> (row : List U64) ->
       frozen rel = .true -> Scry.Db.memTuple db rel row = .false ->
       Scry.Db.memTuple db' rel row = .false) ->
@@ -1534,14 +1534,14 @@ def Scry.Cert.checkRuleParts_sound_all {L : Type} (p : Scry.Program L) (laws : S
         Scry.Cert.checkHeadEq_sound p laws head env fact hca.2;
       Scry.Cert.factHolds_congr p.ops db'
         (Scry.Cert.headFactOf p head env) fact
-        (@Logic.Eq.symm (Scry.PFact L) fact (Scry.Cert.headFactOf p head env) heq) hfhHead
+        (@Logic.Eq.symm (Scry.Eval.PFact L) fact (Scry.Cert.headFactOf p head env) heq) hfhHead
 
 /-- **A checked node is in the least fixpoint** (all node kinds). -/
 def Scry.Cert.checkNode_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.Cert.LatLaws p.ops)
     (db : Scry.Db L) (agree : Scry.Db L -> Prop) (frozen : Nat -> Bool)
     (done : List (Scry.Cert.ProofNode L))
     (hdone : Scry.Cert.AllOn (Scry.Cert.inLfpAgree p db agree) done) :
-    (fact : Scry.PFact L) -> (kind : Scry.Cert.ProofKind L) ->
+    (fact : Scry.Eval.PFact L) -> (kind : Scry.Cert.ProofKind L) ->
     ((db' : Scry.Db L) -> agree db' -> (ri : Nat) ->
       (hri : Nat.lt ri (List.length p.rules) = .true) ->
       Scry.Cert.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.Cert.defaultRule).body = .true ->
@@ -1608,9 +1608,9 @@ def Scry.Cert.checkNode_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.C
 /-- Transport `inLfpAgree` along an equality of facts. -/
 def Scry.Cert.inLfpAgree_congr {L : Type} (p : Scry.Program L) (db : Scry.Db L)
     (agree : Scry.Db L -> Prop) :
-    (f g : Scry.PFact L) -> f = g ->
+    (f g : Scry.Eval.PFact L) -> f = g ->
     Scry.Cert.inLfpAgree p db agree f -> Scry.Cert.inLfpAgree p db agree g :=
-  fun f g e h => @Logic.Eq.substProp (Scry.PFact L)
+  fun f g e h => @Logic.Eq.substProp (Scry.Eval.PFact L)
     (fun x => Scry.Cert.inLfpAgree p db agree x) f g e h
 
 /-- **Every checked node is in the least fixpoint** (the list induction, all node
@@ -1661,7 +1661,7 @@ def Scry.Cert.checkSoundNegStmt {L : Type} (p : Scry.Program L) (frozen : Nat ->
     (hokRule : (ri : Nat) -> (hri : Nat.lt ri (List.length p.rules) = .true) ->
       Scry.Cert.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.Cert.defaultRule).body = .true) :
     Prop :=
-  (db : Scry.Db L) -> (d : Scry.Cert.Derivation L) -> (f : Scry.PFact L) ->
+  (db : Scry.Db L) -> (d : Scry.Cert.Derivation L) -> (f : Scry.Eval.PFact L) ->
     Scry.Cert.Derivation.concl d = .some f ->
     Scry.Cert.Derivation.check p db d = .true ->
     Scry.Cert.inLfpNeg p frozen db f
@@ -1723,7 +1723,7 @@ def Scry.Cert.ruleNegFree_of_program {L : Type} (p : Scry.Program L)
 
 /-- The old, unconditional `inLfp` statement for programs without negation. -/
 def Scry.Cert.checkSoundNegFreeStmt {L : Type} (p : Scry.Program L) : Prop :=
-  (db : Scry.Db L) -> (d : Scry.Cert.Derivation L) -> (f : Scry.PFact L) ->
+  (db : Scry.Db L) -> (d : Scry.Cert.Derivation L) -> (f : Scry.Eval.PFact L) ->
     Scry.Cert.Derivation.concl d = .some f ->
     Scry.Cert.Derivation.check p db d = .true ->
     Scry.Cert.inLfp p db f

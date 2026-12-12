@@ -150,7 +150,7 @@ def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scr
   let diffLine := match hit with
     | .none => 0
     | .some h => h.line;
-  let id := Scry.wfId "c" f file;
+  let id := Scry.Workflow.wfId "c" f file;
   Scry.ReportFinding.mk
     id                              -- anchor; `renderReport` disambiguates a collision
     id
@@ -158,7 +158,7 @@ def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scr
     f.rule
     (Scry.Severity.show f.severity)
     (Scry.reportCwe f.rule)
-    (Scry.wfCweTier f.rule)
+    (Scry.Workflow.wfCweTier f.rule)
     f.message
     f.func
     f.name
@@ -236,7 +236,7 @@ def Scry.ReportCmd.reportDiffLines (dm : Option Scry.TaintCmd.DiffMode) (fh : Li
 
 /-- A stable file anchor from the normalized path (never a line number). -/
 def Scry.ReportCmd.reportFileAnchor (file : String) : String :=
-  "file_" ++ Scry.wfHex (Scry.wfFnv (Scry.wfNormalizePath file))
+  "file_" ++ Scry.Workflow.wfHex (Scry.Workflow.wfFnv (Scry.Workflow.wfNormalizePath file))
 
 /-- Analyse one file and fill its page section. -/
 def Scry.ReportCmd.reportFileOf (o : Scry.ReportCmd.ReportOpts) (file : String) : Sys.EIO Scry.ReportFile := do

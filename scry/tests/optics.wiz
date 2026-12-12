@@ -31,8 +31,8 @@ def kindList (f : Scry.Facts) : String :=
 
 /-- The node kinds at a path `Facts.nodeF id` then `nodeKind`. -/
 def focusedKinds (f : Scry.Facts) (id : Nat) : String :=
-  String.intercalate "," (Scry.Fold.toList
-    (Scry.Fold.mapGetter (Scry.Facts.nodeF (Scry.nodeId id)) Scry.Cst.nodeKind) f)
+  String.intercalate "," (Scry.Optics.Fold.toList
+    (Scry.Optics.Fold.mapGetter (Scry.Facts.nodeF (Scry.nodeId id)) Scry.Cst.nodeKind) f)
 
 /-- Tuples as `a-b,c-d`. -/
 def showTuples (ts : List (List Nat)) : String :=
@@ -41,9 +41,9 @@ def showTuples (ts : List (List Nat)) : String :=
 -- 1. The fixture is the one the rest of the tests use.
 #eval match Scry.Facts.ofText Scry.OpticsExamples.demoFactsText with
   | .error e => "fixture: " ++ e
-  | .ok f => "cst " ++ Nat.repr (Scry.Fold.length Scry.Facts.nodesF f)
-      ++ "/" ++ Nat.repr (Scry.Fold.length Scry.Facts.edgesF f)
-      ++ "/" ++ Nat.repr (Scry.Fold.length Scry.Facts.relationsF f)
+  | .ok f => "cst " ++ Nat.repr (Scry.Optics.Fold.length Scry.Facts.nodesF f)
+      ++ "/" ++ Nat.repr (Scry.Optics.Fold.length Scry.Facts.edgesF f)
+      ++ "/" ++ Nat.repr (Scry.Optics.Fold.length Scry.Facts.relationsF f)
 
 -- 2. A Fold composes with a Getter: every node kind, in order.
 #eval "kinds " ++ kindList Scry.OpticsExamples.demoFacts
@@ -59,44 +59,44 @@ def showTuples (ts : List (List Nat)) : String :=
 
 -- 5. Relations are folds too; a named relation composes with its tuple list.
 #eval "cfg " ++ showTuples (Scry.CstOptics.relationTuples Scry.OpticsExamples.demoFacts "cfg")
-#eval "tuples " ++ Nat.repr (Scry.Fold.length Scry.Facts.allTuplesF Scry.OpticsExamples.demoFacts)
+#eval "tuples " ++ Nat.repr (Scry.Optics.Fold.length Scry.Facts.allTuplesF Scry.OpticsExamples.demoFacts)
 
 -- 6. The Wil analysis: fold statements, then uses and definitions.
 #eval "uses " ++ showNats (Scry.Optics.fnUses Scry.OpticsExamples.demoFnInfo)
 #eval "defs " ++ showNats (List.map (fun p => p.2) (Scry.Optics.fnDefs Scry.OpticsExamples.demoFnInfo))
 
 -- 7. The traversal over all statement origins, and a pure rewrite of every span.
-#eval "origins " ++ spanStarts (Scry.Fold.toList
-  (Scry.Traversal.toFold Scry.Wil.funcStmtOriginsT) Scry.OpticsExamples.demoWil)
-#eval "shifted " ++ spanStarts (Scry.Fold.toList
-  (Scry.Traversal.toFold Scry.Wil.funcStmtOriginsT)
+#eval "origins " ++ spanStarts (Scry.Optics.Fold.toList
+  (Scry.Optics.Traversal.toFold Scry.Optics.Wil.funcStmtOriginsT) Scry.OpticsExamples.demoWil)
+#eval "shifted " ++ spanStarts (Scry.Optics.Fold.toList
+  (Scry.Optics.Traversal.toFold Scry.Optics.Wil.funcStmtOriginsT)
   (Scry.Optics.shiftStmtOrigins 100 Scry.OpticsExamples.demoWil))
 
 -- 8. Lens and Traversal laws, on the fixture and on the canonical list traversal.
-#eval "lens-id " ++ (match Scry.Lens.over Scry.Wil.stmtOriginL (fun sp => sp) 
+#eval "lens-id " ++ (match Scry.Optics.Lens.over Scry.Optics.Wil.stmtOriginL (fun sp => sp) 
   (Scry.Wil.withOrigin (Scry.Wil.copy (Scry.Wil.var 1 Scry.Wil.i32) (Scry.Wil.var 0 Scry.Wil.i32)) (Scry.Wil.Span.mk 0 3 4 1 0 0)) with
   | .assign x e o => Nat.repr o.start
   | _ => "other")
-#eval "lens-getOver " ++ (match Scry.Lens.over Scry.Wil.stmtOriginL
+#eval "lens-getOver " ++ (match Scry.Optics.Lens.over Scry.Optics.Wil.stmtOriginL
     (fun sp => Scry.Wil.Span.mk sp.file (Nat.add sp.start 5) sp.stop sp.node sp.line sp.col)
     (Scry.Wil.withOrigin (Scry.Wil.copy (Scry.Wil.var 1 Scry.Wil.i32) (Scry.Wil.var 0 Scry.Wil.i32)) (Scry.Wil.Span.mk 0 3 4 1 0 0)) with
   | .assign x e o => Nat.repr (Scry.Wil.stmtOrigin (.assign x e o)).start
   | _ => "other")
-#eval "lens-overOver " ++ (match Scry.Lens.over Scry.Wil.stmtOriginL
+#eval "lens-overOver " ++ (match Scry.Optics.Lens.over Scry.Optics.Wil.stmtOriginL
     (fun sp => Scry.Wil.Span.mk sp.file (Nat.add sp.start 1) sp.stop sp.node sp.line sp.col)
-    (Scry.Lens.over Scry.Wil.stmtOriginL
+    (Scry.Optics.Lens.over Scry.Optics.Wil.stmtOriginL
       (fun sp => Scry.Wil.Span.mk sp.file (Nat.add sp.start 2) sp.stop sp.node sp.line sp.col)
       (Scry.Wil.withOrigin (Scry.Wil.copy (Scry.Wil.var 1 Scry.Wil.i32) (Scry.Wil.var 0 Scry.Wil.i32)) (Scry.Wil.Span.mk 0 3 4 1 0 0))) with
   | .assign x e o => Nat.repr o.start
   | _ => "other")
-#eval "origins-law " ++ spanStarts (Scry.Fold.toList
-  (Scry.Traversal.toFold Scry.Wil.funcStmtOriginsT)
-  (Scry.Traversal.over Scry.Wil.funcStmtOriginsT
+#eval "origins-law " ++ spanStarts (Scry.Optics.Fold.toList
+  (Scry.Optics.Traversal.toFold Scry.Optics.Wil.funcStmtOriginsT)
+  (Scry.Optics.Traversal.over Scry.Optics.Wil.funcStmtOriginsT
     (fun sp => Scry.Wil.Span.mk sp.file (Nat.add sp.start 7) sp.stop sp.node sp.line sp.col) Scry.OpticsExamples.demoWil))
 #eval "traversal-list " ++ showNats
-  (Scry.Traversal.over Scry.Traversal.list (fun n => Nat.add n 1) [1, 2, 3])
+  (Scry.Optics.Traversal.over Scry.Optics.Traversal.list (fun n => Nat.add n 1) [1, 2, 3])
 #eval "traversal-list-id " ++ showNats
-  (Scry.Traversal.over Scry.Traversal.list (fun n => n) [1, 2, 3])
+  (Scry.Optics.Traversal.over Scry.Optics.Traversal.list (fun n => n) [1, 2, 3])
 
 -- 9. The native store view is unchanged, and the points-to counts are the same as the
 --    direct analysis (the optics module only reads them).
@@ -104,9 +104,9 @@ def showTuples (ts : List (List Nat)) : String :=
   | .error e => "native: " ++ e
   | .ok f =>
     let s := Scry.CstStore.ofFacts f;
-    "native " ++ Nat.repr (Scry.Fold.length Scry.CstStore.nodesF s)
-      ++ "/" ++ Nat.repr (Scry.Fold.length Scry.CstStore.edgesF s)
-      ++ "/" ++ Nat.repr (Scry.Fold.length Scry.CstStore.relationsF s)
+    "native " ++ Nat.repr (Scry.Optics.Fold.length Scry.CstStore.nodesF s)
+      ++ "/" ++ Nat.repr (Scry.Optics.Fold.length Scry.CstStore.edgesF s)
+      ++ "/" ++ Nat.repr (Scry.Optics.Fold.length Scry.CstStore.relationsF s)
 #eval "pt " ++ Nat.repr (Scry.PointsTo.ptVarCount Scry.OpticsExamples.demoPt)
   ++ "/" ++ Nat.repr (Scry.PointsTo.ptLocCount Scry.OpticsExamples.demoPt)
 

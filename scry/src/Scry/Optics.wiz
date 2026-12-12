@@ -76,26 +76,26 @@ tests and measurements are green.
 -- ## The four optics
 
 /-- A read-only focus on one `A` in an `S`. `Getter.comp` is the path composition. -/
-structure Scry.Getter (S A : Type) where
+structure Scry.Optics.Getter (S A : Type) where
   /-- The focused value. -/
   get : S → A
 
 /-- A read-only focus on zero or more `A`s in an `S`. This is the CST/facts traversal:
 direct, non-mutating, and composed with `Fold.comp`. -/
-structure Scry.Fold (S A : Type) where
+structure Scry.Optics.Fold (S A : Type) where
   /-- Every focused value, in traversal order. -/
   toList : S → List A
 
 /-- A read-only lens: one focus, and a pure rewrite of that focus. There is no `set`
 that mutates a store; `over` returns a new value. Only Wil values get these (O4). -/
-structure Scry.Lens (S A : Type) where
+structure Scry.Optics.Lens (S A : Type) where
   /-- The focused value. -/
   get : S → A
   /-- Rewrite the focus, returning a new `S`. -/
   over : (A → A) → S → S
 
 /-- A read-only traversal: zero or more focuses, and a pure rewrite of every focus. -/
-structure Scry.Traversal (S A : Type) where
+structure Scry.Optics.Traversal (S A : Type) where
   /-- Every focused value, in traversal order. -/
   toList : S → List A
   /-- Rewrite every focus, returning a new `S`. -/
@@ -104,167 +104,167 @@ structure Scry.Traversal (S A : Type) where
 -- ## Getter: one read-only focus
 
 /-- Read the focus. -/
-def Scry.Getter.read {S A : Type} (g : Scry.Getter S A) (s : S) : A := g.get s
+def Scry.Optics.Getter.read {S A : Type} (g : Scry.Optics.Getter S A) (s : S) : A := g.get s
 
 /-- A getter as a fold of zero or one element. -/
-def Scry.Getter.toFold {S A : Type} (g : Scry.Getter S A) : Scry.Fold S A :=
-  Scry.Fold.mk (fun s => .cons (g.get s) .nil)
+def Scry.Optics.Getter.toFold {S A : Type} (g : Scry.Optics.Getter S A) : Scry.Optics.Fold S A :=
+  Scry.Optics.Fold.mk (fun s => .cons (g.get s) .nil)
 
 /-- Compose two getters: read the outer focus, then the inner one. -/
-def Scry.Getter.comp {S A B : Type} (g : Scry.Getter S A) (h : Scry.Getter A B) :
-    Scry.Getter S B :=
-  Scry.Getter.mk (fun s => h.get (g.get s))
+def Scry.Optics.Getter.comp {S A B : Type} (g : Scry.Optics.Getter S A) (h : Scry.Optics.Getter A B) :
+    Scry.Optics.Getter S B :=
+  Scry.Optics.Getter.mk (fun s => h.get (g.get s))
 
 /-- The composition law for getters is definitional. -/
-def Scry.Getter.comp_get {S A B : Type} (g : Scry.Getter S A) (h : Scry.Getter A B) (s : S) :
-    (Scry.Getter.comp g h).get s = h.get (g.get s) := rfl
+def Scry.Optics.Getter.comp_get {S A B : Type} (g : Scry.Optics.Getter S A) (h : Scry.Optics.Getter A B) (s : S) :
+    (Scry.Optics.Getter.comp g h).get s = h.get (g.get s) := rfl
 
 -- ## Fold: zero or more read-only focuses
 
 /-- The focused values, in order. -/
-def Scry.Fold.read {S A : Type} (f : Scry.Fold S A) (s : S) : List A := f.toList s
+def Scry.Optics.Fold.read {S A : Type} (f : Scry.Optics.Fold S A) (s : S) : List A := f.toList s
 
 /-- Compose two folds: for each outer focus, take the inner fold. -/
-def Scry.Fold.comp {S A B : Type} (f : Scry.Fold S A) (g : Scry.Fold A B) :
-    Scry.Fold S B :=
-  Scry.Fold.mk (fun s => Functor.List.flatMap (f.toList s) g.toList)
+def Scry.Optics.Fold.comp {S A B : Type} (f : Scry.Optics.Fold S A) (g : Scry.Optics.Fold A B) :
+    Scry.Optics.Fold S B :=
+  Scry.Optics.Fold.mk (fun s => Functor.List.flatMap (f.toList s) g.toList)
 
 /-- The composition law for folds is definitional. -/
-def Scry.Fold.comp_toList {S A B : Type} (f : Scry.Fold S A) (g : Scry.Fold A B) (s : S) :
-    (Scry.Fold.comp f g).toList s = Functor.List.flatMap (f.toList s) g.toList := rfl
+def Scry.Optics.Fold.comp_toList {S A B : Type} (f : Scry.Optics.Fold S A) (g : Scry.Optics.Fold A B) (s : S) :
+    (Scry.Optics.Fold.comp f g).toList s = Functor.List.flatMap (f.toList s) g.toList := rfl
 
 /-- Map a getter over every focus of a fold. This is the common query path:
 `Fold S A → Getter A B → Fold S B`. -/
-def Scry.Fold.mapGetter {S A B : Type} (f : Scry.Fold S A) (g : Scry.Getter A B) :
-    Scry.Fold S B :=
-  Scry.Fold.mk (fun s => List.map g.get (f.toList s))
+def Scry.Optics.Fold.mapGetter {S A B : Type} (f : Scry.Optics.Fold S A) (g : Scry.Optics.Getter A B) :
+    Scry.Optics.Fold S B :=
+  Scry.Optics.Fold.mk (fun s => List.map g.get (f.toList s))
 
 /-- Map a pure function over every focus. -/
-def Scry.Fold.map {S A B : Type} (f : Scry.Fold S A) (g : A → B) : Scry.Fold S B :=
-  Scry.Fold.mk (fun s => List.map g (f.toList s))
+def Scry.Optics.Fold.map {S A B : Type} (f : Scry.Optics.Fold S A) (g : A → B) : Scry.Optics.Fold S B :=
+  Scry.Optics.Fold.mk (fun s => List.map g (f.toList s))
 
 /-- Keep the focuses that satisfy `p`. -/
-def Scry.Fold.filter {S A : Type} (p : A → Bool) (f : Scry.Fold S A) : Scry.Fold S A :=
-  Scry.Fold.mk (fun s => List.filter p (f.toList s))
+def Scry.Optics.Fold.filter {S A : Type} (p : A → Bool) (f : Scry.Optics.Fold S A) : Scry.Optics.Fold S A :=
+  Scry.Optics.Fold.mk (fun s => List.filter p (f.toList s))
 
 /-- Fold the focuses from the left. -/
-def Scry.Fold.foldl {S A B : Type} (g : B → A → B) (b : B) (f : Scry.Fold S A) (s : S) : B :=
+def Scry.Optics.Fold.foldl {S A B : Type} (g : B → A → B) (b : B) (f : Scry.Optics.Fold S A) (s : S) : B :=
   List.foldl g b (f.toList s)
 
 /-- The number of focuses. -/
-def Scry.Fold.length {S A : Type} (f : Scry.Fold S A) (s : S) : Nat :=
+def Scry.Optics.Fold.length {S A : Type} (f : Scry.Optics.Fold S A) (s : S) : Nat :=
   List.length (f.toList s)
 
 /-- Whether some focus satisfies `p`. -/
-def Scry.Fold.any {S A : Type} (p : A → Bool) (f : Scry.Fold S A) (s : S) : Bool :=
+def Scry.Optics.Fold.any {S A : Type} (p : A → Bool) (f : Scry.Optics.Fold S A) (s : S) : Bool :=
   List.any p (f.toList s)
 
 /-- Whether every focus satisfies `p` (true when there are none). -/
-def Scry.Fold.all {S A : Type} (p : A → Bool) (f : Scry.Fold S A) (s : S) : Bool :=
+def Scry.Optics.Fold.all {S A : Type} (p : A → Bool) (f : Scry.Optics.Fold S A) (s : S) : Bool :=
   List.all p (f.toList s)
 
 /-- The first focus satisfying `p`. -/
-def Scry.Fold.find {S A : Type} (p : A → Bool) (f : Scry.Fold S A) (s : S) : Option A :=
+def Scry.Optics.Fold.find {S A : Type} (p : A → Bool) (f : Scry.Optics.Fold S A) (s : S) : Option A :=
   List.find p (f.toList s)
 
 -- ## Lens: one focus with a pure local rewrite
 
 /-- A lens as a getter. -/
-def Scry.Lens.toGetter {S A : Type} (l : Scry.Lens S A) : Scry.Getter S A :=
-  Scry.Getter.mk l.get
+def Scry.Optics.Lens.toGetter {S A : Type} (l : Scry.Optics.Lens S A) : Scry.Optics.Getter S A :=
+  Scry.Optics.Getter.mk l.get
 
 /-- A lens as a fold of one element. -/
-def Scry.Lens.toFold {S A : Type} (l : Scry.Lens S A) : Scry.Fold S A :=
-  Scry.Fold.mk (fun s => .cons (l.get s) .nil)
+def Scry.Optics.Lens.toFold {S A : Type} (l : Scry.Optics.Lens S A) : Scry.Optics.Fold S A :=
+  Scry.Optics.Fold.mk (fun s => .cons (l.get s) .nil)
 
 /-- A lens as a one-element traversal. -/
-def Scry.Lens.toTraversal {S A : Type} (l : Scry.Lens S A) : Scry.Traversal S A :=
-  Scry.Traversal.mk (fun s => .cons (l.get s) .nil) l.over
+def Scry.Optics.Lens.toTraversal {S A : Type} (l : Scry.Optics.Lens S A) : Scry.Optics.Traversal S A :=
+  Scry.Optics.Traversal.mk (fun s => .cons (l.get s) .nil) l.over
 
 /-- Set the focus to a constant (the derived write). -/
-def Scry.Lens.set {S A : Type} (l : Scry.Lens S A) (a : A) (s : S) : S :=
+def Scry.Optics.Lens.set {S A : Type} (l : Scry.Optics.Lens S A) (a : A) (s : S) : S :=
   l.over (fun _ => a) s
 
 /-- Compose two lenses: get the inner focus, rewrite it in place. -/
-def Scry.Lens.comp {S A B : Type} (l : Scry.Lens S A) (m : Scry.Lens A B) :
-    Scry.Lens S B :=
-  Scry.Lens.mk (fun s => m.get (l.get s))
+def Scry.Optics.Lens.comp {S A B : Type} (l : Scry.Optics.Lens S A) (m : Scry.Optics.Lens A B) :
+    Scry.Optics.Lens S B :=
+  Scry.Optics.Lens.mk (fun s => m.get (l.get s))
     (fun f s => l.over (fun a => m.over f a) s)
 
 /-- The get-composition law is definitional. -/
-def Scry.Lens.comp_get {S A B : Type} (l : Scry.Lens S A) (m : Scry.Lens A B) (s : S) :
-    (Scry.Lens.comp l m).get s = m.get (l.get s) := rfl
+def Scry.Optics.Lens.comp_get {S A B : Type} (l : Scry.Optics.Lens S A) (m : Scry.Optics.Lens A B) (s : S) :
+    (Scry.Optics.Lens.comp l m).get s = m.get (l.get s) := rfl
 
 /-- GetOver: a rewrite changes the focus by exactly that function. -/
-def Scry.Lens.GetOver {S A : Type} (l : Scry.Lens S A) : Prop :=
+def Scry.Optics.Lens.GetOver {S A : Type} (l : Scry.Optics.Lens S A) : Prop :=
   (f : A → A) → (s : S) → l.get (l.over f s) = f (l.get s)
 
 /-- OverId: rewriting with the identity changes nothing. -/
-def Scry.Lens.OverId {S A : Type} (l : Scry.Lens S A) : Prop :=
+def Scry.Optics.Lens.OverId {S A : Type} (l : Scry.Optics.Lens S A) : Prop :=
   (s : S) → l.over (fun a => a) s = s
 
 /-- OverOver: two rewrites compose. -/
-def Scry.Lens.OverOver {S A : Type} (l : Scry.Lens S A) : Prop :=
+def Scry.Optics.Lens.OverOver {S A : Type} (l : Scry.Optics.Lens S A) : Prop :=
   (f g : A → A) → (s : S) → l.over f (l.over g s) = l.over (fun a => f (g a)) s
 
 -- ## Traversal: many focuses with a pure local rewrite
 
 /-- A traversal as a fold. -/
-def Scry.Traversal.toFold {S A : Type} (t : Scry.Traversal S A) : Scry.Fold S A :=
-  Scry.Fold.mk t.toList
+def Scry.Optics.Traversal.toFold {S A : Type} (t : Scry.Optics.Traversal S A) : Scry.Optics.Fold S A :=
+  Scry.Optics.Fold.mk t.toList
 
 /-- A one-element traversal from a lens. -/
-def Scry.Traversal.fromLens {S A : Type} (l : Scry.Lens S A) : Scry.Traversal S A :=
-  Scry.Traversal.mk (fun s => .cons (l.get s) .nil) l.over
+def Scry.Optics.Traversal.fromLens {S A : Type} (l : Scry.Optics.Lens S A) : Scry.Optics.Traversal S A :=
+  Scry.Optics.Traversal.mk (fun s => .cons (l.get s) .nil) l.over
 
 /-- Compose two traversals: for each outer focus, traverse the inner one. -/
-def Scry.Traversal.comp {S A B : Type} (t : Scry.Traversal S A) (u : Scry.Traversal A B) :
-    Scry.Traversal S B :=
-  Scry.Traversal.mk
+def Scry.Optics.Traversal.comp {S A B : Type} (t : Scry.Optics.Traversal S A) (u : Scry.Optics.Traversal A B) :
+    Scry.Optics.Traversal S B :=
+  Scry.Optics.Traversal.mk
     (fun s => Functor.List.flatMap (t.toList s) u.toList)
     (fun f s => t.over (fun a => u.over f a) s)
 
 /-- The toList composition law is definitional. -/
-def Scry.Traversal.comp_toList {S A B : Type} (t : Scry.Traversal S A) (u : Scry.Traversal A B) (s : S) :
-    (Scry.Traversal.comp t u).toList s = Functor.List.flatMap (t.toList s) u.toList := rfl
+def Scry.Optics.Traversal.comp_toList {S A B : Type} (t : Scry.Optics.Traversal S A) (u : Scry.Optics.Traversal A B) (s : S) :
+    (Scry.Optics.Traversal.comp t u).toList s = Functor.List.flatMap (t.toList s) u.toList := rfl
 
 /-- OverId for a traversal. -/
-def Scry.Traversal.OverId {S A : Type} (t : Scry.Traversal S A) : Prop :=
+def Scry.Optics.Traversal.OverId {S A : Type} (t : Scry.Optics.Traversal S A) : Prop :=
   (s : S) → t.over (fun a => a) s = s
 
 /-- OverList: a rewrite maps exactly the focused values. -/
-def Scry.Traversal.OverList {S A : Type} (t : Scry.Traversal S A) : Prop :=
+def Scry.Optics.Traversal.OverList {S A : Type} (t : Scry.Optics.Traversal S A) : Prop :=
   (f : A → A) → (s : S) → t.toList (t.over f s) = List.map f (t.toList s)
 
 -- `List.map` with the identity is the identity. The list traversals below need it, and
 -- the library does not state it yet.
 /-- `List.map id xs = xs`. -/
-def Scry.listMapId {A : Type} : (xs : List A) → List.map (fun x => x) xs = xs
+def Scry.Optics.listMapId {A : Type} : (xs : List A) → List.map (fun x => x) xs = xs
   | .nil => rfl
-  | .cons x xs => Logic.Eq.congrArg (List.cons x) (Scry.listMapId xs)
+  | .cons x xs => Logic.Eq.congrArg (List.cons x) (Scry.Optics.listMapId xs)
 
 /-- The list traversal: every element, in order; `over` is `List.map`. -/
-def Scry.Traversal.list {A : Type} : Scry.Traversal (List A) A :=
-  Scry.Traversal.mk (fun xs => xs) (fun f xs => List.map f xs)
+def Scry.Optics.Traversal.list {A : Type} : Scry.Optics.Traversal (List A) A :=
+  Scry.Optics.Traversal.mk (fun xs => xs) (fun f xs => List.map f xs)
 
 /-- `Traversal.list` satisfies OverId. -/
-def Scry.Traversal.list_overId {A : Type} : Scry.Traversal.OverId (@Scry.Traversal.list A) :=
-  Scry.listMapId
+def Scry.Optics.Traversal.list_overId {A : Type} : Scry.Optics.Traversal.OverId (@Scry.Optics.Traversal.list A) :=
+  Scry.Optics.listMapId
 
 /-- `Traversal.list` satisfies OverList (definitionally). -/
-def Scry.Traversal.list_overList {A : Type} : Scry.Traversal.OverList (@Scry.Traversal.list A) :=
+def Scry.Optics.Traversal.list_overList {A : Type} : Scry.Optics.Traversal.OverList (@Scry.Optics.Traversal.list A) :=
   fun f xs => rfl
 
 -- ## Wil: statements, terms and origins
 
 /-- A statement's origin, with a pure rewrite. Each constructor of `Scry.Wil.Stmt` stores the
 origin last, so every law is by cases and `rfl`. -/
-def Scry.Wil.stmtOriginL : Scry.Lens Scry.Wil.Stmt Scry.Wil.Span :=
-  Scry.Lens.mk Scry.Wil.stmtOrigin
+def Scry.Optics.Wil.stmtOriginL : Scry.Optics.Lens Scry.Wil.Stmt Scry.Wil.Span :=
+  Scry.Optics.Lens.mk Scry.Wil.stmtOrigin
     (fun f s => Scry.Wil.withOrigin s (f (Scry.Wil.stmtOrigin s)))
 
 /-- `stmtOriginL` satisfies GetOver. -/
-def Scry.Wil.stmtOriginL_getOver : Scry.Lens.GetOver Scry.Wil.stmtOriginL :=
+def Scry.Optics.Wil.stmtOriginL_getOver : Scry.Optics.Lens.GetOver Scry.Optics.Wil.stmtOriginL :=
   fun f s => match s with
     | .assign x e o => rfl
     | .assume c o => rfl
@@ -274,7 +274,7 @@ def Scry.Wil.stmtOriginL_getOver : Scry.Lens.GetOver Scry.Wil.stmtOriginL :=
     | .nop o => rfl
 
 /-- `stmtOriginL` satisfies OverId. -/
-def Scry.Wil.stmtOriginL_overId : Scry.Lens.OverId Scry.Wil.stmtOriginL :=
+def Scry.Optics.Wil.stmtOriginL_overId : Scry.Optics.Lens.OverId Scry.Optics.Wil.stmtOriginL :=
   fun s => match s with
     | .assign x e o => rfl
     | .assume c o => rfl
@@ -284,7 +284,7 @@ def Scry.Wil.stmtOriginL_overId : Scry.Lens.OverId Scry.Wil.stmtOriginL :=
     | .nop o => rfl
 
 /-- `stmtOriginL` satisfies OverOver. -/
-def Scry.Wil.stmtOriginL_overOver : Scry.Lens.OverOver Scry.Wil.stmtOriginL :=
+def Scry.Optics.Wil.stmtOriginL_overOver : Scry.Optics.Lens.OverOver Scry.Optics.Wil.stmtOriginL :=
   fun f g s => match s with
     | .assign x e o => rfl
     | .assume c o => rfl
@@ -294,12 +294,12 @@ def Scry.Wil.stmtOriginL_overOver : Scry.Lens.OverOver Scry.Wil.stmtOriginL :=
     | .nop o => rfl
 
 /-- A terminator's origin, with a pure rewrite. -/
-def Scry.Wil.termOriginL : Scry.Lens Scry.Wil.Term Scry.Wil.Span :=
-  Scry.Lens.mk Scry.Wil.termOrigin
+def Scry.Optics.Wil.termOriginL : Scry.Optics.Lens Scry.Wil.Term Scry.Wil.Span :=
+  Scry.Optics.Lens.mk Scry.Wil.termOrigin
     (fun f t => Scry.Wil.withTermOrigin t (f (Scry.Wil.termOrigin t)))
 
 /-- `termOriginL` satisfies GetOver. -/
-def Scry.Wil.termOriginL_getOver : Scry.Lens.GetOver Scry.Wil.termOriginL :=
+def Scry.Optics.Wil.termOriginL_getOver : Scry.Optics.Lens.GetOver Scry.Optics.Wil.termOriginL :=
   fun f t => match t with
     | .goto b o => rfl
     | .br c x y o => rfl
@@ -307,7 +307,7 @@ def Scry.Wil.termOriginL_getOver : Scry.Lens.GetOver Scry.Wil.termOriginL :=
     | .unreachable o => rfl
 
 /-- `termOriginL` satisfies OverId. -/
-def Scry.Wil.termOriginL_overId : Scry.Lens.OverId Scry.Wil.termOriginL :=
+def Scry.Optics.Wil.termOriginL_overId : Scry.Optics.Lens.OverId Scry.Optics.Wil.termOriginL :=
   fun t => match t with
     | .goto b o => rfl
     | .br c x y o => rfl
@@ -315,7 +315,7 @@ def Scry.Wil.termOriginL_overId : Scry.Lens.OverId Scry.Wil.termOriginL :=
     | .unreachable o => rfl
 
 /-- `termOriginL` satisfies OverOver. -/
-def Scry.Wil.termOriginL_overOver : Scry.Lens.OverOver Scry.Wil.termOriginL :=
+def Scry.Optics.Wil.termOriginL_overOver : Scry.Optics.Lens.OverOver Scry.Optics.Wil.termOriginL :=
   fun f g t => match t with
     | .goto b o => rfl
     | .br c x y o => rfl
@@ -323,154 +323,154 @@ def Scry.Wil.termOriginL_overOver : Scry.Lens.OverOver Scry.Wil.termOriginL :=
     | .unreachable o => rfl
 
 /-- A function's definition origin, with a pure rewrite. -/
-def Scry.Wil.funcOriginL : Scry.Lens Scry.Wil.Func Scry.Wil.Span :=
-  Scry.Lens.mk (fun fn => fn.origin)
+def Scry.Optics.Wil.funcOriginL : Scry.Optics.Lens Scry.Wil.Func Scry.Wil.Span :=
+  Scry.Optics.Lens.mk (fun fn => fn.origin)
     (fun f fn => { fn with origin := f fn.origin })
 
 /-- `funcOriginL` satisfies GetOver (a structure field). -/
-def Scry.Wil.funcOriginL_getOver : Scry.Lens.GetOver Scry.Wil.funcOriginL :=
+def Scry.Optics.Wil.funcOriginL_getOver : Scry.Optics.Lens.GetOver Scry.Optics.Wil.funcOriginL :=
   fun f fn => rfl
 /-- `funcOriginL` satisfies OverId. -/
-def Scry.Wil.funcOriginL_overId : Scry.Lens.OverId Scry.Wil.funcOriginL :=
+def Scry.Optics.Wil.funcOriginL_overId : Scry.Optics.Lens.OverId Scry.Optics.Wil.funcOriginL :=
   fun fn => rfl
 /-- `funcOriginL` satisfies OverOver. -/
-def Scry.Wil.funcOriginL_overOver : Scry.Lens.OverOver Scry.Wil.funcOriginL :=
+def Scry.Optics.Wil.funcOriginL_overOver : Scry.Optics.Lens.OverOver Scry.Optics.Wil.funcOriginL :=
   fun f g fn => rfl
 
 /-- Every statement of a block, in order. -/
-def Scry.Wil.blockStmtsT : Scry.Traversal Scry.Wil.Block Scry.Wil.Stmt :=
-  Scry.Traversal.mk (fun b => b.stmts)
+def Scry.Optics.Wil.blockStmtsT : Scry.Optics.Traversal Scry.Wil.Block Scry.Wil.Stmt :=
+  Scry.Optics.Traversal.mk (fun b => b.stmts)
     (fun f b => { b with stmts := List.map f b.stmts })
 
 /-- `blockStmtsT` satisfies OverList (definitionally). OverId on a concrete block is
 `rfl` after the list reduces; the generic statement is a structure equality with one
 field updated, which Wiz states componentwise, so it is tested on the fixture rather
 than proved here. -/
-def Scry.Wil.blockStmtsT_overList : Scry.Traversal.OverList Scry.Wil.blockStmtsT :=
+def Scry.Optics.Wil.blockStmtsT_overList : Scry.Optics.Traversal.OverList Scry.Optics.Wil.blockStmtsT :=
   fun f b => rfl
 
 /-- Every block of a function, in order. -/
-def Scry.Wil.funcBlocksT : Scry.Traversal Scry.Wil.Func Scry.Wil.Block :=
-  Scry.Traversal.mk (fun fn => fn.blocks)
+def Scry.Optics.Wil.funcBlocksT : Scry.Optics.Traversal Scry.Wil.Func Scry.Wil.Block :=
+  Scry.Optics.Traversal.mk (fun fn => fn.blocks)
     (fun f fn => { fn with blocks := List.map f fn.blocks })
 
 /-- `funcBlocksT` satisfies OverList (definitionally). -/
-def Scry.Wil.funcBlocksT_overList : Scry.Traversal.OverList Scry.Wil.funcBlocksT :=
+def Scry.Optics.Wil.funcBlocksT_overList : Scry.Optics.Traversal.OverList Scry.Optics.Wil.funcBlocksT :=
   fun f fn => rfl
 
 /-- Every statement of a function (blocks in order). -/
-def Scry.Wil.funcStmtsT : Scry.Traversal Scry.Wil.Func Scry.Wil.Stmt :=
-  Scry.Traversal.comp Scry.Wil.funcBlocksT Scry.Wil.blockStmtsT
+def Scry.Optics.Wil.funcStmtsT : Scry.Optics.Traversal Scry.Wil.Func Scry.Wil.Stmt :=
+  Scry.Optics.Traversal.comp Scry.Optics.Wil.funcBlocksT Scry.Optics.Wil.blockStmtsT
 
 /-- Every terminator of a function (one per block). -/
-def Scry.Wil.funcTermsT : Scry.Traversal Scry.Wil.Func Scry.Wil.Term :=
-  Scry.Traversal.mk
+def Scry.Optics.Wil.funcTermsT : Scry.Optics.Traversal Scry.Wil.Func Scry.Wil.Term :=
+  Scry.Optics.Traversal.mk
     (fun fn => List.map (fun b => b.term) fn.blocks)
     (fun f fn => { fn with blocks := List.map (fun b => { b with term := f b.term }) fn.blocks })
 
 /-- Every statement origin of a function, as a traversal of spans. -/
-def Scry.Wil.funcStmtOriginsT : Scry.Traversal Scry.Wil.Func Scry.Wil.Span :=
-  Scry.Traversal.comp Scry.Wil.funcStmtsT
-    (Scry.Lens.toTraversal Scry.Wil.stmtOriginL)
+def Scry.Optics.Wil.funcStmtOriginsT : Scry.Optics.Traversal Scry.Wil.Func Scry.Wil.Span :=
+  Scry.Optics.Traversal.comp Scry.Optics.Wil.funcStmtsT
+    (Scry.Optics.Lens.toTraversal Scry.Optics.Wil.stmtOriginL)
 
 -- ## Scry.Analysis: uses, definitions and dependencies
 
 /-- A statement's reads, as a read-only fold. -/
-def Scry.Analysis.stmtUsesF : Scry.Fold Scry.Wil.Stmt Nat :=
-  Scry.Fold.mk Scry.Analysis.stmtUses
+def Scry.Optics.Analysis.stmtUsesF : Scry.Optics.Fold Scry.Wil.Stmt Nat :=
+  Scry.Optics.Fold.mk Scry.Analysis.stmtUses
 
 /-- A statement's writes, as a read-only fold. -/
-def Scry.Analysis.stmtDefsF : Scry.Fold Scry.Wil.Stmt Nat :=
-  Scry.Fold.mk Scry.Analysis.stmtDefs
+def Scry.Optics.Analysis.stmtDefsF : Scry.Optics.Fold Scry.Wil.Stmt Nat :=
+  Scry.Optics.Fold.mk Scry.Analysis.stmtDefs
 
 /-- A terminator's reads, as a read-only fold. -/
-def Scry.Analysis.termUsesF : Scry.Fold Scry.Wil.Term Nat :=
-  Scry.Fold.mk Scry.Analysis.termUses
+def Scry.Optics.Analysis.termUsesF : Scry.Optics.Fold Scry.Wil.Term Nat :=
+  Scry.Optics.Fold.mk Scry.Analysis.termUses
 
 /-- A right-hand side's reads, as a read-only fold. -/
-def Scry.Analysis.rhsUsesF : Scry.Fold Scry.Wil.Rhs Nat :=
-  Scry.Fold.mk Scry.Analysis.rhsUses
+def Scry.Optics.Analysis.rhsUsesF : Scry.Optics.Fold Scry.Wil.Rhs Nat :=
+  Scry.Optics.Fold.mk Scry.Analysis.rhsUses
 
 /-- Every use in a function's points, as a read-only fold. -/
-def Scry.Analysis.fnUsesF : Scry.Fold Scry.Analysis.FnInfo Nat :=
-  Scry.Fold.mk (fun info =>
+def Scry.Optics.Analysis.fnUsesF : Scry.Optics.Fold Scry.Analysis.FnInfo Nat :=
+  Scry.Optics.Fold.mk (fun info =>
     Scry.Analysis.concatLists (fun n => Scry.Analysis.usesAt info.g n) (Scry.Analysis.range info.g.count))
 
 /-- Every definition `(point, register)` in a function, as a read-only fold. -/
-def Scry.Analysis.fnDefsF : Scry.Fold Scry.Analysis.FnInfo (Nat × Nat) :=
-  Scry.Fold.mk (fun info => info.defs)
+def Scry.Optics.Analysis.fnDefsF : Scry.Optics.Fold Scry.Analysis.FnInfo (Nat × Nat) :=
+  Scry.Optics.Fold.mk (fun info => info.defs)
 
 /-- Every data-dependence edge in a function, as a read-only fold. -/
-def Scry.Analysis.fnDepsF : Scry.Fold Scry.Analysis.FnInfo Scry.Analysis.DataDep :=
-  Scry.Fold.mk (fun info => info.deps)
+def Scry.Optics.Analysis.fnDepsF : Scry.Optics.Fold Scry.Analysis.FnInfo Scry.Analysis.DataDep :=
+  Scry.Optics.Fold.mk (fun info => info.deps)
 
 /-- A data-dependence edge's definition point. -/
-def Scry.Analysis.depFrom : Scry.Getter Scry.Analysis.DataDep Nat :=
-  Scry.Getter.mk (fun d => d.from)
+def Scry.Optics.Analysis.depFrom : Scry.Optics.Getter Scry.Analysis.DataDep Nat :=
+  Scry.Optics.Getter.mk (fun d => d.from)
 
 /-- A data-dependence edge's use point. -/
-def Scry.Analysis.depTo : Scry.Getter Scry.Analysis.DataDep Nat :=
-  Scry.Getter.mk (fun d => d.to)
+def Scry.Optics.Analysis.depTo : Scry.Optics.Getter Scry.Analysis.DataDep Nat :=
+  Scry.Optics.Getter.mk (fun d => d.to)
 
 /-- A data-dependence edge's register. -/
-def Scry.Analysis.depVar : Scry.Getter Scry.Analysis.DataDep Nat :=
-  Scry.Getter.mk (fun d => d.var)
+def Scry.Optics.Analysis.depVar : Scry.Optics.Getter Scry.Analysis.DataDep Nat :=
+  Scry.Optics.Getter.mk (fun d => d.var)
 
 /-- A data-dependence edge's register, with a pure rewrite. -/
-def Scry.Analysis.depVarL : Scry.Lens Scry.Analysis.DataDep Nat :=
-  Scry.Lens.mk (fun d => d.var) (fun f d => { d with var := f d.var })
+def Scry.Optics.Analysis.depVarL : Scry.Optics.Lens Scry.Analysis.DataDep Nat :=
+  Scry.Optics.Lens.mk (fun d => d.var) (fun f d => { d with var := f d.var })
 
 /-- `depVarL` satisfies GetOver (a structure field). -/
-def Scry.Analysis.depVarL_getOver : Scry.Lens.GetOver Scry.Analysis.depVarL :=
+def Scry.Optics.Analysis.depVarL_getOver : Scry.Optics.Lens.GetOver Scry.Optics.Analysis.depVarL :=
   fun f d => rfl
 /-- `depVarL` satisfies OverId. -/
-def Scry.Analysis.depVarL_overId : Scry.Lens.OverId Scry.Analysis.depVarL :=
+def Scry.Optics.Analysis.depVarL_overId : Scry.Optics.Lens.OverId Scry.Optics.Analysis.depVarL :=
   fun d => rfl
 /-- `depVarL` satisfies OverOver. -/
-def Scry.Analysis.depVarL_overOver : Scry.Lens.OverOver Scry.Analysis.depVarL :=
+def Scry.Optics.Analysis.depVarL_overOver : Scry.Optics.Lens.OverOver Scry.Optics.Analysis.depVarL :=
   fun f g d => rfl
 
 -- ## Scry.PointsTo: read-only views of the analysis state
 
 /-- The points-to solution of a result. -/
-def Scry.PointsTo.ptStateG : Scry.Getter Scry.PointsTo.PtResult Scry.PointsTo.PtState :=
-  Scry.Getter.mk (fun r => r.state)
+def Scry.Optics.PointsTo.ptStateG : Scry.Optics.Getter Scry.PointsTo.PtResult Scry.PointsTo.PtState :=
+  Scry.Optics.Getter.mk (fun r => r.state)
 
 /-- The deterministic location table of a result. -/
-def Scry.PointsTo.ptLocsF : Scry.Fold Scry.PointsTo.PtResult Scry.PointsTo.Loc :=
-  Scry.Fold.mk (fun r => r.locs)
+def Scry.Optics.PointsTo.ptLocsF : Scry.Optics.Fold Scry.PointsTo.PtResult Scry.PointsTo.Loc :=
+  Scry.Optics.Fold.mk (fun r => r.locs)
 
 /-- The abstract locations of one register. -/
-def Scry.PointsTo.ptLocF (func : String) (var : Nat) : Scry.Fold Scry.PointsTo.PtResult Scry.PointsTo.Loc :=
-  Scry.Fold.mk (fun r => Scry.PointsTo.ptLocs r func var)
+def Scry.Optics.PointsTo.ptLocF (func : String) (var : Nat) : Scry.Optics.Fold Scry.PointsTo.PtResult Scry.PointsTo.Loc :=
+  Scry.Optics.Fold.mk (fun r => Scry.PointsTo.ptLocs r func var)
 
 /-- The location ids of one register. -/
-def Scry.PointsTo.ptIdF (func : String) (var : Nat) : Scry.Fold Scry.PointsTo.PtResult Nat :=
-  Scry.Fold.mk (fun r => Scry.PointsTo.ptIds r func var)
+def Scry.Optics.PointsTo.ptIdF (func : String) (var : Nat) : Scry.Optics.Fold Scry.PointsTo.PtResult Nat :=
+  Scry.Optics.Fold.mk (fun r => Scry.PointsTo.ptIds r func var)
 
 /-- The registers that have a location, as a read-only fold. -/
-def Scry.PointsTo.ptVarsF : Scry.Fold Scry.PointsTo.PtState (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc) :=
-  Scry.Fold.mk (fun st => List.map (fun e => e.2) (WordMap.U64Map.toList st.pt))
+def Scry.Optics.PointsTo.ptVarsF : Scry.Optics.Fold Scry.PointsTo.PtState (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc) :=
+  Scry.Optics.Fold.mk (fun st => List.map (fun e => e.2) (WordMap.U64Map.toList st.pt))
 
 /-- The resolved targets of an indirect call. -/
-def Scry.PointsTo.indirectF (func : String) (point : Nat) : Scry.Fold Scry.PointsTo.PtResult String :=
-  Scry.Fold.mk (fun r => (Scry.PointsTo.indirectAt r func point).names)
+def Scry.Optics.PointsTo.indirectF (func : String) (point : Nat) : Scry.Optics.Fold Scry.PointsTo.PtResult String :=
+  Scry.Optics.Fold.mk (fun r => (Scry.PointsTo.indirectAt r func point).names)
 
 -- ## Query and rewrite examples
 
 /-- The registers a function reads, via the def-use layer. -/
 def Scry.Optics.fnUses (info : Scry.Analysis.FnInfo) : List Nat :=
-  Scry.Fold.toList Scry.Analysis.fnUsesF info
+  Scry.Optics.Fold.toList Scry.Optics.Analysis.fnUsesF info
 
 
 /-- The registers a function writes, via the def-use layer. -/
 def Scry.Optics.fnDefs (info : Scry.Analysis.FnInfo) : List (Nat × Nat) :=
-  Scry.Fold.toList Scry.Analysis.fnDefsF info
+  Scry.Optics.Fold.toList Scry.Optics.Analysis.fnDefsF info
 
 
 /-- The data-dependence edges of a function. -/
 def Scry.Optics.fnDeps (info : Scry.Analysis.FnInfo) : List Scry.Analysis.DataDep :=
-  Scry.Fold.toList Scry.Analysis.fnDepsF info
+  Scry.Optics.Fold.toList Scry.Optics.Analysis.fnDepsF info
 
 -- ## Rewrite examples: pure, and only over Wil
 
@@ -479,12 +479,12 @@ def Scry.Optics.fnDeps (info : Scry.Analysis.FnInfo) : List Scry.Analysis.DataDe
 semantics unchanged. This is the rewrite shape optics are good at: a path to a small
 part, a local pure update. -/
 def Scry.Optics.shiftStmtOrigins (d : Nat) (fn : Scry.Wil.Func) : Scry.Wil.Func :=
-  Scry.Traversal.over Scry.Wil.funcStmtOriginsT
+  Scry.Optics.Traversal.over Scry.Optics.Wil.funcStmtOriginsT
     (fun sp => Scry.Wil.Span.mk sp.file (Nat.add sp.start d) (Nat.add sp.stop d) sp.node
       sp.line sp.col) fn
 
 
 /-- Rename the register of every data-dependence edge, pure. -/
 def Scry.Optics.renameDepVars (f : Nat → Nat) (info : Scry.Analysis.FnInfo) : Scry.Analysis.FnInfo :=
-  { info with deps := List.map (fun dep => Scry.Lens.over Scry.Analysis.depVarL f dep) info.deps }
+  { info with deps := List.map (fun dep => Scry.Optics.Lens.over Scry.Optics.Analysis.depVarL f dep) info.deps }
 

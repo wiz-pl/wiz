@@ -199,13 +199,13 @@ def Scry.bundleStepsOf (r : Scry.ReportFinding) : List Scry.ReportStep :=
   let steps := match r.pathSteps with
     | .nil => r.steps
     | _ => r.pathSteps;
-  let fixed : List Scry.ReportStep := Scry.mapIdxFrom 0 (fun k s =>
+  let fixed : List Scry.ReportStep := Scry.AnalysisFile.mapIdxFrom 0 (fun k s =>
       match List.find (fun x => Nat.beq x.step (Nat.add 2 k)) r.reindexed with
       | .some x => Scry.reindexStep s x
       | .none => s) steps;
   match r.rejected with
   | .nil => fixed
-  | _ => Scry.mapIdxFrom 0 (fun k s =>
+  | _ => Scry.AnalysisFile.mapIdxFrom 0 (fun k s =>
       match List.find (fun x => Nat.beq x.step (Nat.add 2 k)) r.rejected with
       | .some _ => { s with line := 0, column := 0, endLine := 0, endColumn := 0 }
       | .none => s) fixed
@@ -316,7 +316,7 @@ def Scry.webFileMetaJson (f : Web.Source.Model.Source.File) : Json :=
     , ("language", Json.mkStr f.language)
     , ("bytes", Json.ofNat (Scry.webUtf8Size f.text))
     , ("lines", Json.ofNat f.lines)
-    , ("contentHash", Json.mkStr (Scry.wfHex (Scry.wfFnv f.text)))
+    , ("contentHash", Json.mkStr (Scry.Workflow.wfHex (Scry.Workflow.wfFnv f.text)))
     ]
 
 /-- One finding as JSON. `spanText`/`line`/`column` are display fields, so the browser
@@ -385,8 +385,8 @@ def Scry.webBundleUiJson (mode tool : String) (files : List Web.Source.Model.Sou
 /-- The revision the manifest pins: the tool and every file's text, so two bundles with
 the same revision carry the same source (a content identifier, not a signature). -/
 def Scry.bundleRevision (tool : String) (files : List Web.Source.Model.Source.File) : String :=
-  Scry.wfHex (Scry.wfFnv (String.append tool (String.join
-    (List.map (fun f => Scry.wfHex (Scry.wfFnv f.text)) files))))
+  Scry.Workflow.wfHex (Scry.Workflow.wfFnv (String.append tool (String.join
+    (List.map (fun f => Scry.Workflow.wfHex (Scry.Workflow.wfFnv f.text)) files))))
 
 /-- `data/manifest.json` (`scry.web.bundle/1`): the counts, the file table, the hash
 note and the two panel names the reader has. `extra` is the front end's own footer

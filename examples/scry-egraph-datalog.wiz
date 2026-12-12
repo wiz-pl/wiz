@@ -24,10 +24,10 @@ def prog : Scry.Program Nat :=
 
 def u (n : Nat) : U64 := U64.ofNat n
 
-def ed (st : Scry.State Nat) (a b : Nat) : Scry.State Nat :=
-  Scry.State.addTuple st 0 [u a, u b]
+def ed (st : Scry.Eval.State Nat) (a b : Nat) : Scry.Eval.State Nat :=
+  Scry.Eval.State.addTuple st 0 [u a, u b]
 
-def db : Scry.State Nat := ed (ed Scry.State.empty 0 1) 1 2
+def db : Scry.Eval.State Nat := ed (ed Scry.Eval.State.empty 0 1) 1 2
 
 -- ops: 0..2 = leaves a, b, c; 3 = f (unary)
 def ga : Scry.Egraph.EGraph :=
@@ -46,7 +46,7 @@ def classOfD (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) (d : Nat) : Nat :=
   | .some c => c
 
 def main : Nat :=
-  match Scry.eval prog db with
+  match Scry.Eval.eval prog db with
   | .none => 900
   | .some st =>
     let rows := (Scry.Db.tupleAt st.db 1).toList;

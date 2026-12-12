@@ -58,11 +58,11 @@ def scryOpticsCase : Case :=
         "def s : Scry.Wil.Stmt := .nop (Scry.Wil.Span.mk 1 2 3 4 5 6)\n" ++
         "def o : Scry.Wil.Span := Scry.Wil.Span.mk 7 8 9 10 11 12\n" ++
         "def bump (p : Scry.Wil.Span) : Scry.Wil.Span := Scry.Wil.Span.mk p.file (Nat.add p.start 10) p.stop p.node p.line p.col\n" ++
-        "#eval (Scry.Lens.get Scry.Wil.stmtOriginL s).start\n" ++
-        "#eval (Scry.Lens.get Scry.Wil.stmtOriginL (Scry.Lens.set Scry.Wil.stmtOriginL o s)).start\n" ++
-        "#eval (Scry.Lens.get Scry.Wil.stmtOriginL (Scry.Lens.over Scry.Wil.stmtOriginL bump s)).start\n" ++
-        "#eval (Scry.Lens.get Scry.Wil.stmtOriginL (Scry.Lens.over Scry.Wil.stmtOriginL (fun p => p) s)).stop\n" ++
-        "#eval (Scry.Lens.get Scry.Wil.stmtOriginL (Scry.Lens.set Scry.Wil.stmtOriginL o s)).stop")
+        "#eval (Scry.Optics.Lens.get Scry.Optics.Wil.stmtOriginL s).start\n" ++
+        "#eval (Scry.Optics.Lens.get Scry.Optics.Wil.stmtOriginL (Scry.Optics.Lens.set Scry.Optics.Wil.stmtOriginL o s)).start\n" ++
+        "#eval (Scry.Optics.Lens.get Scry.Optics.Wil.stmtOriginL (Scry.Optics.Lens.over Scry.Optics.Wil.stmtOriginL bump s)).start\n" ++
+        "#eval (Scry.Optics.Lens.get Scry.Optics.Wil.stmtOriginL (Scry.Optics.Lens.over Scry.Optics.Wil.stmtOriginL (fun p => p) s)).stop\n" ++
+        "#eval (Scry.Optics.Lens.get Scry.Optics.Wil.stmtOriginL (Scry.Optics.Lens.set Scry.Optics.Wil.stmtOriginL o s)).stop")
         ["2", "8", "12", "3", "9"] }
 
 def scryModulesGroup : Group where

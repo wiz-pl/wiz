@@ -31,14 +31,14 @@ def latProg : Scry.Program (Nat × Nat) :=
   Scry.Program.mk prodOps [2, 1] [1] [step] [seed, move]
 
 def u (n : Nat) : U64 := U64.ofNat n
-def ed (st : Scry.State (Nat × Nat)) (a b : Nat) : Scry.State (Nat × Nat) :=
-  Scry.State.addTuple st 0 [u a, u b]
+def ed (st : Scry.Eval.State (Nat × Nat)) (a b : Nat) : Scry.Eval.State (Nat × Nat) :=
+  Scry.Eval.State.addTuple st 0 [u a, u b]
 
-def latDb : Scry.State (Nat × Nat) :=
-  ed (ed (ed Scry.State.empty 0 1) 1 2) 2 3
+def latDb : Scry.Eval.State (Nat × Nat) :=
+  ed (ed (ed Scry.Eval.State.empty 0 1) 1 2) 2 3
 
 def main : Nat :=
-  match Scry.eval latProg latDb with
+  match Scry.Eval.eval latProg latDb with
   | .none => 999
   | .some st =>
     match Scry.Db.findLat st.db 1 [u 3] with

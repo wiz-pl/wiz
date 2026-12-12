@@ -30,10 +30,10 @@ def main : IO Unit := Sys.EIO.toIO (do
     [Scry.PathNode.mk "main" 1 0 Scry.PathKind.source,
      Scry.PathNode.mk "main" 2 0 Scry.PathKind.flow,
      Scry.PathNode.mk "main" 3 0 Scry.PathKind.sink];
-  let idA := Scry.wfId "c" f "src/a.c";
-  let idB := Scry.wfId "c" f "./src/a.c";
+  let idA := Scry.Workflow.wfId "c" f "src/a.c";
+  let idB := Scry.Workflow.wfId "c" f "./src/a.c";
   check "identity: a ./ prefix is normalized" (String.eq idA idB);
-  let idC := Scry.wfId "c" (taintFinding "format-string" f.path) "src/a.c";
+  let idC := Scry.Workflow.wfId "c" (taintFinding "format-string" f.path) "src/a.c";
   check "identity: the rule is part of the id" (Bool.not (String.eq idA idC));
   let fMem := taintFinding "command-injection"
     [Scry.PathNode.mk "main" 1 0 Scry.PathKind.source,
@@ -41,55 +41,55 @@ def main : IO Unit := Sys.EIO.toIO (do
      Scry.PathNode.mk "main" 3 0 Scry.PathKind.load,
      Scry.PathNode.mk "main" 4 0 Scry.PathKind.sink];
   check "identity: a path-shape change is a new id"
-    (Bool.not (String.eq idA (Scry.wfId "c" fMem "src/a.c")));
+    (Bool.not (String.eq idA (Scry.Workflow.wfId "c" fMem "src/a.c")));
   check "identity: the line hash ignores whitespace"
-    (String.eq (Scry.wfLineHash "c" f "  system(cmd); ")
-      (Scry.wfLineHash "c" f "system(cmd);"));
+    (String.eq (Scry.Workflow.wfLineHash "c" f "  system(cmd); ")
+      (Scry.Workflow.wfLineHash "c" f "system(cmd);"));
   check "identity: the line hash sees a content change"
-    (Bool.not (String.eq (Scry.wfLineHash "c" f "system(cmd);")
-      (Scry.wfLineHash "c" f "system(other);")));
+    (Bool.not (String.eq (Scry.Workflow.wfLineHash "c" f "system(cmd);")
+      (Scry.Workflow.wfLineHash "c" f "system(other);")));
 
   -- triage machine
-  check "triage: new -> confirmed" (Scry.wfAllowed .new .confirmed);
-  check "triage: new -> fixed is refused" (Bool.not (Scry.wfAllowed .new .fixed));
-  check "triage: confirmed -> fixed" (Scry.wfAllowed .confirmed .fixed);
-  check "triage: false-positive can reopen" (Scry.wfAllowed .falsePositive .triaged);
-  check "triage: fixed can reopen on a regression" (Scry.wfAllowed .fixed .triaged);
+  check "triage: new -> confirmed" (Scry.Workflow.wfAllowed .new .confirmed);
+  check "triage: new -> fixed is refused" (Bool.not (Scry.Workflow.wfAllowed .new .fixed));
+  check "triage: confirmed -> fixed" (Scry.Workflow.wfAllowed .confirmed .fixed);
+  check "triage: false-positive can reopen" (Scry.Workflow.wfAllowed .falsePositive .triaged);
+  check "triage: fixed can reopen on a regression" (Scry.Workflow.wfAllowed .fixed .triaged);
   check "triage: new -> confirmed -> fixed"
-    (match Scry.wfTriage
-      (Scry.WfRecord.mk "f_x" "k" "h" .new .nil "src/a.c" .none .false Json.mkNull
+    (match Scry.Workflow.wfTriage
+      (Scry.Workflow.WfRecord.mk "f_x" "k" "h" .new .nil "src/a.c" .none .false Json.mkNull
         "art" .none .none .none .none .none 1 1)
       .confirmed "tester" "seen" 2 with
-      | .ok r => match Scry.wfTriage r .fixed "tester" "patched" 3 with
-        | .ok r2 => Bool.and (String.eq (Scry.WfState.show r2.state) "fixed")
+      | .ok r => match Scry.Workflow.wfTriage r .fixed "tester" "patched" 3 with
+        | .ok r2 => Bool.and (String.eq (Scry.Workflow.WfState.show r2.state) "fixed")
             (Nat.beq (List.length r2.history) 2)
         | .error _ => .false
       | .error _ => .false);
 
   -- store round trip
-  let r := Scry.WfRecord.mk "f_x" "k" "h" .confirmed
-    [Scry.WfHistory.mk .new 1 "scry" "seen", Scry.WfHistory.mk .confirmed 2 "tester" "ok"]
+  let r := Scry.Workflow.WfRecord.mk "f_x" "k" "h" .confirmed
+    [Scry.Workflow.WfHistory.mk .new 1 "scry" "seen", Scry.Workflow.WfHistory.mk .confirmed 2 "tester" "ok"]
     "src/a.c" .none .false (Json.mkObj [("rule", Json.mkStr "gets-overflow")])
     "art" (.some "static.json") .none .none .none .none 1 2;
-  let st := Scry.wfUpsert Scry.wfEmptyStore r;
-  match Scry.wfStoreOfText (Scry.wfStoreText st) with
+  let st := Scry.Workflow.wfUpsert Scry.Workflow.wfEmptyStore r;
+  match Scry.Workflow.wfStoreOfText (Scry.Workflow.wfStoreText st) with
   | .error e => Sys.EIO.fail e
   | .ok st2 => do
     check "store: round-trips one record"
-      (match Scry.wfFind st2 "f_x" with
-        | .some x => Bool.and (String.eq (Scry.WfState.show x.state) "confirmed")
+      (match Scry.Workflow.wfFind st2 "f_x" with
+        | .some x => Bool.and (String.eq (Scry.Workflow.WfState.show x.state) "confirmed")
             (Nat.beq (List.length x.history) 2)
         | .none => .false);
     check "store: an unknown schema is refused"
-      (match Scry.wfStoreOfText "{\"schema\":\"other\",\"findings\":[]}" with
+      (match Scry.Workflow.wfStoreOfText "{\"schema\":\"other\",\"findings\":[]}" with
         | .error _ => .true
         | .ok _ => .false);
 
   -- CWE tiers (symbolic-execution note §11.5)
-  check "tier: command injection is T1" (String.eq (Scry.wfCweTier "command-injection") "T1");
-  check "tier: use-after-free is T2" (String.eq (Scry.wfCweTier "use-after-free") "T2");
-  check "tier: buffer overflow is T3" (String.eq (Scry.wfCweTier "buffer-overflow") "T3");
-  check "tier: gets is N/A" (String.eq (Scry.wfCweTier "gets-overflow") "N/A");
+  check "tier: command injection is T1" (String.eq (Scry.Workflow.wfCweTier "command-injection") "T1");
+  check "tier: use-after-free is T2" (String.eq (Scry.Workflow.wfCweTier "use-after-free") "T2");
+  check "tier: buffer overflow is T3" (String.eq (Scry.Workflow.wfCweTier "buffer-overflow") "T3");
+  check "tier: gets is N/A" (String.eq (Scry.Workflow.wfCweTier "gets-overflow") "N/A");
 
   -- witness slot: a future concolic witness is accepted only when it says L2/L3 and
   -- validated; the prototype does not produce one.

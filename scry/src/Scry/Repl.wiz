@@ -432,31 +432,31 @@ structure Scry.Repl.ReportUnit where
   source : String
   report : Scry.TaintCmd.TaintReport
 
-def Scry.Repl.findingRecordJson (rep : Scry.TaintCmd.TaintReport) (st : Scry.WfStore)
-    (now : Nat) (f : Scry.RuleFinding) (cert : Option Scry.Certify.Certificate) : Json × Scry.WfRecord :=
-  let id := Scry.wfId "c" f rep.file;
-  let key := Scry.wfSemanticKey "c" f rep.file;
-  let lineHash := Scry.wfLineHash "c" f "";
+def Scry.Repl.findingRecordJson (rep : Scry.TaintCmd.TaintReport) (st : Scry.Workflow.WfStore)
+    (now : Nat) (f : Scry.RuleFinding) (cert : Option Scry.Certify.Certificate) : Json × Scry.Workflow.WfRecord :=
+  let id := Scry.Workflow.wfId "c" f rep.file;
+  let key := Scry.Workflow.wfSemanticKey "c" f rep.file;
+  let lineHash := Scry.Workflow.wfLineHash "c" f "";
   let checked := Scry.TaintCmd.certVerified cert;
   let finding := Scry.TaintCmd.findingJson rep.origins f checked;
-  let old := Scry.wfFind st id;
+  let old := Scry.Workflow.wfFind st id;
   let firstSeen := match old with | .some r => r.firstSeen | .none => now;
   let history := match old with
     | .some r => r.history
-    | .none => [Scry.WfHistory.mk .new now "scry repl" "first seen by Scry.Repl.taint"];
-  let state := match old with | .some r => r.state | .none => (.new : Scry.WfState);
+    | .none => [Scry.Workflow.WfHistory.mk .new now "scry repl" "first seen by Scry.Repl.taint"];
+  let state := match old with | .some r => r.state | .none => (.new : Scry.Workflow.WfState);
   let artifacts := Scry.Repl.pjoin Scry.Repl.dir id;
-  (finding, Scry.WfRecord.mk id key lineHash state history rep.file .none .false finding
+  (finding, Scry.Workflow.WfRecord.mk id key lineHash state history rep.file .none .false finding
     artifacts .none .none .none .none .none firstSeen now)
 
-def Scry.Repl.recordOfPair (rep : Scry.TaintCmd.TaintReport) (st : Scry.WfStore) (now : Nat)
-    (pair : Scry.RuleFinding × Option Scry.Certify.Certificate) : Scry.WfRecord :=
+def Scry.Repl.recordOfPair (rep : Scry.TaintCmd.TaintReport) (st : Scry.Workflow.WfStore) (now : Nat)
+    (pair : Scry.RuleFinding × Option Scry.Certify.Certificate) : Scry.Workflow.WfRecord :=
   let r := Scry.Repl.findingRecordJson rep st now pair.1 pair.2;
   r.2
 
-def Scry.Repl.addRecords (rep : Scry.TaintCmd.TaintReport) (st : Scry.WfStore) (now : Nat)
-    (pairs : List (Scry.RuleFinding × Option Scry.Certify.Certificate)) : Scry.WfStore :=
-  List.foldr (fun pair st => Scry.wfUpsert st (Scry.Repl.recordOfPair rep st now pair)) st pairs
+def Scry.Repl.addRecords (rep : Scry.TaintCmd.TaintReport) (st : Scry.Workflow.WfStore) (now : Nat)
+    (pairs : List (Scry.RuleFinding × Option Scry.Certify.Certificate)) : Scry.Workflow.WfStore :=
+  List.foldr (fun pair st => Scry.Workflow.wfUpsert st (Scry.Repl.recordOfPair rep st now pair)) st pairs
 
 def Scry.Repl.analyzeUnit (rules : Option String) (u : Scry.Repl.Unit) :
     IO (Option Scry.TaintCmd.TaintReport) := do
@@ -504,8 +504,8 @@ def Scry.Repl.taintJson (ru : Scry.Repl.ReportUnit) : Json :=
         , ("boundary", Json.ofNat (List.length rep.boundaries))
         , ("memory", Json.ofNat (List.length rep.memory)) ]) ]
 
-partial def Scry.Repl.runTaintUnits (rules : Option String) (st : Scry.WfStore) (now : Nat) :
-    List Scry.Repl.Unit → IO (List Scry.Repl.ReportUnit × Scry.WfStore)
+partial def Scry.Repl.runTaintUnits (rules : Option String) (st : Scry.Workflow.WfStore) (now : Nat) :
+    List Scry.Repl.Unit → IO (List Scry.Repl.ReportUnit × Scry.Workflow.WfStore)
   | .nil => IO.pure (.nil, st)
   | .cons u rest => do
     rep ← Scry.Repl.analyzeUnit rules u;
@@ -531,7 +531,7 @@ def Scry.Repl.renderFindingLine (rep : Scry.TaintCmd.TaintReport) (f : Scry.Rule
 
 /-- Move one record's evidence to the store's `<dir>/<id>` layout and point the record at
 it. A missing old directory is fine: the body is written from the record either way. -/
-def Scry.Repl.migrateRecord (r : Scry.WfRecord) : IO Scry.WfRecord := do
+def Scry.Repl.migrateRecord (r : Scry.Workflow.WfRecord) : IO Scry.Workflow.WfRecord := do
   let want := Scry.Repl.pjoin Scry.Repl.dir r.id;
   match String.eq r.artifacts want with
   | .true => IO.pure r
@@ -544,7 +544,7 @@ def Scry.Repl.migrateRecord (r : Scry.WfRecord) : IO Scry.WfRecord := do
     | _, _ => IO.pure ();
     IO.pure { r with artifacts := want }
 
-partial def Scry.Repl.migrateRecords : List Scry.WfRecord → IO (List Scry.WfRecord)
+partial def Scry.Repl.migrateRecords : List Scry.Workflow.WfRecord → IO (List Scry.Workflow.WfRecord)
   | .nil => IO.pure .nil
   | .cons r rest => do
     r' ← Scry.Repl.migrateRecord r;
@@ -564,23 +564,23 @@ def Scry.Repl.migrateStore : IO Unit := do
     match haveOld with
     | .false => IO.pure ()
     | .true => do
-      st ← Scry.Repl.ioOr "findings" Scry.wfEmptyStore
+      st ← Scry.Repl.ioOr "findings" Scry.Workflow.wfEmptyStore
         (Scry.WorkflowCmd.wfLoadStore Scry.Repl.legacyFindingsPath);
       recs ← Scry.Repl.migrateRecords st.findings;
       Scry.Repl.ensureDir Scry.Repl.dir;
       Scry.Repl.ioOr "findings migrate" ()
-        (Scry.WorkflowCmd.wfSaveAll there (Scry.WorkflowCmd.WfLoaded.mk Scry.wfEmptyStore .none)
-          (Scry.WfStore.mk recs))
+        (Scry.WorkflowCmd.wfSaveAll there (Scry.WorkflowCmd.WfLoaded.mk Scry.Workflow.wfEmptyStore .none)
+          (Scry.Workflow.WfStore.mk recs))
 
-def Scry.Repl.saveStore (st : Scry.WfStore) : IO Unit := do
+def Scry.Repl.saveStore (st : Scry.Workflow.WfStore) : IO Unit := do
   Scry.Repl.ensureDir Scry.Repl.dir;
   Scry.Repl.migrateStore;
   Scry.Repl.ioOr "findings" ()
-    (Scry.WorkflowCmd.wfSaveAll Scry.Repl.findingsPath (Scry.WorkflowCmd.WfLoaded.mk Scry.wfEmptyStore .none) st)
+    (Scry.WorkflowCmd.wfSaveAll Scry.Repl.findingsPath (Scry.WorkflowCmd.WfLoaded.mk Scry.Workflow.wfEmptyStore .none) st)
 
-def Scry.Repl.findingsStore : IO Scry.WfStore := do
+def Scry.Repl.findingsStore : IO Scry.Workflow.WfStore := do
   Scry.Repl.migrateStore;
-  Scry.Repl.ioOr "findings" Scry.wfEmptyStore
+  Scry.Repl.ioOr "findings" Scry.Workflow.wfEmptyStore
     (Sys.EIO.bind (Scry.WorkflowCmd.wfLoadDb Scry.Repl.findingsPath) (fun l => Sys.EIO.pure l.store))
 
 /-- Run the taint pipeline Optic.over every loaded unit (from the cached CST, never re-parsing
@@ -675,12 +675,12 @@ structure Scry.Repl.Finding where
   location : Json
   path : List Scry.PathNode
 
-def Scry.Repl.recordLine (r : Scry.WfRecord) : String :=
-  r.id ++ "  " ++ Scry.WfState.show r.state ++ "  "
+def Scry.Repl.recordLine (r : Scry.Workflow.WfRecord) : String :=
+  r.id ++ "  " ++ Scry.Workflow.WfState.show r.state ++ "  "
   ++ Json.getStr r.finding "rule" ++ "  " ++ Json.getStr r.finding "callee"
   ++ "  " ++ r.source
 
-partial def Scry.Repl.printRecords : List Scry.WfRecord → IO Unit
+partial def Scry.Repl.printRecords : List Scry.Workflow.WfRecord → IO Unit
   | .nil => IO.pure ()
   | .cons r rest => do
     IO.println (Scry.Repl.recordLine r);
@@ -703,12 +703,12 @@ partial def Scry.Repl.findings : IO (List String) := do
     Scry.Repl.emit (String.intercalate "\n" (List.map Scry.Repl.recordLine recs))
       (Json.mkObj
         [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "findings")
-        , ("findings", Json.mkArr (List.map Scry.wfRecordJson recs)) ]);
+        , ("findings", Json.mkArr (List.map Scry.Workflow.wfRecordJson recs)) ]);
     IO.pure (List.map (fun r => r.id) recs)
 
 def Scry.Repl.show (id : String) : IO Unit := do
   st ← Scry.Repl.findingsStore;
-  match Scry.wfFind st id with
+  match Scry.Workflow.wfFind st id with
   | .none => IO.println ("show: no such finding: " ++ id)
   | .some r => do
     let human := Scry.Repl.recordLine r ++ "\n  key: " ++ r.key ++ "\n  lineHash: "
@@ -717,27 +717,27 @@ def Scry.Repl.show (id : String) : IO Unit := do
       ++ "\n  dynamic: " ++ (match r.dynamicRel with | .some s => s | .none => "(none)");
     Scry.Repl.emit human (Json.mkObj
       [("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "show"),
-       ("finding", Scry.wfRecordJson r)])
+       ("finding", Scry.Workflow.wfRecordJson r)])
 
 /-- Move a finding through the triage state machine and persist the store. -/
 def Scry.Repl.triage (id : String) (state : String) : IO Unit := do
   st ← Scry.Repl.findingsStore;
-  match Scry.wfFind st id with
+  match Scry.Workflow.wfFind st id with
   | .none => IO.println ("triage: no such finding: " ++ id)
-  | .some r => match Scry.WfState.parse state with
+  | .some r => match Scry.Workflow.WfState.parse state with
     | .none => IO.println ("triage: unknown state \"" ++ state ++ "\"")
     | .some to => do
       now ← IO.bind Sys.Clock.wall (fun d => IO.pure d.ns);
-      match Scry.wfTriage r to "scry repl" "" now with
+      match Scry.Workflow.wfTriage r to "scry repl" "" now with
       | .error e => IO.println ("triage: " ++ e)
       | .ok r' => do
-        Scry.Repl.saveStore (Scry.wfUpsert st r');
-        Scry.Repl.emit (r'.id ++ ": " ++ Scry.WfState.show r.state ++ " -> "
-          ++ Scry.WfState.show r'.state)
+        Scry.Repl.saveStore (Scry.Workflow.wfUpsert st r');
+        Scry.Repl.emit (r'.id ++ ": " ++ Scry.Workflow.WfState.show r.state ++ " -> "
+          ++ Scry.Workflow.WfState.show r'.state)
           (Json.mkObj [("schema", Json.mkStr "scry-repl/1"),
-            ("command", Json.mkStr "triage"), ("finding", Scry.wfRecordJson r')])
+            ("command", Json.mkStr "triage"), ("finding", Scry.Workflow.wfRecordJson r')])
 
-def Scry.Repl.withDynamic (now : Nat) (r : Scry.WfRecord) : Scry.WfRecord :=
+def Scry.Repl.withDynamic (now : Nat) (r : Scry.Workflow.WfRecord) : Scry.Workflow.WfRecord :=
   { r with dynamicRel := .some "dynamic.json", lastSeen := now }
 
 def Scry.Repl.emitRepro (id : String) (res : Scry.ReproResult) : IO Unit :=
@@ -751,7 +751,7 @@ def Scry.Repl.emitRepro (id : String) (res : Scry.ReproResult) : IO Unit :=
 /-- Build and run a reproducer for one finding, recording `dynamic.json` beside it. -/
 def Scry.Repl.repro (id : String) : IO Nat := do
   st ← Scry.Repl.findingsStore;
-  match Scry.wfFind st id with
+  match Scry.Workflow.wfFind st id with
   | .none => do IO.println ("repro: no such finding: " ++ id); IO.pure 1
   | .some r => do
     ok ← Sys.FS.exists r.source;
@@ -765,7 +765,7 @@ def Scry.Repl.repro (id : String) : IO Nat := do
           .false .false .false "exited" 127 0 .false Json.mkNull "" .nil)
           (Scry.reproRun cfg r.source r.artifacts "repro");
       now ← IO.bind Sys.Clock.wall (fun d => IO.pure d.ns);
-      Scry.Repl.saveStore (Scry.wfUpsert st (Scry.Repl.withDynamic now r));
+      Scry.Repl.saveStore (Scry.Workflow.wfUpsert st (Scry.Repl.withDynamic now r));
       Scry.Repl.emitRepro r.id res;
       IO.pure (match String.eq res.status "ran" with | .true => 0 | .false => 1)
 
@@ -779,7 +779,7 @@ def Scry.Repl.gitDiff (base source : String) : IO (List Scry.Diff.DiffFile) := d
     IO.pure .nil
   | .some o => IO.pure (Scry.Diff.parseDiff o.stdout)
 
-def Scry.Repl.findingLine (r : Scry.WfRecord) : Option Nat :=
+def Scry.Repl.findingLine (r : Scry.Workflow.WfRecord) : Option Nat :=
   match Json.getPath r.finding ["location", "startLine"] with
   | .some (.int _ n) => .some n
   | _ => .none
@@ -787,7 +787,7 @@ def Scry.Repl.findingLine (r : Scry.WfRecord) : Option Nat :=
 def Scry.Repl.inRanges (line : Nat) (rs : List (Nat × Nat)) : Bool :=
   Scry.Diff.diffLineInRanges line rs
 
-partial def Scry.Repl.filterRanges (rs : List (Nat × Nat)) : List Scry.WfRecord → List Scry.WfRecord
+partial def Scry.Repl.filterRanges (rs : List (Nat × Nat)) : List Scry.Workflow.WfRecord → List Scry.Workflow.WfRecord
   | .nil => .nil
   | .cons r rest => match Scry.Repl.findingLine r with
     | .some line => match Scry.Repl.inRanges line rs with
@@ -840,7 +840,7 @@ def Scry.Repl.diff (base : String) : IO Nat := do
           [Json.ofNat p.1, Json.ofNat p.2]) uniq))
       , ("shown", Json.ofNat (List.length shown))
       , ("suppressed", Json.ofNat suppressed)
-      , ("findings", Json.mkArr (List.map Scry.wfRecordJson shown)) ]);
+      , ("findings", Json.mkArr (List.map Scry.Workflow.wfRecordJson shown)) ]);
     IO.pure (List.length shown)
 
 -- ## Composable CST accessors (Joern's `u.methods`, `u.calls`)
@@ -998,8 +998,8 @@ def Scry.Repl.pathOfJson : List Json → List Scry.PathNode
       (match Json.get j "var" with | .some (.int _ n) => n | _ => 0)
       (Scry.Repl.pathKindOf (Json.getStr j "kind"))) (Scry.Repl.pathOfJson rest)
 
-def Scry.Repl.findingOfRecord (r : Scry.WfRecord) : Scry.Repl.Finding :=
-  Scry.Repl.Finding.mk r.id (Scry.WfState.show r.state)
+def Scry.Repl.findingOfRecord (r : Scry.Workflow.WfRecord) : Scry.Repl.Finding :=
+  Scry.Repl.Finding.mk r.id (Scry.Workflow.WfState.show r.state)
     (Json.getStr r.finding "rule") (Json.getStr r.finding "callee") r.source
     (match Json.get r.finding "location" with | .some l => l | .none => Json.mkNull)
     (Scry.Repl.pathOfJson (Json.getList r.finding "path"))

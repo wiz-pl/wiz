@@ -831,7 +831,7 @@ def Scry.Interproc.defReaching (r : Scry.RuleTaint.FuncResult) (u v : Nat) : Opt
 the return point. Returns `[]` when no return is tainted. -/
 def Scry.Interproc.returnChain (r : Scry.RuleTaint.FuncResult) : List Scry.PathNode :=
   let st := match r.state with
-    | .none => Scry.State.empty
+    | .none => Scry.Eval.State.empty
     | .some s => s;
   match List.find (fun p => Scry.RuleTaint.taintAtUse r.plan.info (Scry.RuleTaint.resultTaint r) p.1 p.2)
       r.plan.rets with
@@ -851,7 +851,7 @@ def Scry.Interproc.argPath (r : Scry.RuleTaint.FuncResult) (site : Scry.Interpro
   | .some v =>
     if Scry.RuleTaint.argTainted r site.node v then
       let st := match r.state with
-        | .none => Scry.State.empty
+        | .none => Scry.Eval.State.empty
         | .some s => s;
       match Scry.Interproc.defReaching r site.node v with
       | .none => .none
@@ -960,7 +960,7 @@ partial def Scry.Interproc.extendPathIdx (pr : Scry.Interproc.ProgramResult) (ix
                 | .none => path
                 | .some d =>
                   let pst := match producer.state with
-                    | .none => Scry.State.empty
+                    | .none => Scry.Eval.State.empty
                     | .some s2 => s2;
                   let chain := Scry.RuleTaint.chainToDef producer.fn.name producer.plan.seeds pst d m.var;
                   let chain := Scry.Interproc.extendPathIdx pr ix stack' k producer chain;

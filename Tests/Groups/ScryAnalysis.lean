@@ -7,8 +7,8 @@ import Tests.Harness
 The pure half of "a scry run is an ordinary Wiz file" (`wiz-notes/scry-as-wiz.md`):
 
 * `#ingest "dir" into "graph.quire"` is a command that expands to a checked
-  `Scry.IngestSpec` declaration; the scanner that finds declarations and their line;
-* `Scry.mergeFacts` (the frontend) and `Scry.viewOfFacts`, the small projection a claim
+  `Scry.AnalysisFile.IngestSpec` declaration; the scanner that finds declarations and their line;
+* `Scry.AnalysisFile.mergeFacts` (the frontend) and `Scry.AnalysisFile.viewOfFacts`, the small projection a claim
   reads;
 * the **revision manifest**: tree/git revision round-trip and the fresh/stale verdict
   (including a kind change and a dirty git tree);
@@ -55,7 +55,7 @@ def fixtures : String :=
   "    (rels : List Scry.Relation) : Scry.Facts :=\n" ++
   "  match Scry.Facts.finishFacts \"scry-facts\" 1 \"c\" files nodes edges rels with\n" ++
   "  | .ok f => f\n" ++
-  "  | .error _ => Scry.emptyGraph\n" ++
+  "  | .error _ => Scry.AnalysisFile.emptyGraph\n" ++
   "def alpha : Scry.Facts := store\n" ++
   "  [Scry.SourceFile.mk 0 \"alpha.c\" 40]\n" ++
   "  [nd 0 \"translation_unit\" \"\" .none 0 40,\n" ++
@@ -71,16 +71,16 @@ def fixtures : String :=
   "   nd 2 \"call_expression\" \"\" (.some 1) 4 14]\n" ++
   "  [eg 0 0 1 \"child\", eg 1 1 2 \"child\"]\n" ++
   "  [Scry.Relation.mk (Scry.relId 0) \"call\" 2 []]\n" ++
-  "def merged : Scry.Facts := match Scry.mergeFacts [alpha, beta] with\n" ++
-  "  | .ok f => f | .error _ => Scry.emptyGraph\n" ++
-  "def graphView : Scry.GraphView := Scry.viewOfFacts merged\n" ++
-  "def claim : Scry.ClaimResult := Scry.claimCalls graphView\n" ++
+  "def merged : Scry.Facts := match Scry.AnalysisFile.mergeFacts [alpha, beta] with\n" ++
+  "  | .ok f => f | .error _ => Scry.AnalysisFile.emptyGraph\n" ++
+  "def graphView : Scry.AnalysisFile.GraphView := Scry.AnalysisFile.viewOfFacts merged\n" ++
+  "def claim : Scry.AnalysisFile.ClaimResult := Scry.AnalysisFile.claimCalls graphView\n" ++
   "def errStore : Scry.Facts := store\n" ++
   "  [Scry.SourceFile.mk 0 \"bad.c\" 8]\n" ++
   "  [Scry.Node.mk (Scry.nodeId 0) \"ERROR\" \"\" .none (Scry.Span.mk 0 4) .false .true .false]\n" ++
   "  [] []\n" ++
-  "def rev : Scry.Revision := Scry.Revision.mk \"tree\" \"fnv1a64\" \"t_abc\" .false \"\"\n" ++
-  "def mf : Scry.Manifest := Scry.Manifest.mk \"scry-graph-manifest/1\" \"fixtures\"\n" ++
+  "def rev : Scry.AnalysisFile.Revision := Scry.AnalysisFile.Revision.mk \"tree\" \"fnv1a64\" \"t_abc\" .false \"\"\n" ++
+  "def mf : Scry.AnalysisFile.Manifest := Scry.AnalysisFile.Manifest.mk \"scry-graph-manifest/1\" \"fixtures\"\n" ++
   "  \"graph.quire\" 3 rev [] [] [] [] [] 9 5 8 graphView\n"
 
 def group : Group where
@@ -92,8 +92,8 @@ def group : Group where
       run := fun _ => evalTexts
         ("#ingest \"fixtures\" into \"graph.quire\"\n" ++
          "def src : String := \"import X\\n\\n#ingest \\\"fixtures\\\" into \\\"build/graph.quire\\\"\\n\"\n" ++
-         "#eval Nat.repr (List.length (Scry.ingestLines src))\n" ++
-         "#eval match Scry.ingestLines src with\n" ++
+         "#eval Nat.repr (List.length (Scry.AnalysisFile.ingestLines src))\n" ++
+         "#eval match Scry.AnalysisFile.ingestLines src with\n" ++
          "  | .cons l _ => Nat.add l.line (Nat.add (String.length l.spec.root) (String.length l.spec.dest))\n" ++
          "  | .nil => 0")
         ["\"1\"", "28"] },
@@ -115,36 +115,36 @@ def group : Group where
         "#eval match claim.findings with\n" ++
         "  | .cons x _ => Nat.beq x.node 7\n" ++
         "  | .nil => Bool.false\n" ++
-        "#eval String.eq (Scry.claimNoErrors (Scry.viewOfFacts errStore)).status \"refuted\"\n" ++
-        "#eval Nat.repr (List.length (Scry.claimNoErrors (Scry.viewOfFacts errStore)).findings)")
+        "#eval String.eq (Scry.AnalysisFile.claimNoErrors (Scry.AnalysisFile.viewOfFacts errStore)).status \"refuted\"\n" ++
+        "#eval Nat.repr (List.length (Scry.AnalysisFile.claimNoErrors (Scry.AnalysisFile.viewOfFacts errStore)).findings)")
         ["\"2\"", "\"9\"", "\"1\"", ".true", "\"2\"", "\"1\"", ".true", "\"1\"",
          ".true", ".true", ".true", "\"1\""] },
     { name := "the revision manifest round-trips and the verdict is fresh/stale",
       run := fun _ => evalTexts (fixtures ++
-        "#eval match Scry.manifestOfText (Scry.manifestText mf) with\n" ++
+        "#eval match Scry.AnalysisFile.manifestOfText (Scry.AnalysisFile.manifestText mf) with\n" ++
         "  | .ok m => Nat.beq m.gen 3\n" ++
         "  | .error _ => Bool.false\n" ++
-        "#eval match Scry.manifestOfText (Scry.manifestText mf) with\n" ++
+        "#eval match Scry.AnalysisFile.manifestOfText (Scry.AnalysisFile.manifestText mf) with\n" ++
         "  | .ok m => String.eq m.revision.value \"t_abc\"\n" ++
         "  | .error _ => Bool.false\n" ++
-        "#eval match Scry.revisionVerdict mf rev with | .fresh => 1 | _ => 0\n" ++
-        "#eval match Scry.revisionVerdict mf (Scry.Revision.mk \"tree\" \"fnv1a64\" \"t_other\" .false \"\") with | .stale _ _ _ => 1 | _ => 0\n" ++
-        "#eval match Scry.revisionVerdict mf (Scry.Revision.mk \"git\" \"git-sha1\" \"deadbeef\" .false \"\") with | .stale _ _ _ => 1 | _ => 0\n" ++
-        "#eval match Scry.revisionVerdict mf (Scry.Revision.mk \"tree\" \"fnv1a64\" \"t_abc\" .true \"d\") with | .stale _ _ _ => 1 | _ => 0\n" ++
-        "#eval Scry.renderRevision rev\n" ++
-        "#eval String.contains (Scry.renderRevisionVerdict (Scry.RevisionVerdict.stale rev (Scry.Revision.mk \"tree\" \"fnv1a64\" \"t_other\" .false \"\") \"changed\")) \"t_other\"")
+        "#eval match Scry.AnalysisFile.revisionVerdict mf rev with | .fresh => 1 | _ => 0\n" ++
+        "#eval match Scry.AnalysisFile.revisionVerdict mf (Scry.AnalysisFile.Revision.mk \"tree\" \"fnv1a64\" \"t_other\" .false \"\") with | .stale _ _ _ => 1 | _ => 0\n" ++
+        "#eval match Scry.AnalysisFile.revisionVerdict mf (Scry.AnalysisFile.Revision.mk \"git\" \"git-sha1\" \"deadbeef\" .false \"\") with | .stale _ _ _ => 1 | _ => 0\n" ++
+        "#eval match Scry.AnalysisFile.revisionVerdict mf (Scry.AnalysisFile.Revision.mk \"tree\" \"fnv1a64\" \"t_abc\" .true \"d\") with | .stale _ _ _ => 1 | _ => 0\n" ++
+        "#eval Scry.AnalysisFile.renderRevision rev\n" ++
+        "#eval String.contains (Scry.AnalysisFile.renderRevisionVerdict (Scry.AnalysisFile.RevisionVerdict.stale rev (Scry.AnalysisFile.Revision.mk \"tree\" \"fnv1a64\" \"t_other\" .false \"\") \"changed\")) \"t_other\"")
         [".true", ".true", "1", "1", "1", "1", "\"tree:fnv1a64:t_abc\"", ".true"] },
     { name := "diagnostics and the code action have the LSP shapes",
       run := fun _ => evalTexts
-        ("def d : Scry.IngestDiagnostic := Scry.IngestDiagnostic.mk \"error\" \"bad store\" \"a.wiz\" 3 0 12\n" ++
-         "#eval Scry.renderDiagnostic d\n" ++
-         "#eval match Json.getPath (Scry.diagJson d) [\"severity\"] with\n" ++
+        ("def d : Scry.AnalysisFile.IngestDiagnostic := Scry.AnalysisFile.IngestDiagnostic.mk \"error\" \"bad store\" \"a.wiz\" 3 0 12\n" ++
+         "#eval Scry.AnalysisFile.renderDiagnostic d\n" ++
+         "#eval match Json.getPath (Scry.AnalysisFile.diagJson d) [\"severity\"] with\n" ++
          "  | .some v => match Json.asNat v with | .some n => Nat.repr n | .none => \"x\"\n" ++
          "  | .none => \"x\"\n" ++
-         "#eval match Json.getPath (Scry.diagJson d) [\"range\", \"start\", \"line\"] with\n" ++
+         "#eval match Json.getPath (Scry.AnalysisFile.diagJson d) [\"range\", \"start\", \"line\"] with\n" ++
          "  | .some v => match Json.asNat v with | .some n => Nat.repr n | .none => \"x\"\n" ++
          "  | .none => \"x\"\n" ++
-         "def ca : Json := Scry.ingestCodeActionJson \"file:///a.wiz\" \"fixtures\" \"graph.quire\" 10 40\n" ++
+         "def ca : Json := Scry.AnalysisFile.ingestCodeActionJson \"file:///a.wiz\" \"fixtures\" \"graph.quire\" 10 40\n" ++
          "#eval Json.getStr ca \"kind\"\n" ++
          "#eval match Json.get ca \"command\" with\n" ++
          "  | .some c => Json.getStr c \"command\"\n" ++
@@ -153,7 +153,7 @@ def group : Group where
          "\"wiz.scry.ingest\""] },
     { name := "the widget payload is a wiz.widget/1 bundle with the scry extension",
       run := fun _ => evalTexts (fixtures ++
-        "def disp : String := Scry.analysisDisplay claim graphView\n" ++
+        "def disp : String := Scry.AnalysisFile.analysisDisplay claim graphView\n" ++
         "#eval String.startsWith disp \"WIZ_WIDGET:\"\n" ++
         "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => Json.getStr j \"schema\"\n" ++

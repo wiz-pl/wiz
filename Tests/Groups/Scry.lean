@@ -79,8 +79,8 @@ def monoCase : IO Unit := do
     "def prog : Scry.Program Nat := Scry.Program.mk ops [1] [0] [bump] [grow]\n" ++
     "def good : Scry.MonoDecl := Scry.MonoDecl.mk [.true] [.true]\n" ++
     "def bad : Scry.MonoDecl := Scry.MonoDecl.mk [.true] [.false]\n" ++
-    "def valAt (st : Scry.State Nat) : Nat := match Scry.Db.findLat st.db 0 [U64.ofNat 0] with | .some v => v | .none => 0\n" ++
-    "def db : Scry.State Nat := Scry.State.addLatFact Scry.State.empty ops 0 [U64.ofNat 0] 1\n";
+    "def valAt (st : Scry.Eval.State Nat) : Nat := match Scry.Db.findLat st.db 0 [U64.ofNat 0] with | .some v => v | .none => 0\n" ++
+    "def db : Scry.Eval.State Nat := Scry.Eval.State.addLatFact Scry.Eval.State.empty ops 0 [U64.ofNat 0] 1\n";
   -- A complete registration has no gap; the bad one names the undeclared transfer.
   Elab.okLibs (base ++
     "#eval (match Scry.Program.obligationError prog good with | .none => 1 | .some _ => 0)") ["1"];
@@ -88,22 +88,22 @@ def monoCase : IO Unit := do
     "#eval (match Scry.Program.obligationError prog bad with | .some e => if String.contains e \"not declared monotone\" then 1 else 0 | .none => 0)") ["1"];
   -- The checked evaluator refuses the gapped registration ...
   Elab.okLibs (base ++
-    "#eval (match Scry.evalBudget prog (.some bad) .none db with | .none => 1 | .some _ => 0)") ["1"];
+    "#eval (match Scry.Eval.evalBudget prog (.some bad) .none db with | .none => 1 | .some _ => 0)") ["1"];
   -- ... and a two-round budget stops after exactly two rounds, incomplete.
   Elab.okLibs (base ++
-    "#eval (match Scry.evalBudget prog (.some good) (.some 2) db with | .none => 0 | .some o => match o.termination with | .rounds l r => if Nat.beq l 2 then (if Nat.beq r 2 then (if Scry.EvalOutcome.complete o then 0 else 1) else 2) else 3 | .fixpoint => 4)") ["1"];
+    "#eval (match Scry.Eval.evalBudget prog (.some good) (.some 2) db with | .none => 0 | .some o => match o.termination with | .rounds l r => if Nat.beq l 2 then (if Nat.beq r 2 then (if Scry.Eval.EvalOutcome.complete o then 0 else 1) else 2) else 3 | .fixpoint => 4)") ["1"];
   -- With enough rounds the fixpoint is reached, the value is 5, and the result is
   -- certified (complete + registered).
   Elab.okLibs (base ++
-    "#eval (match Scry.evalBudget prog (.some good) (.some 10) db with | .none => 0 | .some o => match o.termination with | .fixpoint => (match Scry.Db.findLat o.state.db 0 [U64.ofNat 0] with | .some v => if Nat.beq v 5 then (if Scry.EvalOutcome.certified o then 1 else 2) else 3 | .none => 4) | .rounds _ _ => 5)") ["1"];
+    "#eval (match Scry.Eval.evalBudget prog (.some good) (.some 10) db with | .none => 0 | .some o => match o.termination with | .fixpoint => (match Scry.Db.findLat o.state.db 0 [U64.ofNat 0] with | .some v => if Nat.beq v 5 then (if Scry.Eval.EvalOutcome.certified o then 1 else 2) else 3 | .none => 4) | .rounds _ _ => 5)") ["1"];
   -- Without a declaration the run is allowed but its outcome says the obligation is
   -- not covered.
   Elab.okLibs (base ++
-    "#eval (match Scry.evalBudget prog .none (.some 20) db with | .some o => if o.monoChecked then 0 else 1 | .none => 0)") ["1"];
+    "#eval (match Scry.Eval.evalBudget prog .none (.some 20) db with | .some o => if o.monoChecked then 0 else 1 | .none => 0)") ["1"];
   -- The bounded loop is faithful: an unbounded `eval` and `evalBudget` with generous
   -- rounds reach the same value.
   Elab.okLibs (base ++
-    "#eval (match Scry.eval prog db with | .some a => (match Scry.evalBudget prog (.some good) (.some 20) db with | .some o => if Nat.beq (valAt a) (valAt o.state) then 1 else 0 | .none => 0) | .none => 0)") ["1"];
+    "#eval (match Scry.Eval.eval prog db with | .some a => (match Scry.Eval.evalBudget prog (.some good) (.some 20) db with | .some o => if Nat.beq (valAt a) (valAt o.state) then 1 else 0 | .none => 0) | .none => 0)") ["1"];
   -- A map nested under a registered map is checked recursively: one undeclared inner
   -- transfer is still a gap.
   Elab.okLibs (base ++

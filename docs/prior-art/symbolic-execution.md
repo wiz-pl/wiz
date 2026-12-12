@@ -37,7 +37,7 @@ What Scry has today, and what each layer means for symbolic execution (SE):
 | abstract interpretation | `lib/Scry/AiDomain.wiz` (intervals, constants, nullness, a reduced product), `lib/Scry/AiFixpoint.wiz` (widening worklist, `narrowOnce`, the post-fixpoint checker `check`) | over-approximate; SE is the dual, under-approximate tool |
 | e-graph | `lib/Scry/Egraph.wiz`: union-find, congruence closure by rebuilding, saturation with fuel, extraction | a normaliser, not a reachability engine |
 | solvers in Wiz | `smt`, `sat_decide`, `bv_decide`, `sat_decide_native` ([stage 28](../stages/28-solvers.md)) | the kernel already distinguishes a trusted answer from a checked one |
-| evidence | `lib/Scry/Workflow.wiz`: an authority ladder `Scry.WfAuthority` (L0 to L5) and evidence kinds; `scry dynamic` sanitizer runs; a reserved concolic-witness slot | SE's product slots into an existing vocabulary |
+| evidence | `lib/Scry/Workflow.wiz`: an authority ladder `Scry.Workflow.WfAuthority` (L0 to L5) and evidence kinds; `scry dynamic` sanitizer runs; a reserved concolic-witness slot | SE's product slots into an existing vocabulary |
 
 Scry has no path-condition builder or solver integration of its own today. The `findings` workflow accepts an
 externally produced model file (`--smt-model`, `Scry.wfSmtJson`) only when it is labelled `status: sat`,
@@ -543,7 +543,7 @@ path is feasible, and a model does not imply the C program is wrong. Taint carri
 assumption, abstract interpretation a checked post-fixpoint, SE a model and a trace, `unsat` an LRAT or Farkas proof,
 an e-graph an extraction, and a sanitizer only an observation. Scry's `findings` workflow keeps these apart: static
 analysis, certificates, SMT models, dynamic observations and concolic witnesses are separate evidence kinds
-(`Scry.WfEvidenceKind`), never merged.
+(`Scry.Workflow.WfEvidenceKind`), never merged.
 
 ---
 
@@ -620,7 +620,7 @@ is not a proved Wil lemma; a sanitizer report as a proof.
 | L4 | `unsat` plus an LRAT or Farkas proof checked in Wiz | the kernel | a closed goal or pruning step |
 | L5 | L4 plus a checked encoding and lowering and an environment model | kernel and proof | absence for a bounded program |
 
-This ladder is implemented as `Scry.WfAuthority` in `lib/Scry/Workflow.wiz`. Scry's `findings` workflow assigns L1
+This ladder is implemented as `Scry.Workflow.WfAuthority` in `lib/Scry/Workflow.wiz`. Scry's `findings` workflow assigns L1
 to static results and recorded dynamic runs, L2 to a checked derivation and to a model labelled validated, and accepts
 a supplied concolic witness only at L2 or L3 (`Scry.wfPrepareWitness`); it never uses L4 or L5, since an absent
 finding is not an absence certificate. The trusted `smt` tactic is L1 plus an axiom: its authority is the solver's
@@ -649,7 +649,7 @@ Everything in this section is a proposal unless it names existing code.
 | Datalog, taint and certificates (`Scry.RuleTaint`, `Scry.Interproc`, `Scry.Certify`) | rule-pack taint with checked derivations, boolean interprocedural summaries, points-to | candidate source-to-sink paths |
 | abstract interpretation (`lib/Scry/AiFixpoint.wiz`) | intervals, constants, nullness; post-fixpoint checker `check` | candidate alarms; not a path oracle |
 | SARIF (`lib/Scry/Sarif.wiz`) | one writer; the path as `relatedLocations` | witness rendering |
-| evidence workflow (`lib/Scry/Workflow.wiz`, `scry/src/Scry/WorkflowCmd.wiz`) | authority ladder, evidence kinds, CWE tiers (`Scry.wfCweTier`), a witness slot that accepts a `scry-workflow-witness/1` document at L2/L3 | where a witness is stored and reported |
+| evidence workflow (`lib/Scry/Workflow.wiz`, `scry/src/Scry/WorkflowCmd.wiz`) | authority ladder, evidence kinds, CWE tiers (`Scry.Workflow.wfCweTier`), a witness slot that accepts a `scry-workflow-witness/1` document at L2/L3 | where a witness is stored and reported |
 | dynamic evidence (`scry/src/Scry/Dynamic.wiz`) | ASan/UBSan runs, a sanitizer corpus by CWE tier, a `--witness` data contract (`Scry.DynWitness`: input, validation label, path condition, model, assumptions, solver, budget) that is recorded, never applied | C-level replay of a witness |
 | budgets (`scry/src/Scry/Budget.wiz`) | `--timeout`, `--max-nodes`, `--max-rounds`; a truncated run emits `scry/budget/*` notes | the reporting convention for SE budgets |
 
@@ -756,7 +756,7 @@ timeout is a boundary, not a prune.
 ### 11.5 CWE targets
 
 The first slice should target CWEs where a **concrete witness** is meaningful and the path condition is simple. The
-tiers below are already encoded in `Scry.wfCweTier` and used by the dynamic corpus (`scry/bench/dynamic/`).
+tiers below are already encoded in `Scry.Workflow.wfCweTier` and used by the dynamic corpus (`scry/bench/dynamic/`).
 
 | CWE | example | current static evidence | what SE adds | prerequisites | tier |
 |---|---|---|---|---|---|

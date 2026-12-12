@@ -14,9 +14,9 @@ def prog : Scry.Program Nat := Scry.Program.mk ops [2, 1] [] [] []
 def plan : Scry.Plan Nat :=
   Scry.Plan.mk prog [Scry.EqCol.mk 0 0 0, Scry.EqCol.mk 0 1 0, Scry.EqCol.mk 1 0 0] [0]
 
-def db : Scry.State Nat :=
-  let st := Scry.State.addTuple (Scry.State.addTuple Scry.State.empty 0 [u 1, u 2]) 0 [u 2, u 3];
-  Scry.State.addTuple (Scry.State.addTuple st 1 [u 2]) 1 [u 3]
+def db : Scry.Eval.State Nat :=
+  let st := Scry.Eval.State.addTuple (Scry.Eval.State.addTuple Scry.Eval.State.empty 0 [u 1, u 2]) 0 [u 2, u 3];
+  Scry.Eval.State.addTuple (Scry.Eval.State.addTuple st 1 [u 2]) 1 [u 3]
 
 def main : Nat :=
   let r := Scry.Plan.canonicalise plan (Scry.Plan.sorts plan) db;

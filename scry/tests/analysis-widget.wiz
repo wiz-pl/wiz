@@ -30,7 +30,7 @@ def store (files : List Scry.SourceFile) (nodes : List Scry.Node) (edges : List 
     (rels : List Scry.Relation) : Scry.Facts :=
   match Scry.Facts.finishFacts "scry-facts" 1 "c" files nodes edges rels with
   | .ok f => f
-  | .error _ => Scry.emptyGraph
+  | .error _ => Scry.AnalysisFile.emptyGraph
 
 def alpha : Scry.Facts := store
   [Scry.SourceFile.mk 0 "alpha.c" 40]
@@ -49,14 +49,14 @@ def beta : Scry.Facts := store
   [eg 0 0 1 "child", eg 1 1 2 "child"]
   [Scry.Relation.mk (Scry.relId 0) "call" 2 []]
 
-def merged : Scry.Facts := match Scry.mergeFacts [alpha, beta] with
+def merged : Scry.Facts := match Scry.AnalysisFile.mergeFacts [alpha, beta] with
   | .ok f => f
-  | .error _ => Scry.emptyGraph
+  | .error _ => Scry.AnalysisFile.emptyGraph
 
 def run : Sys.EIO Unit := do
-  let graphView := Scry.viewOfFacts merged;
-  let claim := Scry.claimCalls graphView;
-  let got := Scry.analysisBundle claim graphView;
+  let graphView := Scry.AnalysisFile.viewOfFacts merged;
+  let claim := Scry.AnalysisFile.claimCalls graphView;
+  let got := Scry.AnalysisFile.analysisBundle claim graphView;
   text ← Sys.FS.readFile "../web/fixtures/scry-analysis-widget.json";
   match Json.parse text with
   | .error e => check (String.append "analysis widget: the fixture parses: " e) .false

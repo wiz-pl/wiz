@@ -616,7 +616,7 @@ its class dictionaries, so by the kernel's predicative Π rule — `(x : A) → 
 universe rather than lowering it. A `Type 0` container of such optics is therefore
 impossible, while the store lens `Lens S A = S → Store A S` is `Type` and stays that way.
 If a `Type 0` optic is ever needed as data, the fix is a record of `get`/`over`
-(`RecLens : Type → Type → Type`), as in `Scry.Lens` (`scry/src/Scry/Optics.wiz:89-93`), not a
+(`RecLens : Type → Type → Type`), as in `Scry.Optics.Lens` (`scry/src/Scry/Optics.wiz:89-93`), not a
 universe change.
 
 ### Profunctor optics (default) and the store encoding

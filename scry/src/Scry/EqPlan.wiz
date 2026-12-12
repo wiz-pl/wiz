@@ -122,13 +122,13 @@ def Scry.eqPairRow (args : List U64) (pr : Scry.EqPair) : List U64 :=
     (List.cons (WordArray.List.getD args pr.b (U64.ofNat 0)) .nil)
 
 def Scry.Plan.rowsForSort {L : Type} (p : Scry.Plan L) (s : Nat)
-    (facts : List (Scry.PFact L)) : List (List U64) :=
+    (facts : List (Scry.Eval.PFact L)) : List (List U64) :=
   List.foldr (fun f acc =>
     List.append (List.map (Scry.eqPairRow f.args)
       (List.filter (fun pr => Nat.beq pr.sort s) (Scry.Plan.pairsFor p f.rel))) acc)
     .nil facts
 
-def Scry.planMergeGo {L : Type} (p : Scry.Plan L) (facts : List (Scry.PFact L)) :
+def Scry.planMergeGo {L : Type} (p : Scry.Plan L) (facts : List (Scry.Eval.PFact L)) :
     List (Nat × Scry.Egraph.EGraph) → Scry.EqSorts × Bool
   | .nil => (Scry.EqSorts.mk .nil, .false)
   | .cons e rest =>
@@ -140,7 +140,7 @@ def Scry.planMergeGo {L : Type} (p : Scry.Plan L) (facts : List (Scry.PFact L)) 
 /-- Wire the rows of every equality relation into its sort's e-graph: one
 `mergeFacts` (all unions, one rebuild) per sort. -/
 def Scry.Plan.mergeTuples {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (facts : List (Scry.PFact L)) : Scry.EqSorts × Bool :=
+    (facts : List (Scry.Eval.PFact L)) : Scry.EqSorts × Bool :=
   Scry.planMergeGo p facts sorts.graphs
 
 -- ## Canonicalisation
@@ -237,20 +237,20 @@ def Scry.Plan.canonDb {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
 
 /-- Every tuple fact currently in the database (as a `PFact`). -/
 def Scry.Plan.dbFacts {L : Type} (p : Scry.Plan L) (db : Scry.Db L) :
-    List (Scry.PFact L) :=
+    List (Scry.Eval.PFact L) :=
   List.foldr (fun e acc =>
-    List.append (List.map (fun row => Scry.PFact.mk e.1 row .none) e.2.toList) acc)
+    List.append (List.map (fun row => Scry.Eval.PFact.mk e.1 row .none) e.2.toList) acc)
     .nil db.tuples
 
 /-- The canonicalise step as a public operation: merge every equality row already in the
 database into its sort's graph, then rewrite the database. Returns the state, the graphs
 and whether anything changed. -/
 def Scry.Plan.canonicalise {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (st : Scry.State L) : Scry.State L × Scry.EqSorts × Bool :=
+    (st : Scry.Eval.State L) : Scry.Eval.State L × Scry.EqSorts × Bool :=
   let facts := Scry.Plan.dbFacts p st.db;
   let m := Scry.Plan.mergeTuples p sorts facts;
   let c := Scry.Plan.canonDb p m.1 st.db;
-  (Scry.State.mk c.db st.steps st.next st.stepIdx, m.1, Bool.or m.2 c.changed)
+  (Scry.Eval.State.mk c.db st.steps st.next st.stepIdx, m.1, Bool.or m.2 c.changed)
 
 -- ## The plan interpreter
 
@@ -259,19 +259,19 @@ whole stratum each time (so a rule sees every canonical fact), merges newly deri
 equality rows, rewrites the database, and stops when a whole round changes nothing or
 the fuel runs out. -/
 partial def Scry.Plan.canonLoop {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (strat : List Nat) (s : Nat) (st : Scry.State L) (fuel : Nat) :
-    Scry.State L × Scry.EqSorts :=
+    (strat : List Nat) (s : Nat) (st : Scry.Eval.State L) (fuel : Nat) :
+    Scry.Eval.State L × Scry.EqSorts :=
   match fuel with
   | .zero => (st, sorts)
   | .succ k =>
-    let d := Scry.initialDelta st strat s;
+    let d := Scry.Eval.initialDelta st strat s;
     let m := Scry.Plan.mergeTuples p sorts d.tuples;
     let c := Scry.Plan.canonDb p m.1 st.db;
-    let st1 := Scry.State.mk c.db st.steps st.next st.stepIdx;
-    let r := Scry.evalRound p.prog strat s d p.prog.rules 0 (Scry.Round.empty st1);
+    let st1 := Scry.Eval.State.mk c.db st.steps st.next st.stepIdx;
+    let r := Scry.Eval.evalRound p.prog strat s d p.prog.rules 0 (Scry.Eval.Round.empty st1);
     let m2 := Scry.Plan.mergeTuples p m.1 r.newTuples;
     let c2 := Scry.Plan.canonDb p m2.1 r.st.db;
-    let st2 := Scry.State.mk c2.db r.st.steps r.st.next r.st.stepIdx;
+    let st2 := Scry.Eval.State.mk c2.db r.st.steps r.st.next r.st.stepIdx;
     let changed := Bool.or m.2 (Bool.or c.changed
       (Bool.or m2.2 (Bool.or c2.changed (Bool.not (List.isEmpty r.newTuples)))));
     if changed then Scry.Plan.canonLoop p m2.1 strat s st2 k else (st2, m2.1)
@@ -279,18 +279,18 @@ partial def Scry.Plan.canonLoop {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSor
 /-- One stratum: merge and canonicalise the incoming facts, run the non-recursive rules,
 then the canonicalising delta loop. `fuel` bounds the loop's rounds. -/
 def Scry.Plan.evalStratum {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (strat : List Nat) (s : Nat) (st : Scry.State L) (fuel : Nat) :
-    Scry.State L × Scry.EqSorts :=
-  let d0 := Scry.initialDelta st strat s;
+    (strat : List Nat) (s : Nat) (st : Scry.Eval.State L) (fuel : Nat) :
+    Scry.Eval.State L × Scry.EqSorts :=
+  let d0 := Scry.Eval.initialDelta st strat s;
   let m0 := Scry.Plan.mergeTuples p sorts d0.tuples;
   let c0 := Scry.Plan.canonDb p m0.1 st.db;
-  let st0 := Scry.State.mk c0.db st.steps st.next st.stepIdx;
-  let st1 := Scry.evalNonRecursive p.prog strat s p.prog.rules 0 st0;
+  let st0 := Scry.Eval.State.mk c0.db st.steps st.next st.stepIdx;
+  let st1 := Scry.Eval.evalNonRecursive p.prog strat s p.prog.rules 0 st0;
   Scry.Plan.canonLoop p m0.1 strat s st1 fuel
 
 partial def Scry.Plan.evalFrom {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (strat : List Nat) (s : Nat) (max : Nat) (st : Scry.State L) (fuel : Nat) :
-    Scry.State L × Scry.EqSorts :=
+    (strat : List Nat) (s : Nat) (max : Nat) (st : Scry.Eval.State L) (fuel : Nat) :
+    Scry.Eval.State L × Scry.EqSorts :=
   if Nat.lt max s then (st, sorts)
   else
     let r := Scry.Plan.evalStratum p sorts strat s st fuel;
@@ -327,8 +327,8 @@ def Scry.Plan.check {L : Type} (p : Scry.Plan L) : Option (List Nat) :=
 
 /-- Evaluate the plan: `Plan.check`, then strata in order with a canonicalise step
 between rounds. `fuel` bounds each stratum's canonicalising loop. -/
-def Scry.Plan.eval {L : Type} (p : Scry.Plan L) (st : Scry.State L) (fuel : Nat) :
-    Option (Scry.State L × Scry.EqSorts) :=
+def Scry.Plan.eval {L : Type} (p : Scry.Plan L) (st : Scry.Eval.State L) (fuel : Nat) :
+    Option (Scry.Eval.State L × Scry.EqSorts) :=
   match p.check with
   | .none => .none
   | .some strat =>
@@ -344,11 +344,11 @@ per e-class after a rebuild. -/
 structure Scry.PlanRewrite (L : Type) where
   sort : Nat
   rule : Scry.Egraph.Rewrite
-  holds : Scry.Egraph.Bindings → Scry.State L → Scry.EqSorts → Bool
+  holds : Scry.Egraph.Bindings → Scry.Eval.State L → Scry.EqSorts → Bool
 
 /-- One guarded rewrite on one graph: match, keep the matches the guard accepts, union
 each right-hand side, rebuild (congruence closure) when anything happened. -/
-def Scry.Plan.applyRewrite {L : Type} (st : Scry.State L) (sorts : Scry.EqSorts)
+def Scry.Plan.applyRewrite {L : Type} (st : Scry.Eval.State L) (sorts : Scry.EqSorts)
     (rw : Scry.PlanRewrite L) (g : Scry.Egraph.EGraph) : Scry.Egraph.EGraph × Bool :=
   let m := Scry.Egraph.EGraph.matches g rw.rule.lhs;
   let a := Scry.Egraph.EGraph.applyMatchesGuarded 0 rw.rule
@@ -356,7 +356,7 @@ def Scry.Plan.applyRewrite {L : Type} (st : Scry.State L) (sorts : Scry.EqSorts)
   if a.2 then (Scry.Egraph.EGraph.rebuild a.1, .true) else (a.1, .false)
 
 /-- Run every rewrite for sort `s`, newest graph threaded through the guards. -/
-def Scry.Plan.applyRewritesFor {L : Type} (st : Scry.State L) (sorts : Scry.EqSorts)
+def Scry.Plan.applyRewritesFor {L : Type} (st : Scry.Eval.State L) (sorts : Scry.EqSorts)
     (s : Nat) (rewrites : List (Scry.PlanRewrite L)) (g : Scry.Egraph.EGraph) (ch : Bool) :
     Scry.Egraph.EGraph × Bool :=
   match rewrites with
@@ -367,7 +367,7 @@ def Scry.Plan.applyRewritesFor {L : Type} (st : Scry.State L) (sorts : Scry.EqSo
       Scry.Plan.applyRewritesFor st sorts s rest a.1 (Bool.or a.2 ch)
     else Scry.Plan.applyRewritesFor st sorts s rest g ch
 
-def Scry.Plan.applyRewritesGo {L : Type} (st : Scry.State L) (sorts : Scry.EqSorts)
+def Scry.Plan.applyRewritesGo {L : Type} (st : Scry.Eval.State L) (sorts : Scry.EqSorts)
     (rewrites : List (Scry.PlanRewrite L)) :
     List (Nat × Scry.Egraph.EGraph) → Scry.EqSorts × Bool
   | .nil => (Scry.EqSorts.mk .nil, .false)
@@ -377,7 +377,7 @@ def Scry.Plan.applyRewritesGo {L : Type} (st : Scry.State L) (sorts : Scry.EqSor
     (Scry.EqSorts.mk (.cons (e.1, a.1) r.1.graphs), Bool.or a.2 r.2)
 
 /-- The rewrite step between canonicalise passes: apply every rewrite to every sort. -/
-def Scry.Plan.applyRewrites {L : Type} (st : Scry.State L) (sorts : Scry.EqSorts)
+def Scry.Plan.applyRewrites {L : Type} (st : Scry.Eval.State L) (sorts : Scry.EqSorts)
     (rewrites : List (Scry.PlanRewrite L)) : Scry.EqSorts × Bool :=
   Scry.Plan.applyRewritesGo st sorts rewrites sorts.graphs
 
@@ -387,22 +387,22 @@ the Datalog round, canonicalisation joins them onto the class representatives, t
 guarded rewrites read them and add equalities, and the next round starts from the
 canonical database (so Δ is recomputed after the rebuild). -/
 partial def Scry.Plan.canonLoopAn {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (strat : List Nat) (s : Nat) (st : Scry.State L) (fuel : Nat)
-    (rewrites : List (Scry.PlanRewrite L)) : Scry.State L × Scry.EqSorts :=
+    (strat : List Nat) (s : Nat) (st : Scry.Eval.State L) (fuel : Nat)
+    (rewrites : List (Scry.PlanRewrite L)) : Scry.Eval.State L × Scry.EqSorts :=
   match fuel with
   | .zero => (st, sorts)
   | .succ k =>
-    let d := Scry.initialDelta st strat s;
+    let d := Scry.Eval.initialDelta st strat s;
     let m := Scry.Plan.mergeTuples p sorts d.tuples;
     let c := Scry.Plan.canonDb p m.1 st.db;
-    let st0 := Scry.State.mk c.db st.steps st.next st.stepIdx;
-    let r := Scry.evalRound p.prog strat s d p.prog.rules 0 (Scry.Round.empty st0);
+    let st0 := Scry.Eval.State.mk c.db st.steps st.next st.stepIdx;
+    let r := Scry.Eval.evalRound p.prog strat s d p.prog.rules 0 (Scry.Eval.Round.empty st0);
     let m2 := Scry.Plan.mergeTuples p m.1 r.newTuples;
     let c2 := Scry.Plan.canonDb p m2.1 r.st.db;
-    let st1 := Scry.State.mk c2.db r.st.steps r.st.next r.st.stepIdx;
+    let st1 := Scry.Eval.State.mk c2.db r.st.steps r.st.next r.st.stepIdx;
     let rw := Scry.Plan.applyRewrites st1 m2.1 rewrites;
     let c3 := Scry.Plan.canonDb p rw.1 st1.db;
-    let st2 := Scry.State.mk c3.db st1.steps st1.next st1.stepIdx;
+    let st2 := Scry.Eval.State.mk c3.db st1.steps st1.next st1.stepIdx;
     let changed := Bool.or m.2 (Bool.or c.changed (Bool.or m2.2 (Bool.or c2.changed
       (Bool.or rw.2 (Bool.or c3.changed (Bool.not (List.isEmpty r.newTuples)))))));
     if changed then Scry.Plan.canonLoopAn p rw.1 strat s st2 k rewrites
@@ -411,18 +411,18 @@ partial def Scry.Plan.canonLoopAn {L : Type} (p : Scry.Plan L) (sorts : Scry.EqS
 /-- One stratum of the join: merge and canonicalise the incoming facts, run the
 non-recursive rules, then the canonicalise-and-rewrite loop. -/
 def Scry.Plan.evalAnStratum {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (strat : List Nat) (s : Nat) (st : Scry.State L) (fuel : Nat)
-    (rewrites : List (Scry.PlanRewrite L)) : Scry.State L × Scry.EqSorts :=
-  let d0 := Scry.initialDelta st strat s;
+    (strat : List Nat) (s : Nat) (st : Scry.Eval.State L) (fuel : Nat)
+    (rewrites : List (Scry.PlanRewrite L)) : Scry.Eval.State L × Scry.EqSorts :=
+  let d0 := Scry.Eval.initialDelta st strat s;
   let m0 := Scry.Plan.mergeTuples p sorts d0.tuples;
   let c0 := Scry.Plan.canonDb p m0.1 st.db;
-  let st0 := Scry.State.mk c0.db st.steps st.next st.stepIdx;
-  let st1 := Scry.evalNonRecursive p.prog strat s p.prog.rules 0 st0;
+  let st0 := Scry.Eval.State.mk c0.db st.steps st.next st.stepIdx;
+  let st1 := Scry.Eval.evalNonRecursive p.prog strat s p.prog.rules 0 st0;
   Scry.Plan.canonLoopAn p m0.1 strat s st1 fuel rewrites
 
 partial def Scry.Plan.evalAnFrom {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (strat : List Nat) (s : Nat) (max : Nat) (st : Scry.State L) (fuel : Nat)
-    (rewrites : List (Scry.PlanRewrite L)) : Scry.State L × Scry.EqSorts :=
+    (strat : List Nat) (s : Nat) (max : Nat) (st : Scry.Eval.State L) (fuel : Nat)
+    (rewrites : List (Scry.PlanRewrite L)) : Scry.Eval.State L × Scry.EqSorts :=
   if Nat.lt max s then (st, sorts)
   else
     let r := Scry.Plan.evalAnStratum p sorts strat s st fuel rewrites;
@@ -432,8 +432,8 @@ partial def Scry.Plan.evalAnFrom {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSo
 sort state (it may already contain interned e-nodes, as a term graph does); `fuel`
 bounds each stratum's loop. -/
 def Scry.Plan.evalAn {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (st : Scry.State L) (fuel : Nat) (rewrites : List (Scry.PlanRewrite L)) :
-    Option (Scry.State L × Scry.EqSorts) :=
+    (st : Scry.Eval.State L) (fuel : Nat) (rewrites : List (Scry.PlanRewrite L)) :
+    Option (Scry.Eval.State L × Scry.EqSorts) :=
   match p.check with
   | .none => .none
   | .some strat =>

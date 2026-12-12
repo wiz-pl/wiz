@@ -225,19 +225,19 @@ def Scry.Taint.taintProgram : Scry.Program Nat :=
 
 def Scry.Taint.u (n : Nat) : U64 := U64.ofNat n
 
-def Scry.Taint.addPairFacts (rel : Nat) (pairs : List (Nat × Nat)) (st : Scry.State Nat) :
-    Scry.State Nat :=
-  List.foldr (fun p acc => Scry.State.addTuple acc rel [Scry.Taint.u p.1, Scry.Taint.u p.2]) st pairs
+def Scry.Taint.addPairFacts (rel : Nat) (pairs : List (Nat × Nat)) (st : Scry.Eval.State Nat) :
+    Scry.Eval.State Nat :=
+  List.foldr (fun p acc => Scry.Eval.State.addTuple acc rel [Scry.Taint.u p.1, Scry.Taint.u p.2]) st pairs
 
-def Scry.Taint.addNodeFacts (rel : Nat) (ns : List Nat) (st : Scry.State Nat) : Scry.State Nat :=
-  List.foldr (fun n acc => Scry.State.addTuple acc rel [Scry.Taint.u n]) st ns
+def Scry.Taint.addNodeFacts (rel : Nat) (ns : List Nat) (st : Scry.Eval.State Nat) : Scry.Eval.State Nat :=
+  List.foldr (fun n acc => Scry.Eval.State.addTuple acc rel [Scry.Taint.u n]) st ns
 
-def Scry.Taint.taintInput (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) : Scry.State Nat :=
+def Scry.Taint.taintInput (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) : Scry.Eval.State Nat :=
   let flows := List.map (fun d => (d.from, d.to)) info.deps;
   let srcs := Scry.Taint.srcNodes info spec;
   let sans := Scry.Taint.sanNodes info spec;
   let sinks := List.map (fun f => (f.node, f.arg)) (Scry.Taint.sinkFacts info spec);
-  let st0 := Scry.State.empty;
+  let st0 := Scry.Eval.State.empty;
   let st1 := Scry.Taint.addPairFacts 0 flows st0;
   let st2 := Scry.Taint.addNodeFacts 1 srcs st1;
   let st3 := Scry.Taint.addPairFacts 2 sinks st2;
@@ -256,19 +256,19 @@ def Scry.Taint.rowNat (row : List U64) (i : Nat) : Nat :=
 
 def Scry.Taint.singleNat (x : Nat) : List Nat := .cons x .nil
 
-def Scry.Taint.factNode {L : Type} (s : Scry.ProofStep L) : Nat := Scry.Taint.rowNat s.fact.args 0
+def Scry.Taint.factNode {L : Type} (s : Scry.Eval.ProofStep L) : Nat := Scry.Taint.rowNat s.fact.args 0
 
 /-- The premise id whose fact is in relation `rel`, if any. -/
-def Scry.Taint.premiseOfRel {L : Type} (st : Scry.State L) (step : Scry.ProofStep L)
+def Scry.Taint.premiseOfRel {L : Type} (st : Scry.Eval.State L) (step : Scry.Eval.ProofStep L)
     (rel : Nat) : Option Nat :=
-  List.find (fun id => match Scry.stepByIdA st.steps id with
+  List.find (fun id => match Scry.Eval.stepByIdA st.steps id with
     | .none => .false
     | .some s => Nat.beq s.fact.rel rel) step.premises
 
 /-- Walk a `tainted` derivation back to its source seed, collecting the definition
 points from source to the tainted definition (inclusive). -/
-partial def Scry.Taint.taintChain {L : Type} (st : Scry.State L) (id : Nat) : List Nat :=
-  match Scry.stepByIdA st.steps id with
+partial def Scry.Taint.taintChain {L : Type} (st : Scry.Eval.State L) (id : Nat) : List Nat :=
+  match Scry.Eval.stepByIdA st.steps id with
   | .none => .nil
   | .some step =>
     match Scry.Taint.premiseOfRel st step 4 with
@@ -283,11 +283,11 @@ def Scry.Taint.sinkNameAt (info : Scry.Analysis.FnInfo) (n : Nat) : String :=
     | .some c => c.name
 
 /-- One finding per alert tuple. The path is `source, …, reaching definition, sink`. -/
-def Scry.Taint.alertFindings (info : Scry.Analysis.FnInfo) (st : Scry.State Nat) : List Scry.Taint.Finding :=
+def Scry.Taint.alertFindings (info : Scry.Analysis.FnInfo) (st : Scry.Eval.State Nat) : List Scry.Taint.Finding :=
   List.map (fun row =>
     let s := Scry.Taint.rowNat row 0;
     let arg := Scry.Taint.rowNat row 1;
-    let path := match Scry.State.whyTuple st Scry.Taint.taintOps 5 row with
+    let path := match Scry.Eval.State.whyTuple st Scry.Taint.taintOps 5 row with
       | .none => Scry.Taint.singleNat s
       | .some step => match Scry.Taint.premiseOfRel st step 4 with
         | .none => Scry.Taint.singleNat s
@@ -307,7 +307,7 @@ def Scry.Taint.sortFindings (fs : List Scry.Taint.Finding) : List Scry.Taint.Fin
 
 def Scry.Taint.findingsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.Finding :=
   let info := Scry.Analysis.fnInfo fn;
-  match Scry.eval Scry.Taint.taintProgram (Scry.Taint.taintInput info spec) with
+  match Scry.Eval.eval Scry.Taint.taintProgram (Scry.Taint.taintInput info spec) with
   | .none => .nil
   | .some st => Scry.Taint.sortFindings (Scry.Taint.alertFindings info st)
 
@@ -317,7 +317,7 @@ def Scry.Taint.findings (p : Scry.Wil.Program) (spec : Scry.Taint.TaintSpec) : L
 /-- The alert tuples as `(sink point, argument index)`, unsorted (the test hook). -/
 def Scry.Taint.alertsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) : List (Nat × Nat) :=
   let info := Scry.Analysis.fnInfo fn;
-  match Scry.eval Scry.Taint.taintProgram (Scry.Taint.taintInput info spec) with
+  match Scry.Eval.eval Scry.Taint.taintProgram (Scry.Taint.taintInput info spec) with
   | .none => .nil
   | .some st => List.map (fun row => (Scry.Taint.rowNat row 0, Scry.Taint.rowNat row 1))
       (Scry.Db.tupleAt st.db 5).toList

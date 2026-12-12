@@ -20,9 +20,9 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Sys.Process.exit 1))
 
-def stateOf (st : Scry.WfStore) (id : String) : String :=
-  match Scry.wfFind st id with
-  | .some r => Scry.WfState.show r.state
+def stateOf (st : Scry.Workflow.WfStore) (id : String) : String :=
+  match Scry.Workflow.wfFind st id with
+  | .some r => Scry.Workflow.WfState.show r.state
   | .none => "<missing>"
 
 def run : Sys.EIO Unit := do
@@ -32,8 +32,8 @@ def run : Sys.EIO Unit := do
   let id := "f_0000000000000011";
   let oldArt := Scry.Repl.pjoin (Scry.Repl.pjoin Scry.Repl.dir "artifacts") id;
   let newArt := Scry.Repl.pjoin Scry.Repl.dir id;
-  let history := [Scry.WfHistory.mk .new 100 "tester" "first"];
-  let r := Scry.WfRecord.mk id "key-of-the-fixture" "linehash" .new history
+  let history := [Scry.Workflow.WfHistory.mk .new 100 "tester" "first"];
+  let r := Scry.Workflow.WfRecord.mk id "key-of-the-fixture" "linehash" .new history
     "fixture.c" .none .false
     (Json.mkObj [("rule", Json.mkStr "command-injection")]) oldArt
     .none .none .none .none .none 100 100;
@@ -41,7 +41,7 @@ def run : Sys.EIO Unit := do
   stepw ← Scry.WorkflowCmd.wfWriteBundle r;
   stepm ← Scry.wfEnsureDir Scry.Repl.dir;
   Sys.FS.writeFile Scry.Repl.legacyFindingsPath
-    (Scry.wfStoreText (Scry.WfStore.mk [r]));
+    (Scry.Workflow.wfStoreText (Scry.Workflow.WfStore.mk [r]));
 
   -- 1. First use migrates the legacy JSON in one batch and moves the evidence.
   st ← Sys.EIO.lift Scry.Repl.findingsStore;
@@ -61,7 +61,7 @@ def run : Sys.EIO Unit := do
   check "repl store: the workflow loader sees the triage"
     (String.eq (stateOf loaded.store id) "confirmed");
   check "repl store: the triage appended history"
-    (match Scry.wfFind loaded.store id with
+    (match Scry.Workflow.wfFind loaded.store id with
       | .some x => Nat.beq (List.length x.history) 2
       | .none => .false);
 
@@ -71,7 +71,7 @@ def run : Sys.EIO Unit := do
   check "repl store: the row state wins over a stale body"
     (String.eq (stateOf repaired.store id) "confirmed");
   check "repl store: a synthetic repair entry is appended"
-    (match Scry.wfFind repaired.store id with
+    (match Scry.Workflow.wfFind repaired.store id with
       | .some x => Nat.beq (List.length x.history) 2
       | .none => .false);
 
@@ -79,7 +79,7 @@ def run : Sys.EIO Unit := do
   n ← Scry.WorkflowCmd.findingsCmd ["export", "--format=findings-json", "--db",
     Scry.Repl.findingsPath, "--out", "export.json"];
   text ← Sys.FS.readFile "export.json";
-  match Scry.wfStoreOfText text with
+  match Scry.Workflow.wfStoreOfText text with
   | .error e => check (String.append "repl store: export parses: " e) .false
   | .ok x => do
     check "repl store: export exit 0" (Nat.beq n 0);

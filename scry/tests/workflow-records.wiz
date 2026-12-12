@@ -23,13 +23,13 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Sys.Process.exit 1))
 
-def loadStore (db : String) : Sys.EIO Scry.WfStore := do
+def loadStore (db : String) : Sys.EIO Scry.Workflow.WfStore := do
   t ← Sys.FS.readFile db;
-  match Scry.wfStoreOfText t with
+  match Scry.Workflow.wfStoreOfText t with
   | .ok st => Sys.EIO.pure st
   | .error e => Sys.EIO.fail e
 
-def findIn (st : Scry.WfStore) (suffix : String) : Option Scry.WfRecord :=
+def findIn (st : Scry.Workflow.WfStore) (suffix : String) : Option Scry.Workflow.WfRecord :=
   List.find (fun r => String.endsWith r.source suffix) st.findings
 
 def jsonAt (j : Option Json) (path : List String) : Json :=
@@ -117,7 +117,7 @@ def pairFixture (envJson : Json) (markerObserved : Bool) : Fixture :=
     , ("run", Json.mkObj [("markerObserved", Json.mkBool markerObserved)])
     , ("pair", Json.mkObj
         [ ("id", Json.mkStr "p-test")
-        , ("recipeDigest", Json.mkStr (Scry.wfHex (Scry.wfFnv recipeText))) ]) ];
+        , ("recipeDigest", Json.mkStr (Scry.Workflow.wfHex (Scry.Workflow.wfFnv recipeText))) ]) ];
   Fixture.mk recipeText recipe evidence
 
 def runChecks : Sys.EIO Unit := do
@@ -137,7 +137,7 @@ def runChecks : Sys.EIO Unit := do
   st0 ← loadStore db;
   let rec0 := match findIn st0 "cwe78-getenv.c" with
     | .some r => r
-    | .none => Scry.WfRecord.mk "" "" "" .new [] "" .none .false Json.mkNull "" .none .none .none .none .none 0 0;
+    | .none => Scry.Workflow.WfRecord.mk "" "" "" .new [] "" .none .false Json.mkNull "" .none .none .none .none .none 0 0;
   let art := rec0.artifacts;
   check "records: scan and refine" (Bool.and (Nat.beq n1 0) (Nat.beq n2 0));
 

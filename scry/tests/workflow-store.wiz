@@ -22,7 +22,7 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit := do
 def attempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A) :=
   IO.bind x (fun r => IO.pure (.ok r))
 
-def loadStore (db : String) : Sys.EIO Scry.WfStore := do
+def loadStore (db : String) : Sys.EIO Scry.Workflow.WfStore := do
   l ← Scry.WorkflowCmd.wfLoadDb db;
   Sys.EIO.pure l.store
 
@@ -34,9 +34,9 @@ def lastState (j : Json) : String :=
   | .nil => ""
   | .cons h _ => Json.getStr h "state"
 
-def mkRecord (art id : String) (state : Scry.WfState) (at : Nat)
-    (history : List Scry.WfHistory) : Scry.WfRecord :=
-  Scry.WfRecord.mk id "key-of-the-fixture" "linehash" state history
+def mkRecord (art id : String) (state : Scry.Workflow.WfState) (at : Nat)
+    (history : List Scry.Workflow.WfHistory) : Scry.Workflow.WfRecord :=
+  Scry.Workflow.WfRecord.mk id "key-of-the-fixture" "linehash" state history
     "fixture.c" .none .false
     (Json.mkObj [("rule", Json.mkStr "command-injection")]) art
     .none .none .none .none .none at at
@@ -51,14 +51,14 @@ def run : Sys.EIO Unit := do
   let artB := Sys.Path.join dir idB;
   stepd ← Scry.wfEnsureDir artA;
   stepd2 ← Scry.wfEnsureDir artB;
-  let recA := mkRecord artA idA .new 100 [Scry.WfHistory.mk .new 100 "tester" "first"];
+  let recA := mkRecord artA idA .new 100 [Scry.Workflow.WfHistory.mk .new 100 "tester" "first"];
   let recB := mkRecord artB idB .confirmed 200
-    [Scry.WfHistory.mk .new 200 "tester" "first",
-     Scry.WfHistory.mk .confirmed 201 "tester" "confirmed"];
+    [Scry.Workflow.WfHistory.mk .new 200 "tester" "first",
+     Scry.Workflow.WfHistory.mk .confirmed 201 "tester" "confirmed"];
   -- A JSON store in the shape the legacy commands wrote (bodies included).
   stepw1 ← Scry.WorkflowCmd.wfWriteBundle recA;
   stepw2 ← Scry.WorkflowCmd.wfWriteBundle recB;
-  Sys.FS.writeFile json (Scry.wfStoreText (Scry.WfStore.mk [recA, recB]));
+  Sys.FS.writeFile json (Scry.Workflow.wfStoreText (Scry.Workflow.WfStore.mk [recA, recB]));
 
   -- 1. migrate: one batch commit, bodies next to the store.
   nMig ← Scry.WorkflowCmd.findingsCmd ["migrate", "--from", json, "--db", quire];
@@ -66,14 +66,14 @@ def run : Sys.EIO Unit := do
   st1 ← loadStore quire;
   check "migrate: both rows load" (Nat.beq (List.length st1.findings) 2);
   check "migrate: the ids are the parsed f_ values"
-    (Bool.and (match Scry.wfFind st1 idA with | .some _ => .true | .none => .false)
-      (match Scry.wfFind st1 idB with | .some _ => .true | .none => .false));
+    (Bool.and (match Scry.Workflow.wfFind st1 idA with | .some _ => .true | .none => .false)
+      (match Scry.Workflow.wfFind st1 idB with | .some _ => .true | .none => .false));
   check "migrate: states survive"
-    (match Scry.wfFind st1 idB with
-      | .some r => String.eq (Scry.WfState.show r.state) "confirmed"
+    (match Scry.Workflow.wfFind st1 idB with
+      | .some r => String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
       | .none => .false);
   check "migrate: history survives"
-    (match Scry.wfFind st1 idB with
+    (match Scry.Workflow.wfFind st1 idB with
       | .some r => Nat.beq (List.length r.history) 2
       | .none => .false);
   jA ← bodyOf quire idA;
@@ -89,22 +89,22 @@ def run : Sys.EIO Unit := do
   st2 ← loadStore quire;
   check "triage: exit 0" (Nat.beq nTri 0);
   check "triage: the row state is confirmed"
-    (match Scry.wfFind st2 idA with
-      | .some r => String.eq (Scry.WfState.show r.state) "confirmed"
+    (match Scry.Workflow.wfFind st2 idA with
+      | .some r => String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
       | .none => .false);
   check "triage: the body history ends at confirmed"
-    (match Scry.wfFind st2 idA with
+    (match Scry.Workflow.wfFind st2 idA with
       | .some r => Nat.beq (List.length r.history) 2
       | .none => .false);
   jA2 ← bodyOf quire idA;
   check "triage: the body carries the new state" (String.eq (lastState (match jA2 with
     | .some j => j | .none => Json.mkNull)) "confirmed");
   legacy ← Sys.FS.readFile json;
-  match Scry.wfStoreOfText legacy with
+  match Scry.Workflow.wfStoreOfText legacy with
   | .error _ => check "triage: the JSON export is not the store" .false
   | .ok stJ => check "triage: the JSON store is untouched (still new)"
-      (match Scry.wfFind stJ idA with
-        | .some r => String.eq (Scry.WfState.show r.state) "new"
+      (match Scry.Workflow.wfFind stJ idA with
+        | .some r => String.eq (Scry.Workflow.WfState.show r.state) "new"
         | .none => .false);
 
   -- 3. export: the Quire store renders as scry-workflow-store/1.
@@ -112,14 +112,14 @@ def run : Sys.EIO Unit := do
   nExp ← Scry.WorkflowCmd.findingsCmd ["export", "--format=findings-json", "--db", quire,
     "--out", out];
   text ← Sys.FS.readFile out;
-  match Scry.wfStoreOfText text with
+  match Scry.Workflow.wfStoreOfText text with
   | .error e => check (String.append "export: parses: " e) .false
   | .ok stX => do
     check "export: exit 0" (Nat.beq nExp 0);
     check "export: every record is present" (Nat.beq (List.length stX.findings) 2);
     check "export: the triage state is projected"
-      (match Scry.wfFind stX idA with
-        | .some r => String.eq (Scry.WfState.show r.state) "confirmed"
+      (match Scry.Workflow.wfFind stX idA with
+        | .some r => String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
         | .none => .false);
 
   -- 4. repair on open: a crash after the body write but before the row commit leaves
@@ -127,11 +127,11 @@ def run : Sys.EIO Unit := do
   stepb ← Scry.WorkflowCmd.wfWriteBundle ({ recA with state := .new, history := recA.history });
   st3 ← loadStore quire;
   check "repair: the row state still wins"
-    (match Scry.wfFind st3 idA with
-      | .some r => String.eq (Scry.WfState.show r.state) "confirmed"
+    (match Scry.Workflow.wfFind st3 idA with
+      | .some r => String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
       | .none => .false);
   check "repair: a synthetic entry is appended"
-    (match Scry.wfFind st3 idA with
+    (match Scry.Workflow.wfFind st3 idA with
       | .some r => Nat.beq (List.length r.history) 2
       | .none => .false);
 

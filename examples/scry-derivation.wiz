@@ -21,30 +21,30 @@ def dcProg : Scry.Program Nat :=
 
 def u (n : Nat) : U64 := U64.ofNat n
 
-def tcState : Scry.State Nat :=
-  Scry.State.addTuple
-    (Scry.State.addTuple
-      (Scry.State.addTuple (Scry.State.addTuple Scry.State.empty 0 [u 1, u 2]) 0 [u 2, u 3]) 0 [u 3, u 4])
+def tcState : Scry.Eval.State Nat :=
+  Scry.Eval.State.addTuple
+    (Scry.Eval.State.addTuple
+      (Scry.Eval.State.addTuple (Scry.Eval.State.addTuple Scry.Eval.State.empty 0 [u 1, u 2]) 0 [u 2, u 3]) 0 [u 3, u 4])
     0 [u 1, u 2]
 
 def tcEdb : Scry.Db Nat := tcState.db
 
-def ev (pairs : List (Nat × Nat)) : Scry.Env Nat :=
-  Scry.Env.mk (List.map (fun p => (p.1, u p.2)) pairs) []
+def ev (pairs : List (Nat × Nat)) : Scry.Eval.Env Nat :=
+  Scry.Eval.Env.mk (List.map (fun p => (p.1, u p.2)) pairs) []
 
-def pnode (rel : Nat) (args : List Nat) (rule : Nat) (env : Scry.Env Nat) (pids : List Nat) :
+def pnode (rel : Nat) (args : List Nat) (rule : Nat) (env : Scry.Eval.Env Nat) (pids : List Nat) :
     Scry.Cert.ProofNode Nat :=
-  Scry.Cert.ProofNode.mk (Scry.PFact.mk rel (List.map u args) .none) (.rule rule env pids)
+  Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk rel (List.map u args) .none) (.rule rule env pids)
 
 def enode (rel : Nat) (args : List Nat) : Scry.Cert.ProofNode Nat :=
-  Scry.Cert.ProofNode.mk (Scry.PFact.mk rel (List.map u args) .none) .edb
+  Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk rel (List.map u args) .none) .edb
 
-def ln (rel : Nat) (key : Nat) (v : Nat) (rule : Nat) (env : Scry.Env Nat) (pids : List Nat) :
+def ln (rel : Nat) (key : Nat) (v : Nat) (rule : Nat) (env : Scry.Eval.Env Nat) (pids : List Nat) :
     Scry.Cert.ProofNode Nat :=
-  Scry.Cert.ProofNode.mk (Scry.PFact.mk rel [u key] (.some v)) (.rule rule env pids)
+  Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk rel [u key] (.some v)) (.rule rule env pids)
 
 def jn (rel : Nat) (key : Nat) (v : Nat) (a b : Nat) : Scry.Cert.ProofNode Nat :=
-  Scry.Cert.ProofNode.mk (Scry.PFact.mk rel [u key] (.some v)) (.join a b)
+  Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk rel [u key] (.some v)) (.join a b)
 
 def tcNodes : List (Scry.Cert.ProofNode Nat) := [
   enode 0 [1, 2],
@@ -75,7 +75,7 @@ def badPremise : Scry.Cert.Derivation Nat := Scry.Cert.Derivation.mk badPremiseN
 
 def badRule : Scry.Cert.Derivation Nat :=
   Scry.Cert.Derivation.mk
-    [Scry.Cert.ProofNode.mk (Scry.PFact.mk 1 [u 1, u 2] .none) (.rule 9 Scry.Env.empty [])] 0
+    [Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk 1 [u 1, u 2] .none) (.rule 9 Scry.Eval.Env.empty [])] 0
 
 def badFact : Scry.Cert.Derivation Nat := Scry.Cert.Derivation.mk [enode 0 [4, 1]] 0
 
@@ -94,21 +94,21 @@ def latMove : Scry.Rule Nat :=
 def latProg : Scry.Program Nat :=
   Scry.Program.mk minOps [2, 1] [1] [] [latSeed, latMove]
 
-def latState : Scry.State Nat :=
-  Scry.State.addLatFact
-    (Scry.State.addTuple Scry.State.empty 0 [u 0, u 1]) minOps 1 [u 0] 5
+def latState : Scry.Eval.State Nat :=
+  Scry.Eval.State.addLatFact
+    (Scry.Eval.State.addTuple Scry.Eval.State.empty 0 [u 0, u 1]) minOps 1 [u 0] 5
 
 def latEdb : Scry.Db Nat := latState.db
 
-def lnode (key : Nat) (v : Nat) (rule : Nat) (env : Scry.Env Nat) (pids : List Nat) :
+def lnode (key : Nat) (v : Nat) (rule : Nat) (env : Scry.Eval.Env Nat) (pids : List Nat) :
     Scry.Cert.ProofNode Nat := ln 1 key v rule env pids
 
 def latNodes : List (Scry.Cert.ProofNode Nat) := [
   enode 0 [0, 1],
-  Scry.Cert.ProofNode.mk (Scry.PFact.mk 1 [u 0] (.some 5)) .edb,
-  lnode 0 100 0 (Scry.Env.mk [] []) [],
+  Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk 1 [u 0] (.some 5)) .edb,
+  lnode 0 100 0 (Scry.Eval.Env.mk [] []) [],
   jn 1 0 5 1 2,
-  lnode 1 5 1 (Scry.Env.mk [(0, u 0), (1, u 1)] [(0, 5)]) [0, 3]
+  lnode 1 5 1 (Scry.Eval.Env.mk [(0, u 0), (1, u 1)] [(0, 5)]) [0, 3]
 ]
 
 def latDeriv : Scry.Cert.Derivation Nat := Scry.Cert.Derivation.mk latNodes 4
@@ -117,10 +117,10 @@ def latDeriv : Scry.Cert.Derivation Nat := Scry.Cert.Derivation.mk latNodes 4
 def latBadDeriv : Scry.Cert.Derivation Nat :=
   Scry.Cert.Derivation.mk [
     enode 0 [0, 1],
-    Scry.Cert.ProofNode.mk (Scry.PFact.mk 1 [u 0] (.some 5)) .edb,
-    lnode 0 100 0 (Scry.Env.mk [] []) [],
+    Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk 1 [u 0] (.some 5)) .edb,
+    lnode 0 100 0 (Scry.Eval.Env.mk [] []) [],
     jn 1 0 9 1 2,
-    lnode 1 5 1 (Scry.Env.mk [(0, u 0), (1, u 1)] [(0, 5)]) [0, 3]
+    lnode 1 5 1 (Scry.Eval.Env.mk [(0, u 0), (1, u 1)] [(0, 5)]) [0, 3]
   ] 4
 
 -- ## Negation: `bad(x)` when `node(x)` holds and `edge(x,2)` is absent
@@ -133,10 +133,10 @@ def negRule : Scry.Rule Nat :=
 def negProg : Scry.Program Nat :=
   Scry.Program.mk dcOps [1, 1, 2] [] [] [negRule]
 
-def negState : Scry.State Nat :=
-  Scry.State.addTuple
-    (Scry.State.addTuple
-      (Scry.State.addTuple Scry.State.empty 0 [u 1]) 0 [u 2]) 2 [u 1, u 2]
+def negState : Scry.Eval.State Nat :=
+  Scry.Eval.State.addTuple
+    (Scry.Eval.State.addTuple
+      (Scry.Eval.State.addTuple Scry.Eval.State.empty 0 [u 1]) 0 [u 2]) 2 [u 1, u 2]
 
 def negEdb : Scry.Db Nat := negState.db
 
@@ -166,14 +166,14 @@ def negLatProg : Scry.Program Nat :=
   Scry.Program.mk dcOps [1, 1, 2] [1] [] [negLatGood, negLatBad]
 
 def negLatOkDeriv : Scry.Cert.Derivation Nat :=
-  Scry.Cert.Derivation.mk [lnode 0 9 0 (Scry.Env.mk [] []) []] 0
+  Scry.Cert.Derivation.mk [lnode 0 9 0 (Scry.Eval.Env.mk [] []) []] 0
 def negLatBadDeriv : Scry.Cert.Derivation Nat :=
-  Scry.Cert.Derivation.mk [lnode 0 9 1 (Scry.Env.mk [] []) []] 0
+  Scry.Cert.Derivation.mk [lnode 0 9 1 (Scry.Eval.Env.mk [] []) []] 0
 
 def bit (b : Bool) : Nat := if b then 1 else 0
 
 def explained : Nat :=
-  match Scry.eval dcProg tcState with
+  match Scry.Eval.eval dcProg tcState with
   | .none => 0
   | .some st =>
     match Scry.Cert.State.explainTuple dcProg tcEdb st 1 [u 1, u 4] with

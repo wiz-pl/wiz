@@ -69,18 +69,18 @@ def ga : Scry.Egraph.EGraph :=
 
 def sorts0 : Scry.EqSorts := Scry.EqSorts.setGraph (Scry.Plan.sorts plan) 0 ga
 
-def ed (st : Scry.State Interval) (rel : Nat) (row : List U64) : Scry.State Interval :=
-  Scry.State.addTuple st rel row
+def ed (st : Scry.Eval.State Interval) (rel : Nat) (row : List U64) : Scry.Eval.State Interval :=
+  Scry.Eval.State.addTuple st rel row
 
-def db : Scry.State Interval :=
-  let s0 := ed Scry.State.empty 0 [u 0, u 3];
+def db : Scry.Eval.State Interval :=
+  let s0 := ed Scry.Eval.State.empty 0 [u 0, u 3];
   let s1 := ed s0 0 [u 2, u 9];
   let s2 := ed s1 1 [u 1, u 10, u 0];
   let s3 := ed s2 1 [u 3, u 10, u 2];
   ed s3 1 [u 4, u 11, u 0]
 
 -- the analysis fact the rewrite is guarded by: itv(x) <= [0,5]
-def guardSmall (st : Scry.State Interval) (sorts : Scry.EqSorts)
+def guardSmall (st : Scry.Eval.State Interval) (sorts : Scry.EqSorts)
     (b : Scry.Egraph.Bindings) : Bool :=
   let g := Scry.EqSorts.graph sorts 0;
   let cls := Scry.Egraph.EGraph.find g (Scry.Egraph.EGraph.classOfVar b 0);

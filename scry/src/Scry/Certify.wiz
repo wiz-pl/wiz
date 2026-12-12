@@ -35,8 +35,8 @@ structure Scry.Certify.Certificate where
   assumptions : List String
   verified : Bool
 
-def Scry.Certify.edbFactsOf (d : Scry.Cert.Derivation Nat) : List (Scry.PFact Nat) :=
-  List.foldr (fun (n : Scry.Cert.ProofNode Nat) (acc : List (Scry.PFact Nat)) => match n.kind with
+def Scry.Certify.edbFactsOf (d : Scry.Cert.Derivation Nat) : List (Scry.Eval.PFact Nat) :=
+  List.foldr (fun (n : Scry.Cert.ProofNode Nat) (acc : List (Scry.Eval.PFact Nat)) => match n.kind with
     | .edb => List.cons n.fact acc
     | _ => acc) .nil d.nodes
 

@@ -188,7 +188,7 @@ path is what `--source` was given (so the live host can form the LSP URI). -/
 def Scry.WebCmd.webSourceOf (path : String) : Sys.EIO Web.Source.Model.Source.File := do
   text ← Sys.FS.readFile path;
   let i := Web.EditorModel.index text;
-  Sys.EIO.pure (Web.Source.Model.Source.File.mk (String.append "src_" (Scry.wfHex (Scry.wfFnv path)))
+  Sys.EIO.pure (Web.Source.Model.Source.File.mk (String.append "src_" (Scry.Workflow.wfHex (Scry.Workflow.wfFnv path)))
     path (Scry.webLanguage path) text (Web.EditorModel.lineCount i))
 
 /-- The `--source` files, in flag order, skipping a path that was already named. -/

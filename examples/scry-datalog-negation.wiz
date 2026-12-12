@@ -34,22 +34,22 @@ def bad : Scry.Program Nat :=
   Scry.Program.mk negOps [1, 1, 1, 1, 1, 1, 1] [] [] [pRule, qRule]
 
 def u (n : Nat) : U64 := U64.ofNat n
-def node (st : Scry.State Nat) (n : Nat) : Scry.State Nat :=
-  Scry.State.addTuple st 0 [u n]
-def edge (st : Scry.State Nat) (a b : Nat) : Scry.State Nat :=
-  Scry.State.addTuple st 1 [u a, u b]
+def node (st : Scry.Eval.State Nat) (n : Nat) : Scry.Eval.State Nat :=
+  Scry.Eval.State.addTuple st 0 [u n]
+def edge (st : Scry.Eval.State Nat) (a b : Nat) : Scry.Eval.State Nat :=
+  Scry.Eval.State.addTuple st 1 [u a, u b]
 
-def db : Scry.State Nat :=
-  edge (edge (node (node (node (node Scry.State.empty 1) 2) 3) 4) 1 2) 2 3
+def db : Scry.Eval.State Nat :=
+  edge (edge (node (node (node (node Scry.Eval.State.empty 1) 2) 3) 4) 1 2) 2 3
 
-def goodDigest (st : Scry.State Nat) : Nat :=
+def goodDigest (st : Scry.Eval.State Nat) : Nat :=
   let unreachable := Scry.Db.relSize st.db 3;
   let four := if Scry.Db.memTuple st.db 3 [u 4] then 100 else 0;
   let one := if Scry.Db.memTuple st.db 3 [u 1] then 10 else 0;
   unreachable * 10000 + four + one + Scry.Db.relSize st.db 2
 
 def main : Nat :=
-  let g := match Scry.eval good db with
+  let g := match Scry.Eval.eval good db with
     | .none => 999
     | .some st => goodDigest st;
   let rejected := if Scry.Program.wellFormed bad then
@@ -57,7 +57,7 @@ def main : Nat :=
     | .none => 1
     | .some _ => 0
   else 0;
-  let evalNone := match Scry.eval bad db with
+  let evalNone := match Scry.Eval.eval bad db with
     | .none => 1
     | .some _ => 0;
   g * 10 + rejected + evalNone

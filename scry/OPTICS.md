@@ -114,7 +114,7 @@ Other query paths:
 ```wiz
 Scry.CstOptics.nodesOfKind f "identifier"       -- nodes -> filter kind
 Scry.CstOptics.relationTuples f "cfg"           -- relations -> lookup name -> tuples
-Scry.Fold.toList (Scry.Fold.mapGetter
+Scry.Optics.Fold.toList (Scry.Optics.Fold.mapGetter
   (Scry.Facts.nodeF (Scry.nodeId 4)) Scry.Cst.nodeKind) f  -- a focused path
 ```
 
@@ -125,10 +125,10 @@ are folds over uses/defs/deps:
 
 ```wiz
 -- the registers a function reads, in point order
-Scry.Fold.toList Scry.Analysis.fnUsesF info
+Scry.Optics.Fold.toList Scry.Optics.Analysis.fnUsesF info
 
 -- every data-dependence edge, for a rule that asks whether a source reaches a sink
-Scry.Fold.toList Scry.Analysis.fnDepsF info
+Scry.Optics.Fold.toList Scry.Optics.Analysis.fnDepsF info
 ```
 
 The current `Scry.Interproc`/`Scry.RuleTaint` code is **not** changed (O12): it already
