@@ -23,7 +23,7 @@ represent is rejected with its first mismatching event, not silently dropped.
 -/
 
 /-- The observation the corpus records after one event. -/
-structure CxObs where
+structure Scry.CxCorrectness.CxObs where
   earned : Int
   paid : Int
   inFlight : Int
@@ -33,141 +33,141 @@ structure CxObs where
   seen : Option Int
 
 /-- One event of the exported schedule. -/
-structure CxEvent where
+structure Scry.CxCorrectness.CxEvent where
   actor : String
   steps : List Scry.CxMachine.CxOp
   point : Option String
-  state : Option CxObs
+  state : Option Scry.CxCorrectness.CxObs
 
 /-- One named schedule. -/
-structure CxSchedule where
+structure Scry.CxCorrectness.CxSchedule where
   name : String
   model : String
-  events : List CxEvent
+  events : List Scry.CxCorrectness.CxEvent
 
 /-- The initial state of the exported schedule (the spec's `State.init`). -/
-def cxZeroInit : Scry.CxMachine.CxState := Scry.CxMachine.CxState.mk 0 (.nil : List Scry.CxMachine.CxPay) (.nil : List Nat) .none
+def Scry.CxCorrectness.cxZeroInit : Scry.CxMachine.CxState := Scry.CxMachine.CxState.mk 0 (.nil : List Scry.CxMachine.CxPay) (.nil : List Nat) .none
 
 -- ## Parsing `schedules.json`
 
-def cxJsonInt (j : Json) : Int :=
+def Scry.CxCorrectness.cxJsonInt (j : Json) : Int :=
   match j with
   | .int .false n => Int.ofNat n
   | .int .true n => Int.negOfNat n
   | _ => 0
 
-def cxJsonIntD (j : Json) (k : String) : Int := cxJsonInt (match Json.get j k with | .some x => x | .none => Json.mkNull)
+def Scry.CxCorrectness.cxJsonIntD (j : Json) (k : String) : Int := Scry.CxCorrectness.cxJsonInt (match Json.get j k with | .some x => x | .none => Json.mkNull)
 
-def cxParseStatus (s : String) : Scry.CxMachine.CxStatus :=
+def Scry.CxCorrectness.cxParseStatus (s : String) : Scry.CxMachine.CxStatus :=
   match s with
   | "done" => .done
   | "refused" => .refused
   | _ => .inFlight
 
-def cxParsePay (j : Json) : Scry.CxMachine.CxPay :=
-  Scry.CxMachine.CxPay.mk (cxJsonIntD j "amount")
-    (cxParseStatus (Json.getStr j "status"))
+def Scry.CxCorrectness.cxParsePay (j : Json) : Scry.CxMachine.CxPay :=
+  Scry.CxMachine.CxPay.mk (Scry.CxCorrectness.cxJsonIntD j "amount")
+    (Scry.CxCorrectness.cxParseStatus (Json.getStr j "status"))
 
-def cxParseOptInt (j : Json) : Option Int :=
+def Scry.CxCorrectness.cxParseOptInt (j : Json) : Option Int :=
   match Json.get j "seen" with
   | .some (.int .false n) => .some (Int.ofNat n)
   | .some (.int .true n) => .some (Int.negOfNat n)
   | _ => .none
 
-def cxParseObs (j : Json) : CxObs :=
-  CxObs.mk (cxJsonIntD j "earned") (cxJsonIntD j "paid")
-    (cxJsonIntD j "inFlight") (cxJsonIntD j "posted")
-    (List.map cxParsePay (Json.getList j "payments"))
+def Scry.CxCorrectness.cxParseObs (j : Json) : Scry.CxCorrectness.CxObs :=
+  Scry.CxCorrectness.CxObs.mk (Scry.CxCorrectness.cxJsonIntD j "earned") (Scry.CxCorrectness.cxJsonIntD j "paid")
+    (Scry.CxCorrectness.cxJsonIntD j "inFlight") (Scry.CxCorrectness.cxJsonIntD j "posted")
+    (List.map Scry.CxCorrectness.cxParsePay (Json.getList j "payments"))
     (List.map (fun (x : Json) => match x with
       | .int .false n => n
       | _ => 0) (Json.getList j "closed"))
-    (cxParseOptInt j)
+    (Scry.CxCorrectness.cxParseOptInt j)
 
-def cxParseOp (j : Json) : Option Scry.CxMachine.CxOp :=
+def Scry.CxCorrectness.cxParseOp (j : Json) : Option Scry.CxMachine.CxOp :=
   match Json.getStr j "op" with
-  | "earn" => .some (.earn (cxJsonIntD j "amount"))
+  | "earn" => .some (.earn (Scry.CxCorrectness.cxJsonIntD j "amount"))
   | "readNet" => .some .readNet
   | "settle" => .some (.settle (Json.getNat j "day"))
   | "complete" => .some (.complete (Json.getNat j "index"))
   | "refuse" => .some (.refuse (Json.getNat j "index"))
   | _ => .none
 
-def cxFilterMap {A B : Type} (f : A → Option B) : List A → List B
+def Scry.CxCorrectness.cxFilterMap {A B : Type} (f : A → Option B) : List A → List B
   | .nil => .nil
   | .cons x xs =>
     match f x with
-    | .some y => List.cons y (cxFilterMap f xs)
-    | .none => cxFilterMap f xs
+    | .some y => List.cons y (Scry.CxCorrectness.cxFilterMap f xs)
+    | .none => Scry.CxCorrectness.cxFilterMap f xs
 
-def cxConcatMap {A B : Type} (f : A → List B) : List A → List B
+def Scry.CxCorrectness.cxConcatMap {A B : Type} (f : A → List B) : List A → List B
   | .nil => .nil
-  | .cons x xs => List.append (f x) (cxConcatMap f xs)
+  | .cons x xs => List.append (f x) (Scry.CxCorrectness.cxConcatMap f xs)
 
-def cxParseEvent (j : Json) : CxEvent :=
-  CxEvent.mk (Json.getStr j "actor")
-    (cxFilterMap cxParseOp (Json.getList j "steps"))
+def Scry.CxCorrectness.cxParseEvent (j : Json) : Scry.CxCorrectness.CxEvent :=
+  Scry.CxCorrectness.CxEvent.mk (Json.getStr j "actor")
+    (Scry.CxCorrectness.cxFilterMap Scry.CxCorrectness.cxParseOp (Json.getList j "steps"))
     (match Json.get j "point" with
      | .some (.str p) => .some p
      | _ => .none)
     (match Json.get j "state" with
-     | .some s => .some (cxParseObs s)
+     | .some s => .some (Scry.CxCorrectness.cxParseObs s)
      | .none => .none)
 
-def cxParseSchedule (j : Json) : Option CxSchedule :=
+def Scry.CxCorrectness.cxParseSchedule (j : Json) : Option Scry.CxCorrectness.CxSchedule :=
   match Json.getStr j "name" with
   | "" => .none
-  | name => .some (CxSchedule.mk name (Json.getStr j "model")
-      (List.map cxParseEvent (Json.getList j "events")))
+  | name => .some (Scry.CxCorrectness.CxSchedule.mk name (Json.getStr j "model")
+      (List.map Scry.CxCorrectness.cxParseEvent (Json.getList j "events")))
 
 /-- Parse a list of settlement schedules; fail if any element is not one, so a malformed
 case is an error rather than a silently missing row. -/
-def cxParseScheduleList : List Json → Option (List CxSchedule)
+def Scry.CxCorrectness.cxParseScheduleList : List Json → Option (List Scry.CxCorrectness.CxSchedule)
   | .nil => .some .nil
   | .cons j js =>
-    match cxParseSchedule j with
+    match Scry.CxCorrectness.cxParseSchedule j with
     | .none => .none
-    | .some s => match cxParseScheduleList js with
+    | .some s => match Scry.CxCorrectness.cxParseScheduleList js with
       | .none => .none
       | .some ss => .some (List.cons s ss)
 
 /-- Read every settlement schedule from a file: the `schedules` array when the file has
 one, a bare schedule object otherwise, or a top-level array. -/
-def cxIngestSettlements (text : String) : Option (List CxSchedule) :=
+def Scry.CxCorrectness.cxIngestSettlements (text : String) : Option (List Scry.CxCorrectness.CxSchedule) :=
   match Json.parse text with
   | .error _ => .none
   | .ok j =>
     match j with
-    | .arr xs => cxParseScheduleList (Json.Jsons.toList xs)
+    | .arr xs => Scry.CxCorrectness.cxParseScheduleList (Json.Jsons.toList xs)
     | _ =>
       match Json.getList j "schedules" with
-      | .cons _ _ => cxParseScheduleList (Json.getList j "schedules")
+      | .cons _ _ => Scry.CxCorrectness.cxParseScheduleList (Json.getList j "schedules")
       | .nil =>
-        match cxParseSchedule j with
+        match Scry.CxCorrectness.cxParseSchedule j with
         | .some s => .some (List.cons s .nil)
         | .none => .none
 
 /-- Read the first settlement schedule (the single-case entry point). -/
-def cxIngestSettlement (text : String) : Option CxSchedule :=
-  match cxIngestSettlements text with
+def Scry.CxCorrectness.cxIngestSettlement (text : String) : Option Scry.CxCorrectness.CxSchedule :=
+  match Scry.CxCorrectness.cxIngestSettlements text with
   | .none => .none
   | .some ss => match ss with
     | .nil => .none
     | .cons first _ => .some first
 
 /-- The operations of every event, in order. -/
-def cxScheduleOps (s : CxSchedule) : List Scry.CxMachine.CxOp :=
-  cxConcatMap (fun (e : CxEvent) => e.steps) s.events
+def Scry.CxCorrectness.cxScheduleOps (s : Scry.CxCorrectness.CxSchedule) : List Scry.CxMachine.CxOp :=
+  Scry.CxCorrectness.cxConcatMap (fun (e : Scry.CxCorrectness.CxEvent) => e.steps) s.events
 
 /-- The named pause points, in order. -/
-def cxSchedulePoints (s : CxSchedule) : List String :=
-  cxFilterMap (fun (e : CxEvent) => e.point) s.events
+def Scry.CxCorrectness.cxSchedulePoints (s : Scry.CxCorrectness.CxSchedule) : List String :=
+  Scry.CxCorrectness.cxFilterMap (fun (e : Scry.CxCorrectness.CxEvent) => e.point) s.events
 
 -- ## Observations and the event-state check
 
-def cxObsOfState (s : Scry.CxMachine.CxState) : CxObs :=
-  CxObs.mk s.earned (Scry.CxMachine.cxPaidOut s) (Scry.CxMachine.cxInFlight s) (Scry.CxMachine.cxPosted s) s.pays s.closed s.seen
+def Scry.CxCorrectness.cxObsOfState (s : Scry.CxMachine.CxState) : Scry.CxCorrectness.CxObs :=
+  Scry.CxCorrectness.CxObs.mk s.earned (Scry.CxMachine.cxPaidOut s) (Scry.CxMachine.cxInFlight s) (Scry.CxMachine.cxPosted s) s.pays s.closed s.seen
 
-def cxObsEq (a b : CxObs) : Bool :=
+def Scry.CxCorrectness.cxObsEq (a b : Scry.CxCorrectness.CxObs) : Bool :=
   Bool.and (Int.beq a.earned b.earned)
     (Bool.and (Int.beq a.paid b.paid)
       (Bool.and (Int.beq a.inFlight b.inFlight)
@@ -176,273 +176,273 @@ def cxObsEq (a b : CxObs) : Bool :=
             (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed)
               (Scry.CxMachine.cxOptIntEq a.seen b.seen))))))
 
-def cxObsShowInt (a : Int) : String :=
+def Scry.CxCorrectness.cxObsShowInt (a : Int) : String :=
   match a with
   | .ofNat n => Nat.repr n
   | .negSucc n => String.append "-" (Nat.repr (Nat.succ n))
 
-def cxShowPayments : List Scry.CxMachine.CxPay → String
+def Scry.CxCorrectness.cxShowPayments : List Scry.CxMachine.CxPay → String
   | .nil => ""
   | .cons p ps =>
-    String.append (String.append (cxObsShowInt p.amt) (match p.status with
+    String.append (String.append (Scry.CxCorrectness.cxObsShowInt p.amt) (match p.status with
       | .inFlight => ":inFlight" | .done => ":done" | .refused => ":refused"))
-      (String.append " " (cxShowPayments ps))
+      (String.append " " (Scry.CxCorrectness.cxShowPayments ps))
 
-def cxShowObs (o : CxObs) : String :=
-  String.append "earned=" (String.append (cxObsShowInt o.earned)
-    (String.append " paid=" (String.append (cxObsShowInt o.paid)
-      (String.append " inFlight=" (String.append (cxObsShowInt o.inFlight)
-        (String.append " posted=" (String.append (cxObsShowInt o.posted)
-          (String.append " payments=[" (String.append (cxShowPayments o.payments)
+def Scry.CxCorrectness.cxShowObs (o : Scry.CxCorrectness.CxObs) : String :=
+  String.append "earned=" (String.append (Scry.CxCorrectness.cxObsShowInt o.earned)
+    (String.append " paid=" (String.append (Scry.CxCorrectness.cxObsShowInt o.paid)
+      (String.append " inFlight=" (String.append (Scry.CxCorrectness.cxObsShowInt o.inFlight)
+        (String.append " posted=" (String.append (Scry.CxCorrectness.cxObsShowInt o.posted)
+          (String.append " payments=[" (String.append (Scry.CxCorrectness.cxShowPayments o.payments)
             (String.append "]" (String.append " closed=" (String.append (Nat.repr (List.length o.closed))
               (String.append " seen=" (match o.seen with
                 | .none => "null"
-                | .some n => cxObsShowInt n))))))))))))))
+                | .some n => Scry.CxCorrectness.cxObsShowInt n))))))))))))))
 
-def cxRunFrom (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) :
+def Scry.CxCorrectness.cxRunFrom (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) :
     (s : Scry.CxMachine.CxState) → List Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState
   | s, .nil => .some s
   | s, .cons o os =>
     match step s o with
-    | .some s' => cxRunFrom step s' os
+    | .some s' => Scry.CxCorrectness.cxRunFrom step s' os
     | .none => .none
 
-def cxRunEvents (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) :
-    (s : Scry.CxMachine.CxState) → List CxEvent → Option (List Scry.CxMachine.CxState)
+def Scry.CxCorrectness.cxRunEvents (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) :
+    (s : Scry.CxMachine.CxState) → List Scry.CxCorrectness.CxEvent → Option (List Scry.CxMachine.CxState)
   | _, .nil => .some .nil
   | s, .cons e es =>
-    match cxRunFrom step s e.steps with
+    match Scry.CxCorrectness.cxRunFrom step s e.steps with
     | .none => .none
     | .some s' =>
-      match cxRunEvents step s' es with
+      match Scry.CxCorrectness.cxRunEvents step s' es with
       | .none => .none
       | .some ss => .some (List.cons s' ss)
 
-def cxCheckObsList : List Scry.CxMachine.CxState → List CxEvent → Option String
+def Scry.CxCorrectness.cxCheckObsList : List Scry.CxMachine.CxState → List Scry.CxCorrectness.CxEvent → Option String
   | .nil, .nil => .none
   | .cons s ss, .cons e es =>
     match e.state with
-    | .none => cxCheckObsList ss es
+    | .none => Scry.CxCorrectness.cxCheckObsList ss es
     | .some want =>
-      let got := cxObsOfState s;
-      if cxObsEq want got then cxCheckObsList ss es
+      let got := Scry.CxCorrectness.cxObsOfState s;
+      if Scry.CxCorrectness.cxObsEq want got then Scry.CxCorrectness.cxCheckObsList ss es
       else .some (String.append "event " (String.append e.actor
-        (String.append ": the schedule says " (String.append (cxShowObs want)
-          (String.append ", the transcription gives " (cxShowObs got))))))
+        (String.append ": the schedule says " (String.append (Scry.CxCorrectness.cxShowObs want)
+          (String.append ", the transcription gives " (Scry.CxCorrectness.cxShowObs got))))))
   | _, _ => .some "the schedule has a different number of events than the run"
 
 /-- Replay the schedule under one order and compare every event's state. -/
-def cxCheckSchedule (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (s : CxSchedule) : Option String :=
-  match cxRunEvents step cxZeroInit s.events with
+def Scry.CxCorrectness.cxCheckSchedule (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (s : Scry.CxCorrectness.CxSchedule) : Option String :=
+  match Scry.CxCorrectness.cxRunEvents step Scry.CxCorrectness.cxZeroInit s.events with
   | .none => .some "an event's steps are not enabled in this machine"
-  | .some ss => cxCheckObsList ss s.events
+  | .some ss => Scry.CxCorrectness.cxCheckObsList ss s.events
 
 -- ## The trace model: `check` over the observed operations, not the closure
 
 /-- A position in the exported operation list and the state there. -/
-structure CxTraceState where
+structure Scry.CxCorrectness.CxTraceState where
   index : Nat
   state : Scry.CxMachine.CxState
 
-def cxTraceStateEq (a b : CxTraceState) : Bool :=
+def Scry.CxCorrectness.cxTraceStateEq (a b : Scry.CxCorrectness.CxTraceState) : Bool :=
   Bool.and (Nat.beq a.index b.index) (Scry.CxMachine.cxStateEq a.state b.state)
 
-def cxTraceState_mk_congr (i i' : Nat) (s s' : Scry.CxMachine.CxState) (hi : i = i') (hs : s = s') :
-    CxTraceState.mk i s = CxTraceState.mk i' s' :=
-  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Nat) => CxTraceState.mk z s) hi)
-    (Logic.Eq.congrArg (fun (z : Scry.CxMachine.CxState) => CxTraceState.mk i' z) hs)
+def Scry.CxCorrectness.cxTraceState_mk_congr (i i' : Nat) (s s' : Scry.CxMachine.CxState) (hi : i = i') (hs : s = s') :
+    Scry.CxCorrectness.CxTraceState.mk i s = Scry.CxCorrectness.CxTraceState.mk i' s' :=
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Nat) => Scry.CxCorrectness.CxTraceState.mk z s) hi)
+    (Logic.Eq.congrArg (fun (z : Scry.CxMachine.CxState) => Scry.CxCorrectness.CxTraceState.mk i' z) hs)
 
-def cxTraceStateEq_sound (a b : CxTraceState) (h : cxTraceStateEq a b = .true) : a = b :=
-  cxTraceState_mk_congr a.index b.index a.state b.state
+def Scry.CxCorrectness.cxTraceStateEq_sound (a b : Scry.CxCorrectness.CxTraceState) (h : Scry.CxCorrectness.cxTraceStateEq a b = .true) : a = b :=
+  Scry.CxCorrectness.cxTraceState_mk_congr a.index b.index a.state b.state
     (Nat.beq_eq a.index b.index (Trace.Bool.and_true_left (Nat.beq a.index b.index) (Scry.CxMachine.cxStateEq a.state b.state) h))
     (Scry.CxMachine.cxStateEq_sound a.state b.state
       (Trace.Bool.and_true_right (Nat.beq a.index b.index) (Scry.CxMachine.cxStateEq a.state b.state) h))
 
-def cxTraceStateEq_refl (a : CxTraceState) : cxTraceStateEq a a = .true :=
+def Scry.CxCorrectness.cxTraceStateEq_refl (a : Scry.CxCorrectness.CxTraceState) : Scry.CxCorrectness.cxTraceStateEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (Scry.CxMachine.cxStateEq a.state a.state))
     (Logic.And.intro (TwoPC.natBeqRefl a.index) (Scry.CxMachine.cxStateEq_refl a.state))
 
-def cxTraceStateEq_complete (a b : CxTraceState) (h : a = b) : cxTraceStateEq a b = .true :=
-  Logic.Eq.substProp (fun (z : CxTraceState) => cxTraceStateEq a z = .true) h
-    (cxTraceStateEq_refl a)
+def Scry.CxCorrectness.cxTraceStateEq_complete (a b : Scry.CxCorrectness.CxTraceState) (h : a = b) : Scry.CxCorrectness.cxTraceStateEq a b = .true :=
+  Logic.Eq.substProp (fun (z : Scry.CxCorrectness.CxTraceState) => Scry.CxCorrectness.cxTraceStateEq a z = .true) h
+    (Scry.CxCorrectness.cxTraceStateEq_refl a)
 
-def cxOpAt : List Scry.CxMachine.CxOp → Nat → Option Scry.CxMachine.CxOp
+def Scry.CxCorrectness.cxOpAt : List Scry.CxMachine.CxOp → Nat → Option Scry.CxMachine.CxOp
   | .nil, _ => .none
   | .cons o os, .zero => .some o
-  | .cons o os, .succ k => cxOpAt os k
+  | .cons o os, .succ k => Scry.CxCorrectness.cxOpAt os k
 
-def cxTraceNext (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp)
-    (t : CxTraceState) : List CxTraceState :=
-  match cxOpAt ops t.index with
+def Scry.CxCorrectness.cxTraceNext (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp)
+    (t : Scry.CxCorrectness.CxTraceState) : List Scry.CxCorrectness.CxTraceState :=
+  match Scry.CxCorrectness.cxOpAt ops t.index with
   | .none => .nil
   | .some o =>
     match step t.state o with
     | .none => .nil
-    | .some s' => List.cons (CxTraceState.mk (Nat.succ t.index) s') .nil
+    | .some s' => List.cons (Scry.CxCorrectness.CxTraceState.mk (Nat.succ t.index) s') .nil
 
 /-- The model whose `next` is exactly the exported operation list. -/
-def cxTraceModel (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp) :
-    Checker.Model CxTraceState :=
-  Checker.Model.mk (List.cons (CxTraceState.mk 0 cxZeroInit) .nil)
-    (cxTraceNext step ops)
-    (fun (t : CxTraceState) => Bool.not (Scry.CxMachine.cxBad t.state))
-    cxTraceStateEq cxTraceStateEq_sound cxTraceStateEq_complete
+def Scry.CxCorrectness.cxTraceModel (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp) :
+    Checker.Model Scry.CxCorrectness.CxTraceState :=
+  Checker.Model.mk (List.cons (Scry.CxCorrectness.CxTraceState.mk 0 Scry.CxCorrectness.cxZeroInit) .nil)
+    (Scry.CxCorrectness.cxTraceNext step ops)
+    (fun (t : Scry.CxCorrectness.CxTraceState) => Bool.not (Scry.CxMachine.cxBad t.state))
+    Scry.CxCorrectness.cxTraceStateEq Scry.CxCorrectness.cxTraceStateEq_sound Scry.CxCorrectness.cxTraceStateEq_complete
 
-def cxTraceCheck (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp) :
-    Checker.Report CxTraceState :=
-  Checker.Model.check (cxTraceModel step ops) 1000
+def Scry.CxCorrectness.cxTraceCheck (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp) :
+    Checker.Report Scry.CxCorrectness.CxTraceState :=
+  Checker.Model.check (Scry.CxCorrectness.cxTraceModel step ops) 1000
 
-def cxSpecTraceCheck (s : CxSchedule) : Checker.Report CxTraceState :=
-  cxTraceCheck (Scry.CxMachine.cxStep .true) (cxScheduleOps s)
+def Scry.CxCorrectness.cxSpecTraceCheck (s : Scry.CxCorrectness.CxSchedule) : Checker.Report Scry.CxCorrectness.CxTraceState :=
+  Scry.CxCorrectness.cxTraceCheck (Scry.CxMachine.cxStep .true) (Scry.CxCorrectness.cxScheduleOps s)
 
-def cxCodeTraceCheck (s : CxSchedule) : Checker.Report CxTraceState :=
-  cxTraceCheck (Scry.CxMachine.cxStep .false) (cxScheduleOps s)
+def Scry.CxCorrectness.cxCodeTraceCheck (s : Scry.CxCorrectness.CxSchedule) : Checker.Report Scry.CxCorrectness.CxTraceState :=
+  Scry.CxCorrectness.cxTraceCheck (Scry.CxMachine.cxStep .false) (Scry.CxCorrectness.cxScheduleOps s)
 
 -- ## Rendering the reports as JSON
 
-def cxJsonString (s : String) : String := Json.render (Json.str s)
+def Scry.CxCorrectness.cxJsonString (s : String) : String := Json.render (Json.str s)
 
-def cxShowStatus : Scry.CxMachine.CxStatus → String
+def Scry.CxCorrectness.cxShowStatus : Scry.CxMachine.CxStatus → String
   | .inFlight => "inFlight"
   | .done => "done"
   | .refused => "refused"
 
-def cxPayJson (p : Scry.CxMachine.CxPay) : String :=
-  String.append "{\"amount\":" (String.append (cxObsShowInt p.amt)
-    (String.append ",\"status\":" (String.append (cxJsonString (cxShowStatus p.status)) "}")))
+def Scry.CxCorrectness.cxPayJson (p : Scry.CxMachine.CxPay) : String :=
+  String.append "{\"amount\":" (String.append (Scry.CxCorrectness.cxObsShowInt p.amt)
+    (String.append ",\"status\":" (String.append (Scry.CxCorrectness.cxJsonString (Scry.CxCorrectness.cxShowStatus p.status)) "}")))
 
-def cxPaymentsJson (ps : List Scry.CxMachine.CxPay) : String :=
-  String.append "[" (String.append (String.intercalate "," (List.map cxPayJson ps)) "]")
+def Scry.CxCorrectness.cxPaymentsJson (ps : List Scry.CxMachine.CxPay) : String :=
+  String.append "[" (String.append (String.intercalate "," (List.map Scry.CxCorrectness.cxPayJson ps)) "]")
 
-def cxClosedJson (xs : List Nat) : String :=
+def Scry.CxCorrectness.cxClosedJson (xs : List Nat) : String :=
   String.append "[" (String.append (String.intercalate "," (List.map Nat.repr xs)) "]")
 
-def cxStateJson (s : Scry.CxMachine.CxState) : String :=
-  "{\"earned\":" ++ cxObsShowInt s.earned
-    ++ ",\"paid\":" ++ cxObsShowInt (Scry.CxMachine.cxPaidOut s)
-    ++ ",\"inFlight\":" ++ cxObsShowInt (Scry.CxMachine.cxInFlight s)
-    ++ ",\"posted\":" ++ cxObsShowInt (Scry.CxMachine.cxPosted s)
-    ++ ",\"payments\":" ++ cxPaymentsJson s.pays
-    ++ ",\"closed\":" ++ cxClosedJson s.closed
+def Scry.CxCorrectness.cxStateJson (s : Scry.CxMachine.CxState) : String :=
+  "{\"earned\":" ++ Scry.CxCorrectness.cxObsShowInt s.earned
+    ++ ",\"paid\":" ++ Scry.CxCorrectness.cxObsShowInt (Scry.CxMachine.cxPaidOut s)
+    ++ ",\"inFlight\":" ++ Scry.CxCorrectness.cxObsShowInt (Scry.CxMachine.cxInFlight s)
+    ++ ",\"posted\":" ++ Scry.CxCorrectness.cxObsShowInt (Scry.CxMachine.cxPosted s)
+    ++ ",\"payments\":" ++ Scry.CxCorrectness.cxPaymentsJson s.pays
+    ++ ",\"closed\":" ++ Scry.CxCorrectness.cxClosedJson s.closed
     ++ ",\"seen\":" ++ (match s.seen with
       | .none => "null"
-      | .some n => cxObsShowInt n) ++ "}"
+      | .some n => Scry.CxCorrectness.cxObsShowInt n) ++ "}"
 
-def cxTraceStateJson (t : CxTraceState) : String := cxStateJson t.state
+def Scry.CxCorrectness.cxTraceStateJson (t : Scry.CxCorrectness.CxTraceState) : String := Scry.CxCorrectness.cxStateJson t.state
 
-def cxReportVerdict : Checker.Report CxTraceState → String
+def Scry.CxCorrectness.cxReportVerdict : Checker.Report Scry.CxCorrectness.CxTraceState → String
   | .ok _ => "ok"
   | .bad _ => "bad"
   | .unknown _ => "unknown"
 
-def cxReportVisited : Checker.Report CxTraceState → Nat
+def Scry.CxCorrectness.cxReportVisited : Checker.Report Scry.CxCorrectness.CxTraceState → Nat
   | .ok n => n
   | .bad _ => 0
   | .unknown n => n
 
-def cxReportPath : Checker.Report CxTraceState → List CxTraceState
+def Scry.CxCorrectness.cxReportPath : Checker.Report Scry.CxCorrectness.CxTraceState → List Scry.CxCorrectness.CxTraceState
   | .bad path => path
   | .ok _ => .nil
   | .unknown _ => .nil
 
-def cxPathJson (ts : List CxTraceState) : String :=
-  "[" ++ String.intercalate "," (List.map cxTraceStateJson ts) ++ "]"
+def Scry.CxCorrectness.cxPathJson (ts : List Scry.CxCorrectness.CxTraceState) : String :=
+  "[" ++ String.intercalate "," (List.map Scry.CxCorrectness.cxTraceStateJson ts) ++ "]"
 
-def cxReportJson (r : Checker.Report CxTraceState) : String :=
-  "{\"verdict\":" ++ cxJsonString (cxReportVerdict r)
-    ++ ",\"visited\":" ++ Nat.repr (cxReportVisited r)
-    ++ ",\"path\":" ++ cxPathJson (cxReportPath r) ++ "}"
+def Scry.CxCorrectness.cxReportJson (r : Checker.Report Scry.CxCorrectness.CxTraceState) : String :=
+  "{\"verdict\":" ++ Scry.CxCorrectness.cxJsonString (Scry.CxCorrectness.cxReportVerdict r)
+    ++ ",\"visited\":" ++ Nat.repr (Scry.CxCorrectness.cxReportVisited r)
+    ++ ",\"path\":" ++ Scry.CxCorrectness.cxPathJson (Scry.CxCorrectness.cxReportPath r) ++ "}"
 
-def cxDivergence (spec code : Checker.Report CxTraceState) : Bool :=
+def Scry.CxCorrectness.cxDivergence (spec code : Checker.Report Scry.CxCorrectness.CxTraceState) : Bool :=
   Bool.and (match spec with | .ok _ => .true | _ => .false)
     (match code with | .bad _ => .true | _ => .false)
 
-def cxDifferentialJson (s : CxSchedule) (obs : Option String) (spec code : Checker.Report CxTraceState) : String :=
-  "{\"schema\":" ++ cxJsonString "scry-correctness/1"
-    ++ ",\"schedule\":" ++ cxJsonString s.name
-    ++ ",\"model\":" ++ cxJsonString s.model
+def Scry.CxCorrectness.cxDifferentialJson (s : Scry.CxCorrectness.CxSchedule) (obs : Option String) (spec code : Checker.Report Scry.CxCorrectness.CxTraceState) : String :=
+  "{\"schema\":" ++ Scry.CxCorrectness.cxJsonString "scry-correctness/1"
+    ++ ",\"schedule\":" ++ Scry.CxCorrectness.cxJsonString s.name
+    ++ ",\"model\":" ++ Scry.CxCorrectness.cxJsonString s.model
     ++ ",\"bounded\":true"
-    ++ ",\"transcription\":" ++ (match obs with | .none => "\"ok\"" | .some e => cxJsonString e)
-    ++ ",\"spec\":" ++ cxReportJson spec
-    ++ ",\"code\":" ++ cxReportJson code
-    ++ ",\"divergence\":" ++ (match cxDivergence spec code with
+    ++ ",\"transcription\":" ++ (match obs with | .none => "\"ok\"" | .some e => Scry.CxCorrectness.cxJsonString e)
+    ++ ",\"spec\":" ++ Scry.CxCorrectness.cxReportJson spec
+    ++ ",\"code\":" ++ Scry.CxCorrectness.cxReportJson code
+    ++ ",\"divergence\":" ++ (match Scry.CxCorrectness.cxDivergence spec code with
       | .true => "true" | .false => "false") ++ "}"
 
-def cxDifferentialText (s : CxSchedule) (obs : Option String) (spec code : Checker.Report CxTraceState) : String :=
+def Scry.CxCorrectness.cxDifferentialText (s : Scry.CxCorrectness.CxSchedule) (obs : Option String) (spec code : Checker.Report Scry.CxCorrectness.CxTraceState) : String :=
   "schedule: " ++ s.name
     ++ "\ntranscription: " ++ (match obs with | .none => "ok" | .some e => e)
-    ++ "\nspec: " ++ Checker.Report.show (fun (t : CxTraceState) => cxShowObs (cxObsOfState t.state)) spec
-    ++ "\ncode: " ++ Checker.Report.show (fun (t : CxTraceState) => cxShowObs (cxObsOfState t.state)) code
-    ++ "\ndivergence: " ++ (match cxDivergence spec code with
+    ++ "\nspec: " ++ Checker.Report.show (fun (t : Scry.CxCorrectness.CxTraceState) => Scry.CxCorrectness.cxShowObs (Scry.CxCorrectness.cxObsOfState t.state)) spec
+    ++ "\ncode: " ++ Checker.Report.show (fun (t : Scry.CxCorrectness.CxTraceState) => Scry.CxCorrectness.cxShowObs (Scry.CxCorrectness.cxObsOfState t.state)) code
+    ++ "\ndivergence: " ++ (match Scry.CxCorrectness.cxDivergence spec code with
       | .true => "true" | .false => "false")
 
 /-- One schedule's rendered document and its two verdicts, so a batch can aggregate the
 exit status without re-parsing its own output. -/
-structure CxCaseReport where
+structure Scry.CxCorrectness.CxCaseReport where
   text : String
   /-- the transcription failed (a malformed/mis-modelled case), not a divergence -/
   transcriptionBad : Bool
   diverges : Bool
 
-def cxSettlementReport (s : CxSchedule) (json : Bool) : CxCaseReport :=
-  let obs := cxCheckSchedule (Scry.CxMachine.cxStep .true) s;
-  let spec := cxSpecTraceCheck s;
-  let code := cxCodeTraceCheck s;
-  CxCaseReport.mk
+def Scry.CxCorrectness.cxSettlementReport (s : Scry.CxCorrectness.CxSchedule) (json : Bool) : Scry.CxCorrectness.CxCaseReport :=
+  let obs := Scry.CxCorrectness.cxCheckSchedule (Scry.CxMachine.cxStep .true) s;
+  let spec := Scry.CxCorrectness.cxSpecTraceCheck s;
+  let code := Scry.CxCorrectness.cxCodeTraceCheck s;
+  Scry.CxCorrectness.CxCaseReport.mk
     (match json with
-     | .true => cxDifferentialJson s obs spec code
-     | .false => cxDifferentialText s obs spec code)
+     | .true => Scry.CxCorrectness.cxDifferentialJson s obs spec code
+     | .false => Scry.CxCorrectness.cxDifferentialText s obs spec code)
     (match obs with | .some _ => .true | .none => .false)
-    (cxDivergence spec code)
+    (Scry.CxCorrectness.cxDivergence spec code)
 
 /-- The batch: one document per case, plus the two facts the exit status needs. -/
-structure CxBatch where
+structure Scry.CxCorrectness.CxBatch where
   documents : List String
   transcriptionBad : Bool
   allDiverge : Bool
 
-def cxBatchOf (rs : List CxCaseReport) : CxBatch :=
-  List.foldr (fun (r : CxCaseReport) (acc : CxBatch) =>
-    CxBatch.mk (List.cons r.text acc.documents)
+def Scry.CxCorrectness.cxBatchOf (rs : List Scry.CxCorrectness.CxCaseReport) : Scry.CxCorrectness.CxBatch :=
+  List.foldr (fun (r : Scry.CxCorrectness.CxCaseReport) (acc : Scry.CxCorrectness.CxBatch) =>
+    Scry.CxCorrectness.CxBatch.mk (List.cons r.text acc.documents)
       (Bool.or r.transcriptionBad acc.transcriptionBad)
       (Bool.and r.diverges acc.allDiverge))
-    (CxBatch.mk .nil .false .true) rs
+    (Scry.CxCorrectness.CxBatch.mk .nil .false .true) rs
 
-def cxBatchStatus (b : CxBatch) : Nat :=
+def Scry.CxCorrectness.cxBatchStatus (b : Scry.CxCorrectness.CxBatch) : Nat :=
   match b.transcriptionBad with
   | .true => 2
   | .false => match b.allDiverge with
     | .true => 0
     | .false => 1
 
-def cxPrintBatch (b : CxBatch) : Sys.EIO Nat := do
+def Scry.CxCorrectness.cxPrintBatch (b : Scry.CxCorrectness.CxBatch) : Sys.EIO Nat := do
   Sys.EIO.lift (IO.println (String.intercalate "\n" b.documents));
-  Sys.EIO.pure (cxBatchStatus b)
+  Sys.EIO.pure (Scry.CxCorrectness.cxBatchStatus b)
 
 /-- Run every settlement schedule in a file. A single-schedule file produces the same
 document and exit status as before; a multi-schedule file produces one document per
 case (JSON Lines under `--json`) and exits 0 only when every case diverges. -/
-def cxRunFile (file : String) (rest : List String) : Sys.EIO Nat := do
+def Scry.CxCorrectness.cxRunFile (file : String) (rest : List String) : Sys.EIO Nat := do
   text ← Sys.FS.readFile file;
-  match cxIngestSettlements text with
+  match Scry.CxCorrectness.cxIngestSettlements text with
   | .none => Sys.EIO.fail ("correctness: " ++ file ++ ": not a settlement schedule")
   | .some ss => match ss with
     | .nil => Sys.EIO.fail ("correctness: " ++ file ++ ": no settlement schedules")
     | .cons _ _ => do
       let json := List.any (fun (a : String) => String.eq a "--json") rest;
-      cxPrintBatch (cxBatchOf (List.map (fun (s : CxSchedule) =>
-        cxSettlementReport s json) ss))
+      Scry.CxCorrectness.cxPrintBatch (Scry.CxCorrectness.cxBatchOf (List.map (fun (s : Scry.CxCorrectness.CxSchedule) =>
+        Scry.CxCorrectness.cxSettlementReport s json) ss))
 
 /-- The human-supplied settlement invariant: positive amounts, cover, at most one
 payment on its way, and no day closed twice. -/
 -- ## The reservation machine
 
-inductive HcOrder where
+inductive Scry.CxCorrectness.HcOrder where
   | snapshot
   | postedFirst
   | holdsFirst
 
-inductive HcPhase where
+inductive Scry.CxCorrectness.HcPhase where
   | idle
   | locked
   | gotFirst (x : Int)
@@ -453,13 +453,13 @@ inductive HcPhase where
 /-- The observed phase map: a finite list of `(index, phase)` pairs. The Lean state's
 `ph : Nat → Phase` is a function; the corpus exports only the finite indices it names,
 which is the projection a schedule can check. -/
-structure HcState where
+structure Scry.CxCorrectness.HcState where
   posted : Int
   incoming : Int
   lock : Option Nat
-  phases : List (Nat × HcPhase)
+  phases : List (Nat × Scry.CxCorrectness.HcPhase)
 
-inductive HcOp where
+inductive Scry.CxCorrectness.HcOp where
   | enter (i : Nat)
   | readFirst (i : Nat)
   | readSecond (i : Nat)
@@ -468,62 +468,62 @@ inductive HcOp where
   | release (i : Nat)
   | debit (n : Nat)
 
-def hcUsed (s : HcState) : Int := s.posted + s.incoming
+def Scry.CxCorrectness.hcUsed (s : Scry.CxCorrectness.HcState) : Int := s.posted + s.incoming
 
-def hcPhaseAt : List (Nat × HcPhase) → Nat → HcPhase
+def Scry.CxCorrectness.hcPhaseAt : List (Nat × Scry.CxCorrectness.HcPhase) → Nat → Scry.CxCorrectness.HcPhase
   | .nil, _ => .idle
-  | .cons (j, p) ps, i => if Nat.beq i j then p else hcPhaseAt ps i
+  | .cons (j, p) ps, i => if Nat.beq i j then p else Scry.CxCorrectness.hcPhaseAt ps i
 
-def hcSetPhase : List (Nat × HcPhase) → Nat → HcPhase → List (Nat × HcPhase)
+def Scry.CxCorrectness.hcSetPhase : List (Nat × Scry.CxCorrectness.HcPhase) → Nat → Scry.CxCorrectness.HcPhase → List (Nat × Scry.CxCorrectness.HcPhase)
   | .nil, i, p => List.cons (i, p) .nil
   | .cons (j, q) ps, i, p =>
     if Nat.beq i j then List.cons (j, p) ps
-    else List.cons (j, q) (hcSetPhase ps i p)
+    else List.cons (j, q) (Scry.CxCorrectness.hcSetPhase ps i p)
 
-def hcFreeLock (s : HcState) (i : Nat) : Option Nat :=
+def Scry.CxCorrectness.hcFreeLock (s : Scry.CxCorrectness.HcState) (i : Nat) : Option Nat :=
   match s.lock with
   | .none => .none
   | .some j => if Nat.beq i j then .none else s.lock
 
 /-- One step of `the reference reservation step`, over the finite observed phase map. -/
-def hcStep (order : HcOrder) (cap : Int) (amt : Nat → Int) (s : HcState) : HcOp → Option HcState
-  | .enter i => match hcPhaseAt s.phases i with
+def Scry.CxCorrectness.hcStep (order : Scry.CxCorrectness.HcOrder) (cap : Int) (amt : Nat → Int) (s : Scry.CxCorrectness.HcState) : Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState
+  | .enter i => match Scry.CxCorrectness.hcPhaseAt s.phases i with
     | .idle => match s.lock with
-      | .none => .some { s with lock := .some i, phases := hcSetPhase s.phases i .locked }
+      | .none => .some { s with lock := .some i, phases := Scry.CxCorrectness.hcSetPhase s.phases i .locked }
       | .some _ => .none
     | _ => .none
-  | .readFirst i => match hcPhaseAt s.phases i with
-    | .locked => .some { s with phases := hcSetPhase s.phases i (match order with
-        | .snapshot => .seen (hcUsed s)
+  | .readFirst i => match Scry.CxCorrectness.hcPhaseAt s.phases i with
+    | .locked => .some { s with phases := Scry.CxCorrectness.hcSetPhase s.phases i (match order with
+        | .snapshot => .seen (Scry.CxCorrectness.hcUsed s)
         | .postedFirst => .gotFirst s.posted
         | .holdsFirst => .gotFirst s.incoming) }
     | _ => .none
-  | .readSecond i => match hcPhaseAt s.phases i with
+  | .readSecond i => match Scry.CxCorrectness.hcPhaseAt s.phases i with
     | .gotFirst x => match order with
       | .snapshot => .none
-      | .postedFirst => .some { s with phases := hcSetPhase s.phases i (.seen (x + s.incoming)) }
-      | .holdsFirst => .some { s with phases := hcSetPhase s.phases i (.seen (x + s.posted)) }
+      | .postedFirst => .some { s with phases := Scry.CxCorrectness.hcSetPhase s.phases i (.seen (x + s.incoming)) }
+      | .holdsFirst => .some { s with phases := Scry.CxCorrectness.hcSetPhase s.phases i (.seen (x + s.posted)) }
     | _ => .none
-  | .admit i => match hcPhaseAt s.phases i with
+  | .admit i => match Scry.CxCorrectness.hcPhaseAt s.phases i with
     | .seen v =>
       if Scry.CxMachine.cxLe (v + amt i) cap then
-        .some { s with incoming := s.incoming + amt i, lock := hcFreeLock s i,
-                      phases := hcSetPhase s.phases i .onItsWay }
-      else .some { s with lock := hcFreeLock s i, phases := hcSetPhase s.phases i .done }
+        .some { s with incoming := s.incoming + amt i, lock := Scry.CxCorrectness.hcFreeLock s i,
+                      phases := Scry.CxCorrectness.hcSetPhase s.phases i .onItsWay }
+      else .some { s with lock := Scry.CxCorrectness.hcFreeLock s i, phases := Scry.CxCorrectness.hcSetPhase s.phases i .done }
     | _ => .none
-  | .land i => match hcPhaseAt s.phases i with
+  | .land i => match Scry.CxCorrectness.hcPhaseAt s.phases i with
     | .onItsWay => .some { s with posted := s.posted + amt i, incoming := s.incoming - amt i,
-                                  phases := hcSetPhase s.phases i .done }
+                                  phases := Scry.CxCorrectness.hcSetPhase s.phases i .done }
     | _ => .none
-  | .release i => match hcPhaseAt s.phases i with
+  | .release i => match Scry.CxCorrectness.hcPhaseAt s.phases i with
     | .onItsWay => .some { s with incoming := s.incoming - amt i,
-                                  phases := hcSetPhase s.phases i .done }
+                                  phases := Scry.CxCorrectness.hcSetPhase s.phases i .done }
     | _ => .none
   | .debit n => .some { s with posted := s.posted - Int.ofNat n }
 
 -- ## Equality for the reservation state
 
-def hcPhaseEq : HcPhase → HcPhase → Bool
+def Scry.CxCorrectness.hcPhaseEq : Scry.CxCorrectness.HcPhase → Scry.CxCorrectness.HcPhase → Bool
   | .idle, .idle => .true
   | .locked, .locked => .true
   | .gotFirst a, .gotFirst b => Int.beq a b
@@ -532,7 +532,7 @@ def hcPhaseEq : HcPhase → HcPhase → Bool
   | .done, .done => .true
   | _, _ => .false
 
-def hcPhaseEq_refl : (p : HcPhase) → hcPhaseEq p p = .true
+def Scry.CxCorrectness.hcPhaseEq_refl : (p : Scry.CxCorrectness.HcPhase) → Scry.CxCorrectness.hcPhaseEq p p = .true
   | .idle => rfl
   | .locked => rfl
   | .gotFirst a => Scry.CxMachine.cxIntBeqRefl a
@@ -540,11 +540,11 @@ def hcPhaseEq_refl : (p : HcPhase) → hcPhaseEq p p = .true
   | .onItsWay => rfl
   | .done => rfl
 
-def hcPhaseEq_sound : (a b : HcPhase) → hcPhaseEq a b = .true → a = b
+def Scry.CxCorrectness.hcPhaseEq_sound : (a b : Scry.CxCorrectness.HcPhase) → Scry.CxCorrectness.hcPhaseEq a b = .true → a = b
   | .idle, .idle, _ => rfl
   | .locked, .locked, _ => rfl
-  | .gotFirst a, .gotFirst b, h => Logic.Eq.congrArg HcPhase.gotFirst (Scry.CxMachine.cxIntBeqSound a b h)
-  | .seen a, .seen b, h => Logic.Eq.congrArg HcPhase.seen (Scry.CxMachine.cxIntBeqSound a b h)
+  | .gotFirst a, .gotFirst b, h => Logic.Eq.congrArg Scry.CxCorrectness.HcPhase.gotFirst (Scry.CxMachine.cxIntBeqSound a b h)
+  | .seen a, .seen b, h => Logic.Eq.congrArg Scry.CxCorrectness.HcPhase.seen (Scry.CxMachine.cxIntBeqSound a b h)
   | .onItsWay, .onItsWay, _ => rfl
   | .done, .done, _ => rfl
   | .idle, .locked, h => absurd h.1
@@ -578,120 +578,120 @@ def hcPhaseEq_sound : (a b : HcPhase) → hcPhaseEq a b = .true → a = b
   | .done, .seen _, h => absurd h.1
   | .done, .onItsWay, h => absurd h.1
 
-def hcPhaseEq_complete : (a b : HcPhase) → a = b → hcPhaseEq a b = .true :=
-  fun (a b : HcPhase) (h : a = b) =>
-    Logic.Eq.substProp (fun (z : HcPhase) => hcPhaseEq a z = .true) h (hcPhaseEq_refl a)
+def Scry.CxCorrectness.hcPhaseEq_complete : (a b : Scry.CxCorrectness.HcPhase) → a = b → Scry.CxCorrectness.hcPhaseEq a b = .true :=
+  fun (a b : Scry.CxCorrectness.HcPhase) (h : a = b) =>
+    Logic.Eq.substProp (fun (z : Scry.CxCorrectness.HcPhase) => Scry.CxCorrectness.hcPhaseEq a z = .true) h (Scry.CxCorrectness.hcPhaseEq_refl a)
 
-def hcOptNatEq : Option Nat → Option Nat → Bool
+def Scry.CxCorrectness.hcOptNatEq : Option Nat → Option Nat → Bool
   | .none, .none => .true
   | .some a, .some b => Nat.beq a b
   | _, _ => .false
 
-def hcOptNatEq_refl : (a : Option Nat) → hcOptNatEq a a = .true
+def Scry.CxCorrectness.hcOptNatEq_refl : (a : Option Nat) → Scry.CxCorrectness.hcOptNatEq a a = .true
   | .none => rfl
   | .some a => TwoPC.natBeqRefl a
 
-def hcOptNatEq_sound : (a b : Option Nat) → hcOptNatEq a b = .true → a = b
+def Scry.CxCorrectness.hcOptNatEq_sound : (a b : Option Nat) → Scry.CxCorrectness.hcOptNatEq a b = .true → a = b
   | .none, .none, _ => rfl
   | .some a, .some b, h => Logic.Eq.congrArg (fun (z : Nat) => Option.some z) (Nat.beq_eq a b h)
   | .none, .some _, h => absurd h.1
   | .some _, .none, h => absurd h.1
 
-def hcOptNatEq_complete : (a b : Option Nat) → a = b → hcOptNatEq a b = .true :=
+def Scry.CxCorrectness.hcOptNatEq_complete : (a b : Option Nat) → a = b → Scry.CxCorrectness.hcOptNatEq a b = .true :=
   fun (a b : Option Nat) (h : a = b) =>
-    Logic.Eq.substProp (fun (z : Option Nat) => hcOptNatEq a z = .true) h (hcOptNatEq_refl a)
+    Logic.Eq.substProp (fun (z : Option Nat) => Scry.CxCorrectness.hcOptNatEq a z = .true) h (Scry.CxCorrectness.hcOptNatEq_refl a)
 
-def hcPairEq (a b : Nat × HcPhase) : Bool :=
-  Bool.and (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2)
+def Scry.CxCorrectness.hcPairEq (a b : Nat × Scry.CxCorrectness.HcPhase) : Bool :=
+  Bool.and (Nat.beq a.1 b.1) (Scry.CxCorrectness.hcPhaseEq a.2 b.2)
 
-def hcPair_mk_congr (i i' : Nat) (p p' : HcPhase) (hi : i = i') (hp : p = p') :
+def Scry.CxCorrectness.hcPair_mk_congr (i i' : Nat) (p p' : Scry.CxCorrectness.HcPhase) (hi : i = i') (hp : p = p') :
     (i, p) = (i', p') :=
-  Logic.Eq.congrArg2.{0, 0, 0} (fun (x : Nat) (y : HcPhase) => (x, y)) hi hp
+  Logic.Eq.congrArg2.{0, 0, 0} (fun (x : Nat) (y : Scry.CxCorrectness.HcPhase) => (x, y)) hi hp
 
-def hcPairEq_sound (a b : Nat × HcPhase) (h : hcPairEq a b = .true) : a = b :=
-  hcPair_mk_congr a.1 b.1 a.2 b.2
-    (Nat.beq_eq a.1 b.1 (Trace.Bool.and_true_left (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2) h))
-    (hcPhaseEq_sound a.2 b.2 (Trace.Bool.and_true_right (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2) h))
+def Scry.CxCorrectness.hcPairEq_sound (a b : Nat × Scry.CxCorrectness.HcPhase) (h : Scry.CxCorrectness.hcPairEq a b = .true) : a = b :=
+  Scry.CxCorrectness.hcPair_mk_congr a.1 b.1 a.2 b.2
+    (Nat.beq_eq a.1 b.1 (Trace.Bool.and_true_left (Nat.beq a.1 b.1) (Scry.CxCorrectness.hcPhaseEq a.2 b.2) h))
+    (Scry.CxCorrectness.hcPhaseEq_sound a.2 b.2 (Trace.Bool.and_true_right (Nat.beq a.1 b.1) (Scry.CxCorrectness.hcPhaseEq a.2 b.2) h))
 
-def hcPairEq_refl (a : Nat × HcPhase) : hcPairEq a a = .true :=
-  Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.1 a.1) (hcPhaseEq a.2 a.2))
-    (Logic.And.intro (TwoPC.natBeqRefl a.1) (hcPhaseEq_refl a.2))
+def Scry.CxCorrectness.hcPairEq_refl (a : Nat × Scry.CxCorrectness.HcPhase) : Scry.CxCorrectness.hcPairEq a a = .true :=
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.1 a.1) (Scry.CxCorrectness.hcPhaseEq a.2 a.2))
+    (Logic.And.intro (TwoPC.natBeqRefl a.1) (Scry.CxCorrectness.hcPhaseEq_refl a.2))
 
-def hcPairEq_complete (a b : Nat × HcPhase) (h : a = b) : hcPairEq a b = .true :=
-  Logic.Eq.substProp.{0} (fun (z : Nat × HcPhase) => hcPairEq a z = .true) h (hcPairEq_refl a)
+def Scry.CxCorrectness.hcPairEq_complete (a b : Nat × Scry.CxCorrectness.HcPhase) (h : a = b) : Scry.CxCorrectness.hcPairEq a b = .true :=
+  Logic.Eq.substProp.{0} (fun (z : Nat × Scry.CxCorrectness.HcPhase) => Scry.CxCorrectness.hcPairEq a z = .true) h (Scry.CxCorrectness.hcPairEq_refl a)
 
-def hcStateEq (a b : HcState) : Bool :=
+def Scry.CxCorrectness.hcStateEq (a b : Scry.CxCorrectness.HcState) : Bool :=
   Bool.and (Int.beq a.posted b.posted)
     (Bool.and (Int.beq a.incoming b.incoming)
-      (Bool.and (hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases)))
+      (Bool.and (Scry.CxCorrectness.hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy Scry.CxCorrectness.hcPairEq a.phases b.phases)))
 
-def hcState_mk_congr (posted posted' : Int) (incoming incoming' : Int)
-    (lock lock' : Option Nat) (phases phases' : List (Nat × HcPhase))
+def Scry.CxCorrectness.hcState_mk_congr (posted posted' : Int) (incoming incoming' : Int)
+    (lock lock' : Option Nat) (phases phases' : List (Nat × Scry.CxCorrectness.HcPhase))
     (hp : posted = posted') (hi : incoming = incoming')
     (hl : lock = lock') (hph : phases = phases') :
-    HcState.mk posted incoming lock phases = HcState.mk posted' incoming' lock' phases' :=
-  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Int) => HcState.mk z incoming lock phases) hp)
-    (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Int) => HcState.mk posted' z lock phases) hi)
-      (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Option Nat) => HcState.mk posted' incoming' z phases) hl)
-        (Logic.Eq.congrArg (fun (z : List (Nat × HcPhase)) => HcState.mk posted' incoming' lock' z) hph)))
+    Scry.CxCorrectness.HcState.mk posted incoming lock phases = Scry.CxCorrectness.HcState.mk posted' incoming' lock' phases' :=
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Int) => Scry.CxCorrectness.HcState.mk z incoming lock phases) hp)
+    (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Int) => Scry.CxCorrectness.HcState.mk posted' z lock phases) hi)
+      (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Option Nat) => Scry.CxCorrectness.HcState.mk posted' incoming' z phases) hl)
+        (Logic.Eq.congrArg (fun (z : List (Nat × Scry.CxCorrectness.HcPhase)) => Scry.CxCorrectness.HcState.mk posted' incoming' lock' z) hph)))
 
-def hcStateEq_sound (a b : HcState) (h : hcStateEq a b = .true) : a = b :=
+def Scry.CxCorrectness.hcStateEq_sound (a b : Scry.CxCorrectness.HcState) (h : Scry.CxCorrectness.hcStateEq a b = .true) : a = b :=
   let h1 := Trace.Bool.and_true_left (Int.beq a.posted b.posted)
     (Bool.and (Int.beq a.incoming b.incoming)
-      (Bool.and (hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases))) h;
+      (Bool.and (Scry.CxCorrectness.hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy Scry.CxCorrectness.hcPairEq a.phases b.phases))) h;
   let h2 := Trace.Bool.and_true_right (Int.beq a.posted b.posted)
     (Bool.and (Int.beq a.incoming b.incoming)
-      (Bool.and (hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases))) h;
+      (Bool.and (Scry.CxCorrectness.hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy Scry.CxCorrectness.hcPairEq a.phases b.phases))) h;
   let h2a := Trace.Bool.and_true_left (Int.beq a.incoming b.incoming)
-    (Bool.and (hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases)) h2;
+    (Bool.and (Scry.CxCorrectness.hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy Scry.CxCorrectness.hcPairEq a.phases b.phases)) h2;
   let h2b := Trace.Bool.and_true_right (Int.beq a.incoming b.incoming)
-    (Bool.and (hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases)) h2;
-  let h3a := Trace.Bool.and_true_left (hcOptNatEq a.lock b.lock)
-    (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases) h2b;
-  let h3b := Trace.Bool.and_true_right (hcOptNatEq a.lock b.lock)
-    (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases) h2b;
-  hcState_mk_congr a.posted b.posted a.incoming b.incoming a.lock b.lock a.phases b.phases
+    (Bool.and (Scry.CxCorrectness.hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy Scry.CxCorrectness.hcPairEq a.phases b.phases)) h2;
+  let h3a := Trace.Bool.and_true_left (Scry.CxCorrectness.hcOptNatEq a.lock b.lock)
+    (Dist.TwoPhaseFinite.List.eqBy Scry.CxCorrectness.hcPairEq a.phases b.phases) h2b;
+  let h3b := Trace.Bool.and_true_right (Scry.CxCorrectness.hcOptNatEq a.lock b.lock)
+    (Dist.TwoPhaseFinite.List.eqBy Scry.CxCorrectness.hcPairEq a.phases b.phases) h2b;
+  Scry.CxCorrectness.hcState_mk_congr a.posted b.posted a.incoming b.incoming a.lock b.lock a.phases b.phases
     (Scry.CxMachine.cxIntBeqSound a.posted b.posted h1)
     (Scry.CxMachine.cxIntBeqSound a.incoming b.incoming h2a)
-    (hcOptNatEq_sound a.lock b.lock h3a)
-    (Dist.TwoPhaseFinite.List.eqBy_sound hcPairEq hcPairEq_sound a.phases b.phases h3b)
+    (Scry.CxCorrectness.hcOptNatEq_sound a.lock b.lock h3a)
+    (Dist.TwoPhaseFinite.List.eqBy_sound Scry.CxCorrectness.hcPairEq Scry.CxCorrectness.hcPairEq_sound a.phases b.phases h3b)
 
-def hcStateEq_refl (a : HcState) : hcStateEq a a = .true :=
+def Scry.CxCorrectness.hcStateEq_refl (a : Scry.CxCorrectness.HcState) : Scry.CxCorrectness.hcStateEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.posted a.posted)
       (Bool.and (Int.beq a.incoming a.incoming)
-        (Bool.and (hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases a.phases))))
+        (Bool.and (Scry.CxCorrectness.hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy Scry.CxCorrectness.hcPairEq a.phases a.phases))))
     (Logic.And.intro (Scry.CxMachine.cxIntBeqRefl a.posted)
       (Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.incoming a.incoming)
-          (Bool.and (hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases a.phases)))
+          (Bool.and (Scry.CxCorrectness.hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy Scry.CxCorrectness.hcPairEq a.phases a.phases)))
         (Logic.And.intro (Scry.CxMachine.cxIntBeqRefl a.incoming)
-          (Logic.Iff.mpr (Logic.Bool.and_eq_true (hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases a.phases))
-            (Logic.And.intro (hcOptNatEq_refl a.lock)
-              (Dist.TwoPhaseFinite.List.eqBy_refl hcPairEq hcPairEq_refl a.phases))))))
+          (Logic.Iff.mpr (Logic.Bool.and_eq_true (Scry.CxCorrectness.hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy Scry.CxCorrectness.hcPairEq a.phases a.phases))
+            (Logic.And.intro (Scry.CxCorrectness.hcOptNatEq_refl a.lock)
+              (Dist.TwoPhaseFinite.List.eqBy_refl Scry.CxCorrectness.hcPairEq Scry.CxCorrectness.hcPairEq_refl a.phases))))))
 
-def hcStateEq_complete (a b : HcState) (h : a = b) : hcStateEq a b = .true :=
-  Logic.Eq.substProp (fun (z : HcState) => hcStateEq a z = .true) h (hcStateEq_refl a)
+def Scry.CxCorrectness.hcStateEq_complete (a b : Scry.CxCorrectness.HcState) (h : a = b) : Scry.CxCorrectness.hcStateEq a b = .true :=
+  Logic.Eq.substProp (fun (z : Scry.CxCorrectness.HcState) => Scry.CxCorrectness.hcStateEq a z = .true) h (Scry.CxCorrectness.hcStateEq_refl a)
 
 -- ## The reservation schedule
 
-structure HcObs where
+structure Scry.CxCorrectness.HcObs where
   posted : Int
   incoming : Int
   used : Int
   lock : Option Nat
-  phases : List (Nat × HcPhase)
+  phases : List (Nat × Scry.CxCorrectness.HcPhase)
 
-structure HcEvent where
+structure Scry.CxCorrectness.HcEvent where
   actor : String
-  steps : List HcOp
+  steps : List Scry.CxCorrectness.HcOp
   point : Option String
-  state : Option HcObs
+  state : Option Scry.CxCorrectness.HcObs
 
-structure HcSchedule where
+structure Scry.CxCorrectness.HcSchedule where
   name : String
   model : String
-  events : List HcEvent
+  events : List Scry.CxCorrectness.HcEvent
 
-def hcParsePhase (s : String) : HcPhase :=
+def Scry.CxCorrectness.hcParsePhase (s : String) : Scry.CxCorrectness.HcPhase :=
   match s with
   | "idle" => .idle
   | "locked" => .locked
@@ -709,19 +709,19 @@ def hcParsePhase (s : String) : HcPhase :=
         | .none => .idle
       | .none => .idle
 
-def hcParseEntry (j : Json) : Nat × HcPhase :=
-  (Json.getNat j "index", hcParsePhase (Json.getStr j "phase"))
+def Scry.CxCorrectness.hcParseEntry (j : Json) : Nat × Scry.CxCorrectness.HcPhase :=
+  (Json.getNat j "index", Scry.CxCorrectness.hcParsePhase (Json.getStr j "phase"))
 
-def hcParseOptNat (j : Json) : Option Nat :=
+def Scry.CxCorrectness.hcParseOptNat (j : Json) : Option Nat :=
   match Json.get j "lock" with
   | .some (.int .false n) => .some n
   | _ => .none
 
-def hcParseObs (j : Json) : HcObs :=
-  HcObs.mk (cxJsonIntD j "posted") (cxJsonIntD j "incoming") (cxJsonIntD j "used")
-    (hcParseOptNat j) (List.map hcParseEntry (Json.getList j "phases"))
+def Scry.CxCorrectness.hcParseObs (j : Json) : Scry.CxCorrectness.HcObs :=
+  Scry.CxCorrectness.HcObs.mk (Scry.CxCorrectness.cxJsonIntD j "posted") (Scry.CxCorrectness.cxJsonIntD j "incoming") (Scry.CxCorrectness.cxJsonIntD j "used")
+    (Scry.CxCorrectness.hcParseOptNat j) (List.map Scry.CxCorrectness.hcParseEntry (Json.getList j "phases"))
 
-def hcParseOp (j : Json) : Option HcOp :=
+def Scry.CxCorrectness.hcParseOp (j : Json) : Option Scry.CxCorrectness.HcOp :=
   match Json.getStr j "op" with
   | "enter" => .some (.enter (Json.getNat j "index"))
   | "readFirst" => .some (.readFirst (Json.getNat j "index"))
@@ -732,319 +732,319 @@ def hcParseOp (j : Json) : Option HcOp :=
   | "debit" => .some (.debit (Json.getNat j "n"))
   | _ => .none
 
-def hcParseEvent (j : Json) : HcEvent :=
-  HcEvent.mk (Json.getStr j "actor")
-    (cxFilterMap hcParseOp (Json.getList j "steps"))
+def Scry.CxCorrectness.hcParseEvent (j : Json) : Scry.CxCorrectness.HcEvent :=
+  Scry.CxCorrectness.HcEvent.mk (Json.getStr j "actor")
+    (Scry.CxCorrectness.cxFilterMap Scry.CxCorrectness.hcParseOp (Json.getList j "steps"))
     (match Json.get j "point" with
      | .some (.str p) => .some p
      | _ => .none)
     (match Json.get j "state" with
-     | .some s => .some (hcParseObs s)
+     | .some s => .some (Scry.CxCorrectness.hcParseObs s)
      | .none => .none)
 
-def hcParseSchedule (j : Json) : Option HcSchedule :=
+def Scry.CxCorrectness.hcParseSchedule (j : Json) : Option Scry.CxCorrectness.HcSchedule :=
   match Json.getStr j "name" with
   | "" => .none
-  | name => .some (HcSchedule.mk name (Json.getStr j "model")
-      (List.map hcParseEvent (Json.getList j "events")))
+  | name => .some (Scry.CxCorrectness.HcSchedule.mk name (Json.getStr j "model")
+      (List.map Scry.CxCorrectness.hcParseEvent (Json.getList j "events")))
 
 /-- Parse a list of reservation schedules; fail if any element is not one. -/
-def hcParseScheduleList : List Json → Option (List HcSchedule)
+def Scry.CxCorrectness.hcParseScheduleList : List Json → Option (List Scry.CxCorrectness.HcSchedule)
   | .nil => .some .nil
   | .cons j js =>
-    match hcParseSchedule j with
+    match Scry.CxCorrectness.hcParseSchedule j with
     | .none => .none
-    | .some s => match hcParseScheduleList js with
+    | .some s => match Scry.CxCorrectness.hcParseScheduleList js with
       | .none => .none
       | .some ss => .some (List.cons s ss)
 
 /-- Read every reservation schedule from a file: the `holdingCap` array when the file
 has one, a bare schedule object otherwise, or a top-level array. -/
-def hcIngestReservations (text : String) : Option (List HcSchedule) :=
+def Scry.CxCorrectness.hcIngestReservations (text : String) : Option (List Scry.CxCorrectness.HcSchedule) :=
   match Json.parse text with
   | .error _ => .none
   | .ok j =>
     match j with
-    | .arr xs => hcParseScheduleList (Json.Jsons.toList xs)
+    | .arr xs => Scry.CxCorrectness.hcParseScheduleList (Json.Jsons.toList xs)
     | _ =>
       match Json.getList j "holdingCap" with
-      | .cons _ _ => hcParseScheduleList (Json.getList j "holdingCap")
+      | .cons _ _ => Scry.CxCorrectness.hcParseScheduleList (Json.getList j "holdingCap")
       | .nil =>
-        match hcParseSchedule j with
+        match Scry.CxCorrectness.hcParseSchedule j with
         | .some s => .some (List.cons s .nil)
         | .none => .none
 
 /-- Read one reservation schedule object from a file (the single-case entry point). -/
-def hcIngestReservation (text : String) : Option HcSchedule :=
-  match hcIngestReservations text with
+def Scry.CxCorrectness.hcIngestReservation (text : String) : Option Scry.CxCorrectness.HcSchedule :=
+  match Scry.CxCorrectness.hcIngestReservations text with
   | .none => .none
   | .some ss => match ss with
     | .nil => .none
     | .cons first _ => .some first
 
-def hcScheduleOps (s : HcSchedule) : List HcOp :=
-  cxConcatMap (fun (e : HcEvent) => e.steps) s.events
+def Scry.CxCorrectness.hcScheduleOps (s : Scry.CxCorrectness.HcSchedule) : List Scry.CxCorrectness.HcOp :=
+  Scry.CxCorrectness.cxConcatMap (fun (e : Scry.CxCorrectness.HcEvent) => e.steps) s.events
 
-def hcSchedulePoints (s : HcSchedule) : List String :=
-  cxFilterMap (fun (e : HcEvent) => e.point) s.events
+def Scry.CxCorrectness.hcSchedulePoints (s : Scry.CxCorrectness.HcSchedule) : List String :=
+  Scry.CxCorrectness.cxFilterMap (fun (e : Scry.CxCorrectness.HcEvent) => e.point) s.events
 
-def hcObsOfState (s : HcState) : HcObs :=
-  HcObs.mk s.posted s.incoming (hcUsed s) s.lock s.phases
+def Scry.CxCorrectness.hcObsOfState (s : Scry.CxCorrectness.HcState) : Scry.CxCorrectness.HcObs :=
+  Scry.CxCorrectness.HcObs.mk s.posted s.incoming (Scry.CxCorrectness.hcUsed s) s.lock s.phases
 
 /-- Compare a finite phase export with a finite map, treating an absent index as
 `idle`. The corpus writes every named index, including idle ones; the map writes only
 indices a step touched. -/
-def hcPhasesMatch (want got : List (Nat × HcPhase)) : Bool :=
+def Scry.CxCorrectness.hcPhasesMatch (want got : List (Nat × Scry.CxCorrectness.HcPhase)) : Bool :=
   Bool.and
-    (List.all (fun (e : Nat × HcPhase) => hcPhaseEq (hcPhaseAt got e.1) e.2) want)
-    (List.all (fun (e : Nat × HcPhase) => match e.2 with
+    (List.all (fun (e : Nat × Scry.CxCorrectness.HcPhase) => Scry.CxCorrectness.hcPhaseEq (Scry.CxCorrectness.hcPhaseAt got e.1) e.2) want)
+    (List.all (fun (e : Nat × Scry.CxCorrectness.HcPhase) => match e.2 with
       | .idle => .true
-      | _ => hcPhaseEq (hcPhaseAt want e.1) e.2) got)
+      | _ => Scry.CxCorrectness.hcPhaseEq (Scry.CxCorrectness.hcPhaseAt want e.1) e.2) got)
 
-def hcObsEq (a b : HcObs) : Bool :=
+def Scry.CxCorrectness.hcObsEq (a b : Scry.CxCorrectness.HcObs) : Bool :=
   Bool.and (Int.beq a.posted b.posted)
     (Bool.and (Int.beq a.incoming b.incoming)
       (Bool.and (Int.beq a.used b.used)
-        (Bool.and (hcOptNatEq a.lock b.lock) (hcPhasesMatch a.phases b.phases))))
+        (Bool.and (Scry.CxCorrectness.hcOptNatEq a.lock b.lock) (Scry.CxCorrectness.hcPhasesMatch a.phases b.phases))))
 
-def hcShowPhase : HcPhase → String
+def Scry.CxCorrectness.hcShowPhase : Scry.CxCorrectness.HcPhase → String
   | .idle => "idle"
   | .locked => "locked"
-  | .gotFirst x => String.append "gotFirst:" (cxObsShowInt x)
-  | .seen v => String.append "seen:" (cxObsShowInt v)
+  | .gotFirst x => String.append "gotFirst:" (Scry.CxCorrectness.cxObsShowInt x)
+  | .seen v => String.append "seen:" (Scry.CxCorrectness.cxObsShowInt v)
   | .onItsWay => "onItsWay"
   | .done => "done"
 
-def hcShowPhases : List (Nat × HcPhase) → String
+def Scry.CxCorrectness.hcShowPhases : List (Nat × Scry.CxCorrectness.HcPhase) → String
   | .nil => ""
   | .cons (i, p) ps =>
-    String.append (Nat.repr i) (String.append ":" (String.append (hcShowPhase p)
-      (String.append " " (hcShowPhases ps))))
+    String.append (Nat.repr i) (String.append ":" (String.append (Scry.CxCorrectness.hcShowPhase p)
+      (String.append " " (Scry.CxCorrectness.hcShowPhases ps))))
 
-def hcShowObs (o : HcObs) : String :=
-  "posted=" ++ cxObsShowInt o.posted ++ " incoming=" ++ cxObsShowInt o.incoming
-    ++ " used=" ++ cxObsShowInt o.used ++ " lock="
+def Scry.CxCorrectness.hcShowObs (o : Scry.CxCorrectness.HcObs) : String :=
+  "posted=" ++ Scry.CxCorrectness.cxObsShowInt o.posted ++ " incoming=" ++ Scry.CxCorrectness.cxObsShowInt o.incoming
+    ++ " used=" ++ Scry.CxCorrectness.cxObsShowInt o.used ++ " lock="
     ++ (match o.lock with | .none => "null" | .some n => Nat.repr n)
-    ++ " phases=[" ++ hcShowPhases o.phases ++ "]"
+    ++ " phases=[" ++ Scry.CxCorrectness.hcShowPhases o.phases ++ "]"
 
-def hcRunFrom (step : HcState → HcOp → Option HcState) :
-    (s : HcState) → List HcOp → Option HcState
+def Scry.CxCorrectness.hcRunFrom (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState) :
+    (s : Scry.CxCorrectness.HcState) → List Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState
   | s, .nil => .some s
   | s, .cons o os =>
     match step s o with
-    | .some s' => hcRunFrom step s' os
+    | .some s' => Scry.CxCorrectness.hcRunFrom step s' os
     | .none => .none
 
-def hcRunEvents (step : HcState → HcOp → Option HcState) :
-    (s : HcState) → List HcEvent → Option (List HcState)
+def Scry.CxCorrectness.hcRunEvents (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState) :
+    (s : Scry.CxCorrectness.HcState) → List Scry.CxCorrectness.HcEvent → Option (List Scry.CxCorrectness.HcState)
   | _, .nil => .some .nil
   | s, .cons e es =>
-    match hcRunFrom step s e.steps with
+    match Scry.CxCorrectness.hcRunFrom step s e.steps with
     | .none => .none
-    | .some s' => match hcRunEvents step s' es with
+    | .some s' => match Scry.CxCorrectness.hcRunEvents step s' es with
       | .none => .none
       | .some ss => .some (List.cons s' ss)
 
-def hcCheckObsList : List HcState → List HcEvent → Option String
+def Scry.CxCorrectness.hcCheckObsList : List Scry.CxCorrectness.HcState → List Scry.CxCorrectness.HcEvent → Option String
   | .nil, .nil => .none
   | .cons s ss, .cons e es =>
     match e.state with
-    | .none => hcCheckObsList ss es
+    | .none => Scry.CxCorrectness.hcCheckObsList ss es
     | .some want =>
-      let got := hcObsOfState s;
-      if hcObsEq want got then hcCheckObsList ss es
-      else .some ("event " ++ e.actor ++ ": the schedule says " ++ hcShowObs want
-        ++ ", the transcription gives " ++ hcShowObs got)
+      let got := Scry.CxCorrectness.hcObsOfState s;
+      if Scry.CxCorrectness.hcObsEq want got then Scry.CxCorrectness.hcCheckObsList ss es
+      else .some ("event " ++ e.actor ++ ": the schedule says " ++ Scry.CxCorrectness.hcShowObs want
+        ++ ", the transcription gives " ++ Scry.CxCorrectness.hcShowObs got)
   | _, _ => .some "the schedule has a different number of events than the run"
 
-def hcCheckSchedule (step : HcState → HcOp → Option HcState) (s : HcSchedule) : Option String :=
-  match hcRunEvents step (HcState.mk 0 0 .none .nil) s.events with
+def Scry.CxCorrectness.hcCheckSchedule (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState) (s : Scry.CxCorrectness.HcSchedule) : Option String :=
+  match Scry.CxCorrectness.hcRunEvents step (Scry.CxCorrectness.HcState.mk 0 0 .none .nil) s.events with
   | .none => .some "an event's steps are not enabled in this machine"
-  | .some ss => hcCheckObsList ss s.events
+  | .some ss => Scry.CxCorrectness.hcCheckObsList ss s.events
 
 -- ## The reservation trace model
 
-structure HcTraceState where
+structure Scry.CxCorrectness.HcTraceState where
   index : Nat
-  state : HcState
+  state : Scry.CxCorrectness.HcState
 
-def hcTraceStateEq (a b : HcTraceState) : Bool :=
-  Bool.and (Nat.beq a.index b.index) (hcStateEq a.state b.state)
+def Scry.CxCorrectness.hcTraceStateEq (a b : Scry.CxCorrectness.HcTraceState) : Bool :=
+  Bool.and (Nat.beq a.index b.index) (Scry.CxCorrectness.hcStateEq a.state b.state)
 
-def hcTraceState_mk_congr (i i' : Nat) (s s' : HcState) (hi : i = i') (hs : s = s') :
-    HcTraceState.mk i s = HcTraceState.mk i' s' :=
-  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Nat) => HcTraceState.mk z s) hi)
-    (Logic.Eq.congrArg (fun (z : HcState) => HcTraceState.mk i' z) hs)
+def Scry.CxCorrectness.hcTraceState_mk_congr (i i' : Nat) (s s' : Scry.CxCorrectness.HcState) (hi : i = i') (hs : s = s') :
+    Scry.CxCorrectness.HcTraceState.mk i s = Scry.CxCorrectness.HcTraceState.mk i' s' :=
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Nat) => Scry.CxCorrectness.HcTraceState.mk z s) hi)
+    (Logic.Eq.congrArg (fun (z : Scry.CxCorrectness.HcState) => Scry.CxCorrectness.HcTraceState.mk i' z) hs)
 
-def hcTraceStateEq_sound (a b : HcTraceState) (h : hcTraceStateEq a b = .true) : a = b :=
-  hcTraceState_mk_congr a.index b.index a.state b.state
-    (Nat.beq_eq a.index b.index (Trace.Bool.and_true_left (Nat.beq a.index b.index) (hcStateEq a.state b.state) h))
-    (hcStateEq_sound a.state b.state
-      (Trace.Bool.and_true_right (Nat.beq a.index b.index) (hcStateEq a.state b.state) h))
+def Scry.CxCorrectness.hcTraceStateEq_sound (a b : Scry.CxCorrectness.HcTraceState) (h : Scry.CxCorrectness.hcTraceStateEq a b = .true) : a = b :=
+  Scry.CxCorrectness.hcTraceState_mk_congr a.index b.index a.state b.state
+    (Nat.beq_eq a.index b.index (Trace.Bool.and_true_left (Nat.beq a.index b.index) (Scry.CxCorrectness.hcStateEq a.state b.state) h))
+    (Scry.CxCorrectness.hcStateEq_sound a.state b.state
+      (Trace.Bool.and_true_right (Nat.beq a.index b.index) (Scry.CxCorrectness.hcStateEq a.state b.state) h))
 
-def hcTraceStateEq_refl (a : HcTraceState) : hcTraceStateEq a a = .true :=
-  Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (hcStateEq a.state a.state))
-    (Logic.And.intro (TwoPC.natBeqRefl a.index) (hcStateEq_refl a.state))
+def Scry.CxCorrectness.hcTraceStateEq_refl (a : Scry.CxCorrectness.HcTraceState) : Scry.CxCorrectness.hcTraceStateEq a a = .true :=
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (Scry.CxCorrectness.hcStateEq a.state a.state))
+    (Logic.And.intro (TwoPC.natBeqRefl a.index) (Scry.CxCorrectness.hcStateEq_refl a.state))
 
-def hcTraceStateEq_complete (a b : HcTraceState) (h : a = b) : hcTraceStateEq a b = .true :=
-  Logic.Eq.substProp (fun (z : HcTraceState) => hcTraceStateEq a z = .true) h (hcTraceStateEq_refl a)
+def Scry.CxCorrectness.hcTraceStateEq_complete (a b : Scry.CxCorrectness.HcTraceState) (h : a = b) : Scry.CxCorrectness.hcTraceStateEq a b = .true :=
+  Logic.Eq.substProp (fun (z : Scry.CxCorrectness.HcTraceState) => Scry.CxCorrectness.hcTraceStateEq a z = .true) h (Scry.CxCorrectness.hcTraceStateEq_refl a)
 
-def hcOpAt : List HcOp → Nat → Option HcOp
+def Scry.CxCorrectness.hcOpAt : List Scry.CxCorrectness.HcOp → Nat → Option Scry.CxCorrectness.HcOp
   | .nil, _ => .none
   | .cons o os, .zero => .some o
-  | .cons o os, .succ k => hcOpAt os k
+  | .cons o os, .succ k => Scry.CxCorrectness.hcOpAt os k
 
-def hcTraceNext (step : HcState → HcOp → Option HcState) (ops : List HcOp)
-    (t : HcTraceState) : List HcTraceState :=
-  match hcOpAt ops t.index with
+def Scry.CxCorrectness.hcTraceNext (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState) (ops : List Scry.CxCorrectness.HcOp)
+    (t : Scry.CxCorrectness.HcTraceState) : List Scry.CxCorrectness.HcTraceState :=
+  match Scry.CxCorrectness.hcOpAt ops t.index with
   | .none => .nil
   | .some o => match step t.state o with
     | .none => .nil
-    | .some s' => List.cons (HcTraceState.mk (Nat.succ t.index) s') .nil
+    | .some s' => List.cons (Scry.CxCorrectness.HcTraceState.mk (Nat.succ t.index) s') .nil
 
-def hcTraceModelAt (cap : Int) (step : HcState → HcOp → Option HcState)
-    (ops : List HcOp) : Checker.Model HcTraceState :=
-  Checker.Model.mk (List.cons (HcTraceState.mk 0 (HcState.mk 0 0 .none .nil)) .nil)
-    (hcTraceNext step ops)
-    (fun (t : HcTraceState) => Scry.CxMachine.cxLe (hcUsed t.state) cap)
-    hcTraceStateEq hcTraceStateEq_sound hcTraceStateEq_complete
+def Scry.CxCorrectness.hcTraceModelAt (cap : Int) (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState)
+    (ops : List Scry.CxCorrectness.HcOp) : Checker.Model Scry.CxCorrectness.HcTraceState :=
+  Checker.Model.mk (List.cons (Scry.CxCorrectness.HcTraceState.mk 0 (Scry.CxCorrectness.HcState.mk 0 0 .none .nil)) .nil)
+    (Scry.CxCorrectness.hcTraceNext step ops)
+    (fun (t : Scry.CxCorrectness.HcTraceState) => Scry.CxMachine.cxLe (Scry.CxCorrectness.hcUsed t.state) cap)
+    Scry.CxCorrectness.hcTraceStateEq Scry.CxCorrectness.hcTraceStateEq_sound Scry.CxCorrectness.hcTraceStateEq_complete
 
-def hcTraceCheckAt (cap : Int) (step : HcState → HcOp → Option HcState)
-    (ops : List HcOp) : Checker.Report HcTraceState :=
-  Checker.Model.check (hcTraceModelAt cap step ops) 1000
+def Scry.CxCorrectness.hcTraceCheckAt (cap : Int) (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState)
+    (ops : List Scry.CxCorrectness.HcOp) : Checker.Report Scry.CxCorrectness.HcTraceState :=
+  Checker.Model.check (Scry.CxCorrectness.hcTraceModelAt cap step ops) 1000
 
-def hcSpecTraceCheckAt (cap : Int) (amt : Nat → Int) (s : HcSchedule) :
-    Checker.Report HcTraceState :=
-  hcTraceCheckAt cap (hcStep .holdsFirst cap amt) (hcScheduleOps s)
+def Scry.CxCorrectness.hcSpecTraceCheckAt (cap : Int) (amt : Nat → Int) (s : Scry.CxCorrectness.HcSchedule) :
+    Checker.Report Scry.CxCorrectness.HcTraceState :=
+  Scry.CxCorrectness.hcTraceCheckAt cap (Scry.CxCorrectness.hcStep .holdsFirst cap amt) (Scry.CxCorrectness.hcScheduleOps s)
 
-def hcCodeTraceCheckAt (cap : Int) (amt : Nat → Int) (s : HcSchedule) :
-    Checker.Report HcTraceState :=
-  hcTraceCheckAt cap (hcStep .postedFirst cap amt) (hcScheduleOps s)
+def Scry.CxCorrectness.hcCodeTraceCheckAt (cap : Int) (amt : Nat → Int) (s : Scry.CxCorrectness.HcSchedule) :
+    Checker.Report Scry.CxCorrectness.HcTraceState :=
+  Scry.CxCorrectness.hcTraceCheckAt cap (Scry.CxCorrectness.hcStep .postedFirst cap amt) (Scry.CxCorrectness.hcScheduleOps s)
 
-def hcSpecTraceCheck (s : HcSchedule) : Checker.Report HcTraceState :=
-  hcSpecTraceCheckAt 100000 (fun _ => 60000) s
+def Scry.CxCorrectness.hcSpecTraceCheck (s : Scry.CxCorrectness.HcSchedule) : Checker.Report Scry.CxCorrectness.HcTraceState :=
+  Scry.CxCorrectness.hcSpecTraceCheckAt 100000 (fun _ => 60000) s
 
-def hcCodeTraceCheck (s : HcSchedule) : Checker.Report HcTraceState :=
-  hcCodeTraceCheckAt 100000 (fun _ => 60000) s
+def Scry.CxCorrectness.hcCodeTraceCheck (s : Scry.CxCorrectness.HcSchedule) : Checker.Report Scry.CxCorrectness.HcTraceState :=
+  Scry.CxCorrectness.hcCodeTraceCheckAt 100000 (fun _ => 60000) s
 
-def cxSettlementInv (s : Scry.CxMachine.CxState) : Bool :=
+def Scry.CxCorrectness.cxSettlementInv (s : Scry.CxMachine.CxState) : Bool :=
   Bool.and (Scry.CxMachine.cxAllPos s.pays)
     (Bool.and (Scry.CxMachine.cxLe (Scry.CxMachine.cxPaidOut s + Scry.CxMachine.cxInFlight s) s.earned)
       (Bool.and (Scry.CxMachine.cxLe (Scry.CxMachine.cxInFlightCount s) 1) (Scry.CxMachine.cxNodup s.closed)))
 
 /-- The same invariant without `cover`. -/
-def cxWeakInv (s : Scry.CxMachine.CxState) : Bool :=
+def Scry.CxCorrectness.cxWeakInv (s : Scry.CxMachine.CxState) : Bool :=
   Bool.and (Scry.CxMachine.cxAllPos s.pays)
     (Bool.and (Scry.CxMachine.cxLe (Scry.CxMachine.cxInFlightCount s) 1) (Scry.CxMachine.cxNodup s.closed))
 
-def cxTraceStates (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) : Scry.CxMachine.CxState → List Scry.CxMachine.CxOp → List Scry.CxMachine.CxState
+def Scry.CxCorrectness.cxTraceStates (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) : Scry.CxMachine.CxState → List Scry.CxMachine.CxOp → List Scry.CxMachine.CxState
   | s, .nil => List.cons s .nil
   | s, .cons o os =>
     match step s o with
-    | .some s' => List.cons s (cxTraceStates step s' os)
+    | .some s' => List.cons s (Scry.CxCorrectness.cxTraceStates step s' os)
     | .none => List.cons s .nil
 
-def cxAnyBad : List Scry.CxMachine.CxState → Bool
+def Scry.CxCorrectness.cxAnyBad : List Scry.CxMachine.CxState → Bool
   | .nil => .false
-  | .cons s ss => Bool.or (Scry.CxMachine.cxBad s) (cxAnyBad ss)
+  | .cons s ss => Bool.or (Scry.CxMachine.cxBad s) (Scry.CxCorrectness.cxAnyBad ss)
 
-def cxAllInv (inv : Scry.CxMachine.CxState → Bool) : List Scry.CxMachine.CxState → Bool
+def Scry.CxCorrectness.cxAllInv (inv : Scry.CxMachine.CxState → Bool) : List Scry.CxMachine.CxState → Bool
   | .nil => .true
-  | .cons s ss => Bool.and (inv s) (cxAllInv inv ss)
+  | .cons s ss => Bool.and (inv s) (Scry.CxCorrectness.cxAllInv inv ss)
 
 /-- The invariant check on the observed trace: `ok`, `forbidden state`, or
 `invariant violated`. -/
-def cxInvVerdict (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp)
+def Scry.CxCorrectness.cxInvVerdict (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp)
     (inv : Scry.CxMachine.CxState → Bool) : String :=
-  let states := cxTraceStates step cxZeroInit ops;
-  match cxAnyBad states with
+  let states := Scry.CxCorrectness.cxTraceStates step Scry.CxCorrectness.cxZeroInit ops;
+  match Scry.CxCorrectness.cxAnyBad states with
   | .true => "forbidden state"
-  | .false => match cxAllInv inv states with
+  | .false => match Scry.CxCorrectness.cxAllInv inv states with
     | .true => "ok"
     | .false => "invariant violated"
 
 -- ## Holding-cap rendering and run
 
-def hcPhaseJson (p : HcPhase) : String := cxJsonString (hcShowPhase p)
+def Scry.CxCorrectness.hcPhaseJson (p : Scry.CxCorrectness.HcPhase) : String := Scry.CxCorrectness.cxJsonString (Scry.CxCorrectness.hcShowPhase p)
 
-def hcPhasesJson (ps : List (Nat × HcPhase)) : String :=
-  "[" ++ String.intercalate "," (List.map (fun (e : Nat × HcPhase) =>
-    "{\"index\":" ++ Nat.repr e.1 ++ ",\"phase\":" ++ hcPhaseJson e.2 ++ "}") ps) ++ "]"
+def Scry.CxCorrectness.hcPhasesJson (ps : List (Nat × Scry.CxCorrectness.HcPhase)) : String :=
+  "[" ++ String.intercalate "," (List.map (fun (e : Nat × Scry.CxCorrectness.HcPhase) =>
+    "{\"index\":" ++ Nat.repr e.1 ++ ",\"phase\":" ++ Scry.CxCorrectness.hcPhaseJson e.2 ++ "}") ps) ++ "]"
 
-def hcStateJson (s : HcState) : String :=
-  "{\"posted\":" ++ cxObsShowInt s.posted
-    ++ ",\"incoming\":" ++ cxObsShowInt s.incoming
-    ++ ",\"used\":" ++ cxObsShowInt (hcUsed s)
+def Scry.CxCorrectness.hcStateJson (s : Scry.CxCorrectness.HcState) : String :=
+  "{\"posted\":" ++ Scry.CxCorrectness.cxObsShowInt s.posted
+    ++ ",\"incoming\":" ++ Scry.CxCorrectness.cxObsShowInt s.incoming
+    ++ ",\"used\":" ++ Scry.CxCorrectness.cxObsShowInt (Scry.CxCorrectness.hcUsed s)
     ++ ",\"lock\":" ++ (match s.lock with | .none => "null" | .some n => Nat.repr n)
-    ++ ",\"phases\":" ++ hcPhasesJson s.phases ++ "}"
+    ++ ",\"phases\":" ++ Scry.CxCorrectness.hcPhasesJson s.phases ++ "}"
 
-def hcTraceStateJson (t : HcTraceState) : String := hcStateJson t.state
+def Scry.CxCorrectness.hcTraceStateJson (t : Scry.CxCorrectness.HcTraceState) : String := Scry.CxCorrectness.hcStateJson t.state
 
-def hcReportVerdict : Checker.Report HcTraceState → String
+def Scry.CxCorrectness.hcReportVerdict : Checker.Report Scry.CxCorrectness.HcTraceState → String
   | .ok _ => "ok"
   | .bad _ => "bad"
   | .unknown _ => "unknown"
 
-def hcReportVisited : Checker.Report HcTraceState → Nat
+def Scry.CxCorrectness.hcReportVisited : Checker.Report Scry.CxCorrectness.HcTraceState → Nat
   | .ok n => n
   | .bad _ => 0
   | .unknown n => n
 
-def hcReportPath : Checker.Report HcTraceState → List HcTraceState
+def Scry.CxCorrectness.hcReportPath : Checker.Report Scry.CxCorrectness.HcTraceState → List Scry.CxCorrectness.HcTraceState
   | .bad path => path
   | .ok _ => .nil
   | .unknown _ => .nil
 
-def hcPathJson (ts : List HcTraceState) : String :=
-  "[" ++ String.intercalate "," (List.map hcTraceStateJson ts) ++ "]"
+def Scry.CxCorrectness.hcPathJson (ts : List Scry.CxCorrectness.HcTraceState) : String :=
+  "[" ++ String.intercalate "," (List.map Scry.CxCorrectness.hcTraceStateJson ts) ++ "]"
 
-def hcReportJson (r : Checker.Report HcTraceState) : String :=
-  "{\"verdict\":" ++ cxJsonString (hcReportVerdict r)
-    ++ ",\"visited\":" ++ Nat.repr (hcReportVisited r)
-    ++ ",\"path\":" ++ hcPathJson (hcReportPath r) ++ "}"
+def Scry.CxCorrectness.hcReportJson (r : Checker.Report Scry.CxCorrectness.HcTraceState) : String :=
+  "{\"verdict\":" ++ Scry.CxCorrectness.cxJsonString (Scry.CxCorrectness.hcReportVerdict r)
+    ++ ",\"visited\":" ++ Nat.repr (Scry.CxCorrectness.hcReportVisited r)
+    ++ ",\"path\":" ++ Scry.CxCorrectness.hcPathJson (Scry.CxCorrectness.hcReportPath r) ++ "}"
 
-def hcDivergence (spec code : Checker.Report HcTraceState) : Bool :=
+def Scry.CxCorrectness.hcDivergence (spec code : Checker.Report Scry.CxCorrectness.HcTraceState) : Bool :=
   Bool.and (match spec with | .ok _ => .true | _ => .false)
     (match code with | .bad _ => .true | _ => .false)
 
-def hcDifferentialJson (s : HcSchedule) (obs : Option String)
-    (spec code : Checker.Report HcTraceState) : String :=
-  "{\"schema\":" ++ cxJsonString "scry-correctness/1"
-    ++ ",\"schedule\":" ++ cxJsonString s.name
-    ++ ",\"model\":" ++ cxJsonString s.model
+def Scry.CxCorrectness.hcDifferentialJson (s : Scry.CxCorrectness.HcSchedule) (obs : Option String)
+    (spec code : Checker.Report Scry.CxCorrectness.HcTraceState) : String :=
+  "{\"schema\":" ++ Scry.CxCorrectness.cxJsonString "scry-correctness/1"
+    ++ ",\"schedule\":" ++ Scry.CxCorrectness.cxJsonString s.name
+    ++ ",\"model\":" ++ Scry.CxCorrectness.cxJsonString s.model
     ++ ",\"bounded\":true"
-    ++ ",\"transcription\":" ++ (match obs with | .none => "\"ok\"" | .some e => cxJsonString e)
-    ++ ",\"spec\":" ++ hcReportJson spec
-    ++ ",\"code\":" ++ hcReportJson code
-    ++ ",\"divergence\":" ++ (match hcDivergence spec code with
+    ++ ",\"transcription\":" ++ (match obs with | .none => "\"ok\"" | .some e => Scry.CxCorrectness.cxJsonString e)
+    ++ ",\"spec\":" ++ Scry.CxCorrectness.hcReportJson spec
+    ++ ",\"code\":" ++ Scry.CxCorrectness.hcReportJson code
+    ++ ",\"divergence\":" ++ (match Scry.CxCorrectness.hcDivergence spec code with
       | .true => "true" | .false => "false") ++ "}"
 
-def hcDifferentialText (s : HcSchedule) (obs : Option String)
-    (spec code : Checker.Report HcTraceState) : String :=
+def Scry.CxCorrectness.hcDifferentialText (s : Scry.CxCorrectness.HcSchedule) (obs : Option String)
+    (spec code : Checker.Report Scry.CxCorrectness.HcTraceState) : String :=
   "schedule: " ++ s.name
     ++ "\ntranscription: " ++ (match obs with | .none => "ok" | .some e => e)
-    ++ "\nspec: " ++ Checker.Report.show (fun (t : HcTraceState) => hcShowObs (hcObsOfState t.state)) spec
-    ++ "\ncode: " ++ Checker.Report.show (fun (t : HcTraceState) => hcShowObs (hcObsOfState t.state)) code
-    ++ "\ndivergence: " ++ (match hcDivergence spec code with
+    ++ "\nspec: " ++ Checker.Report.show (fun (t : Scry.CxCorrectness.HcTraceState) => Scry.CxCorrectness.hcShowObs (Scry.CxCorrectness.hcObsOfState t.state)) spec
+    ++ "\ncode: " ++ Checker.Report.show (fun (t : Scry.CxCorrectness.HcTraceState) => Scry.CxCorrectness.hcShowObs (Scry.CxCorrectness.hcObsOfState t.state)) code
+    ++ "\ndivergence: " ++ (match Scry.CxCorrectness.hcDivergence spec code with
       | .true => "true" | .false => "false")
 
-def hcReservationReport (s : HcSchedule) (json : Bool) : CxCaseReport :=
-  let step := hcStep .holdsFirst 100000 (fun (_ : Nat) => 60000);
-  let obs := hcCheckSchedule step s;
-  let spec := hcSpecTraceCheck s;
-  let code := hcCodeTraceCheck s;
-  CxCaseReport.mk
+def Scry.CxCorrectness.hcReservationReport (s : Scry.CxCorrectness.HcSchedule) (json : Bool) : Scry.CxCorrectness.CxCaseReport :=
+  let step := Scry.CxCorrectness.hcStep .holdsFirst 100000 (fun (_ : Nat) => 60000);
+  let obs := Scry.CxCorrectness.hcCheckSchedule step s;
+  let spec := Scry.CxCorrectness.hcSpecTraceCheck s;
+  let code := Scry.CxCorrectness.hcCodeTraceCheck s;
+  Scry.CxCorrectness.CxCaseReport.mk
     (match json with
-     | .true => hcDifferentialJson s obs spec code
-     | .false => hcDifferentialText s obs spec code)
+     | .true => Scry.CxCorrectness.hcDifferentialJson s obs spec code
+     | .false => Scry.CxCorrectness.hcDifferentialText s obs spec code)
     (match obs with | .some _ => .true | .none => .false)
-    (hcDivergence spec code)
+    (Scry.CxCorrectness.hcDivergence spec code)
 
 /-- Run every reservation schedule in a file; one document per case, exit 0 only when
 every case diverges, 2 on a transcription failure. -/
-def hcRunFile (file : String) (rest : List String) : Sys.EIO Nat := do
+def Scry.CxCorrectness.hcRunFile (file : String) (rest : List String) : Sys.EIO Nat := do
   text ← Sys.FS.readFile file;
-  match hcIngestReservations text with
+  match Scry.CxCorrectness.hcIngestReservations text with
   | .none => do
     Sys.EIO.lift (Sys.IO.ePrintln ("correctness: " ++ file ++ ": not a reservation schedule"));
     Sys.EIO.pure 2
@@ -1054,69 +1054,69 @@ def hcRunFile (file : String) (rest : List String) : Sys.EIO Nat := do
       Sys.EIO.pure 2
     | .cons _ _ => do
       let json := List.any (fun (a : String) => String.eq a "--json") rest;
-      cxPrintBatch (cxBatchOf (List.map (fun (s : HcSchedule) =>
-        hcReservationReport s json) ss))
+      Scry.CxCorrectness.cxPrintBatch (Scry.CxCorrectness.cxBatchOf (List.map (fun (s : Scry.CxCorrectness.HcSchedule) =>
+        Scry.CxCorrectness.hcReservationReport s json) ss))
 
 -- ## Invariant checks on the reservation trace
 
-def hcInvAt (cap : Int) (s : HcState) : Bool := Scry.CxMachine.cxLe (hcUsed s) cap
+def Scry.CxCorrectness.hcInvAt (cap : Int) (s : Scry.CxCorrectness.HcState) : Bool := Scry.CxMachine.cxLe (Scry.CxCorrectness.hcUsed s) cap
 
-def hcInv (s : HcState) : Bool := hcInvAt 100000 s
+def Scry.CxCorrectness.hcInv (s : Scry.CxCorrectness.HcState) : Bool := Scry.CxCorrectness.hcInvAt 100000 s
 
-def hcTraceStates (step : HcState → HcOp → Option HcState) : HcState → List HcOp → List HcState
+def Scry.CxCorrectness.hcTraceStates (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState) : Scry.CxCorrectness.HcState → List Scry.CxCorrectness.HcOp → List Scry.CxCorrectness.HcState
   | s, .nil => List.cons s .nil
   | s, .cons o os => match step s o with
-    | .some s' => List.cons s (hcTraceStates step s' os)
+    | .some s' => List.cons s (Scry.CxCorrectness.hcTraceStates step s' os)
     | .none => List.cons s .nil
 
-def hcAnyBadAt (cap : Int) : List HcState → Bool
+def Scry.CxCorrectness.hcAnyBadAt (cap : Int) : List Scry.CxCorrectness.HcState → Bool
   | .nil => .false
-  | .cons s ss => Bool.or (Bool.not (hcInvAt cap s)) (hcAnyBadAt cap ss)
+  | .cons s ss => Bool.or (Bool.not (Scry.CxCorrectness.hcInvAt cap s)) (Scry.CxCorrectness.hcAnyBadAt cap ss)
 
-def hcAllInvAt (cap : Int) : List HcState → Bool
+def Scry.CxCorrectness.hcAllInvAt (cap : Int) : List Scry.CxCorrectness.HcState → Bool
   | .nil => .true
-  | .cons s ss => Bool.and (hcInvAt cap s) (hcAllInvAt cap ss)
+  | .cons s ss => Bool.and (Scry.CxCorrectness.hcInvAt cap s) (Scry.CxCorrectness.hcAllInvAt cap ss)
 
-def hcInvVerdictAt (cap : Int) (step : HcState → HcOp → Option HcState)
-    (ops : List HcOp) : String :=
-  let states := hcTraceStates step (HcState.mk 0 0 .none .nil) ops;
-  match hcAnyBadAt cap states with
+def Scry.CxCorrectness.hcInvVerdictAt (cap : Int) (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState)
+    (ops : List Scry.CxCorrectness.HcOp) : String :=
+  let states := Scry.CxCorrectness.hcTraceStates step (Scry.CxCorrectness.HcState.mk 0 0 .none .nil) ops;
+  match Scry.CxCorrectness.hcAnyBadAt cap states with
   | .true => "forbidden state"
-  | .false => match hcAllInvAt cap states with
+  | .false => match Scry.CxCorrectness.hcAllInvAt cap states with
     | .true => "ok"
     | .false => "invariant violated"
 
-def hcInvVerdict (step : HcState → HcOp → Option HcState) (ops : List HcOp) : String :=
-  hcInvVerdictAt 100000 step ops
+def Scry.CxCorrectness.hcInvVerdict (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState) (ops : List Scry.CxCorrectness.HcOp) : String :=
+  Scry.CxCorrectness.hcInvVerdictAt 100000 step ops
 
 /-- A schedule of either machine, so one file can carry both. -/
-inductive CxCase where
-  | settlement (s : CxSchedule)
-  | reservation (s : HcSchedule)
+inductive Scry.CxCorrectness.CxCase where
+  | settlement (s : Scry.CxCorrectness.CxSchedule)
+  | reservation (s : Scry.CxCorrectness.HcSchedule)
 
-def cxCaseName : CxCase → String
+def Scry.CxCorrectness.cxCaseName : Scry.CxCorrectness.CxCase → String
   | .settlement s => s.name
   | .reservation s => s.name
 
 /-- The per-event state cross-check for a case: `none` when every exported state agrees
 with the transcription, `some` with the first mismatching event otherwise. -/
-def cxCaseTranscription : CxCase → Option String
-  | .settlement s => cxCheckSchedule (Scry.CxMachine.cxStep .true) s
-  | .reservation s => hcCheckSchedule (hcStep .holdsFirst 100000 (fun (_ : Nat) => 60000)) s
+def Scry.CxCorrectness.cxCaseTranscription : Scry.CxCorrectness.CxCase → Option String
+  | .settlement s => Scry.CxCorrectness.cxCheckSchedule (Scry.CxMachine.cxStep .true) s
+  | .reservation s => Scry.CxCorrectness.hcCheckSchedule (Scry.CxCorrectness.hcStep .holdsFirst 100000 (fun (_ : Nat) => 60000)) s
 
-def cxCaseReport (c : CxCase) (json : Bool) : CxCaseReport :=
+def Scry.CxCorrectness.cxCaseReport (c : Scry.CxCorrectness.CxCase) (json : Bool) : Scry.CxCorrectness.CxCaseReport :=
   match c with
-  | .settlement s => cxSettlementReport s json
-  | .reservation s => hcReservationReport s json
+  | .settlement s => Scry.CxCorrectness.cxSettlementReport s json
+  | .reservation s => Scry.CxCorrectness.hcReservationReport s json
 
 /-- Whether a schedule object writes a field at the top level. -/
-def cxJsonHas (j : Json) (k : String) : Bool :=
+def Scry.CxCorrectness.cxJsonHas (j : Json) (k : String) : Bool :=
   match Json.get j k with
   | .some _ => .true
   | .none => .false
 
 /-- The machine an operation name belongs to. The two alphabets are disjoint. -/
-def cxOpMachine (op : String) : String :=
+def Scry.CxCorrectness.cxOpMachine (op : String) : String :=
   match op with
   | "enter" => "reservation"
   | "readFirst" => "reservation"
@@ -1128,7 +1128,7 @@ def cxOpMachine (op : String) : String :=
   | _ => "settlement"
 
 /-- The first operation of a schedule object's first event ("" when there is none). -/
-def cxFirstOp (j : Json) : String :=
+def Scry.CxCorrectness.cxFirstOp (j : Json) : String :=
   match Json.getList j "events" with
   | .nil => ""
   | .cons e _ => match Json.getList e "steps" with
@@ -1137,97 +1137,97 @@ def cxFirstOp (j : Json) : String :=
 
 /-- The machine a bare schedule object names: its state fields first (`payments` is
 settlement, `phases` reservation), then its first operation. -/
-def cxScheduleMachine (j : Json) : String :=
+def Scry.CxCorrectness.cxScheduleMachine (j : Json) : String :=
   match Json.getList j "events" with
   | .nil => "settlement"
   | .cons e _ =>
     match Json.get e "state" with
     | .some st =>
-      if cxJsonHas st "payments" then "settlement"
-      else if cxJsonHas st "phases" then "reservation"
-      else cxOpMachine (cxFirstOp j)
-    | .none => cxOpMachine (cxFirstOp j)
+      if Scry.CxCorrectness.cxJsonHas st "payments" then "settlement"
+      else if Scry.CxCorrectness.cxJsonHas st "phases" then "reservation"
+      else Scry.CxCorrectness.cxOpMachine (Scry.CxCorrectness.cxFirstOp j)
+    | .none => Scry.CxCorrectness.cxOpMachine (Scry.CxCorrectness.cxFirstOp j)
 
-def cxParseCasesClassified : List Json → Option (List CxCase)
+def Scry.CxCorrectness.cxParseCasesClassified : List Json → Option (List Scry.CxCorrectness.CxCase)
   | .nil => .some .nil
   | .cons j js =>
-    let one : Option CxCase :=
-      match cxScheduleMachine j with
-      | "reservation" => match hcParseSchedule j with
+    let one : Option Scry.CxCorrectness.CxCase :=
+      match Scry.CxCorrectness.cxScheduleMachine j with
+      | "reservation" => match Scry.CxCorrectness.hcParseSchedule j with
         | .some s => .some (.reservation s)
         | .none => .none
-      | _ => match cxParseSchedule j with
+      | _ => match Scry.CxCorrectness.cxParseSchedule j with
         | .some s => .some (.settlement s)
         | .none => .none;
     match one with
     | .none => .none
-    | .some c => match cxParseCasesClassified js with
+    | .some c => match Scry.CxCorrectness.cxParseCasesClassified js with
       | .none => .none
       | .some cs => .some (List.cons c cs)
 
 /-- Read every case from a schedule file: the corpus layout (`schedules` and
 `holdingCap` arrays at the top level), a file with one of the two keys, a bare schedule
 object, or a top-level array. Every case is parsed; a malformed one fails the ingest. -/
-def cxIngestCases (text : String) : Option (List CxCase) :=
+def Scry.CxCorrectness.cxIngestCases (text : String) : Option (List Scry.CxCorrectness.CxCase) :=
   match Json.parse text with
   | .error _ => .none
   | .ok j =>
     match j with
-    | .arr xs => cxParseCasesClassified (Json.Jsons.toList xs)
+    | .arr xs => Scry.CxCorrectness.cxParseCasesClassified (Json.Jsons.toList xs)
     | _ =>
-      let hasSched := cxJsonHas j "schedules";
-      let hasCap := cxJsonHas j "holdingCap";
+      let hasSched := Scry.CxCorrectness.cxJsonHas j "schedules";
+      let hasCap := Scry.CxCorrectness.cxJsonHas j "holdingCap";
       if Bool.and hasSched hasCap then
-        match cxParseScheduleList (Json.getList j "schedules") with
+        match Scry.CxCorrectness.cxParseScheduleList (Json.getList j "schedules") with
         | .none => .none
-        | .some a => match hcParseScheduleList (Json.getList j "holdingCap") with
+        | .some a => match Scry.CxCorrectness.hcParseScheduleList (Json.getList j "holdingCap") with
           | .none => .none
           | .some b => .some (List.append
-              (List.map (fun (s : CxSchedule) => CxCase.settlement s) a)
-              (List.map (fun (s : HcSchedule) => CxCase.reservation s) b))
+              (List.map (fun (s : Scry.CxCorrectness.CxSchedule) => Scry.CxCorrectness.CxCase.settlement s) a)
+              (List.map (fun (s : Scry.CxCorrectness.HcSchedule) => Scry.CxCorrectness.CxCase.reservation s) b))
       else if hasSched then
-        match cxParseScheduleList (Json.getList j "schedules") with
+        match Scry.CxCorrectness.cxParseScheduleList (Json.getList j "schedules") with
         | .none => .none
-        | .some a => .some (List.map (fun (s : CxSchedule) => CxCase.settlement s) a)
+        | .some a => .some (List.map (fun (s : Scry.CxCorrectness.CxSchedule) => Scry.CxCorrectness.CxCase.settlement s) a)
       else if hasCap then
-        match hcParseScheduleList (Json.getList j "holdingCap") with
+        match Scry.CxCorrectness.hcParseScheduleList (Json.getList j "holdingCap") with
         | .none => .none
-        | .some b => .some (List.map (fun (s : HcSchedule) => CxCase.reservation s) b)
+        | .some b => .some (List.map (fun (s : Scry.CxCorrectness.HcSchedule) => Scry.CxCorrectness.CxCase.reservation s) b)
       else
-        match cxScheduleMachine j with
-        | "reservation" => match hcParseSchedule j with
+        match Scry.CxCorrectness.cxScheduleMachine j with
+        | "reservation" => match Scry.CxCorrectness.hcParseSchedule j with
           | .some s => .some (List.cons (.reservation s) .nil)
           | .none => .none
-        | _ => match cxParseSchedule j with
+        | _ => match Scry.CxCorrectness.cxParseSchedule j with
           | .some s => .some (List.cons (.settlement s) .nil)
           | .none => .none
 
 /-- Run every case in a schedule file (either machine) and print one document per case. -/
-def cxRunAllFile (file : String) (rest : List String) : Sys.EIO Nat := do
+def Scry.CxCorrectness.cxRunAllFile (file : String) (rest : List String) : Sys.EIO Nat := do
   text ← Sys.FS.readFile file;
-  match cxIngestCases text with
+  match Scry.CxCorrectness.cxIngestCases text with
   | .none => Sys.EIO.fail ("correctness: " ++ file ++ ": not a schedule file")
   | .some cs => match cs with
     | .nil => Sys.EIO.fail ("correctness: " ++ file ++ ": no schedules")
     | .cons _ _ => do
       let json := List.any (fun (a : String) => String.eq a "--json") rest;
-      cxPrintBatch (cxBatchOf (List.map (fun (c : CxCase) => cxCaseReport c json) cs))
+      Scry.CxCorrectness.cxPrintBatch (Scry.CxCorrectness.cxBatchOf (List.map (fun (c : Scry.CxCorrectness.CxCase) => Scry.CxCorrectness.cxCaseReport c json) cs))
 
-def cxCorrectnessUsage : String :=
+def Scry.CxCorrectness.cxCorrectnessUsage : String :=
   "  correctness FILE [--json]  ingest every settlement schedule, check the spec and\n"
   ++ "                              code orders over the observed operations, and\n"
   ++ "                              print the bounded scry-correctness/1 differential\n"
   ++ "  correctness FILE --reservation [--json]  the reservation machine\n"
   ++ "  correctness FILE --all [--json]          every case in either machine\n"
 
-def cxCorrectnessRun (args : List String) : Sys.EIO Nat :=
+def Scry.CxCorrectness.cxCorrectnessRun (args : List String) : Sys.EIO Nat :=
   match args with
   | .nil => do
     Sys.EIO.lift (Sys.IO.ePrintln "usage: scry correctness FILE [--json] [--reservation] [--all]");
     Sys.EIO.pure 2
   | .cons file rest =>
     if List.any (fun (a : String) => String.eq a "--all") rest
-    then cxRunAllFile file rest
+    then Scry.CxCorrectness.cxRunAllFile file rest
     else if List.any (fun (a : String) => String.eq a "--reservation") rest
-    then hcRunFile file rest
-    else cxRunFile file rest
+    then Scry.CxCorrectness.hcRunFile file rest
+    else Scry.CxCorrectness.cxRunFile file rest
