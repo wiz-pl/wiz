@@ -43,7 +43,7 @@ def hasCheck (xs : List String) (c : String) : Bool :=
 def one (sp : Scry.Registry.AnalysisSpec) : Scry.Registry.AnalysisTable := .cons sp .nil
 
 def demoAnalysis : Scry.Registry.AnalysisSpec :=
-  Scry.Registry.AnalysisSpec.mk ["demo-function-count"] "demo" Scry.Wil.concrete
+  Scry.Registry.AnalysisSpec.mk ["demo-function-count"] "demo" Scry.Engine.Wil.concrete
     (fun p => Scry.WilTarget.mk p "" .nil)
     (fun _ _ => Scry.Registry.AnalysisOutput.mk
       [Scry.RuleFinding.mk "demo/fn" .note "the demo analysis ran" .memory "demo" 0 "" 0 .nil]
@@ -73,7 +73,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   check "a shadowed row is reported unreachable"
     (Nat.beq (List.length (Scry.Registry.unreachableAnalyses
       (Scry.Registry.AnalysisTable.append Scry.Registry.analyses
-        (one (Scry.Registry.lifetimeAnalysis Scry.Wil.concrete
+        (one (Scry.Registry.lifetimeAnalysis Scry.Engine.Wil.concrete
           (fun p => Scry.WilTarget.mk p "" .nil)))))) 1);
   check "the oob pack has no unknown check"
     (List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses packOob));
