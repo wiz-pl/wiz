@@ -500,7 +500,7 @@ def Hdl.Core.Bool.toBits_lt : (b : Bool) →
 /-- One bit with the bits of `Hdl.Core.Bool.toBits b`: `Hdl.Core.BitVec.isTrue` recovers `b` (the
 `Bool` field decoder of `deriving Hdl.Core.BitPack`). -/
 def Hdl.Core.BitVec.isTrue_ofNat_low (n : Nat) : (b : Bool) →
-    (h : Bits.low 1 n = BitVec.toNat (Hdl.Core.Bool.toBits b)) → Hdl.Core.BitVec.isTrue (BitVec.ofNat 1 n) = b
+    (h : BitBlast.Bits.low 1 n = BitVec.toNat (Hdl.Core.Bool.toBits b)) → Hdl.Core.BitVec.isTrue (BitVec.ofNat 1 n) = b
   | .true, h =>
     let e : BitVec.ofNat 1 n = Hdl.Core.Bool.toBits .true := Hdl.BitPack.BitVec.ofNat_low n (Hdl.Core.Bool.toBits .true) h;
     Logic.Eq.substProp (fun (v : BitVec 1) => Hdl.Core.BitVec.isTrue v = Bool.true) (Logic.Eq.symm e) (refl Bool.true)
@@ -3671,7 +3671,7 @@ structure Hdl.Core.BitPack (A : Type) where
 its `unpack` gives the field back (the `derived` field case of `deriving Hdl.Core.BitPack`). -/
 def Hdl.Core.BitPack.derived_field {A : Type} (F : Hdl.Core.BitPack A)
     (law : (a : A) → F.unpack (F.pack a) = a) (a : A) (n : Nat)
-    (h : Bits.low F.width n = (F.pack a).toNat) :
+    (h : BitBlast.Bits.low F.width n = (F.pack a).toNat) :
     F.unpack (BitVec.ofNat F.width n) = a :=
   let e : BitVec.ofNat F.width n = F.pack a := Hdl.BitPack.BitVec.ofNat_low n (F.pack a) h;
   Logic.Eq.substProp (fun (v : BitVec F.width) => F.unpack v = a) (Logic.Eq.symm e) (law a)
@@ -3907,14 +3907,14 @@ def Hdl.Core.HdlDerive.fieldOfNat (t : Syntax) (k : Syntax) : Syntax :=
 
 /-- A constructor's fields from a payload. Field `i` sits `pad + suffix` bits above the
 bottom, where `suffix` is the widths of the fields after it and `pad` is the constructor's
-low zero padding; the first field is highest. (`Bits.high` is `Nat.shiftRight` by a power
+low zero padding; the first field is highest. (`BitBlast.Bits.high` is `Nat.shiftRight` by a power
 of two, but the `Bits` lemmas are what the round-trip proof rewrites.) -/
 def Hdl.Core.HdlDerive.unpackArgsN (payload pad : Syntax) : List FieldView → List Syntax
   | .nil => .nil
   | .cons f fs =>
     let suffix := Hdl.Core.HdlDerive.natSum (Hdl.Core.HdlDerive.fieldWidths fs);
     let off := `(term| Nat.add $pad $suffix);
-    let k := `(term| Bits.high $off $payload);
+    let k := `(term| BitBlast.Bits.high $off $payload);
     .cons (Hdl.Core.HdlDerive.fieldOfNat (FieldView.type f) k) (Hdl.Core.HdlDerive.unpackArgsN payload pad fs)
 
 /-- The constructor applied to its decoded fields. -/
@@ -4087,7 +4087,7 @@ def Hdl.Core.HdlDerive.checkFieldTypes (n : String) : List CtorView → MacroM U
 -- The general `unpack (pack x) = x` proof. The generated code is
 --
 --   def T.decode (tag payload : Nat) : T := if tag = 0 then … else …
---   def T.unpack (x : BitVec T.width) : T := T.decode (Bits.high P x.toNat) (Bits.low P x.toNat)
+--   def T.unpack (x : BitVec T.width) : T := T.decode (BitBlast.Bits.high P x.toNat) (BitBlast.Bits.low P x.toNat)
 --
 -- so the proof can rewrite the numeric `toNat`, tag and payload with `Logic.Eq.substProp`
 -- before the kernel reduces `T.decode`, and the field decoders with
@@ -4132,7 +4132,7 @@ def Hdl.Core.HdlDerive.fieldProof (payload0 hpay payloadW allPacked cw : Syntax)
   let s := Hdl.Core.HdlDerive.natSum (Hdl.Core.HdlDerive.fieldWidths tail);
   let pad := `(term| Nat.sub $payloadW $cw);
   let rest := Hdl.Core.HdlDerive.packFields (Nat.succ i) tail;
-  let high := `(term| Bits.high (Nat.add $pad $s) $payload0);
+  let high := `(term| BitBlast.Bits.high (Nat.add $pad $s) $payload0);
   let hv := Hdl.Core.HdlDerive.fieldRange t x;
   let hr := Hdl.Core.HdlDerive.restBound (Nat.succ i) tail;
   let hf := `(term| Hdl.BitPack.Bits.pack_field_low $payload0 $v $w $s $pad $rest $hpay $hv $hr);
@@ -4190,7 +4190,7 @@ def Hdl.Core.HdlDerive.lawOf (v : IndView) (tagV payV wV decodeV unpackV packV :
   let hTag : Syntax := `(term| rfl);
   let hPayload := `(term| Hdl.BitPack.Bits.shift_lt $allPacked $cw $pad $payV $hrest rfl);
   let ePay := `(term| Hdl.BitPack.Bits.low_add_mul_pow $payV $tagi $payloadShift $hPayload);
-  let payload0 := `(term| Bits.low $payV $X);
+  let payload0 := `(term| BitBlast.Bits.low $payV $X);
   let decoded := Hdl.Core.HdlDerive.unpackArgsN payload0 pad fs;
   let eFieldsRaw := Hdl.Core.HdlDerive.lawFold v c payload0 ePay payV allPacked cw decoded orig 0 fs
     `(term| refl $ctorOrig);
@@ -4200,9 +4200,9 @@ def Hdl.Core.HdlDerive.lawOf (v : IndView) (tagV payV wV decodeV unpackV packV :
   let eTag := `(term| Hdl.BitPack.Bits.packed_tag $payV $tagi $payloadShift $hPayload);
   let eTagged := `(term| @Logic.Eq.substProp Nat
     (fun (t : Nat) => $decodeV t $payload0 = $ctorOrig)
-    $tagi (Bits.high $payV $X) (Logic.Eq.symm $eTag) $eFields);
+    $tagi (BitBlast.Bits.high $payV $X) (Logic.Eq.symm $eTag) $eFields);
   let final := `(term| @Logic.Eq.substProp Nat
-    (fun (n : Nat) => $decodeV (Bits.high $payV n) (Bits.low $payV n) = $ctorOrig)
+    (fun (n : Nat) => $decodeV (BitBlast.Bits.high $payV n) (BitBlast.Bits.low $payV n) = $ctorOrig)
     $X (BitVec.toNat ($packV $ctorOrig)) (Logic.Eq.symm $hto) $eTagged);
   `(term| ($final : $unpackV ($packV $ctorOrig) = $ctorOrig))
 
@@ -4265,8 +4265,8 @@ def Hdl.Core.HdlDerive.inductivePack (v : IndView) (n : String) : MacroM (List S
       (List.append (.cons motive .nil)
         (List.append (Hdl.Core.HdlDerive.packMethods wV payV 0 cs) (.cons xv .nil))));
   let chain := Hdl.Core.HdlDerive.unpackChain v first tagvv payvv payV 0 cs;
-  let unpackBody := `(term| $decodeV (Bits.high $payV (BitVec.toNat $xv))
-    (Bits.low $payV (BitVec.toNat $xv)));
+  let unpackBody := `(term| $decodeV (BitBlast.Bits.high $payV (BitVec.toNat $xv))
+    (BitBlast.Bits.low $payV (BitVec.toNat $xv)));
   let packLtBody := `(term| UIntN.toNat_lt ($packV $xv));
   let widthEqBody := `(term| rfl);
   MacroM.pure (.cons `(command| def $tagN : Nat := $tagW)

@@ -53,7 +53,7 @@ structure Scry.ProjectReport where
 -- ## Origins
 
 /-- The original file and text of a span, using its own unit's file table. -/
-def Scry.Project.spanFile (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Wil.Span) :
+def Scry.Project.spanFile (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Scry.Wil.Span) :
     String × String :=
   let uri := WordArray.List.getD u.tu.paths sp.file u.path;
   let text := WordArray.List.getD u.tu.files sp.file "";
@@ -62,7 +62,7 @@ def Scry.Project.spanFile (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Wil.Sp
 /-- The origin of a span; when the original text is unavailable (a missing system
 header), keep the line/column the preprocessor already mapped instead of recomputing
 them from an empty string. -/
-def Scry.Project.originOf (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Wil.Span) :
+def Scry.Project.originOf (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Scry.Wil.Span) :
     Scry.Origin :=
   let ft := p.spanFile u sp;
   match String.isEmpty ft.2 with
@@ -71,7 +71,7 @@ def Scry.Project.originOf (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Wil.Sp
 
 /-- Every `(function, program point) -> origin` entry, with **project-qualified** names
 and each span mapped through its own unit. -/
-partial def Scry.Project.originsOfGo (p : Scry.Project) (i : Nat) (funcs : List Wil.Func)
+partial def Scry.Project.originsOfGo (p : Scry.Project) (i : Nat) (funcs : List Scry.Wil.Func)
     (acc : Scry.OriginMap) : Scry.OriginMap :=
   match funcs with
   | .nil => List.reverse acc

@@ -165,7 +165,7 @@ def Scry.wfTransition (from to : Scry.WfState) : Except String Scry.WfState :=
 /-- The authority ladder of `prior-art/symbolic-execution.md` §10.5. Scry never uses L4
 or L5: an absent finding is not an absence certificate. A checked derivation is L2; a
 concrete recorded run is L1 (a reproducible experiment, not a solver proof); a future
-concolic witness with a checked `Wil.run` trace is L3; a validated SMT model is L2. -/
+concolic witness with a checked `Scry.Wil.run` trace is L3; a validated SMT model is L2. -/
 inductive Scry.WfAuthority where
   | l0
   | l1

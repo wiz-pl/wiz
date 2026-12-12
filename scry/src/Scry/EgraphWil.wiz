@@ -7,7 +7,7 @@ import Scry.Wil
 `Scry.Egraph` is an uninterpreted e-graph: an operator is just a `Nat`. This module gives
 that engine the two things a program analysis needs:
 
-1. **Terms from Wil.** `wgBuildProgram` walks every statement of a `Wil.Program` and
+1. **Terms from Wil.** `wgBuildProgram` walks every statement of a `Scry.Wil.Program` and
    encodes an assignment `x = e` as two e-nodes, one for the value of `e` and one for the
    register `x`, joined by a union. The encoding is structural: `Rhs.cst` is a constant
    e-node, `Rhs.bin`/`Rhs.un` are operator e-nodes over their operands' classes,
@@ -19,7 +19,7 @@ that engine the two things a program analysis needs:
 2. **Two rewrite families.** `wgSimplify` scans the graph once for
 
    * **constant folding** — an arithmetic node whose two operands are constants in the
-     same width/signedness is replaced by the constant the concrete `Wil.Val.bin`
+     same width/signedness is replaced by the constant the concrete `Scry.Wil.Val.bin`
      semantics computes, and
    * **algebraic identities** — `x + 0 -> x`, `x - 0 -> x`, `x * 1 -> x`,
      `x * 0 -> 0`, `x / 1 -> x`, `x & 0 -> 0`, `x | 0 -> x`, `x ^ 0 -> x`,
@@ -39,7 +39,7 @@ equality rows a Datalog stratum derives) and never writes back to the program, t
 `Scry.Store` facts or any analysis result. The Datalog facts remain authoritative; this
 layer is an optional simplification/reporting pass (`scry egraph FILE.c`), not a second
 semantics. `Scry.EgraphExtract` (a separate module) is the one that extracts saturated
-classes back into a checked `Wil.Program`; it leaves this build/rewrite layer unchanged
+classes back into a checked `Scry.Wil.Program`; it leaves this build/rewrite layer unchanged
 and hands the new program to an analysis explicitly (`scry egraph --rewrite`).
 
 The encoding is intentionally an approximation: registers are keyed by index, not by
@@ -64,7 +64,7 @@ def Scry.wgVarBase : Nat := 3000000000000000000000000000000
 def Scry.wgConstOp : Nat := 4000000000000000000000000000000
 def Scry.wgOtherBase : Nat := 5000000000000000000000000000000
 
-def Scry.wgOpCode : Wil.Op → Nat
+def Scry.wgOpCode : Scry.Wil.Op → Nat
   | .add => 0
   | .sub => 1
   | .mul => 2
@@ -84,7 +84,7 @@ def Scry.wgOpCode : Wil.Op → Nat
   | .neg => 16
   | .not => 17
 
-def Scry.wgOpOfCode : Nat → Option Wil.Op
+def Scry.wgOpOfCode : Nat → Option Scry.Wil.Op
   | .zero => .some .add
   | 1 => .some .sub
   | 2 => .some .mul
@@ -105,7 +105,7 @@ def Scry.wgOpOfCode : Nat → Option Wil.Op
   | 17 => .some .not
   | _ => .none
 
-def Scry.wgOpName : Wil.Op → String
+def Scry.wgOpName : Scry.Wil.Op → String
   | .add => "+"
   | .sub => "-"
   | .mul => "*"
@@ -125,21 +125,21 @@ def Scry.wgOpName : Wil.Op → String
   | .neg => "-"
   | .not => "~"
 
-def Scry.wgBinOp (op : Wil.Op) : Nat := Nat.add Scry.wgBinBase (Scry.wgOpCode op)
-def Scry.wgUnOp (op : Wil.Op) : Nat := Nat.add Scry.wgUnBase (Scry.wgOpCode op)
+def Scry.wgBinOp (op : Scry.Wil.Op) : Nat := Nat.add Scry.wgBinBase (Scry.wgOpCode op)
+def Scry.wgUnOp (op : Scry.Wil.Op) : Nat := Nat.add Scry.wgUnBase (Scry.wgOpCode op)
 def Scry.wgVarOp (i : Nat) : Nat := Nat.add Scry.wgVarBase i
 def Scry.wgLitBitsOp (b : Nat) : Nat := Nat.add Scry.wgLitBase b
 def Scry.wgLitTyOp (w : Nat) (s : Bool) : Nat :=
   Nat.add Scry.wgTyBase (Nat.add (Nat.mul w 2) (if s then 1 else 0))
 
-def Scry.wgOpFromBin (op : Nat) : Option Wil.Op :=
+def Scry.wgOpFromBin (op : Nat) : Option Scry.Wil.Op :=
   if Nat.le Scry.wgBinBase op then
     if Nat.lt op (Nat.add Scry.wgBinBase 100) then
       Scry.wgOpOfCode (Nat.sub op Scry.wgBinBase)
     else .none
   else .none
 
-def Scry.wgOpFromUn (op : Nat) : Option Wil.Op :=
+def Scry.wgOpFromUn (op : Nat) : Option Scry.Wil.Op :=
   if Nat.le Scry.wgUnBase op then
     if Nat.lt op (Nat.add Scry.wgUnBase 100) then
       Scry.wgOpOfCode (Nat.sub op Scry.wgUnBase)
@@ -187,7 +187,7 @@ def Scry.wgVarOfClass (g : Scry.EGraph) (cls : Nat) : Option Nat :=
 
 /-- A class represented as an integer constant, if it has one. The constant e-node has
 two children: a literal leaf for the bits and one for `2 * width + signed`. -/
-def Scry.wgConstOfClass (g : Scry.EGraph) (cls : Nat) : Option Wil.Val :=
+def Scry.wgConstOfClass (g : Scry.EGraph) (cls : Nat) : Option Scry.Wil.Val :=
   match Scry.wgFindNode g Scry.wgConstOp (Scry.EGraph.find g cls) with
   | .none => .none
   | .some n => match n.args with
@@ -204,7 +204,7 @@ def Scry.wgConstOfClass (g : Scry.EGraph) (cls : Nat) : Option Wil.Val :=
 this; a full term extractor is `Scry.EGraph.extract`. -/
 def Scry.wgShowClass (g : Scry.EGraph) (cls : Nat) : String :=
   match Scry.wgConstOfClass g cls with
-  | .some v => Wil.Val.show v
+  | .some v => Scry.Wil.Val.show v
   | .none => match Scry.wgVarOfClass g cls with
     | .some i => String.append "v" (Nat.repr i)
     | .none => String.append "c" (Nat.repr (Scry.EGraph.find g cls))
@@ -213,7 +213,7 @@ def Scry.wgShowClass (g : Scry.EGraph) (cls : Nat) : String :=
 
 /-- Intern a constant. Integers get a bits leaf and a type leaf; the other values get one
 distinct leaf (`null`, `undef`, or a pointer's block/offset). -/
-def Scry.wgAddConst (g : Scry.EGraph) (v : Wil.Val) : Scry.EGraph × Nat :=
+def Scry.wgAddConst (g : Scry.EGraph) (v : Scry.Wil.Val) : Scry.EGraph × Nat :=
   match v with
   | .int w s b =>
     let a := Scry.EGraph.add g (Scry.ENode.leaf (Scry.wgLitBitsOp b));
@@ -228,7 +228,7 @@ def Scry.wgAddConst (g : Scry.EGraph) (v : Wil.Val) : Scry.EGraph × Nat :=
 /-- The e-node for a right-hand side. `g.next` keys an opaque value so `alloc`/`havoc`
 (and `slot`/`globalRef`/`fnptr`/`gepVar`) values are never conflated with an existing
 class. -/
-def Scry.wgRhs (g : Scry.EGraph) : Wil.Rhs → Scry.EGraph × Nat
+def Scry.wgRhs (g : Scry.EGraph) : Scry.Wil.Rhs → Scry.EGraph × Nat
   | .use v => Scry.EGraph.add g (Scry.ENode.leaf (Scry.wgVarOp v.index))
   | .cst v => Scry.wgAddConst g v
   | .bin op a b =>
@@ -264,7 +264,7 @@ def Scry.wgRhs (g : Scry.EGraph) : Wil.Rhs → Scry.EGraph × Nat
 /-- Build the e-classes of a statement list. Only `assign` makes an e-node;
 `x = e` unions the register leaf with the value's class. Controlled statements are
 ignored (a flow-sensitive build is a later pass). -/
-partial def Scry.wgBuildStmts (g : Scry.EGraph) : List Wil.Stmt → Scry.EGraph × Nat
+partial def Scry.wgBuildStmts (g : Scry.EGraph) : List Scry.Wil.Stmt → Scry.EGraph × Nat
   | .nil => (g, 0)
   | .cons s rest =>
     match s with
@@ -276,7 +276,7 @@ partial def Scry.wgBuildStmts (g : Scry.EGraph) : List Wil.Stmt → Scry.EGraph 
       (rest'.1, Nat.succ rest'.2)
     | _ => Scry.wgBuildStmts g rest
 
-partial def Scry.wgBuildBlocks (g : Scry.EGraph) : List Wil.Block → Scry.EGraph × Nat
+partial def Scry.wgBuildBlocks (g : Scry.EGraph) : List Scry.Wil.Block → Scry.EGraph × Nat
   | .nil => (g, 0)
   | .cons b rest =>
     let s := Scry.wgBuildStmts g b.stmts;
@@ -290,14 +290,14 @@ structure Scry.WgBuild where
   stmts : Nat
 
 partial def Scry.wgBuildProgramGo (g : Scry.EGraph) (funcs stmts : Nat) :
-    List Wil.Func → Scry.WgBuild
+    List Scry.Wil.Func → Scry.WgBuild
   | .nil => Scry.WgBuild.mk (Scry.EGraph.rebuild g) funcs stmts
   | .cons f rest =>
     let r := Scry.wgBuildBlocks g f.blocks;
     Scry.wgBuildProgramGo r.1 (Nat.succ funcs) (Nat.add stmts r.2) rest
 
 /-- Build a graph from a whole program. -/
-def Scry.wgBuildProgram (p : Wil.Program) : Scry.WgBuild :=
+def Scry.wgBuildProgram (p : Scry.Wil.Program) : Scry.WgBuild :=
   Scry.wgBuildProgramGo Scry.EGraph.empty 0 0 p.funcs
 
 /-- The Datalog surface: merge equality rows (the first two columns) into a built graph.
@@ -329,20 +329,20 @@ structure Scry.WgStats where
   stop : String
   log : List Scry.WgRewrite
 
-def Scry.wgIntBeq (v : Wil.Val) (n : Nat) : Bool :=
+def Scry.wgIntBeq (v : Scry.Wil.Val) (n : Nat) : Bool :=
   match v with
   | .int _ _ b => Nat.beq b n
   | _ => .false
 
 /-- Evaluate a binary operation with the authoritative concrete Wil semantics. -/
-def Scry.wgEvalBin (op : Wil.Op) (a b : Wil.Val) : Option Wil.Val :=
-  match Wil.Val.bin op a b with
+def Scry.wgEvalBin (op : Scry.Wil.Op) (a b : Scry.Wil.Val) : Option Scry.Wil.Val :=
+  match Scry.Wil.Val.bin op a b with
   | .ok v => .some v
   | .error _ => .none
 
-/-- A unary operation is `Wil.Val.bin op a undef`, exactly as `Wil.evalRhs` does it. -/
-def Scry.wgEvalUn (op : Wil.Op) (a : Wil.Val) : Option Wil.Val :=
-  match Wil.Val.bin op a .undef with
+/-- A unary operation is `Scry.Wil.Val.bin op a undef`, exactly as `Scry.Wil.evalRhs` does it. -/
+def Scry.wgEvalUn (op : Scry.Wil.Op) (a : Scry.Wil.Val) : Option Scry.Wil.Val :=
+  match Scry.Wil.Val.bin op a .undef with
   | .ok v => .some v
   | .error _ => .none
 
@@ -365,7 +365,7 @@ def Scry.wgDoFold (g : Scry.EGraph) (expr target : Nat)
 
 /-- `x op K -> x` (or `-> K`) for the identity rows. The constant is on the right; the
 non-commutative exception `x * 0 -> 0` uses the constant class as the target. -/
-def Scry.wgIdentity (op : Wil.Op) (ca cb : Nat) (vb : Option Wil.Val) :
+def Scry.wgIdentity (op : Scry.Wil.Op) (ca cb : Nat) (vb : Option Scry.Wil.Val) :
     Option (Nat × String) :=
   match vb with
   | .none => .none
@@ -406,7 +406,7 @@ def Scry.wgSimplifyNode (g : Scry.EGraph) (cls : Nat) (n : Scry.ENode) : Scry.Wg
       | .some x, .some y => match Scry.wgEvalBin op x y with
         | .some v =>
           let m := Scry.wgAddConst g v;
-          Scry.wgDoFold m.1 c m.2 "fold" from (Wil.Val.show v)
+          Scry.wgDoFold m.1 c m.2 "fold" from (Scry.Wil.Val.show v)
         | .none => Scry.WgPass.mk g 0 0 .nil
       | _, _ => match Scry.wgIdentity op ca cb vb with
         | .some t =>
@@ -422,7 +422,7 @@ def Scry.wgSimplifyNode (g : Scry.EGraph) (cls : Nat) (n : Scry.ENode) : Scry.Wg
             let m := Scry.wgAddConst g v;
             let from := String.append (Scry.wgOpName op)
               (String.append " " (Scry.wgShowClass g (Scry.EGraph.find g a)));
-            Scry.wgDoFold m.1 (Scry.EGraph.find g cls) m.2 "fold" from (Wil.Val.show v)
+            Scry.wgDoFold m.1 (Scry.EGraph.find g cls) m.2 "fold" from (Scry.Wil.Val.show v)
           | .none => Scry.WgPass.mk g 0 0 .nil
         | .none => Scry.WgPass.mk g 0 0 .nil
       | _ => Scry.WgPass.mk g 0 0 .nil

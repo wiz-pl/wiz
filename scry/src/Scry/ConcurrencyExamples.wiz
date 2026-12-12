@@ -4,7 +4,7 @@ import Scry.WilExamples
 # A concurrent Wil corpus
 
 The programs here are the golden corpus of the *concurrent* machine
-(`Wil.cstep`/`Wil.crun`, design `wiz-notes/scry-wil-concurrency.md`). They are built with
+(`Scry.Wil.cstep`/`Scry.Wil.crun`, design `wiz-notes/scry-wil-concurrency.md`). They are built with
 the same builder as `Scry.WilExamples`, so a lowering bug cannot masquerade as a
 semantics bug, and they are used by the `scry-wil` group.
 
@@ -27,131 +27,131 @@ atomic twins are 2 under both.
 -- ## The workers
 
 -- *p = *p + 1 (the mutex parameter is unused: this is the unsafe worker)
-def Scry.ConcurrencyExamples.incUnsafe : Wil.Func :=
-  let p := Wil.var 0 (.ptr Wil.i32);
-  let m := Wil.var 1 (.ptr Wil.i32);
-  let t := Wil.var 2 Wil.i32;
-  let one := Wil.var 3 Wil.i32;
-  Wil.func "inc" [p, m] [t, one]
-    [ Wil.block
-        [ Wil.load t p
-        , Wil.num one 1
-        , Wil.binop t .add t one
-        , Wil.store p t ]
-        (Wil.ret .none) ]
+def Scry.ConcurrencyExamples.incUnsafe : Scry.Wil.Func :=
+  let p := Scry.Wil.var 0 (.ptr Scry.Wil.i32);
+  let m := Scry.Wil.var 1 (.ptr Scry.Wil.i32);
+  let t := Scry.Wil.var 2 Scry.Wil.i32;
+  let one := Scry.Wil.var 3 Scry.Wil.i32;
+  Scry.Wil.func "inc" [p, m] [t, one]
+    [ Scry.Wil.block
+        [ Scry.Wil.load t p
+        , Scry.Wil.num one 1
+        , Scry.Wil.binop t .add t one
+        , Scry.Wil.store p t ]
+        (Scry.Wil.ret .none) ]
 
 -- lock(m); *p = *p + 1; unlock(m)
-def Scry.ConcurrencyExamples.incLocked : Wil.Func :=
-  let p := Wil.var 0 (.ptr Wil.i32);
-  let m := Wil.var 1 (.ptr Wil.i32);
-  let t := Wil.var 2 Wil.i32;
-  let one := Wil.var 3 Wil.i32;
-  Wil.func "incLocked" [p, m] [t, one]
-    [ Wil.block
-        [ Wil.call .none "lock" [m]
-        , Wil.load t p
-        , Wil.num one 1
-        , Wil.binop t .add t one
-        , Wil.store p t
-        , Wil.call .none "unlock" [m] ]
-        (Wil.ret .none) ]
+def Scry.ConcurrencyExamples.incLocked : Scry.Wil.Func :=
+  let p := Scry.Wil.var 0 (.ptr Scry.Wil.i32);
+  let m := Scry.Wil.var 1 (.ptr Scry.Wil.i32);
+  let t := Scry.Wil.var 2 Scry.Wil.i32;
+  let one := Scry.Wil.var 3 Scry.Wil.i32;
+  Scry.Wil.func "incLocked" [p, m] [t, one]
+    [ Scry.Wil.block
+        [ Scry.Wil.call .none "lock" [m]
+        , Scry.Wil.load t p
+        , Scry.Wil.num one 1
+        , Scry.Wil.binop t .add t one
+        , Scry.Wil.store p t
+        , Scry.Wil.call .none "unlock" [m] ]
+        (Scry.Wil.ret .none) ]
 
 -- old = atomic_add(p, 1)   (one micro-step: no interleaving inside it)
-def Scry.ConcurrencyExamples.incAtomic : Wil.Func :=
-  let p := Wil.var 0 (.ptr Wil.i32);
-  let m := Wil.var 1 (.ptr Wil.i32);
-  let one := Wil.var 2 Wil.i32;
-  let old := Wil.var 3 Wil.i32;
-  Wil.func "incAtomic" [p, m] [one, old]
-    [ Wil.block
-        [ Wil.num one 1
-        , Wil.call (.some old) "atomic_add" [p, one] ]
-        (Wil.ret .none) ]
+def Scry.ConcurrencyExamples.incAtomic : Scry.Wil.Func :=
+  let p := Scry.Wil.var 0 (.ptr Scry.Wil.i32);
+  let m := Scry.Wil.var 1 (.ptr Scry.Wil.i32);
+  let one := Scry.Wil.var 2 Scry.Wil.i32;
+  let old := Scry.Wil.var 3 Scry.Wil.i32;
+  Scry.Wil.func "incAtomic" [p, m] [one, old]
+    [ Scry.Wil.block
+        [ Scry.Wil.num one 1
+        , Scry.Wil.call (.some old) "atomic_add" [p, one] ]
+        (Scry.Wil.ret .none) ]
 
 -- ## The root
 
 -- p = alloc 1; m = slot 1; *p = 0; spawn w(p, m) twice; join both; return *p
-def Scry.ConcurrencyExamples.raceMain (worker : Wil.Func) : Wil.Program :=
-  let p := Wil.var 0 (.ptr Wil.i32);
-  let m := Wil.var 1 (.ptr Wil.i32);
-  let v := Wil.var 2 Wil.i32;
-  let h1 := Wil.var 3 Wil.i32;
-  let h2 := Wil.var 4 Wil.i32;
+def Scry.ConcurrencyExamples.raceMain (worker : Scry.Wil.Func) : Scry.Wil.Program :=
+  let p := Scry.Wil.var 0 (.ptr Scry.Wil.i32);
+  let m := Scry.Wil.var 1 (.ptr Scry.Wil.i32);
+  let v := Scry.Wil.var 2 Scry.Wil.i32;
+  let h1 := Scry.Wil.var 3 Scry.Wil.i32;
+  let h2 := Scry.Wil.var 4 Scry.Wil.i32;
   let spawnName := String.append "spawn:" worker.name;
-  Wil.program
+  Scry.Wil.program
     [ worker
-    , Wil.func "main" [] [p, m, v, h1, h2]
-        [ Wil.block
-            [ Wil.alloc p 1
-            , Wil.slot m 1
-            , Wil.num v 0
-            , Wil.store p v
-            , Wil.call (.some h1) spawnName [p, m]
-            , Wil.call (.some h2) spawnName [p, m]
-            , Wil.call .none "join" [h1]
-            , Wil.call .none "join" [h2]
-            , Wil.load v p ]
-            (Wil.retV v) ] ]
+    , Scry.Wil.func "main" [] [p, m, v, h1, h2]
+        [ Scry.Wil.block
+            [ Scry.Wil.alloc p 1
+            , Scry.Wil.slot m 1
+            , Scry.Wil.num v 0
+            , Scry.Wil.store p v
+            , Scry.Wil.call (.some h1) spawnName [p, m]
+            , Scry.Wil.call (.some h2) spawnName [p, m]
+            , Scry.Wil.call .none "join" [h1]
+            , Scry.Wil.call .none "join" [h2]
+            , Scry.Wil.load v p ]
+            (Scry.Wil.retV v) ] ]
 
-def Scry.ConcurrencyExamples.raceUnsafe : Wil.Program := Scry.ConcurrencyExamples.raceMain Scry.ConcurrencyExamples.incUnsafe
-def Scry.ConcurrencyExamples.raceSafe : Wil.Program := Scry.ConcurrencyExamples.raceMain Scry.ConcurrencyExamples.incLocked
-def Scry.ConcurrencyExamples.raceAtomic : Wil.Program := Scry.ConcurrencyExamples.raceMain Scry.ConcurrencyExamples.incAtomic
+def Scry.ConcurrencyExamples.raceUnsafe : Scry.Wil.Program := Scry.ConcurrencyExamples.raceMain Scry.ConcurrencyExamples.incUnsafe
+def Scry.ConcurrencyExamples.raceSafe : Scry.Wil.Program := Scry.ConcurrencyExamples.raceMain Scry.ConcurrencyExamples.incLocked
+def Scry.ConcurrencyExamples.raceAtomic : Scry.Wil.Program := Scry.ConcurrencyExamples.raceMain Scry.ConcurrencyExamples.incAtomic
 
 -- ## Thread-local blocks
 
 -- p = alloc 1; *s = p   (p is local to this thread; s is the root's shared cell)
-def Scry.ConcurrencyExamples.leakWorker : Wil.Func :=
-  let s := Wil.var 0 (.ptr (.ptr Wil.i32));
-  let p := Wil.var 1 (.ptr Wil.i32);
-  Wil.func "leak" [s] [p]
-    [ Wil.block [Wil.alloc p 1, Wil.store s p] (Wil.ret .none) ]
+def Scry.ConcurrencyExamples.leakWorker : Scry.Wil.Func :=
+  let s := Scry.Wil.var 0 (.ptr (.ptr Scry.Wil.i32));
+  let p := Scry.Wil.var 1 (.ptr Scry.Wil.i32);
+  Scry.Wil.func "leak" [s] [p]
+    [ Scry.Wil.block [Scry.Wil.alloc p 1, Scry.Wil.store s p] (Scry.Wil.ret .none) ]
 
 -- p = *s; x = *p   (p belongs to another thread: the load faults)
-def Scry.ConcurrencyExamples.useWorker : Wil.Func :=
-  let s := Wil.var 0 (.ptr (.ptr Wil.i32));
-  let p := Wil.var 1 (.ptr Wil.i32);
-  let x := Wil.var 2 Wil.i32;
-  Wil.func "use" [s] [p, x]
-    [ Wil.block [Wil.load p s, Wil.load x p] (Wil.ret .none) ]
+def Scry.ConcurrencyExamples.useWorker : Scry.Wil.Func :=
+  let s := Scry.Wil.var 0 (.ptr (.ptr Scry.Wil.i32));
+  let p := Scry.Wil.var 1 (.ptr Scry.Wil.i32);
+  let x := Scry.Wil.var 2 Scry.Wil.i32;
+  Scry.Wil.func "use" [s] [p, x]
+    [ Scry.Wil.block [Scry.Wil.load p s, Scry.Wil.load x p] (Scry.Wil.ret .none) ]
 
-def Scry.ConcurrencyExamples.localEscape : Wil.Program :=
-  let s := Wil.var 0 (.ptr (.ptr Wil.i32));
-  let h1 := Wil.var 1 Wil.i32;
-  let h2 := Wil.var 2 Wil.i32;
-  let z := Wil.var 3 Wil.i32;
-  Wil.program
+def Scry.ConcurrencyExamples.localEscape : Scry.Wil.Program :=
+  let s := Scry.Wil.var 0 (.ptr (.ptr Scry.Wil.i32));
+  let h1 := Scry.Wil.var 1 Scry.Wil.i32;
+  let h2 := Scry.Wil.var 2 Scry.Wil.i32;
+  let z := Scry.Wil.var 3 Scry.Wil.i32;
+  Scry.Wil.program
     [ Scry.ConcurrencyExamples.leakWorker
     , Scry.ConcurrencyExamples.useWorker
-    , Wil.func "main" [] [s, h1, h2, z]
-        [ Wil.block
-            [ Wil.alloc s 1
-            , Wil.call (.some h1) "spawn:leak" [s]
-            , Wil.call (.some h2) "spawn:use" [s]
-            , Wil.call .none "join" [h1]
-            , Wil.call .none "join" [h2]
-            , Wil.num z 0 ]
-            (Wil.retV z) ] ]
+    , Scry.Wil.func "main" [] [s, h1, h2, z]
+        [ Scry.Wil.block
+            [ Scry.Wil.alloc s 1
+            , Scry.Wil.call (.some h1) "spawn:leak" [s]
+            , Scry.Wil.call (.some h2) "spawn:use" [s]
+            , Scry.Wil.call .none "join" [h1]
+            , Scry.Wil.call .none "join" [h2]
+            , Scry.Wil.num z 0 ]
+            (Scry.Wil.retV z) ] ]
 
 -- ## A kernel-checked claim about the sequential fragment
 --
 -- The first concurrent step of a sequential program is its sequential step: the
 -- concurrent layer adds no effect of its own. `Scry.WilExamples.storeLoad` starts with `p = alloc 4`,
 -- and after one concurrent micro-step thread 0's register 0 holds `&(0, 0)` — the value
--- `Wil.step` computes for the same statement. Proved by `rfl`, so the kernel evaluates
+-- `Scry.Wil.step` computes for the same statement. Proved by `rfl`, so the kernel evaluates
 -- both machines on the same configuration (no arithmetic that would be too slow to
 -- normalise: allocation only counts blocks).
 
-def Scry.ConcurrencyExamples.storeLoadCfg : Wil.CConfig :=
-  match Wil.centry Scry.WilExamples.storeLoad "main" [] with
+def Scry.ConcurrencyExamples.storeLoadCfg : Scry.Wil.CConfig :=
+  match Scry.Wil.centry Scry.WilExamples.storeLoad "main" [] with
   | .ok c => c
-  | .error _ => Wil.CConfig.mk Scry.WilExamples.storeLoad .nil .nil .nil .nil 1
+  | .error _ => Scry.Wil.CConfig.mk Scry.WilExamples.storeLoad .nil .nil .nil .nil 1
 
 def Scry.ConcurrencyExamples.cstepStoreLoadFirst :
-    ((match Wil.cstep Scry.ConcurrencyExamples.storeLoadCfg 0 with
+    ((match Scry.Wil.cstep Scry.ConcurrencyExamples.storeLoadCfg 0 with
       | .next c => match c.threads with
         | .cons t _ => match t.frames with
-          | .cons fr _ => match Wil.lookupReg 0 fr.regs with
-            | .some v => Wil.Val.beq v (.ptr 0 0)
+          | .cons fr _ => match Scry.Wil.lookupReg 0 fr.regs with
+            | .some v => Scry.Wil.Val.beq v (.ptr 0 0)
             | .none => .false
           | .nil => .false
         | .nil => .false

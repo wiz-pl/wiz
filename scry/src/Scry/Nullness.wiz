@@ -95,14 +95,14 @@ structure Scry.Nullness.NCfg where
   blocks : List (Nat × Scry.Nullness.NBlock)
   bases : List (Nat × Nat × Nat)
 
-def Scry.Nullness.nIsPtr (t : Wil.Ty) : Bool :=
+def Scry.Nullness.nIsPtr (t : Scry.Wil.Ty) : Bool :=
   match t with
   | .ptr _ => .true
   | _ => .false
 
 /-- The variable index reserved for an unknown value (`top`, hence maybe-null). It is one
 past every register the function mentions. -/
-def Scry.Nullness.nMaxVar (fn : Wil.Func) : Nat :=
+def Scry.Nullness.nMaxVar (fn : Scry.Wil.Func) : Nat :=
   let g := Scry.flatten fn;
   let fromStmts := List.foldl (fun acc p =>
     match Scry.nodeStmt g p with
@@ -121,25 +121,25 @@ def Scry.Nullness.nMaxVar (fn : Wil.Func) : Nat :=
 result, an unknown operator) and `nMaxVar + 1` (the scratch a load's base check writes).
 They are distinct: a load-base check must not define the unknown-value register as a
 non-null load result, or every later maybe-null value would read back as non-null. -/
-def Scry.Nullness.nHavoc (fn : Wil.Func) : Nat := Scry.Nullness.nMaxVar fn
+def Scry.Nullness.nHavoc (fn : Scry.Wil.Func) : Nat := Scry.Nullness.nMaxVar fn
 
-def Scry.Nullness.nScratch (fn : Wil.Func) : Nat := Nat.succ (Scry.Nullness.nMaxVar fn)
+def Scry.Nullness.nScratch (fn : Scry.Wil.Func) : Nat := Nat.succ (Scry.Nullness.nMaxVar fn)
 
-def Scry.Nullness.nVars (fn : Wil.Func) : List Nat :=
+def Scry.Nullness.nVars (fn : Scry.Wil.Func) : List Nat :=
   Scry.range (Nat.succ (Scry.Nullness.nScratch fn))
 
 /-- The entry environment: parameters are valid objects (non-null); everything else is
 unknown. `maybe` lists parameter registers whose **declared annotation** allows null
 (a C# `T?`, or an unannotated reference outside a `#nullable enable` context): they
 enter as `Value.top`, which the nullness domain reads as "may be null". -/
-def Scry.Nullness.nEntryEnvWith (maybe : List Nat) (fn : Wil.Func) : AiEnv :=
+def Scry.Nullness.nEntryEnvWith (maybe : List Nat) (fn : Scry.Wil.Func) : AiEnv :=
   List.foldl (fun env v => AiEnv.set v.index
       (match List.any (Nat.beq v.index) maybe with
         | .true => Value.top
         | .false => Value.intTop) env)
     (AiEnv.topOf (Scry.Nullness.nVars fn)) fn.params
 
-def Scry.Nullness.nEntryEnv (fn : Wil.Func) : AiEnv := Scry.Nullness.nEntryEnvWith .nil fn
+def Scry.Nullness.nEntryEnv (fn : Scry.Wil.Func) : AiEnv := Scry.Nullness.nEntryEnvWith .nil fn
 
 -- ## Frontend-supplied nullness tables
 
@@ -167,7 +167,7 @@ def Scry.Nullness.NullTables.empty : Scry.Nullness.NullTables :=
   Scry.Nullness.NullTables.mk .nil .nil .nil .nil .nil
 
 /-- The origin node of a statement (`0` for a hand-built one). -/
-def Scry.Nullness.stmtNode : Wil.Stmt → Nat
+def Scry.Nullness.stmtNode : Scry.Wil.Stmt → Nat
   | .assign _ _ sp => sp.node
   | .assume _ sp => sp.node
   | .store _ _ sp => sp.node
@@ -183,7 +183,7 @@ def Scry.Nullness.nodeHas (l : List (Nat × Nat)) (node v : Nat) : Bool :=
 /-- The number a constant stands for in a guard: an integer literal, or 0 for the null
 pointer. The lowering writes a pointer zero (`!p`, `p == NULL` on a pointer) as `nul`, so
 without the second case a pointer guard is never an `isNull`/`notNull` test. -/
-def Scry.Nullness.nConstVal : Wil.Val → Option Nat
+def Scry.Nullness.nConstVal : Scry.Wil.Val → Option Nat
   | .int _ _ n => .some n
   | .nul => .some 0
   | _ => .none
@@ -218,7 +218,7 @@ def Scry.Nullness.constOfVar (cs : List (Nat × Option Nat)) (v : Nat) : Option 
 /-- A function whose every `ret` is the same integer literal. Used to resolve a status
 code at a call site (`if (status == SUCCESS)`), which is how the fixed CVE-2017-7659
 control kills the null dereference. -/
-def Scry.Nullness.retConstOf (fn : Wil.Func) : Option Nat :=
+def Scry.Nullness.retConstOf (fn : Scry.Wil.Func) : Option Nat :=
   let g := Scry.flatten fn;
   match Nat.le g.count Scry.Nullness.maxNullPoints with
   | .false => .none
@@ -262,7 +262,7 @@ def Scry.Nullness.retConstOf (fn : Wil.Func) : Option Nat :=
       | _ => acc) (.none : Option Nat) (Scry.range g.count);
     result
 
-def Scry.Nullness.retConstTable (p : Wil.Program) : List (String × Nat) :=
+def Scry.Nullness.retConstTable (p : Scry.Wil.Program) : List (String × Nat) :=
   List.foldl (fun acc fn =>
     match Scry.Nullness.retConstOf fn with
     | .some n => List.cons (fn.name, n) acc
@@ -294,7 +294,7 @@ def Scry.Nullness.negCond : Scry.AiCfg.ACond → Scry.AiCfg.ACond
 
 /-- Map a Wil condition to an abstract guard. `zero` registers make `p == 0` an
 `isNull`/`notNull` test, which is what the guard kill uses. -/
-def Scry.Nullness.nCond (consts : List (Nat × Option Nat)) (c : Wil.Cond) : Option Scry.AiCfg.ACond :=
+def Scry.Nullness.nCond (consts : List (Nat × Option Nat)) (c : Scry.Wil.Cond) : Option Scry.AiCfg.ACond :=
   match c with
   | .const _ => .none
   | .not c1 => match Scry.Nullness.nCond consts c1 with
@@ -323,7 +323,7 @@ def Scry.Nullness.nCond (consts : List (Nat × Option Nat)) (c : Wil.Cond) : Opt
     | _ => .none
 
 /-- Evaluate a condition whose operands are known in the post-Scry.AiFixpoint.fixpoint state. -/
-def Scry.Nullness.cmpKnown (op : Wil.Op) (a b : Nat) : Option Bool :=
+def Scry.Nullness.cmpKnown (op : Scry.Wil.Op) (a b : Nat) : Option Bool :=
   match op with
   | .eq => .some (Nat.beq a b)
   | .ne => .some (Bool.not (Nat.beq a b))
@@ -333,7 +333,7 @@ def Scry.Nullness.cmpKnown (op : Wil.Op) (a b : Nat) : Option Bool :=
   | .ge => .some (Nat.le b a)
   | _ => .none
 
-def Scry.Nullness.condKnown (env : AiEnv) (c : Wil.Cond) : Option Bool :=
+def Scry.Nullness.condKnown (env : AiEnv) (c : Scry.Wil.Cond) : Option Bool :=
   match c with
   | .const b => .some b
   | .not c1 => match Scry.Nullness.condKnown env c1 with
@@ -394,7 +394,7 @@ def Scry.Nullness.condKnown (env : AiEnv) (c : Wil.Cond) : Option Bool :=
 /-- The abstract value of a Wil right-hand side. A loaded pointer and a call result are
 unknown; allocations are **maybe null** (they can fail); a stack slot is a fresh non-null
 object. -/
-def Scry.Nullness.nRhs (fn : Wil.Func) (tab : List (String × Nat)) (e : Wil.Rhs) : Scry.AiCfg.AExpr :=
+def Scry.Nullness.nRhs (fn : Scry.Wil.Func) (tab : List (String × Nat)) (e : Scry.Wil.Rhs) : Scry.AiCfg.AExpr :=
   match e with
   | .use v => Scry.AiCfg.AExpr.var v.index
   | .cst .nul => Scry.AiCfg.AExpr.null
@@ -421,8 +421,8 @@ constant when the callee's return summary proves one, otherwise an unknown). The
 frontend's tables refine the value a statement assigns (maybe-null or asserted non-null),
 add a receiver dereference check, and turn an assignment to a non-null-annotated
 register into the CS8600-shaped `checkAssign`. -/
-def Scry.Nullness.nStmts (fn : Wil.Func) (tab : List (String × Nat))
-    (tbls : Scry.Nullness.NullTables) (consts : List (Nat × Option Nat)) (s : Wil.Stmt) :
+def Scry.Nullness.nStmts (fn : Scry.Wil.Func) (tab : List (String × Nat))
+    (tbls : Scry.Nullness.NullTables) (consts : List (Nat × Option Nat)) (s : Scry.Wil.Stmt) :
     List Scry.AiCfg.AStmt :=
   let node := Scry.Nullness.stmtNode s;
   let havoc := Scry.AiCfg.AExpr.var (Scry.Nullness.nHavoc fn);
@@ -432,7 +432,7 @@ def Scry.Nullness.nStmts (fn : Wil.Func) (tab : List (String × Nat))
     | .false => match Scry.Nullness.nodeHas tbls.asserts node v with
       | .true => Scry.AiCfg.AExpr.alloc (Scry.AiCfg.AExpr.lit 1)
       | .false => d;
-  let defOf := fun (v : Wil.Var) (d : Scry.AiCfg.AExpr) =>
+  let defOf := fun (v : Scry.Wil.Var) (d : Scry.AiCfg.AExpr) =>
     match List.any (Nat.beq v.index) tbls.nonNull with
     | .true => Scry.AiCfg.AStmt.checkAssign v.index (over v.index d)
     | .false => Scry.AiCfg.AStmt.assign v.index (over v.index d);
@@ -494,22 +494,22 @@ def Scry.Nullness.nStmts (fn : Wil.Func) (tab : List (String × Nat))
 
 /-- The number of CFG blocks a point needs (at least one, so a terminator has a block to
 carry its guards). -/
-def Scry.Nullness.nSize (fn : Wil.Func) (tab : List (String × Nat)) (tbls : Scry.Nullness.NullTables)
+def Scry.Nullness.nSize (fn : Scry.Wil.Func) (tab : List (String × Nat)) (tbls : Scry.Nullness.NullTables)
     (consts : List (Nat × Option Nat)) (g : Scry.Fn) (p : Nat) : Nat :=
   match Scry.nodeStmt g p with
   | .none => 1
   | .some s => Nat.max 1 (List.length (Scry.Nullness.nStmts fn tab tbls consts s))
 
-def Scry.Nullness.nStmtAt (fn : Wil.Func) (tab : List (String × Nat)) (tbls : Scry.Nullness.NullTables)
+def Scry.Nullness.nStmtAt (fn : Scry.Wil.Func) (tab : List (String × Nat)) (tbls : Scry.Nullness.NullTables)
     (consts : List (Nat × Option Nat)) (g : Scry.Fn) (p : Nat) (j : Nat) : Scry.AiCfg.AStmt :=
   match Scry.nodeStmt g p with
   | .none => Scry.AiCfg.AStmt.skip
-  | .some s => match Wil.listNth (Scry.Nullness.nStmts fn tab tbls consts s) j with
+  | .some s => match Scry.Wil.listNth (Scry.Nullness.nStmts fn tab tbls consts s) j with
     | .some a => a
     | .none => Scry.AiCfg.AStmt.skip
 
 /-- Allocate block bases: point `p` owns `[base, base + size)`. -/
-def Scry.Nullness.nBases (fn : Wil.Func) (tab : List (String × Nat)) (tbls : Scry.Nullness.NullTables)
+def Scry.Nullness.nBases (fn : Scry.Wil.Func) (tab : List (String × Nat)) (tbls : Scry.Nullness.NullTables)
     (consts : List (Nat × Option Nat)) (g : Scry.Fn) :
     List (Nat × Nat × Nat) × Nat :=
   List.foldl (fun acc p =>
@@ -531,7 +531,7 @@ def Scry.Nullness.nLastOf (bases : List (Nat × Nat × Nat)) (p : Nat) : Nat :=
   Nat.sub (Nat.add (Scry.Nullness.nBaseOf bases p) (Scry.Nullness.nSizeOf bases p)) 1
 
 /-- Translate one function to an `Scry.AiCfg.ACfg`, with the frontend's nullness tables. -/
-def Scry.Nullness.translateWith (fn : Wil.Func) (tab : List (String × Nat))
+def Scry.Nullness.translateWith (fn : Scry.Wil.Func) (tab : List (String × Nat))
     (tbls : Scry.Nullness.NullTables) : Scry.Nullness.NCfg :=
   let g := Scry.flatten fn;
   let consts := Scry.Nullness.constVars g;
@@ -566,7 +566,7 @@ def Scry.Nullness.translateWith (fn : Wil.Func) (tab : List (String × Nat))
     blocks bases
 
 /-- The CFG translation with no frontend facts (the C analysis). -/
-def Scry.Nullness.translate (fn : Wil.Func) (tab : List (String × Nat)) : Scry.Nullness.NCfg :=
+def Scry.Nullness.translate (fn : Scry.Wil.Func) (tab : List (String × Nat)) : Scry.Nullness.NCfg :=
   Scry.Nullness.translateWith fn tab Scry.Nullness.NullTables.empty
 
 -- ## Reachability and alarms
@@ -632,7 +632,7 @@ def Scry.Nullness.nullWarningsOfCfg (fnName : String) (ncfg : Scry.Nullness.NCfg
           (Scry.Nullness.nullDetail b.2)) assigns)) ncfg.blocks
 
 /-- The nullness warnings of one function, with the frontend's tables. -/
-def Scry.Nullness.nullWarningsOfFuncWith (fn : Wil.Func) (tab : List (String × Nat))
+def Scry.Nullness.nullWarningsOfFuncWith (fn : Scry.Wil.Func) (tab : List (String × Nat))
     (tbls : Scry.Nullness.NullTables) : List Scry.MemWarning :=
   let g := Scry.flatten fn;
   match Nat.le g.count Scry.Nullness.maxNullPoints with
@@ -645,7 +645,7 @@ def Scry.Nullness.nullWarningsOfFuncWith (fn : Wil.Func) (tab : List (String × 
     Scry.Nullness.nullWarningsOfCfg fn.name ncfg st reach
 
 /-- The nullness warnings of one function with no frontend facts. -/
-def Scry.Nullness.nullWarningsOfFunc (fn : Wil.Func) (tab : List (String × Nat)) : List Scry.MemWarning :=
+def Scry.Nullness.nullWarningsOfFunc (fn : Scry.Wil.Func) (tab : List (String × Nat)) : List Scry.MemWarning :=
   Scry.Nullness.nullWarningsOfFuncWith fn tab Scry.Nullness.NullTables.empty
 
 /-- Deduplicate null warnings by function and point and kind (one per access; a
@@ -660,16 +660,16 @@ def Scry.Nullness.dedupNullWarnings (ws : List Scry.MemWarning) : List Scry.MemW
 
 /-- Every nullness warning of a program. `Scry.analyzeWithNull` runs it; the default
 `Scry.analyze` does not (the CLI flag is `--null-deref`). -/
-def Scry.Nullness.nullDerefWarnings (p : Wil.Program) : List Scry.MemWarning :=
+def Scry.Nullness.nullDerefWarnings (p : Scry.Wil.Program) : List Scry.MemWarning :=
   let tab := Scry.Nullness.retConstTable p;
   Scry.Nullness.dedupNullWarnings
     (Scry.concatLists (fun fn => Scry.Nullness.nullWarningsOfFunc fn tab) p.funcs)
 
 /-- The same over a program with a program-wide frontend table. The table is keyed by
-the `Wil.Func` itself: parameter facts need the function's parameter count, so a name
+the `Scry.Wil.Func` itself: parameter facts need the function's parameter count, so a name
 alone is not enough. -/
-def Scry.Nullness.nullDerefWarningsWith (p : Wil.Program)
-    (tablesOf : Wil.Func → Scry.Nullness.NullTables) : List Scry.MemWarning :=
+def Scry.Nullness.nullDerefWarningsWith (p : Scry.Wil.Program)
+    (tablesOf : Scry.Wil.Func → Scry.Nullness.NullTables) : List Scry.MemWarning :=
   let tab := Scry.Nullness.retConstTable p;
   Scry.Nullness.dedupNullWarnings
     (Scry.concatLists (fun fn => Scry.Nullness.nullWarningsOfFuncWith fn tab (tablesOf fn)) p.funcs)

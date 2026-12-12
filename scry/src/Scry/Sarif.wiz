@@ -16,7 +16,7 @@ call it once S2's C frontend supplies locations.
 ## Origins
 
 The analyser's facts are program points, not source spans. S2 adds an `origin`
-(span/CST node) to `Wil.Stmt`; until then this module Scry.AiFixpoint.accepts an `Scry.OriginMap`, a
+(span/CST node) to `Scry.Wil.Stmt`; until then this module Scry.AiFixpoint.accepts an `Scry.OriginMap`, a
 test-only association list from `(function, program point)` to a span. A finding without
 an origin is still emitted: its location carries a `logicalLocation` naming the function
 and a `properties.programPoint` instead of a `physicalLocation`. S2 replaces the map with
@@ -70,7 +70,7 @@ structure Scry.Origin where
   /-- 1-based. -/
   line : Nat
   /-- 1-based **character** column (a multibyte character counts once, even though a
-  `Wil.Span` range is a byte range; the conversion happens before the origin is built). -/
+  `Scry.Wil.Span` range is a byte range; the conversion happens before the origin is built). -/
   column : Nat
   endLine : Nat
   /-- 1-based character column, exclusive. -/

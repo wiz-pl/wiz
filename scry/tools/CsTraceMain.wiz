@@ -90,7 +90,7 @@ def Scry.traceRun (args : List String) : Sys.EIO Unit :=
     | .none => Scry.traceSay "error: no rule pack found"
     | .some (packPath, pack) => do
       Scry.traceSay ("# pack " ++ packPath ++ " (" ++ Nat.repr (List.length pack.rules) ++ " rules)");
-      let prog := Scry.CsLower.Cs.resolveCalls (Wil.program funcs);
+      let prog := Scry.CsLower.Cs.resolveCalls (Scry.Wil.program funcs);
       let pr := Scry.analyzeC prog pack;
       let hits := List.filter (fun r => Scry.traceContains r.fn.name needle) pr.results;
       match hits with

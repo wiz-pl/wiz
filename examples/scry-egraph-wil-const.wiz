@@ -3,29 +3,29 @@ import Scry.EgraphWil
 -- used by the C fixture. `2 + 3` folds to 5, `a * 1` and `a + 0` become `a`, and then
 -- `b + c` folds to 10. `main` is a digest of the graph and the rewrite counts.
 
-def v0 : Wil.Var := Wil.var 0 Wil.i32
-def v1 : Wil.Var := Wil.var 1 Wil.i32
-def v2 : Wil.Var := Wil.var 2 Wil.i32
-def v3 : Wil.Var := Wil.var 3 Wil.i32
-def v4 : Wil.Var := Wil.var 4 Wil.i32
-def v5 : Wil.Var := Wil.var 5 Wil.i32
-def v6 : Wil.Var := Wil.var 6 Wil.i32
-def v7 : Wil.Var := Wil.var 7 Wil.i32
+def v0 : Scry.Wil.Var := Scry.Wil.var 0 Scry.Wil.i32
+def v1 : Scry.Wil.Var := Scry.Wil.var 1 Scry.Wil.i32
+def v2 : Scry.Wil.Var := Scry.Wil.var 2 Scry.Wil.i32
+def v3 : Scry.Wil.Var := Scry.Wil.var 3 Scry.Wil.i32
+def v4 : Scry.Wil.Var := Scry.Wil.var 4 Scry.Wil.i32
+def v5 : Scry.Wil.Var := Scry.Wil.var 5 Scry.Wil.i32
+def v6 : Scry.Wil.Var := Scry.Wil.var 6 Scry.Wil.i32
+def v7 : Scry.Wil.Var := Scry.Wil.var 7 Scry.Wil.i32
 
-def fn : Wil.Func :=
-  Wil.func "constants" [] [v0, v1, v2, v3, v4, v5, v6, v7]
-    [ Wil.block
-        [ Wil.num v0 2
-        , Wil.num v1 3
-        , Wil.binop v2 .add v0 v1
-        , Wil.num v3 1
-        , Wil.binop v4 .mul v2 v3
-        , Wil.num v5 0
-        , Wil.binop v6 .add v2 v5
-        , Wil.binop v7 .add v4 v6 ]
-        (Wil.ret (.some v7)) ]
+def fn : Scry.Wil.Func :=
+  Scry.Wil.func "constants" [] [v0, v1, v2, v3, v4, v5, v6, v7]
+    [ Scry.Wil.block
+        [ Scry.Wil.num v0 2
+        , Scry.Wil.num v1 3
+        , Scry.Wil.binop v2 .add v0 v1
+        , Scry.Wil.num v3 1
+        , Scry.Wil.binop v4 .mul v2 v3
+        , Scry.Wil.num v5 0
+        , Scry.Wil.binop v6 .add v2 v5
+        , Scry.Wil.binop v7 .add v4 v6 ]
+        (Scry.Wil.ret (.some v7)) ]
 
-def b : Scry.WgBuild := Scry.wgBuildProgram (Wil.program [fn])
+def b : Scry.WgBuild := Scry.wgBuildProgram (Scry.Wil.program [fn])
 def s : Scry.WgStats := Scry.wgSaturate 8 b.g []
 
 def classOfVar (g : Scry.EGraph) (i : Nat) : Nat :=
@@ -33,7 +33,7 @@ def classOfVar (g : Scry.EGraph) (i : Nat) : Nat :=
   | .some c => c
   | .none => 999
 
-def classOfConst (g : Scry.EGraph) (v : Wil.Val) : Nat :=
+def classOfConst (g : Scry.EGraph) (v : Scry.Wil.Val) : Nat :=
   let a := Scry.wgAddConst g v;
   a.2
 

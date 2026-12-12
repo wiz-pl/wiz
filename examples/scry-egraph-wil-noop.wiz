@@ -3,14 +3,14 @@ import Scry.EgraphWil
 -- fold and no identity rewrite. The first round changes nothing, so the loop reports a
 -- fixpoint after one round. `main` is the digest.
 
-def x : Wil.Var := Wil.var 0 Wil.i32
-def y : Wil.Var := Wil.var 1 Wil.i32
+def x : Scry.Wil.Var := Scry.Wil.var 0 Scry.Wil.i32
+def y : Scry.Wil.Var := Scry.Wil.var 1 Scry.Wil.i32
 
-def fn : Wil.Func :=
-  Wil.func "copy" [] [x, y]
-    [Wil.block [Wil.copy x y] (Wil.ret (.some x))]
+def fn : Scry.Wil.Func :=
+  Scry.Wil.func "copy" [] [x, y]
+    [Scry.Wil.block [Scry.Wil.copy x y] (Scry.Wil.ret (.some x))]
 
-def b : Scry.WgBuild := Scry.wgBuildProgram (Wil.program [fn])
+def b : Scry.WgBuild := Scry.wgBuildProgram (Scry.Wil.program [fn])
 def s : Scry.WgStats := Scry.wgSaturate 8 b.g []
 
 def bit (x : Bool) : Nat := if x then 1 else 0

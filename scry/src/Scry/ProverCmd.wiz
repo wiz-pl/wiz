@@ -57,7 +57,7 @@ def Scry.ProverCmd.spillOf (path : String) : String :=
 
 /-- A lowered unit from either frontend: the functions and the warning count. -/
 structure Scry.ProverCmd.ProLowered where
-  funcs : List Wil.Func
+  funcs : List Scry.Wil.Func
   warnings : Nat
 
 /-- Lower a `.cs` with the C# frontend or anything else with the C frontend, from the
@@ -440,8 +440,8 @@ def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) 
           Sys.EIO.pure 3
         | .some l => do
           let pr := match o.entry with
-            | .true => Scry.analyzeC (Wil.program l.funcs) pack
-            | .false => Scry.analyze (Wil.program l.funcs) pack;
+            | .true => Scry.analyzeC (Scry.Wil.program l.funcs) pack
+            | .false => Scry.analyze (Scry.Wil.program l.funcs) pack;
           match Scry.findResult pr fn with
           | .none => do
             Sys.EIO.lift (Sys.IO.ePrintln ("scry: no function " ++ fn ++ " in " ++ file));

@@ -81,7 +81,7 @@ The key names every input the lowering reads:
 | `Scry.cstFullDigest` | the exact CST the lowering consumed (all columns, including the ones the spill does not write) |
 | `Scry.lowerPreDigest pre` | headers and macros (`cc -E` output) **and the line map**: a same-length `#line` rewrite blanks to the same text but changes every origin |
 | the unit target (`Scry.Lower.TU.path`) | two units with identical text at different paths must not share a TU |
-| every original file path and text digest | every `Wil.Span` and warning carries an original file/line/column from the line map and texts, not from the preprocessed text (H5) |
+| every original file path and text digest | every `Scry.Wil.Span` and warning carries an original file/line/column from the line map and texts, not from the preprocessed text (H5) |
 | `--allow-errors` | explicit, alongside the CST digest that already distinguishes a recovery tree |
 
 On load the header names the key inputs and the body's length and 64-bit digest; a key
@@ -457,7 +457,7 @@ partial def Scry.adRangeGo (f : Nat → String) : Nat → Nat → List String
 def Scry.adRange (n : Nat) (f : Nat → String) : List String := Scry.adRangeGo f n 0
 
 /-- A type. -/
-def Scry.adTy : Wil.Ty → String
+def Scry.adTy : Scry.Wil.Ty → String
   | .int w s => "int" ++ Nat.repr w ++ (match s with | .true => "s" | .false => "u")
   | .ptr t => "ptr(" ++ Scry.adTy t ++ ")"
   | .fn n t => "fn(" ++ Nat.repr n ++ "," ++ Scry.adTy t ++ ")"
@@ -466,7 +466,7 @@ def Scry.adTy : Wil.Ty → String
   | .unknown => "unknown"
 
 /-- A concrete value. -/
-def Scry.adVal : Wil.Val → String
+def Scry.adVal : Scry.Wil.Val → String
   | .int w s b => "int" ++ Nat.repr w ++ (match s with | .true => "s" | .false => "u")
       ++ ":" ++ Nat.repr b
   | .ptr b o => "ptr:" ++ Nat.repr b ++ ":" ++ Nat.repr o
@@ -474,18 +474,18 @@ def Scry.adVal : Wil.Val → String
   | .undef => "undef"
 
 /-- A register: index and declared type. -/
-def Scry.adVar (v : Wil.Var) : String :=
+def Scry.adVar (v : Scry.Wil.Var) : String :=
   Nat.repr v.index ++ ":" ++ Scry.adTy v.ty
 
 /-- An operator. -/
-def Scry.adOp : Wil.Op → String
+def Scry.adOp : Scry.Wil.Op → String
   | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .rem => "rem"
   | .and => "and" | .or => "or" | .xor => "xor" | .shl => "shl" | .shr => "shr"
   | .eq => "eq" | .ne => "ne" | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge"
   | .neg => "neg" | .not => "not"
 
 /-- A condition. -/
-def Scry.adCond : Wil.Cond → String
+def Scry.adCond : Scry.Wil.Cond → String
   | .const b => "const" ++ (match b with | .true => "1" | .false => "0")
   | .cmp op a b => "cmp:" ++ Scry.adOp op ++ ":" ++ Scry.adVar a ++ ":" ++ Scry.adVar b
   | .not c => "not(" ++ Scry.adCond c ++ ")"
@@ -493,7 +493,7 @@ def Scry.adCond : Wil.Cond → String
   | .or a b => "or(" ++ Scry.adCond a ++ "," ++ Scry.adCond b ++ ")"
 
 /-- A right-hand side. -/
-def Scry.adRhs : Wil.Rhs → String
+def Scry.adRhs : Scry.Wil.Rhs → String
   | .use v => "use:" ++ Scry.adVar v
   | .cst v => "cst:" ++ Scry.adVal v
   | .bin op a b => "bin:" ++ Scry.adOp op ++ ":" ++ Scry.adVar a ++ ":" ++ Scry.adVar b
@@ -508,17 +508,17 @@ def Scry.adRhs : Wil.Rhs → String
   | .gepVar p i k => "gepvar:" ++ Scry.adVar p ++ ":" ++ Scry.adVar i ++ ":" ++ Nat.repr k
 
 /-- A callee. -/
-def Scry.adCallee : Wil.Callee → String
+def Scry.adCallee : Scry.Wil.Callee → String
   | .direct n => "direct:" ++ n
   | .indirect v => "indirect:" ++ Scry.adVar v
 
 /-- An origin: file, byte range, CST node, line, column. -/
-def Scry.adSpan (sp : Wil.Span) : String :=
+def Scry.adSpan (sp : Scry.Wil.Span) : String :=
   Scry.adLine [Nat.repr sp.file, Nat.repr sp.start, Nat.repr sp.stop, Nat.repr sp.node,
     Nat.repr sp.line, Nat.repr sp.col]
 
 /-- A statement (one line). -/
-def Scry.adStmt : Wil.Stmt → String
+def Scry.adStmt : Scry.Wil.Stmt → String
   | .assign x e o => "assign\t" ++ Scry.adVar x ++ "\t" ++ Scry.adRhs e ++ "\t" ++ Scry.adSpan o
   | .assume c o => "assume\t" ++ Scry.adCond c ++ "\t" ++ Scry.adSpan o
   | .store p v o => "store\t" ++ Scry.adVar p ++ "\t" ++ Scry.adVar v ++ "\t" ++ Scry.adSpan o
@@ -531,7 +531,7 @@ def Scry.adStmt : Wil.Stmt → String
   | .nop o => "nop\t" ++ Scry.adSpan o
 
 /-- A terminator (one line). -/
-def Scry.adTerm : Wil.Term → String
+def Scry.adTerm : Scry.Wil.Term → String
   | .goto b o => "goto\t" ++ Nat.repr b.index ++ "\t" ++ Scry.adSpan o
   | .br c t f o => "br\t" ++ Scry.adCond c ++ "\t" ++ Nat.repr t.index ++ "\t"
       ++ Nat.repr f.index ++ "\t" ++ Scry.adSpan o
@@ -541,14 +541,14 @@ def Scry.adTerm : Wil.Term → String
 
 /-- One block's statements and terminator, each prefixed with its block and statement
 index. -/
-partial def Scry.adStmtsGo (b i : Nat) : List Wil.Stmt → List String
+partial def Scry.adStmtsGo (b i : Nat) : List Scry.Wil.Stmt → List String
   | .nil => .nil
   | .cons s rest => List.cons
       ("b" ++ Nat.repr b ++ "\ts" ++ Nat.repr i ++ "\t" ++ Scry.adStmt s)
       (Scry.adStmtsGo b (Nat.succ i) rest)
 
 /-- Every block of a function, in order. -/
-partial def Scry.adBlocksGo (i : Nat) : List Wil.Block → List String
+partial def Scry.adBlocksGo (i : Nat) : List Scry.Wil.Block → List String
   | .nil => .nil
   | .cons blk rest => List.append
       (Scry.adStmtsGo i 0 blk.stmts)
@@ -556,7 +556,7 @@ partial def Scry.adBlocksGo (i : Nat) : List Wil.Block → List String
         (Scry.adBlocksGo (Nat.succ i) rest))
 
 /-- One function: name, entry, params, locals, origin, blocks. -/
-def Scry.adFunc (i : Nat) (f : Wil.Func) : List String :=
+def Scry.adFunc (i : Nat) (f : Scry.Wil.Func) : List String :=
   List.append
     [ "func\t" ++ Nat.repr i ++ "\t" ++ f.name
     , "entry\t" ++ Nat.repr f.entry.index
@@ -566,7 +566,7 @@ def Scry.adFunc (i : Nat) (f : Wil.Func) : List String :=
     (Scry.adBlocksGo 0 f.blocks)
 
 /-- Every function of a TU, with its index. -/
-partial def Scry.adFuncsGo (i : Nat) : List Wil.Func → List String
+partial def Scry.adFuncsGo (i : Nat) : List Scry.Wil.Func → List String
   | .nil => .nil
   | .cons f rest => List.append (Scry.adFunc i f) (Scry.adFuncsGo (Nat.succ i) rest)
 
@@ -711,9 +711,9 @@ partial def Scry.lcNatListOf : List Json → Option (List Nat)
     ns ← Scry.lcNatListOf xs;
     .some (List.cons n ns)
 
-/-- A `Wil.Ty` as JSON: `["int", w, signed]`, `["ptr", t]`, `["fn", n, t]`,
+/-- A `Scry.Wil.Ty` as JSON: `["int", w, signed]`, `["ptr", t]`, `["fn", n, t]`,
 `["record", id]`, `"dyn"` or `"unknown"`. -/
-def Scry.lcTyJson : Wil.Ty → Json
+def Scry.lcTyJson : Scry.Wil.Ty → Json
   | .int w s => Json.mkArr [Json.mkStr "int", Json.ofNat w, Json.mkBool s]
   | .ptr t => Json.mkArr [Json.mkStr "ptr", Scry.lcTyJson t]
   | .fn n t => Json.mkArr [Json.mkStr "fn", Json.ofNat n, Scry.lcTyJson t]
@@ -721,7 +721,7 @@ def Scry.lcTyJson : Wil.Ty → Json
   | .dyn => Json.mkStr "dyn"
   | .unknown => Json.mkStr "unknown"
 
-partial def Scry.lcTyOfJson (j : Json) : Option Wil.Ty :=
+partial def Scry.lcTyOfJson (j : Json) : Option Scry.Wil.Ty :=
   match Json.asString j with
   | .some s => match s with
     | "dyn" => .some .dyn
@@ -746,14 +746,14 @@ partial def Scry.lcTyOfJson (j : Json) : Option Wil.Ty :=
       .some (.record ii)
     | _, _ => .none
 
-/-- A `Wil.Val` as JSON. -/
-def Scry.lcValJson : Wil.Val → Json
+/-- A `Scry.Wil.Val` as JSON. -/
+def Scry.lcValJson : Scry.Wil.Val → Json
   | .int w s b => Json.mkArr [Json.mkStr "int", Json.ofNat w, Json.mkBool s, Json.ofNat b]
   | .ptr b o => Json.mkArr [Json.mkStr "ptr", Json.ofNat b, Json.ofNat o]
   | .nul => Json.mkStr "nul"
   | .undef => Json.mkStr "undef"
 
-def Scry.lcValOfJson (j : Json) : Option Wil.Val :=
+def Scry.lcValOfJson (j : Json) : Option Scry.Wil.Val :=
   match Json.asString j with
   | .some s => match s with
     | "nul" => .some .nul
@@ -773,43 +773,43 @@ def Scry.lcValOfJson (j : Json) : Option Wil.Val :=
       .some (.ptr bn on)
     | _, _ => .none
 
-/-- A `Wil.Var` as `[index, ty]`. -/
-def Scry.lcVarJson (v : Wil.Var) : Json :=
+/-- A `Scry.Wil.Var` as `[index, ty]`. -/
+def Scry.lcVarJson (v : Scry.Wil.Var) : Json :=
   Json.mkArr [Json.ofNat v.index, Scry.lcTyJson v.ty]
 
-def Scry.lcVarOfJson (j : Json) : Option Wil.Var := do
+def Scry.lcVarOfJson (j : Json) : Option Scry.Wil.Var := do
   let xs := Json.asList j;
   i ← Json.asNat (WordArray.List.getD xs 0 Json.null);
   t ← Scry.lcTyOfJson (WordArray.List.getD xs 1 Json.null);
-  .some (Wil.Var.mk i t)
+  .some (Scry.Wil.Var.mk i t)
 
-/-- A `Wil.Span` as `[file, start, stop, node, line, col]`. -/
-def Scry.lcSpanJson (sp : Wil.Span) : Json :=
+/-- A `Scry.Wil.Span` as `[file, start, stop, node, line, col]`. -/
+def Scry.lcSpanJson (sp : Scry.Wil.Span) : Json :=
   Json.mkArr [Json.ofNat sp.file, Json.ofNat sp.start, Json.ofNat sp.stop,
     Json.ofNat sp.node, Json.ofNat sp.line, Json.ofNat sp.col]
 
-def Scry.lcSpanOfJson (j : Json) : Option Wil.Span :=
+def Scry.lcSpanOfJson (j : Json) : Option Scry.Wil.Span :=
   match Scry.lcNatListOf (Json.asList j) with
   | .some (.cons file (.cons start (.cons stop (.cons node (.cons line (.cons col .nil)))))) =>
-    .some (Wil.Span.mk file start stop node line col)
+    .some (Scry.Wil.Span.mk file start stop node line col)
   | _ => .none
 
 /-- An optional variable as `["none"]` or `["some", var]`. -/
-def Scry.lcOptVarJson : Option Wil.Var → Json
+def Scry.lcOptVarJson : Option Scry.Wil.Var → Json
   | .none => Json.mkArr [Json.mkStr "none"]
   | .some v => Json.mkArr [Json.mkStr "some", Scry.lcVarJson v]
 
-def Scry.lcOptVarOfJson (j : Json) : Option (Option Wil.Var) := do
+def Scry.lcOptVarOfJson (j : Json) : Option (Option Scry.Wil.Var) := do
   pair ← Scry.lcTagArgs j;
   match pair.1, pair.2 with
-  | "none", .nil => .some (.none : Option Wil.Var)
+  | "none", .nil => .some (.none : Option Scry.Wil.Var)
   | "some", .cons v .nil => do
     vv ← Scry.lcVarOfJson v;
     .some (.some vv)
   | _, _ => .none
 
-/-- A `Wil.Cond`. -/
-def Scry.lcCondJson : Wil.Cond → Json
+/-- A `Scry.Wil.Cond`. -/
+def Scry.lcCondJson : Scry.Wil.Cond → Json
   | .const b => Json.mkArr [Json.mkStr "const", Json.mkBool b]
   | .cmp op a b => Json.mkArr [Json.mkStr "cmp", Json.mkStr (Scry.adOp op),
       Scry.lcVarJson a, Scry.lcVarJson b]
@@ -817,7 +817,7 @@ def Scry.lcCondJson : Wil.Cond → Json
   | .and a b => Json.mkArr [Json.mkStr "and", Scry.lcCondJson a, Scry.lcCondJson b]
   | .or a b => Json.mkArr [Json.mkStr "or", Scry.lcCondJson a, Scry.lcCondJson b]
 
-def Scry.lcOpOfName (s : String) : Option Wil.Op :=
+def Scry.lcOpOfName (s : String) : Option Scry.Wil.Op :=
   match s with
   | "add" => .some .add
   | "sub" => .some .sub
@@ -839,7 +839,7 @@ def Scry.lcOpOfName (s : String) : Option Wil.Op :=
   | "not" => .some .not
   | _ => .none
 
-partial def Scry.lcCondOfJson (j : Json) : Option Wil.Cond := do
+partial def Scry.lcCondOfJson (j : Json) : Option Scry.Wil.Cond := do
   pair ← Scry.lcTagArgs j;
   match pair.1, pair.2 with
   | "const", .cons b .nil => do
@@ -864,8 +864,8 @@ partial def Scry.lcCondOfJson (j : Json) : Option Wil.Cond := do
     .some (.or ca cb)
   | _, _ => .none
 
-/-- A `Wil.Rhs`. -/
-def Scry.lcRhsJson : Wil.Rhs → Json
+/-- A `Scry.Wil.Rhs`. -/
+def Scry.lcRhsJson : Scry.Wil.Rhs → Json
   | .use v => Json.mkArr [Json.mkStr "use", Scry.lcVarJson v]
   | .cst v => Json.mkArr [Json.mkStr "cst", Scry.lcValJson v]
   | .bin op a b => Json.mkArr [Json.mkStr "bin", Json.mkStr (Scry.adOp op),
@@ -881,7 +881,7 @@ def Scry.lcRhsJson : Wil.Rhs → Json
   | .gepVar p i k => Json.mkArr [Json.mkStr "gepVar", Scry.lcVarJson p,
       Scry.lcVarJson i, Json.ofNat k]
 
-def Scry.lcRhsOfJson (j : Json) : Option Wil.Rhs := do
+def Scry.lcRhsOfJson (j : Json) : Option Scry.Wil.Rhs := do
   pair ← Scry.lcTagArgs j;
   match pair.1, pair.2 with
   | "use", .cons v .nil => do
@@ -930,12 +930,12 @@ def Scry.lcRhsOfJson (j : Json) : Option Wil.Rhs := do
     .some (.gepVar vp vi kk)
   | _, _ => .none
 
-/-- A `Wil.Callee`. -/
-def Scry.lcCalleeJson : Wil.Callee → Json
+/-- A `Scry.Wil.Callee`. -/
+def Scry.lcCalleeJson : Scry.Wil.Callee → Json
   | .direct n => Json.mkArr [Json.mkStr "direct", Json.mkStr n]
   | .indirect v => Json.mkArr [Json.mkStr "indirect", Scry.lcVarJson v]
 
-def Scry.lcCalleeOfJson (j : Json) : Option Wil.Callee := do
+def Scry.lcCalleeOfJson (j : Json) : Option Scry.Wil.Callee := do
   pair ← Scry.lcTagArgs j;
   match pair.1, pair.2 with
   | "direct", .cons n .nil => do
@@ -946,8 +946,8 @@ def Scry.lcCalleeOfJson (j : Json) : Option Wil.Callee := do
     .some (.indirect vv)
   | _, _ => .none
 
-/-- A `Wil.Stmt`. -/
-def Scry.lcStmtJson : Wil.Stmt → Json
+/-- A `Scry.Wil.Stmt`. -/
+def Scry.lcStmtJson : Scry.Wil.Stmt → Json
   | .assign x e o => Json.mkArr [Json.mkStr "assign", Scry.lcVarJson x,
       Scry.lcRhsJson e, Scry.lcSpanJson o]
   | .assume c o => Json.mkArr [Json.mkStr "assume", Scry.lcCondJson c, Scry.lcSpanJson o]
@@ -958,7 +958,7 @@ def Scry.lcStmtJson : Wil.Stmt → Json
       Scry.lcCalleeJson c, Json.mkArr (List.map Scry.lcVarJson args), Scry.lcSpanJson o]
   | .nop o => Json.mkArr [Json.mkStr "nop", Scry.lcSpanJson o]
 
-def Scry.lcStmtOfJson (j : Json) : Option Wil.Stmt := do
+def Scry.lcStmtOfJson (j : Json) : Option Scry.Wil.Stmt := do
   pair ← Scry.lcTagArgs j;
   match pair.1, pair.2 with
   | "assign", .cons x (.cons e (.cons o .nil)) => do
@@ -990,27 +990,27 @@ def Scry.lcStmtOfJson (j : Json) : Option Wil.Stmt := do
     .some (.nop vo)
   | _, _ => .none
 
-/-- A `Wil.Term`. -/
-def Scry.lcTermJson : Wil.Term → Json
+/-- A `Scry.Wil.Term`. -/
+def Scry.lcTermJson : Scry.Wil.Term → Json
   | .goto b o => Json.mkArr [Json.mkStr "goto", Json.ofNat b.index, Scry.lcSpanJson o]
   | .br c t f o => Json.mkArr [Json.mkStr "br", Scry.lcCondJson c, Json.ofNat t.index,
       Json.ofNat f.index, Scry.lcSpanJson o]
   | .ret v o => Json.mkArr [Json.mkStr "ret", Scry.lcOptVarJson v, Scry.lcSpanJson o]
   | .unreachable o => Json.mkArr [Json.mkStr "unreachable", Scry.lcSpanJson o]
 
-def Scry.lcTermOfJson (j : Json) : Option Wil.Term := do
+def Scry.lcTermOfJson (j : Json) : Option Scry.Wil.Term := do
   pair ← Scry.lcTagArgs j;
   match pair.1, pair.2 with
   | "goto", .cons b (.cons o .nil) => do
     bb ← Json.asNat b;
     vo ← Scry.lcSpanOfJson o;
-    .some (.goto (Wil.mkBlockId bb) vo)
+    .some (.goto (Scry.Wil.mkBlockId bb) vo)
   | "br", .cons c (.cons t (.cons f (.cons o .nil))) => do
     vc ← Scry.lcCondOfJson c;
     bt ← Json.asNat t;
     bf ← Json.asNat f;
     vo ← Scry.lcSpanOfJson o;
-    .some (.br vc (Wil.mkBlockId bt) (Wil.mkBlockId bf) vo)
+    .some (.br vc (Scry.Wil.mkBlockId bt) (Scry.Wil.mkBlockId bf) vo)
   | "ret", .cons v (.cons o .nil) => do
     vv ← Scry.lcOptVarOfJson v;
     vo ← Scry.lcSpanOfJson o;
@@ -1020,23 +1020,23 @@ def Scry.lcTermOfJson (j : Json) : Option Wil.Term := do
     .some (.unreachable vo)
   | _, _ => .none
 
-/-- A `Wil.Block`. -/
-def Scry.lcBlockJson (b : Wil.Block) : Json :=
+/-- A `Scry.Wil.Block`. -/
+def Scry.lcBlockJson (b : Scry.Wil.Block) : Json :=
   Json.mkObj
     [ ("stmts", Json.mkArr (List.map Scry.lcStmtJson b.stmts))
     , ("term", Scry.lcTermJson b.term) ]
 
-def Scry.lcBlockOfJson (j : Json) : Option Wil.Block := do
+def Scry.lcBlockOfJson (j : Json) : Option Scry.Wil.Block := do
   ss ← Scry.lcArrField j "stmts";
   stmts ← Scry.lcAllOpt Scry.lcStmtOfJson ss;
   let topt := Json.get j "term";
   t ← match topt with
     | .some x => Scry.lcTermOfJson x
     | .none => .none;
-  .some (Wil.Block.mk stmts t)
+  .some (Scry.Wil.Block.mk stmts t)
 
-/-- A `Wil.Func`. -/
-def Scry.lcFuncJson (f : Wil.Func) : Json :=
+/-- A `Scry.Wil.Func`. -/
+def Scry.lcFuncJson (f : Scry.Wil.Func) : Json :=
   Json.mkObj
     [ ("name", Json.mkStr f.name)
     , ("entry", Json.ofNat f.entry.index)
@@ -1045,7 +1045,7 @@ def Scry.lcFuncJson (f : Wil.Func) : Json :=
     , ("origin", Scry.lcSpanJson f.origin)
     , ("blocks", Json.mkArr (List.map Scry.lcBlockJson f.blocks)) ]
 
-def Scry.lcFuncOfJson (j : Json) : Option Wil.Func := do
+def Scry.lcFuncOfJson (j : Json) : Option Scry.Wil.Func := do
   name ← Scry.lcStrField j "name";
   entry ← Scry.lcNatField j "entry";
   ps ← Scry.lcArrField j "params";
@@ -1058,7 +1058,7 @@ def Scry.lcFuncOfJson (j : Json) : Option Wil.Func := do
     | .none => .none;
   bs ← Scry.lcArrField j "blocks";
   blocks ← Scry.lcAllOpt Scry.lcBlockOfJson bs;
-  .some (Wil.Func.mk name params locals (Wil.mkBlockId entry) blocks o)
+  .some (Scry.Wil.Func.mk name params locals (Scry.Wil.mkBlockId entry) blocks o)
 
 /-- A `Scry.Lower.Warning`. -/
 def Scry.lcWarningJson (w : Scry.Lower.Warning) : Json :=
@@ -1110,13 +1110,13 @@ partial def Scry.lowerPadTexts : List String → List String → List String
 /-- The three lists a lowering body reconstructs. A structure (not a triple): the
 elaborator does not flatten pattern matches on nested pairs. -/
 structure Scry.LowerBody where
-  funcs : List Wil.Func
+  funcs : List Scry.Wil.Func
   warnings : List Scry.Lower.Warning
   externals : List (String × String)
 
 /-- Parse the body lines. Every line must be a `func`, `warning` or `external` record and
 decode; anything else is corruption (never a partial TU). -/
-partial def Scry.lcBodyParseGo (funcs : List Wil.Func) (warnings : List Scry.Lower.Warning)
+partial def Scry.lcBodyParseGo (funcs : List Scry.Wil.Func) (warnings : List Scry.Lower.Warning)
     (externals : List (String × String)) : List String →
     Except String Scry.LowerBody
   | .nil => .ok (Scry.LowerBody.mk (List.reverse funcs) (List.reverse warnings)

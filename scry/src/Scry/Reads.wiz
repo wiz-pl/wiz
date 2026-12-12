@@ -80,7 +80,7 @@ structure Scry.Reads.ReadSite where
   callee : String
 
 /-- The read sites of one function, in program order. -/
-def Scry.Reads.readSitesOfFunc (fn : Wil.Func) : List Scry.Reads.ReadSite :=
+def Scry.Reads.readSitesOfFunc (fn : Scry.Wil.Func) : List Scry.Reads.ReadSite :=
   let g := Scry.flatten fn;
   List.foldr (fun n acc =>
     match Scry.nodeStmt g n with
@@ -91,7 +91,7 @@ def Scry.Reads.readSitesOfFunc (fn : Wil.Func) : List Scry.Reads.ReadSite :=
     | _ => acc) .nil (Scry.range g.count)
 
 /-- Every read site of a program, function by function in program order. -/
-def Scry.Reads.readSitesOf (p : Wil.Program) : List Scry.Reads.ReadSite :=
+def Scry.Reads.readSitesOf (p : Scry.Wil.Program) : List Scry.Reads.ReadSite :=
   List.concat (List.map Scry.Reads.readSitesOfFunc p.funcs)
 
 /-- The read sites of `func`, in program order. -/
@@ -116,7 +116,7 @@ def Scry.Reads.readFinding (rule : Scry.MemoryRule) (func : String) (sites : Lis
 /-- The read-count findings of a program under a pack that selects the rule: one per
 function with two or more read sites. A pack without the `one-read-one-statement` memory
 rule yields no findings (the analysis is opt-in). -/
-def Scry.Reads.readCountFindings (pack : Scry.RulePack) (p : Wil.Program) :
+def Scry.Reads.readCountFindings (pack : Scry.RulePack) (p : Scry.Wil.Program) :
     List Scry.RuleFinding :=
   match pack.memoryRuleFor "one-read-one-statement" with
   | .none => .nil
@@ -133,5 +133,5 @@ def Scry.Reads.readSiteLine (s : Scry.Reads.ReadSite) : String :=
   s.func ++ " " ++ s.callee
 
 /-- The read sites as text, one `function callee` line each (`|`-joined for a test). -/
-def Scry.Reads.readSitesText (p : Wil.Program) : String :=
+def Scry.Reads.readSitesText (p : Scry.Wil.Program) : String :=
   String.intercalate "|" (List.map Scry.Reads.readSiteLine (Scry.Reads.readSitesOf p))

@@ -12,7 +12,7 @@ check that keeps the result sound:
 1. **One graph per function.** `wgBuildProgram` keys a register by its index, so a graph
    built from a whole program merges `v0` of one function with `v0` of the next. The
    transformation therefore saturates a fresh graph per function (`wgSaturate` on
-   `Wil.program [fn]`) and never mixes two functions' classes.
+   `Scry.Wil.program [fn]`) and never mixes two functions' classes.
 
 2. **Extraction to a Wil term.** `Scry.EGraph.extract` returns the cheapest `ETerm` of an
    assignment's value class. `wgeOfETerm` decodes it back to `Scry.EgraphExtract.WgeTerm`, a term over
@@ -20,7 +20,7 @@ check that keeps the result sound:
    nodes). Memory, `alloc` and `havoc` nodes decode to `none`: they are not terms this
    layer may rebuild.
 
-3. **A single instruction.** A `Wil.Rhs` names its operands directly, so only a term
+3. **A single instruction.** A `Scry.Wil.Rhs` names its operands directly, so only a term
    whose shape is one instruction is representable without inventing new temporaries:
    a constant, a register, `op` of two registers, or `op` of one register. Anything
    deeper is not extracted back (the e-graph report still shows the equality).
@@ -35,11 +35,11 @@ check that keeps the result sound:
      value, and a folded constant is grounded in those definitions);
    * the term is strictly cheaper than the original right-hand side's own term, which
      makes every accepted rewrite a decrease of a well-founded measure;
-   * the term decodes to a `Wil.Rhs` at all.
+   * the term decodes to a `Scry.Wil.Rhs` at all.
 
    Under the built-in fold/identity rules the class equality that justifies extraction
    is then semantic equality: each register class contains its unique definition's
-   value, folds use `Wil.Val.bin`, identities are the arithmetic laws, and congruence
+   value, folds use `Scry.Wil.Val.bin`, identities are the arithmetic laws, and congruence
    preserves equality. `wgeRewriteProgram` passes no extra `Scry.Rewrite` rules
    (`wgSaturate … []`); a caller that wants different rules must add its own check.
 
@@ -51,7 +51,7 @@ check that keeps the result sound:
 
 ## Relation to the Datalog layer
 
-The result is a *new* `Wil.Program`. The CST, the `Scry.Store` facts and every Datalog
+The result is a *new* `Scry.Wil.Program`. The CST, the `Scry.Store` facts and every Datalog
 derivation are untouched, so Datalog stays authoritative; the transformed program is an
 optional input to a later analysis. `Scry.EgraphTaint` compares taint findings before and
 after the transformation and checks that no finding is added.
@@ -69,12 +69,12 @@ after the transformation and checks that no finding is added.
 -- ## Terms
 
 /-- A Wil-shaped term: a value, a register, or one unary/binary operator node. This is a
-subset of the e-graph's uninterpreted `ETerm`, restricted to what a `Wil.Rhs` can say. -/
+subset of the e-graph's uninterpreted `ETerm`, restricted to what a `Scry.Wil.Rhs` can say. -/
 inductive Scry.EgraphExtract.WgeTerm where
-  | cst (v : Wil.Val)
+  | cst (v : Scry.Wil.Val)
   | var (i : Nat)
-  | bin (op : Wil.Op) (a b : Scry.EgraphExtract.WgeTerm)
-  | un (op : Wil.Op) (a : Scry.EgraphExtract.WgeTerm)
+  | bin (op : Scry.Wil.Op) (a b : Scry.EgraphExtract.WgeTerm)
+  | un (op : Scry.Wil.Op) (a : Scry.EgraphExtract.WgeTerm)
 
 partial def Scry.EgraphExtract.wgeTermCost : Scry.EgraphExtract.WgeTerm → Nat
   | .cst _ => 1
@@ -82,11 +82,11 @@ partial def Scry.EgraphExtract.wgeTermCost : Scry.EgraphExtract.WgeTerm → Nat
   | .bin _ a b => Nat.succ (Nat.add (Scry.EgraphExtract.wgeTermCost a) (Scry.EgraphExtract.wgeTermCost b))
   | .un _ a => Nat.succ (Scry.EgraphExtract.wgeTermCost a)
 
-def Scry.EgraphExtract.wgeOpBeq (a b : Wil.Op) : Bool := Nat.beq (Scry.wgOpCode a) (Scry.wgOpCode b)
+def Scry.EgraphExtract.wgeOpBeq (a b : Scry.Wil.Op) : Bool := Nat.beq (Scry.wgOpCode a) (Scry.wgOpCode b)
 
 partial def Scry.EgraphExtract.wgeTermBeq (a b : Scry.EgraphExtract.WgeTerm) : Bool :=
   match a, b with
-  | .cst x, .cst y => Wil.Val.beq x y
+  | .cst x, .cst y => Scry.Wil.Val.beq x y
   | .var i, .var j => Nat.beq i j
   | .bin op x y, .bin op' x' y' =>
     Bool.and (Scry.EgraphExtract.wgeOpBeq op op')
@@ -134,7 +134,7 @@ partial def Scry.EgraphExtract.wgeOfETerm (t : Scry.ETerm) : Option Scry.EgraphE
 
 /-- The term a right-hand side itself spells. Memory and effectful right-hand sides have
 no term. -/
-def Scry.EgraphExtract.wgeTermOfRhs : Wil.Rhs → Option Scry.EgraphExtract.WgeTerm
+def Scry.EgraphExtract.wgeTermOfRhs : Scry.Wil.Rhs → Option Scry.EgraphExtract.WgeTerm
   | .use v => .some (.var v.index)
   | .cst v => .some (.cst v)
   | .bin op a b => .some (.bin op (.var a.index) (.var b.index))
@@ -149,14 +149,14 @@ def Scry.EgraphExtract.wgeTermOfRhs : Wil.Rhs → Option Scry.EgraphExtract.WgeT
   | .gepVar _ _ _ => .none
 
 /-- A register's declaration: parameters first, then locals. -/
-def Scry.EgraphExtract.wgeFindVar (fn : Wil.Func) (i : Nat) : Option Wil.Var :=
+def Scry.EgraphExtract.wgeFindVar (fn : Scry.Wil.Func) (i : Nat) : Option Scry.Wil.Var :=
   match List.find (fun v => Nat.beq v.index i) fn.params with
   | .some v => .some v
   | .none => List.find (fun v => Nat.beq v.index i) fn.locals
 
-/-- Rebuild a `Wil.Rhs` from a term. Only one instruction is representable, and a
+/-- Rebuild a `Scry.Wil.Rhs` from a term. Only one instruction is representable, and a
 register operand needs its declared type from the function. -/
-def Scry.EgraphExtract.wgeRhsOfTerm (fn : Wil.Func) : Scry.EgraphExtract.WgeTerm → Option Wil.Rhs
+def Scry.EgraphExtract.wgeRhsOfTerm (fn : Scry.Wil.Func) : Scry.EgraphExtract.WgeTerm → Option Scry.Wil.Rhs
   | .cst v => .some (.cst v)
   | .var i => match Scry.EgraphExtract.wgeFindVar fn i with
     | .some v => .some (.use v)
@@ -174,7 +174,7 @@ def Scry.EgraphExtract.wgeRhsOfTerm (fn : Wil.Func) : Scry.EgraphExtract.WgeTerm
   | _, _ => .none
 
 /-- The registers a right-hand side reads. -/
-def Scry.EgraphExtract.wgeRhsVars : Wil.Rhs → List Nat
+def Scry.EgraphExtract.wgeRhsVars : Scry.Wil.Rhs → List Nat
   | .use v => .cons v.index .nil
   | .cst _ => .nil
   | .bin _ a b => .cons a.index (.cons b.index .nil)
@@ -188,11 +188,11 @@ def Scry.EgraphExtract.wgeRhsVars : Wil.Rhs → List Nat
   | .fnptr _ => .nil
   | .gepVar p i _ => .cons p.index (.cons i.index .nil)
 
-def Scry.EgraphExtract.wgeShowVar (v : Wil.Var) : String := String.append "v" (Nat.repr v.index)
+def Scry.EgraphExtract.wgeShowVar (v : Scry.Wil.Var) : String := String.append "v" (Nat.repr v.index)
 
-def Scry.EgraphExtract.wgeShowRhs : Wil.Rhs → String
+def Scry.EgraphExtract.wgeShowRhs : Scry.Wil.Rhs → String
   | .use v => Scry.EgraphExtract.wgeShowVar v
-  | .cst v => Wil.Val.show v
+  | .cst v => Scry.Wil.Val.show v
   | .bin op a b => String.append (Scry.EgraphExtract.wgeShowVar a)
       (String.append (String.append " " (Scry.wgOpName op))
         (String.append " " (Scry.EgraphExtract.wgeShowVar b)))
@@ -213,7 +213,7 @@ def Scry.EgraphExtract.wgeShowRhs : Wil.Rhs → String
 -- ## Definitions and the checks
 
 /-- `(register, statement position)` for every assignment and call result. -/
-def Scry.EgraphExtract.wgeDefsGo : Nat → List Wil.Stmt → List (Nat × Nat)
+def Scry.EgraphExtract.wgeDefsGo : Nat → List Scry.Wil.Stmt → List (Nat × Nat)
   | _, .nil => .nil
   | pos, .cons s rest =>
     let tail := Scry.EgraphExtract.wgeDefsGo (Nat.succ pos) rest;
@@ -222,19 +222,19 @@ def Scry.EgraphExtract.wgeDefsGo : Nat → List Wil.Stmt → List (Nat × Nat)
     | .call (.some r) _ _ _ => .cons (r.index, pos) tail
     | _ => tail
 
-def Scry.EgraphExtract.wgeDefs (stmts : List Wil.Stmt) : List (Nat × Nat) := Scry.EgraphExtract.wgeDefsGo 0 stmts
+def Scry.EgraphExtract.wgeDefs (stmts : List Scry.Wil.Stmt) : List (Nat × Nat) := Scry.EgraphExtract.wgeDefsGo 0 stmts
 
 def Scry.EgraphExtract.wgeDefsBefore (defs : List (Nat × Nat)) (reg pos : Nat) : Nat :=
   List.length (List.filter (fun p => Bool.and (Nat.beq p.1 reg) (Nat.lt p.2 pos)) defs)
 
 /-- A register is usable as a justification when it has exactly one source of value before
 this statement: a parameter that has not been assigned yet, or exactly one definition. -/
-def Scry.EgraphExtract.wgeVarOk (fn : Wil.Func) (defs : List (Nat × Nat)) (reg pos : Nat) : Bool :=
+def Scry.EgraphExtract.wgeVarOk (fn : Scry.Wil.Func) (defs : List (Nat × Nat)) (reg pos : Nat) : Bool :=
   match List.find (fun v => Nat.beq v.index reg) fn.params with
   | .some _ => Nat.beq (Scry.EgraphExtract.wgeDefsBefore defs reg pos) 0
   | .none => Nat.beq (Scry.EgraphExtract.wgeDefsBefore defs reg pos) 1
 
-def Scry.EgraphExtract.wgeAllVarsOk (fn : Wil.Func) (defs : List (Nat × Nat)) (vars : List Nat)
+def Scry.EgraphExtract.wgeAllVarsOk (fn : Scry.Wil.Func) (defs : List (Nat × Nat)) (vars : List Nat)
     (pos : Nat) : Bool :=
   List.all (fun v => Scry.EgraphExtract.wgeVarOk fn defs v pos) vars
 
@@ -248,7 +248,7 @@ def Scry.EgraphExtract.wgeSubset (vars allowed : List Nat) : Bool :=
 /-- Where a statement's value lives in a saturated graph. Re-adding the right-hand side
 returns the class its e-node hash-conses to; the node table already holds it because the
 graph was built from this program. -/
-def Scry.EgraphExtract.wgeClassOfRhs (g : Scry.EGraph) (e : Wil.Rhs) : Option Nat :=
+def Scry.EgraphExtract.wgeClassOfRhs (g : Scry.EGraph) (e : Scry.Wil.Rhs) : Option Nat :=
   let r := Scry.wgRhs g e;
   .some (Scry.EGraph.find r.1 r.2)
 
@@ -263,7 +263,7 @@ leaf with the value). That leaf is not a justification unless the target is also
 operand of `e`, so extraction charges every register leaf outside `allowed` the
 `wgeForbidden` weight and refuses a cheapest term that reaches it: the term is then built
 only from the right-hand side's own registers, constants, and operators. -/
-def Scry.EgraphExtract.wgeExtract (g : Scry.EGraph) (allowed : List Nat) (e : Wil.Rhs) :
+def Scry.EgraphExtract.wgeExtract (g : Scry.EGraph) (allowed : List Nat) (e : Scry.Wil.Rhs) :
     Option Scry.EgraphExtract.WgeTerm :=
   let w := fun op => match Scry.wgVarOf op with
     | .some i => if Scry.EgraphExtract.wgeMem i allowed then 0 else Scry.EgraphExtract.wgeForbidden
@@ -284,7 +284,7 @@ def Scry.EgraphExtract.wgeExtract (g : Scry.EGraph) (allowed : List Nat) (e : Wi
     else .none
 
 structure Scry.EgraphExtract.WgeStep where
-  stmt : Wil.Stmt
+  stmt : Scry.Wil.Stmt
   rule : String
   changed : Bool
   rejected : Bool
@@ -302,8 +302,8 @@ def Scry.EgraphExtract.wgeKind : Scry.EgraphExtract.WgeTerm → String
 
 /-- Check and (maybe) rewrite one assignment. `pos` is the statement's position in the
 function's single block. -/
-def Scry.EgraphExtract.wgeRewriteStmt (g : Scry.EGraph) (fn : Wil.Func) (defs : List (Nat × Nat))
-    (pos : Nat) (s : Wil.Stmt) : Scry.EgraphExtract.WgeStep :=
+def Scry.EgraphExtract.wgeRewriteStmt (g : Scry.EGraph) (fn : Scry.Wil.Func) (defs : List (Nat × Nat))
+    (pos : Nat) (s : Scry.Wil.Stmt) : Scry.EgraphExtract.WgeStep :=
   match s with
   | .assign x e origin =>
     let keep := Scry.EgraphExtract.WgeStep.mk s "" .false .false .false "" ""
@@ -328,7 +328,7 @@ def Scry.EgraphExtract.wgeRewriteStmt (g : Scry.EGraph) (fn : Wil.Func) (defs : 
         else match Scry.EgraphExtract.wgeRhsOfTerm fn candidate with
           | .none => Scry.EgraphExtract.WgeStep.mk s "" .false .true .false "" ""
           | .some rhs =>
-            let stmt' := Wil.Stmt.assign x rhs origin;
+            let stmt' := Scry.Wil.Stmt.assign x rhs origin;
             Scry.EgraphExtract.WgeStep.mk stmt' (Scry.EgraphExtract.wgeKind candidate) .true .false .false
               (Scry.EgraphExtract.wgeShowRhs e) (Scry.EgraphExtract.wgeShowRhs rhs)
   | _ => Scry.EgraphExtract.WgeStep.mk s "" .false .false .true "" ""
@@ -341,21 +341,21 @@ structure Scry.EgraphExtract.WgeRewrite where
   to : String
 
 structure Scry.EgraphExtract.WgeFuncResult where
-  fn : Wil.Func
+  fn : Scry.Wil.Func
   changed : Nat
   rejected : Nat
   skipped : Nat
   log : List Scry.EgraphExtract.WgeRewrite
 
 structure Scry.EgraphExtract.WgeStmts where
-  stmts : List Wil.Stmt
+  stmts : List Scry.Wil.Stmt
   changed : Nat
   rejected : Nat
   skipped : Nat
   log : List Scry.EgraphExtract.WgeRewrite
 
-def Scry.EgraphExtract.wgeRewriteStmts (g : Scry.EGraph) (fn : Wil.Func) (defs : List (Nat × Nat)) :
-    Nat → List Wil.Stmt → Scry.EgraphExtract.WgeStmts
+def Scry.EgraphExtract.wgeRewriteStmts (g : Scry.EGraph) (fn : Scry.Wil.Func) (defs : List (Nat × Nat)) :
+    Nat → List Scry.Wil.Stmt → Scry.EgraphExtract.WgeStmts
   | _, .nil => Scry.EgraphExtract.WgeStmts.mk .nil 0 0 0 .nil
   | pos, .cons s rest =>
     let step := Scry.EgraphExtract.wgeRewriteStmt g fn defs pos s;
@@ -371,28 +371,28 @@ def Scry.EgraphExtract.wgeRewriteStmts (g : Scry.EGraph) (fn : Wil.Func) (defs :
 
 /-- The one-block precondition: a straight-line function has no merge, so a register's
 single earlier definition is the value at every later statement. -/
-def Scry.EgraphExtract.wgeSingleBlock (fn : Wil.Func) : Option Wil.Block :=
+def Scry.EgraphExtract.wgeSingleBlock (fn : Scry.Wil.Func) : Option Scry.Wil.Block :=
   match fn.blocks with
   | .cons b .nil => .some b
   | _ => .none
 
 /-- Rewrite a function against its saturated graph. A function with branches is left
 alone with zero counts: no claim is made about a path-sensitive merge. -/
-def Scry.EgraphExtract.wgeRewriteFunc (g : Scry.EGraph) (fn : Wil.Func) : Scry.EgraphExtract.WgeFuncResult :=
+def Scry.EgraphExtract.wgeRewriteFunc (g : Scry.EGraph) (fn : Scry.Wil.Func) : Scry.EgraphExtract.WgeFuncResult :=
   match Scry.EgraphExtract.wgeSingleBlock fn with
   | .none =>
     Scry.EgraphExtract.WgeFuncResult.mk fn 0 0 0 .nil
   | .some blk =>
     let defs := Scry.EgraphExtract.wgeDefs blk.stmts;
     let r := Scry.EgraphExtract.wgeRewriteStmts g fn defs 0 blk.stmts;
-    Scry.EgraphExtract.WgeFuncResult.mk (Wil.Func.mk fn.name fn.params fn.locals fn.entry
-      (.cons (Wil.Block.mk r.stmts blk.term) .nil) fn.origin)
+    Scry.EgraphExtract.WgeFuncResult.mk (Scry.Wil.Func.mk fn.name fn.params fn.locals fn.entry
+      (.cons (Scry.Wil.Block.mk r.stmts blk.term) .nil) fn.origin)
       r.changed r.rejected r.skipped r.log
 
 -- ## Rounds and the fuel bound
 
 structure Scry.EgraphExtract.WgeStats where
-  program : Wil.Program
+  program : Scry.Wil.Program
   rounds : Nat
   rewritten : Nat
   rejected : Nat
@@ -401,41 +401,41 @@ structure Scry.EgraphExtract.WgeStats where
   log : List Scry.EgraphExtract.WgeRewrite
 
 structure Scry.EgraphExtract.WgeAcc where
-  program : Wil.Program
+  program : Scry.Wil.Program
   rewritten : Nat
   rejected : Nat
   skipped : Nat
   log : List Scry.EgraphExtract.WgeRewrite
 
 /-- Saturate a fresh graph for one function, then rewrite it. The graph is built from
-`Wil.program [fn]` so two functions' registers never share a class. -/
-def Scry.EgraphExtract.wgeRoundFunc (fuel : Nat) (fn : Wil.Func) : Scry.EgraphExtract.WgeFuncResult :=
-  let built := Scry.wgBuildProgram (Wil.program [fn]);
+`Scry.Wil.program [fn]` so two functions' registers never share a class. -/
+def Scry.EgraphExtract.wgeRoundFunc (fuel : Nat) (fn : Scry.Wil.Func) : Scry.EgraphExtract.WgeFuncResult :=
+  let built := Scry.wgBuildProgram (Scry.Wil.program [fn]);
   let sat := Scry.wgSaturate fuel built.g [];
   Scry.EgraphExtract.wgeRewriteFunc sat.g fn
 
 def Scry.EgraphExtract.wgeRoundGo (fuel : Nat) :
-    List Wil.Func → Scry.EgraphExtract.WgeAcc → Scry.EgraphExtract.WgeAcc
+    List Scry.Wil.Func → Scry.EgraphExtract.WgeAcc → Scry.EgraphExtract.WgeAcc
   | .nil, acc => acc
   | .cons fn rest, acc =>
     let r := Scry.EgraphExtract.wgeRoundFunc fuel fn;
     Scry.EgraphExtract.wgeRoundGo fuel rest
-      (Scry.EgraphExtract.WgeAcc.mk (Wil.Program.mk (.cons r.fn acc.program.funcs))
+      (Scry.EgraphExtract.WgeAcc.mk (Scry.Wil.Program.mk (.cons r.fn acc.program.funcs))
         (Nat.add acc.rewritten r.changed)
         (Nat.add acc.rejected r.rejected)
         (Nat.add acc.skipped r.skipped)
         (List.append acc.log r.log))
 
-def Scry.EgraphExtract.wgeRound (fuel : Nat) (p : Wil.Program) : Scry.EgraphExtract.WgeAcc :=
+def Scry.EgraphExtract.wgeRound (fuel : Nat) (p : Scry.Wil.Program) : Scry.EgraphExtract.WgeAcc :=
   let r := Scry.EgraphExtract.wgeRoundGo fuel p.funcs
-    (Scry.EgraphExtract.WgeAcc.mk (Wil.Program.mk .nil) 0 0 0 .nil);
-  Scry.EgraphExtract.WgeAcc.mk (Wil.Program.mk (List.reverse r.program.funcs))
+    (Scry.EgraphExtract.WgeAcc.mk (Scry.Wil.Program.mk .nil) 0 0 0 .nil);
+  Scry.EgraphExtract.WgeAcc.mk (Scry.Wil.Program.mk (List.reverse r.program.funcs))
     r.rewritten r.rejected r.skipped r.log
 
 /-- The outermost loop: at most `fuel` rounds, each saturating a fresh per-function graph
 with the remaining budget and applying the checked rewrites. A round that changes nothing
 is the fixpoint (and is counted, like `wgLoop`); running out of budget reports `fuel`. -/
-partial def Scry.EgraphExtract.wgeLoop (fuel rounds rewritten rejected skipped : Nat) (p : Wil.Program)
+partial def Scry.EgraphExtract.wgeLoop (fuel rounds rewritten rejected skipped : Nat) (p : Scry.Wil.Program)
     (log : List Scry.EgraphExtract.WgeRewrite) : Scry.EgraphExtract.WgeStats :=
   match fuel with
   | .zero => Scry.EgraphExtract.WgeStats.mk p rounds rewritten rejected skipped "fuel" log
@@ -451,7 +451,7 @@ partial def Scry.EgraphExtract.wgeLoop (fuel rounds rewritten rejected skipped :
 /-- The checked transformation. `fuel` bounds the rounds; each accepted rewrite strictly
 lowers one statement's term cost, so a changing round makes progress even before the
 bound. -/
-def Scry.EgraphExtract.wgeRewriteProgram (fuel : Nat) (p : Wil.Program) : Scry.EgraphExtract.WgeStats :=
+def Scry.EgraphExtract.wgeRewriteProgram (fuel : Nat) (p : Scry.Wil.Program) : Scry.EgraphExtract.WgeStats :=
   Scry.EgraphExtract.wgeLoop fuel 0 0 0 0 p .nil
 
 -- ## Rendering

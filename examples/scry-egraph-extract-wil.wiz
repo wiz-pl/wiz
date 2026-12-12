@@ -1,44 +1,44 @@
 import Scry.EgraphExtract
 -- The checked extraction back to Wil (`scry-egraph-wil-extract`): the same straight-line
 -- function as `scry-egraph-wil-const`, but here the saturated e-classes are extracted
--- into a *new* `Wil.Program`. `2 + 3` becomes `5`, `a * 1` and `a + 0` become copies of
+-- into a *new* `Scry.Wil.Program`. `2 + 3` becomes `5`, `a * 1` and `a + 0` become copies of
 -- the registers that hold 5, and the final `b + c` folds to 10. `main` is the digest:
 -- rounds, counts, stop reason, and the rewritten right-hand sides.
 
-def v0 : Wil.Var := Wil.var 0 Wil.i32
-def v1 : Wil.Var := Wil.var 1 Wil.i32
-def v2 : Wil.Var := Wil.var 2 Wil.i32
-def v3 : Wil.Var := Wil.var 3 Wil.i32
-def v4 : Wil.Var := Wil.var 4 Wil.i32
-def v5 : Wil.Var := Wil.var 5 Wil.i32
-def v6 : Wil.Var := Wil.var 6 Wil.i32
-def v7 : Wil.Var := Wil.var 7 Wil.i32
+def v0 : Scry.Wil.Var := Scry.Wil.var 0 Scry.Wil.i32
+def v1 : Scry.Wil.Var := Scry.Wil.var 1 Scry.Wil.i32
+def v2 : Scry.Wil.Var := Scry.Wil.var 2 Scry.Wil.i32
+def v3 : Scry.Wil.Var := Scry.Wil.var 3 Scry.Wil.i32
+def v4 : Scry.Wil.Var := Scry.Wil.var 4 Scry.Wil.i32
+def v5 : Scry.Wil.Var := Scry.Wil.var 5 Scry.Wil.i32
+def v6 : Scry.Wil.Var := Scry.Wil.var 6 Scry.Wil.i32
+def v7 : Scry.Wil.Var := Scry.Wil.var 7 Scry.Wil.i32
 
-def fn : Wil.Func :=
-  Wil.func "constants" [] [v0, v1, v2, v3, v4, v5, v6, v7]
-    [ Wil.block
-        [ Wil.num v0 2
-        , Wil.num v1 3
-        , Wil.binop v2 .add v0 v1
-        , Wil.num v3 1
-        , Wil.binop v4 .mul v2 v3
-        , Wil.num v5 0
-        , Wil.binop v6 .add v2 v5
-        , Wil.binop v7 .add v4 v6 ]
-        (Wil.ret (.some v7)) ]
+def fn : Scry.Wil.Func :=
+  Scry.Wil.func "constants" [] [v0, v1, v2, v3, v4, v5, v6, v7]
+    [ Scry.Wil.block
+        [ Scry.Wil.num v0 2
+        , Scry.Wil.num v1 3
+        , Scry.Wil.binop v2 .add v0 v1
+        , Scry.Wil.num v3 1
+        , Scry.Wil.binop v4 .mul v2 v3
+        , Scry.Wil.num v5 0
+        , Scry.Wil.binop v6 .add v2 v5
+        , Scry.Wil.binop v7 .add v4 v6 ]
+        (Scry.Wil.ret (.some v7)) ]
 
-def p : Wil.Program := Wil.program [fn]
+def p : Scry.Wil.Program := Scry.Wil.program [fn]
 
 def s0 : Scry.EgraphExtract.WgeStats := Scry.EgraphExtract.wgeRewriteProgram 0 p
 def s1 : Scry.EgraphExtract.WgeStats := Scry.EgraphExtract.wgeRewriteProgram 1 p
 def s8 : Scry.EgraphExtract.WgeStats := Scry.EgraphExtract.wgeRewriteProgram 8 p
 
-def stmtAt : List Wil.Stmt → Nat → Option Wil.Stmt
+def stmtAt : List Scry.Wil.Stmt → Nat → Option Scry.Wil.Stmt
   | .nil, _ => .none
   | .cons s _, .zero => .some s
   | .cons _ rest, .succ n => stmtAt rest n
 
-def rhsAt (prog : Wil.Program) (i : Nat) : Option Wil.Rhs :=
+def rhsAt (prog : Scry.Wil.Program) (i : Nat) : Option Scry.Wil.Rhs :=
   match prog.funcs with
   | .cons f (.nil) => match f.blocks with
     | .cons b .nil => match stmtAt b.stmts i with
@@ -47,12 +47,12 @@ def rhsAt (prog : Wil.Program) (i : Nat) : Option Wil.Rhs :=
     | _ => .none
   | _ => .none
 
-def isCst (prog : Wil.Program) (i n : Nat) : Bool :=
+def isCst (prog : Scry.Wil.Program) (i n : Nat) : Bool :=
   match rhsAt prog i with
   | .some (.cst (.int _ _ b)) => Nat.beq b n
   | _ => .false
 
-def isVar (prog : Wil.Program) (i n : Nat) : Bool :=
+def isVar (prog : Scry.Wil.Program) (i n : Nat) : Bool :=
   match rhsAt prog i with
   | .some (.use v) => Nat.beq v.index n
   | _ => .false
@@ -61,8 +61,8 @@ def bit (x : Bool) : Nat := if x then 1 else 0
 
 def d (n k : Nat) : Nat := Nat.mul n (Nat.pow 10 k)
 
-def runNat (prog : Wil.Program) : Nat :=
-  match Wil.runFunction prog 200 "constants" [] with
+def runNat (prog : Scry.Wil.Program) : Nat :=
+  match Scry.Wil.runFunction prog 200 "constants" [] with
   | .ok (.int _ _ b) => b
   | _ => 999
 

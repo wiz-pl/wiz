@@ -22,7 +22,7 @@ The standard forms are `# <line> "<file>" [flags…]` and `#line <line> ["<file>
 flags say `1` start of a new file, `2` return to a file, `3` a system header, `4` an
 `extern "C"` block. The preprocessed text is what tree-sitter sees, but every node's
 byte range is an offset into *that* text. This module turns those offsets back into
-`Wil.Span` origins in the original file: file index, byte range, line and column.
+`Scry.Wil.Span` origins in the original file: file index, byte range, line and column.
 
 Two steps, both pure:
 
@@ -398,7 +398,7 @@ structure Scry.Pos where
 /-- Map a preprocessed byte offset to its original position. The line is exact (from the
 markers); the column is the character offset within the preprocessed line, which equals
 the original character column when nothing on the line changed (the span check in
-`Scry.mapSpan` decides that). `off` stays a byte offset: `Wil.Span` ranges are bytes. -/
+`Scry.mapSpan` decides that). `off` stays a byte offset: `Scry.Wil.Span` ranges are bytes. -/
 def Scry.posOf (pre : Scry.Preprocessed) (off : Nat) : Scry.Pos :=
   let i := Scry.lineIndexFrom off 0 0 pre.lineStart;
   let file := WordArray.List.getD pre.lineFile i 0;
@@ -416,7 +416,7 @@ def Scry.posOf (pre : Scry.Preprocessed) (off : Nat) : Scry.Pos :=
 
 /-- The origin for a position that cannot be mapped exactly: the whole original line at
 `p.line`, trimmed (leading whitespace skipped so `spanText` starts with the statement). -/
-def Scry.lineOrigin (pre : Scry.Preprocessed) (p : Scry.Pos) (node : Nat) : Wil.Span :=
+def Scry.lineOrigin (pre : Scry.Preprocessed) (p : Scry.Pos) (node : Nat) : Scry.Wil.Span :=
   let text := WordArray.List.getD pre.texts p.file "";
   let starts := WordArray.List.getD pre.fileLines p.file .nil;
   let l := Scry.lineText text starts (Nat.sub p.line 1);
@@ -425,13 +425,13 @@ def Scry.lineOrigin (pre : Scry.Preprocessed) (p : Scry.Pos) (node : Nat) : Wil.
   let lo := Nat.add (WordArray.List.getD starts (Nat.sub p.line 1) 0) lead;
   let hi := Nat.add lo len;
   let fm := WordArray.List.getD pre.fileMaps p.file (Scry.ByteMap.ofString "");
-  Wil.Span.mk p.file (Scry.ByteMap.byteOfChar fm lo) (Scry.ByteMap.byteOfChar fm hi)
+  Scry.Wil.Span.mk p.file (Scry.ByteMap.byteOfChar fm lo) (Scry.ByteMap.byteOfChar fm hi)
     node p.line (Nat.add lead 1)
 
-/-- Map a preprocessed span to an original `Wil.Span`. If the span's preprocessed text
+/-- Map a preprocessed span to an original `Scry.Wil.Span`. If the span's preprocessed text
 equals the original text at the mapped range, the range is exact; otherwise (a macro
 expansion, a removed comment, a conditional) it is the original line of its start. -/
-def Scry.mapSpan (pre : Scry.Preprocessed) (node start stop : Nat) : Wil.Span :=
+def Scry.mapSpan (pre : Scry.Preprocessed) (node start stop : Nat) : Scry.Wil.Span :=
   let a := Scry.posOf pre start;
   let b := Scry.posOf pre stop;
   let ppTxt := Scry.ByteMap.slice pre.textMap start stop;
@@ -443,7 +443,7 @@ def Scry.mapSpan (pre : Scry.Preprocessed) (node start stop : Nat) : Wil.Span :=
       | .false => .false
       | .true => String.eq ppTxt cand;
   match exact with
-  | .true => Wil.Span.mk a.file a.off b.off node a.line a.col
+  | .true => Scry.Wil.Span.mk a.file a.off b.off node a.line a.col
   | .false => Scry.lineOrigin pre a node
 
 
@@ -461,7 +461,7 @@ structure Scry.FileIndex where
 /-- The tables `Scry.mapSpan` reads, as arrays built once per unit. `Scry.mapSpan` itself
 walks lists and `String.drop`s from the start of the file (a `String` is a `List Char`
 in this runtime), so it is O(file) per span; mapping every node of a large file that way
-is quadratic. `Scry.mapSpanAt` gives the same `Wil.Span` in O(log lines + span). -/
+is quadratic. `Scry.mapSpanAt` gives the same `Scry.Wil.Span` in O(log lines + span). -/
 structure Scry.SpanIndex where
   /-- The byte→character map of the preprocessed text (`pre.textMap`). -/
   preMap : Scry.ByteMap
@@ -572,7 +572,7 @@ def Scry.sliceEq (a : WordArray.U32Array) (i n : Nat) (b : WordArray.U32Array) (
   | .true => Scry.wordsEqGo a b i j la
 
 /-- `Scry.lineOrigin` from the index: the line's text is sliced, not dropped to. -/
-def Scry.lineOriginAt (ix : Scry.SpanIndex) (p : Scry.Pos) (node : Nat) : Wil.Span :=
+def Scry.lineOriginAt (ix : Scry.SpanIndex) (p : Scry.Pos) (node : Nat) : Scry.Wil.Span :=
   let fi := Scry.SpanIndex.file ix p.file;
   let i := Nat.sub p.line 1;
   let lo0 := Scry.u64At fi.lines i fi.len;
@@ -585,13 +585,13 @@ def Scry.lineOriginAt (ix : Scry.SpanIndex) (p : Scry.Pos) (node : Nat) : Wil.Sp
   let len := String.length (String.trim l);
   let lo := Nat.add (Scry.u64At fi.lines i 0) lead;
   let hi2 := Nat.add lo len;
-  Wil.Span.mk p.file (Scry.ByteMap.byteOfChar fi.map lo)
+  Scry.Wil.Span.mk p.file (Scry.ByteMap.byteOfChar fi.map lo)
     (Scry.ByteMap.byteOfChar fi.map hi2) node p.line (Nat.add lead 1)
 
 /-- `Scry.mapSpan` from the index (the same span, in O(log lines + span)). The span
 `[start, stop)` is bytes; both slices are compared as characters, and the returned
 range is the original file's byte range. -/
-def Scry.mapSpanAt (ix : Scry.SpanIndex) (node start stop : Nat) : Wil.Span :=
+def Scry.mapSpanAt (ix : Scry.SpanIndex) (node start stop : Nat) : Scry.Wil.Span :=
   let a := Scry.posAt ix start;
   let b := Scry.posAt ix stop;
   let fi := Scry.SpanIndex.file ix a.file;
@@ -606,5 +606,5 @@ def Scry.mapSpanAt (ix : Scry.SpanIndex) (node start stop : Nat) : Wil.Span :=
       | .true => Scry.sliceEq ix.preWords preStart (Nat.sub preStop preStart)
           fi.words origStart (Nat.sub origStop origStart);
   match exact with
-  | .true => Wil.Span.mk a.file a.off b.off node a.line a.col
+  | .true => Scry.Wil.Span.mk a.file a.off b.off node a.line a.col
   | .false => Scry.lineOriginAt ix a node

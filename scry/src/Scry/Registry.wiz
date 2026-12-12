@@ -72,7 +72,7 @@ gains a model dependency. -/
 structure Scry.Registry.AnalysisInput where
   /-- The external-function model pack the pack's rules were resolved with (P4). -/
   models : Scry.Models.ModelPack
-  prog : Wil.Program
+  prog : Scry.Wil.Program
   pt : Scry.PtResult
   results : List Scry.FuncResult
   pack : Scry.RulePack
@@ -91,7 +91,7 @@ structure Scry.Registry.AnalysisSpec where
   checks : List String
   label : String
   sem : Scry.Engine.Sem Scry.Engine.Event
-  lift : Wil.Program → sem.Ir
+  lift : Scry.Wil.Program → sem.Ir
   run : Scry.Registry.AnalysisInput → sem.Ir → Scry.Registry.AnalysisOutput
 
 /-- A registry: an ordered list of `AnalysisSpec`. It is its own inductive because a
@@ -106,7 +106,7 @@ inductive Scry.Registry.AnalysisTable : Type 1 where
 `check` names from the pack, so one row serves both and the per-function finding order is
 the order the analysis has always produced. `s` is the semantics whose `events` the
 analysis consumes; the default row passes `Scry.Engine.Wil.concrete`. -/
-def Scry.Registry.boundsAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
+def Scry.Registry.boundsAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift : Scry.Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
   Scry.Registry.AnalysisSpec.mk
     ["out-of-bounds-write", "out-of-bounds-read"]
     "bounds"
@@ -120,7 +120,7 @@ def Scry.Registry.boundsAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift :
 bundle directly (its event parameterisation is P1), so its row names the default semantics
 and uses the Wil-shaped entry; the row shape is the same as bounds', so extending it later
 is an edit to this constructor, not to either pipeline. -/
-def Scry.Registry.lifetimeAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
+def Scry.Registry.lifetimeAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift : Scry.Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
   Scry.Registry.AnalysisSpec.mk
     ["use-after-free"]
     "lifetime"
@@ -132,7 +132,7 @@ def Scry.Registry.lifetimeAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift
 /-- The read-count premise rule (`Scry.Reads`). It reads only the program, so the row's
 semantics are the default Wil one and the lifted `Ir` is unused; a method with two or
 more read terminals is one finding. -/
-def Scry.Registry.readsAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
+def Scry.Registry.readsAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift : Scry.Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
   Scry.Registry.AnalysisSpec.mk
     ["one-read-one-statement"]
     "reads"
@@ -226,7 +226,7 @@ def Scry.Registry.runEnabled (reg : Scry.Registry.AnalysisTable) (i : Scry.Regis
 `Scry.analyzeStore` and `Scry.analyzeEntriesBound` call this and nothing else from the
 analysis set. -/
 def Scry.Registry.runAnalyses (reg : Scry.Registry.AnalysisTable) (models : Scry.Models.ModelPack)
-    (pack : Scry.RulePack) (prog : Wil.Program) (pt : Scry.PtResult)
+    (pack : Scry.RulePack) (prog : Scry.Wil.Program) (pt : Scry.PtResult)
     (results : List Scry.FuncResult) : Scry.Registry.AnalysisOutput :=
   let i := Scry.Registry.AnalysisInput.mk models prog pt results pack;
   Scry.Registry.joinAnalysisOutputs (Scry.Registry.runEnabled reg i)

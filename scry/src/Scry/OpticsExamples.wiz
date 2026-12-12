@@ -31,35 +31,35 @@ def Scry.OpticsExamples.demoFacts : Scry.Facts :=
 
 /-- A two-block Wil function with explicit origins; the statements read `x`, write `y`
 and `z`, and return `z`. -/
-def Scry.OpticsExamples.demoWil : Wil.Func :=
-  let x := Wil.var 0 Wil.i32;
-  let y := Wil.var 1 Wil.i32;
-  let z := Wil.var 2 Wil.i32;
-  Wil.funcAt "f" [x] [y, z]
-    [ Wil.block
-        [ Wil.withOrigin (Wil.copy y x) (Wil.Span.mk 0 10 20 1 0 0)
-        , Wil.withOrigin (Wil.binop z .add y x) (Wil.Span.mk 0 30 40 2 0 0) ]
-        (Wil.withTermOrigin (Wil.retV z) (Wil.Span.mk 0 50 60 3 0 0))
-    , Wil.block
-        [ Wil.withOrigin (Wil.num y 0) (Wil.Span.mk 0 70 80 4 0 0) ]
-        (Wil.withTermOrigin (Wil.jump (Wil.mkBlockId 0)) (Wil.Span.mk 0 90 100 5 0 0)) ]
-    (Wil.Span.mk 0 0 110 7 0 0)
+def Scry.OpticsExamples.demoWil : Scry.Wil.Func :=
+  let x := Scry.Wil.var 0 Scry.Wil.i32;
+  let y := Scry.Wil.var 1 Scry.Wil.i32;
+  let z := Scry.Wil.var 2 Scry.Wil.i32;
+  Scry.Wil.funcAt "f" [x] [y, z]
+    [ Scry.Wil.block
+        [ Scry.Wil.withOrigin (Scry.Wil.copy y x) (Scry.Wil.Span.mk 0 10 20 1 0 0)
+        , Scry.Wil.withOrigin (Scry.Wil.binop z .add y x) (Scry.Wil.Span.mk 0 30 40 2 0 0) ]
+        (Scry.Wil.withTermOrigin (Scry.Wil.retV z) (Scry.Wil.Span.mk 0 50 60 3 0 0))
+    , Scry.Wil.block
+        [ Scry.Wil.withOrigin (Scry.Wil.num y 0) (Scry.Wil.Span.mk 0 70 80 4 0 0) ]
+        (Scry.Wil.withTermOrigin (Scry.Wil.jump (Scry.Wil.mkBlockId 0)) (Scry.Wil.Span.mk 0 90 100 5 0 0)) ]
+    (Scry.Wil.Span.mk 0 0 110 7 0 0)
 
 /-- The analysis of `demoWil`: points, uses, definitions, dependence edges. -/
 def Scry.OpticsExamples.demoFnInfo : Scry.FnInfo := Scry.fnInfo Scry.OpticsExamples.demoWil
 
 /-- A tiny pointer program: two stack slots, `p = &x`, `*p = y`. -/
-def Scry.OpticsExamples.demoPtsFunc : Wil.Func :=
-  let x := Wil.var 0 Wil.i32;
-  let y := Wil.var 1 Wil.i32;
-  let p := Wil.var 2 (Wil.Ty.ptr Wil.i32);
-  Wil.func "main" [] [x, y, p]
-    [ Wil.block
-        [ Wil.slot x 1
-        , Wil.slot y 1
-        , Wil.gep p x 0
-        , Wil.store p y ]
-        (Wil.ret .none) ]
+def Scry.OpticsExamples.demoPtsFunc : Scry.Wil.Func :=
+  let x := Scry.Wil.var 0 Scry.Wil.i32;
+  let y := Scry.Wil.var 1 Scry.Wil.i32;
+  let p := Scry.Wil.var 2 (Scry.Wil.Ty.ptr Scry.Wil.i32);
+  Scry.Wil.func "main" [] [x, y, p]
+    [ Scry.Wil.block
+        [ Scry.Wil.slot x 1
+        , Scry.Wil.slot y 1
+        , Scry.Wil.gep p x 0
+        , Scry.Wil.store p y ]
+        (Scry.Wil.ret .none) ]
 
 /-- The points-to result of `demoPtsFunc`. -/
-def Scry.OpticsExamples.demoPt : Scry.PtResult := Scry.pointsTo (Wil.program [Scry.OpticsExamples.demoPtsFunc])
+def Scry.OpticsExamples.demoPt : Scry.PtResult := Scry.pointsTo (Scry.Wil.program [Scry.OpticsExamples.demoPtsFunc])

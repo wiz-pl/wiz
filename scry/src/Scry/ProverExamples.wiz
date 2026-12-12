@@ -260,16 +260,16 @@ return;
 ```
 No memory is involved; this isolates `Scry.boundsCondBounds`/`boundsGuardRows` from the
 C frontend (the corpus covers the frontend path). -/
-def Scry.guardFn : Wil.Func :=
-  let n := Wil.var 0 Wil.u64;
-  let cap := Wil.var 1 Wil.u64;
-  Wil.func "guard" [] []
-    [ Wil.block
-        [ Wil.assign cap (.cst (Wil.Val.ofNat 64 .false 16))
-        , Wil.assign n (.havoc Wil.u64) ]
-        (Wil.branch (Wil.Cond.cmp .gt n cap) (Wil.mkBlockId 1) (Wil.mkBlockId 2))
-    , Wil.block [] (Wil.ret (Option.none : Option Wil.Var))
-    , Wil.block [] (Wil.ret (Option.none : Option Wil.Var)) ]
+def Scry.guardFn : Scry.Wil.Func :=
+  let n := Scry.Wil.var 0 Scry.Wil.u64;
+  let cap := Scry.Wil.var 1 Scry.Wil.u64;
+  Scry.Wil.func "guard" [] []
+    [ Scry.Wil.block
+        [ Scry.Wil.assign cap (.cst (Scry.Wil.Val.ofNat 64 .false 16))
+        , Scry.Wil.assign n (.havoc Scry.Wil.u64) ]
+        (Scry.Wil.branch (Scry.Wil.Cond.cmp .gt n cap) (Scry.Wil.mkBlockId 1) (Scry.Wil.mkBlockId 2))
+    , Scry.Wil.block [] (Scry.Wil.ret (Option.none : Option Scry.Wil.Var))
+    , Scry.Wil.block [] (Scry.Wil.ret (Option.none : Option Scry.Wil.Var)) ]
 
 def Scry.guardFnInfo : Scry.FnInfo := Scry.fnInfo Scry.guardFn
 

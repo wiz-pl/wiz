@@ -8,7 +8,7 @@ import Scry.Preproc
 import Scry.Lower
 import Scry.Wil
 -- S2 end to end: the real preprocessor (`cc -E`), the vendored tree-sitter shim, the
--- line map in Scry.Preproc, the C-to-Wil lowering, and `Wil.runFunction`.
+-- line map in Scry.Preproc, the C-to-Wil lowering, and `Scry.Wil.runFunction`.
 --
 -- The Lean group (Tests/Groups/ScryC2Wil.lean) pins the same fixture through a
 -- checked-in `main.i` and spill, so it runs without tree-sitter; this test runs the
@@ -42,20 +42,20 @@ def loadTexts : List String → Sys.EIO (List (String × String))
         t ← Sys.FS.readFile p;
         Sys.EIO.pure (.cons (p, t) rest')
 
-def fnNamed (t : Scry.Lower.TU) (name : String) : Option Wil.Func :=
+def fnNamed (t : Scry.Lower.TU) (name : String) : Option Scry.Wil.Func :=
   List.find (fun f => String.eq f.name name) t.funcs
 
 /-- Every statement and terminator origin of `f`, in block order. -/
-def spansOf (f : Wil.Func) : List Wil.Span :=
-  List.concat (List.map (fun b => List.append (List.map Wil.stmtOrigin b.stmts)
-    (.cons (Wil.termOrigin b.term) .nil)) f.blocks)
+def spansOf (f : Scry.Wil.Func) : List Scry.Wil.Span :=
+  List.concat (List.map (fun b => List.append (List.map Scry.Wil.stmtOrigin b.stmts)
+    (.cons (Scry.Wil.termOrigin b.term) .nil)) f.blocks)
 
 /-- The first span of `f` whose original text is `text`. -/
-def spanWith (t : Scry.Lower.TU) (f : Wil.Func) (text : String) : Option Wil.Span :=
+def spanWith (t : Scry.Lower.TU) (f : Scry.Wil.Func) (text : String) : Option Scry.Wil.Span :=
   List.find (fun sp => String.eq (Scry.Lower.spanText t.files sp) text) (spansOf f)
 
 /-- Do two origins agree field by field? -/
-def spanEq (a b : Wil.Span) : Bool :=
+def spanEq (a b : Scry.Wil.Span) : Bool :=
   List.all (fun p => Nat.beq p.1 p.2)
     [(a.file, b.file), (a.start, b.start), (a.stop, b.stop), (a.node, b.node),
      (a.line, b.line), (a.col, b.col)]
@@ -147,8 +147,8 @@ def main : IO Unit := Sys.EIO.toIO (do
       | .none => fail "header origin: static:bump not found"
       | .none => fail "header origin: static:bump not found");
     Sys.EIO.lift (IO.println ("main result: " ++ (match
-      Wil.runFunction (Wil.program tu.funcs) 10000 "main" [] with
-      | .ok v => Nat.repr (Wil.Val.bitsAt 32 v)
+      Scry.Wil.runFunction (Scry.Wil.program tu.funcs) 10000 "main" [] with
+      | .ok v => Nat.repr (Scry.Wil.Val.bitsAt 32 v)
       | .fault m => String.append "fault " m
       | .outOfFuel => "out of fuel")))
   | _ => Sys.EIO.fail ("cc -E failed: " ++ out.stderr))

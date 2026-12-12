@@ -27,12 +27,12 @@ The boundary is deliberate. What lowers:
   `switch` (a compare/branch chain with fallthrough and `default`), `break`,
   `continue`, `return`, compound statements and declarations;
 * direct calls to functions defined (or prototyped) in the translation unit;
-* **memory**: a struct/union local or an array is a stack slot (`Wil.Rhs.slot`) with a
+* **memory**: a struct/union local or an array is a stack slot (`Scry.Wil.Rhs.slot`) with a
   cell layout, so `p.x`, `a[0]`, `a[i]` and `*p` are `gep`/`gepVar` + `load`/`store`; an
   address-taken scalar (`&x`) is a one-cell slot; `malloc`/`calloc`/`realloc` are
-  `Wil.Rhs.alloc` and `free` is `Wil.free`, both read from the external model table
-  (`Scry.Models`), a module global is `Wil.Rhs.globalRef`, a function used as a value is
-  `Wil.Rhs.fnptr`, and a call through a function pointer is `Wil.Callee.indirect`;
+  `Scry.Wil.Rhs.alloc` and `free` is `Scry.Wil.free`, both read from the external model table
+  (`Scry.Models`), a module global is `Scry.Wil.Rhs.globalRef`, a function used as a value is
+  `Scry.Wil.Rhs.fnptr`, and a call through a function pointer is `Scry.Wil.Callee.indirect`;
 * `strcpy`/`strncpy`/`strcat`/`memcpy`/`memmove` are ordinary external calls; the taint
   layer models their memory effect from the same table (`Scry.Models.copyPairsOf`), so
   `sprintf`'s formatted arguments are a copy too.
@@ -41,11 +41,11 @@ Everything else is **havoc plus a warning**, never a silent wrong value: a cast,
 `sizeof`, a string literal, `&&`/`||` as a value, an unknown identifier, an unmodelled
 aggregate initialiser, `do`/`goto`, an unsupported declaration. A
 havoc'd value is the type's default (zero/null). Each warning carries the offending
-statement's `Wil.Span`, so `Scry.Lower.TU.warnings` is a list of
+statement's `Scry.Wil.Span`, so `Scry.Lower.TU.warnings` is a list of
 `Scry.Lower.Warning {func, message, span}` and `scry taint` places the diagnostic on the
 statement, not the function definition.
 
-`Wil.Stmt`/`Wil.Term` carry `origin : Wil.Span` (file, byte range, CST node id, line,
+`Scry.Wil.Stmt`/`Scry.Wil.Term` carry `origin : Scry.Wil.Span` (file, byte range, CST node id, line,
 column), so every lowered statement points at original source; `Scry.Lower.edbOf` exports the
 §4.3 EDB:
 `assign`, `cfg`, `call`, `def`, `use`, `span`.
@@ -61,12 +61,12 @@ structure Scry.Lower.Cst where
   /-- Node `i`'s field on its parent arc (`""` when anonymous arc). -/
   fieldOf : Nat → String
   /-- Node `i`'s origin: file, byte range, and node id. -/
-  spanOf : Nat → Wil.Span
+  spanOf : Nat → Scry.Wil.Span
   /-- Node `i`'s parent. -/
   parentOf : Nat → Option Nat
   /-- Node `i`'s children, in tree order. -/
   childrenOf : Nat → List Nat
-  /-- The source text of file `i`. `Wil.Span` offsets index it as **bytes**, while a
+  /-- The source text of file `i`. `Scry.Wil.Span` offsets index it as **bytes**, while a
   `String` is character-indexed: `Scry.Lower.spanText` converts through `Scry.ByteMap`.
   Retained for `Scry.Lower.spanText` and the lowering tests. -/
   fileText : Nat → String
@@ -193,7 +193,7 @@ def Scry.Lower.Cst.ofStoreBytesAt (path : String) (b : Bytes) (starts : WordArra
       (fun i => Scry.CstStore.fieldName s i)
       (fun i => let sp := Scry.CstStore.spanOf s i;
         let lc := Scry.CstStore.lineColFromBytes starts sp.start;
-        Wil.Span.mk 0 sp.start sp.stop i lc.1 lc.2)
+        Scry.Wil.Span.mk 0 sp.start sp.stop i lc.1 lc.2)
       (fun i => match Scry.CstStore.parentOf s i with
         | .none => .none
         | .some x => .some x.n)
@@ -218,7 +218,7 @@ def Scry.Lower.Cst.textOf (c : Scry.Lower.Cst) (i : Nat) : String := c.nodeText 
 /-- The text of an origin. `sp.start`/`sp.stop` are byte offsets; the text is sliced by
 character index, so the file's byte map is built here (O(file) per call: this is for
 tests and the REPL, not the lowering's per-token path). -/
-def Scry.Lower.spanText (files : List String) (sp : Wil.Span) : String :=
+def Scry.Lower.spanText (files : List String) (sp : Scry.Wil.Span) : String :=
   match WordArray.List.getD files sp.file "" with
   | text => Scry.ByteMap.slice (Scry.ByteMap.ofString text) sp.start sp.stop
 
@@ -231,7 +231,7 @@ def Scry.Lower.kind (c : Scry.Lower.Cst) (i : Nat) : String := c.kindOf i
 def Scry.Lower.isK (c : Scry.Lower.Cst) (i : Nat) (k : String) : Bool := String.eq (c.kindOf i) k
 
 /-- Node `i`'s origin (its span). -/
-def Scry.Lower.originOf (c : Scry.Lower.Cst) (i : Nat) : Wil.Span := c.spanOf i
+def Scry.Lower.originOf (c : Scry.Lower.Cst) (i : Nat) : Scry.Wil.Span := c.spanOf i
 
 /-- Node `i`'s children whose kind is `k`. -/
 def Scry.Lower.childrenK (c : Scry.Lower.Cst) (i : Nat) (k : String) : List Nat :=
@@ -266,7 +266,7 @@ def Scry.Lower.tokenF (c : Scry.Lower.Cst) (i : Nat) (f : String) : String :=
 slot, so the binding's register is the address of its first cell. -/
 structure Scry.Lower.Agg where
   /-- The element type (an array) or the record type (a struct). -/
-  ty : Wil.Ty
+  ty : Scry.Wil.Ty
   /-- Cells the aggregate occupies in the analysis layout. -/
   cells : Nat
   /-- Elements: 1 for a struct, the declared length for an array. -/
@@ -280,14 +280,14 @@ inductive Scry.Lower.BindKind where
   | reg
   /-- A pointer register to the variable's cell(s): an address-taken scalar (`ty`, no
   aggregate) or an aggregate local (`agg`). Reads load, writes store. -/
-  | slot (ty : Wil.Ty) (agg : Option Scry.Lower.Agg)
+  | slot (ty : Scry.Wil.Ty) (agg : Option Scry.Lower.Agg)
 
 /-- A binding in the current scope. -/
 structure Scry.Lower.Bind where
   /-- The C identifier. -/
   name : String
   /-- Its register (the value, or the address of its slot). -/
-  var : Wil.Var
+  var : Scry.Wil.Var
   /-- Whether the register is the value or a slot address. -/
   kind : Scry.Lower.BindKind
 
@@ -298,7 +298,7 @@ structure Scry.Lower.Sym where
   /-- The number of parameters. -/
   arity : Nat
   /-- The declared return type. -/
-  ret : Wil.Ty
+  ret : Scry.Wil.Ty
   /-- `static`: the symbol is translation-unit local. -/
   isStatic : Bool
 
@@ -310,7 +310,7 @@ structure Scry.Lower.Warning where
   /-- What was not modelled. -/
   message : String
   /-- The origin of the offending statement or expression. -/
-  span : Wil.Span
+  span : Scry.Wil.Span
 
 /-- The state threaded through the lowering. Blocks are collected in `done` (in
 completion order, with their ids) and assembled into index order at the end. -/
@@ -322,22 +322,22 @@ structure Scry.Lower.LState where
   /-- The block being filled. -/
   curBlock : Nat
   /-- Its statements, reversed. -/
-  curStmts : List Wil.Stmt
+  curStmts : List Scry.Wil.Stmt
   /-- False after a terminator: later statements in this block are dead. -/
   live : Bool
   /-- Completed blocks, `(id, block)`, newest first. -/
-  done : List (Nat × Wil.Block)
+  done : List (Nat × Scry.Wil.Block)
   /-- Non-parameter registers (reversed). -/
-  locals : List Wil.Var
+  locals : List Scry.Wil.Var
   /-- Parameters, in order. -/
-  params : List Wil.Var
+  params : List Scry.Wil.Var
   /-- The current scope's variables. -/
   env : List Scry.Lower.Bind
   /-- Typedefs and struct tags of the translation unit. -/
-  tys : List (String × Wil.Ty)
-  structs : List (String × List (String × Wil.Ty))
+  tys : List (String × Scry.Wil.Ty)
+  structs : List (String × List (String × Scry.Wil.Ty))
   /-- Top-level variables (module globals): name, type, cells. -/
-  globals : List (String × Wil.Ty × Nat)
+  globals : List (String × Scry.Wil.Ty × Nat)
   /-- The identifiers whose address is taken in the current function (`&x`); their
   declarations become stack slots. -/
   addrTaken : List String
@@ -346,9 +346,9 @@ structure Scry.Lower.LState where
   /-- The current function's name (for warning prefixes). -/
   fname : String
   /-- The current function's return type. -/
-  retTy : Wil.Ty
+  retTy : Scry.Wil.Ty
   /-- The current function's definition origin (a fallback for diagnostics). -/
-  funcOrigin : Wil.Span
+  funcOrigin : Scry.Wil.Span
   /-- The innermost loop's `break` and `continue` targets. -/
   breakTo : Option Nat
   contTo : Option Nat
@@ -389,21 +389,21 @@ def Scry.Lower.modify (f : Scry.Lower.LState → Scry.Lower.LState) : Scry.Lower
 def Scry.Lower.runLM {A : Type} (m : Scry.Lower.LM A) (s : Scry.Lower.LState) : Scry.Lower.LState × A := m s
 
 /-- A fresh register of type `ty`; it is a local unless the caller moves it to `params`. -/
-def Scry.Lower.fresh (ty : Wil.Ty) : Scry.Lower.LM Wil.Var := fun s =>
-  let v := Wil.Var.mk s.nextVar ty;
+def Scry.Lower.fresh (ty : Scry.Wil.Ty) : Scry.Lower.LM Scry.Wil.Var := fun s =>
+  let v := Scry.Wil.Var.mk s.nextVar ty;
   ({ s with nextVar := Nat.succ s.nextVar, locals := .cons v s.locals }, v)
 
 /-- A fresh register bound to a parameter (not a local). -/
-def Scry.Lower.freshParam (ty : Wil.Ty) : Scry.Lower.LM Wil.Var := fun s =>
-  let v := Wil.Var.mk s.nextVar ty;
+def Scry.Lower.freshParam (ty : Scry.Wil.Ty) : Scry.Lower.LM Scry.Wil.Var := fun s =>
+  let v := Scry.Wil.Var.mk s.nextVar ty;
   ({ s with nextVar := Nat.succ s.nextVar, params := List.append s.params (.cons v .nil) }, v)
 
 /-- Bind `name` to `v` in the current scope. -/
-def Scry.Lower.bind (name : String) (v : Wil.Var) : Scry.Lower.LM Unit :=
+def Scry.Lower.bind (name : String) (v : Scry.Wil.Var) : Scry.Lower.LM Unit :=
   Scry.Lower.modify (fun s => { s with env := .cons (Scry.Lower.Bind.mk name v .reg) s.env })
 
 /-- Bind `name` to a slot address `v` (an address-taken scalar, or an aggregate). -/
-def Scry.Lower.bindSlot (name : String) (v : Wil.Var) (ty : Wil.Ty) (agg : Option Scry.Lower.Agg) :
+def Scry.Lower.bindSlot (name : String) (v : Scry.Wil.Var) (ty : Scry.Wil.Ty) (agg : Option Scry.Lower.Agg) :
     Scry.Lower.LM Unit :=
   Scry.Lower.modify (fun s => { s with env := .cons (Scry.Lower.Bind.mk name v (.slot ty agg)) s.env })
 
@@ -412,7 +412,7 @@ def Scry.Lower.lookupBind (s : Scry.Lower.LState) (name : String) : Option Scry.
   List.find (fun b => String.eq b.name name) s.env
 
 /-- The register bound to `name` (the innermost binding wins). -/
-def Scry.Lower.lookupVar (s : Scry.Lower.LState) (name : String) : Option Wil.Var :=
+def Scry.Lower.lookupVar (s : Scry.Lower.LState) (name : String) : Option Scry.Wil.Var :=
   match Scry.Lower.lookupBind s name with
   | .some b => .some b.var
   | .none => .none
@@ -425,7 +425,7 @@ def Scry.Lower.warnAt (c : Scry.Lower.Cst) (n : Nat) (m : String) : Scry.Lower.L
 
 /-- A warning with an explicit origin (the current function's definition when there is no
 better node). -/
-def Scry.Lower.warnSp (m : String) (sp : Wil.Span) : Scry.Lower.LM Unit :=
+def Scry.Lower.warnSp (m : String) (sp : Scry.Wil.Span) : Scry.Lower.LM Unit :=
   Scry.Lower.modify (fun s =>
     { s with warnings := .cons (Scry.Lower.Warning.mk s.fname m sp) s.warnings })
 
@@ -435,26 +435,26 @@ def Scry.Lower.warnHere (m : String) : Scry.Lower.LM Unit :=
     { s with warnings := .cons (Scry.Lower.Warning.mk s.fname m s.funcOrigin) s.warnings })
 
 /-- Emit a statement in the current block (unless the block is already terminated). -/
-def Scry.Lower.emit (st : Wil.Stmt) : Scry.Lower.LM Unit :=
+def Scry.Lower.emit (st : Scry.Wil.Stmt) : Scry.Lower.LM Unit :=
   Scry.Lower.modify (fun s => match s.live with
     | .true => { s with curStmts := .cons st s.curStmts }
     | .false => s)
 
 /-- Emit `st` with the origin of node `n`. -/
-def Scry.Lower.emitAt (c : Scry.Lower.Cst) (n : Nat) (st : Wil.Stmt) : Scry.Lower.LM Unit :=
-  Scry.Lower.emit (Wil.withOrigin st (Scry.Lower.originOf c n))
+def Scry.Lower.emitAt (c : Scry.Lower.Cst) (n : Nat) (st : Scry.Wil.Stmt) : Scry.Lower.LM Unit :=
+  Scry.Lower.emit (Scry.Wil.withOrigin st (Scry.Lower.originOf c n))
 
 /-- Seal the current block with `t` and mark it done. -/
-def Scry.Lower.seal (t : Wil.Term) : Scry.Lower.LM Unit :=
+def Scry.Lower.seal (t : Scry.Wil.Term) : Scry.Lower.LM Unit :=
   Scry.Lower.modify (fun s => match s.live with
     | .false => s
     | .true =>
-      { s with done := .cons (s.curBlock, Wil.Block.mk (List.reverse s.curStmts) t) s.done
+      { s with done := .cons (s.curBlock, Scry.Wil.Block.mk (List.reverse s.curStmts) t) s.done
         , live := .false })
 
 /-- Seal the current block with a goto whose origin is `o`. -/
-def Scry.Lower.sealTo (b : Nat) (o : Wil.Span) : Scry.Lower.LM Unit :=
-  Scry.Lower.seal (Wil.withTermOrigin (.goto (Wil.mkBlockId b) Wil.noSpan) o)
+def Scry.Lower.sealTo (b : Nat) (o : Scry.Wil.Span) : Scry.Lower.LM Unit :=
+  Scry.Lower.seal (Scry.Wil.withTermOrigin (.goto (Scry.Wil.mkBlockId b) Scry.Wil.noSpan) o)
 
 /-- Allocate a block name (it is filled by `startBlock`). -/
 def Scry.Lower.newBlock : Scry.Lower.LM Nat := fun s => ({ s with nextBlock := Nat.succ s.nextBlock }, s.nextBlock)
@@ -480,7 +480,7 @@ def Scry.Lower.hasWord (w : String) (ws : List String) : Bool := List.any (Strin
 
 /-- The LP64 Wil type for a C type spelling, or `none` when it is not a supported
 scalar. `typedef` names are looked up in `tys` first. -/
-def Scry.Lower.tyOfText (tys : List (String × Wil.Ty)) (text : String) : Option Wil.Ty :=
+def Scry.Lower.tyOfText (tys : List (String × Scry.Wil.Ty)) (text : String) : Option Scry.Wil.Ty :=
   match List.find (fun p => String.eq p.1 (String.trim text)) tys with
   | .some p => .some p.2
   | .none =>
@@ -490,14 +490,14 @@ def Scry.Lower.tyOfText (tys : List (String × Wil.Ty)) (text : String) : Option
     match Scry.Lower.hasWord "char" ws, Scry.Lower.hasWord "short" ws,
           Bool.or (Scry.Lower.hasWord "long" ws) (Scry.Lower.hasWord "long long" ws),
           Scry.Lower.hasWord "int" ws, Scry.Lower.hasWord "void" ws, Scry.Lower.hasWord "_Bool" ws with
-    | .true, _, _, _, _, _ => .some (Wil.Ty.int 8 signed)
-    | _, .true, _, _, _, _ => .some (Wil.Ty.int 16 signed)
-    | _, _, .true, _, _, _ => .some (Wil.Ty.int 64 signed)
-    | _, _, _, .true, _, _ => .some (Wil.Ty.int 32 signed)
+    | .true, _, _, _, _, _ => .some (Scry.Wil.Ty.int 8 signed)
+    | _, .true, _, _, _, _ => .some (Scry.Wil.Ty.int 16 signed)
+    | _, _, .true, _, _, _ => .some (Scry.Wil.Ty.int 64 signed)
+    | _, _, _, .true, _, _ => .some (Scry.Wil.Ty.int 32 signed)
     | _, _, _, _, .true, _ => .none
-    | _, _, _, _, _, .true => .some (Wil.Ty.int 8 .false)
+    | _, _, _, _, _, .true => .some (Scry.Wil.Ty.int 8 .false)
     | _, _, _, _, _, _ => match List.find (fun w => String.eq w "int") ws with
-      | .some _ => .some (Wil.Ty.int 32 signed)
+      | .some _ => .some (Scry.Wil.Ty.int 32 signed)
       | .none => .none
 
 /-- The struct tag of a `struct_specifier` node (`""` for an anonymous struct). -/
@@ -508,7 +508,7 @@ def Scry.Lower.structTag (c : Scry.Lower.Cst) (n : Nat) : String :=
 
 /-- The index of struct `tag` in a table, 0 when absent (`go` is the table tail at
 index `i`). -/
-def Scry.Lower.structIndexOf : Nat → String → List (String × List (String × Wil.Ty)) → Nat
+def Scry.Lower.structIndexOf : Nat → String → List (String × List (String × Scry.Wil.Ty)) → Nat
   | _, _, .nil => 0
   | i, tag, .cons p rest => match String.eq p.1 tag with
     | .true => i
@@ -521,17 +521,17 @@ def Scry.Lower.structIndex (s : Scry.Lower.LState) (tag : String) : Nat :=
 
 /-- The Wil type of a `type_specifier` node. `struct`/`union`/`enum` become a record
 placeholder; the fields are only used by the struct table, not by this slice. -/
-def Scry.Lower.typeOf (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) : Wil.Ty :=
+def Scry.Lower.typeOf (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) : Scry.Wil.Ty :=
   match c.kindOf n with
   | k => match String.eq k "struct_specifier" with
-    | .true => Wil.Ty.record (Scry.Lower.structIndex s (Scry.Lower.structTag c n))
+    | .true => Scry.Wil.Ty.record (Scry.Lower.structIndex s (Scry.Lower.structTag c n))
     | .false => match String.eq k "union_specifier" with
-      | .true => Wil.Ty.record (Scry.Lower.structIndex s (Scry.Lower.structTag c n))
+      | .true => Scry.Wil.Ty.record (Scry.Lower.structIndex s (Scry.Lower.structTag c n))
       | .false => match String.eq k "enum_specifier" with
-        | .true => Wil.i32
+        | .true => Scry.Wil.i32
         | .false => match Scry.Lower.tyOfText s.tys (c.textOf n) with
           | .some t => t
-          | .none => Wil.Ty.unknown
+          | .none => Scry.Wil.Ty.unknown
 
 /-- Is this node kind a declarator (so a parenthesised declarator's punctuation can be
 skipped)? -/
@@ -550,25 +550,25 @@ def Scry.Lower.declKids (c : Scry.Lower.Cst) (n : Nat) : List Nat :=
   List.filter (fun j => Scry.Lower.isDeclaratorK (c.kindOf j)) (c.childrenOf n)
 
 /-- Wrap a type in as many pointers as the declarator's `pointer_declarator` nodes. -/
-def Scry.Lower.pointeeOf (base : Wil.Ty) (levels : Nat) : Wil.Ty :=
+def Scry.Lower.pointeeOf (base : Scry.Wil.Ty) (levels : Nat) : Scry.Wil.Ty :=
   match levels with
   | .zero => base
-  | .succ k => Wil.Ty.ptr (Scry.Lower.pointeeOf base k)
+  | .succ k => Scry.Wil.Ty.ptr (Scry.Lower.pointeeOf base k)
 
 mutual
 /-- A declarator's spelling and type: its identifier (the innermost one) and the type
 after applying its pointers and (for functions) its function type. `declarator`,
 `pointer_declarator`, `parenthesized_declarator`, `init_declarator` and
 `array_declarator` all end in an identifier; the latter is marked unsupported. -/
-def Scry.Lower.declInfo (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) (base : Wil.Ty) :
-    String × Wil.Ty × Bool :=
+def Scry.Lower.declInfo (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) (base : Scry.Wil.Ty) :
+    String × Scry.Wil.Ty × Bool :=
   match c.kindOf n with
   | k => match Bool.or (String.eq k "identifier") (String.eq k "field_identifier") with
     | .true => (c.textOf n, base, .false)
     | .false => match String.eq k "pointer_declarator" with
       | .true => match Scry.Lower.childF c n "declarator" with
-        | .some d => Scry.Lower.declInfo c s d (Wil.Ty.ptr base)
-        | .none => ("", Wil.Ty.ptr base, .true)
+        | .some d => Scry.Lower.declInfo c s d (Scry.Wil.Ty.ptr base)
+        | .none => ("", Scry.Wil.Ty.ptr base, .true)
       | .false => match String.eq k "init_declarator" with
         | .true => match Scry.Lower.childF c n "declarator" with
           | .some d => Scry.Lower.declInfo c s d base
@@ -584,16 +584,16 @@ def Scry.Lower.declInfo (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) (
               | .none => ("", base, .true)
 
 /-- A `function_declarator`'s name and function type (`arity` parameters, `ret`). -/
-def Scry.Lower.fnDeclInfo (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) (ret : Wil.Ty) :
-    String × Wil.Ty × Bool :=
+def Scry.Lower.fnDeclInfo (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) (ret : Scry.Wil.Ty) :
+    String × Scry.Wil.Ty × Bool :=
   let params := Scry.Lower.paramsOf c s n;
   match Scry.Lower.childF c n "declarator" with
-  | .some d => Scry.Lower.declInfo c s d (Wil.Ty.fn (List.length params) ret)
-  | .none => ("", Wil.Ty.fn (List.length params) ret, .false)
+  | .some d => Scry.Lower.declInfo c s d (Scry.Wil.Ty.fn (List.length params) ret)
+  | .none => ("", Scry.Wil.Ty.fn (List.length params) ret, .false)
 
 /-- The parameters of a `function_declarator` (names and types; a `(void)` parameter
 list has none). Later definitions get registers for these names. -/
-def Scry.Lower.paramsOf (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (fn : Nat) : List (String × Wil.Ty) :=
+def Scry.Lower.paramsOf (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (fn : Nat) : List (String × Scry.Wil.Ty) :=
   match Scry.Lower.childF c fn "parameters" with
   | .none => .nil
   | .some pl => List.concat (List.map (fun p =>
@@ -613,7 +613,7 @@ def Scry.Lower.paramsOf (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (fn : Nat) 
 each `field_declaration`'s declarator. This slice records them for the type table and
 for `sizeof` later; field access itself is havoc. -/
 def Scry.Lower.structFields (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (body : Nat) :
-    List (String × Wil.Ty) :=
+    List (String × Scry.Wil.Ty) :=
   List.concat (List.map (fun f =>
     match Scry.Lower.isK c f "field_declaration" with
     | .true => match Scry.Lower.childF c f "type" with
@@ -800,7 +800,7 @@ def Scry.Lower.parseCInt (text : String) : Option (Nat × Bool) :=
           | .none => .none
 
 /-- The arithmetic operator of a token (`""` when it is not one). -/
-def Scry.Lower.arithOpOf (tok : String) : Option Wil.Op :=
+def Scry.Lower.arithOpOf (tok : String) : Option Scry.Wil.Op :=
   match String.eq tok "+" with
   | .true => .some .add
   | .false => match String.eq tok "-" with
@@ -824,7 +824,7 @@ def Scry.Lower.arithOpOf (tok : String) : Option Wil.Op :=
                     | .false => .none
 
 /-- The comparison operator of a token. -/
-def Scry.Lower.cmpOpOf (tok : String) : Option Wil.Op :=
+def Scry.Lower.cmpOpOf (tok : String) : Option Scry.Wil.Op :=
   match String.eq tok "==" with
   | .true => .some .eq
   | .false => match String.eq tok "!=" with
@@ -840,7 +840,7 @@ def Scry.Lower.cmpOpOf (tok : String) : Option Wil.Op :=
             | .false => .none
 
 /-- A compound-assignment token's arithmetic operator (`+=` → `add`). -/
-def Scry.Lower.assignOpOf (tok : String) : Option Wil.Op :=
+def Scry.Lower.assignOpOf (tok : String) : Option Scry.Wil.Op :=
   match String.eq tok "=" with
   | .true => .none
   | .false => match String.eq tok "+=" with
@@ -867,7 +867,7 @@ def Scry.Lower.assignOpOf (tok : String) : Option Wil.Op :=
 
 /-- Structural equality of Wil types (the lowering refuses mixed widths rather than
 relying on Wil's left-operand width rule). -/
-def Scry.Lower.tyEq (a b : Wil.Ty) : Bool :=
+def Scry.Lower.tyEq (a b : Scry.Wil.Ty) : Bool :=
   match a, b with
   | .int w s, .int w' s' => match s, s' with
     | .true, .true => Nat.beq w w'
@@ -880,12 +880,12 @@ def Scry.Lower.tyEq (a b : Wil.Ty) : Bool :=
   | .unknown, .unknown => .true
   | _, _ => .false
 
-/-- Whether assigning a value of type `src` to `dst` can be done by `Wil.Val.fit` without
+/-- Whether assigning a value of type `src` to `dst` can be done by `Scry.Wil.Val.fit` without
 losing information the way C would: narrowing truncates (both do), same-width keeps bits,
 and widening is right only from an unsigned source (zero extension). A signed widening
 needs sign extension, which `Val.fit` does not do, so the lowering warns (and keeps the
 value: it is the best available). -/
-def Scry.Lower.convOk (src dst : Wil.Ty) : Bool :=
+def Scry.Lower.convOk (src dst : Scry.Wil.Ty) : Bool :=
   match src, dst with
   | .int wa sa, .int wb _ =>
     match Nat.le wb wa with
@@ -898,7 +898,7 @@ def Scry.Lower.convOk (src dst : Wil.Ty) : Bool :=
   | _, _ => Scry.Lower.tyEq src dst
 
 /-- A type's spelling, for diagnostics. -/
-def Scry.Lower.tyShow (t : Wil.Ty) : String :=
+def Scry.Lower.tyShow (t : Scry.Wil.Ty) : String :=
   match t with
   | .int w s => String.append (match s with | .true => "i" | .false => "u") (Nat.repr w)
   | .ptr p => String.append (Scry.Lower.tyShow p) "*"
@@ -910,22 +910,22 @@ def Scry.Lower.tyShow (t : Wil.Ty) : String :=
 -- ## Struct and typedef tables
 
 /-- Replace struct `tag`'s fields, or append it (index order is the record id). -/
-def Scry.Lower.putStructGo : String → List (String × Wil.Ty)
-    → List (String × List (String × Wil.Ty)) → List (String × List (String × Wil.Ty))
+def Scry.Lower.putStructGo : String → List (String × Scry.Wil.Ty)
+    → List (String × List (String × Scry.Wil.Ty)) → List (String × List (String × Scry.Wil.Ty))
   | _, _, .nil => .nil
   | tag, fs, .cons p rest => match String.eq p.1 tag with
     | .true => .cons (tag, fs) rest
     | .false => .cons p (Scry.Lower.putStructGo tag fs rest)
 
 /-- Add a struct definition to the table (replacing an earlier declaration's fields). -/
-def Scry.Lower.putStruct (tag : String) (fs : List (String × Wil.Ty))
-    (l : List (String × List (String × Wil.Ty))) : List (String × List (String × Wil.Ty)) :=
+def Scry.Lower.putStruct (tag : String) (fs : List (String × Scry.Wil.Ty))
+    (l : List (String × List (String × Scry.Wil.Ty))) : List (String × List (String × Scry.Wil.Ty)) :=
   match List.find (fun p => String.eq p.1 tag) l with
   | .some _ => Scry.Lower.putStructGo tag fs l
   | .none => List.append l (.cons (tag, fs) .nil)
 
 /-- If `tn` is a `struct_specifier` with a body, record its fields. Unknown tags get an
-empty field list; the type itself is `Wil.Ty.record` with the tag's index. -/
+empty field list; the type itself is `Scry.Wil.Ty.record` with the tag's index. -/
 def Scry.Lower.noteStruct (c : Scry.Lower.Cst) (tn : Nat) : Scry.Lower.LM Unit := do
   s ← Scry.Lower.get;
   match Scry.Lower.isK c tn "struct_specifier" with
@@ -962,7 +962,7 @@ def Scry.Lower.isStaticDecl (c : Scry.Lower.Cst) (n : Nat) : Bool :=
     (String.eq (String.trim (c.textOf j)) "static")) (c.childrenOf n)
 
 /-- Record a function symbol from a declarator's `(name, ty, _)`. -/
-def Scry.Lower.noteSym (c : Scry.Lower.Cst) (n : Nat) (di : String × Wil.Ty × Bool) : Scry.Lower.LM Unit := do
+def Scry.Lower.noteSym (c : Scry.Lower.Cst) (n : Nat) (di : String × Scry.Wil.Ty × Bool) : Scry.Lower.LM Unit := do
   match di.2.1 with
   | .fn arity ret =>
     match String.isEmpty di.1 with
@@ -975,7 +975,7 @@ def Scry.Lower.noteSym (c : Scry.Lower.Cst) (n : Nat) (di : String × Wil.Ty × 
 
 /-- Add symbols for a declaration's function declarators (prototypes); plain variables
 are translation-unit globals, which this slice does not model. -/
-def Scry.Lower.noteProtos (c : Scry.Lower.Cst) (n : Nat) (base : Wil.Ty) : List Nat → Scry.Lower.LM Unit
+def Scry.Lower.noteProtos (c : Scry.Lower.Cst) (n : Nat) (base : Scry.Wil.Ty) : List Nat → Scry.Lower.LM Unit
   | .nil => Scry.Lower.lret ()
   | .cons d rest => do
     s ← Scry.Lower.get;
@@ -1124,16 +1124,16 @@ def Scry.Lower.newBlocks : Nat → Scry.Lower.LM (List Nat)
 -- ## The aggregate layout
 
 /-- The fields of the record with this id (`[]` when the id is not a known struct). -/
-def Scry.Lower.structAt (structs : List (String × List (String × Wil.Ty))) (id : Nat) :
-    List (String × Wil.Ty) :=
-  match Wil.listNth structs id with
+def Scry.Lower.structAt (structs : List (String × List (String × Scry.Wil.Ty))) (id : Nat) :
+    List (String × Scry.Wil.Ty) :=
+  match Scry.Wil.listNth structs id with
   | .some p => p.2
   | .none => .nil
 
 /-- Cells a type occupies in the analysis layout: one per scalar/pointer, the sum of the
 fields for a record, one for an unknown/dynamic type. Recursive records are cut off after
 `depth` levels (they can only be reached through pointers, which are one cell). -/
-def Scry.Lower.cellsOfGo (structs : List (String × List (String × Wil.Ty))) : Nat → Wil.Ty → Nat
+def Scry.Lower.cellsOfGo (structs : List (String × List (String × Scry.Wil.Ty))) : Nat → Scry.Wil.Ty → Nat
   | .zero, _ => 1
   | .succ k, t => match t with
     | .int _ _ => 1
@@ -1145,19 +1145,19 @@ def Scry.Lower.cellsOfGo (structs : List (String × List (String × Wil.Ty))) : 
       List.foldr (fun f acc => Nat.add acc (Scry.Lower.cellsOfGo structs k f.2)) 0
         (Scry.Lower.structAt structs id)
 
-def Scry.Lower.cellsOf (structs : List (String × List (String × Wil.Ty))) (t : Wil.Ty) : Nat :=
+def Scry.Lower.cellsOf (structs : List (String × List (String × Scry.Wil.Ty))) (t : Scry.Wil.Ty) : Nat :=
   Scry.Lower.cellsOfGo structs 8 t
 
 /-- The cell offset and type of field `name` of record `id`. -/
-def Scry.Lower.fieldOffsetGo (structs : List (String × List (String × Wil.Ty))) (id : Nat)
-    (name : String) : Nat → List (String × Wil.Ty) → Option (Nat × Wil.Ty)
+def Scry.Lower.fieldOffsetGo (structs : List (String × List (String × Scry.Wil.Ty))) (id : Nat)
+    (name : String) : Nat → List (String × Scry.Wil.Ty) → Option (Nat × Scry.Wil.Ty)
   | _, .nil => .none
   | off, .cons f rest => match String.eq f.1 name with
     | .true => .some (off, f.2)
     | .false => Scry.Lower.fieldOffsetGo structs id name (Nat.add off (Scry.Lower.cellsOf structs f.2)) rest
 
-def Scry.Lower.fieldOffset (structs : List (String × List (String × Wil.Ty))) (id : Nat)
-    (name : String) : Option (Nat × Wil.Ty) :=
+def Scry.Lower.fieldOffset (structs : List (String × List (String × Scry.Wil.Ty))) (id : Nat)
+    (name : String) : Option (Nat × Scry.Wil.Ty) :=
   Scry.Lower.fieldOffsetGo structs id name 0 (Scry.Lower.structAt structs id)
 
 /-- A constant integer expression the lowering can fold: a literal, a parenthesised
@@ -1198,9 +1198,9 @@ def Scry.Lower.arrayLen (c : Scry.Lower.Cst) (n : Nat) : Nat :=
     | .none => 0
 
 /-- The declarator part of an `array_declarator`: name, element type, length. -/
-def Scry.Lower.arrayDeclOf (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) (base : Wil.Ty) :
-    Option (String × Wil.Ty × Nat) :=
-  let di : String × Wil.Ty × Bool := match Scry.Lower.childF c n "declarator" with
+def Scry.Lower.arrayDeclOf (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) (base : Scry.Wil.Ty) :
+    Option (String × Scry.Wil.Ty × Nat) :=
+  let di : String × Scry.Wil.Ty × Bool := match Scry.Lower.childF c n "declarator" with
     | .some d => Scry.Lower.declInfo c s d base
     | .none => ("", base, .true);
   match String.isEmpty di.1 with
@@ -1209,8 +1209,8 @@ def Scry.Lower.arrayDeclOf (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat
 
 /-- An array declarator (`int a[4]`, possibly under an `init_declarator`): its name, its
 element type, and its length (`0` when the size is not a constant the lowering folds). -/
-partial def Scry.Lower.arrayDecl (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) (base : Wil.Ty) :
-    Option (String × Wil.Ty × Nat) :=
+partial def Scry.Lower.arrayDecl (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) (base : Scry.Wil.Ty) :
+    Option (String × Scry.Wil.Ty × Nat) :=
   match String.eq (c.kindOf n) "init_declarator" with
   | .true => match Scry.Lower.childF c n "declarator" with
     | .some d => Scry.Lower.arrayDecl c s d base
@@ -1241,7 +1241,7 @@ partial def Scry.Lower.addrTakenGo (c : Scry.Lower.Cst) (n : Nat) : List String 
 /-- Record the declarators of a top-level variable declaration as module globals (name,
 type, cells). Functions are left to `Scry.Lower.scanSyms`; arrays keep their length in the cell
 count. -/
-def Scry.Lower.noteGlobalDecls (c : Scry.Lower.Cst) (base : Wil.Ty) : List Nat → Scry.Lower.LM Unit
+def Scry.Lower.noteGlobalDecls (c : Scry.Lower.Cst) (base : Scry.Wil.Ty) : List Nat → Scry.Lower.LM Unit
   | .nil => Scry.Lower.lret ()
   | .cons d rest => do
     s ← Scry.Lower.get;
@@ -1302,8 +1302,8 @@ def Scry.Lower.bindGlobal (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM (Option
   match List.find (fun g => String.eq g.1 (c.textOf n)) s.globals with
   | .none => Scry.Lower.lret .none
   | .some g => do
-    v ← Scry.Lower.fresh (Wil.Ty.ptr g.2.1);
-    Scry.Lower.emitAt c n (Wil.globalRef v g.1);
+    v ← Scry.Lower.fresh (Scry.Wil.Ty.ptr g.2.1);
+    Scry.Lower.emitAt c n (Scry.Wil.globalRef v g.1);
     match g.2.1 with
     | .record _ => Scry.Lower.bindSlot g.1 v g.2.1
         (.some (Scry.Lower.Agg.mk g.2.1 g.2.2 1 .false))
@@ -1313,38 +1313,38 @@ def Scry.Lower.bindGlobal (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM (Option
 
 mutual
 /-- A havoc'd value of `ty` with a warning naming what was not modelled. -/
-def Scry.Lower.havocAt (c : Scry.Lower.Cst) (n : Nat) (ty : Wil.Ty) (what : String) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.havocAt (c : Scry.Lower.Cst) (n : Nat) (ty : Scry.Wil.Ty) (what : String) : Scry.Lower.LM Scry.Wil.Var := do
   Scry.Lower.warnAt c n (what ++ " not modelled: havoc " ++ Scry.Lower.tyShow ty);
   v ← Scry.Lower.fresh ty;
-  Scry.Lower.emitAt c n (Wil.havoc v);
+  Scry.Lower.emitAt c n (Scry.Wil.havoc v);
   Scry.Lower.lret v
 
 /-- A register holding zero of `ty`, emitted at `n` (a condition's `v != 0` needs one). -/
-def Scry.Lower.zeroAt (c : Scry.Lower.Cst) (n : Nat) (ty : Wil.Ty) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.zeroAt (c : Scry.Lower.Cst) (n : Nat) (ty : Scry.Wil.Ty) : Scry.Lower.LM Scry.Wil.Var := do
   v ← Scry.Lower.fresh ty;
-  Scry.Lower.emitAt c n (Wil.cst v (Wil.Val.default ty));
+  Scry.Lower.emitAt c n (Scry.Wil.cst v (Scry.Wil.Val.default ty));
   Scry.Lower.lret v
 
 /-- Read a binding as a value: a register is the value; a scalar slot is loaded; an
 aggregate slot is its address (an array decays to a pointer, and a struct is only read
 through a field or `&`). -/
-def Scry.Lower.readBind (c : Scry.Lower.Cst) (n : Nat) (b : Scry.Lower.Bind) : Scry.Lower.LM Wil.Var :=
+def Scry.Lower.readBind (c : Scry.Lower.Cst) (n : Nat) (b : Scry.Lower.Bind) : Scry.Lower.LM Scry.Wil.Var :=
   match b.kind with
   | .reg => Scry.Lower.lret b.var
   | .slot ty agg => match agg with
     | .some _ => Scry.Lower.lret b.var
     | .none => do
       t ← Scry.Lower.fresh ty;
-      Scry.Lower.emitAt c n (Wil.load t b.var);
+      Scry.Lower.emitAt c n (Scry.Wil.load t b.var);
       Scry.Lower.lret t
 
-/-- Declare a stack slot (`Wil.Rhs.slot`) of `cells` cells for `name`, and initialise it
+/-- Declare a stack slot (`Scry.Wil.Rhs.slot`) of `cells` cells for `name`, and initialise it
 when the declarator has a value. `elemTy` is the slot's pointee type: the variable's type
 for a scalar, the record type for a struct, the element type for an array. -/
-def Scry.Lower.slotDecl (c : Scry.Lower.Cst) (d : Nat) (name : String) (elemTy : Wil.Ty) (cells : Nat)
+def Scry.Lower.slotDecl (c : Scry.Lower.Cst) (d : Nat) (name : String) (elemTy : Scry.Wil.Ty) (cells : Nat)
     (agg : Option Scry.Lower.Agg) : Scry.Lower.LM Unit := do
-  v ← Scry.Lower.fresh (Wil.Ty.ptr elemTy);
-  Scry.Lower.emitAt c d (Wil.slot v cells);
+  v ← Scry.Lower.fresh (Scry.Wil.Ty.ptr elemTy);
+  Scry.Lower.emitAt c d (Scry.Wil.slot v cells);
   Scry.Lower.bindSlot name v elemTy agg;
   match Scry.Lower.childF c d "value" with
   | .none => Scry.Lower.lret ()
@@ -1358,11 +1358,11 @@ def Scry.Lower.slotDecl (c : Scry.Lower.Cst) (d : Nat) (name : String) (elemTy :
         | .false => Scry.Lower.warnAt c d ("implicit conversion " ++ Scry.Lower.tyShow e.ty
             ++ " to " ++ Scry.Lower.tyShow elemTy)
         | .true => Scry.Lower.lret ();
-        Scry.Lower.emitAt c d (Wil.store v e)
+        Scry.Lower.emitAt c d (Scry.Wil.store v e)
 
 /-- The cell offset of field `field` in a record type, as a pointer: `gep base off`. -/
-def Scry.Lower.fieldAt (c : Scry.Lower.Cst) (n : Nat) (base : Wil.Var) (ty : Wil.Ty) (field : String) :
-    Scry.Lower.LM (Option (Wil.Var × Wil.Ty)) := do
+def Scry.Lower.fieldAt (c : Scry.Lower.Cst) (n : Nat) (base : Scry.Wil.Var) (ty : Scry.Wil.Ty) (field : String) :
+    Scry.Lower.LM (Option (Scry.Wil.Var × Scry.Wil.Ty)) := do
   s ← Scry.Lower.get;
   match ty with
   | .record id => match Scry.Lower.fieldOffset s.structs id field with
@@ -1371,7 +1371,7 @@ def Scry.Lower.fieldAt (c : Scry.Lower.Cst) (n : Nat) (base : Wil.Var) (ty : Wil
       Scry.Lower.lret .none
     | .some fo => do
       t ← Scry.Lower.fresh base.ty;
-      Scry.Lower.emitAt c n (Wil.gep t base fo.1);
+      Scry.Lower.emitAt c n (Scry.Wil.gep t base fo.1);
       Scry.Lower.lret (.some (t, fo.2))
   | _ => do
     Scry.Lower.warnAt c n ("field access on " ++ Scry.Lower.tyShow ty);
@@ -1380,8 +1380,8 @@ def Scry.Lower.fieldAt (c : Scry.Lower.Cst) (n : Nat) (base : Wil.Var) (ty : Wil
 /-- The address of element `idx` of the array/pointer `base` (element type `elem`): a
 constant index is an exact `gep`, a variable one a `gepVar` that points-to widens to the
 base object. -/
-def Scry.Lower.indexAt (c : Scry.Lower.Cst) (n : Nat) (base : Wil.Var) (elem : Wil.Ty) (idx : Nat) :
-    Scry.Lower.LM (Option (Wil.Var × Wil.Ty)) := do
+def Scry.Lower.indexAt (c : Scry.Lower.Cst) (n : Nat) (base : Scry.Wil.Var) (elem : Scry.Wil.Ty) (idx : Nat) :
+    Scry.Lower.LM (Option (Scry.Wil.Var × Scry.Wil.Ty)) := do
   s ← Scry.Lower.get;
   let scale0 := Scry.Lower.cellsOf s.structs elem;
   let scale := match Nat.beq scale0 0 with
@@ -1390,18 +1390,18 @@ def Scry.Lower.indexAt (c : Scry.Lower.Cst) (n : Nat) (base : Wil.Var) (elem : W
   match Scry.Lower.constInt c idx with
   | .some k => do
     t ← Scry.Lower.fresh base.ty;
-    Scry.Lower.emitAt c n (Wil.gep t base (Nat.mul k scale));
+    Scry.Lower.emitAt c n (Scry.Wil.gep t base (Nat.mul k scale));
     Scry.Lower.lret (.some (t, elem))
   | .none => do
     i ← Scry.Lower.lowerExpr c idx;
     t ← Scry.Lower.fresh base.ty;
-    Scry.Lower.emitAt c n (Wil.gepVar t base i scale);
+    Scry.Lower.emitAt c n (Scry.Wil.gepVar t base i scale);
     Scry.Lower.lret (.some (t, elem))
 
 /-- The address of an lvalue: `(pointer register, pointee type)`. Handles identifiers
 (a slot, or a function name for `&f`), fields (`.` and `->`), subscripts (constant or
 variable index), dereferences (`*p`), and parentheses. -/
-def Scry.Lower.lowerAddr (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM (Option (Wil.Var × Wil.Ty)) :=
+def Scry.Lower.lowerAddr (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM (Option (Scry.Wil.Var × Scry.Wil.Ty)) :=
   match Scry.Lower.ekindOf (c.kindOf n) with
   | .paren => match Scry.Lower.exprKids c n with
     | .cons e _ => Scry.Lower.lowerAddr c e
@@ -1437,34 +1437,34 @@ def Scry.Lower.lowerAddr (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM (Option 
         | .none => Scry.Lower.lret .none
       | .false => do
         p ← Scry.Lower.lowerExpr c a;
-        Scry.Lower.fieldAt c n p (Wil.pointee p.ty) fieldName
+        Scry.Lower.fieldAt c n p (Scry.Wil.pointee p.ty) fieldName
   | .subscript => match Scry.Lower.childF c n "argument", Scry.Lower.childF c n "index" with
     | .some a, .some idx => do
       s ← Scry.Lower.get;
       match Scry.Lower.isK c a "identifier" with
       | .false => do
         p ← Scry.Lower.lowerExpr c a;
-        Scry.Lower.indexAt c n p (Wil.pointee p.ty) idx
+        Scry.Lower.indexAt c n p (Scry.Wil.pointee p.ty) idx
       | .true => match Scry.Lower.lookupBind s (c.textOf a) with
         | .some b => match b.kind with
           | .slot _ (.some agg) => match agg.isArray with
             | .true => Scry.Lower.indexAt c n b.var agg.ty idx
             | .false => do
               p ← Scry.Lower.lowerExpr c a;
-              Scry.Lower.indexAt c n p (Wil.pointee p.ty) idx
+              Scry.Lower.indexAt c n p (Scry.Wil.pointee p.ty) idx
           | _ => do
             p ← Scry.Lower.lowerExpr c a;
-            Scry.Lower.indexAt c n p (Wil.pointee p.ty) idx
+            Scry.Lower.indexAt c n p (Scry.Wil.pointee p.ty) idx
         | .none => do
           p ← Scry.Lower.lowerExpr c a;
-          Scry.Lower.indexAt c n p (Wil.pointee p.ty) idx
+          Scry.Lower.indexAt c n p (Scry.Wil.pointee p.ty) idx
     | _, _ => Scry.Lower.lret .none
   | .pointer => match Scry.Lower.childF c n "argument" with
     | .none => Scry.Lower.lret .none
     | .some a => match String.eq (Scry.Lower.tokenF c n "operator") "&" with
       | .false => do
         p ← Scry.Lower.lowerExpr c a;
-        Scry.Lower.lret (.some (p, Wil.pointee p.ty))
+        Scry.Lower.lret (.some (p, Scry.Wil.pointee p.ty))
       | .true => match Scry.Lower.isK c a "identifier" with
         | .false => Scry.Lower.lowerAddr c a
         | .true => do
@@ -1475,9 +1475,9 @@ def Scry.Lower.lowerAddr (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM (Option 
             let qname := match sym.isStatic with
               | .true => "static:" ++ sym.name
               | .false => sym.name;
-            let fty := Wil.Ty.fn sym.arity sym.ret;
-            t ← Scry.Lower.fresh (Wil.Ty.ptr fty);
-            Scry.Lower.emitAt c n (Wil.fnptr t qname);
+            let fty := Scry.Wil.Ty.fn sym.arity sym.ret;
+            t ← Scry.Lower.fresh (Scry.Wil.Ty.ptr fty);
+            Scry.Lower.emitAt c n (Scry.Wil.fnptr t qname);
             Scry.Lower.lret (.some (t, fty))
   | _ => Scry.Lower.lret .none
 
@@ -1544,7 +1544,7 @@ def Scry.Lower.lowerDecl (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Unit := 
 * a scalar whose address is taken somewhere in the function (`&x`) is a one-cell stack
   slot, so `store`/`load` through the pointer see the variable;
 * every other scalar is a plain register, exactly as before. -/
-def Scry.Lower.lowerDeclarators (c : Scry.Lower.Cst) (n : Nat) (base : Wil.Ty) : List Nat → Scry.Lower.LM Unit
+def Scry.Lower.lowerDeclarators (c : Scry.Lower.Cst) (n : Nat) (base : Scry.Wil.Ty) : List Nat → Scry.Lower.LM Unit
   | .nil => Scry.Lower.lret ()
   | .cons d rest => do
     s ← Scry.Lower.get;
@@ -1570,9 +1570,9 @@ def Scry.Lower.lowerDeclarators (c : Scry.Lower.Cst) (n : Nat) (base : Wil.Ty) :
         match di.2.2 with
         | .true => do
           Scry.Lower.warnAt c d ("declarator not modelled (array/other): " ++ di.1);
-          v ← Scry.Lower.fresh (Wil.Ty.ptr base);
+          v ← Scry.Lower.fresh (Scry.Wil.Ty.ptr base);
           Scry.Lower.bind di.1 v;
-          Scry.Lower.emitAt c d (Wil.havoc v);
+          Scry.Lower.emitAt c d (Scry.Wil.havoc v);
           Scry.Lower.lowerDeclarators c n base rest
         | .false => match di.2.1 with
           | .record _ => do
@@ -1595,7 +1595,7 @@ def Scry.Lower.lowerDeclarators (c : Scry.Lower.Cst) (n : Nat) (base : Wil.Ty) :
                   match Scry.Lower.isK c val "initializer_list" with
                   | .true => do
                     Scry.Lower.warnAt c d ("initializer list not modelled for " ++ di.1);
-                    Scry.Lower.emitAt c d (Wil.havoc v);
+                    Scry.Lower.emitAt c d (Scry.Wil.havoc v);
                     Scry.Lower.lowerDeclarators c n base rest
                   | .false => do
                     e ← Scry.Lower.lowerExpr c val;
@@ -1603,7 +1603,7 @@ def Scry.Lower.lowerDeclarators (c : Scry.Lower.Cst) (n : Nat) (base : Wil.Ty) :
                     | .true => Scry.Lower.lret ()
                     | .false => Scry.Lower.warnAt c d ("implicit conversion " ++ Scry.Lower.tyShow e.ty
                         ++ " to " ++ Scry.Lower.tyShow v.ty);
-                    Scry.Lower.emitAt c d (Wil.copy v e);
+                    Scry.Lower.emitAt c d (Scry.Wil.copy v e);
                     Scry.Lower.lowerDeclarators c n base rest
 
 /-- `if`/`else`: a two-way branch and a join block. -/
@@ -1616,7 +1616,7 @@ def Scry.Lower.lowerIf (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Unit := do
   thenB ← Scry.Lower.newBlock;
   elseB ← Scry.Lower.newBlock;
   joinB ← Scry.Lower.newBlock;
-  Scry.Lower.seal (Wil.withTermOrigin (.br cond (Wil.mkBlockId thenB) (Wil.mkBlockId elseB) Wil.noSpan) o);
+  Scry.Lower.seal (Scry.Wil.withTermOrigin (.br cond (Scry.Wil.mkBlockId thenB) (Scry.Wil.mkBlockId elseB) Scry.Wil.noSpan) o);
   Scry.Lower.startBlock thenB;
   match Scry.Lower.childF c n "consequence" with
   | .some t => Scry.Lower.lowerStmt c t
@@ -1649,7 +1649,7 @@ def Scry.Lower.lowerWhile (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Unit :=
     | .some x => x
     | .none => n;
   cond ← Scry.Lower.lowerCond c condN;
-  Scry.Lower.seal (Wil.withTermOrigin (.br cond (Wil.mkBlockId body) (Wil.mkBlockId exitB) Wil.noSpan) o);
+  Scry.Lower.seal (Scry.Wil.withTermOrigin (.br cond (Scry.Wil.mkBlockId body) (Scry.Wil.mkBlockId exitB) Scry.Wil.noSpan) o);
   Scry.Lower.startBlock body;
   saved ← Scry.Lower.get;
   Scry.Lower.modify (fun s => { s with breakTo := .some exitB, contTo := .some header });
@@ -1679,10 +1679,10 @@ def Scry.Lower.lowerFor (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Unit := d
   Scry.Lower.sealTo header o;
   Scry.Lower.startBlock header;
   match Scry.Lower.childF c n "condition" with
-  | .none => Scry.Lower.seal (Wil.withTermOrigin (.br (.const .true) (Wil.mkBlockId body) (Wil.mkBlockId exitB) Wil.noSpan) o)
+  | .none => Scry.Lower.seal (Scry.Wil.withTermOrigin (.br (.const .true) (Scry.Wil.mkBlockId body) (Scry.Wil.mkBlockId exitB) Scry.Wil.noSpan) o)
   | .some cn => do
     cond ← Scry.Lower.lowerCond c cn;
-    Scry.Lower.seal (Wil.withTermOrigin (.br cond (Wil.mkBlockId body) (Wil.mkBlockId exitB) Wil.noSpan) o);
+    Scry.Lower.seal (Scry.Wil.withTermOrigin (.br cond (Scry.Wil.mkBlockId body) (Scry.Wil.mkBlockId exitB) Scry.Wil.noSpan) o);
   Scry.Lower.startBlock body;
   let contB := match Scry.Lower.childF c n "update" with
     | .some _ => updateB
@@ -1709,7 +1709,7 @@ def Scry.Lower.lowerFor (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Unit := d
 /-- The dispatch of a `switch`: one comparison and branch per `case`, chained, ending at
 `default` (or the exit when there is none). `switch` does not use `Scry.Cond.cmp`'s
 `&&`/`||`; each case value is lowered once, in the current block. -/
-def Scry.Lower.emitDispatch (c : Scry.Lower.Cst) (v : Wil.Var) (o : Wil.Span) (defaultB : Nat) :
+def Scry.Lower.emitDispatch (c : Scry.Lower.Cst) (v : Scry.Wil.Var) (o : Scry.Wil.Span) (defaultB : Nat) :
     List (Scry.Lower.Case × Nat) → Scry.Lower.LM Unit
   | .nil => Scry.Lower.sealTo defaultB o
   | .cons (k, b) rest => match k.value with
@@ -1723,15 +1723,15 @@ def Scry.Lower.emitDispatch (c : Scry.Lower.Cst) (v : Wil.Var) (o : Wil.Span) (d
         Scry.Lower.emitDispatch c v o defaultB rest
       | .true => do
         nextB ← Scry.Lower.newBlock;
-        Scry.Lower.seal (Wil.withTermOrigin (.br (.cmp .eq v cv) (Wil.mkBlockId b)
-          (Wil.mkBlockId nextB) Wil.noSpan) o);
+        Scry.Lower.seal (Scry.Wil.withTermOrigin (.br (.cmp .eq v cv) (Scry.Wil.mkBlockId b)
+          (Scry.Wil.mkBlockId nextB) Scry.Wil.noSpan) o);
         Scry.Lower.startBlock nextB;
         Scry.Lower.emitDispatch c v o defaultB rest
 
 /-- The bodies of a `switch`'s labels, in source order: each is a block, and falls
 through to the next label's block (or the exit) when it ends without a terminator.
 `break` targets the exit and `continue` keeps the enclosing loop's target. -/
-def Scry.Lower.emitCases (c : Scry.Lower.Cst) (o : Wil.Span) (exitB : Nat) :
+def Scry.Lower.emitCases (c : Scry.Lower.Cst) (o : Scry.Wil.Span) (exitB : Nat) :
     List (Scry.Lower.Case × Nat) → Scry.Lower.LM Unit
   | .nil => Scry.Lower.lret ()
   | .cons (k, b) rest => do
@@ -1785,11 +1785,11 @@ def Scry.Lower.lowerReturn (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Unit :
   match Scry.Lower.exprKids c n with
   | .cons e _ => do
     v ← Scry.Lower.lowerExpr c e;
-    Scry.Lower.seal (Wil.withTermOrigin (.ret (.some v) Wil.noSpan) (Scry.Lower.originOf c n))
-  | .nil => Scry.Lower.seal (Wil.withTermOrigin (.ret .none Wil.noSpan) (Scry.Lower.originOf c n))
+    Scry.Lower.seal (Scry.Wil.withTermOrigin (.ret (.some v) Scry.Wil.noSpan) (Scry.Lower.originOf c n))
+  | .nil => Scry.Lower.seal (Scry.Wil.withTermOrigin (.ret .none Scry.Wil.noSpan) (Scry.Lower.originOf c n))
 
 /-- Lower the expressions `ids` left to right. -/
-def Scry.Lower.lowerExprs (c : Scry.Lower.Cst) : List Nat → Scry.Lower.LM (List Wil.Var)
+def Scry.Lower.lowerExprs (c : Scry.Lower.Cst) : List Nat → Scry.Lower.LM (List Scry.Wil.Var)
   | .nil => Scry.Lower.lret .nil
   | .cons i rest => do
     v ← Scry.Lower.lowerExpr c i;
@@ -1803,7 +1803,7 @@ def Scry.Lower.calleeName (c : Scry.Lower.Cst) (fn : Nat) : Option String :=
   | .false => .none
 
 /-- One expression; the result is a register holding its value. -/
-def Scry.Lower.lowerExpr (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Var :=
+def Scry.Lower.lowerExpr (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Scry.Wil.Var :=
   match Scry.Lower.ekindOf (c.kindOf n) with
   | .identifier => do
     s ← Scry.Lower.get;
@@ -1817,14 +1817,14 @@ def Scry.Lower.lowerExpr (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Var 
         let qname := match sym.isStatic with
           | .true => "static:" ++ sym.name
           | .false => sym.name;
-        t ← Scry.Lower.fresh (Wil.Ty.ptr (Wil.Ty.fn sym.arity sym.ret));
-        Scry.Lower.emitAt c n (Wil.fnptr t qname);
+        t ← Scry.Lower.fresh (Scry.Wil.Ty.ptr (Scry.Wil.Ty.fn sym.arity sym.ret));
+        Scry.Lower.emitAt c n (Scry.Wil.fnptr t qname);
         Scry.Lower.lret t
       | .none => do
         g ← Scry.Lower.bindGlobal c n;
         match g with
         | .some b => Scry.Lower.readBind c n b
-        | .none => Scry.Lower.havocAt c n Wil.i32 ("identifier " ++ name)
+        | .none => Scry.Lower.havocAt c n Scry.Wil.i32 ("identifier " ++ name)
   | .number => do
     let txt := c.textOf n;
     let neg := String.startsWith txt "-";
@@ -1832,20 +1832,20 @@ def Scry.Lower.lowerExpr (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Var 
       | .true => String.drop 1 txt
       | .false => txt;
     match Scry.Lower.parseCInt mag with
-    | .none => Scry.Lower.havocAt c n Wil.i32 ("integer literal " ++ txt)
+    | .none => Scry.Lower.havocAt c n Scry.Wil.i32 ("integer literal " ++ txt)
     | .some p => do
       let signed : Bool := match p.2 with
         | .true => .false
         | .false => .true;
-      let ty := Wil.Ty.int 32 signed;
+      let ty := Scry.Wil.Ty.int 32 signed;
       v ← Scry.Lower.fresh ty;
-      Scry.Lower.emitAt c n (Wil.cst v (match neg with
-        | .true => Wil.Val.ofNeg 32 signed p.1
-        | .false => Wil.Val.ofNat 32 signed p.1));
+      Scry.Lower.emitAt c n (Scry.Wil.cst v (match neg with
+        | .true => Scry.Wil.Val.ofNeg 32 signed p.1
+        | .false => Scry.Wil.Val.ofNat 32 signed p.1));
       Scry.Lower.lret v
   | .charLit => do
-    v ← Scry.Lower.fresh Wil.i32;
-    Scry.Lower.emitAt c n (Wil.num v 0);
+    v ← Scry.Lower.fresh Scry.Wil.i32;
+    Scry.Lower.emitAt c n (Scry.Wil.num v 0);
     Scry.Lower.warnAt c n ("character literal " ++ c.textOf n ++ " not modelled (0)");
     Scry.Lower.lret v
   | .binary => Scry.Lower.lowerBinary c n
@@ -1854,52 +1854,52 @@ def Scry.Lower.lowerExpr (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Var 
   | .update => Scry.Lower.lowerUpdate c n
   | .paren => match Scry.Lower.exprKids c n with
     | .cons e _ => Scry.Lower.lowerExpr c e
-    | .nil => Scry.Lower.havocAt c n Wil.i32 "empty parenthesized expression"
+    | .nil => Scry.Lower.havocAt c n Scry.Wil.i32 "empty parenthesized expression"
   | .call => Scry.Lower.lowerCall c n
   | .comma => match Scry.Lower.exprKids c n with
-    | .nil => Scry.Lower.havocAt c n Wil.i32 "empty comma expression"
+    | .nil => Scry.Lower.havocAt c n Scry.Wil.i32 "empty comma expression"
     | .cons e rest => do
       v ← Scry.Lower.lowerExpr c e;
       Scry.Lower.lowerCommaTail c rest
-  | .trueE => do v ← Scry.Lower.fresh Wil.i32; Scry.Lower.emitAt c n (Wil.num v 1); Scry.Lower.lret v
-  | .falseE => do v ← Scry.Lower.fresh Wil.i32; Scry.Lower.emitAt c n (Wil.num v 0); Scry.Lower.lret v
-  | .nullE => do v ← Scry.Lower.fresh (Wil.Ty.ptr Wil.Ty.unknown); Scry.Lower.emitAt c n (Wil.cst v .nul); Scry.Lower.lret v
-  | .stringLit => Scry.Lower.havocAt c n (Wil.Ty.ptr Wil.i8) "string literal"
-  | .castE => Scry.Lower.havocAt c n Wil.i32 "cast"
-  | .conditional => Scry.Lower.havocAt c n Wil.i32 "conditional expression ?:"
+  | .trueE => do v ← Scry.Lower.fresh Scry.Wil.i32; Scry.Lower.emitAt c n (Scry.Wil.num v 1); Scry.Lower.lret v
+  | .falseE => do v ← Scry.Lower.fresh Scry.Wil.i32; Scry.Lower.emitAt c n (Scry.Wil.num v 0); Scry.Lower.lret v
+  | .nullE => do v ← Scry.Lower.fresh (Scry.Wil.Ty.ptr Scry.Wil.Ty.unknown); Scry.Lower.emitAt c n (Scry.Wil.cst v .nul); Scry.Lower.lret v
+  | .stringLit => Scry.Lower.havocAt c n (Scry.Wil.Ty.ptr Scry.Wil.i8) "string literal"
+  | .castE => Scry.Lower.havocAt c n Scry.Wil.i32 "cast"
+  | .conditional => Scry.Lower.havocAt c n Scry.Wil.i32 "conditional expression ?:"
   | .field => do
     ap ← Scry.Lower.lowerAddr c n;
     match ap with
     | .some p => do
       t ← Scry.Lower.fresh p.2;
-      Scry.Lower.emitAt c n (Wil.load t p.1);
+      Scry.Lower.emitAt c n (Scry.Wil.load t p.1);
       Scry.Lower.lret t
-    | .none => Scry.Lower.havocAt c n Wil.i32 "struct field access"
+    | .none => Scry.Lower.havocAt c n Scry.Wil.i32 "struct field access"
   | .subscript => do
     ap ← Scry.Lower.lowerAddr c n;
     match ap with
     | .some p => do
       t ← Scry.Lower.fresh p.2;
-      Scry.Lower.emitAt c n (Wil.load t p.1);
+      Scry.Lower.emitAt c n (Scry.Wil.load t p.1);
       Scry.Lower.lret t
-    | .none => Scry.Lower.havocAt c n Wil.i32 "subscript"
+    | .none => Scry.Lower.havocAt c n Scry.Wil.i32 "subscript"
   | .pointer => do
     ap ← Scry.Lower.lowerAddr c n;
     match ap with
-    | .none => Scry.Lower.havocAt c n Wil.i32 "pointer expression"
+    | .none => Scry.Lower.havocAt c n Scry.Wil.i32 "pointer expression"
     | .some p => match String.eq (Scry.Lower.tokenF c n "operator") "&" with
       | .true => Scry.Lower.lret p.1
       | .false => do
         t ← Scry.Lower.fresh p.2;
-        Scry.Lower.emitAt c n (Wil.load t p.1);
+        Scry.Lower.emitAt c n (Scry.Wil.load t p.1);
         Scry.Lower.lret t
-  | .sizeofE => Scry.Lower.havocAt c n Wil.u64 "sizeof"
-  | .initList => Scry.Lower.havocAt c n Wil.i32 "initializer list"
-  | .other => Scry.Lower.havocAt c n Wil.i32 ("expression " ++ c.kindOf n)
+  | .sizeofE => Scry.Lower.havocAt c n Scry.Wil.u64 "sizeof"
+  | .initList => Scry.Lower.havocAt c n Scry.Wil.i32 "initializer list"
+  | .other => Scry.Lower.havocAt c n Scry.Wil.i32 ("expression " ++ c.kindOf n)
 
 /-- The tail of a comma expression: lower and discard all but the last. -/
-def Scry.Lower.lowerCommaTail (c : Scry.Lower.Cst) : List Nat → Scry.Lower.LM Wil.Var
-  | .nil => Scry.Lower.havocAt c 0 Wil.i32 "empty comma expression"
+def Scry.Lower.lowerCommaTail (c : Scry.Lower.Cst) : List Nat → Scry.Lower.LM Scry.Wil.Var
+  | .nil => Scry.Lower.havocAt c 0 Scry.Wil.i32 "empty comma expression"
   | .cons e rest => do
     v ← Scry.Lower.lowerExpr c e;
     match rest with
@@ -1909,7 +1909,7 @@ def Scry.Lower.lowerCommaTail (c : Scry.Lower.Cst) : List Nat → Scry.Lower.LM 
 /-- `+ - * / % & | ^ << >>` and the comparisons. Mixed operand types are refused with a
 warning: Wil's arithmetic takes its width from the left operand and has no explicit
 conversion, so a silent conversion here could be wrong. -/
-def Scry.Lower.lowerBinary (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.lowerBinary (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Scry.Wil.Var := do
   let tok := Scry.Lower.tokenF c n "operator";
   match Scry.Lower.childF c n "left", Scry.Lower.childF c n "right" with
   | .some ln, .some rn => do
@@ -1917,48 +1917,48 @@ def Scry.Lower.lowerBinary (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Va
     b ← Scry.Lower.lowerExpr c rn;
     match Scry.Lower.cmpOpOf tok with
     | .some op => match Scry.Lower.tyEq a.ty b.ty with
-      | .false => Scry.Lower.havocAt c n (Wil.Ty.int 1 .false)
+      | .false => Scry.Lower.havocAt c n (Scry.Wil.Ty.int 1 .false)
           ("comparison of " ++ Scry.Lower.tyShow a.ty ++ " and " ++ Scry.Lower.tyShow b.ty)
       | .true => do
-        r ← Scry.Lower.fresh (Wil.Ty.int 1 .false);
-        Scry.Lower.emitAt c n (Wil.binop r op a b);
+        r ← Scry.Lower.fresh (Scry.Wil.Ty.int 1 .false);
+        Scry.Lower.emitAt c n (Scry.Wil.binop r op a b);
         Scry.Lower.lret r
     | .none => match Scry.Lower.arithOpOf tok with
-      | .none => Scry.Lower.havocAt c n Wil.i32 ("operator " ++ tok)
+      | .none => Scry.Lower.havocAt c n Scry.Wil.i32 ("operator " ++ tok)
       | .some op => match Scry.Lower.tyEq a.ty b.ty with
         | .false => Scry.Lower.havocAt c n a.ty
             ("mixed arithmetic " ++ Scry.Lower.tyShow a.ty ++ " and " ++ Scry.Lower.tyShow b.ty)
         | .true => do
           r ← Scry.Lower.fresh a.ty;
-          Scry.Lower.emitAt c n (Wil.binop r op a b);
+          Scry.Lower.emitAt c n (Scry.Wil.binop r op a b);
           Scry.Lower.lret r
-  | _, _ => Scry.Lower.havocAt c n Wil.i32 ("binary expression " ++ c.textOf n)
+  | _, _ => Scry.Lower.havocAt c n Scry.Wil.i32 ("binary expression " ++ c.textOf n)
 
 /-- Unary `-`, `~`, `!`, `+`. -/
-def Scry.Lower.lowerUnary (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.lowerUnary (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Scry.Wil.Var := do
   let tok := Scry.Lower.tokenF c n "operator";
   match Scry.Lower.childF c n "argument" with
-  | .none => Scry.Lower.havocAt c n Wil.i32 ("unary expression " ++ c.textOf n)
+  | .none => Scry.Lower.havocAt c n Scry.Wil.i32 ("unary expression " ++ c.textOf n)
   | .some an => do
     a ← Scry.Lower.lowerExpr c an;
     match String.eq tok "-" with
-    | .true => do r ← Scry.Lower.fresh a.ty; Scry.Lower.emitAt c n (Wil.unop r .neg a); Scry.Lower.lret r
+    | .true => do r ← Scry.Lower.fresh a.ty; Scry.Lower.emitAt c n (Scry.Wil.unop r .neg a); Scry.Lower.lret r
     | .false => match String.eq tok "~" with
-      | .true => do r ← Scry.Lower.fresh a.ty; Scry.Lower.emitAt c n (Wil.unop r .not a); Scry.Lower.lret r
+      | .true => do r ← Scry.Lower.fresh a.ty; Scry.Lower.emitAt c n (Scry.Wil.unop r .not a); Scry.Lower.lret r
       | .false => match String.eq tok "+" with
-        | .true => do r ← Scry.Lower.fresh a.ty; Scry.Lower.emitAt c n (Wil.copy r a); Scry.Lower.lret r
+        | .true => do r ← Scry.Lower.fresh a.ty; Scry.Lower.emitAt c n (Scry.Wil.copy r a); Scry.Lower.lret r
         | .false => match String.eq tok "!" with
           | .true => do
             z ← Scry.Lower.zeroAt c n a.ty;
-            r ← Scry.Lower.fresh (Wil.Ty.int 1 .false);
-            Scry.Lower.emitAt c n (Wil.binop r .eq a z);
+            r ← Scry.Lower.fresh (Scry.Wil.Ty.int 1 .false);
+            Scry.Lower.emitAt c n (Scry.Wil.binop r .eq a z);
             Scry.Lower.lret r
           | .false => Scry.Lower.havocAt c n a.ty ("unary operator " ++ tok)
 
 /-- Assign to a plain register (a local or a parameter whose address is not taken): a
 copy, or a compound read-op-write. -/
-def Scry.Lower.assignReg (c : Scry.Lower.Cst) (n : Nat) (tok : String) (v : Wil.Var) (rn : Nat) :
-    Scry.Lower.LM Wil.Var := do
+def Scry.Lower.assignReg (c : Scry.Lower.Cst) (n : Nat) (tok : String) (v : Scry.Wil.Var) (rn : Nat) :
+    Scry.Lower.LM Scry.Wil.Var := do
   e ← Scry.Lower.lowerExpr c rn;
   match Scry.Lower.assignOpOf tok with
   | .none => do
@@ -1966,25 +1966,25 @@ def Scry.Lower.assignReg (c : Scry.Lower.Cst) (n : Nat) (tok : String) (v : Wil.
     | .true => Scry.Lower.lret ()
     | .false => Scry.Lower.warnAt c n ("implicit conversion " ++ Scry.Lower.tyShow e.ty
         ++ " to " ++ Scry.Lower.tyShow v.ty);
-    Scry.Lower.emitAt c n (Wil.copy v e);
+    Scry.Lower.emitAt c n (Scry.Wil.copy v e);
     Scry.Lower.lret v
   | .some op => do
     match Scry.Lower.convOk e.ty v.ty with
     | .false => do
       Scry.Lower.warnAt c n ("compound assignment of " ++ Scry.Lower.tyShow e.ty
         ++ " to " ++ Scry.Lower.tyShow v.ty ++ " not modelled");
-      Scry.Lower.emitAt c n (Wil.havoc v);
+      Scry.Lower.emitAt c n (Scry.Wil.havoc v);
       Scry.Lower.lret v
     | .true => do
       r ← Scry.Lower.fresh v.ty;
-      Scry.Lower.emitAt c n (Wil.binop r op v e);
-      Scry.Lower.emitAt c n (Wil.copy v r);
+      Scry.Lower.emitAt c n (Scry.Wil.binop r op v e);
+      Scry.Lower.emitAt c n (Scry.Wil.copy v r);
       Scry.Lower.lret v
 
 /-- Assign to a scalar stack slot (an address-taken local or a global): a store, or a
 load-op-store for a compound assignment. -/
-def Scry.Lower.assignSlot (c : Scry.Lower.Cst) (n : Nat) (tok : String) (v : Wil.Var) (ty : Wil.Ty)
-    (rn : Nat) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.assignSlot (c : Scry.Lower.Cst) (n : Nat) (tok : String) (v : Scry.Wil.Var) (ty : Scry.Wil.Ty)
+    (rn : Nat) : Scry.Lower.LM Scry.Wil.Var := do
   e ← Scry.Lower.lowerExpr c rn;
   match Scry.Lower.assignOpOf tok with
   | .none => do
@@ -1992,19 +1992,19 @@ def Scry.Lower.assignSlot (c : Scry.Lower.Cst) (n : Nat) (tok : String) (v : Wil
     | .true => Scry.Lower.lret ()
     | .false => Scry.Lower.warnAt c n ("implicit conversion " ++ Scry.Lower.tyShow e.ty
         ++ " to " ++ Scry.Lower.tyShow ty);
-    Scry.Lower.emitAt c n (Wil.store v e);
+    Scry.Lower.emitAt c n (Scry.Wil.store v e);
     Scry.Lower.lret e
   | .some op => do
     t ← Scry.Lower.fresh ty;
-    Scry.Lower.emitAt c n (Wil.load t v);
+    Scry.Lower.emitAt c n (Scry.Wil.load t v);
     r ← Scry.Lower.fresh ty;
-    Scry.Lower.emitAt c n (Wil.binop r op t e);
-    Scry.Lower.emitAt c n (Wil.store v r);
+    Scry.Lower.emitAt c n (Scry.Wil.binop r op t e);
+    Scry.Lower.emitAt c n (Scry.Wil.store v r);
     Scry.Lower.lret r
 
 /-- Assign through an lvalue address (`p.x`, `a[i]`, `*p`): a store, or a load-op-store. -/
-def Scry.Lower.assignAddr (c : Scry.Lower.Cst) (n : Nat) (tok : String) (sp : Wil.Var × Wil.Ty)
-    (rn : Nat) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.assignAddr (c : Scry.Lower.Cst) (n : Nat) (tok : String) (sp : Scry.Wil.Var × Scry.Wil.Ty)
+    (rn : Nat) : Scry.Lower.LM Scry.Wil.Var := do
   e ← Scry.Lower.lowerExpr c rn;
   match Scry.Lower.assignOpOf tok with
   | .none => do
@@ -2012,18 +2012,18 @@ def Scry.Lower.assignAddr (c : Scry.Lower.Cst) (n : Nat) (tok : String) (sp : Wi
     | .true => Scry.Lower.lret ()
     | .false => Scry.Lower.warnAt c n ("implicit conversion " ++ Scry.Lower.tyShow e.ty
         ++ " to " ++ Scry.Lower.tyShow sp.2);
-    Scry.Lower.emitAt c n (Wil.store sp.1 e);
+    Scry.Lower.emitAt c n (Scry.Wil.store sp.1 e);
     Scry.Lower.lret e
   | .some op => do
     t ← Scry.Lower.fresh sp.2;
-    Scry.Lower.emitAt c n (Wil.load t sp.1);
+    Scry.Lower.emitAt c n (Scry.Wil.load t sp.1);
     r ← Scry.Lower.fresh sp.2;
-    Scry.Lower.emitAt c n (Wil.binop r op t e);
-    Scry.Lower.emitAt c n (Wil.store sp.1 r);
+    Scry.Lower.emitAt c n (Scry.Wil.binop r op t e);
+    Scry.Lower.emitAt c n (Scry.Wil.store sp.1 r);
     Scry.Lower.lret r
 
 /-- `=`, `+=`, … on any lvalue the lowering models. -/
-def Scry.Lower.lowerAssign (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.lowerAssign (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Scry.Wil.Var := do
   let tok := Scry.Lower.tokenF c n "operator";
   match Scry.Lower.childF c n "left", Scry.Lower.childF c n "right" with
   | .some ln, .some rn => do
@@ -2055,55 +2055,55 @@ def Scry.Lower.lowerAssign (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Va
           e ← Scry.Lower.lowerExpr c rn;
           Scry.Lower.warnAt c n ("assignment to unknown " ++ c.textOf ln ++ " not modelled");
           Scry.Lower.lret e
-  | _, _ => Scry.Lower.havocAt c n Wil.i32 ("assignment " ++ c.textOf n)
+  | _, _ => Scry.Lower.havocAt c n Scry.Wil.i32 ("assignment " ++ c.textOf n)
 
 /-- `++`/`--` on a plain register: `x = x ± 1`; the prefix/postfix difference in the
 *value* is not modelled (both yield the updated variable), which is exact when the value
 is dropped. -/
-def Scry.Lower.updateReg (c : Scry.Lower.Cst) (n : Nat) (tok : String) (v : Wil.Var) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.updateReg (c : Scry.Lower.Cst) (n : Nat) (tok : String) (v : Scry.Wil.Var) : Scry.Lower.LM Scry.Wil.Var := do
   one ← Scry.Lower.fresh v.ty;
-  Scry.Lower.emitAt c n (Wil.num one 1);
+  Scry.Lower.emitAt c n (Scry.Wil.num one 1);
   match String.eq tok "++" with
-  | .true => Scry.Lower.emitAt c n (Wil.binop v .add v one)
-  | .false => Scry.Lower.emitAt c n (Wil.binop v .sub v one);
+  | .true => Scry.Lower.emitAt c n (Scry.Wil.binop v .add v one)
+  | .false => Scry.Lower.emitAt c n (Scry.Wil.binop v .sub v one);
   Scry.Lower.lret v
 
 /-- `++`/`--` on a scalar slot: load, ±1, store. -/
-def Scry.Lower.updateSlot (c : Scry.Lower.Cst) (n : Nat) (tok : String) (v : Wil.Var) (ty : Wil.Ty) :
-    Scry.Lower.LM Wil.Var := do
+def Scry.Lower.updateSlot (c : Scry.Lower.Cst) (n : Nat) (tok : String) (v : Scry.Wil.Var) (ty : Scry.Wil.Ty) :
+    Scry.Lower.LM Scry.Wil.Var := do
   t ← Scry.Lower.fresh ty;
-  Scry.Lower.emitAt c n (Wil.load t v);
+  Scry.Lower.emitAt c n (Scry.Wil.load t v);
   one ← Scry.Lower.fresh ty;
-  Scry.Lower.emitAt c n (Wil.num one 1);
+  Scry.Lower.emitAt c n (Scry.Wil.num one 1);
   r ← Scry.Lower.fresh ty;
   match String.eq tok "++" with
-  | .true => Scry.Lower.emitAt c n (Wil.binop r .add t one)
-  | .false => Scry.Lower.emitAt c n (Wil.binop r .sub t one);
-  Scry.Lower.emitAt c n (Wil.store v r);
+  | .true => Scry.Lower.emitAt c n (Scry.Wil.binop r .add t one)
+  | .false => Scry.Lower.emitAt c n (Scry.Wil.binop r .sub t one);
+  Scry.Lower.emitAt c n (Scry.Wil.store v r);
   Scry.Lower.lret r
 
 /-- `++`/`--` through an lvalue address (`a[i]++`, `(*p)++`). -/
-def Scry.Lower.updateAddr (c : Scry.Lower.Cst) (n : Nat) (tok : String) (an : Nat) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.updateAddr (c : Scry.Lower.Cst) (n : Nat) (tok : String) (an : Nat) : Scry.Lower.LM Scry.Wil.Var := do
   ap ← Scry.Lower.lowerAddr c an;
   match ap with
-  | .none => Scry.Lower.havocAt c n Wil.i32 ("update of " ++ c.kindOf an)
+  | .none => Scry.Lower.havocAt c n Scry.Wil.i32 ("update of " ++ c.kindOf an)
   | .some sp => do
     t ← Scry.Lower.fresh sp.2;
-    Scry.Lower.emitAt c n (Wil.load t sp.1);
+    Scry.Lower.emitAt c n (Scry.Wil.load t sp.1);
     one ← Scry.Lower.fresh sp.2;
-    Scry.Lower.emitAt c n (Wil.num one 1);
+    Scry.Lower.emitAt c n (Scry.Wil.num one 1);
     r ← Scry.Lower.fresh sp.2;
     match String.eq tok "++" with
-    | .true => Scry.Lower.emitAt c n (Wil.binop r .add t one)
-    | .false => Scry.Lower.emitAt c n (Wil.binop r .sub t one);
-    Scry.Lower.emitAt c n (Wil.store sp.1 r);
+    | .true => Scry.Lower.emitAt c n (Scry.Wil.binop r .add t one)
+    | .false => Scry.Lower.emitAt c n (Scry.Wil.binop r .sub t one);
+    Scry.Lower.emitAt c n (Scry.Wil.store sp.1 r);
     Scry.Lower.lret r
 
 /-- `++`/`--` on the lvalue expression `an`. -/
-def Scry.Lower.lowerUpdate (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.lowerUpdate (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Scry.Wil.Var := do
   let tok := Scry.Lower.tokenF c n "operator";
   match Scry.Lower.childF c n "argument" with
-  | .none => Scry.Lower.havocAt c n Wil.i32 ("update expression " ++ c.textOf n)
+  | .none => Scry.Lower.havocAt c n Scry.Wil.i32 ("update expression " ++ c.textOf n)
   | .some an => match Scry.Lower.isK c an "identifier" with
     | .false => Scry.Lower.updateAddr c n tok an
     | .true => do
@@ -2122,10 +2122,10 @@ def Scry.Lower.lowerUpdate (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Va
         | .some b => match b.kind with
           | .slot ty _ => Scry.Lower.updateSlot c n tok b.var ty
           | .reg => Scry.Lower.updateReg c n tok b.var
-        | .none => Scry.Lower.havocAt c n Wil.i32 ("update of unknown " ++ c.textOf an)
+        | .none => Scry.Lower.havocAt c n Scry.Wil.i32 ("update of unknown " ++ c.textOf an)
 
 /-- Is this the type of a function pointer (the callee of an indirect call)? -/
-def Scry.Lower.isFnPtr (t : Wil.Ty) : Bool :=
+def Scry.Lower.isFnPtr (t : Scry.Wil.Ty) : Bool :=
   match t with
   | .ptr inner => match inner with
     | .fn _ _ => .true
@@ -2133,7 +2133,7 @@ def Scry.Lower.isFnPtr (t : Wil.Ty) : Bool :=
   | _ => .false
 
 /-- The return type of a function-pointer type. -/
-def Scry.Lower.fnPtrRet (t : Wil.Ty) : Option Wil.Ty :=
+def Scry.Lower.fnPtrRet (t : Scry.Wil.Ty) : Option Scry.Wil.Ty :=
   match t with
   | .ptr inner => match inner with
     | .fn _ ret => .some ret
@@ -2165,16 +2165,16 @@ def Scry.Lower.sizeCells (c : Scry.Lower.Cst) (s : Scry.Lower.LState) (n : Nat) 
     | .none => 0
   | _ => 0
 
-/-- Emit `Wil.alloc` (a heap object) for `malloc`/`calloc`, with the declared return type
+/-- Emit `Scry.Wil.alloc` (a heap object) for `malloc`/`calloc`, with the declared return type
 when the unit declares the function. -/
 def Scry.Lower.allocCall (c : Scry.Lower.Cst) (n : Nat) (name : String) (sizeN : Nat) (count : Nat) :
-    Scry.Lower.LM Wil.Var := do
+    Scry.Lower.LM Scry.Wil.Var := do
   s ← Scry.Lower.get;
   let retTy := match List.find (fun y => String.eq y.name name) s.syms with
     | .some sym => match sym.ret with
-      | .unknown => Wil.Ty.ptr Wil.Ty.unknown
+      | .unknown => Scry.Wil.Ty.ptr Scry.Wil.Ty.unknown
       | t => t
-    | .none => Wil.Ty.ptr Wil.Ty.unknown;
+    | .none => Scry.Wil.Ty.ptr Scry.Wil.Ty.unknown;
   let one := Scry.Lower.sizeCells c s sizeN;
   let c0 := Nat.mul (match Nat.beq count 0 with
     | .true => 1
@@ -2188,43 +2188,43 @@ def Scry.Lower.allocCall (c : Scry.Lower.Cst) (n : Nat) (name : String) (sizeN :
       | .true => 1
       | .false => c0;
   v ← Scry.Lower.fresh retTy;
-  Scry.Lower.emitAt c n (Wil.alloc v cells);
+  Scry.Lower.emitAt c n (Scry.Wil.alloc v cells);
   Scry.Lower.lret v
 
 /-- A call through a function value (`fp(x)`, `(*fp)(x)`): the callee expression is
 lowered as a value, so a function pointer that was copied, passed or stored is followed;
 points-to resolves the target and an unknown target stays unknown. -/
 def Scry.Lower.indirectCall (c : Scry.Lower.Cst) (n : Nat) (fnNode : Nat) (argNodes : List Nat) :
-    Scry.Lower.LM Wil.Var := do
+    Scry.Lower.LM Scry.Wil.Var := do
   f ← Scry.Lower.lowerExpr c fnNode;
   args ← Scry.Lower.lowerExprs c argNodes;
   let retTy := match Scry.Lower.fnPtrRet f.ty with
     | .some t => match t with
-      | .unknown => Wil.i32
+      | .unknown => Scry.Wil.i32
       | _ => t
-    | .none => Wil.i32;
+    | .none => Scry.Wil.i32;
   r ← Scry.Lower.fresh retTy;
-  Scry.Lower.emitAt c n (Wil.callIndirect (.some r) f args);
+  Scry.Lower.emitAt c n (Scry.Wil.callIndirect (.some r) f args);
   Scry.Lower.lret r
 
 /-- A direct call by name. `malloc`/`calloc` become `alloc` (a heap object) and `free`
-becomes `Wil.free`, so the memory model sees the allocation and its lifetime. A call to a
+becomes `Scry.Wil.free`, so the memory model sees the allocation and its lifetime. A call to a
 function not in the translation unit is still a call (the call graph records it as
 external) but its result is havoc'd: its definition is not available, so
-`Wil.runFunction` on a function that reaches it faults on the missing callee unless the
+`Scry.Wil.runFunction` on a function that reaches it faults on the missing callee unless the
 program supplies it. -/
-def Scry.Lower.lowerCall (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Var := do
+def Scry.Lower.lowerCall (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Scry.Wil.Var := do
   let argList := Scry.Lower.childF c n "arguments";
   let argNodes : List Nat := match argList with
     | .some a => Scry.Lower.exprKids c a
     | .none => .nil;
   match Scry.Lower.childF c n "function" with
-  | .none => Scry.Lower.havocAt c n Wil.i32 "call without a callee"
+  | .none => Scry.Lower.havocAt c n Scry.Wil.i32 "call without a callee"
   | .some fn => match Scry.Lower.calleeName c fn with
     | .none => Scry.Lower.indirectCall c n fn argNodes
     | .some name => do
       s ← Scry.Lower.get;
-      let bound : Option Wil.Ty := match Scry.Lower.lookupBind s name with
+      let bound : Option Scry.Wil.Ty := match Scry.Lower.lookupBind s name with
         | .some b => match b.kind with
           | .reg => .some b.var.ty
           | .slot ty _ => .some ty
@@ -2241,15 +2241,15 @@ The size/count expressions are looked up in the *syntactic* argument list, so a 
 whose argument positions do not match the call is a havoc with a warning, not a silent
 misread. -/
 def Scry.Lower.allocCallByShape (c : Scry.Lower.Cst) (n : Nat) (name : String) (argNodes : List Nat)
-    (shape : Scry.Models.AllocShape) : Scry.Lower.LM Wil.Var :=
+    (shape : Scry.Models.AllocShape) : Scry.Lower.LM Scry.Wil.Var :=
   match shape.sizeArg with
-  | .none => Scry.Lower.havocAt c n (Wil.Ty.ptr Wil.Ty.unknown) (name ++ " without a size model")
-  | .some si => match Wil.listNth argNodes si with
-    | .none => Scry.Lower.havocAt c n (Wil.Ty.ptr Wil.Ty.unknown)
+  | .none => Scry.Lower.havocAt c n (Scry.Wil.Ty.ptr Scry.Wil.Ty.unknown) (name ++ " without a size model")
+  | .some si => match Scry.Wil.listNth argNodes si with
+    | .none => Scry.Lower.havocAt c n (Scry.Wil.Ty.ptr Scry.Wil.Ty.unknown)
         (name ++ " without its size argument")
     | .some sz =>
       let count := match shape.countArg with
-        | .some ci => match Wil.listNth argNodes ci with
+        | .some ci => match Scry.Wil.listNth argNodes ci with
           | .some cn => match Scry.Lower.constInt c cn with
             | .some v => v
             | .none => 1
@@ -2260,21 +2260,21 @@ def Scry.Lower.allocCallByShape (c : Scry.Lower.Cst) (n : Nat) (name : String) (
 /-- The name-based part of `Scry.Lower.lowerCall` (also the path for an external function).
 Allocation and `free` are read from the lowering state's `Scry.Models.ModelPack` (by name and
 arity), so the lowering and the taint model agree on which names allocate and which
-free; every other call keeps its ordinary `Wil.call` and its result is the declared type
+free; every other call keeps its ordinary `Scry.Wil.call` and its result is the declared type
 (or `i32` when undeclared). -/
 def Scry.Lower.directCall (c : Scry.Lower.Cst) (n : Nat) (name : String) (argNodes : List Nat) :
-    Scry.Lower.LM Wil.Var := do
+    Scry.Lower.LM Scry.Wil.Var := do
   s0 ← Scry.Lower.get;
   let arity := List.length argNodes;
   match Scry.Models.ModelPack.allocOfAt s0.models name arity with
   | .some shape => Scry.Lower.allocCallByShape c n name argNodes shape
   | .none => match Scry.Models.ModelPack.freeArgOfAt s0.models name arity with
     | .some ai => do
-      v ← Scry.Lower.zeroAt c n Wil.i32;
-      match Wil.listNth argNodes ai with
+      v ← Scry.Lower.zeroAt c n Scry.Wil.i32;
+      match Scry.Wil.listNth argNodes ai with
       | .some a => do
         p ← Scry.Lower.lowerExpr c a;
-        Scry.Lower.emitAt c n (Wil.free p);
+        Scry.Lower.emitAt c n (Scry.Wil.free p);
         Scry.Lower.lret v
       | .none => do
         Scry.Lower.warnAt c n (name ++ " without its pointer argument");
@@ -2285,8 +2285,8 @@ def Scry.Lower.directCall (c : Scry.Lower.Cst) (n : Nat) (name : String) (argNod
       match List.find (fun y => String.eq y.name name) s.syms with
       | .none => do
         Scry.Lower.warnAt c n ("call to undeclared function " ++ name ++ " (external)");
-        r ← Scry.Lower.fresh Wil.i32;
-        Scry.Lower.emitAt c n (Wil.call (.some r) name args);
+        r ← Scry.Lower.fresh Scry.Wil.i32;
+        Scry.Lower.emitAt c n (Scry.Wil.call (.some r) name args);
         Scry.Lower.lret r
       | .some sym => do
         match Nat.beq (List.length args) sym.arity with
@@ -2297,24 +2297,24 @@ def Scry.Lower.directCall (c : Scry.Lower.Cst) (n : Nat) (name : String) (argNod
           | .true => "static:" ++ name
           | .false => name;
         r ← Scry.Lower.fresh sym.ret;
-        Scry.Lower.emitAt c n (Wil.call (.some r) qname args);
+        Scry.Lower.emitAt c n (Scry.Wil.call (.some r) qname args);
         Scry.Lower.lret r
 
 /-- A comparison of two lowered operands with equal Wil types; a mixed comparison is a
 lowering boundary (the lowering has no implicit conversions). -/
-def Scry.Lower.lowerCmp (c : Scry.Lower.Cst) (n : Nat) (op : Wil.Op) (a b : Wil.Var) : Scry.Lower.LM Wil.Cond :=
+def Scry.Lower.lowerCmp (c : Scry.Lower.Cst) (n : Nat) (op : Scry.Wil.Op) (a b : Scry.Wil.Var) : Scry.Lower.LM Scry.Wil.Cond :=
   match Scry.Lower.tyEq a.ty b.ty with
   | .false => do
     Scry.Lower.warnAt c n ("comparison of " ++ Scry.Lower.tyShow a.ty ++ " and " ++ Scry.Lower.tyShow b.ty);
     Scry.Lower.lret (.const .false)
   | .true => Scry.Lower.lret (.cmp op a b)
 
-/-- A condition: a comparison is a `Wil.Cond` (no register), `&&`/`||` combine
+/-- A condition: a comparison is a `Scry.Wil.Cond` (no register), `&&`/`||` combine
 conditions, and anything else becomes `v != 0`. `&&`/`||` operands are lowered eagerly:
 Wil's `Cond.and`/`or` short-circuit evaluation, but any *side effect* in an operand has
 already been emitted, so a fixture that relies on side-effect order is not modelled
 (there is a warning). -/
-def Scry.Lower.lowerCond (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Cond :=
+def Scry.Lower.lowerCond (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Scry.Wil.Cond :=
   match Scry.Lower.ekindOf (c.kindOf n) with
   | .paren => match Scry.Lower.exprKids c n with
     | .cons e _ => Scry.Lower.lowerCond c e
@@ -2363,7 +2363,7 @@ def Scry.Lower.lowerCond (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Cond
   | _ => Scry.Lower.condValue c n
 
 /-- `&&`/`||` in a condition. -/
-def Scry.Lower.condBinary (c : Scry.Lower.Cst) (n : Nat) (isAnd : Bool) : Scry.Lower.LM Wil.Cond := do
+def Scry.Lower.condBinary (c : Scry.Lower.Cst) (n : Nat) (isAnd : Bool) : Scry.Lower.LM Scry.Wil.Cond := do
   match Scry.Lower.childF c n "left", Scry.Lower.childF c n "right" with
   | .some ln, .some rn => do
     Scry.Lower.warnAt c n ("short-circuit " ++ (match isAnd with | .true => "&&" | .false => "||")
@@ -2376,7 +2376,7 @@ def Scry.Lower.condBinary (c : Scry.Lower.Cst) (n : Nat) (isAnd : Bool) : Scry.L
   | _, _ => Scry.Lower.condValue c n
 
 /-- A non-comparison condition: `v != 0`. -/
-def Scry.Lower.condValue (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Wil.Cond := do
+def Scry.Lower.condValue (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Scry.Wil.Cond := do
   v ← Scry.Lower.lowerExpr c n;
   z ← Scry.Lower.zeroAt c n v.ty;
   Scry.Lower.lret (.cmp .ne v z)
@@ -2387,11 +2387,11 @@ end
 /-- The state a translation unit's lowering starts from. -/
 def Scry.Lower.emptyState : Scry.Lower.LState :=
   Scry.Lower.LState.mk 0 0 0 .nil .true .nil .nil .nil .nil .nil .nil .nil .nil .nil
-    "" Wil.i32 Wil.noSpan .none .none .nil .nil .nil Scry.Models.defaultModels
+    "" Scry.Wil.i32 Scry.Wil.noSpan .none .none .nil .nil .nil Scry.Models.defaultModels
 
 /-- Give each parameter a register and bind its name (an unnamed parameter still gets a
 register, so the arity matches). -/
-def Scry.Lower.setupParams (c : Scry.Lower.Cst) : List (String × Wil.Ty) → Scry.Lower.LM Unit
+def Scry.Lower.setupParams (c : Scry.Lower.Cst) : List (String × Scry.Wil.Ty) → Scry.Lower.LM Unit
   | .nil => Scry.Lower.lret ()
   | .cons p rest => do
     v ← Scry.Lower.freshParam p.2;
@@ -2402,13 +2402,13 @@ def Scry.Lower.setupParams (c : Scry.Lower.Cst) : List (String × Wil.Ty) → Sc
 
 /-- A named block that was never filled is `unreachable` (kept so block ids stay
 index-stable; the CFG validation still sees it). -/
-def Scry.Lower.blockAtDone (done : List (Nat × Wil.Block)) (i : Nat) : Option Wil.Block :=
+def Scry.Lower.blockAtDone (done : List (Nat × Scry.Wil.Block)) (i : Nat) : Option Scry.Wil.Block :=
   match List.find (fun p => Nat.beq p.1 i) done with
   | .some p => .some p.2
   | .none => .none
 
 /-- `n` placeholders, so a block id can be stored at its index. -/
-def Scry.Lower.blockSlots : Nat → Wil.Block → Array Wil.Block
+def Scry.Lower.blockSlots : Nat → Scry.Wil.Block → Array Scry.Wil.Block
   | .zero, _ => Array.empty
   | .succ k, b => Array.push (Scry.Lower.blockSlots k b) b
 
@@ -2416,11 +2416,11 @@ def Scry.Lower.blockSlots : Nat → Wil.Block → Array Wil.Block
 assembling, so a function with `b` blocks costs `O(b)` instead of the `O(b²)` of
 `blockAtDone`'s `List.find` over `done` for every id (the last lowering polynomial,
 see `scry/bench/scale.md`, "What remains"). Ids not in `done` are `unreachable`. -/
-def Scry.Lower.assemble (n : Nat) (done : List (Nat × Wil.Block)) : List Wil.Block :=
-  let placeholder := Wil.Block.mk .nil (.unreachable Wil.noSpan);
+def Scry.Lower.assemble (n : Nat) (done : List (Nat × Scry.Wil.Block)) : List Scry.Wil.Block :=
+  let placeholder := Scry.Wil.Block.mk .nil (.unreachable Scry.Wil.noSpan);
   -- `done` is newest first; `foldr` writes the oldest first, so a duplicated id (not
   -- produced by the lowering) keeps the newest block, as `blockAtDone` did.
-  let slots := List.foldr (fun (p : Nat × Wil.Block) (a : Array Wil.Block) =>
+  let slots := List.foldr (fun (p : Nat × Scry.Wil.Block) (a : Array Scry.Wil.Block) =>
     Array.set a p.1 p.2) (Scry.Lower.blockSlots n placeholder) done;
   List.map (fun i => Array.getD slots i placeholder) (Scry.schemaRange n)
 
@@ -2431,27 +2431,27 @@ def Scry.Lower.implicitReturn (c : Scry.Lower.Cst) (n : Nat) : Scry.Lower.LM Uni
   match String.eq s.fname "main" with
   | .true => do
     v ← Scry.Lower.zeroAt c n s.retTy;
-    Scry.Lower.seal (Wil.withTermOrigin (.ret (.some v) Wil.noSpan) (Scry.Lower.originOf c n))
+    Scry.Lower.seal (Scry.Wil.withTermOrigin (.ret (.some v) Scry.Wil.noSpan) (Scry.Lower.originOf c n))
   | .false => do
     Scry.Lower.warnAt c n "implicit return (undefined in C): ret none";
-    Scry.Lower.seal (Wil.withTermOrigin (.ret .none Wil.noSpan) (Scry.Lower.originOf c n))
+    Scry.Lower.seal (Scry.Wil.withTermOrigin (.ret .none Scry.Wil.noSpan) (Scry.Lower.originOf c n))
 
 /-- Lower one `function_definition`. Parameters are registers `0 … n-1`; every other
 register is a local. -/
-def Scry.Lower.lowerFunc (c : Scry.Lower.Cst) (s0 : Scry.Lower.LState) (n : Nat) : Scry.Lower.LState × Wil.Func :=
+def Scry.Lower.lowerFunc (c : Scry.Lower.Cst) (s0 : Scry.Lower.LState) (n : Nat) : Scry.Lower.LState × Scry.Wil.Func :=
   let retBase := match Scry.Lower.childF c n "type" with
     | .some tn => Scry.Lower.typeOf c s0 tn
-    | .none => Wil.i32;
+    | .none => Scry.Wil.i32;
   let fnDecl := Scry.Lower.childF c n "declarator";
-  let di : String × Wil.Ty × Bool := match fnDecl with
+  let di : String × Scry.Wil.Ty × Bool := match fnDecl with
     | .some d => Scry.Lower.declInfo c s0 d retBase
-    | .none => ("", Wil.Ty.fn 0 retBase, .true);
+    | .none => ("", Scry.Wil.Ty.fn 0 retBase, .true);
   let cname := di.1;
   let isStatic := Scry.Lower.isStaticDecl c n;
   let qname := match isStatic with
     | .true => "static:" ++ cname
     | .false => cname;
-  let params : List (String × Wil.Ty) := match fnDecl with
+  let params : List (String × Scry.Wil.Ty) := match fnDecl with
     | .some d => Scry.Lower.paramsOf c s0 d
     | .none => .nil;
   let bodyN := Scry.Lower.childF c n "body";
@@ -2470,11 +2470,11 @@ def Scry.Lower.lowerFunc (c : Scry.Lower.Cst) (s0 : Scry.Lower.LState) (n : Nat)
   let s5 := match s4.live with
     | .true => (Scry.Lower.runLM (Scry.Lower.implicitReturn c n) s4).1
     | .false => s4;
-  (s5, Wil.Func.mk qname s5.params (List.reverse s5.locals) (Wil.mkBlockId 0)
+  (s5, Scry.Wil.Func.mk qname s5.params (List.reverse s5.locals) (Scry.Wil.mkBlockId 0)
     (Scry.Lower.assemble s5.nextBlock s5.done) (Scry.Lower.originOf c n))
 
 /-- Lower every `function_definition` of the translation unit, in source order. -/
-def Scry.Lower.lowerFuncs (c : Scry.Lower.Cst) : List Nat → Scry.Lower.LState → List Wil.Func → Scry.Lower.LState × List Wil.Func
+def Scry.Lower.lowerFuncs (c : Scry.Lower.Cst) : List Nat → Scry.Lower.LState → List Scry.Wil.Func → Scry.Lower.LState × List Scry.Wil.Func
   | .nil, s, acc => (s, List.reverse acc)
   | .cons i rest, s, acc =>
     match Scry.Lower.isK c i "function_definition" with
@@ -2491,7 +2491,7 @@ structure Scry.Lower.TU where
   /-- The source paths, aligned with `files`. -/
   paths : List String
   /-- Lowered functions, in source order. -/
-  funcs : List Wil.Func
+  funcs : List Scry.Wil.Func
   /-- Warnings, newest first, each with the offending statement's origin. -/
   warnings : List Scry.Lower.Warning
   /-- `(caller name, callee name)` for direct calls with no definition in this unit. -/
@@ -2499,17 +2499,17 @@ structure Scry.Lower.TU where
 
 /-- The index of a function by its (possibly `static:`-qualified) name, `none` when the
 name is not defined here. -/
-def Scry.Lower.funcIndexGo (name : String) : Nat → List Wil.Func → Option Nat
+def Scry.Lower.funcIndexGo (name : String) : Nat → List Scry.Wil.Func → Option Nat
   | _, .nil => .none
   | i, .cons f rest => match String.eq f.name name with
     | .true => .some i
     | .false => Scry.Lower.funcIndexGo name (Nat.succ i) rest
 
-def Scry.Lower.funcIndex (funcs : List Wil.Func) (name : String) : Option Nat :=
+def Scry.Lower.funcIndex (funcs : List Scry.Wil.Func) (name : String) : Option Nat :=
   Scry.Lower.funcIndexGo name 0 funcs
 
 /-- Every direct callee name in a function's blocks. -/
-def Scry.Lower.calleesOf (fn : Wil.Func) : List String :=
+def Scry.Lower.calleesOf (fn : Scry.Wil.Func) : List String :=
   List.filter (fun n => Bool.not (String.eq n "")) (List.concat (List.map (fun b =>
     List.concat (List.map (fun s => match s with
       | .call _ (.direct name) _ _ => .cons name .nil
@@ -2531,7 +2531,7 @@ def Scry.Lower.filterMapOpt {A B : Type} (f : A → Option B) : List A → List 
     | .none => Scry.Lower.filterMapOpt f rest
 
 /-- The calls of `fn` that do not resolve in `funcs`, as `(caller, callee)` pairs. -/
-def Scry.Lower.externalOf (funcs : List Wil.Func) : List (String × String) :=
+def Scry.Lower.externalOf (funcs : List Scry.Wil.Func) : List (String × String) :=
   List.concat (List.map (fun f =>
     List.map (fun callee => (f.name, callee))
       (List.filter (fun callee => match Scry.Lower.funcIndex funcs callee with
@@ -2588,12 +2588,12 @@ def Scry.Lower.zipIdx {A : Type} (l : List A) : Nat → List (Nat × A) :=
   fun _ => Scry.Lower.zipIdxGo 0 l
 
 /-- The CFG edges of a function, `(block index, successor index)` for the facts EDB. The
-definition is `Wil.Func.cfg`; this is its numeric view. -/
-def Scry.Lower.cfgOf (fn : Wil.Func) : List (Nat × Nat) :=
-  List.map (fun e => (e.1.index, e.2.index)) (Wil.Func.cfg fn)
+definition is `Scry.Wil.Func.cfg`; this is its numeric view. -/
+def Scry.Lower.cfgOf (fn : Scry.Wil.Func) : List (Nat × Nat) :=
+  List.map (fun e => (e.1.index, e.2.index)) (Scry.Wil.Func.cfg fn)
 
 /-- Every CFG target is a block of the function. -/
-def Scry.Lower.cfgValid (fn : Wil.Func) : Bool := Wil.Func.cfgValid fn
+def Scry.Lower.cfgValid (fn : Scry.Wil.Func) : Bool := Scry.Wil.Func.cfgValid fn
 
 /-- The blocks reachable from the entry (a worklist over `cfgOf`; `fuel` bounds it). -/
 partial def Scry.Lower.reachGo (edges : List (Nat × Nat)) : Nat → List Nat → List Nat
@@ -2604,7 +2604,7 @@ partial def Scry.Lower.reachGo (edges : List (Nat × Nat)) : Nat → List Nat �
     | .some e => Scry.Lower.reachGo edges fuel (List.append seen (.cons e.2 .nil))
 
 /-- The reachable block indices, entry first. -/
-def Scry.Lower.reachable (fn : Wil.Func) : List Nat :=
+def Scry.Lower.reachable (fn : Scry.Wil.Func) : List Nat :=
   let reach := Scry.Lower.reachGo (Scry.Lower.cfgOf fn) (Nat.succ (List.length fn.blocks))
     (.cons fn.entry.index .nil);
   Scry.Lower.dedupNat reach
@@ -2614,7 +2614,7 @@ def Scry.Lower.reachable (fn : Wil.Func) : List Nat :=
 /-- Resolved direct-call edges `(caller function index, callee function index)`,
 translation-unit scope. Static functions are named `static:<name>` when lowered, so a
 static `f` in another unit is a different node. -/
-def Scry.Lower.callGraphOf (funcs : List Wil.Func) : List (Nat × Nat) :=
+def Scry.Lower.callGraphOf (funcs : List Scry.Wil.Func) : List (Nat × Nat) :=
   List.concat (List.map (fun p =>
     Scry.Lower.filterMapOpt (fun callee => match Scry.Lower.funcIndex funcs callee with
       | .some j => .some (p.1, j)
@@ -2635,15 +2635,15 @@ structure Scry.Lower.Site where
   /-- The statement index within the block (the terminator's is the block length). -/
   pc : Nat
   /-- The statement (`none` at a terminator point). -/
-  stmt : Option Wil.Stmt
+  stmt : Option Scry.Wil.Stmt
   /-- The terminator (`none` at a statement point). -/
-  term : Option Wil.Term
+  term : Option Scry.Wil.Term
   /-- The point's origin. -/
-  origin : Wil.Span
+  origin : Scry.Wil.Span
 
 /-- Block entry sites of a function: `(block index, site)`, `base` is the function's
 first site id. -/
-partial def Scry.Lower.blockSites (base : Nat) : List Wil.Block → List (Nat × Nat) × Nat
+partial def Scry.Lower.blockSites (base : Nat) : List Scry.Wil.Block → List (Nat × Nat) × Nat
   | .nil => (.nil, base)
   | .cons b rest =>
     match Scry.Lower.blockSites (Nat.add base (Nat.succ (List.length b.stmts))) rest with
@@ -2651,34 +2651,34 @@ partial def Scry.Lower.blockSites (base : Nat) : List Wil.Block → List (Nat ×
       (.cons (0, base) (List.map (fun p => (Nat.succ p.1, p.2)) restSites), total)
 
 /-- A function's site count: its statements plus one terminator point per block. -/
-partial def Scry.Lower.funcSites (base : Nat) : List Wil.Block → Nat
+partial def Scry.Lower.funcSites (base : Nat) : List Scry.Wil.Block → Nat
   | .nil => base
   | .cons b rest => Scry.Lower.funcSites (Nat.add base (Nat.succ (List.length b.stmts))) rest
 
 /-- The sites of one function at global base `base`. -/
-partial def Scry.Lower.lowerSitesOfFunc (fid : Nat) (base : Nat) : List Wil.Block → List Scry.Lower.Site
+partial def Scry.Lower.lowerSitesOfFunc (fid : Nat) (base : Nat) : List Scry.Wil.Block → List Scry.Lower.Site
   | .nil => .nil
   | .cons b rest =>
     let here := List.map (fun p =>
-        let st := WordArray.List.getD b.stmts p.1 (.nop Wil.noSpan);
-        Scry.Lower.Site.mk fid (Nat.add base p.1) 0 p.1 (.some st) .none (Wil.stmtOrigin st))
+        let st := WordArray.List.getD b.stmts p.1 (.nop Scry.Wil.noSpan);
+        Scry.Lower.Site.mk fid (Nat.add base p.1) 0 p.1 (.some st) .none (Scry.Wil.stmtOrigin st))
       (Scry.Lower.zipIdx b.stmts 0);
     let termSite := Scry.Lower.Site.mk fid (Nat.add base (List.length b.stmts)) 0
-      (List.length b.stmts) .none (.some b.term) (Wil.termOrigin b.term);
+      (List.length b.stmts) .none (.some b.term) (Scry.Wil.termOrigin b.term);
     List.append (List.append here (.cons termSite .nil))
       (Scry.Lower.lowerSitesOfFunc fid (Nat.add base (Nat.succ (List.length b.stmts))) rest)
 
 /-- Every site of every function, in function then block then statement order. -/
-partial def Scry.Lower.allSitesGo : Nat → Nat → List Wil.Func → List Scry.Lower.Site
+partial def Scry.Lower.allSitesGo : Nat → Nat → List Scry.Wil.Func → List Scry.Lower.Site
   | _, _, .nil => .nil
   | fid, base, .cons f rest =>
     List.append (Scry.Lower.lowerSitesOfFunc fid base f.blocks)
       (Scry.Lower.allSitesGo (Nat.succ fid) (Scry.Lower.funcSites base f.blocks) rest)
 
-def Scry.Lower.allSites (funcs : List Wil.Func) : List Scry.Lower.Site := Scry.Lower.allSitesGo 0 0 funcs
+def Scry.Lower.allSites (funcs : List Scry.Wil.Func) : List Scry.Lower.Site := Scry.Lower.allSitesGo 0 0 funcs
 
 /-- An operator's EDB code. -/
-def Scry.Lower.opCode : Wil.Op → Nat
+def Scry.Lower.opCode : Scry.Wil.Op → Nat
   | .add => 1
   | .sub => 2
   | .mul => 3
@@ -2701,7 +2701,7 @@ def Scry.Lower.opCode : Wil.Op → Nat
 /-- The `(op, a, b)` columns of an assignment: `use` 0, `cst` 19, `load` 20, `gep` 21,
 `alloc` 22, `havoc` 23, `slot` 24, `globalRef` 25, `fnptr` 26, `gepVar` 27 (the scale of a
 `gepVar` and the name of a `globalRef`/`fnptr` are not EDB columns). -/
-def Scry.Lower.rhsCols (e : Wil.Rhs) : Nat × Nat × Nat :=
+def Scry.Lower.rhsCols (e : Scry.Wil.Rhs) : Nat × Nat × Nat :=
   match e with
   | .use v => (0, v.index, 0)
   | .cst _ => (19, 0, 0)
@@ -2717,7 +2717,7 @@ def Scry.Lower.rhsCols (e : Wil.Rhs) : Nat × Nat × Nat :=
   | .havoc _ => (23, 0, 0)
 
 /-- The registers a right-hand side reads. -/
-def Scry.Lower.lowerRhsUses (e : Wil.Rhs) : List Nat :=
+def Scry.Lower.lowerRhsUses (e : Scry.Wil.Rhs) : List Nat :=
   match e with
   | .use v => .cons v.index .nil
   | .cst _ => .nil
@@ -2733,7 +2733,7 @@ def Scry.Lower.lowerRhsUses (e : Wil.Rhs) : List Nat :=
   | .havoc _ => .nil
 
 /-- The registers a condition reads. -/
-def Scry.Lower.lowerCondUses (k : Wil.Cond) : List Nat :=
+def Scry.Lower.lowerCondUses (k : Scry.Wil.Cond) : List Nat :=
   match k with
   | .const _ => .nil
   | .cmp _ a b => .cons a.index (.cons b.index .nil)
@@ -2742,14 +2742,14 @@ def Scry.Lower.lowerCondUses (k : Wil.Cond) : List Nat :=
   | .or a b => List.append (Scry.Lower.lowerCondUses a) (Scry.Lower.lowerCondUses b)
 
 /-- The registers a statement defines. -/
-def Scry.Lower.lowerStmtDefs (s : Wil.Stmt) : List Nat :=
+def Scry.Lower.lowerStmtDefs (s : Scry.Wil.Stmt) : List Nat :=
   match s with
   | .assign x _ _ => .cons x.index .nil
   | .call (.some r) _ _ _ => .cons r.index .nil
   | _ => .nil
 
 /-- The registers a statement uses. -/
-def Scry.Lower.lowerStmtUses (s : Wil.Stmt) : List Nat :=
+def Scry.Lower.lowerStmtUses (s : Scry.Wil.Stmt) : List Nat :=
   match s with
   | .assign _ e _ => Scry.Lower.lowerRhsUses e
   | .assume k _ => Scry.Lower.lowerCondUses k
@@ -2795,7 +2795,7 @@ def Scry.Lower.varRows (s : Nat) (vs : List Nat) : List (List Nat) :=
 /-- The EDB of a program. `assign` carries the right-hand side's op code; `call` resolves
 a direct callee to its function index (`0` when the callee is external); `cfg` joins
 block entry sites. -/
-def Scry.Lower.edbOf (funcs : List Wil.Func) : Scry.Lower.Edb :=
+def Scry.Lower.edbOf (funcs : List Scry.Wil.Func) : Scry.Lower.Edb :=
   let sites : List Scry.Lower.Site := Scry.Lower.allSites funcs;
   let assigns : List (List Nat) := List.concat (List.map (fun s => match s.stmt with
     | .some (.assign x e _) =>

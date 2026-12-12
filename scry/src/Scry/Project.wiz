@@ -60,7 +60,7 @@ and, for `span`, project file indices. `call` rows are `[site, callee + 1]`, whe
 This module is the data `Scry.ProjectTaint` and `scry project --taint` consume:
 `Scry.Project.units` keeps each TU's `Scry.Preprocessed` (so a finding can be mapped back
 to its own original file and line, including a real header), `Scry.Project.program` is
-one `Wil.Program` across TU boundaries for the existing points-to/summary/taint engine,
+one `Scry.Wil.Program` across TU boundaries for the existing points-to/summary/taint engine,
 and `Scry.Project.edb` is the project EDB. The single-file `scry taint` path is unchanged.
 
 The limits are deliberate: no link-time alias model beyond points-to, no global
@@ -433,7 +433,7 @@ structure Scry.Project where
   files : List String
   /-- Every function, unit after unit, source order within a unit. `static` functions are
   qualified `static:<tu>:<name>` so two units' helpers never collide. -/
-  funcs : List Wil.Func
+  funcs : List Scry.Wil.Func
   /-- The translation-unit index of each function. -/
   funcTu : List Nat
   /-- The link-time symbol table, in project order. -/
@@ -472,7 +472,7 @@ def Scry.qualifyName (tu : Nat) (n : String) : String :=
   | .false => n
 
 /-- Rewrite function-valued names in a right-hand side. -/
-def Scry.renameRhs (rename : String → String) : Wil.Rhs → Wil.Rhs
+def Scry.renameRhs (rename : String → String) : Scry.Wil.Rhs → Scry.Wil.Rhs
   | .use v => .use v
   | .cst v => .cst v
   | .bin op a b => .bin op a b
@@ -488,7 +488,7 @@ def Scry.renameRhs (rename : String → String) : Wil.Rhs → Wil.Rhs
 
 /-- Rewrite the direct-call target of a statement (a `fnptr` address is rewritten too, so
 points-to resolves a static function pointer inside its own unit). -/
-def Scry.renameStmt (rename : String → String) : Wil.Stmt → Wil.Stmt
+def Scry.renameStmt (rename : String → String) : Scry.Wil.Stmt → Scry.Wil.Stmt
   | .assign x e o => .assign x (Scry.renameRhs rename e) o
   | .assume c o => .assume c o
   | .store p v o => .store p v o
@@ -498,13 +498,13 @@ def Scry.renameStmt (rename : String → String) : Wil.Stmt → Wil.Stmt
   | .nop o => .nop o
 
 /-- Rewrite a block's statements. -/
-def Scry.renameBlock (rename : String → String) (b : Wil.Block) : Wil.Block :=
-  Wil.Block.mk (List.map (Scry.renameStmt rename) b.stmts) b.term
+def Scry.renameBlock (rename : String → String) (b : Scry.Wil.Block) : Scry.Wil.Block :=
+  Scry.Wil.Block.mk (List.map (Scry.renameStmt rename) b.stmts) b.term
 
 /-- Rewrite a function's own name and every direct call/fnptr name it contains. -/
-def Scry.renameFunc (tu : Nat) (f : Wil.Func) : Wil.Func :=
+def Scry.renameFunc (tu : Nat) (f : Scry.Wil.Func) : Scry.Wil.Func :=
   let rename := Scry.qualifyName tu;
-  Wil.Func.mk (rename f.name) f.params f.locals f.entry
+  Scry.Wil.Func.mk (rename f.name) f.params f.locals f.entry
     (List.map (Scry.renameBlock rename) f.blocks) f.origin
 
 /-- Rename a warning's function name to its qualified name. -/
@@ -527,7 +527,7 @@ partial def Scry.qualifyUnitsGo (units : List Scry.ProjectUnit) (i : Nat) :
 
 /-- Flatten the units' functions and the parallel TU-index list. -/
 partial def Scry.flattenGo (units : List Scry.ProjectUnit) (uIdx : Nat)
-    (accRev : List Wil.Func) (tuRev : List Nat) : List Wil.Func × List Nat :=
+    (accRev : List Scry.Wil.Func) (tuRev : List Nat) : List Scry.Wil.Func × List Nat :=
   match units with
   | .nil => (List.reverse accRev, List.reverse tuRev)
   | .cons u rest =>
@@ -536,15 +536,15 @@ partial def Scry.flattenGo (units : List Scry.ProjectUnit) (uIdx : Nat)
     Scry.flattenGo rest (Nat.succ uIdx) (List.append fsRev accRev) tuRev2
 
 /-- The index of the first function satisfying `pred`, if any. -/
-partial def Scry.findFuncGo (pred : Nat → Wil.Func → Bool) (i : Nat) :
-    List Wil.Func → Option Nat
+partial def Scry.findFuncGo (pred : Nat → Scry.Wil.Func → Bool) (i : Nat) :
+    List Scry.Wil.Func → Option Nat
   | .nil => .none
   | .cons f rest => match pred i f with
     | .true => .some i
     | .false => Scry.findFuncGo pred (Nat.succ i) rest
 
 /-- The project function a direct call resolves to, under the policy above. -/
-def Scry.resolveCallee (funcs : List Wil.Func) (funcTu : List Nat)
+def Scry.resolveCallee (funcs : List Scry.Wil.Func) (funcTu : List Nat)
     (caller : Nat) (name : String) : Option Nat :=
   match String.startsWith name "static:" with
   | .true =>
@@ -560,7 +560,7 @@ structure Scry.CallSet where
   unresolved : List (Nat × String)
 
 /-- Resolve one function's direct callees. -/
-partial def Scry.resolveNames (funcs : List Wil.Func) (funcTu : List Nat)
+partial def Scry.resolveNames (funcs : List Scry.Wil.Func) (funcTu : List Nat)
     (caller : Nat) (names : List String) (acc : Scry.CallSet) : Scry.CallSet :=
   match names with
   | .nil => acc
@@ -572,15 +572,15 @@ partial def Scry.resolveNames (funcs : List Wil.Func) (funcTu : List Nat)
         (Scry.CallSet.mk acc.edges (List.cons (caller, name) acc.unresolved))
 
 /-- Resolve every function's direct callees. -/
-partial def Scry.resolveAllGo (all : List Wil.Func) (funcTu : List Nat)
-    (i : Nat) (acc : Scry.CallSet) : List Wil.Func → Scry.CallSet
+partial def Scry.resolveAllGo (all : List Scry.Wil.Func) (funcTu : List Nat)
+    (i : Nat) (acc : Scry.CallSet) : List Scry.Wil.Func → Scry.CallSet
   | .nil => acc
   | .cons f rest =>
     let acc2 := Scry.resolveNames all funcTu i (Scry.Lower.dedup (Scry.Lower.calleesOf f)) acc;
     Scry.resolveAllGo all funcTu (Nat.succ i) acc2 rest
 
 /-- The global indices of the functions named `name`. -/
-partial def Scry.idsNamed (name : String) (i : Nat) : List Wil.Func → List Nat
+partial def Scry.idsNamed (name : String) (i : Nat) : List Scry.Wil.Func → List Nat
   | .nil => .nil
   | .cons f rest => match String.eq f.name name with
     | .true => List.cons i (Scry.idsNamed name (Nat.succ i) rest)
@@ -597,7 +597,7 @@ def Scry.hasDupName (name : String) : List (String × List Nat) → Bool
     | .false => Scry.hasDupName name rest
 
 /-- Find non-static names defined more than once. -/
-partial def Scry.dupScan (all : List Wil.Func) (i : Nat)
+partial def Scry.dupScan (all : List Scry.Wil.Func) (i : Nat)
     (acc : List (String × List Nat)) : List (String × List Nat) :=
   match all with
   | .nil => List.reverse acc
@@ -644,7 +644,7 @@ def Scry.remapSpan (siteBase : Nat) (map : List Nat) (row : List Nat) : List Nat
   | _ => row
 
 /-- The project call rows of one unit: `[global site, callee + 1]`, `0` for unresolved. -/
-partial def Scry.callRowsGo (funcs : List Wil.Func) (funcTu : List Nat)
+partial def Scry.callRowsGo (funcs : List Scry.Wil.Func) (funcTu : List Nat)
     (funcBase : Nat) (siteBase : Nat) : List Scry.Lower.Site → List (List Nat)
   | .nil => .nil
   | .cons s rest => match s.stmt with
@@ -658,7 +658,7 @@ partial def Scry.callRowsGo (funcs : List Wil.Func) (funcTu : List Nat)
 
 /-- Merge the units' EDBs with global site ids and project file indices, recomputing
 the `call` relation at project scope. -/
-partial def Scry.projectEdbGo (funcs : List Wil.Func) (funcTu : List Nat)
+partial def Scry.projectEdbGo (funcs : List Scry.Wil.Func) (funcTu : List Nat)
     (maps : List (List Nat)) (units : List Scry.ProjectUnit) (uIdx : Nat)
     (funcBase : Nat) (siteBase : Nat) (acc : Scry.EdbParts) : Scry.EdbParts :=
   match units with
@@ -693,24 +693,24 @@ def Scry.sourceName (q : String) : String :=
     | _ => String.drop 7 q
 
 /-- One function's symbol row. -/
-def Scry.symbolOf (funcTu : List Nat) (i : Nat) (f : Wil.Func) : Scry.Symbol :=
+def Scry.symbolOf (funcTu : List Nat) (i : Nat) (f : Scry.Wil.Func) : Scry.Symbol :=
   let tu := WordArray.List.getD funcTu i 0;
   let st := String.startsWith f.name "static:";
   Scry.Symbol.mk (Scry.sourceName f.name) f.name tu i st
 
 /-- The symbol table, in project order (duplicates included, so `dups` can name them). -/
 partial def Scry.symbolsGo (funcTu : List Nat) (i : Nat) (acc : List Scry.Symbol) :
-    List Wil.Func → List Scry.Symbol
+    List Scry.Wil.Func → List Scry.Symbol
   | .nil => List.reverse acc
   | .cons f rest => Scry.symbolsGo funcTu (Nat.succ i)
       (List.cons (Scry.symbolOf funcTu i f) acc) rest
 
-def Scry.symbolsOf (funcs : List Wil.Func) (funcTu : List Nat) : List Scry.Symbol :=
+def Scry.symbolsOf (funcs : List Scry.Wil.Func) (funcTu : List Nat) : List Scry.Symbol :=
   Scry.symbolsGo funcTu 0 .nil funcs
 
 /-- The analysed function indices: every `static` function and the first definition of
 each non-static symbol. A duplicate is reported, not silently merged into the first. -/
-partial def Scry.analyzedGo (funcs : List Wil.Func) (i : Nat) (seen : List String)
+partial def Scry.analyzedGo (funcs : List Scry.Wil.Func) (i : Nat) (seen : List String)
     (acc : List Nat) : List Nat :=
   match funcs with
   | .nil => List.reverse acc
@@ -773,12 +773,12 @@ def Scry.Project.funcUnit (p : Scry.Project) (i : Nat) : Option Scry.ProjectUnit
   Scry.nthOpt p.units (WordArray.List.getD p.funcTu i 0)
 
 /-- The functions the project analysis sees (first definitions plus every static). -/
-def Scry.Project.analyzedFuncs (p : Scry.Project) : List Wil.Func :=
+def Scry.Project.analyzedFuncs (p : Scry.Project) : List Scry.Wil.Func :=
   Scry.Lower.filterMapOpt (fun i => Scry.nthOpt p.funcs i) p.analyzed
 
 /-- The whole-project Wil program. Static names are already unit-qualified, so a callee
 name is unique across translation units. -/
-def Scry.Project.program (p : Scry.Project) : Wil.Program := Wil.program p.analyzedFuncs
+def Scry.Project.program (p : Scry.Project) : Scry.Wil.Program := Scry.Wil.program p.analyzedFuncs
 
 /-- `path` relative to `root` (for a SARIF artifact URI); leaves an outside/absolute path
 alone. -/
@@ -809,7 +809,7 @@ def Scry.Project.funcIndex (p : Scry.Project) (name : String) : Option Nat :=
 
 /-- Every global index whose function is named `name` (source or qualified; duplicates
 included). -/
-partial def Scry.funcIndicesGo (name : String) (i : Nat) : List Wil.Func → List Nat
+partial def Scry.funcIndicesGo (name : String) (i : Nat) : List Scry.Wil.Func → List Nat
   | .nil => .nil
   | .cons f rest => match Bool.or (String.eq f.name name)
       (String.eq (Scry.sourceName f.name) name) with
@@ -858,7 +858,7 @@ def Scry.Project.renderFuncs (p : Scry.Project) (name : String) : String :=
   match ids with
   | .nil => String.append "no function named " (String.append name "\n")
   | _ => String.join (List.map (fun i =>
-      let f := WordArray.List.getD p.funcs i (Wil.Func.mk "" .nil .nil (Wil.mkBlockId 0) .nil Wil.noSpan);
+      let f := WordArray.List.getD p.funcs i (Scry.Wil.Func.mk "" .nil .nil (Scry.Wil.mkBlockId 0) .nil Scry.Wil.noSpan);
       String.append "function\t" (String.append (Nat.repr i) (String.append "\t"
         (String.append f.name (String.append "\t"
           (String.append (Nat.repr (WordArray.List.getD p.funcTu i 0)) "\n")))))) ids)

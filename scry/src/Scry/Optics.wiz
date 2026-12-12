@@ -257,11 +257,11 @@ def Scry.Traversal.list_overList {A : Type} : Scry.Traversal.OverList (@Scry.Tra
 
 -- ## Wil: statements, terms and origins
 
-/-- A statement's origin, with a pure rewrite. Each constructor of `Wil.Stmt` stores the
+/-- A statement's origin, with a pure rewrite. Each constructor of `Scry.Wil.Stmt` stores the
 origin last, so every law is by cases and `rfl`. -/
-def Scry.Wil.stmtOriginL : Scry.Lens Wil.Stmt Wil.Span :=
-  Scry.Lens.mk Wil.stmtOrigin
-    (fun f s => Wil.withOrigin s (f (Wil.stmtOrigin s)))
+def Scry.Wil.stmtOriginL : Scry.Lens Scry.Wil.Stmt Scry.Wil.Span :=
+  Scry.Lens.mk Scry.Wil.stmtOrigin
+    (fun f s => Scry.Wil.withOrigin s (f (Scry.Wil.stmtOrigin s)))
 
 /-- `stmtOriginL` satisfies GetOver. -/
 def Scry.Wil.stmtOriginL_getOver : Scry.Lens.GetOver Scry.Wil.stmtOriginL :=
@@ -294,9 +294,9 @@ def Scry.Wil.stmtOriginL_overOver : Scry.Lens.OverOver Scry.Wil.stmtOriginL :=
     | .nop o => rfl
 
 /-- A terminator's origin, with a pure rewrite. -/
-def Scry.Wil.termOriginL : Scry.Lens Wil.Term Wil.Span :=
-  Scry.Lens.mk Wil.termOrigin
-    (fun f t => Wil.withTermOrigin t (f (Wil.termOrigin t)))
+def Scry.Wil.termOriginL : Scry.Lens Scry.Wil.Term Scry.Wil.Span :=
+  Scry.Lens.mk Scry.Wil.termOrigin
+    (fun f t => Scry.Wil.withTermOrigin t (f (Scry.Wil.termOrigin t)))
 
 /-- `termOriginL` satisfies GetOver. -/
 def Scry.Wil.termOriginL_getOver : Scry.Lens.GetOver Scry.Wil.termOriginL :=
@@ -323,7 +323,7 @@ def Scry.Wil.termOriginL_overOver : Scry.Lens.OverOver Scry.Wil.termOriginL :=
     | .unreachable o => rfl
 
 /-- A function's definition origin, with a pure rewrite. -/
-def Scry.Wil.funcOriginL : Scry.Lens Wil.Func Wil.Span :=
+def Scry.Wil.funcOriginL : Scry.Lens Scry.Wil.Func Scry.Wil.Span :=
   Scry.Lens.mk (fun fn => fn.origin)
     (fun f fn => { fn with origin := f fn.origin })
 
@@ -338,7 +338,7 @@ def Scry.Wil.funcOriginL_overOver : Scry.Lens.OverOver Scry.Wil.funcOriginL :=
   fun f g fn => rfl
 
 /-- Every statement of a block, in order. -/
-def Scry.Wil.blockStmtsT : Scry.Traversal Wil.Block Wil.Stmt :=
+def Scry.Wil.blockStmtsT : Scry.Traversal Scry.Wil.Block Scry.Wil.Stmt :=
   Scry.Traversal.mk (fun b => b.stmts)
     (fun f b => { b with stmts := List.map f b.stmts })
 
@@ -350,7 +350,7 @@ def Scry.Wil.blockStmtsT_overList : Scry.Traversal.OverList Scry.Wil.blockStmtsT
   fun f b => rfl
 
 /-- Every block of a function, in order. -/
-def Scry.Wil.funcBlocksT : Scry.Traversal Wil.Func Wil.Block :=
+def Scry.Wil.funcBlocksT : Scry.Traversal Scry.Wil.Func Scry.Wil.Block :=
   Scry.Traversal.mk (fun fn => fn.blocks)
     (fun f fn => { fn with blocks := List.map f fn.blocks })
 
@@ -359,36 +359,36 @@ def Scry.Wil.funcBlocksT_overList : Scry.Traversal.OverList Scry.Wil.funcBlocksT
   fun f fn => rfl
 
 /-- Every statement of a function (blocks in order). -/
-def Scry.Wil.funcStmtsT : Scry.Traversal Wil.Func Wil.Stmt :=
+def Scry.Wil.funcStmtsT : Scry.Traversal Scry.Wil.Func Scry.Wil.Stmt :=
   Scry.Traversal.comp Scry.Wil.funcBlocksT Scry.Wil.blockStmtsT
 
 /-- Every terminator of a function (one per block). -/
-def Scry.Wil.funcTermsT : Scry.Traversal Wil.Func Wil.Term :=
+def Scry.Wil.funcTermsT : Scry.Traversal Scry.Wil.Func Scry.Wil.Term :=
   Scry.Traversal.mk
     (fun fn => List.map (fun b => b.term) fn.blocks)
     (fun f fn => { fn with blocks := List.map (fun b => { b with term := f b.term }) fn.blocks })
 
 /-- Every statement origin of a function, as a traversal of spans. -/
-def Scry.Wil.funcStmtOriginsT : Scry.Traversal Wil.Func Wil.Span :=
+def Scry.Wil.funcStmtOriginsT : Scry.Traversal Scry.Wil.Func Scry.Wil.Span :=
   Scry.Traversal.comp Scry.Wil.funcStmtsT
     (Scry.Lens.toTraversal Scry.Wil.stmtOriginL)
 
 -- ## Scry.Analysis: uses, definitions and dependencies
 
 /-- A statement's reads, as a read-only fold. -/
-def Scry.Analysis.stmtUsesF : Scry.Fold Wil.Stmt Nat :=
+def Scry.Analysis.stmtUsesF : Scry.Fold Scry.Wil.Stmt Nat :=
   Scry.Fold.mk Scry.stmtUses
 
 /-- A statement's writes, as a read-only fold. -/
-def Scry.Analysis.stmtDefsF : Scry.Fold Wil.Stmt Nat :=
+def Scry.Analysis.stmtDefsF : Scry.Fold Scry.Wil.Stmt Nat :=
   Scry.Fold.mk Scry.stmtDefs
 
 /-- A terminator's reads, as a read-only fold. -/
-def Scry.Analysis.termUsesF : Scry.Fold Wil.Term Nat :=
+def Scry.Analysis.termUsesF : Scry.Fold Scry.Wil.Term Nat :=
   Scry.Fold.mk Scry.termUses
 
 /-- A right-hand side's reads, as a read-only fold. -/
-def Scry.Analysis.rhsUsesF : Scry.Fold Wil.Rhs Nat :=
+def Scry.Analysis.rhsUsesF : Scry.Fold Scry.Wil.Rhs Nat :=
   Scry.Fold.mk Scry.rhsUses
 
 /-- Every use in a function's points, as a read-only fold. -/
@@ -478,9 +478,9 @@ def Scry.Optics.fnDeps (info : Scry.FnInfo) : List Scry.DataDep :=
 /-- Shift every statement origin of a function by `d` bytes, leaving the program
 semantics unchanged. This is the rewrite shape optics are good at: a path to a small
 part, a local pure update. -/
-def Scry.Optics.shiftStmtOrigins (d : Nat) (fn : Wil.Func) : Wil.Func :=
+def Scry.Optics.shiftStmtOrigins (d : Nat) (fn : Scry.Wil.Func) : Scry.Wil.Func :=
   Scry.Traversal.over Scry.Wil.funcStmtOriginsT
-    (fun sp => Wil.Span.mk sp.file (Nat.add sp.start d) (Nat.add sp.stop d) sp.node
+    (fun sp => Scry.Wil.Span.mk sp.file (Nat.add sp.start d) (Nat.add sp.stop d) sp.node
       sp.line sp.col) fn
 
 

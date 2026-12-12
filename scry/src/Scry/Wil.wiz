@@ -13,21 +13,21 @@ layers (CFG, dominators, CDG, def-use) of S2/S4.
 This module has **no parser and no C lowering**. It fixes the grammar of Wil and gives it
 a concrete, fuel-bounded semantics over a block memory:
 
-* `Wil.Ty` — the types (integers of a width and signedness, pointers, function types,
+* `Scry.Wil.Ty` — the types (integers of a width and signedness, pointers, function types,
   records, `dyn` and `unknown`);
-* `Wil.Val` — concrete values (an integer bit pattern, a pointer into a block, null,
+* `Scry.Wil.Val` — concrete values (an integer bit pattern, a pointer into a block, null,
   undefined);
-* `Wil.Rhs` and `Wil.Stmt` — three-address right-hand sides and statements, and the
-  terminators (`Wil.Term`) of a basic block;
-* `Wil.Block`, `Wil.Func`, `Wil.Program` — basic blocks, functions (an entry block and a
+* `Scry.Wil.Rhs` and `Scry.Wil.Stmt` — three-address right-hand sides and statements, and the
+  terminators (`Scry.Wil.Term`) of a basic block;
+* `Scry.Wil.Block`, `Scry.Wil.Func`, `Scry.Wil.Program` — basic blocks, functions (an entry block and a
   list of blocks) and a program (a list of functions);
-* `Wil.step`, `Wil.Step`, `Wil.run` — the small-step concrete semantics and its
+* `Scry.Wil.step`, `Scry.Wil.Step`, `Scry.Wil.run` — the small-step concrete semantics and its
   fuel-bounded driver. Memory is CompCert style (blocks × offsets), so `lib/Hoare.wiz`'s
   heap predicates can be given to a function's Wil form later.
 
-Every statement and terminator carries an *origin* (`Wil.Span`: file, byte range and CST
+Every statement and terminator carries an *origin* (`Scry.Wil.Span`: file, byte range and CST
 node), so findings point at source and CST queries can join Wil facts. The builder
-stamps `Wil.noSpan`; S2's C lowering (`scry/src/Scry/Lower.wiz`) stamps the exact node.
+stamps `Scry.Wil.noSpan`; S2's C lowering (`scry/src/Scry/Lower.wiz`) stamps the exact node.
 
 ## What is deliberately not here yet
 
@@ -45,21 +45,21 @@ stamps `Wil.noSpan`; S2's C lowering (`scry/src/Scry/Lower.wiz`) stamps the exac
 -- An entity kind. Block, function and statement ids are *indexed* by it, so an id of
 -- one kind cannot be passed where another is expected (the index is phantom: erased at
 -- run time, like `UIntN`'s width).
-inductive Wil.Entity where
+inductive Scry.Wil.Entity where
   | block
   | func
   | stmt
 
-structure Wil.Id (e : Wil.Entity) where
+structure Scry.Wil.Id (e : Scry.Wil.Entity) where
   index : Nat
 
-def Wil.BlockId : Type := Wil.Id .block
-def Wil.FuncId : Type := Wil.Id .func
-def Wil.StmtId : Type := Wil.Id .stmt
+def Scry.Wil.BlockId : Type := Scry.Wil.Id .block
+def Scry.Wil.FuncId : Type := Scry.Wil.Id .func
+def Scry.Wil.StmtId : Type := Scry.Wil.Id .stmt
 
-def Wil.mkBlockId (n : Nat) : Wil.BlockId := Wil.Id.mk n
-def Wil.mkFuncId (n : Nat) : Wil.FuncId := Wil.Id.mk n
-def Wil.mkStmtId (n : Nat) : Wil.StmtId := Wil.Id.mk n
+def Scry.Wil.mkBlockId (n : Nat) : Scry.Wil.BlockId := Scry.Wil.Id.mk n
+def Scry.Wil.mkFuncId (n : Nat) : Scry.Wil.FuncId := Scry.Wil.Id.mk n
+def Scry.Wil.mkStmtId (n : Nat) : Scry.Wil.StmtId := Scry.Wil.Id.mk n
 
 -- ## Origins
 
@@ -73,7 +73,7 @@ through `cc -E`: the preprocessor's line markers (parsed by `scry/src/Scry/Prepr
 map a preprocessed offset back to its file, line and column, so a macro expansion still
 reports the call site. Every statement and terminator carries one, so a finding names
 source (S4's SARIF) and Wil facts join back to CST facts. -/
-structure Wil.Span where
+structure Scry.Wil.Span where
   /-- The source file's index in the translation unit. -/
   file : Nat
   /-- The first byte of the range (inclusive). -/
@@ -88,78 +88,78 @@ structure Wil.Span where
   col : Nat
 
 /-- No origin: what a hand-built (builder or test) statement carries. -/
-def Wil.noSpan : Wil.Span := Wil.Span.mk 0 0 0 0 0 0
+def Scry.Wil.noSpan : Scry.Wil.Span := Scry.Wil.Span.mk 0 0 0 0 0 0
 
 /-- A synthetic origin in file `f` spanning `[start, stop)` (line and column unknown). -/
-def Wil.spanAt (f start stop : Nat) : Wil.Span := Wil.Span.mk f start stop 0 0 0
+def Scry.Wil.spanAt (f start stop : Nat) : Scry.Wil.Span := Scry.Wil.Span.mk f start stop 0 0 0
 
 -- ## Types and values
 
-inductive Wil.Ty where
+inductive Scry.Wil.Ty where
   /-- an integer of `w` bits; `signed` selects two's complement interpretation -/
   | int (w : Nat) (signed : Bool)
-  | ptr (pointee : Wil.Ty)
-  | fn (arity : Nat) (ret : Wil.Ty)
+  | ptr (pointee : Scry.Wil.Ty)
+  | fn (arity : Nat) (ret : Scry.Wil.Ty)
   | record (id : Nat)
   | dyn
   | unknown
 
-def Wil.i8 : Wil.Ty := .int 8 .true
-def Wil.u8 : Wil.Ty := .int 8 .false
-def Wil.i16 : Wil.Ty := .int 16 .true
-def Wil.u16 : Wil.Ty := .int 16 .false
-def Wil.i32 : Wil.Ty := .int 32 .true
-def Wil.u32 : Wil.Ty := .int 32 .false
-def Wil.i64 : Wil.Ty := .int 64 .true
-def Wil.u64 : Wil.Ty := .int 64 .false
+def Scry.Wil.i8 : Scry.Wil.Ty := .int 8 .true
+def Scry.Wil.u8 : Scry.Wil.Ty := .int 8 .false
+def Scry.Wil.i16 : Scry.Wil.Ty := .int 16 .true
+def Scry.Wil.u16 : Scry.Wil.Ty := .int 16 .false
+def Scry.Wil.i32 : Scry.Wil.Ty := .int 32 .true
+def Scry.Wil.u32 : Scry.Wil.Ty := .int 32 .false
+def Scry.Wil.i64 : Scry.Wil.Ty := .int 64 .true
+def Scry.Wil.u64 : Scry.Wil.Ty := .int 64 .false
 
 -- A variable: an index into the frame's register file, and its declared type. The type
 -- is what `assign` normalises an integer to, and what a load/store transfers; the
 -- register file itself is untyped, so the semantics stays total.
-structure Wil.Var where
+structure Scry.Wil.Var where
   index : Nat
-  ty : Wil.Ty
+  ty : Scry.Wil.Ty
 
-def Wil.var (index : Nat) (ty : Wil.Ty) : Wil.Var := Wil.Var.mk index ty
+def Scry.Wil.var (index : Nat) (ty : Scry.Wil.Ty) : Scry.Wil.Var := Scry.Wil.Var.mk index ty
 
 /-- A concrete value. An integer carries its width and signedness, so `add` knows where
-to wrap; a pointer is a (block, offset) pair in `Wil.Mem`; `undef` is what a register
+to wrap; a pointer is a (block, offset) pair in `Scry.Wil.Mem`; `undef` is what a register
 holds before it is assigned (reading it is not an error: it is an unknown value). -/
-inductive Wil.Val where
+inductive Scry.Wil.Val where
   | int (w : Nat) (signed : Bool) (bits : Nat)
   | ptr (block : Nat) (offset : Nat)
   | nul
   | undef
 
-def Wil.Val.ofNat (w : Nat) (signed : Bool) (n : Nat) : Wil.Val :=
+def Scry.Wil.Val.ofNat (w : Nat) (signed : Bool) (n : Nat) : Scry.Wil.Val :=
   .int w signed (Nat.mod n (Nat.pow 2 w))
 
-def Wil.Val.ofNeg (w : Nat) (signed : Bool) (n : Nat) : Wil.Val :=
+def Scry.Wil.Val.ofNeg (w : Nat) (signed : Bool) (n : Nat) : Scry.Wil.Val :=
   .int w signed (Nat.mod (Nat.sub (Nat.pow 2 w) (Nat.mod n (Nat.pow 2 w))) (Nat.pow 2 w))
 
-def Wil.Val.zero (w : Nat) (signed : Bool) : Wil.Val := .int w signed 0
+def Scry.Wil.Val.zero (w : Nat) (signed : Bool) : Scry.Wil.Val := .int w signed 0
 
-def Wil.Val.width : Wil.Val → Nat
+def Scry.Wil.Val.width : Scry.Wil.Val → Nat
   | .int w _ _ => w
   | _ => 0
 
-def Wil.Val.signed : Wil.Val → Bool
+def Scry.Wil.Val.signed : Scry.Wil.Val → Bool
   | .int _ s _ => s
   | _ => .false
 
 /-- The raw bit pattern of an integer, at width `w` (0 for non-integers). -/
-def Wil.Val.bitsAt (w : Nat) (v : Wil.Val) : Nat :=
+def Scry.Wil.Val.bitsAt (w : Nat) (v : Scry.Wil.Val) : Nat :=
   match v with
   | .int _ _ b => Nat.mod b (Nat.pow 2 w)
   | _ => 0
 
-def Wil.Val.isNeg (v : Wil.Val) : Bool :=
+def Scry.Wil.Val.isNeg (v : Scry.Wil.Val) : Bool :=
   match v with
   | .int w s b => Bool.and s (Nat.testBit b (Nat.sub w 1))
   | _ => .false
 
 /-- The magnitude of a signed value (for division and printing). -/
-def Wil.Val.mag (v : Wil.Val) : Nat :=
+def Scry.Wil.Val.mag (v : Scry.Wil.Val) : Nat :=
   match v with
   | .int w s b => match Bool.and s (Nat.testBit b (Nat.sub w 1)) with
     | .true => Nat.sub (Nat.pow 2 w) b
@@ -167,17 +167,17 @@ def Wil.Val.mag (v : Wil.Val) : Nat :=
   | _ => 0
 
 /-- Signed comparison of two width-`w` bit patterns. -/
-def Wil.Val.signedLt (w : Nat) (a b : Nat) : Bool :=
+def Scry.Wil.Val.signedLt (w : Nat) (a b : Nat) : Bool :=
   match Nat.testBit a (Nat.sub w 1), Nat.testBit b (Nat.sub w 1) with
   | .true, .false => .true
   | .false, .true => .false
   | _, _ => Nat.lt a b
 
 /-- An integer value normalised to `w` bits (this is the only place arithmetic wraps). -/
-def Wil.Val.norm (w : Nat) (signed : Bool) (bits : Nat) : Wil.Val :=
+def Scry.Wil.Val.norm (w : Nat) (signed : Bool) (bits : Nat) : Scry.Wil.Val :=
   .int w signed (Nat.mod bits (Nat.pow 2 w))
 
-def Wil.Val.default (t : Wil.Ty) : Wil.Val :=
+def Scry.Wil.Val.default (t : Scry.Wil.Ty) : Scry.Wil.Val :=
   match t with
   | .int w s => .int w s 0
   | .ptr _ => .nul
@@ -185,14 +185,14 @@ def Wil.Val.default (t : Wil.Ty) : Wil.Val :=
 
 /-- Coerce a value to a declared type: integers are truncated/extended to its width, and
 everything else is left alone (a well-typed Wil never relies on this). -/
-def Wil.Val.fit (t : Wil.Ty) (v : Wil.Val) : Wil.Val :=
+def Scry.Wil.Val.fit (t : Scry.Wil.Ty) (v : Scry.Wil.Val) : Scry.Wil.Val :=
   match t with
   | .int w s => match v with
     | .int _ _ b => .int w s (Nat.mod b (Nat.pow 2 w))
     | _ => .int w s 0
   | _ => v
 
-def Wil.Val.beq (a b : Wil.Val) : Bool :=
+def Scry.Wil.Val.beq (a b : Scry.Wil.Val) : Bool :=
   match a, b with
   | .int w s x, .int w' s' y => Bool.and (Nat.beq w w') (Nat.beq x y)
   | .ptr p o, .ptr p' o' => Bool.and (Nat.beq p p') (Nat.beq o o')
@@ -201,24 +201,24 @@ def Wil.Val.beq (a b : Wil.Val) : Bool :=
   | _, _ => .false
 
 /-- An integer as a signed decimal (the raw bits for non-integers are not printed). -/
-def Wil.Val.show (v : Wil.Val) : String :=
+def Scry.Wil.Val.show (v : Scry.Wil.Val) : String :=
   match v with
-  | .int _ s _ => match s, Wil.Val.isNeg v with
-    | .true, .true => String.append "-" (Nat.repr (Wil.Val.mag v))
-    | _, _ => Nat.repr (Wil.Val.bitsAt (Wil.Val.width v) v)
+  | .int _ s _ => match s, Scry.Wil.Val.isNeg v with
+    | .true, .true => String.append "-" (Nat.repr (Scry.Wil.Val.mag v))
+    | _, _ => Nat.repr (Scry.Wil.Val.bitsAt (Scry.Wil.Val.width v) v)
   | .ptr b o => String.append "&" (String.append (Nat.repr b) (String.append "+" (Nat.repr o)))
   | .nul => "null"
   | .undef => "undef"
 
 -- ## Operations
 
-inductive Wil.Op where
+inductive Scry.Wil.Op where
   | add | sub | mul | div | rem
   | and | or | xor | shl | shr
   | eq | ne | lt | le | gt | ge
   | neg | not
 
-def Wil.Op.isCmp : Wil.Op → Bool
+def Scry.Wil.Op.isCmp : Scry.Wil.Op → Bool
   | .eq => .true
   | .ne => .true
   | .lt => .true
@@ -227,80 +227,80 @@ def Wil.Op.isCmp : Wil.Op → Bool
   | .ge => .true
   | _ => .false
 
-def Wil.Val.udiv (a b : Nat) : Nat := Nat.div a b
-def Wil.Val.urem (a b : Nat) : Nat := Nat.mod a b
+def Scry.Wil.Val.udiv (a b : Nat) : Nat := Nat.div a b
+def Scry.Wil.Val.urem (a b : Nat) : Nat := Nat.mod a b
 
 /-- The magnitude of a two's-complement pattern. -/
-def Wil.Val.snegMag (w : Nat) (a : Nat) : Nat :=
+def Scry.Wil.Val.snegMag (w : Nat) (a : Nat) : Nat :=
   match Nat.testBit a (Nat.sub w 1) with
   | .true => Nat.sub (Nat.pow 2 w) a
   | .false => a
 
-def Wil.Val.sdiv (w : Nat) (a b : Nat) : Nat :=
+def Scry.Wil.Val.sdiv (w : Nat) (a b : Nat) : Nat :=
   match Nat.beq b 0 with
   | .true => 0
   | .false =>
-    let q := Nat.div (Wil.Val.snegMag w a) (Wil.Val.snegMag w b);
+    let q := Nat.div (Scry.Wil.Val.snegMag w a) (Scry.Wil.Val.snegMag w b);
     match Bool.xor (Nat.testBit a (Nat.sub w 1)) (Nat.testBit b (Nat.sub w 1)) with
     | .true => Nat.mod (Nat.sub (Nat.pow 2 w) (Nat.mod q (Nat.pow 2 w))) (Nat.pow 2 w)
     | .false => Nat.mod q (Nat.pow 2 w)
 
-def Wil.Val.srem (w : Nat) (a b : Nat) : Nat :=
+def Scry.Wil.Val.srem (w : Nat) (a b : Nat) : Nat :=
   match Nat.beq b 0 with
   | .true => a
   | .false =>
-    let r := Nat.mod (Wil.Val.snegMag w a) (Wil.Val.snegMag w b);
+    let r := Nat.mod (Scry.Wil.Val.snegMag w a) (Scry.Wil.Val.snegMag w b);
     match Nat.testBit a (Nat.sub w 1) with
     | .true => Nat.mod (Nat.sub (Nat.pow 2 w) (Nat.mod r (Nat.pow 2 w))) (Nat.pow 2 w)
     | .false => r
 
-def Wil.Val.shrBits (w : Nat) (signed : Bool) (bits k : Nat) : Nat :=
+def Scry.Wil.Val.shrBits (w : Nat) (signed : Bool) (bits k : Nat) : Nat :=
   match signed, Nat.testBit bits (Nat.sub w 1) with
   | .true, .true => Nat.sub (Nat.pow 2 w) 1 - Nat.shiftRight (Nat.sub (Nat.pow 2 w) 1 - bits) k
   | _, _ => Nat.shiftRight bits k
 
-def Wil.Val.cmp (op : Wil.Op) (a b : Wil.Val) : Except String Bool :=
+def Scry.Wil.Val.cmp (op : Scry.Wil.Op) (a b : Scry.Wil.Val) : Except String Bool :=
   match op, a, b with
-  | .eq, _, _ => .ok (Wil.Val.beq a b)
-  | .ne, _, _ => .ok (Bool.not (Wil.Val.beq a b))
+  | .eq, _, _ => .ok (Scry.Wil.Val.beq a b)
+  | .ne, _, _ => .ok (Bool.not (Scry.Wil.Val.beq a b))
   | .lt, .int w s x, .int _ s' y =>
     match Bool.or s s' with
-    | .true => .ok (Wil.Val.signedLt w x y)
+    | .true => .ok (Scry.Wil.Val.signedLt w x y)
     | .false => .ok (Nat.lt x y)
   | .le, .int w s x, .int _ s' y =>
     match Bool.or s s' with
-    | .true => .ok (Bool.not (Wil.Val.signedLt w y x))
+    | .true => .ok (Bool.not (Scry.Wil.Val.signedLt w y x))
     | .false => .ok (Bool.not (Nat.lt y x))
   | .gt, .int w s x, .int _ s' y =>
     match Bool.or s s' with
-    | .true => .ok (Wil.Val.signedLt w y x)
+    | .true => .ok (Scry.Wil.Val.signedLt w y x)
     | .false => .ok (Nat.lt y x)
   | .ge, .int w s x, .int _ s' y =>
     match Bool.or s s' with
-    | .true => .ok (Bool.not (Wil.Val.signedLt w x y))
+    | .true => .ok (Bool.not (Scry.Wil.Val.signedLt w x y))
     | .false => .ok (Bool.not (Nat.lt x y))
   | _, _, _ => .error "ordering comparison on non-integers"
 
 /-- A boolean as Wil's 1-bit integer (so a comparison is a `Rhs` too). -/
-def Wil.Val.bool (b : Bool) : Wil.Val := .int 1 .false (match b with | .true => 1 | .false => 0)
+def Scry.Wil.Val.bool (b : Bool) : Scry.Wil.Val := .int 1 .false (match b with | .true => 1 | .false => 0)
 
 /-- Total arithmetic on two values. Integer width and signedness come from the left
 operand (`a`); `b` is reduced to that width, which is what a C frontend makes explicit
 with conversions. Division and remainder follow `lib/Word.wiz`: by zero gives 0 (div)
 and the dividend (rem). -/
-def Wil.Val.bin (op : Wil.Op) (a b : Wil.Val) : Except String Wil.Val :=
+def Scry.Wil.Val.bin (op : Scry.Wil.Op) (a b : Scry.Wil.Val) : Except String Scry.Wil.Val :=
   match op with
-  | .eq => .ok (Wil.Val.bool (Wil.Val.beq a b))
-  | .ne => .ok (Wil.Val.bool (Bool.not (Wil.Val.beq a b)))
-  | .lt => do b' ← Wil.Val.cmp .lt a b; .ok (Wil.Val.bool b')
-  | .le => do b' ← Wil.Val.cmp .le a b; .ok (Wil.Val.bool b')
-  | .gt => do b' ← Wil.Val.cmp .gt a b; .ok (Wil.Val.bool b')
-  | .ge => do b' ← Wil.Val.cmp .ge a b; .ok (Wil.Val.bool b')
+  | .eq => .ok (Scry.Wil.Val.bool (Scry.Wil.Val.beq a b))
+  | .ne => .ok (Scry.Wil.Val.bool (Bool.not (Scry.Wil.Val.beq a b)))
+  | .lt => do b' ← Scry.Wil.Val.cmp .lt a b; .ok (Scry.Wil.Val.bool b')
+  | .le => do b' ← Scry.Wil.Val.cmp .le a b; .ok (Scry.Wil.Val.bool b')
+  | .gt => do b' ← Scry.Wil.Val.cmp .gt a b; .ok (Scry.Wil.Val.bool b')
+  | .ge => do b' ← Scry.Wil.Val.cmp .ge a b; .ok (Scry.Wil.Val.bool b')
   | .neg => match a with
-    | .int w s x => .ok (Wil.Val.norm w s (Nat.sub (Nat.pow 2 w) (Nat.mod x (Nat.pow 2 w))))
+    | .int w s x => .ok (Scry.Wil.Val.norm w s (Nat.sub (Nat.pow 2 w) (Nat.mod x (Nat.pow 2 w))))
     | _ => .error "negation of a non-integer"
   | .not => match a with
-    | .int w s x => .ok (Wil.Val.norm w s (Nat.sub (Nat.sub (Nat.pow 2 w) 1) (Nat.mod x (Nat.pow 2 w))))
+    | .int w s x => .ok (Scry.Wil.Val.norm w s (Nat.sub (Nat.sub (Nat.pow 2 w) 1) (Nat.mod x (Nat.pow 2 w))))
     | _ => .error "bitwise not of a non-integer"
   | _ =>
     match a, b with
@@ -309,34 +309,34 @@ def Wil.Val.bin (op : Wil.Op) (a b : Wil.Val) : Except String Wil.Val :=
       let x' := Nat.mod x m;
       let y' := Nat.mod y m;
       match op with
-      | .add => .ok (Wil.Val.norm w s (Nat.add x' y'))
-      | .sub => .ok (Wil.Val.norm w s (Nat.add x' (Nat.sub m y')))
-      | .mul => .ok (Wil.Val.norm w s (Nat.mul x' y'))
-      | .div => .ok (Wil.Val.norm w s (match s with
-          | .true => Wil.Val.sdiv w x' y'
-          | .false => Wil.Val.udiv x' y'))
-      | .rem => .ok (Wil.Val.norm w s (match s with
-          | .true => Wil.Val.srem w x' y'
-          | .false => Wil.Val.urem x' y'))
-      | .and => .ok (Wil.Val.norm w s (Nat.land x' y'))
-      | .or => .ok (Wil.Val.norm w s (Nat.lor x' y'))
-      | .xor => .ok (Wil.Val.norm w s (Nat.xor x' y'))
-      | .shl => .ok (Wil.Val.norm w s (Nat.shiftLeft x' y'))
-      | .shr => .ok (Wil.Val.norm w s (Wil.Val.shrBits w s x' y'))
+      | .add => .ok (Scry.Wil.Val.norm w s (Nat.add x' y'))
+      | .sub => .ok (Scry.Wil.Val.norm w s (Nat.add x' (Nat.sub m y')))
+      | .mul => .ok (Scry.Wil.Val.norm w s (Nat.mul x' y'))
+      | .div => .ok (Scry.Wil.Val.norm w s (match s with
+          | .true => Scry.Wil.Val.sdiv w x' y'
+          | .false => Scry.Wil.Val.udiv x' y'))
+      | .rem => .ok (Scry.Wil.Val.norm w s (match s with
+          | .true => Scry.Wil.Val.srem w x' y'
+          | .false => Scry.Wil.Val.urem x' y'))
+      | .and => .ok (Scry.Wil.Val.norm w s (Nat.land x' y'))
+      | .or => .ok (Scry.Wil.Val.norm w s (Nat.lor x' y'))
+      | .xor => .ok (Scry.Wil.Val.norm w s (Nat.xor x' y'))
+      | .shl => .ok (Scry.Wil.Val.norm w s (Nat.shiftLeft x' y'))
+      | .shr => .ok (Scry.Wil.Val.norm w s (Scry.Wil.Val.shrBits w s x' y'))
       | _ => .error "comparison reaching arithmetic"
     | _, _ => .error "arithmetic on non-integers"
 
 /-- Conditions, as a small expression language over variables. A `Rhs` comparison also
 produces a 1-bit integer; `Cond` is the form branch terminators use. -/
-inductive Wil.Cond where
+inductive Scry.Wil.Cond where
   | const (b : Bool)
-  | cmp (op : Wil.Op) (a : Wil.Var) (b : Wil.Var)
-  | not (c : Wil.Cond)
-  | and (a : Wil.Cond) (b : Wil.Cond)
-  | or (a : Wil.Cond) (b : Wil.Cond)
+  | cmp (op : Scry.Wil.Op) (a : Scry.Wil.Var) (b : Scry.Wil.Var)
+  | not (c : Scry.Wil.Cond)
+  | and (a : Scry.Wil.Cond) (b : Scry.Wil.Cond)
+  | or (a : Scry.Wil.Cond) (b : Scry.Wil.Cond)
 
-def Wil.condEq (a b : Wil.Var) : Wil.Cond := .cmp .eq a b
-def Wil.condLt (a b : Wil.Var) : Wil.Cond := .cmp .lt a b
+def Scry.Wil.condEq (a b : Scry.Wil.Var) : Scry.Wil.Cond := .cmp .eq a b
+def Scry.Wil.condLt (a b : Scry.Wil.Var) : Scry.Wil.Cond := .cmp .lt a b
 
 -- ## The three-address grammar
 
@@ -359,115 +359,115 @@ the C constructs that need a memory location:
 * `gepVar` is `p + i * scale`: a subscript or a pointer step with a **variable** index.
   The points-to layer keeps the base object and says "some offset in it", while a
   constant `gep` stays exact. -/
-inductive Wil.Rhs where
-  | use (v : Wil.Var)
-  | cst (v : Wil.Val)
-  | bin (op : Wil.Op) (a : Wil.Var) (b : Wil.Var)
-  | un (op : Wil.Op) (a : Wil.Var)
-  | load (p : Wil.Var)
-  | gep (p : Wil.Var) (offset : Nat)
+inductive Scry.Wil.Rhs where
+  | use (v : Scry.Wil.Var)
+  | cst (v : Scry.Wil.Val)
+  | bin (op : Scry.Wil.Op) (a : Scry.Wil.Var) (b : Scry.Wil.Var)
+  | un (op : Scry.Wil.Op) (a : Scry.Wil.Var)
+  | load (p : Scry.Wil.Var)
+  | gep (p : Scry.Wil.Var) (offset : Nat)
   | alloc (cells : Nat)
-  | havoc (t : Wil.Ty)
+  | havoc (t : Scry.Wil.Ty)
   | slot (cells : Nat)
   | globalRef (name : String)
   | fnptr (name : String)
-  | gepVar (p : Wil.Var) (i : Wil.Var) (scale : Nat)
+  | gepVar (p : Scry.Wil.Var) (i : Scry.Wil.Var) (scale : Nat)
 
 /-- A callee: a function by name, or a computed function value (not implemented by the
 concrete semantics yet: `.indirect` faults, and S2's call graph records it as unknown). -/
-inductive Wil.Callee where
+inductive Scry.Wil.Callee where
   | direct (name : String)
-  | indirect (v : Wil.Var)
+  | indirect (v : Scry.Wil.Var)
 
 /-- A statement. These are the only effects: a register assignment, an assumption, a
 memory store/free, and a call. `nop` exists so a block can carry a label. Every
-constructor's last argument is its origin (a `Wil.Span`), added in S2. -/
-inductive Wil.Stmt where
-  | assign (x : Wil.Var) (e : Wil.Rhs) (origin : Wil.Span)
-  | assume (c : Wil.Cond) (origin : Wil.Span)
-  | store (p : Wil.Var) (v : Wil.Var) (origin : Wil.Span)
-  | free (p : Wil.Var) (origin : Wil.Span)
-  | call (r : Option Wil.Var) (callee : Wil.Callee) (args : List Wil.Var) (origin : Wil.Span)
-  | nop (origin : Wil.Span)
+constructor's last argument is its origin (a `Scry.Wil.Span`), added in S2. -/
+inductive Scry.Wil.Stmt where
+  | assign (x : Scry.Wil.Var) (e : Scry.Wil.Rhs) (origin : Scry.Wil.Span)
+  | assume (c : Scry.Wil.Cond) (origin : Scry.Wil.Span)
+  | store (p : Scry.Wil.Var) (v : Scry.Wil.Var) (origin : Scry.Wil.Span)
+  | free (p : Scry.Wil.Var) (origin : Scry.Wil.Span)
+  | call (r : Option Scry.Wil.Var) (callee : Scry.Wil.Callee) (args : List Scry.Wil.Var) (origin : Scry.Wil.Span)
+  | nop (origin : Scry.Wil.Span)
 
 /-- A block's terminator: `goto`, a two-way branch, a return, or `unreachable`. Every
-constructor's last argument is its origin (a `Wil.Span`). -/
-inductive Wil.Term where
-  | goto (b : Wil.BlockId) (origin : Wil.Span)
-  | br (c : Wil.Cond) (t : Wil.BlockId) (f : Wil.BlockId) (origin : Wil.Span)
-  | ret (v : Option Wil.Var) (origin : Wil.Span)
-  | unreachable (origin : Wil.Span)
+constructor's last argument is its origin (a `Scry.Wil.Span`). -/
+inductive Scry.Wil.Term where
+  | goto (b : Scry.Wil.BlockId) (origin : Scry.Wil.Span)
+  | br (c : Scry.Wil.Cond) (t : Scry.Wil.BlockId) (f : Scry.Wil.BlockId) (origin : Scry.Wil.Span)
+  | ret (v : Option Scry.Wil.Var) (origin : Scry.Wil.Span)
+  | unreachable (origin : Scry.Wil.Span)
 
-structure Wil.Block where
-  stmts : List Wil.Stmt
-  term : Wil.Term
+structure Scry.Wil.Block where
+  stmts : List Scry.Wil.Stmt
+  term : Scry.Wil.Term
 
-structure Wil.Func where
+structure Scry.Wil.Func where
   name : String
-  params : List Wil.Var
-  locals : List Wil.Var
-  entry : Wil.BlockId
-  blocks : List Wil.Block
-  /-- Where the function was defined (`Wil.noSpan` when hand-built). -/
-  origin : Wil.Span
+  params : List Scry.Wil.Var
+  locals : List Scry.Wil.Var
+  entry : Scry.Wil.BlockId
+  blocks : List Scry.Wil.Block
+  /-- Where the function was defined (`Scry.Wil.noSpan` when hand-built). -/
+  origin : Scry.Wil.Span
 
-structure Wil.Program where
-  funcs : List Wil.Func
+structure Scry.Wil.Program where
+  funcs : List Scry.Wil.Func
 
-/-- One definition and its index in `Wil.Program.funcs`. -/
-structure Wil.FuncEntry where
+/-- One definition and its index in `Scry.Wil.Program.funcs`. -/
+structure Scry.Wil.FuncEntry where
   index : Nat
-  func : Wil.Func
+  func : Scry.Wil.Func
 
 /-- A program's function table: source name -> every definition, in program order. The
 table is derived data (`Scry.Index.NameMap`); like the program itself it is pure and can be
 built once and passed through a whole analysis. -/
-structure Wil.ProgramIndex where
-  byName : Scry.Index.NameMap Wil.FuncEntry
+structure Scry.Wil.ProgramIndex where
+  byName : Scry.Index.NameMap Scry.Wil.FuncEntry
 
-partial def Wil.funcEntriesGo (i : Nat) :
-    List Wil.Func → List (String × Wil.FuncEntry)
+partial def Scry.Wil.funcEntriesGo (i : Nat) :
+    List Scry.Wil.Func → List (String × Scry.Wil.FuncEntry)
   | .nil => .nil
   | .cons f rest =>
-    List.cons (f.name, Wil.FuncEntry.mk i f) (Wil.funcEntriesGo (Nat.succ i) rest)
+    List.cons (f.name, Scry.Wil.FuncEntry.mk i f) (Scry.Wil.funcEntriesGo (Nat.succ i) rest)
 
 /-- Build the function table once. A caller that looks several names up (the points-to
-and summary loops) should build this and use `Wil.findFuncIn`; `Wil.findFunc` is the
+and summary loops) should build this and use `Scry.Wil.findFuncIn`; `Scry.Wil.findFunc` is the
 compatibility spelling for a one-off lookup. -/
-def Wil.indexProgram (p : Wil.Program) : Wil.ProgramIndex :=
-  Wil.ProgramIndex.mk (Scry.Index.NameMap.fromList (Wil.funcEntriesGo 0 p.funcs))
+def Scry.Wil.indexProgram (p : Scry.Wil.Program) : Scry.Wil.ProgramIndex :=
+  Scry.Wil.ProgramIndex.mk (Scry.Index.NameMap.fromList (Scry.Wil.funcEntriesGo 0 p.funcs))
 
-/-- The first definition of `name`, exactly as `Wil.findFunc`. -/
-def Wil.ProgramIndex.findFunc (ix : Wil.ProgramIndex) (name : String) :
-    Option Wil.Func :=
+/-- The first definition of `name`, exactly as `Scry.Wil.findFunc`. -/
+def Scry.Wil.ProgramIndex.findFunc (ix : Scry.Wil.ProgramIndex) (name : String) :
+    Option Scry.Wil.Func :=
   match Scry.Index.NameMap.find ix.byName name with
   | .none => .none
   | .some e => .some e.func
 
 /-- The first entry for `name`, with its global index. -/
-def Wil.ProgramIndex.findEntry (ix : Wil.ProgramIndex) (name : String) :
-    Option Wil.FuncEntry :=
+def Scry.Wil.ProgramIndex.findEntry (ix : Scry.Wil.ProgramIndex) (name : String) :
+    Option Scry.Wil.FuncEntry :=
   Scry.Index.NameMap.find ix.byName name
 
 /-- Every definition of `name`, in program order. -/
-def Wil.ProgramIndex.findAll (ix : Wil.ProgramIndex) (name : String) :
-    List Wil.FuncEntry :=
+def Scry.Wil.ProgramIndex.findAll (ix : Scry.Wil.ProgramIndex) (name : String) :
+    List Scry.Wil.FuncEntry :=
   Scry.Index.NameMap.findAll ix.byName name
 
-/-- Indexed spelling of `Wil.findFunc`. -/
-def Wil.findFuncIn (ix : Wil.ProgramIndex) (name : String) : Option Wil.Func :=
-  Wil.ProgramIndex.findFunc ix name
+/-- Indexed spelling of `Scry.Wil.findFunc`. -/
+def Scry.Wil.findFuncIn (ix : Scry.Wil.ProgramIndex) (name : String) : Option Scry.Wil.Func :=
+  Scry.Wil.ProgramIndex.findFunc ix name
 
-/-- Compatibility lookup: one linear scan. Hot callers build `Wil.indexProgram` once
-and use `Wil.findFuncIn`; this wrapper keeps the old public signature for one-offs. -/
-def Wil.findFunc (p : Wil.Program) (name : String) : Option Wil.Func :=
+/-- Compatibility lookup: one linear scan. Hot callers build `Scry.Wil.indexProgram` once
+and use `Scry.Wil.findFuncIn`; this wrapper keeps the old public signature for one-offs. -/
+def Scry.Wil.findFunc (p : Scry.Wil.Program) (name : String) : Option Scry.Wil.Func :=
   List.find (fun f => String.eq f.name name) p.funcs
 
-def Wil.Ty.width : Wil.Ty → Nat
+def Scry.Wil.Ty.width : Scry.Wil.Ty → Nat
   | .int w _ => w
   | _ => 0
 
-def Wil.Ty.signed : Wil.Ty → Bool
+def Scry.Wil.Ty.signed : Scry.Wil.Ty → Bool
   | .int _ s => s
   | _ => .false
 
@@ -477,45 +477,45 @@ def Wil.Ty.signed : Wil.Ty → Bool
 -- program by hand: they are ordinary Wiz constructors, and a function's blocks are a
 -- list indexed by `BlockId`.
 
-def Wil.assign (x : Wil.Var) (e : Wil.Rhs) : Wil.Stmt := .assign x e Wil.noSpan
-def Wil.copy (x : Wil.Var) (y : Wil.Var) : Wil.Stmt := .assign x (.use y) Wil.noSpan
-def Wil.cst (x : Wil.Var) (v : Wil.Val) : Wil.Stmt := .assign x (.cst v) Wil.noSpan
-def Wil.num (x : Wil.Var) (n : Nat) : Wil.Stmt := .assign x (.cst (Wil.Val.ofNat (Wil.Ty.width x.ty) (Wil.Ty.signed x.ty) n)) Wil.noSpan
-def Wil.binop (x : Wil.Var) (op : Wil.Op) (a b : Wil.Var) : Wil.Stmt := .assign x (.bin op a b) Wil.noSpan
-def Wil.unop (x : Wil.Var) (op : Wil.Op) (a : Wil.Var) : Wil.Stmt := .assign x (.un op a) Wil.noSpan
-def Wil.load (x : Wil.Var) (p : Wil.Var) : Wil.Stmt := .assign x (.load p) Wil.noSpan
-def Wil.gep (x : Wil.Var) (p : Wil.Var) (offset : Nat) : Wil.Stmt := .assign x (.gep p offset) Wil.noSpan
-def Wil.alloc (x : Wil.Var) (cells : Nat) : Wil.Stmt := .assign x (.alloc cells) Wil.noSpan
-def Wil.slot (x : Wil.Var) (cells : Nat) : Wil.Stmt := .assign x (.slot cells) Wil.noSpan
-def Wil.globalRef (x : Wil.Var) (name : String) : Wil.Stmt := .assign x (.globalRef name) Wil.noSpan
-def Wil.fnptr (x : Wil.Var) (name : String) : Wil.Stmt := .assign x (.fnptr name) Wil.noSpan
-def Wil.gepVar (x : Wil.Var) (p i : Wil.Var) (scale : Nat) : Wil.Stmt :=
-  .assign x (.gepVar p i scale) Wil.noSpan
-def Wil.havoc (x : Wil.Var) : Wil.Stmt := .assign x (.havoc x.ty) Wil.noSpan
-def Wil.store (p : Wil.Var) (v : Wil.Var) : Wil.Stmt := .store p v Wil.noSpan
-def Wil.free (p : Wil.Var) : Wil.Stmt := .free p Wil.noSpan
-def Wil.assume (c : Wil.Cond) : Wil.Stmt := .assume c Wil.noSpan
-def Wil.call (r : Option Wil.Var) (name : String) (args : List Wil.Var) : Wil.Stmt :=
-  .call r (.direct name) args Wil.noSpan
-def Wil.callIndirect (r : Option Wil.Var) (f : Wil.Var) (args : List Wil.Var) : Wil.Stmt :=
-  .call r (.indirect f) args Wil.noSpan
-def Wil.jump (b : Wil.BlockId) : Wil.Term := .goto b Wil.noSpan
-def Wil.branch (c : Wil.Cond) (t f : Wil.BlockId) : Wil.Term := .br c t f Wil.noSpan
-def Wil.ret (v : Option Wil.Var) : Wil.Term := .ret v Wil.noSpan
-def Wil.retV (v : Wil.Var) : Wil.Term := .ret (.some v) Wil.noSpan
-def Wil.block (stmts : List Wil.Stmt) (term : Wil.Term) : Wil.Block := Wil.Block.mk stmts term
-def Wil.func (name : String) (params locals : List Wil.Var) (blocks : List Wil.Block) : Wil.Func :=
-  Wil.Func.mk name params locals (Wil.mkBlockId 0) blocks Wil.noSpan
-def Wil.funcAt (name : String) (params locals : List Wil.Var) (blocks : List Wil.Block)
-    (origin : Wil.Span) : Wil.Func :=
-  Wil.Func.mk name params locals (Wil.mkBlockId 0) blocks origin
-def Wil.program (funcs : List Wil.Func) : Wil.Program := Wil.Program.mk funcs
+def Scry.Wil.assign (x : Scry.Wil.Var) (e : Scry.Wil.Rhs) : Scry.Wil.Stmt := .assign x e Scry.Wil.noSpan
+def Scry.Wil.copy (x : Scry.Wil.Var) (y : Scry.Wil.Var) : Scry.Wil.Stmt := .assign x (.use y) Scry.Wil.noSpan
+def Scry.Wil.cst (x : Scry.Wil.Var) (v : Scry.Wil.Val) : Scry.Wil.Stmt := .assign x (.cst v) Scry.Wil.noSpan
+def Scry.Wil.num (x : Scry.Wil.Var) (n : Nat) : Scry.Wil.Stmt := .assign x (.cst (Scry.Wil.Val.ofNat (Scry.Wil.Ty.width x.ty) (Scry.Wil.Ty.signed x.ty) n)) Scry.Wil.noSpan
+def Scry.Wil.binop (x : Scry.Wil.Var) (op : Scry.Wil.Op) (a b : Scry.Wil.Var) : Scry.Wil.Stmt := .assign x (.bin op a b) Scry.Wil.noSpan
+def Scry.Wil.unop (x : Scry.Wil.Var) (op : Scry.Wil.Op) (a : Scry.Wil.Var) : Scry.Wil.Stmt := .assign x (.un op a) Scry.Wil.noSpan
+def Scry.Wil.load (x : Scry.Wil.Var) (p : Scry.Wil.Var) : Scry.Wil.Stmt := .assign x (.load p) Scry.Wil.noSpan
+def Scry.Wil.gep (x : Scry.Wil.Var) (p : Scry.Wil.Var) (offset : Nat) : Scry.Wil.Stmt := .assign x (.gep p offset) Scry.Wil.noSpan
+def Scry.Wil.alloc (x : Scry.Wil.Var) (cells : Nat) : Scry.Wil.Stmt := .assign x (.alloc cells) Scry.Wil.noSpan
+def Scry.Wil.slot (x : Scry.Wil.Var) (cells : Nat) : Scry.Wil.Stmt := .assign x (.slot cells) Scry.Wil.noSpan
+def Scry.Wil.globalRef (x : Scry.Wil.Var) (name : String) : Scry.Wil.Stmt := .assign x (.globalRef name) Scry.Wil.noSpan
+def Scry.Wil.fnptr (x : Scry.Wil.Var) (name : String) : Scry.Wil.Stmt := .assign x (.fnptr name) Scry.Wil.noSpan
+def Scry.Wil.gepVar (x : Scry.Wil.Var) (p i : Scry.Wil.Var) (scale : Nat) : Scry.Wil.Stmt :=
+  .assign x (.gepVar p i scale) Scry.Wil.noSpan
+def Scry.Wil.havoc (x : Scry.Wil.Var) : Scry.Wil.Stmt := .assign x (.havoc x.ty) Scry.Wil.noSpan
+def Scry.Wil.store (p : Scry.Wil.Var) (v : Scry.Wil.Var) : Scry.Wil.Stmt := .store p v Scry.Wil.noSpan
+def Scry.Wil.free (p : Scry.Wil.Var) : Scry.Wil.Stmt := .free p Scry.Wil.noSpan
+def Scry.Wil.assume (c : Scry.Wil.Cond) : Scry.Wil.Stmt := .assume c Scry.Wil.noSpan
+def Scry.Wil.call (r : Option Scry.Wil.Var) (name : String) (args : List Scry.Wil.Var) : Scry.Wil.Stmt :=
+  .call r (.direct name) args Scry.Wil.noSpan
+def Scry.Wil.callIndirect (r : Option Scry.Wil.Var) (f : Scry.Wil.Var) (args : List Scry.Wil.Var) : Scry.Wil.Stmt :=
+  .call r (.indirect f) args Scry.Wil.noSpan
+def Scry.Wil.jump (b : Scry.Wil.BlockId) : Scry.Wil.Term := .goto b Scry.Wil.noSpan
+def Scry.Wil.branch (c : Scry.Wil.Cond) (t f : Scry.Wil.BlockId) : Scry.Wil.Term := .br c t f Scry.Wil.noSpan
+def Scry.Wil.ret (v : Option Scry.Wil.Var) : Scry.Wil.Term := .ret v Scry.Wil.noSpan
+def Scry.Wil.retV (v : Scry.Wil.Var) : Scry.Wil.Term := .ret (.some v) Scry.Wil.noSpan
+def Scry.Wil.block (stmts : List Scry.Wil.Stmt) (term : Scry.Wil.Term) : Scry.Wil.Block := Scry.Wil.Block.mk stmts term
+def Scry.Wil.func (name : String) (params locals : List Scry.Wil.Var) (blocks : List Scry.Wil.Block) : Scry.Wil.Func :=
+  Scry.Wil.Func.mk name params locals (Scry.Wil.mkBlockId 0) blocks Scry.Wil.noSpan
+def Scry.Wil.funcAt (name : String) (params locals : List Scry.Wil.Var) (blocks : List Scry.Wil.Block)
+    (origin : Scry.Wil.Span) : Scry.Wil.Func :=
+  Scry.Wil.Func.mk name params locals (Scry.Wil.mkBlockId 0) blocks origin
+def Scry.Wil.program (funcs : List Scry.Wil.Func) : Scry.Wil.Program := Scry.Wil.Program.mk funcs
 
 -- ## Origins of a statement or terminator
 
-/-- `s` with its origin replaced (the builder's default is `Wil.noSpan`; the C lowering
+/-- `s` with its origin replaced (the builder's default is `Scry.Wil.noSpan`; the C lowering
 stamps each statement with the CST node it came from). -/
-def Wil.withOrigin (s : Wil.Stmt) (o : Wil.Span) : Wil.Stmt :=
+def Scry.Wil.withOrigin (s : Scry.Wil.Stmt) (o : Scry.Wil.Span) : Scry.Wil.Stmt :=
   match s with
   | .assign x e _ => .assign x e o
   | .assume c _ => .assume c o
@@ -525,7 +525,7 @@ def Wil.withOrigin (s : Wil.Stmt) (o : Wil.Span) : Wil.Stmt :=
   | .nop _ => .nop o
 
 /-- `t` with its origin replaced. -/
-def Wil.withTermOrigin (t : Wil.Term) (o : Wil.Span) : Wil.Term :=
+def Scry.Wil.withTermOrigin (t : Scry.Wil.Term) (o : Scry.Wil.Span) : Scry.Wil.Term :=
   match t with
   | .goto b _ => .goto b o
   | .br c tb fb _ => .br c tb fb o
@@ -533,7 +533,7 @@ def Wil.withTermOrigin (t : Wil.Term) (o : Wil.Span) : Wil.Term :=
   | .unreachable _ => .unreachable o
 
 /-- A statement's origin. -/
-def Wil.stmtOrigin (s : Wil.Stmt) : Wil.Span :=
+def Scry.Wil.stmtOrigin (s : Scry.Wil.Stmt) : Scry.Wil.Span :=
   match s with
   | .assign _ _ o => o
   | .assume _ o => o
@@ -543,7 +543,7 @@ def Wil.stmtOrigin (s : Wil.Stmt) : Wil.Span :=
   | .nop o => o
 
 /-- A terminator's origin. -/
-def Wil.termOrigin (t : Wil.Term) : Wil.Span :=
+def Scry.Wil.termOrigin (t : Scry.Wil.Term) : Scry.Wil.Span :=
   match t with
   | .goto _ o => o
   | .br _ _ _ o => o
@@ -553,11 +553,11 @@ def Wil.termOrigin (t : Wil.Term) : Wil.Span :=
 -- ## The CFG
 --
 -- The CFG is derived from terminators, so it cannot disagree with the blocks: a `goto`
--- has one successor, a `br` two, and `ret`/`unreachable` none. `Wil.Func.cfg` is the
+-- has one successor, a `br` two, and `ret`/`unreachable` none. `Scry.Wil.Func.cfg` is the
 -- edge list S2's graph passes (and S4's report) consume.
 
 /-- A block's successor blocks, from its terminator. -/
-def Wil.Block.succs (b : Wil.Block) : List Wil.BlockId :=
+def Scry.Wil.Block.succs (b : Scry.Wil.Block) : List Scry.Wil.BlockId :=
   match b.term with
   | .goto t _ => .cons t .nil
   | .br _ t f _ => .cons t (.cons f .nil)
@@ -565,196 +565,196 @@ def Wil.Block.succs (b : Wil.Block) : List Wil.BlockId :=
   | .unreachable _ => .nil
 
 /-- `(block id, block)` for every block, in index order. -/
-partial def Wil.indexedBlocks : Nat → List Wil.Block → List (Wil.BlockId × Wil.Block)
+partial def Scry.Wil.indexedBlocks : Nat → List Scry.Wil.Block → List (Scry.Wil.BlockId × Scry.Wil.Block)
   | _, .nil => .nil
-  | i, .cons b rest => .cons (Wil.mkBlockId i, b) (Wil.indexedBlocks (Nat.succ i) rest)
+  | i, .cons b rest => .cons (Scry.Wil.mkBlockId i, b) (Scry.Wil.indexedBlocks (Nat.succ i) rest)
 
 /-- A function's CFG edges: every block paired with each of its successors. -/
-def Wil.Func.cfg (fn : Wil.Func) : List (Wil.BlockId × Wil.BlockId) :=
-  List.concat (List.map (fun p => List.map (fun t => (p.1, t)) (Wil.Block.succs p.2))
-    (Wil.indexedBlocks 0 fn.blocks))
+def Scry.Wil.Func.cfg (fn : Scry.Wil.Func) : List (Scry.Wil.BlockId × Scry.Wil.BlockId) :=
+  List.concat (List.map (fun p => List.map (fun t => (p.1, t)) (Scry.Wil.Block.succs p.2))
+    (Scry.Wil.indexedBlocks 0 fn.blocks))
 
 /-- Every CFG target names a block of the function. -/
-def Wil.Func.cfgValid (fn : Wil.Func) : Bool :=
-  List.all (fun e => Nat.lt e.2.index (List.length fn.blocks)) (Wil.Func.cfg fn)
+def Scry.Wil.Func.cfgValid (fn : Scry.Wil.Func) : Bool :=
+  List.all (fun e => Nat.lt e.2.index (List.length fn.blocks)) (Scry.Wil.Func.cfg fn)
 
 -- ## Register files and block memory
 
 -- Memory: a list of blocks, each a fixed number of one-word cells. A pointer is a
 -- (block index, cell offset). `alloc` appends a block; `free` flips its live bit, so a
 -- later access faults (a use-after-free is not silently defined).
-structure Wil.MemBlock where
+structure Scry.Wil.MemBlock where
   alive : Bool
-  cells : List Wil.Val
+  cells : List Scry.Wil.Val
 
-def Wil.Mem : Type := List Wil.MemBlock
+def Scry.Wil.Mem : Type := List Scry.Wil.MemBlock
 
-def Wil.listNth {A : Type} : List A → Nat → Option A
+def Scry.Wil.listNth {A : Type} : List A → Nat → Option A
   | .nil, _ => .none
   | .cons x _, .zero => .some x
-  | .cons _ xs, .succ n => Wil.listNth xs n
+  | .cons _ xs, .succ n => Scry.Wil.listNth xs n
 
-def Wil.listSetAt {A : Type} : List A → Nat → A → List A
+def Scry.Wil.listSetAt {A : Type} : List A → Nat → A → List A
   | .nil, _, _ => .nil
   | .cons _ xs, .zero, v => .cons v xs
-  | .cons x xs, .succ n, v => .cons x (Wil.listSetAt xs n v)
+  | .cons x xs, .succ n, v => .cons x (Scry.Wil.listSetAt xs n v)
 
-def Wil.replicate {A : Type} : Nat → A → List A
+def Scry.Wil.replicate {A : Type} : Nat → A → List A
   | .zero, _ => .nil
-  | .succ n, v => .cons v (Wil.replicate n v)
+  | .succ n, v => .cons v (Scry.Wil.replicate n v)
 
-def Wil.memGetBlock (m : Wil.Mem) (i : Nat) : Option Wil.MemBlock := Wil.listNth m i
+def Scry.Wil.memGetBlock (m : Scry.Wil.Mem) (i : Nat) : Option Scry.Wil.MemBlock := Scry.Wil.listNth m i
 
-def Wil.memPutBlock (m : Wil.Mem) (i : Nat) (b : Wil.MemBlock) : Wil.Mem := Wil.listSetAt m i b
+def Scry.Wil.memPutBlock (m : Scry.Wil.Mem) (i : Nat) (b : Scry.Wil.MemBlock) : Scry.Wil.Mem := Scry.Wil.listSetAt m i b
 
-def Wil.memAlloc (m : Wil.Mem) (cells : Nat) : Wil.Mem × Wil.Val :=
-  let b := Wil.MemBlock.mk .true (Wil.replicate cells .undef);
+def Scry.Wil.memAlloc (m : Scry.Wil.Mem) (cells : Nat) : Scry.Wil.Mem × Scry.Wil.Val :=
+  let b := Scry.Wil.MemBlock.mk .true (Scry.Wil.replicate cells .undef);
   let i := List.length m;
   (List.append m (.cons b .nil), .ptr i 0)
 
-def Wil.memLoad (m : Wil.Mem) (p : Wil.Val) : Except String Wil.Val :=
+def Scry.Wil.memLoad (m : Scry.Wil.Mem) (p : Scry.Wil.Val) : Except String Scry.Wil.Val :=
   match p with
   | .nul => .error "null dereference"
-  | .ptr b o => match Wil.memGetBlock m b with
+  | .ptr b o => match Scry.Wil.memGetBlock m b with
     | .none => .error (String.append "load: no block " (Nat.repr b))
     | .some blk => match blk.alive with
       | .false => .error (String.append "load: freed block " (Nat.repr b))
-      | .true => match Wil.listNth blk.cells o with
+      | .true => match Scry.Wil.listNth blk.cells o with
         | .none => .error (String.append "load: out of bounds at " (String.append (Nat.repr b) (String.append "+" (Nat.repr o))))
         | .some v => .ok v
   | _ => .error "load: not a pointer"
 
-def Wil.memStore (m : Wil.Mem) (p : Wil.Val) (v : Wil.Val) : Except String Wil.Mem :=
+def Scry.Wil.memStore (m : Scry.Wil.Mem) (p : Scry.Wil.Val) (v : Scry.Wil.Val) : Except String Scry.Wil.Mem :=
   match p with
   | .nul => .error "null dereference"
-  | .ptr b o => match Wil.memGetBlock m b with
+  | .ptr b o => match Scry.Wil.memGetBlock m b with
     | .none => .error (String.append "store: no block " (Nat.repr b))
     | .some blk => match blk.alive with
       | .false => .error (String.append "store: freed block " (Nat.repr b))
-      | .true => match Wil.listNth blk.cells o with
+      | .true => match Scry.Wil.listNth blk.cells o with
         | .none => .error (String.append "store: out of bounds at " (String.append (Nat.repr b) (String.append "+" (Nat.repr o))))
-        | .some _ => .ok (Wil.memPutBlock m b (Wil.MemBlock.mk .true (Wil.listSetAt blk.cells o v)))
+        | .some _ => .ok (Scry.Wil.memPutBlock m b (Scry.Wil.MemBlock.mk .true (Scry.Wil.listSetAt blk.cells o v)))
   | _ => .error "store: not a pointer"
 
-def Wil.memFree (m : Wil.Mem) (p : Wil.Val) : Except String Wil.Mem :=
+def Scry.Wil.memFree (m : Scry.Wil.Mem) (p : Scry.Wil.Val) : Except String Scry.Wil.Mem :=
   match p with
   | .nul => .error "free: null"
-  | .ptr b _ => match Wil.memGetBlock m b with
+  | .ptr b _ => match Scry.Wil.memGetBlock m b with
     | .none => .error (String.append "free: no block " (Nat.repr b))
     | .some blk => match blk.alive with
       | .false => .error (String.append "free: double free of block " (Nat.repr b))
-      | .true => .ok (Wil.memPutBlock m b (Wil.MemBlock.mk .false blk.cells))
+      | .true => .ok (Scry.Wil.memPutBlock m b (Scry.Wil.MemBlock.mk .false blk.cells))
   | _ => .error "free: not a pointer"
 
 /-- The type a load through `p` yields (and a store fixes its value to). -/
-def Wil.pointee (t : Wil.Ty) : Wil.Ty :=
+def Scry.Wil.pointee (t : Scry.Wil.Ty) : Scry.Wil.Ty :=
   match t with
   | .ptr t' => t'
   | _ => .unknown
 
-def Wil.fitPointee (t : Wil.Ty) (v : Wil.Val) : Wil.Val := Wil.Val.fit (Wil.pointee t) v
+def Scry.Wil.fitPointee (t : Scry.Wil.Ty) (v : Scry.Wil.Val) : Scry.Wil.Val := Scry.Wil.Val.fit (Scry.Wil.pointee t) v
 
 -- ## The state
 
 /-- A call frame: the function being run, the current block and program counter, its
 registers, and (for a callee) the caller's destination variable. `pc` indexes
 `block.stmts`; when it runs past the end, the block's terminator is executed. -/
-structure Wil.Frame where
-  code : Wil.Func
-  block : Wil.BlockId
+structure Scry.Wil.Frame where
+  code : Scry.Wil.Func
+  block : Scry.Wil.BlockId
   pc : Nat
-  regs : List (Nat × Wil.Val)
-  retTo : Option Wil.Var
+  regs : List (Nat × Scry.Wil.Val)
+  retTo : Option Scry.Wil.Var
 
 /-- A configuration: the program, the heap, and the call stack (head = current frame).
 A configuration is *terminal* when `step` says `done` or `fault`. -/
-structure Wil.Config where
-  prog : Wil.Program
-  mem : Wil.Mem
-  frames : List Wil.Frame
+structure Scry.Wil.Config where
+  prog : Scry.Wil.Program
+  mem : Scry.Wil.Mem
+  frames : List Scry.Wil.Frame
 
 -- Registers: a list of (index, value) pairs. A lookup that misses is an error, not
 -- `undef`: an unbound register means the program is ill-formed, and the concrete
 -- semantics should not hide it.
-def Wil.lookupReg (i : Nat) : List (Nat × Wil.Val) → Option Wil.Val
+def Scry.Wil.lookupReg (i : Nat) : List (Nat × Scry.Wil.Val) → Option Scry.Wil.Val
   | .nil => .none
   | .cons (j, v) rest => match Nat.beq i j with
     | .true => .some v
-    | .false => Wil.lookupReg i rest
+    | .false => Scry.Wil.lookupReg i rest
 
-def Wil.getReg (fr : Wil.Frame) (x : Wil.Var) : Except String Wil.Val :=
-  match Wil.lookupReg x.index fr.regs with
+def Scry.Wil.getReg (fr : Scry.Wil.Frame) (x : Scry.Wil.Var) : Except String Scry.Wil.Val :=
+  match Scry.Wil.lookupReg x.index fr.regs with
   | .some v => .ok v
   | .none => .error (String.append "unbound register " (Nat.repr x.index))
 
-def Wil.setReg (i : Nat) (v : Wil.Val) (regs : List (Nat × Wil.Val)) : List (Nat × Wil.Val) :=
+def Scry.Wil.setReg (i : Nat) (v : Scry.Wil.Val) (regs : List (Nat × Scry.Wil.Val)) : List (Nat × Scry.Wil.Val) :=
   match regs with
   | .nil => .cons (i, v) .nil
   | .cons (j, w) rest => match Nat.beq i j with
     | .true => .cons (i, v) rest
-    | .false => .cons (j, w) (Wil.setReg i v rest)
+    | .false => .cons (j, w) (Scry.Wil.setReg i v rest)
 
-inductive Wil.StepResult where
-  | next (c : Wil.Config)
-  | done (v : Wil.Val)
+inductive Scry.Wil.StepResult where
+  | next (c : Scry.Wil.Config)
+  | done (v : Scry.Wil.Val)
   | fault (msg : String)
 
-inductive Wil.Result where
-  | ok (v : Wil.Val)
+inductive Scry.Wil.Result where
+  | ok (v : Scry.Wil.Val)
   | fault (msg : String)
   | outOfFuel
 
-def Wil.Result.show : Wil.Result → String
-  | .ok v => String.append "ok " (Wil.Val.show v)
+def Scry.Wil.Result.show : Scry.Wil.Result → String
+  | .ok v => String.append "ok " (Scry.Wil.Val.show v)
   | .fault m => String.append "fault " m
   | .outOfFuel => "out-of-fuel"
 
 -- ## Evaluation helpers
 
-def Wil.evalCond (fr : Wil.Frame) : Wil.Cond → Except String Bool
+def Scry.Wil.evalCond (fr : Scry.Wil.Frame) : Scry.Wil.Cond → Except String Bool
   | .const b => .ok b
   | .cmp op a b => do
-    av ← Wil.getReg fr a;
-    bv ← Wil.getReg fr b;
-    Wil.Val.cmp op av bv
+    av ← Scry.Wil.getReg fr a;
+    bv ← Scry.Wil.getReg fr b;
+    Scry.Wil.Val.cmp op av bv
   | .not c => do
-    b ← Wil.evalCond fr c;
+    b ← Scry.Wil.evalCond fr c;
     .ok (Bool.not b)
   | .and a b => do
-    x ← Wil.evalCond fr a;
+    x ← Scry.Wil.evalCond fr a;
     match x with
-    | .true => Wil.evalCond fr b
+    | .true => Scry.Wil.evalCond fr b
     | .false => .ok .false
   | .or a b => do
-    x ← Wil.evalCond fr a;
+    x ← Scry.Wil.evalCond fr a;
     match x with
     | .true => .ok .true
-    | .false => Wil.evalCond fr b
+    | .false => Scry.Wil.evalCond fr b
 
-def Wil.evalArg (fr : Wil.Frame) (v : Wil.Var) : Except String Wil.Val := Wil.getReg fr v
+def Scry.Wil.evalArg (fr : Scry.Wil.Frame) (v : Scry.Wil.Var) : Except String Scry.Wil.Val := Scry.Wil.getReg fr v
 
-def Wil.evalArgs (fr : Wil.Frame) : List Wil.Var → Except String (List Wil.Val)
+def Scry.Wil.evalArgs (fr : Scry.Wil.Frame) : List Scry.Wil.Var → Except String (List Scry.Wil.Val)
   | .nil => .ok .nil
   | .cons v vs => do
-    x ← Wil.evalArg fr v;
-    rest ← Wil.evalArgs fr vs;
+    x ← Scry.Wil.evalArg fr v;
+    rest ← Scry.Wil.evalArgs fr vs;
     .ok (.cons x rest)
 
-def Wil.evalRhs (fr : Wil.Frame) (mem : Wil.Mem) : Wil.Rhs → Except String Wil.Val
-  | .use v => Wil.getReg fr v
+def Scry.Wil.evalRhs (fr : Scry.Wil.Frame) (mem : Scry.Wil.Mem) : Scry.Wil.Rhs → Except String Scry.Wil.Val
+  | .use v => Scry.Wil.getReg fr v
   | .cst v => .ok v
   | .bin op a b => do
-    av ← Wil.getReg fr a;
-    bv ← Wil.getReg fr b;
-    Wil.Val.bin op av bv
+    av ← Scry.Wil.getReg fr a;
+    bv ← Scry.Wil.getReg fr b;
+    Scry.Wil.Val.bin op av bv
   | .un op a => do
-    av ← Wil.getReg fr a;
-    Wil.Val.bin op av .undef
+    av ← Scry.Wil.getReg fr a;
+    Scry.Wil.Val.bin op av .undef
   | .load p => do
-    pv ← Wil.getReg fr p;
-    Wil.memLoad mem pv
+    pv ← Scry.Wil.getReg fr p;
+    Scry.Wil.memLoad mem pv
   | .gep p off => do
-    pv ← Wil.getReg fr p;
+    pv ← Scry.Wil.getReg fr p;
     match pv with
     | .ptr b o => .ok (.ptr b (Nat.add o off))
     | _ => .error "gep: not a pointer"
@@ -763,55 +763,55 @@ def Wil.evalRhs (fr : Wil.Frame) (mem : Wil.Mem) : Wil.Rhs → Except String Wil
   | .globalRef _ => .ok .undef
   | .fnptr _ => .ok .undef
   | .gepVar p i scale => do
-    pv ← Wil.getReg fr p;
-    iv ← Wil.getReg fr i;
+    pv ← Scry.Wil.getReg fr p;
+    iv ← Scry.Wil.getReg fr i;
     match pv with
     | .ptr b o => match iv with
       | .int _ _ bits => .ok (.ptr b (Nat.add o (Nat.mul bits scale)))
       | _ => .error "gepVar: index is not an integer"
     | _ => .error "gepVar: not a pointer"
-  | .havoc t => .ok (Wil.Val.default t)
+  | .havoc t => .ok (Scry.Wil.Val.default t)
 
 /-- What a statement does: continue in a frame, call a direct callee, or return. -/
-inductive Wil.Act where
-  | cont (fr : Wil.Frame) (mem : Wil.Mem)
-  | invoke (fr : Wil.Frame) (mem : Wil.Mem) (callee : Wil.Func) (args : List Wil.Val) (dest : Option Wil.Var)
-  | ret (fr : Wil.Frame) (v : Wil.Val) (mem : Wil.Mem)
+inductive Scry.Wil.Act where
+  | cont (fr : Scry.Wil.Frame) (mem : Scry.Wil.Mem)
+  | invoke (fr : Scry.Wil.Frame) (mem : Scry.Wil.Mem) (callee : Scry.Wil.Func) (args : List Scry.Wil.Val) (dest : Option Scry.Wil.Var)
+  | ret (fr : Scry.Wil.Frame) (v : Scry.Wil.Val) (mem : Scry.Wil.Mem)
 
-def Wil.execStmt (prog : Wil.Program) (fr : Wil.Frame) (mem : Wil.Mem) : Wil.Stmt → Except String Wil.Act
+def Scry.Wil.execStmt (prog : Scry.Wil.Program) (fr : Scry.Wil.Frame) (mem : Scry.Wil.Mem) : Scry.Wil.Stmt → Except String Scry.Wil.Act
   -- `alloc` and `slot` are the right-hand sides that change memory, so they are handled
   -- here (the other right-hand sides are pure). A stack slot is a block exactly like a
   -- heap object; only the abstract analysis distinguishes them.
   | .assign x (.alloc cells) _ =>
-    let r := Wil.memAlloc mem cells;
-    let v := Wil.Val.fit x.ty r.2;
-    .ok (.cont { fr with regs := Wil.setReg x.index v fr.regs, pc := Nat.succ fr.pc } r.1)
+    let r := Scry.Wil.memAlloc mem cells;
+    let v := Scry.Wil.Val.fit x.ty r.2;
+    .ok (.cont { fr with regs := Scry.Wil.setReg x.index v fr.regs, pc := Nat.succ fr.pc } r.1)
   | .assign x (.slot cells) _ =>
-    let r := Wil.memAlloc mem cells;
-    let v := Wil.Val.fit x.ty r.2;
-    .ok (.cont { fr with regs := Wil.setReg x.index v fr.regs, pc := Nat.succ fr.pc } r.1)
+    let r := Scry.Wil.memAlloc mem cells;
+    let v := Scry.Wil.Val.fit x.ty r.2;
+    .ok (.cont { fr with regs := Scry.Wil.setReg x.index v fr.regs, pc := Nat.succ fr.pc } r.1)
   | .assign x e _ => do
-    v ← Wil.evalRhs fr mem e;
-    let v' := Wil.Val.fit x.ty v;
-    .ok (.cont { fr with regs := Wil.setReg x.index v' fr.regs, pc := Nat.succ fr.pc } mem)
+    v ← Scry.Wil.evalRhs fr mem e;
+    let v' := Scry.Wil.Val.fit x.ty v;
+    .ok (.cont { fr with regs := Scry.Wil.setReg x.index v' fr.regs, pc := Nat.succ fr.pc } mem)
   | .assume c _ => do
-    b ← Wil.evalCond fr c;
+    b ← Scry.Wil.evalCond fr c;
     match b with
     | .true => .ok (.cont { fr with pc := Nat.succ fr.pc } mem)
     | .false => .error "infeasible: assumption is false"
   | .store p v _ => do
-    pv ← Wil.getReg fr p;
-    vv ← Wil.getReg fr v;
-    mem' ← Wil.memStore mem pv (Wil.fitPointee p.ty vv);
+    pv ← Scry.Wil.getReg fr p;
+    vv ← Scry.Wil.getReg fr v;
+    mem' ← Scry.Wil.memStore mem pv (Scry.Wil.fitPointee p.ty vv);
     .ok (.cont { fr with pc := Nat.succ fr.pc } mem')
   | .free p _ => do
-    pv ← Wil.getReg fr p;
-    mem' ← Wil.memFree mem pv;
+    pv ← Scry.Wil.getReg fr p;
+    mem' ← Scry.Wil.memFree mem pv;
     .ok (.cont { fr with pc := Nat.succ fr.pc } mem')
   | .call r callee args _ => do
-    vals ← Wil.evalArgs fr args;
+    vals ← Scry.Wil.evalArgs fr args;
     match callee with
-    | .direct name => match Wil.findFunc prog name with
+    | .direct name => match Scry.Wil.findFunc prog name with
       | .none => .error (String.append "no such function: " name)
       | .some fn => match Nat.beq (List.length vals) (List.length fn.params) with
         | .true => .ok (.invoke fr mem fn vals r)
@@ -819,151 +819,151 @@ def Wil.execStmt (prog : Wil.Program) (fr : Wil.Frame) (mem : Wil.Mem) : Wil.Stm
     | .indirect _ => .error "indirect call: not implemented (S2)"
   | .nop _ => .ok (.cont { fr with pc := Nat.succ fr.pc } mem)
 
-def Wil.execTerm (fr : Wil.Frame) (mem : Wil.Mem) : Wil.Term → Except String Wil.Act
+def Scry.Wil.execTerm (fr : Scry.Wil.Frame) (mem : Scry.Wil.Mem) : Scry.Wil.Term → Except String Scry.Wil.Act
   | .goto b _ => .ok (.cont { fr with block := b, pc := 0 } mem)
   | .br c t f _ => do
-    b ← Wil.evalCond fr c;
+    b ← Scry.Wil.evalCond fr c;
     match b with
     | .true => .ok (.cont { fr with block := t, pc := 0 } mem)
     | .false => .ok (.cont { fr with block := f, pc := 0 } mem)
   | .ret v _ => match v with
     | .none => .ok (.ret fr .undef mem)
     | .some x => do
-      xv ← Wil.getReg fr x;
+      xv ← Scry.Wil.getReg fr x;
       .ok (.ret fr xv mem)
   | .unreachable _ => .error "unreachable block executed"
 
-def Wil.advance (fr : Wil.Frame) : Wil.Frame := { fr with pc := Nat.succ fr.pc }
+def Scry.Wil.advance (fr : Scry.Wil.Frame) : Scry.Wil.Frame := { fr with pc := Nat.succ fr.pc }
 
-def Wil.bindParams : List Wil.Var → List Wil.Val → List (Nat × Wil.Val)
+def Scry.Wil.bindParams : List Scry.Wil.Var → List Scry.Wil.Val → List (Nat × Scry.Wil.Val)
   | .nil, _ => .nil
-  | .cons p ps, .cons v vs => .cons (p.index, Wil.Val.fit p.ty v) (Wil.bindParams ps vs)
+  | .cons p ps, .cons v vs => .cons (p.index, Scry.Wil.Val.fit p.ty v) (Scry.Wil.bindParams ps vs)
   | .cons _ _, .nil => .nil
 
-def Wil.initLocals : List Wil.Var → List (Nat × Wil.Val)
+def Scry.Wil.initLocals : List Scry.Wil.Var → List (Nat × Scry.Wil.Val)
   | .nil => .nil
-  | .cons v vs => .cons (v.index, Wil.Val.default v.ty) (Wil.initLocals vs)
+  | .cons v vs => .cons (v.index, Scry.Wil.Val.default v.ty) (Scry.Wil.initLocals vs)
 
-def Wil.initRegs (params : List Wil.Var) (args : List Wil.Val) (locals : List Wil.Var) : List (Nat × Wil.Val) :=
-  List.append (Wil.bindParams params args) (Wil.initLocals locals)
+def Scry.Wil.initRegs (params : List Scry.Wil.Var) (args : List Scry.Wil.Val) (locals : List Scry.Wil.Var) : List (Nat × Scry.Wil.Val) :=
+  List.append (Scry.Wil.bindParams params args) (Scry.Wil.initLocals locals)
 
-def Wil.route (prog : Wil.Program) (fr : Wil.Frame) (rest : List Wil.Frame) : Wil.Act → Wil.StepResult
-  | .cont fr' mem => .next (Wil.Config.mk prog mem (.cons fr' rest))
+def Scry.Wil.route (prog : Scry.Wil.Program) (fr : Scry.Wil.Frame) (rest : List Scry.Wil.Frame) : Scry.Wil.Act → Scry.Wil.StepResult
+  | .cont fr' mem => .next (Scry.Wil.Config.mk prog mem (.cons fr' rest))
   | .invoke fr' mem callee args dest =>
-    let caller := Wil.advance fr';
-    let frame := Wil.Frame.mk callee callee.entry 0 (Wil.initRegs callee.params args callee.locals) dest;
-    .next (Wil.Config.mk prog mem (.cons frame (.cons caller rest)))
+    let caller := Scry.Wil.advance fr';
+    let frame := Scry.Wil.Frame.mk callee callee.entry 0 (Scry.Wil.initRegs callee.params args callee.locals) dest;
+    .next (Scry.Wil.Config.mk prog mem (.cons frame (.cons caller rest)))
   | .ret fr' v mem => match rest with
     | .nil => .done v
     | .cons caller rest' =>
       let caller' := match fr'.retTo with
         | .none => caller
-        | .some x => { caller with regs := Wil.setReg x.index (Wil.Val.fit x.ty v) caller.regs };
-      .next (Wil.Config.mk prog mem (.cons caller' rest'))
+        | .some x => { caller with regs := Scry.Wil.setReg x.index (Scry.Wil.Val.fit x.ty v) caller.regs };
+      .next (Scry.Wil.Config.mk prog mem (.cons caller' rest'))
 
 /-- One concrete step. It is total: a missing block, an unbound register, a bad memory
 access or an unimplemented indirect call is a `fault`, never a stuck function. -/
-def Wil.step (c : Wil.Config) : Wil.StepResult :=
+def Scry.Wil.step (c : Scry.Wil.Config) : Scry.Wil.StepResult :=
   match c.frames with
   | .nil => .fault "no frame"
-  | .cons fr rest => match Wil.listNth fr.code.blocks fr.block.index with
+  | .cons fr rest => match Scry.Wil.listNth fr.code.blocks fr.block.index with
     | .none => .fault "block id out of range"
-    | .some blk => match Wil.listNth blk.stmts fr.pc with
-      | .some s => match Wil.execStmt c.prog fr c.mem s with
+    | .some blk => match Scry.Wil.listNth blk.stmts fr.pc with
+      | .some s => match Scry.Wil.execStmt c.prog fr c.mem s with
         | .error msg => .fault msg
-        | .ok act => Wil.route c.prog fr rest act
-      | .none => match Wil.execTerm fr c.mem blk.term with
+        | .ok act => Scry.Wil.route c.prog fr rest act
+      | .none => match Scry.Wil.execTerm fr c.mem blk.term with
         | .error msg => .fault msg
-        | .ok act => Wil.route c.prog fr rest act
+        | .ok act => Scry.Wil.route c.prog fr rest act
 
 /-- The concrete one-step relation: `c` steps to `c'` when the step function says so.
-`Wil.step` is the executable form; `Wil.Step` is the proposition S5's soundness
+`Scry.Wil.step` is the executable form; `Scry.Wil.Step` is the proposition S5's soundness
 statements are about (`Transfer.sound : … → Wil.StepStmt s σ σ' → …`). -/
-def Wil.Step (c c' : Wil.Config) : Prop := Wil.step c = Wil.StepResult.next c'
+def Scry.Wil.Step (c c' : Scry.Wil.Config) : Prop := Scry.Wil.step c = Scry.Wil.StepResult.next c'
 
 /-- Run a configuration for at most `fuel` steps. Fuel is consumed by every step
 (statement, terminator, call and return), so recursion and loops both end in
 `outOfFuel`. -/
-def Wil.run : Nat → Wil.Config → Wil.Result
+def Scry.Wil.run : Nat → Scry.Wil.Config → Scry.Wil.Result
   | .zero, _ => .outOfFuel
-  | .succ fuel, c => match Wil.step c with
-    | .next c' => Wil.run fuel c'
+  | .succ fuel, c => match Scry.Wil.step c with
+    | .next c' => Scry.Wil.run fuel c'
     | .done v => .ok v
     | .fault m => .fault m
 
 /-- The initial configuration of `name` applied to `args`: parameters are bound (and
 coerced to their declared types), locals start at their type's default, and memory is
 empty. -/
-def Wil.entry (p : Wil.Program) (name : String) (args : List Wil.Val) : Except String Wil.Config :=
-  match Wil.findFunc p name with
+def Scry.Wil.entry (p : Scry.Wil.Program) (name : String) (args : List Scry.Wil.Val) : Except String Scry.Wil.Config :=
+  match Scry.Wil.findFunc p name with
   | .none => .error (String.append "no such function: " name)
   | .some fn => match Nat.beq (List.length args) (List.length fn.params) with
     | .false => .error (String.append "arity mismatch calling " name)
     | .true =>
-      let frame := Wil.Frame.mk fn fn.entry 0 (Wil.initRegs fn.params args fn.locals) .none;
-      .ok (Wil.Config.mk p .nil (.cons frame .nil))
+      let frame := Scry.Wil.Frame.mk fn fn.entry 0 (Scry.Wil.initRegs fn.params args fn.locals) .none;
+      .ok (Scry.Wil.Config.mk p .nil (.cons frame .nil))
 
-/-- `Wil.run` a whole function call. -/
-def Wil.runFunction (p : Wil.Program) (fuel : Nat) (name : String) (args : List Wil.Val) : Wil.Result :=
-  match Wil.entry p name args with
+/-- `Scry.Wil.run` a whole function call. -/
+def Scry.Wil.runFunction (p : Scry.Wil.Program) (fuel : Nat) (name : String) (args : List Scry.Wil.Val) : Scry.Wil.Result :=
+  match Scry.Wil.entry p name args with
   | .error m => .fault m
-  | .ok c => Wil.run fuel c
+  | .ok c => Scry.Wil.run fuel c
 
 -- ## Threads, regions and synchronisation primitives
 --
--- Everything above this line is the sequential machine and is *unchanged*: `Wil.step`,
--- `Wil.Step` and `Wil.run` are the same functions, so every existing program and every
+-- Everything above this line is the sequential machine and is *unchanged*: `Scry.Wil.step`,
+-- `Scry.Wil.Step` and `Scry.Wil.run` are the same functions, so every existing program and every
 -- existing analysis result is untouched. What follows is a concurrent machine layered
--- over `Wil.step`: a thread is its own call stack, the store is shared, and a
+-- over `Scry.Wil.step`: a thread is its own call stack, the store is shared, and a
 -- synchronisation primitive is a call to one of a small table of reserved names (so no
--- `Wil.Stmt` constructor is added and the exhaustive matches in the analyses still
+-- `Scry.Wil.Stmt` constructor is added and the exhaustive matches in the analyses still
 -- compile). The design is `wiz-notes/scry-wil-concurrency.md`.
 
 /-- Which thread owns a block. `shared` blocks are visible to every thread (the root's
 allocations); `local owner` blocks belong to one thread. A `local` block may only be
 loaded, stored or freed by its owner: another thread's access faults, so thread locality
 is part of the step relation, not a comment. -/
-inductive Wil.Region where
+inductive Scry.Wil.Region where
   | shared
   | local (owner : Nat)
 
 /-- Why a thread cannot move: it is waiting for a thread to finish, or for a lock. A
 blocked thread retries the same instruction once the wait ends, so no instruction is
 lost and no bookkeeping is needed. -/
-inductive Wil.Wait where
+inductive Scry.Wil.Wait where
   | thread (tid : Nat)
   | lock (id : Nat)
 
 /-- A thread's status: it can move, it is waiting for `why`, or it has returned `value`. -/
-inductive Wil.TStatus where
+inductive Scry.Wil.TStatus where
   | runnable
-  | blocked (why : Wil.Wait)
-  | done (value : Wil.Val)
+  | blocked (why : Scry.Wil.Wait)
+  | done (value : Scry.Wil.Val)
 
-/-- A thread: its own call stack (`frames`, head = current frame, as in `Wil.Config`),
+/-- A thread: its own call stack (`frames`, head = current frame, as in `Scry.Wil.Config`),
 the locks it holds, and its status. The registers and the stack are thread-local; the
-store is `Wil.CConfig.mem`. -/
-structure Wil.Thread where
+store is `Scry.Wil.CConfig.mem`. -/
+structure Scry.Wil.Thread where
   id : Nat
-  frames : List Wil.Frame
+  frames : List Scry.Wil.Frame
   held : List Nat
-  status : Wil.TStatus
+  status : Scry.Wil.TStatus
 
 /-- A concurrent configuration: the program, the ONE shared store (sequentially
 consistent), the region table, the lock table (lock id -> owner thread), the threads in
 ascending id order (thread 0 is the root), and the next id to hand out. -/
-structure Wil.CConfig where
-  prog : Wil.Program
-  mem : Wil.Mem
-  regions : List (Nat × Wil.Region)
+structure Scry.Wil.CConfig where
+  prog : Scry.Wil.Program
+  mem : Scry.Wil.Mem
+  regions : List (Nat × Scry.Wil.Region)
   locks : List (Nat × Nat)
-  threads : List Wil.Thread
+  threads : List Scry.Wil.Thread
   nextTid : Nat
 
 /-- A synchronisation primitive: what a reserved callee name means. The table is shared
 by the concurrent machine and by the static race analysis, so they cannot disagree about
 what a `lock` is. -/
-inductive Wil.SyncOp where
+inductive Scry.Wil.SyncOp where
   | spawn (fn : String)
   | joinOp
   | lockOp
@@ -973,9 +973,9 @@ inductive Wil.SyncOp where
 
 /-- The reserved callee names. `spawn:<f>` starts a thread running `f` on the call's
 arguments; the other names are the primitives of the memory model (`atomic_add` is one
-step, `fence` is a no-op under sequential consistency). A sequential `Wil.run` of a
+step, `fence` is a no-op under sequential consistency). A sequential `Scry.Wil.run` of a
 program that calls one of these faults (`no such function`), exactly as before. -/
-def Wil.syncOf (name : String) : Option Wil.SyncOp :=
+def Scry.Wil.syncOf (name : String) : Option Scry.Wil.SyncOp :=
   if String.eq name "lock" then .some .lockOp
   else if String.eq name "unlock" then .some .unlockOp
   else if String.eq name "join" then .some .joinOp
@@ -986,59 +986,59 @@ def Wil.syncOf (name : String) : Option Wil.SyncOp :=
 
 -- ## Thread and configuration helpers
 
-def Wil.threadOf (c : Wil.CConfig) (tid : Nat) : Option Wil.Thread :=
+def Scry.Wil.threadOf (c : Scry.Wil.CConfig) (tid : Nat) : Option Scry.Wil.Thread :=
   List.find (fun t => Nat.beq t.id tid) c.threads
 
-def Wil.setThread (ts : List Wil.Thread) (t : Wil.Thread) : List Wil.Thread :=
+def Scry.Wil.setThread (ts : List Scry.Wil.Thread) (t : Scry.Wil.Thread) : List Scry.Wil.Thread :=
   List.map (fun u => match Nat.beq u.id t.id with
     | .true => t
     | .false => u) ts
 
-def Wil.regionOf (c : Wil.CConfig) (b : Nat) : Wil.Region :=
+def Scry.Wil.regionOf (c : Scry.Wil.CConfig) (b : Nat) : Scry.Wil.Region :=
   match List.find (fun p => Nat.beq p.1 b) c.regions with
-  | .none => Wil.Region.shared
+  | .none => Scry.Wil.Region.shared
   | .some p => p.2
 
 /-- The new region entries for blocks `start … start+count-1`. -/
-def Wil.regionRange : Nat → Nat → Wil.Region → List (Nat × Wil.Region)
+def Scry.Wil.regionRange : Nat → Nat → Scry.Wil.Region → List (Nat × Scry.Wil.Region)
   | .zero, _, _ => .nil
-  | .succ k, start, r => .cons (start, r) (Wil.regionRange k (Nat.succ start) r)
+  | .succ k, start, r => .cons (start, r) (Scry.Wil.regionRange k (Nat.succ start) r)
 
 /-- Record the region of the blocks a step appended to the store. A block the root
 allocates is shared; a block a spawned thread allocates is local to it. `oldLen` and
 `newLen` are the store's length before and after the step. -/
-def Wil.grownRegions (regions : List (Nat × Wil.Region)) (oldLen newLen owner : Nat) :
-    List (Nat × Wil.Region) :=
+def Scry.Wil.grownRegions (regions : List (Nat × Scry.Wil.Region)) (oldLen newLen owner : Nat) :
+    List (Nat × Scry.Wil.Region) :=
   match Nat.sub newLen oldLen with
   | .zero => regions
   | .succ n =>
     let r := match Nat.beq owner 0 with
-      | .true => Wil.Region.shared
-      | .false => Wil.Region.local owner;
-    List.append regions (Wil.regionRange (Nat.succ n) oldLen r)
+      | .true => Scry.Wil.Region.shared
+      | .false => Scry.Wil.Region.local owner;
+    List.append regions (Scry.Wil.regionRange (Nat.succ n) oldLen r)
 
-def Wil.resultOf (c : Wil.CConfig) (tid : Nat) : Option Wil.Val :=
-  match Wil.threadOf c tid with
+def Scry.Wil.resultOf (c : Scry.Wil.CConfig) (tid : Nat) : Option Scry.Wil.Val :=
+  match Scry.Wil.threadOf c tid with
   | .none => .none
   | .some t => match t.status with
     | .done v => .some v
     | _ => .none
 
 /-- The runnable thread ids, in ascending order (the threads list is ascending). -/
-def Wil.runnableIds (c : Wil.CConfig) : List Nat :=
+def Scry.Wil.runnableIds (c : Scry.Wil.CConfig) : List Nat :=
   List.map (fun t => t.id) (List.filter (fun t => match t.status with
     | .runnable => .true
     | _ => .false) c.threads)
 
-def Wil.allFinished (c : Wil.CConfig) : Bool :=
+def Scry.Wil.allFinished (c : Scry.Wil.CConfig) : Bool :=
   List.all (fun t => match t.status with
     | .done _ => .true
     | _ => .false) c.threads
 
 /-- Whether a wait can end in `c`: the joined thread has returned, or the lock is free. -/
-def Wil.waitOver (c : Wil.CConfig) (w : Wil.Wait) : Bool :=
+def Scry.Wil.waitOver (c : Scry.Wil.CConfig) (w : Scry.Wil.Wait) : Bool :=
   match w with
-  | .thread tid => match Wil.threadOf c tid with
+  | .thread tid => match Scry.Wil.threadOf c tid with
     | .none => .true
     | .some t => match t.status with
       | .done _ => .true
@@ -1049,23 +1049,23 @@ def Wil.waitOver (c : Wil.CConfig) (w : Wil.Wait) : Bool :=
 
 /-- Wake every blocked thread whose wait is over. Waking is not a step: it only changes
 a status, and the driver does it before choosing a thread. -/
-def Wil.wake (c : Wil.CConfig) : Wil.CConfig :=
+def Scry.Wil.wake (c : Scry.Wil.CConfig) : Scry.Wil.CConfig :=
   { c with threads := List.map (fun t => match t.status with
-      | .blocked w => match Wil.waitOver c w with
+      | .blocked w => match Scry.Wil.waitOver c w with
         | .true => { t with status := .runnable }
         | .false => t
       | _ => t) c.threads }
 
 -- ## Accessing the current instruction
 
-def Wil.curStmt (fr : Wil.Frame) : Option Wil.Stmt :=
-  match Wil.listNth fr.code.blocks fr.block.index with
+def Scry.Wil.curStmt (fr : Scry.Wil.Frame) : Option Scry.Wil.Stmt :=
+  match Scry.Wil.listNth fr.code.blocks fr.block.index with
   | .none => .none
-  | .some blk => Wil.listNth blk.stmts fr.pc
+  | .some blk => Scry.Wil.listNth blk.stmts fr.pc
 
 /-- The pointer a statement dereferences, if it dereferences one. -/
-def Wil.memAccessOf (fr : Wil.Frame) : Option Wil.Var :=
-  match Wil.curStmt fr with
+def Scry.Wil.memAccessOf (fr : Scry.Wil.Frame) : Option Scry.Wil.Var :=
+  match Scry.Wil.curStmt fr with
   | .none => .none
   | .some s => match s with
     | .assign _ (.load p) _ => .some p
@@ -1074,40 +1074,40 @@ def Wil.memAccessOf (fr : Wil.Frame) : Option Wil.Var :=
     | _ => .none
 
 /-- The reserved call at the thread's `pc`, if the current instruction is one. -/
-def Wil.syncAt (t : Wil.Thread) : Option (Wil.SyncOp × Option Wil.Var × List Wil.Var) :=
+def Scry.Wil.syncAt (t : Scry.Wil.Thread) : Option (Scry.Wil.SyncOp × Option Scry.Wil.Var × List Scry.Wil.Var) :=
   match t.frames with
   | .nil => .none
-  | .cons fr _ => match Wil.curStmt fr with
-    | .some (.call r (.direct name) args _) => match Wil.syncOf name with
+  | .cons fr _ => match Scry.Wil.curStmt fr with
+    | .some (.call r (.direct name) args _) => match Scry.Wil.syncOf name with
       | .some op => .some (op, r, args)
       | .none => .none
     | _ => .none
 
-def Wil.advanceHead (t : Wil.Thread) : Wil.Thread :=
+def Scry.Wil.advanceHead (t : Scry.Wil.Thread) : Scry.Wil.Thread :=
   match t.frames with
   | .nil => t
-  | .cons fr rest => { t with frames := .cons (Wil.advance fr) rest }
+  | .cons fr rest => { t with frames := .cons (Scry.Wil.advance fr) rest }
 
-def Wil.advanceHeadReg (t : Wil.Thread) (x : Wil.Var) (v : Wil.Val) : Wil.Thread :=
+def Scry.Wil.advanceHeadReg (t : Scry.Wil.Thread) (x : Scry.Wil.Var) (v : Scry.Wil.Val) : Scry.Wil.Thread :=
   match t.frames with
   | .nil => t
   | .cons fr rest =>
-    let fr' := { fr with regs := Wil.setReg x.index (Wil.Val.fit x.ty v) fr.regs,
+    let fr' := { fr with regs := Scry.Wil.setReg x.index (Scry.Wil.Val.fit x.ty v) fr.regs,
                         pc := Nat.succ fr.pc };
     { t with frames := .cons fr' rest }
 
 /-- The frame a thread would step, if it has one. -/
-def Wil.threadConfig (c : Wil.CConfig) (t : Wil.Thread) : Wil.Config :=
-  Wil.Config.mk c.prog c.mem t.frames
+def Scry.Wil.threadConfig (c : Scry.Wil.CConfig) (t : Scry.Wil.Thread) : Scry.Wil.Config :=
+  Scry.Wil.Config.mk c.prog c.mem t.frames
 
 -- ## The step relation
 
-inductive Wil.CStepResult where
-  | next (c : Wil.CConfig)
+inductive Scry.Wil.CStepResult where
+  | next (c : Scry.Wil.CConfig)
   | fault (msg : String)
 
 /-- The lock a value names: the block of a pointer, or an integer id. -/
-def Wil.lockIdOf (v : Wil.Val) : Option Nat :=
+def Scry.Wil.lockIdOf (v : Scry.Wil.Val) : Option Nat :=
   match v with
   | .ptr b _ => .some b
   | .int _ _ bits => .some bits
@@ -1115,12 +1115,12 @@ def Wil.lockIdOf (v : Wil.Val) : Option Nat :=
 
 /-- A thread's pointer must name a block its region allows: `shared` for everyone, a
 `local` block only for its owner. -/
-def Wil.ptrCheck (c : Wil.CConfig) (t : Wil.Thread) (fr : Wil.Frame) (p : Wil.Var) :
+def Scry.Wil.ptrCheck (c : Scry.Wil.CConfig) (t : Scry.Wil.Thread) (fr : Scry.Wil.Frame) (p : Scry.Wil.Var) :
     Except String Unit :=
-  match Wil.getReg fr p with
+  match Scry.Wil.getReg fr p with
   | .error _ => .ok ()            -- let the sequential step report the unbound register
   | .ok v => match v with
-    | .ptr b _ => match Wil.regionOf c b with
+    | .ptr b _ => match Scry.Wil.regionOf c b with
       | .shared => .ok ()
       | .local o => match Nat.beq o t.id with
         | .true => .ok ()
@@ -1129,142 +1129,142 @@ def Wil.ptrCheck (c : Wil.CConfig) (t : Wil.Thread) (fr : Wil.Frame) (p : Wil.Va
 
 /-- The region check for the instruction at the thread's `pc`: the sequential accesses
 (`load`, `store`, `free`) and `atomic_add`'s pointer. -/
-def Wil.regionCheck (c : Wil.CConfig) (t : Wil.Thread) (fr : Wil.Frame) : Except String Unit :=
-  match Wil.memAccessOf fr with
-  | .some p => Wil.ptrCheck c t fr p
-  | .none => match Wil.curStmt fr with
-    | .some (.call _ (.direct name) args _) => match Wil.syncOf name with
+def Scry.Wil.regionCheck (c : Scry.Wil.CConfig) (t : Scry.Wil.Thread) (fr : Scry.Wil.Frame) : Except String Unit :=
+  match Scry.Wil.memAccessOf fr with
+  | .some p => Scry.Wil.ptrCheck c t fr p
+  | .none => match Scry.Wil.curStmt fr with
+    | .some (.call _ (.direct name) args _) => match Scry.Wil.syncOf name with
       | .some .atomicAdd => match args with
-        | .cons p _ => Wil.ptrCheck c t fr p
+        | .cons p _ => Scry.Wil.ptrCheck c t fr p
         | .nil => .ok ()
       | _ => .ok ()
     | _ => .ok ()
 
 /-- One synchronisation step of thread `t`. `fr` is its current frame, `dest` and `args`
 are the reserved call's destination and arguments. -/
-def Wil.syncStep (c : Wil.CConfig) (t : Wil.Thread) (fr : Wil.Frame) (op : Wil.SyncOp)
-    (dest : Option Wil.Var) (args : List Wil.Var) : Wil.CStepResult :=
+def Scry.Wil.syncStep (c : Scry.Wil.CConfig) (t : Scry.Wil.Thread) (fr : Scry.Wil.Frame) (op : Scry.Wil.SyncOp)
+    (dest : Option Scry.Wil.Var) (args : List Scry.Wil.Var) : Scry.Wil.CStepResult :=
   match op with
-  | .spawn fn => match Wil.evalArgs fr args with
+  | .spawn fn => match Scry.Wil.evalArgs fr args with
     | .error m => .fault m
-    | .ok vals => match Wil.findFunc c.prog fn with
+    | .ok vals => match Scry.Wil.findFunc c.prog fn with
       | .none => .fault ("spawn: no such function: " ++ fn)
       | .some f => match Nat.beq (List.length vals) (List.length f.params) with
         | .false => .fault ("spawn: arity mismatch in " ++ fn)
         | .true =>
-          let nf := Wil.Frame.mk f f.entry 0 (Wil.initRegs f.params vals f.locals) .none;
-          let nt := Wil.Thread.mk c.nextTid (.cons nf .nil) .nil .runnable;
+          let nf := Scry.Wil.Frame.mk f f.entry 0 (Scry.Wil.initRegs f.params vals f.locals) .none;
+          let nt := Scry.Wil.Thread.mk c.nextTid (.cons nf .nil) .nil .runnable;
           let t' := match dest with
-            | .none => Wil.advanceHead t
-            | .some x => Wil.advanceHeadReg t x (.int 64 .false c.nextTid);
-          .next { c with threads := List.append (Wil.setThread c.threads t') (.cons nt .nil),
+            | .none => Scry.Wil.advanceHead t
+            | .some x => Scry.Wil.advanceHeadReg t x (.int 64 .false c.nextTid);
+          .next { c with threads := List.append (Scry.Wil.setThread c.threads t') (.cons nt .nil),
                           nextTid := Nat.succ c.nextTid }
   | .joinOp => match args with
     | .nil => .fault "join: missing argument"
-    | .cons a _ => match Wil.getReg fr a with
+    | .cons a _ => match Scry.Wil.getReg fr a with
       | .error m => .fault m
       | .ok v => match v with
-        | .int _ _ bits => match Wil.threadOf c bits with
+        | .int _ _ bits => match Scry.Wil.threadOf c bits with
           | .none => .fault ("join: no thread " ++ Nat.repr bits)
           | .some u => match u.status with
             | .done rv =>
               let t' := match dest with
-                | .none => Wil.advanceHead t
-                | .some x => Wil.advanceHeadReg t x rv;
-              .next { c with threads := Wil.setThread c.threads t' }
-            | _ => .next { c with threads := Wil.setThread c.threads
+                | .none => Scry.Wil.advanceHead t
+                | .some x => Scry.Wil.advanceHeadReg t x rv;
+              .next { c with threads := Scry.Wil.setThread c.threads t' }
+            | _ => .next { c with threads := Scry.Wil.setThread c.threads
                 { t with status := .blocked (.thread bits) } }
         | _ => .fault "join: not an integer thread id"
   | .lockOp => match args with
     | .nil => .fault "lock: missing argument"
-    | .cons a _ => match Wil.getReg fr a with
+    | .cons a _ => match Scry.Wil.getReg fr a with
       | .error m => .fault m
-      | .ok v => match Wil.lockIdOf v with
+      | .ok v => match Scry.Wil.lockIdOf v with
         | .none => .fault "lock: not a lock handle"
         | .some l => match List.find (fun p => Nat.beq p.1 l) c.locks with
           | .none =>
             .next { c with locks := List.cons (l, t.id) c.locks,
-                            threads := Wil.setThread c.threads
-                              (Wil.advanceHead { t with held := List.cons l t.held }) }
+                            threads := Scry.Wil.setThread c.threads
+                              (Scry.Wil.advanceHead { t with held := List.cons l t.held }) }
           | .some p => match Nat.beq p.2 t.id with
             | .true => .fault "lock: already held by this thread (not reentrant)"
-            | .false => .next { c with threads := Wil.setThread c.threads
+            | .false => .next { c with threads := Scry.Wil.setThread c.threads
                 { t with status := .blocked (.lock l) } }
   | .unlockOp => match args with
     | .nil => .fault "unlock: missing argument"
-    | .cons a _ => match Wil.getReg fr a with
+    | .cons a _ => match Scry.Wil.getReg fr a with
       | .error m => .fault m
-      | .ok v => match Wil.lockIdOf v with
+      | .ok v => match Scry.Wil.lockIdOf v with
         | .none => .fault "unlock: not a lock handle"
         | .some l => match List.find (fun p => Nat.beq p.1 l) c.locks with
           | .none => .fault "unlock: not held"
           | .some p => match Nat.beq p.2 t.id with
             | .false => .fault "unlock: not held by this thread"
             | .true =>
-              let t' := Wil.advanceHead { t with held := List.filter (fun k => Bool.not (Nat.beq k l)) t.held };
+              let t' := Scry.Wil.advanceHead { t with held := List.filter (fun k => Bool.not (Nat.beq k l)) t.held };
               .next { c with locks := List.filter (fun q => Bool.not (Nat.beq q.1 l)) c.locks,
-                              threads := Wil.setThread c.threads t' }
+                              threads := Scry.Wil.setThread c.threads t' }
   | .atomicAdd => match args with
-    | .cons p (.cons v _) => match Wil.getReg fr p, Wil.getReg fr v with
-      | .ok pv, .ok vv => match Wil.memLoad c.mem pv with
+    | .cons p (.cons v _) => match Scry.Wil.getReg fr p, Scry.Wil.getReg fr v with
+      | .ok pv, .ok vv => match Scry.Wil.memLoad c.mem pv with
         | .error m => .fault m
-        | .ok old => match Wil.Val.bin .add old vv with
+        | .ok old => match Scry.Wil.Val.bin .add old vv with
           | .error m => .fault m
-          | .ok nv => match Wil.memStore c.mem pv nv with
+          | .ok nv => match Scry.Wil.memStore c.mem pv nv with
             | .error m => .fault m
             | .ok mem' =>
               let t' := match dest with
-                | .none => Wil.advanceHead t
-                | .some x => Wil.advanceHeadReg t x old;
-              .next { c with mem := mem', threads := Wil.setThread c.threads t' }
+                | .none => Scry.Wil.advanceHead t
+                | .some x => Scry.Wil.advanceHeadReg t x old;
+              .next { c with mem := mem', threads := Scry.Wil.setThread c.threads t' }
       | .error m, _ => .fault m
       | _, .error m => .fault m
     | _ => .fault "atomic_add: expected (pointer, value)"
-  | .fenceOp => .next { c with threads := Wil.setThread c.threads (Wil.advanceHead t) }
+  | .fenceOp => .next { c with threads := Scry.Wil.setThread c.threads (Scry.Wil.advanceHead t) }
 
 /-- **One concurrent micro-step**: thread `tid` either takes one sequential step
 (statement, terminator, call, return) or performs one synchronisation step of the
 reserved call at its `pc`. The store is read and written whole, so the model is
 sequentially consistent. -/
-def Wil.cstep (c : Wil.CConfig) (tid : Nat) : Wil.CStepResult :=
-  match Wil.threadOf c tid with
+def Scry.Wil.cstep (c : Scry.Wil.CConfig) (tid : Nat) : Scry.Wil.CStepResult :=
+  match Scry.Wil.threadOf c tid with
   | .none => .fault ("no thread " ++ Nat.repr tid)
   | .some t => match t.status with
     | .done _ => .fault "step: thread has finished"
     | .blocked _ => .fault "step: thread is blocked"
     | .runnable => match t.frames with
       | .nil => .fault "step: runnable thread with no frame"
-      | .cons fr _ => match Wil.regionCheck c t fr with
+      | .cons fr _ => match Scry.Wil.regionCheck c t fr with
         | .error m => .fault m
-        | .ok _ => match Wil.syncAt t with
-          | .some (op, dest, args) => Wil.syncStep c t fr op dest args
-          | .none => match Wil.step (Wil.threadConfig c t) with
+        | .ok _ => match Scry.Wil.syncAt t with
+          | .some (op, dest, args) => Scry.Wil.syncStep c t fr op dest args
+          | .none => match Scry.Wil.step (Scry.Wil.threadConfig c t) with
             | .next c' =>
               let oldLen := List.length c.mem;
               .next { c with mem := c'.mem,
-                              regions := Wil.grownRegions c.regions oldLen (List.length c'.mem) t.id,
-                              threads := Wil.setThread c.threads { t with frames := c'.frames } }
-            | .done v => .next { c with threads := Wil.setThread c.threads
+                              regions := Scry.Wil.grownRegions c.regions oldLen (List.length c'.mem) t.id,
+                              threads := Scry.Wil.setThread c.threads { t with frames := c'.frames } }
+            | .done v => .next { c with threads := Scry.Wil.setThread c.threads
                 { t with frames := .nil, status := .done v } }
             | .fault m => .fault m
 
 /-- The concurrent one-step relation: `c` goes to `c'` when thread `tid` moves. The
-counterpart of `Wil.Step`, for a soundness statement about a concurrent analysis. -/
-def Wil.CStep (c c' : Wil.CConfig) (tid : Nat) : Prop :=
-  Wil.cstep c tid = Wil.CStepResult.next c'
+counterpart of `Scry.Wil.Step`, for a soundness statement about a concurrent analysis. -/
+def Scry.Wil.CStep (c c' : Scry.Wil.CConfig) (tid : Nat) : Prop :=
+  Scry.Wil.cstep c tid = Scry.Wil.CStepResult.next c'
 
 -- ## Schedulers and the fuel-bounded interleaving driver
 
 /-- A scheduler: the step number, the id chosen last, and the runnable ids in ascending
 order, to one of those ids. It is a pure function of the state, so an interleaving is
 reproducible. -/
-def Wil.Sched : Type := Nat → Nat → List Nat → Nat
+def Scry.Wil.Sched : Type := Nat → Nat → List Nat → Nat
 
-def Wil.schedFirst : Wil.Sched := fun _ _ ids => match ids with
+def Scry.Wil.schedFirst : Scry.Wil.Sched := fun _ _ ids => match ids with
   | .cons i _ => i
   | .nil => 0
 
-def Wil.schedRoundRobin : Wil.Sched := fun _ last ids =>
+def Scry.Wil.schedRoundRobin : Scry.Wil.Sched := fun _ last ids =>
   match List.find (fun i => Nat.lt last i) ids with
   | .some i => i
   | .none => match ids with
@@ -1272,30 +1272,30 @@ def Wil.schedRoundRobin : Wil.Sched := fun _ last ids =>
     | .nil => 0
 
 /-- `k` wrapped into the list (the head when empty). -/
-def Wil.nthWrap {A : Type} (xs : List A) (k : Nat) : Option A :=
+def Scry.Wil.nthWrap {A : Type} (xs : List A) (k : Nat) : Option A :=
   match xs with
   | .nil => .none
-  | _ => Wil.listNth xs (Nat.mod k (List.length xs))
+  | _ => Scry.Wil.listNth xs (Nat.mod k (List.length xs))
 
 /-- A pinned schedule: choice `script[step]` (modulo the ready set). When the script runs
 out, the first runnable thread moves. -/
-def Wil.schedScript (script : List Nat) : Wil.Sched := fun step _ ids =>
-  match Wil.nthWrap script step with
-  | .some k => match Wil.nthWrap ids k with
+def Scry.Wil.schedScript (script : List Nat) : Scry.Wil.Sched := fun step _ ids =>
+  match Scry.Wil.nthWrap script step with
+  | .some k => match Scry.Wil.nthWrap ids k with
     | .some i => i
     | .none => 0
   | .none => match ids with
     | .cons i _ => i
     | .nil => 0
 
-inductive Wil.COut where
+inductive Scry.Wil.COut where
   | allDone
   | deadlock
   | outOfFuel
   | fault (tid : Nat) (msg : String)
   | badEntry (msg : String)
 
-def Wil.COut.show : Wil.COut → String
+def Scry.Wil.COut.show : Scry.Wil.COut → String
   | .allDone => "all-done"
   | .deadlock => "deadlock"
   | .outOfFuel => "out-of-fuel"
@@ -1304,54 +1304,54 @@ def Wil.COut.show : Wil.COut → String
 
 /-- The outcome of a bounded run, the ids that moved in order, and the configuration it
 stopped at (also on `outOfFuel`, so a test can inspect the cut). -/
-structure Wil.CRun where
-  out : Wil.COut
+structure Scry.Wil.CRun where
+  out : Scry.Wil.COut
   trace : List Nat
-  final : Wil.CConfig
+  final : Scry.Wil.CConfig
 
-def Wil.CRun.valueOf (r : Wil.CRun) (tid : Nat) : Option Wil.Val := Wil.resultOf r.final tid
+def Scry.Wil.CRun.valueOf (r : Scry.Wil.CRun) (tid : Nat) : Option Scry.Wil.Val := Scry.Wil.resultOf r.final tid
 
 /-- The run's trace as `"0,1,1,0"`. -/
-def Wil.showIds (xs : List Nat) : String := String.intercalate "," (List.map Nat.repr xs)
+def Scry.Wil.showIds (xs : List Nat) : String := String.intercalate "," (List.map Nat.repr xs)
 
-partial def Wil.crunAux (sched : Wil.Sched) (fuel last : Nat) (c : Wil.CConfig)
-    (acc : List Nat) : Wil.CRun :=
+partial def Scry.Wil.crunAux (sched : Scry.Wil.Sched) (fuel last : Nat) (c : Scry.Wil.CConfig)
+    (acc : List Nat) : Scry.Wil.CRun :=
   match fuel with
-  | .zero => Wil.CRun.mk .outOfFuel (List.reverse acc) c
+  | .zero => Scry.Wil.CRun.mk .outOfFuel (List.reverse acc) c
   | .succ k =>
-    let c0 := Wil.wake c;
-    match Wil.allFinished c0 with
-    | .true => Wil.CRun.mk .allDone (List.reverse acc) c0
-    | .false => match Wil.runnableIds c0 with
-      | .nil => Wil.CRun.mk .deadlock (List.reverse acc) c0
+    let c0 := Scry.Wil.wake c;
+    match Scry.Wil.allFinished c0 with
+    | .true => Scry.Wil.CRun.mk .allDone (List.reverse acc) c0
+    | .false => match Scry.Wil.runnableIds c0 with
+      | .nil => Scry.Wil.CRun.mk .deadlock (List.reverse acc) c0
       | ids =>
         let tid := sched (List.length acc) last ids;
-        match Wil.cstep c0 tid with
-        | .next c' => Wil.crunAux sched k tid c' (List.cons tid acc)
-        | .fault m => Wil.CRun.mk (.fault tid m) (List.reverse acc) c0
+        match Scry.Wil.cstep c0 tid with
+        | .next c' => Scry.Wil.crunAux sched k tid c' (List.cons tid acc)
+        | .fault m => Scry.Wil.CRun.mk (.fault tid m) (List.reverse acc) c0
 
 /-- Run `c` for at most `fuel` micro-steps, letting `sched` choose a runnable thread at
 every step. **One interleaving**, not all of them: a different scheduler may return a
 different value. -/
-def Wil.crun (sched : Wil.Sched) (fuel : Nat) (c : Wil.CConfig) : Wil.CRun :=
-  Wil.crunAux sched fuel 0 c .nil
+def Scry.Wil.crun (sched : Scry.Wil.Sched) (fuel : Nat) (c : Scry.Wil.CConfig) : Scry.Wil.CRun :=
+  Scry.Wil.crunAux sched fuel 0 c .nil
 
 /-- The initial concurrent configuration of `name` applied to `args`: one root thread
 (thread 0), an empty store, and no locks. Region and lock ids stay empty until a thread
 allocates or locks. -/
-def Wil.centry (p : Wil.Program) (name : String) (args : List Wil.Val) : Except String Wil.CConfig :=
-  match Wil.findFunc p name with
+def Scry.Wil.centry (p : Scry.Wil.Program) (name : String) (args : List Scry.Wil.Val) : Except String Scry.Wil.CConfig :=
+  match Scry.Wil.findFunc p name with
   | .none => .error (String.append "no such function: " name)
   | .some fn => match Nat.beq (List.length args) (List.length fn.params) with
     | .false => .error (String.append "arity mismatch calling " name)
     | .true =>
-      let fr := Wil.Frame.mk fn fn.entry 0 (Wil.initRegs fn.params args fn.locals) .none;
-      let t := Wil.Thread.mk 0 (.cons fr .nil) .nil .runnable;
-      .ok (Wil.CConfig.mk p .nil .nil .nil (.cons t .nil) 1)
+      let fr := Scry.Wil.Frame.mk fn fn.entry 0 (Scry.Wil.initRegs fn.params args fn.locals) .none;
+      let t := Scry.Wil.Thread.mk 0 (.cons fr .nil) .nil .runnable;
+      .ok (Scry.Wil.CConfig.mk p .nil .nil .nil (.cons t .nil) 1)
 
-/-- `Wil.crun` a whole function call, from `Wil.centry`. -/
-def Wil.crunFunction (p : Wil.Program) (fuel : Nat) (sched : Wil.Sched) (name : String)
-    (args : List Wil.Val) : Wil.CRun :=
-  match Wil.centry p name args with
-  | .error m => Wil.CRun.mk (.badEntry m) .nil (Wil.CConfig.mk p .nil .nil .nil .nil 1)
-  | .ok c => Wil.crun sched fuel c
+/-- `Scry.Wil.crun` a whole function call, from `Scry.Wil.centry`. -/
+def Scry.Wil.crunFunction (p : Scry.Wil.Program) (fuel : Nat) (sched : Scry.Wil.Sched) (name : String)
+    (args : List Scry.Wil.Val) : Scry.Wil.CRun :=
+  match Scry.Wil.centry p name args with
+  | .error m => Scry.Wil.CRun.mk (.badEntry m) .nil (Scry.Wil.CConfig.mk p .nil .nil .nil .nil 1)
+  | .ok c => Scry.Wil.crun sched fuel c

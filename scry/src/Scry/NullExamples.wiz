@@ -19,88 +19,88 @@ Programs:
   `ENOMEM`, so the guard is constant-false and the dereference is unreachable.
 -/
 
-def Scry.NullExamples.np (n : Nat) : Wil.Var := Wil.var n (Wil.Ty.ptr Wil.Ty.unknown)
-def Scry.NullExamples.nint (n : Nat) : Wil.Var := Wil.var n Wil.i32
+def Scry.NullExamples.np (n : Nat) : Scry.Wil.Var := Scry.Wil.var n (Scry.Wil.Ty.ptr Scry.Wil.Ty.unknown)
+def Scry.NullExamples.nint (n : Nat) : Scry.Wil.Var := Scry.Wil.var n Scry.Wil.i32
 
 /-- `p = malloc(4); *p = 1`. Points: 0 alloc, 1 the value, 2 store, 3 return. -/
-def Scry.NullExamples.nullAlloc : Wil.Program :=
+def Scry.NullExamples.nullAlloc : Scry.Wil.Program :=
   let p := Scry.NullExamples.np 0;
   let one := Scry.NullExamples.nint 1;
-  Wil.program
-    [ Wil.func "main" [] [p, one]
-        [ Wil.block [Wil.alloc p 4, Wil.num one 1, Wil.store p one] (Wil.ret .none) ] ]
+  Scry.Wil.program
+    [ Scry.Wil.func "main" [] [p, one]
+        [ Scry.Wil.block [Scry.Wil.alloc p 4, Scry.Wil.num one 1, Scry.Wil.store p one] (Scry.Wil.ret .none) ] ]
 
 /-- `p = malloc(4); if (p == NULL) return; *p = 1`. -/
-def Scry.NullExamples.nullChecked : Wil.Program :=
+def Scry.NullExamples.nullChecked : Scry.Wil.Program :=
   let p := Scry.NullExamples.np 0;
   let one := Scry.NullExamples.nint 1;
   let zero := Scry.NullExamples.nint 2;
-  Wil.program
-    [ Wil.func "main" [] [p, one, zero]
-        [ Wil.block [Wil.alloc p 4, Wil.num one 1, Wil.num zero 0]
-            (Wil.branch (Wil.condEq p zero) (Wil.mkBlockId 2) (Wil.mkBlockId 1))
-        , Wil.block [Wil.store p one] (Wil.jump (Wil.mkBlockId 2))
-        , Wil.block [] (Wil.ret .none) ] ]
+  Scry.Wil.program
+    [ Scry.Wil.func "main" [] [p, one, zero]
+        [ Scry.Wil.block [Scry.Wil.alloc p 4, Scry.Wil.num one 1, Scry.Wil.num zero 0]
+            (Scry.Wil.branch (Scry.Wil.condEq p zero) (Scry.Wil.mkBlockId 2) (Scry.Wil.mkBlockId 1))
+        , Scry.Wil.block [Scry.Wil.store p one] (Scry.Wil.jump (Scry.Wil.mkBlockId 2))
+        , Scry.Wil.block [] (Scry.Wil.ret .none) ] ]
 
 /-- `p = lookup(); *p = 1`. -/
-def Scry.NullExamples.nullCall : Wil.Program :=
+def Scry.NullExamples.nullCall : Scry.Wil.Program :=
   let p := Scry.NullExamples.np 0;
   let one := Scry.NullExamples.nint 1;
-  Wil.program
-    [ Wil.func "main" [] [p, one]
-        [ Wil.block [Wil.call (.some p) "lookup" [], Wil.num one 1, Wil.store p one]
-            (Wil.ret .none) ] ]
+  Scry.Wil.program
+    [ Scry.Wil.func "main" [] [p, one]
+        [ Scry.Wil.block [Scry.Wil.call (.some p) "lookup" [], Scry.Wil.num one 1, Scry.Wil.store p one]
+            (Scry.Wil.ret .none) ] ]
 
 /-- `void f(int *p) { *p = 1 }` (no caller; the parameter is assumed valid). -/
-def Scry.NullExamples.nullParam : Wil.Program :=
+def Scry.NullExamples.nullParam : Scry.Wil.Program :=
   let p := Scry.NullExamples.np 0;
   let one := Scry.NullExamples.nint 1;
-  Wil.program
-    [ Wil.func "f" [p] [one]
-        [ Wil.block [Wil.num one 1, Wil.store p one] (Wil.ret .none) ] ]
+  Scry.Wil.program
+    [ Scry.Wil.func "f" [p] [one]
+        [ Scry.Wil.block [Scry.Wil.num one 1, Scry.Wil.store p one] (Scry.Wil.ret .none) ] ]
 
 /-- `p = NULL; *p = 1`. -/
-def Scry.NullExamples.nullLiteral : Wil.Program :=
+def Scry.NullExamples.nullLiteral : Scry.Wil.Program :=
   let p := Scry.NullExamples.np 0;
   let one := Scry.NullExamples.nint 1;
-  Wil.program
-    [ Wil.func "main" [] [p, one]
-        [ Wil.block [Wil.cst p .nul, Wil.num one 1, Wil.store p one] (Wil.ret .none) ] ]
+  Scry.Wil.program
+    [ Scry.Wil.func "main" [] [p, one]
+        [ Scry.Wil.block [Scry.Wil.cst p .nul, Scry.Wil.num one 1, Scry.Wil.store p one] (Scry.Wil.ret .none) ] ]
 
 /-- `create() { return 1 }` (ENOMEM). -/
-def Scry.NullExamples.nullStatusHelper : Wil.Func :=
+def Scry.NullExamples.nullStatusHelper : Scry.Wil.Func :=
   let r := Scry.NullExamples.nint 0;
-  Wil.func "create" [] [r]
-    [ Wil.block [Wil.num r 1] (Wil.retV r) ]
+  Scry.Wil.func "create" [] [r]
+    [ Scry.Wil.block [Scry.Wil.num r 1] (Scry.Wil.retV r) ]
 
 /-- `req = NULL; st = create(); req->method`. -/
-def Scry.NullExamples.nullStatus : Wil.Program :=
+def Scry.NullExamples.nullStatus : Scry.Wil.Program :=
   let req := Scry.NullExamples.np 0;
   let st := Scry.NullExamples.nint 1;
   let fld := Scry.NullExamples.nint 2;
-  Wil.program
-    [ Wil.func "main" [] [req, st, fld]
-        [ Wil.block
-            [ Wil.cst req .nul
-            , Wil.call (.some st) "create" []
-            , Wil.gep fld req 0
-            , Wil.load fld fld ]
-            (Wil.ret .none) ]
+  Scry.Wil.program
+    [ Scry.Wil.func "main" [] [req, st, fld]
+        [ Scry.Wil.block
+            [ Scry.Wil.cst req .nul
+            , Scry.Wil.call (.some st) "create" []
+            , Scry.Wil.gep fld req 0
+            , Scry.Wil.load fld fld ]
+            (Scry.Wil.ret .none) ]
     , Scry.NullExamples.nullStatusHelper ]
 
 /-- `req = NULL; st = create(); if (st == SUCCESS) req->method`. -/
-def Scry.NullExamples.nullStatusChecked : Wil.Program :=
+def Scry.NullExamples.nullStatusChecked : Scry.Wil.Program :=
   let req := Scry.NullExamples.np 0;
   let st := Scry.NullExamples.nint 1;
   let fld := Scry.NullExamples.nint 2;
   let zero := Scry.NullExamples.nint 3;
-  Wil.program
-    [ Wil.func "main" [] [req, st, fld, zero]
-        [ Wil.block
-            [ Wil.cst req .nul
-            , Wil.call (.some st) "create" []
-            , Wil.num zero 0 ]
-            (Wil.branch (Wil.condEq st zero) (Wil.mkBlockId 1) (Wil.mkBlockId 2))
-        , Wil.block [Wil.gep fld req 0, Wil.load fld fld] (Wil.jump (Wil.mkBlockId 2))
-        , Wil.block [] (Wil.ret .none) ]
+  Scry.Wil.program
+    [ Scry.Wil.func "main" [] [req, st, fld, zero]
+        [ Scry.Wil.block
+            [ Scry.Wil.cst req .nul
+            , Scry.Wil.call (.some st) "create" []
+            , Scry.Wil.num zero 0 ]
+            (Scry.Wil.branch (Scry.Wil.condEq st zero) (Scry.Wil.mkBlockId 1) (Scry.Wil.mkBlockId 2))
+        , Scry.Wil.block [Scry.Wil.gep fld req 0, Scry.Wil.load fld fld] (Scry.Wil.jump (Scry.Wil.mkBlockId 2))
+        , Scry.Wil.block [] (Scry.Wil.ret .none) ]
     , Scry.NullExamples.nullStatusHelper ]

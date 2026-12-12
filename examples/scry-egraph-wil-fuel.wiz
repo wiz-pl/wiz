@@ -4,23 +4,23 @@ import Scry.EgraphWil
 -- `a` exists as a constant), so fuel 1 stops with `b` unfolded, while fuel 5 reaches the
 -- fixpoint and folds `b` to 9. `main` records both outcomes.
 
-def v0 : Wil.Var := Wil.var 0 Wil.i32
-def v1 : Wil.Var := Wil.var 1 Wil.i32
-def v2 : Wil.Var := Wil.var 2 Wil.i32
-def v3 : Wil.Var := Wil.var 3 Wil.i32
-def v4 : Wil.Var := Wil.var 4 Wil.i32
+def v0 : Scry.Wil.Var := Scry.Wil.var 0 Scry.Wil.i32
+def v1 : Scry.Wil.Var := Scry.Wil.var 1 Scry.Wil.i32
+def v2 : Scry.Wil.Var := Scry.Wil.var 2 Scry.Wil.i32
+def v3 : Scry.Wil.Var := Scry.Wil.var 3 Scry.Wil.i32
+def v4 : Scry.Wil.Var := Scry.Wil.var 4 Scry.Wil.i32
 
-def fn : Wil.Func :=
-  Wil.func "nested" [] [v0, v1, v2, v3, v4]
-    [ Wil.block
-        [ Wil.num v0 2
-        , Wil.num v1 3
-        , Wil.binop v2 .add v0 v1
-        , Wil.num v3 4
-        , Wil.binop v4 .add v2 v3 ]
-        (Wil.ret (.some v4)) ]
+def fn : Scry.Wil.Func :=
+  Scry.Wil.func "nested" [] [v0, v1, v2, v3, v4]
+    [ Scry.Wil.block
+        [ Scry.Wil.num v0 2
+        , Scry.Wil.num v1 3
+        , Scry.Wil.binop v2 .add v0 v1
+        , Scry.Wil.num v3 4
+        , Scry.Wil.binop v4 .add v2 v3 ]
+        (Scry.Wil.ret (.some v4)) ]
 
-def b : Scry.WgBuild := Scry.wgBuildProgram (Wil.program [fn])
+def b : Scry.WgBuild := Scry.wgBuildProgram (Scry.Wil.program [fn])
 def s1 : Scry.WgStats := Scry.wgSaturate 1 b.g []
 def s5 : Scry.WgStats := Scry.wgSaturate 5 b.g []
 
@@ -29,7 +29,7 @@ def classOfVar (g : Scry.EGraph) (i : Nat) : Nat :=
   | .some c => c
   | .none => 999
 
-def classOfConst (g : Scry.EGraph) (v : Wil.Val) : Nat :=
+def classOfConst (g : Scry.EGraph) (v : Scry.Wil.Val) : Nat :=
   let a := Scry.wgAddConst g v;
   a.2
 

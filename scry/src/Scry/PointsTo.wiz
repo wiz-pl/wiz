@@ -23,12 +23,12 @@ An abstract location is a finite set of:
 
 | constructor | meaning |
 |---|---|
-| `Loc.stack f p` | a **stack slot** allocated at point `p` of function `f` (an address-taken local, or an aggregate local: `Wil.Rhs.slot`) |
-| `Loc.glob n` | the module-level global `n` (`Wil.Rhs.globalRef`) |
-| `Loc.heap f p` | the **heap object** allocated at point `p` of `f` (`malloc`/`calloc`, `Wil.Rhs.alloc`) |
-| `Loc.fn n` | the address of function `n` (`Wil.Rhs.fnptr`) |
+| `Loc.stack f p` | a **stack slot** allocated at point `p` of function `f` (an address-taken local, or an aggregate local: `Scry.Wil.Rhs.slot`) |
+| `Loc.glob n` | the module-level global `n` (`Scry.Wil.Rhs.globalRef`) |
+| `Loc.heap f p` | the **heap object** allocated at point `p` of `f` (`malloc`/`calloc`, `Scry.Wil.Rhs.alloc`) |
+| `Loc.fn n` | the address of function `n` (`Scry.Wil.Rhs.fnptr`) |
 | `Loc.field b k` | cell `k` of `b` (a struct field, an array element, or pointer arithmetic by a constant) |
-| `Loc.anyOff b` | *some* cell of `b`: a subscript or pointer step with a variable index (`Wil.Rhs.gepVar`) |
+| `Loc.anyOff b` | *some* cell of `b`: a subscript or pointer step with a variable index (`Scry.Wil.Rhs.gepVar`) |
 | `Loc.unknown` | memory the analysis could not determine (a havoc'd pointer, an unresolved function pointer, a parameter with no caller) — **one** merged location, so unknown stores and loads meet |
 
 Offset `0` is the identity (`gep p 0` is `p`, so `*p` and `p[0]` are the same cell), so
@@ -325,21 +325,21 @@ def Scry.ptIndexed {A : Type} : List A → Nat → List (Nat × A)
 -- ## Types and function facts
 
 /-- A type whose values are pointers (or an unknown type that may be one). -/
-def Scry.ptrLike : Wil.Ty → Bool
+def Scry.ptrLike : Scry.Wil.Ty → Bool
   | .ptr _ => .true
   | .dyn => .true
   | .unknown => .true
   | _ => .false
 
-def Scry.fnParam (fn : Wil.Func) (i : Nat) : Option Nat :=
-  match Wil.listNth fn.params i with
+def Scry.fnParam (fn : Scry.Wil.Func) (i : Nat) : Option Nat :=
+  match Scry.Wil.listNth fn.params i with
   | .some v => .some v.index
   | .none => .none
 
 /-- Every register a function returns (`ret (some x)`). This reads the blocks directly:
 it used to flatten the callee, which (now that flattening builds the point tables) was
 paid once per call site per round. -/
-def Scry.fnRetVars (fn : Wil.Func) : List Nat :=
+def Scry.fnRetVars (fn : Scry.Wil.Func) : List Nat :=
   Scry.concatLists (fun b => match b.term with
     | .ret (.some v) _ => List.cons v.index List.nil
     | _ => List.nil) fn.blocks
@@ -367,15 +367,15 @@ def Scry.targetsOf (ls : List Scry.Loc) : Scry.IndirectTargets :=
   Scry.IndirectTargets.mk (Scry.fnNames ls)
     (Bool.or (List.isEmpty (Scry.fnNames ls)) (Scry.hasNonFn ls))
 
-def Scry.directTargets (name : String) (p : Wil.Program) : Scry.IndirectTargets :=
-  match Wil.findFunc p name with
+def Scry.directTargets (name : String) (p : Scry.Wil.Program) : Scry.IndirectTargets :=
+  match Scry.Wil.findFunc p name with
   | .some _ => Scry.IndirectTargets.mk (.cons name .nil) .false
   | .none => Scry.IndirectTargets.mk .nil .false
 
 /-- The targets of one call: a direct name resolves if it is defined here; an indirect
 value resolves through its points-to set. -/
-def Scry.callTargets (p : Wil.Program) (st : Scry.PtState) (func : String)
-    (callee : Wil.Callee) : Scry.IndirectTargets :=
+def Scry.callTargets (p : Scry.Wil.Program) (st : Scry.PtState) (func : String)
+    (callee : Scry.Wil.Callee) : Scry.IndirectTargets :=
   match callee with
   | .direct name => Scry.directTargets name p
   | .indirect v => Scry.targetsOf (Scry.ptGet st (Scry.vk func v.index))
@@ -383,8 +383,8 @@ def Scry.callTargets (p : Wil.Program) (st : Scry.PtState) (func : String)
 -- ## One statement's constraints
 
 /-- The abstract locations an assignment gives `x`. -/
-def Scry.rhsLocs (st : Scry.PtState) (func : String) (point : Nat) (x : Wil.Var)
-    (e : Wil.Rhs) : List Scry.Loc :=
+def Scry.rhsLocs (st : Scry.PtState) (func : String) (point : Nat) (x : Scry.Wil.Var)
+    (e : Scry.Wil.Rhs) : List Scry.Loc :=
   match e with
   | .use v => Scry.ptGet st (Scry.vk func v.index)
   | .cst _ => .nil
@@ -416,7 +416,7 @@ structure Scry.Contrib where
 def Scry.noContrib : Scry.Contrib := Scry.Contrib.mk .nil .nil .nil
 
 /-- The pointer contents a store of `v` writes into every location `p` may point to. -/
-def Scry.storeMems (st : Scry.PtState) (func : String) (p v : Wil.Var) :
+def Scry.storeMems (st : Scry.PtState) (func : String) (p v : Scry.Wil.Var) :
     List (Scry.Loc × List Scry.Loc) :=
   match Scry.ptrLike v.ty with
   | .false => .nil
@@ -443,21 +443,21 @@ site. The old location stays in `freed`; the result is a different location, so
 def Scry.isReallocCall (name : String) : Bool := String.eq name "realloc"
 
 /-- Parameter and result flow of one call into the given `Contrib`. -/
-def Scry.callContrib (p : Wil.Program) (st : Scry.PtState) (func : String) (point : Nat)
-    (r : Option Wil.Var) (callee : Wil.Callee) (args : List Wil.Var) : Scry.Contrib :=
+def Scry.callContrib (p : Scry.Wil.Program) (st : Scry.PtState) (func : String) (point : Nat)
+    (r : Option Scry.Wil.Var) (callee : Scry.Wil.Callee) (args : List Scry.Wil.Var) : Scry.Contrib :=
   let targets := Scry.callTargets p st func callee;
   /-- A **direct** call to a function outside the unit: its result is `unknown` when it is
   a pointer (the unit has no body to analyse), never "no alias". A small library model
   replaces that for the pointer-returning functions listed above. -/
   let externalResult : List (Scry.VarKey × List Scry.Loc) := match callee with
     | .indirect _ => .nil
-    | .direct name => match Wil.findFunc p name with
+    | .direct name => match Scry.Wil.findFunc p name with
       | .some _ => .nil
       | .none => match r with
         | .none => .nil
         | .some rv => match Scry.ptrLike rv.ty with
           | .false => .nil
-          | .true => match Scry.isAliasArg0Call name, Wil.listNth args 0 with
+          | .true => match Scry.isAliasArg0Call name, Scry.Wil.listNth args 0 with
             | .true, .some a =>
               [(Scry.vk func rv.index, Scry.ptGet st (Scry.vk func a.index))]
             | _, _ => match Scry.isFreshAllocCall name with
@@ -469,12 +469,12 @@ def Scry.callContrib (p : Wil.Program) (st : Scry.PtState) (func : String) (poin
     | .indirect _ => .nil
     | .direct name =>
       if Bool.and (Scry.isReallocCall name) (Bool.not (List.isEmpty args)) then
-        match Wil.listNth args 0 with
+        match Scry.Wil.listNth args 0 with
         | .some a => Scry.ptGet st (Scry.vk func a.index)
         | .none => .nil
       else .nil;
   let perTarget := Scry.concatLists (fun name =>
-    match Wil.findFunc p name with
+    match Scry.Wil.findFunc p name with
     | .none => .nil
     | .some fn =>
       let params := Scry.concatLists (fun i =>
@@ -499,8 +499,8 @@ def Scry.callContrib (p : Wil.Program) (st : Scry.PtState) (func : String) (poin
     .nil externalFrees
 
 /-- The constraints one call adds (see `Scry.callContrib`). -/
-def Scry.stmtContrib (p : Wil.Program) (st : Scry.PtState) (func : String) (point : Nat)
-    (s : Wil.Stmt) : Scry.Contrib :=
+def Scry.stmtContrib (p : Scry.Wil.Program) (st : Scry.PtState) (func : String) (point : Nat)
+    (s : Scry.Wil.Stmt) : Scry.Contrib :=
   match s with
   | .assign x e _ =>
     Scry.Contrib.mk (.cons (Scry.vk func x.index, Scry.rhsLocs st func point x e) .nil)
@@ -517,7 +517,7 @@ def Scry.stmtContrib (p : Wil.Program) (st : Scry.PtState) (func : String) (poin
 /-- Fold one **already flattened** function's statements into the state. Flattening
 builds the point tables, so the round loop flattens every function once, not once per
 round. -/
-def Scry.fnStepG (p : Wil.Program) (g : Scry.Fn) (st : Scry.PtState) : Scry.PtState :=
+def Scry.fnStepG (p : Scry.Wil.Program) (g : Scry.Fn) (st : Scry.PtState) : Scry.PtState :=
   List.foldl (fun acc n =>
     match Scry.nodeStmt g n with
     | .none => acc
@@ -532,31 +532,31 @@ def Scry.fnStepG (p : Wil.Program) (g : Scry.Fn) (st : Scry.PtState) : Scry.PtSt
 
 /-- Fold one function's statements into the state (flattens it first; use `fnStepG`
 inside a round loop). -/
-def Scry.fnStep (p : Wil.Program) (fn : Wil.Func) (st : Scry.PtState) : Scry.PtState :=
+def Scry.fnStep (p : Scry.Wil.Program) (fn : Scry.Wil.Func) (st : Scry.PtState) : Scry.PtState :=
   Scry.fnStepG p (Scry.flatten fn) st
 
 /-- One round over the flattened program. Functions are visited in source order (C
 usually defines callees before callers), so a call chain propagates in one pass instead
 of one callee per round. -/
-def Scry.ptStepG (p : Wil.Program) (gs : List Scry.Fn) (st : Scry.PtState) : Scry.PtState :=
+def Scry.ptStepG (p : Scry.Wil.Program) (gs : List Scry.Fn) (st : Scry.PtState) : Scry.PtState :=
   List.foldl (fun acc g => Scry.fnStepG p g acc) st gs
 
 /-- One round over the whole program. -/
-def Scry.ptStep (p : Wil.Program) (st : Scry.PtState) : Scry.PtState :=
+def Scry.ptStep (p : Scry.Wil.Program) (st : Scry.PtState) : Scry.PtState :=
   List.foldr (fun fn acc => Scry.fnStep p fn acc) st p.funcs
 
 /-- A function's point count (statements plus a terminator point per block). -/
-def Scry.fnPointCount (fn : Wil.Func) : Nat :=
+def Scry.fnPointCount (fn : Scry.Wil.Func) : Nat :=
   List.foldr (fun b acc => Nat.add acc (Nat.succ (List.length b.stmts))) 0 fn.blocks
 
 /-- The number of program points of a program (the fixpoint's fuel bound). -/
-def Scry.totalPoints (p : Wil.Program) : Nat :=
+def Scry.totalPoints (p : Scry.Wil.Program) : Nat :=
   List.foldr (fun fn acc => Nat.add acc (Scry.fnPointCount fn)) 0 p.funcs
 
 /-- `ptLoopG`, also reporting whether it reached a fixpoint (`complete`) and how many
 rounds it ran. A `complete = false` result is a **sound partial** solution: the sets are
 a lower bound, so every finding derived from them is real, but recall may be reduced. -/
-partial def Scry.ptLoopGB (p : Wil.Program) (gs : List Scry.Fn) (fuel : Nat)
+partial def Scry.ptLoopGB (p : Scry.Wil.Program) (gs : List Scry.Fn) (fuel : Nat)
     (st : Scry.PtState) (rounds : Nat) : Scry.PtState × Nat × Bool :=
   match fuel with
   | .zero => (st, rounds, .false)
@@ -567,11 +567,11 @@ partial def Scry.ptLoopGB (p : Wil.Program) (gs : List Scry.Fn) (fuel : Nat)
     | .false => Scry.ptLoopGB p gs k st' (Nat.succ rounds)
 
 /-- `ptLoopB` on a function list: flattens once, then runs the loop. -/
-def Scry.ptLoopB (p : Wil.Program) (fuel : Nat) (st : Scry.PtState)
+def Scry.ptLoopB (p : Scry.Wil.Program) (fuel : Nat) (st : Scry.PtState)
     (rounds : Nat) : Scry.PtState × Nat × Bool :=
   Scry.ptLoopGB p (List.map Scry.flatten p.funcs) fuel st rounds
 
-partial def Scry.ptLoop (p : Wil.Program) (fuel : Nat) (st : Scry.PtState) : Scry.PtState :=
+partial def Scry.ptLoop (p : Scry.Wil.Program) (fuel : Nat) (st : Scry.PtState) : Scry.PtState :=
   match fuel with
   | .zero => st
   | .succ k =>
@@ -581,12 +581,12 @@ partial def Scry.ptLoop (p : Wil.Program) (fuel : Nat) (st : Scry.PtState) : Scr
     | .false => Scry.ptLoop p k st'
 
 /-- The registers a function's statements define (assignments and call results). -/
-def Scry.fnDefVars (fn : Wil.Func) : List Nat :=
+def Scry.fnDefVars (fn : Scry.Wil.Func) : List Nat :=
   let g := Scry.flatten fn;
   List.map (fun p => p.2) (Scry.defsOf g)
 
 /-- Seed `unknown` for a pointer register whose set is still empty. -/
-def Scry.seedUnknown (st : Scry.PtState) (func : String) (v : Wil.Var) : Scry.PtState :=
+def Scry.seedUnknown (st : Scry.PtState) (func : String) (v : Scry.Wil.Var) : Scry.PtState :=
   match Scry.ptrLike v.ty with
   | .false => st
   | .true => match List.isEmpty (Scry.ptGet st (Scry.vk func v.index)) with
@@ -598,7 +598,7 @@ a pointer parameter no call site passes anything to (the function may be called 
 outside the unit), and a pointer local no statement defines (an undefined value). A
 pointer explicitly assigned `null` keeps an **empty** set — that is a *known* no-alias,
 not an unknown one, and is the distinction the taint layer reports. -/
-def Scry.ptSeeds (p : Wil.Program) (st : Scry.PtState) : Scry.PtState :=
+def Scry.ptSeeds (p : Scry.Wil.Program) (st : Scry.PtState) : Scry.PtState :=
   List.foldr (fun fn acc =>
     let defs := Scry.fnDefVars fn;
     let dset := List.foldl (fun m v => WordMap.U64Map.insert m (Scry.u64 v) ())
@@ -608,7 +608,7 @@ def Scry.ptSeeds (p : Wil.Program) (st : Scry.PtState) : Scry.PtState :=
       | .true => a
       | .false => Scry.seedUnknown a fn.name v) acc1 fn.locals) st p.funcs
 
-def Scry.ptSolveGB (p : Wil.Program) (gs : List Scry.Fn) (maxRounds : Option Nat) :
+def Scry.ptSolveGB (p : Scry.Wil.Program) (gs : List Scry.Fn) (maxRounds : Option Nat) :
     Scry.PtState × Nat × Bool :=
   let total := List.foldr (fun g acc => Nat.add acc g.count) 0 gs;
   let fuel := Nat.add 8 (Nat.mul 2 total);
@@ -635,7 +635,7 @@ def Scry.ptSolveGB (p : Wil.Program) (gs : List Scry.Fn) (maxRounds : Option Nat
 whether it converged. `none` keeps the historical `2 * program points + 8` bound (which
 is finite but far too large for a million-point file); `some n` is the `--max-rounds`
 contract. Exhausting the cap is reported, never hidden. -/
-def Scry.ptSolveBounded (p : Wil.Program) (maxRounds : Option Nat) :
+def Scry.ptSolveBounded (p : Scry.Wil.Program) (maxRounds : Option Nat) :
     Scry.PtState × Nat × Bool :=
   Scry.ptSolveGB p (List.map Scry.flatten p.funcs) maxRounds
 
@@ -724,7 +724,7 @@ def Scry.optList (x : Option Nat) : List Nat :=
   | .some v => List.cons v List.nil
   | .none => List.nil
 
-def Scry.idLoc (r : Scry.PtResult) (i : Nat) : Option Scry.Loc := Wil.listNth r.locs i
+def Scry.idLoc (r : Scry.PtResult) (i : Nat) : Option Scry.Loc := Scry.Wil.listNth r.locs i
 
 /-- The raw location ids of a register. -/
 def Scry.ptIds (r : Scry.PtResult) (func : String) (var : Nat) : List Nat :=
@@ -801,7 +801,7 @@ def Scry.ptLocCount (r : Scry.PtResult) : Nat := List.length r.locs
 
 /-- The whole analysis: solve, build the table, resolve the indirect calls. The program
 is flattened once and shared by the fixpoint and the indirect-call scan. -/
-def Scry.pointsToBounded (p : Wil.Program) (maxRounds : Option Nat) : Scry.PtResult :=
+def Scry.pointsToBounded (p : Scry.Wil.Program) (maxRounds : Option Nat) : Scry.PtResult :=
   let gs := List.map Scry.flatten p.funcs;
   let solved := Scry.ptSolveGB p gs maxRounds;
   let st := solved.1;
@@ -820,5 +820,5 @@ def Scry.pointsToBounded (p : Wil.Program) (maxRounds : Option Nat) : Scry.PtRes
     solved.2.1 solved.2.2
 
 /-- The default analysis: the historical (finite) round bound. -/
-def Scry.pointsTo (p : Wil.Program) : Scry.PtResult :=
+def Scry.pointsTo (p : Scry.Wil.Program) : Scry.PtResult :=
   Scry.pointsToBounded p .none

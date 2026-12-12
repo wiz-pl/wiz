@@ -92,11 +92,11 @@ def Scry.Taint.stringIn (s : String) (l : List String) : Bool := List.any (Strin
 
 /-- A call's result, callee name and arguments, when it is a direct call. -/
 structure Scry.Taint.CallInfo where
-  result : Option Wil.Var
+  result : Option Scry.Wil.Var
   name : String
-  args : List Wil.Var
+  args : List Scry.Wil.Var
 
-def Scry.Taint.stmtCall : Wil.Stmt → Option Scry.Taint.CallInfo
+def Scry.Taint.stmtCall : Scry.Wil.Stmt → Option Scry.Taint.CallInfo
   | .call r (.direct name) args _ => .some (Scry.Taint.CallInfo.mk r name args)
   | _ => .none
 
@@ -305,17 +305,17 @@ def Scry.Taint.insertFinding (f : Scry.Taint.Finding) (fs : List Scry.Taint.Find
 def Scry.Taint.sortFindings (fs : List Scry.Taint.Finding) : List Scry.Taint.Finding :=
   List.foldr (fun f acc => Scry.Taint.insertFinding f acc) .nil fs
 
-def Scry.Taint.findingsInFunc (fn : Wil.Func) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.Finding :=
+def Scry.Taint.findingsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.Finding :=
   let info := Scry.fnInfo fn;
   match Scry.eval Scry.Taint.taintProgram (Scry.Taint.taintInput info spec) with
   | .none => .nil
   | .some st => Scry.Taint.sortFindings (Scry.Taint.alertFindings info st)
 
-def Scry.Taint.findings (p : Wil.Program) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.Finding :=
+def Scry.Taint.findings (p : Scry.Wil.Program) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.Finding :=
   Scry.concatMap (fun fn => Scry.Taint.findingsInFunc fn spec) p.funcs
 
 /-- The alert tuples as `(sink point, argument index)`, unsorted (the test hook). -/
-def Scry.Taint.alertsInFunc (fn : Wil.Func) (spec : Scry.Taint.TaintSpec) : List (Nat × Nat) :=
+def Scry.Taint.alertsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) : List (Nat × Nat) :=
   let info := Scry.fnInfo fn;
   match Scry.eval Scry.Taint.taintProgram (Scry.Taint.taintInput info spec) with
   | .none => .nil

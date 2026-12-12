@@ -20,7 +20,7 @@ import Scry.Certify
 --
 -- It also checks the CLI's SARIF shape (version, driver, result, physical location and
 -- related spans), `--fail-on-finding` exit status, and that `--sarif` writes a parseable
--- file. Spans come from `Wil.Span` through `Scry.originEntries`.
+-- file. Spans come from `Scry.Wil.Span` through `Scry.originEntries`.
 
 def check (label : String) (ok : Bool) : Sys.EIO Unit :=
   Sys.EIO.lift (match ok with

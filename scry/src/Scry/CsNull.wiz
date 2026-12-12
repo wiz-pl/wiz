@@ -14,7 +14,7 @@ reference under `#nullable enable`, the `!` assertion) as two tables:
   express the CS8600 shape ("an annotated non-null variable is assigned a maybe-null
   value") without the abstract interpreter; the interpreter-side check is
   `Scry.MemWarnKind.nullableAssignment` (`checkAssign` alarms).
-* `Lowered.nullPoints` — facts keyed by the CST node every `Wil.Span` carries:
+* `Lowered.nullPoints` — facts keyed by the CST node every `Scry.Wil.Span` carries:
   `deref` (a receiver, element access or unboxing), `mayNull` (the value defined there
   is maybe-null: an `as`, a `T?` field read, a `FirstOrDefault`-shaped call, a `?.`
   result) and `assert` (C#'s `!`).
@@ -39,7 +39,7 @@ shape. The *annotation* check, which is C#-only, does use the design's family:
 point facts. Parameter registers are the leading `fn.params`; only a parameter's
 annotation affects the entry state (a local is judged from its initialiser and the
 dataflow). -/
-def Scry.CsNull.Cs.nullTablesOf (l : Scry.CsLower.Cs.Lowered) (fn : Wil.Func) : Scry.Nullness.NullTables :=
+def Scry.CsNull.Cs.nullTablesOf (l : Scry.CsLower.Cs.Lowered) (fn : Scry.Wil.Func) : Scry.Nullness.NullTables :=
   let facts := List.filter (fun f => String.eq f.func fn.name) l.nulls;
   let pts := List.filter (fun p => String.eq p.func fn.name) l.nullPoints;
   let inParams := fun (v : Nat) => Nat.lt v (List.length fn.params);
@@ -65,7 +65,7 @@ def Scry.CsNull.Cs.nullTablesOf (l : Scry.CsLower.Cs.Lowered) (fn : Wil.Func) : 
 (`scry/memory/null-dereference`) and a maybe-null assignment to a non-null-annotated
 variable (`scry/cs/nullable-assignment`). -/
 def Scry.CsNull.Cs.nullWarningsOf (l : Scry.CsLower.Cs.Lowered) : List Scry.MemWarning :=
-  Scry.Nullness.nullDerefWarningsWith (Wil.program l.funcs) (fun fn => Scry.CsNull.Cs.nullTablesOf l fn)
+  Scry.Nullness.nullDerefWarningsWith (Scry.Wil.program l.funcs) (fun fn => Scry.CsNull.Cs.nullTablesOf l fn)
 
 /-- The annotation EDB as text: `nullable(function, %register)` and
 `nonnull(function, %register)` lines only (an oblivious register has no line: it is in

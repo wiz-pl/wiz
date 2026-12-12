@@ -42,7 +42,7 @@ Scry.AiFixpoint.fixpoint early and marks the result `truncated`, with a `scry/bu
   analyses the recovered tree, says how many error nodes it did, and adds a
   `scry/lowering/parse-recovery` warning. `Scry.Lower.lowerTU` unwraps recovery `ERROR` nodes,
   so a single top-level `ERROR` cannot silently turn the whole unit into zero findings.
-* **lower.** `Scry.Lower.lowerTU` (S2). Every statement/terminator carries a `Wil.Span`;
+* **lower.** `Scry.Lower.lowerTU` (S2). Every statement/terminator carries a `Scry.Wil.Span`;
   `Scry.originEntries` turns those into the `Scry.OriginMap` SARIF and the human output
   use. A construct the lowering cannot model is **havoc plus a warning**; those warnings
   are printed (and written to SARIF as `lowering-boundary` results), never dropped as a
@@ -55,7 +55,7 @@ Scry.AiFixpoint.fixpoint early and marks the result `truncated`, with a `scry/bu
   function's EDB. A finding is `checked` when its certificate verifies and `unchecked`
   otherwise (e.g. no provenance), and the status is printed and put in SARIF.
 * **emit.** Human lines, `--json`, and SARIF 2.1.0 (`--sarif OUT`). The primary location
-  is the sink statement's `Wil.Span`; related locations are the path's spans.
+  is the sink statement's `Scry.Wil.Span`; related locations are the path's spans.
 
 `--fail-on-finding` makes the command exit 1 when a finding **or** a lowering-boundary
 warning is present, for use as a CI gate. Without it the exit status is 0 after a
@@ -309,7 +309,7 @@ def Scry.lineStartsOf (text : String) : WordArray.U32Array :=
 
 /-- A text with the two indexes a span→location conversion needs: the byte→character
 map (columns are characters, spans are bytes) and the byte offset of each line start.
-Built once per file; a `Wil.Span` is a byte range, and every column this module emits
+Built once per file; a `Scry.Wil.Span` is a byte range, and every column this module emits
 (SARIF and the human report) is a 1-based character column. -/
 structure Scry.TextIndex where
   map : Scry.ByteMap
@@ -337,9 +337,9 @@ and line table first, so prefer `originOfSpanAt` when several spans are located)
 def Scry.lineColAt (text : String) (off : Nat) : Nat × Nat :=
   Scry.lineColFrom (Scry.TextIndex.ofString text) off
 
-/-- The SARIF origin of a `Wil.Span`. `endColumn` is exclusive; an empty span still gets
+/-- The SARIF origin of a `Scry.Wil.Span`. `endColumn` is exclusive; an empty span still gets
 a one-character region so a result has a visible place. -/
-def Scry.originOfSpanAt (uri : String) (idx : Scry.TextIndex) (sp : Wil.Span) : Scry.Origin :=
+def Scry.originOfSpanAt (uri : String) (idx : Scry.TextIndex) (sp : Scry.Wil.Span) : Scry.Origin :=
   let start := Scry.lineColFrom idx sp.start;
   let stop := Scry.lineColFrom idx sp.stop;
   let endCol := match Nat.beq sp.stop sp.start with
@@ -347,30 +347,30 @@ def Scry.originOfSpanAt (uri : String) (idx : Scry.TextIndex) (sp : Wil.Span) : 
     | .false => stop.2;
   Scry.Origin.mk uri start.1 start.2 stop.1 endCol
 
-def Scry.spanAtPoint (g : Scry.Fn) (n : Nat) : Option Wil.Span :=
+def Scry.spanAtPoint (g : Scry.Fn) (n : Nat) : Option Scry.Wil.Span :=
   match Scry.nodeStmt g n with
-  | .some s => .some (Wil.stmtOrigin s)
+  | .some s => .some (Scry.Wil.stmtOrigin s)
   | .none => match Scry.nodeTerm g n with
-    | .some t => .some (Wil.termOrigin t)
+    | .some t => .some (Scry.Wil.termOrigin t)
     | .none => .none
 
 /-- The old `text`-only origin lookup: builds the indexes and locates one span. -/
-def Scry.originOfSpan (uri text : String) (sp : Wil.Span) : Scry.Origin :=
+def Scry.originOfSpan (uri text : String) (sp : Scry.Wil.Span) : Scry.Origin :=
   Scry.originOfSpanAt uri (Scry.TextIndex.ofString text) sp
 
-def Scry.originEntryAt (uri : String) (idx : Scry.TextIndex) (fn : Wil.Func) (g : Scry.Fn)
+def Scry.originEntryAt (uri : String) (idx : Scry.TextIndex) (fn : Scry.Wil.Func) (g : Scry.Fn)
     (n : Nat) : Option Scry.OriginEntry :=
   match Scry.spanAtPoint g n with
   | .none => .none
   | .some sp => .some (Scry.OriginEntry.mk fn.name n (Scry.originOfSpanAt uri idx sp))
 
-def Scry.originEntriesOfFunc (uri : String) (idx : Scry.TextIndex) (fn : Wil.Func) :
+def Scry.originEntriesOfFunc (uri : String) (idx : Scry.TextIndex) (fn : Scry.Wil.Func) :
     List Scry.OriginEntry :=
   let g := Scry.flatten fn;
   Scry.Lower.filterMapOpt (fun n => Scry.originEntryAt uri idx fn g n) (Scry.range g.count)
 
 /-- Every `(function, program point) -> span` entry of the lowered unit. -/
-def Scry.originEntries (uri : String) (idx : Scry.TextIndex) (funcs : List Wil.Func) :
+def Scry.originEntries (uri : String) (idx : Scry.TextIndex) (funcs : List Scry.Wil.Func) :
     Scry.OriginMap :=
   Scry.concatLists (fun fn => Scry.originEntriesOfFunc uri idx fn) funcs
 
@@ -383,7 +383,7 @@ def Scry.locationText (m : Scry.OriginMap) (func : String) (point : Nat) : Strin
 construct S2 could not model; `rule` is `lowering-boundary`) or a memory warning from the
 points-to layer (`unknown-memory`, `use-after-free`, `unknown-indirect`,
 `unmodelled-external`). The location is
-the offending statement's `Wil.Span`, not the function definition. -/
+the offending statement's `Scry.Wil.Span`, not the function definition. -/
 structure Scry.BoundaryFinding where
   /-- The warning's rule id in the SARIF/JSON output. -/
   rule : String
@@ -952,7 +952,7 @@ silently for a minute. -/
 partial def Scry.evalAllStaged (o : Scry.TaintOpts) (startMs : Nat) (tag : String)
     (graph : Scry.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
     (entries : List (String × Nat)) (plans : List Scry.FuncPlan)
-    (allMems : List Scry.MemSeed) (sums : List Scry.Summary) (funcs : List Wil.Func)
+    (allMems : List Scry.MemSeed) (sums : List Scry.Summary) (funcs : List Scry.Wil.Func)
     (i total : Nat) : Sys.EIO (List Scry.FuncResult) :=
   match funcs with
   | .nil => Sys.EIO.pure .nil
@@ -991,7 +991,7 @@ structure Scry.SummaryRun where
 between rounds). Returns the summaries, the rounds run, whether it converged, and the
 last round's results. -/
 partial def Scry.summaryRounds (o : Scry.TaintOpts) (startMs : Nat)
-    (p : Wil.Program) (graph : Scry.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
+    (p : Scry.Wil.Program) (graph : Scry.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
     (entries : List (String × Nat)) (plans : List Scry.FuncPlan)
     (fuel rounds : Nat) (sums : List Scry.Summary) :
     Sys.EIO Scry.SummaryRun :=
@@ -1012,7 +1012,7 @@ partial def Scry.summaryRounds (o : Scry.TaintOpts) (startMs : Nat)
         next
 
 /-- The summary Scry.AiFixpoint.fixpoint's fuel: its historical bound, or `--max-rounds` when given. -/
-def Scry.summaryFuel (o : Scry.TaintOpts) (p : Wil.Program) (pt : Scry.PtResult) : Nat :=
+def Scry.summaryFuel (o : Scry.TaintOpts) (p : Scry.Wil.Program) (pt : Scry.PtResult) : Nat :=
   let historical := Nat.add 8 (Nat.add (Nat.add (List.length p.funcs)
     (Scry.totalParams p.funcs)) (Scry.ptLocCount pt));
   match o.maxRounds with
@@ -1040,7 +1040,7 @@ def Scry.parseRecoveryFindings (uri text : String) (cst : Scry.CstStore) (errs :
     let origin : Option Scry.Origin := match Scry.CstStore.firstError cst with
       | .some i =>
         let sp := Scry.CstStore.spanOf cst i;
-        .some (Scry.originOfSpan uri text (Wil.Span.mk 0 sp.start sp.stop i 0 0))
+        .some (Scry.originOfSpan uri text (Scry.Wil.Span.mk 0 sp.start sp.stop i 0 0))
       | .none => .none
     .cons (Scry.BoundaryFinding.mk "scry/lowering/parse-recovery" message "<unit>" 0 origin) .nil
 
@@ -1072,9 +1072,9 @@ the limits they actually used (`truncated`, `summaryRounds`, `summaryComplete`,
 def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
     (idx : Scry.TextIndex) (cst : Scry.CstStore) (nodes : Nat) (tu : Scry.Lower.TU)
     (pack : Scry.RulePack) (models : Scry.Models.ModelPack)
-    (nullTables : Option (Wil.Func → Scry.Nullness.NullTables)) : Sys.EIO Scry.TaintReport := do
+    (nullTables : Option (Scry.Wil.Func → Scry.Nullness.NullTables)) : Sys.EIO Scry.TaintReport := do
   let errs := Scry.CstStore.errorCount cst;
-  let prog := Wil.program tu.funcs;
+  let prog := Scry.Wil.program tu.funcs;
   let pt := Scry.pointsToBounded prog o.maxRounds;
   Scry.reportStage o startMs "points-to" (Nat.repr (Scry.ptVarCount pt)
     ++ " vars, " ++ Nat.repr (Scry.ptLocCount pt) ++ " locations, "
@@ -1171,7 +1171,7 @@ def Scry.analyzeStore (o : Scry.TaintOpts) (startMs : Nat) (text : String) (idx 
 /-- The C# pipeline from a parsed store to the report. The lowering reads the
 `Scry.CstStore` directly through `Scry.CsCst.Cs.ofStore`; it is **not** rendered to a spill and
 parsed again (the old path spent one extra serialise/parse per file). Origins work because
-`Scry.CsLower` gives every statement a `Wil.Span` into the `.cs` text. -/
+`Scry.CsLower` gives every statement a `Scry.Wil.Span` into the `.cs` text. -/
 def Scry.analyzeCsStore (o : Scry.TaintOpts) (startMs : Nat) (text : String)
     (idx : Scry.TextIndex) (cst : Scry.CstStore) (nodes : Nat) : Sys.EIO Scry.TaintReport := do
   let errs := Scry.CstStore.errorCount cst;

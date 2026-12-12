@@ -142,7 +142,7 @@ structure Scry.Cs.FileResult where
   path : String
   parseOk : Bool
   parseErrors : Nat
-  funcs : List Wil.Func
+  funcs : List Scry.Wil.Func
   text : String
   diags : List Scry.Cs.Diag
   /-- `none` unless the store was asked for: `Facts`, or `Map` when the file's byte spans
@@ -1230,7 +1230,7 @@ def Scry.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (t : Sc
 
 /-- A warning's source location. Every file is lowered on its own, so `span.file` is
 the one path the caller passed. -/
-def Scry.Cs.spanLoc (path : String) (sp : Wil.Span) : String :=
+def Scry.Cs.spanLoc (path : String) (sp : Scry.Wil.Span) : String :=
   match Nat.beq sp.line 0 with
   | .true => path
   | .false => path ++ ":" ++ Nat.repr sp.line ++ ":" ++ Nat.repr sp.col
@@ -1873,7 +1873,7 @@ def Scry.Cs.run (args : List String) : Sys.EIO Nat := do
         | _ => do
           -- `--max-rounds` reaches the fixpoints, as it does in `scry taint`: the bounded
           -- variant is the same analysis with the round cap threaded through.
-          let prog := Scry.CsLower.Cs.resolveCalls (Wil.program funcs);
+          let prog := Scry.CsLower.Cs.resolveCalls (Scry.Wil.program funcs);
           let pr := match opts.maxRounds with
             | .some n => Scry.analyzeBoundedModels Scry.Models.csModels prog p (.some n)
             | .none => Scry.analyzeCModels Scry.Models.csModels prog p;

@@ -55,7 +55,7 @@ def demoPack : Scry.RulePack := pack
 def demoRun : Scry.Registry.AnalysisOutput :=
   Scry.Registry.runAnalyses (Scry.Registry.AnalysisTable.append Scry.Registry.analyses (one demoAnalysis))
     Scry.Models.defaultModels demoPack
-    (Wil.Program.mk .nil)
+    (Scry.Wil.Program.mk .nil)
     (Scry.PtResult.mk Scry.ptEmpty .nil WordMap.U64Map.empty WordMap.U64Map.empty .nil 0 .true) .nil
 
 def opts (args : List String) : Sys.EIO Scry.TaintOpts :=
