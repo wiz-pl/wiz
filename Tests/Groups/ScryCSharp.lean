@@ -279,7 +279,7 @@ def taintFindings (name : String) : IO (List String) := do
   let body :=
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
-    s!"def prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    s!"def prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Nat.repr f.arg\n" ++
     "#eval List.length prog.funcs\n" ++
     "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyze prog pack)))\n"
@@ -300,7 +300,7 @@ def taintFindingsEntry (name : String) : IO (List String) := do
   let body :=
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
-    s!"def prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    s!"def prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Nat.repr f.arg\n" ++
     "#eval List.length prog.funcs\n" ++
     "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyzeC prog pack)))\n"
@@ -320,7 +320,7 @@ def taintUnmodelled (name : String) : IO (List String) := do
   let body :=
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
-    s!"def prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    s!"def prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def names (r : Scry.FuncResult) : List String := List.map (fun nc => nc.1) (Scry.unmodelledCallsOf prog r)\n" ++
     "#eval String.intercalate \"|\" (List.concat (List.map names (Scry.analyze prog pack).results))\n"
   match ← runProbe taintImports body with
@@ -336,7 +336,7 @@ def readSites (name : String) : IO (List String) := do
   let (src, spill) ← fixture "reads" name
   let body :=
     fixtureDefs src spill ++
-    s!"def prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    s!"def prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (s : Scry.Reads.ReadSite) : String := s.func ++ \" \" ++ Scry.Reads.readMember s.callee\n" ++
     "#eval String.intercalate \"|\" (List.map line (Scry.Reads.readSitesOf prog))\n"
   match ← runProbe readsImports body with
@@ -353,7 +353,7 @@ def readFindings (name packPath : String) : IO (List String) := do
   let body :=
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
-    s!"def prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    s!"def prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ Nat.repr (List.length f.path)\n" ++
     "#eval List.length prog.funcs\n" ++
     "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyze prog pack)))\n"
@@ -421,9 +421,9 @@ def repoBody (files : List (String × String)) : IO String := do
     s!"def repoPack : Scry.RulePack := Scry.Models.RulePack.withModels (Scry.parseRulePack {wizStr pack})\n" ++
     "def repoWalk : Scry.Cs.Walk := Scry.Cs.walkOfPaths repoPaths\n" ++
     "def repoKept : List Scry.Cs.FileResult := List.filter (fun r => List.any (fun p => String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
-    "def repoFuncs : List Wil.Func := List.concat (List.map (fun r => r.funcs) repoKept)\n" ++
+    "def repoFuncs : List Scry.Wil.Func := List.concat (List.map (fun r => r.funcs) repoKept)\n" ++
     "def repoOrigins : Scry.OriginMap := Scry.Cs.originMapOf repoKept\n" ++
-    "def repoProgram : Scry.ProgramResult := Scry.analyzeC (Scry.Cs.resolveCalls (Wil.program repoFuncs)) repoPack\n" ++
+    "def repoProgram : Scry.ProgramResult := Scry.analyzeC (Scry.Cs.resolveCalls (Scry.Wil.program repoFuncs)) repoPack\n" ++
     "def repoFindings : List Scry.Cs.FindingRow := Scry.Cs.findingRows repoOrigins (Scry.programFindings repoProgram)\n" ++
     "def repoDiags : List Scry.Cs.CoverRow := Scry.Cs.coverageOfDiags (List.map (Scry.Cs.diagOfMem repoOrigins) repoProgram.warnings)\n" ++
     "def repoReport : Scry.Cs.Report := Scry.Cs.reportOf \"scry/corpus/csharp/repo\" \"directory\" repoWalk repoKept (.some \"scry/corpus/csharp/csharp.scry\") (List.length repoPack.rules) repoFindings repoDiags\n")
@@ -591,9 +591,9 @@ def group : Group where
         let (src, spill) ← fixture "lower" "basic"
         let body :=
           fixtureDefs src spill ++
-          "def prog : Wil.Program := Scry.Cs.programOf \"basic.cs\" src spill\n" ++
-          "#eval Wil.Result.show (Wil.runFunction prog 10000 \"Demo.Calc.Sum\" [Wil.Val.ofNat 32 .true 10])\n" ++
-          "#eval Wil.Result.show (Wil.runFunction prog 10000 \"Demo.Calc.Fact\" [Wil.Val.ofNat 32 .true 5])\n"
+          "def prog : Scry.Wil.Program := Scry.Cs.programOf \"basic.cs\" src spill\n" ++
+          "#eval Scry.Wil.Result.show (Scry.Wil.runFunction prog 10000 \"Demo.Calc.Sum\" [Scry.Wil.Val.ofNat 32 .true 10])\n" ++
+          "#eval Scry.Wil.Result.show (Scry.Wil.runFunction prog 10000 \"Demo.Calc.Fact\" [Scry.Wil.Val.ofNat 32 .true 5])\n"
         let ms ← runProbe lowerImports body
         checkEq ["\"ok 45\"", "\"ok 120\""] ms },
     { name := "lower: a lambda assigned to a local and a direct lambda passed to a known callee",
@@ -605,8 +605,8 @@ def group : Group where
         let (src, spill) ← fixture "lower" "init-order"
         let body :=
           fixtureDefs src spill ++
-          "def prog : Wil.Program := Scry.Cs.programOf \"init-order.cs\" src spill\n" ++
-          "#eval Wil.Result.show (Wil.runFunction prog 10000 \"Demo.InitOrder.Seeded.Check\" ([] : List Wil.Val))\n"
+          "def prog : Scry.Wil.Program := Scry.Cs.programOf \"init-order.cs\" src spill\n" ++
+          "#eval Scry.Wil.Result.show (Scry.Wil.runFunction prog 10000 \"Demo.InitOrder.Seeded.Check\" ([] : List Scry.Wil.Val))\n"
         let ms ← runProbe lowerImports body
         checkEq ["\"ok 42\""] ms },
     { name := "lower: a local function is a function with its captures as parameters, called directly",

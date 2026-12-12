@@ -57,12 +57,12 @@ def prelude : String :=
   "  | .nil, _ => \"\"\n" ++
   "  | .cons p _, .zero => p.func\n" ++
   "  | .cons _ ps, .succ k => nthF ps k\n" ++
-  "def findings (prog : Wil.Program) : List Scry.RuleFinding :=\n" ++
+  "def findings (prog : Scry.Wil.Program) : List Scry.RuleFinding :=\n" ++
   "  Scry.programFindings (Scry.analyze prog Scry.UafExamples.uafRules)\n" ++
-  "def count (prog : Wil.Program) : Nat := List.length (findings prog)\n" ++
-  "def firstPath (prog : Wil.Program) : List Scry.PathNode :=\n" ++
+  "def count (prog : Scry.Wil.Program) : Nat := List.length (findings prog)\n" ++
+  "def firstPath (prog : Scry.Wil.Program) : List Scry.PathNode :=\n" ++
   "  match findings prog with | .cons f _ => f.path | .nil => []\n" ++
-  "def demoCount (prog : Wil.Program) : Nat :=\n" ++
+  "def demoCount (prog : Scry.Wil.Program) : Nat :=\n" ++
   "  List.length (Scry.programFindings (Scry.analyze prog Scry.demoRules))\n"
 
 /-- The `#eval`s of `body` are `expected`, in order. -/

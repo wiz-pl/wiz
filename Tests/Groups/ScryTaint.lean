@@ -316,7 +316,7 @@ def group : Group where
       run := fun _ => evalRuleNats
         ("#eval List.length (Scry.programFindings (Scry.analyze Scry.argSourceProgram Scry.demoRules))\n" ++
          "#eval Nat.add (Nat.mul (List.length (Scry.programFindings (Scry.analyze Scry.argSanProgram Scry.demoRules))) 10) (List.length (Scry.programFindings (Scry.analyze Scry.argSanProgram Scry.demoRulesNoSan)))\n" ++
-         "#eval Nat.add (Nat.mul (List.length (Scry.programFindings (Scry.analyze Scry.fprintfProgram Scry.demoRules))) 10) (List.length (Scry.programFindings (Scry.analyze (Wil.program [Scry.safeFormatFn]) Scry.demoRules)))") [1, 1, 10] },
+         "#eval Nat.add (Nat.mul (List.length (Scry.programFindings (Scry.analyze Scry.fprintfProgram Scry.demoRules))) 10) (List.length (Scry.programFindings (Scry.analyze (Scry.Wil.program [Scry.safeFormatFn]) Scry.demoRules)))") [1, 1, 10] },
     { name := "safe fixtures: no false positives across the sanitiser and format cases",
       run := fun _ => evalRuleNats
         "#eval List.foldr (fun p acc => Nat.add (List.length (Scry.programFindings (Scry.analyze p Scry.demoRules))) acc) 0 Scry.safePrograms" [0] },
@@ -388,7 +388,7 @@ def group : Group where
         "  | .nil => 0") [1, 0, 8201, 11] },
     { name := "points-to: location kinds of a field-sensitive object",
       run := fun _ => evalRuleTexts (rulePrelude ++
-        "def ptF := Scry.pointsTo (Wil.program [Scry.fieldFn])\n" ++
+        "def ptF := Scry.pointsTo (Scry.Wil.program [Scry.fieldFn])\n" ++
         "#eval (Scry.locKindAt ptF 0) ++ \"/\" ++ (Scry.locKindAt ptF 1)\n" ++
         "#eval Nat.repr (Nat.add (Nat.mul (Scry.ptLocCount ptF) 10)\n" ++
         "  (Scry.ptVarCount ptF))") ["\"heap/field\"", "\"23\""] },
@@ -530,17 +530,17 @@ def group : Group where
         let body :=
           s!"def source : String := {wizStr csrc}\n" ++
           s!"def spill : String := {wizStr cst}\n" ++
-          "def cst : Option Scry.Cst := match Scry.CstStore.ofText spill with\n" ++
-          "  | .ok s => .some (Scry.Cst.ofStore source s)\n" ++
+          "def cst : Option Scry.Lower.Cst := match Scry.CstStore.ofText spill with\n" ++
+          "  | .ok s => .some (Scry.Lower.Cst.ofStore source s)\n" ++
           "  | .error _ => .none\n" ++
-          "def tu : Option Scry.TU := match cst with\n" ++
-          "  | .some c => .some (Scry.lowerTU \"taint-unsafe.c\" c)\n" ++
+          "def tu : Option Scry.Lower.TU := match cst with\n" ++
+          "  | .some c => .some (Scry.Lower.lowerTU \"taint-unsafe.c\" c)\n" ++
           "  | .none => .none\n" ++
           "#eval match tu with | .some t => List.length t.warnings | .none => 999\n" ++
-          "#eval match tu with | .some t => List.length (Scry.programFindings (Scry.analyze (Wil.program t.funcs) Scry.demoRules)) | .none => 999\n" ++
+          "#eval match tu with | .some t => List.length (Scry.programFindings (Scry.analyze (Scry.Wil.program t.funcs) Scry.demoRules)) | .none => 999\n" ++
           "#eval match tu with\n" ++
           "  | .none => 999\n" ++
-          "  | .some t => match Scry.programFindings (Scry.analyze (Wil.program t.funcs) Scry.demoRules) with\n" ++
+          "  | .some t => match Scry.programFindings (Scry.analyze (Scry.Wil.program t.funcs) Scry.demoRules) with\n" ++
           "    | .cons f _ => if String.eq f.rule \"command-injection\" then 1 else 0\n" ++
           "    | .nil => 0\n"
         checkEq ["0", "1", "1"] (← runProbe pipelineImports body) },

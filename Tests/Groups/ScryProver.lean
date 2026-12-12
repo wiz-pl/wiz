@@ -63,7 +63,7 @@ and the EDB of `Fixtures.Runner.Main`. -/
 def fixtureBody (pfx name src spill : String) : String :=
   s!"def {pfx}Src : String := {wizStr src}\n" ++
   s!"def {pfx}Spill : String := {wizStr spill}\n" ++
-  s!"def {pfx}Prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} {pfx}Src {pfx}Spill\n" ++
+  s!"def {pfx}Prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} {pfx}Src {pfx}Spill\n" ++
   s!"def {pfx}Pr : Scry.ProgramResult := Scry.analyze {pfx}Prog pack\n" ++
   s!"def {pfx}Edb : Scry.State Nat :=\n" ++
   s!"  match Scry.findResult {pfx}Pr \"Fixtures.Runner.Main\" with\n" ++
