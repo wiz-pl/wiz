@@ -52,7 +52,7 @@
         "Tests/**",
         "web/**"
       ],
-      "sha256": "5c73c9083c765529a0925f03a734ff2718e6c546f3592bbad0e4a0253c89a42b"
+      "sha256": "4ff2047c815fa0bdc03e68ef880dbdd4b623411dd3821d40575878b3cabefa22"
     },
     "wizlib": {
       "files": 116,

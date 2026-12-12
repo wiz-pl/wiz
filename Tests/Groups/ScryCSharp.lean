@@ -418,7 +418,7 @@ def repoBody (files : List (String × String)) : IO String := do
   let defs ← repoDefs files
   let pack ← IO.FS.readFile "scry/corpus/csharp/csharp.scry"
   pure (defs ++
-    s!"def repoPack : Scry.RulePack := Scry.RulePack.withModels (Scry.parseRulePack {wizStr pack})\n" ++
+    s!"def repoPack : Scry.RulePack := Scry.Models.RulePack.withModels (Scry.parseRulePack {wizStr pack})\n" ++
     "def repoWalk : Scry.Cs.Walk := Scry.Cs.walkOfPaths repoPaths\n" ++
     "def repoKept : List Scry.Cs.FileResult := List.filter (fun r => List.any (fun p => String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
     "def repoFuncs : List Wil.Func := List.concat (List.map (fun r => r.funcs) repoKept)\n" ++

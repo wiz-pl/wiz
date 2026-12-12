@@ -405,7 +405,6 @@ EOF
             pname = "wiz-tests";
             inherit (unwrapped) version;
             dontUnpack = true;
-            nativeBuildInputs = [ pkgs.makeWrapper ];
             installPhase = ''
               runHook preInstall
               mkdir -p $out/bin
@@ -413,13 +412,13 @@ EOF
               install -m755 ${wiz}/bin/wiz $out/bin/wiz
               # the unwrapped compiler: the cache/source-artifact cases need the binary
               # that writes artifacts beside the sources (the wrapper serves --cache-ro,
-              # a mode where they are off by design). It still needs the packaged library
-              # and toolchain flags: the raw binary copied here would look for `lib/` in
-              # $out's ancestors and fail `import Prelude` from a temp cwd (library-3's
-              # `--cache-verify off` case).
-              makeWrapper ${unwrapped}/bin/wiz $out/bin/wiz-unwrapped \
-                --prefix PATH : ${lib.makeBinPath [ pkgs.coreutils ]} \
-                --add-flags ${addFlags (tcFlags ++ [ "-I" "${wiz}/share/wiz/lib" ])}
+              # a mode where they are off by design). It is the packaged binary *in its
+              # share/.lake/build/bin layout*, not a wrapper with -I: Module.toolchainLib
+              # walks four parents from the executable to `<dir>/lib`, so this path makes
+              # the packaged Prelude the toolchain's own (trusted builtins). A copy in
+              # $out/bin, or an `-I` flag, made Prelude an untrusted input and every
+              # `builtin` warned on each run (library-2/10's cache cases, run 48922295093).
+              ln -s ${wiz}/share/wiz/.lake/build/bin/wiz $out/bin/wiz-unwrapped
               install -m755 ${wiz}/bin/grail $out/bin/grail
               runHook postInstall
             '';
