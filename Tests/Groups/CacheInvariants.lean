@@ -68,14 +68,14 @@ def invLastEval (s : CommandState ZeroOneMany) : List String :=
 /-- A two-module fixture: `B` imports `A`, and `A` imports the toolchain's `Prelude`. -/
 def invAbFiles (aValue : Nat) : List (String × String) :=
   [("A.wiz", s!"import Prelude\ndef one : Nat := {aValue}\n"),
-   ("B.wiz", "import A\ndef two : Nat := Nat.add one one\n")]
+   ("B.wiz", "import A\ndef two : Nat := Nat.add A.one A.one\n")]
 
 /-- Elaborate the fixture's root through a fresh write cache, with the build tree `tree`
 as the module-artifact source (and writer). -/
 def invAbRun (cache tree : System.FilePath) (init : CommandState ZeroOneMany)
     (rig : String) (stats : IO.Ref Cache.RegionCounts) : IO (CommandState ZeroOneMany) := do
   let opts : Cache.RegionOptions := { rig, stats := some stats, owizDir := some tree, iwiz := true }
-  let (s, _) ← Cache.elaborateCached (some cache) [] "import B\nimport Deriving\n#eval two\n" init 0
+  let (s, _) ← Cache.elaborateCached (some cache) [] "import B\nimport Deriving\n#eval B.two\n" init 0
     (region := some opts) (verify := .off)
   pure s
 
