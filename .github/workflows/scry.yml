@@ -120,11 +120,13 @@ jobs:
     # in their `--timeout 7200` (both timed out with no output) and the remaining
     # heavy goldens unrun. The scry app build alone is 1h37m; the per-build timeout
     # is 4h (2x the measured 7200) and the test timeout stays 2400.
-    # 360 was the old bound. The agent tree's cold pure `wiz` build (the reader's
-    # inputs) ran 239+ minutes on the runner before the goldens even started; the
-    # wall must let the cold build finish and publish to the PR cache so the next
-    # run substitutes it. 480 with the measured cold step and the goldens.
-    timeout-minutes: 480
+    # 360, not 480: GitHub Actions cancels any job at six hours regardless of
+    # `timeout-minutes`. Run 48872639299 (bbf188ff) set 480 to fit the cold pure
+    # `wiz` build (239+ min) plus the goldens and was cancelled at exactly 6h00m
+    # with the goldens still running — the 480 promise was never reachable. 360 is
+    # the platform cap; the cold build must be removed from the PR path (chain the
+    # job after CI's lean job or run the goldens on master) before this can pass.
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
