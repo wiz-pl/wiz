@@ -42,7 +42,7 @@ verdict. `bench/corpus/README.md` has the full policy.
 /-- One expected finding: the identity the manifest can state without a program point.
 `sinkLine`/`sourceLine` are optional because a fixture edit that moves a line should be
 a deliberate expectation update, not a silent pass. -/
-structure Scry.BenchExpect where
+structure Scry.Bench.BenchExpect where
   rule : String
   func : String
   callee : String
@@ -52,14 +52,14 @@ structure Scry.BenchExpect where
 
 /-- A manifest case. `path` is the resolved file on disk; `file` is the manifest's
 relative path, which is what the report shows. -/
-structure Scry.BenchCase where
+structure Scry.Bench.BenchCase where
   id : String
   suite : String
   cwe : String
   file : String
   path : String
   expect : String
-  findings : List Scry.BenchExpect
+  findings : List Scry.Bench.BenchExpect
   rules : Option String
   reason : String
   note : String
@@ -67,13 +67,13 @@ structure Scry.BenchCase where
   dynamic : Option Scry.Dynamic.DynExpect
 
 /-- A corpus is a manifest plus its root directory. -/
-structure Scry.BenchCorpus where
+structure Scry.Bench.BenchCorpus where
   root : String
   manifest : String
-  cases : List Scry.BenchCase
+  cases : List Scry.Bench.BenchCase
 
 /-- One actual finding, normalized for matching and evidence checks. -/
-structure Scry.BenchFinding where
+structure Scry.Bench.BenchFinding where
   rule : String
   func : String
   callee : String
@@ -88,14 +88,14 @@ structure Scry.BenchFinding where
   sourceLine : Option Nat
 
 /-- The outcome of matching one case. -/
-structure Scry.BenchVerdict where
+structure Scry.Bench.BenchVerdict where
   outcome : String
   matched : Nat
   extra : Nat
   unknown : Bool
 
 /-- One case's result. `outcome` is `tp | fn | tn | fp | unknown | error | skipped`. -/
-structure Scry.BenchCaseResult where
+structure Scry.Bench.BenchCaseResult where
   caseId : String
   suite : String
   cwe : String
@@ -120,7 +120,7 @@ structure Scry.BenchCaseResult where
   note : String
 
 /-- Case-level counts for one slice (a CWE, a suite, or the whole corpus). -/
-structure Scry.BenchCounts where
+structure Scry.Bench.BenchCounts where
   cases : Nat
   tp : Nat
   fn : Nat
@@ -132,8 +132,8 @@ structure Scry.BenchCounts where
 
 /-- Metrics derived from `BenchCounts`; the ratios are basis points (1/100 of a
 percent) so the computation is exact integer arithmetic and the baseline is stable. -/
-structure Scry.BenchMetrics where
-  counts : Scry.BenchCounts
+structure Scry.Bench.BenchMetrics where
+  counts : Scry.Bench.BenchCounts
   tpr : Nat
   fpr : Nat
   youden : Int
@@ -141,19 +141,19 @@ structure Scry.BenchMetrics where
   f1 : Nat
 
 /-- Per-slice aggregate: the counts, the metrics, and the evidence totals. -/
-structure Scry.BenchSlice where
+structure Scry.Bench.BenchSlice where
   name : String
-  counts : Scry.BenchCounts
-  metrics : Scry.BenchMetrics
+  counts : Scry.Bench.BenchCounts
+  metrics : Scry.Bench.BenchMetrics
   findings : Nat
   validPaths : Nat
   checked : Nat
 
 /-- The whole run's deterministic summary. Timing is separate (see `BenchRun`). -/
-structure Scry.BenchSummary where
-  overall : Scry.BenchSlice
-  cwes : List Scry.BenchSlice
-  suites : List Scry.BenchSlice
+structure Scry.Bench.BenchSummary where
+  overall : Scry.Bench.BenchSlice
+  cwes : List Scry.Bench.BenchSlice
+  suites : List Scry.Bench.BenchSlice
   macroTpr : Nat
   macroFpr : Nat
   macroYouden : Int
@@ -170,46 +170,46 @@ structure Scry.BenchSummary where
   bytes : Nat
 
 /-- A baseline comparison change. -/
-structure Scry.BenchChange where
+structure Scry.Bench.BenchChange where
   scope : String
   name : String
   field : String
   before : String
   after : String
 
-structure Scry.BenchBaseline where
+structure Scry.Bench.BenchBaseline where
   status : String
   path : String
   matches : Bool
-  changes : List Scry.BenchChange
+  changes : List Scry.Bench.BenchChange
   /-- Cases in the baseline that the run did not produce (`present→absent`). -/
   missingFromRun : List String
   /-- Cases in the run that the baseline did not have (`absent→present`). -/
   addedInRun : List String
 
 /-- Everything one `scry bench` run produces. -/
-structure Scry.BenchRun where
+structure Scry.Bench.BenchRun where
   status : String
   reason : String
   root : String
   manifest : String
   timingMeasured : Bool
   totalMs : Nat
-  cases : List Scry.BenchCaseResult
-  summary : Scry.BenchSummary
-  baseline : Scry.BenchBaseline
+  cases : List Scry.Bench.BenchCaseResult
+  summary : Scry.Bench.BenchSummary
+  baseline : Scry.Bench.BenchBaseline
   dynamic : Option Scry.Dynamic.DynBenchRun
   skippedSources : List String
 
 /-- The result of walking the main and extra corpora. -/
-structure Scry.BenchRunAll where
+structure Scry.Bench.BenchRunAll where
   status : String
   reason : String
-  cases : List Scry.BenchCaseResult
+  cases : List Scry.Bench.BenchCaseResult
   skipped : List String
 
 /-- The options `scry bench` Scry.AiFixpoint.accepts. -/
-structure Scry.BenchOpts where
+structure Scry.Bench.BenchOpts where
   corpus : String
   baseline : Option String
   extras : List String
@@ -231,148 +231,148 @@ structure Scry.BenchOpts where
 -- ## Small helpers
 
 /-- `n` zeros as strings (no `List.replicate` in this slice). -/
-def Scry.benchZeros : Nat → List String
+def Scry.Bench.benchZeros : Nat → List String
   | .zero => .nil
-  | .succ k => .cons "0" (Scry.benchZeros k)
+  | .succ k => .cons "0" (Scry.Bench.benchZeros k)
 
 /-- Right-align `n` in `w` digits (only used for metric decimals). -/
-def Scry.benchPad (w n : Nat) : String :=
+def Scry.Bench.benchPad (w n : Nat) : String :=
   let s := Nat.repr n;
-  String.append (String.join (Scry.benchZeros (Nat.sub w (String.length s)))) s
+  String.append (String.join (Scry.Bench.benchZeros (Nat.sub w (String.length s)))) s
 
 /-- Basis points as a four-decimal fraction: `8750` is `0.8750`, `10000` is `1.0000`. -/
-def Scry.benchDec4 (bp : Nat) : String :=
+def Scry.Bench.benchDec4 (bp : Nat) : String :=
   let whole := Nat.div bp 10000;
   let frac := Nat.sub bp (Nat.mul whole 10000);
-  String.append (Nat.repr whole) (String.append "." (Scry.benchPad 4 frac))
+  String.append (Nat.repr whole) (String.append "." (Scry.Bench.benchPad 4 frac))
 
 /-- A signed basis-point fraction for Youden's J. -/
-def Scry.benchDec4Signed (bp : Int) : String :=
+def Scry.Bench.benchDec4Signed (bp : Int) : String :=
   match bp with
-  | .ofNat n => Scry.benchDec4 n
-  | .negSucc n => String.append "-" (Scry.benchDec4 (Nat.succ n))
+  | .ofNat n => Scry.Bench.benchDec4 n
+  | .negSucc n => String.append "-" (Scry.Bench.benchDec4 (Nat.succ n))
 
 /-- Basis points as a percentage with two decimals: `8750` is `87.50%`. -/
-def Scry.benchPct (bp : Nat) : String :=
+def Scry.Bench.benchPct (bp : Nat) : String :=
   let whole := Nat.div bp 100;
   let frac := Nat.sub bp (Nat.mul whole 100);
-  String.append (Nat.repr whole) (String.append "." (String.append (Scry.benchPad 2 frac) "%"))
+  String.append (Nat.repr whole) (String.append "." (String.append (Scry.Bench.benchPad 2 frac) "%"))
 
-def Scry.benchPctSigned (bp : Int) : String :=
+def Scry.Bench.benchPctSigned (bp : Int) : String :=
   match bp with
-  | .ofNat n => Scry.benchPct n
-  | .negSucc n => String.append "-" (Scry.benchPct (Nat.succ n))
+  | .ofNat n => Scry.Bench.benchPct n
+  | .negSucc n => String.append "-" (Scry.Bench.benchPct (Nat.succ n))
 
 /-- A percentage, or an em dash when the denominator is empty. -/
-def Scry.benchDefinedPct (defined : Bool) (bp : Nat) : String :=
+def Scry.Bench.benchDefinedPct (defined : Bool) (bp : Nat) : String :=
   match defined with
-  | .true => Scry.benchPct bp
+  | .true => Scry.Bench.benchPct bp
   | .false => "—"
 
-def Scry.benchDefinedPctSigned (defined : Bool) (bp : Int) : String :=
+def Scry.Bench.benchDefinedPctSigned (defined : Bool) (bp : Int) : String :=
   match defined with
-  | .true => Scry.benchPctSigned bp
+  | .true => Scry.Bench.benchPctSigned bp
   | .false => "—"
 
 /-- `num / den` in basis points, rounded to nearest; zero when `den = 0`. -/
-def Scry.benchRatio (num den : Nat) : Nat :=
+def Scry.Bench.benchRatio (num den : Nat) : Nat :=
   match Nat.beq den 0 with
   | .true => 0
   | .false => Nat.div (Nat.add (Nat.mul num 10000) (Nat.div den 2)) den
 
 /-- The last element, if any. -/
-def Scry.benchLast {A : Type} : List A → Option A
+def Scry.Bench.benchLast {A : Type} : List A → Option A
   | .nil => .none
   | .cons x .nil => .some x
-  | .cons _ xs => Scry.benchLast xs
+  | .cons _ xs => Scry.Bench.benchLast xs
 
 /-- Whether `n` occurs in a `Nat` list. -/
-def Scry.benchMemNat (n : Nat) : List Nat → Bool
+def Scry.Bench.benchMemNat (n : Nat) : List Nat → Bool
   | .nil => .false
-  | .cons x xs => Bool.or (Nat.beq n x) (Scry.benchMemNat n xs)
+  | .cons x xs => Bool.or (Nat.beq n x) (Scry.Bench.benchMemNat n xs)
 
 /-- Filter with the index. -/
-def Scry.benchFilterMap {A B : Type} (f : A → Option B) : List A → List B
+def Scry.Bench.benchFilterMap {A B : Type} (f : A → Option B) : List A → List B
   | .nil => .nil
   | .cons x xs => match f x with
-    | .none => Scry.benchFilterMap f xs
-    | .some y => .cons y (Scry.benchFilterMap f xs)
+    | .none => Scry.Bench.benchFilterMap f xs
+    | .some y => .cons y (Scry.Bench.benchFilterMap f xs)
 
 /-- Map with the index. -/
-def Scry.benchMapIndex {A B : Type} (f : Nat → A → B) : Nat → List A → List B
+def Scry.Bench.benchMapIndex {A B : Type} (f : Nat → A → B) : Nat → List A → List B
   | _, .nil => .nil
-  | i, .cons x xs => .cons (f i x) (Scry.benchMapIndex f (Nat.succ i) xs)
+  | i, .cons x xs => .cons (f i x) (Scry.Bench.benchMapIndex f (Nat.succ i) xs)
 
 /-- Append a value to the end of a list (keeps first-appearance order). -/
-def Scry.benchSnoc {A : Type} (x : A) : List A → List A
+def Scry.Bench.benchSnoc {A : Type} (x : A) : List A → List A
   | .nil => .cons x .nil
-  | .cons y ys => .cons y (Scry.benchSnoc x ys)
+  | .cons y ys => .cons y (Scry.Bench.benchSnoc x ys)
 
 -- ## JSON helpers
 
-def Scry.benchJsonStr (j : Json) (k : String) : String :=
+def Scry.Bench.benchJsonStr (j : Json) (k : String) : String :=
   match Json.get j k with
   | .some x => match Json.asString x with
     | .some s => s
     | .none => ""
   | .none => ""
 
-def Scry.benchJsonNat (j : Json) (k : String) : Option Nat :=
+def Scry.Bench.benchJsonNat (j : Json) (k : String) : Option Nat :=
   match Json.get j k with
   | .some x => Json.asNat x
   | .none => .none
 
-def Scry.benchJsonList (j : Json) (k : String) : List Json :=
+def Scry.Bench.benchJsonList (j : Json) (k : String) : List Json :=
   match Json.get j k with
   | .some x => Json.asList x
   | .none => .nil
 
-def Scry.benchJsonNatD (j : Json) (k : String) (d : Nat) : Nat :=
-  match Scry.benchJsonNat j k with
+def Scry.Bench.benchJsonNatD (j : Json) (k : String) (d : Nat) : Nat :=
+  match Scry.Bench.benchJsonNat j k with
   | .some n => n
   | .none => d
 
 -- ## The manifest
 
-def Scry.benchExpectOfJson (j : Json) : Scry.BenchExpect :=
-  Scry.BenchExpect.mk
-    (Scry.benchJsonStr j "rule")
-    (Scry.benchJsonStr j "function")
-    (Scry.benchJsonStr j "callee")
-    (Scry.benchJsonNatD j "argument" 0)
-    (Scry.benchJsonNat j "sinkLine")
-    (Scry.benchJsonNat j "sourceLine")
+def Scry.Bench.benchExpectOfJson (j : Json) : Scry.Bench.BenchExpect :=
+  Scry.Bench.BenchExpect.mk
+    (Scry.Bench.benchJsonStr j "rule")
+    (Scry.Bench.benchJsonStr j "function")
+    (Scry.Bench.benchJsonStr j "callee")
+    (Scry.Bench.benchJsonNatD j "argument" 0)
+    (Scry.Bench.benchJsonNat j "sinkLine")
+    (Scry.Bench.benchJsonNat j "sourceLine")
 
-def Scry.benchJsonStringD (j : Json) (k : String) (d : String) : String :=
+def Scry.Bench.benchJsonStringD (j : Json) (k : String) (d : String) : String :=
   match Json.get j k with
   | .some x => match Json.asString x with
     | .some s => s
     | .none => d
   | .none => d
 
-def Scry.benchCaseOfJson (root : String) (j : Json) : Scry.BenchCase :=
-  let file := Scry.benchJsonStr j "file";
+def Scry.Bench.benchCaseOfJson (root : String) (j : Json) : Scry.Bench.BenchCase :=
+  let file := Scry.Bench.benchJsonStr j "file";
   let rules : Option String := match Json.get j "rules" with
     | .some x => match Json.asString x with
       | .some s => .some (Sys.Path.join root s)
       | .none => .none
     | .none => .none;
-  Scry.BenchCase.mk
-    (Scry.benchJsonStr j "id")
-    (Scry.benchJsonStringD j "suite" "S2")
-    (Scry.benchJsonStringD j "cwe" "unknown")
+  Scry.Bench.BenchCase.mk
+    (Scry.Bench.benchJsonStr j "id")
+    (Scry.Bench.benchJsonStringD j "suite" "S2")
+    (Scry.Bench.benchJsonStringD j "cwe" "unknown")
     file
     (Sys.Path.join root file)
-    (Scry.benchJsonStringD j "expect" "unsafe")
-    (List.map Scry.benchExpectOfJson (Scry.benchJsonList j "findings"))
+    (Scry.Bench.benchJsonStringD j "expect" "unsafe")
+    (List.map Scry.Bench.benchExpectOfJson (Scry.Bench.benchJsonList j "findings"))
     rules
-    (Scry.benchJsonStr j "reason")
-    (Scry.benchJsonStr j "note")
+    (Scry.Bench.benchJsonStr j "reason")
+    (Scry.Bench.benchJsonStr j "note")
     (Scry.Dynamic.dynExpectOfJson j)
 
 /-- Load one manifest. `.none` means the manifest is not there (a clean skip);
 `.error` means it was found but malformed. -/
-def Scry.benchLoadCorpus (root : String) : Sys.EIO (Option Scry.BenchCorpus) := do
+def Scry.Bench.benchLoadCorpus (root : String) : Sys.EIO (Option Scry.Bench.BenchCorpus) := do
   let manifest := Sys.Path.join root "manifest.json";
   ok ← Sys.EIO.lift (Sys.FS.exists manifest);
   match ok with
@@ -382,15 +382,15 @@ def Scry.benchLoadCorpus (root : String) : Sys.EIO (Option Scry.BenchCorpus) := 
     match Json.parse text with
     | .error e => Sys.EIO.fail (manifest ++ ": " ++ e)
     | .ok j => do
-      let cases := List.map (Scry.benchCaseOfJson root) (Scry.benchJsonList j "cases");
-      Sys.EIO.pure (.some (Scry.BenchCorpus.mk root manifest cases))
+      let cases := List.map (Scry.Bench.benchCaseOfJson root) (Scry.Bench.benchJsonList j "cases");
+      Sys.EIO.pure (.some (Scry.Bench.BenchCorpus.mk root manifest cases))
 
 -- ## Boundary classification
 
 /-- Advice that does not feed the taint rules: an external call without a prototype,
 a string literal, an implicit conversion, a void implicit return, a typed external
 global, or an arity mismatch. These are counted but do not block a safe verdict. -/
-def Scry.benchAdvisory (msg : String) : Bool :=
+def Scry.Bench.benchAdvisory (msg : String) : Bool :=
   Bool.or (String.startsWith msg "call to undeclared function ")
     (Bool.or (String.startsWith msg "string literal")
       (Bool.or (String.startsWith msg "implicit conversion")
@@ -403,17 +403,17 @@ def Scry.benchAdvisory (msg : String) : Bool :=
 /-- A warning is blocking when it names a construct the taint layer cannot see through:
 arrays, aggregate fields, pointer operations, the unmodelled control-flow statements,
 or an unbound identifier. Everything else is advisory. -/
-def Scry.benchBlockingMsg (msg : String) : Bool := Bool.not (Scry.benchAdvisory msg)
+def Scry.Bench.benchBlockingMsg (msg : String) : Bool := Bool.not (Scry.Bench.benchAdvisory msg)
 
 -- ## Path validity
 
-def Scry.benchPathReachesSink (f : Scry.RuleFinding) : Bool :=
-  match Scry.benchLast f.path with
+def Scry.Bench.benchPathReachesSink (f : Scry.RuleFinding) : Bool :=
+  match Scry.Bench.benchLast f.path with
   | .none => .false
   | .some p => Bool.and (Nat.beq p.point f.sink) (Bool.and (String.eq p.func f.func)
       (match p.kind with | .sink => .true | _ => .false))
 
-def Scry.benchPathStartsAtSource (f : Scry.RuleFinding) : Bool :=
+def Scry.Bench.benchPathStartsAtSource (f : Scry.RuleFinding) : Bool :=
   match f.path with
   | .nil => .false
   | .cons p _ => match p.kind with
@@ -422,126 +422,126 @@ def Scry.benchPathStartsAtSource (f : Scry.RuleFinding) : Bool :=
 
 /-- A taint path is valid when it starts at a source and ends at the reported sink. A
 forbidden finding's evidence is the call itself, so only the sink end is required. -/
-def Scry.benchValidPath (f : Scry.RuleFinding) : Bool :=
-  Bool.and (Scry.benchPathReachesSink f)
+def Scry.Bench.benchValidPath (f : Scry.RuleFinding) : Bool :=
+  Bool.and (Scry.Bench.benchPathReachesSink f)
     (match f.kind with
       | .forbidden => .true
       | .memory => .true
-      | .taint => Scry.benchPathStartsAtSource f)
+      | .taint => Scry.Bench.benchPathStartsAtSource f)
 
 /-- The line of the first path node, if the origin map has it. -/
-def Scry.benchSourceLine (m : Scry.OriginMap) (f : Scry.RuleFinding) : Option Nat :=
+def Scry.Bench.benchSourceLine (m : Scry.OriginMap) (f : Scry.RuleFinding) : Option Nat :=
   match f.path with
   | .nil => .none
   | .cons p _ => match Scry.originAt m p.func p.point with
     | .some o => .some o.line
     | .none => .none
 
-def Scry.benchSinkLine (m : Scry.OriginMap) (f : Scry.RuleFinding) : Option Nat :=
+def Scry.Bench.benchSinkLine (m : Scry.OriginMap) (f : Scry.RuleFinding) : Option Nat :=
   match Scry.originAt m f.func f.sink with
   | .some o => .some o.line
   | .none => .none
 
-def Scry.benchFindingOf (m : Scry.OriginMap) (f : Scry.RuleFinding) (checked : Bool) :
-    Scry.BenchFinding :=
-  Scry.BenchFinding.mk f.rule f.func f.name f.arg f.sink f.kind
-    (Scry.benchPathReachesSink f)
-    (Scry.benchPathStartsAtSource f)
-    (Scry.benchValidPath f)
+def Scry.Bench.benchFindingOf (m : Scry.OriginMap) (f : Scry.RuleFinding) (checked : Bool) :
+    Scry.Bench.BenchFinding :=
+  Scry.Bench.BenchFinding.mk f.rule f.func f.name f.arg f.sink f.kind
+    (Scry.Bench.benchPathReachesSink f)
+    (Scry.Bench.benchPathStartsAtSource f)
+    (Scry.Bench.benchValidPath f)
     checked
-    (Scry.benchSinkLine m f)
-    (Scry.benchSourceLine m f)
+    (Scry.Bench.benchSinkLine m f)
+    (Scry.Bench.benchSourceLine m f)
 
 /-- `zip` findings with their checked flags; a missing flag is unchecked. -/
-def Scry.benchZipFindings (fs : List Scry.RuleFinding) (cs : List Bool) :
+def Scry.Bench.benchZipFindings (fs : List Scry.RuleFinding) (cs : List Bool) :
     List (Scry.RuleFinding × Bool) :=
   match fs, cs with
   | .nil, _ => .nil
-  | .cons f rest, .cons c cs' => .cons (f, c) (Scry.benchZipFindings rest cs')
-  | .cons f rest, .nil => .cons (f, .false) (Scry.benchZipFindings rest .nil)
+  | .cons f rest, .cons c cs' => .cons (f, c) (Scry.Bench.benchZipFindings rest cs')
+  | .cons f rest, .nil => .cons (f, .false) (Scry.Bench.benchZipFindings rest .nil)
 
-def Scry.benchFindingsOf (rep : Scry.TaintCmd.TaintReport) : List Scry.BenchFinding :=
-  List.map (fun p => Scry.benchFindingOf rep.origins p.1 p.2)
-    (Scry.benchZipFindings rep.findings rep.checks)
+def Scry.Bench.benchFindingsOf (rep : Scry.TaintCmd.TaintReport) : List Scry.Bench.BenchFinding :=
+  List.map (fun p => Scry.Bench.benchFindingOf rep.origins p.1 p.2)
+    (Scry.Bench.benchZipFindings rep.findings rep.checks)
 
 -- ## Matching
 
-def Scry.benchLineOk (want : Option Nat) (got : Option Nat) : Bool :=
+def Scry.Bench.benchLineOk (want : Option Nat) (got : Option Nat) : Bool :=
   match want with
   | .none => .true
   | .some w => match got with
     | .some g => Nat.beq w g
     | .none => .false
 
-def Scry.benchSameIdentity (e : Scry.BenchExpect) (a : Scry.BenchFinding) : Bool :=
+def Scry.Bench.benchSameIdentity (e : Scry.Bench.BenchExpect) (a : Scry.Bench.BenchFinding) : Bool :=
   Bool.and (String.eq e.rule a.rule)
     (Bool.and (String.eq e.func a.func)
       (Bool.and (String.eq e.callee a.callee)
-        (Bool.and (Nat.beq e.arg a.arg) (Scry.benchLineOk e.sinkLine a.sinkLine))))
+        (Bool.and (Nat.beq e.arg a.arg) (Scry.Bench.benchLineOk e.sinkLine a.sinkLine))))
 
-def Scry.benchSameEvidence (e : Scry.BenchExpect) (a : Scry.BenchFinding) : Bool :=
-  Bool.and a.validPath (Scry.benchLineOk e.sourceLine a.sourceLine)
+def Scry.Bench.benchSameEvidence (e : Scry.Bench.BenchExpect) (a : Scry.Bench.BenchFinding) : Bool :=
+  Bool.and a.validPath (Scry.Bench.benchLineOk e.sourceLine a.sourceLine)
 
-def Scry.benchFindUnused (e : Scry.BenchExpect) (used : List Nat) :
-    List (Nat × Scry.BenchFinding) → Option (Nat × Scry.BenchFinding)
+def Scry.Bench.benchFindUnused (e : Scry.Bench.BenchExpect) (used : List Nat) :
+    List (Nat × Scry.Bench.BenchFinding) → Option (Nat × Scry.Bench.BenchFinding)
   | .nil => .none
   | .cons (i, a) rest =>
-    match Bool.and (Bool.not (Scry.benchMemNat i used))
-        (Scry.benchSameIdentity e a) with
+    match Bool.and (Bool.not (Scry.Bench.benchMemNat i used))
+        (Scry.Bench.benchSameIdentity e a) with
     | .true => .some (i, a)
-    | .false => Scry.benchFindUnused e used rest
+    | .false => Scry.Bench.benchFindUnused e used rest
 
 /-- Match expected findings to actual findings one-to-one, in manifest order. -/
-partial def Scry.benchMatchGo (as : List (Nat × Scry.BenchFinding)) (used : List Nat) :
-    List Scry.BenchExpect → List (Scry.BenchExpect × Option Scry.BenchFinding)
+partial def Scry.Bench.benchMatchGo (as : List (Nat × Scry.Bench.BenchFinding)) (used : List Nat) :
+    List Scry.Bench.BenchExpect → List (Scry.Bench.BenchExpect × Option Scry.Bench.BenchFinding)
   | .nil => .nil
   | .cons e rest =>
-    match Scry.benchFindUnused e used as with
-    | .none => .cons (e, .none) (Scry.benchMatchGo as used rest)
-    | .some p => .cons (e, .some p.2) (Scry.benchMatchGo as (.cons p.1 used) rest)
+    match Scry.Bench.benchFindUnused e used as with
+    | .none => .cons (e, .none) (Scry.Bench.benchMatchGo as used rest)
+    | .some p => .cons (e, .some p.2) (Scry.Bench.benchMatchGo as (.cons p.1 used) rest)
 
-def Scry.benchPairsMatched : List (Scry.BenchExpect × Option Scry.BenchFinding) → Nat
+def Scry.Bench.benchPairsMatched : List (Scry.Bench.BenchExpect × Option Scry.Bench.BenchFinding) → Nat
   | .nil => 0
   | .cons p rest => match p.2 with
-    | .some _ => Nat.succ (Scry.benchPairsMatched rest)
-    | .none => Scry.benchPairsMatched rest
+    | .some _ => Nat.succ (Scry.Bench.benchPairsMatched rest)
+    | .none => Scry.Bench.benchPairsMatched rest
 
-def Scry.benchPairsEvidence : List (Scry.BenchExpect × Option Scry.BenchFinding) → Bool
+def Scry.Bench.benchPairsEvidence : List (Scry.Bench.BenchExpect × Option Scry.Bench.BenchFinding) → Bool
   | .nil => .true
   | .cons p rest => match p.2 with
     | .none => .false
-    | .some a => Bool.and (Scry.benchSameEvidence p.1 a) (Scry.benchPairsEvidence rest)
+    | .some a => Bool.and (Scry.Bench.benchSameEvidence p.1 a) (Scry.Bench.benchPairsEvidence rest)
 
 /-- Outcome for one case, given its actual findings and warnings. -/
-def Scry.benchOutcome (expect : String) (expected : List Scry.BenchExpect)
-    (actual : List Scry.BenchFinding) (blocking : Nat) : Scry.BenchVerdict :=
-  let indexed := Scry.benchMapIndex (fun i a => (i, a)) 0 actual;
-  let pairs := Scry.benchMatchGo indexed .nil expected;
-  let matched := Scry.benchPairsMatched pairs;
+def Scry.Bench.benchOutcome (expect : String) (expected : List Scry.Bench.BenchExpect)
+    (actual : List Scry.Bench.BenchFinding) (blocking : Nat) : Scry.Bench.BenchVerdict :=
+  let indexed := Scry.Bench.benchMapIndex (fun i a => (i, a)) 0 actual;
+  let pairs := Scry.Bench.benchMatchGo indexed .nil expected;
+  let matched := Scry.Bench.benchPairsMatched pairs;
   let extra := Nat.sub (List.length actual) matched;
   let unknownFlag := Nat.lt 0 blocking;
   match expect with
   | "unsafe" =>
     if Nat.beq (List.length expected) 0 then
-      Scry.BenchVerdict.mk "error" 0 0 .true
+      Scry.Bench.BenchVerdict.mk "error" 0 0 .true
     else if Bool.and (Nat.beq matched (List.length expected))
-      (Bool.and (Scry.benchPairsEvidence pairs) (Nat.beq extra 0))
-    then Scry.BenchVerdict.mk "tp" matched extra unknownFlag
-    else Scry.BenchVerdict.mk "fn" matched extra unknownFlag
+      (Bool.and (Scry.Bench.benchPairsEvidence pairs) (Nat.beq extra 0))
+    then Scry.Bench.BenchVerdict.mk "tp" matched extra unknownFlag
+    else Scry.Bench.BenchVerdict.mk "fn" matched extra unknownFlag
   | "safe" =>
     if Nat.lt 0 (List.length actual) then
-      Scry.BenchVerdict.mk "fp" 0 (List.length actual) .true
-    else if Nat.lt 0 blocking then Scry.BenchVerdict.mk "unknown" 0 0 .true
-    else Scry.BenchVerdict.mk "tn" 0 0 .false
-  | "unknown" => Scry.BenchVerdict.mk "unknown" matched extra .true
-  | _ => Scry.BenchVerdict.mk "error" 0 0 .true
+      Scry.Bench.BenchVerdict.mk "fp" 0 (List.length actual) .true
+    else if Nat.lt 0 blocking then Scry.Bench.BenchVerdict.mk "unknown" 0 0 .true
+    else Scry.Bench.BenchVerdict.mk "tn" 0 0 .false
+  | "unknown" => Scry.Bench.BenchVerdict.mk "unknown" matched extra .true
+  | _ => Scry.Bench.BenchVerdict.mk "error" 0 0 .true
 
 -- ## Counts and metrics
 
-def Scry.benchEmptyCounts : Scry.BenchCounts :=
-  Scry.BenchCounts.mk 0 0 0 0 0 0 0 0
+def Scry.Bench.benchEmptyCounts : Scry.Bench.BenchCounts :=
+  Scry.Bench.BenchCounts.mk 0 0 0 0 0 0 0 0
 
-def Scry.benchCount (r : Scry.BenchCaseResult) (c : Scry.BenchCounts) : Scry.BenchCounts :=
+def Scry.Bench.benchCount (r : Scry.Bench.BenchCaseResult) (c : Scry.Bench.BenchCounts) : Scry.Bench.BenchCounts :=
   let cases := Nat.succ c.cases;
   match r.outcome with
   | "tp" => { c with cases := cases, tp := Nat.succ c.tp }
@@ -553,27 +553,27 @@ def Scry.benchCount (r : Scry.BenchCaseResult) (c : Scry.BenchCounts) : Scry.Ben
   | "skipped" => { c with cases := cases, skipped := Nat.succ c.skipped }
   | _ => { c with cases := cases, error := Nat.succ c.error }
 
-def Scry.benchCountsOf (rs : List Scry.BenchCaseResult) : Scry.BenchCounts :=
-  List.foldl (fun c r => Scry.benchCount r c) Scry.benchEmptyCounts rs
+def Scry.Bench.benchCountsOf (rs : List Scry.Bench.BenchCaseResult) : Scry.Bench.BenchCounts :=
+  List.foldl (fun c r => Scry.Bench.benchCount r c) Scry.Bench.benchEmptyCounts rs
 
-def Scry.benchMetricsOf (c : Scry.BenchCounts) : Scry.BenchMetrics :=
-  let tpr := Scry.benchRatio c.tp (Nat.add c.tp c.fn);
-  let fpr := Scry.benchRatio c.fp (Nat.add c.fp c.tn);
-  let prec := Scry.benchRatio c.tp (Nat.add c.tp c.fp);
+def Scry.Bench.benchMetricsOf (c : Scry.Bench.BenchCounts) : Scry.Bench.BenchMetrics :=
+  let tpr := Scry.Bench.benchRatio c.tp (Nat.add c.tp c.fn);
+  let fpr := Scry.Bench.benchRatio c.fp (Nat.add c.fp c.tn);
+  let prec := Scry.Bench.benchRatio c.tp (Nat.add c.tp c.fp);
   let f1 := match Nat.beq (Nat.add prec tpr) 0 with
     | .true => 0
     | .false => Nat.div (Nat.mul 2 (Nat.mul prec tpr)) (Nat.add prec tpr);
-  Scry.BenchMetrics.mk c tpr fpr (Int.subNatNat tpr fpr) prec f1
+  Scry.Bench.BenchMetrics.mk c tpr fpr (Int.subNatNat tpr fpr) prec f1
 
-def Scry.benchSlice (name : String) (rs : List Scry.BenchCaseResult) : Scry.BenchSlice :=
-  let counts := Scry.benchCountsOf rs;
-  Scry.BenchSlice.mk name counts (Scry.benchMetricsOf counts)
+def Scry.Bench.benchSlice (name : String) (rs : List Scry.Bench.BenchCaseResult) : Scry.Bench.BenchSlice :=
+  let counts := Scry.Bench.benchCountsOf rs;
+  Scry.Bench.BenchSlice.mk name counts (Scry.Bench.benchMetricsOf counts)
     (List.foldl (fun n r => Nat.add n r.findings) 0 rs)
     (List.foldl (fun n r => Nat.add n r.validPaths) 0 rs)
     (List.foldl (fun n r => Nat.add n r.checked) 0 rs)
 
 /-- Group results by a key, preserving first-appearance order. -/
-partial def Scry.benchGroupGo {A : Type} (key : A → String) (acc : List (String × List A)) :
+partial def Scry.Bench.benchGroupGo {A : Type} (key : A → String) (acc : List (String × List A)) :
     List A → List (String × List A)
   | .nil => List.reverse acc
   | .cons x xs =>
@@ -583,41 +583,41 @@ partial def Scry.benchGroupGo {A : Type} (key : A → String) (acc : List (Strin
       | .some _ => List.map (fun p => match String.eq p.1 k with
           | .true => (p.1, List.append p.2 (.cons x .nil))
           | .false => p) acc;
-    Scry.benchGroupGo key acc' xs
+    Scry.Bench.benchGroupGo key acc' xs
 
-def Scry.benchGroup {A : Type} (key : A → String) (xs : List A) :
+def Scry.Bench.benchGroup {A : Type} (key : A → String) (xs : List A) :
     List (String × List A) :=
-  Scry.benchGroupGo key .nil xs
+  Scry.Bench.benchGroupGo key .nil xs
 
-def Scry.benchSumNat (xs : List Nat) : Nat := List.foldl Nat.add 0 xs
+def Scry.Bench.benchSumNat (xs : List Nat) : Nat := List.foldl Nat.add 0 xs
 
-def Scry.benchMacroTpr (ss : List Scry.BenchSlice) : Nat :=
-  let vals := Scry.benchFilterMap (fun s =>
+def Scry.Bench.benchMacroTpr (ss : List Scry.Bench.BenchSlice) : Nat :=
+  let vals := Scry.Bench.benchFilterMap (fun s =>
     match Nat.beq (Nat.add s.counts.tp s.counts.fn) 0 with
     | .true => .none
     | .false => .some s.metrics.tpr) ss;
   let n := List.length vals;
   match Nat.beq n 0 with
   | .true => 0
-  | .false => Nat.div (Scry.benchSumNat vals) n
+  | .false => Nat.div (Scry.Bench.benchSumNat vals) n
 
-def Scry.benchMacroFpr (ss : List Scry.BenchSlice) : Nat :=
-  let vals := Scry.benchFilterMap (fun s =>
+def Scry.Bench.benchMacroFpr (ss : List Scry.Bench.BenchSlice) : Nat :=
+  let vals := Scry.Bench.benchFilterMap (fun s =>
     match Nat.beq (Nat.add s.counts.fp s.counts.tn) 0 with
     | .true => .none
     | .false => .some s.metrics.fpr) ss;
   let n := List.length vals;
   match Nat.beq n 0 with
   | .true => 0
-  | .false => Nat.div (Scry.benchSumNat vals) n
+  | .false => Nat.div (Scry.Bench.benchSumNat vals) n
 
-def Scry.benchSummaryOf (rs : List Scry.BenchCaseResult) : Scry.BenchSummary :=
-  let overall := Scry.benchSlice "overall" rs;
-  let cwes := List.map (fun p => Scry.benchSlice p.1 p.2) (Scry.benchGroup (fun r => r.cwe) rs);
-  let suites := List.map (fun p => Scry.benchSlice p.1 p.2) (Scry.benchGroup (fun r => r.suite) rs);
-  let macroTpr := Scry.benchMacroTpr cwes;
-  let macroFpr := Scry.benchMacroFpr cwes;
-  Scry.BenchSummary.mk overall cwes suites macroTpr macroFpr
+def Scry.Bench.benchSummaryOf (rs : List Scry.Bench.BenchCaseResult) : Scry.Bench.BenchSummary :=
+  let overall := Scry.Bench.benchSlice "overall" rs;
+  let cwes := List.map (fun p => Scry.Bench.benchSlice p.1 p.2) (Scry.Bench.benchGroup (fun r => r.cwe) rs);
+  let suites := List.map (fun p => Scry.Bench.benchSlice p.1 p.2) (Scry.Bench.benchGroup (fun r => r.suite) rs);
+  let macroTpr := Scry.Bench.benchMacroTpr cwes;
+  let macroFpr := Scry.Bench.benchMacroFpr cwes;
+  Scry.Bench.BenchSummary.mk overall cwes suites macroTpr macroFpr
     (Int.subNatNat macroTpr macroFpr)
     (List.foldl (fun n r => Nat.add n r.findings) 0 rs)
     (List.foldl (fun n r => Nat.add n r.taintFindings) 0 rs)
@@ -633,41 +633,41 @@ def Scry.benchSummaryOf (rs : List Scry.BenchCaseResult) : Scry.BenchSummary :=
 
 -- ## Running the corpus
 
-def Scry.benchOptsFor (c : Scry.BenchCase) : Scry.TaintCmd.TaintOpts :=
+def Scry.Bench.benchOptsFor (c : Scry.Bench.BenchCase) : Scry.TaintCmd.TaintOpts :=
   { Scry.TaintCmd.emptyTaintOpts c.path with rules := c.rules }
 
-def Scry.benchCaseResult (c : Scry.BenchCase) (outcome : String) (findings expected
+def Scry.Bench.benchCaseResult (c : Scry.Bench.BenchCase) (outcome : String) (findings expected
     matched extra taint forbidden valid reach checked boundary blocking : Nat)
-    (unknown : Bool) (bytes ms : Nat) (error note : String) : Scry.BenchCaseResult :=
-  Scry.BenchCaseResult.mk c.id c.suite c.cwe c.file c.expect outcome findings expected
+    (unknown : Bool) (bytes ms : Nat) (error note : String) : Scry.Bench.BenchCaseResult :=
+  Scry.Bench.BenchCaseResult.mk c.id c.suite c.cwe c.file c.expect outcome findings expected
     matched extra taint forbidden valid reach checked boundary blocking unknown bytes ms
     error note
 
 /-- Analyse one case. Errors are data (a case can be a parse error or an unsupported
 frontend construct); a missing file is `skipped`, not an analysis failure. -/
-def Scry.benchRunCase (measure : Bool) (c : Scry.BenchCase) : Sys.EIO Scry.BenchCaseResult := do
+def Scry.Bench.benchRunCase (measure : Bool) (c : Scry.Bench.BenchCase) : Sys.EIO Scry.Bench.BenchCaseResult := do
   fileExists ← Sys.EIO.lift (Sys.FS.exists c.path);
   match fileExists with
-  | .false => Sys.EIO.pure (Scry.benchCaseResult c "skipped" 0 (List.length c.findings)
+  | .false => Sys.EIO.pure (Scry.Bench.benchCaseResult c "skipped" 0 (List.length c.findings)
       0 0 0 0 0 0 0 0 0 .true 0 0 ("missing file " ++ c.path) c.note)
   | .true => do
     text ← Sys.FS.readFile c.path;
     let bytes := String.length text;
     t0 ← Sys.EIO.lift Sys.Clock.monotonic;
-    rep ← Sys.EIO.lift (Scry.TaintCmd.analyzeFile (Scry.benchOptsFor c));
+    rep ← Sys.EIO.lift (Scry.TaintCmd.analyzeFile (Scry.Bench.benchOptsFor c));
     t1 ← Sys.EIO.lift Sys.Clock.monotonic;
     let ms := match measure with
       | .true => Sys.Duration.toMillis (Sys.Duration.sub t1 t0)
       | .false => 0;
     match rep with
-    | .error e => Sys.EIO.pure (Scry.benchCaseResult c "error" 0 (List.length c.findings)
+    | .error e => Sys.EIO.pure (Scry.Bench.benchCaseResult c "error" 0 (List.length c.findings)
         0 0 0 0 0 0 0 0 0 .true bytes ms e c.note)
     | .ok r => do
-      let actual := Scry.benchFindingsOf r;
+      let actual := Scry.Bench.benchFindingsOf r;
       let boundary := List.length r.boundaries;
-      let blocking := List.length (List.filter (fun b => Scry.benchBlockingMsg b.message)
+      let blocking := List.length (List.filter (fun b => Scry.Bench.benchBlockingMsg b.message)
         r.boundaries);
-      let v := Scry.benchOutcome c.expect c.findings actual blocking;
+      let v := Scry.Bench.benchOutcome c.expect c.findings actual blocking;
       let taint := List.length (List.filter (fun f => match f.kind with
         | .taint => .true | .forbidden => .false | .memory => .false) actual);
       let forbidden := List.length (List.filter (fun f => match f.kind with
@@ -678,50 +678,50 @@ def Scry.benchRunCase (measure : Bool) (c : Scry.BenchCase) : Sys.EIO Scry.Bench
       let note := match String.eq c.note "" with
         | .true => c.reason
         | .false => c.note;
-      Sys.EIO.pure (Scry.benchCaseResult c v.outcome (List.length actual)
+      Sys.EIO.pure (Scry.Bench.benchCaseResult c v.outcome (List.length actual)
         (List.length c.findings) v.matched v.extra taint forbidden valid reach checked
         boundary blocking v.unknown bytes ms "" note)
 
-partial def Scry.benchRunCases (measure : Bool) (cs : List Scry.BenchCase) :
-    Sys.EIO (List Scry.BenchCaseResult) :=
+partial def Scry.Bench.benchRunCases (measure : Bool) (cs : List Scry.Bench.BenchCase) :
+    Sys.EIO (List Scry.Bench.BenchCaseResult) :=
   match cs with
   | .nil => Sys.EIO.pure .nil
   | .cons c rest => do
-    r ← Scry.benchRunCase measure c;
-    rs ← Scry.benchRunCases measure rest;
+    r ← Scry.Bench.benchRunCase measure c;
+    rs ← Scry.Bench.benchRunCases measure rest;
     Sys.EIO.pure (.cons r rs)
 
-partial def Scry.benchRunExtras (measure : Bool) (es : List String) :
-    Sys.EIO (List Scry.BenchCaseResult × List String) :=
+partial def Scry.Bench.benchRunExtras (measure : Bool) (es : List String) :
+    Sys.EIO (List Scry.Bench.BenchCaseResult × List String) :=
   match es with
   | .nil => Sys.EIO.pure (.nil, .nil)
   | .cons e rest => do
-    ec ← Scry.benchLoadCorpus e;
+    ec ← Scry.Bench.benchLoadCorpus e;
     match ec with
     | .none => do
-      r ← Scry.benchRunExtras measure rest;
+      r ← Scry.Bench.benchRunExtras measure rest;
       Sys.EIO.pure (r.1, .cons ("no manifest at " ++ Sys.Path.join e "manifest.json") r.2)
     | .some c => do
-      rs ← Scry.benchRunCases measure c.cases;
-      r ← Scry.benchRunExtras measure rest;
+      rs ← Scry.Bench.benchRunCases measure c.cases;
+      r ← Scry.Bench.benchRunExtras measure rest;
       Sys.EIO.pure (List.append rs r.1, r.2)
 
 /-- Run every case of a corpus (and any `--extra` corpora), optionally measuring wall
 time. A missing corpus/extra is reported as skipped, never as a failure. -/
-def Scry.benchRunAll (measure : Bool) (root : String) (extras : List String) :
-    Sys.EIO Scry.BenchRunAll := do
-  main ← Scry.benchLoadCorpus root;
+def Scry.Bench.benchRunAll (measure : Bool) (root : String) (extras : List String) :
+    Sys.EIO Scry.Bench.BenchRunAll := do
+  main ← Scry.Bench.benchLoadCorpus root;
   match main with
-  | .none => Sys.EIO.pure (Scry.BenchRunAll.mk "skipped"
+  | .none => Sys.EIO.pure (Scry.Bench.BenchRunAll.mk "skipped"
       ("no manifest at " ++ Sys.Path.join root "manifest.json") .nil .nil)
   | .some corpus => do
-    rs ← Scry.benchRunCases measure corpus.cases;
-    ex ← Scry.benchRunExtras measure extras;
-    Sys.EIO.pure (Scry.BenchRunAll.mk "ok" "" (List.append rs ex.1) ex.2)
+    rs ← Scry.Bench.benchRunCases measure corpus.cases;
+    ex ← Scry.Bench.benchRunExtras measure extras;
+    Sys.EIO.pure (Scry.Bench.BenchRunAll.mk "ok" "" (List.append rs ex.1) ex.2)
 
 -- ## Report JSON
 
-def Scry.benchMetricsJson (m : Scry.BenchMetrics) : Json :=
+def Scry.Bench.benchMetricsJson (m : Scry.Bench.BenchMetrics) : Json :=
   Json.mkObj
     [ ("tp", Json.ofNat m.counts.tp)
     , ("fn", Json.ofNat m.counts.fn)
@@ -730,11 +730,11 @@ def Scry.benchMetricsJson (m : Scry.BenchMetrics) : Json :=
     , ("unknown", Json.ofNat m.counts.unknown)
     , ("error", Json.ofNat m.counts.error)
     , ("skipped", Json.ofNat m.counts.skipped)
-    , ("tpr", Json.dec (Scry.benchDec4 m.tpr))
-    , ("fpr", Json.dec (Scry.benchDec4 m.fpr))
-    , ("youden", Json.dec (Scry.benchDec4Signed m.youden))
-    , ("precision", Json.dec (Scry.benchDec4 m.precision))
-    , ("f1", Json.dec (Scry.benchDec4 m.f1))
+    , ("tpr", Json.dec (Scry.Bench.benchDec4 m.tpr))
+    , ("fpr", Json.dec (Scry.Bench.benchDec4 m.fpr))
+    , ("youden", Json.dec (Scry.Bench.benchDec4Signed m.youden))
+    , ("precision", Json.dec (Scry.Bench.benchDec4 m.precision))
+    , ("f1", Json.dec (Scry.Bench.benchDec4 m.f1))
     , ("tpr_defined", Json.mkBool (Nat.lt 0 (Nat.add m.counts.tp m.counts.fn)))
     , ("fpr_defined", Json.mkBool (Nat.lt 0 (Nat.add m.counts.fp m.counts.tn)))
     , ("youden_defined", Json.mkBool
@@ -745,15 +745,15 @@ def Scry.benchMetricsJson (m : Scry.BenchMetrics) : Json :=
     , ("youden_bp", Json.ofNat (Int.natAbs m.youden))
     , ("youden_negative", Json.mkBool (Int.isNeg m.youden)) ]
 
-def Scry.benchSliceJson (s : Scry.BenchSlice) : Json :=
+def Scry.Bench.benchSliceJson (s : Scry.Bench.BenchSlice) : Json :=
   Json.mkObj
     [ ("name", Json.mkStr s.name)
-    , ("metrics", Scry.benchMetricsJson s.metrics)
+    , ("metrics", Scry.Bench.benchMetricsJson s.metrics)
     , ("findings", Json.ofNat s.findings)
     , ("valid_paths", Json.ofNat s.validPaths)
     , ("checked", Json.ofNat s.checked) ]
 
-def Scry.benchCaseJson (r : Scry.BenchCaseResult) : Json :=
+def Scry.Bench.benchCaseJson (r : Scry.Bench.BenchCaseResult) : Json :=
   Json.mkObj
     [ ("id", Json.mkStr r.caseId)
     , ("suite", Json.mkStr r.suite)
@@ -778,7 +778,7 @@ def Scry.benchCaseJson (r : Scry.BenchCaseResult) : Json :=
     , ("error", Json.mkStr r.error)
     , ("note", Json.mkStr r.note) ]
 
-def Scry.benchBaselineCaseJson (r : Scry.BenchCaseResult) : Json :=
+def Scry.Bench.benchBaselineCaseJson (r : Scry.Bench.BenchCaseResult) : Json :=
   Json.mkObj
     [ ("id", Json.mkStr r.caseId)
     , ("expect", Json.mkStr r.expect)
@@ -794,14 +794,14 @@ def Scry.benchBaselineCaseJson (r : Scry.BenchCaseResult) : Json :=
     , ("blocking_boundary", Json.ofNat r.blocking)
     , ("unknown", Json.mkBool r.unknown) ]
 
-def Scry.benchBaselineJson (run : Scry.BenchRun) : Json :=
+def Scry.Bench.benchBaselineJson (run : Scry.Bench.BenchRun) : Json :=
   Json.mkObj
     [ ("format", Json.mkStr "scry-bench-baseline")
     , ("version", Json.ofNat 1)
     , ("corpus", Json.mkStr run.root)
-    , ("cases", Json.mkArr (List.map Scry.benchBaselineCaseJson run.cases))
-    , ("overall", Scry.benchMetricsJson run.summary.overall.metrics)
-    , ("per_cwe", Json.mkArr (List.map Scry.benchSliceJson run.summary.cwes))
+    , ("cases", Json.mkArr (List.map Scry.Bench.benchBaselineCaseJson run.cases))
+    , ("overall", Scry.Bench.benchMetricsJson run.summary.overall.metrics)
+    , ("per_cwe", Json.mkArr (List.map Scry.Bench.benchSliceJson run.summary.cwes))
     , ("path_validity", Json.mkObj
         [ ("findings", Json.ofNat run.summary.findings)
         , ("valid_paths", Json.ofNat run.summary.validPaths)
@@ -810,7 +810,7 @@ def Scry.benchBaselineJson (run : Scry.BenchRun) : Json :=
         [ ("findings", Json.ofNat run.summary.findings)
         , ("checked", Json.ofNat run.summary.checked) ]) ]
 
-def Scry.benchReportJson (run : Scry.BenchRun) : Json :=
+def Scry.Bench.benchReportJson (run : Scry.Bench.BenchRun) : Json :=
   Json.mkObj
     [ ("format", Json.mkStr "scry-bench-report")
     , ("version", Json.ofNat 1)
@@ -826,24 +826,24 @@ def Scry.benchReportJson (run : Scry.BenchRun) : Json :=
         [ ("measured", Json.mkBool run.timingMeasured)
         , ("total_ms", Json.ofNat run.totalMs)
         , ("note", Json.mkStr "informational wall clock; not a perf-run measurement") ])
-    , ("overall", Scry.benchMetricsJson run.summary.overall.metrics)
+    , ("overall", Scry.Bench.benchMetricsJson run.summary.overall.metrics)
     , ("macro", Json.mkObj
-        [ ("tpr", Json.dec (Scry.benchDec4 run.summary.macroTpr))
-        , ("fpr", Json.dec (Scry.benchDec4 run.summary.macroFpr))
-        , ("youden", Json.dec (Scry.benchDec4Signed run.summary.macroYouden)) ])
+        [ ("tpr", Json.dec (Scry.Bench.benchDec4 run.summary.macroTpr))
+        , ("fpr", Json.dec (Scry.Bench.benchDec4 run.summary.macroFpr))
+        , ("youden", Json.dec (Scry.Bench.benchDec4Signed run.summary.macroYouden)) ])
     , ("path_validity", Json.mkObj
         [ ("findings", Json.ofNat run.summary.findings)
         , ("taint_findings", Json.ofNat run.summary.taintFindings)
         , ("forbidden_findings", Json.ofNat run.summary.forbiddenFindings)
         , ("valid_paths", Json.ofNat run.summary.validPaths)
         , ("reach_sink", Json.ofNat run.summary.reachSink)
-        , ("valid_path_fraction", Json.dec (Scry.benchDec4
-            (Scry.benchRatio run.summary.validPaths run.summary.findings))) ])
+        , ("valid_path_fraction", Json.dec (Scry.Bench.benchDec4
+            (Scry.Bench.benchRatio run.summary.validPaths run.summary.findings))) ])
     , ("certificate", Json.mkObj
         [ ("findings", Json.ofNat run.summary.findings)
         , ("checked", Json.ofNat run.summary.checked)
-        , ("checked_fraction", Json.dec (Scry.benchDec4
-            (Scry.benchRatio run.summary.checked run.summary.findings))) ])
+        , ("checked_fraction", Json.dec (Scry.Bench.benchDec4
+            (Scry.Bench.benchRatio run.summary.checked run.summary.findings))) ])
     , ("dynamic", match run.dynamic with
         | .some d => Scry.Dynamic.dynBenchJson d
         | .none => Json.mkObj
@@ -854,8 +854,8 @@ def Scry.benchReportJson (run : Scry.BenchRun) : Json :=
         [ ("warnings", Json.ofNat run.summary.boundary)
         , ("blocking", Json.ofNat run.summary.blocking)
         , ("cases_with_blocking", Json.ofNat run.summary.casesWithBlocking) ])
-    , ("per_cwe", Json.mkArr (List.map Scry.benchSliceJson run.summary.cwes))
-    , ("per_suite", Json.mkArr (List.map Scry.benchSliceJson run.summary.suites))
+    , ("per_cwe", Json.mkArr (List.map Scry.Bench.benchSliceJson run.summary.cwes))
+    , ("per_suite", Json.mkArr (List.map Scry.Bench.benchSliceJson run.summary.suites))
     , ("baseline", Json.mkObj
         [ ("status", Json.mkStr run.baseline.status)
         , ("path", Json.mkStr run.baseline.path)
@@ -869,15 +869,15 @@ def Scry.benchReportJson (run : Scry.BenchRun) : Json :=
             , ("before", Json.mkStr c.before)
             , ("after", Json.mkStr c.after) ]) run.baseline.changes)) ])
     , ("skipped_sources", Json.mkArr (List.map Json.mkStr run.skippedSources))
-    , ("cases", Json.mkArr (List.map Scry.benchCaseJson run.cases)) ]
+    , ("cases", Json.mkArr (List.map Scry.Bench.benchCaseJson run.cases)) ]
 
 -- ## Markdown
 
-def Scry.benchBoolStr (b : Bool) : String := match b with
+def Scry.Bench.benchBoolStr (b : Bool) : String := match b with
   | .true => "true"
   | .false => "false"
 
-def Scry.benchOutcomeLabel (outcome : String) : String :=
+def Scry.Bench.benchOutcomeLabel (outcome : String) : String :=
   match outcome with
   | "tp" => "TP"
   | "fn" => "FN"
@@ -888,13 +888,13 @@ def Scry.benchOutcomeLabel (outcome : String) : String :=
   | "skipped" => "skipped"
   | _ => outcome
 
-def Scry.benchJoinLines (ls : List String) : String :=
+def Scry.Bench.benchJoinLines (ls : List String) : String :=
   String.append (String.intercalate "\n" ls) "\n"
 
-def Scry.benchMarkdown (run : Scry.BenchRun) : String :=
+def Scry.Bench.benchMarkdown (run : Scry.Bench.BenchRun) : String :=
   let o := run.summary.overall.metrics;
-  let pathFrac := Scry.benchRatio run.summary.validPaths run.summary.findings;
-  let certFrac := Scry.benchRatio run.summary.checked run.summary.findings;
+  let pathFrac := Scry.Bench.benchRatio run.summary.validPaths run.summary.findings;
+  let certFrac := Scry.Bench.benchRatio run.summary.checked run.summary.findings;
   let header :=
     [ "# Scry taint benchmark"
     , ""
@@ -917,17 +917,17 @@ def Scry.benchMarkdown (run : Scry.BenchRun) : String :=
     , String.append "| TN / FP | " (Nat.repr o.counts.tn ++ " / " ++ Nat.repr o.counts.fp ++ " |")
     , String.append "| unknown / error / skipped | " (Nat.repr o.counts.unknown ++ " / "
         ++ Nat.repr o.counts.error ++ " / " ++ Nat.repr o.counts.skipped ++ " |")
-    , String.append "| TPR | " (Scry.benchPct o.tpr ++ " |")
-    , String.append "| FPR | " (Scry.benchPct o.fpr ++ " |")
-    , String.append "| Youden J | " (Scry.benchPctSigned o.youden ++ " |")
-    , String.append "| precision | " (Scry.benchPct o.precision ++ " |")
-    , String.append "| F1 | " (Scry.benchPct o.f1 ++ " |")
-    , String.append "| macro TPR / FPR / J | " (Scry.benchPct run.summary.macroTpr ++ " / "
-        ++ Scry.benchPct run.summary.macroFpr ++ " / " ++ Scry.benchPctSigned run.summary.macroYouden ++ " |")
+    , String.append "| TPR | " (Scry.Bench.benchPct o.tpr ++ " |")
+    , String.append "| FPR | " (Scry.Bench.benchPct o.fpr ++ " |")
+    , String.append "| Youden J | " (Scry.Bench.benchPctSigned o.youden ++ " |")
+    , String.append "| precision | " (Scry.Bench.benchPct o.precision ++ " |")
+    , String.append "| F1 | " (Scry.Bench.benchPct o.f1 ++ " |")
+    , String.append "| macro TPR / FPR / J | " (Scry.Bench.benchPct run.summary.macroTpr ++ " / "
+        ++ Scry.Bench.benchPct run.summary.macroFpr ++ " / " ++ Scry.Bench.benchPctSigned run.summary.macroYouden ++ " |")
     , String.append "| path valid | " (Nat.repr run.summary.validPaths ++ " / "
-        ++ Nat.repr run.summary.findings ++ " (" ++ Scry.benchPct pathFrac ++ ") |")
+        ++ Nat.repr run.summary.findings ++ " (" ++ Scry.Bench.benchPct pathFrac ++ ") |")
     , String.append "| certificates checked | " (Nat.repr run.summary.checked ++ " / "
-        ++ Nat.repr run.summary.findings ++ " (" ++ Scry.benchPct certFrac ++ ") |")
+        ++ Nat.repr run.summary.findings ++ " (" ++ Scry.Bench.benchPct certFrac ++ ") |")
     , String.append "| boundary warnings | " (Nat.repr run.summary.boundary ++ " ("
         ++ Nat.repr run.summary.blocking ++ " blocking, "
         ++ Nat.repr run.summary.casesWithBlocking ++ " cases) |")
@@ -946,9 +946,9 @@ def Scry.benchMarkdown (run : Scry.BenchRun) : String :=
     String.append "| " (s.name ++ " | " ++ Nat.repr s.counts.cases ++ " | "
       ++ Nat.repr s.counts.tp ++ " | " ++ Nat.repr s.counts.fn ++ " | "
       ++ Nat.repr s.counts.tn ++ " | " ++ Nat.repr s.counts.fp ++ " | "
-      ++ Nat.repr s.counts.unknown ++ " | " ++ Scry.benchDefinedPct tprDefined s.metrics.tpr ++ " | "
-      ++ Scry.benchDefinedPct fprDefined s.metrics.fpr ++ " | "
-      ++ Scry.benchDefinedPctSigned jDefined s.metrics.youden ++ " | "
+      ++ Nat.repr s.counts.unknown ++ " | " ++ Scry.Bench.benchDefinedPct tprDefined s.metrics.tpr ++ " | "
+      ++ Scry.Bench.benchDefinedPct fprDefined s.metrics.fpr ++ " | "
+      ++ Scry.Bench.benchDefinedPctSigned jDefined s.metrics.youden ++ " | "
       ++ Nat.repr s.validPaths ++ " / " ++ Nat.repr s.findings ++ " | "
       ++ Nat.repr s.checked ++ " / " ++ Nat.repr s.findings ++ " |")) run.summary.cwes;
   let caseHeader :=
@@ -959,7 +959,7 @@ def Scry.benchMarkdown (run : Scry.BenchRun) : String :=
     , "|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|" ];
   let caseRows := List.map (fun r =>
     String.append "| " (r.caseId ++ " | " ++ r.suite ++ " | " ++ r.cwe ++ " | "
-      ++ r.expect ++ " | " ++ Scry.benchOutcomeLabel r.outcome ++ " | "
+      ++ r.expect ++ " | " ++ Scry.Bench.benchOutcomeLabel r.outcome ++ " | "
       ++ Nat.repr r.findings ++ " | " ++ Nat.repr r.matched ++ " | "
       ++ Nat.repr r.extra ++ " | " ++ Nat.repr r.validPaths ++ " / "
       ++ Nat.repr r.findings ++ " | " ++ Nat.repr r.checked ++ " | "
@@ -1009,31 +1009,31 @@ def Scry.benchMarkdown (run : Scry.BenchRun) : String :=
   let body6b := List.append body6 presenceLines;
   let body7 := List.append body6b changes;
   let body8 := List.append body7 skipped;
-  Scry.benchJoinLines (List.append body8 footer)
+  Scry.Bench.benchJoinLines (List.append body8 footer)
 
 -- ## Baseline comparison
 
-def Scry.benchJsonCaseField (j : Json) (k : String) : String :=
+def Scry.Bench.benchJsonCaseField (j : Json) (k : String) : String :=
   match Json.get j k with
   | .some x => match x with
     | .str s => s
     | .int _ n => Nat.repr n
-    | .bool b => Scry.benchBoolStr b
+    | .bool b => Scry.Bench.benchBoolStr b
     | _ => ""
   | .none => ""
 
-def Scry.benchFindBaselineCase (id : String) : List Json → Option Json
+def Scry.Bench.benchFindBaselineCase (id : String) : List Json → Option Json
   | .nil => .none
-  | .cons j rest => match String.eq (Scry.benchJsonCaseField j "id") id with
+  | .cons j rest => match String.eq (Scry.Bench.benchJsonCaseField j "id") id with
     | .true => .some j
-    | .false => Scry.benchFindBaselineCase id rest
+    | .false => Scry.Bench.benchFindBaselineCase id rest
 
-def Scry.benchCompareCase (b : Json) (r : Scry.BenchCaseResult) : List Scry.BenchChange :=
-  Scry.benchFilterMap (fun p =>
-    let before := Scry.benchJsonCaseField b p.1;
+def Scry.Bench.benchCompareCase (b : Json) (r : Scry.Bench.BenchCaseResult) : List Scry.Bench.BenchChange :=
+  Scry.Bench.benchFilterMap (fun p =>
+    let before := Scry.Bench.benchJsonCaseField b p.1;
     match String.eq before p.2 with
     | .true => .none
-    | .false => .some (Scry.BenchChange.mk "case" r.caseId p.1 before p.2))
+    | .false => .some (Scry.Bench.BenchChange.mk "case" r.caseId p.1 before p.2))
     [ ("outcome", r.outcome)
     , ("findings", Nat.repr r.findings)
     , ("matched", Nat.repr r.matched)
@@ -1042,14 +1042,14 @@ def Scry.benchCompareCase (b : Json) (r : Scry.BenchCaseResult) : List Scry.Benc
     , ("checked", Nat.repr r.checked)
     , ("boundary", Nat.repr r.boundary)
     , ("blocking_boundary", Nat.repr r.blocking)
-    , ("unknown", Scry.benchBoolStr r.unknown) ]
+    , ("unknown", Scry.Bench.benchBoolStr r.unknown) ]
 
-def Scry.benchCompareOverall (b : Json) (run : Scry.BenchRun) : List Scry.BenchChange :=
-  Scry.benchFilterMap (fun p =>
-    let before := Scry.benchJsonCaseField b p.1;
+def Scry.Bench.benchCompareOverall (b : Json) (run : Scry.Bench.BenchRun) : List Scry.Bench.BenchChange :=
+  Scry.Bench.benchFilterMap (fun p =>
+    let before := Scry.Bench.benchJsonCaseField b p.1;
     match String.eq before p.2 with
     | .true => .none
-    | .false => .some (Scry.BenchChange.mk "overall" "overall" p.1 before p.2))
+    | .false => .some (Scry.Bench.BenchChange.mk "overall" "overall" p.1 before p.2))
     [ ("tp", Nat.repr run.summary.overall.metrics.counts.tp)
     , ("fn", Nat.repr run.summary.overall.metrics.counts.fn)
     , ("tn", Nat.repr run.summary.overall.metrics.counts.tn)
@@ -1058,84 +1058,84 @@ def Scry.benchCompareOverall (b : Json) (run : Scry.BenchRun) : List Scry.BenchC
     , ("error", Nat.repr run.summary.overall.metrics.counts.error)
     , ("skipped", Nat.repr run.summary.overall.metrics.counts.skipped) ]
 
-def Scry.benchFindRunCase (id : String) (run : Scry.BenchRun) : Bool :=
+def Scry.Bench.benchFindRunCase (id : String) (run : Scry.Bench.BenchRun) : Bool :=
   List.any (fun r => String.eq r.caseId id) run.cases
 
 /-- Baseline cases the run did not produce, in baseline order. -/
-def Scry.benchMissingFromRun (bcases : List Json) (run : Scry.BenchRun) : List String :=
-  Scry.benchFilterMap (fun b =>
-    let id := Scry.benchJsonCaseField b "id";
-    match Scry.benchFindRunCase id run with
+def Scry.Bench.benchMissingFromRun (bcases : List Json) (run : Scry.Bench.BenchRun) : List String :=
+  Scry.Bench.benchFilterMap (fun b =>
+    let id := Scry.Bench.benchJsonCaseField b "id";
+    match Scry.Bench.benchFindRunCase id run with
     | .true => .none
     | .false => .some id) bcases
 
 /-- Run cases the baseline did not have, in run order. -/
-def Scry.benchAddedInRun (bcases : List Json) (run : Scry.BenchRun) : List String :=
-  Scry.benchFilterMap (fun r => match Scry.benchFindBaselineCase r.caseId bcases with
+def Scry.Bench.benchAddedInRun (bcases : List Json) (run : Scry.Bench.BenchRun) : List String :=
+  Scry.Bench.benchFilterMap (fun r => match Scry.Bench.benchFindBaselineCase r.caseId bcases with
     | .none => .some r.caseId
     | .some _ => .none) run.cases
 
-def Scry.benchLoadBaseline (path : String) (run : Scry.BenchRun) : Sys.EIO Scry.BenchBaseline := do
+def Scry.Bench.benchLoadBaseline (path : String) (run : Scry.Bench.BenchRun) : Sys.EIO Scry.Bench.BenchBaseline := do
   ok ← Sys.EIO.lift (Sys.FS.exists path);
   match ok with
-  | .false => Sys.EIO.pure (Scry.BenchBaseline.mk "absent" path .false .nil .nil .nil)
+  | .false => Sys.EIO.pure (Scry.Bench.BenchBaseline.mk "absent" path .false .nil .nil .nil)
   | .true => do
     text ← Sys.FS.readFile path;
     match Json.parse text with
-    | .error e => Sys.EIO.pure (Scry.BenchBaseline.mk "invalid" path .false
-        (.cons (Scry.BenchChange.mk "baseline" path "parse" e "") .nil) .nil .nil)
+    | .error e => Sys.EIO.pure (Scry.Bench.BenchBaseline.mk "invalid" path .false
+        (.cons (Scry.Bench.BenchChange.mk "baseline" path "parse" e "") .nil) .nil .nil)
     | .ok j => do
-      let fmt := Scry.benchJsonCaseField j "format";
+      let fmt := Scry.Bench.benchJsonCaseField j "format";
       match String.eq fmt "scry-bench-baseline" with
-      | .false => Sys.EIO.pure (Scry.BenchBaseline.mk "invalid" path .false
-          (.cons (Scry.BenchChange.mk "baseline" path "format" fmt "scry-bench-baseline") .nil)
+      | .false => Sys.EIO.pure (Scry.Bench.BenchBaseline.mk "invalid" path .false
+          (.cons (Scry.Bench.BenchChange.mk "baseline" path "format" fmt "scry-bench-baseline") .nil)
           .nil .nil)
       | .true => do
-        let bcases := Scry.benchJsonList j "cases";
-        let perCase : List (List Scry.BenchChange) := List.map (fun r =>
-          (match Scry.benchFindBaselineCase r.caseId bcases with
-          | .none => .cons (Scry.BenchChange.mk "case" r.caseId "presence" "absent" "present") .nil
-          | .some b => Scry.benchCompareCase b r)) run.cases;
-        let missingBaselineCases : List (List Scry.BenchChange) :=
+        let bcases := Scry.Bench.benchJsonList j "cases";
+        let perCase : List (List Scry.Bench.BenchChange) := List.map (fun r =>
+          (match Scry.Bench.benchFindBaselineCase r.caseId bcases with
+          | .none => .cons (Scry.Bench.BenchChange.mk "case" r.caseId "presence" "absent" "present") .nil
+          | .some b => Scry.Bench.benchCompareCase b r)) run.cases;
+        let missingBaselineCases : List (List Scry.Bench.BenchChange) :=
           List.map (fun id =>
-            .cons (Scry.BenchChange.mk "case" id "presence" "present" "absent") .nil)
-            (Scry.benchMissingFromRun bcases run);
-        let overall : List Scry.BenchChange := match Json.get j "overall" with
-          | .some o => Scry.benchCompareOverall o run
+            .cons (Scry.Bench.BenchChange.mk "case" id "presence" "present" "absent") .nil)
+            (Scry.Bench.benchMissingFromRun bcases run);
+        let overall : List Scry.Bench.BenchChange := match Json.get j "overall" with
+          | .some o => Scry.Bench.benchCompareOverall o run
           | .none => .nil;
         let changes := List.append (List.append (List.concat perCase)
           (List.concat missingBaselineCases)) overall;
-        Sys.EIO.pure (Scry.BenchBaseline.mk "compared" path (List.isEmpty changes) changes
-          (Scry.benchMissingFromRun bcases run) (Scry.benchAddedInRun bcases run))
+        Sys.EIO.pure (Scry.Bench.BenchBaseline.mk "compared" path (List.isEmpty changes) changes
+          (Scry.Bench.benchMissingFromRun bcases run) (Scry.Bench.benchAddedInRun bcases run))
 
-def Scry.benchRun (opts : Scry.BenchOpts) : Sys.EIO Scry.BenchRun := do
+def Scry.Bench.benchRun (opts : Scry.Bench.BenchOpts) : Sys.EIO Scry.Bench.BenchRun := do
   t0 ← Sys.EIO.lift Sys.Clock.monotonic;
-  res ← Scry.benchRunAll (Bool.not opts.noTiming) opts.corpus opts.extras;
+  res ← Scry.Bench.benchRunAll (Bool.not opts.noTiming) opts.corpus opts.extras;
   t1 ← Sys.EIO.lift Sys.Clock.monotonic;
   let totalMs := match opts.noTiming with
     | .true => 0
     | .false => Sys.Duration.toMillis (Sys.Duration.sub t1 t0);
-  let summary := Scry.benchSummaryOf res.cases;
+  let summary := Scry.Bench.benchSummaryOf res.cases;
   dyn ← match opts.dynamic with
     | .true => do d ← Scry.Dynamic.dynBenchRun "bench/dynamic" opts.cc opts.coverage; Sys.EIO.pure (.some d)
     | .false => Sys.EIO.pure (.none : Option Scry.Dynamic.DynBenchRun);
-  let blank := Scry.BenchRun.mk res.status res.reason opts.corpus
+  let blank := Scry.Bench.BenchRun.mk res.status res.reason opts.corpus
     (Sys.Path.join opts.corpus "manifest.json") (Bool.not opts.noTiming) totalMs res.cases
-    summary (Scry.BenchBaseline.mk "absent" "" .false .nil .nil .nil) dyn res.skipped;
+    summary (Scry.Bench.BenchBaseline.mk "absent" "" .false .nil .nil .nil) dyn res.skipped;
   match opts.baseline with
   | .none => Sys.EIO.pure blank
   | .some b => match String.eq res.status "ok" with
     | .false => Sys.EIO.pure blank
     | .true => do
-      br ← Scry.benchLoadBaseline b blank;
+      br ← Scry.Bench.benchLoadBaseline b blank;
       Sys.EIO.pure { blank with baseline := br }
 
-def Scry.benchJoinIds (ids : List String) : String := String.intercalate ", " ids
+def Scry.Bench.benchJoinIds (ids : List String) : String := String.intercalate ", " ids
 
-def Scry.benchChangeBrief (c : Scry.BenchChange) : String :=
+def Scry.Bench.benchChangeBrief (c : Scry.Bench.BenchChange) : String :=
   c.scope ++ " " ++ c.name ++ " " ++ c.field ++ ": " ++ c.before ++ "→" ++ c.after
 
-def Scry.benchBaselineProblem (b : Scry.BenchBaseline) : String :=
+def Scry.Bench.benchBaselineProblem (b : Scry.Bench.BenchBaseline) : String :=
   match b.changes with
   | .nil => b.status
   | .cons c _ => match String.eq c.field "parse" with
@@ -1146,7 +1146,7 @@ def Scry.benchBaselineProblem (b : Scry.BenchBaseline) : String :=
 invalid baseline, a run that is not `ok`, a baseline case missing from the run, and a
 new run case all fail closed; only an absent baseline with `bootstrap` set (an explicit
 first run) passes. -/
-def Scry.benchGateFailure (opts : Scry.BenchOpts) (run : Scry.BenchRun) : Option String :=
+def Scry.Bench.benchGateFailure (opts : Scry.Bench.BenchOpts) (run : Scry.Bench.BenchRun) : Option String :=
   match opts.failOnRegression with
   | .false => .none
   | .true => match String.eq run.status "ok" with
@@ -1162,36 +1162,36 @@ def Scry.benchGateFailure (opts : Scry.BenchOpts) (run : Scry.BenchRun) : Option
           | .false => .some ("scry bench: baseline `" ++ run.baseline.path
               ++ "` is missing; create it with --update-baseline, or pass --baseline-bootstrap for a first run")
         | .false => .some ("scry bench: baseline `" ++ run.baseline.path
-            ++ "` is " ++ run.baseline.status ++ ": " ++ Scry.benchBaselineProblem run.baseline)
+            ++ "` is " ++ run.baseline.status ++ ": " ++ Scry.Bench.benchBaselineProblem run.baseline)
       | .true => match run.baseline.missingFromRun with
         | .cons _ _ => .some ("scry bench: " ++ Nat.repr (List.length run.baseline.missingFromRun)
             ++ " baseline case(s) missing from the run (present→absent): "
-            ++ Scry.benchJoinIds run.baseline.missingFromRun
+            ++ Scry.Bench.benchJoinIds run.baseline.missingFromRun
             ++ (match run.baseline.addedInRun with
               | .nil => ""
               | _ => "; new in the run (absent→present): "
-                  ++ Scry.benchJoinIds run.baseline.addedInRun)
+                  ++ Scry.Bench.benchJoinIds run.baseline.addedInRun)
             ++ "; update the baseline only after reviewing a real change")
         | .nil => match run.baseline.addedInRun with
           | .cons _ _ => .some ("scry bench: " ++ Nat.repr (List.length run.baseline.addedInRun)
               ++ " case(s) absent from the baseline (absent→present): "
-              ++ Scry.benchJoinIds run.baseline.addedInRun
+              ++ Scry.Bench.benchJoinIds run.baseline.addedInRun
               ++ "; update the baseline after reviewing them")
           | .nil => match run.baseline.matches with
             | .true => .none
             | .false => .some ("scry bench: baseline `" ++ run.baseline.path
                 ++ "` does not match: " ++ Nat.repr (List.length run.baseline.changes)
                 ++ " change(s); first: " ++ (match run.baseline.changes with
-                  | .cons c _ => Scry.benchChangeBrief c
+                  | .cons c _ => Scry.Bench.benchChangeBrief c
                   | .nil => "(none)"))
 
 /-- The exit code `scry bench` returns. The gate has one implementation, so tests and
 the command cannot disagree about what fails. -/
-def Scry.benchExitCode (opts : Scry.BenchOpts) (run : Scry.BenchRun) : Nat :=
-  match Scry.benchGateFailure opts run with
+def Scry.Bench.benchExitCode (opts : Scry.Bench.BenchOpts) (run : Scry.Bench.BenchRun) : Nat :=
+  match Scry.Bench.benchGateFailure opts run with
   | .some _ => 1
   | .none => 0
 
 
-def Scry.benchBaselineText (run : Scry.BenchRun) : String :=
-  Json.render (Scry.benchBaselineJson run)
+def Scry.Bench.benchBaselineText (run : Scry.Bench.BenchRun) : String :=
+  Json.render (Scry.Bench.benchBaselineJson run)

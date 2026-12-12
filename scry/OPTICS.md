@@ -149,7 +149,7 @@ def Scry.Optics.shiftStmtOrigins (d : Nat) (fn : Wil.Func) : Wil.Func :=
 and this renames the register on every data-dependence edge:
 
 ```wiz
-def Scry.Optics.renameDepVars (f : Nat → Nat) (info : Scry.FnInfo) : Scry.FnInfo :=
+def Scry.Optics.renameDepVars (f : Nat → Nat) (info : Scry.Analysis.FnInfo) : Scry.Analysis.FnInfo :=
   { info with deps := List.map (fun d => Lens.over Analysis.depVarL f d) info.deps }
 ```
 

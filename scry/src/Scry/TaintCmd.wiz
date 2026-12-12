@@ -347,10 +347,10 @@ def Scry.TaintCmd.originOfSpanAt (uri : String) (idx : Scry.TaintCmd.TextIndex) 
     | .false => stop.2;
   Scry.Origin.mk uri start.1 start.2 stop.1 endCol
 
-def Scry.TaintCmd.spanAtPoint (g : Scry.Fn) (n : Nat) : Option Scry.Wil.Span :=
-  match Scry.nodeStmt g n with
+def Scry.TaintCmd.spanAtPoint (g : Scry.Analysis.Fn) (n : Nat) : Option Scry.Wil.Span :=
+  match Scry.Analysis.nodeStmt g n with
   | .some s => .some (Scry.Wil.stmtOrigin s)
-  | .none => match Scry.nodeTerm g n with
+  | .none => match Scry.Analysis.nodeTerm g n with
     | .some t => .some (Scry.Wil.termOrigin t)
     | .none => .none
 
@@ -358,7 +358,7 @@ def Scry.TaintCmd.spanAtPoint (g : Scry.Fn) (n : Nat) : Option Scry.Wil.Span :=
 def Scry.TaintCmd.originOfSpan (uri text : String) (sp : Scry.Wil.Span) : Scry.Origin :=
   Scry.TaintCmd.originOfSpanAt uri (Scry.TaintCmd.TextIndex.ofString text) sp
 
-def Scry.TaintCmd.originEntryAt (uri : String) (idx : Scry.TaintCmd.TextIndex) (fn : Scry.Wil.Func) (g : Scry.Fn)
+def Scry.TaintCmd.originEntryAt (uri : String) (idx : Scry.TaintCmd.TextIndex) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn)
     (n : Nat) : Option Scry.OriginEntry :=
   match Scry.TaintCmd.spanAtPoint g n with
   | .none => .none
@@ -366,13 +366,13 @@ def Scry.TaintCmd.originEntryAt (uri : String) (idx : Scry.TaintCmd.TextIndex) (
 
 def Scry.TaintCmd.originEntriesOfFunc (uri : String) (idx : Scry.TaintCmd.TextIndex) (fn : Scry.Wil.Func) :
     List Scry.OriginEntry :=
-  let g := Scry.flatten fn;
-  Scry.Lower.filterMapOpt (fun n => Scry.TaintCmd.originEntryAt uri idx fn g n) (Scry.range g.count)
+  let g := Scry.Analysis.flatten fn;
+  Scry.Lower.filterMapOpt (fun n => Scry.TaintCmd.originEntryAt uri idx fn g n) (Scry.Analysis.range g.count)
 
 /-- Every `(function, program point) -> span` entry of the lowered unit. -/
 def Scry.TaintCmd.originEntries (uri : String) (idx : Scry.TaintCmd.TextIndex) (funcs : List Scry.Wil.Func) :
     Scry.OriginMap :=
-  Scry.concatLists (fun fn => Scry.TaintCmd.originEntriesOfFunc uri idx fn) funcs
+  Scry.Analysis.concatLists (fun fn => Scry.TaintCmd.originEntriesOfFunc uri idx fn) funcs
 
 def Scry.TaintCmd.locationText (m : Scry.OriginMap) (func : String) (point : Nat) : String :=
   match Scry.originAt m func point with
@@ -880,7 +880,7 @@ structure Scry.TaintCmd.TaintReport where
   memory : List Scry.TaintCmd.BoundaryFinding
   /-- The points-to solution (locations and indirect targets), for `--origin-map`-style
   inspection and the tests. -/
-  pointsTo : Scry.PtResult
+  pointsTo : Scry.PointsTo.PtResult
   /-- CST nodes seen (the `--max-nodes` unit). -/
   nodes : Nat
   /-- Wall time of the run, in milliseconds (informational). -/
@@ -924,7 +924,7 @@ def Scry.TaintCmd.limitText (maxRounds : Option Nat) (ran : Nat) : String :=
 /-- The `scry/budget/*` notes a capped points-to solution earns. Every note is also
 printed as a boundary-style warning and written to SARIF, so a caller cannot mistake a
 truncated run for a complete one. -/
-def Scry.TaintCmd.pointsToBudgetNotes (maxRounds : Option Nat) (pt : Scry.PtResult) :
+def Scry.TaintCmd.pointsToBudgetNotes (maxRounds : Option Nat) (pt : Scry.PointsTo.PtResult) :
     List Scry.Budget.BudgetNote :=
   match pt.complete with
   | .true => .nil
@@ -950,7 +950,7 @@ between them and printing a progress line every ten functions. This is what make
 function-heavy file (e.g. tree-sitter's `query.c`) show where it is instead of running
 silently for a minute. -/
 partial def Scry.TaintCmd.evalAllStaged (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (tag : String)
-    (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
+    (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
     (entries : List (String × Nat)) (plans : List Scry.RuleTaint.FuncPlan)
     (allMems : List Scry.RuleTaint.MemSeed) (sums : List Scry.Interproc.Summary) (funcs : List Scry.Wil.Func)
     (i total : Nat) : Sys.EIO (List Scry.RuleTaint.FuncResult) :=
@@ -991,7 +991,7 @@ structure Scry.TaintCmd.SummaryRun where
 between rounds). Returns the summaries, the rounds run, whether it converged, and the
 last round's results. -/
 partial def Scry.TaintCmd.summaryRounds (o : Scry.TaintCmd.TaintOpts) (startMs : Nat)
-    (p : Scry.Wil.Program) (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
+    (p : Scry.Wil.Program) (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
     (entries : List (String × Nat)) (plans : List Scry.RuleTaint.FuncPlan)
     (fuel rounds : Nat) (sums : List Scry.Interproc.Summary) :
     Sys.EIO Scry.TaintCmd.SummaryRun :=
@@ -1012,9 +1012,9 @@ partial def Scry.TaintCmd.summaryRounds (o : Scry.TaintCmd.TaintOpts) (startMs :
         next
 
 /-- The summary Scry.AiFixpoint.fixpoint's fuel: its historical bound, or `--max-rounds` when given. -/
-def Scry.TaintCmd.summaryFuel (o : Scry.TaintCmd.TaintOpts) (p : Scry.Wil.Program) (pt : Scry.PtResult) : Nat :=
+def Scry.TaintCmd.summaryFuel (o : Scry.TaintCmd.TaintOpts) (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) : Nat :=
   let historical := Nat.add 8 (Nat.add (Nat.add (List.length p.funcs)
-    (Scry.Interproc.totalParams p.funcs)) (Scry.ptLocCount pt));
+    (Scry.Interproc.totalParams p.funcs)) (Scry.PointsTo.ptLocCount pt));
   match o.maxRounds with
   | .none => historical
   | .some n => match Nat.lt historical n with
@@ -1075,9 +1075,9 @@ def Scry.TaintCmd.analyzeLowered (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (
     (nullTables : Option (Scry.Wil.Func → Scry.Nullness.NullTables)) : Sys.EIO Scry.TaintCmd.TaintReport := do
   let errs := Scry.CstStore.errorCount cst;
   let prog := Scry.Wil.program tu.funcs;
-  let pt := Scry.pointsToBounded prog o.maxRounds;
-  Scry.TaintCmd.reportStage o startMs "points-to" (Nat.repr (Scry.ptVarCount pt)
-    ++ " vars, " ++ Nat.repr (Scry.ptLocCount pt) ++ " locations, "
+  let pt := Scry.PointsTo.pointsToBounded prog o.maxRounds;
+  Scry.TaintCmd.reportStage o startMs "points-to" (Nat.repr (Scry.PointsTo.ptVarCount pt)
+    ++ " vars, " ++ Nat.repr (Scry.PointsTo.ptLocCount pt) ++ " locations, "
     ++ Nat.repr pt.rounds ++ " round(s)"
     ++ (match pt.complete with
       | .true => ""
@@ -1117,8 +1117,8 @@ def Scry.TaintCmd.analyzeLowered (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (
   let warnings := Scry.Interproc.dedupWarnings (List.append
     (List.filter (Scry.Interproc.keepMemWarning hasLifetime)
       (List.append
-        (Scry.concatLists (fun r => r.plan.memWarnings) results)
-        (Scry.concatLists (fun r => Scry.Interproc.unmodelledWarningsOfModels models prog r) results)))
+        (Scry.Analysis.concatLists (fun r => r.plan.memWarnings) results)
+        (Scry.Analysis.concatLists (fun r => Scry.Interproc.unmodelledWarningsOfModels models prog r) results)))
     (List.append analyses.warnings nulls));
   let memoryFindings := analyses.findings;
   let pr := Scry.Interproc.ProgramResult.mk results run.summaries graph pt warnings memoryFindings;

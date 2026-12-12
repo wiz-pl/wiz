@@ -377,47 +377,47 @@ def Scry.Wil.funcStmtOriginsT : Scry.Traversal Scry.Wil.Func Scry.Wil.Span :=
 
 /-- A statement's reads, as a read-only fold. -/
 def Scry.Analysis.stmtUsesF : Scry.Fold Scry.Wil.Stmt Nat :=
-  Scry.Fold.mk Scry.stmtUses
+  Scry.Fold.mk Scry.Analysis.stmtUses
 
 /-- A statement's writes, as a read-only fold. -/
 def Scry.Analysis.stmtDefsF : Scry.Fold Scry.Wil.Stmt Nat :=
-  Scry.Fold.mk Scry.stmtDefs
+  Scry.Fold.mk Scry.Analysis.stmtDefs
 
 /-- A terminator's reads, as a read-only fold. -/
 def Scry.Analysis.termUsesF : Scry.Fold Scry.Wil.Term Nat :=
-  Scry.Fold.mk Scry.termUses
+  Scry.Fold.mk Scry.Analysis.termUses
 
 /-- A right-hand side's reads, as a read-only fold. -/
 def Scry.Analysis.rhsUsesF : Scry.Fold Scry.Wil.Rhs Nat :=
-  Scry.Fold.mk Scry.rhsUses
+  Scry.Fold.mk Scry.Analysis.rhsUses
 
 /-- Every use in a function's points, as a read-only fold. -/
-def Scry.Analysis.fnUsesF : Scry.Fold Scry.FnInfo Nat :=
+def Scry.Analysis.fnUsesF : Scry.Fold Scry.Analysis.FnInfo Nat :=
   Scry.Fold.mk (fun info =>
-    Scry.concatLists (fun n => Scry.usesAt info.g n) (Scry.range info.g.count))
+    Scry.Analysis.concatLists (fun n => Scry.Analysis.usesAt info.g n) (Scry.Analysis.range info.g.count))
 
 /-- Every definition `(point, register)` in a function, as a read-only fold. -/
-def Scry.Analysis.fnDefsF : Scry.Fold Scry.FnInfo (Nat × Nat) :=
+def Scry.Analysis.fnDefsF : Scry.Fold Scry.Analysis.FnInfo (Nat × Nat) :=
   Scry.Fold.mk (fun info => info.defs)
 
 /-- Every data-dependence edge in a function, as a read-only fold. -/
-def Scry.Analysis.fnDepsF : Scry.Fold Scry.FnInfo Scry.DataDep :=
+def Scry.Analysis.fnDepsF : Scry.Fold Scry.Analysis.FnInfo Scry.Analysis.DataDep :=
   Scry.Fold.mk (fun info => info.deps)
 
 /-- A data-dependence edge's definition point. -/
-def Scry.Analysis.depFrom : Scry.Getter Scry.DataDep Nat :=
+def Scry.Analysis.depFrom : Scry.Getter Scry.Analysis.DataDep Nat :=
   Scry.Getter.mk (fun d => d.from)
 
 /-- A data-dependence edge's use point. -/
-def Scry.Analysis.depTo : Scry.Getter Scry.DataDep Nat :=
+def Scry.Analysis.depTo : Scry.Getter Scry.Analysis.DataDep Nat :=
   Scry.Getter.mk (fun d => d.to)
 
 /-- A data-dependence edge's register. -/
-def Scry.Analysis.depVar : Scry.Getter Scry.DataDep Nat :=
+def Scry.Analysis.depVar : Scry.Getter Scry.Analysis.DataDep Nat :=
   Scry.Getter.mk (fun d => d.var)
 
 /-- A data-dependence edge's register, with a pure rewrite. -/
-def Scry.Analysis.depVarL : Scry.Lens Scry.DataDep Nat :=
+def Scry.Analysis.depVarL : Scry.Lens Scry.Analysis.DataDep Nat :=
   Scry.Lens.mk (fun d => d.var) (fun f d => { d with var := f d.var })
 
 /-- `depVarL` satisfies GetOver (a structure field). -/
@@ -433,43 +433,43 @@ def Scry.Analysis.depVarL_overOver : Scry.Lens.OverOver Scry.Analysis.depVarL :=
 -- ## Scry.PointsTo: read-only views of the analysis state
 
 /-- The points-to solution of a result. -/
-def Scry.PointsTo.ptStateG : Scry.Getter Scry.PtResult Scry.PtState :=
+def Scry.PointsTo.ptStateG : Scry.Getter Scry.PointsTo.PtResult Scry.PointsTo.PtState :=
   Scry.Getter.mk (fun r => r.state)
 
 /-- The deterministic location table of a result. -/
-def Scry.PointsTo.ptLocsF : Scry.Fold Scry.PtResult Scry.Loc :=
+def Scry.PointsTo.ptLocsF : Scry.Fold Scry.PointsTo.PtResult Scry.PointsTo.Loc :=
   Scry.Fold.mk (fun r => r.locs)
 
 /-- The abstract locations of one register. -/
-def Scry.PointsTo.ptLocF (func : String) (var : Nat) : Scry.Fold Scry.PtResult Scry.Loc :=
-  Scry.Fold.mk (fun r => Scry.ptLocs r func var)
+def Scry.PointsTo.ptLocF (func : String) (var : Nat) : Scry.Fold Scry.PointsTo.PtResult Scry.PointsTo.Loc :=
+  Scry.Fold.mk (fun r => Scry.PointsTo.ptLocs r func var)
 
 /-- The location ids of one register. -/
-def Scry.PointsTo.ptIdF (func : String) (var : Nat) : Scry.Fold Scry.PtResult Nat :=
-  Scry.Fold.mk (fun r => Scry.ptIds r func var)
+def Scry.PointsTo.ptIdF (func : String) (var : Nat) : Scry.Fold Scry.PointsTo.PtResult Nat :=
+  Scry.Fold.mk (fun r => Scry.PointsTo.ptIds r func var)
 
 /-- The registers that have a location, as a read-only fold. -/
-def Scry.PointsTo.ptVarsF : Scry.Fold Scry.PtState (Scry.VarKey × List Scry.Loc) :=
+def Scry.PointsTo.ptVarsF : Scry.Fold Scry.PointsTo.PtState (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc) :=
   Scry.Fold.mk (fun st => List.map (fun e => e.2) (WordMap.U64Map.toList st.pt))
 
 /-- The resolved targets of an indirect call. -/
-def Scry.PointsTo.indirectF (func : String) (point : Nat) : Scry.Fold Scry.PtResult String :=
-  Scry.Fold.mk (fun r => (Scry.indirectAt r func point).names)
+def Scry.PointsTo.indirectF (func : String) (point : Nat) : Scry.Fold Scry.PointsTo.PtResult String :=
+  Scry.Fold.mk (fun r => (Scry.PointsTo.indirectAt r func point).names)
 
 -- ## Query and rewrite examples
 
 /-- The registers a function reads, via the def-use layer. -/
-def Scry.Optics.fnUses (info : Scry.FnInfo) : List Nat :=
+def Scry.Optics.fnUses (info : Scry.Analysis.FnInfo) : List Nat :=
   Scry.Fold.toList Scry.Analysis.fnUsesF info
 
 
 /-- The registers a function writes, via the def-use layer. -/
-def Scry.Optics.fnDefs (info : Scry.FnInfo) : List (Nat × Nat) :=
+def Scry.Optics.fnDefs (info : Scry.Analysis.FnInfo) : List (Nat × Nat) :=
   Scry.Fold.toList Scry.Analysis.fnDefsF info
 
 
 /-- The data-dependence edges of a function. -/
-def Scry.Optics.fnDeps (info : Scry.FnInfo) : List Scry.DataDep :=
+def Scry.Optics.fnDeps (info : Scry.Analysis.FnInfo) : List Scry.Analysis.DataDep :=
   Scry.Fold.toList Scry.Analysis.fnDepsF info
 
 -- ## Rewrite examples: pure, and only over Wil
@@ -485,6 +485,6 @@ def Scry.Optics.shiftStmtOrigins (d : Nat) (fn : Scry.Wil.Func) : Scry.Wil.Func 
 
 
 /-- Rename the register of every data-dependence edge, pure. -/
-def Scry.Optics.renameDepVars (f : Nat → Nat) (info : Scry.FnInfo) : Scry.FnInfo :=
+def Scry.Optics.renameDepVars (f : Nat → Nat) (info : Scry.Analysis.FnInfo) : Scry.Analysis.FnInfo :=
   { info with deps := List.map (fun dep => Scry.Lens.over Scry.Analysis.depVarL f dep) info.deps }
 

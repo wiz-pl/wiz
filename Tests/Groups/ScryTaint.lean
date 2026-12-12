@@ -234,26 +234,26 @@ def group : Group where
         "#eval List.length (Scry.Taint.findings Scry.taintDirect (Scry.Taint.TaintSpec.mk [\"getenv\"] [] [(\"system\", 1)]))" [0] },
     { name := "dominators: entry and branch point dominate the sink, the arm does not",
       run := fun _ => evalNats
-        ("#eval match Scry.fnInfo Scry.branchFn with\n" ++
+        ("#eval match Scry.Analysis.fnInfo Scry.branchFn with\n" ++
          "  | info =>\n" ++
-         "    Nat.add (Nat.mul (if Scry.dominates info.g info.dom 0 8 then 1 else 0) 100)\n" ++
-         "      (Nat.add (Nat.mul (if Scry.dominates info.g info.dom 4 8 then 1 else 0) 10)\n" ++
-         "               (if Scry.dominates info.g info.dom 3 8 then 1 else 0))") [101] },
+         "    Nat.add (Nat.mul (if Scry.Analysis.dominates info.g info.dom 0 8 then 1 else 0) 100)\n" ++
+         "      (Nat.add (Nat.mul (if Scry.Analysis.dominates info.g info.dom 4 8 then 1 else 0) 10)\n" ++
+         "               (if Scry.Analysis.dominates info.g info.dom 3 8 then 1 else 0))") [101] },
     { name := "reaching definitions: two definitions of x at the merge, PDG edges from both",
       run := fun _ => evalNats
-        ("#eval match Scry.fnInfo Scry.branchFn with\n" ++
+        ("#eval match Scry.Analysis.fnInfo Scry.branchFn with\n" ++
          "  | info =>\n" ++
-         "    Nat.add (Nat.mul (List.length (Scry.cfgEdges info.g)) 1000)\n" ++
-         "      (Nat.add (Nat.mul (List.length (Scry.rdForVar info.defs info.rd 8 3)) 10)\n" ++
-         "        (Nat.add (if Scry.flowHas info 4 8 then 1 else 0)\n" ++
-         "          (Nat.add (if Scry.flowHas info 6 8 then 2 else 0)\n" ++
-         "                   (if Scry.flowHas info 0 8 then 4 else 0))))") [10023] },
+         "    Nat.add (Nat.mul (List.length (Scry.Analysis.cfgEdges info.g)) 1000)\n" ++
+         "      (Nat.add (Nat.mul (List.length (Scry.Analysis.rdForVar info.defs info.rd 8 3)) 10)\n" ++
+         "        (Nat.add (if Scry.Analysis.flowHas info 4 8 then 1 else 0)\n" ++
+         "          (Nat.add (if Scry.Analysis.flowHas info 6 8 then 2 else 0)\n" ++
+         "                   (if Scry.Analysis.flowHas info 0 8 then 4 else 0))))") [10023] },
     { name := "loop reaching definitions: the back-edge definition reaches the sink",
       run := fun _ => evalNats
-        ("#eval match Scry.fnInfo Scry.loopFn with\n" ++
+        ("#eval match Scry.Analysis.fnInfo Scry.loopFn with\n" ++
          "  | info =>\n" ++
-         "    Nat.add (if Scry.memNat 6 (Scry.rdForVar info.defs info.rd 3 2) then 10 else 0)\n" ++
-         "      (if Scry.flowHas info 6 3 then 1 else 0)") [11] },
+         "    Nat.add (if Scry.Analysis.memNat 6 (Scry.Analysis.rdForVar info.defs info.rd 3 2) then 10 else 0)\n" ++
+         "      (if Scry.Analysis.flowHas info 6 3 then 1 else 0)") [11] },
     { name := "the taint Datalog program is stratified (tainted above the sanitiser EDB)",
       run := fun _ => evalNats
         ("#eval match Scry.Program.check Scry.Taint.taintProgram with\n" ++
@@ -304,7 +304,7 @@ def group : Group where
       run := fun _ => do
         evalRuleNats (rulePrelude ++
           "def prR : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.recursionProgram Scry.demoRules\n" ++
-          "#eval Nat.add (Nat.mul (List.length (Scry.Interproc.summaryOf prR.summaries \"rec\").params) 10) (if Scry.memNat 1 (Scry.Interproc.summaryOf prR.summaries \"rec\").params then 1 else 0)\n" ++
+          "#eval Nat.add (Nat.mul (List.length (Scry.Interproc.summaryOf prR.summaries \"rec\").params) 10) (if Scry.Analysis.memNat 1 (Scry.Interproc.summaryOf prR.summaries \"rec\").params then 1 else 0)\n" ++
           "#eval match Scry.Interproc.programFindings prR with | .cons f .nil => pathCode3 f.path | _ => 0\n" ++
           "#eval match Scry.Interproc.programFindings prR with | .cons f _ => kindsCode f.path | .nil => 0") [11, 4000001, 7231]
         evalRuleTexts (rulePrelude ++
@@ -388,16 +388,16 @@ def group : Group where
         "  | .nil => 0") [1, 0, 8201, 11] },
     { name := "points-to: location kinds of a field-sensitive object",
       run := fun _ => evalRuleTexts (rulePrelude ++
-        "def ptF := Scry.pointsTo (Scry.Wil.program [Scry.fieldFn])\n" ++
-        "#eval (Scry.locKindAt ptF 0) ++ \"/\" ++ (Scry.locKindAt ptF 1)\n" ++
-        "#eval Nat.repr (Nat.add (Nat.mul (Scry.ptLocCount ptF) 10)\n" ++
-        "  (Scry.ptVarCount ptF))") ["\"heap/field\"", "\"23\""] },
+        "def ptF := Scry.PointsTo.pointsTo (Scry.Wil.program [Scry.fieldFn])\n" ++
+        "#eval (Scry.PointsTo.locKindAt ptF 0) ++ \"/\" ++ (Scry.PointsTo.locKindAt ptF 1)\n" ++
+        "#eval Nat.repr (Nat.add (Nat.mul (Scry.PointsTo.ptLocCount ptF) 10)\n" ++
+        "  (Scry.PointsTo.ptVarCount ptF))") ["\"heap/field\"", "\"23\""] },
     { name := "points-to: overlap is exact for constant offsets and wildcard for anyOff",
       run := fun _ => evalRuleNats
-        ("def h := Scry.Loc.heap \"f\" 1\n" ++
-         "#eval Nat.add (if Scry.locEq (Scry.addOff h 0) h then 100 else 0)\n" ++
-         "  (Nat.add (if Scry.locOverlap (Scry.Loc.field h 0) (Scry.Loc.field h 1) then 10 else 0)\n" ++
-         "    (Nat.add (if Scry.locOverlap (Scry.Loc.field h 0) (Scry.Loc.anyOff h) then 1 else 0) 0))") [101] },
+        ("def h := Scry.PointsTo.Loc.heap \"f\" 1\n" ++
+         "#eval Nat.add (if Scry.PointsTo.locEq (Scry.PointsTo.addOff h 0) h then 100 else 0)\n" ++
+         "  (Nat.add (if Scry.PointsTo.locOverlap (Scry.PointsTo.Loc.field h 0) (Scry.PointsTo.Loc.field h 1) then 10 else 0)\n" ++
+         "    (Nat.add (if Scry.PointsTo.locOverlap (Scry.PointsTo.Loc.field h 0) (Scry.PointsTo.Loc.anyOff h) then 1 else 0) 0))") [101] },
     { name := "external models: source, sink, sanitiser, copy, alloc and free effects",
       run := fun _ => evalRuleNats (rulePrelude ++
         "def allocShape (s : Option Scry.Models.AllocShape) : Nat :=\n" ++

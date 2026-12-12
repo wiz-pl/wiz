@@ -54,7 +54,7 @@ def jList (j : Json) (path : List String) : List Json :=
   | .arr xs => Json.Jsons.toList xs
   | _ => .nil
 
-def nthJ (xs : List Json) (i : Nat) : Json := Scry.nthD Json.mkNull xs i
+def nthJ (xs : List Json) (i : Nat) : Json := Scry.Analysis.nthD Json.mkNull xs i
 
 def runOf (j : Json) : Json := nthJ (Json.getList j "runs") 0
 

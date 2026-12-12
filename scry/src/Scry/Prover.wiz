@@ -316,7 +316,7 @@ def Scry.Prover.checkLocationsClosed (p : Scry.Program Nat) (stI : Scry.State Na
 matters, not only the sink and its argument. -/
 def Scry.Prover.renderClaimRow (row : List U64) : String :=
   "(" ++ String.intercalate ","
-    (List.map (fun i => Nat.repr (Scry.Prover.claimRowNat row i)) (Scry.range (List.length row))) ++ ")"
+    (List.map (fun i => Nat.repr (Scry.Prover.claimRowNat row i)) (Scry.Analysis.range (List.length row))) ++ ")"
 
 /-- The name of a taint relation, for a counterexample's path. -/
 def Scry.Prover.relName (rel : Nat) : String :=

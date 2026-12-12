@@ -56,7 +56,7 @@ def demoRun : Scry.Registry.AnalysisOutput :=
   Scry.Registry.runAnalyses (Scry.Registry.AnalysisTable.append Scry.Registry.analyses (one demoAnalysis))
     Scry.Models.defaultModels demoPack
     (Scry.Wil.Program.mk .nil)
-    (Scry.PtResult.mk Scry.ptEmpty .nil WordMap.U64Map.empty WordMap.U64Map.empty .nil 0 .true) .nil
+    (Scry.PointsTo.PtResult.mk Scry.PointsTo.ptEmpty .nil WordMap.U64Map.empty WordMap.U64Map.empty .nil 0 .true) .nil
 
 def opts (args : List String) : Sys.EIO Scry.TaintCmd.TaintOpts :=
   match Scry.TaintCmd.taintArgs args with

@@ -148,37 +148,37 @@ def Scry.Taint.TaintSpec.render (spec : Scry.Taint.TaintSpec) : String :=
 
 -- ## Spec facts over a Wil function
 
-def Scry.Taint.srcNodes (info : Scry.FnInfo) (spec : Scry.Taint.TaintSpec) : List Nat :=
+def Scry.Taint.srcNodes (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) : List Nat :=
   List.filter (fun n =>
-    match Scry.nodeStmt info.g n with
+    match Scry.Analysis.nodeStmt info.g n with
     | .none => .false
     | .some s => match Scry.Taint.stmtCall s with
       | .none => .false
       | .some c => match c.result with
         | .none => .false
         | .some _ => Scry.Taint.stringIn c.name spec.sources)
-    (Scry.range info.g.count)
+    (Scry.Analysis.range info.g.count)
 
 /-- A sanitiser result definition is a kill; a sanitiser call without a result cannot
 carry a clean value, so it is not a kill point. -/
-def Scry.Taint.sanNodes (info : Scry.FnInfo) (spec : Scry.Taint.TaintSpec) : List Nat :=
+def Scry.Taint.sanNodes (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) : List Nat :=
   List.filter (fun n =>
-    match Scry.nodeStmt info.g n with
+    match Scry.Analysis.nodeStmt info.g n with
     | .none => .false
     | .some s => match Scry.Taint.stmtCall s with
       | .none => .false
       | .some c => match c.result with
         | .none => .false
         | .some _ => Scry.Taint.stringIn c.name spec.sanitisers)
-    (Scry.range info.g.count)
+    (Scry.Analysis.range info.g.count)
 
 structure Scry.Taint.SinkFact where
   node : Nat
   name : String
   arg : Nat
 
-def Scry.Taint.sinkFactsAt (info : Scry.FnInfo) (spec : Scry.Taint.TaintSpec) (n : Nat) : List Scry.Taint.SinkFact :=
-  match Scry.nodeStmt info.g n with
+def Scry.Taint.sinkFactsAt (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) (n : Nat) : List Scry.Taint.SinkFact :=
+  match Scry.Analysis.nodeStmt info.g n with
   | .none => .nil
   | .some s => match Scry.Taint.stmtCall s with
     | .none => .nil
@@ -192,8 +192,8 @@ def Scry.Taint.sinkFactsAt (info : Scry.FnInfo) (spec : Scry.Taint.TaintSpec) (n
           else .nil)
         spec.sinks
 
-def Scry.Taint.sinkFacts (info : Scry.FnInfo) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.SinkFact :=
-  Scry.concatMap (fun n => Scry.Taint.sinkFactsAt info spec n) (Scry.range info.g.count)
+def Scry.Taint.sinkFacts (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.SinkFact :=
+  Scry.concatMap (fun n => Scry.Taint.sinkFactsAt info spec n) (Scry.Analysis.range info.g.count)
 
 -- ## The Datalog program
 
@@ -232,7 +232,7 @@ def Scry.Taint.addPairFacts (rel : Nat) (pairs : List (Nat × Nat)) (st : Scry.S
 def Scry.Taint.addNodeFacts (rel : Nat) (ns : List Nat) (st : Scry.State Nat) : Scry.State Nat :=
   List.foldr (fun n acc => Scry.State.addTuple acc rel [Scry.Taint.u n]) st ns
 
-def Scry.Taint.taintInput (info : Scry.FnInfo) (spec : Scry.Taint.TaintSpec) : Scry.State Nat :=
+def Scry.Taint.taintInput (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) : Scry.State Nat :=
   let flows := List.map (fun d => (d.from, d.to)) info.deps;
   let srcs := Scry.Taint.srcNodes info spec;
   let sans := Scry.Taint.sanNodes info spec;
@@ -252,7 +252,7 @@ structure Scry.Taint.Finding where
   path : List Nat
 
 def Scry.Taint.rowNat (row : List U64) (i : Nat) : Nat :=
-  UIntN.toNat (Scry.nthD (U64.ofNat 0) row i)
+  UIntN.toNat (Scry.Analysis.nthD (U64.ofNat 0) row i)
 
 def Scry.Taint.singleNat (x : Nat) : List Nat := .cons x .nil
 
@@ -275,15 +275,15 @@ partial def Scry.Taint.taintChain {L : Type} (st : Scry.State L) (id : Nat) : Li
     | .some pid => List.append (Scry.Taint.taintChain st pid) (.cons (Scry.Taint.factNode step) .nil)
     | .none => .cons (Scry.Taint.factNode step) .nil
 
-def Scry.Taint.sinkNameAt (info : Scry.FnInfo) (n : Nat) : String :=
-  match Scry.nodeStmt info.g n with
+def Scry.Taint.sinkNameAt (info : Scry.Analysis.FnInfo) (n : Nat) : String :=
+  match Scry.Analysis.nodeStmt info.g n with
   | .none => ""
   | .some s => match Scry.Taint.stmtCall s with
     | .none => ""
     | .some c => c.name
 
 /-- One finding per alert tuple. The path is `source, …, reaching definition, sink`. -/
-def Scry.Taint.alertFindings (info : Scry.FnInfo) (st : Scry.State Nat) : List Scry.Taint.Finding :=
+def Scry.Taint.alertFindings (info : Scry.Analysis.FnInfo) (st : Scry.State Nat) : List Scry.Taint.Finding :=
   List.map (fun row =>
     let s := Scry.Taint.rowNat row 0;
     let arg := Scry.Taint.rowNat row 1;
@@ -306,7 +306,7 @@ def Scry.Taint.sortFindings (fs : List Scry.Taint.Finding) : List Scry.Taint.Fin
   List.foldr (fun f acc => Scry.Taint.insertFinding f acc) .nil fs
 
 def Scry.Taint.findingsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.Finding :=
-  let info := Scry.fnInfo fn;
+  let info := Scry.Analysis.fnInfo fn;
   match Scry.eval Scry.Taint.taintProgram (Scry.Taint.taintInput info spec) with
   | .none => .nil
   | .some st => Scry.Taint.sortFindings (Scry.Taint.alertFindings info st)
@@ -316,7 +316,7 @@ def Scry.Taint.findings (p : Scry.Wil.Program) (spec : Scry.Taint.TaintSpec) : L
 
 /-- The alert tuples as `(sink point, argument index)`, unsorted (the test hook). -/
 def Scry.Taint.alertsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) : List (Nat × Nat) :=
-  let info := Scry.fnInfo fn;
+  let info := Scry.Analysis.fnInfo fn;
   match Scry.eval Scry.Taint.taintProgram (Scry.Taint.taintInput info spec) with
   | .none => .nil
   | .some st => List.map (fun row => (Scry.Taint.rowNat row 0, Scry.Taint.rowNat row 1))

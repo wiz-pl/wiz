@@ -36,81 +36,81 @@ def forbiddenFinding : Scry.RuleFinding :=
     (path Scry.PathKind.sink "main" 2)
 
 def benchFinding (rule : String) (kind : Scry.FindingKind) (valid : Bool) :
-    Scry.BenchFinding :=
-  Scry.BenchFinding.mk rule "main" "system" 0 3 kind .true .true valid .true .none .none
+    Scry.Bench.BenchFinding :=
+  Scry.Bench.BenchFinding.mk rule "main" "system" 0 3 kind .true .true valid .true .none .none
 
-def expectOne (rule : String) : List Scry.BenchExpect :=
-  [Scry.BenchExpect.mk rule "main" "system" 0 .none .none]
+def expectOne (rule : String) : List Scry.Bench.BenchExpect :=
+  [Scry.Bench.BenchExpect.mk rule "main" "system" 0 .none .none]
 
 def main : IO Unit := Sys.EIO.toIO (do
   -- metrics: 8 TP, 2 FN, 8 TN, 2 FP; one positive slice and one negative slice
-  let c := { Scry.benchEmptyCounts with cases := 20, tp := 8, fn := 2, tn := 8, fp := 2 };
-  let m := Scry.benchMetricsOf c;
+  let c := { Scry.Bench.benchEmptyCounts with cases := 20, tp := 8, fn := 2, tn := 8, fp := 2 };
+  let m := Scry.Bench.benchMetricsOf c;
   check "metric: tpr is 0.8000" (Nat.beq m.tpr 8000);
   check "metric: fpr is 0.2000" (Nat.beq m.fpr 2000);
   check "metric: youden is 0.6000" (Bool.and (Bool.not (Int.isNeg m.youden))
     (Nat.beq (Int.natAbs m.youden) 6000));
   check "metric: precision is 0.8000" (Nat.beq m.precision 8000);
   check "metric: f1 is 0.8000" (Nat.beq m.f1 8000);
-  let cneg := { Scry.benchEmptyCounts with cases := 20, tp := 1, fn := 9, tn := 5, fp := 5 };
-  let mneg := Scry.benchMetricsOf cneg;
+  let cneg := { Scry.Bench.benchEmptyCounts with cases := 20, tp := 1, fn := 9, tn := 5, fp := 5 };
+  let mneg := Scry.Bench.benchMetricsOf cneg;
   check "metric: negative youden" (Bool.and (Int.isNeg mneg.youden)
     (Nat.beq (Int.natAbs mneg.youden) 4000));
-  check "metric: formatting" (Bool.and (String.eq (Scry.benchDec4 8750) "0.8750")
-    (Bool.and (String.eq (Scry.benchDec4Signed (Int.ofNat 8750)) "0.8750")
-      (String.eq (Scry.benchPct 8750) "87.50%")));
+  check "metric: formatting" (Bool.and (String.eq (Scry.Bench.benchDec4 8750) "0.8750")
+    (Bool.and (String.eq (Scry.Bench.benchDec4Signed (Int.ofNat 8750)) "0.8750")
+      (String.eq (Scry.Bench.benchPct 8750) "87.50%")));
 
   -- boundary policy
   check "boundary: external call is advisory"
-    (Scry.benchAdvisory "call to undeclared function system (external)");
+    (Scry.Bench.benchAdvisory "call to undeclared function system (external)");
   check "boundary: string literal is advisory"
-    (Scry.benchAdvisory "string literal not modelled: havoc i8*");
+    (Scry.Bench.benchAdvisory "string literal not modelled: havoc i8*");
   check "boundary: else is blocking"
-    (Scry.benchBlockingMsg "else not modelled: statement skipped");
+    (Scry.Bench.benchBlockingMsg "else not modelled: statement skipped");
   check "boundary: array declarator is blocking"
-    (Scry.benchBlockingMsg "declarator not modelled: buf[16]");
+    (Scry.Bench.benchBlockingMsg "declarator not modelled: buf[16]");
 
   -- path validity
   check "path: taint source -> flow -> sink"
-    (Scry.benchValidPath (taintFinding
+    (Scry.Bench.benchValidPath (taintFinding
       [Scry.PathNode.mk "main" 1 0 Scry.PathKind.source,
        Scry.PathNode.mk "main" 2 0 Scry.PathKind.flow,
        Scry.PathNode.mk "main" 3 0 Scry.PathKind.sink]));
   check "path: taint without a source is invalid"
-    (Bool.not (Scry.benchValidPath (taintFinding
+    (Bool.not (Scry.Bench.benchValidPath (taintFinding
       [Scry.PathNode.mk "main" 2 0 Scry.PathKind.flow,
        Scry.PathNode.mk "main" 3 0 Scry.PathKind.sink])));
   check "path: a path not ending at the sink is invalid"
-    (Bool.not (Scry.benchValidPath (taintFinding
+    (Bool.not (Scry.Bench.benchValidPath (taintFinding
       [Scry.PathNode.mk "main" 1 0 Scry.PathKind.source,
        Scry.PathNode.mk "main" 2 0 Scry.PathKind.flow])));
   check "path: forbidden call is the sink"
-    (Scry.benchValidPath forbiddenFinding);
+    (Scry.Bench.benchValidPath forbiddenFinding);
 
   -- outcome rules
-  let vTp := Scry.benchOutcome "unsafe" (expectOne "command-injection")
+  let vTp := Scry.Bench.benchOutcome "unsafe" (expectOne "command-injection")
     [benchFinding "command-injection" Scry.FindingKind.taint .true] 0;
   check "outcome: unsafe match is TP" (String.eq vTp.outcome "tp");
-  let vFn := Scry.benchOutcome "unsafe" (expectOne "command-injection") .nil 0;
+  let vFn := Scry.Bench.benchOutcome "unsafe" (expectOne "command-injection") .nil 0;
   check "outcome: unsafe miss is FN" (String.eq vFn.outcome "fn");
-  let vTn := Scry.benchOutcome "safe" .nil .nil 0;
+  let vTn := Scry.Bench.benchOutcome "safe" .nil .nil 0;
   check "outcome: safe clean is TN" (String.eq vTn.outcome "tn");
-  let vFp := Scry.benchOutcome "safe" .nil
+  let vFp := Scry.Bench.benchOutcome "safe" .nil
     [benchFinding "command-injection" Scry.FindingKind.taint .true] 0;
   check "outcome: safe finding is FP" (String.eq vFp.outcome "fp");
-  let vUnknown := Scry.benchOutcome "safe" .nil .nil 1;
+  let vUnknown := Scry.Bench.benchOutcome "safe" .nil .nil 1;
   check "outcome: safe with a blocking boundary is unknown"
     (String.eq vUnknown.outcome "unknown");
-  let vProbe := Scry.benchOutcome "unknown" .nil .nil 0;
+  let vProbe := Scry.Bench.benchOutcome "unknown" .nil .nil 0;
   check "outcome: unknown probe is unknown" (String.eq vProbe.outcome "unknown");
 
   -- a missing corpus is a clean skip, not an error
-  missing ← Scry.benchRun { Scry.BenchCmd.benchDefaultOpts with
+  missing ← Scry.Bench.benchRun { Scry.BenchCmd.benchDefaultOpts with
     corpus := "bench/corpus-does-not-exist", baseline := .none, noTiming := .true };
   check "corpus: missing manifest skips" (String.eq missing.status "skipped");
 
   -- the checked-in baseline is the regression gate
-  run ← Scry.benchRun { Scry.BenchCmd.benchDefaultOpts with
+  run ← Scry.Bench.benchRun { Scry.BenchCmd.benchDefaultOpts with
     baseline := .some "bench/baseline.json", noTiming := .true };
   check "baseline: corpus run is ok" (String.eq run.status "ok");
   check "baseline: checked-in baseline matches"
@@ -133,46 +133,46 @@ def main : IO Unit := Sys.EIO.toIO (do
   baseText ← Sys.FS.readFile "bench/baseline.json";
   Sys.FS.writeFile deletedPath baseText;
   Sys.FS.removeFile deletedPath;
-  deletedBaseline ← Scry.benchLoadBaseline deletedPath run;
+  deletedBaseline ← Scry.Bench.benchLoadBaseline deletedPath run;
   let deletedRun := { run with baseline := deletedBaseline };
   check "gate: a deleted baseline fails with the flag"
-    (Nat.beq (Scry.benchExitCode deletedOpts deletedRun) 1);
+    (Nat.beq (Scry.Bench.benchExitCode deletedOpts deletedRun) 1);
   check "gate: a deleted baseline names the path"
-    (match Scry.benchGateFailure deletedOpts deletedRun with
+    (match Scry.Bench.benchGateFailure deletedOpts deletedRun with
       | .some m => String.contains m deletedPath
       | .none => .false);
   check "gate: a deleted baseline passes without the flag"
-    (Nat.beq (Scry.benchExitCode deletedNoFlag deletedRun) 0);
+    (Nat.beq (Scry.Bench.benchExitCode deletedNoFlag deletedRun) 0);
   check "gate: bootstrap permits an explicit first run"
-    (Nat.beq (Scry.benchExitCode { deletedOpts with bootstrap := .true } deletedRun) 0);
+    (Nat.beq (Scry.Bench.benchExitCode { deletedOpts with bootstrap := .true } deletedRun) 0);
 
   let corruptPath := Sys.Path.join dir "corrupt-baseline.json";
   let corruptOpts := { gateBase with baseline := .some corruptPath };
   let corruptNoFlag := { corruptOpts with failOnRegression := .false };
   Sys.FS.writeFile corruptPath "{ this is not json\n";
-  corruptBaseline ← Scry.benchLoadBaseline corruptPath run;
+  corruptBaseline ← Scry.Bench.benchLoadBaseline corruptPath run;
   let corruptRun := { run with baseline := corruptBaseline };
   check "gate: a corrupted baseline is invalid"
     (String.eq corruptRun.baseline.status "invalid");
   check "gate: a corrupted baseline fails with the flag"
-    (Nat.beq (Scry.benchExitCode corruptOpts corruptRun) 1);
+    (Nat.beq (Scry.Bench.benchExitCode corruptOpts corruptRun) 1);
   check "gate: a corrupted baseline passes without the flag"
-    (Nat.beq (Scry.benchExitCode corruptNoFlag corruptRun) 0);
+    (Nat.beq (Scry.Bench.benchExitCode corruptNoFlag corruptRun) 0);
 
   let missingCorpusOpts := { Scry.BenchCmd.benchDefaultOpts with
     corpus := "bench/corpus-does-not-exist", baseline := .some "bench/baseline.json",
     noTiming := .true, failOnRegression := .true };
   let missingCorpusNoFlag := { missingCorpusOpts with failOnRegression := .false };
-  missingCorpusRun ← Scry.benchRun missingCorpusOpts;
+  missingCorpusRun ← Scry.Bench.benchRun missingCorpusOpts;
   check "gate: a missing corpus is a skip" (String.eq missingCorpusRun.status "skipped");
   check "gate: a missing corpus fails with the flag"
-    (Nat.beq (Scry.benchExitCode missingCorpusOpts missingCorpusRun) 1);
+    (Nat.beq (Scry.Bench.benchExitCode missingCorpusOpts missingCorpusRun) 1);
   check "gate: a missing corpus names the status"
-    (match Scry.benchGateFailure missingCorpusOpts missingCorpusRun with
+    (match Scry.Bench.benchGateFailure missingCorpusOpts missingCorpusRun with
       | .some m => String.contains m "skipped"
       | .none => .false);
   check "gate: a missing corpus passes without the flag"
-    (Nat.beq (Scry.benchExitCode missingCorpusNoFlag missingCorpusRun) 0);
+    (Nat.beq (Scry.Bench.benchExitCode missingCorpusNoFlag missingCorpusRun) 0);
 
   -- remove the first run case: it is present in the baseline and absent from the run
   let fullOpts := { Scry.BenchCmd.benchDefaultOpts with baseline := .some "bench/baseline.json",
@@ -182,7 +182,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   let droppedId := match droppedIds with
     | .cons x _ => x
     | .nil => "";
-  trimmedBaseline ← Scry.benchLoadBaseline "bench/baseline.json"
+  trimmedBaseline ← Scry.Bench.benchLoadBaseline "bench/baseline.json"
     { run with cases := List.drop 1 run.cases };
   let trimmedRun := { run with cases := List.drop 1 run.cases, baseline := trimmedBaseline };
   check "gate: a removed case is present→absent"
@@ -191,18 +191,18 @@ def main : IO Unit := Sys.EIO.toIO (do
         (Bool.and (String.eq c.before "present") (String.eq c.after "absent")))
         trimmedRun.baseline.changes));
   check "gate: a removed case fails with the flag"
-    (Nat.beq (Scry.benchExitCode fullOpts trimmedRun) 1);
+    (Nat.beq (Scry.Bench.benchExitCode fullOpts trimmedRun) 1);
   check "gate: a removed case is named"
-    (match Scry.benchGateFailure fullOpts trimmedRun with
+    (match Scry.Bench.benchGateFailure fullOpts trimmedRun with
       | .some m => String.contains m droppedId
       | .none => .false);
   check "gate: a removed case passes without the flag"
-    (Nat.beq (Scry.benchExitCode fullNoFlag trimmedRun) 0);
+    (Nat.beq (Scry.Bench.benchExitCode fullNoFlag trimmedRun) 0);
 
   -- the other direction: a run case absent from the baseline is absent→present
   let extraCases := List.map (fun c => { c with caseId := "s2/gate/new-case" })
     (List.take 1 run.cases);
-  addedBaseline ← Scry.benchLoadBaseline "bench/baseline.json"
+  addedBaseline ← Scry.Bench.benchLoadBaseline "bench/baseline.json"
     { run with cases := List.append run.cases extraCases };
   let addedRun := { run with cases := List.append run.cases extraCases, baseline := addedBaseline };
   check "gate: a new case is absent→present"
@@ -211,5 +211,5 @@ def main : IO Unit := Sys.EIO.toIO (do
         (Bool.and (String.eq c.before "absent") (String.eq c.after "present")))
         addedRun.baseline.changes));
   check "gate: a new case fails with the flag"
-    (Nat.beq (Scry.benchExitCode fullOpts addedRun) 1);
+    (Nat.beq (Scry.Bench.benchExitCode fullOpts addedRun) 1);
   Sys.FS.removeAll dir)

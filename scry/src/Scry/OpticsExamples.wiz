@@ -46,7 +46,7 @@ def Scry.OpticsExamples.demoWil : Scry.Wil.Func :=
     (Scry.Wil.Span.mk 0 0 110 7 0 0)
 
 /-- The analysis of `demoWil`: points, uses, definitions, dependence edges. -/
-def Scry.OpticsExamples.demoFnInfo : Scry.FnInfo := Scry.fnInfo Scry.OpticsExamples.demoWil
+def Scry.OpticsExamples.demoFnInfo : Scry.Analysis.FnInfo := Scry.Analysis.fnInfo Scry.OpticsExamples.demoWil
 
 /-- A tiny pointer program: two stack slots, `p = &x`, `*p = y`. -/
 def Scry.OpticsExamples.demoPtsFunc : Scry.Wil.Func :=
@@ -62,4 +62,4 @@ def Scry.OpticsExamples.demoPtsFunc : Scry.Wil.Func :=
         (Scry.Wil.ret .none) ]
 
 /-- The points-to result of `demoPtsFunc`. -/
-def Scry.OpticsExamples.demoPt : Scry.PtResult := Scry.pointsTo (Scry.Wil.program [Scry.OpticsExamples.demoPtsFunc])
+def Scry.OpticsExamples.demoPt : Scry.PointsTo.PtResult := Scry.PointsTo.pointsTo (Scry.Wil.program [Scry.OpticsExamples.demoPtsFunc])

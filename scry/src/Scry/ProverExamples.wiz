@@ -271,7 +271,7 @@ def Scry.guardFn : Scry.Wil.Func :=
     , Scry.Wil.block [] (Scry.Wil.ret (Option.none : Option Scry.Wil.Var))
     , Scry.Wil.block [] (Scry.Wil.ret (Option.none : Option Scry.Wil.Var)) ]
 
-def Scry.guardFnInfo : Scry.FnInfo := Scry.fnInfo Scry.guardFn
+def Scry.guardFnInfo : Scry.Analysis.FnInfo := Scry.Analysis.fnInfo Scry.guardFn
 
 def Scry.guardFnRows : List (List Nat) :=
   Scry.boundsGuardRows Scry.guardFnInfo Scry.guardFnInfo.g

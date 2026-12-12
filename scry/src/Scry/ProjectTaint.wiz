@@ -47,7 +47,7 @@ structure Scry.ProjectReport where
   origins : Scry.OriginMap
   boundaries : List Scry.TaintCmd.BoundaryFinding
   memory : List Scry.TaintCmd.BoundaryFinding
-  pointsTo : Scry.PtResult
+  pointsTo : Scry.PointsTo.PtResult
   cache : Scry.ProjectCache.CacheStats
 
 -- ## Origins
@@ -78,7 +78,7 @@ partial def Scry.Project.originsOfGo (p : Scry.Project) (i : Nat) (funcs : List 
   | .cons f rest => match Scry.nthOpt p.units (WordArray.List.getD p.funcTu i 0) with
     | .none => Scry.Project.originsOfGo p (Nat.succ i) rest acc
     | .some u =>
-      let g := Scry.flatten f;
+      let g := Scry.Analysis.flatten f;
       let entries := Scry.Lower.filterMapOpt (fun n => match Scry.TaintCmd.spanAtPoint g n with
         | .none => .none
         | .some sp => .some (Scry.OriginEntry.mk f.name n (p.originOf u sp)))

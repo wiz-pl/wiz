@@ -2185,7 +2185,7 @@ memory model, and what is proved vs tested are in `wiz-notes/scry-wil-concurrenc
 
 `import Scry.Analysis` numbers a Wil function's statements and terminators as program
 points and computes the CFG, dominators, reaching definitions and the PDG's def-use
-(flow-dependence) edges; `Scry.fnInfoWith` adds caller-supplied definitions (a tainted
+(flow-dependence) edges; `Scry.Analysis.fnInfoWith` adds caller-supplied definitions (a tainted
 parameter at entry, an argument a call writes) and terminator uses (`ret`/`br`) join the
 data edges, so return values are modelled. `import Scry.Taint` feeds those edges to the
 Datalog engine (`scry/src/Scry/Datalog.wiz`, `scry/src/Scry/Eval.wiz`) with a `TaintSpec` of
@@ -2229,10 +2229,10 @@ The S4 rule pack and interprocedural slice are separate modules:
   `Loc.unknown`). `RulePack.withModels` supplies the model rule descriptors.
 * `import Scry.PointsTo` — a flow-insensitive, field-sensitive points-to analysis over
   the lowered Wil: the location lattice `Loc.stack/glob/heap/fn/field/anyOff/unknown`,
-  per-register location sets (`Scry.ptIds`), per-location pointer contents (`mem`, for
+  per-register location sets (`Scry.PointsTo.ptIds`), per-location pointer contents (`mem`, for
   `**pp` and stored function pointers), `free` tracking, and indirect-call target
   resolution. `Loc.unknown` is an explicit may-location (a warning at the access) and an
-  empty set is a *known* no-alias. `Scry.locOverlap`/`Scry.expandIds` decide whether two
+  empty set is a *known* no-alias. `Scry.PointsTo.locOverlap`/`Scry.PointsTo.expandIds` decide whether two
   accesses may meet (constant offsets exactly, a variable index as `anyOff`).
 * `import Scry.Interproc` — a direct- and resolved-indirect-call graph, argument ->
   parameter taint, return-value summaries and a summary fixpoint for recursion; an
@@ -2349,7 +2349,7 @@ checked-in example). Groups `scry-egraph` and `scry-taint` cover them;
 ## Scry: the taint benchmark and metrics (`scry/src/Scry/Bench.wiz`)
 
 `import Scry.Bench` is the measurement layer around the taint pipeline, not another
-analysis. `Scry.benchRun` runs `Scry.analyzeFile` (the same function `scry taint` uses)
+analysis. `Scry.Bench.benchRun` runs `Scry.analyzeFile` (the same function `scry taint` uses)
 over a manifest of C cases, matches the findings one-to-one against the manifest's
 expected `(rule, function, callee, argument)` tuples, and computes:
 
@@ -2361,9 +2361,9 @@ expected `(rule, function, callee, argument)` tuples, and computes:
   boundary counts, split into advisory and blocking warnings;
 * wall-clock runtime, marked informational (not a `perf-run` measurement).
 
-`Scry.benchReportJson` and `Scry.benchMarkdown` are the stable outputs;
-`Scry.benchBaselineJson` is the checked-in regression baseline, and
-`Scry.benchLoadBaseline` compares a run against it. The command is `scry bench`
+`Scry.Bench.benchReportJson` and `Scry.Bench.benchMarkdown` are the stable outputs;
+`Scry.Bench.benchBaselineJson` is the checked-in regression baseline, and
+`Scry.Bench.benchLoadBaseline` compares a run against it. The command is `scry bench`
 (`scry/src/Scry/BenchCmd.wiz`); the S0/S2 corpus and its manifest are in
 `scry/bench/corpus/`, and the policy is in `scry/bench/corpus/README.md`.
 `wiz-notes/scry-bench.md` records the baseline, the corpus size and the limitations.

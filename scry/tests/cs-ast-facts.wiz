@@ -31,7 +31,7 @@ import Text
 
 /-- `k` copies of `x`. -/
 def fills (x : String) (k : Nat) : String :=
-  String.join (List.map (fun _ => x) (Scry.range k))
+  String.join (List.map (fun _ => x) (Scry.Analysis.range k))
 
 /-- `f` over the elements with their indices. -/
 partial def indexGo {A B : Type} (f : Nat → A → B) : Nat → List A → List B
@@ -107,7 +107,7 @@ def unicodeRows : List (Nat × String × Nat × Nat × Nat) :=
 /-- A chain `0 → 1 → … → n-1`, each node one byte. -/
 def deepRows (n : Nat) : List (Nat × String × Nat × Nat × Nat) :=
   withIndex (fun i _ => (i, "k" ++ Nat.repr i, (if Nat.beq i 0 then 0 else i), i, Nat.add i 1))
-    (Scry.range n)
+    (Scry.Analysis.range n)
 
 /-- A chain's text: one byte per node. -/
 def deepText (n : Nat) : String := fills "x" (Nat.succ n)

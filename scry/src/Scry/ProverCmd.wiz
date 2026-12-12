@@ -45,7 +45,7 @@ def Scry.ProverCmd.proRel (st : Scry.State Nat) (name : String) (rel : Nat) : St
   let rows := Scry.RuleTaint.rtRows st rel;
   name ++ "[" ++ Nat.repr (List.length rows) ++ "] "
     ++ String.intercalate " " (List.map (fun row =>
-        let cols := Scry.range (List.length row);
+        let cols := Scry.Analysis.range (List.length row);
         "(" ++ String.intercalate "," (List.map (fun k => Nat.repr (Scry.Prover.claimRowNat row k)) cols)
           ++ ")") rows)
 

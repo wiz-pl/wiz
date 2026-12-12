@@ -50,7 +50,7 @@ def jStr (j : Json) (path : List String) : String :=
   | .str s => s
   | _ => ""
 
-def nthJ (xs : List Json) (i : Nat) : Json := Scry.nthD Json.mkNull xs i
+def nthJ (xs : List Json) (i : Nat) : Json := Scry.Analysis.nthD Json.mkNull xs i
 
 def jList (j : Json) (path : List String) : List Json :=
   match jAt j path with
@@ -73,8 +73,8 @@ def findingPath (f : Scry.RuleFinding) : List Scry.PathNode := f.path
 
 /-- Does the points-to table contain a location of this kind? -/
 def hasLocKind (rep : Scry.TaintCmd.TaintReport) (k : String) : Bool :=
-  List.any (fun i => String.eq (Scry.locKindAt rep.pointsTo i) k)
-    (Scry.range (Scry.ptLocCount rep.pointsTo))
+  List.any (fun i => String.eq (Scry.PointsTo.locKindAt rep.pointsTo i) k)
+    (Scry.Analysis.range (Scry.PointsTo.ptLocCount rep.pointsTo))
 
 def memKinds (rep : Scry.TaintCmd.TaintReport) : List String :=
   List.map (fun b => b.rule) rep.memory
@@ -236,8 +236,8 @@ def main : IO Unit := Sys.EIO.toIO (do
   check "mem-distinct: zero memory warnings" (Nat.beq (List.length (nonNullMem repM2)) 0);
   check "mem-distinct: two stack slots, no unknown"
     (Bool.and (Nat.beq (List.length (List.filter (fun i =>
-        String.eq (Scry.locKindAt repM2.pointsTo i) "stack")
-        (Scry.range (Scry.ptLocCount repM2.pointsTo)))) 2)
+        String.eq (Scry.PointsTo.locKindAt repM2.pointsTo i) "stack")
+        (Scry.Analysis.range (Scry.PointsTo.ptLocCount repM2.pointsTo)))) 2)
       (Bool.not (hasLocKind repM2 "unknown")));
 
   -- memory: struct fields are separate cells; a global's field flows too

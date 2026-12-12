@@ -81,14 +81,14 @@ structure Scry.Reads.ReadSite where
 
 /-- The read sites of one function, in program order. -/
 def Scry.Reads.readSitesOfFunc (fn : Scry.Wil.Func) : List Scry.Reads.ReadSite :=
-  let g := Scry.flatten fn;
+  let g := Scry.Analysis.flatten fn;
   List.foldr (fun n acc =>
-    match Scry.nodeStmt g n with
+    match Scry.Analysis.nodeStmt g n with
     | .some (.call _ (.direct name) _ _) =>
       match Scry.Reads.isReadCall name with
       | .true => .cons (Scry.Reads.ReadSite.mk fn.name n name) acc
       | .false => acc
-    | _ => acc) .nil (Scry.range g.count)
+    | _ => acc) .nil (Scry.Analysis.range g.count)
 
 /-- Every read site of a program, function by function in program order. -/
 def Scry.Reads.readSitesOf (p : Scry.Wil.Program) : List Scry.Reads.ReadSite :=

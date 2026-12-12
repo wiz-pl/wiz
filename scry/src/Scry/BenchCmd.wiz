@@ -26,11 +26,11 @@ def Scry.BenchCmd.benchUsage : String :=
   ++ "                 [--no-baseline] [--no-timing] [--quiet] [--fail-on-regression]\n"
   ++ "                 [--baseline-bootstrap] [--dynamic] [--cc PATH] [--no-coverage]\n"
 
-def Scry.BenchCmd.benchDefaultOpts : Scry.BenchOpts :=
-  Scry.BenchOpts.mk "bench/corpus" (.some "bench/baseline.json") .nil .none .none .none
+def Scry.BenchCmd.benchDefaultOpts : Scry.Bench.BenchOpts :=
+  Scry.Bench.BenchOpts.mk "bench/corpus" (.some "bench/baseline.json") .nil .none .none .none
     .false .false .false .false .false .none .true
 
-partial def Scry.BenchCmd.benchArgsGo (o : Scry.BenchOpts) : List String → Except String Scry.BenchOpts
+partial def Scry.BenchCmd.benchArgsGo (o : Scry.Bench.BenchOpts) : List String → Except String Scry.Bench.BenchOpts
   | .nil => .ok o
   | .cons a rest => match a with
     | "--corpus" => match rest with
@@ -66,7 +66,7 @@ partial def Scry.BenchCmd.benchArgsGo (o : Scry.BenchOpts) : List String → Exc
       | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.BenchCmd.benchUsage)
       | .false => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.BenchCmd.benchUsage)
 
-def Scry.BenchCmd.benchArgs (args : List String) : Except String Scry.BenchOpts :=
+def Scry.BenchCmd.benchArgs (args : List String) : Except String Scry.Bench.BenchOpts :=
   Scry.BenchCmd.benchArgsGo Scry.BenchCmd.benchDefaultOpts args
 
 /-- Try a default path as given, then under `scry/` when run from the repository root. -/
@@ -100,17 +100,17 @@ def Scry.BenchCmd.benchWrite (path text : String) : Sys.EIO Unit := do
     | .false => Scry.BenchCmd.benchEnsureDir parent;
     Sys.FS.writeFile path text
 
-def Scry.BenchCmd.benchSummaryLine (run : Scry.BenchRun) : String :=
+def Scry.BenchCmd.benchSummaryLine (run : Scry.Bench.BenchRun) : String :=
   let o := run.summary.overall.metrics;
-  let pathFrac := Scry.benchRatio run.summary.validPaths run.summary.findings;
-  let certFrac := Scry.benchRatio run.summary.checked run.summary.findings;
+  let pathFrac := Scry.Bench.benchRatio run.summary.validPaths run.summary.findings;
+  let certFrac := Scry.Bench.benchRatio run.summary.checked run.summary.findings;
   "bench: " ++ Nat.repr (List.length run.cases) ++ " cases, TP " ++ Nat.repr o.counts.tp
     ++ " FP " ++ Nat.repr o.counts.fp ++ " TN " ++ Nat.repr o.counts.tn
     ++ " FN " ++ Nat.repr o.counts.fn ++ " unknown " ++ Nat.repr o.counts.unknown
-    ++ ", TPR " ++ Scry.benchPct o.tpr ++ ", FPR " ++ Scry.benchPct o.fpr
-    ++ ", J " ++ Scry.benchPctSigned o.youden
-    ++ ", paths " ++ Scry.benchPct pathFrac
-    ++ ", checked " ++ Scry.benchPct certFrac
+    ++ ", TPR " ++ Scry.Bench.benchPct o.tpr ++ ", FPR " ++ Scry.Bench.benchPct o.fpr
+    ++ ", J " ++ Scry.Bench.benchPctSigned o.youden
+    ++ ", paths " ++ Scry.Bench.benchPct pathFrac
+    ++ ", checked " ++ Scry.Bench.benchPct certFrac
     ++ (match run.dynamic with
       | .none => ""
       | .some d => ", dynamic " ++ Nat.repr (Scry.Dynamic.dynBenchCount d "matched") ++ " matched/"
@@ -127,10 +127,10 @@ def Scry.BenchCmd.benchSummaryLine (run : Scry.BenchRun) : String :=
       | .false => "")
     ++ (match run.baseline.missingFromRun with
       | .nil => ""
-      | _ => ", present→absent: " ++ Scry.benchJoinIds run.baseline.missingFromRun)
+      | _ => ", present→absent: " ++ Scry.Bench.benchJoinIds run.baseline.missingFromRun)
     ++ (match run.baseline.addedInRun with
       | .nil => ""
-      | _ => ", absent→present: " ++ Scry.benchJoinIds run.baseline.addedInRun)
+      | _ => ", absent→present: " ++ Scry.Bench.benchJoinIds run.baseline.addedInRun)
 
 def Scry.BenchCmd.benchResolveBaseline (b : Option String) : Sys.EIO (Option String) :=
   match b with
@@ -151,7 +151,7 @@ def Scry.BenchCmd.benchMaybeUpdateBaseline (out : Option String) (text : String)
   | .some p => Sys.FS.writeFile p text
   | .none => Sys.EIO.pure ()
 
-def Scry.BenchCmd.benchMaybePrint (show : Bool) (run : Scry.BenchRun) : Sys.EIO Unit :=
+def Scry.BenchCmd.benchMaybePrint (show : Bool) (run : Scry.Bench.BenchRun) : Sys.EIO Unit :=
   match show with
   | .true => Sys.EIO.lift (IO.println (Scry.BenchCmd.benchSummaryLine run))
   | .false => Sys.EIO.pure ()
@@ -163,19 +163,19 @@ def Scry.BenchCmd.benchCmd (args : List String) : Sys.EIO Nat :=
     corpus ← Sys.EIO.lift (Scry.BenchCmd.benchResolve o.corpus);
     baseline ← Scry.BenchCmd.benchResolveBaseline o.baseline;
     let opts := { o with corpus := corpus, baseline := baseline };
-    run ← Scry.benchRun opts;
+    run ← Scry.Bench.benchRun opts;
     let jsonPath := match o.jsonOut with | .some p => p | .none => "build/bench.json";
     let mdPath := match o.markdownOut with | .some p => p | .none => "build/bench.md";
-    let jsonText := Json.render (Scry.benchReportJson run);
-    let mdText := Scry.benchMarkdown run;
+    let jsonText := Json.render (Scry.Bench.benchReportJson run);
+    let mdText := Scry.Bench.benchMarkdown run;
     Scry.BenchCmd.benchWriteReport o.jsonOut jsonPath jsonText;
     Scry.BenchCmd.benchWriteReport o.markdownOut mdPath mdText;
     Scry.BenchCmd.benchMaybeUpdateBaseline o.updateBaseline
-      (String.append (Scry.benchBaselineText run) "\n");
+      (String.append (Scry.Bench.benchBaselineText run) "\n");
     let show := Bool.and (Bool.not o.quiet)
       (Bool.and (Bool.not (String.eq jsonPath "-")) (Bool.not (String.eq mdPath "-")));
     Scry.BenchCmd.benchMaybePrint show run;
-    match Scry.benchGateFailure opts run with
+    match Scry.Bench.benchGateFailure opts run with
     | .none => Sys.EIO.pure 0
     | .some msg => do
       Sys.EIO.lift (Sys.IO.ePrintln msg);

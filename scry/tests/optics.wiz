@@ -107,8 +107,8 @@ def showTuples (ts : List (List Nat)) : String :=
     "native " ++ Nat.repr (Scry.Fold.length Scry.CstStore.nodesF s)
       ++ "/" ++ Nat.repr (Scry.Fold.length Scry.CstStore.edgesF s)
       ++ "/" ++ Nat.repr (Scry.Fold.length Scry.CstStore.relationsF s)
-#eval "pt " ++ Nat.repr (Scry.ptVarCount Scry.OpticsExamples.demoPt)
-  ++ "/" ++ Nat.repr (Scry.ptLocCount Scry.OpticsExamples.demoPt)
+#eval "pt " ++ Nat.repr (Scry.PointsTo.ptVarCount Scry.OpticsExamples.demoPt)
+  ++ "/" ++ Nat.repr (Scry.PointsTo.ptLocCount Scry.OpticsExamples.demoPt)
 
 -- 10. A data-dependence rewrite: rename every edge's register, pure.
 #eval "depvars " ++ showNats (List.map (fun d => d.var)

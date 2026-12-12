@@ -1299,7 +1299,7 @@ def Scry.CsCmd.Cs.storeFits (cst : Scry.CstStore) (rel text : String) : Bool :=
   Bool.and (String.eq (Scry.CstStore.pathName cst 0) rel)
     (List.all (fun i => let sp := Scry.CstStore.spanOf cst i;
         Bool.and (Nat.le sp.start sp.stop) (Nat.le sp.stop (Scry.webUtf8Size text)))
-      (Scry.range (Scry.CstStore.nodeCount cst)))
+      (Scry.Analysis.range (Scry.CstStore.nodeCount cst)))
 
 /-- Parse and lower one file. `rel` is the path the report uses; `full` is read.
 A tree with `ERROR`/`MISSING` nodes is a failure (never lowered as if recovered); the

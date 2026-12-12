@@ -67,7 +67,7 @@ structure Scry.Interproc.CallGraph where
   /-- `(caller, point)` of every call through a function value. -/
   indirect : List (String × Nat)
 
-def Scry.Interproc.siteOfCall (fn : Scry.Wil.Func) (pt : Scry.PtResult) (n : Nat) (r : Option Scry.Wil.Var)
+def Scry.Interproc.siteOfCall (fn : Scry.Wil.Func) (pt : Scry.PointsTo.PtResult) (n : Nat) (r : Option Scry.Wil.Var)
     (args : List Scry.Wil.Var) (name : String) : Scry.Interproc.CallSite :=
   Scry.Interproc.CallSite.mk fn.name n name
     (List.map (fun v => v.index) args)
@@ -76,34 +76,34 @@ def Scry.Interproc.siteOfCall (fn : Scry.Wil.Func) (pt : Scry.PtResult) (n : Nat
       | .none => .none)
 
 /-- The direct and resolved-indirect call sites of a function. -/
-def Scry.Interproc.sitesOfFunc (fn : Scry.Wil.Func) (pt : Scry.PtResult) : List Scry.Interproc.CallSite :=
-  let g := Scry.flatten fn;
-  Scry.concatLists (fun n =>
-    match Scry.nodeStmt g n with
+def Scry.Interproc.sitesOfFunc (fn : Scry.Wil.Func) (pt : Scry.PointsTo.PtResult) : List Scry.Interproc.CallSite :=
+  let g := Scry.Analysis.flatten fn;
+  Scry.Analysis.concatLists (fun n =>
+    match Scry.Analysis.nodeStmt g n with
     | .none => .nil
     | .some s => match s with
       | .call r callee args _ => match callee with
         | .direct name => [(Scry.Interproc.siteOfCall fn pt n r args name)]
         | .indirect _ =>
           List.map (fun name => Scry.Interproc.siteOfCall fn pt n r args name)
-            (Scry.indirectAt pt fn.name n).names
-      | _ => .nil) (Scry.range g.count)
+            (Scry.PointsTo.indirectAt pt fn.name n).names
+      | _ => .nil) (Scry.Analysis.range g.count)
 
 def Scry.Interproc.indirectOfFunc (fn : Scry.Wil.Func) : List (String × Nat) :=
-  let g := Scry.flatten fn;
-  Scry.concatLists (fun n =>
-    match Scry.nodeStmt g n with
+  let g := Scry.Analysis.flatten fn;
+  Scry.Analysis.concatLists (fun n =>
+    match Scry.Analysis.nodeStmt g n with
     | .none => .nil
     | .some s => match s with
       | .call _ (.indirect _) _ _ => [(fn.name, n)]
-      | _ => .nil) (Scry.range g.count)
+      | _ => .nil) (Scry.Analysis.range g.count)
 
 /-- The direct-call graph of a program plus every resolved indirect target; the unresolved
 indirect calls are listed in `indirect` (and warned about). -/
-def Scry.Interproc.callGraph (p : Scry.Wil.Program) (pt : Scry.PtResult) : Scry.Interproc.CallGraph :=
+def Scry.Interproc.callGraph (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) : Scry.Interproc.CallGraph :=
   Scry.Interproc.CallGraph.mk
-    (Scry.concatLists (fun fn => Scry.Interproc.sitesOfFunc fn pt) p.funcs)
-    (Scry.concatLists Scry.Interproc.indirectOfFunc p.funcs)
+    (Scry.Analysis.concatLists (fun fn => Scry.Interproc.sitesOfFunc fn pt) p.funcs)
+    (Scry.Analysis.concatLists Scry.Interproc.indirectOfFunc p.funcs)
 
 /-- The call graph keyed both ways. A bucket keeps the graph's site order, so
 `siteAt`/`sitesFrom`/`sitesTo` return exactly what the old whole-list filter did. -/
@@ -185,7 +185,7 @@ def Scry.Interproc.entrySources (p : Scry.Wil.Program) (graph : Scry.Interproc.C
   let ptrs := Scry.Interproc.fnptrNames p;
   Scry.rulePackConcat (fun fn =>
     if Scry.Interproc.isExportedEntryIn ci ptrs fn then
-      List.map (fun i => (fn.name, i)) (Scry.range (List.length fn.params))
+      List.map (fun i => (fn.name, i)) (Scry.Analysis.range (List.length fn.params))
     else .nil) p.funcs
 
 /-- The entry-source positions of one function from the program-wide policy. -/
@@ -231,7 +231,7 @@ def Scry.Interproc.summariesEqIn (ix : Scry.Index.NameMap Scry.Interproc.Summary
   List.foldr (fun s acc =>
     if acc then
       let t := Scry.Interproc.summaryOfIn ix s.name;
-      if Scry.setEq s.params t.params then
+      if Scry.Analysis.setEq s.params t.params then
         if Scry.Interproc.seedSetEq s.mems t.mems then
           Nat.beq (if s.retTainted then 1 else 0) (if t.retTainted then 1 else 0)
         else .false
@@ -253,10 +253,10 @@ result order and site order are the old whole-graph order; the lookup is indexed
 def Scry.Interproc.paramContributions (graph : Scry.Interproc.CallGraph) (results : List Scry.RuleTaint.FuncResult)
     (callee : String) : List Nat :=
   let ci := Scry.Interproc.callIndex graph;
-  Scry.concatLists (fun r =>
-    Scry.concatLists (fun site =>
+  Scry.Analysis.concatLists (fun r =>
+    Scry.Analysis.concatLists (fun site =>
       if String.eq site.callee callee then
-        Scry.concatLists (fun p =>
+        Scry.Analysis.concatLists (fun p =>
           if Scry.RuleTaint.argTainted r site.node p.2 then [p.1] else .nil)
           (Scry.Interproc.indexedNats 0 site.args)
       else .nil) (Scry.Interproc.sitesFromIn ci r.fn.name)) results
@@ -274,7 +274,7 @@ def Scry.Interproc.contribAdd : List (String × List Nat) → String → List Na
 `ret` uses a tainted value (the return summary). -/
 structure Scry.Interproc.TaintIdxEntry where
   name : String
-  info : Scry.FnInfo
+  info : Scry.Analysis.FnInfo
   idx : WordMap.U64Map (List Nat)
   retTainted : Bool
 
@@ -300,7 +300,7 @@ def Scry.Interproc.paramContribFromIn (ci : Scry.Interproc.CallIndex)
     match Scry.Index.NameMap.find idxs site.caller with
     | .none => acc
     | .some e =>
-      let ps := Scry.concatLists (fun p =>
+      let ps := Scry.Analysis.concatLists (fun p =>
         if Scry.RuleTaint.taintAtUseIdx e.info e.idx site.node p.2 then List.cons p.1 List.nil
         else List.nil) (Scry.Interproc.indexedNats 0 site.args);
       match List.isEmpty ps with
@@ -333,7 +333,7 @@ def Scry.Interproc.contribOf (m : List (String × List Nat)) (callee : String) :
 def Scry.Interproc.retSeedsOfIn (ci : Scry.Interproc.CallIndex)
     (sums : Scry.Index.NameMap Scry.Interproc.Summary) (caller : String) :
     List (Nat × Nat) :=
-  Scry.concatLists (fun site =>
+  Scry.Analysis.concatLists (fun site =>
     if (Scry.Interproc.summaryOfIn sums site.callee).retTainted then
       match site.result with
       | .some r => [(site.node, r)]
@@ -346,7 +346,7 @@ def Scry.Interproc.retSeedsOf (graph : Scry.Interproc.CallGraph) (sums : List Sc
 
 /-- Every location any summary knows to be tainted (deduplicated by location). -/
 def Scry.Interproc.allMemSeeds (sums : List Scry.Interproc.Summary) : List Scry.RuleTaint.MemSeed :=
-  Scry.RuleTaint.dedupSeeds (Scry.concatLists (fun s => s.mems) sums)
+  Scry.RuleTaint.dedupSeeds (Scry.Analysis.concatLists (fun s => s.mems) sums)
 
 /-- The seeds one function's evaluation starts from: every summary's tainted locations
 **except the ones this function produces itself** (those are re-derived by its own rules,
@@ -374,51 +374,51 @@ def Scry.Interproc.argvParamsOf (pack : Scry.RulePack) (fn : Scry.Wil.Func) : Li
 Scry.AiFixpoint.fixpoint). Exposed so a driver can checkpoint between functions for `--timeout`. The
 entry sources are the C-ABI policy's parameter seeds for exported entries. -/
 def Scry.Interproc.evalWithEntriesModelsIn (models : Scry.Models.ModelPack) (ci : Scry.Interproc.CallIndex)
-    (pack : Scry.RulePack) (pt : Scry.PtResult) (entries : List (String × Nat))
+    (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult) (entries : List (String × Nat))
     (sums : Scry.Index.NameMap Scry.Interproc.Summary) (allMems : List Scry.RuleTaint.MemSeed)
     (fn : Scry.Wil.Func) : Scry.RuleTaint.FuncResult :=
   Scry.RuleTaint.evaluateFuncWithModels models fn pack pt
     (Scry.Interproc.seedsForAll allMems fn.name)
-    (Scry.unionNat (Scry.Interproc.summaryOfIn sums fn.name).params (Scry.Interproc.argvParamsOf pack fn))
+    (Scry.Analysis.unionNat (Scry.Interproc.summaryOfIn sums fn.name).params (Scry.Interproc.argvParamsOf pack fn))
     (Scry.Interproc.retSeedsOfIn ci sums fn.name)
     (Scry.Interproc.entrySourcesFor entries fn.name)
 
 def Scry.Interproc.evalWithEntriesModels (models : Scry.Models.ModelPack) (graph : Scry.Interproc.CallGraph)
-    (pack : Scry.RulePack) (pt : Scry.PtResult) (entries : List (String × Nat))
+    (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult) (entries : List (String × Nat))
     (sums : List Scry.Interproc.Summary) (fn : Scry.Wil.Func) : Scry.RuleTaint.FuncResult :=
   Scry.RuleTaint.evaluateFuncWithModels models fn pack pt (Scry.Interproc.seedsFor sums fn.name)
-    (Scry.unionNat (Scry.Interproc.summaryOf sums fn.name).params (Scry.Interproc.argvParamsOf pack fn))
+    (Scry.Analysis.unionNat (Scry.Interproc.summaryOf sums fn.name).params (Scry.Interproc.argvParamsOf pack fn))
     (Scry.Interproc.retSeedsOf graph sums fn.name)
     (Scry.Interproc.entrySourcesFor entries fn.name)
 
 def Scry.Interproc.evalWithEntries (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack)
-    (pt : Scry.PtResult) (entries : List (String × Nat)) (sums : List Scry.Interproc.Summary)
+    (pt : Scry.PointsTo.PtResult) (entries : List (String × Nat)) (sums : List Scry.Interproc.Summary)
     (fn : Scry.Wil.Func) : Scry.RuleTaint.FuncResult :=
   Scry.Interproc.evalWithEntriesModels Scry.Models.defaultModels graph pack pt entries sums fn
 
-def Scry.Interproc.evalWith (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
+def Scry.Interproc.evalWith (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
     (sums : List Scry.Interproc.Summary) (fn : Scry.Wil.Func) : Scry.RuleTaint.FuncResult :=
   Scry.Interproc.evalWithEntries graph pack pt .nil sums fn
 
 def Scry.Interproc.resultsWithEntriesModelsIn (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pack : Scry.RulePack) (pt : Scry.PtResult) (ci : Scry.Interproc.CallIndex)
+    (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult) (ci : Scry.Interproc.CallIndex)
     (sums : Scry.Index.NameMap Scry.Interproc.Summary) (allMems : List Scry.RuleTaint.MemSeed)
     (entries : List (String × Nat)) : List Scry.RuleTaint.FuncResult :=
   List.map (Scry.Interproc.evalWithEntriesModelsIn models ci pack pt entries sums allMems) p.funcs
 
 def Scry.Interproc.resultsWithEntriesModels (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pack : Scry.RulePack) (graph : Scry.Interproc.CallGraph) (pt : Scry.PtResult)
+    (pack : Scry.RulePack) (graph : Scry.Interproc.CallGraph) (pt : Scry.PointsTo.PtResult)
     (sums : List Scry.Interproc.Summary) (entries : List (String × Nat)) : List Scry.RuleTaint.FuncResult :=
   List.map (Scry.Interproc.evalWithEntriesModels models graph pack pt entries sums) p.funcs
 
 def Scry.Interproc.resultsWithEntries (p : Scry.Wil.Program) (pack : Scry.RulePack)
-    (graph : Scry.Interproc.CallGraph) (pt : Scry.PtResult) (sums : List Scry.Interproc.Summary)
+    (graph : Scry.Interproc.CallGraph) (pt : Scry.PointsTo.PtResult) (sums : List Scry.Interproc.Summary)
     (entries : List (String × Nat)) : List Scry.RuleTaint.FuncResult :=
   Scry.Interproc.resultsWithEntriesModels Scry.Models.defaultModels p pack graph pt sums entries
 
 /-- `evalWith` with a precomputed plan (the summary Scry.AiFixpoint.fixpoint prepares every function's
 plan once, not once per round). -/
-def Scry.Interproc.evalWithPrepared (graph : Scry.Interproc.CallGraph) (pt : Scry.PtResult)
+def Scry.Interproc.evalWithPrepared (graph : Scry.Interproc.CallGraph) (pt : Scry.PointsTo.PtResult)
     (plan : Scry.RuleTaint.FuncPlan) (sums : List Scry.Interproc.Summary) (fn : Scry.Wil.Func) : Scry.RuleTaint.FuncResult :=
   Scry.RuleTaint.evaluateFuncWithPlan fn plan (Scry.Interproc.seedsFor sums fn.name)
     (Scry.Interproc.summaryOf sums fn.name).params
@@ -426,7 +426,7 @@ def Scry.Interproc.evalWithPrepared (graph : Scry.Interproc.CallGraph) (pt : Scr
 
 /-- `evalWithPrepared` with the round's deduplicated memory-seed set supplied by the
 driver (computed once per round instead of once per function). -/
-def Scry.Interproc.evalWithPreparedM (graph : Scry.Interproc.CallGraph) (pt : Scry.PtResult)
+def Scry.Interproc.evalWithPreparedM (graph : Scry.Interproc.CallGraph) (pt : Scry.PointsTo.PtResult)
     (plan : Scry.RuleTaint.FuncPlan) (sums : List Scry.Interproc.Summary) (allMems : List Scry.RuleTaint.MemSeed)
     (fn : Scry.Wil.Func) : Scry.RuleTaint.FuncResult :=
   Scry.RuleTaint.evaluateFuncWithPlan fn plan (Scry.Interproc.seedsForAll allMems fn.name)
@@ -444,24 +444,24 @@ def Scry.Interproc.evalWithPreparedMIn (ci : Scry.Interproc.CallIndex)
     (Scry.Interproc.retSeedsOfIn ci sums fn.name)
 
 def Scry.Interproc.resultsWith (p : Scry.Wil.Program) (pack : Scry.RulePack) (graph : Scry.Interproc.CallGraph)
-    (pt : Scry.PtResult) (sums : List Scry.Interproc.Summary) : List Scry.RuleTaint.FuncResult :=
+    (pt : Scry.PointsTo.PtResult) (sums : List Scry.Interproc.Summary) : List Scry.RuleTaint.FuncResult :=
   Scry.Interproc.resultsWithEntries p pack graph pt sums .nil
 
 /-- Prepare every function's plan once, aligned with `p.funcs`, with the exported-entry
 parameter sources (`Scry.Interproc.entrySources`) each function's `evalWithEntries` would use. -/
 def Scry.Interproc.prepareAllWithEntriesModels (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pack : Scry.RulePack) (pt : Scry.PtResult)
+    (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
     (entries : List (String × Nat)) : List Scry.RuleTaint.FuncPlan :=
   List.map (fun fn =>
     Scry.RuleTaint.prepareFuncWithModels models fn pack pt (Scry.Interproc.entrySourcesFor entries fn.name))
     p.funcs
 
-def Scry.Interproc.prepareAllWithEntries (p : Scry.Wil.Program) (pack : Scry.RulePack) (pt : Scry.PtResult)
+def Scry.Interproc.prepareAllWithEntries (p : Scry.Wil.Program) (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
     (entries : List (String × Nat)) : List Scry.RuleTaint.FuncPlan :=
   Scry.Interproc.prepareAllWithEntriesModels Scry.Models.defaultModels p pack pt entries
 
 /-- Prepare every function's plan once, aligned with `p.funcs`. -/
-def Scry.Interproc.prepareAll (p : Scry.Wil.Program) (pack : Scry.RulePack) (pt : Scry.PtResult) :
+def Scry.Interproc.prepareAll (p : Scry.Wil.Program) (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult) :
     List Scry.RuleTaint.FuncPlan :=
   List.map (fun fn => Scry.RuleTaint.prepareFunc fn pack pt) p.funcs
 
@@ -471,18 +471,18 @@ lookup here is a bucket read; the lists still decide the answer. -/
 def Scry.Interproc.growSummariesIn (p : Scry.Wil.Program) (pack : Scry.RulePack)
     (ci : Scry.Interproc.CallIndex) (prev : Scry.Index.NameMap Scry.Interproc.Summary)
     (results : List Scry.RuleTaint.FuncResult) : List Scry.Interproc.Summary :=
-  let mems := Scry.RuleTaint.dedupSeeds (Scry.concatLists (fun r => Scry.RuleTaint.resultMemSeeds r) results);
+  let mems := Scry.RuleTaint.dedupSeeds (Scry.Analysis.concatLists (fun r => Scry.RuleTaint.resultMemSeeds r) results);
   let entries := Scry.Interproc.taintEntries results;
   let eix := Scry.Interproc.taintIndex entries;
   let contribs := Scry.Interproc.contribIndex (Scry.Interproc.paramContribFromIn ci eix);
   List.map (fun fn =>
     let old := Scry.Interproc.summaryOfIn prev fn.name;
-    let contrib := Scry.unionNat (Scry.Interproc.contribOfIn contribs fn.name)
+    let contrib := Scry.Analysis.unionNat (Scry.Interproc.contribOfIn contribs fn.name)
       (Scry.Interproc.argvParamsOf pack fn);
     let ret := match Scry.Index.NameMap.find eix fn.name with
       | .some e => e.retTainted
       | .none => (.false : Bool);
-    Scry.Interproc.Summary.mk fn.name (Scry.unionNat old.params contrib)
+    Scry.Interproc.Summary.mk fn.name (Scry.Analysis.unionNat old.params contrib)
       (Bool.or old.retTainted ret) (Scry.RuleTaint.dedupSeeds (List.append old.mems mems))) p.funcs
 
 def Scry.Interproc.growSummaries (p : Scry.Wil.Program) (pack : Scry.RulePack) (graph : Scry.Interproc.CallGraph)
@@ -492,7 +492,7 @@ def Scry.Interproc.growSummaries (p : Scry.Wil.Program) (pack : Scry.RulePack) (
 /-- One summary round: evaluate every function under `prev`, then grow every summary
 with the argument-taint contributions the results expose and the return flags. -/
 def Scry.Interproc.stepSummariesWithEntriesModelsIn (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pack : Scry.RulePack) (ci : Scry.Interproc.CallIndex) (pt : Scry.PtResult)
+    (pack : Scry.RulePack) (ci : Scry.Interproc.CallIndex) (pt : Scry.PointsTo.PtResult)
     (prevList : List Scry.Interproc.Summary) (prev : Scry.Index.NameMap Scry.Interproc.Summary)
     (entries : List (String × Nat)) : List Scry.Interproc.Summary :=
   let allMems := Scry.Interproc.allMemSeeds prevList;
@@ -500,18 +500,18 @@ def Scry.Interproc.stepSummariesWithEntriesModelsIn (models : Scry.Models.ModelP
     (Scry.Interproc.resultsWithEntriesModelsIn models p pack pt ci prev allMems entries)
 
 def Scry.Interproc.stepSummariesWithEntriesModels (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pack : Scry.RulePack) (graph : Scry.Interproc.CallGraph) (pt : Scry.PtResult)
+    (pack : Scry.RulePack) (graph : Scry.Interproc.CallGraph) (pt : Scry.PointsTo.PtResult)
     (prev : List Scry.Interproc.Summary) (entries : List (String × Nat)) : List Scry.Interproc.Summary :=
   Scry.Interproc.growSummaries p pack graph prev
     (Scry.Interproc.resultsWithEntriesModels models p pack graph pt prev entries)
 
 def Scry.Interproc.stepSummariesWithEntries (p : Scry.Wil.Program) (pack : Scry.RulePack)
-    (graph : Scry.Interproc.CallGraph) (pt : Scry.PtResult) (prev : List Scry.Interproc.Summary)
+    (graph : Scry.Interproc.CallGraph) (pt : Scry.PointsTo.PtResult) (prev : List Scry.Interproc.Summary)
     (entries : List (String × Nat)) : List Scry.Interproc.Summary :=
   Scry.Interproc.stepSummariesWithEntriesModels Scry.Models.defaultModels p pack graph pt prev entries
 
 def Scry.Interproc.stepSummaries (p : Scry.Wil.Program) (pack : Scry.RulePack) (graph : Scry.Interproc.CallGraph)
-    (pt : Scry.PtResult) (prev : List Scry.Interproc.Summary) : List Scry.Interproc.Summary :=
+    (pt : Scry.PointsTo.PtResult) (prev : List Scry.Interproc.Summary) : List Scry.Interproc.Summary :=
   Scry.Interproc.stepSummariesWithEntries p pack graph pt prev .nil
 
 /-- Evaluate every function under `sums` with plans prepared once. The plan depends only
@@ -544,24 +544,24 @@ partial def Scry.Interproc.summaryLoopWithPlansIn (p : Scry.Wil.Program) (pack :
     | .false => Scry.Interproc.summaryLoopWithPlansIn p pack ci plans k next
 
 partial def Scry.Interproc.summaryLoopWithEntriesModelsIn (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pack : Scry.RulePack) (ci : Scry.Interproc.CallIndex) (pt : Scry.PtResult) (fuel : Nat)
+    (pack : Scry.RulePack) (ci : Scry.Interproc.CallIndex) (pt : Scry.PointsTo.PtResult) (fuel : Nat)
     (sums : List Scry.Interproc.Summary) (entries : List (String × Nat)) : List Scry.Interproc.Summary :=
   let plans := Scry.Interproc.prepareAllWithEntriesModels models p pack pt entries;
   Scry.Interproc.summaryLoopWithPlansIn p pack ci plans fuel sums
 
 partial def Scry.Interproc.summaryLoopWithEntriesModels (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pack : Scry.RulePack) (graph : Scry.Interproc.CallGraph) (pt : Scry.PtResult) (fuel : Nat)
+    (pack : Scry.RulePack) (graph : Scry.Interproc.CallGraph) (pt : Scry.PointsTo.PtResult) (fuel : Nat)
     (sums : List Scry.Interproc.Summary) (entries : List (String × Nat)) : List Scry.Interproc.Summary :=
   Scry.Interproc.summaryLoopWithEntriesModelsIn models p pack (Scry.Interproc.callIndex graph) pt fuel sums
     entries
 
 partial def Scry.Interproc.summaryLoopWithEntries (p : Scry.Wil.Program) (pack : Scry.RulePack)
-    (graph : Scry.Interproc.CallGraph) (pt : Scry.PtResult) (fuel : Nat)
+    (graph : Scry.Interproc.CallGraph) (pt : Scry.PointsTo.PtResult) (fuel : Nat)
     (sums : List Scry.Interproc.Summary) (entries : List (String × Nat)) : List Scry.Interproc.Summary :=
   Scry.Interproc.summaryLoopWithEntriesModels Scry.Models.defaultModels p pack graph pt fuel sums entries
 
 partial def Scry.Interproc.summaryLoop (p : Scry.Wil.Program) (pack : Scry.RulePack) (graph : Scry.Interproc.CallGraph)
-    (pt : Scry.PtResult) (fuel : Nat) (sums : List Scry.Interproc.Summary) : List Scry.Interproc.Summary :=
+    (pt : Scry.PointsTo.PtResult) (fuel : Nat) (sums : List Scry.Interproc.Summary) : List Scry.Interproc.Summary :=
   Scry.Interproc.summaryLoopWithEntries p pack graph pt fuel sums .nil
 
 -- ## The program result
@@ -571,7 +571,7 @@ structure Scry.Interproc.ProgramResult where
   summaries : List Scry.Interproc.Summary
   graph : Scry.Interproc.CallGraph
   /-- The points-to solution the memory rows came from. -/
-  pointsTo : Scry.PtResult
+  pointsTo : Scry.PointsTo.PtResult
   /-- Memory diagnostics (unknown target, use after free, unresolved indirect call). -/
   warnings : List Scry.RuleTaint.MemWarning
   /-- Findings of `kind memory` pack rules (the CWE-416 lifetime rule). -/
@@ -622,21 +622,21 @@ def Scry.Interproc.unmodelledCallsWithArityIn (isModelledAt : String → Nat →
     (pix : Scry.Wil.ProgramIndex) (r : Scry.RuleTaint.FuncResult) : List (String × Nat) :=
   let g := r.plan.info.g;
   Scry.rulePackConcat (fun n =>
-    match Scry.nodeStmt g n with
+    match Scry.Analysis.nodeStmt g n with
     | .some (.call res (.direct name) args _) =>
       match Scry.Wil.ProgramIndex.findFunc pix name with
       | .some _ => .nil
       | .none =>
         if isModelledAt name (List.length args) then .nil
         else
-          let pointerArg := List.any (fun v => Scry.ptrLike v.ty) args;
+          let pointerArg := List.any (fun v => Scry.PointsTo.ptrLike v.ty) args;
           let pointerRet := match res with
-            | .some v => Scry.ptrLike v.ty
+            | .some v => Scry.PointsTo.ptrLike v.ty
             | .none => (.false : Bool);
           match Bool.or pointerArg pointerRet with
           | .false => .nil
           | .true => [(name, n)]
-    | _ => .nil) (Scry.range g.count)
+    | _ => .nil) (Scry.Analysis.range g.count)
 
 def Scry.Interproc.unmodelledCallsWithArity (isModelledAt : String → Nat → Bool)
     (p : Scry.Wil.Program) (r : Scry.RuleTaint.FuncResult) : List (String × Nat) :=
@@ -697,7 +697,7 @@ def Scry.Interproc.analyzeCoreBoundedModels (models : Scry.Models.ModelPack) (p 
     (pack0 : Scry.RulePack) (entryMode : Bool) (maxRounds : Option Nat)
     (withNull : Bool) : Scry.Interproc.ProgramResult :=
   let pack := Scry.Models.RulePack.withModels pack0;
-  let pt := Scry.pointsToBounded p maxRounds;
+  let pt := Scry.PointsTo.pointsToBounded p maxRounds;
   let pix := Scry.Wil.indexProgram p;
   let graph := Scry.Interproc.callGraph p pt;
   let entries := match entryMode with
@@ -705,7 +705,7 @@ def Scry.Interproc.analyzeCoreBoundedModels (models : Scry.Models.ModelPack) (p 
     | .false => (.nil : List (String × Nat));
   let sums0 := List.map (fun fn => Scry.Interproc.Summary.mk fn.name .nil .false .nil) p.funcs;
   let fuel := Nat.add 8 (Nat.add (Nat.add (List.length p.funcs) (Scry.Interproc.totalParams p.funcs))
-    (Scry.ptLocCount pt));
+    (Scry.PointsTo.ptLocCount pt));
   let sums := Scry.Interproc.summaryLoopWithEntriesModels models p pack graph pt fuel sums0 entries;
   let results := Scry.Interproc.resultsWithEntriesModelsIn models p pack pt (Scry.Interproc.callIndex graph)
     (Scry.Interproc.summaryIndex sums) (Scry.Interproc.allMemSeeds sums) entries;
@@ -721,8 +721,8 @@ def Scry.Interproc.analyzeCoreBoundedModels (models : Scry.Models.ModelPack) (p 
   let warnings := Scry.Interproc.dedupWarnings (List.append
     (List.filter (Scry.Interproc.keepMemWarning hasLifetime)
       (List.append
-        (Scry.concatLists (fun r => r.plan.memWarnings) results)
-        (Scry.concatLists (fun r => Scry.Interproc.unmodelledWarningsOfModelsIn models pix r)
+        (Scry.Analysis.concatLists (fun r => r.plan.memWarnings) results)
+        (Scry.Analysis.concatLists (fun r => Scry.Interproc.unmodelledWarningsOfModelsIn models pix r)
           results)))
     (List.append (List.append analyses.warnings nulls) (Scry.Registry.registryWarnings pack)));
   let memoryFindings := analyses.findings;
@@ -778,14 +778,14 @@ def Scry.Interproc.analyzeBoundedModels (models : Scry.Models.ModelPack) (p : Sc
 is the "used on the corpus" side of the dead-model report. -/
 def Scry.Interproc.externalCallNames (p : Scry.Wil.Program) : List String :=
   let pix := Scry.Wil.indexProgram p;
-  let all := Scry.concatLists (fun fn =>
-    let g := Scry.flatten fn;
-    Scry.concatLists (fun n => match Scry.nodeStmt g n with
+  let all := Scry.Analysis.concatLists (fun fn =>
+    let g := Scry.Analysis.flatten fn;
+    Scry.Analysis.concatLists (fun n => match Scry.Analysis.nodeStmt g n with
       | .some (.call _ (.direct name) _ _) =>
         match Scry.Wil.ProgramIndex.findFunc pix name with
         | .some _ => .nil
         | .none => List.cons name .nil
-      | _ => .nil) (Scry.range g.count)) p.funcs;
+      | _ => .nil) (Scry.Analysis.range g.count)) p.funcs;
   List.foldl (fun acc n =>
     match List.any (fun m => String.eq m n) acc with
     | .true => acc
@@ -996,7 +996,7 @@ def Scry.Interproc.sortRuleFindings (fs : List Scry.RuleFinding) : List Scry.Rul
 def Scry.Interproc.programFindings (pr : Scry.Interproc.ProgramResult) : List Scry.RuleFinding :=
   let ix := Scry.Interproc.findingPathIndex pr;
   Scry.Interproc.sortRuleFindings (List.append pr.memoryFindings
-    (Scry.concatLists (fun r =>
+    (Scry.Analysis.concatLists (fun r =>
       List.map (fun f =>
         { f with path := Scry.Interproc.extendPathIdx pr ix .nil 16 r f.path })
         (Scry.RuleTaint.resultFindings r))

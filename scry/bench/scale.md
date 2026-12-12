@@ -106,17 +106,17 @@ scry taint v_x3/w.c --max-rounds 1 --json --allow-errors
 
 ## What was wrong (this pass)
 
-1. **Every point lookup walked the block list.** `Scry.Fn` derived the statement and
+1. **Every point lookup walked the block list.** `Scry.Analysis.Fn` derived the statement and
    terminator at a point from `locate` (O(blocks)) and `List.nth` into the block's
    statements (O(pc)); `predsOf` scanned every point and every successor. For a
    straight-line function of n statements that is O(n²) per query, and the analyses
-   query every point many times. `Scry.flatten` now builds point → statement/terminator,
+   query every point many times. `Scry.Analysis.flatten` now builds point → statement/terminator,
    point → succ/pred and block → block/succ/pred tables once (`U64Map`: sorted-list
    model in kernel/interpreter, native hash table when compiled). `nodeStmt`, `nodeTerm`,
    `succs` and `predsOf` are constant-time.
 2. **Reaching definitions was one CFG edge per global round.** `rdIn` recomputed every
    point from the previous `ins`, with O(points) lookup per point, so a straight-line
-   body needed O(points) rounds of O(points²) work. `Scry.dataDepsFlow` is a block-level
+   body needed O(points) rounds of O(points²) work. `Scry.Analysis.dataDepsFlow` is a block-level
    worklist: a block's statement chain is traversed once, its exit map stored, and only
    successor blocks are reprocessed when the map moves. A straight-line function is one
    block and one pass. The production engine (`fnInfoFlowWithG`) needs only def-use
@@ -128,9 +128,9 @@ scry taint v_x3/w.c --max-rounds 1 --json --allow-errors
    which over-approximates a may-analysis rather than losing a fact). `mem` keeps the
    location beside its set so the table and equality checks can read it back.
 4. **Flattening happened per round and per call.** `ptStep`/`fnStep` called
-   `Scry.flatten` for every function every round; `fnRetVars` flattened the callee for
+   `Scry.Analysis.flatten` for every function every round; `fnRetVars` flattened the callee for
    every call site. The fixpoint flattens the program once (`ptSolveGB`), `fnStepG` takes
-   the flattened `Scry.Fn`, and `fnRetVars` reads the blocks directly.
+   the flattened `Scry.Analysis.Fn`, and `fnRetVars` reads the blocks directly.
 5. **The fixpoint was Jacobi inside functions and backwards across them.** `fnStep`
    evaluated every statement against the function's input state, and `ptStep` folded
    from the last function to the first, so a call chain propagated one callee per round.
@@ -278,7 +278,7 @@ points-to 0.5 s, **plans 2.9 s** (the next hot spot: preparing `ts_lex`'s plan),
 and origins < 0.1 s.
 
 Restacked onto `ba1834a7`, #438's bounds rules read `rd`/`dom` from the plan's
-`Scry.FnInfo`, which the linearised engine builds flow-only (both empty), so they found
+`Scry.Analysis.FnInfo`, which the linearised engine builds flow-only (both empty), so they found
 nothing (`tests/oob.wiz` failed). `Scry.boundsReaching` now answers reaching definitions
 from the def-use index (every query is at a use), and `Scry.boundsOfUnitWith` computes a
 function's dominators only when it has a candidate finding (guards only remove findings).
@@ -296,8 +296,8 @@ files (3 → 2 on 31, 4 → 2 on 29, 4 → 3 on 7, 5 → 2 on 2, 6 → 3, 7 → 
 Gauss–Seidel solver needs fewer rounds) and rises on none, and `summaryRounds` rises on
 two project files (`math.c`, `taint/io.c`: 2 → 3). (The first restack also raised
 `pointsToRounds` 1 → 2 on pointer-free units: the hash-map state compared key counts, so
-the empty entries the first round inserts counted as a change. `Scry.locMapEq` and
-`Scry.memMapEq` now read a missing key as the empty set, as master's list state did.)
+the empty entries the first round inserts counted as a change. `Scry.PointsTo.locMapEq` and
+`Scry.PointsTo.memMapEq` now read a missing key as the empty set, as master's list state did.)
 For `math.c` and `io.c` the extra summary round is real: both have a `static helper`
 (`return x + 1`) called from an exported function with its tainted parameter; the
 restacked analysis records that `helper` then returns a tainted value (round 2 adds it,
