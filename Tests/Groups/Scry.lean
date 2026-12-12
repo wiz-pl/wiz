@@ -79,7 +79,7 @@ def monoCase : IO Unit := do
     "def prog : Scry.Program Nat := Scry.Program.mk ops [1] [0] [bump] [grow]\n" ++
     "def good : Scry.MonoDecl := Scry.MonoDecl.mk [.true] [.true]\n" ++
     "def bad : Scry.MonoDecl := Scry.MonoDecl.mk [.true] [.false]\n" ++
-    "def valAt (st : Scry.Eval.State Nat) : Nat := match Scry.Db.findLat st.db 0 [U64.ofNat 0] with | .some v => v | .none => 0\n" ++
+    "def valAt (st : Scry.Eval.State Nat) : Nat := match Scry.Store.Db.findLat st.db 0 [U64.ofNat 0] with | .some v => v | .none => 0\n" ++
     "def db : Scry.Eval.State Nat := Scry.Eval.State.addLatFact Scry.Eval.State.empty ops 0 [U64.ofNat 0] 1\n";
   -- A complete registration has no gap; the bad one names the undeclared transfer.
   Elab.okLibs (base ++
@@ -95,7 +95,7 @@ def monoCase : IO Unit := do
   -- With enough rounds the fixpoint is reached, the value is 5, and the result is
   -- certified (complete + registered).
   Elab.okLibs (base ++
-    "#eval (match Scry.Eval.evalBudget prog (.some good) (.some 10) db with | .none => 0 | .some o => match o.termination with | .fixpoint => (match Scry.Db.findLat o.state.db 0 [U64.ofNat 0] with | .some v => if Nat.beq v 5 then (if Scry.Eval.EvalOutcome.certified o then 1 else 2) else 3 | .none => 4) | .rounds _ _ => 5)") ["1"];
+    "#eval (match Scry.Eval.evalBudget prog (.some good) (.some 10) db with | .none => 0 | .some o => match o.termination with | .fixpoint => (match Scry.Store.Db.findLat o.state.db 0 [U64.ofNat 0] with | .some v => if Nat.beq v 5 then (if Scry.Eval.EvalOutcome.certified o then 1 else 2) else 3 | .none => 4) | .rounds _ _ => 5)") ["1"];
   -- Without a declaration the run is allowed but its outcome says the obligation is
   -- not covered.
   Elab.okLibs (base ++

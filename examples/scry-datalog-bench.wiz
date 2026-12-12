@@ -87,7 +87,7 @@ def tcDb (n : Nat) : Scry.Eval.State Nat :=
   addTuples 0 (List.append edgesL spine) Scry.Eval.State.empty
 
 def count (st : Scry.Eval.State Nat) (rel : Nat) : Nat :=
-  Scry.Db.relSize st.db rel
+  Scry.Store.Db.relSize st.db rel
 
 def ms (d : Sys.Duration) : Nat := Nat.div d.ns 1000000
 
@@ -125,7 +125,7 @@ def dumpRel (st : Scry.Eval.State Nat) (rel : Nat) : List String :=
     String.append (Nat.repr rel)
       (List.foldl (fun acc v => String.append acc
         (String.append "\t" (Nat.repr (UIntN.toNat v)))) "" row))
-    (Scry.Db.tupleAt st.db rel).toList
+    (Scry.Store.Db.tupleAt st.db rel).toList
 
 partial def dumpRels (st : Scry.Eval.State Nat) (rel : Nat) (max : Nat) : List String :=
   if Nat.lt max rel then List.nil

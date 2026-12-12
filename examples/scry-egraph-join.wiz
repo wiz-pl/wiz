@@ -84,7 +84,7 @@ def guardSmall (st : Scry.Eval.State Interval) (sorts : Scry.EqSorts)
     (b : Scry.Egraph.Bindings) : Bool :=
   let g := Scry.EqSorts.graph sorts 0;
   let cls := Scry.Egraph.EGraph.find g (Scry.Egraph.EGraph.classOfVar b 0);
-  match Scry.Db.findLat st.db 2 [u cls] with
+  match Scry.Store.Db.findLat st.db 2 [u cls] with
   | .none => .false
   | .some v => Interval.le v (Interval.range 0 5)
 
@@ -122,7 +122,7 @@ def main : Nat :=
     let g3 := classOfD g (Scry.Egraph.ENode.mk 11 [0]) 901;
     let f9 := classOfD g (Scry.Egraph.ENode.mk 10 [2]) 902;
     let g9 := classOfD g (Scry.Egraph.ENode.mk 11 [2]) 999;
-    let iv := match Scry.Db.findLat st.db 2 [u (Scry.Egraph.EGraph.find g f3)] with
+    let iv := match Scry.Store.Db.findLat st.db 2 [u (Scry.Egraph.EGraph.find g f3)] with
       | .none => Interval.ebot
       | .some v => v;
     let extracted := Scry.Egraph.EGraph.extract g f3;

@@ -168,7 +168,7 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
 -- this dump cold against warm. Only the project-unit wrapper (which also names the CST
 -- store digest) is artifact-tool-specific.
 /-- The canonical dump of one project unit. -/
-def Scry.adUnit (u : Scry.ProjectUnit) : String :=
+def Scry.adUnit (u : Scry.Project.ProjectUnit) : String :=
   Scry.ProjectCache.tuDump u.tu u.path u.errors (Scry.ProjectCache.cstFullDigest u.store)
 
 
@@ -238,7 +238,7 @@ def Scry.artifactCacheLine (s : Scry.ProjectCache.CacheStats) : String :=
   "cache-metadata\t" ++ Scry.ProjectCache.CacheStats.line s
 
 /-- The manifest: unit order (an artifact), paths, skipped units, cache metadata. -/
-partial def Scry.artifactUnitsGo (i : Nat) : List Scry.ProjectUnit → List String
+partial def Scry.artifactUnitsGo (i : Nat) : List Scry.Project.ProjectUnit → List String
   | .nil => .nil
   | .cons u rest => List.cons
       ("unit\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc u.path)
@@ -257,7 +257,7 @@ def Scry.artifactManifest (p : Scry.Project) (cache : Scry.ProjectCache.CacheSta
 
 /-- Write one unit's CST and Wil dumps. -/
 partial def Scry.artifactUnitsGo2 (out : String) (i : Nat) :
-    List Scry.ProjectUnit → Sys.EIO Unit
+    List Scry.Project.ProjectUnit → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
   | .cons u rest => do
     let stem := out ++ "/units/" ++ Scry.adPad3 i;
@@ -281,7 +281,7 @@ def Scry.artifactRun (args : List String) : Sys.EIO Unit := do
     Scry.ProjectCache.mkdirp (opts.out ++ "/units");
     Sys.FS.writeFile (opts.out ++ "/manifest.txt") (Scry.artifactManifest p r.2);
     Scry.artifactUnitsGo2 opts.out 0 p.units;
-    Sys.FS.writeFile (opts.out ++ "/project.edb") (Scry.renderProjectEdb p);
+    Sys.FS.writeFile (opts.out ++ "/project.edb") (Scry.Project.renderProjectEdb p);
     Sys.FS.writeFile (opts.out ++ "/project.summary") (Scry.Project.summary p);
     pack ← Scry.TaintCmd.loadTaintPack opts.rules;
     let rep := Scry.analyzeProject p pack Scry.ProjectCache.CacheStats.empty;

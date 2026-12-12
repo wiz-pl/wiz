@@ -228,7 +228,7 @@ the analysis already asserts is decoration, not verification.
 
 1. **Arithmetic only through the analysis's constants.** The `memcpy` length property is
    now proved (§10), but the guard bound is a **constant** recovered by
-   `Scry.boundsConstAt`; a symbolic `n <= m` or a bound from a function (`cap = min(x,y)`)
+   `Scry.Bounds.boundsConstAt`; a symbolic `n <= m` or a bound from a function (`cap = min(x,y)`)
    is not a guard row. There is no interval/bounds domain in the rule pack, and the
    copy length's unit is the analysis's cell count, not a byte count for element types
    larger than one. The C# twin's `int.Parse` is a *sanitiser* for taint, not a range
@@ -359,7 +359,7 @@ analysis: `boundsCondBounds` turns each branch edge into `var <= hi` (it mirrors
 `boundsLtProves`; `and`-true and `or`-false distribute), `boundsIndexUsesAt` and
 `boundsCopyUsesAt` read the reached `gepVar` sites and the pack's copy shapes, and
 `boundsPtrCaps` supplies the capacity. `before` is the dominator set of each use point,
-computed once when the production plan is flow-only. `Scry.addBoundsFacts` writes the
+computed once when the production plan is flow-only. `Scry.Bounds.addBoundsFacts` writes the
 rows into the function's EDB.
 
 ### The claim

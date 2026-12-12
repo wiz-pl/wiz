@@ -293,7 +293,7 @@ def Scry.Taint.alertFindings (info : Scry.Analysis.FnInfo) (st : Scry.Eval.State
         | .none => Scry.Taint.singleNat s
         | .some pid => List.append (Scry.Taint.taintChain st pid) (Scry.Taint.singleNat s);
     Scry.Taint.Finding.mk s (Scry.Taint.sinkNameAt info s) arg path)
-    (Scry.Db.tupleAt st.db 5).toList
+    (Scry.Store.Db.tupleAt st.db 5).toList
 
 def Scry.Taint.insertFinding (f : Scry.Taint.Finding) (fs : List Scry.Taint.Finding) : List Scry.Taint.Finding :=
   match fs with
@@ -320,4 +320,4 @@ def Scry.Taint.alertsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) :
   match Scry.Eval.eval Scry.Taint.taintProgram (Scry.Taint.taintInput info spec) with
   | .none => .nil
   | .some st => List.map (fun row => (Scry.Taint.rowNat row 0, Scry.Taint.rowNat row 1))
-      (Scry.Db.tupleAt st.db 5).toList
+      (Scry.Store.Db.tupleAt st.db 5).toList

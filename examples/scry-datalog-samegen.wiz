@@ -29,9 +29,9 @@ def main : Nat :=
   match Scry.Eval.eval sg sgDb with
   | .none => 999
   | .some st =>
-    let pairs := Scry.Db.relSize st.db 1;
-    let a := if Scry.Db.memTuple st.db 1 [u 1, u 2] then 100000 else 0;
-    let b := if Scry.Db.memTuple st.db 1 [u 3, u 4] then 10000 else 0;
-    let c := if Scry.Db.memTuple st.db 1 [u 0, u 0] then 1000 else 0;
-    let d := if Scry.Db.memTuple st.db 1 [u 3, u 1] then 1 else 0;
+    let pairs := Scry.Store.Db.relSize st.db 1;
+    let a := if Scry.Store.Db.memTuple st.db 1 [u 1, u 2] then 100000 else 0;
+    let b := if Scry.Store.Db.memTuple st.db 1 [u 3, u 4] then 10000 else 0;
+    let c := if Scry.Store.Db.memTuple st.db 1 [u 0, u 0] then 1000 else 0;
+    let d := if Scry.Store.Db.memTuple st.db 1 [u 3, u 1] then 1 else 0;
     pairs * 1000000 + a + b + c + d

@@ -75,7 +75,7 @@ def Scry.ProverCmd.proLowerFile (path text spill : String) : Option Scry.ProverC
       .some (Scry.ProverCmd.ProLowered.mk t.funcs (List.length t.warnings))
 
 /-- A relation's row count. -/
-def Scry.ProverCmd.proRelN (st : Scry.Eval.State Nat) (rel : Nat) : Nat := Scry.Db.relSize st.db rel
+def Scry.ProverCmd.proRelN (st : Scry.Eval.State Nat) (rel : Nat) : Nat := Scry.Store.Db.relSize st.db rel
 
 def Scry.ProverCmd.proDump (st : Scry.Eval.State Nat) : Sys.EIO Unit := do
   Sys.EIO.lift (IO.println ("src\t" ++ Scry.ProverCmd.proRel st "src" Scry.RuleTaint.rtSrc));
@@ -450,7 +450,7 @@ def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) 
             let wantCut := String.eq o.mode "--cut";
             let wantDump := String.eq o.mode "--dump";
             let st0 := if Bool.or wantCut wantDump then
-              Scry.addBoundsFacts r.edb (Scry.boundsFactsOfFunc pr.pointsTo r)
+              Scry.Bounds.addBoundsFacts r.edb (Scry.Bounds.boundsFactsOfFunc pr.pointsTo r)
               else r.edb;
             let claim := Scry.ProverCmd.claimOf o fn (Scry.Prover.guardPoints st0);
             let v : Scry.Prover.Verdict := match o.mode with

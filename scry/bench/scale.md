@@ -279,8 +279,8 @@ and origins < 0.1 s.
 
 Restacked onto `ba1834a7`, #438's bounds rules read `rd`/`dom` from the plan's
 `Scry.Analysis.FnInfo`, which the linearised engine builds flow-only (both empty), so they found
-nothing (`tests/oob.wiz` failed). `Scry.boundsReaching` now answers reaching definitions
-from the def-use index (every query is at a use), and `Scry.boundsOfUnitWith` computes a
+nothing (`tests/oob.wiz` failed). `Scry.Bounds.boundsReaching` now answers reaching definitions
+from the def-use index (every query is at a use), and `Scry.Bounds.boundsOfUnitWith` computes a
 function's dominators only when it has a candidate finding (guards only remove findings).
 
 Output changes against the base (`agent/scry-scale-lower` `ba1834a7`: master `5522efd4`

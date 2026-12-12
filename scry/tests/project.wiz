@@ -72,9 +72,9 @@ def countName (p : Scry.Project) (n : String) : Nat :=
 def main : IO Unit := Sys.EIO.toIO (do
   -- path normalisation and URI escaping (the line-marker/artifact edge cases)
   check "path: a/x/../b.c normalises to a/b.c"
-    (String.eq (Scry.normalisePath "a/x/../b.c") "a/b.c");
+    (String.eq (Scry.Project.normalisePath "a/x/../b.c") "a/b.c");
   check "path: absolute normalisation keeps the root"
-    (String.eq (Scry.normalisePath "/a/./b/../c.c") "/a/c.c");
+    (String.eq (Scry.Project.normalisePath "/a/./b/../c.c") "/a/c.c");
   check "uri: a space is percent-encoded"
     (String.eq (Scry.uriEscape "a b.c") "a%20b.c");
 
@@ -83,12 +83,12 @@ def main : IO Unit := Sys.EIO.toIO (do
     "[{\"directory\":\"d\",\"file\":\"a.c\",\"arguments\":[\"cc\",\"-I\",\"inc\",\"-DFOO=1\",\"" ++
     "-c\",\"a.c\",\"-o\",\"a.o\",\"-MMD\"]}," ++
     "{\"directory\":\"d\",\"file\":\"b.c\",\"command\":\"cc -Iinc2 -DBAR=2 -c b.c -o b.o\"}]";
-  match Scry.parseCompdb dbText with
+  match Scry.Project.parseCompdb dbText with
   | .error e => check ("compdb parse: " ++ e) .false
   | .ok cmds => do
     check "compdb: two entries" (Nat.beq (List.length cmds) 2);
-    let c1 := WordArray.List.getD cmds 0 (Scry.CompileCommand.mk "" "" .nil);
-    let c2 := WordArray.List.getD cmds 1 (Scry.CompileCommand.mk "" "" .nil);
+    let c1 := WordArray.List.getD cmds 0 (Scry.Project.CompileCommand.mk "" "" .nil);
+    let c2 := WordArray.List.getD cmds 1 (Scry.Project.CompileCommand.mk "" "" .nil);
     check "compdb: -I and -D kept, -c/-o/-MMD dropped"
       (Bool.and (contains c1.flags "-I") (Bool.and (contains c1.flags "inc")
         (Bool.and (contains c1.flags "-DFOO=1")
@@ -100,13 +100,13 @@ def main : IO Unit := Sys.EIO.toIO (do
   -- (or a response file) refuses the database instead of being filtered into silence.
   let forbiddenB :=
     "[{\"directory\":\".\",\"file\":\"a.c\",\"arguments\":[\"cc\",\"-Bbin\",\"a.c\"]}]";
-  match Scry.parseCompdb forbiddenB with
+  match Scry.Project.parseCompdb forbiddenB with
   | .ok _ => check "compdb: -Bbin is refused" .false
   | .error e => check "compdb: -Bbin is refused (names the flag)"
       (String.contains e "-Bbin");
   let forbiddenRsp :=
     "[{\"directory\":\".\",\"file\":\"a.c\",\"arguments\":[\"cc\",\"@args.rsp\",\"a.c\"]}]";
-  match Scry.parseCompdb forbiddenRsp with
+  match Scry.Project.parseCompdb forbiddenRsp with
   | .ok _ => check "compdb: @file is refused" .false
   | .error e => check "compdb: @file is refused (names the file)"
       (String.contains e "@args.rsp");
@@ -117,14 +117,14 @@ def main : IO Unit := Sys.EIO.toIO (do
   let optDb :=
     "[{\"directory\":\".\",\"file\":\"a.c\",\"arguments\":[\"cc\",\"-I\",\"inc\",\"-DVAL=1\"," ++
     "\"-std=c11\",\"-O2\",\"-Wall\",\"-fPIC\",\"-c\",\"a.c\",\"-o\",\"a.o\"]}]";
-  match Scry.parseCompdb optDb with
+  match Scry.Project.parseCompdb optDb with
   | .ok _ => check "compdb: non-allowlisted flags are refused (-O2 named)" .false
   | .error e => check "compdb: non-allowlisted flags are refused (-O2 named)"
       (String.contains e "-O2");
   let normalDb :=
     "[{\"directory\":\".\",\"file\":\"a.c\",\"arguments\":[\"cc\",\"-I\",\"inc\",\"-DVAL=1\"," ++
     "\"-std=c11\",\"-c\",\"a.c\",\"-o\",\"a.o\"]}]";
-  match Scry.parseCompdb normalDb with
+  match Scry.Project.parseCompdb normalDb with
   | .error e => check ("compdb: normal flags parse (" ++ e ++ ")") .false
   | .ok cmds => match cmds with
     | .cons c _ => check "compdb: preprocessing flags kept, driver flags dropped"
@@ -158,27 +158,27 @@ def main : IO Unit := Sys.EIO.toIO (do
   -- the flag allowlist: only preprocessing flags may reach `cc -E`; a database is
   -- repository-supplied, so an execution vector is refused by name, never stripped
   check "compdb: -Bbin is refused by name"
-    (match Scry.parseCompdb
+    (match Scry.Project.parseCompdb
       "[{\"directory\":\"d\",\"file\":\"a.c\",\"arguments\":[\"cc\",\"-Bbin\",\"a.c\"]}]" with
       | .error e => String.contains e "-Bbin"
       | .ok _ => Bool.false);
   check "compdb: -fplugin is refused by name"
-    (match Scry.parseCompdb
+    (match Scry.Project.parseCompdb
       "[{\"directory\":\"d\",\"file\":\"a.c\",\"command\":\"cc -fplugin=bin/p.so a.c\"}]" with
       | .error e => String.contains e "-fplugin=bin/p.so"
       | .ok _ => Bool.false);
   check "compdb: @file is refused"
-    (match Scry.parseCompdb
+    (match Scry.Project.parseCompdb
       "[{\"directory\":\"d\",\"file\":\"a.c\",\"arguments\":[\"cc\",\"@bin/args\",\"a.c\"]}]" with
       | .error e => String.contains e "@bin/args"
       | .ok _ => Bool.false);
   check "compdb: an option-shaped value is refused"
-    (match Scry.parseCompdb
+    (match Scry.Project.parseCompdb
       "[{\"directory\":\"d\",\"file\":\"a.c\",\"arguments\":[\"cc\",\"-I\",\"-Bbin\",\"a.c\"]}]" with
       | .error e => String.contains e "-Bbin"
       | .ok _ => Bool.false);
   check "compdb: -std=c11 kept, -o/-c dropped"
-    (match Scry.parseCompdb
+    (match Scry.Project.parseCompdb
       "[{\"directory\":\"d\",\"file\":\"a.c\",\"arguments\":[\"cc\",\"-std=c11\",\"-DX=1\",\"-c\",\"a.c\",\"-o\",\"a.o\"]}]" with
       | .error _ => Bool.false
       | .ok cmds => match cmds with

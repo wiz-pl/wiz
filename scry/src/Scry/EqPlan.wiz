@@ -61,10 +61,10 @@ structure Scry.EqSorts where
 def Scry.EqSorts.empty : Scry.EqSorts := Scry.EqSorts.mk .nil
 
 def Scry.EqSorts.graph (sorts : Scry.EqSorts) (s : Nat) : Scry.Egraph.EGraph :=
-  Scry.assocGet Scry.Egraph.EGraph.empty s sorts.graphs
+  Scry.Store.assocGet Scry.Egraph.EGraph.empty s sorts.graphs
 
 def Scry.EqSorts.setGraph (sorts : Scry.EqSorts) (s : Nat) (g : Scry.Egraph.EGraph) : Scry.EqSorts :=
-  Scry.EqSorts.mk (Scry.assocSet s g sorts.graphs)
+  Scry.EqSorts.mk (Scry.Store.assocSet s g sorts.graphs)
 
 def Scry.EqSorts.size (sorts : Scry.EqSorts) : Nat := List.length sorts.graphs
 
@@ -167,52 +167,52 @@ def Scry.Plan.canonRow {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
 
 /-- Rewrite and deduplicate one tuple relation. -/
 def Scry.Plan.canonRowsGo {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts) (rel : Nat) :
-    List (List U64) → Scry.TupleRel → Bool → Scry.TupleRel × Bool
+    List (List U64) → Scry.Store.TupleRel → Bool → Scry.Store.TupleRel × Bool
   | .nil, acc, changed => (acc, changed)
   | .cons row rest, acc, changed =>
     let row' := Scry.Plan.canonRow p sorts rel row;
-    let moved := Bool.not (Scry.rowEq row row');
+    let moved := Bool.not (Scry.Store.rowEq row row');
     let ins := acc.insert row';
     Scry.Plan.canonRowsGo p sorts rel rest ins.1
       (if moved then .true else changed)
 
 /-- Rewrite one tuple relation; `changed` also covers rows that collapsed by rewriting. -/
 def Scry.Plan.canonTuple {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts) (rel : Nat)
-    (t : Scry.TupleRel) : Scry.TupleRel × Bool :=
-  let r := Scry.Plan.canonRowsGo p sorts rel t.toList Scry.TupleRel.empty .false;
+    (t : Scry.Store.TupleRel) : Scry.Store.TupleRel × Bool :=
+  let r := Scry.Plan.canonRowsGo p sorts rel t.toList Scry.Store.TupleRel.empty .false;
   (r.1, Bool.or r.2 (Bool.not (Nat.beq t.size r.1.size)))
 
 /-- Rewrite and re-key one lattice relation, joining the values of keys that collapse. -/
-def Scry.emptyLat {L : Type} (rel : Nat) : Scry.LatRel L :=
-  Scry.Db.latAt (Scry.Db.empty) rel
+def Scry.emptyLat {L : Type} (rel : Nat) : Scry.Store.LatRel L :=
+  Scry.Store.Db.latAt (Scry.Store.Db.empty) rel
 
 def Scry.Plan.canonLatGo {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts) (rel : Nat) :
-    List (List U64 × L) → Scry.LatRel L → Bool → Scry.LatRel L × Bool
+    List (List U64 × L) → Scry.Store.LatRel L → Bool → Scry.Store.LatRel L × Bool
   | .nil, acc, changed => (acc, changed)
   | .cons e rest, acc, changed =>
     let key' := Scry.Plan.canonRow p sorts rel e.1;
-    let moved := Bool.not (Scry.rowEq e.1 key');
-    let old := Scry.LatRel.find acc key';
+    let moved := Bool.not (Scry.Store.rowEq e.1 key');
+    let old := Scry.Store.LatRel.find acc key';
     let v := match old with
       | .none => e.2
       | .some x => p.prog.ops.join x e.2;
-    let acc' := Scry.LatRel.set acc key' v;
+    let acc' := Scry.Store.LatRel.set acc key' v;
     Scry.Plan.canonLatGo p sorts rel rest acc'
       (if Bool.or moved (match old with | .none => .false | .some _ => .true)
        then .true else changed)
 
 def Scry.Plan.canonLat {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts) (rel : Nat)
-    (t : Scry.LatRel L) : Scry.LatRel L × Bool :=
+    (t : Scry.Store.LatRel L) : Scry.Store.LatRel L × Bool :=
   Scry.Plan.canonLatGo p sorts rel t.toList (Scry.emptyLat rel) .false
 
 /-- The result of canonicalising a database: the rewritten database and whether
 anything moved. -/
 structure Scry.CanonDb (L : Type) where
-  db : Scry.Db L
+  db : Scry.Store.Db L
   changed : Bool
 
 def Scry.Plan.canonTuplesGo {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts) :
-    List (Nat × Scry.TupleRel) → Scry.Db L → Bool → Scry.Db L × Bool
+    List (Nat × Scry.Store.TupleRel) → Scry.Store.Db L → Bool → Scry.Store.Db L × Bool
   | .nil, out, changed => (out, changed)
   | .cons e rest, out, changed =>
     let c := Scry.Plan.canonTuple p sorts e.1 e.2;
@@ -220,7 +220,7 @@ def Scry.Plan.canonTuplesGo {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts) 
       (Bool.or changed c.2)
 
 def Scry.Plan.canonLatsGo {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts) :
-    List (Nat × Scry.LatRel L) → Scry.Db L → Bool → Scry.Db L × Bool
+    List (Nat × Scry.Store.LatRel L) → Scry.Store.Db L → Bool → Scry.Store.Db L × Bool
   | .nil, out, changed => (out, changed)
   | .cons e rest, out, changed =>
     let c := Scry.Plan.canonLat p sorts e.1 e.2;
@@ -230,13 +230,13 @@ def Scry.Plan.canonLatsGo {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts) :
 /-- The canonicalise step: rewrite every `eqsort` column in place, deduplicate tuples and
 re-key lattice entries. The e-graphs are unchanged. -/
 def Scry.Plan.canonDb {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (db : Scry.Db L) : Scry.CanonDb L :=
-  let a := Scry.Plan.canonTuplesGo p sorts db.tuples (Scry.Db.empty) .false;
+    (db : Scry.Store.Db L) : Scry.CanonDb L :=
+  let a := Scry.Plan.canonTuplesGo p sorts db.tuples (Scry.Store.Db.empty) .false;
   let b := Scry.Plan.canonLatsGo p sorts db.lats a.1 .false;
   Scry.CanonDb.mk b.1 (Bool.or a.2 b.2)
 
 /-- Every tuple fact currently in the database (as a `PFact`). -/
-def Scry.Plan.dbFacts {L : Type} (p : Scry.Plan L) (db : Scry.Db L) :
+def Scry.Plan.dbFacts {L : Type} (p : Scry.Plan L) (db : Scry.Store.Db L) :
     List (Scry.Eval.PFact L) :=
   List.foldr (fun e acc =>
     List.append (List.map (fun row => Scry.Eval.PFact.mk e.1 row .none) e.2.toList) acc)

@@ -53,7 +53,7 @@ structure Scry.ProjectReport where
 -- ## Origins
 
 /-- The original file and text of a span, using its own unit's file table. -/
-def Scry.Project.spanFile (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Scry.Wil.Span) :
+def Scry.Project.spanFile (p : Scry.Project) (u : Scry.Project.ProjectUnit) (sp : Scry.Wil.Span) :
     String × String :=
   let uri := WordArray.List.getD u.tu.paths sp.file u.path;
   let text := WordArray.List.getD u.tu.files sp.file "";
@@ -62,7 +62,7 @@ def Scry.Project.spanFile (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Scry.W
 /-- The origin of a span; when the original text is unavailable (a missing system
 header), keep the line/column the preprocessor already mapped instead of recomputing
 them from an empty string. -/
-def Scry.Project.originOf (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Scry.Wil.Span) :
+def Scry.Project.originOf (p : Scry.Project) (u : Scry.Project.ProjectUnit) (sp : Scry.Wil.Span) :
     Scry.Origin :=
   let ft := p.spanFile u sp;
   match String.isEmpty ft.2 with
@@ -75,7 +75,7 @@ partial def Scry.Project.originsOfGo (p : Scry.Project) (i : Nat) (funcs : List 
     (acc : Scry.OriginMap) : Scry.OriginMap :=
   match funcs with
   | .nil => List.reverse acc
-  | .cons f rest => match Scry.nthOpt p.units (WordArray.List.getD p.funcTu i 0) with
+  | .cons f rest => match Scry.Project.nthOpt p.units (WordArray.List.getD p.funcTu i 0) with
     | .none => Scry.Project.originsOfGo p (Nat.succ i) rest acc
     | .some u =>
       let g := Scry.Analysis.flatten f;
@@ -91,13 +91,13 @@ def Scry.Project.origins (p : Scry.Project) : Scry.OriginMap :=
 
 -- ## Lowering-boundary warnings
 
-def Scry.Project.boundaryOfFunc (p : Scry.Project) (u : Scry.ProjectUnit)
+def Scry.Project.boundaryOfFunc (p : Scry.Project) (u : Scry.Project.ProjectUnit)
     (w : Scry.Lower.Warning) : Scry.TaintCmd.BoundaryFinding :=
   Scry.TaintCmd.BoundaryFinding.mk "scry/lowering/boundary" w.message w.func 0
     (.some (p.originOf u w.span))
 
 /-- Every unit's lowering warnings, located in the original file. -/
-partial def Scry.Project.boundariesGo (p : Scry.Project) (units : List Scry.ProjectUnit)
+partial def Scry.Project.boundariesGo (p : Scry.Project) (units : List Scry.Project.ProjectUnit)
     (acc : List Scry.TaintCmd.BoundaryFinding) : List Scry.TaintCmd.BoundaryFinding :=
   match units with
   | .nil => List.reverse acc
@@ -139,7 +139,7 @@ def Scry.boundaryFile (b : Scry.TaintCmd.BoundaryFinding) : String :=
 
 /-- The `checked` flag of a finding (`false` when the check list is shorter). -/
 def Scry.ProjectReport.checkedOf (r : Scry.ProjectReport) (i : Nat) : Bool :=
-  match Scry.nthOpt r.checks i with
+  match Scry.Project.nthOpt r.checks i with
   | .some b => b
   | .none => .false
 

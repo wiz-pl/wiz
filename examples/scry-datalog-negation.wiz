@@ -43,10 +43,10 @@ def db : Scry.Eval.State Nat :=
   edge (edge (node (node (node (node Scry.Eval.State.empty 1) 2) 3) 4) 1 2) 2 3
 
 def goodDigest (st : Scry.Eval.State Nat) : Nat :=
-  let unreachable := Scry.Db.relSize st.db 3;
-  let four := if Scry.Db.memTuple st.db 3 [u 4] then 100 else 0;
-  let one := if Scry.Db.memTuple st.db 3 [u 1] then 10 else 0;
-  unreachable * 10000 + four + one + Scry.Db.relSize st.db 2
+  let unreachable := Scry.Store.Db.relSize st.db 3;
+  let four := if Scry.Store.Db.memTuple st.db 3 [u 4] then 100 else 0;
+  let one := if Scry.Store.Db.memTuple st.db 3 [u 1] then 10 else 0;
+  unreachable * 10000 + four + one + Scry.Store.Db.relSize st.db 2
 
 def main : Nat :=
   let g := match Scry.Eval.eval good db with

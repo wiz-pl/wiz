@@ -27,7 +27,7 @@ def tcState : Scry.Eval.State Nat :=
       (Scry.Eval.State.addTuple (Scry.Eval.State.addTuple Scry.Eval.State.empty 0 [u 1, u 2]) 0 [u 2, u 3]) 0 [u 3, u 4])
     0 [u 1, u 2]
 
-def tcEdb : Scry.Db Nat := tcState.db
+def tcEdb : Scry.Store.Db Nat := tcState.db
 
 def ev (pairs : List (Nat × Nat)) : Scry.Eval.Env Nat :=
   Scry.Eval.Env.mk (List.map (fun p => (p.1, u p.2)) pairs) []
@@ -98,7 +98,7 @@ def latState : Scry.Eval.State Nat :=
   Scry.Eval.State.addLatFact
     (Scry.Eval.State.addTuple Scry.Eval.State.empty 0 [u 0, u 1]) minOps 1 [u 0] 5
 
-def latEdb : Scry.Db Nat := latState.db
+def latEdb : Scry.Store.Db Nat := latState.db
 
 def lnode (key : Nat) (v : Nat) (rule : Nat) (env : Scry.Eval.Env Nat) (pids : List Nat) :
     Scry.Cert.ProofNode Nat := ln 1 key v rule env pids
@@ -138,7 +138,7 @@ def negState : Scry.Eval.State Nat :=
     (Scry.Eval.State.addTuple
       (Scry.Eval.State.addTuple Scry.Eval.State.empty 0 [u 1]) 0 [u 2]) 2 [u 1, u 2]
 
-def negEdb : Scry.Db Nat := negState.db
+def negEdb : Scry.Store.Db Nat := negState.db
 
 -- `bad(2)`: `node(2)` holds and `edge(2,2)` is absent, so the negation holds.
 def negDeriv : Scry.Cert.Derivation Nat :=

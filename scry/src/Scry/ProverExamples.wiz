@@ -258,7 +258,7 @@ def Scry.proverCutVacuousVerdict : Scry.Prover.Verdict :=
 if (n > 16) return;      -- the false edge establishes n <= 16
 return;
 ```
-No memory is involved; this isolates `Scry.boundsCondBounds`/`boundsGuardRows` from the
+No memory is involved; this isolates `Scry.Bounds.boundsCondBounds`/`boundsGuardRows` from the
 C frontend (the corpus covers the frontend path). -/
 def Scry.guardFn : Scry.Wil.Func :=
   let n := Scry.Wil.var 0 Scry.Wil.u64;
@@ -274,4 +274,4 @@ def Scry.guardFn : Scry.Wil.Func :=
 def Scry.guardFnInfo : Scry.Analysis.FnInfo := Scry.Analysis.fnInfo Scry.guardFn
 
 def Scry.guardFnRows : List (List Nat) :=
-  Scry.boundsGuardRows Scry.guardFnInfo Scry.guardFnInfo.g
+  Scry.Bounds.boundsGuardRows Scry.guardFnInfo Scry.guardFnInfo.g

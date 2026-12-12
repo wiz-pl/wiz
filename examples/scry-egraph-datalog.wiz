@@ -49,15 +49,15 @@ def main : Nat :=
   match Scry.Eval.eval prog db with
   | .none => 900
   | .some st =>
-    let rows := (Scry.Db.tupleAt st.db 1).toList;
+    let rows := (Scry.Store.Db.tupleAt st.db 1).toList;
     let m := Scry.Egraph.EGraph.mergeFacts ga rows;
     let cfa := classOfD m.1 (Scry.Egraph.ENode.mk 3 [0]) 901;
     let cfb := classOfD m.1 (Scry.Egraph.ENode.mk 3 [1]) 902;
     let cfc := classOfD m.1 (Scry.Egraph.ENode.mk 3 [2]) 903;
     Scry.Egraph.EGraph.numClasses m.1 * 1000 +
-    Scry.Db.relSize st.db 1 * 100 +
+    Scry.Store.Db.relSize st.db 1 * 100 +
     (if Scry.Egraph.EGraph.sameClass m.1 cfa cfb then 10 else 0) +
     (if Scry.Egraph.EGraph.sameClass m.1 cfb cfc then 1 else 0) +
     (if Scry.Egraph.EGraph.canonical m.1 then 100 else 0) +
     (if m.2 then 10 else 0) +
-    (if Nat.beq (Scry.Db.relSize st.db 1) 9 then 1000 else 0)
+    (if Nat.beq (Scry.Store.Db.relSize st.db 1) 9 then 1000 else 0)

@@ -68,13 +68,13 @@ per-premise fact lookup a hash probe instead of a scan of every step ever derive
 the heap is an `Array` so a lookup by id is constant time (it was a scan of the heap,
 which made explaining a large derivation quadratic). -/
 structure Scry.Eval.State (L : Type) where
-  db : Scry.Db L
+  db : Scry.Store.Db L
   steps : Array (Scry.Eval.ProofStep L)
   next : Nat
   stepIdx : WordMap.U64Map (List (Scry.Eval.PFact L × Nat))
 
 def Scry.Eval.State.empty {L : Type} : Scry.Eval.State L :=
-  Scry.Eval.State.mk (Scry.Db.empty) (Array.empty : Array (Scry.Eval.ProofStep L)) 0 WordMap.U64Map.empty
+  Scry.Eval.State.mk (Scry.Store.Db.empty) (Array.empty : Array (Scry.Eval.ProofStep L)) 0 WordMap.U64Map.empty
 
 def Scry.Eval.optEq {L : Type} (eqL : L → L → Bool) : Option L → Option L → Bool
   | .none, .none => .true
@@ -84,13 +84,13 @@ def Scry.Eval.optEq {L : Type} (eqL : L → L → Bool) : Option L → Option L 
 
 def Scry.Eval.pfactEq {L : Type} (eqL : L → L → Bool) (a b : Scry.Eval.PFact L) : Bool :=
   if Nat.beq a.rel b.rel then
-    if Scry.rowEq a.args b.args then Scry.Eval.optEq eqL a.lat b.lat else .false
+    if Scry.Store.rowEq a.args b.args then Scry.Eval.optEq eqL a.lat b.lat else .false
   else .false
 
 /-- A fact's index key: relation and columns. The lattice value is deliberately not
 hashed (a key can have several historical values); bucket equality still checks it. -/
 def Scry.Eval.factHash {L : Type} (fact : Scry.Eval.PFact L) : U64 :=
-  Scry.rowHash (U64.ofNat fact.rel) fact.args
+  Scry.Store.rowHash (U64.ofNat fact.rel) fact.args
 
 /-- Find a fact's id in one hash bucket, newest first, exactly like `findStepL` over the
 whole heap. -/
@@ -180,7 +180,7 @@ def Scry.Eval.State.premiseLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.L
 def Scry.Eval.State.addTuple {L : Type} (st : Scry.Eval.State L) (rel : Nat) (row : List U64) : Scry.Eval.State L :=
   match st with
   | .mk db steps next idx =>
-    match Scry.Db.insertTuple db rel row with
+    match Scry.Store.Db.insertTuple db rel row with
     | (db', .true) =>
       let fact := Scry.Eval.PFact.mk rel row .none;
       Scry.Eval.State.mk db'
@@ -194,13 +194,13 @@ def Scry.Eval.State.addLatFact {L : Type} (st : Scry.Eval.State L) (ops : Scry.L
     (rel : Nat) (key : List U64) (v : L) : Scry.Eval.State L :=
   match st with
   | .mk db steps next idx =>
-    let old := match Scry.Db.findLat db rel key with
+    let old := match Scry.Store.Db.findLat db rel key with
       | .none => ops.bot
       | .some x => x;
     let nv := ops.join old v;
     if ops.eq nv old then Scry.Eval.State.mk db steps next idx
     else
-      let db' := Scry.Db.setLat db rel key nv;
+      let db' := Scry.Store.Db.setLat db rel key nv;
       let fact := Scry.Eval.PFact.mk rel key (.some nv);
       Scry.Eval.State.mk db'
         (Array.push steps (Scry.Eval.ProofStep.mk next fact .none .nil))
@@ -211,7 +211,7 @@ def Scry.Eval.State.addDerivedTuple {L : Type} (st : Scry.Eval.State L) (rule : 
     (rel : Nat) (row : List U64) : Scry.Eval.State L × Bool :=
   match st with
   | .mk db steps next idx =>
-    match Scry.Db.insertTuple db rel row with
+    match Scry.Store.Db.insertTuple db rel row with
     | (db', .true) =>
       let fact := Scry.Eval.PFact.mk rel row .none;
       (Scry.Eval.State.mk db'
@@ -224,13 +224,13 @@ def Scry.Eval.State.addDerivedLat {L : Type} (st : Scry.Eval.State L) (ops : Scr
     (rule : Nat) (premises : List Nat) (rel : Nat) (key : List U64) (v : L) : Scry.Eval.State L × Bool :=
   match st with
   | .mk db steps next idx =>
-    let old := match Scry.Db.findLat db rel key with
+    let old := match Scry.Store.Db.findLat db rel key with
       | .none => ops.bot
       | .some x => x;
     let nv := ops.join old v;
     if ops.eq nv old then (Scry.Eval.State.mk db steps next idx, .false)
     else
-      let db' := Scry.Db.setLat db rel key nv;
+      let db' := Scry.Store.Db.setLat db rel key nv;
       let fact := Scry.Eval.PFact.mk rel key (.some nv);
       (Scry.Eval.State.mk db'
         (Array.push steps (Scry.Eval.ProofStep.mk next fact (.some rule) premises))
@@ -249,7 +249,7 @@ def Scry.Eval.envGet {A : Type} (n : Nat) : List (Nat × A) → Option A
 def Scry.Eval.Env.bindVal {L : Type} (env : Scry.Eval.Env L) (n : Nat) (v : U64) : Option (Scry.Eval.Env L) :=
   match Scry.Eval.envGet n env.vals with
   | .none => .some (Scry.Eval.Env.mk (.cons (n, v) env.vals) env.lats)
-  | .some old => if Scry.eqU64 old v then .some env else .none
+  | .some old => if Scry.Store.eqU64 old v then .some env else .none
 
 def Scry.Eval.Env.bindLat {L : Type} (env : Scry.Eval.Env L) (ops : Scry.LatOps L) (n : Nat) (v : L) :
     Option (Scry.Eval.Env L) :=
@@ -288,7 +288,7 @@ def Scry.Eval.unifyTerms {L : Type} (ops : Scry.LatOps L) :
   | .cons _ _, .nil, _ => .none
   | .cons t ts, .cons v vs, env =>
     match t with
-    | .lit c => if Scry.eqU64 c v then Scry.Eval.unifyTerms ops ts vs env else .none
+    | .lit c => if Scry.Store.eqU64 c v then Scry.Eval.unifyTerms ops ts vs env else .none
     | .var n => match env.bindVal n v with
       | .none => .none
       | .some env' => Scry.Eval.unifyTerms ops ts vs env'
@@ -310,14 +310,14 @@ columns, or the whole relation when no bound column is indexed. Candidate order 
 bucket is the relation's order, so matching results are unchanged. -/
 def Scry.Eval.candidateRows {L : Type} (st : Scry.Eval.State L) (rel : Nat) (args : List Scry.Term)
     (env : Scry.Eval.Env L) : List (List U64) :=
-  let t := Scry.Db.tupleAt st.db rel;
+  let t := Scry.Store.Db.tupleAt st.db rel;
   match t.candidates (Scry.Eval.boundArgs env.vals args) with
   | .some rows => rows
   | .none => t.toList
 
 def Scry.Eval.candidateLatEntries {L : Type} (st : Scry.Eval.State L) (rel : Nat)
     (key : List Scry.Term) (env : Scry.Eval.Env L) : List (List U64 × L) :=
-  let t := Scry.Db.latAt st.db rel;
+  let t := Scry.Store.Db.latAt st.db rel;
   match t.candidates (Scry.Eval.boundArgs env.vals key) with
   | .some es => es
   | .none => t.toList
@@ -407,13 +407,13 @@ def Scry.Eval.latKeyMem (e : Nat × List U64) : List (Nat × List U64) → Bool
   | .nil => .false
   | .cons x rest =>
     if Nat.beq e.1 x.1 then
-      (if Scry.rowEq e.2 x.2 then .true else Scry.Eval.latKeyMem e rest)
+      (if Scry.Store.rowEq e.2 x.2 then .true else Scry.Eval.latKeyMem e rest)
     else Scry.Eval.latKeyMem e rest
 
 def Scry.Eval.dedupLatKeys (ks : List (Nat × List U64)) : List (Nat × List U64) :=
   let rev := (List.foldl (fun (acc : WordMap.U64Map (List (Nat × List U64)) × List (Nat × List U64))
       (e : Nat × List U64) =>
-    let h := Scry.rowHash (U64.ofNat e.1) e.2;
+    let h := Scry.Store.rowHash (U64.ofNat e.1) e.2;
     let bucket := WordMap.U64Map.findD acc.1 h .nil;
     if Scry.Eval.latKeyMem e bucket then acc
     else (WordMap.U64Map.insert acc.1 h (.cons e bucket), .cons e acc.2))
@@ -427,7 +427,7 @@ def Scry.Eval.deltaLatEntries {L : Type} (st : Scry.Eval.State L) (d : Scry.Eval
     List (List U64 × L) :=
   List.foldr (fun e acc =>
     if Nat.beq e.1 rel then
-      match Scry.Db.findLat st.db rel e.2 with
+      match Scry.Store.Db.findLat st.db rel e.2 with
       | .none => acc
       | .some v => .cons (e.2, v) acc
     else acc) .nil d.lats
@@ -518,7 +518,7 @@ def Scry.Eval.Rule.positionsIn {L : Type} (strat : List Nat) (s : Nat) (r : Scry
 
 /-- Every fact currently in a relation of stratum `s` (the initial delta of the stratum). -/
 def Scry.Eval.initialDeltaTuples {L : Type} (strat : List Nat) (s : Nat) :
-    List (Nat × Scry.TupleRel) → List (Scry.Eval.PFact L)
+    List (Nat × Scry.Store.TupleRel) → List (Scry.Eval.PFact L)
   | .nil => .nil
   | .cons e rest =>
     if Scry.Eval.inStratum strat s e.1 then
@@ -527,7 +527,7 @@ def Scry.Eval.initialDeltaTuples {L : Type} (strat : List Nat) (s : Nat) :
     else Scry.Eval.initialDeltaTuples strat s rest
 
 def Scry.Eval.initialDeltaLats {L : Type} (strat : List Nat) (s : Nat) :
-    List (Nat × Scry.LatRel L) → List (Nat × List U64)
+    List (Nat × Scry.Store.LatRel L) → List (Nat × List U64)
   | .nil => .nil
   | .cons e rest =>
     if Scry.Eval.inStratum strat s e.1 then
@@ -703,7 +703,7 @@ def Scry.Eval.State.whyTuple {L : Type} (st : Scry.Eval.State L) (ops : Scry.Lat
 
 def Scry.Eval.State.whyLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
     (rel : Nat) (key : List U64) : Option (Scry.Eval.ProofStep L) :=
-  match Scry.Db.findLat st.db rel key with
+  match Scry.Store.Db.findLat st.db rel key with
   | .none => .none
   | .some v => st.findStep ops (Scry.Eval.PFact.mk rel key (.some v))
 

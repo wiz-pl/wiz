@@ -18,7 +18,7 @@ translation unit it runs the toolchain's preprocessor with **that unit's own fla
 system-header bodies (the line map stays exact, but glibc's inline bodies are not
 analysed), parses the resulting text with the S1 shim, maps every node back to the
 original file/line/column and lowers it with `Scry.Lower.lowerTU`. Then
-`Scry.projectOfUnits` resolves calls across units and builds the project EDB. The
+`Scry.Project.projectOfUnits` resolves calls across units and builds the project EDB. The
 `--keep-system-headers` flag disables the blanking.
 
 Discovery:
@@ -165,7 +165,7 @@ def Scry.ProjectIO.preprocess (cc : String) (cwd : Option String) (flags : List 
         (String.append "\n" out.stderr)))))
 
 /-- Parse a preprocessed unit (the cache miss path). -/
-def Scry.ProjectIO.parseUnit (cmd : Scry.CompileCommand) (pre : Scry.Preprocessed) :
+def Scry.ProjectIO.parseUnit (cmd : Scry.Project.CompileCommand) (pre : Scry.Preprocessed) :
     Sys.EIO (Scry.CstStore × Nat) := do
   st ← Scry.Native.parse "c" pre.text;
   let errors := Scry.Native.errorCount st;
@@ -207,8 +207,8 @@ def Scry.ProjectIO.lowerUnit (allowErrors : Bool) (cache : Scry.ProjectCache.Cac
 /-- Build one translation unit: preprocess with `cmd.flags`, reuse or create a cached
 parse, line-map and lower. Returns the unit and the cache counters after this TU. -/
 def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bool)
-    (cache : Scry.ProjectCache.CacheOpts) (stats0 : Scry.ProjectCache.CacheStats) (cmd : Scry.CompileCommand) :
-    Sys.EIO (Scry.ProjectUnit × Scry.ProjectCache.CacheStats) := do
+    (cache : Scry.ProjectCache.CacheOpts) (stats0 : Scry.ProjectCache.CacheStats) (cmd : Scry.Project.CompileCommand) :
+    Sys.EIO (Scry.Project.ProjectUnit × Scry.ProjectCache.CacheStats) := do
   let cwd : Option String := match String.isEmpty cmd.directory with
     | .true => .none
     | .false => .some cmd.directory;
@@ -219,7 +219,7 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
   texts ← Scry.ProjectIO.loadTextsFrom
     (List.append [srcDir] (Scry.ProjectIO.searchDirs cmd.directory cmd.flags)) paths;
   let pre0 := Scry.preprocess cmd.file raw texts;
-  let pre1 := { pre0 with paths := List.map Scry.normalisePath pre0.paths };
+  let pre1 := { pre0 with paths := List.map Scry.Project.normalisePath pre0.paths };
   let pre := match keepSystem with
     | .true => pre1
     | .false => Scry.ProjectIO.stripSystem pre1;
@@ -253,13 +253,13 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
     let dg := Scry.ProjectCache.cstFullDigest store;
     stats2 ← Scry.ProjectIO.saveIfMiss cache hit stats1 cache.dir key pd
       (Nat.repr errors) dg (Scry.CstStore.render store);
-    let target := Scry.normalisePath cmd.file;
+    let target := Scry.Project.normalisePath cmd.file;
     tuStats ← Scry.ProjectIO.lowerUnit allowErrors cache cst dg target errors pre stats2;
-    Sys.EIO.pure (Scry.ProjectUnit.mk target pre cst tuStats.1 errors store, tuStats.2)
+    Sys.EIO.pure (Scry.Project.ProjectUnit.mk target pre cst tuStats.1 errors store, tuStats.2)
 
 /-- The units built so far, the cache counters and the TUs skipped by `--skip-broken`. -/
 structure Scry.ProjectIO.BuildUnits where
-  units : List Scry.ProjectUnit
+  units : List Scry.Project.ProjectUnit
   stats : Scry.ProjectCache.CacheStats
   skipped : List (String × String)
 
@@ -267,7 +267,7 @@ structure Scry.ProjectIO.BuildUnits where
 asked. -/
 partial def Scry.ProjectIO.buildUnits (cc : String) (allowErrors : Bool) (keepSystem : Bool)
     (skipBroken : Bool) (cache : Scry.ProjectCache.CacheOpts) (stats : Scry.ProjectCache.CacheStats) :
-    List Scry.CompileCommand → Sys.EIO Scry.ProjectIO.BuildUnits
+    List Scry.Project.CompileCommand → Sys.EIO Scry.ProjectIO.BuildUnits
   | .nil => Sys.EIO.pure (Scry.ProjectIO.BuildUnits.mk .nil stats .nil)
   | .cons cmd rest => do
     res ← Sys.EIO.lift (Scry.ProjectIO.buildUnit cc allowErrors keepSystem cache stats cmd);
@@ -413,44 +413,44 @@ def Scry.ProjectIO.sortStrings (l : List String) : List String :=
 relative `directory` is relative to the database (some generators write it that way, not
 just absolute paths); `file` is kept relative to that directory, because that is how
 `cc -E` will see it (an absolute file is left absolute). -/
-def Scry.ProjectIO.normaliseCmd (compdbDir : String) (c : Scry.CompileCommand) :
-    Scry.CompileCommand :=
+def Scry.ProjectIO.normaliseCmd (compdbDir : String) (c : Scry.Project.CompileCommand) :
+    Scry.Project.CompileCommand :=
   let dir := match String.isEmpty c.directory with
     | .true => compdbDir
     | .false => Scry.ProjectIO.resolvePath compdbDir c.directory;
-  Scry.CompileCommand.mk dir c.file c.flags
+  Scry.Project.CompileCommand.mk dir c.file c.flags
 
 /-- The compile commands of a project: a compile database, or every `*.c` under `dir`
 with the command-line flags. The command-line flags are checked with the same allowlist as
 a database entry (the CLI only Scry.AiFixpoint.accepts `-I`/`-D`/`-U`/`-include`, so this is a guard for
 callers of the library). -/
 partial def Scry.ProjectIO.discover (dir : String) (compdb : Option String)
-    (flags : List String) : Sys.EIO (List Scry.CompileCommand) :=
+    (flags : List String) : Sys.EIO (List Scry.Project.CompileCommand) :=
   match compdb with
   | .some f => do
     text ← Sys.FS.readFile f;
-    extra ← match Scry.parseCompdbFlags "" flags with
+    extra ← match Scry.Project.parseCompdbFlags "" flags with
       | .error e => Sys.EIO.fail e
       | .ok ok => Sys.EIO.pure ok;
-    match Scry.parseCompdb text with
+    match Scry.Project.parseCompdb text with
     | .error e => Sys.EIO.fail e
     | .ok cmds => Sys.EIO.pure (List.map (fun c =>
         let c2 := Scry.ProjectIO.normaliseCmd (Scry.ProjectIO.parentDir f) c;
-        Scry.CompileCommand.mk c2.directory c2.file (List.append c2.flags extra)) cmds)
+        Scry.Project.CompileCommand.mk c2.directory c2.file (List.append c2.flags extra)) cmds)
   | .none => do
     let p := Sys.Path.join dir "compile_commands.json";
     there ← Sys.EIO.lift (Sys.FS.exists p);
     match there with
     | .true => Scry.ProjectIO.discover dir (.some p) flags
     | .false => do
-      extra ← match Scry.parseCompdbFlags "" flags with
+      extra ← match Scry.Project.parseCompdbFlags "" flags with
         | .error e => Sys.EIO.fail e
         | .ok ok => Sys.EIO.pure ok;
       w ← Scry.ProjectIO.walkGo dir;
       Scry.ProjectIO.reportSkippedLinks w.links;
       let files := Scry.ProjectIO.sortStrings w.files;
       Sys.EIO.pure (List.map (fun file =>
-        Scry.CompileCommand.mk "" file extra) files)
+        Scry.Project.CompileCommand.mk "" file extra) files)
 
 /-- Drop a trailing slash from a project root (SARIF URI bases are concatenated). -/
 def Scry.ProjectIO.trimRoot (p : String) : String :=
@@ -474,7 +474,7 @@ def Scry.ProjectIO.buildProject (dir0 : String) (compdb : Option String) (cc : S
       | .true => Scry.ProjectCache.CacheStats.enabledWith cache.dir
       | .false => Scry.ProjectCache.CacheStats.empty;
     r ← Scry.ProjectIO.buildUnits cc allowErrors keepSystem skipBroken cache stats0 cmds;
-    Sys.EIO.pure (Scry.projectOfUnitsWith dir r.units r.skipped, r.stats)
+    Sys.EIO.pure (Scry.Project.projectOfUnitsWith dir r.units r.skipped, r.stats)
 
 -- ## Command-line options
 
@@ -659,7 +659,7 @@ def Scry.ProjectIO.reportStatus (r : Scry.ProjectReport) (failOnFinding : Bool) 
 
 /-- Write the facts file, or print it when `out` is `-`. -/
 def Scry.ProjectIO.writeFacts (out : String) (p : Scry.Project) : Sys.EIO Unit := do
-  let text := Scry.renderProjectEdb p;
+  let text := Scry.Project.renderProjectEdb p;
   match String.eq out "-" with
   | .true => Sys.EIO.lift (IO.print text)
   | .false => Sys.FS.writeFile out text

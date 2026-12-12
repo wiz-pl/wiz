@@ -827,7 +827,7 @@ def Scry.RuleTaint.planInput (plan : Scry.RuleTaint.FuncPlan) (paramTaint : List
 -- ## Reading a result
 
 def Scry.RuleTaint.rtRows (st : Scry.Eval.State Nat) (rel : Nat) : List (List U64) :=
-  (Scry.Db.tupleAt st.db rel).toList
+  (Scry.Store.Db.tupleAt st.db rel).toList
 
 def Scry.RuleTaint.rtRowNat (row : List U64) (i : Nat) : Nat :=
   UIntN.toNat (Scry.Analysis.nthD (U64.ofNat 0) row i)

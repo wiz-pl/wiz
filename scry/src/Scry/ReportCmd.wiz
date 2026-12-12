@@ -309,10 +309,10 @@ def Scry.ReportCmd.reportFilesOf (path : String) : Sys.EIO (List String × List 
 /-- `p` made absolute against the current directory and normalised (`.`, `..`). -/
 def Scry.ReportCmd.reportAbsPath (p : String) : Sys.EIO String :=
   match String.startsWith p "/" with
-  | .true => Sys.EIO.pure (Scry.normalisePath p)
+  | .true => Sys.EIO.pure (Scry.Project.normalisePath p)
   | .false => do
     cwd ← Sys.FS.currentDir;
-    Sys.EIO.pure (Scry.normalisePath (Sys.Path.join cwd p))
+    Sys.EIO.pure (Scry.Project.normalisePath (Sys.Path.join cwd p))
 
 /-- Whether `target` (a real path) is one of the files this report reads. -/
 partial def Scry.ReportCmd.reportIsInput (target : String) : List String → Sys.EIO Bool
@@ -321,7 +321,7 @@ partial def Scry.ReportCmd.reportIsInput (target : String) : List String → Sys
     real ← Sys.EIO.lift (Sys.FS.realPath f);
     let hit := match real with
       | .ok r => String.eq r target
-      | .error _ => String.eq (Scry.normalisePath f) target;
+      | .error _ => String.eq (Scry.Project.normalisePath f) target;
     match hit with
     | .true => Sys.EIO.pure .true
     | .false => Scry.ReportCmd.reportIsInput target rest
@@ -342,7 +342,7 @@ def Scry.ReportCmd.reportOutTarget (o : Scry.ReportCmd.ReportOpts) (files : List
   | .error _ => Sys.EIO.pure ();
   rp ← Sys.EIO.lift (Sys.FS.realPath (Scry.ProjectIO.parentDir absOut));
   let target := match rp with
-    | .ok d => Sys.Path.join d (Scry.baseName absOut)
+    | .ok d => Sys.Path.join d (Scry.Project.baseName absOut)
     | .error _ => absOut;
   clash ← Scry.ReportCmd.reportIsInput target files;
   match clash with
@@ -356,7 +356,7 @@ def Scry.ReportCmd.reportOutTarget (o : Scry.ReportCmd.ReportOpts) (files : List
       root ← Sys.EIO.lift (Sys.FS.realPath o.path);
       let realRoot := match root with
         | .ok r => r
-        | .error _ => Scry.normalisePath o.path;
+        | .error _ => Scry.Project.normalisePath o.path;
       match Bool.and (Scry.ProjectIO.underRoot realRoot target)
           (String.endsWith target ".c") with
       | .true => Sys.EIO.fail ("--out " ++ o.out

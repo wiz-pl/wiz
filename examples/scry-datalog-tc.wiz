@@ -27,8 +27,8 @@ def tcMain : Nat :=
   match Scry.Eval.eval tc tcDb with
   | .none => 999
   | .some st =>
-    let pairs := Scry.Db.relSize st.db 1;
-    let hit := if Scry.Db.memTuple st.db 1 [u 1, u 4] then 100 else 0;
+    let pairs := Scry.Store.Db.relSize st.db 1;
+    let hit := if Scry.Store.Db.memTuple st.db 1 [u 1, u 4] then 100 else 0;
     let why := match st.whyTuple tcOps 1 [u 1, u 4] with
       | .none => 0
       | .some root =>

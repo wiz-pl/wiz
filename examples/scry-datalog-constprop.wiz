@@ -59,7 +59,7 @@ def constDb : Scry.Eval.State Cst :=
     (Scry.Eval.State.addTuple Scry.Eval.State.empty 0 [u 1, u 0]) 1 [u 2, u 1]
 
 def valOf (st : Scry.Eval.State Cst) (k : Nat) : Cst :=
-  match Scry.Db.findLat st.db 2 [u k] with
+  match Scry.Store.Db.findLat st.db 2 [u k] with
   | .none => .bot
   | .some v => v
 
@@ -73,4 +73,4 @@ def main : Nat :=
   | .none => 99999
   | .some st =>
     code (valOf st 1) * 1000000 + code (valOf st 2) * 10000 +
-      code (valOf st 5) * 10 + Scry.Db.latSize st.db 2
+      code (valOf st 5) * 10 + Scry.Store.Db.latSize st.db 2

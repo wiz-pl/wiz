@@ -102,7 +102,7 @@ inductive Scry.Registry.AnalysisTable : Type 1 where
 
 -- ## The default analyses
 
-/-- The two out-of-bounds rules as one analysis: `Scry.boundsCheckWith` already reads both
+/-- The two out-of-bounds rules as one analysis: `Scry.Bounds.boundsCheckWith` already reads both
 `check` names from the pack, so one row serves both and the per-function finding order is
 the order the analysis has always produced. `s` is the semantics whose `events` the
 analysis consumes; the default row passes `Scry.Engine.Wil.concrete`. -/
@@ -113,7 +113,7 @@ def Scry.Registry.boundsAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift :
     s
     lift
     (fun i ir =>
-      let r := Scry.boundsCheckWithModels i.models s ir i.pt i.pack i.results;
+      let r := Scry.Bounds.boundsCheckWithModels i.models s ir i.pt i.pack i.results;
       Scry.Registry.AnalysisOutput.mk r.findings r.warnings)
 
 /-- The use-after-free rule. `Scry.lifetimeFindingsWithModels` still reads the Wil fact

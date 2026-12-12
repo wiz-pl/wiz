@@ -41,6 +41,6 @@ def main : Nat :=
   match Scry.Eval.eval latProg latDb with
   | .none => 999
   | .some st =>
-    match Scry.Db.findLat st.db 1 [u 3] with
+    match Scry.Store.Db.findLat st.db 1 [u 3] with
     | .none => 888
-    | .some v => (v.1 * 10 + v.2) * 1000 + Scry.Db.latSize st.db 1
+    | .some v => (v.1 * 10 + v.2) * 1000 + Scry.Store.Db.latSize st.db 1
