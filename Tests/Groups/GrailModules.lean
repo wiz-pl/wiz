@@ -39,9 +39,9 @@ def modulesGroup : Group where
         checkEq ["m.h"] (Module.headersOf "  -- import_c \"x.h\"\ndef x := 1\nimport_c \"m.h\"\n") },
     { name := "a file reaches modules in subdirectories", run := fun _ => do
         let dir ← mkTree libFiles
-        let ms ← Module.loadClosure ["lib", dir] "import Use\n#term four\n"
+        let ms ← Module.loadClosure ["lib", dir] "import Use\n#term Use.four\n"
         checkEq ["Data.Two", "Prelude", "Use"] (ms.toList.map (·.1) |>.toArray.qsort (· < ·)).toList
-        let s := runFrontend (R := ZeroOneMany) "import Use\n#term four\n" { trustedModule := Tests.libModule, loader := loaderOf ms }
+        let s := runFrontend (R := ZeroOneMany) "import Use\n#term Use.four\n" { trustedModule := Tests.libModule, loader := loaderOf ms }
         checkEq "[2:1: info: 4]" (toString (s.messages.toList.map (·.render "import Use\n#term Use.four\n")))
         let all ← Module.listRoot dir
         checkEq #["Data.Two", "Other", "Use"] (all.map (·.1)) },
@@ -233,10 +233,10 @@ def modulesGroup : Group where
         let cache ← IO.FS.createTempDir
         let ms ← Module.loadAll ["lib", dir]
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
-        let (_, h1) ← Cache.elaborateCached (some cache) [] "import Data.Two\ndef a : Nat := two\n" init 0
+        let (_, h1) ← Cache.elaborateCached (some cache) [] "import Data.Two\ndef a : Nat := Data.Two.two\n" init 0
         checkEq 0 h1
         -- another file: the modules come from the cache (Prelude's commands, and `two`)
-        let (s, h2) ← Cache.elaborateCached (some cache) [] "import Use\ndef b : Nat := four\n" init 0
+        let (s, h2) ← Cache.elaborateCached (some cache) [] "import Use\ndef b : Nat := Use.four\n" init 0
         check s.messages.isEmpty s!"messages: {s.messages.toList.map (·.text)}"
         check (h2 > 100) s!"only {h2} commands came from the cache"
         -- no temporary files are left behind
@@ -348,7 +348,7 @@ def modulesGroup : Group where
           let (s, h) ← Cache.elaborateCached (some cache) [] src ({ trustedModule := Tests.libModule, loader := loaderOf ms } : CommandState ZeroOneMany) 0
           check (!s.messages.any (·.severity == .error)) s!"messages: {s.messages.toList.map (·.text)}"
           pure h
-        let src := "import Use\nimport Other\ndef c : Nat := four + one\n"
+        let src := "import Use\nimport Other\ndef c : Nat := Use.four + Other.one\n"
         let _ ← elabSrc src
         let warm ← elabSrc src
         IO.FS.writeFile (dir / "Data/Two.wiz") "import Prelude\ndef two : Nat := 1 + 1\n"
@@ -723,7 +723,7 @@ def modulesGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import Use\nimport Other\n#term four + one\n"
+        let src := "import Use\nimport Other\n#term Use.four + Other.one\n"
         let ro ← IO.FS.createTempDir
         let (cold, _) ← Cache.elaborateCached (some ro) [] src init 0 (region := some opts)
           (verify := .warn)
@@ -811,7 +811,7 @@ def modulesGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import Use\nimport Other\n#term four + one\n"
+        let src := "import Use\nimport Other\n#term Use.four + Other.one\n"
         let (cold, _) ← Cache.elaborateCached (some cache) [] src init 0 (region := some opts)
           (verify := .warn)
         check (!cold.messages.any (·.severity == .error)) s!"messages: {cold.messages.toList.map (·.text)}"
@@ -859,7 +859,7 @@ def modulesGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import Use\nimport Other\n#term four + one\n"
+        let src := "import Use\nimport Other\n#term Use.four + Other.one\n"
         -- (cold: the text entries, manifests and regions in `ro`, as a Nix store would ship them)
         let ro ← IO.FS.createTempDir
         let (cold, _) ← Cache.elaborateCached (some ro) [] src init 0 (region := some opts)
