@@ -35,7 +35,7 @@ bundle is deliberately **not** `CstStore.render` (the `scry-cst 1` spill): the s
 not write `nextSib` or the child CSR, and `ofText` re-derives them, so a spill-only
 comparison hides exactly the class of round-trip bug the harness is for.
 
-The report is written with `Scry.CacheStats.empty`, so neither build has a cache line;
+The report is written with `Scry.ProjectCache.CacheStats.empty`, so neither build has a cache line;
 the cache statistics that must differ are in `manifest.txt` only.
 -/
 
@@ -62,7 +62,7 @@ def Scry.adIntern (t : Intern.InternTable) (i : Nat) : String :=
 /-- One node row: kind id, field id, flags, parent+1, file, span, nextSib+1. -/
 def Scry.adNodeRow (s : Scry.CstStore) (i : Nat) : String :=
   let sp := Scry.CstStore.spanOf s i;
-  Scry.adLine
+  Scry.ProjectCache.adLine
     [ Nat.repr (UIntN.toNat (WordArray.U32Array.get s.kindCol i))
     , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.fieldCol i))
     , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.flags i))
@@ -78,7 +78,7 @@ a cold native store used to write id 0 (`""`). -/
 def Scry.adChildRow (s : Scry.CstStore) (i : Nat) : String :=
   let lo := UIntN.toNat (WordArray.U32Array.get s.childOff i);
   let hi := UIntN.toNat (WordArray.U32Array.get s.childOff (Nat.succ i));
-  let arcs := Scry.adRange (Nat.sub hi lo) (fun k =>
+  let arcs := Scry.ProjectCache.adRange (Nat.sub hi lo) (fun k =>
     let j := Nat.add lo k;
     let f := WordArray.U32Array.get s.childField j;
     Nat.repr (UIntN.toNat (WordArray.U32Array.get s.children j)) ++ ":"
@@ -89,7 +89,7 @@ def Scry.adChildRow (s : Scry.CstStore) (i : Nat) : String :=
 /-- One edge row: source, target, label id and name. -/
 def Scry.adEdgeRow (s : Scry.CstStore) (i : Nat) : String :=
   let l := WordArray.U32Array.get s.edgeLabel i;
-  Scry.adLine
+  Scry.ProjectCache.adLine
     [ Nat.repr (UIntN.toNat (WordArray.U32Array.get s.edgeSrc i))
     , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.edgeDst i))
     , Nat.repr (UIntN.toNat l) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields l) ]
@@ -103,7 +103,7 @@ def Scry.adRelRows (s : Scry.CstStore) (i : Nat) : List String :=
     | .zero => 0
     | .succ _ => Nat.div (Nat.sub hi lo) arity;
   let tupleRow := fun (j : Nat) =>
-    Scry.adLine (Scry.adRange arity (fun k =>
+    Scry.ProjectCache.adLine (Scry.ProjectCache.adRange arity (fun k =>
       Nat.repr (UIntN.toNat (WordArray.U32Array.get s.relTuples
         (Nat.add lo (Nat.add (Nat.mul j arity) k))))));
   List.append
@@ -123,24 +123,24 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
   let np := Intern.InternTable.size s.paths;
   let nb := WordArray.U64Array.size s.bytes;
   let nr := Intern.InternTable.size s.relNames;
-  let kinds := Scry.adRange nk (fun i =>
+  let kinds := Scry.ProjectCache.adRange nk (fun i =>
     "kind\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.kinds i));
-  let fields := Scry.adRange nf (fun i =>
+  let fields := Scry.ProjectCache.adRange nf (fun i =>
     "field\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.fields i));
-  let paths := Scry.adRange np (fun i =>
+  let paths := Scry.ProjectCache.adRange np (fun i =>
     "path\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.paths i));
-  let bytes := Scry.adRange nb (fun i =>
+  let bytes := Scry.ProjectCache.adRange nb (fun i =>
     "bytes\t" ++ Nat.repr i ++ "\t" ++ Nat.repr (UIntN.toNat (WordArray.U64Array.get s.bytes i)));
-  let nodes := Scry.adRange n (fun i =>
+  let nodes := Scry.ProjectCache.adRange n (fun i =>
     "node\t" ++ Nat.repr i ++ "\t" ++ Scry.adNodeRow s i);
-  let children := Scry.adRange n (fun i =>
+  let children := Scry.ProjectCache.adRange n (fun i =>
     "child\t" ++ Nat.repr i ++ "\t" ++ Scry.adChildRow s i);
-  let edges := Scry.adRange m (fun i =>
+  let edges := Scry.ProjectCache.adRange m (fun i =>
     "edge\t" ++ Nat.repr i ++ "\t" ++ Scry.adEdgeRow s i);
-  let relnames := Scry.adRange nr (fun i =>
+  let relnames := Scry.ProjectCache.adRange nr (fun i =>
     "relname\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.relNames i));
   let rels := List.concat (List.map (fun i => Scry.adRelRows s i) (Scry.schemaRange r));
-  Scry.adLines (List.concat
+  Scry.ProjectCache.adLines (List.concat
     [ [ "store\tv1"
       , "language\t" ++ Scry.CstStore.cstEnc s.language
       , "kinds\t" ++ Nat.repr nk ]
@@ -163,13 +163,13 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
 
 -- ## The lowered TU
 
--- The canonical Wil dump lives in `Scry.ProjectCache` (`Scry.adTy` … `Scry.tuDump`):
+-- The canonical Wil dump lives in `Scry.ProjectCache` (`Scry.ProjectCache.adTy` … `Scry.ProjectCache.tuDump`):
 -- the lowering cache stores the same content, and `scry/tests/project.wiz` compares
 -- this dump cold against warm. Only the project-unit wrapper (which also names the CST
 -- store digest) is artifact-tool-specific.
 /-- The canonical dump of one project unit. -/
 def Scry.adUnit (u : Scry.ProjectUnit) : String :=
-  Scry.tuDump u.tu u.path u.errors (Scry.cstFullDigest u.store)
+  Scry.ProjectCache.tuDump u.tu u.path u.errors (Scry.ProjectCache.cstFullDigest u.store)
 
 
 -- ## The command
@@ -178,7 +178,7 @@ structure Scry.ArtifactOpts where
   target : String
   compdb : Option String
   cc : String
-  cache : Scry.CacheOpts
+  cache : Scry.ProjectCache.CacheOpts
   allowErrors : Bool
   keepSystem : Bool
   skipBroken : Bool
@@ -234,8 +234,8 @@ partial def Scry.parseArtifactArgs (target : Option String) (opts : Scry.Artifac
 
 /-- The cache statistics line, marked as metadata (a cold and a warm build must differ
 here; the invariant excludes it). -/
-def Scry.artifactCacheLine (s : Scry.CacheStats) : String :=
-  "cache-metadata\t" ++ Scry.CacheStats.line s
+def Scry.artifactCacheLine (s : Scry.ProjectCache.CacheStats) : String :=
+  "cache-metadata\t" ++ Scry.ProjectCache.CacheStats.line s
 
 /-- The manifest: unit order (an artifact), paths, skipped units, cache metadata. -/
 partial def Scry.artifactUnitsGo (i : Nat) : List Scry.ProjectUnit → List String
@@ -244,10 +244,10 @@ partial def Scry.artifactUnitsGo (i : Nat) : List Scry.ProjectUnit → List Stri
       ("unit\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc u.path)
       (Scry.artifactUnitsGo (Nat.succ i) rest)
 
-def Scry.artifactManifest (p : Scry.Project) (cache : Scry.CacheStats) : String :=
+def Scry.artifactManifest (p : Scry.Project) (cache : Scry.ProjectCache.CacheStats) : String :=
   let units := Scry.artifactUnitsGo 0 p.units;
   let skipped := List.map (fun x => "skipped\t" ++ x.1 ++ "\t" ++ x.2) p.skipped;
-  Scry.adLines (List.concat
+  Scry.ProjectCache.adLines (List.concat
     [ [ "scry-artifacts 1"
       , "root\t" ++ Scry.CstStore.cstEnc p.root
       , "units\t" ++ Nat.repr (List.length p.units) ]
@@ -268,7 +268,7 @@ partial def Scry.artifactUnitsGo2 (out : String) (i : Nat) :
 /-- Build, dump, and return. -/
 def Scry.artifactRun (args : List String) : Sys.EIO Unit := do
   match Scry.parseArtifactArgs .none
-      (Scry.ArtifactOpts.mk "" .none "cc" Scry.CacheOpts.none .false .false .false .none "") args with
+      (Scry.ArtifactOpts.mk "" .none "cc" Scry.ProjectCache.CacheOpts.none .false .false .false .none "") args with
   | .error e => do
     Sys.EIO.lift (Sys.IO.ePrintln ("scry-artifacts: " ++ e));
     Sys.EIO.lift (Sys.Process.exit 2)
@@ -277,14 +277,14 @@ def Scry.artifactRun (args : List String) : Sys.EIO Unit := do
     r ← Scry.ProjectIO.buildProject pair.1 opts.compdb opts.cc opts.allowErrors
       opts.keepSystem opts.skipBroken .nil opts.cache;
     let p := r.1;
-    Scry.mkdirp opts.out;
-    Scry.mkdirp (opts.out ++ "/units");
+    Scry.ProjectCache.mkdirp opts.out;
+    Scry.ProjectCache.mkdirp (opts.out ++ "/units");
     Sys.FS.writeFile (opts.out ++ "/manifest.txt") (Scry.artifactManifest p r.2);
     Scry.artifactUnitsGo2 opts.out 0 p.units;
     Sys.FS.writeFile (opts.out ++ "/project.edb") (Scry.renderProjectEdb p);
     Sys.FS.writeFile (opts.out ++ "/project.summary") (Scry.Project.summary p);
     pack ← Scry.loadTaintPack opts.rules;
-    let rep := Scry.analyzeProject p pack Scry.CacheStats.empty;
+    let rep := Scry.analyzeProject p pack Scry.ProjectCache.CacheStats.empty;
     Sys.FS.writeFile (opts.out ++ "/report.json") (Scry.renderProjectJson rep);
     Sys.FS.writeFile (opts.out ++ "/report.sarif") (Scry.renderProjectSarif rep);
     Sys.FS.writeFile (opts.out ++ "/report.human") (Scry.ProjectReport.human rep);

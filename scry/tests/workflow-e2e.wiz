@@ -190,7 +190,7 @@ def runWorkflow : Sys.EIO Unit := do
 
   -- 4. repro, when a real compiler is available. The plan's harness (env) and input are
   -- derived from candidate.json; the marker must be observed at the sink.
-  chain ← Scry.dynResolve .none dir;
+  chain ← Scry.Dynamic.dynResolve .none dir;
   let ccOpt := chain.tool;
   match ccOpt with
   | .none => Sys.EIO.lift (IO.println "repro: skip (no C compiler found; the static half above ran)")

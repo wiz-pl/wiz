@@ -177,38 +177,38 @@ def Scry.ProjectIO.readSource (dir file : String) : Sys.EIO String :=
   Sys.FS.readFile (Scry.ProjectIO.resolvePath dir file)
 
 /-- Save a cache entry when the run was a miss, returning the updated counters. -/
-def Scry.ProjectIO.saveIfMiss (cache : Scry.CacheOpts) (hit : Bool) (stats : Scry.CacheStats)
-    (dir key pre errors digest cst : String) : Sys.EIO Scry.CacheStats :=
+def Scry.ProjectIO.saveIfMiss (cache : Scry.ProjectCache.CacheOpts) (hit : Bool) (stats : Scry.ProjectCache.CacheStats)
+    (dir key pre errors digest cst : String) : Sys.EIO Scry.ProjectCache.CacheStats :=
   match Bool.and cache.enabled (Bool.not hit) with
   | .false => Sys.EIO.pure stats
   | .true => do
-    Scry.cacheSave dir key pre errors digest cst;
-    Sys.EIO.pure (Scry.CacheStats.writeOne stats)
+    Scry.ProjectCache.cacheSave dir key pre errors digest cst;
+    Sys.EIO.pure (Scry.ProjectCache.CacheStats.writeOne stats)
 
 /-- Reuse or compute one TU's lowering under the lowering cache: a hit returns the cached
 `Scry.Lower.TU` (no lowering runs), a miss lowers once, records it and writes one atomic entry.
 With the cache off this is exactly one `Scry.Lower.lowerTU` and no extra hashing. -/
-def Scry.ProjectIO.lowerUnit (allowErrors : Bool) (cache : Scry.CacheOpts)
+def Scry.ProjectIO.lowerUnit (allowErrors : Bool) (cache : Scry.ProjectCache.CacheOpts)
     (cst : Scry.Lower.Cst) (dg target : String) (errors : Nat) (pre : Scry.Preprocessed)
-    (stats : Scry.CacheStats) : Sys.EIO (Scry.Lower.TU × Scry.CacheStats) :=
+    (stats : Scry.ProjectCache.CacheStats) : Sys.EIO (Scry.Lower.TU × Scry.ProjectCache.CacheStats) :=
   match cache.enabled with
   | .false => Sys.EIO.pure (Scry.Lower.lowerTU target cst, stats)
   | .true => do
-    let lpd := Scry.lowerPreDigest pre;
-    let lkey := Scry.lowerCacheKey dg lpd target pre.paths pre.texts allowErrors;
-    lowerFound ← Scry.lowerCacheLoad cache.dir lkey dg lpd target errors pre.paths pre.texts;
+    let lpd := Scry.ProjectCache.lowerPreDigest pre;
+    let lkey := Scry.ProjectCache.lowerCacheKey dg lpd target pre.paths pre.texts allowErrors;
+    lowerFound ← Scry.ProjectCache.lowerCacheLoad cache.dir lkey dg lpd target errors pre.paths pre.texts;
     match lowerFound with
-    | .ok tu => Sys.EIO.pure (tu, Scry.CacheStats.lowerHitOne stats)
+    | .ok tu => Sys.EIO.pure (tu, Scry.ProjectCache.CacheStats.lowerHitOne stats)
     | .error r => do
       let tu := Scry.Lower.lowerTU target cst;
-      Scry.lowerCacheSave cache.dir lkey dg lpd target errors tu;
-      Sys.EIO.pure (tu, Scry.CacheStats.lowerWriteOne (Scry.CacheStats.lowerMissOne stats r))
+      Scry.ProjectCache.lowerCacheSave cache.dir lkey dg lpd target errors tu;
+      Sys.EIO.pure (tu, Scry.ProjectCache.CacheStats.lowerWriteOne (Scry.ProjectCache.CacheStats.lowerMissOne stats r))
 
 /-- Build one translation unit: preprocess with `cmd.flags`, reuse or create a cached
 parse, line-map and lower. Returns the unit and the cache counters after this TU. -/
 def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bool)
-    (cache : Scry.CacheOpts) (stats0 : Scry.CacheStats) (cmd : Scry.CompileCommand) :
-    Sys.EIO (Scry.ProjectUnit × Scry.CacheStats) := do
+    (cache : Scry.ProjectCache.CacheOpts) (stats0 : Scry.ProjectCache.CacheStats) (cmd : Scry.CompileCommand) :
+    Sys.EIO (Scry.ProjectUnit × Scry.ProjectCache.CacheStats) := do
   let cwd : Option String := match String.isEmpty cmd.directory with
     | .true => .none
     | .false => .some cmd.directory;
@@ -224,21 +224,21 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
     | .true => pre1
     | .false => Scry.ProjectIO.stripSystem pre1;
   sourceText ← Scry.ProjectIO.readSource cmd.directory cmd.file;
-  let key := Scry.cacheKey (Scry.ProjectIO.resolvePath cmd.directory cmd.file) cmd.file
+  let key := Scry.ProjectCache.cacheKey (Scry.ProjectIO.resolvePath cmd.directory cmd.file) cmd.file
     sourceText cmd.flags allowErrors keepSystem;
-  let pd := Scry.preDigest pre.text;
+  let pd := Scry.ProjectCache.preDigest pre.text;
   found ← match cache.enabled with
     | .false => Sys.EIO.pure (.error "disabled" : Except String (Scry.CstStore × Nat))
-    | .true => Scry.cacheLoad cache.dir key pd;
+    | .true => Scry.ProjectCache.cacheLoad cache.dir key pd;
   let hit : Bool := match found with
     | .ok _ => .true
     | .error _ => .false;
   let stats1 := match cache.enabled with
     | .false => stats0
     | .true => match hit with
-      | .true => Scry.CacheStats.hitOne stats0
+      | .true => Scry.ProjectCache.CacheStats.hitOne stats0
       | .false => match found with
-        | .error r => Scry.CacheStats.missOne stats0 r
+        | .error r => Scry.ProjectCache.CacheStats.missOne stats0 r
         | .ok _ => stats0;
   pair ← match found with
     | .ok (store, errors) => Sys.EIO.pure (store, errors)
@@ -250,7 +250,7 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
       ++ " ERROR/MISSING node(s) in the preprocessed text (use --allow-errors)")
   | .false => do
     let cst := Scry.Lower.Cst.ofPreprocessed pre store;
-    let dg := Scry.cstFullDigest store;
+    let dg := Scry.ProjectCache.cstFullDigest store;
     stats2 ← Scry.ProjectIO.saveIfMiss cache hit stats1 cache.dir key pd
       (Nat.repr errors) dg (Scry.CstStore.render store);
     let target := Scry.normalisePath cmd.file;
@@ -260,13 +260,13 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
 /-- The units built so far, the cache counters and the TUs skipped by `--skip-broken`. -/
 structure Scry.ProjectIO.BuildUnits where
   units : List Scry.ProjectUnit
-  stats : Scry.CacheStats
+  stats : Scry.ProjectCache.CacheStats
   skipped : List (String × String)
 
 /-- Build every unit, in order, threading the cache counters and skipping broken TUs when
 asked. -/
 partial def Scry.ProjectIO.buildUnits (cc : String) (allowErrors : Bool) (keepSystem : Bool)
-    (skipBroken : Bool) (cache : Scry.CacheOpts) (stats : Scry.CacheStats) :
+    (skipBroken : Bool) (cache : Scry.ProjectCache.CacheOpts) (stats : Scry.ProjectCache.CacheStats) :
     List Scry.CompileCommand → Sys.EIO Scry.ProjectIO.BuildUnits
   | .nil => Sys.EIO.pure (Scry.ProjectIO.BuildUnits.mk .nil stats .nil)
   | .cons cmd rest => do
@@ -463,16 +463,16 @@ def Scry.ProjectIO.trimRoot (p : String) : String :=
 the project and the cache counters. -/
 def Scry.ProjectIO.buildProject (dir0 : String) (compdb : Option String) (cc : String)
     (allowErrors : Bool) (keepSystem : Bool) (skipBroken : Bool) (flags : List String)
-    (cache : Scry.CacheOpts) :
-    Sys.EIO (Scry.Project × Scry.CacheStats) := do
+    (cache : Scry.ProjectCache.CacheOpts) :
+    Sys.EIO (Scry.Project × Scry.ProjectCache.CacheStats) := do
   let dir := Scry.ProjectIO.trimRoot dir0;
   cmds ← Scry.ProjectIO.discover dir compdb flags;
   match cmds with
   | .nil => Sys.EIO.fail ("no C translation units in " ++ dir)
   | _ => do
     let stats0 := match cache.enabled with
-      | .true => Scry.CacheStats.enabledWith cache.dir
-      | .false => Scry.CacheStats.empty;
+      | .true => Scry.ProjectCache.CacheStats.enabledWith cache.dir
+      | .false => Scry.ProjectCache.CacheStats.empty;
     r ← Scry.ProjectIO.buildUnits cc allowErrors keepSystem skipBroken cache stats0 cmds;
     Sys.EIO.pure (Scry.projectOfUnitsWith dir r.units r.skipped, r.stats)
 
@@ -505,7 +505,7 @@ structure Scry.ProjectIO.ProjectOpts where
   /-- `--sarif OUT`: write a SARIF 2.1.0 log. -/
   sarif : Option String
   /-- `--cache[=DIR]`. -/
-  cache : Scry.CacheOpts
+  cache : Scry.ProjectCache.CacheOpts
   /-- `--cache-stats` (implies `--cache`). -/
   cacheStats : Bool
   /-- `--fail-on-finding`: exit 1 when a finding or a blocking warning is reported. -/
@@ -520,7 +520,7 @@ structure Scry.ProjectIO.ProjectOpts where
 /-- The default project options. -/
 def Scry.ProjectIO.ProjectOpts.default (target : String) : Scry.ProjectIO.ProjectOpts :=
   Scry.ProjectIO.ProjectOpts.mk target .none "cc" .false .none .nil .none .none .false .none .false
-    .none Scry.CacheOpts.none .false .false .false .false .none
+    .none Scry.ProjectCache.CacheOpts.none .false .false .false .false .none
 
 /-- Add a flag, keeping its original spelling and value. -/
 def Scry.ProjectIO.addFlag (opts : Scry.ProjectIO.ProjectOpts) (flag value : String) : Scry.ProjectIO.ProjectOpts :=
@@ -586,7 +586,7 @@ partial def Scry.ProjectIO.parseProjectArgs (target : Option String) (opts : Scr
           { opts with cache := { opts.cache with enabled := .true, dir := v } } r
       | .nil => .error "--cache-dir needs a directory"
     | "--cache-backend" => match rest with
-      | .cons v r => match Scry.CacheBackend.ofName v with
+      | .cons v r => match Scry.ProjectCache.CacheBackend.ofName v with
         | .some b => Scry.ProjectIO.parseProjectArgs target
             { opts with cache := { opts.cache with backend := b } } r
         | .none => .error "--cache-backend needs json or quire"
@@ -607,7 +607,7 @@ partial def Scry.ProjectIO.parseProjectArgs (target : Option String) (opts : Scr
       | .true => Scry.ProjectIO.parseProjectArgs target
           { opts with cache := { opts.cache with enabled := .true, dir := String.drop 8 a } } rest
       | .false => match Bool.and (String.startsWith a "--cache-backend=") (Nat.lt 16 (String.length a)) with
-        | .true => match Scry.CacheBackend.ofName (String.drop 16 a) with
+        | .true => match Scry.ProjectCache.CacheBackend.ofName (String.drop 16 a) with
           | .some b => Scry.ProjectIO.parseProjectArgs target
               { opts with cache := { opts.cache with backend := b } } rest
           | .none => .error "--cache-backend needs json or quire"
@@ -735,9 +735,9 @@ def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.Projec
         | .ok pack => do
           let rep := Scry.analyzeProject p pack r.2;
           let id := Scry.ProjectIO.projectIndexId p;
-          idx ← Scry.cacheFindings opts.cache id (Scry.rowsOfReport rep);
+          idx ← Scry.ProjectCache.cacheFindings opts.cache id (Scry.rowsOfReport rep);
           match opts.cacheStats with
-          | .true => Scry.ProjectIO.say (Scry.FindingsCacheStats.line idx)
+          | .true => Scry.ProjectIO.say (Scry.ProjectCache.FindingsCacheStats.line idx)
           | .false => Sys.EIO.pure ();
           match opts.cache.enabled with
           | .false => Scry.ProjectIO.report opts rep
@@ -759,7 +759,7 @@ def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.Projec
       | .false => do
         Scry.ProjectIO.say (Scry.Project.summary p);
         match opts.cacheStats with
-        | .true => Scry.ProjectIO.say (Scry.CacheStats.line r.2)
+        | .true => Scry.ProjectIO.say (Scry.ProjectCache.CacheStats.line r.2)
         | .false => Sys.EIO.pure ();
         Sys.EIO.pure (match List.length p.analyzed with
           | 0 => 3

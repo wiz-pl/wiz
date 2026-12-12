@@ -38,7 +38,7 @@ def covText : String :=
   ++ "    3|      1|  return 0;\n"
   ++ "    4|       |}\n"
 
-def firstEventOk (evs : List Scry.DynEvent) (kind san : String) (line : Nat) : Bool :=
+def firstEventOk (evs : List Scry.Dynamic.DynEvent) (kind san : String) (line : Nat) : Bool :=
   match evs with
   | .cons e _ => Bool.and (Bool.and (String.eq e.kind kind) (String.eq e.sanitizer san))
       (Bool.and e.validated (match e.site with
@@ -46,22 +46,22 @@ def firstEventOk (evs : List Scry.DynEvent) (kind san : String) (line : Nat) : B
         | .none => .false))
   | .nil => .false
 
-def firstLinkSameLine (ls : List Scry.DynLink) : Bool :=
+def firstLinkSameLine (ls : List Scry.Dynamic.DynLink) : Bool :=
   match ls with
   | .cons l _ => Bool.and (String.eq l.relation "same-line") (String.eq l.rule "rule-a")
   | .nil => .false
 
-def anyExerciseCovered (xs : List Scry.DynExercise) : Bool :=
+def anyExerciseCovered (xs : List Scry.Dynamic.DynExercise) : Bool :=
   List.any (fun x => x.covered) xs
 
-def witnessValidation (w : Option Scry.DynWitness) : String :=
+def witnessValidation (w : Option Scry.Dynamic.DynWitness) : String :=
   match w with
   | .some x => x.validation
   | .none => "none"
 
-def witnessClaim (w : Option Scry.DynWitness) : String :=
+def witnessClaim (w : Option Scry.Dynamic.DynWitness) : String :=
   match w with
-  | .some x => (match Json.get (Scry.dynWitnessJson x) "claim" with
+  | .some x => (match Json.get (Scry.Dynamic.dynWitnessJson x) "claim" with
       | .some v => (match Json.asString v with
         | .some s => s
         | .none => "")
@@ -82,7 +82,7 @@ def jsonFalse (j : Json) (k : String) : Bool :=
     | .none => .false)
   | .none => .false
 
-def e2eOk (r : Scry.DynReport) : Bool :=
+def e2eOk (r : Scry.Dynamic.DynReport) : Bool :=
   match r.status with
   | "ok" => Bool.and (Nat.lt 0 (List.length r.events))
       (List.any (fun x => x.validated) r.events)
@@ -90,47 +90,47 @@ def e2eOk (r : Scry.DynReport) : Bool :=
   | _ => .false
 
 def parseChecks : Sys.EIO Unit := do
-  check "asan: one validated crash" (firstEventOk (Scry.dynEventsOfText target asanText)
+  check "asan: one validated crash" (firstEventOk (Scry.Dynamic.dynEventsOfText target asanText)
     "crash" "address" 4);
-  check "ubsan: one validated ub" (firstEventOk (Scry.dynEventsOfText target ubText)
+  check "ubsan: one validated ub" (firstEventOk (Scry.Dynamic.dynEventsOfText target ubText)
     "ub" "undefined" 5);
-  check "leak: validated" (firstEventOk (Scry.dynEventsOfText target leakText)
+  check "leak: validated" (firstEventOk (Scry.Dynamic.dynEventsOfText target leakText)
     "leak" "leak" 3)
 
 def coverageChecks : Sys.EIO Unit := do
-  let cov := Scry.dynCoverageOf covText "" .true;
+  let cov := Scry.Dynamic.dynCoverageOf covText "" .true;
   check "coverage: 2/2 lines" (Bool.and (Nat.beq cov.executable 2) (Nat.beq cov.covered 2));
-  check "coverage: line 3 hits" (Nat.beq (Scry.dynHitAt cov 3) 1);
-  let sites := [Scry.DynSite.mk "rule-a" "bad" "taint" 4 3,
-    Scry.DynSite.mk "rule-b" "main" "taint" 3 3];
-  let evs := Scry.dynEventsOfText target asanText;
-  let linked := Scry.dynAttachStatic sites "ok" "" (Scry.DynReport.mk target "ok" ""
+  check "coverage: line 3 hits" (Nat.beq (Scry.Dynamic.dynHitAt cov 3) 1);
+  let sites := [Scry.Dynamic.DynSite.mk "rule-a" "bad" "taint" 4 3,
+    Scry.Dynamic.DynSite.mk "rule-b" "main" "taint" 3 3];
+  let evs := Scry.Dynamic.dynEventsOfText target asanText;
+  let linked := Scry.Dynamic.dynAttachStatic sites "ok" "" (Scry.Dynamic.DynReport.mk target "ok" ""
     "" "" .nil "" evs cov .nil .nil .none "" "" "" .nil "skipped" "");
   check "correlation: same line" (firstLinkSameLine linked.links);
   check "correlation: line executed" (anyExerciseCovered linked.exercises)
 
 def witnessChecks : Sys.EIO Unit := do
-  w0 ← Scry.dynLoadWitness "tests/fixtures/dyn-witness.json";
+  w0 ← Scry.Dynamic.dynLoadWitness "tests/fixtures/dyn-witness.json";
   check "witness: pcChecked" (String.eq (witnessValidation w0) "pcChecked");
   check "witness: claim none" (String.eq (witnessClaim w0) "none")
 
 def skipCheck : Sys.EIO Unit := do
-  skipped ← Scry.dynExecute (Scry.DynToolchain.mk .none .nil) (Scry.dynDefaultOpts "bench/dynamic/clean.c");
+  skipped ← Scry.Dynamic.dynExecute (Scry.Dynamic.DynToolchain.mk .none .nil) (Scry.Dynamic.dynDefaultOpts "bench/dynamic/clean.c");
   check "skip: no compiler is clean" (String.eq skipped.status "skipped");
-  chain ← Scry.dynResolve (.some "/nonexistent/scry-cc") ".";
+  chain ← Scry.Dynamic.dynResolve (.some "/nonexistent/scry-cc") ".";
   check "toolchain: requested compiler missing" (match chain.tool with
     | .none => .true
     | .some _ => .false)
 
 def e2eCheck : Sys.EIO Unit := do
   dir ← Sys.FS.createTempDir;
-  chain ← Scry.dynResolve .none dir;
+  chain ← Scry.Dynamic.dynResolve .none dir;
   Sys.FS.removeAll dir;
-  rep ← Scry.dynExecute chain (Scry.dynDefaultOpts "bench/dynamic/stack-oob.c");
+  rep ← Scry.Dynamic.dynExecute chain (Scry.Dynamic.dynDefaultOpts "bench/dynamic/stack-oob.c");
   check "e2e: crash or clean skip" (e2eOk rep);
   check "e2e: evidence kind dynamic"
-    (String.eq (jsonStr (Scry.dynReportJson rep) "evidenceKind") "dynamic");
-  check "e2e: no absence claim" (jsonFalse (Scry.dynReportJson rep) "absence")
+    (String.eq (jsonStr (Scry.Dynamic.dynReportJson rep) "evidenceKind") "dynamic");
+  check "e2e: no absence claim" (jsonFalse (Scry.Dynamic.dynReportJson rep) "absence")
 
 def run : Sys.EIO Unit := do
   parseChecks;

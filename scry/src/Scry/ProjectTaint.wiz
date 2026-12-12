@@ -48,7 +48,7 @@ structure Scry.ProjectReport where
   boundaries : List Scry.BoundaryFinding
   memory : List Scry.BoundaryFinding
   pointsTo : Scry.PtResult
-  cache : Scry.CacheStats
+  cache : Scry.ProjectCache.CacheStats
 
 -- ## Origins
 
@@ -113,7 +113,7 @@ def Scry.Project.boundaries (p : Scry.Project) : List Scry.BoundaryFinding :=
 /-- Analyse the whole project: points-to, cross-TU summaries, rules, certificates,
 origins and per-unit boundary warnings. -/
 def Scry.analyzeProjectModels (models : Scry.Models.ModelPack) (p : Scry.Project)
-    (pack : Scry.RulePack) (cache : Scry.CacheStats) : Scry.ProjectReport :=
+    (pack : Scry.RulePack) (cache : Scry.ProjectCache.CacheStats) : Scry.ProjectReport :=
   let pr := Scry.analyzeModels models p.program pack;
   let findings := Scry.programFindings pr;
   let checks := List.map (fun f => Scry.findingChecked pr f) findings;
@@ -122,7 +122,7 @@ def Scry.analyzeProjectModels (models : Scry.Models.ModelPack) (p : Scry.Project
   let memory := Scry.memoryFindings origins pr.warnings;
   Scry.ProjectReport.mk p pack findings checks origins boundaries memory pr.pointsTo cache
 
-def Scry.analyzeProject (p : Scry.Project) (pack : Scry.RulePack) (cache : Scry.CacheStats) :
+def Scry.analyzeProject (p : Scry.Project) (pack : Scry.RulePack) (cache : Scry.ProjectCache.CacheStats) :
     Scry.ProjectReport :=
   Scry.analyzeProjectModels Scry.Models.defaultModels p pack cache
 
@@ -235,7 +235,7 @@ def Scry.ProjectReport.json (r : Scry.ProjectReport) : Json :=
         , ("unchecked", Json.ofNat (Nat.sub (List.length r.findings) r.checkedCount))
         , ("boundary", Json.ofNat (List.length r.boundaries))
         , ("memory", Json.ofNat (List.length r.memory)) ])
-    , ("cache", Scry.CacheStats.json r.cache)
+    , ("cache", Scry.ProjectCache.CacheStats.json r.cache)
     , ("files", Json.mkArr (List.map r.fileJson p.realPaths))
     , ("callgraph", Json.mkObj
         [ ("edges", Json.ofNat (List.length p.callGraph))
@@ -272,7 +272,7 @@ def Scry.ProjectReport.human (r : Scry.ProjectReport) : String :=
   let skipped := String.join (List.map (fun x => "skipped: " ++ x.1 ++ " (" ++ x.2 ++ ")\n")
     p.skipped);
   let cacheLine := match r.cache.enabled with
-    | .true => Scry.CacheStats.line r.cache ++ "\n"
+    | .true => Scry.ProjectCache.CacheStats.line r.cache ++ "\n"
     | .false => "";
   String.append header (String.append taint (String.append files
     (String.append unresolved (String.append dups (String.append skipped cacheLine)))))

@@ -113,10 +113,10 @@ def Scry.BenchCmd.benchSummaryLine (run : Scry.BenchRun) : String :=
     ++ ", checked " ++ Scry.benchPct certFrac
     ++ (match run.dynamic with
       | .none => ""
-      | .some d => ", dynamic " ++ Nat.repr (Scry.dynBenchCount d "matched") ++ " matched/"
-          ++ Nat.repr (Scry.dynBenchCount d "missed") ++ " missed/"
-          ++ Nat.repr (Scry.dynBenchCount d "clean") ++ " clean/"
-          ++ Nat.repr (Scry.dynBenchCount d "skipped") ++ " skipped")
+      | .some d => ", dynamic " ++ Nat.repr (Scry.Dynamic.dynBenchCount d "matched") ++ " matched/"
+          ++ Nat.repr (Scry.Dynamic.dynBenchCount d "missed") ++ " missed/"
+          ++ Nat.repr (Scry.Dynamic.dynBenchCount d "clean") ++ " clean/"
+          ++ Nat.repr (Scry.Dynamic.dynBenchCount d "skipped") ++ " skipped")
     ++ ", " ++ Nat.repr run.totalMs ++ " ms (informational)"
     ++ ", baseline " ++ run.baseline.status
     ++ (match String.eq run.baseline.status "compared" with

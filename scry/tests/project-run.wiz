@@ -23,13 +23,13 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Sys.Process.exit 1))
 
-def build (dir : String) (cache : Scry.CacheOpts) :
-    Sys.EIO (Scry.Project × Scry.CacheStats) :=
+def build (dir : String) (cache : Scry.ProjectCache.CacheOpts) :
+    Sys.EIO (Scry.Project × Scry.ProjectCache.CacheStats) :=
   Scry.ProjectIO.buildProject dir .none "cc" .true .false .false .nil cache
 
 def run : Sys.EIO Unit := do
   dir ← Sys.FS.createTempDir;
-  let cache := Scry.CacheOpts.mk .true dir .quire;
+  let cache := Scry.ProjectCache.CacheOpts.mk .true dir .quire;
   built ← build "corpus/project/taint" cache;
   let p := built.1;
   pack ← Scry.loadTaintPack .none;
@@ -37,7 +37,7 @@ def run : Sys.EIO Unit := do
   let id := Scry.ProjectIO.projectIndexId p;
   let rows := Scry.QuireFindings.fiDedupe (Scry.rowsOfReport rep);
   let keys := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
-  idx ← Scry.cacheFindings cache id (Scry.rowsOfReport rep);
+  idx ← Scry.ProjectCache.cacheFindings cache id (Scry.rowsOfReport rep);
   check "run: the first run commits a generation"
     (Nat.lt 0 (UIntN.toNat idx.generation));
   check "run: the row count is the report's"
@@ -68,12 +68,12 @@ def run : Sys.EIO Unit := do
       (String.eq snap.sarif (String.append (Json.render rep.sarifJson) "\n"));
 
   -- A second run on the same rows is a hit and keeps the generation (no second commit).
-  idx2 ← Scry.cacheFindings cache id (Scry.rowsOfReport rep);
+  idx2 ← Scry.ProjectCache.cacheFindings cache id (Scry.rowsOfReport rep);
   check "run: a warm row set is a hit" (String.eq idx2.reason "hit");
   check "run: a hit keeps the generation" (UIntN.beq idx2.generation idx.generation);
 
   -- A different project's input digest differs.
-  otherBuilt ← build "corpus/project" Scry.CacheOpts.none;
+  otherBuilt ← build "corpus/project" Scry.ProjectCache.CacheOpts.none;
   let other := otherBuilt.1;
   check "digest: another project has another input digest"
     (Bool.not (String.eq (Scry.AnalysisRun.runInputDigest other pack) digest));

@@ -64,7 +64,7 @@ structure Scry.BenchCase where
   reason : String
   note : String
   /-- A dynamic expectation (the `dynamic` object in the manifest), if any. -/
-  dynamic : Option Scry.DynExpect
+  dynamic : Option Scry.Dynamic.DynExpect
 
 /-- A corpus is a manifest plus its root directory. -/
 structure Scry.BenchCorpus where
@@ -198,7 +198,7 @@ structure Scry.BenchRun where
   cases : List Scry.BenchCaseResult
   summary : Scry.BenchSummary
   baseline : Scry.BenchBaseline
-  dynamic : Option Scry.DynBenchRun
+  dynamic : Option Scry.Dynamic.DynBenchRun
   skippedSources : List String
 
 /-- The result of walking the main and extra corpora. -/
@@ -368,7 +368,7 @@ def Scry.benchCaseOfJson (root : String) (j : Json) : Scry.BenchCase :=
     rules
     (Scry.benchJsonStr j "reason")
     (Scry.benchJsonStr j "note")
-    (Scry.dynExpectOfJson j)
+    (Scry.Dynamic.dynExpectOfJson j)
 
 /-- Load one manifest. `.none` means the manifest is not there (a clean skip);
 `.error` means it was found but malformed. -/
@@ -845,7 +845,7 @@ def Scry.benchReportJson (run : Scry.BenchRun) : Json :=
         , ("checked_fraction", Json.dec (Scry.benchDec4
             (Scry.benchRatio run.summary.checked run.summary.findings))) ])
     , ("dynamic", match run.dynamic with
-        | .some d => Scry.dynBenchJson d
+        | .some d => Scry.Dynamic.dynBenchJson d
         | .none => Json.mkObj
             [ ("status", Json.mkStr "disabled")
             , ("reason", Json.mkStr "pass --dynamic to run bench/dynamic")
@@ -998,7 +998,7 @@ def Scry.benchMarkdown (run : Scry.BenchRun) : String :=
     ];
   let dynSection : List String := match run.dynamic with
     | .none => .nil
-    | .some d => String.splitOn (Scry.dynBenchMarkdown d) "\n";
+    | .some d => String.splitOn (Scry.Dynamic.dynBenchMarkdown d) "\n";
   let body0 := List.append header overall;
   let body1 := List.append body0 dynSection;
   let body2 := List.append body1 cweHeader;
@@ -1117,8 +1117,8 @@ def Scry.benchRun (opts : Scry.BenchOpts) : Sys.EIO Scry.BenchRun := do
     | .false => Sys.Duration.toMillis (Sys.Duration.sub t1 t0);
   let summary := Scry.benchSummaryOf res.cases;
   dyn ← match opts.dynamic with
-    | .true => do d ← Scry.dynBenchRun "bench/dynamic" opts.cc opts.coverage; Sys.EIO.pure (.some d)
-    | .false => Sys.EIO.pure (.none : Option Scry.DynBenchRun);
+    | .true => do d ← Scry.Dynamic.dynBenchRun "bench/dynamic" opts.cc opts.coverage; Sys.EIO.pure (.some d)
+    | .false => Sys.EIO.pure (.none : Option Scry.Dynamic.DynBenchRun);
   let blank := Scry.BenchRun.mk res.status res.reason opts.corpus
     (Sys.Path.join opts.corpus "manifest.json") (Bool.not opts.noTiming) totalMs res.cases
     summary (Scry.BenchBaseline.mk "absent" "" .false .nil .nil .nil) dyn res.skipped;
