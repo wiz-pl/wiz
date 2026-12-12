@@ -204,7 +204,7 @@ def main() -> int:
     ap.add_argument("--lean-strings", action="store_true",
                     help="also rename inside Lean string literals (not case names/prose)")
     ap.add_argument("--roots",
-                    default="lib,scry,hdl,tower,web,selfhost,Tests,docs,examples,bench")
+                    default="lib,scry,hdl,tower,web,selfhost,Tests,docs,examples,bench,infoview,scripts,tools")
     ap.add_argument("--allowlist", default=None,
                     help="read rows from this file instead of legacy-names.tsv (the old table "
                          "after the batch's own rows were regenerated away)")

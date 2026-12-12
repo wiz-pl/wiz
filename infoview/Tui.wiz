@@ -144,7 +144,7 @@ def St.refresh (s : St) : IO St := do
 def St.askInfo (s : St) : IO St := match Tagged.nthTag (Infoview.View.tags (St.view s)) (s.sel - 1) with
   | .none => IO.pure (St.setInfo s .nil)
   | .some t => St.send s "wiz/subtermInfo" (Json.mkObj (.cons (Json.field "textDocument" (Json.mkObj (.cons (Json.field "uri" (Json.mkStr s.uri)) .nil)))
-      (.cons (Json.field "session" (Json.ofNat s.session)) (.cons (Json.field "ref" (Json.ofNat (TagInfo.ref t))) .nil)))) 3
+      (.cons (Json.field "session" (Json.ofNat s.session)) (.cons (Json.field "ref" (Json.ofNat (Tagged.TagInfo.ref t))) .nil)))) 3
 
 def Infoview.lookup : List (Nat × Nat) → Nat → Nat
   | .nil, _ => 0
@@ -166,7 +166,7 @@ def Infoview.infoLines (r : Json) : List String :=
   let ty : String := match Json.get r "type" with
     | .some t => match Json.isNull t with
       | .true => what
-      | .false => String.append what (String.append " : " (TT.toString (TT.ofJson t)))
+      | .false => String.append what (String.append " : " (Tagged.TT.toString (Tagged.TT.ofJson t)))
     | .none => what;
   let line1 := String.append "[" (String.append (Json.getStr r "kind") (String.append "] " ty));
   match Json.get r "definition" with
@@ -267,7 +267,7 @@ def Infoview.moveTo (row : Nat) (tail : List Char) : List Char :=
 def Infoview.clearEol (tail : List Char) : List Char :=
   Infoview.sgr "" (.cons Infoview.esc (.cons (Json.chr 91) (.cons (Json.chr 75) tail)))
 -- the body rows, from `row`, `n` of them
-def Infoview.bodyRows (sel : Nat) : List (List Piece) → Nat → Nat → List Char → List Char
+def Infoview.bodyRows (sel : Nat) : List (List Tagged.Piece) → Nat → Nat → List Char → List Char
   | _, _, .zero, tail => tail
   | .nil, row, .succ m, tail => Infoview.moveTo row (Infoview.clearEol (Infoview.bodyRows sel .nil (row + 1) m tail))
   | .cons l ls, row, .succ m, tail => Infoview.moveTo row (Infoview.ansiPieces sel l
@@ -306,7 +306,7 @@ def St.select (s : St) (sel : Nat) : IO St :=
   St.askInfo (St.setSel s sel (match Nat.beq sel 0 with
     | .true => s.scroll
     | .false => scroll))
-def St.nav (s : St) (n : Nav) : IO St := St.select s (Infoview.View.navigate (St.view s) s.sel n)
+def St.nav (s : St) (n : Tagged.Nav) : IO St := St.select s (Infoview.View.navigate (St.view s) s.sel n)
 def St.scrollBy (s : St) (down : Bool) (k : Nat) : St :=
   let total := List.length (Infoview.View.lines (St.view s));
   let maxScroll := total - Nat.max (St.bodyRows s) 1;
@@ -321,7 +321,7 @@ def St.moveLine (s : St) (down : Bool) : IO St :=
     | .true => s.line + 1
     | .false => s.line - 1) s.col s.session)
 
-def Infoview.nthLine : List (List Piece) → Nat → Option (List Piece)
+def Infoview.nthLine : List (List Tagged.Piece) → Nat → Option (List Tagged.Piece)
   | .nil, _ => .none
   | .cons l _, .zero => .some l
   | .cons _ ls, .succ n => Infoview.nthLine ls n
