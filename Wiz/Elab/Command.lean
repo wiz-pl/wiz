@@ -2323,13 +2323,18 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
   | "command.foreignType" => cmd.setArg 1 (namedAt 1)
   | "command.inductive" | "command.structure" | "command.class" | "command.coinductive" =>
     -- the type's own name, written unqualified in its fields (`| mk : T → T`), is the
-    -- prefixed one: the elaborator binds `N.T`, not `T`, while checking them
-    let short? := (cmd.getArg 1).getId? |>.map stripRootEscape
+    -- prefixed one: the elaborator binds `N.T`, not `T`, while checking them. A
+    -- root-escaped type (`inductive __root__.Bool`) keeps the root name in them too:
+    -- `short?` has the escape stripped, so `prefixed` alone would put the module back.
+    let written? := (cmd.getArg 1).getId?
+    let rooted := written?.any fun n => n.startsWith (rootEscape ++ ".")
+    let short? := written?.map stripRootEscape
+    let atRoot (n : Name) : Name := if rooted then n else prefixed n
     let cmd := cmd.setArg 1 (namedAt 1)
     match short? with
     | some sh => cmd.renameIdents fun n =>
-        if n == sh then some (prefixed sh)
-        else if n.startsWith (sh ++ ".") then some (prefixed n)
+        if n == sh then some (atRoot sh)
+        else if n.startsWith (sh ++ ".") then some (atRoot n)
         else none
     | none => cmd
   | "command.extern" | "command.cStruct" => cmd.setArg 3 (namedAt 3)
@@ -2342,14 +2347,15 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
     let members := body.args.map (prefixDeclName p module legacy)
     -- the block's type names, as written (`A`, `B`): a member refers to the others
     -- unqualified (`| mk : B → A`), and the elaborator binds them as `N.A`, `N.B`
+    -- a root-escaped member's references stay root too (see the inductive branch)
     let typeShorts := body.args.filterMap fun d =>
       let d := if d.isOfKind "command.private" then d.getArg 1 else d
       if ["command.inductive", "command.structure", "command.class", "command.coinductive"].contains d.kind then
-        (d.getArg 1).getId?.map stripRootEscape else none
+        (d.getArg 1).getId?.map fun n => (stripRootEscape n, n.startsWith (rootEscape ++ ".")) else none
     let rewrite (c : Syntax) : Syntax := c.renameIdents fun n =>
-      typeShorts.findSome? fun sh =>
-        if n == sh then some (prefixed sh)
-        else if n.startsWith (sh ++ ".") then some (prefixed n)
+      typeShorts.findSome? fun (sh, rooted) =>
+        if n == sh then some (if rooted then sh else prefixed sh)
+        else if n.startsWith (sh ++ ".") then some (if rooted then n else prefixed n)
         else none
     cmd.setArg 1 (.node body.info body.kind (members.map rewrite))
   | _ => cmd
