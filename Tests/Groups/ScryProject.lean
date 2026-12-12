@@ -38,7 +38,7 @@ def scryProjectSource (cc : String) : String :=
   s!"  let cc := \"{cc}\";\n" ++
   "  tmp ← Sys.FS.createTempDir;\n" ++
   "  built ← Scry.ProjectIO.buildProject \"scry/corpus/project/taint\" .none cc .true .false .false .nil Scry.ProjectCache.CacheOpts.none;\n" ++
-  "  pack ← Scry.loadTaintPack .none;\n" ++
+  "  pack ← Scry.TaintCmd.loadTaintPack .none;\n" ++
   "  let rep := Scry.analyzeProject built.1 pack built.2;\n" ++
   "  let rows := Scry.rowsOfReport rep;\n" ++
   "  let id := Scry.ProjectIO.projectIndexId rep.project;\n" ++
