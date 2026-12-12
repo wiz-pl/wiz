@@ -78,14 +78,14 @@ def privMod : String :=
   "namespace Secret\nprivate def hidden : Unit := ()\ndef shown : Unit := ()\nend Secret\n"
 
 def privThroughOpen : String :=
-  "import Priv\nopen Secret\ndef a : Unit := shown\ndef b : Unit := hidden\n"
+  "import Priv\nopen Priv.Secret\ndef a : Unit := shown\ndef b : Unit := hidden\n"
 
 def privThroughAlias : String :=
-  "import Priv\nopen Secret as S\ndef a : Unit := S.shown\ndef b : Unit := S.hidden\n"
+  "import Priv\nopen Priv.Secret as S\ndef a : Unit := S.shown\ndef b : Unit := S.hidden\n"
 
 /-- A qualified name needs no `open`, and `secret` is usable in its own module. -/
 def privQualified : String :=
-  "import Priv\ndef a : Unit := Secret.shown\n"
+  "import Priv\ndef a : Unit := Priv.Secret.shown\n"
 
 /-- (13t) `open` is block-scoped: an `open` inside a `namespace` ends at its `end`. -/
 def openEndsAtEnd : String :=
@@ -100,7 +100,7 @@ def topOpenReachesEnd : String :=
 
 /-- `open` in a module is file-scoped: it does not reach an importer. -/
 def openerMod : String :=
-  "namespace A\ndef x : Unit := ()\nend A\nopen A\ndef y : Unit := x\n"
+  "namespace A\ndef x : Unit := ()\nend A\nopen Op.A\ndef y : Unit := x\n"
 
 def importedOpenDoesNotLeak : String :=
   "import Op\ndef z : Unit := x\n"
@@ -133,7 +133,7 @@ def rootDecl : String :=
 def openImportMod : String := "namespace M\ndef f : Unit := ()\nend M\n"
 
 def openImportUse : String :=
-  "open import M\ndef use : Unit := f\n#check use\n"
+  "open import M\nopen M.M\ndef use : Unit := f\n#check use\n"
 
 def openImportAfterDecl : String := "def four : Unit := ()\nopen import M\n"
 
@@ -162,9 +162,9 @@ def legacyChildMod : String :=
 def innerMod : String := "namespace I\ndef x : Unit := ()\nend I\n"
 
 def outerMod : String :=
-  "import Inner\nnamespace Outer\nopen I\ndef y : Unit := x\nend Outer\n"
+  "import Inner\nnamespace Outer\nopen Inner.I\ndef y : Unit := x\nend Outer\n"
 
-def openNotTransitive : String := "import Outer\nopen Outer\ndef z : Unit := x\n"
+def openNotTransitive : String := "import Outer\nopen Outer.Outer\ndef z : Unit := x\n"
 
 /-- (13t) stage 3: a module's declarations take its path as the default namespace. The
 stage-0 allowlist (`legacy`) keeps the old absolute name of a declaration whose row has
@@ -195,10 +195,10 @@ def localShadows : String :=
 /-- A module whose namespace holds only a private name: opening it there makes the
 private name unqualified, and `shown` proves it. -/
 def privOnlyMod : String :=
-  "namespace Secret\nprivate def hidden : Unit := ()\nend Secret\nopen Secret\n" ++
+  "namespace Secret\nprivate def hidden : Unit := ()\nend Secret\nopen PrivOnly.Secret\n" ++
   "def shown : Unit := hidden\n"
 
-def privOnlyOpen : String := "import PrivOnly\ndef a : Unit := shown\n#check a\n"
+def privOnlyOpen : String := "import PrivOnly\ndef a : Unit := PrivOnly.shown\n#check a\n"
 
 /-- (13t) A module opens itself: inside `M`, the unqualified `f` is `M.f`. The declaration
 is not in `decls` while its own body is elaborated, so the unqualified *fallback* has to
