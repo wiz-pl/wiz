@@ -33,6 +33,12 @@ Two classes need more than ``--apply``:
   the name), while the same tool rewrites that bare name's uses in *other* files — a name
   that will not exist. Filter those rows out of the allowlist you feed ``--allowlist``
   (keep the entries for the module's dotted rows), so the batch never pairs them.
+* **The type-subtree case.** A module with a bare type/class *and* dotted members
+  (``UIntN``/``UIntN.toNat``) must move them together, or dot notation breaks (the
+  member's namespace no longer matches the type's name). ``--migrate-bare`` lifts the
+  own-file guard so the declaration and all uses rename in one pass; the dry report's
+  per-file counts are the review. A module with bare rows and no members may still be
+  left alone (there is nothing to keep it consistent with), but the mode is harmless.
 """
 import argparse
 import pathlib
@@ -213,6 +219,11 @@ def main() -> int:
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--lean-strings", action="store_true",
                     help="also rename inside Lean string literals (not case names/prose)")
+    ap.add_argument("--migrate-bare", action="store_true",
+                    help="rename a bare name the module itself declares (the type-subtree "
+                         "case: the declaration and every use move together, so dot "
+                         "notation keeps resolving). Review the dry report's counts and "
+                         "validate with the module's groups")
     ap.add_argument("--roots",
                     default="lib,scry,hdl,tower,web,selfhost,Tests,docs,examples,bench,infoview,scripts,tools")
     ap.add_argument("--allowlist", default=None,
@@ -331,7 +342,7 @@ def main() -> int:
                     own.add(m.group(1))
         kept: list[tuple[str, str]] = []
         for name, t in fpairs:
-            if '.' not in name and name in own:
+            if '.' not in name and name in own and not args.migrate_bare:
                 print(f"  SKIP-LOCAL {rel}: '{name}' is declared in this file")
             else:
                 kept.append((name, t))
