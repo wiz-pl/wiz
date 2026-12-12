@@ -271,7 +271,7 @@ def ffiGroup : Group where
         linkRun [("main.wiz", "import IO\ndef main : IO Unit := IO.print (include_str \"greeting.txt\")\n"),
                  ("greeting.txt", "hello\nworld\n")] "hello\nworld\n" },
     { name := "include_str: a module's file is relative to the module", run := fun _ =>
-        linkRun [("main.wiz", "import IO\nimport Lib.Data\ndef main : IO Unit := IO.print greeting\n"),
+        linkRun [("main.wiz", "import IO\nimport Lib.Data\ndef main : IO Unit := IO.print Lib.Data.greeting\n"),
                  ("Lib/Data.wiz", "import Prelude\ndef greeting : String := include_str \"data.txt\"\n"),
                  ("Lib/data.txt", "from the module\n")] "from the module\n" },
     { name := "include_str: a missing file is an error at the include", run := fun _ => do
