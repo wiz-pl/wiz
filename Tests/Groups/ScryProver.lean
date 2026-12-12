@@ -99,8 +99,8 @@ def group : Group where
          "#eval Scry.Verdict.isOk Scry.proverUnsafeVerdict\n" ++
          "#eval Scry.Verdict.isOk Scry.proverEmptyVerdict\n" ++
          "#eval Scry.Verdict.isOk Scry.proverCrossVerdict\n" ++
-         "#eval Scry.Verdict.isOk (Scry.check Scry.ruleTaintProgram Scry.proverSafe (Scry.Claim.noFlow \"hand\" [(0,0)] []))\n" ++
-         "#eval Scry.Verdict.isOk (Scry.check Scry.ruleTaintProgram Scry.proverSafe (Scry.Claim.noFlow \"hand-wrong\" [(1,1)] []))\n" ++
+         "#eval Scry.Verdict.isOk (Scry.check Scry.RuleTaint.ruleTaintProgram Scry.proverSafe (Scry.Claim.noFlow \"hand\" [(0,0)] []))\n" ++
+         "#eval Scry.Verdict.isOk (Scry.check Scry.RuleTaint.ruleTaintProgram Scry.proverSafe (Scry.Claim.noFlow \"hand-wrong\" [(1,1)] []))\n" ++
          "#eval String.contains (Scry.Verdict.show Scry.proverUnsafeCoverVerdict) \"refuted\"\n")
         [".true", ".true", ".true", ".true", ".true", ".true", ".true", ".false", ".false", ".false", ".true", ".false", ".true"] },
     { name := "the script proves the safe twin; the unsafe twin is refuted at the alert obligation",
@@ -110,12 +110,12 @@ def group : Group where
         let (uSrc, uSpill) ← fixture "cwe78-process-unsafe"
         evalTexts
           (bothFixtures pack sSrc sSpill uSrc uSpill ++
-           "def safeClaim : Scry.Verdict := Scry.prove Scry.ruleTaintProgram safeEdb\n" ++
+           "def safeClaim : Scry.Verdict := Scry.prove Scry.RuleTaint.ruleTaintProgram safeEdb\n" ++
            "#eval Scry.Verdict.isOk safeClaim\n" ++
            "#eval match safeClaim with\n" ++
            "  | .proved c => List.length c.invariant\n" ++
            "  | _ => 999\n" ++
-           "def unsafeClaim : Scry.Verdict := Scry.prove Scry.ruleTaintProgram unsafeEdb\n" ++
+           "def unsafeClaim : Scry.Verdict := Scry.prove Scry.RuleTaint.ruleTaintProgram unsafeEdb\n" ++
            "#eval Scry.Verdict.isOk unsafeClaim\n" ++
            "#eval String.contains (Scry.Verdict.show unsafeClaim) \"alert rule fires at sink\"\n" ++
            "#eval String.eq Scry.defaultScript \"intro 1;intro 6;intro 7;close;split;\"\n")
@@ -127,15 +127,15 @@ def group : Group where
         evalTexts
           (s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
            fixtureBody "safe" "cwe78-process-safe" src spill ++
-           "def full : Scry.Verdict := Scry.prove Scry.ruleTaintProgram safeEdb\n" ++
+           "def full : Scry.Verdict := Scry.prove Scry.RuleTaint.ruleTaintProgram safeEdb\n" ++
            "def noSeeds (c : Scry.Claim) : Scry.Claim :=\n" ++
            "  { c with invariant := List.filter (fun p => Bool.not (List.any (fun r => Scry.pairEq p (Scry.rowPair r))\n" ++
-           "      (Scry.rtRows safeEdb Scry.rtSrc))) c.invariant }\n" ++
+           "      (Scry.RuleTaint.rtRows safeEdb Scry.RuleTaint.rtSrc))) c.invariant }\n" ++
            "#eval match full with\n" ++
-           "  | .proved c => Scry.Verdict.isOk (Scry.check Scry.ruleTaintProgram safeEdb (noSeeds c))\n" ++
+           "  | .proved c => Scry.Verdict.isOk (Scry.check Scry.RuleTaint.ruleTaintProgram safeEdb (noSeeds c))\n" ++
            "  | _ => .true\n" ++
            "#eval match full with\n" ++
-           "  | .proved c => (match Scry.check Scry.ruleTaintProgram safeEdb (noSeeds c) with\n" ++
+           "  | .proved c => (match Scry.check Scry.RuleTaint.ruleTaintProgram safeEdb (noSeeds c) with\n" ++
            "    | .refused r => String.contains r \"rule 0 derives tainted\"\n" ++
            "    | _ => (.false : Bool))\n" ++
            "  | _ => .false\n")
@@ -148,13 +148,13 @@ def group : Group where
         evalTexts
           (bothFixtures pack sSrc sSpill uSrc uSpill ++
            "def uInv : Scry.Inv :=\n" ++
-           "  match Scry.searchWith Scry.ruleTaintProgram unsafeEdb\n" ++
-           "    ([Scry.Tactic.intro Scry.rtSrc, Scry.Tactic.close] : List Scry.Tactic) with\n" ++
+           "  match Scry.searchWith Scry.RuleTaint.ruleTaintProgram unsafeEdb\n" ++
+           "    ([Scry.Tactic.intro Scry.RuleTaint.rtSrc, Scry.Tactic.close] : List Scry.Tactic) with\n" ++
            "  | .some inv => inv\n" ++
            "  | .none => Scry.Inv.empty\n" ++
-           "#eval Scry.Verdict.isOk (Scry.check Scry.ruleTaintProgram safeEdb\n" ++
+           "#eval Scry.Verdict.isOk (Scry.check Scry.RuleTaint.ruleTaintProgram safeEdb\n" ++
            "  (Scry.Claim.noFlow \"wrong\" uInv.tainted uInv.locations))\n" ++
-           "#eval Scry.Verdict.isOk (Scry.check Scry.ruleTaintProgram unsafeEdb\n" ++
+           "#eval Scry.Verdict.isOk (Scry.check Scry.RuleTaint.ruleTaintProgram unsafeEdb\n" ++
            "  (Scry.Claim.noFlow \"wrong\" uInv.tainted uInv.locations))\n")
           [".false", ".false"] },
     { name := "memory is covered: the store/load witness names both edges; the safe load proves",
@@ -166,10 +166,10 @@ def group : Group where
          "#eval Scry.Verdict.isOk Scry.proverMemorySafeVerdict\n" ++
          "#eval String.eq Scry.proverMemorySafeInvariant \"{(0,0)}\"\n" ++
          "#eval String.eq Scry.proverMemorySafeLocations \"{7}\"\n" ++
-         "def noM : Scry.Verdict := Scry.check Scry.ruleTaintProgram Scry.proverMemorySafe\n" ++
+         "def noM : Scry.Verdict := Scry.check Scry.RuleTaint.ruleTaintProgram Scry.proverMemorySafe\n" ++
          "  (Scry.Claim.noFlow \"no-m\" [(0,0)] [])\n" ++
          "#eval String.contains (Scry.Verdict.show noM) \"mtainted 7\"\n" ++
-         "def noLoad : Scry.Verdict := Scry.check Scry.ruleTaintProgram Scry.proverMemoryUnsafe\n" ++
+         "def noLoad : Scry.Verdict := Scry.check Scry.RuleTaint.ruleTaintProgram Scry.proverMemoryUnsafe\n" ++
          "  (Scry.Claim.noFlow \"no-load\" [(0,0)] [7])\n" ++
          "#eval String.contains (Scry.Verdict.show noLoad) \"tainted (2,0)\"\n" ++
          "#eval Scry.Verdict.isOk noLoad\n")
@@ -180,8 +180,8 @@ def group : Group where
          "#eval String.contains (Scry.Verdict.show Scry.proverVacuousVerdict) \"source set is empty\"\n" ++
          "#eval Scry.Verdict.isOk Scry.proverVacuousVerdict\n" ++
          "def srcOnly : Scry.State Nat :=\n" ++
-         "  Scry.State.addTuple Scry.State.empty Scry.rtSrc [U64.ofNat 0, U64.ofNat 0]\n" ++
-         "def noSink : Scry.Verdict := Scry.prove Scry.ruleTaintProgram srcOnly\n" ++
+         "  Scry.State.addTuple Scry.State.empty Scry.RuleTaint.rtSrc [U64.ofNat 0, U64.ofNat 0]\n" ++
+         "def noSink : Scry.Verdict := Scry.prove Scry.RuleTaint.ruleTaintProgram srcOnly\n" ++
          "#eval String.contains (Scry.Verdict.show noSink) \"sink set is empty\"\n" ++
          "#eval Scry.Verdict.isOk noSink\n")
         [".true", ".true", ".false", ".true", ".false"] },

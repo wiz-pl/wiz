@@ -272,7 +272,7 @@ def group : Group where
           "#eval Nat.add (Nat.mul (List.length Scry.demoRules.rules) 10000) (Nat.add (Nat.mul (List.length (Scry.RulePack.taintRules Scry.demoRules)) 1000) (Nat.add (Nat.mul (List.length (Scry.RulePack.forbiddenRules Scry.demoRules)) 100) (Nat.add (Nat.mul (totalSinks (Scry.RulePack.taintRules Scry.demoRules)) 10) (totalSources (Scry.RulePack.taintRules Scry.demoRules)))))\n" ++
           "#eval if Scry.nameMatches \"mem*\" \"memcpy\" then 1 else 0\n" ++
           "#eval if Scry.nameMatches \"strcpy*\" \"astrcpy\" then 1 else 0\n" ++
-          "#eval match Scry.Program.check Scry.ruleTaintProgram with | .none => 999 | .some st => List.length st") [42335, 1, 0, 14]
+          "#eval match Scry.Program.check Scry.RuleTaint.ruleTaintProgram with | .none => 999 | .some st => List.length st") [42335, 1, 0, 14]
         evalRuleTexts (rulePrelude ++
           "#eval ruleSev Scry.demoRules.rules \"gets-overflow\"\n" ++
           "#eval ruleKind Scry.demoRules.rules \"gets-overflow\"")
@@ -448,7 +448,7 @@ def group : Group where
           "#eval match Scry.Certify.certifyAll prG with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0") [131, 131, 110]
         evalRuleTexts (rulePrelude ++
           "def prI : Scry.ProgramResult := Scry.analyze Scry.interprocProgram Scry.demoRules\n" ++
-          "#eval match Scry.Certify.certifyAll prI with | .cons c _ => (match Scry.findResult prI c.finding.func with | .some r => Scry.Derivation.check Scry.ruleTaintProgram r.edb.db { c.derivation with root := 999 } | .none => (.false : Bool)) | .nil => (.false : Bool)") [".false"] },
+          "#eval match Scry.Certify.certifyAll prI with | .cons c _ => (match Scry.findResult prI c.finding.func with | .some r => Scry.Derivation.check Scry.RuleTaint.ruleTaintProgram r.edb.db { c.derivation with root := 999 } | .none => (.false : Bool)) | .nil => (.false : Bool)") [".false"] },
     { name := "SARIF: version, driver, rules, result, locations, related locations and round-trip",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
@@ -498,7 +498,7 @@ def group : Group where
          "#eval List.length (Scry.Nullness.nullDerefWarnings Scry.NullExamples.nullCall)\n" ++
          "#eval List.length (Scry.Nullness.nullDerefWarnings Scry.NullExamples.nullParam)\n" ++
          "#eval List.length (Scry.Nullness.nullDerefWarnings Scry.NullExamples.nullLiteral)\n" ++
-         "#eval if String.eq (Scry.MemWarnKind.show Scry.MemWarnKind.nullDereference) \"null-dereference\" then 1 else 0\n") [1, 0, 1, 0, 1, 1] },
+         "#eval if String.eq (Scry.RuleTaint.MemWarnKind.show Scry.RuleTaint.MemWarnKind.nullDereference) \"null-dereference\" then 1 else 0\n") [1, 0, 1, 0, 1, 1] },
     { name := "nullness: a constant-false status guard makes the dereference unreachable",
       run := fun _ => evalRuleNats
         ("#eval List.length (Scry.Nullness.nullDerefWarnings Scry.NullExamples.nullStatus)\n" ++
@@ -508,7 +508,7 @@ def group : Group where
         evalRuleNats (rulePrelude ++
           "def prN : Scry.ProgramResult := Scry.analyzeWithNull Scry.NullExamples.nullAlloc Scry.demoRules\n" ++
           "#eval List.length (Scry.programFindings prN)\n" ++
-          "#eval List.length (List.filter (fun w => String.eq (Scry.MemWarnKind.show w.kind) \"null-dereference\") prN.warnings)\n") [0, 1] },
+          "#eval List.length (List.filter (fun w => String.eq (Scry.RuleTaint.MemWarnKind.show w.kind) \"null-dereference\") prN.warnings)\n") [0, 1] },
     { name := "path rule: opt-in pack, path sinks, the argv directive and the realpath sanitiser",
       run := fun _ => do
         let text ← IO.FS.readFile "scry/rules/path-traversal.scry"

@@ -201,7 +201,7 @@ def nullWarnings (name : String) : IO (List String) := do
   let (src, spill) ← fixture "null" name
   let body := fixtureDefs src spill ++
     s!"#eval match Scry.CsLower.Cs.frontend {wizStr (name ++ ".cs")} src spill with\n" ++
-    "  | .ok l => String.intercalate \"|\" (List.map (fun w => Scry.MemWarnKind.ruleId w.kind) (Scry.CsNull.Cs.nullWarningsOf l))\n" ++
+    "  | .ok l => String.intercalate \"|\" (List.map (fun w => Scry.RuleTaint.MemWarnKind.ruleId w.kind) (Scry.CsNull.Cs.nullWarningsOf l))\n" ++
     "  | .err m => m\n"
   match ← runProbe nullImports body with
   | [m] =>
@@ -321,7 +321,7 @@ def taintUnmodelled (name : String) : IO (List String) := do
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
-    "def names (r : Scry.FuncResult) : List String := List.map (fun nc => nc.1) (Scry.unmodelledCallsOf prog r)\n" ++
+    "def names (r : Scry.RuleTaint.FuncResult) : List String := List.map (fun nc => nc.1) (Scry.unmodelledCallsOf prog r)\n" ++
     "#eval String.intercalate \"|\" (List.concat (List.map names (Scry.analyze prog pack).results))\n"
   match ← runProbe taintImports body with
   | [ns] =>
