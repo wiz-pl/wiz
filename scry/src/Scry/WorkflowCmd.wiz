@@ -472,8 +472,8 @@ def Scry.wqIsSentinel (n : Node) : Bool :=
       (UIntN.beq n.count Scry.wqSchema))
 
 /-- A committed store carries the schema sentinel at the reserved key. -/
-def Scry.wqSentinelOk (s : QSnapshot) : Bool :=
-  match QSnapshot.getNode s Scry.wqSentinelId with
+def Scry.wqSentinelOk (s : Scry.Quire.QSnapshot) : Bool :=
+  match Scry.Quire.QSnapshot.getNode s Scry.wqSentinelId with
   | .some n => Scry.wqIsSentinel n
   | .none => .false
 
@@ -571,49 +571,49 @@ per-key versions are read from: a concurrent triage of a key this command read i
 conflict (the row keeps the triager's state), not a silent overwrite. -/
 structure Scry.WfLoaded where
   store : Scry.WfStore
-  base : Option QSnapshot
+  base : Option Scry.Quire.QSnapshot
 
 /-- Read the Quire store: the sentinel is checked before any body is read, a fresh
 (never committed) file is empty, and every row must have a body. The snapshot is
 returned so the caller's commit validates against the versions it read. -/
-def Scry.wqLoadWith (path : String) : Sys.EIO (Scry.WfStore × Option QSnapshot) := do
+def Scry.wqLoadWith (path : String) : Sys.EIO (Scry.WfStore × Option Scry.Quire.QSnapshot) := do
   there ← Sys.EIO.lift (Sys.FS.exists path);
   match there with
   | .false => Sys.EIO.pure (Scry.wfEmptyStore, .none)
   | .true => do
-    h ← openQ path Scry.wqIndices;
-    s ← getQ h;
+    h ← Scry.Quire.openQ path Scry.wqIndices;
+    s ← Scry.Quire.getQ h;
     match Nat.beq (UIntN.toNat s.gen) 0 with
     | .true => do
       -- A generation-0 file holds no commit (an open may have created it); treat it as
       -- absent so the first-use import still sees a sibling findings.json.
-      closeQ h;
+      Scry.Quire.closeQ h;
       Sys.EIO.pure (Scry.wfEmptyStore, .none)
     | .false => do
-      let recs := QAllRecords s.map s.root;
+      let recs := Scry.Quire.QAllRecords s.map s.root;
       let sentinel := List.find (fun r => UIntN.beq r.id Scry.wqSentinelId) recs;
       let good := match sentinel with
         | .some r => Scry.wqIsSentinel r.node
         | .none => (.false : Bool);
       match good with
       | .false => do
-        closeQ h;
+        Scry.Quire.closeQ h;
         Sys.EIO.fail (String.append path ": not a scry workflow store (sentinel missing)")
       | .true => do
         let rows := List.filter (fun r =>
           Bool.not (UIntN.beq r.id Scry.wqSentinelId)) recs;
         recs ← Scry.wqBodies path rows;
-        closeQ h;
+        Scry.Quire.closeQ h;
         Sys.EIO.pure (Scry.WfStore.mk recs, .some s)
 
 def Scry.wqLoad (path : String) : Sys.EIO Scry.WfStore := do
   loaded ← Scry.wqLoadWith path;
   Sys.EIO.pure loaded.1
 
-def Scry.wqTxOf (base : QSnapshot) (r : Scry.WfRecord) : Sys.EIO QSnapshot :=
+def Scry.wqTxOf (base : Scry.Quire.QSnapshot) (r : Scry.WfRecord) : Sys.EIO Scry.Quire.QSnapshot :=
   match Scry.wfIdKey r.id with
   | .none => Sys.EIO.fail (String.append r.id ": not an f_<16 hex> finding id")
-  | .some k => Sys.EIO.pure (QSnapshot.record base k (.some (.set (Scry.wqNodeOf r))))
+  | .some k => Sys.EIO.pure (Scry.Quire.QSnapshot.record base k (.some (.set (Scry.wqNodeOf r))))
 
 def Scry.wqCommitted : List Outcome → Nat
   | .nil => 0
@@ -631,7 +631,7 @@ partial def Scry.wqBodiesWrite (rs : List Scry.WfRecord) : Sys.EIO Unit := do
   env ← Scry.wfEnvironmentJson;
   Scry.wqBodiesWriteEnv env rs
 
-partial def Scry.wqTxsOf (base : QSnapshot) : List Scry.WfRecord → Sys.EIO (List QSnapshot)
+partial def Scry.wqTxsOf (base : Scry.Quire.QSnapshot) : List Scry.WfRecord → Sys.EIO (List Scry.Quire.QSnapshot)
   | .nil => Sys.EIO.pure .nil
   | .cons r rest => do
     tx ← Scry.wqTxOf base r;
@@ -653,10 +653,10 @@ partial def Scry.wqCheckAll (db : String) : List Scry.WfRecord → Sys.EIO Unit
     Scry.wqCheckAll db rest
 
 /-- Put a batch, close the handle and report a per-row rejection. -/
-def Scry.wqCommitRows (path : String) (h : QHandle) (txs : List QSnapshot)
+def Scry.wqCommitRows (path : String) (h : Scry.Quire.QHandle) (txs : List Scry.Quire.QSnapshot)
     : Sys.EIO Unit := do
-  outs ← putMany h txs;
-  closeQ h;
+  outs ← Scry.Quire.putMany h txs;
+  Scry.Quire.closeQ h;
   match Nat.beq (Scry.wqCommitted outs) (List.length txs) with
   | .true => Sys.EIO.pure ()
   | .false => Sys.EIO.fail (String.append path
@@ -668,11 +668,11 @@ def Scry.wqCommitRows (path : String) (h : QHandle) (txs : List QSnapshot)
 bodies are written first so an interrupted save is repaired by `wqRepairHistory` on the
 next load (a row is never published before its body). A committed store must carry the
 schema sentinel; only a generation-0 (never committed) file may add it here. -/
-def Scry.wqSave (path : String) (base : Option QSnapshot) (rs : List Scry.WfRecord)
+def Scry.wqSave (path : String) (base : Option Scry.Quire.QSnapshot) (rs : List Scry.WfRecord)
     : Sys.EIO Unit := do
   stepc ← Scry.wqCheckAll path rs;
-  h ← openQ path Scry.wqIndices;
-  s ← getQ h;
+  h ← Scry.Quire.openQ path Scry.wqIndices;
+  s ← Scry.Quire.getQ h;
   stepw ← Scry.wqBodiesWrite rs;
   let b := match base with | .some x => x | .none => s;
   txs ← Scry.wqTxsOf b rs;
@@ -680,9 +680,9 @@ def Scry.wqSave (path : String) (base : Option QSnapshot) (rs : List Scry.WfReco
   | .true => Scry.wqCommitRows path h txs
   | .false => match Nat.beq (UIntN.toNat s.gen) 0 with
     | .true => Scry.wqCommitRows path h (List.append
-        [QSnapshot.record s Scry.wqSentinelId (.some (.set Scry.wqSentinel))] txs)
+        [Scry.Quire.QSnapshot.record s Scry.wqSentinelId (.some (.set Scry.wqSentinel))] txs)
     | .false => do
-      closeQ h;
+      Scry.Quire.closeQ h;
       Sys.EIO.fail (String.append path
         ": not a scry workflow store (sentinel missing or a different schema)")
 
