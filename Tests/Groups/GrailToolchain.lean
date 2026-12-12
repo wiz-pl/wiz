@@ -424,7 +424,7 @@ def toolchainGroup : Group where
         -- (the documented default: the layer is refused, so the module is elaborated)
         let s0 ← served
         check (!s0.globals.contains "forgedFalse") "the forged declaration was served by default"
-        check (s0.globals.contains "x") "the genuine module did not answer in its place"
+        check (s0.globals.contains "M.x") "the genuine module did not answer in its place"
         checkEq (none : Option Name) (s0.globals.builtinOf? "nat.forged")
         checkEq tampered (← snapshot pkg)
         -- (the explicit opt-in really does serve it: this is what the default refuses, not a
