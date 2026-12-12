@@ -288,9 +288,11 @@ def namespaceGroup : Group where
         check (badErrs.any fun e => e.contains "unknown identifier 'P.P.f'")
           s!"the doubled name must not exist; errors: {badErrs}" },
     { name := "(13t) stage 3: an allowlist row keeps the old absolute name", run := fun _ => do
-        let loader : Name → Option String := fun m => if m == "M" then some prefixedMod else none
-        let st : CommandState ZeroOneMany := { loader, legacy := fun m n => m == "M" && n == "f" }
-        let src := "import M\n#check f\n"
+        -- (its own module name: the process-wide isolation cache is keyed by the module
+        -- and its text, so two tests must not elaborate the same text with different rows)
+        let loader : Name → Option String := fun m => if m == "Mrow" then some prefixedMod else none
+        let st : CommandState ZeroOneMany := { loader, legacy := fun m n => m == "Mrow" && n == "f" }
+        let src := "import Mrow\n#check f\n"
         let s := runFrontend (R := ZeroOneMany) src st
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
