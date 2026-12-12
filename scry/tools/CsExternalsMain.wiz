@@ -80,13 +80,13 @@ does), and count the unmodelled callees. -/
 def Scry.externRun (args : List String) : Sys.EIO Unit :=
   match args with
   | .cons path rest => do
-    target ← Scry.Cs.discover path;
-    results ← Scry.Cs.analyseAll .false target.walk.files;
+    target ← Scry.CsCmd.Cs.discover path;
+    results ← Scry.CsCmd.Cs.analyseAll .false target.walk.files;
     let funcs := List.concat (List.map (fun r => r.funcs) results);
     let packArg : Option String := match rest with
       | .cons p _ => .some p
       | .nil => .none;
-    found ← Scry.Cs.loadPack packArg;
+    found ← Scry.CsCmd.Cs.loadPack packArg;
     match found with
     | .none => Scry.externSay "error\tno rule pack found; pass PACK.scry"
     | .some (packPath, pack) => do
@@ -96,7 +96,7 @@ def Scry.externRun (args : List String) : Sys.EIO Unit :=
         List.map (fun nc => nc.1) (Scry.unmodelledCallsOf prog r)) pr.results);
       let rows := Scry.externSort (Scry.externCount names);
       let findings := Scry.programFindings pr;
-      let lowered := Scry.Cs.countIf (fun r => Bool.and r.parseOk (match r.funcs with
+      let lowered := Scry.CsCmd.Cs.countIf (fun r => Bool.and r.parseOk (match r.funcs with
         | .nil => .false
         | _ => .true)) results;
       Scry.externSay ("target\t" ++ path);

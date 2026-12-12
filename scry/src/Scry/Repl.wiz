@@ -513,7 +513,7 @@ partial def Scry.Repl.runTaintUnits (rules : Option String) (st : Scry.WfStore) 
     | .none => Scry.Repl.runTaintUnits rules st now rest
     | .some rep => do
       let st' := Scry.Repl.addRecords rep st now
-        (Scry.wfCertList rep.findings rep.certificates);
+        (Scry.WorkflowCmd.wfCertList rep.findings rep.certificates);
       pair ← Scry.Repl.runTaintUnits rules st' now rest;
       let rs := pair.1;
       let st2 := pair.2;
@@ -565,23 +565,23 @@ def Scry.Repl.migrateStore : IO Unit := do
     | .false => IO.pure ()
     | .true => do
       st ← Scry.Repl.ioOr "findings" Scry.wfEmptyStore
-        (Scry.wfLoadStore Scry.Repl.legacyFindingsPath);
+        (Scry.WorkflowCmd.wfLoadStore Scry.Repl.legacyFindingsPath);
       recs ← Scry.Repl.migrateRecords st.findings;
       Scry.Repl.ensureDir Scry.Repl.dir;
       Scry.Repl.ioOr "findings migrate" ()
-        (Scry.wfSaveAll there (Scry.WfLoaded.mk Scry.wfEmptyStore .none)
+        (Scry.WorkflowCmd.wfSaveAll there (Scry.WorkflowCmd.WfLoaded.mk Scry.wfEmptyStore .none)
           (Scry.WfStore.mk recs))
 
 def Scry.Repl.saveStore (st : Scry.WfStore) : IO Unit := do
   Scry.Repl.ensureDir Scry.Repl.dir;
   Scry.Repl.migrateStore;
   Scry.Repl.ioOr "findings" ()
-    (Scry.wfSaveAll Scry.Repl.findingsPath (Scry.WfLoaded.mk Scry.wfEmptyStore .none) st)
+    (Scry.WorkflowCmd.wfSaveAll Scry.Repl.findingsPath (Scry.WorkflowCmd.WfLoaded.mk Scry.wfEmptyStore .none) st)
 
 def Scry.Repl.findingsStore : IO Scry.WfStore := do
   Scry.Repl.migrateStore;
   Scry.Repl.ioOr "findings" Scry.wfEmptyStore
-    (Sys.EIO.bind (Scry.wfLoadDb Scry.Repl.findingsPath) (fun l => Sys.EIO.pure l.store))
+    (Sys.EIO.bind (Scry.WorkflowCmd.wfLoadDb Scry.Repl.findingsPath) (fun l => Sys.EIO.pure l.store))
 
 /-- Run the taint pipeline Optic.over every loaded unit (from the cached CST, never re-parsing
 the C), record the findings in the workflow store, and return the finding count. -/

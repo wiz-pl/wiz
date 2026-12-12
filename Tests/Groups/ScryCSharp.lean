@@ -405,13 +405,13 @@ def repoDefs (files : List (String × String)) : IO String := do
     match spill? with
     | some spill =>
       defs := defs ++ s!"def repoSpill{i} : String := {wizStr spill}\n"   -- complexity: ok (test helper: one chunk per fixture file)
-      entries := entries ++ [s!"  Scry.Cs.resultOfFront {wizStr rel} (Scry.CsLower.Cs.frontend {wizStr rel} repoText{i} repoSpill{i})"]   -- complexity: ok (test helper: one row per fixture file)
+      entries := entries ++ [s!"  Scry.CsCmd.Cs.resultOfFront {wizStr rel} (Scry.CsLower.Cs.frontend {wizStr rel} repoText{i} repoSpill{i})"]   -- complexity: ok (test helper: one row per fixture file)
     | none =>
-      entries := entries ++ [s!"  Scry.Cs.resultOfFront {wizStr rel} (.err \"no spill: the native parse rejects this file (invalid C#, or a known grammar gap; CSHARP.md §8.2)\")"]   -- complexity: ok (test helper: one row per fixture file)
+      entries := entries ++ [s!"  Scry.CsCmd.Cs.resultOfFront {wizStr rel} (.err \"no spill: the native parse rejects this file (invalid C#, or a known grammar gap; CSHARP.md §8.2)\")"]   -- complexity: ok (test helper: one row per fixture file)
     i := i + 1
   let paths := "[" ++ ", ".intercalate (files.map fun (r, _) => s!"({wizStr r}, {wizStr r})") ++ "]"
   pure (defs ++ s!"def repoPaths : List (String × String) := {paths}\n"
-    ++ s!"def repoResults : List Scry.Cs.FileResult := [\n{",\n".intercalate entries}]\n")
+    ++ s!"def repoResults : List Scry.CsCmd.Cs.FileResult := [\n{",\n".intercalate entries}]\n")
 
 /-- The tree's report, built by the same functions `scry cs` calls. -/
 def repoBody (files : List (String × String)) : IO String := do
@@ -419,14 +419,14 @@ def repoBody (files : List (String × String)) : IO String := do
   let pack ← IO.FS.readFile "scry/corpus/csharp/csharp.scry"
   pure (defs ++
     s!"def repoPack : Scry.RulePack := Scry.Models.RulePack.withModels (Scry.parseRulePack {wizStr pack})\n" ++
-    "def repoWalk : Scry.Cs.Walk := Scry.Cs.walkOfPaths repoPaths\n" ++
-    "def repoKept : List Scry.Cs.FileResult := List.filter (fun r => List.any (fun p => String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
+    "def repoWalk : Scry.CsCmd.Cs.Walk := Scry.CsCmd.Cs.walkOfPaths repoPaths\n" ++
+    "def repoKept : List Scry.CsCmd.Cs.FileResult := List.filter (fun r => List.any (fun p => String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
     "def repoFuncs : List Scry.Wil.Func := List.concat (List.map (fun r => r.funcs) repoKept)\n" ++
-    "def repoOrigins : Scry.OriginMap := Scry.Cs.originMapOf repoKept\n" ++
+    "def repoOrigins : Scry.OriginMap := Scry.CsCmd.Cs.originMapOf repoKept\n" ++
     "def repoProgram : Scry.ProgramResult := Scry.analyzeC (Scry.CsLower.Cs.resolveCalls (Scry.Wil.program repoFuncs)) repoPack\n" ++
-    "def repoFindings : List Scry.Cs.FindingRow := Scry.Cs.findingRows repoOrigins (Scry.programFindings repoProgram)\n" ++
-    "def repoDiags : List Scry.Cs.CoverRow := Scry.Cs.coverageOfDiags (List.map (Scry.Cs.diagOfMem repoOrigins) repoProgram.warnings)\n" ++
-    "def repoReport : Scry.Cs.Report := Scry.Cs.reportOf \"scry/corpus/csharp/repo\" \"directory\" repoWalk repoKept (.some \"scry/corpus/csharp/csharp.scry\") (List.length repoPack.rules) repoFindings repoDiags\n")
+    "def repoFindings : List Scry.CsCmd.Cs.FindingRow := Scry.CsCmd.Cs.findingRows repoOrigins (Scry.programFindings repoProgram)\n" ++
+    "def repoDiags : List Scry.CsCmd.Cs.CoverRow := Scry.CsCmd.Cs.coverageOfDiags (List.map (Scry.CsCmd.Cs.diagOfMem repoOrigins) repoProgram.warnings)\n" ++
+    "def repoReport : Scry.CsCmd.Cs.Report := Scry.CsCmd.Cs.reportOf \"scry/corpus/csharp/repo\" \"directory\" repoWalk repoKept (.some \"scry/corpus/csharp/csharp.scry\") (List.length repoPack.rules) repoFindings repoDiags\n")
 
 def oneMessage (what body : String) : IO String := do
   match ← runProbe csCmdImports body with
@@ -437,13 +437,13 @@ def repoSummary : IO Unit := do
   let files ← repoFiles
   let body ← repoBody files
   golden "scry/corpus/csharp/repo/report.txt" (← oneMessage "repo summary" (body ++
-    "#eval Scry.Cs.render repoReport\n"))
+    "#eval Scry.CsCmd.Cs.render repoReport\n"))
 
 def repoJsonGolden : IO Unit := do
   let files ← repoFiles
   let body ← repoBody files
   golden "scry/corpus/csharp/repo/report.json" (← oneMessage "repo json" (body ++
-    "#eval Json.render (Scry.Cs.jsonOf repoReport (Scry.Cs.statusOf (.report repoReport (.some .error))))\n"))
+    "#eval Json.render (Scry.CsCmd.Cs.jsonOf repoReport (Scry.CsCmd.Cs.statusOf (.report repoReport (.some .error))))\n"))
 
 def repoCounts : IO Unit := do
   let files ← repoFiles
@@ -483,15 +483,15 @@ def repoExitCodes : IO Unit := do
   let files ← repoFiles
   let body ← repoBody files
   let ms ← runProbe csCmdImports (body ++
-    "def repoEmpty : Scry.Cs.Report := Scry.Cs.reportOf \"empty\" \"directory\" (Scry.Cs.walkOfPaths []) [] .none 0 [] []\n" ++
-    "def repoFailed : Scry.Cs.Report := Scry.Cs.reportOf \"failed\" \"directory\" (Scry.Cs.walkOfPaths [(\"x.cs\",\"x.cs\")]) [Scry.Cs.resultOfFront \"x.cs\" (.err \"no parse\")] .none 0 [] []\n" ++
-    "#eval Nat.repr (Scry.Cs.statusOf .usage)\n" ++
-    "#eval Nat.repr (Scry.Cs.statusOf (.report repoEmpty (Option.none : Option Scry.Severity)))\n" ++
-    "#eval Nat.repr (Scry.Cs.statusOf (.report repoFailed (Option.some .error)))\n" ++
-    "#eval Nat.repr (Scry.Cs.statusOf (.report repoReport (Option.none : Option Scry.Severity)))\n" ++
-    "#eval Nat.repr (Scry.Cs.statusOf (.report repoReport (Option.some .error)))\n" ++
-    "#eval Nat.repr (Scry.Cs.statusOf (.report repoReport (Option.some .warning)))\n" ++
-    "#eval match Scry.Cs.parseArgs [\"--bogus\"] with | .error _ => \"usage-error\" | .ok _ => \"accepted\"\n")
+    "def repoEmpty : Scry.CsCmd.Cs.Report := Scry.CsCmd.Cs.reportOf \"empty\" \"directory\" (Scry.CsCmd.Cs.walkOfPaths []) [] .none 0 [] []\n" ++
+    "def repoFailed : Scry.CsCmd.Cs.Report := Scry.CsCmd.Cs.reportOf \"failed\" \"directory\" (Scry.CsCmd.Cs.walkOfPaths [(\"x.cs\",\"x.cs\")]) [Scry.CsCmd.Cs.resultOfFront \"x.cs\" (.err \"no parse\")] .none 0 [] []\n" ++
+    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf .usage)\n" ++
+    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoEmpty (Option.none : Option Scry.Severity)))\n" ++
+    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoFailed (Option.some .error)))\n" ++
+    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.none : Option Scry.Severity)))\n" ++
+    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.some .error)))\n" ++
+    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.some .warning)))\n" ++
+    "#eval match Scry.CsCmd.Cs.parseArgs [\"--bogus\"] with | .error _ => \"usage-error\" | .ok _ => \"accepted\"\n")
   checkEq ["2", "3", "3", "0", "1", "1", "usage-error"] (ms.map unquote)
 
 def group : Group where

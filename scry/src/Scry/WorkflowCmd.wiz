@@ -44,28 +44,28 @@ rather than silently separated. On first use of an absent Quire store, an existi
 sibling `findings.json` is imported once (one batch commit, bodies written first).
 -/
 
-def Scry.wfSay (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
+def Scry.WorkflowCmd.wfSay (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
-partial def Scry.wfSayLines : List String → Sys.EIO Unit
+partial def Scry.WorkflowCmd.wfSayLines : List String → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
   | .cons l rest => do
-    step ← Scry.wfSay l;
-    Scry.wfSayLines rest
+    step ← Scry.WorkflowCmd.wfSay l;
+    Scry.WorkflowCmd.wfSayLines rest
 
-def Scry.wfEcho (s : String) : IO Unit := IO.println s
+def Scry.WorkflowCmd.wfEcho (s : String) : IO Unit := IO.println s
 
 /-- The default store: the Quire index. `--db *.json` selects the legacy JSON store,
 which is also the export format. -/
-def Scry.wfDefaultDb : String := "scry-workflow/findings.quire"
-def Scry.wfDefaultArtifacts : String := "scry-workflow"
-def Scry.wfDefaultJsonDb : String := "scry-workflow/findings.json"
+def Scry.WorkflowCmd.wfDefaultDb : String := "scry-workflow/findings.quire"
+def Scry.WorkflowCmd.wfDefaultArtifacts : String := "scry-workflow"
+def Scry.WorkflowCmd.wfDefaultJsonDb : String := "scry-workflow/findings.json"
 
-def Scry.wfNow : IO Nat := IO.bind Sys.Clock.wall (fun d => IO.pure d.ns)
+def Scry.WorkflowCmd.wfNow : IO Nat := IO.bind Sys.Clock.wall (fun d => IO.pure d.ns)
 
-def Scry.wfJsonList (xs : List String) : Json :=
+def Scry.WorkflowCmd.wfJsonList (xs : List String) : Json :=
   Json.mkArr (List.map Json.mkStr xs)
 
-def Scry.wfReadJsonOpt (p : String) : Sys.EIO (Option Json) := do
+def Scry.WorkflowCmd.wfReadJsonOpt (p : String) : Sys.EIO (Option Json) := do
   ok ← Sys.EIO.lift (Sys.FS.exists p);
   match ok with
   | .false => Sys.EIO.pure .none
@@ -75,7 +75,7 @@ def Scry.wfReadJsonOpt (p : String) : Sys.EIO (Option Json) := do
     | .ok j => Sys.EIO.pure (.some j)
     | .error _ => Sys.EIO.pure .none
 
-def Scry.wfReadTextOpt (p : String) : Sys.EIO (Option String) := do
+def Scry.WorkflowCmd.wfReadTextOpt (p : String) : Sys.EIO (Option String) := do
   ok ← Sys.EIO.lift (Sys.FS.exists p);
   match ok with
   | .false => Sys.EIO.pure .none
@@ -83,25 +83,25 @@ def Scry.wfReadTextOpt (p : String) : Sys.EIO (Option String) := do
     t ← Sys.FS.readFile p;
     Sys.EIO.pure (.some t)
 
-def Scry.wfStorePath (db : Option String) : String :=
-  match db with | .some p => p | .none => Scry.wfDefaultDb
+def Scry.WorkflowCmd.wfStorePath (db : Option String) : String :=
+  match db with | .some p => p | .none => Scry.WorkflowCmd.wfDefaultDb
 
-def Scry.wfArtifactsPath (a : Option String) : String :=
-  match a with | .some p => p | .none => Scry.wfDefaultArtifacts
+def Scry.WorkflowCmd.wfArtifactsPath (a : Option String) : String :=
+  match a with | .some p => p | .none => Scry.WorkflowCmd.wfDefaultArtifacts
 
 /-- The parent directory of a path (`""` for a bare name). -/
-def Scry.wfParentDir (path : String) : String :=
+def Scry.WorkflowCmd.wfParentDir (path : String) : String :=
   match List.reverse (String.splitOn path "/") with
   | .nil => ""
   | .cons _ rest => String.intercalate "/" (List.reverse rest)
 
-def Scry.wfEnsureParent (path : String) : Sys.EIO Unit := do
-  let parent := Scry.wfParentDir path;
+def Scry.WorkflowCmd.wfEnsureParent (path : String) : Sys.EIO Unit := do
+  let parent := Scry.WorkflowCmd.wfParentDir path;
   match String.eq parent "" with
   | .true => Sys.EIO.pure ()
   | .false => Scry.wfEnsureDir parent
 
-def Scry.wfLoadStore (path : String) : Sys.EIO Scry.WfStore := do
+def Scry.WorkflowCmd.wfLoadStore (path : String) : Sys.EIO Scry.WfStore := do
   ok ← Sys.EIO.lift (Sys.FS.exists path);
   match ok with
   | .false => Sys.EIO.pure Scry.wfEmptyStore
@@ -111,24 +111,24 @@ def Scry.wfLoadStore (path : String) : Sys.EIO Scry.WfStore := do
     | .ok st => Sys.EIO.pure st
     | .error e => Sys.EIO.fail e
 
-def Scry.wfSaveStore (path : String) (st : Scry.WfStore) : Sys.EIO Unit := do
-  step ← Scry.wfEnsureParent path;
+def Scry.WorkflowCmd.wfSaveStore (path : String) (st : Scry.WfStore) : Sys.EIO Unit := do
+  step ← Scry.WorkflowCmd.wfEnsureParent path;
   Sys.FS.writeFile path (Scry.wfStoreText st)
 
 /-- The last path segment (for a message that must not carry a temp path). -/
-def Scry.wfBaseName (path : String) : String :=
+def Scry.WorkflowCmd.wfBaseName (path : String) : String :=
   match List.reverse (String.splitOn path "/") with
   | .nil => path
   | .cons x _ => x
 
 /-- Whether `--db` names the legacy JSON store. Everything else is a Quire store. -/
-def Scry.wfJsonDb (path : String) : Bool := String.endsWith path ".json"
+def Scry.WorkflowCmd.wfJsonDb (path : String) : Bool := String.endsWith path ".json"
 
-def Scry.wfArtifactDir (artifacts id : String) : String := Sys.Path.join artifacts id
+def Scry.WorkflowCmd.wfArtifactDir (artifacts id : String) : String := Sys.Path.join artifacts id
 
 -- ## Environment and tool identity
 
-def Scry.wfFileIdentity (p : String) : Sys.EIO Json := do
+def Scry.WorkflowCmd.wfFileIdentity (p : String) : Sys.EIO Json := do
   ok ← Sys.EIO.lift (Sys.FS.exists p);
   match ok with
   | .false => Sys.EIO.pure (Json.mkObj [("path", Json.mkStr p), ("exists", Json.mkBool .false)])
@@ -142,10 +142,10 @@ def Scry.wfFileIdentity (p : String) : Sys.EIO Json := do
       , ("identityHash", Json.mkStr (Scry.wfHex (Scry.wfFnv
           (String.append p (String.append (Nat.repr st.size) (Nat.repr st.mtime)))))) ])
 
-def Scry.wfEnvironmentJson : Sys.EIO Json := do
+def Scry.WorkflowCmd.wfEnvironmentJson : Sys.EIO Json := do
   cwd ← Sys.FS.currentDir;
   app ← Sys.IO.appPath;
-  tool ← Scry.wfFileIdentity app;
+  tool ← Scry.WorkflowCmd.wfFileIdentity app;
   uname ← Sys.EIO.lift (Scry.wfTryOutput "uname" ["-a"] "" Sys.SpawnOptions.default);
   let unameText := match uname with
     | .some o => Scry.wfFirstLine o.stdout
@@ -164,7 +164,7 @@ def Scry.wfEnvironmentJson : Sys.EIO Json := do
 
 -- ## Static evidence
 
-def Scry.wfCertJson (c : Option Scry.Certify.Certificate) : Json :=
+def Scry.WorkflowCmd.wfCertJson (c : Option Scry.Certify.Certificate) : Json :=
   match c with
   | .none => Json.mkObj
       [ ("status", Json.mkStr "unchecked")
@@ -176,10 +176,10 @@ def Scry.wfCertJson (c : Option Scry.Certify.Certificate) : Json :=
       , ("root", Json.ofNat cert.derivation.root)
       , ("nodes", Json.ofNat (List.length cert.derivation.nodes))
       , ("text", Json.mkStr (Scry.Derivation.render (fun n => Nat.repr n) cert.derivation))
-      , ("axioms", Scry.wfJsonList cert.axioms)
-      , ("assumptions", Scry.wfJsonList cert.assumptions) ]
+      , ("axioms", Scry.WorkflowCmd.wfJsonList cert.axioms)
+      , ("assumptions", Scry.WorkflowCmd.wfJsonList cert.assumptions) ]
 
-def Scry.wfPathStepsJson (origins : Scry.OriginMap) (path : List Scry.PathNode) : Json :=
+def Scry.WorkflowCmd.wfPathStepsJson (origins : Scry.OriginMap) (path : List Scry.PathNode) : Json :=
   Json.mkArr (List.map (fun p => Json.mkObj
     [ ("kind", Json.mkStr (Scry.PathKind.show p.kind))
     , ("function", Json.mkStr p.func)
@@ -187,7 +187,7 @@ def Scry.wfPathStepsJson (origins : Scry.OriginMap) (path : List Scry.PathNode) 
     , ("var", Json.ofNat p.var)
     , ("location", Scry.tlocationJson origins p.func p.point) ]) path)
 
-def Scry.wfSmtJson (path : Option String) : Sys.EIO Json :=
+def Scry.WorkflowCmd.wfSmtJson (path : Option String) : Sys.EIO Json :=
   match path with
   | .none => Sys.EIO.pure (Json.mkObj
       [ ("status", Json.mkStr "not-provided")
@@ -213,14 +213,14 @@ def Scry.wfSmtJson (path : Option String) : Sys.EIO Json :=
             | .false => "requires status=sat, validated=true and a model object; an unvalidated solver answer is not evidence"))
         , ("model", match Json.get j "model" with | .some m => m | .none => Json.mkNull) ])
 
-def Scry.wfBoundariesJson (bs : List Scry.BoundaryFinding) : Json :=
+def Scry.WorkflowCmd.wfBoundariesJson (bs : List Scry.BoundaryFinding) : Json :=
   Json.mkArr (List.map Scry.boundaryJson bs)
 
-def Scry.wfStaticJson (rep : Scry.TaintReport) (f : Scry.RuleFinding) (cert : Option Scry.Certify.Certificate)
+def Scry.WorkflowCmd.wfStaticJson (rep : Scry.TaintReport) (f : Scry.RuleFinding) (cert : Option Scry.Certify.Certificate)
     (source rulesPath : String) (rulesText : String) (allowErrors : Bool) (smt : Json)
     (started finished : Nat) : Sys.EIO Json := do
   let checked := match cert with | .some c => c.verified | .none => (.false : Bool);
-  env ← Scry.wfEnvironmentJson;
+  env ← Scry.WorkflowCmd.wfEnvironmentJson;
   Sys.EIO.pure (Json.mkObj
     [ ("schema", Json.mkStr "scry-workflow-static/1")
     , ("evidenceKind", Json.mkStr "static")
@@ -241,27 +241,27 @@ def Scry.wfStaticJson (rep : Scry.TaintReport) (f : Scry.RuleFinding) (cert : Op
         , ("findingCount", Json.ofNat (List.length rep.findings))
         , ("boundaryCount", Json.ofNat (List.length rep.boundaries))
         , ("memoryWarningCount", Json.ofNat (List.length rep.memory))
-        , ("limits", Scry.wfJsonList
+        , ("limits", Scry.WorkflowCmd.wfJsonList
             [ "The analysis is a may analysis Optic.over a supported C subset; a boundary warning is a documented gap, not a silent pass."
             , "No finding is not a proof of absence: the rule pack and the lowering are incomplete by design."
             , "The certificate proves the Datalog step relative to the EDB; interprocedural seeds are assumptions." ]) ])
     , ("finding", Scry.findingJson rep.origins f checked)
     , ("cweTier", Json.mkStr (Scry.wfCweTier f.rule))
-    , ("path", Scry.wfPathStepsJson rep.origins f.path)
-    , ("derivation", Scry.wfCertJson cert)
+    , ("path", Scry.WorkflowCmd.wfPathStepsJson rep.origins f.path)
+    , ("derivation", Scry.WorkflowCmd.wfCertJson cert)
     , ("assumptions", Json.mkObj
         [ ("interprocedural", match cert with
-            | .some c => Scry.wfJsonList c.assumptions
+            | .some c => Scry.WorkflowCmd.wfJsonList c.assumptions
             | .none => Json.mkArr .nil)
-        , ("boundaries", Scry.wfBoundariesJson rep.boundaries)
-        , ("memory", Scry.wfBoundariesJson rep.memory) ])
+        , ("boundaries", Scry.WorkflowCmd.wfBoundariesJson rep.boundaries)
+        , ("memory", Scry.WorkflowCmd.wfBoundariesJson rep.memory) ])
     , ("smt", smt)
     , ("run", Json.mkObj
         [ ("startedAt", Json.ofNat started)
         , ("finishedAt", Json.ofNat finished) ])
     , ("environment", env) ])
 
-def Scry.wfWrapFindingJson (f : Scry.RuleFinding) (id key lineHash source : String) : Json :=
+def Scry.WorkflowCmd.wfWrapFindingJson (f : Scry.RuleFinding) (id key lineHash source : String) : Json :=
   Json.mkObj
     [ ("id", Json.mkStr id)
     , ("key", Json.mkStr key)
@@ -277,29 +277,29 @@ def Scry.wfWrapFindingJson (f : Scry.RuleFinding) (id key lineHash source : Stri
 
 -- ## Bundle assembly
 
-def Scry.wfReadEvidence (dir : String) (rel : Option String) : Sys.EIO Json :=
+def Scry.WorkflowCmd.wfReadEvidence (dir : String) (rel : Option String) : Sys.EIO Json :=
   match rel with
   | .none => Sys.EIO.pure Json.mkNull
   | .some r => do
-    j ← Scry.wfReadJsonOpt (Sys.Path.join dir r);
+    j ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join dir r);
     Sys.EIO.pure (match j with | .some x => x | .none => Json.mkNull)
 
-def Scry.wfStrAt (j : Json) (path : List String) : String :=
+def Scry.WorkflowCmd.wfStrAt (j : Json) (path : List String) : String :=
   match Json.getPath j path with
   | .some (.str s) => s
   | _ => ""
 
-def Scry.wfEvidenceJson (static dynamic verify repro : Json) : Json :=
+def Scry.WorkflowCmd.wfEvidenceJson (static dynamic verify repro : Json) : Json :=
   let staticStatus := match Json.isNull static with | .true => "absent" | .false => "recorded";
-  let certStatus := Scry.wfStrAt static ["derivation", "status"];
-  let smtStatus := Scry.wfStrAt static ["smt", "status"];
-  let dynStatus := match Json.isNull dynamic with | .true => "absent" | .false => Scry.wfStrAt dynamic ["status"];
+  let certStatus := Scry.WorkflowCmd.wfStrAt static ["derivation", "status"];
+  let smtStatus := Scry.WorkflowCmd.wfStrAt static ["smt", "status"];
+  let dynStatus := match Json.isNull dynamic with | .true => "absent" | .false => Scry.WorkflowCmd.wfStrAt dynamic ["status"];
   let dynSkipped := String.eq dynStatus "skipped";
-  let witnessPath := Scry.wfStrAt repro ["witness"];
-  let witnessStatus : String := match Scry.wfStrAt repro ["witnessStatus"] with
+  let witnessPath := Scry.WorkflowCmd.wfStrAt repro ["witness"];
+  let witnessStatus : String := match Scry.WorkflowCmd.wfStrAt repro ["witnessStatus"] with
     | "" => "absent"
     | s => s;
-  let witnessAuthority : String := match Scry.wfStrAt repro ["witnessAuthority"] with
+  let witnessAuthority : String := match Scry.WorkflowCmd.wfStrAt repro ["witnessAuthority"] with
     | "" => "L0"
     | s => s;
   let certAuthority := match String.eq certStatus "checked" with | .true => "L2" | .false => "L0";
@@ -325,11 +325,11 @@ def Scry.wfEvidenceJson (static dynamic verify repro : Json) : Json :=
     , Json.mkObj [ ("kind", Json.mkStr "concolic-witness"), ("authority", Json.mkStr witnessAuthority)
         , ("path", Json.mkStr "repro.witness"), ("status", Json.mkStr witnessStatus) ] ])
 
-def Scry.wfRootBundle (r : Scry.WfRecord) (env : Json) : Sys.EIO Json := do
-  static ← Scry.wfReadEvidence r.artifacts r.staticRel;
-  dynamic ← Scry.wfReadEvidence r.artifacts r.dynamicRel;
-  verify ← Scry.wfReadEvidence r.artifacts r.verifyRel;
-  repro ← Scry.wfReadJsonOpt (Sys.Path.join r.artifacts "repro.json");
+def Scry.WorkflowCmd.wfRootBundle (r : Scry.WfRecord) (env : Json) : Sys.EIO Json := do
+  static ← Scry.WorkflowCmd.wfReadEvidence r.artifacts r.staticRel;
+  dynamic ← Scry.WorkflowCmd.wfReadEvidence r.artifacts r.dynamicRel;
+  verify ← Scry.WorkflowCmd.wfReadEvidence r.artifacts r.verifyRel;
+  repro ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join r.artifacts "repro.json");
   let reproObj := match repro with | .some x => x | .none => Json.mkNull;
   let dynamicObj := match Json.isNull dynamic with
     | .true => Json.mkObj [("status", Json.mkStr "not-run")]
@@ -367,13 +367,13 @@ def Scry.wfRootBundle (r : Scry.WfRecord) (env : Json) : Sys.EIO Json := do
         [ ("static", Json.mkStr (match r.staticRel with | .some s => s | .none => ""))
         , ("dynamic", Json.mkStr (match r.dynamicRel with | .some s => s | .none => ""))
         , ("verify", Json.mkStr (match r.verifyRel with | .some s => s | .none => "")) ])
-    , ("evidenceItems", Scry.wfEvidenceJson static dynamicObj verifyObj reproObj)
+    , ("evidenceItems", Scry.WorkflowCmd.wfEvidenceJson static dynamicObj verifyObj reproObj)
     , ("static", static)
     , ("dynamic", dynamicObj)
     , ("verify", verifyObj)
     , ("repro", reproObj)
     , ("environment", env)
-    , ("limits", Scry.wfJsonList
+    , ("limits", Scry.WorkflowCmd.wfJsonList
         [ "Static and dynamic evidence are separate; the root bundle never merges their verdicts into a claim of absence."
         , "A fixed state is a triage decision; verify's 'not reported' is a statement about one run, not a proof."
         , "Hashes are fnv1a64 content/identity hashes, not cryptographic signatures."
@@ -381,21 +381,21 @@ def Scry.wfRootBundle (r : Scry.WfRecord) (env : Json) : Sys.EIO Json := do
 
 /-- Write one record's body with an environment already built. A batch save builds the
 environment once (it runs `uname`/`appPath`), not once per finding. -/
-def Scry.wfWriteBundleWith (r : Scry.WfRecord) (env : Json) : Sys.EIO Unit := do
+def Scry.WorkflowCmd.wfWriteBundleWith (r : Scry.WfRecord) (env : Json) : Sys.EIO Unit := do
   step ← Scry.wfEnsureDir r.artifacts;
-  bundle ← Scry.wfRootBundle r env;
+  bundle ← Scry.WorkflowCmd.wfRootBundle r env;
   Scry.wfWrite (Sys.Path.join r.artifacts "finding.json") (String.append (Json.render bundle) "\n")
 
-def Scry.wfWriteBundle (r : Scry.WfRecord) : Sys.EIO Unit := do
-  env ← Scry.wfEnvironmentJson;
-  Scry.wfWriteBundleWith r env
+def Scry.WorkflowCmd.wfWriteBundle (r : Scry.WfRecord) : Sys.EIO Unit := do
+  env ← Scry.WorkflowCmd.wfEnvironmentJson;
+  Scry.WorkflowCmd.wfWriteBundleWith r env
 
 -- ## The durable store: a Quire index and `finding.json` bodies
 
 /-- A finding id's 64-bit value. `f_<16 hex>` is already the 64-bit semantic hash, so
 parse it rather than hashing the hash (the prototype's FNV-of-FNV). `none` for a
 malformed id or the store's reserved key 0. -/
-def Scry.wfHexVal (c : Char) : Option Nat :=
+def Scry.WorkflowCmd.wfHexVal (c : Char) : Option Nat :=
   let n := Char.code c;
   match Nat.le 48 n, Nat.le n 57 with
   | .true, .true => .some (Nat.sub n 48)
@@ -405,38 +405,38 @@ def Scry.wfHexVal (c : Char) : Option Nat :=
       | .true, .true => .some (Nat.add 10 (Nat.sub n 65))
       | _, _ => .none
 
-def Scry.wfHexFold (acc : Option U64) (c : Char) : Option U64 :=
+def Scry.WorkflowCmd.wfHexFold (acc : Option U64) (c : Char) : Option U64 :=
   match acc with
   | .none => .none
-  | .some h => match Scry.wfHexVal c with
+  | .some h => match Scry.WorkflowCmd.wfHexVal c with
     | .none => .none
     | .some d => .some (UIntN.add (UIntN.mul h (U64.ofNat 16)) (U64.ofNat d))
 
-def Scry.wfIdKey (id : String) : Option U64 :=
+def Scry.WorkflowCmd.wfIdKey (id : String) : Option U64 :=
   match String.stripPrefix id "f_" with
   | .none => .none
   | .some hex =>
     match Nat.beq (List.length (String.chars hex)) 16 with
     | .false => .none
-    | .true => match List.foldl Scry.wfHexFold (.some (U64.ofNat 0))
+    | .true => match List.foldl Scry.WorkflowCmd.wfHexFold (.some (U64.ofNat 0))
         (String.chars hex) with
       | .none => .none
       | .some k => match Nat.beq (UIntN.toNat k) 0 with
         | .true => .none
         | .false => .some k
 
-def Scry.wqIdOf (k : U64) : String :=
+def Scry.WorkflowCmd.wqIdOf (k : U64) : String :=
   String.append "f_" (Scry.Identity.hex16 (UIntN.toNat k))
 
 /-- The index row's `label`: the triage state. -/
-def Scry.wqLabel : Scry.WfState → Nat
+def Scry.WorkflowCmd.wqLabel : Scry.WfState → Nat
   | .new => 0
   | .triaged => 1
   | .confirmed => 2
   | .falsePositive => 3
   | .fixed => 4
 
-def Scry.wqState : Nat → Option Scry.WfState
+def Scry.WorkflowCmd.wqState : Nat → Option Scry.WfState
   | 0 => .some .new
   | 1 => .some .triaged
   | 2 => .some .confirmed
@@ -445,78 +445,78 @@ def Scry.wqState : Nat → Option Scry.WfState
   | _ => .none
 
 /-- The row's `kind`: the rule name's low 32 bits. The full rule string is in the body. -/
-def Scry.wqRuleKey (r : Scry.WfRecord) : U32 :=
+def Scry.WorkflowCmd.wqRuleKey (r : Scry.WfRecord) : U32 :=
   U32.ofNat (Nat.mod (Scry.wfFnv (Json.getStr r.finding "rule")) 4294967296)
 
 /-- The row's `count`: the normalized source path's 64-bit hash, the file index. -/
-def Scry.wqFileKey (r : Scry.WfRecord) : U64 :=
+def Scry.WorkflowCmd.wqFileKey (r : Scry.WfRecord) : U64 :=
   U64.ofNat (Scry.wfFnv (Scry.wfNormalizePath r.source))
 
-def Scry.wqNodeOf (r : Scry.WfRecord) : Node :=
-  Node.mk (Scry.wqRuleKey r) (Scry.wqFileKey r) (U32.ofNat (Scry.wqLabel r.state))
+def Scry.WorkflowCmd.wqNodeOf (r : Scry.WfRecord) : Node :=
+  Node.mk (Scry.WorkflowCmd.wqRuleKey r) (Scry.WorkflowCmd.wqFileKey r) (U32.ofNat (Scry.WorkflowCmd.wqLabel r.state))
 
 /-- `"WQF1"`: the schema sentinel's kind. -/
-def Scry.wqMagic : U32 := U32.ofNat 0x57514631
+def Scry.WorkflowCmd.wqMagic : U32 := U32.ofNat 0x57514631
 /-- The store schema version (the sentinel's `count`), independent of the page format. -/
-def Scry.wqSchema : U64 := U64.ofNat 1
+def Scry.WorkflowCmd.wqSchema : U64 := U64.ofNat 1
 /-- The sentinel's label, outside the 0–4 state range. -/
-def Scry.wqSentinelLabel : U32 := U32.ofNat 0xFFFFFF00
+def Scry.WorkflowCmd.wqSentinelLabel : U32 := U32.ofNat 0xFFFFFF00
 /-- The reserved key. `wfIdKey` refuses a real id that hashes to it. -/
-def Scry.wqSentinelId : U64 := U64.ofNat 0
-def Scry.wqSentinel : Node :=
-  Node.mk Scry.wqMagic Scry.wqSchema Scry.wqSentinelLabel
+def Scry.WorkflowCmd.wqSentinelId : U64 := U64.ofNat 0
+def Scry.WorkflowCmd.wqSentinel : Node :=
+  Node.mk Scry.WorkflowCmd.wqMagic Scry.WorkflowCmd.wqSchema Scry.WorkflowCmd.wqSentinelLabel
 
-def Scry.wqIsSentinel (n : Node) : Bool :=
-  Bool.and (UIntN.beq n.kind Scry.wqMagic)
-    (Bool.and (UIntN.beq n.label Scry.wqSentinelLabel)
-      (UIntN.beq n.count Scry.wqSchema))
+def Scry.WorkflowCmd.wqIsSentinel (n : Node) : Bool :=
+  Bool.and (UIntN.beq n.kind Scry.WorkflowCmd.wqMagic)
+    (Bool.and (UIntN.beq n.label Scry.WorkflowCmd.wqSentinelLabel)
+      (UIntN.beq n.count Scry.WorkflowCmd.wqSchema))
 
 /-- A committed store carries the schema sentinel at the reserved key. -/
-def Scry.wqSentinelOk (s : Scry.Quire.QSnapshot) : Bool :=
-  match Scry.Quire.QSnapshot.getNode s Scry.wqSentinelId with
-  | .some n => Scry.wqIsSentinel n
+def Scry.WorkflowCmd.wqSentinelOk (s : Scry.Quire.QSnapshot) : Bool :=
+  match Scry.Quire.QSnapshot.getNode s Scry.WorkflowCmd.wqSentinelId with
+  | .some n => Scry.WorkflowCmd.wqIsSentinel n
   | .none => .false
 
 /-- The state index (`label`); `list --state` and future state queries use it. -/
-def Scry.wqStateIndex : IndexDef := IndexDef.mk (U32.ofNat 0) (U32.ofNat 2) .false
-def Scry.wqIndices : List IndexDef := [Scry.wqStateIndex]
+def Scry.WorkflowCmd.wqStateIndex : IndexDef := IndexDef.mk (U32.ofNat 0) (U32.ofNat 2) .false
+def Scry.WorkflowCmd.wqIndices : List IndexDef := [Scry.WorkflowCmd.wqStateIndex]
 
 /-- Where a row's body lives: the store's directory is the artifact directory (the
 default layout, and what the migration checks). -/
-def Scry.wqBodyPath (db id : String) : String :=
-  Sys.Path.join (Scry.wfParentDir db) (Sys.Path.join id "finding.json")
+def Scry.WorkflowCmd.wqBodyPath (db id : String) : String :=
+  Sys.Path.join (Scry.WorkflowCmd.wfParentDir db) (Sys.Path.join id "finding.json")
 
-def Scry.wqOptStrField (j : Json) (k : String) : Option String :=
+def Scry.WorkflowCmd.wqOptStrField (j : Json) (k : String) : Option String :=
   match Json.get j k with
   | .some (.str s) => match String.eq s "" with
     | .true => .none
     | .false => .some s
   | _ => .none
 
-def Scry.wqEvidenceRel (j : Json) (k : String) : Option String :=
+def Scry.WorkflowCmd.wqEvidenceRel (j : Json) (k : String) : Option String :=
   match Json.getPath j ["evidence", k] with
   | .some (.str s) => match String.eq s "" with
     | .true => .none
     | .false => .some s
   | _ => .none
 
-def Scry.wqStateEq (a b : Scry.WfState) : Bool :=
+def Scry.WorkflowCmd.wqStateEq (a b : Scry.WfState) : Bool :=
   String.eq (Scry.WfState.show a) (Scry.WfState.show b)
 
 /-- The index row is authoritative for the state; the body for everything else. If a
 crash left the body's history at the old state (the row committed, or the body did
 before the row), append the synthetic entry the design's repair-on-open calls for. -/
-def Scry.wqRepairHistory (r : Scry.WfRecord) : Scry.WfRecord :=
+def Scry.WorkflowCmd.wqRepairHistory (r : Scry.WfRecord) : Scry.WfRecord :=
   match List.reverse r.history with
   | .nil => r
-  | .cons last _ => match Scry.wqStateEq last.state r.state with
+  | .cons last _ => match Scry.WorkflowCmd.wqStateEq last.state r.state with
     | .true => r
     | .false => { r with history := List.append r.history
         [Scry.WfHistory.mk r.state 0 "scry" "state Optic.set by the index; repaired on open"] }
 
 /-- Rebuild a record from its body and the index row's state. `none` when the body is
 not the bundle schema (a foreign or truncated file is refused, not guessed). -/
-def Scry.wqRecordOfBody (id : String) (state : Scry.WfState) (j : Json)
+def Scry.WorkflowCmd.wqRecordOfBody (id : String) (state : Scry.WfState) (j : Json)
     : Option Scry.WfRecord :=
   match Json.getStr j "schema" with
   | "scry-workflow-finding/1" =>
@@ -529,7 +529,7 @@ def Scry.wqRecordOfBody (id : String) (state : Scry.WfState) (j : Json)
     | .false =>
       let r := Scry.WfRecord.mk id (Json.getStr j "key") lineHash state
         (List.map Scry.wfHistoryOfJson (Json.getList j "history"))
-        (Json.getStr j "source") (Scry.wqOptStrField j "rules")
+        (Json.getStr j "source") (Scry.WorkflowCmd.wqOptStrField j "rules")
         (match Json.get j "allowErrors" with
           | .some (.bool b) => b
           | _ => .false)
@@ -537,51 +537,51 @@ def Scry.wqRecordOfBody (id : String) (state : Scry.WfState) (j : Json)
           | .some f => f
           | _ => Json.mkNull)
         artifacts
-        (Scry.wqEvidenceRel j "static") (Scry.wqEvidenceRel j "dynamic")
-        (Scry.wqEvidenceRel j "verify")
+        (Scry.WorkflowCmd.wqEvidenceRel j "static") (Scry.WorkflowCmd.wqEvidenceRel j "dynamic")
+        (Scry.WorkflowCmd.wqEvidenceRel j "verify")
         (match Json.get j "candidate" with
           | .some c => Scry.wfCandidateOfJson c
           | .none => .none)
-        (Scry.wqOptStrField j "candidateFile")
+        (Scry.WorkflowCmd.wqOptStrField j "candidateFile")
         (Scry.wfGetNatD j "firstSeen" 0) (Scry.wfGetNatD j "lastSeen" 0);
-      .some (Scry.wqRepairHistory r)
+      .some (Scry.WorkflowCmd.wqRepairHistory r)
   | _ => .none
 
-partial def Scry.wqBodies (db : String) : List Rec → Sys.EIO (List Scry.WfRecord)
+partial def Scry.WorkflowCmd.wqBodies (db : String) : List Rec → Sys.EIO (List Scry.WfRecord)
   | .nil => Sys.EIO.pure .nil
   | .cons rec rest => do
-    match Scry.wqState (UIntN.toNat rec.node.label) with
-    | .none => Sys.EIO.fail (String.append (Scry.wqIdOf rec.id)
+    match Scry.WorkflowCmd.wqState (UIntN.toNat rec.node.label) with
+    | .none => Sys.EIO.fail (String.append (Scry.WorkflowCmd.wqIdOf rec.id)
         ": the index row has no triage state")
     | .some state => do
-      let id := Scry.wqIdOf rec.id;
-      body ← Scry.wfReadJsonOpt (Scry.wqBodyPath db id);
+      let id := Scry.WorkflowCmd.wqIdOf rec.id;
+      body ← Scry.WorkflowCmd.wfReadJsonOpt (Scry.WorkflowCmd.wqBodyPath db id);
       match body with
       | .none => Sys.EIO.fail (String.append id
-          (String.append ": missing body " (Scry.wqBodyPath db id)))
-      | .some j => match Scry.wqRecordOfBody id state j with
+          (String.append ": missing body " (Scry.WorkflowCmd.wqBodyPath db id)))
+      | .some j => match Scry.WorkflowCmd.wqRecordOfBody id state j with
         | .none => Sys.EIO.fail (String.append id
             ": the body is not a scry-workflow-finding/1 bundle")
         | .some r => do
-          tl ← Scry.wqBodies db rest;
+          tl ← Scry.WorkflowCmd.wqBodies db rest;
           Sys.EIO.pure (List.cons r tl)
 
 /-- A store plus the snapshot it was read from. The snapshot is what a commit's
 per-key versions are read from: a concurrent triage of a key this command read is a
 conflict (the row keeps the triager's state), not a silent overwrite. -/
-structure Scry.WfLoaded where
+structure Scry.WorkflowCmd.WfLoaded where
   store : Scry.WfStore
   base : Option Scry.Quire.QSnapshot
 
 /-- Read the Quire store: the sentinel is checked before any body is read, a fresh
 (never committed) file is empty, and every row must have a body. The snapshot is
 returned so the caller's commit validates against the versions it read. -/
-def Scry.wqLoadWith (path : String) : Sys.EIO (Scry.WfStore × Option Scry.Quire.QSnapshot) := do
+def Scry.WorkflowCmd.wqLoadWith (path : String) : Sys.EIO (Scry.WfStore × Option Scry.Quire.QSnapshot) := do
   there ← Sys.EIO.lift (Sys.FS.exists path);
   match there with
   | .false => Sys.EIO.pure (Scry.wfEmptyStore, .none)
   | .true => do
-    h ← Scry.Quire.openQ path Scry.wqIndices;
+    h ← Scry.Quire.openQ path Scry.WorkflowCmd.wqIndices;
     s ← Scry.Quire.getQ h;
     match Nat.beq (UIntN.toNat s.gen) 0 with
     | .true => do
@@ -591,9 +591,9 @@ def Scry.wqLoadWith (path : String) : Sys.EIO (Scry.WfStore × Option Scry.Quire
       Sys.EIO.pure (Scry.wfEmptyStore, .none)
     | .false => do
       let recs := Scry.Quire.QAllRecords s.map s.root;
-      let sentinel := List.find (fun r => UIntN.beq r.id Scry.wqSentinelId) recs;
+      let sentinel := List.find (fun r => UIntN.beq r.id Scry.WorkflowCmd.wqSentinelId) recs;
       let good := match sentinel with
-        | .some r => Scry.wqIsSentinel r.node
+        | .some r => Scry.WorkflowCmd.wqIsSentinel r.node
         | .none => (.false : Bool);
       match good with
       | .false => do
@@ -601,105 +601,105 @@ def Scry.wqLoadWith (path : String) : Sys.EIO (Scry.WfStore × Option Scry.Quire
         Sys.EIO.fail (String.append path ": not a scry workflow store (sentinel missing)")
       | .true => do
         let rows := List.filter (fun r =>
-          Bool.not (UIntN.beq r.id Scry.wqSentinelId)) recs;
-        recs ← Scry.wqBodies path rows;
+          Bool.not (UIntN.beq r.id Scry.WorkflowCmd.wqSentinelId)) recs;
+        recs ← Scry.WorkflowCmd.wqBodies path rows;
         Scry.Quire.closeQ h;
         Sys.EIO.pure (Scry.WfStore.mk recs, .some s)
 
-def Scry.wqLoad (path : String) : Sys.EIO Scry.WfStore := do
-  loaded ← Scry.wqLoadWith path;
+def Scry.WorkflowCmd.wqLoad (path : String) : Sys.EIO Scry.WfStore := do
+  loaded ← Scry.WorkflowCmd.wqLoadWith path;
   Sys.EIO.pure loaded.1
 
-def Scry.wqTxOf (base : Scry.Quire.QSnapshot) (r : Scry.WfRecord) : Sys.EIO Scry.Quire.QSnapshot :=
-  match Scry.wfIdKey r.id with
+def Scry.WorkflowCmd.wqTxOf (base : Scry.Quire.QSnapshot) (r : Scry.WfRecord) : Sys.EIO Scry.Quire.QSnapshot :=
+  match Scry.WorkflowCmd.wfIdKey r.id with
   | .none => Sys.EIO.fail (String.append r.id ": not an f_<16 hex> finding id")
-  | .some k => Sys.EIO.pure (Scry.Quire.QSnapshot.record base k (.some (.set (Scry.wqNodeOf r))))
+  | .some k => Sys.EIO.pure (Scry.Quire.QSnapshot.record base k (.some (.set (Scry.WorkflowCmd.wqNodeOf r))))
 
-def Scry.wqCommitted : List Outcome → Nat
+def Scry.WorkflowCmd.wqCommitted : List Outcome → Nat
   | .nil => 0
   | .cons o rest => match o with
-    | .committed _ => Nat.succ (Scry.wqCommitted rest)
-    | .rejected _ => Scry.wqCommitted rest
+    | .committed _ => Nat.succ (Scry.WorkflowCmd.wqCommitted rest)
+    | .rejected _ => Scry.WorkflowCmd.wqCommitted rest
 
-partial def Scry.wqBodiesWriteEnv (env : Json) : List Scry.WfRecord → Sys.EIO Unit
+partial def Scry.WorkflowCmd.wqBodiesWriteEnv (env : Json) : List Scry.WfRecord → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
   | .cons r rest => do
-    step ← Scry.wfWriteBundleWith r env;
-    Scry.wqBodiesWriteEnv env rest
+    step ← Scry.WorkflowCmd.wfWriteBundleWith r env;
+    Scry.WorkflowCmd.wqBodiesWriteEnv env rest
 
-partial def Scry.wqBodiesWrite (rs : List Scry.WfRecord) : Sys.EIO Unit := do
-  env ← Scry.wfEnvironmentJson;
-  Scry.wqBodiesWriteEnv env rs
+partial def Scry.WorkflowCmd.wqBodiesWrite (rs : List Scry.WfRecord) : Sys.EIO Unit := do
+  env ← Scry.WorkflowCmd.wfEnvironmentJson;
+  Scry.WorkflowCmd.wqBodiesWriteEnv env rs
 
-partial def Scry.wqTxsOf (base : Scry.Quire.QSnapshot) : List Scry.WfRecord → Sys.EIO (List Scry.Quire.QSnapshot)
+partial def Scry.WorkflowCmd.wqTxsOf (base : Scry.Quire.QSnapshot) : List Scry.WfRecord → Sys.EIO (List Scry.Quire.QSnapshot)
   | .nil => Sys.EIO.pure .nil
   | .cons r rest => do
-    tx ← Scry.wqTxOf base r;
-    txs ← Scry.wqTxsOf base rest;
+    tx ← Scry.WorkflowCmd.wqTxOf base r;
+    txs ← Scry.WorkflowCmd.wqTxsOf base rest;
     Sys.EIO.pure (List.cons tx txs)
 
-def Scry.wqCheckArtifacts (db : String) (r : Scry.WfRecord) : Sys.EIO Unit :=
-  let want := Sys.Path.join (Scry.wfParentDir db) r.id;
+def Scry.WorkflowCmd.wqCheckArtifacts (db : String) (r : Scry.WfRecord) : Sys.EIO Unit :=
+  let want := Sys.Path.join (Scry.WorkflowCmd.wfParentDir db) r.id;
   match String.eq r.artifacts want with
   | .true => Sys.EIO.pure ()
   | .false => Sys.EIO.fail (String.append r.id
       (String.append ": a Quire store keeps its bodies next to it; expected artifacts "
         (String.append want (String.append ", found " r.artifacts))))
 
-partial def Scry.wqCheckAll (db : String) : List Scry.WfRecord → Sys.EIO Unit
+partial def Scry.WorkflowCmd.wqCheckAll (db : String) : List Scry.WfRecord → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
   | .cons r rest => do
-    step ← Scry.wqCheckArtifacts db r;
-    Scry.wqCheckAll db rest
+    step ← Scry.WorkflowCmd.wqCheckArtifacts db r;
+    Scry.WorkflowCmd.wqCheckAll db rest
 
 /-- Put a batch, close the handle and report a per-row rejection. -/
-def Scry.wqCommitRows (path : String) (h : Scry.Quire.QHandle) (txs : List Scry.Quire.QSnapshot)
+def Scry.WorkflowCmd.wqCommitRows (path : String) (h : Scry.Quire.QHandle) (txs : List Scry.Quire.QSnapshot)
     : Sys.EIO Unit := do
   outs ← Scry.Quire.putMany h txs;
   Scry.Quire.closeQ h;
-  match Nat.beq (Scry.wqCommitted outs) (List.length txs) with
+  match Nat.beq (Scry.WorkflowCmd.wqCommitted outs) (List.length txs) with
   | .true => Sys.EIO.pure ()
   | .false => Sys.EIO.fail (String.append path
       (String.append ": "
-        (String.append (Nat.repr (Nat.sub (List.length txs) (Scry.wqCommitted outs)))
+        (String.append (Nat.repr (Nat.sub (List.length txs) (Scry.WorkflowCmd.wqCommitted outs)))
           " finding row(s) were rejected by a concurrent writer")))
 
 /-- Write the bodies, then commit every row plus the sentinel in **one** batch. The
 bodies are written first so an interrupted save is repaired by `wqRepairHistory` on the
 next load (a row is never published before its body). A committed store must carry the
 schema sentinel; only a generation-0 (never committed) file may add it here. -/
-def Scry.wqSave (path : String) (base : Option Scry.Quire.QSnapshot) (rs : List Scry.WfRecord)
+def Scry.WorkflowCmd.wqSave (path : String) (base : Option Scry.Quire.QSnapshot) (rs : List Scry.WfRecord)
     : Sys.EIO Unit := do
-  stepc ← Scry.wqCheckAll path rs;
-  h ← Scry.Quire.openQ path Scry.wqIndices;
+  stepc ← Scry.WorkflowCmd.wqCheckAll path rs;
+  h ← Scry.Quire.openQ path Scry.WorkflowCmd.wqIndices;
   s ← Scry.Quire.getQ h;
-  stepw ← Scry.wqBodiesWrite rs;
+  stepw ← Scry.WorkflowCmd.wqBodiesWrite rs;
   let b := match base with | .some x => x | .none => s;
-  txs ← Scry.wqTxsOf b rs;
-  match Scry.wqSentinelOk s with
-  | .true => Scry.wqCommitRows path h txs
+  txs ← Scry.WorkflowCmd.wqTxsOf b rs;
+  match Scry.WorkflowCmd.wqSentinelOk s with
+  | .true => Scry.WorkflowCmd.wqCommitRows path h txs
   | .false => match Nat.beq (UIntN.toNat s.gen) 0 with
-    | .true => Scry.wqCommitRows path h (List.append
-        [Scry.Quire.QSnapshot.record s Scry.wqSentinelId (.some (.set Scry.wqSentinel))] txs)
+    | .true => Scry.WorkflowCmd.wqCommitRows path h (List.append
+        [Scry.Quire.QSnapshot.record s Scry.WorkflowCmd.wqSentinelId (.some (.set Scry.WorkflowCmd.wqSentinel))] txs)
     | .false => do
       Scry.Quire.closeQ h;
       Sys.EIO.fail (String.append path
         ": not a scry workflow store (sentinel missing or a different schema)")
 
-def Scry.wfSaveAll (db : String) (loaded : Scry.WfLoaded) (st : Scry.WfStore)
+def Scry.WorkflowCmd.wfSaveAll (db : String) (loaded : Scry.WorkflowCmd.WfLoaded) (st : Scry.WfStore)
     : Sys.EIO Unit :=
-  match Scry.wfJsonDb db with
-  | .true => Scry.wfSaveStore db st
-  | .false => Scry.wqSave db loaded.base st.findings
+  match Scry.WorkflowCmd.wfJsonDb db with
+  | .true => Scry.WorkflowCmd.wfSaveStore db st
+  | .false => Scry.WorkflowCmd.wqSave db loaded.base st.findings
 
-def Scry.wfSaveRecord (db : String) (loaded : Scry.WfLoaded) (st : Scry.WfStore)
+def Scry.WorkflowCmd.wfSaveRecord (db : String) (loaded : Scry.WorkflowCmd.WfLoaded) (st : Scry.WfStore)
     (r : Scry.WfRecord) : Sys.EIO Unit :=
-  match Scry.wfJsonDb db with
-  | .true => Scry.wfSaveStore db (Scry.wfUpsert st r)
-  | .false => Scry.wqSave db loaded.base [r]
+  match Scry.WorkflowCmd.wfJsonDb db with
+  | .true => Scry.WorkflowCmd.wfSaveStore db (Scry.wfUpsert st r)
+  | .false => Scry.WorkflowCmd.wqSave db loaded.base [r]
 
 /-- The JSON export path next to a Quire store. -/
-def Scry.wfExportPath (db : String) : String :=
+def Scry.WorkflowCmd.wfExportPath (db : String) : String :=
   match String.endsWith db ".quire" with
   | .true => String.append (String.dropEnd 6 db) ".json"
   | .false => String.append db ".json"
@@ -711,51 +711,51 @@ silent overwrite (a scan reports it and is re-run; a triage keeps the other tria
 state). A Quire store that does not exist yet imports a sibling `findings.json` once (the
 design's stage-1 first-use migration), so an existing project moves without a separate
 command; `findings migrate` does the same explicitly. -/
-def Scry.wfLoadDb (path : String) : Sys.EIO Scry.WfLoaded :=
-  match Scry.wfJsonDb path with
+def Scry.WorkflowCmd.wfLoadDb (path : String) : Sys.EIO Scry.WorkflowCmd.WfLoaded :=
+  match Scry.WorkflowCmd.wfJsonDb path with
   | .true => do
-    st ← Scry.wfLoadStore path;
-    Sys.EIO.pure (Scry.WfLoaded.mk st .none)
+    st ← Scry.WorkflowCmd.wfLoadStore path;
+    Sys.EIO.pure (Scry.WorkflowCmd.WfLoaded.mk st .none)
   | .false => do
-    loaded ← Scry.wqLoadWith path;
+    loaded ← Scry.WorkflowCmd.wqLoadWith path;
     let st := loaded.1;
     let base := loaded.2;
     match base with
-    | .some _ => Sys.EIO.pure (Scry.WfLoaded.mk st base)
+    | .some _ => Sys.EIO.pure (Scry.WorkflowCmd.WfLoaded.mk st base)
     | .none => do
-      let legacy := Scry.wfExportPath path;
+      let legacy := Scry.WorkflowCmd.wfExportPath path;
       lthere ← Sys.EIO.lift (Sys.FS.exists legacy);
       match lthere with
-      | .false => Sys.EIO.pure (Scry.WfLoaded.mk Scry.wfEmptyStore .none)
+      | .false => Sys.EIO.pure (Scry.WorkflowCmd.WfLoaded.mk Scry.wfEmptyStore .none)
       | .true => do
-        leg ← Scry.wfLoadStore legacy;
+        leg ← Scry.WorkflowCmd.wfLoadStore legacy;
         match List.length leg.findings with
-        | 0 => Sys.EIO.pure (Scry.WfLoaded.mk Scry.wfEmptyStore .none)
+        | 0 => Sys.EIO.pure (Scry.WorkflowCmd.WfLoaded.mk Scry.wfEmptyStore .none)
         | n => do
-          step ← Scry.wfSaveAll path (Scry.WfLoaded.mk Scry.wfEmptyStore .none) leg;
-          step2 ← Scry.wfSay (String.append "imported "
+          step ← Scry.WorkflowCmd.wfSaveAll path (Scry.WorkflowCmd.WfLoaded.mk Scry.wfEmptyStore .none) leg;
+          step2 ← Scry.WorkflowCmd.wfSay (String.append "imported "
             (String.append (Nat.repr n)
               (String.append " finding(s) from "
-                (String.append (Scry.wfBaseName legacy) (String.append " into "
-                  (String.append (Scry.wfBaseName path) " (one batch commit)"))))));
-          again ← Scry.wqLoadWith path;
-          Sys.EIO.pure (Scry.WfLoaded.mk again.1 again.2)
+                (String.append (Scry.WorkflowCmd.wfBaseName legacy) (String.append " into "
+                  (String.append (Scry.WorkflowCmd.wfBaseName path) " (one batch commit)"))))));
+          again ← Scry.WorkflowCmd.wqLoadWith path;
+          Sys.EIO.pure (Scry.WorkflowCmd.WfLoaded.mk again.1 again.2)
 
 /-- A Quire store's artifact directory is its own directory (the body path convention);
 refuse a scan that would put the bodies somewhere the index cannot find them. The JSON
 store has no such constraint. -/
-def Scry.wfCheckArtifactsDir (db art : String) : Sys.EIO Unit :=
-  match Scry.wfJsonDb db with
+def Scry.WorkflowCmd.wfCheckArtifactsDir (db art : String) : Sys.EIO Unit :=
+  match Scry.WorkflowCmd.wfJsonDb db with
   | .true => Sys.EIO.pure ()
-  | .false => match String.eq art (Scry.wfParentDir db) with
+  | .false => match String.eq art (Scry.WorkflowCmd.wfParentDir db) with
     | .true => Sys.EIO.pure ()
     | .false => Sys.EIO.fail (String.append
         "a Quire store keeps its finding bodies next to it: --artifacts must be "
-        (String.append (Scry.wfParentDir db) (String.append ", not " art)))
+        (String.append (Scry.WorkflowCmd.wfParentDir db) (String.append ", not " art)))
 
 -- ## `scan`
 
-structure Scry.ScanOpts where
+structure Scry.WorkflowCmd.ScanOpts where
   files : List String
   rules : Option String
   db : Option String
@@ -765,66 +765,66 @@ structure Scry.ScanOpts where
   json : Bool
   quiet : Bool
 
-def Scry.emptyScan : Scry.ScanOpts :=
-  Scry.ScanOpts.mk .nil .none .none .none .false .none .false .false
+def Scry.WorkflowCmd.emptyScan : Scry.WorkflowCmd.ScanOpts :=
+  Scry.WorkflowCmd.ScanOpts.mk .nil .none .none .none .false .none .false .false
 
-def Scry.scanUsage : String :=
+def Scry.WorkflowCmd.scanUsage : String :=
   "usage: scry findings scan FILE.c|FILE.cs... [--rules FILE] [--db FILE]\n"
   ++ "                            [--artifacts DIR] [--allow-errors]\n"
   ++ "                            [--smt-model FILE] [--json] [--quiet]\n"
 
-partial def Scry.scanArgsGo (o : Scry.ScanOpts) : List String → Except String Scry.ScanOpts
+partial def Scry.WorkflowCmd.scanArgsGo (o : Scry.WorkflowCmd.ScanOpts) : List String → Except String Scry.WorkflowCmd.ScanOpts
   | .nil => .ok o
   | .cons a rest => match a with
     | "--rules" => match rest with
-      | .cons p more => Scry.scanArgsGo { o with rules := .some p } more
+      | .cons p more => Scry.WorkflowCmd.scanArgsGo { o with rules := .some p } more
       | .nil => .error "--rules needs a file"
     | "--db" => match rest with
-      | .cons p more => Scry.scanArgsGo { o with db := .some p } more
+      | .cons p more => Scry.WorkflowCmd.scanArgsGo { o with db := .some p } more
       | .nil => .error "--db needs a file"
     | "--artifacts" => match rest with
-      | .cons p more => Scry.scanArgsGo { o with artifacts := .some p } more
+      | .cons p more => Scry.WorkflowCmd.scanArgsGo { o with artifacts := .some p } more
       | .nil => .error "--artifacts needs a directory"
     | "--smt-model" => match rest with
-      | .cons p more => Scry.scanArgsGo { o with smt := .some p } more
+      | .cons p more => Scry.WorkflowCmd.scanArgsGo { o with smt := .some p } more
       | .nil => .error "--smt-model needs a file"
-    | "--allow-errors" => Scry.scanArgsGo { o with allowErrors := .true } rest
-    | "--json" => Scry.scanArgsGo { o with json := .true } rest
-    | "--quiet" => Scry.scanArgsGo { o with quiet := .true } rest
-    | "--help" => .error Scry.scanUsage
+    | "--allow-errors" => Scry.WorkflowCmd.scanArgsGo { o with allowErrors := .true } rest
+    | "--json" => Scry.WorkflowCmd.scanArgsGo { o with json := .true } rest
+    | "--quiet" => Scry.WorkflowCmd.scanArgsGo { o with quiet := .true } rest
+    | "--help" => .error Scry.WorkflowCmd.scanUsage
     | _ => match String.startsWith a "--" with
-      | .true => .error (String.append "unknown flag " (String.append a "\n" ++ Scry.scanUsage))
-      | .false => Scry.scanArgsGo { o with files := List.append o.files [a] } rest
+      | .true => .error (String.append "unknown flag " (String.append a "\n" ++ Scry.WorkflowCmd.scanUsage))
+      | .false => Scry.WorkflowCmd.scanArgsGo { o with files := List.append o.files [a] } rest
 
-partial def Scry.wfPackTextGo : List String → Sys.EIO (String × String)
+partial def Scry.WorkflowCmd.wfPackTextGo : List String → Sys.EIO (String × String)
   | .nil => Sys.EIO.pure ("scry/rules/default.scry", "")
   | .cons p rest => do
-    t ← Scry.wfReadTextOpt p;
+    t ← Scry.WorkflowCmd.wfReadTextOpt p;
     match t with
     | .some x => Sys.EIO.pure (p, x)
-    | .none => Scry.wfPackTextGo rest
+    | .none => Scry.WorkflowCmd.wfPackTextGo rest
 
-def Scry.wfPackText (rules : Option String) : Sys.EIO (String × String) :=
+def Scry.WorkflowCmd.wfPackText (rules : Option String) : Sys.EIO (String × String) :=
   match rules with
   | .some p => do
     t ← Sys.FS.readFile p;
     Sys.EIO.pure (p, t)
-  | .none => Scry.wfPackTextGo Scry.defaultPackCandidates
+  | .none => Scry.WorkflowCmd.wfPackTextGo Scry.defaultPackCandidates
 
-partial def Scry.wfRepeatGo (c : Char) : Nat → List Char
+partial def Scry.WorkflowCmd.wfRepeatGo (c : Char) : Nat → List Char
   | .zero => .nil
-  | .succ k => List.cons c (Scry.wfRepeatGo c k)
+  | .succ k => List.cons c (Scry.WorkflowCmd.wfRepeatGo c k)
 
-def Scry.wfRepeatChar (c : Char) (n : Nat) : String :=
-  String.ofChars (Scry.wfRepeatGo c n)
+def Scry.WorkflowCmd.wfRepeatChar (c : Char) (n : Nat) : String :=
+  String.ofChars (Scry.WorkflowCmd.wfRepeatGo c n)
 
-def Scry.wfCertList : List Scry.RuleFinding → List (Option Scry.Certify.Certificate) →
+def Scry.WorkflowCmd.wfCertList : List Scry.RuleFinding → List (Option Scry.Certify.Certificate) →
     List (Scry.RuleFinding × Option Scry.Certify.Certificate)
   | .nil, _ => .nil
-  | .cons f rest, .cons c cs => List.cons (f, c) (Scry.wfCertList rest cs)
-  | .cons f rest, .nil => List.cons (f, .none) (Scry.wfCertList rest .nil)
+  | .cons f rest, .cons c cs => List.cons (f, c) (Scry.WorkflowCmd.wfCertList rest cs)
+  | .cons f rest, .nil => List.cons (f, .none) (Scry.WorkflowCmd.wfCertList rest .nil)
 
-partial def Scry.wfScanPairs (o : Scry.ScanOpts) (st : Scry.WfStore) (file rulesPath rulesText
+partial def Scry.WorkflowCmd.wfScanPairs (o : Scry.WorkflowCmd.ScanOpts) (st : Scry.WfStore) (file rulesPath rulesText
     source : String) (now started finished : Nat) (rep : Scry.TaintReport) (smt : Json) :
     List (Scry.RuleFinding × Option Scry.Certify.Certificate) → Sys.EIO Scry.WfStore
   | .nil => Sys.EIO.pure st
@@ -836,9 +836,9 @@ partial def Scry.wfScanPairs (o : Scry.ScanOpts) (st : Scry.WfStore) (file rules
       | .some org => Scry.wfLineAt source org.line
       | .none => "";
     let lineHash := Scry.wfLineHash "c" f lineText;
-    let art := Scry.wfArtifactDir (Scry.wfArtifactsPath o.artifacts) id;
+    let art := Scry.WorkflowCmd.wfArtifactDir (Scry.WorkflowCmd.wfArtifactsPath o.artifacts) id;
     stepd1 ← Scry.wfEnsureDir art;
-    staticJson ← Scry.wfStaticJson rep f cert source rulesPath rulesText o.allowErrors smt
+    staticJson ← Scry.WorkflowCmd.wfStaticJson rep f cert source rulesPath rulesText o.allowErrors smt
       started finished;
     stepw1 ← Scry.wfWrite (Sys.Path.join art "static.json") (String.append (Json.render staticJson) "\n");
     let envJson := match Json.get staticJson "environment" with
@@ -860,20 +860,20 @@ partial def Scry.wfScanPairs (o : Scry.ScanOpts) (st : Scry.WfStore) (file rules
       finding art (.some "static.json") (match old with | .some r => r.dynamicRel | .none => .none)
       (match old with | .some r => r.verifyRel | .none => .none)
       (.some candidate) (.some "candidate.json") firstSeen now;
-    stepb1 ← Scry.wfWriteBundle record;
+    stepb1 ← Scry.WorkflowCmd.wfWriteBundle record;
     (match o.json with
     | .true => Sys.EIO.pure ()
     | .false => match o.quiet with
       | .true => Sys.EIO.pure ()
-      | .false => Scry.wfSay (String.append id (String.append "  " (String.append
+      | .false => Scry.WorkflowCmd.wfSay (String.append id (String.append "  " (String.append
           (match origin with | .some org => String.append file (String.append ":"
             (String.append (Nat.repr org.line) (String.append ":" (Nat.repr org.column)))) | .none => file)
           (String.append "  " (String.append (Scry.WfState.show state)
             (String.append "  " (String.append f.rule (String.append "  " f.name)))))))));
-    Scry.wfScanPairs o (Scry.wfUpsert st record) file rulesPath rulesText source now started
+    Scry.WorkflowCmd.wfScanPairs o (Scry.wfUpsert st record) file rulesPath rulesText source now started
       finished rep smt rest
 
-def Scry.wfScanOne (o : Scry.ScanOpts) (st : Scry.WfStore) (file rulesPath rulesText : String)
+def Scry.WorkflowCmd.wfScanOne (o : Scry.WorkflowCmd.ScanOpts) (st : Scry.WfStore) (file rulesPath rulesText : String)
     (now : Nat) : Sys.EIO Scry.WfStore := do
   let opts := { Scry.emptyTaintOpts file with
     rules := o.rules, allowErrors := o.allowErrors };
@@ -881,68 +881,68 @@ def Scry.wfScanOne (o : Scry.ScanOpts) (st : Scry.WfStore) (file rulesPath rules
   rep ← Scry.analyzeFile opts;
   finished ← Sys.EIO.lift Sys.Clock.monotonic;
   source ← Sys.FS.readFile file;
-  smt ← Scry.wfSmtJson o.smt;
-  Scry.wfScanPairs o st file rulesPath rulesText source now started.ns finished.ns rep smt
-    (Scry.wfCertList rep.findings rep.certificates)
+  smt ← Scry.WorkflowCmd.wfSmtJson o.smt;
+  Scry.WorkflowCmd.wfScanPairs o st file rulesPath rulesText source now started.ns finished.ns rep smt
+    (Scry.WorkflowCmd.wfCertList rep.findings rep.certificates)
 
-partial def Scry.wfScanFiles (o : Scry.ScanOpts) (st : Scry.WfStore) (rulesPath rulesText : String)
+partial def Scry.WorkflowCmd.wfScanFiles (o : Scry.WorkflowCmd.ScanOpts) (st : Scry.WfStore) (rulesPath rulesText : String)
     (now : Nat) : List String → Sys.EIO Scry.WfStore
   | .nil => Sys.EIO.pure st
   | .cons f rest => do
-    st' ← Scry.wfScanOne o st f rulesPath rulesText now;
-    Scry.wfScanFiles o st' rulesPath rulesText now rest
+    st' ← Scry.WorkflowCmd.wfScanOne o st f rulesPath rulesText now;
+    Scry.WorkflowCmd.wfScanFiles o st' rulesPath rulesText now rest
 
-def Scry.scanCmd (args : List String) : Sys.EIO Nat :=
-  match Scry.scanArgsGo Scry.emptyScan args with
+def Scry.WorkflowCmd.scanCmd (args : List String) : Sys.EIO Nat :=
+  match Scry.WorkflowCmd.scanArgsGo Scry.WorkflowCmd.emptyScan args with
   | .error e => Sys.EIO.fail e
   | .ok o => match o.files with
-    | .nil => Sys.EIO.fail Scry.scanUsage
+    | .nil => Sys.EIO.fail Scry.WorkflowCmd.scanUsage
     | _ => do
-      now ← Sys.EIO.lift Scry.wfNow;
-      let db := Scry.wfStorePath o.db;
-      let art := Scry.wfArtifactsPath o.artifacts;
-      stepa ← Scry.wfCheckArtifactsDir db art;
-      l ← Scry.wfLoadDb db;
+      now ← Sys.EIO.lift Scry.WorkflowCmd.wfNow;
+      let db := Scry.WorkflowCmd.wfStorePath o.db;
+      let art := Scry.WorkflowCmd.wfArtifactsPath o.artifacts;
+      stepa ← Scry.WorkflowCmd.wfCheckArtifactsDir db art;
+      l ← Scry.WorkflowCmd.wfLoadDb db;
       let st0 := l.store;
-      packed ← Scry.wfPackText o.rules;
+      packed ← Scry.WorkflowCmd.wfPackText o.rules;
       let rulesPath := packed.1;
       let rulesText := packed.2;
-      st ← Scry.wfScanFiles o st0 rulesPath rulesText now o.files;
-      steps1 ← Scry.wfSaveAll db l st;
+      st ← Scry.WorkflowCmd.wfScanFiles o st0 rulesPath rulesText now o.files;
+      steps1 ← Scry.WorkflowCmd.wfSaveAll db l st;
       match o.json with
-      | .true => Scry.wfSay (Json.render (Scry.wfStoreJson st))
+      | .true => Scry.WorkflowCmd.wfSay (Json.render (Scry.wfStoreJson st))
       | .false => match o.quiet with
         | .true => Sys.EIO.pure ()
-        | .false => Scry.wfSay (String.append "wrote " (String.append db (String.append " ("
+        | .false => Scry.WorkflowCmd.wfSay (String.append "wrote " (String.append db (String.append " ("
             (String.append (Nat.repr (List.length st.findings)) " finding(s))"))));
       Sys.EIO.pure 0
 
 -- ## `list` / `show`
 
-structure Scry.ListOpts where
+structure Scry.WorkflowCmd.ListOpts where
   db : Option String
   state : Option String
   json : Bool
 
-def Scry.emptyList : Scry.ListOpts := Scry.ListOpts.mk .none .none .false
+def Scry.WorkflowCmd.emptyList : Scry.WorkflowCmd.ListOpts := Scry.WorkflowCmd.ListOpts.mk .none .none .false
 
-def Scry.listUsage : String :=
+def Scry.WorkflowCmd.listUsage : String :=
   "usage: scry findings list [--db FILE] [--state STATE] [--json]"
 
-partial def Scry.listArgsGo (o : Scry.ListOpts) : List String → Except String Scry.ListOpts
+partial def Scry.WorkflowCmd.listArgsGo (o : Scry.WorkflowCmd.ListOpts) : List String → Except String Scry.WorkflowCmd.ListOpts
   | .nil => .ok o
   | .cons a rest => match a with
     | "--db" => match rest with
-      | .cons p more => Scry.listArgsGo { o with db := .some p } more
+      | .cons p more => Scry.WorkflowCmd.listArgsGo { o with db := .some p } more
       | .nil => .error "--db needs a file"
     | "--state" => match rest with
-      | .cons p more => Scry.listArgsGo { o with state := .some p } more
+      | .cons p more => Scry.WorkflowCmd.listArgsGo { o with state := .some p } more
       | .nil => .error "--state needs a state"
-    | "--json" => Scry.listArgsGo { o with json := .true } rest
-    | "--help" => .error Scry.listUsage
+    | "--json" => Scry.WorkflowCmd.listArgsGo { o with json := .true } rest
+    | "--help" => .error Scry.WorkflowCmd.listUsage
     | _ => .error (String.append "unexpected argument " a)
 
-def Scry.wfRecordLine (r : Scry.WfRecord) : String :=
+def Scry.WorkflowCmd.wfRecordLine (r : Scry.WfRecord) : String :=
   let cand := match r.candidate with
     | .some c => String.append "rank " (String.append (Nat.repr c.rank)
         (String.append " " c.verdict))
@@ -955,17 +955,17 @@ def Scry.wfRecordLine (r : Scry.WfRecord) : String :=
     , Json.getStr r.finding "callee"
     , r.source ]
 
-partial def Scry.wfPrintRecords : List Scry.WfRecord → Sys.EIO Unit
+partial def Scry.WorkflowCmd.wfPrintRecords : List Scry.WfRecord → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
   | .cons r rest => do
-    Scry.wfSay (Scry.wfRecordLine r);
-    Scry.wfPrintRecords rest
+    Scry.WorkflowCmd.wfSay (Scry.WorkflowCmd.wfRecordLine r);
+    Scry.WorkflowCmd.wfPrintRecords rest
 
-def Scry.listCmd (args : List String) : Sys.EIO Nat :=
-  match Scry.listArgsGo Scry.emptyList args with
+def Scry.WorkflowCmd.listCmd (args : List String) : Sys.EIO Nat :=
+  match Scry.WorkflowCmd.listArgsGo Scry.WorkflowCmd.emptyList args with
   | .error e => Sys.EIO.fail e
   | .ok o => do
-    l ← Scry.wfLoadDb (Scry.wfStorePath o.db);
+    l ← Scry.WorkflowCmd.wfLoadDb (Scry.WorkflowCmd.wfStorePath o.db);
     let st := l.store;
     let recs := match o.state with
       | .none => st.findings
@@ -978,45 +978,45 @@ def Scry.listCmd (args : List String) : Sys.EIO Nat :=
             | .fixed, .fixed => .true | _, _ => .false) st.findings;
     match o.json with
     | .true => do
-      step0 ← Scry.wfSay (Json.render (Json.mkArr (List.map Scry.wfRecordJson recs)));
+      step0 ← Scry.WorkflowCmd.wfSay (Json.render (Json.mkArr (List.map Scry.wfRecordJson recs)));
       Sys.EIO.pure 0
     | .false => do
-      step ← Scry.wfPrintRecords recs;
+      step ← Scry.WorkflowCmd.wfPrintRecords recs;
       Sys.EIO.pure 0
 
-partial def Scry.wfIdDbGo (id : String) (db : Option String) : List String → (String × Option String)
+partial def Scry.WorkflowCmd.wfIdDbGo (id : String) (db : Option String) : List String → (String × Option String)
   | .nil => (id, db)
-  | .cons "--db" (.cons p more) => Scry.wfIdDbGo id (.some p) more
-  | .cons "--json" rest => Scry.wfIdDbGo id db rest
+  | .cons "--db" (.cons p more) => Scry.WorkflowCmd.wfIdDbGo id (.some p) more
+  | .cons "--json" rest => Scry.WorkflowCmd.wfIdDbGo id db rest
   | .cons a rest => match String.eq id "" with
-    | .true => Scry.wfIdDbGo a db rest
-    | .false => Scry.wfIdDbGo id db rest
+    | .true => Scry.WorkflowCmd.wfIdDbGo a db rest
+    | .false => Scry.WorkflowCmd.wfIdDbGo id db rest
 
-def Scry.wfIdDbArgs (args : List String) : (String × Option String) :=
-  Scry.wfIdDbGo "" .none args
+def Scry.WorkflowCmd.wfIdDbArgs (args : List String) : (String × Option String) :=
+  Scry.WorkflowCmd.wfIdDbGo "" .none args
 
-def Scry.showCmd (args : List String) : Sys.EIO Nat :=
-  let idDb := Scry.wfIdDbArgs args;
+def Scry.WorkflowCmd.showCmd (args : List String) : Sys.EIO Nat :=
+  let idDb := Scry.WorkflowCmd.wfIdDbArgs args;
   let id := idDb.1;
   let db := idDb.2;
   let json := List.any (fun a => String.eq a "--json") args;
   match String.eq id "" with
   | .true => Sys.EIO.fail "usage: scry findings show ID [--db FILE] [--json]"
   | .false => do
-    l ← Scry.wfLoadDb (Scry.wfStorePath db);
+    l ← Scry.WorkflowCmd.wfLoadDb (Scry.WorkflowCmd.wfStorePath db);
     let st := l.store;
     match Scry.wfFind st id with
     | .none => Sys.EIO.fail (String.append "no such finding: " id)
     | .some r => do
-      env ← Scry.wfEnvironmentJson;
-      bundle ← Scry.wfRootBundle r env;
+      env ← Scry.WorkflowCmd.wfEnvironmentJson;
+      bundle ← Scry.WorkflowCmd.wfRootBundle r env;
       match json with
       | .true => do
-        stepj ← Scry.wfSay (Json.render bundle);
+        stepj ← Scry.WorkflowCmd.wfSay (Json.render bundle);
         Sys.EIO.pure 0
       | .false => do
-        Scry.wfSayLines
-          [ Scry.wfRecordLine r
+        Scry.WorkflowCmd.wfSayLines
+          [ Scry.WorkflowCmd.wfRecordLine r
           , String.append "  key: " r.key
           , String.append "  lineHash: " r.lineHash
           , String.append "  artifacts: " r.artifacts
@@ -1038,73 +1038,73 @@ def Scry.showCmd (args : List String) : Sys.EIO Nat :=
 
 -- ## `triage`
 
-structure Scry.TriageOpts where
+structure Scry.WorkflowCmd.TriageOpts where
   id : String
   state : String
   reason : String
   actor : String
   db : Option String
 
-def Scry.emptyTriage : Scry.TriageOpts := Scry.TriageOpts.mk "" "" "" "scry" .none
+def Scry.WorkflowCmd.emptyTriage : Scry.WorkflowCmd.TriageOpts := Scry.WorkflowCmd.TriageOpts.mk "" "" "" "scry" .none
 
-def Scry.triageUsage : String :=
+def Scry.WorkflowCmd.triageUsage : String :=
   "usage: scry findings triage ID --state new|triaged|confirmed|false-positive|fixed\n"
   ++ "                             [--reason TEXT] [--by NAME] [--db FILE]\n"
 
-partial def Scry.triageArgsGo (o : Scry.TriageOpts) : List String → Except String Scry.TriageOpts
+partial def Scry.WorkflowCmd.triageArgsGo (o : Scry.WorkflowCmd.TriageOpts) : List String → Except String Scry.WorkflowCmd.TriageOpts
   | .nil => .ok o
   | .cons a rest => match a with
     | "--state" => match rest with
-      | .cons p more => Scry.triageArgsGo { o with state := p } more
+      | .cons p more => Scry.WorkflowCmd.triageArgsGo { o with state := p } more
       | .nil => .error "--state needs a state"
     | "--reason" => match rest with
-      | .cons p more => Scry.triageArgsGo { o with reason := p } more
+      | .cons p more => Scry.WorkflowCmd.triageArgsGo { o with reason := p } more
       | .nil => .error "--reason needs text"
     | "--by" => match rest with
-      | .cons p more => Scry.triageArgsGo { o with actor := p } more
+      | .cons p more => Scry.WorkflowCmd.triageArgsGo { o with actor := p } more
       | .nil => .error "--by needs a name"
     | "--db" => match rest with
-      | .cons p more => Scry.triageArgsGo { o with db := .some p } more
+      | .cons p more => Scry.WorkflowCmd.triageArgsGo { o with db := .some p } more
       | .nil => .error "--db needs a file"
-    | "--help" => .error Scry.triageUsage
+    | "--help" => .error Scry.WorkflowCmd.triageUsage
     | _ => match String.startsWith a "--" with
       | .true => .error (String.append "unknown flag " a)
       | .false => match String.eq o.id "" with
-        | .true => Scry.triageArgsGo { o with id := a } rest
+        | .true => Scry.WorkflowCmd.triageArgsGo { o with id := a } rest
         | .false => .error (String.append "unexpected argument " a)
 
-def Scry.triageCmd (args : List String) : Sys.EIO Nat :=
-  match Scry.triageArgsGo Scry.emptyTriage args with
+def Scry.WorkflowCmd.triageCmd (args : List String) : Sys.EIO Nat :=
+  match Scry.WorkflowCmd.triageArgsGo Scry.WorkflowCmd.emptyTriage args with
   | .error e => Sys.EIO.fail e
   | .ok o => do
     match String.eq o.id "" with
-    | .true => Sys.EIO.fail Scry.triageUsage
+    | .true => Sys.EIO.fail Scry.WorkflowCmd.triageUsage
     | .false => do
       match Scry.WfState.parse o.state with
       | .none => Sys.EIO.fail (String.append "unknown state \"" (String.append o.state "\""))
       | .some to => do
-        let db := Scry.wfStorePath o.db;
-        l ← Scry.wfLoadDb db;
+        let db := Scry.WorkflowCmd.wfStorePath o.db;
+        l ← Scry.WorkflowCmd.wfLoadDb db;
         let st := l.store;
         match Scry.wfFind st o.id with
         | .none => Sys.EIO.fail (String.append "no such finding: " o.id)
         | .some r => do
-          now ← Sys.EIO.lift Scry.wfNow;
+          now ← Sys.EIO.lift Scry.WorkflowCmd.wfNow;
           match Scry.wfTriage r to o.actor o.reason now with
           | .error e => Sys.EIO.fail e
           | .ok r' => do
-            steps2 ← Scry.wfSaveRecord db l st r';
-            stepb2 ← Scry.wfWriteBundle r';
-            stepv ← Scry.wfSay (String.append r'.id (String.append ": " (String.append
+            steps2 ← Scry.WorkflowCmd.wfSaveRecord db l st r';
+            stepb2 ← Scry.WorkflowCmd.wfWriteBundle r';
+            stepv ← Scry.WorkflowCmd.wfSay (String.append r'.id (String.append ": " (String.append
               (Scry.WfState.show r.state) (String.append " -> " (Scry.WfState.show r'.state)))));
             Sys.EIO.pure 0
 
-def Scry.wfRequireRecord (st : Scry.WfStore) (id : String) : Sys.EIO Scry.WfRecord :=
+def Scry.WorkflowCmd.wfRequireRecord (st : Scry.WfStore) (id : String) : Sys.EIO Scry.WfRecord :=
   match Scry.wfFind st id with
   | .none => Sys.EIO.fail (String.append "no such finding: " id)
   | .some r => Sys.EIO.pure r
 
-structure Scry.DynCheck where
+structure Scry.WorkflowCmd.DynCheck where
   json : Json
   summary : String
   ran : Bool
@@ -1115,7 +1115,7 @@ structure Scry.DynCheck where
   is not a clean run and must not advance the candidate to `verified`. -/
   skipped : Bool
 
-def Scry.wfConfigOfJson (j : Json) : Scry.ReproConfig :=
+def Scry.WorkflowCmd.wfConfigOfJson (j : Json) : Scry.ReproConfig :=
   let envs := List.map (fun e => (Json.getStr e "name", Json.getStr e "value"))
     (Json.getList j "env");
   let harnessSource := Json.getStr j "harnessSource";
@@ -1133,42 +1133,42 @@ def Scry.wfConfigOfJson (j : Json) : Scry.ReproConfig :=
 /-- The recipe's probe, if it names one. A `verify` re-run has no event stream, so a
 probe recipe re-runs as a silent sensor (`heartbeat=false`, `skipped`); it never becomes
 a clean run just because the harness exited 0. -/
-def Scry.wfProbeOfJson (j : Json) : Option Scry.ReproProbe :=
+def Scry.WorkflowCmd.wfProbeOfJson (j : Json) : Option Scry.ReproProbe :=
   match Json.get j "probe" with
   | .some (.str p) => match String.isEmpty p with
     | .true => .none
     | .false => .some (Scry.ReproProbe.mk p "" "")
   | _ => .none
 
-def Scry.wfRunVerifyRepro (reproJson : Option Json) (source vdir : String) : Sys.EIO Scry.DynCheck :=
+def Scry.WorkflowCmd.wfRunVerifyRepro (reproJson : Option Json) (source vdir : String) : Sys.EIO Scry.WorkflowCmd.DynCheck :=
   match reproJson with
-  | .none => Sys.EIO.pure (Scry.DynCheck.mk
+  | .none => Sys.EIO.pure (Scry.WorkflowCmd.DynCheck.mk
       (Json.mkObj
         [ ("status", Json.mkStr "not-run")
         , ("reason", Json.mkStr "no repro was recorded; run scry findings repro first") ])
       "not-run" .false .false .false .false)
   | .some cj => do
-    let cfg := Scry.wfConfigOfJson cj;
-    let probe := Scry.wfProbeOfJson cj;
+    let cfg := Scry.WorkflowCmd.wfConfigOfJson cj;
+    let probe := Scry.WorkflowCmd.wfProbeOfJson cj;
     res ← Scry.reproRunWith cfg probe source vdir "verify";
-    Sys.EIO.pure (Scry.DynCheck.mk res.json res.status res.ran
+    Sys.EIO.pure (Scry.WorkflowCmd.DynCheck.mk res.json res.status res.ran
       (Bool.or res.crashed res.sanitizerHit) res.markerObserved
       (String.eq res.status "skipped"))
 
 -- ## Small JSON readers used by `refine` and `verify`
 
-partial def Scry.wfBoolAt (j : Json) (path : List String) : Bool :=
+partial def Scry.WorkflowCmd.wfBoolAt (j : Json) (path : List String) : Bool :=
   match path with
   | .nil => match j with | .bool b => b | _ => .false
   | .cons k rest => match Json.get j k with
-    | .some x => Scry.wfBoolAt x rest
+    | .some x => Scry.WorkflowCmd.wfBoolAt x rest
     | .none => .false
 
-partial def Scry.wfNatAt (j : Json) (path : List String) : Nat :=
+partial def Scry.WorkflowCmd.wfNatAt (j : Json) (path : List String) : Nat :=
   match path with
   | .nil => match j with | .int _ n => n | _ => 0
   | .cons k rest => match Json.get j k with
-    | .some x => Scry.wfNatAt x rest
+    | .some x => Scry.WorkflowCmd.wfNatAt x rest
     | .none => 0
 
 -- ## `refine`: the semi-automated triage step
@@ -1179,38 +1179,38 @@ partial def Scry.wfNatAt (j : Json) (path : List String) : Nat :=
 -- path's source, and promotes `new -> triaged` only for candidates that survive. The
 -- reasons are written to `candidate.json`, so a reviewer can disagree with a number.
 
-structure Scry.Refined where
+structure Scry.WorkflowCmd.Refined where
   rec0 : Scry.WfRecord
   source : Option Scry.WfSource
   input : Scry.WfRankInput
   rank0 : Nat
   reasons : List String
 
-def Scry.wfNatOfJson (j : Json) (k : String) : Nat :=
+def Scry.WorkflowCmd.wfNatOfJson (j : Json) (k : String) : Nat :=
   match Json.get j k with
   | .some (.int _ n) => n
   | _ => 0
 
-def Scry.wfStaticPath (st : Option Json) : List Json :=
+def Scry.WorkflowCmd.wfStaticPath (st : Option Json) : List Json :=
   match st with
   | .some j => Json.getList j "path"
   | .none => []
 
-def Scry.wfSourceStep (steps : List Json) : Option Json :=
+def Scry.WorkflowCmd.wfSourceStep (steps : List Json) : Option Json :=
   List.find (fun p => String.eq (Json.getStr p "kind") "source") steps
 
 /-- The source of a record, from the static path's first `source` step and the source
 line it points at. A store without static evidence has no source (`none`), which ranks
 the candidate lower rather than inventing one. -/
-def Scry.wfSourceOfRecord (r : Scry.WfRecord) : Sys.EIO (Option Scry.WfSource) := do
-  st ← Scry.wfReadJsonOpt (Sys.Path.join r.artifacts "static.json");
-  match Scry.wfSourceStep (Scry.wfStaticPath st) with
+def Scry.WorkflowCmd.wfSourceOfRecord (r : Scry.WfRecord) : Sys.EIO (Option Scry.WfSource) := do
+  st ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join r.artifacts "static.json");
+  match Scry.WorkflowCmd.wfSourceStep (Scry.WorkflowCmd.wfStaticPath st) with
   | .none => Sys.EIO.pure .none
   | .some p => do
     let loc := match Json.get p "location" with | .some x => x | .none => Json.mkNull;
-    let line := Scry.wfNatOfJson loc "startLine";
-    let col := Scry.wfNatOfJson loc "startColumn";
-    textOpt ← Scry.wfReadTextOpt r.source;
+    let line := Scry.WorkflowCmd.wfNatOfJson loc "startLine";
+    let col := Scry.WorkflowCmd.wfNatOfJson loc "startColumn";
+    textOpt ← Scry.WorkflowCmd.wfReadTextOpt r.source;
     let lineText := match textOpt with | .some t => Scry.wfLineAt t line | .none => "";
     let callee := Scry.wfCalleeOfLine lineText;
     let channel := Scry.wfChannelOfCallee callee;
@@ -1218,68 +1218,68 @@ def Scry.wfSourceOfRecord (r : Scry.WfRecord) : Sys.EIO (Option Scry.WfSource) :
       | .true => Scry.wfFirstLiteral lineText
       | .false => "";
     Sys.EIO.pure (.some (Scry.WfSource.mk callee channel detail
-      (Json.getStr p "function") line col (Scry.wfNatOfJson p "var")))
+      (Json.getStr p "function") line col (Scry.WorkflowCmd.wfNatOfJson p "var")))
 
-def Scry.wfCheckedOf (r : Scry.WfRecord) (st : Option Json) : Bool :=
+def Scry.WorkflowCmd.wfCheckedOf (r : Scry.WfRecord) (st : Option Json) : Bool :=
   match st with
-  | .some j => Scry.wfBoolAt j ["derivation", "verified"]
+  | .some j => Scry.WorkflowCmd.wfBoolAt j ["derivation", "verified"]
   | .none => .false
 
-def Scry.wfParseErrorsOf (st : Option Json) : Nat :=
+def Scry.WorkflowCmd.wfParseErrorsOf (st : Option Json) : Nat :=
   match st with
-  | .some j => Scry.wfNatAt j ["analysis", "parseErrors"]
+  | .some j => Scry.WorkflowCmd.wfNatAt j ["analysis", "parseErrors"]
   | .none => 0
 
-def Scry.wfBoundariesOf (st : Option Json) : Nat :=
+def Scry.WorkflowCmd.wfBoundariesOf (st : Option Json) : Nat :=
   match st with
-  | .some j => Scry.wfNatAt j ["analysis", "boundaryCount"]
+  | .some j => Scry.WorkflowCmd.wfNatAt j ["analysis", "boundaryCount"]
   | .none => 0
 
-def Scry.wfRefineOne (r : Scry.WfRecord) : Sys.EIO Scry.Refined := do
-  st ← Scry.wfReadJsonOpt (Sys.Path.join r.artifacts "static.json");
-  src ← Scry.wfSourceOfRecord r;
+def Scry.WorkflowCmd.wfRefineOne (r : Scry.WfRecord) : Sys.EIO Scry.WorkflowCmd.Refined := do
+  st ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join r.artifacts "static.json");
+  src ← Scry.WorkflowCmd.wfSourceOfRecord r;
   let rule := Json.getStr r.finding "rule";
-  let steps := Scry.wfStaticPath st;
+  let steps := Scry.WorkflowCmd.wfStaticPath st;
   let pathLen := match steps with
     | .nil => List.length (Json.getList r.finding "path")
     | _ => List.length steps;
   let channel := match src with | .some s => s.channel | .none => "unknown";
   let detail := match src with | .some s => s.detail | .none => "";
-  let inp := Scry.wfRankInputOf (Scry.wfCheckedOf r st) (Scry.wfParseErrorsOf st)
-    (Scry.wfBoundariesOf st) pathLen (Scry.wfCweTier rule) channel detail .false;
+  let inp := Scry.wfRankInputOf (Scry.WorkflowCmd.wfCheckedOf r st) (Scry.WorkflowCmd.wfParseErrorsOf st)
+    (Scry.WorkflowCmd.wfBoundariesOf st) pathLen (Scry.wfCweTier rule) channel detail .false;
   let (rank, reasons) := Scry.wfRank inp;
-  Sys.EIO.pure (Scry.Refined.mk r src inp rank reasons)
+  Sys.EIO.pure (Scry.WorkflowCmd.Refined.mk r src inp rank reasons)
 
-partial def Scry.wfRefineAllGo : List Scry.WfRecord → Sys.EIO (List Scry.Refined)
+partial def Scry.WorkflowCmd.wfRefineAllGo : List Scry.WfRecord → Sys.EIO (List Scry.WorkflowCmd.Refined)
   | .nil => Sys.EIO.pure .nil
   | .cons r rest => do
-    one ← Scry.wfRefineOne r;
-    rs ← Scry.wfRefineAllGo rest;
+    one ← Scry.WorkflowCmd.wfRefineOne r;
+    rs ← Scry.WorkflowCmd.wfRefineAllGo rest;
     Sys.EIO.pure (List.cons one rs)
 
-def Scry.wfRefineAll (st : Scry.WfStore) : Sys.EIO (List Scry.Refined) :=
-  Scry.wfRefineAllGo st.findings
+def Scry.WorkflowCmd.wfRefineAll (st : Scry.WfStore) : Sys.EIO (List Scry.WorkflowCmd.Refined) :=
+  Scry.WorkflowCmd.wfRefineAllGo st.findings
 
 /-- A duplicate of a better candidate: same function, sink callee and argument, and the
 other candidate ranks higher (ties go to the lexicographically smaller id). -/
-def Scry.wfDuplicateOf (items : List Scry.Refined) (self : Scry.Refined) : Bool :=
+def Scry.WorkflowCmd.wfDuplicateOf (items : List Scry.WorkflowCmd.Refined) (self : Scry.WorkflowCmd.Refined) : Bool :=
   List.any (fun other =>
     let same := Bool.and (Bool.not (String.eq other.rec0.id self.rec0.id))
       (Bool.and (String.eq (Json.getStr other.rec0.finding "function")
                    (Json.getStr self.rec0.finding "function"))
         (Bool.and (String.eq (Json.getStr other.rec0.finding "callee")
                      (Json.getStr self.rec0.finding "callee"))
-          (Nat.beq (Scry.wfNatOfJson other.rec0.finding "argument")
-                   (Scry.wfNatOfJson self.rec0.finding "argument"))));
+          (Nat.beq (Scry.WorkflowCmd.wfNatOfJson other.rec0.finding "argument")
+                   (Scry.WorkflowCmd.wfNatOfJson self.rec0.finding "argument"))));
     let better := Bool.or (Nat.lt self.rank0 other.rank0)
       (Bool.and (Nat.beq self.rank0 other.rank0) (String.lt other.rec0.id self.rec0.id));
     Bool.and same better) items
 
-partial def Scry.wfApplyRefineGo (items : List Scry.Refined) (st : Scry.WfStore)
-    (now : Nat) : List Scry.Refined → Sys.EIO Scry.WfStore
+partial def Scry.WorkflowCmd.wfApplyRefineGo (items : List Scry.WorkflowCmd.Refined) (st : Scry.WfStore)
+    (now : Nat) : List Scry.WorkflowCmd.Refined → Sys.EIO Scry.WfStore
   | .nil => Sys.EIO.pure st
   | .cons it rest => do
-    let duplicate := Scry.wfDuplicateOf items it;
+    let duplicate := Scry.WorkflowCmd.wfDuplicateOf items it;
     let inp := { it.input with duplicate := duplicate };
     let (rank, reasons) := Scry.wfRank inp;
     let verdict := Scry.wfVerdict rank;
@@ -1287,7 +1287,7 @@ partial def Scry.wfApplyRefineGo (items : List Scry.Refined) (st : Scry.WfStore)
       (Scry.wfPlanFor it.rec0.id (Json.getStr it.rec0.finding "rule")
         (Json.getStr it.rec0.finding "function")
         (Json.getStr it.rec0.finding "callee")
-        (Scry.wfNatOfJson it.rec0.finding "argument") it.source);
+        (Scry.WorkflowCmd.wfNatOfJson it.rec0.finding "argument") it.source);
     let art := it.rec0.artifacts;
     stepd ← Scry.wfEnsureDir art;
     stepw ← Scry.wfWrite (Sys.Path.join art "candidate.json")
@@ -1302,62 +1302,62 @@ partial def Scry.wfApplyRefineGo (items : List Scry.Refined) (st : Scry.WfStore)
         | .error _ => r0
       | _, _ => r0;
     let st1 := Scry.wfUpsert st r1;
-    stepb ← Scry.wfWriteBundle r1;
-    Scry.wfApplyRefineGo items st1 now rest
+    stepb ← Scry.WorkflowCmd.wfWriteBundle r1;
+    Scry.WorkflowCmd.wfApplyRefineGo items st1 now rest
 
-structure Scry.RefineOpts where
+structure Scry.WorkflowCmd.RefineOpts where
   db : Option String
   json : Bool
   quiet : Bool
 
-def Scry.emptyRefine : Scry.RefineOpts := Scry.RefineOpts.mk .none .false .false
+def Scry.WorkflowCmd.emptyRefine : Scry.WorkflowCmd.RefineOpts := Scry.WorkflowCmd.RefineOpts.mk .none .false .false
 
-def Scry.refineUsage : String :=
+def Scry.WorkflowCmd.refineUsage : String :=
   "usage: scry findings refine [--db FILE] [--json] [--quiet]\n"
   ++ "  ranks every candidate from its static evidence, derives a PoC plan, and\n"
   ++ "  promotes a surviving `new` candidate to `triaged` (writes candidate.json)"
 
-partial def Scry.refineArgsGo (o : Scry.RefineOpts) : List String → Except String Scry.RefineOpts
+partial def Scry.WorkflowCmd.refineArgsGo (o : Scry.WorkflowCmd.RefineOpts) : List String → Except String Scry.WorkflowCmd.RefineOpts
   | .nil => .ok o
   | .cons a rest => match a with
     | "--db" => match rest with
-      | .cons p more => Scry.refineArgsGo { o with db := .some p } more
+      | .cons p more => Scry.WorkflowCmd.refineArgsGo { o with db := .some p } more
       | .nil => .error "--db needs a file"
-    | "--json" => Scry.refineArgsGo { o with json := .true } rest
-    | "--quiet" => Scry.refineArgsGo { o with quiet := .true } rest
-    | "--help" => .error Scry.refineUsage
+    | "--json" => Scry.WorkflowCmd.refineArgsGo { o with json := .true } rest
+    | "--quiet" => Scry.WorkflowCmd.refineArgsGo { o with quiet := .true } rest
+    | "--help" => .error Scry.WorkflowCmd.refineUsage
     | _ => .error (String.append "unexpected argument " a)
 
-partial def Scry.wfPrintRefined : List Scry.Refined → Sys.EIO Unit
+partial def Scry.WorkflowCmd.wfPrintRefined : List Scry.WorkflowCmd.Refined → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
   | .cons it rest => do
     let cand := match it.rec0.candidate with | .some c => c | .none => Scry.wfScanCandidate;
-    step ← Scry.wfSay (String.intercalate "  "
+    step ← Scry.WorkflowCmd.wfSay (String.intercalate "  "
       [ it.rec0.id, "rank " ++ Nat.repr cand.rank, cand.verdict, cand.stage
       , Scry.WfState.show it.rec0.state ]);
-    Scry.wfPrintRefined rest
+    Scry.WorkflowCmd.wfPrintRefined rest
 
-def Scry.refineCmd (args : List String) : Sys.EIO Nat :=
-  match Scry.refineArgsGo Scry.emptyRefine args with
+def Scry.WorkflowCmd.refineCmd (args : List String) : Sys.EIO Nat :=
+  match Scry.WorkflowCmd.refineArgsGo Scry.WorkflowCmd.emptyRefine args with
   | .error e => Sys.EIO.fail e
   | .ok o => do
-    let db := Scry.wfStorePath o.db;
-    l ← Scry.wfLoadDb db;
+    let db := Scry.WorkflowCmd.wfStorePath o.db;
+    l ← Scry.WorkflowCmd.wfLoadDb db;
     let st := l.store;
-    items ← Scry.wfRefineAll st;
-    now ← Sys.EIO.lift Scry.wfNow;
-    st' ← Scry.wfApplyRefineGo items st now items;
-    steps ← Scry.wfSaveAll db l st';
+    items ← Scry.WorkflowCmd.wfRefineAll st;
+    now ← Sys.EIO.lift Scry.WorkflowCmd.wfNow;
+    st' ← Scry.WorkflowCmd.wfApplyRefineGo items st now items;
+    steps ← Scry.WorkflowCmd.wfSaveAll db l st';
     stepOut ← match o.json with
-      | .true => Scry.wfSay (Json.render (Scry.wfStoreJson st'))
+      | .true => Scry.WorkflowCmd.wfSay (Json.render (Scry.wfStoreJson st'))
       | .false => match o.quiet with
         | .true => Sys.EIO.pure ()
-        | .false => Scry.wfPrintRecords st'.findings;
+        | .false => Scry.WorkflowCmd.wfPrintRecords st'.findings;
     Sys.EIO.pure 0
 
 -- ## `repro`
 
-structure Scry.ReproCmdOpts where
+structure Scry.WorkflowCmd.ReproCmdOpts where
   id : String
   db : Option String
   artifacts : Option String
@@ -1374,16 +1374,16 @@ structure Scry.ReproCmdOpts where
   probeEvents : Option String
   json : Bool
 
-def Scry.emptyReproCmd : Scry.ReproCmdOpts :=
-  Scry.ReproCmdOpts.mk "" .none .none "cc" "both" .none .none .nil 10 .none .none .none .false
+def Scry.WorkflowCmd.emptyReproCmd : Scry.WorkflowCmd.ReproCmdOpts :=
+  Scry.WorkflowCmd.ReproCmdOpts.mk "" .none .none "cc" "both" .none .none .nil 10 .none .none .none .false
 
-def Scry.parseEnvPair (s : String) : Option (String × String) :=
+def Scry.WorkflowCmd.parseEnvPair (s : String) : Option (String × String) :=
   match String.splitOn s "=" with
   | .cons k (.cons v .nil) => .some (k, v)
   | .cons k rest => .some (k, String.intercalate "=" rest)
   | .nil => .none
 
-def Scry.reproUsage : String :=
+def Scry.WorkflowCmd.reproUsage : String :=
   "usage: scry findings repro ID [--db FILE] [--artifacts DIR] [--cc CMD]\n"
   ++ "                          [--sanitize address|undefined|both|none]\n"
   ++ "                          [--input FILE] [--harness FILE] [--env K=V]...\n"
@@ -1394,65 +1394,65 @@ def Scry.reproUsage : String :=
   ++ "  --probe-events FILE  scry-probe-event/1 JSON Lines from the host trace;\n"
   ++ "                       without an event the run is skipped, never clean\n"
 
-partial def Scry.reproArgsGo (o : Scry.ReproCmdOpts) : List String → Except String Scry.ReproCmdOpts
+partial def Scry.WorkflowCmd.reproArgsGo (o : Scry.WorkflowCmd.ReproCmdOpts) : List String → Except String Scry.WorkflowCmd.ReproCmdOpts
   | .nil => .ok o
   | .cons a rest => match a with
     | "--db" => match rest with
-      | .cons p more => Scry.reproArgsGo { o with db := .some p } more
+      | .cons p more => Scry.WorkflowCmd.reproArgsGo { o with db := .some p } more
       | .nil => .error "--db needs a file"
     | "--artifacts" => match rest with
-      | .cons p more => Scry.reproArgsGo { o with artifacts := .some p } more
+      | .cons p more => Scry.WorkflowCmd.reproArgsGo { o with artifacts := .some p } more
       | .nil => .error "--artifacts needs a directory"
     | "--cc" => match rest with
-      | .cons p more => Scry.reproArgsGo { o with cc := p } more
+      | .cons p more => Scry.WorkflowCmd.reproArgsGo { o with cc := p } more
       | .nil => .error "--cc needs a command"
     | "--sanitize" => match rest with
-      | .cons p more => Scry.reproArgsGo { o with sanitize := p } more
+      | .cons p more => Scry.WorkflowCmd.reproArgsGo { o with sanitize := p } more
       | .nil => .error "--sanitize needs address|undefined|both|none"
     | "--input" => match rest with
-      | .cons p more => Scry.reproArgsGo { o with input := .some p } more
+      | .cons p more => Scry.WorkflowCmd.reproArgsGo { o with input := .some p } more
       | .nil => .error "--input needs a file"
     | "--harness" => match rest with
-      | .cons p more => Scry.reproArgsGo { o with harness := .some p } more
+      | .cons p more => Scry.WorkflowCmd.reproArgsGo { o with harness := .some p } more
       | .nil => .error "--harness needs a shell script"
     | "--env" => match rest with
-      | .cons p more => match Scry.parseEnvPair p with
-        | .some kv => Scry.reproArgsGo { o with env := List.append o.env [kv] } more
+      | .cons p more => match Scry.WorkflowCmd.parseEnvPair p with
+        | .some kv => Scry.WorkflowCmd.reproArgsGo { o with env := List.append o.env [kv] } more
         | .none => .error "--env needs NAME=VALUE"
       | .nil => .error "--env needs NAME=VALUE"
     | "--witness" => match rest with
-      | .cons p more => Scry.reproArgsGo { o with witness := .some p } more
+      | .cons p more => Scry.WorkflowCmd.reproArgsGo { o with witness := .some p } more
       | .nil => .error "--witness needs a JSON file"
     | "--probe" => match rest with
-      | .cons p more => Scry.reproArgsGo { o with probe := .some p } more
+      | .cons p more => Scry.WorkflowCmd.reproArgsGo { o with probe := .some p } more
       | .nil => .error "--probe needs a wiz-probe/1 descriptor"
     | "--probe-events" => match rest with
-      | .cons p more => Scry.reproArgsGo { o with probeEvents := .some p } more
+      | .cons p more => Scry.WorkflowCmd.reproArgsGo { o with probeEvents := .some p } more
       | .nil => .error "--probe-events needs a JSON Lines file"
     | "--timeout" => match rest with
       | .cons p more => match String.parseNat p with
-        | .some n => Scry.reproArgsGo { o with timeoutSecs := n } more
+        | .some n => Scry.WorkflowCmd.reproArgsGo { o with timeoutSecs := n } more
         | .none => .error "--timeout needs seconds"
       | .nil => .error "--timeout needs seconds"
-    | "--json" => Scry.reproArgsGo { o with json := .true } rest
-    | "--help" => .error Scry.reproUsage
+    | "--json" => Scry.WorkflowCmd.reproArgsGo { o with json := .true } rest
+    | "--help" => .error Scry.WorkflowCmd.reproUsage
     | _ => match String.startsWith a "--" with
       | .true => .error (String.append "unknown flag " a)
       | .false => match String.eq o.id "" with
-        | .true => Scry.reproArgsGo { o with id := a } rest
+        | .true => Scry.WorkflowCmd.reproArgsGo { o with id := a } rest
         | .false => .error (String.append "unexpected argument " a)
 
 -- The recipe JSON lives in `Scry.Repro` (`Scry.wfReproConfigJson`) because the writer
 -- that emits the recipe and its evidence is there; this module only reads it back.
 
-partial def Scry.wfPrintTraceOpt : List String → Sys.EIO Unit
+partial def Scry.WorkflowCmd.wfPrintTraceOpt : List String → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
   | .cons l rest => do
-    step ← Scry.wfSay (String.append "  " l);
-    Scry.wfPrintTraceOpt rest
+    step ← Scry.WorkflowCmd.wfSay (String.append "  " l);
+    Scry.WorkflowCmd.wfPrintTraceOpt rest
 
 /-- A skipped dynamic run is not a green result: `verify` did not observe the sink. -/
-def Scry.wfVerdictExit (v : String) : Nat :=
+def Scry.WorkflowCmd.wfVerdictExit (v : String) : Nat :=
   match v with
   | "not-reported-and-repro-clean" => 0
   | "not-reported-no-dynamic" => 0
@@ -1461,13 +1461,13 @@ def Scry.wfVerdictExit (v : String) : Nat :=
   | "not-reported-dynamic-skipped" => 1
   | _ => 1
 
-partial def Scry.wfPrintTrace : List String → Sys.EIO Unit
+partial def Scry.WorkflowCmd.wfPrintTrace : List String → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
   | .cons l rest => do
-    step ← Scry.wfSay (String.append "  " l);
-    Scry.wfPrintTrace rest
+    step ← Scry.WorkflowCmd.wfSay (String.append "  " l);
+    Scry.WorkflowCmd.wfPrintTrace rest
 
-structure Scry.WfWitness where
+structure Scry.WorkflowCmd.WfWitness where
   path : Option String
   input : Option String
   env : List (String × String)
@@ -1475,22 +1475,22 @@ structure Scry.WfWitness where
   status : String
   reason : String
 
-def Scry.wfWitnessReject (reason : String) : Scry.WfWitness :=
-  Scry.WfWitness.mk .none .none .nil "L0" "rejected" reason
+def Scry.WorkflowCmd.wfWitnessReject (reason : String) : Scry.WorkflowCmd.WfWitness :=
+  Scry.WorkflowCmd.WfWitness.mk .none .none .nil "L0" "rejected" reason
 
-def Scry.wfWitnessEnv (j : Json) : List (String × String) :=
+def Scry.WorkflowCmd.wfWitnessEnv (j : Json) : List (String × String) :=
   List.map (fun e => (Json.getStr e "name", Json.getStr e "value")) (Json.getList j "env")
 
 /-- Optic.Store a supplied concolic witness and use its input as the deterministic input.
 The prototype does not produce witnesses; it only Scry.AiFixpoint.accepts a future S6a result after
 checking its schema, authority (L2 or L3), `validated` flag and input object. -/
-def Scry.wfPrepareWitness (src : Option String) (art : String) : Sys.EIO Scry.WfWitness :=
+def Scry.WorkflowCmd.wfPrepareWitness (src : Option String) (art : String) : Sys.EIO Scry.WorkflowCmd.WfWitness :=
   match src with
-  | .none => Sys.EIO.pure (Scry.WfWitness.mk .none .none .nil "L0" "absent" "")
+  | .none => Sys.EIO.pure (Scry.WorkflowCmd.WfWitness.mk .none .none .nil "L0" "absent" "")
   | .some p => do
     text ← Sys.FS.readFile p;
     match Json.parse text with
-    | .error e => Sys.EIO.pure (Scry.wfWitnessReject (String.append "not JSON: " e))
+    | .error e => Sys.EIO.pure (Scry.WorkflowCmd.wfWitnessReject (String.append "not JSON: " e))
     | .ok j =>
       let schema := Json.getStr j "schema";
       let auth := Json.getStr j "authority";
@@ -1500,7 +1500,7 @@ def Scry.wfPrepareWitness (src : Option String) (art : String) : Sys.EIO Scry.Wf
         | .some .l3 => .true
         | _ => (.false : Bool);
       match Bool.and (String.eq schema "scry-workflow-witness/1") (Bool.and authOk validated) with
-      | .false => Sys.EIO.pure (Scry.wfWitnessReject
+      | .false => Sys.EIO.pure (Scry.WorkflowCmd.wfWitnessReject
           "requires schema scry-workflow-witness/1, authority L2/L3 and validated=true")
       | .true => do
         stepd ← Scry.wfEnsureDir art;
@@ -1511,19 +1511,19 @@ def Scry.wfPrepareWitness (src : Option String) (art : String) : Sys.EIO Scry.Wf
           | .some (.str t) => String.append t ""
           | _ => "";
         match inputPath with
-        | .some _ => Sys.EIO.pure (Scry.WfWitness.mk (.some (Sys.Path.join art "witness.json")) inputPath
-            (Scry.wfWitnessEnv j) auth "accepted" "")
+        | .some _ => Sys.EIO.pure (Scry.WorkflowCmd.WfWitness.mk (.some (Sys.Path.join art "witness.json")) inputPath
+            (Scry.WorkflowCmd.wfWitnessEnv j) auth "accepted" "")
         | .none => match String.eq inputText "" with
-          | .true => Sys.EIO.pure (Scry.wfWitnessReject "input has neither text nor path")
+          | .true => Sys.EIO.pure (Scry.WorkflowCmd.wfWitnessReject "input has neither text nor path")
           | .false => do
             let ip := Sys.Path.join art "witness-input.txt";
             stepi ← Scry.wfWrite ip inputText;
-            Sys.EIO.pure (Scry.WfWitness.mk (.some (Sys.Path.join art "witness.json")) (.some ip)
-              (Scry.wfWitnessEnv j) auth "accepted" "")
+            Sys.EIO.pure (Scry.WorkflowCmd.WfWitness.mk (.some (Sys.Path.join art "witness.json")) (.some ip)
+              (Scry.WorkflowCmd.wfWitnessEnv j) auth "accepted" "")
 
 /-- The harness a plan needs: how the controlled value reaches the program. It replaces
 the old fixed `exec "$1"` template; the channel comes from the source step's callee. -/
-def Scry.wfPlanHarness (p : Scry.WfPlan) : String :=
+def Scry.WorkflowCmd.wfPlanHarness (p : Scry.WfPlan) : String :=
   match p.channel with
   | "stdin" => "#!/bin/sh\nexec \"$1\"\n"
   | "env" => "#!/bin/sh\nexec \"$1\" < /dev/null\n"
@@ -1531,7 +1531,7 @@ def Scry.wfPlanHarness (p : Scry.WfPlan) : String :=
   | _ => Scry.wfDefaultHarnessText
 
 /-- Read `--probe`/`--probe-events`; events without a descriptor are a usage error. -/
-def Scry.wfReadProbeOpt (o : Scry.ReproCmdOpts) : Sys.EIO (Option Scry.ReproProbe) := do
+def Scry.WorkflowCmd.wfReadProbeOpt (o : Scry.WorkflowCmd.ReproCmdOpts) : Sys.EIO (Option Scry.ReproProbe) := do
   match o.probe with
   | .none => match o.probeEvents with
     | .some _ => Sys.EIO.fail "--probe-events needs --probe FILE"
@@ -1543,15 +1543,15 @@ def Scry.wfReadProbeOpt (o : Scry.ReproCmdOpts) : Sys.EIO (Option Scry.ReproProb
       | .none => Sys.EIO.pure "";
     Sys.EIO.pure (.some (Scry.ReproProbe.mk p descText eventsText))
 
-def Scry.reproCmd (args : List String) : Sys.EIO Nat :=
-  match Scry.reproArgsGo Scry.emptyReproCmd args with
+def Scry.WorkflowCmd.reproCmd (args : List String) : Sys.EIO Nat :=
+  match Scry.WorkflowCmd.reproArgsGo Scry.WorkflowCmd.emptyReproCmd args with
   | .error e => Sys.EIO.fail e
   | .ok o => do
     match String.eq o.id "" with
-    | .true => Sys.EIO.fail Scry.reproUsage
+    | .true => Sys.EIO.fail Scry.WorkflowCmd.reproUsage
     | .false => do
-      let db := Scry.wfStorePath o.db;
-      l ← Scry.wfLoadDb db;
+      let db := Scry.WorkflowCmd.wfStorePath o.db;
+      l ← Scry.WorkflowCmd.wfLoadDb db;
       let st := l.store;
       match Scry.wfFind st o.id with
       | .none => Sys.EIO.fail (String.append "no such finding: " o.id)
@@ -1561,11 +1561,11 @@ def Scry.reproCmd (args : List String) : Sys.EIO Nat :=
         | .false => Sys.EIO.fail (String.append "source not found: " rec0.source)
         | .true => do
           stepa ← match o.artifacts with
-            | .some a => Scry.wfCheckArtifactsDir db a
+            | .some a => Scry.WorkflowCmd.wfCheckArtifactsDir db a
             | .none => Sys.EIO.pure ();
           let art := match o.artifacts with | .some a => Sys.Path.join a rec0.id | .none => rec0.artifacts;
-          probeOpt ← Scry.wfReadProbeOpt o;
-          wi ← Scry.wfPrepareWitness o.witness art;
+          probeOpt ← Scry.WorkflowCmd.wfReadProbeOpt o;
+          wi ← Scry.WorkflowCmd.wfPrepareWitness o.witness art;
           stepd ← Scry.wfEnsureDir art;
           let plan : Option Scry.WfPlan := match rec0.candidate with | .some c => .some c.plan | .none => (.none : Option Scry.WfPlan);
           let derived : Bool := match o.harness, o.input, plan with
@@ -1580,7 +1580,7 @@ def Scry.reproCmd (args : List String) : Sys.EIO Nat :=
           planHarness ← match plan, derived with
             | .some p, .true => do
               let hp := Sys.Path.join art "plan-harness.sh";
-              steph ← Scry.wfWrite hp (Scry.wfPlanHarness p);
+              steph ← Scry.wfWrite hp (Scry.WorkflowCmd.wfPlanHarness p);
               Sys.EIO.pure (.some hp)
             | _, _ => Sys.EIO.pure (.none : Option String);
           let planEnv : List (String × String) := match plan, derived with
@@ -1595,7 +1595,7 @@ def Scry.reproCmd (args : List String) : Sys.EIO Nat :=
               | .some _ => ""
               | .none => match Json.get rec0.finding "callee" with
                 | .some (.str callee) => match String.eq callee "gets" with
-                  | .true => String.append (Scry.wfRepeatChar (Char.mk 65) 64) "\n"
+                  | .true => String.append (Scry.WorkflowCmd.wfRepeatChar (Char.mk 65) 64) "\n"
                   | .false => ""
                 | _ => "";
           let chosenInput := match o.input with
@@ -1619,21 +1619,21 @@ def Scry.reproCmd (args : List String) : Sys.EIO Nat :=
             (match derived with | .true => "candidate.json" | .false => "");
           res ← Scry.reproRunWith cfg probeOpt rec0.source art "repro";
           stepp ← Scry.wfRequirePair art;
-          now ← Sys.EIO.lift Scry.wfNow;
+          now ← Sys.EIO.lift Scry.WorkflowCmd.wfNow;
           let recCand : Option Scry.WfCandidate := match rec0.candidate with
             | .some c => .some { c with stage := (match res.markerObserved with
                 | .true => "poc" | .false => "poc-attempted") }
             | .none => (.none : Option Scry.WfCandidate);
           let r' := { rec0 with dynamicRel := .some "dynamic.json", lastSeen := now
             , candidate := recCand };
-          steps ← Scry.wfSaveRecord db l st r';
-          stepb ← Scry.wfWriteBundle r';
+          steps ← Scry.WorkflowCmd.wfSaveRecord db l st r';
+          stepb ← Scry.WorkflowCmd.wfWriteBundle r';
           match o.json with
           | .true => do
-            stepj ← Scry.wfSay (Json.render res.json);
+            stepj ← Scry.WorkflowCmd.wfSay (Json.render res.json);
             Sys.EIO.pure 0
           | .false => do
-            step1 ← Scry.wfSay (String.append rec0.id (String.append ": repro "
+            step1 ← Scry.WorkflowCmd.wfSay (String.append rec0.id (String.append ": repro "
               (String.append res.status (String.append " ("
                 (String.append res.sanitizerUsed (String.append ")"
                   (String.append " exit " (String.append res.exitKind
@@ -1641,25 +1641,25 @@ def Scry.reproCmd (args : List String) : Sys.EIO Nat :=
                       | .true => res.signal | .false => res.exitCode)))))))))));
             match String.eq res.status "skipped" with
             | .true => do
-              stepS ← Scry.wfSay (String.append "  skip: "
+              stepS ← Scry.WorkflowCmd.wfSay (String.append "  skip: "
                 (Json.getStr res.json "message"));
               Sys.EIO.pure 1
             | .false => do
-              stepM ← Scry.wfSay (String.append "  marker: " (match res.markerObserved with
+              stepM ← Scry.WorkflowCmd.wfSay (String.append "  marker: " (match res.markerObserved with
                 | .true => "observed" | .false => "not observed"));
-              stepT ← Scry.wfPrintTraceOpt res.trace;
+              stepT ← Scry.WorkflowCmd.wfPrintTraceOpt res.trace;
               Sys.EIO.pure (match String.eq res.status "ran" with | .true => 0 | .false => 1)
 
 -- ## `verify`
 
-def Scry.wfStaticAfterJson (file : String) (rep : Scry.TaintReport) (ids : List String)
+def Scry.WorkflowCmd.wfStaticAfterJson (file : String) (rep : Scry.TaintReport) (ids : List String)
     (present : Bool) : Json :=
   Json.mkObj
     [ ("schema", Json.mkStr "scry-workflow-static-check/1")
     , ("file", Json.mkStr file)
     , ("present", Json.mkBool present)
     , ("findingCount", Json.ofNat (List.length rep.findings))
-    , ("ids", Scry.wfJsonList ids)
+    , ("ids", Scry.WorkflowCmd.wfJsonList ids)
     , ("checked", Json.ofNat (Scry.checkedCount rep.checks))
     , ("parseErrors", Json.ofNat rep.parseErrors)
     , ("boundaryCount", Json.ofNat (List.length rep.boundaries))
@@ -1667,21 +1667,21 @@ def Scry.wfStaticAfterJson (file : String) (rep : Scry.TaintReport) (ids : List 
     , ("claim", Json.mkStr (match present with
         | .true => "reported by this run"
         | .false => "not reported by this run; this is not a proof of absence"))
-    , ("limits", Scry.wfJsonList
+    , ("limits", Scry.WorkflowCmd.wfJsonList
         [ "A missing finding can be a false negative: the rule pack, the C subset and the points-to model are incomplete."
         , "The link is the semantic id: a renamed sink or a changed path shape is a new id, not a disappearance."
         , "Boundary warnings are listed separately; they are not evidence that the program is safe." ]) ]
 
-def Scry.verifyCmd (args : List String) : Sys.EIO Nat :=
-  let idDb := Scry.wfIdDbArgs args;
+def Scry.WorkflowCmd.verifyCmd (args : List String) : Sys.EIO Nat :=
+  let idDb := Scry.WorkflowCmd.wfIdDbArgs args;
   let id := idDb.1;
   let db := idDb.2;
   let json := List.any (fun a => String.eq a "--json") args;
   match String.eq id "" with
   | .true => Sys.EIO.fail "usage: scry findings verify ID [--db FILE] [--json]"
   | .false => do
-    let dbPath := Scry.wfStorePath db;
-    l ← Scry.wfLoadDb dbPath;
+    let dbPath := Scry.WorkflowCmd.wfStorePath db;
+    l ← Scry.WorkflowCmd.wfLoadDb dbPath;
     let st := l.store;
     match Scry.wfFind st id with
     | .none => Sys.EIO.fail (String.append "no such finding: " id)
@@ -1702,13 +1702,13 @@ def Scry.verifyCmd (args : List String) : Sys.EIO Nat :=
         rep ← Scry.analyzeFile opts;
         let ids := List.map (fun f => Scry.wfId "c" f rec0.source) rep.findings;
         let present := List.any (fun x => String.eq x rec0.id) ids;
-        let after := Scry.wfStaticAfterJson rec0.source rep ids present;
+        let after := Scry.WorkflowCmd.wfStaticAfterJson rec0.source rep ids present;
         let vdir := Sys.Path.join rec0.artifacts "verify";
         stepd ← Scry.wfEnsureDir vdir;
-        dc ← Scry.wfRunVerifyRepro recipeJson rec0.source vdir;
-        origDyn ← Scry.wfReadJsonOpt (Sys.Path.join rec0.artifacts "dynamic.json");
+        dc ← Scry.WorkflowCmd.wfRunVerifyRepro recipeJson rec0.source vdir;
+        origDyn ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join rec0.artifacts "dynamic.json");
         let origHit := match origDyn with
-          | .some j => Scry.wfBoolAt j ["run", "sanitizerHit"]
+          | .some j => Scry.WorkflowCmd.wfBoolAt j ["run", "sanitizerHit"]
           | .none => (.false : Bool);
         let witness := match recipeJson with
           | .some cj => Scry.wfGetOptStr cj "witness"
@@ -1732,7 +1732,7 @@ def Scry.verifyCmd (args : List String) : Sys.EIO Nat :=
                   | .true => match Bool.and dc.crash (Bool.not origHit) with
                     | .true => "not-reported-but-repro-crashed"
                     | .false => "not-reported-and-repro-clean";
-        now ← Sys.EIO.lift Scry.wfNow;
+        now ← Sys.EIO.lift Scry.WorkflowCmd.wfNow;
         let plan : Option Scry.WfPlan := match rec0.candidate with | .some c => .some c.plan | .none => (.none : Option Scry.WfPlan);
         -- A static-only verify must not claim the candidate was verified: the stage
         -- only advances when the stored repro actually ran, and a skipped probe run
@@ -1768,7 +1768,7 @@ def Scry.verifyCmd (args : List String) : Sys.EIO Nat :=
               , ("markerObserved", Json.mkBool dc.markerObserved)
               , ("witness", Scry.wfOptStrJson witness) ])
           , ("run", Json.ofNat now)
-          , ("limits", Scry.wfJsonList
+          , ("limits", Scry.WorkflowCmd.wfJsonList
               [ "verify checks one static run and one repro run; it does not prove absence."
               , "A source edit that renames the sink changes the semantic id, which looks like a disappearance."
               , "A passing repro is evidence for the harness/input, not for every input."
@@ -1778,60 +1778,60 @@ def Scry.verifyCmd (args : List String) : Sys.EIO Nat :=
           (String.append (Json.render verifyJson) "\n");
         let r' := { rec0 with verifyRel := .some "verify/verify.json", lastSeen := now
           , candidate := recCand };
-        steps ← Scry.wfSaveRecord dbPath l st r';
-        stepb ← Scry.wfWriteBundle r';
+        steps ← Scry.WorkflowCmd.wfSaveRecord dbPath l st r';
+        stepb ← Scry.WorkflowCmd.wfWriteBundle r';
         match json with
         | .true => do
-          stepj ← Scry.wfSay (Json.render verifyJson);
+          stepj ← Scry.WorkflowCmd.wfSay (Json.render verifyJson);
           Sys.EIO.pure 0
         | .false => do
-          step1 ← Scry.wfSay (String.append rec0.id (String.append ": " verdict));
-          step2 ← Scry.wfSay (String.append "  static: " (match present with
+          step1 ← Scry.WorkflowCmd.wfSay (String.append rec0.id (String.append ": " verdict));
+          step2 ← Scry.WorkflowCmd.wfSay (String.append "  static: " (match present with
             | .true => "still reported" | .false => "not reported by this run (not a proof of absence)"));
-          step3 ← Scry.wfSay (String.append "  repro: " dc.summary);
-          step4 ← Scry.wfSay (String.append "  poc marker: " (match dc.markerObserved with
+          step3 ← Scry.WorkflowCmd.wfSay (String.append "  repro: " dc.summary);
+          step4 ← Scry.WorkflowCmd.wfSay (String.append "  poc marker: " (match dc.markerObserved with
             | .true => "observed" | .false => "not observed"));
           step5 ← match dc.skipped with
-            | .true => Scry.wfSay (String.append "  skip: " (Scry.wfStrAt dc.json ["message"]))
+            | .true => Scry.WorkflowCmd.wfSay (String.append "  skip: " (Scry.WorkflowCmd.wfStrAt dc.json ["message"]))
             | .false => Sys.EIO.pure ();
-          Sys.EIO.pure (Scry.wfVerdictExit verdict)
+          Sys.EIO.pure (Scry.WorkflowCmd.wfVerdictExit verdict)
 
 -- ## `migrate` / `export`
 
-structure Scry.MigrateOpts where
+structure Scry.WorkflowCmd.MigrateOpts where
   from : Option String
   db : Option String
 
-def Scry.emptyMigrate : Scry.MigrateOpts := Scry.MigrateOpts.mk .none .none
+def Scry.WorkflowCmd.emptyMigrate : Scry.WorkflowCmd.MigrateOpts := Scry.WorkflowCmd.MigrateOpts.mk .none .none
 
-def Scry.migrateUsage : String :=
+def Scry.WorkflowCmd.migrateUsage : String :=
   "usage: scry findings migrate [--from FILE] [--db FILE]\n"
 
-partial def Scry.migrateArgsGo (o : Scry.MigrateOpts) : List String
-    → Except String Scry.MigrateOpts
+partial def Scry.WorkflowCmd.migrateArgsGo (o : Scry.WorkflowCmd.MigrateOpts) : List String
+    → Except String Scry.WorkflowCmd.MigrateOpts
   | .nil => .ok o
   | .cons a rest => match a with
     | "--from" => match rest with
-      | .cons p more => Scry.migrateArgsGo { o with from := .some p } more
+      | .cons p more => Scry.WorkflowCmd.migrateArgsGo { o with from := .some p } more
       | .nil => .error "--from needs a file"
     | "--db" => match rest with
-      | .cons p more => Scry.migrateArgsGo { o with db := .some p } more
+      | .cons p more => Scry.WorkflowCmd.migrateArgsGo { o with db := .some p } more
       | .nil => .error "--db needs a file"
-    | "--help" => .error Scry.migrateUsage
+    | "--help" => .error Scry.WorkflowCmd.migrateUsage
     | _ => .error (String.append "unexpected argument " a)
 
 /-- Import a `scry-workflow-store/1` document into a fresh Quire store: every body is
 written, every row is committed in one batch. The target must be empty (a repeat is an
 error, not a silent overwrite). -/
-def Scry.migrateCmd (args : List String) : Sys.EIO Nat :=
-  match Scry.migrateArgsGo Scry.emptyMigrate args with
+def Scry.WorkflowCmd.migrateCmd (args : List String) : Sys.EIO Nat :=
+  match Scry.WorkflowCmd.migrateArgsGo Scry.WorkflowCmd.emptyMigrate args with
   | .error e => Sys.EIO.fail e
   | .ok o => do
     let from := match o.from with
       | .some p => p
-      | .none => Scry.wfDefaultJsonDb;
-    let db := Scry.wfStorePath o.db;
-    match Scry.wfJsonDb db with
+      | .none => Scry.WorkflowCmd.wfDefaultJsonDb;
+    let db := Scry.WorkflowCmd.wfStorePath o.db;
+    match Scry.WorkflowCmd.wfJsonDb db with
     | .true => Sys.EIO.fail
         "migrate: the target must be a Quire store (--db DIR/findings.quire)"
     | .false => do
@@ -1839,56 +1839,56 @@ def Scry.migrateCmd (args : List String) : Sys.EIO Nat :=
       match there with
       | .false => Sys.EIO.fail (String.append "migrate: no JSON store at " from)
       | .true => do
-        st ← Scry.wfLoadStore from;
+        st ← Scry.WorkflowCmd.wfLoadStore from;
         present ← Sys.EIO.lift (Sys.FS.exists db);
         cur ← match present with
-          | .true => Scry.wqLoad db
+          | .true => Scry.WorkflowCmd.wqLoad db
           | .false => Sys.EIO.pure Scry.wfEmptyStore;
         match List.length cur.findings with
         | 0 => do
-          steps ← Scry.wfSaveAll db (Scry.WfLoaded.mk Scry.wfEmptyStore .none) st;
-          stepm ← Scry.wfSay (String.append "migrated "
+          steps ← Scry.WorkflowCmd.wfSaveAll db (Scry.WorkflowCmd.WfLoaded.mk Scry.wfEmptyStore .none) st;
+          stepm ← Scry.WorkflowCmd.wfSay (String.append "migrated "
             (String.append (Nat.repr (List.length st.findings))
-              (String.append " finding(s) from " (String.append (Scry.wfBaseName from)
-                (String.append " to " (String.append (Scry.wfBaseName db)
+              (String.append " finding(s) from " (String.append (Scry.WorkflowCmd.wfBaseName from)
+                (String.append " to " (String.append (Scry.WorkflowCmd.wfBaseName db)
                   " (one batch commit)"))))));
           Sys.EIO.pure 0
         | n => Sys.EIO.fail (String.append "migrate: " (String.append db
             (String.append " already holds "
               (String.append (Nat.repr n) " finding(s)"))))
 
-structure Scry.ExportOpts where
+structure Scry.WorkflowCmd.ExportOpts where
   db : Option String
   out : Option String
   format : String
 
-def Scry.emptyExport : Scry.ExportOpts := Scry.ExportOpts.mk .none .none ""
+def Scry.WorkflowCmd.emptyExport : Scry.WorkflowCmd.ExportOpts := Scry.WorkflowCmd.ExportOpts.mk .none .none ""
 
-def Scry.exportUsage : String :=
+def Scry.WorkflowCmd.exportUsage : String :=
   "usage: scry findings export --format=findings-json [--db FILE] [--out FILE]\n"
 
-partial def Scry.exportArgsGo (o : Scry.ExportOpts) : List String
-    → Except String Scry.ExportOpts
+partial def Scry.WorkflowCmd.exportArgsGo (o : Scry.WorkflowCmd.ExportOpts) : List String
+    → Except String Scry.WorkflowCmd.ExportOpts
   | .nil => .ok o
   | .cons a rest => match a with
     | "--db" => match rest with
-      | .cons p more => Scry.exportArgsGo { o with db := .some p } more
+      | .cons p more => Scry.WorkflowCmd.exportArgsGo { o with db := .some p } more
       | .nil => .error "--db needs a file"
     | "--out" => match rest with
-      | .cons p more => Scry.exportArgsGo { o with out := .some p } more
+      | .cons p more => Scry.WorkflowCmd.exportArgsGo { o with out := .some p } more
       | .nil => .error "--out needs a file"
     | "--format" => match rest with
-      | .cons p more => Scry.exportArgsGo { o with format := p } more
+      | .cons p more => Scry.WorkflowCmd.exportArgsGo { o with format := p } more
       | .nil => .error "--format needs a value"
-    | "--help" => .error Scry.exportUsage
+    | "--help" => .error Scry.WorkflowCmd.exportUsage
     | _ => match String.stripPrefix a "--format=" with
-      | .some f => Scry.exportArgsGo { o with format := f } rest
+      | .some f => Scry.WorkflowCmd.exportArgsGo { o with format := f } rest
       | .none => .error (String.append "unexpected argument " a)
 
 /-- Render the store as `scry-workflow-store/1`: the inspectable export other tools
 read. `--out` writes it; without one it goes to stdout. -/
-def Scry.exportCmd (args : List String) : Sys.EIO Nat :=
-  match Scry.exportArgsGo Scry.emptyExport args with
+def Scry.WorkflowCmd.exportCmd (args : List String) : Sys.EIO Nat :=
+  match Scry.WorkflowCmd.exportArgsGo Scry.WorkflowCmd.emptyExport args with
   | .error e => Sys.EIO.fail e
   | .ok o => do
     let format := match String.eq o.format "" with
@@ -1898,8 +1898,8 @@ def Scry.exportCmd (args : List String) : Sys.EIO Nat :=
     | .false => Sys.EIO.fail (String.append "export: unsupported format \""
         (String.append format "\" (only findings-json)"))
     | .true => do
-      let db := Scry.wfStorePath o.db;
-      l ← Scry.wfLoadDb db;
+      let db := Scry.WorkflowCmd.wfStorePath o.db;
+      l ← Scry.WorkflowCmd.wfLoadDb db;
       let st := l.store;
       let text := Scry.wfStoreText st;
       match o.out with
@@ -1907,16 +1907,16 @@ def Scry.exportCmd (args : List String) : Sys.EIO Nat :=
         stepo ← Sys.EIO.lift (IO.print text);
         Sys.EIO.pure 0
       | .some p => do
-        stepp ← Scry.wfEnsureParent p;
+        stepp ← Scry.WorkflowCmd.wfEnsureParent p;
         stepw ← Sys.FS.writeFile p text;
-        stepm ← Scry.wfSay (String.append "exported "
+        stepm ← Scry.WorkflowCmd.wfSay (String.append "exported "
           (String.append (Nat.repr (List.length st.findings))
-            (String.append " finding(s) to " (Scry.wfBaseName p))));
+            (String.append " finding(s) to " (Scry.WorkflowCmd.wfBaseName p))));
         Sys.EIO.pure 0
 
 -- ## dispatch and usage
 
-def Scry.findingsUsage : String :=
+def Scry.WorkflowCmd.findingsUsage : String :=
   "usage: scry findings COMMAND …\n"
   ++ "\n"
   ++ "  scan FILE.c|FILE.cs... [--rules FILE] [--db FILE] [--artifacts DIR]\n"
@@ -1941,23 +1941,23 @@ def Scry.findingsUsage : String :=
   ++ "scry-workflow/<id>/finding.json). --db FILE ending in .json selects the legacy\n"
   ++ "JSON store and the export format.\n"
 
-def Scry.findingsCmd (args : List String) : Sys.EIO Nat := match args with
+def Scry.WorkflowCmd.findingsCmd (args : List String) : Sys.EIO Nat := match args with
   | .nil => do
-    Scry.wfSay Scry.findingsUsage;
+    Scry.WorkflowCmd.wfSay Scry.WorkflowCmd.findingsUsage;
     Sys.EIO.pure 0
   | .cons "help" _ => do
-    Scry.wfSay Scry.findingsUsage;
+    Scry.WorkflowCmd.wfSay Scry.WorkflowCmd.findingsUsage;
     Sys.EIO.pure 0
   | .cons "--help" _ => do
-    Scry.wfSay Scry.findingsUsage;
+    Scry.WorkflowCmd.wfSay Scry.WorkflowCmd.findingsUsage;
     Sys.EIO.pure 0
-  | .cons "scan" rest => Scry.scanCmd rest
-  | .cons "list" rest => Scry.listCmd rest
-  | .cons "show" rest => Scry.showCmd rest
-  | .cons "refine" rest => Scry.refineCmd rest
-  | .cons "triage" rest => Scry.triageCmd rest
-  | .cons "repro" rest => Scry.reproCmd rest
-  | .cons "verify" rest => Scry.verifyCmd rest
-  | .cons "migrate" rest => Scry.migrateCmd rest
-  | .cons "export" rest => Scry.exportCmd rest
+  | .cons "scan" rest => Scry.WorkflowCmd.scanCmd rest
+  | .cons "list" rest => Scry.WorkflowCmd.listCmd rest
+  | .cons "show" rest => Scry.WorkflowCmd.showCmd rest
+  | .cons "refine" rest => Scry.WorkflowCmd.refineCmd rest
+  | .cons "triage" rest => Scry.WorkflowCmd.triageCmd rest
+  | .cons "repro" rest => Scry.WorkflowCmd.reproCmd rest
+  | .cons "verify" rest => Scry.WorkflowCmd.verifyCmd rest
+  | .cons "migrate" rest => Scry.WorkflowCmd.migrateCmd rest
+  | .cons "export" rest => Scry.WorkflowCmd.exportCmd rest
   | .cons cmd _ => Sys.EIO.fail (String.append "unknown findings command \"" (String.append cmd "\" (see scry findings help)"))

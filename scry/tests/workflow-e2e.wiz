@@ -28,7 +28,7 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
         (fun _ => Sys.Process.exit 1))
 
 def loadStore (db : String) : Sys.EIO Scry.WfStore := do
-  l ← Scry.wfLoadDb db;
+  l ← Scry.WorkflowCmd.wfLoadDb db;
   Sys.EIO.pure l.store
 
 /-- An `Sys.EIO` action's result as a value, so the test can assert that it failed. -/
@@ -40,7 +40,7 @@ def storeSame (a b : Scry.WfStore) : Bool :=
   Bool.and (Nat.beq (List.length a.findings) (List.length b.findings))
     (List.all (fun r => match Scry.wfFind b r.id with
       | .none => .false
-      | .some q => Bool.and (Scry.wqStateEq r.state q.state)
+      | .some q => Bool.and (Scry.WorkflowCmd.wqStateEq r.state q.state)
           (Nat.beq (List.length r.history) (List.length q.history))) a.findings)
 
 def findIn (st : Scry.WfStore) (suffix : String) : Option Scry.WfRecord :=
@@ -112,8 +112,8 @@ def stageOfCandidate (cj : Option Json) : Bool :=
 
 /-- The repro -> poc -> verify half, run only when a C compiler was resolved. -/
 def reproHalf (cRec : Scry.WfRecord) (db cc : String) : Sys.EIO Unit := do
-  n4 ← Scry.findingsCmd ["repro", cRec.id, "--db", db, "--cc", cc];
-  dyn ← Scry.wfReadJsonOpt (Sys.Path.join cRec.artifacts "dynamic.json");
+  n4 ← Scry.WorkflowCmd.findingsCmd ["repro", cRec.id, "--db", db, "--cc", cc];
+  dyn ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join cRec.artifacts "dynamic.json");
   st3 ← loadStore db;
   check "repro: exit 0" (Nat.beq n4 0);
   check "repro: derived from the candidate, not a template"
@@ -123,15 +123,15 @@ def reproHalf (cRec : Scry.WfRecord) (db cc : String) : Sys.EIO Unit := do
   check "repro: the plan's marker was observed at the sink"
     (flag dyn ["run", "markerObserved"]);
   check "repro: candidate.stage is poc" (stageIs st3 "cwe78-getenv.c" "poc");
-  n5 ← Scry.findingsCmd ["verify", cRec.id, "--db", db];
-  ver ← Scry.wfReadJsonOpt (Sys.Path.join cRec.artifacts "verify/verify.json");
+  n5 ← Scry.WorkflowCmd.findingsCmd ["verify", cRec.id, "--db", db];
+  ver ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join cRec.artifacts "verify/verify.json");
   st4 ← loadStore db;
   check "verify: exit 0 (PoC observed)" (Nat.beq n5 0);
   check "verify: verdict names the observed PoC"
     (String.eq (strAt ver ["verdict"]) "finding-present-poc-observed");
   check "verify: poc.markerObserved is true" (flag ver ["poc", "markerObserved"]);
   check "verify: candidate.stage is verified" (stageIs st4 "cwe78-getenv.c" "verified");
-  bundle ← Scry.wfReadJsonOpt (Sys.Path.join cRec.artifacts "finding.json");
+  bundle ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join cRec.artifacts "finding.json");
   check "bundle: candidate.stage is verified"
     (String.eq (strAt bundle ["candidate", "stage"]) "verified");
   check "bundle: evidence has a poc item with the marker observed"
@@ -144,9 +144,9 @@ def runWorkflow : Sys.EIO Unit := do
   let csFixture := "corpus/csharp/taint/cwe78-process-unsafe.cs";
 
   -- 1. scan
-  n1 ← Scry.findingsCmd ["scan", "corpus/workflow/cwe78-getenv.c", "--db", db,
+  n1 ← Scry.WorkflowCmd.findingsCmd ["scan", "corpus/workflow/cwe78-getenv.c", "--db", db,
     "--artifacts", dir, "--quiet"];
-  n2 ← Scry.findingsCmd ["scan", csFixture, "--rules", "corpus/csharp/csharp.scry",
+  n2 ← Scry.WorkflowCmd.findingsCmd ["scan", csFixture, "--rules", "corpus/csharp/csharp.scry",
     "--db", db, "--artifacts", dir, "--quiet"];
   st1 ← loadStore db;
   check "scan: both files analysed" (Bool.and (Nat.beq n1 0) (Nat.beq n2 0));
@@ -156,7 +156,7 @@ def runWorkflow : Sys.EIO Unit := do
   jsonThere ← Sys.EIO.lift (Sys.FS.exists (Sys.Path.join dir "findings.json"));
   check "scan: the store is findings.quire" quireThere;
   check "scan: no findings.json is written (it is the export)" (Bool.not jsonThere);
-  body ← Scry.wfReadJsonOpt (Sys.Path.join (recordOf st1 "cwe78-getenv.c").artifacts "finding.json");
+  body ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join (recordOf st1 "cwe78-getenv.c").artifacts "finding.json");
   check "scan: the row body carries the record fields"
     (Bool.and (String.eq (strAt body ["source"]) "corpus/workflow/cwe78-getenv.c")
       (Bool.and (String.eq (strAt body ["schema"]) "scry-workflow-finding/1")
@@ -165,19 +165,19 @@ def runWorkflow : Sys.EIO Unit := do
           | .none => .false)));
 
   -- 2. refine
-  n3 ← Scry.findingsCmd ["refine", "--db", db, "--quiet"];
+  n3 ← Scry.WorkflowCmd.findingsCmd ["refine", "--db", db, "--quiet"];
   st2 ← loadStore db;
   check "refine: exit 0" (Nat.beq n3 0);
   check "refine: C candidate is triaged with a derived env plan" (refineCOk st2);
   check "refine: C# candidate's plan is stdin (Console.ReadLine)" (refineCsOk st2);
   let cRec := recordOf st2 "cwe78-getenv.c";
-  candJson ← Scry.wfReadJsonOpt (Sys.Path.join cRec.artifacts "candidate.json");
+  candJson ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join cRec.artifacts "candidate.json");
   check "refine: candidate.json is written" (stageOfCandidate candJson);
 
   -- 3. verify before any repro: the static-only representation. A still-reported
   -- finding with no stored repro is `still-reported` / `not-run`, never a PoC verdict.
-  n3b ← Scry.findingsCmd ["verify", cRec.id, "--db", db];
-  ver0 ← Scry.wfReadJsonOpt (Sys.Path.join cRec.artifacts "verify/verify.json");
+  n3b ← Scry.WorkflowCmd.findingsCmd ["verify", cRec.id, "--db", db];
+  ver0 ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join cRec.artifacts "verify/verify.json");
   check "verify static-only: exit 1 (the finding is still reported)" (Nat.beq n3b 1);
   check "verify static-only: verdict still-reported"
     (String.eq (strAt ver0 ["verdict"]) "still-reported");
@@ -205,7 +205,7 @@ def runWorkflow : Sys.EIO Unit := do
   -- inverse: import the export into a fresh store in one batch and compare records.
   stF ← loadStore db;
   let exportPath := Sys.Path.join dir "export.json";
-  nExp ← Scry.findingsCmd ["export", "--format=findings-json", "--db", db,
+  nExp ← Scry.WorkflowCmd.findingsCmd ["export", "--format=findings-json", "--db", db,
     "--out", exportPath];
   exported ← Sys.FS.readFile exportPath;
   match Scry.wfStoreOfText exported with
@@ -214,11 +214,11 @@ def runWorkflow : Sys.EIO Unit := do
     check "export: exit 0" (Nat.beq nExp 0);
     check "export: every record round-trips (id, state, history)" (storeSame stF stX);
   let mig := Sys.Path.join dir "migrated.quire";
-  nMig ← Scry.findingsCmd ["migrate", "--from", exportPath, "--db", mig];
+  nMig ← Scry.WorkflowCmd.findingsCmd ["migrate", "--from", exportPath, "--db", mig];
   stM ← loadStore mig;
   check "migrate: exit 0" (Nat.beq nMig 0);
   check "migrate: one batch reproduces the store" (storeSame stF stM);
-  nMig2 ← attempt (Scry.findingsCmd ["migrate", "--from", exportPath, "--db", mig]);
+  nMig2 ← attempt (Scry.WorkflowCmd.findingsCmd ["migrate", "--from", exportPath, "--db", mig]);
   check "migrate: a non-empty target is refused"
     (match nMig2 with | .error _ => .true | .ok _ => .false);
 

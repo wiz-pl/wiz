@@ -23,11 +23,11 @@ def attempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A) :=
   IO.bind x (fun r => IO.pure (.ok r))
 
 def loadStore (db : String) : Sys.EIO Scry.WfStore := do
-  l ← Scry.wfLoadDb db;
+  l ← Scry.WorkflowCmd.wfLoadDb db;
   Sys.EIO.pure l.store
 
 def bodyOf (db id : String) : Sys.EIO (Option Json) :=
-  Scry.wfReadJsonOpt (Sys.Path.join (Scry.wfParentDir db) (Sys.Path.join id "finding.json"))
+  Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join (Scry.WorkflowCmd.wfParentDir db) (Sys.Path.join id "finding.json"))
 
 def lastState (j : Json) : String :=
   match List.reverse (Json.getList j "history") with
@@ -56,12 +56,12 @@ def run : Sys.EIO Unit := do
     [Scry.WfHistory.mk .new 200 "tester" "first",
      Scry.WfHistory.mk .confirmed 201 "tester" "confirmed"];
   -- A JSON store in the shape the legacy commands wrote (bodies included).
-  stepw1 ← Scry.wfWriteBundle recA;
-  stepw2 ← Scry.wfWriteBundle recB;
+  stepw1 ← Scry.WorkflowCmd.wfWriteBundle recA;
+  stepw2 ← Scry.WorkflowCmd.wfWriteBundle recB;
   Sys.FS.writeFile json (Scry.wfStoreText (Scry.WfStore.mk [recA, recB]));
 
   -- 1. migrate: one batch commit, bodies next to the store.
-  nMig ← Scry.findingsCmd ["migrate", "--from", json, "--db", quire];
+  nMig ← Scry.WorkflowCmd.findingsCmd ["migrate", "--from", json, "--db", quire];
   check "migrate: exit 0" (Nat.beq nMig 0);
   st1 ← loadStore quire;
   check "migrate: both rows load" (Nat.beq (List.length st1.findings) 2);
@@ -84,7 +84,7 @@ def run : Sys.EIO Unit := do
 
   -- 2. triage through the Quire store: the row state is authoritative, the body gets
   -- the history entry, and the JSON file is still the untouched legacy store.
-  nTri ← Scry.findingsCmd ["triage", idA, "--state", "confirmed", "--reason", "tested",
+  nTri ← Scry.WorkflowCmd.findingsCmd ["triage", idA, "--state", "confirmed", "--reason", "tested",
     "--by", "tester", "--db", quire];
   st2 ← loadStore quire;
   check "triage: exit 0" (Nat.beq nTri 0);
@@ -109,7 +109,7 @@ def run : Sys.EIO Unit := do
 
   -- 3. export: the Quire store renders as scry-workflow-store/1.
   let out := Sys.Path.join dir "export.json";
-  nExp ← Scry.findingsCmd ["export", "--format=findings-json", "--db", quire,
+  nExp ← Scry.WorkflowCmd.findingsCmd ["export", "--format=findings-json", "--db", quire,
     "--out", out];
   text ← Sys.FS.readFile out;
   match Scry.wfStoreOfText text with
@@ -124,7 +124,7 @@ def run : Sys.EIO Unit := do
 
   -- 4. repair on open: a crash after the body write but before the row commit leaves
   -- the body at the old state. The row wins, and a synthetic history entry records it.
-  stepb ← Scry.wfWriteBundle ({ recA with state := .new, history := recA.history });
+  stepb ← Scry.WorkflowCmd.wfWriteBundle ({ recA with state := .new, history := recA.history });
   st3 ← loadStore quire;
   check "repair: the row state still wins"
     (match Scry.wfFind st3 idA with

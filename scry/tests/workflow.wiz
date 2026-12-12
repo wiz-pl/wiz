@@ -97,7 +97,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   let wpath := Sys.Path.join dir "witness.json";
   step1 ← Sys.FS.writeFile wpath
     "{\"schema\":\"scry-workflow-witness/1\",\"authority\":\"L3\",\"validated\":true,\"input\":{\"text\":\"ABC\"},\"env\":[{\"name\":\"SCRY_X\",\"value\":\"1\"}],\"pathCondition\":\"x = 1\",\"model\":{\"x\":1}}";
-  wi ← Scry.wfPrepareWitness (.some wpath) dir;
+  wi ← Scry.WorkflowCmd.wfPrepareWitness (.some wpath) dir;
   check "witness: L3 validated is accepted" (String.eq wi.status "accepted");
   match wi.input with
   | .some p => do
@@ -107,7 +107,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   | .none => check "witness: input text becomes a deterministic file" .false;
   step2 ← Sys.FS.writeFile wpath
     "{\"schema\":\"scry-workflow-witness/1\",\"authority\":\"L0\",\"validated\":true,\"input\":{\"text\":\"ABC\"}}";
-  wi2 ← Scry.wfPrepareWitness (.some wpath) dir;
+  wi2 ← Scry.WorkflowCmd.wfPrepareWitness (.some wpath) dir;
   check "witness: an unvalidated/L0 witness is rejected" (String.eq wi2.status "rejected");
 
   -- repro plumbing through a fake compiler: the command/output is recorded, and the
@@ -136,6 +136,6 @@ def main : IO Unit := Sys.EIO.toIO (do
           (Bool.and (Nat.beq (List.length (Json.getList compile "command")) 9)
             (Bool.not (String.eq (Json.getStr run "traceKind") "")))
       | .error _ => .false);
-  check "verify: clean/not-reported is an accepted exit" (Nat.beq (Scry.wfVerdictExit "not-reported-and-repro-clean") 0);
-  check "verify: still-reported is a failing exit" (Nat.beq (Scry.wfVerdictExit "still-reported") 1);
+  check "verify: clean/not-reported is an accepted exit" (Nat.beq (Scry.WorkflowCmd.wfVerdictExit "not-reported-and-repro-clean") 0);
+  check "verify: still-reported is a failing exit" (Nat.beq (Scry.WorkflowCmd.wfVerdictExit "still-reported") 1);
   Sys.FS.removeAll dir)
