@@ -136,13 +136,15 @@ structure Opts where
   -- retired checker's format) instead of the diagnostics `emitDiags` renders. The two
   -- binaries are one; this is the flag that keeps the checker's byte-for-byte output
   plain : Bool
+  -- `--set-option NAME=VALUE` (repeatable): seeded into the run's globals as `cli:NAME`
+  setOptions : List (String × String)
 -- (the cache directory is `$HOME/.cache/wiz` unless `--cache` says otherwise; the
 -- `.cache/wiz` here is the fallback for a process without `HOME`, as the host's is)
 def optsDefault : Opts :=
   -- (the runtime is reference-counted and its numbers are GMP-backed, as the host's:
   -- `run` links `-lgmp` by default; `--ldflags` adds to it)
   Opts.mk .nil (.some ".cache/wiz") .nil .none .none .false .false "cc" "llc" "selfhost" .nil
-    (.cons "-lgmp" .nil) .nil "warn" .none .false .false .false
+    (.cons "-lgmp" .nil) .nil "warn" .none .false .false .false .nil
 -- ------------------------------------------------------------------------------------
 -- The file system (whole-file read and write, directories; `access` is `Backend.wiz`'s
 -- `cAccessFails`)
@@ -334,29 +336,32 @@ def nonePrepared : IO (Option Prepared) := IO.pure (.none : Option Prepared)
 structure Graph where
   tab : List ModSrc
   headers : List Header
+  /-- the command line's `--set-option NAME=VALUE` entries, seeded into the run's globals
+  (`cli:NAME`) so they win over the source's `set_option` -/
+  setOptions : List (String × String)
 
 def someGraph (g : Graph) : IO (Option Graph) := IO.pure (.some g)
 def noneGraph : IO (Option Graph) := IO.pure (.none : Option Graph)
 
 -- the frontend's loader (A14): `import M` is `M.wiz` under the `-I` roots, then the
 -- working directory; the root module is `Main`, its path the FILE the user named
-def loadGraph (roots : List String) (file : String) : IO (Option Graph) :=
+def loadGraph (roots : List String) (setOptions : List (String × String)) (file : String) : IO (Option Graph) :=
   IO.bind (readIf file) (fun t => match t with
     | .none => noneGraph
     | .some text => IO.bind (moduleHeaderTexts text) (fun hs =>
         IO.bind (moduleRootSourcesAs cats tokens roots "Main" file text) (fun tab =>
-          someGraph (Graph.mk tab hs))))
+          someGraph (Graph.mk tab hs setOptions))))
 
 -- (27a) `trust` is the run's `--trust-native`: it is handed to the frontend's
 -- `Globals.trustNative` (never a property of the source); (C15) `smtTrust` is
 -- `--trust-smt`, which selects the `smt` refusal
 def runGraph (trust smtTrust : Bool) (g : Graph) : Prepared := match g with
-  | .mk tab hs => match modCheckRunHT cats tokens trust smtTrust hs tab (.cons "Main" .nil) with
+  | .mk tab hs opts => match modCheckRunHT cats tokens trust smtTrust hs tab opts (.cons "Main" .nil) with
     | .mk run _ _ order _ flat => Prepared.mk tab run order flat
 
 -- the whole program: the loader, every module checked, and the run it produced
 def prepare (trust smtTrust : Bool) (roots : List String) (file : String) : IO (Option Prepared) :=
-  IO.bind (loadGraph roots file) (fun g => match g with
+  IO.bind (loadGraph roots .nil file) (fun g => match g with
     | .none => nonePrepared
     | .some g => somePrepared (runGraph trust smtTrust g))
 -- the module `name`'s path (for a diagnostic; the name itself when there is no entry)
@@ -748,7 +753,7 @@ def headerHash : List Header → Nat → Nat
 -- (27a) `--trust-native` is part of the key, as it is of the host's: a `native_refl`
 -- accepted with it is never replayed without it, nor the refusal with it.
 def keyOfGraph (o : Opts) (kind : String) (g : Graph) : String := match g with
-  | .mk tab hs =>
+  | .mk tab hs _ =>
     let names := tabNames tab;
     let trustPart := match o.trustNative with
       | .true => .cons "--trust-native" .nil
@@ -859,7 +864,7 @@ structure CachePlan where
   simple : Bool
 
 def planOf (o : Opts) (g : Graph) : IO CachePlan := match g with
-  | .mk tab hs =>
+  | .mk tab hs _ =>
     let shared := List.append (headerParts hs) (elabFlags o);
     let digs := ownKeysOf shared tab Std.StrMap.empty;
     match loadPlanOf tab with
@@ -1290,6 +1295,17 @@ def verifyErr (m : String) : String :=
 -- The messages match the Lean-hosted `wiz` (`Main.lean`): `unknown flag: X`,
 -- `unknown command: …` and exit 2; a value-taking option without its value is an
 -- unknown flag there too (its `parseFlags` leaves both words over).
+def joinWithEq : List String → String
+  | .nil => ""
+  | .cons x .nil => x
+  | .cons x rest => String.append x (String.append "=" (joinWithEq rest))
+/-- `NAME=VALUE`: the name before the first `=`, the value (which may contain `=`) after. -/
+def splitSetOption (s : String) : Option (String × String) := match s.splitOn "=" with
+  | .cons n parts => match strEq n "" with
+    | .true => .none
+    | .false => .some (n, joinWithEq parts)
+  | .nil => .none
+
 partial def parseOptsGo : List String → Opts → Option String → List String → Arg
   | .nil, o, file, extra => match file with
     | .none => .err "no FILE"
@@ -1336,7 +1352,13 @@ partial def parseOptsGo : List String → Opts → Option String → List String
                     | .true => parseOptsGo rest { o with verbose := .true } file extra
                     | .false => match strEq a "--plain" with
                       | .true => parseOptsGo rest { o with plain := .true } file extra
-                      | .false => match strEq a "--verbose" with
+                      | .false => match strEq a "--set-option" with
+                        | .true => match rest with
+                          | .nil => .err "unknown flag: --set-option"
+                          | .cons spec r2 => match splitSetOption spec with
+                            | .some kv => parseOptsGo r2 { o with setOptions := List.append o.setOptions (.cons (kv.1, kv.2) .nil) } file extra
+                            | .none => .err "unknown flag: --set-option"
+                        | .false => match strEq a "--verbose" with
                       | .true => parseOptsGo rest { o with verbose := .true } file extra
                       | .false => match strEq a "--types" with
                         | .true => parseOptsGo rest { o with types := .true } file extra
@@ -1635,7 +1657,7 @@ def checkGraphRaw (o : Opts) (g : Graph) (tab : List ModSrc) (p : CachePlan) : I
 def checkGraph (o : Opts) (g : Graph) : IO Unit := match g with
   -- `--plain` bypasses the cache: its payload is the *diagnostics* text, so a plain run
   -- must not read it (nor write one under the same key)
-  | .mk tab _ => match Bool.and (cacheOn o) (Bool.not o.plain) with
+  | .mk tab _ _ => match Bool.and (cacheOn o) (Bool.not o.plain) with
     -- no cache: do not even build the keys (they hash every module's text)
     | .false => do
       cacheMissMsg o .false "";
@@ -1686,7 +1708,7 @@ def missingFile (file : String) : IO Unit := do
   Sys.Process.exit 1
 
 def checkCmd (o : Opts) (file : String) : IO Unit := do
-  gopt ← loadGraph o.roots file;
+  gopt ← loadGraph o.roots o.setOptions file;
   args ← IO.args;
   match gopt with
   | .none => missingFile file
@@ -1715,10 +1737,10 @@ at its line and the original text is kept, and a parse error stops the file (exi
 when the file would change; `--explain` prints the refused command's would-be text. -/
 def fmtFile (o : Opts) (file : String) (check : Bool) (width : Nat) (explain : Bool) :
     IO Unit := do
-  gopt ← loadGraph o.roots file;
+  gopt ← loadGraph o.roots o.setOptions file;
   match gopt with
   | .none => missingFile file
-  | .some (.mk tab hs) =>
+  | .some (.mk tab hs _) =>
     let text := modTextOr tab "Main" "";
     match modCheckImportsHT cats tokens o.trustNative o.trustSmt hs tab "Main" with
     | .mk run _ _ _ _ _ =>
@@ -2118,7 +2140,7 @@ def buildCmd (o : Opts) (file : String) : IO Unit := do
       Sys.IO.ePrintln "error: the LLVM backend's first slice has no --lib (C5): it emits one textual module";
       Sys.Process.exit 1
     | .false => do
-      gopt ← loadGraph o.roots file;
+      gopt ← loadGraph o.roots o.setOptions file;
       match gopt with
       | .none => missingFile file
       | .some g => match libMode o with
@@ -2255,7 +2277,7 @@ def runPrepared (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) 
 
 def runCmd (o : Opts) (file : String) (extra : List String) : IO Unit := do
   refuseJsTarget o;
-  gopt ← loadGraph o.roots file;
+  gopt ← loadGraph o.roots o.setOptions file;
   match gopt with
   | .none => missingFile file
   | .some g => match cacheOn o with
@@ -2316,7 +2338,7 @@ def legacyCmd (args : List String) : IO Unit := do
   -- (27a) the one-shot mode reads `--trust-native` too (the frontend's
   -- `Globals.trustNative`; `genProgramArgs` ignores the flag itself); (C15) it reads
   -- `--trust-smt` as well (the `smt` refusal)
-  match modCheckRunHT cats tokens (listHas "--trust-native" args) (modHasFlag args "--trust-smt") hs tab (.cons "Main" .nil) with
+  match modCheckRunHT cats tokens (listHas "--trust-native" args) (modHasFlag args "--trust-smt") hs tab .nil (.cons "Main" .nil) with
   | .mk run _ _ _ _ _ => legacyFinish args text (linesOf run) (Run.gs run)
 
 -- ------------------------------------------------------------------------------------
@@ -3578,12 +3600,9 @@ def parseThen (k : Kind) (args : List String) : IO Unit := do
   -- take a value, the rest do not)
 
 def takesValueFlag (a : String) : Bool :=
-  Bool.or (strEq a "-I") (Bool.or (strEq a "--include") (Bool.or (strEq a "-o")
-    (Bool.or (strEq a "--cache") (Bool.or (strEq a "--cache-ro") (Bool.or (strEq a "--cache-prune")
-      (Bool.or (strEq a "--cache-verify") (Bool.or (strEq a "--target")
-        (Bool.or (strEq a "--split") (Bool.or (strEq a "--cc") (Bool.or (strEq a "--llc")
-          (Bool.or (strEq a "--rt") (Bool.or (strEq a "--cflags") (Bool.or (strEq a "--ldflags")
-            (strEq a "--width"))))))))))))))
+  elemStr a ["-I", "--include", "-o", "--cache", "--cache-ro", "--cache-prune",
+    "--cache-verify", "--target", "--split", "--set-option", "--cc", "--llc",
+    "--rt", "--cflags", "--ldflags", "--width"]
 
 def knownTopFlag (a : String) : Bool :=
   match stripPrefix "--cache-verify=" a with

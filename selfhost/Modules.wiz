@@ -457,10 +457,16 @@ end
 -- the whole graph from `roots`, in order: dependencies first, each module once; its
 -- output lines, globals and tables (the load order is in `order`)
 -- both flags of a run: (C14) `--trust-native` and (C15) `--trust-smt`
+partial def seedSetOptions (gs : Globals) : List (String × String) → Globals
+  | .nil => gs
+  | .cons kv rest => seedSetOptions (Globals.addBuiltin gs (String.append "cli:" kv.1) kv.2) rest
 def modCheckRunHT (cats : List Cat) (tokens : List String) (trust smtTrust : Bool) (headers : List Header)
-    (tab : List ModSrc) (roots : List String) : ModLoad :=
-  modLoadAll tab (.mk (Run.mk .nil (Globals.withSmtTrust (Globals.withTrust (Globals.withHeaders Globals.empty headers) trust) smtTrust)
-    cats tokens .nil) Std.StrMap.empty .nil .nil .nil .nil) roots
+    (tab : List ModSrc) (setOptions : List (String × String)) (roots : List String) : ModLoad :=
+  -- `--set-option` wins over the source's `set_option`: `cli:NAME` is read first by
+  -- `Globals.optionValue`; the source's own value is `optv:NAME`
+  let g0 := Globals.withSmtTrust (Globals.withTrust (Globals.withHeaders Globals.empty headers) trust) smtTrust;
+  let g0 := seedSetOptions g0 setOptions;
+  modLoadAll tab (.mk (Run.mk .nil g0 cats tokens .nil) Std.StrMap.empty .nil .nil .nil .nil) roots
 -- (fmt) the run of the `root` module's imports only: the dependency-first state the
 -- root's own text starts from. A formatter steps the root itself (`FmtSource`), so
 -- running it here would run its commands twice; `check`/`build` run the whole graph with
@@ -469,19 +475,19 @@ def modCheckRunHT (cats : List Cat) (tokens : List String) (trust smtTrust : Boo
 def modCheckImportsHT (cats : List Cat) (tokens : List String) (trust smtTrust : Bool)
     (headers : List Header) (tab : List ModSrc) (root : String) : ModLoad :=
   match modFind tab root with
-  | .some m => modCheckRunHT cats tokens trust smtTrust headers tab (modImports m)
-  | .none => modCheckRunHT cats tokens trust smtTrust headers tab .nil
+  | .some m => modCheckRunHT cats tokens trust smtTrust headers tab .nil (modImports m)
+  | .none => modCheckRunHT cats tokens trust smtTrust headers tab .nil .nil
 -- (C14) `--trust-native` alone: the branch's driver and tests use this name
 def modCheckRunHTrust (cats : List Cat) (tokens : List String) (trust : Bool) (headers : List Header)
     (tab : List ModSrc) (roots : List String) : ModLoad :=
-  modCheckRunHT cats tokens trust .false headers tab roots
+  modCheckRunHT cats tokens trust .false headers tab .nil roots
 -- (C15) `--trust-smt` first: master's driver uses this name
 def modCheckRunT (smtTrust : Bool) (cats : List Cat) (tokens : List String) (headers : List Header)
     (tab : List ModSrc) (roots : List String) : ModLoad :=
-  modCheckRunHT cats tokens .false smtTrust headers tab roots
+  modCheckRunHT cats tokens .false smtTrust headers tab .nil roots
 def modCheckRunH (cats : List Cat) (tokens : List String) (headers : List Header)
     (tab : List ModSrc) (roots : List String) : ModLoad :=
-  modCheckRunHT cats tokens .false .false headers tab roots
+  modCheckRunHT cats tokens .false .false headers tab .nil roots
 -- (D8 goals) the language server's check: the same graph, with the infoview's entries
 -- collected. Only this path pays for them; `check` uses `modCheckRunH` and skips every
 -- goal rendering and entry (`Globals.lspOn` is false there).
@@ -746,7 +752,7 @@ def moduleMain (cats0 : List Cat) (tokens : List String) : IO Unit := do
   -- (C15) `--trust-smt` changes the `smt` refusal (the host accepts the flag; this
   -- frontend has no solver, so the flag selects the message)
   let trustSmt := modHasFlag args "--trust-smt";
-  match modCheckRunHT cats tokens trust trustSmt hs tab (.cons "Main" .nil) with
+  match modCheckRunHT cats tokens trust trustSmt hs tab .nil (.cons "Main" .nil) with
   | .mk run _ _ order _ _ => match modHasFlag args "--key" with
     | .true => IO.println (IO.Nat.toString (moduleGraphKey order tab))
     | .false => modPrint (List.reverseOf (Run.out run) .nil)

@@ -761,6 +761,29 @@ def builtinFind (k : String) : List (String × String) → Option String
     | .false => builtinFind k rest
 def Globals.builtinOf (gs : Globals) (k : String) : Option String := match gs with
   | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => builtinFind k bt
+-- (TT-04) the effective value of a registered option: the command line's `--set-option`
+-- (`cli:`), then the module's `set_option` (`optv:`), then the default recorded by
+-- `register_option` (`option:` = `Kind|default`). The runner reads it.
+/-- The text after the first `|` in `s` (`Kind|default`), without `Text.splitOn` (this
+module does not import Text). -/
+partial def afterBar : List Char → Option String
+  | .nil => .none
+  | .cons c cs => match Nat.beq (Char.code c) 124 with
+    | .true => .some (.mk cs)
+    | .false => afterBar cs
+def optionDefault (gs : Globals) (n : String) : Option String :=
+  match Globals.builtinOf gs (String.append "option:" n) with
+  | .some entry => match entry with
+    | .mk cs => afterBar cs
+  | .none => .none
+def optionSetValue (gs : Globals) (n : String) : Option String :=
+  match Globals.builtinOf gs (String.append "optv:" n) with
+  | .some v => .some v
+  | .none => optionDefault gs n
+def Globals.optionValue (gs : Globals) (n : String) : Option String :=
+  match Globals.builtinOf gs (String.append "cli:" n) with
+  | .some v => .some v
+  | .none => optionSetValue gs n
 -- (`set_option trace.elab true` is stored in the builtin key-value list; the elaborator
 -- reads it, and every command reads the same globals)
 def Globals.traceOn (gs : Globals) : Bool := match Globals.builtinOf gs "trace.elab" with

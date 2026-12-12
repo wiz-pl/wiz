@@ -2809,11 +2809,16 @@ partial def headIdent (s : Syntax) : Option String :=
   let k := kindOf s;
   match strEq k "term.ident" with
     | .true => .some (identOf s)
-    | .false => match strEq k "term.app" with
-      | .true => headIdent (kid s 0)
-      | .false => match strEq k "term.paren" with
-        | .true => headIdent (kid s 1)
-        | .false => .none
+    | .false => match strEq k "term.identUniv" with
+      -- `Repr.{0}`: the class head carries an explicit universe (`term.identUniv`)
+      | .true => match kid s 0 with
+        | .ident n => .some n
+        | _ => .none
+      | .false => match strEq k "term.app" with
+        | .true => headIdent (kid s 0)
+        | .false => match strEq k "term.paren" with
+          | .true => headIdent (kid s 1)
+          | .false => .none
 partial def freshName (gs : Globals) (base : String) (k : Nat) : String :=
   let nm := match k with
     | .zero => base

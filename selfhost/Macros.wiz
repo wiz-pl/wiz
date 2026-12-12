@@ -610,28 +610,79 @@ def attrMacroCmd (gs : Globals) (cats : List Cat) (tokens : List String) (stx : 
       | _ => .mk cats tokens .nil (.some "a macro attribute needs a syntax kind")
     | .false => .mk cats tokens .nil (.some ("unknown declaration " +++ f))
   | _ => .mk cats tokens .nil (.some "an attribute needs a name")
--- (A23) `set_option o v` (`command.setOption` in `Elab/Command.lean`): the printing
--- options the host has, plus `trace.elab`, with a boolean value. The option is the
--- module's own in the host (`pp.notation` off, `pp.all` = `pp.notation` off); this
--- frontend's printer has no notation to switch, so the printing options are accepted and
--- validated and change nothing. `trace.elab` is accepted for source parity; emitting the
--- traces needs a per-command output channel this frontend does not have yet (a
--- `StepR.next` carries one line).
-def setOptionBool : Syntax → Option Bool
-  | .ident v => match strEq v "true" with
-    | .true => .some .true
-    | .false => match strEq v "false" with
-      | .true => .some .false
+-- (A23/TT-04) Options. `register_option NAME : Kind := default` records the option in
+-- the globals' builtin table (`option:NAME` = `Kind|default`); `set_option` validates
+-- the value against that kind and stores it (`optv:NAME`); `--set-option` seeds
+-- `cli:NAME`, which wins (`Globals.optionValue`). The printing options the host has
+-- (`pp.notation`, `pp.all`) are accepted and change nothing here (this frontend's
+-- printer has no notation to switch); `trace.elab` is accepted for source parity.
+def optionText (s : Syntax) : Option String := match s with
+  | .ident n => .some n
+  | .node k args => match strEq k "num" with
+    | .true => match args with
+      | .cons (.atom d) _ => .some d
+      | _ => .none
+    | .false => match strEq k "str" with
+      | .true => match args with
+        | .cons (.atom v) _ => .some v
+        | _ => .none
       | .false => .none
   | _ => .none
-def setOptionCmd (cats : List Cat) (tokens : List String) (stx : Syntax) : Tab0 :=
-  match kid stx 1 with
-  | .ident o => match Bool.or (Bool.or (strEq o "pp.notation") (strEq o "pp.all")) (strEq o "trace.elab") with
-    | .true => match setOptionBool (kid stx 2) with
-      | .some _ => .mk cats tokens .nil .none
-      | .none => .mk cats tokens .nil (.some ("option '" +++ o +++ "' expects `true` or `false`"))
-    | .false => .mk cats tokens .nil (.some ("unknown option '" +++ o +++ "' (registered: pp.notation, pp.all, trace.elab)"))
-  | _ => .mk cats tokens .nil (.some "a set_option needs an option name")
+def optionKindOk (kind : String) : Bool :=
+  Bool.or (strEq kind "Bool") (Bool.or (strEq kind "Nat") (Bool.or (strEq kind "String") (strEq kind "Name")))
+/-- Whether a value's syntax fits the option's kind: `Bool`/`Name` are identifiers,
+`Nat`/`String` are the parser's numeral/string nodes (validating the node needs no
+string-to-number parser, which this prelude does not carry). -/
+def optionStxOk (kind : String) (s : Syntax) : Bool := match strEq kind "Bool" with
+  | .true => match s with
+    | .ident v => Bool.or (strEq v "true") (strEq v "false")
+    | _ => .false
+  | .false => match strEq kind "Nat" with
+    | .true => strEq (kindOf s) "num"
+    | .false => match strEq kind "String" with
+      | .true => strEq (kindOf s) "str"
+      | .false => strEq (kindOf s) "ident"
+def optionEntry (kind dv : String) : String := kind +++ "|" +++ dv
+/-- The text before the first `|` in `s` (`Kind|default`), without `Text.splitOn`. -/
+partial def beforeBarGo (acc : List Char) : List Char → Option String
+  | .nil => .none
+  | .cons c cs => match Nat.beq (Char.code c) 124 with
+    | .true => .some (.mk (reverseChars acc .nil))
+    | .false => beforeBarGo (.cons c acc) cs
+def beforeBar (s : String) : Option String := match s with
+  | .mk cs => beforeBarGo .nil cs
+def registerOptionLink (gs : Globals) (stx : Syntax) : LinkR :=
+  let n := identOf' (kid stx 1);
+  let kind := identOf' (kid stx 3);
+  match optionText (kid stx 5) with
+  | .none => LinkR.mk (.some "register_option needs a value") gs
+  | .some dv => match optionKindOk kind with
+    | .false => LinkR.mk (.some ("unknown option type '" +++ kind +++ "' (use Bool, Nat, String or Name)")) gs
+    | .true => match optionStxOk kind (kid stx 5) with
+      | .false => LinkR.mk (.some ("option '" +++ n +++ "' has a default that is not a " +++ kind)) gs
+      | .true => match Globals.builtinOf gs ("option:" +++ n) with
+        | .some _ => LinkR.mk (.some ("option '" +++ n +++ "' is already registered")) gs
+        | .none => LinkR.mk .none (Globals.addBuiltin gs ("option:" +++ n) (optionEntry kind dv))
+def setOptionLink (gs : Globals) (stx : Syntax) : LinkR :=
+  let n := identOf' (kid stx 1);
+  match optionText (kid stx 2) with
+  | .none => LinkR.mk (.some "a set_option needs a value") gs
+  | .some v => match Globals.builtinOf gs ("option:" +++ n) with
+    | .some entry => match beforeBar entry with
+      | .some kind => match optionStxOk kind (kid stx 2) with
+        | .true => LinkR.mk .none (Globals.addBuiltin gs ("optv:" +++ n) v)
+        | .false => LinkR.mk (.some ("option '" +++ n +++ "' expects a " +++ kind)) gs
+      | .none => LinkR.mk (.some "malformed option registry entry") gs
+    | .none => match Bool.or (strEq n "pp.notation") (Bool.or (strEq n "pp.all") (strEq n "trace.elab")) with
+      | .true => match optionStxOk "Bool" (kid stx 2) with
+        | .true =>
+          let gs := Globals.addBuiltin gs ("optv:" +++ n) v;
+          let gs := match strEq n "trace.elab" with
+            | .true => Globals.addBuiltin gs "trace.elab" v
+            | .false => gs;
+          LinkR.mk .none gs
+        | .false => LinkR.mk (.some ("option '" +++ n +++ "' expects `true` or `false`")) gs
+      | .false => LinkR.mk (.some ("unknown option '" +++ n +++ "' (registered: pp.notation, pp.all, trace.elab, and this module's register_option declarations)")) gs
 def unwrapLocal (s : Syntax) : Syntax := match strEq (kindOf s) "command.local" with
   | .true => kid s 1
   | .false => s
@@ -659,9 +710,7 @@ def tabStep (gs : Globals) (cats : List Cat) (tokens : List String) (stx : Synta
                 | .true => .some (.mk cats tokens .nil .none)
                 | .false => match strEq k "command.attrUnexpander" with
                   | .true => .some (.mk cats tokens .nil .none)
-                  | .false => match strEq k "command.setOption" with
-                    | .true => .some (setOptionCmd cats tokens stx)
-                    | .false => .none
+                  | .false => .none
 -- (stage 21n) a `private` command is the command (one module: see `stepCommand`)
 def unwrapPrivate (s : Syntax) : Syntax := match strEq (kindOf s) "command.private" with
   | .true => kid s 1
@@ -715,7 +764,7 @@ def deriverCmd (gs : Globals) (stx : Syntax) : LinkR :=
     | k => LinkR.mk .none (Globals.addDeriver gs C (.builtinDeriver k))
   | .some i => match globalTyOf gs f with
     | .none => LinkR.mk (.some ("error: " +++ f +++ " is not a deriver: unknown declaration " +++ f)) gs
-    | .some ty => match piArity ty with
+    | .some ty => match piArity (inlineTm gs ty) with
       | .succ (.zero) => LinkR.mk .none (Globals.addDeriver gs C (.user f))
       | n => LinkR.mk (.some ("error: " +++ f +++ " is not a deriver: it takes " +++ IO.Nat.toString n
           +++ " arguments, expected one (String → MacroM (List Syntax))")) gs
@@ -844,7 +893,11 @@ def linkStep (gs : Globals) (stx : Syntax) : Option LinkR := match strEq (kindOf
     | .true => .some (linkCmd gs stx .true)
     | .false => match strEq (kindOf stx) "command.export" with
       | .true => .some (exportCmd gs stx)
-      | .false => attrAny gs stx
+      | .false => match strEq (kindOf stx) "command.setOption" with
+        | .true => .some (setOptionLink gs stx)
+        | .false => match strEq (kindOf stx) "command.registerOption" with
+          | .true => .some (registerOptionLink gs stx)
+          | .false => attrAny gs stx
 -- (A11) `deriving`. `inductive T … deriving C₁, C₂` (and `structure`),
 -- `deriving instance C₁, C₂ for T₁, T₂` run a **deriver** for each (class, type) pair:
 -- the class's deriver is looked up in a table (as the host's `CommandState.derivers`
@@ -1646,16 +1699,6 @@ def stepCommand (header : Bool) (cats : List Cat) (tokens : List String) (notes 
       -- command is parsed with, and add macro rules.
       let stx0a := unwrapLocal stx0;
       let spA := unwrapSp sp0 stx0 "command.local";
-      -- (`set_option trace.elab true|false`) the flag lives in the globals' builtin list
-      let gs := match strEq (kindOf stx0a) "command.setOption" with
-        | .true => match kid stx0a 1 with
-          | .ident o => match strEq o "trace.elab" with
-            | .true => match kid stx0a 2 with
-              | .ident v => Globals.addBuiltin gs "trace.elab" v
-              | _ => gs
-            | .false => gs
-          | _ => gs
-        | .false => gs;
       match tabStep gs cats tokens stx0a with
       | .some (.mk cats' tokens' notes' err) => match err with
         | .some e => .next (atLine start (.some (String.append "error: " e))) stop gs cats tokens notes
