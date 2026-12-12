@@ -730,6 +730,9 @@ where
         -- (the namespace allowlist decides a declaration's absolute name, so it
         -- is an input of what the module elaborates to; both halves mix its digest)
         let k₀ := mixHash k₀ Wiz.LegacyNames.digestFast
+        -- (the naming model is an input too: an entry elaborated before stage 3 must
+        -- never replay under it)
+        let k₀ := mixHash k₀ (hash "module-prefix-v1")
         -- (the strong half hashes the exact fields, each length-framed: not the 64-bit
         -- hashes above, and not a concatenation that can be ambiguous)
         let headerFields := (Module.headersOf src).flatMap fun h => [s!"header:{h}", (headers h).getD ""]
@@ -739,7 +742,7 @@ where
               ([s!"salt:{salt}", s!"toolchain:{toolchain}", s!"toolchain-tag:{strongToolchain}",
                 s!"target-tag:{targetTag}", s!"module:{m}", s!"trusted:{trusted m}", "source", src,
                 s!"includes:{includesKeyStrong includes m src}",
-                s!"legacy-names:{Wiz.LegacyNames.digest}"] ++ headerFields)
+                s!"legacy-names:{Wiz.LegacyNames.digest}", "module-prefix-v1"] ++ headerFields)
             toolchain := strongToolchain, target := targetTag }
         -- The imports are mixed in SOURCE order, deliberately: an import list is ORDERED, not a
         -- set. Instances are resolved by priority and then by registration order, which is the

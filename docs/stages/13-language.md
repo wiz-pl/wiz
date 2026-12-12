@@ -1014,16 +1014,17 @@ end Foo
 
 The rule is one line — `CommandState.atModuleStart` sets `namespacePrefix` to
 `Module.nameOf` the module's path (`lib/Scry/CstStore.wiz` is `Scry.CstStore`), and a
-written `__root__.` resets it — but it renames every existing module declaration, so it is
-**guarded**: `CommandState.modulePrefix` is `false` by default, and a run turns it on
-together with `CommandState.legacy`, the stage-0 allowlist (`legacy-names.tsv`, one row
-per declaration that keeps its current absolute name until its migration batch deletes
-the row). With the two set, the default tree is unchanged; a declaration with no row gets
-its module's path. The allowlist lookup is per `(module, written name)` in
-`prefixDeclName`, so `__root__.x` still escapes.
+written `__root__.` resets it. The model is **total**: every elaboration of a named module
+uses it (the in-process frontend, `wiz check` and the cache), and only the `""` main file
+has no path to prefix. It renames every module declaration, so `CommandState.legacy` — the
+stage-0 allowlist (`legacy-names.tsv`, one row per declaration that keeps its current
+absolute name until its migration batch deletes the row) — is the state's default: the
+current tree is unchanged, and a declaration with no row gets its module's path. The
+allowlist lookup is per `(module, written name)` in `prefixDeclName`, so `__root__.x`
+still escapes.
 
-Tests: `namespace` runs `runFrontend` with `modulePrefix := true` (and with and without a
-`legacy` row): module `M`'s `def f` is `M.f`, and a row keeps it `f`.
+Tests: `namespace` checks that module `M`'s `def f` is `M.f`, that a `legacy` row keeps it
+`f`, and that `wiz check` runs the same qualified program as the frontend.
 
 ### 13t.1 `__root__`: the escape to the global scope
 

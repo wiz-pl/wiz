@@ -424,7 +424,6 @@ def initStateOf (tc : Toolchain) (lib : Std.HashMap Name String) (headers : Std.
       messages,
       globals := { regularity, predicativeProp, lazyProofs, inertReg, unboxStructs, proofSteps, traceProofSteps,
                    strictPrivacy := ← strictPrivacyOpt.get, pp := { useNotation := !(← ppAllOpt.get) } },
-      modulePrefix := true, legacy := Wiz.LegacyNames.legacy,
       trustedModule := own.contains, trustNative := tc.trustNative,
       nativeFuel := tc.nativeFuel.getD NativeRun.defaultFuel, smt := ← tc.smt.resolve,
       lintEnabled := lint.enabled, lintPath := lint.path,
@@ -893,11 +892,11 @@ def fmtCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
     let r? ← if a.wiz then
         -- the Wiz implementation, compiled from a state that has `import Fmt`
         let (fmtInit, _, _) ← initState tc "<fmt>" "import Fmt\n"
-        -- the formatter is compiled by name; the CLI's state prefixes module
-        -- declarations (`modulePrefix := true`), which would name it `Fmt.Fmt.driver`,
-        -- and `initState` only loads the loader: elaborate `import Fmt` to fill the
-        -- globals `prepareWiz` compiles
-        let fmtInit := runFrontend "import Fmt\n" { fmtInit with modulePrefix := false }
+        -- the formatter is compiled by name; `initState` only loads the loader, so
+        -- elaborate `import Fmt` to fill the globals `prepareWiz` compiles. The
+        -- frontend's ordinary model keeps `def Fmt.driver` as written (a name under
+        -- the module's own path is not prefixed twice)
+        let fmtInit := runFrontend "import Fmt\n" fmtInit
         match Fmt.prepareWiz fmtInit with
         | .error e => do
           IO.eprintln s!"wiz fmt --wiz: {e}"

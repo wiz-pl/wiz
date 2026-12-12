@@ -14,6 +14,7 @@ import Wiz.Elab.Witness
 import Wiz.Elab.Info
 import Wiz.Lint.Basic
 import Wiz.Elab.Registry
+import Wiz.LegacyNamesData
 
 /-!
 # Elaborating commands
@@ -301,15 +302,10 @@ structure CommandState (R : Type) where
   declDocs : Std.HashMap Name DeclDoc := {}
   /-- the module being elaborated (`""` for the main file) -/
   module : String := ""
-  /-- (13t) whether a module's declarations take its path as their default namespace
-  (`Module.nameOf`), so `lib/Scry/CstStore.wiz`'s `def f` is `Scry.CstStore.f`. This is
-  stage 3: off by default, because it renames every existing module declaration. A run
-  turns it on together with `legacy` (the stage-0 allowlist). -/
-  modulePrefix : Bool := false
   /-- (13t) the stage-0 allowlist: `legacy module writtenName` is true when the
-  declaration keeps its current absolute name (a `legacy-names.tsv` row), so turning
-  `modulePrefix` on changes no existing name. -/
-  legacy : Name → String → Bool := fun _ _ => false
+  declaration keeps its current absolute name (a `legacy-names.tsv` row), so the
+  module-path default changes no existing name. -/
+  legacy : Name → String → Bool := Wiz.LegacyNames.legacy
   /-- (13t) the `namespace`s opened in this file, innermost first, with where each was
   declared (for a missing `end` at the end of the file), and the `open`s and aliases the
   block started with (`open` is block-scoped: `end` restores them) -/
@@ -2362,8 +2358,10 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
 `open` does not reach the modules it imports). -/
 def CommandState.atModuleStart (s : CommandState R) : CommandState R :=
   -- (13t) stage 3: a module's default namespace is its path (`Module.nameOf`); the
-  -- stage-0 allowlist (`legacy`) keeps the old names until a batch deletes its rows
-  let p := if s.modulePrefix then s.module else ""
+  -- stage-0 allowlist (`legacy`) keeps the old names until a batch deletes its rows.
+  -- The model is total: every elaboration of a named module uses it, so the in-process
+  -- frontend, the CLI and the cache cannot disagree (the `""` main file has no path).
+  let p := s.module
   { s with globals := { s.globals with namespacePrefix := p, opens := [], aliases := [] },
            nsStack := [] }
 

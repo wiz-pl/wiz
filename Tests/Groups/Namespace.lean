@@ -151,17 +151,12 @@ def mathMod : String :=
   "namespace M\ndef double (n : Unit) : Unit := n\nend M\n"
 
 def openAcrossModules : String :=
-  "import Math\nopen M\ndef use : Unit := double ()\n#check use\n"
+  "import Math\nopen Math.M\ndef use : Unit := double ()\n#check use\n"
 
 /-- A legacy-kept name's subtree is kept too: `A` (a `bare` row) stands for the old
 world's `A.f`, which is how a generated or dotted child is written at every use. -/
 def legacyChildMod : String :=
   "def A : Unit := ()\ndef A.f : Unit := ()\n"
-
-/-- The CLI runs modules with `modulePrefix`, so a namespace declared inside module `Math`
-is `Math.M`; the frontend case above runs with `modulePrefix := false`, where it is `M`. -/
-def openAcrossModulesCli : String :=
-  "import Math\nopen Math.M\ndef use : Unit := double ()\n#check use\n"
 
 /-- `open` is not transitive: `Outer` opens `I`, but opening `Outer` does not open `I`. -/
 def innerMod : String := "namespace I\ndef x : Unit := ()\nend I\n"
@@ -171,9 +166,9 @@ def outerMod : String :=
 
 def openNotTransitive : String := "import Outer\nopen Outer\ndef z : Unit := x\n"
 
-/-- (13t) stage 3: a module's declarations take its path as the default namespace. It is
-guarded (`modulePrefix`) because it renames every existing declaration unless the stage-0
-allowlist (`legacy`) keeps them. -/
+/-- (13t) stage 3: a module's declarations take its path as the default namespace. The
+stage-0 allowlist (`legacy`) keeps the old absolute name of a declaration whose row has
+not been migrated yet. -/
 def prefixedMod : String := "def f : Unit := ()\n"
 
 /-- (13t) stage 3: a declaration already written under the module's own prefix. The
@@ -244,9 +239,9 @@ def namespaceGroup : Group where
         nsOk [("Math", mathMod)] openAcrossModules ["use : Unit"] },
     { name := "`open` is not transitive: an importer's `open` does not open what it opened", run := fun _ =>
         nsFails [("Inner", innerMod), ("Outer", outerMod)] openNotTransitive "unknown identifier 'x'" },
-    { name := "(13t) stage 3: a module's declarations take its path as the default prefix (guarded)", run := fun _ => do
+    { name := "(13t) stage 3: a module's declarations take their path as the default prefix", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "M" then some prefixedMod else none
-        let st : CommandState ZeroOneMany := { loader, modulePrefix := true }
+        let st : CommandState ZeroOneMany := { loader }
         let src := "import M\n#check M.f\n"
         let s := runFrontend (R := ZeroOneMany) src st
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
@@ -262,7 +257,7 @@ def namespaceGroup : Group where
           throw (IO.userError s!"checked {n} modules of {mods.length}") },
     { name := "(13t) a legacy-kept prefix keeps its children absolute", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "M" then some legacyChildMod else none
-        let st : CommandState ZeroOneMany := { loader, modulePrefix := true, legacy := fun m n => m == "M" && n == "A" }
+        let st : CommandState ZeroOneMany := { loader, legacy := fun m n => m == "M" && n == "A" }
         let src := "import M\n#check A.f\n"
         let s := runFrontend (R := ZeroOneMany) src st
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
@@ -271,7 +266,7 @@ def namespaceGroup : Group where
           s!"A.f must stay absolute; info: {(s.messages.filter (·.severity == .info)).toList.map (·.text)}" },
     { name := "(13t) a module opens itself: an unqualified recursive reference in its own body", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "M" then some recursiveMod else none
-        let st : CommandState ZeroOneMany := { loader, modulePrefix := true }
+        let st : CommandState ZeroOneMany := { loader }
         let src := "import M\n#check M.f\n"
         let s := runFrontend (R := ZeroOneMany) src st
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
@@ -280,7 +275,7 @@ def namespaceGroup : Group where
           s!"the import must expose M.f; info: {(s.messages.filter (·.severity == .info)).toList.map (·.text)}" },
     { name := "(13t) stage 3: a written name already under the module's prefix is not doubled", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "P" then some alreadyPrefixedMod else none
-        let st : CommandState ZeroOneMany := { loader, modulePrefix := true }
+        let st : CommandState ZeroOneMany := { loader }
         let src := "import P\n#check P.f\n"
         let s := runFrontend (R := ZeroOneMany) src st
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
@@ -294,7 +289,7 @@ def namespaceGroup : Group where
           s!"the doubled name must not exist; errors: {badErrs}" },
     { name := "(13t) stage 3: an allowlist row keeps the old absolute name", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "M" then some prefixedMod else none
-        let st : CommandState ZeroOneMany := { loader, modulePrefix := true, legacy := fun m n => m == "M" && n == "f" }
+        let st : CommandState ZeroOneMany := { loader, legacy := fun m n => m == "M" && n == "f" }
         let src := "import M\n#check f\n"
         let s := runFrontend (R := ZeroOneMany) src st
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
@@ -307,7 +302,7 @@ def namespaceGroup : Group where
     { name := "a local binder shadows a name the `open` provides", run := fun _ =>
         nsOk [] localShadows ["g : Type"] },
     { name := "wiz check: an `open` across two modules", run := fun _ =>
-        Tests.Reject.cliCheck openAcrossModulesCli [("Math", mathMod)] false },
+        Tests.Reject.cliCheck openAcrossModules [("Math", mathMod)] false },
     { name := "wiz check: an ambiguous name is a command-line error", run := fun _ =>
         Tests.Reject.cliCheck twoOpens [] true },
     { name := "an `open` is block-scoped: it ends at its namespace's `end`", run := fun _ =>
@@ -333,13 +328,13 @@ def namespaceGroup : Group where
     { name := "(13v) `namespace __root__.P` is the root-level P; a namespace nested in a root block is root-level", run := fun _ =>
         nsOk [] rootDotted ["Shared.g : Unit", "Inner.h : Unit", "use : Unit"] },
     { name := "(13t) the legacy allowlist is a sorted membership test (the stage-3 input)", run := fun _ => do
-        -- the 11.6k-row table turns on with `modulePrefix`; it must answer exactly, or a
+        -- the table is the model's stage-0 input; it must answer exactly, or a
         -- declaration silently changes its absolute name (and `Args.Flag`-style names that
         -- are already under the module prefix need no row at all)
-        check (legacyAllowed "BitBlast" "Bits.addStmt") "a baselined declaration is in the allowlist"
-        check (!legacyAllowed "BitBlast" "Bits.nope") "an unknown name in a known module is not"
-        check (!legacyAllowed "Nope" "Bits.addStmt") "a known name in an unknown module is not"
-        check (!legacyAllowed "Args" "Args.Flag") "a name-preserving declaration has no row" },
+        check (Wiz.LegacyNames.legacy "BitBlast" "Bits.addStmt") "a baselined declaration is in the allowlist"
+        check (!Wiz.LegacyNames.legacy "BitBlast" "Bits.nope") "an unknown name in a known module is not"
+        check (!Wiz.LegacyNames.legacy "Nope" "Bits.addStmt") "a known name in an unknown module is not"
+        check (!Wiz.LegacyNames.legacy "Args" "Args.Flag") "a name-preserving declaration has no row" },
     { name := "(13v) `def __root__.x` declares the true global x, reachable as x and as __root__.x", run := fun _ =>
         nsOk [] rootDecl ["x : Unit", "x : Unit"] },
     { name := "(13v) `__root__` not as the first segment of a name is an error", run := fun _ =>

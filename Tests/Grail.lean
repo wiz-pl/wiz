@@ -81,7 +81,7 @@ def flipByte (f : System.FilePath) (i : Nat := 0) : IO Nat := do
 /-- A small library: `Data.Two` (in a subdirectory) imports `Prelude`; `Use` imports it. -/
 def libFiles : List (String × String) :=
   [("Data/Two.wiz", "import Prelude\ndef two : Nat := 2\n"),
-   ("Use.wiz", "import Data.Two\ndef four : Nat := two + two\n"),
+   ("Use.wiz", "import Data.Two\nopen Data.Two\ndef four : Nat := two + two\n"),
    ("Other.wiz", "import Prelude\ndef one : Nat := 1\n")]
 
 /-- The binary id of the grail the tests run: this test driver (its jobs run as

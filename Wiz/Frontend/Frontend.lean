@@ -1,7 +1,6 @@
 import Wiz.Elab.Command
 import Wiz.Module
 import Wiz.LegacyNames
-import Wiz.LegacyNamesData
 import Wiz.Rig.Instances
 import Wiz.Parser.DocComment
 import Wiz.Lint
@@ -14,23 +13,6 @@ so a `syntax` command affects everything after it.
 -/
 
 namespace Wiz
-
-/-- The stage-0 allowlist as the membership test `CommandState.legacy` takes: `keys` is
-`module\twrittenName`, generated in sorted order, so a binary search is exact and
-O(log n) over the 11.6k rows. A *prefix* of a dotted name counts too — the caller
-(`prefixDeclName`'s `legacyUnder`) tests prefixes — so this only answers the exact key. -/
-partial def legacyAllowedFrom (key : String) (lo hi : Nat) : Bool :=
-  if lo >= hi then false
-  else
-    let mid := (lo + hi) / 2
-    match Wiz.LegacyNames.keys[mid]? with
-    | none => false
-    | some k => if k == key then true else if k < key then legacyAllowedFrom key (mid + 1) hi else legacyAllowedFrom key lo mid
-
-def legacyAllowed (module written : String) : Bool :=
-  -- (`Name` is `abbrev Name := String`: the caller's `CommandState.legacy` is
-  -- `Name → String → Bool`, so this is the same function type)
-  legacyAllowedFrom (module ++ "\t" ++ written) 0 Wiz.LegacyNames.keys.size
 
 variable {R : Type} [QRig R] [DecidableEq R] [ToString R] [QuantitySyntax R]
 
@@ -132,6 +114,9 @@ where
         let k₀ := mixHash k₀ (Module.includesKey (base.includes.getD (fun _ rel => .error s!"include_str: no file {rel}")) m src)
         -- (the namespace allowlist is an input of a module's names; see Wiz/LegacyNames.lean)
         let k₀ := mixHash k₀ Wiz.LegacyNames.digestFast
+        -- (the naming model itself is an input: stage 3 on is a different world from a
+        -- cache entry elaborated before it; the constant is the model's name)
+        let k₀ := mixHash k₀ (hash "module-prefix-v1")
         let k₀ := (Module.headersOf src).foldl (fun k h => mixHash k (hash ((base.cHeaders h).getD ""))) k₀
         let (k, memo) ← (Module.importsOf src).foldlM (fun (k, memo) n => do
           let (kn, memo) ← go (m :: stack) n memo
@@ -270,6 +255,9 @@ the frontend — `Wiz.Format` and `Wiz.LSP` each held a 29–33 MB specialisatio
 cost is instance arguments in the frontend loop; the measurement is in
 `docs/building.md`, "The Lean build". -/
 @[nospecialize] partial def runFrontend (input : String) (s : CommandState R := {}) : CommandState R :=
+  -- (13t stage 3) the naming model lives in the state: `atModuleStart` prefixes a named
+  -- module's declarations with its path, and `legacy` (default: the stage-0 allowlist)
+  -- keeps a row's old absolute name. Every path uses the same model.
   let out := (go input s input.toList.toArray 0 s).checkUnclosedNamespaces
   -- (test) one summary line for a target that ran `test.runner` cases (the cache path
   -- appends it in `Cache.elaborateWith`, which does not go through here)

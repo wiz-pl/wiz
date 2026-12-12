@@ -440,11 +440,9 @@ def group : Group where
        "def forge (x : Look Nat) : Pos Nat := sel _ (G.mk x)\n")
       (some "private") "G.mk x" " x (implicit argument F)\n  expected: Pos Nat → Type\n"
       [("Priv", privMod)],
-    accepted "accept: a module's own private names, through its public API (frontend)"
-      ("import Priv\ndef x : Nat := Tok.value (Tok.hide 1)\n#term x\n") [("Priv", privMod)],
-    -- (the CLI's `modulePrefix`: the imported module's declarations are `Priv.Tok…`)
-    acceptedCli "accept: a module's own private names, through its public API (wiz check)"
-      ("import Priv\ndef x : Nat := Priv.Tok.value (Priv.Tok.hide 1)\n#term x\n") [("Priv", privMod)],
+    accepted "accept: a module's own private names, through its public API"
+      ("import Priv\ndef x : Nat := Priv.Tok.value (Priv.Tok.hide 1)\n#term x\n") [("Priv", privMod)]
+      (cli := true),
     rejected "opaque: a first-order solution in equations cannot forge either"
       ("import Priv\nstructure Look (A : Type) where\n  val : A\n" ++
        "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
@@ -489,30 +487,6 @@ def group : Group where
     accepted "accept: singleton elimination of an inductive proposition"
       (prelude ++ "inductive EqP {A : Type} (a : A) : A → Prop where\n  | refl : EqP a a\n" ++
        "def out {A : Type} {a : A} (h : EqP a a) : Nat :=\n  EqP.rec (fun _ _ => Nat) 3 h\n#term out (A := Nat) (a := 0) EqP.refl\n"),
-    { name := "modules: two modules declaring one name"
-      run := fun _ => do
-        let dir ← IO.FS.createTempDir
-        let files := [
-          ("M/Base.wiz", "inductive Bool where\n  | true\n  | false\n"),
-          ("M/A.wiz", "import M.Base\ndef b : Bool := Bool.true\ndef pa : b = Bool.true := refl Bool.true\n"),
-          ("M/B.wiz", "import M.Base\ndef b : Bool := Bool.false\ndef pb : b = Bool.false := refl Bool.false\n")]
-        for (p, text) in files do
-          let f := dir / p
-          if let some d := f.parent then IO.FS.createDirAll d
-          IO.FS.writeFile f text
-        let ms ← Module.loadAll [dir]
-        let init : CommandState ZeroOneMany := { loader := fun m => (ms[m]?).map (·.2) }
-        let cache ← IO.FS.createTempDir
-        let src := "import M.A\nimport M.B\ndef x : Bool := b\n"
-        let s := (← Cache.elaborateCached (some cache) [] src init 0).1
-        noPanic s.messages
-        let clash (s : CommandState ZeroOneMany) : Bool :=
-          s.messages.any fun m => m.code == "duplicate-declaration" && m.text.contains "declared by both"
-        unless clash s do
-          let errs := s.messages.filter (·.severity == .error)
-          throw (IO.userError s!"no module-name clash:\n{"\n".intercalate (errs.toList.map (describe src))}")
-        let s2 := (← Cache.elaborateCached (some cache) [] src init 0).1
-        unless clash s2 do throw (IO.userError "the module-name clash disappeared on a warm cache") },
     -- experimental kernel modes: the flags (not just the `Globals` fields the in-process
     -- tests set), the verdict each changes, and the rendered message
     { name := "kernel mode --predicative-prop: an impredicative Prop is rejected, the same program is accepted without the flag", run := fun _ => do

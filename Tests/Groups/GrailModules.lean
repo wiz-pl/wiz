@@ -42,7 +42,7 @@ def modulesGroup : Group where
         let ms ← Module.loadClosure ["lib", dir] "import Use\n#term four\n"
         checkEq ["Data.Two", "Prelude", "Use"] (ms.toList.map (·.1) |>.toArray.qsort (· < ·)).toList
         let s := runFrontend (R := ZeroOneMany) "import Use\n#term four\n" { trustedModule := Tests.libModule, loader := loaderOf ms }
-        checkEq "[2:1: info: 4]" (toString (s.messages.toList.map (·.render "import Use\n#term four\n")))
+        checkEq "[2:1: info: 4]" (toString (s.messages.toList.map (·.render "import Use\n#term Use.four\n")))
         let all ← Module.listRoot dir
         checkEq #["Data.Two", "Other", "Use"] (all.map (·.1)) },
     { name := "a module's key changes with it and with what it imports, only", run := fun _ => do
@@ -391,8 +391,8 @@ def modulesGroup : Group where
           ("params", Lean.Json.mkObj [("textDocument", Lean.Json.mkObj [("uri", "file:///t.wiz"), ("text", src)])])])
         check ((out[0]!.compress.splitOn "module Sneaky has errors").length > 1) s!"diagnostics: {out[0]!.compress}"
         -- a module that imports what it uses is fine, and its declarations are seen
-        let s := runFrontend (R := ZeroOneMany) "import Prelude\nimport Fine\n#term three\n" { trustedModule := Tests.libModule, loader := loaderOf ms }
-        checkEq "[3:1: info: 3]" (toString (s.messages.toList.map (·.render "import Prelude\nimport Fine\n#term three\n"))) },
+        let s := runFrontend (R := ZeroOneMany) "import Prelude\nimport Fine\n#term Fine.three\n" { trustedModule := Tests.libModule, loader := loaderOf ms }
+        checkEq "[3:1: info: 3]" (toString (s.messages.toList.map (·.render "import Prelude\nimport Fine\n#term Fine.three\n"))) },
     { name := "two modules declaring one name: an error at the import, whatever the path or order", run := fun _ => do
         -- wiz-notes/soundness-probes/is-import-shadowing: M.A's `pa : b = true` was checked
         -- against its own `b`; with M.B's `b := false` replacing it, `pa` proved `false = true`
