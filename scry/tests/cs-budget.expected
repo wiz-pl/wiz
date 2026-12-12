@@ -1,0 +1,13 @@
+cs budget: a bad --max-nodes is usage (exit 2): ok
+cs budget: the usage names the 900 s default: ok
+cs budget: the usage names the 2000000-node default: ok
+cs budget: a bad --timeout is usage (exit 2): ok
+cs budget: the refusal names --timeout: ok
+clean.cs: exit 0, functions 2, coverage 0
+cs budget: the baseline run analyses the file (exit 0): ok
+cs budget: no budget row without a flag: ok
+--max-nodes 1: exit 3, functions 0, rows 2
+cs budget: a file over --max-nodes is a coverage row, not a crash (exit 3): ok
+cs budget: the row names the limit: ok
+cs budget: the refused file is not lowered: ok
+cs budget: a generous --max-nodes with --timeout 0 analyses the file: ok

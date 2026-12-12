@@ -19,6 +19,7 @@ def libraryGroup : Group where
   cases := [
     { name := "sha256: the empty message, \"abc\", the 448-bit message, 64 bytes (FIPS 180-4)", run := fun _ =>
         let src := r#"import Sha
+import Deriving
 def toBytes : List Char → List U8
   | .nil => .nil
   | .cons c cs => .cons (U8.ofNat (Char.code c)) (toBytes cs)
@@ -39,6 +40,7 @@ def b (s : String) : List U8 := toBytes (String.chars s)
           "32"] },
     { name := "encoding: hex and base64 both ways; every invalid input is an error", run := fun _ =>
         let src := r#"import Encoding
+import Deriving
 def showDec (r : Except String (List U8)) : String := match r with
   | .ok bs => Encoding.hexEncode bs
   | .error e => e
@@ -87,7 +89,28 @@ def showDec (r : Except String (List U8)) : String := match r with
           "\"base64: data after padding\"",
           "\"base64: misplaced padding\"",
           "\"base64: invalid character\"",
-          "\"base64: misplaced padding\""] }
+          "\"base64: misplaced padding\""] },
+    { name := "wf: strong recursion (course-of-values) on Nat, no fuel (Wf)", run := fun _ =>
+        let src := r#"import Wf
+import Deriving
+def sumTo (n : Nat) : Nat :=
+  Nat.strongRec (C := fun _ => Nat)
+    (fun (n : Nat) (rec : (m : Nat) → Nat.Lt m n → Nat) =>
+      match h : Nat.lt 0 n with
+      | .true => Nat.add n (rec (Nat.pred n) (Nat.lt_pred n h))
+      | .false => 0)
+    n
+#eval sumTo 6
+#eval sumTo 0
+"#
+        okLibs src ["21", "0"] },
+    { name := "wf: division by strong recursion on the measure, no fuel (Wf)", run := fun _ =>
+        let src := r#"import Wf
+import Deriving
+#eval Nat.divWf 7 2
+#eval Nat.divWf 10 3
+"#
+        okLibs src ["3", "3"] }
   ]
 
 builtin_initialize registerGroup libraryGroup

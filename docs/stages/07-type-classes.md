@@ -27,12 +27,13 @@ The prelude now elaborates substantially faster.
 ## 7b: classes, instances, tabled resolution
 
 ```wiz
-class Inhabited (A : Type) where
+import Deriving
+class HasDefault (A : Type) where
   default : A
-instance : Inhabited Nat := Inhabited.mk 0
-instance {A : Type} [Inhabited A] : Inhabited (List A) where
-  default := List.cons Inhabited.default List.nil
-#eval (Inhabited.default : List Nat)       -- .cons 0 .nil
+instance : HasDefault Nat := HasDefault.mk 0
+instance {A : Type} [HasDefault A] : HasDefault (List A) where
+  default := List.cons HasDefault.default List.nil
+#eval (HasDefault.default : List Nat)       -- [0]
 ```
 
 * `class` is `structure` plus a record of the class (its fields, and which

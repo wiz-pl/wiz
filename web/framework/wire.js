@@ -24,6 +24,8 @@
 // per-connection state and never partially applies a message.
 "use strict";
 
+import { PATCH_OPS as PATCH_TABLE_OPS } from "./runtime.js";
+
 export const WIRE_VERSION = "wiz.loom.wire/1";
 export const WIRE_PROTOCOL = "wiz.loom.protocol/1";
 
@@ -103,11 +105,11 @@ export const CHANNELS = Object.freeze({
   }),
 });
 
-// The patch ops the host pre-validator/applier knows (row 10; the applier is
-// `web/framework/runtime.js`, and P0 does not move the patch stream onto the wire).
-export const PATCH_OPS = Object.freeze(new Set([
-  "replace", "text", "setAttr", "removeAttr", "insert", "remove", "move",
-]));
+// The patch ops the host pre-validator/applier knows (row 10). The list is the applier's
+// table, not a copy: `runtime.js`'s `OPS` owns the ops and what each one does, and
+// `Tests/Groups/Wire.lean` checks that every `Loom.Patch` constructor's `op` is in it.
+// P0 does not move the patch stream onto the wire.
+export const PATCH_OPS = Object.freeze(new Set(PATCH_TABLE_OPS));
 
 const REQUIRED_ID = Object.freeze({
   "editor.calls": Object.freeze(new Set(["call", "result", "cancel"])),

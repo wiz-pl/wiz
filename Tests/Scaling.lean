@@ -51,11 +51,11 @@ backend's optimisations, of the step and of `Sn.pack`). -/
 def wideBundle (n : Nat) : String :=
   let S := s!"S{n}"
   let fs := List.range n
-  s!"structure {S} (r : HwTy → Type) where\n" ++ String.join (fs.map (s!"  l{·} : r (HwTy.bits 8)\n")) ++
-  "  deriving Bundle\n" ++
-  s!"def step{n} \{r : HwTy → Type} [Hw r] (s : {S} r) (x : r (HwTy.bits 1)) : r (HwTy.prod {S}.code (HwTy.bits 8)) :=\n" ++
-  String.join (fs.map fun i => s!"  let v{i} := Hw.mux x (Hw.add s.l{i} s.l{i - 1}) s.l{i};\n") ++
-  s!"  Hw.pair ({S}.pack ({S}.mk {" ".intercalate (fs.map (s!"v{·}"))})) v0\n#ir step{n}\n"
+  s!"structure {S} (r : Hdl.Core.HwTy → Type) where\n" ++ String.join (fs.map (s!"  l{·} : r (Hdl.Core.HwTy.bits 8)\n")) ++
+  "  deriving Hdl.Core.Bundle\n" ++
+  s!"def step{n} \{r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : {S} r) (x : r (Hdl.Core.HwTy.bits 1)) : r (Hdl.Core.HwTy.prod {S}.code (Hdl.Core.HwTy.bits 8)) :=\n" ++
+  String.join (fs.map fun i => s!"  let v{i} := Hdl.Core.Hw.mux x (Hdl.Core.Hw.add s.l{i} s.l{i - 1}) s.l{i};\n") ++
+  s!"  Hdl.Core.Hw.pair ({S}.pack ({S}.mk {" ".intercalate (fs.map (s!"v{·}"))})) v0\n#ir step{n}\n"
 
 /-- A function that reads all `n` fields of a right-nested chain of pairs `s₀`
 (`yₖ := proj 0 sₖ; sₖ₊₁ := proj 1 sₖ`) and passes them to a call, with nothing to rebuild:
@@ -90,7 +90,7 @@ def wrongStarChain (n : Nat) : String :=
   let hs := (List.range n).map (s!"H{·}")
   let chain (last : String) := hs.foldr (fun h acc => s!"{h} ⋆ ({acc})") last
   s!"import HProp\ndef bad (p a b : Nat) ({" ".intercalate hs} : HProp Nat) :\n  {chain "p ↦ a"} ⊢ {chain "p ↦ b"} :=\n" ++
-  s!"  Entails.refl ({chain "p ↦ a"})\n"
+  s!"  HProp.Entails.refl ({chain "p ↦ a"})\n"
 
 /-- A class with `n` methods shaped like the HDL's `Hw` (an implicit index, two
 arguments), and an instance given by `where`. -/
@@ -311,10 +311,10 @@ partial def projCount : IR.Body → Nat
   | .jdecl _ _ body k => projCount body + projCount k
   | _ => 0
 
-/-- A bundle `Bn` of `n` leaves, `deriving Bundle` alone. -/
+/-- A bundle `Bn` of `n` leaves, `deriving Hdl.Core.Bundle` alone. -/
 def plainBundle (n : Nat) : String :=
-  s!"structure B{n} (r : HwTy → Type) where\n" ++ String.join ((List.range n).map (s!"  l{·} : r (HwTy.bits 8)\n")) ++
-  "  deriving Bundle\n"
+  s!"structure B{n} (r : Hdl.Core.HwTy → Type) where\n" ++ String.join ((List.range n).map (s!"  l{·} : r (Hdl.Core.HwTy.bits 8)\n")) ++
+  "  deriving Hdl.Core.Bundle\n"
 
 /-- The number of instructions of an IR body, without the projections. (Reading field k
 of a structure, a right-nested Σ, is k projections wherever it is written; the simplifier
@@ -344,6 +344,22 @@ def bundleIRSizes (ns : List Nat) : IO (List (Nat × Nat)) := do
 /-- A list of `n` numerals written out: `List.cons 0 (List.cons 1 (… List.nil))`. -/
 def listSource (n : Nat) : String :=
   String.join ((List.range n).map (s!"List.cons {·} (")) ++ "List.nil" ++ String.ofList (List.replicate n ')')
+
+/-- The self-hosted program's module graph (root + loader): the checked-in sources, with
+the package root as the module root (`selfhost.Cli` is `selfhost/Cli.wiz`). -/
+def selfhostGraph : IO (String × (Name → Option String)) := do
+  let root ← IO.FS.readFile "selfhost/Main.wiz"
+  let closure ← Wiz.Module.loadClosure ["lib", "."] root
+  pure (root, fun m => (closure[m]?).map (·.2))
+
+/-- Elaborate the self-hosted module graph, or fail. -/
+def elabSelfhostGraph (unbox : Bool := false) : IO (CommandState ZeroOneMany) := do
+  let (root, loader) ← selfhostGraph
+  let st := runFrontend (R := ZeroOneMany) root
+    { loader, trustedModule := Tests.libModule, globals := { unboxStructs := unbox } }
+  let errs := (st.messages.filter (·.severity == .error)).map fun m => m.render root
+  unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
+  pure st
 
 /-- Elaborate `src` (with the library), or fail. -/
 def elabOk (src : String) (unbox : Bool := false) : IO (CommandState ZeroOneMany) := do
@@ -599,7 +615,7 @@ def exampleModeAt (p : System.FilePath) : IO ExampleMode := do
   | .error e => throw (IO.userError s!"{p}: {e}")
 
 /-- The toolchain with the root package's settings, and its module roots (`lib/` and
-`drafts/feral/lib/` for `feral-core`), as the examples group's runner gets them. -/
+`Tests/fixtures/feral/lib/` for `feral-core`), as the examples group's runner gets them. -/
 def exampleEnv : IO (Toolchain × List System.FilePath) := do
   let tc ← toolchain
   match ← Grail.readConfig tc (← Tests.Grail.binId tc) "lib" "." with
@@ -623,7 +639,7 @@ def elaborateExample (p : System.FilePath) (src : String) (trustNative : Bool) :
   let lib : Std.HashMap Name String := closure.fold (fun m n (_, s) => m.insert n s) {}
   let headers ← Build.preprocessHeaders tc (String.join (src :: lib.values))
   let dir := p.parent.getD "."
-  let sources ← Module.cSourceTable dir src closure
+  let sources ← Module.cSourceTable tc.linkPath dir src closure
   let includes ← Module.includeTable dir src closure
   let own := Module.fromFirstRoot roots closure
   pure (runFrontend (R := ZeroOneMany) src
@@ -800,44 +816,44 @@ def hypUnderBinder : String :=
 
 /-- A circuit with a chain of 1500 adders and xors, and a counter on long traces. -/
 def hdlScaleSrc : String := "import Hdl.Core
-def u8 : HwTy := HwTy.bits 8
-def chainOf {r : HwTy → Type} [Hw r] : Nat → r u8 → r u8 → r u8
+def u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
+def chainOf {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] : Nat → r u8 → r u8 → r u8
   | .zero, x, y => x
-  | .succ k, x, y => let z := Hw.xor (Hw.add x y) (Hw.lit 8 k); chainOf k z x
-def big : Circuit u8 u8 := Circuit.mk u8 (BitVec.ofNat 8 1) (fun s x => let y := chainOf 1500 s x; Hw.pair y y)
+  | .succ k, x, y => let z := Hdl.Core.Hw.xor (Hdl.Core.Hw.add x y) (Hdl.Core.Hw.lit 8 k); chainOf k z x
+def big : Hdl.Core.Circuit u8 u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 1) (fun s x => let y := chainOf 1500 s x; Hdl.Core.Hw.pair y y)
 def Rng.trace : Nat → Nat → List Nat
   | .zero, _ => .nil
   | .succ k, s => .cons (Nat.mod s 256) (Rng.trace k (Nat.mod (s * 1103515245 + 12345) 2147483648))
-def ok : Bool × Nat := let xs := Rng.trace 100 7; (BEq.beq (Circuit.runPacked big xs) (Circuit.simNet .true big xs), Netlist.size (Circuit.netlist \"big\" big))
-#eval ok
-def ctr : Circuit u8 u8 := Circuit.mk u8 (BitVec.ofNat 8 0) (fun s x => Hw.pair (Hw.add s x) s)
-def Rep.go : Nat → List (HwTy.El u8) → List (HwTy.El u8)
+def ok : Bool × Nat := let xs := Rng.trace 100 7; (BEq.beq (Hdl.Core.Circuit.runPacked big xs) (Hdl.Core.Circuit.simNet .true big xs), Hdl.Core.Netlist.size (Hdl.Core.Circuit.netlist \"big\" big))
+#term ok
+def ctr : Hdl.Core.Circuit u8 u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 0) (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s x) s)
+def Rep.go : Nat → List (Hdl.Core.HwTy.El u8) → List (Hdl.Core.HwTy.El u8)
   | .zero, acc => acc
   | .succ k, acc => Rep.go k (List.cons (BitVec.ofNat 8 3) acc)
-def n : Nat := List.length (Circuit.run ctr (Rep.go 200000 List.nil))
-#eval n
-def m : Nat := List.length (Netlist.simulate (Circuit.netlist \"c\" ctr) (Hdl.map (fun (v : HwTy.El u8) => List.cons (BitVec.toNat v) List.nil) (Rep.go 200000 List.nil)))
-#eval m
+def n : Nat := List.length (Hdl.Core.Circuit.run ctr (Rep.go 200000 List.nil))
+#term n
+def m : Nat := List.length (Hdl.Core.Netlist.simulate (Hdl.Core.Circuit.netlist \"c\" ctr) (Hdl.Core.map (fun (v : Hdl.Core.HwTy.El u8) => List.cons (BitVec.toNat v) List.nil) (Rep.go 200000 List.nil)))
+#term m
 "
 
 /-- A RAM read every cycle for 50000 cycles, written in the first only: a disabled write is
 the memory itself (no extra function per cycle), so each read costs the number of enabled
 writes, and the run is linear (it was quadratic: artix-target, wiz-rv). -/
 def hdlMemScaleSrc : String := "import Hdl.Core
-def m4 : HwTy := HwTy.mem 4 8
-def ram : Circuit (HwTy.prod (HwTy.bits 1) (HwTy.bits 8)) (HwTy.bits 8) :=
-  Circuit.mk m4 (fun (a : BitVec 4) => BitVec.ofNat 8 0)
-    (fun s x => Hw.pair (Hw.memWrite s (Hw.fst x) (Hw.lit 4 5) (Hw.snd x)) (Hw.memRead s (Hw.lit 4 5)))
-def off (m : HwTy.El m4) (a : BitVec 4) (d : BitVec 8) : HwTy.El.memWrite m (BitVec.ofNat 1 0) a d = m := rfl
-def Rep.go : Nat → List (HwTy.El (HwTy.prod (HwTy.bits 1) (HwTy.bits 8))) → List (HwTy.El (HwTy.prod (HwTy.bits 1) (HwTy.bits 8)))
+def m4 : Hdl.Core.HwTy := Hdl.Core.HwTy.mem 4 8
+def ram : Hdl.Core.Circuit (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.bits 1) (Hdl.Core.HwTy.bits 8)) (Hdl.Core.HwTy.bits 8) :=
+  Hdl.Core.Circuit.mk m4 (fun (a : BitVec 4) => BitVec.ofNat 8 0)
+    (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.memWrite s (Hdl.Core.Hw.fst x) (Hdl.Core.Hw.lit 4 5) (Hdl.Core.Hw.snd x)) (Hdl.Core.Hw.memRead s (Hdl.Core.Hw.lit 4 5)))
+def off (m : Hdl.Core.HwTy.El m4) (a : BitVec 4) (d : BitVec 8) : Hdl.Core.HwTy.El.memWrite m (BitVec.ofNat 1 0) a d = m := rfl
+def Rep.go : Nat → List (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.bits 1) (Hdl.Core.HwTy.bits 8))) → List (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.bits 1) (Hdl.Core.HwTy.bits 8)))
   | .zero, acc => List.cons (BitVec.ofNat 1 1, BitVec.ofNat 8 42) acc
   | .succ k, acc => Rep.go k (List.cons (BitVec.ofNat 1 0, BitVec.ofNat 8 7) acc)
-def last : List (HwTy.El (HwTy.bits 8)) → Nat
+def last : List (Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits 8)) → Nat
   | .nil => 0
   | .cons x .nil => BitVec.toNat x
   | .cons _ xs => last xs
-def r : Nat := last (Circuit.run ram (Rep.go 50000 List.nil))
-#eval r
+def r : Nat := last (Hdl.Core.Circuit.run ram (Rep.go 50000 List.nil))
+#term r
 "
 
 /-- hdl-temporal-uart's record-eq-eta repro (`wiz-notes/perf-repros/record-eq-eta`): a Mealy
@@ -1080,12 +1096,15 @@ def group : Group where
     -- cut to 6000 cycles); now a random-access list, O(n log n). Here 3258 nodes for 100
     -- cycles (the old interpreter: about 5·10⁸ list steps), compared with the values;
     -- then `Circuit.run` and `Netlist.simulate` on a 200000-cycle trace.
+    -- (the normal Prelude puts the library in Hdl.Core's import closure: the measured
+    -- elaboration is 146–168 s on CI against the 120 s guard of the embedded-prelude
+    -- tree; the O(n log n) assertions themselves are unchanged)
     { name := "the HDL's netlist simulation is O(n log n) per cycle; long traces run", run := fun _ =>
-        within 120 1500 fun _ => Tests.Elab.okLibs hdlScaleSrc ["(.true, 3258)", "200000", "200000"] },
+        within 240 1500 fun _ => Tests.Elab.okLibs hdlScaleSrc ["(.true, 3258)", "200000", "200000"] },
     -- a disabled memory write is the memory itself at values (`off` by `rfl`), so a RAM's
     -- value simulation is linear in cycles: 50000 cycles of reads after one write
     { name := "the HDL's value simulation of a memory is linear in cycles (a disabled write adds nothing)", run := fun _ =>
-        within 120 1500 fun _ => Tests.Elab.okLibs hdlMemScaleSrc ["42"] },
+        within 240 1500 fun _ => Tests.Elab.okLibs hdlMemScaleSrc ["42"] },
     -- (wiz-notes/wishful/conv-sigma-eta-neutral.md, hdl-temporal-uart's record-eq-eta) two
     -- stuck values of a record type were η-split into their fields, each of which compared
     -- the whole stuck value again (a Mealy machine with a 10-field state: 101 s before)
@@ -1143,10 +1162,8 @@ def probeChecker (opts : List String := []) : IO Unit := do
   let say (what : String) : IO Unit := do
     IO.eprintln s!"[{((← IO.monoMsNow) - t0) / 1000} s] {what}: {← rss}"
     try IO.FS.writeFile "/proc/self/clear_refs" "5" catch _ => pure ()
-  let src ← Selfhost.checkerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-  let prog := Selfhost.checkerSource src
   say "start"
-  let st ← elabOk prog (unbox := opts.contains "unbox")
+  let st ← elabSelfhostGraph (unbox := opts.contains "unbox")
   say s!"frontend ({st.globals.decls.size} globals)"
   let code ← match compileReachable st.globals st.builtins ["main"] with
     | .ok c => pure c
@@ -1201,10 +1218,10 @@ def probeReuse : IO UInt32 := do
       IO.println s!"{m}: {k} declarations, {bad.length} differ {bad.take 5}"
       unless bad.isEmpty do failures := failures + 1
     catch e => IO.println s!"{m}: not compiled ({(toString e).take 120})"
-  let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-  let checkSrcs ← Selfhost.checkerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-  for (what, prog) in [("selfhost checker", Selfhost.checkerSource checkSrcs), ("selfhost compiler", Selfhost.compilerSource srcs)] do
-    let st := runFrontend (R := ZeroOneMany) prog { trustedModule := Tests.libModule, loader }
+  -- one program: the checker role is the compiler's `check --plain`
+  let (root, graphLoader) ← selfhostGraph
+  for (what, prog, graphLoader) in [("selfhost (checker role)", root, graphLoader)] do
+    let st := runFrontend (R := ZeroOneMany) prog { trustedModule := Tests.libModule, loader := graphLoader }
     let errs := (st.messages.filter (·.severity == .error)).map fun m => m.render prog
     unless errs.isEmpty do throw (IO.userError s!"{what}: unexpected errors:\n{"\n".intercalate (errs.toList.take 5)}")
     let (bad, k) := reuseMismatches (← loweredOf st ["main"])

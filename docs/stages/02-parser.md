@@ -32,6 +32,16 @@ Hints:
 * 2.5: the trailing loop is easiest as a separate recursive function in the `mutual`
   block that takes the current left-hand side and its precedence.
 
+* **2.11 Left recursion** (implemented 2026-11-28). A leading rule whose first item is
+  the category in a *wrapped* form (`syntax c? "+" num : c`) used to re-enter
+  `categoryParser` at the same memo key and overflow the stack. The memo table doubles as
+  a seed table (`PState.seeds`, `seedsUsed`): a re-entered key returns the best parse so
+  far (failure on the first pass), and after a pass that used a seed the body is re-run
+  with the packrat memo cleared until the result stops consuming more input (Warth's
+  seed-growing). An ordinary category never uses a seed and parses once. A rule whose
+  first item is the category *itself* is still the cheaper trailing form; the selfhost
+  mirrors this in `selfhost/Parse.wiz` (`growCat`, `finishGrow`).
+
 ## Optional extensions to stage 2
 
 * **2.7** Replace the token list with a trie.

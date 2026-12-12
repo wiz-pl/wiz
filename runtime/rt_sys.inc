@@ -897,47 +897,8 @@ WIZ_API void wiz_sys_sleep_ns(uint64_t ns) {
   while (nanosleep(&t, &t) < 0 && errno == EINTR) {}
 }
 
-/* ---- (sys-bytes) byte buffers: slices, joins, comparison ---- */
-
-/* a buffer that owns `data` (malloc'd, `cap` bytes, `len` used) */
-static wiz_val wiz_bytes_adopt(unsigned char *data, size_t len, size_t cap) {
-  wiz_bytes *b = (wiz_bytes *)wiz_bytes_empty();
-  if (data && len == 0) { free(data); data = NULL; cap = 0; }
-  b->data = data; b->len = len; b->cap = cap;
-  return (wiz_val)b;
-}
-/* bytes [start, start + len), cut at the end */
-WIZ_API wiz_val wiz_bytes_slice(wiz_val v, uint64_t start, uint64_t len) {
-  wiz_bytes *b = (wiz_bytes *)v;
-  size_t s = start < b->len ? start : b->len;
-  size_t n = len < b->len - s ? len : b->len - s;
-  unsigned char *d = n ? (unsigned char *)wiz_xmalloc(n) : NULL;
-  if (n) memcpy(d, b->data + s, n);
-  wiz_dec(v);
-  return wiz_bytes_adopt(d, n, n);
-}
-/* `a` then `b`: in place when `a` is unique */
-WIZ_API wiz_val wiz_bytes_append(wiz_val a, wiz_val b) {
-  wiz_bytes *y = (wiz_bytes *)b;
-  if (y->len == 0) { wiz_dec(b); return a; }
-  a = wiz_bytes_unique(a);
-  wiz_bytes *x = (wiz_bytes *)a;
-  if (x->len + y->len > x->cap) {
-    size_t cap = x->cap ? x->cap : 8;
-    while (cap < x->len + y->len) cap *= 2;
-    x->data = (unsigned char *)wiz_xrealloc(x->data, cap); x->cap = cap;
-  }
-  memcpy(x->data + x->len, y->data, y->len);
-  x->len += y->len;
-  wiz_dec(b);
-  return a;
-}
-WIZ_API int wiz_bytes_eq(wiz_val a, wiz_val b) {
-  wiz_bytes *x = (wiz_bytes *)a, *y = (wiz_bytes *)b;
-  int r = x->len == y->len && (x->len == 0 || memcmp(x->data, y->data, x->len) == 0);
-  wiz_dec(a); wiz_dec(b);
-  return r;
-}
+/* the byte buffers (base, `adopt`, slice, append, eq) are in `rt_bytes.inc`,
+   embedded before `rt_data.inc`. */
 
 /* ---- (sys-bytes) byte I/O on `File` (stdio: buffered, shares the buffer with
    readLine/write) ---- */
@@ -1273,7 +1234,9 @@ WIZ_API wiz_val wiz_sys_fd_poll(wiz_val fds, wiz_val events, int timed, uint64_t
 }
 
 /* ---- output: a generic tree, read back by the compiler using the type ---- */
-
+/* (the self-hosted runtime does not have the host's raw-pointer/big/closure tag
+   surface; its `wiz_print` is the host's debug/LLVM helper, so it skips this block) */
+#ifndef WIZ_SYS_NO_PRINT
 static void wiz_print(wiz_val v) {
   if (WIZ_IS_SCALAR(v)) { printf("%lu", (unsigned long)WIZ_UNBOX(v)); return; }
   wiz_hdr *h = (wiz_hdr *)v;
@@ -1287,3 +1250,4 @@ static void wiz_print(wiz_val v) {
 
 /* WIZ_SET as a function, for the LLVM backend */
 WIZ_API void wiz_set(wiz_val o, uint32_t i, wiz_val v) { WIZ_SET(o, i, v); }
+#endif /* WIZ_SYS_NO_PRINT */

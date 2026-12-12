@@ -73,7 +73,7 @@ def Scry.coverFile (pack : Scry.RulePack) (p : String) : EIO Unit := do
   | .false => EIO.lift (IO.println ("PARSE\t" ++ p ++ "\t" ++ Nat.repr (Scry.Native.errorCount st)))
   | .true => do
     store ← EIO.lift (Scry.Native.toCstStore p st);
-    let cst := Scry.Cs.ofStore text store;
+    let cst := Scry.CsCst.Cs.ofStore text store;
     let l := Scry.Cs.lowerCst p text cst;
     let fs := Scry.programFindings (Scry.analyze (Scry.Cs.resolveCalls (Wil.program l.funcs)) pack);
     EIO.lift (IO.println ("FILE\t" ++ p ++ "\t" ++ Nat.repr (List.length l.funcs) ++ "\t"

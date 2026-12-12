@@ -28,7 +28,7 @@ def Bits.cons (c : Bool) (r : Nat) : Nat := match c with
   | .true => .succ (Nat.mul 2 r)
   | .false => Nat.mul 2 r
 
-def Bits.congr {A B : Type} (f : A → B) {0 a b : A} (e : a = b) : f a = f b := Eq.congrArg f e
+def Bits.congr {A B : Type} (f : A → B) {0 a b : A} (e : a = b) : f a = f b := Logic.Eq.congrArg f e
 def Bits.add_succ : (m n : Nat) → Nat.add m (Nat.succ n) = Nat.succ (Nat.add m n)
   | .zero, _ => rfl
   | .succ m, n => Bits.congr Nat.succ (Bits.add_succ m n)
@@ -51,7 +51,7 @@ def Bits.bump_twice : (b : Bool) → (h : Nat) → Bits.bump (Bool.not b) (Bits.
 -- every number is `2 (half n) + odd n`
 def Bits.decomp : (n : Nat) → Bits.cons (Bits.odd n) (Bits.half n) = n
   | .zero => rfl
-  | .succ n => Eq.trans (Bits.bump_step (Bits.odd n) (Bits.half n)) (Bits.congr Nat.succ (Bits.decomp n))
+  | .succ n => Logic.Eq.trans (Bits.bump_step (Bits.odd n) (Bits.half n)) (Bits.congr Nat.succ (Bits.decomp n))
 -- `cons c (r + 1)` is `cons c r + 2`
 def Bits.cons_ss : (c : Bool) → (r : Nat) → Bits.cons c (Nat.succ r) = Nat.succ (Nat.succ (Bits.cons c r))
   | .true, r => Bits.congr Nat.succ (Bits.mul2_succ r)
@@ -66,13 +66,13 @@ def Bits.odd_cons (c : Bool) : (r : Nat) → Bits.odd (Bits.cons c r) = c
     | .true => rfl
     | .false => rfl
   | .succ r =>
-    Eq.trans (Bits.congr Bits.odd (Bits.cons_ss c r)) (Eq.trans (Bits.odd_ss (Bits.cons c r)) (Bits.odd_cons c r))
+    Logic.Eq.trans (Bits.congr Bits.odd (Bits.cons_ss c r)) (Logic.Eq.trans (Bits.odd_ss (Bits.cons c r)) (Bits.odd_cons c r))
 def Bits.half_cons (c : Bool) : (r : Nat) → Bits.half (Bits.cons c r) = r
   | .zero => match c with
     | .true => rfl
     | .false => rfl
   | .succ r =>
-    Eq.trans (Bits.congr Bits.half (Bits.cons_ss c r)) (Eq.trans (Bits.half_ss (Bits.cons c r)) (Bits.congr Nat.succ (Bits.half_cons c r)))
+    Logic.Eq.trans (Bits.congr Bits.half (Bits.cons_ss c r)) (Logic.Eq.trans (Bits.half_ss (Bits.cons c r)) (Bits.congr Nat.succ (Bits.half_cons c r)))
 
 -- ## `Nat.div n 2` and `Nat.isOdd n` are `half` and `odd`
 --
@@ -83,7 +83,7 @@ def Bits.dsel (t : Bool) (y : Nat) : Nat := match t with
 def Bits.divStep (f n : Nat) (h : Nat.lt n 2 = .false) :
     Nat.divGo (Nat.succ f) n 2 = Nat.succ (Nat.divGo f (Nat.sub n 2) 2) :=
   transp (fun t _ => Bits.dsel t (Nat.divGo f (Nat.sub n 2) 2) = Nat.succ (Nat.divGo f (Nat.sub n 2) 2))
-    (refl (Nat.succ (Nat.divGo f (Nat.sub n 2) 2))) (Eq.symm h)
+    (refl (Nat.succ (Nat.divGo f (Nat.sub n 2) 2))) (Logic.Eq.symm h)
 def Bits.ltz : (n : Nat) → Nat.lt n 0 = .false
   | .zero => rfl
   | .succ _ => rfl
@@ -107,8 +107,8 @@ def Bits.divGo2 : (r : Nat) → (c : Bool) → (f : Nat) → Nat.le r f = .true 
   | .succ r, c, .succ f, h =>
     let X := Bits.cons c r;
     let step : Nat.divGo (Nat.succ f) (Nat.succ (Nat.succ X)) 2 = Nat.succ r :=
-      Eq.trans (Bits.divStep f (Nat.succ (Nat.succ X)) (Bits.ltz X)) (Bits.congr Nat.succ (Bits.divGo2 r c f h));
-    transp (fun t _ => Nat.divGo (Nat.succ f) t 2 = Nat.succ r) step (Eq.symm (Bits.cons_ss c r))
+      Logic.Eq.trans (Bits.divStep f (Nat.succ (Nat.succ X)) (Bits.ltz X)) (Bits.congr Nat.succ (Bits.divGo2 r c f h));
+    transp (fun t _ => Nat.divGo (Nat.succ f) t 2 = Nat.succ r) step (Logic.Eq.symm (Bits.cons_ss c r))
 def Bits.div_cons (c : Bool) (r : Nat) : Nat.div (Bits.cons c r) 2 = r :=
   Bits.divGo2 r c (Bits.cons c r) (Bits.le_cons r c)
 
@@ -117,15 +117,15 @@ def Bits.pred_subFrom_succ : (a b : Nat) → Nat.pred (Nat.subFrom a (Nat.succ b
   | .succ a, b => Bits.congr Nat.pred (Bits.pred_subFrom_succ a b)
 def Bits.sub_self : (n : Nat) → Nat.subFrom n n = 0
   | .zero => rfl
-  | .succ n => Eq.trans (Bits.pred_subFrom_succ n n) (Bits.sub_self n)
+  | .succ n => Logic.Eq.trans (Bits.pred_subFrom_succ n n) (Bits.sub_self n)
 def Bits.succ_sub_self : (n : Nat) → Nat.subFrom n (Nat.succ n) = 1
   | .zero => rfl
-  | .succ n => Eq.trans (Bits.pred_subFrom_succ n (Nat.succ n)) (Bits.succ_sub_self n)
+  | .succ n => Logic.Eq.trans (Bits.pred_subFrom_succ n (Nat.succ n)) (Bits.succ_sub_self n)
 def Bits.isOdd_at : (c : Bool) → (h : Nat) → Nat.beq (Nat.sub (Bits.cons c h) (Nat.mul 2 h)) 1 = c
-  | .false, h => transp (fun t _ => Nat.beq t 1 = .false) rfl (Eq.symm (Bits.sub_self (Nat.mul 2 h)))
-  | .true, h => transp (fun t _ => Nat.beq t 1 = .true) rfl (Eq.symm (Bits.succ_sub_self (Nat.mul 2 h)))
+  | .false, h => transp (fun t _ => Nat.beq t 1 = .false) rfl (Logic.Eq.symm (Bits.sub_self (Nat.mul 2 h)))
+  | .true, h => transp (fun t _ => Nat.beq t 1 = .true) rfl (Logic.Eq.symm (Bits.succ_sub_self (Nat.mul 2 h)))
 def Bits.isOdd_cons (c : Bool) (h : Nat) : Nat.isOdd (Bits.cons c h) = c :=
-  transp (fun t _ => Nat.beq (Nat.sub (Bits.cons c h) (Nat.mul 2 t)) 1 = c) (Bits.isOdd_at c h) (Eq.symm (Bits.div_cons c h))
+  transp (fun t _ => Nat.beq (Nat.sub (Bits.cons c h) (Nat.mul 2 t)) 1 = c) (Bits.isOdd_at c h) (Logic.Eq.symm (Bits.div_cons c h))
 -- for every number
 def Bits.div2 (n : Nat) : Nat.div n 2 = Bits.half n :=
   transp (fun t _ => Nat.div t 2 = Bits.half n) (Bits.div_cons (Bits.odd n) (Bits.half n)) (Bits.decomp n)
@@ -159,22 +159,22 @@ def Bits.halfPss' (k : Nat) (hk : Bits.halfP k) : (m : Nat) → Nat.le (Nat.succ
   | .zero, h => absurd (Sat.contra (Nat.lt k 0) h (Bits.ltz k))
   | .succ m, h =>
     transp (fun t _ => Nat.le t (Nat.succ m) = .true) (hk m (Bits.le_succ_r k m h))
-      (Eq.symm (Bits.half_ss k))
+      (Logic.Eq.symm (Bits.half_ss k))
 def Bits.halfPss (k : Nat) (hk : Bits.halfP k) : Bits.halfP (Nat.succ (Nat.succ k)) := fun m h =>
   Bits.halfPss' k hk m h
-def Bits.halfQ : (n : Nat) → And (Bits.halfP n) (Bits.halfP (Nat.succ n))
+def Bits.halfQ : (n : Nat) → Logic.And (Bits.halfP n) (Bits.halfP (Nat.succ n))
   | .zero => (Bits.halfP0, Bits.halfP1)
   | .succ n => ((Bits.halfQ n).2, Bits.halfPss n (Bits.halfQ n).1)
 def Bits.bit_small : (i n : Nat) → Nat.le n i = .true → Bits.bit n i = .false
   | .zero, .zero, _ => rfl
   | .zero, .succ n, h => absurd (Sat.contra (Nat.lt n 0) h (Bits.ltz n))
   | .succ i, n, h =>
-    transp (fun t _ => Bits.bit t i = .false) (Bits.bit_small i (Bits.half n) ((Bits.halfQ n).1 i h)) (Eq.symm (Bits.div2 n))
+    transp (fun t _ => Bits.bit t i = .false) (Bits.bit_small i (Bits.half n) ((Bits.halfQ n).1 i h)) (Logic.Eq.symm (Bits.div2 n))
 
 -- ## The bits of `Nat.bitwise` (and so of `land`, `lor`, `xor`)
 
 def Bits.congr2 {A B C : Type} (f : A → B → C) {0 a a' : A} {0 b b' : B} (e : a = a') (e' : b = b') : f a b = f a' b' :=
-  Eq.trans (Eq.congrArg (fun x => f x b) e) (Eq.congrArg (f a') e')
+  Logic.Eq.trans (Logic.Eq.congrArg (fun x => f x b) e) (Logic.Eq.congrArg (f a') e')
 def Bits.le_refl : (n : Nat) → Nat.le n n = .true
   | .zero => rfl
   | .succ n => Bits.le_refl n
@@ -186,10 +186,10 @@ def Bits.le_trans : (a b c : Nat) → Nat.le a b = .true → Nat.le b c = .true 
 def Bits.le_add_l : (a b : Nat) → Nat.le b (Nat.add a b) = .true
   | .zero, b => Bits.le_refl b
   | .succ a, b => Bits.le_succ_r b (Nat.add a b) (Bits.le_add_l a b)
-def Bits.ltCases : (i F : Nat) → Or (Nat.lt i F = .true) (Nat.le F i = .true)
-  | .zero, .zero => Or.inr rfl
-  | .zero, .succ _ => Or.inl rfl
-  | .succ _, .zero => Or.inr rfl
+def Bits.ltCases : (i F : Nat) → Logic.Or (Nat.lt i F = .true) (Nat.le F i = .true)
+  | .zero, .zero => Logic.Or.inr rfl
+  | .zero, .succ _ => Logic.Or.inl rfl
+  | .succ _, .zero => Logic.Or.inr rfl
   | .succ i, .succ F => Bits.ltCases i F
 
 def Bits.bw_lt (f : Bool → Bool → Bool) : (F i a b : Nat) → Nat.lt i F = .true →
@@ -198,21 +198,21 @@ def Bits.bw_lt (f : Bool → Bool → Bool) : (F i a b : Nat) → Nat.lt i F = .
   | .succ F, .zero, a, b, _ =>
     Bits.bit_cons0 (f (Nat.isOdd a) (Nat.isOdd b)) (Nat.bitwise f F (Nat.div a 2) (Nat.div b 2))
   | .succ F, .succ i, a, b, h =>
-    Eq.trans (Bits.bit_consS (f (Nat.isOdd a) (Nat.isOdd b)) (Nat.bitwise f F (Nat.div a 2) (Nat.div b 2)) i)
+    Logic.Eq.trans (Bits.bit_consS (f (Nat.isOdd a) (Nat.isOdd b)) (Nat.bitwise f F (Nat.div a 2) (Nat.div b 2)) i)
       (Bits.bw_lt f F i (Nat.div a 2) (Nat.div b 2) h)
 def Bits.bw_ge (f : Bool → Bool → Bool) : (F i a b : Nat) → Nat.le F i = .true → Bits.bit (Nat.bitwise f F a b) i = .false
   | .zero, i, _, _, _ => Bits.bit_zero i
   | .succ F, .zero, _, _, h => absurd (Sat.contra (Nat.lt F 0) h (Bits.ltz F))
   | .succ F, .succ i, a, b, h =>
-    Eq.trans (Bits.bit_consS (f (Nat.isOdd a) (Nat.isOdd b)) (Nat.bitwise f F (Nat.div a 2) (Nat.div b 2)) i)
+    Logic.Eq.trans (Bits.bit_consS (f (Nat.isOdd a) (Nat.isOdd b)) (Nat.bitwise f F (Nat.div a 2) (Nat.div b 2)) i)
       (Bits.bw_ge f F i (Nat.div a 2) (Nat.div b 2) h)
 -- with the fuel `Nat.land` & co. give it, `a + b`, for any `f` with `f false false = false`
 def Bits.bitwise_bit (f : Bool → Bool → Bool) (hf : f .false .false = .false) (a b i : Nat) :
     Bits.bit (Nat.bitwise f (Nat.add a b) a b) i = f (Bits.bit a i) (Bits.bit b i) :=
-  Or.elim (Bits.ltCases i (Nat.add a b))
+  Logic.Or.elim (Bits.ltCases i (Nat.add a b))
     (fun h => Bits.bw_lt f (Nat.add a b) i a b h)
-    (fun h => Eq.trans (Bits.bw_ge f (Nat.add a b) i a b h)
-      (Eq.symm (Eq.trans (Bits.congr2 f
+    (fun h => Logic.Eq.trans (Bits.bw_ge f (Nat.add a b) i a b h)
+      (Logic.Eq.symm (Logic.Eq.trans (Bits.congr2 f
         (Bits.bit_small i a (Bits.le_trans a (Nat.add a b) i (Bits.le_add a b) h))
         (Bits.bit_small i b (Bits.le_trans b (Nat.add a b) i (Bits.le_add_l a b) h))) hf)))
 def Bits.land_bit (a b i : Nat) : Bits.bit (Nat.land a b) i = Bool.and (Bits.bit a i) (Bits.bit b i) :=
@@ -231,7 +231,7 @@ def Bits.le2 : (R A : Nat) → Nat.le R A = .true → Nat.le (Nat.mul 2 R) (Nat.
   | .succ R, .zero, h => absurd (Sat.contra (Nat.lt R 0) h (Bits.ltz R))
   | .succ R, .succ A, h =>
     -- (`2 (R + 1) = (R + 1) + (R + 1)`: one `succ` off each side, then `add_succ`)
-    Bits.le_congr (Eq.symm (Bits.add_succ R (Nat.add R 0))) (Eq.symm (Bits.add_succ A (Nat.add A 0))) (Bits.le2 R A h)
+    Bits.le_congr (Logic.Eq.symm (Bits.add_succ R (Nat.add R 0))) (Logic.Eq.symm (Bits.add_succ A (Nat.add A 0))) (Bits.le2 R A h)
 def Bits.cons_le : (c c' : Bool) → (R A : Nat) → Nat.le R A = .true → (c = .true → c' = .true) →
     Nat.le (Bits.cons c R) (Bits.cons c' A) = .true
   | .false, .false, R, A, h, _ => Bits.le2 R A h
@@ -245,7 +245,7 @@ def Bits.land_le : (F a b : Nat) → Nat.le (Nat.bitwise Bool.and F a b) a = .tr
     let ih : Nat.le R (Bits.half a) = .true :=
       transp (fun t _ => Nat.le R t = .true) (Bits.land_le F (Nat.div a 2) (Nat.div b 2)) (Bits.div2 a);
     let imp : Bool.and (Nat.isOdd a) (Nat.isOdd b) = .true → Bits.odd a = .true :=
-      fun e => Eq.trans (Eq.symm (Bits.isOdd a)) (Sat.and_left (Nat.isOdd a) (Nat.isOdd b) e);
+      fun e => Logic.Eq.trans (Logic.Eq.symm (Bits.isOdd a)) (Sat.and_left (Nat.isOdd a) (Nat.isOdd b) e);
     let step : Nat.le (Bits.cons (Bool.and (Nat.isOdd a) (Nat.isOdd b)) R) (Bits.cons (Bits.odd a) (Bits.half a)) = .true :=
       Bits.cons_le (Bool.and (Nat.isOdd a) (Nat.isOdd b)) (Bits.odd a) R (Bits.half a) ih imp;
     transp (fun t _ => Nat.le (Bits.cons (Bool.and (Nat.isOdd a) (Nat.isOdd b)) R) t = .true) step (Bits.decomp a)
@@ -260,12 +260,12 @@ def Bits.min_of_le : (L a : Nat) → Nat.le L a = .true → Word.min L a = L
   | .zero, .zero, _ => rfl
   | .zero, .succ _, _ => rfl
   | .succ L, .zero, h => absurd (Sat.contra (Nat.lt L 0) h (Bits.ltz L))
-  | .succ L, .succ a, h => Eq.trans (Bits.pick_succ (Nat.lt L a) L a) (Bits.congr Nat.succ (Bits.min_of_le L a h))
+  | .succ L, .succ a, h => Logic.Eq.trans (Bits.pick_succ (Nat.lt L a) L a) (Bits.congr Nat.succ (Bits.min_of_le L a h))
 
 -- the bits of the bitwise operations on words
 def Bits.wland_bit {0 w : Nat} (x y : UIntN w) (i : Nat) :
     Bits.bit (UIntN.toNat (UIntN.land x y)) i = Bool.and (Bits.bit (UIntN.toNat x) i) (Bits.bit (UIntN.toNat y) i) :=
-  Eq.trans
+  Logic.Eq.trans
     (Bits.congr (fun t => Bits.bit t i)
       (Bits.min_of_le (Nat.land (UIntN.toNat x) (UIntN.toNat y)) (UIntN.toNat x)
         (Bits.land_le (Nat.add (UIntN.toNat x) (UIntN.toNat y)) (UIntN.toNat x) (UIntN.toNat y))))
@@ -281,19 +281,19 @@ def Bits.wxor_bit {0 w : Nat} (x y : UIntN w) (i : Nat) :
 def Bits.eqUpTo (a b : Nat) : Nat → Bool
   | .zero => .true
   | .succ k => Bool.and (Sat.boolEq (Bits.bit a k) (Bits.bit b k)) (Bits.eqUpTo a b k)
-def Bits.lt_succ_cases : (i k : Nat) → Nat.lt i (Nat.succ k) = .true → Or (Nat.lt i k = .true) (i = k)
-  | .zero, .zero, _ => Or.inr rfl
-  | .zero, .succ _, _ => Or.inl rfl
+def Bits.lt_succ_cases : (i k : Nat) → Nat.lt i (Nat.succ k) = .true → Logic.Or (Nat.lt i k = .true) (i = k)
+  | .zero, .zero, _ => Logic.Or.inr rfl
+  | .zero, .succ _, _ => Logic.Or.inl rfl
   | .succ i, .zero, h => absurd (Sat.contra (Nat.lt i 0) h (Bits.ltz i))
-  | .succ i, .succ k, h => Or.imp (fun e => e) (fun e => Bits.congr Nat.succ e) (Bits.lt_succ_cases i k h)
+  | .succ i, .succ k, h => Logic.Or.imp (fun e => e) (fun e => Bits.congr Nat.succ e) (Bits.lt_succ_cases i k h)
 def Bits.eqUpTo_bits (a b : Nat) : (k : Nat) → Bits.eqUpTo a b k = .true → (i : Nat) → Nat.lt i k = .true → Bits.bit a i = Bits.bit b i
   | .zero, _, i, hi => absurd (Sat.contra (Nat.lt i 0) hi (Bits.ltz i))
   | .succ k, h, i, hi =>
-    Or.elim (Bits.lt_succ_cases i k hi)
+    Logic.Or.elim (Bits.lt_succ_cases i k hi)
       (fun lt => Bits.eqUpTo_bits a b k (Sat.and_right (Sat.boolEq (Bits.bit a k) (Bits.bit b k)) (Bits.eqUpTo a b k) h) i lt)
       (fun e => transp (fun t _ => Bits.bit a t = Bits.bit b t)
         (Sat.boolEq_sound (Bits.bit a k) (Bits.bit b k) (Sat.and_left (Sat.boolEq (Bits.bit a k) (Bits.bit b k)) (Bits.eqUpTo a b k) h))
-        (Eq.symm e))
+        (Logic.Eq.symm e))
 
 -- two numbers below `2^w` with the same bits below `w` are equal
 def Bits.lt_congr {0 a a' b b' : Nat} (ea : a = a') (eb : b = b') (h : Nat.lt a b = .true) : Nat.lt a' b' = .true :=
@@ -316,14 +316,14 @@ def Bits.lt_one : (a : Nat) → Nat.lt a 1 = .true → a = 0
   | .succ a, h => absurd (Sat.contra (Nat.lt a 0) h (Bits.ltz a))
 def Bits.nat_ext : (w a b : Nat) → Nat.lt a (Nat.pow 2 w) = .true → Nat.lt b (Nat.pow 2 w) = .true →
     ((i : Nat) → Nat.lt i w = .true → Bits.bit a i = Bits.bit b i) → a = b
-  | .zero, a, b, ha, hb, _ => Eq.trans (Bits.lt_one a ha) (Eq.symm (Bits.lt_one b hb))
+  | .zero, a, b, ha, hb, _ => Logic.Eq.trans (Bits.lt_one a ha) (Logic.Eq.symm (Bits.lt_one b hb))
   | .succ w, a, b, ha, hb, h =>
     let eh : Bits.half a = Bits.half b :=
       Bits.nat_ext w (Bits.half a) (Bits.half b) (Bits.half_lt a (Nat.pow 2 w) ha) (Bits.half_lt b (Nat.pow 2 w) hb)
-        (fun i hi => Eq.trans (Bits.congr (fun t => Bits.bit t i) (Eq.symm (Bits.div2 a)))
-          (Eq.trans (h (Nat.succ i) hi) (Bits.congr (fun t => Bits.bit t i) (Bits.div2 b))));
-    let eo : Bits.odd a = Bits.odd b := Eq.trans (Eq.symm (Bits.isOdd a)) (Eq.trans (h 0 rfl) (Bits.isOdd b));
-    Eq.trans (Eq.symm (Bits.decomp a)) (Eq.trans (Bits.congr2 Bits.cons eo eh) (Bits.decomp b))
+        (fun i hi => Logic.Eq.trans (Bits.congr (fun t => Bits.bit t i) (Logic.Eq.symm (Bits.div2 a)))
+          (Logic.Eq.trans (h (Nat.succ i) hi) (Bits.congr (fun t => Bits.bit t i) (Bits.div2 b))));
+    let eo : Bits.odd a = Bits.odd b := Logic.Eq.trans (Logic.Eq.symm (Bits.isOdd a)) (Logic.Eq.trans (h 0 rfl) (Bits.isOdd b));
+    Logic.Eq.trans (Logic.Eq.symm (Bits.decomp a)) (Logic.Eq.trans (Bits.congr2 Bits.cons eo eh) (Bits.decomp b))
 -- **words are equal when their bits are** (what `bv_decide` proves, by SAT)
 def Bits.word_ext {ω w : Nat} (x y : UIntN w) (h : Bits.eqUpTo (UIntN.toNat x) (UIntN.toNat y) w = .true) : x = y :=
   UIntN.ext x y (Bits.nat_ext w (UIntN.toNat x) (UIntN.toNat y) (UIntN.toNat_lt x) (UIntN.toNat_lt y)
@@ -339,31 +339,31 @@ def Bits.dselG (t : Bool) (y : Nat) : Nat := match t with
 def Bits.divStepG (f n m : Nat) (h : Nat.lt n m = .false) :
     Nat.divGo (Nat.succ f) n m = Nat.succ (Nat.divGo f (Nat.sub n m) m) :=
   transp (fun t _ => Bits.dselG t (Nat.divGo f (Nat.sub n m) m) = Nat.succ (Nat.divGo f (Nat.sub n m) m))
-    (refl (Nat.succ (Nat.divGo f (Nat.sub n m) m))) (Eq.symm h)
+    (refl (Nat.succ (Nat.divGo f (Nat.sub n m) m))) (Logic.Eq.symm h)
 -- `m + x < m` is false
 def Bits.not_lt_add : (m x : Nat) → Nat.lt (Nat.add m x) m = .false
   | .zero, x => Bits.ltz x
   | .succ m, x => Bits.not_lt_add m x
 def Bits.divGo_small (f r m : Nat) (hr : Nat.lt r m = .true) : Nat.divGo f r m = 0 := match f with
   | .zero => rfl
-  | .succ f => transp (fun t _ => Bits.dselG t (Nat.divGo f (Nat.sub r m) m) = 0) rfl (Eq.symm hr)
+  | .succ f => transp (fun t _ => Bits.dselG t (Nat.divGo f (Nat.sub r m) m) = 0) rfl (Logic.Eq.symm hr)
 -- `divGo f (m q + r) m = q` for `r < m`, with fuel `f ≥ q`
 def Bits.divGoG (m r : Nat) (hr : Nat.lt r m = .true) : (q f : Nat) → Nat.le q f = .true → Nat.divGo f (Nat.add (Nat.mul m q) r) m = q
-  | .zero, f, _ => transp (fun t _ => Nat.divGo f t m = 0) (Bits.divGo_small f r m hr) (Eq.symm (nat_ring! m * 0 + r = r))
+  | .zero, f, _ => transp (fun t _ => Nat.divGo f t m = 0) (Bits.divGo_small f r m hr) (Logic.Eq.symm (nat_ring! m * 0 + r = r))
   | .succ q, .zero, h => absurd (Sat.contra (Nat.lt q 0) h (Bits.ltz q))
   | .succ q, .succ f, h =>
     let e : m * Nat.succ q + r = Nat.add m (m * q + r) := nat_ring! m * Nat.succ q + r = m + (m * q + r);
     transp (fun t _ => Nat.divGo (Nat.succ f) t m = Nat.succ q)
-      (Eq.trans (Bits.divStepG f (Nat.add m (m * q + r)) m (Bits.not_lt_add m (m * q + r)))
+      (Logic.Eq.trans (Bits.divStepG f (Nat.add m (m * q + r)) m (Bits.not_lt_add m (m * q + r)))
         (Bits.congr Nat.succ (transp (fun t _ => Nat.divGo f t m = q) (Bits.divGoG m r hr q f h)
-          (Eq.symm (Nat.add_sub_cancel_left m (m * q + r))))))
-      (Eq.symm e)
+          (Logic.Eq.symm (Nat.add_sub_cancel_left m (m * q + r))))))
+      (Logic.Eq.symm e)
 
 -- `n = 2 (n / 2) + n % 2`, in natives
 def Bits.ndecomp (n : Nat) : Bits.cons (Nat.isOdd n) (Nat.div n 2) = n :=
   transp (fun t _ => Bits.cons t (Nat.div n 2) = n)
-    (transp (fun t _ => Bits.cons (Bits.odd n) t = n) (Bits.decomp n) (Eq.symm (Bits.div2 n)))
-    (Eq.symm (Bits.isOdd n))
+    (transp (fun t _ => Bits.cons (Bits.odd n) t = n) (Bits.decomp n) (Logic.Eq.symm (Bits.div2 n)))
+    (Logic.Eq.symm (Bits.isOdd n))
 -- (the predecessor, by a `match`: the builtin `Nat.pred` of a stuck number stays glued)
 def Bits.dec : Nat → Nat
   | .zero => .zero
@@ -376,12 +376,12 @@ def Bits.sub_one : (x : Nat) → Nat.sub x 1 = Bits.dec x
   | .succ _ => rfl
 -- `div` and `mod` of `m q + r` by `m`, for `r < m`
 def Bits.le_mq (E q r : Nat) : Nat.le q (Nat.add (Nat.mul (Nat.succ E) q) r) = .true :=
-  transp (fun t _ => Nat.le q t = .true) (Bits.le_add q (E * q + r)) (Eq.symm (nat_ring! Nat.succ E * q + r = q + (E * q + r)))
+  transp (fun t _ => Nat.le q t = .true) (Bits.le_add q (E * q + r)) (Logic.Eq.symm (nat_ring! Nat.succ E * q + r = q + (E * q + r)))
 def Bits.div_mq (E q r : Nat) (hr : Nat.lt r (Nat.succ E) = .true) : Nat.div (Nat.add (Nat.mul (Nat.succ E) q) r) (Nat.succ E) = q :=
   Bits.divGoG (Nat.succ E) r hr q (Nat.add (Nat.mul (Nat.succ E) q) r) (Bits.le_mq E q r)
 def Bits.mod_mq (E q r : Nat) (hr : Nat.lt r (Nat.succ E) = .true) : Nat.mod (Nat.add (Nat.mul (Nat.succ E) q) r) (Nat.succ E) = r :=
   transp (fun t _ => Nat.sub (Nat.add (Nat.mul (Nat.succ E) q) r) (Nat.mul (Nat.succ E) t) = r)
-    (Nat.add_sub_cancel_left (Nat.mul (Nat.succ E) q) r) (Eq.symm (Bits.div_mq E q r hr))
+    (Nat.add_sub_cancel_left (Nat.mul (Nat.succ E) q) r) (Logic.Eq.symm (Bits.div_mq E q r hr))
 
 -- the low `w` bits and the rest
 def Bits.low : Nat → Nat → Nat
@@ -400,9 +400,9 @@ def Bits.split : (w n : Nat) → n = Nat.add (Nat.mul (Nat.pow 2 w) (Bits.high w
     let P := Nat.pow 2 w;
     let H := Bits.high w (Nat.div n 2);
     let L := Bits.low w (Nat.div n 2);
-    Eq.trans (Eq.symm (Bits.ndecomp n))
-      (Eq.trans (Bits.congr (Bits.cons (Nat.isOdd n)) ih)
-        (Eq.trans (Bits.cons_add (Nat.isOdd n) (Nat.mul P H) L)
+    Logic.Eq.trans (Logic.Eq.symm (Bits.ndecomp n))
+      (Logic.Eq.trans (Bits.congr (Bits.cons (Nat.isOdd n)) ih)
+        (Logic.Eq.trans (Bits.cons_add (Nat.isOdd n) (Nat.mul P H) L)
           (Bits.congr (fun t => Nat.add t (Bits.cons (Nat.isOdd n) L)) (nat_ring! 2 * (P * H) = 2 * P * H))))
 def Bits.cons_le_ss : (c : Bool) → (L : Nat) → Nat.le (Nat.succ (Bits.cons c L)) (Nat.succ (Nat.succ (Nat.mul 2 L))) = .true
   | .true, L => Bits.le_refl (Nat.mul 2 L)
@@ -417,7 +417,7 @@ def Bits.low_lt : (w n : Nat) → Nat.lt (Bits.low w n) (Nat.pow 2 w) = .true
 def Bits.low_bit : (w n i : Nat) → Nat.lt i w = .true → Bits.bit (Bits.low w n) i = Bits.bit n i
   | .zero, _, i, h => absurd (Sat.contra (Nat.lt i 0) h (Bits.ltz i))
   | .succ w, n, .zero, _ => Bits.bit_cons0 (Nat.isOdd n) (Bits.low w (Nat.div n 2))
-  | .succ w, n, .succ i, h => Eq.trans (Bits.bit_consS (Nat.isOdd n) (Bits.low w (Nat.div n 2)) i) (Bits.low_bit w (Nat.div n 2) i h)
+  | .succ w, n, .succ i, h => Logic.Eq.trans (Bits.bit_consS (Nat.isOdd n) (Bits.low w (Nat.div n 2)) i) (Bits.low_bit w (Nat.div n 2) i h)
 -- `n mod 2^w` is the low `w` bits
 def Bits.mod_pow (w n : Nat) : Nat.mod n (Nat.pow 2 w) = Bits.low w n :=
   let P := Nat.pow 2 w;
@@ -425,18 +425,18 @@ def Bits.mod_pow (w n : Nat) : Nat.mod n (Nat.pow 2 w) = Bits.low w n :=
   let r : Nat.mod (Nat.add (Nat.mul (Nat.succ (Bits.dec P)) (Bits.high w n)) (Bits.low w n)) (Nat.succ (Bits.dec P)) = Bits.low w n :=
     Bits.mod_mq (Bits.dec P) (Bits.high w n) (Bits.low w n) (transp (fun t _ => Nat.lt (Bits.low w n) t = .true) (Bits.low_lt w n) e);
   let r2 : Nat.mod (Nat.add (Nat.mul P (Bits.high w n)) (Bits.low w n)) P = Bits.low w n :=
-    transp (fun t _ => Nat.mod (Nat.add (Nat.mul t (Bits.high w n)) (Bits.low w n)) t = Bits.low w n) r (Eq.symm e);
-  transp (fun t _ => Nat.mod t P = Bits.low w n) r2 (Eq.symm (Bits.split w n))
+    transp (fun t _ => Nat.mod (Nat.add (Nat.mul t (Bits.high w n)) (Bits.low w n)) t = Bits.low w n) r (Logic.Eq.symm e);
+  transp (fun t _ => Nat.mod t P = Bits.low w n) r2 (Logic.Eq.symm (Bits.split w n))
 
 -- ## `ofNat` keeps the low bits
 def Bits.lt_le_pred : (x P : Nat) → Nat.lt x P = .true → Nat.le x (Bits.dec P) = .true
   | x, .zero, h => absurd (Sat.contra (Nat.lt x 0) h (Bits.ltz x))
   | _, .succ _, h => h
 def Bits.wofNat_val (w n : Nat) : UIntN.toNat (UIntN.ofNat w n) = Bits.low w n :=
-  Eq.trans (Bits.congr2 Word.min (Bits.mod_pow w n) (Bits.sub_one (Nat.pow 2 w)))
+  Logic.Eq.trans (Bits.congr2 Word.min (Bits.mod_pow w n) (Bits.sub_one (Nat.pow 2 w)))
     (Bits.min_of_le (Bits.low w n) (Bits.dec (Nat.pow 2 w)) (Bits.lt_le_pred (Bits.low w n) (Nat.pow 2 w) (Bits.low_lt w n)))
 def Bits.wofNat_bit (w n i : Nat) (hi : Nat.lt i w = .true) : Bits.bit (UIntN.toNat (UIntN.ofNat w n)) i = Bits.bit n i :=
-  Eq.trans (Bits.congr (fun t => Bits.bit t i) (Bits.wofNat_val w n)) (Bits.low_bit w n i hi)
+  Logic.Eq.trans (Bits.congr (fun t => Bits.bit t i) (Bits.wofNat_val w n)) (Bits.low_bit w n i hi)
 
 -- ## Addition: a ripple of carries
 def Bits.maj (a b c : Bool) : Bool := Bool.or (Bool.and a b) (Bool.and c (Bool.or a b))
@@ -473,28 +473,28 @@ def Bits.sum_cons : (ca cb c : Bool) → (ha hb : Nat) →
 -- the carry over two numbers in `cons` form
 def Bits.carry_cons (i : Nat) (c ca cb : Bool) (ha hb : Nat) :
     Bits.carry (Nat.succ i) c (Bits.cons ca ha) (Bits.cons cb hb) = Bits.carry i (Bits.maj ca cb c) ha hb :=
-  Eq.trans (Bits.congr2 (fun x y => Bits.carry i (Bits.maj x y c) (Nat.div (Bits.cons ca ha) 2) (Nat.div (Bits.cons cb hb) 2))
+  Logic.Eq.trans (Bits.congr2 (fun x y => Bits.carry i (Bits.maj x y c) (Nat.div (Bits.cons ca ha) 2) (Nat.div (Bits.cons cb hb) 2))
       (Bits.isOdd_cons ca ha) (Bits.isOdd_cons cb hb))
     (Bits.congr2 (fun x y => Bits.carry i (Bits.maj ca cb c) x y) (Bits.div_cons ca ha) (Bits.div_cons cb hb))
 def Bits.addStmt (i : Nat) (c : Bool) (a b : Nat) : Prop :=
   Bits.bit (Nat.add (Nat.add a b) (Bits.bv c)) i = Bool.xor (Bool.xor (Bits.bit a i) (Bits.bit b i)) (Bits.carry i c a b)
 def Bits.add_bit_cons0 (c ca cb : Bool) (ha hb : Nat) : Bits.addStmt 0 c (Bits.cons ca ha) (Bits.cons cb hb) :=
-  Eq.trans (Bits.congr (fun t => Bits.bit t 0) (Bits.sum_cons ca cb c ha hb))
-    (Eq.trans (Bits.bit_cons0 (Bool.xor (Bool.xor ca cb) c) (Nat.add (Nat.add ha hb) (Bits.bv (Bits.maj ca cb c))))
-      (Eq.symm (Bits.congr2 (fun x y => Bool.xor (Bool.xor x y) c) (Bits.bit_cons0 ca ha) (Bits.bit_cons0 cb hb))))
+  Logic.Eq.trans (Bits.congr (fun t => Bits.bit t 0) (Bits.sum_cons ca cb c ha hb))
+    (Logic.Eq.trans (Bits.bit_cons0 (Bool.xor (Bool.xor ca cb) c) (Nat.add (Nat.add ha hb) (Bits.bv (Bits.maj ca cb c))))
+      (Logic.Eq.symm (Bits.congr2 (fun x y => Bool.xor (Bool.xor x y) c) (Bits.bit_cons0 ca ha) (Bits.bit_cons0 cb hb))))
 def Bits.add_bit_consS (i : Nat) (ih : (c : Bool) → (a b : Nat) → Bits.addStmt i c a b) (c ca cb : Bool) (ha hb : Nat) :
     Bits.addStmt (Nat.succ i) c (Bits.cons ca ha) (Bits.cons cb hb) :=
-  Eq.trans (Bits.congr (fun t => Bits.bit t (Nat.succ i)) (Bits.sum_cons ca cb c ha hb))
-    (Eq.trans (Bits.bit_consS (Bool.xor (Bool.xor ca cb) c) (Nat.add (Nat.add ha hb) (Bits.bv (Bits.maj ca cb c))) i)
-      (Eq.trans (ih (Bits.maj ca cb c) ha hb)
-        (Eq.symm (Bits.congr2 (fun x y => Bool.xor x y)
+  Logic.Eq.trans (Bits.congr (fun t => Bits.bit t (Nat.succ i)) (Bits.sum_cons ca cb c ha hb))
+    (Logic.Eq.trans (Bits.bit_consS (Bool.xor (Bool.xor ca cb) c) (Nat.add (Nat.add ha hb) (Bits.bv (Bits.maj ca cb c))) i)
+      (Logic.Eq.trans (ih (Bits.maj ca cb c) ha hb)
+        (Logic.Eq.symm (Bits.congr2 (fun x y => Bool.xor x y)
           (Bits.congr2 (fun x y => Bool.xor x y) (Bits.bit_consS ca ha i) (Bits.bit_consS cb hb i))
           (Bits.carry_cons i c ca cb ha hb)))))
 -- (any `a`, `b`: through their `cons` forms)
 def Bits.add_bit_of (i : Nat) (c : Bool) (a b : Nat)
     (canon : Bits.addStmt i c (Bits.cons (Nat.isOdd a) (Nat.div a 2)) (Bits.cons (Nat.isOdd b) (Nat.div b 2))) : Bits.addStmt i c a b :=
-  Eq.substProp (fun (t : Nat) => Bits.addStmt i c a t) (Bits.ndecomp b)
-    (Eq.substProp (fun (t : Nat) => Bits.addStmt i c t (Bits.cons (Nat.isOdd b) (Nat.div b 2))) (Bits.ndecomp a) canon)
+  Logic.Eq.substProp (fun (t : Nat) => Bits.addStmt i c a t) (Bits.ndecomp b)
+    (Logic.Eq.substProp (fun (t : Nat) => Bits.addStmt i c t (Bits.cons (Nat.isOdd b) (Nat.div b 2))) (Bits.ndecomp a) canon)
 -- the bits of `a + b + c`
 def Bits.add_bit : (i : Nat) → (c : Bool) → (a b : Nat) → Bits.addStmt i c a b
   | .zero, c, a, b =>
@@ -505,8 +505,8 @@ def Bits.add_bit : (i : Nat) → (c : Bool) → (a b : Nat) → Bits.addStmt i c
 def Bits.wadd_bit {ω w : Nat} (x y : UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
     Bits.bit (UIntN.toNat (UIntN.add x y)) i =
       Bool.xor (Bool.xor (Bits.bit (UIntN.toNat x) i) (Bits.bit (UIntN.toNat y) i)) (Bits.carry i .false (UIntN.toNat x) (UIntN.toNat y)) :=
-  Eq.trans (Bits.wofNat_bit w (Nat.add (UIntN.toNat x) (UIntN.toNat y)) i hi)
-    (Eq.trans (Bits.congr (fun t => Bits.bit t i) (Eq.symm (Bits.add_zero (Nat.add (UIntN.toNat x) (UIntN.toNat y)))))
+  Logic.Eq.trans (Bits.wofNat_bit w (Nat.add (UIntN.toNat x) (UIntN.toNat y)) i hi)
+    (Logic.Eq.trans (Bits.congr (fun t => Bits.bit t i) (Logic.Eq.symm (Bits.add_zero (Nat.add (UIntN.toNat x) (UIntN.toNat y)))))
       (Bits.add_bit i .false (UIntN.toNat x) (UIntN.toNat y)))
 
 -- ## Complement: `2^w - 1 - a` flips the low `w` bits
@@ -525,21 +525,21 @@ def Bits.compl_step (c : Bool) (h E : Nat) (hle : Nat.le h E = .true) :
   let e0 : Bits.dec (Nat.mul 2 (Nat.succ E)) = Nat.succ (Nat.mul 2 E) :=
     @Bits.congr Nat Nat Bits.dec (Nat.mul 2 (Nat.succ E)) (Nat.succ (Nat.succ (Nat.mul 2 E))) (Bits.mul2_succ E);
   let e2 : Nat.succ (Nat.mul 2 E) = Nat.succ (Nat.mul 2 (Nat.add h D)) :=
-    @Bits.congr Nat Nat (fun t => Nat.succ (Nat.mul 2 t)) E (Nat.add h D) (Eq.symm eE);
+    @Bits.congr Nat Nat (fun t => Nat.succ (Nat.mul 2 t)) E (Nat.add h D) (Logic.Eq.symm eE);
   let e1 : Bits.dec (Nat.mul 2 (Nat.succ E)) = Nat.add (Bits.cons c h) (Bits.cons (Bool.not c) D) :=
-    @Eq.trans Nat (Bits.dec (Nat.mul 2 (Nat.succ E))) (Nat.succ (Nat.mul 2 E)) (Nat.add (Bits.cons c h) (Bits.cons (Bool.not c) D)) e0
-      (@Eq.trans Nat (Nat.succ (Nat.mul 2 E)) (Nat.succ (Nat.mul 2 (Nat.add h D))) (Nat.add (Bits.cons c h) (Bits.cons (Bool.not c) D)) e2
-        (Eq.symm (Bits.compl_cons c h D)));
-  Eq.trans (Bits.congr (fun t => Nat.sub t (Bits.cons c h)) e1) (Nat.add_sub_cancel_left (Bits.cons c h) (Bits.cons (Bool.not c) D))
+    @Logic.Eq.trans Nat (Bits.dec (Nat.mul 2 (Nat.succ E))) (Nat.succ (Nat.mul 2 E)) (Nat.add (Bits.cons c h) (Bits.cons (Bool.not c) D)) e0
+      (@Logic.Eq.trans Nat (Nat.succ (Nat.mul 2 E)) (Nat.succ (Nat.mul 2 (Nat.add h D))) (Nat.add (Bits.cons c h) (Bits.cons (Bool.not c) D)) e2
+        (Logic.Eq.symm (Bits.compl_cons c h D)));
+  Logic.Eq.trans (Bits.congr (fun t => Nat.sub t (Bits.cons c h)) e1) (Nat.add_sub_cancel_left (Bits.cons c h) (Bits.cons (Bool.not c) D))
 def Bits.notStmt (w a i : Nat) : Prop := Bits.bit (Nat.sub (Bits.dec (Nat.pow 2 w)) a) i = Bool.not (Bits.bit a i)
 def Bits.not_bits_at (w : Nat) (ih : (a i : Nat) → Nat.lt a (Nat.pow 2 w) = .true → Nat.lt i w = .true → Bits.notStmt w a i)
     (c : Bool) (h : Nat) : (i : Nat) → Nat.lt h (Nat.pow 2 w) = .true → Nat.lt i (Nat.succ w) = .true →
     Bits.bit (Bits.cons (Bool.not c) (Nat.sub (Bits.dec (Nat.pow 2 w)) h)) i = Bool.not (Bits.bit (Bits.cons c h) i)
   | .zero, _, _ =>
-    Eq.trans (Bits.bit_cons0 (Bool.not c) (Nat.sub (Bits.dec (Nat.pow 2 w)) h)) (Bits.congr Bool.not (Eq.symm (Bits.bit_cons0 c h)))
+    Logic.Eq.trans (Bits.bit_cons0 (Bool.not c) (Nat.sub (Bits.dec (Nat.pow 2 w)) h)) (Bits.congr Bool.not (Logic.Eq.symm (Bits.bit_cons0 c h)))
   | .succ i, hh, hi =>
-    Eq.trans (Bits.bit_consS (Bool.not c) (Nat.sub (Bits.dec (Nat.pow 2 w)) h) i)
-      (Eq.trans (ih h i hh hi) (Bits.congr Bool.not (Eq.symm (Bits.bit_consS c h i))))
+    Logic.Eq.trans (Bits.bit_consS (Bool.not c) (Nat.sub (Bits.dec (Nat.pow 2 w)) h) i)
+      (Logic.Eq.trans (ih h i hh hi) (Bits.congr Bool.not (Logic.Eq.symm (Bits.bit_consS c h i))))
 def Bits.not_bits_cons (w : Nat) (ih : (a i : Nat) → Nat.lt a (Nat.pow 2 w) = .true → Nat.lt i w = .true → Bits.notStmt w a i)
     (c : Bool) (h i : Nat) (hh : Nat.lt h (Nat.pow 2 w) = .true) (hi : Nat.lt i (Nat.succ w) = .true) :
     Bits.notStmt (Nat.succ w) (Bits.cons c h) i :=
@@ -547,18 +547,18 @@ def Bits.not_bits_cons (w : Nat) (ih : (a i : Nat) → Nat.lt a (Nat.pow 2 w) = 
   let eP := Bits.pos_succ P (Word.pow_pos w);
   -- `pred (2 P) - cons c h = cons (not c) (pred P - h)`
   let step : Nat.sub (Bits.dec (Nat.mul 2 P)) (Bits.cons c h) = Bits.cons (Bool.not c) (Nat.sub (Bits.dec P) h) :=
-    Eq.substProp (fun (t : Nat) => Nat.sub (Bits.dec (Nat.mul 2 t)) (Bits.cons c h) = Bits.cons (Bool.not c) (Nat.sub (Bits.dec t) h))
-      (Eq.symm eP)
+    Logic.Eq.substProp (fun (t : Nat) => Nat.sub (Bits.dec (Nat.mul 2 t)) (Bits.cons c h) = Bits.cons (Bool.not c) (Nat.sub (Bits.dec t) h))
+      (Logic.Eq.symm eP)
       (Bits.compl_step c h (Bits.dec P) (Bits.lt_le_pred h P hh));
-  Eq.trans (Bits.congr (fun t => Bits.bit t i) step) (Bits.not_bits_at w ih c h i hh hi)
+  Logic.Eq.trans (Bits.congr (fun t => Bits.bit t i) step) (Bits.not_bits_at w ih c h i hh hi)
 -- **the complement's bits**: for `a < 2^w` and `i < w`
 def Bits.not_bits : (w a i : Nat) → Nat.lt a (Nat.pow 2 w) = .true → Nat.lt i w = .true → Bits.notStmt w a i
   | .zero, _, i, _, hi => absurd (Sat.contra (Nat.lt i 0) hi (Bits.ltz i))
   | .succ w, a, i, ha, hi =>
     let h := Nat.div a 2;
     let hh : Nat.lt h (Nat.pow 2 w) = .true :=
-      transp (fun t _ => Nat.lt t (Nat.pow 2 w) = .true) (Bits.half_lt a (Nat.pow 2 w) ha) (Eq.symm (Bits.div2 a));
-    Eq.substProp (fun (t : Nat) => Bits.notStmt (Nat.succ w) t i) (Bits.ndecomp a)
+      transp (fun t _ => Nat.lt t (Nat.pow 2 w) = .true) (Bits.half_lt a (Nat.pow 2 w) ha) (Logic.Eq.symm (Bits.div2 a));
+    Logic.Eq.substProp (fun (t : Nat) => Bits.notStmt (Nat.succ w) t i) (Bits.ndecomp a)
       (Bits.not_bits_cons w (fun a' i' ha' hi' => Bits.not_bits w a' i' ha' hi') (Nat.isOdd a) h i hh hi)
 
 -- ## Words: `~~~`, `+`, `-`, negation
@@ -569,12 +569,12 @@ def Bits.subFrom_le : (A X : Nat) → Nat.le (Nat.subFrom A X) X = .true
   | .zero, X => Bits.le_refl X
   | .succ A, X => Bits.le_trans (Nat.pred (Nat.subFrom A X)) (Nat.subFrom A X) X (Bits.pred_le (Nat.subFrom A X)) (Bits.subFrom_le A X)
 def Bits.wnot_val {ω w : Nat} (x : UIntN w) : UIntN.toNat (UIntN.not x) = Nat.sub (Bits.dec (Nat.pow 2 w)) (UIntN.toNat x) :=
-  Eq.trans (Bits.congr (fun t => Word.min (Nat.sub t (UIntN.toNat x)) t) (Bits.sub_one (Nat.pow 2 w)))
+  Logic.Eq.trans (Bits.congr (fun t => Word.min (Nat.sub t (UIntN.toNat x)) t) (Bits.sub_one (Nat.pow 2 w)))
     (Bits.min_of_le (Nat.sub (Bits.dec (Nat.pow 2 w)) (UIntN.toNat x)) (Bits.dec (Nat.pow 2 w))
       (Bits.subFrom_le (UIntN.toNat x) (Bits.dec (Nat.pow 2 w))))
 def Bits.wnot_bit {ω w : Nat} (x : UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
     Bits.bit (UIntN.toNat (UIntN.not x)) i = Bool.not (Bits.bit (UIntN.toNat x) i) :=
-  Eq.trans (Bits.congr (fun t => Bits.bit t i) (Bits.wnot_val x)) (Bits.not_bits w (UIntN.toNat x) i (UIntN.toNat_lt x) hi)
+  Logic.Eq.trans (Bits.congr (fun t => Bits.bit t i) (Bits.wnot_val x)) (Bits.not_bits w (UIntN.toNat x) i (UIntN.toNat_lt x) hi)
 -- the complement of `b`, as a number: `2^w - 1 - b`
 def Bits.ncompl (w b : Nat) : Nat := Nat.sub (Bits.dec (Nat.pow 2 w)) b
 def Bits.compl_bit {ω w : Nat} (y : UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
@@ -584,14 +584,14 @@ def Bits.compl_bit {ω w : Nat} (y : UIntN w) (i : Nat) (hi : Nat.lt i w = .true
 def Bits.sub_succ (E B : Nat) (h : Nat.le B E = .true) : Nat.sub (Nat.succ E) B = Nat.succ (Nat.sub E B) :=
   let eE : Nat.add B (Nat.sub E B) = E := Nat.add_sub_of_le B E h;
   let e1 : Nat.succ E = Nat.add B (Nat.succ (Nat.sub E B)) :=
-    @Eq.trans Nat (Nat.succ E) (Nat.succ (Nat.add B (Nat.sub E B))) (Nat.add B (Nat.succ (Nat.sub E B)))
-      (@Bits.congr Nat Nat Nat.succ E (Nat.add B (Nat.sub E B)) (Eq.symm eE))
-      (@Eq.symm Nat (Nat.add B (Nat.succ (Nat.sub E B))) (Nat.succ (Nat.add B (Nat.sub E B))) (Bits.add_succ B (Nat.sub E B)));
-  Eq.trans (Bits.congr (fun t => Nat.sub t B) e1) (Nat.add_sub_cancel_left B (Nat.succ (Nat.sub E B)))
+    @Logic.Eq.trans Nat (Nat.succ E) (Nat.succ (Nat.add B (Nat.sub E B))) (Nat.add B (Nat.succ (Nat.sub E B)))
+      (@Bits.congr Nat Nat Nat.succ E (Nat.add B (Nat.sub E B)) (Logic.Eq.symm eE))
+      (@Logic.Eq.symm Nat (Nat.add B (Nat.succ (Nat.sub E B))) (Nat.succ (Nat.add B (Nat.sub E B))) (Bits.add_succ B (Nat.sub E B)));
+  Logic.Eq.trans (Bits.congr (fun t => Nat.sub t B) e1) (Nat.add_sub_cancel_left B (Nat.succ (Nat.sub E B)))
 def Bits.sub_pow (w B : Nat) (h : Nat.lt B (Nat.pow 2 w) = .true) : Nat.sub (Nat.pow 2 w) B = Nat.succ (Bits.ncompl w B) :=
   let P := Nat.pow 2 w;
   let e := Bits.pos_succ P (Word.pow_pos w);
-  Eq.substProp (fun (t : Nat) => Nat.sub t B = Nat.succ (Nat.sub (Bits.dec t) B)) (Eq.symm e)
+  Logic.Eq.substProp (fun (t : Nat) => Nat.sub t B = Nat.succ (Nat.sub (Bits.dec t) B)) (Logic.Eq.symm e)
     (Bits.sub_succ (Bits.dec P) B (Bits.lt_le_pred B P h))
 def Bits.add_succ1 (A N : Nat) : Nat.add A (Nat.succ N) = Nat.add (Nat.add A N) 1 := nat_ring! A + Nat.succ N = A + N + 1
 def Bits.wsub_bit {ω w : Nat} (x y : UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
@@ -600,9 +600,9 @@ def Bits.wsub_bit {ω w : Nat} (x y : UIntN w) (i : Nat) (hi : Nat.lt i w = .tru
         (Bits.carry i .true (UIntN.toNat x) (Bits.ncompl w (UIntN.toNat y))) :=
   let A := UIntN.toNat x;
   let NB := Bits.ncompl w (UIntN.toNat y);
-  Eq.trans (Bits.wofNat_bit w (Nat.add A (Nat.sub (Nat.pow 2 w) (UIntN.toNat y))) i hi)
-    (Eq.trans (Bits.congr (fun t => Bits.bit (Nat.add A t) i) (Bits.sub_pow w (UIntN.toNat y) (UIntN.toNat_lt y)))
-      (Eq.trans (Bits.congr (fun t => Bits.bit t i) (Bits.add_succ1 A NB)) (Bits.add_bit i .true A NB)))
+  Logic.Eq.trans (Bits.wofNat_bit w (Nat.add A (Nat.sub (Nat.pow 2 w) (UIntN.toNat y))) i hi)
+    (Logic.Eq.trans (Bits.congr (fun t => Bits.bit (Nat.add A t) i) (Bits.sub_pow w (UIntN.toNat y) (UIntN.toNat_lt y)))
+      (Logic.Eq.trans (Bits.congr (fun t => Bits.bit t i) (Bits.add_succ1 A NB)) (Bits.add_bit i .true A NB)))
 
 -- ## Shifts by a number of places
 def Bits.and_self : (b : Bool) → Bool.and b b = b
@@ -615,15 +615,15 @@ def Bits.shl_cons (A k : Nat) : Nat.mul A (Nat.pow 2 (Nat.succ k)) = Bits.cons .
 def Bits.shl_hi : (k A j : Nat) → Bits.bit (Nat.mul A (Nat.pow 2 k)) (Nat.add k j) = Bits.bit A j
   | .zero, A, j => Bits.congr (fun t => Bits.bit t j) (Bits.mul_one_r A)
   | .succ k, A, j =>
-    Eq.trans (Bits.congr (fun t => Bits.bit t (Nat.succ (Nat.add k j))) (Bits.shl_cons A k))
-      (Eq.trans (Bits.bit_consS .false (Nat.mul A (Nat.pow 2 k)) (Nat.add k j)) (Bits.shl_hi k A j))
+    Logic.Eq.trans (Bits.congr (fun t => Bits.bit t (Nat.succ (Nat.add k j))) (Bits.shl_cons A k))
+      (Logic.Eq.trans (Bits.bit_consS .false (Nat.mul A (Nat.pow 2 k)) (Nat.add k j)) (Bits.shl_hi k A j))
 def Bits.shl_lo : (k A i : Nat) → Nat.lt i k = .true → Bits.bit (Nat.mul A (Nat.pow 2 k)) i = .false
   | .zero, _, i, h => absurd (Sat.contra (Nat.lt i 0) h (Bits.ltz i))
   | .succ k, A, .zero, _ =>
-    Eq.trans (Bits.congr (fun t => Bits.bit t 0) (Bits.shl_cons A k)) (Bits.bit_cons0 .false (Nat.mul A (Nat.pow 2 k)))
+    Logic.Eq.trans (Bits.congr (fun t => Bits.bit t 0) (Bits.shl_cons A k)) (Bits.bit_cons0 .false (Nat.mul A (Nat.pow 2 k)))
   | .succ k, A, .succ i, h =>
-    Eq.trans (Bits.congr (fun t => Bits.bit t (Nat.succ i)) (Bits.shl_cons A k))
-      (Eq.trans (Bits.bit_consS .false (Nat.mul A (Nat.pow 2 k)) i) (Bits.shl_lo k A i h))
+    Logic.Eq.trans (Bits.congr (fun t => Bits.bit t (Nat.succ i)) (Bits.shl_cons A k))
+      (Logic.Eq.trans (Bits.bit_consS .false (Nat.mul A (Nat.pow 2 k)) i) (Bits.shl_lo k A i h))
 -- `k + j < w` gives `k < w` (the capped shift exponent is then `k`)
 def Bits.lt_of_succ_lt : (m w : Nat) → Nat.lt (Nat.succ m) w = .true → Nat.lt m w = .true
   | .zero, .zero, h => absurd (Sat.contra (Nat.lt 1 0) h (Bits.ltz 1))
@@ -639,7 +639,7 @@ def Bits.lt_add_right : (k j w : Nat) → Nat.lt (Nat.add k j) w = .true → Nat
 -- `i` is below the capped exponent when it is below both `k` and `w`
 def Bits.lt_min {0 i k w : Nat} (hk : Nat.lt i k = .true) (hi : Nat.lt i w = .true) :
     Nat.lt i (Word.min k w) = .true :=
-  Or.elim (Bool.cases (Nat.lt k w))
+  Logic.Or.elim (Logic.Bool.cases (Nat.lt k w))
     (fun ht => transp (fun t _ => Nat.lt i t = .true) hk (Word.symm (Word.min_left ht)))
     (fun hf => transp (fun t _ => Nat.lt i t = .true) hi (Word.symm (Word.min_right hf)))
 def Bits.wshl_hi {ω w : Nat} (x : UIntN w) (k j : Nat) (hi : Nat.lt (Nat.add k j) w = .true) :
@@ -647,12 +647,12 @@ def Bits.wshl_hi {ω w : Nat} (x : UIntN w) (k j : Nat) (hi : Nat.lt (Nat.add k 
   let hk : Nat.lt k w = .true := Bits.lt_add_right k j w hi;
   let hshift : Nat.shiftLeft (UIntN.toNat x) (Word.min k w) = Nat.shiftLeft (UIntN.toNat x) k :=
     Bits.congr (fun t => Nat.shiftLeft (UIntN.toNat x) t) (Word.min_left hk);
-  Eq.trans (Bits.congr (fun t => Bits.bit (UIntN.toNat (UIntN.ofNat w t)) (Nat.add k j)) hshift)
-    (Eq.trans (Bits.wofNat_bit w (Nat.mul (UIntN.toNat x) (Nat.pow 2 k)) (Nat.add k j) hi)
-      (Eq.trans (Bits.shl_hi k (UIntN.toNat x) j) (Eq.symm (Bits.and_self (Bits.bit (UIntN.toNat x) j)))))
+  Logic.Eq.trans (Bits.congr (fun t => Bits.bit (UIntN.toNat (UIntN.ofNat w t)) (Nat.add k j)) hshift)
+    (Logic.Eq.trans (Bits.wofNat_bit w (Nat.mul (UIntN.toNat x) (Nat.pow 2 k)) (Nat.add k j) hi)
+      (Logic.Eq.trans (Bits.shl_hi k (UIntN.toNat x) j) (Logic.Eq.symm (Bits.and_self (Bits.bit (UIntN.toNat x) j)))))
 def Bits.wshl_lo {ω w : Nat} (x : UIntN w) (k i : Nat) (hi : Nat.lt i w = .true) (hk : Nat.lt i k = .true) :
     Bits.bit (UIntN.toNat (UIntN.shiftLeft x k)) i = .false :=
-  Eq.trans (Bits.wofNat_bit w (Nat.mul (UIntN.toNat x) (Nat.pow 2 (Word.min k w))) i hi)
+  Logic.Eq.trans (Bits.wofNat_bit w (Nat.mul (UIntN.toNat x) (Nat.pow 2 (Word.min k w))) i hi)
     (Bits.shl_lo (Word.min k w) (UIntN.toNat x) i (Bits.lt_min hk hi))
 
 def Bits.div_pow (k A : Nat) : Nat.div A (Nat.pow 2 k) = Bits.high k A :=
@@ -661,36 +661,36 @@ def Bits.div_pow (k A : Nat) : Nat.div A (Nat.pow 2 k) = Bits.high k A :=
   let r : Nat.div (Nat.add (Nat.mul (Nat.succ (Bits.dec P)) (Bits.high k A)) (Bits.low k A)) (Nat.succ (Bits.dec P)) = Bits.high k A :=
     Bits.div_mq (Bits.dec P) (Bits.high k A) (Bits.low k A) (transp (fun t _ => Nat.lt (Bits.low k A) t = .true) (Bits.low_lt k A) e);
   let r2 : Nat.div (Nat.add (Nat.mul P (Bits.high k A)) (Bits.low k A)) P = Bits.high k A :=
-    transp (fun t _ => Nat.div (Nat.add (Nat.mul t (Bits.high k A)) (Bits.low k A)) t = Bits.high k A) r (Eq.symm e);
-  transp (fun t _ => Nat.div t P = Bits.high k A) r2 (Eq.symm (Bits.split k A))
+    transp (fun t _ => Nat.div (Nat.add (Nat.mul t (Bits.high k A)) (Bits.low k A)) t = Bits.high k A) r (Logic.Eq.symm e);
+  transp (fun t _ => Nat.div t P = Bits.high k A) r2 (Logic.Eq.symm (Bits.split k A))
 def Bits.high_le (k A : Nat) : Nat.le (Bits.high k A) A = .true :=
   let P := Nat.pow 2 k;
   let e := Bits.pos_succ P (Word.pow_pos k);
   let r : Nat.le (Bits.high k A) (Nat.add (Nat.mul P (Bits.high k A)) (Bits.low k A)) = .true :=
     transp (fun t _ => Nat.le (Bits.high k A) (Nat.add (Nat.mul t (Bits.high k A)) (Bits.low k A)) = .true)
-      (Bits.le_mq (Bits.dec P) (Bits.high k A) (Bits.low k A)) (Eq.symm e);
-  transp (fun t _ => Nat.le (Bits.high k A) t = .true) r (Eq.symm (Bits.split k A))
+      (Bits.le_mq (Bits.dec P) (Bits.high k A) (Bits.low k A)) (Logic.Eq.symm e);
+  transp (fun t _ => Nat.le (Bits.high k A) t = .true) r (Logic.Eq.symm (Bits.split k A))
 def Bits.high_bit : (k A j : Nat) → Bits.bit (Bits.high k A) j = Bits.bit A (Nat.add k j)
   | .zero, _, _ => rfl
   | .succ k, A, j => Bits.high_bit k (Nat.div A 2) j
 -- bits at and above `w` of a number below `2^w` are clear
 def Bits.bit_ge : (w A m : Nat) → Nat.lt A (Nat.pow 2 w) = .true → Nat.le w m = .true → Bits.bit A m = .false
-  | .zero, A, m, h, _ => transp (fun t _ => Bits.bit t m = .false) (Bits.bit_zero m) (Eq.symm (Bits.lt_one A h))
+  | .zero, A, m, h, _ => transp (fun t _ => Bits.bit t m = .false) (Bits.bit_zero m) (Logic.Eq.symm (Bits.lt_one A h))
   | .succ w, _, .zero, _, h => absurd (Sat.contra (Nat.lt w 0) h (Bits.ltz w))
   | .succ w, A, .succ m, ha, h =>
     Bits.bit_ge w (Nat.div A 2) m
-      (transp (fun t _ => Nat.lt t (Nat.pow 2 w) = .true) (Bits.half_lt A (Nat.pow 2 w) ha) (Eq.symm (Bits.div2 A))) h
+      (transp (fun t _ => Nat.lt t (Nat.pow 2 w) = .true) (Bits.half_lt A (Nat.pow 2 w) ha) (Logic.Eq.symm (Bits.div2 A))) h
 def Bits.wshr_val {0 w : Nat} (x : UIntN w) (k : Nat) : UIntN.toNat (UIntN.shiftRight x k) = Bits.high k (UIntN.toNat x) :=
-  Eq.trans (Bits.congr (fun t => Word.min t (UIntN.toNat x)) (Bits.div_pow k (UIntN.toNat x)))
+  Logic.Eq.trans (Bits.congr (fun t => Word.min t (UIntN.toNat x)) (Bits.div_pow k (UIntN.toNat x)))
     (Bits.min_of_le (Bits.high k (UIntN.toNat x)) (UIntN.toNat x) (Bits.high_le k (UIntN.toNat x)))
 def Bits.wshr_in {0 w : Nat} (x : UIntN w) (k j : Nat) :
     Bits.bit (UIntN.toNat (UIntN.shiftRight x k)) j = Bool.and (Bits.bit (UIntN.toNat x) (Nat.add k j)) (Bits.bit (UIntN.toNat x) (Nat.add k j)) :=
-  Eq.trans (Bits.congr (fun t => Bits.bit t j) (Bits.wshr_val x k))
-    (Eq.trans (Bits.high_bit k (UIntN.toNat x) j) (Eq.symm (Bits.and_self (Bits.bit (UIntN.toNat x) (Nat.add k j)))))
+  Logic.Eq.trans (Bits.congr (fun t => Bits.bit t j) (Bits.wshr_val x k))
+    (Logic.Eq.trans (Bits.high_bit k (UIntN.toNat x) j) (Logic.Eq.symm (Bits.and_self (Bits.bit (UIntN.toNat x) (Nat.add k j)))))
 def Bits.wshr_out {ω w : Nat} (x : UIntN w) (k j : Nat) (h : Nat.le w (Nat.add k j) = .true) :
     Bits.bit (UIntN.toNat (UIntN.shiftRight x k)) j = .false :=
-  Eq.trans (Bits.congr (fun t => Bits.bit t j) (Bits.wshr_val x k))
-    (Eq.trans (Bits.high_bit k (UIntN.toNat x) j) (Bits.bit_ge w (UIntN.toNat x) (Nat.add k j) (UIntN.toNat_lt x) h))
+  Logic.Eq.trans (Bits.congr (fun t => Bits.bit t j) (Bits.wshr_val x k))
+    (Logic.Eq.trans (Bits.high_bit k (UIntN.toNat x) j) (Bits.bit_ge w (UIntN.toNat x) (Nat.add k j) (UIntN.toNat_lt x) h))
 
 -- ## Comparisons
 -- `A < B` on the low `i` bits, from the low bit up: `c` before any bit (`ltc .false`
@@ -703,7 +703,7 @@ def Bits.ltc_cons (c a b : Bool) (A B : Nat) : (i : Nat) →
     Bits.ltc c (Bits.cons a A) (Bits.cons b B) (Nat.succ i) = Bits.ltc (Bits.ltStep a b c) A B i
   | .zero => Bits.congr2 (fun x y => Bits.ltStep x y c) (Bits.bit_cons0 a A) (Bits.bit_cons0 b B)
   | .succ i =>
-    @Eq.trans Bool (Bits.ltc c (Bits.cons a A) (Bits.cons b B) (Nat.succ (Nat.succ i)))
+    @Logic.Eq.trans Bool (Bits.ltc c (Bits.cons a A) (Bits.cons b B) (Nat.succ (Nat.succ i)))
       (Bits.ltStep (Bits.bit A i) (Bits.bit B i) (Bits.ltc c (Bits.cons a A) (Bits.cons b B) (Nat.succ i)))
       (Bits.ltc (Bits.ltStep a b c) A B (Nat.succ i))
       (Bits.congr2 (fun x y => Bits.ltStep x y (Bits.ltc c (Bits.cons a A) (Bits.cons b B) (Nat.succ i)))
@@ -716,12 +716,12 @@ def Bits.lt_cons : (A B : Nat) → (a b : Bool) →
   | .zero, .zero, .true, .false => rfl
   | .zero, .zero, .false, .true => rfl
   | .zero, .zero, .false, .false => rfl
-  | .zero, .succ B, .true, b => Eq.substProp (fun (t : Nat) => Nat.lt (Bits.cons .true 0) t = .true) (Eq.symm (Bits.cons_ss b B)) rfl
-  | .zero, .succ B, .false, b => Eq.substProp (fun (t : Nat) => Nat.lt (Bits.cons .false 0) t = .true) (Eq.symm (Bits.cons_ss b B)) rfl
-  | .succ A, .zero, a, .true => Eq.substProp (fun (t : Nat) => Nat.lt t (Bits.cons .true 0) = .false) (Eq.symm (Bits.cons_ss a A)) rfl
-  | .succ A, .zero, a, .false => Eq.substProp (fun (t : Nat) => Nat.lt t (Bits.cons .false 0) = .false) (Eq.symm (Bits.cons_ss a A)) rfl
+  | .zero, .succ B, .true, b => Logic.Eq.substProp (fun (t : Nat) => Nat.lt (Bits.cons .true 0) t = .true) (Logic.Eq.symm (Bits.cons_ss b B)) rfl
+  | .zero, .succ B, .false, b => Logic.Eq.substProp (fun (t : Nat) => Nat.lt (Bits.cons .false 0) t = .true) (Logic.Eq.symm (Bits.cons_ss b B)) rfl
+  | .succ A, .zero, a, .true => Logic.Eq.substProp (fun (t : Nat) => Nat.lt t (Bits.cons .true 0) = .false) (Logic.Eq.symm (Bits.cons_ss a A)) rfl
+  | .succ A, .zero, a, .false => Logic.Eq.substProp (fun (t : Nat) => Nat.lt t (Bits.cons .false 0) = .false) (Logic.Eq.symm (Bits.cons_ss a A)) rfl
   | .succ A, .succ B, a, b =>
-    @Eq.trans Bool (Nat.lt (Bits.cons a (Nat.succ A)) (Bits.cons b (Nat.succ B))) (Nat.lt (Bits.cons a A) (Bits.cons b B))
+    @Logic.Eq.trans Bool (Nat.lt (Bits.cons a (Nat.succ A)) (Bits.cons b (Nat.succ B))) (Nat.lt (Bits.cons a A) (Bits.cons b B))
       (Bool.or (Nat.lt A B) (Bool.and (Nat.beq A B) (Bool.and (Bool.not a) b)))
       (Bits.congr2 Nat.lt (Bits.cons_ss a A) (Bits.cons_ss b B)) (Bits.lt_cons A B a b)
 def Bits.beq_cons : (A B : Nat) → (a b : Bool) →
@@ -730,12 +730,12 @@ def Bits.beq_cons : (A B : Nat) → (a b : Bool) →
   | .zero, .zero, .true, .false => rfl
   | .zero, .zero, .false, .true => rfl
   | .zero, .zero, .false, .false => rfl
-  | .zero, .succ B, .true, b => Eq.substProp (fun (t : Nat) => Nat.beq (Bits.cons .true 0) t = .false) (Eq.symm (Bits.cons_ss b B)) rfl
-  | .zero, .succ B, .false, b => Eq.substProp (fun (t : Nat) => Nat.beq (Bits.cons .false 0) t = .false) (Eq.symm (Bits.cons_ss b B)) rfl
-  | .succ A, .zero, a, .true => Eq.substProp (fun (t : Nat) => Nat.beq t (Bits.cons .true 0) = .false) (Eq.symm (Bits.cons_ss a A)) rfl
-  | .succ A, .zero, a, .false => Eq.substProp (fun (t : Nat) => Nat.beq t (Bits.cons .false 0) = .false) (Eq.symm (Bits.cons_ss a A)) rfl
+  | .zero, .succ B, .true, b => Logic.Eq.substProp (fun (t : Nat) => Nat.beq (Bits.cons .true 0) t = .false) (Logic.Eq.symm (Bits.cons_ss b B)) rfl
+  | .zero, .succ B, .false, b => Logic.Eq.substProp (fun (t : Nat) => Nat.beq (Bits.cons .false 0) t = .false) (Logic.Eq.symm (Bits.cons_ss b B)) rfl
+  | .succ A, .zero, a, .true => Logic.Eq.substProp (fun (t : Nat) => Nat.beq t (Bits.cons .true 0) = .false) (Logic.Eq.symm (Bits.cons_ss a A)) rfl
+  | .succ A, .zero, a, .false => Logic.Eq.substProp (fun (t : Nat) => Nat.beq t (Bits.cons .false 0) = .false) (Logic.Eq.symm (Bits.cons_ss a A)) rfl
   | .succ A, .succ B, a, b =>
-    @Eq.trans Bool (Nat.beq (Bits.cons a (Nat.succ A)) (Bits.cons b (Nat.succ B))) (Nat.beq (Bits.cons a A) (Bits.cons b B))
+    @Logic.Eq.trans Bool (Nat.beq (Bits.cons a (Nat.succ A)) (Bits.cons b (Nat.succ B))) (Nat.beq (Bits.cons a A) (Bits.cons b B))
       (Bool.and (Nat.beq A B) (Sat.boolEq a b))
       (Bits.congr2 Nat.beq (Bits.cons_ss a A) (Bits.cons_ss b B)) (Bits.beq_cons A B a b)
 def Bits.ltId : (L E a b c : Bool) →
@@ -748,13 +748,13 @@ def Bits.ltc_lt_cons (k : Nat) (c a b : Bool) (A B : Nat)
     (ih : Bits.ltc (Bits.ltStep a b c) A B k = Bool.or (Nat.lt A B) (Bool.and (Nat.beq A B) (Bits.ltStep a b c))) :
     Bits.ltc c (Bits.cons a A) (Bits.cons b B) (Nat.succ k)
       = Bool.or (Nat.lt (Bits.cons a A) (Bits.cons b B)) (Bool.and (Nat.beq (Bits.cons a A) (Bits.cons b B)) c) :=
-  @Eq.trans Bool (Bits.ltc c (Bits.cons a A) (Bits.cons b B) (Nat.succ k)) (Bits.ltc (Bits.ltStep a b c) A B k)
+  @Logic.Eq.trans Bool (Bits.ltc c (Bits.cons a A) (Bits.cons b B) (Nat.succ k)) (Bits.ltc (Bits.ltStep a b c) A B k)
     (Bool.or (Nat.lt (Bits.cons a A) (Bits.cons b B)) (Bool.and (Nat.beq (Bits.cons a A) (Bits.cons b B)) c))
     (Bits.ltc_cons c a b A B k)
-    (@Eq.trans Bool (Bits.ltc (Bits.ltStep a b c) A B k) (Bool.or (Nat.lt A B) (Bool.and (Nat.beq A B) (Bits.ltStep a b c)))
+    (@Logic.Eq.trans Bool (Bits.ltc (Bits.ltStep a b c) A B k) (Bool.or (Nat.lt A B) (Bool.and (Nat.beq A B) (Bits.ltStep a b c)))
       (Bool.or (Nat.lt (Bits.cons a A) (Bits.cons b B)) (Bool.and (Nat.beq (Bits.cons a A) (Bits.cons b B)) c))
       ih
-      (Eq.symm (@Eq.trans Bool
+      (Logic.Eq.symm (@Logic.Eq.trans Bool
         (Bool.or (Nat.lt (Bits.cons a A) (Bits.cons b B)) (Bool.and (Nat.beq (Bits.cons a A) (Bits.cons b B)) c))
         (Bool.or (Bool.or (Nat.lt A B) (Bool.and (Nat.beq A B) (Bool.and (Bool.not a) b))) (Bool.and (Bool.and (Nat.beq A B) (Sat.boolEq a b)) c))
         (Bool.or (Nat.lt A B) (Bool.and (Nat.beq A B) (Bits.ltStep a b c)))
@@ -768,8 +768,8 @@ def Bits.ltc_lt : (k : Nat) → (c : Bool) → (A B : Nat) → Nat.lt A (Nat.pow
   | .zero, _, .succ A, _, h, _ => absurd (Sat.contra (Nat.lt A 0) h (Bits.ltz A))
   | .zero, _, .zero, .succ B, _, h => absurd (Sat.contra (Nat.lt B 0) h (Bits.ltz B))
   | .succ k, c, A, B, hA, hB =>
-    Eq.substProp (fun (t : Nat) => Bits.ltc c t B (Nat.succ k) = Bool.or (Nat.lt t B) (Bool.and (Nat.beq t B) c)) (Bits.decomp A)
-      (Eq.substProp (fun (t : Nat) => Bits.ltc c (Bits.cons (Bits.odd A) (Bits.half A)) t (Nat.succ k)
+    Logic.Eq.substProp (fun (t : Nat) => Bits.ltc c t B (Nat.succ k) = Bool.or (Nat.lt t B) (Bool.and (Nat.beq t B) c)) (Bits.decomp A)
+      (Logic.Eq.substProp (fun (t : Nat) => Bits.ltc c (Bits.cons (Bits.odd A) (Bits.half A)) t (Nat.succ k)
             = Bool.or (Nat.lt (Bits.cons (Bits.odd A) (Bits.half A)) t) (Bool.and (Nat.beq (Bits.cons (Bits.odd A) (Bits.half A)) t) c))
         (Bits.decomp B)
         (Bits.ltc_lt_cons k c (Bits.odd A) (Bits.odd B) (Bits.half A) (Bits.half B)
@@ -787,11 +787,11 @@ def Bits.le_or : (A B : Nat) → Nat.lt A (Nat.succ B) = Bool.or (Nat.lt A B) (B
 -- the word comparisons, as `bv_decide`'s gates (an `and` of the result with itself)
 def Bits.wlt_bits {ω w : Nat} (x y : UIntN w) :
     UIntN.lt x y = Bool.and (Bits.ltc .false (UIntN.toNat x) (UIntN.toNat y) w) (Bits.ltc .false (UIntN.toNat x) (UIntN.toNat y) w) :=
-  Eq.trans (Eq.symm (Eq.trans (Bits.ltc_lt w .false (UIntN.toNat x) (UIntN.toNat y) (UIntN.toNat_lt x) (UIntN.toNat_lt y))
+  Logic.Eq.trans (Logic.Eq.symm (Logic.Eq.trans (Bits.ltc_lt w .false (UIntN.toNat x) (UIntN.toNat y) (UIntN.toNat_lt x) (UIntN.toNat_lt y))
       (Bits.or_and_false (Nat.lt (UIntN.toNat x) (UIntN.toNat y)) (Nat.beq (UIntN.toNat x) (UIntN.toNat y)))))
-    (Eq.symm (Bits.and_self (Bits.ltc .false (UIntN.toNat x) (UIntN.toNat y) w)))
+    (Logic.Eq.symm (Bits.and_self (Bits.ltc .false (UIntN.toNat x) (UIntN.toNat y) w)))
 def Bits.wle_bits {ω w : Nat} (x y : UIntN w) :
     UIntN.le x y = Bool.and (Bits.ltc .true (UIntN.toNat x) (UIntN.toNat y) w) (Bits.ltc .true (UIntN.toNat x) (UIntN.toNat y) w) :=
-  Eq.trans (Eq.trans (Bits.le_or (UIntN.toNat x) (UIntN.toNat y))
-      (Eq.symm (Bits.ltc_lt w .true (UIntN.toNat x) (UIntN.toNat y) (UIntN.toNat_lt x) (UIntN.toNat_lt y))))
-    (Eq.symm (Bits.and_self (Bits.ltc .true (UIntN.toNat x) (UIntN.toNat y) w)))
+  Logic.Eq.trans (Logic.Eq.trans (Bits.le_or (UIntN.toNat x) (UIntN.toNat y))
+      (Logic.Eq.symm (Bits.ltc_lt w .true (UIntN.toNat x) (UIntN.toNat y) (UIntN.toNat_lt x) (UIntN.toNat_lt y))))
+    (Logic.Eq.symm (Bits.and_self (Bits.ltc .true (UIntN.toNat x) (UIntN.toNat y) w)))

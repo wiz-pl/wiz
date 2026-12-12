@@ -1,0 +1,3 @@
+/-- Fixture: the dev shell's generated file beside the duplicate fixture.  It is
+skipped like everywhere else, so it must not influence the duplicate result. -/
+def same : Nat := 2

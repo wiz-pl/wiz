@@ -9,6 +9,7 @@ set_option compiler.extract_closed false
 namespace Tests.Elab
 
 def procPrelude : String := "import Prelude
+import Deriving
 syntax (name := twice) \"twice!\" term : term
 def twiceMacro : Macro := fun stx => do
   e ← MacroM.pure (Syntax.getArg stx 1);
@@ -33,16 +34,16 @@ def builtinGroup : Group where
           "def w : UIntN.beq (U64.ofNat 9223372036854775808) (U64.ofNat 9223372036854775809) = .false := rfl\n" ++
           "#reduce Nat.beq 3 4\n#reduce Nat.lt 3 4") [".false", ".true"] },
     { name := "numerals and native arithmetic", run := fun _ =>
-        okLib "import Prelude\n#eval 100 * 100 * 100 - 1" ["999999"] },
+        okLib "import Prelude\nimport Deriving\n#eval 100 * 100 * 100 - 1" ["999999"] },
     { name := "recursion over native numbers", run := fun _ =>
-        okLib "import Prelude\ndef fact : Nat → Nat\n  | .zero => 1\n  | .succ n => (.succ n) * fact n\n#eval fact 20"
+        okLib "import Prelude\nimport Deriving\ndef fact : Nat → Nat\n  | .zero => 1\n  | .succ n => (.succ n) * fact n\n#eval fact 20"
           ["2432902008176640000"] },
     { name := "numerals reduce in the kernel", run := fun _ =>
         okLib "import Prelude\ndef t : 2 + 2 = 4 := refl 4" },
     { name := "native equality", run := fun _ =>
-        okLib "import Prelude\n#eval Nat.beq 3 3" [".true"] },
+        okLib "import Prelude\nimport Deriving\n#eval Nat.beq 3 3" [".true"] },
     { name := "division, powers and bits compute natively (#eval)", run := fun _ =>
-        okLib ("import Prelude\n#eval Nat.div 100 7\n#eval Nat.mod 100 7\n#eval 100 / 0\n#eval Nat.mod 5 0\n" ++
+        okLib ("import Prelude\nimport Deriving\n#eval Nat.div 100 7\n#eval Nat.mod 100 7\n#eval 100 / 0\n#eval Nat.mod 5 0\n" ++
           "#eval Nat.pow 2 100\n#eval Nat.land 12 10\n#eval Nat.lor 12 10\n#eval Nat.xor 12 10\n" ++
           "#eval Nat.shiftLeft 3 70\n#eval Nat.shiftRight (Nat.pow 2 100) 98\n#eval Nat.log2 1025\n#eval Nat.log2 0\n#eval Nat.testBit 5 2")
           ["14", "2", "0", "5", "1267650600228229401496703205376", "8", "14", "6", "3541774862152233910272", "4", "10", "0", ".true"] },
@@ -101,7 +102,7 @@ def builtinGroup : Group where
         -- force it. A modest huge power is bounded, so ask for its bit length rather than
         -- printing 1506 digits. (`vNatOp`'s numeral scan must force it: refusing there made
         -- `Nat.log2 (Nat.pow 2 5000)` unfold `log2`'s definition, and this `rfl` timed out.)
-        okLib ("import Prelude\n" ++
+        okLib ("import Prelude\nimport Deriving\n" ++
           "def z : Nat.log2 (Nat.pow 2 5000) = 5000 := refl 5000\n" ++
           "def z2 : Nat.pow 2 5000 = Nat.shiftLeft 1 5000 := rfl\n" ++
           "#eval Nat.log2 (Nat.pow 2 5000)\n#reduce Nat.log2 (Nat.pow 2 5000)")
@@ -122,12 +123,12 @@ def builtinGroup : Group where
         failsLib "import Prelude\ndef bad (h : Nat) : Nat.sub h 1 = Nat.sub h 2 := rfl" "Nat.sub h 2" },
     { name := "implemented_by: compiled code runs the implementation, the kernel the model", run := fun _ => do
         -- the implementation is trusted: here it deliberately differs, to show which runs
-        let src := "import Prelude\ndef model (n : Nat) : Nat := n\ndef impl (n : Nat) : Nat := n + 1\n" ++
+        let src := "import Prelude\nimport Deriving\ndef model (n : Nat) : Nat := n\ndef impl (n : Nat) : Nat := n + 1\n" ++
           "attribute [implemented_by impl] model\ndef t : model 5 = 5 := refl 5\n"
         okLib (src ++ "#eval model 5\n#run model 5") ["6", "6"]
         cRun (src ++ "def main : Nat := model 5") "6" },
     { name := "implemented_by: a fast implementation of a recursive definition", run := fun _ =>
-        okLib ("import Prelude\ndef sumTo : Nat → Nat\n  | .zero => 0\n  | .succ n => .succ n + sumTo n\n" ++
+        okLib ("import Prelude\nimport Deriving\ndef sumTo : Nat → Nat\n  | .zero => 0\n  | .succ n => .succ n + sumTo n\n" ++
           "def sumToFast (n : Nat) : Nat := n * (n + 1) / 2\nattribute [implemented_by sumToFast] sumTo\n" ++
           "def t : sumTo 4 = 10 := refl 10\n#erase sumTo\n#eval sumTo 1000000") ["sumTo := sumToFast", "500000500000"] },
     { name := "implemented_by: the types must agree", run := fun _ =>
@@ -149,12 +150,12 @@ def builtinGroup : Group where
         let s := runFrontend (R := ZeroOneMany) "import Prelude\ndef t : 2 + 2 = 5 := refl 4" { trustedModule := Tests.libModule, loader := fun _ => some prelude }
         check (s.messages.any (·.severity == .error)) "expected an error" },
     { name := "non-ASCII strings are cheap", run := fun _ =>
-        okLib "import Prelude\n#eval \"λ✝\"" ["\"λ✝\""] },
+        okLib "import Prelude\nimport Deriving\n#eval \"λ✝\"" ["\"λ✝\""] },
     { name := "do notation (a macro)", run := fun _ =>
-        okLib ("import Prelude\n#eval (do x ← TacticM.pure 2; y ← TacticM.pure 3; TacticM.pure (x + y) : TacticM Nat)\n" ++
+        okLib ("import Prelude\n#term (do x ← TacticM.pure 2; y ← TacticM.pure 3; TacticM.pure (x + y) : TacticM Nat)\n" ++
           "  (fun n => Tac.setGoals (.cons n .nil) Tac.done)") [".setGoals (.cons 5 .nil) .done"] },
     { name := "quotations build Syntax (Exercise 6.2)", run := fun _ =>
-        okLib "import Prelude\n#eval `(term| f .x)"
+        okLib "import Prelude\n#term `(term| f .x)"
           [".node \"term.app\" (.cons (.node \"term.ident\" (.cons (.ident \"f✝\") .nil)) " ++
            "(.cons (.node \"null\" (.cons (.node \"term.dotIdent\" (.cons (.atom \".\") (.cons (.ident \"x\") .nil))) .nil)) .nil))"] },
     { name := "a procedural macro (Exercise 6.3)", run := fun _ =>
@@ -188,9 +189,9 @@ def builtinGroup : Group where
         okLib "import Prelude\ndef e (x : Bool) (n : Nat) : Bool := match n with\n  | .zero => x\n  | .succ _ => x" },
     { name := "nested match alternatives line up (colGe)", run := fun _ =>
         okLib ("import Prelude\ndef nth : List Bool → Nat → Bool\n  | .cons x t, n => match n with\n" ++
-          "    | .zero => x\n    | .succ m => nth t m\n  | _, _ => .false\n#eval nth (.cons .false (.cons .true .nil)) 1") [".true"] },
+          "    | .zero => x\n    | .succ m => nth t m\n  | _, _ => .false\n#term nth (.cons .false (.cons .true .nil)) 1") [".true"] },
     { name := "string literals", run := fun _ =>
-        okLib "import Prelude\n#eval String.append \"ab\" \"cd\"" ["\"abcd\""] },
+        okLib "import Prelude\nimport Deriving\n#eval String.append \"ab\" \"cd\"" ["\"abcd\""] },
     { name := "a numeral is not a string", run := fun _ => do
         let prelude ← IO.FS.readFile "lib/Prelude.wiz"
         let s := runFrontend (R := ZeroOneMany) "import Prelude\ndef s : String := 3" { trustedModule := Tests.libModule, loader := fun _ => some prelude }

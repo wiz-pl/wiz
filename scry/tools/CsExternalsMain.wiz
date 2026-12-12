@@ -13,8 +13,8 @@ the next model can be chosen from data instead of from guesswork:
 
     cs-externals PATH [PACK.scry]
 
-`PATH` is anything `scry cs` accepts (a directory, a `.csproj`, a `.sln`/`.slnx`, one
-`.cs`), and the file set is exactly `Scry.CsCmd`'s walk (same exclusions). With no pack
+`PATH` is anything `scry cs` Scry.AiFixpoint.accepts (a directory, a `.csproj`, a `.sln`/`.slnx`, one
+`.cs`), and the file Optic.set is exactly `Scry.CsCmd`'s walk (same exclusions). With no pack
 argument it reads the frontend's default pack (`scry/corpus/csharp/csharp.scry`, then
 `rules/csharp.scry`), so the findings are comparable with `scry cs`'s.
 
@@ -81,7 +81,7 @@ def Scry.externRun (args : List String) : EIO Unit :=
   match args with
   | .cons path rest => do
     target ← Scry.Cs.discover path;
-    results ← Scry.Cs.analyseAll target.walk.files;
+    results ← Scry.Cs.analyseAll .false target.walk.files;
     let funcs := List.concat (List.map (fun r => r.funcs) results);
     let packArg : Option String := match rest with
       | .cons p _ => .some p
@@ -116,7 +116,7 @@ def Scry.externRun (args : List String) : EIO Unit :=
       -- are emitted only for names the CLR models cover, so the two tables line up.
       let beforeNames := List.concat (List.map (fun r =>
         List.map (fun nc => nc.1)
-          (Scry.unmodelledCallsWith Scry.isModelledCore prog r)) pr.results);
+          (Scry.unmodelledCallsWith Scry.Models.isModelledCore prog r)) pr.results);
       let beforeRows := Scry.externSort (Scry.externCount beforeNames);
       Scry.externSay ("unmodelled-before\t" ++ Nat.repr (Scry.externTotal beforeRows) ++ "\t"
         ++ Nat.repr (List.length beforeRows));

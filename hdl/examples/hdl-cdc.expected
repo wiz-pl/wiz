@@ -8,7 +8,7 @@ examples/hdl-cdc.wiz:97:1: info: []
 examples/hdl-cdc.wiz:99:1: info: []
 examples/hdl-cdc.wiz:100:1: info: "module counter(input clk, output [7:0] y);\n  reg [7:0] r; initial r = 8'd0;\n  wire [7:0] n3 = r + 8'd1;\n  always @(posedge clk) r <= n3;\n  assign y = r;\nendmodule\n"
 examples/hdl-cdc.wiz:102:1: info: ["a clk2 signal (wiz_sync2.q) is used by clk logic (register r): no synchroniser", "the clock net at node 2 is on clock domain clk2, which the netlist does not declare (clk)"]
-examples/hdl-cdc.wiz:104:1: info: .error "simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 2) has no behavioural model"
+examples/hdl-cdc.wiz:104:1: info: Except.error "simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 2) has no behavioural model"
 examples/hdl-cdc.wiz:127:1: info: ["a clk signal (register tx_r) is used by clk2 logic (register rx_r): no synchroniser"]
 examples/hdl-cdc.wiz:128:1: info: []
 examples/hdl-cdc.wiz:129:1: info: "module cross(input clk, input clk2, input [0:0] go, output [0:0] q);\n  reg [0:0] tx_r; initial tx_r = 1'd0;\n  reg [0:0] rx_r; initial rx_r = 1'd0;\n  wire [0:0] n4;\n  wiz_sync2 u3 (.clk(clk2), .d(tx_r), .q(n4));\n  always @(posedge clk) tx_r <= go;\n  always @(posedge clk2) rx_r <= n4;\n  assign q = rx_r;\nendmodule\n"
@@ -20,4 +20,4 @@ examples/hdl-cdc.wiz:146:1: info: "set_io clk 21\nset_io go 1\nset_io q 2\nset_f
 examples/hdl-cdc.wiz:151:1: info: ["synchroniser wiz_sync2 (node 5): its data is in its clock's own domain clk2, not another one"]
 examples/hdl-cdc.wiz:161:1: info: []
 examples/hdl-cdc.wiz:162:1: info: "module cross(input clk, input clk2, input [0:0] go, output [0:0] q);\n  reg [0:0] tx_r; initial tx_r = 1'd0;\n  reg [0:0] rx_r; initial rx_r = 1'd0;\n  wire [0:0] n4;\n  wire [0:0] n6;\n  BUFG u3 (.I(clk2), .O(n4));\n  wiz_sync2 u5 (.clk(n4), .d(tx_r), .q(n6));\n  always @(posedge clk) tx_r <= go;\n  always @(posedge clk2) rx_r <= n6;\n  assign q = rx_r;\nendmodule\n"
-examples/hdl-cdc.wiz:164:1: info: .error "simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 3) has no behavioural model"
+examples/hdl-cdc.wiz:164:1: info: Except.error "simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 3) has no behavioural model"

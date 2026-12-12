@@ -287,7 +287,7 @@ def group : Group where
         IO.FS.writeFile (other / "data.txt") "elsewhere\n"
         let uriIn (d : System.FilePath) : String := s!"file://{d}/main.wiz"
         let srv : LSP.Server := { (← server) with folders := [dir] }
-        let src := "import Prelude\ndef s : String := include_str \"data.txt\"\n#eval s\n"
+        let src := "import Prelude\ndef s : String := include_str \"data.txt\"\n#term s\n"
         -- a valid sibling include: no error, and the text arrives (`#eval` prints it)
         let (srv, out) ← openAt srv (uriIn dir) src
         checkEq ([] : List String) (errorsIn out)
@@ -311,7 +311,7 @@ def group : Group where
         -- an `include_str` in an imported module resolves against that module's file
         let libs := (← server).libs.insert "Extra" (s!"{dir}/Extra.wiz", "import Prelude\ndef data : String := include_str \"data.txt\"\n")
         let srv : LSP.Server := { srv with libs }
-        let (_, out) ← openAt srv (uriIn dir) "import Prelude\nimport Extra\n#eval data\n"
+        let (_, out) ← openAt srv (uriIn dir) "import Prelude\nimport Extra\n#term data\n"
         checkEq ([] : List String) (errorsIn out)
         checkEq ["\"bye\\n\""] (infosIn out) }
   ]
@@ -335,6 +335,23 @@ def formatEdits (srv : LSP.Server) (src : String) (range? : Option (Nat × Nat) 
   match (out[0]!.getObjVal? "result").toOption with
   | some (.arr es) => pure (srv, es)
   | _ => pure (srv, #[])
+
+/-- A `textDocument/diagnostic` pull at `file:///t.wiz`, sending back the `resultId` the
+client already has as `previousResultId` (when it has one): the reply's `result`, or its
+`error`. -/
+def pullDiagnostics (srv : LSP.Server) (previous : Option String := none) :
+    IO (LSP.Server × Lean.Json) := do
+  let prevJson := match previous with
+    | some r => s!",\"previousResultId\":\"{r}\""
+    | none => ""
+  let (srv, out) ← LSP.handle srv (req s!"\{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"textDocument/diagnostic\",\"params\":\{\"textDocument\":\{\"uri\":\"file:///t.wiz\"}{prevJson}}}")
+  pure (srv, (out[0]!.getObjVal? "result").toOption.getD ((out[0]!.getObjVal? "error").toOption.getD Lean.Json.null))
+
+/-- A `textDocument/didChange` of `file:///t.wiz` to `src` at `version`. -/
+def changeDoc (srv : LSP.Server) (src : String) (version : Nat) : IO (LSP.Server × Array Lean.Json) :=
+  LSP.handle srv (Lean.Json.mkObj [("jsonrpc", "2.0"), ("method", "textDocument/didChange"),
+    ("params", Lean.Json.mkObj [("textDocument", Lean.Json.mkObj [("uri", "file:///t.wiz"), ("version", version)]),
+                                ("contentChanges", Lean.Json.arr #[Lean.Json.mkObj [("text", src)]])])])
 
 /-- Apply a `TextEdit` array to `src` (the edits' positions are into `src`). -/
 def applyTextEdits (src : String) (es : Array Lean.Json) : String :=
@@ -664,6 +681,51 @@ def serverGroup : Group where
         let (_, out4) ← LSP.handle srv2 (req "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"textDocument/formatting\",\"params\":{\"textDocument\":{\"uri\":\"file:///t.wiz\"},\"options\":{\"tabSize\":2,\"insertSpaces\":false}}}")
         check (has out4[0]! "insertSpaces") s!"no error: {out4[0]!.compress}"
         checkEq "-32602" ((LSP.get? out4[0]! ["error", "code"]).getD Lean.Json.null).compress },
+    { name := "textDocument/diagnostic: full, resultId/unchanged, version on publish", run := fun _ => do
+        -- the capability: pull diagnostics, with inter-file dependencies (includes,
+        -- imports) and no workspace-wide pull
+        let (_, caps) ← LSP.handle (← server) (req "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
+        check (has caps[0]! "diagnosticProvider") "no diagnosticProvider"
+        check (has caps[0]! "\"identifier\":\"wiz\"") s!"diagnosticProvider: {caps[0]!.compress}"
+        check (has caps[0]! "\"interFileDependencies\":true") s!"diagnosticProvider: {caps[0]!.compress}"
+        check (has caps[0]! "\"workspaceDiagnostics\":false") s!"diagnosticProvider: {caps[0]!.compress}"
+        -- a document with one error: the publish carries its version and the error
+        let src := "import Prelude\ndef two : Nat := nope\n"
+        let (srv, out) ← openDoc src
+        checkEq "1" ((LSP.get? out[0]! ["params", "version"]).getD Lean.Json.null).compress
+        let published := match LSP.get? out[0]! ["params", "diagnostics"] with
+          | some (.arr ds) => ds
+          | _ => #[]
+        checkEq 1 published.size
+        -- no previous id: the whole report, the list the publish carried
+        let (srv, r) ← pullDiagnostics srv
+        checkEq "full" (LSP.getStr r ["kind"])
+        let rid := LSP.getStr r ["resultId"]
+        check (!rid.isEmpty) s!"no resultId: {r.compress}"
+        checkEq (Lean.Json.arr published).compress ((LSP.get? r ["items"]).getD Lean.Json.null).compress
+        -- the id the client has is still current: `unchanged`, and no list
+        let (srv, r2) ← pullDiagnostics srv (some rid)
+        checkEq "unchanged" (LSP.getStr r2 ["kind"])
+        checkEq rid (LSP.getStr r2 ["resultId"])
+        check (LSP.get? r2 ["items"]).isNone s!"items in an unchanged report: {r2.compress}"
+        -- an edit: the publish's version moves on, the old id is stale and the report is
+        -- the new list; the new id is current in turn
+        let fixed := "import Prelude\ndef two : Nat := 1\n"
+        let (srv, out2) ← changeDoc srv fixed 2
+        checkEq "2" ((LSP.get? out2[0]! ["params", "version"]).getD Lean.Json.null).compress
+        let republished := match LSP.get? out2[0]! ["params", "diagnostics"] with
+          | some (.arr ds) => ds
+          | _ => #[]
+        let (srv, r3) ← pullDiagnostics srv (some rid)
+        checkEq "full" (LSP.getStr r3 ["kind"])
+        let rid2 := LSP.getStr r3 ["resultId"]
+        check (rid2 != rid) "the resultId survived an edit"
+        checkEq (Lean.Json.arr republished).compress ((LSP.get? r3 ["items"]).getD Lean.Json.null).compress
+        let (_, r4) ← pullDiagnostics srv (some rid2)
+        checkEq "unchanged" (LSP.getStr r4 ["kind"])
+        -- a document that is not open is an error, not an empty (clean) report
+        let (_, bad) ← LSP.handle srv (req "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"textDocument/diagnostic\",\"params\":{\"textDocument\":{\"uri\":\"file:///nowhere.wiz\"}}}")
+        checkEq "-32602" ((LSP.get? bad[0]! ["error", "code"]).getD Lean.Json.null).compress },
     { name := "wiz/plainGoal and wiz/plainTermGoal", run := fun _ => do
         let src := tacticSrc ++ "def f (n : Nat) : Nat := Nat.add n _\n"
         let (srv, _) ← openDoc src
@@ -1097,7 +1159,7 @@ def serverGroup : Group where
           "macro_rules\n  | `(term| run_calc [ $t ] done) => `(term| $t)\n" ++
           "macro_rules\n  | `(term| run_calc when $c yes $a no $b done) => `(term| match run_calc $c done with | .true => run_calc $a done | .false => run_calc $b done)\n" ++
           "def no (yes : Nat) : Nat := yes\n" ++
-          "#eval run_calc when [Bool.true] yes [no 1] no [3] done\n" ++
+          "#term run_calc when [Bool.true] yes [no 1] no [3] done\n" ++
           "def k : Nat → Nat := by\n  intro n\n  exact n\n"
         let (srv, _) ← openDoc src
         let (_, out) ← LSP.handle srv (req "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/semanticTokens/full\",\"params\":{\"textDocument\":{\"uri\":\"file:///t.wiz\"}}}")
@@ -1164,7 +1226,7 @@ def serverGroup : Group where
           "syntax (name := var) ident : calc_e\nsyntax (name := host) \"[\" term \"]\" : calc_e\n" ++
           "syntax:20 (name := ifE) \"when\" calc_e \"yes\" calc_e:20 \"no\" calc_e:20 : calc_e\n" ++
           "syntax (name := calc) \"run_calc\" calc_e \"done\" : term\n" ++
-          "#eval run_calc when [0] ye\n#eval run_calc wh\n"
+          "#term run_calc when [0] ye\n#term run_calc wh\n"
         let (srv, _) ← openDoc src
         checkEq ["yes"] (labels (← completions srv src (offAfter src "] ye")))
         checkEq ["when"] (labels (← completions srv src (offAfter src "run_calc wh"))) },
@@ -1460,7 +1522,7 @@ def serverGroup : Group where
         -- Deriving arrive with the cohesion stack); a module whose file is absent is skipped
         for (m, p) in [("Optic", "lib/Optic.wiz"), ("Functor", "lib/Functor.wiz"),
                        ("Region", "lib/Region.wiz"), ("Text", "lib/Text.wiz"),
-                       ("Feral", "lib/Feral.wiz"), ("FeralCore", "drafts/feral/lib/FeralCore.wiz"),
+                       ("Feral", "lib/Feral.wiz"), ("FeralCore", "Tests/fixtures/feral/lib/FeralCore.wiz"),
                        ("Data.Result", "lib/Data/Result.wiz"), ("Logic", "lib/Logic.wiz"),
                        ("OpticDerive", "lib/OpticDerive.wiz"), ("Deriving", "lib/Deriving.wiz")] do
           if ← System.FilePath.pathExists p then
@@ -1487,7 +1549,7 @@ def serverGroup : Group where
         checkEq 3 (LSP.getNat r ["range", "start", "line"])
         checkEq 2 (LSP.getNat r ["range", "start", "character"])
         -- a type error of the lowering (unchecked) is at the expression, line 13 (not the item, line 8)
-        let bad ← IO.FS.readFile "drafts/feral/rejected/surface/E0499_two_mut.wiz"
+        let bad ← IO.FS.readFile "Tests/fixtures/feral/rejected/surface/E0499_two_mut.wiz"
         let bad := bad.replace "\nferal\n" "\n#unchecked feral\n"
         let msg := Lean.Json.mkObj [("jsonrpc", "2.0"), ("method", "textDocument/didChange"),
           ("params", Lean.Json.mkObj [("textDocument", Lean.Json.mkObj [("uri", "file:///t.wiz"), ("version", (2 : Nat))]),

@@ -8,7 +8,7 @@ import Hdl.Core
 
 -- A small, deterministic benchmark of the standard library's hot data structures:
 -- `StrMap`, `Array`, `Bytes`, `String` (a `List Char`), the ordered read-back of
--- `U64Map` (`toList` sorts), and `NatList.hash` (hdl/src/Hdl/Core.wiz).
+-- `U64Map` (`toList` sorts), and `Hdl.Core.NatList.hash` (hdl/src/Hdl/Core.wiz).
 --
 --   wiz build bench/stdlib-bench.wiz -o stdlib-bench
 --   ./stdlib-bench MODE N
@@ -44,7 +44,7 @@ import Hdl.Core
 --   list-index    (4000)    10 passes of N reads of a `List Nat` by index (the pattern
 --                           `array-index` replaces; its cost grows with the index)
 --   egraph        (3000)    build N e-nodes, union N pairs, then 10N `find`s (the
---                           union-find parent/rank/cost tables are `U64Array`s)
+--                           union-find parent/rank/cost tables are `WordArray.U64Array`s)
 --
 -- (The harness passes a mode and size; with no arguments the program runs every mode at
 -- its default size and prints one checksum per line.)
@@ -346,7 +346,7 @@ def hashList (k : Nat) : List Nat :=
 def hashBase : List Nat := hashList 0
 def hashGo (l : List Nat) : Nat → Nat → Nat
   | .zero, acc => acc
-  | .succ k, acc => hashGo l k (digest acc (NatList.hash l (Nat.add k 7)))
+  | .succ k, acc => hashGo l k (digest acc (Hdl.Core.NatList.hash l (Nat.add k 7)))
 
 def runHash (n : Nat) : Nat := hashGo hashBase n 0
 
@@ -360,7 +360,7 @@ def listIndexPass (l : List Nat) (n : Nat) : Nat → Nat → Nat
   | .zero, acc => acc
   | .succ i, acc =>
     let j := Nat.mod (i * 7919) n;
-    listIndexPass l n i (digest acc (List.getD l j 0))
+    listIndexPass l n i (digest acc (WordArray.List.getD l j 0))
 
 def listIndexPasses (n : Nat) (l : List Nat) : Nat → Nat → Nat
   | .zero, acc => acc

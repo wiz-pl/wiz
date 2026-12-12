@@ -1,0 +1,17 @@
+import Prelude
+
+namespace __root__
+-- The build identity of the self-hosted toolchain, as a module of its own: the driver
+-- (`Cli.wiz`) and the module loader (`Modules.wiz`) read it. A **build** overwrites this
+-- file with its own values (the release string, a hash of the sources, the library root
+-- to try first); the checked-in copy is the development default so that `wiz check
+-- selfhost/Main.wiz -I selfhost` works in the checkout.
+--
+-- `defaultLibRoot` `""` means "no root baked in": find `lib/` beside the executable and
+-- in its ancestors. `toolchainId` salts the driver's cache key; a development compiler
+-- that has not been through a build uses a constant, so its cache is per-source-path,
+-- not per-content — the tests and Nix build always write the content hash.
+def defaultLibRoot : String := ""
+def wizVersion : String := "0.1.0-dev"
+def toolchainId : String := "selfhost-dev"
+end

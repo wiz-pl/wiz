@@ -13,7 +13,7 @@ import Scry.Certify
 
 The pure analysis and rendering half of `scry project --taint`. `Scry.Project` has
 already qualified static names (`static:<tu>:<name>`), so the flattened program is a
-single name space and the existing points-to, summary fixpoint and taint rules run across
+single name space and the existing points-to, summary Scry.AiFixpoint.fixpoint and taint rules run across
 translation-unit boundaries without a second engine. A finding's primary span is mapped
 back through its own unit's `Scry.Preprocessed` table, so a result in a header points at
 the header.
@@ -55,8 +55,8 @@ structure Scry.ProjectReport where
 /-- The original file and text of a span, using its own unit's file table. -/
 def Scry.Project.spanFile (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Wil.Span) :
     String × String :=
-  let uri := List.getD u.tu.paths sp.file u.path;
-  let text := List.getD u.tu.files sp.file "";
+  let uri := WordArray.List.getD u.tu.paths sp.file u.path;
+  let text := WordArray.List.getD u.tu.files sp.file "";
   (uri, text)
 
 /-- The origin of a span; when the original text is unavailable (a missing system
@@ -75,7 +75,7 @@ partial def Scry.Project.originsOfGo (p : Scry.Project) (i : Nat) (funcs : List 
     (acc : Scry.OriginMap) : Scry.OriginMap :=
   match funcs with
   | .nil => List.reverse acc
-  | .cons f rest => match Scry.nthOpt p.units (List.getD p.funcTu i 0) with
+  | .cons f rest => match Scry.nthOpt p.units (WordArray.List.getD p.funcTu i 0) with
     | .none => Scry.Project.originsOfGo p (Nat.succ i) rest acc
     | .some u =>
       let g := Scry.flatten f;
@@ -112,7 +112,7 @@ def Scry.Project.boundaries (p : Scry.Project) : List Scry.BoundaryFinding :=
 
 /-- Analyse the whole project: points-to, cross-TU summaries, rules, certificates,
 origins and per-unit boundary warnings. -/
-def Scry.analyzeProjectModels (models : Scry.ModelPack) (p : Scry.Project)
+def Scry.analyzeProjectModels (models : Scry.Models.ModelPack) (p : Scry.Project)
     (pack : Scry.RulePack) (cache : Scry.CacheStats) : Scry.ProjectReport :=
   let pr := Scry.analyzeModels models p.program pack;
   let findings := Scry.programFindings pr;
@@ -124,7 +124,7 @@ def Scry.analyzeProjectModels (models : Scry.ModelPack) (p : Scry.Project)
 
 def Scry.analyzeProject (p : Scry.Project) (pack : Scry.RulePack) (cache : Scry.CacheStats) :
     Scry.ProjectReport :=
-  Scry.analyzeProjectModels Scry.defaultModels p pack cache
+  Scry.analyzeProjectModels Scry.Models.defaultModels p pack cache
 
 /-- The origin URI of a finding's sink (`""` when the point has no physical origin). -/
 def Scry.ProjectReport.findingFile (r : Scry.ProjectReport) (f : Scry.RuleFinding) : String :=
@@ -161,7 +161,7 @@ def Scry.ProjectReport.fileCounts (r : Scry.ProjectReport) : List Scry.ProjectFi
 
 /-- The findings index's rows for a report (see `Scry.QuireFindings`). The line is the
 sink's origin line; the message and the evidence path stay in the report's JSON. -/
-def Scry.rowsOfReport (r : Scry.ProjectReport) : List Scry.FindingsIndexRow :=
+def Scry.rowsOfReport (r : Scry.ProjectReport) : List Scry.QuireFindings.FindingsIndexRow :=
   List.map (fun f =>
     let o := Scry.originAt r.origins f.func f.sink;
     let file := match o with
@@ -170,7 +170,7 @@ def Scry.rowsOfReport (r : Scry.ProjectReport) : List Scry.FindingsIndexRow :=
     let line := match o with
       | .some x => x.line
       | .none => 0;
-    Scry.FindingsIndexRow.make f.rule (Scry.Severity.id f.severity) file line f.func f.message)
+    Scry.QuireFindings.FindingsIndexRow.make f.rule (Scry.Severity.id f.severity) file line f.func f.message)
     r.findings
 
 -- ## JSON
@@ -364,7 +364,7 @@ def Scry.Project.relatedJsonAt (p : Scry.Project) (m : Scry.OriginMap)
 def Scry.Project.resultJsonAt (p : Scry.Project) (m : Scry.OriginMap) (pack : Scry.RulePack)
     (f : Scry.RuleFinding) (checked : Bool) : Json :=
   Json.mkObj
-    [ ("ruleId", Json.mkStr (Scry.sarifRuleId f.rule))
+    [ ("ruleId", Json.mkStr (Scry.sarifRuleId "c" f.rule))
     , ("ruleIndex", Json.ofNat (Scry.ruleIndexOf pack f.rule))
     , ("level", Json.mkStr (Scry.Severity.sarif f.severity))
     , ("message", Json.mkObj [("text", Json.mkStr f.message)])
@@ -405,7 +405,7 @@ def Scry.ProjectReport.sarifJson (r : Scry.ProjectReport) : Json :=
   let artifacts := Json.mkArr (List.map (fun path =>
     Json.mkObj [("location", Scry.Project.artifactLocationJson p path)])
     p.artifactPaths);
-  let rules := Json.mkArr (List.map Scry.ruleJson r.pack.rules);
+  let rules := Json.mkArr (List.map (Scry.ruleJson "c") r.pack.rules);
   let driver := Json.mkObj
     [ ("name", Json.mkStr "scry")
     , ("version", Json.mkStr "0.1.0")

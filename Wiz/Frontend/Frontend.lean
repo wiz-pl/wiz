@@ -1,6 +1,7 @@
 import Wiz.Elab.Command
 import Wiz.Module
 import Wiz.LegacyNames
+import Wiz.LegacyNamesData
 import Wiz.Rig.Instances
 import Wiz.Parser.DocComment
 import Wiz.Lint
@@ -13,6 +14,23 @@ so a `syntax` command affects everything after it.
 -/
 
 namespace Wiz
+
+/-- The stage-0 allowlist as the membership test `CommandState.legacy` takes: `keys` is
+`module\twrittenName`, generated in sorted order, so a binary search is exact and
+O(log n) over the 11.6k rows. A *prefix* of a dotted name counts too — the caller
+(`prefixDeclName`'s `legacyUnder`) tests prefixes — so this only answers the exact key. -/
+partial def legacyAllowedFrom (key : String) (lo hi : Nat) : Bool :=
+  if lo >= hi then false
+  else
+    let mid := (lo + hi) / 2
+    match Wiz.LegacyNames.keys[mid]? with
+    | none => false
+    | some k => if k == key then true else if k < key then legacyAllowedFrom key (mid + 1) hi else legacyAllowedFrom key lo mid
+
+def legacyAllowed (module written : String) : Bool :=
+  -- (`Name` is `abbrev Name := String`: the caller's `CommandState.legacy` is
+  -- `Name → String → Bool`, so this is the same function type)
+  legacyAllowedFrom (module ++ "\t" ++ written) 0 Wiz.LegacyNames.keys.size
 
 variable {R : Type} [QRig R] [DecidableEq R] [ToString R] [QuantitySyntax R]
 
@@ -91,8 +109,9 @@ partial def isoKey (base : CommandState R) (m : Name) : Option UInt64 := do
     base.trustNative, base.nativeFuel)
   let settings := mixHash settings (hash (g.assumed, g.quoteErasesProofs, g.pushCalls, g.strictPrivacy, g.module,
     g.pp.useNotation, ppKeys (g.pp.unexpanders.toList.map (·.1)), ppKeys (g.pp.formats.toList.map (·.1))))
-  -- (TT-04) a caller may start from a state with extra attributes/options
-  let registry := toString (repr (base.attrDecls, base.optDecls,
+  -- (TT-04) a caller may start from a state with extra attributes/options; (B1) a term
+  -- elaborator registration also decides how a module's terms elaborate
+  let registry := toString (repr (base.attrDecls, base.optDecls, base.termElabs,
     base.optValues.toList.mergeSort fun a b => decide (a.1 ≤ b.1)))
   let settings := mixHash settings (hash registry)
   let (k, _) ← go [] m {}
@@ -130,7 +149,8 @@ partial def Syntax.nodesOfKind (k : Name) (stx : Syntax) : Array Syntax :=
   if stx.isOfKind k then #[stx] else stx.args.foldl (fun acc a => acc ++ a.nodesOfKind k) #[]
 
 /-- Is `n` the declaration written `x` (or its private kernel name)? -/
-def declIs (n x : Name) : Bool := n == x || n.endsWith ("._0." ++ x)
+def declIs (n x : Name) : Bool :=
+  n == x || n.endsWith ("." ++ x) || n.endsWith ("._0." ++ x)
 
 /-- What a command's declarations are, and their doc comments (`docCommentBefore`, at
 the command, a constructor, a field). `added`: the names the command declared, in order.
@@ -251,6 +271,9 @@ cost is instance arguments in the frontend loop; the measurement is in
 `docs/building.md`, "The Lean build". -/
 @[nospecialize] partial def runFrontend (input : String) (s : CommandState R := {}) : CommandState R :=
   let out := (go input s input.toList.toArray 0 s).checkUnclosedNamespaces
+  -- (test) one summary line for a target that ran `test.runner` cases (the cache path
+  -- appends it in `Cache.elaborateWith`, which does not go through here)
+  let out := out.finishTests
   -- (lint) module-scope rules and per-site suppressions run once, after the target
   -- is elaborated; the pass never changes a declaration
   if out.lintEnabled then Lint.finish out input.toList.toArray else out
@@ -290,8 +313,9 @@ where
               | some (some errs) => (errs, s.checked, memo.get? m, memo)
               | _ =>
                 let isolate (_ : Unit) :=
+                  let globals := { base.globals with namespacePrefix := m }
                   let start := { base with imported := m :: base.imported, messages := #[], module := m,
-                                              checked := s.checked.insert m none }
+                                              globals := globals, checked := s.checked.insert m none }
                   let (iso, memo) := go' src base srcChars 0 start.atModuleStart memo
                   let iso := iso.checkUnclosedNamespaces
                   (({ state := iso, errs := iso.messages.filter (·.severity == .error) } : Isolated R), iso.checked, memo)
@@ -310,10 +334,14 @@ where
               | some iso => if s.pristine then ({ iso with checked, loader := s.loader, cHeaders := s.cHeaders, cSources := s.cSources,
                                                             includes := s.includes, headerDone := s.headerDone,
                                                             imported := iso.imported.filter (!s.imported.contains ·) ++ s.imported }, memo) else
-                  let start := { s with imported := m :: s.imported, messages := #[], module := m }
+                  let globals := { s.globals with namespacePrefix := m }
+                  let start := { s with imported := m :: s.imported, messages := #[], module := m,
+                                        globals := globals }
                   go' src base srcChars 0 start.atModuleStart memo
               | none =>
-                let start := { s with imported := m :: s.imported, messages := #[], module := m }
+                let globals := { s.globals with namespacePrefix := m }
+                let start := { s with imported := m :: s.imported, messages := #[], module := m,
+                                      globals := globals }
                 go' src base srcChars 0 start.atModuleStart memo
             -- (13t) a namespace the module left open is an error in it
             let inner := inner.checkUnclosedNamespaces
@@ -358,6 +386,9 @@ where
   (11s) what they are and their doc comments. -/
   @[nospecialize] step (chars : Array Char) (cmd : Syntax) (s : CommandState R) : CommandState R :=
     let before := s.globals.order.size
+    -- where the command the user wrote starts (a namespace prefix rewrites the name, not
+    -- the range): a failed declaration's message points here
+    let declInfo := cmd.info
     -- (13t) a declaration in a namespace is named `Foo.bar`: prefix it here, once
     let cmd := prefixDeclName s.globals.namespacePrefix s.module s.legacy cmd
     -- (11q) for the language server: the syntax the command uses, by where it was declared
@@ -369,6 +400,18 @@ where
     let s := { s with nextScope := 1000000 + cmd.info.start }
     let s' := ((elabCommand cmd).run { s with pristine := false }).2
     let added := s'.globals.order.extract before s'.globals.order.size
+    -- (diagnostics) a declaration that reported an error and was never added: its later
+    -- uses say which declaration failed, and where, instead of `unknown identifier` (one
+    -- root error, no fabricated cascade). The position is rendered here: only the
+    -- frontend has the file's text.
+    let s' := if let some n := cmdDeclName? cmd then
+        let errs := s'.messages.extract s.messages.size s'.messages.size
+        if errs.any (fun m => m.severity == Severity.error) && (s'.globals.find? n).isNone then
+          let (l, c) := lineCol (String.ofList chars.toList) declInfo.start
+          { s' with globals := { s'.globals with
+              failedDecls := s'.globals.failedDecls.insert n { info := declInfo, pos := s!"{l + 1}:{c + 1}" } } }
+        else s'
+      else s'
     -- (a command macro's located output may have placed them already: keep that)
     let out :=
       { s' with declSites := added.foldl (fun m n => if m.contains n then m else m.insert n (cmd.info, s.module)) s'.declSites,

@@ -14,7 +14,7 @@ def main : IO Unit := do
   let t := Str.append (Str.ofString "hello, ") (Str.ofString "world");
   IO.println (Str.toString (Str.slice t 7 12));
   IO.println (Nat.toString (Str.size t));
-  let m := countWords (.cons "a" (.cons "b" (.cons "a" .nil))) StrMap.empty;
+  let m := countWords ["a", "b", "a"] StrMap.empty;
   IO.println (Nat.toString (StrMap.findD m (Str.ofString "a") 0));
   -- the temporary directory, so the program runs on any machine (and in CI);
   -- the name is fixed, the text is the same for every run, so a concurrent run is safe

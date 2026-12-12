@@ -12,12 +12,13 @@
   # manual, generated with that wiz (never committed); `wiz-web`, `wiz-playground`,
   # `wiz-playground-ui` and `wiz-source-ui`, the Wasm page modules (`web/build*.sh`)
   # built by a derivation instead of in each CI job. CI pushes them to the Cachix cache
-  # `badlydrawnwizards`; see docs/building.md for `nix run`.
+  # `badlydrawnwizards`; see docs/building.md for `nix run`. `wiz-env` is the devShell's
+  # WIZ_* toolchain environment as a sourceable file (scripts/wiz-env.sh), not a tool.
   description = "Wiz: a didactic dependently typed language";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-  outputs = { self, nixpkgs }:
+  outputs = args@{ self, nixpkgs, ... }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
@@ -47,33 +48,46 @@
         gc-ldflags = "-L${pkgs.boehmgc}/lib -Wl,-rpath,${pkgs.boehmgc}/lib -lgc -lpthread";
       };
 
-      # The empty seed `withLakeCache` starts from: a real store path, so the function's
-      # argument is never nullable and the producer is an ordinary derivation whose cold
-      # compile the sandbox enforces (no cache, no dev shell, no network).
-      #
-      # `.lake/build/.keep` is load-bearing: nixpkgs' fixupPhase prunes empty
-      # directories, so an empty `.lake/build` disappears and the seed becomes an
-      # empty store path. `lake-cache.sh build` then refuses it (`$seed/.lake is
-      # missing`) and `withLakeCache` asserts the same. The file is what keeps the
-      # directory, and it costs nothing in the build.
-      emptyLake = pkgs:
-        pkgs.runCommand "empty-lake" { } ''
-          mkdir -p $out/.lake/build
-          : > $out/.lake/build/.keep
-          install -Dm644 ${./lean-toolchain} $out/toolchain
+      # The same values as shell exports, written once: the devShell sources this file
+      # and `packages.wiz-env` is the same text for a command that did not run the
+      # shellHook (`nix develop --command`). `scripts/wiz-env.sh` reads it for
+      # `scripts/fixpoint.sh`. Keep every WIZ_* addition here, not in the shellHook.
+      toolchainEnv = pkgs:
+        let
+          tc = toolchain pkgs;
+          lib = nixpkgs.lib;
+        in
+        pkgs.writeText "wiz-env.sh" ''
+          export WIZ_CFLAGS=${lib.escapeShellArg tc.cflags}
+          export WIZ_LDFLAGS=${lib.escapeShellArg tc.ldflags}
+          export WIZ_LLC=${lib.escapeShellArg tc.llc}
+          export WIZ_GC_CFLAGS=${lib.escapeShellArg tc.gc-cflags}
+          export WIZ_GC_LDFLAGS=${lib.escapeShellArg tc.gc-ldflags}
         '';
 
       packagesFor = pkgs: packagesWith pkgs null;
 
-      # The same packages, built from a prebuilt `.lake` (`lakeCache`): a *different*
-      # derivation from the pure build (the seed is an input, so the hash differs).
-      # Applied to `empty-lake` it is the trusted producer (a cold build inside the
-      # sandbox); applied to a restored seed it is a pull request's warm build. The
-      # `unwrapped` derivation also has a `lake` output: the seed the producer saves.
-      # A flake output cannot be a function in `packages`, but `lib` may hold one.
-      withLakeCache = pkgs: lakeCache: packagesWith pkgs lakeCache;
+      # The same packages, built with a **read-write** `.lake` cache directory: the
+      # directory is an input only by path (its contents are not in the derivation
+      # hash), so a pull request's cached compilation is reused and extended by the
+      # build, instead of being copied from a read-only store seed. The build runs with
+      # the sandbox relaxed (`scripts/cache-build.sh` passes `--option sandbox false`):
+      # the path is a host directory outside the store, and only PR/local builds use it.
+      # `lakeCacheDir = null` is the pure release/merge build.
+      packagesWith = pkgs: lakeCacheDir: packagesWithNse pkgs lakeCacheDir { };
 
-      packagesWith = pkgs: lakeCache:
+      # `wizOverride` is the compiler the web/selfhost packages run (`lib.webWith`,
+      # `lib.selfhostWith`). Without it they take the pure `wiz`, which instantiates
+      # `wiz-unwrapped` — the cold compile the `web` job fell into on every pull request.
+      # It is used **as an identifier** in `nativeBuildInputs = [ wc … ]` - never through a
+      # conditional or a function application, which Nix cannot coerce to a derivation and
+      # reports as "expected a set but found a string with context: /nix/store/…". `null`
+      # means "the tree's own `wiz`".
+      #
+      # `wizCacheDir` is the PR's read-write Wiz elaboration/region cache: when set, the
+      # compiler wrapper passes `--cache DIR`, so the WebAssembly/self-hosted builds extend
+      # the same directory the test shards use. `null` is the pure build.
+      packagesWithNse = pkgs: lakeCacheDir: { wizOverride ? null, wizCacheDir ? null }:
         let
           lib = pkgs.lib;
           fs = lib.fileset;
@@ -83,7 +97,10 @@
           # The commit this evaluation is from: the release's REVISION file, the
           # documentation's source links, and the epoch the archive metadata uses.
           revision = self.rev or self.dirtyRev or "unknown";
-          epoch = toString self.lastModified;
+          # `touched-plan.nix` pins a comparison to another commit's time; an ordinary
+          # `nix build` uses this checkout's own commit time.
+          epoch = let e = args.epoch or null; in
+            if e != null then toString e else toString self.lastModified;
           sourceUrl = "https://github.com/wiz-pl/wiz/blob/${revision}";
 
           # every file the build reads: a change elsewhere (README, tests, Wiz programs)
@@ -128,41 +145,50 @@
               '';
             };
 
-          # The same three binaries from `lakeCache`'s compiled modules. Lake keys an
-          # olean on its inputs' content hashes, so it recompiles exactly what the tree
-          # changed and links the rest; the `toolchain` stamp refuses a seed built for
-          # another lean-toolchain. This derivation has two outputs:
-          #   `out`   the binaries, exactly as the pure build has them (a build from
-          #           `empty-lake` is the same compile, so its bytes are identical);
-          #   `lake`  what Lake wrote, for the next build: `.lake/build/lib` (oleans,
-          #           `.ilean`, traces), `.lake/build/ir`, `.lake/config`, and the
-          #           `toolchain` stamp. `build/bin` is left out (the consumer relinks
-          #           in seconds) and `.lake/cache` never exists here (the build phase
-          #           puts `LAKE_CACHE_DIR` in `$TMPDIR`).
-          cachedUnwrapped =
-            assert lib.assertMsg (lakeCache != null)
-              "flake.nix withLakeCache: no lakeCache seed";
-            assert lib.assertMsg (builtins.pathExists (lakeCache + "/toolchain"))
-              "flake.nix withLakeCache: ${toString lakeCache} has no toolchain stamp (a seed is a withLakeCache `lake` output or `empty-lake`)";
-            assert lib.assertMsg
-              ((builtins.readFile (lakeCache + "/toolchain")) == (builtins.readFile ./lean-toolchain))
-              "flake.nix withLakeCache: ${toString lakeCache} was built for another lean-toolchain; refusing a stale .lake";
+          # The same three binaries from the pull request's read-write `.lake`
+          # directory (`lakeCacheDir`, a host path outside the store; the derivation
+          # hash names the path, not its contents). Lake keys an olean on its inputs'
+          # content hashes, so it recompiles exactly what the tree changed and links the
+          # rest. The build writes through the `.lake` symlink: a failed build leaves the
+          # modules it did compile for the next run, and `scripts/cache-truncate.py`
+          # caps the directory before the Actions cache saves it. Only a PR/local build
+          # passes a non-null directory; the release/merge path is `pureUnwrapped`.
+          cacheUnwrapped =
+            assert lib.assertMsg (lakeCacheDir != null)
+              "flake.nix: lakeCacheDir is null in the cache build";
             pkgs.stdenv.mkDerivation {
               pname = "wiz-unwrapped-lake-cache";
               version = "0.1.0";
               src = buildSrc;
               nativeBuildInputs = [ lean ];
-              outputs = [ "out" "lake" ];
               buildPhase = ''
                 runHook preBuild
-                export HOME=$TMPDIR LAKE_CACHE_DIR=$TMPDIR/lake-cache
-                if [ ! -d ${lakeCache}/.lake ]; then
-                  echo "withLakeCache: ${lakeCache}/.lake is missing" >&2
-                  exit 1
-                fi
-                cp -a ${lakeCache}/.lake .lake
-                chmod -R u+w .lake
-                lake build wiz grail tests
+                # (the unsandboxed build inherits a TMPDIR the build user may not
+                # own; a fresh /tmp dir is the build user's own.)
+                export TMPDIR=$(mktemp -d /tmp/wiz-lake-tmp.XXXXXX)
+                export HOME=$TMPDIR
+                cache=${lib.escapeShellArg lakeCacheDir}
+                # The restored cache is the runner's; Lake's module-artifact cache
+                # chmods and hard-links the files it reuses, and the build user cannot
+                # do either to another user's files (EPERM: 48449579707, 48452557307).
+                # Copy the cache as the build user -- the copy's files are its own --
+                # build on the copy, then copy the result back for the Actions cache.
+                mkdir -p "$cache/.lake" "$TMPDIR/lake"
+                cp -a "$cache/.lake/." "$TMPDIR/lake/" 2>/dev/null || true
+                ln -s "$TMPDIR/lake" .lake
+                # `lake build` names every module it rebuilt; the rest of the modules in
+                # `.lake` are the ones it served, the last-use stamp
+                # `scripts/cache-truncate.py --built-log` moves forward before eviction.
+                log=$TMPDIR/lake-build.log
+                : > "$log"
+                set +e
+                lake build wiz grail tests 2>&1 | tee "$log"
+                rc=''${PIPESTATUS[0]}
+                set -e
+                { grep -oE 'Built [A-Za-z0-9_.]+' "$log" || true; } \
+                  | sed 's/^Built //' | sort -u > "$cache/.built-modules"
+                cp -a "$TMPDIR/lake/." "$cache/.lake/" 2>/dev/null || true
+                [ "$rc" -eq 0 ] || exit "$rc"
                 runHook postBuild
               '';
               installPhase = ''
@@ -170,21 +196,11 @@
                 # the binaries, as the pure derivation installs them
                 mkdir -p $out/bin
                 install -m755 .lake/build/bin/wiz .lake/build/bin/grail .lake/build/bin/tests $out/bin/
-                if [ ! -d .lake/build/lib ]; then
-                  echo "withLakeCache: lake build wrote no .lake/build/lib" >&2
-                  exit 1
-                fi
-                # the next build's seed, without the linked binaries
-                mkdir -p $lake/.lake/build
-                cp -a .lake/build/lib $lake/.lake/build/lib
-                if [ -d .lake/build/ir ]; then cp -a .lake/build/ir $lake/.lake/build/ir; fi
-                if [ -d .lake/config ]; then cp -a .lake/config $lake/.lake/config; fi
-                install -Dm644 ${./lean-toolchain} $lake/toolchain
                 runHook postInstall
               '';
             };
 
-          unwrapped = if lakeCache == null then pureUnwrapped else cachedUnwrapped;
+          unwrapped = if lakeCacheDir == null then pureUnwrapped else cacheUnwrapped;
 
           # The toolchain as flags (stage 23a: nothing reads the environment). Flags on
           # the command line come later and win.
@@ -211,6 +227,7 @@
             "scroll.css" "scroll.js" "scroll-search.js" "highlight.css"
             "lsp-client.js" "doc-live.js" "doc-live.css"
             "framework/mount.js" "framework/driver.js" "framework/runtime.js"
+            "framework/adopt.js" "framework/wire.js"
           ];
           docSiteSource = fs.toSource {
             root = ./web;
@@ -258,6 +275,21 @@
               # from starting one wiz process per module.
               # A lib module that does not check is a real failure: xargs runs the rest and
               # exits non-zero, and the phase fails.
+              #
+              # The `.owiz` files are a build-time cache for the prewarm itself: a check's
+              # module replays from an earlier check's artifact, which is faster than
+              # replaying the text cache (measured on a 20-module subset: 36 s with the
+              # artifacts against 54 s with `--no-owiz`). They are not part of the packaged
+              # cache, though: the wrappers serve it with `--cache-ro` (an explicit cache
+              # mode where the source artifacts are off), so an installed `.owiz` would
+              # never be served. Remove them before the store is sealed; the small `.iwiz`
+              # info files stay beside `share/wiz/lib`'s sources for `wiz symbols` and
+              # `wiz doc`.
+              #
+              # Each check is bounded (`PREWARM_TIMEOUT`, 300 s): a module that takes
+              # longer is skipped with a warning instead of consuming the job's wall (the
+              # cold cache only means a user elaborates that module once). A real check
+              # error still fails the build.
               export HOME=$TMPDIR
               cd $share
               cache=$share/cache
@@ -267,7 +299,13 @@
               case "$jobs" in *[!0-9]*) jobs=0 ;; esac
               if [ "$jobs" -le 0 ]; then jobs=4; fi
               [ "$jobs" -le 8 ] || jobs=8
-              echo "prewarm: $jobs concurrent wiz check processes"
+              # The packaged build prewarms the cache; the read-write (pull request)
+              # build does not. On the cold run 48499414704 (2026-12-10) this prewarm
+              # ran from 07:53:59 to the job's 300-minute wall at 12:52:48 without
+              # finishing; the lean job's work is the Lake build, and the test shards
+              # fill their own Wiz cache. The store still gets an empty cache
+              # directory for `--cache-ro` to serve.
+              prewarm=${if lakeCacheDir == null then "1" else "0"}
               cat > "$TMPDIR/check-module.sh" <<'EOF'
 #!/bin/sh
 # check-module.sh WIZ CACHE LIB TMP FLAGS... MODULE: check `import MODULE` through a
@@ -279,13 +317,28 @@ shift 5
 root=$(mktemp "$tmp/lib-import.XXXXXX.wiz")
 trap 'rm -f "$root"' EXIT
 printf 'import %s\n' "$module" > "$root"
-"$wiz" "$@" --cache "$cache" -I "$lib" check "$root"
+limit=''${PREWARM_TIMEOUT:-300}
+set +e
+timeout --kill-after=10 "$limit" "$wiz" "$@" --cache "$cache" -I "$lib" check "$root"
+rc=$?
+set -e
+case "$rc" in
+  124|137) echo "prewarm: skipped $module after $limit s (timeout)" >&2; exit 0 ;;
+esac
+exit "$rc"
 EOF
+              if [ "$prewarm" = 1 ]; then
+              echo "prewarm: $jobs concurrent wiz check processes"
               find lib -name '*.wiz' | LC_ALL=C sort | while IFS= read -r f; do
                 m=''${f#lib/}; m=''${m%.wiz}; m=''${m//\//.}
                 printf '%s\n' "$m"
               done | xargs -P "$jobs" -I@ sh "$TMPDIR/check-module.sh" \
                 "$PWD/.lake/build/bin/wiz" "$cache" "$share/lib" "$TMPDIR" @ ${addArgs tcFlags}
+              # The prewarm's `.owiz` files are a build-time cache, not a toolchain
+              # output: keep the small `.iwiz` info artifacts for `wiz symbols`/`wiz doc`,
+              # drop the environment deltas before the store is sealed.
+              find lib -name '*.owiz' -delete
+              find lib -name '*.owiz.wizs' -delete
               # grail elaborates in-process under its *own* binary hash (the build file,
               # Grail and Prelude, before every command, and each `check` job), so it
               # hits none of the entries above: the two namespaces are disjoint by
@@ -306,6 +359,7 @@ EOF
                 '  |> Package.check "std" "main.wiz"' > "$warm/grail.wiz"
               printf 'import Std\n' > "$warm/main.wiz"
               .lake/build/bin/grail ${addArgs tcFlags} -C "$warm" --cache "$cache" build
+              fi
               # The binary's memo names the build-time executable path in its stamp, and the
               # per-root pointers name the build-time import files; both are write-cache
               # aids that a `--cache-ro` layer never reads, so the store ships neither.
@@ -328,6 +382,19 @@ EOF
               platforms = systems;
             };
           };
+          # The compiler the web/selfhost packages run (`WIZ=…` and their
+          # `nativeBuildInputs`). `lib.webWith <store path>` sets it to the lean job's
+          # build, so a pull request substitutes it instead of cold-building
+          # `wiz-unwrapped` (the same mechanism as `towerFor`). `null` means the tree's
+          # own `wiz`; a `builtins.storePath` is a *string with context*, which
+          # `nativeBuildInputs` accepts exactly as `towerFor`'s `wizPkg` does.
+          # `wizCacheDir` wraps it with `--cache DIR` (the PR's read-write Wiz cache);
+          # the wrapper is a derivation, so the compiler remains a build input.
+          wcBase = if wizOverride == null then wiz else wizOverride;
+          wc = if wizCacheDir == null then wcBase else pkgs.writeShellScriptBin "wiz" ''
+            exec ${wcBase}/bin/wiz --cache ${lib.escapeShellArg wizCacheDir} "$@"
+          '';
+
           # The test driver (`tests --list`, `tests --run GROUP INDEX`), from the same
           # build as wiz and grail (so `nix build .#wiz` builds it too). The driver looks
           # for `wiz`/`grail` beside itself (`IO.appPath.parent` in Tests/Grail.lean), so
@@ -343,6 +410,15 @@ EOF
               mkdir -p $out/bin
               install -m755 ${unwrapped}/bin/tests $out/bin/tests
               install -m755 ${wiz}/bin/wiz $out/bin/wiz
+              # the unwrapped compiler: the cache/source-artifact cases need the binary
+              # that writes artifacts beside the sources (the wrapper serves --cache-ro,
+              # a mode where they are off by design). It is the packaged binary *in its
+              # share/.lake/build/bin layout*, not a wrapper with -I: Module.toolchainLib
+              # walks four parents from the executable to `<dir>/lib`, so this path makes
+              # the packaged Prelude the toolchain's own (trusted builtins). A copy in
+              # $out/bin, or an `-I` flag, made Prelude an untrusted input and every
+              # `builtin` warned on each run (library-2/10's cache cases, run 48922295093).
+              ln -s ${wiz}/share/wiz/.lake/build/bin/wiz $out/bin/wiz-unwrapped
               install -m755 ${wiz}/bin/grail $out/bin/grail
               runHook postInstall
             '';
@@ -364,7 +440,7 @@ EOF
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
-              ${wiz}/bin/wiz doc --lib -o site --reference manual
+              ${wc}/bin/wiz doc --lib -o site --reference manual
               runHook postBuild
             '';
             installPhase = ''
@@ -402,6 +478,12 @@ EOF
               fileset = fs.unions [
                 # the program it compiles (`link_c "js.c"` is resolved beside Web.wiz)
                 ./web/build.sh ./web/Web.wiz ./web/js.c
+                # `web/infoview-ui.wiz` also links `step.c` (the browser ABI's i32 word
+                # entry, `wiz_step`); it was in the checkout but not in this fileset, so
+                # `.#wiz-web` failed with "link_c: no file step.c" on train13 (wasm
+                # modules, run 45385863852) - the same class as siteAssetFiles missing
+                # web/landing_highlight.py.
+                ./web/step.c
                 # the page files the script copies into OUT
                 ./web/infoview.html ./web/infoview.js ./web/playground-lsp.js
                 ./web/lsp-client.js ./web/widgets.js ./web/widgets.css
@@ -409,16 +491,15 @@ EOF
                 ./web/scroll.js ./web/scroll-search.js ./web/scroll.css ./web/highlight.css
                 ./web/overlays.css
                 ./web/doc-live.js ./web/doc-live.css
-                ./web/framework/mount.js ./web/framework/driver.js ./web/framework/runtime.js
-                ./web/framework/editor-text.js
+                ./web/framework
                 ./web/infoview-ui.wiz ./web/docs-ui.wiz ./web/doc-live-ui.wiz
                 ./web/build-infoview-ui.sh ./web/build-docs-ui.sh ./web/build-doc-live-ui.sh
               ];
             };
-            nativeBuildInputs = [ wiz pkgs.emscripten ];
+            nativeBuildInputs = [ wc pkgs.emscripten ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wiz}/bin/wiz
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
               sh web/build.sh out --gmp-src ${pkgs.gmp.src}
               runHook postBuild
             '';
@@ -438,37 +519,51 @@ EOF
             src = fs.toSource {
               root = ./.;
               fileset = fs.unions [
-                # the engine (the self-hosted frontend) and the export
-                ./web/build-playground.sh ./web/playground-exports.wiz
-                # the module list the script reads from the Lean side, one source for both
-                ./Wiz/Selfhost.lean
-                ./selfhost/Lex.wiz ./selfhost/Parse.wiz ./selfhost/Kernel.wiz
-                ./selfhost/CParse.wiz ./selfhost/CGlue.wiz ./selfhost/Frontend.wiz
-                ./selfhost/Tables.wiz
-                # the page files the script copies into OUT
+                # the engine's root module (the page's exports), which imports the
+                # self-hosted frontend and the tables like any other program; the
+                # default-instances source is mounted in MEMFS for the run-time loader
+                ./web/build-playground.sh ./web/Playground.wiz ./web/PlaygroundDefaults.wiz
+                # The engine is one module graph: `wiz build … -I .` resolves
+                # `selfhost.Modules`/`selfhost.Tables` from ./selfhost below. `./lib` is
+                # also mounted in the run-time MEMFS (`--embed-file`), so the browser
+                # loader seeds the library and a snippet can import the rest of it.
+                ./lib
+                # the frontend closure comes from the wiz binary's Lean helper
+                # (`--selfhost-paths frontend`); the graph itself is ./selfhost
+                # the whole directory, not a hand list of frontend modules: the closure grew
+                # `DescNames.wiz`/`AttrNames.wiz` and this copy did not, so the sandbox
+                # failed on `sed: can't read selfhost/DescNames.wiz`.
+                ./selfhost
+                # the page files the script copies into OUT, and the generator that
+                # fills the static-complete page (the same Loom renderer as the runtime)
                 ./web/playground.html ./web/playground.js
+                ./web/playground_static_gen.wiz ./web/playground_static.mjs
                 ./web/playground.css ./web/overlays.css ./web/widgets.css
                 ./web/lsp-client.js ./web/widgets.js
                 ./web/playground-lsp.js ./web/selfhost-lsp-shim.js
                 ./web/playground-engine.js
                 # the entry point's mount contract (mount imports driver, which imports
-                # runtime.js): build-playground.sh copies all three beside the page
-                ./web/framework/mount.js ./web/framework/driver.js
-                ./web/framework/runtime.js ./web/framework/editor-text.js
+                # runtime.js and adopt.js): build-playground.sh copies all of them
+                ./web/framework
                 # the page's runtime (web/build-playground-ui.sh, built below): its Wiz
                 # app, the FFI it links and the library modules it imports. The rest of
-                # lib/ resolves from the packaged toolchain's own library.
+                # lib/ is in the fileset above (the engine mounts it in MEMFS).
                 ./web/build-playground-ui.sh ./web/playground-ui.wiz ./web/js.c
+                # the same program also links `step.c` (the browser ABI's i32 word
+                # entry); leaving it out fails the derivation with
+                # "link_c: no file step.c" - the class of the siteAssetFiles bug.
+                ./web/step.c
                 ./lib/Web/Loom.wiz ./lib/Web/Editor.wiz ./lib/Web/EditorModel.wiz
                 ./lib/Web/Playground.wiz ./lib/Web/Examples.wiz
                 ./lib/Web/Goals.wiz ./lib/Web/Hover.wiz
                 ./web/squiggles.js ./web/completions.js ./web/hover.js
               ];
             };
-            nativeBuildInputs = [ wiz pkgs.emscripten ];
+            # node: web/playground_static.mjs fills the static-complete page.
+            nativeBuildInputs = [ wc pkgs.emscripten pkgs.nodejs ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wiz}/bin/wiz
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
               # -O1: emcc runs binaryen's `wasm-opt` at -O2 and up, and on this module that
               # stage peaks at 16.9 GiB (measured 2026-11-18) — it is SIGKILLed on a 16 GB
               # CI runner. -O1 (LLVM's, without binaryen) is 2.3 GiB and ~3 min faster, for
@@ -502,15 +597,16 @@ EOF
               root = ./.;
               fileset = fs.unions [
                 ./web/build-playground-ui.sh ./web/playground-ui.wiz ./web/js.c
-                ./web/framework/driver.js ./web/framework/runtime.js
-                ./web/framework/mount.js
+                # this program links `step.c` too (the browser ABI's i32 word entry).
+                ./web/step.c
+                ./web/framework
                 ./lib
               ];
             };
-            nativeBuildInputs = [ wiz pkgs.emscripten ];
+            nativeBuildInputs = [ wc pkgs.emscripten ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wiz}/bin/wiz
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
               sh web/build-playground-ui.sh out --gmp-src ${pkgs.gmp.src}
               runHook postBuild
             '';
@@ -521,6 +617,47 @@ EOF
             '';
             meta = {
               description = "The playground's Loom UI module (wiz-playground-ui.mjs, web/build-playground-ui.sh)";
+              platforms = systems;
+            };
+          };
+          # The landing page's quantity island (`web/landing_ui.wiz`, Web.Landing as a
+          # Loom LiveApp): a tiny module, built here so neither the `web` nor the
+          # `docs` job needs Emscripten. `lib/` is its `-I` root, so a library change
+          # rebuilds it; the page's static first paint (web/build-landing.sh) is a
+          # separate, compiler-only step.
+          wiz-landing-ui = pkgs.stdenv.mkDerivation {
+            pname = "wiz-landing-ui";
+            inherit (unwrapped) version;
+            src = fs.toSource {
+              root = ./.;
+              fileset = fs.unions [
+                ./web/build-landing-ui.sh ./web/landing_ui.wiz ./web/js.c
+                # the same program also links `step.c` (the browser ABI's i32 word
+                # entry); leaving it out fails the derivation with
+                # "link_c: no file step.c" - the class of the siteAssetFiles bug.
+                ./web/step.c
+                ./web/framework
+                ./lib
+              ];
+            };
+            nativeBuildInputs = [ wc pkgs.emscripten ];
+            buildPhase = ''
+              runHook preBuild
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
+              sh web/build-landing-ui.sh out --gmp-src ${pkgs.gmp.src}
+              runHook postBuild
+            '';
+            installPhase = ''
+              runHook preInstall
+              # build-landing-ui.sh writes OUT/landing/ (the page's asset directory);
+              # the store path is that directory, so the page's --from/--ui copy finds
+              # wiz-landing-ui.mjs at its root.
+              mkdir -p $out
+              cp -r out/landing/. $out/
+              runHook postInstall
+            '';
+            meta = {
+              description = "The landing page's quantity island (wiz-landing-ui.mjs, web/build-landing-ui.sh)";
               platforms = systems;
             };
           };
@@ -537,13 +674,15 @@ EOF
               root = ./.;
               fileset = fs.unions [
                 ./web/build-source-ui.sh ./web/source-ui.wiz ./web/js.c
+                # this program links `step.c` too (the browser ABI's i32 word entry).
+                ./web/step.c
                 ./lib
               ];
             };
-            nativeBuildInputs = [ wiz pkgs.emscripten ];
+            nativeBuildInputs = [ wc pkgs.emscripten ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wiz}/bin/wiz
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
               sh web/build-source-ui.sh out --gmp-src ${pkgs.gmp.src}
               runHook postBuild
             '';
@@ -647,13 +786,13 @@ EOF
               root = ./.;
               fileset = fs.unions [ ./scripts/wasm-fixtures ./web/wasm-host.mjs ];
             };
-            nativeBuildInputs = [ wiz pkgs.nodejs ];
+            nativeBuildInputs = [ wc pkgs.nodejs ];
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
               mkdir -p $out
               while read -r name expected; do
-                ${wiz}/bin/wiz build "scripts/wasm-fixtures/$name.wiz" -o "$out/$name.wasm" --target wasm
+                ${wc}/bin/wiz build "scripts/wasm-fixtures/$name.wiz" -o "$out/$name.wasm" --target wasm
                 printf '%s\n' "$expected" > "$out/$name.expected"
               done < scripts/wasm-fixtures/expected.tsv
               cp web/wasm-host.mjs $out/wasm-host.mjs
@@ -724,14 +863,20 @@ EOF
           siteAssetFiles = [
             "web/build-site.sh" "web/build-bench.py" "web/build-docs.py"
             "web/check-site.sh" "web/check-links.py" "web/bench/index.html"
-            "web/landing/index.html" "web/landing/landing.css"
+            # the landing page is *generated* in the derivation now (build-site.sh
+            # refuses a WEB without landing/index.html), so the generator, its template
+            # and the snippets have to be inputs. `landing_highlight.py` is the
+            # generator's `from landing_highlight import highlight` (it highlights the
+            # snippet bytes at build time): without it build-landing.py dies with
+            # ModuleNotFoundError in the sandbox, which is not a site bug but a missing
+            # input here.
+            "web/build-landing.sh" "web/build-landing.py" "web/landing_highlight.py"
+            "web/landing"
             "web/playground.html" "web/playground.js" "web/playground.css"
             "web/overlays.css" "web/widgets.css" "web/lsp-client.js" "web/widgets.js"
             "web/playground-lsp.js" "web/hover.js" "web/selfhost-lsp-shim.js"
             "web/playground-engine.js" "web/squiggles.js" "web/completions.js"
-            "web/framework/mount.js" "web/framework/driver.js"
-            "web/framework/runtime.js" "web/framework/editor-text.js"
-            "web/framework/adopt.js"
+            "web/framework"
             "web/licenses/index.html" "web/licenses/LGPL-3.0.txt"
           ];
           docsSiteSource = fs.toSource {
@@ -742,20 +887,68 @@ EOF
               ./COPYING.RUNTIME
             ] ++ map (f: ./. + "/${f}") siteAssetFiles);
           };
+          # `wiz doc --lib` on its own: the API pages are the expensive, separately
+          # cacheable half of the site (`--jobs 4` over every module), and the site
+          # below consumes the result instead of re-running it. A `lib/` change rebuilds
+          # this and then the site; a change to the site's chrome rebuilds only the site.
+          docs-lib = pkgs.stdenv.mkDerivation {
+            pname = "wiz-docs-lib";
+            inherit (unwrapped) version;
+            src = docsSiteSource;
+            nativeBuildInputs = [ wc pkgs.python3 pkgs.gnugrep ];
+            buildPhase = ''
+              runHook preBuild
+              export HOME=$TMPDIR
+              mkdir -p out
+              ${wc}/bin/wiz doc --lib --jobs 4 -o out/docs --web ${web-bundle} \
+                --source-url ${lib.escapeShellArg "${sourceUrl}/lib/"}
+              cp ${reference}/index.md out/docs/reference.md
+              runHook postBuild
+            '';
+            installPhase = ''
+              runHook preInstall
+              cp -R out $out
+              runHook postInstall
+            '';
+            passthru.subset = "docsSiteSource (docs/ bench/ examples/ tools/ editors/ drafts/ scry/ + README/ROADMAP/CHANGELOG/LICENSE/COPYING.RUNTIME + the site scripts in siteAssetFiles) + wiz + reference + web-bundle";
+            meta = {
+              description = "The API documentation: `wiz doc --lib` over lib/";
+              platforms = systems;
+            };
+          };
           docs-site = pkgs.stdenv.mkDerivation {
             pname = "wiz-docs-site";
             inherit (unwrapped) version;
             src = docsSiteSource;
-            nativeBuildInputs = [ wiz pkgs.python3 pkgs.gnugrep ];
+            nativeBuildInputs = [ wc pkgs.python3 pkgs.gnugrep ];
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
-              mkdir -p site
-              ${wiz}/bin/wiz doc --lib --jobs 4 -o site/docs --web ${web-bundle} \
-                --source-url ${lib.escapeShellArg "${sourceUrl}/lib/"}
-              cp ${reference}/index.md site/docs/reference.md
+              mkdir -p site site-web
+              # the API pages come from #docs-lib: `wiz doc --lib` is its own derivation
+              # now, so a site-only change does not re-render 245 modules
+              cp -R --no-preserve=mode ${docs-lib}/docs site/docs
+              # The modules the site publishes (playground page and its Wasm) come from
+              # #web-bundle; the LANDING page is generated, not templated: since the
+              # landing merge, `web/build-site.sh` refuses a WEB without
+              # `landing/index.html`, and nothing else in this derivation ran
+              # `web/build-landing.sh` - so `.#pages` could not build (found by the
+              # docs-truth lane; masked because the docs job never ran while `lean` was
+              # red). The island's first paint needs `wiz`; the module itself is
+              # #wiz-landing-ui.
+              #
+              # WEB is an explicit output directory (`#web-bundle` is "the site's
+              # web/out"), not the checkout's `web/`: `build-landing.sh` writes the page
+              # to `OUT/landing` and copies the template's `landing.css`, `carousel.js`
+              # and `app.js` into it, so an OUT that *is* the template directory copies
+              # `landing.css` onto itself and `cp` refuses
+              # ("... landing.css and ... landing.css are the same file").
+              cp -R --no-preserve=mode ${web-bundle}/. site-web/
+              WIZ=${wc}/bin/wiz sh web/build-landing.sh site-web
+              mkdir -p site-web/landing
+              cp -R --no-preserve=mode ${wiz-landing-ui}/. site-web/landing/
               WIZ_SOURCE_URL=${lib.escapeShellArg sourceUrl} \
-                sh web/build-site.sh site ${web-bundle}
+                sh web/build-site.sh site site-web
               runHook postBuild
             '';
             installPhase = ''
@@ -770,8 +963,13 @@ EOF
               if grep -a -R -E '/nix/store/[0-9a-z]{32}-' site >/dev/null; then
                 echo "docs-site: a page names a build store path" >&2; exit 1
               fi
-              if grep -a -R "$PWD" site >/dev/null; then
-                echo "docs-site: a page names the build root" >&2; exit 1
+              # `-I` skips binary assets: the copied wasm embeds the source root of
+              # the derivation that built it (a store asset, not a page). Text pages
+              # and bundles are still checked.
+              if grep -R -l -I "$PWD" site > "$TMPDIR/build-root-pages" 2>/dev/null; then
+                echo "docs-site: a page names the build root:" >&2
+                sed "s|^|  |" "$TMPDIR/build-root-pages" >&2
+                exit 1
               fi
               runHook postCheck
             '';
@@ -790,33 +988,30 @@ EOF
             root = ./.;
             fileset = fs.unions [
               ./scry
+              # `scry web --assets web` copies five host files, not three: the live host
+              # (`source-live.js`, and `lsp-client.js` which it imports) is what answers
+              # hover and definition with `?lsp=`. `scry web` skips a file it cannot
+              # read, but `web/source-bundle.sh`'s `need` loop then refuses the bundle
+              # ("scry web wrote no source-live.js"), so both are build inputs.
               ./web/source-bundle.sh ./web/source-app.js ./web/source.css
-              ./web/source-static.js
-              ./web/framework/mount.js ./web/framework/driver.js
-              ./web/framework/runtime.js ./web/framework/adopt.js
+              ./web/source-static.js ./web/source-live.js ./web/lsp-client.js
+              ./web/framework
             ];
           };
           pages = pkgs.stdenv.mkDerivation {
             pname = "wiz-pages";
             inherit (unwrapped) version;
             src = pagesSource;
-            nativeBuildInputs = [ wiz pkgs.python3 pkgs.gnugrep ];
+            nativeBuildInputs = [ wc pkgs.python3 pkgs.gnugrep ];
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
               mkdir -p site
               cp -R --no-preserve=mode ${docs-site}/. site/
-              # scry's link_c points at native/tree-sitter-c-sharp, an uncommitted
-              # out-link in a checkout; in the sandbox it is the fetched grammar.
-              mkdir -p scrybuild
-              cp -R --no-preserve=mode scry scrybuild/
-              cp -R --no-preserve=mode web scrybuild/
-              chmod -R u+w scrybuild
-              rm -rf scrybuild/scry/native/tree-sitter-c-sharp
-              ln -s ${tree-sitter-c-sharp} scrybuild/scry/native/tree-sitter-c-sharp
-              ( cd scrybuild/scry && ${wiz}/bin/grail build scry )
+              # scry is a derivation now (`.#scry`): the sandbox no longer copies the
+              # package, links the grammar and runs `grail build scry` here
               mkdir -p bundle
-              sh web/source-bundle.sh scrybuild/scry/.grail/bin/scry bundle \
+              sh web/source-bundle.sh ${scry}/bin/scry bundle \
                 --ui ${wiz-source-ui} --target scry/tests/fixtures/report
               mkdir -p site/source
               cp -R --no-preserve=mode bundle/. site/source/
@@ -824,8 +1019,10 @@ EOF
               if grep -a -R -E '/nix/store/[0-9a-z]{32}-' site >/dev/null; then
                 echo "pages: a page names a build store path" >&2; exit 1
               fi
-              if grep -a -R "$PWD" site >/dev/null; then
-                echo "pages: a page names the build root" >&2; exit 1
+              if grep -R -l -I "$PWD" site > "$TMPDIR/build-root-pages" 2>/dev/null; then
+                echo "pages: a page names the build root:" >&2
+                sed "s|^|  |" "$TMPDIR/build-root-pages" >&2
+                exit 1
               fi
               runHook postBuild
             '';
@@ -1175,8 +1372,9 @@ EOF
           # scry's C# grammar (scry/CSHARP.md, scry/native/README.md): tree-sitter-c-sharp
           # v0.23.5, fetched rather than vendored, because its src/parser.c (29.7 MB) is
           # generated by tree-sitter. scry's `link_c` lines compile it from
-          # scry/native/tree-sitter-c-sharp, an uncommitted out-link to this path:
-          #   nix build .#tree-sitter-c-sharp -o scry/native/tree-sitter-c-sharp
+          # `-L` every caller passes (`grail -L <store>/src`), so the tree stays free of
+          # build artifacts; `NativeLink.wiz` names `parser.c`/`scanner.c`:
+          #   nix build .#tree-sitter-c-sharp --print-out-paths
           #
           # One local patch fixes two grammar gaps (backports from upstream master,
           # scry/CSHARP.md §8.2): `with`, `partial` and `required` are contextual keywords
@@ -1277,6 +1475,137 @@ EOF
               platforms = systems;
             };
           };
+          # `scry`, the analysis CLI, as a derivation: the same `grail build scry` that
+          # `scry.yml` and the `packages (scry)` leg run in a job step, but with a store
+          # path as the result; `.#pages` takes it as an input. The one thing the dev
+          # shell does that this must repeat is write `grail.local.wiz` (the GMP flags),
+          # because that file is generated and not committed.
+          # The two self-hosted programs, as derivations. The tests build them in a
+          # `/tmp` cache keyed on their source plus the *mtime of the test binary*, so
+          # every fresh runner rebuilds them and concurrent cases can build twice (perf
+          # review H2: ~9,257 s of a suite run, 9.8%). A derivation is the same program
+          # with a content key, substitutable, and the test flags
+          # (`--selfhost-compiler`) takes the store path.
+          #
+          # The program is the checked-in module graph (`selfhost/Main.wiz` and its
+          # imports; the identity is the graph closure, `Wiz.Selfhost.compilerSources`). The build
+          # overwrites `selfhost/BuildInfo.wiz` with its own values:
+          # `tests --selfhost-buildinfo compiler|checker`.
+          # `selfhostProgramWith { wizPkg, testsPkg, wizCacheDir ? null }` is the same
+          # derivation built with those packages (the shape `towerFor` uses): CI passes
+          # the `lean` job's store paths on a pull request, where the pure `wiz`/`tests`
+          # do not exist, and `wizCacheDir` is the PR's read-write Wiz cache. The pure
+          # default has no cache directory.
+          selfhostProgramWith = { wizPkg, testsPkg, wizCacheDir ? null }: name: from: pkgs.stdenv.mkDerivation {
+            pname = "wiz-selfhost-${name}";
+            inherit (unwrapped) version;
+            src = fs.toSource {
+              root = ./.;
+              fileset = fs.unions [ ./selfhost ./lib ];
+            };
+            nativeBuildInputs = [ wizPkg testsPkg ];
+            buildInputs = [ pkgs.gmp pkgs.boehmgc ];
+            buildPhase = ''
+              runHook preBuild
+              export HOME=$TMPDIR
+              ${lib.optionalString (wizCacheDir != null) ''
+                mkdir -p ${lib.escapeShellArg wizCacheDir}
+              ''}
+              # `$out/lib` is the library root baked in as `defaultLibRoot`: the tests run
+              # this program from their cache and temp directories, not from the
+              # checkout, so "beside the executable" cannot find `Prelude.wiz`. The
+              # install phase puts `lib/` there.
+              #
+              # The build identity is a module of its own (`selfhost/BuildInfo.wiz`, which
+              # is checked in with development defaults): overwrite it with this build's
+              # release string, source hash and library root, then build the checked-in
+              # **module graph** from its root. No source is concatenated, and no
+              # `--split`: `wiz build` emits one `.c`/`.o` per module and links them.
+              ${testsPkg}/bin/tests --selfhost-buildinfo ${name} --lib-root "$out/lib" > selfhost/BuildInfo.wiz
+              # The compiler's own C is ~53 MB: `-O2` peaks over the 16 GB runner's
+              # memory (the 12 GB OOM) and dominates the lean job; `-O1` keeps the
+              # compiler fast and fits. `--cflags` *replaces* the wrapper's list, so
+              # the GMP include the compiler build needs is repeated here; the
+              # wrapper's `--ldflags`/`--gmp` stay.
+              #
+              # The packaged wrapper serves its cache with `--cache-ro`, an explicit
+              # cache mode where the source-colocated artifacts are off, so this build
+              # does not write `.owiz`/`.iwiz` into `selfhost` or `lib`; the host
+              # package's prewarm writes the `.iwiz` info files beside `share/wiz/lib`'s
+              # sources. The C units stay in `<name>.split` and are not installed; the
+              # source remains the input.
+              ${wizPkg}/bin/wiz ${lib.optionalString (wizCacheDir != null) "--cache ${lib.escapeShellArg wizCacheDir} "}--cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build selfhost/Main.wiz -I . -o ${name}
+              runHook postBuild
+            '';
+            installPhase = ''
+              runHook preInstall
+              install -Dm755 ${name} $out/bin/${name}
+              # The library the program's `defaultLibRoot` names, beside the binary so
+              # the derivation is self-contained: the whole `lib/` (the ordinary Prelude
+              # and every module it can import), not just the seeded five.
+              mkdir -p $out/lib
+              cp -R lib/. $out/lib/
+              # `lib` goes beside the executable (the compiler's runtime
+              # `defaultLibRoot`); install the `selfhost` source tree under
+              # share/wiz/selfhost. Both are source copies (not generated artifact
+              # trees); the host package's `share/wiz/lib` carries the `.iwiz` info
+              # files its prewarm writes.
+              mkdir -p $out/share/wiz
+              cp -R selfhost $out/share/wiz/selfhost
+              # The identity the harness checks for an override (`<exe>.selfhost-id` must
+              # equal `tests --selfhost-identity <name>` for this tree): a property of the
+              # artifact, so a store path from CI is accepted and a stale /tmp binary is
+              # refused. Lands with the harness change it feeds.
+              ${testsPkg}/bin/tests --selfhost-identity ${name} > $out/bin/${name}.selfhost-id
+              chmod 444 $out/bin/${name}.selfhost-id
+              runHook postInstall
+            '';
+            passthru.subset = "selfhost/ + lib/ (the composed program and its prelude)";
+            meta = {
+              description = "The self-hosted ${name} of the Wiz frontend (Wiz.Selfhost, as a store path)";
+              platforms = systems;
+            };
+          };
+          selfhostProgram = name: from:
+            selfhostProgramWith { wizPkg = wiz; testsPkg = tests; } name from;
+          # one program: the checker role is the compiler's `check --plain`, so there is
+          # one derivation and one binary, not a second build of a second program
+          selfhost-compiler = selfhostProgram "compiler" "selfhost-compiler";
+          scry = pkgs.stdenv.mkDerivation {
+            pname = "scry";
+            inherit (unwrapped) version;
+            src = fs.toSource {
+              root = ./.;
+              fileset = fs.unions [ ./scry ./lib ];
+            };
+            nativeBuildInputs = [ wc ];
+            buildInputs = [ pkgs.gmp ];
+            buildPhase = ''
+              runHook preBuild
+              cat > grail.local.wiz <<EOF
+import Grail
+def settings : Settings := Settings.empty
+  |> Settings.set "cflags" "-I${lib.getDev pkgs.gmp}/include"
+  |> Settings.set "ldflags" "-L${pkgs.gmp}/lib -Wl,-rpath,${pkgs.gmp}/lib"
+EOF
+              # the C# grammar the vendored shim links. It is NOT symlinked into
+              # `scry/native/`: `NativeLink.wiz` says `link_c "parser.c"`
+              # and `-L` points the resolver at the store, so the tree stays free of
+              # build artifacts.
+              export SCRY_TREE_SITTER_C_SHARP=${tree-sitter-c-sharp}
+              ( cd scry && HOME=$TMPDIR ${wc}/bin/grail -L ${tree-sitter-c-sharp}/src build scry )
+              runHook postBuild
+            '';
+            installPhase = ''
+              runHook preInstall
+              install -Dm755 scry/.grail/bin/scry $out/bin/scry
+              runHook postInstall
+            '';
+            meta = {
+              description = "scry, the C/C# analysis CLI (grail build scry, as a store path)";
+              platforms = systems;
+            };
+          };
           # The self-hosted toolchain chain (docs/bootstrap-chain.md): a prototype, not built
           # by CI and not pinned by any commit until the chain's root is declared.
           # `wizc` is the fixpoint compiler built from the Lean host's seed, `wizc-release`
@@ -1289,20 +1618,22 @@ EOF
             inherit (unwrapped) version;
           };
         in {
-          inherit wiz unwrapped tower tests reference wiz-nvim nvim-wiz tree-sitter-c-sharp scry-native
-                   wiz-web wiz-playground wiz-playground-ui wiz-source-ui release-tarball
-                   wasm-fixtures web-bundle docs-site pages release-bin
+          inherit wiz unwrapped tower tests reference wiz-nvim nvim-wiz tree-sitter-c-sharp scry-native scry
+                   wiz-web wiz-playground wiz-playground-ui wiz-landing-ui wiz-source-ui release-tarball
+                   wasm-fixtures web-bundle docs-lib docs-site pages release-bin
+                   selfhost-compiler
                    release-unwrapped release-tower;
           # a function, not a package: `tower` is `towerFor wiz`, and `lib.towerWith`
           # is CI's seeded build. `packages` removes it (see below).
           inherit towerFor;
-          # The trusted Lake seed as a package: `withLakeCache empty-lake`'s `lake`
-          # output (the compiled `.lake` directory without the linked binaries). A master
-          # push builds this and publishes the store path to the trusted Cachix; a pull
-          # request names its base commit's output, substitutes it and passes it to
-          # `withLakeCache` (scripts/lake-cache.sh `trusted`). The seed is a derivation
-          # output, not a tarball in an Actions cache.
-          lake-seed = (packagesWith pkgs (emptyLake pkgs)).unwrapped.lake;
+          # Likewise a function: `lib.selfhostWith { wiz, tests }` is the seeded build
+          # of the two self-hosted programs, and it needs the builder itself to be an
+          # attribute of this set (a `let` binding is not reachable from `lib`).
+          inherit selfhostProgramWith;
+          # The devShell's WIZ_* environment as a sourceable file: the same text the
+          # shellHook sources, so a job whose `nix develop --command` did not run the
+          # hook can still get the toolchain flags (scripts/wiz-env.sh).
+          wiz-env = toolchainEnv pkgs;
           source-tarball = release-tarball;
           default = wiz;
           wizc = bootstrapChain.wizc;
@@ -1316,18 +1647,61 @@ EOF
       legacyPackages = forAll (pkgs: { inherit (packagesFor pkgs) bootstrapChain towerFor; });
 
       # The function set (a flake output cannot be a function, so `packages` cannot hold
-      # `withLakeCache`). CI's producer and consumer both call it through
-      # scripts/lake-cache.sh:
-      #   nix build --impure --expr \
-      #     'let f = builtins.getFlake "/path/to/checkout"; in
-      #      (f.lib."x86_64-linux".withLakeCache f.lib."x86_64-linux"."empty-lake").unwrapped.lake'
+      # these). CI evaluates them with `--impure --expr`:
+      #   * `withLakeDir DIR` is the packages built against a read-write `.lake`
+      #     directory (a PR/local build; `scripts/cache-build.sh`);
+      #   * `selfhostWith`/`webWithCache` take the lean job's store paths and the PR's
+      #     writable Wiz cache; `towerWith`/`webWith` are the pure shapes.
       lib = forAll (pkgs: {
-        withLakeCache = lakeCache: packagesWith pkgs lakeCache;
-        empty-lake = emptyLake pkgs;
+        withLakeDir = lakeCacheDir: packagesWith pkgs lakeCacheDir;
+        # `lib.selfhostWith { wiz, tests, wizCacheDir ? null }` is
+        # `.#selfhost-compiler` built with those packages. CI passes the lean job's store
+        # paths, so a pull request does not cold-build the pure compiler, and the
+        # optional Wiz cache is the one the `wiz` job restored.
+        selfhostWith = { wiz, tests, wizCacheDir ? null }: {
+          # one program: the checker role is `check --plain` on the same binary
+          compiler = (packagesWith pkgs null).selfhostProgramWith
+            { wizPkg = wiz; testsPkg = tests; inherit wizCacheDir; }
+            "compiler" "selfhost-compiler";
+        };
         # `lib.towerWith wizPkg` is `.#tower` built with that `wiz` package. CI passes
-        # the lean job's store path through `builtins.storePath`, so the seeded compiler
-        # is a build input and `wiz-unwrapped` is never instantiated.
+        # the lean job's store path, so the seeded compiler is a build input and
+        # `wiz-unwrapped` is never instantiated.
         towerWith = wizPkg: (packagesWith pkgs null).towerFor wizPkg;
+        # `lib.webWith wizPkg` is the same web packages (`wiz-web`, `wiz-playground`,
+        # `wiz-playground-ui`, `wiz-source-ui`) built with that `wiz`; CI passes the
+        # lean job's store path, so the `wiz` job substitutes the compiler instead of
+        # rebuilding `wiz-unwrapped` for every web derivation.
+        webWith = wizPkg:
+          let
+            w = packagesWithNse pkgs null { wizOverride = wizPkg; };
+          in {
+            inherit (w) wiz-web wiz-playground wiz-playground-ui wiz-source-ui
+              wiz-landing-ui;
+          };
+        # `lib.pagesWith wizPkg` is `.#pages` built with that `wiz`. CI's docs job passes
+        # the lean job's store path on a pull request: before this it built the pure
+        # `.#pages`, whose `wiz` chain cold-built `wiz-unwrapped` (32 min) and `wiz` (10
+        # min) inside a 60-minute wall (CI 48285463090, cancelled at 59m27s of the
+        # build). The docs derive their pages through `docs-lib`/`docs-site`, so the same
+        # seeding reaches `wiz doc`; the web modules (`wiz-web`, the landing and source
+        # UIs, the bundle) are `wc` too and substitute from the PR cache the wasm job
+        # writes. The seed is an input, so the derivation differs from the pure `.#pages`
+        # (which master and a local `nix build` still take).
+        pagesWith = wizPkg:
+          let
+            w = packagesWithNse pkgs null { wizOverride = wizPkg; };
+          in {
+            inherit (w) docs-lib docs-site pages scry;
+          };
+        # The same web packages with the PR's read-write Wiz cache (`--cache DIR`).
+        webWithCache = { wizPkg, wizCacheDir }:
+          let
+            w = packagesWithNse pkgs null { wizOverride = wizPkg; inherit wizCacheDir; };
+          in {
+            inherit (w) wiz-web wiz-playground wiz-playground-ui wiz-source-ui
+              wiz-landing-ui;
+          };
       });
 
       apps = forAll (pkgs:
@@ -1365,16 +1739,24 @@ EOF
             pkgs.curl pkgs.jq pkgs.rsync pkgs.gnumake pkgs.tree-sitter
             pkgs.coreutils pkgs.diffutils pkgs.patch pkgs.which pkgs.file
             pkgs.gnutar pkgs.gzip pkgs.xz pkgs.zip pkgs.unzip pkgs.time
+            # profiling: callgrind/valgrind is user-space and kernel-independent;
+            # `perf` wanted kernel-matched events the controller refused
+            pkgs.valgrind
           ];
           # `wiz` and `grail` take the toolchain as flags (stage 23a); grail and the test
           # driver read this machine's paths from the uncommitted grail.local.wiz written
-          # here (when run from the repository root). Nothing reads the environment.
-          shellHook = let tc = toolchain pkgs; in ''
-            WIZ_CFLAGS="${tc.cflags}"
-            WIZ_LDFLAGS="${tc.ldflags}"
-            WIZ_LLC="${tc.llc}"
-            WIZ_GC_CFLAGS="${tc.gc-cflags}"
-            WIZ_GC_LDFLAGS="${tc.gc-ldflags}"
+          # here (when run from the repository root). The WIZ_* values are exported by
+          # toolchainEnv above: `nix develop --command` does not run this hook, so
+          # scripts/wiz-env.sh reads packages.wiz-env instead.
+          shellHook = ''
+            source ${toolchainEnv pkgs}
+            # (scry) the C# grammar is not vendored: `NativeLink.wiz` says
+            # `link_c "parser.c"` and `-L` resolves it here, so
+            # nothing is written into `scry/native/`. Run scry builds as
+            #   grail -L "$SCRY_TREE_SITTER_C_SHARP/src" build scry
+            # (from scry/). `packagesFor` is this flake's own packages function, so the
+            # grammar is the exact one `. #tree-sitter-c-sharp` builds.
+            export SCRY_TREE_SITTER_C_SHARP="${(packagesFor pkgs).tree-sitter-c-sharp}"
             if [ -f grail.wiz ]; then
               local_wiz=$(printf '%s\n' \
                 '-- This machine'"'"'s toolchain, written by the nix dev shell (flake.nix); not committed.' \

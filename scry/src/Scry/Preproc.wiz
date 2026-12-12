@@ -145,8 +145,8 @@ def Scry.lineStarts (s : String) : List Nat := Scry.lineStartsGo 0 (String.split
 
 /-- Line `i` (0-based) of `s`, without its newline. -/
 def Scry.lineText (s : String) (starts : List Nat) (i : Nat) : String :=
-  let lo := List.getD starts i (String.length s);
-  let nxt := List.getD starts (Nat.succ i) (Nat.succ (String.length s));
+  let lo := WordArray.List.getD starts i (String.length s);
+  let nxt := WordArray.List.getD starts (Nat.succ i) (Nat.succ (String.length s));
   let hi := match Nat.le nxt (String.length s) with
     | .true => Nat.sub nxt 1
     | .false => String.length s;
@@ -211,32 +211,32 @@ structure Scry.ByteMap where
   text : String
   /-- `byteToChar[b]`: the character index containing byte `b` (see the structure
   doc); its last entry is the character count. -/
-  byteToChar : U32Array
+  byteToChar : WordArray.U32Array
 
 /-- `a` with one character index per byte of `c` (a helper of `Scry.ByteMap.ofString`). -/
-def Scry.byteMapChar (c : Char) (i : Nat) (a : U32Array) : U32Array :=
-  U32Array.pushN (U32.ofNat i) (Scry.utf8Length (Char.code c)) a
+def Scry.byteMapChar (c : Char) (i : Nat) (a : WordArray.U32Array) : WordArray.U32Array :=
+  WordArray.U32Array.pushN (U32.ofNat i) (Scry.utf8Length (Char.code c)) a
 
 /-- Push one index per byte of each character, then the character count (a helper of
 `Scry.ByteMap.ofString`). -/
-def Scry.byteMapGo : List Char → Nat → U32Array → U32Array
-  | .nil, i, a => U32Array.push a (U32.ofNat i)
+def Scry.byteMapGo : List Char → Nat → WordArray.U32Array → WordArray.U32Array
+  | .nil, i, a => WordArray.U32Array.push a (U32.ofNat i)
   | .cons c cs, i, a => Scry.byteMapGo cs (Nat.succ i) (Scry.byteMapChar c i a)
 
 /-- The byte→character map of `text`, built in one pass over its characters. -/
 def Scry.ByteMap.ofString (text : String) : Scry.ByteMap :=
-  Scry.ByteMap.mk text (Scry.byteMapGo (String.chars text) 0 U32Array.empty)
+  Scry.ByteMap.mk text (Scry.byteMapGo (String.chars text) 0 WordArray.U32Array.empty)
 
 /-- The UTF-8 size of the mapped text. -/
 def Scry.ByteMap.byteLength (m : Scry.ByteMap) : Nat :=
-  Nat.sub (U32Array.size m.byteToChar) 1
+  Nat.sub (WordArray.U32Array.size m.byteToChar) 1
 
 /-- The character index containing byte `offset` (`offset` past the end is the character
 count). -/
 def Scry.ByteMap.charOfByte (m : Scry.ByteMap) (offset : Nat) : Nat :=
-  let n := U32Array.size m.byteToChar;
+  let n := WordArray.U32Array.size m.byteToChar;
   match Nat.lt offset n with
-  | .true => UIntN.toNat (U32Array.get m.byteToChar offset)
+  | .true => UIntN.toNat (WordArray.U32Array.get m.byteToChar offset)
   | .false => Nat.sub n 1
 
 /-- The number of characters. -/
@@ -401,30 +401,30 @@ the original character column when nothing on the line changed (the span check i
 `Scry.mapSpan` decides that). `off` stays a byte offset: `Wil.Span` ranges are bytes. -/
 def Scry.posOf (pre : Scry.Preprocessed) (off : Nat) : Scry.Pos :=
   let i := Scry.lineIndexFrom off 0 0 pre.lineStart;
-  let file := List.getD pre.lineFile i 0;
-  let line0 := List.getD pre.lineOrig i 0;
+  let file := WordArray.List.getD pre.lineFile i 0;
+  let line0 := WordArray.List.getD pre.lineOrig i 0;
   let line := match Nat.beq line0 0 with
     | .true => 1
     | .false => line0;
-  let lo := List.getD pre.lineStart i 0;
+  let lo := WordArray.List.getD pre.lineStart i 0;
   let col := Scry.ByteMap.colOf pre.textMap off lo;
-  let fm := List.getD pre.fileMaps file (Scry.ByteMap.ofString "");
-  let starts := List.getD pre.fileLines file .nil;
-  let lineCharStart := List.getD starts (Nat.sub line 1) 0;
+  let fm := WordArray.List.getD pre.fileMaps file (Scry.ByteMap.ofString "");
+  let starts := WordArray.List.getD pre.fileLines file .nil;
+  let lineCharStart := WordArray.List.getD starts (Nat.sub line 1) 0;
   let charOff := Nat.add lineCharStart (Nat.sub col 1);
   Scry.Pos.mk file line col (Scry.ByteMap.byteOfChar fm charOff)
 
 /-- The origin for a position that cannot be mapped exactly: the whole original line at
 `p.line`, trimmed (leading whitespace skipped so `spanText` starts with the statement). -/
 def Scry.lineOrigin (pre : Scry.Preprocessed) (p : Scry.Pos) (node : Nat) : Wil.Span :=
-  let text := List.getD pre.texts p.file "";
-  let starts := List.getD pre.fileLines p.file .nil;
+  let text := WordArray.List.getD pre.texts p.file "";
+  let starts := WordArray.List.getD pre.fileLines p.file .nil;
   let l := Scry.lineText text starts (Nat.sub p.line 1);
   let lead := Nat.sub (String.length l) (String.length (String.trimLeft l));
   let len := String.length (String.trim l);
-  let lo := Nat.add (List.getD starts (Nat.sub p.line 1) 0) lead;
+  let lo := Nat.add (WordArray.List.getD starts (Nat.sub p.line 1) 0) lead;
   let hi := Nat.add lo len;
-  let fm := List.getD pre.fileMaps p.file (Scry.ByteMap.ofString "");
+  let fm := WordArray.List.getD pre.fileMaps p.file (Scry.ByteMap.ofString "");
   Wil.Span.mk p.file (Scry.ByteMap.byteOfChar fm lo) (Scry.ByteMap.byteOfChar fm hi)
     node p.line (Nat.add lead 1)
 
@@ -435,7 +435,7 @@ def Scry.mapSpan (pre : Scry.Preprocessed) (node start stop : Nat) : Wil.Span :=
   let a := Scry.posOf pre start;
   let b := Scry.posOf pre stop;
   let ppTxt := Scry.ByteMap.slice pre.textMap start stop;
-  let fm := List.getD pre.fileMaps a.file (Scry.ByteMap.ofString "");
+  let fm := WordArray.List.getD pre.fileMaps a.file (Scry.ByteMap.ofString "");
   let cand := Scry.ByteMap.slice fm a.off b.off;
   let exact : Bool := match Nat.beq a.file b.file with
     | .false => .false
@@ -453,9 +453,9 @@ def Scry.mapSpan (pre : Scry.Preprocessed) (node start stop : Nat) : Wil.Span :=
 (`String.length`), its line-start offsets (character offsets), and its byte→character
 map (spans are bytes; slices and columns are characters). -/
 structure Scry.FileIndex where
-  words : U32Array
+  words : WordArray.U32Array
   len : Nat
-  lines : U64Array
+  lines : WordArray.U64Array
   map : Scry.ByteMap
 
 /-- The tables `Scry.mapSpan` reads, as arrays built once per unit. `Scry.mapSpan` itself
@@ -465,19 +465,19 @@ is quadratic. `Scry.mapSpanAt` gives the same `Wil.Span` in O(log lines + span).
 structure Scry.SpanIndex where
   /-- The byte→character map of the preprocessed text (`pre.textMap`). -/
   preMap : Scry.ByteMap
-  preWords : U32Array
-  lineStart : U64Array
-  lineFile : U64Array
-  lineOrig : U64Array
+  preWords : WordArray.U32Array
+  lineStart : WordArray.U64Array
+  lineFile : WordArray.U64Array
+  lineOrig : WordArray.U64Array
   files : List Scry.FileIndex
 
 /-- The characters of `s` as words. -/
-def Scry.wordsOf (s : String) : U32Array :=
-  List.foldl (fun a c => U32Array.push a (U32.ofNat (Char.code c))) U32Array.empty (String.chars s)
+def Scry.wordsOf (s : String) : WordArray.U32Array :=
+  List.foldl (fun a c => WordArray.U32Array.push a (U32.ofNat (Char.code c))) WordArray.U32Array.empty (String.chars s)
 
-/-- A list of naturals as a `U64Array`. -/
-def Scry.u64sOf (l : List Nat) : U64Array :=
-  List.foldl (fun a n => U64Array.push a (U64.ofNat n)) U64Array.empty l
+/-- A list of naturals as a `WordArray.U64Array`. -/
+def Scry.u64sOf (l : List Nat) : WordArray.U64Array :=
+  List.foldl (fun a n => WordArray.U64Array.push a (U64.ofNat n)) WordArray.U64Array.empty l
 
 /-- One `Scry.FileIndex` per file (texts, line tables and byte maps are parallel lists). -/
 def Scry.fileIndexes : List String → List (List Nat) → List Scry.ByteMap → List Scry.FileIndex
@@ -490,7 +490,7 @@ def Scry.fileIndexes : List String → List (List Nat) → List Scry.ByteMap →
       | .cons _ rest => rest
       | .nil => (.nil : List Scry.ByteMap);
     match ls with
-    | .nil => .cons (Scry.FileIndex.mk (Scry.wordsOf t) (String.length t) U64Array.empty m)
+    | .nil => .cons (Scry.FileIndex.mk (Scry.wordsOf t) (String.length t) WordArray.U64Array.empty m)
         (Scry.fileIndexes ts (.nil : List (List Nat)) ms')
     | .cons l rest => .cons (Scry.FileIndex.mk (Scry.wordsOf t) (String.length t)
         (Scry.u64sOf l) m) (Scry.fileIndexes ts rest ms')
@@ -501,24 +501,24 @@ def Scry.spanIndexOf (pre : Scry.Preprocessed) : Scry.SpanIndex :=
     (Scry.u64sOf pre.lineFile) (Scry.u64sOf pre.lineOrig)
     (Scry.fileIndexes pre.texts pre.fileLines pre.fileMaps)
 
-/-- The file record for index `f` (an empty file when out of range, as `List.getD … ""`). -/
+/-- The file record for index `f` (an empty file when out of range, as `WordArray.List.getD … ""`). -/
 def Scry.SpanIndex.file (ix : Scry.SpanIndex) (f : Nat) : Scry.FileIndex :=
-  List.getD ix.files f (Scry.FileIndex.mk U32Array.empty 0 U64Array.empty
+  WordArray.List.getD ix.files f (Scry.FileIndex.mk WordArray.U32Array.empty 0 WordArray.U64Array.empty
     (Scry.ByteMap.ofString ""))
 
-/-- `U64Array.getD` as a `Nat`. -/
-def Scry.u64At (a : U64Array) (i : Nat) (d : Nat) : Nat :=
-  match Nat.lt i (U64Array.size a) with
-  | .true => UIntN.toNat (U64Array.get a i)
+/-- `WordArray.U64Array.getD` as a `Nat`. -/
+def Scry.u64At (a : WordArray.U64Array) (i : Nat) (d : Nat) : Nat :=
+  match Nat.lt i (WordArray.U64Array.size a) with
+  | .true => UIntN.toNat (WordArray.U64Array.get a i)
   | .false => d
 
 /-- Binary search: the largest `i` in `[lo, hi]` with `starts[i] <= off` (`lo` when none). -/
-partial def Scry.lineIndexAt (starts : U64Array) (off : Nat) (lo hi : Nat) : Nat :=
+partial def Scry.lineIndexAt (starts : WordArray.U64Array) (off : Nat) (lo hi : Nat) : Nat :=
   match Nat.lt lo hi with
   | .false => lo
   | .true =>
     let mid := Nat.div (Nat.add (Nat.add lo hi) 1) 2;
-    match Nat.le (UIntN.toNat (U64Array.get starts mid)) off with
+    match Nat.le (UIntN.toNat (WordArray.U64Array.get starts mid)) off with
     | .true => Scry.lineIndexAt starts off mid hi
     | .false => Scry.lineIndexAt starts off lo (Nat.sub mid 1)
 
@@ -526,7 +526,7 @@ partial def Scry.lineIndexAt (starts : U64Array) (off : Nat) (lo hi : Nat) : Nat
 is `<= off`, and line starts are strictly increasing, so the binary search agrees.
 `off` is a byte offset; `col` is a character column and the returned `off` stays bytes. -/
 def Scry.posAt (ix : Scry.SpanIndex) (off : Nat) : Scry.Pos :=
-  let n := U64Array.size ix.lineStart;
+  let n := WordArray.U64Array.size ix.lineStart;
   let i := match Nat.beq n 0 with
     | .true => 0
     | .false => Scry.lineIndexAt ix.lineStart off 0 (Nat.sub n 1);
@@ -549,24 +549,24 @@ def Scry.cutLen (size s k : Nat) : Nat :=
   | .false => Nat.sub size s
 
 /-- The text of words `[start, start + len)` (`len` already cut to the array). -/
-def Scry.sliceText (a : U32Array) (start len : Nat) : String :=
+def Scry.sliceText (a : WordArray.U32Array) (start len : Nat) : String :=
   match Nat.beq len 0 with
   | .true => ""
   | .false => String.ofChars (List.map (fun x => Char.mk (UIntN.toNat x))
-      (U32Array.toList (U32Array.slice a start len)))
+      (WordArray.U32Array.toList (WordArray.U32Array.slice a start len)))
 
 /-- Are words `a[i, i+n)` and `b[j, j+n)` equal? -/
-partial def Scry.wordsEqGo (a b : U32Array) (i j n : Nat) : Bool :=
+partial def Scry.wordsEqGo (a b : WordArray.U32Array) (i j n : Nat) : Bool :=
   match n with
   | .zero => .true
-  | .succ k => match UIntN.beq (U32Array.get a i) (U32Array.get b j) with
+  | .succ k => match UIntN.beq (WordArray.U32Array.get a i) (WordArray.U32Array.get b j) with
     | .false => .false
     | .true => Scry.wordsEqGo a b (Nat.succ i) (Nat.succ j) k
 
 /-- `String.eq (take n (drop i A)) (take m (drop j B))` on word arrays, in O(n). -/
-def Scry.sliceEq (a : U32Array) (i n : Nat) (b : U32Array) (j m : Nat) : Bool :=
-  let la := Scry.cutLen (U32Array.size a) i n;
-  let lb := Scry.cutLen (U32Array.size b) j m;
+def Scry.sliceEq (a : WordArray.U32Array) (i n : Nat) (b : WordArray.U32Array) (j m : Nat) : Bool :=
+  let la := Scry.cutLen (WordArray.U32Array.size a) i n;
+  let lb := Scry.cutLen (WordArray.U32Array.size b) j m;
   match Nat.beq la lb with
   | .false => .false
   | .true => Scry.wordsEqGo a b i j la

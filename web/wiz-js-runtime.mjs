@@ -463,6 +463,37 @@ export function wizIoResult(v, world) {
   return wizCtor(0, [v, world]);
 }
 
+/* ---- the capability registry: `extern "host.name"` ----
+ *
+ * A `host.` extern names a *capability*, not an arbitrary global: it resolves only
+ * against the table a page registered (or the table `mount.js` publishes as
+ * `globalThis.wizHost`). A capability that was not registered is not reachable and
+ * is reported once, by `wizHostReady`, before `main` runs — a startup diagnostic with
+ * a stable code, not a trap from inside a call graph. The same table is what the
+ * Emscripten shim and a future Wasm `host_call` adapter read, so one registration
+ * serves every target.
+ */
+const WIZ_HOST = Object.create(null);
+export function registerHost(table) {
+  for (const name of Object.keys(table)) WIZ_HOST[name] = table[name];
+  /* one table for both conventions: a page that already mounts gets its capabilities
+   * from `mount.js`, and a builder can add to that object */
+  if (globalThis.wizHost) Object.assign(globalThis.wizHost, table);
+}
+function wizHostLookup(name) {
+  const fn = WIZ_HOST[name] ?? (globalThis.wizHost && globalThis.wizHost[name]);
+  if (typeof fn !== "function") throw new Error("WIZ_HOST_MISSING: " + name);
+  return fn;
+}
+export function wizHostReady(names) {
+  const missing = names.filter((name) => {
+    const fn = WIZ_HOST[name] ?? (globalThis.wizHost && globalThis.wizHost[name]);
+    return typeof fn !== "function";
+  });
+  if (missing.length > 0) throw new Error("WIZ_HOST_MISSING: " + missing.join(", "));
+}
+export function wizHostCall(name, args) { return wizHostLookup(name)(...args); }
+
 /* ---- the FFI: `extern "js.path"` and the runtime natives ---- */
 
 const WIZ_NATIVES = Object.create(null);
@@ -659,9 +690,140 @@ export function wizExtern(key, args) {
     r = native(...callArgs);
   } else if (cname.startsWith("js.")) {
     r = wizCallJs(cname.slice(3), callArgs);
+  } else if (cname.startsWith("host.")) {
+    r = wizHostCall(cname.slice(5), callArgs);
   } else {
     throw new Error("wiz: no JavaScript runtime for `" + cname + "`");
   }
   const value = wizFromJs(resultKind, r);
   return io ? wizIoResult(value, world) : value;
+}
+
+/* ---- the self-hosted frontend's erased language ----
+ *
+ * The compiler hosted in Wiz (`selfhost/`) has its own erased language: its payloads are
+ * the C runtime's *flat* objects (`mkobj(0, sizes)`, read with `fld`'s slicing), and its
+ * primitives are the ones `selfhost/rt.c` implements (`p_ind`, `p_natUnpack`, …). Those
+ * primitives are transcribed here, with the same shapes, so an erased program means the
+ * same thing under both runtimes. `wizFld`/`wizTag`/`wizCtor` are the same representation
+ * functions as above; only the primitive set differs.
+ */
+
+/* `pair` and `flat3` of the C runtime: tag 0, two and three fields */
+function wizPair(a, b) { return { t: 0, f: [a, b] }; }
+function wizFlat3(a, b, t) { return { t: 0, f: [a, b, t] }; }
+
+/* `fld`: a projection of a *payload*. A tag-0 object of two or more fields is a payload
+ * (`⟨field, rest⟩`), so field 0 is the value and field 1 the rest — as a view, unless it is
+ * the last field. Everything else is the plain field, or `0` past the end. */
+export function wizFld(v, i) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "bigint" || typeof v === "number") return 0n;
+  const f = v.f;
+  if (!Array.isArray(f)) throw new Error("wiz: projection from a non-constructor");
+  if (v.hyp && i === 0) {
+    if (typeof f[0] === "function") f[0] = f[0]();
+    return f[0];
+  }
+  const off = v.off || 0;
+  if (v.t === 0 && f.length >= 2) {
+    if (i === 0) return f[off];
+    if (off + 1 < f.length - 1) return { t: 0, f: f, off: off + 1 };
+    return f[f.length - 1];
+  }
+  return i < f.length ? f[i] : 0n;
+}
+
+/* `p_natUnpack`: a number's payload for a match — `⟨⟨0⟩ ⟨◾ ◾⟩⟩` or `⟨⟨1⟩ ⟨n-1 ⟨◾ ◾⟩⟩⟩`.
+ * The **tag** is a Number, as `BOX(k)` is in `selfhost/rt.c` (`tagof` of a boxed number is
+ * its value); a BigInt tag made `wizTag` answer 0/1 for every number. The *field* (the
+ * predecessor) stays a BigInt: it is the number's payload. The `◾`/rest markers stay
+ * `0n`, which is what `wizHyps` uses for "no hypothesis" — `wizFld`/`wizTag` read a
+ * Number and a BigInt the same way (`0n`/0). */
+export function wiz_p_natUnpack(n) {
+  const k = typeof n === "bigint" ? n : BigInt(n);
+  return k === 0n ? wizPair(0, 0n) : wizFlat3(1, k - 1n, 0n);
+}
+
+/* `p_natPack`: a payload back to the number it came from */
+export function wiz_p_natPack(p) {
+  return wizTag(wizFld(p, 0)) === 0 ? 0n : wizFld(wizFld(p, 1), 0) + 1n;
+}
+
+export function wiz_p_natSucc(n) { return (typeof n === "bigint" ? n : BigInt(n)) + 1n; }
+
+/* The hypothesis of a recursive field, suspended: forced on its first read (`wizFld`). */
+function wizHyp(thunk, rest) {
+  return { t: 0, f: [thunk, rest], hyp: true };
+}
+
+/* `hyps D m d pl`: the induction hypotheses along `d` and `pl`
+ * (`⟨1 ◾ F⟩` arg, `⟨2 j E⟩` rec, `⟨3 ◾ j E⟩` hrec, `⟨5 F⟩`/`⟨6 j⟩`/`⟨7 j⟩` the last field).
+ *
+ * A recursive field's hypothesis is a *suspended* value, and the chain head is that value
+ * itself (`lazyHyp` in `selfhost/rt.c`: a `T_HYP` whose field 1 is the rest), so the
+ * erased program reads it with one projection (`fst ih`) and `wizFld` forces it there.
+ * Wrapping it in a `wizPair` instead left field 0 of the chain an *unforced* closure: a
+ * program that matched on a recursive `Nat` then added a closure to a number
+ * ("Cannot mix BigInt and other types", `sumTo`). A higher-order recursive field is a
+ * *function* of the chain (`hrecFn` in `rt.c`), so its chain head is a `wizPair` of that
+ * closure and the rest, with no forcing. */
+function wizHrec(nat, D, m, j, y) {
+  return (h) => wiz_p_ind(nat, D, m, wizApply(j, [h]), wizApply(y, [h]));
+}
+function wizHyps(nat, D, m, d, pl) {
+  switch (wizTag(d)) {
+  case 1:
+    return wizHyps(nat, D, m, wizApply(wizFld(d, 1), [wizFld(pl, 0)]), wizFld(pl, 1));
+  case 2:
+    return wizHyp(() => wiz_p_ind(nat, D, m, wizFld(d, 0), wizFld(pl, 0)),
+      wizHyps(nat, D, m, wizFld(d, 1), wizFld(pl, 1)));
+  case 3:
+    return wizPair(wizHrec(nat, D, m, wizFld(d, 1), wizFld(pl, 0)),
+      wizHyps(nat, D, m, wizFld(d, 2), wizFld(pl, 1)));
+  case 5:
+    return 0n;
+  case 6:
+    return wizHyp(() => wiz_p_ind(nat, D, m, wizFld(d, 0), pl), 0n);
+  case 7:
+    return wizPair(wizHrec(nat, D, m, wizFld(d, 1), pl), 0n);
+  default:
+    return 0n;
+  }
+}
+
+/* `ind nat D m i x`: `m i payload (hyps D m D payload)`, the payload unpacked when `nat` */
+export function wiz_p_ind(nat, D, m, i, x) {
+  const k = nat === 0n || nat === 0 ? 0 : 1;
+  const pl = k === 0 ? x : wiz_p_natUnpack(x);
+  return wizApply(m, [i, pl, wizHyps(k, D, m, D, pl)]);
+}
+
+/* `indv`/`hypAt`: `ind` with a *view* of the description instead of the hypothesis chain.
+ * This frontend's plain erasure does not produce them (the C backend adds them under
+ * reference counting, `indvGlobals`), so reaching one is a bug worth naming. */
+export function wiz_p_indv() {
+  throw new Error("wiz: `indv` needs the view machinery, which this backend does not have");
+}
+export function wiz_p_hypAt() {
+  throw new Error("wiz: `hypAt` needs the view machinery, which this backend does not have");
+}
+
+/* `memo f`: a thunk — `f ◾` once, then the value */
+export function wiz_p_memo(f) {
+  let forced = false;
+  let value;
+  const th = (u) => {
+    if (!forced) {
+      forced = true;
+      value = wizApply(f, [u]);
+    }
+    return value;
+  };
+  th.wizThunk = true;
+  return th;
+}
+
+export function wiz_p_unreachable() {
+  throw new Error("wiz: unreachable");
 }

@@ -1,3 +1,6 @@
+-- (this file is a module: its dependencies, named as such)
+import selfhost.Kernel
+import selfhost.Parse
 namespace __root__
 -- Reading C headers, in Wiz (stage 30a): the subset of `Wiz/FFI/CParse.lean` that the
 -- self-hosted frontend needs for `import_c` and `glue`. The header is read as it is (the

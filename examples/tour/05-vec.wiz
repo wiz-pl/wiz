@@ -25,9 +25,9 @@ def Vec.toList {A : Type} {0 n : Nat} : Vec A n → List A
   | .cons x xs => .cons x (Vec.toList xs)
 
 def v : Vec Nat 3 := .cons 1 (.cons 2 (.cons 3 .nil))
-#eval Vec.head v
-#eval Vec.toList (Vec.map (fun x => x * 10) v)
-#eval Vec.toList (Vec.zip v v)
+#term Vec.head v
+#term Vec.toList (Vec.map (fun x => x * 10) v)
+#term Vec.toList (Vec.zip v v)
 
 -- a type computed by a function
 def NTuple : Nat → Type

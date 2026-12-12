@@ -120,6 +120,9 @@ The two CI-safe commands are checks, not resolutions:
 the published URL (23n). `grail cache path|list|verify` inspects the shared store
 (`<cache>/grail/downloads/<sha256>` and `<cache>/grail/packages/<sha256>`); a corrupt
 archive is re-downloaded and every unpacked tree is checked against the lock (23m, 23n).
+This is Grail's store, not `wiz`'s elaboration cache: `grail cache verify` re-hashes the
+archives and the unpacked trees, while the toolchain/target identity check belongs to
+`wiz cache verify` on the elaboration cache ([building.md](building.md)).
 
 An override, for local co-development, is `Package.override NAME PATH` in
 `grail.local.wiz`: the build takes `NAME` from `PATH` and prints `using override NAME

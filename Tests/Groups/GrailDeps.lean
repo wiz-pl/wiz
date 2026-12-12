@@ -20,7 +20,7 @@ def depRepo : IO (System.FilePath × System.FilePath) := do
 /-- A package that depends on `greet` at `rev`. -/
 def depPkg (url rev : String) : List (String × String) :=
   [("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.dep \"greet\" \"{url}\" \"{rev}\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
-   ("app.wiz", "import Greet.Hello\n#eval hello + 1\n")]
+   ("app.wiz", "import Greet.Hello\n#term hello + 1\n")]
 
 def setGrailWiz (dir : System.FilePath) (url rev : String) : IO Unit :=
   IO.FS.writeFile (dir / "grail.wiz") ((depPkg url rev).head!.2)
@@ -321,7 +321,7 @@ def grailDepsGroup : Group where
         let idxUrl := s!"file://{idxBare}"
         let dir ← mkTree [
           ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idxUrl}\"\n  |> Package.require \"greet\" \"^1\"\n"),
-          ("app.wiz", "import Greet.Hello\n#eval hello + 1\n")]
+          ("app.wiz", "import Greet.Hello\n#term hello + 1\n")]
         let tc : Toolchain := { cacheDir := some cache }
         let .ok (pkg, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad manifest")
         -- no cache yet: --offline cannot clone
@@ -370,7 +370,7 @@ def grailDepsGroup : Group where
         writeIndex false
         let dir ← mkTree [
           ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
-          ("app.wiz", "import Greet.Hello\n#eval hello + 1\n")]
+          ("app.wiz", "import Greet.Hello\n#term hello + 1\n")]
         let tc : Toolchain := { cacheDir := some cache }
         let .ok (pkg, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad manifest")
         let .ok old ← Grail.Registry.resolveLock cache idx.toString false (readPkg tc) dir pkg
@@ -407,7 +407,7 @@ def grailDepsGroup : Group where
           s!"(index (package \"top\" (version \"1.0.0\" (source \"file://{tarTop}\") (sha256 \"{shaTop}\") (deps (dep \"mid\" \"^1\")))))\n"
         let dir ← mkTree [
           ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"top\" \"^1\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
-          ("app.wiz", "import top.Hello\nimport mid.Hello\nimport leaf.Hello\n#eval leafValue\n")]
+          ("app.wiz", "import top.Hello\nimport mid.Hello\nimport leaf.Hello\n#term leafValue\n")]
         let tc : Toolchain := { cacheDir := some cache }
         let .ok (pkg, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad manifest")
         let .ok lock ← Grail.Registry.resolveLock cache idx.toString false (readPkg tc) dir pkg
@@ -551,7 +551,7 @@ def grailDepsGroup : Group where
         let std ← IO.FS.realPath "lib"
         let dir ← mkTree [
           ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{fixture}\"\n  |> Package.require \"greet\" \"^1\"\n"),
-          ("app.wiz", "import Greet.Hello\n#eval greetValue\n")]
+          ("app.wiz", "import Greet.Hello\n#term greetValue\n")]
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
         -- no lock yet: --locked refuses to write one; a plain update writes it

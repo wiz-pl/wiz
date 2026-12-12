@@ -12,7 +12,7 @@ tree-sitter runtime and a grammar (the vendored tree-sitter-c, language `"c"`, o
 tree-sitter-c-sharp, `"c_sharp"`, which Nix fetches: `native/tree-sitter-c-sharp` is the
 uncommitted out-link of `nix build .#tree-sitter-c-sharp`, see `native/README.md`), walks the tree with a `TSTreeCursor` and
 bulk-loads it into struct-of-arrays columns. No `TSNode` crosses the FFI by value: Wiz
-sees a `ScryStore` handle and the columns, copied into `U32Array`/`U64Array` by
+sees a `Scry.Native.ScryStore` handle and the columns, copied into `WordArray.U32Array`/`WordArray.U64Array` by
 `wiz_warray_of_c` (the C interface of `lib/WordArray.wiz`).
 
 The columns (preorder ids, root 0) are the ones `Scry.CstStore` keeps:
@@ -40,43 +40,43 @@ The shim is sequential: one parser, one tree, one file. Threads are S1's next st
 
 /-- A parsed file's native store. The shim returns one `calloc` block, so the finalizer
 is plain `free` (no prototype of our own needed in the generated C). -/
-foreign_type ScryStore (finalizer := "free")
+foreign_type Scry.Native.ScryStore (finalizer := "free")
 
 -- ## The shim's scalar interface
 
 /-- Parse `src` (byte length `len`) as language `lang`; the store says whether it worked. -/
-extern "scry_parse" Scry.Native.parseRaw : String → String → Nat → IO ScryStore
+extern "scry_parse" Scry.Native.parseRaw : String → String → Nat → IO Scry.Native.ScryStore
 /-- Parse a byte buffer as `lang`. A `Bytes` argument with no C header is passed to C
 as a Wiz value (the runtime's byte-buffer layout), so `scry_parse_wizval` reads its data
 and length and releases it; the source is never materialised as `String` (`List Char`,
 two cons cells per character). -/
-extern "scry_parse_wizval" Scry.Native.parseBytesRaw : String → Bytes → IO ScryStore
+extern "scry_parse_wizval" Scry.Native.parseBytesRaw : String → Bytes → IO Scry.Native.ScryStore
 /-- 1 when the parse succeeded, 0 when `storeError` says why. -/
-extern "scry_store_ok" Scry.Native.storeOk : ScryStore → Nat
+extern "scry_store_ok" Scry.Native.storeOk : Scry.Native.ScryStore → Nat
 /-- The shim's error message (`""` after a good parse). -/
-extern "scry_store_error" Scry.Native.storeError : ScryStore → String
+extern "scry_store_error" Scry.Native.storeError : Scry.Native.ScryStore → String
 /-- The source size in bytes. -/
-extern "scry_store_bytes" Scry.Native.storeBytes : ScryStore → Nat
+extern "scry_store_bytes" Scry.Native.storeBytes : Scry.Native.ScryStore → Nat
 /-- The number of nodes (root 0, preorder). -/
-extern "scry_node_count" Scry.Native.nodeCount : ScryStore → Nat
+extern "scry_node_count" Scry.Native.nodeCount : Scry.Native.ScryStore → Nat
 /-- The number of edges (one per child arc). -/
-extern "scry_edge_count" Scry.Native.edgeCount : ScryStore → Nat
+extern "scry_edge_count" Scry.Native.edgeCount : Scry.Native.ScryStore → Nat
 /-- The number of nodes without a parent. -/
-extern "scry_root_count" Scry.Native.rootCount : ScryStore → Nat
+extern "scry_root_count" Scry.Native.rootCount : Scry.Native.ScryStore → Nat
 /-- The number of distinct node kinds. -/
-extern "scry_kind_count" Scry.Native.kindCount : ScryStore → Nat
+extern "scry_kind_count" Scry.Native.kindCount : Scry.Native.ScryStore → Nat
 /-- The number of field names, including the empty name at id 0. -/
-extern "scry_field_count" Scry.Native.fieldCount : ScryStore → Nat
+extern "scry_field_count" Scry.Native.fieldCount : Scry.Native.ScryStore → Nat
 /-- `ERROR` or `MISSING` nodes. -/
-extern "scry_error_count" Scry.Native.errorCount : ScryStore → Nat
+extern "scry_error_count" Scry.Native.errorCount : Scry.Native.ScryStore → Nat
 /-- The grammar name of compact kind `i`. -/
-extern "scry_kind_name" Scry.Native.kindName : ScryStore → Nat → String
+extern "scry_kind_name" Scry.Native.kindName : Scry.Native.ScryStore → Nat → String
 /-- tree-sitter's symbol id of compact kind `i`. -/
-extern "scry_kind_symbol" Scry.Native.kindSymbol : ScryStore → Nat → Nat
+extern "scry_kind_symbol" Scry.Native.kindSymbol : Scry.Native.ScryStore → Nat → Nat
 /-- The tree-sitter name of compact field `i` (`""` for id 0). -/
-extern "scry_field_name" Scry.Native.fieldName : ScryStore → Nat → String
+extern "scry_field_name" Scry.Native.fieldName : Scry.Native.ScryStore → Nat → String
 /-- tree-sitter's field id of compact field `i`. -/
-extern "scry_field_symbol" Scry.Native.fieldSymbol : ScryStore → Nat → Nat
+extern "scry_field_symbol" Scry.Native.fieldSymbol : Scry.Native.ScryStore → Nat → Nat
 
 -- ## A hard wall-clock guard
 
@@ -92,32 +92,32 @@ def Scry.Native.cancelTimeout : IO Unit := Scry.Native.cancelTimeoutRaw
 
 -- ## The columns (owned word arrays, copied from the shim)
 
-/-- Node kind ids (`U32Array`). -/
-extern "scry_kind_column" Scry.Native.kindColumn : ScryStore → IO U32Array
-/-- Node field ids (`U32Array`). -/
-extern "scry_field_column" Scry.Native.fieldColumn : ScryStore → IO U32Array
-/-- Node flags (`U32Array`). -/
-extern "scry_flags_column" Scry.Native.flagsColumn : ScryStore → IO U32Array
-/-- Parent entries, parent + 1 (`U32Array`). -/
-extern "scry_parent_column" Scry.Native.parentColumn : ScryStore → IO U32Array
-/-- Packed spans (`U64Array`). -/
-extern "scry_span_column" Scry.Native.spanColumn : ScryStore → IO U64Array
-/-- First-child entries, child + 1 (`U32Array`). -/
-extern "scry_first_child_column" Scry.Native.firstChildColumn : ScryStore → IO U32Array
-/-- Next-sibling entries, sibling + 1 (`U32Array`). -/
-extern "scry_next_sibling_column" Scry.Native.nextSiblingColumn : ScryStore → IO U32Array
+/-- Node kind ids (`WordArray.U32Array`). -/
+extern "scry_kind_column" Scry.Native.kindColumn : Scry.Native.ScryStore → IO WordArray.U32Array
+/-- Node field ids (`WordArray.U32Array`). -/
+extern "scry_field_column" Scry.Native.fieldColumn : Scry.Native.ScryStore → IO WordArray.U32Array
+/-- Node flags (`WordArray.U32Array`). -/
+extern "scry_flags_column" Scry.Native.flagsColumn : Scry.Native.ScryStore → IO WordArray.U32Array
+/-- Parent entries, parent + 1 (`WordArray.U32Array`). -/
+extern "scry_parent_column" Scry.Native.parentColumn : Scry.Native.ScryStore → IO WordArray.U32Array
+/-- Packed spans (`WordArray.U64Array`). -/
+extern "scry_span_column" Scry.Native.spanColumn : Scry.Native.ScryStore → IO WordArray.U64Array
+/-- First-child entries, child + 1 (`WordArray.U32Array`). -/
+extern "scry_first_child_column" Scry.Native.firstChildColumn : Scry.Native.ScryStore → IO WordArray.U32Array
+/-- Next-sibling entries, sibling + 1 (`WordArray.U32Array`). -/
+extern "scry_next_sibling_column" Scry.Native.nextSiblingColumn : Scry.Native.ScryStore → IO WordArray.U32Array
 /-- The child CSR's offsets (`n + 1`). -/
-extern "scry_child_off_column" Scry.Native.childOffColumn : ScryStore → IO U32Array
+extern "scry_child_off_column" Scry.Native.childOffColumn : Scry.Native.ScryStore → IO WordArray.U32Array
 /-- The child CSR's node ids. -/
-extern "scry_children_column" Scry.Native.childrenColumn : ScryStore → IO U32Array
+extern "scry_children_column" Scry.Native.childrenColumn : Scry.Native.ScryStore → IO WordArray.U32Array
 /-- The child CSR's field ids. -/
-extern "scry_child_field_column" Scry.Native.childFieldColumn : ScryStore → IO U32Array
+extern "scry_child_field_column" Scry.Native.childFieldColumn : Scry.Native.ScryStore → IO WordArray.U32Array
 /-- Edge sources. -/
-extern "scry_edge_src_column" Scry.Native.edgeSrcColumn : ScryStore → IO U32Array
+extern "scry_edge_src_column" Scry.Native.edgeSrcColumn : Scry.Native.ScryStore → IO WordArray.U32Array
 /-- Edge targets. -/
-extern "scry_edge_dst_column" Scry.Native.edgeDstColumn : ScryStore → IO U32Array
+extern "scry_edge_dst_column" Scry.Native.edgeDstColumn : Scry.Native.ScryStore → IO WordArray.U32Array
 /-- Edge labels (field ids). -/
-extern "scry_edge_label_column" Scry.Native.edgeLabelColumn : ScryStore → IO U32Array
+extern "scry_edge_label_column" Scry.Native.edgeLabelColumn : Scry.Native.ScryStore → IO WordArray.U32Array
 
 -- ## Parsing
 
@@ -125,7 +125,7 @@ extern "scry_edge_label_column" Scry.Native.edgeLabelColumn : ScryStore → IO U
 def Scry.Native.byteLength (s : String) : Nat := Bytes.size (Bytes.ofUtf8 s)
 
 /-- Parse `src` as `lang`, or fail with the shim's message. -/
-def Scry.Native.parse (lang : String) (src : String) : EIO ScryStore := do
+def Scry.Native.parse (lang : String) (src : String) : EIO Scry.Native.ScryStore := do
   st ← EIO.lift (Scry.Native.parseRaw lang src (Scry.Native.byteLength src));
   match Nat.beq (Scry.Native.storeOk st) 1 with
   | .true => EIO.pure st
@@ -133,7 +133,7 @@ def Scry.Native.parse (lang : String) (src : String) : EIO ScryStore := do
 
 /-- Parse `bytes` as `lang`, or fail with the shim's message. `Scry.Native.parse` for
 callers that already hold the file as `Bytes`. -/
-def Scry.Native.parseBytes (lang : String) (bytes : Bytes) : EIO ScryStore := do
+def Scry.Native.parseBytes (lang : String) (bytes : Bytes) : EIO Scry.Native.ScryStore := do
   st ← EIO.lift (Scry.Native.parseBytesRaw lang bytes);
   match Nat.beq (Scry.Native.storeOk st) 1 with
   | .true => EIO.pure st
@@ -148,13 +148,13 @@ def Scry.Native.languageOf (path : String) : String :=
 /-- Parse a source file in the language of its extension (`Scry.Native.languageOf`). The
 file is read as `Bytes` and parsed in place, so a large source is not copied into a
 `String` list. -/
-def Scry.Native.parseFile (path : String) : EIO ScryStore := do
+def Scry.Native.parseFile (path : String) : EIO Scry.Native.ScryStore := do
   bytes ← FS.readBytes path;
   Scry.Native.parseBytes (Scry.Native.languageOf path) bytes
 
 /-- `parseFile`, refusing a file with `ERROR`/`MISSING` nodes: the "malformed input is
 an error" view (the stats view keeps the recovery tree; tree-sitter always returns one). -/
-def Scry.Native.parseChecked (path : String) : EIO ScryStore := do
+def Scry.Native.parseChecked (path : String) : EIO Scry.Native.ScryStore := do
   st ← Scry.Native.parseFile path;
   match Nat.beq (Scry.Native.errorCount st) 0 with
   | .true => EIO.pure st
@@ -166,7 +166,7 @@ def Scry.Native.parseChecked (path : String) : EIO ScryStore := do
 
 /-- Parse C source text (not a file: the preprocessed text after its marker lines were
 blanked), refusing a tree with `ERROR`/`MISSING` nodes. `name` is for the error message. -/
-def Scry.Native.parseCheckedText (name : String) (text : String) : EIO ScryStore := do
+def Scry.Native.parseCheckedText (name : String) (text : String) : EIO Scry.Native.ScryStore := do
   st ← Scry.Native.parse "c" text;
   match Nat.beq (Scry.Native.errorCount st) 0 with
   | .true => EIO.pure st
@@ -181,18 +181,18 @@ def Scry.Native.namesFrom (f : Nat → String) : Nat → Nat → List String
   | .succ k, i => List.cons (f i) (Scry.Native.namesFrom f k (Nat.succ i))
 
 /-- `toCstStore` with the store's language named explicitly (the spill's `language`). -/
-def Scry.Native.toCstStoreIn (lang : String) (path : String) (st : ScryStore) : IO Scry.CstStore := do
+def Scry.Native.toCstStoreIn (lang : String) (path : String) (st : Scry.Native.ScryStore) : IO Scry.CstStore := do
   let n := Scry.Native.nodeCount st;
   let nk := Scry.Native.kindCount st;
   let nf := Scry.Native.fieldCount st;
-  let kinds := (InternTable.internAll InternTable.empty
+  let kinds := (Intern.InternTable.internAll Intern.InternTable.empty
     (Scry.Native.namesFrom (Scry.Native.kindName st) nk 0)).1;
-  let fields0 := (InternTable.internAll InternTable.empty
+  let fields0 := (Intern.InternTable.internAll Intern.InternTable.empty
     (Scry.Native.namesFrom (Scry.Native.fieldName st) nf 0)).1;
-  let fp := InternTable.intern fields0 "child";
+  let fp := Intern.InternTable.intern fields0 "child";
   let fields := fp.1;
   let childId := fp.2;
-  let paths := (InternTable.intern InternTable.empty path).1;
+  let paths := (Intern.InternTable.intern Intern.InternTable.empty path).1;
   kindCol ← Scry.Native.kindColumn st;
   fieldCol ← Scry.Native.fieldColumn st;
   flags ← Scry.Native.flagsColumn st;
@@ -206,10 +206,10 @@ def Scry.Native.toCstStoreIn (lang : String) (path : String) (st : ScryStore) : 
   -- no field is the interned `child` field, never id 0. `CstStore.finish` (the cache/spill
   -- loader) derives `childField` from the edge rows, so leaving 0 here made a cache hit's
   -- CST differ from a cold parse's in this column.
-  let childField := U32Array.foldl (fun acc x =>
-    U32Array.push acc (match UIntN.beq x (U32.ofNat 0) with
+  let childField := WordArray.U32Array.foldl (fun acc x =>
+    WordArray.U32Array.push acc (match UIntN.beq x (U32.ofNat 0) with
       | .true => childId
-      | .false => x)) U32Array.empty childField0;
+      | .false => x)) WordArray.U32Array.empty childField0;
   edgeSrc ← Scry.Native.edgeSrcColumn st;
   edgeDst ← Scry.Native.edgeDstColumn st;
   edgeLabel0 ← Scry.Native.edgeLabelColumn st;
@@ -217,19 +217,19 @@ def Scry.Native.toCstStoreIn (lang : String) (path : String) (st : ScryStore) : 
   column as a list: on a 1.1 M-node file the `toList`/`map`/`ofList` round trip allocates
   millions of cons cells, which dominated the peak RSS. `foldl` + `push` stay in the
   native array. -/
-  let edgeLabel := U32Array.foldl (fun acc x =>
-    U32Array.push acc (match UIntN.beq x (U32.ofNat 0) with
+  let edgeLabel := WordArray.U32Array.foldl (fun acc x =>
+    WordArray.U32Array.push acc (match UIntN.beq x (U32.ofNat 0) with
       | .true => childId
-      | .false => x)) U32Array.empty edgeLabel0;
-  let bytes := U64Array.ofList
+      | .false => x)) WordArray.U32Array.empty edgeLabel0;
+  let bytes := WordArray.U64Array.ofList
     [(U64.ofNat (Scry.Native.storeBytes st))];
   IO.pure (Scry.CstStore.mk lang kinds fields paths kindCol fieldCol flags parent spans
-    (U32Array.replicate n (U32.ofNat 0)) nextSib childOff children childField
-    edgeSrc edgeDst edgeLabel bytes InternTable.empty U32Array.empty
-    (U32Array.ofList [(U32.ofNat 0)]) U32Array.empty)
+    (WordArray.U32Array.replicate n (U32.ofNat 0)) nextSib childOff children childField
+    edgeSrc edgeDst edgeLabel bytes Intern.InternTable.empty WordArray.U32Array.empty
+    (WordArray.U32Array.ofList [(U32.ofNat 0)]) WordArray.U32Array.empty)
 
 /-- The `scry-cst` model store for the shim's columns. One file (`path`); no relations
 (the CST layer has none). Edge labels are the field names, with `child` for an arc that
 has no field, matching `Scry.CstStore.ofFacts`'s label convention. -/
-def Scry.Native.toCstStore (path : String) (st : ScryStore) : IO Scry.CstStore :=
+def Scry.Native.toCstStore (path : String) (st : Scry.Native.ScryStore) : IO Scry.CstStore :=
   Scry.Native.toCstStoreIn (Scry.Native.languageOf path) path st

@@ -6,58 +6,58 @@
 -- registered 16 x 16 multiply.
 import Hdl.Arty
 
-def Bit : HwTy := HwTy.bits 1
-def B4 : HwTy := HwTy.bits 4
-def B16 : HwTy := HwTy.bits 16
+def Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
+def B4 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 4
+def B16 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 16
 
 -- pin constraints: a counter on the LEDs, added to by the buttons, the UART looped back
-structure In (r : HwTy → Type) where
+structure In (r : Hdl.Core.HwTy → Type) where
   btn : r B4
   uart_rx : r Bit
-  deriving Bundle
-structure Out (r : HwTy → Type) where
+  deriving Hdl.Core.Bundle
+structure Out (r : Hdl.Core.HwTy → Type) where
   led : r B4
   uart_tx : r Bit
-  deriving Bundle
-structure St (r : HwTy → Type) where
+  deriving Hdl.Core.Bundle
+structure St (r : Hdl.Core.HwTy → Type) where
   cnt : r B4
-  deriving Bundle
-def leds : Circuit In.code Out.code := Circuit.bundled St.bundle In.bundle Out.bundle (St.mk (BitVec.ofNat 4 0))
-  (fun s x => Hw.pair (St.pack (St.mk (Hw.add s.cnt x.btn))) (Out.pack (Out.mk s.cnt x.uart_rx)))
-def ledsNet : Netlist := Circuit.netlist "leds" leds
+  deriving Hdl.Core.Bundle
+def leds : Hdl.Core.Circuit In.code Out.code := Hdl.Core.Circuit.bundled St.bundle In.bundle Out.bundle (St.mk (BitVec.ofNat 4 0))
+  (fun s x => Hdl.Core.Hw.pair (St.pack (St.mk (Hdl.Core.Hw.add s.cnt x.btn))) (Out.pack (Out.mk s.cnt x.uart_rx)))
+def ledsNet : Hdl.Core.Netlist := Hdl.Core.Circuit.netlist "leds" leds
 -- a board of two LEDs and nothing else: what does not fit
-def small : XBoard := XBoard.mk "E3" 10000 "LVCMOS33" (.cons (XPin.take 2 (XPin.rename "led" (XPin.bus "ld" (.cons "H5" (.cons "J5" (.cons "T9" .nil)))))) .nil)
+def small : Hdl.Xdc.XBoard := Hdl.Xdc.XBoard.mk "E3" 10000 "LVCMOS33" (.cons (Hdl.Xdc.XPin.take 2 (Hdl.Xdc.XPin.rename "led" (Hdl.Xdc.XPin.bus "ld" (.cons "H5" (.cons "J5" (.cons "T9" .nil)))))) .nil)
 
 -- RAMs: one write port, one read port whose data is registered
-structure Port (a : Nat) (r : HwTy → Type) where
+structure Port (a : Nat) (r : Hdl.Core.HwTy → Type) where
   we : r Bit
-  waddr : r (HwTy.bits a)
+  waddr : r (Hdl.Core.HwTy.bits a)
   wdata : r B16
-  raddr : r (HwTy.bits a)
-  deriving Bundle
-structure RamS (a : Nat) (r : HwTy → Type) where
-  cells : r (HwTy.mem a 16)
+  raddr : r (Hdl.Core.HwTy.bits a)
+  deriving Hdl.Core.Bundle
+structure RamS (a : Nat) (r : Hdl.Core.HwTy → Type) where
+  cells : r (Hdl.Core.HwTy.mem a 16)
   q : r B16
-  deriving Bundle
-def ramStep {r : HwTy → Type} [Hw r] (a : Nat) (s : RamS a r) (p : Port a r) : r (HwTy.prod (RamS.code a) B16) :=
-  Hw.pair (RamS.pack a (RamS.mk (Hw.memWrite s.cells p.we p.waddr p.wdata) (Hw.memRead s.cells p.raddr))) s.q
-def ram (a : Nat) : Circuit (Port.code a) B16 :=
-  Circuit.mk (RamS.code a) (Bundle.toEl (RamS.bundle a) (RamS.mk (fun (x : BitVec a) => BitVec.ofNat 16 0) (BitVec.ofNat 16 0)))
+  deriving Hdl.Core.Bundle
+def ramStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (a : Nat) (s : RamS a r) (p : Port a r) : r (Hdl.Core.HwTy.prod (RamS.code a) B16) :=
+  Hdl.Core.Hw.pair (RamS.pack a (RamS.mk (Hdl.Core.Hw.memWrite s.cells p.we p.waddr p.wdata) (Hdl.Core.Hw.memRead s.cells p.raddr))) s.q
+def ram (a : Nat) : Hdl.Core.Circuit (Port.code a) B16 :=
+  Hdl.Core.Circuit.mk (RamS.code a) (Hdl.Core.Bundle.toEl (RamS.bundle a) (RamS.mk (fun (x : BitVec a) => BitVec.ofNat 16 0) (BitVec.ofNat 16 0)))
     (fun s x => ramStep a (RamS.unpack a s) (Port.unpack a x))
 
 -- a ROM of 1024 bytes that are no simple function of the address
-def table : HwTy.El (HwTy.mem 10 8) := fun (a : BitVec 10) => BitVec.ofNat 8 (Nat.mod (Nat.mul (Nat.mul a.toNat a.toNat) 2654435761) 251)
-def romC : Circuit (HwTy.bits 10) (HwTy.bits 8) := Circuit.mk (HwTy.bits 8) (BitVec.ofNat 8 0)
-  (fun s a => Hw.pair (Hw.memRead (Hw.const (HwTy.mem 10 8) table) a) s)
+def table : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem 10 8) := fun (a : BitVec 10) => BitVec.ofNat 8 (Nat.mod (Nat.mul (Nat.mul a.toNat a.toNat) 2654435761) 251)
+def romC : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 10) (Hdl.Core.HwTy.bits 8) := Hdl.Core.Circuit.mk (Hdl.Core.HwTy.bits 8) (BitVec.ofNat 8 0)
+  (fun s a => Hdl.Core.Hw.pair (Hdl.Core.Hw.memRead (Hdl.Core.Hw.const (Hdl.Core.HwTy.mem 10 8) table) a) s)
 
-def mulC : Circuit (HwTy.prod B16 B16) B16 := Circuit.mk B16 (BitVec.ofNat 16 0)
-  (fun s x => Hw.pair (Hw.mul (Hw.fst x) (Hw.snd x)) s)
+def mulC : Hdl.Core.Circuit (Hdl.Core.HwTy.prod B16 B16) B16 := Hdl.Core.Circuit.mk B16 (BitVec.ofNat 16 0)
+  (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.mul (Hdl.Core.Hw.fst x) (Hdl.Core.Hw.snd x)) s)
 
-#eval Xdc.emit ledsNet Arty.board
-#eval Xdc.check ledsNet Arty.board
-#eval Xdc.check ledsNet small
-#eval Hdl.map (fun (d : Arty.Device) => (Arty.Device.part d, Arty.Device.xrayPart d)) Arty.devices
-#eval Verilog.emit (Circuit.netlist "ram18" (ram 10))
-#eval Verilog.emit (Circuit.netlist "ram36" (ram 11))
-#eval Verilog.emit (Circuit.netlist "rom" romC)
-#eval Verilog.emit (Circuit.netlist "mul" mulC)
+#eval Hdl.Xdc.emit ledsNet Hdl.Arty.board
+#eval Hdl.Xdc.check ledsNet Hdl.Arty.board
+#eval Hdl.Xdc.check ledsNet small
+#eval Hdl.Core.map (fun (d : Hdl.Arty.Device) => (Hdl.Arty.Device.part d, Hdl.Arty.Device.xrayPart d)) Hdl.Arty.devices
+#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "ram18" (ram 10))
+#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "ram36" (ram 11))
+#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "rom" romC)
+#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "mul" mulC)

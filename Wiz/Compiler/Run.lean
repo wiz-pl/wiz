@@ -26,6 +26,36 @@ constructor names.
 
 namespace Wiz
 
+/-! ## The current global, for a useful `unreachable` panic
+
+The interpreter runs a global's erased body inline; an `unreachable` reached there has
+no name in its arguments. Record the global being evaluated in an `IO.Ref` (the
+interpreter is compiled code; `unsafeBaseIO` is the same escape the frontend's isolated
+cache uses) so `runPrim` can name the function instead of "an impossible case". -/
+
+initialize globalStackRef : IO.Ref (List Name) ← IO.mkRef []
+
+private unsafe def recordGlobalImpl (n : Name) : Name := unsafeBaseIO do
+  let s ← globalStackRef.get
+  -- the diagnostic stack keeps the upper layers' names; `String.eq`'s recursive
+  -- `List.beqBy`/`Nat.beq` would otherwise fill it and hide the caller
+  let keep := n.startsWith "Fmt." || n.startsWith "Elab."
+  globalStackRef.set (if keep then n :: s.take 63 else s)
+  pure n
+
+/-- Record `n` on the (bounded) global stack and return it: the result is used by the
+caller, so the call survives compilation. -/
+@[implemented_by recordGlobalImpl]
+opaque recordGlobal (n : Name) : Name
+
+private unsafe def lastGlobalsImpl (_ : Unit) : List Name := unsafeBaseIO (globalStackRef.get)
+
+@[implemented_by lastGlobalsImpl]
+opaque lastGlobals (_ : Unit) : List Name
+
+/-- The stack as text, innermost first, for a panic message. -/
+def globalStackText (_ : Unit) : String := ", ".intercalate ((lastGlobals ()).map (fun n => n))
+
 /-- Partially applied runtime primitives (closures the runtime itself creates). -/
 inductive PapOp where
   /-- `fun s => delim mret marg mrec mhrec (F s)`: args `mret marg mrec mhrec F`, arity 1 -/
@@ -469,6 +499,21 @@ def arrayNative? (op : Name) (args : Array RVal) : Option RVal :=
 /-- Erased global definitions, by name. -/
 abbrev Code := Std.HashMap Name ETerm
 
+/-- A value's kind, for a panic message (no full `Repr`: the value may be huge). -/
+def RVal.kindName : RVal → String
+  | .erased => "erased"
+  | .obj t _ => s!"obj (tag {t})"
+  | .clo .. => "closure"
+  | .fixv .. => "fixv"
+  | .pap .. => "pap"
+  | .nat _ => "nat"
+  | .bytes _ => "bytes"
+  | .arr _ => "array"
+  | .native .. => "native"
+  | .coit .. => "coit"
+  | .scofix .. => "scofix"
+  | .stuck m => s!"stuck ({m})"
+
 mutual
 
 /-- **Exercise 5.2.** Evaluate an erased term. `proj` of `◾` is `◾` (it was a proof or
@@ -478,7 +523,9 @@ partial def run (code : Code) (env : List RVal) : ETerm → RVal
   --<sol
   | .erased => .erased
   | .var i => env[i]?.getD .erased
-  | .global n => match code[n]? with
+  | .global n =>
+    let n := recordGlobal n
+    match code[n]? with
     | some (.prim .unreachable #[.global op]) =>
       -- a definition registered as a native operation (`builtin`)
       match bytesNative? op #[] (fun _ => 0) with
@@ -496,9 +543,14 @@ partial def run (code : Code) (env : List RVal) : ETerm → RVal
   | .obj t fs => .obj t (fs.map (run code env))
   | .proj i t => (run code env t).field i
   | .case s bs => match run code env s with
-    | .obj t _ => run code env (bs[t]?.getD (.prim .unreachable #[]))
+    | .obj t _ =>
+      match bs[t]? with
+      | some b => run code env b
+      | none => panic! s!"case tag {t} out of range ({bs.size} branches) in {globalStackText ()}"
     | .stuck m => .stuck m
-    | _ => panic! "case on a non-object"
+    | v =>
+      let argKinds := String.intercalate "," ((env.take 6).map (fun a => a.kindName))
+      panic! s!"case on a non-object ({v.kindName}) in {globalStackText ()}; scrutinee {repr s}; args {argKinds}"
   | .fix _ b => .fixv env b
   | .prim op as => runPrim code op (as.map (run code env))
   | .natLit n => .nat n
@@ -612,7 +664,7 @@ partial def runPrim (code : Code) : Prim → Array RVal → RVal
   | .coit, #[D, st, i, s] => .coit D st i s
   | .scofix, #[f, i, a] => .scofix f i a
   | .out, #[x] => out code x
-  | .unreachable, _ => panic! "reached an impossible case"
+  | .unreachable, _ => panic! s!"reached an impossible case in {globalStackText ()}"
   | .lazyTag, #[x] => match x with
     | .coit .. => .obj 1 #[]
     | .scofix .. => .obj 2 #[]

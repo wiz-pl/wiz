@@ -52,7 +52,7 @@ def jStr (j : Json) (path : List String) : String :=
 
 def jList (j : Json) (path : List String) : List Json :=
   match jAt j path with
-  | .arr xs => Jsons.toList xs
+  | .arr xs => Json.Jsons.toList xs
   | _ => .nil
 
 def nthJ : List Json → Nat → Json

@@ -13,14 +13,14 @@ def runGroup : Group where
   exercise := "Exercises 5.1–5.3"
   cases := [
     { name := "structural recursion runs", run := fun _ =>
-        ok (runPrelude ++ "#eval add (.succ .zero) (.succ (.succ .zero))") [".succ (.succ (.succ .zero))"] },
+        ok (runPrelude ++ "#term add (.succ .zero) (.succ (.succ .zero))") [".succ (.succ (.succ .zero))"] },
     { name := "sized recursion runs (fib 5 = 8)", run := fun _ =>
-        ok (runPrelude ++ "#eval fib (.succ (.succ (.succ (.succ (.succ .zero)))))")
+        ok (runPrelude ++ "#term fib (.succ (.succ (.succ (.succ (.succ .zero)))))")
           [".succ (.succ (.succ (.succ (.succ (.succ (.succ (.succ .zero)))))))"] },
     { name := "codata is lazy and observed with out", run := fun _ =>
-        ok (runPrelude ++ "#eval (nats .zero).tail.tail.head") [".succ (.succ .zero)"] },
+        ok (runPrelude ++ "#term (nats .zero).tail.tail.head") [".succ (.succ .zero)"] },
     { name := "pairs", run := fun _ =>
-        ok (runPrelude ++ "#eval swap (Nat.zero, Nat.succ Nat.zero)") ["(.succ .zero, .zero)"] },
+        ok (runPrelude ++ "#term swap (Nat.zero, Nat.succ Nat.zero)") ["(.succ .zero, .zero)"] },
     { name := "types and proofs erase to ◾", run := fun _ =>
         ok "def id {A : Type} (x : A) : A := x\n#erase id" ["id := (λA. (λx. #0))"] },
     { name := "erased fields are gone at runtime", run := fun _ =>
@@ -35,7 +35,7 @@ def runGroup : Group where
     -- world token is linear, so it cannot be in a 0 position; a call outside `IO` must be
     -- pure (`docs/stages/09-ffi.md`). The tree interpreter (`#eval`) and the IR (`#run`)
     -- both drop them; the native backends are pinned in group `ffi`.
-    { name := "a 0 position is never evaluated (let at 0, 0 fields, split at 0, 0 argument; #eval and #run)", run := fun _ =>
+    { name := "a 0 position is never evaluated (let at 0, 0 fields, split at 0, 0 argument; #term and #run)", run := fun _ =>
         okLib ("import Prelude\n" ++ zeroFieldDecls ++
             "def e5 : Nat := (fun (f : (0 x : Nat) → Nat) => f (loop ())) (fun _ => 4)\n" ++
             "def e6 : Nat := let 0 (x, y) := ((loop (), 2) : Nat × Nat); 6\n" ++
@@ -43,8 +43,8 @@ def runGroup : Group where
             -- argument, even at ω — erasure is not divergence-preserving)
             "def lem (n : Nat) : 0 = 0 := rfl\n" ++
             "def e7 : Nat := ((lem (loop ()), 7) : (0 = 0) × Nat).2\n" ++
-            "#eval e1\n#run e1\n#eval e2\n#run e2\n#eval e3\n#run e3\n#eval e4\n#run e4\n" ++
-            "#eval e5\n#run e5\n#eval e6\n#run e6\n#eval e7\n#run e7")
+            "#term e1\n#run e1\n#term e2\n#run e2\n#term e3\n#run e3\n#term e4\n#run e4\n" ++
+            "#term e5\n#run e5\n#term e6\n#run e6\n#term e7\n#run e7")
           ["7", "7", "8", "8", "9", "9", "2", "2", "4", "4", "6", "6", "7", "7"] },
     -- (audit F14) a value the interpreter cannot produce is `stuck` with the reason, not
     -- a panic (which returns a default value here) and not `◾` in the function position

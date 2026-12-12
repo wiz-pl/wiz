@@ -34,11 +34,11 @@ structure DocLive where
   position : String
   reconnect : Bool
 
-def DocLive.initial : DocLive :=
+def Web.DocLive.initial : DocLive :=
   DocLive.mk "idle" "" "" "" "" "" "" "" "" [] "" .false "" .false
 
 /-- The status line. -/
-def DocLive.status (s : DocLive) : String :=
+def Web.DocLive.status (s : DocLive) : String :=
   if String.eq s.state "open" then
     String.append "connected" (match String.isEmpty s.server with
       | .true => "" | .false => String.append " · " s.server)
@@ -49,84 +49,84 @@ def DocLive.status (s : DocLive) : String :=
 
 /-- A hover result as the panel shows it. A `wiz.hover/1` payload supplies its own
 Markdown and `wizHighlight` blocks; the LSP `contents` path falls back to the page's
-already-emitted `wizHighlight` data (`DocLive.effect "highlight"`). -/
-def DocLive.hoverView {M : Type} (s : DocLive) : Loom.VNode M :=
+already-emitted `wizHighlight` data (`Web.DocLive.effect "highlight"`). -/
+def Web.DocLive.hoverView {M : Type} (s : DocLive) : Web.Loom.VNode M :=
   match Json.parse s.hover with
-  | .error _ => InfoPanel.nothing "hover a signature"
-  | .ok j => match InfoTree.Answer.ofJson j with
+  | .error _ => Web.InfoPanel.nothing "hover a signature"
+  | .ok j => match Web.InfoTree.Answer.ofJson j with
     | .some a =>
-      InfoPanel.hoverLines (Hover.linesWith (InfoTree.Answer.markdown a) 40 a.highlight)
-    | .none => match Hover.textOf j with
-      | .none => InfoPanel.nothing "hover a signature"
+      Web.InfoPanel.hoverLines (Web.Hover.linesWith (Web.InfoTree.Answer.markdown a) 40 a.highlight)
+    | .none => match Web.Hover.textOf j with
+      | .none => Web.InfoPanel.nothing "hover a signature"
       | .some t =>
         let page := match Json.parse s.highlight with
           | .ok h => h
           | .error _ => Json.mkNull;
-        InfoPanel.hoverLines (Hover.linesWith t 40 (InfoTree.highlightBlocks page))
+        Web.InfoPanel.hoverLines (Web.Hover.linesWith t 40 (Web.InfoTree.highlightBlocks page))
 
 /-- The panel's messages: the reconnect button and the (inert) tagged-text handlers. -/
-inductive DocLiveMsg where
+inductive Web.DocLive.DocLiveMsg where
   | reconnect
   | tag (idx : Nat)
   | span (span : String)
   | none
 
 /-- The panel's view. -/
-def DocLive.view (s : DocLive) : Loom.VNode DocLiveMsg :=
+def Web.DocLive.view (s : DocLive) : Web.Loom.VNode Web.DocLive.DocLiveMsg :=
   let open := String.eq s.state "open";
-  let dot := Loom.el "span" [Loom.class (String.append "dot " s.state)] [];
-  let status := Loom.el "span" [Loom.class "status"]
-    [Loom.text (DocLive.status s),
+  let dot := Web.Loom.el "span" [Web.Loom.class (String.append "dot " s.state)] [];
+  let status := Web.Loom.el "span" [Web.Loom.class "status"]
+    [Web.Loom.text (Web.DocLive.status s),
      (match String.isEmpty s.endpoint with
-       | .true => Loom.text ""
-       | .false => Loom.el "code" [] [Loom.text s.endpoint])];
+       | .true => Web.Loom.text ""
+       | .false => Web.Loom.el "code" [] [Web.Loom.text s.endpoint])];
   let pin := match s.pinned with
-    | .true => Loom.el "span" [Loom.class "pin"] [Loom.text "pinned · Esc unpins"]
-    | .false => Loom.text "";
-  let head := Loom.el "div" [Loom.class "doc-live-head"]
-    [dot, Loom.el "span" [Loom.class "title"] [Loom.text "live docs"], status, pin];
+    | .true => Web.Loom.el "span" [Web.Loom.class "pin"] [Web.Loom.text "pinned · Esc unpins"]
+    | .false => Web.Loom.text "";
+  let head := Web.Loom.el "div" [Web.Loom.class "doc-live-head"]
+    [dot, Web.Loom.el "span" [Web.Loom.class "title"] [Web.Loom.text "live docs"], status, pin];
   let whereNode := match String.isEmpty s.position with
-    | .true => Loom.text ""
-    | .false => Loom.el "div" [Loom.class "where"] [Loom.text s.position];
+    | .true => Web.Loom.text ""
+    | .false => Web.Loom.el "div" [Web.Loom.class "where"] [Web.Loom.text s.position];
   let body := if open then
-      let g := Goals.goalResultView DocLiveMsg.tag DocLiveMsg.span
+      let g := Web.Goals.goalResultView Web.DocLive.DocLiveMsg.tag Web.DocLive.DocLiveMsg.span
         (match Json.parse s.goals with | .ok j => j | .error _ => Json.mkNull) s.goalsKind 0;
-      let t := Goals.termResultView DocLiveMsg.tag DocLiveMsg.span
+      let t := Web.Goals.termResultView Web.DocLive.DocLiveMsg.tag Web.DocLive.DocLiveMsg.span
         (match Json.parse s.term with | .ok j => j | .error _ => Json.mkNull) s.termKind 0;
       let why := match String.isEmpty s.message with
-        | .true => Loom.text ""
-        | .false => Loom.el "p" [Loom.class "reason"] [Loom.text s.message];
-      let sections : List (InfoPanel.Section DocLiveMsg) :=
-        [ InfoPanel.section "Type and documentation" (DocLive.hoverView s)
-        , InfoPanel.section "Goals"
+        | .true => Web.Loom.text ""
+        | .false => Web.Loom.el "p" [Web.Loom.class "reason"] [Web.Loom.text s.message];
+      let sections : List (Web.InfoPanel.Section Web.DocLive.DocLiveMsg) :=
+        [ Web.InfoPanel.section "Type and documentation" (Web.DocLive.hoverView s)
+        , Web.InfoPanel.section "Goals"
             (match String.isEmpty s.goalsKind with
-              | .true => InfoPanel.nothing "hover a signature"
+              | .true => Web.InfoPanel.nothing "hover a signature"
               | .false => g.1)
-        , InfoPanel.section "Expected type"
+        , Web.InfoPanel.section "Expected type"
             (match String.isEmpty s.termKind with
-              | .true => InfoPanel.nothing "hover a signature"
+              | .true => Web.InfoPanel.nothing "hover a signature"
               | .false => t.1)
-        , InfoPanel.section "Diagnostics" (Goals.diagnosticsView s.diagnostics) ];
-      Loom.seq [why, InfoPanel.render sections]
+        , Web.InfoPanel.section "Diagnostics" (Web.Goals.diagnosticsView s.diagnostics) ];
+      Web.Loom.seq [why, Web.InfoPanel.render sections]
     else
       let why := match String.isEmpty s.message with
-        | .true => Loom.text ""
-        | .false => Loom.el "p" [Loom.class "reason"] [Loom.text s.message];
-      Loom.seq [why, Loom.el "p" [Loom.class "hint"]
-        [Loom.text "Start a language server with ",
-         Loom.el "code" [] [Loom.text "wiz lsp --ws PORT --no-stdio"],
-         Loom.text ", from the module root, make the pages with ",
-         Loom.el "code" [] [Loom.text "--lsp PORT"],
-         Loom.text ", and open them with ",
-         Loom.el "code" [] [Loom.text "?token=T"],
-         Loom.text ", where T is the token the server prints."],
-        Loom.el "p" [] [Loom.on "click" DocLiveMsg.reconnect
-          (Loom.el "button" [Loom.attr "type" "button", Loom.attr "data-live-reconnect" "1"]
-            [Loom.text "reconnect"])]];
-  Loom.seq [head, whereNode, Loom.el "div" [Loom.class "doc-live-body"] [body]]
+        | .true => Web.Loom.text ""
+        | .false => Web.Loom.el "p" [Web.Loom.class "reason"] [Web.Loom.text s.message];
+      Web.Loom.seq [why, Web.Loom.el "p" [Web.Loom.class "hint"]
+        [Web.Loom.text "Start a language server with ",
+         Web.Loom.el "code" [] [Web.Loom.text "wiz lsp --ws PORT --no-stdio"],
+         Web.Loom.text ", from the module root, make the pages with ",
+         Web.Loom.el "code" [] [Web.Loom.text "--lsp PORT"],
+         Web.Loom.text ", and open them with ",
+         Web.Loom.el "code" [] [Web.Loom.text "?token=T"],
+         Web.Loom.text ", where T is the token the server prints."],
+        Web.Loom.el "p" [] [Web.Loom.on "click" Web.DocLive.DocLiveMsg.reconnect
+          (Web.Loom.el "button" [Web.Loom.attr "type" "button", Web.Loom.attr "data-live-reconnect" "1"]
+            [Web.Loom.text "reconnect"])]];
+  Web.Loom.seq [head, whereNode, Web.Loom.el "div" [Web.Loom.class "doc-live-body"] [body]]
 
 /-- The page's effects. -/
-def DocLive.effect (s : DocLive) (kind a b : String) : DocLive :=
+def Web.DocLive.effect (s : DocLive) (kind a b : String) : DocLive :=
   if String.eq kind "state" then { s with state := a, endpoint := b }
   else if String.eq kind "server" then { s with server := a }
   else if String.eq kind "hover" then { s with hover := a }
@@ -143,17 +143,17 @@ def DocLive.effect (s : DocLive) (kind a b : String) : DocLive :=
   else s
 
 /-- The panel's pending requests (a reconnect). -/
-def DocLive.requests (s : DocLive) : String :=
+def Web.DocLive.requests (s : DocLive) : String :=
   match s.reconnect with
   | .true => "[{\"kind\":\"reconnect\",\"payload\":\"\"}]"
   | .false => "[]"
 
 /-- A message: only the reconnect does anything in the runtime. -/
-def DocLive.update (m : DocLiveMsg) (_payload : String) (s : DocLive) : DocLive :=
+def Web.DocLive.update (m : Web.DocLive.DocLiveMsg) (_payload : String) (s : DocLive) : DocLive :=
   match m with
   | .reconnect => { s with reconnect := .true }
   | _ => s
 
-/-- The panel as a `Loom.LiveApp`. -/
-def docLiveApp : Loom.LiveApp DocLive DocLiveMsg :=
-  Loom.LiveApp.mk DocLive.initial DocLive.update DocLive.view
+/-- The panel as a `Web.Loom.LiveApp`. -/
+def Web.DocLive.docLiveApp : Web.Loom.LiveApp DocLive Web.DocLive.DocLiveMsg :=
+  Web.Loom.LiveApp.mk Web.DocLive.initial Web.DocLive.update Web.DocLive.view

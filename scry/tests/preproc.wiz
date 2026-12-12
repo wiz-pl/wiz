@@ -132,14 +132,14 @@ def main : IO Unit := EIO.toIO (do
       | .none => fail "return origin: main not found");
     EIO.lift (match fnNamed tu "main" with
       | .some f =>
-        let p := List.getD tu.paths f.origin.file "";
+        let p := WordArray.List.getD tu.paths f.origin.file "";
         match String.endsWith p "preproc/main.c" with
         | .true => IO.println ("main origin path: " ++ p)
         | .false => fail ("main origin path: " ++ p)
       | .none => fail "main origin path: main not found");
     EIO.lift (match fnNamed tu "static:bump" with
       | .some f =>
-        let p := List.getD tu.paths f.origin.file "";
+        let p := WordArray.List.getD tu.paths f.origin.file "";
         match Bool.and (String.endsWith p "preproc/inc.h")
             (String.startsWith (Scry.spanText tu.files f.origin) "static int bump(int x) {") with
         | .true => IO.println ("header origin: inc.h (line " ++ Nat.repr f.origin.line ++ ")")

@@ -1,0 +1,149 @@
+import Prelude
+import Deriving
+/-!
+# Test
+
+The test DSL of a normal `.wiz` file: `test … end` blocks and `#expect`.
+
+A test file imports this module and turns the runner on:
+
+```
+import Test
+
+set_option test.runner true
+
+test "a definition and its #check" impl lean expect success
+  def twice (n : Nat) : Nat := n + n
+  #check twice
+end
+
+#expect "42"
+#eval 40 + 2
+```
+
+`test` is a command syntax rule with a `command*` body — the shape of `command.mutual`
+(`Wiz/Parser/Builtin.lean`): the body parses at precedence 1, so its `end` is the
+block's, not a command. `macro_rules` rewrites the line to the registration command
+`_test_begin`, keeping the body as a `test_body` syntax tree; the body is **quoted**, not
+elaborated where it was written. The frontend then runs each registered case when
+`set_option test.runner true` is in scope, and prints one stable line per case:
+
+    test passed: "desc" (impl both)
+    test failed: "desc" (impl both): expected success, got 1 error: <the first error>
+    test skipped: "desc" (impl wiz)
+
+The implementation is the one doing the check: the Lean-hosted `wiz` is `lean`, the
+self-hosted compiler is `wiz`; a case whose `impl` includes the checker runs, one for
+the other implementation is skipped (and says so). `impl both` is therefore covered by
+checking the same file with both toolchains; there is no second executor.
+
+An expectation is one of:
+
+* `expect success` — the body must elaborate without an error;
+* `expect failure` — the body must report at least one error;
+* `expect output "text"` — the body's printed messages, one line each, must be `text`.
+
+`timeout N s` is recorded for an out-of-process driver; the in-process check is bounded
+by the checker itself.
+
+`#expect "text"` names the expected output of the command that follows it:
+
+```
+#expect "42"
+#eval 40 + 2
+```
+
+It captures what that command printed (`#eval`'s value, `#check`'s type, …) and compares
+it with the string, so it works for any command, not only `#eval`. (`#eval_expecting
+<command> => "text"` is the same thing with the command first, kept as an alias; the
+`=>` is needed because the inner term is greedy.)
+
+The module imports `Deriving`, so `#eval` in a body has the standard `Repr` instances
+(`Repr Nat`, `Repr String`, …); a body without `#eval` does not need them.
+
+The surface is written as ordinary syntax rules and `macro_rules`, the forms both
+frontends implement. Running the bodies is the Lean host's first cut: the self-hosted
+frontend's command loop (`selfhost/Commands.wiz`) has no `register_option`, no
+`test.runner` option and no `_test_begin`/`_eval_expecting` handler yet, so it cannot
+load this module; the pieces it needs are listed in `docs/dsls.md`.
+-/
+
+-- Print the result of every registered test while the file is checked.
+register_option test.runner : Bool := false
+
+-- The description and the expected text: a declared category (not the built-in `str`
+-- or `stx` item) so a macro rule can bind an arbitrary string with `$x` — `stx` has no
+-- antiquotation of its own, and `str` is a literal item.
+declare_syntax_cat test_desc
+syntax (name := descStr) str : test_desc
+
+-- One option of a `test` line: `impl lean|wiz|both`, `expect success|failure`,
+-- `expect output "text"` (`expecting` is a synonym of `expect`), and `timeout N s`. The
+-- words are not reserved: this is not the `term`/`command` category, so they stay
+-- ordinary identifiers elsewhere.
+declare_syntax_cat test_opt
+syntax (name := optImpl) "impl" ident : test_opt
+syntax (name := optExpect) "expect" ident : test_opt
+syntax (name := optExpecting) "expecting" ident : test_opt
+syntax (name := optExpectOutput) "expect" "output" str : test_opt
+syntax (name := optExpectingOutput) "expecting" "output" str : test_opt
+syntax (name := optTimeout) "timeout" num "s" : test_opt
+
+-- The options as one node: a `*` list is a single `null` child of the wrapping node, so
+-- a macro rule binds the whole list with one annotated pattern variable.
+declare_syntax_cat test_opts
+syntax test_opt* : test_opts
+
+-- The body: commands at precedence 1, so a command at precedence 0 (the block's `end`)
+-- is not one of them. This is `command.mutual`'s shape (`Wiz/Parser/Builtin.lean`).
+declare_syntax_cat test_body
+syntax command:1* : test_body
+
+-- The block is a rule of its own category, wrapped by a thin command rule. A rule in
+-- the `command` category would reserve every identifier-like atom it writes (`test`);
+-- a declared category's words are `nonReserved` (the `command`/`term` keyword scope is
+-- the only one that reserves), so `test` stays an ordinary identifier in declarations,
+-- terms and other commands (`def test : Nat := 1` works).
+declare_syntax_cat test_block
+syntax (name := testBlockCat) "test" test_desc test_opts test_body "end" : test_block
+syntax (name := testBlock) test_block : command
+
+-- The registration command the macro produces. The body is syntax data (`test_body`);
+-- the frontend elaborates it under the rules of `test.runner` (in place when the option
+-- is off, in a captured scope when it is on). It is declared before the macro rule so
+-- that the template's `_test_begin` parses as this command.
+syntax (name := testBegin) "_test_begin" test_desc test_opts test_body : command
+
+-- The pattern variables at the two wrapper categories are annotated (`$body:test_body`)
+-- because a plain `$x` there is read by the inner category's own antiquotation, which
+-- would swallow the next variable too; the annotation consumes more input, so it wins.
+macro_rules
+  | `(command| test $desc $opts:test_opts $body:test_body end) =>
+    `(command| _test_begin $desc $opts:test_opts $body:test_body)
+
+-- `#expect "text"`: the printed output of the command that follows it is compared
+-- with the string. Any command can follow (`#eval`, `#check`, `#reduce`, a `def`, …):
+--
+--     #expect "42"
+--     #eval 40 + 2
+--
+-- The command is this rule's second item, so the two lines parse as one registration
+-- command (`_expect "42" (#eval …)`) and the macro quotes the command rather than
+-- elaborating it at the `#expect` line. With `test.runner` off it is transparent: the
+-- command is elaborated normally.
+syntax (name := expectCmd) "#expect" test_desc command:1 : command
+
+-- The same mechanism with the command first, as in the note's original example:
+-- `#eval_expecting <command> => "text"`. The `=>` is required here because the inner
+-- command's last term is greedy (`2 "42"` is an application), so a bare string would be
+-- read as its argument.
+syntax (name := evalExpecting) "#eval_expecting" command:1 "=>" test_desc : command
+
+-- The registration command both forms expand to.
+syntax (name := expectRun) "_expect" test_desc command:1 : command
+
+macro_rules
+  | `(command| #expect $expected $c) => `(command| _expect $expected $c)
+
+macro_rules
+  | `(command| #eval_expecting $c => $expected) => `(command| _expect $expected $c)

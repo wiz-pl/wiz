@@ -20,57 +20,57 @@ missing from the run exits 1. `--baseline-bootstrap` allows a missing baseline w
 `--fail-on-regression` (an explicit first run) and does not weaken any other check.
 -/
 
-def Scry.benchUsage : String :=
+def Scry.BenchCmd.benchUsage : String :=
   "usage: scry bench [--corpus DIR] [--baseline FILE] [--extra DIR]...\n"
   ++ "                 [--json OUT] [--markdown OUT] [--update-baseline FILE]\n"
   ++ "                 [--no-baseline] [--no-timing] [--quiet] [--fail-on-regression]\n"
   ++ "                 [--baseline-bootstrap] [--dynamic] [--cc PATH] [--no-coverage]\n"
 
-def Scry.benchDefaultOpts : Scry.BenchOpts :=
+def Scry.BenchCmd.benchDefaultOpts : Scry.BenchOpts :=
   Scry.BenchOpts.mk "bench/corpus" (.some "bench/baseline.json") .nil .none .none .none
     .false .false .false .false .false .none .true
 
-partial def Scry.benchArgsGo (o : Scry.BenchOpts) : List String → Except String Scry.BenchOpts
+partial def Scry.BenchCmd.benchArgsGo (o : Scry.BenchOpts) : List String → Except String Scry.BenchOpts
   | .nil => .ok o
   | .cons a rest => match a with
     | "--corpus" => match rest with
-      | .cons p more => Scry.benchArgsGo { o with corpus := p } more
+      | .cons p more => Scry.BenchCmd.benchArgsGo { o with corpus := p } more
       | .nil => .error "--corpus needs a directory"
     | "--baseline" => match rest with
-      | .cons p more => Scry.benchArgsGo { o with baseline := .some p } more
+      | .cons p more => Scry.BenchCmd.benchArgsGo { o with baseline := .some p } more
       | .nil => .error "--baseline needs a file"
     | "--extra" => match rest with
-      | .cons p more => Scry.benchArgsGo { o with extras := List.append o.extras (.cons p .nil) } more
+      | .cons p more => Scry.BenchCmd.benchArgsGo { o with extras := List.append o.extras (.cons p .nil) } more
       | .nil => .error "--extra needs a directory"
     | "--json" => match rest with
-      | .cons p more => Scry.benchArgsGo { o with jsonOut := .some p } more
+      | .cons p more => Scry.BenchCmd.benchArgsGo { o with jsonOut := .some p } more
       | .nil => .error "--json needs an output file (or -)"
     | "--markdown" => match rest with
-      | .cons p more => Scry.benchArgsGo { o with markdownOut := .some p } more
+      | .cons p more => Scry.BenchCmd.benchArgsGo { o with markdownOut := .some p } more
       | .nil => .error "--markdown needs an output file (or -)"
     | "--update-baseline" => match rest with
-      | .cons p more => Scry.benchArgsGo { o with updateBaseline := .some p } more
+      | .cons p more => Scry.BenchCmd.benchArgsGo { o with updateBaseline := .some p } more
       | .nil => .error "--update-baseline needs a file"
-    | "--no-timing" => Scry.benchArgsGo { o with noTiming := .true } rest
-    | "--quiet" => Scry.benchArgsGo { o with quiet := .true } rest
-    | "--fail-on-regression" => Scry.benchArgsGo { o with failOnRegression := .true } rest
-    | "--baseline-bootstrap" => Scry.benchArgsGo { o with bootstrap := .true } rest
-    | "--dynamic" => Scry.benchArgsGo { o with dynamic := .true } rest
+    | "--no-timing" => Scry.BenchCmd.benchArgsGo { o with noTiming := .true } rest
+    | "--quiet" => Scry.BenchCmd.benchArgsGo { o with quiet := .true } rest
+    | "--fail-on-regression" => Scry.BenchCmd.benchArgsGo { o with failOnRegression := .true } rest
+    | "--baseline-bootstrap" => Scry.BenchCmd.benchArgsGo { o with bootstrap := .true } rest
+    | "--dynamic" => Scry.BenchCmd.benchArgsGo { o with dynamic := .true } rest
     | "--cc" => match rest with
-      | .cons p more => Scry.benchArgsGo { o with cc := .some p } more
+      | .cons p more => Scry.BenchCmd.benchArgsGo { o with cc := .some p } more
       | .nil => .error "--cc needs a path"
-    | "--no-coverage" => Scry.benchArgsGo { o with coverage := .false } rest
-    | "--no-baseline" => Scry.benchArgsGo { o with baseline := .none } rest
-    | "--help" => .error Scry.benchUsage
+    | "--no-coverage" => Scry.BenchCmd.benchArgsGo { o with coverage := .false } rest
+    | "--no-baseline" => Scry.BenchCmd.benchArgsGo { o with baseline := .none } rest
+    | "--help" => .error Scry.BenchCmd.benchUsage
     | _ => match String.startsWith a "--" with
-      | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.benchUsage)
-      | .false => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.benchUsage)
+      | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.BenchCmd.benchUsage)
+      | .false => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.BenchCmd.benchUsage)
 
-def Scry.benchArgs (args : List String) : Except String Scry.BenchOpts :=
-  Scry.benchArgsGo Scry.benchDefaultOpts args
+def Scry.BenchCmd.benchArgs (args : List String) : Except String Scry.BenchOpts :=
+  Scry.BenchCmd.benchArgsGo Scry.BenchCmd.benchDefaultOpts args
 
 /-- Try a default path as given, then under `scry/` when run from the repository root. -/
-def Scry.benchResolve (p : String) : IO String := do
+def Scry.BenchCmd.benchResolve (p : String) : IO String := do
   ok ← FS.exists p;
   match ok with
   | .true => IO.pure p
@@ -80,13 +80,13 @@ def Scry.benchResolve (p : String) : IO String := do
       | .true => String.append "scry/" p
       | .false => p)
 
-def Scry.benchEnsureDir (p : String) : EIO Unit := do
+def Scry.BenchCmd.benchEnsureDir (p : String) : EIO Unit := do
   ok ← EIO.lift (FS.exists p);
   match ok with
   | .true => EIO.pure ()
   | .false => FS.createDir p
 
-def Scry.benchWrite (path text : String) : EIO Unit := do
+def Scry.BenchCmd.benchWrite (path text : String) : EIO Unit := do
   match String.eq path "-" with
   | .true => EIO.lift (IO.print text)
   | .false => do
@@ -97,10 +97,10 @@ def Scry.benchWrite (path text : String) : EIO Unit := do
       | .nil => "";
     match String.eq parent "" with
     | .true => EIO.pure ()
-    | .false => Scry.benchEnsureDir parent;
+    | .false => Scry.BenchCmd.benchEnsureDir parent;
     FS.writeFile path text
 
-def Scry.benchSummaryLine (run : Scry.BenchRun) : String :=
+def Scry.BenchCmd.benchSummaryLine (run : Scry.BenchRun) : String :=
   let o := run.summary.overall.metrics;
   let pathFrac := Scry.benchRatio run.summary.validPaths run.summary.findings;
   let certFrac := Scry.benchRatio run.summary.checked run.summary.findings;
@@ -132,49 +132,49 @@ def Scry.benchSummaryLine (run : Scry.BenchRun) : String :=
       | .nil => ""
       | _ => ", absent→present: " ++ Scry.benchJoinIds run.baseline.addedInRun)
 
-def Scry.benchResolveBaseline (b : Option String) : EIO (Option String) :=
+def Scry.BenchCmd.benchResolveBaseline (b : Option String) : EIO (Option String) :=
   match b with
   | .none => EIO.pure .none
   | .some p => do
-    q ← EIO.lift (Scry.benchResolve p);
+    q ← EIO.lift (Scry.BenchCmd.benchResolve p);
     EIO.pure (.some q)
 
-def Scry.benchWriteReport (out : Option String) (defaultPath text : String) : EIO Unit :=
+def Scry.BenchCmd.benchWriteReport (out : Option String) (defaultPath text : String) : EIO Unit :=
   match out with
-  | .some p => Scry.benchWrite p text
+  | .some p => Scry.BenchCmd.benchWrite p text
   | .none => do
-    Scry.benchEnsureDir "build";
+    Scry.BenchCmd.benchEnsureDir "build";
     FS.writeFile defaultPath text
 
-def Scry.benchMaybeUpdateBaseline (out : Option String) (text : String) : EIO Unit :=
+def Scry.BenchCmd.benchMaybeUpdateBaseline (out : Option String) (text : String) : EIO Unit :=
   match out with
   | .some p => FS.writeFile p text
   | .none => EIO.pure ()
 
-def Scry.benchMaybePrint (show : Bool) (run : Scry.BenchRun) : EIO Unit :=
+def Scry.BenchCmd.benchMaybePrint (show : Bool) (run : Scry.BenchRun) : EIO Unit :=
   match show with
-  | .true => EIO.lift (IO.println (Scry.benchSummaryLine run))
+  | .true => EIO.lift (IO.println (Scry.BenchCmd.benchSummaryLine run))
   | .false => EIO.pure ()
 
-def Scry.benchCmd (args : List String) : EIO Nat :=
-  match Scry.benchArgs args with
+def Scry.BenchCmd.benchCmd (args : List String) : EIO Nat :=
+  match Scry.BenchCmd.benchArgs args with
   | .error e => EIO.fail e
   | .ok o => do
-    corpus ← EIO.lift (Scry.benchResolve o.corpus);
-    baseline ← Scry.benchResolveBaseline o.baseline;
+    corpus ← EIO.lift (Scry.BenchCmd.benchResolve o.corpus);
+    baseline ← Scry.BenchCmd.benchResolveBaseline o.baseline;
     let opts := { o with corpus := corpus, baseline := baseline };
     run ← Scry.benchRun opts;
     let jsonPath := match o.jsonOut with | .some p => p | .none => "build/bench.json";
     let mdPath := match o.markdownOut with | .some p => p | .none => "build/bench.md";
     let jsonText := Json.render (Scry.benchReportJson run);
     let mdText := Scry.benchMarkdown run;
-    Scry.benchWriteReport o.jsonOut jsonPath jsonText;
-    Scry.benchWriteReport o.markdownOut mdPath mdText;
-    Scry.benchMaybeUpdateBaseline o.updateBaseline
+    Scry.BenchCmd.benchWriteReport o.jsonOut jsonPath jsonText;
+    Scry.BenchCmd.benchWriteReport o.markdownOut mdPath mdText;
+    Scry.BenchCmd.benchMaybeUpdateBaseline o.updateBaseline
       (String.append (Scry.benchBaselineText run) "\n");
     let show := Bool.and (Bool.not o.quiet)
       (Bool.and (Bool.not (String.eq jsonPath "-")) (Bool.not (String.eq mdPath "-")));
-    Scry.benchMaybePrint show run;
+    Scry.BenchCmd.benchMaybePrint show run;
     match Scry.benchGateFailure opts run with
     | .none => EIO.pure 0
     | .some msg => do

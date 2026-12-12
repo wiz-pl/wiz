@@ -275,6 +275,8 @@ structure Decl where
   body : Body
   /-- which parameters are borrowed (stage 8e; empty: all owned) -/
   borrow : Array Bool := #[]
+  /-- the module this declaration came from; the per-module compilation unit. -/
+  moduleName : Name := ""
   deriving Repr, Inhabited
 
 namespace Expr

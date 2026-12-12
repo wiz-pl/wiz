@@ -67,7 +67,8 @@ private def secret : Nat := 0
 
 def useSrc : String := "import Shapes.Basic
 /-- Twice the area, see `Shape.area`. -/
-def twice (s : Shape) : Nat := Nat.add (Area.area s) (Area.area s)
+def twice (s : Shapes.Basic.Shape) : Nat :=
+  Nat.add (Shapes.Basic.Area.area s) (Shapes.Basic.Area.area s)
 "
 
 def pkgFiles : List (String × String) :=
@@ -158,7 +159,7 @@ def theoremMacro : CommandMacro := fun stx =>
   let e := Syntax.getArg stx 5;
   MacroM.pure (.cons `(command| def $n : $t := $e) .nil)
 
-attribute [macro command.theorem] theoremMacro
+attribute [macro command.theorem] Kinds.All.theoremMacro
 
 /-- A user command: a `lemma` is a theorem. -/
 syntax (name := lemma) \"lemma\" ident \":\" term \":=\" term : command
@@ -169,7 +170,7 @@ def lemmaMacro : CommandMacro := fun stx =>
   let e := Syntax.getArg stx 5;
   MacroM.pure (.cons `(command| def $n : $t := $e) .nil)
 
-attribute [macro command.lemma] lemmaMacro
+attribute [macro command.lemma] Kinds.All.lemmaMacro
 
 /-- A user command: an `abbrev` is a definition too (Wiz has no reducibility hints). -/
 syntax (name := abbrev) \"abbrev\" ident \":\" term \":=\" term : command
@@ -180,7 +181,7 @@ def abbrevMacro : CommandMacro := fun stx =>
   let e := Syntax.getArg stx 5;
   MacroM.pure (.cons `(command| def $n : $t := $e) .nil)
 
-attribute [macro command.abbrev] abbrevMacro
+attribute [macro command.abbrev] Kinds.All.abbrevMacro
 
 /-- a definition -/
 def aDef (n : Nat) : Nat := n
@@ -267,11 +268,11 @@ def undocumentedKind : Nat := 0
 private def aSecret : Nat := 0
 
 -- (commands that declare nothing: no entry)
-#check aDef
-attribute [inline] withBody
-notation:max \"kindsBang\" n => aDef n
+#check Kinds.All.aDef
+attribute [inline] Kinds.All.withBody
+notation:max \"kindsBang\" n => Kinds.All.aDef n
 syntax (name := kindsSyntax) \"kinds_syntax\" : command
-export \"kinds_export\" withBody
+export \"kinds_export\" Kinds.All.withBody
 "
 
 def kindsPkgFiles : List (String × String) :=
@@ -289,7 +290,10 @@ def elabBasic (cache : Option System.FilePath := none) : IO (CommandState ZeroOn
 def elabKinds : IO (CommandState ZeroOneMany) := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
   let loader : Name → Option String := fun m => if m == "Prelude" then some prelude else none
-  pure (runFrontend kindsSrc { loader, trustedModule := Tests.libModule })
+  let init : CommandState ZeroOneMany :=
+    { loader, trustedModule := Tests.libModule, module := "Kinds.All",
+      globals := { ({} : Globals ZeroOneMany) with namespacePrefix := "Kinds.All" } }
+  pure (runFrontend kindsSrc init)
 
 def docOf (s : CommandState ZeroOneMany) (n : Name) : String :=
   match s.declDocs.get? n with
@@ -473,27 +477,29 @@ def docGroup : Group where
         let s ← elabKinds
         let errs := s.messages.filter (·.severity == .error)
         check errs.isEmpty s!"{errs.toList.map (·.text)}"
-        for p in [("aDef", "def"), ("aEqns", "def"), ("withBody", "def"),
-            ("aPartial", "partial def"), ("anAxiom", "axiom"), ("anExtern", "extern"),
-            ("aHandle", "foreign type"), ("aGlue", "glue"), ("AKindsPair", "c struct"),
-            ("AStructure", "structure"), ("AStructure.area", "def"), ("AClass", "class"),
-            ("anInstance", "instance"), ("AnInductive", "inductive"),
-            ("ACoinductive", "coinductive"), ("ASealed", "sealed inductive"),
-            ("aTheorem", "theorem"), ("aLemma", "theorem"), ("anAbbrev", "abbrev"),
-            ("undocumentedKind", "def")] do
+        -- (the state's `namespacePrefix` is `Kinds.All`: `declDocs` keys are qualified)
+        for p in [("Kinds.All.aDef", "def"), ("Kinds.All.aEqns", "def"), ("Kinds.All.withBody", "def"),
+            ("Kinds.All.aPartial", "partial def"), ("Kinds.All.anAxiom", "axiom"), ("Kinds.All.anExtern", "extern"),
+            ("Kinds.All.aHandle", "foreign type"), ("Kinds.All.aGlue", "glue"), ("Kinds.All.AKindsPair", "c struct"),
+            ("Kinds.All.AStructure", "structure"), ("Kinds.All.AStructure.area", "def"), ("Kinds.All.AClass", "class"),
+            ("Kinds.All.anInstance", "instance"), ("Kinds.All.AnInductive", "inductive"),
+            ("Kinds.All.ACoinductive", "coinductive"), ("Kinds.All.ASealed", "sealed inductive"),
+            ("Kinds.All.aTheorem", "theorem"), ("Kinds.All.aLemma", "theorem"), ("Kinds.All.anAbbrev", "abbrev"),
+            ("Kinds.All.undocumentedKind", "def")] do
           checkEq p.2 ((docOf s p.1).splitOn "|" |>.headD "")
         -- (constructors and fields: their kind and parent)
-        checkEq "field|the x|AStructure" (docOf s "AStructure.x")
-        checkEq "field|the first|AKindsPair" (docOf s "AKindsPair.a")
-        checkEq "constructor|-|AStructure" (docOf s "AStructure.mk")
-        checkEq "constructor|a constructor|AnInductive" (docOf s "AnInductive.aCtor")
-        checkEq "field|the observation|ACoinductive" (docOf s "ACoinductive.head")
-        checkEq "constructor|the only constructor|ASealed" (docOf s "ASealed.seal")
-        checkEq "field|how big|AClass" (docOf s "AClass.size") },
+        checkEq "field|the x|Kinds.All.AStructure" (docOf s "Kinds.All.AStructure.x")
+        checkEq "field|the first|Kinds.All.AKindsPair" (docOf s "Kinds.All.AKindsPair.a")
+        checkEq "constructor|-|Kinds.All.AStructure" (docOf s "Kinds.All.AStructure.mk")
+        checkEq "constructor|a constructor|Kinds.All.AnInductive" (docOf s "Kinds.All.AnInductive.aCtor")
+        checkEq "field|the observation|Kinds.All.ACoinductive" (docOf s "Kinds.All.ACoinductive.head")
+        checkEq "constructor|the only constructor|Kinds.All.ASealed" (docOf s "Kinds.All.ASealed.seal")
+        checkEq "field|how big|Kinds.All.AClass" (docOf s "Kinds.All.AClass.size") },
     { name := "wiz doc: every command kind that declares a name is an entry with its kind and signature", run := fun _ => do
         let dir ← mkTree kindsPkgFiles
         let out ← makeSite dir
         let html ← IO.FS.readFile (out / "Kinds.All.html")
+        -- (the page's `id`s are module-relative: `shortOf` strips `Kinds.All.`)
         for p in [("aDef", "def"), ("aEqns", "def"), ("withBody", "def"),
             ("aPartial", "partial def"), ("anAxiom", "axiom"), ("anExtern", "extern"),
             ("aHandle", "foreign type"), ("aGlue", "glue"), ("AKindsPair", "c struct"),
@@ -639,7 +645,7 @@ def docGroup : Group where
             "href=\"index.html\"", "class=\"api-sig\"", "class=\"lede\""] do
           checkHas api frag
         -- the signature on the index retains its cross-links (to the module's page)
-        checkHas api "<a href=\"Shapes.Basic.html#Shape\">Shape</a>"
+        checkHas api "<a href=\"Shapes.Basic.html#Shape\">Shapes.Basic.Shape</a>"
         -- api.json is the same index, for machines
         let text ← IO.FS.readFile (out / "api.json")
         let .ok j := Lean.Json.parse text | throw (IO.userError "api.json is not JSON")
@@ -672,12 +678,12 @@ def docGroup : Group where
         check (!has basic "type=\"module\"") "a module script without the Wasm module"
         -- the signature as text, with links, in the page itself
         checkHas basic "<span class=\"decl-name\">Shape.area</span> : <span class=\"sig-type\" id=\"sig-"
-        checkHas basic "<a href=\"#Shape\">Shape</a> → <a href=\"#Nat\">Nat</a>" <|>
-          checkHas basic "<a href=\"#Shape\">Shape</a> → Nat"
+        checkHas basic "<a href=\"#Shape\">Shapes.Basic.Shape</a> → <a href=\"#Nat\">Nat</a>" <|>
+          checkHas basic "<a href=\"#Shape\">Shapes.Basic.Shape</a> → Nat"
         -- the JSON the Wasm module reads: tagged text and the subterm table
         checkHas basic "<script type=\"application/json\" id=\"wiz-doc-data\">"
         let data ← IO.FS.readFile (out / "Shapes.Basic.json")
-        checkHas data "\"tag\":[{\"kind\":\"const\",\"name\":\"Shape\""
+        checkHas data "\"tag\":[{\"kind\":\"const\",\"name\":\"Shapes.Basic.Shape\""
         checkHas data "\"definition\":{\"href\":\"#Shape\"" },
     { name := "grail doc: the package's lib targets", run := fun _ => do
         let dir ← mkTree pkgFiles
@@ -698,12 +704,12 @@ def docGroup : Group where
         IO.FS.writeFile (dir / "decl.json") d.compress
         -- tag 0 is the whole type, 1 `(s : Shape)`'s `Shape`
         let prog := s!"import IO\nimport Tagged\n" ++
-          "def display : List DocAct → IO Unit\n  | .nil => IO.pure ()\n  | .cons a rest => do\n" ++
+          "def display : List Tagged.DocAct → IO Unit\n  | .nil => IO.pure ()\n  | .cons a rest => do\n" ++
           "    (match a with\n      | .html id h => IO.println (String.append id (String.append \": \" h))\n" ++
           "      | .info h => IO.println (String.append \"info: \" h)\n      | .go u => IO.println (String.append \"go: \" u));\n    display rest\n" ++
-          "def ev (s : DocSt) (e : String) : IO DocSt :=\n  let r := DocPage.step s e;\n  do\n    display r.2;\n    IO.pure r.1\n" ++
+          "def ev (s : Tagged.DocSt) (e : String) : IO Tagged.DocSt :=\n  let r := Tagged.DocPage.step s e;\n  do\n    display r.2;\n    IO.pure r.1\n" ++
           s!"def main : IO Unit := do\n  j ← IO.readFile {(dir / "decl.json").toString.quote};\n" ++
-          "  s1 ← ev DocSt.empty (String.append \"decl\\n\" j);\n  s2 ← ev s1 \"hover\\nsig-0 1\";\n" ++
+          "  s1 ← ev Tagged.DocSt.empty (String.append \"decl\\n\" j);\n  s2 ← ev s1 \"hover\\nsig-0 1\";\n" ++
           "  s3 ← ev s2 \"click\\nsig-0 1\";\n  s4 ← ev s3 \"click\\nsig-0 0\";\n  s5 ← ev s4 \"key\\nArrowRight\";\n  s6 ← ev s5 \"leave\\n\";\n  IO.pure ()\n"
         IO.FS.writeFile (dir / "page.wiz") prog
         let tc ← toolchain
@@ -716,12 +722,12 @@ def docGroup : Group where
         check ((lines.headD "").startsWith "sig-0: <span class=\"tt k-pi\" data-ref=\"") (lines.headD "")
         checkHas o.stdout "<span class=\"tt k-const\" data-ref="
         -- hovering `Shape`: what it is, where it is documented
-        checkHas o.stdout "info: <span class=\"kind\">const</span> <code>Shape : Type</code><div class=\"def\">defined at <a href=\"Shapes.Basic.html#Shape\">"
+        checkHas o.stdout "info: <span class=\"kind\">const</span> <code>Shapes.Basic.Shape : Type</code><div class=\"def\">defined at <a href=\"Shapes.Basic.html#Shape\">"
         -- clicking a constant goes to its definition; clicking the arrow selects it
         checkHas o.stdout "go: Shapes.Basic.html#Shape"
         checkHas o.stdout "tt k-pi sel"
         -- the arrow key moves the selection to the next tag
-        checkHas o.stdout "data-idx=\"1\" title=\"Shape\""
+        checkHas o.stdout "data-idx=\"1\" title=\"Shapes.Basic.Shape\""
         check (lines.any (fun l => has l "sel\" data-ref" && has l "data-idx=\"1\"")) o.stdout },
     { name := "wiz doc --serve: the client is only in served pages, and the server serves the tree and its sources", run := fun _ => do
         let dir ← mkTree pkgFiles
@@ -766,6 +772,7 @@ def docGroup : Group where
               checkHas (← httpGet port "/lsp-client.js") "export class LspClient"
               checkHas (← httpGet port "/framework/mount.js") "export async function mount"
               checkHas (← httpGet port "/framework/runtime.js") "export function applyPatches"
+              checkHas (← httpGet port "/framework/adopt.js") "export function decideAdopt"
               -- (the module's source, for the client to open in the server)
               let src ← httpGet port "/sources/Shapes.Basic.wiz"
               check (has src "200 OK") s!"GET /sources: {src.take 200}"
@@ -800,33 +807,33 @@ def docGroup : Group where
         checkHas md "## Contents"
         checkHas md "#notation"
         checkHas md "## Notation and precedence"
-        -- (a declaration with an implicit argument: the elaborated type keeps it; names
-        -- are global, not module-qualified, so the anchor is the bare name)
-        checkHas md "<a id=\"ident\"></a>"
+        -- (a declaration with an implicit argument: the elaborated type keeps it; the
+        -- reference page is one page for all modules, so anchors are module-qualified)
+        checkHas md "<a id=\"Ref.A.ident\"></a>"
         checkHas md "def · `Ref/A.wiz:"
         checkHas md "{A : Type} → A → A"
         -- (a class and its two instances, with their types)
-        checkHas md "<a id=\"Sized\"></a>"
+        checkHas md "<a id=\"Ref.A.Sized\"></a>"
         checkHas md "**Instances of this class (2)**"
-        checkHas md "Sized Pair"
+        checkHas md "Sized Ref.A.Pair"
         checkHas md "Sized Nat"
         -- (its field, with a doc comment)
-        checkHas md "<a id=\"Sized.size\"></a>"
+        checkHas md "<a id=\"Ref.A.Sized.size\"></a>"
         checkHas md "— how big it is"
         -- (the module's own infix operator, with precedence and associativity)
         checkHas md "| `+?` | infixl | 33 | left |"
         -- (doc comments are Markdown, links included)
         checkHas md "<strong>markup</strong>"
-        checkHas md "<a href=\"#Sized\"><code>Sized</code></a>"
+        checkHas md "<a href=\"#Ref.A.Sized\"><code>Sized</code></a>"
         -- (a module without doc comments is still a section, with its declaration)
         checkHas md "## Ref.Empty"
-        checkHas md "<a id=\"quiet\"></a>"
+        checkHas md "<a id=\"Ref.Empty.quiet\"></a>"
         -- (the generated page links to the manual, and the manual to the pages)
         let html ← IO.FS.readFile (out / "reference.html")
         checkHas html "id=\"module-Ref.A\""
-        checkHas html "id=\"ident\""
+        checkHas html "id=\"Ref.A.ident\""
         let page ← IO.FS.readFile (out / "Ref.A.html")
-        checkHas page "href=\"reference.html#ident\""
+        checkHas page "href=\"reference.html#Ref.A.ident\""
         checkHas page "href=\"reference.html#module-Ref.A\""
         -- (--check passes on what was just written, and fails when it changes)
         let o ← runOut (← wiz) ["doc", (dir / "src").toString, "-o", (dir / "site2").toString,
@@ -850,11 +857,12 @@ def docGroup : Group where
             "structure", "class", "inductive", "coinductive", "sealed inductive", "instance",
             "theorem", "abbrev"] do
           checkHas md s!"{k} · `Kinds/All.wiz:"
-        -- (the anchors are the fully qualified names, and the signature is the type)
+        -- (the anchors are the fully qualified names, and the signature is the type;
+        -- command macros' expansions take the module prefix too, as written ones do)
         for n in ["aDef", "aEqns", "aPartial", "anAxiom", "anExtern", "aHandle", "aGlue",
             "AKindsPair", "AStructure", "AStructure.area", "AClass", "anInstance",
             "AnInductive", "ACoinductive", "ASealed", "aTheorem", "aLemma", "anAbbrev"] do
-          checkHas md s!"<a id=\"{n}\"></a>"
+          checkHas md s!"<a id=\"Kinds.All.{n}\"></a>"
         checkHas md "```text\nNat → Nat\n```"
         check (!has md "Nat.succ") "a declaration's body is in the manual" },
     { name := "wiz doc --languages: an external wiz.doc.languages/1 spec renders hdl fences; duplicates and `wiz` are refused", run := fun _ => do

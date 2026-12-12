@@ -10,9 +10,9 @@ inductive M where
 
 def index : String := "[{\"n\":\"Point\",\"m\":\"Shapes\",\"k\":\"structure\",\"d\":\"A point in the *plane*.\",\"s\":\"Type\",\"u\":\"Shapes.html#Point\"},{\"n\":\"area\",\"m\":\"Shapes\",\"k\":\"def\",\"d\":\"The area of a circle.\",\"s\":\"Circle → Nat\",\"u\":\"Shapes.html#area\"}]"
 
-def model (q : String) : Search.Model := Search.effect (Search.effect Search.initial "index" index "") "query" q ""
+def model (q : String) : Web.Search.Model := Web.Search.effect (Web.Search.effect Web.Search.initial "index" index "") "query" q ""
 
-def html (q : String) : String := Loom.toHtml (Search.view (M := M) (model q))
+def html (q : String) : String := Web.Loom.toHtml (Web.Search.view (M := M) (model q))
 
 def main : IO Unit := IO.println (Json.render (Json.mkObj
   [ Json.field "name" (Json.mkStr (html "point"))

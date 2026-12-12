@@ -21,6 +21,10 @@ Wiz/Cache.lean	regionRead	implemented_by	opaque over regionReadImpl: a region is
 Wiz/Cache.lean	regionReadImpl	unsafe	CompactedRegion.read erases α: the caller loads with the type it saved (checked by the store's tags); regions are kept until exit, as their objects are not RC'd
 Wiz/Cache.lean	regionSave	implemented_by	opaque over regionSaveImpl: IO write of a module artifact under its key
 Wiz/Cache.lean	regionSaveImpl	unsafe	CompactedRegion.save erases α: the value saved is a ModuleArtifact, read back only as one (key and type tags)
+Wiz/Compiler/Run.lean	lastGlobals	implemented_by	opaque over lastGlobalsImpl: reads the diagnostic global-name stack; no result depends on it beyond the panic text, and the read cannot change the stack
+Wiz/Compiler/Run.lean	lastGlobalsImpl	unsafe,unsafeBaseIO	reads the bounded global-name stack (an IO.Ref holding the last 64 Fmt./Elab. names); diagnostic only, single-threaded compiler run, no kernel claim
+Wiz/Compiler/Run.lean	recordGlobal	implemented_by	opaque over recordGlobalImpl: returns the name unchanged; the write only fills the diagnostic stack
+Wiz/Compiler/Run.lean	recordGlobalImpl	unsafe,unsafeBaseIO	writes the bounded diagnostic name stack (IO.Ref, keeps 64 Fmt./Elab. names) and returns its argument; single-threaded, diagnostic only
 Wiz/Core/Term.lean	run	implemented_by	opaque over runImpl: the result is f's, the count is deterministic (steps, not time), the same on every machine and run
 Wiz/Core/Term.lean	runImpl	unsafe,unsafeBaseIO	a fresh counter per read-back, used only by the evaluation it starts and disarmed after; never in the kernel (Globals.budget = none)
 Wiz/Core/Term.lean	tick	implemented_by	opaque over tickImpl: decrements this read-back's own counter; same sequence of answers on every run

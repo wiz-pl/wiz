@@ -1,4 +1,6 @@
 import IO
+-- (this file is a module: its dependencies, named as such)
+import selfhost.Protected
 namespace __root__
 -- A type checker in Wiz (stage 14a): the core of `Wiz/Core`, for a small calculus:
 -- variables (de Bruijn indices), universes `U n`, Π types, λ, application, Σ types,
@@ -51,10 +53,10 @@ inductive Lvl where
 -- operations (`builtin nat.add := Nat.add`, …) compute on literals natively (`vNatOp`),
 -- as the Lean kernel's `natNative?` does.
 --
--- The numbers are **exact**, as the Lean kernel's are. They are not `Nat`: in the
--- self-hosted compiler's runtime (`selfhost/rt.c`) a `Nat` is a 63-bit word that wraps
--- (C13). So the kernel has its own bignum, `KNat`: little-endian limbs of 24 bits each, held
--- in `Nat`s. Every intermediate value (a limb product plus a carry) stays below `2^49`,
+-- The numbers are **exact**, as the Lean kernel's are. They are not `Nat`: the kernel
+-- has its own bignum, `KNat`: little-endian limbs of 24 bits each, held in `Nat`s. It
+-- predates the GMP runtime (`rt.c`'s `Nat` was a 63-bit wrapping word, C13) and stays
+-- the frontend's own exact form, independent of the runtime's representation. Every intermediate value (a limb product plus a carry) stays below `2^49`,
 -- so the limb arithmetic is exact under either runtime, and nothing here depends on
 -- `rt.c` or GMP. A `KNat` is normalised: no zero limb at the top, and `0` is no limbs.
 inductive KNat where
@@ -196,6 +198,29 @@ def knDiv (a b : KNat) : KNat := match knDivMod a b with
   | .mk q _ => q
 def knMod (a b : KNat) : KNat := match knDivMod a b with
   | .mk _ r => r
+-- `a ^ e` by repeated squaring (the exponent halves each step; the limbs are arbitrary
+-- precision, so intermediate squares are exact). `Nat.pow` is a registered operation in the
+-- Prelude (`builtin nat.pow := Nat.pow`), so the kernel must be able to compute it natively
+-- like `mul` — without this the registration is inert and `Nat.pow 2 63` runs the unary
+-- definition into the step budget.
+partial def knPowGo (acc base e : KNat) : KNat := match knIsZero e with
+  | .true => acc
+  | .false => match knIsZero (knMod e (knOfNat 2)) with
+    | .true => knPowGo acc (knMul base base) (knDiv e (knOfNat 2))
+    | .false => knPowGo (knMul acc base) (knMul base base) (knDiv e (knOfNat 2))
+def knPow (a e : KNat) : KNat := knPowGo (knOfNat 1) a e
+-- **(E-K) bitwise on limbs.** A limb is below `knBase` (2^24), so a 64-bit `and`/`or`/`xor`
+-- per limb is exact (the result is below 2^24 too, and `knTrim` drops a zero top limb); a
+-- shorter operand is zero-extended. The library's `Nat.land` is the unary definition, so
+-- the kernel cannot call it — the runtime primitive is the only native route.
+partial def knBit (f : Nat → Nat → Nat) : List Nat → List Nat → List Nat
+  | .nil, .nil => .nil
+  | .cons a as, .nil => .cons (f a 0) (knBit f as .nil)
+  | .nil, .cons b bs => .cons (f 0 b) (knBit f .nil bs)
+  | .cons a as, .cons b bs => .cons (f a b) (knBit f as bs)
+def knLand (a b : KNat) : KNat := .mk (knTrim (knBit Nat.landRaw (knLimbs a) (knLimbs b)))
+def knLor (a b : KNat) : KNat := .mk (knTrim (knBit Nat.lorRaw (knLimbs a) (knLimbs b)))
+def knXor (a b : KNat) : KNat := .mk (knTrim (knBit Nat.xorRaw (knLimbs a) (knLimbs b)))
 -- a small `KNat` as a machine number (the caller knows it is small)
 def knToNatL : List Nat → Nat
   | .nil => 0
@@ -209,7 +234,8 @@ def knShow (a : KNat) : String := match knLimbs a with
   | .nil => "0"
   | ls => String.mk (knDigits ls .nil)
 -- (the frontend's hook) a numeral's digits, exactly: a numeral in the source may be past
--- the runtime's 63 bits
+-- a machine word (the registration's `KNat` is the frontend's own, independent of the
+-- runtime's number representation)
 def knOfDigitsL : List Char → KNat → KNat
   | .nil, acc => acc
   | .cons c cs, acc => knOfDigitsL cs (.mk (knAddL (knMulSmallL (knLimbs acc) 10 0) (knLimbsOf (Char.code c - 48)) 0))
@@ -227,6 +253,10 @@ inductive NatOp where
   | nmod
   | nbeq
   | nblt
+  | npow
+  | nland
+  | nlor
+  | nxor
 def natOpCode : NatOp → Nat
   | .nsucc => 0
   | .npred => 1
@@ -237,6 +267,10 @@ def natOpCode : NatOp → Nat
   | .nmod => 6
   | .nbeq => 7
   | .nblt => 8
+  | .npow => 9
+  | .nland => 10
+  | .nlor => 11
+  | .nxor => 12
 def natOpEq (a b : NatOp) : Bool := Nat.beq (natOpCode a) (natOpCode b)
 def natOpArity : NatOp → Nat
   | .nsucc => 1
@@ -252,6 +286,10 @@ def natOpKey : NatOp → String
   | .nmod => "nat.mod"
   | .nbeq => "nat.beq"
   | .nblt => "nat.blt"
+  | .npow => "nat.pow"
+  | .nland => "nat.land"
+  | .nlor => "nat.lor"
+  | .nxor => "nat.xor"
 
 mutual
 inductive Tm where
@@ -1521,6 +1559,24 @@ def vsnd : Val → Val
   --|ex
   --| | v => v
   --sol>
+-- a constructor value's tag and payload (`con (pair tag payload)`), and the pair's
+-- components: the value side of the frontend's own decoder (`Commands.wiz`'s `#term`), and
+-- what the elaboration-time evaluator reads (`Macros.wiz`'s `tacVal`); here because both
+-- only need `Val` and `whnf`.
+def conParts (v : Val) : Option (Nat × Val) := match whnf v with
+  | .vcon x => match whnf x with
+    | .vpair t fs => match whnf t with
+      | .vtag _ i => .some (i, fs)
+      | _ => .none
+    | _ => .none
+  | _ => .none
+def pairFst (v : Val) : Option Val := match whnf v with
+  | .vpair a _ => .some a
+  | _ => .none
+def pairSnd (v : Val) : Option Val := match whnf v with
+  | .vpair _ b => .some b
+  | _ => .none
+
 -- (Q4) `down (up a) ↦ a`
 def vdown : Val → Val
   | .vglued h sp v => .vglued h (.sdown sp) (memo (fun _ => vdown (v ())))
@@ -1683,6 +1739,10 @@ def natNative (op : NatOp) (nb : NatB) (d : Tm) (x y : KNat) : Val := match op w
   | .nblt => whnf (vapp (natDefApp d (.vnat knZero nb)) (.vnat (match knLt x y with
       | .true => knOne
       | .false => knZero) nb))
+  | .npow => .vnat (knPow x y) nb
+  | .nland => .vnat (knLand x y) nb
+  | .nlor => .vnat (knLor x y) nb
+  | .nxor => .vnat (knXor x y) nb
   | _ => vapp (natDefApp d (.vnat x nb)) (.vnat y nb)
 def natUnfold (op : NatOp) (nb : NatB) (d : Tm) (a b : Val) : Val := match natStuckSub op nb a b with
   | .true => (match d with
@@ -3275,9 +3335,9 @@ def convNatArgs (c : TCtx) (nb : NatB) : Env → Env → Bool
 def convTyW : TCtx → Val → Val → Bool
   --<sol
   -- (mandatory sorts: the components' sorts are compared too, as in `Conv.lean`)
-  | c, .vpi q i j a e b, .vpi q' i' j' a' e' b' => Bool.and (Bool.and (qEq q q') (sameSorts i j i' j')) (Bool.and (convTy c a a')
+  | c, .vpi q i j a e b, .vpi q' i' j' a' e' b' => Bool.and (Bool.and (Bool.or (qEq q q') (lvlIsZero j)) (sameSorts i j i' j')) (Bool.and (convTy c a a')
       (convTy (TCtx.bind c a) (eval (.cons (fresh (TCtx.lvl c)) e) b) (eval (.cons (fresh (TCtx.lvl c)) e') b')))
-  | c, .vsigma q i j a e b, .vsigma q' i' j' a' e' b' => Bool.and (Bool.and (qEq q q') (sameSorts i j i' j')) (Bool.and (convTy c a a')
+  | c, .vsigma q i j a e b, .vsigma q' i' j' a' e' b' => Bool.and (Bool.and (Bool.or (qEq q q') (Bool.and (lvlIsZero i) (lvlIsZero j))) (sameSorts i j i' j')) (Bool.and (convTy c a a')
       (convTy (TCtx.bind c a) (eval (.cons (fresh (TCtx.lvl c)) e) b) (eval (.cons (fresh (TCtx.lvl c)) e') b')))
   | _, .vsort l, .vsort l' => lvlEquiv l l'
   | _, .vunit l, .vunit l' => lvlEquiv l l'
@@ -3304,7 +3364,10 @@ def neutralsAgree (c : TCtx) (a b : Val) : Bool := match whnf a with
   | _ => .false
 def convNe (c : TCtx) (a b : Val) : Bool := match lazyDelta c a b with
   | .true => .true
-  | .false => convNeW c (whnf a) (whnf b)
+  -- an operation on literals is *equal* to the literal it computes to (`1 + 1 ≡ 2` in a
+  -- `change`): the same-head shortcut above deliberately leaves expansive ops glued, but
+  -- at *different* heads the numeral view decides (`whnfNumeral`, as `vEqLit` uses)
+  | .false => convNeW c (whnfNumeral (whnf a)) (whnfNumeral (whnf b))
 def convNeW : TCtx → Val → Val → Bool
   | _, .vtag _ i, .vtag _ j => Nat.beq i j
   -- (E-K) two literals of one registration
@@ -3647,25 +3710,37 @@ mutual
 -- is a field of the value, not the value itself. `μ X. X` (a description that is only
 -- recursion) is rejected; `ν` does not use this check (`ν X. X` is a valid coinductive
 -- type; its productivity is `cocon`/`out`). A description whose head is not a spine (a
--- variable, `dret`, …) is left alone: the kernel cannot see its spine. A constant is
--- looked through to its inline value (depth-bounded), so a `def` cannot hide it.
-def descGuarded (depth : Nat) (guarded : Bool) : Tm → Bool
-  | .darg _ _ E => descGuarded depth .true E
-  | .drec _ _ E => Bool.and guarded (descGuarded depth guarded E)
-  | .dhrec _ _ _ E => Bool.and guarded (descGuarded depth guarded E)
-  | .lam b => descGuarded depth guarded b
-  | .ann t _ => descGuarded depth guarded t
-  | .ecase _ _ bs => tmsGuarded depth guarded bs
-  | .letE _ _ b => descGuarded depth guarded b
-  | .letq _ _ _ b => descGuarded depth guarded b
-  | .split _ s m b => Bool.and (descGuarded depth guarded s) (Bool.and (descGuarded depth guarded m) (descGuarded depth guarded b))
-  | .const _ _ _ v _ => match depth with
-    | .zero => .true
-    | .succ k => descGuarded k guarded v
+-- variable, `dret`, …) is left alone: the kernel cannot see its spine.
+--
+-- A constant carries its value inline here, so the term is finite and the walk always
+-- ends: there is no depth bound (the host's magic 16 was one route to a false "guarded",
+-- and it is gone in both kernels), and no visited set of names either (the host needs one
+-- because it looks names up in a table; here there is no table to cycle back into).
+-- An axiom has no value to look through: a `μ` over one is rejected, as a valueless
+-- (axiom or opaque) constant is on the host side. The host's third route, an unknown
+-- name, does not exist here. `letq` and `split` are written differently on the two sides
+-- (this term language has a separate `letq` — its `letE` carries no quantity — and a
+-- `split` with no binder names), but both walks look through them: the host walks a pair
+-- match's scrutinee, motive and body as this arm does, so a `let` or a pair match cannot
+-- hide a recursive field on either side. Keep these arms; deleting them to "match" the
+-- host would leave the pair match unwalked here. The neutral-head arm (`_ => .true`)
+-- matches the host's, and is the decision D-9 half of the fix.
+def descGuarded (guarded : Bool) : Tm → Bool
+  | .darg _ _ E => descGuarded .true E
+  | .drec _ _ E => Bool.and guarded (descGuarded guarded E)
+  | .dhrec _ _ _ E => Bool.and guarded (descGuarded guarded E)
+  | .lam b => descGuarded guarded b
+  | .ann t _ => descGuarded guarded t
+  | .ecase _ _ bs => tmsGuarded guarded bs
+  | .letE _ _ b => descGuarded guarded b
+  | .letq _ _ _ b => descGuarded guarded b
+  | .split _ s m b => Bool.and (descGuarded guarded s) (Bool.and (descGuarded guarded m) (descGuarded guarded b))
+  | .const _ _ _ v _ => descGuarded guarded v
+  | .axiomC _ _ => .false
   | _ => .true
-def tmsGuarded (depth : Nat) (guarded : Bool) : Tms → Bool
+def tmsGuarded (guarded : Bool) : Tms → Bool
   | .tnil => .true
-  | .tcons t rest => Bool.and (descGuarded depth guarded t) (tmsGuarded depth guarded rest)
+  | .tcons t rest => Bool.and (descGuarded guarded t) (tmsGuarded guarded rest)
 end
 def unguardedDescription : String :=
   "unguarded recursive description: every recursive field (Desc.rec/Desc.hrec) must occur under a non-recursive (Desc.arg) field; mu X. X is not an inductive type"
@@ -4255,7 +4330,7 @@ def inferW : TCtx → Tm → TyRes
       | .true =>
         let vI := eval (TCtx.env c) I;
         match check c D (.vdesc l vI) with
-        | .ok _ _ => match descGuarded 16 .false D with
+        | .ok _ _ => match descGuarded .false D with
           | .false => .err unguardedDescription
           | .true => match check c i vI with
             | .ok _ _ => .ok (.vsort (lsucc l)) (uZeros (TCtx.lvl c))
@@ -5345,7 +5420,15 @@ def natOpOfKey (k : String) : Option NatOp := match kStrEq k "nat.succ" with
                 | .true => .some .nbeq
                 | .false => match kStrEq k "nat.blt" with
                   | .true => .some .nblt
-                  | .false => .none
+                  | .false => match kStrEq k "nat.pow" with
+                    | .true => .some .npow
+                    | .false => match kStrEq k "nat.land" with
+                      | .true => .some .nland
+                      | .false => match kStrEq k "nat.lor" with
+                        | .true => .some .nlor
+                        | .false => match kStrEq k "nat.xor" with
+                          | .true => .some .nxor
+                          | .false => .none
 def natLitTm (nb : NatB) (n : Nat) : Tm := .nlit (knOfNat n) nb
 def natLitDigits (nb : NatB) (digits : String) : Tm := .nlit (knOfDigits digits) nb
 def natRegistered (nb : NatB) (key : String) (c : Tm) : Tm := match natOpOfKey key with

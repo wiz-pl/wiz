@@ -17,7 +17,7 @@ become a `sink` fact, and which definition reached it?"
     cs-trace PATH NEEDLE [PACK.scry]
 
 `NEEDLE` is a substring of the lowered function name (`PartnerBasicAuthMiddleware`,
-`SchemeInboundReceiver.ReceiveAsync`, …). `PATH` is anything `scry cs` accepts. The
+`SchemeInboundReceiver.ReceiveAsync`, …). `PATH` is anything `scry cs` Scry.AiFixpoint.accepts. The
 points are printed with their source location through the same origin map the driver
 uses.
 -/
@@ -79,7 +79,7 @@ def Scry.traceRun (args : List String) : EIO Unit :=
   match args with
   | .cons path (.cons needle rest) => do
     target ← Scry.Cs.discover path;
-    results ← Scry.Cs.analyseAll target.walk.files;
+    results ← Scry.Cs.analyseAll .false target.walk.files;
     let funcs := List.concat (List.map (fun r => r.funcs) results);
     let origins := Scry.Cs.originMapOf results;
     let packArg : Option String := match rest with

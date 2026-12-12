@@ -1,2 +1,2 @@
-#check replPreludeAnswer
-#eval replPreludeAnswer
+#check ReplPrelude.replPreludeAnswer
+#eval ReplPrelude.replPreludeAnswer

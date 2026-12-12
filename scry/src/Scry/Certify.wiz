@@ -26,7 +26,7 @@ A forbidden-call finding is certified too: `badalert` has the single rule
 EDB fact as its axiom.
 -/
 
-structure Scry.Certificate where
+structure Scry.Certify.Certificate where
   finding : Scry.RuleFinding
   derivation : Scry.Derivation Nat
   /-- The EDB facts the derivation uses, rendered (`r1(0,2)`, …). -/
@@ -35,17 +35,17 @@ structure Scry.Certificate where
   assumptions : List String
   verified : Bool
 
-def Scry.edbFactsOf (d : Scry.Derivation Nat) : List (Scry.PFact Nat) :=
+def Scry.Certify.edbFactsOf (d : Scry.Derivation Nat) : List (Scry.PFact Nat) :=
   List.foldr (fun (n : Scry.ProofNode Nat) (acc : List (Scry.PFact Nat)) => match n.kind with
     | .edb => List.cons n.fact acc
     | _ => acc) .nil d.nodes
 
-def Scry.renderAxioms (d : Scry.Derivation Nat) : List String :=
-  List.map (Scry.renderFact (fun n => Nat.repr n)) (Scry.edbFactsOf d)
+def Scry.Certify.renderAxioms (d : Scry.Derivation Nat) : List String :=
+  List.map (Scry.renderFact (fun n => Nat.repr n)) (Scry.Certify.edbFactsOf d)
 
 /-- The interprocedural assumptions of a finding's path: a parameter seed and a
 callee-return seed are the two points where the intraprocedural proof rests on a call. -/
-def Scry.assumptionsOf (f : Scry.RuleFinding) : List String :=
+def Scry.Certify.assumptionsOf (f : Scry.RuleFinding) : List String :=
   List.foldr (fun p acc => match p.kind with
     | .param =>
       List.cons (String.append (String.append "parameter taint seeded in " p.func)
@@ -57,8 +57,8 @@ def Scry.assumptionsOf (f : Scry.RuleFinding) : List String :=
 
 /-- Certify one finding, if its function has an evaluated state and its alert fact has
 provenance. -/
-def Scry.certifyFinding (pr : Scry.ProgramResult) (f : Scry.RuleFinding) :
-    Option Scry.Certificate :=
+def Scry.Certify.certifyFinding (pr : Scry.ProgramResult) (f : Scry.RuleFinding) :
+    Option Scry.Certify.Certificate :=
   match f.kind with
   | .memory => .none
   | _ =>
@@ -80,15 +80,15 @@ def Scry.certifyFinding (pr : Scry.ProgramResult) (f : Scry.RuleFinding) :
         | .none => .none
         | .some d =>
           let verified := Scry.Derivation.check Scry.ruleTaintProgram fr.edb.db d;
-          .some (Scry.Certificate.mk f d (Scry.renderAxioms d) (Scry.assumptionsOf f) verified)
+          .some (Scry.Certify.Certificate.mk f d (Scry.Certify.renderAxioms d) (Scry.Certify.assumptionsOf f) verified)
 
 /-- Certify every finding of a program. -/
-def Scry.certifyAll (pr : Scry.ProgramResult) : List Scry.Certificate :=
+def Scry.Certify.certifyAll (pr : Scry.ProgramResult) : List Scry.Certify.Certificate :=
   List.foldr (fun f acc =>
-    match Scry.certifyFinding pr f with
+    match Scry.Certify.certifyFinding pr f with
     | .some c => List.cons c acc
     | .none => acc) .nil (Scry.programFindings pr)
 
 /-- The number of certified findings. -/
-def Scry.certificateCount (pr : Scry.ProgramResult) : Nat :=
-  List.length (Scry.certifyAll pr)
+def Scry.Certify.certificateCount (pr : Scry.ProgramResult) : Nat :=
+  List.length (Scry.Certify.certifyAll pr)

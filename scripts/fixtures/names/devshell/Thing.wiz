@@ -1,0 +1,7 @@
+/-- Fixture: a module whose sibling `grail.local.wiz` is the dev shell's output.
+
+This file declares `Other.f`, which is outside module `Thing`'s prefix and so is
+one `other-dotted` violation.  The `grail.local.wiz` beside it is not a module;
+if it were scanned it would add a second declaration (and so a second
+unbaselined violation), which the self-test pins. -/
+def Other.f : Nat := 0

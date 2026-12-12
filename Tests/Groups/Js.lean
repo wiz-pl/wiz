@@ -8,15 +8,6 @@ set_option compiler.extract_closed false
 
 namespace Tests.Elab
 
-/-- Is `node` on the PATH? The JS backend's smoke tests run the emitted module under it. -/
-def jsNodeAvailable : IO Bool := do
-  -- (`lake test` runs with Lean's LD_LIBRARY_PATH, whose libgcc shadows the system's for
-  -- Node: run Node without it)
-  try
-    let out ← IO.Process.output { cmd := "node", args := #["--version"], env := #[("LD_LIBRARY_PATH", none)] }
-    pure (out.exitCode == 0)
-  catch _ => pure false
-
 /-- The runtime shim the emitted module pastes in. A checkout has it at `web/`; a test
 without it fails rather than pretending to test the backend. -/
 def jsRuntimeText : IO String := do
@@ -52,10 +43,14 @@ def jsRunText (text : String) : IO String := do
     throw (IO.userError s!"the JS program failed ({out.exitCode}): {out.stderr.take 1500}")
   pure out.stdout
 
-/-- The interpreter's answer for `main`: append `#eval main` and take its one info
-message. This is the oracle for a pure `main` (C/Wasm/JS must print the same tree). -/
+/-- The interpreter's answer for `main`: append `#term main` and take its one info
+message (the readback tree). This is the oracle for a pure `main` (C/Wasm/JS must print
+the same tree). -/
 def jsNative (src : String) : IO String := do
-  let s := runFrontend (R := ZeroOneMany) (src ++ "\n#eval main\n")
+  -- The oracle is the interpreter's readback tree (`#term`), the same function the JS
+  -- side is compared with; `#eval` prints through `Repr` (21u), whose list syntax
+  -- (`[…]`) is not the backends' tree form (`.cons …`).
+  let s := runFrontend (R := ZeroOneMany) (src ++ "\n#term main\n")
     { loader := ← libLoader, trustedModule := Tests.libModule }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
@@ -110,6 +105,21 @@ def jsError (src : String) : IO String := do
 def jsEmit (src : String) : IO String := do
   let (_, _, text) ← jsCompile src
   pure text
+
+/-- Run a module under `web/host_test.mjs`: the capability seam (a missing handler is a
+startup diagnostic; a registered `mem` handler serves the program). -/
+def jsHostRun (src : String) : IO String := do
+  unless ← jsNodeAvailable do skipMissing "no node"; return ""
+  let (_, _, text) ← jsCompile src
+  let dir ← IO.FS.createTempDir
+  let file := dir / "wiz_main.mjs"
+  IO.FS.writeFile file text
+  let out ← IO.Process.output
+    { cmd := "node", args := #["web/host_test.mjs", file.toString],
+      env := #[("LD_LIBRARY_PATH", none)] }
+  if out.exitCode != 0 then
+    throw (IO.userError s!"the host-seam program failed ({out.exitCode}): {out.stderr.take 1500}")
+  pure out.stdout
 
 /-- Build `main` through C (`wiz run`'s path) and through JS, and require the same
 answer: the generic tree read back with `main`'s type for a pure `main`, and standard
@@ -245,6 +255,29 @@ def jsGroup : Group where
         let e ← jsError ("import Prelude\nimport IO\ndef main : IO Unit := do\n" ++
           "  s ← IO.readFile \"x\";\n  IO.println s")
         unless (e.splitOn "filesystem").length > 1 do throw (IO.userError e) },
+    { name := "a host capability is a startup diagnostic, then a mem handler serves it", run := fun _ => do
+        let out ← jsHostRun ("import Prelude\nimport IO\nimport Host\n" ++
+          "def main : IO Unit := do\n" ++
+          "  e ← Host.mount \"\";\n" ++
+          "  Host.reserve \"note.txt\" \"file\";\n" ++
+          "  fd ← Host.open \"note.txt\" \"w\";\n" ++
+          "  w ← Host.write fd \"hello, opfs\";\n" ++
+          "  p1 ← Host.seek fd 0 7 .false;\n" ++
+          "  a ← Host.read fd 4;\n" ++
+          "  p2 ← Host.seek fd 2 4 .true;\n" ++
+          "  b ← Host.read fd 4;\n" ++
+          "  c ← Host.close fd;\n" ++
+          "  IO.println (String.append a (String.append \"/\" b));\n" ++
+          "  IO.println (Nat.toString e);\n  IO.println (Nat.toString w);\n" ++
+          "  IO.println (Nat.toString p1);\n  IO.println (Nat.toString p2);\n" ++
+          "  IO.println (Nat.toString c)")
+        checkEq ("host: missing ok\nopfs/opfs\n0\n11\n7\n7\n0\nhost: all checks passed\n") out },
+    { name := "the emitted main checks the reachable capabilities before user code", run := fun _ => do
+        let text ← jsEmit ("import Prelude\nimport IO\nimport Host\n" ++
+          "def main : IO Unit := do\n  fd ← Host.open \"a\" \"r\";\n" ++
+          "  c ← Host.close fd;\n  IO.print (Nat.toString c)")
+        unless (text.splitOn "wizHostReady([\"fs.close\", \"fs.open\"])").length > 1 do
+          throw (IO.userError "the emitted main has no capability check") },
     { name := "an unimplemented runtime native is refused by name", run := fun _ => do
         let e ← jsError ("import Prelude\nimport IO\nextern \"wiz_sys_getcwd\" cwd : IO String\n" ++
           "def main : IO String := cwd")

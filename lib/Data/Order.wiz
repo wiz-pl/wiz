@@ -20,6 +20,6 @@ def ex (n : Nat) : n ≤ n + 1 := Nat.le_add_right n 1
 ```
 -/
 
-infix:50 " ≤ " => LE.le
-infix:50 " < " => LT.lt
-infix:50 " ≈ " => Equiv.equiv
+infix:50 " ≤ " => Class.LE.le
+infix:50 " < " => Class.LT.lt
+infix:50 " ≈ " => Class.Equiv.equiv

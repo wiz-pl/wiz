@@ -20,7 +20,7 @@ def fn : Wil.Func :=
         (Wil.ret (.some v3)) ]
 
 def p : Wil.Program := Wil.program [fn]
-def s : Scry.WgeStats := Scry.wgeRewriteProgram 8 p
+def s : Scry.EgraphExtract.WgeStats := Scry.EgraphExtract.wgeRewriteProgram 8 p
 
 def stmtAt : List Wil.Stmt → Nat → Option Wil.Stmt
   | .nil, _ => .none

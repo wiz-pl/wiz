@@ -32,7 +32,7 @@ def twice : Eff (Row.cons (State Nat) Row.nil) Nat := do
   tick;
   tick;
   get
-#eval Eff.run (runState twice 0)   -- (2, 2)
+#term Eff.run (runState twice 0)   -- (2, 2)
 ```
 -/
 

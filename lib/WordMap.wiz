@@ -5,7 +5,7 @@ import Logic
 /-!
 # WordMap
 
-Maps from 64-bit words (`import WordMap`): `U64Map V`, a functional finite map with
+Maps from 64-bit words (`import WordMap`): `WordMap.U64Map V`, a functional finite map with
 `U64` keys, updated in place when it is unique (as `StrMap`). Keys of other word
 types, typed ids (`NodeId k`, 22e) and interned strings (lib/Intern.wiz) go through
 `U64` (`UIntN.resize`, or the id's bits).
@@ -30,123 +30,123 @@ them, marked `native`, 22f), and the natives' `toList` relies on the module inva
 `wordmap`) run the same programs under the interpreter and compiled, C and LLVM.
 -/
 
-def U64Map.insertL {V : Type} (k : U64) (v : V) : List (U64 × V) → List (U64 × V)
+def WordMap.U64Map.insertL {V : Type} (k : U64) (v : V) : List (U64 × V) → List (U64 × V)
   | .nil => .cons (k, v) .nil
   | .cons e rest => match UIntN.lt k e.1 with
     | .true => .cons (k, v) (.cons e rest)
     | .false => match UIntN.beq k e.1 with
       | .true => .cons (k, v) rest
-      | .false => .cons e (U64Map.insertL k v rest)
-def U64Map.eraseL {V : Type} (k : U64) : List (U64 × V) → List (U64 × V)
+      | .false => .cons e (WordMap.U64Map.insertL k v rest)
+def WordMap.U64Map.eraseL {V : Type} (k : U64) : List (U64 × V) → List (U64 × V)
   | .nil => .nil
   | .cons e rest => match UIntN.beq k e.1 with
     | .true => rest
-    | .false => .cons e (U64Map.eraseL k rest)
-def U64Map.findL {V : Type} (k : U64) : List (U64 × V) → Option V
+    | .false => .cons e (WordMap.U64Map.eraseL k rest)
+def WordMap.U64Map.findL {V : Type} (k : U64) : List (U64 × V) → Option V
   | .nil => .none
   | .cons e rest => match UIntN.beq k e.1 with
     | .true => .some e.2
-    | .false => U64Map.findL k rest
+    | .false => WordMap.U64Map.findL k rest
 
--- ## U64Map
+-- ## WordMap.U64Map
 
-sealed inductive U64Map (V : Type) where
+sealed inductive WordMap.U64Map (V : Type) where
   | private mk (entries : PMap U64 V)
 
 -- the persistent map behind a map
-private def U64Map.entries {V : Type} : U64Map V → PMap U64 V
+private def WordMap.U64Map.entries {V : Type} : WordMap.U64Map V → PMap U64 V
   | .mk m => m
 -- the entries, by increasing key
-def U64Map.toList {V : Type} (m : U64Map V) : List (U64 × V) := PMap.toList m.entries
-def U64Map.empty {V : Type} : U64Map V := .mk PMap.empty
+def WordMap.U64Map.toList {V : Type} (m : WordMap.U64Map V) : List (U64 × V) := Data.PMap.toList m.entries
+def WordMap.U64Map.empty {V : Type} : WordMap.U64Map V := .mk Data.PMap.empty
 -- `k` mapped to `v` (replacing `k`'s value, if any)
-def U64Map.insert {V : Type} (m : U64Map V) (k : U64) (v : V) : U64Map V :=
-  .mk (PMap.insert m.entries k v)
+def WordMap.U64Map.insert {V : Type} (m : WordMap.U64Map V) (k : U64) (v : V) : WordMap.U64Map V :=
+  .mk (Data.PMap.insert m.entries k v)
 -- without `k`
-def U64Map.erase {V : Type} (m : U64Map V) (k : U64) : U64Map V :=
-  .mk (PMap.erase m.entries k)
-def U64Map.find {V : Type} (m : U64Map V) (k : U64) : Option V := PMap.find m.entries k
+def WordMap.U64Map.erase {V : Type} (m : WordMap.U64Map V) (k : U64) : WordMap.U64Map V :=
+  .mk (Data.PMap.erase m.entries k)
+def WordMap.U64Map.find {V : Type} (m : WordMap.U64Map V) (k : U64) : Option V := Data.PMap.find m.entries k
 -- `k`'s value, or `d`
-def U64Map.findD {V : Type} (m : U64Map V) (k : U64) (d : V) : V :=
-  PMap.findD m.entries k d
-def U64Map.contains {V : Type} (m : U64Map V) (k : U64) : Bool :=
-  match U64Map.find m k with
+def WordMap.U64Map.findD {V : Type} (m : WordMap.U64Map V) (k : U64) (d : V) : V :=
+  Data.PMap.findD m.entries k d
+def WordMap.U64Map.contains {V : Type} (m : WordMap.U64Map V) (k : U64) : Bool :=
+  match WordMap.U64Map.find m k with
   | .none => .false
   | .some _ => .true
-def U64Map.size {V : Type} (m : U64Map V) : Nat := PMap.size m.entries
+def WordMap.U64Map.size {V : Type} (m : WordMap.U64Map V) : Nat := Data.PMap.size m.entries
 -- (Wiz functions over the operations above, so natives too when compiled)
-def U64Map.ofList {V : Type} (l : List (U64 × V)) : U64Map V := .mk (PMap.fromList l)
+def WordMap.U64Map.ofList {V : Type} (l : List (U64 × V)) : WordMap.U64Map V := .mk (Data.PMap.fromList l)
 -- `f (… (f b k₀ v₀) …) kₙ vₙ`, by increasing key
-def U64Map.foldl {V B : Type} (f : B → U64 → V → B) (b : B) (m : U64Map V) : B :=
-  List.foldl (fun acc e => f acc e.1 e.2) b (U64Map.toList m)
-def U64Map.keys {V : Type} (m : U64Map V) : List U64 :=
-  List.map (fun e => e.1) (U64Map.toList m)
+def WordMap.U64Map.foldl {V B : Type} (f : B → U64 → V → B) (b : B) (m : WordMap.U64Map V) : B :=
+  List.foldl (fun acc e => f acc e.1 e.2) b (WordMap.U64Map.toList m)
+def WordMap.U64Map.keys {V : Type} (m : WordMap.U64Map V) : List U64 :=
+  List.map (fun e => e.1) (WordMap.U64Map.toList m)
 
-extern "wiz_wmap_of_list" U64Map.ofListNative : {V : Type} → List (U64 × V) → U64Map V
-extern "wiz_wmap_to_list" U64Map.toListNative : {V : Type} → U64Map V → List (U64 × V)
-attribute [implemented_by U64Map.ofListNative] U64Map.ofList
-attribute [implemented_by U64Map.toListNative] U64Map.toList
-extern "wiz_wmap_empty" U64Map.emptyNative : {V : Type} → U64Map V
-extern "wiz_wmap_insert" U64Map.insertNative : {V : Type} → U64Map V → U64 → V → U64Map V
-extern "wiz_wmap_erase" U64Map.eraseNative : {V : Type} → U64Map V → U64 → U64Map V
-extern "wiz_wmap_find" U64Map.findNative : {V : Type} → U64Map V → U64 → Option V
-extern "wiz_wmap_find_d" U64Map.findDNative : {V : Type} → U64Map V → U64 → V → V
-extern "wiz_wmap_size" U64Map.sizeNative : {V : Type} → U64Map V → NatObj
-attribute [implemented_by U64Map.emptyNative] U64Map.empty
-attribute [implemented_by U64Map.insertNative] U64Map.insert
-attribute [implemented_by U64Map.eraseNative] U64Map.erase
-attribute [implemented_by U64Map.findNative] U64Map.find
-attribute [implemented_by U64Map.findDNative] U64Map.findD
-attribute [implemented_by U64Map.sizeNative] U64Map.size
+extern "wiz_wmap_of_list" WordMap.U64Map.ofListNative : {V : Type} → List (U64 × V) → WordMap.U64Map V
+extern "wiz_wmap_to_list" WordMap.U64Map.toListNative : {V : Type} → WordMap.U64Map V → List (U64 × V)
+attribute [implemented_by WordMap.U64Map.ofListNative] WordMap.U64Map.ofList
+attribute [implemented_by WordMap.U64Map.toListNative] WordMap.U64Map.toList
+extern "wiz_wmap_empty" WordMap.U64Map.emptyNative : {V : Type} → WordMap.U64Map V
+extern "wiz_wmap_insert" WordMap.U64Map.insertNative : {V : Type} → WordMap.U64Map V → U64 → V → WordMap.U64Map V
+extern "wiz_wmap_erase" WordMap.U64Map.eraseNative : {V : Type} → WordMap.U64Map V → U64 → WordMap.U64Map V
+extern "wiz_wmap_find" WordMap.U64Map.findNative : {V : Type} → WordMap.U64Map V → U64 → Option V
+extern "wiz_wmap_find_d" WordMap.U64Map.findDNative : {V : Type} → WordMap.U64Map V → U64 → V → V
+extern "wiz_wmap_size" WordMap.U64Map.sizeNative : {V : Type} → WordMap.U64Map V → NatObj
+attribute [implemented_by WordMap.U64Map.emptyNative] WordMap.U64Map.empty
+attribute [implemented_by WordMap.U64Map.insertNative] WordMap.U64Map.insert
+attribute [implemented_by WordMap.U64Map.eraseNative] WordMap.U64Map.erase
+attribute [implemented_by WordMap.U64Map.findNative] WordMap.U64Map.find
+attribute [implemented_by WordMap.U64Map.findDNative] WordMap.U64Map.findD
+attribute [implemented_by WordMap.U64Map.sizeNative] WordMap.U64Map.size
 
 -- ## Laws (on the model; the natives are trusted to keep them). `find` after `insert`
 -- and `erase` (and `size_insert`) hold for the map because its model is `PMap`'s tree;
 -- like `PMap`'s own `find_insert`, they are checked by `examples/persistent.wiz` rather
 -- than proved here. The list helpers keep their own laws.
 
-def U64Map.natBeqSelf : (n : Nat) → Nat.beq n n = .true
+def WordMap.U64Map.natBeqSelf : (n : Nat) → Nat.beq n n = .true
   | .zero => rfl
-  | .succ n => U64Map.natBeqSelf n
-def U64Map.beq_self (k : U64) : UIntN.beq k k = .true := U64Map.natBeqSelf k.toNat
-def U64Map.findL_cons_self {V : Type} (k : U64) (v : V) (rest : List (U64 × V)) :
-    U64Map.findL k (.cons (k, v) rest) = .some v :=
+  | .succ n => WordMap.U64Map.natBeqSelf n
+def WordMap.U64Map.beq_self (k : U64) : UIntN.beq k k = .true := WordMap.U64Map.natBeqSelf k.toNat
+def WordMap.U64Map.findL_cons_self {V : Type} (k : U64) (v : V) (rest : List (U64 × V)) :
+    WordMap.U64Map.findL k (.cons (k, v) rest) = .some v :=
   transp (fun b _ => (match b with
     | .true => .some v
-    | .false => U64Map.findL k rest) = .some v) rfl (Eq.symm (U64Map.beq_self k))
-def U64Map.findL_skip {V : Type} (k : U64) (e : U64 × V) (rest : List (U64 × V)) (h : UIntN.beq k e.1 = .false) :
-    U64Map.findL k (.cons e rest) = U64Map.findL k rest :=
+    | .false => WordMap.U64Map.findL k rest) = .some v) rfl (Logic.Eq.symm (WordMap.U64Map.beq_self k))
+def WordMap.U64Map.findL_skip {V : Type} (k : U64) (e : U64 × V) (rest : List (U64 × V)) (h : UIntN.beq k e.1 = .false) :
+    WordMap.U64Map.findL k (.cons e rest) = WordMap.U64Map.findL k rest :=
   transp (fun b _ => (match b with
     | .true => .some e.2
-    | .false => U64Map.findL k rest) = U64Map.findL k rest) rfl (Eq.symm h)
-def U64Map.findL_insertL {V : Type} (k : U64) (v : V) : (l : List (U64 × V)) →
-    U64Map.findL k (U64Map.insertL k v l) = .some v
-  | .nil => U64Map.findL_cons_self k v .nil
-  | .cons e rest => Or.elim (Bool.cases (UIntN.lt k e.1))
-    (fun hl => transp (fun b _ => U64Map.findL k (match b with
+    | .false => WordMap.U64Map.findL k rest) = WordMap.U64Map.findL k rest) rfl (Logic.Eq.symm h)
+def WordMap.U64Map.findL_insertL {V : Type} (k : U64) (v : V) : (l : List (U64 × V)) →
+    WordMap.U64Map.findL k (WordMap.U64Map.insertL k v l) = .some v
+  | .nil => WordMap.U64Map.findL_cons_self k v .nil
+  | .cons e rest => Logic.Or.elim (Logic.Bool.cases (UIntN.lt k e.1))
+    (fun hl => transp (fun b _ => WordMap.U64Map.findL k (match b with
         | .true => List.cons (k, v) (List.cons e rest)
         | .false => match UIntN.beq k e.1 with
           | .true => List.cons (k, v) rest
-          | .false => List.cons e (U64Map.insertL k v rest)) = .some v)
-      (U64Map.findL_cons_self k v (.cons e rest)) (Eq.symm hl))
-    (fun hl => Or.elim (Bool.cases (UIntN.beq k e.1))
-      (fun hb => transp (fun b _ => U64Map.findL k (match b with
+          | .false => List.cons e (WordMap.U64Map.insertL k v rest)) = .some v)
+      (WordMap.U64Map.findL_cons_self k v (.cons e rest)) (Logic.Eq.symm hl))
+    (fun hl => Logic.Or.elim (Logic.Bool.cases (UIntN.beq k e.1))
+      (fun hb => transp (fun b _ => WordMap.U64Map.findL k (match b with
           | .true => List.cons (k, v) (List.cons e rest)
           | .false => match UIntN.beq k e.1 with
             | .true => List.cons (k, v) rest
-            | .false => List.cons e (U64Map.insertL k v rest)) = .some v)
-        (transp (fun c _ => U64Map.findL k (match c with
+            | .false => List.cons e (WordMap.U64Map.insertL k v rest)) = .some v)
+        (transp (fun c _ => WordMap.U64Map.findL k (match c with
             | .true => List.cons (k, v) rest
-            | .false => List.cons e (U64Map.insertL k v rest)) = .some v)
-          (U64Map.findL_cons_self k v rest) (Eq.symm hb))
-        (Eq.symm hl))
-      (fun hb => transp (fun b _ => U64Map.findL k (match b with
+            | .false => List.cons e (WordMap.U64Map.insertL k v rest)) = .some v)
+          (WordMap.U64Map.findL_cons_self k v rest) (Logic.Eq.symm hb))
+        (Logic.Eq.symm hl))
+      (fun hb => transp (fun b _ => WordMap.U64Map.findL k (match b with
           | .true => List.cons (k, v) (List.cons e rest)
           | .false => match UIntN.beq k e.1 with
             | .true => List.cons (k, v) rest
-            | .false => List.cons e (U64Map.insertL k v rest)) = .some v)
-        (transp (fun c _ => U64Map.findL k (match c with
+            | .false => List.cons e (WordMap.U64Map.insertL k v rest)) = .some v)
+        (transp (fun c _ => WordMap.U64Map.findL k (match c with
             | .true => List.cons (k, v) rest
-            | .false => List.cons e (U64Map.insertL k v rest)) = .some v)
-          (Eq.trans (U64Map.findL_skip k e (U64Map.insertL k v rest) hb) (U64Map.findL_insertL k v rest)) (Eq.symm hb))
-        (Eq.symm hl)))
-def U64Map.find_empty {V : Type} (k : U64) : U64Map.find (U64Map.empty : U64Map V) k = .none := rfl
+            | .false => List.cons e (WordMap.U64Map.insertL k v rest)) = .some v)
+          (Logic.Eq.trans (WordMap.U64Map.findL_skip k e (WordMap.U64Map.insertL k v rest) hb) (WordMap.U64Map.findL_insertL k v rest)) (Logic.Eq.symm hb))
+        (Logic.Eq.symm hl)))
+def WordMap.U64Map.find_empty {V : Type} (k : U64) : WordMap.U64Map.find (WordMap.U64Map.empty : WordMap.U64Map V) k = .none := rfl

@@ -1,4 +1,5 @@
 -- test: check
+import Deriving
 import Text
 import C.Schema
 -- The generated schema from tree-sitter-C's node-types.json: one constructor per

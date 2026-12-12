@@ -180,7 +180,10 @@ def freshPlaceholder (ctx : LocalCtx R) (ty : VTy R) : ElabM R (Term R) := do
     if b then t := .app t (.var (ctx.lvl - lvl - 1))
   pure t
 
-/-- Names the elaborator treats as data primitives when applied (and not shadowed). -/
+/-- Names the elaborator treats as data primitives when applied (and not shadowed).
+This is the `Desc`/`μ`/`ν`/`con`/… table, not the data-primitive *spellings*: the
+`Unit`/`Empty`/`Qty`/`Size` formers and the string literal's `Char`/`List` are read from
+`builtins` (`builtin unit := …`, B1; see `mkStringLit` and the ident case of `infer`). -/
 def builtinNames : List Name :=
   ["Desc", "Desc.ret", "Desc.arg", "Desc.rec", "Desc.hrec", "Desc.elim", "Desc.interp", "Desc.All",
    "μ", "ν", "con", "ind", "out", "coit", "cocon", "scofix"]
@@ -198,14 +201,46 @@ def builtinApp? (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Option (Name × Arr
   return some (n, (stx.getArg 1).args)
 
 /-- The term for a string literal, `String.mk [Char.mk n, …]` with numerals `n`. The
-prelude's names are fixed here. -/
+string type is `builtin string`; the character and list spellings are `builtin char` and
+`builtin list`, with `Char`/`List` as the defaults when they are not registered (B1, so a
+library may give a string literal its own data primitives). The string type's constructor
+must take the list type built here; `check` reports that at the literal if it does not. -/
 def mkStringLit (str : String) (us : List Level := []) : ElabM R (Term R) := do
-  let S := ((← get).builtins.lookup "string").getD "String"
-  let charTy : Term R := .const "Char" []
-  let chr (c : Char) : Term R := .app (.const "Char.mk" []) (.natLit c.toNat)
-  let list := str.toList.foldr (fun c t => Term.app (.app (.app (.const "List.cons" []) charTy) (chr c)) t)
-    (.app (.const "List.nil" []) charTy)
+  let s ← get
+  let S := (s.builtins.lookup "string").getD "String"
+  let C := (s.builtins.lookup "char").getD "Char"
+  let L := (s.builtins.lookup "list").getD "List"
+  let charTy : Term R := .const C []
+  let chr (c : Char) : Term R := .app (.const (C ++ ".mk") []) (.natLit c.toNat)
+  let list := str.toList.foldr (fun c t => Term.app (.app (.app (.const (L ++ ".cons") []) charTy) (chr c)) t)
+    (.app (.const (L ++ ".nil") []) charTy)
   pure (.app (.const (S ++ ".mk") us) list)
+
+/-- (B1) Why the string type's constructor does not take the list `mkStringLit` builds
+from the registered `builtin char`/`builtin list` (if it does not), or `none`. A string
+literal is `S.mk` applied to one `L C` value: `S.mk` must take exactly one explicit
+argument, and it must be `L C`. There is no coercion between two list types, so the
+answer to a mismatch is a `builtin string` whose constructor takes the same types. -/
+def stringLitShapeError? (g : Globals R) (S C L : Name) : Option String :=
+  let rec findExplicit : Term R → Option (Term R × Term R)
+    | .pi _ bi _ a b _ => if bi == .default then some (a, b) else findExplicit b
+    | _ => none
+  let rec hasExplicit : Term R → Bool
+    | .pi _ bi _ _ b _ => if bi == .default then true else hasExplicit b
+    | _ => false
+  match g.find? (S ++ ".mk") with
+  | none => some s!"{S} has no constructor `mk`"
+  | some d =>
+    match findExplicit d.type with
+    | none => some s!"{S}.mk takes no argument; a string literal is {S}.mk of a list"
+    | some (dom, rest) =>
+      if hasExplicit rest then
+        some s!"{S}.mk takes more than one argument; a string literal is {S}.mk of a list"
+      else match dom with
+      | .app (.const L' _) (.const C' _) =>
+        if L' == L && C' == C then none
+        else some s!"{S}.mk takes {L'} {C'}, but `builtin char`/`builtin list` build a list of {C} with {L}; register a `builtin string` whose constructor takes the same (there is no coercion)"
+      | _ => some s!"{S}.mk does not take a list of the `builtin char` type {C}"
 
 /-- (HD9) A numeral `n` at a type `A` other than the `builtin nat` type:
 `@OfNat.ofNat A n ?inst`, with an instance problem `OfNat A n` (the literal is an
@@ -287,6 +322,54 @@ def expand? (stx : Syntax) : ElabM R (Option Syntax) := do
       pure (some stx')
     | .error e => throwAt stx.info e
 
+/-- Put a `[match_pattern]` definition's body in place of a pattern `f p…`: the body with
+`p…` for the definition's parameters. Only the shapes `f` and `f p…` (a bare application) are
+rewritten; the body is a constructor application (`patView` still checks that). -/
+def substPatParams (params : List Name) (args : List Syntax) (body : Syntax) : Syntax :=
+  let rec go (t : Syntax) : Syntax := match t with
+    -- A term-level identifier is a `term.ident` node around the identifier. Substitute the
+    -- WHOLE node: the argument is a term (`term.ident y`), and putting that term inside the
+    -- old `term.ident` node leaves `patView` with a node where `getId?` finds no identifier
+    -- and binds `_`. The check stays inside the one `.node` arm so the traversal keeps the
+    -- structural recursion the equation compiler accepts for `as.map go`.
+    | .node i k as =>
+      if k == "term.ident" then
+        match (Syntax.getArg (.node i k as) 0).getId? with
+        | some n =>
+          match params.findIdx? (· == n) with
+          | some j => (args[j]?).getD t
+          | none => t
+        | none => .node i k (as.map go)
+      else .node i k (as.map go)
+    | .ident i n => match params.findIdx? (· == n) with
+      | some j => (args[j]?).getD t
+      | none => .ident i n
+    | t => t
+  go body
+
+/-- The `[match_pattern]` unfolding of `stx`, if it is one. -/
+def unfoldMatchPat (mps : List (Name × List Name × Syntax)) (stx : Syntax) : Option Syntax :=
+  match stx with
+  | .node _ k as =>
+    let headArgs :=
+      if k == "term.app" then
+        match as with
+        | #[h, a] => match h with
+          | .node _ "term.ident" #[.ident _ f] => some (f, a.args.toList)
+          | _ => none
+        | _ => none
+      else if k == "term.ident" then
+        match as with
+        | #[.ident _ f] => some (f, [])
+        | _ => none
+      else none
+    match headArgs with
+    | some (f, args) => match mps.find? (·.1 == f) with
+      | some (_, params, body) => if params.length == args.length then some (substPatParams params args body) else none
+      | none => none
+    | none => none
+  | _ => none
+
 /-- Expand the macros in a pattern (a list literal `[x, y]`, a user notation), outside
 in: the pattern forms `patView` reads (constructors, applications, tuples, parentheses)
 are left as they are and their parts expanded. A pattern that is no macro stays as it
@@ -294,6 +377,11 @@ is, for `patView` to accept or reject. -/
 partial def expandPattern (stx : Syntax) : ElabM R Syntax := do
   match stx with
   | .node info k args =>
+    -- a `[match_pattern]` definition in pattern position is its body (`attribute
+    -- [match_pattern] f` is the permission; `patView` refuses a def without it)
+    if k == "term.app" || k == "term.ident" then
+      if let some stx' := unfoldMatchPat (← get).matchPats stx then
+        return ← expandPattern stx'
     if k == "null" || k == "term.paren" || k == "term.tuple" || k == "term.app" || k == "term.anon" || k == "term.asPat" then
       return .node info k (← args.mapM expandPattern)
     if k == "term.ident" || k == "term.hole" || k == "term.dotIdent" then return stx
@@ -541,6 +629,9 @@ the colon) unchanged, and recurses on its argument number `pos` (after the param
 its other arguments go to the hypothesis. -/
 structure RecCtx where
   fn : Name
+  /-- (recursive-name) the name a recursive call is *written* with in the body: `f` for a
+  declaration named `M.f` (or `M.N.f`), because `prefixDeclName` leaves bodies alone -/
+  written : Name := ""
   ihs : List (Lvl × Lvl) := []
   /-- the parameters that stay fixed: changed ones are `changed` instead -/
   params : List Name := []
@@ -811,8 +902,9 @@ the explicit parameters)`. `fields` are the variables of the clause's structural
 pattern. A call passes the parameters when it has an argument after them and the
 argument at the structural column's position is one of `fields`; the parameter at
 position `i` is changed when that argument is not `p` itself. -/
-private partial def changedInCall (fn : Name) (allParams : List (Name × Bool)) (pos cols : Nat)
+private partial def changedInCall (fn written : Name) (allParams : List (Name × Bool)) (pos cols : Nat)
     (colExplicit : List Bool) (fields : List Name) (stx : Syntax) : List (Name × Nat) :=
+  let isRec (id : Option Name) : Bool := id == some fn || id == some written
   let expl : List Name := allParams.filterMap fun (p, e) => if e then some p else none
   let nP := expl.length
   let explicitCols : List Nat := (List.range cols).filter fun i => colExplicit[i]?.getD true
@@ -828,8 +920,8 @@ private partial def changedInCall (fn : Name) (allParams : List (Name × Bool)) 
   match stx with
   | .node _ k as =>
     let here := if k == "term.app" && as.size == 2 &&
-        (as[0]!.isOfKind "term.ident" && (as[0]!.getArg 0).getId? == some fn ||
-          as[0]!.isOfKind "term.explicit" && (as[0]!.getArg 1).getId? == some fn) then
+        (as[0]!.isOfKind "term.ident" && isRec (as[0]!.getArg 0).getId? ||
+          as[0]!.isOfKind "term.explicit" && isRec (as[0]!.getArg 1).getId?) then
       let atF := as[0]!.isOfKind "term.explicit"
       let posE := if atF then some pos else explicitCols.idxOf? pos
       let args := norm atF (as[1]!.args)
@@ -841,7 +933,7 @@ private partial def changedInCall (fn : Name) (allParams : List (Name × Bool)) 
         else []
       | none => []
     else []
-    here ++ as.toList.flatMap (changedInCall fn allParams pos cols colExplicit fields)
+    here ++ as.toList.flatMap (changedInCall fn written allParams pos cols colExplicit fields)
   | _ => []
 
 /-- (fixed-params) The parameters a definition's recursive calls change, as `(name,
@@ -853,7 +945,7 @@ def changedParams (g : Globals R) (rc : RecCtx) (clauses : List (MClause R)) :
     let fields := match c.pats[rc.pos]? with
       | some p => patBoundNames g p
       | none => []
-    changedInCall rc.fn rc.allParams rc.pos rc.cols rc.colExplicit fields c.rhs
+      changedInCall rc.fn rc.written rc.allParams rc.pos rc.cols rc.colExplicit fields c.rhs
 
 /-- Replace recursive calls `f y a…` (with `y` a field that has a hypothesis `h`) by
 `h a…`, and `f (k e) a…` (with `k` an infinitary field) by `h e a…`. Returns the
@@ -861,8 +953,11 @@ rewritten syntax and the hypothesis bindings it needs. -/
 partial def rewriteRecCalls (g : Globals R) (rc : RecCtx) (binds : List (Name × VTy R × Val R))
     (ihType : Lvl → Option (VTy R)) (lvl : Lvl) (tys : Array (VTy R)) (stx : Syntax) :
     Except String (Syntax × List (Name × VTy R × Val R)) := do
-  let isF (h : Syntax) := h.isOfKind "term.ident" && (h.getArg 0).getId? == some rc.fn
-  let isExplicitF (h : Syntax) := h.isOfKind "term.explicit" && (h.getArg 1).getId? == some rc.fn
+  -- a recursive call is written either as the declaration's full name (`M.f`) or as its
+  -- source name (`f`); both are this definition
+  let isRec (id : Option Name) : Bool := id == some rc.fn || id == some rc.written
+  let isF (h : Syntax) := h.isOfKind "term.ident" && isRec (h.getArg 0).getId?
+  let isExplicitF (h : Syntax) := h.isOfKind "term.explicit" && isRec (h.getArg 1).getId?
   if stx.isOfKind "term.app" && (isF (stx.getArg 0) || isExplicitF (stx.getArg 0)) then
     let mut args := (stx.getArg 1).args
     if isExplicitF (stx.getArg 0) then
@@ -975,7 +1070,8 @@ partial def rewriteRecCalls (g : Globals R) (rc : RecCtx) (binds : List (Name ×
     -- (`term.recCall`: the hypothesis, after checking that no local variable named like
     -- the definition is in scope, see `infer`)
     let ident : Syntax := .node a.info "term.recCall"
-      #[.ident (stx.getArg 0).info rc.fn, .node a.info "term.ident" #[.ident a.info ihName]]
+      #[.ident (stx.getArg 0).info (if rc.written.isEmpty then rc.fn else rc.written),
+        .node a.info "term.ident" #[.ident a.info ihName]]
     -- the other columns' arguments, in order: `_` for an implicit column, none for a
     -- column the hypothesis doesn't take; then any further arguments
     let mut others0 : Array Syntax := #[]
@@ -1341,8 +1437,8 @@ partial def elabCalc (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy 
   let steps := (stx.getArg 1).args
   if steps.isEmpty then throwAt ctx.info "calc needs at least one step"
   let g ← getGlobals
-  unless g.contains "Trans" && g.contains "Trans.trans" do
-    throwAt ctx.info "calc needs the `Trans` class (`class Trans (p q r : Prop)`), which is in lib/Logic.wiz: `import Logic` (or any library that imports it)"
+  unless g.contains "Logic.Trans" && g.contains "Logic.Trans.trans" do
+    throwAt ctx.info "calc needs the `Trans` class (`class Logic.Trans (p q r : Prop)`), which is in lib/Logic.wiz: `import Logic` (or any library that imports it)"
   let mut result? : Option (Term R × Term R) := none   -- (proof, relation as a Term)
   let mut prevRhs? : Option (Term R) := none
   for step in steps do
@@ -1389,9 +1485,9 @@ partial def elabCalc (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy 
           | some m => m
           | none => lhs
         -- (13b) typed by `Trans`'s third parameter (`MetaEntry.type?`)
-        let rTy? ← constArgType? "Trans" [] [← evalIn ctx resType, propTy]
+        let rTy? ← constArgType? "Logic.Trans" [] [← evalIn ctx resType, propTy]
         let rM ← freshMeta ctx "the relation this calc step composes to" rTy?
-        let goalTy : VTy R := vApp g (vApp g (vApp g (eval g [] (.const "Trans" []))
+        let goalTy : VTy R := vApp g (vApp g (vApp g (eval g [] (.const "Logic.Trans" []))
           (← evalIn ctx resType)) propTy) (← evalIn ctx rM)
         let some inst ← (try synthInstance ctx goalTy catch _ => pure none) | do
           let resS ← showTermM ctx (← zonk ctx.lvl resType)
@@ -1399,7 +1495,7 @@ partial def elabCalc (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy 
           let meetS ← showTermM ctx (← zonk ctx.lvl meet)
           throwAt propStx.info s!"calc: no `Trans` instance composes\n  {resS}\nwith\n  {propS}\nat the middle term\n  {meetS}\n(register one: `instance : Trans … … …`, or check that the middle terms agree)"
         let r ← zonk ctx.lvl rM
-        let tm := .app (.app (.app (.app (.app (.app (.const "Trans.trans" [])
+        let tm := .app (.app (.app (.app (.app (.app (.const "Logic.Trans.trans" [])
           resType) propZ) r) inst) res) proof
         pure (tm, r)
     result? := some next
@@ -1496,7 +1592,10 @@ partial def elabSection (ctx : LocalCtx R) (body : Syntax) (expected : VTy R) : 
 partial def check (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) : ElabM R (Term R) := do
   let ctx := ctx.withInfo stx
   recordExpected ctx stx expected
+  traceElab stx.info s!"check {stx.kind}"
   if let some stx' ← expand? stx then return ← check ctx stx' expected
+  -- (B1) a registered term elaborator for this syntax kind, before the built-in kinds
+  if let some t ← elabTermElab? ctx stx expected then return t
   if let some t ← checkData? ctx stx expected then return t
   -- a variable or application whose type is the expected type's own definition
   -- (`f : Comb i o` against `Comb ?i ?o`, `def Comb … := {r} → [Hw r] → …`): unify the
@@ -1581,12 +1680,17 @@ where
     | "term.str" =>
       match ← force expected with
       | .mu _ _ _ _ _ (some (T, us, _)) _ =>
-        -- a string of the `builtin string` type: `String.mk [Char.mk n, …]`
+        -- a string of the `builtin string` type: `S.mk [C.mk n, …]`, with `C`/`L` from
+        -- `builtin char`/`builtin list` (B1)
         let s ← get
         match s.builtins.lookup "string" with
         | some S =>
           if S != T then throwAt ctx.info s!"string literals are for {S}, not {T}" else
-          mkStringLit (((stx.getArg 0).getStr?).getD "") us
+          let C := (s.builtins.lookup "char").getD "Char"
+          let L := (s.builtins.lookup "list").getD "List"
+          match stringLitShapeError? (← getGlobals) S C L with
+          | some e => throwAt ctx.info s!"string literals: {e}"
+          | none => mkStringLit (((stx.getArg 0).getStr?).getD "") us
         | none => throwAt ctx.info "string literals need `builtin string := …`"
       | _ => do let (t, ty) ← infer ctx stx; unifyAt ctx stx expected ty; pure t
     -- `refl a` against an equation `a' =_A b'`: as elsewhere, infer and unify; if that
@@ -2251,14 +2355,33 @@ partial def inferFun (ctx : LocalCtx R) (bs : List BinderView) (body : Syntax) :
 /-- `ShareLet.share A B inst` if the class `ShareLet` is declared, `A` and `B` have no
 holes, and an instance `ShareLet A B` is found (auto-share for `let`, HDL stage S0). -/
 partial def autoShare? (ctx : LocalCtx R) (A B : VTy R) : ElabM R (Option (Term R)) := do
-  unless (← get).classes.any (·.name == "ShareLet") do return none
   let g ← getGlobals
   let At ← zonk ctx.lvl (quote g ctx.lvl A)
   let Bt ← zonk ctx.lvl (quote g ctx.lvl B)
   unless At.mvars.isEmpty && Bt.mvars.isEmpty do return none
-  let goalTy := vApp g (vApp g (eval g [] (.const "ShareLet" [])) A) B
-  let some inst ← (try synthInstance ctx goalTy catch _ => pure none) | return none
-  return some (.app (.app (.app (.const "ShareLet.share" []) At) Bt) inst)
+  -- The mock's `ShareLet` is name-based and may have any instance shape, so it is probed
+  -- on every let, as before. The library's class is `Hdl.Core.ShareLet`, whose only
+  -- instance is `ShareLet (r a) (r b)`: probe it only when the let is literally that
+  -- shape (both types an application of the *same* local `r`). The blanket probe ran the
+  -- `Hw r` search on every `let` in an Hdl program and the hdl-examples cases went from
+  -- ~300 s to 40+ min; the shape check keeps the search to lets the instance can match,
+  -- and restores the wire sharing the Core rename lost (the prim case's nodes).
+  let wireShape ← do
+    let A' ← force A
+    let B' ← force B
+    match A', B' with
+    | .neutral (.local la) #[.app _], .neutral (.local lb) #[.app _] => pure (la == lb)
+    | _, _ => pure false
+  for n in (if wireShape then ["ShareLet", "Hdl.Core.ShareLet"] else ["ShareLet"]) do
+    unless (← get).classes.any (·.name == n) do continue
+    let goalTy := vApp g (vApp g (eval g [] (.const n [])) A) B
+    -- Keep the speculative catch: `autoShare?` runs on *every* `let` in a program that
+    -- declares `ShareLet`, and a thrown postpone would be retried for each one — the
+    -- hdl-examples cases went from ~300 s to 40+ min on the run that rethrew. The sharing
+    -- hook is an optimisation; an undecided instance must let the `let` elaborate.
+    let some inst ← (try synthInstance ctx goalTy catch _ => pure none) | continue
+    return some (.app (.app (.app (.const (n ++ ".share") []) At) Bt) inst)
+  return none
 
 /-- `let` in either mode. -/
 partial def elabLet (ctx : LocalCtx R) (stx : Syntax) (expected : Option (VTy R)) :
@@ -2950,8 +3073,9 @@ partial def compileMatch (ctx : LocalCtx R) (vars : List Lvl) (clauses : List (M
     -- all variables: bind them and elaborate the right-hand side
     let mut binds := cl.binds
     for (ns, v) in asViews, x in vars do
-      for n in ns do binds := binds ++ [(n, typeOf x, Val.var x)]
-      if let .var n := v then binds := binds ++ [(n, typeOf x, Val.var x)]
+      for n in ns do binds := binds ++ [(n, typeOf x, Val.var x)]  -- complexity: ok (the clause's binders are a handful)
+      if let .var n := v then
+        binds := binds ++ [(n, typeOf x, Val.var x)]  -- complexity: ok (the clause's binders are a handful)
     let mut rhs := cl.rhs
     if let some rc := rc then
       let ihType (l : Lvl) : Option (VTy R) := ctx.types[ctx.lvl - l - 1]?
@@ -3468,7 +3592,12 @@ partial def hdlSignal? (ctx : LocalCtx R) (ty : VTy R) : ElabM R (Option (Val R 
     | #[.app C] =>
       let g ← getGlobals
       let r := Val.var l
-      let some _ ← (try synthInstance ctx (vApp g (eval g [] (.const "Hw" [])) r) catch _ => pure none)
+      -- `synthInstance` returns `none` when there is no instance; a *thrown* synthesis
+      -- failure is the elaborator's postpone, and swallowing it here made `match` on a
+      -- signal fall through to the generic match (the S4 case's "cannot match on a value
+      -- of type r Phase.code"). Let the postpone reach the caller; only a real `none`
+      -- means "not a signal".
+      let some _ ← synthInstance ctx (vApp g (eval g [] (.const "Hdl.Core.Hw" [])) r)
         | return none
       return some (r, C)
     | _ => return none
@@ -3492,7 +3621,7 @@ partial def matchMux? (ctx : LocalCtx R) (stx : Syntax) (alts : Array Syntax) (s
     (scrutTy expected : VTy R) : ElabM R (Option (Term R)) := do
   let g ← getGlobals
   let some (_, code) ← hdlSignal? ctx scrutTy | return none
-  unless g.contains "Hw.eq" && g.contains "Hw.mux" && g.contains "Hw.share" do return none
+  unless g.contains "Hdl.Core.Hw.eq" && g.contains "Hdl.Core.Hw.mux" && g.contains "Hdl.Core.Hw.share" do return none
   unless alts.size > 0 do return none
   let atInfo := if stx.info.stop > 0 && !stx.info.synthetic then stx.info else ctx.info
   let mut branches : List HdlBranch := []
@@ -3523,8 +3652,8 @@ partial def matchMux? (ctx : LocalCtx R) (stx : Syntax) (alts : Array Syntax) (s
     | [b] => return some (← check ctx b.rhs expected)
     | _ => throwAt atInfo "a match on a signal needs at least one constructor pattern"
   let tys ← zonkedTypes ctx
-  let hwTyVal := eval g [] (.const "HwTy" [])
-  let bitCode ← evalIn ctx (.app (.const "HwTy.bits" []) (.natLit 1))
+  let hwTyVal := eval g [] (.const "Hdl.Core.HwTy" [])
+  let bitCode ← evalIn ctx (.app (.const "Hdl.Core.HwTy.bits" []) (.natLit 1))
   let isBit := conv g tys hwTyVal (← force code) (← force bitCode)
   let ctorNames' := ctorBranches.map (·.1)
   -- `Bool` is the special two-constructor one-bit type: its bit is `Bool.toBits`, so
@@ -3581,13 +3710,13 @@ partial def matchMux? (ctx : LocalCtx R) (stx : Syntax) (alts : Array Syntax) (s
   let litOf (c : Name) : Syntax :=
     if boolLike then
       -- (`Bool` is not a `BitPack` enumeration: its bit is `Bool.toBits`, `.true` = 1)
-      hdlApp atInfo (hdlIdent atInfo "Hw.lit") [hdlNum atInfo 1, hdlNum atInfo (if c == "true" then 1 else 0)]
+      hdlApp atInfo (hdlIdent atInfo "Hdl.Core.Hw.lit") [hdlNum atInfo 1, hdlNum atInfo (if c == "true" then 1 else 0)]
     else
       hdlApp atInfo (hdlIdent atInfo (enumT ++ ".lit")) [hdlIdent atInfo (ctorConst enumT c)]
   let x : Name := "s✝"
   let test (c : Name) (rhs acc : Syntax) : Syntax :=
-    hdlApp atInfo (hdlIdent atInfo "Hw.mux")
-      [hdlApp atInfo (hdlIdent atInfo "Hw.eq") [hdlIdent atInfo x, litOf c], rhs, acc]
+    hdlApp atInfo (hdlIdent atInfo "Hdl.Core.Hw.mux")
+      [hdlApp atInfo (hdlIdent atInfo "Hdl.Core.Hw.eq") [hdlIdent atInfo x, litOf c], rhs, acc]
   -- the single-constructor case observes nothing: no test, no share
   if ctors.length ≤ 1 then do
     let rhs := if allCovered then (ctorBranches.head!).2 else defaultRhs.get!
@@ -3611,7 +3740,7 @@ partial def matchMux? (ctx : LocalCtx R) (stx : Syntax) (alts : Array Syntax) (s
       let mut acc : Syntax := d
       for (c, rhs) in ordered.reverse do acc := test c rhs acc
       pure acc
-  let shareApp := hdlApp atInfo (hdlIdent atInfo "Hw.share") [scrut, hdlFun atInfo x body]
+  let shareApp := hdlApp atInfo (hdlIdent atInfo "Hdl.Core.Hw.share") [scrut, hdlFun atInfo x body]
   return some (← check ctx shareApp expected)
 
 /-- Evaluate a type for checking a term, but leave an equation at the head stuck, as
@@ -3807,7 +3936,16 @@ partial def elabQuote (ctx : LocalCtx R) (syntaxTy : VTy R) (parent : Name) (stx
 /-- Infer the type of `stx`. -/
 partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) := do
   let ctx := ctx.withInfo stx
+  traceElab stx.info s!"infer {stx.kind}"
   if let some stx' ← expand? stx then return ← infer ctx stx'
+  -- (B1) a registered term elaborator for this syntax kind, with a fresh type
+  -- metavariable as the goal's type (what `#check τ` uses)
+  if (← get).termElabs.any fun (k, _) => k == stx.kind then
+    let a ← freshTypeMeta ctx "the type of a term_elab"
+    let va ← evalIn ctx a
+    match ← elabTermElab? ctx stx va with
+    | some t => return (t, va)
+    | none => pure ()
   match stx.kind with
   | "term.ident" | "term.explicit" | "term.identUniv" =>
     let x := (stx.getArg (if stx.isOfKind "term.explicit" then 1 else 0)).getId?.getD "_"
@@ -3816,6 +3954,13 @@ partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) 
     -- (stage 11) remember identifiers and their types, for hovers and go-to-definition
     let record (n : Name) (c : LocalCtx R) (ty : VTy R) : ElabM R Unit := do
       if stx.info.stop > 0 then pushInfo (.ident stx.info n (c.lvl > 0) c ty)
+    -- (diagnostics) a name the file declared but whose declaration failed to elaborate:
+    -- say which declaration failed and where, instead of blaming the use ("unknown
+    -- identifier"). The root error is reported once, at the declaration.
+    let failedDecl (n : Name) : ElabM R Unit := do
+      if let some (dn, d) := (← getGlobals).failedDecl? n then
+        throwAt ctx.info s!"'{n}' failed to elaborate (its declaration '{dn}' at {d.pos} has an error; fix that one)"
+          ErrorCode.failedDeclaration
     if explicitLevels.isNone then
       if let some (ix, ty) := lookupLocal ctx x then
         record x ctx ty
@@ -3848,19 +3993,31 @@ partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) 
       let g ← getGlobals
       if let some (_, m) := g.privates.toList.find? fun (n, m) => m != g.module && n == Globals.privateName m x then
         throwAt ctx.info s!"'{x}' is private to module {m}" "private"
-      -- built-in types
+      -- (B1) the spellings of the kernel's data primitives are data: `builtin unit := …`,
+      -- `builtin empty := …`, `builtin qty := …`, `builtin size := …`, with the old
+      -- spellings as the defaults when the key is not registered. `True`/`False` are
+      -- still fixed: they are the level-0 aliases of the same formers.
+      let st ← get
+      let unitN := (st.builtins.lookup "unit").getD "Unit"
+      let emptyN := (st.builtins.lookup "empty").getD "Empty"
+      let qtyN := (st.builtins.lookup "qty").getD "Qty"
+      let sizeN := (st.builtins.lookup "size").getD "Size"
+      let isU := x == unitN
+      let isE := x == emptyN
       let builtinLevel : Option Level := match explicitLevels with
         | some _ => none
         | none => some (if x == "True" || x == "False" then 0 else 1)
-      match x, explicitLevels with
-      | "Unit", some #[l] | "Empty", some #[l] =>
-        let l ← elabLevel l
-        return (if x == "Unit" then .unit l else .empty l, .sort l)
-      | "Qty", none => return (.qty, .sort 1)
-      | "Size", none => return (.size, .sort 1)
-      | "Unit", none | "True", none => return (.unit builtinLevel.get!, .sort builtinLevel.get!)
-      | "Empty", none | "False", none => return (.empty builtinLevel.get!, .sort builtinLevel.get!)
-      | _, _ =>
+      match explicitLevels with
+      | some #[l] =>
+        if isU || isE then
+          let l ← elabLevel l
+          return (if isU then .unit l else .empty l, .sort l)
+      | none =>
+        if x == qtyN then return (.qty, .sort 1)
+        if x == sizeN then return (.size, .sort 1)
+        if isU || x == "True" then return (.unit builtinLevel.get!, .sort builtinLevel.get!)
+        if isE || x == "False" then return (.empty builtinLevel.get!, .sort builtinLevel.get!)
+      | some _ => pure ()
       -- the definition being elaborated (`def f … := … f …`): recursion needs equations
       if (← get).defining == some x then
         throwAt ctx.info (s!"recursive call to {x} in a definition without equations; write it as equations " ++
@@ -3886,13 +4043,14 @@ partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) 
           let isName := (lookupLocal ctx base).isNone &&
             match g.find? (g.resolve base) with
             | some d => endsInSort d.type
-            | none => !["Unit", "True", "Empty", "False", "Qty", "Size"].contains base &&
+            | none => !(["Unit", "True", "Empty", "False", "Qty", "Size", unitN, emptyN, qtyN, sizeN].contains base) &&
                       !(g.privates.toList.any fun (n, m) => m != g.module && n == Globals.privateName m base)
           if isName then
             -- a field of a structure that has no projection function (an erased one)
             if fs.isEmpty && (((structLayout? g (g.resolve base)).map (·.fields)).getD []).contains f then
               throwAt ctx.info s!"unknown identifier '{x}': the field {f} of {base} has no projection function (an erased field has none; take the structure apart with `match` or `let ⟨…⟩`)"
             pushInfo (.done (.unknownIdent ctx.info x ctx.names))
+            failedDecl x
             throwAt ctx.info s!"unknown identifier '{x}'" "unknown-identifier"
           let (t, ty) ← infer ctx (.node stx.info "term.ident" #[.ident stx.info base])
           -- (#266) `T.f` with `T` a global type (or type family, or function) and no field
@@ -3905,11 +4063,13 @@ partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) 
             catch e =>
               if e.msg.startsWith "no field '" then
                 pushInfo (.done (.unknownIdent ctx.info x ctx.names))
+                failedDecl x
                 throwAt ctx.info s!"unknown identifier '{x}'" "unknown-identifier"
               else throw e
           else elabFields ctx t ty (f :: fs)
       | _ =>
         pushInfo (.done (.unknownIdent ctx.info x ctx.names))
+        failedDecl x
         throwAt ctx.info s!"unknown identifier '{x}'" "unknown-identifier"
   | "term.recCall" =>
     -- a recursive call `f y …` of the definition whose equations these are, already the
@@ -4168,6 +4328,11 @@ partial def runTac (code : Code) (info : SourceInfo) (st : TacState R) (v : RVal
   if tag == TacTag.done then return st
   if tag == TacTag.result then throwAt info "a tactic may not return syntax"
   if tag == TacTag.fail then throwAt info (((fld 0).toString?).getD "tactic failed") ErrorCode.tacticFailed
+  -- (elab list) `unsupportedSyntax`: not this elaborator's syntax. Its own code, so the list
+  -- can tell this apart from a real failure — which stops the search, as Lean's does.
+  if tag == TacTag.unsupported then
+    throwAt info (((fld 0).toString?).getD "this syntax is not this elaborator's")
+      ErrorCode.unsupportedSyntax
   if tag == TacTag.trace then
     pushTrace info (((fld 0).toString?).getD "")
     return ← runTac code info st (fld 1)
@@ -4609,10 +4774,90 @@ partial def runTac (code : Code) (info : SourceInfo) (st : TacState R) (v : RVal
   --| sorry
   --sol>
 
+/-- The registered term elaborators for `stx`'s kind, newest first. Lean keeps a LIST per
+syntax kind (`termElabAttribute.getEntries` is `table.findD key []`,
+`Lean/KeyedDeclsAttribute.lean`) and walks it in order; one registration per kind could not
+express a fallback, and a second `attribute [term_elab k]` silently replaced the first. -/
+partial def termElabsFor (l : List (Name × Name)) (k : Name) : List Name :=
+  l.filterMap fun (k', f) => if k' == k then some f else none
+
+/-- (B1) Run the term elaborator registered for `stx.kind` (`attribute [term_elab k] f`)
+against `expected`, if any: a goal whose hole is a fresh meta of `expected`, the handler
+`f stx : TacticM Unit`, then the end-of-block checks `elabBy` makes — every goal it leaves
+must be solved, and an `assign` with holes is type-checked once its holes are solved — and
+the term is the goal's meta. The handler runs in the interpreter over the same `Tac`
+requests as a tactic (including `TacticM.exact`, which re-enters `check`), so it builds a
+term with `Expr`/`elabInfer`/`assign`, and it must not elaborate its own node again.
+
+A handler is a registration like `[tactic]`: `attribute` is not a cacheable command, so an
+importing module replays it rather than taking a cached declaration that was elaborated with a
+different table. It CAN be `local` — Lean's `term_elab` extension is a `ScopedEnvExtension`, so
+a `local` registration is visible only in its own module; `endModule` truncates `termElabs` by
+the positions `localTermElabs` records. -/
+partial def elabTermElabOne (ctx : LocalCtx R) (f : Name) (stx : Syntax) (expected : VTy R) :
+    ElabM R (Option (Term R)) := do
+  let s ← get
+  let code ← match s.compileCode ("TacticM.run" :: (s.tactics ++ s.termElabs).map (·.2)) with
+    | .ok c => pure c
+    | .error e => throwAt ctx.info s!"term_elab {f}: {e}"
+  if stx.info.stop > 0 then
+    pushInfo (.done (.expansion stx.info stx.kind (.fn "term_elab" f) none))
+  let m ← freshMeta ctx "term_elab" expected
+  let mut st : TacState R := { goals := #[{ ctx, ty := expected, tm := m }], «open» := [0] }
+  let t := apply code (run code [] (.global "TacticM.run"))
+    (apply code (run code [] (.global f)) (encodeSyntax stx))
+  -- (a request's failure often has no position: report it at the term, as `elabBy` does)
+  st ← try runTac code stx.info st t
+    catch e => throw (if e.info.stop == 0 then { e with info := stx.info } else e)
+  let mut rest : Array String := #[]
+  for i in st.open do
+    if let some gl := st.goals[i]? then
+      if ← gl.isOpen then rest := rest.push (← gl.show)
+  unless rest.isEmpty do
+    throwAt ctx.info s!"term_elab {f}: unsolved goals:\n{"\n\n".intercalate rest.toList}" ErrorCode.unsolvedGoals
+  -- (the `assign` terms with holes: as in `elabBy`, checked in the elaborator's view once
+  -- the holes are solved)
+  for (gl, t) in st.unchecked do
+    let t ← zonk gl.ctx.lvl t
+    unless t.mvars.isEmpty do
+      throwAt ctx.info s!"term_elab {f}: assign: the assigned term still has holes" ErrorCode.tacticFailed
+    let kctx := { gl.kernelCtx (← getGlobals) with types := (← zonkedTypes gl.ctx) }
+    match (← get).kernelInfer kctx t with
+    | .ok ty => unifyAt gl.ctx stx gl.ty ty
+    | .error e => throwAt ctx.info s!"term_elab {f}: assign: {e}" ErrorCode.tacticFailed
+  pure (some m)
+
+/-- Try each registered elaborator for the kind, in order. As `elabUsingElabFnsAux`
+(`Lean/Elab/Term/TermElabM.lean:1643-1690`) does: an elaborator that declines — Wiz's
+`TacticM.unsupportedSyntax`, Lean's `unsupportedSyntaxException` — falls through to the next,
+`s.restore`-style (the state and the messages of the attempt are discarded); any other error
+stops the search. When every registration has declined, the kind is reported as unimplemented
+— Lean's `"elaboration function for `{k}` has not been implemented"`. -/
+partial def elabTermElab? (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) :
+    ElabM R (Option (Term R)) := do
+  let fs := termElabsFor (← get).termElabs stx.kind
+  if fs.isEmpty then return none
+  let rec go (rest : List Name) (last : Option String) : ElabM R (Option (Term R)) := do
+    match rest with
+    | [] =>
+      -- every registration declined: say so rather than returning `none`, which would read as
+      -- "no elaborator for this kind" and leave the caller searching the other strategies
+      throwAt ctx.info s!"elaboration function for `{stx.kind}` has not been implemented{"".append (match last with | some m => s!": {m}" | none => "")}" ErrorCode.unsupportedSyntax
+    | f :: more =>
+      let saved ← get
+      try elabTermElabOne ctx f stx expected
+      catch e =>
+        if e.code == ErrorCode.unsupportedSyntax then
+          set saved
+          go more (some e.msg)
+        else throw e
+  go fs none
+
 /-- `by tac₁; tac₂ …`: a hole of the expected type, filled by running the tactics. -/
 partial def elabBy (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) : ElabM R (Term R) := do
   let s ← get
-  let code ← match s.compileCode ("TacticM.run" :: s.tactics.map (·.2)) with
+  -- (the registered tactics, and the term elaborators a tactic's `exact` may re-enter)
+  let code ← match s.compileCode ("TacticM.run" :: (s.tactics ++ s.termElabs).map (·.2)) with
     | .ok c => pure c
     | .error e => throwAt ctx.info e
   let m ← freshMeta ctx "by" expected

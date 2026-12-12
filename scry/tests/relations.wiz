@@ -1,3 +1,4 @@
+import Deriving
 -- test: check
 import Scry.Facts
 import Scry.NativeLink

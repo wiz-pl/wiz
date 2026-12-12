@@ -33,7 +33,7 @@ def hdlBusCrcGroup : Group where
     { name := "Hdl.Crc: CRC-8/SMBUS hardware = specification on 65536 inputs; known answer; stream simulation", run := fun _ => do
         cRunLibs (← Tests.hdlRead "examples/hdl-crc.wiz")
           ("crc-8 step = spec: 65536 of 65536 inputs\n" ++
-           "hexDigit = Crc.hex: 16 of 16 inputs\n" ++
+           "hexDigit = Hdl.Crc.hex: 16 of 16 inputs\n" ++
            "known answer: 244 (0xF4 = 244)\n" ++
            "stream: value = simulate = simFast yes, crc 244, well formed yes\n") }
   ]

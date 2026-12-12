@@ -41,9 +41,9 @@ def Sat.and_intro : (a b : Bool) → a = .true → b = .true → Bool.and a b = 
   | .true, _, _, h => h
   | .false, _, h, _ => absurd h.1
 /-- A true `||` has a true disjunct. -/
-def Sat.or_cases : (a b : Bool) → Bool.or a b = .true → Or (a = .true) (b = .true)
-  | .true, _, _ => Or.inl rfl
-  | .false, _, h => Or.inr h
+def Sat.or_cases : (a b : Bool) → Bool.or a b = .true → Logic.Or (a = .true) (b = .true)
+  | .true, _, _ => Logic.Or.inl rfl
+  | .false, _, h => Logic.Or.inr h
 /-- `Bool.or a b` is true when `a` is. -/
 def Sat.or_left : (a b : Bool) → a = .true → Bool.or a b = .true
   | .true, _, _ => rfl
@@ -81,7 +81,7 @@ def Sat.natBeq_sound : (m n : Nat) → Nat.beq m n = .true → m = n
   | .zero, .zero, _ => rfl
   | .zero, .succ _, h => absurd h.1
   | .succ _, .zero, h => absurd h.1
-  | .succ m, .succ n, h => Eq.congrArg Nat.succ (Sat.natBeq_sound m n h)
+  | .succ m, .succ n, h => Logic.Eq.congrArg Nat.succ (Sat.natBeq_sound m n h)
 
 -- ## Literals, clauses, formulas in CNF
 --
@@ -138,7 +138,7 @@ def Sat.Lit.beq_eval (τ : Nat → Bool) : (l m : Sat.Lit) → Sat.Lit.beq l m =
   | .mk v p, .mk w q, h =>
     let ev : v = w := Sat.natBeq_sound v w (Sat.and_left (Nat.beq v w) (Sat.boolEq p q) h);
     let ep : p = q := Sat.boolEq_sound p q (Sat.and_right (Nat.beq v w) (Sat.boolEq p q) h);
-    Eq.trans (Eq.congrArg (fun x => Sat.polar (τ x) p) ev) (Eq.congrArg (Sat.polar (τ w)) ep)
+    Logic.Eq.trans (Logic.Eq.congrArg (fun x => Sat.polar (τ x) p) ev) (Logic.Eq.congrArg (Sat.polar (τ w)) ep)
 
 /-- Whether a literal occurs in a list (a partial assignment). -/
 def Sat.mem (m : Sat.Lit) : List Sat.Lit → Bool
@@ -148,8 +148,8 @@ def Sat.mem (m : Sat.Lit) : List Sat.Lit → Bool
 def Sat.holds_mem (τ : Nat → Bool) (m : Sat.Lit) : (α : List Sat.Lit) → Sat.holds τ α = .true → Sat.mem m α = .true → Sat.Lit.eval τ m = .true
   | .nil, _, h => absurd h.1
   | .cons a as, ha, hm =>
-    Or.elim (Sat.or_cases (Sat.Lit.beq m a) (Sat.mem m as) hm)
-      (fun e => Eq.trans (Sat.Lit.beq_eval τ m a e) (Sat.and_left (Sat.Lit.eval τ a) (Sat.holds τ as) ha))
+    Logic.Or.elim (Sat.or_cases (Sat.Lit.beq m a) (Sat.mem m as) hm)
+      (fun e => Logic.Eq.trans (Sat.Lit.beq_eval τ m a e) (Sat.and_left (Sat.Lit.eval τ a) (Sat.holds τ as) ha))
       (fun e => Sat.holds_mem τ m as (Sat.and_right (Sat.Lit.eval τ a) (Sat.holds τ as) ha) e)
 
 -- ## Reverse unit propagation
@@ -170,11 +170,11 @@ def Sat.keep_ok (τ : Nat → Bool) (l : Sat.Lit) (ls rest : List Sat.Lit) : (b 
     Bool.or (Sat.Lit.eval τ l) (Sat.Clause.eval τ ls) = .true →
     Sat.Clause.eval τ (Sat.keep b l rest) = .true
   | .true, hf, ih, hc =>
-    Or.elim (Sat.or_cases (Sat.Lit.eval τ l) (Sat.Clause.eval τ ls) hc)
+    Logic.Or.elim (Sat.or_cases (Sat.Lit.eval τ l) (Sat.Clause.eval τ ls) hc)
       (fun e => absurd (Sat.contra (Sat.Lit.eval τ l) e (hf rfl)))
       (fun e => ih e)
   | .false, _, ih, hc =>
-    Or.elim (Sat.or_cases (Sat.Lit.eval τ l) (Sat.Clause.eval τ ls) hc)
+    Logic.Or.elim (Sat.or_cases (Sat.Lit.eval τ l) (Sat.Clause.eval τ ls) hc)
       (fun e => Sat.or_left (Sat.Lit.eval τ l) (Sat.Clause.eval τ rest) e)
       (fun e => Sat.or_right (Sat.Lit.eval τ l) (Sat.Clause.eval τ rest) (ih e))
 
@@ -336,7 +336,7 @@ def Sat.stepCheck_ok (τ : Nat → Bool) (k : List Sat.Entry → Bool) (db : Lis
   | .add id c hints, h =>
     let hr := Sat.and_left (Sat.rup db c hints) (Bool.or (Sat.isNil c) (k (.cons (.mk id c) db))) h;
     let hc : Sat.Clause.eval τ c = .true := Sat.rup_ok τ db c hints hdb hr;
-    Or.elim (Sat.or_cases (Sat.isNil c) (k (.cons (.mk id c) db)) (Sat.and_right (Sat.rup db c hints) (Bool.or (Sat.isNil c) (k (.cons (.mk id c) db))) h))
+    Logic.Or.elim (Sat.or_cases (Sat.isNil c) (k (.cons (.mk id c) db)) (Sat.and_right (Sat.rup db c hints) (Bool.or (Sat.isNil c) (k (.cons (.mk id c) db))) h))
       (fun e => Sat.isNil_ok τ c e hc)
       (fun e => hk (.cons (.mk id c) db) (Sat.and_intro (Sat.Clause.eval τ c) (Sat.Db.eval τ db) hc hdb) e)
   | .del _, h => hk db hdb h
@@ -403,12 +403,12 @@ def Sat.BForm.beq : Sat.BForm → Sat.BForm → Bool
 
 /-- Congruence for a two-argument operation. -/
 def Sat.congr2 (f : Bool → Bool → Bool) {0 a b c d : Bool} (e₁ : a = c) (e₂ : b = d) : f a b = f c d :=
-  Eq.trans (Eq.congrArg (fun x => f x b) e₁) (Eq.congrArg (f c) e₂)
+  Logic.Eq.trans (Logic.Eq.congrArg (fun x => f x b) e₁) (Logic.Eq.congrArg (f c) e₂)
 /-- Equal formulas have the same value. -/
 def Sat.BForm.beq_eval (σ : Nat → Bool) : (f g : Sat.BForm) → Sat.BForm.beq f g = .true → Sat.BForm.eval σ f = Sat.BForm.eval σ g
-  | .var i, .var j, h => Eq.congrArg σ (Sat.natBeq_sound i j h)
+  | .var i, .var j, h => Logic.Eq.congrArg σ (Sat.natBeq_sound i j h)
   | .const b, .const c, h => Sat.boolEq_sound b c h
-  | .not a, .not c, h => Eq.congrArg Bool.not (Sat.BForm.beq_eval σ a c h)
+  | .not a, .not c, h => Logic.Eq.congrArg Bool.not (Sat.BForm.beq_eval σ a c h)
   | .and a b, .and c d, h => Sat.congr2 Bool.and
       (Sat.BForm.beq_eval σ a c (Sat.and_left (Sat.BForm.beq a c) (Sat.BForm.beq b d) h))
       (Sat.BForm.beq_eval σ b d (Sat.and_right (Sat.BForm.beq a c) (Sat.BForm.beq b d) h))
@@ -560,27 +560,27 @@ def Sat.gate_ok (σ : Nat → Bool) (nodes : List Sat.Node) (v a b : Nat) : (t :
   | .const c, hv, _ => Sat.gate_const c (Sat.val σ nodes v) (Sat.same_ok σ nodes v (.const c) hv)
   | .not x, hv, ha =>
     Sat.gate_not x (Sat.val σ nodes v) (Sat.val σ nodes a)
-      (Eq.trans (Sat.same_ok σ nodes v (.not x) hv) (Eq.congrArg Bool.not (Eq.symm (Sat.same_ok σ nodes a x ha))))
+      (Logic.Eq.trans (Sat.same_ok σ nodes v (.not x) hv) (Logic.Eq.congrArg Bool.not (Logic.Eq.symm (Sat.same_ok σ nodes a x ha))))
   | .and x y, hv, ha =>
     Sat.gate_and x y (Sat.val σ nodes v) (Sat.val σ nodes a) (Sat.val σ nodes b)
-      (Eq.trans (Sat.same_ok σ nodes v (.and x y) hv) (Sat.congr2 Bool.and
-        (Eq.symm (Sat.same_ok σ nodes a x (Sat.and_left (Sat.same nodes a x) (Sat.same nodes b y) ha)))
-        (Eq.symm (Sat.same_ok σ nodes b y (Sat.and_right (Sat.same nodes a x) (Sat.same nodes b y) ha)))))
+      (Logic.Eq.trans (Sat.same_ok σ nodes v (.and x y) hv) (Sat.congr2 Bool.and
+        (Logic.Eq.symm (Sat.same_ok σ nodes a x (Sat.and_left (Sat.same nodes a x) (Sat.same nodes b y) ha)))
+        (Logic.Eq.symm (Sat.same_ok σ nodes b y (Sat.and_right (Sat.same nodes a x) (Sat.same nodes b y) ha)))))
   | .or x y, hv, ha =>
     Sat.gate_or x y (Sat.val σ nodes v) (Sat.val σ nodes a) (Sat.val σ nodes b)
-      (Eq.trans (Sat.same_ok σ nodes v (.or x y) hv) (Sat.congr2 Bool.or
-        (Eq.symm (Sat.same_ok σ nodes a x (Sat.and_left (Sat.same nodes a x) (Sat.same nodes b y) ha)))
-        (Eq.symm (Sat.same_ok σ nodes b y (Sat.and_right (Sat.same nodes a x) (Sat.same nodes b y) ha)))))
+      (Logic.Eq.trans (Sat.same_ok σ nodes v (.or x y) hv) (Sat.congr2 Bool.or
+        (Logic.Eq.symm (Sat.same_ok σ nodes a x (Sat.and_left (Sat.same nodes a x) (Sat.same nodes b y) ha)))
+        (Logic.Eq.symm (Sat.same_ok σ nodes b y (Sat.and_right (Sat.same nodes a x) (Sat.same nodes b y) ha)))))
   | .xor x y, hv, ha =>
     Sat.gate_xor x y (Sat.val σ nodes v) (Sat.val σ nodes a) (Sat.val σ nodes b)
-      (Eq.trans (Sat.same_ok σ nodes v (.xor x y) hv) (Sat.congr2 Bool.xor
-        (Eq.symm (Sat.same_ok σ nodes a x (Sat.and_left (Sat.same nodes a x) (Sat.same nodes b y) ha)))
-        (Eq.symm (Sat.same_ok σ nodes b y (Sat.and_right (Sat.same nodes a x) (Sat.same nodes b y) ha)))))
+      (Logic.Eq.trans (Sat.same_ok σ nodes v (.xor x y) hv) (Sat.congr2 Bool.xor
+        (Logic.Eq.symm (Sat.same_ok σ nodes a x (Sat.and_left (Sat.same nodes a x) (Sat.same nodes b y) ha)))
+        (Logic.Eq.symm (Sat.same_ok σ nodes b y (Sat.and_right (Sat.same nodes a x) (Sat.same nodes b y) ha)))))
   | .iff x y, hv, ha =>
     Sat.gate_iff x y (Sat.val σ nodes v) (Sat.val σ nodes a) (Sat.val σ nodes b)
-      (Eq.trans (Sat.same_ok σ nodes v (.iff x y) hv) (Sat.congr2 Sat.boolEq
-        (Eq.symm (Sat.same_ok σ nodes a x (Sat.and_left (Sat.same nodes a x) (Sat.same nodes b y) ha)))
-        (Eq.symm (Sat.same_ok σ nodes b y (Sat.and_right (Sat.same nodes a x) (Sat.same nodes b y) ha)))))
+      (Logic.Eq.trans (Sat.same_ok σ nodes v (.iff x y) hv) (Sat.congr2 Sat.boolEq
+        (Logic.Eq.symm (Sat.same_ok σ nodes a x (Sat.and_left (Sat.same nodes a x) (Sat.same nodes b y) ha)))
+        (Logic.Eq.symm (Sat.same_ok σ nodes b y (Sat.and_right (Sat.same nodes a x) (Sat.same nodes b y) ha)))))
 
 /-- Every node's clauses hold under the circuit's assignment. -/
 def Sat.circuit_ok (σ : Nat → Bool) (nodes : List Sat.Node) : (ns : List Sat.Node) →
@@ -618,7 +618,7 @@ def Sat.decide_sound (f : Sat.BForm) (nodes : List Sat.Node) (out : Nat) (proof 
   let ho := Sat.and_right (Sat.nodesOk nodes nodes) (Sat.same nodes out f) h₁;
   Sat.byCases (Sat.BForm.eval σ f) (fun ef =>
     let τ := Sat.val σ nodes;
-    let hout : τ out = .false := Eq.trans (Sat.same_ok σ nodes out f ho) ef;
+    let hout : τ out = .false := Logic.Eq.trans (Sat.same_ok σ nodes out f ho) ef;
     let hc : Sat.Cnf.eval τ (Sat.circuitCnf nodes) = .true := Sat.circuit_ok σ nodes nodes hw;
     Sat.lratCheck_sound (Sat.fullCnf nodes out) proof hl τ
       (Sat.and_intro (Bool.or (Sat.polar (τ out) .false) .false) (Sat.Cnf.eval τ (Sat.circuitCnf nodes))
@@ -672,10 +672,10 @@ def Sat.gateHolds (σ : Nat → Bool) (v : Nat) : Sat.Gate → Prop
 /-- Whether every gate of the nodes holds under `σ`. -/
 def Sat.allHold (σ : Nat → Bool) : List Sat.GNode → Prop
   | .nil => True
-  | .cons (.mk v g) ns => And (Sat.gateHolds σ v g) (Sat.allHold σ ns)
+  | .cons (.mk v g) ns => Logic.And (Sat.gateHolds σ v g) (Sat.allHold σ ns)
 -- the proof, node by node (a tactic builds it)
 /-- `Sat.allHold σ .nil`. -/
-def Sat.holdsNil (σ : Nat → Bool) : Sat.allHold σ .nil := True.intro
+def Sat.holdsNil (σ : Nat → Bool) : Sat.allHold σ .nil := Logic.True.intro
 /-- `Sat.allHold σ (.cons (.mk v g) ns)`. -/
 def Sat.holdsCons (σ : Nat → Bool) (v : Nat) (g : Sat.Gate) (ns : List Sat.GNode)
     (h : Sat.gateHolds σ v g) (t : Sat.allHold σ ns) : Sat.allHold σ (.cons (.mk v g) ns) := (h, t)
@@ -735,4 +735,4 @@ def Sat.dag_sound (nodes : List Sat.GNode) (out : Nat) (proof : List Sat.Step)
 def Sat.dag_eq (nodes : List Sat.GNode) (out : Nat) (proof : List Sat.Step)
     (h : Sat.IsTrue (Sat.lratCheck (Sat.dagFull nodes out) proof)) (σ : Sat.Env) (hn : Sat.allHold σ nodes)
     (a b : Bool) (e : σ out = Sat.boolEq a b) : a = b :=
-  Sat.boolEq_sound a b (Eq.trans (Eq.symm e) (Sat.dag_sound nodes out proof h σ hn))
+  Sat.boolEq_sound a b (Logic.Eq.trans (Logic.Eq.symm e) (Sat.dag_sound nodes out proof h σ hn))

@@ -17,19 +17,19 @@ instance {A : Type} [Describe A] : Describe (List A) where
     | .nil => "nothing"
     | .cons x _ => "starts with " ++ Describe.describe x
 
-#eval Describe.describe [Bool.true, Bool.false]
-#eval Describe.describe [3, 4]
+#term Describe.describe [Bool.true, Bool.false]
+#term Describe.describe [3, 4]
 
 -- `[Describe A]` asks for an instance where the function is used
 def shout {A : Type} [Describe A] (a : A) : String := Describe.describe a ++ "!"
-#eval shout (7 : Nat)
+#term shout (7 : Nat)
 
 -- `+` is `Add.add` and a numeral is `OfNat.ofNat`: the same syntax at every numeric type
-#eval (2 : Int) - 5
-#eval (-3 : Int) * 4 + 2
-#eval UIntN.toNat ((250 : U8) + 10)      -- words wrap around
+#term (2 : Int) - 5
+#term (-3 : Int) * 4 + 2
+#term UIntN.toNat ((250 : U8) + 10)      -- words wrap around
 def sum {A : Type} [Add A] [OfNat A 0] : List A → A
   | .nil => 0
   | .cons x xs => x + sum xs
-#eval sum [1, 2, 3]
-#eval sum [(1 : Int), -2, -3]
+#term sum [1, 2, 3]
+#term sum [(1 : Int), -2, -3]

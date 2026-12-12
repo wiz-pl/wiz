@@ -105,12 +105,12 @@ def main : IO Unit := EIO.toIO (do
   check "outcome: unknown probe is unknown" (String.eq vProbe.outcome "unknown");
 
   -- a missing corpus is a clean skip, not an error
-  missing ← Scry.benchRun { Scry.benchDefaultOpts with
+  missing ← Scry.benchRun { Scry.BenchCmd.benchDefaultOpts with
     corpus := "bench/corpus-does-not-exist", baseline := .none, noTiming := .true };
   check "corpus: missing manifest skips" (String.eq missing.status "skipped");
 
   -- the checked-in baseline is the regression gate
-  run ← Scry.benchRun { Scry.benchDefaultOpts with
+  run ← Scry.benchRun { Scry.BenchCmd.benchDefaultOpts with
     baseline := .some "bench/baseline.json", noTiming := .true };
   check "baseline: corpus run is ok" (String.eq run.status "ok");
   check "baseline: checked-in baseline matches"
@@ -124,7 +124,7 @@ def main : IO Unit := EIO.toIO (do
   -- the gate fails closed: a deleted/invalid baseline, a non-ok run, and a baseline
   -- case removed from the run all fail with --fail-on-regression, and pass without it.
   dir ← FS.createTempDir;
-  let gateBase := { Scry.benchDefaultOpts with baseline := .some "", noTiming := .true,
+  let gateBase := { Scry.BenchCmd.benchDefaultOpts with baseline := .some "", noTiming := .true,
     failOnRegression := .true };
 
   let deletedPath := Path.join dir "deleted-baseline.json";
@@ -159,7 +159,7 @@ def main : IO Unit := EIO.toIO (do
   check "gate: a corrupted baseline passes without the flag"
     (Nat.beq (Scry.benchExitCode corruptNoFlag corruptRun) 0);
 
-  let missingCorpusOpts := { Scry.benchDefaultOpts with
+  let missingCorpusOpts := { Scry.BenchCmd.benchDefaultOpts with
     corpus := "bench/corpus-does-not-exist", baseline := .some "bench/baseline.json",
     noTiming := .true, failOnRegression := .true };
   let missingCorpusNoFlag := { missingCorpusOpts with failOnRegression := .false };
@@ -175,7 +175,7 @@ def main : IO Unit := EIO.toIO (do
     (Nat.beq (Scry.benchExitCode missingCorpusNoFlag missingCorpusRun) 0);
 
   -- remove the first run case: it is present in the baseline and absent from the run
-  let fullOpts := { Scry.benchDefaultOpts with baseline := .some "bench/baseline.json",
+  let fullOpts := { Scry.BenchCmd.benchDefaultOpts with baseline := .some "bench/baseline.json",
     noTiming := .true, failOnRegression := .true };
   let fullNoFlag := { fullOpts with failOnRegression := .false };
   let droppedIds := List.map (fun c => c.caseId) (List.take 1 run.cases);

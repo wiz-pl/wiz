@@ -93,7 +93,7 @@ if [ "$build" = 1 ]; then
     for p in compiler stdlib-bench; do
       src=$out/compiler.wiz; [ "$p" = stdlib-bench ] && src=$root/bench/stdlib-bench.wiz
       echo "wiz build $p-$v $(vflag "$v")"
-      "$wiz" build "$src" -o "$out/$p-$v" --cflags "$WIZ_CFLAGS $(vflag "$v")" --ldflags "${WIZ_LDFLAGS:-}"
+      "$wiz" build "$src" -I "$out/toolchain" -o "$out/$p-$v" --cflags "$WIZ_CFLAGS $(vflag "$v")" --ldflags "${WIZ_LDFLAGS:-}"
     done
   done
   # check: the builds really differ (no cached build ignored the define) ...
@@ -102,7 +102,7 @@ if [ "$build" = 1 ]; then
       || die "two builds of $p are identical: was a define ignored?"
   done
   # ... and the three stage-1 compilers emit the same C
-  for v in $variants; do (cd "$out/run" && "$out/compiler-$v" > "$out/self1-$v.c"); done
+  for v in $variants; do (cd "$out/run" && "$out/compiler-$v" build input.wiz -o "$out/self1-$v.c" -I "$out/toolchain"); done
   for v in st atomic; do
     cmp -s "$out/self1-mt.c" "$out/self1-$v.c" || die "stage 1 ($v) emits different C from mt"
   done

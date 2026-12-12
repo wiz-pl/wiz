@@ -55,7 +55,7 @@ def jStr (j : Json) (path : List String) : String :=
 
 def jList (j : Json) (path : List String) : List Json :=
   match jAt j path with
-  | .arr xs => Jsons.toList xs
+  | .arr xs => Json.Jsons.toList xs
   | _ => .nil
 
 def nthJ : List Json → Nat → Json
@@ -87,6 +87,54 @@ def readText (p : String) : EIO (Except String String) := do
   | .true => do
     t ← FS.readFile p;
     EIO.pure (.ok t)
+
+def readJson (label p : String) : EIO (Option Json) := do
+  r ← readText p;
+  match r with
+  | .error e => do
+    check (label ++ ": read (" ++ e ++ ")") .false;
+    EIO.pure .none
+  | .ok text => match Json.parse text with
+    | .error e => do
+      check (label ++ ": JSON parses (" ++ e ++ ")") .false;
+      EIO.pure .none
+    | .ok j => EIO.pure (.some j)
+
+def checkCsSarif (p : String) : EIO String := do
+  maybe ← readJson "sarif" p;
+  match maybe with
+  | .none => EIO.pure ""
+  | .some j => do
+    check "sarif: version 2.1.0" (String.eq (jStr j ["version"]) "2.1.0");
+    check "sarif: driver scry"
+      (String.eq (jStr (nthJ (jList j ["runs"]) 0) ["tool", "driver", "name"]) "scry");
+    let csResults := jList (nthJ (jList j ["runs"]) 0) ["results"];
+    check "sarif: one result" (Nat.beq (List.length csResults) 1);
+    let csResult := nthJ csResults 0;
+    check "sarif: the result names command-injection"
+      (String.eq (jStr csResult ["ruleId"]) "scry/cs/command-injection");
+    let csV1 := jStr csResult ["partialFingerprints", "scry/v1"];
+    check "sarif: the C# fingerprint is f_-prefixed"
+      (Bool.and (String.startsWith csV1 "f_") (Nat.beq (String.length csV1) 18));
+    EIO.pure csV1
+
+def checkCSarif (p : String) : EIO String := do
+  maybe ← readJson "c fixture sarif" p;
+  match maybe with
+  | .none => EIO.pure ""
+  | .some j => do
+    let results := jList (nthJ (jList j ["runs"]) 0) ["results"];
+    match List.find (fun r =>
+        String.eq (jStr r ["ruleId"]) "scry/c/command-injection") results with
+    | .none => do
+      check "c fixture sarif: a scry/c/command-injection result" .false;
+      EIO.pure ""
+    | .some cr => do
+      check "c fixture sarif: a scry/c/command-injection result" .true;
+      let cV1 := jStr cr ["partialFingerprints", "scry/v1"];
+      check "c fixture sarif: the C fingerprint is f_-prefixed"
+        (Bool.and (String.startsWith cV1 "f_") (Nat.beq (String.length cV1) 18));
+      EIO.pure cV1
 
 def main : IO Unit := EIO.toIO (do
   bin ← EIO.lift (FS.exists ".grail/bin/scry");
@@ -157,20 +205,19 @@ def main : IO Unit := EIO.toIO (do
     check "gate: --fail-on warning exits 1 (coverage row)" (Nat.beq r2.code 1);
 
     -- 3. SARIF
-    readOut ← readText sarif;
-    match readOut with
-    | .error e => check ("sarif: read (" ++ e ++ ")") .false
-    | .ok text => match Json.parse text with
-      | .error e => check ("sarif: parses (" ++ e ++ ")") .false
-      | .ok j => do
-        check "sarif: version 2.1.0" (String.eq (jStr j ["version"]) "2.1.0");
-        check "sarif: driver scry"
-          (String.eq (jStr (nthJ (jList j ["runs"]) 0) ["tool", "driver", "name"]) "scry");
-        check "sarif: one result"
-          (Nat.beq (List.length (jList (nthJ (jList j ["runs"]) 0) ["results"])) 1);
-        check "sarif: the result names command-injection"
-          (String.eq (jStr (nthJ (jList (nthJ (jList j ["runs"]) 0) ["results"]) 0) ["ruleId"])
-            "scry/c/command-injection");
+    csV1 ← checkCsSarif sarif;
+
+    -- 3b. the run's language namespaces the ids: the C frontend on its own fixture
+    -- mints a *different* `scry/v1` for the same pack rule. This is task 19's
+    -- deliberate **C# baseline break** (the C ids are unchanged); the assertion is
+    -- here so the two frontends cannot drift back into one namespace unnoticed.
+    -- `corpus/project/taint/util.c` is a single-file `getenv -> system` finding.
+    let cSarif := Path.join dir "util.sarif";
+    rc ← run ["taint", "corpus/project/taint/util.c", "--sarif", cSarif];
+    check "c fixture: exit 0 without --fail-on" (Nat.beq rc.code 0);
+    cV1 ← checkCSarif cSarif;
+    check "c# scry/v1 differs from the C one"
+      (Bool.not (String.eq csV1 cV1));
 
     -- 4. clean file: 0 findings, exit 0
     r3 ← run ["cs", "corpus/csharp/repo/src/Clean.cs", "--json"];
@@ -188,7 +235,8 @@ def main : IO Unit := EIO.toIO (do
     check "nothing: the JSON exit field is 3" (Nat.beq (jNat j4 ["exit"]) 3);
     r5 ← run ["cs", "corpus/csharp/does-not-exist"];
     check "IO: a missing path exits 2" (Nat.beq r5.code 2);
-    check "IO: the error line names scry cs" (String.startsWith (firstLine r5.err) "scry cs: ");
+    check "IO: the error line names scry cs"
+      (String.startsWith (firstLine r5.err) "scry cs:");
     r6 ← run ["cs", "--bogus"];
     check "usage: a bad flag exits 2" (Nat.beq r6.code 2);
 

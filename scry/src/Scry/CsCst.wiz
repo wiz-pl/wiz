@@ -33,31 +33,31 @@ A file whose tree has an `ERROR` or `MISSING` node is refused before it gets her
 -/
 
 /-- Is `k` a statement kind (what a `switch_section` holds after its labels)? -/
-def Scry.Cs.isStmtKind (k : String) : Bool :=
+def Scry.CsCst.Cs.isStmtKind (k : String) : Bool :=
   Bool.or (String.endsWith k "_statement") (String.eq k "block")
 
 /-- Node `j`'s parent kind in the store (`""` for the root). -/
-def Scry.Cs.parentKind (s : Scry.CstStore) (j : Nat) : String :=
+def Scry.CsCst.Cs.parentKind (s : Scry.CstStore) (j : Nat) : String :=
   match Scry.CstStore.parentOf s j with
   | .some p => Scry.CstStore.kindName s p.n
   | .none => ""
 
 /-- Is `pk` a unary expression (operand and operator without fields)? -/
-def Scry.Cs.isUnary (pk : String) : Bool :=
+def Scry.CsCst.Cs.isUnary (pk : String) : Bool :=
   Bool.or (String.eq pk "prefix_unary_expression") (String.eq pk "postfix_unary_expression")
 
 /-- Is the anonymous token `k` an argument's passing mode? -/
-def Scry.Cs.isPassMode (k : String) : Bool :=
+def Scry.CsCst.Cs.isPassMode (k : String) : Bool :=
   Bool.or (String.eq k "ref") (Bool.or (String.eq k "out") (String.eq k "in"))
 
 /-- Does the view keep child `j` of a node of kind `pk`? -/
-def Scry.Cs.keeps (s : Scry.CstStore) (pk : String) (j : Nat) : Bool :=
+def Scry.CsCst.Cs.keeps (s : Scry.CstStore) (pk : String) (j : Nat) : Bool :=
   if Scry.CstStore.namedOf s j then .true
   else
     let k := Scry.CstStore.kindName s j;
     if Bool.not (String.isEmpty (Scry.CstStore.fieldName s j)) then .true
-    else if Scry.Cs.isUnary pk then .true
-    else if Bool.and (String.eq pk "argument") (Scry.Cs.isPassMode k) then .true
+    else if Scry.CsCst.Cs.isUnary pk then .true
+    else if Bool.and (String.eq pk "argument") (Scry.CsCst.Cs.isPassMode k) then .true
     else if Bool.and (String.eq pk "switch_section") (String.eq k "default") then .true
     else Bool.or (String.eq k "this") (String.eq k "base")
 
@@ -65,21 +65,21 @@ def Scry.Cs.keeps (s : Scry.CstStore) (pk : String) (j : Nat) : Bool :=
 (`constant_pattern`, `declaration_pattern`, `type_pattern`, …): the lowering has to
 tell a constant the sections compare from a type test it cannot decide. A label is a
 *position* (a non-statement child of a section), not a kind. -/
-def Scry.Cs.viewKind (s : Scry.CstStore) (j : Nat) : String :=
+def Scry.CsCst.Cs.viewKind (s : Scry.CstStore) (j : Nat) : String :=
   let k := Scry.CstStore.kindName s j;
-  let pk := Scry.Cs.parentKind s j;
+  let pk := Scry.CsCst.Cs.parentKind s j;
   if Scry.CstStore.namedOf s j then k
   else if String.eq k "this" then "this_expression"
   else if String.eq k "base" then "base_expression"
-  else if Bool.and (String.eq pk "argument") (Scry.Cs.isPassMode k) then "modifier"
+  else if Bool.and (String.eq pk "argument") (Scry.CsCst.Cs.isPassMode k) then "modifier"
   else if Bool.and (String.eq pk "switch_section") (String.eq k "default") then "default_switch_label"
   else k
 
 /-- Node `j`'s field in the view. -/
-def Scry.Cs.viewField (s : Scry.CstStore) (j : Nat) : String :=
+def Scry.CsCst.Cs.viewField (s : Scry.CstStore) (j : Nat) : String :=
   let f := Scry.CstStore.fieldName s j;
   let k := Scry.CstStore.kindName s j;
-  let pk := Scry.Cs.parentKind s j;
+  let pk := Scry.CsCst.Cs.parentKind s j;
   let named := Scry.CstStore.namedOf s j;
   if String.eq f "returns" then "type"
   else if Bool.not (String.isEmpty f) then
@@ -88,12 +88,12 @@ def Scry.Cs.viewField (s : Scry.CstStore) (j : Nat) : String :=
     else if Bool.and (String.eq pk "conditional_access_expression") (String.eq f "condition") then "expression"
     else f
   else if Bool.not named then
-    (if Scry.Cs.isUnary pk then "operator" else "")
+    (if Scry.CsCst.Cs.isUnary pk then "operator" else "")
   else if String.eq k "comment" then ""
   else if String.eq pk "variable_declarator" then
     (if Bool.or (String.eq k "bracketed_argument_list") (String.eq k "tuple_pattern") then "" else "value")
   else if String.eq pk "argument" then "expression"
-  else if Scry.Cs.isUnary pk then "operand"
+  else if Scry.CsCst.Cs.isUnary pk then "operand"
   else if String.eq pk "interpolation" then
     (if Bool.or (String.eq k "interpolation_brace")
         (Bool.or (String.eq k "interpolation_alignment_clause") (String.eq k "interpolation_format_clause"))
@@ -105,9 +105,9 @@ def Scry.Cs.viewField (s : Scry.CstStore) (j : Nat) : String :=
 
 /-- Node `i`'s children in the view: the kept ones, with a `member_binding_expression`
 of a conditional access replaced by its own children (its `name:`). -/
-def Scry.Cs.viewChildren (s : Scry.CstStore) (i : Nat) : List Nat :=
+def Scry.CsCst.Cs.viewChildren (s : Scry.CstStore) (i : Nat) : List Nat :=
   let pk := Scry.CstStore.kindName s i;
-  let kept := List.filter (fun j => Scry.Cs.keeps s pk j)
+  let kept := List.filter (fun j => Scry.CsCst.Cs.keeps s pk j)
     (List.map (fun x => x.n) (Scry.CstStore.childrenOf s i));
   match String.eq pk "conditional_access_expression" with
   | .false => kept
@@ -118,43 +118,43 @@ def Scry.Cs.viewChildren (s : Scry.CstStore) (i : Nat) : List Nat :=
       | .false => .cons j .nil) kept)
 
 /-- The C# view of a tree-sitter-c-sharp store whose spans index `text`. -/
-def Scry.Cs.ofStore (text : String) (s : Scry.CstStore) : Scry.Cst :=
+def Scry.CsCst.Cs.ofStore (text : String) (s : Scry.CstStore) : Scry.Cst :=
   let b := Scry.Cst.ofStore text s;
   Scry.Cst.mk b.count
-    (fun i => Scry.Cs.viewKind s i)
-    (fun i => Scry.Cs.viewField s i)
+    (fun i => Scry.CsCst.Cs.viewKind s i)
+    (fun i => Scry.CsCst.Cs.viewField s i)
     b.spanOf b.parentOf
-    (fun i => Scry.Cs.viewChildren s i)
+    (fun i => Scry.CsCst.Cs.viewChildren s i)
     b.fileText b.filePath b.fileCount b.nodeText
 
 -- ## An S-expression of the view (the parse golden format)
 
 /-- One character of a quoted text. -/
-def Scry.Cs.escChar (ch : Char) : String :=
+def Scry.CsCst.Cs.escChar (ch : Char) : String :=
   if Nat.beq (Char.code ch) 34 then "\\\""
   else if Nat.beq (Char.code ch) 92 then "\\\\"
   else if Nat.beq (Char.code ch) 10 then "\\n"
   else String.ofChars (.cons ch .nil)
 
 /-- The `"…"` quoting of a token or leaf text (newlines and quotes escaped). -/
-def Scry.Cs.quoteText (t : String) : String :=
-  "\"" ++ String.intercalate "" (List.map Scry.Cs.escChar (String.chars t)) ++ "\""
+def Scry.CsCst.Cs.quoteText (t : String) : String :=
+  "\"" ++ String.intercalate "" (List.map Scry.CsCst.Cs.escChar (String.chars t)) ++ "\""
 
 /-- `n` spaces. -/
-def Scry.Cs.spaces : Nat → String
+def Scry.CsCst.Cs.spaces : Nat → String
   | .zero => ""
-  | .succ k => " " ++ Scry.Cs.spaces k
+  | .succ k => " " ++ Scry.CsCst.Cs.spaces k
 
 /-- Append `)` to the last line. -/
-def Scry.Cs.closeLines : List String → List String
+def Scry.CsCst.Cs.closeLines : List String → List String
   | .nil => .nil
   | .cons l .nil => .cons (l ++ ")") .nil
-  | .cons l rest => .cons l (Scry.Cs.closeLines rest)
+  | .cons l rest => .cons l (Scry.CsCst.Cs.closeLines rest)
 
 /-- Node `i` at indentation `d`: `field: (kind …)`, a leaf with its text, an anonymous
 token as its quoted spelling (or `(kind "text")` when the view renames it). -/
-partial def Scry.Cs.renderView (s : Scry.CstStore) (c : Scry.Cst) (d : Nat) (i : Nat) : List String :=
-  let pad := Scry.Cs.spaces (Nat.mul 2 d);
+partial def Scry.CsCst.Cs.renderView (s : Scry.CstStore) (c : Scry.Cst) (d : Nat) (i : Nat) : List String :=
+  let pad := Scry.CsCst.Cs.spaces (Nat.mul 2 d);
   let f := c.fieldOf i;
   let pre := match String.isEmpty f with
     | .true => pad
@@ -162,16 +162,16 @@ partial def Scry.Cs.renderView (s : Scry.CstStore) (c : Scry.Cst) (d : Nat) (i :
   let ks := List.filter (fun j => Bool.not (String.eq (c.kindOf j) "comment")) (c.childrenOf i);
   match Scry.CstStore.namedOf s i with
   | .false => match String.eq (c.kindOf i) (Scry.CstStore.kindName s i) with
-    | .true => .cons (pre ++ Scry.Cs.quoteText (c.kindOf i)) .nil
+    | .true => .cons (pre ++ Scry.CsCst.Cs.quoteText (c.kindOf i)) .nil
     -- a token the view renames (`ref` as a `modifier`, `this` as `this_expression`)
-    | .false => .cons (pre ++ "(" ++ c.kindOf i ++ " " ++ Scry.Cs.quoteText (c.nodeText i) ++ ")") .nil
+    | .false => .cons (pre ++ "(" ++ c.kindOf i ++ " " ++ Scry.CsCst.Cs.quoteText (c.nodeText i) ++ ")") .nil
   | .true => match ks with
-    | .nil => .cons (pre ++ "(" ++ c.kindOf i ++ " " ++ Scry.Cs.quoteText (c.nodeText i) ++ ")") .nil
-    | .cons _ _ => Scry.Cs.closeLines (.cons (pre ++ "(" ++ c.kindOf i)
-        (List.concat (List.map (Scry.Cs.renderView s c (Nat.succ d)) ks)))
+    | .nil => .cons (pre ++ "(" ++ c.kindOf i ++ " " ++ Scry.CsCst.Cs.quoteText (c.nodeText i) ++ ")") .nil
+    | .cons _ _ => Scry.CsCst.Cs.closeLines (.cons (pre ++ "(" ++ c.kindOf i)
+        (List.concat (List.map (Scry.CsCst.Cs.renderView s c (Nat.succ d)) ks)))
 
 /-- The view of a spill as an S-expression. -/
-def Scry.Cs.renderSpill (path : String) (text : String) (spill : String) : String :=
+def Scry.CsCst.Cs.renderSpill (path : String) (text : String) (spill : String) : String :=
   match Scry.CstStore.ofText spill with
   | .error e => path ++ ": error: bad spill: " ++ e
-  | .ok s => String.intercalate "\n" (Scry.Cs.renderView s (Scry.Cs.ofStore text s) 0 0)
+  | .ok s => String.intercalate "\n" (Scry.CsCst.Cs.renderView s (Scry.CsCst.Cs.ofStore text s) 0 0)

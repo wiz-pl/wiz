@@ -9,7 +9,7 @@ composition is by declaring an instance (as `Append` does for `++`, 13l).
 
 ```
 import Compose
-#eval (Nat.succ ∘ Nat.succ) 0          -- 2
+#term (Nat.succ ∘ Nat.succ) 0          -- 2
 def twice : Nat → Nat := Nat.succ ∘ Nat.succ
 ```
 
@@ -29,13 +29,14 @@ category, a lens) declares its own instance; a later instance wins over this one
 (stage 7b). -/
 instance {α β γ : Type} : Compose α β γ := Compose.mk (fun g f x => g (f x))
 
-/-- The identity function. `id` is the identity morphism for `Compose` at functions. -/
-def id.{u} {A : Sort u} (a : A) : A := a
+/-- The identity function. `Compose.id` is the identity morphism for `Compose` at
+functions. -/
+def Compose.id.{u} {A : Sort u} (a : A) : A := a
 
 /-- Composition is associative: `(f ∘ g) ∘ h = f ∘ (g ∘ h)`, definitionally. -/
 def Compose.assoc {α β γ δ : Type} (f : γ → δ) (g : β → γ) (h : α → β) :
     (f ∘ g) ∘ h = f ∘ (g ∘ h) := rfl
 /-- `id` is a left identity: `id ∘ f = f`, definitionally. -/
-def Compose.id_left {α β : Type} (f : α → β) : id ∘ f = f := rfl
+def Compose.id_left {α β : Type} (f : α → β) : Compose.id ∘ f = f := rfl
 /-- `id` is a right identity: `f ∘ id = f`, definitionally. -/
-def Compose.id_right {α β : Type} (f : α → β) : f ∘ id = f := rfl
+def Compose.id_right {α β : Type} (f : α → β) : f ∘ Compose.id = f := rfl

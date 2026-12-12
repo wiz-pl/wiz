@@ -1,3 +1,11 @@
+-- (this file is a module: its dependencies, named as such)
+import selfhost.BackendC
+import selfhost.BackendJs
+import selfhost.Modules
+import selfhost.FmtSource
+import selfhost.Tables
+import selfhost.BuildInfo
+import Sys
 namespace __root__
 -- The self-hosted toolchain's driver (stage 21, gaps D2-D7 of
 -- `wiz-notes/selfhost-parity.md`). It replaces the generated `def main` strings of
@@ -40,10 +48,11 @@ namespace __root__
 --
 -- Modules: the frontend's loader (A14, `moduleCheck`) does the work. `import M` is
 -- `M.wiz` under each `-I` root in order, then the working directory (dotted names are
--- directories); the root module is `Main`, its path the FILE named. `Prelude` is the
--- embedded prelude and `IO`/`Std`/`Sys` are canonicalised to it. The driver reads the
--- files (`moduleRootSourcesAs`) and names the root; dependencies are elaborated once,
--- before their importers, into the same globals and tables.
+-- directories); the root module is `Main`, its path the FILE named. `Prelude` is
+-- `lib/Prelude.wiz`, loaded like any other module, and so are `IO`, `Text`, `Std` and `Sys`
+-- (the seed table). Module names are read as written. The driver reads the files
+-- (`moduleRootSourcesAs`) and names the root; dependencies are elaborated once, before their
+-- importers, into the same globals and tables.
 --
 -- Diagnostics: the frontend reports one line per command, prefixed with the offset of
 -- its command (`@N text`, `atLine` in `Frontend.wiz`), and the loader names the module
@@ -97,7 +106,7 @@ namespace __root__
 -- `verify` is `--cache-verify off|warn|strict`, the Lean-hosted `wiz`'s flag (D5);
 -- `cacheRo` are the read-only layers, in the order given (`--cache-ro`), and `prune` is
 -- `--cache-prune DAYS` (run before the command, never on a layer).
--- `target` is `--target c|llvm`: C is the whole backend, LLVM is C5's first slice (a
+-- `target` is `--target c|llvm|js`: C is the whole backend, LLVM is C5's first slice (a
 -- closed `main : Nat` lowered to the host's IR, `Backend.wiz` `genLLVM`); `llc` runs it.
 structure Opts where
   roots : List String
@@ -121,11 +130,17 @@ structure Opts where
   -- (C15) the host's `--trust-smt`: accepted, and it selects the `smt` refusal (the
   -- frontend has no solver; see `smtUnsupported`); it is in the cache key when set
   trustSmt : Bool
+  -- `--plain`: `check` prints the frontend's output lines as they are (`modPrint`, the
+  -- retired checker's format) instead of the diagnostics `emitDiags` renders. The two
+  -- binaries are one; this is the flag that keeps the checker's byte-for-byte output
+  plain : Bool
 -- (the cache directory is `$HOME/.cache/wiz` unless `--cache` says otherwise; the
 -- `.cache/wiz` here is the fallback for a process without `HOME`, as the host's is)
 def optsDefault : Opts :=
+  -- (the runtime is reference-counted and its numbers are GMP-backed, as the host's:
+  -- `run` links `-lgmp` by default; `--ldflags` adds to it)
   Opts.mk .nil (.some ".cache/wiz") .nil .none .none .false .false "cc" "llc" "selfhost" .nil
-    .nil .nil "warn" .none .false .false
+    (.cons "-lgmp" .nil) .nil "warn" .none .false .false .false
 -- ------------------------------------------------------------------------------------
 -- The file system (whole-file read and write, directories; `access` is `Backend.wiz`'s
 -- `cAccessFails`)
@@ -138,9 +153,9 @@ extern "wiz_sys_getenv" cGetenv : String → IO String
 extern "mkdir" (header := "sys/stat.h") cMkdir : String → Nat → IO Nat
 extern "rename" (header := "stdio.h") cRename : String → String → IO Nat
 -- `system(3)` runs the string through `/bin/sh`, so every component is quoted before it
--- is put in one (`shellQuote` below). Its `int` result is read as `UInt64`: `-1`
--- (`system` could not start the shell) is 2^64-1 here, which `UInt64.toNat` would refuse
--- (a `Nat` is 63 bits in the selfhost runtime), and `exitCodeOf` decodes it.
+-- is put in one (`shellQuote` below). Its `int` result is read as the full `UInt64`
+-- pattern: `-1` (`system` could not start the shell) is 2^64-1, and `exitCodeOf`
+-- decodes the low byte — reading the C bits before any `Nat` conversion.
 extern "system" (header := "stdlib.h") cSystem : String → IO UInt64
 -- `--cache-prune` (D5): the host runtime's interfaces (`lib/Sys.wiz`, `Wiz/Cache.lean`);
 -- the selfhost runtime has the same three leaves (a list of `kind, size, mtime, ns,
@@ -149,6 +164,18 @@ extern "wiz_sys_list_dir" cListDir : String → IO (List String)
 extern "wiz_sys_stat" cStat : String → Bool → IO (List Nat)
 extern "wiz_sys_unlink" cUnlink : String → IO Nat
 extern "wiz_sys_clock_ns" cClockNs : Nat → IO Nat
+
+-- (perf) `WIZ_TIME=1`: phase timings on stderr as `wiz-time <phase> <ms>`, so a slow
+-- compile is attributed without a bespoke probe. Off unless the variable is non-empty.
+-- The clock and the environment are the same externs the cache uses (`cClockNs`,
+-- `cGetenv`), so this adds no runtime surface.
+def timeOn : IO Bool := IO.bind (cGetenv "WIZ_TIME") (fun v => IO.pure (Bool.not (strEq v "")))
+def nowMs : IO Nat := IO.bind (cClockNs 1) (fun ns => IO.pure (Nat.div ns 1000000))
+def phase (on : Bool) (name : String) (t0 : Nat) : IO Unit := match on with
+  | .false => IO.pure ()
+  | .true => IO.bind nowMs (fun t1 =>
+    IO.ePrintln (String.append "wiz-time " (String.append name
+      (String.append " " (Nat.toString (Nat.sub t1 t0))))))
 
 -- the default cache directory: `$HOME/.cache/wiz` (the Lean-hosted toolchain's), or
 -- `./.cache/wiz` in the working directory when there is no `HOME` (the host reads
@@ -181,15 +208,6 @@ def charsOf (s : String) : List Char := match s with
   | .mk cs => cs
 def ch (n : Nat) : Char := Char.mk n
 def strEqC (c : Char) (n : Nat) : Bool := Nat.beq (Char.code c) n
-
--- (the compiler source has no `List.map`: the Prelude's is in `preludeText`, for the
--- programs it compiles)
-def mapS (f : String → String) : List String → List String
-  | .nil => .nil
-  | .cons s rest => .cons (f s) (mapS f rest)
-def mapChars (f : List Char → String) : List (List Char) → List String
-  | .nil => .nil
-  | .cons cs rest => .cons (f cs) (mapChars f rest)
 
 def takeN : List Char → Nat → List Char
   | .nil, _ => .nil
@@ -254,13 +272,33 @@ def joinSpaces : List String → String
     | .nil => s
     | .cons _ _ => String.append s (String.append " " (joinSpaces rest))
 
-def docText : Doc → String
-  | .t s => s
-  | .c a b => String.append (docText a) (docText b)
+-- (perf) The rope's leaves in **reverse** order, and the join over them appending each
+-- leaf to the accumulated **right** side: `append` copies its left operand and shares the
+-- right one, so this is linear however the rope is shaped. The old flattening appended
+-- left-to-right and copied the accumulated left side at every level, which is quadratic
+-- in a deep expression's code — a constructor chain's code is left-nested (`bindTo`'s
+-- `code ⧺ …`), and the frontend's own C is one such chain: `build` of an 800-deep list
+-- literal took 2 → 43 s of backend. (Reverse order also keeps the join a tail call: a
+-- program's C has millions of leaves, far more than the stack.)
+partial def docLeaves : Doc → List String → List String
+  | .t s, acc => .cons s acc
+  | .c a b, acc => docLeaves b (docLeaves a acc)
+partial def docJoin : List String → String → String
+  | .nil, acc => acc
+  | .cons s rest, acc => docJoin rest (String.append s acc)
+def docText (d : Doc) : String := docJoin (docLeaves d .nil) ""
 
-def docsText : List Doc → String
-  | .nil => ""
-  | .cons d rest => String.append (docText d) (String.append "\n" (docsText rest))
+-- (perf) The program's text. `String.append` copies its **left** side, so the
+-- right-nested `d ++ "\n" ++ rest` below is linear (a left fold over the same pieces
+-- would copy the growing accumulator). A `Str` fold is in place only when the value is
+-- unique **and** the buffer can grow: the host runtime (`runtime/`) does that, but the
+-- selfhost RC runtime (`selfhost/rt.c`) has no capacity word and copies both operands,
+-- so a `Str` fold is quadratic for programs it emits. The compiler's own binary runs
+-- the host runtime, but this helper must be linear in both.
+partial def docsLeaves : List Doc → List String → List String
+  | .nil, acc => acc
+  | .cons d rest, acc => docsLeaves rest (docLeaves d (.cons "\n" acc))
+def docsText (ds : List Doc) : String := docJoin (docsLeaves ds .nil) ""
 
 -- the frontend's output as C comments, before the program (as the one-shot mode prints
 -- it, so `-o` is the one-shot output)
@@ -269,7 +307,7 @@ def commentLine (l : String) : String := String.append "/* " (String.append l " 
 def commentsOf (lines : List String) : String :=
   match lines with
   | .nil => ""
-  | .cons _ _ => String.append (linesPayload (mapS commentLine lines)) "\n"
+  | .cons _ _ => String.append (linesPayload (mapL commentLine lines)) "\n"
 
 -- ------------------------------------------------------------------------------------
 -- Modules and the prepared source
@@ -576,13 +614,14 @@ def infoPrefix (tab : List ModSrc) (m : String) (off : Nat) : String :=
       | .nil => ""
       | a => String.append (String.mk a) " : "
 
--- (`#check c`, `#reduce c` and `#eval c` print their result without `--types`, as the
--- Lean-hosted `wiz check` does; a declaration's own type line does not)
+-- (`#check c`, `#reduce c`, `#eval c` and `#term c` print their result without `--types`,
+-- as the Lean-hosted `wiz check` does; a declaration's own type line does not)
 def printsInfo (tab : List ModSrc) (m : String) (off : Nat) : Bool :=
   match modTextOf tab m with
   | .none => .false
   | .some t => match cmdAt t off with
-    | s => Bool.or (strStarts "#check" s) (Bool.or (strStarts "#reduce" s) (strStarts "#eval" s))
+    | s => Bool.or (strStarts "#check" s) (Bool.or (strStarts "#reduce" s) (Bool.or (strStarts "#eval" s)
+        (strStarts "#term" s)))
 
 def sevOfTagged (tab : List ModSrc) (m : String) (off : Nat) (rest : String) : Sev :=
   match sevOf rest with
@@ -1160,14 +1199,15 @@ inductive Arg where
 
 inductive Kind where
   | check
+  | fmt
   | build
   | run
   | eval
 
 def isBackendFlag (a : String) : Bool :=
-  Bool.or (strEq a "--rc") (Bool.or (strEq a "--rc-owned") (Bool.or (strEq a "--gc")
-    (Bool.or (strEq a "--unbox-structs") (Bool.or (strEq a "--lib")
-      (Bool.or (strEq a "--no-main") (strEq a "--header"))))))
+  Bool.or (strEq a "--rc") (Bool.or (strEq a "--rc-owned") (Bool.or (strEq a "--rc-ir")
+    (Bool.or (strEq a "--gc") (Bool.or (strEq a "--unbox-structs") (Bool.or (strEq a "--lib")
+      (Bool.or (strEq a "--no-main") (Bool.or (strEq a "--header") (strEq a "--target"))))))))
 
 -- a word in a list
 def listHas (s : String) : List String → Bool
@@ -1180,15 +1220,52 @@ def listHas (s : String) : List String → Bool
 -- self-hosted backend emits C and, for C5's first slice, LLVM (a closed `main : Nat`,
 -- `genLLVM`), so wasm and js are C5 gaps and bpf/ebpf are refused as probes (a known
 -- name is not a capability)
-def targetModes : List String := .cons "c" (.cons "llvm" (.cons "wasm" (.cons "bpf" (.cons "js" (.cons "ebpf" .nil)))))
-
-def targetOk (t : String) : Bool := Bool.or (strEq t "c") (strEq t "llvm")
-def targetKnown (t : String) : Bool := listHas t targetModes
+-- one table: the class is this toolchain's capability declaration for the name, and the
+-- three predicates are derived from it (they used to repeat the names in three lists,
+-- which had to agree: `c`/`llvm`/`js` are emitted, `bpf`/`ebpf` are refused probes, and
+-- `wasm` is a C5 gap)
+inductive TargetClass where
+  | ok
+  | probe
+  | gap
+def targets : List (String × TargetClass) :=
+  .cons ("c", .ok) (.cons ("llvm", .ok) (.cons ("js", .ok) (.cons ("bpf", .probe)
+  (.cons ("ebpf", .probe) (.cons ("wasm", .gap) .nil)))))
+-- (the table is a *parameter*: recursion on a global `targets` is not structural, which
+-- Wiz's checker refuses — `targetClassGo t targets` is the same search structurally)
+def targetClassGo (t : String) : List (String × TargetClass) → Option TargetClass
+  | .nil => .none
+  | .cons (n, c) rest => match strEq t n with
+    | .true => .some c
+    | .false => targetClassGo t rest
+def targetClass (t : String) : Option TargetClass := targetClassGo t targets
+-- the names this toolchain emits, for the usage text (derived from the table: the usage
+-- said `c|llvm` by hand after the JS target landed, so it is not a second list)
+def targetOkGo : List (String × TargetClass) → List String
+  | .nil => .nil
+  | .cons (n, c) rest => match c with
+    | .ok => .cons n (targetOkGo rest)
+    | _ => targetOkGo rest
+def targetOkNames : List String := targetOkGo targets
+-- `a|b|c` (the selfhost prelude has `String.append`, not `String.intercalate`)
+def targetOkTextGo : List String → String
+  | .nil => ""
+  | .cons x .nil => x
+  | .cons x rest => String.append x (String.append "|" (targetOkTextGo rest))
+def targetOkText : String := targetOkTextGo targetOkNames
+def targetOk (t : String) : Bool := match targetClass t with
+  | .some .ok => .true
+  | _ => .false
+def targetKnown (t : String) : Bool := match targetClass t with
+  | .some _ => .true
+  | .none => .false
 
 -- `backend ebpf` (the tree spelling is `bpf`) reads `bpf-core/1`; the selfhost serialises
 -- no program and emits `c-text/1` only. This is a refusal, not a C fallback
 -- (`wiz-notes/ebpf-dynamic.md` §5; `wiz-notes/targets-ext.md` §4).
-def targetIsProbe (t : String) : Bool := Bool.or (strEq t "bpf") (strEq t "ebpf")
+def targetIsProbe (t : String) : Bool := match targetClass t with
+  | .some .probe => .true
+  | _ => .false
 
 def probeRefusal : String := "unsupported-target: the backend 'ebpf' reads bpf-core/1. This toolchain emits c-text/1 and does not serialise its program (docs/selfhost-compiler.md:114). Build the probe with the host wiz."
 
@@ -1255,7 +1332,9 @@ partial def parseOptsGo : List String → Opts → Option String → List String
                   | .true => parseOptsGo rest { o with cache := .none, cacheRo := .nil } file extra
                   | .false => match strEq a "-v" with
                     | .true => parseOptsGo rest { o with verbose := .true } file extra
-                    | .false => match strEq a "--verbose" with
+                    | .false => match strEq a "--plain" with
+                      | .true => parseOptsGo rest { o with plain := .true } file extra
+                      | .false => match strEq a "--verbose" with
                       | .true => parseOptsGo rest { o with verbose := .true } file extra
                       | .false => match strEq a "--types" with
                         | .true => parseOptsGo rest { o with types := .true } file extra
@@ -1327,7 +1406,12 @@ partial def parseOptsGo : List String → Opts → Option String → List String
                                                       -- unknown flag, and so does this)
                                                       | .none => match strEq a "--trust-native" with
                                                         | .true => parseOptsGo rest { o with trustNative := .true } file extra
-                                                        | .false => .err (String.append "unknown flag: " a)
+                                                        | .false => match strEq a "--key" with
+                                                          -- (A14) the module graph's cache key, as the host's
+                                                          -- `wiz check --key`: `moduleMain` reads it from `IO.args`;
+                                                          -- the parser only has to accept it
+                                                          | .true => parseOptsGo rest o file extra
+                                                          | .false => .err (String.append "unknown flag: " a)
                                                     | .false => match file with
                                                       | .none => parseOptsGo rest o (.some a) extra
                                                       | .some _ => parseOptsGo rest o file (.cons a extra)
@@ -1338,6 +1422,9 @@ def usageText : String :=
   "\n" +++
   "  wiz-selfhost check FILE         elaborate and type check FILE (diagnostics on\n" +++
   "                                  standard error; exit 1 if it has errors)\n" +++
+  "  wiz-selfhost fmt FILE           format FILE with the Wiz formatter (the same\n" +++
+  "                                  algorithm as `wiz fmt`, above Elab.HostM;\n" +++
+  "                                  --check, --width N and --explain as there)\n" +++
   "  wiz-selfhost build FILE -o OUT  write the generated C (or LLVM IR) to OUT\n" +++
   "                                  (--lib: OUT.c, OUT.h and the object OUT)\n" +++
   "  wiz-selfhost run FILE [ARG]...  compile `main` and run it (also `eval`)\n" +++
@@ -1355,10 +1442,11 @@ def usageText : String :=
   "  lists), --cache-prune DAYS (remove the write cache's keyed entries older than\n" +++
   "  DAYS days before the command; a layer is never pruned),\n" +++
   "  --cache-verify off|warn|strict (check an entry against its output manifest;\n" +++
-  "  strict: only manifested entries), --target c|llvm (LLVM is a first slice, C5:\n" +++
+  "  strict: only manifested entries), --target " +++ targetOkText +++ " (LLVM is a first slice, C5:\n" +++
   "  a closed `main : Nat` lowered to the host's IR; `--llvm` is its alias;\n" +++
   "  --wasm/--split are the host's and are refused),\n" +++
   "  -v (cache hits and misses), --types (each declaration's type),\n" +++
+  "  --key (A14) print the module graph's cache key instead of the output lines,\n" +++
   "  --trust-native (27a: `def X : a = b := native_refl` is decided by running a and\n" +++
   "  b, not by the kernel; `#print axioms` lists the axiom it adds. There is no\n" +++
   "  --native-fuel: the self-hosted evaluator has no step counter),\n" +++
@@ -1366,7 +1454,8 @@ def usageText : String :=
   "  selfhost runtime, default selfhost), --cflags FLAGS, --ldflags FLAGS (word\n" +++
   "  lists, as the host reads them), --trust-smt (the `smt` tactic is refused: no\n" +++
   "  solver here, C15);\n" +++
-  "  backend: --rc, --rc-owned, --gc, --unbox-structs, --lib, --no-main, --header\n" +++
+  "  backend: --rc, --rc-owned, --rc-ir, --unbox-structs, --lib, --no-main, --header\n" +++
+  "           (--gc is withdrawn: the runtime is reference-counted)\n" +++
   "\n" +++
   "without a command: input.wiz in the working directory to standard output\n"
 
@@ -1494,7 +1583,7 @@ def readModuleEntriesGo (o : Opts) (keys : StrMap String) :
             | .false => dir
           | .false => dir;
         readModuleEntriesGo o keys rest (StrMap.insert acc (Str.ofString name)
-          (mapChars (fun cs => String.mk cs) (splitLines payload))) st' ro' dir')
+          (mapL (fun cs => String.mk cs) (splitLines payload))) st' ro' dir')
 
 def readModuleEntries (o : Opts) (p : CachePlan) : IO (Option ModuleCache) := match p with
   | .mk order keys _ _ => readModuleEntriesGo o keys order StrMap.empty 0 .false ""
@@ -1524,7 +1613,7 @@ def checkGraphRaw (o : Opts) (g : Graph) (tab : List ModSrc) (p : CachePlan) : I
   match cached with
   | .some (.mk st payload from ro) => do
     cacheHitMsg o key from ro;
-    let ds := diagsOf tab (mapChars (fun cs => String.mk cs) (splitLines payload));
+    let ds := diagsOf tab (mapL (fun cs => String.mk cs) (splitLines payload));
     emitDiags o ds;
     match Nat.beq st 0 with
     | .true => IO.pure ()
@@ -1542,17 +1631,24 @@ def checkGraphRaw (o : Opts) (g : Graph) (tab : List ModSrc) (p : CachePlan) : I
     | .false => Process.exit 1
 
 def checkGraph (o : Opts) (g : Graph) : IO Unit := match g with
-  | .mk tab _ => match cacheOn o with
+  -- `--plain` bypasses the cache: its payload is the *diagnostics* text, so a plain run
+  -- must not read it (nor write one under the same key)
+  | .mk tab _ => match Bool.and (cacheOn o) (Bool.not o.plain) with
     -- no cache: do not even build the keys (they hash every module's text)
     | .false => do
       cacheMissMsg o .false "";
       let p := runGraph o.trustNative o.trustSmt g;
-      let ds := diagsOf p.tab (linesOf p.run);
-      let st := statusOf ds;
-      emitDiags o ds;
-      match Nat.beq st 0 with
-      | .true => IO.pure ()
-      | .false => Process.exit 1
+      -- `--plain`: the retired checker's format (its `modPrint`), and, like it, exit 0
+      -- when the frontend reported errors — the caller reads the lines
+      match o.plain with
+      | .true => modPrint (List.reverseOf (Run.out p.run) .nil)
+      | .false => do
+        let ds := diagsOf p.tab (linesOf p.run);
+        let st := statusOf ds;
+        emitDiags o ds;
+        match Nat.beq st 0 with
+        | .true => IO.pure ()
+        | .false => Process.exit 1
     | .true => do
       plan ← planOf o g;
       match CachePlan.simple plan with
@@ -1589,9 +1685,62 @@ def missingFile (file : String) : IO Unit := do
 
 def checkCmd (o : Opts) (file : String) : IO Unit := do
   gopt ← loadGraph o.roots file;
+  args ← IO.args;
   match gopt with
   | .none => missingFile file
-  | .some g => checkGraph o g
+  -- (A14) `--key`: print the graph's cache key instead of checking it, as the host's
+  -- `wiz check --key` (the key hashes every module's name and text)
+  | .some g => match elemStr "--key" args with
+    | .true => IO.println (keyOfGraph o "check" g)
+    | .false => checkGraph o g
+
+-- the refusals of a format run, one `FILE:line N: left as written (…)` per line
+partial def printRefused (file : String) : List String → IO Unit
+  | .nil => IO.pure ()
+  | .cons m rest => do
+    IO.ePrintln (String.append (String.append file ":") m);
+    printRefused file rest
+
+/-- `fmt FILE [--check] [--width N] [--explain]`: format the file above `Elab.HostM`
+with the selfhost's own parser data (`SpT` + `Tables`), the Wiz-side `Elab.run`; no Lean
+host in the loop. The loader runs the file's imports first (`modCheckImportsHT`: the
+graph's own import list, so an import-less file starts from the seed as in the host, and
+the library modules only run when an import reaches them); the file's commands are then
+formatted interleaved with the checker's table steps. The driver is the host's: a
+reprint is kept only when it parses back to the same tree, a refused command is reported
+at its line and the original text is kept, and a parse error stops the file (exit 2).
+`--width` is the host's layout width (default 100); `--check` writes nothing and exits 1
+when the file would change; `--explain` prints the refused command's would-be text. -/
+def fmtFile (o : Opts) (file : String) (check : Bool) (width : Nat) (explain : Bool) :
+    IO Unit := do
+  gopt ← loadGraph o.roots file;
+  match gopt with
+  | .none => missingFile file
+  | .some (.mk tab hs) =>
+    let text := modTextOr tab "Main" "";
+    match modCheckImportsHT cats tokens o.trustNative o.trustSmt hs tab "Main" with
+    | .mk run _ _ _ _ _ =>
+      let input := String.codes text;
+      let r := formatSource width explain (Run.catsOf run) (Run.tokensOf run)
+        input (columns input) 0 (Run.gs run) "" .nil;
+      match r.error with
+      | .some e => do
+        IO.ePrintln (String.append (String.append file ":") e);
+        IO.ePrintln (String.append "wiz fmt: " (String.append file ": not formatted (the file did not parse)"));
+        Process.exit 2
+      | .none => do
+        printRefused file r.refused;
+        match check with
+        | .true => match strEq r.text text with
+          | .true => IO.pure ()
+          | .false => do
+            IO.ePrintln (String.append "wiz fmt: " (String.append file ": not formatted"));
+            Process.exit 1
+        | .false => do
+          IO.print r.text;
+          match r.refused with
+          | .nil => IO.pure ()
+          | .cons _ _ => Process.exit 1
 
 -- ------------------------------------------------------------------------------------
 -- build: the C, to OUT
@@ -1643,10 +1792,71 @@ def withExtension (p ext : String) : String :=
         | .nil => .nil
         | .cons _ _ => List.append (.cons (ch 46) .nil) (charsOf ext))))
 
+-- ------------------------------------------------------------------------------------
+-- (C6) A backend flag or target the chosen backend does not implement is **refused**,
+-- not ignored. The one-shot mode used to consult `--target` alone, so `--rc`,
+-- `--unbox-structs`, `--lib`, `--no-main` and `--header` on a `js` or `llvm` module were
+-- silently dropped (a program compiled in a different mode than the one asked for), and
+-- a target it did not know printed C. `--gc` is not refused: a JavaScript or LLVM
+-- module's runtime collects garbage already, so there it names what happens anyway.
+-- (`build`/`run` select a backend in `cOf`/`runPrepared`, where `--target llvm` already
+-- refuses backend flags; `--target js` is refused there too, by `refuseJsTarget`.)
+def targetFlagReason (flag : String) : Option String := match strEq flag "--rc" with
+  | .true => .some "the target has no reference counting; its runtime collects garbage"
+  | .false => match strEq flag "--rc-owned" with
+    | .true => .some "the target has no reference counting; its runtime collects garbage"
+    | .false => match strEq flag "--rc-ir" with
+      | .true => .some "the target has no reference counting; its runtime collects garbage"
+      | .false => match strEq flag "--unbox-structs" with
+        | .true => .some "the target does not unbox structure fields"
+        | .false => match strEq flag "--lib" with
+          | .true => .some "the target emits a runnable module, not a library"
+          | .false => match strEq flag "--no-main" with
+            | .true => .some "the target emits a runnable module, not a library"
+            | .false => match strEq flag "--header" with
+              | .true => .some "the target has no export header"
+              | .false => .none
+
+-- the first flag of `args` that `t` does not implement, as the error line
+def targetFlagRefusal (t : String) : List String → Option String
+  | .nil => .none
+  | .cons a rest => match targetFlagReason a with
+    | .some why => .some ("error: --target " +++ t +++ ": " +++ a +++ " is not supported (" +++ why +++ ")")
+    | .none => targetFlagRefusal t rest
+
+-- before anything is printed: the target's flags, and the target itself
+def legacyRefuse (args : List String) : IO Unit := match targetOf args with
+  | .none => IO.pure ()
+  | .some t => match targetFlagRefusal t args with
+    | .some m => do IO.ePrintln m; Process.exit 1
+    | .none => match Bool.or (strEq t "c") (Bool.or (strEq t "js") (strEq t "llvm")) with
+      | .true => IO.pure ()
+      | .false => do
+        IO.ePrintln (match targetKnown t with
+          | .true => "error: unsupported target " +++ t +++ ": this toolchain emits C, a JavaScript module (js) and an LLVM module (llvm)"
+          | .false => "error: unknown target " +++ t +++ " (choose c, js or llvm)");
+        Process.exit 1
+
+-- (`--target js` is the one-shot mode's module; `build`/`run` write and compile C)
+def refuseJsTarget (o : Opts) : IO Unit := match strEq (targetName o) "js" with
+  | .true => do
+    IO.ePrintln "error: unsupported target js in `build`/`run`: they write and compile C; the JavaScript module is the one-shot mode's (`wiz --target js`, with input.wiz in the working directory)";
+    Process.exit 1
+  | .false => IO.pure ()
+
+-- (C7) The backend's text: `--rc-ir` is the C printer over the IR (RC only, the
+-- destination), anything else is the ETm printer (`genProgramArgs`: `--rc`, `--rc-owned`,
+-- `--gc`). Its flags are read here because the old entry reads them itself.
+def backendText (args : List String) (text : String) (gs : Globals) : List Doc :=
+  match elemStr "--rc-ir" args with
+  | .true => genProgramIR (elemStr "--header" args)
+      (Bool.or (elemStr "--lib" args) (elemStr "--no-main" args)) (elemStr "--unbox-structs" args) gs
+  | .false => genProgramArgs args text gs
+
 -- the C the backend emits for `p` (the frontend's output as comments, then the program)
 def cText (o : Opts) (p : Prepared) (lines : List String) : String :=
-  String.append (commentsOf (mapS (fun l => stripAt l) lines))
-    (docsText (genProgramArgs o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)))
+  String.append (commentsOf (mapL (fun l => stripAt l) lines))
+    (docsText (backendText o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)))
 
 -- (C5) The LLVM text for `p`: the first slice (`genLLVM`), or the error that says why
 -- this program is outside it. The `link_c` files are C, so the slice refuses them too.
@@ -1822,18 +2032,30 @@ def emptyPlan : CachePlan := CachePlan.mk .nil StrMap.empty "" .false
 
 def buildMiss (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) (out : String)
     (p : Prepared) : IO Unit := do
+  on ← timeOn;
+  t0 ← nowMs;
   c ← cOf o p;
+  phase on "backend" t0;
   match c with
   | .none => Process.exit 1
   | .some ctext => do
+    t1 ← nowMs;
     if useCache then writeModuleEntries o plan p.flat else IO.pure ();
     cacheWriteIf o useCache cKey cExt 0 ctext;
-    writeOut out ctext
+    writeOut out ctext;
+    phase on "write" t1
 
 def buildWith (o : Opts) (out : String) (g : Graph) : IO Unit := match cacheOn o with
   | .false => do
     cacheMissMsg o .false "";
-    buildMiss o .false emptyPlan "" out (runGraph o.trustNative o.trustSmt g)
+    on ← timeOn;
+    t0 ← nowMs;
+    -- `runGraph` is a value (`Bool → Bool → Graph → Prepared`), not an `IO` action: bind it
+    -- with `let`, or the elaborator unifies an action type with `Prepared` (the generated
+    -- compiler failed to build, which is how this was found)
+    let p := runGraph o.trustNative o.trustSmt g;
+    phase on "elaborate" t0;
+    buildMiss o .false emptyPlan "" out p
   | .true => do
     let key := keyOfGraph o "c" g;
     cached ← cacheRead o key cExt;
@@ -1881,10 +2103,15 @@ def buildLibWith (o : Opts) (out : String) (g : Graph) : IO Unit := match cacheO
       plan ← planOf o g;
       buildLibMiss o .true plan key out (runGraph o.trustNative o.trustSmt g)
 
-def buildCmd (o : Opts) (file : String) : IO Unit :=
+def buildCmd (o : Opts) (file : String) : IO Unit := do
+  refuseJsTarget o;
   match o.out with
   | .none => usageError "build needs -o OUT"
-  | .some out => match Bool.and (targetIsLLVM o) (libMode o) with
+  | .some out => do
+    -- (the host's `compileC` makes `OUT.split` before the write, so a missing `-o`
+    -- directory is created for a program; do the same so both toolchains agree)
+    ensureDir (modDirOf out);
+    match Bool.and (targetIsLLVM o) (libMode o) with
     | .true => do
       IO.ePrintln "error: the LLVM backend's first slice has no --lib (C5): it emits one textual module";
       Process.exit 1
@@ -2019,12 +2246,13 @@ def runPrepared (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) 
         match missing with
         | .cons _ _ => do ePrintAll missing; Process.exit 1
         | .nil => do
-          let ctext := String.append (commentsOf (mapS (fun l => stripAt l) lines))
-            (docsText (genProgramArgs o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)));
+          let ctext := String.append (commentsOf (mapL (fun l => stripAt l) lines))
+            (docsText (backendText o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)));
           cacheWriteIf o useCache cKey cExt 0 ctext;
           runText o cKey ctext extra
 
 def runCmd (o : Opts) (file : String) (extra : List String) : IO Unit := do
+  refuseJsTarget o;
   gopt ← loadGraph o.roots file;
   match gopt with
   | .none => missingFile file
@@ -2043,7 +2271,7 @@ def runCmd (o : Opts) (file : String) (extra : List String) : IO Unit := do
 
 -- ------------------------------------------------------------------------------------
 -- the one-shot mode: input.wiz → standard output (the fixpoint and the tests), the
--- module loader with `-I` roots and the embedded Prelude
+-- module loader with `-I` roots and `lib/Prelude.wiz`
 
 def commentLines : List String → List String
   | .nil => .nil
@@ -2056,11 +2284,25 @@ def errLines : List String → List String
     | .false => errLines rest
 
 def legacyFinish (args : List String) (text : String) (lines : List String) (gs : Globals) : IO Unit := do
+  legacyRefuse args;
   missing ← missingLinks (List.reverseOf (Globals.ffi gs) .nil);
   match List.append (errLines lines) missing with
   | .nil => do
-    printAll (commentLines (mapS (fun l => stripAt l) lines));
-    printDocs (genProgramArgs args text gs)
+    printAll (commentLines (mapL (fun l => stripAt l) lines));
+    -- (`--target <val>` picks the backend: `js` and `llvm` print a module, the default prints the
+    -- C. A program outside a backend's subset reports that backend's reason — never a silent
+    -- fallback to C, which would look like success for the wrong target.)
+    match targetOf args with
+    | .some t => match strEq t "js" with
+      | .true => match jsTargetText gs with
+        | .ok js => IO.print js
+        | .err m => IO.print ("error: --target js: " +++ m)
+      | .false => match strEq t "llvm" with
+        | .true => match llvmTargetText gs with
+          | .ok ll => IO.print ll
+          | .err m => IO.print ("error: --target llvm: " +++ m)
+        | .false => printDocs (backendText args text gs)
+    | .none => printDocs (backendText args text gs)
   | .cons e es => do
     ePrintAll (.cons e es);
     Process.exit 1
@@ -2112,9 +2354,9 @@ def legacyCmd (args : List String) : IO Unit := do
 -- hints, semantic tokens, document and workspace symbols, folding, code actions,
 -- formatting (`fmt`), the documentation generator (`doc`), and `repl`.
 
--- one byte of the client's stream. `getchar` is C's `int`; the return is read as
--- `UInt64`, so the end of the file (a negative `int`, hence above any byte) is seen
--- before `UInt64.toNat`, which would refuse 2^64-1 (a `Nat` is 63 bits here)
+-- one byte of the client's stream. `getchar` is C's `int`; the return is read as the
+-- full `UInt64` pattern, so end of file (`EOF`, a negative `int`, hence above any byte)
+-- is seen before any `Nat` conversion
 extern "getchar" (header := "stdio.h") cGetchar : IO UInt64
 
 -- (`lspSomeNat`/…: inside a bound lambda the frontend has no expected type for a bare
@@ -3083,7 +3325,7 @@ def lspHasChanges (o : Option J) : Bool := match o with
 -- ## The session
 
 -- elaborate the document and publish its diagnostics (`check`'s, on the buffer)
-def lspCheck (st : LspState) (doc : LspDoc) : IO LspState := do
+def lspCheck (sysArgs : List String) (st : LspState) (doc : LspDoc) : IO LspState := do
   hs ← moduleHeaderTexts doc.text;
   let roots := List.cons (lspDir doc.path) st.roots;
   tab ← moduleRootSourcesAs cats tokens roots "Main" doc.path doc.text;
@@ -3104,7 +3346,7 @@ def lspCheck (st : LspState) (doc : LspDoc) : IO LspState := do
     | .false => IO.pure ();
   IO.pure (LspState.mk (lspPut st.docs doc) st.roots st.elaborated session st.closed)
 
-def lspDidOpen (st : LspState) (msg : J) : IO LspState := do
+def lspDidOpen (sysArgs : List String) (st : LspState) (msg : J) : IO LspState := do
   let td := jAt msg (.cons "params" (.cons "textDocument" .nil));
   let uri := jStrOf (jGet td "uri");
   let text := jStrOf (jGet td "text");
@@ -3113,9 +3355,9 @@ def lspDidOpen (st : LspState) (msg : J) : IO LspState := do
   | .true => IO.pure st
   | .false => do
     let doc := LspDoc.mk uri (lspUriPath uri) text version (.nil : List LspEntry);
-    lspCheck (LspState.mk (lspPut st.docs doc) st.roots st.elaborated st.session st.closed) doc
+    lspCheck sysArgs (LspState.mk (lspPut st.docs doc) st.roots st.elaborated st.session st.closed) doc
 
-def lspDidChange (st : LspState) (msg : J) : IO LspState := do
+def lspDidChange (sysArgs : List String) (st : LspState) (msg : J) : IO LspState := do
   let td := jAt msg (.cons "params" (.cons "textDocument" .nil));
   let uri := jStrOf (jGet td "uri");
   let version := jNatOf (jGet td "version");
@@ -3125,7 +3367,7 @@ def lspDidChange (st : LspState) (msg : J) : IO LspState := do
   | .false => IO.pure st
   | .true => do
     let doc := LspDoc.mk uri (lspUriPath uri) (lspChangesText changes) version (.nil : List LspEntry);
-    lspCheck (LspState.mk (lspPut st.docs doc) st.roots st.elaborated st.session st.closed) doc
+    lspCheck sysArgs (LspState.mk (lspPut st.docs doc) st.roots st.elaborated st.session st.closed) doc
 
 def lspIsDocMethod (method : String) : Bool :=
   Bool.or (strEq method "textDocument/hover")
@@ -3193,11 +3435,11 @@ def lspRequest (st : LspState) (id : J) (method : String) (msg : J) : IO LspStat
             lspSend (lspError id "-32601" (String.append "the self-hosted server has no " method));
             IO.pure st
 
-def lspNotify (st : LspState) (method : String) (msg : J) : IO LspState :=
+def lspNotify (sysArgs : List String) (st : LspState) (method : String) (msg : J) : IO LspState :=
   match strEq method "textDocument/didOpen" with
-  | .true => lspDidOpen st msg
+  | .true => lspDidOpen sysArgs st msg
   | .false => match strEq method "textDocument/didChange" with
-    | .true => lspDidChange st msg
+    | .true => lspDidChange sysArgs st msg
     | .false => match strEq method "textDocument/didClose" with
       | .true => do
         let uri := jStrOf (jAt msg (.cons "params" (.cons "textDocument" (.cons "uri" .nil))));
@@ -3206,36 +3448,38 @@ def lspNotify (st : LspState) (method : String) (msg : J) : IO LspState :=
         | .true => IO.pure (LspState.mk st.docs st.roots st.elaborated st.session .true)
         | .false => IO.pure st
 
-def lspHandle (st : LspState) (msg : J) : IO LspState :=
+def lspHandle (sysArgs : List String) (st : LspState) (msg : J) : IO LspState :=
   let method := jStrOf (jGet (.some msg) "method");
   match jGet (.some msg) "id" with
   | .some id => lspRequest st id method msg
-  | .none => lspNotify st method msg
+  | .none => lspNotify sysArgs st method msg
+
 
 def lspStart : LspState :=
   LspState.mk (.nil : List LspDoc) (.nil : List String) .false 0 .false
 
-partial def lspLoop (st : LspState) : IO Unit := do
+partial def lspLoop (sysArgs : List String) (st : LspState) : IO Unit := do
   mopt ← lspMessage;
   match mopt with
   | .none => IO.pure ()
   | .some body => match jValue (charsOf body) with
     | .none => do
       lspSend (lspError .jnull "-32700" "parse error");
-      lspLoop st
+      lspLoop sysArgs st
     | .some (.mk msg _) => do
-      st' ← lspHandle st msg;
+      st' ← lspHandle sysArgs st msg;
       match st'.closed with
       | .true => IO.pure ()
-      | .false => lspLoop st'
+      | .false => lspLoop sysArgs st'
 
-def lspCmd : IO Unit := lspLoop lspStart
+def lspCmd (args : List String) : IO Unit := lspLoop args lspStart
 
 -- ------------------------------------------------------------------------------------
 -- dispatch
 
 def kindName : Kind → String
   | .check => "check"
+  | .fmt => "fmt"
   | .build => "build"
   | .run => "run"
   | .eval => "eval"
@@ -3243,55 +3487,110 @@ def kindName : Kind → String
 -- a command and its arguments as the user wrote them, for `unknown command: …`
 def argv (words : List String) : String := joinSpaces words
 
-def parseThen (k : Kind) (args : List String) : IO Unit := do
+
+-- `fmt`'s own flags, extracted before `parseOpts`: `--check`, `--explain` and
+-- `--width N` may come before or after FILE (the host's `fmtArgs` does the same); the
+-- other commands do not know them, so `parseOpts` still refuses them there.
+inductive FmtArg where
+  | ok (rest : List String) (check : Bool) (width : Nat) (explain : Bool)
+  | err (msg : String)
+
+partial def fmtArgsGo (args : List String) (acc : List String) (check : Bool) (width : Nat)
+    (explain : Bool) : FmtArg :=
+  match args with
+  | .nil => .ok (List.reverseOf acc .nil) check width explain
+  | .cons a rest => match strEq a "--check" with
+    | .true => fmtArgsGo rest acc .true width explain
+    | .false => match strEq a "--explain" with
+      | .true => fmtArgsGo rest acc check width .true
+      | .false => match strEq a "--width" with
+        | .true => match rest with
+          | .nil => .err "wiz fmt: unknown option --width"
+          | .cons n r2 => match readNatFull n with
+            | .none => .err (String.append "wiz fmt: --width needs a number, not " n)
+            | .some k => fmtArgsGo r2 acc check k explain
+        | .false => fmtArgsGo rest (.cons a acc) check width explain
+
+/-- `fmt FILE [--check] [--width N] [--explain]`: the host's fmt command, with its own
+flags (they are not `Opts`: the other commands refuse them). -/
+def fmtCmd (args : List String) : IO Unit := do
   cache ← defaultCache;
-  match parseOpts args { optsDefault with cache := .some cache } with
-  | .version => IO.println versionText
-  | .help => IO.println usageText
-  -- (the host's `takeTarget`/`--cache-verify` mode errors print the message alone, exit 1)
-  | .fail msg => do IO.ePrintln msg; Process.exit 1
-  -- (the Lean-hosted `wiz` answers a command without its FILE or with extra arguments
-  -- with `unknown command: …`; its flags are positional, and it has no `-o` for check)
-  | .err msg => match strEq msg "no FILE" with
-    | .true => usageError (String.append "unknown command: " (kindName k))
-    | .false => usageError msg
-  | .ok o file extra => do
-    -- (`--cache-prune`: before the command, so this process has not read what it deletes)
-    pruneMaybe o;
-    match k with
-    | .check => match o.out with
-      -- (the host finds the first flag-looking argument; `-o` is not a `check` option)
+  match fmtArgsGo args .nil .false 100 .false with
+  | .err msg => do IO.ePrintln msg; Process.exit 2
+  | .ok rest check width explain =>
+    match parseOpts rest { optsDefault with cache := .some cache } with
+    | .version => IO.println versionText
+    | .help => IO.println usageText
+    | .fail msg => do IO.ePrintln msg; Process.exit 1
+    | .err msg => match strEq msg "no FILE" with
+      | .true => usageError "unknown command: fmt"
+      | .false => usageError msg
+    | .ok o file extra => do
+      pruneMaybe o;
+      match o.out with
       | .some _ => usageError "unknown flag: -o"
       | .none => match o.backend with
         | .cons b _ => usageError (String.append "unknown flag: " b)
         | .nil => match extra with
-          | .nil => checkCmd o file
-          | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "check" (.cons file extra))))
-    | .build => match extra with
-      | .nil => match o.out with
-        | .none => usageError (String.append "unknown command: " (argv (.cons "build" (.cons file extra))))
-        | .some _ => buildCmd o file
-      | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "build" (.cons file extra))))
-    | .run => runCmd o file extra
-    | .eval => runCmd o file extra
+          | .nil => fmtFile o file check width explain
+          | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "fmt" (.cons file extra))))
 
--- (the Lean-hosted `wiz` takes its toolchain flags before the command too:
--- `wiz -I src check f.wiz`, `wiz --cache d build f.wiz -o out`; `-o`/`--cache`/`-I`
--- take a value, the rest do not)
+def parseThen (k : Kind) (args : List String) : IO Unit := do
+  match k with
+  | .fmt => fmtCmd args
+  | _ => do
+    cache ← defaultCache;
+    match parseOpts args { optsDefault with cache := .some cache } with
+    | .version => IO.println versionText
+    | .help => IO.println usageText
+    -- (the host's `takeTarget`/`--cache-verify` mode errors print the message alone, exit 1)
+    | .fail msg => do IO.ePrintln msg; Process.exit 1
+    -- (the Lean-hosted `wiz` answers a command without its FILE or with extra arguments
+    -- with `unknown command: …`; its flags are positional, and it has no `-o` for check)
+    | .err msg => match strEq msg "no FILE" with
+      | .true => usageError (String.append "unknown command: " (kindName k))
+      | .false => usageError msg
+    | .ok o file extra => do
+      -- (`--cache-prune`: before the command, so this process has not read what it deletes)
+      pruneMaybe o;
+      match k with
+      | .check => match o.out with
+        -- (the host finds the first flag-looking argument; `-o` is not a `check` option)
+        | .some _ => usageError "unknown flag: -o"
+        | .none => match o.backend with
+          | .cons b _ => usageError (String.append "unknown flag: " b)
+          | .nil => match extra with
+            | .nil => checkCmd o file
+            | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "check" (.cons file extra))))
+      | .fmt => fmtCmd args
+      | .build => match extra with
+        | .nil => match o.out with
+          | .none => usageError (String.append "unknown command: " (argv (.cons "build" (.cons file extra))))
+          | .some _ => buildCmd o file
+        | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "build" (.cons file extra))))
+      | .run => runCmd o file extra
+      | .eval => runCmd o file extra
+
+  -- (the Lean-hosted `wiz` takes its toolchain flags before the command too:
+  -- `wiz -I src check f.wiz`, `wiz --cache d build f.wiz -o out`; `-o`/`--cache`/`-I`
+  -- take a value, the rest do not)
+
 def takesValueFlag (a : String) : Bool :=
   Bool.or (strEq a "-I") (Bool.or (strEq a "--include") (Bool.or (strEq a "-o")
     (Bool.or (strEq a "--cache") (Bool.or (strEq a "--cache-ro") (Bool.or (strEq a "--cache-prune")
       (Bool.or (strEq a "--cache-verify") (Bool.or (strEq a "--target")
         (Bool.or (strEq a "--split") (Bool.or (strEq a "--cc") (Bool.or (strEq a "--llc")
-          (Bool.or (strEq a "--rt") (Bool.or (strEq a "--cflags") (strEq a "--ldflags")))))))))))))
+          (Bool.or (strEq a "--rt") (Bool.or (strEq a "--cflags") (Bool.or (strEq a "--ldflags")
+            (strEq a "--width"))))))))))))))
 
 def knownTopFlag (a : String) : Bool :=
   match stripPrefix "--cache-verify=" a with
   | .some _ => .true
-  | .none => Bool.or (takesValueFlag a) (Bool.or (strEq a "--no-cache") (Bool.or (strEq a "-v")
-    (Bool.or (strEq a "--verbose") (Bool.or (strEq a "--types")
-      (Bool.or (strEq a "--llvm") (Bool.or (strEq a "--wasm")
-        (Bool.or (strEq a "--trust-native") (strEq a "--trust-smt"))))))))
+  | .none => Bool.or (takesValueFlag a) (Bool.or (strEq a "--check") (Bool.or (strEq a "--explain")
+    (Bool.or (strEq a "--no-cache") (Bool.or (strEq a "-v")
+      (Bool.or (strEq a "--verbose") (Bool.or (strEq a "--types")
+        (Bool.or (strEq a "--llvm") (Bool.or (strEq a "--wasm")
+          (Bool.or (strEq a "--trust-native") (Bool.or (strEq a "--trust-smt") (strEq a "--plain")))))))))))
 inductive LeadSplit where
   | mk (lead : List String) (rest : List String)
 
@@ -3344,8 +3643,16 @@ def dispatch : List String → IO Unit
         | .none => match parseOpts lead optsDefault with
           | .err msg => match strEq msg "no FILE" with
             | .true => match hasBackendFlag lead with
+              -- (a module root alone is still the one-shot mode: it reads `input.wiz`
+              -- and needs the root for a source that imports `selfhost.*`)
               | .true => legacyCmd lead
-              | .false => IO.println usageText
+              | .false => match modRoots lead with
+                | .nil => IO.println usageText
+                -- (the one-shot mode is the mode that reads `input.wiz`; a root with no
+                -- such file is the host's flags-alone usage, as `SelfhostCliDiff` pins)
+                | .cons _ _ => IO.bind (pathExists "input.wiz") (fun ok => match ok with
+                  | .true => legacyCmd lead
+                  | .false => IO.println usageText)
             | .false => usageError msg
           | .fail msg => do IO.ePrintln msg; Process.exit 1
           | .ok _ _ _ => IO.println usageText
@@ -3353,43 +3660,45 @@ def dispatch : List String → IO Unit
           | .help => IO.println usageText
       | .cons b rest3 => match strEq b "check" with
         | .true => parseThen .check (List.append lead rest3)
-        | .false => match strEq b "build" with
-          | .true => parseThen .build (List.append lead rest3)
-          | .false => match strEq b "run" with
-            | .true => parseThen .run (List.append lead rest3)
-            | .false => match strEq b "eval" with
-              | .true => parseThen .eval (List.append lead rest3)
-              | .false => match strEq b "version" with
-                | .true => IO.println versionText
-                | .false => match strEq b "help" with
-                  | .true => IO.println usageText
-                  | .false => match strEq b "--version" with
-                    | .true => match rest3 with
-                      | .nil => IO.println versionText
-                      | .cons _ _ => usageError "unknown flag: --version"
-                    | .false => match strEq b "--help" with
+        | .false => match strEq b "fmt" with
+          | .true => parseThen .fmt (List.append lead rest3)
+          | .false => match strEq b "build" with
+            | .true => parseThen .build (List.append lead rest3)
+            | .false => match strEq b "run" with
+              | .true => parseThen .run (List.append lead rest3)
+              | .false => match strEq b "eval" with
+                | .true => parseThen .eval (List.append lead rest3)
+                | .false => match strEq b "version" with
+                  | .true => IO.println versionText
+                  | .false => match strEq b "help" with
+                    | .true => IO.println usageText
+                    | .false => match strEq b "--version" with
                       | .true => match rest3 with
-                        | .nil => IO.println usageText
-                        | .cons _ _ => usageError "unknown flag: --help"
-                      | .false => match strEq b "-h" with
+                        | .nil => IO.println versionText
+                        | .cons _ _ => usageError "unknown flag: --version"
+                      | .false => match strEq b "--help" with
                         | .true => match rest3 with
                           | .nil => IO.println usageText
-                          | .cons _ _ => usageError "unknown flag: -h"
-                        | .false => match strEq b "lsp" with
-                          -- (`lsp` takes no options: the workspace roots are the ones
-                          -- `initialize` names; a flag before it is the host's error)
-                          | .true => match lead with
-                            | .cons f _ => usageError (String.append "unknown flag: " f)
-                            | .nil => match rest3 with
-                              | .nil => lspCmd
-                              | .cons x _ => match strStarts "-" x with
-                                | .true => usageError (String.append "unknown flag: " x)
-                                | .false => usageError (String.append "unknown command: " (argv (.cons "lsp" rest3)))
-                          | .false => match unknownTopFlag lead with
-                            | .some f => usageError (String.append "unknown flag: " f)
-                            | .none => match strStarts "-" b with
-                              | .true => usageError (String.append "unknown flag: " b)
-                              | .false => usageError (String.append "unknown command: " (argv (.cons b rest3)))
+                          | .cons _ _ => usageError "unknown flag: --help"
+                        | .false => match strEq b "-h" with
+                          | .true => match rest3 with
+                            | .nil => IO.println usageText
+                            | .cons _ _ => usageError "unknown flag: -h"
+                          | .false => match strEq b "lsp" with
+                            -- (`lsp` takes no options: the workspace roots are the ones
+                            -- `initialize` names; a flag before it is the host's error)
+                            | .true => match lead with
+                              | .cons f _ => usageError (String.append "unknown flag: " f)
+                              | .nil => match rest3 with
+                                | .nil => lspCmd (.nil : List String)
+                                | .cons x _ => match strStarts "-" x with
+                                  | .true => usageError (String.append "unknown flag: " x)
+                                  | .false => usageError (String.append "unknown command: " (argv (.cons "lsp" rest3)))
+                            | .false => match unknownTopFlag lead with
+                              | .some f => usageError (String.append "unknown flag: " f)
+                              | .none => match strStarts "-" b with
+                                | .true => usageError (String.append "unknown flag: " b)
+                                | .false => usageError (String.append "unknown command: " (argv (.cons b rest3)))
 
 -- (`main` is `selfhost/Main.wiz`: the entry point is a module of its own, last.)
 end

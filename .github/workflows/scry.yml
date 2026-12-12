@@ -14,7 +14,7 @@
 # with the scale golden, which self-caps at 300 s, as the slowest case).
 #
 # Two inputs are not optional and are set up below:
-# * `scry/native/tree-sitter-c-sharp` (the C# grammar out-link): without it
+# * the C# grammar on the `link_c` lookup path: without it
 #   `src/Scry/Native.wiz` fails `link_c` and 17 goldens cannot build;
 # * `.lake/build/bin/wiz` (the convention the tests use): `tests/repl-prelude.wiz` runs
 #   it, and its "skipped" fallback is not the golden's expected output.
@@ -39,9 +39,13 @@ on:
       - "web/source.css"
       - "web/source-bundle.sh"
       - "web/source_chrome_test.mjs"
+      - "web/source-live.js"
+      - "web/source_lsp.mjs"
+      - "web/source_live_test.mjs"
       - "web/source_fixture_gen.wiz"
       - "web/source_fixture_test.mjs"
       - "web/source_static_test.mjs"
+      - "web/source_export_gate.sh"
       - "web/build-source-ui.sh"
       - ".github/workflows/scry.yml"
   push:
@@ -62,9 +66,13 @@ on:
       - "web/source.css"
       - "web/source-bundle.sh"
       - "web/source_chrome_test.mjs"
+      - "web/source-live.js"
+      - "web/source_lsp.mjs"
+      - "web/source_live_test.mjs"
       - "web/source_fixture_gen.wiz"
       - "web/source_fixture_test.mjs"
       - "web/source_static_test.mjs"
+      - "web/source_export_gate.sh"
       - "web/build-source-ui.sh"
       - ".github/workflows/scry.yml"
   workflow_dispatch:
@@ -73,7 +81,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: scry-${{ github.ref }}
+  # One group per ref, so a newer head supersedes an in-flight PR run: the old head can no
+  # longer merge, and on a one-runner fleet letting it finish is pure cost. `dc8d02a06`
+  # gave each PR run its own group after the `web` job was "cancelled" three times in one
+  # night; that was the job's own `timeout-minutes`, fixed in 47a804019 and 76a6381f5.
+  # A master push groups by sha, so a commit's run is never replaced.
+  group: scry-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -98,7 +111,20 @@ jobs:
     # 1h30m0s with the `grail test` step still running (the annotation says so); the
     # train's goldens grew with scry-e2e/prover. A cold build (~25 min) plus the
     # goldens no longer fit in 90.
-    timeout-minutes: 120
+    #
+    # 180 on the namespace-migration line: run 47768851473 at 60c75667 was still in
+    # its `grail test` step at 94 minutes (the 120 limit had 26 left); the goldens'
+    # elaboration is slower under the ordinary Prelude, so keep a real setup+test
+    # budget rather than turning a long golden run into a wall cancellation.
+    # 360: run 47831955565 hit the 4-hour wall with the bench and diff builds still
+    # in their `--timeout 7200` (both timed out with no output) and the remaining
+    # heavy goldens unrun. The scry app build alone is 1h37m; the per-build timeout
+    # is 4h (2x the measured 7200) and the test timeout stays 2400.
+    # 360 was the old bound. The agent tree's cold pure `wiz` build (the reader's
+    # inputs) ran 239+ minutes on the runner before the goldens even started; the
+    # wall must let the cold build finish and publish to the PR cache so the next
+    # run substitutes it. 480 with the measured cold step and the goldens.
+    timeout-minutes: 480
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
@@ -113,9 +139,9 @@ jobs:
           echo "wiz=$wiz" >> "$GITHUB_OUTPUT"
           # `grail` is not a dev-shell package: the Nix-built one is what the next steps run
           echo "$wiz/bin" >> "$GITHUB_PATH"
-          # src/Scry/Native.wiz has `link_c ../../native/tree-sitter-c-sharp/src/…`; the
-          # out-link is gitignored and created here, as scry/native/README.md documents.
-          nix build .#tree-sitter-c-sharp -o scry/native/tree-sitter-c-sharp
+          # src/Scry/NativeLink.wiz names the grammar as a plain `link_c`, resolved along
+          # `-L`; nothing is written into the tree (scry/native/README.md).
+          echo "SCRY_TS_CS_L=$(nix build .#tree-sitter-c-sharp --no-link --print-out-paths)/src" >> "$GITHUB_ENV"
           # tests/repl-prelude.wiz runs ../.lake/build/bin/wiz (what `lake test` provides).
           mkdir -p .lake/build/bin
           ln -sf "$wiz/bin/wiz" .lake/build/bin/wiz
@@ -127,13 +153,17 @@ jobs:
         run: |
           cd scry
           cp ../grail.local.wiz .   # this machine's toolchain, written by the dev shell
-          grail build scry
+          grail -L "$SCRY_TS_CS_L" build scry
       - name: The static source reader (`scry web` + the bundle acceptance)
         # The P0 reader's export path: `scry web` writes the bundle the browser host
         # serves, and `web/source_static_test.mjs` replays the SSR and every scripted
         # Loom patch through the real patch applier. The second export must be
         # byte-identical (`sha256sum data/*.json`): no timestamp, machine or order in
-        # the data. The reader's modules (`lib/Web/Source/**`, `Highlight`, `EditorBridge`,
+        # the data. `web/source_export_gate.sh` is the same test's negative case: three
+        # mutations of this bundle (a span past its file's end, a dropped finding, one
+        # byte of a scripted page) must each make it fail, so a green acceptance test
+        # cannot be green because it checks nothing. The reader's modules
+        # (`lib/Web/Source/**`, `Highlight`, `EditorBridge`,
         # `Hover`, `Goals`) and the `web/source-*` files are in this workflow's paths, so a
         # change to the reader's core or host runs this too.
         run: |
@@ -145,6 +175,7 @@ jobs:
           (cd "$out/b2" && sha256sum data/*.json) > "$out/h2"
           diff "$out/h1" "$out/h2"
           echo "rebuild identical: $(wc -l < "$out/h1") data/*.json files"
+          sh web/source_export_gate.sh "$out/b"
       - name: The source reader in headless Chromium (`.#wiz-source-ui` + the built bundle)
         # The reader's runtime is a Wasm module, so the Node test above cannot see whether
         # it mounts: this loads the exported bundle in a real browser, with scripting off
@@ -185,9 +216,13 @@ jobs:
           # summary step below. `set -o pipefail` is already on (the step shell), so the
           # pipeline's status is still `grail test`'s, not tee's; `set +e` only stops the
           # shell from exiting before we can pass it on.
+          # `tests/workflow-e2e.wiz` (and `workflow-store.wiz`) import `Scry.NativeLink`,
+          # whose `link_c` names `parser.c`/`scanner.c` from the C# grammar: the test
+          # command needs the same `-L` the build above got (the Lean suite's
+          # `grammarLinkPath` is the equivalent; W24).
           log="$RUNNER_TEMP/grail-test.log"
           set +e
-          grail test --test-timeout 2400 "${tests[@]}" 2>&1 | tee "$log"
+          grail -L "$SCRY_TS_CS_L" --timeout 14400 test --test-timeout 2400 "${tests[@]}" 2>&1 | tee "$log"
           rc=$?
           set -e
           exit "$rc"

@@ -18,7 +18,7 @@ tests. Each program isolates one transfer or one summary:
 Point numbering is the usual statement-then-terminator one.
 -/
 
-def Scry.uafPackText : String :=
+def Scry.UafExamples.uafPackText : String :=
   "rule use-after-free\n" ++
   "  kind memory\n" ++
   "  severity error\n" ++
@@ -26,13 +26,13 @@ def Scry.uafPackText : String :=
   "  check use-after-free\n" ++
   "end\n"
 
-def Scry.uafRules : Scry.RulePack := Scry.parseRulePack Scry.uafPackText
+def Scry.UafExamples.uafRules : Scry.RulePack := Scry.parseRulePack Scry.UafExamples.uafPackText
 
-def Scry.uafPtr (n : Nat) : Wil.Var := Wil.var n (.ptr Wil.i32)
+def Scry.UafExamples.uafPtr (n : Nat) : Wil.Var := Wil.var n (.ptr Wil.i32)
 
 /-- `p = alloc 1; free p; x = *p`. Points: 0 alloc, 1 free, 2 load, 3 return. -/
-def Scry.uafDangling : Wil.Program :=
-  let p := Scry.uafPtr 0;
+def Scry.UafExamples.uafDangling : Wil.Program :=
+  let p := Scry.UafExamples.uafPtr 0;
   let x := Wil.var 1 Wil.i32;
   Wil.program
     [ Wil.func "main" [] [p, x]
@@ -43,9 +43,9 @@ def Scry.uafDangling : Wil.Program :=
             (Wil.retV x) ] ]
 
 /-- `p = alloc; q = p; free p; *q = v`. Points: 0 alloc, 1 copy, 2 free, 3 store. -/
-def Scry.uafAlias : Wil.Program :=
-  let p := Scry.uafPtr 0;
-  let q := Scry.uafPtr 1;
+def Scry.UafExamples.uafAlias : Wil.Program :=
+  let p := Scry.UafExamples.uafPtr 0;
+  let q := Scry.UafExamples.uafPtr 1;
   let v := Wil.var 2 Wil.i32;
   Wil.program
     [ Wil.func "main" [] [p, q, v]
@@ -57,8 +57,8 @@ def Scry.uafAlias : Wil.Program :=
             (Wil.ret .none) ] ]
 
 /-- `p = alloc; free p; free p`. Points: 0 alloc, 1 first free, 2 second free. -/
-def Scry.uafDoubleFree : Wil.Program :=
-  let p := Scry.uafPtr 0;
+def Scry.UafExamples.uafDoubleFree : Wil.Program :=
+  let p := Scry.UafExamples.uafPtr 0;
   Wil.program
     [ Wil.func "main" [] [p]
         [ Wil.block
@@ -69,8 +69,8 @@ def Scry.uafDoubleFree : Wil.Program :=
 
 /-- `p = alloc; if (c) free p; *p = v`. Points: 0 alloc, 1 const, 2 branch,
 3 free, 4 jump, 5 jump, 6 store, 7 return. -/
-def Scry.uafConditional : Wil.Program :=
-  let p := Scry.uafPtr 0;
+def Scry.UafExamples.uafConditional : Wil.Program :=
+  let p := Scry.UafExamples.uafPtr 0;
   let c := Wil.var 1 Wil.i32;
   let zero := Wil.var 2 Wil.i32;
   let v := Wil.var 3 Wil.i32;
@@ -87,8 +87,8 @@ def Scry.uafConditional : Wil.Program :=
 
 /-- `p = alloc; free p; p = NULL; *p = v`. Points: 0 alloc, 1 free, 2 null,
 3 store, 4 return. -/
-def Scry.uafSafeNull : Wil.Program :=
-  let p := Scry.uafPtr 0;
+def Scry.UafExamples.uafSafeNull : Wil.Program :=
+  let p := Scry.UafExamples.uafPtr 0;
   let v := Wil.var 1 Wil.i32;
   Wil.program
     [ Wil.func "main" [] [p, v]
@@ -101,9 +101,9 @@ def Scry.uafSafeNull : Wil.Program :=
 
 /-- `p = alloc; r = realloc(p, 8); p = r; *p = v; free p`. Points: 0 alloc,
 1 call, 2 copy, 3 store, 4 free, 5 return. -/
-def Scry.uafSafeRealloc : Wil.Program :=
-  let p := Scry.uafPtr 0;
-  let r := Scry.uafPtr 1;
+def Scry.UafExamples.uafSafeRealloc : Wil.Program :=
+  let p := Scry.UafExamples.uafPtr 0;
+  let r := Scry.UafExamples.uafPtr 1;
   let v := Wil.var 2 Wil.i32;
   Wil.program
     [ Wil.func "main" [] [p, r, v]
@@ -117,9 +117,9 @@ def Scry.uafSafeRealloc : Wil.Program :=
 
 /-- `p = alloc; q = p; free p; q = alloc; *q = v`. The reassignment of `q` kills the
 old alias, so the store is safe. Points: 0 alloc, 1 copy, 2 free, 3 alloc, 4 store. -/
-def Scry.uafSafeReassignAlias : Wil.Program :=
-  let p := Scry.uafPtr 0;
-  let q := Scry.uafPtr 1;
+def Scry.UafExamples.uafSafeReassignAlias : Wil.Program :=
+  let p := Scry.UafExamples.uafPtr 0;
+  let q := Scry.UafExamples.uafPtr 1;
   let v := Wil.var 2 Wil.i32;
   Wil.program
     [ Wil.func "main" [] [p, q, v]
@@ -133,9 +133,9 @@ def Scry.uafSafeReassignAlias : Wil.Program :=
 
 /-- `release(p) { free p }`; `main { p = alloc; release(p); *p = v }`.
 `release`: 0 free, 1 return. `main`: 0 alloc, 1 call, 2 store, 3 return. -/
-def Scry.uafInterproc : Wil.Program :=
-  let rp := Scry.uafPtr 0;
-  let p := Scry.uafPtr 0;
+def Scry.UafExamples.uafInterproc : Wil.Program :=
+  let rp := Scry.UafExamples.uafPtr 0;
+  let p := Scry.UafExamples.uafPtr 0;
   let v := Wil.var 1 Wil.i32;
   Wil.program
     [ Wil.func "release" [rp] []

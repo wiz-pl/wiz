@@ -9,6 +9,7 @@ is not done yet. Tests: group `task`.
 ## 31a: pure tasks
 
 ```wiz
+import Deriving
 import Task
 
 def sumTo : Nat → Nat
@@ -90,8 +91,8 @@ def sum3 : IO Nat :=
     Scope.spawn s (IO.pure 1) (fun s ja =>
     Scope.spawn s (IO.pure 2) (fun s jb =>
     IO.bind (Scope.close s) (fun d =>
-    IO.bind (Join.get ja) (fun a =>
-    IO.bind (Join.get jb) (fun b => IO.pure (a + b, d)))))))
+    IO.bind (Scope.Join.get ja) (fun a =>
+    IO.bind (Scope.Join.get jb) (fun b => IO.pure (a + b, d)))))))
 
 def sum3Model : sum3 = IO.pure 3 := rfl
 ```

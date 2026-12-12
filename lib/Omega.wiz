@@ -40,7 +40,7 @@ def Omega.asLe (e : Expr) : Option (Expr × Expr) :=
   | .some _ => .none
   | .none => match Expr.constApp e with
     | .some (n, args) =>
-      if Expr.nameEq n "LE.le" then
+      if Expr.nameEq n "Class.LE.le" then
         match List.dropN 2 args with
         | .cons a (.cons b .nil) => .some (a, b)
         | _ => .none
@@ -54,7 +54,7 @@ def Omega.asLt (e : Expr) : Option (Expr × Expr) :=
   | .some _ => .none
   | .none => match Expr.constApp e with
     | .some (n, args) =>
-      if Expr.nameEq n "LT.lt" then
+      if Expr.nameEq n "Class.LT.lt" then
         match List.dropN 2 args with
         | .cons a (.cons b .nil) => .some (a, b)
         | _ => .none
@@ -172,19 +172,19 @@ partial def Omega.check (g : Nat) (hyps : List (String × Expr)) (c : Omega.Cert
     let mul := fun (u v : Expr) => Expr.ap2 (.const "Nat.mul") u v;
     let add := fun (u v : Expr) => Expr.ap2 (.const "Nat.add") u v;
     TacticM.pure (.le (add (mul b A) (mul a C)) (add (mul b B) (mul a D)),
-      Expr.mkApp (.const "Nat.omegaFM")
+      Expr.mkApp (.const "Omega.Nat.omegaFM")
         (.cons A (.cons B (.cons C (.cons D (.cons a (.cons b (.cons x
           (.cons dp.2 (.cons dq.2 .nil))))))))))
 
 /-- Transport an inequality's left side along an equation: `a = b` and `a ≤ c` give
 `b ≤ c`. -/
 def Omega.leL (a b c : Nat) (e : a = b) (h : Nat.Le a c) : Nat.Le b c :=
-  Eq.mp' (fun (t : Nat) => Nat.Le t c) e h
+  Logic.Eq.mp' (fun (t : Nat) => Nat.Le t c) e h
 
 /-- Transport an inequality's right side along an equation: `b = c` and `a ≤ b` give
 `a ≤ c`. -/
 def Omega.leR (a b c : Nat) (e : b = c) (h : Nat.Le a b) : Nat.Le a c :=
-  Eq.mp' (fun (t : Nat) => Nat.Le a t) e h
+  Logic.Eq.mp' (fun (t : Nat) => Nat.Le a t) e h
 
 /-- Cancellation with addition written as `Nat.add` (the raw lemma's `+` notation can
 leave an instance argument the kernel cannot solve from the hypothesis' own `+`). -/
@@ -198,7 +198,7 @@ def Omega.cancelL (k a b : Nat) (h : Nat.Le (Nat.add k a) (Nat.add k b)) : Nat.L
 /-- `omega`'s real shadow (Fourier–Motzkin for one variable): from a lower bound
 `A + a*x ≤ B` and an upper bound `C ≤ D + b*x`, derive `b*A + a*C ≤ b*B + a*D`.
 Sound over `Nat` for every `a, b`; the search is untrusted, this theorem is not. -/
-def Nat.omegaFM (A B C D a b x : Nat)
+def Omega.Nat.omegaFM (A B C D a b x : Nat)
     (h₁ : Nat.Le (A + a * x) B) (h₂ : Nat.Le C (D + b * x)) :
     Nat.Le (b * A + a * C) (b * B + a * D) :=
   let h₁' : Nat.Le (b * (A + a * x)) (b * B) :=
@@ -331,12 +331,12 @@ def Omega.direct (g : Nat) (i : Nat) (lhs rhs : Expr) : List (String × Expr) �
         | .none => Omega.direct g (Nat.succ i) lhs rhs hs
         | .some q => match q with
           | (_, u, v) =>
-            let direct : Option Omega.Cert := match Bool.and (Expr.beq u lhs) (Expr.beq v rhs) with
+            let found : Option Omega.Cert := match Bool.and (Expr.beq u lhs) (Expr.beq v rhs) with
               | .true => .some (.hypEq i .true)
               | .false => match Bool.and (Expr.beq v lhs) (Expr.beq u rhs) with
                 | .true => .some (.hypEq i .false)
                 | .false => .none;
-            match direct with
+            match found with
             | .some c => TacticM.pure (.some c)
             | .none => match Expr.addPair u with
               | .some (a, k) => match Bool.and (Expr.beq a lhs) (Expr.beq v rhs) with
@@ -419,7 +419,7 @@ syntax (name := omegaCert) "omega_cert" : tactic
 slice covers `≤`, `<`, `=` over `+` and numerals: hypotheses, transitivity, adding two
 inequalities, cancelling a common summand, the equality-add shortcut, and antisymmetry.
 Everything non-linear is refused; no external solver is called. -/
-def Tactic.omegaCert : Tactic := fun _ => do
+def Omega.Tactic.omegaCert : Tactic := fun _ => do
   g ← TacticM.mainGoal;
   ty ← TacticM.goalType g;
   hyps ← TacticM.goalHyps g;
@@ -461,4 +461,4 @@ def Tactic.omegaCert : Tactic := fun _ => do
               d ← Omega.check g hyps c;
               TacticM.assign g d.2
 
-attribute [tactic tactic.omegaCert] Tactic.omegaCert
+attribute [tactic tactic.omegaCert] Omega.Tactic.omegaCert

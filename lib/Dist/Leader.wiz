@@ -18,7 +18,7 @@ Leader election (`import Dist.Leader`), the P1 case of
   gives the at-most-one-leader theorem.
 * `Elect2` is the election-completion protocol: an `advance` action records both votes
   and promotes the candidate. `Elect2.live` is liveness under `WF(advance)`
-  (`LTS.fairRank`); `Elect2.idleNoLeader` is the stutter run with no leader, which is
+  (`Dist.Fairness.LTS.fairRank`); `Elect2.idleNoLeader` is the stutter run with no leader, which is
   not fair. The full leader election needs a stable candidate (no competing campaign),
   which is P3's stable-leader hypothesis; P1 proves the completion phase.
 
@@ -141,7 +141,7 @@ def Leader.allForB_sound {N : Nat} (s : Leader N) (i : Nat) (hb : Leader.allForB
   fun (j : Nat) (hj : Nat.lt j N = .true) =>
     let hp := TwoPC.allN_spec (fun (k : Nat) =>
       Bool.and (Leader.getVoted s k) (Nat.beq (Leader.getCand s k) i)) N hb j hj
-    And.intro (Bool.and_true_left (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i) hp) (Nat.beq_eq (Leader.getCand s j) i (Bool.and_true_right (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i) hp))
+    Logic.And.intro (Trace.Bool.and_true_left (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i) hp) (Nat.beq_eq (Leader.getCand s j) i (Trace.Bool.and_true_right (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i) hp))
 
 /-- A leader has every vote: the invariant of the election. -/
 def Leader.Inv {N : Nat} (s : Leader N) : Prop :=
@@ -153,15 +153,15 @@ def Leader.HasLeader {N : Nat} (s : Leader N) : Prop :=
 
 /-- A `Nat` below a bound is below a successor: `N` is not zero. -/
 def Nat.exists_succ_of_lt : (i N : Nat) → Nat.lt i N = .true → ∃ n, N = Nat.succ n
-  | i, .zero, h => False.elim (Nat.not_succ_le_zero i h)
-  | i, .succ n, _ => Ex.intro (fun (m : Nat) => Nat.succ n = Nat.succ m) n rfl
+  | i, .zero, h => Logic.False.elim (Nat.not_succ_le_zero i h)
+  | i, .succ n, _ => Logic.Ex.intro (fun (m : Nat) => Nat.succ n = Nat.succ m) n rfl
 
 /-- Two unanimous winners are equal (a voter exists whenever `N` is a successor). -/
 def Leader.allFor_unique {N : Nat} (s : Leader N) (i j : Nat) (hi : Nat.lt i N = .true) (hj : Nat.lt j N = .true) (hvi : Leader.allFor s i) (hvj : Leader.allFor s j) : i = j :=
-  Ex.elim (Nat.exists_succ_of_lt i N hi) (fun (n : Nat) (e : N = Nat.succ n) =>
-    let h0 : Nat.lt 0 N = .true := Eq.substProp (fun (z : Nat) =>
-      Nat.lt 0 z = .true) (Eq.symm e) rfl
-    Eq.trans (Eq.symm (hvi 0 h0).2) (hvj 0 h0).2)
+  Logic.Ex.elim (Nat.exists_succ_of_lt i N hi) (fun (n : Nat) (e : N = Nat.succ n) =>
+    let h0 : Nat.lt 0 N = .true := Logic.Eq.substProp (fun (z : Nat) =>
+      Nat.lt 0 z = .true) (Logic.Eq.symm e) rfl
+    Logic.Eq.trans (Logic.Eq.symm (hvi 0 h0).2) (hvj 0 h0).2)
 
 /-- The at-most-one-leader theorem from the invariant. -/
 def Leader.leader_unique {N : Nat} (s : Leader N) (h : Leader.Inv s) (i j : Nat) (hi : Nat.lt i N = .true) (hj : Nat.lt j N = .true) (ri : Leader.getRole s i = Leader.Role.leader) (rj : Leader.getRole s j = Leader.Role.leader) : i = j :=
@@ -181,9 +181,9 @@ def Leader.singleIf {A : Type} (b : Bool) (x : A) : List A := match b with
 /-- Membership in `singleIf b x`. -/
 def Leader.mem_singleIf {A : Type} : (b : Bool) → (x y : A) → y ∈ Leader.singleIf b x → b = .true ∧ y = x
   | .true, x, y, h =>
-    And.intro rfl (Or.elim (Iff.mp (List.mem_cons_iff y x ([] : List A)) h) (fun (e : y = x) =>
-      e) (fun (hn : y ∈ ([] : List A)) => False.elim hn))
-  | .false, x, y, h => False.elim h
+    Logic.And.intro rfl (Logic.Or.elim (Logic.Iff.mp (List.mem_cons_iff y x ([] : List A)) h) (fun (e : y = x) =>
+      e) (fun (hn : y ∈ ([] : List A)) => Logic.False.elim hn))
+  | .false, x, y, h => Logic.False.elim h
 
 /-- The executable transitions of one action. -/
 def Leader.nextAct {N : Nat} (a : Leader.Act N) (s : Leader N) : List (Leader N) := match a with
@@ -205,64 +205,64 @@ def Leader.lts (N : Nat) : LTS (Leader N) (Leader.Act N) :=
 /-- The invariant holds initially (nobody is a leader). -/
 def Leader.init_inv {N : Nat} (s : Leader N) (h : (i : Nat) → Leader.getRole s i = Leader.Role.follower ∧ Leader.getVoted s i = .false) : Leader.Inv s :=
   fun (i : Nat) (_ : Nat.lt i N = .true) (hi : Leader.getRole s i = Leader.Role.leader) =>
-    False.elim (Leader.Role.follower_ne_leader (Eq.trans (Eq.symm (h i).1) hi))
+    Logic.False.elim (Leader.Role.follower_ne_leader (Logic.Eq.trans (Logic.Eq.symm (h i).1) hi))
 
 /-- No leader when a process has not voted: a leader's unanimity says it did. -/
 def Leader.no_leader_of_not_voted {N : Nat} (s : Leader N) (h : Leader.Inv s) (i : Nat) (hi : Nat.lt i N = .true) (hn : Leader.getVoted s i = .false) : ¬ Leader.HasLeader s :=
   fun (hh : Leader.HasLeader s) =>
-    Ex.elim hh (fun (k : Nat) (hk : Nat.lt k N = .true ∧ Leader.getRole s k = Leader.Role.leader) =>
-      Bool.trueNeFalse (Eq.trans (Eq.symm (h k hk.1 hk.2 i hi).1) hn))
+    Logic.Ex.elim hh (fun (k : Nat) (hk : Nat.lt k N = .true ∧ Leader.getRole s k = Leader.Role.leader) =>
+      Logic.Bool.trueNeFalse (Logic.Eq.trans (Logic.Eq.symm (h k hk.1 hk.2 i hi).1) hn))
 
 /-- After a campaign, no process is a leader: the old state had none, the new candidate is
 not a leader, and no other role changed. -/
 def Leader.no_leader_after_campaign {N : Nat} (s : Leader N) (i : Nat) (hno : ¬ Leader.HasLeader s) : ¬ Leader.HasLeader (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) :=
   fun (hh : Leader.HasLeader (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate)) =>
-    Ex.elim hh (fun (k : Nat) (hk : Nat.lt k N = .true ∧ Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) k = Leader.Role.leader) =>
-      Or.elim (TwoPC.natEqOrNe k i) (fun (e : k = i) =>
+    Logic.Ex.elim hh (fun (k : Nat) (hk : Nat.lt k N = .true ∧ Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) k = Leader.Role.leader) =>
+      Logic.Or.elim (TwoPC.natEqOrNe k i) (fun (e : k = i) =>
         let same : Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) i = Leader.Role.candidate := Leader.getRole_setRole_same (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate
-        let rk' : Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) k = Leader.Role.candidate := Eq.substProp (fun (z : Nat) =>
-          Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) z = Leader.Role.candidate) (Eq.symm e) same
-        False.elim (Leader.Role.candidate_ne_leader (Eq.trans (Eq.symm rk') hk.2))) (fun (hne : ¬ k = i) =>
-          let roleEq : Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) k = Leader.getRole s k := Eq.trans (Leader.getRole_setRole_ne (Leader.setCand (Leader.setVoted s i .true) i i) i k .candidate (fun (e : i = k) =>
-            hne (Eq.symm e))) (Eq.trans (Leader.getRole_setCand (Leader.setVoted s i .true) i k i) (Leader.getRole_setVoted s i k .true))
-          False.elim (hno (Ex.intro (fun (z : Nat) =>
-            Nat.lt z N = .true ∧ Leader.getRole s z = Leader.Role.leader) k (And.intro hk.1 (Eq.trans (Eq.symm roleEq) hk.2))))))
+        let rk' : Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) k = Leader.Role.candidate := Logic.Eq.substProp (fun (z : Nat) =>
+          Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) z = Leader.Role.candidate) (Logic.Eq.symm e) same
+        Logic.False.elim (Leader.Role.candidate_ne_leader (Logic.Eq.trans (Logic.Eq.symm rk') hk.2))) (fun (hne : ¬ k = i) =>
+          let roleEq : Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) k = Leader.getRole s k := Logic.Eq.trans (Leader.getRole_setRole_ne (Leader.setCand (Leader.setVoted s i .true) i i) i k .candidate (fun (e : i = k) =>
+            hne (Logic.Eq.symm e))) (Logic.Eq.trans (Leader.getRole_setCand (Leader.setVoted s i .true) i k i) (Leader.getRole_setVoted s i k .true))
+          Logic.False.elim (hno (Logic.Ex.intro (fun (z : Nat) =>
+            Nat.lt z N = .true ∧ Leader.getRole s z = Leader.Role.leader) k (Logic.And.intro hk.1 (Logic.Eq.trans (Logic.Eq.symm roleEq) hk.2))))))
 
 /-- After a vote, no process is a leader: roles do not change. -/
 def Leader.no_leader_after_vote {N : Nat} (s : Leader N) (j i : Nat) (hno : ¬ Leader.HasLeader s) : ¬ Leader.HasLeader (Leader.setCand (Leader.setVoted s j .true) j i) :=
   fun (hh : Leader.HasLeader (Leader.setCand (Leader.setVoted s j .true) j i)) =>
-    Ex.elim hh (fun (k : Nat) (hk : Nat.lt k N = .true ∧ Leader.getRole (Leader.setCand (Leader.setVoted s j .true) j i) k = Leader.Role.leader) =>
-      let roleEq : Leader.getRole (Leader.setCand (Leader.setVoted s j .true) j i) k = Leader.getRole s k := Eq.trans (Leader.getRole_setCand (Leader.setVoted s j .true) j k i) (Leader.getRole_setVoted s j k .true)
-      False.elim (hno (Ex.intro (fun (z : Nat) =>
-        Nat.lt z N = .true ∧ Leader.getRole s z = Leader.Role.leader) k (And.intro hk.1 (Eq.trans (Eq.symm roleEq) hk.2)))))
+    Logic.Ex.elim hh (fun (k : Nat) (hk : Nat.lt k N = .true ∧ Leader.getRole (Leader.setCand (Leader.setVoted s j .true) j i) k = Leader.Role.leader) =>
+      let roleEq : Leader.getRole (Leader.setCand (Leader.setVoted s j .true) j i) k = Leader.getRole s k := Logic.Eq.trans (Leader.getRole_setCand (Leader.setVoted s j .true) j k i) (Leader.getRole_setVoted s j k .true)
+      Logic.False.elim (hno (Logic.Ex.intro (fun (z : Nat) =>
+        Nat.lt z N = .true ∧ Leader.getRole s z = Leader.Role.leader) k (Logic.And.intro hk.1 (Logic.Eq.trans (Logic.Eq.symm roleEq) hk.2)))))
 
 /-- A candidate with every vote cannot coexist with a leader: its unanimity and the
 leader's would make them the same process, but it is a candidate. -/
 def Leader.no_leader_of_allFor_candidate {N : Nat} (s : Leader N) (i : Nat) (h : Leader.Inv s) (hi : Nat.lt i N = .true) (hcand : Leader.getRole s i = Leader.Role.candidate) (hall : Leader.allFor s i) : ¬ Leader.HasLeader s :=
   fun (hh : Leader.HasLeader s) =>
-    Ex.elim hh (fun (k : Nat) (hk : Nat.lt k N = .true ∧ Leader.getRole s k = Leader.Role.leader) =>
+    Logic.Ex.elim hh (fun (k : Nat) (hk : Nat.lt k N = .true ∧ Leader.getRole s k = Leader.Role.leader) =>
       let e : k = i := Leader.allFor_unique s k i hk.1 hi (h k hk.1 hk.2) hall
-      let rk : Leader.getRole s i = Leader.Role.leader := Eq.substProp (fun (z : Nat) =>
+      let rk : Leader.getRole s i = Leader.Role.leader := Logic.Eq.substProp (fun (z : Nat) =>
         Leader.getRole s z = Leader.Role.leader) e hk.2
-      False.elim (Leader.Role.candidate_ne_leader (Eq.trans (Eq.symm hcand) rk)))
+      Logic.False.elim (Leader.Role.candidate_ne_leader (Logic.Eq.trans (Logic.Eq.symm hcand) rk)))
 
 /-- After `elect i`, the invariant holds: the only leader is `i`, and `i` has every vote. -/
 def Leader.inv_after_elect {N : Nat} (s : Leader N) (i : Nat) (hall : Leader.allFor s i) (hno : ¬ Leader.HasLeader s) : Leader.Inv (Leader.setRole s i .leader) :=
   fun (k : Nat) (hk : Nat.lt k N = .true) (rk : Leader.getRole (Leader.setRole s i .leader) k = Leader.Role.leader) =>
-    Or.elim (TwoPC.natEqOrNe k i) (fun (e : k = i) =>
-      Eq.substProp (fun (z : Nat) =>
-        Leader.allFor (Leader.setRole s i .leader) z) (Eq.symm e) (fun (j : Nat) (hj : Nat.lt j N = .true) =>
-          And.intro (Eq.trans (Eq.symm (Leader.getVoted_setRole s i j .leader)) (hall j hj).1) (Eq.trans (Eq.symm (Leader.getCand_setRole s i j .leader)) (hall j hj).2))) (fun (hne : ¬ k = i) =>
+    Logic.Or.elim (TwoPC.natEqOrNe k i) (fun (e : k = i) =>
+      Logic.Eq.substProp (fun (z : Nat) =>
+        Leader.allFor (Leader.setRole s i .leader) z) (Logic.Eq.symm e) (fun (j : Nat) (hj : Nat.lt j N = .true) =>
+          Logic.And.intro (Logic.Eq.trans (Logic.Eq.symm (Leader.getVoted_setRole s i j .leader)) (hall j hj).1) (Logic.Eq.trans (Logic.Eq.symm (Leader.getCand_setRole s i j .leader)) (hall j hj).2))) (fun (hne : ¬ k = i) =>
             let roleEq : Leader.getRole (Leader.setRole s i .leader) k = Leader.getRole s k := Leader.getRole_setRole_ne s i k .leader (fun (e : i = k) =>
-              hne (Eq.symm e))
-            False.elim (hno (Ex.intro (fun (z : Nat) =>
-              Nat.lt z N = .true ∧ Leader.getRole s z = Leader.Role.leader) k (And.intro hk (Eq.trans (Eq.symm roleEq) rk)))))
+              hne (Logic.Eq.symm e))
+            Logic.False.elim (hno (Logic.Ex.intro (fun (z : Nat) =>
+              Nat.lt z N = .true ∧ Leader.getRole s z = Leader.Role.leader) k (Logic.And.intro hk (Logic.Eq.trans (Logic.Eq.symm roleEq) rk)))))
 
 /-- A state with no leader satisfies the invariant vacuously. -/
 def Leader.inv_of_no_leader {N : Nat} (s : Leader N) (hno : ¬ Leader.HasLeader s) : Leader.Inv s :=
   fun (i : Nat) (hi : Nat.lt i N = .true) (ri : Leader.getRole s i = Leader.Role.leader) =>
-    False.elim (hno (Ex.intro (fun (z : Nat) =>
-      Nat.lt z N = .true ∧ Leader.getRole s z = Leader.Role.leader) i (And.intro hi ri)))
+    Logic.False.elim (hno (Logic.Ex.intro (fun (z : Nat) =>
+      Nat.lt z N = .true ∧ Leader.getRole s z = Leader.Role.leader) i (Logic.And.intro hi ri)))
 
 /-- The invariant is preserved by every action. -/
 def Leader.preserve (N : Nat) : (a : Leader.Act N) → (s s' : Leader N) → Leader.Inv s → Leader.Step a s s' → Leader.Inv s'
@@ -270,37 +270,37 @@ def Leader.preserve (N : Nat) : (a : Leader.Act N) → (s s' : Leader N) → Lea
     let h := Leader.mem_singleIf _ _ _ hmem
     let g := h.1
     let gT : Bool := Bool.and (Leader.Role.eq (Leader.getRole s i) .follower) (Bool.not (Leader.getVoted s i))
-    let hi : Nat.lt i N = .true := Bool.and_true_left (Nat.lt i N) gT g
-    let g2 := Bool.and_true_right (Nat.lt i N) gT g
-    let g3 := Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .follower) (Bool.not (Leader.getVoted s i)) g2
-    let hnb := Bool.and_true_right (Leader.Role.eq (Leader.getRole s i) .follower) (Bool.not (Leader.getVoted s i)) g2
-    let hn : Leader.getVoted s i = .false := Iff.mp (Bool.not_eq_true (Leader.getVoted s i)) hnb
+    let hi : Nat.lt i N = .true := Trace.Bool.and_true_left (Nat.lt i N) gT g
+    let g2 := Trace.Bool.and_true_right (Nat.lt i N) gT g
+    let g3 := Trace.Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .follower) (Bool.not (Leader.getVoted s i)) g2
+    let hnb := Trace.Bool.and_true_right (Leader.Role.eq (Leader.getRole s i) .follower) (Bool.not (Leader.getVoted s i)) g2
+    let hn : Leader.getVoted s i = .false := Logic.Iff.mp (Logic.Bool.not_eq_true (Leader.getVoted s i)) hnb
     let hno := Leader.no_leader_of_not_voted s hinv i hi hn
-    Eq.mpr' (fun (z : Leader N) =>
+    Logic.Eq.mpr' (fun (z : Leader N) =>
       Leader.Inv z) h.2 (Leader.inv_of_no_leader _ (Leader.no_leader_after_campaign s i hno))
   | .vote j i, s, s', hinv, hmem =>
     let h := Leader.mem_singleIf _ _ _ hmem
     let g := h.1
     let gT : Bool := Bool.and (Leader.Role.eq (Leader.getRole s i) .candidate) (Bool.not (Leader.getVoted s j))
-    let hj : Nat.lt j N = .true := Bool.and_true_left (Nat.lt j N) gT g
-    let g2 := Bool.and_true_right (Nat.lt j N) gT g
-    let g3 := Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .candidate) (Bool.not (Leader.getVoted s j)) g2
-    let hnb := Bool.and_true_right (Leader.Role.eq (Leader.getRole s i) .candidate) (Bool.not (Leader.getVoted s j)) g2
-    let hn : Leader.getVoted s j = .false := Iff.mp (Bool.not_eq_true (Leader.getVoted s j)) hnb
+    let hj : Nat.lt j N = .true := Trace.Bool.and_true_left (Nat.lt j N) gT g
+    let g2 := Trace.Bool.and_true_right (Nat.lt j N) gT g
+    let g3 := Trace.Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .candidate) (Bool.not (Leader.getVoted s j)) g2
+    let hnb := Trace.Bool.and_true_right (Leader.Role.eq (Leader.getRole s i) .candidate) (Bool.not (Leader.getVoted s j)) g2
+    let hn : Leader.getVoted s j = .false := Logic.Iff.mp (Logic.Bool.not_eq_true (Leader.getVoted s j)) hnb
     let hno := Leader.no_leader_of_not_voted s hinv j hj hn
-    Eq.mpr' (fun (z : Leader N) =>
+    Logic.Eq.mpr' (fun (z : Leader N) =>
       Leader.Inv z) h.2 (Leader.inv_of_no_leader _ (Leader.no_leader_after_vote s j i hno))
   | .elect i, s, s', hinv, hmem =>
     let h := Leader.mem_singleIf _ _ _ hmem
     let g := h.1
     let gT : Bool := Bool.and (Leader.Role.eq (Leader.getRole s i) .candidate) (Leader.allForB s i)
-    let hi : Nat.lt i N = .true := Bool.and_true_left (Nat.lt i N) gT g
-    let g2 := Bool.and_true_right (Nat.lt i N) gT g
-    let g3 := Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .candidate) (Leader.allForB s i) g2
+    let hi : Nat.lt i N = .true := Trace.Bool.and_true_left (Nat.lt i N) gT g
+    let g2 := Trace.Bool.and_true_right (Nat.lt i N) gT g
+    let g3 := Trace.Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .candidate) (Leader.allForB s i) g2
     let hcand : Leader.getRole s i = Leader.Role.candidate := Leader.Role.eq_sound _ _ g3
-    let hall : Leader.allFor s i := Leader.allForB_sound s i (Bool.and_true_right _ _ g2)
+    let hall : Leader.allFor s i := Leader.allForB_sound s i (Trace.Bool.and_true_right _ _ g2)
     let hno := Leader.no_leader_of_allFor_candidate s i hinv hi hcand hall
-    Eq.mpr' (fun (z : Leader N) => Leader.Inv z) h.2 (Leader.inv_after_elect s i hall hno)
+    Logic.Eq.mpr' (fun (z : Leader N) => Leader.Inv z) h.2 (Leader.inv_after_elect s i hall hno)
 
 /-- A run of the election protocol. -/
 def Leader.Run (N : Nat) (σ : Trace (Leader N)) : Prop := LTS.Run (Leader.lts N) σ
@@ -313,7 +313,7 @@ def Leader.safety (N : Nat) (σ : Trace (Leader N)) (h : Leader.Run N σ) : TL.a
 
 /-- At most one leader per term, for every run. -/
 def Leader.safety_unique (N : Nat) (σ : Trace (Leader N)) (h : Leader.Run N σ) (t : Nat) (i j : Nat) (hi : Nat.lt i N = .true) (hj : Nat.lt j N = .true) (ri : Leader.getRole (σ t) i = Leader.Role.leader) (rj : Leader.getRole (σ t) j = Leader.Role.leader) : i = j :=
-  let hinv : Leader.Inv (σ t) := Eq.substProp (fun (u : Nat) =>
+  let hinv : Leader.Inv (σ t) := Logic.Eq.substProp (fun (u : Nat) =>
     Leader.Inv (σ u)) (Nat.add_zero t) (Leader.safety N σ h t)
   Leader.leader_unique (σ t) hinv i j hi hj ri rj
 
@@ -354,7 +354,7 @@ def Elect2.leader_after_advance (s : Elect2) : Elect2.Step .advance s (Elect2.ad
 /-- The fair action is always enabled: the successor is `advance s`. -/
 def Elect2.enabled : (s : Elect2) → Elect2.lts.enabled .advance s :=
   fun (s : Elect2) =>
-    Ex.intro (fun (s' : Elect2) =>
+    Logic.Ex.intro (fun (s' : Elect2) =>
       Elect2.Step .advance s s') (Elect2.advance s) (Elect2.leader_after_advance s)
 
 /-- Liveness of the completion protocol: under weak fairness of `advance`, a leader is
@@ -362,14 +362,14 @@ eventually chosen from every time. The proof is a direct use of `WF`: `advance` 
 enabled, so it is taken at some time, and a taken `advance` ends in a leader. -/
 def Elect2.liveB (σ : Trace Elect2) (hrun : Elect2.lts.Run σ) (hwf : Elect2.lts.WF .advance σ 0) : (u : Nat) → ∃ k, Elect2.leaderB (σ (Nat.add k u)) = .true :=
   fun (u : Nat) =>
-    let hen : TL.eventually (TL.always (TL.now (Elect2.lts.enabled .advance))) σ 0 := Ex.intro (fun (k : Nat) =>
+    let hen : TL.eventually (TL.always (TL.now (Elect2.lts.enabled .advance))) σ 0 := Logic.Ex.intro (fun (k : Nat) =>
       TL.always (TL.now (Elect2.lts.enabled .advance)) σ (Nat.add k 0)) 0 (fun (j : Nat) =>
         Elect2.enabled (σ (Nat.add j 0)))
     let hinf : TL.always (TL.eventually (Elect2.lts.taken .advance)) σ 0 := hwf hen
-    let hAt : TL.eventually (Elect2.lts.taken .advance) σ u := Eq.mp' (fun (t : Nat) =>
+    let hAt : TL.eventually (Elect2.lts.taken .advance) σ u := Logic.Eq.mp' (fun (t : Nat) =>
       TL.eventually (Elect2.lts.taken .advance) σ t) (Nat.add_zero u) (hinf u)
-    Ex.elim hAt (fun (k : Nat) (hk : Elect2.lts.taken .advance σ (Nat.add k u)) =>
-      Ex.intro (fun (j : Nat) => Elect2.leaderB (σ (Nat.add j u)) = .true) (Nat.succ k) hk)
+    Logic.Ex.elim hAt (fun (k : Nat) (hk : Elect2.lts.taken .advance σ (Nat.add k u)) =>
+      Logic.Ex.intro (fun (j : Nat) => Elect2.leaderB (σ (Nat.add j u)) = .true) (Nat.succ k) hk)
 
 /-- Liveness as a leads-to: from a state with no leader, a leader is eventually chosen.
 The hypothesis is exactly the fair action; without it the theorem is false
@@ -383,21 +383,21 @@ def Elect2.live (σ : Trace Elect2) (hrun : Elect2.lts.Run σ) (hwf : Elect2.lts
 def Elect2.idleTrace : Trace Elect2 := Trace.const Elect2.init
 
 /-- The idle trace is a run. -/
-def Elect2.idleRun : Elect2.lts.Run Elect2.idleTrace := And.intro rfl (fun (t : Nat) => Or.inl rfl)
+def Elect2.idleRun : Elect2.lts.Run Elect2.idleTrace := Logic.And.intro rfl (fun (t : Nat) => Logic.Or.inl rfl)
 
 /-- The idle trace never chooses a leader. -/
 def Elect2.idleNoLeader : ¬ TL.eventually (TL.nowB Elect2.leaderB) Elect2.idleTrace 0 :=
   fun (h : TL.eventually (TL.nowB Elect2.leaderB) Elect2.idleTrace 0) =>
-    Ex.elim h (fun (k : Nat) (hk : Elect2.leaderB (Elect2.idleTrace (Nat.add k 0)) = .true) =>
-      Bool.trueNeFalse hk)
+    Logic.Ex.elim h (fun (k : Nat) (hk : Elect2.leaderB (Elect2.idleTrace (Nat.add k 0)) = .true) =>
+      Logic.Bool.trueNeFalse hk)
 
 /-- The idle run is not fair: `advance` is always enabled, so `WF` would force it to be
 taken, but the trace never changes. -/
 def Elect2.idleNotFair : ¬ Elect2.lts.WF .advance Elect2.idleTrace 0 :=
   fun (hwf : Elect2.lts.WF .advance Elect2.idleTrace 0) =>
-    let hen : TL.eventually (TL.always (TL.now (Elect2.lts.enabled .advance))) Elect2.idleTrace 0 := Ex.intro (fun (k : Nat) =>
+    let hen : TL.eventually (TL.always (TL.now (Elect2.lts.enabled .advance))) Elect2.idleTrace 0 := Logic.Ex.intro (fun (k : Nat) =>
       TL.always (TL.now (Elect2.lts.enabled .advance)) Elect2.idleTrace (Nat.add k 0)) 0 (fun (j : Nat) =>
         Elect2.enabled Elect2.init)
     let hinf : TL.always (TL.eventually (Elect2.lts.taken .advance)) Elect2.idleTrace 0 := hwf hen
-    Ex.elim (hinf 0) (fun (k : Nat) (hk : Elect2.lts.taken .advance Elect2.idleTrace (Nat.add k 0)) =>
-      Bool.trueNeFalse (Eq.symm hk))
+    Logic.Ex.elim (hinf 0) (fun (k : Nat) (hk : Elect2.lts.taken .advance Elect2.idleTrace (Nat.add k 0)) =>
+      Logic.Bool.trueNeFalse (Logic.Eq.symm hk))

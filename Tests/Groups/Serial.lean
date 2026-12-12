@@ -15,16 +15,16 @@ def serialRun (body : List String) (expected : String) (defs : String := "") : I
   linkRun [("main.wiz", src)] expected
   linkRun [("main.wiz", src)] expected (llvm := true)
 
-def serialTryAll : String := r#"def tryAll (t : Fd) : List SerialConfig → EIO String
+def serialTryAll : String := r#"def tryAll (t : Fd) : List Serial.SerialConfig → EIO String
   | .nil => EIO.pure ""
   | .cons c cs => do
     Serial.configure t c;
     s ← Serial.settings t;
     rest ← tryAll t cs;
-    EIO.pure (String.append (yesNo (SerialSettings.matches s c)) rest)
-def bauds : List Baud → List SerialConfig
+    EIO.pure (String.append (yesNo (Serial.SerialSettings.matches s c)) rest)
+def bauds : List Serial.Baud → List Serial.SerialConfig
   | .nil => .nil
-  | .cons b bs => .cons (SerialConfig.raw8N1 b) (bauds bs)
+  | .cons b bs => .cons (Serial.SerialConfig.raw8N1 b) (bauds bs)
 "#
 
 def serialGroup : Group where
@@ -33,9 +33,9 @@ def serialGroup : Group where
   parallel := true
   cases := [
     { name := "a pseudo-terminal: every byte value both ways, raw settings read back", run := fun _ =>
-        serialRun ["pty ← Pty.open", "let all := Bytes.range 256",
-          "t ← Serial.open pty.path (SerialConfig.raw8N1 .b115200)",
-          "s ← Serial.settings t", "say (yesNo (SerialSettings.matches s (SerialConfig.raw8N1 .b115200)))",
+        serialRun ["pty ← Serial.Pty.open", "let all := Bytes.range 256",
+          "t ← Serial.open pty.path (Serial.SerialConfig.raw8N1 .b115200)",
+          "s ← Serial.settings t", "say (yesNo (Serial.SerialSettings.matches s (Serial.SerialConfig.raw8N1 .b115200)))",
           "say (yesNo s.raw)", "say (Nat.toString s.minBytes)",
           "Fd.write t all", "Fd.write t all",
           "h ← Fd.readExactlyWithin pty.controller 512 (Duration.seconds 5)",
@@ -47,8 +47,8 @@ def serialGroup : Group where
           "Fd.close pty.controller"]
           "yes\nyes\n1\nall yes\nall yes\nend\n" },
     { name := "a terminal that does not answer in time", run := fun _ =>
-        serialRun ["pty ← Pty.open",
-          "t ← Serial.open pty.path (SerialConfig.raw8N1 .b9600)",
+        serialRun ["pty ← Serial.Pty.open",
+          "t ← Serial.open pty.path (Serial.SerialConfig.raw8N1 .b9600)",
           "t0 ← EIO.lift Clock.monotonic",
           "q ← Fd.readExactlyWithin t 3 (Duration.millis 300)", "t1 ← EIO.lift Clock.monotonic",
           "say (gotShow Bytes.empty q)", "say (yesNo (Duration.lt (Duration.millis 250) (Duration.sub t1 t0)))",
@@ -60,21 +60,21 @@ def serialGroup : Group where
           "Fd.close t", "Fd.close pty.controller"]
           "timeout after 0\nyes\ntimeout after 2\nnothing left\n" },
     { name := "settings: every rate, stop bits and flow control read back; errors", run := fun _ =>
-        serialRun ["pty ← Pty.open", "t ← Fd.open pty.path .readWrite OpenFlags.device",
+        serialRun ["pty ← Serial.Pty.open", "t ← Fd.open pty.path .readWrite OpenFlags.device",
           "s0 ← Serial.settings t", "say (yesNo s0.raw)",
-          "r ← tryAll t (List.append (bauds Baud.all) (.cons (SerialConfig.mk .b9600 .eight .none .two .none) (.cons (SerialConfig.mk .b57600 .eight .none .one .rtsCts) (.cons (SerialConfig.mk .b19200 .eight .none .two .xonXoff) .nil))))",
+          "r ← tryAll t (List.append (bauds Serial.Baud.all) (.cons (Serial.SerialConfig.mk .b9600 .eight .none .two .none) (.cons (Serial.SerialConfig.mk .b57600 .eight .none .one .rtsCts) (.cons (Serial.SerialConfig.mk .b19200 .eight .none .two .xonXoff) .nil))))",
           "say r", "s ← Serial.settings t",
-          r#"say (match s.baud with | .some b => Nat.toString (Baud.bitsPerSecond b) | .none => "?")"#,
+          r#"say (match s.baud with | .some b => Nat.toString (Serial.Baud.bitsPerSecond b) | .none => "?")"#,
           "say (Nat.toString s.stopBits)", "say (yesNo s.xonXoff)",
-          r#"say (match Baud.ofBitsPerSecond 115200 with | .some b => Nat.toString (Baud.toIndex b) | .none => "?")"#,
-          r#"say (match Baud.ofBitsPerSecond 115201 with | .some b => "?" | .none => "not standard")"#,
-          "q ← EIO.lift (Serial.configure t (SerialConfig.mk .b9600 .seven .even .one .none))",
+          r#"say (match Serial.Baud.ofBitsPerSecond 115200 with | .some b => Nat.toString (Serial.Baud.toIndex b) | .none => "?")"#,
+          r#"say (match Serial.Baud.ofBitsPerSecond 115201 with | .some b => "?" | .none => "not standard")"#,
+          "q ← EIO.lift (Serial.configure t (Serial.SerialConfig.mk .b9600 .seven .even .one .none))",
           r#"say (match q with | .ok _ => "7E1 kept?" | .error m => m)"#,
-          "p ← Fd.pipe", "e ← EIO.lift (Serial.configure p.1 (SerialConfig.raw8N1 .b9600))",
+          "p ← Fd.pipe", "e ← EIO.lift (Serial.configure p.1 (Serial.SerialConfig.raw8N1 .b9600))",
           r#"say (match e with | .ok _ => "?" | .error m => m)"#,
           "a ← EIO.lift (Serial.isTty t)", "b ← EIO.lift (Serial.isTty p.2)",
           "say (String.append (yesNo a) (yesNo b))",
-          r#"n ← EIO.lift (Serial.open "/nonexistent/tty" (SerialConfig.raw8N1 .b9600))"#,
+          r#"n ← EIO.lift (Serial.open "/nonexistent/tty" (Serial.SerialConfig.raw8N1 .b9600))"#,
           r#"say (match n with | .ok _ => "?" | .error m => m)"#,
           "Fd.close t", "Fd.close pty.controller"]
           ("no\nyesyesyesyesyesyesyesyesyesyesyesyesyesyesyesyesyes\n19200\n2\nyes\n7\nnot standard\n" ++

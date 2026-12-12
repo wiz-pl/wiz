@@ -16,6 +16,16 @@ namespace Wiz.Module
 def relPath (m : Name) : System.FilePath :=
   System.FilePath.mk ("/".intercalate (m.splitOn ".") ++ ".wiz")
 
+/-- The build-tree path of a module's artifacts: `A.B` ↦ `A/B`, the root file (`""`)
+↦ `core`. Each component keeps alphanumerics and `_`; anything else is `_`, so a module
+name can never leave the tree (a `.` separates directories, as `relPath` does). -/
+def artifactPath (m : Name) : String :=
+  if m == "" then "core" else
+  let part (s : String) : String :=
+    let s := String.ofList (s.toList.map fun c => if c.isAlphanum || c == '_' then c else '_')
+    if s.isEmpty then "_" else s
+  "/".intercalate ((m.splitOn ".").map part)
+
 /-- `A/B.wiz` (relative to a root) ↦ `A.B`. -/
 def nameOf (rel : System.FilePath) : Name :=
   let s := rel.toString
@@ -135,7 +145,9 @@ that appears later does too). Mixed into the key of the module, and of the main 
 the cache (`Cache.moduleKeys`, `Cache.elaborateWith`) and the isolated-module cache
 (`Frontend.isoKey`). -/
 def includesKey (resolve : String → String → Except String String) (m : Name) (src : String) : UInt64 :=
-  (includesOf src).foldl (fun k rel => mixHash k (hash (match resolve m rel with
+  -- sorted: the files a module `include_str`s are a set, so a hash over the order they are
+  -- mentioned in would be a key for the spelling, not for the module
+  (includesOf src).mergeSort (· < ·) |>.foldl (fun k rel => mixHash k (hash (match resolve m rel with
     | .ok text => "include-ok\x00" ++ text
     | .error e => "include-error\x00" ++ e))) (hash "include_str")
 
@@ -150,15 +162,32 @@ path as written. -/
 def cSourceKey (m : Name) (rel : String) : String := m ++ "\x00" ++ rel
 
 /-- Resolve the `link_c` files of the main file (in `dir`) and of the modules it reaches
-(with their paths): each relative to its own file. Files that don't exist are left out
-(the elaborator reports them). -/
-def cSourceTable (dir : System.FilePath) (src : String)
+(with their paths): each relative to its own file first, then — for a name that is not
+found there — along `linkPath` (the toolchain's `-L` directories). Files that don't exist
+are left out (the elaborator reports them).
+
+`linkPath` is what lets a `link_c` name a generated C file that is **not** in the tree: the
+C# grammar's `parser.c` is ~30 MB built by Nix, so `NativeLink.wiz` says
+`link_c "parser.c"` and the build passes `-L $(nix build .#tree-sitter-c-sharp --print-out-paths)/src`.
+Nothing is written into the checkout, and the file stays a plain name.
+-/
+def cSourceTable (linkPath : List System.FilePath) (dir : System.FilePath) (src : String)
     (mods : Std.HashMap Name (System.FilePath × String)) : IO (Std.HashMap String String) := do
   let mut t : Std.HashMap String String := {}
   for (m, base, text) in ("", dir, src) :: mods.toList.map (fun (n, p, txt) => (n, p.parent.getD ".", txt)) do
     for rel in cSourcesOf text do
-      let f := if System.FilePath.isAbsolute rel then System.FilePath.mk rel else base / rel
-      if ← f.pathExists then
+      -- (`local` is a Lean keyword, so the binder is `here`)
+      let here := if System.FilePath.isAbsolute rel then System.FilePath.mk rel else base / rel
+      -- the file itself first, then the `-L` lookup path (as a compiler searches `-L`)
+      let mut found : Option System.FilePath := none
+      if ← here.pathExists then found := some here
+      for d in linkPath do
+        if found.isNone then
+          let cand := d / rel
+          if ← cand.pathExists then found := some cand
+      match found with
+      | none => pure ()
+      | some f =>
         if !(← f.isDir) then t := t.insert (cSourceKey m rel) (← IO.FS.realPath f).toString
   pure t
 

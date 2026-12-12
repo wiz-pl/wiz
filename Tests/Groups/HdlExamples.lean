@@ -32,10 +32,14 @@ one that stops skipping) fails the gate: skipping is a decision, not a way to hi
 failure. A `-- test: run` example (`hdl-spi`, `hdl-stream`) is compiled and its `main`'s
 output compared, so its `.expected` is a real output oracle.
 
-Two examples in that range need minutes, not seconds: `hdl-uart-temporal.wiz` (the
-UART's temporal properties) and `hdl-verified.wiz` (kernel-checked at full width). The
-second range therefore gives every test a 900 s limit, so their `.expected` files are
-compared too. They are also elaborated by cases of their own in the same shard
+Several examples need minutes, not seconds: `hdl-arb-n.wiz` (the 2/3/4-master arbiter's
+netlist simulation), `hdl-uart-temporal.wiz` (the UART's temporal properties) and
+`hdl-verified.wiz` (kernel-checked at full width). `hdl-arb-n.wiz` gets its own case with
+1800 s (on the dev nodes it exceeds 900); every other test gets 900 s, and the ranges are
+split so each case stays under the suite's 3600 s wall: the rest of the first range at
+`hdl-display.wiz` (the arithmetic/bus/CRC examples, then the display/formal/match ones) and
+the operator half at `hdl-temporal.wiz` (memory/simulation/protocol, then
+temporal/UART/verified). They are also elaborated by cases of their own in the same shard
 (`hdl-uart-temporal` and `hdl-verified`, which check properties and axioms); that
 duplication is deliberate, so no golden is left out of the comparison.
 
@@ -187,13 +191,43 @@ def hdlExamplesGroup : Group where
   shard := "hdl"
   cases :=
     [ hdlMarkerCase
-    , hdlExamplesCase "hdl/examples/ up to mem: the arithmetic, bus, CDC, display and formal goldens"
-        (fun f => f < "examples/hdl-operators.wiz")
+    , hdlExamplesCase "hdl/examples/ the arbiter: the 2/3/4-master round-robin netlist"
+        (fun f => f == "examples/hdl-arb-n.wiz")
+        []
+        3000
+    , hdlExamplesCase "hdl/examples/ the Axi4 example: the Axi4 and Axi4Law checks"
+        (fun f => f == "examples/hdl-axi4.wiz")
+        []
+        1800
+    , hdlExamplesCase "hdl/examples/ the bus law example: the Bus law/circuit checks"
+        (fun f => f == "examples/hdl-bus-law.wiz")
+        []
+        2400
+    , hdlExamplesCase "hdl/examples/ up to display: the arithmetic, bus, CDC and CRC goldens"
+        (fun f => f < "examples/hdl-display.wiz" && f != "examples/hdl-arb-n.wiz"
+          && f != "examples/hdl-axi4.wiz" && f != "examples/hdl-bus-law.wiz")
         ["examples/hdl-crc-link.wiz"]
-    , hdlExamplesCase "hdl/examples/ from operators: the memory, simulation, protocol and verified goldens"
-        (fun f => !(f < "examples/hdl-operators.wiz"))
-        ["examples/hdl-sim-bench.wiz", "examples/hdl-verified-full.wiz",
-         "examples/hdl-verified-native.wiz"]
+        1800
+    , hdlExamplesCase "hdl/examples/ display to operators: the display, formal and match goldens"
+        (fun f => !(f < "examples/hdl-display.wiz") && f < "examples/hdl-operators.wiz")
+        []
+        900
+    , hdlExamplesCase "hdl/examples/ the protocols example: the APB/Wishbone/AxiLite/AxiStream/SPI checks"
+        (fun f => f == "examples/hdl-protocols.wiz")
+        []
+        2400
+    , hdlExamplesCase "hdl/examples/ from operators to sim: the memory, optic, pipe, primitive, protocol and signal goldens"
+        (fun f => !(f < "examples/hdl-operators.wiz") && f < "examples/hdl-sim.wiz"
+          && f != "examples/hdl-protocols.wiz")
+        ["examples/hdl-sim-bench.wiz"]
+        900
+    , hdlExamplesCase "hdl/examples/ from sim to temporal: the simulation and theorem goldens"
+        (fun f => !(f < "examples/hdl-sim.wiz") && f < "examples/hdl-temporal.wiz")
+        []
+        900
+    , hdlExamplesCase "hdl/examples/ from temporal: the temporal, UART and verified goldens"
+        (fun f => !(f < "examples/hdl-temporal.wiz"))
+        ["examples/hdl-verified-full.wiz", "examples/hdl-verified-native.wiz"]
         900 ]
 
 builtin_initialize registerGroup hdlExamplesGroup

@@ -233,7 +233,7 @@ def Scry.selectSources (db : Scry.Db Nat) (selected : List Nat) : Scry.Db Nat :=
 declares a `rowNat`, and the trust ledger imports the whole library at once, where a name
 two modules declare is an error; this copy is named for the claim. -/
 def Scry.claimRowNat (row : List U64) (i : Nat) : Nat :=
-  UIntN.toNat (List.getD row i (U64.ofNat 0))
+  UIntN.toNat (WordArray.List.getD row i (U64.ofNat 0))
 
 /-- The first two columns of a row. -/
 def Scry.rowPair (row : List U64) : Nat × Nat :=
@@ -489,7 +489,7 @@ def Scry.showSources (rels : List Nat) : String :=
 
 /-- A row decoded from the EDB (`use`/`guard`/`before` rows are built by
 `Scry.boundsFactsOfFunc` and read back here as `Nat`s). -/
-def Scry.natRowAt (row : List Nat) (i : Nat) : Nat := List.getD row i 0
+def Scry.natRowAt (row : List Nat) (i : Nat) : Nat := WordArray.List.getD row i 0
 
 def Scry.renderNatRow (row : List Nat) : String :=
   "(" ++ String.intercalate "," (List.map Nat.repr row) ++ ")"

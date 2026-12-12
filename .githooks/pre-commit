@@ -27,13 +27,28 @@ if ! command -v python3 >/dev/null 2>&1; then
   exit 0
 fi
 
-out=$(python3 scripts/repo-subsets.py --check 2>&1) && exit 0
+out=$(python3 scripts/repo-subsets.py --check 2>&1) || {
+  stale=$(printf '%s\n' "$out" | sed -n 's/.*stale for \([^;]*\);.*/\1/p')
+  if python3 scripts/repo-subsets.py --write >/dev/null 2>&1; then
+    git add .github/repo-subsets.json
+    echo "pre-commit: updated .github/repo-subsets.json (${stale:-unknown subsets}) and staged it"
+  else
+    echo "pre-commit: warning: could not update .github/repo-subsets.json; CI will report it" >&2
+  fi
+}
 
-stale=$(printf '%s\n' "$out" | sed -n 's/.*stale for \([^;]*\);.*/\1/p')
-if python3 scripts/repo-subsets.py --write >/dev/null 2>&1; then
-  git add .github/repo-subsets.json
-  echo "pre-commit: updated .github/repo-subsets.json (${stale:-unknown subsets}) and staged it"
-else
-  echo "pre-commit: warning: could not update .github/repo-subsets.json; CI will report it" >&2
+# The legacy-name allowlist is generated from the source too (its line numbers move
+# with every edit above them), so the same rule: check it, and regenerate all the
+# companions when stale. The checker's data files are compared by CI's
+# check-companion-lists.py; this hook keeps the common drift (the TSV) out of a commit.
+if ! python3 scripts/gen-legacy-names.py --check >/dev/null 2>&1; then
+  if python3 scripts/gen-legacy-names.py --lean Wiz/LegacyNamesData.lean \
+       --selfhost selfhost/LegacyNames.wiz --out legacy-names.tsv --quiet >/dev/null 2>&1 \
+     && python3 scripts/gen-legacy-names.py --update-digest >/dev/null 2>&1; then
+    git add legacy-names.tsv Wiz/LegacyNamesData.lean Wiz/LegacyNames.lean selfhost/LegacyNames.wiz
+    echo "pre-commit: regenerated the legacy-name companions and staged them"
+  else
+    echo "pre-commit: warning: could not regenerate legacy-names.tsv; CI will report it" >&2
+  fi
 fi
 exit 0

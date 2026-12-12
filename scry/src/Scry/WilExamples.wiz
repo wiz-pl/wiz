@@ -24,10 +24,10 @@ source.
 -/
 
 
-def Scry.i32 (n : Nat) : Wil.Val := Wil.Val.ofNat 32 .true n
+def Scry.WilExamples.i32 (n : Nat) : Wil.Val := Wil.Val.ofNat 32 .true n
 
 -- 2 + 3 * 4 = 14
-def Scry.arith : Wil.Program :=
+def Scry.WilExamples.arith : Wil.Program :=
   let two := Wil.var 0 Wil.i32;
   let three := Wil.var 1 Wil.i32;
   let four := Wil.var 2 Wil.i32;
@@ -44,7 +44,7 @@ def Scry.arith : Wil.Program :=
             (Wil.retV total) ] ]
 
 -- max(x, y), by a branch
-def Scry.maxOf : Wil.Program :=
+def Scry.WilExamples.maxOf : Wil.Program :=
   let x := Wil.var 0 Wil.i32;
   let y := Wil.var 1 Wil.i32;
   Wil.program
@@ -54,7 +54,7 @@ def Scry.maxOf : Wil.Program :=
         , Wil.block [] (Wil.retV x) ] ]
 
 -- inc(x) = x + 1; main calls it twice: 2 -> 3 -> 4
-def Scry.incTwice : Wil.Program :=
+def Scry.WilExamples.incTwice : Wil.Program :=
   let x := Wil.var 0 Wil.i32;
   let one := Wil.var 1 Wil.i32;
   let a := Wil.var 2 Wil.i32;
@@ -71,7 +71,7 @@ def Scry.incTwice : Wil.Program :=
             (Wil.retV c) ] ]
 
 -- sumTo(n) = n + (n-1) + ... + 0, by direct recursion
-def Scry.sumTo : Wil.Program :=
+def Scry.WilExamples.sumTo : Wil.Program :=
   let n := Wil.var 0 Wil.i32;
   let m := Wil.var 1 Wil.i32;
   let r := Wil.var 2 Wil.i32;
@@ -91,7 +91,7 @@ def Scry.sumTo : Wil.Program :=
             (Wil.retV r) ] ]
 
 -- 5!, iteratively: a back edge at block 1 and a branch at block 0
-def Scry.facLoop : Wil.Program :=
+def Scry.WilExamples.facLoop : Wil.Program :=
   let acc := Wil.var 0 Wil.i32;
   let i := Wil.var 1 Wil.i32;
   let limit := Wil.var 2 Wil.i32;
@@ -112,7 +112,7 @@ def Scry.facLoop : Wil.Program :=
         , Wil.block [] (Wil.retV acc) ] ]
 
 -- signed division and remainder: (-7) / 2 = -3, (-7) % 2 = -1
-def Scry.signedDiv : Wil.Program :=
+def Scry.WilExamples.signedDiv : Wil.Program :=
   let neg7 := Wil.var 0 Wil.i32;
   let two := Wil.var 1 Wil.i32;
   let q := Wil.var 2 Wil.i32;
@@ -127,7 +127,7 @@ def Scry.signedDiv : Wil.Program :=
             (Wil.retV q) ] ]
 
 -- the remainder of the same division: (-7) % 2 = -1
-def Scry.signedRem : Wil.Program :=
+def Scry.WilExamples.signedRem : Wil.Program :=
   let neg7 := Wil.var 0 Wil.i32;
   let two := Wil.var 1 Wil.i32;
   let r := Wil.var 2 Wil.i32;
@@ -140,7 +140,7 @@ def Scry.signedRem : Wil.Program :=
             (Wil.retV r) ] ]
 
 -- unsigned wrap-around: (2^32 - 1) + 2 = 1
-def Scry.wrapAdd : Wil.Program :=
+def Scry.WilExamples.wrapAdd : Wil.Program :=
   let big := Wil.var 0 (.int 32 .false);
   let two := Wil.var 1 (.int 32 .false);
   Wil.program
@@ -152,7 +152,7 @@ def Scry.wrapAdd : Wil.Program :=
             (Wil.retV big) ] ]
 
 -- p = alloc 4; *p = 7; return *p
-def Scry.storeLoad : Wil.Program :=
+def Scry.WilExamples.storeLoad : Wil.Program :=
   let p := Wil.var 0 (.ptr Wil.i32);
   let v := Wil.var 1 Wil.i32;
   let x := Wil.var 2 Wil.i32;
@@ -166,7 +166,7 @@ def Scry.storeLoad : Wil.Program :=
             (Wil.retV x) ] ]
 
 -- p = alloc 4; q = p + 2; *q = 5; return *q
-def Scry.gepLoad : Wil.Program :=
+def Scry.WilExamples.gepLoad : Wil.Program :=
   let p := Wil.var 0 (.ptr Wil.i32);
   let q := Wil.var 1 (.ptr Wil.i32);
   let v := Wil.var 2 Wil.i32;
@@ -182,7 +182,7 @@ def Scry.gepLoad : Wil.Program :=
             (Wil.retV x) ] ]
 
 -- p = alloc 4; q = p + 4; return *q   (one past the end)
-def Scry.oobLoad : Wil.Program :=
+def Scry.WilExamples.oobLoad : Wil.Program :=
   let p := Wil.var 0 (.ptr Wil.i32);
   let q := Wil.var 1 (.ptr Wil.i32);
   let x := Wil.var 2 Wil.i32;
@@ -195,7 +195,7 @@ def Scry.oobLoad : Wil.Program :=
             (Wil.retV x) ] ]
 
 -- p = alloc 1; free p; return *p   (use after free)
-def Scry.danglingLoad : Wil.Program :=
+def Scry.WilExamples.danglingLoad : Wil.Program :=
   let p := Wil.var 0 (.ptr Wil.i32);
   let x := Wil.var 1 Wil.i32;
   Wil.program
@@ -207,14 +207,14 @@ def Scry.danglingLoad : Wil.Program :=
             (Wil.retV x) ] ]
 
 -- assume false; return 0   (an infeasible path)
-def Scry.assumeFalse : Wil.Program :=
+def Scry.WilExamples.assumeFalse : Wil.Program :=
   let x := Wil.var 0 Wil.i32;
   Wil.program
     [ Wil.func "main" [] [x]
         [ Wil.block [Wil.num x 0, Wil.assume (.const .false)] (Wil.retV x) ] ]
 
 -- a goto that never leaves its block
-def Scry.spin : Wil.Program :=
+def Scry.WilExamples.spin : Wil.Program :=
   Wil.program
     [ Wil.func "main" [] [] [ Wil.block [] (Wil.jump (Wil.mkBlockId 0)) ] ]
 

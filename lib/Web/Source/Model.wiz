@@ -44,7 +44,7 @@ view fills `rows`/`findings`. The view renders whichever it gets.
 -/
 
 /-- One file in the reader: its stable id, path, language, text and line count. -/
-structure Source.File where
+structure Web.Source.Model.Source.File where
   id : String
   path : String
   language : String
@@ -53,34 +53,34 @@ structure Source.File where
 
 /-- One precomputed fact row. `columns` is the generic key/value shape every fact kind
 renders through, so a new kind is data, not a new view. -/
-structure Source.FactRow where
+structure Web.Source.Model.Source.FactRow where
   kind : String
   node : String
   fileId : String
-  span : Source.Span
+  span : Web.Source.Span.Source.Span
   columns : List (String × String)
 
 /-- One finding, already in UTF-16. `line`/`column` are the 1-based display position of
 the span's start. `claimId` is empty in P0 (no certificate yet; P1 fills it). -/
-structure Source.Finding where
+structure Web.Source.Model.Source.Finding where
   id : String
   fileId : String
   path : String
   rule : String
   severity : String
   message : String
-  span : Source.Span
+  span : Web.Source.Span.Source.Span
   line : Nat
   column : Nat
   checked : Bool
   claimId : String
 
 /-- One decoded `scry.source.answer/1`. -/
-structure Source.Answer where
+structure Web.Source.Model.Source.Answer where
   request : String
   status : String
   fileId : String
-  span : Option Source.Span
+  span : Option Web.Source.Span.Source.Span
   /-- The span as `L:C-L:C` (1-based) for display; the host fills it, so the view needs
   no line table to show where an answer points. -/
   spanText : String
@@ -88,55 +88,62 @@ structure Source.Answer where
   rule : String
   severity : String
   findingId : String
-  lines : List Hover.Line
-  rows : List Source.FactRow
-  findings : List Source.Finding
+  lines : List Web.Hover.Line
+  rows : List Web.Source.Model.Source.FactRow
+  findings : List Web.Source.Model.Source.Finding
+  /-- A live `textDocument/hover` result, verbatim (the live transport fills it; a
+  static export leaves it empty). The view renders it with `Web.Hover.card`, the same
+  Markdown reader the playground's card uses, so a live answer needs no lines here. -/
+  raw : String
 
 /-- The answer has content to show. -/
-def Source.Answer.shown (a : Source.Answer) : Bool :=
+def Web.Source.Model.Source.Answer.shown (a : Web.Source.Model.Source.Answer) : Bool :=
   String.eq a.status "ok"
 
 /-- One effect request: its name and a `fileId@start-stop` (or another) payload. -/
-structure Source.Request where
+structure Web.Source.Model.Source.Request where
   kind : String
   payload : String
 
 /-- The reader's state. `bundleLoaded` becomes true after the host's `"bundle"` effect;
-before that the page says so rather than drawing an empty reader. -/
-structure Source.Page where
+before that the page says so rather than drawing an empty reader. `focus` is a range
+the reader is pointing at that is not a finding (an LSP definition target): the source
+pane outlines it, and it is empty when there is none. -/
+structure Web.Source.Model.Source.Page where
   mode : String
   tool : String
-  files : List Source.File
-  findings : List Source.Finding
-  facts : List Source.FactRow
+  files : List Web.Source.Model.Source.File
+  findings : List Web.Source.Model.Source.Finding
+  facts : List Web.Source.Model.Source.FactRow
   openFile : Option String
   selected : Option String
-  hover : Option Source.Answer
-  info : Option Source.Answer
+  hover : Option Web.Source.Model.Source.Answer
+  info : Option Web.Source.Model.Source.Answer
   panel : String
   note : String
-  request : Option Source.Request
+  request : Option Web.Source.Model.Source.Request
   bundleLoaded : Bool
+  focus : Option Web.Source.Span.Source.Span
 
 /-- The first paint: nothing loaded yet, the findings panel. -/
-def Source.Page.initial : Source.Page :=
-  Source.Page.mk "static" "" [] [] [] .none .none .none .none "findings"
-    "loading the bundle…" .none .false
+def Web.Source.Model.Source.Page.initial : Web.Source.Model.Source.Page :=
+  Web.Source.Model.Source.Page.mk "static" "" [] [] [] .none .none .none .none "findings"
+    "loading the bundle…" .none .false .none
 
 /-- The first file (in the bundle's order) that a finding names. -/
-partial def Source.firstFileWithFinding (findings : List Source.Finding) :
-    List Source.File → Option String
+def Web.Source.Model.Source.firstFileWithFinding (findings : List Web.Source.Model.Source.Finding) :
+    List Web.Source.Model.Source.File → Option String
   | .nil => .none
   | .cons f rest =>
     match List.any (fun x => String.eq x.fileId f.id) findings with
     | .true => .some f.id
-    | .false => Source.firstFileWithFinding findings rest
+    | .false => Web.Source.Model.Source.firstFileWithFinding findings rest
 
 /-- The page with a loaded bundle. The open file is the first file that has a finding,
 else the first file (a stable choice: the bundle's file order is sorted). -/
-def Source.Page.loaded (s : Source.Page) (mode tool : String) (files : List Source.File)
-    (findings : List Source.Finding) (facts : List Source.FactRow) : Source.Page :=
-  let firstFindingFile : Option String := match Source.firstFileWithFinding findings files with
+def Web.Source.Model.Source.Page.loaded (s : Web.Source.Model.Source.Page) (mode tool : String) (files : List Web.Source.Model.Source.File)
+    (findings : List Web.Source.Model.Source.Finding) (facts : List Web.Source.Model.Source.FactRow) : Web.Source.Model.Source.Page :=
+  let firstFindingFile : Option String := match Web.Source.Model.Source.firstFileWithFinding findings files with
     | .some id => .some id
     | .none => match files with
       | .cons f _ => .some f.id
@@ -148,144 +155,215 @@ def Source.Page.loaded (s : Source.Page) (mode tool : String) (files : List Sour
     facts := facts, openFile := firstFindingFile, bundleLoaded := .true, note := note }
 
 /-- The file with `id`, if it is in the bundle. -/
-def Source.Page.file (s : Source.Page) (id : String) : Option Source.File :=
+def Web.Source.Model.Source.Page.file (s : Web.Source.Model.Source.Page) (id : String) : Option Web.Source.Model.Source.File :=
   List.find (fun f => String.eq f.id id) s.files
 
 /-- The finding with `id`, if it is in the index. -/
-def Source.Page.finding (s : Source.Page) (id : String) : Option Source.Finding :=
+def Web.Source.Model.Source.Page.finding (s : Web.Source.Model.Source.Page) (id : String) : Option Web.Source.Model.Source.Finding :=
   List.find (fun f => String.eq f.id id) s.findings
 
 /-- The open file. -/
-def Source.Page.current (s : Source.Page) : Option Source.File :=
+def Web.Source.Model.Source.Page.current (s : Web.Source.Model.Source.Page) : Option Web.Source.Model.Source.File :=
   match s.openFile with
-  | .some id => Source.Page.file s id
+  | .some id => Web.Source.Model.Source.Page.file s id
   | .none => match s.files with
     | .cons f _ => .some f
-    | .nil => (Option.none : Option Source.File)
+    | .nil => (Option.none : Option Web.Source.Model.Source.File)
 
 /-- The findings of one file, in the bundle's (semantic-id) order. -/
-def Source.Page.findingsOf (s : Source.Page) (fileId : String) : List Source.Finding :=
+def Web.Source.Model.Source.Page.findingsOf (s : Web.Source.Model.Source.Page) (fileId : String) : List Web.Source.Model.Source.Finding :=
   List.filter (fun f => String.eq f.fileId fileId) s.findings
 
 /-- The selected finding, when one is selected. -/
-def Source.Page.selection (s : Source.Page) : Option Source.Finding :=
+def Web.Source.Model.Source.Page.selection (s : Web.Source.Model.Source.Page) : Option Web.Source.Model.Source.Finding :=
   match s.selected with
-  | .some id => Source.Page.finding s id
+  | .some id => Web.Source.Model.Source.Page.finding s id
   | .none => .none
 
 -- ## Messages and routes
 
 /-- The page's messages: open a file, select a finding, ask the host for the hover card
-or the info view at a span, dismiss a panel, or switch the side panel. `hoverSpan` and
-`infoSpan` carry `FILEID@START-STOP` (the same text a route uses). -/
-inductive Source.Msg where
+or the info view at a span, focus a definition range, dismiss a panel, or switch the
+side panel. `hoverSpan` and `infoSpan` carry `FILEID@START-STOP` (the same text a route
+uses); `focusSpan` carries the target of a definition row. -/
+inductive Web.Source.Model.Source.Msg where
   | openFile (id : String)
   | select (id : String)
   | hoverSpan (span : String)
   | infoSpan (span : String)
+  | focusSpan (span : String)
   | clearHover
   | closeInfo
   | panel (name : String)
 
 /-- The request payload for a span in a file. -/
-def Source.spanPayload (fileId : String) (span : Source.Span) : String :=
+def Web.Source.Model.Source.spanPayload (fileId : String) (span : Web.Source.Span.Source.Span) : String :=
   String.append fileId (String.append "@"
     (String.append (Nat.repr span.start) (String.append "-" (Nat.repr span.stop))))
 
+/-- A one-unit span at a UTF-16 offset, as a request payload (the live host's pointer
+position). `none` when the offset is not a number. -/
+def Web.Source.Model.Source.spanAtPayload (fileId offset : String) : Option String :=
+  match String.parseNat offset with
+  | .some n => .some (Web.Source.Model.Source.spanPayload fileId (Web.Source.Span.Source.Span.make n (n + 1)))
+  | .none => .none
+
 /-- A request payload back into a file id and a span. -/
-def Source.parsePayload (payload : String) : Option (String × Source.Span) :=
+def Web.Source.Model.Source.parsePayload (payload : String) : Option (String × Web.Source.Span.Source.Span) :=
   match String.splitOn payload "@" with
   | .cons file (.cons range _) => match String.splitOn range "-" with
     | .cons a (.cons b _) => match String.parseNat a, String.parseNat b with
-      | .some start, .some stop => .some (file, Source.Span.make start stop)
+      | .some start, .some stop => .some (file, Web.Source.Span.Source.Span.make start stop)
       | _, _ => .none
     | _ => .none
   | _ => .none
 
-/-- Open a file (clearing the panels). -/
-def Source.Page.openFileIn (s : Source.Page) (id : String) : Source.Page :=
+/-- Open a file (clearing the panels and any live focus). -/
+def Web.Source.Model.Source.Page.openFileIn (s : Web.Source.Model.Source.Page) (id : String) : Web.Source.Model.Source.Page :=
   { s with openFile := .some id, selected := .none, hover := .none, info := .none,
-    note := "" }
+    focus := .none, note := "" }
 
 /-- Select a finding: open its file at its span and make it the selection. -/
-def Source.Page.selectFinding (s : Source.Page) (id : String) : Source.Page :=
-  match Source.Page.finding s id with
+def Web.Source.Model.Source.Page.selectFinding (s : Web.Source.Model.Source.Page) (id : String) : Web.Source.Model.Source.Page :=
+  match Web.Source.Model.Source.Page.finding s id with
   | .none => { s with note := String.append "no finding " id }
   | .some f => { s with openFile := .some f.fileId, selected := .some f.id,
-      hover := .none, info := .none, note := "" }
+      hover := .none, info := .none, focus := .none, note := "" }
 
 /-- A hover request for a span payload. -/
-def Source.Page.askHover (s : Source.Page) (payload : String) : Source.Page :=
-  match Source.parsePayload payload with
+def Web.Source.Model.Source.Page.askHover (s : Web.Source.Model.Source.Page) (payload : String) : Web.Source.Model.Source.Page :=
+  match Web.Source.Model.Source.parsePayload payload with
   | .none => { s with note := "bad hover payload" }
   | .some p => { s with openFile := .some p.1, hover := .none,
-      request := .some (Source.Request.mk "hover" payload), note := "" }
+      request := .some (Web.Source.Model.Source.Request.mk "hover" payload), note := "" }
 
 /-- An info request for a span payload. -/
-def Source.Page.askInfo (s : Source.Page) (payload : String) : Source.Page :=
-  match Source.parsePayload payload with
+def Web.Source.Model.Source.Page.askInfo (s : Web.Source.Model.Source.Page) (payload : String) : Web.Source.Model.Source.Page :=
+  match Web.Source.Model.Source.parsePayload payload with
   | .none => { s with note := "bad info payload" }
   | .some p => { s with openFile := .some p.1, info := .none, panel := "info",
-      request := .some (Source.Request.mk "info" payload), note := "" }
+      request := .some (Web.Source.Model.Source.Request.mk "info" payload), note := "" }
+
+/-- A definition request for a span payload: the live host answers with
+`scry.source.answer/1` (`request = "definition"`), whose located rows are targets. -/
+def Web.Source.Model.Source.Page.askDefinition (s : Web.Source.Model.Source.Page) (payload : String) : Web.Source.Model.Source.Page :=
+  match Web.Source.Model.Source.parsePayload payload with
+  | .none => { s with note := "bad definition payload" }
+  | .some p => { s with openFile := .some p.1, hover := .none, info := .none,
+      panel := "info", focus := .none,
+      request := .some (Web.Source.Model.Source.Request.mk "definition" payload), note := "" }
+
+/-- A live `textDocument/hover` result (`raw`) for the span in `payload`. The card is
+`Web.Hover`'s, the same component the playground uses; a `null` result is the "no
+answer" state, not an error. -/
+def Web.Source.Model.Source.Page.lspHover (s : Web.Source.Model.Source.Page) (payload raw : String) : Web.Source.Model.Source.Page :=
+  match Web.Source.Model.Source.parsePayload payload with
+  | .none => { s with note := "bad hover payload" }
+  | .some p =>
+    let spanText := match Web.Source.Model.Source.Page.file s p.1 with
+      | .some f => Web.Source.Span.Source.Span.show (Web.EditorModel.index f.text) p.2
+      | .none => "";
+    let status := match String.trim raw with
+      | "null" => "none"
+      | "" => "none"
+      | _ => "ok";
+    { s with hover := .some (Web.Source.Model.Source.Answer.mk "hover" status p.1 (.some p.2) spanText
+        "LSP hover" "" "" "" [] [] [] raw), request := .none, note := "" }
+
+/-- The first located target of a definition answer: a row that names a file the
+reader has and a non-empty span. -/
+def Web.Source.Model.Source.firstLocatedRow : List Web.Source.Model.Source.FactRow → Option (String × Web.Source.Span.Source.Span)
+  | .nil => .none
+  | .cons r rest =>
+    match Bool.and (Bool.not (String.isEmpty r.fileId)) (Bool.not (Web.Source.Span.Source.Span.isEmpty r.span)) with
+    | .true => .some (r.fileId, r.span)
+    | .false => Web.Source.Model.Source.firstLocatedRow rest
 
 /-- The page's update: a message from the view. -/
-def Source.Page.step (s : Source.Page) (m : Source.Msg) : Source.Page :=
+def Web.Source.Model.Source.Page.step (s : Web.Source.Model.Source.Page) (m : Web.Source.Model.Source.Msg) : Web.Source.Model.Source.Page :=
   match m with
-  | .openFile id => Source.Page.openFileIn s id
-  | .select id => Source.Page.selectFinding s id
-  | .hoverSpan payload => Source.Page.askHover s payload
-  | .infoSpan payload => Source.Page.askInfo s payload
+  | .openFile id => Web.Source.Model.Source.Page.openFileIn s id
+  | .select id => Web.Source.Model.Source.Page.selectFinding s id
+  | .hoverSpan payload => Web.Source.Model.Source.Page.askHover s payload
+  | .infoSpan payload => Web.Source.Model.Source.Page.askInfo s payload
+  | .focusSpan payload => match Web.Source.Model.Source.parsePayload payload with
+    | .some p => { s with openFile := .some p.1, selected := .none, hover := .none,
+        info := .none, focus := .some p.2, note := "" }
+    | .none => { s with note := "bad definition span" }
   | .clearHover => { s with hover := .none }
   | .closeInfo => { s with info := .none, panel := "findings" }
   | .panel name => { s with panel := name }
 
 /-- The pending request(s), as the host reads them (`Page.requests` in the playground's
 shape: `[{"kind": …, "payload": …}]`). -/
-def Source.Page.requests (s : Source.Page) : String :=
+def Web.Source.Model.Source.Page.requests (s : Web.Source.Model.Source.Page) : String :=
   match s.request with
   | .none => "[]"
   | .some r => Json.render (Json.mkArr
       [Json.mkObj [("kind", Json.mkStr r.kind), ("payload", Json.mkStr r.payload)]])
 
 /-- Clear the serviced request (`wiz_loom_effect "ack" kind`). -/
-def Source.Page.ack (s : Source.Page) (kind : String) : Source.Page :=
+def Web.Source.Model.Source.Page.ack (s : Web.Source.Model.Source.Page) (kind : String) : Web.Source.Model.Source.Page :=
   match s.request with
   | .some r => match String.eq r.kind kind with
     | .true => { s with request := .none }
     | .false => s
   | .none => s
 
-/-- Store a decoded answer in the panel its `request` names. -/
-def Source.Page.answer (s : Source.Page) (a : Source.Answer) : Source.Page :=
+/-- Optic.Store a decoded answer in the panel its `request` names. A definition answer also
+focuses its first located target and opens that file (a "jump to source"): the info
+panel keeps every target, so a target outside the bundle is still named. -/
+def Web.Source.Model.Source.Page.answer (s : Web.Source.Model.Source.Page) (a : Web.Source.Model.Source.Answer) : Web.Source.Model.Source.Page :=
   match String.eq a.request "info" with
   | .true => { s with info := .some a, panel := "info", request := .none }
-  | .false => { s with hover := .some a, request := .none }
+  | .false => match String.eq a.request "definition" with
+    | .true =>
+      let focus := Web.Source.Model.Source.firstLocatedRow a.rows;
+      { s with info := .some a, panel := "info", hover := .none, request := .none,
+        openFile := match focus with
+          | .some p => .some p.1
+          | .none => s.openFile,
+        focus := match focus with
+          | .some p => .some p.2
+          | .none => .none }
+    | .false => { s with hover := .some a, request := .none }
 
 /-- The route for a file and span: `#/src/<fileId>@L:C-L:C` (1-based, from the span). -/
-def Source.Page.spanRoute (s : Source.Page) (file : Source.File) (span : Source.Span) : String :=
-  let i := EditorModel.index file.text;
+def Web.Source.Model.Source.Page.spanRoute (s : Web.Source.Model.Source.Page) (file : Web.Source.Model.Source.File) (span : Web.Source.Span.Source.Span) : String :=
+  let i := Web.EditorModel.index file.text;
   String.append "#/src/" (String.append file.id
-    (String.append "@" (Source.Span.show i span)))
+    (String.append "@" (Web.Source.Span.Source.Span.show i span)))
 
 /-- Handle a hash route. `#/f/<id>` selects a finding; `#/src/<fileId>@L:C[-L:C]` opens
-the file and asks for the hover card there; `#/file/<fileId>` opens the file. Anything
-else is a one-line note, never a blank page. The page returns itself and the request it
-wants the host to service (if any). -/
-def Source.Page.route (s : Source.Page) (hash : String) : Source.Page :=
+the file and asks for the hover card there; `#/def/<fileId>@L:C[-L:C]` opens the file and
+focuses the range (a definition target, no request); `#/file/<fileId>` opens the file.
+Anything else is a one-line note, never a blank page. The page returns itself and the
+request it wants the host to service (if any). -/
+def Web.Source.Model.Source.Page.route (s : Web.Source.Model.Source.Page) (hash : String) : Web.Source.Model.Source.Page :=
   let body := match String.stripPrefix hash "#" with
     | .some rest => rest
     | .none => hash;
   match String.splitOn body "/" with
-  | .cons "" (.cons "f" (.cons id _)) => Source.Page.selectFinding s id
-  | .cons "" (.cons "file" (.cons id _)) => Source.Page.openFileIn s id
-  | .cons "" (.cons "src" (.cons rest _)) =>
+  | .cons "" (.cons "f" (.cons id _)) => Web.Source.Model.Source.Page.selectFinding s id
+  | .cons "" (.cons "file" (.cons id _)) => Web.Source.Model.Source.Page.openFileIn s id
+  | .cons "" (.cons "def" (.cons rest _)) =>
     match String.splitOn rest "@" with
-    | .cons fileId (.cons frag _) => match Source.Page.file s fileId with
+    | .cons fileId (.cons frag _) => match Web.Source.Model.Source.Page.file s fileId with
       | .none => { s with note := String.append "no file " fileId }
-      | .some f => match Source.Span.parse (EditorModel.index f.text) frag with
+      | .some f => match Web.Source.Span.Source.Span.parse (Web.EditorModel.index f.text) frag with
         | .none => { s with openFile := .some f.id,
             note := String.append "bad span " frag }
-        | .some span => Source.Page.askHover s (Source.spanPayload f.id span)
+        | .some span => { s with openFile := .some f.id, selected := .none,
+            hover := .none, info := .none, focus := .some span, note := "" }
+    | _ => s
+  | .cons "" (.cons "src" (.cons rest _)) =>
+    match String.splitOn rest "@" with
+    | .cons fileId (.cons frag _) => match Web.Source.Model.Source.Page.file s fileId with
+      | .none => { s with note := String.append "no file " fileId }
+      | .some f => match Web.Source.Span.Source.Span.parse (Web.EditorModel.index f.text) frag with
+        | .none => { s with openFile := .some f.id,
+            note := String.append "bad span " frag }
+        | .some span => Web.Source.Model.Source.Page.askHover s (Web.Source.Model.Source.spanPayload f.id span)
     | _ => s
   | _ => match String.isEmpty body with
     | .true => s

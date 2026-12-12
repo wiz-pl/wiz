@@ -282,6 +282,23 @@ def cmdGroup : Group where
         let r ← parseFileOk ("declare_syntax_cat item\nsyntax ident \"=\" num : item\n" ++
           "syntax \"items\" item* \"end\" : term\n#check items a = 1 b = 2 end")
         checkEq "(command.check (term.items_end [(item.= a 1) (item.= b 2)]))" r.commands[3]!.toSExpr },
+    { name := "the same notation (function application) in two syntax categories", run := fun _ => do
+        -- categories are independent grammars: the same juxtaposition rule, even the same
+        -- explicit kind name, is declared in each; the enclosing rule picks the category
+        let r ← parseFileOk
+          ("declare_syntax_cat a\ndeclare_syntax_cat b\nsyntax ident : a\nsyntax ident : b\n" ++
+           "syntax:lead (name := app) a:max (colGt a:max)+ : a\n" ++
+           "syntax:lead (name := app) b:max (colGt b:max)+ : b\n" ++
+           "syntax:lead \"ga \" a : term\nsyntax:lead \"gb \" b : term\n" ++
+           "#check ga f x\n#check gb f y")
+        checkEq 10 r.commands.size },
+    { name := "left-recursive category: seed-growing a leading self-reference", run := fun _ => do
+        let r ← parseFileOk ("declare_syntax_cat c\nsyntax num : c\nsyntax c? \"+\" num : c\n" ++
+          "syntax \"go \" c : term\n#check go 1 + 2 + 3")
+        -- two `c.+` nodes: `((1 + 2) + 3)`, the seed grown twice (the parse itself is
+        -- checked by `parseFileOk`; the tree shape is the left nesting)
+        let sx := r.commands[4]!.toSExpr
+        checkEq 2 ((sx.splitOn "c.+").length - 1) },
     { name := "new keywords are reserved afterwards", run := fun _ => do
         let r := parseFile "syntax \"if\" term \"then\" term \"else\" term : term\ndef if := x"
         checkEq 1 r.messages.size },

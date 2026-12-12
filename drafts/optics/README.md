@@ -30,8 +30,8 @@ shipped-binary `-I drafts/optics` path is gone because the definitions moved.
 ```text
 drafts/optics/check.sh /path/to/worktree/.lake/build/bin/wiz
 wiz check -I drafts/optics drafts/optics/Tests.wiz
-wiz check -I drafts/storage-engine -I drafts/optics drafts/storage-engine/Storage.wiz
-wiz check -I drafts/storage-engine -I drafts/optics drafts/optics/EngineIndex.wiz
+wiz check -I Tests/fixtures/storage-engine -I drafts/optics Tests/fixtures/storage-engine/Storage.wiz
+wiz check -I Tests/fixtures/storage-engine -I drafts/optics drafts/optics/EngineIndex.wiz
 wiz run   -I drafts/optics drafts/optics/Smoke.wiz
 ```
 
@@ -142,7 +142,7 @@ annotated away in `lib/Optic.wiz`.
 
 * The IO halves of the storage engine (`Durable.wiz`, `Compact.wiz`) need the worktree
   build; unrelated to the optics change.
-* `drafts/storage-engine/Tests.wiz` has pre-existing duplicate definitions
+* `Tests/fixtures/storage-engine/Tests.wiz` has pre-existing duplicate definitions
   (`kindIndex`, `uniqueLabel`, `setLabel`, `delNode`) also defined in `Storage.wiz`.
 * `Writer`'s `Wandering.Lawful` is not proved (it needs pair eta + `Delta.empty`); the
   law is stated. `TraversalP`/`PrismP`/`IsoP` laws are tested on values, not proved as

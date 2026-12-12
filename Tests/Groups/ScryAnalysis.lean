@@ -16,7 +16,7 @@ The pure half of "a scry run is an ordinary Wiz file" (`wiz-notes/scry-as-wiz.md
   `wiz.widget/1` bundle with the `scry.analysis/1` extension.
 
 The Quire half (encoding, `openQ`/`getQ`/`putQ`, snapshots, the writer lock) is compiled
-code and is tested by `drafts/scry-analysis/tests/effect-test.wiz`.
+code and is tested by `Tests/fixtures/scry-analysis/tests/effect-test.wiz`.
 -/
 
 open Wiz
@@ -28,7 +28,7 @@ for the suite (`Tests.scryLoader`). -/
 def loader : IO (Name → Option String) := Tests.scryLoader
 
 def imports : String :=
-  "import Scry.AnalysisFile\nimport Scry.Facts\nimport Web.Widget\nimport Json\nimport Text\n"
+  "import Deriving\nimport Scry.AnalysisFile\nimport Scry.Facts\nimport Web.Widget\nimport Json\nimport Text\n"
 
 def runProbe (body : String) : IO (List String) := do
   let src := imports ++ body ++ "\n"
@@ -42,7 +42,7 @@ def runProbe (body : String) : IO (List String) := do
 def evalTexts (body : String) (expected : List String) : IO Unit := do
   checkEq expected (← runProbe body)
 
-/-- The fixture graph (the same stores as `drafts/scry-analysis/fixtures`), as Wiz
+/-- The fixture graph (the same stores as `Tests/fixtures/scry-analysis/fixtures`), as Wiz
 constructors, and the view/claim over it. -/
 def fixtures : String :=
   "def nd (id : Nat) (kind field : String) (parent : Option Nat) (s e : Nat) : Scry.Node :=\n" ++
@@ -53,7 +53,7 @@ def fixtures : String :=
   "  Scry.Edge.mk (Scry.edgeId id) (Scry.nodeId src) (Scry.nodeId dst) label\n" ++
   "def store (files : List Scry.SourceFile) (nodes : List Scry.Node) (edges : List Scry.Edge)\n" ++
   "    (rels : List Scry.Relation) : Scry.Facts :=\n" ++
-  "  match Scry.finishFacts \"scry-facts\" 1 \"c\" files nodes edges rels with\n" ++
+  "  match Scry.Facts.finishFacts \"scry-facts\" 1 \"c\" files nodes edges rels with\n" ++
   "  | .ok f => f\n" ++
   "  | .error _ => Scry.emptyGraph\n" ++
   "def alpha : Scry.Facts := store\n" ++
@@ -155,26 +155,26 @@ def group : Group where
       run := fun _ => evalTexts (fixtures ++
         "def disp : String := Scry.analysisDisplay claim graphView\n" ++
         "#eval String.startsWith disp \"WIZ_WIDGET:\"\n" ++
-        "#eval match Widget.parseDisplay disp with\n" ++
+        "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => Json.getStr j \"schema\"\n" ++
         "  | .none => \"none\"\n" ++
-        "#eval match Widget.parseDisplay disp with\n" ++
+        "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => match Json.get j \"scry\" with\n" ++
         "    | .some e => Json.getStr e \"schema\"\n" ++
         "    | .none => \"\"\n" ++
         "  | .none => \"\"\n" ++
-        "#eval match Widget.parseDisplay disp with\n" ++
+        "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => match Json.get j \"scry\" with\n" ++
         "    | .some e => match Json.get e \"claim\" with\n" ++
         "      | .some c => Json.getStr c \"status\"\n" ++
         "      | .none => \"\"\n" ++
         "    | .none => \"\"\n" ++
         "  | .none => \"\"\n" ++
-        "#eval Nat.repr (List.length (Widget.widgetsOf disp))\n" ++
-        "#eval match Widget.parseDisplay disp with\n" ++
+        "#eval Nat.repr (List.length (Web.Widget.widgetsOf disp))\n" ++
+        "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => String.contains (Json.getStr j \"html\") \"wiz-widget\"\n" ++
         "  | .none => Bool.false\n" ++
-        "#eval match Widget.parseDisplay disp with\n" ++
+        "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => match Json.get j \"scry\" with\n" ++
         "    | .some e => match Json.get e \"findings\" with\n" ++
         "      | .some fs => Nat.repr (List.length (Json.asList fs))\n" ++

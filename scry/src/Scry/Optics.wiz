@@ -1,4 +1,5 @@
 import Text
+import Deriving
 import Logic
 import Functor
 import Scry.Wil
@@ -126,11 +127,11 @@ def Scry.Fold.read {S A : Type} (f : Scry.Fold S A) (s : S) : List A := f.toList
 /-- Compose two folds: for each outer focus, take the inner fold. -/
 def Scry.Fold.comp {S A B : Type} (f : Scry.Fold S A) (g : Scry.Fold A B) :
     Scry.Fold S B :=
-  Scry.Fold.mk (fun s => List.flatMap (f.toList s) g.toList)
+  Scry.Fold.mk (fun s => Functor.List.flatMap (f.toList s) g.toList)
 
 /-- The composition law for folds is definitional. -/
 def Scry.Fold.comp_toList {S A B : Type} (f : Scry.Fold S A) (g : Scry.Fold A B) (s : S) :
-    (Scry.Fold.comp f g).toList s = List.flatMap (f.toList s) g.toList := rfl
+    (Scry.Fold.comp f g).toList s = Functor.List.flatMap (f.toList s) g.toList := rfl
 
 /-- Map a getter over every focus of a fold. This is the common query path:
 `Fold S A → Getter A B → Fold S B`. -/
@@ -220,12 +221,12 @@ def Scry.Traversal.fromLens {S A : Type} (l : Scry.Lens S A) : Scry.Traversal S 
 def Scry.Traversal.comp {S A B : Type} (t : Scry.Traversal S A) (u : Scry.Traversal A B) :
     Scry.Traversal S B :=
   Scry.Traversal.mk
-    (fun s => List.flatMap (t.toList s) u.toList)
+    (fun s => Functor.List.flatMap (t.toList s) u.toList)
     (fun f s => t.over (fun a => u.over f a) s)
 
 /-- The toList composition law is definitional. -/
 def Scry.Traversal.comp_toList {S A B : Type} (t : Scry.Traversal S A) (u : Scry.Traversal A B) (s : S) :
-    (Scry.Traversal.comp t u).toList s = List.flatMap (t.toList s) u.toList := rfl
+    (Scry.Traversal.comp t u).toList s = Functor.List.flatMap (t.toList s) u.toList := rfl
 
 /-- OverId for a traversal. -/
 def Scry.Traversal.OverId {S A : Type} (t : Scry.Traversal S A) : Prop :=
@@ -240,7 +241,7 @@ def Scry.Traversal.OverList {S A : Type} (t : Scry.Traversal S A) : Prop :=
 /-- `List.map id xs = xs`. -/
 def Scry.listMapId {A : Type} : (xs : List A) → List.map (fun x => x) xs = xs
   | .nil => rfl
-  | .cons x xs => Eq.congrArg (List.cons x) (Scry.listMapId xs)
+  | .cons x xs => Logic.Eq.congrArg (List.cons x) (Scry.listMapId xs)
 
 /-- The list traversal: every element, in order; `over` is `List.map`. -/
 def Scry.Traversal.list {A : Type} : Scry.Traversal (List A) A :=
@@ -449,7 +450,7 @@ def Scry.PointsTo.ptIdF (func : String) (var : Nat) : Scry.Fold Scry.PtResult Na
 
 /-- The registers that have a location, as a read-only fold. -/
 def Scry.PointsTo.ptVarsF : Scry.Fold Scry.PtState (Scry.VarKey × List Scry.Loc) :=
-  Scry.Fold.mk (fun st => List.map (fun e => e.2) (U64Map.toList st.pt))
+  Scry.Fold.mk (fun st => List.map (fun e => e.2) (WordMap.U64Map.toList st.pt))
 
 /-- The resolved targets of an indirect call. -/
 def Scry.PointsTo.indirectF (func : String) (point : Nat) : Scry.Fold Scry.PtResult String :=

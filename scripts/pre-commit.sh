@@ -140,10 +140,6 @@ check_docs_style() {
   python3 "$root/scripts/check-docs-style.py" --root "$root" --quiet
 }
 
-check_prelude_drift() {
-  python3 "$root/scripts/check-prelude-drift.py" --root "$root" --quiet
-}
-
 check_doc_links() {
   python3 "$root/scripts/check-doc-links.py" --root "$root" --quiet
 }
@@ -413,17 +409,6 @@ else
   run_check "docs links" check_doc_links
 fi
 
-# the self-hosted frontend's embedded prelude against lib/Prelude.wiz (no build:
-# Python 3 standard library only; a checkout of the library and the frontend is needed)
-if ! have python3; then
-  skip_check "prelude drift" "python3 not found"
-elif [ ! -f "$root/scripts/check-prelude-drift.py" ]; then
-  skip_check "prelude drift" "scripts/check-prelude-drift.py is missing"
-elif [ ! -f "$root/lib/Prelude.wiz" ] || [ ! -f "$root/selfhost/Frontend.wiz" ]; then
-  skip_check "prelude drift" "not a full checkout (no lib/Prelude.wiz or selfhost/Frontend.wiz)"
-else
-  run_check "prelude drift" check_prelude_drift
-fi
 
 # wiz fmt --check, only the changed .wiz files (one file at a time)
 if [ ! -s "$work/wiz-files" ]; then

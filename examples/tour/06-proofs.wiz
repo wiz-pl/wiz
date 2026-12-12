@@ -23,12 +23,12 @@ def same_double (m n : Nat) (h : m = n) : double m = double n := by
   rfl
 
 -- the connectives of lib/Logic.wiz: ∧, ∨, ¬, ↔, ∃
-def and_swap {P Q : Prop} (h : P ∧ Q) : Q ∧ P := And.intro h.2 h.1
+def and_swap {P Q : Prop} (h : P ∧ Q) : Q ∧ P := Logic.And.intro h.2 h.1
 def or_swap {P Q : Prop} (h : P ∨ Q) : Q ∨ P :=
-  Or.elim h (fun p => Or.inr p) (fun q => Or.inl q)
-def exists_double : ∃ n, double n = 8 := Ex.intro (fun n => double n = 8) 4 rfl
+  Logic.Or.elim h (fun p => Logic.Or.inr p) (fun q => Logic.Or.inl q)
+def exists_double : ∃ n, double n = 8 := Logic.Ex.intro (fun n => double n = 8) 4 rfl
 
--- functions that are equal at every argument are equal (`funext` in lib/Logic.wiz is this one line)
-def funext' {A B : Type} (f g : A → B) (h : (x : A) → f x = g x) : f = g := h
+-- functions that are equal at every argument are equal (`Logic.funext` in lib/Logic.wiz is this one line)
+def Logic.funext' {A B : Type} (f g : A → B) (h : (x : A) → f x = g x) : f = g := h
 
 #print axioms zero_add

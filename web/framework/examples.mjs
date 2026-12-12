@@ -43,6 +43,7 @@ inductive Colour where
   | red
   | green
   | blue
+  deriving Repr
 
 def favourite : Colour := Colour.green
 

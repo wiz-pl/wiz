@@ -19,8 +19,7 @@ cp "$HERE/infoview.html" "$HERE/infoview.js" "$HERE/playground-lsp.js" "$HERE/ls
    "$HERE/widgets.js" "$HERE/widgets.css" \
    "$HERE/squiggles.js" "$HERE/completions.js" "$HERE/hover.js" "$HERE/overlays.css" "$OUT/"
 mkdir -p "$OUT/framework"
-cp "$HERE/framework/mount.js" "$HERE/framework/driver.js" "$HERE/framework/runtime.js" \
-   "$HERE/framework/editor-text.js" "$OUT/framework/"
+cp "$HERE"/framework/*.js "$OUT/framework/"
 python3 -m http.server --bind 127.0.0.1 --directory "$OUT" $((PORT + 1)) >/dev/null 2>&1 &
 HTTP=$!
 TOKDIR=$(mktemp -d)

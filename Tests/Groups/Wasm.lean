@@ -18,6 +18,15 @@ def nodeAvailable : IO Bool := do
     pure (out.exitCode == 0)
   catch _ => pure false
 
+/-- The 1-based line of the first line of `path` that contains `needle`. A positioned
+error's line moves whenever the library is edited, so the checks derive it from the
+source instead of pinning a copy of the file's current layout. -/
+def declLine (path : String) (needle : String) : IO Nat := do
+  let lines := (← IO.FS.readFile path).splitOn "\n"
+  match lines.findIdx? (·.contains needle) with
+  | some i => pure (i + 1)
+  | none => throw (IO.userError s!"`{path}` has no line containing `{needle}`")
+
 /-- Elaborate a source with the test library and compile `main` to a Wasm module. The
 module is checked by `Wiz.WasmValidate.validate` before it is returned, so a test sees
 the same structural validation that `Build.compileWasm` does. -/
@@ -69,7 +78,7 @@ def wasmRun (src expected : String) : IO Unit := do
 /-- The interpreter's answer for `main`: append `#eval main` and take its one info
 message. This is the oracle for a golden test (the C backend's result is the same tree). -/
 def wasmNative (src : String) : IO String := do
-  let s := runFrontend (R := ZeroOneMany) (src ++ "\n#eval main\n")
+  let s := runFrontend (R := ZeroOneMany) (src ++ "\n#term main\n")
     { loader := ← libLoader, trustedModule := Tests.libModule }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
@@ -125,7 +134,7 @@ def wasmTrapIr (fragment : String) : IO Unit := do
 
 /-- The validator must reject damaged bytes, not just accept the encoder's output. -/
 def wasmValidatorCatchesDamage : IO Unit := do
-  let (_, _, bytes) ← wasmCompile "import Prelude\ndef main : Nat := 1 + 2"
+  let (_, _, bytes) ← wasmCompile "import Deriving\nimport Prelude\ndef main : Nat := 1 + 2"
   match WasmValidate.validate bytes with
   | .ok () => pure ()
   | .error e => throw (IO.userError s!"a valid module was rejected: {e}")
@@ -305,45 +314,45 @@ def wasmGroup : Group where
         check (Wasm.typeIndex? #[{ params := #[.i64], results := #[.i64] }]
           { params := #[.i32], results := #[.i32] }).isNone "an unknown signature has no type index" },
     { name := "arithmetic (the interpreter is the oracle)", run := fun _ =>
-        wasmGolden "import Prelude\ndef fact : Nat → Nat\n  | .zero => 1\n  | .succ n => (.succ n) * fact n\ndef main : Nat := fact 12 + 7 * 9 - (Nat.pred 0)" },
+        wasmGolden "import Deriving\nimport Prelude\ndef fact : Nat → Nat\n  | .zero => 1\n  | .succ n => (.succ n) * fact n\ndef main : Nat := fact 12 + 7 * 9 - (Nat.pred 0)" },
     { name := "arithmetic at every size (small and BigInt)", run := fun _ =>
-        wasmGolden ("import Prelude\ndef big : Nat := Nat.pow 3 50\n" ++
+        wasmGolden ("import Deriving\nimport Prelude\ndef big : Nat := Nat.pow 3 50\n" ++
           "def main : List Nat := .cons (Nat.div big 1000007) (.cons (Nat.mod big 1000007) " ++
           "(.cons (Nat.div 100 7) (.cons (Nat.mod 100 0) (.cons (Nat.land big (Nat.pow 2 70 - 1)) " ++
           "(.cons (Nat.lor 12 10) (.cons (Nat.xor big big) (.cons (Nat.shiftLeft 3 70) " ++
           "(.cons (Nat.shiftRight big 40) (.cons (Nat.log2 big) (.cons (Nat.log2 0) " ++
           "(.cons (Nat.pow 0 0) .nil)))))))))))") },
     { name := "control flow: nested cases and a join point", run := fun _ =>
-        wasmGolden ("import Prelude\ndef classify (n : Nat) : Nat := match n with\n" ++
+        wasmGolden ("import Deriving\nimport Prelude\ndef classify (n : Nat) : Nat := match n with\n" ++
           "  | .zero => 10\n  | .succ m => match m with\n" ++
           "    | .zero => 20\n    | .succ k => match k with\n      | .zero => 30\n      | .succ j => j + 40\n" ++
           "def main : Nat := classify 7 + classify 0 + classify 1") },
     { name := "mutual recursion through direct calls", run := fun _ =>
-        wasmGolden ("import Prelude\nmutual\ndef even : Nat → Bool\n  | .zero => .true\n  | .succ n => odd n\n" ++
+        wasmGolden ("import Deriving\nimport Prelude\nmutual\ndef even : Nat → Bool\n  | .zero => .true\n  | .succ n => odd n\n" ++
           "def odd : Nat → Bool\n  | .zero => .false\n  | .succ n => even n\nend\n" ++
           "def main : Nat := match even 1000 with | .true => 1 | .false => 0") },
     { name := "closures, partial and over-application", run := fun _ =>
-        wasmGolden ("import Prelude\ndef add3 (a b c : Nat) : Nat := a + b + c\n" ++
+        wasmGolden ("import Deriving\nimport Prelude\ndef add3 (a b c : Nat) : Nat := a + b + c\n" ++
           "def apply2 (f : Nat → Nat) (x : Nat) : Nat := f (f x)\n" ++
           "def digits (x : Nat) : Nat → Nat := fun y => x * 10 + y\n" ++
           "def main : Nat := apply2 (add3 1 2) 10 + digits 4 5") },
     { name := "codata: lazy observations (lazyTag/lazySet)", run := fun _ =>
-        wasmGolden ("import Prelude\ncoinductive Stream (A : Type) where\n  head : A\n  tail : Stream A\n" ++
+        wasmGolden ("import Deriving\nimport Prelude\ncoinductive Stream (A : Type) where\n  head : A\n  tail : Stream A\n" ++
           "def nats (n : Nat) : Stream Nat\n  | .head => n\n  | .tail => nats (n + 1)\n" ++
           "def main : Nat := (nats 1).tail.tail.head") },
     { name := "generic data: a recursive constructor built from variables (pack/mkObj)", run := fun _ =>
-        wasmGolden ("import Prelude\ninductive Tree where\n  | leaf\n  | node (l : Tree) (r : Tree)\n" ++
+        wasmGolden ("import Deriving\nimport Prelude\ninductive Tree where\n  | leaf\n  | node (l : Tree) (r : Tree)\n" ++
           "def mk (x : Tree) : Tree := Tree.node x x\n" ++
           "def size : Tree → Nat\n  | .leaf => 1\n  | .node l r => size l + size r + 1\n" ++
           "def main : Nat := size (mk (mk Tree.leaf))") },
     { name := "strings are algebraic values", run := fun _ =>
-        wasmRun "import Prelude\ndef main : String := String.append \"hello, \" (String.append \"world\" \"!\")"
+        wasmRun "import Deriving\nimport Prelude\ndef main : String := String.append \"hello, \" (String.append \"world\" \"!\")"
           "\"hello, world!\"" },
     { name := "numbers and big integers (the JS host's BigInt bridge)", run := fun _ =>
-        wasmRun "import Prelude\ndef fact : Nat → Nat\n  | .zero => 1\n  | .succ n => (.succ n) * fact n\ndef main : Nat := fact 25"
+        wasmRun "import Deriving\nimport Prelude\ndef fact : Nat → Nat\n  | .zero => 1\n  | .succ n => (.succ n) * fact n\ndef main : Nat := fact 25"
           "15511210043330985984000000" },
     { name := "small numbers, division, powers and bits", run := fun _ =>
-        wasmRun ("import Prelude\ndef big : Nat := Nat.pow 3 50\n" ++
+        wasmRun ("import Deriving\nimport Prelude\ndef big : Nat := Nat.pow 3 50\n" ++
           "def main : List Nat := .cons (Nat.div big 1000007) (.cons (Nat.mod big 1000007) (.cons (Nat.div 100 7) " ++
           "(.cons (Nat.mod 100 0) (.cons (Nat.land big (Nat.pow 2 70 - 1)) (.cons (Nat.lor 12 10) " ++
           "(.cons (Nat.xor big big) (.cons (Nat.shiftLeft 3 70) (.cons (Nat.shiftRight big 40) " ++
@@ -351,20 +360,20 @@ def wasmGroup : Group where
           "(.cons (Nat.shiftLeft 1 62) .nil)))))))))))))")
           ".cons 717892962441115500 (.cons 961749 (.cons 14 (.cons 100 (.cons 98282295666516288457 (.cons 14 (.cons 0 (.cons 3541774862152233910272 (.cons 652924416219 (.cons 79 (.cons 0 (.cons 1 (.cons 2305843009213693952 (.cons 4611686018427387904 .nil)))))))))))))" },
     { name := "closures and partial application", run := fun _ =>
-        wasmRun "import Prelude\ndef adder (n : Nat) : Nat → Nat := fun x => x + n\ndef twice (f : Nat → Nat) (x : Nat) : Nat := f (f x)\ndef main : Nat := twice (adder 10) 1"
+        wasmRun "import Deriving\nimport Prelude\ndef adder (n : Nat) : Nat → Nat := fun x => x + n\ndef twice (f : Nat → Nat) (x : Nat) : Nat := f (f x)\ndef main : Nat := twice (adder 10) 1"
           "21" },
     { name := "join points (a non-tail case's continuation)", run := fun _ =>
-        wasmRun "import Prelude\ndef g (n : Nat) : Nat := (match n with | .zero => 1 | .succ m => m) + 5\ndef main : Nat := g 10"
+        wasmRun "import Deriving\nimport Prelude\ndef g (n : Nat) : Nat := (match n with | .zero => 1 | .succ m => m) + 5\ndef main : Nat := g 10"
           "14" },
     { name := "memoised suspensions", run := fun _ =>
-        wasmRun ("import Prelude\ndef twice (t : Unit → Nat) : Nat := t () + t ()\n" ++
+        wasmRun ("import Deriving\nimport Prelude\ndef twice (t : Unit → Nat) : Nat := t () + t ()\n" ++
           "def lazyAdd (m n : Nat) : Unit → Nat := memo (fun _ => m + n)\n" ++
           "def main : Nat := twice (lazyAdd 20 1) + twice (memo (fun _ => 0))") "42" },
     { name := "over-application of a memo thunk (arguments survive forcing)", run := fun _ =>
-        wasmGolden ("import Prelude\ndef f : Unit → Nat → Nat := memo (fun _ => fun x => x + 1)\n" ++
+        wasmGolden ("import Deriving\nimport Prelude\ndef f : Unit → Nat → Nat := memo (fun _ => fun x => x + 1)\n" ++
           "def main : Nat := f () 41") },
     { name := "closed definitions (the value is shared when it does work)", run := fun _ =>
-        wasmRun "import Prelude\ndef c : Nat := 7 * 2\ndef main : Nat := c + c" "28" },
+        wasmRun "import Deriving\nimport Prelude\ndef c : Nat := 7 * 2\ndef main : Nat := c + c" "28" },
     { name := "arrays (Std's Array externs)", run := fun _ =>
         wasmRun ("import Std\ndef arr : Array Nat := Array.push (Array.push (Array.empty) 1) 40\n" ++
           "def main : Nat := Array.getD arr 1 0 * 100 + Array.getD (Array.set arr 0 2) 0 0") "4002" },
@@ -373,7 +382,7 @@ def wasmGroup : Group where
     { name := "an allocation loop completes in bounded memory", run := fun _ =>
         -- 800 trees of 4095 nodes: ~105 MB allocated, one tree live at a time. Under the
         -- bump allocator this peak was every allocation (1600+ pages).
-        wasmRunPeak ("import Prelude\ninductive Tree where\n  | leaf\n  | node (l : Tree) (r : Tree)\n" ++
+        wasmRunPeak ("import Deriving\nimport Prelude\ninductive Tree where\n  | leaf\n  | node (l : Tree) (r : Tree)\n" ++
           "def full : Nat → Tree\n  | .zero => Tree.leaf\n  | .succ k => Tree.node (full k) (full k)\n" ++
           "def size : Tree → Nat\n  | .leaf => 1\n  | .node l r => size l + size r\n" ++
           "partial def spin (i acc : Nat) : Nat := match i with\n" ++
@@ -381,7 +390,7 @@ def wasmGroup : Group where
           "def main : Nat := spin 800 0") "3276800" 8 },
     { name := "alloc/free/realloc churn keeps the peak bounded", run := fun _ =>
         -- lists of constructors with 0..3 fields (four size classes), rebuilt 200 times
-        wasmRunPeak ("import Prelude\ninductive Shape where\n  | dot\n  | lin (a : Nat)\n" ++
+        wasmRunPeak ("import Deriving\nimport Prelude\ninductive Shape where\n  | dot\n  | lin (a : Nat)\n" ++
           "  | quad (a b : Nat)\n  | hexa (a b c : Nat)\n" ++
           "def mk : Nat → List Shape\n  | .zero => .nil\n  | .succ k => match Nat.mod k 4 with\n" ++
           "    | .zero => .cons Shape.dot (mk k)\n    | .succ a => match a with\n" ++
@@ -395,7 +404,7 @@ def wasmGroup : Group where
           "  | .zero => acc\n  | .succ j => loop j (acc + total (mk 1500))\n" ++
           "def main : Nat := loop 200 0") "450000" 8 },
     { name := "closures and memo thunks are reclaimed in a loop", run := fun _ =>
-        wasmRunPeak ("import Prelude\ndef adder (k : Nat) : Nat → Nat := fun x => x + k\n" ++
+        wasmRunPeak ("import Deriving\nimport Prelude\ndef adder (k : Nat) : Nat → Nat := fun x => x + k\n" ++
           "def applyTo (f : Nat → Nat) (x : Nat) : Nat := f x\n" ++
           "partial def loop (i acc : Nat) : Nat := match i with\n" ++
           "  | .zero => acc\n  | .succ j =>\n" ++
@@ -406,7 +415,7 @@ def wasmGroup : Group where
     { name := "functional updates reuse cells (reset/reuse)", run := fun _ =>
         -- each `incAll` rebuilds the list; `reset`/`reuse` keep the cells, so the peak is
         -- one list, and the result is the sum of (i + 1)
-        wasmRunPeak ("import Prelude\ndef mkList : Nat → List Nat\n  | .zero => .nil\n" ++
+        wasmRunPeak ("import Deriving\nimport Prelude\ndef mkList : Nat → List Nat\n  | .zero => .nil\n" ++
           "  | .succ k => .cons k (mkList k)\n" ++
           "def sumList : List Nat → Nat\n  | .nil => 0\n  | .cons x xs => x + sumList xs\n" ++
           "def incAll : List Nat → List Nat\n  | .nil => .nil\n" ++
@@ -417,25 +426,25 @@ def wasmGroup : Group where
     { name := "deep mutual tail recursion completes (return_call)", run := fun _ =>
         -- 200k frames: without tail calls this exhausts the engine's stack (as the
         -- non-tail trap case below still does)
-        wasmRun ("import Prelude\nmutual\ndef even : Nat → Bool\n  | .zero => .true\n" ++
+        wasmRun ("import Deriving\nimport Prelude\nmutual\ndef even : Nat → Bool\n  | .zero => .true\n" ++
           "  | .succ n => odd n\ndef odd : Nat → Bool\n  | .zero => .false\n" ++
           "  | .succ n => even n\nend\n" ++
           "def main : Nat := match even 200000 with | .true => 1 | .false => 0") "1" },
     { name := "deep self tail recursion is a loop (jmp/return_call)", run := fun _ =>
-        wasmRun ("import Prelude\npartial def countdown (n acc : Nat) : Nat := match n with\n" ++
+        wasmRun ("import Deriving\nimport Prelude\npartial def countdown (n acc : Nat) : Nat := match n with\n" ++
           "  | .zero => acc\n  | .succ k => countdown k (acc + 1)\n" ++
           "def main : Nat := countdown 200000 0") "200000" },
     { name := "closed definitions are built once and shared (CAF cache)", run := fun _ =>
-        wasmCafCached ("import Prelude\ndef c : List Nat := .cons 1 (.cons 2 (.cons 3 .nil))\n" ++
+        wasmCafCached ("import Deriving\nimport Prelude\ndef c : List Nat := .cons 1 (.cons 2 (.cons 3 .nil))\n" ++
           "def sumList : List Nat → Nat\n  | .nil => 0\n  | .cons x xs => x + sumList xs\n" ++
           "def main : Nat := sumList c + sumList c") "12" },
     { name := "the emitted module bytes are deterministic", run := fun _ =>
-        wasmDeterministic ("import Prelude\ndef c : List Nat := .cons 1 (.cons 2 .nil)\n" ++
+        wasmDeterministic ("import Deriving\nimport Prelude\ndef c : List Nat := .cons 1 (.cons 2 .nil)\n" ++
           "partial def loop (n acc : Nat) : Nat := match n with\n" ++
           "  | .zero => acc\n  | .succ k => loop k (acc + 1)\n" ++
           "def main : Nat := loop 20 0 + (match c with | .nil => 0 | .cons x _ => x)") },
     { name := "the validator requires the tail-call proposal", run := fun _ => do
-        let (_, _, bytes) ← wasmCompile ("import Prelude\npartial def loop (n : Nat) : Nat := match n with\n" ++
+        let (_, _, bytes) ← wasmCompile ("import Deriving\nimport Prelude\npartial def loop (n : Nat) : Nat := match n with\n" ++
           "  | .zero => 0\n  | .succ k => loop k\ndef main : Nat := loop 10")
         match WasmValidate.validate bytes { tailCalls := false } with
         | .ok () => throw (IO.userError "the validator accepted return_call with the tail-call feature off")
@@ -444,7 +453,7 @@ def wasmGroup : Group where
     { name := "trap: an `unreachable` entry fails under the host", run := fun _ =>
         wasmTrapIr "unreachable" },
     { name := "trap: deep non-tail recursion exhausts the engine's stack", run := fun _ =>
-        wasmTrap ("import Prelude\npartial def deep (n : Nat) : Nat := n + deep (n + 1)\ndef main : Nat := deep 0")
+        wasmTrap ("import Deriving\nimport Prelude\npartial def deep (n : Nat) : Nat := n + deep (n + 1)\ndef main : Nat := deep 0")
           "stack" },
     { name := "the validator rejects damaged bytes", run := fun _ => wasmValidatorCatchesDamage },
     { name := "IO main is rejected", run := fun _ => do
@@ -461,7 +470,7 @@ def wasmGroup : Group where
         unless ← nodeAvailable do skipMissing "no node"; return
         let host : System.FilePath := "web" / "wasm-host.mjs"
         unless ← host.pathExists do skipMissing "no web/wasm-host.mjs"; return
-        let s := runFrontend (R := ZeroOneMany) "import Prelude\ndef main : Nat := 6 * 7"
+        let s := runFrontend (R := ZeroOneMany) "import Deriving\nimport Prelude\ndef main : Nat := 6 * 7"
           { loader := ← libLoader, trustedModule := Tests.libModule }
         let dir ← IO.FS.createTempDir
         let file := dir / "wiz_main.wasm"
@@ -485,7 +494,7 @@ def wasmGroup : Group where
         let dir ← IO.FS.createTempDir
         try
           let src := dir / "wasm.wiz"
-          IO.FS.writeFile src "import Prelude\ndef main : Nat := 6 * 7\n"
+          IO.FS.writeFile src "import Deriving\nimport Prelude\ndef main : Nat := 6 * 7\n"
           let exe ← IO.FS.realPath ((← IO.appPath).parent.getD "." / "wiz")
           -- an empty CWD has no `web/`: the old lookup was relative to the CWD and failed
           let out ← IO.Process.output
@@ -498,7 +507,7 @@ def wasmGroup : Group where
         finally
           IO.FS.removeDirAll dir },
     { name := "--lib and --no-main are refused for the Wasm target", run := fun _ => do
-        let s := runFrontend (R := ZeroOneMany) "import Prelude\ndef main : Nat := 1"
+        let s := runFrontend (R := ZeroOneMany) "import Deriving\nimport Prelude\ndef main : Nat := 1"
           { loader := ← libLoader, trustedModule := Tests.libModule }
         let dir ← IO.FS.createTempDir
         match ← Build.build ({} : Toolchain) s "main" (dir / "m.wasm") false true false 0 true with
@@ -543,7 +552,8 @@ def wasmGroup : Group where
         match sel with
         | .ok _ => throw (IO.userError "an extern with no wasm implementation was selected")
         | .error e =>
-          check ((e.splitOn "lib/IO.wiz:254:1").length > 1) e
+          let line ← declLine "lib/IO.wiz" "Bytes.empty : Bytes"
+          check ((e.splitOn s!"lib/IO.wiz:{line}:1").length > 1) e
           check ((e.splitOn "no-target-implementation").length > 1) e
           check ((e.splitOn "`Bytes.empty`").length > 1) e
           check ((e.splitOn "implemented by: c").length > 1) e
@@ -556,7 +566,8 @@ def wasmGroup : Group where
         match ← Build.build ({} : Toolchain) s "main" (dir / "m.wasm") false false false 0 true with
         | .ok _ => throw (IO.userError "the build accepted a program with no wasm implementation")
         | .error e =>
-          check ((e.splitOn "lib/IO.wiz:254:1").length > 1) e
+          let line ← declLine "lib/IO.wiz" "Bytes.empty : Bytes"
+          check ((e.splitOn s!"lib/IO.wiz:{line}:1").length > 1) e
           check ((e.splitOn "no-target-implementation").length > 1) e
           check ((e.splitOn "`Bytes.empty` has no `wasm` implementation (implemented by: c)").length > 1) e },
     { name := "dropping the wasm row is a positioned refusal at lib/Std.wiz", run := fun _ => do
@@ -567,7 +578,8 @@ def wasmGroup : Group where
         match sel with
         | .ok _ => throw (IO.userError "Array.push was selected without a wasm row")
         | .error e =>
-          check ((e.splitOn "lib/Std.wiz:37:1").length > 1) e
+          let line ← declLine "lib/Std.wiz" "Array.push : {A : Type}"
+          check ((e.splitOn s!"lib/Std.wiz:{line}:1").length > 1) e
           check ((e.splitOn "no-target-implementation").length > 1) e
           check ((e.splitOn "`Array.push`").length > 1) e },
     { name := "a wasm row whose symbol is not a runtime function fails as a codegen error", run := fun _ => do

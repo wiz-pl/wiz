@@ -20,7 +20,7 @@ one case per pipeline:
 * `#run` — the Lean frontend's IR interpreter;
 * Lean → C — the `implemented_by` natives in `runtime/`;
 * Wiz → C — the self-hosted frontend's C (`selfhost/`), for the prelude fragment it
-  covers (its `Nat` is 63 bits and it has no `import Word`);
+  covers (its `Nat` is the host's numbers; it has no `import Word`);
 * the kernel, by `refl`, for a curated subset: the definitions compute, not just an
   interpreter.
 
@@ -68,7 +68,9 @@ def semHelpers : String :=
   "def double : Nat → Float64 → Float64\n  | .zero, x => x\n  | .succ k, x => double k (Float64.add x x)\n"
 
 def imports : String :=
-  "import Word\nimport Int\nimport Text\nimport IO\nimport Data.WordBytes\n"
+  -- `Deriving` is where `Repr Nat`/`Repr (List A)` live: `#eval main` on a `List Nat`
+  -- needs the instance, and the prelude no longer brings it in implicitly.
+  "import Deriving\nimport Word\nimport Int\nimport Text\nimport IO\nimport Data.WordBytes\n"
 
 /-- `main : List Nat`, the channel the interpreters and C read back. -/
 def natProgram (cells : Array SCell) : String :=
@@ -86,7 +88,7 @@ def floatProgram (cells : Array SCell) : String :=
 
 /-- `main : IO Unit`, printing one value per line, in the selfhost Prelude fragment. -/
 def selfhostProgram (cells : Array SCell) : String :=
-  "import Prelude\ndef b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
+  "import Prelude\nimport IO\nimport Text\ndef b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
   "def main : IO Unit := do\n" ++
   (String.join (cells.toList.map fun c =>
     s!"  IO.println (Nat.toString ({c.expr}));\n")) ++
@@ -171,7 +173,8 @@ def runWizC (program : String) : IO Got := do
       return .failed s!"selfhost frontend: {comp.stdout.take 1000}{comp.stderr.take 2000}"
     let rt := (← IO.currentDir) / "selfhost"
     let args := #["-O1", "-w", s!"-I{rt}"] ++ tc.gcCflags.toArray ++
-      #[(dir / "out.c").toString, "-o", (dir / "prog").toString] ++ tc.gcLdflags.toArray
+      #[(dir / "out.c").toString, "-o", (dir / "prog").toString] ++
+      tc.gmp.toArray ++ tc.gcLdflags.toArray
     let cc ← IO.Process.output { cmd := tc.cc, args, cwd := dir }
     if cc.exitCode != 0 then
       match noC cc.stderr with

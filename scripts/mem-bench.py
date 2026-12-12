@@ -61,15 +61,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIB = 1024
 MIB = 1024
 
-CHECKER_FILES = [
-    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Frontend.wiz",
-    "selfhost/Tables.wiz", "selfhost/Check.wiz",
-]
-FRONTEND_FILES = [
-    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Frontend.wiz",
-]
+# The toolchain's module sets (compiler, frontend, backend) are all derived from the
+# module graph by `selfhost_files.py`; nothing here is a hand list.
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import selfhost_files
+
+CHECKER_FILES = selfhost_files.files("compilerFiles")
+FRONTEND_FILES = selfhost_files.files("frontendFiles")
 
 # name, argv template, cap in MiB, what it is
 #   {wiz}     the compiler under test
@@ -91,8 +89,8 @@ CORPUS = [
     ("build-stdlib-bench", ["{wiz}", "build", "--no-cache",
                             "bench/stdlib-bench.wiz", "-o", "{out}"], 2048,
      "build (elaborate, lower, emit C, cc) of the standard-library benchmark"),
-    ("selfhost-checker", None, 1024,
-     "the self-hosted checker checking the whole frontend (413 MiB target)"),
+    ("selfhost-checker", ["{checker}", "check", "--plain", "input.wiz", "-I", "{lib}"], 1024,
+     "the self-hosted toolchain checking the whole frontend (413 MiB target)"),
 ]
 
 
@@ -206,20 +204,30 @@ def ensure_checker(wiz, quiet=False, force=False, timeout=1800, interval=0.02):
     the largest step of a cold run, so it is what a runner's memory must cover.
     """
     d = work_dir()
-    src = os.path.join(d, "checker.wiz")
+    tc = os.path.join(d, "toolchain")
+    mods = os.path.join(tc, "selfhost")
+    os.makedirs(mods, exist_ok=True)
+    # the program is the checked-in module graph: copy it under the root the module
+    # names are relative to (`selfhost.Cli` is `selfhost/Cli.wiz`) and write this
+    # bench's build identity over the development defaults
+    for f in CHECKER_FILES:
+        shutil.copyfile(os.path.join(ROOT, f), os.path.join(mods, os.path.basename(f)))
+    build_info = os.path.join(mods, "BuildInfo.wiz")
+    write_if_different(build_info,
+                       "import Prelude\n\nnamespace __root__\n"
+                       f'def defaultLibRoot : String := "{ROOT}/lib"\n'
+                       'def wizVersion : String := "bench"\n'
+                       'def toolchainId : String := "bench"\nend\n')
+    src = os.path.join(mods, "Main.wiz")
     exe = os.path.join(d, "selfhost-checker")
-    text = ("import IO\nimport Std\n" +
-            "\n".join(strip_imports(open(os.path.join(ROOT, f), encoding="utf-8").read())
-                      for f in CHECKER_FILES))
-    changed = write_if_different(src, text)
-    fresh = os.path.exists(exe) and not force and not changed and all(
+    fresh = os.path.exists(exe) and not force and all(
         os.path.getmtime(os.path.join(ROOT, f)) <= os.path.getmtime(exe)
-        for f in CHECKER_FILES)
+        for f in CHECKER_FILES + [build_info])
     if fresh:
         return exe, "cached", {}
     if not quiet:
         print(f"building the self-hosted checker -> {exe}", file=sys.stderr)
-    r = run_measured([wiz, "build", src, "-o", exe] + build_flags(), ROOT,
+    r = run_measured([wiz, "build", src, "-I", tc, "-o", exe] + build_flags(), ROOT,
                      dict(os.environ), timeout, interval)
     if r["exit"] != 0 or r["timed_out"]:
         sys.stderr.write(r["stdout"])
@@ -360,12 +368,9 @@ def make_corpus(wiz, out_binary, checker, rundir):
     max_reps = {"check-example-hdl": 1, "build-stdlib-bench": 2,
                 "selfhost-checker": 2}
     for name, argv, cap, note in CORPUS:
-        template = argv if argv is not None else ["{checker}"]
-        if argv is None:
-            argv = [checker]
-        else:
-            argv = [a.format(wiz=wiz, out=out_binary, checker=checker,
-                             rundir=rundir) for a in argv]
+        template = argv
+        argv = [a.format(wiz=wiz, out=out_binary, checker=checker,
+                         rundir=rundir, lib=os.path.join(ROOT, "lib")) for a in argv]
         if len(argv) > 1 and argv[1] == "build":
             argv += build_flags()
         cwd = rundir if name == "selfhost-checker" else ROOT

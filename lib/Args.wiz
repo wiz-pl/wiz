@@ -186,7 +186,7 @@ def Args.longStep (spec : Args.Spec) (st : Args.State) (a : String) : Args.State
     | .some b => b
     | .none => a match String.splitOn body "=" with
       | .nil => {st with error := .some (.unknownFlag a)}
-      | .cons name .nil => match String.isEmpty name with
+      | [name] => match String.isEmpty name with
         | .true => {st with error := .some (.unknownFlag a)}
         | .false => match Args.findLong spec.flags name with
           | .none => {st with error := .some (.unknownFlag ("--" ++ name))}

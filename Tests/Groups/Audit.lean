@@ -428,9 +428,10 @@ def compiled (src : String) (llvm : Bool) : IO (Option String) := do
     if e.isToolchain then skipMissing "no toolchain"; pure none
     else throw (IO.userError e.message)
 
-/-- What `#eval main` prints. -/
+/-- What `#term main` prints (the constructor readback `#eval` used to print; `#eval`
+now goes through `Repr`, and these programs' expected values are the readback). -/
 def evaluated (src : String) : IO String := do
-  let s ← elabLib (src ++ "#eval main\n")
+  let s ← elabLib (src ++ "#term main\n")
   match s.messages.toList.filter (·.severity == .info) |>.getLast? with
   | some m => pure m.text
   | none => throw (IO.userError "#eval printed nothing")
@@ -871,7 +872,7 @@ def dropQSrc : String :=
   "end\n"
 
 def kernelProgram (queries : List Query) : IO String := do
-  let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+  let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
   -- (P2) every query gets its proof markers first, with `Kernel.wiz`'s own pass, as the
   -- Lean side marks with `Mark.infer` (`leanAnswer`); a term the pre-P2 kernel rejects is
   -- not marked (the pass checks nothing), so it answers `error` as before
@@ -938,7 +939,7 @@ def kernelGroup : Group where
 /-! ## Paradoxes
 
 Each attempt is rejected at the first line that needs the inconsistency
-(`/workspace/wiz-notes/soundness-audit-2.md`, §6, names the rule for each). The core-term
+(the soundness audit notes, §6, name the rule for each). The core-term
 versions (Hurkens with an out-of-scope variable, `ULift` lowering a universe) are in
 `pinned`.
 

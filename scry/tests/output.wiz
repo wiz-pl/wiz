@@ -7,7 +7,7 @@ import Scry.Sarif
 import Scry.Rules
 -- The per-finding output pipeline, without running the analyser:
 --
--- * a finding's id is `Scry.semanticId` (the same value the web bundle and the HTML
+-- * a finding's id is `Scry.Identity.semanticId` (the same value the web bundle and the HTML
 --   report use), and it is the id in both the JSON row and the SARIF
 --   `partialFingerprints.scry/v1` entry;
 -- * the id ignores the sink program point and the line, and changes with the file;
@@ -40,7 +40,7 @@ def jNat (j : Json) (path : List String) : Nat :=
 
 def jList (j : Json) (path : List String) : List Json :=
   match jAt j path with
-  | .arr xs => Jsons.toList xs
+  | .arr xs => Json.Jsons.toList xs
   | _ => .nil
 
 partial def nthJ (xs : List Json) (i : Nat) : Json :=
@@ -67,9 +67,9 @@ def main : IO Unit := EIO.toIO (do
   let pack := Scry.RulePack.mk .nil;
   let f := findingAt 7 3;
   let m := originMap 7 3 "a.c";
-  let e := Scry.emitFindingOf "a.c" m pack f .true .false;
+  let e := Scry.emitFindingOf "c" "a.c" m pack f .true .false;
 
-  check "id is the one semanticId" (String.eq e.id (Scry.semanticId f "a.c"));
+  check "id is the one semanticId" (String.eq e.id (Scry.Identity.semanticId "c" f "a.c"));
   check "id has the f_ prefix" (String.startsWith e.id "f_");
   check "json row carries the same id" (String.eq (jStr e.json ["id"]) e.id);
   check "json row carries the namespaced rule id"
@@ -85,13 +85,13 @@ def main : IO Unit := EIO.toIO (do
   let f99 := findingAt 99 41;
   let m99 := originMap 99 41 "a.c";
   check "id ignores the sink point and line"
-    (String.eq (Scry.emitFindingId m f) (Scry.emitFindingId m99 f99));
+    (String.eq (Scry.emitFindingId "c" m f) (Scry.emitFindingId "c" m99 f99));
   check "id changes with the file"
-    (Bool.not (String.eq (Scry.emitFindingId m f)
-      (Scry.emitFindingId (originMap 7 3 "b.c") f)));
+    (Bool.not (String.eq (Scry.emitFindingId "c" m f)
+      (Scry.emitFindingId "c" (originMap 7 3 "b.c") f)));
 
   -- A baseline run marks the result `new` in both shapes.
-  let eb := Scry.emitFindingOf "a.c" m pack f .true .true;
+  let eb := Scry.emitFindingOf "c" "a.c" m pack f .true .true;
   check "baseline json says new" (String.eq (jStr eb.json ["baselineState"]) "new");
   check "baseline sarif says new"
     (String.eq (jStr eb.sarif ["baselineState"]) "new");
@@ -99,12 +99,12 @@ def main : IO Unit := EIO.toIO (do
 
   -- Rendering is deterministic: no timestamp, sorted elsewhere, same bytes.
   let text1 := Json.render e.json;
-  let text2 := Json.render (Scry.emitFindingOf "a.c" m pack f .true .false).json;
+  let text2 := Json.render (Scry.emitFindingOf "c" "a.c" m pack f .true .false).json;
   check "json rendering is byte-stable" (String.eq text1 text2);
   check "sarif log is byte-stable"
-    (String.eq (Json.render (Scry.sarifLog "scry" pack .nil [e.sarif]))
-      (Json.render (Scry.sarifLog "scry" pack .nil
-        [(Scry.emitFindingOf "a.c" m pack f .true .false).sarif])));
+    (String.eq (Json.render (Scry.sarifLog "c" "scry" pack .nil [e.sarif]))
+      (Json.render (Scry.sarifLog "c" "scry" pack .nil
+        [(Scry.emitFindingOf "c" "a.c" m pack f .true .false).sarif])));
 
   -- Baseline documents: bare array, {"ids":…}, a findings report, and a SARIF log.
   let readIds : String → Except String (List String) := fun text => match Json.parse text with
@@ -123,7 +123,7 @@ def main : IO Unit := EIO.toIO (do
         pack .nil [e] .nil .nil 1 0 1 .false .none))))) 1);
   check "baseline: SARIF log"
     (Nat.beq (List.length (idsOf (readIds
-      (Json.render (Scry.sarifLog "scry" pack .nil [e.sarif]))))) 1);
+      (Json.render (Scry.sarifLog "c" "scry" pack .nil [e.sarif]))))) 1);
   match readIds "{\"nope\":true}" with
   | .error _ => check "baseline: unknown shape is an error" .true
   | .ok _ => check "baseline: unknown shape is an error" .false;
@@ -162,7 +162,7 @@ def main : IO Unit := EIO.toIO (do
     "main" 5 (.some (Scry.Origin.mk "a.c" 9 1 9 5));
   let ew := Scry.emitWarningOf "a.c" w;
   check "warning id is boundaryId" (String.eq ew.id
-    (Scry.boundaryId "scry/memory/use-after-free" "a.c" "main" "freed then used"));
+    (Scry.Identity.boundaryId "scry/memory/use-after-free" "a.c" "main" "freed then used"));
   check "warning json id matches" (String.eq (jStr ew.json ["id"]) ew.id);
   check "warning sarif fingerprint matches"
     (String.eq (jStr ew.sarif ["partialFingerprints", "scry/v1"]) ew.id);

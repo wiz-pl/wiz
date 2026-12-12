@@ -105,6 +105,12 @@ def dfShMk {0 r : dfRg} {A : Type} (a : A) : dfSh r A := dfSh.mk a
 def dfRscope {B : Type} (0 r : dfRg) (body : (0 r' : dfRg) \u2192 dfSh r' Nat \u2192 B) : B := body r (dfShMk 7)
 """
 
+# `#eval`/`#run` print through `Repr` (stage 21u); the eval and IR batches import the
+# instances. The C batch and the cross programs print with `Nat.toString`, so they do
+# not: the self-hosted compiler has no elaboration-time deriver (SH-2.1), and an
+# `import Deriving` there would take the cross gate through a construct it cannot run.
+REPR_PREAMBLE = "import Deriving\n" + PREAMBLE
+
 # ---------------------------------------------------------------------------
 # Deterministic choice sequences
 # ---------------------------------------------------------------------------
@@ -406,7 +412,7 @@ def source_of(case: Case, directive: str = "eval") -> str:
     if directive == "c":
         return PREAMBLE + "\n" + "\n".join(case.c_defs) + "\n" + c_main([case])
     defs = case.eval_defs
-    return (PREAMBLE + "\n" + "\n".join(defs) + "\n"
+    return (REPR_PREAMBLE + "\n" + "\n".join(defs) + "\n"
             + f"#{DIRECTIVE[directive]} {case.eval_expr}\n")
 
 
@@ -424,7 +430,7 @@ def batch_source(cases: list[Case], kind: str) -> str:
         defs = [d for c in cases for d in c.c_defs]
         return PREAMBLE + "\n" + "\n".join(defs) + "\n" + c_main(cases)
     defs = [d for c in cases for d in c.eval_defs]
-    return (PREAMBLE + "\n" + "\n".join(defs) + "\n"
+    return (REPR_PREAMBLE + "\n" + "\n".join(defs) + "\n"
             + "\n".join(f"#{DIRECTIVE[kind]} {c.eval_expr}" for c in cases) + "\n")
 
 

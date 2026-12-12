@@ -28,10 +28,20 @@ def check (label : String) (ok : Bool) : EIO Unit :=
         (fun _ => Process.exit 1))
 
 def loadStore (db : String) : EIO Scry.WfStore := do
-  t ← FS.readFile db;
-  match Scry.wfStoreOfText t with
-  | .ok st => EIO.pure st
-  | .error e => EIO.fail e
+  l ← Scry.wfLoadDb db;
+  EIO.pure l.store
+
+/-- An `EIO` action's result as a value, so the test can assert that it failed. -/
+def attempt {A : Type} (x : EIO A) : EIO (Except String A) :=
+  IO.bind x (fun r => IO.pure (.ok r))
+
+/-- The export round-trip: same ids, states and history lengths. -/
+def storeSame (a b : Scry.WfStore) : Bool :=
+  Bool.and (Nat.beq (List.length a.findings) (List.length b.findings))
+    (List.all (fun r => match Scry.wfFind b r.id with
+      | .none => .false
+      | .some q => Bool.and (Scry.wqStateEq r.state q.state)
+          (Nat.beq (List.length r.history) (List.length q.history))) a.findings)
 
 def findIn (st : Scry.WfStore) (suffix : String) : Option Scry.WfRecord :=
   List.find (fun r => String.endsWith r.source suffix) st.findings
@@ -130,7 +140,7 @@ def reproHalf (cRec : Scry.WfRecord) (db cc : String) : EIO Unit := do
 
 def runWorkflow : EIO Unit := do
   dir ← FS.createTempDir;
-  let db := Path.join dir "findings.json";
+  let db := Path.join dir "findings.quire";
   let csFixture := "corpus/csharp/taint/cwe78-process-unsafe.cs";
 
   -- 1. scan
@@ -142,6 +152,17 @@ def runWorkflow : EIO Unit := do
   check "scan: both files analysed" (Bool.and (Nat.beq n1 0) (Nat.beq n2 0));
   check "scan: C candidate recorded" (scanCOk st1);
   check "scan: C# candidate recorded (frontend reached through the CLI)" (scanCsOk st1);
+  quireThere ← EIO.lift (FS.exists db);
+  jsonThere ← EIO.lift (FS.exists (Path.join dir "findings.json"));
+  check "scan: the store is findings.quire" quireThere;
+  check "scan: no findings.json is written (it is the export)" (Bool.not jsonThere);
+  body ← Scry.wfReadJsonOpt (Path.join (recordOf st1 "cwe78-getenv.c").artifacts "finding.json");
+  check "scan: the row body carries the record fields"
+    (Bool.and (String.eq (strAt body ["source"]) "corpus/workflow/cwe78-getenv.c")
+      (Bool.and (String.eq (strAt body ["schema"]) "scry-workflow-finding/1")
+        (match Json.asNat (jsonAt body ["firstSeen"]) with
+          | .some n => Nat.lt 0 n
+          | .none => .false)));
 
   -- 2. refine
   n3 ← Scry.findingsCmd ["refine", "--db", db, "--quiet"];
@@ -179,6 +200,28 @@ def runWorkflow : EIO Unit := do
   -- which is not part of every toolchain. The C# scan/refine artifacts are asserted
   -- above; the repro half is gated here and the reason is printed.
   EIO.lift (IO.println "csharp-repro: skip (needs the .NET SDK; scan/refine asserted above)");
+
+  -- 5. the JSON export is a projection of the Quire store, and the migration is its
+  -- inverse: import the export into a fresh store in one batch and compare records.
+  stF ← loadStore db;
+  let exportPath := Path.join dir "export.json";
+  nExp ← Scry.findingsCmd ["export", "--format=findings-json", "--db", db,
+    "--out", exportPath];
+  exported ← FS.readFile exportPath;
+  match Scry.wfStoreOfText exported with
+  | .error e => check (String.append "export: parses: " e) (Bool.false)
+  | .ok stX => do
+    check "export: exit 0" (Nat.beq nExp 0);
+    check "export: every record round-trips (id, state, history)" (storeSame stF stX);
+  let mig := Path.join dir "migrated.quire";
+  nMig ← Scry.findingsCmd ["migrate", "--from", exportPath, "--db", mig];
+  stM ← loadStore mig;
+  check "migrate: exit 0" (Nat.beq nMig 0);
+  check "migrate: one batch reproduces the store" (storeSame stF stM);
+  nMig2 ← attempt (Scry.findingsCmd ["migrate", "--from", exportPath, "--db", mig]);
+  check "migrate: a non-empty target is refused"
+    (match nMig2 with | .error _ => .true | .ok _ => .false);
+
   FS.removeAll dir
 
 def main : IO Unit := EIO.toIO runWorkflow

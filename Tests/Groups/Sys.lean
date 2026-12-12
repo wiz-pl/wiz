@@ -349,8 +349,8 @@ def sysGroup : Group where
         let files : List (String × String) :=
           [("main.wiz", "import Sys\nimport Handle\n" ++ sysShow ++
             "def main : IO Unit := EIO.toIO (do\n" ++
-            "  s ← Process.spawnOwned \"sh\" (.cons \"-c\" (.cons \"yes abcdefghi | head -c 200000\" .nil)) .null .piped .inherit\n" ++
-            "        (fun c o => Child.releaseOwned c o (fun r => IO.pure r));\n" ++
+            "  s ← Handle.Process.spawnOwned \"sh\" (.cons \"-c\" (.cons \"yes abcdefghi | head -c 200000\" .nil)) .null .piped .inherit\n" ++
+            "        (fun c o => Handle.Child.releaseOwned c o (fun r => IO.pure r));\n" ++
             "  say (ExitStatus.toString s))\n")]
         linkRun files "exit code 0\n"
         linkRun files "exit code 0\n" (llvm := true) },

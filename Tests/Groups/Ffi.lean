@@ -208,29 +208,29 @@ def ffiGroup : Group where
         ioRun ("import IO\ndef fill : Nat → Bytes → Bytes\n  | .zero, b => b\n  | .succ n, b => Bytes.push (fill n b) (65 + n)\n" ++
           "def main : IO Unit := do\n  IO.println (Bytes.toString (fill 3 Bytes.empty));\n" ++
           "  IO.println (Nat.toString (Bytes.size (Bytes.ofString \"λx\")))") "ABC\n3\n" },
-    { name := "byte buffers in #eval and #run (the interpreters' model, 21ag)", run := fun _ =>
+    { name := "byte buffers in #term and #run (the interpreters' model, 21ag)", run := fun _ =>
         okLib ("import Std\n" ++
-          "#eval Bytes.show (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil))))\n" ++
-          "#eval Bytes.size (Bytes.push Bytes.empty 256)\n" ++
-          "#eval Bytes.get (Bytes.ofList (List.cons 7 .nil)) 3\n" ++
-          "#eval Bytes.eq (Bytes.ofList (List.cons 1 .nil)) (Bytes.ofList (List.cons 1 .nil))\n" ++
-          "#eval Bytes.eq (Bytes.ofString \"ab\") (Bytes.ofString \"abc\")\n" ++
-          "#eval Bytes.toString (Bytes.ofList (List.cons 65 (List.cons 0 (List.cons 66 .nil))))\n" ++
-          "#eval Bytes.size (Bytes.ofString \"a\\x00b\")\n" ++
-          "#eval Bytes.ofList (List.cons 1 (List.cons 255 .nil))\n" ++
-          "#eval Bytes.show (Bytes.slice (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 3 .nil)))) 1 9)\n" ++
+          "#term Bytes.show (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil))))\n" ++
+          "#term Bytes.size (Bytes.push Bytes.empty 256)\n" ++
+          "#term Bytes.get (Bytes.ofList (List.cons 7 .nil)) 3\n" ++
+          "#term Bytes.eq (Bytes.ofList (List.cons 1 .nil)) (Bytes.ofList (List.cons 1 .nil))\n" ++
+          "#term Bytes.eq (Bytes.ofString \"ab\") (Bytes.ofString \"abc\")\n" ++
+          "#term Bytes.toString (Bytes.ofList (List.cons 65 (List.cons 0 (List.cons 66 .nil))))\n" ++
+          "#term Bytes.size (Bytes.ofString \"a\\x00b\")\n" ++
+          "#term Bytes.ofList (List.cons 1 (List.cons 255 .nil))\n" ++
+          "#term Bytes.show (Bytes.slice (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 3 .nil)))) 1 9)\n" ++
           "#run Bytes.show (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil))))\n" ++
           "#run Bytes.eq (Bytes.ofString \"ab\") (Bytes.ofString \"ab\")\n" ++
           "#run Bytes.toString (Bytes.ofUtf8 \"é\")\n" ++
           "#run Bytes.size (Bytes.ofUtf8 \"𝄞\")\n" ++
           -- (21ag) the one UTF-8 rule in the interpreters' model: a lone continuation
           -- byte, an overlong form, a surrogate half, and a non-scalar encoder input
-          "#eval Bytes.show (Bytes.ofUtf8 (Bytes.toString (Bytes.ofList (List.cons 136 (List.cons 65 .nil)))))\n" ++
-          "#eval Bytes.show (Bytes.ofUtf8 (Bytes.toString (Bytes.ofList (List.cons 192 (List.cons 128 .nil)))))\n" ++
-          "#eval Bytes.show (Bytes.ofUtf8 (Bytes.toString (Bytes.ofList (List.cons 237 (List.cons 160 (List.cons 128 .nil))))))\n" ++
-          "#eval Bytes.show (Bytes.ofUtf8 (String.mk (List.cons (Char.mk 55296) .nil)))\n" ++
-          "#eval Bytes.show (Bytes.ofString (String.mk (List.cons (Char.mk 55296) .nil)))\n" ++
-          "#eval Bytes.show (Bytes.pushUtf8 Bytes.empty 1114112)\n")
+          "#term Bytes.show (Bytes.ofUtf8 (Bytes.toString (Bytes.ofList (List.cons 136 (List.cons 65 .nil)))))\n" ++
+          "#term Bytes.show (Bytes.ofUtf8 (Bytes.toString (Bytes.ofList (List.cons 192 (List.cons 128 .nil)))))\n" ++
+          "#term Bytes.show (Bytes.ofUtf8 (Bytes.toString (Bytes.ofList (List.cons 237 (List.cons 160 (List.cons 128 .nil))))))\n" ++
+          "#term Bytes.show (Bytes.ofUtf8 (String.mk (List.cons (Char.mk 55296) .nil)))\n" ++
+          "#term Bytes.show (Bytes.ofString (String.mk (List.cons (Char.mk 55296) .nil)))\n" ++
+          "#term Bytes.show (Bytes.pushUtf8 Bytes.empty 1114112)\n")
           -- (`Bytes.show` is a `String`, so `#eval`/`#run` print it quoted, as they print
           -- `Bytes.toString`'s; a `Bytes` value itself prints as `[1, 255]`, unquoted)
           ["\"[1, 2, 44]\"", "1", "0", ".true", ".false", "\"A\"", "1", "[1, 255]", "\"[2, 3]\"",
@@ -258,9 +258,9 @@ def ffiGroup : Group where
         let (s, _, _) ← elabTree [("main.wiz", "import Prelude\nlink_c \"a.c\"\nlink_c \"./a.c\"\nlink_lib \"m\"\nlink_lib \"m\"\n"), ("a.c", "")]
         checkEq 1 s.linkC.size
         checkEq #["m"] s.linkLibs },
-    { name := "include_str: the included file's text is a String (#eval and #run)", run := fun _ => do
+    { name := "include_str: the included file's text is a String (#term and #run)", run := fun _ => do
         let (s, src, _) ← elabTree
-          [("main.wiz", "import Prelude\ndef s : String := include_str \"data/hi.txt\"\n#eval s\n#run s\n"),
+          [("main.wiz", "import Prelude\ndef s : String := include_str \"data/hi.txt\"\n#term s\n#run s\n"),
            ("data/hi.txt", "hi\n")]
         let errs := (s.messages.filter (·.severity == .error)).map (·.render src)
         checkEq #[] errs
@@ -301,7 +301,7 @@ def ffiGroup : Group where
     { name := "include_str: editing an included file invalidates the cache", run := fun _ => do
         let dir ← IO.FS.createTempDir
         let cache ← IO.FS.createTempDir
-        let src := "import Prelude\ndef s : String := include_str \"data.txt\"\n#eval s\n"
+        let src := "import Prelude\ndef s : String := include_str \"data.txt\"\n#term s\n"
         let state (text : String) : IO (CommandState ZeroOneMany) := do
           IO.FS.writeFile (dir / "data.txt") text
           let includes ← Module.includeTable dir src {}
@@ -316,7 +316,7 @@ def ffiGroup : Group where
         checkEq #["\"two\\n\""] (infos s2)
         let (_, h3) ← Cache.elaborateCached (some cache) [] src (← state "two\n") 0
         -- the edit re-elaborates the `#eval` command (the imported Prelude is still cached)
-        check (h2 < h3) s!"the edited include did not invalidate the #eval command: {h2} vs {h3}" },
+        check (h2 < h3) s!"the edited include did not invalidate the #term command: {h2} vs {h3}" },
   ]
 
 builtin_initialize registerGroup ffiGroup

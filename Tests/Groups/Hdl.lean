@@ -11,6 +11,7 @@ namespace Tests.Elab
 /-- A user-declared `ShareLet` (no HDL library): the hook fires on a `let` in check mode
 with no explicit quantity, and only when an instance exists. -/
 def shareLetHook : String := "import Prelude
+import Deriving
 structure W where
   n : Nat
 class ShareLet (A B : Type) where
@@ -28,15 +29,15 @@ def t3 : Nat := let y := 1; y
 /-- Circuits whose Verilog the `hdl` group looks at: a counter (non-zero initial value), a
 64-bit state (an initial value above 2^32) and a circuit with an input and a pair state. -/
 def hdlVerilogSrc : String := "import Hdl.Core
-def u8 : HwTy := HwTy.bits 8
-def c1 : Circuit (HwTy.bits 1) u8 := Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hw.pair (Hw.add s (Hw.lit 8 1)) s)
-def v1 : String := Verilog.emit (Circuit.netlist \"counter\" c1)
-def u64 : HwTy := HwTy.bits 64
-def c2 : Circuit u8 u64 := Circuit.mk u64 (BitVec.ofNat 64 13835062455471964160) (fun s x => Hw.pair (Hw.add s (Hw.lit 64 1)) s)
-def v2 : String := Verilog.emit (Circuit.netlist \"wide\" c2)
-def c3 : Circuit u8 u8 := Circuit.mk (HwTy.prod u8 u8) (BitVec.ofNat 8 1, BitVec.ofNat 8 2)
-  (fun s x => Hw.pair (Hw.pair x (Hw.fst s)) (Hw.mux (Hw.ult x (Hw.snd s)) (Hw.fst s) (Hw.sub x (Hw.snd s))))
-def v3 : String := Verilog.emit (Circuit.netlist \"pairs\" c3)
+def u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
+def c1 : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 1) u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s (Hdl.Core.Hw.lit 8 1)) s)
+def v1 : String := Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"counter\" c1)
+def u64 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 64
+def c2 : Hdl.Core.Circuit u8 u64 := Hdl.Core.Circuit.mk u64 (BitVec.ofNat 64 13835062455471964160) (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s (Hdl.Core.Hw.lit 64 1)) s)
+def v2 : String := Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"wide\" c2)
+def c3 : Hdl.Core.Circuit u8 u8 := Hdl.Core.Circuit.mk (Hdl.Core.HwTy.prod u8 u8) (BitVec.ofNat 8 1, BitVec.ofNat 8 2)
+  (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.pair x (Hdl.Core.Hw.fst s)) (Hdl.Core.Hw.mux (Hdl.Core.Hw.ult x (Hdl.Core.Hw.snd s)) (Hdl.Core.Hw.fst s) (Hdl.Core.Hw.sub x (Hdl.Core.Hw.snd s))))
+def v3 : String := Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"pairs\" c3)
 "
 
 /-- The memories of hdl/examples/hdl-mem.wiz through Icarus (the RAM's test bench) and yosys
@@ -48,9 +49,9 @@ def hdlMemTools : IO Unit := do
     unless iv || ys do skipMissing "no iverilog, no yosys"; return
     let src ← Tests.hdlRead "examples/hdl-mem.wiz"
     let s := runFrontend (R := ZeroOneMany) (src ++ "\n#eval vRom\n#eval tbRam\n#eval vecRam\n" ++
-        "def big : HwTy.El (HwTy.mem 8 8) := fun (a : BitVec 8) => BitVec.ofNat 8 (Nat.mul a.toNat 3)\n" ++
-        "def bigC : Circuit (HwTy.bits 8) B8 := Circuit.mk B8 (BitVec.ofNat 8 0) (fun s a => Hw.pair (Hw.memRead (Hw.const (HwTy.mem 8 8) big) a) s)\n" ++
-        "#eval Verilog.emit (Circuit.netlist \"rom\" bigC)\n")
+        "def big : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem 8 8) := fun (a : BitVec 8) => BitVec.ofNat 8 (Nat.mul a.toNat 3)\n" ++
+        "def bigC : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 8) B8 := Hdl.Core.Circuit.mk B8 (BitVec.ofNat 8 0) (fun s a => Hdl.Core.Hw.pair (Hdl.Core.Hw.memRead (Hdl.Core.Hw.const (Hdl.Core.HwTy.mem 8 8) big) a) s)\n" ++
+        "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"rom\" bigC)\n")
       { trustedModule := Tests.libModule, loader := ← libLoader }
     let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render ""
     unless errs.isEmpty do throw (IO.userError s!"unexpected errors: {errs}")
@@ -87,7 +88,7 @@ def hdlArtyXdc : IO Unit := do
     checkEq (repr (["\"set_property -dict { PACKAGE_PIN E3 IOSTANDARD LVCMOS33 } [get_ports {clk}]\\ncreate_clock -period 10.000 [get_ports {clk}]\\nset_property -dict { PACKAGE_PIN D9 IOSTANDARD LVCMOS33 } [get_ports {btn[0]}]\\nset_property -dict { PACKAGE_PIN C9 IOSTANDARD LVCMOS33 } [get_ports {btn[1]}]\\nset_property -dict { PACKAGE_PIN B9 IOSTANDARD LVCMOS33 } [get_ports {btn[2]}]\\nset_property -dict { PACKAGE_PIN B8 IOSTANDARD LVCMOS33 } [get_ports {btn[3]}]\\nset_property -dict { PACKAGE_PIN A9 IOSTANDARD LVCMOS33 } [get_ports {uart_rx}]\\nset_property -dict { PACKAGE_PIN H5 IOSTANDARD LVCMOS33 } [get_ports {led[0]}]\\nset_property -dict { PACKAGE_PIN J5 IOSTANDARD LVCMOS33 } [get_ports {led[1]}]\\nset_property -dict { PACKAGE_PIN T9 IOSTANDARD LVCMOS33 } [get_ports {led[2]}]\\nset_property -dict { PACKAGE_PIN T10 IOSTANDARD LVCMOS33 } [get_ports {led[3]}]\\nset_property -dict { PACKAGE_PIN D10 IOSTANDARD LVCMOS33 } [get_ports {uart_tx}]\\n\"",
       "[]",
       "[\"no pin for port btn\", \"no pin for port uart_rx\", \"port led has 4 bits, the board's led 2\", \"no pin for port uart_tx\"]",
-      ".cons (\"xc7a35ticsg324-1L\", \"xc7a35tcsg324-1\") (.cons (\"xc7a100tcsg324-1\", \"xc7a100tcsg324-1\") .nil)"] : List String)).pretty
+      "[(\"xc7a35ticsg324-1L\", \"xc7a35tcsg324-1\"), (\"xc7a100tcsg324-1\", \"xc7a100tcsg324-1\")]"] : List String)).pretty
       (repr (texts.take 4)).pretty
 
 /-- yosys's synth_xilinx on the Verilog of hdl/examples/hdl-arty.wiz: the RAMs become a
@@ -134,10 +135,10 @@ def hdlPrimCheck : IO Unit := do
       unless (v.splitOn frag).length > 1 do throw (IO.userError s!"missing from the Verilog: {frag}\n{v}")
     if (v.splitOn "assign dq").length > 1 then throw (IO.userError s!"a pad is assigned:\n{v}")
     checkEq (repr (["[\"OSERDESE2 (node 14) has no behavioural model\", \"ODDR (node 21) has no behavioural model\"]",
-      ".error \"simulation refused: OSERDESE2 (node 14) has no behavioural model; ODDR (node 21) has no behavioural model\"",
+      "Except.error \"simulation refused: OSERDESE2 (node 14) has no behavioural model; ODDR (node 21) has no behavioural model\"",
       "[]",
       "\"module blink(input clk, input [0:0] x, output [0:0] led, inout [0:0] pin, output [0:0] seen);\\n  reg [0:0] r; initial r = 1'd0;\\n  wire [0:0] n2 = ~x;\\n  wire [0:0] n4;\\n  wire [0:0] n6 = ~r;\\n  IOBUF u3 (.I(r), .T(n2), .O(n4), .IO(pin));\\n  OBUF u7 (.I(r), .O(led));\\n  always @(posedge clk) r <= n6;\\n  assign seen = n4;\\nendmodule\\n\"",
-      ".ok (.cons (.mk 0 (), .mk 0 (), .mk 0 ()) (.cons (.mk 1 (), .mk 1 (), .mk 0 ()) (.cons (.mk 0 (), .mk 0 (), .mk 0 ()) (.cons (.mk 1 (), .mk 1 (), .mk 1 ()) .nil))))",
+      "Except.ok [(BitVec.ofNat 1 0, (BitVec.ofNat 1 0, BitVec.ofNat 1 0)), (BitVec.ofNat 1 1, (BitVec.ofNat 1 1, BitVec.ofNat 1 0)), (BitVec.ofNat 1 0, (BitVec.ofNat 1 0, BitVec.ofNat 1 0)), (BitVec.ofNat 1 1, (BitVec.ofNat 1 1, BitVec.ofNat 1 1))]",
       "[\"ODDR port C wants a clock, not a data signal (node 2)\", \"a clock (input sys4x) is used as data by register r\", \"output y_1 is a data signal but gets a pad (OBUF.O)\"]"] : List String)).pretty
       (repr (texts.drop 1)).pretty
 
@@ -243,36 +244,36 @@ def hdlGroup : Group where
         -- in notation; `if` on a Bool, a dependent `if b then rfl else rfl`, Nat bitwise
         okLibs (← Tests.hdlRead "examples/hdl-operators.wiz")
           [
-          "(.true, .true, .true)",
+          "(Bool.true, (Bool.true, Bool.true))",
           "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1]",
-          "((72, 25), (201, 201), 0, 0)",
+          "((72, 25), ((201, 201), (0, 0)))",
           "\"module count(input clk, input [0:0] x, output [3:0] y);\\n  reg [3:0] r; initial r = 4'd0;\\n  wire [0:0] n3 = r == 4'd9;\\n  wire [3:0] n6 = r + 4'd1;\\n  wire [3:0] n7 = n3 ? 4'd0 : n6;\\n  always @(posedge clk) r <= n7;\\n  assign y = r;\\nendmodule\\n\"",
-          "fun c x y => if c then x + 1 &&& ~~~y else x <<< 2 ||| y >>> 3 : Wire Bit → Wire B8 → Wire B8 → Wire B8",
-          "fun x y => x === y ||| x <ᵤ 3 : Wire B8 → Wire B8 → Wire HwTy.bit",
-          "fun c x => if c then x else 0 : Wire Bit → Wire B8 → Wire B8",
-          "(1, 24, 14)"] },
+          "fun c x y => if c then x + 1 &&& ~~~y else x <<< 2 ||| y >>> 3 : Hdl.Core.Wire Bit → Hdl.Core.Wire B8 → Hdl.Core.Wire B8 → Hdl.Core.Wire B8",
+          "fun x y => x === y ||| x <ᵤ 3 : Hdl.Core.Wire B8 → Hdl.Core.Wire B8 → Hdl.Core.Wire Hdl.Core.HwTy.bit",
+          "fun c x => if c then x else 0 : Hdl.Core.Wire Bit → Hdl.Core.Wire B8 → Hdl.Core.Wire B8",
+          "(1, (24, 14))"] },
     { name := "S4: shifts by a signal, signed comparisons, && and || on bits, deriving BitPack, registers with reset and enable", run := fun _ => do
         -- hdl/examples/hdl-gaps.wiz: the values against lib/BitVec.wiz (every 8-bit value),
         -- netlist simulations = values (shifter, comparisons, gates, a phase register, a
         -- bundle in one register, the registers with rst/en), operator twins' Verilog,
         -- printing, enum and bundle encodings, the reset/enable Verilog
         okLibs (← Tests.hdlRead "examples/hdl-gaps.wiz")
-          ["(.true, .true)",
-           "(.true, 12)",
-           "(.true, .true)",
+          ["(Bool.true, Bool.true)",
+           "(Bool.true, 12)",
+           "(Bool.true, Bool.true)",
            "\"module shifts(input clk, input [7:0] x_0, input [3:0] x_1, output [7:0] y_0, output [7:0] y_1, output [7:0] y_2, output [7:0] y_3);\\n  wire [7:0] n3 = x_0 << x_1;\\n  wire [7:0] n4 = x_0 >> x_1;\\n  wire [7:0] n5 = $signed(x_0) >>> x_1;\\n  wire [0:0] n6 = x_0[7:7];\\n  wire [2:0] n9 = n6 ? 3'd7 : 3'd0;\\n  wire [10:0] n10 = {n9, x_0};\\n  wire [7:0] n11 = n10[10:3];\\n  assign y_0 = n3;\\n  assign y_1 = n4;\\n  assign y_2 = n5;\\n  assign y_3 = n11;\\nendmodule\\n\"",
-           "fun x s => x <<< s ||| x >>> s ^^^ x >>>ₛ s ^^^ x >>>ₛ 2 : Wire B8 → Wire B3 → Wire (.bits 8)",
-           "fun x y => x <ₛ y ||| x ≥ₛ 2 : Wire B8 → Wire B8 → Wire HwTy.bit",
-           "(.true, .true)",
-           "fun a b => a &&& b ||| b : Wire Bit → Wire Bit → Wire Bit",
-           "(.false, .true)",
-           "(2, .cons 0 (.cons 1 (.cons 2 (.cons 3 .nil))), 7, 5)",
+           "fun x s => x <<< s ||| x >>> s ^^^ x >>>ₛ s ^^^ x >>>ₛ 2 : Hdl.Core.Wire B8 → Hdl.Core.Wire B3 → Hdl.Core.Wire (.bits 8)",
+           "fun x y => x <ₛ y ||| x ≥ₛ 2 : Hdl.Core.Wire B8 → Hdl.Core.Wire B8 → Hdl.Core.Wire Hdl.Core.HwTy.bit",
+           "(Bool.true, Bool.true)",
+           "fun a b => a &&& b ||| b : Hdl.Core.Wire Bit → Hdl.Core.Wire Bit → Hdl.Core.Wire Bit",
+           "(Bool.false, Bool.true)",
+           "(2, ([0, 1, 2, 3], (7, 5)))",
            "83",
            ".true",
-           "(.true, .cons 9 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 2 (.cons 3 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 2 (.cons 3 (.cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 0 (.cons 1 (.cons 2 .nil)))))))))))))))))))))",
-           "(.true, .cons 10 (.cons 83 (.cons 0 (.cons 95 (.cons 9 (.cons 120 (.cons 5 (.cons 81 (.cons 108 (.cons 56 (.cons 115 (.cons 60 (.cons 104 .nil)))))))))))))",
+           "(Bool.true, [9, 0, 0, 1, 1, 2, 3, 0, 0, 0, 1, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2])",
+           "(Bool.true, [10, 83, 0, 95, 9, 120, 5, 81, 108, 56, 115, 60, 104])",
            "\"module phase(input clk, input [0:0] x, output [1:0] y);\\n  reg [1:0] r; initial r = 2'd0;\\n  wire [0:0] n3 = r == 2'd3;\\n  wire [1:0] n6 = r + 2'd1;\\n  wire [1:0] n7 = n3 ? 2'd0 : n6;\\n  wire [1:0] n8 = x ? n7 : r;\\n  always @(posedge clk) r <= n8;\\n  assign y = r;\\nendmodule\\n\"",
-           "((.true, .cons 4 (.cons 42 (.cons 42 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 87 (.cons 87 (.cons 87 (.cons 87 (.cons 42 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 58 (.cons 58 (.cons 58 .nil))))))))))))))))))))))))))))))))))))))))), (.true, .cons 5 (.cons 0 (.cons 0 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 121 (.cons 121 (.cons 121 (.cons 121 (.cons 0 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 5 (.cons 5 (.cons 63 .nil))))))))))))))))))))))))))))))))))))))))), .true, .true)",
+           "((Bool.true, [4, 42, 42, 174, 174, 174, 174, 174, 174, 174, 174, 174, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 87, 87, 87, 87, 42, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 58, 58, 58]), ((Bool.true, [5, 0, 0, 174, 174, 174, 174, 174, 174, 174, 174, 174, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 121, 121, 121, 121, 0, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 5, 5, 63]), (Bool.true, Bool.true)))",
            ".true",
            "\"module reg_(input clk, input [0:0] rst, input [0:0] en, input [7:0] x, output [7:0] y);\\n  reg [7:0] r; initial r = 8'd42;\\n  always @(posedge clk) if (rst) r <= 8'd42; else if (en) r <= x;\\n  assign y = r;\\nendmodule\\n\""] },
     { name := "S4: deriving BitPack for inductives with fields and a plain structure (TxState, Instr), the tag/payload layout, samples by refl; non-packable fields and no constructors rejected", run := fun _ => do
@@ -282,39 +283,38 @@ def hdlGroup : Group where
         -- and payloads pinned, the round trip on every small value and on samples, and
         -- `Instr.lit` as a decoder constant in a circuit
         okLibs (← Tests.hdlRead "examples/hdl-bitpack.wiz")
-          ["(2, 18, 0, 18)",
-           "(7, 3, 4)",
-           "(5, 1, 4)",
+          ["(2, (18, (0, 18)))",
+           "(7, (3, 4))",
+           "(5, (1, 4))",
            "9",
            "51",
            "64",
            "19",
            "131372",
-           "(.true, .true, .true)",
+           "(Bool.true, (Bool.true, Bool.true))",
            "[Bool.true, Bool.true, Bool.true, Bool.true]",
            "[0, 0, 1, 0]",
-           "(8, 6, 4)",
+           "(8, (6, 4))",
            "(165, 90)",
            "53",
            "(0, 13)",
-           "((), ())",
            ".true",
            ".true",
            "\"module point(input clk, input [3:0] x_0, input [3:0] x_1, output [7:0] y);\\n  wire [7:0] n3 = {x_0, x_1};\\n  assign y = n3;\\nendmodule\\n\""]
-        failsLibs "import Hdl.Core\ninductive Bad where\n  | c (n : Nat)\n  deriving BitPack" "no BitPack"
-        failsLibs "import Hdl.Core\ninductive Bad where\n  | c (b : Bad)\n  deriving BitPack" "recursive, implicit or a proof"
-        failsLibs "import Hdl.Core\ninductive Empty where\n  deriving BitPack" "no constructors"
+        failsLibs "import Hdl.Core\ninductive Bad where\n  | c (n : Nat)\n  deriving Hdl.Core.BitPack" "no Hdl.Core.BitPack"
+        failsLibs "import Hdl.Core\ninductive Bad where\n  | c (b : Bad)\n  deriving Hdl.Core.BitPack" "recursive, implicit or a proof"
+        failsLibs "import Hdl.Core\ninductive Empty where\n  deriving Hdl.Core.BitPack" "no constructors"
         -- the two width guards, called directly (a constructor payload wider than the
         -- declared payload width; a tag width too small for the constructors)
         failsLibs ("import Hdl.Core\n" ++
           "def payM : CommandMacro := fun _ => do\n" ++
-          "  HdlDerive.checkPayloads \"Bad\" 2 (.cons 3 .nil);\n" ++
+          "  Hdl.Core.HdlDerive.checkPayloads \"Bad\" 2 (.cons 3 .nil);\n" ++
           "  MacroM.pure .nil\n" ++
           "syntax (name := pay) \"pay_bad\" : command\n" ++
           "attribute [macro command.pay] payM\npay_bad") "wider than the declared width"
         failsLibs ("import Hdl.Core\n" ++
           "def tagM : CommandMacro := fun _ => do\n" ++
-          "  HdlDerive.checkTag \"Bad\" 3 1;\n" ++
+          "  Hdl.Core.HdlDerive.checkTag \"Bad\" 3 1;\n" ++
           "  MacroM.pure .nil\n" ++
           "syntax (name := tag) \"tag_bad\" : command\n" ++
           "attribute [macro command.tag] tagM\ntag_bad") "do not fit in 1 tag bits" },
@@ -331,9 +331,9 @@ def hdlGroup : Group where
           "[1, 2]",
           "[5, 6, 1, 2, 3]",
           "[4, 5, 6, 7]"]
-        failsLibs "import Hdl.Core\ndef B8 : HwTy := HwTy.bits 8\ninductive P where | a | b | c\n  deriving BitPack\ndef f {r : HwTy → Type} [Hw r] (p : r P.code) : r B8 := match p with | .a => 0 | .b => 1" "not exhaustive"
-        failsLibs "import Hdl.Core\ndef B8 : HwTy := HwTy.bits 8\ndef f {r : HwTy → Type} [Hw r] (b : r HwTy.bit) : r B8 := match b with | .true => 1" "not exhaustive"
-        failsLibs "import Hdl.Core\ndef B8 : HwTy := HwTy.bits 8\ndef f {r : HwTy → Type} [Hw r] (x : r B8) : r B8 := match x with | 0 => 1 | _ => 0" "literal patterns" },
+        failsLibs "import Hdl.Core\ndef B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\ninductive P where | a | b | c\n  deriving Hdl.Core.BitPack\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (p : r P.code) : r B8 := match p with | .a => 0 | .b => 1" "not exhaustive"
+        failsLibs "import Hdl.Core\ndef B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (b : r Hdl.Core.HwTy.bit) : r B8 := match b with | .true => 1" "not exhaustive"
+        failsLibs "import Hdl.Core\ndef B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r B8) : r B8 := match x with | 0 => 1 | _ => 0" "literal patterns" },
     { name := "S2: if on a condition that is no signal takes the ordinary path (its messages)", run := fun _ => do
         failsLibs "import Prelude\ndef f (n : Nat) : Nat := if n then 1 else 2" "constructor"
         failsLibs "import Prelude\ndef f (A : Type) (a : A) : Nat := if a then 1 else 2" "cannot match on a value of type A"
@@ -346,19 +346,19 @@ def hdlGroup : Group where
         -- simulations (hash-consed, naive). q1: the chain at k = 20 (nodes, adders, builder
         -- work). q2: the chain at k = 3 simulated. q3: the chain without sharing (`let ω`) at
         -- k = 10 (nodes, work, naive nodes). Last: (x + y) * (y + x) has one adder.
-        okLibs (← Tests.hdlRead "examples/hdl.wiz") ["((4, 4), .cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))), .cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))), .cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))))", "((7, 7), .cons 250 (.cons 251 (.cons 252 (.cons 253 (.cons 254 (.cons 255 .nil))))), .cons 250 (.cons 251 (.cons 252 (.cons 253 (.cons 254 (.cons 255 .nil))))), .cons 250 (.cons 251 (.cons 252 (.cons 253 (.cons 254 (.cons 255 .nil))))))", "((28, 35), .cons 1 (.cons 1 (.cons 2 (.cons 1 (.cons 3 (.cons 3 .nil))))), .cons 1 (.cons 1 (.cons 2 (.cons 1 (.cons 3 (.cons 3 .nil))))), .cons 1 (.cons 1 (.cons 2 (.cons 1 (.cons 3 (.cons 3 .nil))))))", "((8, 9), .cons 1 (.cons 4 (.cons 9 (.cons 15 (.cons 216 (.cons 162 .nil))))), .cons 1 (.cons 4 (.cons 9 (.cons 15 (.cons 216 (.cons 162 .nil))))), .cons 1 (.cons 4 (.cons 9 (.cons 15 (.cons 216 (.cons 162 .nil))))))", "(22, 20, 22)", "(.cons 8 (.cons 16 (.cons 24 (.cons 32 (.cons 64 (.cons 56 .nil))))), .cons 8 (.cons 16 (.cons 24 (.cons 32 (.cons 64 (.cons 56 .nil))))))", "(11, 2047, 2047)", "4"] },
+        okLibs (← Tests.hdlRead "examples/hdl.wiz") ["((4, 4), ([0, 1, 2, 3, 4, 5], ([0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5])))", "((7, 7), ([250, 251, 252, 253, 254, 255], ([250, 251, 252, 253, 254, 255], [250, 251, 252, 253, 254, 255])))", "((28, 35), ([1, 1, 2, 1, 3, 3], ([1, 1, 2, 1, 3, 3], [1, 1, 2, 1, 3, 3])))", "((8, 9), ([1, 4, 9, 15, 216, 162], ([1, 4, 9, 15, 216, 162], [1, 4, 9, 15, 216, 162])))", "(22, (20, 22))", "([8, 16, 24, 32, 64, 56], [8, 16, 24, 32, 64, 56])", "(11, (2047, 2047))", "4"] },
     { name := "auto-share elaborates an object let to ShareLet.share; an erased or meta let stays a let", run := fun _ =>
-        okLibs ("import Hdl.Core\ndef f {r : HwTy → Type} [Hw r] (x : r (HwTy.bits 8)) : r (HwTy.bits 8) := let y := Hw.add x x; Hw.add y y\n" ++
-          "def g {r : HwTy → Type} [Hw r] (x : r (HwTy.bits 8)) (k : Nat) : r (HwTy.bits 8) := let j := Nat.succ k; Hw.lit 8 j\n#erase f\n#erase g")
-          ["f := (λr. (λinst✝. (λx. (((((ShareLet.share ◾) ◾) ((((instShareLetRARB ◾) #1) ⟨0 8⟩) ⟨0 8⟩)) (((((Hw.add ◾) #1) 8) #0) #0)) (λy. (((((Hw.add ◾) #2) 8) #0) #0))))))",
-           "g := (λr. (λinst✝. (λx. (λk. (let j := (Nat.succ #0); ((((Hw.lit ◾) #3) 8) #0))))))"] },
+        okLibs ("import Hdl.Core\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r (Hdl.Core.HwTy.bits 8)) : r (Hdl.Core.HwTy.bits 8) := let y := Hdl.Core.Hw.add x x; Hdl.Core.Hw.add y y\n" ++
+          "def g {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r (Hdl.Core.HwTy.bits 8)) (k : Nat) : r (Hdl.Core.HwTy.bits 8) := let j := Nat.succ k; Hdl.Core.Hw.lit 8 j\n#erase f\n#erase g")
+          ["f := (λr. (λinst✝. (λx. (((((Hdl.Core.ShareLet.share ◾) ◾) ((((instHdlCoreShareLetRARB ◾) #1) ⟨0 8⟩) ⟨0 8⟩)) (((((Hdl.Core.Hw.add ◾) #1) 8) #0) #0)) (λy. (((((Hdl.Core.Hw.add ◾) #2) 8) #0) #0))))))",
+           "g := (λr. (λinst✝. (λx. (λk. (let j := (Nat.succ #0); ((((Hdl.Core.Hw.lit ◾) #3) 8) #0))))))"] },
     { name := "traces: a circuit's run along a trace (lib/Trace.wiz); the finite simulation is its prefix", run := fun _ =>
-        okLibs ("import Hdl.Core\ndef u8 : HwTy := HwTy.bits 8\n" ++
-          "def ctr : Circuit (HwTy.bits 1) u8 := Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hw.pair (Hw.add s (Hw.lit 8 1)) s)\n" ++
+        okLibs ("import Hdl.Core\ndef u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\n" ++
+          "def ctr : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 1) u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s (Hdl.Core.Hw.lit 8 1)) s)\n" ++
           "def xs : Trace (BitVec 1) := Trace.const (BitVec.ofNat 1 0)\n" ++
-          "def t3 : Circuit.trace ctr xs 3 = BitVec.ofNat 8 253 := rfl\n" ++
-          "def pre (n : Nat) (ys : Trace (BitVec 1)) : Circuit.run ctr (Trace.take n ys) = Trace.take n (Circuit.trace ctr ys) := Circuit.run_take ctr n ys\n" ++
-          "#eval Hdl.map BitVec.toNat (Trace.take 8 (Circuit.trace ctr xs))\n")
+          "def t3 : Hdl.Core.Circuit.trace ctr xs 3 = BitVec.ofNat 8 253 := rfl\n" ++
+          "def pre (n : Nat) (ys : Trace (BitVec 1)) : Hdl.Core.Circuit.run ctr (Trace.take n ys) = Trace.take n (Hdl.Core.Circuit.trace ctr ys) := Hdl.Core.Circuit.run_take ctr n ys\n" ++
+          "#eval Hdl.Core.map BitVec.toNat (Trace.take 8 (Hdl.Core.Circuit.trace ctr xs))\n")
           ["[250, 251, 252, 253, 254, 255, 0, 1]"] },
     { name := "Arty A7 (hdl/src/Hdl/Arty.wiz): pin constraints (XDC) from the board's table, what does not fit, the two devices", run := fun _ => hdlArtyXdc },
     { name := "H14 P1: primitive instances: Verilog of an OSERDESE2/IOBUF/ODDR/OBUF design under a PLL wrapper, refusal without models, buffer models, kind errors", run := fun _ => hdlPrimCheck },
@@ -366,34 +366,34 @@ def hdlGroup : Group where
     { name := "Xilinx 7-series: yosys synth_xilinx maps two RAMs, a 1024-byte ROM and a multiply to RAMB18E1, RAMB36E1 and DSP48E1 (skipped without yosys)", run := fun _ => hdlArtyTools },
     { name := "optics: deriving Lens on structures and bundles (laws, independence by rfl); a step zoomed into a field, the frame rule", run := fun _ => do
         okLibs (← Tests.hdlRead "examples/hdl-optic.wiz")
-          ["(.cons 1 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 0 .nil))))))))))), .true)"]
-        okLibs ("import OpticDerive\nstructure P where\n  x : Nat\n  y : Bool\n  z : Nat\n  deriving Lens\n" ++
-          "structure Q (A : Type) (n : Nat) where\n  a : A\n  b : List A\n  deriving Lens\n" ++
+          ["([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0], Bool.true)"]
+        okLibs ("import OpticDerive\nstructure P where\n  x : Nat\n  y : Bool\n  z : Nat\n  deriving Optic.Lens\n" ++
+          "structure Q (A : Type) (n : Nat) where\n  a : A\n  b : List A\n  deriving Optic.Lens\n" ++
           -- (t1 is general: the closed `Lens.get … = .true` reduces to `True`, so it
           -- cannot be told from `True.intro`; a variable's projection does not reduce)
-          "def t1 (p : P) : Lens.get P.yL p = p.y := rfl\n" ++
-          "def t2 : Lens.set P.zL (P.mk 1 .true 3) 7 = P.mk 1 .true 7 := rfl\n" ++
-          "def t3 : Lens.Indep P.xL P.zL := P.x_z_indep\n" ++
-          "def t4 : Lens.set (@Q.bL Nat 3) (Q.mk 1 .nil) (.cons 2 .nil) = Q.mk 1 (.cons 2 .nil) := rfl\n" ++
-          "def t5 {A : Type} {n : Nat} : Lens.Lawful (@Q.aL A n) := Q.aL_lawful\n" ++
-          "#eval Lens.get P.zL (Lens.set P.xL (P.mk 1 .true 3) 9)\n" ++
+          "def t1 (p : P) : Optic.Lens.get P.yL p = p.y := rfl\n" ++
+          "def t2 : Optic.Lens.set P.zL (P.mk 1 .true 3) 7 = P.mk 1 .true 7 := rfl\n" ++
+          "def t3 : Optic.Lens.Indep P.xL P.zL := P.x_z_indep\n" ++
+          "def t4 : Optic.Lens.set (@Q.bL Nat 3) (Q.mk 1 .nil) (.cons 2 .nil) = Q.mk 1 (.cons 2 .nil) := rfl\n" ++
+          "def t5 {A : Type} {n : Nat} : Optic.Lens.Lawful (@Q.aL A n) := Q.aL_lawful\n" ++
+          "#eval Optic.Lens.get P.zL (Optic.Lens.set P.xL (P.mk 1 .true 3) 9)\n" ++
           -- (the `#check`s pin the statements: deleting or weakening a theorem changes
           -- this list, so the final `#eval` alone cannot keep the case green)
           "#check t1\n#check t2\n#check t3\n#check t4\n#check t5\n")
           ["3",
-           "t1 : (p : P) → Lens.get P Bool P.yL p = p.2.1",
+           "t1 : (p : P) → Optic.Lens.get P Bool P.yL p = p.2.1",
            "t2 : (1, .true, 7, fun fields✝ => ()) = (1, .true, 7, fun fields✝ => ())",
-           "t3 : Lens.Indep P Nat Nat P.xL P.zL",
+           "t3 : Optic.Lens.Indep P Nat Nat P.xL P.zL",
            "t4 : (1, .cons 2 .nil, fun phantom✝ fields✝ => ()) = (1, .cons 2 .nil, fun phantom✝ fields✝ => ())",
-           "t5 : {A : Type} → {n : Nat} → Lens.Lawful (Q A n) A (Q.aL A n)"] },
+           "t5 : {A : Type} → {n : Nat} → Optic.Lens.Lawful (Q A n) A (Q.aL A n)"] },
     { name := "docs/hardware.md's example: a circuit refines a specification; a temporal property of every run; simulation agrees", run := fun _ => do
-        okLibs (← IO.FS.readFile "examples/hardware-tour.wiz") ["(.cons 2 (.cons 0 (.cons 0 (.cons 1 (.cons 2 (.cons 0 .nil))))), .true)"] },
+        okLibs (← IO.FS.readFile "examples/hardware-tour.wiz") ["([2, 0, 0, 1, 2, 0], Bool.true)"] },
     { name := "memories: RAM with a registered read, ROM, enable and reset; values = netlist; read/write lemmas; misuse reported; Verilog arrays", run := fun _ => do
         okLibs (← Tests.hdlRead "examples/hdl-mem.wiz")
           [
-          "(.cons 0 (.cons 0 (.cons 42 (.cons 99 (.cons 13 (.cons 99 (.cons 0 .nil)))))), .true)",
-          "(.cons 0 (.cons 9 (.cons 225 (.cons 0 (.cons 49 .nil)))), .true)",
-          "(.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 42 .nil)))), .true)",
+          "([0, 0, 42, 99, 13, 99, 0], Bool.true)",
+          "([0, 9, 225, 0, 49], Bool.true)",
+          "([0, 0, 0, 0, 42], Bool.true)",
           "[\"a choice between two different memories (a memory can only be written, not chosen)\"]",
           "\"module ram(input clk, input [0:0] we, input [3:0] waddr, input [7:0] wdata, input [3:0] raddr, output [7:0] y);\\n  reg [7:0] q; initial q = 8'd0;\\n  reg [7:0] cells [0:15];\\n  initial begin\\n    cells[0] = 8'd0;\\n    cells[1] = 8'd0;\\n    cells[2] = 8'd0;\\n    cells[3] = 8'd0;\\n    cells[4] = 8'd0;\\n    cells[5] = 8'd0;\\n    cells[6] = 8'd0;\\n    cells[7] = 8'd0;\\n    cells[8] = 8'd0;\\n    cells[9] = 8'd0;\\n    cells[10] = 8'd0;\\n    cells[11] = 8'd0;\\n    cells[12] = 8'd0;\\n    cells[13] = 8'd0;\\n    cells[14] = 8'd0;\\n    cells[15] = 8'd0;\\n  end\\n  wire [7:0] n5 = cells[raddr];\\n  always @(posedge clk) q <= n5;\\n  always @(posedge clk) begin\\n    if (we) cells[waddr] <= wdata;\\n  end\\n  assign y = q;\\nendmodule\\n\""] },
     { name := "memories in Verilog: Icarus replays the RAM's test bench; yosys maps RAM and a 256-word ROM to SB_RAM40_4K (skipped without the tools)", run := fun _ => hdlMemTools },
@@ -423,9 +423,9 @@ def hdlGroup : Group where
         okLibs ((← Tests.hdlRead "examples/hdl-bits.wiz") ++
           "\n#check stall_out\n#check stall_halt\n#check stall_is_mux\n")
           ["1",
-           "stall_out : (tx : BitVec 1) → (rx : BitVec 1) → stall HwTy.El instHwHwTyEl Bit.one tx Bit.zero rx Bit.zero = ~~~tx",
-           "stall_halt : (o : BitVec 1) → (t : BitVec 1) → (i : BitVec 1) → (f : BitVec 1) → stall HwTy.El instHwHwTyEl o t i f Bit.one = Bit.one",
-           "stall_is_mux : (o : BitVec 1) → (t : BitVec 1) → (i : BitVec 1) → (f : BitVec 1) → (h : BitVec 1) → stall HwTy.El instHwHwTyEl o t i f h = stallMux o t i f h"] },
+           "stall_out : (tx : BitVec 1) → (rx : BitVec 1) → stall Hdl.Core.HwTy.El instHdlCoreHwHdlCoreHwTyEl Hdl.Bits.Bit.one tx Hdl.Bits.Bit.zero rx Hdl.Bits.Bit.zero = ~~~tx",
+           "stall_halt : (o : BitVec 1) → (t : BitVec 1) → (i : BitVec 1) → (f : BitVec 1) → stall Hdl.Core.HwTy.El instHdlCoreHwHdlCoreHwTyEl o t i f Hdl.Bits.Bit.one = Hdl.Bits.Bit.one",
+           "stall_is_mux : (o : BitVec 1) → (t : BitVec 1) → (i : BitVec 1) → (f : BitVec 1) → (h : BitVec 1) → stall Hdl.Core.HwTy.El instHdlCoreHwHdlCoreHwTyEl o t i f h = stallMux o t i f h"] },
     { name := "Verilog: declarations before use (regs, wires, then the updates), sized initial values", run := fun _ =>
         okLibs (hdlVerilogSrc ++ "#eval v1\n")
           ["\"module counter(input clk, input [0:0] x, output [7:0] y);\\n  reg [7:0] r; initial r = 8'd250;\\n  wire [7:0] n3 = r + 8'd1;\\n  always @(posedge clk) r <= n3;\\n  assign y = r;\\nendmodule\\n\""] },
@@ -433,19 +433,19 @@ def hdlGroup : Group where
         -- `n2.clocks` is the named domain; its Verilog names the port and the always block
         -- after it; an ODDR clocked by `Hw.clockOf d2` connects `.C(clk2)`.
         okLibs ("import Hdl.Core\nimport Hdl.Prim\n" ++
-          "def u8 : HwTy := HwTy.bits 8\n" ++
-          "def c1 : Circuit (HwTy.bits 1) u8 := Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hw.pair (Hw.add s (Hw.lit 8 1)) s)\n" ++
-          "def d2 : ClockDomain := ClockDomain.named \"clk2\"\n" ++
-          "def n2 : Netlist := Circuit.netlistIn d2 \"dom2\" c1\n" ++
-          "#eval Hdl.map (fun (d : ClockDomain) => (d.name, d.periodPs)) n2.clocks\n" ++
-          "#eval Verilog.emit n2\n" ++
-          "def oddrP : Prim (HwTy.prod HwTy.clock (HwTy.prod HwTy.bit HwTy.bit)) HwTy.bit :=\n" ++
-          "  Prim.decl \"ODDR\" .nil (.cons \"C\" (.cons \"D1\" (.cons \"D2\" .nil))) (.cons \"Q\" .nil) .none\n" ++
-          "def primC : Circuit (HwTy.bits 8) HwTy.bit :=\n" ++
-          "  Circuit.mk (HwTy.bits 8) (BitVec.ofNat 8 0)\n" ++
-          "    (fun s x => Hw.pair s (Hw.prim oddrP (Hw.pair (Hw.clockOf d2) (Hw.pair (Hw.lit 1 0) (Hw.lit 1 1)))))\n" ++
-          "#eval Verilog.emit (Circuit.netlistIn d2 \"dom3\" primC)\n")
-          [".cons (\"clk2\", 0) .nil",
+          "def u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\n" ++
+          "def c1 : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 1) u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s (Hdl.Core.Hw.lit 8 1)) s)\n" ++
+          "def d2 : Hdl.Core.ClockDomain := Hdl.Core.ClockDomain.named \"clk2\"\n" ++
+          "def n2 : Hdl.Core.Netlist := Hdl.Core.Circuit.netlistIn d2 \"dom2\" c1\n" ++
+          "#eval Hdl.Core.map (fun (d : Hdl.Core.ClockDomain) => (d.name, d.periodPs)) n2.clocks\n" ++
+          "#eval Hdl.Core.Verilog.emit n2\n" ++
+          "def oddrP : Hdl.Core.Prim (Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (Hdl.Core.HwTy.prod Hdl.Core.HwTy.bit Hdl.Core.HwTy.bit)) Hdl.Core.HwTy.bit :=\n" ++
+          "  Hdl.Prim.Core.Prim.decl \"ODDR\" .nil (.cons \"C\" (.cons \"D1\" (.cons \"D2\" .nil))) (.cons \"Q\" .nil) .none\n" ++
+          "def primC : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 8) Hdl.Core.HwTy.bit :=\n" ++
+          "  Hdl.Core.Circuit.mk (Hdl.Core.HwTy.bits 8) (BitVec.ofNat 8 0)\n" ++
+          "    (fun s x => Hdl.Core.Hw.pair s (Hdl.Core.Hw.prim oddrP (Hdl.Core.Hw.pair (Hdl.Core.Hw.clockOf d2) (Hdl.Core.Hw.pair (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 1)))))\n" ++
+          "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlistIn d2 \"dom3\" primC)\n")
+          ["[(\"clk2\", 0)]",
            "\"module dom2(input clk2, input [0:0] x, output [7:0] y);\\n  reg [7:0] r; initial r = 8'd250;\\n  wire [7:0] n3 = r + 8'd1;\\n  always @(posedge clk2) r <= n3;\\n  assign y = r;\\nendmodule\\n\"",
            "\"module dom3(input clk2, input [7:0] x, output [0:0] y);\\n  reg [7:0] r; initial r = 8'd0;\\n  wire [0:0] n6;\\n  ODDR u5 (.C(clk2), .D1(1'd0), .D2(1'd1), .Q(n6));\\n  always @(posedge clk2) r <= r;\\n  assign y = n6;\\nendmodule\\n\""] },
     { name := "C2/C3: clock domains: a synchronised crossing accepted, an unsynchronised one rejected; Multi parts and wires; Clocking.domains; XDC/PCF periods; BUFG output domain; runners refuse two clocks", run := fun _ => do
@@ -468,7 +468,7 @@ def hdlGroup : Group where
           "[]",
           "\"module counter(input clk, output [7:0] y);\\n  reg [7:0] r; initial r = 8'd0;\\n  wire [7:0] n3 = r + 8'd1;\\n  always @(posedge clk) r <= n3;\\n  assign y = r;\\nendmodule\\n\"",
           "[\"a clk2 signal (wiz_sync2.q) is used by clk logic (register r): no synchroniser\", \"the clock net at node 2 is on clock domain clk2, which the netlist does not declare (clk)\"]",
-          ".error \"simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 2) has no behavioural model\"",
+          "Except.error \"simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 2) has no behavioural model\"",
           "[\"a clk signal (register tx_r) is used by clk2 logic (register rx_r): no synchroniser\"]",
           "[]",
           "\"module cross(input clk, input clk2, input [0:0] go, output [0:0] q);\\n  reg [0:0] tx_r; initial tx_r = 1'd0;\\n  reg [0:0] rx_r; initial rx_r = 1'd0;\\n  wire [0:0] n4;\\n  wiz_sync2 u3 (.clk(clk2), .d(tx_r), .q(n4));\\n  always @(posedge clk) tx_r <= go;\\n  always @(posedge clk2) rx_r <= n4;\\n  assign q = rx_r;\\nendmodule\\n\"",
@@ -480,7 +480,7 @@ def hdlGroup : Group where
           "[\"synchroniser wiz_sync2 (node 5): its data is in its clock's own domain clk2, not another one\"]",
           "[]",
           "\"module cross(input clk, input clk2, input [0:0] go, output [0:0] q);\\n  reg [0:0] tx_r; initial tx_r = 1'd0;\\n  reg [0:0] rx_r; initial rx_r = 1'd0;\\n  wire [0:0] n4;\\n  wire [0:0] n6;\\n  BUFG u3 (.I(clk2), .O(n4));\\n  wiz_sync2 u5 (.clk(n4), .d(tx_r), .q(n6));\\n  always @(posedge clk) tx_r <= go;\\n  always @(posedge clk2) rx_r <= n6;\\n  assign q = rx_r;\\nendmodule\\n\"",
-          ".error \"simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 3) has no behavioural model\""] },
+          "Except.error \"simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 3) has no behavioural model\""] },
     { name := "S1: bundles, composition, reset and enable at random cycles; netlist simulation = values; names, test bench, PCF, VCD", run := fun _ => do
         -- t1–t6: (agreement of the netlist simulations with `Circuit.run`, the netlist size
         -- and the outputs) for the bundled counter, a delay chain, `par`, a feedback loop,
@@ -489,34 +489,34 @@ def hdlGroup : Group where
         -- the problems of a bad pin list, a waveform, and the sizes of a list of designs
         okLibs (← Tests.hdlRead "examples/hdl-compose.wiz")
           [
-          "(.true, .cons 17 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 4 (.cons 6 (.cons 8 (.cons 8 (.cons 10 (.cons 10 (.cons 10 (.cons 12 (.cons 14 (.cons 14 (.cons 14 (.cons 16 (.cons 19 (.cons 16 (.cons 14 (.cons 12 (.cons 12 (.cons 12 (.cons 12 (.cons 10 (.cons 8 (.cons 6 (.cons 6 (.cons 4 (.cons 2 .nil)))))))))))))))))))))))))))))))",
-          "(.true, .cons 5 (.cons 9 (.cons 7 (.cons 0 (.cons 0 (.cons 140 (.cons 173 (.cons 172 (.cons 30 (.cons 11 (.cons 226 (.cons 250 (.cons 211 .nil)))))))))))))",
-          "(.true, .cons 9 (.cons 2389 (.cons 1798 (.cons 150 (.cons 40 (.cons 17709 (.cons 24795 (.cons 35041 (.cons 43032 .nil)))))))))",
-          "(.true, .cons 4 (.cons 1 (.cons 1 (.cons 26 (.cons 128 (.cons 123 (.cons 250 (.cons 41 (.cons 185 .nil)))))))))",
-          "(.true, .cons 29 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 .nil)))))))))))))))))))))))))))))))))))))))))",
-          "(.true, .cons 19 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 2 (.cons 0 (.cons 0 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 .nil)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+          "(Bool.true, [17, 0, 0, 0, 0, 2, 4, 6, 8, 8, 10, 10, 10, 12, 14, 14, 14, 16, 19, 16, 14, 12, 12, 12, 12, 10, 8, 6, 6, 4, 2])",
+          "(Bool.true, [5, 9, 7, 0, 0, 140, 173, 172, 30, 11, 226, 250, 211])",
+          "(Bool.true, [9, 2389, 1798, 150, 40, 17709, 24795, 35041, 43032])",
+          "(Bool.true, [4, 1, 1, 26, 128, 123, 250, 41, 185])",
+          "(Bool.true, [29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2])",
+          "(Bool.true, [19, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 2, 2, 0, 0, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])",
           "\"module counter(input clk, input [0:0] rst, input [0:0] en, input [0:0] go, output [3:0] leds, output [0:0] top);\\n  reg [3:0] count; initial count = 4'd0;\\n  reg [0:0] up; initial up = 1'd1;\\n  wire [3:0] n6 = count + 4'd1;\\n  wire [3:0] n7 = count - 4'd1;\\n  wire [3:0] n8 = up ? n6 : n7;\\n  wire [3:0] next = go ? n8 : count;\\n  wire [0:0] n11 = next == 4'd9;\\n  wire [0:0] n13 = next == 4'd0;\\n  wire [0:0] n16 = n13 ? 1'd1 : up;\\n  wire [0:0] n17 = n11 ? 1'd0 : n16;\\n  wire [0:0] n18 = count == 4'd9;\\n  always @(posedge clk) if (rst) count <= 4'd0; else if (en) count <= next;\\n  always @(posedge clk) if (rst) up <= 1'd1; else if (en) up <= n17;\\n  assign leds = count;\\n  assign top = n18;\\nendmodule\\n\"",
           "\"set_io clk 21\\nset_io rst 1\\nset_io en 2\\nset_io go 3\\nset_io leds[0] 99\\nset_io leds[1] 98\\nset_io leds[2] 97\\nset_io leds[3] 96\\nset_io top 95\\nset_frequency clk 100\\n\"",
           "[\"no pin for port rst\", \"no pin for port en\", \"port leds has 4 bits, one pin given\", \"no pin for port top\", \"pin for no port: led\"]",
           "\"$timescale 1ns $end\\n$scope module counter $end\\n$var wire 1 ! clk $end\\n$var wire 1 \\\" go $end\\n$var wire 4 # leds $end\\n$var wire 1 $ top $end\\n$var wire 4 % count $end\\n$var wire 1 & up $end\\n$upscope $end\\n$enddefinitions $end\\n#0\\n0!\\n0\\\"\\nb0000 #\\n0$\\nb0000 %\\n1&\\n#1\\n1!\\n#2\\n0!\\n#3\\n1!\\n#4\\n0!\\n#5\\n1!\\n#6\\n0!\\n1\\\"\\n#7\\n1!\\n#8\\n\"",
           "[17, 5, 4]"] },
-    { name := "traces: refinement and case-analysis tools (Mealy.follows, Mealy.seq, Nat.All, Bool.forall9, simulatesInv)", run := fun _ =>
-        okLibs ("import Trace\n" ++
-          "def cnt : Mealy Nat Bool Nat := fun (s : Nat) (b : Bool) => (match b with | .true => Nat.succ s | .false => s, s)\n" ++
+    { name := "traces: refinement and case-analysis tools (Trace.Mealy.follows, Trace.Mealy.seq, Trace.Nat.All, Trace.Bool.forall9, simulatesInv)", run := fun _ =>
+        okLibs ("import Trace\nimport Deriving\n" ++
+          "def cnt : Trace.Mealy Nat Bool Nat := fun (s : Nat) (b : Bool) => (match b with | .true => Nat.succ s | .false => s, s)\n" ++
           "def up : Trace Bool := Trace.const .true\n" ++
-          "def steps : Nat.All (fun (k : Nat) => (cnt k .true).1 = Nat.succ k) 3 := And.intro (And.intro (And.intro True.intro rfl) rfl) rfl\n" ++
-          "def run3 (t : Nat) (h0 : Mealy.stateAt cnt 0 up t = 0) : Mealy.stateAt cnt 0 up (Nat.add 3 t) = 3 :=\n" ++
-          "  Mealy.follows cnt 0 up (fun (k : Nat) => k) t 3 h0 (fun (k : Nat) (hk : Nat.lt k 3 = .true) => Nat.all_spec (fun (j : Nat) => (cnt j .true).1 = Nat.succ j) 3 steps k hk) 3 rfl\n" ++
+          "def steps : Trace.Nat.All (fun (k : Nat) => (cnt k .true).1 = Nat.succ k) 3 := Logic.And.intro (Logic.And.intro (Logic.And.intro Logic.True.intro rfl) rfl) rfl\n" ++
+          "def run3 (t : Nat) (h0 : Trace.Mealy.stateAt cnt 0 up t = 0) : Trace.Mealy.stateAt cnt 0 up (Nat.add 3 t) = 3 :=\n" ++
+          "  Trace.Mealy.follows cnt 0 up (fun (k : Nat) => k) t 3 h0 (fun (k : Nat) (hk : Nat.lt k 3 = .true) => Trace.Nat.all_spec (fun (j : Nat) => (cnt j .true).1 = Nat.succ j) 3 steps k hk) 3 rfl\n" ++
           "def lem (a b c d e f g i j : Bool) : Bool.or a (Bool.not a) = .true :=\n" ++
-          "  Bool.forall9 (fun (a b c d e f g i j : Bool) => Bool.or a (Bool.not a)) (refl Bool.true) a b c d e f g i j\n" ++
-          "def acc : Mealy Nat Nat Nat := fun (s x : Nat) => (Nat.add s x, s)\n" ++
-          "def two (t : Nat) : Mealy.outAt (Mealy.seq cnt acc) (0, 0) up t = Mealy.outAt acc 0 (Mealy.outAt cnt 0 up) t :=\n" ++
-          "  Mealy.seq_outAt cnt acc 0 0 up t\n" ++
+          "  Trace.Bool.forall9 (fun (a b c d e f g i j : Bool) => Bool.or a (Bool.not a)) (refl Bool.true) a b c d e f g i j\n" ++
+          "def acc : Trace.Mealy Nat Nat Nat := fun (s x : Nat) => (Nat.add s x, s)\n" ++
+          "def two (t : Nat) : Trace.Mealy.outAt (Trace.Mealy.seq cnt acc) (0, 0) up t = Trace.Mealy.outAt acc 0 (Trace.Mealy.outAt cnt 0 up) t :=\n" ++
+          "  Trace.Mealy.seq_outAt cnt acc 0 0 up t\n" ++
           "def evenInv (s : Nat) : Prop := True\n" ++
-          "def same (t : Nat) : Mealy.stateAt cnt 0 (Trace.map (fun (b : Bool) => b) up) t = Mealy.stateAt cnt 0 up t :=\n" ++
-          "  Mealy.simulatesInv cnt cnt (fun (s : Nat) => s) (fun (b : Bool) => b) (fun (o : Nat) => o) evenInv\n" ++
-          "    (fun (s : Nat) (b : Bool) (h : evenInv s) => True.intro) (fun (s : Nat) (b : Bool) (h : evenInv s) => refl (cnt s b)) 0 True.intro up t\n" ++
-          "#eval Mealy.stateAt (Mealy.seq cnt acc) (0, 0) up 4\n")
+          "def same (t : Nat) : Trace.Mealy.stateAt cnt 0 (Trace.map (fun (b : Bool) => b) up) t = Trace.Mealy.stateAt cnt 0 up t :=\n" ++
+          "  Trace.Mealy.simulatesInv cnt cnt (fun (s : Nat) => s) (fun (b : Bool) => b) (fun (o : Nat) => o) evenInv\n" ++
+          "    (fun (s : Nat) (b : Bool) (h : evenInv s) => Logic.True.intro) (fun (s : Nat) (b : Bool) (h : evenInv s) => refl (cnt s b)) 0 Logic.True.intro up t\n" ++
+          "#eval Trace.Mealy.stateAt (Trace.Mealy.seq cnt acc) (0, 0) up 4\n")
           ["(4, 6)"] },
     { name := "H14 T: temporal properties (UART idle-high and delivery for ever, valid/ready refinement, stability, liveness)", run := fun _ => do
         okLibs (← Tests.hdlRead "examples/hdl-temporal.wiz") },
@@ -645,34 +645,34 @@ def hdlGroup : Group where
     { name := "H14 S5: pipeline arrows (Pipe/Flow): latency, identity/associativity laws, throughput, stalls, reset; values = netlist; notation round-trip", run := fun _ => do
         okLibs (← Tests.hdlRead "examples/hdl-pipe.wiz")
           [
-          "(1, 2, 3)",
+          "(1, (2, 3))",
           "[0, 254, 254, 13, 18, 23, 28, 33, 38]",
           ".true",
           "fun p q => p |>> q : Pipe B8 B8 → Pipe B8 B8 → Pipe B8 B8",
           "fun p q => p *** q : Pipe B8 B8 → Pipe B8 B8 → Pipe (.prod B8 B8) (.prod B8 B8)",
           "fun p q => p &> q : Pipe B8 B8 → Pipe B8 B8 → Pipe B8 (.prod B8 B8)",
-          "fun p i => Pipe.loop B8 B8 B8 p i : Pipe (.prod B8 B8) (.prod B8 B8) → HwTy.El B8 → Pipe B8 B8",
-          "(.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 .nil)))))))), .cons 0 (.cons 254 (.cons 254 (.cons 63 (.cons 68 (.cons 73 (.cons 78 (.cons 83 (.cons 88 .nil)))))))))",
-          "(.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 .nil))))))))))), .cons 0 (.cons 254 (.cons 254 (.cons 13 (.cons 13 (.cons 13 (.cons 18 (.cons 23 (.cons 28 (.cons 33 (.cons 38 (.cons 43 .nil))))))))))))",
+          "fun p i => Hdl.Pipe.loop B8 B8 B8 p i : Pipe (.prod B8 B8) (.prod B8 B8) → Hdl.Core.HwTy.El B8 → Pipe B8 B8",
+          "([0, 0, 0, 1, 1, 1, 1, 1, 1], [0, 254, 254, 63, 68, 73, 78, 83, 88])",
+          "([0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [0, 254, 254, 13, 13, 13, 18, 23, 28, 33, 38, 43])",
           "[13, 18, 23, 28, 33, 38, 43]",
           ".true",
           "[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]",
-          ".cons (0, 0, 1) (.cons (0, 0, 1) (.cons (0, 0, 1) (.cons (254, 0, 1) (.cons (254, 0, 1) (.cons (163, 1, 1) .nil)))))"] },
+          "[(0, (0, 1)), (0, (0, 1)), (0, (0, 1)), (254, (0, 1)), (254, (0, 1)), (163, (1, 1))]"] },
     { name := "H14 S5: yosys check -assert on the data-path and flow pipeline Verilog (skipped without yosys)", run := fun _ => hdlPipeTools },
     { name := "H14 S5: simFast = Circuit.run = netlist for the pipelines (compiled; skipped without a C toolchain)", run := fun _ => do
         let has (c : String) : IO Bool := (do let o ← IO.Process.output { cmd := c, args := #["--version"] }; pure (o.exitCode == 0)) <|> pure false
         unless (← has "cc") do skipMissing "no cc"; return
         cRunLibs (← Tests.hdlRead "examples/hdl-pipe.wiz")
           "alu3: simFast = run = netlist: yes\nflow3: simFast = run = netlist: yes\n" },
-    { name := "L3: signals — sized `mapS`, the counter through `Signal.fix`, the baud generator, and `+`/`if` at a size (hdl/examples/hdl-l3.wiz)", run := fun _ => do
+    { name := "L3: signals — sized `mapS`, the counter through `Hdl.Signal.fix`, the baud generator, and `+`/`if` at a size (hdl/examples/hdl-l3.wiz)", run := fun _ => do
         -- lane L3 of the Clash HDL plan on lane L2: the applied former `(Signal d A)^i`
         -- and its one size bump `registerS`; a numeral at a size; `+`/`if` at size ∞ on
-        -- `Signal.Sig`; and the sized surface (`mapS`, `Signal.fix`, the Clash counter
+        -- `Hdl.Signal.Sig`; and the sized surface (`mapS`, `Hdl.Signal.fix`, the Clash counter
         -- and baud generator) compiled to `scofix`.
         okLibs (← Tests.hdlRead "examples/hdl-l3.wiz")
-          [".cons (3, 0) (.cons (3, 0) (.cons (3, 0) .nil))",
-           ".cons (0, 1) (.cons (0, 1) .nil)",
-           ".cons (2, 0) (.cons (2, 0) .nil)",
+          ["[(3, 0), (3, 0), (3, 0)]",
+           "[(0, 1), (0, 1)]",
+           "[(2, 0), (2, 0)]",
            "[251, 251, 251, 251, 251]",
            "[7, 7, 7]",
            "[5, 5, 5]",

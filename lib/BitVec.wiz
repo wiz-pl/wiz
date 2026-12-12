@@ -1,4 +1,5 @@
 import Prelude
+import Text
 import Vec
 import Word
 /-!
@@ -29,8 +30,8 @@ operations of hardware (`BitVec.concat`, `BitVec.extract`, `BitVec.zeroExtend`,
 ```
 import BitVec
 
-#eval BitVec.toNat (BitVec.add (BitVec.ofNat 4 15) (BitVec.ofNat 4 1))   -- 0, it wraps
-#eval BitVec.toNat (BitVec.extract 3 2 (BitVec.ofNat 8 12))              -- 3
+#term BitVec.toNat (BitVec.add (BitVec.ofNat 4 15) (BitVec.ofNat 4 1))   -- 0, it wraps
+#term BitVec.toNat (BitVec.extract 3 2 (BitVec.ofNat 8 12))              -- 3
 ```
 -/
 
@@ -46,6 +47,11 @@ def BitVec.mk {ω n : Nat} (x : Nat) : BitVec n := UIntN.ofNat n x
 
 /-- `x` mod `2^n` as an `n`-bit vector: `BitVec.ofNat 4 17` is `1`. -/
 def BitVec.ofNat (n x : Nat) : BitVec n := UIntN.ofNat n x
+/-- A bit vector as Wiz source: `BitVec.ofNat n k` (the width, then the value below it).
+The class's universe is written out (`Repr.{0}`) for the same reason as the pair's: an
+unannotated `Repr` at a type family's universe does not unify. -/
+instance {n : Nat} : Repr.{0} (BitVec n) := Repr.mk (fun b _ =>
+  String.append "BitVec.ofNat " (String.append (Nat.repr n) (String.append " " (Nat.repr (BitVec.toNat b)))))
 
 /-- All bits clear. -/
 def BitVec.zero (n : Nat) : BitVec n := UIntN.zero n
@@ -150,14 +156,14 @@ def BitVec.toNat_eq {0 n : Nat} (a : BitVec n) : BitVec.toNat a = UIntN.toNat (B
   refl (BitVec.toNat a)
 /-- Addition of bit vectors is commutative. -/
 def BitVec.add_comm {ω n : Nat} (a b : BitVec n) : BitVec.add a b = BitVec.add b a :=
-  Eq.congrArg (UIntN.ofNat n) (Nat.add_comm a.toNat b.toNat)
+  Logic.Eq.congrArg (UIntN.ofNat n) (Nat.add_comm a.toNat b.toNat)
 /-- A one-bit word is 0 or 1 (its bits are below 2: `UIntN.toNat_lt`). -/
 def BitVec.lt2_cases : (n : Nat) → Nat.lt n 2 = .true → (n = 0) ∨ (n = 1)
-  | .zero, _ => Or.inl rfl
-  | .succ .zero, _ => Or.inr rfl
+  | .zero, _ => Logic.Or.inl rfl
+  | .succ .zero, _ => Logic.Or.inr rfl
   | .succ (.succ .zero), h => absurd h.1
   | .succ (.succ (.succ _)), h => absurd h.1
 /-- A `UIntN 1` is `0` or `1`. -/
-def UIntN.cases1 (x : UIntN 1) : x = 0 ∨ x = 1 :=
-  Or.elim (BitVec.lt2_cases x.toNat (UIntN.toNat_lt x))
-    (fun e => Or.inl (UIntN.ext x 0 e)) (fun e => Or.inr (UIntN.ext x 1 e))
+def BitVec.UIntN.cases1 (x : UIntN 1) : x = 0 ∨ x = 1 :=
+  Logic.Or.elim (BitVec.lt2_cases x.toNat (UIntN.toNat_lt x))
+    (fun e => Logic.Or.inl (UIntN.ext x 0 e)) (fun e => Logic.Or.inr (UIntN.ext x 1 e))

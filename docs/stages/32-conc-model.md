@@ -35,6 +35,7 @@ is round-robin. A run ends when main returns (the other threads are killed, as i
 Haskell), when no thread can move (a deadlock), or after `fuel` steps.
 
 ```wiz
+import Deriving
 import Conc
 
 def worker (c : Conc.MVar) : Conc Nat Unit := do
@@ -99,6 +100,7 @@ the two apart), so a round-robin test passes. The checker finds the interleaving
 both read 0, on its fifth run:
 
 ```wiz
+import Deriving
 import Conc
 
 def incr (c : Conc.MVar) : Conc Nat Unit := do
@@ -131,6 +133,7 @@ round-robin finishes, and `Conc.findDeadlock` finds the cycle on its 19th run: m
 `m0` and waits for `m1`, thread 1 holds `m1` and waits for `m0`.
 
 ```wiz
+import Deriving
 import Conc
 
 def pause : Nat → Conc Nat Unit

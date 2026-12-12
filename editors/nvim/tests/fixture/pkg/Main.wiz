@@ -1,2 +1,2 @@
 import Fix.Two
-#eval two + two
+#term two + two

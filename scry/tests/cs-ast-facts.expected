@@ -1,0 +1,12 @@
+nested: nodes 7, placeable 7, kept 7, tabulated 7, leftOut 0
+nested: keeps exactly the oracle's rows, in the parse's order, with the same ids, parents, orders and spans: ok
+nested: the truncated count is the rows the cap left out: ok
+nested: every depth is the old walk's: ok
+unicode: nodes 4, placeable 3, kept 3, tabulated 3, leftOut 0
+unicode: keeps exactly the oracle's rows, in the parse's order, with the same ids, parents, orders and spans: ok
+unicode: the truncated count is the rows the cap left out: ok
+unicode: every depth is the old walk's: ok
+deep: nodes 600, placeable 600, kept 600, tabulated 600, leftOut 0
+deep: keeps exactly the oracle's rows, in the parse's order, with the same ids, parents, orders and spans: ok
+deep: the truncated count is the rows the cap left out: ok
+deep: past the old depth bound the table has the number the walk gave up on: ok

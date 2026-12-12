@@ -1,0 +1,183 @@
+import Prelude
+import Text
+import selfhost.Parse
+import selfhost.Macros
+import selfhost.FmtConv
+namespace __root__
+/-!
+# The selfhost formatter's file loop
+
+`FmtConv.runFmt` formats **one** command. A file is a sequence of commands whose grammar
+can change between them (`syntax`, `notation`, `declare_syntax_cat`), so the loop must
+interleave: parse the next command with the tables **then** in effect, format it, and
+step the checker's tables (`stepCommand`) before the next one. The text between
+commands (whitespace and comments) is kept verbatim.
+
+The tables start from the seed (`Tables.cats`/`tokens`) plus whatever the file's imports
+(and the library modules they reach) added; the CLI entry passes the `Run`'s tables after
+the imports (`modCheckImportsHT`).
+
+The driver is the host's (`Wiz/Format.lean`'s `runWithFormat`): a reprint is kept only
+when it parses back, with the tables then effective, to one command with the same tree
+(`reprintCheck`); a refused command or a failed check keeps the original text with a
+`line N: left as written (…)` note, and a parse error stops the file. The layout width
+and `--explain` are the host's options too.
+-/
+
+/-- `input[lo..hi)` as a `String`. -/
+partial def charsSlice (input : Array Nat) (i hi : Nat) : List Char :=
+  match Nat.lt i hi with
+  | .true => .cons (Char.mk (Array.getD input i 0)) (charsSlice input (Nat.succ i) hi)
+  | .false => .nil
+
+def sliceInput (input : Array Nat) (lo hi : Nat) : String :=
+  String.mk (charsSlice input lo hi)
+
+/-- Drop trailing spaces from every line (the host's `Wiz.Format.stripTrailing`). -/
+def stripTrailing (s : String) : String :=
+  String.intercalate "\n" (List.map String.trimRight (String.splitOn s "\n"))
+
+/-- Whether `s` ends with a newline. The driver keeps a gap before a command on its own
+line, as the host's `runWithFormat` does. -/
+def endsWithNewline (s : String) : Bool := match List.head (List.reverse (String.chars s)) with
+  | .none => .false
+  | .some c => Nat.beq (Char.code c) 10
+
+/-- The 1-based line of `off` in `input`: the newlines before it plus one. -/
+partial def lineAtGo (input : Array Nat) (i off line : Nat) : Nat :=
+  match Nat.lt i off with
+  | .true => match Nat.beq (Array.getD input i 0) 10 with
+    | .true => lineAtGo input (Nat.succ i) off (Nat.succ line)
+    | .false => lineAtGo input (Nat.succ i) off line
+  | .false => line
+
+def lineAt (input : Array Nat) (off : Nat) : Nat := lineAtGo input 0 off 1
+
+/-- The 1-based column of `off` (`columns` stores 0-based columns). -/
+def colAt (cols : Array Nat) (off : Nat) : Nat := Nat.succ (Array.getD cols off 0)
+
+/-- Read the offset after `"error "`: the parser renders an error as
+`error <offset>: expected …`, and the driver reports `line:col: expected …`. -/
+def errOffsetGo : List Char → Nat → Option (Nat × List Char)
+  | .nil, _ => .none
+  | .cons c cs, n =>
+    match Bool.and (Nat.lt 47 (Char.code c)) (Nat.lt (Char.code c) 58) with
+    | .true => errOffsetGo cs (Nat.add (Nat.mul n 10) (Nat.sub (Char.code c) 48))
+    | .false => .some (n, (.cons c cs))
+
+def errOffset (m : String) : Option (Nat × String) :=
+  match dropPrefix (strChars "error ") (String.chars m) with
+  | .none => .none
+  | .some cs => match errOffsetGo cs 0 with
+    | .none => .none
+    | .some (n, rest) => match rest with
+      | .cons c r2 => match Nat.beq (Char.code c) 58 with
+        | .true => match r2 with
+          | .cons sp r3 => match Nat.beq (Char.code sp) 32 with
+            | .true => .some (n, String.mk r3)
+            | .false => .none
+          | .nil => .none
+        | .false => .none
+      | .nil => .none
+
+/-- A parse error as the host renders it: `line:col: message` (the CLI prefixes FILE). -/
+def parseErrorText (input : Array Nat) (cols : Array Nat) (start : Nat) (m : String) : String :=
+  match errOffset m with
+  | .some (off, msg) =>
+    Nat.toString (lineAt input off) +++ ":" +++ Nat.toString (colAt cols off) +++ ": " +++ msg
+  | .none =>
+    Nat.toString (lineAt input start) +++ ":" +++ Nat.toString (colAt cols start) +++ ": " +++ m
+
+/-- The reprint must parse back to one command with the same tree, with the tables then
+in effect (the host's `runWithFormat` check). The parser's `sexpr` is
+`Syntax.toSExpr (atoms := true)`, the host's comparison. -/
+def reprintCheck (cats : List Cat) (tokens : List String) (want : Syntax) (text : String) :
+    Option String :=
+  let input := String.codes text;
+  let cols := columns input;
+  match parseCommandAtLines cats tokens input cols 0 with
+  | .err m => .some (String.append "the reprint does not parse (" (String.append m ")"))
+  | .ok stx stop =>
+    match Nat.lt (skipWs input stop) (Array.size input) with
+    | .true => .some "the reprint does not parse to one command"
+    | .false => match strEq (sexpr stx) (sexpr want) with
+      | .true => .none
+      | .false => .some "the reprint parses to a different tree"
+
+/-- The formatted file: the text, the commands kept as written (line + reason), and the
+first parse error (the file did not parse). -/
+structure FmtFile where
+  text : String
+  refused : List String
+  error : Option String
+
+/-- The refusal message for `line` with `why`, plus `--explain`'s note. -/
+def refusalAt (line : Nat) (why : String) (note : String) : String :=
+  String.append (String.append (String.append "line " (Nat.toString line))
+    (String.append ": left as written (" (String.append why ")"))) note
+
+mutual
+/-- Step the checker's tables past the formatted command and continue; `text` is what was
+kept (the reprint or the original). -/
+partial def formatNext (width : Nat) (explain : Bool) (cats : List Cat) (tokens : List String)
+    (input : Array Nat) (cols : Array Nat) (pos stop : Nat) (gs : Globals) (out gap text : String)
+    (refused : List String) : FmtFile :=
+  match stepCommand Bool.true cats tokens .nil input cols pos gs with
+  | .done =>
+    FmtFile.mk (stripTrailing (String.append (String.append (String.append out gap) text)
+      (sliceInput input stop (Array.size input)))) refused .none
+  | .next _ stop' gs' cats' tokens' _ =>
+    formatSource width explain cats' tokens' input cols stop' gs'
+      (String.append (String.append out gap) text) refused
+
+/-- Format the commands of `input` from `pos`, keeping the gaps between them. A command
+the formatter refuses (or a reprint that does not parse back) is kept verbatim with its
+line and reason; a parse error stops the file. `width` is the host's layout width;
+`explain` adds the host's `-- would be:`/`-- no reprint:` note to a refusal. -/
+partial def formatSource (width : Nat) (explain : Bool) (cats : List Cat) (tokens : List String)
+    (input : Array Nat) (cols : Array Nat) (pos : Nat) (gs : Globals) (out : String)
+    (refused : List String) : FmtFile :=
+  let start := skipWs input pos;
+  match Nat.lt start (Array.size input) with
+  | .false =>
+    FmtFile.mk (stripTrailing (String.append out (sliceInput input pos (Array.size input)))) refused .none
+  | .true =>
+    let gap0 := sliceInput input pos start;
+    let gap := match endsWithNewline gap0 with
+      | .true => gap0
+      | .false => match strEq gap0 "" with
+        | .true => gap0
+        | .false => String.append gap0 "\n";
+    match parseCommandAtLines cats tokens input cols pos with
+    | .err m => FmtFile.mk (stripTrailing out) refused (.some (parseErrorText input cols start m))
+    | .ok stx stop =>
+      let sp := spansAt input tokens pos stx;
+      let raw := sliceInput input start stop;
+      let lineNo := lineAt input start;
+      match runFmt width stx sp (convCats cats) raw with
+      | .none =>
+        let why := "the Wiz formatter refused this command";
+        let note := match explain with
+          | .true => String.append "\n-- no reprint: " why
+          | .false => "";
+        formatNext width explain cats tokens input cols pos stop gs out gap raw
+          (List.append refused (.cons (refusalAt lineNo why note) .nil))
+      | .some t =>
+        match reprintCheck cats tokens stx t with
+        | .none =>
+          formatNext width explain cats tokens input cols pos stop gs out gap t refused
+        | .some why =>
+          let note := match explain with
+            | .true => String.append "\n-- would be:\n" t
+            | .false => "";
+          formatNext width explain cats tokens input cols pos stop gs out gap raw
+            (List.append refused (.cons (refusalAt lineNo why note) .nil))
+
+end
+
+/-- `formatSource` from the beginning of `text`, without refusal/error reporting. -/
+def formatText (width : Nat) (cats : List Cat) (tokens : List String) (text : String) : String :=
+  let input := String.codes text;
+  (formatSource width .false cats tokens input (columns input) 0 Globals.empty "" .nil).text
+
+end

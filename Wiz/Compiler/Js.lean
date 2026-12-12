@@ -20,7 +20,11 @@ transfer), no deep non-tail recursion (JS has no tail calls and a smaller stack)
 no filesystem, process, thread, MVar/Ref/Chan, `Str`, `WordArray` or `StrMap` native.
 An `extern "js.…"` names a JavaScript function on `globalThis` (for example
 `extern "js.wiz.dom.setAttribute" …`), with the signature checked by the existing
-`extern` path.
+`extern` path. An `extern "host.…"` names a **capability** instead: it resolves only
+against the table `registerHost` installs (`globalThis.wizHost` is the same table), and
+the emitted `main` calls `wizHostReady` with every capability the program reaches before
+any user code, so a missing handler is a startup diagnostic (`WIZ_HOST_MISSING: …`), not
+a trap. `js.` is for page glue; a capability a package ships goes through `host.`.
 -/
 
 namespace Wiz.Js
@@ -160,32 +164,33 @@ callback)? -/
 def simpleOrCallback (cname : String) (kind : String) : Bool :=
   match kind.toList with
   | [c] => simpleKinds.contains c
-  | 'k' :: '[' :: _ | 'K' :: '[' :: _ => cname.startsWith "js."
+  | 'k' :: '[' :: _ | 'K' :: '[' :: _ => cname.startsWith "js." || cname.startsWith "host."
   | _ => false
 
-/-- The C runtime's foreign functions this backend implements. (`wiz_io_read_file` and
-`wiz_io_write_file` are deliberately absent: there is no filesystem in a browser, and
-this prototype does not pretend there is one in Node either.) -/
-def nativeNames : List String := [
-  "wiz_nat_show", "wiz_io_println", "wiz_io_print", "wiz_io_arg_count", "wiz_io_arg",
-  "wiz_u64_id", "wiz_u64_add", "wiz_u64_sub", "wiz_u64_mul", "wiz_u64_div",
-  "wiz_u64_mod", "wiz_u64_lt", "wiz_u64_eq",
-  "wiz_f64_of_nat", "wiz_f64_add", "wiz_f64_sub", "wiz_f64_mul", "wiz_f64_div",
-  "wiz_f64_lt", "wiz_f64_show",
-  "wiz_bytes_empty", "wiz_bytes_push", "wiz_bytes_size", "wiz_bytes_get",
-  "wiz_bytes_of_string", "wiz_bytes_to_string", "wiz_bytes_slice", "wiz_bytes_append",
-  "wiz_bytes_eq",
-  "wiz_array_empty", "wiz_array_push", "wiz_array_size", "wiz_array_get",
-  "wiz_array_set",
-  "wiz_word_of_bits", "wiz_word_to_bits", "wiz_word_of_nat", "wiz_word_of_neg",
-  "wiz_word_cast", "wiz_word_zext", "wiz_word_sext", "wiz_word_add", "wiz_word_sub",
-  "wiz_word_mul", "wiz_word_udiv", "wiz_word_umod", "wiz_word_sdiv", "wiz_word_srem",
-  "wiz_word_and", "wiz_word_or", "wiz_word_xor", "wiz_word_not", "wiz_word_shl",
-  "wiz_word_lshr", "wiz_word_ashr", "wiz_word_eq", "wiz_word_ult", "wiz_word_ule",
-  "wiz_word_slt", "wiz_word_sle", "wiz_word_bit", "wiz_word_msb"
-]
+/-- The text between a `wizNative("` marker and the closing quote. -/
+private def takeToQuote (s : String) : String :=
+  String.ofList (s.toList.takeWhile (fun c => c != '"'))
 
-def checkExtern (key : Name) : Except String Unit :=
+private def tableEntry (line : String) : Option String :=
+  let t := line.trimAscii.toString
+  if t.startsWith "wiz_" && t.endsWith "," then some ((t.take (t.length - 1)).toString) else none
+
+/-- The foreign functions the pasted runtime implements, read from the runtime text
+itself: every `wizNative("NAME", …)` registration and every `NAME,` entry of the
+`Object.entries({ … })` table the loop registers. `program` pastes that same text into the
+module, so this table and the runtime cannot disagree; a hand-written copy could (and did,
+until it was replaced by this). (`wiz_io_read_file` and `wiz_io_write_file` are
+deliberately absent from the runtime: there is no filesystem in a browser, and this
+prototype does not pretend there is one in Node either.) -/
+def runtimeNativeNames (runtime : String) : List String :=
+  let literal := (runtime.splitOn "wizNative(\"" |>.drop 1 |>.map takeToQuote)
+  let fromTable :=
+    match (runtime.splitOn "Object.entries({").drop 1 with
+    | [] => []
+    | s :: _ => ((s.splitOn "})) {").headD "").splitOn "\n" |>.filterMap tableEntry
+  (literal ++ fromTable).eraseDups  -- complexity: ok (the native tables are a handful of entries)
+
+def checkExtern (nativeNames : List String) (key : Name) : Except String Unit :=
   match RVal.ExternSig.ofKey? key with
   | none => .error s!"JS backend: `{key}` is not a foreign-function key"
   | some sig =>
@@ -196,6 +201,9 @@ backend does not marshal (it marshals {String.ofList simpleKinds} and, for a `js
 callbacks)"
     else if sig.cname.startsWith "js." then
       if sig.cname == "js." then .error "JS backend: `js.` needs a function name"
+      else .ok ()
+    else if sig.cname.startsWith "host." then
+      if sig.cname == "host." then .error "JS backend: `host.` needs a capability name"
       else .ok ()
     else if nativeNames.contains sig.cname then .ok ()
     else if sig.cname == "wiz_io_read_file" || sig.cname == "wiz_io_write_file" then
@@ -208,8 +216,17 @@ threads, MVar/Ref/Chan, `Str`, `WordArray` and `StrMap` natives are out of scope
 (wiz-notes/js-target.md); a host API goes through `extern \"js.…\"`."
 
 /-- Every foreign function a program uses is supported (or the program is refused). -/
-def checkExterns (decls : Array IR.Decl) : Except String Unit :=
-  (C.externs decls).foldl (fun acc key => acc.bind (fun _ => checkExtern key)) (.ok ())
+def checkExterns (nativeNames : List String) (decls : Array IR.Decl) : Except String Unit :=
+  (C.externs decls).foldl (fun acc key => acc.bind (fun _ => checkExtern nativeNames key)) (.ok ())
+
+/-- The capability names a program reaches (`host.<name>` externs), deduplicated and
+sorted by `C.externs`. The generated `main` calls `wizHostReady` with this list before
+any user code runs, so a missing handler is a startup diagnostic with a stable code. -/
+def hostCapsOf (decls : Array IR.Decl) : List String :=
+  (C.externs decls).toList.filterMap fun key =>
+    match RVal.ExternSig.ofKey? key with
+    | some sig => if sig.cname.startsWith "host." then some (sig.cname.drop 5).toString else none
+    | none => none
 
 /-- The whole ES module: the runtime, the functions, `main`, and a runner for
 `node prog.mjs` (not for an import: the importer's `main` is its own). -/
@@ -218,19 +235,22 @@ def program (runtime : String) (decls : Array IR.Decl) (io : Bool := false) :
   match checkDecls decls with
   | .error e => .error s!"JS backend: {e}"
   | .ok () => pure ()
-  checkExterns decls
+  checkExterns (runtimeNativeNames runtime) decls
   let arities := decls.foldl (fun m d => m.insert d.name d.params.size) {}
   let cafs := IR.cafs decls
   let texts ← decls.toList.mapM (declE arities cafs)
   let entry := mangle "wiz.entry"
   let mainBody := if io then s!"  return wizApply({entry}(), [0]);\n" else s!"  return {entry}();\n"
+  let hostCaps := hostCapsOf decls
+  let hostList := ", ".intercalate (hostCaps.map jsStr)
+  let hostCheck := if hostCaps.isEmpty then "" else s!"  wizHostReady([{hostList}]);\n"
   let runner := if io then "wizRunCli(main, true);" else "wizRunCli(main, false);"
   pure (
     "/* generated by wiz build --target js (Wiz/Compiler/Js.lean); the runtime is\n" ++
     "   web/wiz-js-runtime.mjs, pasted here so the module is self-contained. */\n\n" ++
     runtime ++ "\n/* ---- generated ---- */\n\n" ++
     String.join texts ++
-    s!"\nexport function main() {lb}\n{mainBody}{rb}\n" ++
+    s!"\nexport function main() {lb}\n{hostCheck}{mainBody}{rb}\n" ++
     s!"\nfunction __wizIsCli() {lb}\n" ++
     "  return typeof process !== \"undefined\" && process.argv && process.argv[1] &&\n" ++
     "    import.meta.url === wizFileUrl(process.argv[1]);\n" ++

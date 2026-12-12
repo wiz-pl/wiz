@@ -1,0 +1,29 @@
+/-- Fixture for `scripts/gen-legacy-names.py --self-test`: every row class the
+generator emits, in one module.
+
+The block stack is exercised as the shared scanner (`scripts/wizdecls.py`) sees
+it, because the generator's rows are the scan's output: a `namespace` body
+scopes its declarations, a `__root__` escape is dropped, and the dev shell's
+sibling `grail.local.wiz` is not a module. -/
+
+def zeta : Nat := 0
+
+def Kit.prefixed : Nat := 1
+
+def Earlier.prefixed : Nat := 2
+
+def Leaf.prefixed : Nat := 3
+
+def other.dotted : Nat := 4
+
+namespace Inner
+def inNamespace : Nat := 5
+end Inner
+
+namespace __root__
+def rooted : Nat := 6
+end __root__
+
+private mutual
+def secret : Nat := 7
+end

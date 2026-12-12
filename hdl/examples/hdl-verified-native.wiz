@@ -10,20 +10,20 @@
 import Hdl.Verified
 
 -- Sphere's square root on every input it can take (n < 1024 = 32², the kernel has n ≤ 400)
-def root_full : allBelow Hv.rtOk 1024 = .true := native_refl
+def root_full : Hdl.Verified.allBelow Hdl.Verified.Hv.rtOk 1024 = .true := native_refl
 -- Blobs' seven-step root, every 13-bit input
-def blobRoot_full : allBelow Hv.aRootOk 8192 = .true := native_refl
+def blobRoot_full : Hdl.Verified.allBelow Hdl.Verified.Hv.aRootOk 8192 = .true := native_refl
 -- Blobs' stage A end to end: squarers, × 4, root: ρ = 2 ⌊√(4 (ax² + ay²))⌋
-def rho_full : allBelow Hv.rhoOk 1024 = .true := native_refl
+def rho_full : Hdl.Verified.allBelow Hdl.Verified.Hv.rhoOk 1024 = .true := native_refl
 -- the length estimate, every a, c < 256 (all a, c < 1024: examples/hdl-verified-full.wiz):
 -- n² ≤ a² + c² ≤ 1.21 (n + 2)²
-def norm_256 : allBelow (Hv.normOk 256) 65536 = .true := native_refl
+def norm_256 : Hdl.Verified.allBelow (Hdl.Verified.Hv.normOk 256) 65536 = .true := native_refl
 -- the smooth minimum, every d₁, d₂ in [-64, 192) (all of [-64, 960): the -full file):
 -- min − c − 1, c ≤ g²/256 < c + 2
-def smin_256 : allBelow (Hv.sminOk 256) 65536 = .true := native_refl
+def smin_256 : Hdl.Verified.allBelow (Hdl.Verified.Hv.sminOk 256) 65536 = .true := native_refl
 
 -- the kernel's pieces, at every 12-bit input
-def corr_full : allBelow Hv.corrOk 4096 = .true := native_refl
-def eleven_full : allBelow Hv.octOk 4096 = .true := native_refl
+def corr_full : Hdl.Verified.allBelow Hdl.Verified.Hv.corrOk 4096 = .true := native_refl
+def eleven_full : Hdl.Verified.allBelow Hdl.Verified.Hv.octOk 4096 = .true := native_refl
 
 #print axioms smin_256

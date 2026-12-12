@@ -56,7 +56,7 @@ def load (tc : Toolchain) (roots : List System.FilePath) (salt : UInt64) (src : 
   let lib := closure.fold (fun m n (_, s) => m.insert n s) ({} : Std.HashMap Name String)
   let headers ← preprocessHeaders tc (src :: lib.values)
   -- (9f) the `link_c` files, relative to their files (`dir` is the main file's)
-  let sources ← Module.cSourceTable dir src closure
+  let sources ← Module.cSourceTable tc.linkPath dir src closure
   -- (include-str) the `include_str` files, relative to their files
   let includes ← Module.includeTable dir src closure
   let loader : Name → Option String := (lib[·]?)

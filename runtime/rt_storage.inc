@@ -1,6 +1,6 @@
 /* ---- storage: a read-only `mmap` of the store's file (storage plan, slice 3) ----
 
-   The read path of the storage engine (`drafts/storage-engine/Mmap.wiz`): pages are
+   The read path of the storage engine (`Tests/fixtures/storage-engine/Mmap.wiz`): pages are
    read in place through a read-only mapping, so a snapshot is a page number plus this
    handle and a page read is a load, not a syscall and a copy.
 

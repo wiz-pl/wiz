@@ -16,19 +16,19 @@ def macroGroup : Group where
   parallel := true
   cases := [
     { name := "infixl with precedence", run := fun _ =>
-        ok (macroPrelude ++ "#eval two + two * two")
+        ok (macroPrelude ++ "#term two + two * two")
           [".succ (.succ (.succ (.succ (.succ (.succ .zero)))))"] },
     { name := "macro_rules with quotations", run := fun _ =>
-        ok (macroPrelude ++ "#eval (if Bool.false then two else Nat.zero : Nat)") [".zero"] },
+        ok (macroPrelude ++ "#term (if Bool.false then two else Nat.zero : Nat)") [".zero"] },
     { name := "hygiene: a template binder does not capture user variables", run := fun _ =>
-        ok (macroPrelude ++ "#eval h two") [".succ (.succ .zero)"] },
+        ok (macroPrelude ++ "#term h two") [".succ (.succ .zero)"] },
     { name := "a user command defined by a macro", run := fun _ =>
         ok (macroPrelude ++ "syntax \"def_two\" ident : command\n" ++
             "macro_rules\n  | `(command| def_two $n) => `(command| def $n : Nat := two)\n" ++
-            "def_two myTwo\n#eval myTwo") [".succ (.succ .zero)"] },
+            "def_two myTwo\n#term myTwo") [".succ (.succ .zero)"] },
     { name := "a user syntax category with macros", run := fun _ =>
         ok (macroPrelude ++ "declare_syntax_cat digit\nsyntax \"I\" : digit\nsyntax \"digits\" digit* : term\n" ++
-            "macro_rules\n  | `(term| digits) => `(term| Nat.zero)\n#eval (digits : Nat)") [".zero"] }
+            "macro_rules\n  | `(term| digits) => `(term| Nat.zero)\n#term (digits : Nat)") [".zero"] }
   ]
 
 builtin_initialize registerGroup macroGroup

@@ -1,0 +1,36 @@
+import Test
+
+-- A test file is a normal Wiz file. `set_option test.runner true` turns the runner's
+-- output on; the file is then checked exactly as `wiz check` checks any other file, and
+-- each registered case prints one stable line:
+--
+--   test passed: "a definition and its #check" (impl lean)
+--
+-- Check it with `wiz check Tests/fixtures/test-runner/passing.wiz` (exit 0).
+set_option test.runner true
+
+test "a definition and its #check" impl lean expect success timeout 100s
+  def twice (n : Nat) : Nat := n + n
+  #check twice
+  -- `test` is not reserved: the block rule lives in a declared category.
+  def test : Nat := twice 1
+  #check test end
+
+test "an output expectation" impl both expecting output "42"
+  #eval 40 + 2 end
+
+-- For the other implementation: the Lean host skips it (with a line); the same file,
+-- checked by the self-hosted compiler once its frontend knows the DSL, is where it
+-- would run.
+test "a wiz-only case" impl wiz expect success
+  #check 1 end
+
+-- `#expect` names the printed output of the command that follows it (any command).
+#expect "42" #eval 40 + 2
+
+-- The same mechanism with the command first (the note's original shape).
+#eval_expecting #eval 40 + 2 => "42"
+
+-- A `String` prints through its `Repr` instance, so the expected text is the quoted
+-- form (`#eval "as" ++ "df"` prints `"asdf"`).
+#expect "\"asdf\"" #eval "as" ++ "df"

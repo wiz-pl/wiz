@@ -33,70 +33,70 @@ class Functor (f : Type → Type) where
   map : {A B : Type} → (A → B) → f A → f B
 /-- Functors with `pure` (a value with no effect) and `seq` (apply a function that is
 itself a result, written `mf <*> ma`). Every `Monad` is one. -/
-class Applicative (f : Type → Type) where
+class Functor.Applicative (f : Type → Type) where
   pure : {A : Type} → A → f A
   seq : {A B : Type} → f (A → B) → f A → f B
 
 infixr:100 " <$> " => Functor.map
-infixl:60 " <*> " => Applicative.seq
+infixl:60 " <*> " => Functor.Applicative.seq
 
 -- The generic instances (`@`: a method at a variable monad needs its instance spelled out).
 /-- Every monad is an applicative functor: `mf <*> ma` runs `mf`, then `ma`, and applies. -/
-instance {0 m : Type → Type} [i : Monad m] : Applicative m :=
-  Applicative.mk (fun a => @Monad.pure m i _ a)
+instance {0 m : Type → Type} [i : Monad m] : Functor.Applicative m :=
+  Functor.Applicative.mk (fun a => @Monad.pure m i _ a)
     (fun mf ma => @Monad.bind m i _ _ mf (fun g => @Monad.bind m i _ _ ma (fun a => @Monad.pure m i _ (g a))))
 /-- Every applicative functor is a functor: `map g x = pure g <*> x`. -/
-instance {0 f : Type → Type} [i : Applicative f] : Functor f :=
-  Functor.mk (fun g x => @Applicative.seq f i _ _ (@Applicative.pure f i _ g) x)
+instance {0 f : Type → Type} [i : Functor.Applicative f] : Functor f :=
+  Functor.mk (fun g x => @Functor.Applicative.seq f i _ _ (@Functor.Applicative.pure f i _ g) x)
 
 -- ## Option
 
-/-- Apply `f` to the value, if there is one: `Option.map f (.some a) = .some (f a)`. -/
-def Option.map {A B : Type} (f : A → B) : Option A → Option B
+/-- Apply `f` to the value, if there is one: `Functor.Option.map f (.some a) = .some (f a)`. -/
+def Functor.Option.map {A B : Type} (f : A → B) : Option A → Option B
   | .none => .none
   | .some a => .some (f a)
 /-- Continue with `f` if there is a value; `none` stays `none`. -/
-def Option.bind {A B : Type} : Option A → (A → Option B) → Option B
+def Functor.Option.bind {A B : Type} : Option A → (A → Option B) → Option B
   | .none, _ => .none
   | .some a, f => f a
 /-- `Option` as a monad: a computation that may fail with no reason given. -/
 instance : Monad Option where
   pure := fun a => .some a
-  bind := Option.bind
-/-- `Option.map` as the functor map (a better one than the generic instance's). -/
+  bind := Functor.Option.bind
+/-- `Functor.Option.map` as the functor map (a better one than the generic instance's). -/
 instance : Functor Option where
-  map := Option.map
+  map := Functor.Option.map
 
 -- ## Except
 
 /-- Apply `f` to a success; an error passes through unchanged. -/
-def Except.map {E A B : Type} (f : A → B) : Except E A → Except E B
+def Functor.Except.map {E A B : Type} (f : A → B) : Except E A → Except E B
   | .error e => .error e
   | .ok a => .ok (f a)
 /-- Continue with `f` after a success; the first error stops the computation. -/
-def Except.bind {E A B : Type} : Except E A → (A → Except E B) → Except E B
+def Functor.Except.bind {E A B : Type} : Except E A → (A → Except E B) → Except E B
   | .error e, _ => .error e
   | .ok a, f => f a
 /-- `Except E` as a monad: a computation that may fail with an error of type `E`. -/
 instance {E : Type} : Monad (Except E) where
   pure := fun a => Except.ok a
-  bind := Except.bind
-/-- `Except.map` as the functor map. -/
+  bind := Functor.Except.bind
+/-- `Functor.Except.map` as the functor map. -/
 instance {E : Type} : Functor (Except E) where
-  map := Except.map
+  map := Functor.Except.map
 
 -- ## List (the monad of nondeterminism: `<*>` takes every combination)
 
 -- (`List.map` is lib/Text.wiz's)
 /-- Apply `f` to every element and concatenate the lists it returns:
-`List.flatMap [1, 2] (fun x => [x, x]) = [1, 1, 2, 2]`. -/
-def List.flatMap {A B : Type} : List A → (A → List B) → List B
+`Functor.List.flatMap [1, 2] (fun x => [x, x]) = [1, 1, 2, 2]`. -/
+def Functor.List.flatMap {A B : Type} : List A → (A → List B) → List B
   | .nil, _ => .nil
-  | .cons x xs, f => List.append (f x) (List.flatMap xs f)
+  | .cons x xs, f => List.append (f x) (Functor.List.flatMap xs f)
 /-- `List` as the monad of nondeterminism: `bind` tries every element. -/
 instance : Monad List where
   pure := fun a => [a]
-  bind := List.flatMap
+  bind := Functor.List.flatMap
 /-- `List.map` as the functor map. -/
 instance : Functor List where
   map := List.map

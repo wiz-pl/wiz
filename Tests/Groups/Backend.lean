@@ -84,7 +84,7 @@ def backendGroup : Group where
           checkEq "100000" run
         | ms => throw (IO.userError s!"unexpected messages {ms}") },
     { name := "numerals at 2^31 … 2^64+1 and 10^30, interpreted and through the IR (15g)", run := fun _ =>
-        okLib (bigLitSrc ++ "#eval main\n#run main\n") [bigLitExpected, bigLitExpected] },
+        okLib (bigLitSrc ++ "#term main\n#run main\n") [bigLitExpected, bigLitExpected] },
     { name := "Bool.and/Bool.or calls are cases: the search is a loop that stops (15h)", run := fun _ => do
         let s := runFrontend (R := ZeroOneMany) (caseShapeSrc ++ "#ir mem\n#ir allLt\n#ir pick\n#run rest\n") { loader := ← preludeLoader }
         let errs := (s.messages.filter (·.severity == .error)).map (·.text)

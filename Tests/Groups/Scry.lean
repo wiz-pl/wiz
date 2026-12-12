@@ -32,7 +32,7 @@ namespace Tests.Scry
 /-- An example file's `main`, under the interpreter, with every library importable. -/
 def interp (name expected : String) : IO Unit := do
   let src ← IO.FS.readFile s!"examples/{name}.wiz"
-  Elab.okLibs (src ++ "\n#eval main") [expected]
+  Elab.okLibs ("import Deriving\n" ++ src ++ "\n#eval main") [expected]
 
 /-- An example run through another import: the file's `import Scry.Egraph` line is
 swapped for `mod`. `Scry.EgraphNative` is now the compatibility import of the one
@@ -40,7 +40,7 @@ engine, so the six differential examples keep the same source and digest through
 the case pins that the compatibility name still brings the whole surface. -/
 def interpAs (mod name expected : String) : IO Unit := do
   let src ← IO.FS.readFile s!"examples/{name}.wiz"
-  Elab.okLibs ((src.replace "import Scry.Egraph" s!"import {mod}") ++ "\n#eval main") [expected]
+  Elab.okLibs ("import Deriving\n" ++ (src.replace "import Scry.Egraph" s!"import {mod}") ++ "\n#eval main") [expected]
 
 /-- The same, compiled to C and to LLVM. -/
 def compiled (name expected : String) : IO Unit := do
@@ -50,7 +50,7 @@ def compiled (name expected : String) : IO Unit := do
 
 /-- `check` rejects a rule whose negated variable is not bound by a positive atom. -/
 def rangeRestrictionCase : IO Unit := do
-  let src := "import Scry.Eval\n" ++
+  let src := "import Deriving\nimport Scry.Eval\n" ++
     "def p : Scry.Program Nat := Scry.Program.mk (Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq) [1, 1] [] [] " ++
     "[Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0]) [Scry.Atom.neg 0 [Scry.Term.var 0]]]\n" ++
     "#eval (match Scry.Program.check p with | .none => 1 | .some _ => 0)"
@@ -59,7 +59,7 @@ def rangeRestrictionCase : IO Unit := do
 /-- `Program.check` returns one stratum per relation, and a negated dependency raises the
 head's stratum by one. -/
 def strataCase : IO Unit := do
-  let src := "import Scry.Eval\n" ++
+  let src := "import Deriving\nimport Scry.Eval\n" ++
     "def ops : Scry.LatOps Nat := Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq\n" ++
     "def p : Scry.Program Nat := Scry.Program.mk ops [1, 1, 1] [] [] " ++
     "[Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0]) [Scry.Atom.pos 0 [Scry.Term.var 0], Scry.Atom.neg 2 [Scry.Term.var 0]]]\n" ++
@@ -72,7 +72,7 @@ evaluator (`evalBudget`): a rule registered monotone whose head maps an undeclar
 transfer is a gap and a checked run refuses it; a round budget returns the facts derived
 so far plus `Termination.rounds limit ran`, never a silent short answer. -/
 def monoCase : IO Unit := do
-  let base := "import Scry.Eval\n" ++
+  let base := "import Deriving\nimport Scry.Eval\n" ++
     "def ops : Scry.LatOps Nat := Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq\n" ++
     "def bump (x : Nat) : Nat := if Nat.lt x 5 then Nat.add x 1 else 5\n" ++
     "def grow : Scry.Rule Nat := Scry.Rule.mk (Scry.Head.lat 0 [Scry.Term.lit (U64.ofNat 0)] (Scry.LExpr.map 0 (Scry.LExpr.var 0))) [Scry.Atom.lat 0 [Scry.Term.lit (U64.ofNat 0)] 0]\n" ++

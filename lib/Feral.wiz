@@ -6,7 +6,7 @@ import Text
 Feral (docs/stages/22-numbers.md, 22j) is a small Rust inside Wiz:
 
 ```
-import FeralCore                 -- the runtime of lowered code (drafts/feral/lib, for now)
+import FeralCore                 -- the runtime of lowered code (Tests/fixtures/feral/lib, for now)
 import Feral
 feral
   fn swap {'a 'b} (x : &'a mut U64) (y : &'b mut U64) : Unit := { let t := *x; *x := *y; *y := t }
@@ -23,7 +23,7 @@ requests (`Fe.Req`), the lowering (`Fe.expr`, `Fe.scopeOne`, …), items (`Fe.si
 `feral … end` is a command macro written in Wiz (this file): it type-checks the items
 with a checker whose types carry regions, and lowers each to Wiz source, which the
 elaborator and the kernel then check as usual. `#lower feral … end` also shows the
-generated Wiz. The lowering rules are drafts/feral/LOWERING.md (L1 … L22; the comments
+generated Wiz. The lowering rules are Tests/fixtures/feral/LOWERING.md (L1 … L22; the comments
 below cite them); the generated code uses lib/Region.wiz, lib/Optic.wiz and, for a
 `structure`'s field lenses, lib/OpticDerive.wiz.
 
@@ -125,7 +125,7 @@ syntax (name := ctor) "|" ident feral_binder* : feral_ctor
 -- reserved identifiers of the type grammar)
 syntax (name := fnI) withPosition("fn" ident feral_binder* feral_clause* ":" feral_ty ":=" feral_expr) : feral_item
 -- a specification of a function declared in the same block (wishful: spec-clauses,
--- final-specs): `spec f requires (P) ensures (Q)`, the clauses Wiz propositions over the
+-- final-specs): `spec f requires (P) ensures (Q)`, the clauses Wiz propositions Optic.over the
 -- arguments' values, `result`, and `final x` / `old x` for an `&mut` argument `x`
 syntax (name := specI) withPosition("spec" ident feral_clause*) : feral_item
 syntax (name := structI) withPosition("struct" ident "where" feral_field*) : feral_item
@@ -137,7 +137,6 @@ syntax (name := feral) "feral" feral_item* "end" : command
 syntax (name := feralLower) "#lower" "feral" feral_item* "end" : command
 syntax (name := feralUnchecked) "#unchecked" "feral" feral_item* "end" : command
 -- ## Small utilities (lib/Text.wiz has the list and string helpers; Feral keeps what it lacks)
-local infixr:60 " +++ " => String.append
 /-- `x.f.g` ↦ (`x`, `f.g`); no dot: (`x`, ""). `acc` is the prefix read so far, reversed. -/
 def Fe.splitGo : List Char → List Char → String × String
   | acc, .nil => (String.mk (List.reverse acc), "")
@@ -658,7 +657,7 @@ def Fe.appN : Fe.Ty → List Fe.Ty → Fe.Ty
   | f, .nil => f
   | f, .cons a as => Fe.appN (.app f a) as
 
-/-- the library (drafts/feral/lib/FeralCore.wiz): std names by Wiz's dot style -/
+/-- the library (Tests/fixtures/feral/lib/FeralCore.wiz): std names by Wiz's dot style -/
 def Fe.rA : Fe.Ty := .rg "ρ"
 /-- The type parameter `A`, as used in the library's signatures. -/
 def Fe.cA : Fe.Ty := .con "A"
@@ -667,7 +666,7 @@ def Fe.vecA : Fe.Ty := Fe.tApp1 "Vec" Fe.cA
 /-- The signature of a checked arithmetic operation `U64 → U64 → U64` (fallible: it may panic). -/
 def Fe.binop (n : String) : Fe.Sig :=
   Fe.Sig.mk n .nil .nil .nil (.cons ("a", Fe.tU64) (.cons ("b", Fe.tU64) .nil)) Fe.tU64 .true .nil .nil
-/-- The library's functions (drafts/feral/lib/FeralCore.wiz) by Wiz's dot style:
+/-- The library's functions (Tests/fixtures/feral/lib/FeralCore.wiz) by Wiz's dot style:
 `Vec.new`, `Vec.push`, `Vec.len`, `Vec.get_mut`, `U64.checkedAdd`, `Option.ok_or`, and
 the arithmetic operators. -/
 def Fe.libSigs : List Fe.Sig :=
@@ -1015,11 +1014,11 @@ def Fe.okMatch1R (cx : Fe.Cx) (env : Fe.Env) (call : Fe.Out) (v hsv : String) (r
     ⊕ Fe.Out.ind (Fe.Out.nl ⊕ rebind ⊕ body)
     ⊕ Fe.Out.nl ⊕ Fe.Out.s ("| .err e_ " +++ hsv +++ " =>") ⊕ Fe.Out.ind (Fe.Out.nl ⊕ rebind ⊕ Fe.errExit cx env)
     ⊕ Fe.Out.s ")"
-/-- A match on a `Borrowed`: `ok` hands over the borrow (and the other handles), `err`
+/-- A match on a `Borrowed`: `ok` hands Optic.over the borrow (and the other handles), `err`
 hands the lenders back (D8). -/
 def Fe.okMatch1 (cx : Fe.Cx) (env : Fe.Env) (call : Fe.Out) (v hsv : String) (hs : List String) (body : Fe.Out) : Fe.Out :=
   Fe.okMatch1R cx env call v hsv (Fe.unpackH hsv hs 0) body
-/-- a call that returns a borrow: `Borrowed.ok` hands over the borrow (and the
+/-- a call that returns a borrow: `Borrowed.ok` hands Optic.over the borrow (and the
 other handles), `Borrowed.err` hands the lenders back (D8) -/
 def Fe.borrowedMatch (cx : Fe.Cx) (env : Fe.Env) (call : Fe.Out) (r : String) (oks errs : List String) (body : Fe.Out) : Fe.Out :=
   Fe.Out.s "(match " ⊕ call ⊕ Fe.Out.s " with" ⊕ Fe.Out.nl ⊕ Fe.Out.s ("| .ok " +++ r +++ "q =>")
@@ -1167,7 +1166,7 @@ def Fe.placeOf (s : Syntax) : String := match Fe.is "feral_expr.var" s with
     | .true => Fe.id (Fe.arg s 0)
     | .false => "")
   | .false => ""
-/-- `f (&mut s.f)`: a zoom on `s`'s handle (`s` a `&mut`), or on a borrow of the local `s` -/
+/-- `f (&mut s.f)`: a Optic.zoom on `s`'s handle (`s` a `&mut`), or on a borrow of the local `s` -/
 def Fe.rqField (s : Fe.Subst) (env : Fe.Env) (pl : String) (acc : List Fe.Req) : List Fe.Req :=
   let base := (Fe.split pl).1;
   let z := List.append acc (.cons (Fe.Req.mk 5 base pl .nil) .nil);
@@ -1271,7 +1270,7 @@ def Fe.stmtReqs (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (st : Syntax) : Fe.M 
       | .true, .false => Fe.pure (Fe.nameReq (Fe.id (Fe.arg st 2)) (Fe.sub p 2) (Fe.rq cx s env init .nil))
       | _, _ => Fe.pure (Fe.rq cx s env init .nil)))
 
--- ## The lowering (drafts/feral/LOWERING.md; rule numbers in comments)
+-- ## The lowering (Tests/fixtures/feral/LOWERING.md; rule numbers in comments)
 /-- A block's continuation: the number of statements left outside its scopes, then its
 value, type and environment (L20). -/
 def Fe.Fin : Type := Nat → Fe.Out → Fe.Ty → Fe.Env → Fe.M Fe.Out
@@ -1691,7 +1690,7 @@ def Fe.memE (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (f : String) (args : List
 /-- an argument at a `&`/`&mut` parameter: the handle of the borrow its statement opened
 (L20), or a handle variable moved in (L17) -/
 def Fe.argRef (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (s : Syntax) (m : Bool) (kk : String → Fe.Ty → Fe.Env → Fe.M Fe.Out) : Fe.M Fe.Out :=
-  -- (`&mut s.f`: the handle of the zoom its statement opened)
+  -- (`&mut s.f`: the handle of the Optic.zoom its statement opened)
   match String.eq (Fe.placeOf (Fe.core s)) "", Fe.handleOf (Fe.placeOf (Fe.core s)) env with
   | .false, .some h => (match String.elem h.name cx.opened with
     | .true => kk h.name h.ty env
@@ -1782,7 +1781,7 @@ def Fe.binE (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (s : Syntax) (f : String)
   | .none => Fe.fail p "internal: operator without a signature"
 
 /-- `&mut p` / `&p` as a value: the handle its statement opened; or a place behind a
-handle, which is a returned borrow built from the place's lens (L4, L10) -/
+handle, which is a returned borrow built from the place's Optic.lens (L4, L10) -/
 def Fe.borrowE (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (s : Syntax) (k : Fe.K) : Fe.M Fe.Out :=
   let inner := Fe.arg s 2;
   let mu := Fe.nonEmpty (Fe.arg s 1);
@@ -2122,7 +2121,7 @@ def Fe.bArms (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (x h : String) (sty : Fe
     more ← Fe.bArms cx env p x h sty rest fin;
     Fe.pure (one ⊕ more)
 
-/-- L8: `while` / `while let` are a tail-recursive `partial def` over the variables the
+/-- L8: `while` / `while let` are a tail-recursive `partial def` Optic.over the variables the
 loop mentions; the ones it may change come back (with `Flow` when the body can return) -/
 def Fe.loop (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (s : Syntax) (kind : Nat) (k : Fe.K) : Fe.M Fe.Out := do
   vs0 ← Fe.zonkEnv (Fe.distinct env .nil);
@@ -2422,7 +2421,7 @@ value, the outer variables the body may have changed, and the variables declared
 inside that live on, none of which may mention `ρ` (L21: E0515, E0597). -/
 def Fe.scope1 (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (rq : Fe.Req) (ment after : Nat → String → Bool) (early : Bool)
     (inside : Fe.Cx → Fe.Env → Fe.Fin → Fe.M Fe.Out) (k : Fe.Fin) : Fe.M Fe.Out :=
-  -- a zoom on a field of a local: on the handle of the borrow of it opened just outside
+  -- a Optic.zoom on a field of a local: on the handle of the borrow of it opened just outside
   match Nat.beq rq.kind 5, Fe.find rq.lender env, Fe.handleOf rq.lender env with
   | .true, .some lv, .some h => (match Fe.zonk .nil lv.ty with
     | .lent _ _ => Fe.scopeOne cx env p (Fe.Req.mk 5 h.name rq.as .nil) ment after early inside k
@@ -2467,18 +2466,18 @@ def Fe.scopeOne (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (rq : Fe.Req) (ment a
     let sty := Fe.the Fe.Ty (match onHandle with
       | .true => Fe.pointee lt
       | .false => lt);
-    -- (a zoom, kind 5: the handle is of the field `zf`, of type `zt`, and stands for the place `rq.as`)
-    let zoom := Nat.beq rq.kind 5;
+    -- (a Optic.zoom, kind 5: the handle is of the field `zf`, of type `zt`, and stands for the place `rq.as`)
+    let Optic.zoom := Nat.beq rq.kind 5;
     let zf := (Fe.split rq.as).2;
-    let zt := Fe.the Fe.Ty (match zoom, Fe.fieldTy cx sty zf with
+    let zt := Fe.the Fe.Ty (match Optic.zoom, Fe.fieldTy cx sty zf with
       | .true, .some ft => ft
       | _, _ => sty);
-    let hname := Fe.the String (match shared, zoom, String.eq rq.as "" with
+    let hname := Fe.the String (match shared, Optic.zoom, String.eq rq.as "" with
       | .true, _, _ => rq.lender
       | .false, .true, _ => (Fe.split rq.as).1 +++ "_" +++ zf +++ "_r" +++ Syntax.decimal n
       | .false, .false, .true => rq.lender +++ "_r" +++ Syntax.decimal n
       | .false, .false, .false => rq.as);
-    let hvar := Fe.Var.setSrc (Fe.mkVar hname (Fe.Ty.ref (Bool.not shared) (Fe.Ty.rg rho) zt) .false) (match zoom with
+    let hvar := Fe.Var.setSrc (Fe.mkVar hname (Fe.Ty.ref (Bool.not shared) (Fe.Ty.rg rho) zt) .false) (match Optic.zoom with
       | .true => rq.as
       | .false => rq.lender);
     -- L11: with the fields out, each is a local until the scope's end rebuilds the struct
@@ -2506,7 +2505,7 @@ def Fe.scopeOne (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (rq : Fe.Req) (ment a
     -- `Uniq.reborrow(In)`, `Uniq.zoom(In)`), whose handle comes back beside the result.
     let linS := Nat.beq rq.kind 0;
     let linSh := Bool.or (Nat.beq rq.kind 1) (Nat.beq rq.kind 3);
-    let linR := Bool.or (Nat.beq rq.kind 2) (Bool.or (Nat.beq rq.kind 4) zoom);
+    let linR := Bool.or (Nat.beq rq.kind 2) (Bool.or (Nat.beq rq.kind 4) Optic.zoom);
     let notH := Fe.the (List Fe.Var → List Fe.Var) (fun (vs : List Fe.Var) => List.filter (fun (w : Fe.Var) => Bool.not (Fe.isHandleTy w.ty)) vs);
     let thr := List.filter (fun (w : Fe.Var) => Fe.isHandleTy w.ty) outsR;
     let thrN := Fe.names thr;
@@ -2584,7 +2583,7 @@ def Fe.scopeOne (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (rq : Fe.Req) (ment a
       | _ => Fe.unpackH oName thrN 0 ⊕ pre);
     -- The scope's type arguments are named (not `@`), so the elaborator also solves the
     -- `RegionFree B` instance the scope asks for: `B` is the result type, and a `B` that
-    -- quantifies over the scope's region (`(0 r : Region) × Shr r A`) has no instance.
+    -- quantifies Optic.over the scope's region (`(0 r : Region) × Shr r A`) has no instance.
     let hty := Fe.packHT (List.map (fun (w : Fe.Var) => w.ty) thr);
     let head := Fe.the Fe.Out (match rq.kind, linS, thrN with
       | .zero, .true, .nil => Fe.scopeNamed2 sty bty "Uniq.borrow"
@@ -2600,18 +2599,18 @@ def Fe.scopeOne (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (rq : Fe.Req) (ment a
       | .succ (.succ (.succ .zero)), _, _ => Fe.scopeNamed2 sty bty "Uniq.share"
           ⊕ Fe.Out.s (" " +++ rq.lender +++ " ")
       | .succ (.succ (.succ (.succ (.succ .zero)))), _, _ =>
-        let lens := Fe.the String (match Fe.head sty with
+        let Optic.lens := Fe.the String (match Fe.head sty with
           | .some (sn, _) => sn +++ "." +++ zf +++ "L"
           | .none => "_");
         (match thrN with
         | .nil =>
           Fe.Out.s "Uniq.zoom (S := " ⊕ Fe.Out.t sty ⊕ Fe.Out.s ") (X := " ⊕ Fe.Out.t zt
             ⊕ Fe.Out.s ") (B := " ⊕ Fe.Out.t bty ⊕ Fe.Out.s ")"
-            ⊕ Fe.Out.s (" " +++ lens +++ " " +++ rq.lender +++ " ")
+            ⊕ Fe.Out.s (" " +++ Optic.lens +++ " " +++ rq.lender +++ " ")
         | _ =>
           Fe.Out.s "Uniq.zoomIn (S := " ⊕ Fe.Out.t sty ⊕ Fe.Out.s ") (X := " ⊕ Fe.Out.t zt
             ⊕ Fe.Out.s ") (B := " ⊕ Fe.Out.t bty ⊕ Fe.Out.s ") (H := " ⊕ hty
-            ⊕ Fe.Out.s (") " +++ lens +++ " " +++ rq.lender +++ " " +++ Fe.packH thrN +++ " "))
+            ⊕ Fe.Out.s (") " +++ Optic.lens +++ " " +++ rq.lender +++ " " +++ Fe.packH thrN +++ " "))
       | _, _, .nil => Fe.scopeNamed2 sty bty "Uniq.reborrow"
           ⊕ Fe.Out.s (" " +++ rq.lender +++ " ")
       | _, _, _ => Fe.scopeNamed3 sty bty hty "Uniq.reborrowIn"
@@ -2906,7 +2905,7 @@ def Fe.fnText (g : Fe.Glob) (p : List Nat) (it : Syntax) (sig : Fe.Sig) : Fe.M S
   let txt := String.mk (Fe.renderAll sb (List.append aux (.cons head .nil)) .nil);
   Fe.pure txt
 
-/-- `struct S where f : T` ↦ `structure S`, with a lens per field, its laws, and the
+/-- `struct S where f : T` ↦ `structure S`, with a Optic.lens per field, its laws, and the
 independence of distinct fields (L10); `enum` ↦ `inductive` -/
 def Fe.fieldsOf (p : List Nat) : List (Nat × Syntax) → Fe.M (List (String × Fe.Ty))
   | .nil => Fe.pure []
@@ -2925,7 +2924,7 @@ def Fe.ctorsOf (p : List Nat) : List (Nat × Syntax) → Fe.M (List (String × L
 def Fe.fieldLines : List (String × Fe.Ty) → String
   | .nil => ""
   | .cons f fs => "\n  " +++ f.1 +++ " : " +++ Fe.tyStr f.2 +++ Fe.fieldLines fs
--- (field lenses, their laws and independence: `deriving Lens`, lib/OpticDerive.wiz, the
+-- (field lenses, their laws and independence: `deriving Optic.Lens`, lib/OpticDerive.wiz, the
 -- same names and statements as Feral's lowering: `S.fL`, `S.fL_lawful`, `S.f_g_indep`)
 /-- The generated constructor lines of an `inductive` (`enum` ↦ `inductive`). -/
 def Fe.ctorLines : List (String × List (String × Fe.Ty)) → String
@@ -2937,9 +2936,9 @@ def Fe.ctorLines : List (String × List (String × Fe.Ty)) → String
 -- `spec f …` becomes a proposition next to the lowered `f`, to be proved in Wiz:
 --
 --   def f.Spec {ρ…} (0 hb… : Outlives …) {T…} (x : X) … : Prop :=
---     P → … → Result.Holds (fun (r : R) => Q₁ × …) (f hb… x …)
+--     P → … → Data.Result.Holds (fun (r : R) => Q₁ × …) (f hb… x …)
 --
--- total correctness (`Result.Holds`: `f` doesn't panic, and `Q` holds), the reading that
+-- total correctness (`Data.Result.Holds`: `f` doesn't panic, and `Q` holds), the reading that
 -- lines up with separation logic's triples (lib/Hoare.wiz, lib/HeapBorrow.wiz). In the
 -- clauses an argument stands for its value (`x.val` for a borrow), `result` for the
 -- returned value, `old x` for an `&mut` argument's value on entry and `final x` for its
@@ -2947,7 +2946,7 @@ def Fe.ctorLines : List (String × List (String × Fe.Ty)) → String
 -- A function that returns a borrow has one lender: the call runs in that lender's scope,
 -- the borrow is `result` (its current value), `final result` is the scope's quantified
 -- `fin`, and `final v` is the lender's value when the scope closes (see `Fe.specBorrow`).
--- Not covered: binders in a clause that shadow an argument's name.
+-- Logic.Not covered: binders in a clause that shadow an argument's name.
 --
 -- With linear handles (M4b) the clauses are stated on *values*: a linear handle can't be
 -- read in a proposition (its value is only reachable by consuming it with
@@ -2957,11 +2956,11 @@ def Fe.ctorLines : List (String × List (String × Fe.Ty)) → String
 -- value back. `old x` is then `x` and `final x` the lender's final value:
 --
 --   def f.Spec {T…} (x : A) … : Prop :=
---     P → … → Result.Holds (fun (r : (R × A) × …) => Q₁ × …)
+--     P → … → Data.Result.Holds (fun (r : (R × A) × …) => Q₁ × …)
 --       (Uniq.borrow Region.static x (fun ρ₁ _ _ x => … f x …))
 --
 -- (handle 1's final value is the outermost component of `r`, handle `i` is `r.1…1.2`.)
--- Not covered: a spec with an outlives bound, or with three or more `&mut`
+-- Logic.Not covered: a spec with an outlives bound, or with three or more `&mut`
 -- arguments (the handle packs would need repacking).
 
 mutual
@@ -3124,7 +3123,7 @@ def Fe.specLin (sig : Fe.Sig) (hs : List String) (cls : List (Nat × Syntax))
           | ts => "{" +++ Fe.words ts +++ ": Type} ")
         +++ Fe.words (List.map (fun (q : String × Fe.Ty) => "(" +++ q.1 +++ " : " +++ Fe.tyStr (Fe.paramTyL hs q) +++ ")") sig.params)
         +++ ": Prop :=\n  " +++ Fe.arrows reqs
-          ("Result.Holds (fun (r : " +++ Fe.nestTy (Fe.tyStr sig.ret) hts +++ ") => "
+          ("Data.Result.Holds (fun (r : " +++ Fe.nestTy (Fe.tyStr sig.ret) hts +++ ") => "
             +++ Fe.joinWith " × " enss +++ ") (\n    " +++ scope +++ ")")))
 /-- The value-level spec of a returned borrow (`final result`, L18/LOWERING.md). One
 lender, opened in the caller's scope; the borrow is consumed (`Mut.close`) on both
@@ -3144,8 +3143,8 @@ def Fe.specBorrow (sig : Fe.Sig) (cls : List (Nat × Syntax))
   | _, .mutb _ a s, .cons _ .nil, .nil =>
     (match Fe.paramNames sig sig.lenders with
     | .cons l .nil =>
-      let vs : List String := List.cons l List.nil;
-      let fin : List (String × String) := List.cons ("result", "fin") (List.cons (l, "r.2") List.nil);
+      let vs := [l];
+      let fin := [("result", "fin"), (l, "r.2")];
       let res := "r.1";
       let reqs := Fe.clauses sig.params vs fin res "feral_clause.req" cls;
       let enss := Fe.clauses sig.params vs fin res "feral_clause.ens" cls;
@@ -3162,7 +3161,7 @@ def Fe.specBorrow (sig : Fe.Sig) (cls : List (Nat × Syntax))
           | ts => "{" +++ Fe.words ts +++ ": Type} ")
         +++ Fe.words (List.map (fun (q : String × Fe.Ty) => "(" +++ q.1 +++ " : " +++ Fe.tyStr (Fe.paramTyL vs q) +++ ")") sig.params)
         +++ ": Prop :=\n  " +++ Fe.arrows reqs
-          ("(fin : " +++ Fe.tyStr a +++ ") →\n  Result.Holds (fun (r : (" +++ Fe.tyStr a +++ " × " +++ Fe.tyStr s +++ ")) => "
+          ("(fin : " +++ Fe.tyStr a +++ ") →\n  Data.Result.Holds (fun (r : (" +++ Fe.tyStr a +++ " × " +++ Fe.tyStr s +++ ")) => "
             +++ Fe.joinWith " × " enss +++ ") (\n    " +++ scope +++ ")"))
     | _ => .error "spec: an internal error: a returned borrow with no lender")
   | _, .mutb _ _ _, .cons _ (.cons _ _), _ =>
@@ -3204,7 +3203,7 @@ def Fe.specOf (sig : Fe.Sig) (cls : List (Nat × Syntax)) : Except String String
           | .nil => ""
           | ts => "{" +++ Fe.words ts +++ ": Type} ")
         +++ Fe.words (List.map (fun (q : String × Fe.Ty) => "(" +++ q.1 +++ " : " +++ Fe.tyStr q.2 +++ ")") sig.params)
-        +++ ": Prop :=\n  " +++ Fe.arrows reqs ("Result.Holds (fun (r : " +++ Fe.packTyStr (Fe.tyStr sig.ret) hts +++ ") => "
+        +++ ": Prop :=\n  " +++ Fe.arrows reqs ("Data.Result.Holds (fun (r : " +++ Fe.packTyStr (Fe.tyStr sig.ret) hts +++ ") => "
           +++ Fe.joinWith " × " enss +++ ") (" +++ call +++ ")"))
 /-- The `def f.Spec … : Prop` of a `spec f requires … ensures …` item. -/
 def Fe.specText (g : Fe.Glob) (p : List Nat) (it : Syntax) : Except String String :=
@@ -3234,7 +3233,7 @@ def Fe.pass1 (bp : List Nat) : List (Nat × Syntax) → Fe.Glob → Fe.Glob × L
         | .ok fs _ =>
           let r := Fe.pass1 bp xs (Fe.Glob.mk g.sigs g.enums (.cons (Fe.Struct.mk name fs) g.structs));
           (r.1, .cons (Fe.Item.data p ("structure " +++ name +++ " where" +++ Fe.fieldLines fs
-            +++ "\n  deriving Lens\ninstance : RegionFree " +++ name +++ " := RegionFree.mk ()")) r.2)
+            +++ "\n  deriving Optic.Lens\ninstance : RegionFree " +++ name +++ " := RegionFree.mk ()")) r.2)
         | .err q m => let r := Fe.pass1 bp xs g; (r.1, .cons (Fe.Item.bad q m) r.2))) ▸
       ("feral_item.enumI", fun _ => (match Fe.run (Fe.ctorsOf (Fe.sub p 3) (Fe.kids (Fe.arg it 3))) with
         | .ok cs _ =>

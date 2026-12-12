@@ -301,7 +301,7 @@ def emit (tc : Toolchain) (source : String) (out : FilePath)
       #[{ role := "source", path := source, sha256 := Wiz.Smt.Sha256.hex text }]
     for (n, _, src) in closure.toList do
       inputs := inputs.push { role := "module", name := n, sha256 := Wiz.Smt.Sha256.hex src }
-    let linkC ← Module.cSourceTable dir text closure
+    let linkC ← Module.cSourceTable tc.linkPath dir text closure
     for (_, p) in linkC.toList do
       let f := FilePath.mk p
       if let some h ← digestFile f then

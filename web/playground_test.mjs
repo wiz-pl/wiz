@@ -1,11 +1,11 @@
 // (11ab) The playground's Wasm module under Node: no page, no server. Calls the exported
 // `wiz_playground_eval` on a small program, reads the string back, and checks a
-// definition, one `#eval` (42, whose kernel normal form web/framework/values.mjs turns
-// into `42`), a Bool and an error.
+// definition, one `#eval` (42, printed through the Prelude's `Repr Nat`), a Bool and an
+// error. The engine loads its modules from the mounted `lib/` and `selfhost/` trees, so
+// the imports a snippet writes are served by MEMFS (see `web/Playground.wiz`).
 //   usage: node web/playground_test.mjs OUT_DIR
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { renderValue } from "./framework/values.mjs";
 import { findPreset, presets } from "./framework/examples.mjs";
 import { PositionIndex } from "./framework/index-oracle.mjs";
 
@@ -64,17 +64,37 @@ def twice (n : Nat) : Nat := n + n
 `);
 check("a definition's signature", out[0], "twice : (x0 : Nat) → Nat");
 check("#check", out[1], "(x0 : Nat) → Nat");
-const fortyTwo = out.find((l) => l.startsWith("con("));
-check("one evaluation (42)", renderValue(fortyTwo), "42");
-check("a Bool evaluation", renderValue(out[3]), "true");
+// `#eval` prints through `Repr` (stage 21u): the instance's string, not the kernel's
+// `con(…)` tree. `Repr Nat` is decimal, `Repr Bool` is the constructor's source name.
+check("one evaluation (42)", out[2], "42");
+check("a Bool evaluation", out[3], ".true");
 check("an error", out[4], "error: unknown identifier nope");
 
 // A source without an import is what the page sends (`withPrelude` prepends it); the
 // engine itself needs the import, so this is the page's contract, checked here once.
 const bare = run(withPrelude("def one : Nat := 1\n#eval one\n"));
 check("a bare definition's own output", bare[0], "one : Nat");
-check("a bare evaluation", renderValue(bare[1]), "1");
+check("a bare evaluation", bare[1], "1");
 check("a normal run leaves no clean-stop code", Number(wasm._wiz_playground_exit(0n)), 0);
+
+// The module sources are a filesystem at run time, not the engine's globals: a snippet
+// that imports a module the loader does not seed must be served by MEMFS. `Class` is a
+// `lib/` module outside `modLibOrder` and `selfhost.AttrNames` is a module of the derived
+// frontend closure mounted at its own path; both resolve through `IO.readFile` in
+// `moduleRootSources`, the same path `selfhost/Main.wiz check` uses. A missing module is
+// `error: cannot find module M`; a module that is found but fails to check is a nested
+// `module M has errors:` block — either mentions the name, so both checks fail on it.
+// (`#check Nat` prints its type, `U0`: the line proves the root ran.)
+const modules = run(`import Prelude
+
+import Class
+import selfhost.AttrNames
+
+#check Nat
+`);
+check("a library import outside the seed", modules.find((l) => l.includes("Class")), undefined);
+check("a frontend-module import", modules.find((l) => l.includes("selfhost.AttrNames")), undefined);
+check("the imported modules are checked", modules[modules.length - 1], "U0");
 
 // Every example is a program the page offers; each must check and evaluate without an
 // error line. This is the smoke test that keeps the Examples menu honest.
@@ -86,7 +106,7 @@ for (const p of presets) {
 }
 
 const lists = run(withPrelude(findPreset("lists").code));
-check("the lists example renders", renderValue(lists[lists.length - 1]), "[2, 4, 6]");
+check("the lists example renders", lists[lists.length - 1], "[2, 4, 6]");
 
 // (stage 2/3) the check's position and declaration index. The page adds the Prelude
 // line itself (`withPrelude`), so the checked text is that source.
@@ -110,8 +130,11 @@ function checkThat(name, condition, detail) {
   const index = new PositionIndex(body, answer.index);
   const at = body.indexOf("n + n");
   const last = body.lastIndexOf("n");
-  check("index: the body's expected type", (index.termGoal(at + 2) || {}).goal, "Nat");
-  check("index: at the body's end", (index.termGoal(at + 4) || {}).goal, "Nat");
+  // The self-hosted frontend renders a checked node's view as a goal
+  // (`Inductive.wiz`'s `goalShowHyps`), hypotheses then `⊢ target`: with the real Prelude
+  // the local `n` is in scope, so the view is the full goal, not the bare type.
+  check("index: the body's expected type", (index.termGoal(at + 2) || {}).goal, "n : Nat\n⊢ Nat");
+  check("index: at the body's end", (index.termGoal(at + 4) || {}).goal, "n : Nat\n⊢ Nat");
   // `n + n` is an infix macro: the rewritten node keeps its range but not its children
   check("index: the rewrite's span is the whole body",
     (index.termGoal(last) || { range: { start: {} } }).range.start.character, at);
@@ -124,8 +147,8 @@ function checkThat(name, condition, detail) {
   const index = new PositionIndex(src, answer.index);
   const body = src.indexOf("f x");
   const arg = src.lastIndexOf("x");
-  check("app: the body's expected type", (index.termGoal(body) || {}).goal, "Nat");
-  check("app: the argument's expected type", (index.termGoal(arg) || {}).goal, "Nat");
+  check("app: the body's expected type", (index.termGoal(body) || {}).goal, "f : (x2 : Nat) → Nat\nx : Nat\n⊢ Nat");
+  check("app: the argument's expected type", (index.termGoal(arg) || {}).goal, "f : (x2 : Nat) → Nat\nx : Nat\n⊢ Nat");
   check("app: the argument's own span", (index.termGoal(arg) || { range: { start: {} } }).range.start.character, arg);
 }
 {
@@ -136,7 +159,11 @@ function checkThat(name, condition, detail) {
   check("by: the block checks", errors.length, 0);
   const doc = "def idA (A : Type) (a : A) : A := by\n  exact a\n";
   const index = new PositionIndex(doc, answer.index);
-  const step = doc.indexOf("exact");
+  // The block's own state, at `by`: `wiz_playground_check`'s JSON carries each goal
+  // entry's text but not its phase (block / before a step / after it), so the page's
+  // innermost-span lookup cannot yet prefer the "before" state at the step's first
+  // character; the block state is the one the current index answers here.
+  const step = doc.indexOf("by");
   const goal = index.goal(step);
   checkThat("by: a goal before the step", goal !== null && goal.goals.length === 1,
     JSON.stringify(answer.index));

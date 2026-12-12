@@ -165,7 +165,7 @@ static wiz_chan *wiz_chan_of(wiz_val c, int *side) {
    caller gets end 0 */
 WIZ_API wiz_val wiz_chan_fork(wiz_val child) {
 #ifdef WIZ_NO_THREADS
-  wiz_no_threads("Chan.fork");
+  wiz_no_threads("Session.Chan.fork");
 #endif
   wiz_chan *ch = (wiz_chan *)calloc(1, sizeof(wiz_chan));
   pthread_mutex_init(&ch->mu, NULL);
@@ -313,7 +313,7 @@ WIZ_API wiz_val wiz_lock_new(void) {
 WIZ_API wiz_val wiz_lock_acquire(wiz_val lv) {
   wiz_lock *l = (wiz_lock *)((wiz_ext *)lv)->ptr;
   pthread_mutex_lock(&l->mu);
-  WIZ_WAIT_WHILE(l->held, &l->cv, &l->mu, "Lock.acquire of a held lock would wait forever");
+  WIZ_WAIT_WHILE(l->held, &l->cv, &l->mu, "MVar.Lock.acquire of a held lock would wait forever");
   l->held = 1;
   pthread_mutex_unlock(&l->mu);
   wiz_dec(lv);

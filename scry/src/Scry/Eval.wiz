@@ -71,10 +71,10 @@ structure Scry.State (L : Type) where
   db : Scry.Db L
   steps : Array (Scry.ProofStep L)
   next : Nat
-  stepIdx : U64Map (List (Scry.PFact L × Nat))
+  stepIdx : WordMap.U64Map (List (Scry.PFact L × Nat))
 
 def Scry.State.empty {L : Type} : Scry.State L :=
-  Scry.State.mk (Scry.Db.empty) (Array.empty : Array (Scry.ProofStep L)) 0 U64Map.empty
+  Scry.State.mk (Scry.Db.empty) (Array.empty : Array (Scry.ProofStep L)) 0 WordMap.U64Map.empty
 
 def Scry.optEq {L : Type} (eqL : L → L → Bool) : Option L → Option L → Bool
   | .none, .none => .true
@@ -102,17 +102,17 @@ def Scry.stepIdIn {L : Type} (eqL : L → L → Bool) (fact : Scry.PFact L) :
 
 def Scry.State.stepIdOf {L : Type} (st : Scry.State L) (ops : Scry.LatOps L)
     (fact : Scry.PFact L) : Option Nat :=
-  match U64Map.find st.stepIdx (Scry.factHash fact) with
+  match WordMap.U64Map.find st.stepIdx (Scry.factHash fact) with
   | .none => .none
   | .some bucket => Scry.stepIdIn ops.eq fact bucket
 
 /-- Record a step in the index. Newer entries go first, so a lookup sees the newest
 matching fact, as the heap scan did. Takes the map itself (not the state) so a state
 under construction cannot keep the old map shared and force a copy. -/
-def Scry.stepIndexAdd {L : Type} (stepIdx : U64Map (List (Scry.PFact L × Nat)))
-    (fact : Scry.PFact L) (id : Nat) : U64Map (List (Scry.PFact L × Nat)) :=
+def Scry.stepIndexAdd {L : Type} (stepIdx : WordMap.U64Map (List (Scry.PFact L × Nat)))
+    (fact : Scry.PFact L) (id : Nat) : WordMap.U64Map (List (Scry.PFact L × Nat)) :=
   let h := Scry.factHash fact;
-  U64Map.insert stepIdx h (.cons (fact, id) (U64Map.findD stepIdx h .nil))
+  WordMap.U64Map.insert stepIdx h (.cons (fact, id) (WordMap.U64Map.findD stepIdx h .nil))
 
 def Scry.findStepL {L : Type} (eqL : L → L → Bool) (fact : Scry.PFact L) :
     List (Scry.ProofStep L) → Option (Scry.ProofStep L)
@@ -276,7 +276,7 @@ def Scry.LExpr.eval {L : Type} (ops : Scry.LatOps L) (funcs : List (L → L)) :
   | .join a b, env =>
     ops.join (Scry.LExpr.eval ops funcs a env) (Scry.LExpr.eval ops funcs b env)
   | .map i a, env =>
-    match List.getD funcs i (fun (x : L) => x) with
+    match WordArray.List.getD funcs i (fun (x : L) => x) with
     | f => f (Scry.LExpr.eval ops funcs a env)
 
 -- ## Matching a body
@@ -411,13 +411,13 @@ def Scry.latKeyMem (e : Nat × List U64) : List (Nat × List U64) → Bool
     else Scry.latKeyMem e rest
 
 def Scry.dedupLatKeys (ks : List (Nat × List U64)) : List (Nat × List U64) :=
-  let rev := (List.foldl (fun (acc : U64Map (List (Nat × List U64)) × List (Nat × List U64))
+  let rev := (List.foldl (fun (acc : WordMap.U64Map (List (Nat × List U64)) × List (Nat × List U64))
       (e : Nat × List U64) =>
     let h := Scry.rowHash (U64.ofNat e.1) e.2;
-    let bucket := U64Map.findD acc.1 h .nil;
+    let bucket := WordMap.U64Map.findD acc.1 h .nil;
     if Scry.latKeyMem e bucket then acc
-    else (U64Map.insert acc.1 h (.cons e bucket), .cons e acc.2))
-    (U64Map.empty, []) ks).2;
+    else (WordMap.U64Map.insert acc.1 h (.cons e bucket), .cons e acc.2))
+    (WordMap.U64Map.empty, []) ks).2;
   List.revOnto rev []
 
 def Scry.deltaRows {L : Type} (d : Scry.Delta L) (rel : Nat) : List (List U64) :=
@@ -490,7 +490,7 @@ def Scry.applyMatches {L : Type} (p : Scry.Program L) (ri : Nat) (rule : Scry.Ru
 -- ## Stratum evaluation
 
 def Scry.inStratum (strat : List Nat) (s rel : Nat) : Bool :=
-  Nat.beq (List.getD strat rel 0) s
+  Nat.beq (WordArray.List.getD strat rel 0) s
 
 def Scry.Atom.inStratum (strat : List Nat) (s : Nat) (a : Scry.Atom) : Bool :=
   Scry.inStratum strat s a.rel

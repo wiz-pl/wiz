@@ -12,7 +12,7 @@ namespace Tests.Elab
 # The self-hosted toolchain's driver (stage 21, D2-D7)
 
 The `selfhost` group tests the toolchain's language; this group tests its *command line*:
-`selfhost/Cli.wiz`, the driver that `Wiz/Selfhost.compilerSource` puts after the parser
+`selfhost/Cli.wiz`, the driver that imports the parser
 tables. The cases run the compiler binary built by `selfhostCompiler` (the same binary
 the `selfhost` group uses, so a job builds it once) in a fresh directory.
 -/
@@ -49,6 +49,7 @@ def withSelfhostCli (k : System.FilePath → IO Unit) : IO Unit := do
   | .ok exe => k exe
 
 def cliHello : String := "import Prelude
+import IO
 def main : IO Unit := do
   IO.println \"hello from the selfhost driver\";
   IO.println (Nat.toString (Nat.add 40 2))
@@ -221,6 +222,7 @@ def cliGroup : Group where
           let rtDir := "rt dir;x$y"
           let rtText ← IO.FS.readFile "selfhost/rt.c"
           let prog := "import Prelude\n" ++
+            "import IO\n" ++
             "def printAll : List String → IO Unit\n" ++
             "  | .nil => IO.pure ()\n" ++
             "  | .cons s rest => do\n" ++
@@ -231,13 +233,20 @@ def cliGroup : Group where
             "  IO.println (Nat.toString n);\n" ++
             "  args ← IO.args;\n" ++
             "  printAll args\n"
-          let files := #[(s!"{rtDir}/rt.c", rtText), ("a b;c$d/prog.wiz", prog)]
+          -- the runtime `rt.c` includes `../runtime/*.inc`, so the `--rt` directory's
+          -- parent needs the checkout's `runtime/` files too (the compile failed on a
+          -- missing `rt_num.inc` before this copy)
+          let mut files : Array (String × String) :=
+            #[(s!"{rtDir}/rt.c", rtText), ("a b;c$d/prog.wiz", prog)]
+          for e in ← (System.FilePath.mk "runtime").readDir do
+            let text ← IO.FS.readFile e.path
+            files := files.push (s!"runtime/{e.fileName}", text)
           -- (the `--rt` after FILE overrides the checkout's; the words after FILE that
           -- do not start with `-` are the program's own arguments)
           let args := #["run", "a b;c$d/prog.wiz"] ++ opts ++
             #["--rt", rtDir, "one two", "a;b", "$HOME", "it's", "back\\slash", "--cache", cache]
           let (c, out, err) ← cliRun exe files args
-          checkEq 0 c
+          unless c == 0 do throw (IO.userError s!"run failed ({c}):\n{err}")
           checkEq "5\none two\na;b\n$HOME\nit's\nback\\slash\n" out
           checkEq "" err },
     { name := "run: a program killed by a signal is a failure, not exit 0", run := fun _ => do
@@ -247,6 +256,7 @@ def cliGroup : Group where
           let cacheDir ← IO.FS.createTempDir
           let cache := (cacheDir / "c").toString
           let prog := "import Prelude\n" ++
+            "import IO\n" ++
             "extern \"raise\" (header := \"signal.h\") cRaise : Nat → IO Unit\n" ++
             "def main : IO Unit := do\n" ++
             "  cRaise 11;\n" ++
@@ -260,7 +270,7 @@ def cliGroup : Group where
             throw (IO.userError s!"a SIGSEGV was not reported as one (exit {c}): {err}") },
     { name := "-I: a module root, and a module's errors at its own position", run := fun _ =>
         withSelfhostCli fun exe => do
-        let files := #[("lib/M.wiz", "import Prelude\ndef one : Nat := 1\n"), ("main.wiz", cliGood.replace "def one : Nat := 1" "import M")]
+        let files := #[("lib/M.wiz", "import Prelude\ndef one : Nat := 1\n"), ("main.wiz", cliGood.replace "def one : Nat := 1" "import M" |>.replace "one" "M.one")]
         -- without -I the module is not found (exit 1, `unknown-module`): the loader
         -- searches the -I roots and then the working directory, not the importer's
         let (c, _, err) ← cliRun exe files #["check", "main.wiz"]
@@ -270,10 +280,10 @@ def cliGroup : Group where
         let (c, out, err) ← cliRun exe files #["check", "-I", "lib", "main.wiz", "--types"]
         checkEq 0 c
         checkEq "" err
-        cliCheck out "lib/M.wiz:2:1: info: one : Nat" "-I module"
+        cliCheck out "lib/M.wiz:2:1: info: M.one : Nat" "-I module"
         cliCheck out "main.wiz:3:1: info: two : Nat" "-I main"
         -- an error inside the module has the module's position
-        let files := #[("lib/M.wiz", "import Prelude\ndef one : Nat := 1\ndef bad : Nat := nope\n"), ("main.wiz", "import Prelude\nimport M\ndef two : Nat := one\n")]
+        let files := #[("lib/M.wiz", "import Prelude\ndef one : Nat := 1\ndef bad : Nat := nope\n"), ("main.wiz", "import Prelude\nimport M\ndef two : Nat := M.one\n")]
         let (c, _, err) ← cliRun exe files #["check", "-I", "lib", "main.wiz"]
         checkEq 1 c
         cliCheck err "main.wiz:2:1: error: module M has errors:" "module's nesting"
@@ -334,17 +344,17 @@ def cliGroup : Group where
         let cache := (cacheDir / "c").toString
         -- (A declares `secret` privately and uses it; main imports A and writes it)
         let files := #[("A.wiz", "import Prelude\nprivate def secret : Nat := 42\ndef visible : Nat := secret\n"),
-                       ("main.wiz", "import Prelude\nimport A\ndef x : Nat := secret\n")]
+                       ("main.wiz", "import Prelude\nimport A\ndef x : Nat := A.secret\n")]
         let (c, _, err) ← cliRun exe files #["check", "main.wiz", "--cache", cache, "-v"]
         checkEq 1 c
         cliCheck err "cache miss: " "cold"
-        cliCheck err "main.wiz:3:16: error: 'secret' is private to module A [private]" "cold diagnostic"
+        cliCheck err "main.wiz:3:16: error: 'A.secret' is private to module A [private]" "cold diagnostic"
         -- a warm hit replays it: the visibility check is an elaboration-time lookup, and
         -- the key covers both modules' texts
         let (c, _, err) ← cliRun exe files #["check", "main.wiz", "--cache", cache, "-v"]
         checkEq 1 c
         cliCheck err "cache hit: " "warm"
-        cliCheck err "main.wiz:3:16: error: 'secret' is private to module A [private]" "warm diagnostic"
+        cliCheck err "main.wiz:3:16: error: 'A.secret' is private to module A [private]" "warm diagnostic"
         -- the same module with a public reference checks (a private name is visible in
         -- its own module), cold and warm
         let files2 := #[("A.wiz", "import Prelude\nprivate def secret : Nat := 42\n"),
@@ -362,12 +372,12 @@ def cliGroup : Group where
         -- the per-module key names each import's key, so a module's text (not only the
         -- importer's) invalidates its entry and every importer's
         let files := #[("A.wiz", "import Prelude\ndef a : Nat := 1\n"),
-                       ("main.wiz", "import Prelude\nimport A\ndef x : Nat := a\n")]
+                       ("main.wiz", "import Prelude\nimport A\ndef x : Nat := A.a\n")]
         let (c, _, err) ← cliRun exe files #["check", "main.wiz", "--cache", cache, "-v"]
         checkEq 0 c
         cliCheck err "cache miss: " "cold"
         let files2 := #[("A.wiz", "import Prelude\ndef a : Nat := nope\n"),
-                        ("main.wiz", "import Prelude\nimport A\ndef x : Nat := a\n")]
+                        ("main.wiz", "import Prelude\nimport A\ndef x : Nat := A.a\n")]
         let (c, _, err) ← cliRun exe files2 #["check", "main.wiz", "--cache", cache, "-v"]
         checkEq 1 c
         cliCheck err "cache miss: " "invalidated by the imported edit"
@@ -380,8 +390,8 @@ def cliGroup : Group where
         -- three modules: A, B (imports A) and main (imports B). The cache has one
         -- `.wizc` per module (Prelude, A, B, Main), not one per graph.
         let files := #[("A.wiz", "import Prelude\ndef a : Nat := 1\n"),
-                       ("B.wiz", "import Prelude\nimport A\ndef b : Nat := a\n"),
-                       ("main.wiz", "import Prelude\nimport B\ndef x : Nat := b\n")]
+                       ("B.wiz", "import Prelude\nimport A\ndef b : Nat := A.a\n"),
+                       ("main.wiz", "import Prelude\nimport B\ndef x : Nat := B.b\n")]
         let (c, _, err) ← cliRun exe files #["check", "main.wiz", "--cache", cache, "-v"]
         checkEq 0 c
         cliCheck err "cache miss: " "cold"
@@ -389,8 +399,8 @@ def cliGroup : Group where
         let names1 := (← cliFilesEnding (cacheDir / "c") ".wizc").map (·.fileName.getD "")
         -- editing A changes A's key and every importer's (B, Main); Prelude's is kept
         let files2 := #[("A.wiz", "import Prelude\ndef a : Nat := 2\n"),
-                        ("B.wiz", "import Prelude\nimport A\ndef b : Nat := a\n"),
-                        ("main.wiz", "import Prelude\nimport B\ndef x : Nat := b\n")]
+                        ("B.wiz", "import Prelude\nimport A\ndef b : Nat := A.a\n"),
+                        ("main.wiz", "import Prelude\nimport B\ndef x : Nat := B.b\n")]
         let (c, _, err) ← cliRun exe files2 #["check", "main.wiz", "--cache", cache, "-v"]
         checkEq 0 c
         cliCheck err "cache miss: " "the dependency's edit"
@@ -408,11 +418,11 @@ def cliGroup : Group where
         let d ← IO.FS.createTempDir
         let cache := (d / "c").toString
         let files := #[("M.wiz", "import Prelude\ndef one : Nat := 1\n"),
-                       ("main.wiz", "import Prelude\nimport M\ndef two : Nat := one\n")]
+                       ("main.wiz", "import Prelude\nimport M\ndef two : Nat := M.one\n")]
         let args := #["check", "-I", ".", "main.wiz", "--cache", cache, "--types"]
         let (c, cold, _) ← cliRun exe files args
         checkEq 0 c
-        cliCheck cold "./M.wiz:2:1: info: one : Nat" "the module's cold info"
+        cliCheck cold "./M.wiz:2:1: info: M.one : Nat" "the module's cold info"
         let (c, warm, err) ← cliRun exe files (args.push "-v")
         checkEq 0 c
         cliCheck err "cache hit: " "the warm cache"
@@ -654,7 +664,7 @@ def cliGroup : Group where
         let files2 := #[("axioms.wiz", cliNativeRefl ++ "#print axioms x\n")]
         let (c, out, _) ← cliRun exe files2 #["check", "axioms.wiz", "--trust-native", "--types"]
         checkEq 0 c
-        cliCheck out "axioms.wiz:2:1: info: x : Eq(Nat, (Nat.succ Nat.zero), (Nat.succ Nat.zero))" "the declaration's type"
+        cliCheck out "axioms.wiz:2:1: info: x : Eq(Nat, 1, 1)" "the declaration's type"
         cliCheck out "'x' depends on axioms: [x.native✝]" "the axiom"
         -- `build` with the flag writes the C; without it, no artifact and exit 1
         let (dir, c, out, err) ← cliRunDir exe files #["build", "native.wiz", "-o", "out.c", "--trust-native"]
@@ -764,7 +774,7 @@ def cliGroup : Group where
         let (dir, c, out, err) ← cliRunDir exe #[("b.wiz", cliHello)] #["build", "b.wiz", "-o", "b.ll", "--target", "llvm"]
         checkEq 1 c
         checkEq "" out
-        cliCheck err "the LLVM backend's first slice" "the slice's error"
+        cliCheck err "the LLVM backend's slice" "the slice's error"
         unless !(← (dir / "b.ll").pathExists) do
           throw (IO.userError "the LLVM build wrote an artifact for a program outside the slice") }
   ]

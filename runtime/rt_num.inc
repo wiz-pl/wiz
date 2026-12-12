@@ -19,10 +19,34 @@ static void wiz_to_mpz(mpz_t z, wiz_val v) {
   else mpz_init_set(z, ((wiz_big *)v)->z);
 }
 
+/* A big literal is shared and immortal. An emitter writes `wiz_nat_lit("…")` at
+   every *use* of the numeral (the value is a C expression, not a hoisted constant), and
+   a borrowing operation (`Nat.blt`) does not free its arguments, so a fresh object at
+   each use was a leak (selfhost #48: `4 objects leaked`, one per `Float64.ofNat` call).
+   Interning by the digits also keeps one object per distinct literal. Immortal (rc 0)
+   makes both conventions safe: a use that owns and drops it leaves it, a borrowing use
+   keeps it, and every thread sees the same object. */
+typedef struct WizNatLit { struct WizNatLit *next; char *digits; wiz_val v; } WizNatLit;
+static WizNatLit *wiz_nat_lits;
+
 WIZ_API wiz_val wiz_nat_lit(const char *digits) {
+  wiz_thunk_lock();
+  for (WizNatLit *p = wiz_nat_lits; p; p = p->next)
+    if (strcmp(p->digits, digits) == 0) { wiz_val v = p->v; wiz_thunk_unlock(); return v; }
   mpz_t z;
   mpz_init_set_str(z, digits, 10);
-  return wiz_big_norm(z);
+  wiz_val v = wiz_big_norm(z);
+  if (!WIZ_IS_SCALAR(v)) {
+    size_t n = strlen(digits) + 1;
+    WizNatLit *e = (WizNatLit *)malloc(sizeof *e);
+    char *d = (char *)malloc(n);
+    if (!e || !d) wiz_panic("out of memory");
+    memcpy(d, digits, n);
+    wiz_immortal(v);
+    e->digits = d; e->v = v; e->next = wiz_nat_lits; wiz_nat_lits = e;
+  }
+  wiz_thunk_unlock();
+  return v;
 }
 
 WIZ_API wiz_val wiz_nat_add(wiz_val a, wiz_val b) {

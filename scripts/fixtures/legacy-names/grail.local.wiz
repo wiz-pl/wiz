@@ -1,0 +1,5 @@
+/-- Fixture: the dev shell's generated file, which is never a module.
+
+The generator must not emit a row for `leaked`: scanning this file would make
+`legacy-names.tsv` depend on which checkout ran it. -/
+def leaked : Nat := 99

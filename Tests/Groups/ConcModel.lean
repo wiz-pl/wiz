@@ -17,7 +17,7 @@ def concModelGroup : Group where
   exercise := "Stage 32"
   cases := [
     { name := "the library checks, and the scheduler, the checker and the proofs use no axiom", run := fun _ =>
-        okLibs ("import Conc\n" ++
+        okLibs ("import Conc\nimport Deriving\n" ++
           "#print axioms Conc.run\n" ++
           "#print axioms Conc.check\n" ++
           "#print axioms Conc.pick_rr_progress\n" ++
@@ -29,7 +29,7 @@ def concModelGroup : Group where
             "'Conc.pick_ready' does not depend on any axioms"
           ] },
     { name := "a correct counter: round-robin returns 2, and so does every interleaving (no deadlock either)", run := fun _ =>
-        okLibs ("import Conc\n" ++
+        okLibs ("import Conc\nimport Deriving\n" ++
           "def worker (c : Conc.MVar) : Conc Nat Unit := do\n" ++
           "  v ← Conc.take c;\n" ++
           "  Conc.put c (Nat.succ v)\n" ++
@@ -51,7 +51,7 @@ def concModelGroup : Group where
             "\"ok: 39 runs, every interleaving\""
           ] },
     { name := "a lost update: round-robin returns 2, the checker finds a run that returns 1, and its script replays it", run := fun _ =>
-        okLibs ("import Conc\n" ++
+        okLibs ("import Conc\nimport Deriving\n" ++
           "def incr (c : Conc.MVar) : Conc Nat Unit := do\n" ++
           "  v ← Conc.read c;\n" ++
           "  Conc.take c;\n" ++
@@ -77,7 +77,7 @@ def concModelGroup : Group where
             "\"done 1\""
           ] },
     { name := "a deadlock (lock-order inversion): round-robin finishes, findDeadlock finds the cycle, and its script replays it", run := fun _ =>
-        okLibs ("import Conc\n" ++
+        okLibs ("import Conc\nimport Deriving\n" ++
           "def pause : Nat → Conc Nat Unit\n" ++
           "  | .zero => Conc.ret ()\n" ++
           "  | .succ n => Conc.andThen Conc.yield (pause n)\n" ++
@@ -100,7 +100,7 @@ def concModelGroup : Group where
             "\"deadlock (blocked: 0, 1)\""
           ] },
     { name := "round-robin interleaves yields; the step bound and the run bound make a report bounded", run := fun _ =>
-        okLibs ("import Conc\n" ++
+        okLibs ("import Conc\nimport Deriving\n" ++
           "def spin : Nat → Conc Nat Unit\n" ++
           "  | .zero => Conc.ret ()\n" ++
           "  | .succ n => Conc.andThen Conc.yield (spin n)\n" ++
@@ -122,7 +122,7 @@ def concModelGroup : Group where
             "\"ok: 103 runs, every interleaving\""
           ] },
     { name := "main returning ends the run (a blocked child is killed); main blocked on its own MVar is a deadlock", run := fun _ =>
-        okLibs ("import Conc\n" ++
+        okLibs ("import Conc\nimport Deriving\n" ++
           "def orphan : Conc Nat Nat := do\n" ++
           "  m ← Conc.newMVar;\n" ++
           "  Conc.fork (do v ← Conc.take m; Conc.put m v);\n" ++
@@ -137,7 +137,7 @@ def concModelGroup : Group where
             "\"deadlock (blocked: 0)\\nscript [0]\\n0: newMVar m0\""
           ] },
     { name := "a thread keeps a linear token across yields (one-shot continuations)", run := fun _ =>
-        okLibs ("import Conc\n" ++
+        okLibs ("import Conc\nimport Deriving\n" ++
           "inductive Tok where\n" ++
           "  | mk\n" ++
           "def Tok.free (1 t : Tok) : Conc Nat Unit := match t with\n" ++
@@ -153,7 +153,7 @@ def concModelGroup : Group where
             "\"done 7\\nscript [0, 0, 0, 0, 0, 0]\\n0: newMVar m0\\n0: fork 1\\n1: yield\\n1: yield\\n1: put m0 7\\n1: exit\\n0: take m0 = 7\\n0: return 7\""
           ] },
     { name := "the proofs: picks by rfl, round-robin progress and pick-readiness applied", run := fun _ =>
-        okLibs ("import Conc\n" ++
+        okLibs ("import Conc\nimport Deriving\n" ++
           "def pickEx : Conc.pick (fun t => Nat.beq t 2) (.cons 1 (.cons 2 (.cons 3 .nil))) 0 = .some (2, .cons 1 (.cons 3 .nil)) := rfl\n" ++
           "def pickEx2 : Conc.pick (fun t => Nat.beq (Nat.mod t 2) 1) (.cons 1 (.cons 2 (.cons 3 .nil))) 1 = .some (3, .cons 1 (.cons 2 .nil)) := rfl\n" ++
           "def fairEx (q : List Nat) (h : 4 ∈ q) : Conc.RRStep 4 q (Conc.pick (fun t => Nat.beq t 4) q 0) :=\n" ++

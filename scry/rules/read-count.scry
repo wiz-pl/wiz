@@ -1,0 +1,16 @@
+# scry's read-count premise pack ("a read is one statement")
+#
+# Opt-in, like `uaf.scry`: a `kind memory` rule names the analysis with `check`, and the
+# analysis (`Scry.Reads`) counts the read terminals in each lowered method. Two or more
+# reads in one method is one warning-level finding; the path lists every read.
+#
+#   scry cs DIR --rules scry/rules/read-count.scry
+#
+# It is a premise, not a race: it says the model's "one read" is several statements.
+# Whether an interleaving between them is observable is a schedule's question.
+rule one-read-one-statement
+  kind memory
+  severity warning
+  message A method the model treats as one read contains several reads
+  check one-read-one-statement
+end

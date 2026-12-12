@@ -122,10 +122,12 @@ def markerCase : Case :=
           ++ "\n  ".intercalate bad)) }
 
 /-- The root examples (`examples/*.wiz`, not `examples/tour/`) and, for each, the
-`grail test` result, compared against its `.expected`; `keep` picks one case's range and
+`grail test` result, compared against its `.expected`; `keep` picks one case's range,
 `skips` is the exact set of `-- test: skip` files there (a new skip, or a benchmark that
-stops skipping, fails the case). -/
-def examplesCase (name : String) (keep : String → Bool) (skips : List String) : Case :=
+stops skipping, fails the case), and `limitSecs` is the per-test limit (`hdl-arb-n` and
+the runes need more than the runner's 300 s default). -/
+def examplesCase (name : String) (keep : String → Bool) (skips : List String)
+    (limitSecs : Nat := 300) : Case :=
   { name := name, run := fun _ => do
       let files ← Grail.testFiles "." "examples"
       let sel := files.toList.filter fun f => !f.startsWith "examples/tour/" && keep f
@@ -133,7 +135,7 @@ def examplesCase (name : String) (keep : String → Bool) (skips : List String) 
       -- (the driver's elaboration cache, from `--cache`: the files share imports, so
       -- the first one pays for `Prelude`, the rest replay it)
       let tc ← toolchain
-      let (res, _) ← runTests "." tc (filters := sel)
+      let (res, _) ← runTests "." tc (testTimeoutMs := some (1000 * limitSecs)) (filters := sel)
       checkEq sel.length res.size
       checkEq skips (res.filter (·.skipped) |>.toList.map (·.file))
       for t in res do
@@ -152,9 +154,21 @@ def examplesGroup : Group where
     [ markerCase
     , examplesCase "examples/ before import_c: the stage demos, classes, std-like and FFI examples"
         (fun f => f < "examples/import_c") ["examples/closed-table-bench.wiz"]
-    , examplesCase "examples/ from import_c: the library, Scry, Rune and Pervasive examples"
-        (fun f => !(f < "examples/import_c"))
-        ["examples/natives-bench.wiz", "examples/plot.wiz", "examples/scry-datalog-bench.wiz"] ]
+        900
+    , examplesCase "examples/ from import_c: the library, Scry and Pervasive examples"
+        (fun f => !(f < "examples/import_c") && !f.startsWith "examples/rune-")
+        ["examples/natives-bench.wiz", "examples/plot.wiz", "examples/scry-datalog-bench.wiz"]
+    , -- (the DDR model is the heavy one: a loaded `library` shard at jobs 4 took it past
+      -- 900 s; the case's own limit is the only lever, the shard's total still fits)
+      examplesCase "examples/ rune-ddr: the DDR interface against the model controller"
+        (fun f => f == "examples/rune-ddr.wiz") []
+        1800
+    , examplesCase "examples/ rune-spi: the SPI mode-0 master and loopback"
+        (fun f => f == "examples/rune-spi.wiz") []
+        1800
+    , examplesCase "examples/ rune-uart: the UART loopback at three counter widths"
+        (fun f => f == "examples/rune-uart.wiz") []
+        1800 ]
 
 builtin_initialize registerGroup examplesGroup
 

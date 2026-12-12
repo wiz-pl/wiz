@@ -18,6 +18,7 @@ def argsGroup : Group where
     { name := "long, short, clustered, --, positionals, subcommands and every error message", run := fun _ =>
         okLibs (r#"import Args
 import Text
+import Deriving
 
 def spec : Args.Spec :=
   Args.Spec.mk

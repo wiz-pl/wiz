@@ -11,9 +11,9 @@ set_option compiler.extract_closed false
 /-!
 # Feral: the surface language (lib/Feral.wiz), docs/stages/22-numbers.md, 22j
 
-* every program of `drafts/feral/surface` lowers to Wiz that checks, and its `#eval`s give
-  what its hand-lowered counterpart in `drafts/feral/lowered` gives;
-* every program of `drafts/feral/rejected/surface` is rejected **both ways**: by the front
+* every program of `Tests/fixtures/feral/surface` lowers to Wiz that checks, and its `#eval`s give
+  what its hand-lowered counterpart in `Tests/fixtures/feral/lowered` gives;
+* every program of `Tests/fixtures/feral/rejected/surface` is rejected **both ways**: by the front
   end's region-carrying checker, at the Feral source line with the rustc error class its
   header names, and by the kernel on the lowering of the same program (`#unchecked
   feral`). A disagreement between the two verdicts is a failure.
@@ -21,10 +21,10 @@ set_option compiler.extract_closed false
 
 namespace Tests.Feral
 
-/-- `lib/` plus the runtime stand-ins of `drafts/feral/lib`. -/
+/-- `lib/` plus the runtime stand-ins of `Tests/fixtures/feral/lib`. -/
 def loader : IO (Name → Option String) := do
   let lib ← Tests.Elab.libLoader
-  let core ← IO.FS.readFile "drafts/feral/lib/FeralCore.wiz"
+  let core ← IO.FS.readFile "Tests/fixtures/feral/lib/FeralCore.wiz"
   pure fun n => if n == "FeralCore" then some core else lib n
 
 def frontend (src : String) : IO (CommandState ZeroOneMany) := do
@@ -41,13 +41,13 @@ def has (s frag : String) : Bool := (s.splitOn frag).length > 1
 /-- A surface program is accepted (the front end and then the kernel on what it lowers
 to), and every `#eval` of it is one of the results of the hand-lowered program. -/
 def accepted (name : String) : IO Unit := do
-  let src ← IO.FS.readFile s!"drafts/feral/surface/{name}.wiz"
+  let src ← IO.FS.readFile s!"Tests/fixtures/feral/surface/{name}.wiz"
   let s ← frontend src
   let errs := errorsOf s src
   unless errs.isEmpty do throw (IO.userError s!"the surface program is not accepted:\n{"\n".intercalate errs}")
   let got := infosOf s
   check (!got.isEmpty) "the surface program evaluates nothing"
-  let hand ← IO.FS.readFile s!"drafts/feral/lowered/{name}.wiz"
+  let hand ← IO.FS.readFile s!"Tests/fixtures/feral/lowered/{name}.wiz"
   let h ← frontend hand
   let herrs := errorsOf h hand
   unless herrs.isEmpty do throw (IO.userError s!"the hand-lowered program does not check:\n{"\n".intercalate herrs}")
@@ -65,7 +65,7 @@ def expectation (src : String) : IO (String × Nat) := do
 
 /-- A rejected program, both ways. -/
 def rejected (name : String) : IO Unit := do
-  let src ← IO.FS.readFile s!"drafts/feral/rejected/surface/{name}.wiz"
+  let src ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/surface/{name}.wiz"
   let (frag, line) ← expectation src
   -- the front end's verdict, at the Feral source
   let s ← frontend src
@@ -83,8 +83,8 @@ def rejected (name : String) : IO Unit := do
   check ((infosOf u).any (has · frag)) s!"#unchecked does not report the front end's verdict ({frag}): {infosOf u}"
   check (uerrs.any (has · "the generated source was rejected"))
     s!"the two verdicts differ: the front end rejects the program, the kernel accepts its lowering ({uerrs})"
-  -- and the hand-written lowering of drafts/feral/rejected is still rejected
-  let hand ← IO.FS.readFile s!"drafts/feral/rejected/{name}.wiz"
+  -- and the hand-written lowering of Tests/fixtures/feral/rejected is still rejected
+  let hand ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/{name}.wiz"
   let h ← frontend hand
   check (!(errorsOf h hand).isEmpty) "the hand-lowered program is accepted"
 
@@ -127,7 +127,7 @@ def posSrc : String := pre ++ "feral\n  fn double (n : U64) : U64 := n + n\n" ++
   "  fn bump {'a} (y : &'a mut U64) : Unit := { *y := *y + 1 }\n" ++
   "  fn f (x : U64) : U64 := {\n    let mut v := Vec.new;\n    let r := &mut v;\n    r.push x;\n" ++
   "    let mut a := x;\n    bump (&mut a);\n    double (v.len) + a\n  }\nend\n" ++
-  "#eval Result.map U64.toNat (f (U64.lit 3))\n"
+  "#term Data.Result.map U64.toNat (f (U64.lit 3))\n"
 
 def surfaceNames : List String :=
   ["01_swap", "02_push", "03_get_mut", "04_reverse", "05_bst", "06_count", "07_disjoint", "08_first_mut",
@@ -145,18 +145,18 @@ def group : Group where
   cases :=
     surfaceNames.map (fun n => { name := s!"surface/{n} lowers, checks, and behaves like lowered/{n}", run := fun _ => accepted n }) ++
     rejectedNames.map (fun n => { name := s!"rejected/{n}: rejected by the front end and by the kernel", run := fun _ => rejected n }) ++ [
-    { name := "every program of drafts/feral/surface and rejected/surface is tested", run := fun _ => do
+    { name := "every program of Tests/fixtures/feral/surface and rejected/surface is tested", run := fun _ => do
         let listed (dir : String) : IO (List String) := do
           let es ← System.FilePath.readDir dir
           pure ((es.toList.filter (·.path.extension == some "wiz")).map (·.path.fileStem.getD "")).mergeSort
-        checkEq (toString surfaceNames.mergeSort) (toString (← listed "drafts/feral/surface"))
-        checkEq (toString rejectedNames.mergeSort) (toString (← listed "drafts/feral/rejected/surface")) },
+        checkEq (toString surfaceNames.mergeSort) (toString (← listed "Tests/fixtures/feral/surface"))
+        checkEq (toString rejectedNames.mergeSort) (toString (← listed "Tests/fixtures/feral/rejected/surface")) },
     { name := "hand-written Wiz against lib/Region.wiz: a forged handle and a lengthened borrow are rejected", run := fun _ => do
         for n in ["forge_handle", "lengthen_borrow"] do
-          let src ← IO.FS.readFile s!"drafts/feral/rejected/{n}.wiz"
+          let src ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/{n}.wiz"
           check (!(errorsOf (← frontend src) src).isEmpty) s!"{n} is accepted" },
     { name := "linear mode (M4b-1): a join and an error path hand the handle back", run := fun _ => do
-        let src := pre ++ "feral\n  fn bump {'a} (x : &'a mut U64) (c : Bool) : Unit := {\n    if c then { *x := *x + 1 } else { () };\n    *x := *x + 1\n  }\n  fn twice (n : U64) : U64 := {\n    let mut v := n;\n    bump (&mut v) (U64.lt n 5);\n    v\n  }\nend\n#eval Result.map (fun (u : U64) => u.val) (twice (U64.lit 3))\n#eval Result.map (fun (u : U64) => u.val) (twice (U64.lit 7))\n"
+        let src := pre ++ "feral\n  fn bump {'a} (x : &'a mut U64) (c : Bool) : Unit := {\n    if c then { *x := *x + 1 } else { () };\n    *x := *x + 1\n  }\n  fn twice (n : U64) : U64 := {\n    let mut v := n;\n    bump (&mut v) (U64.lt n 5);\n    v\n  }\nend\n#term Data.Result.map (fun (u : U64) => u.val) (twice (U64.lit 3))\n#term Data.Result.map (fun (u : U64) => u.val) (twice (U64.lit 7))\n"
         let s ← frontend src
         checkEq "[]" (toString (errorsOf s src))
         checkEq "[.ok 5, .ok 8]" (toString (infosOf s))
@@ -169,8 +169,8 @@ def group : Group where
         -- two lenders; an overflow while the borrow lives: the error path releases it first
         let a := pre ++ "feral\n  fn pick {'a 'b} {'a : 'b} (c : Bool) (x : &'a mut U64) (y : &'b mut U64) : &'b mut U64 :=\n    if c then x else y\n" ++
           "  fn go (n : U64) : U64 × U64 := {\n    let mut a : U64 := n;\n    let mut b : U64 := 2;\n    *pick true (&mut a) (&mut b) += 10;\n    (a, b)\n  }\nend\n" ++
-          "#eval Result.map (fun (r : U64 × U64) => (r.1.val, r.2.val)) (go (U64.lit 1))\n" ++
-          "#eval Result.map (fun (r : U64 × U64) => (r.1.val, r.2.val)) (go (U64.lit 18446744073709551610))\n"
+          "#term Data.Result.map (fun (r : U64 × U64) => (r.1.val, r.2.val)) (go (U64.lit 1))\n" ++
+          "#term Data.Result.map (fun (r : U64 × U64) => (r.1.val, r.2.val)) (go (U64.lit 18446744073709551610))\n"
         let s ← frontend a
         checkEq "[]" (toString (errorsOf s a))
         checkEq "[.ok (11, 2), .err .overflow]" (toString (infosOf s))
@@ -182,7 +182,7 @@ def group : Group where
         let z := pre ++ "feral\n  struct P where\n    a : U64\n    b : U64\n  fn bump2 (x : &mut U64) (y : &mut U64) : Unit := { *x += 1; *y += 2 }\n" ++
           "  fn g (p : &mut P) (q : &mut U64) : Unit := { bump2 (&mut p.a) q; *q += 1 }\n" ++
           "  fn go (p0 : P) : U64 := {\n    let mut p := p0;\n    let mut q : U64 := 5;\n    bump2 (&mut p.b) (&mut q);\n    g (&mut p) (&mut q);\n    p.a + p.b + q\n  }\nend\n" ++
-          "#eval Result.map U64.toNat (go (P.mk (U64.lit 1) (U64.lit 2)))\n"
+          "#term Data.Result.map U64.toNat (go (P.mk (U64.lit 1) (U64.lit 2)))\n"
         let t ← frontend z
         checkEq "[]" (toString (errorsOf t z))
         checkEq "[.ok 15]" (toString (infosOf t))
@@ -193,29 +193,29 @@ def group : Group where
         let e ← firstError (z.replace "bump2 (&mut p.a) q" "bump2 (&mut p.a) (&mut p.b)")
         check (has e "not supported yet: two fields of `p`") e },
     { name := "linear mode (M4b-2): for and while loops take and hand back their handles; a method on a &mut (push)", run := fun _ => do
-        let a := pre ++ "feral\n  fn bump_n {'a} (x : &'a mut U64) (n : U64) : Unit := {\n    for i in 0 .. n do {\n      *x := *x + 1\n    }\n  }\n  fn halve {'a} (x : &'a mut U64) : Unit := {\n    while 1 < *x do {\n      *x := *x - 1\n    }\n  }\n  fn go (n : U64) : U64 × U64 := {\n    let mut a := 0;\n    let mut b := 9;\n    bump_n (&mut a) n;\n    halve (&mut b);\n    (a, b)\n  }\nend\n#eval Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (go (U64.lit 4))\n"
+        let a := pre ++ "feral\n  fn bump_n {'a} (x : &'a mut U64) (n : U64) : Unit := {\n    for i in 0 .. n do {\n      *x := *x + 1\n    }\n  }\n  fn halve {'a} (x : &'a mut U64) : Unit := {\n    while 1 < *x do {\n      *x := *x - 1\n    }\n  }\n  fn go (n : U64) : U64 × U64 := {\n    let mut a := 0;\n    let mut b := 9;\n    bump_n (&mut a) n;\n    halve (&mut b);\n    (a, b)\n  }\nend\n#term Data.Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (go (U64.lit 4))\n"
         let s ← frontend a
         checkEq "[]" (toString (errorsOf s a))
         checkEq "[.ok (4, 1)]" (toString (infosOf s))
-        let b := pre ++ "feral\n  fn fill {'a} (v : &'a mut Vec U64) (n : U64) : Unit := {\n    for i in 0 .. n do {\n      v.push i\n    }\n  }\n  fn make (n : U64) : Vec U64 := {\n    let mut v := Vec.new;\n    fill (&mut v) n;\n    v\n  }\nend\n#eval Result.map (fun (v : Vec U64) => List.length v.items) (make (U64.lit 5))\n"
+        let b := pre ++ "feral\n  fn fill {'a} (v : &'a mut Vec U64) (n : U64) : Unit := {\n    for i in 0 .. n do {\n      v.push i\n    }\n  }\n  fn make (n : U64) : Vec U64 := {\n    let mut v := Vec.new;\n    fill (&mut v) n;\n    v\n  }\nend\n#term Data.Result.map (fun (v : Vec U64) => List.length v.items) (make (U64.lit 5))\n"
         let t ← frontend b
         checkEq "[]" (toString (errorsOf t b))
         checkEq "[.ok 5]" (toString (infosOf t))
         let l ← frontend (b.replace "\nferal\n" "\n#lower feral\n")
         check ((infosOf l).any (has · "Vec.push v i")) s!"{infosOf l}" },
     { name := "linear mode (M4b-3a): `return` from inside a loop and a join hands the handles back", run := fun _ => do
-        let a := pre ++ "feral\n  -- add 1 up to n times, stopping early at 10\n  fn bump_to {'a} (x : &'a mut U64) (n : U64) : Bool := {\n    for i in 0 .. n do {\n      if 9 < *x then { return true } else { () };\n      *x := *x + 1\n    };\n    false\n  }\n  fn go (n : U64) : U64 × Bool := {\n    let mut a := 5;\n    let hit := bump_to (&mut a) n;\n    (a, hit)\n  }\nend\n#eval Result.map (fun (p : U64 × Bool) => (p.1.val, p.2)) (go (U64.lit 3))\n#eval Result.map (fun (p : U64 × Bool) => (p.1.val, p.2)) (go (U64.lit 20))\n"
+        let a := pre ++ "feral\n  -- add 1 up to n times, stopping early at 10\n  fn bump_to {'a} (x : &'a mut U64) (n : U64) : Bool := {\n    for i in 0 .. n do {\n      if 9 < *x then { return true } else { () };\n      *x := *x + 1\n    };\n    false\n  }\n  fn go (n : U64) : U64 × Bool := {\n    let mut a := 5;\n    let hit := bump_to (&mut a) n;\n    (a, hit)\n  }\nend\n#term Data.Result.map (fun (p : U64 × Bool) => (p.1.val, p.2)) (go (U64.lit 3))\n#term Data.Result.map (fun (p : U64 × Bool) => (p.1.val, p.2)) (go (U64.lit 20))\n"
         let s ← frontend a
         checkEq "[]" (toString (errorsOf s a))
         checkEq "[.ok (8, .false), .ok (10, .true)]" (toString (infosOf s))
         let l ← frontend (a.replace "\nferal\n" "\n#lower feral\n")
         check ((infosOf l).any (has · "Result1 ((Flow Unit) Bool) (Uniq ρa U64)")) s!"{infosOf l}" },
     { name := "linear mode (M4b-3b): shared borrows and indexing beside live handles (Shr.borrowIn, Uniq.shareIn)", run := fun _ => do
-        let a := pre ++ "feral\n  fn total {'a} (v : &'a Vec U64) : U64 := {\n    let mut s := 0;\n    for i in 0 .. v.len do {\n      s := s + v[i]\n    };\n    s\n  }\n  -- push the sum of a shared vector onto a mutable one, and read it back by index\n  fn push_total {'a 'b} (dst : &'a mut Vec U64) (src : &'b Vec U64) : U64 := {\n    let t := total src;\n    dst.push t;\n    dst[0]\n  }\n  fn go () : U64 := {\n    let mut d := Vec.new;\n    let mut s := Vec.new;\n    s.push 3;\n    s.push 4;\n    let r := push_total (&mut d) (&s);\n    r\n  }\nend\n#eval Result.map (fun (u : U64) => u.val) go\n"
+        let a := pre ++ "feral\n  fn total {'a} (v : &'a Vec U64) : U64 := {\n    let mut s := 0;\n    for i in 0 .. v.len do {\n      s := s + v[i]\n    };\n    s\n  }\n  -- push the sum of a shared vector onto a mutable one, and read it back by index\n  fn push_total {'a 'b} (dst : &'a mut Vec U64) (src : &'b Vec U64) : U64 := {\n    let t := total src;\n    dst.push t;\n    dst[0]\n  }\n  fn go () : U64 := {\n    let mut d := Vec.new;\n    let mut s := Vec.new;\n    s.push 3;\n    s.push 4;\n    let r := push_total (&mut d) (&s);\n    r\n  }\nend\n#term Data.Result.map (fun (u : U64) => u.val) go\n"
         let s ← frontend a
         checkEq "[]" (toString (errorsOf s a))
         checkEq "[.ok 7]" (toString (infosOf s))
-        let b := pre ++ "feral\n  fn copy_len {'a 'b} (a : &'a mut Vec U64) (b : &'b mut Vec U64) : Unit := {\n    b.push a.len;\n    a.push b.len\n  }\n  fn go () : U64 × U64 := {\n    let mut x := Vec.new;\n    let mut y := Vec.new;\n    x.push 9;\n    copy_len (&mut x) (&mut y);\n    (x.len, y.len)\n  }\nend\n#eval Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) go\n"
+        let b := pre ++ "feral\n  fn copy_len {'a 'b} (a : &'a mut Vec U64) (b : &'b mut Vec U64) : Unit := {\n    b.push a.len;\n    a.push b.len\n  }\n  fn go () : U64 × U64 := {\n    let mut x := Vec.new;\n    let mut y := Vec.new;\n    x.push 9;\n    copy_len (&mut x) (&mut y);\n    (x.len, y.len)\n  }\nend\n#term Data.Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) go\n"
         let t ← frontend b
         checkEq "[]" (toString (errorsOf t b))
         checkEq "[.ok (2, 1)]" (toString (infosOf t))
@@ -237,7 +237,7 @@ def group : Group where
         let fn := "  fn swap {'a 'b} (x : &'a mut U64) (y : &'b mut U64) : Unit := {\n    let t := *x;\n    *x := *y;\n    *y := t\n  }\n"
         let s ← frontend (pre ++ "#lower feral\n" ++ fn ++ "  spec swap ensures (final x = old y) ensures (final y = old x)\nend\n")
         check ((infosOf s).any (has · ("def swap.Spec (x : U64) (y : U64) : Prop :=\n" ++
-          "  Result.Holds (fun (r : ((Unit × U64) × U64)) => (r.2 = y) × (r.1.2 = x)) (\n" ++
+          "  Data.Result.Holds (fun (r : ((Unit × U64) × U64)) => (r.2 = y) × (r.1.2 = x)) (\n" ++
           "    Uniq.borrow Region.static x (fun ρ1 h1 l1 x =>\n" ++
           "      Uniq.borrowIn ρ1 y x (fun ρ2 h2 l2 x y =>  swap x y)))")))
           s!"{infosOf s}"
@@ -268,7 +268,7 @@ def group : Group where
         let l ← frontend (pre ++ "#lower feral\n" ++ fn ++ "end\n")
         let out := infosOf l
         check (out.any (has · "def ret_self.Spec (v : U64) : Prop :=\n  (fin : U64) →")) s!"{out}"
-        check (out.any (has · "Result.Holds (fun (r : (U64 × U64)) => (r.1 = v) × (r.2 = fin))")) s!"{out}"
+        check (out.any (has · "Data.Result.Holds (fun (r : (U64 × U64)) => (r.1 = v) × (r.2 = fin))")) s!"{out}"
         check (out.any (has · "Uniq.borrow Region.static v (fun ρ1 h1 l1 v =>")) s!"{out}"
         check (out.any (has · "let 1 u := Mut.close m fin;")) s!"{out}"
         -- the spec is provable, and the borrow is consumed inside the scope
@@ -277,7 +277,7 @@ def group : Group where
         checkEq "[]" (toString (errorsOf (← frontend ok) ok))
         -- and it runs: `*result` is old(v), the lender comes back with the chosen final value
         let run := ok ++
-          "#eval Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (Uniq.borrow Region.static (U64.lit 3) (fun ρ h l v =>\n" ++
+          "#term Data.Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (Uniq.borrow Region.static (U64.lit 3) (fun ρ h l v =>\n" ++
           "  match ret_self v with\n" ++
           "  | .ok m => let 1 (cur, m) := Mut.peek m; let 1 u := Mut.close m (U64.lit 9); .ok cur u\n" ++
           "  | .err e v => .err e v))\n"
@@ -285,7 +285,7 @@ def group : Group where
         checkEq "[]" (toString (errorsOf r run))
         checkEq "[.ok (3, 9)]" (toString (infosOf r))
         -- the previously-rejected shape (03_get_mut) lowers, and the program still runs
-        let gm ← IO.FS.readFile "drafts/feral/surface/03_get_mut.wiz"
+        let gm ← IO.FS.readFile "Tests/fixtures/feral/surface/03_get_mut.wiz"
         let lum := gm.replace "\nferal\n" "\n#lower feral\n"
         let gl ← frontend lum
         checkEq "[]" (toString (errorsOf gl lum))
@@ -322,14 +322,14 @@ def group : Group where
         let ok := src ++ "def idf_ok (a : U64) : idf.Spec a := fun _ => rfl\n"
         checkEq "[]" (toString (errorsOf (← frontend ok) ok))
         let l ← frontend (src.replace "\nferal\n" "\n#lower feral\n")
-        check ((infosOf l).any (has · "def idf.Spec (a : U64) : Prop :=\n  (True) → Result.Holds (fun (r : U64) => (r = a)) ( idf a)"))
+        check ((infosOf l).any (has · "def idf.Spec (a : U64) : Prop :=\n  (True) → Data.Result.Holds (fun (r : U64) => (r = a)) ( idf a)"))
           s!"{infosOf l}"
         -- Rust's `final(x)`/`old(x)` spellings are the same as `final x`/`old x`
         let b := pre ++ "feral\n  fn bump {'a} (x : &'a mut U64) (step : U64)\n    ensures (final(x).val = Nat.add old(x).val step.val)\n  : U64 := { *x := *x + step; *x }\nend\n"
         let bs ← frontend b
         checkEq "[]" (toString (errorsOf bs b))
         let bl ← frontend (b.replace "\nferal\n" "\n#lower feral\n")
-        check ((infosOf bl).any (has · "def bump.Spec (x : U64) (step : U64) : Prop :=\n  Result.Holds (fun (r : (U64 × U64)) => (r.2.val = Nat.add x.val step.val))"))
+        check ((infosOf bl).any (has · "def bump.Spec (x : U64) (step : U64) : Prop :=\n  Data.Result.Holds (fun (r : (U64 × U64)) => (r.2.val = Nat.add x.val step.val))"))
           s!"{infosOf bl}"
         -- a function has one specification: an inline clause list and a `spec` item
         let both := pre ++ "feral\n  fn idf (a : U64)\n    ensures (result = a)\n  : U64 := a\n  spec idf ensures (result = a)\nend\n"
@@ -360,13 +360,13 @@ def group : Group where
         check (e.startsWith "7:" && has e "E0506") e
         -- and after the borrow's last use the lender is back
         let ok := pre ++ "feral\n  fn f () : U64 := {\n    let mut v := Vec.new;\n    let r := &mut v;\n    r.push 2;\n    v.push 1;\n    v.len\n  }\nend\n" ++
-          "#eval Result.map U64.toNat f\n"
+          "#term Data.Result.map U64.toNat f\n"
         let s ← frontend ok
         checkEq "[]" (toString (errorsOf s ok))
         checkEq "[.ok 2]" (toString (infosOf s)) },
     { name := "a shared borrow: the lender can be read, not mutated, while it lives (E0502)", run := fun _ => do
         let body (stmts : String) := pre ++ "feral\n  fn f () : U64 := {\n    let mut a : U64 := 1;\n    let r := &a;\n" ++ stmts ++ "    *r + a\n  }\nend\n"
-        let ok := body "" ++ "#eval Result.map U64.toNat f\n"
+        let ok := body "" ++ "#term Data.Result.map U64.toNat f\n"
         let s ← frontend ok
         checkEq "[]" (toString (errorsOf s ok))
         checkEq "[.ok 2]" (toString (infosOf s))
@@ -420,7 +420,7 @@ def group : Group where
         | none => throw (IO.userError "no definition for `double`")
         -- the kernel's verdict on an unchecked lowering is at the expression it is about
         -- (E0499_two_mut: `r2.push 2` gets the handle of a borrow of the token, line 13)
-        let src ← IO.FS.readFile "drafts/feral/rejected/surface/E0499_two_mut.wiz"
+        let src ← IO.FS.readFile "Tests/fixtures/feral/rejected/surface/E0499_two_mut.wiz"
         let un := src.replace "\nferal\n" "\n#unchecked feral\n"
         let errs := errorsOf (← frontend un) un
         check (errs.any fun e => !has e "generated source" && e.startsWith "13:5: ") (toString errs) },
@@ -428,7 +428,7 @@ def group : Group where
         let src := "import Prelude\nsyntax (name := three) \"three!\" ident ident ident : command\n" ++
           "def threeMacro : CommandMacro := fun stx => MacroM.pure (.cons (Syntax.errorAt (.cons 2 .nil) \"second\")\n" ++
           "  (.cons (Syntax.infoAt (.cons 3 .nil) \"third\") (.cons (Syntax.sourceAt (.cons 1 .nil) \"def one : Nat := 1\\ndef uno : Nat := one\") .nil)))\n" ++
-          "attribute [macro command.three] threeMacro\nthree! a\n  b\n  c\n#eval uno\n"
+          "attribute [macro command.three] threeMacro\nthree! a\n  b\n  c\n#term uno\n"
         let s ← frontend src
         checkEq "[7:3: error: second, 8:3: info: third, 9:1: info: 1]" (toString (s.messages.toList.map (·.render src)))
         -- generated source that does not check is reported at the node, with the text
@@ -438,8 +438,8 @@ def group : Group where
     { name := "Text's helpers: Fe.split and handle-pack words, byte for byte, and linear on long input", run := fun _ => do
         -- (the prefixes are accumulated reversed and reversed once; the output is what the
         -- former quadratic `List.append acc (.cons c .nil)` loops gave)
-        let src := pre ++
-          "#eval Fe.split \"x.f.g\"\n#eval Fe.split \"\"\n#eval Fe.split \".f\"\n" ++
+        let src := "import Deriving\n" ++ pre ++
+          "#term Fe.split \"x.f.g\"\n#term Fe.split \"\"\n#term Fe.split \".f\"\n" ++
           "#eval Fe.wordsOf .nil (String.chars \"  (x,y) ,  (a, (b, c)) \")\n" ++
           "def rep (n : Nat) (c : Char) (acc : List Char) : List Char := match n with\n" ++
           "  | .zero => acc\n  | .succ m => rep m c (.cons c acc)\n" ++
@@ -447,23 +447,23 @@ def group : Group where
           "def longSplit : String × String := Fe.split longName\n" ++
           "def longPack : List Char := List.append (String.chars \"(a,\") (List.append (rep 20000 (Char.mk 98) .nil) (String.chars \",c\"))\n" ++
           "def longWords : List String := Fe.wordsOf .nil longPack\n" ++
-          "#eval String.length longSplit.1\n#eval longSplit.2\n" ++
-          "#eval List.length longWords\n#eval String.length (String.intercalate \"\" longWords)\n"
+          "#term String.length longSplit.1\n#term longSplit.2\n" ++
+          "#term List.length longWords\n#term String.length (String.intercalate \"\" longWords)\n"
         let s ← frontend src
         checkEq "[]" (toString (errorsOf s src))
         checkEq "[(\"x\", \"f.g\"), (\"\", \"\"), (\"\", \"f\"), [\"x\", \"y\", \"a\", \"b\", \"c\"], 20000, \"tail\", 3, 20002]"
           (toString (infosOf s)) },
     { name := "hand-written Wiz against lib/Region.wiz: a duplicated handle and a packed region are rejected", run := fun _ => do
         for n in ["dup_handle", "region_pack_shr", "region_pack_scope"] do
-          let src ← IO.FS.readFile s!"drafts/feral/rejected/{n}.wiz"
+          let src ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/{n}.wiz"
           let errs := errorsOf (← frontend src) src
           check (!errs.isEmpty) s!"{n} is accepted"
         -- the packed-region programs fail on the scope's `RegionFree` side condition;
         -- the duplicated handle fails on quantity 1 (the two are different obligations)
         for n in ["region_pack_shr", "region_pack_scope"] do
-          let src ← IO.FS.readFile s!"drafts/feral/rejected/{n}.wiz"
+          let src ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/{n}.wiz"
           check ((errorsOf (← frontend src) src).any (has · "RegionFree")) s!"{n} is not a RegionFree rejection"
-        let d ← IO.FS.readFile "drafts/feral/rejected/dup_handle.wiz"
+        let d ← IO.FS.readFile "Tests/fixtures/feral/rejected/dup_handle.wiz"
         check ((errorsOf (← frontend d) d).any (has · "quantity")) "dup_handle is not a quantity rejection" }
   ]
 

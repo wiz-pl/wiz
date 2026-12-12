@@ -11,7 +11,7 @@ Without a contract the command simply appears to hang.
 
 This module is that contract:
 
-* `Scry.RunBudget` carries the user's `--timeout SECS`, `--max-nodes N`,
+* `Scry.Budget.RunBudget` carries the user's `--timeout SECS`, `--max-nodes N`,
   `--max-rounds N` and `--progress` options (zero/`none` means "no limit").
 * `Scry.Budget.stage` prints one `scry: [stage] name elapsed=…ms detail` line on
   **stderr** (stdout stays machine-readable), so a long run shows where it is.
@@ -27,7 +27,7 @@ The clock is monotonic (`Clock.monotonic`), so a deadline never moves backwards.
 -/
 
 /-- The limits of one `scry taint` run. Zero/`none` means unbounded. -/
-structure Scry.RunBudget where
+structure Scry.Budget.RunBudget where
   /-- `--timeout SECS`: wall-clock limit for the whole run. -/
   timeoutSecs : Option Nat
   /-- `--max-nodes N`: refuse a CST larger than this before lowering. -/
@@ -37,45 +37,45 @@ structure Scry.RunBudget where
   /-- `--progress`: print stage lines on stderr. -/
   progress : Bool
 
-def Scry.RunBudget.default : Scry.RunBudget :=
-  Scry.RunBudget.mk .none .none .none .false
+def Scry.Budget.RunBudget.default : Scry.Budget.RunBudget :=
+  Scry.Budget.RunBudget.mk .none .none .none .false
 
 /-- The monotonic clock in milliseconds (the unit the stage lines print). -/
-def Scry.nowMs : IO Nat := IO.bind Clock.monotonic (fun d => IO.pure (Duration.toMillis d))
+def Scry.Budget.nowMs : IO Nat := IO.bind Clock.monotonic (fun d => IO.pure (Duration.toMillis d))
 
 /-- Print a line on **stderr**; `--progress` controls whether it appears. -/
-def Scry.progress (b : Scry.RunBudget) (s : String) : IO Unit :=
+def Scry.Budget.progress (b : Scry.Budget.RunBudget) (s : String) : IO Unit :=
   match b.progress with
   | .true => IO.ePrintln s
   | .false => IO.pure ()
 
 /-- One stage line: `scry: [stage] name elapsed=NNNms detail`. `detail` may be empty. -/
-def Scry.stageLine (name : String) (elapsedMs : Nat) (detail : String) : String :=
+def Scry.Budget.stageLine (name : String) (elapsedMs : Nat) (detail : String) : String :=
   "scry: [stage] " ++ name ++ " elapsed=" ++ Nat.repr elapsedMs ++ "ms"
     ++ (match detail with
       | "" => ""
       | _ => " " ++ detail)
 
 /-- Announce that `name` finished `elapsedMs` after the run started. -/
-def Scry.Budget.stage (b : Scry.RunBudget) (name : String) (elapsedMs : Nat)
+def Scry.Budget.stage (b : Scry.Budget.RunBudget) (name : String) (elapsedMs : Nat)
     (detail : String) : IO Unit :=
-  Scry.progress b (Scry.stageLine name elapsedMs detail)
+  Scry.Budget.progress b (Scry.Budget.stageLine name elapsedMs detail)
 
 /-- `--timeout SECS` in milliseconds, or none. `--timeout 0` disables the limit. -/
-def Scry.RunBudget.timeoutSecondsMs (b : Scry.RunBudget) : Option Nat :=
+def Scry.Budget.RunBudget.timeoutSecondsMs (b : Scry.Budget.RunBudget) : Option Nat :=
   match b.timeoutSecs with
   | .none => .none
   | .some .zero => .none
   | .some s => .some (Nat.mul s 1000)
 
 /-- Whether the run's `--timeout` has expired at `nowMs`. -/
-def Scry.Budget.expired (b : Scry.RunBudget) (startMs nowMs : Nat) : Bool :=
-  match Scry.RunBudget.timeoutSecondsMs b with
+def Scry.Budget.expired (b : Scry.Budget.RunBudget) (startMs nowMs : Nat) : Bool :=
+  match Scry.Budget.RunBudget.timeoutSecondsMs b with
   | .none => .false
   | .some limit => Nat.le limit (Nat.sub nowMs startMs)
 
 /-- The `--max-nodes` refusal message (`none` when the size is allowed). -/
-def Scry.Budget.tooManyNodes (b : Scry.RunBudget) (file : String) (nodes : Nat) :
+def Scry.Budget.tooManyNodes (b : Scry.Budget.RunBudget) (file : String) (nodes : Nat) :
     Option String :=
   match b.maxNodes with
   | .none => .none
@@ -87,13 +87,13 @@ def Scry.Budget.tooManyNodes (b : Scry.RunBudget) (file : String) (nodes : Nat) 
 
 /-- One `scry/budget/*` diagnostic as `(rule, message)`; the command appends these to
 its boundary list so a caller cannot mistake a truncated run for a complete one. -/
-structure Scry.BudgetNote where
+structure Scry.Budget.BudgetNote where
   rule : String
   message : String
 
 /-- `--max-rounds` with the command's zero-means-unbounded convention, ready to pass to
 `Scry.evalBudget`. -/
-def Scry.RunBudget.roundLimit (b : Scry.RunBudget) : Option Nat :=
+def Scry.Budget.RunBudget.roundLimit (b : Scry.Budget.RunBudget) : Option Nat :=
   match b.maxRounds with
   | .none => .none
   | .some .zero => .none
@@ -102,17 +102,17 @@ def Scry.RunBudget.roundLimit (b : Scry.RunBudget) : Option Nat :=
 /-- The `scry/budget/*` note a stopped lattice fixpoint earns (`none` when the fixpoint
 was reached). The same note is what a SARIF writer promotes to an invocation
 notification, so a truncated run cannot look complete to a consumer. -/
-def Scry.Budget.terminationNote (t : Scry.Termination) : Option Scry.BudgetNote :=
+def Scry.Budget.terminationNote (t : Scry.Termination) : Option Scry.Budget.BudgetNote :=
   match t with
   | .fixpoint => .none
   | .rounds limit ran =>
-    .some (Scry.BudgetNote.mk "scry/budget/max-rounds"
+    .some (Scry.Budget.BudgetNote.mk "scry/budget/max-rounds"
       ("Datalog evaluation stopped after " ++ Nat.repr ran ++ " round(s) at --max-rounds "
        ++ Nat.repr limit ++ ": the derived relations are a lower bound, so recall is"
        ++ " reduced (a reported finding is still a real derivation)"))
 
 /-- The notes a fixpoint's termination earns (`[]` when complete). -/
-def Scry.Budget.terminationNotes (t : Scry.Termination) : List Scry.BudgetNote :=
+def Scry.Budget.terminationNotes (t : Scry.Termination) : List Scry.Budget.BudgetNote :=
   match Scry.Budget.terminationNote t with
   | .none => .nil
   | .some n => List.cons n .nil

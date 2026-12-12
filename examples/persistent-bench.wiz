@@ -3,7 +3,7 @@ import Data.PMap
 import WordMap
 import Text
 
--- A benchmark of the persistent map (lib/Data/PMap.wiz) against the U64Map's model and its
+-- A benchmark of the persistent map (lib/Data/PMap.wiz) against the WordMap.U64Map's model and its
 -- native backend (lib/WordMap.wiz). Each mode does the same operations with the same
 -- keys and values and prints the same checksum:
 --
@@ -11,9 +11,9 @@ import Text
 --
 -- modes:
 --   pmap  PMap U64 Nat: N inserts, N lookups, N/2 erasures (the persistent tree);
---   umap  U64Map Nat: the same (compiled: the native hash table; #eval/#run: the sorted
+--   umap  WordMap.U64Map Nat: the same (compiled: the native hash table; #eval/#run: the sorted
 --         list model);
---   list  U64Map's pure list model used directly (insertL/eraseL/findL): the same, with
+--   list  WordMap.U64Map's pure list model used directly (insertL/eraseL/findL): the same, with
 --         O(n) operations, so it is the baseline to run at 10k rather than 100k.
 --
 -- Keys are pseudo-random below 4N (so erasures hit), values are the insertion index.
@@ -32,58 +32,58 @@ def digestU64Pairs : List (U64 × Nat) → Nat
 
 def pmIns (n : Nat) : Nat → Nat → PMap U64 Nat → PMap U64 Nat
   | .zero, _, m => m
-  | .succ i, x, m => let y := next x; pmIns n i y (PMap.insert m (keyOf n y) i)
+  | .succ i, x, m => let y := next x; pmIns n i y (Data.PMap.insert m (keyOf n y) i)
 def pmFind (n : Nat) (m : PMap U64 Nat) : Nat → Nat → Nat → Nat
   | .zero, _, acc => acc
   | .succ i, x, acc =>
     let y := next x;
-    pmFind n m i y (Nat.mod (Nat.add acc (PMap.findD m (keyOf n y) 1)) 1000000007)
+    pmFind n m i y (Nat.mod (Nat.add acc (Data.PMap.findD m (keyOf n y) 1)) 1000000007)
 def pmErase (n : Nat) : Nat → Nat → PMap U64 Nat → PMap U64 Nat
   | .zero, _, m => m
-  | .succ i, x, m => let y := next x; pmErase n i y (PMap.erase m (keyOf n y))
+  | .succ i, x, m => let y := next x; pmErase n i y (Data.PMap.erase m (keyOf n y))
 
 def runPmap (n : Nat) : Nat :=
-  let m := pmIns n n 1 PMap.empty;
+  let m := pmIns n n 1 Data.PMap.empty;
   let f := pmFind n m n 2 0;
   let m2 := pmErase n (Nat.div n 2) 3 m;
-  Nat.mod (Nat.add (Nat.mul (PMap.size m2) 1000000007)
-    (Nat.add (Nat.mul f 3) (Nat.mul (digestU64Pairs (PMap.toList m2)) 7))) 1000000007
+  Nat.mod (Nat.add (Nat.mul (Data.PMap.size m2) 1000000007)
+    (Nat.add (Nat.mul f 3) (Nat.mul (digestU64Pairs (Data.PMap.toList m2)) 7))) 1000000007
 
--- ## U64Map
+-- ## WordMap.U64Map
 
-def umIns (n : Nat) : Nat → Nat → U64Map Nat → U64Map Nat
+def umIns (n : Nat) : Nat → Nat → WordMap.U64Map Nat → WordMap.U64Map Nat
   | .zero, _, m => m
-  | .succ i, x, m => let y := next x; umIns n i y (U64Map.insert m (keyOf n y) i)
-def umFind (n : Nat) (m : U64Map Nat) : Nat → Nat → Nat → Nat
+  | .succ i, x, m => let y := next x; umIns n i y (WordMap.U64Map.insert m (keyOf n y) i)
+def umFind (n : Nat) (m : WordMap.U64Map Nat) : Nat → Nat → Nat → Nat
   | .zero, _, acc => acc
   | .succ i, x, acc =>
     let y := next x;
-    umFind n m i y (Nat.mod (Nat.add acc (U64Map.findD m (keyOf n y) 1)) 1000000007)
-def umErase (n : Nat) : Nat → Nat → U64Map Nat → U64Map Nat
+    umFind n m i y (Nat.mod (Nat.add acc (WordMap.U64Map.findD m (keyOf n y) 1)) 1000000007)
+def umErase (n : Nat) : Nat → Nat → WordMap.U64Map Nat → WordMap.U64Map Nat
   | .zero, _, m => m
-  | .succ i, x, m => let y := next x; umErase n i y (U64Map.erase m (keyOf n y))
+  | .succ i, x, m => let y := next x; umErase n i y (WordMap.U64Map.erase m (keyOf n y))
 
 def runUmap (n : Nat) : Nat :=
-  let m := umIns n n 1 U64Map.empty;
+  let m := umIns n n 1 WordMap.U64Map.empty;
   let f := umFind n m n 2 0;
   let m2 := umErase n (Nat.div n 2) 3 m;
-  Nat.mod (Nat.add (Nat.mul (U64Map.size m2) 1000000007)
-    (Nat.add (Nat.mul f 3) (Nat.mul (digestU64Pairs (U64Map.toList m2)) 7))) 1000000007
+  Nat.mod (Nat.add (Nat.mul (WordMap.U64Map.size m2) 1000000007)
+    (Nat.add (Nat.mul f 3) (Nat.mul (digestU64Pairs (WordMap.U64Map.toList m2)) 7))) 1000000007
 
 -- ## the pure list model, used directly (no `implemented_by`)
 
 def liIns (n : Nat) : Nat → Nat → List (U64 × Nat) → List (U64 × Nat)
   | .zero, _, l => l
-  | .succ i, x, l => let y := next x; liIns n i y (U64Map.insertL (keyOf n y) i l)
+  | .succ i, x, l => let y := next x; liIns n i y (WordMap.U64Map.insertL (keyOf n y) i l)
 def liFind (n : Nat) (l : List (U64 × Nat)) : Nat → Nat → Nat → Nat
   | .zero, _, acc => acc
   | .succ i, x, acc =>
     let y := next x;
     liFind n l i y (Nat.mod (Nat.add acc
-      (match U64Map.findL (keyOf n y) l with | .none => 1 | .some v => v)) 1000000007)
+      (match WordMap.U64Map.findL (keyOf n y) l with | .none => 1 | .some v => v)) 1000000007)
 def liErase (n : Nat) : Nat → Nat → List (U64 × Nat) → List (U64 × Nat)
   | .zero, _, l => l
-  | .succ i, x, l => let y := next x; liErase n i y (U64Map.eraseL (keyOf n y) l)
+  | .succ i, x, l => let y := next x; liErase n i y (WordMap.U64Map.eraseL (keyOf n y) l)
 
 def runList (n : Nat) : Nat :=
   let l := liIns n n 1 .nil;

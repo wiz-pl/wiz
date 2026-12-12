@@ -35,7 +35,10 @@ def runCampaign (extra : List String) : IO (Option (UInt32 × String)) := do
   let tc ← toolchain
   -- (`--wiz-arg=VALUE`: a separate argument would be read as an option)
   let flags := tc.toFlags.map fun f => s!"--wiz-arg={f}"
-  let args : Array String := #["300", "python3", (root / "scripts" / "diff-fuzz.py").toString,
+  -- (900 s: the 200-program fast tier hit the old 300 s wall in run 47831955378 at
+  -- 300.102 s with no output yet, and a local run passes 180 s before its first batch
+  -- prints. The case's own limit is 3600 s; a disagreement still bisects inside this.)
+  let args : Array String := #["900", "python3", (root / "scripts" / "diff-fuzz.py").toString,
     "--wiz", wiz.toString] ++ (extra ++ flags).toArray
   let out ← try
     IO.Process.output { cmd := "timeout", args, cwd := some root }

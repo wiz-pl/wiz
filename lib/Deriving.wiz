@@ -24,8 +24,8 @@ inductive Color where
   | red | green | blue
   deriving Inhabited, BEq, Repr
 
-#eval Repr.repr (Inhabited.default : Color)   -- "Color.red"
-#eval BEq.beq Color.red Color.blue            -- .false
+#term Repr.repr (Inhabited.default : Color)   -- "Color.red"
+#term BEq.beq Color.red Color.blue            -- .false
 ```
 -/
 
@@ -38,6 +38,9 @@ instance : Inhabited Nat := Inhabited.mk 0
 instance : BEq Nat := BEq.mk Nat.beq
 /-- `Nat.beq`, as `DecidableEq`. -/
 instance : DecidableEq Nat := DecidableEq.mk Nat.beq
+/-- The unit value, `()`. -/
+instance : Repr Unit := Repr.mk (fun _ _ => "()")
+
 /-- A decimal numeral (`Nat.repr`). -/
 instance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)
 /-- The empty string. -/
@@ -70,7 +73,7 @@ instance : Repr String := Repr.mk (fun s _ =>
 /-- The elements of a list as `x, y, z` (no brackets), each at the top level. -/
 def List.reprItems {A : Type} [Repr A] : List A → String
   | .nil => ""
-  | .cons x .nil => Repr.reprPrec x 0
+  | [x] => Repr.reprPrec x 0
   | .cons x xs => String.append (Repr.reprPrec x 0) (String.append ", " (List.reprItems xs))
 /-- A list as `[x, y, z]`: the `Repr` instance's method for `List A` (so `#eval [1, 2, 3]`
 prints a list literal, not `List.cons 1 …`). -/
@@ -78,6 +81,20 @@ def List.reprPrec {A : Type} [Repr A] (xs : List A) (_ : Nat) : String :=
   String.append "[" (String.append (List.reprItems xs) "]")
 /-- Lists of showable elements, as `[1, 2, 3]`. -/
 instance {A : Type} [Repr A] : Repr (List A) := Repr.mk List.reprPrec
+/-- A pair, as `(a, b)`: the product's `Repr`. The class's universe is written out
+(`Repr.{0}`): an unannotated `Repr` unifies at the wrong level for a product and the
+synthesis fails (`expected: Type ?u0, inferred: Type`) even though `Repr (List A)` above
+needs no annotation. -/
+def pairReprPrec {A B : Type} [Repr A] [Repr B] (p : A × B) (_ : Nat) : String :=
+  String.append "(" (String.append (Repr.reprPrec p.1 0) (String.append ", " (String.append (Repr.reprPrec p.2 0) ")")))
+instance {A B : Type} [Repr A] [Repr B] : Repr.{0} (A × B) := Repr.mk pairReprPrec
+/-- `Except` as Wiz source: `Except.error e` / `Except.ok a`, in parentheses at argument
+position. The class's universe is written out for the same reason as the pair's. -/
+def exceptReprPrec {E A : Type} [Repr E] [Repr A] (e : Except E A) (p : Nat) : String :=
+  match e with
+  | .error x => Repr.addAppParen (String.append "Except.error " (Repr.reprPrec x 1024)) p
+  | .ok x => Repr.addAppParen (String.append "Except.ok " (Repr.reprPrec x 1024)) p
+instance {E A : Type} [Repr E] [Repr A] : Repr.{0} (Except E A) := Repr.mk exceptReprPrec
 /-- Componentwise equality of options (there is no deriver for a recursive type). -/
 def Option.decEq {A : Type} [DecidableEq A] (a b : Option A) : Bool := match a, b with
   | .none, .none => .true
@@ -414,7 +431,7 @@ def Derive.nonRecursive : List FieldView → Bool
 def Derive.isEnum (v : IndView) : Bool := Derive.allNoFields (IndView.ctors v)
 /-- A single constructor, with no recursive field. -/
 def Derive.isRecord (v : IndView) : Bool := match IndView.ctors v with
-  | .cons c .nil => Derive.nonRecursive (CtorView.fields c)
+  | [c] => Derive.nonRecursive (CtorView.fields c)
   | _ => .false
 
 /-- Field `i` (`f✝i` against `g✝i`) compared with `DecidableEq.decide`. -/

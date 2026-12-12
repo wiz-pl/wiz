@@ -299,15 +299,15 @@ def applyOp (c : Chart) (s : State) : Op → Option State
   | .create plan =>
     .some (State.mk (upd (State.txs s) (State.next s) (Tx.mk .created plan)) (Nat.succ (State.next s))
       (State.ledger s) (State.holds s))
-  | .beginAuthorize t => Option.bind (State.txs s t) (fun tx => moveTo s t tx .created .authorizing)
-  | .authorize t => Option.bind (State.txs s t) (fun tx => authorizeTx c s t tx)
-  | .beginIssuing t => Option.bind (State.txs s t) (fun tx => moveTo s t tx .authorized .issuing)
+  | .beginAuthorize t => Functor.Option.bind (State.txs s t) (fun tx => moveTo s t tx .created .authorizing)
+  | .authorize t => Functor.Option.bind (State.txs s t) (fun tx => authorizeTx c s t tx)
+  | .beginIssuing t => Functor.Option.bind (State.txs s t) (fun tx => moveTo s t tx .authorized .issuing)
   | .complete t resolved =>
-    Option.bind (State.txs s t) (fun tx => completeTx c s t tx (Option.getD (Tx.plan tx) resolved))
-  | .settle t => Option.bind (State.txs s t) (fun tx => moveTo s t tx .completed .settled)
-  | .fail t => Option.bind (State.txs s t) (fun tx => closeTx s t tx (Status.canFail (Tx.status tx)) .failed)
-  | .expire t => Option.bind (State.txs s t) (fun tx => closeTx s t tx (Status.canExpire (Tx.status tx)) .expired)
-  | .reverse t => Option.bind (State.txs s t) (fun tx => reverseTx c s t tx)
+    Functor.Option.bind (State.txs s t) (fun tx => completeTx c s t tx (Option.getD (Tx.plan tx) resolved))
+  | .settle t => Functor.Option.bind (State.txs s t) (fun tx => moveTo s t tx .completed .settled)
+  | .fail t => Functor.Option.bind (State.txs s t) (fun tx => closeTx s t tx (Status.canFail (Tx.status tx)) .failed)
+  | .expire t => Functor.Option.bind (State.txs s t) (fun tx => closeTx s t tx (Status.canExpire (Tx.status tx)) .expired)
+  | .reverse t => Functor.Option.bind (State.txs s t) (fun tx => reverseTx c s t tx)
 
 -- The states reachable from the empty estate, by any interleaving of saves. (A relation
 -- in `Type`: FINDINGS G2.)
@@ -321,11 +321,11 @@ def chart2 : Chart := fun a => match Nat.beq a 1 with
 
 def run2 : State → List Op → Option State
   | s, .nil => .some s
-  | s, .cons op ops => Option.bind (applyOp chart2 s op) (fun s' => run2 s' ops)
+  | s, .cons op ops => Functor.Option.bind (applyOp chart2 s op) (fun s' => run2 s' ops)
 
 def fund2 : List Posting := .cons (Posting.mk 2 (-500)) (.cons (Posting.mk 1 500) .nil)
 def life2 (t : Nat) : List Op := .cons (.create fund2) (.cons (.beginAuthorize t)
   (.cons (.authorize t) (.cons (.beginIssuing t) (.cons (.complete t .none) .nil))))
 def ops3 : List Op := List.append (life2 0) (List.append (life2 1) (life2 2))
-def avail2 (ops : List Op) : Option Int := Option.map (fun s => available s 1) (run2 State.init ops)
+def avail2 (ops : List Op) : Option Int := Functor.Option.map (fun s => available s 1) (run2 State.init ops)
 def eqm : avail2 ops3 = .some 1500 := rfl

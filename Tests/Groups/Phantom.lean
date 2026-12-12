@@ -74,7 +74,7 @@ def phantomGroup : Group where
     { name := "the width is inferred from the type", run := fun _ =>
         okLib ("import Prelude\ninductive UIntN (w : Nat) where\n  | mk (toNat : Nat)\nstructure S (w : Nat) where\n  x : Nat\n" ++
           "def width {ω w : Nat} (a : UIntN w) : Nat := w\ndef swidth {ω w : Nat} (a : S w) : Nat := w\n" ++
-          "#eval width (UIntN.mk 3 : UIntN 8)\n#eval swidth (S.mk 1 : S 16)") ["8", "16"] },
+          "#term width (UIntN.mk 3 : UIntN 8)\n#term swidth (S.mk 1 : S 16)") ["8", "16"] },
     { name := "structures: S 8 and S 16 are different types", run := fun _ =>
         failsLib "import Prelude\nstructure S (w : Nat) where\n  x : Nat\ndef f (x : S 8) : S 16 := x" "mismatch" },
     { name := "structures: S 8 = S 16 is refutable", run := fun _ =>
@@ -82,7 +82,7 @@ def phantomGroup : Group where
           "def ne (e : S 8 = S 16) : Empty := absurd (((e.2 0).1.2 16).1 (refl 16))") },
     { name := "structures: tuples end in (), and η still holds", run := fun _ =>
         okLib ("import Prelude\nstructure P (w : Nat) where\n  x : Nat\n  y : Nat\n" ++
-          "def p : P 4 := (1, 2, ())\n#eval p.y\ndef eta {w : Nat} (q : P w) : q = P.mk q.x q.y := refl q") ["2"] },
+          "def p : P 4 := (1, 2, ())\n#term p.y\ndef eta {w : Nat} (q : P w) : q = P.mk q.x q.y := refl q") ["2"] },
     { name := "type parameters: Proxy Nat and Proxy Bool are different types", run := fun _ =>
         failsLib "import Prelude\ninductive Proxy (A : Type) where\n  | mk\ndef f (x : Proxy Nat) : Proxy Bool := x" "mismatch" },
     { name := "coinductive: signals in different clock domains are different types", run := fun _ => do
@@ -90,25 +90,25 @@ def phantomGroup : Group where
           "coinductive Signal (d : Domain) (A : Type) where\n  head : A\n  tail : Signal d A\n" ++
           "def konst {d : Domain} {A : Type} (a : A) : Signal d A\n  | .head => a\n  | .tail => konst a\n" ++
           "def reg {d : Domain} {A : Type} (init : A) (s : Signal d A) : Signal d A\n  | .head => init\n  | .tail => s\n"
-        okLib (sig ++ "def sys : Signal System Nat := reg 1 (konst 2)\n#eval sys.tail.head") ["2"]
+        okLib (sig ++ "def sys : Signal System Nat := reg 1 (konst 2)\n#term sys.tail.head") ["2"]
         failsLib (sig ++ "def crossDomain (s : Signal System Nat) : Signal Fast Nat := s") "mismatch" },
     { name := "indexed families: matching with index unification, and recursion", run := fun _ =>
         okLib ("import Prelude\ninductive V (w : Nat) (A : Type) : Nat → Type where\n  | nil : V w A .zero\n" ++
           "  | cons {0 n : Nat} (x : A) (xs : V w A n) : V w A (.succ n)\n" ++
           "def V.len {w : Nat} {A : Type} {0 n : Nat} : V w A n → Nat\n  | .nil => 0\n  | .cons _ xs => Nat.succ (V.len xs)\n" ++
           "def V.head {w : Nat} {A : Type} {0 n : Nat} : V w A (.succ n) → A\n  | .cons x _ => x\n" ++
-          "def v : V 7 Nat 2 := .cons 5 (.cons 6 .nil)\n#eval V.len v\n#eval V.head v\n#run V.head v") ["2", "5", "5"] },
+          "def v : V 7 Nat 2 := .cons 5 (.cons 6 .nil)\n#term V.len v\n#term V.head v\n#run V.head v") ["2", "5", "5"] },
     { name := "sized recursion on a parameterised (and a phantom) type", run := fun _ =>
         okLib ("import Prelude\ninductive L (A : Type) where\n  | nil\n  | cons (a : A) (t : L A)\n" ++
           "def L.app {A : Type} {i : Size} : (L A)^i → L A → L A\n  | .nil, m => m\n  | .cons a t, m => .cons a (L.app t m)\n" ++
           "inductive N (w : Nat) where\n  | z\n  | s (n : N w)\n" ++
           "def N.add {i : Size} {w : Nat} : (N w)^i → N w → N w\n  | .z, m => m\n  | .s n, m => .s (N.add n m)\n" ++
-          "#eval N.add (.s .z : N 3) (.s .z)\n#eval L.app (.cons 1 .nil) (.cons 2 .nil)")
+          "#term N.add (.s .z : N 3) (.s .z)\n#term L.app (.cons 1 .nil) (.cons 2 .nil)")
           [".s (.s .z)", ".cons 1 (.cons 2 .nil)"] },
     { name := "deriving still works", run := fun _ =>
         okDeriving ("import Deriving\ninductive Tagged (w : Nat) where\n  | none\n  | some (n : Nat)\n  deriving Repr, BEq, Inhabited\n" ++
-          "#eval Repr.repr (Tagged.some 3 : Tagged 8)\n#eval BEq.beq (Tagged.some 3 : Tagged 8) (Tagged.some 3)\n" ++
-          "structure P (w : Nat) where\n  x : Nat\n  y : Nat\nderiving instance Repr, BEq for P\n#eval Repr.repr (P.mk 1 2 : P 5)")
+          "#term Repr.repr (Tagged.some 3 : Tagged 8)\n#term BEq.beq (Tagged.some 3 : Tagged 8) (Tagged.some 3)\n" ++
+          "structure P (w : Nat) where\n  x : Nat\n  y : Nat\nderiving instance Repr, BEq for P\n#term Repr.repr (P.mk 1 2 : P 5)")
           ["\"Tagged.some 3\"", ".true", "\"P.mk 1 2\""] },
     { name := "regions: Mut ρ A and Mut ρ' A are different types", run := fun _ =>
         failsLib ("import Prelude\naxiom Region : Type\nstructure Mut (ρ : Region) (A : Type) where\n  get : A\n" ++
@@ -138,7 +138,7 @@ def phantomGroup : Group where
           "def w : W := W.mk (List.cons 1 List.nil)\ndef l : List Nat := List.cons 1 List.nil\n" ++
           "def p : P 3 := P.mk 2 (List.cons 1 List.nil)\ndef q : Nat × List Nat × Unit := (2, List.cons 1 List.nil, ())\n" ++
           "def unW (v : W) : List Nat := v.val\ndef swap (v : P 3) : P 3 := (v.x, v.y, ())\n" ++
-          "#eval w\n#run w\n#run p\n#eval swap p\n#run swap p\n" ++
+          "#term w\n#run w\n#run p\n#term swap p\n#run swap p\n" ++
           "def wl : List W := List.cons w List.nil\n#run wl\n"
         for unbox in [false, true] do
           let s := runFrontend (R := ZeroOneMany) src

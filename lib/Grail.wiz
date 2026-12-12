@@ -116,14 +116,14 @@ def Settings.empty : Settings := .mk .nil
 /-- `Settings.set key value s`: `s` with `key` set to `value` (appended, so it wins over an
 earlier setting of the same key). -/
 def Settings.set (key value : String) : Settings → Settings
-  | .mk ps => .mk (List.append ps (.cons (Setting.mk key value) .nil))
+  | .mk ps => .mk (List.append ps [Setting.mk key value])
 
 /-- A package with this name and nothing in it yet: `Package.new "shapes"`. -/
 def Package.new (name : String) : Package := .mk name .nil Settings.empty .nil "" "" .nil .nil
 /-- Adds a target at the end of the package's targets. The `Package.lib`, `Package.exe`, …
 shorthands use it. -/
 def Package.add (t : Target) : Package → Package
-  | .mk n ts s ds v tc rs ls => .mk n (List.append ts (.cons t .nil)) s ds v tc rs ls
+  | .mk n ts s ds v tc rs ls => .mk n (List.append ts [t]) s ds v tc rs ls
 /-- `Package.lib name root`: a library target, every module under the directory `root`
 (the module `A.B` is `root/A/B.wiz`). -/
 def Package.lib (name root : String) (p : Package) : Package := Package.add (.lib name root) p
@@ -151,22 +151,22 @@ and then `Package.command` adds it to the package. -/
 def Command.new (name : String) (tool : Tool) : Command := .mk name tool .nil
 /-- Adds a step at the end of the command's steps; the other `Command.*` builders use it. -/
 def Command.add (s : Step) : Command → Command
-  | .mk n t ss => .mk n t (List.append ss (.cons s .nil))
+  | .mk n t ss => .mk n t (List.append ss [s])
 /-- The one-part list `[p]`. -/
-def Grail.one (p : Part) : List Part := .cons p .nil
+def Grail.one (p : Part) : List Part := [p]
 /-- An argument: plain text, e.g. `Command.arg "-v"`. -/
-def Command.arg (s : String) (c : Command) : Command := Command.add (.arg (Grail.one (.text s))) c
+def Command.arg (s : String) (c : Command) : Command := Command.add (.arg [.text s]) c
 /-- An argument that is an input path (declared as such, so a command that outputs it
 runs first). -/
-def Command.input (path : String) (c : Command) : Command := Command.add (.arg (Grail.one (.input path))) c
+def Command.input (path : String) (c : Command) : Command := Command.add (.arg [.input path]) c
 /-- An argument that is an output path (declared as such). -/
-def Command.output (path : String) (c : Command) : Command := Command.add (.arg (Grail.one (.output path))) c
+def Command.output (path : String) (c : Command) : Command := Command.add (.arg [.output path]) c
 /-- `Command.argIn "--flag=" path`: one argument, the text followed by an input path. -/
 def Command.argIn (pre path : String) (c : Command) : Command :=
-  Command.add (.arg (.cons (.text pre) (Grail.one (.input path)))) c
+  Command.add (.arg [.text pre, .input path]) c
 /-- `Command.argOut "--out=" path`: one argument, the text followed by an output path. -/
 def Command.argOut (pre path : String) (c : Command) : Command :=
-  Command.add (.arg (.cons (.text pre) (Grail.one (.output path)))) c
+  Command.add (.arg [.text pre, .output path]) c
 /-- An argument made of several `Part`s. -/
 def Command.parts (ps : List Part) (c : Command) : Command := Command.add (.arg ps) c
 /-- An input that is not an argument (the program finds it by itself). -/
@@ -202,7 +202,7 @@ def Package.set (key value : String) : Package → Package
 /-- `Package.dep name url rev`: depends on the package at a git URL and revision. -/
 def Package.dep (name url rev : String) : Package → Package
   | .mk n ts s ds v tc rs ls =>
-    .mk n ts s (List.append ds (.cons (Dep.mk name url rev) .nil)) v tc rs ls
+    .mk n ts s (List.append ds [Dep.mk name url rev]) v tc rs ls
 
 -- ## The registry (23m)
 -- This package's version (`1.2.3`, `1.2.3-rc.1`) and the toolchain it was tested with
@@ -213,7 +213,7 @@ def Package.toolchain (req : String) : Package → Package
   | .mk n ts s ds v _ rs ls => .mk n ts s ds v req rs ls
 -- depend on a package from the registry by version requirement
 def Package.require (name req : String) : Package → Package
-  | .mk n ts s ds v tc rs ls => .mk n ts s ds v tc (List.append rs (.cons (Req.mk name req) .nil)) ls
+  | .mk n ts s ds v tc rs ls => .mk n ts s ds v tc (List.append rs [Req.mk name req]) ls
 
 -- ## Lint sets (lint P2)
 /-- `Package.lintSet NAME MODULE`: declares a lint set the package ships (a Wiz module
@@ -222,7 +222,7 @@ consumer enables it by name in `lint.conf`, so a package can never impose its ru
 its dependents. -/
 def Package.lintSet (name path : String) : Package → Package
   | .mk n ts s ds v tc rs ls =>
-    .mk n ts s ds v tc rs (List.append ls (.cons (LintSet.mk name path) .nil))
+    .mk n ts s ds v tc rs (List.append ls [LintSet.mk name path])
 
 -- ## Local overrides (lock v3, R37)
 /-- `Package.override NAME PATH`: in `grail.local.wiz` (uncommitted, this machine only),
@@ -236,7 +236,7 @@ def settings : Settings := Settings.empty
   |> Settings.set "cflags" "-I…"
 ``` -/
 def Package.override (name path : String) : Settings → Settings
-  | .mk ps => .mk (List.append ps (.cons (Setting.mk (String.append "override " name) path) .nil))
+  | .mk ps => .mk (List.append ps [Setting.mk (String.append "override " name) path])
 
 /-- `String.append`, shorter. (The rendering helpers below build the S-expression text.) -/
 def Grail.cat (a b : String) : String := String.append a b
@@ -249,7 +249,7 @@ def Grail.escape : List Char → List Char
 /-- A string as a quoted S-expression literal: `Grail.quote "a\"b"` is `"a\"b"` with the
 quote escaped. -/
 def Grail.quote : String → String
-  | .mk cs => .mk (.cons (Char.mk 34) (List.append (Grail.escape cs) (.cons (Char.mk 34) .nil)))
+  | .mk cs => .mk (List.append [Char.mk 34] (List.append (Grail.escape cs) [Char.mk 34]))
 /-- The arguments, each preceded by a space. -/
 def Grail.args : List String → String
   | .nil => ""
@@ -263,27 +263,27 @@ def Grail.list : List String → String
 
 /-- A `Tool` as an S-expression: `(path "icepack")` or `(exe "gen")`. -/
 def Tool.render : Tool → String
-  | .path n => Grail.node "path" (.cons (Grail.quote n) .nil)
-  | .exe n => Grail.node "exe" (.cons (Grail.quote n) .nil)
+  | .path n => Grail.node "path" [Grail.quote n]
+  | .exe n => Grail.node "exe" [Grail.quote n]
 /-- A `Part` as an S-expression: `(text …)`, `(in …)` or `(out …)`. -/
 def Part.render : Part → String
-  | .text s => Grail.node "text" (.cons (Grail.quote s) .nil)
-  | .input p => Grail.node "in" (.cons (Grail.quote p) .nil)
-  | .output p => Grail.node "out" (.cons (Grail.quote p) .nil)
+  | .text s => Grail.node "text" [Grail.quote s]
+  | .input p => Grail.node "in" [Grail.quote p]
+  | .output p => Grail.node "out" [Grail.quote p]
 /-- Each part rendered. -/
 def Grail.renderParts : List Part → List String
   | .nil => .nil
   | .cons p ps => .cons (Part.render p) (Grail.renderParts ps)
 /-- A `Step` as an S-expression. -/
 def Step.render : Step → String
-  | .arg ps => Grail.node "arg" (.cons (Grail.list (Grail.renderParts ps)) .nil)
-  | .input p => Grail.node "input" (.cons (Grail.quote p) .nil)
-  | .output p => Grail.node "output" (.cons (Grail.quote p) .nil)
-  | .dir p => Grail.node "dir" (.cons (Grail.quote p) .nil)
-  | .stdout p => Grail.node "stdout" (.cons (Grail.quote p) .nil)
-  | .env k v => Grail.node "env" (.cons (Grail.quote k) (.cons (Grail.quote v) .nil))
+  | .arg ps => Grail.node "arg" [Grail.list (Grail.renderParts ps)]
+  | .input p => Grail.node "input" [Grail.quote p]
+  | .output p => Grail.node "output" [Grail.quote p]
+  | .dir p => Grail.node "dir" [Grail.quote p]
+  | .stdout p => Grail.node "stdout" [Grail.quote p]
+  | .env k v => Grail.node "env" [Grail.quote k, Grail.quote v]
   | .inOutDir => Grail.node "in-out-dir" .nil
-  | .uses t => Grail.node "uses" (.cons (Tool.render t) .nil)
+  | .uses t => Grail.node "uses" [Tool.render t]
   | .phony => Grail.node "phony" .nil
   | .manual => Grail.node "manual" .nil
 /-- Each step rendered. -/
@@ -292,15 +292,15 @@ def Grail.renderSteps : List Step → List String
   | .cons s ss => .cons (Step.render s) (Grail.renderSteps ss)
 /-- A `Command` as `(command NAME TOOL (list STEP …))`. -/
 def Command.render : Command → String
-  | .mk n t ss => Grail.node "command" (.cons (Grail.quote n) (.cons (Tool.render t) (.cons (Grail.list (Grail.renderSteps ss)) .nil)))
+  | .mk n t ss => Grail.node "command" [Grail.quote n, Tool.render t, Grail.list (Grail.renderSteps ss)]
 
 /-- A `Target` as an S-expression, e.g. `(lib "shapes" "src")`. -/
 def Target.render : Target → String
-  | .lib n r => Grail.node "lib" (.cons (Grail.quote n) (.cons (Grail.quote r) .nil))
-  | .check n f => Grail.node "check" (.cons (Grail.quote n) (.cons (Grail.quote f) .nil))
-  | .exe n f => Grail.node "exe" (.cons (Grail.quote n) (.cons (Grail.quote f) .nil))
-  | .tests n r => Grail.node "tests" (.cons (Grail.quote n) (.cons (Grail.quote r) .nil))
-  | .selfhost n r => Grail.node "selfhost" (.cons (Grail.quote n) (.cons (Grail.quote r) .nil))
+  | .lib n r => Grail.node "lib" [Grail.quote n, Grail.quote r]
+  | .check n f => Grail.node "check" [Grail.quote n, Grail.quote f]
+  | .exe n f => Grail.node "exe" [Grail.quote n, Grail.quote f]
+  | .tests n r => Grail.node "tests" [Grail.quote n, Grail.quote r]
+  | .selfhost n r => Grail.node "selfhost" [Grail.quote n, Grail.quote r]
   | .command c => Command.render c
 /-- Each target rendered. -/
 def Grail.renderTargets : List Target → List String
@@ -309,33 +309,32 @@ def Grail.renderTargets : List Target → List String
 /-- Each setting as `(set KEY VALUE)`. -/
 def Grail.renderPairs : List Setting → List String
   | .nil => .nil
-  | .cons (.mk k v) ps => .cons (Grail.node "set" (.cons (Grail.quote k) (.cons (Grail.quote v) .nil))) (Grail.renderPairs ps)
+  | .cons (.mk k v) ps => .cons (Grail.node "set" [Grail.quote k, Grail.quote v]) (Grail.renderPairs ps)
 /-- `Settings` as `(list (set KEY VALUE) …)`: what grail reads from `grail.local.wiz`. -/
 def Settings.render : Settings → String
   | .mk ps => Grail.list (Grail.renderPairs ps)
 /-- Each dependency as `(dep NAME URL REV)`. -/
 def Grail.renderDeps : List Dep → List String
   | .nil => .nil
-  | .cons (.mk n u r) ds => .cons (Grail.node "dep" (.cons (Grail.quote n) (.cons (Grail.quote u) (.cons (Grail.quote r) .nil)))) (Grail.renderDeps ds)
+  | .cons (.mk n u r) ds => .cons (Grail.node "dep" [Grail.quote n, Grail.quote u, Grail.quote r]) (Grail.renderDeps ds)
 -- (23m) the manifest's registry fields, as a list of tagged nodes (absent ones are "")
 def Grail.renderReqList : List Req → List String
   | .nil => .nil
-  | .cons (.mk n r) rs => .cons (Grail.node "require" (.cons (Grail.quote n) (.cons (Grail.quote r) .nil))) (Grail.renderReqList rs)
+  | .cons (.mk n r) rs => .cons (Grail.node "require" [Grail.quote n, Grail.quote r]) (Grail.renderReqList rs)
 def Grail.renderRequires : List Req → String
   | rs => Grail.list (Grail.renderReqList rs)
 /-- The manifest's lint sets, as tagged nodes: `(lint-set "name" "path")`. -/
 def Grail.renderLintSetList : List LintSet → List String
   | .nil => .nil
   | .cons (.mk n m) ls =>
-    .cons (Grail.node "lint-set" (.cons (Grail.quote n) (.cons (Grail.quote m) .nil)))
+    .cons (Grail.node "lint-set" [Grail.quote n, Grail.quote m])
       (Grail.renderLintSetList ls)
 /-- A `Package` as `(package NAME (list TARGET …) SETTINGS (list DEP …) VERSION
 TOOLCHAIN (list REQUIRE …) (list LINT-SET …))`: what grail reads from `grail.wiz`. -/
 def Package.render : Package → String
-  | .mk n ts s ds v tc rs ls => Grail.node "package" (.cons (Grail.quote n) (.cons (Grail.list (Grail.renderTargets ts))
-      (.cons (Settings.render s) (.cons (Grail.list (Grail.renderDeps ds))
-        (.cons (Grail.quote v) (.cons (Grail.quote tc) (.cons (Grail.renderRequires rs)
-          (.cons (Grail.list (Grail.renderLintSetList ls)) .nil))))))))
+  | .mk n ts s ds v tc rs ls => Grail.node "package" [Grail.quote n, Grail.list (Grail.renderTargets ts),
+      Settings.render s, Grail.list (Grail.renderDeps ds), Grail.quote v, Grail.quote tc,
+      Grail.renderRequires rs, Grail.list (Grail.renderLintSetList ls)]
 
 -- ## The index repository (23m)
 /-- A `fate-index` repository's manifest (`index.wiz`): the index's name, its format,
@@ -352,13 +351,14 @@ def Index.withFormat (n : Nat) : Index → Index
   | .mk name _ ps => .mk name n ps
 /-- Adds a published package name (`index/NAME.sexpr`). -/
 def Index.package (p : String) : Index → Index
-  | .mk name n ps => .mk name n (List.append ps (.cons p .nil))
+  | .mk name n ps => .mk name n (List.append ps [p])
 /-- Each package name as `(package "NAME")`. -/
 def Grail.renderIndexPackages : List String → List String
   | .nil => .nil
-  | .cons p ps => .cons (Grail.node "package" (.cons (Grail.quote p) .nil)) (Grail.renderIndexPackages ps)
+  | .cons p ps => .cons (Grail.node "package" [Grail.quote p]) (Grail.renderIndexPackages ps)
 /-- An `Index` as `(index (name NAME) (format N) (package "…") …)`: what grail reads
 from `index.wiz`. -/
 def Index.render : Index → String
-  | .mk name n ps => Grail.node "index" (.cons (Grail.node "name" (.cons (Grail.quote name) .nil))
-      (.cons (Grail.node "format" (.cons (Syntax.decimal n) .nil)) (Grail.renderIndexPackages ps)))
+  | .mk name n ps => Grail.node "index" (List.append
+      [Grail.node "name" [Grail.quote name], Grail.node "format" [Syntax.decimal n]]
+      (Grail.renderIndexPackages ps))

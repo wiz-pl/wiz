@@ -1,4 +1,5 @@
 import Wiz.Frontend.Frontend
+import Wiz.HostM
 
 set_option maxHeartbeats 1000000
 
@@ -808,6 +809,57 @@ def formatCommand (tables : Std.HashMap Name PPFormat) (src : Array Char) (cmd :
   let doc ← fmtNode ctx cmd "command" 0
   pure (render width doc)
 
+/-! ### Running the Wiz formatter
+
+`lib/Fmt.wiz` is the same algorithm above `Elab.HostM`. `prepareWiz` compiles it from a
+state that has `import Fmt`; `formatCommandWiz` encodes the parser rules, the source and
+the position-annotated syntax, runs `Fmt.driver`, and reads back the `Option String`.
+The Lean `formatCommand` stays as the reference oracle: the `=fmt` group's Wiz cases
+compare the two on the corpus, so a divergence is a test failure rather than a silent
+change. -/
+
+structure WizFmt where
+  code : Wiz.Code
+  /-- declarations on the formatter's call graph that could not be erased; a reached one
+  is `Prim.unreachable` at runtime, so the test/prepare surfaces them by name -/
+  failed : List (Name × String) := []
+
+/-- Compile the Wiz formatter from a state whose globals include `import Fmt`. -/
+def prepareWiz (s : CommandState ZeroOneMany) : Except String WizFmt := do
+  match Wiz.compileReachableE s.globals s.builtins ["Fmt.driver"] (externImpls := false) with
+  | .error e => throw s!"cannot compile Fmt.driver: {e}"
+  | .ok (code, failed) =>
+    -- a declaration with neither a value nor an impl (`eraseDecl`'s `none` branch) is
+    -- erased as `Prim.unreachable` *without* an entry in `failed`; a reached one is the
+    -- panic this names, so surface it with the erasure failures
+    let noBody := code.toList.filterMap fun (n, e) => match e with
+      | .prim .unreachable args => if args.isEmpty then some (n, "no body (erased as unreachable)") else none
+      | _ => none
+    pure { code, failed := failed ++ noBody }
+
+/-- Format one command with the Wiz implementation. -/
+def formatCommandWiz (w : WizFmt) (tables : Std.HashMap Name PPFormat) (src : Array Char)
+    (cmd : Syntax) (width : Nat) : Except String String := do
+  let formats := Wiz.HostMFfi.encodeFormats tables
+  let source := Wiz.HostMFfi.encodeSource (String.ofList src.toList)
+  let stx := Wiz.HostMFfi.encodeStx cmd
+  -- the FFI values are checked on this side before they cross: a malformed value would
+  -- match a constructor the Wiz side does not have, which is an `unreachable` there
+  match Wiz.HostMFfi.checkFormats formats with
+  | .error e => throw s!"the formats FFI value is malformed: {e}"
+  | .ok () => pure ()
+  match Wiz.HostMFfi.checkStx stx with
+  | .error e => throw s!"the syntax FFI value is malformed: {e}"
+  | .ok () => pure ()
+  let f := Wiz.run w.code [] (.global "Fmt.driver")
+  let f := Wiz.apply w.code f stx
+  let f := Wiz.apply w.code f (.nat width)
+  let out ← Wiz.HostM.runHostM w.code formats source f
+  match Wiz.HostM.decodeOptionString out with
+  | .ok (some text) => pure text
+  | .ok none => throw "the Wiz formatter refused this command"
+  | .error e => throw s!"the Wiz formatter's result is malformed: {e}"
+
 /-! ### The driver: parse, format, check the reprint, repeat -/
 
 structure Options where
@@ -836,10 +888,12 @@ def stripTrailing (s : String) : String :=
 def sliceText (chars : Array Char) (lo hi : Nat) : String :=
   if lo ≥ hi then "" else String.ofList (chars.extract lo (min hi chars.size)).toList
 
-/-- Format a file: parse each command with the tables in effect at it (imports and
-`syntax` commands included), reprint it, and keep the reprint only when it parses back
-to the same tree. -/
-partial def run (init : CommandState ZeroOneMany) (input : String) (opts : Options := {}) : Result :=
+/-- Format a file with a given per-command formatter: parse each command with the tables
+in effect at it (imports and `syntax` commands included), reprint it, and keep the
+reprint only when it parses back to the same tree. -/
+partial def runWithFormat
+    (formatOne : Std.HashMap Name PPFormat → Array Char → Syntax → Nat → Except String String)
+    (init : CommandState ZeroOneMany) (input : String) (opts : Options := {}) : Result :=
   let chars := input.toList.toArray
   let rec go (s : CommandState ZeroOneMany) (pos prevStop : Nat) (out : String)
       (refused : Array String) : Result :=
@@ -866,7 +920,7 @@ partial def run (init : CommandState ZeroOneMany) (input : String) (opts : Optio
       else
         -- the reprint, but only when it parses back to the same tree with these tables
         let checked : Except String String :=
-          match formatCommand fmts chars cmd opts.width with
+          match formatOne fmts chars cmd opts.width with
           | .error e => .error e
           | .ok text =>
             let fchars := text.toList.toArray
@@ -887,7 +941,7 @@ partial def run (init : CommandState ZeroOneMany) (input : String) (opts : Optio
         let lineNo := (lineCol input cmd.info.start).1 + 1
         match checked with
         | .error why =>
-          let note := match formatCommand fmts chars cmd opts.width with
+          let note := match formatOne fmts chars cmd opts.width with
             | .ok text => if opts.explain then s!"\n-- would be:\n{text}" else ""
             | .error e => if opts.explain then s!"\n-- no reprint: {e}" else ""
           go s' stop stop (out ++ gap ++ original) (refused.push s!"line {lineNo}: left as written ({why}){note}")
@@ -897,6 +951,14 @@ partial def run (init : CommandState ZeroOneMany) (input : String) (opts : Optio
           let text := if opts.range.isSome then stripTrailing text else text
           go s' stop stop (out ++ gap ++ text) refused
   go init 0 0 "" #[]
+
+/-- Format a file with the Lean reference formatter (`Wiz/Format.lean`'s own walker). -/
+def run (init : CommandState ZeroOneMany) (input : String) (opts : Options := {}) : Result :=
+  runWithFormat (fun tables src cmd width => formatCommand tables src cmd width) init input opts
+
+/-- Format a file with the Wiz implementation (`lib/Fmt.wiz`), same driver, same checks. -/
+def runWiz (w : WizFmt) (init : CommandState ZeroOneMany) (input : String) (opts : Options := {}) : Result :=
+  runWithFormat (fun tables src cmd width => formatCommandWiz w tables src cmd width) init input opts
 
 /-! ### `--self-test`: small fixtures that exercise the constructs the formatter lays out
 

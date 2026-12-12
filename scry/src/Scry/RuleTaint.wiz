@@ -77,7 +77,7 @@ used by the entry statement is added in `Scry.prepareFunc`.
 `Scry.Models` supplies effects the rule pack does not have to repeat: a model source or
 sanitiser is added after the pack's own facts and deduplicated, and a model sink is
 added only for a `(point, argument)` the pack does not already claim. The sink class
-selects the rule id (command/format/length/size); `Scry.RulePack.withModels` makes sure
+selects the rule id (command/format/length/size); `Scry.Models.RulePack.withModels` makes sure
 the descriptor exists. A model `copy`/`copyArgs` is a memory store: `sprintf(dst, fmt, t)`
 writes `t` into the destination's location closure, and a later load sees it. An
 unmodelled external has no copy rows and no model fact; `Scry.Interproc` reports it as
@@ -222,15 +222,15 @@ def Scry.memSeedKey (m : Scry.MemSeed) : String :=
   Nat.repr m.loc ++ "|" ++ m.func ++ "|" ++ Nat.repr m.point ++ "|" ++ Nat.repr m.var
 
 /-- Deduplicate seeds, keeping the first for each location (one producer per location is
-enough for a may analysis; the first is deterministic). A `U64Map` set makes this linear;
+enough for a may analysis; the first is deterministic). A `WordMap.U64Map` set makes this linear;
 the old version scanned the accumulated list and appended to its end for every seed. -/
 def Scry.dedupSeeds (ms : List Scry.MemSeed) : List Scry.MemSeed :=
-  let start : List Scry.MemSeed × U64Map Unit :=
-    (List.nil, (U64Map.empty : U64Map Unit));
-  let (acc, ignored) := List.foldl (fun (p : List Scry.MemSeed × U64Map Unit) m =>
-    match U64Map.contains p.2 (Scry.u64 m.loc) with
+  let start : List Scry.MemSeed × WordMap.U64Map Unit :=
+    (List.nil, (WordMap.U64Map.empty : WordMap.U64Map Unit));
+  let (acc, ignored) := List.foldl (fun (p : List Scry.MemSeed × WordMap.U64Map Unit) m =>
+    match WordMap.U64Map.contains p.2 (Scry.u64 m.loc) with
     | .true => p
-    | .false => (List.cons m p.1, U64Map.insert p.2 (Scry.u64 m.loc) ())) start ms;
+    | .false => (List.cons m p.1, WordMap.U64Map.insert p.2 (Scry.u64 m.loc) ())) start ms;
   List.reverse acc
 
 structure Scry.FuncPlan where
@@ -408,24 +408,24 @@ def Scry.ptrAccess (pt : Scry.PtResult) (func : String) (point : Nat) (var : Nat
 a path that reaches the access is a use-after-free even if the free is later in program
 order (a back edge). A simple path is at most `count` points, which bounds the worklist. -/
 partial def Scry.cfgReachGo (g : Scry.Fn) (fuel : Nat) (work : List Nat)
-    (visited : U64Map Unit) (target : Nat) : Bool :=
+    (visited : WordMap.U64Map Unit) (target : Nat) : Bool :=
   match fuel with
   | .zero => .false
   | .succ k => match work with
     | .nil => .false
     | .cons x xs => match Nat.beq x target with
       | .true => .true
-      | .false => match U64Map.contains visited (Scry.u64 x) with
+      | .false => match WordMap.U64Map.contains visited (Scry.u64 x) with
         | .true => Scry.cfgReachGo g k xs visited target
         | .false =>
-          let visited' := U64Map.insert visited (Scry.u64 x) ();
-          let fresh := List.filter (fun s => Bool.not (U64Map.contains visited' (Scry.u64 s)))
+          let visited' := WordMap.U64Map.insert visited (Scry.u64 x) ();
+          let fresh := List.filter (fun s => Bool.not (WordMap.U64Map.contains visited' (Scry.u64 s)))
             (Scry.succs g x);
           -- `fresh` is usually tiny; appending it in front is O(fresh), not O(xs).
           Scry.cfgReachGo g k (List.append fresh xs) visited' target
 
 def Scry.cfgReaches (g : Scry.Fn) (a b : Nat) : Bool :=
-  Scry.cfgReachGo g (Nat.succ g.count) (List.cons a List.nil) U64Map.empty b
+  Scry.cfgReachGo g (Nat.succ g.count) (List.cons a List.nil) WordMap.U64Map.empty b
 
 /-- The `free` points of a function and the locations each may free. -/
 def Scry.fnFrees (pt : Scry.PtResult) (fn : Wil.Func) (g : Scry.Fn) : List (Nat × List Nat) :=
@@ -437,14 +437,14 @@ def Scry.fnFrees (pt : Scry.PtResult) (fn : Wil.Func) (g : Scry.Fn) : List (Nat 
 /-- Location id → the free points that may free it. This is what keeps the
 use-after-free check from scanning every `free` in the function for every access: an
 access only considers frees on one of its own locations. -/
-def Scry.freeByLocOf (frees : List (Nat × List Nat)) : U64Map (List Nat) :=
+def Scry.freeByLocOf (frees : List (Nat × List Nat)) : WordMap.U64Map (List Nat) :=
   List.foldl (fun m f =>
-    List.foldl (fun m2 l => Scry.mapListPush m2 l f.1) m f.2) U64Map.empty frees
+    List.foldl (fun m2 l => Scry.mapListPush m2 l f.1) m f.2) WordMap.U64Map.empty frees
 
 /-- The free points that reach `n` and may free one of `locs` (an empty list: no
 use-after-free on any path to this access). Candidates come from the location index, so
 the reachability test runs only for frees that can matter. -/
-def Scry.freedHit (g : Scry.Fn) (byLoc : U64Map (List Nat)) (n : Nat) (locs : List Nat) :
+def Scry.freedHit (g : Scry.Fn) (byLoc : WordMap.U64Map (List Nat)) (n : Nat) (locs : List Nat) :
     List Nat :=
   let candidates := List.foldl (fun acc l =>
     List.foldl (fun a f => match List.any (Nat.beq f) a with
@@ -477,33 +477,33 @@ def Scry.dedupSinks (xs : List Scry.RuleSinkFact) : List Scry.RuleSinkFact :=
 /-- Source facts from the external model table, resolved against the call's result and
 arguments. A model is a fallback: the pack's own source lines are added first and the
 pair is deduplicated, so `getenv` is one `src` fact, not two. -/
-def Scry.modelSourcesAt (models : Scry.ModelPack) (n : Nat) (callResult : Option Nat)
+def Scry.modelSourcesAt (models : Scry.Models.ModelPack) (n : Nat) (callResult : Option Nat)
     (name : String) (args : List Wil.Var) : List (Nat × Nat) :=
-  Scry.modelFlat (fun ref => match ref with
+  Scry.Models.modelFlat (fun ref => match ref with
     | .result => match callResult with
       | .some rv => [(n, rv)]
       | .none => .nil
     | .arg k => match Wil.listNth args k with
       | .some v => [(n, v.index)]
-      | .none => .nil) (Scry.ModelPack.sourcesOfAt models name (List.length args))
+      | .none => .nil) (Scry.Models.ModelPack.sourcesOfAt models name (List.length args))
 
 /-- Sanitiser facts from the external model table, including an in-place sanitiser. -/
-def Scry.modelSansAt (models : Scry.ModelPack) (n : Nat) (callResult : Option Nat)
+def Scry.modelSansAt (models : Scry.Models.ModelPack) (n : Nat) (callResult : Option Nat)
     (name : String) (args : List Wil.Var) : List (Nat × Nat) :=
-  Scry.modelFlat (fun ref => match ref with
+  Scry.Models.modelFlat (fun ref => match ref with
     | .result => match callResult with
       | .some rv => [(n, rv)]
       | .none => .nil
     | .arg k => match Wil.listNth args k with
       | .some v => [(n, v.index)]
-      | .none => .nil) (Scry.ModelPack.sansOfAt models name (List.length args))
+      | .none => .nil) (Scry.Models.ModelPack.sansOfAt models name (List.length args))
 
 /-- Extra definitions a model call writes: a source argument and an in-place
 sanitiser argument are definitions at the call point, exactly like the rule pack's
 `source read arg 1`. A result source is an ordinary definition and is not included. -/
-def Scry.modelExtraDefsAt (models : Scry.ModelPack) (pack : Scry.RulePack) (n : Nat)
+def Scry.modelExtraDefsAt (models : Scry.Models.ModelPack) (pack : Scry.RulePack) (n : Nat)
     (name : String) (args : List Wil.Var) : List (Nat × Nat) :=
-  let sans : List (Nat × Nat) := match pack.trustsSanitiser name with
+  let sans : List (Nat × Nat) := match Scry.Models.RulePack.trustsSanitiser pack name with
     | .true => Scry.modelSansAt models n .none name args
     | .false => .nil;
   Scry.dedupPairs (List.append (Scry.modelSourcesAt models n .none name args) sans)
@@ -511,9 +511,9 @@ def Scry.modelExtraDefsAt (models : Scry.ModelPack) (pack : Scry.RulePack) (n : 
 /-- Sink facts from the external model table. The model sink class selects the rule id
 (`command-injection`, `format-string`, `buffer-overflow`, `integer-overflow`); the pack's
 metadata is used when it declares that rule, otherwise the model's defaults are used. -/
-def Scry.modelSinkFactsAt (models : Scry.ModelPack) (n : Nat) (name : String)
+def Scry.modelSinkFactsAt (models : Scry.Models.ModelPack) (n : Nat) (name : String)
     (args : List Wil.Var) (pack : Scry.RulePack) : List Scry.RuleSinkFact :=
-  Scry.modelFlat (fun ac =>
+  Scry.Models.modelFlat (fun ac =>
     let arg := ac.1;
     let cls := ac.2;
     match Wil.listNth args arg with
@@ -522,22 +522,22 @@ def Scry.modelSinkFactsAt (models : Scry.ModelPack) (n : Nat) (name : String)
       -- A log line is forged by a **string** argument; an integer (a length, a count)
       -- cannot carry a newline and is not a CWE-117 sink. The other model classes are
       -- argument-position sinks regardless of the value's type.
-      match Bool.and (Scry.SinkClass.isLog cls) (Bool.not (Scry.ptrLike v.ty)) with
+      match Bool.and (Scry.Models.SinkClass.isLog cls) (Bool.not (Scry.ptrLike v.ty)) with
       | .true => .nil
       | .false =>
-        let id := Scry.SinkClass.ruleId cls;
-        let sev := match pack.taintRuleById id with
+        let id := Scry.Models.SinkClass.ruleId cls;
+        let sev := match Scry.Models.RulePack.taintRuleById pack id with
           | .some r => r.severity
-          | .none => Scry.SinkClass.severity cls;
-        let msg := match pack.taintRuleById id with
+          | .none => Scry.Models.SinkClass.severity cls;
+        let msg := match Scry.Models.RulePack.taintRuleById pack id with
           | .some r => r.message
-          | .none => Scry.SinkClass.message cls;
+          | .none => Scry.Models.SinkClass.message cls;
         List.cons (Scry.RuleSinkFact.mk n arg v.index name id sev msg) .nil)
-    (Scry.ModelPack.sinksOfAt models name (List.length args))
+    (Scry.Models.ModelPack.sinksOfAt models name (List.length args))
 
 /-- One access's freed-location diagnostic: a free that reaches the access and may free
 one of its locations. -/
-def Scry.freedWarning (g : Scry.Fn) (byLoc : U64Map (List Nat)) (func : String)
+def Scry.freedWarning (g : Scry.Fn) (byLoc : WordMap.U64Map (List Nat)) (func : String)
     (n : Nat) (locs : List Nat) (what : String) : List Scry.MemWarning :=
   match Scry.freedHit g byLoc n locs with
   | .nil => .nil
@@ -548,8 +548,8 @@ def Scry.freedWarning (g : Scry.Fn) (byLoc : U64Map (List Nat)) (func : String)
 `copyArgs` effect (a format call) against the actual arity, so every formatted argument
 is a source of the destination object. An unmodelled external has no copy rows; its
 result stays unknown via the points-to external rule and it is warned about explicitly. -/
-def Scry.copyScan (models : Scry.ModelPack) (pt : Scry.PtResult) (g : Scry.Fn)
-    (byLoc : U64Map (List Nat)) (func : String) (n : Nat) (name : String)
+def Scry.copyScan (models : Scry.Models.ModelPack) (pt : Scry.PtResult) (g : Scry.Fn)
+    (byLoc : WordMap.U64Map (List Nat)) (func : String) (n : Nat) (name : String)
     (args : List Wil.Var) : Scry.MemScan :=
   List.foldr (fun dstsrc acc =>
     match Wil.listNth args dstsrc.1, Wil.listNth args dstsrc.2 with
@@ -562,9 +562,9 @@ def Scry.copyScan (models : Scry.ModelPack) (pt : Scry.PtResult) (g : Scry.Fn)
         (List.append (List.append r.2
           (Scry.freedWarning g byLoc func n r.1 ("external " ++ name))) acc.warnings)
     | _, _ => acc) (Scry.MemScan.mk .nil .nil .nil)
-    (Scry.ModelPack.copyPairsOf models name (List.length args))
+    (Scry.Models.ModelPack.copyPairsOf models name (List.length args))
 
-def Scry.memScan (models : Scry.ModelPack) (pt : Scry.PtResult) (fn : Wil.Func)
+def Scry.memScan (models : Scry.Models.ModelPack) (pt : Scry.PtResult) (fn : Wil.Func)
     (g : Scry.Fn) : Scry.MemScan :=
   let frees := Scry.fnFrees pt fn g;
   let byLoc := Scry.freeByLocOf frees;
@@ -620,10 +620,10 @@ parameters are tainted only through a caller. The points-to result supplies the 
 rows of the plan. Model rules are metadata only; adding them here means a direct
 `evaluateFunc` caller gets the same rule ids as `Scry.analyze`, without mutating the
 caller's pack. -/
-def Scry.prepareFuncWithModels (models : Scry.ModelPack) (fn : Wil.Func)
+def Scry.prepareFuncWithModels (models : Scry.Models.ModelPack) (fn : Wil.Func)
     (pack0 : Scry.RulePack) (pt : Scry.PtResult)
     (entrySources : List Nat) : Scry.FuncPlan :=
-  let pack := Scry.RulePack.withModels pack0;
+  let pack := Scry.Models.RulePack.withModels pack0;
   let g := Scry.flatten fn;
   let taintRules := Scry.RulePack.taintRules pack;
   let forbidden := Scry.RulePack.forbiddenRules pack;
@@ -652,7 +652,7 @@ def Scry.prepareFuncWithModels (models : Scry.ModelPack) (fn : Wil.Func)
             (Scry.dedupPairs (List.append (Scry.ruleSourcesAt n rv name args taintRules)
               (Scry.modelSourcesAt models n rv name args)))
             (Scry.dedupPairs (List.append (Scry.ruleSansAt n rv name args taintRules)
-              (match pack.trustsSanitiser name with
+              (match Scry.Models.RulePack.trustsSanitiser pack name with
                 | .true => Scry.modelSansAt models n rv name args
                 | .false => (.nil : List (Nat × Nat)))))
             (Scry.dedupSinks (List.append (Scry.ruleSinksAt n name args taintRules)
@@ -685,7 +685,7 @@ def Scry.prepareFuncWithModels (models : Scry.ModelPack) (fn : Wil.Func)
 /-- The default-pack spelling of `prepareFuncWithModels` (kept for the old callers). -/
 def Scry.prepareFuncWith (fn : Wil.Func) (pack0 : Scry.RulePack) (pt : Scry.PtResult)
     (entrySources : List Nat) : Scry.FuncPlan :=
-  Scry.prepareFuncWithModels Scry.defaultModels fn pack0 pt entrySources
+  Scry.prepareFuncWithModels Scry.Models.defaultModels fn pack0 pt entrySources
 
 /-- A plan with no exported-entry parameter sources (the library/test API). -/
 def Scry.prepareFunc (fn : Wil.Func) (pack : Scry.RulePack) (pt : Scry.PtResult) :
@@ -850,11 +850,11 @@ def Scry.flowHasVar (info : Scry.FnInfo) (d u v : Nat) : Bool :=
 /-- Taint rows indexed by register: `v → the points where v is tainted`. Building this
 once per function result keeps `argTainted`/`returnsTainted` from scanning every row for
 every call argument. -/
-def Scry.taintIdxOf (rows : List (Nat × Nat)) : U64Map (List Nat) :=
-  List.foldl (fun m p => Scry.mapListPush m p.2 p.1) U64Map.empty rows
+def Scry.taintIdxOf (rows : List (Nat × Nat)) : WordMap.U64Map (List Nat) :=
+  List.foldl (fun m p => Scry.mapListPush m p.2 p.1) WordMap.U64Map.empty rows
 
 /-- Whether register `v` is tainted at use point `u`, using a prebuilt taint index. -/
-def Scry.taintAtUseIdx (info : Scry.FnInfo) (idx : U64Map (List Nat)) (u v : Nat) : Bool :=
+def Scry.taintAtUseIdx (info : Scry.FnInfo) (idx : WordMap.U64Map (List Nat)) (u v : Nat) : Bool :=
   let taintedHere := Scry.mapListGet idx v;
   List.any (fun d => List.any (Nat.beq d) taintedHere)
     (Scry.mapListGet info.depIdx (UIntN.toNat (Scry.depKey u v)))
@@ -994,7 +994,7 @@ def Scry.evaluateFuncWithPlan (fn : Wil.Func) (plan0 : Scry.FuncPlan)
   Scry.FuncResult.mk fn plan edb (Scry.eval (Scry.ruleTaintProgramFor plan) edb)
 
 /-- Evaluate one function with an explicit model pack, preparing its plan here. -/
-def Scry.evaluateFuncWithModels (models : Scry.ModelPack) (fn : Wil.Func)
+def Scry.evaluateFuncWithModels (models : Scry.Models.ModelPack) (fn : Wil.Func)
     (pack : Scry.RulePack) (pt : Scry.PtResult)
     (memSeeds : List Scry.MemSeed) (paramTaint : List Nat) (retSeeds : List (Nat × Nat))
     (entrySources : List Nat) : Scry.FuncResult :=
@@ -1006,7 +1006,7 @@ function several times prepare the plan once and use `Scry.evaluateFuncWithPlan`
 def Scry.evaluateFuncWith (fn : Wil.Func) (pack : Scry.RulePack) (pt : Scry.PtResult)
     (memSeeds : List Scry.MemSeed) (paramTaint : List Nat) (retSeeds : List (Nat × Nat))
     (entrySources : List Nat) : Scry.FuncResult :=
-  Scry.evaluateFuncWithModels Scry.defaultModels fn pack pt memSeeds paramTaint retSeeds
+  Scry.evaluateFuncWithModels Scry.Models.defaultModels fn pack pt memSeeds paramTaint retSeeds
     entrySources
 
 /-- Evaluate one function with no exported-entry parameter sources. -/
@@ -1045,7 +1045,7 @@ def Scry.resultBadAlerts (r : Scry.FuncResult) : List Nat :=
 
 /-- Whether the function's return value may be tainted: some `ret x` uses a tainted
 `x`. This is the return-value summary. -/
-def Scry.returnsTaintedIdx (info : Scry.FnInfo) (idx : U64Map (List Nat))
+def Scry.returnsTaintedIdx (info : Scry.FnInfo) (idx : WordMap.U64Map (List Nat))
     (rets : List (Nat × Nat)) : Bool :=
   List.any (fun p => Scry.taintAtUseIdx info idx p.1 p.2) rets
 
@@ -1059,7 +1059,7 @@ def Scry.argTainted (r : Scry.FuncResult) (node var : Nat) : Bool :=
   Scry.taintAtUseIdx r.plan.info (Scry.taintIdxOf (Scry.resultTaint r)) node var
 
 /-- `argTainted` with a taint index shared across a function's call sites. -/
-def Scry.argTaintedIdx (r : Scry.FuncResult) (idx : U64Map (List Nat)) (node var : Nat) : Bool :=
+def Scry.argTaintedIdx (r : Scry.FuncResult) (idx : WordMap.U64Map (List Nat)) (node var : Nat) : Bool :=
   Scry.taintAtUseIdx r.plan.info idx node var
 
 -- ## Findings

@@ -1,0 +1,11 @@
+/-- Fixture: the generated dev-shell file, which is not a module.
+
+Every name here must be invisible to the checker: if `grail.local.wiz` were
+scanned, `shared` would collide with `Mod.wiz`'s `shared` (a global group) and
+`devOnly` would appear as a declaration.  The project-wide and reachable group
+counts, and the migration count, all pin the skip. -/
+def shared : Nat := 2
+
+def devOnly : Nat := 3
+
+def Thing.dotted : Nat := 4

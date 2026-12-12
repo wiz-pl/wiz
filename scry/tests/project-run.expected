@@ -1,0 +1,15 @@
+run: the first run commits a generation: ok
+run: the row count is the report's: ok
+manifest: the generation is the row commit: ok
+manifest: the rows and fingerprint agree: ok
+manifest: the input digest is the project's: ok
+snapshot: the generation: ok
+snapshot: JSON is the report's: ok
+snapshot: human is the report's: ok
+snapshot: SARIF is the report's: ok
+run: a warm row set is a hit: ok
+run: a hit keeps the generation: ok
+digest: another project has another input digest: ok
+from-run: names the manifest: ok
+manifest: the wrong generation is refused: ok
+analysis run: all checks passed

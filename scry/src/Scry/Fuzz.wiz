@@ -33,7 +33,7 @@ was looking at, not that the program is safe or that the analysis is complete.
 -/
 
 /-- One CST node mapped to a source span and 1-based line/column. -/
-structure Scry.FuzzSpan where
+structure Scry.Fuzz.FuzzSpan where
   /-- The preorder node id. -/
   node : Nat
   /-- The grammar's node kind. -/
@@ -52,22 +52,22 @@ structure Scry.FuzzSpan where
   endColumn : Nat
 
 /-- A fuzz input's deterministic CST summary. -/
-structure Scry.FuzzInput where
+structure Scry.Fuzz.FuzzInput where
   path : String
   bytes : Nat
   nodes : Nat
   edges : Nat
   roots : Nat
   errors : Nat
-  root : Scry.FuzzSpan
+  root : Scry.Fuzz.FuzzSpan
   /-- The first at most 64 `ERROR`/`MISSING` nodes, in preorder. -/
-  errorSpans : List Scry.FuzzSpan
+  errorSpans : List Scry.Fuzz.FuzzSpan
   /-- True when there were more error nodes than `errorSpans` keeps. -/
   truncated : Bool
 
 /-- A parsed artifact: the summary plus the store and text the offset mapper needs. -/
-structure Scry.FuzzParsed where
-  input : Scry.FuzzInput
+structure Scry.Fuzz.FuzzParsed where
+  input : Scry.Fuzz.FuzzInput
   cst : Scry.CstStore
   text : String
 
@@ -76,26 +76,26 @@ structure Scry.FuzzParsed where
 /-- `(line, column)` of offset `off`, both 1-based, over characters. A newline at
 `off` is the last character of its line (its column), and `off` past the end is the
 position after the last character. -/
-partial def Scry.fuzzLineColGo (cs : List Char) (fuel line col : Nat) : Nat × Nat :=
+partial def Scry.Fuzz.fuzzLineColGo (cs : List Char) (fuel line col : Nat) : Nat × Nat :=
   match fuel with
   | .zero => (line, col)
   | .succ k => match cs with
     | .nil => (line, col)
     | .cons c rest =>
       match Nat.beq (Char.code c) 10 with
-      | .true => Scry.fuzzLineColGo rest k (Nat.succ line) 1
-      | .false => Scry.fuzzLineColGo rest k line (Nat.succ col)
+      | .true => Scry.Fuzz.fuzzLineColGo rest k (Nat.succ line) 1
+      | .false => Scry.Fuzz.fuzzLineColGo rest k line (Nat.succ col)
 
 /-- The 1-based line/character-column of **byte** offset `off` in `text` (tree-sitter
 spans are bytes; a Wiz `String` is characters). -/
-def Scry.fuzzLineCol (text : String) (off : Nat) : Nat × Nat :=
+def Scry.Fuzz.fuzzLineCol (text : String) (off : Nat) : Nat × Nat :=
   let m := Scry.ByteMap.ofString text;
-  Scry.fuzzLineColGo (String.chars text) (Scry.ByteMap.charOfByte m off) 1 1
+  Scry.Fuzz.fuzzLineColGo (String.chars text) (Scry.ByteMap.charOfByte m off) 1 1
 
 -- ## Nodes
 
 /-- `root`, `node`, `ERROR`, `MISSING` or `ERROR+MISSING`. -/
-def Scry.fuzzStatusOf (s : Scry.CstStore) (i : Nat) : String :=
+def Scry.Fuzz.fuzzStatusOf (s : Scry.CstStore) (i : Nat) : String :=
   let e := Scry.CstStore.errorOf s i;
   let m := Scry.CstStore.missingOf s i;
   match Bool.and e m with
@@ -109,53 +109,53 @@ def Scry.fuzzStatusOf (s : Scry.CstStore) (i : Nat) : String :=
         | .some _ => "node"
 
 /-- Map node `i` to a span with its source line/column. -/
-def Scry.fuzzSpanOfNode (text : String) (s : Scry.CstStore) (i : Nat) : Scry.FuzzSpan :=
+def Scry.Fuzz.fuzzSpanOfNode (text : String) (s : Scry.CstStore) (i : Nat) : Scry.Fuzz.FuzzSpan :=
   let sp := Scry.CstStore.spanOf s i;
-  let a := Scry.fuzzLineCol text sp.start;
-  let z := Scry.fuzzLineCol text sp.stop;
-  Scry.FuzzSpan.mk i (Scry.CstStore.kindName s i) (Scry.fuzzStatusOf s i) sp a.1 a.2 z.1 z.2
+  let a := Scry.Fuzz.fuzzLineCol text sp.start;
+  let z := Scry.Fuzz.fuzzLineCol text sp.stop;
+  Scry.Fuzz.FuzzSpan.mk i (Scry.CstStore.kindName s i) (Scry.Fuzz.fuzzStatusOf s i) sp a.1 a.2 z.1 z.2
 
 /-- The number of roots (nodes without a parent). -/
-partial def Scry.fuzzRootCountGo (s : Scry.CstStore) (i n : Nat) (acc : Nat) : Nat :=
+partial def Scry.Fuzz.fuzzRootCountGo (s : Scry.CstStore) (i n : Nat) (acc : Nat) : Nat :=
   match Nat.lt i n with
   | .false => acc
   | .true => match Scry.CstStore.parentOf s i with
-    | .none => Scry.fuzzRootCountGo s (Nat.succ i) n (Nat.succ acc)
-    | .some _ => Scry.fuzzRootCountGo s (Nat.succ i) n acc
+    | .none => Scry.Fuzz.fuzzRootCountGo s (Nat.succ i) n (Nat.succ acc)
+    | .some _ => Scry.Fuzz.fuzzRootCountGo s (Nat.succ i) n acc
 
 /-- The number of roots (normally 1: tree-sitter's `translation_unit`). -/
-def Scry.fuzzRootCount (s : Scry.CstStore) : Nat :=
-  Scry.fuzzRootCountGo s 0 (Scry.CstStore.nodeCount s) 0
+def Scry.Fuzz.fuzzRootCount (s : Scry.CstStore) : Nat :=
+  Scry.Fuzz.fuzzRootCountGo s 0 (Scry.CstStore.nodeCount s) 0
 
 /-- The first at most 64 error/missing nodes, in preorder. -/
-partial def Scry.fuzzErrorSpansGo (text : String) (s : Scry.CstStore) (i : Nat)
-    (acc : List Scry.FuzzSpan) : List Scry.FuzzSpan :=
+partial def Scry.Fuzz.fuzzErrorSpansGo (text : String) (s : Scry.CstStore) (i : Nat)
+    (acc : List Scry.Fuzz.FuzzSpan) : List Scry.Fuzz.FuzzSpan :=
   match Nat.lt i (Scry.CstStore.nodeCount s) with
   | .false => List.reverse acc
   | .true =>
     let isErr := Bool.or (Scry.CstStore.errorOf s i) (Scry.CstStore.missingOf s i);
     let acc := match isErr with
       | .true => match Nat.lt (List.length acc) 64 with
-        | .true => List.cons (Scry.fuzzSpanOfNode text s i) acc
+        | .true => List.cons (Scry.Fuzz.fuzzSpanOfNode text s i) acc
         | .false => acc
       | .false => acc;
-    Scry.fuzzErrorSpansGo text s (Nat.succ i) acc
+    Scry.Fuzz.fuzzErrorSpansGo text s (Nat.succ i) acc
 
 /-- Build the deterministic summary. -/
-def Scry.fuzzInputOf (path : String) (bytes : Nat) (text : String) (s : Scry.CstStore)
-    (errors roots : Nat) : Scry.FuzzInput :=
-  Scry.FuzzInput.mk path bytes (Scry.CstStore.nodeCount s)
-    (Scry.CstStore.edgeCount s) roots errors (Scry.fuzzSpanOfNode text s 0)
-    (Scry.fuzzErrorSpansGo text s 0 .nil) (Nat.lt 64 errors)
+def Scry.Fuzz.fuzzInputOf (path : String) (bytes : Nat) (text : String) (s : Scry.CstStore)
+    (errors roots : Nat) : Scry.Fuzz.FuzzInput :=
+  Scry.Fuzz.FuzzInput.mk path bytes (Scry.CstStore.nodeCount s)
+    (Scry.CstStore.edgeCount s) roots errors (Scry.Fuzz.fuzzSpanOfNode text s 0)
+    (Scry.Fuzz.fuzzErrorSpansGo text s 0 .nil) (Nat.lt 64 errors)
 
 -- ## Offset mapping
 
 /-- Whether `off` is inside the node's inclusive byte range. -/
-def Scry.fuzzContains (sp : Scry.Span) (off : Nat) : Bool :=
+def Scry.Fuzz.fuzzContains (sp : Scry.Span) (off : Nat) : Bool :=
   Bool.and (Nat.le sp.start off) (Nat.le off sp.stop)
 
 /-- Whether node `cand` is a better (smaller, then later) span than `best`. -/
-def Scry.fuzzBetter (s : Scry.CstStore) (cand best : Nat) : Bool :=
+def Scry.Fuzz.fuzzBetter (s : Scry.CstStore) (cand best : Nat) : Bool :=
   let a := Scry.CstStore.spanOf s cand;
   let b := Scry.CstStore.spanOf s best;
   let la := Nat.sub a.stop a.start;
@@ -171,26 +171,26 @@ def Scry.fuzzBetter (s : Scry.CstStore) (cand best : Nat) : Bool :=
         | .false => Nat.lt best cand
 
 /-- The smallest node containing byte `off`; ties prefer the deeper (later) node. -/
-partial def Scry.fuzzBestGo (s : Scry.CstStore) (off i : Nat)
+partial def Scry.Fuzz.fuzzBestGo (s : Scry.CstStore) (off i : Nat)
     (best : Option Nat) : Option Nat :=
   match Nat.lt i (Scry.CstStore.nodeCount s) with
   | .false => best
   | .true =>
     let sp := Scry.CstStore.spanOf s i;
-    let best := match Scry.fuzzContains sp off with
+    let best := match Scry.Fuzz.fuzzContains sp off with
       | .false => best
       | .true => match best with
         | .none => .some i
-        | .some b => match Scry.fuzzBetter s i b with
+        | .some b => match Scry.Fuzz.fuzzBetter s i b with
           | .true => .some i
           | .false => .some b;
-    Scry.fuzzBestGo s off (Nat.succ i) best
+    Scry.Fuzz.fuzzBestGo s off (Nat.succ i) best
 
 /-- The smallest CST node containing byte `off`, if any. -/
-def Scry.fuzzBestAt (text : String) (s : Scry.CstStore) (off : Nat) : Option Scry.FuzzSpan :=
-  match Scry.fuzzBestGo s off 0 .none with
+def Scry.Fuzz.fuzzBestAt (text : String) (s : Scry.CstStore) (off : Nat) : Option Scry.Fuzz.FuzzSpan :=
+  match Scry.Fuzz.fuzzBestGo s off 0 .none with
   | .none => .none
-  | .some i => .some (Scry.fuzzSpanOfNode text s i)
+  | .some i => .some (Scry.Fuzz.fuzzSpanOfNode text s i)
 
 -- ## Reading a file
 
@@ -200,20 +200,20 @@ only asks for a span map when the artifact is ASCII (no NUL), where character an
 byte offsets agree. The store is parsed from the raw bytes (the same path `scry
 taint`/`parse --stats` use), so the node/edge/error counts agree with them; `text` is
 decoded only for the line/column of the reported spans. -/
-def Scry.Fuzz.parseFile (path : String) : EIO Scry.FuzzParsed := do
+def Scry.Fuzz.parseFile (path : String) : EIO Scry.Fuzz.FuzzParsed := do
   src ← FS.readBytes path;
   st ← Scry.Native.parseBytes "c" src;
   cst ← EIO.lift (Scry.Native.toCstStore path st);
   let errors := Scry.Native.errorCount st;
-  let roots := Scry.fuzzRootCount cst;
-  let text := Scry.bytesText src;
-  EIO.pure (Scry.FuzzParsed.mk
-    (Scry.fuzzInputOf path (Bytes.size src) text cst errors roots) cst text)
+  let roots := Scry.Fuzz.fuzzRootCount cst;
+  let text := Scry.CstStore.bytesText src;
+  EIO.pure (Scry.Fuzz.FuzzParsed.mk
+    (Scry.Fuzz.fuzzInputOf path (Bytes.size src) text cst errors roots) cst text)
 
 -- ## JSON
 
 /-- One span as JSON. -/
-def Scry.fuzzSpanJson (x : Scry.FuzzSpan) : Json :=
+def Scry.Fuzz.fuzzSpanJson (x : Scry.Fuzz.FuzzSpan) : Json :=
   Json.mkObj
     [ ("node", Json.ofNat x.node)
     , ("kind", Json.mkStr x.kind)
@@ -226,7 +226,7 @@ def Scry.fuzzSpanJson (x : Scry.FuzzSpan) : Json :=
     , ("end_column", Json.ofNat x.endColumn) ]
 
 /-- The input summary's fields (without the optional crash span). -/
-def Scry.fuzzInputFields (x : Scry.FuzzInput) : List (String × Json) :=
+def Scry.Fuzz.fuzzInputFields (x : Scry.Fuzz.FuzzInput) : List (String × Json) :=
   [ ("format", Json.mkStr "scry-fuzz-input")
   , ("version", Json.ofNat 1)
   , ("kind", Json.mkStr "dynamic")
@@ -236,40 +236,40 @@ def Scry.fuzzInputFields (x : Scry.FuzzInput) : List (String × Json) :=
   , ("edges", Json.ofNat x.edges)
   , ("roots", Json.ofNat x.roots)
   , ("errors", Json.ofNat x.errors)
-  , ("root", Scry.fuzzSpanJson x.root)
-  , ("error_spans", Json.mkArr (List.map Scry.fuzzSpanJson x.errorSpans))
+  , ("root", Scry.Fuzz.fuzzSpanJson x.root)
+  , ("error_spans", Json.mkArr (List.map Scry.Fuzz.fuzzSpanJson x.errorSpans))
   , ("error_spans_truncated", Json.mkBool x.truncated) ]
 
 /-- The input summary without an offset. -/
-def Scry.fuzzInputJson (x : Scry.FuzzInput) : Json :=
-  Json.mkObj (Scry.fuzzInputFields x)
+def Scry.Fuzz.fuzzInputJson (x : Scry.Fuzz.FuzzInput) : Json :=
+  Json.mkObj (Scry.Fuzz.fuzzInputFields x)
 
 /-- The input summary, plus `crash_offset` and the smallest node containing it (or
 `null` when the offset is absent or outside every node). -/
-def Scry.fuzzInputJsonAt (p : Scry.FuzzParsed) (off : Option Nat) : Json :=
+def Scry.Fuzz.fuzzInputJsonAt (p : Scry.Fuzz.FuzzParsed) (off : Option Nat) : Json :=
   let extra := match off with
     | .none => [("crash_offset", Json.mkNull), ("crash_span", Json.mkNull)]
-    | .some o => match Scry.fuzzBestAt p.text p.cst o with
+    | .some o => match Scry.Fuzz.fuzzBestAt p.text p.cst o with
       | .none => [("crash_offset", Json.ofNat o), ("crash_span", Json.mkNull)]
       | .some sp => [("crash_offset", Json.ofNat o)
-                    , ("crash_span", Scry.fuzzSpanJson sp)];
-  Json.mkObj (List.append (Scry.fuzzInputFields p.input) extra)
+                    , ("crash_span", Scry.Fuzz.fuzzSpanJson sp)];
+  Json.mkObj (List.append (Scry.Fuzz.fuzzInputFields p.input) extra)
 
 -- ## Text
 
 /-- `[start,stop) line:col-line:col`. -/
-def Scry.fuzzSpanText (x : Scry.FuzzSpan) : String :=
+def Scry.Fuzz.fuzzSpanText (x : Scry.Fuzz.FuzzSpan) : String :=
   "[" ++ Nat.repr x.span.start ++ "," ++ Nat.repr x.span.stop ++ ") "
   ++ x.status ++ " " ++ x.kind ++ " "
   ++ Nat.repr x.line ++ ":" ++ Nat.repr x.column ++ "-"
   ++ Nat.repr x.endLine ++ ":" ++ Nat.repr x.endColumn
 
 /-- A short text view for `scry fuzz-span FILE` without `--json`. -/
-def Scry.fuzzInputText (x : Scry.FuzzInput) : String :=
+def Scry.Fuzz.fuzzInputText (x : Scry.Fuzz.FuzzInput) : String :=
   let head := "fuzz-span: " ++ x.path ++ "\n"
     ++ "bytes: " ++ Nat.repr x.bytes ++ ", nodes: " ++ Nat.repr x.nodes
     ++ ", edges: " ++ Nat.repr x.edges ++ ", roots: " ++ Nat.repr x.roots
     ++ ", errors: " ++ Nat.repr x.errors ++ "\n"
-    ++ "root: " ++ Scry.fuzzSpanText x.root ++ "\n";
-  let spans := List.map (fun s => "  " ++ Scry.fuzzSpanText s ++ "\n") x.errorSpans;
+    ++ "root: " ++ Scry.Fuzz.fuzzSpanText x.root ++ "\n";
+  let spans := List.map (fun s => "  " ++ Scry.Fuzz.fuzzSpanText s ++ "\n") x.errorSpans;
   String.append head (String.intercalate "" spans)

@@ -144,7 +144,7 @@ def Scry.Atom.arityOk {L : Type} (p : Scry.Program L) (a : Scry.Atom) : Bool :=
   Nat.beq (List.length (match a with
     | .pos _ args => args
     | .neg _ args => args
-    | .lat _ key _ => key)) (List.getD p.arities a.rel 0)
+    | .lat _ key _ => key)) (WordArray.List.getD p.arities a.rel 0)
 
 def Scry.LExpr.vars {L : Type} : Scry.LExpr L → List Nat
   | .lit _ => .nil
@@ -161,7 +161,7 @@ def Scry.Head.rel {L : Type} : Scry.Head L → Nat
   | .lat r _ _ => r
 
 def Scry.Program.arity {L : Type} (p : Scry.Program L) (r : Nat) : Nat :=
-  List.getD p.arities r 0
+  WordArray.List.getD p.arities r 0
 def Scry.Program.isLat {L : Type} (p : Scry.Program L) (r : Nat) : Bool :=
   Scry.natMem r p.latRels
 
@@ -215,9 +215,9 @@ def Scry.Program.wellFormed {L : Type} (p : Scry.Program L) : Bool :=
 /-- The least stratum a rule's head may have, given the strata of its body relations.
 A negated atom needs one more than its relation. -/
 def Scry.Atom.stratumReq (strata : List Nat) : Scry.Atom → Nat
-  | .pos r _ => List.getD strata r 0
-  | .neg r _ => Nat.succ (List.getD strata r 0)
-  | .lat r _ _ => List.getD strata r 0
+  | .pos r _ => WordArray.List.getD strata r 0
+  | .neg r _ => Nat.succ (WordArray.List.getD strata r 0)
+  | .lat r _ _ => WordArray.List.getD strata r 0
 
 def Scry.Rule.stratumReq {L : Type} (strata : List Nat) (r : Scry.Rule L) : Nat :=
   List.foldr (fun (a : Scry.Atom) (m : Nat) => if Nat.lt m (Scry.Atom.stratumReq strata a) then Scry.Atom.stratumReq strata a else m)
@@ -228,8 +228,8 @@ body. The flag says whether anything moved. -/
 def Scry.Program.stratPass {L : Type} (p : Scry.Program L) (strata : List Nat) : List Nat × Bool :=
   List.foldr (fun (r : Scry.Rule L) (acc : List Nat × Bool) =>
     let need := Scry.Rule.stratumReq acc.1 r;
-    let hs := List.getD acc.1 r.head.rel 0;
-    if Nat.lt hs need then (List.setAt acc.1 r.head.rel need, .true) else acc)
+    let hs := WordArray.List.getD acc.1 r.head.rel 0;
+    if Nat.lt hs need then (WordArray.List.setAt acc.1 r.head.rel need, .true) else acc)
     (strata, .false) p.rules
 
 def Scry.Program.stratPasses {L : Type} (p : Scry.Program L) :
@@ -294,7 +294,7 @@ def Scry.LExpr.monoOk {L : Type} (funcs : List Bool) : Scry.LExpr L → Bool
   | .lit _ => .true
   | .var _ => .true
   | .join a b => if Scry.LExpr.monoOk funcs a then Scry.LExpr.monoOk funcs b else .false
-  | .map i a => if List.getD funcs i .false then Scry.LExpr.monoOk funcs a else .false
+  | .map i a => if WordArray.List.getD funcs i .false then Scry.LExpr.monoOk funcs a else .false
 
 /-- The first rule the declaration does not cover, with a reason. A lattice-head rule
 that is not registered, or is registered but whose head expression is not structurally
@@ -306,7 +306,7 @@ def Scry.Program.monoGapFrom {L : Type} (p : Scry.Program L) (decl : Scry.MonoDe
     match r.head with
     | .tuple _ _ => Scry.Program.monoGapFrom p decl rest (Nat.succ i)
     | .lat rel _ val =>
-      match List.getD decl.rules i .false with
+      match WordArray.List.getD decl.rules i .false with
       | .false =>
         .some ("rule " ++ Nat.repr i ++ " writes lattice relation " ++ Nat.repr rel
           ++ " but is not registered in the monotonicity declaration")

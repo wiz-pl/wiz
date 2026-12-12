@@ -28,7 +28,7 @@ that can run in two threads, with no lock held on both — and says what it cann
 
 ## What is reported
 
-`Scry.RaceFinding {func, pointA, pointB, key, writeA, writeB}` for each conflicting pair
+`Scry.Race.RaceFinding {func, pointA, pointB, key, writeA, writeB}` for each conflicting pair
 whose locksets have empty intersection. It does not claim a bug: it claims *this pair is
 unprotected*, which is a data race if the pair can be concurrent — and that is exactly
 what the concurrency test above is about.
@@ -43,12 +43,12 @@ dynamics as the other half (`Scry.raceUnsafe` really loses an update under round
 /-- What a statement does to the lock set: acquire the lock named by register `v`, release
 it, or nothing. Only the reserved names of `Wil.syncOf` count, so the static analysis and
 the machine agree on what a lock is. -/
-inductive Scry.LockEv where
+inductive Scry.Race.LockEv where
   | acquire (v : Nat)
   | release (v : Nat)
   | keep
 
-def Scry.lockEvOf (s : Wil.Stmt) : Scry.LockEv :=
+def Scry.Race.lockEvOf (s : Wil.Stmt) : Scry.Race.LockEv :=
   match s with
   | .call _ (.direct name) args _ => match Wil.syncOf name with
     | .some .lockOp => match args with
@@ -61,20 +61,20 @@ def Scry.lockEvOf (s : Wil.Stmt) : Scry.LockEv :=
   | _ => .keep
 
 /-- One point's transfer on the lockset. -/
-def Scry.raceStep (g : Scry.Fn) (n : Nat) (inp : List Nat) : List Nat :=
+def Scry.Race.raceStep (g : Scry.Fn) (n : Nat) (inp : List Nat) : List Nat :=
   match Scry.nodeStmt g n with
   | .none => inp
-  | .some s => match Scry.lockEvOf s with
+  | .some s => match Scry.Race.lockEvOf s with
     | .acquire v => Scry.insertNat v inp
     | .release v => Scry.diffNat inp (.cons v .nil)
     | .keep => inp
 
-partial def Scry.raceLoop (g : Scry.Fn) (fuel : Nat) (ins : List (Nat × List Nat)) :
+partial def Scry.Race.raceLoop (g : Scry.Fn) (fuel : Nat) (ins : List (Nat × List Nat)) :
     List (Nat × List Nat) :=
   match fuel with
   | .zero => ins
   | .succ k =>
-    let outs := Scry.mapSets g (fun n => Scry.raceStep g n (Scry.lookupSet ins n));
+    let outs := Scry.mapSets g (fun n => Scry.Race.raceStep g n (Scry.lookupSet ins n));
     let ins' := Scry.mapSets g (fun n =>
       match Nat.beq n (Scry.entryNode g) with
       | .true => .nil
@@ -83,38 +83,38 @@ partial def Scry.raceLoop (g : Scry.Fn) (fuel : Nat) (ins : List (Nat × List Na
         | preds => Scry.interAll (List.map (fun p => Scry.lookupSet outs p) preds));
     match Scry.mapsSetEq g ins ins' with
     | .true => ins'
-    | .false => Scry.raceLoop g k ins'
+    | .false => Scry.Race.raceLoop g k ins'
 
 /-- The lockset held at every point of a function (empty unless the point is reached by a
 `lock` with no `unlock` on any path from the entry). -/
-def Scry.raceLocksets (g : Scry.Fn) : List (Nat × List Nat) :=
-  Scry.raceLoop g (Nat.add (Nat.mul g.count g.count) 4) (Scry.mapSets g (fun _ => .nil))
+def Scry.Race.raceLocksets (g : Scry.Fn) : List (Nat × List Nat) :=
+  Scry.Race.raceLoop g (Nat.add (Nat.mul g.count g.count) 4) (Scry.mapSets g (fun _ => .nil))
 
 -- ## Accesses
 
 /-- A memory access: its point, the register it goes through (the location key), and
 whether it writes. -/
-structure Scry.MemAcc where
+structure Scry.Race.MemAcc where
   point : Nat
   key : Nat
   write : Bool
 
-def Scry.raceAccessAt (g : Scry.Fn) (n : Nat) : Option Scry.MemAcc :=
+def Scry.Race.raceAccessAt (g : Scry.Fn) (n : Nat) : Option Scry.Race.MemAcc :=
   match Scry.nodeStmt g n with
   | .none => .none
   | .some s => match s with
-    | .store p _ _ => .some (Scry.MemAcc.mk n p.index .true)
-    | .assign _ (.load p) _ => .some (Scry.MemAcc.mk n p.index .false)
+    | .store p _ _ => .some (Scry.Race.MemAcc.mk n p.index .true)
+    | .assign _ (.load p) _ => .some (Scry.Race.MemAcc.mk n p.index .false)
     | _ => .none
 
-def Scry.raceAccesses (g : Scry.Fn) : List Scry.MemAcc :=
-  Scry.concatLists (fun n => match Scry.raceAccessAt g n with
+def Scry.Race.raceAccesses (g : Scry.Fn) : List Scry.Race.MemAcc :=
+  Scry.concatLists (fun n => match Scry.Race.raceAccessAt g n with
     | .some a => .cons a .nil
     | .none => .nil) (Scry.range g.count)
 
 -- ## Findings
 
-structure Scry.RaceFinding where
+structure Scry.Race.RaceFinding where
   func : String
   pointA : Nat
   pointB : Nat
@@ -122,7 +122,7 @@ structure Scry.RaceFinding where
   writeA : Bool
   writeB : Bool
 
-def Scry.RaceFinding.show (f : Scry.RaceFinding) : String :=
+def Scry.Race.RaceFinding.show (f : Scry.Race.RaceFinding) : String :=
   "data race in " ++ f.func ++ ": " ++
   (match f.writeA with | .true => "store" | .false => "load") ++
   " at point " ++ Nat.repr f.pointA ++ " and " ++
@@ -130,8 +130,8 @@ def Scry.RaceFinding.show (f : Scry.RaceFinding) : String :=
   " at point " ++ Nat.repr f.pointB ++ " on register " ++ Nat.repr f.key
 
 /-- Every unprotected conflicting pair of accesses in a function, in point order. -/
-def Scry.raceConflicts (fn : Wil.Func) (ls : List (Nat × List Nat))
-    (accs : List Scry.MemAcc) : List Scry.RaceFinding :=
+def Scry.Race.raceConflicts (fn : Wil.Func) (ls : List (Nat × List Nat))
+    (accs : List Scry.Race.MemAcc) : List Scry.Race.RaceFinding :=
   Scry.concatLists (fun a => Scry.concatLists (fun b =>
     match Nat.lt a.point b.point with
     | .false => .nil
@@ -142,13 +142,13 @@ def Scry.raceConflicts (fn : Wil.Func) (ls : List (Nat × List Nat))
         | .true => match List.isEmpty
             (Scry.interNat (Scry.lookupSet ls a.point) (Scry.lookupSet ls b.point)) with
           | .false => .nil
-          | .true => .cons (Scry.RaceFinding.mk fn.name a.point b.point a.key
+          | .true => .cons (Scry.Race.RaceFinding.mk fn.name a.point b.point a.key
               a.write b.write) .nil) accs) accs
 
 -- ## Which functions can run in two threads
 
 /-- Every `spawn:<f>` target in the program, one entry per syntactic site. -/
-def Scry.spawnTargets (p : Wil.Program) : List String :=
+def Scry.Race.spawnTargets (p : Wil.Program) : List String :=
   Scry.concatLists (fun fn =>
     let g := Scry.flatten fn;
     Scry.concatLists (fun n => match Scry.nodeStmt g n with
@@ -161,7 +161,7 @@ def Scry.spawnTargets (p : Wil.Program) : List String :=
 /-- Every direct call target in the program, one entry per syntactic site. `Scry.PointsTo`
 has a `directTargets` of its own, and the trust ledger imports the whole library at once,
 where a name two modules declare is an error, so this copy is named for the race check. -/
-def Scry.raceDirectTargets (p : Wil.Program) : List String :=
+def Scry.Race.raceDirectTargets (p : Wil.Program) : List String :=
   Scry.concatLists (fun fn =>
     let g := Scry.flatten fn;
     Scry.concatLists (fun n => match Scry.nodeStmt g n with
@@ -169,37 +169,37 @@ def Scry.raceDirectTargets (p : Wil.Program) : List String :=
       | .some (.call _ (.direct name) _ _) => .cons name .nil
       | _ => .nil) (Scry.range g.count)) p.funcs
 
-def Scry.countName (x : String) : List String → Nat
+def Scry.Race.countName (x : String) : List String → Nat
   | .nil => 0
   | .cons y ys => match String.eq y x with
-    | .true => Nat.succ (Scry.countName x ys)
-    | .false => Scry.countName x ys
+    | .true => Nat.succ (Scry.Race.countName x ys)
+    | .false => Scry.Race.countName x ys
 
 /-- Whether a function can run in two threads at once: it is spawned twice, or spawned
 once and also called directly (by the root, or by another thread). A function that is
 never spawned runs in one thread. -/
-def Scry.raceConcurrent (p : Wil.Program) (f : String) : Bool :=
-  let spawns := Scry.countName f (Scry.spawnTargets p);
-  let calls := Scry.countName f (Scry.raceDirectTargets p);
+def Scry.Race.raceConcurrent (p : Wil.Program) (f : String) : Bool :=
+  let spawns := Scry.Race.countName f (Scry.Race.spawnTargets p);
+  let calls := Scry.Race.countName f (Scry.Race.raceDirectTargets p);
   Bool.or (Nat.le 2 spawns) (Bool.and (Nat.le 1 spawns) (Nat.le 1 calls))
 
-def Scry.raceFindingsIn (p : Wil.Program) (fn : Wil.Func) : List Scry.RaceFinding :=
-  match Scry.raceConcurrent p fn.name with
+def Scry.Race.raceFindingsIn (p : Wil.Program) (fn : Wil.Func) : List Scry.Race.RaceFinding :=
+  match Scry.Race.raceConcurrent p fn.name with
   | .false => .nil
   | .true =>
     let g := Scry.flatten fn;
-    Scry.raceConflicts fn (Scry.raceLocksets g) (Scry.raceAccesses g)
+    Scry.Race.raceConflicts fn (Scry.Race.raceLocksets g) (Scry.Race.raceAccesses g)
 
 /-- The data races `Scry.Race` can see in a program, in function/point order. -/
-def Scry.raceFindings (p : Wil.Program) : List Scry.RaceFinding :=
-  Scry.concatLists (fun fn => Scry.raceFindingsIn p fn) p.funcs
+def Scry.Race.raceFindings (p : Wil.Program) : List Scry.Race.RaceFinding :=
+  Scry.concatLists (fun fn => Scry.Race.raceFindingsIn p fn) p.funcs
 
-def Scry.raceCount (p : Wil.Program) : Nat := List.length (Scry.raceFindings p)
+def Scry.Race.raceCount (p : Wil.Program) : Nat := List.length (Scry.Race.raceFindings p)
 
-def Scry.raceHas (p : Wil.Program) : Bool :=
-  match Scry.raceFindings p with
+def Scry.Race.raceHas (p : Wil.Program) : Bool :=
+  match Scry.Race.raceFindings p with
   | .nil => .false
   | .cons _ _ => .true
 
-def Scry.raceReport (p : Wil.Program) : String :=
-  String.intercalate "\n" (List.map Scry.RaceFinding.show (Scry.raceFindings p))
+def Scry.Race.raceReport (p : Wil.Program) : String :=
+  String.intercalate "\n" (List.map Scry.Race.RaceFinding.show (Scry.Race.raceFindings p))

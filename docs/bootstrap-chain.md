@@ -45,7 +45,7 @@ Requirements this design meets, each in its own section below:
 
 | term | meaning |
 |---|---|
-| `self.wiz` | the toolchain's source as one program: `selfhost/*.wiz` assembled (imports stripped, files concatenated in `compilerFiles` order, with `wizVersion` and `toolchainId`) |
+| `self.wiz` | the toolchain's source as one program: the `selfhost/Main.wiz` module graph (imports kept; the root and its closure, with `wizVersion` and `toolchainId` from the closure) |
 | `wizc` | the self-hosted compiler as an executable: run in a directory holding `input.wiz`, it prints C (`--rc` picks reference counting) |
 | `T(B)` | the C that executable `B` prints for `self.wiz` |
 | `CC(c)` | the executable built from C text `c` with the pinned recipe (nixpkgs' static cc, `-O2 -w`, `selfhost/rt.c`) |
@@ -309,13 +309,17 @@ not a merge gate:
 
 | when | job | what | cost (estimate) |
 |---|---|---|---|
-| after each CI run of a master push (`workflow_run`, so the Lean host is already in Cachix; a run cancelled by a newer push is skipped) | `release` | `nix build .#wizc-release .#wizc .#wizc-seed`: seed, static `wizc`, the fixpoint `cmp`, the tarball; then `scripts/check-wizc-release.sh` runs the packed `wizc` on a frozen fixture (and requires a one-byte variant to disagree) and checks `scripts/wizc-seed.json`; sha256 and MANIFEST in the job summary; the paths pushed to Cachix; the tarball as artifact `wizc-release-SHA` (14 days) | a substitution when `selfhost/`, the Lean host and nixpkgs are unchanged; else about 15 min, about 3 GB |
-| nightly 05:17 UTC on master, and from "Run workflow" | `chain` | `scripts/chain-step-check.sh` in self mode; then in cross mode with `--pred` the newest earlier `wizc-nightly` artifact of master (skipped on the first night or when it is of the same commit); this night's tarball kept as `wizc-nightly` (90 days) and its fixed-output path `wizc-SYSTEM-COMMIT.tar.gz` pushed to Cachix, so `fetchToolchain` finds it by `(commit, hash)` | about 30 min per mode, about 3 GB |
+| after each CI run of a master push that concluded `success` (`workflow_run`, so the Lean host is already in Cachix; a run cancelled by a newer push is skipped, a failed run releases nothing) | `release` | `nix build .#wizc-release .#wizc .#wizc-seed`: seed, static `wizc`, the fixpoint `cmp`, the tarball; then `scripts/check-wizc-release.sh` runs the packed `wizc` on a frozen fixture (and requires a one-byte variant to disagree) and checks `scripts/wizc-seed.json`; sha256 and MANIFEST in the job summary; the paths pushed to Cachix; the tarball as artifact `wizc-release-SHA` (14 days) | a substitution when `selfhost/`, the Lean host and nixpkgs are unchanged; else about 15 min, about 3 GB |
+| nightly 05:17 UTC on master, and from "Run workflow" | `chain` | `scripts/chain-step-check.sh` in self mode; then in cross mode with `--pred` the newest earlier `wizc-nightly` artifact of master (skipped on the first night or when it is of the same commit); this night's tarball kept as `wizc-nightly` (90 days) and, when the step check PASSed, its fixed-output path `wizc-SYSTEM-COMMIT.tar.gz` pushed to Cachix, so `fetchToolchain` finds it by `(commit, hash)` | about 30 min per mode, about 3 GB |
 
 Nothing generated is committed. A `DIFFER` fails the `chain` job and blocks declaring a
 root at that commit (requirement 8); a failed behavioural gate or seed pin fails the
-`release` job, so that release is not pushed to Cachix. The three-stage collector
-fixpoint stays in `fixpoint.yml` (nightly, self-hosted runner, 7 GiB).
+`release` job, so that release is not pushed to Cachix. Every Cachix push is gated and
+nothing else is: the `release` job needs the triggering CI run's conclusion to be
+`success`, the `chain` job needs `chain-step-check: PASS` (self mode, and cross mode when
+it ran) with no `DIFFER`. The builds and the artifact uploads are ungated, so a failing
+round is still downloadable and inspectable. The three-stage collector fixpoint stays in
+`fixpoint.yml` (nightly, self-hosted runner, 7 GiB).
 
 ## The flake interface
 
@@ -460,9 +464,16 @@ The measurements so far are under "Measurements".
   tarball, its `.sha256` and the attestations; the FOD path is pushed to Cachix
   (`badlydrawnwizards`), so `fetchToolchain` substitutes it with GitHub down. A third
   mirror is any URL added to `urls`.
-* **Cost.** One link is three RC self-compiles plus three static cc runs, about
-  twenty minutes and 2 GB on one core. It runs only for commits that change
-  `selfhost/` (other commits re-pin the same toolchain; see "Pins").
+* **Cost.** Each `chain` mode runs three `wizc` runs and two static-musl `cc` runs;
+  self and cross are two modes, and `release` adds a third static `cc` for
+  `wizc-fixpoint`. The static `cc` is single-core, so a slower runner scales the wall
+  time almost linearly. Measured on `ubuntu-latest`: **92.6 min** on 2026-11-22
+  (self 46 min, cross 46 min), **75.1 min** on 2026-11-21, **35.7 min** on 2026-11-19,
+  and **57 s** on 2026-11-20 when the commit had not moved and every derivation was in
+  the store. About 2-3 GB. The job timeout is 240 min, about 2.6x the worst measured
+  run; the previous 180 min was only 1.9x it. `release` runs after every master CI run;
+  when `selfhost/`, the Lean host and nixpkgs are unchanged it substitutes in seconds
+  (47 s measured), and only a commit that changes them rebuilds the link.
 
 ## Pins
 

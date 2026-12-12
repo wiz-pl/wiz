@@ -507,7 +507,10 @@ its arguments) costs O(1) per step either way.
 |------|---------------------|-----------------------------------------------------|
 | 4.24 | `Elab/Command.lean` | `elabCopatternsCocon`: copatterns without corecursion |
 
-Not yet: course-of-values recursion, and well-founded recursion (`termination_by`).
+Not yet: well-founded recursion (`termination_by`). Course-of-values recursion is
+handled by sizes when it is written as nested patterns on one value (`fib` above), not as
+a call on a computed argument (`fib (n + 2)` with `n` computed by subtraction is still a
+fuel/measure function).
 
 ## 4f: sized types
 
@@ -553,8 +556,12 @@ checked against a sized type gets size `↑m`, where `m` is the size of its recu
 arguments, so `fib (.succ n)` is accepted because `n` is two levels down. Unconstrained
 size metavariables default to `∞`.
 
-Limitations: non-indexed types only, recursion on the first argument, and no
-as-patterns (size-preserving functions like `minus` want `x@.zero`).
+Limitations: non-indexed types only, and the sized argument must be the **first
+explicit** argument (an implicit parameter or a parameter after the sized one is fine; a
+default parameter before it makes the recursive call's first argument be checked against
+the sized domain — `def f {i} (k : Nat) (l : List^i A)` fails, `def f {i} (l : List^i A)
+(k : Nat)` works; measured 2026-11-29, see `wiz-notes/fuel-vs-sized-2026-11-29.md`).
+As-patterns at the same size (`x@.zero`) are accepted.
 
 ## 4g: equality of descriptions
 

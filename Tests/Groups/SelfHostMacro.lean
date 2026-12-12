@@ -155,6 +155,37 @@ def macroRegistrations : String :=
   "attribute [tactic tactic.xsimpl] f\n" ++
   "def a : Nat := 1\n"
 
+/-- `[x]` as a match pattern expands (`ListLit.expand`) to `List.cons x List.nil`: a
+*qualified* constructor head and tail, where the dot form `.cons x .nil` is written with
+`term.dotIdent`s. In a `match` alt whose body is itself a `match` (two levels deep), the
+self-hosted frontend reported `not a function: its type is <List String>` — the pattern's
+expansion was applied to something — while `.cons x .nil` in the same position was
+accepted. `lib/Args.wiz`'s `Args.longStep` has exactly this shape, which is how the
+divergence was found. -/
+def listLitPatternNestedMatch : String :=
+  "structure S where\n" ++
+  "  error : Option String\n" ++
+  "  parsed : List String\n" ++
+  "\n" ++
+  "def findLong (flags : List String) (name : String) : Option Bool := .none\n" ++
+  "def setSwitch (l : List String) (n : String) : List String := l\n" ++
+  "\n" ++
+  "def longStep (st : S) (a : String) : S :=\n" ++
+  "  let body := match String.stripPrefix a \"--\" with\n" ++
+  "    | .some b => b\n" ++
+  "    | .none => a match String.splitOn body \"=\" with\n" ++
+  "      | .nil => {st with error := .some a}\n" ++
+  "      | [name] => match String.isEmpty name with\n" ++
+  "        | .true => {st with error := .some a}\n" ++
+  "        | .false => match findLong .nil name with\n" ++
+  "          | .none => {st with error := .some (\"--\" ++ name)}\n" ++
+  "          | .some f => match f with\n" ++
+  "            | .false => {st with parsed := setSwitch st.parsed name}\n" ++
+  "            | .true => {st with parsed := setSwitch st.parsed name}\n" ++
+  "      | .cons name (.cons v more) => match String.isEmpty name with\n" ++
+  "        | .true => {st with error := .some a}\n" ++
+  "        | .false => {st with parsed := setSwitch st.parsed (String.intercalate \"=\" (.cons v more))}\n"
+
 /-- Both frontends accept `src`; unlike `selfhostAgrees`, a self-hosted **parse** error
 (the frontend prefixes it `parse`) counts as a rejection. -/
 def selfhostAccepts (src : String) : IO Unit := do
@@ -225,6 +256,8 @@ def selfhostMacroGroup : Group where
         selfhostAccepts ("import Prelude\n" ++ macroPrinting) },
     { name := "attribute [macro] and [tactic] registrations are accepted, their function is not run (A12)", run := fun _ =>
         selfhostCheckFile macroRegistrations "f : (x0 : Nat) → Nat\na : Nat\n" },
+    { name := "a list-literal pattern in a match alt whose body is a match is accepted (ListLit.expand)", run := fun _ =>
+        selfhostAccepts ("import Text\n" ++ listLitPatternNestedMatch) },
     { name := "syntax rules for the `tactic` category and a `(keywords := …)` category are accepted by both frontends (A12)", run := fun _ =>
         selfhostAccepts ("import Prelude\n" ++ macroTacticSyntax) },
     { name := "a `sepBy` syntax item and the macro rule that matches and splices it (A12)", run := fun _ =>

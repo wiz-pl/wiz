@@ -2,7 +2,7 @@ import IO
 import Session
 import MVar
 
--- Eight threads bump a plain C `uint64_t` a thousand times each, under `Lock.with`.
+-- Eight threads bump a plain C `uint64_t` a thousand times each, under `MVar.Lock.with`.
 -- The counter is not atomic and the runtime does not synchronise it: only the lock
 -- stands between this program and lost updates.  Prints the exact total (8000) and
 -- the overlap detector (0); tests/tsan-conc.sh runs it again under ThreadSanitizer.
@@ -22,27 +22,27 @@ def yields : Nat → IO Unit
   | .zero => IO.pure ()
   | .succ n => IO.bind lockYield (fun _ => yields n)
 
-def critical (l : Lock) : IO Unit :=
-  IO.bind (Lock.with l (IO.bind lockEnter (fun _ =>
+def critical (l : MVar.Lock) : IO Unit :=
+  IO.bind (MVar.Lock.with l (IO.bind lockEnter (fun _ =>
     IO.bind (yields 4) (fun _ =>
     IO.bind (lockBump 1) (fun _ => lockLeave))))) (fun _ => IO.pure ())
 
-def worker (l : Lock) : Nat → IO Unit
+def worker (l : MVar.Lock) : Nat → IO Unit
   | .zero => IO.pure ()
   | .succ n => IO.bind (critical l) (fun _ => worker l n)
 
-def spawnN (l : Lock) (done : MVar Nat) : Nat → IO Unit
+def spawnN (l : MVar.Lock) (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
-  | .succ k => Chan.fork Proto.done
-      (fun c => Chan.close c (IO.bind (worker l 1000) (fun _ => MVar.put done 1)))
-      (fun c => Chan.close c (spawnN l done k))
+  | .succ k => Session.Chan.fork Session.Proto.done
+      (fun c => Session.Chan.close c (IO.bind (worker l 1000) (fun _ => MVar.put done 1)))
+      (fun c => Session.Chan.close c (spawnN l done k))
 
 def waitN (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
   | .succ k => IO.bind (MVar.take done) (fun _ => waitN done k)
 
 def main : IO Unit := do1
-  l ← Lock.new;
+  l ← MVar.Lock.new;
   done ← MVar.new (A := Nat);
   spawnN l done 8;
   waitN done 8;
