@@ -458,6 +458,18 @@ def modulesGroup : Group where
         check (s.messages.any fun m => (m.text.splitOn "module M.A has errors").length > 1)
           s!"the changed M.A was replayed: {s.messages.toList.map (·.text)}"
         check (!s.globals.contains "boom") "boom accepted after M.A changed" },
+    { name := "(13v) a root-escaped mutual family keeps its root names in a module", run := fun _ => do
+        -- the member rename strips the escape before prefixing (see `prefixDeclName`); a
+        -- mutual block tracks each member's rootedness, or `__root__.Ev` becomes `R.Ev`
+        let dir ← mkTree [("R.wiz", "mutual\ninductive __root__.Ev where\n  | z\n  | s (o : Od)\n" ++
+                          "inductive __root__.Od where\n  | s (e : Ev)\nend\n" ++
+                          "def mk : Ev := Ev.z\n")]
+        let ms ← Module.loadAll [dir]
+        let src := "import R\n#check Ev\n#check Od\n"
+        let s := runFrontend (R := ZeroOneMany) src { trustedModule := Tests.libModule, loader := loaderOf ms }
+        let errs := (s.messages.filter (·.severity == .error)).map (·.render src)
+        unless errs.isEmpty do throw (IO.userError s!"errors: {"\n".intercalate errs.toList}")
+        checkEq (repr ["Ev : Type", "Od : Type"]).pretty (repr (s.messages.toList.map (·.text))).pretty },
     { name := "private names are per module: two modules' private helpers don't clash (13b)", run := fun _ => do
         let dir ← mkTree [
           ("P/A.wiz", "import Prelude\nnamespace __root__\nprivate def helper : Nat := 1\nprivate def Nat.twice (n : Nat) : Nat := Nat.add n n\n" ++
