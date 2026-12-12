@@ -702,7 +702,7 @@ def cacheInvariantsGroup : Group where
         IO.FS.writeFile mf (man2.toSx.render ++ "\n")
         -- (a fresh store serves it: this is what a signature/key pin would have to stop)
         let warm ← invCold cache src init rig opts
-        checkEq (some 3) (invNatValue? warm "M.x")
+        checkEq (some 3) (invNatValue? warm "x")
         let c ← Cache.verifyLayer cache binary tag rig man2.targetTag
         checkEq 0 c.mismatches
         checkEq 0 c.foreign
@@ -1082,7 +1082,7 @@ def cacheInvariantsGroup : Group where
           #[invEffect "one" (some 999)] #[] #[("Prelude", kP.fast, kP.strong)] #[] true #[] true
         let some forged ← Cache.readModuleArtifact (R := ZeroOneMany) tree "A" binary rig kA1
           | throw (IO.userError "the forged A.owiz does not read back")
-        checkEq (some 999) (invNatValue? (forged.effects.foldl (fun s e => e.apply s) {}) "A.one")
+        checkEq (some 999) (invNatValue? (forged.effects.foldl (fun s e => e.apply s) {}) "one")
         -- change A: the old artifact is stale, and must not be served
         let (_, a41) := (invAbFiles 41).head!
         IO.FS.writeFile (dir / "A.wiz") a41
