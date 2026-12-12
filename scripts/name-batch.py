@@ -23,6 +23,16 @@ never touched — the bug that broke the tower batch.
 After ``--apply``: regenerate the allowlist (``gen-legacy-names.py --lean --selfhost
 --update-digest``), ``check-names.py --quiet``, check the touched modules and run their
 group. A batch renames *declarations and uses*; it does not decide API questions.
+
+Two classes need more than ``--apply``:
+* **Lean drivers.** ``.lean`` test drivers embed Wiz programs but are not ``.wiz``
+  importers, so the default scan never reaches them: pass ``--lean-strings``. When a
+  driver's ``import`` sits in a different literal from the uses (``ScryProver``), the
+  per-literal check still skips them; pass ``--force-file`` for that driver.
+* **Bare ``def`` rows.** The file that declares a bare name keeps it (a local use may be
+  the name), while the same tool rewrites that bare name's uses in *other* files — a name
+  that will not exist. Filter those rows out of the allowlist you feed ``--allowlist``
+  (keep the entries for the module's dotted rows), so the batch never pairs them.
 """
 import argparse
 import pathlib
