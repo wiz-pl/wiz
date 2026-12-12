@@ -10,7 +10,7 @@ namespace Tests.Elab
 
 /-- A `Serial` program (lib/Serial.wiz links lib/serial.c), on both backends. -/
 def serialRun (body : List String) (expected : String) (defs : String := "") : IO Unit := do
-  let src := "import Serial\n" ++ sysBytesShow ++ defs ++ "def main : IO Unit := EIO.toIO (do\n" ++
+  let src := "import Serial\n" ++ sysBytesShow ++ defs ++ "def main : IO Unit := Sys.EIO.toIO (do\n" ++
     ";\n".intercalate (body.map ("  " ++ ·)) ++ ")\n"
   linkRun [("main.wiz", src)] expected
   linkRun [("main.wiz", src)] expected (llvm := true)

@@ -29,14 +29,14 @@ def scryProjectSource (cc : String) : String :=
   "import Deriving\nimport Scry.NativeLink\nimport Sys\nimport Text\nimport Json\n" ++
   "import Scry.Project\nimport Scry.ProjectIO\nimport Scry.ProjectTaint\n" ++
   "import Scry.ProjectCache\nimport Scry.QuireFindings\nimport Scry.TaintCmd\n\n" ++
-  "def check (label : String) (ok : Bool) : EIO Unit :=\n" ++
-  "  EIO.lift (match ok with\n" ++
+  "def check (label : String) (ok : Bool) : Sys.EIO Unit :=\n" ++
+  "  Sys.EIO.lift (match ok with\n" ++
   "    | .true => IO.println (label ++ \": ok\")\n" ++
   "    | .false => IO.bind (IO.println (label ++ \": FAILED\"))\n" ++
-  "        (fun _ => Process.exit 1))\n\n" ++
-  "def run : EIO Unit := do\n" ++
+  "        (fun _ => Sys.Process.exit 1))\n\n" ++
+  "def run : Sys.EIO Unit := do\n" ++
   s!"  let cc := \"{cc}\";\n" ++
-  "  tmp ← FS.createTempDir;\n" ++
+  "  tmp ← Sys.FS.createTempDir;\n" ++
   "  built ← Scry.ProjectIO.buildProject \"scry/corpus/project/taint\" .none cc .true .false .false .nil Scry.CacheOpts.none;\n" ++
   "  pack ← Scry.loadTaintPack .none;\n" ++
   "  let rep := Scry.analyzeProject built.1 pack built.2;\n" ++
@@ -69,17 +69,17 @@ def scryProjectSource (cc : String) : String :=
   "  check \"index: json severity query\"\n" ++
   "    (match jc with | .ok n => Nat.beq n sev0 | .error _ => .false);\n" ++
   "  let qpath := Scry.findingsCachePath quire id;\n" ++
-  "  FS.writeFile qpath \"not a quire image\\n\";\n" ++
+  "  Sys.FS.writeFile qpath \"not a quire image\\n\";\n" ++
   "  q3 ← Scry.cacheFindings quire id rows;\n" ++
   "  check \"index: corrupt quire is a miss\" (String.eq q3.reason \"corrupt\");\n" ++
   "  q4 ← Scry.cacheFindings quire id rows;\n" ++
   "  check \"index: quire hit after repair\" (String.eq q4.reason \"hit\");\n" ++
-  "  qb ← FS.readBytes qpath;\n" ++
-  "  FS.writeBytes qpath (Bytes.slice qb 0 100);\n" ++
+  "  qb ← Sys.FS.readBytes qpath;\n" ++
+  "  Sys.FS.writeBytes qpath (Bytes.slice qb 0 100);\n" ++
   "  q5 ← Scry.cacheFindings quire id rows;\n" ++
   "  check \"index: truncated quire is a miss\" (String.eq q5.reason \"corrupt\");\n" ++
-  "  FS.removeAll tmp\n\n" ++
-  "def main : IO Unit := EIO.toIO run\n"
+  "  Sys.FS.removeAll tmp\n\n" ++
+  "def main : IO Unit := Sys.EIO.toIO run\n"
 
 def scryProjectExpected : String :=
   "index: 2 findings: ok\n" ++

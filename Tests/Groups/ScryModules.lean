@@ -55,9 +55,9 @@ module; this evaluates them on a `Wil.Stmt`, so `get`, `set` and `over` actually
 def scryOpticsCase : Case :=
   { name := "Scry.Optics: a statement's origin lens gets, sets and maps", run := fun _ =>
       okLibs ("import Deriving\nimport Scry.Optics\n" ++
-        "def s : Wil.Stmt := .nop (Wil.Span.mk 1 2 3 4 5 6)\n" ++
-        "def o : Wil.Span := Wil.Span.mk 7 8 9 10 11 12\n" ++
-        "def bump (p : Wil.Span) : Wil.Span := Wil.Span.mk p.file (Nat.add p.start 10) p.stop p.node p.line p.col\n" ++
+        "def s : Scry.Wil.Stmt := .nop (Scry.Wil.Span.mk 1 2 3 4 5 6)\n" ++
+        "def o : Scry.Wil.Span := Scry.Wil.Span.mk 7 8 9 10 11 12\n" ++
+        "def bump (p : Scry.Wil.Span) : Scry.Wil.Span := Scry.Wil.Span.mk p.file (Nat.add p.start 10) p.stop p.node p.line p.col\n" ++
         "#eval (Scry.Lens.get Scry.Wil.stmtOriginL s).start\n" ++
         "#eval (Scry.Lens.get Scry.Wil.stmtOriginL (Scry.Lens.set Scry.Wil.stmtOriginL o s)).start\n" ++
         "#eval (Scry.Lens.get Scry.Wil.stmtOriginL (Scry.Lens.over Scry.Wil.stmtOriginL bump s)).start\n" ++

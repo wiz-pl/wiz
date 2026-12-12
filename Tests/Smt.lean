@@ -221,16 +221,16 @@ def group : Group where
           "def a12 (x : BitVec 4) : BitVec.shl x 4 = BitVec.zero 4 := by bv_decide\n" ++
           "def a13 (x : BitVec 4) : BitVec.lshr x 4 = BitVec.zero 4 := by bv_decide\n" ++
           "def a14 : UIntN.add (UIntN.ofNat 4 3) (UIntN.ofNat 4 5) = UIntN.ofNat 4 8 := by bv_decide\n" ++
-          "#print axioms a3\n#print axioms Bits.wadd_bit\n#print axioms Bits.wsub_bit\n#print axioms Bits.wshr_out\n")
+          "#print axioms a3\n#print axioms BitBlast.Bits.wadd_bit\n#print axioms BitBlast.Bits.wsub_bit\n#print axioms BitBlast.Bits.wshr_out\n")
         noErrors ms
         check (!(has ms "smt✝") && !(has ms "native✝") && !(has ms "sorry")) s!"bv_decide used an axiom: {ms}"
         -- only Word's own natives (not the solver, not a new axiom):
         expect ms "info: 'a3' depends on axioms:"
         check (has ms "native UIntN.add := UIntN.addNative") s!"a3's proof does not rest on UIntN.add: {ms}"
         check (has ms "native UIntN.sub := UIntN.subNative") s!"a3's proof does not rest on UIntN.sub: {ms}"
-        expect ms "info: 'Bits.wadd_bit' depends on axioms:"
+        expect ms "info: 'BitBlast.Bits.wadd_bit' depends on axioms:"
         check (has ms "native UIntN.add := UIntN.addNative") s!"wadd_bit's proof does not rest on UIntN.add: {ms}"
-        expect ms "info: 'Bits.wshr_out' depends on axioms:"
+        expect ms "info: 'BitBlast.Bits.wshr_out' depends on axioms:"
         check (has ms "native UIntN.shiftRight := UIntN.shiftRightNative") s!"wshr_out's proof does not rest on UIntN.shiftRight: {ms}"
         let ms ← msgs ("import BvDecide\ndef bad (x y : UIntN 4) : UIntN.add x y = UIntN.sub x y := by bv_decide\n")
         expect ms "the goal is false; a counterexample" },
@@ -241,7 +241,7 @@ def group : Group where
           "def c3 (x : UIntN 4) : UIntN.lt x (UIntN.add x (UIntN.ofNat 4 1)) = Bool.not (UIntN.le (UIntN.ofNat 4 15) x) := by bv_decide\n" ++
           "def c4 (x y : UIntN 3) : UIntN.le (UIntN.land x y) x = .true := by bv_decide\n" ++
           "def c5 (x y : BitVec 4) : BitVec.ult x y = Bool.not (BitVec.ule y x) := by bv_decide\n" ++
-          "#print axioms c3\n#print axioms Bits.wlt_bits\n")
+          "#print axioms c3\n#print axioms BitBlast.Bits.wlt_bits\n")
         noErrors ms
         check (!(has ms "smt✝") && !(has ms "native✝") && !(has ms "sorry")) s!"bv_decide used an axiom: {ms}"
         let ms ← msgs ("import BvDecide\ndef bad (x y : UIntN 4) : UIntN.lt x (UIntN.add x y) = .true := by bv_decide\n")

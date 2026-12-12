@@ -188,7 +188,7 @@ def testRunnerGroup : Group where
           -- has nothing to kill and the flag's effect is invisible (the previous `check`
           -- fixture on a one-line file finished in milliseconds, so both runs passed and the
           -- case proved nothing - run 45376147953).
-          ("tests/slow.wiz", "-- test: run\nimport Sys\ndef main : IO Unit := Clock.sleep (Duration.seconds 3)\n"),
+          ("tests/slow.wiz", "-- test: run\nimport Sys\ndef main : IO Unit := Sys.Clock.sleep (Sys.Duration.seconds 3)\n"),
           ("tests/slow.expected", "")]
         let dir ← mkSlow
         -- (i) the same invocation with a limit the case cannot reach must SUCCEED: that half
@@ -283,7 +283,7 @@ def testRunnerGroup : Group where
         check (!(← (dir / "tests/slow.expected").pathExists)) "--update recorded the time-out"
         -- a program that fails when it runs
         let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
-          ("tests/exit.wiz", "-- test: run\nimport Sys\ndef main : IO Unit := Process.exit 3\n")]
+          ("tests/exit.wiz", "-- test: run\nimport Sys\ndef main : IO Unit := Sys.Process.exit 3\n")]
         let (res, _) ← runTests dir tc (update := true)
         if res.any fun t => (t.message.splitOn "gmp.h").length > 1 then
           skipMissing "no toolchain"; return

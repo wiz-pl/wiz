@@ -11,7 +11,7 @@ namespace Tests.Elab
 /-- A `Sys` program, on the C backend and on the LLVM backend: `body` is the lines of an
 `EIO` do block. -/
 def sysRun (body : List String) (expected : String) (defs : String := "") (cflags : List String := []) : IO Unit := do
-  let src := "import Sys\n" ++ defs ++ "def main : IO Unit := EIO.toIO (do\n" ++
+  let src := "import Sys\n" ++ defs ++ "def main : IO Unit := Sys.EIO.toIO (do\n" ++
     ";\n".intercalate (body.map ("  " ++ ·)) ++ ")"
   ioRun src expected (cflags := cflags)
   ioRun src expected (llvm := true) (cflags := cflags)
@@ -283,21 +283,21 @@ def sysGroup : Group where
         let files : List (String × String) :=
           [("main.wiz", "import Sys\nlink_c \"c/cap.c\"\n" ++ sysShow ++
             "extern \"rtffi_test_cap\" testCap : Nat → IO Nat\nextern \"rtffi_test_uncap\" testUncap : IO Nat\n" ++
-            "def main : IO Unit := EIO.toIO (do\n" ++
-            "  d ← FS.createTempDir;\n" ++
-            "  let p := Path.join d \"big\";\n" ++
-            "  o ← Process.output \"sh\" (.cons \"-c\" (.cons (String.append \"head -c 64000000 /dev/zero > \" p) .nil)) \"\";\n" ++
-            "  say (ExitStatus.toString o.status);\n" ++
-            "  n ← EIO.lift (testCap 2097152);\n" ++
+            "def main : IO Unit := Sys.EIO.toIO (do\n" ++
+            "  d ← Sys.FS.createTempDir;\n" ++
+            "  let p := Sys.Path.join d \"big\";\n" ++
+            "  o ← Sys.Process.output \"sh\" (.cons \"-c\" (.cons (String.append \"head -c 64000000 /dev/zero > \" p) .nil)) \"\";\n" ++
+            "  say (Sys.ExitStatus.toString o.status);\n" ++
+            "  n ← Sys.EIO.lift (testCap 2097152);\n" ++
             "  say (Nat.toString n);\n" ++
-            "  f ← File.open p \"r\";\n" ++
-            "  r ← EIO.lift (File.readAll f);\n" ++
+            "  f ← Sys.File.open p \"r\";\n" ++
+            "  r ← Sys.EIO.lift (Sys.File.readAll f);\n" ++
             "  say (match r with | .ok _ => \"read?\" | .error m => m);\n" ++
-            "  File.close f;\n" ++
-            "  u ← EIO.lift testUncap;\n" ++
+            "  Sys.File.close f;\n" ++
+            "  u ← Sys.EIO.lift testUncap;\n" ++
             "  say (Nat.toString u);\n" ++
             "  say \"survived\";\n" ++
-            "  FS.removeAll d)\n"),
+            "  Sys.FS.removeAll d)\n"),
            ("c/cap.c", capShim)]
         let want := "exit code 0\n0\nread: Cannot allocate memory\n0\nsurvived\n"
         linkRun files want
@@ -306,14 +306,14 @@ def sysGroup : Group where
     { name := "IO.writeFile: text up to a NUL, and a failure stops the program", run := fun _ => do
         let files : List (String × String) :=
           [("main.wiz", "import Sys\nimport Std\n" ++ sysShow ++
-            "def main : IO Unit := EIO.toIO (do\n" ++
-            "  d ← FS.createTempDir;\n" ++
-            "  let p := Path.join d \"w.txt\";\n" ++
-            "  EIO.lift (IO.writeFile p (String.append \"ab\" (String.append (String.mk (.cons (Char.mk 0) .nil)) \"cd\")));\n" ++
-            "  b ← FS.readBytes p;\n" ++
+            "def main : IO Unit := Sys.EIO.toIO (do\n" ++
+            "  d ← Sys.FS.createTempDir;\n" ++
+            "  let p := Sys.Path.join d \"w.txt\";\n" ++
+            "  Sys.EIO.lift (IO.writeFile p (String.append \"ab\" (String.append (String.mk (.cons (Char.mk 0) .nil)) \"cd\")));\n" ++
+            "  b ← Sys.FS.readBytes p;\n" ++
             "  say (Nat.toString (Bytes.size b));\n" ++
             "  say (yesNo (Bytes.eq b (Bytes.ofUtf8 \"ab\")));\n" ++
-            "  FS.removeAll d;\n" ++
+            "  Sys.FS.removeAll d;\n" ++
             "  say \"done\")\n")]
         linkRun files "2\nyes\ndone\n"
         linkRun files "2\nyes\ndone\n" (llvm := true)
@@ -327,20 +327,20 @@ def sysGroup : Group where
           [("main.wiz", "import Sys\nlink_c \"c/readdir.c\"\nlink_lib \"dl\"\n" ++ sysShow ++
             "extern \"rtffi_test_readdir_fail\" failAfter : Nat → IO Nat\n" ++
             "extern \"rtffi_test_readdir_ok\" readdirOk : IO Nat\n" ++
-            "def main : IO Unit := EIO.toIO (do\n" ++
-            "  d ← FS.createTempDir;\n" ++
-            "  FS.writeFile (Path.join d \"a\") \"x\";\n" ++
-            "  FS.writeFile (Path.join d \"b\") \"x\";\n" ++
-            "  FS.writeFile (Path.join d \"c\") \"x\";\n" ++
-            "  n ← EIO.lift (failAfter 2);\n" ++
+            "def main : IO Unit := Sys.EIO.toIO (do\n" ++
+            "  d ← Sys.FS.createTempDir;\n" ++
+            "  Sys.FS.writeFile (Sys.Path.join d \"a\") \"x\";\n" ++
+            "  Sys.FS.writeFile (Sys.Path.join d \"b\") \"x\";\n" ++
+            "  Sys.FS.writeFile (Sys.Path.join d \"c\") \"x\";\n" ++
+            "  n ← Sys.EIO.lift (failAfter 2);\n" ++
             "  say (Nat.toString n);\n" ++
-            "  r ← EIO.lift (FS.listDir d);\n" ++
+            "  r ← Sys.EIO.lift (Sys.FS.listDir d);\n" ++
             "  say (match r with | .ok _ => \"listed?\" | .error _ => \"error\");\n" ++
-            "  u ← EIO.lift readdirOk;\n" ++
+            "  u ← Sys.EIO.lift readdirOk;\n" ++
             "  say (Nat.toString u);\n" ++
-            "  xs ← FS.listDir d;\n" ++
+            "  xs ← Sys.FS.listDir d;\n" ++
             "  say (showList xs);\n" ++
-            "  FS.removeAll d)\n"),
+            "  Sys.FS.removeAll d)\n"),
            ("c/readdir.c", readdirShim)]
         linkRun files "0\nerror\n0\na;b;c;\n"
         linkRun files "0\nerror\n0\na;b;c;\n" (llvm := true) },
@@ -348,10 +348,10 @@ def sysGroup : Group where
     { name := "spawnOwned + waitOwned drains 200 KB of piped output (no deadlock)", run := fun _ => do
         let files : List (String × String) :=
           [("main.wiz", "import Sys\nimport Handle\n" ++ sysShow ++
-            "def main : IO Unit := EIO.toIO (do\n" ++
+            "def main : IO Unit := Sys.EIO.toIO (do\n" ++
             "  s ← Handle.Process.spawnOwned \"sh\" (.cons \"-c\" (.cons \"yes abcdefghi | head -c 200000\" .nil)) .null .piped .inherit\n" ++
             "        (fun c o => Handle.Child.releaseOwned c o (fun r => IO.pure r));\n" ++
-            "  say (ExitStatus.toString s))\n")]
+            "  say (Sys.ExitStatus.toString s))\n")]
         linkRun files "exit code 0\n"
         linkRun files "exit code 0\n" (llvm := true) },
     -- (audit F17) `FS.removeAll` opens each entry with `O_DIRECTORY | O_NOFOLLOW` and

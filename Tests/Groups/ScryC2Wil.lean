@@ -85,8 +85,8 @@ def prelude (name src cst : String) : String :=
   "import Deriving\nimport Scry.Lower\nimport Scry.CstStore\nimport Text\n" ++
   s!"def source : String := {wizStr src}\n" ++
   s!"def spill : String := {wizStr cst}\n" ++
-  "def cst : Option Scry.Cst := match Scry.CstStore.ofText spill with\n" ++
-  "  | .ok s => .some (Scry.Cst.ofStore source s)\n" ++
+  "def cst : Option Scry.Lower.Cst := match Scry.CstStore.ofText spill with\n" ++
+  "  | .ok s => .some (Scry.Lower.Cst.ofStore source s)\n" ++
   "  | .error _ => .none\n" ++
   tuCommon.replace "UNIT.c" (name ++ ".c")
 
@@ -102,8 +102,8 @@ def preprocPrelude (i main inc cst : String) : String :=
   "def pre : Scry.Preprocessed := Scry.preprocess \"corpus/c2wil/preproc/main.c\" ppText\n" ++
   "  (.cons (\"corpus/c2wil/preproc/main.c\", mainText)\n" ++
   "    (.cons (\"corpus/c2wil/preproc/inc.h\", incText) .nil))\n" ++
-  "def cst : Option Scry.Cst := match Scry.CstStore.ofText spill with\n" ++
-  "  | .ok s => .some (Scry.Cst.ofPreprocessed pre s)\n" ++
+  "def cst : Option Scry.Lower.Cst := match Scry.CstStore.ofText spill with\n" ++
+  "  | .ok s => .some (Scry.Lower.Cst.ofPreprocessed pre s)\n" ++
   "  | .error _ => .none\n" ++
   tuCommon.replace "UNIT.c" "main.c"
 
@@ -356,16 +356,16 @@ def group : Group where
     { name := "block ids and indices: assemble orders by id and fills holes; zipIdx counts from 0",
       run := fun _ => do
         let body :=
-          "def blk (n : Nat) : Wil.Block := Wil.Block.mk .nil (.goto (Wil.mkBlockId n) Wil.noSpan)\n" ++
-          "def done : List (Nat × Wil.Block) := .cons (2, blk 2) (.cons (0, blk 0) .nil)\n" ++
-          "def asm : List Wil.Block := Scry.assemble 4 done\n" ++
-          "def target : Wil.Block → Nat\n" ++
+          "def blk (n : Nat) : Scry.Wil.Block := Scry.Wil.Block.mk .nil (.goto (Scry.Wil.mkBlockId n) Scry.Wil.noSpan)\n" ++
+          "def done : List (Nat × Scry.Wil.Block) := .cons (2, blk 2) (.cons (0, blk 0) .nil)\n" ++
+          "def asm : List Scry.Wil.Block := Scry.Lower.assemble 4 done\n" ++
+          "def target : Scry.Wil.Block → Nat\n" ++
           "  | .mk _ t => match t with\n" ++
           "    | .goto b _ => b.index\n" ++
           "    | _ => 999\n" ++
           "#eval List.map target asm\n" ++
-          "#eval List.map (fun p => p.1) (Scry.zipIdx (.cons 10 (.cons 20 (.cons 30 .nil))) 0)\n" ++
-          "#eval match Scry.assemble 2 .nil with\n" ++
+          "#eval List.map (fun p => p.1) (Scry.Lower.zipIdx (.cons 10 (.cons 20 (.cons 30 .nil))) 0)\n" ++
+          "#eval match Scry.Lower.assemble 2 .nil with\n" ++
           "  | .cons a (.cons b .nil) => Nat.add (target a) (target b)\n" ++
           "  | _ => 999\n"
         let outs ← wizEvalRaw ("import Scry.Lower\nimport Text\n" ++ body)

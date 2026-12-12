@@ -180,18 +180,18 @@ first recorded, and the program prints `2`. -/
 def concWaitTwice : String := "import Sys
 import Session
 import MVar
-def verdict (r : Except String ExitStatus) : Nat :=
+def verdict (r : Except String Sys.ExitStatus) : Nat :=
   match r with
   | .ok st => match st with
     | .exited 0 => 1
     | _ => 0
   | .error _ => 0
-def both (c : Child) (m : MVar Nat) : IO Unit :=
+def both (c : Sys.Child) (m : MVar Nat) : IO Unit :=
   Session.Chan.fork Session.Proto.done
-    (fun ch => Session.Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
-    (fun ch => Session.Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
+    (fun ch => Session.Chan.close ch (IO.bind (Sys.Child.wait c) (fun r => MVar.put m (verdict r))))
+    (fun ch => Session.Chan.close ch (IO.bind (Sys.Child.wait c) (fun r => MVar.put m (verdict r))))
 def main : IO Unit := do
-  c ← Process.spawnRaw \"sleep\" (.cons \"0.3\" .nil) 0 1 1;
+  c ← Sys.Process.spawnRaw \"sleep\" (.cons \"0.3\" .nil) 0 1 1;
   m ← MVar.new (A := Nat);
   both c m;
   a ← MVar.take m;
@@ -212,27 +212,27 @@ def line : String := \"012345678901234567890123456789012345678901234567890123456
 def fill : Nat → String → String
   | .zero, acc => acc
   | .succ k, acc => fill k (String.append acc line)
-def spin (f : File) : Nat → IO Nat
+def spin (f : Sys.File) : Nat → IO Nat
   | .zero => IO.pure 0
-  | .succ k => IO.bind (File.readAll f) (fun r =>
+  | .succ k => IO.bind (Sys.File.readAll f) (fun r =>
       match r with
-      | .ok _ => IO.bind (File.seek f (.start 0)) (fun s =>
+      | .ok _ => IO.bind (Sys.File.seek f (.start 0)) (fun s =>
           match s with
           | .ok _ => spin f k
           | .error _ => IO.pure 1)
       | .error _ => IO.pure 1)
-def main : IO Unit := EIO.toIO (do
-  d ← FS.createTempDir;
-  let p := Path.join d \"race.txt\";
-  FS.writeFile p (fill 400 \"\");
-  f ← File.open p \"r\";
-  m ← EIO.lift (MVar.new (A := Nat));
-  n ← EIO.lift (Session.Chan.fork Session.Proto.done
+def main : IO Unit := Sys.EIO.toIO (do
+  d ← Sys.FS.createTempDir;
+  let p := Sys.Path.join d \"race.txt\";
+  Sys.FS.writeFile p (fill 400 \"\");
+  f ← Sys.File.open p \"r\";
+  m ← Sys.EIO.lift (MVar.new (A := Nat));
+  n ← Sys.EIO.lift (Session.Chan.fork Session.Proto.done
     (fun ch => Session.Chan.close ch (IO.bind (spin f 100000) (fun x => MVar.put m x)))
-    (fun ch => Session.Chan.close ch (IO.bind (Clock.sleep (Duration.millis 10)) (fun _ =>
-      IO.bind (File.close f) (fun _ => MVar.take m)))));
-  FS.removeAll d;
-  EIO.lift (IO.println (match Nat.beq n 1 with | .true => \"closed\" | .false => \"finished\")))
+    (fun ch => Session.Chan.close ch (IO.bind (Sys.Clock.sleep (Sys.Duration.millis 10)) (fun _ =>
+      IO.bind (Sys.File.close f) (fun _ => MVar.take m)))));
+  Sys.FS.removeAll d;
+  Sys.EIO.lift (IO.println (match Nat.beq n 1 with | .true => \"closed\" | .false => \"finished\")))
 "
 
 /-- (conc-02) Using a handle in a fork after it was closed, twice, and waited on twice:
@@ -246,29 +246,29 @@ def errTag (e : Nat) : String :=
   | .false => \"err\"
 def waitTag (n e : Nat) : String :=
   match Nat.beq e 0 with
-  | .true => ExitStatus.toString (ExitStatus.ofNat n)
+  | .true => Sys.ExitStatus.toString (Sys.ExitStatus.ofNat n)
   | .false => \"err\"
-def main : IO Unit := EIO.toIO (do
-  d ← FS.createTempDir;
-  let p := Path.join d \"x.txt\";
-  FS.writeFile p \"one\\ntwo\\n\";
-  f ← File.open p \"r\";
-  EIO.lift (File.readLineRaw f);
-  e0 ← EIO.lift Sys.errno;
-  e1 ← EIO.lift (File.closeRaw f);
-  e2 ← EIO.lift (File.closeRaw f);
-  EIO.lift (File.readLineRaw f);
-  e3 ← EIO.lift Sys.errno;
-  EIO.lift (IO.println (String.append (errTag e0) (String.append \" \" (String.append (errTag e1) (String.append \" \" (String.append (errTag e2) (String.append \" \" (errTag e3))))))));
-  c ← Process.spawn \"cat\" .nil .piped .piped .inherit;
-  w1 ← EIO.lift (Child.closeStdinRaw c);
-  w2 ← EIO.lift (Child.closeStdinRaw c);
-  s1 ← EIO.lift (Child.waitRaw c);
-  se1 ← EIO.lift Sys.errno;
-  s2 ← EIO.lift (Child.waitRaw c);
-  se2 ← EIO.lift Sys.errno;
-  FS.removeAll d;
-  EIO.lift (IO.println (String.append (errTag w1) (String.append \" \" (String.append (errTag w2) (String.append \" \" (String.append (waitTag s1 se1) (String.append \" \" (waitTag s2 se2)))))))))
+def main : IO Unit := Sys.EIO.toIO (do
+  d ← Sys.FS.createTempDir;
+  let p := Sys.Path.join d \"x.txt\";
+  Sys.FS.writeFile p \"one\\ntwo\\n\";
+  f ← Sys.File.open p \"r\";
+  Sys.EIO.lift (Sys.File.readLineRaw f);
+  e0 ← Sys.EIO.lift Sys.errno;
+  e1 ← Sys.EIO.lift (Sys.File.closeRaw f);
+  e2 ← Sys.EIO.lift (Sys.File.closeRaw f);
+  Sys.EIO.lift (Sys.File.readLineRaw f);
+  e3 ← Sys.EIO.lift Sys.errno;
+  Sys.EIO.lift (IO.println (String.append (errTag e0) (String.append \" \" (String.append (errTag e1) (String.append \" \" (String.append (errTag e2) (String.append \" \" (errTag e3))))))));
+  c ← Sys.Process.spawn \"cat\" .nil .piped .piped .inherit;
+  w1 ← Sys.EIO.lift (Sys.Child.closeStdinRaw c);
+  w2 ← Sys.EIO.lift (Sys.Child.closeStdinRaw c);
+  s1 ← Sys.EIO.lift (Sys.Child.waitRaw c);
+  se1 ← Sys.EIO.lift Sys.errno;
+  s2 ← Sys.EIO.lift (Sys.Child.waitRaw c);
+  se2 ← Sys.EIO.lift Sys.errno;
+  Sys.FS.removeAll d;
+  Sys.EIO.lift (IO.println (String.append (errTag w1) (String.append \" \" (String.append (errTag w2) (String.append \" \" (String.append (waitTag s1 se1) (String.append \" \" (waitTag s2 se2)))))))))
 "
 
 /-- (conc-02) The safe capture: a handle opened in the child and used only there still
@@ -284,22 +284,22 @@ def show (r : Except String (Option String)) : String :=
     | .none => \"eof\"
   | .error _ => \"read failed\"
 def reader (p : String) (m : MVar String) : IO Unit :=
-  IO.bind (File.open p \"r\") (fun r =>
+  IO.bind (Sys.File.open p \"r\") (fun r =>
     match r with
     | .ok f =>
-        IO.bind (File.readLine f) (fun l =>
-          IO.bind (File.close f) (fun _ =>
+        IO.bind (Sys.File.readLine f) (fun l =>
+          IO.bind (Sys.File.close f) (fun _ =>
             MVar.put m (show l)))
     | .error _ => MVar.put m \"open failed\")
-def main : IO Unit := EIO.toIO (do
-  d ← FS.createTempDir;
-  let p := Path.join d \"moved.txt\";
-  FS.writeFile p \"moved\\n\";
-  m ← EIO.lift (MVar.new (A := String));
-  EIO.lift (Session.Chan.fork Session.Proto.done
+def main : IO Unit := Sys.EIO.toIO (do
+  d ← Sys.FS.createTempDir;
+  let p := Sys.Path.join d \"moved.txt\";
+  Sys.FS.writeFile p \"moved\\n\";
+  m ← Sys.EIO.lift (MVar.new (A := String));
+  Sys.EIO.lift (Session.Chan.fork Session.Proto.done
     (fun ch => Session.Chan.close ch (reader p m))
     (fun ch => Session.Chan.close ch (IO.bind (MVar.take m) (fun s =>
-      IO.bind (FS.removeAll d) (fun _ => IO.println s))))))
+      IO.bind (Sys.FS.removeAll d) (fun _ => IO.println s))))))
 "
 
 /-- The lock tests of `Tests/tsan/` (the programs `scripts/tsan-conc.sh` also runs under
@@ -369,36 +369,36 @@ def concGroup : Group where
     { name := "owned handles (lib/Handle.wiz): released exactly once, no use after release", run := fun _ => do
         cRunLibs ("import Handle\n" ++
           "-- write a file through an owned handle, release it, read it back\n" ++
-          "def writeLog (p : String) : EIO Unit :=\n" ++
+          "def writeLog (p : String) : Sys.EIO Unit :=\n" ++
           "  Handle.File.withOwned p \"w\" (fun f o =>\n" ++
-          "    Handle.use f o (fun f => File.write f \"one\\n\") (fun r1 o =>\n" ++
-          "    Handle.use f o (fun f => File.write f \"two\\n\") (fun r2 o =>\n" ++
+          "    Handle.use f o (fun f => Sys.File.write f \"one\\n\") (fun r1 o =>\n" ++
+          "    Handle.use f o (fun f => Sys.File.write f \"two\\n\") (fun r2 o =>\n" ++
           "    Handle.File.releaseOwned f o (fun r => IO.pure r))))\n" ++
-          "def main : IO Unit := EIO.toIO (EIO.bind FS.createTempDir (fun d =>\n" ++
-          "  let p := Path.join d \"log.txt\";\n" ++
-          "  EIO.bind (writeLog p) (fun _ => EIO.bind (FS.readFile p) (fun s =>\n" ++
-          "    EIO.bind (FS.removeAll d) (fun _ => EIO.lift (IO.print s))))))\n") "one\ntwo\n"
-        failsLibs "import Handle\n-- a handle that is never released\ndef leak (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o => EIO.pure ())" "quantity 1"
-        failsLibs "import Handle\n-- released twice\ndef twice (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o =>\n  Handle.File.releaseOwned f o (fun _ => Handle.File.releaseOwned f o (fun r => IO.pure r)))" "quantity 1"
-        failsLibs "import Handle\n-- used after release\ndef after (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o =>\n  Handle.File.releaseOwned f o (fun _ => Handle.use f o (fun f => File.write f \"x\") (fun r o => Handle.File.releaseOwned f o (fun r => IO.pure r))))" "quantity 1"
-        failsLibs "import Handle\ndef forge (f : File) : IO (Handle.Owned f) := Handle.Owned.mint" "private"
-        failsLibs "import Handle\n-- a second token for an owned handle (natives-review M6-1): Handle.own is private\ndef twice (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o => Handle.own f (fun o2 =>\n  Handle.File.releaseOwned f o (fun _ => Handle.use f o2 (fun f => File.write f \"after release\\n\") (fun r o2 =>\n  Handle.File.releaseOwned f o2 (fun r => IO.pure r)))))" "private"
-        failsLibs "import Handle\n-- re-owning an existing handle through `with` (natives-review M6-1): Handle.with is private\ndef again (f : File) : EIO Unit := Handle.with (EIO.pure f) (fun g o => Handle.File.releaseOwned g o (fun r => IO.pure r))" "private" },
+          "def main : IO Unit := Sys.EIO.toIO (Sys.EIO.bind Sys.FS.createTempDir (fun d =>\n" ++
+          "  let p := Sys.Path.join d \"log.txt\";\n" ++
+          "  Sys.EIO.bind (writeLog p) (fun _ => Sys.EIO.bind (Sys.FS.readFile p) (fun s =>\n" ++
+          "    Sys.EIO.bind (Sys.FS.removeAll d) (fun _ => Sys.EIO.lift (IO.print s))))))\n") "one\ntwo\n"
+        failsLibs "import Handle\n-- a handle that is never released\ndef leak (p : String) : Sys.EIO Unit := Handle.File.withOwned p \"w\" (fun f o => Sys.EIO.pure ())" "quantity 1"
+        failsLibs "import Handle\n-- released twice\ndef twice (p : String) : Sys.EIO Unit := Handle.File.withOwned p \"w\" (fun f o =>\n  Handle.File.releaseOwned f o (fun _ => Handle.File.releaseOwned f o (fun r => IO.pure r)))" "quantity 1"
+        failsLibs "import Handle\n-- used after release\ndef after (p : String) : Sys.EIO Unit := Handle.File.withOwned p \"w\" (fun f o =>\n  Handle.File.releaseOwned f o (fun _ => Handle.use f o (fun f => Sys.File.write f \"x\") (fun r o => Handle.File.releaseOwned f o (fun r => IO.pure r))))" "quantity 1"
+        failsLibs "import Handle\ndef forge (f : Sys.File) : IO (Handle.Owned f) := Handle.Owned.mint" "private"
+        failsLibs "import Handle\n-- a second token for an owned handle (natives-review M6-1): Handle.own is private\ndef twice (p : String) : Sys.EIO Unit := Handle.File.withOwned p \"w\" (fun f o => Handle.own f (fun o2 =>\n  Handle.File.releaseOwned f o (fun _ => Handle.use f o2 (fun f => Sys.File.write f \"after release\\n\") (fun r o2 =>\n  Handle.File.releaseOwned f o2 (fun r => IO.pure r)))))" "private"
+        failsLibs "import Handle\n-- re-owning an existing handle through `with` (natives-review M6-1): Handle.with is private\ndef again (f : Sys.File) : Sys.EIO Unit := Handle.with (Sys.EIO.pure f) (fun g o => Handle.File.releaseOwned g o (fun r => IO.pure r))" "private" },
     { name := "IO1: actions with a linear result, `x ⇐ e` in do1; owned handles in direct style", run := fun _ => do
         cRunLibs ("import Handle\n" ++
           "-- direct style: the token is threaded through `do1`\n" ++
-          "def writeLog (p : String) : EIO Unit :=\n" ++
+          "def writeLog (p : String) : Sys.EIO Unit :=\n" ++
           "  Handle.File.withOwned p \"w\" (fun f o => do1\n" ++
           "    (r1, o) ⇐ Handle.File.writeOwned f o \"one\\n\";\n" ++
           "    (r2, o) ⇐ Handle.File.writeOwned f o \"two\\n\";\n" ++
           "    Handle.File.closeOwned f o)\n" ++
-          "def main : IO Unit := EIO.toIO (EIO.bind FS.createTempDir (fun d =>\n" ++
-          "  let p := Path.join d \"log.txt\";\n" ++
-          "  EIO.bind (writeLog p) (fun _ => EIO.bind (FS.readFile p) (fun s =>\n" ++
-          "    EIO.bind (FS.removeAll d) (fun _ => EIO.lift (IO.print s))))))\n") "one\ntwo\n"
+          "def main : IO Unit := Sys.EIO.toIO (Sys.EIO.bind Sys.FS.createTempDir (fun d =>\n" ++
+          "  let p := Sys.Path.join d \"log.txt\";\n" ++
+          "  Sys.EIO.bind (writeLog p) (fun _ => Sys.EIO.bind (Sys.FS.readFile p) (fun s =>\n" ++
+          "    Sys.EIO.bind (Sys.FS.removeAll d) (fun _ => Sys.EIO.lift (IO.print s))))))\n") "one\ntwo\n"
         okLibs "import IO\naxiom Tok : Type\naxiom Tok.new : IO1 Tok\naxiom Tok.use : (1 t : Tok) → (n : Nat) → IO1 ((r : Nat) × Tok)\naxiom Tok.close : (1 t : Tok) → IO Unit\ndef prog : IO Nat := do1\n  t ⇐ Tok.new;\n  (r, t) ⇐ Tok.use t 3;\n  Tok.close t;\n  IO.pure r"
         failsLibs "import IO\naxiom Tok : Type\naxiom Tok.new : IO1 Tok\naxiom Tok.close : (1 t : Tok) → IO Unit\n-- the token is dropped\ndef leak : IO Nat := do1\n  t ⇐ Tok.new;\n  IO.pure 3" "quantity 1"
-        failsLibs "import Handle\n-- the token is not given back to a release (a leak)\ndef leak (p : String) : EIO Unit :=\n  Handle.File.withOwned p \"w\" (fun f o => do1\n    (r1, o) ⇐ Handle.File.writeOwned f o \"one\\n\";\n    IO.pure r1)" "quantity 1" },
+        failsLibs "import Handle\n-- the token is not given back to a release (a leak)\ndef leak (p : String) : Sys.EIO Unit :=\n  Handle.File.withOwned p \"w\" (fun f o => do1\n    (r1, o) ⇐ Handle.File.writeOwned f o \"one\\n\";\n    IO.pure r1)" "quantity 1" },
     { name := "handles (conc-02): one Child waited on by two threads: both get the status", run := fun _ =>
         cRunLibs concWaitTwice "2\n" },
     { name := "handles (conc-02): a File read while another thread closes it ends in EBADF (stress)", run := fun _ =>
@@ -409,9 +409,9 @@ def concGroup : Group where
         cRunLibs concHandleMoved "moved\n" },
     { name := "handles (conc-02): the ω capture the types allow compiles (the runtime serialises it)", run := fun _ =>
         okLibs ("import Sys\nimport Session\n" ++
-          "def shared (f : File) : IO Unit := Session.Chan.fork Session.Proto.done\n" ++
-          "  (fun c => Session.Chan.close c (IO.bind (File.readLine f) (fun _ => IO.pure ())))\n" ++
-          "  (fun c => Session.Chan.close c (IO.bind (File.close f) (fun _ => IO.pure ())))") },
+          "def shared (f : Sys.File) : IO Unit := Session.Chan.fork Session.Proto.done\n" ++
+          "  (fun c => Session.Chan.close c (IO.bind (Sys.File.readLine f) (fun _ => IO.pure ())))\n" ++
+          "  (fun c => Session.Chan.close c (IO.bind (Sys.File.close f) (fun _ => IO.pure ())))") },
     { name := "Ref: cells owned by linear points-to tokens; a function's type is its triple", run := fun _ => do
         cRunLibs ("import Ref\n" ++
           "-- swap through two tokens: the type is the triple {p ↦ a ⋆ q ↦ b} swap {p ↦ b ⋆ q ↦ a}\n" ++
@@ -509,7 +509,7 @@ def concGroup : Group where
     -- compiler or the headers may skip; the program's stderr never can.
     { name := "a program that fails with ENOENT at run time is a failure, not a missing toolchain", run := fun _ => do
         let src := "import IO\nimport Sys\n" ++
-          "def main : IO Unit := IO.bind (IO.ePrintln \"open log.txt: No such file or directory\") (fun _ => Process.exit 3)\n"
+          "def main : IO Unit := IO.bind (Sys.IO.ePrintln \"open log.txt: No such file or directory\") (fun _ => Sys.Process.exit 3)\n"
         match ← cRunLibsOut src with
         | .ok v => throw (IO.userError s!"the program passed: {v}")
         | .error e =>
@@ -528,14 +528,14 @@ def concGroup : Group where
     -- process with its own code (the Wasm playground is the one place `wiz_stop_run`
     -- catches it, runtime/rt_con.inc).
     { name := "a program's own exit is still the process's exit status", run := fun _ => do
-        match ← cRunLibsOut "import IO\nimport Sys\ndef main : IO Unit := Process.exit 3\n" with
+        match ← cRunLibsOut "import IO\nimport Sys\ndef main : IO Unit := Sys.Process.exit 3\n" with
         | .ok v => throw (IO.userError s!"the program ran to the end: {v}")
         | .error e =>
           if e.isToolchain then skipMissing "no toolchain"
           else check ((e.message.splitOn "the program failed (3)").length > 1) e.message },
     { name := "a program that writes 'No such file' on stderr and exits 0 still passes", run := fun _ =>
         cRunLibs ("import IO\nimport Sys\n" ++
-          "def main : IO Unit := IO.bind (IO.ePrintln \"open log.txt: No such file or directory\") (fun _ => IO.println \"ok\")\n") "ok\n" },
+          "def main : IO Unit := IO.bind (Sys.IO.ePrintln \"open log.txt: No such file or directory\") (fun _ => IO.println \"ok\")\n") "ok\n" },
     -- The other half: a build that cannot start the compiler is a genuine missing
     -- dependency. By default it **fails**, naming `cc`; only the explicit
     -- `--allow-missing-deps` reports it as a skip. Run the passing case above in a child
