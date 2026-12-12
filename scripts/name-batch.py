@@ -135,6 +135,37 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False,
             j = s.find('-/', i + 2)
             j = n if j < 0 else j + 2
             out.append(s[i:j]); i = j; continue
+        # Lean raw strings (`r"…"`, `r#"…"#`): the same rewrite rule as a quoted
+        # literal, but the closing delimiter is `"#` (hashes) or `"`. A driver that
+        # embeds a program in a raw string holds the old names exactly like the
+        # quoted form (Infoview's `#term match Json.parse …` case did).
+        if s.startswith('r#"', i) or s.startswith('r##"', i):
+            hashes = s.count('#', i, s.find('"', i))
+            j = s.find('"' + '#' * hashes, i + 2 + hashes)
+            j = n - 1 if j < 0 else min(j + hashes, n - 1)
+            lit = s[i:j + 1]
+            line_start = s.rfind('\n', 0, i) + 1
+            prefix = s[line_start:i]
+            if re.search(r'name\s*:=\s*$', prefix):
+                out.append(lit)
+            elif force or visible(lit) or in_importing_scope(i):
+                out.append(pat.sub(lambda m: mapping[m.group(0)], lit))
+            else:
+                out.append(lit)
+            i = j + 1; continue
+        if s.startswith('r"', i):
+            j = s.find('"', i + 2)
+            j = n - 1 if j < 0 else j
+            lit = s[i:j + 1]
+            line_start = s.rfind('\n', 0, i) + 1
+            prefix = s[line_start:i]
+            if re.search(r'name\s*:=\s*$', prefix):
+                out.append(lit)
+            elif force or visible(lit) or in_importing_scope(i):
+                out.append(pat.sub(lambda m: mapping[m.group(0)], lit))
+            else:
+                out.append(lit)
+            i = j + 1; continue
         if s[i] == '"':
             j = i + 1
             while j < n:

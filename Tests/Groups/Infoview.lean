@@ -36,7 +36,7 @@ def parsed (s : String) : String := match Json.parse s with
 /-- Goals built by hand (`A : Type`, `f : Nat → Nat → Nat → Nat` ⊢ `Nat → A`). -/
 def goalPrelude : String := r#"import Infoview
 def nat (r : Nat) : Tagged.TT := .tag r "const" "Nat" (.text "Nat")
-def arrow (r : Nat) (a b : TT) : TT := .tag r "pi" "" (.append (.cons a (.cons (.text " → ") (.cons b .nil))))
+def arrow (r : Nat) (a b : Tagged.TT) : Tagged.TT := .tag r "pi" "" (.append (.cons a (.cons (.text " → ") (.cons b .nil))))
 def hA : Infoview.Hyp := .mk (.cons "A" .nil) (.tag 1 "sort" "" (.text "Type")) .none
 def hf : Infoview.Hyp := .mk (.cons "f" .nil) (arrow 2 (nat 3) (arrow 4 (nat 5) (arrow 6 (nat 7) (nat 8)))) .none
 def g : Infoview.Goal := .mk "" (.cons hA (.cons hf .nil)) (arrow 9 (nat 10) (.tag 11 "var" "A" (.text "A")))
@@ -74,7 +74,7 @@ def infoviewGroup : Group where
           [".some (.int .false 7)", r#""1234567890123""#] },
     { name := "tagged text from JSON (the protocol's shape)", run := fun _ =>
         okInfoview (goalPrelude ++ r#"#term match Json.parse "{\"tag\": [{\"ref\": 4, \"kind\": \"const\", \"name\": \"Nat\"}, {\"append\": [{\"text\": \"N\"}, {\"text\": \"at\"}]}]}" with
-  | .ok j => TT.toString (TT.ofJson j)
+  | .ok j => Tagged.TT.toString (Tagged.TT.ofJson j)
   | .error e => e"#) [r#""Nat""#] },
     { name := "goals laid out, and wrapped with a hanging indent", run := fun _ =>
         okInfoview (goalPrelude ++ "#term Infoview.plainLines (Infoview.View.lines v)\n" ++
