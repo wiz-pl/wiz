@@ -613,12 +613,12 @@ def trustGroup : Group where
         -- opaque. A private constructor that became reachable, or a look-alike that
         -- became convertible, would leave both rows unchanged.
         let bads := [
-          "import Data.PMap\ndef bad : PMap Nat Nat := PMap.mk Tree.leaf",
-          "import Intern\ndef bad : Intern.InternTable := Intern.InternTable.mk PMap.empty",
+          "import Data.PMap\ndef bad : PMap Nat Nat := PMap.mk Data.PMap.Tree.leaf",
+          "import Intern\ndef bad : Intern.InternTable := Intern.InternTable.mk Data.PMap.empty",
           "import WordArray\ndef bad : WordArray.U8Array := WordArray.U8Array.mk .nil",
           "import WordArray\ndef bad : WordArray.U32Array := WordArray.U32Array.mk .nil",
           "import WordArray\ndef bad : WordArray.U64Array := WordArray.U64Array.mk .nil",
-          "import WordMap\ndef bad : WordMap.U64Map Nat := WordMap.U64Map.mk PMap.empty" ]
+          "import WordMap\ndef bad : WordMap.U64Map Nat := WordMap.U64Map.mk Data.PMap.empty" ]
         for src in bads do
           let ms ← messagesLib src
           check (ms.any fun m => m.startsWith "error" && (m.splitOn "private").length > 1)
@@ -636,7 +636,7 @@ def trustGroup : Group where
         -- and each user of the type still depends on the seal (the two rows together);
         -- WordMap.U64Map.empty also names its native registration
         let ms ← messagesLib ("import Data.PMap\nimport Intern\nimport WordArray\nimport WordMap\n" ++
-          "#print axioms PMap.empty\n#print axioms Intern.InternTable.empty\n" ++
+          "#print axioms Data.PMap.empty\n#print axioms Intern.InternTable.empty\n" ++
           "#print axioms WordArray.U8Array.empty\n#print axioms WordArray.U32Array.empty\n#print axioms WordArray.U64Array.empty\n" ++
           "#print axioms WordMap.U64Map.empty\n")
         for n in ["PMap", "Intern.InternTable", "WordArray.U8Array", "WordArray.U32Array", "WordArray.U64Array", "WordMap.U64Map"] do

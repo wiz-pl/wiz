@@ -35,7 +35,7 @@ def parsed (s : String) : String := match Json.parse s with
 
 /-- Goals built by hand (`A : Type`, `f : Nat → Nat → Nat → Nat` ⊢ `Nat → A`). -/
 def goalPrelude : String := r#"import Infoview
-def nat (r : Nat) : TT := .tag r "const" "Nat" (.text "Nat")
+def nat (r : Nat) : Tagged.TT := .tag r "const" "Nat" (.text "Nat")
 def arrow (r : Nat) (a b : TT) : TT := .tag r "pi" "" (.append (.cons a (.cons (.text " → ") (.cons b .nil))))
 def hA : Infoview.Hyp := .mk (.cons "A" .nil) (.tag 1 "sort" "" (.text "Type")) .none
 def hf : Infoview.Hyp := .mk (.cons "f" .nil) (arrow 2 (nat 3) (arrow 4 (nat 5) (arrow 6 (nat 7) (nat 8)))) .none

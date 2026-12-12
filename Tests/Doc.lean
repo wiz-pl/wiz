@@ -704,12 +704,12 @@ def docGroup : Group where
         IO.FS.writeFile (dir / "decl.json") d.compress
         -- tag 0 is the whole type, 1 `(s : Shape)`'s `Shape`
         let prog := s!"import IO\nimport Tagged\n" ++
-          "def display : List DocAct → IO Unit\n  | .nil => IO.pure ()\n  | .cons a rest => do\n" ++
+          "def display : List Tagged.DocAct → IO Unit\n  | .nil => IO.pure ()\n  | .cons a rest => do\n" ++
           "    (match a with\n      | .html id h => IO.println (String.append id (String.append \": \" h))\n" ++
           "      | .info h => IO.println (String.append \"info: \" h)\n      | .go u => IO.println (String.append \"go: \" u));\n    display rest\n" ++
-          "def ev (s : DocSt) (e : String) : IO DocSt :=\n  let r := DocPage.step s e;\n  do\n    display r.2;\n    IO.pure r.1\n" ++
+          "def ev (s : Tagged.DocSt) (e : String) : IO Tagged.DocSt :=\n  let r := Tagged.DocPage.step s e;\n  do\n    display r.2;\n    IO.pure r.1\n" ++
           s!"def main : IO Unit := do\n  j ← IO.readFile {(dir / "decl.json").toString.quote};\n" ++
-          "  s1 ← ev DocSt.empty (String.append \"decl\\n\" j);\n  s2 ← ev s1 \"hover\\nsig-0 1\";\n" ++
+          "  s1 ← ev Tagged.DocSt.empty (String.append \"decl\\n\" j);\n  s2 ← ev s1 \"hover\\nsig-0 1\";\n" ++
           "  s3 ← ev s2 \"click\\nsig-0 1\";\n  s4 ← ev s3 \"click\\nsig-0 0\";\n  s5 ← ev s4 \"key\\nArrowRight\";\n  s6 ← ev s5 \"leave\\n\";\n  IO.pure ()\n"
         IO.FS.writeFile (dir / "page.wiz") prog
         let tc ← toolchain

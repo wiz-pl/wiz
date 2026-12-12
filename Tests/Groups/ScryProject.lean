@@ -58,7 +58,7 @@ def scryProjectSource (cc : String) : String :=
   "  ql ← Scry.findingsLoad quire id;\n" ++
   "  let same := match jl, ql with\n" ++
   "    | .ok a, .ok b => Bool.and (Nat.beq (List.length a) (List.length b))\n" ++
-  "        (UIntN.beq (Scry.fiPrint a) (Scry.fiPrint b))\n" ++
+  "        (UIntN.beq (Scry.QuireFindings.fiPrint a) (Scry.QuireFindings.fiPrint b))\n" ++
   "    | _, _ => Bool.false;\n" ++
   "  check \"index: json and quire hold the same findings\" same;\n" ++
   "  let sev0 := List.length (List.filter (fun r => Nat.beq r.severity 0) rows);\n" ++
