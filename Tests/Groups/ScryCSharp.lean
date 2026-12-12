@@ -175,7 +175,7 @@ def parseGolden (name : String) : IO Unit := do
 def lowerGolden (name : String) : IO Unit := do
   let (src, spill) ← fixture "lower" name
   match ← runProbe lowerImports (fixtureDefs src spill ++
-      s!"#eval Scry.Cs.lowerRender {wizStr (name ++ ".cs")} src spill\n") with
+      s!"#eval Scry.CsLower.Cs.lowerRender {wizStr (name ++ ".cs")} src spill\n") with
   | [m] => golden s!"scry/corpus/csharp/lower/{name}.wil" (unquote m)
   | ms => throw (IO.userError s!"expected one #eval message, got {ms.length}: {ms}")
 
@@ -183,7 +183,7 @@ def lowerGolden (name : String) : IO Unit := do
 def lowerLocGolden (name : String) : IO Unit := do
   let (src, spill) ← fixture "lower" name
   match ← runProbe lowerImports (fixtureDefs src spill ++
-      s!"#eval Scry.Cs.lowerLocations {wizStr (name ++ ".cs")} src spill\n") with
+      s!"#eval Scry.CsLower.Cs.lowerLocations {wizStr (name ++ ".cs")} src spill\n") with
   | [m] => golden s!"scry/corpus/csharp/lower/{name}.loc" (unquote m)
   | ms => throw (IO.userError s!"expected one #eval message, got {ms.length}: {ms}")
 
@@ -191,7 +191,7 @@ def lowerLocGolden (name : String) : IO Unit := do
 def nullGolden (name : String) : IO Unit := do
   let (src, spill) ← fixture "null" name
   match ← runProbe lowerImports (fixtureDefs src spill ++
-      s!"#eval Scry.Cs.lowerRender {wizStr (name ++ ".cs")} src spill\n") with
+      s!"#eval Scry.CsLower.Cs.lowerRender {wizStr (name ++ ".cs")} src spill\n") with
   | [m] => golden s!"scry/corpus/csharp/null/{name}.wil" (unquote m)
   | ms => throw (IO.userError s!"expected one #eval message, got {ms.length}: {ms}")
 
@@ -200,7 +200,7 @@ def nullGolden (name : String) : IO Unit := do
 def nullWarnings (name : String) : IO (List String) := do
   let (src, spill) ← fixture "null" name
   let body := fixtureDefs src spill ++
-    s!"#eval match Scry.Cs.frontend {wizStr (name ++ ".cs")} src spill with\n" ++
+    s!"#eval match Scry.CsLower.Cs.frontend {wizStr (name ++ ".cs")} src spill with\n" ++
     "  | .ok l => String.intercalate \"|\" (List.map (fun w => Scry.MemWarnKind.ruleId w.kind) (Scry.CsNull.Cs.nullWarningsOf l))\n" ++
     "  | .err m => m\n"
   match ← runProbe nullImports body with
@@ -214,7 +214,7 @@ def nullWarnings (name : String) : IO (List String) := do
 def nullEdb (name : String) : IO String := do
   let (src, spill) ← fixture "null" name
   let body := fixtureDefs src spill ++
-    s!"#eval match Scry.Cs.frontend {wizStr (name ++ ".cs")} src spill with\n" ++
+    s!"#eval match Scry.CsLower.Cs.frontend {wizStr (name ++ ".cs")} src spill with\n" ++
     "  | .ok l => Scry.CsNull.Cs.nullEdbText l\n" ++
     "  | .err m => m\n"
   match ← runProbe nullImports body with
@@ -226,7 +226,7 @@ itself rather than from its golden. -/
 def loweredText (name : String) : IO String := do
   let (src, spill) ← fixture "lower" name
   match ← runProbe lowerImports (fixtureDefs src spill ++
-      s!"#eval Scry.Cs.lowerRender {wizStr (name ++ ".cs")} src spill\n") with
+      s!"#eval Scry.CsLower.Cs.lowerRender {wizStr (name ++ ".cs")} src spill\n") with
   | [m] => pure (unquote m)
   | ms => throw (IO.userError s!"expected one #eval message, got {ms.length}: {ms}")
 
@@ -279,7 +279,7 @@ def taintFindings (name : String) : IO (List String) := do
   let body :=
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
-    s!"def prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Nat.repr f.arg\n" ++
     "#eval List.length prog.funcs\n" ++
     "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyze prog pack)))\n"
@@ -300,7 +300,7 @@ def taintFindingsEntry (name : String) : IO (List String) := do
   let body :=
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
-    s!"def prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Nat.repr f.arg\n" ++
     "#eval List.length prog.funcs\n" ++
     "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyzeC prog pack)))\n"
@@ -320,7 +320,7 @@ def taintUnmodelled (name : String) : IO (List String) := do
   let body :=
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
-    s!"def prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def names (r : Scry.FuncResult) : List String := List.map (fun nc => nc.1) (Scry.unmodelledCallsOf prog r)\n" ++
     "#eval String.intercalate \"|\" (List.concat (List.map names (Scry.analyze prog pack).results))\n"
   match ← runProbe taintImports body with
@@ -336,7 +336,7 @@ def readSites (name : String) : IO (List String) := do
   let (src, spill) ← fixture "reads" name
   let body :=
     fixtureDefs src spill ++
-    s!"def prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (s : Scry.Reads.ReadSite) : String := s.func ++ \" \" ++ Scry.Reads.readMember s.callee\n" ++
     "#eval String.intercalate \"|\" (List.map line (Scry.Reads.readSitesOf prog))\n"
   match ← runProbe readsImports body with
@@ -353,7 +353,7 @@ def readFindings (name packPath : String) : IO (List String) := do
   let body :=
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
-    s!"def prog : Scry.Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ Nat.repr (List.length f.path)\n" ++
     "#eval List.length prog.funcs\n" ++
     "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyze prog pack)))\n"
@@ -405,7 +405,7 @@ def repoDefs (files : List (String × String)) : IO String := do
     match spill? with
     | some spill =>
       defs := defs ++ s!"def repoSpill{i} : String := {wizStr spill}\n"   -- complexity: ok (test helper: one chunk per fixture file)
-      entries := entries ++ [s!"  Scry.Cs.resultOfFront {wizStr rel} (Scry.Cs.frontend {wizStr rel} repoText{i} repoSpill{i})"]   -- complexity: ok (test helper: one row per fixture file)
+      entries := entries ++ [s!"  Scry.Cs.resultOfFront {wizStr rel} (Scry.CsLower.Cs.frontend {wizStr rel} repoText{i} repoSpill{i})"]   -- complexity: ok (test helper: one row per fixture file)
     | none =>
       entries := entries ++ [s!"  Scry.Cs.resultOfFront {wizStr rel} (.err \"no spill: the native parse rejects this file (invalid C#, or a known grammar gap; CSHARP.md §8.2)\")"]   -- complexity: ok (test helper: one row per fixture file)
     i := i + 1
@@ -423,7 +423,7 @@ def repoBody (files : List (String × String)) : IO String := do
     "def repoKept : List Scry.Cs.FileResult := List.filter (fun r => List.any (fun p => String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
     "def repoFuncs : List Scry.Wil.Func := List.concat (List.map (fun r => r.funcs) repoKept)\n" ++
     "def repoOrigins : Scry.OriginMap := Scry.Cs.originMapOf repoKept\n" ++
-    "def repoProgram : Scry.ProgramResult := Scry.analyzeC (Scry.Cs.resolveCalls (Scry.Wil.program repoFuncs)) repoPack\n" ++
+    "def repoProgram : Scry.ProgramResult := Scry.analyzeC (Scry.CsLower.Cs.resolveCalls (Scry.Wil.program repoFuncs)) repoPack\n" ++
     "def repoFindings : List Scry.Cs.FindingRow := Scry.Cs.findingRows repoOrigins (Scry.programFindings repoProgram)\n" ++
     "def repoDiags : List Scry.Cs.CoverRow := Scry.Cs.coverageOfDiags (List.map (Scry.Cs.diagOfMem repoOrigins) repoProgram.warnings)\n" ++
     "def repoReport : Scry.Cs.Report := Scry.Cs.reportOf \"scry/corpus/csharp/repo\" \"directory\" repoWalk repoKept (.some \"scry/corpus/csharp/csharp.scry\") (List.length repoPack.rules) repoFindings repoDiags\n")
@@ -591,7 +591,7 @@ def group : Group where
         let (src, spill) ← fixture "lower" "basic"
         let body :=
           fixtureDefs src spill ++
-          "def prog : Scry.Wil.Program := Scry.Cs.programOf \"basic.cs\" src spill\n" ++
+          "def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf \"basic.cs\" src spill\n" ++
           "#eval Scry.Wil.Result.show (Scry.Wil.runFunction prog 10000 \"Demo.Calc.Sum\" [Scry.Wil.Val.ofNat 32 .true 10])\n" ++
           "#eval Scry.Wil.Result.show (Scry.Wil.runFunction prog 10000 \"Demo.Calc.Fact\" [Scry.Wil.Val.ofNat 32 .true 5])\n"
         let ms ← runProbe lowerImports body
@@ -605,7 +605,7 @@ def group : Group where
         let (src, spill) ← fixture "lower" "init-order"
         let body :=
           fixtureDefs src spill ++
-          "def prog : Scry.Wil.Program := Scry.Cs.programOf \"init-order.cs\" src spill\n" ++
+          "def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf \"init-order.cs\" src spill\n" ++
           "#eval Scry.Wil.Result.show (Scry.Wil.runFunction prog 10000 \"Demo.InitOrder.Seeded.Check\" ([] : List Scry.Wil.Val))\n"
         let ms ← runProbe lowerImports body
         checkEq ["\"ok 42\""] ms },
