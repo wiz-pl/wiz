@@ -1047,7 +1047,7 @@ def cacheInvariantsGroup : Group where
           | throw (IO.userError "A.iwiz does not read back")
         checkEq "A" iw.module
         checkEq kA.fast iw.key
-        check (iw.decls.any fun (n, _, _) => n == "one") "A.iwiz has no site for `one`"
+        check (iw.decls.any fun (n, _, _) => n == "A.one") "A.iwiz has no site for `A.one`"
         check (iw.docs.any fun (n, _) => n == "one") "A.iwiz has no doc entry for `one`"
         check (iw.importsFit #[("Prelude", kP.fast, kP.strong)]) "A.iwiz lost its import key"
         check (!iw.importsFit #[("Prelude", kP.fast + 1, kP.strong)])
