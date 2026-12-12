@@ -36,7 +36,7 @@ def streamPrelude : String := prelude ++
 
 /-- A module with every kind of private name: a definition, a constructor and a type,
 a structure's constructor and a field, and a structure. -/
-def privMod : String := "import Prelude\nprivate def secret : Nat := 42\ndef reveal : Nat := secret\n" ++
+def privMod : String := "import Prelude\nnamespace __root__\nprivate def secret : Nat := 42\ndef reveal : Nat := secret\n" ++
   "structure Pos (A : Type) where\n  private mk ::\n  val : A\n" ++
   "def Pos.one : Pos Nat := Pos.mk 1\n" ++
   "private structure Hidden where\n  x : Nat\n" ++
@@ -45,7 +45,7 @@ def privMod : String := "import Prelude\nprivate def secret : Nat := 42\ndef rev
   "def Tok.value (t : Tok) : Nat := match t with\n" ++
   "  | .num n => n\n  | .secret n => Nat.add n 100\n" ++
   "private inductive Color where\n  | red\n  | blue\n" ++
-  "def fav : Color := .red\n"
+  "def fav : Color := .red\nend\n"
 
 def group : Group where
   name := "reject"
@@ -441,7 +441,7 @@ def group : Group where
       (some "private") "G.mk x" " x (implicit argument F)\n  expected: Pos Nat → Type\n"
       [("Priv", privMod)],
     accepted "accept: a module's own private names, through its public API"
-      ("import Priv\ndef x : Nat := Priv.Tok.value (Priv.Tok.hide 1)\n#term x\n") [("Priv", privMod)]
+      ("import Priv\ndef x : Nat := Tok.value (Tok.hide 1)\n#term x\n") [("Priv", privMod)]
       (cli := true),
     rejected "opaque: a first-order solution in equations cannot forge either"
       ("import Priv\nstructure Look (A : Type) where\n  val : A\n" ++
