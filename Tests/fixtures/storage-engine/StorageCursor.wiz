@@ -1,5 +1,10 @@
 import Scry.QuireStorage
 import Cursor
+
+-- (13v) the package's other modules name these extensions at the root
+-- (`Cursor.follow`, `Cursor.filterOnNode`); the fixture is scaffolding, so its
+-- declarations keep the written root names instead of the module path's.
+namespace __root__
 /-!
 # Storage cursors: table scans, index scans, index-only scans, pushdown
 
@@ -131,3 +136,5 @@ def Scry.QuireStorage.Snapshot.indexOnlyWhere (d : Scry.QuireStorage.IndexDef) (
 /-- An index→primary query with a pushed predicate. -/
 def Scry.QuireStorage.Snapshot.indexNodesWhere (d : Scry.QuireStorage.IndexDef) (pred : Scry.QuireCore.KeyPred) (s : Scry.QuireStorage.Snapshot) : Cursor Scry.QuireStorage.Node :=
   Cursor.filterOnNode d pred (Scry.QuireStorage.Snapshot.indexNodesAll d s)
+
+end
