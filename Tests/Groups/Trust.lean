@@ -639,9 +639,16 @@ def trustGroup : Group where
           "#print axioms Data.PMap.empty\n#print axioms Intern.InternTable.empty\n" ++
           "#print axioms WordArray.U8Array.empty\n#print axioms WordArray.U32Array.empty\n#print axioms WordArray.U64Array.empty\n" ++
           "#print axioms WordMap.U64Map.empty\n")
-        for n in ["PMap", "Intern.InternTable", "WordArray.U8Array", "WordArray.U32Array", "WordArray.U64Array", "WordMap.U64Map"] do
-          let ax := printAxiomsOf ms s!"{n}.empty"
-          check (ax.any (fun a => a == s!"{n}.seal✝")) s!"{n}.empty does not depend on {n}.seal✝: {ax}"
+        -- (Data.PMap is the migrated spelling of PMap's members; the type itself is
+        -- the principal `PMap`, so its seal keeps the bare name)
+        for (declName, sealName) in [("Data.PMap.empty", "PMap.seal✝"),
+                             ("Intern.InternTable.empty", "Intern.InternTable.seal✝"),
+                             ("WordArray.U8Array.empty", "WordArray.U8Array.seal✝"),
+                             ("WordArray.U32Array.empty", "WordArray.U32Array.seal✝"),
+                             ("WordArray.U64Array.empty", "WordArray.U64Array.seal✝"),
+                             ("WordMap.U64Map.empty", "WordMap.U64Map.seal✝")] do
+          let ax := printAxiomsOf ms declName
+          check (ax.any (fun a => a == sealName)) s!"{declName} does not depend on {sealName}: {ax}"
         let axMap := printAxiomsOf ms "WordMap.U64Map.empty"
         check (axMap.any (fun a => a == "native WordMap.U64Map.empty := WordMap.U64Map.emptyNative"))
           s!"WordMap.U64Map.empty no longer names its native: {axMap}" },
