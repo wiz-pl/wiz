@@ -440,9 +440,9 @@ def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) 
           Sys.EIO.pure 3
         | .some l => do
           let pr := match o.entry with
-            | .true => Scry.analyzeC (Scry.Wil.program l.funcs) pack
-            | .false => Scry.analyze (Scry.Wil.program l.funcs) pack;
-          match Scry.findResult pr fn with
+            | .true => Scry.Interproc.analyzeC (Scry.Wil.program l.funcs) pack
+            | .false => Scry.Interproc.analyze (Scry.Wil.program l.funcs) pack;
+          match Scry.Interproc.findResult pr fn with
           | .none => do
             Sys.EIO.lift (Sys.IO.ePrintln ("scry: no function " ++ fn ++ " in " ++ file));
             Sys.EIO.pure 3
@@ -465,7 +465,7 @@ def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) 
               | _ => Scry.ProverCmd.verdictStatus v;
             match o.json with
             | .true => Sys.EIO.lift (IO.println (Json.render (Scry.ProverCmd.proverJson o file fn packPath
-                (List.length l.funcs) l.warnings (List.length (Scry.programFindings pr))
+                (List.length l.funcs) l.warnings (List.length (Scry.Interproc.programFindings pr))
                 st0 claim v status)))
             | .false => Scry.ProverCmd.proverHuman o fn claim st0 v;
             match o.sarif with

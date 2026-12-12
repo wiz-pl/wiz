@@ -284,56 +284,56 @@ def group : Group where
     { name := "interprocedural: argument taint crosses a direct call to the callee's sink",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.interprocProgram Scry.demoRules) with | .cons f .nil => pathCode3 f.path | _ => 0\n" ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.interprocProgram Scry.demoRules) with | .cons f _ => Nat.add (Nat.mul (kindsCode f.path) 100) f.arg | .nil => 0") [4000000, 723100]
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.interprocProgram Scry.demoRules) with | .cons f .nil => pathCode3 f.path | _ => 0\n" ++
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.interprocProgram Scry.demoRules) with | .cons f _ => Nat.add (Nat.mul (kindsCode f.path) 100) f.arg | .nil => 0") [4000000, 723100]
         evalRuleTexts (rulePrelude ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.interprocProgram Scry.demoRules) with | .cons f _ => f.rule | .nil => \"\"\n" ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.interprocProgram Scry.demoRules) with | .cons f _ => firstFn f.path | .nil => \"\"\n" ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.interprocProgram Scry.demoRules) with | .cons f _ => lastFn f.path | .nil => \"\"")
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.interprocProgram Scry.demoRules) with | .cons f _ => f.rule | .nil => \"\"\n" ++
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.interprocProgram Scry.demoRules) with | .cons f _ => firstFn f.path | .nil => \"\"\n" ++
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.interprocProgram Scry.demoRules) with | .cons f _ => lastFn f.path | .nil => \"\"")
           ["\"command-injection\"", "\"main\"", "\"callee\""] },
     { name := "return-value summary: the callee's return reaches the caller's sink",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.returnProgram Scry.demoRules) with | .cons f .nil => pathCode3 f.path | _ => 0\n" ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.returnProgram Scry.demoRules) with | .cons f _ => kindsCode f.path | .nil => 0") [4000001, 7451]
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.returnProgram Scry.demoRules) with | .cons f .nil => pathCode3 f.path | _ => 0\n" ++
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.returnProgram Scry.demoRules) with | .cons f _ => kindsCode f.path | .nil => 0") [4000001, 7451]
         evalRuleTexts (rulePrelude ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.returnProgram Scry.demoRules) with | .cons f _ => firstFn f.path | .nil => \"\"\n" ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.returnProgram Scry.demoRules) with | .cons f _ => lastFn f.path | .nil => \"\"")
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.returnProgram Scry.demoRules) with | .cons f _ => firstFn f.path | .nil => \"\"\n" ++
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.returnProgram Scry.demoRules) with | .cons f _ => lastFn f.path | .nil => \"\"")
           ["\"retCallee\"", "\"retMain\""] },
     { name := "recursion: the parameter fixpoint marks x (position 1) tainted",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "def prR : Scry.ProgramResult := Scry.analyze Scry.recursionProgram Scry.demoRules\n" ++
-          "#eval Nat.add (Nat.mul (List.length (Scry.summaryOf prR.summaries \"rec\").params) 10) (if Scry.memNat 1 (Scry.summaryOf prR.summaries \"rec\").params then 1 else 0)\n" ++
-          "#eval match Scry.programFindings prR with | .cons f .nil => pathCode3 f.path | _ => 0\n" ++
-          "#eval match Scry.programFindings prR with | .cons f _ => kindsCode f.path | .nil => 0") [11, 4000001, 7231]
+          "def prR : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.recursionProgram Scry.demoRules\n" ++
+          "#eval Nat.add (Nat.mul (List.length (Scry.Interproc.summaryOf prR.summaries \"rec\").params) 10) (if Scry.memNat 1 (Scry.Interproc.summaryOf prR.summaries \"rec\").params then 1 else 0)\n" ++
+          "#eval match Scry.Interproc.programFindings prR with | .cons f .nil => pathCode3 f.path | _ => 0\n" ++
+          "#eval match Scry.Interproc.programFindings prR with | .cons f _ => kindsCode f.path | .nil => 0") [11, 4000001, 7231]
         evalRuleTexts (rulePrelude ++
-          "def prR : Scry.ProgramResult := Scry.analyze Scry.recursionProgram Scry.demoRules\n" ++
-          "#eval match Scry.programFindings prR with | .cons f _ => firstFn f.path | .nil => \"\"\n" ++
-          "#eval match Scry.programFindings prR with | .cons f _ => lastFn f.path | .nil => \"\"")
+          "def prR : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.recursionProgram Scry.demoRules\n" ++
+          "#eval match Scry.Interproc.programFindings prR with | .cons f _ => firstFn f.path | .nil => \"\"\n" ++
+          "#eval match Scry.Interproc.programFindings prR with | .cons f _ => lastFn f.path | .nil => \"\"")
           ["\"main\"", "\"rec\""] },
     { name := "per-argument sources, in-place sanitisers, and per-argument sinks",
       run := fun _ => evalRuleNats
-        ("#eval List.length (Scry.programFindings (Scry.analyze Scry.argSourceProgram Scry.demoRules))\n" ++
-         "#eval Nat.add (Nat.mul (List.length (Scry.programFindings (Scry.analyze Scry.argSanProgram Scry.demoRules))) 10) (List.length (Scry.programFindings (Scry.analyze Scry.argSanProgram Scry.demoRulesNoSan)))\n" ++
-         "#eval Nat.add (Nat.mul (List.length (Scry.programFindings (Scry.analyze Scry.fprintfProgram Scry.demoRules))) 10) (List.length (Scry.programFindings (Scry.analyze (Scry.Wil.program [Scry.safeFormatFn]) Scry.demoRules)))") [1, 1, 10] },
+        ("#eval List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.argSourceProgram Scry.demoRules))\n" ++
+         "#eval Nat.add (Nat.mul (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.argSanProgram Scry.demoRules))) 10) (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.argSanProgram Scry.demoRulesNoSan)))\n" ++
+         "#eval Nat.add (Nat.mul (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.fprintfProgram Scry.demoRules))) 10) (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze (Scry.Wil.program [Scry.safeFormatFn]) Scry.demoRules)))") [1, 1, 10] },
     { name := "safe fixtures: no false positives across the sanitiser and format cases",
       run := fun _ => evalRuleNats
-        "#eval List.foldr (fun p acc => Nat.add (List.length (Scry.programFindings (Scry.analyze p Scry.demoRules))) acc) 0 Scry.safePrograms" [0] },
+        "#eval List.foldr (fun p acc => Nat.add (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze p Scry.demoRules))) acc) 0 Scry.safePrograms" [0] },
     { name := "forbidden rules: gets and strcpy are one-node findings with their rules",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.getsProgram Scry.demoRules) with | .cons f .nil => Nat.add (Nat.mul (List.length f.path) 100) (if String.eq f.rule \"gets-overflow\" then 1 else 0) | _ => 0") [101]
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.getsProgram Scry.demoRules) with | .cons f .nil => Nat.add (Nat.mul (List.length f.path) 100) (if String.eq f.rule \"gets-overflow\" then 1 else 0) | _ => 0") [101]
         evalRuleTexts (rulePrelude ++
-          "#eval match Scry.programFindings (Scry.analyze Scry.strcpyProgram Scry.demoRules) with | .cons f _ => f.rule | .nil => \"\"") ["\"strcpy-overflow\""] },
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.strcpyProgram Scry.demoRules) with | .cons f _ => f.rule | .nil => \"\"") ["\"strcpy-overflow\""] },
     { name := "indirect calls stay unknown: no flow and the graph records them",
       run := fun _ => evalRuleNats
-        ("#eval Nat.add (Nat.mul (List.length (Scry.programFindings (Scry.analyze Scry.indirectProgram Scry.demoRules))) 10)\n" ++
-         "  (List.length (Scry.analyze Scry.indirectProgram Scry.demoRules).graph.indirect)") [2] },
+        ("#eval Nat.add (Nat.mul (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.indirectProgram Scry.demoRules))) 10)\n" ++
+         "  (List.length (Scry.Interproc.analyze Scry.indirectProgram Scry.demoRules).graph.indirect)") [2] },
     { name := "memory: store then load is a flow (the prototype's documented false negative)",
       run := fun _ => evalRuleNats (rulePrelude ++
         "def memFindings : List Scry.RuleFinding :=\n" ++
-        "  Scry.programFindings (Scry.analyze Scry.taintFn Scry.demoRules)\n" ++
+        "  Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.taintFn Scry.demoRules)\n" ++
         "def memPath : List Scry.PathNode :=\n" ++
         "  match memFindings with\n" ++
         "  | .cons f _ => f.path\n" ++
@@ -344,12 +344,12 @@ def group : Group where
         "#eval lastPt memPath") [1, 4, 8201, 4] },
     { name := "memory: a store into one object is not a flow from another (known no-alias)",
       run := fun _ => evalRuleNats
-        ("#eval Nat.add (Nat.mul (List.length (Scry.programFindings (Scry.analyze Scry.taintDistinct Scry.demoRules))) 10)\n" ++
-         "  (List.length (Scry.analyze Scry.taintDistinct Scry.demoRules).warnings)") [0] },
+        ("#eval Nat.add (Nat.mul (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.taintDistinct Scry.demoRules))) 10)\n" ++
+         "  (List.length (Scry.Interproc.analyze Scry.taintDistinct Scry.demoRules).warnings)") [0] },
     { name := "memory: field sensitivity reaches cell 0 but not cell 1",
       run := fun _ => evalRuleNats (rulePrelude ++
         "def fieldFindings : List Scry.RuleFinding :=\n" ++
-        "  Scry.programFindings (Scry.analyze Scry.taintFields Scry.demoRules)\n" ++
+        "  Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.taintFields Scry.demoRules)\n" ++
         "def fieldPath : List Scry.PathNode :=\n" ++
         "  match fieldFindings with\n" ++
         "  | .cons f _ => f.path\n" ++
@@ -359,8 +359,8 @@ def group : Group where
         "#eval firstPt fieldPath") [1, 8, 0] },
     { name := "memory: an indirect call through a known function pointer propagates",
       run := fun _ => evalRuleNats (rulePrelude ++
-        "def prK : Scry.ProgramResult := Scry.analyze Scry.indirectKnownProgram Scry.demoRules\n" ++
-        "def kf : List Scry.RuleFinding := Scry.programFindings prK\n" ++
+        "def prK : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.indirectKnownProgram Scry.demoRules\n" ++
+        "def kf : List Scry.RuleFinding := Scry.Interproc.programFindings prK\n" ++
         "#eval List.length kf\n" ++
         "#eval List.length prK.warnings\n" ++
         "#eval List.length prK.graph.indirect\n" ++
@@ -370,12 +370,12 @@ def group : Group where
         "  | .nil => 0") [1, 0, 1, 11] },
     { name := "memory: unresolved indirect calls are unknown and warned",
       run := fun _ => evalRuleNats
-        ("#eval Nat.add (Nat.mul (List.length (Scry.programFindings (Scry.analyze Scry.indirectProgram Scry.demoRules))) 10)\n" ++
-         "  (List.length (Scry.analyze Scry.indirectProgram Scry.demoRules).warnings)") [2] },
+        ("#eval Nat.add (Nat.mul (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.indirectProgram Scry.demoRules))) 10)\n" ++
+         "  (List.length (Scry.Interproc.analyze Scry.indirectProgram Scry.demoRules).warnings)") [2] },
     { name := "memory: a location tainted in one function is read in another",
       run := fun _ => evalRuleNats (rulePrelude ++
-        "def prM : Scry.ProgramResult := Scry.analyze Scry.memAcrossProgram Scry.demoRules\n" ++
-        "def mf : List Scry.RuleFinding := Scry.programFindings prM\n" ++
+        "def prM : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.memAcrossProgram Scry.demoRules\n" ++
+        "def mf : List Scry.RuleFinding := Scry.Interproc.programFindings prM\n" ++
         "def mp : List Scry.PathNode := match mf with\n" ++
         "  | .cons f _ => f.path\n" ++
         "  | .nil => []\n" ++
@@ -423,15 +423,15 @@ def group : Group where
     { name := "external models: a model sink on execl argument 3 is a command-injection finding",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "def prE : Scry.ProgramResult := Scry.analyze Scry.execModelProgram Scry.demoRules\n" ++
-          "def ef : List Scry.RuleFinding := Scry.programFindings prE\n" ++
+          "def prE : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.execModelProgram Scry.demoRules\n" ++
+          "def ef : List Scry.RuleFinding := Scry.Interproc.programFindings prE\n" ++
           "#eval List.length ef\n" ++
           "#eval match ef with | .cons f _ => f.arg | .nil => 9\n" ++
           "#eval match ef with | .cons f _ => kindsCode f.path | .nil => 0\n") [1, 3, 71]
         evalRuleTexts (rulePrelude ++
-          "def prE : Scry.ProgramResult := Scry.analyze Scry.execModelProgram Scry.demoRules\n" ++
-          "#eval match Scry.programFindings prE with | .cons f _ => f.rule | .nil => \"\"\n" ++
-          "#eval match Scry.programFindings prE with | .cons f _ => f.name | .nil => \"\"") ["\"command-injection\"", "\"execl\""] },
+          "def prE : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.execModelProgram Scry.demoRules\n" ++
+          "#eval match Scry.Interproc.programFindings prE with | .cons f _ => f.rule | .nil => \"\"\n" ++
+          "#eval match Scry.Interproc.programFindings prE with | .cons f _ => f.name | .nil => \"\"") ["\"command-injection\"", "\"execl\""] },
     { name := "external models: the pack gains model rule descriptors exactly once",
       run := fun _ => evalRuleNats
         ("#eval List.length (Scry.Models.RulePack.withModels Scry.demoRules).rules\n" ++
@@ -440,21 +440,21 @@ def group : Group where
     { name := "certificates: the derivation checks, reports axioms, and a tampered one is rejected",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "def prI : Scry.ProgramResult := Scry.analyze Scry.interprocProgram Scry.demoRules\n" ++
-          "def prR : Scry.ProgramResult := Scry.analyze Scry.recursionProgram Scry.demoRules\n" ++
-          "def prG : Scry.ProgramResult := Scry.analyze Scry.getsProgram Scry.demoRules\n" ++
+          "def prI : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.interprocProgram Scry.demoRules\n" ++
+          "def prR : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.recursionProgram Scry.demoRules\n" ++
+          "def prG : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.getsProgram Scry.demoRules\n" ++
           "#eval match Scry.Certify.certifyAll prI with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0\n" ++
           "#eval match Scry.Certify.certifyAll prR with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0\n" ++
           "#eval match Scry.Certify.certifyAll prG with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0") [131, 131, 110]
         evalRuleTexts (rulePrelude ++
-          "def prI : Scry.ProgramResult := Scry.analyze Scry.interprocProgram Scry.demoRules\n" ++
-          "#eval match Scry.Certify.certifyAll prI with | .cons c _ => (match Scry.findResult prI c.finding.func with | .some r => Scry.Derivation.check Scry.RuleTaint.ruleTaintProgram r.edb.db { c.derivation with root := 999 } | .none => (.false : Bool)) | .nil => (.false : Bool)") [".false"] },
+          "def prI : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.interprocProgram Scry.demoRules\n" ++
+          "#eval match Scry.Certify.certifyAll prI with | .cons c _ => (match Scry.Interproc.findResult prI c.finding.func with | .some r => Scry.Cert.Derivation.check Scry.RuleTaint.ruleTaintProgram r.edb.db { c.derivation with root := 999 } | .none => (.false : Bool)) | .nil => (.false : Bool)") [".false"] },
     { name := "SARIF: version, driver, rules, result, locations, related locations and round-trip",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "def prI : Scry.ProgramResult := Scry.analyze Scry.interprocProgram Scry.demoRules\n" ++
-          "def sar : Json := Scry.sarif \"c\" \"scry\" originMap Scry.demoRules (Scry.programFindings prI)\n" ++
-          "def sarNo : Json := Scry.sarif \"c\" \"scry\" emptyOrigins Scry.demoRules (Scry.programFindings prI)\n" ++
+          "def prI : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.interprocProgram Scry.demoRules\n" ++
+          "def sar : Json := Scry.sarif \"c\" \"scry\" originMap Scry.demoRules (Scry.Interproc.programFindings prI)\n" ++
+          "def sarNo : Json := Scry.sarif \"c\" \"scry\" emptyOrigins Scry.demoRules (Scry.Interproc.programFindings prI)\n" ++
           "#eval List.length (Json.getList sar \"runs\")\n" ++
           "#eval jLen (sarifDriver sar) \"rules\"\n" ++
           "#eval List.length (sarifResults sar)\n" ++
@@ -469,7 +469,7 @@ def group : Group where
           -- Wiz frontends treat `#eval` as the end of a declaration block.
           "def inv := headJ Json.mkNull (Json.getList (sarifRun sar) \"invocations\")\n" ++
           "def note := Scry.Budget.terminationNotes (Scry.Termination.rounds 2 2)\n" ++
-          "def sarT : Json := match Json.parse (Scry.renderSarifPartialWith \"c\" \"scry\" originMap Scry.demoRules (List.map (fun f => (f, .true)) (Scry.programFindings prI)) .nil note) with | .ok j => j | .error _ => Json.mkNull\n" ++
+          "def sarT : Json := match Json.parse (Scry.renderSarifPartialWith \"c\" \"scry\" originMap Scry.demoRules (List.map (fun f => (f, .true)) (Scry.Interproc.programFindings prI)) .nil note) with | .ok j => j | .error _ => Json.mkNull\n" ++
           "def invT := headJ Json.mkNull (Json.getList (sarifRun sarT) \"invocations\")\n" ++
           "#eval jLen (firstResult sar) \"codeFlows\"\n" ++
           "#eval match Json.getList (firstResult sar) \"codeFlows\" with | .cons cf _ => (match Json.getList cf \"threadFlows\" with | .cons tf _ => (if Nat.lt 0 (List.length (Json.getList tf \"locations\")) then 1 else 0) | .nil => 0) | .nil => 0\n" ++
@@ -478,13 +478,13 @@ def group : Group where
           "#eval match Json.get invT \"executionSuccessful\" with | .some (.bool b) => (if b then 0 else 1) | _ => 0\n" ++
           "#eval List.length (Json.getList invT \"toolExecutionNotifications\")") [1, 4, 1, 1, 3, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1]
         evalRuleTexts (rulePrelude ++
-          "def prI : Scry.ProgramResult := Scry.analyze Scry.interprocProgram Scry.demoRules\n" ++
-          "def sar : Json := Scry.sarif \"c\" \"scry\" originMap Scry.demoRules (Scry.programFindings prI)\n" ++
+          "def prI : Scry.Interproc.ProgramResult := Scry.Interproc.analyze Scry.interprocProgram Scry.demoRules\n" ++
+          "def sar : Json := Scry.sarif \"c\" \"scry\" originMap Scry.demoRules (Scry.Interproc.programFindings prI)\n" ++
           "#eval Json.getStr sar \"version\"\n" ++
           "#eval jStr (sarifDriver sar) \"name\"\n" ++
           "#eval jStr (firstResult sar) \"ruleId\"\n" ++
           "#eval jStr (firstResult sar) \"level\"\n" ++
-          "#eval match Json.parse (Scry.renderSarif \"c\" \"scry\" originMap Scry.demoRules (Scry.programFindings prI)) with | .ok j => Json.getStr j \"version\" | .error e => e")
+          "#eval match Json.parse (Scry.renderSarif \"c\" \"scry\" originMap Scry.demoRules (Scry.Interproc.programFindings prI)) with | .ok j => Json.getStr j \"version\" | .error e => e")
           ["\"2.1.0\"", "\"scry\"", "\"scry/c/command-injection\"", "\"error\"", "\"2.1.0\""] },
     { name := "SARIF contract fixture: codeFlows, primaryLocationLineHash, partial-run notification (scry/tests/sarif-contract.wiz)",
       run := fun _ => do
@@ -506,8 +506,8 @@ def group : Group where
     { name := "nullness: opt-in via Scry.analyzeWithNull and reported as a memory diagnostic",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "def prN : Scry.ProgramResult := Scry.analyzeWithNull Scry.NullExamples.nullAlloc Scry.demoRules\n" ++
-          "#eval List.length (Scry.programFindings prN)\n" ++
+          "def prN : Scry.Interproc.ProgramResult := Scry.Interproc.analyzeWithNull Scry.NullExamples.nullAlloc Scry.demoRules\n" ++
+          "#eval List.length (Scry.Interproc.programFindings prN)\n" ++
           "#eval List.length (List.filter (fun w => String.eq (Scry.RuleTaint.MemWarnKind.show w.kind) \"null-dereference\") prN.warnings)\n") [0, 1] },
     { name := "path rule: opt-in pack, path sinks, the argv directive and the realpath sanitiser",
       run := fun _ => do
@@ -537,10 +537,10 @@ def group : Group where
           "  | .some c => .some (Scry.Lower.lowerTU \"taint-unsafe.c\" c)\n" ++
           "  | .none => .none\n" ++
           "#eval match tu with | .some t => List.length t.warnings | .none => 999\n" ++
-          "#eval match tu with | .some t => List.length (Scry.programFindings (Scry.analyze (Scry.Wil.program t.funcs) Scry.demoRules)) | .none => 999\n" ++
+          "#eval match tu with | .some t => List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze (Scry.Wil.program t.funcs) Scry.demoRules)) | .none => 999\n" ++
           "#eval match tu with\n" ++
           "  | .none => 999\n" ++
-          "  | .some t => match Scry.programFindings (Scry.analyze (Scry.Wil.program t.funcs) Scry.demoRules) with\n" ++
+          "  | .some t => match Scry.Interproc.programFindings (Scry.Interproc.analyze (Scry.Wil.program t.funcs) Scry.demoRules) with\n" ++
           "    | .cons f _ => if String.eq f.rule \"command-injection\" then 1 else 0\n" ++
           "    | .nil => 0\n"
         checkEq ["0", "1", "1"] (← runProbe pipelineImports body) },

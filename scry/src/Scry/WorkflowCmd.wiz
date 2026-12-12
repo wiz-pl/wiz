@@ -175,7 +175,7 @@ def Scry.WorkflowCmd.wfCertJson (c : Option Scry.Certify.Certificate) : Json :=
       , ("verified", Json.mkBool cert.verified)
       , ("root", Json.ofNat cert.derivation.root)
       , ("nodes", Json.ofNat (List.length cert.derivation.nodes))
-      , ("text", Json.mkStr (Scry.Derivation.render (fun n => Nat.repr n) cert.derivation))
+      , ("text", Json.mkStr (Scry.Cert.Derivation.render (fun n => Nat.repr n) cert.derivation))
       , ("axioms", Scry.WorkflowCmd.wfJsonList cert.axioms)
       , ("assumptions", Scry.WorkflowCmd.wfJsonList cert.assumptions) ]
 

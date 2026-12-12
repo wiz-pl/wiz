@@ -7,8 +7,8 @@ import Text
 # Scry.Certify
 
 **Findings as checked derivations** (`import Scry.Certify`): every taint finding's
-`alert` fact is turned into a `Scry.Derivation` from the evaluator's provenance and
-checked by `Scry.Derivation.check` against the function's EDB. The certificate's EDB
+`alert` fact is turned into a `Scry.Cert.Derivation` from the evaluator's provenance and
+checked by `Scry.Cert.Derivation.check` against the function's EDB. The certificate's EDB
 leaves are reported as the finding's axioms.
 
 ## What is proved, and what is evidence
@@ -28,20 +28,20 @@ EDB fact as its axiom.
 
 structure Scry.Certify.Certificate where
   finding : Scry.RuleFinding
-  derivation : Scry.Derivation Nat
+  derivation : Scry.Cert.Derivation Nat
   /-- The EDB facts the derivation uses, rendered (`r1(0,2)`, …). -/
   axioms : List String
   /-- Interprocedural assumptions the path walk supplies (a `param`/`retsrc` seed). -/
   assumptions : List String
   verified : Bool
 
-def Scry.Certify.edbFactsOf (d : Scry.Derivation Nat) : List (Scry.PFact Nat) :=
-  List.foldr (fun (n : Scry.ProofNode Nat) (acc : List (Scry.PFact Nat)) => match n.kind with
+def Scry.Certify.edbFactsOf (d : Scry.Cert.Derivation Nat) : List (Scry.PFact Nat) :=
+  List.foldr (fun (n : Scry.Cert.ProofNode Nat) (acc : List (Scry.PFact Nat)) => match n.kind with
     | .edb => List.cons n.fact acc
     | _ => acc) .nil d.nodes
 
-def Scry.Certify.renderAxioms (d : Scry.Derivation Nat) : List String :=
-  List.map (Scry.renderFact (fun n => Nat.repr n)) (Scry.Certify.edbFactsOf d)
+def Scry.Certify.renderAxioms (d : Scry.Cert.Derivation Nat) : List String :=
+  List.map (Scry.Cert.renderFact (fun n => Nat.repr n)) (Scry.Certify.edbFactsOf d)
 
 /-- The interprocedural assumptions of a finding's path: a parameter seed and a
 callee-return seed are the two points where the intraprocedural proof rests on a call. -/
@@ -57,12 +57,12 @@ def Scry.Certify.assumptionsOf (f : Scry.RuleFinding) : List String :=
 
 /-- Certify one finding, if its function has an evaluated state and its alert fact has
 provenance. -/
-def Scry.Certify.certifyFinding (pr : Scry.ProgramResult) (f : Scry.RuleFinding) :
+def Scry.Certify.certifyFinding (pr : Scry.Interproc.ProgramResult) (f : Scry.RuleFinding) :
     Option Scry.Certify.Certificate :=
   match f.kind with
   | .memory => .none
   | _ =>
-    match Scry.findResult pr f.func with
+    match Scry.Interproc.findResult pr f.func with
     | .none => .none
     | .some fr =>
       match fr.state with
@@ -76,19 +76,19 @@ def Scry.Certify.certifyFinding (pr : Scry.ProgramResult) (f : Scry.RuleFinding)
           | .taint => Scry.RuleTaint.rtAlert
           | .forbidden => Scry.RuleTaint.rtBadAlert
           | .memory => Scry.RuleTaint.rtAlert;
-        match Scry.State.explainTuple Scry.RuleTaint.ruleTaintProgram fr.edb.db st rel row with
+        match Scry.Cert.State.explainTuple Scry.RuleTaint.ruleTaintProgram fr.edb.db st rel row with
         | .none => .none
         | .some d =>
-          let verified := Scry.Derivation.check Scry.RuleTaint.ruleTaintProgram fr.edb.db d;
+          let verified := Scry.Cert.Derivation.check Scry.RuleTaint.ruleTaintProgram fr.edb.db d;
           .some (Scry.Certify.Certificate.mk f d (Scry.Certify.renderAxioms d) (Scry.Certify.assumptionsOf f) verified)
 
 /-- Certify every finding of a program. -/
-def Scry.Certify.certifyAll (pr : Scry.ProgramResult) : List Scry.Certify.Certificate :=
+def Scry.Certify.certifyAll (pr : Scry.Interproc.ProgramResult) : List Scry.Certify.Certificate :=
   List.foldr (fun f acc =>
     match Scry.Certify.certifyFinding pr f with
     | .some c => List.cons c acc
-    | .none => acc) .nil (Scry.programFindings pr)
+    | .none => acc) .nil (Scry.Interproc.programFindings pr)
 
 /-- The number of certified findings. -/
-def Scry.Certify.certificateCount (pr : Scry.ProgramResult) : Nat :=
+def Scry.Certify.certificateCount (pr : Scry.Interproc.ProgramResult) : Nat :=
   List.length (Scry.Certify.certifyAll pr)

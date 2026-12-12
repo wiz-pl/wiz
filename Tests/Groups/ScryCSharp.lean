@@ -282,7 +282,7 @@ def taintFindings (name : String) : IO (List String) := do
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Nat.repr f.arg\n" ++
     "#eval List.length prog.funcs\n" ++
-    "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyze prog pack)))\n"
+    "#eval String.intercalate \"|\" (List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyze prog pack)))\n"
   match ← runProbe taintImports body with
   | [nf, fs] =>
     if nf == "0" then throw (IO.userError s!"{name}: the frontend produced no functions")
@@ -303,7 +303,7 @@ def taintFindingsEntry (name : String) : IO (List String) := do
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Nat.repr f.arg\n" ++
     "#eval List.length prog.funcs\n" ++
-    "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyzeC prog pack)))\n"
+    "#eval String.intercalate \"|\" (List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyzeC prog pack)))\n"
   match ← runProbe taintImports body with
   | [nf, fs] =>
     if nf == "0" then throw (IO.userError s!"{name}: the frontend produced no functions")
@@ -321,8 +321,8 @@ def taintUnmodelled (name : String) : IO (List String) := do
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
-    "def names (r : Scry.RuleTaint.FuncResult) : List String := List.map (fun nc => nc.1) (Scry.unmodelledCallsOf prog r)\n" ++
-    "#eval String.intercalate \"|\" (List.concat (List.map names (Scry.analyze prog pack).results))\n"
+    "def names (r : Scry.RuleTaint.FuncResult) : List String := List.map (fun nc => nc.1) (Scry.Interproc.unmodelledCallsOf prog r)\n" ++
+    "#eval String.intercalate \"|\" (List.concat (List.map names (Scry.Interproc.analyze prog pack).results))\n"
   match ← runProbe taintImports body with
   | [ns] =>
     let ns := unquote ns
@@ -356,7 +356,7 @@ def readFindings (name packPath : String) : IO (List String) := do
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ Nat.repr (List.length f.path)\n" ++
     "#eval List.length prog.funcs\n" ++
-    "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyze prog pack)))\n"
+    "#eval String.intercalate \"|\" (List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyze prog pack)))\n"
   match ← runProbe readsImports body with
   | [nf, fs] =>
     if nf == "0" then throw (IO.userError s!"{name}: the frontend produced no functions")
@@ -423,8 +423,8 @@ def repoBody (files : List (String × String)) : IO String := do
     "def repoKept : List Scry.CsCmd.Cs.FileResult := List.filter (fun r => List.any (fun p => String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
     "def repoFuncs : List Scry.Wil.Func := List.concat (List.map (fun r => r.funcs) repoKept)\n" ++
     "def repoOrigins : Scry.OriginMap := Scry.CsCmd.Cs.originMapOf repoKept\n" ++
-    "def repoProgram : Scry.ProgramResult := Scry.analyzeC (Scry.CsLower.Cs.resolveCalls (Scry.Wil.program repoFuncs)) repoPack\n" ++
-    "def repoFindings : List Scry.CsCmd.Cs.FindingRow := Scry.CsCmd.Cs.findingRows repoOrigins (Scry.programFindings repoProgram)\n" ++
+    "def repoProgram : Scry.Interproc.ProgramResult := Scry.Interproc.analyzeC (Scry.CsLower.Cs.resolveCalls (Scry.Wil.program repoFuncs)) repoPack\n" ++
+    "def repoFindings : List Scry.CsCmd.Cs.FindingRow := Scry.CsCmd.Cs.findingRows repoOrigins (Scry.Interproc.programFindings repoProgram)\n" ++
     "def repoDiags : List Scry.CsCmd.Cs.CoverRow := Scry.CsCmd.Cs.coverageOfDiags (List.map (Scry.CsCmd.Cs.diagOfMem repoOrigins) repoProgram.warnings)\n" ++
     "def repoReport : Scry.CsCmd.Cs.Report := Scry.CsCmd.Cs.reportOf \"scry/corpus/csharp/repo\" \"directory\" repoWalk repoKept (.some \"scry/corpus/csharp/csharp.scry\") (List.length repoPack.rules) repoFindings repoDiags\n")
 

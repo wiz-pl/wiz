@@ -91,11 +91,11 @@ def Scry.externRun (args : List String) : Sys.EIO Unit :=
     | .none => Scry.externSay "error\tno rule pack found; pass PACK.scry"
     | .some (packPath, pack) => do
       let prog := Scry.CsLower.Cs.resolveCalls (Scry.Wil.program funcs);
-      let pr := Scry.analyze prog pack;
+      let pr := Scry.Interproc.analyze prog pack;
       let names := List.concat (List.map (fun r =>
-        List.map (fun nc => nc.1) (Scry.unmodelledCallsOf prog r)) pr.results);
+        List.map (fun nc => nc.1) (Scry.Interproc.unmodelledCallsOf prog r)) pr.results);
       let rows := Scry.externSort (Scry.externCount names);
-      let findings := Scry.programFindings pr;
+      let findings := Scry.Interproc.programFindings pr;
       let lowered := Scry.CsCmd.Cs.countIf (fun r => Bool.and r.parseOk (match r.funcs with
         | .nil => .false
         | _ => .true)) results;
@@ -116,7 +116,7 @@ def Scry.externRun (args : List String) : Sys.EIO Unit :=
       -- are emitted only for names the CLR models cover, so the two tables line up.
       let beforeNames := List.concat (List.map (fun r =>
         List.map (fun nc => nc.1)
-          (Scry.unmodelledCallsWith Scry.Models.isModelledCore prog r)) pr.results);
+          (Scry.Interproc.unmodelledCallsWith Scry.Models.isModelledCore prog r)) pr.results);
       let beforeRows := Scry.externSort (Scry.externCount beforeNames);
       Scry.externSay ("unmodelled-before\t" ++ Nat.repr (Scry.externTotal beforeRows) ++ "\t"
         ++ Nat.repr (List.length beforeRows));

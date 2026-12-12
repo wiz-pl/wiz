@@ -91,7 +91,7 @@ def Scry.traceRun (args : List String) : Sys.EIO Unit :=
     | .some (packPath, pack) => do
       Scry.traceSay ("# pack " ++ packPath ++ " (" ++ Nat.repr (List.length pack.rules) ++ " rules)");
       let prog := Scry.CsLower.Cs.resolveCalls (Scry.Wil.program funcs);
-      let pr := Scry.analyzeC prog pack;
+      let pr := Scry.Interproc.analyzeC prog pack;
       let hits := List.filter (fun r => Scry.traceContains r.fn.name needle) pr.results;
       match hits with
       | .nil => Scry.traceSay ("no function name contains: " ++ needle)

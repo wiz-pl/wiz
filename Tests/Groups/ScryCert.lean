@@ -48,21 +48,21 @@ def scryCertGroup : Group where
         interp "scry-derivation" "10001011" },
     { name := "transitive closure: check and the rendered certificate", run := fun _ =>
         probes "scry-derivation"
-          "#eval Scry.Derivation.check dcProg tcEdb tcDeriv\n#eval Nat.lt 0 (String.length (Scry.Derivation.render (fun n => Nat.repr n) tcDeriv))"
+          "#eval Scry.Cert.Derivation.check dcProg tcEdb tcDeriv\n#eval Nat.lt 0 (String.length (Scry.Cert.Derivation.render (fun n => Nat.repr n) tcDeriv))"
           [".true", ".true"] },
     { name := "a wrong premise, an out-of-range rule, a falsified fact: rejected", run := fun _ =>
         probes "scry-derivation"
-          "#eval Scry.Derivation.check dcProg tcEdb badPremise\n#eval Scry.Derivation.check dcProg tcEdb badRule\n#eval Scry.Derivation.check dcProg tcEdb badFact"
+          "#eval Scry.Cert.Derivation.check dcProg tcEdb badPremise\n#eval Scry.Cert.Derivation.check dcProg tcEdb badRule\n#eval Scry.Cert.Derivation.check dcProg tcEdb badFact"
           [".false", ".false", ".false"] },
     { name := "a lattice join (min) certificate: accepted; a wrong join: rejected", run := fun _ =>
         probes "scry-derivation"
-          "#eval Scry.Derivation.check latProg latEdb latDeriv\n#eval Scry.Derivation.check latProg latEdb latBadDeriv"
+          "#eval Scry.Cert.Derivation.check latProg latEdb latDeriv\n#eval Scry.Cert.Derivation.check latProg latEdb latBadDeriv"
           [".true", ".false"] },
     { name := "provenance to certificate: explainTuple returns a checked witness", run := fun _ =>
         probes "scry-derivation" "#eval explained" ["1"] },
     { name := "negation: an absent atom is accepted; a present one is rejected", run := fun _ =>
         probes "scry-derivation"
-          "#eval Scry.Derivation.check negProg negEdb negDeriv\n#eval Scry.Derivation.check negProg negEdb negBadDeriv\n#eval Scry.Derivation.check negLatProg negEdb negLatOkDeriv\n#eval Scry.Derivation.check negLatProg negEdb negLatBadDeriv"
+          "#eval Scry.Cert.Derivation.check negProg negEdb negDeriv\n#eval Scry.Cert.Derivation.check negProg negEdb negBadDeriv\n#eval Scry.Cert.Derivation.check negLatProg negEdb negLatOkDeriv\n#eval Scry.Cert.Derivation.check negLatProg negEdb negLatBadDeriv"
           [".true", ".false", ".true", ".false"] },
     { name := "the same certificate compiled to C and LLVM", run := fun _ =>
         compiled "scry-derivation" "10001011" }

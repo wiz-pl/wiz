@@ -47,10 +47,10 @@ Scry.AiFixpoint.fixpoint early and marks the result `truncated`, with a `scry/bu
   use. A construct the lowering cannot model is **havoc plus a warning**; those warnings
   are printed (and written to SARIF as `lowering-boundary` results), never dropped as a
   silent false negative.
-* **analyse.** `Scry.analyze` (`Scry.Interproc`): the default pack is
+* **analyse.** `Scry.Interproc.analyze` (`Scry.Interproc`): the default pack is
   `scry/rules/default.scry`, or `--rules FILE`; the intraprocedural engine is
   `Scry.RuleTaint`, and direct-call summaries stitch the paths. `--null-deref` adds the
-  S5 nullness pass (`Scry.analyzeWithNull` / `Scry.Nullness`); it is off by default.
+  S5 nullness pass (`Scry.Interproc.analyzeWithNull` / `Scry.Nullness`); it is off by default.
 * **derive.** `Scry.Certify.certifyFinding` checks each alert's derivation against the
   function's EDB. A finding is `checked` when its certificate verifies and `unchecked`
   otherwise (e.g. no provenance), and the status is printed and put in SARIF.
@@ -680,7 +680,7 @@ def Scry.memoryFindings (origins : Scry.OriginMap) (ws : List Scry.RuleTaint.Mem
 
 -- ## Derivation status
 
-def Scry.findingChecked (pr : Scry.ProgramResult) (f : Scry.RuleFinding) : Bool :=
+def Scry.findingChecked (pr : Scry.Interproc.ProgramResult) (f : Scry.RuleFinding) : Bool :=
   match Scry.Certify.certifyFinding pr f with
   | .some c => c.verified
   | .none => .false
@@ -950,9 +950,9 @@ between them and printing a progress line every ten functions. This is what make
 function-heavy file (e.g. tree-sitter's `query.c`) show where it is instead of running
 silently for a minute. -/
 partial def Scry.evalAllStaged (o : Scry.TaintOpts) (startMs : Nat) (tag : String)
-    (graph : Scry.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
+    (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
     (entries : List (String × Nat)) (plans : List Scry.RuleTaint.FuncPlan)
-    (allMems : List Scry.RuleTaint.MemSeed) (sums : List Scry.Summary) (funcs : List Scry.Wil.Func)
+    (allMems : List Scry.RuleTaint.MemSeed) (sums : List Scry.Interproc.Summary) (funcs : List Scry.Wil.Func)
     (i total : Nat) : Sys.EIO (List Scry.RuleTaint.FuncResult) :=
   match funcs with
   | .nil => Sys.EIO.pure .nil
@@ -968,8 +968,8 @@ partial def Scry.evalAllStaged (o : Scry.TaintOpts) (startMs : Nat) (tag : Strin
       | .false => Sys.EIO.pure ()
     | .false => Sys.EIO.pure ();
     let r := match plans with
-      | .cons plan _ => Scry.evalWithPreparedM graph pt plan sums allMems fn
-      | .nil => Scry.evalWithEntriesModels o.models graph pack pt entries sums fn;
+      | .cons plan _ => Scry.Interproc.evalWithPreparedM graph pt plan sums allMems fn
+      | .nil => Scry.Interproc.evalWithEntriesModels o.models graph pack pt entries sums fn;
     let plans' := match plans with
       | .cons _ prest => prest
       | .nil => (List.nil : List Scry.RuleTaint.FuncPlan);
@@ -980,7 +980,7 @@ partial def Scry.evalAllStaged (o : Scry.TaintOpts) (startMs : Nat) (tag : Strin
 /-- The result of the summary Scry.AiFixpoint.fixpoint: the stable summaries plus the evaluations made
 under them (reusable as the final results, so convergence does not pay a second pass). -/
 structure Scry.SummaryRun where
-  summaries : List Scry.Summary
+  summaries : List Scry.Interproc.Summary
   rounds : Nat
   complete : Bool
   /-- The per-function results of the **last** round. They are the final results when
@@ -991,19 +991,19 @@ structure Scry.SummaryRun where
 between rounds). Returns the summaries, the rounds run, whether it converged, and the
 last round's results. -/
 partial def Scry.summaryRounds (o : Scry.TaintOpts) (startMs : Nat)
-    (p : Scry.Wil.Program) (graph : Scry.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
+    (p : Scry.Wil.Program) (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
     (entries : List (String × Nat)) (plans : List Scry.RuleTaint.FuncPlan)
-    (fuel rounds : Nat) (sums : List Scry.Summary) :
+    (fuel rounds : Nat) (sums : List Scry.Interproc.Summary) :
     Sys.EIO Scry.SummaryRun :=
   match fuel with
   | .zero => Sys.EIO.pure (Scry.SummaryRun.mk sums rounds .false .nil)
   | .succ k => do
     Scry.checkDeadline o startMs "summaries";
-    let allMems := Scry.allMemSeeds sums;
+    let allMems := Scry.Interproc.allMemSeeds sums;
     results ← Scry.evalAllStaged o startMs "summaries" graph pack pt entries plans allMems
       sums p.funcs 0 (List.length p.funcs);
-    let next := Scry.growSummaries p pack graph sums results;
-    match Scry.summariesEq next sums with
+    let next := Scry.Interproc.growSummaries p pack graph sums results;
+    match Scry.Interproc.summariesEq next sums with
     | .true => do
       Scry.reportStage o startMs "summaries" (Nat.repr (Nat.succ rounds)
         ++ " round(s), converged");
@@ -1014,7 +1014,7 @@ partial def Scry.summaryRounds (o : Scry.TaintOpts) (startMs : Nat)
 /-- The summary Scry.AiFixpoint.fixpoint's fuel: its historical bound, or `--max-rounds` when given. -/
 def Scry.summaryFuel (o : Scry.TaintOpts) (p : Scry.Wil.Program) (pt : Scry.PtResult) : Nat :=
   let historical := Nat.add 8 (Nat.add (Nat.add (List.length p.funcs)
-    (Scry.totalParams p.funcs)) (Scry.ptLocCount pt));
+    (Scry.Interproc.totalParams p.funcs)) (Scry.ptLocCount pt));
   match o.maxRounds with
   | .none => historical
   | .some n => match Nat.lt historical n with
@@ -1083,15 +1083,15 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
       | .true => ""
       | .false => " (incomplete)"));
   Scry.checkDeadline o startMs "points-to";
-  let graph := Scry.callGraph prog pt;
+  let graph := Scry.Interproc.callGraph prog pt;
   /-- The C-ABI policy: a non-`static`, non-`main` function with no caller and no
   address taken is an exported entry, so its parameters are sources. -/
-  let entries := Scry.entrySources prog graph;
-  let sums0 := List.map (fun fn => Scry.Summary.mk fn.name .nil .false .nil) prog.funcs;
+  let entries := Scry.Interproc.entrySources prog graph;
+  let sums0 := List.map (fun fn => Scry.Interproc.Summary.mk fn.name .nil .false .nil) prog.funcs;
   let summaryFuel := Scry.summaryFuel o prog pt;
   -- Plans depend on the function, the rule pack, points-to and the entry policy only,
   -- so they are built once; the summary Scry.AiFixpoint.fixpoint and the final pass reuse them.
-  let plans := Scry.prepareAllWithEntriesModels models prog pack pt entries;
+  let plans := Scry.Interproc.prepareAllWithEntriesModels models prog pack pt entries;
   Scry.reportStage o startMs "plans" (Nat.repr (List.length plans) ++ " plan(s)");
   Scry.checkDeadline o startMs "plans";
   run ← Scry.summaryRounds o startMs prog graph pack pt entries plans summaryFuel 0 sums0;
@@ -1101,7 +1101,7 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
   results ← match run.complete with
     | .true => Sys.EIO.pure run.results
     | .false => Scry.evalAllStaged o startMs "results" graph pack pt entries plans
-        (Scry.allMemSeeds run.summaries) run.summaries prog.funcs 0
+        (Scry.Interproc.allMemSeeds run.summaries) run.summaries prog.funcs 0
         (List.length prog.funcs);
   Scry.checkDeadline o startMs "results";
   let hasLifetime : Bool := match pack.memoryRuleFor "use-after-free" with
@@ -1114,20 +1114,20 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
     | .true, .some tablesOf => Scry.Nullness.nullDerefWarningsWith prog tablesOf
     | .true, .none => Scry.Nullness.nullDerefWarnings prog
     | .false, _ => .nil;
-  let warnings := Scry.dedupWarnings (List.append
-    (List.filter (Scry.keepMemWarning hasLifetime)
+  let warnings := Scry.Interproc.dedupWarnings (List.append
+    (List.filter (Scry.Interproc.keepMemWarning hasLifetime)
       (List.append
         (Scry.concatLists (fun r => r.plan.memWarnings) results)
-        (Scry.concatLists (fun r => Scry.unmodelledWarningsOfModels models prog r) results)))
+        (Scry.concatLists (fun r => Scry.Interproc.unmodelledWarningsOfModels models prog r) results)))
     (List.append analyses.warnings nulls));
   let memoryFindings := analyses.findings;
-  let pr := Scry.ProgramResult.mk results run.summaries graph pt warnings memoryFindings;
+  let pr := Scry.Interproc.ProgramResult.mk results run.summaries graph pt warnings memoryFindings;
   Scry.reportStage o startMs "analyse" (Nat.repr (List.length results)
     ++ " function(s), " ++ Nat.repr run.rounds ++ " summary round(s)"
     ++ (match run.complete with
       | .true => ""
       | .false => " (incomplete)"));
-  let findings := Scry.programFindings pr;
+  let findings := Scry.Interproc.programFindings pr;
   let origins := Scry.originEntries o.file idx tu.funcs;
   Scry.reportStage o startMs "origins" (Nat.repr (List.length origins) ++ " entries");
   Scry.checkDeadline o startMs "origins";

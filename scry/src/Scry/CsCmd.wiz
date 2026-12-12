@@ -1875,8 +1875,8 @@ def Scry.CsCmd.Cs.run (args : List String) : Sys.EIO Nat := do
           -- variant is the same analysis with the round cap threaded through.
           let prog := Scry.CsLower.Cs.resolveCalls (Scry.Wil.program funcs);
           let pr := match opts.maxRounds with
-            | .some n => Scry.analyzeBoundedModels Scry.Models.csModels prog p (.some n)
-            | .none => Scry.analyzeCModels Scry.Models.csModels prog p;
+            | .some n => Scry.Interproc.analyzeBoundedModels Scry.Models.csModels prog p (.some n)
+            | .none => Scry.Interproc.analyzeCModels Scry.Models.csModels prog p;
           -- A `--max-rounds` stop is a **partial** result, and it must say so: a solution
           -- that hit the cap is not a Scry.AiFixpoint.fixpoint, so the findings below it are not complete.
           -- (The cap also applies to the summary loop, which `PtResult.rounds` does not
@@ -1889,7 +1889,7 @@ def Scry.CsCmd.Cs.run (args : List String) : Sys.EIO Nat := do
                     ++ "-round cap and did not converge; findings below it are partial")]
               | .false => []
             | .none => [];
-          let raw := Scry.programFindings pr;
+          let raw := Scry.Interproc.programFindings pr;
           let m := Scry.CsCmd.Cs.originMapOf results;
           Scry.CsCmd.Cs.finish opts t results (Scry.CsCmd.Cs.Analysis.mk
             (Scry.CsCmd.Cs.findingRows m raw)

@@ -64,9 +64,9 @@ def fixtureBody (pfx name src spill : String) : String :=
   s!"def {pfx}Src : String := {wizStr src}\n" ++
   s!"def {pfx}Spill : String := {wizStr spill}\n" ++
   s!"def {pfx}Prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} {pfx}Src {pfx}Spill\n" ++
-  s!"def {pfx}Pr : Scry.ProgramResult := Scry.analyze {pfx}Prog pack\n" ++
+  s!"def {pfx}Pr : Scry.Interproc.ProgramResult := Scry.Interproc.analyze {pfx}Prog pack\n" ++
   s!"def {pfx}Edb : Scry.State Nat :=\n" ++
-  s!"  match Scry.findResult {pfx}Pr \"Fixtures.Runner.Main\" with\n" ++
+  s!"  match Scry.Interproc.findResult {pfx}Pr \"Fixtures.Runner.Main\" with\n" ++
   "  | .some r => r.edb\n" ++
   "  | .none => Scry.State.empty\n"
 

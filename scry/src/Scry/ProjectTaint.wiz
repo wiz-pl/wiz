@@ -114,8 +114,8 @@ def Scry.Project.boundaries (p : Scry.Project) : List Scry.BoundaryFinding :=
 origins and per-unit boundary warnings. -/
 def Scry.analyzeProjectModels (models : Scry.Models.ModelPack) (p : Scry.Project)
     (pack : Scry.RulePack) (cache : Scry.ProjectCache.CacheStats) : Scry.ProjectReport :=
-  let pr := Scry.analyzeModels models p.program pack;
-  let findings := Scry.programFindings pr;
+  let pr := Scry.Interproc.analyzeModels models p.program pack;
+  let findings := Scry.Interproc.programFindings pr;
   let checks := List.map (fun f => Scry.findingChecked pr f) findings;
   let origins := p.origins;
   let boundaries := p.boundaries;

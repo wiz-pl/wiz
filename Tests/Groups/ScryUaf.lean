@@ -58,12 +58,12 @@ def prelude : String :=
   "  | .cons p _, .zero => p.func\n" ++
   "  | .cons _ ps, .succ k => nthF ps k\n" ++
   "def findings (prog : Scry.Wil.Program) : List Scry.RuleFinding :=\n" ++
-  "  Scry.programFindings (Scry.analyze prog Scry.UafExamples.uafRules)\n" ++
+  "  Scry.Interproc.programFindings (Scry.Interproc.analyze prog Scry.UafExamples.uafRules)\n" ++
   "def count (prog : Scry.Wil.Program) : Nat := List.length (findings prog)\n" ++
   "def firstPath (prog : Scry.Wil.Program) : List Scry.PathNode :=\n" ++
   "  match findings prog with | .cons f _ => f.path | .nil => []\n" ++
   "def demoCount (prog : Scry.Wil.Program) : Nat :=\n" ++
-  "  List.length (Scry.programFindings (Scry.analyze prog Scry.demoRules))\n"
+  "  List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze prog Scry.demoRules))\n"
 
 /-- The `#eval`s of `body` are `expected`, in order. -/
 def evalNats (body : String) (expected : List Nat) : IO Unit := do
