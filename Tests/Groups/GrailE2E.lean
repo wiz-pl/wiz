@@ -107,7 +107,7 @@ def grailE2EGroup : Group where
         -- 4. The consumer package: a local path `dep` and a registry `require`.
         IO.FS.writeFile (appDir / "grail.wiz") (e2eAppManifest idx.toString baseDir.toString)
         IO.FS.writeFile (appDir / "src/Main.wiz")
-          "import Base.Hello\nimport Shapes.Hello\nimport IO\n\ndef main : IO Unit := do\n  IO.println (Nat.toString (baseValue + shapesValue))\n"
+          "import Base.Hello\nimport Shapes.Hello\nimport IO\n\ndef main : IO Unit := do\n  IO.println (Nat.toString (Base.Hello.baseValue + Shapes.Hello.shapesValue))\n"
 
         -- 5. Resolve and lock. The lock is v3 and records both kinds of dependency.
         checkEq 0 (← e2eGrail appDir cache ["update"])
@@ -218,7 +218,7 @@ def grailE2EGroup : Group where
            "    |> Package.require \"shapes\" \"^1\"\n" ++
            "    |> Package.lib \"consumer-lib\" \"src\"\n")
         IO.FS.writeFile (consumerDir / "src/Main.wiz")
-          "import Shapes.Hello\nimport IO\n\ndef main : IO Unit := do\n  IO.println (Nat.toString shapesValue)\n"
+          "import Shapes.Hello\nimport IO\n\ndef main : IO Unit := do\n  IO.println (Nat.toString Shapes.Hello.shapesValue)\n"
         let ccache := root / "consumer-cache"
         checkEq 0 (← e2eGrail consumerDir ccache ["update"])
         let consumerLockText ← IO.FS.readFile (consumerDir / "grail.lock")
