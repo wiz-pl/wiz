@@ -217,11 +217,11 @@ end ExternImpl
 functions. Keyed by the declaration's Wiz name, not by the C name: the same interface may
 have a different symbol (or ABI) on another target. -/
 def externImpls : List ExternImpl :=
-  [ { decl := "Array.empty", backend := .wasm, symbol := "wiz_array_empty" },
-    { decl := "Array.push", backend := .wasm, symbol := "wiz_array_push" },
-    { decl := "Array.size", backend := .wasm, symbol := "wiz_array_size" },
-    { decl := "Array.getD", backend := .wasm, symbol := "wiz_array_get" },
-    { decl := "Array.set", backend := .wasm, symbol := "wiz_array_set" } ]
+  [ { decl := "Std.Array.empty", backend := .wasm, symbol := "wiz_array_empty" },
+    { decl := "Std.Array.push", backend := .wasm, symbol := "wiz_array_push" },
+    { decl := "Std.Array.size", backend := .wasm, symbol := "wiz_array_size" },
+    { decl := "Std.Array.getD", backend := .wasm, symbol := "wiz_array_get" },
+    { decl := "Std.Array.set", backend := .wasm, symbol := "wiz_array_set" } ]
 
 /-- The implementation of `decl` for `backend` in `impls`. The `impls` argument is the
 registry to read (the default is `externImpls`); a build passes it explicitly so a test
