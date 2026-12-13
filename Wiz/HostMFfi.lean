@@ -264,6 +264,32 @@ def decodeTy (v : RVal) : Except String Nat := do
   | 5 => .error "Elab.HostM: the typed witness wires nat, bool and string; host is not wired"
   | _ => .error s!"Elab.Ty: unknown constructor tag {t}"
 
+/-- An `Elab.Decl` (a Wiz structure: a pair chain ending in the erased tail). -/
+def decodeDecl (v : RVal) : Except String (String × String × Option String) := do
+  let field (name : String) (v : RVal) : Except String (RVal × RVal) :=
+    match v with
+    | .obj 0 fs => if fs.size == 2 then pure (fs[0]!, fs[1]!)
+      else .error s!"Elab.Decl.{name}: {fs.size} fields, expected a pair"
+    | _ => .error s!"Elab.Decl.{name}: malformed structure (not a pair)"
+  let (name, rest) ← field "name" v
+  let (kind, rest) ← field "kind" rest
+  -- the chain's last component is the singleton tail (a `Unit` or the marker tail), not
+  -- a field: its runtime representation is not part of the `Decl` contract
+  let (ty, _tail) ← field "type" rest
+  let name ← decodeString name
+  let kind ← decodeString kind
+  let ty ← match ty with
+    | .obj 0 fs =>
+      if fs.isEmpty then pure none
+      else .error s!"Elab.Decl.type.none: {fs.size} fields, expected 0"
+    | .obj 1 fs =>
+      if fs.size == 1 then do
+        let s ← decodeString fs[0]!
+        pure (some s)
+      else .error s!"Elab.Decl.type.some: {fs.size} fields, expected 1"
+    | _ => .error "Elab.Decl.type: malformed Option"
+  pure (name, kind, ty)
+
 /-- The reflected `Expr` field of an `Elab.Tm`/`Elab.Val` (one constructor `mk`, tag 0). -/
 def decodeTmExpr (v : RVal) : Except String RVal := do
   let (t, fs) ← tagOf "Elab.Tm" v

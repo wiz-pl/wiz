@@ -266,6 +266,47 @@ def checkCommands : IO Unit := do
     | _ => throw (IO.userError "expected exactly one info message")
     checkEq 2 hs.next
 
+
+/-- The remaining command-level requests: `lookup` finds a kernel definition, `declare`
+stages one that `lookup` then sees, and `unify` compares two `Tm` handles definitionally
+(1 vs 1 true, 1 vs 2 false). The handles are seeded by the case (a `Tm` is the run's). -/
+def checkQueries : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (s : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  d ← Elab.lookupOp \"Nat.add\";\n" ++
+    "  Elab.declareOp (Elab.Decl.mk \"Probe.x\" \"def\" .none);\n" ++
+    "  e ← Elab.lookupOp \"Probe.x\";\n" ++
+    "  t ← Elab.unifyOp 0 1;\n" ++
+    "  u ← Elab.unifyOp 0 2;\n" ++
+    "  let v := (match d with\n" ++
+    "    | .some _ => (match e with\n" ++
+    "      | .some _ => (if t then (if u then 0 else 4) else 0)\n" ++
+    "      | .none => 0)\n" ++
+    "    | .none => 0);\n" ++
+    "  Elab.HostM.pure v\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"queries source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let handles : Array (Term ZeroOneMany × Nat) :=
+    #[(Term.natLit 1, 0), (Term.natLit 1, 0), (Term.natLit 2, 0)]
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f (Wiz.Elab.mkCon 0 [])
+  match Wiz.HostM.runHostMIn { st := st, handles := handles } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 4 => pure ()
+    | _ => throw (IO.userError s!"the query reader returned {v.tag?} (expected Nat 4)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -724,7 +765,8 @@ def tacticGroup : Group where
     { name := "(typed witness) elabTm/evalTm: nat, bool and string literals cross the HostM boundary", run := fun _ => checkTypedWitness },
     { name := "(trampoline) call: a HostM caller and nested HostMRes callees change the result code", run := fun _ => checkTrampoline },
     { name := "(typed witness) checkTm: inference returns the dependent pair and evalTm consumes it", run := fun _ => checkInference },
-    { name := "(command state) spans, freshMeta, report and option cross the HostM boundary", run := fun _ => checkCommands }
+    { name := "(command state) spans, freshMeta, report and option cross the HostM boundary", run := fun _ => checkCommands },
+    { name := "(command state) lookup, declare and unify answer from the kernel", run := fun _ => checkQueries }
   ]
 
 builtin_initialize registerGroup tacticGroup

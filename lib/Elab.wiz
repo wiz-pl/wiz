@@ -513,3 +513,15 @@ def Elab.optionOp (key : String) : Elab.HostM (Option String) :=
 /-- `report` as a `HostM` value. -/
 def Elab.reportOp (sev : Elab.Severity) (msg : String) : Elab.HostM Unit :=
   .report sev msg (fun u => .pure u)
+
+/-- `lookup` as a `HostM` value. -/
+def Elab.lookupOp (n : String) : Elab.HostM (Option Elab.Decl) :=
+  .lookup n (fun d => .pure d)
+
+/-- `declare` as a `HostM` value. -/
+def Elab.declareOp (d : Elab.Decl) : Elab.HostM Unit :=
+  .declare d (fun u => .pure u)
+
+/-- `unify` as a `HostM` value: are the two `Tm` handles definitionally equal? -/
+def Elab.unifyOp (a b : Nat) : Elab.HostM Bool :=
+  .unify a b (fun r => .pure r)

@@ -86,6 +86,9 @@ structure HostCtx where
   next : Nat := 0
   /-- the messages `report` produced, in order (`severity`, text) -/
   messages : List (String × String) := []
+  /-- the declarations `declare` staged (`name`, `kind`, `type`), newest first; a
+  `lookup` sees these before the kernel's -/
+  declared : List (String × String × Option String) := []
 
 /-- The head name of a type, when it has one (`Nat`, `Bool`, `String`, …): the same
 inspection `#eval` uses for `Bool`'s constructor readback. -/
@@ -177,6 +180,20 @@ structure Frame where
   k : RVal
   mode : Nat
 
+/-- A kernel declaration's kind, as the upper layer sees it: a value is a `def` (or a
+`partial def`, which has a witness instead), and a constant with neither is an axiom at
+the kernel level (the inductive types' constants are among these). -/
+def declKind (d : Decl ZeroOneMany) : String :=
+  if d.value.isSome then "def" else if d.witness.isSome then "partial" else "axiom"
+
+/-- One `Elab.Decl` (a structure: `mkStruct`) as the `lookup` answer's payload. -/
+def encodeDecl (name kind : String) (ty : Option String) : RVal :=
+  let tyR := match ty with
+    | some s => .obj 1 #[Wiz.Elab.encodeString s]
+    | none => .obj 0 #[]
+  Wiz.Elab.mkCon 1
+    [HostMFfi.mkStruct [Wiz.Elab.encodeString name, Wiz.Elab.encodeString kind, tyR]]
+
 /-- The `spans` answer: every leaf and node range of the syntax tree, pre-order. -/
 partial def spansOf : Syntax → List SourceInfo
   | .missing => []
@@ -217,17 +234,41 @@ partial def runGo (ctx : HostCtx) (code : Code) (formats source : RVal) (mode : 
         | fr :: rest => runGo ctx code formats source fr.mode rest (apply code fr.k fs[modeOff]!)
       | 1 => runGo ctx code formats source mode frames (apply code fs[modeOff]! formats)
       | 2 => runGo ctx code formats source mode frames (apply code fs[modeOff]! source)
+      | 4 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let found := match ctx.declared.find? (fun (m, _, _) => m == n) with
+          | some (m, k, ty) => some (m, k, ty)
+          | none => match ctx.st.globals.find? n with
+            | some d => some (d.name, declKind d, none)
+            | none => none
+        let answer := match found with
+          | some (m, k, ty) => encodeDecl m k ty
+          | none => .obj 0 #[]
+        runGo ctx code formats source mode frames (apply code fs[modeOff + 1]! answer)
+      | 5 => do
+        let d ← HostMFfi.decodeDecl fs[modeOff]!
+        runGo { ctx with declared := .cons d ctx.declared } code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 7 => do
+        let a ← HostMFfi.checkNat fs[modeOff]!
+        let b ← HostMFfi.checkNat fs[modeOff + 1]!
+        let eq ← match runSt ctx.st do
+          let ta ← Elab.reify ctx.handles (.obj 7 #[.nat a]) 0
+          let tb ← Elab.reify ctx.handles (.obj 7 #[.nat b]) 0
+          Wiz.unify 0 (← Wiz.evalIn {} ta) (← Wiz.evalIn {} tb)
+          pure true
+        with
+        | .error _ => pure false
+        | .ok r => pure r
+        runGo ctx code formats source mode frames (apply code fs[modeOff + 2]! (HostMFfi.encBool eq))
       | 3 => do
         let stx ← HostMFfi.decodeStx fs[modeOff]!
         let sps := HostMFfi.encodeSpans (spansOf stx)
         runGo ctx code formats source mode frames (apply code fs[modeOff + 1]! sps)
-      | 4 => .error "Elab.HostM.lookup: the host has no consumer for this request yet"
-      | 5 => .error "Elab.HostM.declare: the host has no consumer for this request yet"
       | 6 => do
         let n := ctx.next
         runGo { ctx with next := Nat.succ n } code formats source mode frames
           (apply code fs[modeOff + 1]! (.nat n))
-      | 7 => .error "Elab.HostM.unify: the host has no consumer for this request yet"
       | 8 => do
         let key ← HostMFfi.decodeString fs[modeOff]!
         let val := match key with
