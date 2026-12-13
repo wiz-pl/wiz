@@ -255,7 +255,7 @@ program linked with a `--lib` build, both backends), `web/test.sh`.
 ```wiz
 import Sys
 def main : IO Unit := Sys.EIO.toIO (do
-  o ← Process.output "cat" .nil "piped through cat\n";
+  o ← Sys.Process.output "cat" .nil "piped through cat\n";
   EIO.lift (IO.print o.stdout);
   Env.set "GREETING" "hi";
   d ← FS.createTempDir;
@@ -306,7 +306,7 @@ runtime's section "system interfaces" (`runtime/`, so both backends have it).
   `communicate input` (writes stdin while collecting stdout and stderr with `poll`, so
   a child that fills one pipe doesn't deadlock; a non-empty `input` whose stdin is not a
   pipe — `.inherit`/`.null`, taken, or already closed — is `EBADF`, not dropped), `wait`
-  (an `ExitStatus`: `exited code` or `signaled n`), `kill`, `pid`. `Process.output cmd args
+  (an `ExitStatus`: `exited code` or `signaled n`), `kill`, `pid`. `Sys.Process.output cmd args
   input` runs a command to the end and returns its status and output; `Process.run` runs
   one with this program's streams; `Process.exec` replaces the program; `Process.exit`,
   `Process.id`. The runtime ignores `SIGPIPE` (a write to a closed pipe is then an
@@ -439,7 +439,7 @@ opt-outs, and the glue checks).
 import Serial
 def main : IO Unit := Sys.EIO.toIO (do
   port ← Serial.open "/dev/ttyUSB1" (Serial.SerialConfig.raw8N1 .b115200);
-  Fd.write port (Bytes.range 256);                      -- every byte value, NUL included
+  Sys.Fd.write port (Bytes.range 256);                      -- every byte value, NUL included
   r ← Fd.readExactlyWithin port 2 (Duration.seconds 2);
   match r with
   | .all b => EIO.lift (IO.println (Bytes.show b))
@@ -496,8 +496,8 @@ before it changed), and a new module `lib/Serial.wiz` with its C shim `lib/seria
 
   `Got : Bool → Type` is indexed by whether the read had a time limit, and `.timeout`
   only exists at `Got .true`, so a match on what `readExactly` returned needs no
-  timeout case (the coverage check knows). `Fd.write f b` writes all of `b` (waiting
-  while a non-blocking descriptor is full), `Fd.writeUtf8`; `Fd.readableWithin f d`,
+  timeout case (the coverage check knows). `Sys.Fd.write f b` writes all of `b` (waiting
+  while a non-blocking descriptor is full), `Sys.Fd.writeUtf8`; `Fd.readableWithin f d`,
   `Fd.writableWithin`; `Fd.poll (fds : List (Fd × Interest)) d : EIO (List Readiness)`
   (each ready one's position, `readable`, `writable`, `hangup`; empty when the time ran
   out) and `Fd.pollForever`. Time limits are measured on the monotonic clock and
