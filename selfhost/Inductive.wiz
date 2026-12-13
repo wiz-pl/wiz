@@ -3090,6 +3090,8 @@ def ctorTagOf (gs : Globals) (ty ctor : String) : Option Nat :=
 
 end
 
+namespace __root__
+
 -- The value side of the elaboration-time evaluator: a `Syntax` value (a `SyntaxF` tree)
 -- and a `Tac` request, read out of the kernel values with the tags from `ctorTagOf`
 -- (never written down). The `#term` decoder in `Commands.wiz` uses the same functions;
@@ -3341,3 +3343,4 @@ def Globals.view (gs : Globals) (T : String) : Option IndView := match Globals.i
         (match Globals.structFields gs T with
           | .some _ => .true
           | .none => .false))
+end
