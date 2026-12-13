@@ -599,7 +599,7 @@ def Conc.Ev.show {V : Type} (sh : V → String) : Conc.Ev V → String
   | .fork t c => Nat.repr t ++ ": fork " ++ Nat.repr c
   | .newMVar t m => Nat.repr t ++ ": newMVar m" ++ Nat.repr m
   | .take t m v => Nat.repr t ++ ": take m" ++ Nat.repr m ++ " = " ++ sh v
-  | .put t m v => Nat.repr t ++ ": Eff.put m" ++ Nat.repr m ++ " " ++ sh v
+  | .put t m v => Nat.repr t ++ ": put m" ++ Nat.repr m ++ " " ++ sh v
   | .exit t => Nat.repr t ++ ": exit"
   | .ret t v => Nat.repr t ++ ": return " ++ sh v
 
