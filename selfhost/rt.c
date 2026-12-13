@@ -745,7 +745,7 @@ NATIVE(Nat_46_xor, 2, return wiz_nat_xor(a[0], a[1]);)
 NATIVE(Nat_46_shiftLeft, 2, return wiz_nat_shiftLeft(a[0], a[1]);)
 NATIVE(Nat_46_shiftRight, 2, return wiz_nat_shiftRight(a[0], a[1]);)
 NATIVE(Nat_46_log2, 1, return wiz_nat_log2(a[0]);)
-NATIVE(Nat_46_toString, 1,
+NATIVE(IO_46_Nat_46_toString, 1,
   /* a big number's decimal comes from GMP (the shared runtime's representation) */
   if (!ISBOX(a[0])) {
     char *s = mpz_get_str(NULL, 10, ((wiz_big *)a[0])->z);
@@ -830,7 +830,7 @@ NATIVE(memo, 2, return mkthunk_val(a[1]);)
 
 /* the `Str` constructor from a C string, now the shared one (`wiz_str_of_cstr`) */
 static V mkstr(const char *s) { return wiz_str_of_cstr(s); }
-NATIVE(Str_46_ofString, 1, char *s = cstr(a[0]); dec(a[0]); V r = mkstr(s); free(s); return r;)
+NATIVE(Std_46_Str_46_ofString, 1, char *s = cstr(a[0]); dec(a[0]); V r = mkstr(s); free(s); return r;)
 
 
 /* `Str.empty`/`Str.append` are the shared `rt_str.inc` definitions above. */
@@ -839,18 +839,18 @@ NATIVE(Str_46_ofString, 1, char *s = cstr(a[0]); dec(a[0]); V r = mkstr(s); free
 /* `Array` is the shared `rt_array.inc` (the host's `wiz_array_*`; the shim maps
    `wiz_array` onto this runtime's `Arr`, the same layout). The natives only unpack
    the arguments: the shared operations already follow the same ownership rules. */
-NATIVE(Array_46_empty, 1, return wiz_array_empty();)
-NATIVE(Array_46_size, 2, return BOX(wiz_array_size(a[1]));)
-NATIVE(Array_46_getD, 4, return wiz_array_get(a[1], UNBOX(a[2]), a[3]);)
-NATIVE(Array_46_push, 3, return wiz_array_push(a[1], a[2]);)
-NATIVE(Array_46_set, 4, return wiz_array_set(a[1], UNBOX(a[2]), a[3]);)
+NATIVE(Std_46_Array_46_empty, 1, return wiz_array_empty();)
+NATIVE(Std_46_Array_46_size, 2, return BOX(wiz_array_size(a[1]));)
+NATIVE(Std_46_Array_46_getD, 4, return wiz_array_get(a[1], UNBOX(a[2]), a[3]);)
+NATIVE(Std_46_Array_46_push, 3, return wiz_array_push(a[1], a[2]);)
+NATIVE(Std_46_Array_46_set, 4, return wiz_array_set(a[1], UNBOX(a[2]), a[3]);)
 
 /* `StrMap` is the shared `rt_map.inc` (the host's `wiz_map_*`; the shim maps
    `wiz_map` onto this runtime's `Map`, the same layout and the same algorithm). */
-NATIVE(StrMap_46_empty, 1, return wiz_map_empty();)
-NATIVE(StrMap_46_insert, 4, return wiz_map_insert(a[1], a[2], a[3]);)
-NATIVE(StrMap_46_findD, 4, return wiz_map_find(a[1], a[2], a[3]);)
-NATIVE(StrMap_46_size, 2, return BOX(wiz_map_size(a[1]));)
+NATIVE(Std_46_StrMap_46_empty, 1, return wiz_map_empty();)
+NATIVE(Std_46_StrMap_46_insert, 4, return wiz_map_insert(a[1], a[2], a[3]);)
+NATIVE(Std_46_StrMap_46_findD, 4, return wiz_map_find(a[1], a[2], a[3]);)
+NATIVE(Std_46_StrMap_46_size, 2, return BOX(wiz_map_size(a[1]));)
 
 /* ---- byte buffers (`Bytes`, C11) ----
    `wiz_bytes` as `runtime/wiz_rt.h`: functional, but under reference counting `push`
@@ -882,10 +882,10 @@ static V rt_bytes_new(const void *p, size_t n) {
   return (V)b;
 }
 V get_Bytes_46_empty(void) { return wiz_bytes_empty(); }
-NATIVE(Bytes_46_push, 2, return wiz_bytes_push(a[0], UNBOX(a[1]));)
-NATIVE(Bytes_46_size, 1, return BOX(wiz_bytes_size(a[0]));)
-NATIVE(Bytes_46_get, 2, return BOX(wiz_bytes_get(a[0], UNBOX(a[1])));)
-NATIVE(Bytes_46_ofString, 1,
+NATIVE(IO_46_Bytes_46_push, 2, return wiz_bytes_push(a[0], UNBOX(a[1]));)
+NATIVE(IO_46_Bytes_46_size, 1, return BOX(wiz_bytes_size(a[0]));)
+NATIVE(IO_46_Bytes_46_get, 2, return BOX(wiz_bytes_get(a[0], UNBOX(a[1])));)
+NATIVE(IO_46_Bytes_46_ofString, 1,
   char *s = cstr(a[0]);
   V r = wiz_bytes_of_string(s);
   free(s);
@@ -893,16 +893,16 @@ NATIVE(Bytes_46_ofString, 1,
   return r;)
 /* the bytes as a string, through a C string: it stops at a NUL byte, and UTF-8 is
    decoded as `rt_out_str` does (the host's conversion is the same rule) */
-NATIVE(Bytes_46_toString, 1,
+NATIVE(IO_46_Bytes_46_toString, 1,
   wiz_bytes *b = (wiz_bytes *)a[0];
   size_t n = 0;
   while (n < b->len && b->data[n]) n++;
   V r = wstr(b->data ? (const char *)b->data : "", n);
   bdrop(a[0]);
   return r;)
-NATIVE(Bytes_46_slice, 3, return wiz_bytes_slice(a[0], UNBOX(a[1]), UNBOX(a[2]));)
-NATIVE(Bytes_46_append, 2, return wiz_bytes_append(a[0], a[1]);)
-NATIVE(Bytes_46_eq, 2, return boolv(wiz_bytes_eq(a[0], a[1]));)
+NATIVE(IO_46_Bytes_46_slice, 3, return wiz_bytes_slice(a[0], UNBOX(a[1]), UNBOX(a[2]));)
+NATIVE(IO_46_Bytes_46_append, 2, return wiz_bytes_append(a[0], a[1]);)
+NATIVE(IO_46_Bytes_46_eq, 2, return boolv(wiz_bytes_eq(a[0], a[1]));)
 
 /* ---- freeing: a worklist, not recursion (a list a million long is no deeper) ---- */
 
