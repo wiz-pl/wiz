@@ -69,12 +69,12 @@ building, with the same targets, with any 0.1.z:
 
 ```wiz
 import Grail
-def package : Package := Package.new "hello"
-  |> Package.lib "greet" "src"          -- a library: the modules under src/
-  |> Package.exe "app" "App.wiz"        -- an executable from a file with `main`
-  |> Package.tests "tests" "tests"      -- tests: each file under tests/
-  |> Package.check "spec" "Spec.wiz"    -- a file that must check
-  |> Package.dep "util" "https://example.org/util.git" "<rev>"   -- a git dependency
+def package : Grail.Package := Grail.Package.new "hello"
+  |> Grail.Package.lib "greet" "src"          -- a library: the modules under src/
+  |> Grail.Package.exe "app" "App.wiz"        -- an executable from a file with `main`
+  |> Grail.Package.tests "tests" "tests"      -- tests: each file under tests/
+  |> Grail.Package.check "spec" "Spec.wiz"    -- a file that must check
+  |> Grail.Package.dep "util" "https://example.org/util.git" "<rev>"   -- a git dependency
 ```
 
 The promise covers `Package.new`, `Package.lib`, `Package.exe`, `Package.tests`,

@@ -369,7 +369,7 @@ def grailDepsGroup : Group where
             s!"(index (package \"greet\" (version \"1.0.0\" (source \"file://{tar1}\") (sha256 \"{sha1}\") (toolchain \">=0.1.0\") (deps)) (version \"1.2.0\" (source \"file://{tar2}\") (sha256 \"{sha2}\") (toolchain \">=0.1.0\") (deps)){if yanked then " (yanked \"1.2.0\" \"wrong tarball\")" else ""}))\n"
         writeIndex false
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n  |> Grail.Package.check \"app\" \"app.wiz\"\n"),
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n  |> Grail.Package.check \"app\" \"app.wiz\"\n"),
           ("app.wiz", "import Greet.Hello\n#term Greet.Hello.hello + 1\n")]
         let tc : Toolchain := { cacheDir := some cache }
         let .ok (pkg, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad manifest")

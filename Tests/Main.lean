@@ -173,7 +173,7 @@ def localToolchain : IO Wiz.Toolchain := do
   unless ← file.pathExists do
     IO.eprintln "note: no grail.local.wiz (`nix develop` writes it): tests that compile C use `cc` without GMP's paths"
     return {}
-  let settings ← match ← Grail.evalBuildFile {} 0 ["lib", "."] file "Settings.render settings" with
+  let settings ← match ← Grail.evalBuildFile {} 0 ["lib", "."] file "Grail.Settings.render settings" with
     | .error e => throw (IO.userError e)
     | .ok x => match Grail.decodeSettings x with
       | .error e => throw (IO.userError s!"{file}: {e}")

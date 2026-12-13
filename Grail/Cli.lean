@@ -120,7 +120,7 @@ options: -C DIR (the package directory), --dir DIR (with `new`: where to write t
   --trust-native (27a: allow `native_refl`, passed on to every check and to `wiz lsp`), --native-fuel N
 Machine settings (where GMP lives) go in an uncommitted grail.local.wiz:
   import Grail
-  def settings : Settings := Settings.empty |> Settings.set \"cflags\" \"-I…\""
+  def settings : Grail.Settings := Grail.Settings.empty |> Grail.Settings.set \"cflags\" \"-I…\""
 
 /-- Whether a tracked path is part of what decides a verdict.
 

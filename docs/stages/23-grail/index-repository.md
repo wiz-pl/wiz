@@ -40,12 +40,12 @@ resolver does not need it, but a mirror or a dashboard can read it without Wiz.
 ```wiz
 import Grail
 
-def index : Index :=
-  Index.new "wiz-pl/fate-index"
-    |> Index.withFormat 1
-    |> Index.package "base"
-    |> Index.package "text"
-    |> Index.package "hello"
+def index : Grail.Index :=
+  Grail.Index.new "wiz-pl/fate-index"
+    |> Grail.Index.withFormat 1
+    |> Grail.Index.package "base"
+    |> Grail.Index.package "text"
+    |> Grail.Index.package "hello"
 ```
 
 `grail index check` evaluates `Index.render index` and checks that its name and format
@@ -83,7 +83,7 @@ index side adds two optional fields for module checking:
   neither is accepted exactly as before; only entries that opt in are checked.
 * `(size BYTES)`, `(tree SHA256)` and `(commands SHA256)` are the integrity fields: the
   archive's length (R19), the hash of its unpacked file tree (R20) and a digest of the
-  package's declared `Package.command` set (R36). `(commit SHA)` is the release commit
+  package's declared `Grail.Package.command` set (R36). `(commit SHA)` is the release commit
   the entry came from (P0); it is a source claim, not a build instruction, and a tag is
   never a pin. `grail publish --commit SHA` writes it, and the signed snapshot's entry
   digest covers it. `grail publish` computes the rest and records size/tree/commands in
@@ -131,7 +131,7 @@ The example's `make.sh` is deliberately small and shell-only: `tar`, `gzip` and
 | a file | one document holding several packages (`index.sexpr`) |
 | a git URL or bare repository path | cloned into the cache, read at the tip or at `URL#COMMIT` |
 
-`--index`, `Package.set "index"` and `grail.local.wiz` choose it; the lock records the URL
+`--index`, `Grail.Package.set "index"` and `grail.local.wiz` choose it; the lock records the URL
 and commit. `--offline` reads the cached clone and refuses when there is none. A URL index
 must fast-forward from the lock's commit unless `--allow-rewind` (R22). The tests exercise
 the directory, the single-file and the `file://` git forms against the example.
@@ -211,7 +211,7 @@ state is a single document, `index/snapshot.sexpr`:
   `(expires T)` bounds how long that key is accepted. `(size BYTES)` is the archive's
   length when the generator could see it (a remote `https://` source omits it).
   `(tree …)` and `(commit …)` name the content and source identities; `(entry DIGEST)`
-  is SHA-256 over the canonical `(version …)` node (`Grail/Index.entryDigest`), so one
+  is SHA-256 over the canonical `(version …)` node (`Grail/Grail.Index.entryDigest`), so one
   signature covers every field of the entry, not only the tarball; `(yanked "…")` signs
   the state too (`""` when live, the reason when yanked). A yank is therefore as
   authenticated as a publish, and removing one from an index file fails `covers`.

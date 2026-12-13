@@ -56,10 +56,10 @@ A package is a directory with a `grail.wiz`, written in Wiz against `lib/Grail.w
 
 ```wiz
 import Grail
-def package : Package := Package.new "wiz"
-  |> Package.lib "std" "lib"                    -- check every module under lib/
-  |> Package.check "app" "app.wiz"              -- check one file
-  |> Package.exe "io" "examples/io.wiz"         -- compile `main`: .grail/bin/io
+def package : Grail.Package := Grail.Package.new "wiz"
+  |> Grail.Package.lib "std" "lib"                    -- check every module under lib/
+  |> Grail.Package.check "app" "app.wiz"              -- check one file
+  |> Grail.Package.exe "io" "examples/io.wiz"         -- compile `main`: .grail/bin/io
 ```
 
 ```sh
@@ -68,7 +68,7 @@ lake build grail
 .lake/build/bin/grail targets        # list them; `grail config` prints the toolchain
 ```
 
-grail evaluates `Package.render package` (an S-expression) in the interpreter and
+grail evaluates `Grail.Package.render package` (an S-expression) in the interpreter and
 builds a graph of **jobs**: `check` per file, and `ir → c → obj → link` per executable.
 A job's key is computed from its inputs before it runs (a check from the file's key, an
 object from the C text and the compiler flags), its output goes to
@@ -84,13 +84,13 @@ an uncommitted `grail.local.wiz` with this machine's paths (`nix develop` writes
 
 ```wiz
 import Grail
-def settings : Settings := Settings.empty
-  |> Settings.set "cflags" "-I/nix/store/…-gmp-…-dev/include"
-  |> Settings.set "ldflags" "-L/nix/store/…-gmp-…/lib -Wl,-rpath,/nix/store/…-gmp-…/lib"
+def settings : Grail.Settings := Grail.Settings.empty
+  |> Grail.Settings.set "cflags" "-I/nix/store/…-gmp-…-dev/include"
+  |> Grail.Settings.set "ldflags" "-L/nix/store/…-gmp-…/lib -Wl,-rpath,/nix/store/…-gmp-…/lib"
 ```
 
 For local co-development, the same file can override a registry dependency with a
-checkout: `|> Package.override "ddr3" "../wiz-ddr3"` (23m, lock v3).
+checkout: `|> Grail.Package.override "ddr3" "../wiz-ddr3"` (23m, lock v3).
 
 ## 23a: the toolchain as flags
 
@@ -102,7 +102,7 @@ compiles. Its compiler fields are its `id`, which enters grail's keys.
 
 ## 23e: the self-hosted toolchain as targets
 
-`Package.selfhost NAME ROLE` builds the self-hosted programs from `selfhost/*.wiz`
+`Grail.Package.selfhost NAME ROLE` builds the self-hosted programs from `selfhost/*.wiz`
 (`Wiz/Selfhost.lean` concatenates their sources — the parser tables are the checked-in
 `selfhost/Tables.wiz` — for grail and the tests alike): `checker`, `compiler`, and
 `bootstrap`, the fixpoint check of
@@ -113,7 +113,7 @@ leaves it out.
 
 ## 23f: a test runner
 
-`Package.tests NAME DIR` makes every `.wiz` file under `DIR` a test, with its expected
+`Grail.Package.tests NAME DIR` makes every `.wiz` file under `DIR` a test, with its expected
 output beside it in `.expected` (not the files of a nested package: a subdirectory with
 its own `grail.wiz` is left out). The first line gives the kind: `-- test: check` (the
 default: the messages, as `wiz check` prints them) or `-- test: run` (what `main` prints,
@@ -169,7 +169,7 @@ such as a link) they are zero rather than absent.
 
 ## 23h: git dependencies and a lock file
 
-`Package.dep NAME URL REV` depends on the package at a git URL (a path, `file://`,
+`Grail.Package.dep NAME URL REV` depends on the package at a git URL (a path, `file://`,
 `https://`) and revision (tag, branch or commit). `grail update` resolves each
 dependency, and theirs (from their own `grail.wiz`), to a commit, clones it to
 `.grail/packages/NAME`, and writes `grail.lock`, which is committed:
@@ -195,30 +195,30 @@ limit, and is up to date when its key's directory exists.
 
 ```wiz
 import Grail
-def package : Package := Package.new "uart"
-  |> Package.exe "icestick" "app/icestick.wiz"
+def package : Grail.Package := Grail.Package.new "uart"
+  |> Grail.Package.exe "icestick" "app/icestick.wiz"
   -- a program of the package as the tool; its output is a directory
-  |> Package.command (Command.new "gen" (Tool.exe "icestick") |> Command.arg "gen" |> Command.outDir "build/gen")
+  |> Grail.Package.command (Grail.Command.new "gen" (Grail.Tool.exe "icestick") |> Grail.Command.arg "gen" |> Grail.Command.outDir "build/gen")
   -- a program from PATH; `build/gen/proto.v` is gen's output, so this waits for gen
-  |> Package.command (Command.new "synth" (Tool.path "yosys")
-       |> Command.arg "-q" |> Command.arg "-p" |> Command.arg "synth_ice40 -top proto"
-       |> Command.arg "-o" |> Command.output "build/proto.json" |> Command.input "build/gen/proto.v")
+  |> Grail.Package.command (Grail.Command.new "synth" (Grail.Tool.path "yosys")
+       |> Grail.Command.arg "-q" |> Grail.Command.arg "-p" |> Grail.Command.arg "synth_ice40 -top proto"
+       |> Grail.Command.arg "-o" |> Grail.Command.output "build/proto.json" |> Grail.Command.input "build/gen/proto.v")
   -- always runs when named; never by a bare `grail build`
-  |> Package.phony (Command.new "flash" (Tool.path "iceprog") |> Command.input "build/proto.bin")
+  |> Grail.Package.phony (Grail.Command.new "flash" (Grail.Tool.path "iceprog") |> Grail.Command.input "build/proto.bin")
 ```
 
-* **The tool**: `Tool.path NAME` is looked up on `PATH` (a name with a `/` is a path in
-  the package) and run by that path; `Tool.exe NAME` is an `exe` target of the package,
+* **The tool**: `Grail.Tool.path NAME` is looked up on `PATH` (a name with a `/` is a path in
+  the package) and run by that path; `Grail.Tool.exe NAME` is an `exe` target of the package,
   built first and run from the store.
-* **Arguments** are data, never a shell command line: `Command.arg "text"`,
-  `Command.input PATH` and `Command.output PATH` (an argument that is a declared input or
-  output), `Command.argIn "--json=" PATH` / `Command.argOut` (a prefix and a path, one
-  argument), `Command.parts [Part.text …, Part.output …]` for anything else. Use
-  `Tool.path "sh"` when you want a shell.
-* **Declared without being an argument**: `Command.needs PATH` (input),
-  `Command.makes PATH` (output file), `Command.makesDir PATH` (output directory),
-  `Command.outDir PATH` (an output directory that is also an argument),
-  `Command.stdout PATH` (the command's stdout is this output file).
+* **Arguments** are data, never a shell command line: `Grail.Command.arg "text"`,
+  `Grail.Command.input PATH` and `Grail.Command.output PATH` (an argument that is a declared input or
+  output), `Grail.Command.argIn "--json=" PATH` / `Grail.Command.argOut` (a prefix and a path, one
+  argument), `Grail.Command.parts [Part.text …, Part.output …]` for anything else. Use
+  `Grail.Tool.path "sh"` when you want a shell.
+* **Declared without being an argument**: `Grail.Command.needs PATH` (input),
+  `Grail.Command.makes PATH` (output file), `Grail.Command.makesDir PATH` (output directory),
+  `Grail.Command.outDir PATH` (an output directory that is also an argument),
+  `Grail.Command.stdout PATH` (the command's stdout is this output file).
 * **Edges** come from paths: an input that another command declares as an output (or
   that lies under its output directory) depends on that command. Any other input is a
   source file or directory and must exist ("the input X does not exist, and no target
@@ -239,15 +239,15 @@ def package : Package := Package.new "uart"
   an earlier build; …)") unless they were changed since ("kept …: changed since grail
   installed it"); `grail clean` does the same for all of them, and removes `.grail/build`
   (the store), `bin`, `tmp` and `log`.
-* **Working directory**: the package directory, inputs as written; `Command.inOutDir`
+* **Working directory**: the package directory, inputs as written; `Grail.Command.inOutDir`
   runs it in its output directory instead (inputs then render as absolute paths).
-* **Environment**: grail's own, plus `Command.env K V` (set, and in the key).
+* **Environment**: grail's own, plus `Grail.Command.env K V` (set, and in the key).
 * **Log**: stdout and stderr are kept in the store (`log.txt`). Success prints
   `[command NAME]` (a phony command also prints its output); failure prints how it ended
   (`exit code 3`, `killed by signal 9 (SIGKILL: …)`, `timed out after …`), the last 20
   lines of its output, and keeps the whole log in `.grail/log/NAME.txt`.
-* **Phony**: `Package.phony` commands have no outputs, are never recorded, always run
-  when named, and are not built by `grail build` alone; `Command.manual` keeps an ordinary
+* **Phony**: `Grail.Package.phony` commands have no outputs, are never recorded, always run
+  when named, and are not built by `grail build` alone; `Grail.Command.manual` keeps an ordinary
   command out of a bare `grail build` too.
 * One name per target: two targets with the same name are refused (before, `grail build
   NAME` built both).
@@ -256,9 +256,9 @@ def package : Package := Package.new "uart"
 paths as written, inputs, outputs, environment, working directory), the **identity** of
 each tool, and for each input the key of the command that made it or the hash of its
 contents (a directory: every file under it, by path and contents). A tool's identity:
-for `Tool.path`, its real path (symlinks followed) and the hash of that file; for
-`Tool.exe`, its link's key (its C, the compiler and flags, its `link_c` files: a change
-that leaves the C alone reruns nothing). `Command.uses (Tool.path "abc")` adds the
+for `Grail.Tool.path`, its real path (symlinks followed) and the hash of that file; for
+`Grail.Tool.exe`, its link's key (its C, the compiler and flags, its `link_c` files: a change
+that leaves the C alone reruns nothing). `Grail.Command.uses (Grail.Tool.path "abc")` adds the
 identity of a program the command runs by itself. Since the identity is part of the key, a
 tool must be found even when nothing needs to run ("yosys: not found on PATH" fails the
 command and what depends on it, not the rest of the build).
@@ -270,8 +270,8 @@ file changes, and one that writes outside its output directory does so unseen. A
 identity is one file: under Nix that file's real path is a store path, which names the
 tool's whole closure, but elsewhere an upgrade of the tool's shared libraries or data
 files (yosys's `share/`) or of programs it finds on `PATH` changes nothing (declare them
-with `Command.needs` or `Command.uses`). Environment variables other than those set with
-`Command.env` are inherited and not in the key. This is make's and ninja's contract, not
+with `Grail.Command.needs` or `Grail.Command.uses`). Environment variables other than those set with
+`Grail.Command.env` are inherited and not in the key. This is make's and ninja's contract, not
 Nix's; what grail adds is that what *is* declared is handled exactly.
 
 ## 23j: `grail run`
@@ -310,7 +310,7 @@ printed. Tests: groups `grail-commands` and `grail-hygiene` (grail itself, as
 ## 23l: `grail lsp`
 
 `wiz lsp` finds modules under the toolchain's library, `./lib` and its `-I` directories,
-so in a grail package (`Package.lib "lib" "src"`) an editor reported `import
+so in a grail package (`Grail.Package.lib "lib" "src"`) an editor reported `import
 Icestick.Gates` as an unknown module. `grail lsp [OPTIONS…]` reads `grail.wiz` (and
 `grail.local.wiz`) and runs `wiz lsp OPTIONS…` in the package directory with the
 package's module roots as `-I` directories, in the order a `grail build` check uses
@@ -357,19 +357,19 @@ there is no server, API or token, just a git repository of text files (a directo
 
 ```wiz
 import Grail
-def package : Package := Package.new "greet"
-  |> Package.version "1.2.0"                  -- this release's version
-  |> Package.toolchain ">=0.1 <0.3"           -- the Wiz it was tested with (a range)
-  |> Package.require "std" "^0.1"             -- a registry dependency
-  |> Package.require "text" "~1.0.3"
-  |> Package.lib "greet" "src"
+def package : Grail.Package := Grail.Package.new "greet"
+  |> Grail.Package.version "1.2.0"                  -- this release's version
+  |> Grail.Package.toolchain ">=0.1 <0.3"           -- the Wiz it was tested with (a range)
+  |> Grail.Package.require "std" "^0.1"             -- a registry dependency
+  |> Grail.Package.require "text" "~1.0.3"
+  |> Grail.Package.lib "greet" "src"
 ```
 
-`Package.version` and `Package.toolchain` are optional (empty means "unversioned" and
+`Grail.Package.version` and `Grail.Package.toolchain` are optional (empty means "unversioned" and
 "any toolchain"), so an existing `grail.wiz` decodes unchanged.
 
-**`require` and `dep` stay two combinators.** `Package.dep NAME URL REV` names a source
-(a git URL and a revision), and `grail update` pins it to a commit. `Package.require
+**`require` and `dep` stay two combinators.** `Grail.Package.dep NAME URL REV` names a source
+(a git URL and a revision), and `grail update` pins it to a commit. `Grail.Package.require
 NAME REQ` names a registry package and a *version range*, resolved through the index.
 The split keeps the security and compatibility stories separate: a git dependency is a
 source you chose, a registry dependency is a constraint the index resolves. They can be
@@ -400,7 +400,7 @@ already uses for `grail.lock`):
 * `source` is the immutable archive (an `https`, `file://` or plain path URL);
   `sha256` is the SHA-256 of its bytes. `size` is the archive's byte length (R19), `tree`
   the SHA-256 of its unpacked file tree (R20), `commands` a digest of the package's
-  declared `Package.command` set (R36) and `commit` the release commit in `repo` (P0);
+  declared `Grail.Package.command` set (R36) and `commit` the release commit in `repo` (P0);
   `grail publish` writes them (pass `--commit`) and a lock v3 records the first three.
   Older entries have none of them. A build uses the locked tree, never `commit` alone:
   `commit` binds the *source* claim, the tree binds the *content*.
@@ -439,7 +439,7 @@ cloned like a URL; an ordinary directory is read in place, so uncommitted edits 
 visible.) The URL is chosen by, in order:
 
 1. `--index URL` on the command line;
-2. `Package.set "index" "URL"` in `grail.wiz` (or in the machine's
+2. `Grail.Package.set "index" "URL"` in `grail.wiz` (or in the machine's
    `grail.local.wiz`, which wins, as for toolchain settings).
 
 The intended deployment is `https://github.com/wiz-pl/fate-index`, but any git URL is
@@ -504,9 +504,9 @@ the index/integrity fields, flat sorted entries and machine-local overrides:
   (R14); a build notes when the running one differs. `(size N)` is the archive's length
   (R19), `(tree SHA256)` the hash of the unpacked tree (sorted paths and file hashes,
   R20), checked after every unpack so a hand-edited file in `.grail/packages/NAME` is
-  refused, and `(commands SHA256)` a digest of the declared `Package.command` set (R36),
+  refused, and `(commands SHA256)` a digest of the declared `Grail.Package.command` set (R36),
   so a release that silently gains a build-time command is visible in the lock.
-* **Overrides.** `Package.override NAME PATH` in the uncommitted `grail.local.wiz` takes
+* **Overrides.** `Grail.Package.override NAME PATH` in the uncommitted `grail.local.wiz` takes
   `NAME` from `PATH` instead of the index/git (R37). `grail update` records it in the
   `(override NAME PATH HASH)` section and leaves the package out of `pkg`/`dep`; a plain
   build uses the path and prints `using override NAME from PATH`; `--locked` refuses a
@@ -528,8 +528,8 @@ the index/integrity fields, flat sorted entries and machine-local overrides:
   `--offline` downloads nothing: the index, archives and git clones must be cached,
   otherwise it is an error. With no dependencies it succeeds and does nothing.
   `fetch --locked --offline` is the hermetic CI prelude (checked archives, no network).
-* **Pinning the index.** A URL index is `--index URL`, `Package.set "index" "URL"`, or
-  `--index URL#COMMIT` / `Package.set "index-commit" "COMMIT"` for a binding pin; the
+* **Pinning the index.** A URL index is `--index URL`, `Grail.Package.set "index" "URL"`, or
+  `--index URL#COMMIT` / `Grail.Package.set "index-commit" "COMMIT"` for a binding pin; the
   lock records the URL and commit that produced it either way. Without a pin the commit
   is audit metadata; with one, `update` resolves from that commit and `checkLocked`
   refuses a lock from another one. A URL index must **fast-forward** from the lock's
@@ -684,7 +684,7 @@ works on a machine with `vendor/` and on one without it. Missing archives are do
 is a check, as for `update` and `fetch`), so a CI step can only consume the committed
 lock.
 
-**Using a vendor directory.** `--vendor DIR` (or `Package.set "vendor" "DIR"` in
+**Using a vendor directory.** `--vendor DIR` (or `Grail.Package.set "vendor" "DIR"` in
 `grail.wiz`, or in `grail.local.wiz`) makes `fetch`, `build`, `test`, `run`, `lsp` and
 `doc` look each archive up by SHA-256 in `DIR/index.sexpr` first, then in the cache, and
 download only if neither has it. The hash is the identity, so the source URL is never

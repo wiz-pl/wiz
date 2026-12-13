@@ -237,14 +237,14 @@ def readConfig (tc : Toolchain) (salt : UInt64) (std dir : System.FilePath) :
   let roots := [std, dir]
   let file := dir / "grail.wiz"
   unless ← file.pathExists do return .error s!"no {file}"
-  let pkg ← match ← evalBuildFile tc salt roots file "Package.render package" with
+  let pkg ← match ← evalBuildFile tc salt roots file "Grail.Package.render package" with
     | .error e => return .error e
     | .ok x => match decodePackage x with
       | .error e => return .error s!"{file}: {e}"
       | .ok p => pure p
   let localFile := dir / "grail.local.wiz"
   if !(← localFile.pathExists) then return .ok (pkg, [])
-  match ← evalBuildFile tc salt roots localFile "Settings.render settings" with
+  match ← evalBuildFile tc salt roots localFile "Grail.Settings.render settings" with
   | .error e => pure (.error e)
   | .ok x => match decodeSettings x with
     | .error e => pure (.error s!"{localFile}: {e}")
@@ -306,7 +306,7 @@ def readIndexManifest (tc : Toolchain) (salt : UInt64) (std dir : System.FilePat
     IO (Except String (Option IndexManifest)) := do
   let file := dir / "index.wiz"
   if !(← file.pathExists) then return .ok none
-  match ← evalBuildFile tc salt [std, dir] file "Index.render index" with
+  match ← evalBuildFile tc salt [std, dir] file "Grail.Index.render index" with
   | .error e => pure (.error e)
   | .ok x => match decodeIndexManifest x with
     | .error e => pure (.error s!"{file}: {e}")

@@ -35,15 +35,15 @@ def newBuildFile (name : String) : String := newFile [
   s!"# {name}",
   "",
   s!"`grail build` builds the library and the executable, `grail run {name}` runs it and",
-  "`grail test` runs the tests under `tests/`. Add targets with `Package.lib`,",
-  "`Package.exe`, `Package.tests` and `Package.command` (see lib/Grail.wiz).",
+  "`grail test` runs the tests under `tests/`. Add targets with `Grail.Package.lib`,",
+  "`Grail.Package.exe`, `Grail.Package.tests` and `Grail.Package.command` (see lib/Grail.wiz).",
   "-/",
   "",
-  "def package : Package :=",
-  s!"  Package.new \"{name}\"",
-  s!"    |> Package.lib \"{name}-lib\" \"src\"",
-  s!"    |> Package.exe \"{name}\" \"src/Main.wiz\"",
-  "    |> Package.tests \"tests\" \"tests\""]
+  "def package : Grail.Package :=",
+  s!"  Grail.Package.new \"{name}\"",
+  s!"    |> Grail.Package.lib \"{name}-lib\" \"src\"",
+  s!"    |> Grail.Package.exe \"{name}\" \"src/Main.wiz\"",
+  "    |> Grail.Package.tests \"tests\" \"tests\""]
 
 /-- The generated `src/Main.wiz`: the smallest program. -/
 def newMainFile (name : String) : String := newFile [

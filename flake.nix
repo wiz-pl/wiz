@@ -355,8 +355,8 @@ EOF
               warm=$TMPDIR/warm-pkg
               mkdir -p "$warm"
               printf '%s\n' 'import Grail' \
-                'def package : Package := Package.new "warm"' \
-                '  |> Package.check "std" "main.wiz"' > "$warm/grail.wiz"
+                'def package : Grail.Package := Grail.Package.new "warm"' \
+                '  |> Grail.Package.check "std" "main.wiz"' > "$warm/grail.wiz"
               printf 'import Std\n' > "$warm/main.wiz"
               .lake/build/bin/grail ${addArgs tcFlags} -C "$warm" --cache "$cache" build
               fi
@@ -1584,9 +1584,9 @@ EOF
               runHook preBuild
               cat > grail.local.wiz <<EOF
 import Grail
-def settings : Settings := Settings.empty
-  |> Settings.set "cflags" "-I${lib.getDev pkgs.gmp}/include"
-  |> Settings.set "ldflags" "-L${pkgs.gmp}/lib -Wl,-rpath,${pkgs.gmp}/lib"
+def settings : Grail.Settings := Grail.Settings.empty
+  |> Grail.Settings.set "cflags" "-I${lib.getDev pkgs.gmp}/include"
+  |> Grail.Settings.set "ldflags" "-L${pkgs.gmp}/lib -Wl,-rpath,${pkgs.gmp}/lib"
 EOF
               # the C# grammar the vendored shim links. It is NOT symlinked into
               # `scry/native/`: `NativeLink.wiz` says `link_c "parser.c"`
@@ -1761,12 +1761,12 @@ EOF
               local_wiz=$(printf '%s\n' \
                 '-- This machine'"'"'s toolchain, written by the nix dev shell (flake.nix); not committed.' \
                 'import Grail' \
-                'def settings : Settings := Settings.empty' \
-                "  |> Settings.set \"cflags\" \"$WIZ_CFLAGS\"" \
-                "  |> Settings.set \"ldflags\" \"$WIZ_LDFLAGS\"" \
-                "  |> Settings.set \"llc\" \"$WIZ_LLC\"" \
-                "  |> Settings.set \"gc-cflags\" \"$WIZ_GC_CFLAGS\"" \
-                "  |> Settings.set \"gc-ldflags\" \"$WIZ_GC_LDFLAGS\"")
+                'def settings : Grail.Settings := Grail.Settings.empty' \
+                "  |> Grail.Settings.set \"cflags\" \"$WIZ_CFLAGS\"" \
+                "  |> Grail.Settings.set \"ldflags\" \"$WIZ_LDFLAGS\"" \
+                "  |> Grail.Settings.set \"llc\" \"$WIZ_LLC\"" \
+                "  |> Grail.Settings.set \"gc-cflags\" \"$WIZ_GC_CFLAGS\"" \
+                "  |> Grail.Settings.set \"gc-ldflags\" \"$WIZ_GC_LDFLAGS\"")
               [ "$(cat grail.local.wiz 2>/dev/null)" = "$local_wiz" ] || printf '%s\n' "$local_wiz" > grail.local.wiz
             fi
           '';

@@ -668,10 +668,10 @@ which is itself Wiz:
 
 ```wiz
 import Grail
-def package : Package := Package.new "hello"
-  |> Package.lib "greet" "src"           -- the modules under src/: `import Greet` is src/Greet.wiz
-  |> Package.exe "app" "App.wiz"         -- compile main to .grail/bin/app
-  |> Package.tests "tests" "tests"       -- each tests/*.wiz against its .expected
+def package : Grail.Package := Grail.Package.new "hello"
+  |> Grail.Package.lib "greet" "src"           -- the modules under src/: `import Greet` is src/Greet.wiz
+  |> Grail.Package.exe "app" "App.wiz"         -- compile main to .grail/bin/app
+  |> Grail.Package.tests "tests" "tests"       -- each tests/*.wiz against its .expected
 ```
 
 `grail build` builds everything (in parallel, and only what changed since last time),
@@ -679,7 +679,7 @@ def package : Package := Package.new "hello"
 `.wiz` file whose messages (or, with `-- test: run` on its first line, whose output) must
 match the `.expected` file beside it. `grail test --update` writes the `.expected` files.
 The tour's own examples are tests of exactly this kind (group `tour`). A `wiz-toolchain`
-file next to `grail.wiz` pins the toolchain, and `Package.dep` adds a package from a git
+file next to `grail.wiz` pins the toolchain, and `Grail.Package.dep` adds a package from a git
 repository.
 [install.md](install.md#a-first-project-with-grail) walks through a first package;
 [stages/23-grail.md](stages/23-grail.md) has the rest.

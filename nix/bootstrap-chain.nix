@@ -73,8 +73,8 @@ let
       export HOME=$TMPDIR
       cat > grail.wiz <<'EOF'
       import Grail
-      def package : Package := Package.new "wiz-selfhost"
-        |> Package.selfhost "selfhost-compiler" "compiler"
+      def package : Grail.Package := Grail.Package.new "wiz-selfhost"
+        |> Grail.Package.selfhost "selfhost-compiler" "compiler"
       EOF
       grail build selfhost-compiler
       mkdir run

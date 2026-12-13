@@ -13,7 +13,7 @@ or pushes.
 
 A failing case is re-run only if it names a golden `.wiz` file (or its failure output
 does, e.g. a `grail test` wrapper case). A `.wiz` is golden when it is under a
-`Package.tests` root of some `grail.wiz` in the tree. A case that fails for any other
+`Grail.Package.tests` root of some `grail.wiz` in the tree. A case that fails for any other
 reason (a build error, a timeout, a runner failure) is reported as "not a golden case"
 or "not diffed" and is **not** written to a `.expected` file: `grail test --update`
 never records a failure either.
@@ -188,8 +188,8 @@ def find_golden(failure: Failure, repo: Path, roots: list[tuple[Path, Path]]) ->
     if out:
         return out, ""
     if failure.case.endswith(".wiz"):
-        return [], f"{failure.case} is not under a Package.tests root"
-    return [], "the case name and its output name no .wiz under a Package.tests root"
+        return [], f"{failure.case} is not under a Grail.Package.tests root"
+    return [], "the case name and its output name no .wiz under a Grail.Package.tests root"
 
 
 def unified(old: Path | None, new: Path, display: str) -> str:
@@ -341,8 +341,8 @@ def self_test() -> int:
         mini = tmp / "mini"
         (mini / "tests").mkdir(parents=True)
         (mini / "grail.wiz").write_text(
-            'import Grail\ndef package : Package := Package.new "t" |>\n'
-            '  Package.tests "t" "tests"\n')
+            'import Grail\ndef package : Grail.Package := Grail.Package.new "t" |>\n'
+            '  Grail.Package.tests "t" "tests"\n')
         (mini / "tests" / "x.wiz").write_text("import Prelude\n")
         roots = tests_roots(mini)
         golden, why = find_golden(Failure("t", "tests/x.wiz"), mini, roots)
