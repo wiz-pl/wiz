@@ -69,7 +69,9 @@ trap 'rm -rf "$tmp"' EXIT
 # module, line, declaration, C symbol, private?
 : > "$tmp/externs"
 for f in $files; do
-  mod=$(basename "$f" .wiz)
+  # the ledger keys a row by the module path (`lib/Scry/Quire.wiz` -> `Scry.Quire`),
+  # not the file's basename
+  mod=$(printf '%s' "$f" | sed 's|^lib/||; s|\.wiz$||; s|/|.|g')
   awk -v mod="$mod" '
     /^[ \t]*(private[ \t]+)?extern[ \t]+"/ {
       priv = ($0 ~ /^[ \t]*private[ \t]+extern[ \t]+"/) ? 1 : 0
@@ -155,14 +157,12 @@ if [ "$check" = 0 ]; then
   exit 0
 fi
 
-# The five `lib/Scry` externs the pre-glob audit never saw (F53 in the audit note):
-# they have no `builtin extern:` kinds row yet, so they cannot be signature-checked.
-# Freeze that exact set — a sixth missing row, or one of these disappearing without
-# the ledger gaining its row, is a failure.
+# Every extern must have both ledger rows (the axiom and the `builtin extern:` kinds
+# row). The five `lib/Scry` externs the pre-glob audit once skipped (F53) gained their
+# rows when the join started keying the module path; an empty set is the healthy state.
 missing=$(awk -F '\t' '$5 == "?" || $6 == "<no axiom row>" || $7 == "<no builtin row>" { print $3 }' "$tmp/joined" | sort | tr '\n' ' ')
-known="Map.getU64 Map.getU64At Map.len Map.ofFd QFnv.seal "
-if [ "$missing" != "$known" ]; then
-  echo "trust-ffi-audit: externs without both ledger rows (expected exactly the five F53 names):" >&2
+if [ -n "$missing" ]; then
+  echo "trust-ffi-audit: externs without both ledger rows:" >&2
   awk -F '\t' '$5 == "?" || $6 == "<no axiom row>" || $7 == "<no builtin row>" { print "  " $2 " " $3 " (" $4 ")" }' "$tmp/joined" >&2
   bad=1
 fi
@@ -223,7 +223,22 @@ if [ "$bad" = 0 ]; then
   {
     printf '#define WIZ_API\n'
     printf '#include "runtime/wiz_rt.h"\n'
+    # the runtime parts in their documented order (runtime/WizRuntime.lean); the
+    # storage/serial/quire prototypes need the types the earlier parts define
+    printf '#include "runtime/rt_core.inc"\n'
+    printf '#include "runtime/rt_num.inc"\n'
+    printf '#include "runtime/rt_words.inc"\n'
+    printf '#include "runtime/rt_ryu.inc"\n'
+    printf '#include "runtime/rt_str.inc"\n'
+    printf '#include "runtime/rt_bytes.inc"\n'
+    printf '#include "runtime/rt_data.inc"\n'
+    printf '#include "runtime/rt_apply.inc"\n'
+    printf '#include "runtime/rt_array.inc"\n'
+    printf '#include "runtime/rt_map.inc"\n'
+    printf '#include "runtime/rt_sys.inc"\n'
+    printf '#include "runtime/rt_storage.inc"\n'
     printf '#include "lib/serial.c"\n'
+    printf '#include "lib/Scry/quire_seal.c"\n'
     cat "$tmp/check.c"
   } > "$tmp/sig.c"
 
