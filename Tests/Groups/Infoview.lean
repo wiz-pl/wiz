@@ -70,7 +70,7 @@ def infoviewGroup : Group where
   | .ok j => Json.getPath j (.cons "x" (.cons "y" .nil))
   | .error _ => .none
 #term path "{\"x\": {\"y\": 7}}"
-#term Nat.repr 1234567890123"#)
+#term Text.Nat.repr 1234567890123"#)
           [".some (.int .false 7)", r#""1234567890123""#] },
     { name := "tagged text from JSON (the protocol's shape)", run := fun _ =>
         okInfoview (goalPrelude ++ r#"#term match Json.parse "{\"tag\": [{\"ref\": 4, \"kind\": \"const\", \"name\": \"Nat\"}, {\"append\": [{\"text\": \"N\"}, {\"text\": \"at\"}]}]}" with
@@ -123,14 +123,14 @@ def infoviewGroup : Group where
           ["2", "3", "11", "1"] },
     { name := "framing: Content-Length counts UTF-8 bytes; a partial message waits", run := fun _ =>
         okInfoview (goalPrelude ++ r#"#term Infoview.Rpc.frame "{\"a\":\"λ\"}"
-#term Infoview.Rpc.unframe (String.chars (String.append (Infoview.Rpc.frame "{\"a\":\"λ\"}") "Content-Le"))
-#term Infoview.Rpc.unframe (String.chars (String.append "Content-Length: 12" (String.mk (.cons (Char.mk 13) (.cons (Char.mk 10) (.cons (Char.mk 13) (.cons (Char.mk 10) (String.chars "{\"a\":\"λ\"}"))))))))"#)
+#term Infoview.Rpc.unframe (Text.String.chars (String.append (Infoview.Rpc.frame "{\"a\":\"λ\"}") "Content-Le"))
+#term Infoview.Rpc.unframe (Text.String.chars (String.append "Content-Length: 12" (String.mk (.cons (Char.mk 13) (.cons (Char.mk 10) (.cons (Char.mk 13) (.cons (Char.mk 10) (Text.String.chars "{\"a\":\"λ\"}"))))))))"#)
           [r#""Content-Length: 10\x0d\n\x0d\n{\"a\":\"λ\"}""#,
            r#".some ("{\"a\":\"λ\"}", .cons (.mk 67) (.cons (.mk 111) (.cons (.mk 110) (.cons (.mk 116) (.cons (.mk 101) (.cons (.mk 110) (.cons (.mk 116) (.cons (.mk 45) (.cons (.mk 76) (.cons (.mk 101) .nil))))))))))"#,
            ".none"] },
     { name := "keys: arrows, SGR mouse reports, page keys; terminal widths", run := fun _ =>
-        okInfoview (goalPrelude ++ "#term Infoview.Key.decode (List.append (esc \"[A\") (List.append (String.chars \"\\tq\") (List.append (esc \"[<0;5;3M\") (esc \"[6~\"))))\n" ++
-          "#term Infoview.width (String.chars \"aλ😀́b\")")
+        okInfoview (goalPrelude ++ "#term Infoview.Key.decode (List.append (esc \"[A\") (List.append (Text.String.chars \"\\tq\") (List.append (esc \"[<0;5;3M\") (esc \"[6~\"))))\n" ++
+          "#term Infoview.width (Text.String.chars \"aλ😀́b\")")
           [".cons .up (.cons (.char 9) (.cons (.char 113) (.cons (.mouse 0 5 3 .true) (.cons .pageDown .nil))))", "5"] },
     { name := "the terminal infoview against a stub server, as text and in a pty (infoview/test.sh)", run := fun _ => do
         let tc ← toolchain
