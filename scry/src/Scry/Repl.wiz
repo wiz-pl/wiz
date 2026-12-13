@@ -62,7 +62,7 @@ def Scry.Repl.ioOr {A : Type} (what : String) (d : A) (x : Sys.EIO A) : IO A :=
     | .ok a => IO.pure a
     | .error e => IO.bind (IO.println (what ++ ": " ++ e)) (fun _ => IO.pure d))
 
-partial def Scry.Repl.ensureDir (p : String) : IO Unit := do
+partial def Scry.Repl.ensureDir (p : String) : IO __root__.Unit := do
   ok ← Sys.FS.exists p;
   match ok with
   | .true => IO.pure ()
@@ -73,7 +73,7 @@ def Scry.Repl.pjoin (a b : String) : String := String.append a (String.append "/
 def Scry.Repl.optEIO {A : Type} (what : String) (x : Sys.EIO A) : IO (Option A) :=
   Scry.Repl.ioOr what .none (Sys.EIO.bind x (fun a => Sys.EIO.pure (.some a)))
 
-def Scry.Repl.write (p text : String) : IO Unit :=
+def Scry.Repl.write (p text : String) : IO __root__.Unit :=
   Scry.Repl.ioOr p () (Sys.FS.writeFile p text)
 
 def Scry.Repl.readOpt (p : String) : IO (Option String) := do
@@ -98,20 +98,20 @@ def Scry.Repl.jsonMode : IO Bool := do
   | .none => IO.pure .false
   | .some j => IO.pure (match Json.get j "json" with | .some (.bool b) => b | _ => .false)
 
-def Scry.Repl.setJson (on : Bool) : IO Unit := do
+def Scry.Repl.setJson (on : Bool) : IO __root__.Unit := do
   Scry.Repl.ensureDir Scry.Repl.dir;
   Scry.Repl.write Scry.Repl.configPath (String.append (Json.render (Json.mkObj
     [("schema", Json.mkStr "scry-repl-config/1"), ("json", Json.mkBool on)])) "\n")
 
-def Scry.Repl.jsonOn : IO Unit := do
+def Scry.Repl.jsonOn : IO __root__.Unit := do
   Scry.Repl.setJson .true;
   IO.println "{\"schema\":\"scry-repl/1\",\"command\":\"json\",\"json\":true}"
 
-def Scry.Repl.jsonOff : IO Unit := do
+def Scry.Repl.jsonOff : IO __root__.Unit := do
   Scry.Repl.setJson .false;
   IO.println "json: off"
 
-def Scry.Repl.emit (human : String) (j : Json) : IO Unit := do
+def Scry.Repl.emit (human : String) (j : Json) : IO __root__.Unit := do
   on ← Scry.Repl.jsonMode;
   match on with
   | .true => IO.println (Json.render j)
@@ -145,7 +145,7 @@ def Scry.Repl.readUnits : IO (List Scry.Repl.Unit) := do
   | .none => IO.pure .nil
   | .some j => IO.pure (Scry.Repl.unitsOfJson (Json.getList j "units"))
 
-def Scry.Repl.saveUnits (us : List Scry.Repl.Unit) : IO Unit := do
+def Scry.Repl.saveUnits (us : List Scry.Repl.Unit) : IO __root__.Unit := do
   Scry.Repl.ensureDir Scry.Repl.dir;
   Scry.Repl.write Scry.Repl.statePath (String.append (Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl-state/1")
@@ -216,7 +216,7 @@ partial def Scry.Repl.loadEach (i : Nat) : List String → IO (List Scry.Repl.Un
     | .none => IO.pure us
 
 /-- `loadDir "proj"`: parse every `.c` under a directory once; the session holds them all. -/
-def Scry.Repl.loadDir (dir : String) : IO Unit := do
+def Scry.Repl.loadDir (dir : String) : IO __root__.Unit := do
   files ← Scry.Repl.cFiles dir;
   match files with
   | .nil => IO.println ("loadDir: no .c files under " ++ dir)
@@ -229,7 +229,7 @@ def Scry.Repl.loadDir (dir : String) : IO Unit := do
       IO.println ("loaded " ++ Nat.repr (List.length us) ++ " unit(s) from " ++ dir)
 
 /-- `load "file.c"`: parse a C file once and make it the session's unit. -/
-def Scry.Repl.load (path : String) : IO Unit := do
+def Scry.Repl.load (path : String) : IO __root__.Unit := do
   isD ← Sys.FS.isDir path;
   match isD with
   | .true => Scry.Repl.loadDir path
@@ -519,7 +519,7 @@ partial def Scry.Repl.runTaintUnits (rules : Option String) (st : Scry.Workflow.
       let st2 := pair.2;
       IO.pure (List.cons (Scry.Repl.ReportUnit.mk u.source rep) rs, st2)
 
-def Scry.Repl.saveTaint (rus : List Scry.Repl.ReportUnit) : IO Unit := do
+def Scry.Repl.saveTaint (rus : List Scry.Repl.ReportUnit) : IO __root__.Unit := do
   Scry.Repl.ensureDir Scry.Repl.dir;
   Scry.Repl.write Scry.Repl.taintPath (String.append (Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl-taint/1")
@@ -554,7 +554,7 @@ partial def Scry.Repl.migrateRecords : List Scry.Workflow.WfRecord → IO (List 
 /-- First use of the Quire REPL store: import a legacy `.scry-repl/findings.json` in one
 batch, moving each record's evidence to `.scry-repl/<id>` (P4's body rule). The old JSON
 is left in place as the inspectable export. -/
-def Scry.Repl.migrateStore : IO Unit := do
+def Scry.Repl.migrateStore : IO __root__.Unit := do
   let there := Scry.Repl.findingsPath;
   haveNew ← Sys.FS.exists there;
   match haveNew with
@@ -572,7 +572,7 @@ def Scry.Repl.migrateStore : IO Unit := do
         (Scry.WorkflowCmd.wfSaveAll there (Scry.WorkflowCmd.WfLoaded.mk Scry.Workflow.wfEmptyStore .none)
           (Scry.Workflow.WfStore.mk recs))
 
-def Scry.Repl.saveStore (st : Scry.Workflow.WfStore) : IO Unit := do
+def Scry.Repl.saveStore (st : Scry.Workflow.WfStore) : IO __root__.Unit := do
   Scry.Repl.ensureDir Scry.Repl.dir;
   Scry.Repl.migrateStore;
   Scry.Repl.ioOr "findings" ()
@@ -680,7 +680,7 @@ def Scry.Repl.recordLine (r : Scry.Workflow.WfRecord) : String :=
   ++ Json.getStr r.finding "rule" ++ "  " ++ Json.getStr r.finding "callee"
   ++ "  " ++ r.source
 
-partial def Scry.Repl.printRecords : List Scry.Workflow.WfRecord → IO Unit
+partial def Scry.Repl.printRecords : List Scry.Workflow.WfRecord → IO __root__.Unit
   | .nil => IO.pure ()
   | .cons r rest => do
     IO.println (Scry.Repl.recordLine r);
@@ -706,7 +706,7 @@ partial def Scry.Repl.findings : IO (List String) := do
         , ("findings", Json.mkArr (List.map Scry.Workflow.wfRecordJson recs)) ]);
     IO.pure (List.map (fun r => r.id) recs)
 
-def Scry.Repl.show (id : String) : IO Unit := do
+def Scry.Repl.show (id : String) : IO __root__.Unit := do
   st ← Scry.Repl.findingsStore;
   match Scry.Workflow.wfFind st id with
   | .none => IO.println ("show: no such finding: " ++ id)
@@ -720,7 +720,7 @@ def Scry.Repl.show (id : String) : IO Unit := do
        ("finding", Scry.Workflow.wfRecordJson r)])
 
 /-- Move a finding through the triage state machine and persist the store. -/
-def Scry.Repl.triage (id : String) (state : String) : IO Unit := do
+def Scry.Repl.triage (id : String) (state : String) : IO __root__.Unit := do
   st ← Scry.Repl.findingsStore;
   match Scry.Workflow.wfFind st id with
   | .none => IO.println ("triage: no such finding: " ++ id)
@@ -740,7 +740,7 @@ def Scry.Repl.triage (id : String) (state : String) : IO Unit := do
 def Scry.Repl.withDynamic (now : Nat) (r : Scry.Workflow.WfRecord) : Scry.Workflow.WfRecord :=
   { r with dynamicRel := .some "dynamic.json", lastSeen := now }
 
-def Scry.Repl.emitRepro (id : String) (res : Scry.ReproResult) : IO Unit :=
+def Scry.Repl.emitRepro (id : String) (res : Scry.ReproResult) : IO __root__.Unit :=
   let human := id ++ ": repro " ++ res.status ++ " (exit " ++ res.exitKind ++ " "
     ++ Nat.repr (match String.eq res.exitKind "signaled" with
       | .true => res.signal | .false => res.exitCode) ++ ")";
