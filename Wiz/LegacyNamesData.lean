@@ -8,8 +8,7 @@ namespace LegacyNames
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
 def sourceDigest : String := "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
 
-def keys : Array String :=
-  
+def keys : Array String := #[]
 
 /-- Is `(module, written name)` in the stage-0 allowlist? -/
 def legacy (module name : String) : Bool :=
