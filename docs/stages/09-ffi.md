@@ -254,7 +254,7 @@ program linked with a `--lib` build, both backends), `web/test.sh`.
 
 ```wiz
 import Sys
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   o ← Process.output "cat" .nil "piped through cat\n";
   EIO.lift (IO.print o.stdout);
   Env.set "GREETING" "hi";
@@ -270,7 +270,7 @@ runtime's section "system interfaces" (`runtime/`, so both backends have it).
 
 * **Errors.** Anything that can fail returns `EIO A := IO (Except String A)`, a monad of
   its own, so a `do` block stops at the first error; `EIO.lift` runs an `IO` action in
-  it and `EIO.toIO` runs it as `main`, printing the error to stderr and exiting with 1.
+  it and `Sys.EIO.toIO` runs it as `main`, printing the error to stderr and exiting with 1.
   An error reads `"<path or call>: <strerror(errno)>"`. Underneath there are two
   shapes of foreign function: a call that only succeeds or fails returns the errno
   (0 for success, `Sys.lift`), and a call that returns a value records its errno per
@@ -437,7 +437,7 @@ opt-outs, and the glue checks).
 
 ```wiz
 import Serial
-def main : IO Unit := EIO.toIO (do
+def main : IO Unit := Sys.EIO.toIO (do
   port ← Serial.open "/dev/ttyUSB1" (Serial.SerialConfig.raw8N1 .b115200);
   Fd.write port (Bytes.range 256);                      -- every byte value, NUL included
   r ← Fd.readExactlyWithin port 2 (Duration.seconds 2);
