@@ -244,7 +244,7 @@ def ffiGroup : Group where
     { name := "link_c: the same with the LLVM backend", run := fun _ =>
         linkRun linkFiles "42\n42\n" (llvm := true) },
     { name := "link_c: a module's file is relative to the module", run := fun _ =>
-        linkRun [("main.wiz", "import IO\nimport Lib.Glue\ndef main : IO Unit := IO.println (IO.Nat.toString (three 0))\n"),
+        linkRun [("main.wiz", "import IO\nimport Lib.Glue\ndef main : IO Unit := IO.println (IO.Nat.toString (Lib.Glue.three 0))\n"),
                  ("Lib/Glue.wiz", "import Prelude\nlink_c \"glue.c\"\nextern \"three\" three : Nat → Nat\n"),
                  ("Lib/glue.c", "#include <stdint.h>\nuint64_t three(uint64_t n) { return n + 3; }\n")] "3\n" },
     { name := "link_c: a missing file is an error at the command", run := fun _ => do
