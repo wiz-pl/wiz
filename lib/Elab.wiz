@@ -497,3 +497,19 @@ def Elab.evalTmOp (ty : Elab.Ty) (t : Elab.Tm ty) : Elab.HostM (Elab.Val ty) :=
 /-- `checkTm` as a `HostM` value: infer the term's code and return the dependent pair. -/
 def Elab.checkTmOp (stx : Elab.Stx) : Elab.HostM Elab.TmAny :=
   .checkTm stx (fun t => .pure t)
+
+/-- `freshMeta` as a `HostM` value (the next fresh number). -/
+def Elab.freshMetaOp (hint : String) : Elab.HostM Nat :=
+  .freshMeta hint (fun n => .pure n)
+
+/-- `spans` as a `HostM` value: the leaf and node ranges of `stx`, pre-order. -/
+def Elab.spansOp (stx : Elab.Stx) : Elab.HostM (List Elab.Span) :=
+  .spans stx (fun sps => .pure sps)
+
+/-- `option` as a `HostM` value. -/
+def Elab.optionOp (key : String) : Elab.HostM (Option String) :=
+  .option key (fun v => .pure v)
+
+/-- `report` as a `HostM` value. -/
+def Elab.reportOp (sev : Elab.Severity) (msg : String) : Elab.HostM Unit :=
+  .report sev msg (fun u => .pure u)

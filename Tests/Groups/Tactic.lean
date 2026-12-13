@@ -218,6 +218,54 @@ def checkInference : IO Unit := do
     | .nat 42 => pure ()
     | _ => throw (IO.userError s!"checkTm returned {v.tag?} (expected Nat 42)")
 
+
+/-- The command-level state requests: `spans` (the term's ranges), `freshMeta` (0, 1),
+`report` (`info` "hello") and `option` (`pp.notation`); the reader returns the sum of the
+fresh numbers and the span count (4), and the case checks the message list and the
+counter in the returned context. -/
+def checkCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (s : Elab.Stx) : Elab.HostM String := do\n" ++
+    "  a ← Elab.freshMetaOp \"a\";\n" ++
+    "  b ← Elab.freshMetaOp \"b\";\n" ++
+    "  Elab.reportOp .info \"hello\";\n" ++
+    "  sps ← Elab.spansOp s;\n" ++
+    "  o ← Elab.optionOp \"pp.notation\";\n" ++
+    "  match o with\n" ++
+    "  | .some v => Elab.HostM.pure (Nat.repr (Nat.add (Nat.add a b) (List.length sps)))\n" ++
+    "  | .none => Elab.HostM.pure \"none\"\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"commands source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let stx : Syntax := .node info "term.num" #[.node info "num" #[.atom info "42"]]
+  let arg := Wiz.HostMFfi.encodeStx stx
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f arg
+  match Wiz.HostM.runHostMIn { st := st } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) =>
+    match v.toString? with
+    | some s => checkEq "4" s
+    | none => throw (IO.userError s!"the reader returned a non-String (tag {v.tag?})")
+    match hs.messages with
+    | [("info", msg)] => checkEq "hello" msg
+    | _ => throw (IO.userError "expected exactly one info message")
+    checkEq 2 hs.next
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -675,7 +723,8 @@ def tacticGroup : Group where
         checkEq "[\"n : Nat\\n⊢ Nat\"]" (((LSP.get? r[0]! ["result", "messages"]).map (·.compress)).getD "") },
     { name := "(typed witness) elabTm/evalTm: nat, bool and string literals cross the HostM boundary", run := fun _ => checkTypedWitness },
     { name := "(trampoline) call: a HostM caller and nested HostMRes callees change the result code", run := fun _ => checkTrampoline },
-    { name := "(typed witness) checkTm: inference returns the dependent pair and evalTm consumes it", run := fun _ => checkInference }
+    { name := "(typed witness) checkTm: inference returns the dependent pair and evalTm consumes it", run := fun _ => checkInference },
+    { name := "(command state) spans, freshMeta, report and option cross the HostM boundary", run := fun _ => checkCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup

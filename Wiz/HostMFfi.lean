@@ -191,6 +191,12 @@ def encodeBaseTy : Nat → RVal
   | 1 => mkCon 1 []
   | _ => mkCon 2 []
 
+/-- One `Elab.Span` (a Wiz structure: a Sigma chain of `start`/`stop`). -/
+def encodeSpan (s : SourceInfo) : RVal := mkStruct [.nat s.start, .nat s.stop]
+
+/-- A `List Elab.Span`, the `spans` answer. -/
+def encodeSpans (ss : List SourceInfo) : RVal := encList (ss.map encodeSpan)
+
 /-! ## Decoders (the Wiz → host direction)
 
 `elabTm`/`evalTm` take `Elab.Stx`/`Elab.Ty`/`Elab.Tm` values built by Wiz code, so the

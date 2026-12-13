@@ -82,6 +82,10 @@ host built can be read back by the same run). -/
 structure HostCtx where
   st : CommandState ZeroOneMany := {}
   handles : Array (Term ZeroOneMany × Nat) := #[]
+  /-- the `freshMeta` counter -/
+  next : Nat := 0
+  /-- the messages `report` produced, in order (`severity`, text) -/
+  messages : List (String × String) := []
 
 /-- The head name of a type, when it has one (`Nat`, `Bool`, `String`, …): the same
 inspection `#eval` uses for `Bool`'s constructor readback. -/
@@ -173,9 +177,25 @@ structure Frame where
   k : RVal
   mode : Nat
 
+/-- The `spans` answer: every leaf and node range of the syntax tree, pre-order. -/
+partial def spansOf : Syntax → List SourceInfo
+  | .missing => []
+  | .atom i _ => [i]
+  | .ident i _ => [i]
+  | .node i _ args =>
+    i :: args.toList.foldr (fun c acc => List.append (spansOf c) acc) []
+
+/-- A `Elab.Severity`'s name, as the `report` message's severity. -/
+def severityName : RVal → Except String String
+  | .obj 0 fs => if fs.isEmpty then .ok "info" else .error "Elab.Severity.info: malformed"
+  | .obj 1 fs => if fs.isEmpty then .ok "warning" else .error "Elab.Severity.warning: malformed"
+  | .obj 2 fs => if fs.isEmpty then .ok "error" else .error "Elab.Severity.error: malformed"
+  | _ => .error "Elab.Severity: malformed"
+
 /-- The work loop. `mode` is the current chain's kind (0 = `HostM`, 1 = `HostMRes`); the
 requests are the same tags in both, and a `call` always switches to the callee's
-`HostMRes` (mode 1). `formats`/`source` and the typed witness handlers are shared. -/
+`HostMRes` (mode 1). `formats`/`source`, the typed witness and the command-level state
+requests are shared. -/
 partial def runGo (ctx : HostCtx) (code : Code) (formats source : RVal) (mode : Nat)
     (frames : List Frame) (v : RVal) : Except String (RVal × HostCtx) :=
   match v with
@@ -197,13 +217,33 @@ partial def runGo (ctx : HostCtx) (code : Code) (formats source : RVal) (mode : 
         | fr :: rest => runGo ctx code formats source fr.mode rest (apply code fr.k fs[modeOff]!)
       | 1 => runGo ctx code formats source mode frames (apply code fs[modeOff]! formats)
       | 2 => runGo ctx code formats source mode frames (apply code fs[modeOff]! source)
-      | 3 => .error "Elab.HostM.spans: the host has no consumer for this request yet"
+      | 3 => do
+        let stx ← HostMFfi.decodeStx fs[modeOff]!
+        let sps := HostMFfi.encodeSpans (spansOf stx)
+        runGo ctx code formats source mode frames (apply code fs[modeOff + 1]! sps)
       | 4 => .error "Elab.HostM.lookup: the host has no consumer for this request yet"
       | 5 => .error "Elab.HostM.declare: the host has no consumer for this request yet"
-      | 6 => .error "Elab.HostM.freshMeta: the host has no consumer for this request yet"
+      | 6 => do
+        let n := ctx.next
+        runGo { ctx with next := Nat.succ n } code formats source mode frames
+          (apply code fs[modeOff + 1]! (.nat n))
       | 7 => .error "Elab.HostM.unify: the host has no consumer for this request yet"
-      | 8 => .error "Elab.HostM.option: the host has no consumer for this request yet"
-      | 9 => .error "Elab.HostM.report: the host has no consumer for this request yet"
+      | 8 => do
+        let key ← HostMFfi.decodeString fs[modeOff]!
+        let val := match key with
+          | "pp.notation" =>
+            if ctx.st.globals.pp.useNotation then .obj 1 #[Wiz.Elab.encodeString "true"]
+            else .obj 1 #[Wiz.Elab.encodeString "false"]
+          | "pp.all" =>
+            if ctx.st.globals.pp.useNotation then .obj 1 #[Wiz.Elab.encodeString "false"]
+            else .obj 1 #[Wiz.Elab.encodeString "true"]
+          | _ => .obj 0 #[]
+        runGo ctx code formats source mode frames (apply code fs[modeOff + 1]! val)
+      | 9 => do
+        let sev ← severityName fs[modeOff]!
+        let msg ← HostMFfi.decodeString fs[modeOff + 1]!
+        runGo { ctx with messages := List.append ctx.messages (.cons (sev, msg) .nil) }
+          code formats source mode frames (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
       | 10 => do
         let stx ← HostMFfi.decodeStx fs[modeOff]!
         let tag ← HostMFfi.decodeTy fs[modeOff + 1]!
