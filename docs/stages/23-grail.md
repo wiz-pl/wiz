@@ -710,10 +710,10 @@ a corrupt entry, and the `vendor --locked`/`--offline` failures).
 `grail new NAME [--dir DIR]` writes the smallest package that builds, runs and tests:
 
 ```
-grail.wiz        Package.new "NAME"
-                   |> Package.lib "NAME-lib" "src"
-                   |> Package.exe "NAME" "src/Main.wiz"
-                   |> Package.tests "tests" "tests"
+grail.wiz        Grail.Package.new "NAME"
+                   |> Grail.Package.lib "NAME-lib" "src"
+                   |> Grail.Package.exe "NAME" "src/Main.wiz"
+                   |> Grail.Package.tests "tests" "tests"
 src/Main.wiz     import Std; def main : IO Unit := IO.println "hello from NAME"
 tests/hello.wiz  a `-- test: run` golden test, with hello.expected
 README.md        how to build, run and test it
