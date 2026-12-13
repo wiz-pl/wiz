@@ -391,6 +391,22 @@ def main() -> int:
                 changed.append((p.relative_to(ROOT).as_posix(), cnt))
                 if args.apply:
                     p.write_text(t, encoding='utf-8')
+    # The trust ledgers are reviewed data (reason/owner/date), but their declaration and
+    # item columns are derived from the declarations: follow the renames, or the trust
+    # walk reports every renamed trust source as new+stale. (The walk is the check; this
+    # keeps a batch from tripping it.)
+    for base in (ROOT / ".github" / "trust-baseline.tsv", ROOT / "scry" / "trust-baseline.tsv"):
+        if not base.exists():
+            continue
+        b = base.read_text(encoding="utf-8")
+        u = b
+        for name, tgt in sorted(pairs, key=lambda nt: len(nt[0]), reverse=True):
+            u = re.sub(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", tgt, u)
+        if u != b:
+            changed.append((base.relative_to(ROOT).as_posix(),
+                            sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", b)) for name, _ in pairs)))
+            if args.apply:
+                base.write_text(u, encoding="utf-8")
     for p, n in changed[:12]:
         print(f"  {'rewrote' if args.apply else 'would rewrite'} {p} ({n} occurrence(s))")
     if len(changed) > 12:
