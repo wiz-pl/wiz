@@ -825,8 +825,8 @@ def Tx.lineAt (xs : Trace (Bool × Bits8)) (u : Nat) : Hdl.Core.HwTy.El Line.cod
   Trace.Mealy.outAt txM (txC 4).init (Trace.map Tx.embIn xs) u
 
 -- atoms
-def Tx.idleA : TL (TxS × (Bool × Bits8)) := TL.now (fun (o : TxS × (Bool × Bits8)) => o.1.l = 0)
-def Tx.goA (e : Bits8) : TL (TxS × (Bool × Bits8)) := TL.now (fun (o : TxS × (Bool × Bits8)) => o.1.l = 0 ∧ o.2 = (.true, e))
+def Tx.idleA : Temporal.TL (TxS × (Bool × Bits8)) := Temporal.TL.now (fun (o : TxS × (Bool × Bits8)) => o.1.l = 0)
+def Tx.goA (e : Bits8) : Temporal.TL (TxS × (Bool × Bits8)) := Temporal.TL.now (fun (o : TxS × (Bool × Bits8)) => o.1.l = 0 ∧ o.2 = (.true, e))
 
 -- The line is whatever the specification's state says: high when idle (`lineOf d 0`
 -- is the bit shifted out last, a one shifted in).
@@ -837,7 +837,7 @@ def Tx.lineOf_idle (d : Bits8) : Tx.lineOf d 0 = .true := rfl
 
 -- (T1) □ (idle → line high), for every input trace.
 def Tx.idleHigh (xs : Trace (Bool × Bits8)) :
-    TL.always (TL.imp Tx.idleA (fun (σ : Trace (TxS × (Bool × Bits8))) (u : Nat) => Tx.lineAt xs u = Tx.embOut .true)) (Tx.obs xs) 0 :=
+    Temporal.TL.always (Temporal.TL.imp Tx.idleA (fun (σ : Trace (TxS × (Bool × Bits8))) (u : Nat) => Tx.lineAt xs u = Tx.embOut .true)) (Tx.obs xs) 0 :=
   fun (k : Nat) (h : (Tx.run xs (Nat.add k 0)).l = 0) =>
     Logic.Eq.trans (Tx.lineAt_spec xs (Nat.add k 0))
       (Logic.Eq.congrArg (fun (l : Nat) => Tx.embOut (Tx.lineOf (Tx.run xs (Nat.add k 0)).d l)) h)
@@ -884,9 +884,9 @@ def Tx.frame (xs : Trace (Bool × Bits8)) (t : Nat) (e : Bits8) (hidle : (Tx.run
       (Logic.Eq.congrArg Tx.embOut (Trace.Nat.all_spec (Tx.lineBit e) 40 (Tx.lineBits e) m hm)))
 
 -- the same as a temporal formula: for a rigid byte `e`, goA e |=> the 40 cycles of the
--- frame (`TL.during` reads the offset from the start of the frame)
+-- frame (`Temporal.TL.during` reads the offset from the start of the frame)
 def Tx.frameTL (xs : Trace (Bool × Bits8)) (e : Bits8) :
-    TL.always (TL.imp (Tx.goA e) (fun (σ : Trace (TxS × (Bool × Bits8))) (t : Nat) =>
+    Temporal.TL.always (Temporal.TL.imp (Tx.goA e) (fun (σ : Trace (TxS × (Bool × Bits8))) (t : Nat) =>
       (m : Nat) → Nat.lt m 40 = .true → Tx.lineAt xs (Nat.add m (Nat.succ t)) = Tx.embOut (Uart.frameBit e (Nat.div m 4)))) (Tx.obs xs) 0 :=
   fun (k : Nat) (h : (Tx.run xs (Nat.add k 0)).l = 0 ∧ xs (Nat.add k 0) = (.true, e)) => Tx.frame xs (Nat.add k 0) e h.1 h.2
 

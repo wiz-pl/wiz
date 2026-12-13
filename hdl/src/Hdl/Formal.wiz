@@ -7,7 +7,7 @@ import Hdl.Temporal
 an `` `ifdef FORMAL `` harness: the properties become immediate assertions (`assert`,
 `assume`, `cover`) clocked by the design's clock, with `$past`, `$stable`, `$rose` and
 `$fell`, and `(* anyconst *)` declarations for symbolic constants. The harness is the
-external-checking side of `hdl/src/Hdl/Temporal.wiz`: each constructor says which `TL`
+external-checking side of `hdl/src/Hdl/Temporal.wiz`: each constructor says which `Temporal.TL`
 formula it is (over the design's observation trace), and the emitted check is the same
 formula on the Verilog signals. A kernel proof is still what `Hdl.Temporal` gives; this
 lets SymbiYosys (`sby`) or `yosys-smtbmc` discharge the same property without one.
@@ -24,12 +24,12 @@ IO.writeFile "delay.v" (Hdl.Formal.Verilog.emitFormal "delay" c [p])
 IO.writeFile "delay.sby" (Hdl.Formal.sby "delay.v" "delay" "bmc" 8)
 ```
 
-The property language is deliberately a *monitor* language, not all of `TL`: quantifier
+The property language is deliberately a *monitor* language, not all of `Temporal.TL`: quantifier
 nesting, unbounded liveness (`◇`), `until` and SVA sequences/`##[m:n]` are not emitted
 yet (see "Gaps" in the module docs). What is emitted maps one-to-one onto the usual
-`ifdef FORMAL` idioms, so the harness is readable and every line has a `TL` reading:
+`ifdef FORMAL` idioms, so the harness is readable and every line has a `Temporal.TL` reading:
 
-| constructor | `TL` reading | emitted check |
+| constructor | `Temporal.TL` reading | emitted check |
 |---|---|---|
 | `Hdl.Formal.FKind.always t` | `□ (nowB t)` | `always @(posedge clk) assert (t);` |
 | `Hdl.Formal.FKind.implies a t` | `□ (a |-> t)` | `assert (!(a) || (t));` |
@@ -50,10 +50,10 @@ otherwise an unconstrained value and a spurious failure).
 ## Gaps
 
 * SVA operators beyond the table: `##[m:n]`, `[*n]`, `throughout`, `until`, `s_eventually`
-  and multi-clock properties. The `TL` layer has `until`, `delayRange`, `within` and
+  and multi-clock properties. The `Temporal.TL` layer has `until`, `delayRange`, `within` and
   fairness; their emission needs a proper SVA sequence printer (yosys 0.70 does not
   parse `|->` itself, so the current encoding is immediate assertions).
-* Liveness (`TL.eventually`, `TL.leadsTo`, `TL.infOften`, `TL.WF`) is not emitted:
+* Liveness (`Temporal.TL.eventually`, `Temporal.TL.leadsTo`, `Temporal.TL.infOften`, `Temporal.TL.WF`) is not emitted:
   BMC and k-induction prove safety, not liveness; a liveness proof needs a lasso or a
   ranking argument, and would be a different `.sby` engine.
 * Datapath terms are not type checked against the circuit's `Hdl.Core.HwTy`: a name that is not
@@ -102,7 +102,7 @@ def Hdl.Formal.FTerm.const (name : String) (w : Nat) : Hdl.Formal.FTerm := Hdl.F
 ------------------------------------------------------------------------------------
 -- Properties (the checks a harness emits)
 
-/-- The kind of a monitor. Each is a `TL` formula over the design's observation trace;
+/-- The kind of a monitor. Each is a `Temporal.TL` formula over the design's observation trace;
 see the table in the module docs. -/
 inductive Hdl.Formal.FKind where
   | always (t : Hdl.Formal.FTerm)

@@ -140,7 +140,7 @@ def Scry.QuireCursor.QSnapshot.indexNodes (d : Scry.QuireStorage.IndexDef) (v : 
 -- ## Advancing
 
 /-- The fuel for a fact chain: a chain cannot be longer than the file's pages. -/
-def Scry.QuireCursor.QPlan.fuel {a : Type} (p : Scry.QuireCursor.QPlan a) : Nat := Nat.succ (Nat.div (Map.len p.snap.map) Scry.QuireStorage.pageSize)
+def Scry.QuireCursor.QPlan.fuel {a : Type} (p : Scry.QuireCursor.QPlan a) : Nat := Nat.succ (Nat.div (Scry.QuireMmap.Map.len p.snap.map) Scry.QuireStorage.pageSize)
 
 /-- The next result, or the end. The plan is an accumulator (no linear argument). -/
 partial def Scry.QuireCursor.QAdvance {a : Type} (p : Scry.QuireCursor.QPlan a) : Scry.QuireCursor.QAdvanced a :=

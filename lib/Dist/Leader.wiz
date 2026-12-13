@@ -197,9 +197,9 @@ def Leader.nextAct {N : Nat} (a : Leader.Act N) (s : Leader N) : List (Leader N)
 /-- A step is membership in the executable transition list. -/
 def Leader.Step {N : Nat} (a : Leader.Act N) (s s' : Leader N) : Prop := s' ∈ Leader.nextAct a s
 
-/-- The election protocol as an `LTS`. -/
-def Leader.lts (N : Nat) : LTS (Leader N) (Leader.Act N) :=
-  LTS.mk (fun (s : Leader N) =>
+/-- The election protocol as an `Temporal.LTS`. -/
+def Leader.lts (N : Nat) : Temporal.LTS (Leader N) (Leader.Act N) :=
+  Temporal.LTS.mk (fun (s : Leader N) =>
     (i : Nat) → Leader.getRole s i = Leader.Role.follower ∧ Leader.getVoted s i = Bool.false) (Leader.Step)
 
 /-- The invariant holds initially (nobody is a leader). -/
@@ -303,11 +303,11 @@ def Leader.preserve (N : Nat) : (a : Leader.Act N) → (s s' : Leader N) → Lea
     Logic.Eq.mpr' (fun (z : Leader N) => Leader.Inv z) h.2 (Leader.inv_after_elect s i hall hno)
 
 /-- A run of the election protocol. -/
-def Leader.Run (N : Nat) (σ : Trace (Leader N)) : Prop := LTS.Run (Leader.lts N) σ
+def Leader.Run (N : Nat) (σ : Trace (Leader N)) : Prop := Temporal.LTS.Run (Leader.lts N) σ
 
 /-- Leader safety for every `N` and every run: a leader has every vote. -/
-def Leader.safety (N : Nat) (σ : Trace (Leader N)) (h : Leader.Run N σ) : TL.always (TL.now (Leader.Inv)) σ 0 :=
-  LTS.invariant (Leader.lts N) Leader.Inv (fun (s : Leader N) (hi : (i : Nat) → Leader.getRole s i = Leader.Role.follower ∧ Leader.getVoted s i = .false) =>
+def Leader.safety (N : Nat) (σ : Trace (Leader N)) (h : Leader.Run N σ) : Temporal.TL.always (Temporal.TL.now (Leader.Inv)) σ 0 :=
+  Temporal.LTS.invariant (Leader.lts N) Leader.Inv (fun (s : Leader N) (hi : (i : Nat) → Leader.getRole s i = Leader.Role.follower ∧ Leader.getVoted s i = .false) =>
     Leader.init_inv s hi) (fun (a : Leader.Act N) (s s' : Leader N) (hinv : Leader.Inv s) (hstep : Leader.Step a s s') =>
       Leader.preserve N a s s' hinv hstep) σ h
 
@@ -342,8 +342,8 @@ def Elect2.Step (_ : Elect2.Act) (s s' : Elect2) : Prop := s'.leader = .true
 /-- The initial state: no votes, no leader. -/
 def Elect2.init : Elect2 := Elect2.mk .false .false .false
 
-/-- The completion protocol as an `LTS`. -/
-def Elect2.lts : LTS Elect2 Elect2.Act := LTS.mk (fun (s : Elect2) => s = Elect2.init) Elect2.Step
+/-- The completion protocol as an `Temporal.LTS`. -/
+def Elect2.lts : Temporal.LTS Elect2 Elect2.Act := Temporal.LTS.mk (fun (s : Elect2) => s = Elect2.init) Elect2.Step
 
 /-- The goal: a leader is chosen. -/
 def Elect2.leaderB (s : Elect2) : Bool := s.leader
@@ -362,20 +362,20 @@ eventually chosen from every time. The proof is a direct use of `WF`: `advance` 
 enabled, so it is taken at some time, and a taken `advance` ends in a leader. -/
 def Elect2.liveB (σ : Trace Elect2) (hrun : Elect2.lts.Run σ) (hwf : Elect2.lts.WF .advance σ 0) : (u : Nat) → ∃ k, Elect2.leaderB (σ (Nat.add k u)) = .true :=
   fun (u : Nat) =>
-    let hen : TL.eventually (TL.always (TL.now (Elect2.lts.enabled .advance))) σ 0 := Logic.Ex.intro (fun (k : Nat) =>
-      TL.always (TL.now (Elect2.lts.enabled .advance)) σ (Nat.add k 0)) 0 (fun (j : Nat) =>
+    let hen : Temporal.TL.eventually (Temporal.TL.always (Temporal.TL.now (Elect2.lts.enabled .advance))) σ 0 := Logic.Ex.intro (fun (k : Nat) =>
+      Temporal.TL.always (Temporal.TL.now (Elect2.lts.enabled .advance)) σ (Nat.add k 0)) 0 (fun (j : Nat) =>
         Elect2.enabled (σ (Nat.add j 0)))
-    let hinf : TL.always (TL.eventually (Elect2.lts.taken .advance)) σ 0 := hwf hen
-    let hAt : TL.eventually (Elect2.lts.taken .advance) σ u := Logic.Eq.mp' (fun (t : Nat) =>
-      TL.eventually (Elect2.lts.taken .advance) σ t) (Nat.add_zero u) (hinf u)
+    let hinf : Temporal.TL.always (Temporal.TL.eventually (Elect2.lts.taken .advance)) σ 0 := hwf hen
+    let hAt : Temporal.TL.eventually (Elect2.lts.taken .advance) σ u := Logic.Eq.mp' (fun (t : Nat) =>
+      Temporal.TL.eventually (Elect2.lts.taken .advance) σ t) (Nat.add_zero u) (hinf u)
     Logic.Ex.elim hAt (fun (k : Nat) (hk : Elect2.lts.taken .advance σ (Nat.add k u)) =>
       Logic.Ex.intro (fun (j : Nat) => Elect2.leaderB (σ (Nat.add j u)) = .true) (Nat.succ k) hk)
 
 /-- Liveness as a leads-to: from a state with no leader, a leader is eventually chosen.
 The hypothesis is exactly the fair action; without it the theorem is false
 (`Elect2.idleNoLeader`). -/
-def Elect2.live (σ : Trace Elect2) (hrun : Elect2.lts.Run σ) (hwf : Elect2.lts.WF .advance σ 0) : TL.leadsTo (TL.nowB (fun (s : Elect2) =>
-  Bool.not s.leader)) (TL.nowB Elect2.leaderB) σ 0 :=
+def Elect2.live (σ : Trace Elect2) (hrun : Elect2.lts.Run σ) (hwf : Elect2.lts.WF .advance σ 0) : Temporal.TL.leadsTo (Temporal.TL.nowB (fun (s : Elect2) =>
+  Bool.not s.leader)) (Temporal.TL.nowB Elect2.leaderB) σ 0 :=
     fun (k : Nat) (_ : Bool.not (σ (Nat.add k 0)).leader = .true) =>
       Elect2.liveB σ hrun hwf (Nat.add k 0)
 
@@ -386,8 +386,8 @@ def Elect2.idleTrace : Trace Elect2 := Trace.const Elect2.init
 def Elect2.idleRun : Elect2.lts.Run Elect2.idleTrace := Logic.And.intro rfl (fun (t : Nat) => Logic.Or.inl rfl)
 
 /-- The idle trace never chooses a leader. -/
-def Elect2.idleNoLeader : ¬ TL.eventually (TL.nowB Elect2.leaderB) Elect2.idleTrace 0 :=
-  fun (h : TL.eventually (TL.nowB Elect2.leaderB) Elect2.idleTrace 0) =>
+def Elect2.idleNoLeader : ¬ Temporal.TL.eventually (Temporal.TL.nowB Elect2.leaderB) Elect2.idleTrace 0 :=
+  fun (h : Temporal.TL.eventually (Temporal.TL.nowB Elect2.leaderB) Elect2.idleTrace 0) =>
     Logic.Ex.elim h (fun (k : Nat) (hk : Elect2.leaderB (Elect2.idleTrace (Nat.add k 0)) = .true) =>
       Logic.Bool.trueNeFalse hk)
 
@@ -395,9 +395,9 @@ def Elect2.idleNoLeader : ¬ TL.eventually (TL.nowB Elect2.leaderB) Elect2.idleT
 taken, but the trace never changes. -/
 def Elect2.idleNotFair : ¬ Elect2.lts.WF .advance Elect2.idleTrace 0 :=
   fun (hwf : Elect2.lts.WF .advance Elect2.idleTrace 0) =>
-    let hen : TL.eventually (TL.always (TL.now (Elect2.lts.enabled .advance))) Elect2.idleTrace 0 := Logic.Ex.intro (fun (k : Nat) =>
-      TL.always (TL.now (Elect2.lts.enabled .advance)) Elect2.idleTrace (Nat.add k 0)) 0 (fun (j : Nat) =>
+    let hen : Temporal.TL.eventually (Temporal.TL.always (Temporal.TL.now (Elect2.lts.enabled .advance))) Elect2.idleTrace 0 := Logic.Ex.intro (fun (k : Nat) =>
+      Temporal.TL.always (Temporal.TL.now (Elect2.lts.enabled .advance)) Elect2.idleTrace (Nat.add k 0)) 0 (fun (j : Nat) =>
         Elect2.enabled Elect2.init)
-    let hinf : TL.always (TL.eventually (Elect2.lts.taken .advance)) Elect2.idleTrace 0 := hwf hen
+    let hinf : Temporal.TL.always (Temporal.TL.eventually (Elect2.lts.taken .advance)) Elect2.idleTrace 0 := hwf hen
     Logic.Ex.elim (hinf 0) (fun (k : Nat) (hk : Elect2.lts.taken .advance Elect2.idleTrace (Nat.add k 0)) =>
       Logic.Bool.trueNeFalse (Logic.Eq.symm hk))

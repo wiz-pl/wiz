@@ -522,11 +522,11 @@ def hdlGroup : Group where
         okLibs (← Tests.hdlRead "examples/hdl-temporal.wiz") },
     { name := "H14 T: temporal notation □ ◇ ○ ~> |-> |=>, printed back; `|=>` leaves `fun`/`match` alone (13o)", run := fun _ => do
         okLibs ("import Hdl.Temporal\n" ++
-          "def p (a b : TL Nat) : TL Nat := □ (a ~> ◇ b)\n#check p\n#check fun (a b : TL Nat) => TL.always (TL.leadsTo a (TL.eventually b))\n" ++
-          "#check fun (a b : TL Nat) => a |-> ○ b\n#check fun (a b : TL Nat) => a |=> b |-> a\n" ++
+          "def p (a b : Temporal.TL Nat) : Temporal.TL Nat := □ (a ~> ◇ b)\n#check p\n#check fun (a b : Temporal.TL Nat) => Temporal.TL.always (Temporal.TL.leadsTo a (Temporal.TL.eventually b))\n" ++
+          "#check fun (a b : Temporal.TL Nat) => a |-> ○ b\n#check fun (a b : Temporal.TL Nat) => a |=> b |-> a\n" ++
           "def q (n : Nat) : Nat := match n with\n  |.zero=>1\n  | .succ k => k\ndef r : Nat → Nat := fun x=>x\n#eval q 0")
-          ["p : TL Nat → TL Nat → TL Nat", "fun a b => □ (a ~> ◇ b) : TL Nat → TL Nat → TL Nat",
-           "fun a b => a |-> ○ b : TL Nat → TL Nat → TL Nat", "fun a b => a |=> b |-> a : TL Nat → TL Nat → TL Nat", "1"] },
+          ["p : Temporal.TL Nat → Temporal.TL Nat → Temporal.TL Nat", "fun a b => □ (a ~> ◇ b) : Temporal.TL Nat → Temporal.TL Nat → Temporal.TL Nat",
+           "fun a b => a |-> ○ b : Temporal.TL Nat → Temporal.TL Nat → Temporal.TL Nat", "fun a b => a |=> b |-> a : Temporal.TL Nat → Temporal.TL Nat → Temporal.TL Nat", "1"] },
     { name := "Hdl.Formal: the ifdef FORMAL harness (monitors, $past/$stable/anyconst, reset assumption, .sby) is emitted verbatim", run := fun _ => do
         let texts ← hdlFormalTexts
         -- the harness is inside the ifdef and the non-formal module is Verilog.emit's:

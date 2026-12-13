@@ -500,7 +500,7 @@ that, not the lowering.
   local/field whose call site is unknown; a recursive lambda call warns and is havoc.
 * **A lambda passed directly to a framework callee** whose invocation policy
   `Scry.Cs.callbacks` knows (`List.ForEach`, the LINQ operators with a selector or
-  predicate, `Task.Run`, `Configure`, the minimal-API `Map*`) is lowered at the call
+  predicate, `Task.Run`, `Configure`, the minimal-API `Scry.QuireMmap.Map*`) is lowered at the call
   site: the body is in the caller (its first parameter bound to the receiver's value,
   the element abstraction the lowering has), the call still passes an opaque `fnptr`,
   and there is no `lambda body not lowered` row for that shape. The table does not
@@ -1322,7 +1322,7 @@ erased, so the element is not a distinct location yet). A direct lambda at that 
 is lowered inline at the call site (`lowerArgsCb`), and the emitted call still passes an
 opaque `fnptr`; the row says nothing about the callee's result or memory effect —
 `Scry.Models` owns those. Rows for `Task.Run`, `ContinueWith`, the DI `Add*`/
-`Configure` factories and the minimal-API `Map*` handlers cover the framework's other
+`Configure` factories and the minimal-API `Scry.QuireMmap.Map*` handlers cover the framework's other
 invocation shapes; a handler's request parameter is bound to the pattern argument (a
 conservative value: the request object is not a value the lowering has, so no request
 source is invented, and a flow that needs one is still a later slice). The table is **not** applied to a class of the unit:

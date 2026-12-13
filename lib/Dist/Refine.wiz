@@ -26,21 +26,21 @@ so a separate `encode`/`decode` checker is not needed here.
 
 /-- `f` refines the implementation `I` to the abstract `A`: initial states map to initial
 states, and each implementation step stutters or is matched by one abstract step. -/
-def Dist.Refine.Refines {SI AI SA AA : Type} (I : LTS SI AI) (A : LTS SA AA) (f : SI → SA) : Prop :=
+def Dist.Refine.Refines {SI AI SA AA : Type} (I : Temporal.LTS SI AI) (A : Temporal.LTS SA AA) (f : SI → SA) : Prop :=
   ((s : SI) → I.init s → A.init (f s)) ∧ ((s : SI) → (a : AI) → (s' : SI) → I.step a s s' → f s' = f s ∨ (∃ b, A.step b (f s) (f s')))
 
 /-- The first obligation: initial states map to initial states. -/
-def Dist.Refine.Refines.init {SI AI SA AA : Type} (I : LTS SI AI) (A : LTS SA AA) (f : SI → SA) (h : Dist.Refine.Refines I A f) (s : SI) (hi : I.init s) : A.init (f s) :=
+def Dist.Refine.Refines.init {SI AI SA AA : Type} (I : Temporal.LTS SI AI) (A : Temporal.LTS SA AA) (f : SI → SA) (h : Dist.Refine.Refines I A f) (s : SI) (hi : I.init s) : A.init (f s) :=
   h.1 s hi
 
 /-- The second obligation: a step stutters or is matched by an abstract step. -/
-def Dist.Refine.Refines.step {SI AI SA AA : Type} (I : LTS SI AI) (A : LTS SA AA) (f : SI → SA) (h : Dist.Refine.Refines I A f) (s : SI) (a : AI) (s' : SI) (hs : I.step a s s') : f s' = f s ∨ (∃ b, A.step b (f s) (f s')) :=
+def Dist.Refine.Refines.step {SI AI SA AA : Type} (I : Temporal.LTS SI AI) (A : Temporal.LTS SA AA) (f : SI → SA) (h : Dist.Refine.Refines I A f) (s : SI) (a : AI) (s' : SI) (hs : I.step a s s') : f s' = f s ∨ (∃ b, A.step b (f s) (f s')) :=
   h.2 s a s' hs
 
 /-- Safety refinement: every run of the implementation maps to a run of the abstract
 machine. The abstract trace is `Trace.map f σ`; a stuttering implementation step is a
 stuttering abstract step. -/
-def Dist.Refine.Refines.safety {SI AI SA AA : Type} (I : LTS SI AI) (A : LTS SA AA) (f : SI → SA) (h : Dist.Refine.Refines I A f) (σ : Trace SI) (hr : I.Run σ) : A.Run (Trace.map f σ) :=
+def Dist.Refine.Refines.safety {SI AI SA AA : Type} (I : Temporal.LTS SI AI) (A : Temporal.LTS SA AA) (f : SI → SA) (h : Dist.Refine.Refines I A f) (σ : Trace SI) (hr : I.Run σ) : A.Run (Trace.map f σ) :=
   Logic.And.intro (h.1 (σ 0) hr.1) (fun (t : Nat) =>
     Logic.Or.elim (hr.2 t) (fun (e : σ (Nat.succ t) = σ t) =>
       Logic.Or.inl (Logic.Eq.congrArg f e)) (fun (w : ∃ a, I.step a (σ t) (σ (Nat.succ t))) =>
@@ -50,13 +50,13 @@ def Dist.Refine.Refines.safety {SI AI SA AA : Type} (I : LTS SI AI) (A : LTS SA 
 
 /-- An abstract invariant transfers along a refinement: if `P` holds of every abstract
 run, then `P ∘ f` holds of every implementation run. -/
-def Dist.Refine.Refines.safetyInv {SI AI SA AA : Type} (I : LTS SI AI) (A : LTS SA AA) (f : SI → SA) (h : Dist.Refine.Refines I A f) (P : SA → Prop) (hP : (τ : Trace SA) → A.Run τ → TL.always (TL.now P) τ 0) (σ : Trace SI) (hr : I.Run σ) : TL.always (TL.now (fun (s : SI) =>
+def Dist.Refine.Refines.safetyInv {SI AI SA AA : Type} (I : Temporal.LTS SI AI) (A : Temporal.LTS SA AA) (f : SI → SA) (h : Dist.Refine.Refines I A f) (P : SA → Prop) (hP : (τ : Trace SA) → A.Run τ → Temporal.TL.always (Temporal.TL.now P) τ 0) (σ : Trace SI) (hr : I.Run σ) : Temporal.TL.always (Temporal.TL.now (fun (s : SI) =>
   P (f s))) σ 0 :=
     hP (Trace.map f σ) (Dist.Refine.Refines.safety I A f h σ hr)
 
 /-- Composition of refinements: `I` refines `B` by `g ∘ f` when `I` refines `A` by `f`
 and `A` refines `B` by `g`. -/
-def Dist.Refine.Refines.comp {SI AI SA AA SB AB : Type} (I : LTS SI AI) (A : LTS SA AA) (B : LTS SB AB) (f : SI → SA) (g : SA → SB) (h1 : Dist.Refine.Refines I A f) (h2 : Dist.Refine.Refines A B g) : Dist.Refine.Refines I B (fun (s : SI) =>
+def Dist.Refine.Refines.comp {SI AI SA AA SB AB : Type} (I : Temporal.LTS SI AI) (A : Temporal.LTS SA AA) (B : Temporal.LTS SB AB) (f : SI → SA) (g : SA → SB) (h1 : Dist.Refine.Refines I A f) (h2 : Dist.Refine.Refines A B g) : Dist.Refine.Refines I B (fun (s : SI) =>
   g (f s)) :=
     Logic.And.intro (fun (s : SI) (hi : I.init s) =>
       h2.1 (f s) (h1.1 s hi)) (fun (s : SI) (a : AI) (s' : SI) (hs : I.step a s s') =>
@@ -76,22 +76,22 @@ def Dist.Refine.boolFalseOfNeTrue (b : Bool) (h : ¬ b = .true) : b = .false :=
 /-- The abstract machine of the counterexample: state `Bool`, one action, and a step
 that always goes to `true`. Its liveness goal `◇ true` holds of every **fair** run; a run
 that stutters at `false` forever is also a run (cf. `Dist.Refine.CounterImpl`). -/
-def Dist.Refine.CounterAbs : LTS Bool Bool :=
-  LTS.mk (fun (s : Bool) => s = Bool.false) (fun (_ : Bool) (_ : Bool) (s' : Bool) => s' = .true)
+def Dist.Refine.CounterAbs : Temporal.LTS Bool Bool :=
+  Temporal.LTS.mk (fun (s : Bool) => s = Bool.false) (fun (_ : Bool) (_ : Bool) (s' : Bool) => s' = .true)
 
 /-- The abstract liveness claim: every fair abstract run eventually reaches `true`. This
 is the property a forward simulation of safety would need to preserve. -/
-def Dist.Refine.CounterAbsLive : (τ : Trace Bool) → Dist.Refine.CounterAbs.Run τ → Dist.Refine.CounterAbs.WF .false τ 0 → TL.eventually (TL.now (fun (s : Bool) =>
+def Dist.Refine.CounterAbsLive : (τ : Trace Bool) → Dist.Refine.CounterAbs.Run τ → Dist.Refine.CounterAbs.WF .false τ 0 → Temporal.TL.eventually (Temporal.TL.now (fun (s : Bool) =>
   s = .true)) τ 0 :=
     fun (τ : Trace Bool) (hr : Dist.Refine.CounterAbs.Run τ) (hwf : Dist.Refine.CounterAbs.WF .false τ 0) =>
       -- The action is enabled at every state (its successor is `true`), so `◇□enabled`
       -- holds with witness 0. Fairness gives a time where the action is taken; a taken
       -- step always ends at `true`.
-      let hen : TL.eventually (TL.always (TL.now (Dist.Refine.CounterAbs.enabled .false))) τ 0 := Logic.Ex.intro (fun (k : Nat) =>
-        TL.always (TL.now (Dist.Refine.CounterAbs.enabled .false)) τ (Nat.add k 0)) 0 (fun (j : Nat) =>
+      let hen : Temporal.TL.eventually (Temporal.TL.always (Temporal.TL.now (Dist.Refine.CounterAbs.enabled .false))) τ 0 := Logic.Ex.intro (fun (k : Nat) =>
+        Temporal.TL.always (Temporal.TL.now (Dist.Refine.CounterAbs.enabled .false)) τ (Nat.add k 0)) 0 (fun (j : Nat) =>
           Logic.Ex.intro (fun (s' : Bool) =>
             Dist.Refine.CounterAbs.step .false (τ (Nat.add j 0)) s') Bool.true rfl)
-      let hinf : TL.always (TL.eventually (Dist.Refine.CounterAbs.taken .false)) τ 0 := hwf hen
+      let hinf : Temporal.TL.always (Temporal.TL.eventually (Dist.Refine.CounterAbs.taken .false)) τ 0 := hwf hen
       Logic.Ex.elim (hinf 0) (fun (k : Nat) (hk : Dist.Refine.CounterAbs.taken .false τ (Nat.add k 0)) =>
         let htrue : τ (Nat.succ (Nat.add k 0)) = .true := hk
         Logic.Ex.intro (fun (j : Nat) =>
@@ -99,8 +99,8 @@ def Dist.Refine.CounterAbsLive : (τ : Trace Bool) → Dist.Refine.CounterAbs.Ru
             τ (Nat.succ z) = .true) (Nat.add_zero (Nat.add k 0)) htrue))
 
 /-- The implementation: state `Bool`, one action, every step is a stutter (`s' = s`). -/
-def Dist.Refine.CounterImpl : LTS Bool Bool :=
-  LTS.mk (fun (s : Bool) => s = Bool.false) (fun (_ : Bool) (s : Bool) (s' : Bool) => s' = s)
+def Dist.Refine.CounterImpl : Temporal.LTS Bool Bool :=
+  Temporal.LTS.mk (fun (s : Bool) => s = Bool.false) (fun (_ : Bool) (s : Bool) (s' : Bool) => s' = s)
 
 /-- The refinement map: everything maps to `false`. -/
 def Dist.Refine.CounterMap : Bool → Bool := fun (_ : Bool) => Bool.false
@@ -127,7 +127,7 @@ the action is taken at every time. -/
 def Dist.Refine.CounterImplFair : Dist.Refine.CounterImpl.WFair (fun (_ : Bool) =>
   Bool.true) Dist.Refine.CounterTrace :=
     fun (a : Bool) (_ : (fun (_ : Bool) => Bool.true) a = .true) =>
-      fun (_ : TL.eventually (TL.always (TL.now (Dist.Refine.CounterImpl.enabled a))) Dist.Refine.CounterTrace 0) =>
+      fun (_ : Temporal.TL.eventually (Temporal.TL.always (Temporal.TL.now (Dist.Refine.CounterImpl.enabled a))) Dist.Refine.CounterTrace 0) =>
         fun (u : Nat) =>
           Logic.Ex.intro (fun (k : Nat) =>
             Dist.Refine.CounterImpl.taken a Dist.Refine.CounterTrace (Nat.add k u)) 0 rfl
@@ -136,9 +136,9 @@ def Dist.Refine.CounterImplFair : Dist.Refine.CounterImpl.WFair (fun (_ : Bool) 
 but the abstract liveness goal fails on the mapped trace. Forward simulation alone does
 not preserve liveness; `RefinesLive` (P3) must add the fairness link. -/
 def Dist.Refine.Refines.liveness_fails : Dist.Refine.Refines Dist.Refine.CounterImpl Dist.Refine.CounterAbs Dist.Refine.CounterMap ∧ Dist.Refine.CounterImpl.Run Dist.Refine.CounterTrace ∧ Dist.Refine.CounterImpl.WFair (fun (_ : Bool) =>
-  Bool.true) Dist.Refine.CounterTrace ∧ ¬ TL.eventually (TL.now (fun (s : Bool) =>
+  Bool.true) Dist.Refine.CounterTrace ∧ ¬ Temporal.TL.eventually (Temporal.TL.now (fun (s : Bool) =>
     s = .true)) (Trace.map Dist.Refine.CounterMap Dist.Refine.CounterTrace) 0 :=
-      Logic.And.intro Dist.Refine.CounterRefines (Logic.And.intro Dist.Refine.CounterRun (Logic.And.intro Dist.Refine.CounterImplFair (fun (h : TL.eventually (TL.now (fun (s : Bool) =>
+      Logic.And.intro Dist.Refine.CounterRefines (Logic.And.intro Dist.Refine.CounterRun (Logic.And.intro Dist.Refine.CounterImplFair (fun (h : Temporal.TL.eventually (Temporal.TL.now (fun (s : Bool) =>
         s = .true)) (Trace.map Dist.Refine.CounterMap Dist.Refine.CounterTrace) 0) =>
           Logic.Ex.elim h (fun (k : Nat) (hk : Dist.Refine.CounterMap (Dist.Refine.CounterTrace k) = .true) =>
             Logic.Bool.trueNeFalse hk))))

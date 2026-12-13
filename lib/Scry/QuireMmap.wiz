@@ -13,22 +13,22 @@ read-only mapping of the store's file, the 32-byte page header, the 32-byte prim
 records, the B+tree walk, the two meta slots, and a per-page checksum that can be
 skipped on the hot path.
 
-* `Map` is a `foreign_type` in the `lib/Sys.wiz` style: `Map.ofFd` is `mmap` (read-only,
-  `PROT_READ | MAP_SHARED`), the finalizer is `munmap`, `Map.len` is the mapped length,
-  and `Map.getU64At` is the bounds-checked unaligned wide load (`none` outside the
-  mapping) — a bad page number or offset is an error, never a `SIGSEGV`. `Map.getU64`
+* `Scry.QuireMmap.Map` is a `foreign_type` in the `lib/Sys.wiz` style: `Scry.QuireMmap.Map.ofFd` is `mmap` (read-only,
+  `PROT_READ | MAP_SHARED`), the finalizer is `munmap`, `Scry.QuireMmap.Map.len` is the mapped length,
+  and `Scry.QuireMmap.Map.getU64At` is the bounds-checked unaligned wide load (`none` outside the
+  mapping) — a bad page number or offset is an error, never a `SIGSEGV`. `Scry.QuireMmap.Map.getU64`
   is the same load without the check, for offsets a caller has already checked (the
-  decoder only uses it after `Store.pageBase` or a meta-slot bound).
-* Pages are read in place: a `MappedSnapshot` holds the `Map` handle and a root page number,
+  decoder only uses it after `Scry.QuireMmap.Store.pageBase` or a meta-slot bound).
+* Pages are read in place: a `Scry.QuireMmap.MappedSnapshot` holds the `Scry.QuireMmap.Map` handle and a root page number,
   and a lookup copies one 32-byte record, never a page. The mapping is reference
   counted like every other `foreign_type`, so a snapshot kept across a commit keeps its
   mapping alive.
 * Writes do not go through the map. The commit path is `pwrite` + `fsync` (slice 2), so
   the mapping is read-only and no `msync` is needed.
-* `Store.checkPage`/`MappedSnapshot.getNodeWith`/`MappedSnapshot.indexBucketWith` take a
+* `Scry.QuireMmap.Store.checkPage`/`Scry.QuireMmap.MappedSnapshot.getNodeWith`/`Scry.QuireMmap.MappedSnapshot.indexBucketWith` take a
   `verify : Bool`: `.true` recomputes the page's FNV-1a-64 checksum, `.false` only
-  bounds-checks the page. The wrappers `MappedSnapshot.open`, `MappedSnapshot.getNode` and
-  `MappedSnapshot.indexBucket` verify by default (the first slice's choice). The meta slots
+  bounds-checks the page. The wrappers `Scry.QuireMmap.MappedSnapshot.open`, `Scry.QuireMmap.MappedSnapshot.getNode` and
+  `Scry.QuireMmap.MappedSnapshot.indexBucket` verify by default (the first slice's choice). The meta slots
   are always checksummed (two 64-byte reads per open), so a torn meta write is never
   read.
 
@@ -66,7 +66,7 @@ halves read and write one format:
   1 and §2.3 puts two 64-byte slots on page 0; the valid slot with the larger `txid`
   wins;
 * magic: the note gives no value, so a nonzero magic plus a valid checksum and
-  `format = 2` identifies a slot (`Store.metaMagic` is what the writer uses);
+  `format = 2` identifies a slot (`Scry.QuireMmap.Store.metaMagic` is what the writer uses);
 * `format = 2`; checksums are FNV-1a-64 over the page (or meta record) with the
   checksum field zeroed, offset basis `0xcbf29ce484222325`, prime `0x100000001b3`;
 * never-reuse pages: roots and snapshots are valid forever; compaction renames a new
@@ -77,48 +77,48 @@ halves read and write one format:
 
 /-- A read-only mapping of a store file. Like `Sys.Fd`, an ordinary reference-counted
 `foreign_type`: copies share the mapping and it is unmapped when the last one goes. -/
-foreign_type Map (finalizer := "wiz_store_map_free")
+foreign_type Scry.QuireMmap.Map (finalizer := "wiz_store_map_free")
 /-- `mmap` the descriptor read-only. `len` is clamped to the file's size (mapping past
 the end of a file would `SIGBUS` on the first read there), and 0 is `EINVAL`; an error
 is `NULL` and `Sys.errno`. The descriptor may be closed once the map exists. -/
-extern "wiz_store_mmap_ro" Map.ofFd : Sys.Fd → Nat → IO Map
+extern "wiz_store_mmap_ro" Scry.QuireMmap.Map.ofFd : Sys.Fd → Nat → IO Scry.QuireMmap.Map
 /-- The mapped length in bytes. -/
-extern "wiz_store_map_len" Map.len : Map → Nat
+extern "wiz_store_map_len" Scry.QuireMmap.Map.len : Scry.QuireMmap.Map → Nat
 /-- The little-endian `u64` at byte offset `off`, or `none` when the eight bytes are not
 all inside the mapping. This is the safe load: an out-of-range offset is a value, not a
 fault. Unaligned offsets are fine (`memcpy` in C). -/
-extern "wiz_store_get_u64_at" Map.getU64At : Map → Nat → Option Word.U64
+extern "wiz_store_get_u64_at" Scry.QuireMmap.Map.getU64At : Scry.QuireMmap.Map → Nat → Option Word.U64
 /-- The same load without the bounds check. Only for offsets the caller has checked
-against `Map.len` (the decoder checks the page once, then reads the page's fields). -/
-extern "wiz_store_get_u64" Map.getU64 : Map → Nat → Word.U64
+against `Scry.QuireMmap.Map.len` (the decoder checks the page once, then reads the page's fields). -/
+extern "wiz_store_get_u64" Scry.QuireMmap.Map.getU64 : Scry.QuireMmap.Map → Nat → Word.U64
 
 /-- `mmap` a descriptor, failing with the C library's message (`Sys.check`). -/
-def Store.mapFile (fd : Sys.Fd) (length : Nat) : Sys.EIO Map := Sys.check "mmap" (Map.ofFd fd length)
+def Scry.QuireMmap.Store.mapFile (fd : Sys.Fd) (length : Nat) : Sys.EIO Scry.QuireMmap.Map := Sys.check "mmap" (Scry.QuireMmap.Map.ofFd fd length)
 
 -- ## The format, version 2
 
 /-- `4096`: the unit of COW, checksum and mapping. -/
-def Store.pageSize : Nat := 4096
+def Scry.QuireMmap.Store.pageSize : Nat := 4096
 /-- The page header's size in bytes. -/
-def Store.headerSize : Nat := 32
+def Scry.QuireMmap.Store.headerSize : Nat := 32
 /-- A primary node record's size in bytes. -/
-def Store.recordSize : Nat := 32
+def Scry.QuireMmap.Store.recordSize : Nat := 32
 /-- An index leaf record's size in bytes (`value`, `node`). -/
-def Store.indexRecordSize : Nat := 16
+def Scry.QuireMmap.Store.indexRecordSize : Nat := 16
 /-- An internal page record's size (`key`, `child`, `pad`). -/
-def Store.internalRecordSize : Nat := 16
+def Scry.QuireMmap.Store.internalRecordSize : Nat := 16
 /-- The on-disk format version (`meta.format`). Version 2 adds the registry root at meta
 offset 40; the read path ignores it, so the fields it uses are unchanged. -/
-def Store.formatVersion : Nat := 2
+def Scry.QuireMmap.Store.formatVersion : Nat := 2
 /-- The on-disk magic (`store-durable`'s `metaMagic`). -/
-def Store.metaMagic : Word.U64 := Word.U64.ofNat 0x57495a53544f5245
+def Scry.QuireMmap.Store.metaMagic : Word.U64 := Word.U64.ofNat 0x57495a53544f5245
 /-- The offsets a meta slot may start at (page 0, its second 64-byte slot, page 1). -/
-def Store.metaOffsets : List Nat := [0, 64, 4096]
+def Scry.QuireMmap.Store.metaOffsets : List Nat := [0, 64, 4096]
 /-- The deepest tree walk accepted before the file is called cyclic/corrupt. -/
-def Store.maxDepth : Nat := 64
+def Scry.QuireMmap.Store.maxDepth : Nat := 64
 
 /-- The page kinds of version 2. -/
-inductive PageKind where
+inductive Scry.QuireMmap.PageKind where
   | leaf
   | internal
   | indexLeaf
@@ -129,7 +129,7 @@ inductive PageKind where
   | other (code : Nat)
 
 /-- The kind for a header's `u16`. -/
-def PageKind.ofNat (n : Nat) : PageKind :=
+def Scry.QuireMmap.PageKind.ofNat (n : Nat) : Scry.QuireMmap.PageKind :=
   match n with
   | 1 => .leaf
   | 2 => .internal
@@ -141,7 +141,7 @@ def PageKind.ofNat (n : Nat) : PageKind :=
   | k => .other k
 
 /-- The number on disk for a kind (`other k` is `k`). -/
-def PageKind.code : PageKind → Nat
+def Scry.QuireMmap.PageKind.code : Scry.QuireMmap.PageKind → Nat
   | .leaf => 1
   | .internal => 2
   | .indexLeaf => 3
@@ -153,7 +153,7 @@ def PageKind.code : PageKind → Nat
 
 /-- What the decoder refuses. `outOfRange` is a read outside the mapping or a page — the
 safe path instead of a fault; `corrupt` is a checksum mismatch. -/
-inductive StoreError where
+inductive Scry.QuireMmap.StoreError where
   | outOfRange (what : String) (offset : Nat) (length : Nat)
   | corrupt (page : Word.U64) (expected : Word.U64) (found : Word.U64)
   | badKind (page : Word.U64) (kind : Nat)
@@ -162,7 +162,7 @@ inductive StoreError where
   | tooDeep (page : Word.U64)
 
 /-- A readable message (the test prints it; a real caller matches instead). -/
-def StoreError.message : StoreError → String
+def Scry.QuireMmap.StoreError.message : Scry.QuireMmap.StoreError → String
   | .outOfRange what off len =>
     String.append "out of range: " (String.append what
       (String.append " at " (String.append (Nat.toString off)
@@ -182,8 +182,8 @@ def StoreError.message : StoreError → String
 -- ## The page header
 
 /-- The decoded 32-byte page header. `kindCode` is the `u16` as stored. -/
-structure PageHeader where
-  kind : PageKind
+structure Scry.QuireMmap.PageHeader where
+  kind : Scry.QuireMmap.PageKind
   kindCode : Nat
   n : Nat
   free : Nat
@@ -193,145 +193,145 @@ structure PageHeader where
   right : Word.U64
 
 /-- The header at an already-bounds-checked page base. -/
-def Store.headerAt (m : Map) (base : Nat) : PageHeader :=
-  let w0 := Word.UIntN.toNat (Map.getU64 m base);
+def Scry.QuireMmap.Store.headerAt (m : Scry.QuireMmap.Map) (base : Nat) : Scry.QuireMmap.PageHeader :=
+  let w0 := Word.UIntN.toNat (Scry.QuireMmap.Map.getU64 m base);
   let kind := Nat.land w0 0xffff;
-  let right := Nat.land (Word.UIntN.toNat (Map.getU64 m (Nat.add base 24))) 0xffffffff;
-  PageHeader.mk (PageKind.ofNat kind) kind
+  let right := Nat.land (Word.UIntN.toNat (Scry.QuireMmap.Map.getU64 m (Nat.add base 24))) 0xffffffff;
+  Scry.QuireMmap.PageHeader.mk (Scry.QuireMmap.PageKind.ofNat kind) kind
     (Nat.land (Nat.shiftRight w0 16) 0xffff)
-    (Nat.land (Word.UIntN.toNat (Map.getU64 m (Nat.add base 4))) 0xffff)
-    (Nat.land (Nat.shiftRight (Word.UIntN.toNat (Map.getU64 m (Nat.add base 4))) 16) 0xffff)
-    (Map.getU64 m (Nat.add base 8))
-    (Map.getU64 m (Nat.add base 16))
+    (Nat.land (Word.UIntN.toNat (Scry.QuireMmap.Map.getU64 m (Nat.add base 4))) 0xffff)
+    (Nat.land (Nat.shiftRight (Word.UIntN.toNat (Scry.QuireMmap.Map.getU64 m (Nat.add base 4))) 16) 0xffff)
+    (Scry.QuireMmap.Map.getU64 m (Nat.add base 8))
+    (Scry.QuireMmap.Map.getU64 m (Nat.add base 16))
     (Word.U64.ofNat right)
 
 /-- The byte offset of page `page`, or `outOfRange` when the whole page is not inside
-the mapping. Every tree read starts here; the unchecked `Map.getU64` calls after it are
+the mapping. Every tree read starts here; the unchecked `Scry.QuireMmap.Map.getU64` calls after it are
 inside the page. -/
-def Store.pageBase (m : Map) (page : Word.U64) : Except StoreError Nat :=
-  let off := Nat.mul (Word.UIntN.toNat page) Store.pageSize;
-  match Nat.le (Nat.add off Store.pageSize) (Map.len m) with
+def Scry.QuireMmap.Store.pageBase (m : Scry.QuireMmap.Map) (page : Word.U64) : Except Scry.QuireMmap.StoreError Nat :=
+  let off := Nat.mul (Word.UIntN.toNat page) Scry.QuireMmap.Store.pageSize;
+  match Nat.le (Nat.add off Scry.QuireMmap.Store.pageSize) (Scry.QuireMmap.Map.len m) with
   | .true => .ok off
-  | .false => .error (.outOfRange "page" off Store.pageSize)
+  | .false => .error (.outOfRange "page" off Scry.QuireMmap.Store.pageSize)
 
 /-- The records a leaf page can hold: `(4096 - 32) / 32` = 127. -/
-def Store.leafRecCap : Nat := Nat.div (Nat.sub Store.pageSize Store.headerSize) Store.recordSize
+def Scry.QuireMmap.Store.leafRecCap : Nat := Nat.div (Nat.sub Scry.QuireMmap.Store.pageSize Scry.QuireMmap.Store.headerSize) Scry.QuireMmap.Store.recordSize
 /-- The records an internal page (or an index leaf: the same 16-byte slot) can hold: 254. -/
-def Store.internalRecCap : Nat :=
-  Nat.div (Nat.sub Store.pageSize Store.headerSize) Store.internalRecordSize
+def Scry.QuireMmap.Store.internalRecCap : Nat :=
+  Nat.div (Nat.sub Scry.QuireMmap.Store.pageSize Scry.QuireMmap.Store.headerSize) Scry.QuireMmap.Store.internalRecordSize
 
 /-- A page header's `n`, clamped to the slots that actually fit in the page. `n` is disk
 input: `pageBase` bounds the page, but not an index derived from a corrupt count, so
-every slot loop caps the header before its unchecked `Map.getU64` calls. A file this
+every slot loop caps the header before its unchecked `Scry.QuireMmap.Map.getU64` calls. A file this
 writer produced is unaffected (`n` is the slot count); a corrupt or hostile one reads
 garbage slots, never a byte past the mapping. -/
-def Store.capSlots (n cap : Nat) : Nat :=
+def Scry.QuireMmap.Store.capSlots (n cap : Nat) : Nat :=
   match Nat.le n cap with
   | .true => n
   | .false => cap
 
 /-- The header of a page, bounds-checked. -/
-def Store.header (m : Map) (page : Word.U64) : Except StoreError PageHeader :=
-  match Store.pageBase m page with
+def Scry.QuireMmap.Store.header (m : Scry.QuireMmap.Map) (page : Word.U64) : Except Scry.QuireMmap.StoreError Scry.QuireMmap.PageHeader :=
+  match Scry.QuireMmap.Store.pageBase m page with
   | .error e => .error e
-  | .ok base => .ok (Store.headerAt m base)
+  | .ok base => .ok (Scry.QuireMmap.Store.headerAt m base)
 
 -- ## Checksums: FNV-1a-64, over the page with the checksum field zeroed
 
 /-- FNV-1a-64's offset basis. -/
-def Store.fnvOffset : Word.U64 := Word.U64.ofNat 0xcbf29ce484222325
+def Scry.QuireMmap.Store.fnvOffset : Word.U64 := Word.U64.ofNat 0xcbf29ce484222325
 /-- FNV-1a-64's prime. -/
-def Store.fnvPrime : Word.U64 := Word.U64.ofNat 0x100000001b3
+def Scry.QuireMmap.Store.fnvPrime : Word.U64 := Word.U64.ofNat 0x100000001b3
 /-- One FNV-1a-64 byte (the number's low eight bits). -/
-def Store.fnvByte (h : Word.U64) (b : Nat) : Word.U64 :=
-  Word.UIntN.mul (Word.UIntN.xor h (Word.U64.ofNat (Nat.mod b 256))) Store.fnvPrime
+def Scry.QuireMmap.Store.fnvByte (h : Word.U64) (b : Nat) : Word.U64 :=
+  Word.UIntN.mul (Word.UIntN.xor h (Word.U64.ofNat (Nat.mod b 256))) Scry.QuireMmap.Store.fnvPrime
 
 /-- FNV-1a-64 over a byte list (the reference definition; the test builds its fixture
 with this one). -/
-def Store.fnvBytesFrom : Word.U64 → List Nat → Word.U64
+def Scry.QuireMmap.Store.fnvBytesFrom : Word.U64 → List Nat → Word.U64
   | h, .nil => h
-  | h, .cons b bs => Store.fnvBytesFrom (Store.fnvByte h b) bs
+  | h, .cons b bs => Scry.QuireMmap.Store.fnvBytesFrom (Scry.QuireMmap.Store.fnvByte h b) bs
 
 /-- FNV-1a-64 over a byte list. -/
-def Store.fnvBytes (bs : List Nat) : Word.U64 := Store.fnvBytesFrom Store.fnvOffset bs
+def Scry.QuireMmap.Store.fnvBytes (bs : List Nat) : Word.U64 := Scry.QuireMmap.Store.fnvBytesFrom Scry.QuireMmap.Store.fnvOffset bs
 
 /-- FNV-1a-64 over `bs` with the `skipLen` bytes at `skip` read as zero (the checksum
 field): the writer's definition. -/
-def Store.fnvExceptFrom : Word.U64 → Nat → Nat → Nat → List Nat → Word.U64
+def Scry.QuireMmap.Store.fnvExceptFrom : Word.U64 → Nat → Nat → Nat → List Nat → Word.U64
   | h, i, skip, skipLen, .nil => h
   | h, i, skip, skipLen, .cons b bs =>
     let inSkip := if Nat.le skip i then Nat.lt i (Nat.add skip skipLen) else Bool.false;
-    Store.fnvExceptFrom (Store.fnvByte h (if inSkip then 0 else b))
+    Scry.QuireMmap.Store.fnvExceptFrom (Scry.QuireMmap.Store.fnvByte h (if inSkip then 0 else b))
       (Nat.succ i) skip skipLen bs
 
 /-- FNV-1a-64 over `bs`, with the checksum field at `skip` zeroed. -/
-def Store.fnvExcept (bs : List Nat) (skip : Nat) (skipLen : Nat) : Word.U64 :=
-  Store.fnvExceptFrom Store.fnvOffset 0 skip skipLen bs
+def Scry.QuireMmap.Store.fnvExcept (bs : List Nat) (skip : Nat) (skipLen : Nat) : Word.U64 :=
+  Scry.QuireMmap.Store.fnvExceptFrom Scry.QuireMmap.Store.fnvOffset 0 skip skipLen bs
 
 /-- The checksum of a page image (the field at byte 16 is zeroed). -/
-def Store.pageChecksum (bytes : List Nat) : Word.U64 := Store.fnvExcept bytes 16 8
+def Scry.QuireMmap.Store.pageChecksum (bytes : List Nat) : Word.U64 := Scry.QuireMmap.Store.fnvExcept bytes 16 8
 
 /-- The checksum of a meta record of `width` bytes (the field in its last eight bytes
 is zeroed). Only the record's `width` bytes are folded: the rest of the page is not
 part of it. -/
-def Store.metaChecksumBytes (bytes : List Nat) (width : Nat) : Word.U64 :=
-  Store.fnvExcept (List.take width bytes) (Nat.sub width 8) 8
+def Scry.QuireMmap.Store.metaChecksumBytes (bytes : List Nat) (width : Nat) : Word.U64 :=
+  Scry.QuireMmap.Store.fnvExcept (List.take width bytes) (Nat.sub width 8) 8
 
 /-- Byte `k` of a little-endian word. -/
-def Store.wordByte (w : Word.U64) (k : Nat) : Nat :=
+def Scry.QuireMmap.Store.wordByte (w : Word.U64) (k : Nat) : Nat :=
   Word.UIntN.toNat (Word.UIntN.land (Word.UIntN.shiftRight w (Nat.mul 8 k)) (Word.U64.ofNat 255))
 
 /-- One FNV-1a-64 word: its eight little-endian bytes, in order. -/
-def Store.fnvWord (h0 : Word.U64) (w : Word.U64) : Word.U64 :=
-  let h1 := Store.fnvByte h0 (Store.wordByte w 0);
-  let h2 := Store.fnvByte h1 (Store.wordByte w 1);
-  let h3 := Store.fnvByte h2 (Store.wordByte w 2);
-  let h4 := Store.fnvByte h3 (Store.wordByte w 3);
-  let h5 := Store.fnvByte h4 (Store.wordByte w 4);
-  let h6 := Store.fnvByte h5 (Store.wordByte w 5);
-  let h7 := Store.fnvByte h6 (Store.wordByte w 6);
-  Store.fnvByte h7 (Store.wordByte w 7)
+def Scry.QuireMmap.Store.fnvWord (h0 : Word.U64) (w : Word.U64) : Word.U64 :=
+  let h1 := Scry.QuireMmap.Store.fnvByte h0 (Scry.QuireMmap.Store.wordByte w 0);
+  let h2 := Scry.QuireMmap.Store.fnvByte h1 (Scry.QuireMmap.Store.wordByte w 1);
+  let h3 := Scry.QuireMmap.Store.fnvByte h2 (Scry.QuireMmap.Store.wordByte w 2);
+  let h4 := Scry.QuireMmap.Store.fnvByte h3 (Scry.QuireMmap.Store.wordByte w 3);
+  let h5 := Scry.QuireMmap.Store.fnvByte h4 (Scry.QuireMmap.Store.wordByte w 4);
+  let h6 := Scry.QuireMmap.Store.fnvByte h5 (Scry.QuireMmap.Store.wordByte w 5);
+  let h7 := Scry.QuireMmap.Store.fnvByte h6 (Scry.QuireMmap.Store.wordByte w 6);
+  Scry.QuireMmap.Store.fnvByte h7 (Scry.QuireMmap.Store.wordByte w 7)
 
 /-- The page's checksum, folded eight bytes at a time. `i` is the word index, `fuel` the
 words left; word 2 (byte 16, the checksum field) reads as zero. -/
-def Store.pageChecksumFrom : Map → Nat → Nat → Nat → Word.U64 → Word.U64
+def Scry.QuireMmap.Store.pageChecksumFrom : Scry.QuireMmap.Map → Nat → Nat → Nat → Word.U64 → Word.U64
   | m, base, i, .zero, h => h
   | m, base, i, .succ f, h =>
     let w := match Nat.beq i 2 with
       | .true => Word.U64.ofNat 0
-      | .false => Map.getU64 m (Nat.add base (Nat.mul i 8));
-    Store.pageChecksumFrom m base (Nat.succ i) f (Store.fnvWord h w)
+      | .false => Scry.QuireMmap.Map.getU64 m (Nat.add base (Nat.mul i 8));
+    Scry.QuireMmap.Store.pageChecksumFrom m base (Nat.succ i) f (Scry.QuireMmap.Store.fnvWord h w)
 
 /-- The checksum stored in the header of a page (bounds-checked). -/
-def Store.pageChecksumAt (m : Map) (page : Word.U64) : Except StoreError Word.U64 :=
-  match Store.pageBase m page with
+def Scry.QuireMmap.Store.pageChecksumAt (m : Scry.QuireMmap.Map) (page : Word.U64) : Except Scry.QuireMmap.StoreError Word.U64 :=
+  match Scry.QuireMmap.Store.pageBase m page with
   | .error e => .error e
-  | .ok base => .ok (Store.pageChecksumFrom m base 0 (Nat.div Store.pageSize 8) Store.fnvOffset)
+  | .ok base => .ok (Scry.QuireMmap.Store.pageChecksumFrom m base 0 (Nat.div Scry.QuireMmap.Store.pageSize 8) Scry.QuireMmap.Store.fnvOffset)
 
 /-- Verify a page's checksum. -/
-def Store.verifyPage (m : Map) (page : Word.U64) : Except StoreError Unit :=
-  match Store.pageBase m page with
+def Scry.QuireMmap.Store.verifyPage (m : Scry.QuireMmap.Map) (page : Word.U64) : Except Scry.QuireMmap.StoreError Unit :=
+  match Scry.QuireMmap.Store.pageBase m page with
   | .error e => .error e
   | .ok base =>
-    let hdr := Store.headerAt m base;
-    let found := Store.pageChecksumFrom m base 0 (Nat.div Store.pageSize 8) Store.fnvOffset;
+    let hdr := Scry.QuireMmap.Store.headerAt m base;
+    let found := Scry.QuireMmap.Store.pageChecksumFrom m base 0 (Nat.div Scry.QuireMmap.Store.pageSize 8) Scry.QuireMmap.Store.fnvOffset;
     match Word.UIntN.beq hdr.checksum found with
     | .true => .ok ()
     | .false => .error (.corrupt page hdr.checksum found)
 
 /-- Bounds-check a page, and verify its checksum when `verify` (the option the hot path
 turns off; the callers below default it on). -/
-def Store.checkPage (m : Map) (page : Word.U64) (verify : Bool) : Except StoreError Unit :=
+def Scry.QuireMmap.Store.checkPage (m : Scry.QuireMmap.Map) (page : Word.U64) (verify : Bool) : Except Scry.QuireMmap.StoreError Unit :=
   match verify with
-  | .true => Store.verifyPage m page
-  | .false => match Store.pageBase m page with
+  | .true => Scry.QuireMmap.Store.verifyPage m page
+  | .false => match Scry.QuireMmap.Store.pageBase m page with
     | .error e => .error e
     | .ok _ => .ok ()
 
 -- ## Primary node records
 
 /-- The 32-byte record: the key (the node id) is stored first, then the fields. -/
-structure NodeRecord where
+structure Scry.QuireMmap.NodeRecord where
   id : Word.U64
   kind : Word.U64
   label : Word.U64
@@ -339,192 +339,192 @@ structure NodeRecord where
   version : Word.U64
 
 /-- The record at slot `i` of an already-checked leaf page. -/
-def Store.recordAt (m : Map) (base : Nat) (i : Nat) : NodeRecord :=
-  let off := Nat.add base (Nat.add Store.headerSize (Nat.mul i Store.recordSize));
-  let kindLabel := Map.getU64 m (Nat.add off 8);
-  NodeRecord.mk (Map.getU64 m off)
+def Scry.QuireMmap.Store.recordAt (m : Scry.QuireMmap.Map) (base : Nat) (i : Nat) : Scry.QuireMmap.NodeRecord :=
+  let off := Nat.add base (Nat.add Scry.QuireMmap.Store.headerSize (Nat.mul i Scry.QuireMmap.Store.recordSize));
+  let kindLabel := Scry.QuireMmap.Map.getU64 m (Nat.add off 8);
+  Scry.QuireMmap.NodeRecord.mk (Scry.QuireMmap.Map.getU64 m off)
     (Word.UIntN.resize 64 (Word.UIntN.land kindLabel (Word.U64.ofNat 0xffffffff)))
     (Word.UIntN.resize 64 (Word.UIntN.shiftRight kindLabel 32))
-    (Map.getU64 m (Nat.add off 16))
-    (Map.getU64 m (Nat.add off 24))
+    (Scry.QuireMmap.Map.getU64 m (Nat.add off 16))
+    (Scry.QuireMmap.Map.getU64 m (Nat.add off 24))
 
 /-- Record `i` of a leaf page, checking the kind and the slot. -/
-def Store.nodeInLeaf (m : Map) (page : Word.U64) (i : Nat) : Except StoreError NodeRecord :=
-  match Store.header m page with
+def Scry.QuireMmap.Store.nodeInLeaf (m : Scry.QuireMmap.Map) (page : Word.U64) (i : Nat) : Except Scry.QuireMmap.StoreError Scry.QuireMmap.NodeRecord :=
+  match Scry.QuireMmap.Store.header m page with
   | .error e => .error e
   | .ok hdr =>
     match hdr.kind with
     | .leaf =>
-      match Nat.lt i (Store.capSlots hdr.n Store.leafRecCap) with
-      | .true => match Store.pageBase m page with
+      match Nat.lt i (Scry.QuireMmap.Store.capSlots hdr.n Scry.QuireMmap.Store.leafRecCap) with
+      | .true => match Scry.QuireMmap.Store.pageBase m page with
         | .error e => .error e
-        | .ok base => .ok (Store.recordAt m base i)
+        | .ok base => .ok (Scry.QuireMmap.Store.recordAt m base i)
       | .false => .error (.outOfRange "leaf entry" i hdr.n)
     | _ => .error (.badKind page hdr.kindCode)
 
 /-- Scan a leaf from slot `i`, `fuel` slots left, for `key`. -/
-def Store.findInLeafFrom : Map → Nat → Nat → Nat → Word.U64 → Option NodeRecord
+def Scry.QuireMmap.Store.findInLeafFrom : Scry.QuireMmap.Map → Nat → Nat → Nat → Word.U64 → Option Scry.QuireMmap.NodeRecord
   | m, base, i, .zero, key => .none
   | m, base, i, .succ f, key =>
-    let rec := Store.recordAt m base i;
+    let rec := Scry.QuireMmap.Store.recordAt m base i;
     match Word.UIntN.beq rec.id key with
     | .true => .some rec
-    | .false => Store.findInLeafFrom m base (Nat.succ i) f key
+    | .false => Scry.QuireMmap.Store.findInLeafFrom m base (Nat.succ i) f key
 
 /-- The node with `key` in a leaf page (linear in `n`, at most 127 slots). -/
-def Store.findInLeaf (m : Map) (page : Word.U64) (key : Word.U64) : Except StoreError (Option NodeRecord) :=
-  match Store.header m page with
+def Scry.QuireMmap.Store.findInLeaf (m : Scry.QuireMmap.Map) (page : Word.U64) (key : Word.U64) : Except Scry.QuireMmap.StoreError (Option Scry.QuireMmap.NodeRecord) :=
+  match Scry.QuireMmap.Store.header m page with
   | .error e => .error e
   | .ok hdr =>
     match hdr.kind with
-    | .leaf => match Store.pageBase m page with
+    | .leaf => match Scry.QuireMmap.Store.pageBase m page with
       | .error e => .error e
-      | .ok base => .ok (Store.findInLeafFrom m base 0
-          (Store.capSlots hdr.n Store.leafRecCap) key)
+      | .ok base => .ok (Scry.QuireMmap.Store.findInLeafFrom m base 0
+          (Scry.QuireMmap.Store.capSlots hdr.n Scry.QuireMmap.Store.leafRecCap) key)
     | _ => .error (.badKind page hdr.kindCode)
 
 /-- Scan a leaf, then its `right` siblings: `store-durable` writes the primary records as
 one chained run of leaf pages (no internal pages yet), so a lookup that is not in the
 first page follows the chain. `fuel` bounds a corrupt cycle. -/
-def Store.findInChain : Map → Word.U64 → Word.U64 → Bool → Nat → Except StoreError (Option NodeRecord)
+def Scry.QuireMmap.Store.findInChain : Scry.QuireMmap.Map → Word.U64 → Word.U64 → Bool → Nat → Except Scry.QuireMmap.StoreError (Option Scry.QuireMmap.NodeRecord)
   | _, _, _, _, .zero => .error (.tooDeep 0)
-  | m, page, key, verify, .succ f => match Store.checkPage m page verify with
+  | m, page, key, verify, .succ f => match Scry.QuireMmap.Store.checkPage m page verify with
     | .error e => .error e
-    | .ok _ => match Store.header m page with
+    | .ok _ => match Scry.QuireMmap.Store.header m page with
       | .error e => .error e
       | .ok hdr => match hdr.kind with
-        | .leaf => match Store.findInLeaf m page key with
+        | .leaf => match Scry.QuireMmap.Store.findInLeaf m page key with
           | .error e => .error e
           | .ok (.some r) => .ok (.some r)
           | .ok .none => match Word.UIntN.beq hdr.right (Word.U64.ofNat 0) with
             | .true => .ok .none
-            | .false => Store.findInChain m hdr.right key verify f
+            | .false => Scry.QuireMmap.Store.findInChain m hdr.right key verify f
         | _ => .error (.badKind page hdr.kindCode)
 
 -- ## The B+tree walk
 
 /-- The child for `key`: the last internal entry whose key is `<= key`, or the first
 entry when every key is greater (which the leaf search then answers with `none`). -/
-def Store.childFrom : Map → Nat → Nat → Nat → Word.U64 → Option Word.U64 → Option Word.U64
+def Scry.QuireMmap.Store.childFrom : Scry.QuireMmap.Map → Nat → Nat → Nat → Word.U64 → Option Word.U64 → Option Word.U64
   | m, base, i, .zero, key, best => best
   | m, base, i, .succ f, key, best =>
-    let ekey := Map.getU64 m (Nat.add base (Nat.add Store.headerSize (Nat.mul i Store.internalRecordSize)));
+    let ekey := Scry.QuireMmap.Map.getU64 m (Nat.add base (Nat.add Scry.QuireMmap.Store.headerSize (Nat.mul i Scry.QuireMmap.Store.internalRecordSize)));
     let echild := Word.UIntN.resize 64 (Word.UIntN.land
-      (Map.getU64 m (Nat.add base (Nat.add 40 (Nat.mul i Store.internalRecordSize))))
+      (Scry.QuireMmap.Map.getU64 m (Nat.add base (Nat.add 40 (Nat.mul i Scry.QuireMmap.Store.internalRecordSize))))
       (Word.U64.ofNat 0xffffffff));
     let best' := match Word.UIntN.le ekey key with
       | .true => .some echild
       | .false => best;
-    Store.childFrom m base (Nat.succ i) f key best'
+    Scry.QuireMmap.Store.childFrom m base (Nat.succ i) f key best'
 
 /-- The child of an internal page with `n` entries (primary or index: same shape). `n` is
 capped to the 254 slots that fit before any unchecked load. -/
-def Store.findChildOf (m : Map) (page : Word.U64) (n : Nat) (key : Word.U64) : Except StoreError Word.U64 :=
-  let n := Store.capSlots n Store.internalRecCap;
+def Scry.QuireMmap.Store.findChildOf (m : Scry.QuireMmap.Map) (page : Word.U64) (n : Nat) (key : Word.U64) : Except Scry.QuireMmap.StoreError Word.U64 :=
+  let n := Scry.QuireMmap.Store.capSlots n Scry.QuireMmap.Store.internalRecCap;
   match n with
   | 0 => .error (.outOfRange "internal entry" 0 0)
-  | _ => match Store.pageBase m page with
+  | _ => match Scry.QuireMmap.Store.pageBase m page with
     | .error e => .error e
     | .ok base =>
       let first := Word.UIntN.resize 64 (Word.UIntN.land
-        (Map.getU64 m (Nat.add base 40)) (Word.U64.ofNat 0xffffffff));
-      .ok (match Store.childFrom m base 0 n key .none with
+        (Scry.QuireMmap.Map.getU64 m (Nat.add base 40)) (Word.U64.ofNat 0xffffffff));
+      .ok (match Scry.QuireMmap.Store.childFrom m base 0 n key .none with
         | .some c => c
         | .none => first)
 
 /-- The child page of an internal page for `key`. -/
-def Store.findChild (m : Map) (page : Word.U64) (key : Word.U64) : Except StoreError Word.U64 :=
-  match Store.header m page with
+def Scry.QuireMmap.Store.findChild (m : Scry.QuireMmap.Map) (page : Word.U64) (key : Word.U64) : Except Scry.QuireMmap.StoreError Word.U64 :=
+  match Scry.QuireMmap.Store.header m page with
   | .error e => .error e
   | .ok hdr =>
     match hdr.kind with
-    | .internal => Store.findChildOf m page hdr.n key
-    | .indexInternal => Store.findChildOf m page hdr.n key
+    | .internal => Scry.QuireMmap.Store.findChildOf m page hdr.n key
+    | .indexInternal => Scry.QuireMmap.Store.findChildOf m page hdr.n key
     | _ => .error (.badKind page hdr.kindCode)
 
 /-- Walk from `page` to the node with `key`, `fuel` pages deep. Every page is checked
 (and, with `verify`, checksummed) on the way down. -/
-def Store.walkFrom : Map → Word.U64 → Word.U64 → Bool → Nat → Except StoreError (Option NodeRecord)
+def Scry.QuireMmap.Store.walkFrom : Scry.QuireMmap.Map → Word.U64 → Word.U64 → Bool → Nat → Except Scry.QuireMmap.StoreError (Option Scry.QuireMmap.NodeRecord)
   | m, page, key, verify, .zero => .error (.tooDeep page)
-  | m, page, key, verify, .succ f => match Store.checkPage m page verify with
+  | m, page, key, verify, .succ f => match Scry.QuireMmap.Store.checkPage m page verify with
     | .error e => .error e
-    | .ok _ => match Store.header m page with
+    | .ok _ => match Scry.QuireMmap.Store.header m page with
       | .error e => .error e
       | .ok hdr => match hdr.kind with
-        | .leaf => Store.findInChain m page key verify f
-        | .internal => match Store.findChild m page key with
+        | .leaf => Scry.QuireMmap.Store.findInChain m page key verify f
+        | .internal => match Scry.QuireMmap.Store.findChild m page key with
           | .error e => .error e
-          | .ok child => Store.walkFrom m child key verify f
+          | .ok child => Scry.QuireMmap.Store.walkFrom m child key verify f
         | _ => .error (.badKind page hdr.kindCode)
 
 /-- The node with `key` under `root`: the snapshot root → pages path, verifying every
 page (the option is `walkFrom`'s). -/
-def Store.getNode (m : Map) (root : Word.U64) (key : Word.U64) (verify : Bool) :
-    Except StoreError (Option NodeRecord) :=
-  Store.walkFrom m root key verify Store.maxDepth
+def Scry.QuireMmap.Store.getNode (m : Scry.QuireMmap.Map) (root : Word.U64) (key : Word.U64) (verify : Bool) :
+    Except Scry.QuireMmap.StoreError (Option Scry.QuireMmap.NodeRecord) :=
+  Scry.QuireMmap.Store.walkFrom m root key verify Scry.QuireMmap.Store.maxDepth
 
 -- ## Index leaves
 
 /-- The `value` of index slot `i` of an already-checked leaf. -/
-def Store.indexValueAt (m : Map) (base : Nat) (i : Nat) : Word.U64 :=
-  Map.getU64 m (Nat.add base (Nat.add Store.headerSize (Nat.mul i Store.indexRecordSize)))
+def Scry.QuireMmap.Store.indexValueAt (m : Scry.QuireMmap.Map) (base : Nat) (i : Nat) : Word.U64 :=
+  Scry.QuireMmap.Map.getU64 m (Nat.add base (Nat.add Scry.QuireMmap.Store.headerSize (Nat.mul i Scry.QuireMmap.Store.indexRecordSize)))
 
 /-- The `node` of index slot `i` of an already-checked leaf. -/
-def Store.indexNodeAt (m : Map) (base : Nat) (i : Nat) : Word.U64 :=
-  Map.getU64 m (Nat.add base (Nat.add 40 (Nat.mul i Store.indexRecordSize)))
+def Scry.QuireMmap.Store.indexNodeAt (m : Scry.QuireMmap.Map) (base : Nat) (i : Nat) : Word.U64 :=
+  Scry.QuireMmap.Map.getU64 m (Nat.add base (Nat.add 40 (Nat.mul i Scry.QuireMmap.Store.indexRecordSize)))
 
 /-- Collect the nodes whose value is `target` from slot `i`, `fuel` slots left, into
 `acc` (reversed). -/
-def Store.collectBucketFrom : Map → Nat → Nat → Nat → Word.U64 → List Word.U64 → List Word.U64
+def Scry.QuireMmap.Store.collectBucketFrom : Scry.QuireMmap.Map → Nat → Nat → Nat → Word.U64 → List Word.U64 → List Word.U64
   | m, base, i, .zero, target, acc => acc
   | m, base, i, .succ f, target, acc =>
-    let v := Store.indexValueAt m base i;
+    let v := Scry.QuireMmap.Store.indexValueAt m base i;
     let acc' := match Word.UIntN.beq v target with
-      | .true => List.cons (Store.indexNodeAt m base i) acc
+      | .true => List.cons (Scry.QuireMmap.Store.indexNodeAt m base i) acc
       | .false => acc;
-    Store.collectBucketFrom m base (Nat.succ i) f target acc'
+    Scry.QuireMmap.Store.collectBucketFrom m base (Nat.succ i) f target acc'
 
 /-- An index leaf's bucket, following the `right` sibling links while they last. -/
-def Store.collectLeafChain : Map → Word.U64 → Word.U64 → Bool → Nat → Except StoreError (List Word.U64)
+def Scry.QuireMmap.Store.collectLeafChain : Scry.QuireMmap.Map → Word.U64 → Word.U64 → Bool → Nat → Except Scry.QuireMmap.StoreError (List Word.U64)
   | m, page, target, verify, .zero => .error (.tooDeep page)
-  | m, page, target, verify, .succ f => match Store.checkPage m page verify with
+  | m, page, target, verify, .succ f => match Scry.QuireMmap.Store.checkPage m page verify with
     | .error e => .error e
-    | .ok _ => match Store.header m page with
+    | .ok _ => match Scry.QuireMmap.Store.header m page with
       | .error e => .error e
       | .ok hdr => match hdr.kind with
-        | .indexLeaf => match Store.pageBase m page with
+        | .indexLeaf => match Scry.QuireMmap.Store.pageBase m page with
           | .error e => .error e
           | .ok base =>
             let here := List.reverse
-              (Store.collectBucketFrom m base 0
-                (Store.capSlots hdr.n Store.internalRecCap) target []);
+              (Scry.QuireMmap.Store.collectBucketFrom m base 0
+                (Scry.QuireMmap.Store.capSlots hdr.n Scry.QuireMmap.Store.internalRecCap) target []);
             match Word.UIntN.beq hdr.right (Word.U64.ofNat 0) with
             | .true => .ok here
-            | .false => match Store.collectLeafChain m hdr.right target verify f with
+            | .false => match Scry.QuireMmap.Store.collectLeafChain m hdr.right target verify f with
               | .error e => .error e
               | .ok rest => .ok (List.append here rest)
         | _ => .error (.badKind page hdr.kindCode)
 
 /-- The nodes in the index bucket for `value`, from an index root. Index internal pages
 have the primary internal shape. -/
-def Store.indexWalk : Map → Word.U64 → Word.U64 → Bool → Nat → Except StoreError (List Word.U64)
+def Scry.QuireMmap.Store.indexWalk : Scry.QuireMmap.Map → Word.U64 → Word.U64 → Bool → Nat → Except Scry.QuireMmap.StoreError (List Word.U64)
   | m, page, target, verify, .zero => .error (.tooDeep page)
-  | m, page, target, verify, .succ f => match Store.checkPage m page verify with
+  | m, page, target, verify, .succ f => match Scry.QuireMmap.Store.checkPage m page verify with
     | .error e => .error e
-    | .ok _ => match Store.header m page with
+    | .ok _ => match Scry.QuireMmap.Store.header m page with
       | .error e => .error e
       | .ok hdr => match hdr.kind with
-        | .indexLeaf => Store.collectLeafChain m page target verify f
-        | .indexInternal => match Store.findChild m page target with
+        | .indexLeaf => Scry.QuireMmap.Store.collectLeafChain m page target verify f
+        | .indexInternal => match Scry.QuireMmap.Store.findChild m page target with
           | .error e => .error e
-          | .ok child => Store.indexWalk m child target verify f
+          | .ok child => Scry.QuireMmap.Store.indexWalk m child target verify f
         | _ => .error (.badKind page hdr.kindCode)
 
 -- ## The meta slots
 
 /-- The fields of one meta slot that the read path uses; `width` is the record size the
 checksum matched (64 or 96). -/
-structure MetaSlot where
+structure Scry.QuireMmap.MetaSlot where
   offset : Nat
   width : Nat
   format : Nat
@@ -535,76 +535,76 @@ structure MetaSlot where
   delEpoch : Word.U64
 
 /-- FNV-1a-64 over a meta record (`width` bytes), the last word zeroed. -/
-def Store.metaChecksumFrom : Map → Nat → Nat → Nat → Nat → Word.U64 → Word.U64
+def Scry.QuireMmap.Store.metaChecksumFrom : Scry.QuireMmap.Map → Nat → Nat → Nat → Nat → Word.U64 → Word.U64
   | m, off, i, .zero, last, h => h
   | m, off, i, .succ f, last, h =>
     let w := match Nat.beq i last with
       | .true => Word.U64.ofNat 0
-      | .false => Map.getU64 m (Nat.add off (Nat.mul i 8));
-    Store.metaChecksumFrom m off (Nat.succ i) f last (Store.fnvWord h w)
+      | .false => Scry.QuireMmap.Map.getU64 m (Nat.add off (Nat.mul i 8));
+    Scry.QuireMmap.Store.metaChecksumFrom m off (Nat.succ i) f last (Scry.QuireMmap.Store.fnvWord h w)
 
 /-- The checksum a `width`-byte meta record should have. -/
-def Store.metaChecksum (m : Map) (off : Nat) (width : Nat) : Word.U64 :=
+def Scry.QuireMmap.Store.metaChecksum (m : Scry.QuireMmap.Map) (off : Nat) (width : Nat) : Word.U64 :=
   let words := Nat.div width 8;
-  Store.metaChecksumFrom m off 0 words (Nat.sub words 1) Store.fnvOffset
+  Scry.QuireMmap.Store.metaChecksumFrom m off 0 words (Nat.sub words 1) Scry.QuireMmap.Store.fnvOffset
 
 /-- The record's checksum field. -/
-def Store.metaStoredChecksum (m : Map) (off : Nat) (width : Nat) : Word.U64 :=
-  Map.getU64 m (Nat.add off (Nat.sub width 8))
+def Scry.QuireMmap.Store.metaStoredChecksum (m : Scry.QuireMmap.Map) (off : Nat) (width : Nat) : Word.U64 :=
+  Scry.QuireMmap.Map.getU64 m (Nat.add off (Nat.sub width 8))
 
 /-- The record's fields (the caller has bounds-checked `width` bytes). -/
-def Store.metaRecord (m : Map) (off : Nat) (width : Nat) : MetaSlot :=
-  let w1 := Word.UIntN.toNat (Map.getU64 m (Nat.add off 8));
-  MetaSlot.mk off width (Nat.land w1 0xffffffff)
-    (Map.getU64 m (Nat.add off 16))
-    (Map.getU64 m (Nat.add off 24))
-    (Map.getU64 m (Nat.add off 32))
+def Scry.QuireMmap.Store.metaRecord (m : Scry.QuireMmap.Map) (off : Nat) (width : Nat) : Scry.QuireMmap.MetaSlot :=
+  let w1 := Word.UIntN.toNat (Scry.QuireMmap.Map.getU64 m (Nat.add off 8));
+  Scry.QuireMmap.MetaSlot.mk off width (Nat.land w1 0xffffffff)
+    (Scry.QuireMmap.Map.getU64 m (Nat.add off 16))
+    (Scry.QuireMmap.Map.getU64 m (Nat.add off 24))
+    (Scry.QuireMmap.Map.getU64 m (Nat.add off 32))
     (match Nat.beq width 64 with
       | .true => Word.U64.ofNat 0
-      | .false => Map.getU64 m (Nat.add off 80))
+      | .false => Scry.QuireMmap.Map.getU64 m (Nat.add off 80))
     (match Nat.beq width 64 with
       | .true => Word.U64.ofNat 0
-      | .false => Map.getU64 m (Nat.add off 56))
+      | .false => Scry.QuireMmap.Map.getU64 m (Nat.add off 56))
 
 /-- The slot at `off`: a nonzero magic and a checksum that matches 96 bytes (the full
 field list) or 64 (the short layout). -/
-def Store.metaSlotAt (m : Map) (off : Nat) : Except StoreError MetaSlot :=
-  match Nat.le (Nat.add off 64) (Map.len m) with
+def Scry.QuireMmap.Store.metaSlotAt (m : Scry.QuireMmap.Map) (off : Nat) : Except Scry.QuireMmap.StoreError Scry.QuireMmap.MetaSlot :=
+  match Nat.le (Nat.add off 64) (Scry.QuireMmap.Map.len m) with
   | .false => .error (.outOfRange "meta slot" off 64)
   | .true =>
-    match Word.UIntN.beq (Map.getU64 m off) (Word.U64.ofNat 0) with
+    match Word.UIntN.beq (Scry.QuireMmap.Map.getU64 m off) (Word.U64.ofNat 0) with
     | .true => .error .badMeta
     | .false =>
-      let ok96 := match Nat.le (Nat.add off 96) (Map.len m) with
-        | .true => Word.UIntN.beq (Store.metaStoredChecksum m off 96)
-            (Store.metaChecksum m off 96)
+      let ok96 := match Nat.le (Nat.add off 96) (Scry.QuireMmap.Map.len m) with
+        | .true => Word.UIntN.beq (Scry.QuireMmap.Store.metaStoredChecksum m off 96)
+            (Scry.QuireMmap.Store.metaChecksum m off 96)
         | .false => Bool.false;
       match ok96 with
-      | .true => .ok (Store.metaRecord m off 96)
+      | .true => .ok (Scry.QuireMmap.Store.metaRecord m off 96)
       | .false =>
-        let ok64 := Word.UIntN.beq (Store.metaStoredChecksum m off 64)
-          (Store.metaChecksum m off 64);
+        let ok64 := Word.UIntN.beq (Scry.QuireMmap.Store.metaStoredChecksum m off 64)
+          (Scry.QuireMmap.Store.metaChecksum m off 64);
         match ok64 with
-        | .true => .ok (Store.metaRecord m off 64)
+        | .true => .ok (Scry.QuireMmap.Store.metaRecord m off 64)
         | .false => .error .badMeta
 
 /-- The valid slot with the larger `txid` among `offsets`, or `none`. -/
-def Store.pickMetaFrom : Map → Option MetaSlot → List Nat → Option MetaSlot
+def Scry.QuireMmap.Store.pickMetaFrom : Scry.QuireMmap.Map → Option Scry.QuireMmap.MetaSlot → List Nat → Option Scry.QuireMmap.MetaSlot
   | m, best, .nil => best
   | m, best, .cons off offs =>
-    let best' := match Store.metaSlotAt m off with
+    let best' := match Scry.QuireMmap.Store.metaSlotAt m off with
       | .error _ => best
       | .ok s => match best with
         | .none => .some s
         | .some b => match Word.UIntN.lt b.txid s.txid with
           | .true => .some s
           | .false => best;
-    Store.pickMetaFrom m best' offs
+    Scry.QuireMmap.Store.pickMetaFrom m best' offs
 
 /-- The meta slot the read path uses: the valid slot with the larger `txid`. Both slots
 are always checksummed (two small reads), so a torn write is never read. -/
-def Store.pickMeta (m : Map) : Except StoreError MetaSlot :=
-  match Store.pickMetaFrom m .none Store.metaOffsets with
+def Scry.QuireMmap.Store.pickMeta (m : Scry.QuireMmap.Map) : Except Scry.QuireMmap.StoreError Scry.QuireMmap.MetaSlot :=
+  match Scry.QuireMmap.Store.pickMetaFrom m .none Scry.QuireMmap.Store.metaOffsets with
   | .some s => .ok s
   | .none => .error .badMeta
 
@@ -612,58 +612,58 @@ def Store.pickMeta (m : Map) : Except StoreError MetaSlot :=
 
 /-- A mapping and a root page: the mapped root (the prototype's is a `U64Map`).
 The map is a reference-counted handle; copying the root does not copy a page. -/
-structure MapRoot where
-  map : Map
+structure Scry.QuireMmap.MapRoot where
+  map : Scry.QuireMmap.Map
   page : Word.U64
 
 /-- An immutable snapshot: a generation and a root page into the mapping. `getDb`
-returns one; reads go through `MappedSnapshot.getNode`/`MappedSnapshot.indexBucket`. -/
-structure MappedSnapshot where
+returns one; reads go through `Scry.QuireMmap.MappedSnapshot.getNode`/`Scry.QuireMmap.MappedSnapshot.indexBucket`. -/
+structure Scry.QuireMmap.MappedSnapshot where
   gen : Word.U64
-  root : MapRoot
+  root : Scry.QuireMmap.MapRoot
   indexRoot : Word.U64
 
 /-- Open a snapshot: pick the valid meta slot, require format 1, and (with `verify`)
 checksum the root page. The meta checksums are always checked. -/
-def MappedSnapshot.openWith (m : Map) (verify : Bool) : Except StoreError MappedSnapshot :=
-  match Store.pickMeta m with
+def Scry.QuireMmap.MappedSnapshot.openWith (m : Scry.QuireMmap.Map) (verify : Bool) : Except Scry.QuireMmap.StoreError Scry.QuireMmap.MappedSnapshot :=
+  match Scry.QuireMmap.Store.pickMeta m with
   | .error e => .error e
-  | .ok meta => match Nat.beq meta.format Store.formatVersion with
+  | .ok meta => match Nat.beq meta.format Scry.QuireMmap.Store.formatVersion with
     | .false => .error (.badFormat meta.format)
     | .true => match verify with
-      | .false => .ok (MappedSnapshot.mk meta.txid (MapRoot.mk m meta.root) meta.indexRoot)
+      | .false => .ok (Scry.QuireMmap.MappedSnapshot.mk meta.txid (Scry.QuireMmap.MapRoot.mk m meta.root) meta.indexRoot)
       | .true => match Nat.beq meta.root.toNat 0 with
-        | .true => .ok (MappedSnapshot.mk meta.txid (MapRoot.mk m meta.root) meta.indexRoot)
-        | .false => match Store.verifyPage m meta.root with
+        | .true => .ok (Scry.QuireMmap.MappedSnapshot.mk meta.txid (Scry.QuireMmap.MapRoot.mk m meta.root) meta.indexRoot)
+        | .false => match Scry.QuireMmap.Store.verifyPage m meta.root with
           | .error e => .error e
-          | .ok _ => .ok (MappedSnapshot.mk meta.txid (MapRoot.mk m meta.root) meta.indexRoot)
+          | .ok _ => .ok (Scry.QuireMmap.MappedSnapshot.mk meta.txid (Scry.QuireMmap.MapRoot.mk m meta.root) meta.indexRoot)
 
 /-- Open a snapshot, verifying the root page's checksum (the default). -/
-def MappedSnapshot.open (m : Map) : Except StoreError MappedSnapshot := MappedSnapshot.openWith m .true
+def Scry.QuireMmap.MappedSnapshot.open (m : Scry.QuireMmap.Map) : Except Scry.QuireMmap.StoreError Scry.QuireMmap.MappedSnapshot := Scry.QuireMmap.MappedSnapshot.openWith m .true
 
 /-- The node with `id` in the snapshot, verifying every page on the way (the first
 slice's default). -/
-def MappedSnapshot.getNode (s : MappedSnapshot) (id : Word.U64) : Except StoreError (Option NodeRecord) :=
-  Store.getNode s.root.map s.root.page id .true
+def Scry.QuireMmap.MappedSnapshot.getNode (s : Scry.QuireMmap.MappedSnapshot) (id : Word.U64) : Except Scry.QuireMmap.StoreError (Option Scry.QuireMmap.NodeRecord) :=
+  Scry.QuireMmap.Store.getNode s.root.map s.root.page id .true
 
 /-- The node with `id`, skipping page checksums on the hot path (`verify := false` only
 for pages the caller trusts). -/
-def MappedSnapshot.getNodeWith (s : MappedSnapshot) (id : Word.U64) (verify : Bool) :
-    Except StoreError (Option NodeRecord) :=
-  Store.getNode s.root.map s.root.page id verify
+def Scry.QuireMmap.MappedSnapshot.getNodeWith (s : Scry.QuireMmap.MappedSnapshot) (id : Word.U64) (verify : Bool) :
+    Except Scry.QuireMmap.StoreError (Option Scry.QuireMmap.NodeRecord) :=
+  Scry.QuireMmap.Store.getNode s.root.map s.root.page id verify
 
 /-- The nodes in the index bucket for `value`, verifying every page (the default). -/
-def MappedSnapshot.indexBucket (s : MappedSnapshot) (value : Word.U64) : Except StoreError (List Word.U64) :=
-  Store.indexWalk s.root.map s.indexRoot value .true Store.maxDepth
+def Scry.QuireMmap.MappedSnapshot.indexBucket (s : Scry.QuireMmap.MappedSnapshot) (value : Word.U64) : Except Scry.QuireMmap.StoreError (List Word.U64) :=
+  Scry.QuireMmap.Store.indexWalk s.root.map s.indexRoot value .true Scry.QuireMmap.Store.maxDepth
 
 /-- The index bucket, skipping page checksums on the hot path. -/
-def MappedSnapshot.indexBucketWith (s : MappedSnapshot) (value : Word.U64) (verify : Bool) :
-    Except StoreError (List Word.U64) :=
-  Store.indexWalk s.root.map s.indexRoot value verify Store.maxDepth
+def Scry.QuireMmap.MappedSnapshot.indexBucketWith (s : Scry.QuireMmap.MappedSnapshot) (value : Word.U64) (verify : Bool) :
+    Except Scry.QuireMmap.StoreError (List Word.U64) :=
+  Scry.QuireMmap.Store.indexWalk s.root.map s.indexRoot value verify Scry.QuireMmap.Store.maxDepth
 
-/-- Map a file and open a snapshot from it: the IO shell the engine's `getDb` uses
-(`mapFile` then `MappedSnapshot.openWith`). -/
-def Store.openSnapshot (fd : Sys.Fd) (length : Nat) (verify : Bool) :
-    Sys.EIO (Except StoreError MappedSnapshot) := do
-  m ← Store.mapFile fd length;
-  Sys.EIO.pure (MappedSnapshot.openWith m verify)
+/-- Scry.QuireMmap.Map a file and open a snapshot from it: the IO shell the engine's `getDb` uses
+(`mapFile` then `Scry.QuireMmap.MappedSnapshot.openWith`). -/
+def Scry.QuireMmap.Store.openSnapshot (fd : Sys.Fd) (length : Nat) (verify : Bool) :
+    Sys.EIO (Except Scry.QuireMmap.StoreError Scry.QuireMmap.MappedSnapshot) := do
+  m ← Scry.QuireMmap.Store.mapFile fd length;
+  Sys.EIO.pure (Scry.QuireMmap.MappedSnapshot.openWith m verify)

@@ -33,7 +33,7 @@ def natCounter_at {d : Hdl.Core.ClockDomain} (t : Nat) : Hdl.Signal.at (natCount
 
 -- the same as a temporal property (hdl/src/Hdl/Temporal.wiz): always, the next value is one more
 def natCounter_steps {d : Hdl.Core.ClockDomain} :
-    Hdl.Signal.sat (natCounter : Signal d Nat) (TL.always (TL.act (fun (a b : Nat) => b = Nat.succ a))) :=
+    Hdl.Signal.sat (natCounter : Signal d Nat) (Temporal.TL.always (Temporal.TL.act (fun (a b : Nat) => b = Nat.succ a))) :=
   fun (k : Nat) =>
     Logic.Eq.trans (natCounter_at (Nat.succ (Nat.add k 0))) (Logic.Eq.congrArg Nat.succ (Logic.Eq.symm (natCounter_at (Nat.add k 0))))
 

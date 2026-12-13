@@ -19,70 +19,70 @@ Aeneas): if `f a` succeeds with `(b, a')` satisfying `Q`, then
 
   {l ↦ a} HeapBorrow.Prog.borrowMut l f {b. ∃a'. \[Q b a'] ⋆ l ↦ a'}
 
-and the frame rule (`Triple.frame`, or `xapp`'s inferred frame) adds every other cell:
+and the frame rule (`Hoare.Triple.frame`, or `xapp`'s inferred frame) adds every other cell:
 the cells a Feral function is not given are the ones it can't touch. `Data.Result.Holds`
 (total correctness: an `err` satisfies nothing) is the reading that lines up with
-`Triple`, where a fault (`Prog.fail`) satisfies nothing either.
+`Hoare.Triple`, where a fault (`Hoare.Prog.fail`) satisfies nothing either.
 -/
 
 
 /-- after the value-level function ran: hand the final value back to the cell, or fault -/
-def HeapBorrow.Prog.handBack {V B : Type} (l : Nat) (r : Result (B × V)) : Prog V B :=
+def HeapBorrow.Prog.handBack {V B : Type} (l : Nat) (r : Result (B × V)) : Hoare.Prog V B :=
   Data.Result.elim (fun (p : B × V) => .set l p.2 (.ret p.1)) (fun _ => .fail) r
 
 /-- `f (&mut *l)`: the cell's value is lent to `f` and its final value written back -/
-def HeapBorrow.Prog.borrowMut {V B : Type} (l : Nat) (f : V → Result (B × V)) : Prog V B :=
+def HeapBorrow.Prog.borrowMut {V B : Type} (l : Nat) (f : V → Result (B × V)) : Hoare.Prog V B :=
   .get l (fun a => HeapBorrow.Prog.handBack l (f a))
 
 /-- After the value-level function ran: the cell holds the final value (or the program
 faulted, and nothing holds). -/
 def HeapBorrow.Prog.handBack_spec {V B : Type} (l : Nat) (a : V) (Q : B → V → Prop) :
     (r : Result (B × V)) → Data.Result.Holds (fun (p : B × V) => Q p.1 p.2) r →
-    Triple (l ↦ a) (HeapBorrow.Prog.handBack l r) (fun b => HProp.hexists (fun (v : V) => HProp.hpure (Q b v) ⋆ (l ↦ v)))
+    Hoare.Triple (l ↦ a) (HeapBorrow.Prog.handBack l r) (fun b => HProp.hexists (fun (v : V) => HProp.hpure (Q b v) ⋆ (l ↦ v)))
   | .ok r, h => by xgo
   | .err e, h => absurd h
 
 /-- a call whose result is known (`f a` computes to it, or a lemma says so): the cell
 holds the final value -/
 def HeapBorrow.Prog.handBack_ok {V B : Type} (l : Nat) (a : V) (b : B) (a' : V) :
-    Triple (l ↦ a) (HeapBorrow.Prog.handBack l (Result.ok (b, a'))) (fun r => HProp.hpure (r = b) ⋆ (l ↦ a')) := by
+    Hoare.Triple (l ↦ a) (HeapBorrow.Prog.handBack l (Result.ok (b, a'))) (fun r => HProp.hpure (r = b) ⋆ (l ↦ a')) := by
   xgo
 
 /-- the functional specification of `f` gives the triple of the call on a heap cell -/
 def HeapBorrow.Prog.borrowMut_spec {V B : Type} (l : Nat) (a : V) (f : V → Result (B × V)) (Q : B → V → Prop)
     (h : Data.Result.Holds (fun (p : B × V) => Q p.1 p.2) (f a)) :
-    Triple (l ↦ a) (HeapBorrow.Prog.borrowMut l f) (fun b => HProp.hexists (fun (v : V) => HProp.hpure (Q b v) ⋆ (l ↦ v))) := by
+    Hoare.Triple (l ↦ a) (HeapBorrow.Prog.borrowMut l f) (fun b => HProp.hexists (fun (v : V) => HProp.hpure (Q b v) ⋆ (l ↦ v))) := by
   xstep
   xapp (HeapBorrow.Prog.handBack_spec l a Q (f a) h)
 
 -- ## Two `&mut` borrows at once (two distinct cells: `⋆` says they are distinct)
 
 /-- After a two-borrow function ran: hand the final values back to the cells, or fault. -/
-def HeapBorrow.Prog.handBack2 {V B : Type} (p q : Nat) (r : Result (B × (V × V))) : Prog V B :=
+def HeapBorrow.Prog.handBack2 {V B : Type} (p q : Nat) (r : Result (B × (V × V))) : Hoare.Prog V B :=
   Data.Result.elim (fun (x : B × (V × V)) => .set p x.2.1 (.set q x.2.2 (.ret x.1))) (fun _ => .fail) r
 
 /-- `f (&mut *p) (&mut *q)` -/
-def HeapBorrow.Prog.borrowMut2 {V B : Type} (p q : Nat) (f : V → V → Result (B × (V × V))) : Prog V B :=
+def HeapBorrow.Prog.borrowMut2 {V B : Type} (p q : Nat) (f : V → V → Result (B × (V × V))) : Hoare.Prog V B :=
   .get p (fun a => .get q (fun b => HeapBorrow.Prog.handBack2 p q (f a b)))
 
 /-- The two cells hold the final values after `HeapBorrow.Prog.handBack2`. -/
 def HeapBorrow.Prog.handBack2_spec {V B : Type} (p q : Nat) (a b : V) (Q : B → V → V → Prop) :
     (r : Result (B × (V × V))) → Data.Result.Holds (fun (x : B × (V × V)) => Q x.1 x.2.1 x.2.2) r →
-    Triple ((p ↦ a) ⋆ (q ↦ b)) (HeapBorrow.Prog.handBack2 p q r)
+    Hoare.Triple ((p ↦ a) ⋆ (q ↦ b)) (HeapBorrow.Prog.handBack2 p q r)
       (fun c => HProp.hexists (fun (v : V) => HProp.hexists (fun (w : V) => HProp.hpure (Q c v w) ⋆ ((p ↦ v) ⋆ (q ↦ w)))))
   | .ok r, h => by xgo
   | .err e, h => absurd h
 
 /-- A two-borrow call whose result is known: both cells hold their final values. -/
 def HeapBorrow.Prog.handBack2_ok {V B : Type} (p q : Nat) (a b : V) (c : B) (v w : V) :
-    Triple ((p ↦ a) ⋆ (q ↦ b)) (HeapBorrow.Prog.handBack2 p q (Result.ok (c, (v, w))))
+    Hoare.Triple ((p ↦ a) ⋆ (q ↦ b)) (HeapBorrow.Prog.handBack2 p q (Result.ok (c, (v, w))))
       (fun r => HProp.hpure (r = c) ⋆ ((p ↦ v) ⋆ (q ↦ w))) := by
   xgo
 
 /-- The functional specification of `f` gives the triple of `f (&mut *p) (&mut *q)`. -/
 def HeapBorrow.Prog.borrowMut2_spec {V B : Type} (p q : Nat) (a b : V) (f : V → V → Result (B × (V × V)))
     (Q : B → V → V → Prop) (h : Data.Result.Holds (fun (x : B × (V × V)) => Q x.1 x.2.1 x.2.2) (f a b)) :
-    Triple ((p ↦ a) ⋆ (q ↦ b)) (HeapBorrow.Prog.borrowMut2 p q f)
+    Hoare.Triple ((p ↦ a) ⋆ (q ↦ b)) (HeapBorrow.Prog.borrowMut2 p q f)
       (fun c => HProp.hexists (fun (v : V) => HProp.hexists (fun (w : V) => HProp.hpure (Q c v w) ⋆ ((p ↦ v) ⋆ (q ↦ w))))) := by
   xstep; xstep
   xapp (HeapBorrow.Prog.handBack2_spec p q a b Q (f a b) h)
@@ -91,16 +91,16 @@ def HeapBorrow.Prog.borrowMut2_spec {V B : Type} (p q : Nat) (a b : V) (f : V �
 
 /-- After a shared-borrow function ran: return its result (the cell is unchanged), or
 fault. -/
-def HeapBorrow.Prog.handBackShr {V B : Type} (r : Result B) : Prog V B :=
+def HeapBorrow.Prog.handBackShr {V B : Type} (r : Result B) : Hoare.Prog V B :=
   Data.Result.elim (fun b => .ret b) (fun _ => .fail) r
 
 /-- `f (&*l)` -/
-def HeapBorrow.Prog.borrowShr {V B : Type} (l : Nat) (f : V → Result B) : Prog V B :=
+def HeapBorrow.Prog.borrowShr {V B : Type} (l : Nat) (f : V → Result B) : Hoare.Prog V B :=
   .get l (fun a => HeapBorrow.Prog.handBackShr (f a))
 
 /-- The hypothesis `H` is untouched by `HeapBorrow.Prog.handBackShr`. -/
 def HeapBorrow.Prog.handBackShr_spec {V B : Type} (H : HProp V) (Q : B → Prop) :
-    (r : Result B) → Data.Result.Holds Q r → Triple H (HeapBorrow.Prog.handBackShr r) (fun b => HProp.hpure (Q b) ⋆ H)
+    (r : Result B) → Data.Result.Holds Q r → Hoare.Triple H (HeapBorrow.Prog.handBackShr r) (fun b => HProp.hpure (Q b) ⋆ H)
   | .ok r, h => by xgo
   | .err e, h => absurd h
 
@@ -108,6 +108,6 @@ def HeapBorrow.Prog.handBackShr_spec {V B : Type} (H : HProp V) (Q : B → Prop)
 value. -/
 def HeapBorrow.Prog.borrowShr_spec {V B : Type} (l : Nat) (a : V) (f : V → Result B) (Q : B → Prop)
     (h : Data.Result.Holds Q (f a)) :
-    Triple (l ↦ a) (HeapBorrow.Prog.borrowShr l f) (fun b => HProp.hpure (Q b) ⋆ (l ↦ a)) := by
+    Hoare.Triple (l ↦ a) (HeapBorrow.Prog.borrowShr l f) (fun b => HProp.hpure (Q b) ⋆ (l ↦ a)) := by
   xstep
   xapp (HeapBorrow.Prog.handBackShr_spec (l ↦ a) Q (f a) h)

@@ -118,7 +118,7 @@ extern "quire_seal" Scry.Quire.QFnv.seal : Bytes → Nat → Bytes
 
 /-- The format version this module writes and reads. -/
 def Scry.Quire.QFormat : Word.U64 := Word.U64.ofNat 2
-/-- The on-disk magic (nonzero; `Store.pickMeta` also requires a valid checksum). -/
+/-- The on-disk magic (nonzero; `Scry.QuireMmap.Store.pickMeta` also requires a valid checksum). -/
 def Scry.Quire.QMagic : Word.U64 := Word.U64.ofNat 0x5155495245313031
 /-- Sys.Child slots in a directory page: `(4096 - 32) / 4`. -/
 def Scry.Quire.QDirCap : Nat := 1016
@@ -126,7 +126,7 @@ def Scry.Quire.QDirCap : Nat := 1016
 def Scry.Quire.QIndexSlots : Nat := 1016
 /-- Facts in one index page: `(4096 - 32) / 24`. -/
 def Scry.Quire.QFactsPerPage : Nat := 169
-/-- Records in one leaf page: `(4096 - 32) / 32` (`Store.recordAt`'s slot size). -/
+/-- Records in one leaf page: `(4096 - 32) / 32` (`Scry.QuireMmap.Store.recordAt`'s slot size). -/
 def Scry.Quire.QLeafRecsPerPage : Nat := 127
 /-- The root level this writer maintains (two directory levels). -/
 def Scry.Quire.QRootDepth : Nat := 1
@@ -182,28 +182,28 @@ def Scry.Quire.QPage.facts (txid : Word.U64) (right : Word.U64) (fs : List Scry.
 -- ## Reading pages
 
 /-- The byte offset of a page, or `none` when it is outside the mapping (0 is "no page"). -/
-def Scry.Quire.QBase (m : Map) (page : Nat) : Option Nat :=
+def Scry.Quire.QBase (m : Scry.QuireMmap.Map) (page : Nat) : Option Nat :=
   match Nat.beq page 0 with
   | .true => .none
-  | .false => match Store.pageBase m (Word.U64.ofNat page) with
+  | .false => match Scry.QuireMmap.Store.pageBase m (Word.U64.ofNat page) with
     | .error _ => .none
     | .ok b => .some b
 
 /-- The number in header `n`. -/
-def Scry.Quire.QPage.n (m : Map) (base : Nat) : Nat := (Store.headerAt m base).n
+def Scry.Quire.QPage.n (m : Scry.QuireMmap.Map) (base : Nat) : Nat := (Scry.QuireMmap.Store.headerAt m base).n
 
 /-- The level in header `flags`. -/
-def Scry.Quire.QPage.level (m : Map) (base : Nat) : Nat := (Store.headerAt m base).flags
+def Scry.Quire.QPage.level (m : Scry.QuireMmap.Map) (base : Nat) : Nat := (Scry.QuireMmap.Store.headerAt m base).flags
 
 /-- The header's `right` page. -/
-def Scry.Quire.QPage.right (m : Map) (base : Nat) : Nat := (Store.headerAt m base).right.toNat
+def Scry.Quire.QPage.right (m : Scry.QuireMmap.Map) (base : Nat) : Nat := (Scry.QuireMmap.Store.headerAt m base).right.toNat
 
 /-- The directory entry at slot `i`. The array is packed `u32`s; read the 8-byte word
 that contains entry `i` (the last entry's own 8-byte load would cross the page end and
 fault on the final page of the mapping). -/
-def Scry.Quire.QPage.entry (m : Map) (base : Nat) (i : Nat) : Nat :=
+def Scry.Quire.QPage.entry (m : Scry.QuireMmap.Map) (base : Nat) (i : Nat) : Nat :=
   let off := Nat.add base (Nat.add 32 (Nat.mul (Nat.div i 2) 8));
-  let w := Word.UIntN.toNat (Map.getU64 m off);
+  let w := Word.UIntN.toNat (Scry.QuireMmap.Map.getU64 m off);
   match Nat.mod i 2 with
   | 0 => Nat.land w 0xffffffff
   | _ => Nat.land (Nat.shiftRight w 32) 0xffffffff
@@ -219,17 +219,17 @@ def Scry.Quire.QPow (base : Nat) : Nat → Nat
   | .succ k => Nat.mul base (Scry.Quire.QPow base k)
 
 /-- `n` entries of a page from slot `i`. -/
-partial def Scry.Quire.QDirReadFrom (m : Map) (base : Nat) : Nat → Nat → List Nat
+partial def Scry.Quire.QDirReadFrom (m : Scry.QuireMmap.Map) (base : Nat) : Nat → Nat → List Nat
   | .zero, _ => []
   | .succ k, i => List.cons (Scry.Quire.QPage.entry m base i) (Scry.Quire.QDirReadFrom m base k (Nat.succ i))
 
 /-- The entries of a u32-array page (directory, or index root) padded to 1016. The
 header's `n` is capped first: it is disk input, and the reads below are unchecked. -/
-def Scry.Quire.QDirRead (m : Map) (page : Nat) : List Nat :=
+def Scry.Quire.QDirRead (m : Scry.QuireMmap.Map) (page : Nat) : List Nat :=
   match Scry.Quire.QBase m page with
   | .none => Scry.Quire.QZeros Scry.Quire.QDirCap
   | .some base =>
-    let n := Store.capSlots (Scry.Quire.QPage.n m base) Scry.Quire.QDirCap;
+    let n := Scry.QuireMmap.Store.capSlots (Scry.Quire.QPage.n m base) Scry.Quire.QDirCap;
     List.append (Scry.Quire.QDirReadFrom m base n 0) (Scry.Quire.QZeros (Nat.sub Scry.Quire.QDirCap n))
 
 /-- `n`th element, defaulting. -/
@@ -245,7 +245,7 @@ def Scry.Quire.QSetAt : List Nat → Nat → Nat → List Nat
   | List.cons x xs, .succ k, v => List.cons x (Scry.Quire.QSetAt xs k v)
 
 /-- The leaf page holding `chunk`, or 0. `level` is the root's level. -/
-partial def Scry.Quire.QDirLookup (m : Map) (page : Nat) (level : Nat) (chunk : Nat) : Nat :=
+partial def Scry.Quire.QDirLookup (m : Scry.QuireMmap.Map) (page : Nat) (level : Nat) (chunk : Nat) : Nat :=
   match Scry.Quire.QBase m page with
   | .none => 0
   | .some base =>
@@ -263,47 +263,47 @@ format writes. The header's `flags` is disk input: without the cap a corrupt lev
 make the directory walk recurse that deep and compute `1016^level` in `Scry.Quire.QPow`. The writer
 only ever publishes a level-0 or level-`Scry.Quire.QRootDepth` root, so the cap is exact for a real
 store and bounds a corrupt one. -/
-def Scry.Quire.QRootLevel (m : Map) (root : Nat) : Nat :=
+def Scry.Quire.QRootLevel (m : Scry.QuireMmap.Map) (root : Nat) : Nat :=
   match Scry.Quire.QBase m root with
   | .none => Scry.Quire.QRootDepth
-  | .some base => Store.capSlots (Scry.Quire.QPage.level m base) Scry.Quire.QRootDepth
+  | .some base => Scry.QuireMmap.Store.capSlots (Scry.Quire.QPage.level m base) Scry.Quire.QRootDepth
 
 /-- The leaf page for a node id. -/
-def Scry.Quire.QLeafOf (m : Map) (root : Word.U64) (id : Word.U64) : Nat :=
+def Scry.Quire.QLeafOf (m : Scry.QuireMmap.Map) (root : Word.U64) (id : Word.U64) : Nat :=
   Scry.Quire.QDirLookup m root.toNat (Scry.Quire.QRootLevel m root.toNat) (Nat.div id.toNat 127)
 
 /-- Decode `n` records of a leaf at `base`. -/
-partial def Scry.Quire.QLeafRecsAt (m : Map) (base : Nat) (i : Nat) : Nat → List Scry.QuireStorage.Rec
+partial def Scry.Quire.QLeafRecsAt (m : Scry.QuireMmap.Map) (base : Nat) (i : Nat) : Nat → List Scry.QuireStorage.Rec
   | .zero => []
   | .succ k =>
-    let r := Store.recordAt m base i;
+    let r := Scry.QuireMmap.Store.recordAt m base i;
     List.cons
       (Scry.QuireStorage.Rec.mk r.id (Scry.QuireStorage.Node.mk (Word.U32.ofNat r.kind.toNat) r.count (Word.U32.ofNat r.label.toNat))
         r.version)
       (Scry.Quire.QLeafRecsAt m base (Nat.succ i) k)
 
 /-- The records of a leaf page (`n` capped to the slots that fit in the page). -/
-def Scry.Quire.QLeafRecs (m : Map) (page : Nat) : List Scry.QuireStorage.Rec :=
+def Scry.Quire.QLeafRecs (m : Scry.QuireMmap.Map) (page : Nat) : List Scry.QuireStorage.Rec :=
   match Scry.Quire.QBase m page with
   | .none => []
-  | .some base => Scry.Quire.QLeafRecsAt m base 0 (Store.capSlots (Scry.Quire.QPage.n m base) Scry.Quire.QLeafRecsPerPage)
+  | .some base => Scry.Quire.QLeafRecsAt m base 0 (Scry.QuireMmap.Store.capSlots (Scry.Quire.QPage.n m base) Scry.Quire.QLeafRecsPerPage)
 
 /-- The `(chunk, leaf)` pairs under a directory (level 0: leaves; level 1: a child
 directory per entry). Used by compaction and by the test's record walk. Each page's `n`
 is capped to `Scry.Quire.QDirCap`, and `level` strictly decreases, so a corrupt page count or a
 page link back to an ancestor cannot turn the walk into an unbounded one. -/
 mutual
-partial def Scry.Quire.QWalkDir (m : Map) (page : Nat) (level : Nat) (base : Nat) : List (Nat × Nat) :=
+partial def Scry.Quire.QWalkDir (m : Scry.QuireMmap.Map) (page : Nat) (level : Nat) (base : Nat) : List (Nat × Nat) :=
   match Scry.Quire.QBase m page with
   | .none => []
   | .some b =>
-    let n := Store.capSlots (Scry.Quire.QPage.n m b) Scry.Quire.QDirCap;
+    let n := Scry.QuireMmap.Store.capSlots (Scry.Quire.QPage.n m b) Scry.Quire.QDirCap;
     match level with
     | 0 => Scry.Quire.QWalkLevel0 m b n base 0
     | .succ l => Scry.Quire.QWalkLevelN m b n l base 0
 
 /-- Level 0: entry `i` is a leaf for chunk `base + i`. -/
-partial def Scry.Quire.QWalkLevel0 (m : Map) (base : Nat) (n : Nat) (chunkBase : Nat) (i : Nat)
+partial def Scry.Quire.QWalkLevel0 (m : Scry.QuireMmap.Map) (base : Nat) (n : Nat) (chunkBase : Nat) (i : Nat)
     : List (Nat × Nat) :=
   match Nat.lt i n with
   | .true =>
@@ -315,7 +315,7 @@ partial def Scry.Quire.QWalkLevel0 (m : Map) (base : Nat) (n : Nat) (chunkBase :
   | .false => []
 
 /-- Level `l+1`: entry `i` is a level-`l` child covering `1016^(l+1)` chunks. -/
-partial def Scry.Quire.QWalkLevelN (m : Map) (base : Nat) (n : Nat) (l : Nat) (chunkBase : Nat)
+partial def Scry.Quire.QWalkLevelN (m : Scry.QuireMmap.Map) (base : Nat) (n : Nat) (l : Nat) (chunkBase : Nat)
     (i : Nat) : List (Nat × Nat) :=
   match Nat.lt i n with
   | .true =>
@@ -327,15 +327,15 @@ partial def Scry.Quire.QWalkLevelN (m : Map) (base : Nat) (n : Nat) (l : Nat) (c
 end
 
 /-- Every live record, in chunk order. -/
-def Scry.Quire.QAllRecords (m : Map) (root : Word.U64) : List Scry.QuireStorage.Rec :=
+def Scry.Quire.QAllRecords (m : Scry.QuireMmap.Map) (root : Word.U64) : List Scry.QuireStorage.Rec :=
   Functor.List.flatMap (Scry.Quire.QWalkDir m root.toNat (Scry.Quire.QRootLevel m root.toNat) 0)
     (fun (e : Nat × Nat) => Scry.Quire.QLeafRecs m e.2)
 
 /-- Find `id` among the first `k` records of a leaf. -/
-partial def Scry.Quire.QFindRec (m : Map) (base : Nat) : Nat → Nat → Word.U64 → Option Scry.QuireStorage.Rec
+partial def Scry.Quire.QFindRec (m : Scry.QuireMmap.Map) (base : Nat) : Nat → Nat → Word.U64 → Option Scry.QuireStorage.Rec
   | .zero, _, _ => .none
   | .succ k, i, id =>
-    let r := Store.recordAt m base i;
+    let r := Scry.QuireMmap.Store.recordAt m base i;
     match Word.UIntN.beq r.id id with
     | .true =>
       .some (Scry.QuireStorage.Rec.mk r.id (Scry.QuireStorage.Node.mk (Word.U32.ofNat r.kind.toNat) r.count (Word.U32.ofNat r.label.toNat))
@@ -343,21 +343,21 @@ partial def Scry.Quire.QFindRec (m : Map) (base : Nat) : Nat → Nat → Word.U6
     | .false => Scry.Quire.QFindRec m base k (Nat.succ i) id
 
 /-- The record for `id`, from `root` (the directory page). -/
-def Scry.Quire.QReadRec (m : Map) (root : Word.U64) (id : Word.U64) : Option Scry.QuireStorage.Rec :=
+def Scry.Quire.QReadRec (m : Scry.QuireMmap.Map) (root : Word.U64) (id : Word.U64) : Option Scry.QuireStorage.Rec :=
   match Scry.Quire.QBase m (Scry.Quire.QLeafOf m root id) with
   | .none => .none
-  | .some base => match Store.capSlots (Scry.Quire.QPage.n m base) Scry.Quire.QLeafRecsPerPage with
+  | .some base => match Scry.QuireMmap.Store.capSlots (Scry.Quire.QPage.n m base) Scry.Quire.QLeafRecsPerPage with
     | 0 => .none
     | n => Scry.Quire.QFindRec m base n 0 id
 
 /-- The node for `id`. -/
-def Scry.Quire.QReadNode (m : Map) (root : Word.U64) (id : Word.U64) : Option Scry.QuireStorage.Node :=
+def Scry.Quire.QReadNode (m : Scry.QuireMmap.Map) (root : Word.U64) (id : Word.U64) : Option Scry.QuireStorage.Node :=
   match Scry.Quire.QReadRec m root id with
   | .none => .none
   | .some r => .some r.node
 
 /-- The version for `id` (0 when the key has never been written). -/
-def Scry.Quire.QReadVersion (m : Map) (root : Word.U64) (id : Word.U64) : Word.U64 :=
+def Scry.Quire.QReadVersion (m : Scry.QuireMmap.Map) (root : Word.U64) (id : Word.U64) : Word.U64 :=
   match Scry.Quire.QReadRec m root id with
   | .none => Word.U64.ofNat 0
   | .some r => r.version
@@ -391,8 +391,8 @@ def Scry.Quire.QMeta.encode (m : Scry.Quire.QMeta) : Bytes :=
   Scry.Quire.QFnv.seal b 88
 
 /-- The valid format-2 slot with the larger `txid`, if any. -/
-def Scry.Quire.QReadMeta (m : Map) : Option Scry.Quire.QMeta :=
-  match Store.pickMeta m with
+def Scry.Quire.QReadMeta (m : Scry.QuireMmap.Map) : Option Scry.Quire.QMeta :=
+  match Scry.QuireMmap.Store.pickMeta m with
   | .error _ => .none
   | .ok s => match Nat.beq s.format 2 with
     | .true => .some (Scry.Quire.QMeta.mk s.txid s.root s.indexRoot s.pageCount s.delEpoch)
@@ -404,7 +404,7 @@ def Scry.Quire.QReadMeta (m : Map) : Option Scry.Quire.QMeta :=
 pending write-Optic.set. It is an ordinary value; the mapping is reference-counted. -/
 structure Scry.Quire.QSnapshot where
   gen : Word.U64
-  map : Map
+  map : Scry.QuireMmap.Map
   root : Word.U64
   indexRoot : Word.U64
   indices : List Scry.QuireStorage.IndexDef
@@ -414,7 +414,7 @@ structure Scry.Quire.QSnapshot where
 /-- The published state of a store. `fd` stays open for commits and compaction. -/
 structure Scry.Quire.QState where
   fd : Sys.Fd
-  map : Map
+  map : Scry.QuireMmap.Map
   gen : Word.U64
   root : Word.U64
   indexRoot : Word.U64
@@ -565,7 +565,7 @@ partial def Scry.Quire.QWriteFacts (w : Scry.Quire.QWriter) (txid : Word.U64) (h
     Scry.Quire.QWriteFacts w' txid (Scry.Quire.QSetAt heads slot.toNat head) rest
 
 /-- The new index root (or the old one when nothing changed). -/
-def Scry.Quire.QNewIndexRoot (w : Scry.Quire.QWriter) (m : Map) (txid : Word.U64) (oldRoot : Nat)
+def Scry.Quire.QNewIndexRoot (w : Scry.Quire.QWriter) (m : Scry.QuireMmap.Map) (txid : Word.U64) (oldRoot : Nat)
     (groups : List (Word.U64 × List Scry.Quire.QFact)) : Scry.Quire.QWriter × Nat :=
   match groups with
   | .nil => (w, oldRoot)
@@ -586,7 +586,7 @@ def Scry.Quire.QGroupChunks (div : Nat) (pairs : List (Nat × Nat)) : List (Word
 
 /-- Write a new directory from the old one, copying only the touched subtrees. It never
 reads a page it has just allocated: every read is of the old image. -/
-partial def Scry.Quire.QWriteDir (w : Scry.Quire.QWriter) (m : Map) (txid : Word.U64) (oldPage : Nat) (level : Nat)
+partial def Scry.Quire.QWriteDir (w : Scry.Quire.QWriter) (m : Scry.QuireMmap.Map) (txid : Word.U64) (oldPage : Nat) (level : Nat)
     (pairs : List (Nat × Nat)) : Scry.Quire.QWriter × Nat :=
   let entries := Scry.Quire.QDirRead m oldPage;
   match level with
@@ -627,7 +627,7 @@ def Scry.Quire.QApplyChanges (recs : List Scry.QuireStorage.Rec) (cs : List (Wor
     | .some n => Scry.Quire.QInsertRec rs (Scry.QuireStorage.Rec.mk c.1 n g)) recs cs
 
 /-- The changed leaves, written once per chunk. Returns the new `(chunk, leaf)` pairs. -/
-def Scry.Quire.QWriteLeaves (w : Scry.Quire.QWriter) (m : Map) (txid : Word.U64) (oldRoot : Word.U64) (oldLevel : Nat)
+def Scry.Quire.QWriteLeaves (w : Scry.Quire.QWriter) (m : Scry.QuireMmap.Map) (txid : Word.U64) (oldRoot : Word.U64) (oldLevel : Nat)
     (byChunk : List (Word.U64 × List (Word.U64 × Option Scry.QuireStorage.Node))) (g : Word.U64)
     : Scry.Quire.QWriter × List (Nat × Nat) :=
   List.foldl (fun (wp : Scry.Quire.QWriter × List (Nat × Nat)) (e : Word.U64 × List (Word.U64 × Option Scry.QuireStorage.Node)) =>
@@ -650,19 +650,19 @@ def Scry.Quire.QChangesByChunk (entries : List (Word.U64 × Scry.QuireStorage.Pa
 -- ## Reading index facts (used by the cursor and by unique checks)
 
 /-- The facts on one page. -/
-partial def Scry.Quire.QFactPage (m : Map) (base : Nat) : Nat → Nat → Nat → List Scry.Quire.QFact
+partial def Scry.Quire.QFactPage (m : Scry.QuireMmap.Map) (base : Nat) : Nat → Nat → Nat → List Scry.Quire.QFact
   | .zero, _, _ => []
   | .succ k, i, ord =>
     let off := Nat.add base (Nat.add 32 (Nat.mul i 24));
-    let value := Map.getU64 m off;
-    let node := Map.getU64 m (Nat.add off 8);
-    let add := Map.getU64 m (Nat.add off 16);
+    let value := Scry.QuireMmap.Map.getU64 m off;
+    let node := Scry.QuireMmap.Map.getU64 m (Nat.add off 8);
+    let add := Scry.QuireMmap.Map.getU64 m (Nat.add off 16);
     List.cons (Scry.Quire.QFact.mk ord value node (Nat.beq add.toNat 1))
       (Scry.Quire.QFactPage m base k (Nat.succ i) ord)
 
 /-- The facts of one chain, newest first, and the number of pages read. `n` is capped to
 the facts that fit in a page before `Scry.Quire.QFactPage`'s unchecked loads. -/
-partial def Scry.Quire.QReadFactsGo (m : Map) (page : Nat) (fuel : Nat) (acc : List Scry.Quire.QFact)
+partial def Scry.Quire.QReadFactsGo (m : Scry.QuireMmap.Map) (page : Nat) (fuel : Nat) (acc : List Scry.Quire.QFact)
     (ord : Nat) : List Scry.Quire.QFact × Nat :=
   match fuel with
   | .zero => (acc, 0)
@@ -671,13 +671,13 @@ partial def Scry.Quire.QReadFactsGo (m : Map) (page : Nat) (fuel : Nat) (acc : L
     | .none => (acc, 0)
     | .some base =>
       let facts := Scry.Quire.QFactPage m base
-        (Store.capSlots (Scry.Quire.QPage.n m base) Scry.Quire.QFactsPerPage) 0 ord;
+        (Scry.QuireMmap.Store.capSlots (Scry.Quire.QPage.n m base) Scry.Quire.QFactsPerPage) 0 ord;
       let (rest, pages) := Scry.Quire.QReadFactsGo m (Scry.Quire.QPage.right m base) f
         (List.append acc facts) ord;
       (rest, Nat.succ pages)
 
 /-- The facts of a slot, newest first, and the pages read. -/
-def Scry.Quire.QReadFacts (m : Map) (head : Nat) (fuel : Nat) (ord : Nat) : List Scry.Quire.QFact × Nat :=
+def Scry.Quire.QReadFacts (m : Scry.QuireMmap.Map) (head : Nat) (fuel : Nat) (ord : Nat) : List Scry.Quire.QFact × Nat :=
   Scry.Quire.QReadFactsGo m head fuel [] ord
 
 /-- `0, 1, …, n-1`. -/
@@ -755,7 +755,7 @@ def Scry.Quire.QChangedOf (entries : List (Word.U64 × Scry.QuireStorage.Patch))
   List.map (fun e => (e.1, Scry.QuireStorage.Patch.apply e.2 (oldOf e.1))) entries
 
 /-- The effective node of `id` in the resulting state. -/
-def Scry.Quire.QEffective (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) (stMap : Map) (stRoot : Word.U64)
+def Scry.Quire.QEffective (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) (stMap : Scry.QuireMmap.Map) (stRoot : Word.U64)
     (id : Word.U64) : Option Scry.QuireStorage.Node :=
   match WordMap.U64Map.find changed id with
   | .some n => n
@@ -784,7 +784,7 @@ partial def Scry.Quire.QDupInChanged (d : Scry.QuireStorage.IndexDef) (key : Wor
         | .false => Scry.Quire.QDupInChanged d key id rest
 
 /-- A duplicate against the old index bucket for `d`'s slot. -/
-partial def Scry.Quire.QDupInBucket (d : Scry.QuireStorage.IndexDef) (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) (stMap : Map)
+partial def Scry.Quire.QDupInBucket (d : Scry.QuireStorage.IndexDef) (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) (stMap : Scry.QuireMmap.Map)
     (stRoot : Word.U64) (key : Word.U64) (id : Word.U64) : List Word.U64 → Option Scry.QuireStorage.CommitError
   | [] => .none
   | List.cons id2 rest =>
@@ -814,7 +814,7 @@ def Scry.Quire.QFactsOfRecords (defs : List Scry.QuireStorage.IndexDef) (recs : 
 
 /-- Write a fresh image (pages from 2) holding `recs` and the indices recomputed from
 them. Returns `(pageCount, root, indexRoot)`. -/
-def Scry.Quire.QWriteImage (fd : Sys.Fd) (src : Map) (recs : List Scry.QuireStorage.Rec) (indices : List Scry.QuireStorage.IndexDef)
+def Scry.Quire.QWriteImage (fd : Sys.Fd) (src : Scry.QuireMmap.Map) (recs : List Scry.QuireStorage.Rec) (indices : List Scry.QuireStorage.IndexDef)
     (gen : Word.U64) (del : Word.U64) : Sys.EIO (Nat × Nat × Nat) := do
   let slots := Scry.Quire.QSlotsPer (List.length indices);
   let byChunk := WordMap.U64Map.toList (List.foldl (fun m r =>
@@ -842,7 +842,7 @@ def Scry.Quire.QWriteImage (fd : Sys.Fd) (src : Map) (recs : List Scry.QuireStor
 /-- The unique check for one index: every changed node's key appears nowhere else. -/
 partial def Scry.Quire.QUniqueForDef (d : Scry.QuireStorage.IndexDef) (ord : Nat) (slots : Nat)
     (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) (changedList : List (Word.U64 × Option Scry.QuireStorage.Node))
-    (stMap : Map) (stRoot : Word.U64) (stIndexRoot : Nat) (fuel : Nat)
+    (stMap : Scry.QuireMmap.Map) (stRoot : Word.U64) (stIndexRoot : Nat) (fuel : Nat)
     : List (Word.U64 × Option Scry.QuireStorage.Node) → Option Scry.QuireStorage.CommitError
   | [] => .none
   | List.cons (id, new) rest =>
@@ -882,7 +882,7 @@ commit would produce. -/
 def Scry.Quire.QUniqueCheckOver (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (check : List (Word.U64 × Option Scry.QuireStorage.Node))
     (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) : Option Scry.QuireStorage.CommitError :=
   let slots := Scry.Quire.QSlotsPer (List.length h.indices);
-  let fuel := Nat.succ (Nat.div (Map.len st.map) Scry.QuireStorage.pageSize);
+  let fuel := Nat.succ (Nat.div (Scry.QuireMmap.Map.len st.map) Scry.QuireStorage.pageSize);
   Scry.Quire.QUniqueDefsOver h st slots fuel changed 0 h.indices check
 
 /-- Whether the schema has a unique index (the only reason to build the resulting
@@ -901,7 +901,7 @@ def Scry.Quire.QUniqueCheck (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (e
 /-- First-committer-wins: `Optic.set`/`del` need the version the transaction read, `addCount`
 only needs the key to exist. `seen` is read from the transaction's own mapping, `now`
 from the published one. -/
-partial def Scry.Quire.QCheckOps (txMap : Map) (txRoot : Word.U64) (stMap : Map) (stRoot : Word.U64)
+partial def Scry.Quire.QCheckOps (txMap : Scry.QuireMmap.Map) (txRoot : Word.U64) (stMap : Scry.QuireMmap.Map) (stRoot : Word.U64)
     : List (Word.U64 × Scry.QuireStorage.Patch) → Option Scry.QuireStorage.CommitError
   | [] => .none
   | List.cons (id, p) es =>
@@ -920,11 +920,11 @@ partial def Scry.Quire.QCheckOps (txMap : Map) (txRoot : Word.U64) (stMap : Map)
 
 /-- Re-map the file after a commit that appended pages (`oldPages` unchanged: keep the
 old map). -/
-def Scry.Quire.QRemap (fd : Sys.Fd) (old : Map) (last : Nat) (oldPages : Nat) : IO Map :=
+def Scry.Quire.QRemap (fd : Sys.Fd) (old : Scry.QuireMmap.Map) (last : Nat) (oldPages : Nat) : IO Scry.QuireMmap.Map :=
   match Nat.beq last oldPages with
   | .true => IO.pure old
   | .false => do
-    r ← Store.mapFile fd (Nat.mul last Scry.QuireStorage.pageSize);
+    r ← Scry.QuireMmap.Store.mapFile fd (Nat.mul last Scry.QuireStorage.pageSize);
     match r with
     | .ok x => IO.pure x
     | .error _ => IO.pure old
@@ -956,7 +956,7 @@ is the published state, so a key the batch has not changed still has the version
 transaction read: the hot path does no page read. A key the batch *has* changed is at the
 batch's generation, so `Optic.set`/`del` from an older base conflict. -/
 def Scry.Quire.QBatchSetCheck (same : Bool) (st : Scry.Quire.QState) (nodes : WordMap.U64Map (Option Scry.QuireStorage.Node)) (g : Word.U64)
-    (txMap : Map) (txRoot : Word.U64) (id : Word.U64) : Option Scry.QuireStorage.CommitError :=
+    (txMap : Scry.QuireMmap.Map) (txRoot : Word.U64) (id : Word.U64) : Option Scry.QuireStorage.CommitError :=
   match same with
   | .true => match WordMap.U64Map.find nodes id with
     | .some _ => .some (.conflict id (Scry.Quire.QReadVersion txMap txRoot id) g)
@@ -973,7 +973,7 @@ def Scry.Quire.QBatchSetCheck (same : Bool) (st : Scry.Quire.QState) (nodes : Wo
 /-- The per-key rule Optic.over a batch: `addCount` needs the key to exist (and rebases Optic.over the
 batch's earlier deltas), `Optic.set`/`del` need the version the transaction read. -/
 partial def Scry.Quire.QCheckBatchOps (same : Bool) (st : Scry.Quire.QState) (nodes : WordMap.U64Map (Option Scry.QuireStorage.Node))
-    (g : Word.U64) (txMap : Map) (txRoot : Word.U64)
+    (g : Word.U64) (txMap : Scry.QuireMmap.Map) (txRoot : Word.U64)
     : List (Word.U64 × Scry.QuireStorage.Patch) → Option Scry.QuireStorage.CommitError
   | [] => .none
   | List.cons (id, p) es =>
@@ -1166,7 +1166,7 @@ def Scry.Quire.QCommit (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (tx : S
 -- ## Open, get, put, close
 
 /-- The current state of a mapped file. -/
-def Scry.Quire.QStateOf (fd : Sys.Fd) (m : Map) (size : Nat) : Sys.EIO Scry.Quire.QState :=
+def Scry.Quire.QStateOf (fd : Sys.Fd) (m : Scry.QuireMmap.Map) (size : Nat) : Sys.EIO Scry.Quire.QState :=
   match Scry.Quire.QReadMeta m with
   | .some meta =>
     Sys.EIO.pure (Scry.Quire.QState.mk fd m meta.txid meta.root meta.indexRoot meta.pageCount meta.delEpoch)
@@ -1176,7 +1176,7 @@ def Scry.Quire.QStateOf (fd : Sys.Fd) (m : Map) (size : Nat) : Sys.EIO Scry.Quir
       (Word.U64.ofNat pages) (Word.U64.ofNat 0))
 
 /-- Publish an initial meta for a fresh image, so a later open needs no special case. -/
-def Scry.Quire.QInitMeta (fd : Sys.Fd) (st : Scry.Quire.QState) (m : Map) : Sys.EIO Scry.Quire.QState :=
+def Scry.Quire.QInitMeta (fd : Sys.Fd) (st : Scry.Quire.QState) (m : Scry.QuireMmap.Map) : Sys.EIO Scry.Quire.QState :=
   match Scry.Quire.QReadMeta m with
   | .some _ => Sys.EIO.pure st
   | .none => do
@@ -1184,18 +1184,18 @@ def Scry.Quire.QInitMeta (fd : Sys.Fd) (st : Scry.Quire.QState) (m : Map) : Sys.
       (Scry.Quire.QMeta.mk st.gen st.root st.indexRoot st.pageCount st.delEpoch);
     Sys.EIO.pure st
 
-/-- Verify the pages an open serves: the meta slots (always, in `Store.pickMeta`) and,
+/-- Verify the pages an open serves: the meta slots (always, in `Scry.QuireMmap.Store.pickMeta`) and,
 when `verify`, the two roots. Page reads later do not re-verify: the checksum is a
 start-up cost here, and a full-tree verify is `O(pages)` (the design note's "optional"). -/
-def Scry.Quire.QVerifyRoots (m : Map) (st : Scry.Quire.QState) : Sys.EIO Scry.Quire.QState := do
+def Scry.Quire.QVerifyRoots (m : Scry.QuireMmap.Map) (st : Scry.Quire.QState) : Sys.EIO Scry.Quire.QState := do
   match Nat.beq st.root.toNat 0 with
   | .true => Sys.EIO.pure st
-  | .false => match Store.verifyPage m st.root with
-    | .error e => Sys.EIO.fail (StoreError.message e)
+  | .false => match Scry.QuireMmap.Store.verifyPage m st.root with
+    | .error e => Sys.EIO.fail (Scry.QuireMmap.StoreError.message e)
     | .ok _ => match Nat.beq st.indexRoot.toNat 0 with
       | .true => Sys.EIO.pure st
-      | .false => match Store.verifyPage m st.indexRoot with
-        | .error e => Sys.EIO.fail (StoreError.message e)
+      | .false => match Scry.QuireMmap.Store.verifyPage m st.indexRoot with
+        | .error e => Sys.EIO.fail (Scry.QuireMmap.StoreError.message e)
         | .ok _ => Sys.EIO.pure st
 
 -- ## Locking and refreshing the published state
@@ -1239,7 +1239,7 @@ def Scry.Quire.QRefresh (fd : Sys.Fd) (st : Scry.Quire.QState) : Sys.EIO Scry.Qu
     | .true => Sys.EIO.pure st
     | .false => do
       size ← Sys.Fd.seek fd (.fromEnd 0);
-      m ← Store.mapFile fd size;
+      m ← Scry.QuireMmap.Store.mapFile fd size;
       Scry.Quire.QStateOf fd m size
 
 /-- The commit section: take the exclusive lock, refresh the published state, run
@@ -1267,7 +1267,7 @@ def Scry.Quire.QOpenState (fd : Sys.Fd) (verify : Bool) : Sys.EIO Scry.Quire.QSt
       Sys.Fd.truncate fd (Nat.mul 2 Scry.QuireStorage.pageSize);
       Sys.EIO.pure (Nat.mul 2 Scry.QuireStorage.pageSize)
     | .false => Sys.EIO.pure size;
-  m ← Store.mapFile fd size';
+  m ← Scry.QuireMmap.Store.mapFile fd size';
   st ← Scry.Quire.QStateOf fd m size';
   st' ← Scry.Quire.QInitMeta fd st m;
   match verify with
@@ -1371,7 +1371,7 @@ def Scry.Quire.QDoCompact (path : String) (indices : List Scry.QuireStorage.Inde
   Sys.FS.rename tmp path;
   fd2 ← Sys.Fd.open path .readWrite (Sys.OpenFlags.mk .true .false .false .false .false .false);
   size ← Sys.Fd.seek fd2 (.fromEnd 0);
-  m2 ← Store.mapFile fd2 size;
+  m2 ← Scry.QuireMmap.Store.mapFile fd2 size;
   st2 ← Scry.Quire.QStateOf fd2 m2 size;
   Sys.Fd.close st.fd;
   Sys.EIO.pure st2

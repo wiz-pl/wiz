@@ -145,7 +145,7 @@ structure Scry.CsCmd.Cs.FileResult where
   funcs : List Scry.Wil.Func
   text : String
   diags : List Scry.CsCmd.Cs.Diag
-  /-- `none` unless the store was asked for: `Facts`, or `Map` when the file's byte spans
+  /-- `none` unless the store was asked for: `Facts`, or `Scry.QuireMmap.Map` when the file's byte spans
   do not index its text (the construction that pairs them checks that). -/
   store : Option (Except String Scry.CstStore)
 

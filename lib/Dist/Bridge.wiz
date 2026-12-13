@@ -7,7 +7,7 @@ The finite-instance bridge (`import Dist.Bridge`), the part of
 `wiz-notes/distributed-proofs.md` §4.4 that turns a finite check into a statement about
 the protocol spec.
 
-`Dist.Bridge.SpecModel` is a finite presentation of an `LTS`: a finite state type `F`, an
+`Dist.Bridge.SpecModel` is a finite presentation of an `Temporal.LTS`: a finite state type `F`, an
 abstraction map `abs : F → S`, an initial list, a successor function and a Boolean
 invariant. The two bridge obligations are the note's `nextL_sound` and `nextL_complete`,
 with `abs` playing the role of `decode ∘ encode`:
@@ -44,7 +44,7 @@ remaining `invB ↔ InvOf` obligation recorded in the P1 report.
 /-- A finite presentation of a spec, with the two bridge directions. -/
 structure Dist.Bridge.SpecModel (S A F : Type) where
   /-- The spec. -/
-  M : LTS S A
+  M : Temporal.LTS S A
   /-- The finite carrier's abstraction map. -/
   abs : F → S
   /-- The finite initial states. -/
@@ -91,7 +91,7 @@ def Dist.Bridge.SpecModel.run_image {S A F : Type} (m : Dist.Bridge.SpecModel S 
 /-- The bridge theorem: if every finite reachable state satisfies `invB`, and `invB`
 implies `P` on the abstraction, then `□ P` holds of every spec run. The finite
 hypothesis is supplied by `Checker.Model.check_ok_spec` (P0). -/
-def Dist.Bridge.SpecModel.safety {S A F : Type} (m : Dist.Bridge.SpecModel S A F) (P : S → Prop) (hcheck : (f : F) → Dist.Bridge.FReach m f → m.invB f = .true) (hinv : (f : F) → m.invB f = .true → P (m.abs f)) (σ : Trace S) (hr : m.M.Run σ) : TL.always (TL.now P) σ 0 :=
+def Dist.Bridge.SpecModel.safety {S A F : Type} (m : Dist.Bridge.SpecModel S A F) (P : S → Prop) (hcheck : (f : F) → Dist.Bridge.FReach m f → m.invB f = .true) (hinv : (f : F) → m.invB f = .true → P (m.abs f)) (σ : Trace S) (hr : m.M.Run σ) : Temporal.TL.always (Temporal.TL.now P) σ 0 :=
   fun (k : Nat) =>
     Logic.Ex.elim (Dist.Bridge.SpecModel.run_image m σ hr (Nat.add k 0)) (fun (f : F) (hf : Dist.Bridge.FReach m f ∧ m.abs f = σ (Nat.add k 0)) =>
       Logic.Eq.substProp (fun (s : S) => P s) hf.2 (hinv f (hcheck f hf.1)))

@@ -24,8 +24,8 @@ of `⋆` and `HProp.emp` is one lemma about a reflected tree (`HoareTactics.HTre
 every step by computing the lists, so the tactics are not trusted.
 
 ```
-def Prog.incr (p : Nat) : Prog Nat Unit := .get p (fun n => .set p (Nat.succ n) (.ret ()))
-def Prog.incr_spec (p n : Nat) : Triple (p ↦ n) (Prog.incr p) (fun _ => p ↦ Nat.succ n) := by
+def Hoare.Prog.incr (p : Nat) : Hoare.Prog Nat Unit := .get p (fun n => .set p (Nat.succ n) (.ret ()))
+def Hoare.Prog.incr_spec (p n : Nat) : Hoare.Triple (p ↦ n) (Hoare.Prog.incr p) (fun _ => p ↦ Nat.succ n) := by
   xgo
 ```
 
@@ -60,7 +60,7 @@ def HoareTactics.HEquiv.assoc {V : Type} (0 H₁ H₂ H₃ : HProp V) : HoareTac
   (HProp.star.assoc_l H₁ H₂ H₃, HProp.star.assoc_r H₁ H₂ H₃)
 /-- `A ⋆ (B ⋆ C)` and `B ⋆ (A ⋆ C)` are equivalent. -/
 def HoareTactics.HEquiv.swap {V : Type} (0 A B C : HProp V) : HoareTactics.HEquiv (A ⋆ (B ⋆ C)) (B ⋆ (A ⋆ C)) :=
-  (HProp.star.swap A B C, HProp.star.swap B A C)
+  (Hoare.HProp.star.swap A B C, Hoare.HProp.star.swap B A C)
 /-- `HProp.emp ⋆ H` is equivalent to `H`. -/
 def HoareTactics.HEquiv.emp_l {V : Type} (0 H : HProp V) : HoareTactics.HEquiv (HProp.emp ⋆ H) H := (HProp.star.emp_l_entails H, HProp.star.emp_l_intro H)
 /-- `H ⋆ HProp.emp` is equivalent to `H`. -/
@@ -195,56 +195,56 @@ def HoareTactics.xs.change_l {V : Type} (0 H₁ H₂ : HProp V) (e : H₁ ⊢ H�
 
 /-- The steps of the `x`-tactics, in weakest-precondition form (SLF's `xapp` lemmas); the
 precondition is a HProp.star list with the cell the command touches in front. A read. -/
-def HoareTactics.xw.get {V A : Type} (l : Nat) (v : V) (Ls : List (HProp V)) (k : V → Prog V A) (0 Q : A → HProp V)
-    (m : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ wp (k v) Q) : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ wp (Prog.get l k) Q :=
+def HoareTactics.xw.get {V A : Type} (l : Nat) (v : V) (Ls : List (HProp V)) (k : V → Hoare.Prog V A) (0 Q : A → HProp V)
+    (m : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ Hoare.wp (k v) Q) : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ Hoare.wp (Hoare.Prog.get l k) Q :=
   HProp.Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).1
-    (wp.get_intro l v (HoareTactics.starL Ls) (fun (v' : V) => wp (k v') Q) (HProp.Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).2 m))
+    (Hoare.wp.get_intro l v (HoareTactics.starL Ls) (fun (v' : V) => Hoare.wp (k v') Q) (HProp.Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).2 m))
 /-- A write, with the cell in front. -/
-def HoareTactics.xw.set {V A : Type} (l : Nat) (w v : V) (Ls : List (HProp V)) (k : Prog V A) (0 Q : A → HProp V)
-    (m : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ wp k Q) : HoareTactics.starL (.cons (l ↦ w) Ls) ⊢ wp (Prog.set l v k) Q :=
+def HoareTactics.xw.set {V A : Type} (l : Nat) (w v : V) (Ls : List (HProp V)) (k : Hoare.Prog V A) (0 Q : A → HProp V)
+    (m : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ Hoare.wp k Q) : HoareTactics.starL (.cons (l ↦ w) Ls) ⊢ Hoare.wp (Hoare.Prog.set l v k) Q :=
   HProp.Entails.trans (HoareTactics.starL.cons (l ↦ w) Ls).1
-    (wp.set_intro l w v (HoareTactics.starL Ls) (wp k Q) (HProp.Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).2 m))
+    (Hoare.wp.set_intro l w v (HoareTactics.starL Ls) (Hoare.wp k Q) (HProp.Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).2 m))
 /-- An allocation: the new cell joins the precondition. -/
-def HoareTactics.xw.alloc {V A : Type} (v : V) (0 F : HProp V) (k : Nat → Prog V A) (0 Q : A → HProp V)
-    (m : (l : Nat) → ((l ↦ v) ⋆ F ⊢ wp (k l) Q)) : F ⊢ wp (Prog.alloc v k) Q :=
-  wp.alloc_intro v F (fun (l : Nat) => wp (k l) Q) m
+def HoareTactics.xw.alloc {V A : Type} (v : V) (0 F : HProp V) (k : Nat → Hoare.Prog V A) (0 Q : A → HProp V)
+    (m : (l : Nat) → ((l ↦ v) ⋆ F ⊢ Hoare.wp (k l) Q)) : F ⊢ Hoare.wp (Hoare.Prog.alloc v k) Q :=
+  Hoare.wp.alloc_intro v F (fun (l : Nat) => Hoare.wp (k l) Q) m
 /-- A free, with the cell in front. -/
-def HoareTactics.xw.free {V A : Type} (l : Nat) (w : V) (Ls : List (HProp V)) (k : Prog V A) (0 Q : A → HProp V)
-    (m : HoareTactics.starL Ls ⊢ wp k Q) : HoareTactics.starL (.cons (l ↦ w) Ls) ⊢ wp (Prog.free l k) Q :=
-  HProp.Entails.trans (HoareTactics.starL.cons (l ↦ w) Ls).1 (wp.free_intro l w (HoareTactics.starL Ls) (wp k Q) m)
+def HoareTactics.xw.free {V A : Type} (l : Nat) (w : V) (Ls : List (HProp V)) (k : Hoare.Prog V A) (0 Q : A → HProp V)
+    (m : HoareTactics.starL Ls ⊢ Hoare.wp k Q) : HoareTactics.starL (.cons (l ↦ w) Ls) ⊢ Hoare.wp (Hoare.Prog.free l k) Q :=
+  HProp.Entails.trans (HoareTactics.starL.cons (l ↦ w) Ls).1 (Hoare.wp.free_intro l w (HoareTactics.starL Ls) (Hoare.wp k Q) m)
 /-- Sequencing: the first program's postcondition is the rest's precondition. -/
-def HoareTactics.xw.bind {V A B : Type} (c : Prog V A) (f : A → Prog V B) (0 Q : B → HProp V) (0 L : HProp V)
-    (m : L ⊢ wp c (fun (a : A) => wp (f a) Q)) : L ⊢ wp (Prog.bind c f) Q :=
-  HProp.Entails.trans m (wp.bind_r c f Q)
+def HoareTactics.xw.bind {V A B : Type} (c : Hoare.Prog V A) (f : A → Hoare.Prog V B) (0 Q : B → HProp V) (0 L : HProp V)
+    (m : L ⊢ Hoare.wp c (fun (a : A) => Hoare.wp (f a) Q)) : L ⊢ Hoare.wp (Hoare.Prog.bind c f) Q :=
+  HProp.Entails.trans m (Hoare.wp.bind_r c f Q)
 /-- A call to a specified program, with the frame and the rest left to `xsimpl`: SLF's
 `xapp_lemma`, `H ⊢ P ⋆ (Q' −−∗ Q)`. -/
-def HoareTactics.xw.app {V A : Type} (c : Prog V A) (0 P : HProp V) (0 Q' : A → HProp V) (t : Triple P c Q')
+def HoareTactics.xw.app {V A : Type} (c : Hoare.Prog V A) (0 P : HProp V) (0 Q' : A → HProp V) (t : Hoare.Triple P c Q')
     (0 L : HProp V) (0 Q : A → HProp V)
-    (m : L ⊢ P ⋆ HProp.hforall (fun (r : A) => Q' r −∗ Q r)) : L ⊢ wp c Q :=
+    (m : L ⊢ P ⋆ HProp.hforall (fun (r : A) => Q' r −∗ Q r)) : L ⊢ Hoare.wp c Q :=
   HProp.Entails.trans m (HProp.Entails.trans (HProp.star.mono_l (HProp.hforall (fun (r : A) => Q' r −∗ Q r)) t)
-    (HProp.Entails.trans (wp.frame c Q' (HProp.hforall (fun (r : A) => Q' r −∗ Q r)))
-      (wp.mono c (fun (r : A) => Q' r ⋆ HProp.hforall (fun (r' : A) => Q' r' −∗ Q r')) Q (fun r =>
+    (HProp.Entails.trans (Hoare.wp.frame c Q' (HProp.hforall (fun (r : A) => Q' r −∗ Q r)))
+      (Hoare.wp.mono c (fun (r : A) => Q' r ⋆ HProp.hforall (fun (r' : A) => Q' r' −∗ Q r')) Q (fun r =>
         HProp.Entails.trans (HProp.star.mono_r (Q' r) (HProp.hforall.elim (fun (r' : A) => Q' r' −∗ Q r') r))
           (HProp.wand.cancel (Q' r) (Q r))))))
 
 /-- The parts of a command, read off the program as it is written: when what a program
 computes to can't be put in a proof term (see `HoareTactics.XT.hasOpaque`), the x-tactics name its
 parts through these, and conversion computes them. -/
-def HoareTactics.Prog.loc {V A : Type} : Prog V A → Nat
+def HoareTactics.Prog.loc {V A : Type} : Hoare.Prog V A → Nat
   | .get l _ => l
   | .set l _ _ => l
   | .free l _ => l
   | _ => 0
 /-- A `get`'s continuation, applied to the value (or the program itself). -/
-def HoareTactics.Prog.getK {V A : Type} : Prog V A → V → Prog V A
+def HoareTactics.Prog.getK {V A : Type} : Hoare.Prog V A → V → Hoare.Prog V A
   | .get _ k, v => k v
   | c, _ => c
 /-- The value a `set` writes (or `d`). -/
-def HoareTactics.Prog.setV {V A : Type} (d : V) : Prog V A → V
+def HoareTactics.Prog.setV {V A : Type} (d : V) : Hoare.Prog V A → V
   | .set _ v _ => v
   | _ => d
 /-- The program after a `set` or a `free` (the rest, or the program itself). -/
-def HoareTactics.Prog.next {V A : Type} : Prog V A → Prog V A
+def HoareTactics.Prog.next {V A : Type} : Hoare.Prog V A → Hoare.Prog V A
   | .set _ _ k => k
   | .free _ k => k
   | c => c
@@ -321,8 +321,8 @@ def HoareTactics.XT.star (V a b : Expr) : Expr := HoareTactics.XT.mk "HProp.star
 def HoareTactics.XT.emp (V : Expr) : Expr := .app (HoareTactics.XT.c "HProp.emp") V
 /-- `l ↦ v`. -/
 def HoareTactics.XT.pts (V l v : Expr) : Expr := HoareTactics.XT.mk "HProp.pts" (V ∷ l ∷ v ∷ .nil)
-/-- `wp c Q` (`Triple P c Q` is `P ⊢ wp c Q`). -/
-def HoareTactics.XT.wpOf (V A c Q : Expr) : Expr := HoareTactics.XT.mk "wp" (V ∷ A ∷ c ∷ Q ∷ .nil)
+/-- `Hoare.wp c Q` (`Hoare.Triple P c Q` is `P ⊢ Hoare.wp c Q`). -/
+def HoareTactics.XT.wpOf (V A c Q : Expr) : Expr := HoareTactics.XT.mk "Hoare.wp" (V ∷ A ∷ c ∷ Q ∷ .nil)
 /-- `H₁ ⋆ (… ⋆ Hₙ)`, as a person would write it: convertible to `HoareTactics.starL [H₁, …, Hₙ]`. -/
 def HoareTactics.XT.sl (V : Expr) : List Expr → Expr
   | .nil => HoareTactics.XT.emp V
@@ -342,7 +342,7 @@ inductive HoareTactics.XT.HV where
   | wand (a b : Expr)
   | top
   | pts (l v : Expr)
-  | wp (A c Q : Expr)
+  | Hoare.wp (A c Q : Expr)
   | other
 /-- A HProp.star list read back, with `pre` in front, or `other`. -/
 def HoareTactics.XT.listOr (o : Option (List Expr)) (pre : List Expr) : HoareTactics.XT.HV := match o with
@@ -361,7 +361,7 @@ def HoareTactics.XT.viewC (n : String) : List Expr → HoareTactics.XT.HV
     HoareTactics.XT.sel (Expr.nameEq n "HProp.wand") (.wand a b) (
     HoareTactics.XT.sel (Expr.nameEq n "HProp.pts") (.pts a b) (
     HoareTactics.XT.sel (Expr.nameEq n "HoareTactics.starC") (HoareTactics.XT.listOr (HoareTactics.XT.unlst b) (a ∷ .nil)) .other)))))
-  | .cons _ (.cons A (.cons c (.cons Q .nil))) => HoareTactics.XT.sel (Expr.nameEq n "wp") (.wp A c Q) .other
+  | .cons _ (.cons A (.cons c (.cons Q .nil))) => HoareTactics.XT.sel (Expr.nameEq n "Hoare.wp") (.wp A c Q) .other
   | _ => .other
 /-- The shape of a heap predicate. -/
 def HoareTactics.XT.view (e : Expr) : HoareTactics.XT.HV := match Expr.view e with
@@ -528,7 +528,7 @@ def HoareTactics.XT.tryAbsurd (g : Nat) (h : String) : TacticM Bool :=
 -- 2. on the left, a pure fact becomes a hypothesis (`hp`; if it is contradictory, it
 --    closes the goal), an existential a variable (named after its binder; names can be
 --    given: `xpull as n, h`); `xpull` stops here;
--- 3. a goal `… ⊢ wp c Q` is left for the program tactics;
+-- 3. a goal `… ⊢ Hoare.wp c Q` is left for the program tactics;
 -- 4. an existential on the right gets a metavariable as its witness;
 -- 5. a right atom equal (argument by argument, up to conversion, solving
 --    metavariables) to a left atom is cancelled;
@@ -570,7 +570,7 @@ def HoareTactics.XT.isEx (e : Expr) : Bool := match HoareTactics.XT.view e with
 def HoareTactics.XT.isPure (e : Expr) : Bool := match HoareTactics.XT.view e with
   | .pure _ => .true
   | _ => .false
-/-- A `wp c Q`. -/
+/-- A `Hoare.wp c Q`. -/
 def HoareTactics.XT.isWp (e : Expr) : Bool := match HoareTactics.XT.view e with
   | .wp _ _ _ => .true
   | _ => .false
@@ -802,7 +802,7 @@ def HoareTactics.XT.stepS (g : Nat) (V L R : Expr) (Ls Rs : List Expr) (ns : Lis
     match wd with
     | .some ij => HoareTactics.XT.wandL g V Ls R ij.1 ij.2 ns
     | .none => HoareTactics.XT.stepC g V L R Ls Rs ns
-/-- Pull (left), then stop (`xpull`, or a `wp` goal) or the rest. -/
+/-- Pull (left), then stop (`xpull`, or a `Hoare.wp` goal) or the rest. -/
 def HoareTactics.XT.stepF (full : Bool) (g : Nat) (V L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM HoareTactics.XT.Res :=
   match HoareTactics.XT.findIx HoareTactics.XT.isPull 0 Ls with
   | .some i => HoareTactics.XT.pull g V Ls R i ns
@@ -817,10 +817,10 @@ def HoareTactics.XT.stepE (full : Bool) (g : Nat) (V L R : Expr) (ns : List Stri
     g' ← HoareTactics.XT.apply1 g "HoareTactics.xs.flat" (.val V ∷ .val (HoareTactics.XT.tree V 100000 L) ∷ .val (HoareTactics.XT.tree V 100000 R) ∷
       .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.sl V (HoareTactics.XT.atoms L)) (HoareTactics.XT.sl V (HoareTactics.XT.atoms R))) ∷ .nil);
     TacticM.pure (.next g' .nil ns)
-/-- One step of `HoareTactics.XT.simp` on goal `g` (a triple is first restated as `P ⊢ wp c Q`). -/
+/-- One step of `HoareTactics.XT.simp` on goal `g` (a triple is first restated as `P ⊢ Hoare.wp c Q`). -/
 def HoareTactics.XT.step (full : Bool) (g : Nat) (ns : List String) : TacticM HoareTactics.XT.Res := do
   ty ← TacticM.goalType g;
-  match HoareTactics.XT.appN "HProp.Entails" 3 ty, HoareTactics.XT.appN "Triple" 5 ty with
+  match HoareTactics.XT.appN "HProp.Entails" 3 ty, HoareTactics.XT.appN "Hoare.Triple" 5 ty with
   | .some (.cons V (.cons L (.cons R .nil))), _ => HoareTactics.XT.stepE full g V L R ns
   | _, .some (.cons V (.cons A (.cons P (.cons c (.cons Q .nil))))) => do
     g' ← HoareTactics.XT.restate g V P (HoareTactics.XT.wpOf V A c Q);
@@ -835,7 +835,7 @@ In order:
 2. on the left, a pure fact becomes a hypothesis (`hp`; if it is contradictory, it
    closes the goal), an existential a variable (named after its binder; names can be
    given: `xpull as n, h`); `xpull` stops here;
-3. a goal `… ⊢ wp c Q` is left for the program tactics;
+3. a goal `… ⊢ Hoare.wp c Q` is left for the program tactics;
 4. an existential on the right gets a metavariable as its witness;
 5. a right atom equal (argument by argument, up to conversion, solving metavariables)
    to a left atom is cancelled;
@@ -899,22 +899,22 @@ syntax (name := xpullAs) "xpull" "as" sepBy(ident, ",") : tactic
 /-- `xpull as x, h`: `xpull`, naming what it introduces. -/
 def HoareTactics.Tactic.xpullAs : Tactic := fun stx => HoareTactics.XT.runSimp .false (Syntax.sepIdents (Syntax.getArg stx 2))
 attribute [tactic tactic.xpullAs] HoareTactics.Tactic.xpullAs
--- `xwp`: a triple as `P ⊢ wp c Q`, with `P` pulled
+-- `xwp`: a triple as `P ⊢ Hoare.wp c Q`, with `P` pulled
 syntax (name := xwp) "xwp" : tactic
-/-- `xwp`: a triple as `P ⊢ wp c Q`, with `P` pulled. -/
+/-- `xwp`: a triple as `P ⊢ Hoare.wp c Q`, with `P` pulled. -/
 def HoareTactics.Tactic.xwp : Tactic := fun _ => HoareTactics.XT.runSimp .false .nil
 attribute [tactic tactic.xwp] HoareTactics.Tactic.xwp
 
 -- ## Program steps: `xstep`, `xapp`, `xseq`, `xval`, `xchange`, `xunfold`
 --
--- They work on a goal `H ⊢ wp c Q` (or `Triple H c Q`), after pulling `H`. The program
+-- They work on a goal `H ⊢ Hoare.wp c Q` (or `Hoare.Triple H c Q`), after pulling `H`. The program
 -- `c` is taken apart as a constructor application after computing its head
--- (`TacticM.whnfCtorApp`: `Prog.swap p q` is read as the `Prog.get p …` it computes
+-- (`TacticM.whnfCtorApp`: `Hoare.Prog.swap p q` is read as the `Hoare.Prog.get p …` it computes
 -- to), or as a bind. Each takes `as x, y, …`: names for the variables and hypotheses it
 -- introduces, in order (by default they are named after their binders).
 
 /-- Program steps (`xstep`, `xapp`, `xseq`, `xval`, `xchange`, `xunfold`) work on a goal
-`H ⊢ wp c Q` (or `Triple H c Q`), after pulling `H`: this is such a goal taken apart
+`H ⊢ Hoare.wp c Q` (or `Hoare.Triple H c Q`), after pulling `H`: this is such a goal taken apart
 (goal, `V`, the precondition and its atoms, `A`, `c`, `Q`), or `closed` when pulling
 found a contradiction. -/
 inductive HoareTactics.XT.WpGoal where
@@ -932,12 +932,12 @@ def HoareTactics.XT.wpGoal (g : Nat) (ns : List String) : TacticM (HoareTactics.
     | .some (.cons V (.cons L (.cons R .nil))) => (match HoareTactics.XT.view R, HoareTactics.XT.flatOf L with
       | .wp A c Q, .some Ls => TacticM.pure (.mk g' V L Ls A c Q, r.2)
       | .wp _ _ _, .none => HoareTactics.XT.failAt g' "x-tactics: the precondition is not flat"
-      | _, _ => HoareTactics.XT.failAt g' "x-tactics: the goal is not `H ⊢ wp c Q` (or a triple)")
-    | _ => HoareTactics.XT.failAt g' "x-tactics: the goal is not `H ⊢ wp c Q` (or a triple)"
+      | _, _ => HoareTactics.XT.failAt g' "x-tactics: the goal is not `H ⊢ Hoare.wp c Q` (or a triple)")
+    | _ => HoareTactics.XT.failAt g' "x-tactics: the goal is not `H ⊢ Hoare.wp c Q` (or a triple)"
 
-/-- The shape of a program: a constructor of `Prog`, a bind, or something else. The program
-is taken apart after computing its head (`TacticM.whnfCtorApp`: `Prog.swap p q` is read
-as the `Prog.get p …` it computes to). -/
+/-- The shape of a program: a constructor of `Hoare.Prog`, a bind, or something else. The program
+is taken apart after computing its head (`TacticM.whnfCtorApp`: `Hoare.Prog.swap p q` is read
+as the `Hoare.Prog.get p …` it computes to). -/
 inductive HoareTactics.XT.Shape where
   | ret (a : Expr)
   | get (l k : Expr)
@@ -947,20 +947,20 @@ inductive HoareTactics.XT.Shape where
   | fail
   | bind (A c f : Expr)
   | other
-/-- `Prog.bind c f` (or `c >>= f`): the type of `c`'s result, `c` and `f`. -/
-def HoareTactics.XT.bindOf (c : Expr) : Option (Expr × (Expr × Expr)) := match HoareTactics.XT.appN "Prog.bind" 5 c, HoareTactics.XT.appN "Monad.bind" 6 c with
+/-- `Hoare.Prog.bind c f` (or `c >>= f`): the type of `c`'s result, `c` and `f`. -/
+def HoareTactics.XT.bindOf (c : Expr) : Option (Expr × (Expr × Expr)) := match HoareTactics.XT.appN "Hoare.Prog.bind" 5 c, HoareTactics.XT.appN "Monad.bind" 6 c with
   | .some xs, _ => .some (HoareTactics.XT.nthE 1 xs, (HoareTactics.XT.nthE 3 xs, HoareTactics.XT.nthE 4 xs))
   | _, .some xs => .some (HoareTactics.XT.nthE 2 xs, (HoareTactics.XT.nthE 4 xs, HoareTactics.XT.nthE 5 xs))
   | _, _ => .none
 /-- The shape of a constructor application, by the constructor's name. -/
 def HoareTactics.XT.shapeCtor (n : String) (fs : List Expr) : HoareTactics.XT.Shape :=
   let f := fun (i : Nat) => HoareTactics.XT.nthE i fs;
-  HoareTactics.XT.sel (Expr.nameEq n "Prog.ret") (.ret (f 0)) (
-  HoareTactics.XT.sel (Expr.nameEq n "Prog.get") (.get (f 0) (f 1)) (
-  HoareTactics.XT.sel (Expr.nameEq n "Prog.set") (.set (f 0) (f 1) (f 2)) (
-  HoareTactics.XT.sel (Expr.nameEq n "Prog.alloc") (.alloc (f 0) (f 1)) (
-  HoareTactics.XT.sel (Expr.nameEq n "Prog.free") (.free (f 0) (f 1)) (
-  HoareTactics.XT.sel (Expr.nameEq n "Prog.fail") .fail .other)))))
+  HoareTactics.XT.sel (Expr.nameEq n "Hoare.Prog.ret") (.ret (f 0)) (
+  HoareTactics.XT.sel (Expr.nameEq n "Hoare.Prog.get") (.get (f 0) (f 1)) (
+  HoareTactics.XT.sel (Expr.nameEq n "Hoare.Prog.set") (.set (f 0) (f 1) (f 2)) (
+  HoareTactics.XT.sel (Expr.nameEq n "Hoare.Prog.alloc") (.alloc (f 0) (f 1)) (
+  HoareTactics.XT.sel (Expr.nameEq n "Hoare.Prog.free") (.free (f 0) (f 1)) (
+  HoareTactics.XT.sel (Expr.nameEq n "Hoare.Prog.fail") .fail .other)))))
 /-- The shape of a program (a bind, or the constructor its head computes to). -/
 def HoareTactics.XT.shape (g : Nat) (c : Expr) : TacticM HoareTactics.XT.Shape := match HoareTactics.XT.bindOf c with
   | .some b => TacticM.pure (.bind b.1 b.2.1 b.2.2)
@@ -1085,7 +1085,7 @@ def HoareTactics.XT.step1 : Nat → HoareTactics.XT.WpGoal → List String → T
       | .bind A₀ c₀ f₀ => do
         w₁ ← HoareTactics.XT.split w A₀ c₀ f₀ ns;
         HoareTactics.XT.step1 f w₁.1 w₁.2
-      | .fail => HoareTactics.XT.failAt g "xstep: the program fails here (`Prog.fail`: out of fuel?)"
+      | .fail => HoareTactics.XT.failAt g "xstep: the program fails here (`Hoare.Prog.fail`: out of fuel?)"
       | .other => HoareTactics.XT.failWith g "xstep: not a primitive command (for a call, use `xapp spec`):" c
 
 /-- Run `HoareTactics.XT.step1` on the main goal. -/
@@ -1124,9 +1124,9 @@ def HoareTactics.Tactic.xval : Tactic := fun _ => do
     | _ => HoareTactics.XT.failWith g₁ "xval: the program does not return here:" c
 attribute [tactic tactic.xval] HoareTactics.Tactic.xval
 
--- `xseq`: split `c >>= f` into `c` with the postcondition `fun a => wp (f a) Q`
+-- `xseq`: split `c >>= f` into `c` with the postcondition `fun a => Hoare.wp (f a) Q`
 syntax (name := xseq) "xseq" : tactic
-/-- `xseq`: split `c >>= f` into `c` with the postcondition `fun a => wp (f a) Q`. -/
+/-- `xseq`: split `c >>= f` into `c` with the postcondition `fun a => Hoare.wp (f a) Q`. -/
 def HoareTactics.Tactic.xseq : Tactic := fun _ => do
   g ← TacticM.mainGoal;
   w ← HoareTactics.XT.wpGoal g .nil;
@@ -1141,9 +1141,9 @@ def HoareTactics.Tactic.xseq : Tactic := fun _ => do
     | .none => HoareTactics.XT.failWith g₁ "xseq: the program is not a bind:" c)
 attribute [tactic tactic.xseq] HoareTactics.Tactic.xseq
 
-/-- The precondition, program and postcondition of a specification `Triple P c Q` (or
-`P ⊢ wp c Q`). -/
-def HoareTactics.XT.specParts (ety : Expr) : Option (Expr × (Expr × Expr)) := match HoareTactics.XT.appN "Triple" 5 ety, HoareTactics.XT.appN "HProp.Entails" 3 ety with
+/-- The precondition, program and postcondition of a specification `Hoare.Triple P c Q` (or
+`P ⊢ Hoare.wp c Q`). -/
+def HoareTactics.XT.specParts (ety : Expr) : Option (Expr × (Expr × Expr)) := match HoareTactics.XT.appN "Hoare.Triple" 5 ety, HoareTactics.XT.appN "HProp.Entails" 3 ety with
   | .some xs, _ => .some (HoareTactics.XT.nthE 2 xs, (HoareTactics.XT.nthE 3 xs, HoareTactics.XT.nthE 4 xs))
   | _, .some xs => (match HoareTactics.XT.view (HoareTactics.XT.nthE 2 xs) with
     | .wp _ c Q => .some (HoareTactics.XT.nthE 1 xs, (c, Q))
@@ -1181,7 +1181,7 @@ def HoareTactics.XT.runApp (spec : Syntax) (ns : List String) : TacticM Unit := 
   | .mk g₀ _ _ _ _ _ _ => do
     p ← TacticM.elabInfer g₀ spec;
     match HoareTactics.XT.specParts p.2 with
-    | .none => HoareTactics.XT.failWith g₀ "xapp: expected a triple `Triple P c Q` or `P ⊢ wp c Q`, got" p.2
+    | .none => HoareTactics.XT.failWith g₀ "xapp: expected a triple `Hoare.Triple P c Q` or `P ⊢ Hoare.wp c Q`, got" p.2
     | .some s => do
       w ← HoareTactics.XT.callGoal 16 w₀.1 w₀.2 s.2.1;
       match w.1 with
@@ -1192,13 +1192,13 @@ def HoareTactics.XT.runApp (spec : Syntax) (ns : List String) : TacticM Unit := 
         r ← HoareTactics.XT.simp 1000 .true g₂ .nil w.2;
         HoareTactics.XT.leave r.1
 syntax (name := xapp) "xapp" term : tactic
-/-- `xapp t` with `t : Triple P c' Q'` (or `P ⊢ wp c' Q'`): binds are split off the front of
+/-- `xapp t` with `t : Hoare.Triple P c' Q'` (or `P ⊢ Hoare.wp c' Q'`): binds are split off the front of
 the program (unfolding its head where needed) until it is `c'`; `xsimpl` finds `P` in
 the precondition, and what is left is the frame; the goal goes on after the call, with
 `Q' r` in the precondition.
 
 ```
-xapp (Prog.incr_spec p m)
+xapp (Hoare.Prog.incr_spec p m)
 ``` -/
 def HoareTactics.Tactic.xapp : Tactic := fun stx => HoareTactics.XT.runApp (Syntax.getArg stx 1) .nil
 attribute [tactic tactic.xapp] HoareTactics.Tactic.xapp

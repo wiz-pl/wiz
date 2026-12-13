@@ -11,11 +11,11 @@ Two-phase commit (`import Dist.TwoPhase`), the P0 protocol of
   "prepare delivered", "vote received" and "crashed" flags, and the decision flags.
   A message pool is represented by those delivery flags, so a lost message is simply a
   flag that stays false (omission) and a crashed participant cannot respond or decide.
-* `TwoPC.Step` is the labelled transition relation; `TwoPC.lts` is the `LTS`.
+* `TwoPC.Step` is the labelled transition relation; `TwoPC.lts` is the `Temporal.LTS`.
 * `TwoPC.Inv` is the note's invariant: a participant commits only after the
   coordinator, the coordinator commits only after every participant prepared, and no
   participant commits while another aborts.
-* `TwoPC.safety` proves `□ Inv` for every run of `LTS` (all `N`, all traces).
+* `TwoPC.safety` proves `□ Inv` for every run of `Temporal.LTS` (all `N`, all traces).
 * `TwoPC.next2` is the executable finite instance for `N = 2`; `Dist.TwoPhaseFinite`
   proves its `next` is the spec's `step` in both directions.
 
@@ -351,8 +351,8 @@ def TwoPC.Step (N : Nat) (a : Act N) (s s' : TwoPC N) : Prop :=
   s' ∈ TwoPC.nextAct N a s
 
 /-- The two-phase-commit protocol as a labelled transition system. -/
-def TwoPC.lts (N : Nat) : LTS (TwoPC N) (Act N) :=
-  LTS.mk TwoPC.Init (TwoPC.Step N)
+def TwoPC.lts (N : Nat) : Temporal.LTS (TwoPC N) (Act N) :=
+  Temporal.LTS.mk TwoPC.Init (TwoPC.Step N)
 
 /-- A true `Bool.not` is a false Boolean. -/
 def TwoPC.not_true (b : Bool) (h : Bool.not b = .true) : b = .false :=
@@ -646,8 +646,8 @@ def TwoPC.preserve (N : Nat) :
 
 /-- Two-phase-commit safety for every `N` and every run. -/
 def TwoPC.safety (N : Nat) (σ : Trace (TwoPC N)) (h : (TwoPC.lts N).Run σ) :
-    TL.always (TL.now (TwoPC.Inv)) σ 0 :=
-  LTS.invariant (TwoPC.lts N) TwoPC.Inv
+    Temporal.TL.always (Temporal.TL.now (TwoPC.Inv)) σ 0 :=
+  Temporal.LTS.invariant (TwoPC.lts N) TwoPC.Inv
     (fun (s : TwoPC N) (hi : TwoPC.Init s) => TwoPC.init_inv s hi)
     (fun (a : Act N) (s s' : TwoPC N) (hinv : TwoPC.Inv s) (hstep : TwoPC.Step N a s s') =>
       TwoPC.preserve N a s s' hinv hstep)
@@ -655,8 +655,8 @@ def TwoPC.safety (N : Nat) (σ : Trace (TwoPC N)) (h : (TwoPC.lts N).Run σ) :
 
 /-- The bounded form: the invariant holds throughout the first `n` states of a run. -/
 def TwoPC.safetyDuring (N n : Nat) (σ : Trace (TwoPC N)) (h : (TwoPC.lts N).Run σ) :
-    TL.during n (TL.now (TwoPC.Inv)) σ 0 :=
-  LTS.safetyDuring (TwoPC.lts N) TwoPC.Inv n
+    Temporal.TL.during n (Temporal.TL.now (TwoPC.Inv)) σ 0 :=
+  Temporal.LTS.safetyDuring (TwoPC.lts N) TwoPC.Inv n
     (fun (s : TwoPC N) (hi : TwoPC.Init s) => TwoPC.init_inv s hi)
     (fun (a : Act N) (s s' : TwoPC N) (hinv : TwoPC.Inv s) (hstep : TwoPC.Step N a s s') =>
       TwoPC.preserve N a s s' hinv hstep)

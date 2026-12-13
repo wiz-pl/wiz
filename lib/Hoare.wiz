@@ -10,164 +10,164 @@ rule among them), all proved by the kernel. The heap predicates come from `HProp
 worked examples (swap, in-place list reversal, …) in `HoareExamples`.
 
 The presentation is SLF's (Software Foundations vol. 6, chapters WPsem and WPgen): a
-weakest precondition `wp c Q` for each command, triples defined from it, and the
+weakest precondition `Hoare.wp c Q` for each command, triples defined from it, and the
 structural rules derived. It is shaped as an instance of *Dijkstra monads for all*
 (Maillard et al., ICFP 2019), so that other effects can be added later without changing
 the logic:
 
-* the computational monad is `Prog V`, a tree of heap operations (a free monad: an
+* the computational monad is `Hoare.Prog V`, a tree of heap operations (a free monad: an
   action tree in the sense of SteelCore, Swamy et al., ICFP 2020, with the
   continuations in the nodes);
-* the specification monad is `W V A := (A → HProp V) → HProp V`, predicate transformers
+* the specification monad is `Hoare.W V A := (A → HProp V) → HProp V`, predicate transformers
   over heap predicates, ordered by `w₁ ≤ w₂ := ∀ Q, w₂ Q ⊢ w₁ Q` (DM4All §3.1: `w₂` is
-  the weaker specification), restricted to monotone ones (`W.Mono`), and for separation
-  logic also to frame-preserving ones (`W.Frame`, SteelCore §3.2's `preserves_frame`
+  the weaker specification), restricted to monotone ones (`Hoare.W.Mono`), and for separation
+  logic also to frame-preserving ones (`Hoare.W.Frame`, SteelCore §3.2's `preserves_frame`
   at the level of transformers);
-* the effect observation `wp : Prog V A → W V A` is a monad morphism (DM4All
-  Definition 1): `wp.ret` holds by computation, `wp.bind_l`/`wp.bind_r` by induction;
-* a triple is `{P} c {Q} := P ⊢ wp c Q` (`Triple`), i.e. `c` lies in the Dijkstra monad
+* the effect observation `Hoare.wp : Hoare.Prog V A → Hoare.W V A` is a monad morphism (DM4All
+  Definition 1): `Hoare.wp.ret` holds by computation, `Hoare.wp.bind_l`/`Hoare.wp.bind_r` by induction;
+* a triple is `{P} c {Q} := P ⊢ Hoare.wp c Q` (`Hoare.Triple`), i.e. `c` lies in the Dijkstra monad
   at the specification `fun Q' => P ⋆ …` (we don't build `D A w` as a type: the triples
   are all the examples need).
 
-The structural rules (`Triple.conseq`, `Triple.frame`, `Triple.bind`, …) follow from the
-monad laws, monotonicity and frame preservation. `adequacy` ties `wp` to an interpreter
-`Prog.run` on concrete heaps: if `wp c Q` holds of the heap, running `c` doesn't fault
+The structural rules (`Hoare.Triple.conseq`, `Hoare.Triple.frame`, `Hoare.Triple.bind`, …) follow from the
+monad laws, monotonicity and frame preservation. `Hoare.adequacy` ties `Hoare.wp` to an interpreter
+`Hoare.Prog.run` on concrete heaps: if `Hoare.wp c Q` holds of the heap, running `c` doesn't fault
 and ends in a heap satisfying `Q`. Nothing here is an axiom.
 
-Programs are total, so a loop takes fuel; running out is a fault (`Prog.fail`), and
-`wp Prog.fail Q = \[False]`, so a proved triple also proves there was enough fuel.
+Programs are total, so a loop takes fuel; running out is a fault (`Hoare.Prog.fail`), and
+`Hoare.wp Hoare.Prog.fail Q = \[False]`, so a proved triple also proves there was enough fuel.
 
 ```
 -- read a cell and write it back, incremented
-def incr (l : Nat) : Prog Nat Unit := do
-  v ← Prog.read l;
-  Prog.write l (Nat.succ v)
+def incr (l : Nat) : Hoare.Prog Nat Unit := do
+  v ← Hoare.Prog.read l;
+  Hoare.Prog.write l (Nat.succ v)
 -- its specification: {l ↦ v} incr l {l ↦ v + 1}
-def incrSpec (l v : Nat) : Prop := Triple (l ↦ v) (incr l) (fun _ => l ↦ Nat.succ v)
+def incrSpec (l v : Nat) : Prop := Hoare.Triple (l ↦ v) (incr l) (fun _ => l ↦ Nat.succ v)
 ``` -/
 
 -- ## The computational monad: a tree of heap operations
 
 /-- The computational monad: a program over a heap of `V`s returning an `A`, as a tree of
 heap operations, each node holding its continuation. -/
-inductive Prog (V A : Type) where
+inductive Hoare.Prog (V A : Type) where
   | ret (a : A)
-  | get (l : Nat) (k : V → Prog V A)
-  | set (l : Nat) (v : V) (k : Prog V A)
-  | alloc (v : V) (k : Nat → Prog V A)
-  | free (l : Nat) (k : Prog V A)
+  | get (l : Nat) (k : V → Hoare.Prog V A)
+  | set (l : Nat) (v : V) (k : Hoare.Prog V A)
+  | alloc (v : V) (k : Nat → Hoare.Prog V A)
+  | free (l : Nat) (k : Hoare.Prog V A)
   | fail
 
 /-- Sequencing: graft `f` onto every leaf `ret a` of the tree. -/
-def Prog.bind {V A B : Type} : Prog V A → (A → Prog V B) → Prog V B
+def Hoare.Prog.bind {V A B : Type} : Hoare.Prog V A → (A → Hoare.Prog V B) → Hoare.Prog V B
   | .ret a, f => f a
-  | .get l k, f => .get l (fun v => Prog.bind (k v) f)
-  | .set l v k, f => .set l v (Prog.bind k f)
-  | .alloc v k, f => .alloc v (fun l => Prog.bind (k l) f)
-  | .free l k, f => .free l (Prog.bind k f)
+  | .get l k, f => .get l (fun v => Hoare.Prog.bind (k v) f)
+  | .set l v k, f => .set l v (Hoare.Prog.bind k f)
+  | .alloc v k, f => .alloc v (fun l => Hoare.Prog.bind (k l) f)
+  | .free l k, f => .free l (Hoare.Prog.bind k f)
   | .fail, f => .fail
-/-- `Prog V` is a monad, so programs can be written in `do` notation. -/
-instance {V : Type} : Monad (Prog V) where
-  pure := fun a => Prog.ret a
-  bind := Prog.bind
+/-- `Hoare.Prog V` is a monad, so programs can be written in `do` notation. -/
+instance {V : Type} : Monad (Hoare.Prog V) where
+  pure := fun a => Hoare.Prog.ret a
+  bind := Hoare.Prog.bind
 
 /-- The operations, each returning its answer: read the cell `l`. -/
-def Prog.read {V : Type} (l : Nat) : Prog V V := .get l (fun v => .ret v)
+def Hoare.Prog.read {V : Type} (l : Nat) : Hoare.Prog V V := .get l (fun v => .ret v)
 /-- Write `v` to the cell `l` (it must be allocated). -/
-def Prog.write {V : Type} (l : Nat) (v : V) : Prog V Unit := .set l v (.ret ())
+def Hoare.Prog.write {V : Type} (l : Nat) (v : V) : Hoare.Prog V Unit := .set l v (.ret ())
 /-- Allocate a fresh cell holding `v`; returns its location. -/
-def Prog.ref {V : Type} (v : V) : Prog V Nat := .alloc v (fun l => .ret l)
+def Hoare.Prog.ref {V : Type} (v : V) : Hoare.Prog V Nat := .alloc v (fun l => .ret l)
 /-- Free the cell `l`. -/
-def Prog.dispose {V : Type} (l : Nat) : Prog V Unit := .free l (.ret ())
+def Hoare.Prog.dispose {V : Type} (l : Nat) : Hoare.Prog V Unit := .free l (.ret ())
 
 -- ## The specification monad: predicate transformers over heap predicates
 
 /-- The specification monad: predicate transformers over heap predicates, from a
 postcondition to a precondition. -/
-def W (V A : Type) : Type := (A → HProp V) → HProp V
+def Hoare.W (V A : Type) : Type := (A → HProp V) → HProp V
 /-- `ret` of the specification monad: the precondition is the postcondition at `a`. -/
-def W.ret {V A : Type} (a : A) : W V A := fun Q => Q a
+def Hoare.W.ret {V A : Type} (a : A) : Hoare.W V A := fun Q => Q a
 /-- `bind` of the specification monad: composition of transformers. -/
-def W.bind {V A B : Type} (w : W V A) (f : A → W V B) : W V B := fun Q => w (fun a => f a Q)
+def Hoare.W.bind {V A B : Type} (w : Hoare.W V A) (f : A → Hoare.W V B) : Hoare.W V B := fun Q => w (fun a => f a Q)
 /-- `w₁ ≤ w₂`: `w₂` is weaker (asks more of the initial heap) for every postcondition. -/
-def W.le {V A : Type} (w₁ w₂ : W V A) : Prop := (0 Q : A → HProp V) → (w₂ Q ⊢ w₁ Q)
+def Hoare.W.le {V A : Type} (w₁ w₂ : Hoare.W V A) : Prop := (0 Q : A → HProp V) → (w₂ Q ⊢ w₁ Q)
 /-- Monotone: a weaker postcondition needs a weaker precondition. -/
-def W.Mono {V A : Type} (w : W V A) : Prop :=
+def Hoare.W.Mono {V A : Type} (w : Hoare.W V A) : Prop :=
   (0 Q Q' : A → HProp V) → ((a : A) → (Q a ⊢ Q' a)) → (w Q ⊢ w Q')
 /-- Frame-preserving: whatever is separate from the precondition survives to the
 postcondition. -/
-def W.Frame {V A : Type} (w : W V A) : Prop :=
+def Hoare.W.Frame {V A : Type} (w : Hoare.W V A) : Prop :=
   (0 Q : A → HProp V) → (0 H : HProp V) → (w Q ⋆ H ⊢ w (fun a => Q a ⋆ H))
 
-/-- The monad laws of `W` hold by computation: left unit. -/
-def W.ret_bind {V A B : Type} (a : A) (f : A → W V B) : @W.bind V A B (@W.ret V A a) f = f a := refl (f a)
+/-- The monad laws of `Hoare.W` hold by computation: left unit. -/
+def Hoare.W.ret_bind {V A B : Type} (a : A) (f : A → Hoare.W V B) : @Hoare.W.bind V A B (@Hoare.W.ret V A a) f = f a := refl (f a)
 /-- Right unit, by computation. -/
-def W.bind_ret {V A : Type} (w : W V A) : @W.bind V A A w (fun a => @W.ret V A a) = w := refl w
+def Hoare.W.bind_ret {V A : Type} (w : Hoare.W V A) : @Hoare.W.bind V A A w (fun a => @Hoare.W.ret V A a) = w := refl w
 /-- Associativity, by computation. -/
-def W.bind_assoc {V A B C : Type} (w : W V A) (f : A → W V B) (g : B → W V C) :
-    @W.bind V B C (@W.bind V A B w f) g = @W.bind V A C w (fun a => @W.bind V B C (f a) g) :=
-  refl (@W.bind V A C w (fun a => @W.bind V B C (f a) g))
+def Hoare.W.bind_assoc {V A B C : Type} (w : Hoare.W V A) (f : A → Hoare.W V B) (g : B → Hoare.W V C) :
+    @Hoare.W.bind V B C (@Hoare.W.bind V A B w f) g = @Hoare.W.bind V A C w (fun a => @Hoare.W.bind V B C (f a) g) :=
+  refl (@Hoare.W.bind V A C w (fun a => @Hoare.W.bind V B C (f a) g))
 /-- `bind` is monotone in both arguments (DM4All §3.1), given a monotone first argument. -/
-def W.bind_le {V A B : Type} (0 w₁ w₁' : W V A) (0 f f' : A → W V B) (mw : W.Mono w₁)
-    (l₁ : W.le w₁ w₁') (l₂ : (a : A) → W.le (f a) (f' a)) : W.le (W.bind w₁ f) (W.bind w₁' f') :=
+def Hoare.W.bind_le {V A B : Type} (0 w₁ w₁' : Hoare.W V A) (0 f f' : A → Hoare.W V B) (mw : Hoare.W.Mono w₁)
+    (l₁ : Hoare.W.le w₁ w₁') (l₂ : (a : A) → Hoare.W.le (f a) (f' a)) : Hoare.W.le (Hoare.W.bind w₁ f) (Hoare.W.bind w₁' f') :=
   fun Q => HProp.Entails.trans (l₁ (fun a => f' a Q)) (mw (fun a => f' a Q) (fun a => f a Q) (fun a => l₂ a Q))
 
 -- ## The operations' predicate transformers (SLF, WPsem: wp_get, wp_set, wp_ref, wp_free)
 
 /-- The predicate transformer of reading `l` (SLF, WPsem: `wp_get`): some `v` is at `l`,
 and with that cell back the continuation's precondition holds. -/
-def W.get {V : Type} (l : Nat) (X : V → HProp V) : HProp V :=
+def Hoare.W.get {V : Type} (l : Nat) (X : V → HProp V) : HProp V :=
   HProp.hexists (fun (v : V) => (l ↦ v) ⋆ ((l ↦ v) −∗ X v))
 /-- The predicate transformer of writing `v` to `l` (SLF: `wp_set`). -/
-def W.set {V : Type} (l : Nat) (v : V) (X : HProp V) : HProp V :=
+def Hoare.W.set {V : Type} (l : Nat) (v : V) (X : HProp V) : HProp V :=
   HProp.hexists (fun (w : V) => (l ↦ w) ⋆ ((l ↦ v) −∗ X))
 /-- The predicate transformer of allocating a cell holding `v` (SLF: `wp_ref`): for every
 fresh location, adding the cell gives the continuation's precondition. -/
-def W.alloc {V : Type} (v : V) (X : Nat → HProp V) : HProp V :=
+def Hoare.W.alloc {V : Type} (v : V) (X : Nat → HProp V) : HProp V :=
   HProp.hforall (fun (l : Nat) => (l ↦ v) −∗ X l)
 /-- The predicate transformer of freeing `l` (SLF: `wp_free`). -/
-def W.free {V : Type} (l : Nat) (X : HProp V) : HProp V :=
+def Hoare.W.free {V : Type} (l : Nat) (X : HProp V) : HProp V :=
   HProp.hexists (fun (w : V) => (l ↦ w) ⋆ X)
 
-/-- `W.get` is monotone in its continuation. -/
-def W.get_mono {V : Type} (l : Nat) {0 X Y : V → HProp V} (m : (v : V) → (X v ⊢ Y v)) : W.get l X ⊢ W.get l Y :=
+/-- `Hoare.W.get` is monotone in its continuation. -/
+def Hoare.W.get_mono {V : Type} (l : Nat) {0 X Y : V → HProp V} (m : (v : V) → (X v ⊢ Y v)) : Hoare.W.get l X ⊢ Hoare.W.get l Y :=
   HProp.hexists.elim (fun v => HProp.hexists.intro (fun (w : V) => (l ↦ w) ⋆ ((l ↦ w) −∗ Y w)) v
     (HProp.star.mono_r (l ↦ v) (HProp.wand.mono (HProp.Entails.refl (l ↦ v)) (m v))))
-/-- `W.set` is monotone in its continuation. -/
-def W.set_mono {V : Type} (l : Nat) (v : V) {0 X Y : HProp V} (m : X ⊢ Y) : W.set l v X ⊢ W.set l v Y :=
+/-- `Hoare.W.set` is monotone in its continuation. -/
+def Hoare.W.set_mono {V : Type} (l : Nat) (v : V) {0 X Y : HProp V} (m : X ⊢ Y) : Hoare.W.set l v X ⊢ Hoare.W.set l v Y :=
   HProp.hexists.elim (fun w => HProp.hexists.intro (fun (w' : V) => (l ↦ w') ⋆ ((l ↦ v) −∗ Y)) w
     (HProp.star.mono_r (l ↦ w) (HProp.wand.mono (HProp.Entails.refl (l ↦ v)) m)))
-/-- `W.alloc` is monotone in its continuation. -/
-def W.alloc_mono {V : Type} (v : V) {0 X Y : Nat → HProp V} (m : (l : Nat) → (X l ⊢ Y l)) : W.alloc v X ⊢ W.alloc v Y :=
+/-- `Hoare.W.alloc` is monotone in its continuation. -/
+def Hoare.W.alloc_mono {V : Type} (v : V) {0 X Y : Nat → HProp V} (m : (l : Nat) → (X l ⊢ Y l)) : Hoare.W.alloc v X ⊢ Hoare.W.alloc v Y :=
   HProp.hforall.intro (fun l => HProp.Entails.trans (HProp.hforall.elim (fun (l' : Nat) => (l' ↦ v) −∗ X l') l)
     (HProp.wand.mono (HProp.Entails.refl (l ↦ v)) (m l)))
-/-- `W.free` is monotone in its continuation. -/
-def W.free_mono {V : Type} (l : Nat) {0 X Y : HProp V} (m : X ⊢ Y) : W.free l X ⊢ W.free l Y :=
+/-- `Hoare.W.free` is monotone in its continuation. -/
+def Hoare.W.free_mono {V : Type} (l : Nat) {0 X Y : HProp V} (m : X ⊢ Y) : Hoare.W.free l X ⊢ Hoare.W.free l Y :=
   HProp.hexists.elim (fun w => HProp.hexists.intro (fun (w' : V) => (l ↦ w') ⋆ Y) w (HProp.star.mono_r (l ↦ w) m))
 
-/-- `W.get` lets a frame in. -/
-def W.get_frame {V : Type} (l : Nat) (0 X : V → HProp V) (0 H : HProp V) :
-    W.get l X ⋆ H ⊢ W.get l (fun v => X v ⋆ H) :=
+/-- `Hoare.W.get` lets a frame in. -/
+def Hoare.W.get_frame {V : Type} (l : Nat) (0 X : V → HProp V) (0 H : HProp V) :
+    Hoare.W.get l X ⋆ H ⊢ Hoare.W.get l (fun v => X v ⋆ H) :=
   HProp.Entails.trans (HProp.star.exists_l_entails (fun (v : V) => (l ↦ v) ⋆ ((l ↦ v) −∗ X v)) H)
     (HProp.hexists.elim (fun v => HProp.hexists.intro (fun (w : V) => (l ↦ w) ⋆ ((l ↦ w) −∗ X w ⋆ H)) v
       (HProp.Entails.trans (HProp.star.assoc_l (l ↦ v) ((l ↦ v) −∗ X v) H)
         (HProp.star.mono_r (l ↦ v) (HProp.wand.frame (l ↦ v) (X v) H)))))
-/-- `W.set` lets a frame in. -/
-def W.set_frame {V : Type} (l : Nat) (v : V) (0 X : HProp V) (0 H : HProp V) :
-    W.set l v X ⋆ H ⊢ W.set l v (X ⋆ H) :=
+/-- `Hoare.W.set` lets a frame in. -/
+def Hoare.W.set_frame {V : Type} (l : Nat) (v : V) (0 X : HProp V) (0 H : HProp V) :
+    Hoare.W.set l v X ⋆ H ⊢ Hoare.W.set l v (X ⋆ H) :=
   HProp.Entails.trans (HProp.star.exists_l_entails (fun (w : V) => (l ↦ w) ⋆ ((l ↦ v) −∗ X)) H)
     (HProp.hexists.elim (fun w => HProp.hexists.intro (fun (w' : V) => (l ↦ w') ⋆ ((l ↦ v) −∗ X ⋆ H)) w
       (HProp.Entails.trans (HProp.star.assoc_l (l ↦ w) ((l ↦ v) −∗ X) H)
         (HProp.star.mono_r (l ↦ w) (HProp.wand.frame (l ↦ v) X H)))))
-/-- `W.alloc` lets a frame in. -/
-def W.alloc_frame {V : Type} (v : V) (0 X : Nat → HProp V) (0 H : HProp V) :
-    W.alloc v X ⋆ H ⊢ W.alloc v (fun l => X l ⋆ H) :=
+/-- `Hoare.W.alloc` lets a frame in. -/
+def Hoare.W.alloc_frame {V : Type} (v : V) (0 X : Nat → HProp V) (0 H : HProp V) :
+    Hoare.W.alloc v X ⋆ H ⊢ Hoare.W.alloc v (fun l => X l ⋆ H) :=
   HProp.Entails.trans (HProp.star.forall_l (fun (l : Nat) => (l ↦ v) −∗ X l) H)
     (HProp.hforall.intro (fun l => HProp.Entails.trans (HProp.hforall.elim (fun (l' : Nat) => ((l' ↦ v) −∗ X l') ⋆ H) l)
       (HProp.wand.frame (l ↦ v) (X l) H)))
-/-- `W.free` lets a frame in. -/
-def W.free_frame {V : Type} (l : Nat) (0 X : HProp V) (0 H : HProp V) :
-    W.free l X ⋆ H ⊢ W.free l (X ⋆ H) :=
+/-- `Hoare.W.free` lets a frame in. -/
+def Hoare.W.free_frame {V : Type} (l : Nat) (0 X : HProp V) (0 H : HProp V) :
+    Hoare.W.free l X ⋆ H ⊢ Hoare.W.free l (X ⋆ H) :=
   HProp.Entails.trans (HProp.star.exists_l_entails (fun (w : V) => (l ↦ w) ⋆ X) H)
     (HProp.hexists.elim (fun w => HProp.hexists.intro (fun (w' : V) => (l ↦ w') ⋆ (X ⋆ H)) w
       (HProp.star.assoc_l (l ↦ w) X H)))
@@ -175,66 +175,66 @@ def W.free_frame {V : Type} (l : Nat) (0 X : HProp V) (0 H : HProp V) :
 -- ## The effect observation
 
 /-- The effect observation: the weakest precondition of a program for a postcondition. A
-fault (`Prog.fail`) has `\[False]`. -/
-def wp {V A : Type} : Prog V A → W V A
+fault (`Hoare.Prog.fail`) has `\[False]`. -/
+def Hoare.wp {V A : Type} : Hoare.Prog V A → Hoare.W V A
   | .ret a, Q => Q a
-  | .get l k, Q => W.get l (fun v => wp (k v) Q)
-  | .set l v k, Q => W.set l v (wp k Q)
-  | .alloc v k, Q => W.alloc v (fun l => wp (k l) Q)
-  | .free l k, Q => W.free l (wp k Q)
+  | .get l k, Q => Hoare.W.get l (fun v => Hoare.wp (k v) Q)
+  | .set l v k, Q => Hoare.W.set l v (Hoare.wp k Q)
+  | .alloc v k, Q => Hoare.W.alloc v (fun l => Hoare.wp (k l) Q)
+  | .free l k, Q => Hoare.W.free l (Hoare.wp k Q)
   | .fail, Q => HProp.hpure False
 
-/-- `wp c` is monotone: it is in the restricted specification monad. -/
-def wp.mono {V A : Type} : (c : Prog V A) → W.Mono (wp c)
+/-- `Hoare.wp c` is monotone: it is in the restricted specification monad. -/
+def Hoare.wp.mono {V A : Type} : (c : Hoare.Prog V A) → Hoare.W.Mono (Hoare.wp c)
   | .ret a, Q, Q', m => m a
-  | .get l k, Q, Q', m => W.get_mono l (fun v => wp.mono (k v) Q Q' m)
-  | .set l v k, Q, Q', m => W.set_mono l v (wp.mono k Q Q' m)
-  | .alloc v k, Q, Q', m => W.alloc_mono v (fun l => wp.mono (k l) Q Q' m)
-  | .free l k, Q, Q', m => W.free_mono l (wp.mono k Q Q' m)
+  | .get l k, Q, Q', m => Hoare.W.get_mono l (fun v => Hoare.wp.mono (k v) Q Q' m)
+  | .set l v k, Q, Q', m => Hoare.W.set_mono l v (Hoare.wp.mono k Q Q' m)
+  | .alloc v k, Q, Q', m => Hoare.W.alloc_mono v (fun l => Hoare.wp.mono (k l) Q Q' m)
+  | .free l k, Q, Q', m => Hoare.W.free_mono l (Hoare.wp.mono k Q Q' m)
   | .fail, Q, Q', m => HProp.Entails.refl (HProp.hpure False)
-/-- `wp c` is frame-preserving. -/
-def wp.frame {V A : Type} : (c : Prog V A) → W.Frame (wp c)
+/-- `Hoare.wp c` is frame-preserving. -/
+def Hoare.wp.frame {V A : Type} : (c : Hoare.Prog V A) → Hoare.W.Frame (Hoare.wp c)
   | .ret a, Q, H => HProp.Entails.refl (Q a ⋆ H)
-  | .get l k, Q, H => HProp.Entails.trans (W.get_frame l (fun v => wp (k v) Q) H)
-      (W.get_mono l (fun v => wp.frame (k v) Q H))
-  | .set l v k, Q, H => HProp.Entails.trans (W.set_frame l v (wp k Q) H) (W.set_mono l v (wp.frame k Q H))
-  | .alloc v k, Q, H => HProp.Entails.trans (W.alloc_frame v (fun l => wp (k l) Q) H)
-      (W.alloc_mono v (fun l => wp.frame (k l) Q H))
-  | .free l k, Q, H => HProp.Entails.trans (W.free_frame l (wp k Q) H) (W.free_mono l (wp.frame k Q H))
+  | .get l k, Q, H => HProp.Entails.trans (Hoare.W.get_frame l (fun v => Hoare.wp (k v) Q) H)
+      (Hoare.W.get_mono l (fun v => Hoare.wp.frame (k v) Q H))
+  | .set l v k, Q, H => HProp.Entails.trans (Hoare.W.set_frame l v (Hoare.wp k Q) H) (Hoare.W.set_mono l v (Hoare.wp.frame k Q H))
+  | .alloc v k, Q, H => HProp.Entails.trans (Hoare.W.alloc_frame v (fun l => Hoare.wp (k l) Q) H)
+      (Hoare.W.alloc_mono v (fun l => Hoare.wp.frame (k l) Q H))
+  | .free l k, Q, H => HProp.Entails.trans (Hoare.W.free_frame l (Hoare.wp k Q) H) (Hoare.W.free_mono l (Hoare.wp.frame k Q H))
   | .fail, Q, H => HProp.hpure.elim_l (fun f => absurd f)
 
-/-- `wp` is a monad morphism (DM4All, Definition 1): it preserves `ret` by computation … -/
-def wp.ret {V A : Type} (a : A) : wp (@Prog.ret V A a) = @W.ret V A a := refl (@W.ret V A a)
-/-- … and `bind` (this direction, and `wp.bind_r`, by induction on the program). -/
-def wp.bind_l {V A B : Type} : (c : Prog V A) → (f : A → Prog V B) → (0 Q : B → HProp V) →
-    (wp (Prog.bind c f) Q ⊢ W.bind (wp c) (fun a => wp (f a)) Q)
-  | .ret a, f, Q => HProp.Entails.refl (wp (f a) Q)
-  | .get l k, f, Q => W.get_mono l (fun v => wp.bind_l (k v) f Q)
-  | .set l v k, f, Q => W.set_mono l v (wp.bind_l k f Q)
-  | .alloc v k, f, Q => W.alloc_mono v (fun l => wp.bind_l (k l) f Q)
-  | .free l k, f, Q => W.free_mono l (wp.bind_l k f Q)
+/-- `Hoare.wp` is a monad morphism (DM4All, Definition 1): it preserves `ret` by computation … -/
+def Hoare.wp.ret {V A : Type} (a : A) : Hoare.wp (@Hoare.Prog.ret V A a) = @Hoare.W.ret V A a := refl (@Hoare.W.ret V A a)
+/-- … and `bind` (this direction, and `Hoare.wp.bind_r`, by induction on the program). -/
+def Hoare.wp.bind_l {V A B : Type} : (c : Hoare.Prog V A) → (f : A → Hoare.Prog V B) → (0 Q : B → HProp V) →
+    (Hoare.wp (Hoare.Prog.bind c f) Q ⊢ Hoare.W.bind (Hoare.wp c) (fun a => Hoare.wp (f a)) Q)
+  | .ret a, f, Q => HProp.Entails.refl (Hoare.wp (f a) Q)
+  | .get l k, f, Q => Hoare.W.get_mono l (fun v => Hoare.wp.bind_l (k v) f Q)
+  | .set l v k, f, Q => Hoare.W.set_mono l v (Hoare.wp.bind_l k f Q)
+  | .alloc v k, f, Q => Hoare.W.alloc_mono v (fun l => Hoare.wp.bind_l (k l) f Q)
+  | .free l k, f, Q => Hoare.W.free_mono l (Hoare.wp.bind_l k f Q)
   | .fail, f, Q => HProp.Entails.refl (HProp.hpure False)
-/-- The other direction of `wp.bind_l`. -/
-def wp.bind_r {V A B : Type} : (c : Prog V A) → (f : A → Prog V B) → (0 Q : B → HProp V) →
-    (W.bind (wp c) (fun a => wp (f a)) Q ⊢ wp (Prog.bind c f) Q)
-  | .ret a, f, Q => HProp.Entails.refl (wp (f a) Q)
-  | .get l k, f, Q => W.get_mono l (fun v => wp.bind_r (k v) f Q)
-  | .set l v k, f, Q => W.set_mono l v (wp.bind_r k f Q)
-  | .alloc v k, f, Q => W.alloc_mono v (fun l => wp.bind_r (k l) f Q)
-  | .free l k, f, Q => W.free_mono l (wp.bind_r k f Q)
+/-- The other direction of `Hoare.wp.bind_l`. -/
+def Hoare.wp.bind_r {V A B : Type} : (c : Hoare.Prog V A) → (f : A → Hoare.Prog V B) → (0 Q : B → HProp V) →
+    (Hoare.W.bind (Hoare.wp c) (fun a => Hoare.wp (f a)) Q ⊢ Hoare.wp (Hoare.Prog.bind c f) Q)
+  | .ret a, f, Q => HProp.Entails.refl (Hoare.wp (f a) Q)
+  | .get l k, f, Q => Hoare.W.get_mono l (fun v => Hoare.wp.bind_r (k v) f Q)
+  | .set l v k, f, Q => Hoare.W.set_mono l v (Hoare.wp.bind_r k f Q)
+  | .alloc v k, f, Q => Hoare.W.alloc_mono v (fun l => Hoare.wp.bind_r (k l) f Q)
+  | .free l k, f, Q => Hoare.W.free_mono l (Hoare.wp.bind_r k f Q)
   | .fail, f, Q => HProp.Entails.refl (HProp.hpure False)
-/-- `wp` preserves `bind`, as an equation of predicate transformers. -/
-def wp.bind {V A B : Type} (c : Prog V A) (f : A → Prog V B) :
-    wp (Prog.bind c f) = W.bind (wp c) (fun a => wp (f a)) :=
+/-- `Hoare.wp` preserves `bind`, as an equation of predicate transformers. -/
+def Hoare.wp.bind {V A B : Type} (c : Hoare.Prog V A) (f : A → Hoare.Prog V B) :
+    Hoare.wp (Hoare.Prog.bind c f) = Hoare.W.bind (Hoare.wp c) (fun a => Hoare.wp (f a)) :=
   Logic.funext.{0, 0} (A := B → HProp V) (B := HProp V)
-    (f := wp (Prog.bind c f)) (g := W.bind (wp c) (fun a => wp (f a)))
-    (fun Q => HProp.Entails.antisym (wp.bind_l c f Q) (wp.bind_r c f Q))
+    (f := Hoare.wp (Hoare.Prog.bind c f)) (g := Hoare.W.bind (Hoare.wp c) (fun a => Hoare.wp (f a)))
+    (fun Q => HProp.Entails.antisym (Hoare.wp.bind_l c f Q) (Hoare.wp.bind_r c f Q))
 
 -- ## Triples and their rules
 
 /-- The Hoare triple `{P} c {Q}`: `P` entails the weakest precondition of `c` for `Q`. -/
-def Triple {V A : Type} (P : HProp V) (c : Prog V A) (Q : A → HProp V) : Prop := P ⊢ wp c Q
--- Notation (13o): `⦃P⦄ c ⦃r, Q⦄` is `Triple P c (fun r => Q)`, and `⦃P⦄ c ⦃Q⦄` takes the
+def Hoare.Triple {V A : Type} (P : HProp V) (c : Hoare.Prog V A) (Q : A → HProp V) : Prop := P ⊢ Hoare.wp c Q
+-- Notation (13o): `⦃P⦄ c ⦃r, Q⦄` is `Hoare.Triple P c (fun r => Q)`, and `⦃P⦄ c ⦃Q⦄` takes the
 -- postcondition as a function. Triples print that way.
 -- (Both brackets are declared " ⦃" and "⦄ ": the printer takes an atom's spacing from its
 -- first declaration, and drops it at the ends of the notation.)
@@ -242,123 +242,123 @@ syntax:max (name := tripleB) " ⦃" term "⦄ " term " ⦃" ident "," term "⦄ 
 syntax:max (name := tripleW) " ⦃" term "⦄ " term " ⦃" "_" "," term "⦄ " : term
 syntax:max (name := triple) " ⦃" term "⦄ " term " ⦃" term "⦄ " : term
 macro_rules
-  | `(term| ⦃$P⦄ $c ⦃$r, $Q⦄) => `(term| Triple $P $c (fun $r => $Q))
+  | `(term| ⦃$P⦄ $c ⦃$r, $Q⦄) => `(term| Hoare.Triple $P $c (fun $r => $Q))
 macro_rules
-  | `(term| ⦃$P⦄ $c ⦃_, $Q⦄) => `(term| Triple $P $c (fun _ => $Q))
+  | `(term| ⦃$P⦄ $c ⦃_, $Q⦄) => `(term| Hoare.Triple $P $c (fun _ => $Q))
 macro_rules
-  | `(term| ⦃$P⦄ $c ⦃$Q⦄) => `(term| Triple $P $c $Q)
-app_unexpander Triple
+  | `(term| ⦃$P⦄ $c ⦃$Q⦄) => `(term| Hoare.Triple $P $c $Q)
+app_unexpander Hoare.Triple
   | `(term| $f $P $c (fun _ => $Q)) => `(term| ⦃$P⦄ $c ⦃_, $Q⦄)
   | `(term| $f $P $c (fun $r => $Q)) => `(term| ⦃$P⦄ $c ⦃$r, $Q⦄)
 
 /-- The rule of consequence: strengthen the precondition, weaken the postcondition. -/
-def Triple.conseq {V A : Type} {0 P P' : HProp V} {ω c : Prog V A} {0 Q Q' : A → HProp V}
-    (t : Triple P c Q) (mp : P' ⊢ P) (mq : (a : A) → (Q a ⊢ Q' a)) : Triple P' c Q' :=
-  HProp.Entails.trans mp (HProp.Entails.trans t (wp.mono c Q Q' mq))
+def Hoare.Triple.conseq {V A : Type} {0 P P' : HProp V} {ω c : Hoare.Prog V A} {0 Q Q' : A → HProp V}
+    (t : Hoare.Triple P c Q) (mp : P' ⊢ P) (mq : (a : A) → (Q a ⊢ Q' a)) : Hoare.Triple P' c Q' :=
+  HProp.Entails.trans mp (HProp.Entails.trans t (Hoare.wp.mono c Q Q' mq))
 /-- The frame rule: whatever `H` the program doesn't touch is preserved. -/
-def Triple.frame {V A : Type} {0 P : HProp V} {ω c : Prog V A} {0 Q : A → HProp V} (0 H : HProp V)
-    (t : Triple P c Q) : Triple (P ⋆ H) c (fun a => Q a ⋆ H) :=
-  HProp.Entails.trans (HProp.star.mono_l H t) (wp.frame c Q H)
+def Hoare.Triple.frame {V A : Type} {0 P : HProp V} {ω c : Hoare.Prog V A} {0 Q : A → HProp V} (0 H : HProp V)
+    (t : Hoare.Triple P c Q) : Hoare.Triple (P ⋆ H) c (fun a => Q a ⋆ H) :=
+  HProp.Entails.trans (HProp.star.mono_l H t) (Hoare.wp.frame c Q H)
 /-- Sequencing: the triple of `ret`. -/
-def Triple.ret {V A : Type} (a : A) (0 Q : A → HProp V) : Triple (Q a) (Prog.ret a) Q := HProp.Entails.refl (Q a)
-/-- Sequencing: the triple of `Prog.bind c f` from those of `c` and of each `f a`. -/
-def Triple.bind {V A B : Type} {0 P : HProp V} {ω c : Prog V A} {ω f : A → Prog V B} {0 Q : A → HProp V}
-    {0 R : B → HProp V} (t : Triple P c Q) (k : (a : A) → Triple (Q a) (f a) R) : Triple P (Prog.bind c f) R :=
-  HProp.Entails.trans t (HProp.Entails.trans (wp.mono c Q (fun a => wp (f a) R) k) (wp.bind_r c f R))
+def Hoare.Triple.ret {V A : Type} (a : A) (0 Q : A → HProp V) : Hoare.Triple (Q a) (Hoare.Prog.ret a) Q := HProp.Entails.refl (Q a)
+/-- Sequencing: the triple of `Hoare.Prog.bind c f` from those of `c` and of each `f a`. -/
+def Hoare.Triple.bind {V A B : Type} {0 P : HProp V} {ω c : Hoare.Prog V A} {ω f : A → Hoare.Prog V B} {0 Q : A → HProp V}
+    {0 R : B → HProp V} (t : Hoare.Triple P c Q) (k : (a : A) → Hoare.Triple (Q a) (f a) R) : Hoare.Triple P (Hoare.Prog.bind c f) R :=
+  HProp.Entails.trans t (HProp.Entails.trans (Hoare.wp.mono c Q (fun a => Hoare.wp (f a) R) k) (Hoare.wp.bind_r c f R))
 /-- Extract an existential from the precondition. -/
-def Triple.exists {V A X : Type} {0 J : X → HProp V} {0 c : Prog V A} {0 Q : A → HProp V}
-    (k : (x : X) → Triple (J x) c Q) : Triple (HProp.hexists J) c Q := HProp.hexists.elim k
+def Hoare.Triple.exists {V A X : Type} {0 J : X → HProp V} {0 c : Hoare.Prog V A} {0 Q : A → HProp V}
+    (k : (x : X) → Hoare.Triple (J x) c Q) : Hoare.Triple (HProp.hexists J) c Q := HProp.hexists.elim k
 /-- Extract a pure fact from the precondition. -/
-def Triple.pure {V A : Type} {P : Prop} {0 H : HProp V} {0 c : Prog V A} {0 Q : A → HProp V}
-    (k : P → Triple H c Q) : Triple (HProp.hpure P ⋆ H) c Q := HProp.hpure.elim_l k
+def Hoare.Triple.pure {V A : Type} {P : Prop} {0 H : HProp V} {0 c : Hoare.Prog V A} {0 Q : A → HProp V}
+    (k : P → Hoare.Triple H c Q) : Hoare.Triple (HProp.hpure P ⋆ H) c Q := HProp.hpure.elim_l k
 
-/-- The small-footprint specification of `Prog.read` (SLF, WPsem: `triple_get`): the result
+/-- The small-footprint specification of `Hoare.Prog.read` (SLF, WPsem: `triple_get`): the result
 is the cell's value. -/
-def Triple.read {V : Type} (l : Nat) (v : V) :
-    Triple (l ↦ v) (Prog.read l) (fun r => HProp.hpure (r = v) ⋆ (l ↦ v)) :=
+def Hoare.Triple.read {V : Type} (l : Nat) (v : V) :
+    Hoare.Triple (l ↦ v) (Hoare.Prog.read l) (fun r => HProp.hpure (r = v) ⋆ (l ↦ v)) :=
   HProp.hexists.intro (fun (w : V) => (l ↦ w) ⋆ ((l ↦ w) −∗ HProp.hpure (w = v) ⋆ (l ↦ v))) v
     (HProp.Entails.trans (HProp.star.emp_r_intro (l ↦ v))
       (HProp.star.mono_r (l ↦ v) (HProp.wand.intro (HProp.Entails.trans (HProp.star.emp_l_entails (l ↦ v))
         (HProp.hpure.intro_r (refl v) (HProp.Entails.refl (l ↦ v)))))))
-/-- The small-footprint specification of `Prog.write`. -/
-def Triple.write {V : Type} (l : Nat) (v w : V) : Triple (l ↦ w) (Prog.write l v) (fun _ => l ↦ v) :=
+/-- The small-footprint specification of `Hoare.Prog.write`. -/
+def Hoare.Triple.write {V : Type} (l : Nat) (v w : V) : Hoare.Triple (l ↦ w) (Hoare.Prog.write l v) (fun _ => l ↦ v) :=
   HProp.hexists.intro (fun (w' : V) => (l ↦ w') ⋆ ((l ↦ v) −∗ (l ↦ v))) w
     (HProp.Entails.trans (HProp.star.emp_r_intro (l ↦ w))
       (HProp.star.mono_r (l ↦ w) (HProp.wand.intro (HProp.star.emp_l_entails (l ↦ v)))))
-/-- The small-footprint specification of `Prog.ref`: from nothing, a new cell. -/
-def Triple.ref {V : Type} (v : V) : Triple HProp.emp (Prog.ref v) (fun l => l ↦ v) :=
+/-- The small-footprint specification of `Hoare.Prog.ref`: from nothing, a new cell. -/
+def Hoare.Triple.ref {V : Type} (v : V) : Hoare.Triple HProp.emp (Hoare.Prog.ref v) (fun l => l ↦ v) :=
   HProp.hforall.intro (fun l => HProp.wand.intro (HProp.star.emp_l_entails (l ↦ v)))
-/-- The small-footprint specification of `Prog.dispose`: the cell is gone. -/
-def Triple.dispose {V : Type} (l : Nat) (w : V) : Triple (l ↦ w) (Prog.dispose l) (fun _ => HProp.emp) :=
+/-- The small-footprint specification of `Hoare.Prog.dispose`: the cell is gone. -/
+def Hoare.Triple.dispose {V : Type} (l : Nat) (w : V) : Hoare.Triple (l ↦ w) (Hoare.Prog.dispose l) (fun _ => HProp.emp) :=
   HProp.hexists.intro (fun (w' : V) => (l ↦ w') ⋆ HProp.emp) w (HProp.star.emp_r_intro (l ↦ w))
 
 -- ## Reasoning rules in weakest-precondition form (SLF's `xapp`), with a frame `H`
 
 /-- Reasoning in weakest-precondition form (SLF's `xapp`), with a frame `H`: a read. -/
-def wp.get_intro {V : Type} (l : Nat) (v : V) (0 H : HProp V) (0 X : V → HProp V)
-    (m : (l ↦ v) ⋆ H ⊢ X v) : (l ↦ v) ⋆ H ⊢ W.get l X :=
+def Hoare.wp.get_intro {V : Type} (l : Nat) (v : V) (0 H : HProp V) (0 X : V → HProp V)
+    (m : (l ↦ v) ⋆ H ⊢ X v) : (l ↦ v) ⋆ H ⊢ Hoare.W.get l X :=
   HProp.hexists.intro (fun (w : V) => (l ↦ w) ⋆ ((l ↦ w) −∗ X w)) v
     (HProp.star.mono_r (l ↦ v) (HProp.wand.intro (HProp.Entails.trans (HProp.star.comm_entails H (l ↦ v)) m)))
 /-- A write, in weakest-precondition form with a frame. -/
-def wp.set_intro {V : Type} (l : Nat) (w v : V) (0 H : HProp V) (0 X : HProp V)
-    (m : (l ↦ v) ⋆ H ⊢ X) : (l ↦ w) ⋆ H ⊢ W.set l v X :=
+def Hoare.wp.set_intro {V : Type} (l : Nat) (w v : V) (0 H : HProp V) (0 X : HProp V)
+    (m : (l ↦ v) ⋆ H ⊢ X) : (l ↦ w) ⋆ H ⊢ Hoare.W.set l v X :=
   HProp.hexists.intro (fun (w' : V) => (l ↦ w') ⋆ ((l ↦ v) −∗ X)) w
     (HProp.star.mono_r (l ↦ w) (HProp.wand.intro (HProp.Entails.trans (HProp.star.comm_entails H (l ↦ v)) m)))
 /-- An allocation, in weakest-precondition form with a frame. -/
-def wp.alloc_intro {V : Type} (v : V) (0 H : HProp V) (0 X : Nat → HProp V)
-    (m : (l : Nat) → ((l ↦ v) ⋆ H ⊢ X l)) : H ⊢ W.alloc v X :=
+def Hoare.wp.alloc_intro {V : Type} (v : V) (0 H : HProp V) (0 X : Nat → HProp V)
+    (m : (l : Nat) → ((l ↦ v) ⋆ H ⊢ X l)) : H ⊢ Hoare.W.alloc v X :=
   HProp.hforall.intro (fun l => HProp.wand.intro (HProp.Entails.trans (HProp.star.comm_entails H (l ↦ v)) (m l)))
 /-- A free, in weakest-precondition form with a frame. -/
-def wp.free_intro {V : Type} (l : Nat) (w : V) (0 H : HProp V) (0 X : HProp V)
-    (m : H ⊢ X) : (l ↦ w) ⋆ H ⊢ W.free l X :=
+def Hoare.wp.free_intro {V : Type} (l : Nat) (w : V) (0 H : HProp V) (0 X : HProp V)
+    (m : H ⊢ X) : (l ↦ w) ⋆ H ⊢ Hoare.W.free l X :=
   HProp.hexists.intro (fun (w' : V) => (l ↦ w') ⋆ X) w (HProp.star.mono_r (l ↦ w) m)
 
 /-- Rearranging a `⋆` chain: `A ⋆ (B ⋆ C) ⊢ B ⋆ (A ⋆ C)`. -/
-def HProp.star.swap {V : Type} (0 A B C : HProp V) : A ⋆ (B ⋆ C) ⊢ B ⋆ (A ⋆ C) :=
+def Hoare.HProp.star.swap {V : Type} (0 A B C : HProp V) : A ⋆ (B ⋆ C) ⊢ B ⋆ (A ⋆ C) :=
   HProp.Entails.trans (HProp.star.assoc_r A B C)
     (HProp.Entails.trans (HProp.star.mono_l C (HProp.star.comm_entails A B)) (HProp.star.assoc_l B A C))
 
 -- The examples (swap, in-place list reversal, and more) are in lib/HoareExamples.wiz,
 -- proved with the tactics of lib/HoareTactics.wiz.
 
--- ## Adequacy: `wp` is sound for an interpreter on concrete heaps
+-- ## Adequacy: `Hoare.wp` is sound for an interpreter on concrete heaps
 --
--- `Prog.run c h n` runs `c` on the heap `h`, where every location from `n` on is free
+-- `Hoare.Prog.run c h n` runs `c` on the heap `h`, where every location from `n` on is free
 -- (`Bounded h n`); `alloc` hands out `n`. It returns `none` on a fault (reading, writing
 -- or freeing an unallocated cell, or `fail`).
 
 /-- The cases of an option, as a function (so that a proof can rewrite the scrutinee). -/
-def Option.caseOf {A R : Type} (o : Option A) (n : R) (s : A → R) : R := match o with
+def Hoare.Option.caseOf {A R : Type} (o : Option A) (n : R) (s : A → R) : R := match o with
   | .none => n
   | .some a => s a
 /-- `o` unless the test holds (then `none`). -/
-def Option.unless {A : Type} (b : Bool) (o : Option A) : Option A := match b with
+def Hoare.Option.unless {A : Type} (b : Bool) (o : Option A) : Option A := match b with
   | .true => .none
   | .false => o
 
 /-- `l := v` in a heap (the new cell shadows the old one). -/
-def HProp.Heap.update {V : Type} (h : HProp.Heap V) (l : Nat) (v : V) : HProp.Heap V := HProp.Heap.union (HProp.Heap.single l v) h
+def Hoare.HProp.Heap.update {V : Type} (h : HProp.Heap V) (l : Nat) (v : V) : HProp.Heap V := HProp.Heap.union (HProp.Heap.single l v) h
 /-- The heap without the cell `l`. -/
-def HProp.Heap.remove {V : Type} (h : HProp.Heap V) (l : Nat) : HProp.Heap V := fun l' => Option.unless (Nat.beq l l') (h l')
+def Hoare.HProp.Heap.remove {V : Type} (h : HProp.Heap V) (l : Nat) : HProp.Heap V := fun l' => Hoare.Option.unless (Nat.beq l l') (h l')
 /-- Every location from `n` on is free: `n` is a fresh location, and so is everything above. -/
-def HProp.Heap.Bounded {V : Type} (h : HProp.Heap V) (n : Nat) : Prop := (k : Nat) → HProp.Option.Free (h (k + n))
+def Hoare.HProp.Heap.Bounded {V : Type} (h : HProp.Heap V) (n : Nat) : Prop := (k : Nat) → HProp.Option.Free (h (k + n))
 
-/-- The interpreter: `Prog.run c h n` runs `c` on the heap `h`, where every location from
-`n` on is free (`HProp.Heap.Bounded h n`); `alloc` hands out `n`. It returns `none` on a fault
+/-- The interpreter: `Hoare.Prog.run c h n` runs `c` on the heap `h`, where every location from
+`n` on is free (`Hoare.HProp.Heap.Bounded h n`); `alloc` hands out `n`. It returns `none` on a fault
 (reading, writing or freeing an unallocated cell, or `fail`), else the answer, the final
 heap and the new bound. -/
-def Prog.run {V A : Type} : Prog V A → HProp.Heap V → Nat → Option (A × HProp.Heap V × Nat)
+def Hoare.Prog.run {V A : Type} : Hoare.Prog V A → HProp.Heap V → Nat → Option (A × HProp.Heap V × Nat)
   | .ret a, h, n => .some (a, h, n)
-  | .get l k, h, n => Option.caseOf (h l) .none (fun v => Prog.run (k v) h n)
-  | .set l v k, h, n => Option.caseOf (h l) .none (fun _ => Prog.run k (HProp.Heap.update h l v) n)
-  | .alloc v k, h, n => Prog.run (k n) (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n)
-  | .free l k, h, n => Option.caseOf (h l) .none (fun _ => Prog.run k (HProp.Heap.remove h l) n)
+  | .get l k, h, n => Hoare.Option.caseOf (h l) .none (fun v => Hoare.Prog.run (k v) h n)
+  | .set l v k, h, n => Hoare.Option.caseOf (h l) .none (fun _ => Hoare.Prog.run k (Hoare.HProp.Heap.update h l v) n)
+  | .alloc v k, h, n => Hoare.Prog.run (k n) (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n)
+  | .free l k, h, n => Hoare.Option.caseOf (h l) .none (fun _ => Hoare.Prog.run k (Hoare.HProp.Heap.remove h l) n)
   | .fail, h, n => .none
 
 /-- The run succeeded, in a heap satisfying `Q`, with the bound kept. -/
-def Prog.Post {V A : Type} (Q : A → HProp V) : Option (A × HProp.Heap V × Nat) → Prop
+def Hoare.Prog.Post {V A : Type} (Q : A → HProp V) : Option (A × HProp.Heap V × Nat) → Prop
   | .none => False
-  | .some r => Q r.1 r.2.1 ∧ HProp.Heap.Bounded r.2.1 r.2.2
+  | .some r => Q r.1 r.2.1 ∧ Hoare.HProp.Heap.Bounded r.2.1 r.2.2
 
 -- ### Arithmetic and pointwise lemmas
 
@@ -366,171 +366,171 @@ def Prog.Post {V A : Type} (Q : A → HProp V) : Option (A × HProp.Heap V × Na
 -- `elab-postpone-lambdas`)
 /-- A named motive (a lambda passed as a motive isn't elaborated well yet; wishful
 `elab-postpone-lambdas`): `Nat.beq n x = false`. -/
-def Nat.BeqFalse (n : Nat) : Nat → Prop := fun x => Nat.beq n x = .false
+def Hoare.Nat.BeqFalse (n : Nat) : Nat → Prop := fun x => Nat.beq n x = .false
 /-- A named motive: the location `x` is free in `h`. -/
-def HProp.Heap.FreeAt {V : Type} (h : HProp.Heap V) : Nat → Prop := fun x => HProp.Option.Free (h x)
+def Hoare.HProp.Heap.FreeAt {V : Type} (h : HProp.Heap V) : Nat → Prop := fun x => HProp.Option.Free (h x)
 /-- A named motive: `HProp.Option.when c v` is free. -/
-def Option.FreeWhen {V : Type} (v : V) : Bool → Prop := fun c => HProp.Option.Free (HProp.Option.when c v)
-/-- A named motive: `Prog.Post` of a case split on an option. -/
-def Prog.PostCase {V A B : Type} (Q : A → HProp V) (r : B → Option (A × HProp.Heap V × Nat)) : Option B → Prop :=
-  fun o => Prog.Post Q (Option.caseOf o .none r)
+def Hoare.Option.FreeWhen {V : Type} (v : V) : Bool → Prop := fun c => HProp.Option.Free (HProp.Option.when c v)
+/-- A named motive: `Hoare.Prog.Post` of a case split on an option. -/
+def Hoare.Prog.PostCase {V A B : Type} (Q : A → HProp V) (r : B → Option (A × HProp.Heap V × Nat)) : Option B → Prop :=
+  fun o => Hoare.Prog.Post Q (Hoare.Option.caseOf o .none r)
 
 
 /-- Transport at `Nat` (so that the motive's type is known when it is elaborated). -/
-def Nat.substP (0 P : Nat → Prop) {0 a b : Nat} (e : a = b) (p : P a) : P b := @Logic.Eq.substProp Nat P a b e p
+def Hoare.Nat.substP (0 P : Nat → Prop) {0 a b : Nat} (e : a = b) (p : P a) : P b := @Logic.Eq.substProp Nat P a b e p
 /-- Transport at `Bool`. -/
-def Bool.substP (0 P : Bool → Prop) {0 a b : Bool} (e : a = b) (p : P a) : P b := @Logic.Eq.substProp Bool P a b e p
+def Hoare.Bool.substP (0 P : Bool → Prop) {0 a b : Bool} (e : a = b) (p : P a) : P b := @Logic.Eq.substProp Bool P a b e p
 /-- Transport at `Option V`. -/
-def Option.substP {V : Type} (0 P : Option V → Prop) {0 a b : Option V} (e : a = b) (p : P a) : P b :=
+def Hoare.Option.substP {V : Type} (0 P : Option V → Prop) {0 a b : Option V} (e : a = b) (p : P a) : P b :=
   @Logic.Eq.substProp (Option V) P a b e p
 
 
 -- (`Nat.beq_eq` is in lib/Nat.wiz)
 -- (`Nat.add_succ` from lib/Nat.wiz, under the name the proofs below use)
 /-- `m + succ n = succ (m + n)`. -/
-def Nat.add_succ_r (m n : Nat) : m + Nat.succ n = Nat.succ (m + n) := Nat.add_succ m n
+def Hoare.Nat.add_succ_r (m n : Nat) : m + Nat.succ n = Nat.succ (m + n) := Nat.add_succ m n
 /-- A location above `n` is not `n`. -/
-def Nat.beq_succ_add : (n m : Nat) → Nat.beq n (Nat.succ (m + n)) = .false
+def Hoare.Nat.beq_succ_add : (n m : Nat) → Nat.beq n (Nat.succ (m + n)) = .false
   | .zero, m => rfl
-  | .succ n, m => Nat.substP (Nat.BeqFalse n) (Logic.Eq.symm (Nat.add_succ_r m n)) (Nat.beq_succ_add n m)
+  | .succ n, m => Hoare.Nat.substP (Hoare.Nat.BeqFalse n) (Logic.Eq.symm (Hoare.Nat.add_succ_r m n)) (Hoare.Nat.beq_succ_add n m)
 
 /-- A free option is `none`. -/
-def Option.free_none_eq {A : Type} : (o : Option A) → HProp.Option.Free o → @Option.none A = o
+def Hoare.Option.free_none_eq {A : Type} : (o : Option A) → HProp.Option.Free o → @Option.none A = o
   | .none, f => rfl
   | .some a, f => absurd f.1
 /-- Freeness of `HProp.Option.when b` doesn't depend on the value. -/
-def Option.free_when {A : Type} : (b : Bool) → (v w : A) → HProp.Option.Free (HProp.Option.when b w) → HProp.Option.Free (HProp.Option.when b v)
+def Hoare.Option.free_when {A : Type} : (b : Bool) → (v w : A) → HProp.Option.Free (HProp.Option.when b w) → HProp.Option.Free (HProp.Option.when b v)
   | .true, v, w, f => absurd f.1
   | .false, v, w, f => rfl
 /-- A cell written twice: the newer value shadows the older one. -/
-def Option.shadow {A : Type} : (b : Bool) → (v w : A) → (o : Option A) →
+def Hoare.Option.shadow {A : Type} : (b : Bool) → (v w : A) → (o : Option A) →
     HProp.Option.orElse (HProp.Option.when b v) (HProp.Option.orElse (HProp.Option.when b w) o) = HProp.Option.orElse (HProp.Option.when b v) o
   | .true, v, w, o => rfl
   | .false, v, w, o => rfl
 /-- Writing to a free location under a false test leaves it free. -/
-def Option.free_orElse_when {A : Type} : (b : Bool) → (v : A) → (o : Option A) → HProp.Option.Free o →
+def Hoare.Option.free_orElse_when {A : Type} : (b : Bool) → (v : A) → (o : Option A) → HProp.Option.Free o →
     Logic.Not (b = .true) → HProp.Option.Free (HProp.Option.orElse (HProp.Option.when b v) o)
   | .true, v, o, f, nb => absurd (nb rfl)
   | .false, v, o, f, nb => f
 /-- Removing keeps a free location free. -/
-def Option.unless_free {A : Type} : (b : Bool) → (o : Option A) → HProp.Option.Free o → HProp.Option.Free (Option.unless b o)
+def Hoare.Option.unless_free {A : Type} : (b : Bool) → (o : Option A) → HProp.Option.Free o → HProp.Option.Free (Hoare.Option.unless b o)
   | .true, o, f => rfl
   | .false, o, f => f
 /-- Removing a cell just added (to a location where it was disjoint) gives back the old
 contents. -/
-def Option.unless_when {A : Type} : (b : Bool) → (w : A) → (o : Option A) →
-    HProp.Option.Free (HProp.Option.when b w) ∨ HProp.Option.Free o → Option.unless b (HProp.Option.orElse (HProp.Option.when b w) o) = o
-  | .true, w, o, d => Option.free_none_eq o (Logic.Or.resolveLeft d (fun f => absurd f.1))
+def Hoare.Option.unless_when {A : Type} : (b : Bool) → (w : A) → (o : Option A) →
+    HProp.Option.Free (HProp.Option.when b w) ∨ HProp.Option.Free o → Hoare.Option.unless b (HProp.Option.orElse (HProp.Option.when b w) o) = o
+  | .true, w, o, d => Hoare.Option.free_none_eq o (Logic.Or.resolveLeft d (fun f => absurd f.1))
   | .false, w, o, d => rfl
 /-- The cell `l` of `single l v ⊎ h₂` holds `v`. -/
-def HProp.Heap.union_single_at {V : Type} (h h₁ h₂ : HProp.Heap V) (l : Nat) (v : V)
+def Hoare.HProp.Heap.union_single_at {V : Type} (h h₁ h₂ : HProp.Heap V) (l : Nat) (v : V)
     (e : h = HProp.Heap.union h₁ h₂) (e₁ : h₁ = HProp.Heap.single l v) : h l = .some v :=
   Logic.Eq.trans (e l) (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse o (h₂ l))
     (h₁ l) (.some v) (Logic.Eq.trans (e₁ l) (HProp.Heap.single_at l v)))
 /-- An allocated cell is below the bound. -/
-def HProp.Heap.bounded_ne {V : Type} (h : HProp.Heap V) (n l : Nat) (v : V) (b : HProp.Heap.Bounded h n) (hl : h l = .some v)
+def Hoare.HProp.Heap.bounded_ne {V : Type} (h : HProp.Heap V) (n l : Nat) (v : V) (b : Hoare.HProp.Heap.Bounded h n) (hl : h l = .some v)
     (k : Nat) : Logic.Not (Nat.beq l (k + n) = .true) := fun eb =>
-  absurd (@Option.substP V (@HProp.Option.Free V) (h l) (.some v) hl
-    (@Nat.substP (HProp.Heap.FreeAt h) (k + n) l (Logic.Eq.symm (Nat.beq_eq l (k + n) eb)) (b k))).1
+  absurd (@Hoare.Option.substP V (@HProp.Option.Free V) (h l) (.some v) hl
+    (@Hoare.Nat.substP (Hoare.HProp.Heap.FreeAt h) (k + n) l (Logic.Eq.symm (Nat.beq_eq l (k + n) eb)) (b k))).1
 
 -- ### The cases
 
-/-- The read case of `adequacy`. -/
-def adequacy.get {V A : Type} (l : Nat) (k : V → Prog V A) (0 Q : A → HProp V) (h : HProp.Heap V) (n : Nat)
-    (b : HProp.Heap.Bounded h n) (w : wp (Prog.get l k) Q h)
-    (ih : (v : V) → wp (k v) Q h → Prog.Post Q (Prog.run (k v) h n)) :
-    Prog.Post Q (Prog.run (Prog.get l k) h n) :=
-  w (Prog.Post Q (Prog.run (Prog.get l k) h n)) (fun v s => HProp.star.elim s (Prog.Post Q (Prog.run (Prog.get l k) h n))
+/-- The read case of `Hoare.adequacy`. -/
+def Hoare.adequacy.get {V A : Type} (l : Nat) (k : V → Hoare.Prog V A) (0 Q : A → HProp V) (h : HProp.Heap V) (n : Nat)
+    (b : Hoare.HProp.Heap.Bounded h n) (w : Hoare.wp (Hoare.Prog.get l k) Q h)
+    (ih : (v : V) → Hoare.wp (k v) Q h → Hoare.Prog.Post Q (Hoare.Prog.run (k v) h n)) :
+    Hoare.Prog.Post Q (Hoare.Prog.run (Hoare.Prog.get l k) h n) :=
+  w (Hoare.Prog.Post Q (Hoare.Prog.run (Hoare.Prog.get l k) h n)) (fun v s => HProp.star.elim s (Hoare.Prog.Post Q (Hoare.Prog.run (Hoare.Prog.get l k) h n))
     (fun h₁ h₂ a =>
-      Option.substP (Prog.PostCase Q (fun v' => Prog.run (k v') h n))
-        (Logic.Eq.symm (HProp.Heap.union_single_at h h₁ h₂ l v a.2.1 a.2.2.1))
-        (ih v (HProp.Heap.subst (wp (k v) Q)
+      Hoare.Option.substP (Hoare.Prog.PostCase Q (fun v' => Hoare.Prog.run (k v') h n))
+        (Logic.Eq.symm (Hoare.HProp.Heap.union_single_at h h₁ h₂ l v a.2.1 a.2.2.1))
+        (ih v (HProp.Heap.subst (Hoare.wp (k v) Q)
           (HProp.Heap.trans (HProp.Heap.union_comm h₂ h₁ (HProp.Heap.disj_symm a.1)) (HProp.Heap.symm a.2.1))
           (a.2.2.2 h₁ (HProp.Heap.disj_symm a.1) a.2.2.1)))))
 
-/-- The write case of `adequacy`. -/
-def adequacy.set {V A : Type} (l : Nat) (v : V) (k : Prog V A) (0 Q : A → HProp V) (h : HProp.Heap V) (n : Nat)
-    (b : HProp.Heap.Bounded h n) (w : wp (Prog.set l v k) Q h)
-    (ih : (h' : HProp.Heap V) → HProp.Heap.Bounded h' n → wp k Q h' → Prog.Post Q (Prog.run k h' n)) :
-    Prog.Post Q (Prog.run (Prog.set l v k) h n) :=
-  w (Prog.Post Q (Prog.run (Prog.set l v k) h n)) (fun u s => HProp.star.elim s (Prog.Post Q (Prog.run (Prog.set l v k) h n))
+/-- The write case of `Hoare.adequacy`. -/
+def Hoare.adequacy.set {V A : Type} (l : Nat) (v : V) (k : Hoare.Prog V A) (0 Q : A → HProp V) (h : HProp.Heap V) (n : Nat)
+    (b : Hoare.HProp.Heap.Bounded h n) (w : Hoare.wp (Hoare.Prog.set l v k) Q h)
+    (ih : (h' : HProp.Heap V) → Hoare.HProp.Heap.Bounded h' n → Hoare.wp k Q h' → Hoare.Prog.Post Q (Hoare.Prog.run k h' n)) :
+    Hoare.Prog.Post Q (Hoare.Prog.run (Hoare.Prog.set l v k) h n) :=
+  w (Hoare.Prog.Post Q (Hoare.Prog.run (Hoare.Prog.set l v k) h n)) (fun u s => HProp.star.elim s (Hoare.Prog.Post Q (Hoare.Prog.run (Hoare.Prog.set l v k) h n))
     (fun h₁ h₂ a =>
-      let hl := HProp.Heap.union_single_at h h₁ h₂ l u a.2.1 a.2.2.1;
+      let hl := Hoare.HProp.Heap.union_single_at h h₁ h₂ l u a.2.1 a.2.2.1;
       -- the new cell is disjoint from the rest, as the old one was
       let d : HProp.Heap.Disj (HProp.Heap.single l v) h₂ := fun l' => Logic.Or.imp
-        (fun f => Option.free_when (Nat.beq l l') v u (Option.substP HProp.Option.Free (a.2.2.1 l') f))
+        (fun f => Hoare.Option.free_when (Nat.beq l l') v u (Hoare.Option.substP HProp.Option.Free (a.2.2.1 l') f))
         (fun f => f) (a.1 l');
       -- `update h l v` is `h₂ ⊎ single l v`
-      let eu : HProp.Heap.update h l v = HProp.Heap.union h₂ (HProp.Heap.single l v) :=
+      let eu : Hoare.HProp.Heap.update h l v = HProp.Heap.union h₂ (HProp.Heap.single l v) :=
         HProp.Heap.trans (HProp.Heap.ext (fun l' => Logic.Eq.trans
           (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse (HProp.Heap.single l v l') o)
             (h l') (HProp.Option.orElse (HProp.Heap.single l u l') (h₂ l'))
             (Logic.Eq.trans (a.2.1 l') (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse o (h₂ l'))
               (h₁ l') (HProp.Heap.single l u l') (a.2.2.1 l'))))
-          (Option.shadow (Nat.beq l l') v u (h₂ l'))))
+          (Hoare.Option.shadow (Nat.beq l l') v u (h₂ l'))))
           (HProp.Heap.union_comm (HProp.Heap.single l v) h₂ d);
-      let bu : HProp.Heap.Bounded (HProp.Heap.update h l v) n := fun j =>
-        Option.free_orElse_when (Nat.beq l (j + n)) v (h (j + n)) (b j) (HProp.Heap.bounded_ne h n l u b hl j);
-      Option.substP (Prog.PostCase Q (fun _ => Prog.run k (HProp.Heap.update h l v) n))
+      let bu : Hoare.HProp.Heap.Bounded (Hoare.HProp.Heap.update h l v) n := fun j =>
+        Hoare.Option.free_orElse_when (Nat.beq l (j + n)) v (h (j + n)) (b j) (Hoare.HProp.Heap.bounded_ne h n l u b hl j);
+      Hoare.Option.substP (Hoare.Prog.PostCase Q (fun _ => Hoare.Prog.run k (Hoare.HProp.Heap.update h l v) n))
         (Logic.Eq.symm hl)
-        (ih (HProp.Heap.update h l v) bu (HProp.Heap.subst (wp k Q) (HProp.Heap.symm eu)
+        (ih (Hoare.HProp.Heap.update h l v) bu (HProp.Heap.subst (Hoare.wp k Q) (HProp.Heap.symm eu)
           (a.2.2.2 (HProp.Heap.single l v) (HProp.Heap.disj_symm d) rfl)))))
 
-/-- The allocation case of `adequacy`: the new cell at the bound `n` is disjoint from the
+/-- The allocation case of `Hoare.adequacy`: the new cell at the bound `n` is disjoint from the
 heap, and the bound moves up. -/
-def adequacy.alloc {V A : Type} (v : V) (k : Nat → Prog V A) (0 Q : A → HProp V) (h : HProp.Heap V) (n : Nat)
-    (b : HProp.Heap.Bounded h n) (w : wp (Prog.alloc v k) Q h)
-    (ih : HProp.Heap.Bounded (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n) →
-          wp (k n) Q (HProp.Heap.union h (HProp.Heap.single n v)) →
-          Prog.Post Q (Prog.run (k n) (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n))) :
-    Prog.Post Q (Prog.run (Prog.alloc v k) h n) :=
+def Hoare.adequacy.alloc {V A : Type} (v : V) (k : Nat → Hoare.Prog V A) (0 Q : A → HProp V) (h : HProp.Heap V) (n : Nat)
+    (b : Hoare.HProp.Heap.Bounded h n) (w : Hoare.wp (Hoare.Prog.alloc v k) Q h)
+    (ih : Hoare.HProp.Heap.Bounded (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n) →
+          Hoare.wp (k n) Q (HProp.Heap.union h (HProp.Heap.single n v)) →
+          Hoare.Prog.Post Q (Hoare.Prog.run (k n) (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n))) :
+    Hoare.Prog.Post Q (Hoare.Prog.run (Hoare.Prog.alloc v k) h n) :=
   let d : HProp.Heap.Disj h (HProp.Heap.single n v) := fun l' => Logic.Or.elim (Logic.Bool.cases (Nat.beq n l'))
-    (fun eb => Logic.Or.inl (@Nat.substP (HProp.Heap.FreeAt h) n l' (Nat.beq_eq n l' eb) (b 0)))
-    (fun eb => Logic.Or.inr (@Bool.substP (Option.FreeWhen v) .false (Nat.beq n l') (Logic.Eq.symm eb) rfl));
-  let bu : HProp.Heap.Bounded (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n) := fun j =>
+    (fun eb => Logic.Or.inl (@Hoare.Nat.substP (Hoare.HProp.Heap.FreeAt h) n l' (Nat.beq_eq n l' eb) (b 0)))
+    (fun eb => Logic.Or.inr (@Hoare.Bool.substP (Hoare.Option.FreeWhen v) .false (Nat.beq n l') (Logic.Eq.symm eb) rfl));
+  let bu : Hoare.HProp.Heap.Bounded (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n) := fun j =>
     (HProp.Option.free_orElse (h (j + Nat.succ n)) (HProp.Heap.single n v (j + Nat.succ n))).2
-      (@Nat.substP (HProp.Heap.FreeAt h) (Nat.succ (j + n)) (j + Nat.succ n) (Logic.Eq.symm (Nat.add_succ_r j n)) (b (Nat.succ j)),
-       @Bool.substP (Option.FreeWhen v) .false (Nat.beq n (j + Nat.succ n))
-         (Logic.Eq.symm (@Nat.substP (Nat.BeqFalse n) (Nat.succ (j + n)) (j + Nat.succ n) (Logic.Eq.symm (Nat.add_succ_r j n)) (Nat.beq_succ_add n j)))
+      (@Hoare.Nat.substP (Hoare.HProp.Heap.FreeAt h) (Nat.succ (j + n)) (j + Nat.succ n) (Logic.Eq.symm (Hoare.Nat.add_succ_r j n)) (b (Nat.succ j)),
+       @Hoare.Bool.substP (Hoare.Option.FreeWhen v) .false (Nat.beq n (j + Nat.succ n))
+         (Logic.Eq.symm (@Hoare.Nat.substP (Hoare.Nat.BeqFalse n) (Nat.succ (j + n)) (j + Nat.succ n) (Logic.Eq.symm (Hoare.Nat.add_succ_r j n)) (Hoare.Nat.beq_succ_add n j)))
          rfl);
   ih bu (w n (HProp.Heap.single n v) d rfl)
 
-/-- The free case of `adequacy`. -/
-def adequacy.free {V A : Type} (l : Nat) (k : Prog V A) (0 Q : A → HProp V) (h : HProp.Heap V) (n : Nat)
-    (b : HProp.Heap.Bounded h n) (w : wp (Prog.free l k) Q h)
-    (ih : (h' : HProp.Heap V) → HProp.Heap.Bounded h' n → wp k Q h' → Prog.Post Q (Prog.run k h' n)) :
-    Prog.Post Q (Prog.run (Prog.free l k) h n) :=
-  w (Prog.Post Q (Prog.run (Prog.free l k) h n)) (fun u s => HProp.star.elim s (Prog.Post Q (Prog.run (Prog.free l k) h n))
+/-- The free case of `Hoare.adequacy`. -/
+def Hoare.adequacy.free {V A : Type} (l : Nat) (k : Hoare.Prog V A) (0 Q : A → HProp V) (h : HProp.Heap V) (n : Nat)
+    (b : Hoare.HProp.Heap.Bounded h n) (w : Hoare.wp (Hoare.Prog.free l k) Q h)
+    (ih : (h' : HProp.Heap V) → Hoare.HProp.Heap.Bounded h' n → Hoare.wp k Q h' → Hoare.Prog.Post Q (Hoare.Prog.run k h' n)) :
+    Hoare.Prog.Post Q (Hoare.Prog.run (Hoare.Prog.free l k) h n) :=
+  w (Hoare.Prog.Post Q (Hoare.Prog.run (Hoare.Prog.free l k) h n)) (fun u s => HProp.star.elim s (Hoare.Prog.Post Q (Hoare.Prog.run (Hoare.Prog.free l k) h n))
     (fun h₁ h₂ a =>
-      let hl := HProp.Heap.union_single_at h h₁ h₂ l u a.2.1 a.2.2.1;
+      let hl := Hoare.HProp.Heap.union_single_at h h₁ h₂ l u a.2.1 a.2.2.1;
       -- removing `l` leaves `h₂`
-      let er : HProp.Heap.remove h l = h₂ := HProp.Heap.ext (fun l' => Logic.Eq.trans
-        (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => Option.unless (Nat.beq l l') o)
+      let er : Hoare.HProp.Heap.remove h l = h₂ := HProp.Heap.ext (fun l' => Logic.Eq.trans
+        (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => Hoare.Option.unless (Nat.beq l l') o)
           (h l') (HProp.Option.orElse (HProp.Heap.single l u l') (h₂ l'))
           (Logic.Eq.trans (a.2.1 l') (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse o (h₂ l'))
             (h₁ l') (HProp.Heap.single l u l') (a.2.2.1 l'))))
-        (Option.unless_when (Nat.beq l l') u (h₂ l')
-          (Logic.Or.imp (fun f => Option.substP HProp.Option.Free (a.2.2.1 l') f) (fun f => f) (a.1 l'))));
-      let br : HProp.Heap.Bounded (HProp.Heap.remove h l) n := fun j => Option.unless_free (Nat.beq l (j + n)) (h (j + n)) (b j);
-      Option.substP (Prog.PostCase Q (fun _ => Prog.run k (HProp.Heap.remove h l) n))
+        (Hoare.Option.unless_when (Nat.beq l l') u (h₂ l')
+          (Logic.Or.imp (fun f => Hoare.Option.substP HProp.Option.Free (a.2.2.1 l') f) (fun f => f) (a.1 l'))));
+      let br : Hoare.HProp.Heap.Bounded (Hoare.HProp.Heap.remove h l) n := fun j => Hoare.Option.unless_free (Nat.beq l (j + n)) (h (j + n)) (b j);
+      Hoare.Option.substP (Hoare.Prog.PostCase Q (fun _ => Hoare.Prog.run k (Hoare.HProp.Heap.remove h l) n))
         (Logic.Eq.symm hl)
-        (ih (HProp.Heap.remove h l) br (HProp.Heap.subst (wp k Q) (HProp.Heap.symm er) a.2.2.2))))
+        (ih (Hoare.HProp.Heap.remove h l) br (HProp.Heap.subst (Hoare.wp k Q) (HProp.Heap.symm er) a.2.2.2))))
 
-/-- Adequacy: if `wp c Q` holds of a bounded heap, `c` runs without a fault to a heap
+/-- Adequacy: if `Hoare.wp c Q` holds of a bounded heap, `c` runs without a fault to a heap
 satisfying `Q` (and the bound is kept). -/
-def adequacy {V A : Type} : (c : Prog V A) → (0 Q : A → HProp V) → (h : HProp.Heap V) → (n : Nat) →
-    HProp.Heap.Bounded h n → wp c Q h → Prog.Post Q (Prog.run c h n)
+def Hoare.adequacy {V A : Type} : (c : Hoare.Prog V A) → (0 Q : A → HProp V) → (h : HProp.Heap V) → (n : Nat) →
+    Hoare.HProp.Heap.Bounded h n → Hoare.wp c Q h → Hoare.Prog.Post Q (Hoare.Prog.run c h n)
   | .ret a, Q, h, n, b, w => (w, b)
-  | .get l k, Q, h, n, b, w => adequacy.get l k Q h n b w (fun v => adequacy (k v) Q h n b)
-  | .set l v k, Q, h, n, b, w => adequacy.set l v k Q h n b w (fun h' => adequacy k Q h' n)
-  | .alloc v k, Q, h, n, b, w => adequacy.alloc v k Q h n b w (adequacy (k n) Q (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n))
-  | .free l k, Q, h, n, b, w => adequacy.free l k Q h n b w (fun h' => adequacy k Q h' n)
+  | .get l k, Q, h, n, b, w => Hoare.adequacy.get l k Q h n b w (fun v => Hoare.adequacy (k v) Q h n b)
+  | .set l v k, Q, h, n, b, w => Hoare.adequacy.set l v k Q h n b w (fun h' => Hoare.adequacy k Q h' n)
+  | .alloc v k, Q, h, n, b, w => Hoare.adequacy.alloc v k Q h n b w (Hoare.adequacy (k n) Q (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n))
+  | .free l k, Q, h, n, b, w => Hoare.adequacy.free l k Q h n b w (fun h' => Hoare.adequacy k Q h' n)
   | .fail, Q, h, n, b, w => absurd w.1
 
-/-- The triple form of `adequacy`: a proved triple, run from any heap satisfying its
+/-- The triple form of `Hoare.adequacy`: a proved triple, run from any heap satisfying its
 precondition (with anything else alongside, by the frame rule), doesn't fault and ends in
 its postcondition. -/
-def Triple.run {V A : Type} {0 P : HProp V} {ω c : Prog V A} {0 Q : A → HProp V} (t : Triple P c Q)
-    (0 H : HProp V) (h : HProp.Heap V) (n : Nat) (b : HProp.Heap.Bounded h n) (p : (P ⋆ H) h) :
-    Prog.Post (fun a => Q a ⋆ H) (Prog.run c h n) :=
-  adequacy c (fun a => Q a ⋆ H) h n b (Triple.frame H t h p)
+def Hoare.Triple.run {V A : Type} {0 P : HProp V} {ω c : Hoare.Prog V A} {0 Q : A → HProp V} (t : Hoare.Triple P c Q)
+    (0 H : HProp V) (h : HProp.Heap V) (n : Nat) (b : Hoare.HProp.Heap.Bounded h n) (p : (P ⋆ H) h) :
+    Hoare.Prog.Post (fun a => Q a ⋆ H) (Hoare.Prog.run c h n) :=
+  Hoare.adequacy c (fun a => Q a ⋆ H) h n b (Hoare.Triple.frame H t h p)

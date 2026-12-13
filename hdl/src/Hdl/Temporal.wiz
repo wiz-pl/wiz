@@ -10,11 +10,11 @@ the style of LTL, SVA and TLA+, with the proof rules to establish them. Hdl.Core
 docs/libraries.md ("H14 T") and wiz-notes/hdl-temporal.md.
 
 * A trace is a function `Nat → A` (not a ν-stream: equality at ν is stuck, while
-  equality of functions is pointwise). A formula `TL A` is a proposition about a trace
+  equality of functions is pointwise). A formula `Temporal.TL A` is a proposition about a trace
   at a time: `φ σ t` says that `φ` holds of `σ` at cycle `t` (the anchored semantics).
   `□φ` at `t` is "φ at `k + t` for every k", `◇φ` "for some k".
 * Two layers: cycle-level operators (○, `##n`, bounded `◇`/`□`, `|->`, `|=>`) for
-  properties of one circuit, and actions with stuttering (`TL.stut`, TLA's `□[N]_v`)
+  properties of one circuit, and actions with stuttering (`Temporal.TL.stut`, TLA's `□[N]_v`)
   for refinement of an abstract specification. The same formulas can be discharged by
   an external solver: `hdl/src/Hdl/Formal.wiz` emits the monitor subset (invariants,
   `|->`/`|=>`, `$past`/`$stable`, `anyconst`) as `` `ifdef FORMAL `` assertions for
@@ -23,11 +23,11 @@ docs/libraries.md ("H14 T") and wiz-notes/hdl-temporal.md.
   `Trace.Mealy.stateAt`/`Trace.Mealy.outAt` run it along an input trace, and
   `Hdl.Core.Mealy.runFrom_take` says that the finite simulation `Hdl.Core.Circuit.runFrom` is a prefix.
 
-Proof rules: invariance (`Trace.Mealy.invariant`), induction on time (`TL.always_ind`),
+Proof rules: invariance (`Trace.Mealy.invariant`), induction on time (`Temporal.TL.always_ind`),
 bounded checks by evaluation (`Hdl.Temporal.Mealy.checkFrom_spec`, `Hdl.Temporal.Mealy.findFrom_spec`), a
-transient phase followed by an invariant (`TL.splitAt`), refinement by a
+transient phase followed by an invariant (`Temporal.TL.splitAt`), refinement by a
 representation map (`Trace.Mealy.simulates`) and with stuttering (`Hdl.Temporal.Mealy.refinesStut`),
-liveness from fairness (`TL.fairStep`) and from a ranking function (`TL.rank`).
+liveness from fairness (`Temporal.TL.fairStep`) and from a ranking function (`Temporal.TL.rank`).
 -/
 
 
@@ -40,7 +40,7 @@ unchanged, the abstract trace satisfies `□[next]_f`. -/
 def Hdl.Temporal.Mealy.refinesStut {S I O T : Type} (m : Trace.Mealy S I O) (s0 : S) (xs : Trace I) (f : S → T) (next : T → T → Prop)
     (inv : S → Prop) (hinv : (t : Nat) → inv (Trace.Mealy.stateAt m s0 xs t))
     (h : (s : S) → (x : I) → inv s → next (f s) (f (m s x).1) ∨ f s = f (m s x).1) :
-    (t : Nat) → TL.stut next (Trace.map f (Trace.Mealy.stateAt m s0 xs)) t :=
+    (t : Nat) → Temporal.TL.stut next (Trace.map f (Trace.Mealy.stateAt m s0 xs)) t :=
   fun (t : Nat) => h (Trace.Mealy.stateAt m s0 xs t) (xs t) (hinv t)
 
 ------------------------------------------------------------------------------------
@@ -90,12 +90,12 @@ def Hdl.Temporal.Mealy.findFrom_spec {S I O : Type} (m : Trace.Mealy S I O) (p :
 /-- A bounded check on the observations gives `φ` throughout the next `n` cycles. -/
 def Hdl.Temporal.Mealy.checkFrom_during {S I O : Type} (m : Trace.Mealy S I O) (p : S × I → Bool) (n : Nat) (s : S) (xs : Trace I)
     (h : Hdl.Temporal.Mealy.checkFrom m (fun (a : S) (x : I) => p (a, x)) n s xs = .true) :
-    (k : Nat) → Nat.lt k n = .true → TL.nowB p (Trace.Mealy.obs m s xs) k :=
+    (k : Nat) → Nat.lt k n = .true → Temporal.TL.nowB p (Trace.Mealy.obs m s xs) k :=
   Hdl.Temporal.Mealy.checkFrom_spec m (fun (a : S) (x : I) => p (a, x)) n s xs h
 /-- A bounded search on the observations gives `◇` within `n` cycles. -/
 def Hdl.Temporal.Mealy.findFrom_within {S I O : Type} (m : Trace.Mealy S I O) (p : S × I → Bool) (n : Nat) (s : S) (xs : Trace I)
     (h : Hdl.Temporal.Mealy.findFrom m (fun (a : S) (x : I) => p (a, x)) n s xs = .true) :
-    TL.within n (TL.nowB p) (Trace.Mealy.obs m s xs) 0 :=
+    Temporal.TL.within n (Temporal.TL.nowB p) (Trace.Mealy.obs m s xs) 0 :=
   Logic.Ex.imp (fun (k : Nat) (w : Nat.lt k n = .true ∧ p (Trace.Mealy.stateAt m s xs k, xs k) = .true) =>
       Logic.And.intro w.1 (Logic.Eq.substProp (fun (u : Nat) => p (Trace.Mealy.stateAt m s xs u, xs u) = .true) (Logic.Eq.symm (Nat.add_zero k)) w.2))
     (Hdl.Temporal.Mealy.findFrom_spec m (fun (a : S) (x : I) => p (a, x)) n s xs h)
@@ -114,9 +114,9 @@ def Hdl.Temporal.Mealy.always_settled {S I O : Type} (m : Trace.Mealy S I O) (p 
     (early : Hdl.Temporal.Mealy.checkFrom m p F s0 xs = .true)
     (hF : Trace.Mealy.stateAt m s0 xs F = c) (fixed : (j : Nat) → (m c (xs (Nat.add j F))).1 = c)
     (late : (j : Nat) → p c (xs (Nat.add j F)) = .true) :
-    TL.always (TL.nowB (fun (o : S × I) => p o.1 o.2)) (Trace.Mealy.obs m s0 xs) 0 :=
-  TL.always_of (TL.nowB (fun (o : S × I) => p o.1 o.2)) (Trace.Mealy.obs m s0 xs)
-    (TL.splitAt (TL.nowB (fun (o : S × I) => p o.1 o.2)) (Trace.Mealy.obs m s0 xs) F
+    Temporal.TL.always (Temporal.TL.nowB (fun (o : S × I) => p o.1 o.2)) (Trace.Mealy.obs m s0 xs) 0 :=
+  Temporal.TL.always_of (Temporal.TL.nowB (fun (o : S × I) => p o.1 o.2)) (Trace.Mealy.obs m s0 xs)
+    (Temporal.TL.splitAt (Temporal.TL.nowB (fun (o : S × I) => p o.1 o.2)) (Trace.Mealy.obs m s0 xs) F
       (Hdl.Temporal.Mealy.checkFrom_spec m p F s0 xs early)
       (fun (j : Nat) => Logic.Eq.substProp (fun (u : S) => p u (xs (Nat.add j F)) = .true)
         (Logic.Eq.symm (Hdl.Temporal.Mealy.settles m s0 xs F c hF fixed j)) (late j))) 0
@@ -143,7 +143,7 @@ def Hdl.Temporal.Trace.once_from {A : Type} (x y : A) (F : Nat) : Hdl.Temporal.T
 def Hdl.Temporal.Mealy.always_settled_const {S I O : Type} (m : Trace.Mealy S I O) (p : S → I → Bool) (s0 : S) (xs : Trace I) (y : I) (F : Nat) (c : S)
     (rest : Hdl.Temporal.Trace.From xs F y) (early : Hdl.Temporal.Mealy.checkFrom m p F s0 xs = .true)
     (hF : Hdl.Temporal.Mealy.Reaches m s0 xs F c) (fixed : Hdl.Temporal.Mealy.Fixed m c y) (late : p c y = .true) :
-    TL.always (TL.nowB (fun (o : S × I) => p o.1 o.2)) (Trace.Mealy.obs m s0 xs) 0 :=
+    Temporal.TL.always (Temporal.TL.nowB (fun (o : S × I) => p o.1 o.2)) (Trace.Mealy.obs m s0 xs) 0 :=
   Hdl.Temporal.Mealy.always_settled m p s0 xs F c early hF
     (fun (j : Nat) => Logic.Eq.substProp (fun (z : I) => (m c z).1 = c) (Logic.Eq.symm (rest j)) fixed)
     (fun (j : Nat) => Logic.Eq.substProp (fun (z : I) => p c z = .true) (Logic.Eq.symm (rest j)) late)
