@@ -256,12 +256,12 @@ program linked with a `--lib` build, both backends), `web/test.sh`.
 import Sys
 def main : IO Unit := Sys.EIO.toIO (do
   o ← Sys.Process.output "cat" .nil "piped through cat\n";
-  EIO.lift (IO.print o.stdout);
-  Env.set "GREETING" "hi";
-  d ← FS.createTempDir;
-  FS.writeFile (Path.join d "a.txt") "alpha\n";
-  names ← FS.listDir d;
-  FS.removeAll d)
+  Sys.EIO.lift (IO.print o.stdout);
+  Sys.Env.set "GREETING" "hi";
+  d ← Sys.FS.createTempDir;
+  Sys.FS.writeFile (Sys.Path.join d "a.txt") "alpha\n";
+  names ← Sys.FS.listDir d;
+  Sys.FS.removeAll d)
 ```
 
 `lib/Sys.wiz` binds the POSIX interfaces a program needs to drive other programs
@@ -269,7 +269,7 @@ def main : IO Unit := Sys.EIO.toIO (do
 runtime's section "system interfaces" (`runtime/`, so both backends have it).
 
 * **Errors.** Anything that can fail returns `EIO A := IO (Except String A)`, a monad of
-  its own, so a `do` block stops at the first error; `EIO.lift` runs an `IO` action in
+  its own, so a `do` block stops at the first error; `Sys.EIO.lift` runs an `IO` action in
   it and `Sys.EIO.toIO` runs it as `main`, printing the error to stderr and exiting with 1.
   An error reads `"<path or call>: <strerror(errno)>"`. Underneath there are two
   shapes of foreign function: a call that only succeeds or fails returns the errno
@@ -277,7 +277,7 @@ runtime's section "system interfaces" (`runtime/`, so both backends have it).
   thread, read back by `Sys.errno` right after it (`Sys.check`; the linear world
   token keeps the two calls together and in order). Results that are lists (directory
   entries, the environment, a `stat`) are built by the runtime as Wiz lists.
-* **Environment.** `Env.get : String → IO (Option String)`, `Env.set`, `Env.unset`,
+* **Environment.** `Env.get : String → IO (Option String)`, `Sys.Env.set`, `Env.unset`,
   `Env.list : IO (List (String × String))` (sorted by name). Setting variables isn't
   thread-safe in C: set them before starting threads.
 * **Files and directories** (`FS.`). `currentDir`, `setCurrentDir`, `createDir`,
@@ -286,7 +286,7 @@ runtime's section "system interfaces" (`runtime/`, so both backends have it).
   `..`), `stat` and `linkStat` (a `FileStat`: kind, size, modification time, mode),
   `exists`, `isDir`, `isFile`, `tempRoot` (`$TMPDIR` or `/tmp`), `createTempDir`
   (`mkdtemp`), and whole files: `readFile`, `writeFile`, `appendFile`, and `readBytes`,
-  `writeBytes` for binary data (text stops at a NUL byte). `Path.join` puts a `/`
+  `writeBytes` for binary data (text stops at a NUL byte). `Sys.Path.join` puts a `/`
   between two paths. A `readdir` failure part-way through a listing is that listing's
   error (the errno `readdir` set, in the same `<path>: <message>` shape as the rest),
   not the end of the directory: a short `listDir` result is never reported as success.
@@ -334,7 +334,7 @@ runtime's section "system interfaces" (`runtime/`, so both backends have it).
   it is not the empty text. `FS.readFile` is the variant with an `EIO` error channel.
 * `#eval` and `#run` can't do any of this (they are pure and can't call C): there are
   no models for system calls, since a model of the file system or of processes would
-  give answers the real program wouldn't. The pure helpers (`Path.join`,
+  give answers the real program wouldn't. The pure helpers (`Sys.Path.join`,
   `ExitStatus.ofNat`, `FS.statOf`, `Env.pairs`) run anywhere.
 
 Tests: the `sys` group (spawning `echo`, a pipe through `cat`, exit codes and spawn
@@ -440,11 +440,11 @@ import Serial
 def main : IO Unit := Sys.EIO.toIO (do
   port ← Serial.open "/dev/ttyUSB1" (Serial.SerialConfig.raw8N1 .b115200);
   Sys.Fd.write port (Bytes.range 256);                      -- every byte value, NUL included
-  r ← Fd.readExactlyWithin port 2 (Duration.seconds 2);
+  r ← Sys.Fd.readExactlyWithin port 2 (Sys.Duration.seconds 2);
   match r with
-  | .all b => EIO.lift (IO.println (Bytes.show b))
-  | .eof b => EIO.fail "the port went away"
-  | .timeout b => EIO.fail "no answer in time")
+  | .all b => Sys.EIO.lift (IO.println (Bytes.show b))
+  | .eof b => Sys.EIO.fail "the port went away"
+  | .timeout b => Sys.EIO.fail "no answer in time")
 ```
 
 Additions to `lib/IO.wiz` (`Bytes`) and `lib/Sys.wiz` (one block at the end; nothing
@@ -492,7 +492,7 @@ before it changed), and a new module `lib/Serial.wiz` with its C shim `lib/seria
   | `Fd.read f n` | `Option Bytes`: one `read(2)`, 1 … n bytes, `none` at the end |
   | `Fd.readWithin f n d` | `Timed (Option Bytes)`: the same, or `.timedOut` when nothing came within `d` |
   | `Fd.readExactly f n` | `Got .false`: `.all b`, or `.eof b` with what came before the end |
-  | `Fd.readExactlyWithin f n d` | `Got .true`: also `.timeout b`, with what came in time (`d` is for the whole read) |
+  | `Sys.Fd.readExactlyWithin f n d` | `Got .true`: also `.timeout b`, with what came in time (`d` is for the whole read) |
 
   `Got : Bool → Type` is indexed by whether the read had a time limit, and `.timeout`
   only exists at `Got .true`, so a match on what `readExactly` returned needs no
