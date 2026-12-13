@@ -479,7 +479,7 @@ def f64(x):
 
 
 def ryu_show(x):
-    """`Float64.toString` since R6: Ryu's shortest round-trip text, scientific.
+    """`IO.Float64.toString` since R6: Ryu's shortest round-trip text, scientific.
 
     Python's repr is also the shortest round-tripping decimal (an independent
     implementation of the same property), so it supplies the digits; this function
@@ -509,9 +509,9 @@ def ryu_show(x):
 
 
 def float_cells():
-    one = "(Float64.ofNat 1)"
-    zero = "(Float64.ofNat 0)"
-    neg1 = "(Float64.sub %s %s)" % (zero, one)
+    one = "(IO.Float64.ofNat 1)"
+    zero = "(IO.Float64.ofNat 0)"
+    neg1 = "(IO.Float64.sub %s %s)" % (zero, one)
 
     def show(label, e, x, note, literal=None):
         exp = literal if literal is not None else ryu_show(x)
@@ -524,36 +524,36 @@ def float_cells():
 
     # value/formatting cells (C only: Float64 is an axiom with externs)
     show("0", zero, 0.0, "ofNat 0")
-    show("-0", "Float64.mul %s %s" % (zero, neg1), -0.0, "0 * -1: the sign bit is set")
+    show("-0", "IO.Float64.mul %s %s" % (zero, neg1), -0.0, "0 * -1: the sign bit is set")
     show("1", one, 1.0, "ofNat 1")
-    show("0.1", "Float64.div %s (Float64.ofNat 10)" % one, 0.1,
+    show("0.1", "IO.Float64.div %s (IO.Float64.ofNat 10)" % one, 0.1,
          "the nearest double to 1/10")
-    show("1/3", "Float64.div %s (Float64.ofNat 3)" % one, 1.0 / 3.0,
+    show("1/3", "IO.Float64.div %s (IO.Float64.ofNat 3)" % one, 1.0 / 3.0,
          "the nearest double to 1/3")
-    show("0.1+0.2", "Float64.add (Float64.div %s (Float64.ofNat 10)) (Float64.div %s (Float64.ofNat 5))" % (one, one),
+    show("0.1+0.2", "IO.Float64.add (IO.Float64.div %s (IO.Float64.ofNat 10)) (IO.Float64.div %s (IO.Float64.ofNat 5))" % (one, one),
          0.1 + 0.2, "the nearest double to 0.1 + 0.2")
-    show("2^53", "Float64.ofNat 9007199254740992", float(2 ** 53),
+    show("2^53", "IO.Float64.ofNat 9007199254740992", float(2 ** 53),
          "exactly representable")
-    show("2^53+1", "Float64.ofNat 9007199254740993", float(2 ** 53 + 1),
+    show("2^53+1", "IO.Float64.ofNat 9007199254740993", float(2 ** 53 + 1),
          "rounds to even")
-    show("2^53+3", "Float64.ofNat 9007199254740995", float(2 ** 53 + 3),
+    show("2^53+3", "IO.Float64.ofNat 9007199254740995", float(2 ** 53 + 3),
          "rounds to even")
-    show("2^63-1", "Float64.ofNat 9223372036854775807", float(2 ** 63 - 1),
+    show("2^63-1", "IO.Float64.ofNat 9223372036854775807", float(2 ** 63 - 1),
          "rounds up: 2^63 is nearer than 2^63 - 1")
-    show("2^64-1", "Float64.ofNat 18446744073709551615", float(2 ** 64 - 1),
+    show("2^64-1", "IO.Float64.ofNat 18446744073709551615", float(2 ** 64 - 1),
          "rounds up to 2^64; Ryu prints the shortest round-trip text")
-    show("inf", "Float64.div %s %s" % (one, zero), float("inf"), "1/0")
-    show("-inf", "Float64.div %s %s" % (neg1, zero), float("-inf"), "-1/0")
-    show("nan", "Float64.div %s %s" % (zero, zero), 0.0,
+    show("inf", "IO.Float64.div %s %s" % (one, zero), float("inf"), "1/0")
+    show("-inf", "IO.Float64.div %s %s" % (neg1, zero), float("-inf"), "-1/0")
+    show("nan", "IO.Float64.div %s %s" % (zero, zero), 0.0,
          "0/0 is a NaN; a NaN's sign bit is not part of its value, so it prints NaN",
          literal="NaN")
-    show("inf-inf", "Float64.sub (Float64.div %s %s) (Float64.div %s %s)" % (one, zero, one, zero),
+    show("inf-inf", "IO.Float64.sub (IO.Float64.div %s %s) (IO.Float64.div %s %s)" % (one, zero, one, zero),
          0.0, "inf - inf is a NaN", literal="NaN")
-    show("inf+1", "Float64.add (Float64.div %s %s) %s" % (one, zero, one), float("inf"),
+    show("inf+1", "IO.Float64.add (IO.Float64.div %s %s) %s" % (one, zero, one), float("inf"),
          "inf + 1 = inf")
-    show("inf*0", "Float64.mul (Float64.div %s %s) %s" % (one, zero, zero), 0.0,
+    show("inf*0", "IO.Float64.mul (IO.Float64.div %s %s) %s" % (one, zero, zero), 0.0,
          "inf * 0 is a NaN", literal="NaN")
-    show("1/inf", "Float64.div %s (Float64.div %s %s)" % (one, one, zero), 0.0,
+    show("1/inf", "IO.Float64.div %s (IO.Float64.div %s %s)" % (one, one, zero), 0.0,
          "1/inf = 0")
     show("min-subnormal", "halve 1074 %s" % one, 5e-324,
          "2^-1074: the least positive subnormal (halving 1074 times)")
@@ -561,33 +561,33 @@ def float_cells():
          "2^-1075 rounds to even: 0")
     show("max-normal", "double 1023 %s" % one, 2.0 ** 1023, "2^1023")
     show("overflow", "double 1024 %s" % one, float("inf"), "2^1024 overflows to inf")
-    show("subnormal+subnormal", "Float64.add (halve 1074 %s) (halve 1074 %s)" % (one, one),
+    show("subnormal+subnormal", "IO.Float64.add (halve 1074 %s) (halve 1074 %s)" % (one, one),
          2.0 * 5e-324, "2 * 2^-1074")
     show("subnormal/2", "halve 1 (halve 1074 %s)" % one, 0.0,
          "the least subnormal / 2 rounds to even: 0")
 
     # comparisons
-    cmp("nan<1", "Float64.lt (Float64.div %s %s) %s" % (zero, zero, one), 0,
+    cmp("nan<1", "IO.Float64.lt (IO.Float64.div %s %s) %s" % (zero, zero, one), 0,
         "all comparisons with NaN are false")
-    cmp("1<nan", "Float64.lt %s (Float64.div %s %s)" % (one, zero, zero), 0,
+    cmp("1<nan", "IO.Float64.lt %s (IO.Float64.div %s %s)" % (one, zero, zero), 0,
         "all comparisons with NaN are false")
-    cmp("nan<nan", "Float64.lt (Float64.div %s %s) (Float64.div %s %s)" % (zero, zero, zero, zero),
+    cmp("nan<nan", "IO.Float64.lt (IO.Float64.div %s %s) (IO.Float64.div %s %s)" % (zero, zero, zero, zero),
         0, "NaN < NaN is false")
-    cmp("-0<0", "Float64.lt (Float64.mul %s %s) %s" % (zero, neg1, zero), 0,
+    cmp("-0<0", "IO.Float64.lt (IO.Float64.mul %s %s) %s" % (zero, neg1, zero), 0,
         "-0 and 0 compare equal")
-    cmp("0<-0", "Float64.lt %s (Float64.mul %s %s)" % (zero, zero, neg1), 0,
+    cmp("0<-0", "IO.Float64.lt %s (IO.Float64.mul %s %s)" % (zero, zero, neg1), 0,
         "-0 and 0 compare equal")
-    cmp("-inf<0", "Float64.lt (Float64.div %s %s) %s" % (neg1, zero, zero), 1,
+    cmp("-inf<0", "IO.Float64.lt (IO.Float64.div %s %s) %s" % (neg1, zero, zero), 1,
         "-inf < 0")
-    cmp("0<inf", "Float64.lt %s (Float64.div %s %s)" % (zero, one, zero), 1,
+    cmp("0<inf", "IO.Float64.lt %s (IO.Float64.div %s %s)" % (zero, one, zero), 1,
         "0 < inf")
-    cmp("inf<inf", "Float64.lt (Float64.div %s %s) (Float64.div %s %s)" % (one, zero, one, zero),
+    cmp("inf<inf", "IO.Float64.lt (IO.Float64.div %s %s) (IO.Float64.div %s %s)" % (one, zero, one, zero),
         0, "inf < inf is false")
-    cmp("min-sub<0", "Float64.lt (halve 1074 %s) %s" % (one, zero), 0,
+    cmp("min-sub<0", "IO.Float64.lt (halve 1074 %s) %s" % (one, zero), 0,
         "a positive subnormal is > 0")
-    cmp("0<min-sub", "Float64.lt %s (halve 1074 %s)" % (zero, one), 1,
+    cmp("0<min-sub", "IO.Float64.lt %s (halve 1074 %s)" % (zero, one), 1,
         "0 < the least positive subnormal")
-    cmp("2^53=2^53+1", "Float64.lt (Float64.ofNat 9007199254740992) (Float64.ofNat 9007199254740993)",
+    cmp("2^53=2^53+1", "IO.Float64.lt (IO.Float64.ofNat 9007199254740992) (IO.Float64.ofNat 9007199254740993)",
         0, "both convert to the same double: not less")
     # conversions: from Nat only; there is no Float64 -> Nat
     # `ofNat` above 2^64 (the native covers one uint64_t; the wrapper rounds)
@@ -626,7 +626,7 @@ def float_cells():
             x = float(n)
         except OverflowError:
             x = float("inf")
-        show(label, "Float64.ofNat %s" % expr, x, note)
+        show(label, "IO.Float64.ofNat %s" % expr, x, note)
 def text_cells():
     strings = [
         ("empty", "", 0),
@@ -647,85 +647,85 @@ def text_cells():
     ]
     for name, s, n in strings:
         lit = wiz_str(s)
-        cell("text", "", "length", "len " + name, "String.length %s" % lit, n,
+        cell("text", "", "length", "len " + name, "Text.String.length %s" % lit, n,
              "%d Unicode scalar values (not UTF-8 bytes, not NFC-normalised)" % n,
              prelude=True)
         cell("text", "", "utf8len", "utf8 len " + name,
-             "Bytes.size (Bytes.ofUtf8 %s)" % lit, len(s.encode("utf-8")),
+             "IO.Bytes.size (IO.Bytes.ofUtf8 %s)" % lit, len(s.encode("utf-8")),
              "%d UTF-8 bytes: %s" % (len(s.encode("utf-8")),
                                      " ".join("%02x" % b for b in s.encode("utf-8")[:8]) +
                                      (" …" if len(s.encode("utf-8")) > 8 else "")),
              interp=False)
     # String operations
-    cell("text", "", "append", "len (a ++ astral)", 'String.length (String.append "a" "\U0001d11e")',
+    cell("text", "", "append", "len (a ++ astral)", 'Text.String.length (Text.String.append "a" "\U0001d11e")',
          2, "append counts characters", prelude=True)
     cell("text", "", "take", "take 2 (a,astral,b)",
-         'String.length (String.take 2 "a\U0001d11eb")', 2,
+         'Text.String.length (Text.String.take 2 "a\U0001d11eb")', 2,
          "take counts characters, never splits a character")
     cell("text", "", "drop", "len (drop 1 (astral,b))",
-         'String.length (String.drop 1 "\U0001d11eb")', 1, "drop counts characters")
+         'Text.String.length (Text.String.drop 1 "\U0001d11eb")', 1, "drop counts characters")
     cell("text", "", "eq", "astral = astral",
-         "b2n (String.eq \"\U0001d11e\" \"\U0001d11e\")", 1, "equality")
-    cell("text", "", "eq", "nul <> empty", "b2n (String.eq \"\\0\" \"\")", 0,
+         "b2n (Text.String.eq \"\U0001d11e\" \"\U0001d11e\")", 1, "equality")
+    cell("text", "", "eq", "nul <> empty", "b2n (Text.String.eq \"\\0\" \"\")", 0,
          "an embedded NUL is a character")
     cell("text", "", "lt", "b < astral",
-         "b2n (String.lt \"b\" \"\U0001d11e\")", 1,
+         "b2n (Text.String.lt \"b\" \"\U0001d11e\")", 1,
          "lexicographic by code point; UTF-8 preserves code-point order, so byte order agrees")
     def lst(name, expr, expected, note, **kw):
         cell("text", "", "bytes", name, expr, expected, note, **kw)
     # bytes: sizes and the NUL boundary
-    lst("bytes empty", "Bytes.size Bytes.empty", 0, "empty", interp=False)
-    lst("push 255", "Bytes.size (Bytes.push Bytes.empty 255)", 1, "one byte", interp=False)
-    lst("push 256", "(Bytes.get (Bytes.push Bytes.empty 256) 0)", 0,
+    lst("bytes empty", "IO.Bytes.size IO.Bytes.empty", 0, "empty", interp=False)
+    lst("push 255", "IO.Bytes.size (IO.Bytes.push IO.Bytes.empty 255)", 1, "one byte", interp=False)
+    lst("push 256", "(IO.Bytes.get (IO.Bytes.push IO.Bytes.empty 256) 0)", 0,
         "push takes the low eight bits", interp=False)
-    lst("push 511", "(Bytes.get (Bytes.push Bytes.empty 511) 0)", 255,
+    lst("push 511", "(IO.Bytes.get (IO.Bytes.push IO.Bytes.empty 511) 0)", 255,
         "511 mod 256", interp=False)
-    lst("get past end", "Bytes.get (Bytes.push Bytes.empty 7) 1", 0,
-        "get past the end is 0 (the total Bytes.at is none)", interp=False)
-    lst("ofString nul", "Bytes.size (Bytes.ofString \"a\\0b\")", 1,
+    lst("get past end", "IO.Bytes.get (IO.Bytes.push IO.Bytes.empty 7) 1", 0,
+        "get past the end is 0 (the total IO.Bytes.at is none)", interp=False)
+    lst("ofString nul", "IO.Bytes.size (IO.Bytes.ofString \"a\\0b\")", 1,
         "ofString goes through a C string: it stops at the NUL", interp=False)
-    lst("ofUtf8 nul", "Bytes.size (Bytes.ofUtf8 \"a\\0b\")", 3,
+    lst("ofUtf8 nul", "IO.Bytes.size (IO.Bytes.ofUtf8 \"a\\0b\")", 3,
         "ofUtf8 encodes every character, NUL included", interp=False)
-    lst("ofString astral", "Bytes.size (Bytes.ofString \"\U0001d11e\")", 4,
+    lst("ofString astral", "IO.Bytes.size (IO.Bytes.ofString \"\U0001d11e\")", 4,
         "a C string of the UTF-8 encoding: 4 bytes", interp=False)
-    lst("toString stops at nul", "String.length (Bytes.toString (Bytes.ofUtf8 \"a\\0b\"))", 1,
+    lst("toString stops at nul", "Text.String.length (IO.Bytes.toString (IO.Bytes.ofUtf8 \"a\\0b\"))", 1,
         "toString goes through a C string: it stops at the NUL", interp=False)
-    lst("toUtf8 round trip nul", "match Bytes.toUtf8 (Bytes.ofUtf8 \"a\\0b\") with | .ok s => String.length s | .error _ => 999", 3,
+    lst("toUtf8 round trip nul", "match IO.Bytes.toUtf8 (IO.Bytes.ofUtf8 \"a\\0b\") with | .ok s => Text.String.length s | .error _ => 999", 3,
         "toUtf8 decodes all bytes", interp=False)
-    lst("latin1 255", "match Bytes.ofLatin1 \"\u00ff\" with | .ok b => Bytes.size b | .error _ => 999", 1,
+    lst("latin1 255", "match IO.Bytes.ofLatin1 \"\u00ff\" with | .ok b => IO.Bytes.size b | .error _ => 999", 1,
         "one byte per character (code points up to 255)", interp=False)
-    lst("latin1 >255", "match Bytes.ofLatin1 \"\u0100\" with | .ok b => Bytes.size b | .error _ => 999", 999,
+    lst("latin1 >255", "match IO.Bytes.ofLatin1 \"\u0100\" with | .ok b => IO.Bytes.size b | .error _ => 999", 999,
         "a code point above 255 is an error, not a truncation", interp=False)
-    lst("slice past end", "Bytes.size (Bytes.slice (Bytes.ofList [1, 2, 3]) 2 99)", 1,
+    lst("slice past end", "IO.Bytes.size (IO.Bytes.slice (IO.Bytes.ofList [1, 2, 3]) 2 99)", 1,
         "slice clamps to the end", interp=False)
-    lst("drop past end", "Bytes.size (Bytes.drop (Bytes.ofList [1, 2, 3]) 5)", 0,
+    lst("drop past end", "IO.Bytes.size (IO.Bytes.drop (IO.Bytes.ofList [1, 2, 3]) 5)", 0,
         "drop past the end is empty", interp=False)
-    lst("append", "Bytes.size (Bytes.append (Bytes.ofList [1]) (Bytes.ofList [2, 3]))", 3,
+    lst("append", "IO.Bytes.size (IO.Bytes.append (IO.Bytes.ofList [1]) (IO.Bytes.ofList [2, 3]))", 3,
         "sizes add", interp=False)
-    lst("eq", "b2n (Bytes.eq (Bytes.ofList [0, 255]) (Bytes.ofList [0, 255]))", 1,
+    lst("eq", "b2n (IO.Bytes.eq (IO.Bytes.ofList [0, 255]) (IO.Bytes.ofList [0, 255]))", 1,
         "byte equality", interp=False)
-    lst("ofList mod 256", "Bytes.get (Bytes.ofList [256, 257]) 1", 1,
+    lst("ofList mod 256", "IO.Bytes.get (IO.Bytes.ofList [256, 257]) 1", 1,
         "ofList pushes mod 256", interp=False)
-    lst("UTF-8 4-byte size", "Bytes.size (Bytes.ofUtf8 \"\U00010000\")", 4,
+    lst("UTF-8 4-byte size", "IO.Bytes.size (IO.Bytes.ofUtf8 \"\U00010000\")", 4,
         "U+10000 is 4 UTF-8 bytes", interp=False)
-    lst("UTF-8 3-byte size", "Bytes.size (Bytes.ofUtf8 \"\uffff\")", 3,
+    lst("UTF-8 3-byte size", "IO.Bytes.size (IO.Bytes.ofUtf8 \"\uffff\")", 3,
         "U+FFFF is 3 UTF-8 bytes", interp=False)
-    lst("surrogate -> U+FFFD", "Bytes.size (Bytes.ofUtf8 (String.ofChars [Char.mk 55296]))", 3,
+    lst("surrogate -> U+FFFD", "IO.Bytes.size (IO.Bytes.ofUtf8 (Text.String.ofChars [Char.mk 55296]))", 3,
         "a lone surrogate is not a Unicode scalar value: the encoder writes U+FFFD (spec gap: undocumented)",
         interp=False)
-    lst("above 10FFFF -> U+FFFD", "Bytes.size (Bytes.ofUtf8 (String.ofChars [Char.mk 1114112]))", 3,
+    lst("above 10FFFF -> U+FFFD", "IO.Bytes.size (IO.Bytes.ofUtf8 (Text.String.ofChars [Char.mk 1114112]))", 3,
         "above U+10FFFF: U+FFFD again", interp=False)
-    lst("surrogate round trip", "match Bytes.toUtf8 (Bytes.ofUtf8 (String.ofChars [Char.mk 55296])) with | .ok s => String.length s | .error _ => 999", 1,
+    lst("surrogate round trip", "match IO.Bytes.toUtf8 (IO.Bytes.ofUtf8 (Text.String.ofChars [Char.mk 55296])) with | .ok s => Text.String.length s | .error _ => 999", 1,
         "the round trip is not the identity for a non-scalar: it comes back as U+FFFD",
         interp=False)
-    lst("invalid UTF-8", "match Bytes.toUtf8 (Bytes.ofList [128]) with | .ok s => String.length s | .error _ => 999", 999,
-        "a continuation byte alone is invalid: the total function .error (the total Bytes.at is none)",
+    lst("invalid UTF-8", "match IO.Bytes.toUtf8 (IO.Bytes.ofList [128]) with | .ok s => Text.String.length s | .error _ => 999", 999,
+        "a continuation byte alone is invalid: the total function .error (the total IO.Bytes.at is none)",
         interp=False)
-    lst("overlong UTF-8", "match Bytes.toUtf8 (Bytes.ofList [192, 128]) with | .ok s => String.length s | .error _ => 999", 999,
+    lst("overlong UTF-8", "match IO.Bytes.toUtf8 (IO.Bytes.ofList [192, 128]) with | .ok s => Text.String.length s | .error _ => 999", 999,
         "overlong forms are rejected", interp=False)
-    lst("surrogate UTF-8", "match Bytes.toUtf8 (Bytes.ofList [237, 160, 128]) with | .ok s => String.length s | .error _ => 999", 999,
+    lst("surrogate UTF-8", "match IO.Bytes.toUtf8 (IO.Bytes.ofList [237, 160, 128]) with | .ok s => Text.String.length s | .error _ => 999", 999,
         "an encoded surrogate is rejected", interp=False)
-    lst("UTF-8 2-byte size", "Bytes.size (Bytes.ofUtf8 \"\u0080\")", 2,
+    lst("UTF-8 2-byte size", "IO.Bytes.size (IO.Bytes.ofUtf8 \"\u0080\")", 2,
         "U+0080 is 2 UTF-8 bytes (U+007F is 1)  [see the length cells]",
         interp=False)
 
@@ -807,7 +807,7 @@ def gen_docs():
     w("  proof is `Nat.lt ... = .true`), so `import Word` is rejected with \"unsupported")
     w("  syntax term.eq\"; only the Prelude fragment is available. Its `Nat` is a 63-bit")
     w("  scalar (`selfhost/rt.c`), so a value or intermediate at or above `2^63` is out")
-    w("  of its range, and its runtime has no `wiz_f64_show` (no `Float64.toString`).")
+    w("  of its range, and its runtime has no `wiz_f64_show` (no `IO.Float64.toString`).")
     w("* `[L]` (and C generally) runs every cell; that is the point of the matrix.")
     w("")
     w("## The matrix")
@@ -889,7 +889,7 @@ def gen_docs():
 
     w("## Findings of this pass")
     w("")
-    w("* **One implementation/spec disagreement, fixed.** `Float64.ofNat` aborted for")
+    w("* **One implementation/spec disagreement, fixed.** `IO.Float64.ofNat` aborted for")
     w("  `n >= 2^64` instead of giving the nearest `Float64` (see the first known gap")
     w("  below).  It is fixed in `lib/IO.wiz` and pinned by 15 cells; the 15 include")
     w("  both kinds of tie and both overflow edges.")
@@ -912,16 +912,16 @@ def gen_docs():
     w("* **The self-hosted frontend cannot import `Word`.** It has no `term.eq`, so")
     w("  `lib/Word.wiz` (whose words carry a `Nat.lt ... = .true` proof) is rejected.")
     w("  That is a coverage limit of `[S]`, not a value difference; where `[S]` runs")
-    w("  (the 63-bit `Nat` fragment and `String.length`), it agrees.")
+    w("  (the 63-bit `Nat` fragment and `Text.String.length`), it agrees.")
     w("")
     w("## Mismatches found")
     w("")
     w("| cell(s) | before | decision |")
     w("|---|---|---|")
-    w("| `ofNat 2^64`, `ofNat 2^100` (and the 13 other `ofNat` cells above `2^64`) | Lean → C aborted with \"a number is too big for a C integer\" | the **implementation** was wrong (the documented value is the nearest `Float64`), so spec first: `Float64.ofNat` now rounds (see below). After (Ryu's form): `1.8446744073709552E19`, `1.2676506002282294E30` |")
+    w("| `ofNat 2^64`, `ofNat 2^100` (and the 13 other `ofNat` cells above `2^64`) | Lean → C aborted with \"a number is too big for a C integer\" | the **implementation** was wrong (the documented value is the nearest `Float64`), so spec first: `IO.Float64.ofNat` now rounds (see below). After (Ryu's form): `1.8446744073709552E19`, `1.2676506002282294E30` |")
     w("| `intn.1.1>> huge` | the matrix expected `0`, C gave `1` | the **matrix** was wrong: at width 1 the numeral `1` is the signed value `-1`, so an arithmetic shift keeps `1` (all ones). The generator now reads the signed value; C was right |")
     w("| `uintn.0.1%max`, `uintn.0.0 lt 1`, … | the matrix expected the values of 1 at width 0 | the **matrix** was wrong: width 0 has one value, `0`; the generator now masks every unsigned operand at its width |")
-    w("| `text..surrogate round trip` | the harness used `String.length (Bytes.toUtf8 …)` (`Except String String`) | the **harness** expression was wrong; the value (`1`, U+FFFD) was right |")
+    w("| `text..surrogate round trip` | the harness used `Text.String.length (IO.Bytes.toUtf8 …)` (`Except String String`) | the **harness** expression was wrong; the value (`1`, U+FFFD) was right |")
     w("| `uintn.*.max<<huge`, `intn.*.*<<huge` (and the new `2^32-1`/`2^32`/`2^64-1` rows) | the model panicked with \"Nat.shiftl exponent is too big\"; C gave `0` / all ones | the **model** was wrong: `Word.UIntN.shiftLeft` now caps the exponent at the width (`Word.min k w`, the documented word rule). The huge word cells are no longer compiled-only |")
     w("| `nat..(2^100)>>2^32`, `nat..1>>2^32-1`, … | the model walked `2^32` steps (or hung) | the **native table** was too literal: `a >> k` is `0` once `k` is past `a`'s bit length, which is now tested before the shift. `0 << k` is likewise `0` without building `2^k` |")
     w("")
@@ -954,18 +954,18 @@ def gen_docs():
 
     w("## Known gaps and underspecification")
     w("")
-    w("* **`Float64.ofNat` above `2^64` (found and fixed here).** `lib/IO.wiz`")
+    w("* **`IO.Float64.ofNat` above `2^64` (found and fixed here).** `lib/IO.wiz`")
     w("  documents \"the `Float64` nearest a `Nat`\", but the native is")
     w("  `double wiz_f64_of_nat(uint64_t)`: a bigger `Nat` failed with \"a number is too")
-    w("  big for a C integer\".  The extern is now `Float64.ofNatU64` and")
-    w("  `Float64.ofNat` rounds for every `Nat` (take the 53-bit mantissa from")
+    w("  big for a C integer\".  The extern is now `IO.Float64.ofNatU64` and")
+    w("  `IO.Float64.ofNat` rounds for every `Nat` (take the 53-bit mantissa from")
     w("  `Nat.log2`, then the dropped bits: greater than a half rounds up, less rounds")
     w("  down, exactly a half rounds to even), so no double rounding; `2^1024` and above")
     w("  give `inf`.  The 15 `ofNat` cells include the ties at `2^64` and `2^100`, the")
     w("  carry to the next binade (`2^65 - 1`) and overflow.")
     w("* **`Float64` has no `beq`, no total order and no `toNat`.** `lt` is the only")
     w("  comparison, and there is no conversion from a float to an integer; a value is")
-    w("  observed only as text. `Float64.toString` is Ryu's shortest round-trip text in")
+    w("  observed only as text. `IO.Float64.toString` is Ryu's shortest round-trip text in")
     w("  scientific form (`1E0`, `5E-324`), so the printed value determines the double")
     w("  and does not depend on the libc; `NaN` carries no sign (a NaN's sign bit is not")
     w("  part of its value), `-0.0` keeps its sign as `-0E0`, and infinity prints")
@@ -994,23 +994,23 @@ def gen_docs():
     w("    bit and the payload are not observable, so no cell can pin them.")
     w("  * **`Float64` `lt` with NaN / signed zero** is IEEE (all comparisons with")
     w("    NaN false, `-0 = 0`), but there is no total order to pin.")
-    w("  * **Non-scalar `Char`s.** A `Char` is an unchecked `Nat` code; `Bytes.ofUtf8`")
+    w("  * **Non-scalar `Char`s.** A `Char` is an unchecked `Nat` code; `IO.Bytes.ofUtf8`")
     w("    maps a lone surrogate or a value above `U+10FFFF` to `U+FFFD`, so")
     w("    `toUtf8 (ofUtf8 s) != s`. The behaviour is pinned by the surrogate cells")
     w("    but is not stated as a general rule.")
     w("  * **`Int` has no shift or bitwise operation**, so there is nothing to pin")
     w("    there (the `int` cells cover arithmetic, comparison and conversion only).")
     w("* **`String` can contain non-scalar `Char`s.** `Char` is a `Nat` code, with no")
-    w("  check that it is a Unicode scalar value. `Bytes.ofUtf8` maps a lone surrogate")
+    w("  check that it is a Unicode scalar value. `IO.Bytes.ofUtf8` maps a lone surrogate")
     w("  or a code point above `U+10FFFF` to `U+FFFD` (three bytes), so")
     w("  `toUtf8 (ofUtf8 s) != s` for such a string; this is not stated in the docs and")
     w("  is pinned by the \"surrogate\" cells. `toUtf8` rejects overlong forms and")
     w("  encoded surrogates (the decoder checks).")
-    w("* **`Bytes.ofString`/`Bytes.toString` stop at a NUL** (documented) while")
-    w("  `Bytes.ofUtf8`/`toUtf8` do not; `String.length` counts characters and")
-    w("  `Bytes.size` counts UTF-8 bytes. The trap is that an astral character is 1")
-    w("  `String` character and 4 bytes. `Bytes.get` past the end is `0` (the total")
-    w("  `Bytes.at` is `none`).")
+    w("* **`IO.Bytes.ofString`/`IO.Bytes.toString` stop at a NUL** (documented) while")
+    w("  `IO.Bytes.ofUtf8`/`toUtf8` do not; `Text.String.length` counts characters and")
+    w("  `IO.Bytes.size` counts UTF-8 bytes. The trap is that an astral character is 1")
+    w("  `String` character and 4 bytes. `IO.Bytes.get` past the end is `0` (the total")
+    w("  `IO.Bytes.at` is `none`).")
     w("* **Width 0** is an inhabited type (`UIntN 0` has one value, `0`); all arithmetic")
     w("  gives `0`, `2^0 - 1 = 0`, and `min = max = 0`. The docs only say \"a number of")
     w("  bits below `2^w`\", so the width-0 row is the specification by construction.")

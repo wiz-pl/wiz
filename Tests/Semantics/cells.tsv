@@ -3576,115 +3576,115 @@ int..-1 beq 0	int		cmp	-1 beq 0	b2n (Int.beq (Int.neg (Int.ofNat 1)) (Int.ofNat 
 int..0 beq -1	int		cmp	0 beq -1	b2n (Int.beq (Int.ofNat 0) (Int.neg (Int.ofNat 1)))	0	nat	True	False	signed comparison
 int..-1267650600228229401496703205376 beq 1267650600228229401496703205376	int		cmp	-1267650600228229401496703205376 beq 1267650600228229401496703205376	b2n (Int.beq (Int.neg (Int.ofNat 1267650600228229401496703205376)) (Int.ofNat 1267650600228229401496703205376))	0	nat	True	False	signed comparison
 int..3 beq 3	int		cmp	3 beq 3	b2n (Int.beq (Int.ofNat 3) (Int.ofNat 3))	1	nat	True	False	signed comparison
-float..0	float		show	0	(Float64.ofNat 0)	0E0	str	False	False	ofNat 0
-float..-0	float		show	-0	Float64.mul (Float64.ofNat 0) (Float64.sub (Float64.ofNat 0) (Float64.ofNat 1))	-0E0	str	False	False	0 * -1: the sign bit is set
-float..1	float		show	1	(Float64.ofNat 1)	1E0	str	False	False	ofNat 1
-float..0.1	float		show	0.1	Float64.div (Float64.ofNat 1) (Float64.ofNat 10)	1E-1	str	False	False	the nearest double to 1/10
-float..1/3	float		show	1/3	Float64.div (Float64.ofNat 1) (Float64.ofNat 3)	3.333333333333333E-1	str	False	False	the nearest double to 1/3
-float..0.1+0.2	float		show	0.1+0.2	Float64.add (Float64.div (Float64.ofNat 1) (Float64.ofNat 10)) (Float64.div (Float64.ofNat 1) (Float64.ofNat 5))	3.0000000000000004E-1	str	False	False	the nearest double to 0.1 + 0.2
-float..2^53	float		show	2^53	Float64.ofNat 9007199254740992	9.007199254740992E15	str	False	False	exactly representable
-float..2^53+1	float		show	2^53+1	Float64.ofNat 9007199254740993	9.007199254740992E15	str	False	False	rounds to even
-float..2^53+3	float		show	2^53+3	Float64.ofNat 9007199254740995	9.007199254740996E15	str	False	False	rounds to even
-float..2^63-1	float		show	2^63-1	Float64.ofNat 9223372036854775807	9.223372036854776E18	str	False	False	rounds up: 2^63 is nearer than 2^63 - 1
-float..2^64-1	float		show	2^64-1	Float64.ofNat 18446744073709551615	1.8446744073709552E19	str	False	False	rounds up to 2^64; Ryu prints the shortest round-trip text
-float..inf	float		show	inf	Float64.div (Float64.ofNat 1) (Float64.ofNat 0)	Infinity	str	False	False	1/0
-float..-inf	float		show	-inf	Float64.div (Float64.sub (Float64.ofNat 0) (Float64.ofNat 1)) (Float64.ofNat 0)	-Infinity	str	False	False	-1/0
-float..nan	float		show	nan	Float64.div (Float64.ofNat 0) (Float64.ofNat 0)	NaN	str	False	False	0/0 is a NaN; a NaN's sign bit is not part of its value, so it prints NaN
-float..inf-inf	float		show	inf-inf	Float64.sub (Float64.div (Float64.ofNat 1) (Float64.ofNat 0)) (Float64.div (Float64.ofNat 1) (Float64.ofNat 0))	NaN	str	False	False	inf - inf is a NaN
-float..inf+1	float		show	inf+1	Float64.add (Float64.div (Float64.ofNat 1) (Float64.ofNat 0)) (Float64.ofNat 1)	Infinity	str	False	False	inf + 1 = inf
-float..inf*0	float		show	inf*0	Float64.mul (Float64.div (Float64.ofNat 1) (Float64.ofNat 0)) (Float64.ofNat 0)	NaN	str	False	False	inf * 0 is a NaN
-float..1/inf	float		show	1/inf	Float64.div (Float64.ofNat 1) (Float64.div (Float64.ofNat 1) (Float64.ofNat 0))	0E0	str	False	False	1/inf = 0
-float..min-subnormal	float		show	min-subnormal	halve 1074 (Float64.ofNat 1)	5E-324	str	False	False	2^-1074: the least positive subnormal (halving 1074 times)
-float..below-min-subnormal	float		show	below-min-subnormal	halve 1075 (Float64.ofNat 1)	0E0	str	False	False	2^-1075 rounds to even: 0
-float..max-normal	float		show	max-normal	double 1023 (Float64.ofNat 1)	8.98846567431158E307	str	False	False	2^1023
-float..overflow	float		show	overflow	double 1024 (Float64.ofNat 1)	Infinity	str	False	False	2^1024 overflows to inf
-float..subnormal+subnormal	float		show	subnormal+subnormal	Float64.add (halve 1074 (Float64.ofNat 1)) (halve 1074 (Float64.ofNat 1))	1E-323	str	False	False	2 * 2^-1074
-float..subnormal/2	float		show	subnormal/2	halve 1 (halve 1074 (Float64.ofNat 1))	0E0	str	False	False	the least subnormal / 2 rounds to even: 0
-float..nan<1	float		cmp	nan<1	b2n (Float64.lt (Float64.div (Float64.ofNat 0) (Float64.ofNat 0)) (Float64.ofNat 1))	0	nat	False	False	all comparisons with NaN are false
-float..1<nan	float		cmp	1<nan	b2n (Float64.lt (Float64.ofNat 1) (Float64.div (Float64.ofNat 0) (Float64.ofNat 0)))	0	nat	False	False	all comparisons with NaN are false
-float..nan<nan	float		cmp	nan<nan	b2n (Float64.lt (Float64.div (Float64.ofNat 0) (Float64.ofNat 0)) (Float64.div (Float64.ofNat 0) (Float64.ofNat 0)))	0	nat	False	False	NaN < NaN is false
-float..-0<0	float		cmp	-0<0	b2n (Float64.lt (Float64.mul (Float64.ofNat 0) (Float64.sub (Float64.ofNat 0) (Float64.ofNat 1))) (Float64.ofNat 0))	0	nat	False	False	-0 and 0 compare equal
-float..0<-0	float		cmp	0<-0	b2n (Float64.lt (Float64.ofNat 0) (Float64.mul (Float64.ofNat 0) (Float64.sub (Float64.ofNat 0) (Float64.ofNat 1))))	0	nat	False	False	-0 and 0 compare equal
-float..-inf<0	float		cmp	-inf<0	b2n (Float64.lt (Float64.div (Float64.sub (Float64.ofNat 0) (Float64.ofNat 1)) (Float64.ofNat 0)) (Float64.ofNat 0))	1	nat	False	False	-inf < 0
-float..0<inf	float		cmp	0<inf	b2n (Float64.lt (Float64.ofNat 0) (Float64.div (Float64.ofNat 1) (Float64.ofNat 0)))	1	nat	False	False	0 < inf
-float..inf<inf	float		cmp	inf<inf	b2n (Float64.lt (Float64.div (Float64.ofNat 1) (Float64.ofNat 0)) (Float64.div (Float64.ofNat 1) (Float64.ofNat 0)))	0	nat	False	False	inf < inf is false
-float..min-sub<0	float		cmp	min-sub<0	b2n (Float64.lt (halve 1074 (Float64.ofNat 1)) (Float64.ofNat 0))	0	nat	False	False	a positive subnormal is > 0
-float..0<min-sub	float		cmp	0<min-sub	b2n (Float64.lt (Float64.ofNat 0) (halve 1074 (Float64.ofNat 1)))	1	nat	False	False	0 < the least positive subnormal
-float..2^53=2^53+1	float		cmp	2^53=2^53+1	b2n (Float64.lt (Float64.ofNat 9007199254740992) (Float64.ofNat 9007199254740993))	0	nat	False	False	both convert to the same double: not less
-float..ofNat 10^19	float		show	ofNat 10^19	Float64.ofNat 10000000000000000000	1E19	str	False	False	above 2^63, still below 2^64
-float..ofNat 2^64	float		show	ofNat 2^64	Float64.ofNat (Nat.pow 2 64)	1.8446744073709552E19	str	False	False	the first Nat the native cannot take
-float..ofNat 2^64+2^11-1	float		show	ofNat 2^64+2^11-1	Float64.ofNat (Nat.sub (Nat.add (Nat.pow 2 64) 2048) 1)	1.8446744073709552E19	str	False	False	just below the tie: rounds down to 2^64
-float..ofNat 2^64+2^11	float		show	ofNat 2^64+2^11	Float64.ofNat (Nat.add (Nat.pow 2 64) 2048)	1.8446744073709552E19	str	False	False	a tie; the 53-bit mantissa is even, so round to even: down
-float..ofNat 2^64+2^11+1	float		show	ofNat 2^64+2^11+1	Float64.ofNat (Nat.add (Nat.add (Nat.pow 2 64) 2048) 1)	1.8446744073709556E19	str	False	False	just above the tie: up
-float..ofNat 2^64+3*2^11	float		show	ofNat 2^64+3*2^11	Float64.ofNat (Nat.add (Nat.pow 2 64) 6144)	1.844674407370956E19	str	False	False	a tie; the mantissa is odd, so round to even: up
-float..ofNat 2^64+2^12	float		show	ofNat 2^64+2^12	Float64.ofNat (Nat.add (Nat.pow 2 64) 4096)	1.8446744073709556E19	str	False	False	exactly representable
-float..ofNat 2^65-1	float		show	ofNat 2^65-1	Float64.ofNat (Nat.sub (Nat.pow 2 65) 1)	3.6893488147419103E19	str	False	False	rounds up to 2^65
-float..ofNat 2^100	float		show	ofNat 2^100	Float64.ofNat (Nat.pow 2 100)	1.2676506002282294E30	str	False	False	the nearest Float64 to 2^100
-float..ofNat 2^100+2^47	float		show	ofNat 2^100+2^47	Float64.ofNat (Nat.add (Nat.pow 2 100) 140737488355328)	1.2676506002282294E30	str	False	False	a tie far out; the mantissa is even: down
-float..ofNat 2^100+3*2^47	float		show	ofNat 2^100+3*2^47	Float64.ofNat (Nat.add (Nat.pow 2 100) 422212465065984)	1.26765060022823E30	str	False	False	a tie far out; the mantissa is odd: up
-float..ofNat 2^1023	float		show	ofNat 2^1023	Float64.ofNat (Nat.pow 2 1023)	8.98846567431158E307	str	False	False	the largest power of two below overflow
-float..ofNat 2^1024	float		show	ofNat 2^1024	Float64.ofNat (Nat.pow 2 1024)	Infinity	str	False	False	overflows to inf
-float..ofNat 2^1024-1	float		show	ofNat 2^1024-1	Float64.ofNat (Nat.sub (Nat.pow 2 1024) 1)	Infinity	str	False	False	rounds up to 2^1024: inf
-float..ofNat 2^100000	float		show	ofNat 2^100000	Float64.ofNat (Nat.pow 2 100000)	Infinity	str	False	False	the early inf branch (no huge shift)
-text..len empty	text		length	len empty	String.length ""	0	nat	True	True	0 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len empty	text		utf8len	utf8 len empty	Bytes.size (Bytes.ofUtf8 "")	0	nat	False	False	0 UTF-8 bytes: 
-text..len a	text		length	len a	String.length "a"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len a	text		utf8len	utf8 len a	Bytes.size (Bytes.ofUtf8 "a")	1	nat	False	False	1 UTF-8 bytes: 61
-text..len ascii-7f	text		length	len ascii-7f	String.length "\u{7f}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len ascii-7f	text		utf8len	utf8 len ascii-7f	Bytes.size (Bytes.ofUtf8 "\u{7f}")	1	nat	False	False	1 UTF-8 bytes: 7f
-text..len 2byte-80	text		length	len 2byte-80	String.length "\u{80}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len 2byte-80	text		utf8len	utf8 len 2byte-80	Bytes.size (Bytes.ofUtf8 "\u{80}")	2	nat	False	False	2 UTF-8 bytes: c2 80
-text..len 2byte-7ff	text		length	len 2byte-7ff	String.length "\u{7ff}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len 2byte-7ff	text		utf8len	utf8 len 2byte-7ff	Bytes.size (Bytes.ofUtf8 "\u{7ff}")	2	nat	False	False	2 UTF-8 bytes: df bf
-text..len 3byte-800	text		length	len 3byte-800	String.length "\u{800}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len 3byte-800	text		utf8len	utf8 len 3byte-800	Bytes.size (Bytes.ofUtf8 "\u{800}")	3	nat	False	False	3 UTF-8 bytes: e0 a0 80
-text..len 3byte-ffff	text		length	len 3byte-ffff	String.length "\u{ffff}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len 3byte-ffff	text		utf8len	utf8 len 3byte-ffff	Bytes.size (Bytes.ofUtf8 "\u{ffff}")	3	nat	False	False	3 UTF-8 bytes: ef bf bf
-text..len 4byte-10000	text		length	len 4byte-10000	String.length "\u{10000}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len 4byte-10000	text		utf8len	utf8 len 4byte-10000	Bytes.size (Bytes.ofUtf8 "\u{10000}")	4	nat	False	False	4 UTF-8 bytes: f0 90 80 80
-text..len 4byte-10ffff	text		length	len 4byte-10ffff	String.length "\u{10ffff}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len 4byte-10ffff	text		utf8len	utf8 len 4byte-10ffff	Bytes.size (Bytes.ofUtf8 "\u{10ffff}")	4	nat	False	False	4 UTF-8 bytes: f4 8f bf bf
-text..len astral-mid	text		length	len astral-mid	String.length "\u{1d11e}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len astral-mid	text		utf8len	utf8 len astral-mid	Bytes.size (Bytes.ofUtf8 "\u{1d11e}")	4	nat	False	False	4 UTF-8 bytes: f0 9d 84 9e
-text..len a-astral-b	text		length	len a-astral-b	String.length "a\u{1d11e}b"	3	nat	True	True	3 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len a-astral-b	text		utf8len	utf8 len a-astral-b	Bytes.size (Bytes.ofUtf8 "a\u{1d11e}b")	6	nat	False	False	6 UTF-8 bytes: 61 f0 9d 84 9e 62
-text..len nul	text		length	len nul	String.length "\0"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len nul	text		utf8len	utf8 len nul	Bytes.size (Bytes.ofUtf8 "\0")	1	nat	False	False	1 UTF-8 bytes: 00
-text..len a-nul-b	text		length	len a-nul-b	String.length "a\0b"	3	nat	True	True	3 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len a-nul-b	text		utf8len	utf8 len a-nul-b	Bytes.size (Bytes.ofUtf8 "a\0b")	3	nat	False	False	3 UTF-8 bytes: 61 00 62
-text..len combining	text		length	len combining	String.length "e\u{301}"	2	nat	True	True	2 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len combining	text		utf8len	utf8 len combining	Bytes.size (Bytes.ofUtf8 "e\u{301}")	3	nat	False	False	3 UTF-8 bytes: 65 cc 81
-text..len two-astral	text		length	len two-astral	String.length "\u{1d11e}\u{1d11e}"	2	nat	True	True	2 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
-text..utf8 len two-astral	text		utf8len	utf8 len two-astral	Bytes.size (Bytes.ofUtf8 "\u{1d11e}\u{1d11e}")	8	nat	False	False	8 UTF-8 bytes: f0 9d 84 9e f0 9d 84 9e
-text..len (a ++ astral)	text		append	len (a ++ astral)	String.length (String.append "a" "𝄞")	2	nat	True	True	append counts characters
-text..take 2 (a,astral,b)	text		take	take 2 (a,astral,b)	String.length (String.take 2 "a𝄞b")	2	nat	True	False	take counts characters, never splits a character
-text..len (drop 1 (astral,b))	text		drop	len (drop 1 (astral,b))	String.length (String.drop 1 "𝄞b")	1	nat	True	False	drop counts characters
-text..astral = astral	text		eq	astral = astral	b2n (String.eq "𝄞" "𝄞")	1	nat	True	False	equality
-text..nul <> empty	text		eq	nul <> empty	b2n (String.eq "\0" "")	0	nat	True	False	an embedded NUL is a character
-text..b < astral	text		lt	b < astral	b2n (String.lt "b" "𝄞")	1	nat	True	False	lexicographic by code point; UTF-8 preserves code-point order, so byte order agrees
-text..bytes empty	text		bytes	bytes empty	Bytes.size Bytes.empty	0	nat	False	False	empty
-text..push 255	text		bytes	push 255	Bytes.size (Bytes.push Bytes.empty 255)	1	nat	False	False	one byte
-text..push 256	text		bytes	push 256	(Bytes.get (Bytes.push Bytes.empty 256) 0)	0	nat	False	False	push takes the low eight bits
-text..push 511	text		bytes	push 511	(Bytes.get (Bytes.push Bytes.empty 511) 0)	255	nat	False	False	511 mod 256
-text..get past end	text		bytes	get past end	Bytes.get (Bytes.push Bytes.empty 7) 1	0	nat	False	False	get past the end is 0 (the total Bytes.at is none)
-text..ofString nul	text		bytes	ofString nul	Bytes.size (Bytes.ofString "a\0b")	1	nat	False	False	ofString goes through a C string: it stops at the NUL
-text..ofUtf8 nul	text		bytes	ofUtf8 nul	Bytes.size (Bytes.ofUtf8 "a\0b")	3	nat	False	False	ofUtf8 encodes every character, NUL included
-text..ofString astral	text		bytes	ofString astral	Bytes.size (Bytes.ofString "𝄞")	4	nat	False	False	a C string of the UTF-8 encoding: 4 bytes
-text..toString stops at nul	text		bytes	toString stops at nul	String.length (Bytes.toString (Bytes.ofUtf8 "a\0b"))	1	nat	False	False	toString goes through a C string: it stops at the NUL
-text..toUtf8 round trip nul	text		bytes	toUtf8 round trip nul	match Bytes.toUtf8 (Bytes.ofUtf8 "a\0b") with | .ok s => String.length s | .error _ => 999	3	nat	False	False	toUtf8 decodes all bytes
-text..latin1 255	text		bytes	latin1 255	match Bytes.ofLatin1 "ÿ" with | .ok b => Bytes.size b | .error _ => 999	1	nat	False	False	one byte per character (code points up to 255)
-text..latin1 >255	text		bytes	latin1 >255	match Bytes.ofLatin1 "Ā" with | .ok b => Bytes.size b | .error _ => 999	999	nat	False	False	a code point above 255 is an error, not a truncation
-text..slice past end	text		bytes	slice past end	Bytes.size (Bytes.slice (Bytes.ofList [1, 2, 3]) 2 99)	1	nat	False	False	slice clamps to the end
-text..drop past end	text		bytes	drop past end	Bytes.size (Bytes.drop (Bytes.ofList [1, 2, 3]) 5)	0	nat	False	False	drop past the end is empty
-text..append	text		bytes	append	Bytes.size (Bytes.append (Bytes.ofList [1]) (Bytes.ofList [2, 3]))	3	nat	False	False	sizes add
-text..eq	text		bytes	eq	b2n (Bytes.eq (Bytes.ofList [0, 255]) (Bytes.ofList [0, 255]))	1	nat	False	False	byte equality
-text..ofList mod 256	text		bytes	ofList mod 256	Bytes.get (Bytes.ofList [256, 257]) 1	1	nat	False	False	ofList pushes mod 256
-text..UTF-8 4-byte size	text		bytes	UTF-8 4-byte size	Bytes.size (Bytes.ofUtf8 "𐀀")	4	nat	False	False	U+10000 is 4 UTF-8 bytes
-text..UTF-8 3-byte size	text		bytes	UTF-8 3-byte size	Bytes.size (Bytes.ofUtf8 "￿")	3	nat	False	False	U+FFFF is 3 UTF-8 bytes
-text..surrogate -> U+FFFD	text		bytes	surrogate -> U+FFFD	Bytes.size (Bytes.ofUtf8 (String.ofChars [Char.mk 55296]))	3	nat	False	False	a lone surrogate is not a Unicode scalar value: the encoder writes U+FFFD (spec gap: undocumented)
-text..above 10FFFF -> U+FFFD	text		bytes	above 10FFFF -> U+FFFD	Bytes.size (Bytes.ofUtf8 (String.ofChars [Char.mk 1114112]))	3	nat	False	False	above U+10FFFF: U+FFFD again
-text..surrogate round trip	text		bytes	surrogate round trip	match Bytes.toUtf8 (Bytes.ofUtf8 (String.ofChars [Char.mk 55296])) with | .ok s => String.length s | .error _ => 999	1	nat	False	False	the round trip is not the identity for a non-scalar: it comes back as U+FFFD
-text..invalid UTF-8	text		bytes	invalid UTF-8	match Bytes.toUtf8 (Bytes.ofList [128]) with | .ok s => String.length s | .error _ => 999	999	nat	False	False	a continuation byte alone is invalid: the total function .error (the total Bytes.at is none)
-text..overlong UTF-8	text		bytes	overlong UTF-8	match Bytes.toUtf8 (Bytes.ofList [192, 128]) with | .ok s => String.length s | .error _ => 999	999	nat	False	False	overlong forms are rejected
-text..surrogate UTF-8	text		bytes	surrogate UTF-8	match Bytes.toUtf8 (Bytes.ofList [237, 160, 128]) with | .ok s => String.length s | .error _ => 999	999	nat	False	False	an encoded surrogate is rejected
-text..UTF-8 2-byte size	text		bytes	UTF-8 2-byte size	Bytes.size (Bytes.ofUtf8 "")	2	nat	False	False	U+0080 is 2 UTF-8 bytes (U+007F is 1)  [see the length cells]
+float..0	float		show	0	(IO.Float64.ofNat 0)	0E0	str	False	False	ofNat 0
+float..-0	float		show	-0	IO.Float64.mul (IO.Float64.ofNat 0) (IO.Float64.sub (IO.Float64.ofNat 0) (IO.Float64.ofNat 1))	-0E0	str	False	False	0 * -1: the sign bit is set
+float..1	float		show	1	(IO.Float64.ofNat 1)	1E0	str	False	False	ofNat 1
+float..0.1	float		show	0.1	IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 10)	1E-1	str	False	False	the nearest double to 1/10
+float..1/3	float		show	1/3	IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 3)	3.333333333333333E-1	str	False	False	the nearest double to 1/3
+float..0.1+0.2	float		show	0.1+0.2	IO.Float64.add (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 10)) (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 5))	3.0000000000000004E-1	str	False	False	the nearest double to 0.1 + 0.2
+float..2^53	float		show	2^53	IO.Float64.ofNat 9007199254740992	9.007199254740992E15	str	False	False	exactly representable
+float..2^53+1	float		show	2^53+1	IO.Float64.ofNat 9007199254740993	9.007199254740992E15	str	False	False	rounds to even
+float..2^53+3	float		show	2^53+3	IO.Float64.ofNat 9007199254740995	9.007199254740996E15	str	False	False	rounds to even
+float..2^63-1	float		show	2^63-1	IO.Float64.ofNat 9223372036854775807	9.223372036854776E18	str	False	False	rounds up: 2^63 is nearer than 2^63 - 1
+float..2^64-1	float		show	2^64-1	IO.Float64.ofNat 18446744073709551615	1.8446744073709552E19	str	False	False	rounds up to 2^64; Ryu prints the shortest round-trip text
+float..inf	float		show	inf	IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 0)	Infinity	str	False	False	1/0
+float..-inf	float		show	-inf	IO.Float64.div (IO.Float64.sub (IO.Float64.ofNat 0) (IO.Float64.ofNat 1)) (IO.Float64.ofNat 0)	-Infinity	str	False	False	-1/0
+float..nan	float		show	nan	IO.Float64.div (IO.Float64.ofNat 0) (IO.Float64.ofNat 0)	NaN	str	False	False	0/0 is a NaN; a NaN's sign bit is not part of its value, so it prints NaN
+float..inf-inf	float		show	inf-inf	IO.Float64.sub (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 0)) (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 0))	NaN	str	False	False	inf - inf is a NaN
+float..inf+1	float		show	inf+1	IO.Float64.add (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 0)) (IO.Float64.ofNat 1)	Infinity	str	False	False	inf + 1 = inf
+float..inf*0	float		show	inf*0	IO.Float64.mul (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 0)) (IO.Float64.ofNat 0)	NaN	str	False	False	inf * 0 is a NaN
+float..1/inf	float		show	1/inf	IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 0))	0E0	str	False	False	1/inf = 0
+float..min-subnormal	float		show	min-subnormal	halve 1074 (IO.Float64.ofNat 1)	5E-324	str	False	False	2^-1074: the least positive subnormal (halving 1074 times)
+float..below-min-subnormal	float		show	below-min-subnormal	halve 1075 (IO.Float64.ofNat 1)	0E0	str	False	False	2^-1075 rounds to even: 0
+float..max-normal	float		show	max-normal	double 1023 (IO.Float64.ofNat 1)	8.98846567431158E307	str	False	False	2^1023
+float..overflow	float		show	overflow	double 1024 (IO.Float64.ofNat 1)	Infinity	str	False	False	2^1024 overflows to inf
+float..subnormal+subnormal	float		show	subnormal+subnormal	IO.Float64.add (halve 1074 (IO.Float64.ofNat 1)) (halve 1074 (IO.Float64.ofNat 1))	1E-323	str	False	False	2 * 2^-1074
+float..subnormal/2	float		show	subnormal/2	halve 1 (halve 1074 (IO.Float64.ofNat 1))	0E0	str	False	False	the least subnormal / 2 rounds to even: 0
+float..nan<1	float		cmp	nan<1	b2n (IO.Float64.lt (IO.Float64.div (IO.Float64.ofNat 0) (IO.Float64.ofNat 0)) (IO.Float64.ofNat 1))	0	nat	False	False	all comparisons with NaN are false
+float..1<nan	float		cmp	1<nan	b2n (IO.Float64.lt (IO.Float64.ofNat 1) (IO.Float64.div (IO.Float64.ofNat 0) (IO.Float64.ofNat 0)))	0	nat	False	False	all comparisons with NaN are false
+float..nan<nan	float		cmp	nan<nan	b2n (IO.Float64.lt (IO.Float64.div (IO.Float64.ofNat 0) (IO.Float64.ofNat 0)) (IO.Float64.div (IO.Float64.ofNat 0) (IO.Float64.ofNat 0)))	0	nat	False	False	NaN < NaN is false
+float..-0<0	float		cmp	-0<0	b2n (IO.Float64.lt (IO.Float64.mul (IO.Float64.ofNat 0) (IO.Float64.sub (IO.Float64.ofNat 0) (IO.Float64.ofNat 1))) (IO.Float64.ofNat 0))	0	nat	False	False	-0 and 0 compare equal
+float..0<-0	float		cmp	0<-0	b2n (IO.Float64.lt (IO.Float64.ofNat 0) (IO.Float64.mul (IO.Float64.ofNat 0) (IO.Float64.sub (IO.Float64.ofNat 0) (IO.Float64.ofNat 1))))	0	nat	False	False	-0 and 0 compare equal
+float..-inf<0	float		cmp	-inf<0	b2n (IO.Float64.lt (IO.Float64.div (IO.Float64.sub (IO.Float64.ofNat 0) (IO.Float64.ofNat 1)) (IO.Float64.ofNat 0)) (IO.Float64.ofNat 0))	1	nat	False	False	-inf < 0
+float..0<inf	float		cmp	0<inf	b2n (IO.Float64.lt (IO.Float64.ofNat 0) (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 0)))	1	nat	False	False	0 < inf
+float..inf<inf	float		cmp	inf<inf	b2n (IO.Float64.lt (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 0)) (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 0)))	0	nat	False	False	inf < inf is false
+float..min-sub<0	float		cmp	min-sub<0	b2n (IO.Float64.lt (halve 1074 (IO.Float64.ofNat 1)) (IO.Float64.ofNat 0))	0	nat	False	False	a positive subnormal is > 0
+float..0<min-sub	float		cmp	0<min-sub	b2n (IO.Float64.lt (IO.Float64.ofNat 0) (halve 1074 (IO.Float64.ofNat 1)))	1	nat	False	False	0 < the least positive subnormal
+float..2^53=2^53+1	float		cmp	2^53=2^53+1	b2n (IO.Float64.lt (IO.Float64.ofNat 9007199254740992) (IO.Float64.ofNat 9007199254740993))	0	nat	False	False	both convert to the same double: not less
+float..ofNat 10^19	float		show	ofNat 10^19	IO.Float64.ofNat 10000000000000000000	1E19	str	False	False	above 2^63, still below 2^64
+float..ofNat 2^64	float		show	ofNat 2^64	IO.Float64.ofNat (Nat.pow 2 64)	1.8446744073709552E19	str	False	False	the first Nat the native cannot take
+float..ofNat 2^64+2^11-1	float		show	ofNat 2^64+2^11-1	IO.Float64.ofNat (Nat.sub (Nat.add (Nat.pow 2 64) 2048) 1)	1.8446744073709552E19	str	False	False	just below the tie: rounds down to 2^64
+float..ofNat 2^64+2^11	float		show	ofNat 2^64+2^11	IO.Float64.ofNat (Nat.add (Nat.pow 2 64) 2048)	1.8446744073709552E19	str	False	False	a tie; the 53-bit mantissa is even, so round to even: down
+float..ofNat 2^64+2^11+1	float		show	ofNat 2^64+2^11+1	IO.Float64.ofNat (Nat.add (Nat.add (Nat.pow 2 64) 2048) 1)	1.8446744073709556E19	str	False	False	just above the tie: up
+float..ofNat 2^64+3*2^11	float		show	ofNat 2^64+3*2^11	IO.Float64.ofNat (Nat.add (Nat.pow 2 64) 6144)	1.844674407370956E19	str	False	False	a tie; the mantissa is odd, so round to even: up
+float..ofNat 2^64+2^12	float		show	ofNat 2^64+2^12	IO.Float64.ofNat (Nat.add (Nat.pow 2 64) 4096)	1.8446744073709556E19	str	False	False	exactly representable
+float..ofNat 2^65-1	float		show	ofNat 2^65-1	IO.Float64.ofNat (Nat.sub (Nat.pow 2 65) 1)	3.6893488147419103E19	str	False	False	rounds up to 2^65
+float..ofNat 2^100	float		show	ofNat 2^100	IO.Float64.ofNat (Nat.pow 2 100)	1.2676506002282294E30	str	False	False	the nearest Float64 to 2^100
+float..ofNat 2^100+2^47	float		show	ofNat 2^100+2^47	IO.Float64.ofNat (Nat.add (Nat.pow 2 100) 140737488355328)	1.2676506002282294E30	str	False	False	a tie far out; the mantissa is even: down
+float..ofNat 2^100+3*2^47	float		show	ofNat 2^100+3*2^47	IO.Float64.ofNat (Nat.add (Nat.pow 2 100) 422212465065984)	1.26765060022823E30	str	False	False	a tie far out; the mantissa is odd: up
+float..ofNat 2^1023	float		show	ofNat 2^1023	IO.Float64.ofNat (Nat.pow 2 1023)	8.98846567431158E307	str	False	False	the largest power of two below overflow
+float..ofNat 2^1024	float		show	ofNat 2^1024	IO.Float64.ofNat (Nat.pow 2 1024)	Infinity	str	False	False	overflows to inf
+float..ofNat 2^1024-1	float		show	ofNat 2^1024-1	IO.Float64.ofNat (Nat.sub (Nat.pow 2 1024) 1)	Infinity	str	False	False	rounds up to 2^1024: inf
+float..ofNat 2^100000	float		show	ofNat 2^100000	IO.Float64.ofNat (Nat.pow 2 100000)	Infinity	str	False	False	the early inf branch (no huge shift)
+text..len empty	text		length	len empty	Text.String.length ""	0	nat	True	True	0 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len empty	text		utf8len	utf8 len empty	IO.Bytes.size (IO.Bytes.ofUtf8 "")	0	nat	False	False	0 UTF-8 bytes: 
+text..len a	text		length	len a	Text.String.length "a"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len a	text		utf8len	utf8 len a	IO.Bytes.size (IO.Bytes.ofUtf8 "a")	1	nat	False	False	1 UTF-8 bytes: 61
+text..len ascii-7f	text		length	len ascii-7f	Text.String.length "\u{7f}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len ascii-7f	text		utf8len	utf8 len ascii-7f	IO.Bytes.size (IO.Bytes.ofUtf8 "\u{7f}")	1	nat	False	False	1 UTF-8 bytes: 7f
+text..len 2byte-80	text		length	len 2byte-80	Text.String.length "\u{80}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len 2byte-80	text		utf8len	utf8 len 2byte-80	IO.Bytes.size (IO.Bytes.ofUtf8 "\u{80}")	2	nat	False	False	2 UTF-8 bytes: c2 80
+text..len 2byte-7ff	text		length	len 2byte-7ff	Text.String.length "\u{7ff}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len 2byte-7ff	text		utf8len	utf8 len 2byte-7ff	IO.Bytes.size (IO.Bytes.ofUtf8 "\u{7ff}")	2	nat	False	False	2 UTF-8 bytes: df bf
+text..len 3byte-800	text		length	len 3byte-800	Text.String.length "\u{800}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len 3byte-800	text		utf8len	utf8 len 3byte-800	IO.Bytes.size (IO.Bytes.ofUtf8 "\u{800}")	3	nat	False	False	3 UTF-8 bytes: e0 a0 80
+text..len 3byte-ffff	text		length	len 3byte-ffff	Text.String.length "\u{ffff}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len 3byte-ffff	text		utf8len	utf8 len 3byte-ffff	IO.Bytes.size (IO.Bytes.ofUtf8 "\u{ffff}")	3	nat	False	False	3 UTF-8 bytes: ef bf bf
+text..len 4byte-10000	text		length	len 4byte-10000	Text.String.length "\u{10000}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len 4byte-10000	text		utf8len	utf8 len 4byte-10000	IO.Bytes.size (IO.Bytes.ofUtf8 "\u{10000}")	4	nat	False	False	4 UTF-8 bytes: f0 90 80 80
+text..len 4byte-10ffff	text		length	len 4byte-10ffff	Text.String.length "\u{10ffff}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len 4byte-10ffff	text		utf8len	utf8 len 4byte-10ffff	IO.Bytes.size (IO.Bytes.ofUtf8 "\u{10ffff}")	4	nat	False	False	4 UTF-8 bytes: f4 8f bf bf
+text..len astral-mid	text		length	len astral-mid	Text.String.length "\u{1d11e}"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len astral-mid	text		utf8len	utf8 len astral-mid	IO.Bytes.size (IO.Bytes.ofUtf8 "\u{1d11e}")	4	nat	False	False	4 UTF-8 bytes: f0 9d 84 9e
+text..len a-astral-b	text		length	len a-astral-b	Text.String.length "a\u{1d11e}b"	3	nat	True	True	3 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len a-astral-b	text		utf8len	utf8 len a-astral-b	IO.Bytes.size (IO.Bytes.ofUtf8 "a\u{1d11e}b")	6	nat	False	False	6 UTF-8 bytes: 61 f0 9d 84 9e 62
+text..len nul	text		length	len nul	Text.String.length "\0"	1	nat	True	True	1 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len nul	text		utf8len	utf8 len nul	IO.Bytes.size (IO.Bytes.ofUtf8 "\0")	1	nat	False	False	1 UTF-8 bytes: 00
+text..len a-nul-b	text		length	len a-nul-b	Text.String.length "a\0b"	3	nat	True	True	3 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len a-nul-b	text		utf8len	utf8 len a-nul-b	IO.Bytes.size (IO.Bytes.ofUtf8 "a\0b")	3	nat	False	False	3 UTF-8 bytes: 61 00 62
+text..len combining	text		length	len combining	Text.String.length "e\u{301}"	2	nat	True	True	2 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len combining	text		utf8len	utf8 len combining	IO.Bytes.size (IO.Bytes.ofUtf8 "e\u{301}")	3	nat	False	False	3 UTF-8 bytes: 65 cc 81
+text..len two-astral	text		length	len two-astral	Text.String.length "\u{1d11e}\u{1d11e}"	2	nat	True	True	2 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
+text..utf8 len two-astral	text		utf8len	utf8 len two-astral	IO.Bytes.size (IO.Bytes.ofUtf8 "\u{1d11e}\u{1d11e}")	8	nat	False	False	8 UTF-8 bytes: f0 9d 84 9e f0 9d 84 9e
+text..len (a ++ astral)	text		append	len (a ++ astral)	Text.String.length (Text.String.append "a" "𝄞")	2	nat	True	True	append counts characters
+text..take 2 (a,astral,b)	text		take	take 2 (a,astral,b)	Text.String.length (Text.String.take 2 "a𝄞b")	2	nat	True	False	take counts characters, never splits a character
+text..len (drop 1 (astral,b))	text		drop	len (drop 1 (astral,b))	Text.String.length (Text.String.drop 1 "𝄞b")	1	nat	True	False	drop counts characters
+text..astral = astral	text		eq	astral = astral	b2n (Text.String.eq "𝄞" "𝄞")	1	nat	True	False	equality
+text..nul <> empty	text		eq	nul <> empty	b2n (Text.String.eq "\0" "")	0	nat	True	False	an embedded NUL is a character
+text..b < astral	text		lt	b < astral	b2n (Text.String.lt "b" "𝄞")	1	nat	True	False	lexicographic by code point; UTF-8 preserves code-point order, so byte order agrees
+text..bytes empty	text		bytes	bytes empty	IO.Bytes.size IO.Bytes.empty	0	nat	False	False	empty
+text..push 255	text		bytes	push 255	IO.Bytes.size (IO.Bytes.push IO.Bytes.empty 255)	1	nat	False	False	one byte
+text..push 256	text		bytes	push 256	(IO.Bytes.get (IO.Bytes.push IO.Bytes.empty 256) 0)	0	nat	False	False	push takes the low eight bits
+text..push 511	text		bytes	push 511	(IO.Bytes.get (IO.Bytes.push IO.Bytes.empty 511) 0)	255	nat	False	False	511 mod 256
+text..get past end	text		bytes	get past end	IO.Bytes.get (IO.Bytes.push IO.Bytes.empty 7) 1	0	nat	False	False	get past the end is 0 (the total IO.Bytes.at is none)
+text..ofString nul	text		bytes	ofString nul	IO.Bytes.size (IO.Bytes.ofString "a\0b")	1	nat	False	False	ofString goes through a C string: it stops at the NUL
+text..ofUtf8 nul	text		bytes	ofUtf8 nul	IO.Bytes.size (IO.Bytes.ofUtf8 "a\0b")	3	nat	False	False	ofUtf8 encodes every character, NUL included
+text..ofString astral	text		bytes	ofString astral	IO.Bytes.size (IO.Bytes.ofString "𝄞")	4	nat	False	False	a C string of the UTF-8 encoding: 4 bytes
+text..toString stops at nul	text		bytes	toString stops at nul	Text.String.length (IO.Bytes.toString (IO.Bytes.ofUtf8 "a\0b"))	1	nat	False	False	toString goes through a C string: it stops at the NUL
+text..toUtf8 round trip nul	text		bytes	toUtf8 round trip nul	match IO.Bytes.toUtf8 (IO.Bytes.ofUtf8 "a\0b") with | .ok s => Text.String.length s | .error _ => 999	3	nat	False	False	toUtf8 decodes all bytes
+text..latin1 255	text		bytes	latin1 255	match IO.Bytes.ofLatin1 "ÿ" with | .ok b => IO.Bytes.size b | .error _ => 999	1	nat	False	False	one byte per character (code points up to 255)
+text..latin1 >255	text		bytes	latin1 >255	match IO.Bytes.ofLatin1 "Ā" with | .ok b => IO.Bytes.size b | .error _ => 999	999	nat	False	False	a code point above 255 is an error, not a truncation
+text..slice past end	text		bytes	slice past end	IO.Bytes.size (IO.Bytes.slice (IO.Bytes.ofList [1, 2, 3]) 2 99)	1	nat	False	False	slice clamps to the end
+text..drop past end	text		bytes	drop past end	IO.Bytes.size (IO.Bytes.drop (IO.Bytes.ofList [1, 2, 3]) 5)	0	nat	False	False	drop past the end is empty
+text..append	text		bytes	append	IO.Bytes.size (IO.Bytes.append (IO.Bytes.ofList [1]) (IO.Bytes.ofList [2, 3]))	3	nat	False	False	sizes add
+text..eq	text		bytes	eq	b2n (IO.Bytes.eq (IO.Bytes.ofList [0, 255]) (IO.Bytes.ofList [0, 255]))	1	nat	False	False	byte equality
+text..ofList mod 256	text		bytes	ofList mod 256	IO.Bytes.get (IO.Bytes.ofList [256, 257]) 1	1	nat	False	False	ofList pushes mod 256
+text..UTF-8 4-byte size	text		bytes	UTF-8 4-byte size	IO.Bytes.size (IO.Bytes.ofUtf8 "𐀀")	4	nat	False	False	U+10000 is 4 UTF-8 bytes
+text..UTF-8 3-byte size	text		bytes	UTF-8 3-byte size	IO.Bytes.size (IO.Bytes.ofUtf8 "￿")	3	nat	False	False	U+FFFF is 3 UTF-8 bytes
+text..surrogate -> U+FFFD	text		bytes	surrogate -> U+FFFD	IO.Bytes.size (IO.Bytes.ofUtf8 (Text.String.ofChars [Char.mk 55296]))	3	nat	False	False	a lone surrogate is not a Unicode scalar value: the encoder writes U+FFFD (spec gap: undocumented)
+text..above 10FFFF -> U+FFFD	text		bytes	above 10FFFF -> U+FFFD	IO.Bytes.size (IO.Bytes.ofUtf8 (Text.String.ofChars [Char.mk 1114112]))	3	nat	False	False	above U+10FFFF: U+FFFD again
+text..surrogate round trip	text		bytes	surrogate round trip	match IO.Bytes.toUtf8 (IO.Bytes.ofUtf8 (Text.String.ofChars [Char.mk 55296])) with | .ok s => Text.String.length s | .error _ => 999	1	nat	False	False	the round trip is not the identity for a non-scalar: it comes back as U+FFFD
+text..invalid UTF-8	text		bytes	invalid UTF-8	match IO.Bytes.toUtf8 (IO.Bytes.ofList [128]) with | .ok s => Text.String.length s | .error _ => 999	999	nat	False	False	a continuation byte alone is invalid: the total function .error (the total IO.Bytes.at is none)
+text..overlong UTF-8	text		bytes	overlong UTF-8	match IO.Bytes.toUtf8 (IO.Bytes.ofList [192, 128]) with | .ok s => Text.String.length s | .error _ => 999	999	nat	False	False	overlong forms are rejected
+text..surrogate UTF-8	text		bytes	surrogate UTF-8	match IO.Bytes.toUtf8 (IO.Bytes.ofList [237, 160, 128]) with | .ok s => Text.String.length s | .error _ => 999	999	nat	False	False	an encoded surrogate is rejected
+text..UTF-8 2-byte size	text		bytes	UTF-8 2-byte size	IO.Bytes.size (IO.Bytes.ofUtf8 "")	2	nat	False	False	U+0080 is 2 UTF-8 bytes (U+007F is 1)  [see the length cells]

@@ -64,8 +64,8 @@ def semHelpers : String :=
   "def rotl {ω w : Nat} (a : Word.UIntN w) (k : Nat) : Word.UIntN w :=\n" ++
   "  Word.UIntN.lor (Word.UIntN.shiftLeft a k) (Word.UIntN.shiftRight a (Nat.sub w k))\n" ++
   "def intCode (a : Int) : Nat := Nat.add (Nat.mul (Int.natAbs a) 2) (b2n (Int.isNeg a))\n" ++
-  "def halve : Nat → Float64 → Float64\n  | .zero, x => x\n  | .succ k, x => halve k (Float64.div x (Float64.ofNat 2))\n" ++
-  "def double : Nat → Float64 → Float64\n  | .zero, x => x\n  | .succ k, x => double k (Float64.add x x)\n"
+  "def halve : Nat → IO.Float64 → IO.Float64\n  | .zero, x => x\n  | .succ k, x => halve k (IO.Float64.div x (IO.Float64.ofNat 2))\n" ++
+  "def double : Nat → IO.Float64 → IO.Float64\n  | .zero, x => x\n  | .succ k, x => double k (IO.Float64.add x x)\n"
 
 def imports : String :=
   -- `Deriving` is where `Repr Nat`/`Repr (List A)` live: `#eval main` on a `List Nat`
@@ -78,7 +78,7 @@ def natProgram (cells : Array SCell) : String :=
   "def main : List Nat :=\n  " ++
   (cells.foldr (fun c acc => s!".cons ({c.expr}) ({acc})") ".nil") ++ "\n"
 
-/-- `main : IO Unit`, printing one `Float64.toString` per line (C only). -/
+/-- `main : IO Unit`, printing one `IO.Float64.toString` per line (C only). -/
 def floatProgram (cells : Array SCell) : String :=
   "import Word\nimport Int\nimport IO\n" ++ semHelpers ++
   "def main : IO Unit := do\n" ++
