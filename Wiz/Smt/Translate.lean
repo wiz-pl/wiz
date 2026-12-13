@@ -248,7 +248,7 @@ partial def known (g : Globals R) (lvl : Nat) (n : Name) (args? : Option (List (
   | .nat, "Nat.pred", [a] => let a ← t a .nat; return s!"(ite (= {a} 0) 0 (- {a} 1))"
   | .nat, "Nat.succ", [a] => return bin "+" (← t a .nat) "1"
   | .nat, "Nat.max", [a, b] => let a ← t a .nat; let b ← t b .nat; return s!"(ite (< {a} {b}) {b} {a})"
-  | .nat, "UIntN.toNat", [w, a] => match width w with
+  | .nat, "Word.UIntN.toNat", [w, a] => match width w with
     | some k => return s!"(bv2nat {← t a (.bv k)})"
     | none => return none
   -- Bool
@@ -259,10 +259,10 @@ partial def known (g : Globals R) (lvl : Nat) (n : Name) (args? : Option (List (
   | .bool, "Nat.lt", [a, b] => return bin "<" (← t a .nat) (← t b .nat)
   | .bool, "Nat.le", [a, b] => return bin "<=" (← t a .nat) (← t b .nat)
   | .bool, "Nat.beq", [a, b] => return bin "=" (← t a .nat) (← t b .nat)
-  | .bool, "UIntN.beq", [w, a, b] => wordRel g lvl w a b "="
-  | .bool, "UIntN.lt", [w, a, b] => wordRel g lvl w a b "bvult"
-  | .bool, "UIntN.le", [w, a, b] => wordRel g lvl w a b "bvule"
-  | .bool, "UIntN.testBit", [w, a, i] => match width w, lit? i with
+  | .bool, "Word.UIntN.beq", [w, a, b] => wordRel g lvl w a b "="
+  | .bool, "Word.UIntN.lt", [w, a, b] => wordRel g lvl w a b "bvult"
+  | .bool, "Word.UIntN.le", [w, a, b] => wordRel g lvl w a b "bvule"
+  | .bool, "Word.UIntN.testBit", [w, a, i] => match width w, lit? i with
     | some k, some j => if j < k then return s!"(= ((_ extract {j} {j}) {← t a (.bv k)}) #b1)" else return "false"
     | _, _ => return none
   -- words: the width argument must be this sort's
@@ -270,27 +270,27 @@ partial def known (g : Globals R) (lvl : Nat) (n : Name) (args? : Option (List (
     if width w != some k then return none
     let tw (v : Val R) := t v (.bv k)
     match op, rest with
-    | "UIntN.add", [a, b] => return bin "bvadd" (← tw a) (← tw b)
-    | "UIntN.sub", [a, b] => return bin "bvsub" (← tw a) (← tw b)
-    | "UIntN.mul", [a, b] => return bin "bvmul" (← tw a) (← tw b)
-    | "UIntN.neg", [a] => return s!"(bvneg {← tw a})"
+    | "Word.UIntN.add", [a, b] => return bin "bvadd" (← tw a) (← tw b)
+    | "Word.UIntN.sub", [a, b] => return bin "bvsub" (← tw a) (← tw b)
+    | "Word.UIntN.mul", [a, b] => return bin "bvmul" (← tw a) (← tw b)
+    | "Word.UIntN.neg", [a] => return s!"(bvneg {← tw a})"
     -- `x / 0 = 0` in Wiz; SMT-LIB's `bvudiv` gives all ones
-    | "UIntN.div", [a, b] => let a ← tw a; let b ← tw b; return s!"(ite (= {b} (_ bv0 {k})) (_ bv0 {k}) (bvudiv {a} {b}))"
+    | "Word.UIntN.div", [a, b] => let a ← tw a; let b ← tw b; return s!"(ite (= {b} (_ bv0 {k})) (_ bv0 {k}) (bvudiv {a} {b}))"
     -- `x % 0 = x` in both
-    | "UIntN.mod", [a, b] => return bin "bvurem" (← tw a) (← tw b)
-    | "UIntN.land", [a, b] => return bin "bvand" (← tw a) (← tw b)
-    | "UIntN.lor", [a, b] => return bin "bvor" (← tw a) (← tw b)
-    | "UIntN.xor", [a, b] => return bin "bvxor" (← tw a) (← tw b)
-    | "UIntN.not", [a] => return s!"(bvnot {← tw a})"
-    | "UIntN.shiftLeft", [a, i] => match lit? i with
+    | "Word.UIntN.mod", [a, b] => return bin "bvurem" (← tw a) (← tw b)
+    | "Word.UIntN.land", [a, b] => return bin "bvand" (← tw a) (← tw b)
+    | "Word.UIntN.lor", [a, b] => return bin "bvor" (← tw a) (← tw b)
+    | "Word.UIntN.xor", [a, b] => return bin "bvxor" (← tw a) (← tw b)
+    | "Word.UIntN.not", [a] => return s!"(bvnot {← tw a})"
+    | "Word.UIntN.shiftLeft", [a, i] => match lit? i with
       | some j => if j < k then return s!"(bvshl {← tw a} (_ bv{j} {k}))" else return s!"(_ bv0 {k})"
       | none => return none
-    | "UIntN.shiftRight", [a, i] => match lit? i with
+    | "Word.UIntN.shiftRight", [a, i] => match lit? i with
       | some j => if j < k then return s!"(bvlshr {← tw a} (_ bv{j} {k}))" else return s!"(_ bv0 {k})"
       | none => return none
-    | "UIntN.ofNat", [a] => return s!"((_ int2bv {k}) {← t a .nat})"
-    | "UIntN.zero", [] => return s!"(_ bv0 {k})"
-    | "UIntN.max", [] => return s!"(bvnot (_ bv0 {k}))"
+    | "Word.UIntN.ofNat", [a] => return s!"((_ int2bv {k}) {← t a .nat})"
+    | "Word.UIntN.zero", [] => return s!"(_ bv0 {k})"
+    | "Word.UIntN.max", [] => return s!"(bvnot (_ bv0 {k}))"
     | _, _ => return none
   | _, _, _ => return none
 

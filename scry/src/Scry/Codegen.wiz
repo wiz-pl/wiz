@@ -277,7 +277,7 @@ def Scry.Codegen.renderFieldNames (fields : List String) : List String :=
 
 /-- `C.Field.idx`'s equations. -/
 def Scry.Codegen.renderFieldIdxs (fields : List String) : List String :=
-  Scry.Codegen.indexed (fun i f => "  | ." ++ Scry.Codegen.fieldIdent f ++ " => U32.ofNat " ++ Nat.repr i) fields
+  Scry.Codegen.indexed (fun i f => "  | ." ++ Scry.Codegen.fieldIdent f ++ " => Word.U32.ofNat " ++ Nat.repr i) fields
 
 /-- `C.Field.ofName`'s equations. -/
 def Scry.Codegen.renderIfChainGo (mk : String → String) : List String → List String
@@ -355,15 +355,15 @@ def Scry.Codegen.generate (j : Json) : Except String String :=
       (List.append (Scry.Codegen.renderKindSyms kinds)
       (List.append
         ["", "/-- The generated symbol ordinal in 32 bits, to index a native kind column. -/",
-         "def C.Kind.idx (k : C.Kind) : U32 := U32.ofNat (UIntN.toNat (C.Kind.sym k))", "",
+         "def C.Kind.idx (k : C.Kind) : U32 := Word.U32.ofNat (Word.UIntN.toNat (C.Kind.sym k))", "",
          "/-- The kind with generated ordinal `i`, if any. -/",
          "def C.Kind.ofIdx (i : Nat) : Option C.Kind := match i with"]
       (List.append (Scry.Codegen.renderKindOfIdx kinds)
       (List.append
         ["  | _ => .none", "", "/-- The kind with generated ordinal `i`, if any. -/",
-         "def C.Kind.ofSym (i : U16) : Option C.Kind := C.Kind.ofIdx (UIntN.toNat i)", "",
+         "def C.Kind.ofSym (i : U16) : Option C.Kind := C.Kind.ofIdx (Word.UIntN.toNat i)", "",
          "/-- The kind with generated ordinal `i`, if any. -/",
-         "def C.Kind.ofU32 (i : U32) : Option C.Kind := C.Kind.ofIdx (UIntN.toNat i)", "",
+         "def C.Kind.ofU32 (i : U32) : Option C.Kind := C.Kind.ofIdx (Word.UIntN.toNat i)", "",
          "/-- The kind named `s`, if the grammar has it. -/",
          "def C.Kind.ofName (s : String) : Option C.Kind :="]
       (List.append (Scry.Codegen.renderIfChain (fun n => "C.Kind." ++ Scry.Codegen.ident n) kinds)
@@ -371,7 +371,7 @@ def Scry.Codegen.generate (j : Json) : Except String String :=
         ["", "",
          "/-- Kind equality, by generated ordinal. -/",
          "def C.Kind.beq (a b : C.Kind) : Bool :=",
-         "  Nat.beq (UIntN.toNat (C.Kind.sym a)) (UIntN.toNat (C.Kind.sym b))", "",
+         "  Nat.beq (Word.UIntN.toNat (C.Kind.sym a)) (Word.UIntN.toNat (C.Kind.sym b))", "",
          "/-- The number of generated node kinds. -/",
          "def C.kindCount : Nat := " ++ Nat.repr (List.length kinds)]
         .nil))))))));
@@ -397,10 +397,10 @@ def Scry.Codegen.generate (j : Json) : Except String String :=
           ++ Scry.Codegen.fieldIdent f) fieldNames)
       (List.append
         ["  | _ => .none", "", "/-- The field with generated ordinal `i`, if any. -/",
-         "def C.Field.ofU32 (i : U32) : Option C.Field := C.Field.ofIdx (UIntN.toNat i)", "",
+         "def C.Field.ofU32 (i : U32) : Option C.Field := C.Field.ofIdx (Word.UIntN.toNat i)", "",
          "/-- Field equality, by generated ordinal. -/",
          "def C.Field.beq (a b : C.Field) : Bool :=",
-         "  Nat.beq (UIntN.toNat (C.Field.idx a)) (UIntN.toNat (C.Field.idx b))", "",
+         "  Nat.beq (Word.UIntN.toNat (C.Field.idx a)) (Word.UIntN.toNat (C.Field.idx b))", "",
          "/-- The number of generated fields. -/",
          "def C.fieldCount : Nat := " ++ Nat.repr (List.length fieldNames)]
         .nil))))))))));
