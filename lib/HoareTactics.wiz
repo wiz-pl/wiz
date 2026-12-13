@@ -342,7 +342,7 @@ inductive HoareTactics.XT.HV where
   | wand (a b : Expr)
   | top
   | pts (l v : Expr)
-  | Hoare.wp (A c Q : Expr)
+  | wp (A c Q : Expr)
   | other
 /-- A HProp.star list read back, with `pre` in front, or `other`. -/
 def HoareTactics.XT.listOr (o : Option (List Expr)) (pre : List Expr) : HoareTactics.XT.HV := match o with

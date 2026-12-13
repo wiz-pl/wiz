@@ -11,11 +11,7 @@
         "AGENTS.md",
         ".github/**"
       ],
-<<<<<<< HEAD
-      "sha256": "5a63f75365abec0a9d5740cd8fd5b95f188797f9a6e01496be3d622af2b4f2d2"
-=======
-      "sha256": "9d522cea874fc36201928f5662c679d2b7b5340dcee8baa8f0f99d8acb85a775"
->>>>>>> b5ed807e (trust: the Hoare/QuireMmap/Temporal rows follow the batch rename)
+      "sha256": "398ce65adb520b42d4cc0385a30a4420c6ff2b5319945deb7f0db79770d4fedc"
     },
     "lean": {
       "files": 170,
@@ -63,7 +59,7 @@
       "paths": [
         "lib/**"
       ],
-      "sha256": "883617fe10febb3a7bd927281cede0b2a17790dea29b2ad05a9c231f8ca41df1"
+      "sha256": "1510dc92620d03ce3b38d461f2bb91e3369d6c3f5db193b1905eeaf2be8656c5"
     }
   }
 }
