@@ -73,7 +73,7 @@ def concModelGroup : Group where
           "#eval Conc.Outcome.show Nat.repr (Conc.run 0 100 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 1 (.cons 1 .nil))))))))) lostUpdate).outcome\n")
           [
             "\"done 2\"",
-            "\"failed on run 5: done 1\\nscript [0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\\n0: newMVar m0\\n0: put m0 0\\n0: newMVar m1\\n0: newMVar m2\\n0: fork 1\\n0: fork 2\\n2: yield\\n2: yield\\n2: yield\\n1: take m0 = 0\\n2: yield\\n1: put m0 0\\n2: take m0 = 0\\n2: put m0 0\\n1: take m0 = 0\\n1: put m0 1\\n2: take m0 = 1\\n1: put m1 0\\n1: exit\\n0: take m1 = 0\\n2: put m0 1\\n2: put m2 0\\n2: exit\\n0: take m2 = 0\\n0: take m0 = 1\\n0: return 1\"",
+            "\"failed on run 5: done 1\\nscript [0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\\n0: newMVar m0\\n0: Eff.put m0 0\\n0: newMVar m1\\n0: newMVar m2\\n0: fork 1\\n0: fork 2\\n2: yield\\n2: yield\\n2: yield\\n1: take m0 = 0\\n2: yield\\n1: Eff.put m0 0\\n2: take m0 = 0\\n2: Eff.put m0 0\\n1: take m0 = 0\\n1: Eff.put m0 1\\n2: take m0 = 1\\n1: Eff.put m1 0\\n1: exit\\n0: take m1 = 0\\n2: Eff.put m0 1\\n2: Eff.put m2 0\\n2: exit\\n0: take m2 = 0\\n0: take m0 = 1\\n0: return 1\"",
             "\"done 1\""
           ] },
     { name := "a deadlock (lock-order inversion): round-robin finishes, findDeadlock finds the cycle, and its script replays it", run := fun _ =>
@@ -96,7 +96,7 @@ def concModelGroup : Group where
           "#eval Conc.Outcome.show Nat.repr (Conc.run 0 100 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 0 (.cons 1 (.cons 1 (.cons 1 .nil))))))))))) lockOrder).outcome\n")
           [
             "\"done 0\"",
-            "\"failed on run 19: deadlock (blocked: 0, 1)\\nscript [0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1]\\n0: newMVar m0\\n0: put m0 0\\n0: newMVar m1\\n0: put m1 0\\n0: newMVar m2\\n0: fork 1\\n0: take m0 = 0\\n1: yield\\n1: yield\\n1: yield\\n1: take m1 = 0\"",
+            "\"failed on run 19: deadlock (blocked: 0, 1)\\nscript [0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1]\\n0: newMVar m0\\n0: Eff.put m0 0\\n0: newMVar m1\\n0: Eff.put m1 0\\n0: newMVar m2\\n0: fork 1\\n0: take m0 = 0\\n1: yield\\n1: yield\\n1: yield\\n1: take m1 = 0\"",
             "\"deadlock (blocked: 0, 1)\""
           ] },
     { name := "round-robin interleaves yields; the step bound and the run bound make a report bounded", run := fun _ =>
@@ -150,7 +150,7 @@ def concModelGroup : Group where
           "  Conc.take d\n" ++
           "#eval Conc.Res.show Nat.repr (Conc.runRR 0 100 holdMain)\n")
           [
-            "\"done 7\\nscript [0, 0, 0, 0, 0, 0]\\n0: newMVar m0\\n0: fork 1\\n1: yield\\n1: yield\\n1: put m0 7\\n1: exit\\n0: take m0 = 7\\n0: return 7\""
+            "\"done 7\\nscript [0, 0, 0, 0, 0, 0]\\n0: newMVar m0\\n0: fork 1\\n1: yield\\n1: yield\\n1: Eff.put m0 7\\n1: exit\\n0: take m0 = 7\\n0: return 7\""
           ] },
     { name := "the proofs: picks by rfl, round-robin progress and pick-readiness applied", run := fun _ =>
         okLibs ("import Conc\nimport Deriving\n" ++

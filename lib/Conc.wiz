@@ -5,7 +5,7 @@ import Data.ListLemmas
 /-!
 # Conc
 
-A concurrency effect over `Eff1` with a pure, deterministic scheduler, for testing and
+A concurrency effect over `Eff.Eff1` with a pure, deterministic scheduler, for testing and
 teaching (stage 32, docs/stages/32-conc-model.md). Nothing here runs a real thread: a
 program is a value, and a scheduler decides, one step at a time, which thread performs
 its next operation.
@@ -34,10 +34,10 @@ def counter : Conc Nat Nat := do
 The pieces:
 
 * **Operations** (`Conc V A`: a program whose MVars hold values of type `V`, with
-  result `A`): `fork`, `yield`, `newMVar`, `take`, `put`, and the derived `read` and
+  result `A`): `fork`, `yield`, `newMVar`, `take`, `Eff.put`, and the derived `read` and
   `newMVarWith`. An MVar is a box that is empty or full: `take` waits until it is full
-  and empties it, `put` waits until it is empty and fills it (as in Haskell). Programs
-  use `do` (the `Monad` of `Eff1 ω`), and `Monad1.bind1` when a continuation holds a
+  and empties it, `Eff.put` waits until it is empty and fills it (as in Haskell). Programs
+  use `do` (the `Monad` of `Eff.Eff1 ω`), and `Monad1.bind1` when a continuation holds a
   linear value.
 * **Schedulers**: `Conc.run` takes a *script*, a list of choices. At each step the
   scheduler lists the threads that can move, in round-robin queue order, and the next
@@ -52,7 +52,7 @@ The pieces:
   it moves within as many steps as there are threads ahead of it; and every thread the
   scheduler picks can move.
 
-**Why one-shot.** The operations' continuations are `Eff1`'s: each is resumed exactly
+**Why one-shot.** The operations' continuations are `Eff.Eff1`'s: each is resumed exactly
 once. A suspended thread is a linear value (`Conc.Thr`), so a thread may hold a linear
 resource across a `yield`, and the scheduler can neither run a thread twice nor forget
 one. Two consequences shape the design:
@@ -163,7 +163,7 @@ inductive Conc.Op (V : Type) where
 
 /-- The concurrency effect: `fork` answers with the child's thread id, `newMVar` with
 the MVar's id, `take` with the value taken. -/
-def Conc.Eff (V : Type) : Effect := Effect.mk (Conc.Op V) (fun o => match o with
+def Conc.Eff (V : Type) : Eff.Effect := Eff.Effect.mk (Conc.Op V) (fun o => match o with
   | .fork _ => Nat
   | .yield => Unit
   | .newMVar => Nat
@@ -172,7 +172,7 @@ def Conc.Eff (V : Type) : Effect := Effect.mk (Conc.Op V) (fun o => match o with
 
 /-- A concurrent program over MVars holding `V`s, with result `A`: a one-shot effectful
 computation whose answer type is a `Conc.Thread`. -/
-def Conc (V A : Type) : Type := Eff1 ω (Row.cons (Conc.Eff V) Row.nil) (Conc.Thread V) A
+def Conc (V A : Type) : Type := Eff.Eff1 ω (Eff.Row.cons (Conc.Eff V) Eff.Row.nil) (Conc.Thread V) A
 
 -- How each operation suspends a thread. Live, the thread stops at a `Thr` node; killed,
 -- it goes on at once with a default answer.
@@ -193,7 +193,7 @@ def Conc.onNewMVar {V : Type} (1 k : Nat → Conc.Thread V) : Conc.Thread V := f
 def Conc.onTake {V : Type} (m : Nat) (1 k : V → Conc.Thread V) : Conc.Thread V := fun w => match w with
   | .mk .false d n => Conc.Thr.take m (fun w' => k (Conc.Wake.val w') w')
   | .mk .true d n => k d (Conc.Wake.mk Bool.true d n)
-/-- Suspend at `put`. -/
+/-- Suspend at `Eff.put`. -/
 def Conc.onPut {V : Type} (m : Nat) (v : V) (1 k : Unit → Conc.Thread V) : Conc.Thread V := fun w => match w with
   | .mk .false d n => Conc.Thr.put m v (fun w' => k () w')
   | .mk .true d n => k () (Conc.Wake.mk Bool.true d n)
@@ -208,8 +208,8 @@ def Conc.onRet {V : Type} (v : V) : Conc.Thread V := fun w => match w with
   | .mk .true d n => Conc.Thr.stop
 
 /-- The handler that turns a program into a thread. -/
-def Conc.handler {V : Type} : (o : Union (Row.cons (Conc.Eff V) Row.nil)) →
-    (1 k : RetU (Row.cons (Conc.Eff V) Row.nil) o → Conc.Thread V) → Conc.Thread V :=
+def Conc.handler {V : Type} : (o : Eff.Union (Eff.Row.cons (Conc.Eff V) Eff.Row.nil)) →
+    (1 k : Eff.RetU (Eff.Row.cons (Conc.Eff V) Eff.Row.nil) o → Conc.Thread V) → Conc.Thread V :=
   fun o => match o with
     | .inl (.fork c) => fun k => Conc.onFork c k
     | .inl .yield => fun k => Conc.onYield k
@@ -226,27 +226,27 @@ def Conc.mainThread {V : Type} (m : Conc V V) : Conc.Thread V := m (fun v => Con
 -- ## Operations
 
 /-- A finished program. -/
-def Conc.ret {V A : Type} (a : A) : Conc V A := Eff1.pure a
+def Conc.ret {V A : Type} (a : A) : Conc V A := Eff.Eff1.pure a
 /-- Run `m`, then `n` (for `Unit` results). -/
-def Conc.andThen {V B : Type} (m : Conc V Unit) (n : Conc V B) : Conc V B := Eff1.bind m (fun _ => n)
+def Conc.andThen {V B : Type} (m : Conc V Unit) (n : Conc V B) : Conc V B := Eff.Eff1.bind m (fun _ => n)
 /-- Start `m` as a new thread; the answer is its thread id. -/
-def Conc.fork {V : Type} (m : Conc V Unit) : Conc V Nat := send1 (Conc.Eff V) (Conc.Op.fork (Conc.thread m))
+def Conc.fork {V : Type} (m : Conc V Unit) : Conc V Nat := Eff.send1 (Conc.Eff V) (Conc.Op.fork (Conc.thread m))
 /-- Let the scheduler run another thread. -/
-def Conc.yield {V : Type} : Conc V Unit := send1 (Conc.Eff V) Conc.Op.yield
+def Conc.yield {V : Type} : Conc V Unit := Eff.send1 (Conc.Eff V) Conc.Op.yield
 /-- A new, empty MVar. -/
 def Conc.newMVar {V : Type} : Conc V Conc.MVar :=
-  Eff1.bind (send1 (Conc.Eff V) Conc.Op.newMVar) (fun n => Eff1.pure (Conc.MVar.mk n))
+  Eff.Eff1.bind (Eff.send1 (Conc.Eff V) Conc.Op.newMVar) (fun n => Eff.Eff1.pure (Conc.MVar.mk n))
 /-- Wait until the MVar is full, and empty it: its value. -/
-def Conc.take {V : Type} (m : Conc.MVar) : Conc V V := send1 (Conc.Eff V) (Conc.Op.take (Conc.MVar.id m))
+def Conc.take {V : Type} (m : Conc.MVar) : Conc V V := Eff.send1 (Conc.Eff V) (Conc.Op.take (Conc.MVar.id m))
 /-- Wait until the MVar is empty, and fill it with `v`. -/
-def Conc.put {V : Type} (m : Conc.MVar) (v : V) : Conc V Unit := send1 (Conc.Eff V) (Conc.Op.put (Conc.MVar.id m) v)
+def Conc.put {V : Type} (m : Conc.MVar) (v : V) : Conc V Unit := Eff.send1 (Conc.Eff V) (Conc.Op.put (Conc.MVar.id m) v)
 /-- A new MVar holding `v`. -/
 def Conc.newMVarWith {V : Type} (v : V) : Conc V Conc.MVar :=
-  Eff1.bind Conc.newMVar (fun m => Eff1.bind (Conc.put m v) (fun _ => Eff1.pure m))
-/-- The MVar's value, left in place: a `take` and then a `put` back (two steps, so
+  Eff.Eff1.bind Conc.newMVar (fun m => Eff.Eff1.bind (Conc.put m v) (fun _ => Eff.Eff1.pure m))
+/-- The MVar's value, left in place: a `take` and then a `Eff.put` back (two steps, so
 another thread may run in between). -/
 def Conc.read {V : Type} (m : Conc.MVar) : Conc V V :=
-  Eff1.bind (Conc.take m) (fun v => Eff1.bind (Conc.put m v) (fun _ => Eff1.pure v))
+  Eff.Eff1.bind (Conc.take m) (fun v => Eff.Eff1.bind (Conc.put m v) (fun _ => Eff.Eff1.pure v))
 
 -- ## The round-robin queue (pure, and what the proofs are about)
 
@@ -282,7 +282,7 @@ def Conc.countReady (ready : Nat → Bool) : List Nat → Nat
 -- ## The scheduler's state
 
 /-- What a suspended thread waits for: nothing (`run`), a full MVar (`take`) or an empty
-one (`put`). -/
+one (`Eff.put`). -/
 inductive Conc.Want where
   | run
   | take (m : Nat)
@@ -599,7 +599,7 @@ def Conc.Ev.show {V : Type} (sh : V → String) : Conc.Ev V → String
   | .fork t c => Nat.repr t ++ ": fork " ++ Nat.repr c
   | .newMVar t m => Nat.repr t ++ ": newMVar m" ++ Nat.repr m
   | .take t m v => Nat.repr t ++ ": take m" ++ Nat.repr m ++ " = " ++ sh v
-  | .put t m v => Nat.repr t ++ ": put m" ++ Nat.repr m ++ " " ++ sh v
+  | .put t m v => Nat.repr t ++ ": Eff.put m" ++ Nat.repr m ++ " " ++ sh v
   | .exit t => Nat.repr t ++ ": exit"
   | .ret t v => Nat.repr t ++ ": return " ++ sh v
 

@@ -140,7 +140,7 @@ def seplogicGroup : Group where
         failsLibs "import HoareExamples\ndef bad (p n : Nat) : Hoare.Triple (p ↦ n) (HoareExamples.Prog.incr p) (fun _ => p ↦ n) := by xgo" "unsolved goals" },
     { name := "EffHeap: the interpretation respects bind; a verified Eff program is called by its specification", run := fun _ => do
         okLibs ("import Deriving\nimport EffHeap\n" ++
-          "def incrBoth (p q : Nat) : Eff (Row.cons (EffHeap.Cell Nat p) (Row.cons (EffHeap.Cell Nat q) Row.nil)) Unit := do\n" ++
+          "def incrBoth (p q : Nat) : Eff (Eff.Row.cons (EffHeap.Cell Nat p) (Eff.Row.cons (EffHeap.Cell Nat q) Eff.Row.nil)) Unit := do\n" ++
           "  a ← EffHeap.Cell.get p;\n" ++
           "  EffHeap.Cell.put p (Nat.succ a);\n" ++
           "  b ← EffHeap.Cell.get q;\n" ++
@@ -149,7 +149,7 @@ def seplogicGroup : Group where
           "    Hoare.Triple ((p ↦ a) ⋆ (q ↦ b)) (EffHeap.Eff.toProg (incrBoth p q)) (fun _ => (p ↦ Nat.succ a) ⋆ (q ↦ Nat.succ b)) := by\n" ++
           "  xgo\n" ++
           "-- a verified Eff program called twice, by its specification (not stepped through again)\n" ++
-          "def twice (p q : Nat) : Eff (Row.cons (EffHeap.Cell Nat p) (Row.cons (EffHeap.Cell Nat q) Row.nil)) Unit :=\n" ++
+          "def twice (p q : Nat) : Eff (Eff.Row.cons (EffHeap.Cell Nat p) (Eff.Row.cons (EffHeap.Cell Nat q) Eff.Row.nil)) Unit :=\n" ++
           "  Eff.bind (incrBoth p q) (fun _ => incrBoth p q)\n" ++
           "def twice_spec (p q a b : Nat) :\n" ++
           "    Hoare.Triple ((p ↦ a) ⋆ (q ↦ b)) (EffHeap.Eff.toProg (twice p q))\n" ++
@@ -158,7 +158,7 @@ def seplogicGroup : Group where
           "    xapp (incrBoth_spec p q a b)\n" ++
           "    xapp (incrBoth_spec p q (Nat.succ a) (Nat.succ b)))\n")
         failsLibs ("import EffHeap\n" ++
-          "def incrBoth (p q : Nat) : Eff (Row.cons (EffHeap.Cell Nat p) (Row.cons (EffHeap.Cell Nat q) Row.nil)) Unit := do\n" ++
+          "def incrBoth (p q : Nat) : Eff (Eff.Row.cons (EffHeap.Cell Nat p) (Eff.Row.cons (EffHeap.Cell Nat q) Eff.Row.nil)) Unit := do\n" ++
           "  a ← EffHeap.Cell.get p;\n" ++
           "  EffHeap.Cell.put p (Nat.succ a);\n" ++
           "  b ← EffHeap.Cell.get q;\n" ++
@@ -167,7 +167,7 @@ def seplogicGroup : Group where
           "    Hoare.Triple ((p ↦ a) ⋆ (q ↦ b)) (EffHeap.Eff.toProg (incrBoth p q)) (fun _ => (p ↦ Nat.succ a) ⋆ (q ↦ Nat.succ b)) := by\n" ++
           "  xgo\n" ++
           "-- a verified Eff program called twice, by its specification (not stepped through again)\n" ++
-          "def twice (p q : Nat) : Eff (Row.cons (EffHeap.Cell Nat p) (Row.cons (EffHeap.Cell Nat q) Row.nil)) Unit :=\n" ++
+          "def twice (p q : Nat) : Eff (Eff.Row.cons (EffHeap.Cell Nat p) (Eff.Row.cons (EffHeap.Cell Nat q) Eff.Row.nil)) Unit :=\n" ++
           "  Eff.bind (incrBoth p q) (fun _ => incrBoth p q)\n" ++
           "def twice_spec (p q a b : Nat) :\n" ++
           "    Hoare.Triple ((p ↦ a) ⋆ (q ↦ b)) (EffHeap.Eff.toProg (twice p q))\n" ++
@@ -177,7 +177,7 @@ def seplogicGroup : Group where
           "    xapp (incrBoth_spec p q (Nat.succ a) (Nat.succ b)))\n") "unsolved goals" },
     { name := "EffHeap: Eff programs over cells are heap programs; separate cells commute without Commute", run := fun _ => do
         okLibs ("import Deriving\nimport EffHeap\n" ++
-          "def incrBoth (p q : Nat) : Eff (Row.cons (EffHeap.Cell Nat p) (Row.cons (EffHeap.Cell Nat q) Row.nil)) Unit := do\n" ++
+          "def incrBoth (p q : Nat) : Eff (Eff.Row.cons (EffHeap.Cell Nat p) (Eff.Row.cons (EffHeap.Cell Nat q) Eff.Row.nil)) Unit := do\n" ++
           "  a ← EffHeap.Cell.get p;\n" ++
           "  EffHeap.Cell.put p (Nat.succ a);\n" ++
           "  b ← EffHeap.Cell.get q;\n" ++
@@ -197,7 +197,7 @@ def seplogicGroup : Group where
           "  (EffHeap.Cell.commute p q x y EffHeap.CellOp.get (EffHeap.CellOp.put 7) H (fun ab => Hoare.Prog.ret ab) Q k).2\n")
           ["Option.some (Option.some 11, Option.some 21)"]
         failsLibs ("import EffHeap\n" ++
-          "def incrBoth (p q : Nat) : Eff (Row.cons (EffHeap.Cell Nat p) (Row.cons (EffHeap.Cell Nat q) Row.nil)) Unit := do\n" ++
+          "def incrBoth (p q : Nat) : Eff (Eff.Row.cons (EffHeap.Cell Nat p) (Eff.Row.cons (EffHeap.Cell Nat q) Eff.Row.nil)) Unit := do\n" ++
           "  a ← EffHeap.Cell.get p;\n" ++
           "  EffHeap.Cell.put p (Nat.succ a);\n" ++
           "  b ← EffHeap.Cell.get q;\n" ++

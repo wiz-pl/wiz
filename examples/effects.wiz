@@ -1,14 +1,14 @@
 -- test: run
 import Eff
-def prog : Eff (Row.cons (State Nat) (Row.cons (Exn String) (Row.cons Console Row.nil))) Nat := do
-  n ← get;
-  println "starting";
-  put (n + 1);
-  m ← get;
+def prog : Eff (Eff.Row.cons (Eff.State Nat) (Eff.Row.cons (Eff.Exn String) (Eff.Row.cons Eff.Console Eff.Row.nil))) Nat := do
+  n ← Eff.get;
+  Eff.println "starting";
+  Eff.put (n + 1);
+  m ← Eff.get;
   Monad.pure (m * 10)
-def failing : Eff (Row.cons (State Nat) (Row.cons (Exn String) (Row.cons Console Row.nil))) Nat := do
-  println "about to fail";
-  throw "boom"
+def failing : Eff (Eff.Row.cons (Eff.State Nat) (Eff.Row.cons (Eff.Exn String) (Eff.Row.cons Eff.Console Eff.Row.nil))) Nat := do
+  Eff.println "about to fail";
+  Eff.throw "boom"
 def report : Except String (Nat × Nat) → String
   | .ok p => String.append "ok " (Nat.toString p.1)
   | .error e => String.append "error " e
@@ -17,12 +17,12 @@ def ReaderM (E A : Type) : Type := E → A
 instance {E : Type} : Monad (ReaderM E) where
   pure := fun a => fun _ => a
   bind := fun x f => fun env => f (x env) env
-instance {E : Type} : Handler (Reader E) (ReaderM E) where
+instance {E : Type} : Eff.Handler (Eff.Reader E) (ReaderM E) where
   handle := fun _ => fun env => env
-instance {E : Type} : Commute (Reader E) (Reader E) (ReaderM E) where
+instance {E : Type} : Eff.Commute (Eff.Reader E) (Eff.Reader E) (ReaderM E) where
   comm := fun o₁ o₂ B f => rfl
 def main : IO Unit := do
-  r ← runConsole (runExn (runState prog 4));
+  r ← Eff.runConsole (Eff.runExn (Eff.runState prog 4));
   IO.println (report r);
-  r' ← runConsole (runExn (runState failing 4));
+  r' ← Eff.runConsole (Eff.runExn (Eff.runState failing 4));
   IO.println (report r')
