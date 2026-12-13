@@ -11,7 +11,11 @@
         "AGENTS.md",
         ".github/**"
       ],
+<<<<<<< HEAD
       "sha256": "5a63f75365abec0a9d5740cd8fd5b95f188797f9a6e01496be3d622af2b4f2d2"
+=======
+      "sha256": "9d522cea874fc36201928f5662c679d2b7b5340dcee8baa8f0f99d8acb85a775"
+>>>>>>> b5ed807e (trust: the Hoare/QuireMmap/Temporal rows follow the batch rename)
     },
     "lean": {
       "files": 170,
