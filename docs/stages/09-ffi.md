@@ -7,7 +7,7 @@ import IO
 extern "strlen" (header := "string.h") strlen : String → Nat
 def main : IO Unit := do
   IO.println "hello from Wiz";
-  IO.println (Nat.toString (strlen "hello"))
+  IO.println (IO.Nat.toString (strlen "hello"))
 ```
 
 * `lib/IO.wiz`: `IO A := (1 w : World) → A × World`. The world is a **linear token**:
@@ -185,7 +185,7 @@ export "wiz_greet" greet                  -- char *wiz_greet(const char *)
 -- a Wiz closure passed to C: a function pointer and a context
 extern "sort_some" sortSome : (Nat → Nat → Bool) → String
 --   const char *sort_some(int (*lt)(void *, uint64_t, uint64_t), void *ctx)
-extern "on_tick" onTick : Callback (Nat → IO Unit) → IO Unit
+extern "on_tick" onTick : IO.Callback (Nat → IO Unit) → IO Unit
 --   void on_tick(void (*f)(void *, uint64_t), void *ctx)   -- keeps ctx; wiz_release(ctx)
 ```
 
@@ -436,10 +436,11 @@ opt-outs, and the glue checks).
 ## 9k: bytes on handles, time limits, spawn options, serial ports
 
 ```wiz
+import IO
 import Serial
 def main : IO Unit := Sys.EIO.toIO (do
   port ← Serial.open "/dev/ttyUSB1" (Serial.SerialConfig.raw8N1 .b115200);
-  Sys.Fd.write port (Bytes.range 256);                      -- every byte value, NUL included
+  Sys.Fd.write port (IO.Bytes.range 256);                      -- every byte value, NUL included
   r ← Sys.Fd.readExactlyWithin port 2 (Sys.Duration.seconds 2);
   match r with
   | .all b => Sys.EIO.lift (IO.println (Bytes.show b))

@@ -36,7 +36,7 @@ def greet (name : String) : String := "hello, " ++ name
 
 def main : IO Unit := do
   IO.println (greet "Wiz");
-  IO.println (Nat.toString (6 * 7))
+  IO.println (IO.Nat.toString (6 * 7))
 ```
 
 ```
@@ -592,8 +592,8 @@ extern "strlen" (header := "string.h") strlen : String → Nat
 glue sumBelow (n : Nat) : Nat := "uint64_t s = 0; for (uint64_t i = 0; i < n; i++) s += i; return s;"
 
 def main : IO Unit := do
-  IO.println (Nat.toString (strlen "hello, C"));
-  IO.println (Nat.toString (sumBelow 10))
+  IO.println (IO.Nat.toString (strlen "hello, C"));
+  IO.println (IO.Nat.toString (sumBelow 10))
 ```
 
 ```
