@@ -78,7 +78,7 @@ allocating: `valSame`) are equal without comparing the branches. The self-check:
   `wiz.const.k` without parameters, which the C backend runs once, marking the result
   immortal (never freed, not counted as a leak); the other backends just call it.
   Constants are interned in a table: each constructor node caches its hash, computed
-  from its children's by the smart constructor `Const.mkCtor`, so interning is linear in
+  from its children's by the smart constructor `Scry.AiDomain.Const.mkCtor`, so interning is linear in
   their size, and only the constants used as values (not every suffix of a string) get
   a function.
 

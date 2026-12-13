@@ -395,7 +395,7 @@ def grailDepsGroup : Group where
         let mkPkg (name version hello : String) : IO (System.FilePath × String) :=
           tarballOf root name version
             [("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"{name}\"\n  |> Package.version \"{version}\"\n  |> Package.lib \"{name}\" \"src\"\n"),
-             (s!"src/{name}/Hello.wiz", s!"import Prelude\ndef {name}Value : Nat := {hello}\n")]
+             (s!"src/{name}/Hello.wiz", s!"import Prelude\ndef {name}Scry.AiDomain.Value : Nat := {hello}\n")]
         let (tarLeaf, shaLeaf) ← mkPkg "leaf" "1.0.0" "40"
         let (tarMid, shaMid) ← mkPkg "mid" "1.0.0" "41"
         let (tarTop, shaTop) ← mkPkg "top" "1.0.0" "42"

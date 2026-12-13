@@ -33,9 +33,9 @@ open Tests.Elab (okLibs)
 rejected; after `narrowOnce` the body is `[0, 999]` and the checker accepts. -/
 def wideningSrc : String := "import Deriving\nimport Scry.AiExamples
 
-#eval Interval.isTop (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInv 1 0).itv
+#eval Scry.AiDomain.Interval.isTop (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInv 1 0).itv
 #eval Scry.AiFixpoint.accepts Scry.AiExamples.AiEx.m16 Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInv
-#eval Interval.hiOpt (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInvNarrow 2 0).itv
+#eval Scry.AiDomain.Interval.hiOpt (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInvNarrow 2 0).itv
 #eval Scry.AiFixpoint.accepts Scry.AiExamples.AiEx.m16 Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInvNarrow
 "
 
@@ -43,7 +43,7 @@ def wideningSrc : String := "import Deriving\nimport Scry.AiExamples
 def constSrc : String := "import Deriving\nimport Scry.AiExamples
 
 #eval Scry.AiFixpoint.accepts Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constInv
-#eval Interval.hiOpt (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constInv 3 2).itv
+#eval Scry.AiDomain.Interval.hiOpt (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constInv 3 2).itv
 "
 
 /-- Nullness: the null dereference alarms, a safe array load does not. -/
@@ -77,19 +77,19 @@ def unsoundSrc : String := "import Deriving\nimport Scry.AiExamples
 /-- The domain operations, independent of the CFG. -/
 def latticeSrc : String := "import Deriving\nimport Scry.AiExamples
 
-#eval Interval.le (Interval.join (Interval.range 0 2) (Interval.range 5 7)) (Interval.range 0 7)
-#eval Interval.contains (Interval.join (Interval.range 0 2) (Interval.range 5 7)) 6
-#eval Interval.isTop (Interval.widen (Interval.range 0 2) (Interval.range 0 3))
-#eval Interval.hiOpt (Interval.narrow (Interval.range 0 9) (Interval.range 0 7))
+#eval Scry.AiDomain.Interval.le (Scry.AiDomain.Interval.join (Scry.AiDomain.Interval.range 0 2) (Scry.AiDomain.Interval.range 5 7)) (Scry.AiDomain.Interval.range 0 7)
+#eval Scry.AiDomain.Interval.contains (Scry.AiDomain.Interval.join (Scry.AiDomain.Interval.range 0 2) (Scry.AiDomain.Interval.range 5 7)) 6
+#eval Scry.AiDomain.Interval.isTop (Scry.AiDomain.Interval.widen (Scry.AiDomain.Interval.range 0 2) (Scry.AiDomain.Interval.range 0 3))
+#eval Scry.AiDomain.Interval.hiOpt (Scry.AiDomain.Interval.narrow (Scry.AiDomain.Interval.range 0 9) (Scry.AiDomain.Interval.range 0 7))
 "
 
 /-- Machine widths: a sum that wraps becomes `Top`, a safe one stays a point, and
 unsigned subtraction that would underflow is `Top`. -/
 def widthSrc : String := "import Deriving\nimport Scry.AiExamples
 
-#eval Interval.isTop (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.lit 250) (Scry.AiCfg.AExpr.lit 10))).itv
-#eval Interval.hiOpt (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.lit 2) (Scry.AiCfg.AExpr.lit 3))).itv
-#eval Interval.isTop (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.sub (Scry.AiCfg.AExpr.lit 5) (Scry.AiCfg.AExpr.lit 9))).itv
+#eval Scry.AiDomain.Interval.isTop (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.lit 250) (Scry.AiCfg.AExpr.lit 10))).itv
+#eval Scry.AiDomain.Interval.hiOpt (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.lit 2) (Scry.AiCfg.AExpr.lit 3))).itv
+#eval Scry.AiDomain.Interval.isTop (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.sub (Scry.AiCfg.AExpr.lit 5) (Scry.AiCfg.AExpr.lit 9))).itv
 "
 
 def scryGroup : Group where

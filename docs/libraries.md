@@ -176,7 +176,7 @@ Sharing has two parts:
 
 ## H14 S1: a usable HDL: names, bundles, composition, reset, emitters
 
-Driven by a real design (a UART on a Lattice iCEstick, written in this library and run on
+Driven by a real design (a UART on a Scry.AiDomain.Lattice iCEstick, written in this library and run on
 the board; its findings G1–G10 are the requirements). Design notes:
 `wiz-notes/hdl-usability.md`. Everything is in `hdl/src/Hdl/Core.wiz`; examples and
 tests in `hdl/examples/hdl-compose.wiz` (group `hdl`) and in the `scaling` group.
@@ -1973,7 +1973,7 @@ and doc comments; std's tests check one example of each.
 | `lib/Data/Order.wiz` | the classes `LE`, `LT`, `Equiv`: notation `a ≤ b`, `a < b`, `a ≈ b` (propositions) |
 | `lib/Nat.wiz` | `congrArg`, `congrArg2`, `Eq.mp'`, `Eq.via`; the commutative semiring laws of `Nat`, cancellation, truncated subtraction; `Nat.Le`/`Nat.Lt` (`Nat.le m n = .true`, so many facts are `rfl`) with `≤`/`<` instances; `Ordering`, `Nat.cmp` |
 | `lib/Ring.wiz` | `nat_ring! lhs = rhs`: identities of commutative semirings at `Nat`, by reflection |
-| `lib/IntRing.wiz` | `int_ring! lhs = rhs` at `Int`; the ring laws `Int.add_comm` … `Int.neg_mul`; the pair representation `Int.ofPair a b = a - b` |
+| `lib/IntRing.wiz` | `int_ring! lhs = rhs` at `Int`; the ring laws `IntRing.Int.add_comm` … `IntRing.Int.neg_mul`; the pair representation `IntRing.Int.ofPair a b = a - b` |
 | `lib/IntOrder.wiz` | `IntOrder.Int.Le`/`IntOrder.Int.Lt` (`b - a` not negative) with `≤`/`<`; monotonicity, cancellation, `Int.abs` and the triangle inequality |
 | `lib/Rat.wiz` | `Q`: unreduced fractions with `≈`, an ordered field up to `≈` (`Q.inv`, `Q.mul_inv`, `Q.abs_add`, `Q.lt_ceil`); `q_ring! lhs ≈ rhs` |
 | `lib/RingTactic.wiz` | `by ring`: the three normalisers as a tactic that reads the goal |
@@ -1990,7 +1990,7 @@ def v (p q : Rat.Q) : (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q :=
 * **The normalisers** read the syntax of the equation (`+`, `*`, `-`, parentheses,
   ascriptions, numerals, and `Nat.succ` at `Nat`); every other subterm is an atom,
   compared by its syntax. Each side is reified as an expression over atoms
-  (`NatExpr`, `IntExpr`, `QExpr`), normalised to a sorted list of monomials, and the
+  (`NatExpr`, `IntRing.IntExpr`, `QExpr`), normalised to a sorted list of monomials, and the
   macro expands to `X.proveAt lhs rhs ρ e₁ e₂ rfl rfl rfl`: the kernel checks that the
   expressions evaluate to the sides and that their normal forms agree (with a Boolean
   comparison: an `rfl` at a list type computes through OTT's Σ of equations and is much
@@ -2001,14 +2001,14 @@ def v (p q : Rat.Q) : (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q :=
   (`Add.add`/`HAdd.hAdd`, `Mul.mul`, `Sub.sub`, `Neg.neg`, `Nat.add` …, `OfNat.ofNat`,
   literals, `Nat.succ`; atoms compared with `Expr.beq`, so `f x` and `f (x)` are one
   atom), compares the normal forms itself (a false identity is an error naming both
-  sides) and closes the goal with `NatExpr.prove ρ e₁ e₂ Ring.trivial` (or `IntExpr`,
+  sides) and closes the goal with `NatExpr.prove ρ e₁ e₂ Ring.trivial` (or `IntRing.IntExpr`,
   `QExpr`), which the kernel checks by computing. `def t (a b : Int) : (a - b) * (a + b)
   = a * a - b * b := by ring`.
 * **The `!` forms are term macros**, so the equation is written twice (statement and
   proof): a term macro sees only its own syntax. They remain for terms (`Eq.trans (…)
   (int_ring! …)`), where no goal is at hand.
 * **`int_ring!` is bootstrapped.** Its soundness needs the ring laws of `Int`, proved by
-  `int_pair_ring!`, which maps an integer identity through `Int.ofPair` to a `nat_ring!`
+  `int_pair_ring!`, which maps an integer identity through `IntRing.Int.ofPair` to a `nat_ring!`
   identity (slower; use `int_ring!`).
 * **`Q` is not reduced**: `p ≈ q` is `p.num · q.den = q.num · p.den`, so every law is an
   integer identity and `q_ring!` is `int_ring!` on numerators and denominators. Use the
@@ -2299,7 +2299,7 @@ is the native one, a `U64Map` from an e-node hash to a bucket of `(e-node, class
 `add` and `rebuild` do one bucket lookup and one cons per node instead of scanning a flat
 association list. The record has six fields (`parent`, `rank`, `nodes`, `etable`, `next`,
 `log`); `nodes` is a list, newest first. The module also carries the pieces the old
-native backend added: per-e-class analyses (the `Interval` lattice of `Scry.AiDomain`,
+native backend added: per-e-class analyses (the `Scry.AiDomain.Interval` lattice of `Scry.AiDomain`,
 with guarded rewrites), union explanations (a flat proof forest, `explain`), node/round/
 clock limits with a reported stop reason (`saturateLimited`), and the `Option Nat` cost
 view (`costsOpt`/`costOpt`). `explain` needs the rule index, so the rule-index forms are
@@ -2315,7 +2315,7 @@ relations (a column is not an assertion: a term table `un(term, op, child)` has 
 `eqsort` columns and unions nothing), rules whose head is an equality assertion
 (`Scry.Head.eqAssert`), and a plan interpreter that calls `mergeFacts` and canonicalises
 the database between rounds. A lattice relation keyed by an `eqsort` column is the
-e-class analysis (`itv : EClass → Interval`); `Plan.evalAn` adds guarded rewrites between
+e-class analysis (`itv : EClass → Scry.AiDomain.Interval`); `Plan.evalAn` adds guarded rewrites between
 canonicalise passes, so the analysis rule and the rewrite refine each other
 (`examples/scry-egraph-join.wiz` reproduces the analysis example's digest through the
 plan). This is the second S12 slice: no semi-naive delta across rebuild, no

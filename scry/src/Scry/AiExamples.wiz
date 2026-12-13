@@ -85,8 +85,8 @@ def Scry.AiExamples.AiEx.ovfInv : Scry.AiFixpoint.AState := Scry.AiFixpoint.fixp
 /-- An unsound alleged post-Scry.AiFixpoint.fixpoint: the constant program, but block 3 claims `z = 5`
 while its predecessor computes `z = 6`. -/
 def Scry.AiExamples.AiEx.constBadInv : Scry.AiFixpoint.AState :=
-  Scry.AiFixpoint.AState.set 3 (AiEnv.set 2 (Value.ofNat 5) (AiEnv.topOf Scry.AiExamples.AiEx.constCfg.vars)) Scry.AiExamples.AiEx.constInv
+  Scry.AiFixpoint.AState.set 3 (Scry.AiDomain.AiEnv.set 2 (Scry.AiDomain.Value.ofNat 5) (Scry.AiDomain.AiEnv.topOf Scry.AiExamples.AiEx.constCfg.vars)) Scry.AiExamples.AiEx.constInv
 
 /-- The value of variable `x` in block `p` of a post-Scry.AiFixpoint.fixpoint. -/
-def Scry.AiExamples.AiEx.valueAt (cfg : Scry.AiCfg.ACfg) (inv : Scry.AiFixpoint.AState) (p x : Nat) : Value :=
-  AiEnv.getD (Scry.AiFixpoint.AState.at cfg inv p) x Value.top
+def Scry.AiExamples.AiEx.valueAt (cfg : Scry.AiCfg.ACfg) (inv : Scry.AiFixpoint.AState) (p x : Nat) : Scry.AiDomain.Value :=
+  Scry.AiDomain.AiEnv.getD (Scry.AiFixpoint.AState.at cfg inv p) x Scry.AiDomain.Value.top

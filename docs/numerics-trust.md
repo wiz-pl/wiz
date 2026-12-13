@@ -151,7 +151,7 @@ parses back to the same double.
 
 The exact strings (scientific form) are pinned in `Tests/Groups/Numerics.lean`:
 
-| Value | `Float64.toString` |
+| Scry.AiDomain.Value | `Float64.toString` |
 |---|---|
 | `0` | `0E0` |
 | `-0.0` | `-0E0` |

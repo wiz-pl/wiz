@@ -38,7 +38,7 @@ at all.
 
 ## The rule
 
-The term change (`Wiz/Core/Term.lean`, `Wiz/Core/Value.lean`):
+The term change (`Wiz/Core/Term.lean`, `Wiz/Core/Scry.AiDomain.Value.lean`):
 
 ```
 structure BinderSorts where dom : Level; cod : Level

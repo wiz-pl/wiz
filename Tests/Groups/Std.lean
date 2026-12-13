@@ -89,11 +89,11 @@ def stdGroup : Group where
     { name := "int_ring! and the ring laws of Int", run := fun _ =>
         okLibs ("import IntRing\ndef t (a b : Int) : (a - b) * (a + b) = a * a - b * b := int_ring! (a - b) * (a + b) = a * a - b * b\n" ++
           "def u (a b c : Int) : -(a - b) * c + a * c = b * c := int_ring! -(a - b) * c + a * c = b * c\n" ++
-          "#check Int.mul_comm\n#check Int.neg_mul\n#check Int.mul_add\n#print axioms Int.mul_add")
-          ["Int.mul_comm : (a : Int) → (b : Int) → a * b = b * a",
-           "Int.neg_mul : (a : Int) → (b : Int) → -a * b = - (a * b)",
-           "Int.mul_add : (a : Int) → (b : Int) → (c : Int) → a * (b + c) = a * b + a * c",
-           "'Int.mul_add' does not depend on any axioms"] },
+          "#check IntRing.Int.mul_comm\n#check IntRing.Int.neg_mul\n#check IntRing.Int.mul_add\n#print axioms IntRing.Int.mul_add")
+          ["IntRing.Int.mul_comm : (a : Int) → (b : Int) → a * b = b * a",
+           "IntRing.Int.neg_mul : (a : Int) → (b : Int) → -a * b = - (a * b)",
+           "IntRing.Int.mul_add : (a : Int) → (b : Int) → (c : Int) → a * (b + c) = a * b + a * c",
+           "'IntRing.Int.mul_add' does not depend on any axioms"] },
     { name := "int_ring! rejects an equation that is not an identity", run := fun _ =>
         failsLibs "import IntRing\ndef bad (a b : Int) : a - b = b - a := int_ring! a - b = b - a" "not definitionally equal" },
     { name := "the order of Int, absolute value, the triangle inequality", run := fun _ =>

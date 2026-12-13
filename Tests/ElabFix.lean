@@ -710,11 +710,11 @@ def group : Group where
         -- at once and this case took 8.3 s there (CI 48091443922), while 12 s still rejects
         -- the 17 s regression.
         failsLibsWithin 12 ("import Int\nimport Logic\n" ++
-          "def Int.ofPair (a b : Nat) : Int := Int.subNatNat a b\n" ++
-          "axiom ofPair_negate (a b : Nat) : -(Int.ofPair a b) = Int.ofPair b a\n" ++
-          "axiom ofPair_add (a b c d : Nat) : Int.ofPair a b + Int.ofPair c d = Int.ofPair (a + c) (b + d)\n" ++
-          "def r (a b c d : Nat) : Int.ofPair a b + -(Int.ofPair c d) = Int.ofPair (a + d) (b + c) :=\n" ++
-          "  Logic.Eq.trans (Logic.Eq.congrArg (fun y => Int.ofPair _ _ + y) (ofPair_negate _ _)) (ofPair_add _ _ _ _)\n")
+          "def IntRing.Int.ofPair (a b : Nat) : Int := Int.subNatNat a b\n" ++
+          "axiom ofPair_negate (a b : Nat) : -(IntRing.Int.ofPair a b) = IntRing.Int.ofPair b a\n" ++
+          "axiom ofPair_add (a b c d : Nat) : IntRing.Int.ofPair a b + IntRing.Int.ofPair c d = IntRing.Int.ofPair (a + c) (b + d)\n" ++
+          "def r (a b c d : Nat) : IntRing.Int.ofPair a b + -(IntRing.Int.ofPair c d) = IntRing.Int.ofPair (a + d) (b + c) :=\n" ++
+          "  Logic.Eq.trans (Logic.Eq.congrArg (fun y => IntRing.Int.ofPair _ _ + y) (ofPair_negate _ _)) (ofPair_add _ _ _ _)\n")
           "outside the pattern fragment" },
     { name := "a recursive call may pass the parameters and only the structural argument (wiz-reals P12)", run := fun _ =>
         okLib ("import Prelude\n" ++

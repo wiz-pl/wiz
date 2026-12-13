@@ -112,14 +112,14 @@ def IntOrder.Int.le_of_nonneg (a : Int) (h : IntOrder.Int.NonNeg a) : IntOrder.I
 -- ## Pairs and the order
 
 /-- `b ≤ a → 0 ≤ a - b` for natural numbers. -/
-def IntOrder.Int.ofPair_nonneg (a b : Nat) (h : Nat.Le b a) : IntOrder.Int.NonNeg (Int.ofPair a b) :=
-  Int.ofPair_cases a b IntOrder.Int.NonNeg (fun x _ => rfl)
+def IntOrder.Int.ofPair_nonneg (a b : Nat) (h : Nat.Le b a) : IntOrder.Int.NonNeg (IntRing.Int.ofPair a b) :=
+  IntRing.Int.ofPair_cases a b IntOrder.Int.NonNeg (fun x _ => rfl)
     (fun x eb => absurd (Nat.not_add_succ_le a x (Logic.Eq.mp' (fun (y : Nat) => Nat.Le y a) eb h)))
 /-- An integer is non-negative, or its negative is positive (`-a - 1 ≥ 0`). -/
 def IntOrder.Int.nonneg_or_pos : (a : Int) → IntOrder.Int.NonNeg a ∨ IntOrder.Int.NonNeg (-a - 1)
   | .ofNat _ => Logic.Or.inl rfl
   | .negSucc n => Logic.Or.inr (IntOrder.Int.NonNeg.congr
-      (Logic.Eq.symm (Logic.Eq.trans (Logic.Eq.congrArg (fun z => z - 1) (Int.ofNat_pair (Nat.succ n))) (Int.ofPair_sub (Nat.succ n) 0 1 0)))
+      (Logic.Eq.symm (Logic.Eq.trans (Logic.Eq.congrArg (fun z => z - 1) (IntRing.Int.ofNat_pair (Nat.succ n))) (IntRing.Int.ofPair_sub (Nat.succ n) 0 1 0)))
       (IntOrder.Int.ofPair_nonneg (Nat.succ n + 0) (0 + 1) rfl))
 
 /-- `a ≤ b` or `b < a`. -/
@@ -199,7 +199,7 @@ def IntOrder.Int.lt_of_mul_lt_mul_left (c a b : Int) (hc : IntOrder.Int.NonNeg c
     (fun h' => h')
 /-- `0 < n + 1`. -/
 def IntOrder.Int.ofNat_succ_pos (n : Nat) : IntOrder.Int.Lt 0 (Int.ofNat (Nat.succ n)) :=
-  IntOrder.Int.NonNeg.congr (Logic.Eq.symm (Logic.Eq.trans (Logic.Eq.congrArg (fun z => z - (0 + 1)) (Int.ofNat_pair (Nat.succ n))) (Int.ofPair_sub (Nat.succ n) 0 1 0)))
+  IntOrder.Int.NonNeg.congr (Logic.Eq.symm (Logic.Eq.trans (Logic.Eq.congrArg (fun z => z - (0 + 1)) (IntRing.Int.ofNat_pair (Nat.succ n))) (IntRing.Int.ofPair_sub (Nat.succ n) 0 1 0)))
       (IntOrder.Int.ofPair_nonneg (Nat.succ n + 0) (0 + 1) rfl)
 
 -- ## Absolute value

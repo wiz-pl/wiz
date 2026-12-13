@@ -657,7 +657,7 @@ endmodule
 The library also has bundles of named signals (`deriving Bundle`), reset and enable,
 test benches, waveforms (VCD) and pin constraints, and the combinators come with
 lemmas (`Circuit.run_seq`: running `seq a b` is running `b` on the outputs of `a`). A
-UART for a Lattice iCEstick FPGA board is written in it.
+UART for a Scry.AiDomain.Lattice iCEstick FPGA board is written in it.
 (`examples/tour/10-hdl.wiz`; `hdl/examples/hdl.wiz`, `hdl/examples/hdl-compose.wiz`;
 [libraries.md](libraries.md), H14.)
 

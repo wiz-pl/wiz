@@ -1313,7 +1313,7 @@ default options (`master` at `f045e5ea1`). "Listed" means `#print axioms d` name
 
 | component | what is trusted | listed? | notes |
 |---|---|---|---|
-| the Lean kernel | `Wiz/Core/{Term,Value,Level,QPoly,Usage,Eval,Conv,Check,Templates}.lean`, `Wiz/Rig.lean`, `Wiz/Rig/Instances.lean` (6 286 lines by `wc -l`, 2026-11-22) | — | not proved; termination not proved (all `partial`) |
+| the Lean kernel | `Wiz/Core/{Term,Scry.AiDomain.Value,Level,QPoly,Usage,Eval,Conv,Check,Templates}.lean`, `Wiz/Rig.lean`, `Wiz/Rig/Instances.lean` (6 286 lines by `wc -l`, 2026-11-22) | — | not proved; termination not proved (all `partial`) |
 | Lean's compiler and runtime | they run the Lean kernel; Lean's `Nat` under the native operations | — | |
 | `selfhost/Kernel.wiz` and the self-hosted frontend | for the self-hosted toolchain only; the frontend is trusted for what `checkDecl` does not see (unique names: Y4, F11; levels) | — | Wiz's own backend runs it |
 | templates and kernel-built types | `Templates.lean`, method/motive types, the terms built in `vEq`/`vEqType`/`vCast` | — | type-checked by audit-2's tests (#120), not by the kernel |
@@ -1333,7 +1333,7 @@ default options (`master` at `f045e5ea1`). "Listed" means `#print axioms d` name
 The **de Bruijn criterion** asks that a proof checker have a small, independent kernel
 that checks everything. Wiz's situation:
 
-* **Size.** The Lean kernel is `Wiz/Core/{Term,Value,Level,QPoly,Usage,Eval,Conv,Check,
+* **Size.** The Lean kernel is `Wiz/Core/{Term,Scry.AiDomain.Value,Level,QPoly,Usage,Eval,Conv,Check,
   Templates}.lean` plus `Wiz/Rig.lean` and `Wiz/Rig/Instances.lean`: **6 286 lines** at
   `d853fde79` (2026-11-22; `wc -l` over the eleven files), **4 998** excluding blank lines
   and lines that start with `--` (the same `grep -v` over the concatenation). It was about

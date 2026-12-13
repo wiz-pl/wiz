@@ -5,7 +5,7 @@ Wiz/
   Rig.lean               Rig / QRig classes: the algebra of quantities
   Rig/Instances.lean     Unit (plain MLTT), Nat (exact counts), ZeroOneMany (Idris 2)
   Core/Term.lean         core syntax (de Bruijn indices), Decl, Globals
-  Core/Value.lean        semantic domain: neutrals + closures (de Bruijn levels)
+  Core/Scry.AiDomain.Value.lean        semantic domain: neutrals + closures (de Bruijn levels)
   Core/Eval.lean         eval, vApp, Closure.inst, quote, nf
   Core/Conv.lean         definitional equality with η
   Core/Usage.lean        usage vectors

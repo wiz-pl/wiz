@@ -16,7 +16,7 @@ def all : (a b : Nat) → a + b = b + a := by ring   -- the binders are introduc
 
 The goal (after introducing its `∀`s) is `lhs = rhs` at `Nat` or `Int`, or `lhs ≈ rhs`
 at `Rat.Q` (lib/Rat.wiz). The tactic looks inside the equation with `TacticM.eqView`, reifies
-both sides as expressions over atoms (`Ring.NatExpr`, `IntExpr`, `Rat.QExpr`: the normalisers of
+both sides as expressions over atoms (`Ring.NatExpr`, `IntRing.IntExpr`, `Rat.QExpr`: the normalisers of
 `nat_ring!`, `int_ring!` and `q_ring!`), compares their normal forms itself, so that a
 false equation gets a clear error, and closes the goal with the normaliser's soundness
 lemma (`Ring.NatExpr.prove ρ e₁ e₂ RingTactic.Ring.trivial`), which the kernel checks by computing the
@@ -139,8 +139,8 @@ def RingTactic.RingT.E.toNat : RingTactic.RingT.E → Ring.NatExpr
   | .mul a b => .mul (RingTactic.RingT.E.toNat a) (RingTactic.RingT.E.toNat b)
   | .neg a => RingTactic.RingT.E.toNat a
   | .sub a b => .add (RingTactic.RingT.E.toNat a) (RingTactic.RingT.E.toNat b)
-/-- As an `IntExpr`. -/
-def RingTactic.RingT.E.toInt : RingTactic.RingT.E → IntExpr
+/-- As an `IntRing.IntExpr`. -/
+def RingTactic.RingT.E.toInt : RingTactic.RingT.E → IntRing.IntExpr
   | .atom i => .atom i
   | .lit n => .lit n
   | .add a b => .add (RingTactic.RingT.E.toInt a) (RingTactic.RingT.E.toInt b)
@@ -155,7 +155,7 @@ def RingTactic.RingT.E.toQ : RingTactic.RingT.E → Rat.QExpr
   | .mul a b => .mul (RingTactic.RingT.E.toQ a) (RingTactic.RingT.E.toQ b)
   | .neg a => .neg (RingTactic.RingT.E.toQ a)
   | .sub a b => .sub (RingTactic.RingT.E.toQ a) (RingTactic.RingT.E.toQ b)
-/-- As a term of the expression type `pre` (`"Ring.NatExpr"`, `"IntExpr"`, `"Rat.QExpr"`). -/
+/-- As a term of the expression type `pre` (`"Ring.NatExpr"`, `"IntRing.IntExpr"`, `"Rat.QExpr"`). -/
 def RingTactic.RingT.E.toExpr (pre : String) : RingTactic.RingT.E → Expr
   | .atom i => .app (.const (String.append pre ".atom")) (.lit i)
   | .lit n => .app (.const (String.append pre ".lit")) (.lit n)
@@ -172,15 +172,15 @@ def RingTactic.RingT.listE (ty : Expr) : List Expr → Expr
 (The same Boolean the kernel computes from `RingTactic.Ring.trivial`.) -/
 def RingTactic.RingT.agree (ty : String) (n : Nat) (a b : RingTactic.RingT.E) : Bool :=
   if Expr.nameEq ty "Nat" then Ring.NatPoly.beq (Ring.NatExpr.norm (RingTactic.RingT.E.toNat a)) (Ring.NatExpr.norm (RingTactic.RingT.E.toNat b))
-  else if Expr.nameEq ty "Int" then IntPoly.beq (IntExpr.norm (RingTactic.RingT.E.toInt a)) (IntExpr.norm (RingTactic.RingT.E.toInt b))
+  else if Expr.nameEq ty "Int" then IntRing.IntPoly.beq (IntRing.IntExpr.norm (RingTactic.RingT.E.toInt a)) (IntRing.IntExpr.norm (RingTactic.RingT.E.toInt b))
   else
     let qa := RingTactic.RingT.E.toQ a;
     let qb := RingTactic.RingT.E.toQ b;
     Bool.and (Bool.and (Rat.QExpr.wf n qa) (Rat.QExpr.wf n qb))
-      (IntPoly.beq (IntExpr.norm (.mul (Rat.QExpr.toFrac qa).1 (Rat.QExpr.toFrac qb).2)) (IntExpr.norm (.mul (Rat.QExpr.toFrac qb).1 (Rat.QExpr.toFrac qa).2)))
+      (IntRing.IntPoly.beq (IntRing.IntExpr.norm (.mul (Rat.QExpr.toFrac qa).1 (Rat.QExpr.toFrac qb).2)) (IntRing.IntExpr.norm (.mul (Rat.QExpr.toFrac qb).1 (Rat.QExpr.toFrac qa).2)))
 /-- The expression type of a carrier. -/
 def RingTactic.RingT.pre (ty : String) : String :=
-  if Expr.nameEq ty "Nat" then "Ring.NatExpr" else if Expr.nameEq ty "Int" then "IntExpr" else "Rat.QExpr"
+  if Expr.nameEq ty "Nat" then "Ring.NatExpr" else if Expr.nameEq ty "Int" then "IntRing.IntExpr" else "Rat.QExpr"
 
 -- ## The tactic
 

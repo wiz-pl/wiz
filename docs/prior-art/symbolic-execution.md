@@ -931,7 +931,7 @@ the numbering are entries that were dropped.
 
 ### Abstract interpretation and dataflow
 
-[S48] P. Cousot, R. Cousot, "Abstract Interpretation: A Unified Lattice Model for Static Analysis of Programs by Construction or Approximation of Fixpoints", *POPL 1977*, 238–252. DOI 10.1145/512950.512973. **H** — Galois connections, widening.
+[S48] P. Cousot, R. Cousot, "Abstract Interpretation: A Unified Scry.AiDomain.Lattice Model for Static Analysis of Programs by Construction or Approximation of Fixpoints", *POPL 1977*, 238–252. DOI 10.1145/512950.512973. **H** — Galois connections, widening.
 [S49] G. A. Kildall, "A Unified Approach to Global Program Optimization", *POPL 1973*, 194–206. DOI 10.1145/512927.512945. **H** — monotone frameworks, MOP/MFP.
 [S56] X. Rival, L. Mauborgne, "The Trace Partitioning Abstract Domain", *ACM TOPLAS* 29(5):26, 2007. DOI 10.1145/1275497.1275501. **H**.
 

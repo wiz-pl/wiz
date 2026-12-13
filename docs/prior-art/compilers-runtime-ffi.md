@@ -785,7 +785,7 @@ not copy a DOI from an [M] entry without checking it.
 
 ### Regions, linearity, ownership
 
-22. **[tofte94] [V]** M. Tofte, J.-P. Talpin. *Implementation of the Typed Call-by-Value
+22. **[tofte94] [V]** M. Tofte, J.-P. Talpin. *Implementation of the Typed Call-by-Scry.AiDomain.Value
     λ-Calculus using a Stack of Regions.* POPL 1994. doi:10.1145/174675.177855.
 23. **[cyclone02] [V]** D. Grossman, G. Morrisett, T. Jim, M. Hicks, Y. Wang, J. Cheney.
     *Region-Based Memory Management in Cyclone.* PLDI 2002. doi:10.1145/512529.512563.

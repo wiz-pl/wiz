@@ -2309,4 +2309,4 @@ Cited from the code or from memory, **not re-checked**:
   `Conv.lean`).
 * G. Gilbert, J. Cockx, M. Sozeau, N. Tabareau. *Definitional Proof-Irrelevance without
   K.* POPL 2019.
-* A. Kovács, *elaboration-zoo* (cited in `Value.lean` for the NbE design).
+* A. Kovács, *elaboration-zoo* (cited in `Scry.AiDomain.Value.lean` for the NbE design).

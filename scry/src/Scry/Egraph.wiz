@@ -71,7 +71,7 @@ used by the old native backend is still available as `costsOpt`/`costOpt` (there
 
 ## E-class analyses, explanations, limits
 
-* **Analyses.** `analyse` joins an analysis lattice (`Interval` from `Scry.AiDomain`)
+* **Analyses.** `analyse` joins an analysis lattice (`Scry.AiDomain.Interval` from `Scry.AiDomain`)
   per e-class after a rebuild; `saturateAn` recomputes it every round and
   `GuardedRewrite` lets a rule require an analysis fact before it fires.
 * **Explanations.** Every union records a `UnionStep` (the two roots and why: an
@@ -727,23 +727,23 @@ def Scry.Egraph.EGraph.matches (g : Scry.Egraph.EGraph) (p : Scry.Egraph.Pat) : 
 
 /-- An analysis state: one lattice value per e-class (absent = `bot`). -/
 structure Scry.Egraph.EClassAn where
-  vals : WordMap.U64Map Interval
+  vals : WordMap.U64Map Scry.AiDomain.Interval
 
 def Scry.Egraph.EClassAn.empty : Scry.Egraph.EClassAn :=
   Scry.Egraph.EClassAn.mk WordMap.U64Map.empty
 
-def Scry.Egraph.EClassAn.get (an : Scry.Egraph.EClassAn) (cls : Nat) : Interval :=
-  WordMap.U64Map.findD an.vals (Word.U64.ofNat cls) Interval.ebot
+def Scry.Egraph.EClassAn.get (an : Scry.Egraph.EClassAn) (cls : Nat) : Scry.AiDomain.Interval :=
+  WordMap.U64Map.findD an.vals (Word.U64.ofNat cls) Scry.AiDomain.Interval.ebot
 
 /-- How a node's analysis value is computed from its operator and its children's
 values. Leaves are just nodes with no arguments. -/
 structure Scry.Egraph.AnSpec where
-  node : Nat → List Interval → Interval
+  node : Nat → List Scry.AiDomain.Interval → Scry.AiDomain.Interval
 
 /-- The children's values, in order, or `none` when a child has no value yet (the node
 waits for the next pass, so a value propagates from the leaves up instead of a
 not-yet-analysed child being read as `top`). -/
-def Scry.Egraph.AnSpec.childValsOpt (an : Scry.Egraph.EClassAn) : List Nat → Option (List Interval)
+def Scry.Egraph.AnSpec.childValsOpt (an : Scry.Egraph.EClassAn) : List Nat → Option (List Scry.AiDomain.Interval)
   | .nil => .some .nil
   | .cons a as =>
     match WordMap.U64Map.find an.vals (Word.U64.ofNat a) with
@@ -755,14 +755,14 @@ def Scry.Egraph.AnSpec.childValsOpt (an : Scry.Egraph.EClassAn) : List Nat → O
 
 /-- The join of one class's value into the analysis map (a helper so the result type of
 the `if` is known). -/
-def Scry.Egraph.egAnStep (same : Bool) (vals : WordMap.U64Map Interval) (changed : Bool) (cls : Nat)
-    (nv : Interval) : WordMap.U64Map Interval × Bool :=
+def Scry.Egraph.egAnStep (same : Bool) (vals : WordMap.U64Map Scry.AiDomain.Interval) (changed : Bool) (cls : Nat)
+    (nv : Scry.AiDomain.Interval) : WordMap.U64Map Scry.AiDomain.Interval × Bool :=
   if same then (vals, changed) else (WordMap.U64Map.insert vals (Word.U64.ofNat cls) nv, .true)
 
 /-- One join pass over every node: raise each class's value to the join with each of its
 nodes' values. -/
 def Scry.Egraph.EGraph.anPass (g : Scry.Egraph.EGraph) (spec : Scry.Egraph.AnSpec) :
-    List (Nat × Scry.Egraph.ENode) → WordMap.U64Map Interval → Bool → WordMap.U64Map Interval × Bool
+    List (Nat × Scry.Egraph.ENode) → WordMap.U64Map Scry.AiDomain.Interval → Bool → WordMap.U64Map Scry.AiDomain.Interval × Bool
   | .nil, vals, changed => (vals, changed)
   | .cons p rest, vals, changed =>
     let cls := Scry.Egraph.EGraph.find g p.1;
@@ -770,14 +770,14 @@ def Scry.Egraph.EGraph.anPass (g : Scry.Egraph.EGraph) (spec : Scry.Egraph.AnSpe
     | .none => Scry.Egraph.EGraph.anPass g spec rest vals changed
     | .some cvals =>
       let v := spec.node p.2.op cvals;
-      let old := WordMap.U64Map.findD vals (Word.U64.ofNat cls) Interval.ebot;
-      let nv := Interval.join old v;
-      let same := Bool.and (Interval.le nv old) (Interval.le old nv);
+      let old := WordMap.U64Map.findD vals (Word.U64.ofNat cls) Scry.AiDomain.Interval.ebot;
+      let nv := Scry.AiDomain.Interval.join old v;
+      let same := Bool.and (Scry.AiDomain.Interval.le nv old) (Scry.AiDomain.Interval.le old nv);
       let r := Scry.Egraph.egAnStep same vals changed cls nv;
       Scry.Egraph.EGraph.anPass g spec rest r.1 r.2
 
-def Scry.Egraph.EGraph.anPassGo (g : Scry.Egraph.EGraph) (spec : Scry.Egraph.AnSpec) : Nat → WordMap.U64Map Interval →
-    WordMap.U64Map Interval
+def Scry.Egraph.EGraph.anPassGo (g : Scry.Egraph.EGraph) (spec : Scry.Egraph.AnSpec) : Nat → WordMap.U64Map Scry.AiDomain.Interval →
+    WordMap.U64Map Scry.AiDomain.Interval
   | .zero, vals => vals
   | .succ k, vals =>
     let r := Scry.Egraph.EGraph.anPass g spec g.nodes vals .false;

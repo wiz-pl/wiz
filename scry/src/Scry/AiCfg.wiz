@@ -8,7 +8,7 @@ import Scry.AiDomain
 
 The frontend-independent half of the abstract-interpretation core: a small language
 (`Scry.AiCfg.AExpr`/`Scry.AiCfg.ACond`/`Scry.AiCfg.AStmt`), a CFG (`Scry.AiCfg.ACfg`/`Scry.AiCfg.AEdge`), and the concrete-ish transfer
-functions for the `Value` domain of `Scry.AiDomain`. There is no parser and no Wil
+functions for the `Scry.AiDomain.Value` domain of `Scry.AiDomain`. There is no parser and no Wil
 dependency: a Wil lowering will construct these values in stage S2/S5.
 
 The language has the operations the S5 alarms need: machine-width `add`/`sub`/`mul`,
@@ -31,7 +31,7 @@ structure Scry.AiCfg.AiMach where
   width : Nat
 
 /-- The largest unsigned value at this width. -/
-def Scry.AiCfg.AiMach.maxVal (m : Scry.AiCfg.AiMach) : Nat := Ai.maxVal m.width
+def Scry.AiCfg.AiMach.maxVal (m : Scry.AiCfg.AiMach) : Nat := Scry.AiDomain.Ai.maxVal m.width
 /-- The number of representable values. -/
 def Scry.AiCfg.AiMach.modulus (m : Scry.AiCfg.AiMach) : Nat := Nat.pow 2 m.width
 
@@ -83,20 +83,20 @@ inductive Scry.AiCfg.AStmt where
   | skip
   deriving BEq, Repr
 
--- ## Value-level operations
+-- ## Scry.AiDomain.Value-level operations
 
 /-- Build a numeric value, tightening the interval only if the constant is known and the
 interval is not `Top` (so an out-of-range result is never narrowed to a wrong point). -/
-def Scry.AiCfg.AiValue.num (itv : Interval) (cst : Const) : Value :=
-  Value.norm (Value.mk itv cst Null.nonNull)
+def Scry.AiCfg.AiValue.num (itv : Scry.AiDomain.Interval) (cst : Scry.AiDomain.Const) : Scry.AiDomain.Value :=
+  Scry.AiDomain.Value.norm (Scry.AiDomain.Value.mk itv cst Scry.AiDomain.Null.nonNull)
 
 /-- A word of width `m`: a point if representable, otherwise `Top`. -/
-def Scry.AiCfg.AiValue.word (m : Scry.AiCfg.AiMach) (n : Nat) : Value := match Nat.lt n (Scry.AiCfg.AiMach.modulus m) with
+def Scry.AiCfg.AiValue.word (m : Scry.AiCfg.AiMach) (n : Nat) : Scry.AiDomain.Value := match Nat.lt n (Scry.AiCfg.AiMach.modulus m) with
   | .true => Scry.AiCfg.AiValue.num (.range n n) (.known n)
   | .false => Scry.AiCfg.AiValue.num .top .unknown
 
 /-- Addition of intervals, width-aware. -/
-def Scry.AiCfg.Interval.add (m : Scry.AiCfg.AiMach) : Interval → Interval → Interval
+def Scry.AiCfg.Interval.add (m : Scry.AiCfg.AiMach) : Scry.AiDomain.Interval → Scry.AiDomain.Interval → Scry.AiDomain.Interval
   | .bot, _ => .bot
   | _, .bot => .bot
   | .range al ah, .range bl bh =>
@@ -107,7 +107,7 @@ def Scry.AiCfg.Interval.add (m : Scry.AiCfg.AiMach) : Interval → Interval → 
   | _, _ => .top
 
 /-- Subtraction of unsigned intervals: underflow (any `a < b` possible) gives `Top`. -/
-def Scry.AiCfg.Interval.sub (m : Scry.AiCfg.AiMach) : Interval → Interval → Interval
+def Scry.AiCfg.Interval.sub (m : Scry.AiCfg.AiMach) : Scry.AiDomain.Interval → Scry.AiDomain.Interval → Scry.AiDomain.Interval
   | .bot, _ => .bot
   | _, .bot => .bot
   | .range al ah, .range bl bh =>
@@ -117,7 +117,7 @@ def Scry.AiCfg.Interval.sub (m : Scry.AiCfg.AiMach) : Interval → Interval → 
   | _, _ => .top
 
 /-- Multiplication of unsigned intervals, width-aware. -/
-def Scry.AiCfg.Interval.mul (m : Scry.AiCfg.AiMach) : Interval → Interval → Interval
+def Scry.AiCfg.Interval.mul (m : Scry.AiCfg.AiMach) : Scry.AiDomain.Interval → Scry.AiDomain.Interval → Scry.AiDomain.Interval
   | .bot, _ => .bot
   | _, .bot => .bot
   | .range al ah, .range bl bh =>
@@ -129,27 +129,27 @@ def Scry.AiCfg.Interval.mul (m : Scry.AiCfg.AiMach) : Interval → Interval → 
 
 /-- Constant arithmetic: known only when both sides are known and the result is
 representable. -/
-def Scry.AiCfg.Const.addC (m : Scry.AiCfg.AiMach) : Const → Const → Const
+def Scry.AiCfg.Const.addC (m : Scry.AiCfg.AiMach) : Scry.AiDomain.Const → Scry.AiDomain.Const → Scry.AiDomain.Const
   | .known a, .known b => match Nat.lt (Nat.add a b) (Scry.AiCfg.AiMach.modulus m) with
     | .true => .known (Nat.add a b)
     | .false => .unknown
   | _, _ => .unknown
 
-def Scry.AiCfg.Const.subC (m : Scry.AiCfg.AiMach) : Const → Const → Const
+def Scry.AiCfg.Const.subC (m : Scry.AiCfg.AiMach) : Scry.AiDomain.Const → Scry.AiDomain.Const → Scry.AiDomain.Const
   | .known a, .known b => match Nat.le b a with
     | .true => .known (Nat.sub a b)
     | .false => .unknown
   | _, _ => .unknown
 
-def Scry.AiCfg.Const.mulC (m : Scry.AiCfg.AiMach) : Const → Const → Const
+def Scry.AiCfg.Const.mulC (m : Scry.AiCfg.AiMach) : Scry.AiDomain.Const → Scry.AiDomain.Const → Scry.AiDomain.Const
   | .known a, .known b => match Nat.lt (Nat.mul a b) (Scry.AiCfg.AiMach.modulus m) with
     | .true => .known (Nat.mul a b)
     | .false => .unknown
   | _, _ => .unknown
 
 /-- Evaluate an expression abstractly. -/
-def Scry.AiCfg.AExpr.eval (m : Scry.AiCfg.AiMach) (env : AiEnv) : Scry.AiCfg.AExpr → Value
-  | .var x => AiEnv.getD env x Value.top
+def Scry.AiCfg.AExpr.eval (m : Scry.AiCfg.AiMach) (env : Scry.AiDomain.AiEnv) : Scry.AiCfg.AExpr → Scry.AiDomain.Value
+  | .var x => Scry.AiDomain.AiEnv.getD env x Scry.AiDomain.Value.top
   | .lit n => Scry.AiCfg.AiValue.word m n
   | .add a b =>
       let av := Scry.AiCfg.AExpr.eval m env a
@@ -164,75 +164,75 @@ def Scry.AiCfg.AExpr.eval (m : Scry.AiCfg.AiMach) (env : AiEnv) : Scry.AiCfg.AEx
       let bv := Scry.AiCfg.AExpr.eval m env b
       Scry.AiCfg.AiValue.num (Scry.AiCfg.Interval.mul m av.itv bv.itv) (Scry.AiCfg.Const.mulC m av.cst bv.cst)
   | .load _ _ _ => Scry.AiCfg.AiValue.num .top .unknown
-  | .alloc _ => Value.ptr
-  | .null => Value.null
+  | .alloc _ => Scry.AiDomain.Value.ptr
+  | .null => Scry.AiDomain.Value.null
 
 -- ## Guard refinement
 
 /-- Refine the interval of `x` by intersecting it with `i`; keep the other components. -/
-def Scry.AiCfg.AiEnv.refineItv (x : Nat) (i : Interval) (env : AiEnv) : AiEnv :=
-  let v := AiEnv.getD env x Value.top
-  AiEnv.set x (Value.norm (Value.mk (Interval.meet v.itv i) v.cst v.nul)) env
+def Scry.AiCfg.AiEnv.refineItv (x : Nat) (i : Scry.AiDomain.Interval) (env : Scry.AiDomain.AiEnv) : Scry.AiDomain.AiEnv :=
+  let v := Scry.AiDomain.AiEnv.getD env x Scry.AiDomain.Value.top
+  Scry.AiDomain.AiEnv.set x (Scry.AiDomain.Value.norm (Scry.AiDomain.Value.mk (Scry.AiDomain.Interval.meet v.itv i) v.cst v.nul)) env
 
 /-- Refine nullness of `x`, keeping its other components. -/
-def Scry.AiCfg.AiEnv.refineNull (x : Nat) (n : Null) (env : AiEnv) : AiEnv :=
-  let v := AiEnv.getD env x Value.top
-  AiEnv.set x (Value.mk v.itv (match n with | .nul => .cbot | _ => v.cst) n) env
+def Scry.AiCfg.AiEnv.refineNull (x : Nat) (n : Scry.AiDomain.Null) (env : Scry.AiDomain.AiEnv) : Scry.AiDomain.AiEnv :=
+  let v := Scry.AiDomain.AiEnv.getD env x Scry.AiDomain.Value.top
+  Scry.AiDomain.AiEnv.set x (Scry.AiDomain.Value.mk v.itv (match n with | .nul => .cbot | _ => v.cst) n) env
 
 /-- Refine the environment by a guard. A guard whose right side is `Top` refines
 nothing numerically; one whose right side is `Bot` makes the edge unreachable
-(`AiEnv` bottom, i.e. the variable set to `Value.bot`). -/
-def Scry.AiCfg.ACond.refine (m : Scry.AiCfg.AiMach) (env : AiEnv) : Scry.AiCfg.ACond → AiEnv
+(`Scry.AiDomain.AiEnv` bottom, i.e. the variable set to `Scry.AiDomain.Value.bot`). -/
+def Scry.AiCfg.ACond.refine (m : Scry.AiCfg.AiMach) (env : Scry.AiDomain.AiEnv) : Scry.AiCfg.ACond → Scry.AiDomain.AiEnv
   | .lt x e =>
       let ev := Scry.AiCfg.AExpr.eval m env e
       match ev.itv with
-      | .bot => AiEnv.set x Value.bot env
+      | .bot => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
       | .range _ eh => match Nat.beq eh 0 with
-        | .true => AiEnv.set x Value.bot env
+        | .true => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
         | .false => Scry.AiCfg.AiEnv.refineItv x (.range 0 (Nat.sub eh 1)) env
       | .top => Scry.AiCfg.AiEnv.refineNull x .nonNull env
   | .le x e =>
       let ev := Scry.AiCfg.AExpr.eval m env e
       match ev.itv with
-      | .bot => AiEnv.set x Value.bot env
+      | .bot => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
       | .range _ eh => Scry.AiCfg.AiEnv.refineItv x (.range 0 eh) env
       | .top => Scry.AiCfg.AiEnv.refineNull x .nonNull env
   | .gt x e =>
       let ev := Scry.AiCfg.AExpr.eval m env e
       match ev.itv with
-      | .bot => AiEnv.set x Value.bot env
+      | .bot => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
       | .range el _ => Scry.AiCfg.AiEnv.refineItv x (.range (Nat.succ el) (Scry.AiCfg.AiMach.maxVal m)) env
       | .top => Scry.AiCfg.AiEnv.refineNull x .nonNull env
   | .ge x e =>
       let ev := Scry.AiCfg.AExpr.eval m env e
       match ev.itv with
-      | .bot => AiEnv.set x Value.bot env
+      | .bot => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
       | .range el _ => Scry.AiCfg.AiEnv.refineItv x (.range el (Scry.AiCfg.AiMach.maxVal m)) env
       | .top => Scry.AiCfg.AiEnv.refineNull x .nonNull env
   | .eq x e =>
       let ev := Scry.AiCfg.AExpr.eval m env e
-      -- `Value.null` deliberately has a bottom interval, so nullness must be read
+      -- `Scry.AiDomain.Value.null` deliberately has a bottom interval, so nullness must be read
       -- before the interval: `x == NULL` refines x to null, it is not unreachable.
       match ev.nul with
-      | .nul => match (AiEnv.getD env x Value.top).nul with
-        | .nonNull => AiEnv.set x Value.bot env
+      | .nul => match (Scry.AiDomain.AiEnv.getD env x Scry.AiDomain.Value.top).nul with
+        | .nonNull => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
         | _ => Scry.AiCfg.AiEnv.refineNull x .nul env
-      | .nonNull => match (AiEnv.getD env x Value.top).nul with
-        | .nul => AiEnv.set x Value.bot env
+      | .nonNull => match (Scry.AiDomain.AiEnv.getD env x Scry.AiDomain.Value.top).nul with
+        | .nul => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
         | _ => match ev.itv with
-          | .bot => AiEnv.set x Value.bot env
+          | .bot => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
           | _ => Scry.AiCfg.AiEnv.refineItv x ev.itv env
       | _ => match ev.itv with
-        | .bot => AiEnv.set x Value.bot env
+        | .bot => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
         | _ => Scry.AiCfg.AiEnv.refineItv x ev.itv env
   | .ne x e =>
       let ev := Scry.AiCfg.AExpr.eval m env e
       match ev.nul with
-      | .nul => match (AiEnv.getD env x Value.top).nul with
-        | .nul => AiEnv.set x Value.bot env
+      | .nul => match (Scry.AiDomain.AiEnv.getD env x Scry.AiDomain.Value.top).nul with
+        | .nul => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
         | _ => Scry.AiCfg.AiEnv.refineNull x .nonNull env
       | _ => match ev.itv with
-        | .bot => AiEnv.set x Value.bot env
+        | .bot => Scry.AiDomain.AiEnv.set x Scry.AiDomain.Value.bot env
         | _ => env
   | .isNull x => Scry.AiCfg.AiEnv.refineNull x .nul env
   | .notNull x => Scry.AiCfg.AiEnv.refineNull x .nonNull env
@@ -240,12 +240,12 @@ def Scry.AiCfg.ACond.refine (m : Scry.AiCfg.AiMach) (env : AiEnv) : Scry.AiCfg.A
 -- ## Statements, edges and CFGs
 
 /-- The abstract transfer function of a statement. -/
-def Scry.AiCfg.AStmt.transfer (m : Scry.AiCfg.AiMach) (env : AiEnv) : Scry.AiCfg.AStmt → AiEnv
-  | .assign x e => AiEnv.set x (Scry.AiCfg.AExpr.eval m env e) env
+def Scry.AiCfg.AStmt.transfer (m : Scry.AiCfg.AiMach) (env : Scry.AiDomain.AiEnv) : Scry.AiCfg.AStmt → Scry.AiDomain.AiEnv
+  | .assign x e => Scry.AiDomain.AiEnv.set x (Scry.AiCfg.AExpr.eval m env e) env
   | .assume c => Scry.AiCfg.ACond.refine m env c
   | .store _ _ _ => env
   | .check _ => env
-  | .checkAssign x e => AiEnv.set x (Scry.AiCfg.AExpr.eval m env e) env
+  | .checkAssign x e => Scry.AiDomain.AiEnv.set x (Scry.AiCfg.AExpr.eval m env e) env
   | .skip => env
 
 /-- One CFG edge. A guard is the condition under which control takes the edge; `none`
@@ -277,33 +277,33 @@ def Scry.AiCfg.ACfg.stmt (cfg : Scry.AiCfg.ACfg) (p : Nat) : Scry.AiCfg.AStmt :=
 def Scry.AiCfg.ACfg.outEdges (cfg : Scry.AiCfg.ACfg) (p : Nat) : List Scry.AiCfg.AEdge :=
   List.filter (fun e => Nat.beq e.src p) cfg.edges
 
-/-- Transfer along an edge: the source state, refined by the edge's guard. -/
-def Scry.AiCfg.AEdge.transfer (m : Scry.AiCfg.AiMach) (env : AiEnv) (e : Scry.AiCfg.AEdge) : AiEnv :=
+/-- Scry.AiDomain.Transfer along an edge: the source state, refined by the edge's guard. -/
+def Scry.AiCfg.AEdge.transfer (m : Scry.AiCfg.AiMach) (env : Scry.AiDomain.AiEnv) (e : Scry.AiCfg.AEdge) : Scry.AiDomain.AiEnv :=
   match e.guard with
   | .none => env
   | .some c => Scry.AiCfg.ACond.refine m env c
 
 -- ## Obligations
 
-/-- Transfer soundness for the expression evaluator: if `n` is a concrete value of `e`
+/-- Scry.AiDomain.Transfer soundness for the expression evaluator: if `n` is a concrete value of `e`
 in concrete state `c`, it is in `γ (eval env e).itv`. The concrete relation `den` is
 deliberately abstract here (it is Wil's semantics in S5); the statement records what S5
 must prove. -/
-def Scry.AiCfg.AExpr.eval_sound_stmt (C : Type) [AbsDomain C AiEnv]
+def Scry.AiCfg.AExpr.eval_sound_stmt (C : Type) [Scry.AiDomain.AbsDomain C Scry.AiDomain.AiEnv]
     (den : Scry.AiCfg.AiMach → C → Scry.AiCfg.AExpr → Nat → Prop) : Prop :=
-  (m : Scry.AiCfg.AiMach) → (c : C) → (env : AiEnv) → (e : Scry.AiCfg.AExpr) → (n : Nat) →
-    AbsDomain.gamma env c → den m c e n → Interval.contains (Scry.AiCfg.AExpr.eval m env e).itv n = .true
+  (m : Scry.AiCfg.AiMach) → (c : C) → (env : Scry.AiDomain.AiEnv) → (e : Scry.AiCfg.AExpr) → (n : Nat) →
+    Scry.AiDomain.AbsDomain.gamma env c → den m c e n → Scry.AiDomain.Interval.contains (Scry.AiCfg.AExpr.eval m env e).itv n = .true
 
 /-- The width-aware addition never claims a value outside the machine range. -/
 def Scry.AiCfg.Interval.add_range_stmt (m : Scry.AiCfg.AiMach) : Prop :=
-  (a b : Interval) → (x y : Nat) → Interval.contains a x = .true →
-    Interval.contains b y = .true →
-    (n : Nat) → Interval.contains (Scry.AiCfg.Interval.add m a b) n = .true →
+  (a b : Scry.AiDomain.Interval) → (x y : Nat) → Scry.AiDomain.Interval.contains a x = .true →
+    Scry.AiDomain.Interval.contains b y = .true →
+    (n : Nat) → Scry.AiDomain.Interval.contains (Scry.AiCfg.Interval.add m a b) n = .true →
       Nat.lt n (Scry.AiCfg.AiMach.modulus m) = .true
 
 /-- Statement transfer soundness (the S5 obligation for `Scry.AiCfg.AStmt.transfer`), in the shape
-of `Transfer.sound_stmt`: γ before, concrete step, γ after. -/
-def Scry.AiCfg.AStmt.transfer_sound_stmt (m : Scry.AiCfg.AiMach) (C : Type) [AbsDomain C AiEnv]
+of `Scry.AiDomain.Transfer.sound_stmt`: γ before, concrete step, γ after. -/
+def Scry.AiCfg.AStmt.transfer_sound_stmt (m : Scry.AiCfg.AiMach) (C : Type) [Scry.AiDomain.AbsDomain C Scry.AiDomain.AiEnv]
     (sem : Scry.AiCfg.AStmt → C → C → Prop) : Prop :=
-  (s : Scry.AiCfg.AStmt) → (a : AiEnv) → (c c' : C) → AbsDomain.gamma a c → sem s c c' →
-    AbsDomain.gamma (Scry.AiCfg.AStmt.transfer m a s) c'
+  (s : Scry.AiCfg.AStmt) → (a : Scry.AiDomain.AiEnv) → (c c' : C) → Scry.AiDomain.AbsDomain.gamma a c → sem s c c' →
+    Scry.AiDomain.AbsDomain.gamma (Scry.AiCfg.AStmt.transfer m a s) c'

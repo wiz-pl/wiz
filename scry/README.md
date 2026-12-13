@@ -328,7 +328,7 @@ object, external calls' memory effects outside the model table, heap shape (a li
 through two allocation sites is two sets), context sensitivity, and offsets past one
 `anyOff` level.
 
-## Null dereference (S5 alarm, opt-in)
+## Scry.AiDomain.Null dereference (S5 alarm, opt-in)
 
 `Scry.Nullness` wires the S5 abstract-interpretation alarm (`Scry.AiFixpoint`'s
 `Alarm.nullDeref`) to Wil and therefore to `scry taint`. It builds the `ACfg` of each

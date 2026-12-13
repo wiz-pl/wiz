@@ -117,16 +117,16 @@ def Rat.QExpr.wf (n : Nat) : Rat.QExpr → Bool
   | .sub a b => Bool.and (Rat.QExpr.wf n a) (Rat.QExpr.wf n b)
 
 /-- The numerator and denominator of a sum. -/
-def Rat.QExpr.toFrac.add (x y : IntExpr × IntExpr) : IntExpr × IntExpr := (.add (.mul x.1 y.2) (.mul y.1 x.2), .mul x.2 y.2)
+def Rat.QExpr.toFrac.add (x y : IntRing.IntExpr × IntRing.IntExpr) : IntRing.IntExpr × IntRing.IntExpr := (.add (.mul x.1 y.2) (.mul y.1 x.2), .mul x.2 y.2)
 /-- The numerator and denominator of a product. -/
-def Rat.QExpr.toFrac.mul (x y : IntExpr × IntExpr) : IntExpr × IntExpr := (.mul x.1 y.1, .mul x.2 y.2)
+def Rat.QExpr.toFrac.mul (x y : IntRing.IntExpr × IntRing.IntExpr) : IntRing.IntExpr × IntRing.IntExpr := (.mul x.1 y.1, .mul x.2 y.2)
 /-- The numerator and denominator of a negation. -/
-def Rat.QExpr.toFrac.neg (x : IntExpr × IntExpr) : IntExpr × IntExpr := (.neg x.1, x.2)
+def Rat.QExpr.toFrac.neg (x : IntRing.IntExpr × IntRing.IntExpr) : IntRing.IntExpr × IntRing.IntExpr := (.neg x.1, x.2)
 /-- The numerator and denominator of a difference. -/
-def Rat.QExpr.toFrac.sub (x y : IntExpr × IntExpr) : IntExpr × IntExpr := (.add (.mul x.1 y.2) (.mul (.neg y.1) x.2), .mul x.2 y.2)
+def Rat.QExpr.toFrac.sub (x y : IntRing.IntExpr × IntRing.IntExpr) : IntRing.IntExpr × IntRing.IntExpr := (.add (.mul x.1 y.2) (.mul (.neg y.1) x.2), .mul x.2 y.2)
 /-- The numerator and the denominator of an expression, as integer expressions in
 the atoms' numerators and denominators. -/
-def Rat.QExpr.toFrac : Rat.QExpr → IntExpr × IntExpr
+def Rat.QExpr.toFrac : Rat.QExpr → IntRing.IntExpr × IntRing.IntExpr
   | .atom i => (.atom (i + i), .atom (Nat.succ (i + i)))
   | .lit n => (.lit n, .lit 1)
   | .add a b => Rat.QExpr.toFrac.add (Rat.QExpr.toFrac a) (Rat.QExpr.toFrac b)
@@ -137,20 +137,20 @@ def Rat.QExpr.toFrac : Rat.QExpr → IntExpr × IntExpr
 /-- The atoms `2i` and `2i+1` of `Rat.QExpr.env ρ` are the numerator and denominator
 of atom `i`. -/
 def Rat.QExpr.env_get : (ρ : List Rat.Q) → (i : Nat) → Nat.lt i (List.length ρ) = .true →
-    (IntExpr.get (Rat.QExpr.env ρ) (i + i) = (Rat.QExpr.get ρ i).num) ∧
-    (IntExpr.get (Rat.QExpr.env ρ) (Nat.succ (i + i)) = (Rat.QExpr.get ρ i).den)
+    (IntRing.IntExpr.get (Rat.QExpr.env ρ) (i + i) = (Rat.QExpr.get ρ i).num) ∧
+    (IntRing.IntExpr.get (Rat.QExpr.env ρ) (Nat.succ (i + i)) = (Rat.QExpr.get ρ i).den)
   | .nil, i, h => absurd (Logic.Bool.trueNeFalse (Logic.Eq.trans (Logic.Eq.symm h) (Nat.lt_zero i)))
   | .cons p _, .zero, _ => (rfl, rfl)
   | .cons p ρ, .succ i, h =>
     let e : Nat.succ i + Nat.succ i = Nat.succ (Nat.succ (i + i)) := Logic.Eq.congrArg Nat.succ (Nat.add_succ i i);
     let ih := Rat.QExpr.env_get ρ i h;
-    (Logic.Eq.trans (Logic.Eq.congrArg (IntExpr.get (Rat.QExpr.env (.cons p ρ))) e) ih.1,
-     Logic.Eq.trans (Logic.Eq.congrArg (fun j => IntExpr.get (Rat.QExpr.env (.cons p ρ)) (Nat.succ j)) e) ih.2)
+    (Logic.Eq.trans (Logic.Eq.congrArg (IntRing.IntExpr.get (Rat.QExpr.env (.cons p ρ))) e) ih.1,
+     Logic.Eq.trans (Logic.Eq.congrArg (fun j => IntRing.IntExpr.get (Rat.QExpr.env (.cons p ρ)) (Nat.succ j)) e) ih.2)
 
 /-- The numerator and denominator of the value are those of `Rat.QExpr.toFrac`. -/
 def Rat.QExpr.sound (ρ : List Rat.Q) : (e : Rat.QExpr) → Rat.QExpr.wf (List.length ρ) e = .true →
-    ((Rat.QExpr.eval ρ e).num = IntExpr.eval (Rat.QExpr.env ρ) (Rat.QExpr.toFrac e).1) ∧
-    ((Rat.QExpr.eval ρ e).den = IntExpr.eval (Rat.QExpr.env ρ) (Rat.QExpr.toFrac e).2)
+    ((Rat.QExpr.eval ρ e).num = IntRing.IntExpr.eval (Rat.QExpr.env ρ) (Rat.QExpr.toFrac e).1) ∧
+    ((Rat.QExpr.eval ρ e).den = IntRing.IntExpr.eval (Rat.QExpr.env ρ) (Rat.QExpr.toFrac e).2)
   | .atom i, hw => let h := Rat.QExpr.env_get ρ i hw; (Logic.Eq.symm h.1, Logic.Eq.symm h.2)
   | .lit n, _ => (rfl, rfl)
   | .add a b, hw =>
@@ -170,24 +170,24 @@ def Rat.QExpr.sound (ρ : List Rat.Q) : (e : Rat.QExpr) → Rat.QExpr.wf (List.l
      Logic.Eq.congrArg2 (fun x y => x * y) ha.2 hb.2)
 
 /-- Two expressions are equal up to `≈` when `num₁ · den₂ = num₂ · den₁` as
-integers, which `IntExpr.prove` decides; `h` checks both the atoms and the normal
+integers, which `IntRing.IntExpr.prove` decides; `h` checks both the atoms and the normal
 forms. -/
 def Rat.QExpr.prove (ρ : List Rat.Q) (a b : Rat.QExpr)
     (h : Bool.and (Bool.and (Rat.QExpr.wf (List.length ρ) a) (Rat.QExpr.wf (List.length ρ) b))
-           (IntPoly.beq (IntExpr.norm (.mul (Rat.QExpr.toFrac a).1 (Rat.QExpr.toFrac b).2)) (IntExpr.norm (.mul (Rat.QExpr.toFrac b).1 (Rat.QExpr.toFrac a).2))) = .true) :
+           (IntRing.IntPoly.beq (IntRing.IntExpr.norm (.mul (Rat.QExpr.toFrac a).1 (Rat.QExpr.toFrac b).2)) (IntRing.IntExpr.norm (.mul (Rat.QExpr.toFrac b).1 (Rat.QExpr.toFrac a).2))) = .true) :
     Rat.QExpr.eval ρ a ≈ Rat.QExpr.eval ρ b :=
   let hw := Logic.Bool.and_left _ _ h;
   let ha := Rat.QExpr.sound ρ a (Logic.Bool.and_left _ _ hw);
   let hb := Rat.QExpr.sound ρ b (Logic.Bool.and_right _ _ hw);
   Logic.Eq.trans (Logic.Eq.congrArg2 (fun x y => x * y) ha.1 hb.2)
-    (Logic.Eq.trans (IntExpr.prove (Rat.QExpr.env ρ) (.mul (Rat.QExpr.toFrac a).1 (Rat.QExpr.toFrac b).2) (.mul (Rat.QExpr.toFrac b).1 (Rat.QExpr.toFrac a).2) (Logic.Bool.and_right _ _ h))
+    (Logic.Eq.trans (IntRing.IntExpr.prove (Rat.QExpr.env ρ) (.mul (Rat.QExpr.toFrac a).1 (Rat.QExpr.toFrac b).2) (.mul (Rat.QExpr.toFrac b).1 (Rat.QExpr.toFrac a).2) (Logic.Bool.and_right _ _ h))
       (Logic.Eq.symm (Logic.Eq.congrArg2 (fun x y => x * y) hb.1 ha.2)))
 
 /-- `x ≈ y`, from expressions that evaluate to `x` and `y`. `q_ring!` expands to
 this. -/
 def Rat.QExpr.proveAt (x y : Rat.Q) (ρ : List Rat.Q) (a b : Rat.QExpr) (hx : Rat.QExpr.eval ρ a = x) (hy : Rat.QExpr.eval ρ b = y)
     (h : Bool.and (Bool.and (Rat.QExpr.wf (List.length ρ) a) (Rat.QExpr.wf (List.length ρ) b))
-           (IntPoly.beq (IntExpr.norm (.mul (Rat.QExpr.toFrac a).1 (Rat.QExpr.toFrac b).2)) (IntExpr.norm (.mul (Rat.QExpr.toFrac b).1 (Rat.QExpr.toFrac a).2))) = .true) :
+           (IntRing.IntPoly.beq (IntRing.IntExpr.norm (.mul (Rat.QExpr.toFrac a).1 (Rat.QExpr.toFrac b).2)) (IntRing.IntExpr.norm (.mul (Rat.QExpr.toFrac b).1 (Rat.QExpr.toFrac a).2))) = .true) :
     x ≈ y :=
   @Logic.Eq.mp' Rat.Q (Rat.QExpr.eval ρ b) y (fun z => x ≈ z) hy (@Logic.Eq.mp' Rat.Q (Rat.QExpr.eval ρ a) x (fun z => z ≈ Rat.QExpr.eval ρ b) hx (Rat.QExpr.prove ρ a b h))
 
@@ -516,7 +516,7 @@ def Rat.Q.ceil (p : Rat.Q) : Nat := Nat.succ (Int.natAbs p.num)
 /-- `Rat.Q.ceil p` is `|p.num| + 1`. -/
 def Rat.Q.ceil_num (p : Rat.Q) : Int.ofNat (Rat.Q.ceil p) = Int.abs p.num + 1 :=
   @Logic.Eq.trans Int (Int.ofNat (Rat.Q.ceil p)) (Int.ofNat (Int.natAbs p.num) + 1) (Int.abs p.num + 1)
-    (Int.ofNat_succ (Int.natAbs p.num)) (Logic.Eq.congrArg (fun z => z + 1) (Int.ofNat_natAbs p.num))
+    (IntRing.Int.ofNat_succ (Int.natAbs p.num)) (Logic.Eq.congrArg (fun z => z + 1) (Int.ofNat_natAbs p.num))
 /-- The archimedean property: `p < Rat.Q.ceil p`. -/
 def Rat.Q.lt_ceil (p : Rat.Q) : p < Rat.Q.ofNat (Rat.Q.ceil p) :=
   -- a·1 ≤ |a| ≤ |a|·b < |a|·b + b = (|a| + 1)·b

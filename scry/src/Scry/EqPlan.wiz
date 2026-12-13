@@ -18,7 +18,7 @@ An `eqsort` column is a **column kind**, not an assertion: it is canonicalised a
 rebuild, but nothing is unioned unless its relation is in `Plan.eqRels`. The distinction
 matters for a term table `un(term, op, child)`, which has two `eqsort` columns and must
 not union the term with its child. A lattice relation keyed by an `eqsort` column is the
-e-class analysis (`itv : EClass -> Interval`): canonicalisation re-keys it and joins the
+e-class analysis (`itv : EClass -> Scry.AiDomain.Interval`): canonicalisation re-keys it and joins the
 values of keys that collapsed.
 
 `Plan.eval` mirrors `Scry.Eval`'s stratum loop (it uses the same `evalRound`,
@@ -338,7 +338,7 @@ def Scry.Plan.eval {L : Type} (p : Scry.Plan L) (st : Scry.Eval.State L) (fuel :
 
 /-- A rewrite applied between rounds to one equality sort's graph. `holds` is a guard
 over the binding, the current database and the sort graphs. The database is the
-analysis: a lattice relation keyed by an `eqsort` column (`itv : EClass → Interval`) is
+analysis: a lattice relation keyed by an `eqsort` column (`itv : EClass → Scry.AiDomain.Interval`) is
 readable there, and because the key columns are canonicalised, a guard sees one entry
 per e-class after a rebuild. -/
 structure Scry.PlanRewrite (L : Type) where

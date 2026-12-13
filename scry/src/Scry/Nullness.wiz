@@ -131,15 +131,15 @@ def Scry.Nullness.nVars (fn : Scry.Wil.Func) : List Nat :=
 /-- The entry environment: parameters are valid objects (non-null); everything else is
 unknown. `maybe` lists parameter registers whose **declared annotation** allows null
 (a C# `T?`, or an unannotated reference outside a `#nullable enable` context): they
-enter as `Value.top`, which the nullness domain reads as "may be null". -/
-def Scry.Nullness.nEntryEnvWith (maybe : List Nat) (fn : Scry.Wil.Func) : AiEnv :=
-  List.foldl (fun env v => AiEnv.set v.index
+enter as `Scry.AiDomain.Value.top`, which the nullness domain reads as "may be null". -/
+def Scry.Nullness.nEntryEnvWith (maybe : List Nat) (fn : Scry.Wil.Func) : Scry.AiDomain.AiEnv :=
+  List.foldl (fun env v => Scry.AiDomain.AiEnv.set v.index
       (match List.any (Nat.beq v.index) maybe with
-        | .true => Value.top
-        | .false => Value.intTop) env)
-    (AiEnv.topOf (Scry.Nullness.nVars fn)) fn.params
+        | .true => Scry.AiDomain.Value.top
+        | .false => Scry.AiDomain.Value.intTop) env)
+    (Scry.AiDomain.AiEnv.topOf (Scry.Nullness.nVars fn)) fn.params
 
-def Scry.Nullness.nEntryEnv (fn : Scry.Wil.Func) : AiEnv := Scry.Nullness.nEntryEnvWith .nil fn
+def Scry.Nullness.nEntryEnv (fn : Scry.Wil.Func) : Scry.AiDomain.AiEnv := Scry.Nullness.nEntryEnvWith .nil fn
 
 -- ## Frontend-supplied nullness tables
 
@@ -333,7 +333,7 @@ def Scry.Nullness.cmpKnown (op : Scry.Wil.Op) (a b : Nat) : Option Bool :=
   | .ge => .some (Nat.le b a)
   | _ => .none
 
-def Scry.Nullness.condKnown (env : AiEnv) (c : Scry.Wil.Cond) : Option Bool :=
+def Scry.Nullness.condKnown (env : Scry.AiDomain.AiEnv) (c : Scry.Wil.Cond) : Option Bool :=
   match c with
   | .const b => .some b
   | .not c1 => match Scry.Nullness.condKnown env c1 with
@@ -350,8 +350,8 @@ def Scry.Nullness.condKnown (env : AiEnv) (c : Scry.Wil.Cond) : Option Bool :=
     | .some .false, .some .false => .some .false
     | _, _ => .none
   | .cmp op a b =>
-    let va := AiEnv.getD env a.index Value.top;
-    let vb := AiEnv.getD env b.index Value.top;
+    let va := Scry.AiDomain.AiEnv.getD env a.index Scry.AiDomain.Value.top;
+    let vb := Scry.AiDomain.AiEnv.getD env b.index Scry.AiDomain.Value.top;
     match va.cst, vb.cst with
     | .known x, .known y => Scry.Nullness.cmpKnown op x y
     | .known 0, _ =>

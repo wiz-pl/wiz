@@ -9,17 +9,17 @@ import Scry.EgraphNative
 -- ops: 0..9 are constant leaves (the op number is the value); 10 = f, 11 = g (+10)
 def spec : Scry.Egraph.AnSpec :=
   Scry.Egraph.AnSpec.mk (fun op args =>
-    if Nat.lt op 10 then Interval.range op op
+    if Nat.lt op 10 then Scry.AiDomain.Interval.range op op
     else match args with
       | .cons a .nil =>
-        match Interval.loOpt a with
+        match Scry.AiDomain.Interval.loOpt a with
         | .some lo =>
-          match Interval.hiOpt a with
-          | .some hi => if Nat.beq op 10 then Interval.range lo hi
-            else Interval.range (Nat.add lo 10) (Nat.add hi 10)
-          | .none => Interval.etop
-        | .none => Interval.etop
-      | _ => Interval.etop)
+          match Scry.AiDomain.Interval.hiOpt a with
+          | .some hi => if Nat.beq op 10 then Scry.AiDomain.Interval.range lo hi
+            else Scry.AiDomain.Interval.range (Nat.add lo 10) (Nat.add hi 10)
+          | .none => Scry.AiDomain.Interval.etop
+        | .none => Scry.AiDomain.Interval.etop
+      | _ => Scry.AiDomain.Interval.etop)
 
 def pFx : Scry.Egraph.Pat := .pnode 10 (.pcons (.var 0) .pnil)
 def pGx : Scry.Egraph.Pat := .pnode 11 (.pcons (.var 0) .pnil)
@@ -27,7 +27,7 @@ def rFg : Scry.Egraph.Rewrite := Scry.Egraph.Rewrite.mk pFx pGx
 
 /-- The rule fires only when the bound class lies in `[0, 5]`. -/
 def small : Scry.Egraph.Bindings → Scry.Egraph.EClassAn → Bool :=
-  fun b an => Interval.le (an.get (Scry.Egraph.EGraph.classOfVar b 0)) (Interval.range 0 5)
+  fun b an => Scry.AiDomain.Interval.le (an.get (Scry.Egraph.EGraph.classOfVar b 0)) (Scry.AiDomain.Interval.range 0 5)
 
 def gr : Scry.Egraph.GuardedRewrite := Scry.Egraph.GuardedRewrite.mk rFg small
 
@@ -44,11 +44,11 @@ def classOfD (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) (d : Nat) : Nat :=
   | .none => 999
   | .some c => c
 
-def intervalNat (i : Interval) : Nat :=
-  match Interval.loOpt i with
+def intervalNat (i : Scry.AiDomain.Interval) : Nat :=
+  match Scry.AiDomain.Interval.loOpt i with
   | .none => 900
   | .some lo =>
-    match Interval.hiOpt i with
+    match Scry.AiDomain.Interval.hiOpt i with
     | .none => 901
     | .some hi => Nat.add (Nat.mul lo 100) hi
 

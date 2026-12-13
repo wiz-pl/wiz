@@ -9,7 +9,7 @@ import Scry.AiCfg
 
 Stage S5's untrusted fast path and its result checker.
 
-* `Scry.AiFixpoint.AState` is the invariant map `block → AiEnv`.
+* `Scry.AiFixpoint.AState` is the invariant map `block → Scry.AiDomain.AiEnv`.
 * `solve` is a chaotic-iteration worklist: edges are queued when their source state
   grows, and a block that is reached again is widened. It is a `partial def`; nothing
   about termination is proved (widening makes it terminate for the finite-height
@@ -30,19 +30,19 @@ import Scry.AiFixpoint
 -/
 
 /-- The invariant map: a finite association list from block id to environment. -/
-def Scry.AiFixpoint.AState : Type := List (Nat × AiEnv)
+def Scry.AiFixpoint.AState : Type := List (Nat × Scry.AiDomain.AiEnv)
 
 /-- Look a block's invariant up, with a default. -/
-def Scry.AiFixpoint.AState.lookupGo (p : Nat) (d : AiEnv) : Scry.AiFixpoint.AState → AiEnv
+def Scry.AiFixpoint.AState.lookupGo (p : Nat) (d : Scry.AiDomain.AiEnv) : Scry.AiFixpoint.AState → Scry.AiDomain.AiEnv
   | .nil => d
   | .cons (k, v) rest => match Nat.beq p k with
     | .true => v
     | .false => Scry.AiFixpoint.AState.lookupGo p d rest
 
-def Scry.AiFixpoint.AState.getD (st : Scry.AiFixpoint.AState) (p : Nat) (d : AiEnv) : AiEnv := Scry.AiFixpoint.AState.lookupGo p d st
+def Scry.AiFixpoint.AState.getD (st : Scry.AiFixpoint.AState) (p : Nat) (d : Scry.AiDomain.AiEnv) : Scry.AiDomain.AiEnv := Scry.AiFixpoint.AState.lookupGo p d st
 
 /-- Set a block's invariant. -/
-def Scry.AiFixpoint.AState.set (p : Nat) (v : AiEnv) : Scry.AiFixpoint.AState → Scry.AiFixpoint.AState
+def Scry.AiFixpoint.AState.set (p : Nat) (v : Scry.AiDomain.AiEnv) : Scry.AiFixpoint.AState → Scry.AiFixpoint.AState
   | .nil => .cons (p, v) .nil
   | .cons (k, w) rest => match Nat.beq p k with
     | .true => .cons (k, v) rest
@@ -50,11 +50,11 @@ def Scry.AiFixpoint.AState.set (p : Nat) (v : AiEnv) : Scry.AiFixpoint.AState �
 
 /-- The initial invariant map: every block bottom. -/
 def Scry.AiFixpoint.AState.bot (cfg : Scry.AiCfg.ACfg) : Scry.AiFixpoint.AState :=
-  List.map (fun q => (q.1, AiEnv.botOf cfg.vars)) cfg.stmts
+  List.map (fun q => (q.1, Scry.AiDomain.AiEnv.botOf cfg.vars)) cfg.stmts
 
-/-- The state of a block, defaulting to bottom (all variables `Value.bot`). -/
-def Scry.AiFixpoint.AState.at (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) (p : Nat) : AiEnv :=
-  Scry.AiFixpoint.AState.getD st p (AiEnv.botOf cfg.vars)
+/-- The state of a block, defaulting to bottom (all variables `Scry.AiDomain.Value.bot`). -/
+def Scry.AiFixpoint.AState.at (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) (p : Nat) : Scry.AiDomain.AiEnv :=
+  Scry.AiFixpoint.AState.getD st p (Scry.AiDomain.AiEnv.botOf cfg.vars)
 
 -- ## The worklist engine
 
@@ -73,15 +73,15 @@ partial def Scry.AiFixpoint.solveGo (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.AC
       let blockOut := Scry.AiCfg.AStmt.transfer m src (Scry.AiCfg.ACfg.stmt cfg e.src)
       let new := Scry.AiCfg.AEdge.transfer m blockOut e
       let old := Scry.AiFixpoint.AState.at cfg st e.dst
-      match AiEnv.le new old with
+      match Scry.AiDomain.AiEnv.le new old with
       | .true => Scry.AiFixpoint.solveGo m cfg st rest seen
       | .false =>
-          let joined := AiEnv.join old new
-          let step := match Ai.memNat e.dst seen with
-            | .true => AiEnv.widen old joined
+          let joined := Scry.AiDomain.AiEnv.join old new
+          let step := match Scry.AiDomain.Ai.memNat e.dst seen with
+            | .true => Scry.AiDomain.AiEnv.widen old joined
             | .false => joined
           let st' := Scry.AiFixpoint.AState.set e.dst step st
-          let seen' : List Nat := match Ai.memNat e.dst seen with
+          let seen' : List Nat := match Scry.AiDomain.Ai.memNat e.dst seen with
             | .true => seen
             | .false => List.cons e.dst seen
           Scry.AiFixpoint.solveGo m cfg st' (Scry.AiFixpoint.AiCfg.ACfg.enqueue cfg rest e.dst) seen'
@@ -89,16 +89,16 @@ partial def Scry.AiFixpoint.solveGo (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.AC
 /-- The least fixed point above a given entry state, starting from the entry block. The
 engine widens at every re-reached block (a simple WTO stand-in; a Bourdoncle order can
 replace it without changing the checker). -/
-def Scry.AiFixpoint.fixpointFrom (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (entryEnv : AiEnv) : Scry.AiFixpoint.AState :=
+def Scry.AiFixpoint.fixpointFrom (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (entryEnv : Scry.AiDomain.AiEnv) : Scry.AiFixpoint.AState :=
   let init := Scry.AiFixpoint.AState.set cfg.entry entryEnv (Scry.AiFixpoint.AState.bot cfg)
   Scry.AiFixpoint.solveGo m cfg init (Scry.AiCfg.ACfg.outEdges cfg cfg.entry) (([cfg.entry]) : List Nat)
 
 /-- The least fixed point above the all-unknown entry state. -/
 def Scry.AiFixpoint.fixpoint (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) : Scry.AiFixpoint.AState :=
-  Scry.AiFixpoint.fixpointFrom m cfg (AiEnv.topOf cfg.vars)
+  Scry.AiFixpoint.fixpointFrom m cfg (Scry.AiDomain.AiEnv.topOf cfg.vars)
 
 /-- The join of the transfers of all incoming edges of `q`. -/
-def Scry.AiFixpoint.incomingJoin (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) (q : Nat) : Option AiEnv :=
+def Scry.AiFixpoint.incomingJoin (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) (q : Nat) : Option Scry.AiDomain.AiEnv :=
   let ins := List.filter (fun e => Nat.beq e.dst q) cfg.edges
   match ins with
   | .nil => .none
@@ -107,8 +107,8 @@ def Scry.AiFixpoint.incomingJoin (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg)
         (fun acc e =>
           let src := Scry.AiFixpoint.AState.at cfg st e.src
           let out := Scry.AiCfg.AEdge.transfer m (Scry.AiCfg.AStmt.transfer m src (Scry.AiCfg.ACfg.stmt cfg e.src)) e
-          AiEnv.join acc out)
-        (AiEnv.botOf cfg.vars) ins
+          Scry.AiDomain.AiEnv.join acc out)
+        (Scry.AiDomain.AiEnv.botOf cfg.vars) ins
       .some joined
 
 /-- One narrowing pass: `inv q := inv q ▷ join(incoming transfers)`. It never widens
@@ -119,7 +119,7 @@ def Scry.AiFixpoint.narrowOnce (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (
     let q := p.1
     match Scry.AiFixpoint.incomingJoin m cfg st q with
     | .none => (q, Scry.AiFixpoint.AState.at cfg st q)
-    | .some j => (q, AiEnv.narrow (Scry.AiFixpoint.AState.at cfg st q) j)) cfg.stmts
+    | .some j => (q, Scry.AiDomain.AiEnv.narrow (Scry.AiFixpoint.AState.at cfg st q) j)) cfg.stmts
 
 -- ## Alarms
 
@@ -143,25 +143,25 @@ inductive Scry.AiFixpoint.Alarm where
 def Scry.AiFixpoint.Alarm.none : List Scry.AiFixpoint.Alarm := .nil
 
 /-- The null-dereference alarm of a register, if the state says it may be null. -/
-def Scry.AiFixpoint.AiEnv.nullAlarm (at : Nat) (env : AiEnv) (v : Nat) : List Scry.AiFixpoint.Alarm :=
-  match Null.mayBeNull (AiEnv.getD env v Value.top).nul with
+def Scry.AiFixpoint.AiEnv.nullAlarm (at : Nat) (env : Scry.AiDomain.AiEnv) (v : Nat) : List Scry.AiFixpoint.Alarm :=
+  match Scry.AiDomain.Null.mayBeNull (Scry.AiDomain.AiEnv.getD env v Scry.AiDomain.Value.top).nul with
   | .true => List.cons (Scry.AiFixpoint.Alarm.nullDeref at) Scry.AiFixpoint.Alarm.none
   | .false => Scry.AiFixpoint.Alarm.none
 
 /-- Does an interval already prove "no overflow"? A nonempty range whose upper bound is
 below the modulus does; `bot` is unreachable; `top` is an alarm. -/
-def Scry.AiFixpoint.Interval.within (m : Scry.AiCfg.AiMach) : Interval → Bool
+def Scry.AiFixpoint.Interval.within (m : Scry.AiCfg.AiMach) : Scry.AiDomain.Interval → Bool
   | .bot => .true
   | .range _ hi => Nat.lt hi (Scry.AiCfg.AiMach.modulus m)
   | .top => .false
 
 /-- The null and bounds alarms of a memory access, without the index expression's own
 alarms. `bot` is unreachable (silent); `top` is an alarm. -/
-def Scry.AiFixpoint.AiCfg.AExpr.nullRangeAlarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : AiEnv) (arr : Nat)
+def Scry.AiFixpoint.AiCfg.AExpr.nullRangeAlarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : Scry.AiDomain.AiEnv) (arr : Nat)
     (idx : Scry.AiCfg.AExpr) (len : Nat) : List Scry.AiFixpoint.Alarm :=
   let iv := Scry.AiCfg.AExpr.eval m env idx
-  let av := AiEnv.getD env arr Value.top
-  let nullAlarm : List Scry.AiFixpoint.Alarm := match Null.mayBeNull av.nul with
+  let av := Scry.AiDomain.AiEnv.getD env arr Scry.AiDomain.Value.top
+  let nullAlarm : List Scry.AiFixpoint.Alarm := match Scry.AiDomain.Null.mayBeNull av.nul with
     | .true => List.cons (Scry.AiFixpoint.Alarm.nullDeref at) Scry.AiFixpoint.Alarm.none
     | .false => Scry.AiFixpoint.Alarm.none
   let rangeAlarm : List Scry.AiFixpoint.Alarm := match iv.itv with
@@ -176,7 +176,7 @@ def Scry.AiFixpoint.AiCfg.AExpr.nullRangeAlarms (m : Scry.AiCfg.AiMach) (at : Na
 /-- Scry.AiFixpoint.Alarm of an expression. An arithmetic operation alarms when its abstract result is
 `top` (the range may leave the machine word); a load alarms on a possibly-null array or
 a possibly-out-of-bounds index; a load of a `bot` index is unreachable and silent. -/
-def Scry.AiFixpoint.AiCfg.AExpr.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : AiEnv) : Scry.AiCfg.AExpr → List Scry.AiFixpoint.Alarm
+def Scry.AiFixpoint.AiCfg.AExpr.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : Scry.AiDomain.AiEnv) : Scry.AiCfg.AExpr → List Scry.AiFixpoint.Alarm
   | .var _ => Scry.AiFixpoint.Alarm.none
   | .lit _ => Scry.AiFixpoint.Alarm.none
   | .null => Scry.AiFixpoint.Alarm.none
@@ -212,12 +212,12 @@ def Scry.AiFixpoint.AiCfg.AExpr.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env :
       List.append (Scry.AiFixpoint.AiCfg.AExpr.alarms m at env idx) (Scry.AiFixpoint.AiCfg.AExpr.nullRangeAlarms m at env arr idx len)
 
 /-- The alarms of a memory access, including the index expression's own alarms. -/
-def Scry.AiFixpoint.AiCfg.AExpr.memAlarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : AiEnv) (arr : Nat) (idx : Scry.AiCfg.AExpr)
+def Scry.AiFixpoint.AiCfg.AExpr.memAlarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : Scry.AiDomain.AiEnv) (arr : Nat) (idx : Scry.AiCfg.AExpr)
     (len : Nat) : List Scry.AiFixpoint.Alarm :=
   List.append (Scry.AiFixpoint.AiCfg.AExpr.alarms m at env idx) (Scry.AiFixpoint.AiCfg.AExpr.nullRangeAlarms m at env arr idx len)
 
 /-- Scry.AiFixpoint.Alarm of a guard's expression. -/
-def Scry.AiFixpoint.AiCfg.ACond.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : AiEnv) : Scry.AiCfg.ACond → List Scry.AiFixpoint.Alarm
+def Scry.AiFixpoint.AiCfg.ACond.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : Scry.AiDomain.AiEnv) : Scry.AiCfg.ACond → List Scry.AiFixpoint.Alarm
   | .lt _ e => Scry.AiFixpoint.AiCfg.AExpr.alarms m at env e
   | .le _ e => Scry.AiFixpoint.AiCfg.AExpr.alarms m at env e
   | .gt _ e => Scry.AiFixpoint.AiCfg.AExpr.alarms m at env e
@@ -228,13 +228,13 @@ def Scry.AiFixpoint.AiCfg.ACond.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env :
   | .notNull _ => Scry.AiFixpoint.Alarm.none
 
 /-- Scry.AiFixpoint.Alarm of a statement in an invariant state. -/
-def Scry.AiFixpoint.AiCfg.AStmt.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : AiEnv) : Scry.AiCfg.AStmt → List Scry.AiFixpoint.Alarm
+def Scry.AiFixpoint.AiCfg.AStmt.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : Scry.AiDomain.AiEnv) : Scry.AiCfg.AStmt → List Scry.AiFixpoint.Alarm
   | .assign _ e => Scry.AiFixpoint.AiCfg.AExpr.alarms m at env e
   | .assume c => Scry.AiFixpoint.AiCfg.ACond.alarms m at env c
   | .store arr idx len => Scry.AiFixpoint.AiCfg.AExpr.memAlarms m at env arr idx len
   | .check v => Scry.AiFixpoint.AiEnv.nullAlarm at env v
   | .checkAssign _ e =>
-      (match Null.mayBeNull (Scry.AiCfg.AExpr.eval m env e).nul with
+      (match Scry.AiDomain.Null.mayBeNull (Scry.AiCfg.AExpr.eval m env e).nul with
         | .true => List.cons (Scry.AiFixpoint.Alarm.nullableAssign at) Scry.AiFixpoint.Alarm.none
         | .false => Scry.AiFixpoint.Alarm.none)
   | .skip => Scry.AiFixpoint.Alarm.none
@@ -247,7 +247,7 @@ def Scry.AiFixpoint.checkEdge (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (s
   let src := Scry.AiFixpoint.AState.at cfg st e.src
   let dst := Scry.AiFixpoint.AState.at cfg st e.dst
   let out := Scry.AiCfg.AEdge.transfer m (Scry.AiCfg.AStmt.transfer m src (Scry.AiCfg.ACfg.stmt cfg e.src)) e
-  match AiEnv.le out dst with
+  match Scry.AiDomain.AiEnv.le out dst with
   | .true => .nil
   | .false => .cons (Scry.AiFixpoint.Alarm.unsoundEdge e.src e.dst) .nil
 
@@ -257,7 +257,7 @@ def Scry.AiFixpoint.checkEdges (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (
 
 /-- Check that the entry invariant covers the initial (all-unknown) state. -/
 def Scry.AiFixpoint.checkEntry (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) : List Scry.AiFixpoint.Alarm :=
-  match AiEnv.le (AiEnv.topOf cfg.vars) (Scry.AiFixpoint.AState.at cfg st cfg.entry) with
+  match Scry.AiDomain.AiEnv.le (Scry.AiDomain.AiEnv.topOf cfg.vars) (Scry.AiFixpoint.AState.at cfg st cfg.entry) with
   | .true => .nil
   | .false => .cons Scry.AiFixpoint.Alarm.entryUncovered .nil
 
