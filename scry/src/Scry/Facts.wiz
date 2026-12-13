@@ -216,7 +216,7 @@ def Scry.Facts.finishFacts (format : String) (version : Nat) (language : String)
       Functor.Except.bind (Scry.Facts.checkFactNodes (List.length nodes) 0 nodes) (fun _ =>
       Functor.Except.bind (Scry.Facts.checkEdges (List.length nodes) 0 edges) (fun _ =>
       Functor.Except.bind (Scry.Facts.checkRelations (List.length nodes) 0 rels) (fun _ =>
-      .ok (Scry.Facts.mk format version language files nodes edges rels
+      .ok (Scry.Schema.Facts.mk format version language files nodes edges rels
         (Scry.Schema.adjOf (List.length nodes) edges .true)
         (Scry.Schema.adjOf (List.length nodes) edges .false))))))
 
