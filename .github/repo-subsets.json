@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/repo-subsets.py",
-  "git": "unstaged",
+  "git": "1fb8647b88391212eddce9794c67b27160c719f7",
   "subsets": {
     "docs": {
       "files": 123,
@@ -52,11 +52,7 @@
         "Tests/**",
         "web/**"
       ],
-<<<<<<< HEAD
-      "sha256": "77e008432499d29c4df38b9ce517e2ad5619a966e29281d1de0c0449622f7500"
-=======
-      "sha256": "09e3444122c7ea29a6fa420a6960c2f934506ea03f2065efa77b66e75c1f618b"
->>>>>>> 41837461 (namespace: the Text subtrees, and the class tables follow them)
+      "sha256": "926601c2d11f4c7e1057a383e85669cbcf35431167d78714a0a1800e730689c1"
     },
     "wizlib": {
       "files": 116,
