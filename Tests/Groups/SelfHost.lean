@@ -1260,7 +1260,7 @@ def cofProbes : String :=
   "def showBool : Bool → String" ++ "\n" ++
     "  | .true => \"true\"" ++ "\n" ++
     "  | .false => \"false\"" ++ "\n" ++
-    "def showNat (n : Nat) : String := Nat.toString n" ++ "\n" ++
+    "def showNat (n : Nat) : String := IO.Nat.toString n" ++ "\n" ++
     "def line (label : String) (b : Bool) : IO Unit :=" ++ "\n" ++
     "  IO.println (String.append label (showBool b))" ++ "\n" ++
     "def boolEq (a b : Bool) : Bool := match a, b with" ++ "\n" ++
@@ -1592,7 +1592,7 @@ def parseDiffCorpus : List (Name × String) := [
   -- (the numeral is decimal text until the kernel types it: a hexadecimal literal above
   -- 2^63 is not clamped, and one above 2^64-1 is still its exact value here, as in the
   -- Lean lexer; the parenthesised application is the shape that exposed the clamp)
-  ("term", "f b (Nat.succ (Nat.div (Bytes.size b) 512)) 0 (U64.ofNat 0xcbf29ce484222325)"),
+  ("term", "f b (Nat.succ (Nat.div (IO.Bytes.size b) 512)) 0 (U64.ofNat 0xcbf29ce484222325)"),
   ("term", "14695981039346656037"), ("term", "18446744073709551615"),
   ("term", "18446744073709551616"), ("term", "0x10000000000000000"),
   ("command", "#eval 0xcbf29ce484222325"),
@@ -1735,8 +1735,8 @@ def natListLit : List Nat → String
 
 /-- A `Bytes` of `l` as a Wiz expression (`Bytes.ofList` for a non-empty list). -/
 def bytesLit : List Nat → String
-  | [] => "Bytes.empty"
-  | l => s!"(Bytes.ofList {natListLit l})"
+  | [] => "IO.Bytes.empty"
+  | l => s!"(IO.Bytes.ofList {natListLit l})"
 
 /-- (21ag) The UTF-8 differential table: `(label, bytes, what the C-string decoder
 (`Bytes.toString`) makes of them, as bytes, and what the checked decoder
@@ -2686,7 +2686,7 @@ def ekTimingMain : String := ekTimingDefs ++
   "  t1 ← Clock.monotonic;\n" ++
   "  IO.println (prfOk unaryWork);\n" ++
   "  t2 ← Clock.monotonic;\n" ++
-  "  IO.println (String.append (Nat.toString (Duration.sub t1 t0).ns) (String.append \" \" (Nat.toString (Duration.sub t2 t1).ns)))\n"
+  "  IO.println (String.append (IO.Nat.toString (Duration.sub t1 t0).ns) (String.append \" \" (IO.Nat.toString (Duration.sub t2 t1).ns)))\n"
 
 /-- (E-K) The timing program's output: the equation holds both ways, and the literal path
 is at least ten times faster than the unary one (the ratio, not the times, is the claim,

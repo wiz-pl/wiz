@@ -625,22 +625,22 @@ def linkFiles : List (String × String) :=
 
 def sysShow : String :=
   "def showList : List String → String\n  | .nil => \"\"\n  | .cons x xs => String.append x (String.append \";\" (showList xs))\n" ++
-  "def say (s : String) : EIO Unit := EIO.lift (IO.println s)\n" ++
+  "def say (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)\n" ++
   "def yesNo : Bool → String\n  | .true => \"yes\"\n  | .false => \"no\"\n" ++
   "def orUnset : Option String → String\n  | .some s => s\n  | .none => \"(unset)\"\n"
 
 /-! Byte I/O, descriptors with time limits, spawn options (sys-bytes; docs/stages/09-ffi.md, 9k). -/
 
-def sysBytesShow : String := sysShow ++ r#"def showR : List Readiness → String
+def sysBytesShow : String := sysShow ++ r#"def showR : List Sys.Readiness → String
   | .nil => ""
-  | .cons r rs => String.append (Nat.toString r.index) (String.append (yesNo r.readable) (String.append (yesNo r.hangup) (String.append ";" (showR rs))))
-def utf8 (b : Bytes) : String := match Bytes.toUtf8 b with
+  | .cons r rs => String.append (IO.Nat.toString r.index) (String.append (yesNo r.readable) (String.append (yesNo r.hangup) (String.append ";" (showR rs))))
+def utf8 (b : IO.Bytes) : String := match IO.Bytes.toUtf8 b with
   | .ok s => s
   | .error e => e
-def gotShow {t : Bool} (all : Bytes) (g : Got t) : String := match g with
-  | .all b => String.append "all " (yesNo (Bytes.eq b all))
-  | .eof b => String.append "eof after " (Nat.toString (Bytes.size b))
-  | .timeout b => String.append "timeout after " (Nat.toString (Bytes.size b))
+def gotShow {t : Bool} (all : IO.Bytes) (g : Got t) : String := match g with
+  | .all b => String.append "all " (yesNo (IO.Bytes.eq b all))
+  | .eof b => String.append "eof after " (IO.Nat.toString (IO.Bytes.size b))
+  | .timeout b => String.append "timeout after " (IO.Nat.toString (IO.Bytes.size b))
 "#
 
 /-! ### Stage 9g: callbacks and exported functions -/

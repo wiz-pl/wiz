@@ -33,96 +33,96 @@ def sysBytesCases : List Case := [
            "invalid UTF-8 at byte 128\ninvalid UTF-8 at byte 0\ninvalid UTF-8 at byte 0\nyes\nnot Latin-1: character 1 is U+955\nnone\n")
           sysBytesShow },
     { name := "descriptors: every byte value through a pipe, end of file, a time limit", run := fun _ =>
-        sysRun ["p ← Fd.pipe", "let all := IO.Bytes.range 256", "Fd.write p.2 all", "Fd.write p.2 all",
-          "g ← Fd.readExactly p.1 256", "say (gotShow all g)",
-          "h ← Fd.readExactlyWithin p.1 256 (Duration.seconds 5)", "say (gotShow all h)",
-          "t0 ← EIO.lift Clock.monotonic", "r ← Fd.readWithin p.1 10 (Duration.millis 200)",
-          "t1 ← EIO.lift Clock.monotonic",
+        sysRun ["p ← Sys.Fd.pipe", "let all := IO.Bytes.range 256", "Sys.Fd.write p.2 all", "Sys.Fd.write p.2 all",
+          "g ← Sys.Fd.readExactly p.1 256", "say (gotShow all g)",
+          "h ← Sys.Fd.readExactlyWithin p.1 256 (Sys.Duration.seconds 5)", "say (gotShow all h)",
+          "t0 ← Sys.EIO.lift Sys.Clock.monotonic", "r ← Sys.Fd.readWithin p.1 10 (Sys.Duration.millis 200)",
+          "t1 ← Sys.EIO.lift Sys.Clock.monotonic",
           r#"say (match r with | .timedOut => "timed out" | .ready _ => "data?")"#,
-          "say (yesNo (Duration.lt (Duration.millis 150) (Duration.sub t1 t0)))",
-          "ok ← Fd.readableWithin p.1 (Duration.millis 10)", "say (yesNo ok)",
-          "Fd.write p.2 (IO.Bytes.take all 5)",
-          "k ← Fd.readExactlyWithin p.1 10 (Duration.millis 100)", "say (gotShow all k)",
-          "Fd.write p.2 (IO.Bytes.take all 3)", "Fd.close p.2",
-          "e ← Fd.readExactly p.1 10", "say (gotShow all e)",
-          r#"z ← Fd.read p.1 10"#, r#"say (match z with | .none => "end" | .some _ => "data?")"#,
-          "Fd.close p.1", "c ← EIO.lift (Fd.close p.1)",
+          "say (yesNo (Sys.Duration.lt (Sys.Duration.millis 150) (Sys.Duration.sub t1 t0)))",
+          "ok ← Sys.Fd.readableWithin p.1 (Sys.Duration.millis 10)", "say (yesNo ok)",
+          "Sys.Fd.write p.2 (IO.Bytes.take all 5)",
+          "k ← Sys.Fd.readExactlyWithin p.1 10 (Sys.Duration.millis 100)", "say (gotShow all k)",
+          "Sys.Fd.write p.2 (IO.Bytes.take all 3)", "Sys.Fd.close p.2",
+          "e ← Sys.Fd.readExactly p.1 10", "say (gotShow all e)",
+          r#"z ← Sys.Fd.read p.1 10"#, r#"say (match z with | .none => "end" | .some _ => "data?")"#,
+          "Sys.Fd.close p.1", "c ← Sys.EIO.lift (Sys.Fd.close p.1)",
           r#"say (match c with | .ok _ => "closed twice?" | .error m => m)"#,
-          "q ← EIO.lift (Fd.read p.1 1)", r#"say (match q with | .ok _ => "read?" | .error m => m)"#]
+          "q ← Sys.EIO.lift (Sys.Fd.read p.1 1)", r#"say (match q with | .ok _ => "read?" | .error m => m)"#]
           ("all yes\nall yes\ntimed out\nyes\nno\ntimeout after 5\neof after 3\nend\nclose: Bad file descriptor\nread: Bad file descriptor\n")
           sysBytesShow },
     { name := "files: bytes, seek, the end", run := fun _ =>
-        sysRun ["d ← FS.createTempDir", "f ← File.open (Path.join d \"bin\") \"w+\"",
-          "File.writeBytes f (IO.Bytes.range 256)", "n ← File.seek f (.start 250)", "say (IO.Nat.toString n)",
-          r#"b ← File.readBytes f 100"#, r#"say (match b with | .some x => IO.Bytes.show x | .none => "end")"#,
-          r#"b2 ← File.readBytes f 100"#, r#"say (match b2 with | .some x => IO.Bytes.show x | .none => "end")"#,
-          "m ← File.seek f (.fromEnd 3)", "say (IO.Nat.toString m)", "n2 ← File.seek f (.back 1)",
-          r#"b3 ← File.readBytes f 2"#, r#"say (match b3 with | .some x => IO.Bytes.show x | .none => "end")"#,
-          "File.close f", "x ← FS.readBytes (Path.join d \"bin\")", "say (yesNo (IO.Bytes.eq x (IO.Bytes.range 256)))",
-          "g ← Fd.open (Path.join d \"bin\") .read OpenFlags.none", "n3 ← Fd.seek g (.start 254)",
-          "y ← Fd.readExactly g 4", "say (gotShow x y)", "FS.removeAll d"]
+        sysRun ["d ← Sys.FS.createTempDir", "f ← Sys.File.open (Sys.Path.join d \"bin\") \"w+\"",
+          "Sys.File.writeBytes f (IO.Bytes.range 256)", "n ← Sys.File.seek f (.start 250)", "say (IO.Nat.toString n)",
+          r#"b ← Sys.File.readBytes f 100"#, r#"say (match b with | .some x => IO.Bytes.show x | .none => "end")"#,
+          r#"b2 ← Sys.File.readBytes f 100"#, r#"say (match b2 with | .some x => IO.Bytes.show x | .none => "end")"#,
+          "m ← Sys.File.seek f (.fromEnd 3)", "say (IO.Nat.toString m)", "n2 ← Sys.File.seek f (.back 1)",
+          r#"b3 ← Sys.File.readBytes f 2"#, r#"say (match b3 with | .some x => IO.Bytes.show x | .none => "end")"#,
+          "Sys.File.close f", "x ← Sys.FS.readBytes (Sys.Path.join d \"bin\")", "say (yesNo (IO.Bytes.eq x (IO.Bytes.range 256)))",
+          "g ← Sys.Fd.open (Sys.Path.join d \"bin\") .read Sys.OpenFlags.none", "n3 ← Sys.Fd.seek g (.start 254)",
+          "y ← Sys.Fd.readExactly g 4", "say (gotShow x y)", "Sys.FS.removeAll d"]
           "250\n[250, 251, 252, 253, 254, 255]\nend\n253\n[252, 253]\nyes\neof after 2\n"
           sysBytesShow },
     { name := "spawn options: directory, environment, process groups, try-wait", run := fun _ =>
-        sysRun [r#"Env.set "WIZ_T_HOME" "set""#, r#"o ← Process.outputWith "sh" (.cons "-c" (.cons "pwd; echo $A $B; echo ${WIZ_T_HOME:-unset}" .nil)) "" (SpawnOptions.default |> SpawnOptions.inDir "/" |> SpawnOptions.setEnv "A" "x" |> SpawnOptions.setEnv "B" "y" |> SpawnOptions.setEnv "A" "z" |> SpawnOptions.unsetEnv "WIZ_T_HOME")"#,
-          "EIO.lift (IO.print o.stdout)",
-          r#"e ← Process.outputWith "/usr/bin/env" .nil "" (SpawnOptions.default |> SpawnOptions.emptyEnv |> SpawnOptions.setEnv "ONLY" "1")"#,
-          "EIO.lift (IO.print e.stdout)",
-          r#"c ← Process.spawnWith "sh" (.cons "-c" (.cons "sleep 30 & sleep 30; true" .nil)) (SpawnOptions.default |> SpawnOptions.withGroup .newGroup)"#,
-          r#"w ← Child.tryWait c"#, r#"say (match w with | .none => "running" | .some s => ExitStatus.toString s)"#,
-          "Child.killGroup c 15", "s ← Child.wait c", "say (ExitStatus.toString s)",
-          r#"w2 ← Child.tryWait c"#, r#"say (match w2 with | .none => "running" | .some s => ExitStatus.toString s)"#,
-          r#"r ← Process.runWith "true" .nil (SpawnOptions.default |> SpawnOptions.withGroup .newSession)"#,
-          "say (ExitStatus.toString r)"]
+        sysRun [r#"Sys.Env.set "WIZ_T_HOME" "set""#, r#"o ← Sys.Process.outputWith "sh" (.cons "-c" (.cons "pwd; echo $A $B; echo ${WIZ_T_HOME:-unset}" .nil)) "" (Sys.SpawnOptions.default |> Sys.SpawnOptions.inDir "/" |> Sys.SpawnOptions.setEnv "A" "x" |> Sys.SpawnOptions.setEnv "B" "y" |> Sys.SpawnOptions.setEnv "A" "z" |> Sys.SpawnOptions.unsetEnv "WIZ_T_HOME")"#,
+          "Sys.EIO.lift (IO.print o.stdout)",
+          r#"e ← Sys.Process.outputWith "/usr/bin/env" .nil "" (Sys.SpawnOptions.default |> Sys.SpawnOptions.emptyEnv |> Sys.SpawnOptions.setEnv "ONLY" "1")"#,
+          "Sys.EIO.lift (IO.print e.stdout)",
+          r#"c ← Sys.Process.spawnWith "sh" (.cons "-c" (.cons "sleep 30 & sleep 30; true" .nil)) (Sys.SpawnOptions.default |> Sys.SpawnOptions.withGroup .newGroup)"#,
+          r#"w ← Sys.Child.tryWait c"#, r#"say (match w with | .none => "running" | .some s => Sys.ExitStatus.toString s)"#,
+          "Sys.Child.killGroup c 15", "s ← Sys.Child.wait c", "say (Sys.ExitStatus.toString s)",
+          r#"w2 ← Sys.Child.tryWait c"#, r#"say (match w2 with | .none => "running" | .some s => Sys.ExitStatus.toString s)"#,
+          r#"r ← Sys.Process.runWith "true" .nil (Sys.SpawnOptions.default |> Sys.SpawnOptions.withGroup .newSession)"#,
+          "say (Sys.ExitStatus.toString r)"]
           "/\nz y\nunset\nONLY=1\nrunning\nsignal 15\nsignal 15\nexit code 0\n"
           sysBytesShow },
     -- (26f) spawning in a directory without posix_spawn_file_actions_addchdir_np (glibc
     -- < 2.29, as the release toolchain's sysroot): fork, chdir, exec; and its errors
     { name := "spawn in a directory: posix_spawn and the fork fallback (-DWIZ_NO_SPAWN_CHDIR)", run := fun _ => do
-        let body := [r#"o ← Process.outputWith "sh" (.cons "-c" (.cons "pwd; echo $A" .nil)) "" (SpawnOptions.default |> SpawnOptions.inDir "/" |> SpawnOptions.setEnv "A" "x")"#,
-          "EIO.lift (IO.print o.stdout)",
-          r#"p ← Process.outputWith "pwd" .nil "" (SpawnOptions.default |> SpawnOptions.inDir "/tmp")"#,
-          "EIO.lift (IO.print p.stdout)",
-          r#"c ← Process.spawnWith "sh" (.cons "-c" (.cons "read x; echo got $x; pwd" .nil)) (SpawnOptions.default |> SpawnOptions.inDir "/" |> SpawnOptions.withStdio .piped .piped .inherit |> SpawnOptions.withGroup .newGroup)"#,
-          r#"Child.write c "line\n""#, "Child.closeStdin c", "out ← Child.readStdout c", "EIO.lift (IO.print out)",
-          "s ← Child.wait c", "say (ExitStatus.toString s)",
-          r#"r ← EIO.lift (Process.spawnWith "pwd" .nil (SpawnOptions.default |> SpawnOptions.inDir "/wiz-no-such-dir"))"#,
+        let body := [r#"o ← Sys.Process.outputWith "sh" (.cons "-c" (.cons "pwd; echo $A" .nil)) "" (Sys.SpawnOptions.default |> Sys.SpawnOptions.inDir "/" |> Sys.SpawnOptions.setEnv "A" "x")"#,
+          "Sys.EIO.lift (IO.print o.stdout)",
+          r#"p ← Sys.Process.outputWith "pwd" .nil "" (Sys.SpawnOptions.default |> Sys.SpawnOptions.inDir "/tmp")"#,
+          "Sys.EIO.lift (IO.print p.stdout)",
+          r#"c ← Sys.Process.spawnWith "sh" (.cons "-c" (.cons "read x; echo got $x; pwd" .nil)) (Sys.SpawnOptions.default |> Sys.SpawnOptions.inDir "/" |> Sys.SpawnOptions.withStdio .piped .piped .inherit |> Sys.SpawnOptions.withGroup .newGroup)"#,
+          r#"Sys.Child.write c "line\n""#, "Sys.Child.closeStdin c", "out ← Sys.Child.readStdout c", "Sys.EIO.lift (IO.print out)",
+          "s ← Sys.Child.wait c", "say (Sys.ExitStatus.toString s)",
+          r#"r ← Sys.EIO.lift (Sys.Process.spawnWith "pwd" .nil (Sys.SpawnOptions.default |> Sys.SpawnOptions.inDir "/wiz-no-such-dir"))"#,
           r#"say (match r with | .ok c => "spawned" | .error e => e)"#,
-          r#"q ← EIO.lift (Process.spawnWith "wiz-no-such-program" .nil (SpawnOptions.default |> SpawnOptions.inDir "/"))"#,
+          r#"q ← Sys.EIO.lift (Sys.Process.spawnWith "wiz-no-such-program" .nil (Sys.SpawnOptions.default |> Sys.SpawnOptions.inDir "/"))"#,
           r#"say (match q with | .ok c => "spawned" | .error e => e)"#]
         let want := "/\nx\n/tmp\ngot line\n/\nexit code 0\npwd: No such file or directory\nwiz-no-such-program: No such file or directory\n"
         sysRun body want sysBytesShow
         sysRun body want sysBytesShow (cflags := ["-DWIZ_NO_SPAWN_CHDIR"]) },
     { name := "poll, and a child's pipe as a descriptor", run := fun _ =>
-        sysRun ["a ← Fd.pipe", "z ← Fd.pipe",
-          "r0 ← Fd.poll (.cons (a.1, .readable) (.cons (z.1, .readable) .nil)) (Duration.millis 50)",
-          r#"say (String.append "poll: " (showR r0))"#, r#"Fd.writeUtf8 z.2 "hi""#, "Fd.close a.2",
-          "r1 ← Fd.poll (.cons (a.1, .readable) (.cons (z.1, .readable) .nil)) (Duration.millis 50)",
+        sysRun ["a ← Sys.Fd.pipe", "z ← Sys.Fd.pipe",
+          "r0 ← Sys.Fd.poll (.cons (a.1, .readable) (.cons (z.1, .readable) .nil)) (Sys.Duration.millis 50)",
+          r#"say (String.append "poll: " (showR r0))"#, r#"Sys.Fd.writeUtf8 z.2 "hi""#, "Sys.Fd.close a.2",
+          "r1 ← Sys.Fd.poll (.cons (a.1, .readable) (.cons (z.1, .readable) .nil)) (Sys.Duration.millis 50)",
           r#"say (String.append "poll: " (showR r1))"#,
-          r#"ch ← Process.spawn "echo" (.cons "piped" .nil) .null .piped .null"#,
-          "out ← Child.takePipe ch 1", "rr ← Fd.readWithin out 100 (Duration.seconds 5)",
+          r#"ch ← Sys.Process.spawn "echo" (.cons "piped" .nil) .null .piped .null"#,
+          "out ← Sys.Child.takePipe ch 1", "rr ← Sys.Fd.readWithin out 100 (Sys.Duration.seconds 5)",
           r#"say (match rr with | .ready (.some x) => utf8 x | _ => "?")"#,
-          "st ← Child.wait ch", "say (ExitStatus.toString st)",
-          r#"again ← EIO.lift (Child.readStdout ch)"#, r#"say (match again with | .ok _ => "?" | .error m => m)"#,
-          "Fd.close z.1", "Fd.close a.1", "Fd.close z.2"]
+          "st ← Sys.Child.wait ch", "say (Sys.ExitStatus.toString st)",
+          r#"again ← Sys.EIO.lift (Sys.Child.readStdout ch)"#, r#"say (match again with | .ok _ => "?" | .error m => m)"#,
+          "Sys.Fd.close z.1", "Sys.Fd.close a.1", "Sys.Fd.close z.2"]
           "poll: \npoll: 0noyes;1yesno;\npiped\n\nexit code 0\nread child stdout: Bad file descriptor\n"
           sysBytesShow },
     { name := "paths and clocks", run := fun _ =>
-        sysRun ["d ← FS.createTempDir", "FS.writeFile (Path.join d \"f\") \"x\"",
-          r#"FS.symlink "f" (Path.join d "l")"#,
-          r#"a ← FS.realPath (Path.join d "l")"#,
-          r#"b ← FS.realPath (Path.join (Path.join d ".") "f")"#, "say (yesNo (strEq a b))",
-          r#"m ← EIO.lift (FS.realPath "/nonexistent/x")"#, r#"say (match m with | .ok _ => "?" | .error e => e)"#,
-          "p ← IO.appPath", "s ← FS.stat p", "say (match s.kind with | .file => \"file\" | _ => \"?\")",
-          "w ← EIO.lift Clock.wall", "say (yesNo (Nat.lt 1700000000 (Nat.div w.ns 1000000000)))",
-          "t0 ← EIO.lift Clock.monotonic", "EIO.lift (Clock.sleep (Duration.millis 20))", "t1 ← EIO.lift Clock.monotonic",
-          "say (yesNo (Duration.lt (Duration.millis 19) (Duration.sub t1 t0)))", "FS.removeAll d"]
+        sysRun ["d ← Sys.FS.createTempDir", "Sys.FS.writeFile (Sys.Path.join d \"f\") \"x\"",
+          r#"Sys.FS.symlink "f" (Sys.Path.join d "l")"#,
+          r#"a ← Sys.FS.realPath (Sys.Path.join d "l")"#,
+          r#"b ← Sys.FS.realPath (Sys.Path.join (Sys.Path.join d ".") "f")"#, "say (yesNo (strEq a b))",
+          r#"m ← Sys.EIO.lift (Sys.FS.realPath "/nonexistent/x")"#, r#"say (match m with | .ok _ => "?" | .error e => e)"#,
+          "p ← Sys.IO.appPath", "s ← Sys.FS.stat p", "say (match s.kind with | .file => \"file\" | _ => \"?\")",
+          "w ← Sys.EIO.lift Sys.Clock.wall", "say (yesNo (Nat.lt 1700000000 (Nat.div w.ns 1000000000)))",
+          "t0 ← Sys.EIO.lift Sys.Clock.monotonic", "Sys.EIO.lift (Sys.Clock.sleep (Sys.Duration.millis 20))", "t1 ← Sys.EIO.lift Sys.Clock.monotonic",
+          "say (yesNo (Sys.Duration.lt (Sys.Duration.millis 19) (Sys.Duration.sub t1 t0)))", "Sys.FS.removeAll d"]
           "yes\n/nonexistent/x: No such file or directory\nfile\nyes\nyes\n"
           (sysBytesShow ++ "def chEq : List Char → List Char → Bool\n  | .nil, .nil => .true\n  | .cons a xs, .cons b ys => Bool.and (Nat.beq (Char.code a) (Char.code b)) (chEq xs ys)\n  | _, _ => .false\n" ++
             "def strEq : String → String → Bool\n  | .mk a, .mk b => chEq a b\n") },
     -- (rtffi-03) `Fd.adopt` does not narrow the Nat: 2^32 + 1 is not fd 1 (stdout)
     { name := "Fd.adopt rejects a number above INT_MAX instead of wrapping it", run := fun _ =>
-        sysRun ["x ← EIO.lift (Fd.adopt 4294967297)", "e ← EIO.lift (Fd.closeRaw x)",
+        sysRun ["x ← Sys.EIO.lift (Sys.Fd.adopt 4294967297)", "e ← Sys.EIO.lift (Sys.Fd.closeRaw x)",
           r#"say (match Sys.status "close" e with | .ok _ => "closed?" | .error m => m)"#,
           "say \"stdout still open\""]
           "close: Bad file descriptor\nstdout still open\n" sysShow }
@@ -156,7 +156,7 @@ def readdirShim : String :=
   "static struct dirent *wiz_readdir(DIR *d) {\n" ++
   "  if (!wiz_real_readdir) wiz_real_readdir = (struct dirent *(*)(DIR *))dlsym(RTLD_NEXT, \"readdir\");\n" ++
   "  if (wiz_fail_after >= 0) {\n" ++
-  "    if (wiz_fail_after == 0) { wiz_fail_after = -1; errno = EIO; return 0; }\n" ++
+  "    if (wiz_fail_after == 0) { wiz_fail_after = -1; errno = Sys.EIO; return 0; }\n" ++
   "    wiz_fail_after--;\n  }\n" ++
   "  return wiz_real_readdir ? wiz_real_readdir(d) : 0;\n}\n" ++
   "struct dirent *readdir(DIR *d) { return wiz_readdir(d); }\n" ++
@@ -170,112 +170,112 @@ def sysGroup : Group where
   parallel := true
   cases := [
     { name := "spawn echo and collect its output", run := fun _ =>
-        sysRun ["o ← Process.output \"echo\" (.cons \"hello\" (.cons \"world\" .nil)) \"\"",
-          "EIO.lift (IO.print o.stdout)", "say (ExitStatus.toString o.status)",
-          "say (yesNo (ExitStatus.success o.status))"]
+        sysRun ["o ← Sys.Process.output \"echo\" (.cons \"hello\" (.cons \"world\" .nil)) \"\"",
+          "Sys.EIO.lift (IO.print o.stdout)", "say (Sys.ExitStatus.toString o.status)",
+          "say (yesNo (Sys.ExitStatus.success o.status))"]
           "hello world\nexit code 0\nyes\n" sysShow },
     { name := "a pipe through cat, and stderr apart", run := fun _ =>
-        sysRun ["o ← Process.output \"cat\" .nil \"piped through cat\\nline two\\n\"", "EIO.lift (IO.print o.stdout)",
-          "e ← Process.output \"sh\" (.cons \"-c\" (.cons \"echo out; echo err >&2; exit 3\" .nil)) \"\"",
+        sysRun ["o ← Sys.Process.output \"cat\" .nil \"piped through cat\\nline two\\n\"", "Sys.EIO.lift (IO.print o.stdout)",
+          "e ← Sys.Process.output \"sh\" (.cons \"-c\" (.cons \"echo out; echo err >&2; exit 3\" .nil)) \"\"",
           "say (String.append \"stdout: \" e.stdout)", "say (String.append \"stderr: \" e.stderr)",
-          "say (ExitStatus.toString e.status)"]
+          "say (Sys.ExitStatus.toString e.status)"]
           "piped through cat\nline two\nstdout: out\n\nstderr: err\n\nexit code 3\n" sysShow },
     { name := "communicate doesn't deadlock on big output", run := fun _ =>
         -- 200 KB on stdout and 100 KB on stderr: more than a pipe buffer each
-        sysRun ["o ← Process.output \"sh\" (.cons \"-c\" (.cons \"yes abcdefghi | head -c 200000; yes x | head -c 100000 >&2\" .nil)) \"\"",
+        sysRun ["o ← Sys.Process.output \"sh\" (.cons \"-c\" (.cons \"yes abcdefghi | head -c 200000; yes x | head -c 100000 >&2\" .nil)) \"\"",
           "say (IO.Nat.toString (strLen o.stdout))", "say (IO.Nat.toString (strLen o.stderr))"]
           "200000\n100000\n" (sysShow ++ "def strLen : String → Nat\n  | .mk cs => List.length cs\n") },
     { name := "a child, step by step", run := fun _ =>
-        sysRun ["c ← Process.spawn \"cat\" .nil .piped .piped .inherit", "Child.write c \"one\\n\"",
-          "Child.write c \"two\\n\"", "Child.closeStdin c", "out ← Child.readStdout c", "EIO.lift (IO.print out)",
-          "st ← Child.wait c", "say (ExitStatus.toString st)",
-          "k ← Process.spawn \"sleep\" (.cons \"10\" .nil) .null .null .null", "Child.kill k 9",
-          "ks ← Child.wait k", "say (ExitStatus.toString ks)",
-          "r ← Process.run \"true\" .nil", "say (ExitStatus.toString r)"]
+        sysRun ["c ← Sys.Process.spawn \"cat\" .nil .piped .piped .inherit", "Sys.Child.write c \"one\\n\"",
+          "Sys.Child.write c \"two\\n\"", "Sys.Child.closeStdin c", "out ← Sys.Child.readStdout c", "Sys.EIO.lift (IO.print out)",
+          "st ← Sys.Child.wait c", "say (Sys.ExitStatus.toString st)",
+          "k ← Sys.Process.spawn \"sleep\" (.cons \"10\" .nil) .null .null .null", "Sys.Child.kill k 9",
+          "ks ← Sys.Child.wait k", "say (Sys.ExitStatus.toString ks)",
+          "r ← Sys.Process.run \"true\" .nil", "say (Sys.ExitStatus.toString r)"]
           "one\ntwo\nexit code 0\nsignal 9\nexit code 0\n" sysShow },
     { name := "spawning a missing program is an error", run := fun _ =>
-        sysRun ["r ← EIO.lift (Process.spawn \"wiz-no-such-program\" .nil .null .null .null)",
+        sysRun ["r ← Sys.EIO.lift (Sys.Process.spawn \"wiz-no-such-program\" .nil .null .null .null)",
           "say (match r with | .ok c => \"spawned\" | .error e => e)"]
           "wiz-no-such-program: No such file or directory\n" sysShow },
     { name := "environment variables round-trip", run := fun _ =>
-        sysRun ["Env.set \"WIZ_SYS_TEST\" \"v1\"", "a ← EIO.lift (Env.get \"WIZ_SYS_TEST\")", "say (orUnset a)",
-          "Env.set \"WIZ_SYS_TEST\" \"v2 = λ\"", "b ← EIO.lift (Env.get \"WIZ_SYS_TEST\")", "say (orUnset b)",
-          "all ← EIO.lift Env.list", "say (orUnset (lookup all))",
-          "o ← Process.output \"sh\" (.cons \"-c\" (.cons \"echo $WIZ_SYS_TEST\" .nil)) \"\"", "EIO.lift (IO.print o.stdout)",
-          "Env.unset \"WIZ_SYS_TEST\"", "c ← EIO.lift (Env.get \"WIZ_SYS_TEST\")", "say (orUnset c)",
-          "r ← EIO.lift (Env.set \"A=B\" \"x\")", "say (match r with | .ok u => \"set\" | .error e => e)"]
+        sysRun ["Sys.Env.set \"WIZ_SYS_TEST\" \"v1\"", "a ← Sys.EIO.lift (Sys.Env.get \"WIZ_SYS_TEST\")", "say (orUnset a)",
+          "Sys.Env.set \"WIZ_SYS_TEST\" \"v2 = λ\"", "b ← Sys.EIO.lift (Sys.Env.get \"WIZ_SYS_TEST\")", "say (orUnset b)",
+          "all ← Sys.EIO.lift Sys.Env.list", "say (orUnset (lookup all))",
+          "o ← Sys.Process.output \"sh\" (.cons \"-c\" (.cons \"echo $WIZ_SYS_TEST\" .nil)) \"\"", "Sys.EIO.lift (IO.print o.stdout)",
+          "Sys.Env.unset \"WIZ_SYS_TEST\"", "c ← Sys.EIO.lift (Sys.Env.get \"WIZ_SYS_TEST\")", "say (orUnset c)",
+          "r ← Sys.EIO.lift (Sys.Env.set \"A=B\" \"x\")", "say (match r with | .ok u => \"set\" | .error e => e)"]
           "v1\nv2 = λ\nv2 = λ\nv2 = λ\n(unset)\nsetenv A=B: Invalid argument\n"
           (sysShow ++ "def chEq : List Char → List Char → Bool\n  | .nil, .nil => .true\n  | .cons a xs, .cons b ys => Bool.and (Nat.beq (Char.code a) (Char.code b)) (chEq xs ys)\n  | _, _ => .false\n" ++
             "def strEq : String → String → Bool\n  | .mk a, .mk b => chEq a b\n" ++ "def lookup : List (String × String) → Option String\n  | .nil => .none\n" ++
             "  | .cons (k, v) rest => match strEq k \"WIZ_SYS_TEST\" with\n    | .true => .some v\n    | .false => lookup rest\n") },
     { name := "a temporary directory: files, links, stat, listing, removal", run := fun _ =>
-        sysRun ["d ← FS.createTempDir", "FS.createDir (Path.join d \"sub\")",
-          "FS.writeFile (Path.join d \"a.txt\") \"alpha\\n\"", "FS.appendFile (Path.join d \"a.txt\") \"beta\\n\"",
-          "FS.rename (Path.join d \"a.txt\") (Path.join d \"b.txt\")", "FS.symlink \"b.txt\" (Path.join d \"link\")",
-          "FS.writeFile (Path.join (Path.join d \"sub\") \"deep\") \"x\"",
-          "t ← FS.readLink (Path.join d \"link\")", "say t",
-          "xs ← FS.listDir d", "say (showList xs)",
-          "s ← FS.stat (Path.join d \"link\")", "say (IO.Nat.toString s.size)",
-          "l ← FS.linkStat (Path.join d \"link\")", "say (match l.kind with | .symlink => \"link\" | _ => \"not a link\")",
+        sysRun ["d ← Sys.FS.createTempDir", "Sys.FS.createDir (Sys.Path.join d \"sub\")",
+          "Sys.FS.writeFile (Sys.Path.join d \"a.txt\") \"alpha\\n\"", "Sys.FS.appendFile (Sys.Path.join d \"a.txt\") \"beta\\n\"",
+          "Sys.FS.rename (Sys.Path.join d \"a.txt\") (Sys.Path.join d \"b.txt\")", "Sys.FS.symlink \"b.txt\" (Sys.Path.join d \"link\")",
+          "Sys.FS.writeFile (Sys.Path.join (Sys.Path.join d \"sub\") \"deep\") \"x\"",
+          "t ← Sys.FS.readLink (Sys.Path.join d \"link\")", "say t",
+          "xs ← Sys.FS.listDir d", "say (showList xs)",
+          "s ← Sys.FS.stat (Sys.Path.join d \"link\")", "say (IO.Nat.toString s.size)",
+          "l ← Sys.FS.linkStat (Sys.Path.join d \"link\")", "say (match l.kind with | .symlink => \"link\" | _ => \"not a link\")",
           "say (yesNo (Nat.lt 1600000000 s.mtime))",
-          "txt ← FS.readFile (Path.join d \"link\")", "EIO.lift (IO.print txt)",
-          "a ← EIO.lift (FS.isDir (Path.join d \"sub\"))", "b ← EIO.lift (FS.isFile (Path.join d \"sub\"))",
+          "txt ← Sys.FS.readFile (Sys.Path.join d \"link\")", "Sys.EIO.lift (IO.print txt)",
+          "a ← Sys.EIO.lift (Sys.FS.isDir (Sys.Path.join d \"sub\"))", "b ← Sys.EIO.lift (Sys.FS.isFile (Sys.Path.join d \"sub\"))",
           "say (String.append (yesNo a) (yesNo b))",
-          "r ← EIO.lift (FS.removeDir (Path.join d \"sub\"))", "say (match r with | .ok u => \"removed\" | .error e => \"not empty\")",
-          "FS.setMode (Path.join d \"b.txt\") 384", "m ← FS.stat (Path.join d \"b.txt\")", "say (IO.Nat.toString m.mode)",
-          "FS.removeFile (Path.join d \"link\")", "ys ← FS.listDir d", "say (showList ys)",
-          "FS.removeAll d", "e ← EIO.lift (FS.exists d)", "say (yesNo e)"]
+          "r ← Sys.EIO.lift (Sys.FS.removeDir (Sys.Path.join d \"sub\"))", "say (match r with | .ok u => \"removed\" | .error e => \"not empty\")",
+          "Sys.FS.setMode (Sys.Path.join d \"b.txt\") 384", "m ← Sys.FS.stat (Sys.Path.join d \"b.txt\")", "say (IO.Nat.toString m.mode)",
+          "Sys.FS.removeFile (Sys.Path.join d \"link\")", "ys ← Sys.FS.listDir d", "say (showList ys)",
+          "Sys.FS.removeAll d", "e ← Sys.EIO.lift (Sys.FS.exists d)", "say (yesNo e)"]
           "b.txt\nb.txt;link;sub;\n11\nlink\nyes\nalpha\nbeta\nyesno\nnot empty\n384\nb.txt;sub;\nno\n" sysShow },
     { name := "the working directory", run := fun _ =>
-        sysRun ["d ← FS.createTempDir", "FS.setCurrentDir d", "FS.writeFile \"here.txt\" \"hi\"",
-          "c ← FS.currentDir", "x ← FS.readFile (Path.join c \"here.txt\")", "say x",
-          "o ← Process.output \"ls\" .nil \"\"", "EIO.lift (IO.print o.stdout)",
-          "FS.setCurrentDir \"/\"", "FS.removeAll d"]
+        sysRun ["d ← Sys.FS.createTempDir", "Sys.FS.setCurrentDir d", "Sys.FS.writeFile \"here.txt\" \"hi\"",
+          "c ← Sys.FS.currentDir", "x ← Sys.FS.readFile (Sys.Path.join c \"here.txt\")", "say x",
+          "o ← Sys.Process.output \"ls\" .nil \"\"", "Sys.EIO.lift (IO.print o.stdout)",
+          "Sys.FS.setCurrentDir \"/\"", "Sys.FS.removeAll d"]
           "hi\nhere.txt\n" sysShow },
     { name := "errors carry errno messages", run := fun _ =>
-        sysRun ["r ← EIO.lift (FS.readFile \"/nonexistent/x\")", "say (match r with | .ok s => s | .error m => m)",
-          "q ← EIO.lift (FS.listDir \"/nonexistent\")", "say (match q with | .ok s => \"listed\" | .error m => m)",
-          "w ← EIO.lift (FS.createDir \"/\")", "say (match w with | .ok s => \"made\" | .error m => m)"]
+        sysRun ["r ← Sys.EIO.lift (Sys.FS.readFile \"/nonexistent/x\")", "say (match r with | .ok s => s | .error m => m)",
+          "q ← Sys.EIO.lift (Sys.FS.listDir \"/nonexistent\")", "say (match q with | .ok s => \"listed\" | .error m => m)",
+          "w ← Sys.EIO.lift (Sys.FS.createDir \"/\")", "say (match w with | .ok s => \"made\" | .error m => m)"]
           "/nonexistent/x: No such file or directory\n/nonexistent: No such file or directory\n/: File exists\n" sysShow },
     { name := "file handles and bytes", run := fun _ =>
-        sysRun ["d ← FS.createTempDir", "let p := Path.join d \"f.txt\"",
-          "f ← File.open p \"w\"", "File.write f \"first\\n\"", "File.write f \"second\\n\"", "File.close f",
-          "g ← File.open p \"r\"", "a ← File.readLine g", "b ← File.readLine g", "c ← File.readLine g",
+        sysRun ["d ← Sys.FS.createTempDir", "let p := Sys.Path.join d \"f.txt\"",
+          "f ← Sys.File.open p \"w\"", "Sys.File.write f \"first\\n\"", "Sys.File.write f \"second\\n\"", "Sys.File.close f",
+          "g ← Sys.File.open p \"r\"", "a ← Sys.File.readLine g", "b ← Sys.File.readLine g", "c ← Sys.File.readLine g",
           "say (String.append (orUnset a) (String.append \",\" (String.append (orUnset b) (String.append \",\" (orUnset c)))))",
-          "FS.writeBytes (Path.join d \"bin\") (IO.Bytes.push (IO.Bytes.push (IO.Bytes.push IO.Bytes.empty 0) 255) 7)",
-          "bs ← FS.readBytes (Path.join d \"bin\")",
+          "Sys.FS.writeBytes (Sys.Path.join d \"bin\") (IO.Bytes.push (IO.Bytes.push (IO.Bytes.push IO.Bytes.empty 0) 255) 7)",
+          "bs ← Sys.FS.readBytes (Sys.Path.join d \"bin\")",
           "say (String.append (IO.Nat.toString (IO.Bytes.size bs)) (String.append \" \" (IO.Nat.toString (IO.Bytes.get bs 1))))",
-          "o ← EIO.lift File.stdout", "File.write o \"to stdout\\n\"", "File.flush o",
-          "FS.removeAll d"]
+          "o ← Sys.EIO.lift Sys.File.stdout", "Sys.File.write o \"to stdout\\n\"", "Sys.File.flush o",
+          "Sys.FS.removeAll d"]
           "first,second,(unset)\n3 255\nto stdout\n" sysShow },
     -- (rtffi-01) `Process.exec` sets SIGPIPE to its default action for the program it
     -- replaces; when `exec` fails it must put this program's ignore back, or the next
     -- write to a pipe with no reader kills the process instead of returning EPIPE.
     { name := "a failed exec leaves SIGPIPE ignored: a write to a dead child is EPIPE", run := fun _ =>
-        sysRun ["c ← Process.spawn \"cat\" .nil .piped .piped .inherit", "Child.kill c 9",
-          "st ← Child.wait c", "say (ExitStatus.toString st)",
-          "r1 ← EIO.lift (Child.write c \"x\")",
+        sysRun ["c ← Sys.Process.spawn \"cat\" .nil .piped .piped .inherit", "Sys.Child.kill c 9",
+          "st ← Sys.Child.wait c", "say (Sys.ExitStatus.toString st)",
+          "r1 ← Sys.EIO.lift (Sys.Child.write c \"x\")",
           "say (match r1 with | .ok _ => \"wrote?\" | .error m => m)",
-          "e ← EIO.lift (Process.exec \"wiz-no-such-program\" .nil)",
+          "e ← Sys.EIO.lift (Sys.Process.exec \"wiz-no-such-program\" .nil)",
           "say (match e with | .ok _ => \"exec?\" | .error m => m)",
-          "r2 ← EIO.lift (Child.write c \"y\")",
+          "r2 ← Sys.EIO.lift (Sys.Child.write c \"y\")",
           "say (match r2 with | .ok _ => \"wrote?\" | .error m => m)"]
           ("signal 9\nwrite to child: Broken pipe\nwiz-no-such-program: No such file or directory\n" ++
            "write to child: Broken pipe\n") sysShow },
     -- (rtffi-02) a `File` handle is close-on-exec: the child does not inherit it
     { name := "File.open is close-on-exec: a child does not see the handle", run := fun _ =>
-        sysRun ["d ← FS.createTempDir", "let p := Path.join d \"leak.txt\"",
-          "FS.writeFile p \"x\"", "f ← File.open p \"r\"",
-          r#"o ← Process.outputWith "sh" (.cons "-c" (.cons "ls -l /proc/self/fd | grep -c -F $WIZ_T_FILE" .nil)) "" (SpawnOptions.default |> SpawnOptions.setEnv "WIZ_T_FILE" p)"#,
-          "EIO.lift (IO.print o.stdout)", "File.close f", "FS.removeAll d"]
+        sysRun ["d ← Sys.FS.createTempDir", "let p := Sys.Path.join d \"leak.txt\"",
+          "Sys.FS.writeFile p \"x\"", "f ← Sys.File.open p \"r\"",
+          r#"o ← Sys.Process.outputWith "sh" (.cons "-c" (.cons "ls -l /proc/self/fd | grep -c -F $WIZ_T_FILE" .nil)) "" (Sys.SpawnOptions.default |> Sys.SpawnOptions.setEnv "WIZ_T_FILE" p)"#,
+          "Sys.EIO.lift (IO.print o.stdout)", "Sys.File.close f", "Sys.FS.removeAll d"]
           "0\n" sysShow },
     -- (rtffi-08) `input` with no stdin pipe is an error, not silently dropped
     { name := "communicate without a stdin pipe reports the lost input", run := fun _ =>
-        sysRun ["c ← Process.spawn \"cat\" .nil .null .piped .inherit",
-          "r ← EIO.lift (Child.communicate c \"dropped input\")",
+        sysRun ["c ← Sys.Process.spawn \"cat\" .nil .null .piped .inherit",
+          "r ← Sys.EIO.lift (Sys.Child.communicate c \"dropped input\")",
           "say (match r with | .ok _ => \"dropped?\" | .error m => m)",
-          "o ← Child.readStdout c", "say (IO.Nat.toString (strLen o))",
-          "st ← Child.wait c", "say (ExitStatus.toString st)"]
+          "o ← Sys.Child.readStdout c", "say (IO.Nat.toString (strLen o))",
+          "st ← Sys.Child.wait c", "say (Sys.ExitStatus.toString st)"]
           "communicate: Bad file descriptor\n0\nexit code 0\n"
           (sysShow ++ "def strLen : String → Nat\n  | .mk cs => List.length cs\n") },
     -- (rtffi-04) an allocation failure in `File.readAll` is `read: …`, not a SIGSEGV
@@ -360,21 +360,21 @@ def sysGroup : Group where
     -- link with a trailing slash (which the OS resolves for `lstat`/`opendir`) must still
     -- remove only the link.
     { name := "FS.removeAll: a link is refused, not followed into another tree", run := fun _ =>
-        sysRun ["d ← FS.createTempDir",
-          "FS.createDir (Path.join d \"outside\")",
-          "FS.writeFile (Path.join d \"outside/keep\") \"kept\"",
-          "FS.symlink (Path.join d \"outside\") (Path.join d \"link\")",
-          "FS.removeAll (String.append (Path.join d \"link\") \"/\")",
-          "k ← EIO.lift (FS.exists (Path.join d \"outside/keep\"))", "say (yesNo k)",
-          "l ← EIO.lift (FS.exists (Path.join d \"link\"))", "say (yesNo l)",
-          "FS.createDir (Path.join d \"tree\")",
-          "FS.createDir (Path.join d \"tree/sub\")",
-          "FS.writeFile (Path.join d \"tree/sub/file\") \"f\"",
-          "FS.symlink (Path.join d \"outside\") (Path.join d \"tree/sub/link\")",
-          "FS.removeAll (Path.join d \"tree\")",
-          "k2 ← EIO.lift (FS.exists (Path.join d \"outside/keep\"))", "say (yesNo k2)",
-          "t ← EIO.lift (FS.exists (Path.join d \"tree\"))", "say (yesNo t)",
-          "FS.removeAll d"]
+        sysRun ["d ← Sys.FS.createTempDir",
+          "Sys.FS.createDir (Sys.Path.join d \"outside\")",
+          "Sys.FS.writeFile (Sys.Path.join d \"outside/keep\") \"kept\"",
+          "Sys.FS.symlink (Sys.Path.join d \"outside\") (Sys.Path.join d \"link\")",
+          "Sys.FS.removeAll (String.append (Sys.Path.join d \"link\") \"/\")",
+          "k ← Sys.EIO.lift (Sys.FS.exists (Sys.Path.join d \"outside/keep\"))", "say (yesNo k)",
+          "l ← Sys.EIO.lift (Sys.FS.exists (Sys.Path.join d \"link\"))", "say (yesNo l)",
+          "Sys.FS.createDir (Sys.Path.join d \"tree\")",
+          "Sys.FS.createDir (Sys.Path.join d \"tree/sub\")",
+          "Sys.FS.writeFile (Sys.Path.join d \"tree/sub/file\") \"f\"",
+          "Sys.FS.symlink (Sys.Path.join d \"outside\") (Sys.Path.join d \"tree/sub/link\")",
+          "Sys.FS.removeAll (Sys.Path.join d \"tree\")",
+          "k2 ← Sys.EIO.lift (Sys.FS.exists (Sys.Path.join d \"outside/keep\"))", "say (yesNo k2)",
+          "t ← Sys.EIO.lift (Sys.FS.exists (Sys.Path.join d \"tree\"))", "say (yesNo t)",
+          "Sys.FS.removeAll d"]
           "yes\nno\nyes\nno\n" sysShow }
   ] ++ sysBytesCases
 
