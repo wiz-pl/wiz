@@ -99,7 +99,7 @@ def Scry.WorkflowCmd.wfEnsureParent (path : String) : Sys.EIO Unit := do
   let parent := Scry.WorkflowCmd.wfParentDir path;
   match String.eq parent "" with
   | .true => Sys.EIO.pure ()
-  | .false => Scry.wfEnsureDir parent
+  | .false => Scry.Repro.wfEnsureDir parent
 
 def Scry.WorkflowCmd.wfLoadStore (path : String) : Sys.EIO Scry.Workflow.WfStore := do
   ok ← Sys.EIO.lift (Sys.FS.exists path);
@@ -146,7 +146,7 @@ def Scry.WorkflowCmd.wfEnvironmentJson : Sys.EIO Json := do
   cwd ← Sys.FS.currentDir;
   app ← Sys.IO.appPath;
   tool ← Scry.WorkflowCmd.wfFileIdentity app;
-  uname ← Sys.EIO.lift (Scry.wfTryOutput "uname" ["-a"] "" Sys.SpawnOptions.default);
+  uname ← Sys.EIO.lift (Scry.Repro.wfTryOutput "uname" ["-a"] "" Sys.SpawnOptions.default);
   let unameText := match uname with
     | .some o => Scry.Workflow.wfFirstLine o.stdout
     | .none => "";
@@ -179,7 +179,7 @@ def Scry.WorkflowCmd.wfCertJson (c : Option Scry.Certify.Certificate) : Json :=
       , ("axioms", Scry.WorkflowCmd.wfJsonList cert.axioms)
       , ("assumptions", Scry.WorkflowCmd.wfJsonList cert.assumptions) ]
 
-def Scry.WorkflowCmd.wfPathStepsJson (origins : Scry.OriginMap) (path : List Scry.PathNode) : Json :=
+def Scry.WorkflowCmd.wfPathStepsJson (origins : Scry.Sarif.OriginMap) (path : List Scry.PathNode) : Json :=
   Json.mkArr (List.map (fun p => Json.mkObj
     [ ("kind", Json.mkStr (Scry.PathKind.show p.kind))
     , ("function", Json.mkStr p.func)
@@ -382,9 +382,9 @@ def Scry.WorkflowCmd.wfRootBundle (r : Scry.Workflow.WfRecord) (env : Json) : Sy
 /-- Write one record's body with an environment already built. A batch save builds the
 environment once (it runs `uname`/`appPath`), not once per finding. -/
 def Scry.WorkflowCmd.wfWriteBundleWith (r : Scry.Workflow.WfRecord) (env : Json) : Sys.EIO Unit := do
-  step ← Scry.wfEnsureDir r.artifacts;
+  step ← Scry.Repro.wfEnsureDir r.artifacts;
   bundle ← Scry.WorkflowCmd.wfRootBundle r env;
-  Scry.wfWrite (Sys.Path.join r.artifacts "finding.json") (String.append (Json.render bundle) "\n")
+  Scry.Repro.wfWrite (Sys.Path.join r.artifacts "finding.json") (String.append (Json.render bundle) "\n")
 
 def Scry.WorkflowCmd.wfWriteBundle (r : Scry.Workflow.WfRecord) : Sys.EIO Unit := do
   env ← Scry.WorkflowCmd.wfEnvironmentJson;
@@ -831,22 +831,22 @@ partial def Scry.WorkflowCmd.wfScanPairs (o : Scry.WorkflowCmd.ScanOpts) (st : S
   | .cons (f, cert) rest => do
     let id := Scry.Workflow.wfId "c" f file;
     let key := Scry.Workflow.wfSemanticKey "c" f file;
-    let origin := Scry.originAt rep.origins f.func f.sink;
+    let origin := Scry.Sarif.originAt rep.origins f.func f.sink;
     let lineText := match origin with
       | .some org => Scry.Workflow.wfLineAt source org.line
       | .none => "";
     let lineHash := Scry.Workflow.wfLineHash "c" f lineText;
     let art := Scry.WorkflowCmd.wfArtifactDir (Scry.WorkflowCmd.wfArtifactsPath o.artifacts) id;
-    stepd1 ← Scry.wfEnsureDir art;
+    stepd1 ← Scry.Repro.wfEnsureDir art;
     staticJson ← Scry.WorkflowCmd.wfStaticJson rep f cert source rulesPath rulesText o.allowErrors smt
       started finished;
-    stepw1 ← Scry.wfWrite (Sys.Path.join art "static.json") (String.append (Json.render staticJson) "\n");
+    stepw1 ← Scry.Repro.wfWrite (Sys.Path.join art "static.json") (String.append (Json.render staticJson) "\n");
     let envJson := match Json.get staticJson "environment" with
       | .some e => e
       | .none => Json.mkNull;
-    stepw2 ← Scry.wfWrite (Sys.Path.join art "environment.json") (String.append (Json.render envJson) "\n");
+    stepw2 ← Scry.Repro.wfWrite (Sys.Path.join art "environment.json") (String.append (Json.render envJson) "\n");
     let candidate := Scry.Workflow.wfScanCandidate;
-    stepw3 ← Scry.wfWrite (Sys.Path.join art "candidate.json")
+    stepw3 ← Scry.Repro.wfWrite (Sys.Path.join art "candidate.json")
       (String.append (Json.render (Scry.Workflow.wfCandidateJson candidate)) "\n");
     let finding := Scry.TaintCmd.findingJson rep.origins f
       (match cert with | .some c => c.verified | .none => .false);
@@ -1115,11 +1115,11 @@ structure Scry.WorkflowCmd.DynCheck where
   is not a clean run and must not advance the candidate to `verified`. -/
   skipped : Bool
 
-def Scry.WorkflowCmd.wfConfigOfJson (j : Json) : Scry.ReproConfig :=
+def Scry.WorkflowCmd.wfConfigOfJson (j : Json) : Scry.Repro.ReproConfig :=
   let envs := List.map (fun e => (Json.getStr e "name", Json.getStr e "value"))
     (Json.getList j "env");
   let harnessSource := Json.getStr j "harnessSource";
-  Scry.ReproConfig.mk (Json.getStr j "cc") (Json.getStr j "sanitize")
+  Scry.Repro.ReproConfig.mk (Json.getStr j "cc") (Json.getStr j "sanitize")
     (Scry.Workflow.wfGetOptStr j "harness") (Scry.Workflow.wfGetOptStr j "input")
     (Json.getStr j "generatedInput") (Scry.Workflow.wfGetNatD j "timeoutSecs" 10) envs
     (Scry.Workflow.wfGetOptStr j "witness") (Json.getStr j "witnessStatus")
@@ -1133,11 +1133,11 @@ def Scry.WorkflowCmd.wfConfigOfJson (j : Json) : Scry.ReproConfig :=
 /-- The recipe's probe, if it names one. A `verify` re-run has no event stream, so a
 probe recipe re-runs as a silent sensor (`heartbeat=false`, `skipped`); it never becomes
 a clean run just because the harness exited 0. -/
-def Scry.WorkflowCmd.wfProbeOfJson (j : Json) : Option Scry.ReproProbe :=
+def Scry.WorkflowCmd.wfProbeOfJson (j : Json) : Option Scry.Repro.ReproProbe :=
   match Json.get j "probe" with
   | .some (.str p) => match String.isEmpty p with
     | .true => .none
-    | .false => .some (Scry.ReproProbe.mk p "" "")
+    | .false => .some (Scry.Repro.ReproProbe.mk p "" "")
   | _ => .none
 
 def Scry.WorkflowCmd.wfRunVerifyRepro (reproJson : Option Json) (source vdir : String) : Sys.EIO Scry.WorkflowCmd.DynCheck :=
@@ -1150,7 +1150,7 @@ def Scry.WorkflowCmd.wfRunVerifyRepro (reproJson : Option Json) (source vdir : S
   | .some cj => do
     let cfg := Scry.WorkflowCmd.wfConfigOfJson cj;
     let probe := Scry.WorkflowCmd.wfProbeOfJson cj;
-    res ← Scry.reproRunWith cfg probe source vdir "verify";
+    res ← Scry.Repro.reproRunWith cfg probe source vdir "verify";
     Sys.EIO.pure (Scry.WorkflowCmd.DynCheck.mk res.json res.status res.ran
       (Bool.or res.crashed res.sanitizerHit) res.markerObserved
       (String.eq res.status "skipped"))
@@ -1289,8 +1289,8 @@ partial def Scry.WorkflowCmd.wfApplyRefineGo (items : List Scry.WorkflowCmd.Refi
         (Json.getStr it.rec0.finding "callee")
         (Scry.WorkflowCmd.wfNatOfJson it.rec0.finding "argument") it.source);
     let art := it.rec0.artifacts;
-    stepd ← Scry.wfEnsureDir art;
-    stepw ← Scry.wfWrite (Sys.Path.join art "candidate.json")
+    stepd ← Scry.Repro.wfEnsureDir art;
+    stepw ← Scry.Repro.wfWrite (Sys.Path.join art "candidate.json")
       (String.append (Json.render (Scry.Workflow.wfCandidateJson cand)) "\n");
     let reason := String.append "refine: rank " (String.append (Nat.repr rank)
       (String.append " " verdict));
@@ -1442,7 +1442,7 @@ partial def Scry.WorkflowCmd.reproArgsGo (o : Scry.WorkflowCmd.ReproCmdOpts) : L
         | .true => Scry.WorkflowCmd.reproArgsGo { o with id := a } rest
         | .false => .error (String.append "unexpected argument " a)
 
--- The recipe JSON lives in `Scry.Repro` (`Scry.wfReproConfigJson`) because the writer
+-- The recipe JSON lives in `Scry.Repro` (`Scry.Repro.wfReproConfigJson`) because the writer
 -- that emits the recipe and its evidence is there; this module only reads it back.
 
 partial def Scry.WorkflowCmd.wfPrintTraceOpt : List String → Sys.EIO Unit
@@ -1503,8 +1503,8 @@ def Scry.WorkflowCmd.wfPrepareWitness (src : Option String) (art : String) : Sys
       | .false => Sys.EIO.pure (Scry.WorkflowCmd.wfWitnessReject
           "requires schema scry-workflow-witness/1, authority L2/L3 and validated=true")
       | .true => do
-        stepd ← Scry.wfEnsureDir art;
-        stepw ← Scry.wfWrite (Sys.Path.join art "witness.json") text;
+        stepd ← Scry.Repro.wfEnsureDir art;
+        stepw ← Scry.Repro.wfWrite (Sys.Path.join art "witness.json") text;
         let inputJson := match Json.get j "input" with | .some x => x | .none => Json.mkNull;
         let inputPath := Scry.Workflow.wfGetOptStr inputJson "path";
         let inputText := match Json.get inputJson "text" with
@@ -1517,7 +1517,7 @@ def Scry.WorkflowCmd.wfPrepareWitness (src : Option String) (art : String) : Sys
           | .true => Sys.EIO.pure (Scry.WorkflowCmd.wfWitnessReject "input has neither text nor path")
           | .false => do
             let ip := Sys.Path.join art "witness-input.txt";
-            stepi ← Scry.wfWrite ip inputText;
+            stepi ← Scry.Repro.wfWrite ip inputText;
             Sys.EIO.pure (Scry.WorkflowCmd.WfWitness.mk (.some (Sys.Path.join art "witness.json")) (.some ip)
               (Scry.WorkflowCmd.wfWitnessEnv j) auth "accepted" "")
 
@@ -1528,20 +1528,20 @@ def Scry.WorkflowCmd.wfPlanHarness (p : Scry.Workflow.WfPlan) : String :=
   | "stdin" => "#!/bin/sh\nexec \"$1\"\n"
   | "env" => "#!/bin/sh\nexec \"$1\" < /dev/null\n"
   | "argv" => "#!/bin/sh\nexec \"$1\" $SCRY_POC_ARGS\n"
-  | _ => Scry.wfDefaultHarnessText
+  | _ => Scry.Repro.wfDefaultHarnessText
 
 /-- Read `--probe`/`--probe-events`; events without a descriptor are a usage error. -/
-def Scry.WorkflowCmd.wfReadProbeOpt (o : Scry.WorkflowCmd.ReproCmdOpts) : Sys.EIO (Option Scry.ReproProbe) := do
+def Scry.WorkflowCmd.wfReadProbeOpt (o : Scry.WorkflowCmd.ReproCmdOpts) : Sys.EIO (Option Scry.Repro.ReproProbe) := do
   match o.probe with
   | .none => match o.probeEvents with
     | .some _ => Sys.EIO.fail "--probe-events needs --probe FILE"
-    | .none => Sys.EIO.pure (.none : Option Scry.ReproProbe)
+    | .none => Sys.EIO.pure (.none : Option Scry.Repro.ReproProbe)
   | .some p => do
     descText ← Sys.FS.readFile p;
     eventsText ← match o.probeEvents with
       | .some e => Sys.FS.readFile e
       | .none => Sys.EIO.pure "";
-    Sys.EIO.pure (.some (Scry.ReproProbe.mk p descText eventsText))
+    Sys.EIO.pure (.some (Scry.Repro.ReproProbe.mk p descText eventsText))
 
 def Scry.WorkflowCmd.reproCmd (args : List String) : Sys.EIO Nat :=
   match Scry.WorkflowCmd.reproArgsGo Scry.WorkflowCmd.emptyReproCmd args with
@@ -1566,7 +1566,7 @@ def Scry.WorkflowCmd.reproCmd (args : List String) : Sys.EIO Nat :=
           let art := match o.artifacts with | .some a => Sys.Path.join a rec0.id | .none => rec0.artifacts;
           probeOpt ← Scry.WorkflowCmd.wfReadProbeOpt o;
           wi ← Scry.WorkflowCmd.wfPrepareWitness o.witness art;
-          stepd ← Scry.wfEnsureDir art;
+          stepd ← Scry.Repro.wfEnsureDir art;
           let plan : Option Scry.Workflow.WfPlan := match rec0.candidate with | .some c => .some c.plan | .none => (.none : Option Scry.Workflow.WfPlan);
           let derived : Bool := match o.harness, o.input, plan with
             | .none, .none, .some p => Bool.not (String.eq p.channel "none")
@@ -1574,13 +1574,13 @@ def Scry.WorkflowCmd.reproCmd (args : List String) : Sys.EIO Nat :=
           planInput ← match plan, derived with
             | .some p, .true => do
               let inp := Sys.Path.join art "plan-input.txt";
-              stepi ← Scry.wfWrite inp p.inputText;
+              stepi ← Scry.Repro.wfWrite inp p.inputText;
               Sys.EIO.pure (.some inp)
             | _, _ => Sys.EIO.pure (.none : Option String);
           planHarness ← match plan, derived with
             | .some p, .true => do
               let hp := Sys.Path.join art "plan-harness.sh";
-              steph ← Scry.wfWrite hp (Scry.WorkflowCmd.wfPlanHarness p);
+              steph ← Scry.Repro.wfWrite hp (Scry.WorkflowCmd.wfPlanHarness p);
               Sys.EIO.pure (.some hp)
             | _, _ => Sys.EIO.pure (.none : Option String);
           let planEnv : List (String × String) := match plan, derived with
@@ -1614,11 +1614,11 @@ def Scry.WorkflowCmd.reproCmd (args : List String) : Sys.EIO Nat :=
             | .none => match planHarness with
               | .some _ => "derived"
               | .none => "template";
-          let cfg := Scry.ReproConfig.mk o.cc o.sanitize chosenHarness chosenInput generated
+          let cfg := Scry.Repro.ReproConfig.mk o.cc o.sanitize chosenHarness chosenInput generated
             o.timeoutSecs chosenEnv wi.path wi.status wi.authority plan harnessSource
             (match derived with | .true => "candidate.json" | .false => "");
-          res ← Scry.reproRunWith cfg probeOpt rec0.source art "repro";
-          stepp ← Scry.wfRequirePair art;
+          res ← Scry.Repro.reproRunWith cfg probeOpt rec0.source art "repro";
+          stepp ← Scry.Repro.wfRequirePair art;
           now ← Sys.EIO.lift Scry.WorkflowCmd.wfNow;
           let recCand : Option Scry.Workflow.WfCandidate := match rec0.candidate with
             | .some c => .some { c with stage := (match res.markerObserved with
@@ -1690,7 +1690,7 @@ def Scry.WorkflowCmd.verifyCmd (args : List String) : Sys.EIO Nat :=
       match fileOk with
       | .false => Sys.EIO.fail (String.append "source not found: " rec0.source)
       | .true => do
-        pair ← Scry.wfRequirePair rec0.artifacts;
+        pair ← Scry.Repro.wfRequirePair rec0.artifacts;
         let recipeJson : Option Json := match pair with
           | .some x => .some x.recipe
           | .none => .none;
@@ -1704,7 +1704,7 @@ def Scry.WorkflowCmd.verifyCmd (args : List String) : Sys.EIO Nat :=
         let present := List.any (fun x => String.eq x rec0.id) ids;
         let after := Scry.WorkflowCmd.wfStaticAfterJson rec0.source rep ids present;
         let vdir := Sys.Path.join rec0.artifacts "verify";
-        stepd ← Scry.wfEnsureDir vdir;
+        stepd ← Scry.Repro.wfEnsureDir vdir;
         dc ← Scry.WorkflowCmd.wfRunVerifyRepro recipeJson rec0.source vdir;
         origDyn ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join rec0.artifacts "dynamic.json");
         let origHit := match origDyn with
@@ -1756,8 +1756,8 @@ def Scry.WorkflowCmd.verifyCmd (args : List String) : Sys.EIO Nat :=
           , ("records", Json.mkObj
               [ ("recipe", Json.mkStr "repro.json")
               , ("evidence", Json.mkStr "dynamic.json")
-              , ("pairId", Json.mkStr (Scry.wfPairField evidenceJson "id"))
-              , ("recipeDigest", Json.mkStr (Scry.wfPairField evidenceJson "recipeDigest")) ])
+              , ("pairId", Json.mkStr (Scry.Repro.wfPairField evidenceJson "id"))
+              , ("recipeDigest", Json.mkStr (Scry.Repro.wfPairField evidenceJson "recipeDigest")) ])
           , ("staticAfter", after)
           , ("dynamicAfter", dc.json)
           , ("comparison", Json.mkObj
@@ -1774,7 +1774,7 @@ def Scry.WorkflowCmd.verifyCmd (args : List String) : Sys.EIO Nat :=
               , "A passing repro is evidence for the harness/input, not for every input."
               , "A probe run with heartbeat=false is skipped, not clean; verify does not turn a silent sensor into evidence."
               , "A witness is accepted only as 'no longer reproduces'; its path condition and model are recorded, not re-proved." ]) ];
-        stepw ← Scry.wfWrite (Sys.Path.join vdir "verify.json")
+        stepw ← Scry.Repro.wfWrite (Sys.Path.join vdir "verify.json")
           (String.append (Json.render verifyJson) "\n");
         let r' := { rec0 with verifyRel := .some "verify/verify.json", lastSeen := now
           , candidate := recCand };

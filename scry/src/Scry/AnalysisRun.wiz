@@ -139,7 +139,7 @@ def Scry.AnalysisRun.runInputDigest (p : Scry.Project) (pack : Scry.RulePack) : 
     let d := List.foldl (fun x s => Scry.AnalysisRun.runDigestStr x s) c u.tu.paths;
     List.foldl (fun x s => Scry.AnalysisRun.runDigestStr x s) d u.tu.files) h0 p.units;
   let h2 := List.foldl (fun acc r =>
-    Scry.AnalysisRun.runDigestStr acc (Json.render (Scry.ruleJson "c" r))) h1 pack.rules;
+    Scry.AnalysisRun.runDigestStr acc (Json.render (Scry.Sarif.ruleJson "c" r))) h1 pack.rules;
   Nat.repr (Word.UIntN.toNat h2)
 
 /-- Write the run's projections and manifest for the generation `cacheFindings` already

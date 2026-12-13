@@ -49,8 +49,8 @@ def run : Sys.EIO Unit := do
   let idB := "f_ffffffffffffff22";
   let artA := Sys.Path.join dir idA;
   let artB := Sys.Path.join dir idB;
-  stepd ← Scry.wfEnsureDir artA;
-  stepd2 ← Scry.wfEnsureDir artB;
+  stepd ← Scry.Repro.wfEnsureDir artA;
+  stepd2 ← Scry.Repro.wfEnsureDir artB;
   let recA := mkRecord artA idA .new 100 [Scry.Workflow.WfHistory.mk .new 100 "tester" "first"];
   let recB := mkRecord artB idB .confirmed 200
     [Scry.Workflow.WfHistory.mk .new 200 "tester" "first",

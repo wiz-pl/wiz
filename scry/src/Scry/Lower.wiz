@@ -67,7 +67,7 @@ structure Scry.Lower.Cst where
   /-- Node `i`'s children, in tree order. -/
   childrenOf : Nat → List Nat
   /-- The source text of file `i`. `Scry.Wil.Span` offsets index it as **bytes**, while a
-  `String` is character-indexed: `Scry.Lower.spanText` converts through `Scry.ByteMap`.
+  `String` is character-indexed: `Scry.Lower.spanText` converts through `Scry.Preproc.ByteMap`.
   Retained for `Scry.Lower.spanText` and the lowering tests. -/
   fileText : Nat → String
   /-- The path of file `i` (as the preprocessor or the caller named it). -/
@@ -94,16 +94,16 @@ def Scry.Lower.Cst.wordsText (a : WordArray.U32Array) (start len : Nat) : String
 the `cc -E` line markers to the original file, byte range, line and column, and
 `fileText` serves the original texts. This is what `Scry.Lower.lowerTU` lowers, so the
 lowering never sees a preprocessed offset. -/
-def Scry.Lower.Cst.ofPreprocessed (pre : Scry.Preprocessed) (s : Scry.CstStore) : Scry.Lower.Cst :=
-  -- the span tables are built once: `Scry.mapSpan` is O(file) per span (it walks the
-  -- line lists and drops from the start of the text), `Scry.mapSpanAt` is not.
-  let ix := Scry.spanIndexOf pre;
+def Scry.Lower.Cst.ofPreprocessed (pre : Scry.Preproc.Preprocessed) (s : Scry.CstStore) : Scry.Lower.Cst :=
+  -- the span tables are built once: `Scry.Preproc.mapSpan` is O(file) per span (it walks the
+  -- line lists and drops from the start of the text), `Scry.Preproc.mapSpanAt` is not.
+  let ix := Scry.Preproc.spanIndexOf pre;
   let nodeBytes := ix.preWords;
   Scry.Lower.Cst.mk (Scry.CstStore.nodeCount s)
     (fun i => Scry.CstStore.kindName s i)
     (fun i => Scry.CstStore.fieldName s i)
     (fun i => let sp := Scry.CstStore.spanOf s i;
-      Scry.mapSpanAt ix i sp.start sp.stop)
+      Scry.Preproc.mapSpanAt ix i sp.start sp.stop)
     (fun i => match Scry.CstStore.parentOf s i with
       | .none => .none
       | .some x => .some x.n)
@@ -112,15 +112,15 @@ def Scry.Lower.Cst.ofPreprocessed (pre : Scry.Preprocessed) (s : Scry.CstStore) 
     (fun f => WordArray.List.getD pre.paths f "")
     (List.length pre.paths)
     (fun i => let sp := Scry.CstStore.spanOf s i;
-      let a := Scry.ByteMap.charOfByte pre.textMap sp.start;
-      let b := Scry.ByteMap.charOfByte pre.textMap sp.stop;
+      let a := Scry.Preproc.ByteMap.charOfByte pre.textMap sp.start;
+      let b := Scry.Preproc.ByteMap.charOfByte pre.textMap sp.stop;
       Scry.Lower.Cst.wordsText nodeBytes a (Nat.sub b a))
 
 /-- The view of a `Scry.CstStore`, with the source text its spans index. The shim's
 store has one file per parse, so `text` is file 0. Line and column of every node's
 origin are derived from the text (a direct parse, not preprocessed). -/
 def Scry.Lower.Cst.ofStore (text : String) (s : Scry.CstStore) : Scry.Lower.Cst :=
-  Scry.Lower.Cst.ofPreprocessed (Scry.Preprocessed.plain (Scry.CstStore.pathName s 0) text) s
+  Scry.Lower.Cst.ofPreprocessed (Scry.Preproc.Preprocessed.plain (Scry.CstStore.pathName s 0) text) s
 
 -- ## A bytes-backed view (no whole-file `String`)
 
@@ -128,7 +128,7 @@ def Scry.Lower.Cst.ofStore (text : String) (s : Scry.CstStore) : Scry.Lower.Cst 
 def Scry.Lower.isDigitByte (x : Nat) : Bool := Bool.and (Nat.le 48 x) (Nat.le x 57)
 
 /-- Does the line starting at `i` start with a preprocessor line marker (`# 12 "a.c"`,
-`#line 12`)? This is `Scry.markerOf` on bytes, without building the line's text. -/
+`#line 12`)? This is `Scry.Preproc.markerOf` on bytes, without building the line's text. -/
 def Scry.Lower.markerAtBytes (b : Bytes) (i n : Nat) : Bool :=
   let j := Scry.CstStore.skipSpaceLine b i n;
   match Nat.lt j n with
@@ -210,7 +210,7 @@ def Scry.Lower.Cst.ofStoreBytes (path : String) (b : Bytes) (s : Scry.CstStore) 
   Scry.Lower.Cst.ofStoreBytesAt path b (Scry.CstStore.lineStartsOfBytes b) s
 
 /-- The text of node `i` as the parser saw it (`nodeText`), sliced in O(span). In the
-text-backed views the span's byte offsets were converted through `Scry.ByteMap` when
+text-backed views the span's byte offsets were converted through `Scry.Preproc.ByteMap` when
 `nodeText` was built; in the bytes-backed view (`Scry.Lower.Cst.ofStoreBytes`) the slice is on
 bytes. A multibyte character before the token therefore does not shift it. -/
 def Scry.Lower.Cst.textOf (c : Scry.Lower.Cst) (i : Nat) : String := c.nodeText i
@@ -220,7 +220,7 @@ character index, so the file's byte map is built here (O(file) per call: this is
 tests and the REPL, not the lowering's per-token path). -/
 def Scry.Lower.spanText (files : List String) (sp : Scry.Wil.Span) : String :=
   match WordArray.List.getD files sp.file "" with
-  | text => Scry.ByteMap.slice (Scry.ByteMap.ofString text) sp.start sp.stop
+  | text => Scry.Preproc.ByteMap.slice (Scry.Preproc.ByteMap.ofString text) sp.start sp.stop
 
 -- ## Reading the tree
 

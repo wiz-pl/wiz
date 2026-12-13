@@ -26,7 +26,7 @@ the path node had no recorded origin (shown as a step, not as a source mark).
 `endLine`/`endColumn` are the origin's exclusive end (also 1-based, character columns);
 they are what the web bundle turns into a UTF-16 span, so a step can be underlined
 exactly. They do not change this page (it marks the start line only). -/
-structure Scry.ReportStep where
+structure Scry.Report.ReportStep where
   kind : String
   func : String
   /-- The file this step is in. A path can cross files (`a.c` -> `b.h`), so a step's
@@ -42,7 +42,7 @@ structure Scry.ReportStep where
 source: a span the front end's line table skipped (a `#line` region, a form-feeds line
 table) still has a place in the source. `step` is 1 for the sink, `2 + k` for path step
 `k`. `origin` is the original location (0-based line, 1-based column, end exclusive). -/
-structure Scry.ReindexedOrigin where
+structure Scry.Report.ReindexedOrigin where
   finding : String
   step : Nat
   origin : Nat × Nat × Nat × Nat
@@ -51,7 +51,7 @@ structure Scry.ReindexedOrigin where
 /-- An origin the source cannot place at all: the step is dropped from the bundle and the
 export writes a `scry/unplaced-origin` finding saying so. A path that is silently
 shortened would overstate what the analysis shows. -/
-structure Scry.RejectedOrigin where
+structure Scry.Report.RejectedOrigin where
   finding : String
   /-- 1 for the sink, `2 + k` for path step `k`. -/
   step : Nat
@@ -66,7 +66,7 @@ structure Scry.RejectedOrigin where
 
 /-- One finding on the page. `anchor` is page-unique (the semantic id, with a `-N`
 suffix only on a genuine collision); `id` is always the semantic id. -/
-structure Scry.ReportFinding where
+structure Scry.Report.ReportFinding where
   anchor : String
   id : String
   file : String
@@ -81,7 +81,7 @@ structure Scry.ReportFinding where
   sinkLine : Nat
   sinkColumn : Nat
   checked : Bool
-  steps : List Scry.ReportStep
+  steps : List Scry.Report.ReportStep
   shown : Bool
   diffMatchedBy : String
   diffLine : Nat
@@ -93,16 +93,16 @@ structure Scry.ReportFinding where
   `scry cs --bundle` fills it from the program's located program points, because the
   C# lowering does not hand a path back from the rule pack. Empty means the source has
   no located step beyond the sink. -/
-  pathSteps : List Scry.ReportStep
+  pathSteps : List Scry.Report.ReportStep
   /-- `scry cs --bundle`: `pathSteps` re-expressed in the source's own index (the C# line
   table skips `#line`-directives, the reader's does not). -/
-  reindexed : List Scry.ReindexedOrigin
+  reindexed : List Scry.Report.ReindexedOrigin
   /-- `scry cs --bundle`: path steps this file's source cannot place. -/
-  rejected : List Scry.RejectedOrigin
+  rejected : List Scry.Report.RejectedOrigin
 
 /-- A non-finding diagnostic (lowering boundary or points-to memory warning). It is
 listed separately and is not evidence that the program is safe. -/
-structure Scry.ReportWarning where
+structure Scry.Report.ReportWarning where
   rule : String
   message : String
   func : String
@@ -113,60 +113,60 @@ structure Scry.ReportWarning where
 /-- One analysed file. `diffHeader`/`diffSummary` are the CLI's diff lines for this
 file (empty outside diff mode); they are escaped and printed verbatim so the page and
 `scry taint` cannot disagree about the suppressed counts. -/
-structure Scry.ReportFile where
+structure Scry.Report.ReportFile where
   path : String
   anchor : String
   source : String
-  findings : List Scry.ReportFinding
-  boundary : List Scry.ReportWarning
-  memory : List Scry.ReportWarning
+  findings : List Scry.Report.ReportFinding
+  boundary : List Scry.Report.ReportWarning
+  memory : List Scry.Report.ReportWarning
   diffHeader : List String
   diffSummary : List String
 
 /-- Page-wide text. There is deliberately no field for a date, host or elapsed time. -/
-structure Scry.ReportMeta where
+structure Scry.Report.ReportMeta where
   toolVersion : String
   /-- Extra note, e.g. that a directory contained no C files. -/
   note : String
 
 -- ## Small helpers
 
-def Scry.reportMax (a b : Nat) : Nat := match Nat.le a b with
+def Scry.Report.reportMax (a b : Nat) : Nat := match Nat.le a b with
   | .true => b
   | .false => a
 
 /-- `nthD` for the page: the `i`-th line, or `""`. Defined here so the renderer does
 not depend on the analysis module just for one lookup. -/
-def Scry.reportNthD (d : String) : List String → Nat → String
+def Scry.Report.reportNthD (d : String) : List String → Nat → String
   | .nil, _ => d
   | .cons x xs, n => match Nat.beq n 0 with
     | .true => x
-    | .false => Scry.reportNthD d xs (Nat.sub n 1)
+    | .false => Scry.Report.reportNthD d xs (Nat.sub n 1)
 
 /-- The lines of `s`, without the empty element a final newline produces. -/
-def Scry.reportLines (s : String) : List String :=
+def Scry.Report.reportLines (s : String) : List String :=
   let rev : List String := List.reverse (String.splitOn s "\n");
   match rev with
   | .cons "" rest => List.reverse rest
   | _ => List.reverse rev
 
 /-- Insert a `Nat`, dropping a duplicate. -/
-def Scry.reportInsertNat (n : Nat) : List Nat → List Nat
+def Scry.Report.reportInsertNat (n : Nat) : List Nat → List Nat
   | .nil => [n]
   | .cons m rest => match Nat.beq n m with
     | .true => List.cons m rest
     | .false => match Nat.lt n m with
       | .true => List.cons n (List.cons m rest)
-      | .false => List.cons m (Scry.reportInsertNat n rest)
+      | .false => List.cons m (Scry.Report.reportInsertNat n rest)
 
-def Scry.reportSortNats (ns : List Nat) : List Nat :=
-  List.foldl (fun acc n => Scry.reportInsertNat n acc) .nil ns
+def Scry.Report.reportSortNats (ns : List Nat) : List Nat :=
+  List.foldl (fun acc n => Scry.Report.reportInsertNat n acc) .nil ns
 
 -- ## Escaping
 
 /-- The replacement characters for one character. Every character that can change the
 HTML structure (`& < > " '`) is replaced; everything else is copied. -/
-def Scry.htmlReplacement (c : Char) : List Char :=
+def Scry.Report.htmlReplacement (c : Char) : List Char :=
   match Char.eq c (Char.mk 38) with
   | .true => String.chars "&amp;"
   | .false => match Char.eq c (Char.mk 60) with
@@ -179,24 +179,24 @@ def Scry.htmlReplacement (c : Char) : List Char :=
           | .true => String.chars "&#39;"
           | .false => [c]
 
-partial def Scry.htmlEscapeGo (acc : List Char) : List Char → List Char
+partial def Scry.Report.htmlEscapeGo (acc : List Char) : List Char → List Char
   | .nil => List.reverse acc
   | .cons c cs =>
     -- `repl` is at most six characters; reverse it once so the accumulator stays a
     -- cheap cons list and the whole escape is linear in the source size.
-    Scry.htmlEscapeGo (List.append (List.reverse (Scry.htmlReplacement c)) acc) cs
+    Scry.Report.htmlEscapeGo (List.append (List.reverse (Scry.Report.htmlReplacement c)) acc) cs
 
 /-- Escape text for an HTML text node or a quoted attribute. This is the only path by
 which untrusted C source reaches the page. -/
-def Scry.htmlEscape (s : String) : String :=
-  String.ofChars (Scry.htmlEscapeGo .nil (String.chars s))
+def Scry.Report.htmlEscape (s : String) : String :=
+  String.ofChars (Scry.Report.htmlEscapeGo .nil (String.chars s))
 
 -- ## Rule metadata
 
 /-- The CWE a rule id names. The rule pack has no CWE field on this base (see
 `Scry.wfCweTier`), so this is a conservative table; an unknown rule shows
 "not declared" rather than a guessed CWE. -/
-def Scry.reportCwe (rule : String) : String :=
+def Scry.Report.reportCwe (rule : String) : String :=
   match rule with
   | "command-injection" => "CWE-78"
   | "format-string" => "CWE-134"
@@ -211,7 +211,7 @@ def Scry.reportCwe (rule : String) : String :=
 /-- `CWE-78 (T1)` when both are known, `CWE-78` or `T1` otherwise. The values come
 from the caller (the IO half uses the workflow's conservative tier table), so the pure
 renderer stays independent of the analysis modules. -/
-def Scry.reportCweTierText (cwe tier : String) : String :=
+def Scry.Report.reportCweTierText (cwe tier : String) : String :=
   match cwe, tier with
   | "", "unknown" => "not declared"
   | "", t => t
@@ -221,23 +221,23 @@ def Scry.reportCweTierText (cwe tier : String) : String :=
 /-- The evidence ladder for a static finding. A checked derivation is L2; the static
 finding itself is a reproducible experiment (L1); an unchecked finding has no checked
 certificate and is L0 for the certificate item. -/
-def Scry.reportEvidence (checked : Bool) : String :=
+def Scry.Report.reportEvidence (checked : Bool) : String :=
   match checked with
   | .true => "static (L1); certificate (L2, checked)"
   | .false => "static (L1); certificate (L0, unchecked)"
 
 /-- The coarse path, e.g. `source → flow → sink` or `alloc → free → sink`. Escaped
 because it is rendered into HTML, even though the kinds are from our own enum. -/
-def Scry.reportChain (steps : List Scry.ReportStep) : String :=
+def Scry.Report.reportChain (steps : List Scry.Report.ReportStep) : String :=
   match steps with
   | .nil => "no path recorded"
   | _ => String.intercalate " &rarr; "
-    (List.map (fun s => Scry.htmlEscape s.kind) steps)
+    (List.map (fun s => Scry.Report.htmlEscape s.kind) steps)
 
 -- ## Sorting, anchors and ids
 
 /-- `0` (unlocated) sorts last: a located sink is more useful at the top of a page. -/
-def Scry.reportLineKey (n : Nat) : Nat :=
+def Scry.Report.reportLineKey (n : Nat) : Nat :=
   match Nat.beq n 0 with
   | .true => 1000000000
   | .false => n
@@ -245,9 +245,9 @@ def Scry.reportLineKey (n : Nat) : Nat :=
 /-- True when `a` should be listed before `b`: sink line, rule, semantic id. The final
 tiebreak is the original order (the insert below is stable for equal keys), so two
 identical sinks keep the analysis order. -/
-def Scry.reportBefore (a b : Scry.ReportFinding) : Bool :=
-  let la := Scry.reportLineKey a.sinkLine;
-  let lb := Scry.reportLineKey b.sinkLine;
+def Scry.Report.reportBefore (a b : Scry.Report.ReportFinding) : Bool :=
+  let la := Scry.Report.reportLineKey a.sinkLine;
+  let lb := Scry.Report.reportLineKey b.sinkLine;
   match Nat.lt la lb with
   | .true => .true
   | .false => match Nat.lt lb la with
@@ -259,84 +259,84 @@ def Scry.reportBefore (a b : Scry.ReportFinding) : Bool :=
         | .false => String.lt a.id b.id
 
 /-- Stable insertion sort by `reportBefore` (equal keys keep their input order). -/
-def Scry.reportInsertFinding (f : Scry.ReportFinding) :
-    List Scry.ReportFinding → List Scry.ReportFinding
+def Scry.Report.reportInsertFinding (f : Scry.Report.ReportFinding) :
+    List Scry.Report.ReportFinding → List Scry.Report.ReportFinding
   | .nil => [f]
-  | .cons g rest => match Scry.reportBefore f g with
+  | .cons g rest => match Scry.Report.reportBefore f g with
     | .true => List.cons f (List.cons g rest)
-    | .false => List.cons g (Scry.reportInsertFinding f rest)
+    | .false => List.cons g (Scry.Report.reportInsertFinding f rest)
 
-def Scry.reportSortFindings (fs : List Scry.ReportFinding) : List Scry.ReportFinding :=
-  List.foldl (fun acc f => Scry.reportInsertFinding f acc) .nil fs
+def Scry.Report.reportSortFindings (fs : List Scry.Report.ReportFinding) : List Scry.Report.ReportFinding :=
+  List.foldl (fun acc f => Scry.Report.reportInsertFinding f acc) .nil fs
 
-partial def Scry.reportUniqueAnchorGo (base : String) (n : Nat) (used : List String) :
+partial def Scry.Report.reportUniqueAnchorGo (base : String) (n : Nat) (used : List String) :
     String × List String :=
   let candidate := match Nat.beq n 1 with
     | .true => base
     | .false => base ++ "-" ++ Nat.repr n;
   match List.any (fun u => String.eq u candidate) used with
   | .false => (candidate, List.cons candidate used)
-  | .true => Scry.reportUniqueAnchorGo base (Nat.succ n) used
+  | .true => Scry.Report.reportUniqueAnchorGo base (Nat.succ n) used
 
 /-- Give each finding a page-unique anchor. A semantic-id collision (two identical
 sinks with the same path shape) gets `-2`, `-3`, … in sorted order; the displayed id
 stays the semantic id, so the suffix is visibly an anchor disambiguator. -/
-def Scry.reportAssignAnchor (used : List String) (f : Scry.ReportFinding) :
-    Scry.ReportFinding × List String :=
-  match Scry.reportUniqueAnchorGo f.id 1 used with
+def Scry.Report.reportAssignAnchor (used : List String) (f : Scry.Report.ReportFinding) :
+    Scry.Report.ReportFinding × List String :=
+  match Scry.Report.reportUniqueAnchorGo f.id 1 used with
   | (anchor, used') => ({ f with anchor := anchor }, used')
 
-partial def Scry.reportAssignAnchorsInFile (used : List String) (fs : List Scry.ReportFinding) :
-    List Scry.ReportFinding × List String :=
+partial def Scry.Report.reportAssignAnchorsInFile (used : List String) (fs : List Scry.Report.ReportFinding) :
+    List Scry.Report.ReportFinding × List String :=
   match fs with
   | .nil => (.nil, used)
   | .cons f rest =>
-    match Scry.reportAssignAnchor used f with
+    match Scry.Report.reportAssignAnchor used f with
     | (f', used') =>
-      match Scry.reportAssignAnchorsInFile used' rest with
+      match Scry.Report.reportAssignAnchorsInFile used' rest with
       | (rs, used'') => (List.cons f' rs, used'')
 
 /-- Assign anchors across the whole page, in file order, so the suffixes never depend
 on a single file's internal order alone. -/
-partial def Scry.reportAssignAnchorsGo (used : List String) (files : List Scry.ReportFile) :
-    List Scry.ReportFile × List String :=
+partial def Scry.Report.reportAssignAnchorsGo (used : List String) (files : List Scry.Report.ReportFile) :
+    List Scry.Report.ReportFile × List String :=
   match files with
   | .nil => (.nil, used)
   | .cons f rest =>
-    match Scry.reportAssignAnchorsInFile used (Scry.reportSortFindings f.findings) with
+    match Scry.Report.reportAssignAnchorsInFile used (Scry.Report.reportSortFindings f.findings) with
     | (fs', used') =>
-      match Scry.reportAssignAnchorsGo used' rest with
+      match Scry.Report.reportAssignAnchorsGo used' rest with
       | (rs, used'') => (List.cons ({ f with findings := fs' }) rs, used'')
 
-def Scry.reportAssignAnchors (files : List Scry.ReportFile) :
-    List Scry.ReportFile × List String :=
-  Scry.reportAssignAnchorsGo .nil files
+def Scry.Report.reportAssignAnchors (files : List Scry.Report.ReportFile) :
+    List Scry.Report.ReportFile × List String :=
+  Scry.Report.reportAssignAnchorsGo .nil files
 
 -- ## Source windows and marks
 
-structure Scry.LineWindow where
+structure Scry.Report.LineWindow where
   first : Nat
   last : Nat
 
 /-- Merge overlapping or adjacent windows (the input is already sorted by `first`). -/
-partial def Scry.reportMergeWindows : List Scry.LineWindow → List Scry.LineWindow
+partial def Scry.Report.reportMergeWindows : List Scry.Report.LineWindow → List Scry.Report.LineWindow
   | .nil => .nil
   | .cons w .nil => [w]
   | .cons w (.cons v rest) =>
     match Nat.le (Nat.succ v.first) w.last with
-    | .true => Scry.reportMergeWindows (List.cons (Scry.LineWindow.mk w.first
-        (Scry.reportMax w.last v.last)) rest)
-    | .false => List.cons w (Scry.reportMergeWindows (List.cons v rest))
+    | .true => Scry.Report.reportMergeWindows (List.cons (Scry.Report.LineWindow.mk w.first
+        (Scry.Report.reportMax w.last v.last)) rest)
+    | .false => List.cons w (Scry.Report.reportMergeWindows (List.cons v rest))
 
-def Scry.reportWindowsOfNats (ctx : Nat) (ns : List Nat) : List Scry.LineWindow :=
-  let sorted := Scry.reportSortNats ns;
-  let expand := List.map (fun n => Scry.LineWindow.mk
-    (Scry.reportMax 1 (Nat.sub n ctx)) (Nat.add n ctx)) sorted;
-  Scry.reportMergeWindows expand
+def Scry.Report.reportWindowsOfNats (ctx : Nat) (ns : List Nat) : List Scry.Report.LineWindow :=
+  let sorted := Scry.Report.reportSortNats ns;
+  let expand := List.map (fun n => Scry.Report.LineWindow.mk
+    (Scry.Report.reportMax 1 (Nat.sub n ctx)) (Nat.add n ctx)) sorted;
+  Scry.Report.reportMergeWindows expand
 
 /-- The interesting line numbers of a finding: its sink and every path step with an
 origin. -/
-def Scry.reportInterestingLines (f : Scry.ReportFinding) : List Nat :=
+def Scry.Report.reportInterestingLines (f : Scry.Report.ReportFinding) : List Nat :=
   let sink := match Nat.beq f.sinkLine 0 with
     | .true => .nil
     | .false => [f.sinkLine];
@@ -345,214 +345,214 @@ def Scry.reportInterestingLines (f : Scry.ReportFinding) : List Nat :=
     | .false => List.cons s.line acc) sink f.steps
 
 /-- The marks on one line: `1 source`, `2 flow`, … (indexed from 1, escaped). -/
-partial def Scry.reportMarksGo (steps : List Scry.ReportStep) (i line : Nat) :
+partial def Scry.Report.reportMarksGo (steps : List Scry.Report.ReportStep) (i line : Nat) :
     List String :=
   match steps with
   | .nil => .nil
   | .cons s rest =>
     let here := match Nat.beq s.line line with
       | .true => List.cons ("<span class=\"step-tag\">" ++ Nat.repr i ++ " "
-          ++ Scry.htmlEscape s.kind ++ "</span>") .nil
+          ++ Scry.Report.htmlEscape s.kind ++ "</span>") .nil
       | .false => (.nil : List String);
-    List.append here (Scry.reportMarksGo rest (Nat.succ i) line)
+    List.append here (Scry.Report.reportMarksGo rest (Nat.succ i) line)
 
-def Scry.reportMarks (steps : List Scry.ReportStep) (line : Nat) : String :=
-  String.intercalate "" (Scry.reportMarksGo steps 1 line)
+def Scry.Report.reportMarks (steps : List Scry.Report.ReportStep) (line : Nat) : String :=
+  String.intercalate "" (Scry.Report.reportMarksGo steps 1 line)
 
-def Scry.reportLineHasStep (steps : List Scry.ReportStep) (line : Nat) : Bool :=
+def Scry.Report.reportLineHasStep (steps : List Scry.Report.ReportStep) (line : Nat) : Bool :=
   List.any (fun s => Nat.beq s.line line) steps
 
-def Scry.reportLineClass (f : Scry.ReportFinding) (line : Nat) : String :=
+def Scry.Report.reportLineClass (f : Scry.Report.ReportFinding) (line : Nat) : String :=
   match Nat.beq f.sinkLine line with
   | .true => "sink"
-  | .false => match Scry.reportLineHasStep f.steps line with
+  | .false => match Scry.Report.reportLineHasStep f.steps line with
     | .true => "path"
     | .false => ""
 
 /-- One source row. The sink gets a `sink` class (and tag), a path step gets a `path`
 class and its numbered tag; the code cell is escaped exactly once. -/
-def Scry.reportSourceRow (lines : List String) (f : Scry.ReportFinding) (line : Nat) : String :=
-  let text := Scry.reportNthD "" lines (Nat.sub line 1);
-  let cls := Scry.reportLineClass f line;
+def Scry.Report.reportSourceRow (lines : List String) (f : Scry.Report.ReportFinding) (line : Nat) : String :=
+  let text := Scry.Report.reportNthD "" lines (Nat.sub line 1);
+  let cls := Scry.Report.reportLineClass f line;
   let sinkTag := match Nat.beq f.sinkLine line with
     | .true => "<span class=\"sink-tag\">sink</span>"
     | .false => "";
   "<tr class=\"" ++ cls ++ "\"><td class=\"ln\">" ++ Nat.repr line
     ++ "</td><td class=\"mark\">" ++ sinkTag
-    ++ Scry.reportMarks f.steps line
-    ++ "</td><td class=\"code\">" ++ Scry.htmlEscape text ++ "</td></tr>"
+    ++ Scry.Report.reportMarks f.steps line
+    ++ "</td><td class=\"code\">" ++ Scry.Report.htmlEscape text ++ "</td></tr>"
 
-partial def Scry.reportWindowRows (lines : List String) (f : Scry.ReportFinding)
+partial def Scry.Report.reportWindowRows (lines : List String) (f : Scry.Report.ReportFinding)
     (first last : Nat) : List String :=
   match Nat.le first last with
   | .false => .nil
-  | .true => List.cons (Scry.reportSourceRow lines f first)
-      (Scry.reportWindowRows lines f (Nat.succ first) last)
+  | .true => List.cons (Scry.Report.reportSourceRow lines f first)
+      (Scry.Report.reportWindowRows lines f (Nat.succ first) last)
 
-def Scry.reportRowsOfWindows (lines : List String) (f : Scry.ReportFinding) :
-    List Scry.LineWindow → List String
+def Scry.Report.reportRowsOfWindows (lines : List String) (f : Scry.Report.ReportFinding) :
+    List Scry.Report.LineWindow → List String
   | .nil => .nil
   | .cons w rest =>
-    List.append (Scry.reportWindowRows lines f w.first w.last)
+    List.append (Scry.Report.reportWindowRows lines f w.first w.last)
       (match rest with
         | .nil => .nil
         | _ => List.cons "<tr class=\"gap\"><td class=\"ln\">…</td><td></td><td class=\"code\">…</td></tr>"
-            (Scry.reportRowsOfWindows lines f rest))
+            (Scry.Report.reportRowsOfWindows lines f rest))
 
 /-- The per-finding source view: an excerpt covering the sink and every path step,
 with two lines of context. A file with no origin at all says so rather than showing the
 top of the file and pretending it is the site. -/
-def Scry.reportSource (f : Scry.ReportFinding) (source : String) : String :=
-  let interesting := Scry.reportInterestingLines f;
+def Scry.Report.reportSource (f : Scry.Report.ReportFinding) (source : String) : String :=
+  let interesting := Scry.Report.reportInterestingLines f;
   match interesting with
   | .nil => "<p class=\"muted\">No source line was recorded for this finding (unlocated).</p>"
   | _ =>
-    let lines := Scry.reportLines source;
-    let windows := Scry.reportWindowsOfNats 2 interesting;
+    let lines := Scry.Report.reportLines source;
+    let windows := Scry.Report.reportWindowsOfNats 2 interesting;
     "<table class=\"source\"><tbody>"
-      ++ String.intercalate "" (Scry.reportRowsOfWindows lines f windows)
+      ++ String.intercalate "" (Scry.Report.reportRowsOfWindows lines f windows)
       ++ "</tbody></table>"
 
 -- ## Rendering the pieces
 
-def Scry.reportCountShown (fs : List Scry.ReportFinding) : Nat :=
+def Scry.Report.reportCountShown (fs : List Scry.Report.ReportFinding) : Nat :=
   List.length (List.filter (fun f => f.shown) fs)
 
-def Scry.reportCountSuppressed (fs : List Scry.ReportFinding) : Nat :=
+def Scry.Report.reportCountSuppressed (fs : List Scry.Report.ReportFinding) : Nat :=
   List.length (List.filter (fun f => Bool.not f.shown) fs)
 
-def Scry.reportCountChecks (fs : List Scry.ReportFinding) (want : Bool) : Nat :=
+def Scry.Report.reportCountChecks (fs : List Scry.Report.ReportFinding) (want : Bool) : Nat :=
   List.length (List.filter (fun f => match want with
     | .true => f.checked
     | .false => Bool.not f.checked) fs)
 
-def Scry.reportDiffText (lines : List String) : String :=
+def Scry.Report.reportDiffText (lines : List String) : String :=
   match lines with
   | .nil => ""
-  | _ => "<pre class=\"diff\">" ++ Scry.htmlEscape (String.intercalate "\n" lines) ++ "</pre>"
+  | _ => "<pre class=\"diff\">" ++ Scry.Report.htmlEscape (String.intercalate "\n" lines) ++ "</pre>"
 
-def Scry.reportDiffNote (f : Scry.ReportFinding) : String :=
+def Scry.Report.reportDiffNote (f : Scry.Report.ReportFinding) : String :=
   match f.diffMatchedBy with
   | "" => ""
   | "sink" => "<span class=\"diff-hit\">diff: sink line " ++ Nat.repr f.diffLine ++ "</span>"
   | "path" => "<span class=\"diff-hit\">diff: path step on line " ++ Nat.repr f.diffLine ++ "</span>"
   | "unlocated" => "<span class=\"diff-hit\">diff: no source line (shown; unchanged cannot be proved)</span>"
-  | other => "<span class=\"diff-hit\">diff: " ++ Scry.htmlEscape other ++ "</span>"
+  | other => "<span class=\"diff-hit\">diff: " ++ Scry.Report.htmlEscape other ++ "</span>"
 
 /-- One full finding article. The anchor is finding-id based, not line-based. -/
-def Scry.reportFindingArticle (f : Scry.ReportFinding) (source : String) : String :=
-  let severity := Scry.htmlEscape f.severity;
+def Scry.Report.reportFindingArticle (f : Scry.Report.ReportFinding) (source : String) : String :=
+  let severity := Scry.Report.htmlEscape f.severity;
   let status := match f.checked with
     | .true => "checked"
     | .false => "unchecked";
-  "<article class=\"finding\" id=\"" ++ Scry.htmlEscape f.anchor ++ "\">"
-    ++ "<h3><span class=\"rule\">" ++ Scry.htmlEscape f.rule ++ "</span>"
+  "<article class=\"finding\" id=\"" ++ Scry.Report.htmlEscape f.anchor ++ "\">"
+    ++ "<h3><span class=\"rule\">" ++ Scry.Report.htmlEscape f.rule ++ "</span>"
     ++ " <span class=\"sev sev-" ++ severity ++ "\">" ++ severity ++ "</span>"
-    ++ " <span class=\"finding-id\">" ++ Scry.htmlEscape f.id ++ "</span></h3>"
-    ++ "<p class=\"message\">" ++ Scry.htmlEscape f.message ++ "</p>"
+    ++ " <span class=\"finding-id\">" ++ Scry.Report.htmlEscape f.id ++ "</span></h3>"
+    ++ "<p class=\"message\">" ++ Scry.Report.htmlEscape f.message ++ "</p>"
     ++ "<dl class=\"meta\">"
-    ++ "<dt>location</dt><dd>" ++ Scry.htmlEscape f.file ++ ":"
+    ++ "<dt>location</dt><dd>" ++ Scry.Report.htmlEscape f.file ++ ":"
       ++ Nat.repr f.sinkLine ++ ":" ++ Nat.repr f.sinkColumn
-      ++ " in <code>" ++ Scry.htmlEscape f.func ++ "</code></dd>"
-    ++ "<dt>sink</dt><dd><code>" ++ Scry.htmlEscape f.callee ++ "</code> argument "
+      ++ " in <code>" ++ Scry.Report.htmlEscape f.func ++ "</code></dd>"
+    ++ "<dt>sink</dt><dd><code>" ++ Scry.Report.htmlEscape f.callee ++ "</code> argument "
       ++ Nat.repr f.arg ++ "</dd>"
-    ++ "<dt>CWE</dt><dd>" ++ Scry.htmlEscape (Scry.reportCweTierText f.cwe f.tier) ++ "</dd>"
+    ++ "<dt>CWE</dt><dd>" ++ Scry.Report.htmlEscape (Scry.Report.reportCweTierText f.cwe f.tier) ++ "</dd>"
     ++ "<dt>derivation</dt><dd>" ++ status ++ "</dd>"
-    ++ "<dt>evidence</dt><dd>" ++ Scry.htmlEscape (Scry.reportEvidence f.checked) ++ "</dd>"
-    ++ "<dt>chain</dt><dd><code>" ++ Scry.reportChain f.steps ++ "</code></dd>"
+    ++ "<dt>evidence</dt><dd>" ++ Scry.Report.htmlEscape (Scry.Report.reportEvidence f.checked) ++ "</dd>"
+    ++ "<dt>chain</dt><dd><code>" ++ Scry.Report.reportChain f.steps ++ "</code></dd>"
     ++ "</dl>"
-    ++ Scry.reportDiffNote f
-    ++ Scry.reportSource f source
+    ++ Scry.Report.reportDiffNote f
+    ++ Scry.Report.reportSource f source
     ++ "</article>"
 
-def Scry.reportWarningRow (w : Scry.ReportWarning) : String :=
+def Scry.Report.reportWarningRow (w : Scry.Report.ReportWarning) : String :=
   let loc := match Nat.beq w.line 0 with
-    | .true => Scry.htmlEscape w.func
-    | .false => Scry.htmlEscape w.func ++ ":" ++ Nat.repr w.line ++ ":" ++ Nat.repr w.column;
-  "<li><span class=\"rule\">" ++ Scry.htmlEscape w.rule ++ "</span> "
-    ++ Scry.htmlEscape w.message ++ " <span class=\"muted\">[" ++ loc ++ "]</span></li>"
+    | .true => Scry.Report.htmlEscape w.func
+    | .false => Scry.Report.htmlEscape w.func ++ ":" ++ Nat.repr w.line ++ ":" ++ Nat.repr w.column;
+  "<li><span class=\"rule\">" ++ Scry.Report.htmlEscape w.rule ++ "</span> "
+    ++ Scry.Report.htmlEscape w.message ++ " <span class=\"muted\">[" ++ loc ++ "]</span></li>"
 
-def Scry.reportWarnList (title : String) (ws : List Scry.ReportWarning) : String :=
+def Scry.Report.reportWarnList (title : String) (ws : List Scry.Report.ReportWarning) : String :=
   match ws with
   | .nil => ""
-  | _ => "<h3>" ++ Scry.htmlEscape title ++ "</h3><ul class=\"warnings\">"
-      ++ String.intercalate "" (List.map Scry.reportWarningRow ws) ++ "</ul>"
+  | _ => "<h3>" ++ Scry.Report.htmlEscape title ++ "</h3><ul class=\"warnings\">"
+      ++ String.intercalate "" (List.map Scry.Report.reportWarningRow ws) ++ "</ul>"
 
 /-- The visible warnings plus a `<details>` block for the diff-suppressed ones. The
 suppressed warnings are still on the page (a filter is not a deletion). -/
-def Scry.reportWarnBlock (title : String) (ws : List Scry.ReportWarning) : String :=
+def Scry.Report.reportWarnBlock (title : String) (ws : List Scry.Report.ReportWarning) : String :=
   let shown := List.filter (fun w => w.shown) ws;
   let hidden := List.filter (fun w => Bool.not w.shown) ws;
-  Scry.reportWarnList title shown
+  Scry.Report.reportWarnList title shown
     ++ (match hidden with
       | .nil => ""
-      | _ => "<details class=\"suppressed\"><summary>Suppressed " ++ Scry.htmlEscape title
+      | _ => "<details class=\"suppressed\"><summary>Suppressed " ++ Scry.Report.htmlEscape title
           ++ " (" ++ Nat.repr (List.length hidden) ++ ")</summary><ul class=\"warnings\">"
-          ++ String.intercalate "" (List.map Scry.reportWarningRow hidden)
+          ++ String.intercalate "" (List.map Scry.Report.reportWarningRow hidden)
           ++ "</ul></details>")
 
-def Scry.reportFindingRow (f : Scry.ReportFinding) : String :=
+def Scry.Report.reportFindingRow (f : Scry.Report.ReportFinding) : String :=
   let cls := match f.shown with
     | .true => "finding-row"
     | .false => "finding-row suppressed-row";
-  "<tr class=\"" ++ cls ++ "\"><td><a href=\"#" ++ Scry.htmlEscape f.anchor ++ "\">"
-    ++ Scry.htmlEscape f.id ++ "</a></td>"
-    ++ "<td>" ++ Scry.htmlEscape f.file ++ ":" ++ Nat.repr f.sinkLine ++ "</td>"
-    ++ "<td>" ++ Scry.htmlEscape f.rule ++ "</td>"
-    ++ "<td>" ++ Scry.htmlEscape f.severity ++ "</td>"
-    ++ "<td>" ++ Scry.htmlEscape (Scry.reportCweTierText f.cwe f.tier) ++ "</td>"
+  "<tr class=\"" ++ cls ++ "\"><td><a href=\"#" ++ Scry.Report.htmlEscape f.anchor ++ "\">"
+    ++ Scry.Report.htmlEscape f.id ++ "</a></td>"
+    ++ "<td>" ++ Scry.Report.htmlEscape f.file ++ ":" ++ Nat.repr f.sinkLine ++ "</td>"
+    ++ "<td>" ++ Scry.Report.htmlEscape f.rule ++ "</td>"
+    ++ "<td>" ++ Scry.Report.htmlEscape f.severity ++ "</td>"
+    ++ "<td>" ++ Scry.Report.htmlEscape (Scry.Report.reportCweTierText f.cwe f.tier) ++ "</td>"
     ++ "<td>" ++ (match f.checked with | .true => "checked" | .false => "unchecked") ++ "</td>"
-    ++ "<td><code>" ++ Scry.reportChain f.steps ++ "</code></td></tr>"
+    ++ "<td><code>" ++ Scry.Report.reportChain f.steps ++ "</code></td></tr>"
 
-def Scry.reportFileRow (f : Scry.ReportFile) : String :=
+def Scry.Report.reportFileRow (f : Scry.Report.ReportFile) : String :=
   let fs := f.findings;
-  let shown := Scry.reportCountShown fs;
-  let suppressed := Scry.reportCountSuppressed fs;
+  let shown := Scry.Report.reportCountShown fs;
+  let suppressed := Scry.Report.reportCountSuppressed fs;
   let diff := match Bool.or (Nat.lt 0 suppressed) (List.isEmpty f.diffSummary) with
     | .true => Nat.repr shown ++ " / " ++ Nat.repr suppressed
     | .false => Nat.repr shown;
-  "<tr><td><a href=\"#" ++ Scry.htmlEscape f.anchor ++ "\">"
-    ++ Scry.htmlEscape f.path ++ "</a></td>"
+  "<tr><td><a href=\"#" ++ Scry.Report.htmlEscape f.anchor ++ "\">"
+    ++ Scry.Report.htmlEscape f.path ++ "</a></td>"
     ++ "<td>" ++ Nat.repr (List.length fs) ++ "</td>"
-    ++ "<td>" ++ Nat.repr (Scry.reportCountChecks fs .true) ++ "</td>"
-    ++ "<td>" ++ Nat.repr (Scry.reportCountChecks fs .false) ++ "</td>"
+    ++ "<td>" ++ Nat.repr (Scry.Report.reportCountChecks fs .true) ++ "</td>"
+    ++ "<td>" ++ Nat.repr (Scry.Report.reportCountChecks fs .false) ++ "</td>"
     ++ "<td>" ++ Nat.repr (List.length f.boundary) ++ "</td>"
     ++ "<td>" ++ Nat.repr (List.length f.memory) ++ "</td>"
     ++ "<td>" ++ diff ++ "</td></tr>"
 
-def Scry.reportFileSection (f : Scry.ReportFile) : String :=
+def Scry.Report.reportFileSection (f : Scry.Report.ReportFile) : String :=
   let shown := List.filter (fun x => x.shown) f.findings;
   let hidden := List.filter (fun x => Bool.not x.shown) f.findings;
-  "<section class=\"file\" id=\"" ++ Scry.htmlEscape f.anchor ++ "\">"
-    ++ "<h2>" ++ Scry.htmlEscape f.path ++ "</h2>"
-    ++ Scry.reportDiffText f.diffHeader
-    ++ Scry.reportDiffText f.diffSummary
+  "<section class=\"file\" id=\"" ++ Scry.Report.htmlEscape f.anchor ++ "\">"
+    ++ "<h2>" ++ Scry.Report.htmlEscape f.path ++ "</h2>"
+    ++ Scry.Report.reportDiffText f.diffHeader
+    ++ Scry.Report.reportDiffText f.diffSummary
     ++ (match shown with
       | .nil => match f.findings with
         | .nil => "<p class=\"muted\">No findings in this file. A clean analysis is not a"
             ++ " proof of safety; see the note at the top and the limits in the footer.</p>"
         | _ => "<p class=\"muted\">All findings in this file are suppressed by the diff"
             ++ " filter; the count and the rows are below.</p>"
-      | _ => String.intercalate "" (List.map (fun x => Scry.reportFindingArticle x f.source) shown))
+      | _ => String.intercalate "" (List.map (fun x => Scry.Report.reportFindingArticle x f.source) shown))
     ++ (match hidden with
       | .nil => ""
       | _ => "<details class=\"suppressed\"><summary>Suppressed findings ("
           ++ Nat.repr (List.length hidden) ++ ")</summary>"
           ++ "<ul class=\"suppressed-list\">"
           ++ String.intercalate "" (List.map (fun x =>
-            "<li id=\"" ++ Scry.htmlEscape x.anchor ++ "\"><a href=\"#"
-              ++ Scry.htmlEscape x.anchor ++ "\">" ++ Scry.htmlEscape x.id ++ "</a> "
-              ++ Scry.htmlEscape x.rule ++ " at " ++ Scry.htmlEscape x.file ++ ":"
+            "<li id=\"" ++ Scry.Report.htmlEscape x.anchor ++ "\"><a href=\"#"
+              ++ Scry.Report.htmlEscape x.anchor ++ "\">" ++ Scry.Report.htmlEscape x.id ++ "</a> "
+              ++ Scry.Report.htmlEscape x.rule ++ " at " ++ Scry.Report.htmlEscape x.file ++ ":"
               ++ Nat.repr x.sinkLine ++ " <span class=\"muted\">("
-              ++ Scry.htmlEscape x.diffMatchedBy ++ ")</span></li>") hidden)
+              ++ Scry.Report.htmlEscape x.diffMatchedBy ++ ")</span></li>") hidden)
           ++ "</ul></details>")
-    ++ Scry.reportWarnBlock "Boundary warnings" f.boundary
-    ++ Scry.reportWarnBlock "Memory warnings" f.memory
+    ++ Scry.Report.reportWarnBlock "Boundary warnings" f.boundary
+    ++ Scry.Report.reportWarnBlock "Memory warnings" f.memory
     ++ "</section>"
 
 -- ## The page
 
-def Scry.reportStyle : String :=
+def Scry.Report.reportStyle : String :=
   "body{font:15px/1.5 system-ui,sans-serif;margin:0;color:#1b1f23;background:#fff}"
   ++ "main{max-width:1100px;margin:0 auto;padding:1.5rem}"
   ++ "h1{font-size:1.6rem;margin:0 0 .3rem}h2{font-size:1.25rem;margin:2rem 0 .5rem}"
@@ -587,31 +587,31 @@ def Scry.reportStyle : String :=
   ++ "@media print{main{max-width:none}.finding{break-inside:avoid}}"
 
 /-- The whole self-contained page. No `<script>`, no external URL, no timestamp. -/
-def Scry.renderReport (meta : Scry.ReportMeta) (files : List Scry.ReportFile) : String :=
-  let assigned := Scry.reportAssignAnchors files;
+def Scry.Report.renderReport (meta : Scry.Report.ReportMeta) (files : List Scry.Report.ReportFile) : String :=
+  let assigned := Scry.Report.reportAssignAnchors files;
   let fs := assigned.1;
   let allFindings := List.foldl (fun acc f => List.append acc f.findings)
-    (.nil : List Scry.ReportFinding) fs;
+    (.nil : List Scry.Report.ReportFinding) fs;
   let allBoundary := List.foldl (fun acc f => List.append acc f.boundary)
-    (.nil : List Scry.ReportWarning) fs;
+    (.nil : List Scry.Report.ReportWarning) fs;
   let allMemory := List.foldl (fun acc f => List.append acc f.memory)
-    (.nil : List Scry.ReportWarning) fs;
-  let shown := Scry.reportCountShown allFindings;
-  let suppressed := Scry.reportCountSuppressed allFindings;
-  let checked := Scry.reportCountChecks allFindings .true;
-  let unchecked := Scry.reportCountChecks allFindings .false;
+    (.nil : List Scry.Report.ReportWarning) fs;
+  let shown := Scry.Report.reportCountShown allFindings;
+  let suppressed := Scry.Report.reportCountSuppressed allFindings;
+  let checked := Scry.Report.reportCountChecks allFindings .true;
+  let unchecked := Scry.Report.reportCountChecks allFindings .false;
   let diffUsed := List.any (fun f => Bool.not (List.isEmpty f.diffSummary)) fs;
   "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
     ++ "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-    ++ "<title>Scry report</title><style>" ++ Scry.reportStyle ++ "</style></head><body><main>"
+    ++ "<title>Scry report</title><style>" ++ Scry.Report.reportStyle ++ "</style></head><body><main>"
     ++ "<h1>Scry report</h1>"
     ++ "<p class=\"lede\">A human rendering of <code>scry taint</code> evidence. "
     ++ "It is not a proof: it reports what this run derived, not that a path is impossible "
     ++ "or that a program is safe.</p>"
-    ++ "<p class=\"muted\">Tool: <code>" ++ Scry.htmlEscape meta.toolVersion ++ "</code>. "
+    ++ "<p class=\"muted\">Tool: <code>" ++ Scry.Report.htmlEscape meta.toolVersion ++ "</code>. "
     ++ "No timestamp, machine name or elapsed time is recorded, so two runs over the same "
     ++ "input produce the same page.</p>"
-    ++ (match meta.note with | "" => "" | n => "<p class=\"note\">" ++ Scry.htmlEscape n ++ "</p>")
+    ++ (match meta.note with | "" => "" | n => "<p class=\"note\">" ++ Scry.Report.htmlEscape n ++ "</p>")
     ++ "<h2>Summary</h2>"
     ++ "<table class=\"summary\"><thead><tr><th>scope</th><th>findings</th><th>checked</th>"
     ++ "<th>unchecked</th><th>boundary</th><th>memory</th><th>shown / suppressed</th></tr></thead><tbody>"
@@ -620,7 +620,7 @@ def Scry.renderReport (meta : Scry.ReportMeta) (files : List Scry.ReportFile) : 
     ++ "</td><td>" ++ Nat.repr (List.length allBoundary) ++ "</td><td>"
     ++ Nat.repr (List.length allMemory) ++ "</td><td>" ++ Nat.repr shown ++ " / "
     ++ Nat.repr suppressed ++ "</td></tr>"
-    ++ String.intercalate "" (List.map Scry.reportFileRow fs)
+    ++ String.intercalate "" (List.map Scry.Report.reportFileRow fs)
     ++ "</tbody></table>"
     ++ (match diffUsed with
       | .true => "<p class=\"note\">A diff filter was used: the counts above are "
@@ -629,7 +629,7 @@ def Scry.renderReport (meta : Scry.ReportMeta) (files : List Scry.ReportFile) : 
       | .false => "")
     ++ "<h2>Files</h2><ul class=\"files\">"
     ++ String.intercalate "" (List.map (fun f =>
-      "<li><a href=\"#" ++ Scry.htmlEscape f.anchor ++ "\">" ++ Scry.htmlEscape f.path
+      "<li><a href=\"#" ++ Scry.Report.htmlEscape f.anchor ++ "\">" ++ Scry.Report.htmlEscape f.path
         ++ "</a> <span class=\"muted\">(" ++ Nat.repr (List.length f.findings)
         ++ " finding(s))</span></li>") fs)
     ++ "</ul>"
@@ -639,9 +639,9 @@ def Scry.renderReport (meta : Scry.ReportMeta) (files : List Scry.ReportFile) : 
           ++ "pack, the C subset and the analysis budget are all incomplete by design.</p>"
       | _ => "<table class=\"findings\"><thead><tr><th>id</th><th>file:line</th><th>rule</th>"
           ++ "<th>severity</th><th>CWE</th><th>derivation</th><th>chain</th></tr></thead><tbody>"
-          ++ String.intercalate "" (List.map Scry.reportFindingRow allFindings)
+          ++ String.intercalate "" (List.map Scry.Report.reportFindingRow allFindings)
           ++ "</tbody></table>")
-    ++ String.intercalate "" (List.map Scry.reportFileSection fs)
+    ++ String.intercalate "" (List.map Scry.Report.reportFileSection fs)
     ++ "<footer><p><strong>What this page does not claim.</strong> It is a rendering of "
     ++ "one analysis run's evidence, not a proof. A finding is a derivation over the "
     ++ "supported C subset; a missing finding is not absence. Boundary warnings mark "

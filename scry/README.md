@@ -12,7 +12,7 @@ columns; no `TSNode` crosses the FFI. `src/Scry/Native.wiz` exposes the columns 
 `scry-cst 1` spill format remain for the synthetic corpus and for differential tests.
 
 S2's C→Wil lowering is `src/Scry/Lower.wiz` (see `wiz-notes/scry-c2wil.md`), and
-`src/Scry/Preproc.wiz` is its preprocessing entry point: `Scry.preprocess` parses
+`src/Scry/Preproc.wiz` is its preprocessing entry point: `Scry.Preproc.preprocess` parses
 `cc -E` line markers, blanks them (so tree-sitter never sees a directive and every
 offset is unchanged), and maps each node's preprocessed span back to the original
 file/line/column in `Wil.Span`. `scry-cst -E [-D…] [-I…] FILE` runs `cc -E` and spills

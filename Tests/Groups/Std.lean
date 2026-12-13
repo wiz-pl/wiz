@@ -97,11 +97,11 @@ def stdGroup : Group where
     { name := "int_ring! rejects an equation that is not an identity", run := fun _ =>
         failsLibs "import IntRing\ndef bad (a b : Int) : a - b = b - a := int_ring! a - b = b - a" "not definitionally equal" },
     { name := "the order of Int, absolute value, the triangle inequality", run := fun _ =>
-        okLibs ("import IntOrder\ndef a (x y : Int) (h : x ≤ y) : x + 1 ≤ y + 1 := Int.add_le_add_right 1 x y h\n" ++
-          "def b : (-2 : Int) < 3 := rfl\ndef c (x y : Int) : Int.abs (x + y) ≤ Int.abs x + Int.abs y := Int.abs_add x y\n" ++
-          "#check Int.abs_sub_le\n#print axioms Int.abs_sub_le")
-          ["Int.abs_sub_le : (a : Int) → (b : Int) → (c : Int) → Int.Le (Int.abs (a - c)) (Int.abs (a - b) + Int.abs (b - c))",
-           "'Int.abs_sub_le' does not depend on any axioms"] },
+        okLibs ("import IntOrder\ndef a (x y : Int) (h : x ≤ y) : x + 1 ≤ y + 1 := IntOrder.Int.add_le_add_right 1 x y h\n" ++
+          "def b : (-2 : Int) < 3 := rfl\ndef c (x y : Int) : Int.abs (x + y) ≤ Int.abs x + Int.abs y := IntOrder.Int.abs_add x y\n" ++
+          "#check IntOrder.Int.abs_sub_le\n#print axioms IntOrder.Int.abs_sub_le")
+          ["IntOrder.Int.abs_sub_le : (a : Int) → (b : Int) → (c : Int) → IntOrder.Int.Le (Int.abs (a - c)) (Int.abs (a - b) + Int.abs (b - c))",
+           "'IntOrder.Int.abs_sub_le' does not depend on any axioms"] },
     { name := "rationals: an ordered field up to ≈, and q_ring!", run := fun _ =>
         okLibs ("import Rat\ndef half : Rat.Q := Rat.Q.mk 1 2 rfl\ndef a : half + half ≈ 1 := rfl\ndef b : half < 1 := rfl\n" ++
           "def c (p q : Rat.Q) : (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q := q_ring! (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q\n" ++

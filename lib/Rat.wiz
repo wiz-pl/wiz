@@ -37,14 +37,14 @@ denominator, not reduced. Compare rationals with `≈` (`Rat.Q.Eq`), not `=`: `1
 structure Rat.Q where
   num : Int
   den : Int
-  pos : Int.Lt 0 den
+  pos : IntOrder.Int.Lt 0 den
 
 /-- `p ≈ q`: the fractions are equal, `p.num · q.den = q.num · p.den`. -/
 def Rat.Q.Eq (p q : Rat.Q) : Prop := p.num * q.den = q.num * p.den
 /-- `p ≤ q`: `p.num · q.den ≤ q.num · p.den`. -/
-def Rat.Q.Le (p q : Rat.Q) : Prop := Int.Le (p.num * q.den) (q.num * p.den)
+def Rat.Q.Le (p q : Rat.Q) : Prop := IntOrder.Int.Le (p.num * q.den) (q.num * p.den)
 /-- `p < q`: `p.num · q.den < q.num · p.den`. -/
-def Rat.Q.Lt (p q : Rat.Q) : Prop := Int.Lt (p.num * q.den) (q.num * p.den)
+def Rat.Q.Lt (p q : Rat.Q) : Prop := IntOrder.Int.Lt (p.num * q.den) (q.num * p.den)
 /-- `p ≈ q` is `Rat.Q.Eq p q`. -/
 instance : Class.Equiv Rat.Q := Class.Equiv.mk Rat.Q.Eq
 /-- `p ≤ q` is `Rat.Q.Le p q`. -/
@@ -59,13 +59,13 @@ instance {ω n : Nat} : OfNat Rat.Q n := OfNat.mk (Rat.Q.ofInt (Int.ofNat n))
 
 /-- Addition: `a/b + c/d = (a·d + c·b) / (b·d)`. -/
 def Rat.Q.add (p q : Rat.Q) : Rat.Q :=
-  Rat.Q.mk (p.num * q.den + q.num * p.den) (p.den * q.den) (Int.mul_pos p.den q.den p.pos q.pos)
+  Rat.Q.mk (p.num * q.den + q.num * p.den) (p.den * q.den) (IntOrder.Int.mul_pos p.den q.den p.pos q.pos)
 /-- Negation, `-(a/b) = (-a)/b`. -/
 def Rat.Q.neg (p : Rat.Q) : Rat.Q := Rat.Q.mk (-p.num) p.den p.pos
 /-- Subtraction: adding the negation. -/
 def Rat.Q.sub (p q : Rat.Q) : Rat.Q := Rat.Q.add p (Rat.Q.neg q)
 /-- Multiplication: `(a/b)·(c/d) = (a·c) / (b·d)`. -/
-def Rat.Q.mul (p q : Rat.Q) : Rat.Q := Rat.Q.mk (p.num * q.num) (p.den * q.den) (Int.mul_pos p.den q.den p.pos q.pos)
+def Rat.Q.mul (p q : Rat.Q) : Rat.Q := Rat.Q.mk (p.num * q.num) (p.den * q.den) (IntOrder.Int.mul_pos p.den q.den p.pos q.pos)
 /-- `p + q` on rationals (`Rat.Q.add`). -/
 instance : Add Rat.Q := Add.mk Rat.Q.add
 /-- `-p` on rationals (`Rat.Q.neg`). -/
@@ -205,7 +205,7 @@ def Rat.Q.symm {ω p q : Rat.Q} (h : p ≈ q) : q ≈ p := Logic.Eq.symm h
 /-- `≈` is transitive. -/
 def Rat.Q.trans {ω p q r : Rat.Q} (h1 : p ≈ q) (h2 : q ≈ r) : p ≈ r :=
   -- q.den * (p.num * r.den) = q.den * (r.num * p.den)
-  Int.eq_of_mul_eq_mul_left q.den (p.num * r.den) (r.num * p.den) q.pos
+  IntOrder.Int.eq_of_mul_eq_mul_left q.den (p.num * r.den) (r.num * p.den) q.pos
     (Logic.Eq.via (p.num * q.den * r.den) (int_ring! q.den * (p.num * r.den) = p.num * q.den * r.den)
       (Logic.Eq.via (q.num * p.den * r.den) (Logic.Eq.congrArg (fun z => z * r.den) h1)
         (Logic.Eq.via (p.den * (q.num * r.den)) (int_ring! q.num * p.den * r.den = p.den * (q.num * r.den))
@@ -272,55 +272,55 @@ def Rat.Q.add_mul (p q r : Rat.Q) : (p + q) * r ≈ p * r + q * r := q_ring! (p 
 -- ## Order, through the sign of the numerator
 
 /-- `p` is not negative: its numerator is not. -/
-def Rat.Q.NonNeg (p : Rat.Q) : Prop := Int.NonNeg p.num
+def Rat.Q.NonNeg (p : Rat.Q) : Prop := IntOrder.Int.NonNeg p.num
 /-- `p` is positive: its numerator is. -/
-def Rat.Q.Pos (p : Rat.Q) : Prop := Int.Lt 0 p.num
+def Rat.Q.Pos (p : Rat.Q) : Prop := IntOrder.Int.Lt 0 p.num
 
 /-- `Rat.Q.NonNeg` respects `≈`. -/
 def Rat.Q.NonNeg.congr {ω p q : Rat.Q} (e : p ≈ q) (h : Rat.Q.NonNeg p) : Rat.Q.NonNeg q :=
-  Int.nonneg_of_mul_eq p.num p.den q.num q.den p.pos q.pos e h
+  IntOrder.Int.nonneg_of_mul_eq p.num p.den q.num q.den p.pos q.pos e h
 /-- `Rat.Q.Pos` respects `≈`. -/
 def Rat.Q.Pos.congr {ω p q : Rat.Q} (e : p ≈ q) (h : Rat.Q.Pos p) : Rat.Q.Pos q :=
-  Int.pos_of_mul_eq p.num p.den q.num q.den p.pos q.pos e h
+  IntOrder.Int.pos_of_mul_eq p.num p.den q.num q.den p.pos q.pos e h
 /-- A sum of non-negative rationals is non-negative. -/
 def Rat.Q.nonneg_add (p q : Rat.Q) (hp : Rat.Q.NonNeg p) (hq : Rat.Q.NonNeg q) : Rat.Q.NonNeg (p + q) :=
-  Int.nonneg_add _ _ (Int.nonneg_mul _ _ hp (Int.nonneg_of_pos q.den q.pos)) (Int.nonneg_mul _ _ hq (Int.nonneg_of_pos p.den p.pos))
+  IntOrder.Int.nonneg_add _ _ (IntOrder.Int.nonneg_mul _ _ hp (IntOrder.Int.nonneg_of_pos q.den q.pos)) (IntOrder.Int.nonneg_mul _ _ hq (IntOrder.Int.nonneg_of_pos p.den p.pos))
 /-- A product of non-negative rationals is non-negative. -/
-def Rat.Q.nonneg_mul (p q : Rat.Q) (hp : Rat.Q.NonNeg p) (hq : Rat.Q.NonNeg q) : Rat.Q.NonNeg (p * q) := Int.nonneg_mul _ _ hp hq
+def Rat.Q.nonneg_mul (p q : Rat.Q) (hp : Rat.Q.NonNeg p) (hq : Rat.Q.NonNeg q) : Rat.Q.NonNeg (p * q) := IntOrder.Int.nonneg_mul _ _ hp hq
 /-- A positive plus a non-negative rational is positive. -/
 def Rat.Q.pos_add (p q : Rat.Q) (hp : Rat.Q.Pos p) (hq : Rat.Q.NonNeg q) : Rat.Q.Pos (p + q) :=
-  Int.Lt.congr (int_ring! 0 + 0 = 0) (refl (p.num * q.den + q.num * p.den))
-    (Int.add_lt_add_of_lt_of_le 0 (p.num * q.den) 0 (q.num * p.den) (Int.mul_pos _ _ hp q.pos)
-      (Int.le_of_nonneg _ (Int.nonneg_mul _ _ hq (Int.nonneg_of_pos p.den p.pos))))
+  IntOrder.Int.Lt.congr (int_ring! 0 + 0 = 0) (refl (p.num * q.den + q.num * p.den))
+    (IntOrder.Int.add_lt_add_of_lt_of_le 0 (p.num * q.den) 0 (q.num * p.den) (IntOrder.Int.mul_pos _ _ hp q.pos)
+      (IntOrder.Int.le_of_nonneg _ (IntOrder.Int.nonneg_mul _ _ hq (IntOrder.Int.nonneg_of_pos p.den p.pos))))
 /-- A product of positive rationals is positive. -/
-def Rat.Q.pos_mul (p q : Rat.Q) (hp : Rat.Q.Pos p) (hq : Rat.Q.Pos q) : Rat.Q.Pos (p * q) := Int.mul_pos _ _ hp hq
+def Rat.Q.pos_mul (p q : Rat.Q) (hp : Rat.Q.Pos p) (hq : Rat.Q.Pos q) : Rat.Q.Pos (p * q) := IntOrder.Int.mul_pos _ _ hp hq
 /-- A positive rational is non-negative. -/
-def Rat.Q.nonneg_of_pos (p : Rat.Q) (h : Rat.Q.Pos p) : Rat.Q.NonNeg p := Int.nonneg_of_pos _ h
+def Rat.Q.nonneg_of_pos (p : Rat.Q) (h : Rat.Q.Pos p) : Rat.Q.NonNeg p := IntOrder.Int.nonneg_of_pos _ h
 
 /-- `p ≤ q → q - p ≥ 0`. -/
 def Rat.Q.le_iff_mp {ω p q : Rat.Q} (h : p ≤ q) : Rat.Q.NonNeg (q - p) :=
-  Int.NonNeg.congr (int_ring! q.num * p.den - p.num * q.den = q.num * p.den + -p.num * q.den) h
+  IntOrder.Int.NonNeg.congr (int_ring! q.num * p.den - p.num * q.den = q.num * p.den + -p.num * q.den) h
 /-- `q - p ≥ 0 → p ≤ q`. -/
 def Rat.Q.le_iff_mpr {ω p q : Rat.Q} (h : Rat.Q.NonNeg (q - p)) : p ≤ q :=
-  Int.NonNeg.congr (int_ring! q.num * p.den + -p.num * q.den = q.num * p.den - p.num * q.den) h
+  IntOrder.Int.NonNeg.congr (int_ring! q.num * p.den + -p.num * q.den = q.num * p.den - p.num * q.den) h
 /-- `p < q → q - p > 0`. -/
 def Rat.Q.lt_iff_mp {ω p q : Rat.Q} (h : p < q) : Rat.Q.Pos (q - p) :=
-  Int.NonNeg.congr (int_ring! q.num * p.den - (p.num * q.den + 1) = q.num * p.den + -p.num * q.den - (0 + 1)) h
+  IntOrder.Int.NonNeg.congr (int_ring! q.num * p.den - (p.num * q.den + 1) = q.num * p.den + -p.num * q.den - (0 + 1)) h
 /-- `q - p > 0 → p < q`. -/
 def Rat.Q.lt_iff_mpr {ω p q : Rat.Q} (h : Rat.Q.Pos (q - p)) : p < q :=
-  Int.NonNeg.congr (int_ring! q.num * p.den + -p.num * q.den - (0 + 1) = q.num * p.den - (p.num * q.den + 1)) h
+  IntOrder.Int.NonNeg.congr (int_ring! q.num * p.den + -p.num * q.den - (0 + 1) = q.num * p.den - (p.num * q.den + 1)) h
 /-- `0 ≤ p → Rat.Q.NonNeg p`. -/
 def Rat.Q.nonneg_of_le {ω p : Rat.Q} (h : 0 ≤ p) : Rat.Q.NonNeg p :=
-  Int.NonNeg.congr (int_ring! p.num * 1 - 0 * p.den = p.num) h
+  IntOrder.Int.NonNeg.congr (int_ring! p.num * 1 - 0 * p.den = p.num) h
 /-- `Rat.Q.NonNeg p → 0 ≤ p`. -/
 def Rat.Q.le_of_nonneg {ω p : Rat.Q} (h : Rat.Q.NonNeg p) : 0 ≤ p :=
-  Int.NonNeg.congr (int_ring! p.num = p.num * 1 - 0 * p.den) h
+  IntOrder.Int.NonNeg.congr (int_ring! p.num = p.num * 1 - 0 * p.den) h
 /-- `0 < p → Rat.Q.Pos p`. -/
 def Rat.Q.pos_of_lt {ω p : Rat.Q} (h : 0 < p) : Rat.Q.Pos p :=
-  Int.NonNeg.congr (int_ring! p.num * 1 - (0 * p.den + 1) = p.num - (0 + 1)) h
+  IntOrder.Int.NonNeg.congr (int_ring! p.num * 1 - (0 * p.den + 1) = p.num - (0 + 1)) h
 /-- `Rat.Q.Pos p → 0 < p`. -/
 def Rat.Q.lt_of_pos {ω p : Rat.Q} (h : Rat.Q.Pos p) : 0 < p :=
-  Int.NonNeg.congr (int_ring! p.num - (0 + 1) = p.num * 1 - (0 * p.den + 1)) h
+  IntOrder.Int.NonNeg.congr (int_ring! p.num - (0 + 1) = p.num * 1 - (0 * p.den + 1)) h
 
 /-- `≤` respects `≈`. -/
 def Rat.Q.le_congr {ω p p' q q' : Rat.Q} (hp : p ≈ p') (hq : q ≈ q') (h : p ≤ q) : p' ≤ q' :=
@@ -329,7 +329,7 @@ def Rat.Q.le_congr {ω p p' q q' : Rat.Q} (hp : p ≈ p') (hq : q ≈ q') (h : p
 def Rat.Q.lt_congr {ω p p' q q' : Rat.Q} (hp : p ≈ p') (hq : q ≈ q') (h : p < q) : p' < q' :=
   Rat.Q.lt_iff_mpr (Rat.Q.Pos.congr (Rat.Q.sub_congr hq hp) (Rat.Q.lt_iff_mp h))
 /-- `≤` is reflexive. -/
-def Rat.Q.le_refl (p : Rat.Q) : p ≤ p := Int.le_refl _
+def Rat.Q.le_refl (p : Rat.Q) : p ≤ p := IntOrder.Int.le_refl _
 /-- `p ≈ q → p ≤ q`. -/
 def Rat.Q.le_of_eq {ω p q : Rat.Q} (e : p ≈ q) : p ≤ q := Rat.Q.le_congr (Rat.Q.refl p) e (Rat.Q.le_refl p)
 /-- `≤` is transitive. -/
@@ -379,13 +379,13 @@ instance {0 p q r : Rat.Q} : Logic.Trans (p < q) (q < r) (p < r) :=
   Logic.Trans.mk (fun h h' => Rat.Q.lt_trans h h')
 /-- `≤` is antisymmetric, up to `≈`. -/
 def Rat.Q.le_antisymm {ω p q : Rat.Q} (h1 : p ≤ q) (h2 : q ≤ p) : p ≈ q :=
-  Int.le_antisymm _ _ h1 h2
+  IntOrder.Int.le_antisymm _ _ h1 h2
 /-- `≤` is total. -/
-def Rat.Q.le_total (p q : Rat.Q) : p ≤ q ∨ q ≤ p := Int.le_total _ _
+def Rat.Q.le_total (p q : Rat.Q) : p ≤ q ∨ q ≤ p := IntOrder.Int.le_total _ _
 /-- `p ≤ q` or `q < p`: the order is decidable. -/
-def Rat.Q.le_or_lt (p q : Rat.Q) : p ≤ q ∨ q < p := Int.le_or_lt _ _
+def Rat.Q.le_or_lt (p q : Rat.Q) : p ≤ q ∨ q < p := IntOrder.Int.le_or_lt _ _
 /-- `<` is irreflexive. -/
-def Rat.Q.lt_irrefl (p : Rat.Q) (h : p < p) : False := Int.Lt.irrefl _ h
+def Rat.Q.lt_irrefl (p : Rat.Q) (h : p < p) : False := IntOrder.Int.Lt.irrefl _ h
 /-- `p ≤ q` and `q < p` contradict each other. -/
 def Rat.Q.not_lt_of_le {ω p q : Rat.Q} (h1 : p ≤ q) (h2 : q < p) : False := Rat.Q.lt_irrefl p (Rat.Q.lt_of_le_of_lt h1 h2)
 /-- Adding on the left is monotone. -/
@@ -432,20 +432,20 @@ def Rat.Q.abs (p : Rat.Q) : Rat.Q := Rat.Q.mk (Int.abs p.num) p.den p.pos
 
 /-- `Rat.Q.abs` respects `≈`. -/
 def Rat.Q.abs_congr {ω p q : Rat.Q} (e : p ≈ q) : Rat.Q.abs p ≈ Rat.Q.abs q :=
-  Logic.Eq.trans (Int.abs_mul_pos p.num q.den q.pos)
-    (Logic.Eq.trans (Logic.Eq.congrArg Int.abs e) (Logic.Eq.symm (Int.abs_mul_pos q.num p.den p.pos)))
+  Logic.Eq.trans (IntOrder.Int.abs_mul_pos p.num q.den q.pos)
+    (Logic.Eq.trans (Logic.Eq.congrArg Int.abs e) (Logic.Eq.symm (IntOrder.Int.abs_mul_pos q.num p.den p.pos)))
 /-- `0 ≤ |p|`. -/
-def Rat.Q.abs_nonneg (p : Rat.Q) : 0 ≤ Rat.Q.abs p := @Rat.Q.le_of_nonneg (Rat.Q.abs p) (Int.abs_nonneg p.num)
+def Rat.Q.abs_nonneg (p : Rat.Q) : 0 ≤ Rat.Q.abs p := @Rat.Q.le_of_nonneg (Rat.Q.abs p) (IntOrder.Int.abs_nonneg p.num)
 /-- `p ≤ |p|`. -/
 def Rat.Q.le_abs (p : Rat.Q) : p ≤ Rat.Q.abs p :=
-  Int.mul_le_mul_of_nonneg_right p.den p.num (Int.abs p.num) (Int.nonneg_of_pos p.den p.pos) (Int.le_abs p.num)
+  IntOrder.Int.mul_le_mul_of_nonneg_right p.den p.num (Int.abs p.num) (IntOrder.Int.nonneg_of_pos p.den p.pos) (IntOrder.Int.le_abs p.num)
 /-- `-p ≤ |p|`. -/
 def Rat.Q.neg_le_abs (p : Rat.Q) : -p ≤ Rat.Q.abs p :=
-  Int.mul_le_mul_of_nonneg_right p.den (-p.num) (Int.abs p.num) (Int.nonneg_of_pos p.den p.pos) (Int.neg_le_abs p.num)
+  IntOrder.Int.mul_le_mul_of_nonneg_right p.den (-p.num) (Int.abs p.num) (IntOrder.Int.nonneg_of_pos p.den p.pos) (IntOrder.Int.neg_le_abs p.num)
 /-- `p ≤ r → -p ≤ r → |p| ≤ r`. -/
 def Rat.Q.abs_le {ω p r : Rat.Q} (h1 : p ≤ r) (h2 : -p ≤ r) : Rat.Q.abs p ≤ r :=
-  Int.Le.congr (Logic.Eq.symm (Int.abs_mul_pos p.num r.den r.pos)) (refl (r.num * p.den))
-    (Int.abs_le (p.num * r.den) (r.num * p.den) h1 (Int.Le.congr (int_ring! -p.num * r.den = -(p.num * r.den)) (refl _) h2))
+  IntOrder.Int.Le.congr (Logic.Eq.symm (IntOrder.Int.abs_mul_pos p.num r.den r.pos)) (refl (r.num * p.den))
+    (IntOrder.Int.abs_le (p.num * r.den) (r.num * p.den) h1 (IntOrder.Int.Le.congr (int_ring! -p.num * r.den = -(p.num * r.den)) (refl _) h2))
 /-- `|p| ≤ r → p ≤ r`. -/
 def Rat.Q.le_of_abs_le {ω p r : Rat.Q} (h : Rat.Q.abs p ≤ r) : p ≤ r := Rat.Q.le_trans (Rat.Q.le_abs p) h
 /-- `|p| ≤ r → -p ≤ r`. -/
@@ -467,7 +467,7 @@ def Rat.Q.abs_sub_le (p q r : Rat.Q) : Rat.Q.abs (p - r) ≤ Rat.Q.abs (p - q) +
   Rat.Q.le_congr (Rat.Q.abs_congr (q_ring! p - q + (q - r) ≈ p - r)) (Rat.Q.refl _) (Rat.Q.abs_add (p - q) (q - r))
 /-- `|p| ≈ p` for `0 ≤ p`. -/
 def Rat.Q.abs_of_nonneg {ω p : Rat.Q} (h : 0 ≤ p) : Rat.Q.abs p ≈ p :=
-  Logic.Eq.congrArg (fun z => z * p.den) (Int.abs_of_nonneg p.num (Rat.Q.nonneg_of_le h))
+  Logic.Eq.congrArg (fun z => z * p.den) (IntOrder.Int.abs_of_nonneg p.num (Rat.Q.nonneg_of_le h))
 /-- `-r ≤ p → p ≤ r → |p| ≤ r`. -/
 def Rat.Q.abs_le_of_bounds {ω p r : Rat.Q} (h1 : -r ≤ p) (h2 : p ≤ r) : Rat.Q.abs p ≤ r :=
   Rat.Q.abs_le h2 (Rat.Q.le_congr (Rat.Q.refl _) (q_ring! -(-r) ≈ r) (Rat.Q.neg_le_neg h1))
@@ -475,15 +475,15 @@ def Rat.Q.abs_le_of_bounds {ω p r : Rat.Q} (h1 : -r ≤ p) (h2 : p ≤ r) : Rat
 -- ## Inverse
 
 /-- The inverse of `a / d`, by cases on `a` (`0` for `a = 0`). -/
-def Rat.Q.invAux (d : Int) (hd : Int.Lt 0 d) : Int → Rat.Q
+def Rat.Q.invAux (d : Int) (hd : IntOrder.Int.Lt 0 d) : Int → Rat.Q
   | .ofNat .zero => 0
-  | .ofNat (.succ n) => Rat.Q.mk d (Int.ofNat (.succ n)) (Int.ofNat_succ_pos n)
-  | .negSucc n => Rat.Q.mk (-d) (Int.ofNat (.succ n)) (Int.ofNat_succ_pos n)
+  | .ofNat (.succ n) => Rat.Q.mk d (Int.ofNat (.succ n)) (IntOrder.Int.ofNat_succ_pos n)
+  | .negSucc n => Rat.Q.mk (-d) (Int.ofNat (.succ n)) (IntOrder.Int.ofNat_succ_pos n)
 /-- The inverse `p⁻¹` (with `0⁻¹ = 0`). -/
 def Rat.Q.inv (p : Rat.Q) : Rat.Q := Rat.Q.invAux p.den p.pos p.num
 
 /-- The inverse is one: `(a/d) · (a/d)⁻¹ ≈ 1` for `a ≠ 0`. -/
-def Rat.Q.mul_invAux (d : Int) (hd : Int.Lt 0 d) : (a : Int) → ¬ (a = 0) → Rat.Q.mk a d hd * Rat.Q.invAux d hd a ≈ 1
+def Rat.Q.mul_invAux (d : Int) (hd : IntOrder.Int.Lt 0 d) : (a : Int) → ¬ (a = 0) → Rat.Q.mk a d hd * Rat.Q.invAux d hd a ≈ 1
   | .ofNat .zero, h => absurd (h rfl)
   | .ofNat (.succ n), _ => int_ring! Int.ofNat (Nat.succ n) * d * 1 = 1 * (d * Int.ofNat (Nat.succ n))
   | .negSucc n, _ => int_ring! -(Int.ofNat (Nat.succ n)) * -d * 1 = 1 * (d * Int.ofNat (Nat.succ n))
@@ -493,12 +493,12 @@ def Rat.Q.mul_inv (p : Rat.Q) (h : ¬ (p.num = 0)) : p * Rat.Q.inv p ≈ 1 := Ra
 def Rat.Q.inv_mul (p : Rat.Q) (h : ¬ (p.num = 0)) : Rat.Q.inv p * p ≈ 1 := Rat.Q.trans (Rat.Q.mul_comm (Rat.Q.inv p) p) (Rat.Q.mul_inv p h)
 /-- A positive rational has a non-zero numerator. -/
 def Rat.Q.num_ne_zero_of_pos (p : Rat.Q) (h : 0 < p) (e : p.num = 0) : False :=
-  Int.Lt.irrefl 0 (Int.Lt.congr (refl 0) e (Rat.Q.pos_of_lt h))
+  IntOrder.Int.Lt.irrefl 0 (IntOrder.Int.Lt.congr (refl 0) e (Rat.Q.pos_of_lt h))
 /-- The inverse of a positive fraction is positive. -/
-def Rat.Q.invAux_pos (d : Int) (hd : Int.Lt 0 d) : (a : Int) → Int.Lt 0 a → Rat.Q.Pos (Rat.Q.invAux d hd a)
-  | .ofNat .zero, h => absurd (Int.Lt.irrefl 0 h)
+def Rat.Q.invAux_pos (d : Int) (hd : IntOrder.Int.Lt 0 d) : (a : Int) → IntOrder.Int.Lt 0 a → Rat.Q.Pos (Rat.Q.invAux d hd a)
+  | .ofNat .zero, h => absurd (IntOrder.Int.Lt.irrefl 0 h)
   | .ofNat (.succ _), _ => hd
-  | .negSucc n, h => absurd (Int.not_nonneg_negSucc n (Int.nonneg_of_pos _ h))
+  | .negSucc n, h => absurd (IntOrder.Int.not_nonneg_negSucc n (IntOrder.Int.nonneg_of_pos _ h))
 /-- `0 < p → 0 < p⁻¹`. -/
 def Rat.Q.inv_pos {ω p : Rat.Q} (h : 0 < p) : 0 < Rat.Q.inv p := Rat.Q.lt_of_pos (Rat.Q.invAux_pos p.den p.pos p.num (Rat.Q.pos_of_lt h))
 
@@ -520,12 +520,12 @@ def Rat.Q.ceil_num (p : Rat.Q) : Int.ofNat (Rat.Q.ceil p) = Int.abs p.num + 1 :=
 /-- The archimedean property: `p < Rat.Q.ceil p`. -/
 def Rat.Q.lt_ceil (p : Rat.Q) : p < Rat.Q.ofNat (Rat.Q.ceil p) :=
   -- a·1 ≤ |a| ≤ |a|·b < |a|·b + b = (|a| + 1)·b
-  Int.Lt.congr (int_ring! p.num = p.num * 1)
+  IntOrder.Int.Lt.congr (int_ring! p.num = p.num * 1)
     (Logic.Eq.trans (int_ring! Int.abs p.num * p.den + p.den = (Int.abs p.num + 1) * p.den)
       (Logic.Eq.congrArg (fun z => z * p.den) (Logic.Eq.symm (Rat.Q.ceil_num p))))
-    (Int.lt_of_le_of_lt p.num (Int.abs p.num * p.den) (Int.abs p.num * p.den + p.den)
-      (Int.le_trans p.num (Int.abs p.num) (Int.abs p.num * p.den) (Int.le_abs p.num)
-        (Int.Le.congr (int_ring! Int.abs p.num * 1 = Int.abs p.num) (refl _)
-          (Int.mul_le_mul_of_nonneg_left (Int.abs p.num) 1 p.den (Int.abs_nonneg p.num) (Int.one_le_of_pos p.den p.pos))))
-      (Int.Lt.congr (int_ring! Int.abs p.num * p.den + 0 = Int.abs p.num * p.den) (refl _)
-        (Int.add_lt_add_left (Int.abs p.num * p.den) 0 p.den p.pos)))
+    (IntOrder.Int.lt_of_le_of_lt p.num (Int.abs p.num * p.den) (Int.abs p.num * p.den + p.den)
+      (IntOrder.Int.le_trans p.num (Int.abs p.num) (Int.abs p.num * p.den) (IntOrder.Int.le_abs p.num)
+        (IntOrder.Int.Le.congr (int_ring! Int.abs p.num * 1 = Int.abs p.num) (refl _)
+          (IntOrder.Int.mul_le_mul_of_nonneg_left (Int.abs p.num) 1 p.den (IntOrder.Int.abs_nonneg p.num) (IntOrder.Int.one_le_of_pos p.den p.pos))))
+      (IntOrder.Int.Lt.congr (int_ring! Int.abs p.num * p.den + 0 = Int.abs p.num * p.den) (refl _)
+        (IntOrder.Int.add_lt_add_left (Int.abs p.num * p.den) 0 p.den p.pos)))

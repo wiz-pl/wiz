@@ -59,15 +59,15 @@ def findingAt (sink line : Nat) : Scry.RuleFinding :=
   Scry.RuleFinding.mk "command-injection" .error "getenv reaches system" .taint
     "main" sink "system" 0 path
 
-def originMap (sink line : Nat) (uri : String) : Scry.OriginMap :=
-  List.cons (Scry.OriginEntry.mk "main" sink
-    (Scry.Origin.mk uri line 3 line 12)) .nil
+def originMap (sink line : Nat) (uri : String) : Scry.Sarif.OriginMap :=
+  List.cons (Scry.Sarif.OriginEntry.mk "main" sink
+    (Scry.Sarif.Origin.mk uri line 3 line 12)) .nil
 
 def main : IO Unit := Sys.EIO.toIO (do
   let pack := Scry.RulePack.mk .nil;
   let f := findingAt 7 3;
   let m := originMap 7 3 "a.c";
-  let e := Scry.emitFindingOf "c" "a.c" m pack f .true .false;
+  let e := Scry.Output.emitFindingOf "c" "a.c" m pack f .true .false;
 
   check "id is the one semanticId" (String.eq e.id (Scry.Identity.semanticId "c" f "a.c"));
   check "id has the f_ prefix" (String.startsWith e.id "f_");
@@ -85,13 +85,13 @@ def main : IO Unit := Sys.EIO.toIO (do
   let f99 := findingAt 99 41;
   let m99 := originMap 99 41 "a.c";
   check "id ignores the sink point and line"
-    (String.eq (Scry.emitFindingId "c" m f) (Scry.emitFindingId "c" m99 f99));
+    (String.eq (Scry.Output.emitFindingId "c" m f) (Scry.Output.emitFindingId "c" m99 f99));
   check "id changes with the file"
-    (Bool.not (String.eq (Scry.emitFindingId "c" m f)
-      (Scry.emitFindingId "c" (originMap 7 3 "b.c") f)));
+    (Bool.not (String.eq (Scry.Output.emitFindingId "c" m f)
+      (Scry.Output.emitFindingId "c" (originMap 7 3 "b.c") f)));
 
   -- A baseline run marks the result `new` in both shapes.
-  let eb := Scry.emitFindingOf "c" "a.c" m pack f .true .true;
+  let eb := Scry.Output.emitFindingOf "c" "a.c" m pack f .true .true;
   check "baseline json says new" (String.eq (jStr eb.json ["baselineState"]) "new");
   check "baseline sarif says new"
     (String.eq (jStr eb.sarif ["baselineState"]) "new");
@@ -99,17 +99,17 @@ def main : IO Unit := Sys.EIO.toIO (do
 
   -- Rendering is deterministic: no timestamp, sorted elsewhere, same bytes.
   let text1 := Json.render e.json;
-  let text2 := Json.render (Scry.emitFindingOf "c" "a.c" m pack f .true .false).json;
+  let text2 := Json.render (Scry.Output.emitFindingOf "c" "a.c" m pack f .true .false).json;
   check "json rendering is byte-stable" (String.eq text1 text2);
   check "sarif log is byte-stable"
-    (String.eq (Json.render (Scry.sarifLog "c" "scry" pack .nil [e.sarif]))
-      (Json.render (Scry.sarifLog "c" "scry" pack .nil
-        [(Scry.emitFindingOf "c" "a.c" m pack f .true .false).sarif])));
+    (String.eq (Json.render (Scry.Sarif.sarifLog "c" "scry" pack .nil [e.sarif]))
+      (Json.render (Scry.Sarif.sarifLog "c" "scry" pack .nil
+        [(Scry.Output.emitFindingOf "c" "a.c" m pack f .true .false).sarif])));
 
   -- Baseline documents: bare array, {"ids":…}, a findings report, and a SARIF log.
   let readIds : String → Except String (List String) := fun text => match Json.parse text with
     | .error _ => .error "parse"
-    | .ok j => Scry.baselineIdsOfJson j;
+    | .ok j => Scry.Output.baselineIdsOfJson j;
   let idsOf : Except String (List String) → List String := fun r => match r with
     | .ok ids => ids
     | .error _ => .nil;
@@ -119,48 +119,48 @@ def main : IO Unit := Sys.EIO.toIO (do
     (Nat.beq (List.length (idsOf (readIds "{\"schema\":\"scry-baseline/1\",\"ids\":[\"f_a\"]}"))) 1);
   check "baseline: previous json report"
     (Nat.beq (List.length (idsOf (readIds
-      (Json.render (Scry.emitJson { Scry.emptyOutputOpts with path := "a.c" }
+      (Json.render (Scry.Output.emitJson { Scry.Output.emptyOutputOpts with path := "a.c" }
         pack .nil [e] .nil .nil 1 0 1 .false .none))))) 1);
   check "baseline: SARIF log"
     (Nat.beq (List.length (idsOf (readIds
-      (Json.render (Scry.sarifLog "c" "scry" pack .nil [e.sarif]))))) 1);
+      (Json.render (Scry.Sarif.sarifLog "c" "scry" pack .nil [e.sarif]))))) 1);
   match readIds "{\"nope\":true}" with
   | .error _ => check "baseline: unknown shape is an error" .true
   | .ok _ => check "baseline: unknown shape is an error" .false;
 
   -- Budgets: N is total, SCOPE=N is one severity; the count is in the message.
   let two := [e, { e with severity := .warning }];
-  let total1 := Scry.BudgetLimit.mk .total 1;
-  let err1 := Scry.BudgetLimit.mk (.severity "error") 1;
-  let err0 := Scry.BudgetLimit.mk (.severity "error") 0;
-  match Scry.parseBudgetLimit "2" with
+  let total1 := Scry.Output.BudgetLimit.mk .total 1;
+  let err1 := Scry.Output.BudgetLimit.mk (.severity "error") 1;
+  let err0 := Scry.Output.BudgetLimit.mk (.severity "error") 0;
+  match Scry.Output.parseBudgetLimit "2" with
   | .ok l => check "budget: N is a total cap"
-      (Bool.and (Nat.beq l.limit 2) (String.eq (Scry.BudgetScope.show l.scope) "total"))
+      (Bool.and (Nat.beq l.limit 2) (String.eq (Scry.Output.BudgetScope.show l.scope) "total"))
   | .error _ => check "budget: N is a total cap" .false;
-  match Scry.parseBudgetLimit "error=0" with
+  match Scry.Output.parseBudgetLimit "error=0" with
   | .ok l => check "budget: SCOPE=N is a severity cap"
-      (Bool.and (Nat.beq l.limit 0) (String.eq (Scry.BudgetScope.show l.scope) "error"))
+      (Bool.and (Nat.beq l.limit 0) (String.eq (Scry.Output.BudgetScope.show l.scope) "error"))
   | .error _ => check "budget: SCOPE=N is a severity cap" .false;
-  match Scry.parseBudgetLimit "bogus" with
+  match Scry.Output.parseBudgetLimit "bogus" with
   | .error _ => check "budget: a bad scope is an error" .true
   | .ok _ => check "budget: a bad scope is an error" .false;
-  check "budget: total exceeded" (Scry.budgetFailed [total1] two);
+  check "budget: total exceeded" (Scry.Output.budgetFailed [total1] two);
   check "budget: total message names the count"
-    (String.contains (Scry.budgetMessage total1 two) "2");
-  check "budget: one error is within error=1" (Bool.not (Scry.budgetFailed [err1] two));
+    (String.contains (Scry.Output.budgetMessage total1 two) "2");
+  check "budget: one error is within error=1" (Bool.not (Scry.Output.budgetFailed [err1] two));
   check "budget: error=0 fails with the count"
-    (Bool.and (Scry.budgetFailed [err0] two)
-      (String.contains (Scry.budgetMessage err0 two) "1"));
+    (Bool.and (Scry.Output.budgetFailed [err0] two)
+      (String.contains (Scry.Output.budgetMessage err0 two) "1"));
   check "budget: JSON carries limit, count and the verdict"
-    (Bool.and (Nat.beq (jNat (nthJ (jList (Scry.emitBudgetJson [total1] two) ["limits"]) 0)
+    (Bool.and (Nat.beq (jNat (nthJ (jList (Scry.Output.emitBudgetJson [total1] two) ["limits"]) 0)
           ["count"]) 2)
-      (Nat.beq (jNat (nthJ (jList (Scry.emitBudgetJson [total1] two) ["limits"]) 0)
+      (Nat.beq (jNat (nthJ (jList (Scry.Output.emitBudgetJson [total1] two) ["limits"]) 0)
           ["limit"]) 1));
 
   -- A warning has the same b_ id in JSON and SARIF.
   let w := Scry.TaintCmd.BoundaryFinding.mk "scry/memory/use-after-free" "freed then used"
-    "main" 5 (.some (Scry.Origin.mk "a.c" 9 1 9 5));
-  let ew := Scry.emitWarningOf "a.c" w;
+    "main" 5 (.some (Scry.Sarif.Origin.mk "a.c" 9 1 9 5));
+  let ew := Scry.Output.emitWarningOf "a.c" w;
   check "warning id is boundaryId" (String.eq ew.id
     (Scry.Identity.boundaryId "scry/memory/use-after-free" "a.c" "main" "freed then used"));
   check "warning json id matches" (String.eq (jStr ew.json ["id"]) ew.id);
@@ -168,8 +168,8 @@ def main : IO Unit := Sys.EIO.toIO (do
     (String.eq (jStr ew.sarif ["partialFingerprints", "scry/v1"]) ew.id);
 
   -- The report's counts and arrays come from the same set.
-  let report := Scry.emitJson { Scry.emptyOutputOpts with path := "a.c" }
-    pack [Scry.EmitFileReport.mk "a.c" 0 1 .false] [e] [ew] .nil 1 0 1 .false .none;
+  let report := Scry.Output.emitJson { Scry.Output.emptyOutputOpts with path := "a.c" }
+    pack [Scry.Output.EmitFileReport.mk "a.c" 0 1 .false] [e] [ew] .nil 1 0 1 .false .none;
   check "report schema" (String.eq (jStr report ["schema"]) "scry-findings/1");
   check "report counts one finding"
     (Nat.beq (jNat report ["counts", "findings"]) 1);

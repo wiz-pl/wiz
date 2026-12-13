@@ -20,13 +20,13 @@ and C# lowering — writes data the same reader decodes.
 
 **One pipeline per file.** `Scry.ReportCmd.reportFileOf` (C, through `Scry.TaintCmd.analyzeFile`) and
 `Scry.Cs.reportFileOf` (C#, through `Scry.CsLower` and the rule pack) both build an
-`Scry.ReportFile`; `Scry.bundleModelOf` (one file) and `Scry.bundleWriteData` (the
+`Scry.Report.ReportFile`; `Scry.bundleModelOf` (one file) and `Scry.bundleWriteData` (the
 tables) turn them into the reader's data. Findings, spans, fact rows and node numbering are therefore the same code for
 both languages (`Scry.webFactsOf`'s `sink` and `flow` rows), and a fact kind is data,
 not a branch: the C# export adds `ast` rows for the infotree, and the info Optic.view renders
 them through the same `columns` list a `sink` row uses.
 
-**One span conversion.** `Scry.Origin` is 1-based code-point line/column; every span
+**One span conversion.** `Scry.Sarif.Origin` is 1-based code-point line/column; every span
 written here is UTF-16 (`Web.Source.Span`). `Scry.webSpanOfOrigin` is the only
 conversion, and it takes the per-file `Web.EditorModel.PositionIndex`, so both languages
 agree about a non-BMP character.
@@ -127,7 +127,7 @@ def Scry.webSpanOfOrigin (i : Web.EditorModel.PositionIndex)
 that looks like a real one. The step is skipped instead: the path is shortened, it is never
 invented. An empty `file` (an origin that did not name one) is treated as this file, which
 is what every single-file run produces. -/
-def Scry.stepInThisFile (path : String) (s : Scry.ReportStep) : Bool :=
+def Scry.stepInThisFile (path : String) (s : Scry.Report.ReportStep) : Bool :=
   match String.isEmpty s.file with
   | .true => .true
   | .false => String.eq (Scry.Identity.normPath s.file) (Scry.Identity.normPath path)
@@ -135,7 +135,7 @@ def Scry.stepInThisFile (path : String) (s : Scry.ReportStep) : Bool :=
 /-- The `flow` facts of a finding: one row per located path step. `n` is the next node
 number; the result is the rows (in path order) and the number after them. -/
 def Scry.webFlowFactsGo (i : Web.EditorModel.PositionIndex) (fileId path : String)
-    (f : Web.Source.Model.Source.Finding) : List Scry.ReportStep → Nat → List Web.Source.Model.Source.FactRow →
+    (f : Web.Source.Model.Source.Finding) : List Scry.Report.ReportStep → Nat → List Web.Source.Model.Source.FactRow →
     List Web.Source.Model.Source.FactRow × Nat
   | .nil, n, acc => (List.reverse acc, n)
   | .cons s rest, n, acc => match Nat.beq s.line 0 with
@@ -160,7 +160,7 @@ def Scry.webFlowFactsGo (i : Web.EditorModel.PositionIndex) (fileId path : Strin
 /-- The facts a finding contributes: one `sink` row and one `flow` row per located path
 step. `base` is the row's position in the file's table, so it is stable across a rebuild. -/
 def Scry.webFactsOf (i : Web.EditorModel.PositionIndex) (fileId path : String) (base : Nat)
-    (f : Web.Source.Model.Source.Finding) (steps : List Scry.ReportStep) : List Web.Source.Model.Source.FactRow × Nat :=
+    (f : Web.Source.Model.Source.Finding) (steps : List Scry.Report.ReportStep) : List Web.Source.Model.Source.FactRow × Nat :=
   let sink := Web.Source.Model.Source.FactRow.mk "sink" (String.append "n" (Nat.repr base)) fileId f.span
     [ ("rule", f.rule)
     , ("severity", f.severity)
@@ -175,7 +175,7 @@ def Scry.webFactsOf (i : Web.EditorModel.PositionIndex) (fileId path : String) (
 
 /-- Build one file's findings and facts, threading the fact node number. -/
 def Scry.webFindingsOf (i : Web.EditorModel.PositionIndex) (fileId path : String) :
-    List Scry.ReportFinding → Nat → List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow × Nat
+    List Scry.Report.ReportFinding → Nat → List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow × Nat
   | .nil, n => ([], [], n)
   | .cons rf rest, n =>
     let span := Scry.webSpanOfOrigin i rf.sinkLine rf.sinkColumn rf.endLine rf.endColumn;
@@ -185,9 +185,9 @@ def Scry.webFindingsOf (i : Web.EditorModel.PositionIndex) (fileId path : String
     let tail := Scry.webFindingsOf i fileId path rest facts.2;
     (List.cons finding tail.1, List.append facts.1 tail.2.1, tail.2.2)
 
-/-- A path step with its location replaced (a `Scry.ReindexedOrigin`'s `fixed` span,
+/-- A path step with its location replaced (a `Scry.Report.ReindexedOrigin`'s `fixed` span,
 which is `(startLine, startColumn, stopLine, stopColumn)`). -/
-def Scry.reindexStep (s : Scry.ReportStep) (r : Scry.ReindexedOrigin) : Scry.ReportStep :=
+def Scry.reindexStep (s : Scry.Report.ReportStep) (r : Scry.Report.ReindexedOrigin) : Scry.Report.ReportStep :=
   { s with line := r.fixed.1, column := r.fixed.2.1
   , endLine := r.fixed.2.2.1, endColumn := r.fixed.2.2.2 }
 
@@ -195,11 +195,11 @@ def Scry.reindexStep (s : Scry.ReportStep) (r : Scry.ReindexedOrigin) : Scry.Rep
 supplied located points (C#), else the page's own `steps`; `reindexed` locations applied
 step by step (path step `k` is step `2 + k`), `rejected` ones left out (`webFactsOf`
 skips a step whose `line` is 0, the same rule a C path's unlocated step gets). -/
-def Scry.bundleStepsOf (r : Scry.ReportFinding) : List Scry.ReportStep :=
+def Scry.bundleStepsOf (r : Scry.Report.ReportFinding) : List Scry.Report.ReportStep :=
   let steps := match r.pathSteps with
     | .nil => r.steps
     | _ => r.pathSteps;
-  let fixed : List Scry.ReportStep := Scry.AnalysisFile.mapIdxFrom 0 (fun k s =>
+  let fixed : List Scry.Report.ReportStep := Scry.AnalysisFile.mapIdxFrom 0 (fun k s =>
       match List.find (fun x => Nat.beq x.step (Nat.add 2 k)) r.reindexed with
       | .some x => Scry.reindexStep s x
       | .none => s) steps;
@@ -212,8 +212,8 @@ def Scry.bundleStepsOf (r : Scry.ReportFinding) : List Scry.ReportStep :=
 
 /-- The finding rows of one report file (`Scry.bundleModelOf`'s finding half); `after` is
 the number to start this file's fact nodes at (`0` when it is the only source of rows). -/
-partial def Scry.bundleFindingsGo (rf : Scry.ReportFile) (i : Web.EditorModel.PositionIndex) :
-    List Scry.ReportFinding → Nat → List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow × Nat
+partial def Scry.bundleFindingsGo (rf : Scry.Report.ReportFile) (i : Web.EditorModel.PositionIndex) :
+    List Scry.Report.ReportFinding → Nat → List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow × Nat
   | .nil, n => ([], [], n)
   | .cons r rest, n =>
     let span := Scry.webSpanOfOrigin i r.sinkLine r.sinkColumn r.endLine r.endColumn;
@@ -228,7 +228,7 @@ finding: the same span rule (`Web.Source.Span.Source.Span.ofOrigin` clamps it in
 severity `error`, and a message saying the step was dropped. It is a *bundle* warning,
 not an analysis finding: the analysis ran, but this evidence could not be placed, and a
 bundle that silently shortened a path would overstate what it shows. -/
-def Scry.bundleRejectionFinding (rf : Scry.ReportFile) (r : Scry.RejectedOrigin) :
+def Scry.bundleRejectionFinding (rf : Scry.Report.ReportFile) (r : Scry.Report.RejectedOrigin) :
     Web.Source.Model.Source.Finding :=
   let i := Web.EditorModel.index rf.source;
   let span := Scry.webSpanOfOrigin i r.line r.column r.endLine r.endColumn;
@@ -245,7 +245,7 @@ def Scry.bundleRejectionFinding (rf : Scry.ReportFile) (r : Scry.RejectedOrigin)
 the number to start this file's fact nodes at (`0` when it is the only source of rows).
 A step the file's source cannot place (`rf.findings`'s `rejected`) becomes a
 `scry/unplaced-origin` warning finding rather than a silently shortened path. -/
-def Scry.bundleFindingsOf (rf : Scry.ReportFile) (i : Web.EditorModel.PositionIndex)
+def Scry.bundleFindingsOf (rf : Scry.Report.ReportFile) (i : Web.EditorModel.PositionIndex)
     (after : Nat) : List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow × Nat :=
   let own := Scry.bundleFindingsGo rf i rf.findings after;
   let rejected := List.map (Scry.bundleRejectionFinding rf) (List.concat (List.map
@@ -293,7 +293,7 @@ can place, followed by the caller's own rows (`facts`, the C# export's `ast` nod
 finding whose `pathSteps` are Optic.set (the C# front end's program points) uses those, with the
 `reindexed` spans applied in order and a `rejected` one left out; otherwise the page's own
 `steps` are used, which is what `scry report` shows. -/
-def Scry.bundleModelOf (rf : Scry.ReportFile) (facts : List Web.Source.Model.Source.FactRow) (after : Nat) :
+def Scry.bundleModelOf (rf : Scry.Report.ReportFile) (facts : List Web.Source.Model.Source.FactRow) (after : Nat) :
     Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow :=
   let i := Web.EditorModel.index rf.source;
   let file := Web.Source.Model.Source.File.mk rf.anchor rf.path (Scry.webLanguage rf.path) rf.source

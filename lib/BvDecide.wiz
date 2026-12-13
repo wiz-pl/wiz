@@ -36,19 +36,19 @@ def BvDecide.BvD.bitwise (n : String) : Option ((Nat → Nat → Sat.Gate) × St
       | .false => .none
 
 -- bits `i … w-1` of `e`, as nodes (inputs, or gates over `as`/`bs` with the lemma `lem`)
-def BvDecide.BvD.inputs (w : Nat) (e : Expr) : Nat → Nat → SatT.St → List Nat × SatT.St
+def BvDecide.BvD.inputs (w : Nat) (e : Expr) : Nat → Nat → SatTactic.SatT.St → List Nat × SatTactic.SatT.St
   | .zero, _, st => (.nil, st)
-  | .succ k, i, st => match SatT.St.find (BvDecide.BvD.bitE w e i) st with
+  | .succ k, i, st => match SatTactic.SatT.St.find (BvDecide.BvD.bitE w e i) st with
     | .some v => match BvDecide.BvD.inputs w e k (Nat.succ i) st with
       | (vs, st1) => (.cons v vs, st1)
-    | .none => match SatT.St.add (BvDecide.BvD.bitE w e i) .inp st with
+    | .none => match SatTactic.SatT.St.add (BvDecide.BvD.bitE w e i) .inp st with
       | (v, st1) => match BvDecide.BvD.inputs w e k (Nat.succ i) st1 with
         | (vs, st2) => (.cons v vs, st2)
 def BvDecide.BvD.gates (w : Nat) (e a b : Expr) (mk : Nat → Nat → Sat.Gate) (lem : String) :
-    Nat → List Nat → List Nat → SatT.St → List Nat × SatT.St
+    Nat → List Nat → List Nat → SatTactic.SatT.St → List Nat × SatTactic.SatT.St
   | i, .cons x xs, .cons y ys, st =>
     let pf := Expr.mkApp (.const lem) (.cons (.lit w) (.cons a (.cons b (.cons (.lit i) .nil))));
-    match SatT.St.addP (BvDecide.BvD.bitE w e i) (mk x y) pf st with
+    match SatTactic.SatT.St.addP (BvDecide.BvD.bitE w e i) (mk x y) pf st with
     | (v, st1) => match BvDecide.BvD.gates w e a b mk lem (Nat.succ i) xs ys st1 with
       | (vs, st2) => (.cons v vs, st2)
   | _, _, _, st => (.nil, st)
@@ -62,11 +62,11 @@ def BvDecide.BvD.closed : Expr → Bool
   | .pi _ _ q d b => Bool.and (BvDecide.BvD.closed q) (Bool.and (BvDecide.BvD.closed d) (BvDecide.BvD.closed b))
   | _ => .true
 -- the bits of a closed word: constants, each checked by the kernel's evaluation (`refl`)
-def BvDecide.BvD.consts (g : Nat) (w : Nat) (e : Expr) : Nat → Nat → SatT.St → TacticM (List Nat × SatT.St)
+def BvDecide.BvD.consts (g : Nat) (w : Nat) (e : Expr) : Nat → Nat → SatTactic.SatT.St → TacticM (List Nat × SatTactic.SatT.St)
   | .zero, _, st => TacticM.pure (.nil, st)
   | .succ k, i, st => do
     b ← TacticM.whnf g (BvDecide.BvD.bitE w e i);
-    let r := SatT.St.add (BvDecide.BvD.bitE w e i) (.const (SatT.isConst "Bool.true" b)) st;
+    let r := SatTactic.SatT.St.add (BvDecide.BvD.bitE w e i) (.const (SatTactic.SatT.isConst "Bool.true" b)) st;
     rest ← BvDecide.BvD.consts g w e k (Nat.succ i) r.2;
     TacticM.pure (.cons r.1 rest.1, rest.2)
 
@@ -78,36 +78,36 @@ def BvDecide.BvD.tt : Expr := .const "Sat.trivial"
 def BvDecide.BvD.boolE (n : String) (a b : Expr) : Expr := Expr.mkApp (.const n) (.cons a (.cons b .nil))
 def BvDecide.BvD.bitN (A : Expr) (i : Nat) : Expr := Expr.mkApp (.const "BitBlast.Bits.bit") (.cons A (.cons (.lit i) .nil))
 def BvDecide.BvD.carryE (i : Nat) (c : Bool) (A B : Expr) : Expr :=
-  Expr.mkApp (.const "BitBlast.Bits.carry") (.cons (.lit i) (.cons (SatT.boolE c) (.cons A (.cons B .nil))))
+  Expr.mkApp (.const "BitBlast.Bits.carry") (.cons (.lit i) (.cons (SatTactic.SatT.boolE c) (.cons A (.cons B .nil))))
 -- `~~~`: not of each bit
-def BvDecide.BvD.nots (w : Nat) (e a : Expr) : Nat → List Nat → SatT.St → List Nat × SatT.St
-  | i, .cons x xs, st => match SatT.St.addP (BvDecide.BvD.bitE w e i) (.not x) (BvDecide.BvD.lemE "BitBlast.Bits.wnot_bit" (.cons (.lit w) (.cons a (.cons (.lit i) (.cons BvDecide.BvD.tt .nil))))) st with
+def BvDecide.BvD.nots (w : Nat) (e a : Expr) : Nat → List Nat → SatTactic.SatT.St → List Nat × SatTactic.SatT.St
+  | i, .cons x xs, st => match SatTactic.SatT.St.addP (BvDecide.BvD.bitE w e i) (.not x) (BvDecide.BvD.lemE "BitBlast.Bits.wnot_bit" (.cons (.lit w) (.cons a (.cons (.lit i) (.cons BvDecide.BvD.tt .nil))))) st with
     | (v, st1) => match BvDecide.BvD.nots w e a (Nat.succ i) xs st1 with
       | (vs, st2) => (.cons v vs, st2)
   | _, _, st => (.nil, st)
 -- the complement of `b`'s bits as a number (`BitBlast.Bits.ncompl w B`), for `-`
 def BvDecide.BvD.ncomplE (w : Nat) (B : Expr) : Expr := Expr.mkApp (.const "BitBlast.Bits.ncompl") (.cons (.lit w) (.cons B .nil))
-def BvDecide.BvD.compls (w : Nat) (b : Expr) : Nat → List Nat → SatT.St → List Nat × SatT.St
+def BvDecide.BvD.compls (w : Nat) (b : Expr) : Nat → List Nat → SatTactic.SatT.St → List Nat × SatTactic.SatT.St
   | i, .cons x xs, st =>
-    match SatT.St.addP (BvDecide.BvD.bitN (BvDecide.BvD.ncomplE w (BvDecide.BvD.toNatE w b)) i) (.not x)
+    match SatTactic.SatT.St.addP (BvDecide.BvD.bitN (BvDecide.BvD.ncomplE w (BvDecide.BvD.toNatE w b)) i) (.not x)
         (BvDecide.BvD.lemE "BitBlast.Bits.compl_bit" (.cons (.lit w) (.cons b (.cons (.lit i) (.cons BvDecide.BvD.tt .nil))))) st with
     | (v, st1) => match BvDecide.BvD.compls w b (Nat.succ i) xs st1 with
       | (vs, st2) => (.cons v vs, st2)
   | _, _, st => (.nil, st)
 -- a ripple-carry adder over the bits `xs` of `A` and `ys` of `B` with carry-in `c`; the sum
 -- bits are the nodes of `e`, each proved by `sumLem i`
-def BvDecide.BvD.adder (w : Nat) (e A B : Expr) (c : Bool) (sumLem : Nat → Expr) : Nat → Nat → List Nat → List Nat → SatT.St → List Nat × SatT.St
+def BvDecide.BvD.adder (w : Nat) (e A B : Expr) (c : Bool) (sumLem : Nat → Expr) : Nat → Nat → List Nat → List Nat → SatTactic.SatT.St → List Nat × SatTactic.SatT.St
   | i, ci, .cons x xs, .cons y ys, st =>
     let ai := BvDecide.BvD.bitN A i;
     let bi := BvDecide.BvD.bitN B i;
     let cE := BvDecide.BvD.carryE i c A B;
-    match SatT.St.add (BvDecide.BvD.boolE "Bool.xor" ai bi) (.xor x y) st with
-    | (u, st1) => match SatT.St.addP (BvDecide.BvD.bitE w e i) (.xor u ci) (sumLem i) st1 with
-      | (s, st2) => match SatT.St.add (BvDecide.BvD.boolE "Bool.and" ai bi) (.and x y) st2 with
-        | (t1, st3) => match SatT.St.add (BvDecide.BvD.boolE "Bool.or" ai bi) (.or x y) st3 with
-          | (t2, st4) => match SatT.St.add (BvDecide.BvD.boolE "Bool.and" cE (BvDecide.BvD.boolE "Bool.or" ai bi)) (.and ci t2) st4 with
-            | (t3, st5) => match SatT.St.addP (BvDecide.BvD.carryE (Nat.succ i) c A B) (.or t1 t3)
-                  (BvDecide.BvD.lemE "BitBlast.Bits.carry_step" (.cons (.lit i) (.cons (SatT.boolE c) (.cons A (.cons B .nil))))) st5 with
+    match SatTactic.SatT.St.add (BvDecide.BvD.boolE "Bool.xor" ai bi) (.xor x y) st with
+    | (u, st1) => match SatTactic.SatT.St.addP (BvDecide.BvD.bitE w e i) (.xor u ci) (sumLem i) st1 with
+      | (s, st2) => match SatTactic.SatT.St.add (BvDecide.BvD.boolE "Bool.and" ai bi) (.and x y) st2 with
+        | (t1, st3) => match SatTactic.SatT.St.add (BvDecide.BvD.boolE "Bool.or" ai bi) (.or x y) st3 with
+          | (t2, st4) => match SatTactic.SatT.St.add (BvDecide.BvD.boolE "Bool.and" cE (BvDecide.BvD.boolE "Bool.or" ai bi)) (.and ci t2) st4 with
+            | (t3, st5) => match SatTactic.SatT.St.addP (BvDecide.BvD.carryE (Nat.succ i) c A B) (.or t1 t3)
+                  (BvDecide.BvD.lemE "BitBlast.Bits.carry_step" (.cons (.lit i) (.cons (SatTactic.SatT.boolE c) (.cons A (.cons B .nil))))) st5 with
               | (cn, st6) => match BvDecide.BvD.adder w e A B c sumLem (Nat.succ i) cn xs ys st6 with
                 | (ss, st7) => (.cons s ss, st7)
   | _, _, _, _, st => (.nil, st)
@@ -117,24 +117,24 @@ def BvDecide.BvD.nth : List Nat → Nat → Nat
   | .cons _ xs, .succ n => BvDecide.BvD.nth xs n
 -- shifts by `k`: bit `i` of `x <<< k` is bit `i - k` of `x` (zero below `k`); of `x >>> k`,
 -- bit `i + k` (zero from `w - k` on). An equal bit is an `and` of it with itself.
-def BvDecide.BvD.shl (w : Nat) (e a : Expr) (k : Nat) (xs : List Nat) : Nat → Nat → SatT.St → List Nat × SatT.St
+def BvDecide.BvD.shl (w : Nat) (e a : Expr) (k : Nat) (xs : List Nat) : Nat → Nat → SatTactic.SatT.St → List Nat × SatTactic.SatT.St
   | .zero, _, st => (.nil, st)
   | .succ m, i, st =>
     let r := match Nat.lt i k with
-      | .true => SatT.St.addP (BvDecide.BvD.bitE w e i) (.const .false)
+      | .true => SatTactic.SatT.St.addP (BvDecide.BvD.bitE w e i) (.const .false)
           (BvDecide.BvD.lemE "BitBlast.Bits.wshl_lo" (.cons (.lit w) (.cons a (.cons (.lit k) (.cons (.lit i) (.cons BvDecide.BvD.tt (.cons BvDecide.BvD.tt .nil)))))))
           st
-      | .false => SatT.St.addP (BvDecide.BvD.bitE w e i) (.and (BvDecide.BvD.nth xs (Nat.sub i k)) (BvDecide.BvD.nth xs (Nat.sub i k)))
+      | .false => SatTactic.SatT.St.addP (BvDecide.BvD.bitE w e i) (.and (BvDecide.BvD.nth xs (Nat.sub i k)) (BvDecide.BvD.nth xs (Nat.sub i k)))
           (BvDecide.BvD.lemE "BitBlast.Bits.wshl_hi" (.cons (.lit w) (.cons a (.cons (.lit k) (.cons (.lit (Nat.sub i k)) (.cons BvDecide.BvD.tt .nil)))))) st;
     match BvDecide.BvD.shl w e a k xs m (Nat.succ i) r.2 with
     | (vs, st2) => (.cons r.1 vs, st2)
-def BvDecide.BvD.shr (w : Nat) (e a : Expr) (k : Nat) (xs : List Nat) : Nat → Nat → SatT.St → List Nat × SatT.St
+def BvDecide.BvD.shr (w : Nat) (e a : Expr) (k : Nat) (xs : List Nat) : Nat → Nat → SatTactic.SatT.St → List Nat × SatTactic.SatT.St
   | .zero, _, st => (.nil, st)
   | .succ m, j, st =>
     let r := match Nat.lt (Nat.add k j) w with
-      | .true => SatT.St.addP (BvDecide.BvD.bitE w e j) (.and (BvDecide.BvD.nth xs (Nat.add k j)) (BvDecide.BvD.nth xs (Nat.add k j)))
+      | .true => SatTactic.SatT.St.addP (BvDecide.BvD.bitE w e j) (.and (BvDecide.BvD.nth xs (Nat.add k j)) (BvDecide.BvD.nth xs (Nat.add k j)))
           (BvDecide.BvD.lemE "BitBlast.Bits.wshr_in" (.cons (.lit w) (.cons a (.cons (.lit k) (.cons (.lit j) .nil))))) st
-      | .false => SatT.St.addP (BvDecide.BvD.bitE w e j) (.const .false)
+      | .false => SatTactic.SatT.St.addP (BvDecide.BvD.bitE w e j) (.const .false)
           (BvDecide.BvD.lemE "BitBlast.Bits.wshr_out" (.cons (.lit w) (.cons a (.cons (.lit k) (.cons (.lit j) (.cons BvDecide.BvD.tt .nil)))))) st;
     match BvDecide.BvD.shr w e a k xs m (Nat.succ j) r.2 with
     | (vs, st2) => (.cons r.1 vs, st2)
@@ -143,9 +143,9 @@ def BvDecide.BvD.zeroE (w : Nat) : Expr := Expr.mkApp (.const "Word.UIntN.zero")
 
 -- the bit nodes of the word expression `e` (memo: the words seen, with their bits)
 mutual
-def BvDecide.BvD.word (g : Nat) (w : Nat) : Nat → Expr → SatT.St → TacticM (List Nat × SatT.St)
+def BvDecide.BvD.word (g : Nat) (w : Nat) : Nat → Expr → SatTactic.SatT.St → TacticM (List Nat × SatTactic.SatT.St)
   | .zero, e, st => TacticM.pure (BvDecide.BvD.inputs w e w 0 st)
-  | .succ fuel, e, st => match SatT.St.find (BvDecide.BvD.bitE w e 0) st with
+  | .succ fuel, e, st => match SatTactic.SatT.St.find (BvDecide.BvD.bitE w e 0) st with
     | .some _ => TacticM.pure (BvDecide.BvD.inputs w e w 0 st)
     | .none => match BvDecide.BvD.closed e with
       | .true => BvDecide.BvD.consts g w e w 0 st
@@ -159,14 +159,14 @@ def BvDecide.BvD.word (g : Nat) (w : Nat) : Nat → Expr → SatT.St → TacticM
         | .const n (.cons _ (.cons a .nil)) => BvDecide.BvD.word2 g w fuel e n a st
         | _ => TacticM.pure (BvDecide.BvD.inputs w e w 0 st)
 -- `op a b` with two word operands, or a word and a numeral (shifts)
-def BvDecide.BvD.word3 (g : Nat) (w : Nat) (fuel : Nat) (e : Expr) (n : String) (a b : Expr) (st : SatT.St) : TacticM (List Nat × SatT.St) :=
+def BvDecide.BvD.word3 (g : Nat) (w : Nat) (fuel : Nat) (e : Expr) (n : String) (a b : Expr) (st : SatTactic.SatT.St) : TacticM (List Nat × SatTactic.SatT.St) :=
   match BvDecide.BvD.isAny n "Word.UIntN.add" "BitVec.add" with
   | .true => do
     r1 ← BvDecide.BvD.word g w fuel a st;
     r2 ← BvDecide.BvD.word g w fuel b r1.2;
     let A := BvDecide.BvD.toNatE w a;
     let B := BvDecide.BvD.toNatE w b;
-    match SatT.St.add (BvDecide.BvD.carryE 0 .false A B) (.const .false) r2.2 with
+    match SatTactic.SatT.St.add (BvDecide.BvD.carryE 0 .false A B) (.const .false) r2.2 with
     | (c0, st3) => TacticM.pure (BvDecide.BvD.adder w e A B .false
         (fun i => BvDecide.BvD.lemE "BitBlast.Bits.wadd_bit" (.cons (.lit w) (.cons a (.cons b (.cons (.lit i) (.cons BvDecide.BvD.tt .nil)))))) 0 c0 r1.1 r2.1 st3)
   | .false => match BvDecide.BvD.isAny n "Word.UIntN.sub" "BitVec.sub" with
@@ -183,18 +183,18 @@ def BvDecide.BvD.word3 (g : Nat) (w : Nat) (fuel : Nat) (e : Expr) (n : String) 
           | .false => TacticM.pure (BvDecide.BvD.inputs w e w 0 st)
       | _ => TacticM.pure (BvDecide.BvD.inputs w e w 0 st)
 -- `a - b`: `a + ~~~b + 1` (also `-a`, as `0 - a`)
-def BvDecide.BvD.subNodes (g : Nat) (w : Nat) (fuel : Nat) (e a b : Expr) (st : SatT.St) : TacticM (List Nat × SatT.St) := do
+def BvDecide.BvD.subNodes (g : Nat) (w : Nat) (fuel : Nat) (e a b : Expr) (st : SatTactic.SatT.St) : TacticM (List Nat × SatTactic.SatT.St) := do
   r1 ← BvDecide.BvD.word g w fuel a st;
   r2 ← BvDecide.BvD.word g w fuel b r1.2;
   let A := BvDecide.BvD.toNatE w a;
   let B := BvDecide.BvD.toNatE w b;
   let NB := BvDecide.BvD.ncomplE w B;
   match BvDecide.BvD.compls w b 0 r2.1 r2.2 with
-  | (nbs, st3) => match SatT.St.add (BvDecide.BvD.carryE 0 .true A NB) (.const .true) st3 with
+  | (nbs, st3) => match SatTactic.SatT.St.add (BvDecide.BvD.carryE 0 .true A NB) (.const .true) st3 with
     | (c0, st4) => TacticM.pure (BvDecide.BvD.adder w e A NB .true
         (fun i => BvDecide.BvD.lemE "BitBlast.Bits.wsub_bit" (.cons (.lit w) (.cons a (.cons b (.cons (.lit i) (.cons BvDecide.BvD.tt .nil)))))) 0 c0 r1.1 nbs st4)
 -- `op a` with one word operand
-def BvDecide.BvD.word2 (g : Nat) (w : Nat) (fuel : Nat) (e : Expr) (n : String) (a : Expr) (st : SatT.St) : TacticM (List Nat × SatT.St) :=
+def BvDecide.BvD.word2 (g : Nat) (w : Nat) (fuel : Nat) (e : Expr) (n : String) (a : Expr) (st : SatTactic.SatT.St) : TacticM (List Nat × SatTactic.SatT.St) :=
   match BvDecide.BvD.isAny n "Word.UIntN.not" "BitVec.not" with
   | .true => do
     r1 ← BvDecide.BvD.word g w fuel a st;
@@ -207,12 +207,12 @@ end
 
 -- `BitBlast.Bits.eqUpTo A B k` for `k` up to `w`, from the bit nodes (low first)
 def BvDecide.BvD.eqE (A B : Expr) (k : Nat) : Expr := Expr.mkApp (.const "BitBlast.Bits.eqUpTo") (.cons A (.cons B (.cons (.lit k) .nil)))
-def BvDecide.BvD.chain (A B : Expr) : Nat → Nat → List Nat → List Nat → SatT.St → Nat × SatT.St
+def BvDecide.BvD.chain (A B : Expr) : Nat → Nat → List Nat → List Nat → SatTactic.SatT.St → Nat × SatTactic.SatT.St
   | prev, k, .cons x xs, .cons y ys, st =>
     let q := Expr.mkApp (.const "Sat.boolEq") (.cons (Expr.mkApp (.const "BitBlast.Bits.bit") (.cons A (.cons (.lit k) .nil)))
       (.cons (Expr.mkApp (.const "BitBlast.Bits.bit") (.cons B (.cons (.lit k) .nil))) .nil));
-    match SatT.St.add q (.iff x y) st with
-    | (qv, st1) => match SatT.St.add (BvDecide.BvD.eqE A B (Nat.succ k)) (.and qv prev) st1 with
+    match SatTactic.SatT.St.add q (.iff x y) st with
+    | (qv, st1) => match SatTactic.SatT.St.add (BvDecide.BvD.eqE A B (Nat.succ k)) (.and qv prev) st1 with
       | (ev, st2) => BvDecide.BvD.chain A B ev (Nat.succ k) xs ys st2
   | prev, _, _, _, st => (prev, st)
 
@@ -224,51 +224,51 @@ def BvDecide.BvD.width (A : Expr) : Option Nat := match Expr.view A with
   | _ => .none
 
 def BvDecide.BvD.decide (g : Nat) (w : Nat) (lhs rhs : Expr) : TacticM Unit := do
-  r1 ← BvDecide.BvD.word g w 1000 lhs SatT.St.empty;
+  r1 ← BvDecide.BvD.word g w 1000 lhs SatTactic.SatT.St.empty;
   r2 ← BvDecide.BvD.word g w 1000 rhs r1.2;
   match (r1.1, r2) with
   | (ls, (rs, st2)) =>
       let A := BvDecide.BvD.toNatE w lhs;
       let B := BvDecide.BvD.toNatE w rhs;
-      match SatT.St.add (BvDecide.BvD.eqE A B 0) (.const .true) st2 with
+      match SatTactic.SatT.St.add (BvDecide.BvD.eqE A B 0) (.const .true) st2 with
       | (e0, st3) => match BvDecide.BvD.chain A B e0 0 ls rs st3 with
-        | (out, st4) => SatT.solveDag g .false out st4 (fun nodesE proofE hE σ holdsE =>
+        | (out, st4) => SatTactic.SatT.solveDag g .false out st4 (fun nodesE proofE hE σ holdsE =>
             Expr.mkApp (.const "BitBlast.Bits.word_ext") (.cons (.lit w) (.cons lhs (.cons rhs
               (.cons (Expr.mkApp (.const "Sat.dag_sound") (.cons nodesE (.cons (.lit out) (.cons proofE
                 (.cons hE (.cons σ (.cons holdsE .nil))))))) .nil)))))
 
 -- ## Comparisons (`<ᵤ`, `≤ᵤ`) in boolean goals
 def BvDecide.BvD.ltcE (c : Bool) (A B : Expr) (k : Nat) : Expr :=
-  Expr.mkApp (.const "BitBlast.Bits.ltc") (.cons (SatT.boolE c) (.cons A (.cons B (.cons (.lit k) .nil))))
+  Expr.mkApp (.const "BitBlast.Bits.ltc") (.cons (SatTactic.SatT.boolE c) (.cons A (.cons B (.cons (.lit k) .nil))))
 -- `BitBlast.Bits.ltc c A B k` for `k` up to `w`, from the bit nodes (low first)
-def BvDecide.BvD.ltChain (c : Bool) (A B : Expr) : Nat → Nat → List Nat → List Nat → SatT.St → Nat × SatT.St
+def BvDecide.BvD.ltChain (c : Bool) (A B : Expr) : Nat → Nat → List Nat → List Nat → SatTactic.SatT.St → Nat × SatTactic.SatT.St
   | prev, k, .cons x xs, .cons y ys, st =>
     let ai := BvDecide.BvD.bitN A k;
     let bi := BvDecide.BvD.bitN B k;
     let nai := Expr.app (.const "Bool.not") ai;
     let q := BvDecide.BvD.boolE "Sat.boolEq" ai bi;
-    match SatT.St.add nai (.not x) st with
-    | (na, st1) => match SatT.St.add (BvDecide.BvD.boolE "Bool.and" nai bi) (.and na y) st1 with
-      | (t1, st2) => match SatT.St.add q (.iff x y) st2 with
-        | (qv, st3) => match SatT.St.add (BvDecide.BvD.boolE "Bool.and" q (BvDecide.BvD.ltcE c A B k)) (.and qv prev) st3 with
-          | (t2, st4) => match SatT.St.add (BvDecide.BvD.ltcE c A B (Nat.succ k)) (.or t1 t2) st4 with
+    match SatTactic.SatT.St.add nai (.not x) st with
+    | (na, st1) => match SatTactic.SatT.St.add (BvDecide.BvD.boolE "Bool.and" nai bi) (.and na y) st1 with
+      | (t1, st2) => match SatTactic.SatT.St.add q (.iff x y) st2 with
+        | (qv, st3) => match SatTactic.SatT.St.add (BvDecide.BvD.boolE "Bool.and" q (BvDecide.BvD.ltcE c A B k)) (.and qv prev) st3 with
+          | (t2, st4) => match SatTactic.SatT.St.add (BvDecide.BvD.ltcE c A B (Nat.succ k)) (.or t1 t2) st4 with
             | (v, st5) => BvDecide.BvD.ltChain c A B v (Nat.succ k) xs ys st5
   | prev, _, _, _, st => (prev, st)
 -- the node of the comparison `e` of `x` and `y` (`c`: `≤` rather than `<`)
-def BvDecide.BvD.cmpNode (g : Nat) (w : Nat) (e x y : Expr) (c : Bool) (lem : String) (st : SatT.St) : TacticM SatT.St := do
+def BvDecide.BvD.cmpNode (g : Nat) (w : Nat) (e x y : Expr) (c : Bool) (lem : String) (st : SatTactic.SatT.St) : TacticM SatTactic.SatT.St := do
   r1 ← BvDecide.BvD.word g w 1000 x st;
   r2 ← BvDecide.BvD.word g w 1000 y r1.2;
   let A := BvDecide.BvD.toNatE w x;
   let B := BvDecide.BvD.toNatE w y;
-  match SatT.St.add (BvDecide.BvD.ltcE c A B 0) (.const c) r2.2 with
+  match SatTactic.SatT.St.add (BvDecide.BvD.ltcE c A B 0) (.const c) r2.2 with
   | (c0, st3) => match BvDecide.BvD.ltChain c A B c0 0 r1.1 r2.1 st3 with
-    | (out, st4) => TacticM.pure (SatT.St.addP e (.and out out) (BvDecide.BvD.lemE lem (.cons (.lit w) (.cons x (.cons y .nil)))) st4).2
+    | (out, st4) => TacticM.pure (SatTactic.SatT.St.addP e (.and out out) (BvDecide.BvD.lemE lem (.cons (.lit w) (.cons x (.cons y .nil)))) st4).2
 -- the comparisons in a boolean expression, as nodes (which `sat_decide`'s reflection
 -- then finds as it meets them)
 mutual
-def BvDecide.BvD.cmps (g : Nat) (e : Expr) (st : SatT.St) : TacticM SatT.St := match Expr.view e with
+def BvDecide.BvD.cmps (g : Nat) (e : Expr) (st : SatTactic.SatT.St) : TacticM SatTactic.SatT.St := match Expr.view e with
   | .const n args => match args with
-    | .cons (.lit w) (.cons x (.cons y .nil)) => match SatT.St.find e st with
+    | .cons (.lit w) (.cons x (.cons y .nil)) => match SatTactic.SatT.St.find e st with
       | .some _ => TacticM.pure st
       | .none => match BvDecide.BvD.isAny n "Word.UIntN.lt" "BitVec.ult" with
         | .true => BvDecide.BvD.cmpNode g w e x y .false "BitBlast.Bits.wlt_bits" st
@@ -277,7 +277,7 @@ def BvDecide.BvD.cmps (g : Nat) (e : Expr) (st : SatT.St) : TacticM SatT.St := m
           | .false => BvDecide.BvD.cmpsL g args st
     | _ => BvDecide.BvD.cmpsL g args st
   | _ => TacticM.pure st
-def BvDecide.BvD.cmpsL (g : Nat) (es : List Expr) (st : SatT.St) : TacticM SatT.St := match es with
+def BvDecide.BvD.cmpsL (g : Nat) (es : List Expr) (st : SatTactic.SatT.St) : TacticM SatTactic.SatT.St := match es with
   | .nil => TacticM.pure st
   | .cons e es' => do
     st1 ← BvDecide.BvD.cmps g e st;
@@ -287,7 +287,7 @@ end
 syntax (name := bvDecide) "bv_decide" : tactic
 def BvDecide.Tactic.bvDecide : Tactic := fun _ => do
   g0 ← TacticM.mainGoal;
-  g ← SatT.introAll 1000 g0;
+  g ← SatTactic.SatT.introAll 1000 g0;
   ty ← TacticM.goalType g;
   eqn ← TacticM.eqView g ty;
   match eqn with
@@ -296,11 +296,11 @@ def BvDecide.Tactic.bvDecide : Tactic := fun _ => do
     | .some w => do
       BvDecide.BvD.decide g w eq.2.1 eq.2.2;
       TacticM.replaceMainGoal .nil
-    | .none => match SatT.isConst "Bool" eq.1 with
+    | .none => match SatTactic.SatT.isConst "Bool" eq.1 with
       | .true => do
-        st1 ← BvDecide.BvD.cmps g eq.2.1 SatT.St.empty;
+        st1 ← BvDecide.BvD.cmps g eq.2.1 SatTactic.SatT.St.empty;
         st2 ← BvDecide.BvD.cmps g eq.2.2 st1;
-        SatT.decideDagFrom g .false st2 eq.2.1 eq.2.2;
+        SatTactic.SatT.decideDagFrom g .false st2 eq.2.1 eq.2.2;
         TacticM.replaceMainGoal .nil
       | .false => TacticM.fail "bv_decide: the goal is an equation, but not of words Word.UIntN w or BitVec w with a numeral width, nor of booleans"
 attribute [tactic tactic.bvDecide] BvDecide.Tactic.bvDecide

@@ -507,8 +507,8 @@ def main : IO Unit := Sys.EIO.toIO (do
   let raw20 := "# 20 \"x.c\"\nint f(void) { return 0; }\n";
   let origText := "int f(void) { return 0; }\n";
   let lineFiles := [("x.c", origText)];
-  let p10 := Scry.preprocess "x.c" raw10 lineFiles;
-  let p20 := Scry.preprocess "x.c" raw20 lineFiles;
+  let p10 := Scry.Preproc.preprocess "x.c" raw10 lineFiles;
+  let p20 := Scry.Preproc.preprocess "x.c" raw20 lineFiles;
   check "lower: a same-length #line rewrite keeps the blanked preprocessed text" (String.eq p10.text p20.text);
   check "lower: a same-length #line rewrite changes the lowering pre digest" (Bool.not (String.eq (Scry.ProjectCache.lowerPreDigest p10) (Scry.ProjectCache.lowerPreDigest p20)));
 

@@ -59,7 +59,7 @@ structure Scry.Dynamic.DynEvent where
   summary : String
   frames : List Scry.Dynamic.DynFrame
   /-- The first frame in the analysed file, as a Scry source span. -/
-  site : Option Scry.Origin
+  site : Option Scry.Sarif.Origin
   validated : Bool
 
 /-- Per-line coverage. `lines` is `(line, hit count)` for executable lines only. -/
@@ -233,7 +233,7 @@ def Scry.Dynamic.dynStatusText (s : Sys.ExitStatus) : String := Sys.ExitStatus.t
 /-- Parse `file:line:col` (the last two `:`-separated fields), if the line number is a
 number. A sanitizer may print only `file:line` (gcc's AddressSanitizer does); that is
 accepted with column 1, so a frame still resolves to the analysed file. -/
-def Scry.Dynamic.dynParseLoc (tok : String) : Option Scry.Origin :=
+def Scry.Dynamic.dynParseLoc (tok : String) : Option Scry.Sarif.Origin :=
   let parts := List.reverse (String.splitOn (String.trim tok) ":");
   match parts with
   | .cons colS (.cons lineS rest) => match String.parseNat (String.trim colS), String.parseNat (String.trim lineS) with
@@ -242,13 +242,13 @@ def Scry.Dynamic.dynParseLoc (tok : String) : Option Scry.Origin :=
       | .true => .none
       | .false =>
         let file := String.intercalate ":" (List.reverse rest);
-        .some (Scry.Origin.mk file line col line (Nat.add col 1))
+        .some (Scry.Sarif.Origin.mk file line col line (Nat.add col 1))
     | .some line, .none =>
       match Nat.beq line 0 with
       | .true => .none
       | .false =>
         let file := String.intercalate ":" (List.reverse (List.cons lineS rest));
-        .some (Scry.Origin.mk file line 1 line 2)
+        .some (Scry.Sarif.Origin.mk file line 1 line 2)
     | _, _ => .none
   | _ => .none
 
@@ -299,18 +299,18 @@ def Scry.Dynamic.dynFramesOf (text : String) : List Scry.Dynamic.DynFrame :=
   Scry.Dynamic.dynFilterMap Scry.Dynamic.dynParseFrame (String.splitOn text "\n")
 
 /-- A location in the summary line, used when the sanitizer printed no stack frame. -/
-def Scry.Dynamic.dynLocInText (target : String) (text : String) : Option Scry.Origin :=
+def Scry.Dynamic.dynLocInText (target : String) (text : String) : Option Scry.Sarif.Origin :=
   Scry.Dynamic.dynFirstSome (fun tok => match Scry.Dynamic.dynParseLoc tok with
     | .some o => match Scry.Dynamic.dynSameFile o.uri target with
       | .true => .some o
       | .false => .none
     | .none => .none) (String.splitOn text " ")
 
-def Scry.Dynamic.dynSiteOfFrames (target : String) (fs : List Scry.Dynamic.DynFrame) : Option Scry.Origin :=
+def Scry.Dynamic.dynSiteOfFrames (target : String) (fs : List Scry.Dynamic.DynFrame) : Option Scry.Sarif.Origin :=
   Scry.Dynamic.dynFirstSome (fun f => match Scry.Dynamic.dynSameFile f.file target with
     | .true => match Nat.beq f.line 0 with
       | .true => .none
-      | .false => .some (Scry.Origin.mk target f.line f.column f.line
+      | .false => .some (Scry.Sarif.Origin.mk target f.line f.column f.line
           (Nat.add f.column 1))
     | .false => .none) fs
 
@@ -421,7 +421,7 @@ def Scry.Dynamic.dynHitAt (c : Scry.Dynamic.DynCoverage) (line : Nat) : Nat :=
 
 -- ## Correlation (pure)
 
-def Scry.Dynamic.dynSiteOfOrigin (rule func kind : String) (o : Scry.Origin) : Scry.Dynamic.DynSite :=
+def Scry.Dynamic.dynSiteOfOrigin (rule func kind : String) (o : Scry.Sarif.Origin) : Scry.Dynamic.DynSite :=
   Scry.Dynamic.DynSite.mk rule func kind o.line o.column
 
 /-- Same source line first, then same function, else unmatched. -/
@@ -853,7 +853,7 @@ def Scry.Dynamic.dynExecute (chain : Scry.Dynamic.DynToolchain) (opts : Scry.Dyn
 def Scry.Dynamic.dynEventLabel (e : Scry.Dynamic.DynEvent) : String :=
   String.append e.kind (String.append "/" e.sanitizer)
 
-def Scry.Dynamic.dynOriginText (o : Scry.Origin) : String :=
+def Scry.Dynamic.dynOriginText (o : Scry.Sarif.Origin) : String :=
   o.uri ++ ":" ++ Nat.repr o.line ++ ":" ++ Nat.repr o.column
 
 def Scry.Dynamic.dynRenderEvent (links : List Scry.Dynamic.DynLink) (idx : Nat) (e : Scry.Dynamic.DynEvent) : String :=
@@ -913,7 +913,7 @@ def Scry.Dynamic.dynRender (r : Scry.Dynamic.DynReport) : String :=
 
 -- ## JSON
 
-def Scry.Dynamic.dynOriginJson (o : Option Scry.Origin) : Json :=
+def Scry.Dynamic.dynOriginJson (o : Option Scry.Sarif.Origin) : Json :=
   match o with
   | .some x => Json.mkObj
       [ ("uri", Json.mkStr x.uri)
@@ -1044,9 +1044,9 @@ def Scry.Dynamic.dynReportJson (r : Scry.Dynamic.DynReport) : Json :=
     , ("buildLog", Json.mkStr r.buildLog)
     , ("runLog", Json.mkStr r.runLog) ]
 
-def Scry.Dynamic.dynSarifLoc (site : Option Scry.Origin) : Json :=
+def Scry.Dynamic.dynSarifLoc (site : Option Scry.Sarif.Origin) : Json :=
   match site with
-  | .some o => Scry.physicalLocationJson o
+  | .some o => Scry.Sarif.physicalLocationJson o
   | .none => Json.mkObj [("logicalLocations", Json.mkArr
       [Json.mkObj [("name", Json.mkStr "runtime"), ("kind", Json.mkStr "function")]])]
 

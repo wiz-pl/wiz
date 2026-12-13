@@ -23,7 +23,7 @@ findings use:
   `fuzz/ts_shim_fuzz.c` prints `input_offset=N`, which is what the driver passes here).
 
 Offsets are **bytes** (tree-sitter's spans), and the line/column helper converts through
-the text's `Scry.ByteMap` to a 1-based **character** column. The driver still skips span
+the text's `Scry.Preproc.ByteMap` to a 1-based **character** column. The driver still skips span
 mapping for an artifact that contains NUL, because `Sys.FS.readFile` stops at NUL and would
 truncate it; non-ASCII text is fine now (byte and character offsets no longer have to
 coincide).
@@ -89,8 +89,8 @@ partial def Scry.Fuzz.fuzzLineColGo (cs : List Char) (fuel line col : Nat) : Nat
 /-- The 1-based line/character-column of **byte** offset `off` in `text` (tree-sitter
 spans are bytes; a Wiz `String` is characters). -/
 def Scry.Fuzz.fuzzLineCol (text : String) (off : Nat) : Nat × Nat :=
-  let m := Scry.ByteMap.ofString text;
-  Scry.Fuzz.fuzzLineColGo (String.chars text) (Scry.ByteMap.charOfByte m off) 1 1
+  let m := Scry.Preproc.ByteMap.ofString text;
+  Scry.Fuzz.fuzzLineColGo (String.chars text) (Scry.Preproc.ByteMap.charOfByte m off) 1 1
 
 -- ## Nodes
 

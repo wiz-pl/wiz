@@ -48,7 +48,7 @@ reader's findings and the HTML report's findings cannot disagree. No analysis is
 here; certificates and claims are deliberately absent (P1 fills them; see the design
 note §5).
 
-**One span conversion.** `Scry.Origin` is 1-based code-point line/column; the reader's
+**One span conversion.** `Scry.Sarif.Origin` is 1-based code-point line/column; the reader's
 core is UTF-16 (`Web.Source.Span`). `Scry.webSpanOfOrigin` is the only place that
 converts, and every JSON field below is already UTF-16. The browser host therefore never
 counts a code point.

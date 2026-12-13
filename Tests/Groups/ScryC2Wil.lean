@@ -99,7 +99,7 @@ def preprocPrelude (i main inc cst : String) : String :=
   s!"def mainText : String := {wizStr main}\n" ++
   s!"def incText : String := {wizStr inc}\n" ++
   s!"def spill : String := {wizStr cst}\n" ++
-  "def pre : Scry.Preprocessed := Scry.preprocess \"corpus/c2wil/preproc/main.c\" ppText\n" ++
+  "def pre : Scry.Preproc.Preprocessed := Scry.Preproc.preprocess \"corpus/c2wil/preproc/main.c\" ppText\n" ++
   "  (.cons (\"corpus/c2wil/preproc/main.c\", mainText)\n" ++
   "    (.cons (\"corpus/c2wil/preproc/inc.h\", incText) .nil))\n" ++
   "def cst : Option Scry.Lower.Cst := match Scry.CstStore.ofText spill with\n" ++
@@ -254,10 +254,10 @@ def group : Group where
           "  let lmText : String := \"# 1 \\\"a.c\\\"\\nint x;\\n# 1 \\\"/usr/include/stdio.h\\\" 3\\nint puts(const char *);\\n# 2 \\\"a.c\\\" 2\\nint y;\\n\";\n" ++
           "  let aText : String := \"int x;\\nint y;\\n\";\n" ++
           "  let hdr : String := \"int puts(const char *);\\n\";\n" ++
-          "  let lm := Scry.preprocess \"a.c\" lmText\n" ++
+          "  let lm := Scry.Preproc.preprocess \"a.c\" lmText\n" ++
           "    (.cons (\"a.c\", aText) (.cons (\"/usr/include/stdio.h\", hdr) .nil));\n" ++
           "  let off := WordArray.List.getD lm.lineStart 3 0;\n" ++
-          "  let sp := Scry.mapSpan lm 0 off (Nat.add off 8);\n" ++
+          "  let sp := Scry.Preproc.mapSpan lm 0 off (Nat.add off 8);\n" ++
           "  let checks : List Bool := [\n" ++
           "    Nat.beq (List.length lm.paths) 2,\n" ++
           "    Nat.beq (WordArray.List.getD lm.lineFile 3 9) 1,\n" ++
@@ -266,7 +266,7 @@ def group : Group where
           "    Nat.beq (WordArray.List.getD lm.lineOrig 5 9) 2,\n" ++
           "    Nat.beq lm.systemMarkers 1,\n" ++
           "    Bool.and (Nat.beq sp.file 1) (Bool.and (Nat.beq sp.line 1) (Nat.beq sp.col 1)),\n" ++
-          "    Nat.beq (String.length (String.trim (Scry.lineText lm.text lm.lineStart 0))) 0];\n" ++
+          "    Nat.beq (String.length (String.trim (Scry.Preproc.lineText lm.text lm.lineStart 0))) 0];\n" ++
           "  List.length (List.filter (fun b => b) checks)\n"
         let outs ← wizEvalPreproc i main inc cst body
         checkEq ["8"] outs },

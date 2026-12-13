@@ -108,7 +108,7 @@ def checkOne (label : String) (rep : Scry.TaintCmd.TaintReport) (rule func : Str
     check (label ++ ": rule " ++ rule) (String.eq f.rule rule);
     check (label ++ ": sink function " ++ func) (String.eq f.func func);
     check (label ++ ": sink span known")
-      (match Scry.originAt rep.origins f.func f.sink with
+      (match Scry.Sarif.originAt rep.origins f.func f.sink with
         | .some o => Nat.lt 0 o.line
         | .none => .false)
   | .none => check (label ++ ": finding exists") .false
@@ -152,9 +152,9 @@ def main : IO Unit := Sys.EIO.toIO (do
     (List.any (fun f => Bool.and (String.eq f.name "execl") (Nat.beq f.arg 3))
       repE1.findings);
   check "exec: no memory warnings" (Nat.beq (List.length repE1.memory) 0);
-  let sarifExec := Scry.renderSarifWith "c" "scry" repE1.origins repE1.pack
+  let sarifExec := Scry.Sarif.renderSarifWith "c" "scry" repE1.origins repE1.pack
     (Scry.TaintCmd.zipFindings repE1.findings repE1.checks)
-    (List.map (fun b => Scry.boundaryResultJson b.rule b.origin b.func b.point b.message)
+    (List.map (fun b => Scry.Sarif.boundaryResultJson b.rule b.origin b.func b.point b.message)
       (List.append repE1.boundaries repE1.memory));
   match Json.parse sarifExec with
   | .error e => check ("exec sarif: parses (" ++ e ++ ")") .false
@@ -546,7 +546,7 @@ def main : IO Unit := Sys.EIO.toIO (do
       (List.all (fun f => Bool.and (String.eq f.rule "strcpy-overflow")
         (String.eq f.name "strcpy")) rep7.findings));
   check "recovery wizard: sink spans known"
-    (List.all (fun f => match Scry.originAt rep7.origins f.func f.sink with
+    (List.all (fun f => match Scry.Sarif.originAt rep7.origins f.func f.sink with
       | .some o => Nat.lt 0 o.line
       | .none => .false) rep7.findings);
   check "recovery wizard: parse-recovery warning"
@@ -563,7 +563,7 @@ def main : IO Unit := Sys.EIO.toIO (do
       (List.all (fun f => Bool.and (String.eq f.rule "strcpy-overflow")
         (String.eq f.name "strcpy")) rep8.findings));
   check "recovery droste: sink spans known"
-    (List.all (fun f => match Scry.originAt rep8.origins f.func f.sink with
+    (List.all (fun f => match Scry.Sarif.originAt rep8.origins f.func f.sink with
       | .some o => Nat.lt 0 o.line
       | .none => .false) rep8.findings);
   check "recovery droste: parse-recovery warning"
@@ -571,9 +571,9 @@ def main : IO Unit := Sys.EIO.toIO (do
       rep8.boundaries);
 
   -- SARIF 2.1.0 shape, derivation status, primary span and related spans
-  let sarifText := Scry.renderSarifWith "c" "scry" rep1.origins rep1.pack
+  let sarifText := Scry.Sarif.renderSarifWith "c" "scry" rep1.origins rep1.pack
     (Scry.TaintCmd.zipFindings rep1.findings rep1.checks)
-    (List.map (fun b => Scry.boundaryResultJson b.rule b.origin b.func b.point b.message)
+    (List.map (fun b => Scry.Sarif.boundaryResultJson b.rule b.origin b.func b.point b.message)
       rep1.boundaries);
   match Json.parse sarifText with
   | .error e => check ("sarif: parses (" ++ e ++ ")") .false

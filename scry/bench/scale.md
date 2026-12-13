@@ -216,8 +216,8 @@ stdout. When `native/tree-sitter-c/src/parser.c` is absent the test prints
 ## The lowering regression after the preprocessor path (2026-11-16)
 
 Branch `agent/scry-scale-lower`. After `scry-integrate` (#376), `Scry.Cst.ofStore` goes
-through `Scry.Preprocessed.plain` and `Scry.Cst.ofPreprocessed`, so **every** node origin
-(`originOf`, i.e. every `emitAt`/`warnAt`) ran `Scry.mapSpan`. That function is O(file)
+through `Scry.Preproc.Preprocessed.plain` and `Scry.Cst.ofPreprocessed`, so **every** node origin
+(`originOf`, i.e. every `emitAt`/`warnAt`) ran `Scry.Preproc.mapSpan`. That function is O(file)
 per span: `posOf` scans the line-start list linearly and takes `String.length` of the
 whole original text (twice per span), and `mapSpan` takes `String.drop start` of both the
 preprocessed and the original text (a `String` is a `List Char`). Lowering cost was
@@ -242,10 +242,10 @@ light-slot wall clock, **informational**. Reproduce with
 | + 52 000 table lines | 1 473 629 | | 0.67 s | 453 MiB |
 | full `parser.c` | 3 872 012 | ≈ 9–10 min (extrapolated: +0.137 s/KB) | 1.56 s | 1.19 GiB |
 
-The fix builds `Scry.SpanIndex` once per unit (`Scry.spanIndexOf`: the line tables as
+The fix builds `Scry.Preproc.SpanIndex` once per unit (`Scry.Preproc.spanIndexOf`: the line tables as
 `U64Array`s, the preprocessed and original texts as word arrays, each file's length), and
-`Scry.Cst.ofPreprocessed` maps with `Scry.mapSpanAt`: a binary search for the line and a
-slice comparison, O(log lines + span). `Scry.mapSpan` stays as the reference definition;
+`Scry.Cst.ofPreprocessed` maps with `Scry.Preproc.mapSpanAt`: a binary search for the line and a
+slice comparison, O(log lines + span). `Scry.Preproc.mapSpan` stays as the reference definition;
 `tests/preproc.wiz` checks that the two agree on every node of the `cc -E` fixture
 (including line-fallback origins). The remaining growth with file size at a fixed function
 is linear (building the index and the store). `scry taint --json/--sarif/--origin-map`
@@ -317,8 +317,8 @@ heavy `grail test scale` run confirms it.
 
 PR #463 was freshened onto `integration/train7`. Its analysis fix had already landed from
 `agent/scry-scale` (`eeb1b172`), so this isolates the span index on the current tree: the
-same binary built with `Cst.ofPreprocessed` calling `Scry.mapSpan` ("before") and with the
-committed `Scry.mapSpanAt` ("after"). One `heavy` job on one node,
+same binary built with `Cst.ofPreprocessed` calling `Scry.Preproc.mapSpan` ("before") and with the
+committed `Scry.Preproc.mapSpanAt` ("after"). One `heavy` job on one node,
 `scripts/perf-scale.sh -n 1 --timeout 300`; **informational**, not a `perf-run` window.
 
 | input | nodes | functions | lower before | lower after | total before | total after | peak |

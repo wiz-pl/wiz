@@ -593,15 +593,15 @@ per-file coverage rows and exits 3 when nothing could be analysed. `cs-externals
 ### 7.8 Non-ASCII text: byte spans, character columns
 
 A Wiz `String` is a list of characters, while tree-sitter's spans are UTF-8 **byte**
-offsets. `Scry.ByteMap` (`Scry.Preproc`) is the single conversion between the two: it is
-built once per text (`Scry.Preprocessed.textMap` for the preprocessed text and
+offsets. `Scry.Preproc.ByteMap` (`Scry.Preproc`) is the single conversion between the two: it is
+built once per text (`Scry.Preproc.Preprocessed.textMap` for the preprocessed text and
 `fileMaps` for the originals) and every call site that slices a `String` or emits a
 column goes through it. `Scry.Cst.nodeText` maps the span's byte ends to character
-indices and slices the code-point array; `Scry.mapSpan` and `Scry.lineOrigin` slice and
+indices and slices the code-point array; `Scry.Preproc.mapSpan` and `Scry.Preproc.lineOrigin` slice and
 convert through the map. A `Wil.Span` range stays a **byte** offset, as `Scry.Schema`
 documents; its `col` is a 1-based **character** column. The SARIF report goes through
 `Scry.TextIndex`, which carries the same map, so `startColumn`/`endColumn` are character
-columns too. The C frontend shares `Scry.Cst.ofPreprocessed` and `Scry.mapSpan`, so it
+columns too. The C frontend shares `Scry.Cst.ofPreprocessed` and `Scry.Preproc.mapSpan`, so it
 gets the same fix.
 
 Two of the 75 files of the solution's `src/` contain an em dash or a `§`; before this change

@@ -422,7 +422,7 @@ def repoBody (files : List (String × String)) : IO String := do
     "def repoWalk : Scry.CsCmd.Cs.Walk := Scry.CsCmd.Cs.walkOfPaths repoPaths\n" ++
     "def repoKept : List Scry.CsCmd.Cs.FileResult := List.filter (fun r => List.any (fun p => String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
     "def repoFuncs : List Scry.Wil.Func := List.concat (List.map (fun r => r.funcs) repoKept)\n" ++
-    "def repoOrigins : Scry.OriginMap := Scry.CsCmd.Cs.originMapOf repoKept\n" ++
+    "def repoOrigins : Scry.Sarif.OriginMap := Scry.CsCmd.Cs.originMapOf repoKept\n" ++
     "def repoProgram : Scry.Interproc.ProgramResult := Scry.Interproc.analyzeC (Scry.CsLower.Cs.resolveCalls (Scry.Wil.program repoFuncs)) repoPack\n" ++
     "def repoFindings : List Scry.CsCmd.Cs.FindingRow := Scry.CsCmd.Cs.findingRows repoOrigins (Scry.Interproc.programFindings repoProgram)\n" ++
     "def repoDiags : List Scry.CsCmd.Cs.CoverRow := Scry.CsCmd.Cs.coverageOfDiags (List.map (Scry.CsCmd.Cs.diagOfMem repoOrigins) repoProgram.warnings)\n" ++

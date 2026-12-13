@@ -1974,7 +1974,7 @@ and doc comments; std's tests check one example of each.
 | `lib/Nat.wiz` | `congrArg`, `congrArg2`, `Eq.mp'`, `Eq.via`; the commutative semiring laws of `Nat`, cancellation, truncated subtraction; `Nat.Le`/`Nat.Lt` (`Nat.le m n = .true`, so many facts are `rfl`) with `≤`/`<` instances; `Ordering`, `Nat.cmp` |
 | `lib/Ring.wiz` | `nat_ring! lhs = rhs`: identities of commutative semirings at `Nat`, by reflection |
 | `lib/IntRing.wiz` | `int_ring! lhs = rhs` at `Int`; the ring laws `Int.add_comm` … `Int.neg_mul`; the pair representation `Int.ofPair a b = a - b` |
-| `lib/IntOrder.wiz` | `Int.Le`/`Int.Lt` (`b - a` not negative) with `≤`/`<`; monotonicity, cancellation, `Int.abs` and the triangle inequality |
+| `lib/IntOrder.wiz` | `IntOrder.Int.Le`/`IntOrder.Int.Lt` (`b - a` not negative) with `≤`/`<`; monotonicity, cancellation, `Int.abs` and the triangle inequality |
 | `lib/Rat.wiz` | `Q`: unreduced fractions with `≈`, an ordered field up to `≈` (`Q.inv`, `Q.mul_inv`, `Q.abs_add`, `Q.lt_ceil`); `q_ring! lhs ≈ rhs` |
 | `lib/RingTactic.wiz` | `by ring`: the three normalisers as a tactic that reads the goal |
 
@@ -2262,7 +2262,7 @@ The S4 rule pack and interprocedural slice are separate modules:
   (`scry/<lang>/<rule>`: `scry/c/<rule>` for the C frontend and `scry/cs/<rule>` for
   C#; `scry/lowering/boundary`, `scry/lowering/parse-recovery`, `scry/memory/<kind>`)
   and `columnKind: utf16CodeUnits`;
-  `Scry.boundaryResultJson` emits a warning result whose
+  `Scry.Sarif.boundaryResultJson` emits a warning result whose
   location is the offending statement's span.
 * `import Scry.Certify` — a finding as a `Scry.Derivation` checked by `Scry.Cert`
   against the function's EDB, reporting its axioms and the interprocedural assumptions
@@ -2433,7 +2433,7 @@ statuses are pinned without the native shim.
 `import Scry.Dynamic` is the dynamic-evidence layer, not a second analyser. `scry dynamic
 FILE.c` probes a compiler (AddressSanitizer, then UndefinedBehaviorSanitizer), compiles
 and runs the file, parses the sanitizer stream into `crash`/`ub`/`leak` events, resolves
-the first target-file frame to a `Scry.Origin`, and links the event to the static
+the first target-file frame to a `Scry.Sarif.Origin`, and links the event to the static
 findings/memory warnings at the same source line (else the same function). LLVM coverage
 (`llvm-profdata` + `llvm-cov`) reports which lines executed and whether each static
 site's line was reached.

@@ -117,9 +117,9 @@ def main : IO Unit := Sys.EIO.toIO (do
     "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo fake-cc 1; exit 0; fi\nout=\"\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"-o\" ]; then shift; out=\"$1\"; fi\n  shift\ndone\nprintf '#!/bin/sh\\ncat >/dev/null\\nexit 0\\n' > \"$out\"\nchmod +x \"$out\"\nexit 0\n";
   step4 ← Sys.FS.setMode fake 493;
   let out := Sys.Path.join dir "repro";
-  let cfg := Scry.ReproConfig.mk fake "none" .none .none "" 5 .nil .none "absent" "L0"
+  let cfg := Scry.Repro.ReproConfig.mk fake "none" .none .none "" 5 .nil .none "absent" "L0"
     .none "template" "";
-  res ← Scry.reproRun cfg "tests/fixtures/workflow-gets.c" out "test";
+  res ← Scry.Repro.reproRun cfg "tests/fixtures/workflow-gets.c" out "test";
   check "repro: the fake compiler builds and the harness runs" res.ran;
   check "repro: no sanitizer is reported" (Bool.not res.sanitizerHit);
   dyn ← Sys.FS.readFile (Sys.Path.join out "dynamic.json");

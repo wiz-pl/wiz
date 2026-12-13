@@ -10,11 +10,11 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Sys.Process.exit 1))
 
-def step (kind : String) (line : Nat) : Scry.ReportStep :=
-  Scry.ReportStep.mk kind "main" "" line 3 line 12
+def step (kind : String) (line : Nat) : Scry.Report.ReportStep :=
+  Scry.Report.ReportStep.mk kind "main" "" line 3 line 12
 
-def sourceFinding : Scry.ReportFinding :=
-  Scry.ReportFinding.mk "f_0123456789abcdef" "f_0123456789abcdef" "xss.c"
+def sourceFinding : Scry.Report.ReportFinding :=
+  Scry.Report.ReportFinding.mk "f_0123456789abcdef" "f_0123456789abcdef" "xss.c"
     "command-injection" "error" "CWE-78" "T1"
     "Attacker-controlled data reaches a command interpreter" "main" "system" 0
     3 3 .true
@@ -22,21 +22,21 @@ def sourceFinding : Scry.ReportFinding :=
     .true "" 0 3 12
     [] [] []
 
-def sourceFile : Scry.ReportFile :=
-  Scry.ReportFile.mk "xss.c" "file_0123456789abcdef"
+def sourceFile : Scry.Report.ReportFile :=
+  Scry.Report.ReportFile.mk "xss.c" "file_0123456789abcdef"
     "int main(void) {\n  char *s = \"<script>alert('x&y')</script></style>\";\n  system(s);\n}\n"
     [sourceFinding] .nil .nil .nil .nil
 
 def page : String :=
-  Scry.renderReport (Scry.ReportMeta.mk "scry test" "") [sourceFile]
+  Scry.Report.renderReport (Scry.Report.ReportMeta.mk "scry test" "") [sourceFile]
 
 def main : IO Unit := Sys.EIO.toIO (do
   -- The escaping function itself.
-  check "escape: script tag" (String.eq (Scry.htmlEscape "<script>")
+  check "escape: script tag" (String.eq (Scry.Report.htmlEscape "<script>")
     "&lt;script&gt;");
-  check "escape: amp and quotes" (String.eq (Scry.htmlEscape "a&b\"c'd")
+  check "escape: amp and quotes" (String.eq (Scry.Report.htmlEscape "a&b\"c'd")
     "a&amp;b&quot;c&#39;d");
-  check "escape: closing style" (String.eq (Scry.htmlEscape "</style>")
+  check "escape: closing style" (String.eq (Scry.Report.htmlEscape "</style>")
     "&lt;/style&gt;");
 
   -- The source reaches the page as text: no raw tag, the escaped form present.
@@ -58,5 +58,5 @@ def main : IO Unit := Sys.EIO.toIO (do
     (Bool.and (Bool.not (String.contains page "http://"))
       (Bool.not (String.contains page "https://")));
   check "page: deterministic"
-    (String.eq page (Scry.renderReport (Scry.ReportMeta.mk "scry test" "") [sourceFile]))
+    (String.eq page (Scry.Report.renderReport (Scry.Report.ReportMeta.mk "scry test" "") [sourceFile]))
 )

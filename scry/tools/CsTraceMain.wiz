@@ -26,13 +26,13 @@ def Scry.traceSay (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
 def Scry.traceContains (hay needle : String) : Bool := String.contains hay needle
 
-def Scry.traceLoc (m : Scry.OriginMap) (fn : String) (p : Nat) : String :=
+def Scry.traceLoc (m : Scry.Sarif.OriginMap) (fn : String) (p : Nat) : String :=
   Scry.TaintCmd.locationText m fn p
 
-def Scry.tracePairs (m : Scry.OriginMap) (fn : String) (ps : List (Nat × Nat)) : List String :=
+def Scry.tracePairs (m : Scry.Sarif.OriginMap) (fn : String) (ps : List (Nat × Nat)) : List String :=
   List.map (fun p => Scry.traceLoc m fn p.1 ++ "  var " ++ Nat.repr p.2) ps
 
-def Scry.traceSinks (m : Scry.OriginMap) (fn : String) (ss : List Scry.RuleTaint.RuleSinkFact) :
+def Scry.traceSinks (m : Scry.Sarif.OriginMap) (fn : String) (ss : List Scry.RuleTaint.RuleSinkFact) :
     List String :=
   List.map (fun s => Scry.traceLoc m fn s.node ++ "  arg " ++ Nat.repr s.arg
     ++ "  var " ++ Nat.repr s.var ++ "  " ++ s.name ++ "  " ++ s.rule) ss
@@ -41,7 +41,7 @@ def Scry.traceFindings (fs : List Scry.RuleFinding) : List String :=
   List.map (fun f => f.rule ++ "  " ++ f.name ++ "  arg " ++ Nat.repr f.arg
     ++ "  sink " ++ Nat.repr f.sink) fs
 
-def Scry.traceOne (m : Scry.OriginMap) (r : Scry.RuleTaint.FuncResult) : Sys.EIO Unit := do
+def Scry.traceOne (m : Scry.Sarif.OriginMap) (r : Scry.RuleTaint.FuncResult) : Sys.EIO Unit := do
   Scry.traceSay ("== " ++ r.fn.name);
   Scry.traceSay "lowered:";
   Scry.traceSay (Scry.CsLower.Cs.funcText r.fn);
@@ -68,7 +68,7 @@ def Scry.traceOne (m : Scry.OriginMap) (r : Scry.RuleTaint.FuncResult) : Sys.EIO
 
 -- `traceOne` is an effectful fold; keep the recursion explicit so the tool builds on the
 -- same `Sys.EIO` as the driver.
-partial def Scry.traceOneP (rs : List Scry.RuleTaint.FuncResult) (m : Scry.OriginMap) : Sys.EIO Unit :=
+partial def Scry.traceOneP (rs : List Scry.RuleTaint.FuncResult) (m : Scry.Sarif.OriginMap) : Sys.EIO Unit :=
   match rs with
   | .nil => Sys.EIO.pure ()
   | .cons r rest => do

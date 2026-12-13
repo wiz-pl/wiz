@@ -902,11 +902,11 @@ def Scry.CsCmd.Cs.factsOf (store : Scry.CstStore) (text fileId : String) (base :
 
 /-- The origin of a finding's sink as the page sees it: `none` when the run did not
 locate it. -/
-def Scry.CsCmd.Cs.sinkOriginOf (m : Scry.OriginMap) (rel : String) (f : Scry.RuleFinding) :
-    Scry.Origin :=
-  match Scry.originAt m f.func f.sink with
+def Scry.CsCmd.Cs.sinkOriginOf (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.RuleFinding) :
+    Scry.Sarif.Origin :=
+  match Scry.Sarif.originAt m f.func f.sink with
   | .some o => o
-  | .none => Scry.Origin.mk rel 0 0 0 0
+  | .none => Scry.Sarif.Origin.mk rel 0 0 0 0
 
 /-- The sink step of a finding's path: the last node whose point is the finding's sink
 program point. That is the call itself (`Process.Start(cmd)`), and its located origin is
@@ -925,10 +925,10 @@ sink step (the same node id and span the step's `flow` row would carry, so the s
 still the one the path's last step points at), else the sink program point's origin,
 else `none`-located. The `flow` walk drops the step whose span equals this one, so the
 info Optic.view shows the call once. -/
-def Scry.CsCmd.Cs.findingSinkOf (m : Scry.OriginMap) (rel : String) (f : Scry.RuleFinding) :
-    Scry.Origin :=
+def Scry.CsCmd.Cs.findingSinkOf (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.RuleFinding) :
+    Scry.Sarif.Origin :=
   match Scry.CsCmd.Cs.sinkStepOf f with
-  | .some p => match Scry.originAt m p.func p.point with
+  | .some p => match Scry.Sarif.originAt m p.func p.point with
     | .some o => o
     | .none => Scry.CsCmd.Cs.sinkOriginOf m rel f
   | .none => Scry.CsCmd.Cs.sinkOriginOf m rel f
@@ -939,8 +939,8 @@ because the file was analysed, not because the finding is there, would draw a fi
 span points into another file's text. A sink with no origin is left to the analysis's own
 `findingFile` (an empty name matches no file, and a file with an unlocated finding still
 shows it under its own sink line of 0). -/
-def Scry.CsCmd.Cs.findingIn (m : Scry.OriginMap) (rel : String) (f : Scry.RuleFinding) : Bool :=
-  let file := match Scry.originAt m f.func f.sink with
+def Scry.CsCmd.Cs.findingIn (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.RuleFinding) : Bool :=
+  let file := match Scry.Sarif.originAt m f.func f.sink with
     | .some o => o.uri
     | .none => rel;
   String.eq (Scry.Identity.normPath file) (Scry.Identity.normPath rel)
@@ -955,19 +955,19 @@ def Scry.CsCmd.Cs.pairChecked (p : Scry.RuleFinding × Bool) : Bool := p.2
 /-- `raw`'s findings in `rel`, each with its `checked` flag: the analysis's pairs, kept
 only for the file they belong to. `List.filter` would drop the flags of the findings it
 keeps; the flag is per finding, so the filter carries the pair. -/
-def Scry.CsCmd.Cs.zipFindingsIn (m : Scry.OriginMap) (rel : String) (raw : List Scry.RuleFinding)
+def Scry.CsCmd.Cs.zipFindingsIn (m : Scry.Sarif.OriginMap) (rel : String) (raw : List Scry.RuleFinding)
     (checks : List Bool) : List (Scry.RuleFinding × Bool) :=
   List.filter (fun p => Scry.CsCmd.Cs.findingIn m rel (Scry.CsCmd.Cs.pairFinding p))
     (Scry.TaintCmd.zipFindings raw checks)
 
-/-- An empty `List Scry.RejectedOrigin`, spelled as a name so the walk's tuple components
+/-- An empty `List Scry.Report.RejectedOrigin`, spelled as a name so the walk's tuple components
 have a type where a bare `[]` literal would leave the element type unconstrained. -/
-def Scry.CsCmd.Cs.RejectedOrigin.nil : List Scry.RejectedOrigin := []
+def Scry.CsCmd.Cs.RejectedOrigin.nil : List Scry.Report.RejectedOrigin := []
 
 /-- `Scry.CsCmd.Cs.placedOf`'s walk: `k` is the index of `sts`'s first step. -/
 partial def Scry.CsCmd.Cs.placedGo (i : Web.EditorModel.PositionIndex) (findId : String) :
-    List Scry.ReportStep → Nat →
-    List Scry.ReindexedOrigin × List Scry.ReindexedOrigin × List Scry.RejectedOrigin
+    List Scry.Report.ReportStep → Nat →
+    List Scry.Report.ReindexedOrigin × List Scry.Report.ReindexedOrigin × List Scry.Report.RejectedOrigin
   | .nil, _ => ([], [], Scry.CsCmd.Cs.RejectedOrigin.nil)
   | .cons st rest, k =>
       let tail := Scry.CsCmd.Cs.placedGo i findId rest (Nat.succ k);
@@ -981,13 +981,13 @@ partial def Scry.CsCmd.Cs.placedGo (i : Web.EditorModel.PositionIndex) (findId :
         match Nat.beq span.start span.stop with
         | .true =>
           (tail.1, tail.2.1,
-           List.cons (Scry.RejectedOrigin.mk findId (Nat.add 2 k) "" 0 st.line st.column
+           List.cons (Scry.Report.RejectedOrigin.mk findId (Nat.add 2 k) "" 0 st.line st.column
              st.endLine st.endColumn
              "the path point's origin does not land on a character of this file") tail.2.2)
         | .false =>
           let start := Web.Source.Span.Source.Span.positionOf i span.start;
           let stop := Web.Source.Span.Source.Span.positionOf i span.stop;
-          (List.cons (Scry.ReindexedOrigin.mk findId (Nat.add 2 k)
+          (List.cons (Scry.Report.ReindexedOrigin.mk findId (Nat.add 2 k)
              (st.line, st.column, st.endLine, st.endColumn)
              (Nat.add start.1 1, Nat.add start.2 1, Nat.add stop.1 1, Nat.add stop.2 1))
              tail.1,
@@ -1004,22 +1004,22 @@ A step whose origin the page's origin map always has (the sink, and every path p
 front end recorded) is never "unlocated" here: `line = 0` means the run found no origin
 for it, and such a step stays a step with no mark (the same rule a C path's unlocated
 step gets). A step that has an origin but no character of this file gets a
-`Scry.RejectedOrigin`, so the bundle says so instead of dropping it. -/
-def Scry.CsCmd.Cs.placedOf (text findId : String) (f : Scry.RuleFinding) (m : Scry.OriginMap) :
-    List Scry.ReportStep × List Scry.ReindexedOrigin × List Scry.RejectedOrigin :=
+`Scry.Report.RejectedOrigin`, so the bundle says so instead of dropping it. -/
+def Scry.CsCmd.Cs.placedOf (text findId : String) (f : Scry.RuleFinding) (m : Scry.Sarif.OriginMap) :
+    List Scry.Report.ReportStep × List Scry.Report.ReindexedOrigin × List Scry.Report.RejectedOrigin :=
   let steps := List.map (Scry.ReportCmd.reportStepOf m) f.path;
   let i := Web.EditorModel.index text;
   let placed := Scry.CsCmd.Cs.placedGo i findId steps 0;
   (steps, placed.2.1, placed.2.2)
 
-/-- One file's `Scry.ReportFile` and its `ast` facts for the reader: **this file's**
+/-- One file's `Scry.Report.ReportFile` and its `ast` facts for the reader: **this file's**
 findings of `raw` in the analysis's order (the bundle sorts them by semantic id), each with
 its sink call's located span and its placed path, plus `ast` rows starting at fact node
 `base`. The page's facts are built by `Scry.bundleModelOf` from this, so C# and C share the
 `sink` and `flow` shapes; the `ast` rows are this front end's own. -/
 def Scry.CsCmd.Cs.reportFileOf (r : Scry.CsCmd.Cs.FileResult) (raw : List Scry.RuleFinding)
-    (checks : List Bool) (m : Scry.OriginMap) (base : Nat) :
-    Scry.ReportFile × List Web.Source.Model.Source.FactRow × Nat × Nat :=
+    (checks : List Bool) (m : Scry.Sarif.OriginMap) (base : Nat) :
+    Scry.Report.ReportFile × List Web.Source.Model.Source.FactRow × Nat × Nat :=
   let rel := r.path;
   -- Only this file's findings: `raw` is the whole program's, and a file's JSON must not
   -- carry a finding whose sink is in another file's text.
@@ -1033,7 +1033,7 @@ def Scry.CsCmd.Cs.reportFileOf (r : Scry.CsCmd.Cs.FileResult) (raw : List Scry.R
         anchor := id, id := id, sinkLine := sink.line, sinkColumn := sink.column
       , endLine := sink.endLine, endColumn := sink.endColumn
       , pathSteps := placed.1, reindexed := placed.2.1, rejected := placed.2.2 }) pairs;
-  let rf := Scry.ReportFile.mk rel (Scry.ReportCmd.reportFileAnchor rel) r.text pages [] [] [] [];
+  let rf := Scry.Report.ReportFile.mk rel (Scry.ReportCmd.reportFileAnchor rel) r.text pages [] [] [] [];
   match r.store with
   | .some (.ok store) => let f := Scry.CsCmd.Cs.factsOf store r.text rf.anchor base;
     (rf, f.1, Nat.add base (Scry.CstStore.nodeCount store), f.2)
@@ -1046,7 +1046,7 @@ own findings (`Scry.CsCmd.Cs.reportFileOf` filters `raw`), and its fact node ids
 sequence (its findings first, then its `ast` rows), so a rebuild numbers them the same
 way. The fourth list is `(file, rows the cap left out)`, for the manifest. -/
 partial def Scry.CsCmd.Cs.bundleModelsGo (raw : List Scry.RuleFinding) (checks : List Bool)
-    (m : Scry.OriginMap) :
+    (m : Scry.Sarif.OriginMap) :
     List Scry.CsCmd.Cs.FileResult → Sys.EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding ×
       List Web.Source.Model.Source.FactRow × List (String × Nat))
   | .nil => Sys.EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
@@ -1102,7 +1102,7 @@ structure Scry.CsCmd.Cs.Analysis where
   coverage : List Scry.CsCmd.Cs.Diag
   raw : List Scry.RuleFinding
   checks : List Bool
-  origins : Scry.OriginMap
+  origins : Scry.Sarif.OriginMap
   pack : Scry.RulePack
 
 -- ## `--bundle`: the manifest's C# footer
@@ -1262,7 +1262,7 @@ def Scry.CsCmd.Cs.diagOfWarning (path : String) (w : Scry.Lower.Warning) : Scry.
 
 /-- A points-to/memory diagnostic as a coverage row. These are not findings: they say
 the analysis did not know a memory location or an external call's effect. -/
-def Scry.CsCmd.Cs.diagOfMem (m : Scry.OriginMap) (w : Scry.RuleTaint.MemWarning) : Scry.CsCmd.Cs.Diag :=
+def Scry.CsCmd.Cs.diagOfMem (m : Scry.Sarif.OriginMap) (w : Scry.RuleTaint.MemWarning) : Scry.CsCmd.Cs.Diag :=
   Scry.CsCmd.Cs.Diag.mk .warning (Scry.RuleTaint.MemWarnKind.show w.kind)
     (Scry.TaintCmd.locationText m w.func w.point) w.detail
 
@@ -1398,7 +1398,7 @@ def Scry.CsCmd.Cs.sortFindings (rows : List Scry.CsCmd.Cs.FindingRow) : List Scr
 def Scry.CsCmd.Cs.findingKey (f : Scry.RuleFinding) : String :=
   f.rule ++ "|" ++ Scry.Severity.show f.severity
 
-def Scry.CsCmd.Cs.addFinding (m : Scry.OriginMap) (f : Scry.RuleFinding) :
+def Scry.CsCmd.Cs.addFinding (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) :
     List Scry.CsCmd.Cs.FindingRow → List Scry.CsCmd.Cs.FindingRow
   | .nil => [Scry.CsCmd.Cs.FindingRow.mk f.rule f.severity 1
       (Scry.TaintCmd.locationText m f.func f.sink)]
@@ -1407,13 +1407,13 @@ def Scry.CsCmd.Cs.addFinding (m : Scry.OriginMap) (f : Scry.RuleFinding) :
     | .true => List.cons { r with count := Nat.succ r.count } rest
     | .false => List.cons r (Scry.CsCmd.Cs.addFinding m f rest)
 
-def Scry.CsCmd.Cs.findingRows (m : Scry.OriginMap) (fs : List Scry.RuleFinding) :
+def Scry.CsCmd.Cs.findingRows (m : Scry.Sarif.OriginMap) (fs : List Scry.RuleFinding) :
     List Scry.CsCmd.Cs.FindingRow :=
   Scry.CsCmd.Cs.sortFindings (List.foldl (fun rows f => Scry.CsCmd.Cs.addFinding m f rows)
     (.nil : List Scry.CsCmd.Cs.FindingRow) fs)
 
 /-- The origin map of every lowered function, for finding locations. -/
-def Scry.CsCmd.Cs.originMapOf (results : List Scry.CsCmd.Cs.FileResult) : Scry.OriginMap :=
+def Scry.CsCmd.Cs.originMapOf (results : List Scry.CsCmd.Cs.FileResult) : Scry.Sarif.OriginMap :=
   List.concat (List.map (fun r =>
     Scry.TaintCmd.originEntries r.path (Scry.TaintCmd.TextIndex.ofString r.text) r.funcs) results)
 
@@ -1721,10 +1721,10 @@ def Scry.CsCmd.Cs.analyseFile (opts : Scry.CsCmd.Cs.Opts) (startMs : Nat) (rel f
         let r : Scry.CsCmd.Cs.FileResult := { Scry.CsCmd.Cs.resultOfLowered rel text l with store := kept };
         Sys.EIO.pure r
       | .false => do
-        let pre := Scry.Preprocessed.plain rel text;
+        let pre := Scry.Preproc.Preprocessed.plain rel text;
         let loc := match Scry.CstStore.firstError cst with
           | .some i => let sp := Scry.CstStore.spanOf cst i;
-            let pos := Scry.posOf pre sp.start;
+            let pos := Scry.Preproc.posOf pre sp.start;
             rel ++ ":" ++ Nat.repr pos.line ++ ":" ++ Nat.repr pos.col
               ++ " (" ++ Scry.CsCmd.Cs.errorKind cst i ++ ")"
           | .none => rel;
@@ -1777,7 +1777,7 @@ def Scry.CsCmd.Cs.loadPack (rules : Option String) : Sys.EIO (Option (String × 
 def Scry.CsCmd.Cs.writeSarifOr (opts : Scry.CsCmd.Cs.Opts) (out : String)
     (analysis : Scry.CsCmd.Cs.Analysis) (status : Nat) : Sys.EIO Nat := do
   w ← Scry.CsCmd.Cs.attempt (Sys.FS.writeFile out (String.append
-    (Scry.renderSarifWith "cs" "scry" analysis.origins analysis.pack
+    (Scry.Sarif.renderSarifWith "cs" "scry" analysis.origins analysis.pack
       (Scry.TaintCmd.zipFindings analysis.raw analysis.checks) .nil) "\n"));
   match w with
   | .error e => do

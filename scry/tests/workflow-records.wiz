@@ -52,14 +52,14 @@ def envOf (j : Json) : Json :=
   | .some e => e
   | .none => Json.mkNull
 
-def pairOk (p : Option Scry.ReproRecordPair) : Bool :=
+def pairOk (p : Option Scry.Repro.ReproRecordPair) : Bool :=
   match p with
   | .some _ => .true
   | .none => .false
 
 def checkPairTexts (recipeText : String) (recipe evidence : Option Json) : Except String Unit :=
   match recipe, evidence with
-  | .some r, .some e => Scry.wfCheckPair recipeText r e
+  | .some r, .some e => Scry.Repro.wfCheckPair recipeText r e
   | _, _ => .error "missing record"
 
 def fakePrinting : String :=
@@ -158,7 +158,7 @@ def runChecks : Sys.EIO Unit := do
     (flagAt dyn ["run", "markerObserved"]);
   check "records: same pair id"
     (String.eq (strAt dyn ["pair", "id"]) (strAt rep ["pair", "id"]));
-  p0 ← Scry.wfRequirePair art;
+  p0 ← Scry.Repro.wfRequirePair art;
   check "records: the pair reads back" (pairOk p0);
 
   -- 2. `verify` reads the same env and marker back through the recipe.
@@ -182,7 +182,7 @@ def runChecks : Sys.EIO Unit := do
 
   -- 3. A torn pair is a loud error, not "no dynamic evidence".
   evText ← Sys.FS.readFile (Sys.Path.join art "dynamic.json");
-  let torn := Scry.wfCheckRecordTextPair (.none : Option String) (.some evText);
+  let torn := Scry.Repro.wfCheckRecordTextPair (.none : Option String) (.some evText);
   check "records: evidence without a recipe is refused"
     (match torn with
     | .error e => String.contains e "repro.json"
@@ -200,14 +200,14 @@ def runChecks : Sys.EIO Unit := do
     | .error e => String.contains e "digest"
     | .ok _ => .false);
   stepb ← Sys.FS.writeFile (Sys.Path.join art "repro.json") repText;
-  restored ← Scry.wfRequirePair art;
+  restored ← Scry.Repro.wfRequirePair art;
   check "records: restoring the recipe restores the pair" (pairOk restored);
 
   -- 4. The measured example: an empty recipe env but evidence claiming a marker.
   let emptyEnv := Json.mkArr .nil;
   let bad := pairFixture emptyEnv .true;
   check "records: a marker with an empty env is refused"
-    (match Scry.wfCheckPair bad.recipeText bad.recipe bad.evidence with
+    (match Scry.Repro.wfCheckPair bad.recipeText bad.recipe bad.evidence with
     | .error e => String.contains e "does not carry the marker"
     | .ok _ => .false);
 
@@ -227,7 +227,7 @@ def runChecks : Sys.EIO Unit := do
     (Bool.not (flagAt dyn6 ["run", "markerObserved"]));
   check "skip: the recipe and evidence still agree"
     (String.eq (Json.render (envOf (jsonAt dyn6 []))) (Json.render (envOf (jsonAt rep6 []))));
-  p6 ← Scry.wfRequirePair art;
+  p6 ← Scry.Repro.wfRequirePair art;
   check "skip: the pair passes the record check" (pairOk p6);
 
   n7 ← Scry.WorkflowCmd.findingsCmd ["verify", rec0.id, "--db", db];
@@ -271,21 +271,21 @@ def runChecks : Sys.EIO Unit := do
     (Bool.and (String.eq (strAt dyn9 ["status"]) "ran") (Nat.beq n9 0));
   check "probe: no marker is not observed"
     (Bool.not (flagAt dyn9 ["run", "markerObserved"]));
-  p9 ← Scry.wfRequirePair art;
+  p9 ← Scry.Repro.wfRequirePair art;
   check "probe: the live-probe pair is consistent" (pairOk p9);
 
   -- 8. The rule itself, independent of the fake compiler.
-  let noProbe := Scry.ProbeOutcome.mk .false .false .nil 0 .false;
-  let silentProbe := Scry.ProbeOutcome.mk .true .false .nil 0 .false;
-  let liveProbe := Scry.ProbeOutcome.mk .true .true .nil 0 .true;
-  check "rule: no probe is ran" (String.eq (Scry.wfRunStatus .true noProbe) "ran");
+  let noProbe := Scry.Repro.ProbeOutcome.mk .false .false .nil 0 .false;
+  let silentProbe := Scry.Repro.ProbeOutcome.mk .true .false .nil 0 .false;
+  let liveProbe := Scry.Repro.ProbeOutcome.mk .true .true .nil 0 .true;
+  check "rule: no probe is ran" (String.eq (Scry.Repro.wfRunStatus .true noProbe) "ran");
   check "rule: a silent probe is skipped"
-    (String.eq (Scry.wfRunStatus .true silentProbe) "skipped");
-  check "rule: a live probe is ran" (String.eq (Scry.wfRunStatus .true liveProbe) "ran");
+    (String.eq (Scry.Repro.wfRunStatus .true silentProbe) "skipped");
+  check "rule: a live probe is ran" (String.eq (Scry.Repro.wfRunStatus .true liveProbe) "ran");
   check "rule: compile failure outranks the skip"
-    (String.eq (Scry.wfRunStatus .false silentProbe) "compile-failed");
+    (String.eq (Scry.Repro.wfRunStatus .false silentProbe) "compile-failed");
   check "rule: the skip reason is probe-no-heartbeat"
-    (String.eq (Scry.wfSkipReason silentProbe) "probe-no-heartbeat");
+    (String.eq (Scry.Repro.wfSkipReason silentProbe) "probe-no-heartbeat");
 
   Sys.FS.removeAll dir
 

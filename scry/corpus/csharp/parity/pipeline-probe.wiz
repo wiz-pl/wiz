@@ -23,7 +23,7 @@ def first (fs : List Scry.RuleFinding) : Option Scry.RuleFinding :=
   | .nil => .none
 
 def locText (rep : Scry.TaintCmd.TaintReport) (f : Scry.RuleFinding) : String :=
-  match Scry.originAt rep.origins f.func f.sink with
+  match Scry.Sarif.originAt rep.origins f.func f.sink with
   | .some o => Nat.repr o.line ++ ":" ++ Nat.repr o.column
   | .none => "none"
 

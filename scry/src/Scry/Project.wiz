@@ -24,9 +24,9 @@ the project-level front end:
   (`Scry.Project.forbiddenCompdbFlag`), checked before the allowlist. `Scry.ProjectIO`
   resolves a relative `directory` against the database file and keeps `file` relative to
   it, which is how `cc -E` sees the entry.
-* `Scry.Project.ProjectUnit` pairs a TU's `Scry.Preprocessed` line map, `Scry.Lower.Cst` and lowered
+* `Scry.Project.ProjectUnit` pairs a TU's `Scry.Preproc.Preprocessed` line map, `Scry.Lower.Cst` and lowered
   `Scry.Lower.TU`. The IO driver in `Scry.ProjectIO` builds one per source file with that
-  file's own flags. Origins stay in the **original** file/line/column (`Scry.mapSpan`).
+  file's own flags. Origins stay in the **original** file/line/column (`Scry.Preproc.mapSpan`).
 * `Scry.Project.projectOfUnits` merges the units: a project file table (shared headers dedupe by
   path), a flattened function table, the cross-TU direct-call graph, unresolved calls,
   duplicate definitions, and one project-level `Scry.Lower.Edb` (`assign`, `cfg`, `call`,
@@ -58,7 +58,7 @@ and, for `span`, project file indices. `call` rows are `[site, callee + 1]`, whe
 ## The taint pipeline
 
 This module is the data `Scry.ProjectTaint` and `scry project --taint` consume:
-`Scry.Project.units` keeps each TU's `Scry.Preprocessed` (so a finding can be mapped back
+`Scry.Project.units` keeps each TU's `Scry.Preproc.Preprocessed` (so a finding can be mapped back
 to its own original file and line, including a real header), `Scry.Project.program` is
 one `Scry.Wil.Program` across TU boundaries for the existing points-to/summary/taint engine,
 and `Scry.Project.edb` is the project EDB. The single-file `scry taint` path is unchanged.
@@ -353,7 +353,7 @@ def Scry.Project.parseCompdb (text : String) : Except String (List Scry.Project.
 the number of `ERROR`/`MISSING` nodes its parse had (`0` unless `--allow-errors`). -/
 structure Scry.Project.ProjectUnit where
   path : String
-  pre : Scry.Preprocessed
+  pre : Scry.Preproc.Preprocessed
   cst : Scry.Lower.Cst
   tu : Scry.Lower.TU
   errors : Nat
@@ -364,7 +364,7 @@ structure Scry.Project.ProjectUnit where
   store : Scry.CstStore
 
 /-- Build a unit from an already-preprocessed CST. -/
-def Scry.Project.unitOfPre (path : String) (pre : Scry.Preprocessed) (cst : Scry.Lower.Cst)
+def Scry.Project.unitOfPre (path : String) (pre : Scry.Preproc.Preprocessed) (cst : Scry.Lower.Cst)
     (errors : Nat) (store : Scry.CstStore) : Scry.Project.ProjectUnit :=
   Scry.Project.ProjectUnit.mk path pre cst (Scry.Lower.lowerTU path cst) errors store
 
@@ -378,7 +378,7 @@ structure Scry.Project.FileTable where
 
 /-- Add one file, keeping the first text for a path; the returned index is project-wide. -/
 def Scry.Project.addFile (ft : Scry.Project.FileTable) (p text : String) : Scry.Project.FileTable × Nat :=
-  match Scry.pathIndex p ft.paths with
+  match Scry.Preproc.pathIndex p ft.paths with
   | .some i => (ft, i)
   | .none =>
     (Scry.Project.FileTable.mk (List.append ft.paths [p])

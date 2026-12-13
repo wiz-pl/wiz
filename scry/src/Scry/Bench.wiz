@@ -430,19 +430,19 @@ def Scry.Bench.benchValidPath (f : Scry.RuleFinding) : Bool :=
       | .taint => Scry.Bench.benchPathStartsAtSource f)
 
 /-- The line of the first path node, if the origin map has it. -/
-def Scry.Bench.benchSourceLine (m : Scry.OriginMap) (f : Scry.RuleFinding) : Option Nat :=
+def Scry.Bench.benchSourceLine (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) : Option Nat :=
   match f.path with
   | .nil => .none
-  | .cons p _ => match Scry.originAt m p.func p.point with
+  | .cons p _ => match Scry.Sarif.originAt m p.func p.point with
     | .some o => .some o.line
     | .none => .none
 
-def Scry.Bench.benchSinkLine (m : Scry.OriginMap) (f : Scry.RuleFinding) : Option Nat :=
-  match Scry.originAt m f.func f.sink with
+def Scry.Bench.benchSinkLine (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) : Option Nat :=
+  match Scry.Sarif.originAt m f.func f.sink with
   | .some o => .some o.line
   | .none => .none
 
-def Scry.Bench.benchFindingOf (m : Scry.OriginMap) (f : Scry.RuleFinding) (checked : Bool) :
+def Scry.Bench.benchFindingOf (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) (checked : Bool) :
     Scry.Bench.BenchFinding :=
   Scry.Bench.BenchFinding.mk f.rule f.func f.name f.arg f.sink f.kind
     (Scry.Bench.benchPathReachesSink f)

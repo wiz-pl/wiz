@@ -740,7 +740,7 @@ def Scry.Repl.triage (id : String) (state : String) : IO __root__.Unit := do
 def Scry.Repl.withDynamic (now : Nat) (r : Scry.Workflow.WfRecord) : Scry.Workflow.WfRecord :=
   { r with dynamicRel := .some "dynamic.json", lastSeen := now }
 
-def Scry.Repl.emitRepro (id : String) (res : Scry.ReproResult) : IO __root__.Unit :=
+def Scry.Repl.emitRepro (id : String) (res : Scry.Repro.ReproResult) : IO __root__.Unit :=
   let human := id ++ ": repro " ++ res.status ++ " (exit " ++ res.exitKind ++ " "
     ++ Nat.repr (match String.eq res.exitKind "signaled" with
       | .true => res.signal | .false => res.exitCode) ++ ")";
@@ -759,11 +759,11 @@ def Scry.Repl.repro (id : String) : IO Nat := do
     | .false => do IO.println ("repro: source not found: " ++ r.source); IO.pure 1
     | .true => do
       Scry.Repl.ensureDir r.artifacts;
-      let cfg := Scry.ReproConfig.mk "cc" "none" .none .none "" 5 .nil .none "absent" "L0"
+      let cfg := Scry.Repro.ReproConfig.mk "cc" "none" .none .none "" 5 .nil .none "absent" "L0"
         .none "template" "";
-      res ← Scry.Repl.ioOr "repro" (Scry.ReproResult.mk "compile-failed" "none" .false
+      res ← Scry.Repl.ioOr "repro" (Scry.Repro.ReproResult.mk "compile-failed" "none" .false
           .false .false .false "exited" 127 0 .false Json.mkNull "" .nil)
-          (Scry.reproRun cfg r.source r.artifacts "repro");
+          (Scry.Repro.reproRun cfg r.source r.artifacts "repro");
       now ← IO.bind Sys.Clock.wall (fun d => IO.pure d.ns);
       Scry.Repl.saveStore (Scry.Workflow.wfUpsert st (Scry.Repl.withDynamic now r));
       Scry.Repl.emitRepro r.id res;
@@ -772,7 +772,7 @@ def Scry.Repl.repro (id : String) : IO Nat := do
 -- ## Diff-aware findings
 
 def Scry.Repl.gitDiff (base source : String) : IO (List Scry.Diff.DiffFile) := do
-  out ← Scry.wfTryOutput "git" ["diff", "-U0", "--no-color", "-M", base, "--", source] "" Sys.SpawnOptions.default;
+  out ← Scry.Repro.wfTryOutput "git" ["diff", "-U0", "--no-color", "-M", base, "--", source] "" Sys.SpawnOptions.default;
   match out with
   | .none => do
     IO.println "diff: git not found";
@@ -860,7 +860,7 @@ def Scry.Repl.callSiteJson (c : Scry.Repl.CallSite) : Json := Json.mkObj
 /-- The source text of a span. `sp` is a byte range; `text` is character-indexed, so go
 through its byte map. -/
 partial def Scry.Repl.sourceAt (text : String) (sp : Scry.Span) : String :=
-  Scry.ByteMap.slice (Scry.ByteMap.ofString text) sp.start sp.stop
+  Scry.Preproc.ByteMap.slice (Scry.Preproc.ByteMap.ofString text) sp.start sp.stop
 
 partial def Scry.Repl.childWithField (f : Scry.Facts) (id : Nat) (field : String) :
     Option Scry.NodeId :=

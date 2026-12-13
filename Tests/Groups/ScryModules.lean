@@ -30,9 +30,9 @@ def scryReportCase : Case :=
     run := fun _ => do
       let src ← IO.FS.readFile "scry/tests/report-pure.wiz"
       okLibs ("import Deriving\n" ++ src ++ "\n" ++
-        "#eval Scry.htmlEscape \"<script>\"\n" ++
-        "#eval Scry.htmlEscape \"a&b\\\"c'd\"\n" ++
-        "#eval Scry.htmlEscape \"</style>\"\n" ++
+        "#eval Scry.Report.htmlEscape \"<script>\"\n" ++
+        "#eval Scry.Report.htmlEscape \"a&b\\\"c'd\"\n" ++
+        "#eval Scry.Report.htmlEscape \"</style>\"\n" ++
         "#eval String.contains page \"<script\"\n" ++
         "#eval String.contains page \"&lt;script&gt;\"\n" ++
         "#eval String.contains page \"&lt;/style&gt;\"\n" ++
@@ -45,7 +45,7 @@ def scryReportCase : Case :=
         "#eval String.contains page \"CWE-78 (T1)\"\n" ++
         "#eval String.contains page \"http://\"\n" ++
         "#eval String.contains page \"https://\"\n" ++
-        "#eval String.eq page (Scry.renderReport (Scry.ReportMeta.mk \"scry test\" \"\") (.cons sourceFile .nil))\n")
+        "#eval String.eq page (Scry.Report.renderReport (Scry.Report.ReportMeta.mk \"scry test\" \"\") (.cons sourceFile .nil))\n")
         ["\"&lt;script&gt;\"", "\"a&amp;b&quot;c&#39;d\"", "\"&lt;/style&gt;\"",
          ".false", ".true", ".true", ".true", ".true", ".true", ".true", ".true",
          ".true", ".true", ".false", ".false", ".true"] }

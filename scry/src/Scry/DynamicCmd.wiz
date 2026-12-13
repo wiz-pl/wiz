@@ -15,7 +15,7 @@ scry dynamic FILE.c [--cc PATH] [--json] [--sarif OUT] [--timeout SECS]
 
 The command compiles the file with AddressSanitizer/UndefinedBehaviorSanitizer, runs it,
 collects crash/UB/leak events and (when LLVM tools exist) line coverage, maps the events
-to `Scry.Origin` spans, and links each event to a static finding by source line (or
+to `Scry.Sarif.Origin` spans, and links each event to a static finding by source line (or
 function). It prints the dynamic evidence *next to* the static findings; it never edits
 them. A clean run is reported as `no event on this input`, never as "safe".
 -/
@@ -74,7 +74,7 @@ def Scry.DynamicCmd.dynArgs (args : List String) : Except String Scry.DynamicCmd
 -- ## Static sites and correlation
 
 def Scry.DynamicCmd.dynSitesOf (rep : Scry.TaintCmd.TaintReport) : List Scry.Dynamic.DynSite :=
-  let findings := Scry.Dynamic.dynFilterMap (fun f => match Scry.originAt rep.origins f.func f.sink with
+  let findings := Scry.Dynamic.dynFilterMap (fun f => match Scry.Sarif.originAt rep.origins f.func f.sink with
     | .some o => .some (Scry.Dynamic.DynSite.mk f.rule f.func (Scry.FindingKind.show f.kind)
         o.line o.column)
     | .none => .none) rep.findings;
@@ -105,14 +105,14 @@ def Scry.DynamicCmd.dynAnalyze (o : Scry.DynamicCmd.DynCliOpts) : Sys.EIO (Scry.
 
 def Scry.DynamicCmd.dynSarifText (rep : Scry.Dynamic.DynReport) (srep : Option Scry.TaintCmd.TaintReport) : String :=
   match srep with
-  | .none => Json.render (Scry.sarifWith "c" "scry" .nil (Scry.RulePack.mk .nil) .nil
+  | .none => Json.render (Scry.Sarif.sarifWith "c" "scry" .nil (Scry.RulePack.mk .nil) .nil
       (Scry.Dynamic.dynSarifResults rep))
   | .some r =>
     let extra := List.append
-      (List.map (fun b => Scry.boundaryResultJson b.rule b.origin b.func b.point b.message)
+      (List.map (fun b => Scry.Sarif.boundaryResultJson b.rule b.origin b.func b.point b.message)
         (List.append r.boundaries r.memory))
       (Scry.Dynamic.dynSarifResults rep);
-    Json.render (Scry.sarifWith "c" "scry" r.origins r.pack
+    Json.render (Scry.Sarif.sarifWith "c" "scry" r.origins r.pack
       (Scry.TaintCmd.zipFindings r.findings r.checks) extra)
 
 def Scry.DynamicCmd.dynCmd (args : List String) : Sys.EIO Nat :=

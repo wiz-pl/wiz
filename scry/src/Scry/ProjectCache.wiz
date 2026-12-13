@@ -209,7 +209,7 @@ in the same commit as any of:
 * `Scry.Native.parse`/`toCstStore` (kind/field id assignment, span conversion);
 * the `scry-cst 1` spill (`Scry.CstStore.render`/`ofText`);
 * the preprocessing policy that turns `cc -E` output into the `pre` text
-  (`Scry.Preproc.preprocess`, `Scry.markerPaths`, `Scry.normalisePath`,
+  (`Scry.Preproc.preprocess`, `Scry.Preproc.markerPaths`, `Scry.normalisePath`,
   `Scry.ProjectIO.stripSystem`, `Scry.Project.isSystemPath`).
 
 A stale CST is worse than a reparse, so this is a deliberate version stamp rather than a
@@ -276,7 +276,7 @@ def Scry.ProjectCache.digestNats (h : Word.U64) (xs : List Nat) : Word.U64 :=
 parse cache's) covers only `pre.text`, but a `#line` rewrite of the same length blanks to
 the same text; the lowering reads `lineOrig` to stamp every origin and warning, so its key
 must cover the map too (H5). -/
-def Scry.ProjectCache.lowerPreDigest (pre : Scry.Preprocessed) : String :=
+def Scry.ProjectCache.lowerPreDigest (pre : Scry.Preproc.Preprocessed) : String :=
   let h0 := Scry.ProjectCache.digestStr Scry.Identity.fnvOffset pre.text;
   let h1 := List.foldl (fun acc s => Scry.ProjectCache.digestStr acc s) h0 pre.paths;
   let h2 := List.foldl (fun acc s => Scry.ProjectCache.digestStr acc s) h1 pre.texts;

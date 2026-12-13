@@ -253,7 +253,7 @@ that the LRAT check passes.
 
 `sat_decide` closes with `Sat.dag_sound nodes out proof Sat.trivial σ …`; `Sat.trivial :
 IsTrue .true` is checked against `IsTrue (lratCheck (dagFull nodes out) proof)` by the
-kernel running the checker (`SatT.solveDag`'s `h`). `sat_decide_native` instead has the
+kernel running the checker (`SatTactic.SatT.solveDag`'s `h`). `sat_decide_native` instead has the
 tactic add an axiom for that premise, after running the check compiled (the evaluator of
 27a, `Native.decideNative`), and the command decides the axiom by running it before it is
 added:
@@ -283,7 +283,7 @@ definitions, so the first check's axiom is normally `sat3.native✝`.
 * **The flag.** `--trust-native` (27a), only in a `def`'s body (the axiom is named after
   it), a flag and not a grail setting. The command and module cache keys include it, so
   an acceptance is never replayed for a run without it. The tactic itself is
-  `SatT.run .true` (`SatT.checkProof` picks the axiom; `.false` is `sat_decide`).
+  `SatTactic.SatT.run .true` (`SatTactic.SatT.checkProof` picks the axiom; `.false` is `sat_decide`).
 * **The fragment is `sat_decide`'s.** The same reflection, circuit, sharing, solver and
   limits (28b–28c); only the check's premise differs. Parameters are fine (their values
   are in `σ`, not in the check's closed term); a false goal is still the solver's

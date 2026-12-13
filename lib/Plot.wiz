@@ -53,12 +53,12 @@ structure Plot.Point where
 `(3 : Rat.Q)` is shorter; this is for values from a table. -/
 def Plot.frac (n d : Nat) : Rat.Q := match d with
   | .zero => 0
-  | .succ k => Rat.Q.mk (Int.ofNat n) (Int.ofNat (.succ k)) (Int.ofNat_succ_pos k)
+  | .succ k => Rat.Q.mk (Int.ofNat n) (Int.ofNat (.succ k)) (IntOrder.Int.ofNat_succ_pos k)
 
 /-- The exact rational `a / d`, with `a` signed; `d = 0` gives `0`. -/
 def Plot.fracInt (a : Int) (d : Nat) : Rat.Q := match d with
   | .zero => 0
-  | .succ k => Rat.Q.mk a (Int.ofNat (.succ k)) (Int.ofNat_succ_pos k)
+  | .succ k => Rat.Q.mk a (Int.ofNat (.succ k)) (IntOrder.Int.ofNat_succ_pos k)
 
 /-- A point from two rationals. -/
 def Plot.pt (x y : Rat.Q) : Plot.Point := Plot.Point.mk x y

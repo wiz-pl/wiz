@@ -130,17 +130,17 @@ def Scry.ReportCmd.reportTaintOpts (o : Scry.ReportCmd.ReportOpts) (file : Strin
 
 -- ## Filling the page structures
 
-def Scry.ReportCmd.reportStepOf (m : Scry.OriginMap) (p : Scry.PathNode) : Scry.ReportStep :=
-  match Scry.originAt m p.func p.point with
-  | .some o => Scry.ReportStep.mk (Scry.PathKind.show p.kind) p.func o.uri o.line o.column
+def Scry.ReportCmd.reportStepOf (m : Scry.Sarif.OriginMap) (p : Scry.PathNode) : Scry.Report.ReportStep :=
+  match Scry.Sarif.originAt m p.func p.point with
+  | .some o => Scry.Report.ReportStep.mk (Scry.PathKind.show p.kind) p.func o.uri o.line o.column
       o.endLine o.endColumn
-  | .none => Scry.ReportStep.mk (Scry.PathKind.show p.kind) p.func "" 0 0 0 0
+  | .none => Scry.Report.ReportStep.mk (Scry.PathKind.show p.kind) p.func "" 0 0 0 0
 
-def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scry.RuleFinding)
-    (checked : Bool) (hit : Option Scry.TaintCmd.DiffHit) : Scry.ReportFinding :=
-  let sink := match Scry.originAt m f.func f.sink with
+def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding)
+    (checked : Bool) (hit : Option Scry.TaintCmd.DiffHit) : Scry.Report.ReportFinding :=
+  let sink := match Scry.Sarif.originAt m f.func f.sink with
     | .some o => o
-    | .none => Scry.Origin.mk file 0 0 0 0;
+    | .none => Scry.Sarif.Origin.mk file 0 0 0 0;
   let shown : Bool := match hit with
     | .none => .true
     | .some h => h.visible;
@@ -151,13 +151,13 @@ def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scr
     | .none => 0
     | .some h => h.line;
   let id := Scry.Workflow.wfId "c" f file;
-  Scry.ReportFinding.mk
+  Scry.Report.ReportFinding.mk
     id                              -- anchor; `renderReport` disambiguates a collision
     id
     file
     f.rule
     (Scry.Severity.show f.severity)
-    (Scry.reportCwe f.rule)
+    (Scry.Report.reportCwe f.rule)
     (Scry.Workflow.wfCweTier f.rule)
     f.message
     f.func
@@ -177,7 +177,7 @@ def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scr
     []                              -- rejected
 
 def Scry.ReportCmd.reportWarningOf (w : Scry.TaintCmd.BoundaryFinding) (hit : Option Scry.TaintCmd.DiffHit) :
-    Scry.ReportWarning :=
+    Scry.Report.ReportWarning :=
   let line := match w.origin with
     | .some o => o.line
     | .none => 0;
@@ -187,12 +187,12 @@ def Scry.ReportCmd.reportWarningOf (w : Scry.TaintCmd.BoundaryFinding) (hit : Op
   let shown : Bool := match hit with
     | .none => .true
     | .some h => h.visible;
-  Scry.ReportWarning.mk w.rule w.message w.func line column shown
+  Scry.Report.ReportWarning.mk w.rule w.message w.func line column shown
 
 /-- Zip findings, their checked flags and their diff hits (like `Scry.TaintCmd.findingRows`,
 but into the page's structure). -/
-partial def Scry.ReportCmd.reportFindingsGo (file : String) (m : Scry.OriginMap) :
-    List Scry.RuleFinding → List Bool → List Scry.TaintCmd.DiffHit → List Scry.ReportFinding
+partial def Scry.ReportCmd.reportFindingsGo (file : String) (m : Scry.Sarif.OriginMap) :
+    List Scry.RuleFinding → List Bool → List Scry.TaintCmd.DiffHit → List Scry.Report.ReportFinding
   | .nil, _, _ => .nil
   | .cons f fs, .cons c cs, .cons h hs =>
     List.cons (Scry.ReportCmd.reportFindingOf file m f c (.some h))
@@ -208,7 +208,7 @@ partial def Scry.ReportCmd.reportFindingsGo (file : String) (m : Scry.OriginMap)
       (Scry.ReportCmd.reportFindingsGo file m fs .nil .nil)
 
 /-- The diff hits for findings (empty outside diff mode, or in `--diff all`). -/
-def Scry.ReportCmd.reportFindingHits (dm : Option Scry.TaintCmd.DiffMode) (m : Scry.OriginMap)
+def Scry.ReportCmd.reportFindingHits (dm : Option Scry.TaintCmd.DiffMode) (m : Scry.Sarif.OriginMap)
     (fs : List Scry.RuleFinding) : List Scry.TaintCmd.DiffHit :=
   match dm with
   | .none => .nil
@@ -239,7 +239,7 @@ def Scry.ReportCmd.reportFileAnchor (file : String) : String :=
   "file_" ++ Scry.Workflow.wfHex (Scry.Workflow.wfFnv (Scry.Workflow.wfNormalizePath file))
 
 /-- Analyse one file and fill its page section. -/
-def Scry.ReportCmd.reportFileOf (o : Scry.ReportCmd.ReportOpts) (file : String) : Sys.EIO Scry.ReportFile := do
+def Scry.ReportCmd.reportFileOf (o : Scry.ReportCmd.ReportOpts) (file : String) : Sys.EIO Scry.Report.ReportFile := do
   text ← Sys.FS.readFile file;
   let topts := Scry.ReportCmd.reportTaintOpts o file;
   rep ← Scry.TaintCmd.analyzeFile topts;
@@ -253,8 +253,8 @@ def Scry.ReportCmd.reportFileOf (o : Scry.ReportCmd.ReportOpts) (file : String) 
   let memory := List.map (fun r => Scry.ReportCmd.reportWarningOf r.w r.hit)
     (Scry.TaintCmd.warnRows rep.memory mh);
   let diffLines := Scry.ReportCmd.reportDiffLines dm fh bh mh;
-  Sys.EIO.pure (Scry.ReportFile.mk file (Scry.ReportCmd.reportFileAnchor file) text
-    (Scry.reportSortFindings findings) boundaries memory diffLines.1 diffLines.2)
+  Sys.EIO.pure (Scry.Report.ReportFile.mk file (Scry.ReportCmd.reportFileAnchor file) text
+    (Scry.Report.reportSortFindings findings) boundaries memory diffLines.1 diffLines.2)
 
 -- ## Discovery and the command
 
@@ -364,7 +364,7 @@ def Scry.ReportCmd.reportOutTarget (o : Scry.ReportCmd.ReportOpts) (files : List
           ++ " (choose a name outside " ++ o.path ++ ", or one that is not *.c)")
       | .false => Sys.EIO.pure target
 
-partial def Scry.ReportCmd.reportFilesGo (o : Scry.ReportCmd.ReportOpts) : List String → Sys.EIO (List Scry.ReportFile)
+partial def Scry.ReportCmd.reportFilesGo (o : Scry.ReportCmd.ReportOpts) : List String → Sys.EIO (List Scry.Report.ReportFile)
   | .nil => Sys.EIO.pure .nil
   | .cons f rest => do
     r ← Scry.ReportCmd.reportFileOf o f;
@@ -389,8 +389,8 @@ def Scry.ReportCmd.reportRun (o : Scry.ReportCmd.ReportOpts) : Sys.EIO Nat := do
       | _ => String.append
           "No C files were found under this path; the page has no findings. " linkNote
     | _ => linkNote;
-  let page := Scry.renderReport
-    (Scry.ReportMeta.mk "scry 0.1.0-dev (S1)" note) reps;
+  let page := Scry.Report.renderReport
+    (Scry.Report.ReportMeta.mk "scry 0.1.0-dev (S1)" note) reps;
   Sys.FS.writeFile out page;
   let findings := List.foldl (fun acc r => Nat.add acc (List.length r.findings)) 0 reps;
   Sys.EIO.lift (IO.println ("wrote HTML report: " ++ o.out ++ " ("

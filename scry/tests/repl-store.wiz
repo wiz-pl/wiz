@@ -37,9 +37,9 @@ def run : Sys.EIO Unit := do
     "fixture.c" .none .false
     (Json.mkObj [("rule", Json.mkStr "command-injection")]) oldArt
     .none .none .none .none .none 100 100;
-  stepd ← Scry.wfEnsureDir oldArt;
+  stepd ← Scry.Repro.wfEnsureDir oldArt;
   stepw ← Scry.WorkflowCmd.wfWriteBundle r;
-  stepm ← Scry.wfEnsureDir Scry.Repl.dir;
+  stepm ← Scry.Repro.wfEnsureDir Scry.Repl.dir;
   Sys.FS.writeFile Scry.Repl.legacyFindingsPath
     (Scry.Workflow.wfStoreText (Scry.Workflow.WfStore.mk [r]));
 

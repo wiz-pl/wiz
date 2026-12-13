@@ -43,7 +43,7 @@ Scry.AiFixpoint.fixpoint early and marks the result `truncated`, with a `scry/bu
   `scry/lowering/parse-recovery` warning. `Scry.Lower.lowerTU` unwraps recovery `ERROR` nodes,
   so a single top-level `ERROR` cannot silently turn the whole unit into zero findings.
 * **lower.** `Scry.Lower.lowerTU` (S2). Every statement/terminator carries a `Scry.Wil.Span`;
-  `Scry.TaintCmd.originEntries` turns those into the `Scry.OriginMap` SARIF and the human output
+  `Scry.TaintCmd.originEntries` turns those into the `Scry.Sarif.OriginMap` SARIF and the human output
   use. A construct the lowering cannot model is **havoc plus a warning**; those warnings
   are printed (and written to SARIF as `lowering-boundary` results), never dropped as a
   silent false negative.
@@ -312,12 +312,12 @@ map (columns are characters, spans are bytes) and the byte offset of each line s
 Built once per file; a `Scry.Wil.Span` is a byte range, and every column this module emits
 (SARIF and the human report) is a 1-based character column. -/
 structure Scry.TaintCmd.TextIndex where
-  map : Scry.ByteMap
+  map : Scry.Preproc.ByteMap
   lineStarts : WordArray.U32Array
 
 /-- The indexes of `text`, built in one pass over it. -/
 def Scry.TaintCmd.TextIndex.ofString (text : String) : Scry.TaintCmd.TextIndex :=
-  Scry.TaintCmd.TextIndex.mk (Scry.ByteMap.ofString text) (Scry.TaintCmd.lineStartsOf text)
+  Scry.TaintCmd.TextIndex.mk (Scry.Preproc.ByteMap.ofString text) (Scry.TaintCmd.lineStartsOf text)
 
 /-- A 1-based line and **character** column for a byte offset. The line table holds byte
 offsets; the column goes through the text's byte map, so a multibyte character before
@@ -326,11 +326,11 @@ def Scry.TaintCmd.lineColFrom (idx : Scry.TaintCmd.TextIndex) (off : Nat) : Nat 
   let starts := idx.lineStarts;
   let n := WordArray.U32Array.size starts;
   match Nat.beq n 0 with
-  | .true => (1, Nat.succ (Scry.ByteMap.charOfByte idx.map off))
+  | .true => (1, Nat.succ (Scry.Preproc.ByteMap.charOfByte idx.map off))
   | .false =>
     let i := Scry.CstStore.lineIndexGo starts off 0 (Nat.sub n 1);
     let lo := Word.UIntN.toNat (WordArray.U32Array.get starts i);
-    (Nat.succ i, Scry.ByteMap.colOf idx.map off lo)
+    (Nat.succ i, Scry.Preproc.ByteMap.colOf idx.map off lo)
 
 /-- The old signature, kept for callers that only have the text (it builds the byte map
 and line table first, so prefer `originOfSpanAt` when several spans are located). -/
@@ -339,13 +339,13 @@ def Scry.TaintCmd.lineColAt (text : String) (off : Nat) : Nat × Nat :=
 
 /-- The SARIF origin of a `Scry.Wil.Span`. `endColumn` is exclusive; an empty span still gets
 a one-character region so a result has a visible place. -/
-def Scry.TaintCmd.originOfSpanAt (uri : String) (idx : Scry.TaintCmd.TextIndex) (sp : Scry.Wil.Span) : Scry.Origin :=
+def Scry.TaintCmd.originOfSpanAt (uri : String) (idx : Scry.TaintCmd.TextIndex) (sp : Scry.Wil.Span) : Scry.Sarif.Origin :=
   let start := Scry.TaintCmd.lineColFrom idx sp.start;
   let stop := Scry.TaintCmd.lineColFrom idx sp.stop;
   let endCol := match Nat.beq sp.stop sp.start with
     | .true => Nat.succ start.2
     | .false => stop.2;
-  Scry.Origin.mk uri start.1 start.2 stop.1 endCol
+  Scry.Sarif.Origin.mk uri start.1 start.2 stop.1 endCol
 
 def Scry.TaintCmd.spanAtPoint (g : Scry.Analysis.Fn) (n : Nat) : Option Scry.Wil.Span :=
   match Scry.Analysis.nodeStmt g n with
@@ -355,27 +355,27 @@ def Scry.TaintCmd.spanAtPoint (g : Scry.Analysis.Fn) (n : Nat) : Option Scry.Wil
     | .none => .none
 
 /-- The old `text`-only origin lookup: builds the indexes and locates one span. -/
-def Scry.TaintCmd.originOfSpan (uri text : String) (sp : Scry.Wil.Span) : Scry.Origin :=
+def Scry.TaintCmd.originOfSpan (uri text : String) (sp : Scry.Wil.Span) : Scry.Sarif.Origin :=
   Scry.TaintCmd.originOfSpanAt uri (Scry.TaintCmd.TextIndex.ofString text) sp
 
 def Scry.TaintCmd.originEntryAt (uri : String) (idx : Scry.TaintCmd.TextIndex) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn)
-    (n : Nat) : Option Scry.OriginEntry :=
+    (n : Nat) : Option Scry.Sarif.OriginEntry :=
   match Scry.TaintCmd.spanAtPoint g n with
   | .none => .none
-  | .some sp => .some (Scry.OriginEntry.mk fn.name n (Scry.TaintCmd.originOfSpanAt uri idx sp))
+  | .some sp => .some (Scry.Sarif.OriginEntry.mk fn.name n (Scry.TaintCmd.originOfSpanAt uri idx sp))
 
 def Scry.TaintCmd.originEntriesOfFunc (uri : String) (idx : Scry.TaintCmd.TextIndex) (fn : Scry.Wil.Func) :
-    List Scry.OriginEntry :=
+    List Scry.Sarif.OriginEntry :=
   let g := Scry.Analysis.flatten fn;
   Scry.Lower.filterMapOpt (fun n => Scry.TaintCmd.originEntryAt uri idx fn g n) (Scry.Analysis.range g.count)
 
 /-- Every `(function, program point) -> span` entry of the lowered unit. -/
 def Scry.TaintCmd.originEntries (uri : String) (idx : Scry.TaintCmd.TextIndex) (funcs : List Scry.Wil.Func) :
-    Scry.OriginMap :=
+    Scry.Sarif.OriginMap :=
   Scry.Analysis.concatLists (fun fn => Scry.TaintCmd.originEntriesOfFunc uri idx fn) funcs
 
-def Scry.TaintCmd.locationText (m : Scry.OriginMap) (func : String) (point : Nat) : String :=
-  match Scry.originAt m func point with
+def Scry.TaintCmd.locationText (m : Scry.Sarif.OriginMap) (func : String) (point : Nat) : String :=
+  match Scry.Sarif.originAt m func point with
   | .some o => o.uri ++ ":" ++ Nat.repr o.line ++ ":" ++ Nat.repr o.column
   | .none => func ++ ":" ++ Nat.repr point
 
@@ -391,7 +391,7 @@ structure Scry.TaintCmd.BoundaryFinding where
   func : String
   /-- The program point it belongs to (0 for a lowering warning). -/
   point : Nat
-  origin : Option Scry.Origin
+  origin : Option Scry.Sarif.Origin
 
 -- ## Diff-aware review mode
 --
@@ -465,10 +465,10 @@ def Scry.TaintCmd.loadDiffMode (o : Scry.TaintCmd.TaintOpts) : Sys.EIO (Option S
   | .some _, .some _ => Sys.EIO.fail "--diff and --changed-lines are mutually exclusive"
 
 /-- The first path step whose origin is on a changed line. -/
-def Scry.TaintCmd.firstChangedPathLine (dm : Scry.TaintCmd.DiffMode) (m : Scry.OriginMap) :
+def Scry.TaintCmd.firstChangedPathLine (dm : Scry.TaintCmd.DiffMode) (m : Scry.Sarif.OriginMap) :
     List Scry.PathNode → Option Nat
   | .nil => .none
-  | .cons p rest => match Scry.originAt m p.func p.point with
+  | .cons p rest => match Scry.Sarif.originAt m p.func p.point with
     | .some o => match Scry.Diff.diffLineInRanges o.line dm.selection.ranges with
       | .true => .some o.line
       | .false => Scry.TaintCmd.firstChangedPathLine dm m rest
@@ -490,11 +490,11 @@ def Scry.TaintCmd.diffFileVerdict (dm : Scry.TaintCmd.DiffMode) : Option Scry.Ta
             | .zero => .some (Scry.TaintCmd.DiffHit.mk .false "no-hunk" 0)
             | _ => .none
 
-def Scry.TaintCmd.diffHitFinding (dm : Scry.TaintCmd.DiffMode) (m : Scry.OriginMap)
+def Scry.TaintCmd.diffHitFinding (dm : Scry.TaintCmd.DiffMode) (m : Scry.Sarif.OriginMap)
     (f : Scry.RuleFinding) : Scry.TaintCmd.DiffHit :=
   match Scry.TaintCmd.diffFileVerdict dm with
   | .some h => h
-  | .none => match Scry.originAt m f.func f.sink with
+  | .none => match Scry.Sarif.originAt m f.func f.sink with
     | .some o => match Scry.Diff.diffLineInRanges o.line dm.selection.ranges with
       | .true => Scry.TaintCmd.DiffHit.mk .true "sink" o.line
       | .false => match Scry.TaintCmd.firstChangedPathLine dm m f.path with
@@ -672,11 +672,11 @@ def Scry.TaintCmd.boundaryFindings (uri : String) (idx : Scry.TaintCmd.TextIndex
 
 /-- The points-to diagnostics as warning findings, located with the same origin map the
 findings use. -/
-def Scry.TaintCmd.memoryFindings (origins : Scry.OriginMap) (ws : List Scry.RuleTaint.MemWarning) :
+def Scry.TaintCmd.memoryFindings (origins : Scry.Sarif.OriginMap) (ws : List Scry.RuleTaint.MemWarning) :
     List Scry.TaintCmd.BoundaryFinding :=
   List.map (fun w => Scry.TaintCmd.BoundaryFinding.mk
     (Scry.RuleTaint.MemWarnKind.ruleId w.kind) w.detail
-    w.func w.point (Scry.originAt origins w.func w.point)) ws
+    w.func w.point (Scry.Sarif.originAt origins w.func w.point)) ws
 
 -- ## Derivation status
 
@@ -698,7 +698,7 @@ def Scry.TaintCmd.renderPathNode (p : Scry.PathNode) : String :=
 def Scry.TaintCmd.renderPath (path : List Scry.PathNode) : String :=
   String.intercalate " -> " (List.map Scry.TaintCmd.renderPathNode path)
 
-def Scry.TaintCmd.renderFinding (m : Scry.OriginMap) (f : Scry.RuleFinding) (checked : Bool) : String :=
+def Scry.TaintCmd.renderFinding (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) (checked : Bool) : String :=
   Scry.TaintCmd.locationText m f.func f.sink ++ ": " ++ Scry.Severity.show f.severity ++ ": "
   ++ f.rule ++ ": " ++ f.message ++ " [" ++ f.func ++ "] (" ++ Scry.TaintCmd.statusText checked ++ ")"
   ++ "\n  path: " ++ Scry.TaintCmd.renderPath f.path
@@ -709,11 +709,11 @@ def Scry.TaintCmd.renderBoundary (b : Scry.TaintCmd.BoundaryFinding) : String :=
     | .none => b.func;
   loc ++ ": warning: " ++ b.rule ++ ": " ++ b.message ++ " [" ++ b.func ++ "] (unchecked)"
 
-def Scry.TaintCmd.renderOriginEntry (e : Scry.OriginEntry) : String :=
+def Scry.TaintCmd.renderOriginEntry (e : Scry.Sarif.OriginEntry) : String :=
   e.func ++ ":" ++ Nat.repr e.point ++ " -> " ++ e.origin.uri ++ ":"
   ++ Nat.repr e.origin.line ++ ":" ++ Nat.repr e.origin.column
 
-def Scry.TaintCmd.renderOriginMap (m : Scry.OriginMap) : String :=
+def Scry.TaintCmd.renderOriginMap (m : Scry.Sarif.OriginMap) : String :=
   String.intercalate "\n" (List.map Scry.TaintCmd.renderOriginEntry m)
 
 -- ## Diff-filtered output rows
@@ -751,7 +751,7 @@ def Scry.TaintCmd.rowVisible (hit : Option Scry.TaintCmd.DiffHit) : Bool :=
   | .none => .true
   | .some h => h.visible
 
-def Scry.TaintCmd.renderFindingHit (m : Scry.OriginMap) (row : Scry.TaintCmd.FindingRow) : String :=
+def Scry.TaintCmd.renderFindingHit (m : Scry.Sarif.OriginMap) (row : Scry.TaintCmd.FindingRow) : String :=
   let base := Scry.TaintCmd.renderFinding m row.f row.checked;
   match row.hit with
   | .none => base
@@ -767,7 +767,7 @@ def Scry.TaintCmd.renderBoundaryHit (row : Scry.TaintCmd.WarnRow) : String :=
     | .true => base
     | .false => base ++ " [" ++ Scry.TaintCmd.diffLineText h ++ "]"
 
-def Scry.TaintCmd.printFindingRows (m : Scry.OriginMap) (rs : List Scry.TaintCmd.FindingRow) : Sys.EIO Unit :=
+def Scry.TaintCmd.printFindingRows (m : Scry.Sarif.OriginMap) (rs : List Scry.TaintCmd.FindingRow) : Sys.EIO Unit :=
   match rs with
   | .nil => Sys.EIO.pure ()
   | .cons r rest => match Scry.TaintCmd.rowVisible r.hit with
@@ -787,7 +787,7 @@ def Scry.TaintCmd.printWarnRows (rs : List Scry.TaintCmd.WarnRow) : Sys.EIO Unit
 
 -- ## JSON
 
-def Scry.TaintCmd.originJson (o : Scry.Origin) : Json :=
+def Scry.TaintCmd.originJson (o : Scry.Sarif.Origin) : Json :=
   Json.mkObj
     [ ("uri", Json.mkStr o.uri)
     , ("startLine", Json.ofNat o.line)
@@ -795,8 +795,8 @@ def Scry.TaintCmd.originJson (o : Scry.Origin) : Json :=
     , ("endLine", Json.ofNat o.endLine)
     , ("endColumn", Json.ofNat o.endColumn) ]
 
-def Scry.TaintCmd.tlocationJson (m : Scry.OriginMap) (func : String) (point : Nat) : Json :=
-  match Scry.originAt m func point with
+def Scry.TaintCmd.tlocationJson (m : Scry.Sarif.OriginMap) (func : String) (point : Nat) : Json :=
+  match Scry.Sarif.originAt m func point with
   | .some o => Scry.TaintCmd.originJson o
   | .none => Json.mkObj
       [("function", Json.mkStr func), ("programPoint", Json.ofNat point)]
@@ -808,7 +808,7 @@ def Scry.TaintCmd.pathNodeJson (p : Scry.PathNode) : Json :=
     , ("var", Json.ofNat p.var)
     , ("kind", Json.mkStr (Scry.PathKind.show p.kind)) ]
 
-def Scry.TaintCmd.findingFields (m : Scry.OriginMap) (f : Scry.RuleFinding)
+def Scry.TaintCmd.findingFields (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding)
     (checked : Bool) : List (String × Json) :=
   [ ("rule", Json.mkStr f.rule)
   , ("severity", Json.mkStr (Scry.Severity.show f.severity))
@@ -822,11 +822,11 @@ def Scry.TaintCmd.findingFields (m : Scry.OriginMap) (f : Scry.RuleFinding)
   , ("location", Scry.TaintCmd.tlocationJson m f.func f.sink)
   , ("path", Json.mkArr (List.map Scry.TaintCmd.pathNodeJson f.path)) ]
 
-def Scry.TaintCmd.findingJson (m : Scry.OriginMap) (f : Scry.RuleFinding) (checked : Bool) : Json :=
+def Scry.TaintCmd.findingJson (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) (checked : Bool) : Json :=
   Json.mkObj (Scry.TaintCmd.findingFields m f checked)
 
 /-- A finding's JSON plus its diff verdict (only used in diff mode). -/
-def Scry.TaintCmd.findingJsonHit (m : Scry.OriginMap) (f : Scry.RuleFinding) (checked : Bool)
+def Scry.TaintCmd.findingJsonHit (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) (checked : Bool)
     (hit : Scry.TaintCmd.DiffHit) : Json :=
   Json.mkObj (List.append (Scry.TaintCmd.findingFields m f checked)
     [("diff", Scry.TaintCmd.diffHitJson hit)])
@@ -874,7 +874,7 @@ structure Scry.TaintCmd.TaintReport where
   checks : List Bool
   /-- The certificates behind `checks` (the workflow bundle keeps them as evidence). -/
   certificates : List (Option Scry.Certify.Certificate)
-  origins : Scry.OriginMap
+  origins : Scry.Sarif.OriginMap
   boundaries : List Scry.TaintCmd.BoundaryFinding
   /-- Points-to diagnostics: unknown memory, use after free, unresolved indirect calls. -/
   memory : List Scry.TaintCmd.BoundaryFinding
@@ -1037,7 +1037,7 @@ def Scry.TaintCmd.parseRecoveryFindings (uri text : String) (cst : Scry.CstStore
           ++ " ERROR/MISSING node(s); no function definitions recovered (unit not analysed)"
       | .false => "parse recovery: " ++ Nat.repr errs
           ++ " ERROR/MISSING node(s); analysed " ++ Nat.repr funcs ++ " recovered function(s)"
-    let origin : Option Scry.Origin := match Scry.CstStore.firstError cst with
+    let origin : Option Scry.Sarif.Origin := match Scry.CstStore.firstError cst with
       | .some i =>
         let sp := Scry.CstStore.spanOf cst i;
         .some (Scry.TaintCmd.originOfSpan uri text (Scry.Wil.Span.mk 0 sp.start sp.stop i 0 0))
@@ -1210,7 +1210,7 @@ def Scry.TaintCmd.analyzeFile (o : Scry.TaintCmd.TaintOpts) : Sys.EIO Scry.Taint
   startMs ← Sys.EIO.lift Scry.Budget.nowMs;
   text ← Sys.FS.readFile o.file;
   let idx := Scry.TaintCmd.TextIndex.ofString text;
-  Scry.TaintCmd.reportStage o startMs "read" (Nat.repr (Scry.textByteLength text) ++ " bytes, "
+  Scry.TaintCmd.reportStage o startMs "read" (Nat.repr (Scry.Preproc.textByteLength text) ++ " bytes, "
     ++ Nat.repr (WordArray.U32Array.size idx.lineStarts) ++ " lines");
   match String.endsWith o.file ".cs" with
   | .true => Scry.TaintCmd.analyzeCsFile o startMs text idx
@@ -1237,7 +1237,7 @@ def Scry.TaintCmd.zipFindings (fs : List Scry.RuleFinding) (cs : List Bool) :
   | .cons f rest, .cons c cs' => .cons (f, c) (Scry.TaintCmd.zipFindings rest cs')
   | .cons f rest, .nil => .cons (f, .false) (Scry.TaintCmd.zipFindings rest .nil)
 
-def Scry.TaintCmd.printFindings (m : Scry.OriginMap) (fs : List Scry.RuleFinding)
+def Scry.TaintCmd.printFindings (m : Scry.Sarif.OriginMap) (fs : List Scry.RuleFinding)
     (cs : List Bool) : Sys.EIO Unit :=
   match fs, cs with
   | .nil, _ => Sys.EIO.pure ()
@@ -1389,14 +1389,14 @@ def Scry.TaintCmd.runTaint (o : Scry.TaintCmd.TaintOpts) : Sys.EIO Nat := do
   | .some out => do
     let notesBoundary := List.map (fun n => Scry.TaintCmd.BoundaryFinding.mk n.rule n.message
       "<budget>" 0 .none) notes;
-    let sarifText := Scry.renderSarifWithBaselines "c" "scry" origins pack
-      (List.map (fun r => Scry.SarifFinding.mk r.f r.checked
+    let sarifText := Scry.Sarif.renderSarifWithBaselines "c" "scry" origins pack
+      (List.map (fun r => Scry.Sarif.SarifFinding.mk r.f r.checked
         (Scry.TaintCmd.baselineOfRow dmOpt r.hit)) frows)
       (List.append
-        (List.map (fun r => Scry.boundaryResultJsonFull r.w.rule r.w.origin r.w.func
+        (List.map (fun r => Scry.Sarif.boundaryResultJsonFull r.w.rule r.w.origin r.w.func
           r.w.point r.w.message o.file
           (Scry.TaintCmd.baselineOfRow dmOpt r.hit)) (List.append brows mrows))
-        (List.map (fun b => Scry.boundaryResultJsonFull b.rule b.origin b.func b.point
+        (List.map (fun b => Scry.Sarif.boundaryResultJsonFull b.rule b.origin b.func b.point
           b.message o.file .none) notesBoundary));
     Sys.FS.writeFile out sarifText;
     Sys.EIO.lift (Sys.IO.ePrintln ("wrote SARIF 2.1.0: " ++ out ++ " ("

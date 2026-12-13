@@ -52,16 +52,16 @@ def main : IO Unit := Sys.EIO.toIO (do
       (Scry.Identity.boundaryId "scry/memory/use-after-free" "./a.c" "main" "detail"))
       (String.startsWith (Scry.Identity.boundaryId "scry/memory/use-after-free" "a.c" "main" "detail") "b_"));
 
-  let text := Scry.renderSarifWithBaselines "c" "scry" .nil (Scry.RulePack.mk .nil)
-    (List.cons (Scry.SarifFinding.mk f1 .true (.some "new")) .nil) .nil;
+  let text := Scry.Sarif.renderSarifWithBaselines "c" "scry" .nil (Scry.RulePack.mk .nil)
+    (List.cons (Scry.Sarif.SarifFinding.mk f1 .true (.some "new")) .nil) .nil;
   check "sarif: partialFingerprints is present"
     (String.contains text (Scry.Identity.semanticId "c" f1 ""));
   check "sarif: the result rule id is scry/c/<rule>"
     (String.contains text "\"ruleId\":\"scry/c/command-injection\"");
   check "sarif: baselineState new is present"
     (String.contains text "\"baselineState\":\"new\"");
-  let text2 := Scry.renderSarifWithBaselines "c" "scry" .nil (Scry.RulePack.mk .nil)
-    (List.cons (Scry.SarifFinding.mk f1 .true (.some "unchanged")) .nil) .nil;
+  let text2 := Scry.Sarif.renderSarifWithBaselines "c" "scry" .nil (Scry.RulePack.mk .nil)
+    (List.cons (Scry.Sarif.SarifFinding.mk f1 .true (.some "unchanged")) .nil) .nil;
   check "sarif: baselineState unchanged is present"
     (String.contains text2 "\"baselineState\":\"unchanged\"")
 )

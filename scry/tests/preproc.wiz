@@ -60,15 +60,15 @@ def spanEq (a b : Scry.Wil.Span) : Bool :=
     [(a.file, b.file), (a.start, b.start), (a.stop, b.stop), (a.node, b.node),
      (a.line, b.line), (a.col, b.col)]
 
-/-- The nodes whose indexed origin (`Scry.mapSpanAt`, what `Scry.Lower.Cst.ofPreprocessed`
-uses) differs from the reference `Scry.mapSpan`, and how many reference origins took the
+/-- The nodes whose indexed origin (`Scry.Preproc.mapSpanAt`, what `Scry.Lower.Cst.ofPreprocessed`
+uses) differs from the reference `Scry.Preproc.mapSpan`, and how many reference origins took the
 line fallback (so both branches are compared). -/
-def spanDisagreements (pre : Scry.Preprocessed) (store : Scry.CstStore) : Nat × Nat :=
-  let ix := Scry.spanIndexOf pre;
+def spanDisagreements (pre : Scry.Preproc.Preprocessed) (store : Scry.CstStore) : Nat × Nat :=
+  let ix := Scry.Preproc.spanIndexOf pre;
   List.foldl (fun acc i =>
     let sp := Scry.CstStore.spanOf store i;
-    let want := Scry.mapSpan pre i sp.start sp.stop;
-    let got := Scry.mapSpanAt ix i sp.start sp.stop;
+    let want := Scry.Preproc.mapSpan pre i sp.start sp.stop;
+    let got := Scry.Preproc.mapSpanAt ix i sp.start sp.stop;
     let exactWant := Nat.beq (Nat.sub want.stop want.start) (Nat.sub sp.stop sp.start);
     (match spanEq want got with
       | .true => acc.1
@@ -83,9 +83,9 @@ def main : IO Unit := Sys.EIO.toIO (do
   out ← Sys.Process.output "cc" ["-E", "-ffreestanding", "-DWITH_OFFSET=1", path] "";
   match out.status with
   | .exited 0 => do
-    let paths := Scry.markerPaths path out.stdout;
+    let paths := Scry.Preproc.markerPaths path out.stdout;
     texts ← loadTexts paths;
-    let pre := Scry.preprocess path out.stdout texts;
+    let pre := Scry.Preproc.preprocess path out.stdout texts;
     st ← Scry.Native.parseCheckedText path pre.text;
     store ← Sys.EIO.lift (Scry.Native.toCstStore path st);
     let cst := Scry.Lower.Cst.ofPreprocessed pre store;

@@ -18,7 +18,7 @@ tree-sitter-c-sharp, anything else with tree-sitter-c:
 `scry-cst -E [-DFOO=1] [-I dir]… FILE` runs the toolchain's preprocessor (`cc -E
 -ffreestanding FILE …`), blanks its line markers with `Scry.Preproc`, parses the
 preprocessed text, and spills that store. The spill's spans are offsets into the
-preprocessed text; the checked-in `.i` fixture plus `Scry.Preprocessed` recover the
+preprocessed text; the checked-in `.i` fixture plus `Scry.Preproc.Preprocessed` recover the
 original files. `-ffreestanding` keeps GCC from injecting its own `stdc-predef.h`, so
 the fixture's marker paths are the source's own.
 
@@ -57,9 +57,9 @@ def Scry.spillPreprocessed (flags : List String) (path : String) : Sys.EIO Unit 
     (List.append flags (.cons path .nil))) "";
   match out.status with
   | .exited 0 => do
-    let paths := Scry.markerPaths path out.stdout;
+    let paths := Scry.Preproc.markerPaths path out.stdout;
     texts ← Scry.loadTexts paths;
-    let pre := Scry.preprocess path out.stdout texts;
+    let pre := Scry.Preproc.preprocess path out.stdout texts;
     st ← Scry.Native.parseCheckedText path pre.text;
     store ← Sys.EIO.lift (Scry.Native.toCstStore path st);
     Sys.EIO.lift (IO.print (Scry.CstStore.render store))
