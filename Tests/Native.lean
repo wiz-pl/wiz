@@ -770,7 +770,7 @@ def group : Group where
         noErrors ms
         expect ms "s100 is accepted on the strength of native evaluation" },
     { name := "word arithmetic, many steps (slow for the kernel, fast natively)", run := fun _ => do
-        let ms ← msgs (lcg ++ s!"def it : iter 20000 (UIntN.ofNat 16 1) = UIntN.ofNat 16 {lcgValue 20000} := native_refl\n#print axioms it\n")
+        let ms ← msgs (lcg ++ s!"def it : iter 20000 (Word.UIntN.ofNat 16 1) = Word.UIntN.ofNat 16 {lcgValue 20000} := native_refl\n#print axioms it\n")
         noErrors ms
         expect ms "'it' depends on axioms: [it.native✝" },
     { name := "a word read back with its range proof, marked (#145 × #128)", run := fun _ => do
@@ -792,7 +792,7 @@ def group : Group where
     { name := "a false equation is refuted", run := fun _ => do
         let ms ← msgs (sumTo ++ "def bad : sumTo 10 = 54 := native_refl\n")
         expect ms "error: native_refl: native evaluation refutes it: the left-hand side is 55, the right-hand side 54"
-        let ms ← msgs (lcg ++ s!"def bad : iter 1000 (UIntN.ofNat 16 1) = UIntN.ofNat 16 {lcgValue 1000 + 1} := native_refl\n")
+        let ms ← msgs (lcg ++ s!"def bad : iter 1000 (Word.UIntN.ofNat 16 1) = Word.UIntN.ofNat 16 {lcgValue 1000 + 1} := native_refl\n")
         expect ms "error: native_refl: native evaluation refutes it" },
     { name := "only first-order data: functions and types are refused", run := fun _ => do
         let ms ← msgs (sumTo ++ "def f : (fun (x : Nat) => x) = (fun (x : Nat) => sumTo x) := native_refl\n")
@@ -895,7 +895,7 @@ def group : Group where
         let store ← Cache.Store.memory (R := ZeroOneMany)
         let modOk := "import Prelude\ndef f (n : Nat) : Nat := Nat.add n n\n"
         let modBad := "import Prelude\ndef f (n : Nat) : Nat := Nat.add n 1\n"
-        let main := "import M\ndef x : f 2 = 4 := native_refl\n#print axioms x\n"
+        let main := "import M\ndef x : M.f 2 = 4 := native_refl\n#print axioms x\n"
         noErrors (← viaStore store modOk main true)
         -- the same text without the flag: the acceptance is not replayed
         expect (← viaStore store modOk main false) "error: native evaluation is not enabled"

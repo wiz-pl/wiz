@@ -267,13 +267,16 @@ def ofNatLit? (ctx : LocalCtx R) (n : Nat) (A : VTy R) : ElabM R (Option (Term R
     | .neutral (.global T _) #[.app w] => some (T, w)
     | _ => none
   if let some (T, w) := word? then
-    if T == "UIntN" || T == "IntN" then
+    -- the series is the type's own leaf (`UIntN`/`IntN`; the module path may precede it,
+    -- `Word.UIntN` after the namespace migration)
+    let leaf := (T.splitOn ".").getLast!
+    if leaf == "UIntN" || leaf == "IntN" then
       if let .natLit w := whnf w then
         if w ≤ 4096 then
-          let limit := if T == "UIntN" then 2 ^ w - 1 else 2 ^ (w - 1)
+          let limit := if leaf == "UIntN" then 2 ^ w - 1 else 2 ^ (w - 1)
           if n > limit then
             let bits := n % 2 ^ w
-            let wrapped := if T == "IntN" && bits ≥ 2 ^ (w - 1) then s!"-{2 ^ w - bits}" else toString bits
+            let wrapped := if leaf == "IntN" && bits ≥ 2 ^ (w - 1) then s!"-{2 ^ w - bits}" else toString bits
             pushInfo (.done (.warning ctx.info
               s!"the numeral {n} does not fit in {T} {w} (at most {limit}): it wraps around to {wrapped}"))
   pure (some (.app (.app (.app (.const "OfNat.ofNat" us) qA) (.natLit n)) m))
