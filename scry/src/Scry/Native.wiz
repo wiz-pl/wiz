@@ -46,11 +46,11 @@ foreign_type Scry.Native.ScryStore (finalizer := "free")
 
 /-- Parse `src` (byte length `len`) as language `lang`; the store says whether it worked. -/
 extern "scry_parse" Scry.Native.parseRaw : String → String → Nat → IO Scry.Native.ScryStore
-/-- Parse a byte buffer as `lang`. A `Bytes` argument with no C header is passed to C
+/-- Parse a byte buffer as `lang`. A `IO.Bytes` argument with no C header is passed to C
 as a Wiz value (the runtime's byte-buffer layout), so `scry_parse_wizval` reads its data
 and length and releases it; the source is never materialised as `String` (`List Char`,
 two cons cells per character). -/
-extern "scry_parse_wizval" Scry.Native.parseBytesRaw : String → Bytes → IO Scry.Native.ScryStore
+extern "scry_parse_wizval" Scry.Native.parseBytesRaw : String → IO.Bytes → IO Scry.Native.ScryStore
 /-- 1 when the parse succeeded, 0 when `storeError` says why. -/
 extern "scry_store_ok" Scry.Native.storeOk : Scry.Native.ScryStore → Nat
 /-- The shim's error message (`""` after a good parse). -/
@@ -122,7 +122,7 @@ extern "scry_edge_label_column" Scry.Native.edgeLabelColumn : Scry.Native.ScrySt
 -- ## Parsing
 
 /-- The UTF-8 byte length of `s` (tree-sitter's offsets are bytes). -/
-def Scry.Native.byteLength (s : String) : Nat := Bytes.size (Bytes.ofUtf8 s)
+def Scry.Native.byteLength (s : String) : Nat := IO.Bytes.size (IO.Bytes.ofUtf8 s)
 
 /-- Parse `src` as `lang`, or fail with the shim's message. -/
 def Scry.Native.parse (lang : String) (src : String) : Sys.EIO Scry.Native.ScryStore := do
@@ -132,8 +132,8 @@ def Scry.Native.parse (lang : String) (src : String) : Sys.EIO Scry.Native.ScryS
   | .false => Sys.EIO.fail (Scry.Native.storeError st)
 
 /-- Parse `bytes` as `lang`, or fail with the shim's message. `Scry.Native.parse` for
-callers that already hold the file as `Bytes`. -/
-def Scry.Native.parseBytes (lang : String) (bytes : Bytes) : Sys.EIO Scry.Native.ScryStore := do
+callers that already hold the file as `IO.Bytes`. -/
+def Scry.Native.parseBytes (lang : String) (bytes : IO.Bytes) : Sys.EIO Scry.Native.ScryStore := do
   st ← Sys.EIO.lift (Scry.Native.parseBytesRaw lang bytes);
   match Nat.beq (Scry.Native.storeOk st) 1 with
   | .true => Sys.EIO.pure st
@@ -146,7 +146,7 @@ def Scry.Native.languageOf (path : String) : String :=
   | .false => "c"
 
 /-- Parse a source file in the language of its extension (`Scry.Native.languageOf`). The
-file is read as `Bytes` and parsed in place, so a large source is not copied into a
+file is read as `IO.Bytes` and parsed in place, so a large source is not copied into a
 `String` list. -/
 def Scry.Native.parseFile (path : String) : Sys.EIO Scry.Native.ScryStore := do
   bytes ← Sys.FS.readBytes path;

@@ -81,10 +81,10 @@ def Web.InfoTree.spanText (range : Json) : String :=
     let stop := match Json.get range "end" with
       | .some e => e
       | .none => start;
-    String.append (Nat.toString (Web.InfoTree.natAt start ["line"]))
-      (String.append ":" (String.append (Nat.toString (Web.InfoTree.natAt start ["character"]))
-        (String.append "-" (String.append (Nat.toString (Web.InfoTree.natAt stop ["line"]))
-          (String.append ":" (Nat.toString (Web.InfoTree.natAt stop ["character"])))))))
+    String.append (IO.Nat.toString (Web.InfoTree.natAt start ["line"]))
+      (String.append ":" (String.append (IO.Nat.toString (Web.InfoTree.natAt start ["character"]))
+        (String.append "-" (String.append (IO.Nat.toString (Web.InfoTree.natAt stop ["line"]))
+          (String.append ":" (IO.Nat.toString (Web.InfoTree.natAt stop ["character"])))))))
 
 /-- `data-span` for a range, or `[]` when there is no span. -/
 def Web.InfoTree.spanAttrs (range : Json) : List Web.Loom.Attr :=
@@ -107,7 +107,7 @@ def Web.InfoTree.tagRange (info : Json) : Json := match Json.get info "range" wi
 /-- A tag's numeric `ref` as the attribute text (`""` when absent). -/
 def Web.InfoTree.refText (info : Json) : String := match Json.get info "ref" with
   | .some v => match Json.asNat v with
-    | .some n => Nat.toString n
+    | .some n => IO.Nat.toString n
     | .none => match Json.asString v with
       | .some x => x
       | .none => ""
@@ -233,7 +233,7 @@ partial def Web.InfoTree.view {M : Type} (sel next : Nat) (mkMsg : Nat → M)
         (List.append (match Text.String.isEmpty info.ref with
             | .true => []
             | .false => [Web.Loom.attr "data-ref" info.ref])
-          (List.append [Web.Loom.attr "data-idx" (Nat.toString idx)]
+          (List.append [Web.Loom.attr "data-idx" (IO.Nat.toString idx)]
             (List.append (match Text.String.isEmpty info.name with
                 | .true => []
                 | .false => [Web.Loom.attr "title" info.name])
@@ -277,7 +277,7 @@ partial def Web.InfoTree.treeView {M : Type} (mkMsg : Nat → M) (n : Web.InfoTr
       (Web.Loom.el "li" []
         (List.append [Web.Loom.on "click" (mkMsg idx)
           (Web.Loom.el "span" [Web.Loom.class (String.append "tt k-" info.kind),
-            Web.Loom.attr "data-idx" (Nat.toString idx), Web.Loom.attr "title" label]
+            Web.Loom.attr "data-idx" (IO.Nat.toString idx), Web.Loom.attr "title" label]
             [Web.Loom.text shown])] nested), kids.2)
     | _ => (Web.Loom.text "", next)
 

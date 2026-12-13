@@ -49,5 +49,5 @@ def main : IO Unit := do1
     IO.pure ())));
   MVar.take done;
   o ← lockOverlap;
-  IO.println (String.append "overlap " (Nat.toString o));
+  IO.println (String.append "overlap " (IO.Nat.toString o));
   IO.println "second got it"

@@ -101,11 +101,11 @@ def macroRulesHeader : String :=
 def macroProgram : String :=
   "import Prelude\nimport IO\n" ++ macroNotationHeader ++ macroRulesHeader ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (leftA + rightA + prec + nested));\n" ++
-  "  IO.println (Nat.toString (pick .true 1 2));\n" ++
-  "  IO.println (Nat.toString (pick .false 1 2));\n" ++
-  "  IO.println (Nat.toString (hyg 5));\n" ++
-  "  IO.println (Nat.toString (seven + one))\n"
+  "  IO.println (IO.Nat.toString (leftA + rightA + prec + nested));\n" ++
+  "  IO.println (IO.Nat.toString (pick .true 1 2));\n" ++
+  "  IO.println (IO.Nat.toString (pick .false 1 2));\n" ++
+  "  IO.println (IO.Nat.toString (hyg 5));\n" ++
+  "  IO.println (IO.Nat.toString (seven + one))\n"
 
 def macroProgramExpected : String := "25\n2\n1\n9\n71\n"
 

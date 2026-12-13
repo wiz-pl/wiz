@@ -83,7 +83,7 @@ def floatProgram (cells : Array SCell) : String :=
   "import Word\nimport Int\nimport IO\n" ++ semHelpers ++
   "def main : IO Unit := do\n" ++
   (String.join (cells.toList.map fun c =>
-    s!"  IO.println (Float64.toString ({c.expr}));\n")) ++
+    s!"  IO.println (IO.Float64.toString ({c.expr}));\n")) ++
   "  IO.pure ()\n"
 
 /-- `main : IO Unit`, printing one value per line, in the selfhost Prelude fragment. -/
@@ -91,7 +91,7 @@ def selfhostProgram (cells : Array SCell) : String :=
   "import Prelude\nimport IO\nimport Text\ndef b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
   "def main : IO Unit := do\n" ++
   (String.join (cells.toList.map fun c =>
-    s!"  IO.println (Nat.toString ({c.expr}));\n")) ++
+    s!"  IO.println (IO.Nat.toString ({c.expr}));\n")) ++
   "  IO.pure ()\n"
 
 /-! ## Running one pipeline -/

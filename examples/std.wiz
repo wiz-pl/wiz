@@ -9,13 +9,13 @@ def countWords : List String → Std.StrMap Nat → Std.StrMap Nat
   | .cons w ws, m => countWords ws (Std.StrMap.insert m (Std.Str.ofString w) (Std.StrMap.findD m (Std.Str.ofString w) 0 + 1))
 def main : IO Unit := do
   let a := fill 10 Std.Array.empty;
-  IO.println (Nat.toString (Std.Array.getD a 9 0));
-  IO.println (Nat.toString (Std.Array.size (Std.Array.set a 0 7)));
+  IO.println (IO.Nat.toString (Std.Array.getD a 9 0));
+  IO.println (IO.Nat.toString (Std.Array.size (Std.Array.set a 0 7)));
   let t := Std.Str.append (Std.Str.ofString "hello, ") (Std.Str.ofString "world");
   IO.println (Std.Str.toString (Std.Str.slice t 7 12));
-  IO.println (Nat.toString (Std.Str.size t));
+  IO.println (IO.Nat.toString (Std.Str.size t));
   let m := countWords ["a", "b", "a"] Std.StrMap.empty;
-  IO.println (Nat.toString (Std.StrMap.findD m (Std.Str.ofString "a") 0));
+  IO.println (IO.Nat.toString (Std.StrMap.findD m (Std.Str.ofString "a") 0));
   -- the temporary directory, so the program runs on any machine (and in CI);
   -- the name is fixed, the text is the same for every run, so a concurrent run is safe
   root ← Sys.FS.tempRoot;

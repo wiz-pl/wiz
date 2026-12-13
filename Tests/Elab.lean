@@ -617,7 +617,7 @@ and the maths library. -/
 def linkFiles : List (String × String) :=
   [("main.wiz", "import IO\nlink_c \"c/twice.c\"\nlink_lib \"m\"\n" ++
       "extern \"twice\" twice : Nat → Nat\nextern \"root_of\" rootOf : Nat → IO Nat\n" ++
-      "def main : IO Unit := do\n  IO.println (Nat.toString (twice 21));\n  r ← rootOf 1764;\n  IO.println (Nat.toString r)\n"),
+      "def main : IO Unit := do\n  IO.println (IO.Nat.toString (twice 21));\n  r ← rootOf 1764;\n  IO.println (IO.Nat.toString r)\n"),
    ("c/twice.c", "#include <stdint.h>\n#include <math.h>\nstruct box { uint64_t v; };\n" ++
       "static uint64_t unbox(struct box *b) { return b->v; }\n" ++
       "uint64_t twice(uint64_t n) { struct box b = { 2 * n }; return unbox(&b); }\n" ++

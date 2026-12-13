@@ -211,7 +211,7 @@ partial def Web.Playground.PlaygroundValue.elem (v : Web.Playground.PlaygroundVa
   match Web.Playground.PlaygroundValue.nat v with
   | .some n => match Nat.beq n 0 with
     | .true => Web.Playground.PlaygroundValue.elemOther v
-    | .false => .some (Nat.toString n)
+    | .false => .some (IO.Nat.toString n)
   | .none => Web.Playground.PlaygroundValue.elemOther v
 
 /-- The fallbacks of `Web.Playground.PlaygroundValue.elem`: a `true`, then a nested list. -/
@@ -255,7 +255,7 @@ def Web.Playground.renderValue (line : String) : Option String :=
   | .some v => match Web.Playground.PlaygroundValue.nat v with
     | .some n => match Nat.beq n 0 with
       | .true => Web.Playground.renderOther v
-      | .false => .some (Nat.toString n)
+      | .false => .some (IO.Nat.toString n)
     | .none => Web.Playground.renderOther v
 
 /-- Lines that are a kernel value rather than a definition or an error. -/
@@ -301,12 +301,12 @@ def Web.Playground.countOf (ls : List Web.Playground.Line) : Nat :=
 `3 lines · 1 error`. -/
 def Web.Playground.plainCount (ls : List Web.Playground.Line) (failures : Nat) : String :=
   let n := List.length ls;
-  let base := String.append (Nat.toString n) (match Nat.beq n 1 with
+  let base := String.append (IO.Nat.toString n) (match Nat.beq n 1 with
     | .true => " line"
     | .false => " lines");
   match Nat.beq failures 0 with
   | .true => base
-  | .false => String.append base (String.append " · " (String.append (Nat.toString failures)
+  | .false => String.append base (String.append " · " (String.append (IO.Nat.toString failures)
       (match Nat.beq failures 1 with
         | .true => " error"
         | .false => " errors")))

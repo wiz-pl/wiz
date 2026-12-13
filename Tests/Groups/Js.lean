@@ -183,22 +183,22 @@ def jsGroup : Group where
           "def add (a : Nat) : Nat → Nat := fun b => a + b\n" ++
           "def mkList : Nat → List Nat\n  | .zero => .nil\n  | .succ k => .cons k (mkList k)\n" ++
           "def sumList : List Nat → Nat\n  | .nil => 0\n  | .cons x xs => x + sumList xs\n" ++
-          "def classify (p : Pair) : Nat := match Text.String.eq (Nat.toString p.fst) \"1\" with\n" ++
+          "def classify (p : Pair) : Nat := match Text.String.eq (IO.Nat.toString p.fst) \"1\" with\n" ++
           "  | .true => p.snd\n  | .false => p.fst\n" ++
           "def main : Nat :=\n  let p := Pair.mk 1 2;\n  let xs := mkList 5;\n" ++
           "  add (sumList xs) (classify p) + List.length xs + " ++
-          "List.length (Text.String.chars (Nat.toString 42))") },
+          "List.length (Text.String.chars (IO.Nat.toString 42))") },
     { name := "acceptance (IO): do, IO.println, a closure and a match — JS and C print the same lines", run := fun _ =>
         jsAgreesWithC ("import Prelude\nimport IO\nimport Text\nstructure Pair where\n" ++
           "  fst : Nat\n  snd : Nat\n" ++
           "def add (a : Nat) : Nat → Nat := fun b => a + b\n" ++
-          "def classify (p : Pair) : String := match Text.String.eq (Nat.toString p.fst) \"1\" with\n" ++
+          "def classify (p : Pair) : String := match Text.String.eq (IO.Nat.toString p.fst) \"1\" with\n" ++
           "  | .true => \"one\"\n  | .false => \"many\"\n" ++
           "def main : IO Unit := do\n  let p := Pair.mk 1 2;\n" ++
           "  let xs := List.cons (add 3 4) (List.cons (p.fst + 100) .nil);\n" ++
-          "  IO.println (Nat.toString (List.length xs));\n" ++
+          "  IO.println (IO.Nat.toString (List.length xs));\n" ++
           "  IO.println (classify p);\n" ++
-          "  IO.println (match xs with | .nil => \"empty\" | .cons x _ => Nat.toString x)") },
+          "  IO.println (match xs with | .nil => \"empty\" | .cons x _ => IO.Nat.toString x)") },
     { name := "lists, structures and projections", run := fun _ =>
         jsGolden ("import Prelude\nstructure Pair where\n  fst : Nat\n  snd : Nat\n" ++
           "def mkList : Nat → List Nat\n  | .zero => .nil\n  | .succ k => .cons k (mkList k)\n" ++
@@ -230,14 +230,14 @@ def jsGroup : Group where
         jsRun ("import Std\ndef arr : Std.Array Nat := Std.Array.push (Std.Array.push (Std.Array.empty) 1) 40\n" ++
           "def main : Nat := Std.Array.getD arr 1 0 * 100 + Std.Array.getD (Std.Array.set arr 0 2) 0 0") "4002" },
     { name := "UInt64 wraps at 2^64 (a masked BigInt)", run := fun _ =>
-        jsRun ("import IO\ndef main : Nat := UInt64.toNat (UInt64.add " ++
-          "(UInt64.ofNat 18446744073709551615) (UInt64.ofNat 2))") "1" },
+        jsRun ("import IO\ndef main : Nat := IO.UInt64.toNat (IO.UInt64.add " ++
+          "(IO.UInt64.ofNat 18446744073709551615) (IO.UInt64.ofNat 2))") "1" },
     { name := "UIntN is a masked BigInt at its width", run := fun _ =>
         jsRun ("import Word\ndef main : Nat := Word.UIntN.toNat " ++
           "(Word.UIntN.add (Word.UIntN.ofNat 8 250) (Word.UIntN.ofNat 8 10))") "4" },
     { name := "IO.println and IO.print (do, the world, wiz_io_*)", run := fun _ =>
         jsStdout ("import Prelude\nimport IO\ndef main : IO Unit := do\n  IO.println \"hello\";\n" ++
-          "  IO.println (Nat.toString 42);\n  IO.print \"no newline\"") "hello\n42\nno newline" },
+          "  IO.println (IO.Nat.toString 42);\n  IO.print \"no newline\"") "hello\n42\nno newline" },
     { name := "the emitted module has the runtime entry points and a main export", run := fun _ => do
         let text ← jsEmit "import Prelude\ndef main : Nat := 1"
         check ((text.splitOn "export function wiz_nat_add").length > 1) "no wiz_nat_add"
@@ -268,14 +268,14 @@ def jsGroup : Group where
           "  b ← Host.read fd 4;\n" ++
           "  c ← Host.close fd;\n" ++
           "  IO.println (String.append a (String.append \"/\" b));\n" ++
-          "  IO.println (Nat.toString e);\n  IO.println (Nat.toString w);\n" ++
-          "  IO.println (Nat.toString p1);\n  IO.println (Nat.toString p2);\n" ++
-          "  IO.println (Nat.toString c)")
+          "  IO.println (IO.Nat.toString e);\n  IO.println (IO.Nat.toString w);\n" ++
+          "  IO.println (IO.Nat.toString p1);\n  IO.println (IO.Nat.toString p2);\n" ++
+          "  IO.println (IO.Nat.toString c)")
         checkEq ("host: missing ok\nopfs/opfs\n0\n11\n7\n7\n0\nhost: all checks passed\n") out },
     { name := "the emitted main checks the reachable capabilities before user code", run := fun _ => do
         let text ← jsEmit ("import Prelude\nimport IO\nimport Host\n" ++
           "def main : IO Unit := do\n  fd ← Host.open \"a\" \"r\";\n" ++
-          "  c ← Host.close fd;\n  IO.print (Nat.toString c)")
+          "  c ← Host.close fd;\n  IO.print (IO.Nat.toString c)")
         unless (text.splitOn "wizHostReady([\"fs.close\", \"fs.open\"])").length > 1 do
           throw (IO.userError "the emitted main has no capability check") },
     { name := "an unimplemented runtime native is refused by name", run := fun _ => do

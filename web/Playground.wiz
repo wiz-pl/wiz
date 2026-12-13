@@ -178,7 +178,7 @@ def pgcLineOf (l : String) : Option String :=
   | .none => .none
   | .some (.mk n off text) => match strEq n "Main" with
     | .false => .none
-    | .true => .some ("{\"off\":" +++ Nat.toString off +++ ",\"sev\":" +++ pgcSev text
+    | .true => .some ("{\"off\":" +++ IO.Nat.toString off +++ ",\"sev\":" +++ pgcSev text
         +++ ",\"text\":" +++ pgcStr text +++ "}")
 
 def pgcLineJsons : List String → List String
@@ -206,13 +206,13 @@ def pgiGoals : List String → String
     | .cons _ _ => pgcStr g +++ "," +++ pgiGoals rest
 
 def pgiHead (s e : Nat) : String :=
-  "{\"s\":" +++ Nat.toString s +++ ",\"e\":" +++ Nat.toString e
+  "{\"s\":" +++ IO.Nat.toString s +++ ",\"e\":" +++ IO.Nat.toString e
 
 def pgiEntry (i : LspEntry) : String := match i with
   | .term s e t => pgiHead s e +++ ",\"kind\":\"term\",\"expected\":" +++ pgcStr t +++ "}"
   | .goal s e gs _ => pgiHead s e +++ ",\"kind\":\"goal\",\"goals\":[" +++ pgiGoals gs +++ "]}"
   | .decl s e n ty k => pgiHead s e +++ ",\"kind\":\"decl\",\"name\":" +++ pgcStr n
-      +++ ",\"detail\":" +++ pgcStr ty +++ ",\"ckind\":" +++ Nat.toString k +++ "}"
+      +++ ",\"detail\":" +++ pgcStr ty +++ ",\"ckind\":" +++ IO.Nat.toString k +++ "}"
 
 def pgiEntries : List LspEntry → String
   | .nil => ""

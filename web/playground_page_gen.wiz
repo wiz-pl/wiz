@@ -14,7 +14,7 @@ import Web.Loom
 import Web.Playground
 
 def jstr (s : String) : Json := Json.mkStr s
-def jnat (n : Nat) : Json := jstr (Nat.toString n)
+def jnat (n : Nat) : Json := jstr (IO.Nat.toString n)
 
 def s0 : Web.Playground.Page := Web.Playground.Page.initial
 

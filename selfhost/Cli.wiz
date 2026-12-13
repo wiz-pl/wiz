@@ -153,10 +153,10 @@ extern "wiz_sys_getenv" cGetenv : String → IO String
 extern "mkdir" (header := "sys/stat.h") cMkdir : String → Nat → IO Nat
 extern "rename" (header := "stdio.h") cRename : String → String → IO Nat
 -- `system(3)` runs the string through `/bin/sh`, so every component is quoted before it
--- is put in one (`shellQuote` below). Its `int` result is read as the full `UInt64`
+-- is put in one (`shellQuote` below). Its `int` result is read as the full `IO.UInt64`
 -- pattern: `-1` (`system` could not start the shell) is 2^64-1, and `exitCodeOf`
 -- decodes the low byte — reading the C bits before any `Nat` conversion.
-extern "system" (header := "stdlib.h") cSystem : String → IO UInt64
+extern "system" (header := "stdlib.h") cSystem : String → IO IO.UInt64
 -- `--cache-prune` (D5): the host runtime's interfaces (`lib/Sys.wiz`, `Wiz/Cache.lean`);
 -- the selfhost runtime has the same three leaves (a list of `kind, size, mtime, ns,
 -- mode`; the directory's names; the wall clock).
@@ -175,7 +175,7 @@ def phase (on : Bool) (name : String) (t0 : Nat) : IO Unit := match on with
   | .false => IO.pure ()
   | .true => IO.bind nowMs (fun t1 =>
     Sys.IO.ePrintln (String.append "wiz-time " (String.append name
-      (String.append " " (Nat.toString (Nat.sub t1 t0))))))
+      (String.append " " (IO.Nat.toString (Nat.sub t1 t0))))))
 
 -- the default cache directory: `$HOME/.cache/wiz` (the Lean-hosted toolchain's), or
 -- `./.cache/wiz` in the working directory when there is no `HOME` (the host reads
@@ -664,8 +664,8 @@ def codeSuffix (c : String) : String := match strEq c "" with
 
 def diagLine (d : Diag) : String := match d with
   | .mk sev f ln col msg code =>
-    String.append (String.append f ":") (String.append (Nat.toString ln) (String.append ":"
-      (String.append (Nat.toString col) (String.append ": " (String.append (sevName sev)
+    String.append (String.append f ":") (String.append (IO.Nat.toString ln) (String.append ":"
+      (String.append (IO.Nat.toString col) (String.append ": " (String.append (sevName sev)
         (String.append ": " (String.append msg (codeSuffix code))))))))
 
 def emitDiag (o : Opts) (d : Diag) : IO Unit := match d with
@@ -761,9 +761,9 @@ def keyOfGraph (o : Opts) (kind : String) (g : Graph) : String := match g with
     let targetPart : List String := match o.target with
       | .some t => .cons t .nil
       | .none => .cons "c" .nil;
-    Nat.toString (hashParts (.cons kind (.cons toolchainId
-      (.cons (Nat.toString (moduleGraphKey names tab))
-        (.cons (Nat.toString (headerHash hs 17))
+    IO.Nat.toString (hashParts (.cons kind (.cons toolchainId
+      (.cons (IO.Nat.toString (moduleGraphKey names tab))
+        (.cons (IO.Nat.toString (headerHash hs 17))
           (List.append trustPart (List.append targetPart (List.append o.backend (List.append smtFlag (modPathsOf tab names))))))))) 2166136261)
 
 -- ------------------------------------------------------------------------------------
@@ -793,7 +793,7 @@ def elabFlags (o : Opts) : List String :=
 
 -- a module's own key: its name, text and the shared root headers
 def ownKeyOf (shared : List String) (m : ModSrc) : String :=
-  Nat.toString (hashParts (.cons "module" (.cons toolchainId (List.append shared
+  IO.Nat.toString (hashParts (.cons "module" (.cons toolchainId (List.append shared
     (.cons (modName m) (.cons (modText m) .nil))))) 2166136261)
 
 def ownKeysOf (shared : List String) : List ModSrc → StrMap String → StrMap String
@@ -847,7 +847,7 @@ partial def keyFold (tab : List ModSrc) (digs : StrMap String) (keys : StrMap St
     | .some m =>
       let base : List String := .cons "key" (.cons toolchainId (.cons "own" (.cons (StrMap.findD digs (Str.ofString name) "")
         (importKeyParts keys (modImports m)))));
-      keyFold tab digs (StrMap.insert keys (Str.ofString name) (Nat.toString (hashParts base 2166136261))) rest
+      keyFold tab digs (StrMap.insert keys (Str.ofString name) (IO.Nat.toString (hashParts base 2166136261))) rest
 
 structure CachePlan where
   order : List String
@@ -907,7 +907,7 @@ def entryOf (text : String) : Option (Nat × String) := match splitFirstLine tex
         | .mk st _ => .some (st, payload)
 
 def entryText (status : Nat) (payload : String) : String :=
-  String.append "s" (String.append (Nat.toString status) (String.append "\n" payload))
+  String.append "s" (String.append (IO.Nat.toString status) (String.append "\n" payload))
 
 -- the output manifest: one line, `m<digest>`, over the entry's whole `s<status>` text
 -- (`hashStep`, the driver's FNV-1a-shaped rolling hash). The host's manifests are per
@@ -920,7 +920,7 @@ def manifestPath (dir key ext : String) : String :=
   String.append dir (String.append "/" (String.append key (manifestExtOf ext)))
 
 def manifestText (text : String) : String :=
-  String.append "m" (String.append (Nat.toString (entryHash text)) "\n")
+  String.append "m" (String.append (IO.Nat.toString (entryHash text)) "\n")
 
 def manifestValue (text : String) : Option Nat := match stripPrefix "m" text with
   | .none => .none
@@ -1082,20 +1082,20 @@ def PruneCounts.plus (a b : PruneCounts) : PruneCounts :=
     (Nat.add a.regions b.regions) (Nat.add a.sums b.sums) (Nat.add a.bytes b.bytes)
 
 def sizeText (n : Nat) : String := match Nat.lt n 1024 with
-  | .true => String.append (Nat.toString n) " B"
+  | .true => String.append (IO.Nat.toString n) " B"
   | .false => match Nat.lt n (Nat.mul 1024 1024) with
-    | .true => String.append (Nat.toString (Nat.div n 1024)) " KiB"
+    | .true => String.append (IO.Nat.toString (Nat.div n 1024)) " KiB"
     | .false => match Nat.lt n (Nat.mul (Nat.mul 1024 1024) 1024) with
-      | .true => String.append (Nat.toString (Nat.div n (Nat.mul 1024 1024))) " MiB"
-      | .false => String.append (Nat.toString (Nat.div n (Nat.mul (Nat.mul 1024 1024) 1024))) " GiB"
+      | .true => String.append (IO.Nat.toString (Nat.div n (Nat.mul 1024 1024))) " MiB"
+      | .false => String.append (IO.Nat.toString (Nat.div n (Nat.mul (Nat.mul 1024 1024) 1024))) " GiB"
 
 -- the host's `PruneCounts.render`, word for word: the four keyed classes are the same
 -- ones (`Wiz/Cache.lean`), so a prune summary is comparable between the tools
 def pruneRender (c : PruneCounts) (days : Nat) (dir : String) : String :=
-  "cache prune: removed " +++ Nat.toString (PruneCounts.total c) +++ " files (" +++
-    Nat.toString c.entries +++ " .wizc, " +++ Nat.toString c.markers +++ " .wizm, " +++
-    Nat.toString c.regions +++ " .wizr, " +++ Nat.toString c.sums +++ " .wizs), " +++
-    sizeText c.bytes +++ " older than " +++ Nat.toString days +++ " days in " +++ dir
+  "cache prune: removed " +++ IO.Nat.toString (PruneCounts.total c) +++ " files (" +++
+    IO.Nat.toString c.entries +++ " .wizc, " +++ IO.Nat.toString c.markers +++ " .wizm, " +++
+    IO.Nat.toString c.regions +++ " .wizr, " +++ IO.Nat.toString c.sums +++ " .wizs), " +++
+    sizeText c.bytes +++ " older than " +++ IO.Nat.toString days +++ " days in " +++ dir
 
 inductive Keyed where
   | entry
@@ -1977,20 +1977,20 @@ def quoteFlags : List String → String
 -- in bits 8–15 (`WEXITSTATUS`), and a program killed by a signal has that signal in the
 -- low seven bits (`WIFSIGNALED`/`WTERMSIG`). The old `st / 256` read every such status
 -- (1–127) as exit 0 and reported a killed program as a success. `st` is the `int`
--- widened to `UInt64`, so C's -1 (the shell could not start) is 2^64-1, which no wait
+-- widened to `IO.UInt64`, so C's -1 (the shell could not start) is 2^64-1, which no wait
 -- status reaches; it is the one value above 2^31 here, and both functions read it as
--- "no status" (`127`, the shell's "not found" code) rather than letting `UInt64.toNat`
+-- "no status" (`127`, the shell's "not found" code) rather than letting `IO.UInt64.toNat`
 -- refuse 2^64-1.
-def waitSignal (st : UInt64) : Nat :=
-  match UInt64.lt st (UInt64.ofNat 2147483648) with
-  | .true => Nat.land (UInt64.toNat st) 127
+def waitSignal (st : IO.UInt64) : Nat :=
+  match IO.UInt64.lt st (IO.UInt64.ofNat 2147483648) with
+  | .true => Nat.land (IO.UInt64.toNat st) 127
   | .false => 0
 
-def exitCodeOf (st : UInt64) : Nat :=
-  match UInt64.lt st (UInt64.ofNat 2147483648) with
+def exitCodeOf (st : IO.UInt64) : Nat :=
+  match IO.UInt64.lt st (IO.UInt64.ofNat 2147483648) with
   | .false => 127
   | .true => match Nat.beq (waitSignal st) 0 with
-    | .true => Nat.land (Nat.shiftRight (UInt64.toNat st) 8) 255
+    | .true => Nat.land (Nat.shiftRight (IO.UInt64.toNat st) 8) 255
     | .false => Nat.add 128 (waitSignal st)
 
 -- the host's `compileC` library path: `cc -O2 -w -c -o OUT OUT.c` with the toolchain's
@@ -2137,12 +2137,12 @@ def programCommand (prog : String) (extra : List String) : String :=
 
 -- how a program's wait status is reported: a signal death (`128 + signal`, as a shell
 -- reports it) says so, so a SIGSEGV is visible as one instead of "exited with code 0"
-def reportProgramStatus (st : UInt64) : IO Unit :=
+def reportProgramStatus (st : IO.UInt64) : IO Unit :=
   match Nat.beq (waitSignal st) 0 with
   | .true => Sys.IO.ePrintln (String.append "error: the program exited with code "
-      (Nat.toString (exitCodeOf st)))
+      (IO.Nat.toString (exitCodeOf st)))
   | .false => Sys.IO.ePrintln (String.append "error: the program was killed by signal "
-      (Nat.toString (waitSignal st)))
+      (IO.Nat.toString (waitSignal st)))
 
 def compileAndRun (o : Opts) (key : String) (ctext : String) (extra : List String) : IO Unit := do
   let dir := String.append "/tmp/wiz-selfhost-" key;
@@ -2355,9 +2355,9 @@ def legacyCmd (args : List String) : IO Unit := do
 -- formatting (`fmt`), the documentation generator (`doc`), and `repl`.
 
 -- one byte of the client's stream. `getchar` is C's `int`; the return is read as the
--- full `UInt64` pattern, so end of file (`EOF`, a negative `int`, hence above any byte)
+-- full `IO.UInt64` pattern, so end of file (`EOF`, a negative `int`, hence above any byte)
 -- is seen before any `Nat` conversion
-extern "getchar" (header := "stdio.h") cGetchar : IO UInt64
+extern "getchar" (header := "stdio.h") cGetchar : IO IO.UInt64
 
 -- (`lspSomeNat`/…: inside a bound lambda the frontend has no expected type for a bare
 -- constructor, gap A18; a helper gives it one from its signature)
@@ -2367,8 +2367,8 @@ def lspSomeStr (s : String) : Option String := .some s
 def lspNoneStr : Option String := .none
 
 def lspByte : IO (Option Nat) := IO.bind cGetchar (fun c =>
-  match UInt64.lt c (UInt64.ofNat 256) with
-  | .true => IO.pure (lspSomeNat (UInt64.toNat c))
+  match IO.UInt64.lt c (IO.UInt64.ofNat 256) with
+  | .true => IO.pure (lspSomeNat (IO.UInt64.toNat c))
   | .false => IO.pure lspNoneNat)
 
 -- ## JSON (RFC 8259, the subset the messages need)
@@ -2662,7 +2662,7 @@ partial def lspReadLine (acc : List Char) : IO (Option String) :=
     | .some n => if Nat.beq n 10 then IO.pure (lspLine acc)
         else lspReadLine (.cons (Char.mk n) acc))
 
--- the body's bytes, reversed (a list, not `Bytes`: the embedded prelude's `push` is a
+-- the body's bytes, reversed (a list, not `IO.Bytes`: the embedded prelude's `push` is a
 -- list append, so a body read byte by byte would be quadratic there)
 partial def lspReadBytes : Nat → List Nat → IO (List Nat)
   | .zero, acc => IO.pure acc
@@ -2857,15 +2857,15 @@ def lspRange (text : String) (ln col : Nat) : J :=
   let l0 := Nat.sub ln 1;
   let c0 := lspUtf16Col text ln (Nat.sub col 1);
   let e := Nat.max (lspUtf16Col text ln (lspLineEnd text ln)) c0;
-  .jobj (.ocons "start" (.jobj (.ocons "line" (.jnum (Nat.toString l0))
-      (.ocons "character" (.jnum (Nat.toString c0)) .onil)))
-    (.ocons "end" (.jobj (.ocons "line" (.jnum (Nat.toString l0))
-      (.ocons "character" (.jnum (Nat.toString e)) .onil))) .onil))
+  .jobj (.ocons "start" (.jobj (.ocons "line" (.jnum (IO.Nat.toString l0))
+      (.ocons "character" (.jnum (IO.Nat.toString c0)) .onil)))
+    (.ocons "end" (.jobj (.ocons "line" (.jnum (IO.Nat.toString l0))
+      (.ocons "character" (.jnum (IO.Nat.toString e)) .onil))) .onil))
 
 -- the host's `Pos` (1-based line and code-point column) as a JSON position
 def lspPosJ (text : String) (p : Pos) : J := match p with
-  | .mk line col => .jobj (.ocons "line" (.jnum (Nat.toString (Nat.sub line 1)))
-    (.ocons "character" (.jnum (Nat.toString (lspUtf16Col text line (Nat.sub col 1)))) .onil))
+  | .mk line col => .jobj (.ocons "line" (.jnum (IO.Nat.toString (Nat.sub line 1)))
+    (.ocons "character" (.jnum (IO.Nat.toString (lspUtf16Col text line (Nat.sub col 1)))) .onil))
 
 -- a range from character offsets (the host's `range`: exactly `start` to `stop`, so an
 -- empty range stays empty; the goal helpers below widen theirs instead)
@@ -3219,7 +3219,7 @@ def lspCodeField (code : String) : JObj := match strEq code "" with
 def lspDiag (text : String) (d : Diag) : J := match d with
   | .mk sev _ ln col msg code =>
     .jobj (.ocons "range" (lspRange text ln col)
-      (.ocons "severity" (.jnum (Nat.toString (lspSev sev)))
+      (.ocons "severity" (.jnum (IO.Nat.toString (lspSev sev)))
       (.ocons "source" (.jstr "wiz")
       (.ocons "message" (.jstr msg) (lspCodeField code)))))
 
@@ -3257,7 +3257,7 @@ def lspNotifyMsg (method : String) (params : J) : J :=
     (.ocons "params" params .onil)))
 
 def lspFrame (body : String) : String :=
-  String.append "Content-Length: " (String.append (Nat.toString (lspUtf8Len (charsOf body)))
+  String.append "Content-Length: " (String.append (IO.Nat.toString (lspUtf8Len (charsOf body)))
     (String.append "\r\n\r\n" body))
 
 def lspSend (j : J) : IO Unit := IO.print (lspFrame (jRender j))
@@ -3341,8 +3341,8 @@ def lspCheck (sysArgs : List String) (st : LspState) (doc : LspDoc) : IO LspStat
   sent ← match st.elaborated with
     | .true => lspSend (lspNotifyMsg "wiz/elaborated"
         (.jobj (.ocons "uri" (.jstr doc.uri)
-          (.ocons "version" (.jnum (Nat.toString doc.version))
-          (.ocons "session" (.jnum (Nat.toString session)) .onil)))))
+          (.ocons "version" (.jnum (IO.Nat.toString doc.version))
+          (.ocons "session" (.jnum (IO.Nat.toString session)) .onil)))))
     | .false => IO.pure ();
   IO.pure (LspState.mk (lspPut st.docs doc) st.roots st.elaborated session st.closed)
 

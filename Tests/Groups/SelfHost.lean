@@ -11,7 +11,7 @@ namespace Tests.Elab
 /-- (15g) Numerals for the self-hosted compiler, whose numbers are the host's (exact):
 including literals from `2^63`, and the compiler does not overflow its stack halving
 1000000000; a constant the backend folds is exact. -/
-def selfhostBigLits : String := "import Prelude\nimport IO\ndef printAll (ns : List Nat) : IO Unit := match ns with\n  | .nil => IO.pure ()\n  | .cons n rest => do\n    IO.println (Nat.toString n);\n    printAll rest\ndef main : IO Unit := printAll (.cons 1000000000 (.cons 2147483648 (.cons 4294967296 (.cons 4611686018427387904\n  (.cons 9223372036854775807 (.cons (4611686018427387904 + 4611686018427387904) (.cons (4294967296 * 4294967297) .nil)))))))\n"
+def selfhostBigLits : String := "import Prelude\nimport IO\ndef printAll (ns : List Nat) : IO Unit := match ns with\n  | .nil => IO.pure ()\n  | .cons n rest => do\n    IO.println (IO.Nat.toString n);\n    printAll rest\ndef main : IO Unit := printAll (.cons 1000000000 (.cons 2147483648 (.cons 4294967296 (.cons 4611686018427387904\n  (.cons 9223372036854775807 (.cons (4611686018427387904 + 4611686018427387904) (.cons (4294967296 * 4294967297) .nil)))))))\n"
 
 /-- The two Nat arguments of the `id64` case (2^64-1 and a 64-bit value below it). -/
 def natArgExpected : String := "18446744073709551615\n12345678901234567890\n"
@@ -86,32 +86,32 @@ def termSamples (c : Term ZeroOneMany) (w : Level) : List (Term ZeroOneMany × N
 /-- A program for the self-hosted backend (recursion, lists, arrays, maps, strings, mutual
 types), printing `6765 5050 1989 2 yes, ünïcode 2 5`. -/
 def selfhostProgram1 : String :=
-  "import Prelude\nimport Text\nimport Std\nimport IO\npartial def fib : Nat → Nat\n  | 0 => 0\n  | 1 => 1\n  | n + 2 => fib n + fib (n + 1)\npartial def countdown (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => countdown k (List.cons n acc)\ndef sum : List Nat → Nat\n  | .nil => 0\n  | .cons x xs => x + sum xs\ndef fill (a : Std.Array Nat) : Nat → Std.Array Nat\n  | 0 => a\n  | .succ k => fill (Std.Array.push a k) k\nmutual\ninductive Tree where\n  | leaf (n : Nat)\n  | node (ts : Forest)\ninductive Forest where\n  | nil\n  | cons (t : Tree) (ts : Forest)\nend\nmutual\ndef sizeT (t : Tree) : Nat := match t with\n  | .leaf _ => 1\n  | .node ts => sizeF ts\ndef sizeF (f : Forest) : Nat := match f with\n  | .nil => 0\n  | .cons t ts => sizeT t + sizeF ts\nend\ndef main : IO Unit := do\n  IO.println (Nat.toString (fib 20));\n  IO.println (Nat.toString (sum (countdown 100 .nil)));\n  let a := fill Std.Array.empty 1000;\n  IO.println (Nat.toString (Std.Array.size a + Std.Array.getD a 10 0));\n  let m := Std.StrMap.insert (Std.StrMap.insert Std.StrMap.empty (Std.Str.ofString \"a\") 1) (Std.Str.ofString \"b\") 2;\n  IO.println (Nat.toString (Std.StrMap.findD m (Std.Str.ofString \"b\") 0));\n  IO.println (if Nat.lt 3 4 then String.append \"yes, \" \"ünïcode\" else \"no\");\n  IO.println (Nat.toString (sizeT (Tree.node (Forest.cons (Tree.leaf 1) (Forest.cons (Tree.leaf 2) Forest.nil)))));\n  IO.println (Nat.toString (Text.String.length \"hello\"))\n"
+  "import Prelude\nimport Text\nimport Std\nimport IO\npartial def fib : Nat → Nat\n  | 0 => 0\n  | 1 => 1\n  | n + 2 => fib n + fib (n + 1)\npartial def countdown (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => countdown k (List.cons n acc)\ndef sum : List Nat → Nat\n  | .nil => 0\n  | .cons x xs => x + sum xs\ndef fill (a : Std.Array Nat) : Nat → Std.Array Nat\n  | 0 => a\n  | .succ k => fill (Std.Array.push a k) k\nmutual\ninductive Tree where\n  | leaf (n : Nat)\n  | node (ts : Forest)\ninductive Forest where\n  | nil\n  | cons (t : Tree) (ts : Forest)\nend\nmutual\ndef sizeT (t : Tree) : Nat := match t with\n  | .leaf _ => 1\n  | .node ts => sizeF ts\ndef sizeF (f : Forest) : Nat := match f with\n  | .nil => 0\n  | .cons t ts => sizeT t + sizeF ts\nend\ndef main : IO Unit := do\n  IO.println (IO.Nat.toString (fib 20));\n  IO.println (IO.Nat.toString (sum (countdown 100 .nil)));\n  let a := fill Std.Array.empty 1000;\n  IO.println (IO.Nat.toString (Std.Array.size a + Std.Array.getD a 10 0));\n  let m := Std.StrMap.insert (Std.StrMap.insert Std.StrMap.empty (Std.Str.ofString \"a\") 1) (Std.Str.ofString \"b\") 2;\n  IO.println (IO.Nat.toString (Std.StrMap.findD m (Std.Str.ofString \"b\") 0));\n  IO.println (if Nat.lt 3 4 then String.append \"yes, \" \"ünïcode\" else \"no\");\n  IO.println (IO.Nat.toString (sizeT (Tree.node (Forest.cons (Tree.leaf 1) (Forest.cons (Tree.leaf 2) Forest.nil)))));\n  IO.println (IO.Nat.toString (Text.String.length \"hello\"))\n"
 
 /-- A program for the reference counting mode: a list a million long (built, walked by
 `ind`, freed without deep recursion), a hypothesis never read, a shared array updated
 (copied), closures applied twice, a parameter never used, a key inserted twice. -/
 def selfhostProgram2 : String :=
-  "import Prelude\nimport Std\nimport IO\ndef len : List Nat → Nat\n  | .nil => 0\n  | .cons _ t => len t + 1\npartial def build (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => build k (List.cons k acc)\ndef firstOr (d : Nat) : List Nat → Nat\n  | .nil => d\n  | .cons x _ => x\ndef twice (f : Nat → Nat) (x : Nat) : Nat := f (f x)\ndef adder (n : Nat) : Nat → Nat := fun x => x + n\ndef pick (b : Bool) (x y : List Nat) : List Nat := if b then x else y\ndef ignore (x : List Nat) (y : Nat) : Nat := y\ndef main : IO Unit := do\n  let big := build 1000000 .nil;\n  IO.println (Nat.toString (len big));\n  IO.println (Nat.toString (firstOr 7 big));\n  let a := Std.Array.push (Std.Array.push Std.Array.empty 1) 2;\n  let b := Std.Array.set a 0 5;\n  IO.println (Nat.toString (Std.Array.getD a 0 0 + Std.Array.getD b 0 0));\n  let add3 := adder 3;\n  IO.println (Nat.toString (twice add3 1 + twice add3 2));\n  IO.println (Nat.toString (len (pick .false big (List.cons 1 .nil)) + ignore big 4));\n  let m := Std.StrMap.insert (Std.StrMap.insert Std.StrMap.empty (Std.Str.ofString \"k\") 1) (Std.Str.ofString \"k\") 2;\n  IO.println (Nat.toString (Std.StrMap.findD m (Std.Str.ofString \"k\") 0 + Std.StrMap.size m))\n"
+  "import Prelude\nimport Std\nimport IO\ndef len : List Nat → Nat\n  | .nil => 0\n  | .cons _ t => len t + 1\npartial def build (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => build k (List.cons k acc)\ndef firstOr (d : Nat) : List Nat → Nat\n  | .nil => d\n  | .cons x _ => x\ndef twice (f : Nat → Nat) (x : Nat) : Nat := f (f x)\ndef adder (n : Nat) : Nat → Nat := fun x => x + n\ndef pick (b : Bool) (x y : List Nat) : List Nat := if b then x else y\ndef ignore (x : List Nat) (y : Nat) : Nat := y\ndef main : IO Unit := do\n  let big := build 1000000 .nil;\n  IO.println (IO.Nat.toString (len big));\n  IO.println (IO.Nat.toString (firstOr 7 big));\n  let a := Std.Array.push (Std.Array.push Std.Array.empty 1) 2;\n  let b := Std.Array.set a 0 5;\n  IO.println (IO.Nat.toString (Std.Array.getD a 0 0 + Std.Array.getD b 0 0));\n  let add3 := adder 3;\n  IO.println (IO.Nat.toString (twice add3 1 + twice add3 2));\n  IO.println (IO.Nat.toString (len (pick .false big (List.cons 1 .nil)) + ignore big 4));\n  let m := Std.StrMap.insert (Std.StrMap.insert Std.StrMap.empty (Std.Str.ofString \"k\") 1) (Std.Str.ofString \"k\") 2;\n  IO.println (IO.Nat.toString (Std.StrMap.findD m (Std.Str.ofString \"k\") 0 + Std.StrMap.size m))\n"
 
 /-- A program for reuse under reference counting: a list mapped while shared (copied)
 and unique (its cells reused), a tree rebuilt twice, a pair taken apart and rebuilt;
 prints `1000000 9900 18 4`. -/
 def selfhostProgram3 : String :=
-  "import Prelude\nimport IO\ndef mapL (f : Nat → Nat) : List Nat → List Nat\n  | .nil => .nil\n  | .cons x xs => .cons (f x) (mapL f xs)\ndef sumL : List Nat → Nat\n  | .nil => 0\n  | .cons x xs => x + sumL xs\npartial def build (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => build k (List.cons k acc)\ninductive T where\n  | leaf (n : Nat)\n  | node (l : T) (r : T)\ndef incT : T → T\n  | .leaf n => .leaf (n + 1)\n  | .node l r => .node (incT l) (incT r)\ndef sumT : T → Nat\n  | .leaf n => n\n  | .node l r => sumT l + sumT r\ndef t0 : T := T.node (T.node (T.leaf 1) (T.leaf 2)) (T.leaf 3)\ndef swapP (p : Nat × List Nat) : List Nat × Nat := (p.2, p.1)\ndef main : IO Unit := do\n  let xs := build 1000 .nil;\n  let ys := mapL (fun x => x + 1) xs;\n  IO.println (Nat.toString (sumL xs + sumL ys));\n  IO.println (Nat.toString (sumL (mapL (fun x => x * 2) (build 100 .nil))));\n  IO.println (Nat.toString (sumT (incT (incT t0)) + sumT t0));\n  IO.println (Nat.toString ((swapP (4, xs)).2))\n"
+  "import Prelude\nimport IO\ndef mapL (f : Nat → Nat) : List Nat → List Nat\n  | .nil => .nil\n  | .cons x xs => .cons (f x) (mapL f xs)\ndef sumL : List Nat → Nat\n  | .nil => 0\n  | .cons x xs => x + sumL xs\npartial def build (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => build k (List.cons k acc)\ninductive T where\n  | leaf (n : Nat)\n  | node (l : T) (r : T)\ndef incT : T → T\n  | .leaf n => .leaf (n + 1)\n  | .node l r => .node (incT l) (incT r)\ndef sumT : T → Nat\n  | .leaf n => n\n  | .node l r => sumT l + sumT r\ndef t0 : T := T.node (T.node (T.leaf 1) (T.leaf 2)) (T.leaf 3)\ndef swapP (p : Nat × List Nat) : List Nat × Nat := (p.2, p.1)\ndef main : IO Unit := do\n  let xs := build 1000 .nil;\n  let ys := mapL (fun x => x + 1) xs;\n  IO.println (IO.Nat.toString (sumL xs + sumL ys));\n  IO.println (IO.Nat.toString (sumL (mapL (fun x => x * 2) (build 100 .nil))));\n  IO.println (IO.Nat.toString (sumT (incT (incT t0)) + sumT t0));\n  IO.println (IO.Nat.toString ((swapP (4, xs)).2))\n"
 
 /-- A program for the demand analysis of `let`s under reference counting: a `let` used
 in one branch only (moved into it), a dead one (dropped), one under a `λ` (suspended),
 one used on every path (strict); prints `110 0 7 23 13`. -/
 def selfhostProgram4 : String :=
-  "import Prelude\nimport IO\ndef sumTo : Nat → Nat\n  | .zero => 0\n  | .succ k => sumTo k + k + 1\ndef onlyIf (b : Bool) (n : Nat) : Nat :=\n  let s := sumTo n;\n  match b with\n  | .true => s + s\n  | .false => 0\ndef dead (n : Nat) : Nat :=\n  let unused := sumTo n;\n  n\ndef later (n : Nat) : Nat → Nat :=\n  let s := sumTo n;\n  fun x => x + s\ndef both (b : Bool) (n : Nat) : Nat :=\n  let s := sumTo n;\n  match b with\n  | .true => s\n  | .false => s + 1\ndef main : IO Unit := do\n  IO.println (Nat.toString (onlyIf .true 10));\n  IO.println (Nat.toString (onlyIf .false 10));\n  IO.println (Nat.toString (dead 7));\n  let f := later 4;\n  IO.println (Nat.toString (f 1 + f 2));\n  IO.println (Nat.toString (both .false 3 + both .true 3))\n"
+  "import Prelude\nimport IO\ndef sumTo : Nat → Nat\n  | .zero => 0\n  | .succ k => sumTo k + k + 1\ndef onlyIf (b : Bool) (n : Nat) : Nat :=\n  let s := sumTo n;\n  match b with\n  | .true => s + s\n  | .false => 0\ndef dead (n : Nat) : Nat :=\n  let unused := sumTo n;\n  n\ndef later (n : Nat) : Nat → Nat :=\n  let s := sumTo n;\n  fun x => x + s\ndef both (b : Bool) (n : Nat) : Nat :=\n  let s := sumTo n;\n  match b with\n  | .true => s\n  | .false => s + 1\ndef main : IO Unit := do\n  IO.println (IO.Nat.toString (onlyIf .true 10));\n  IO.println (IO.Nat.toString (onlyIf .false 10));\n  IO.println (IO.Nat.toString (dead 7));\n  let f := later 4;\n  IO.println (IO.Nat.toString (f 1 + f 2));\n  IO.println (IO.Nat.toString (both .false 3 + both .true 3))\n"
 
 /-- A program for unmemoised hypotheses under reference counting: a function-valued
 recursion (`nth`) partially applied and called 3000 times, a hypothesis read once
 (`lenL`), one read twice (`twice`: memoised, else exponential), a tree with two
 hypotheses read once each; prints `4498500 3000 1099511627775 65536`. -/
 def selfhostProgram5 : String :=
-  "import Prelude\nimport IO\npartial def build (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => build k (List.cons k acc)\ndef nth : List Nat → Nat → Nat\n  | .nil, _ => 0\n  | .cons x xs, i => match i with\n    | .zero => x\n    | .succ j => nth xs j\ndef sumF (f : Nat → Nat) : Nat → Nat\n  | .zero => 0\n  | .succ k => f k + sumF f k\ndef lenL : List Nat → Nat\n  | .nil => 0\n  | .cons _ t => lenL t + 1\ndef twice : List Nat → Nat\n  | .nil => 0\n  | .cons _ t => twice t + twice t + 1\ninductive T where\n  | leaf (n : Nat)\n  | node (l : T) (r : T)\ndef mk : Nat → T\n  | .zero => T.leaf 1\n  | .succ k => T.node (mk k) (mk k)\ndef sumT : T → Nat\n  | .leaf n => n\n  | .node l r => sumT l + sumT r\ndef main : IO Unit := do\n  let xs := build 3000 .nil;\n  let f := nth xs;\n  IO.println (Nat.toString (sumF f 3000));\n  IO.println (Nat.toString (lenL xs));\n  IO.println (Nat.toString (twice (build 40 .nil)));\n  IO.println (Nat.toString (sumT (mk 16)))\n"
+  "import Prelude\nimport IO\npartial def build (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => build k (List.cons k acc)\ndef nth : List Nat → Nat → Nat\n  | .nil, _ => 0\n  | .cons x xs, i => match i with\n    | .zero => x\n    | .succ j => nth xs j\ndef sumF (f : Nat → Nat) : Nat → Nat\n  | .zero => 0\n  | .succ k => f k + sumF f k\ndef lenL : List Nat → Nat\n  | .nil => 0\n  | .cons _ t => lenL t + 1\ndef twice : List Nat → Nat\n  | .nil => 0\n  | .cons _ t => twice t + twice t + 1\ninductive T where\n  | leaf (n : Nat)\n  | node (l : T) (r : T)\ndef mk : Nat → T\n  | .zero => T.leaf 1\n  | .succ k => T.node (mk k) (mk k)\ndef sumT : T → Nat\n  | .leaf n => n\n  | .node l r => sumT l + sumT r\ndef main : IO Unit := do\n  let xs := build 3000 .nil;\n  let f := nth xs;\n  IO.println (IO.Nat.toString (sumF f 3000));\n  IO.println (IO.Nat.toString (lenL xs));\n  IO.println (IO.Nat.toString (twice (build 40 .nil)));\n  IO.println (IO.Nat.toString (sumT (mk 16)))\n"
 
 /-- The wall-clock guard for one compile by the self-hosted compiler. The self-compile
 of the frontend takes over 20 minutes on the dev nodes — the pre-A17 base tree takes the
@@ -191,8 +191,8 @@ def selfhostProjShare : String :=
   "def early (w : W) : Nat := match w with\n  | .mk _ b _ _ e f => b + lenL (keepW w) + e + f\n" ++
   "def upd (w : W) : W := match w with\n  | .mk _ b c d e f => W.mk (d + e) b c d e f\n" ++
   "def br (w : W) (k : Nat) : Nat := match w with\n  | .mk _ _ c d e f => (match k with\n    | .zero => d\n    | .succ _ => e) + f + c\n" ++
-  "def main : IO Unit := do\n  IO.println (Nat.toString (sumW (mkW 1)));\n  IO.println (Nat.toString (early (mkW 2)));\n" ++
-  "  IO.println (Nat.toString (sumW (upd (mkW 3))));\n  IO.println (Nat.toString (br (mkW 4) 0));\n  IO.println (Nat.toString (br (mkW 4) 5))\n"
+  "def main : IO Unit := do\n  IO.println (IO.Nat.toString (sumW (mkW 1)));\n  IO.println (IO.Nat.toString (early (mkW 2)));\n" ++
+  "  IO.println (IO.Nat.toString (sumW (upd (mkW 3))));\n  IO.println (IO.Nat.toString (br (mkW 4) 0));\n  IO.println (IO.Nat.toString (br (mkW 4) 5))\n"
 
 /-- (15j) The C the self-hosted compiler prints for a program (`none`: no toolchain). -/
 def selfhostC (file : String) (flags : Array String := #[]) : IO (Option String) := do
@@ -430,8 +430,8 @@ def concNatives : String :=
   "  Chan.close c1;\n  Chan.close c2;\n  Chan.close c3;\n  Chan.close c4;\n" ++
   "  Chan.close c5;\n  Chan.close c6;\n  Chan.close c7;\n  Chan.close c8;\n" ++
   "  n ← MVar.take (A := Nat) acc;\n" ++
-  "  IO.println (Nat.toString (v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8));\n" ++
-  "  IO.println (Nat.toString n)\n"
+  "  IO.println (IO.Nat.toString (v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8));\n" ++
+  "  IO.println (IO.Nat.toString n)\n"
 
 /-- The same program gives the same output in the Lean compiler and in the self-hosted
 one, in both memory modes (the `--rc` run also checks that every object was freed). -/
@@ -447,17 +447,17 @@ def ffiProgram1 : String :=
   "extern \"isdigit\" (header := \"ctype.h\") isdigit : Nat → Bool\n" ++
   "extern \"puts\" (header := \"stdio.h\") cputs : String → IO Unit\n" ++
   "extern \"labs\" (header := \"stdlib.h\") labs : Nat → Nat\n" ++
-  "def show (n : Nat) : IO Unit := IO.println (Nat.toString n)\n" ++
+  "def show (n : Nat) : IO Unit := IO.println (IO.Nat.toString n)\n" ++
   "def pick (b : Bool) (y n : String) : String := match b with\n  | .true => y\n  | .false => n\n" ++
   "def main : IO Unit := do\n  show (strlen \"hello, ünïcode\");\n  IO.println (strerror 0);\n" ++
   "  IO.println (pick (isdigit 55) \"digit\" \"not\");\n  IO.println (pick (isdigit 65) \"digit\" \"not\");\n" ++
   "  cputs \"from C\";\n  show (labs 42);\n" ++
-  "  show (UInt64.toNat (UInt64.mul (UInt64.ofNat 1000000) (UInt64.ofNat 1000000)));\n" ++
-  "  let big := UInt64.sub (UInt64.ofNat 0) (UInt64.ofNat 1);\n" ++
-  "  IO.println (pick (UInt64.lt (UInt64.ofNat 5) big) \"wraps\" \"no\");\n" ++
-  "  IO.println (pick (UInt64.eq (UInt64.add big (UInt64.ofNat 1)) (UInt64.ofNat 0)) \"zero\" \"no\");\n" ++
-  "  IO.println (Float64.toString (Float64.div (Float64.ofNat 1) (Float64.ofNat 4)));\n" ++
-  "  IO.println (Float64.toString (Float64.sub (Float64.ofNat 1) (Float64.ofNat 3)))\n"
+  "  show (IO.UInt64.toNat (IO.UInt64.mul (IO.UInt64.ofNat 1000000) (IO.UInt64.ofNat 1000000)));\n" ++
+  "  let big := IO.UInt64.sub (IO.UInt64.ofNat 0) (IO.UInt64.ofNat 1);\n" ++
+  "  IO.println (pick (IO.UInt64.lt (IO.UInt64.ofNat 5) big) \"wraps\" \"no\");\n" ++
+  "  IO.println (pick (IO.UInt64.eq (IO.UInt64.add big (IO.UInt64.ofNat 1)) (IO.UInt64.ofNat 0)) \"zero\" \"no\");\n" ++
+  "  IO.println (IO.Float64.toString (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 4)));\n" ++
+  "  IO.println (IO.Float64.toString (IO.Float64.sub (IO.Float64.ofNat 1) (IO.Float64.ofNat 3)))\n"
 
 def ffiExpected1 : String :=
   "16\nSuccess\ndigit\nnot\nfrom C\n42\n1000000000000\nwraps\nzero\n2.5E-1\n-2E0\n"
@@ -742,10 +742,10 @@ def fieldQtyProgram : String :=
   "def vsum {n : Nat} : V Nat n → Nat\n  | .nil => 0\n  | .cons a r => Nat.add a (vsum r)\n" ++
   "def unL : L1 → Nat\n  | .mk n => n\n" ++
   "def unI : I → Nat\n  | .mk n => n\n" ++
-  "def main : IO Unit := do\n  IO.println (Nat.toString (getM (E0.mk 3 4)));\n" ++
-  "  IO.println (Nat.toString (vsum (V.cons 1 (V.cons 2 V.nil))));\n" ++
-  "  IO.println (Nat.toString (unL (L1.mk 9)));\n" ++
-  "  IO.println (Nat.toString (unI (I.mk 7)))\n"
+  "def main : IO Unit := do\n  IO.println (IO.Nat.toString (getM (E0.mk 3 4)));\n" ++
+  "  IO.println (IO.Nat.toString (vsum (V.cons 1 (V.cons 2 V.nil))));\n" ++
+  "  IO.println (IO.Nat.toString (unL (L1.mk 9)));\n" ++
+  "  IO.println (IO.Nat.toString (unI (I.mk 7)))\n"
 
 /-- (stage 21m, K1; 22a) The pinned differences, `(declaration, Lean accepts, self-hosted
 accepts)` (docs/CoreSpec.md §15): the Lean frontend takes a `match` on a linear scrutinee
@@ -787,8 +787,8 @@ def linearMatchDecls : List (String × Bool) := [
 def linearMatchProgram : String :=
   "import IO\ndef m1 (1 x : Nat) (b : Bool) : Nat := match b with\n  | .true => x\n  | .false => x\n" ++
   "def pick (1 x : Nat) (o : Option Nat) : Nat := match o with\n  | .none => x\n  | .some _ => x\n" ++
-  "def main : IO Unit := do\n  IO.println (Nat.toString (m1 3 .true));\n  IO.println (Nat.toString (pick 5 .none));\n" ++
-  "  IO.println (Nat.toString (pick 6 (.some 7)))\n"
+  "def main : IO Unit := do\n  IO.println (IO.Nat.toString (m1 3 .true));\n  IO.println (IO.Nat.toString (pick 5 .none));\n" ++
+  "  IO.println (IO.Nat.toString (pick 6 (.some 7)))\n"
 
 /-- (stage 21u) Σ types, pairs, projections and `∀` in both frontends. -/
 def sigmaDecls : List (String × Bool) := [
@@ -829,8 +829,8 @@ def quantityProgram : String :=
   "def lin (1 x : Nat) (f : (1 y : Nat) → Nat) : Nat := f x\n" ++
   "def len {A : Type} : List A → Nat\n  | .nil => 0\n  | .cons _ t => Nat.succ (len t)\n" ++
   "def id1 (1 x : Nat) : Nat := let 1 y := x; y\ndef main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (get b + sum p));\n  IO.println (Nat.toString (Nat.add 1 (lin 4 (fun y => y))));\n" ++
-  "  IO.println (Nat.toString (Nat.add (id1 7) (len (List.cons 1 (List.cons 2 .nil)))))\n"
+  "  IO.println (IO.Nat.toString (get b + sum p));\n  IO.println (IO.Nat.toString (Nat.add 1 (lin 4 (fun y => y))));\n" ++
+  "  IO.println (IO.Nat.toString (Nat.add (id1 7) (len (List.cons 1 (List.cons 2 .nil)))))\n"
 
 /-- (stage 21o) The files of `linkFiles`-style programs compiled by the self-hosted
 compiler: `main.wiz` is its input, the `// wiz-link-c:`/`// wiz-link-lib:` lines of the C
@@ -884,7 +884,7 @@ def exportFiles : List (String × String) :=
       "export \"ex_double\" double\nexport \"ex_greet\" greet : String → String\nexport \"ex_is_big\" isBig\nexport \"ex_tick\" tick\n" ++
       "extern \"call_double\" callDouble : Nat → Nat\nextern \"greet_len\" greetLen : String → Nat\n" ++
       "extern \"count_big\" countBig : Nat → Nat\nextern \"run_tick\" runTick : Nat → IO Nat\nextern \"root_of\" rootOf : Nat → Nat\n" ++
-      "def show (n : Nat) : IO Unit := IO.println (Nat.toString n)\n" ++
+      "def show (n : Nat) : IO Unit := IO.println (IO.Nat.toString n)\n" ++
       "def main : IO Unit := do\n  show (callDouble 20);\n  show (greetLen \"you\");\n  show (countBig 20);\n" ++
       "  r ← runTick 41;\n  show r;\n  show (rootOf 1764)\n"),
    ("c/cb.c", "#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n#include <math.h>\n" ++
@@ -932,10 +932,10 @@ def callbackFiles (release : Bool) : List (String × String) :=
   [("main.wiz", "import IO\nlink_c \"c/cb.c\"\n" ++
       "extern \"sort_some\" sortSome : (Nat → Nat → Bool) → String\n" ++
       "extern \"apply_str\" applyStr : (String → String) → String → String\n" ++
-      "extern \"on_tick\" onTick : Callback (Nat → IO Unit) → IO Unit\n" ++
+      "extern \"on_tick\" onTick : IO.Callback (Nat → IO Unit) → IO Unit\n" ++
       "extern \"tick\" tick : Nat → IO Unit\nextern \"forget\" forget : IO Unit\n" ++
       "def byShift (k : Nat) (a b : Nat) : Bool := Nat.lt (Nat.mod (a + k) 10) (Nat.mod (b + k) 10)\n" ++
-      "def say (p : String) (n : Nat) : IO Unit := IO.println (String.append p (Nat.toString n))\n" ++
+      "def say (p : String) (n : Nat) : IO Unit := IO.println (String.append p (IO.Nat.toString n))\n" ++
       "def main : IO Unit := do\n  IO.println (sortSome (fun a b => Nat.lt a b));\n" ++
       "  IO.println (sortSome (fun a b => Nat.lt b a));\n  IO.println (sortSome (byShift 3));\n" ++
       "  IO.println (applyStr (fun s => String.append s \"!\") \"hey\");\n" ++
@@ -966,16 +966,16 @@ def structFiles : List (String × String) :=
   [("main.wiz", "import IO\nlink_c \"c/st.c\"\n" ++
       "c_struct \"div_t\" (header := \"stdlib.h\") DivT where\n  quot : Nat\n  rem : Nat\n" ++
       "extern \"div\" (header := \"stdlib.h\") cdiv : Nat → Nat → DivT\n" ++
-      "c_struct \"struct pair\" Pair where\n  a : Nat\n  b : Float64\n  ok : Bool\n  name : String\n" ++
+      "c_struct \"struct pair\" Pair where\n  a : Nat\n  b : IO.Float64\n  ok : Bool\n  name : String\n" ++
       "c_struct Outer where\n  p : Pair\n  n : Nat\n" ++
       "extern \"bump\" bump : Pair → Pair\nextern \"outer_sum\" outerSum : Outer → Nat\n" ++
       "extern \"make_outer\" makeOuter : Nat → IO Outer\n" ++
       "def showB : Bool → String\n  | .true => \"true\"\n  | .false => \"false\"\n" ++
-      "def main : IO Unit := do\n  let d := cdiv 17 5;\n  IO.println (Nat.toString d.quot);\n  IO.println (Nat.toString d.rem);\n" ++
-      "  let p := bump (Pair.mk 41 (Float64.ofNat 3) .false \"wiz\");\n  IO.println (Nat.toString p.a);\n" ++
-      "  IO.println (Float64.toString p.b);\n  IO.println (showB p.ok);\n  IO.println p.name;\n" ++
-      "  IO.println (Nat.toString (outerSum (Outer.mk p 8)));\n  o ← makeOuter 5;\n  let q := o.p;\n" ++
-      "  IO.println q.name;\n  IO.println (Nat.toString (q.a + o.n))\n"),
+      "def main : IO Unit := do\n  let d := cdiv 17 5;\n  IO.println (IO.Nat.toString d.quot);\n  IO.println (IO.Nat.toString d.rem);\n" ++
+      "  let p := bump (Pair.mk 41 (IO.Float64.ofNat 3) .false \"wiz\");\n  IO.println (IO.Nat.toString p.a);\n" ++
+      "  IO.println (IO.Float64.toString p.b);\n  IO.println (showB p.ok);\n  IO.println p.name;\n" ++
+      "  IO.println (IO.Nat.toString (outerSum (Outer.mk p 8)));\n  o ← makeOuter 5;\n  let q := o.p;\n" ++
+      "  IO.println q.name;\n  IO.println (IO.Nat.toString (q.a + o.n))\n"),
    ("c/st.c", "#include <stdint.h>\n#include <string.h>\n" ++
       "struct pair { uint64_t a; double b; int ok; const char *name; };\n" ++
       "typedef struct { struct pair p; uint64_t n; } wiz_s_Outer;\n" ++
@@ -996,10 +996,10 @@ def unboxStructFiles : List (String × String) :=
       "c_struct \"struct two\" Two where\n  a : Nat\n  b : Nat\n" ++
       "extern \"one_add\" oneAdd : One → Nat\nextern \"one_make\" oneMake : Nat → One\n" ++
       "extern \"two_sum\" twoSum : Two → Nat\nextern \"two_swap\" twoSwap : Two → Two\n" ++
-      "def main : IO Unit := do\n  IO.println (Nat.toString (oneAdd (One.mk 41)));\n" ++
-      "  let o := oneMake 7;\n  IO.println (Nat.toString o.val);\n" ++
-      "  IO.println (Nat.toString (twoSum (Two.mk 40 2)));\n" ++
-      "  let t := twoSwap (Two.mk 3 9);\n  IO.println (Nat.toString (t.a * 10 + t.b))\n"),
+      "def main : IO Unit := do\n  IO.println (IO.Nat.toString (oneAdd (One.mk 41)));\n" ++
+      "  let o := oneMake 7;\n  IO.println (IO.Nat.toString o.val);\n" ++
+      "  IO.println (IO.Nat.toString (twoSum (Two.mk 40 2)));\n" ++
+      "  let t := twoSwap (Two.mk 3 9);\n  IO.println (IO.Nat.toString (t.a * 10 + t.b))\n"),
    ("c/unbox.c", "#include <stdint.h>\n" ++
       "struct one { uint64_t val; };\n" ++
       "struct two { uint64_t a; uint64_t b; };\n" ++
@@ -1023,17 +1023,17 @@ def structDeepHeader : String :=
 
 def structDeepProgram (header : String) : String :=
   "import IO\n" ++
-  s!"c_struct \"struct pt\" (header := \"{header}\") Pt where\n  x : Nat\n  y : Float64\n" ++
+  s!"c_struct \"struct pt\" (header := \"{header}\") Pt where\n  x : Nat\n  y : IO.Float64\n" ++
   s!"c_struct \"wiz_seg\" (header := \"{header}\") Seg where\n  a : Pt\n  b : Pt\n" ++
   s!"c_struct \"wiz_deep\" (header := \"{header}\") Deep where\n  s : Seg\n  n : Nat\n" ++
   s!"extern \"pt_bump\" (header := \"{header}\") ptBump : Pt → Pt\n" ++
   s!"extern \"deep_sum\" (header := \"{header}\") deepSum : Deep → Nat\n" ++
   s!"extern \"deep_make\" (header := \"{header}\") deepMake : Nat → IO Deep\n" ++
-  "def main : IO Unit := do\n  let p := ptBump (Pt.mk 4 (Float64.ofNat 3));\n" ++
-  "  IO.println (Nat.toString p.x);\n  IO.println (Float64.toString p.y);\n" ++
-  "  let d := Deep.mk (Seg.mk p (Pt.mk 10 (Float64.ofNat 0))) 7;\n" ++
-  "  IO.println (Nat.toString (deepSum d));\n  r ← deepMake 5;\n" ++
-  "  IO.println (Nat.toString (r.s.a.x + r.s.b.x + r.n));\n  IO.println (Float64.toString r.s.b.y)\n"
+  "def main : IO Unit := do\n  let p := ptBump (Pt.mk 4 (IO.Float64.ofNat 3));\n" ++
+  "  IO.println (IO.Nat.toString p.x);\n  IO.println (IO.Float64.toString p.y);\n" ++
+  "  let d := Deep.mk (Seg.mk p (Pt.mk 10 (IO.Float64.ofNat 0))) 7;\n" ++
+  "  IO.println (IO.Nat.toString (deepSum d));\n  r ← deepMake 5;\n" ++
+  "  IO.println (IO.Nat.toString (r.s.a.x + r.s.b.x + r.n));\n  IO.println (IO.Float64.toString r.s.b.y)\n"
 
 def structDeepExpected : String := "5\n6E0\n22\n21\n1.5E0\n"
 
@@ -1049,12 +1049,12 @@ def structArrayHeader : String :=
 
 def structArrayProgram (header : String) : String :=
   "import IO\n" ++
-  s!"c_struct \"wiz_ab\" (header := \"{header}\") AB where\n  data : Bytes\n  n : Nat\n" ++
+  s!"c_struct \"wiz_ab\" (header := \"{header}\") AB where\n  data : IO.Bytes\n  n : Nat\n" ++
   s!"extern \"ab_sum\" (header := \"{header}\") abSum : AB → Nat\n" ++
   s!"extern \"ab_make\" (header := \"{header}\") abMake : Nat → IO AB\n" ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (abSum (AB.mk (Bytes.ofString \"AB\") 5)));\n" ++
-  "  m ← abMake 10;\n  IO.println (Bytes.show m.data);\n  IO.println (Nat.toString m.n)\n"
+  "  IO.println (IO.Nat.toString (abSum (AB.mk (IO.Bytes.ofString \"AB\") 5)));\n" ++
+  "  m ← abMake 10;\n  IO.println (IO.Bytes.show m.data);\n  IO.println (IO.Nat.toString m.n)\n"
 
 def structArrayExpected : String := "136\n[1, 2, 3, 4]\n10\n"
 
@@ -1067,7 +1067,7 @@ def structErasedProbe : String :=
   "import Prelude\nimport IO\n" ++
   "c_struct \"wiz_q\" (header := \"wiz_q.h\") Q where\n  0 tag : Nat\n  x : Nat\n" ++
   "extern \"q_get\" (header := \"wiz_q.h\") qGet : Q → Nat\n" ++
-  "def main : IO Unit := IO.println (Nat.toString (qGet (Q.mk 0 7)))\n"
+  "def main : IO Unit := IO.println (IO.Nat.toString (qGet (Q.mk 0 7)))\n"
 
 /-- (stage 21r) The checks of `c_struct`, both frontends alike. -/
 def structDecls : List (String × Bool) := [
@@ -1084,7 +1084,7 @@ answer, to see it), for a definition and for an axiom. -/
 def implProgram : String :=
   "import IO\ndef model (n : Nat) : Nat := n\ndef fast (n : Nat) : Nat := n + 1\nattribute [implemented_by fast] model\n" ++
   "axiom secret : Nat → Nat\ndef secretImpl (n : Nat) : Nat := n * 2\nattribute [implemented_by secretImpl] secret\n" ++
-  "def main : IO Unit := do\n  IO.println (Nat.toString (model 3));\n  IO.println (Nat.toString (secret 21))\n"
+  "def main : IO Unit := do\n  IO.println (IO.Nat.toString (model 3));\n  IO.println (IO.Nat.toString (secret 21))\n"
 
 def implHeader : String := "def f1 (n : Nat) : Nat := n\ndef g1 (n : Nat) : Nat := n + 0\ndef g2 (b : Bool) : Bool := b\n" ++
   "extern \"strlen\" (header := \"string.h\") strlen : String → Nat\ndef myLen (s : String) : Nat := 0\n"
@@ -1215,9 +1215,9 @@ def splitProgram : String :=
   "def unitElim (1 u : Unit) : Nat := let () := u; 1\n" ++
   "def triple (p : Nat × Nat × Nat) : Nat := let (x, y, z) := p; x + y + z\n" ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (usePair ((), ())));\n" ++
-  "  IO.println (Nat.toString (unitElim ()));\n" ++
-  "  IO.println (Nat.toString (triple (1, 2, 39)))\n"
+  "  IO.println (IO.Nat.toString (usePair ((), ())));\n" ++
+  "  IO.println (IO.Nat.toString (unitElim ()));\n" ++
+  "  IO.println (IO.Nat.toString (triple (1, 2, 39)))\n"
 
 /-- (stage 21i) Phantom parameters, for both frontends. -/
 def phantomHeader : String :=
@@ -1500,8 +1500,8 @@ def classProgram : String :=
   "instance instDefaultList {A : Type} [Default A] : Default (List A) where\n" ++
   "  d := List.cons Default.d List.nil\n" ++
   "def get {A : Type} [Default A] : A := Default.d\n" ++
-  "def main : IO Unit := do\n  IO.println (Nat.toString (get : Nat));\n" ++
-  "  IO.println (Nat.toString (List.length (get : List Nat)))\n"
+  "def main : IO Unit := do\n  IO.println (IO.Nat.toString (get : Nat));\n" ++
+  "  IO.println (IO.Nat.toString (List.length (get : List Nat)))\n"
 
 /-- (30f) A superclass is an instance-implicit parameter of the class's telescope:
 `Loud : (A : Type) → [Show A] → Type`, so `#check Loud` shows the extra binder and each
@@ -1538,7 +1538,7 @@ def superclassProgram : String :=
   "instance instShowNat : Show Nat := Show.mk (fun n => n)\n" ++
   "instance instLoudNat : Loud Nat := Loud.mk (fun n => n + 1)\n" ++
   "def both {A : Type} [d : Show A] [i : Loud A] (x : A) : Nat := @Loud.loud A d i x + @Show.show A d x\n" ++
-  "def main : IO Unit := do\n  IO.println (Nat.toString (@both Nat instShowNat instLoudNat 2))\n"
+  "def main : IO Unit := do\n  IO.println (IO.Nat.toString (@both Nat instShowNat instLoudNat 2))\n"
 /-- (A9) Named arguments: explicit, implicit, reordered, with `@f` and after other
 positional arguments. -/
 def namedArgHeader : String :=
@@ -1633,35 +1633,35 @@ in-place update, `size`, `get` past the end, `slice`, `take`, `drop`, `append`, 
 `isEmpty`, `at`, `ofString`/`toString`, `ofList`/`toList`/`singleton`/`show`), the same
 in both toolchains. Prints the list below. -/
 def bytesProgram : String :=
-  "import IO\ndef atShow (b : Bytes) (i : Nat) : String := match Bytes.at b i with\n  | .some n => Nat.toString n\n  | .none => \"none\"\ndef main : IO Unit := do\n" ++
-  "  let b := Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil)));\n" ++
-  "  IO.println (Bytes.show b);\n" ++
-  "  IO.println (Nat.toString (Bytes.size b));\n" ++
-  "  IO.println (Nat.toString (Bytes.get b 1));\n" ++
-  "  IO.println (Nat.toString (Bytes.get b 9));\n" ++
-  "  IO.println (if Bytes.isEmpty Bytes.empty then \"empty\" else \"no\");\n" ++
-  "  IO.println (Bytes.show (Bytes.slice b 1 2));\n" ++
-  "  IO.println (Bytes.show (Bytes.slice b 2 9));\n" ++
-  "  IO.println (Bytes.show (Bytes.singleton 7));\n" ++
-  "  IO.println (Bytes.show (Bytes.take b 1));\n" ++
-  "  IO.println (Bytes.show (Bytes.drop b 1));\n" ++
-  "  IO.println (Bytes.show (Bytes.append b (Bytes.singleton 4)));\n" ++
-  "  let a := Bytes.ofString \"AB\";\n" ++
-  "  let p := Bytes.push a 67;\n" ++
-  "  IO.println (Bytes.toString a);\n" ++
-  "  IO.println (Bytes.toString p);\n" ++
-  "  let q := Bytes.append a (Bytes.singleton 68);\n" ++
-  "  IO.println (Bytes.toString a);\n" ++
-  "  IO.println (Bytes.toString q);\n" ++
-  "  IO.println (Bytes.show (Bytes.range 4));\n" ++
-  "  let c := Bytes.ofString \"AB\";\n" ++
-  "  IO.println (Bytes.toString c);\n" ++
-  "  IO.println (Nat.toString (Bytes.size c));\n" ++
-  "  IO.println (if Bytes.eq c (Bytes.ofString \"AB\") then \"eq\" else \"ne\");\n" ++
-  "  IO.println (if Bytes.eq c (Bytes.ofString \"ab\") then \"eq\" else \"ne\");\n" ++
-  "  IO.println (Bytes.show (Bytes.append c (Bytes.ofString \"c\")));\n" ++
-  "  IO.println (atShow (Bytes.ofList (List.cons 5 (List.cons 6 .nil))) 1);\n" ++
-  "  IO.println (atShow (Bytes.ofString \"a\") 7)\n"
+  "import IO\ndef atShow (b : IO.Bytes) (i : Nat) : String := match IO.Bytes.at b i with\n  | .some n => IO.Nat.toString n\n  | .none => \"none\"\ndef main : IO Unit := do\n" ++
+  "  let b := IO.Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil)));\n" ++
+  "  IO.println (IO.Bytes.show b);\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.size b));\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.get b 1));\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.get b 9));\n" ++
+  "  IO.println (if IO.Bytes.isEmpty IO.Bytes.empty then \"empty\" else \"no\");\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.slice b 1 2));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.slice b 2 9));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.singleton 7));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.take b 1));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.drop b 1));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.append b (IO.Bytes.singleton 4)));\n" ++
+  "  let a := IO.Bytes.ofString \"AB\";\n" ++
+  "  let p := IO.Bytes.push a 67;\n" ++
+  "  IO.println (IO.Bytes.toString a);\n" ++
+  "  IO.println (IO.Bytes.toString p);\n" ++
+  "  let q := IO.Bytes.append a (IO.Bytes.singleton 68);\n" ++
+  "  IO.println (IO.Bytes.toString a);\n" ++
+  "  IO.println (IO.Bytes.toString q);\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.range 4));\n" ++
+  "  let c := IO.Bytes.ofString \"AB\";\n" ++
+  "  IO.println (IO.Bytes.toString c);\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.size c));\n" ++
+  "  IO.println (if IO.Bytes.eq c (IO.Bytes.ofString \"AB\") then \"eq\" else \"ne\");\n" ++
+  "  IO.println (if IO.Bytes.eq c (IO.Bytes.ofString \"ab\") then \"eq\" else \"ne\");\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.append c (IO.Bytes.ofString \"c\")));\n" ++
+  "  IO.println (atShow (IO.Bytes.ofList (List.cons 5 (List.cons 6 .nil))) 1);\n" ++
+  "  IO.println (atShow (IO.Bytes.ofString \"a\") 7)\n"
 
 def bytesExpected : String :=
   "[1, 2, 44]\n3\n2\n0\nempty\n[2, 44]\n[44]\n[7]\n[1]\n[2, 44]\n[1, 2, 44, 4]\nAB\nABC\nAB\nABD\n[0, 1, 2, 3]\nAB\n2\neq\nne\n[65, 66, 99]\n6\nnone\n"
@@ -1671,19 +1671,19 @@ length (`C.wiz_sum_buf`), a struct with a byte-array field given to C and read b
 (`Msg.mk`, `C.wiz_byte_msg_first`, `C.wiz_byte_msg_make`). -/
 def bytesFfiProgram (header : String) : String :=
   "import IO\n" ++
-  s!"c_struct \"wiz_byte_msg\" (header := \"{header}\") Msg where\n  data : Bytes\n  n : Nat\n" ++
+  s!"c_struct \"wiz_byte_msg\" (header := \"{header}\") Msg where\n  data : IO.Bytes\n  n : Nat\n" ++
   s!"import_c \"{header}\" (pure)\n" ++
   s!"foreign_type BUF\n" ++
   s!"extern \"wiz_get_buf\" (header := \"{header}\") getBuf : IO BUF\n" ++
   "glue sumBuf (p : BUF) (n : Nat) : Nat := \"return wiz_sum_buf(p, n);\"\n" ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (C.wiz_sum_buf (Bytes.ofString \"ABC\")));\n" ++
-  "  IO.println (Nat.toString (C.wiz_byte_msg_first (Msg.mk (Bytes.ofString \"AB\") 5)));\n" ++
+  "  IO.println (IO.Nat.toString (C.wiz_sum_buf (IO.Bytes.ofString \"ABC\")));\n" ++
+  "  IO.println (IO.Nat.toString (C.wiz_byte_msg_first (Msg.mk (IO.Bytes.ofString \"AB\") 5)));\n" ++
   "  let m := C.wiz_byte_msg_make 5;\n" ++
-  "  IO.println (Bytes.show m.data);\n" ++
-  "  IO.println (Nat.toString m.n);\n" ++
+  "  IO.println (IO.Bytes.show m.data);\n" ++
+  "  IO.println (IO.Nat.toString m.n);\n" ++
   "  b ← getBuf;\n" ++
-  "  IO.println (Nat.toString (sumBuf b 3))\n"
+  "  IO.println (IO.Nat.toString (sumBuf b 3))\n"
 
 def bytesFfiExpected : String := "198\n70\n[120, 121, 0, 122]\n5\n198\n"
 
@@ -1699,26 +1699,26 @@ Prelude's `Bytes.toUtf8` model on `"𝄞"` alone took over 200 s and 3.4 GB ther
 case "a closed match scrutinee is evaluated at compile time" pins that pattern. -/
 def bytesEncProgram : String :=
   "import Std\ndef main : IO Unit := do\n" ++
-  "  let u := Bytes.ofUtf8 \"a\\x00b\";\n" ++
-  "  IO.println (Nat.toString (Bytes.size u));\n" ++
-  "  IO.println (Nat.toString (Bytes.size (Bytes.ofString \"a\\x00b\")));\n" ++
-  "  IO.println (Bytes.show (Bytes.ofString (Bytes.toString u)));\n" ++
-  "  IO.println (if Bytes.eq (Bytes.ofString (Bytes.toString u)) (Bytes.ofList (List.cons 97 .nil)) then \"eq\" else \"ne\");\n" ++
-  "  IO.println (Nat.toString (Bytes.size (Bytes.ofUtf8 \"𝄞\")));\n" ++
-  "  IO.println (Nat.toString (Bytes.size (Bytes.ofString \"𝄞\")));\n" ++
-  "  let e1 := Bytes.toUtf8 (Bytes.ofUtf8 \"𝄞\");\n" ++
-  "  IO.println (match e1 with\n    | .ok t => if Bytes.eq (Bytes.ofUtf8 t) (Bytes.ofUtf8 \"𝄞\") then \"eq\" else \"ne\"\n    | .error _ => \"err\");\n" ++
-  "  let e2 := Bytes.ofLatin1 \"é\";\n" ++
-  "  IO.println (match e2 with\n    | .ok b => Bytes.show b\n    | .error _ => \"err\");\n" ++
-  "  let e3 := Bytes.ofLatin1 (Bytes.toLatin1 (Bytes.ofList (List.cons 233 .nil)));\n" ++
-  "  IO.println (match e3 with\n    | .ok b => Bytes.show b\n    | .error _ => \"err\");\n" ++
-  "  let e4 := Bytes.ofLatin1 \"\\u{100}\";\n" ++
+  "  let u := IO.Bytes.ofUtf8 \"a\\x00b\";\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.size u));\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.size (IO.Bytes.ofString \"a\\x00b\")));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.ofString (IO.Bytes.toString u)));\n" ++
+  "  IO.println (if IO.Bytes.eq (IO.Bytes.ofString (IO.Bytes.toString u)) (IO.Bytes.ofList (List.cons 97 .nil)) then \"eq\" else \"ne\");\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.size (IO.Bytes.ofUtf8 \"𝄞\")));\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.size (IO.Bytes.ofString \"𝄞\")));\n" ++
+  "  let e1 := IO.Bytes.toUtf8 (IO.Bytes.ofUtf8 \"𝄞\");\n" ++
+  "  IO.println (match e1 with\n    | .ok t => if IO.Bytes.eq (IO.Bytes.ofUtf8 t) (IO.Bytes.ofUtf8 \"𝄞\") then \"eq\" else \"ne\"\n    | .error _ => \"err\");\n" ++
+  "  let e2 := IO.Bytes.ofLatin1 \"é\";\n" ++
+  "  IO.println (match e2 with\n    | .ok b => IO.Bytes.show b\n    | .error _ => \"err\");\n" ++
+  "  let e3 := IO.Bytes.ofLatin1 (IO.Bytes.toLatin1 (IO.Bytes.ofList (List.cons 233 .nil)));\n" ++
+  "  IO.println (match e3 with\n    | .ok b => IO.Bytes.show b\n    | .error _ => \"err\");\n" ++
+  "  let e4 := IO.Bytes.ofLatin1 \"\\u{100}\";\n" ++
   "  IO.println (match e4 with\n    | .ok _ => \"ok\"\n    | .error e => e);\n" ++
-  "  let e5 := Bytes.toUtf8 (Bytes.ofList (List.cons 128 .nil));\n" ++
+  "  let e5 := IO.Bytes.toUtf8 (IO.Bytes.ofList (List.cons 128 .nil));\n" ++
   "  IO.println (match e5 with\n    | .ok _ => \"ok\"\n    | .error e => e);\n" ++
-  "  let e6 := Bytes.toUtf8 (Bytes.ofList (List.cons 192 (List.cons 128 .nil)));\n" ++
+  "  let e6 := IO.Bytes.toUtf8 (IO.Bytes.ofList (List.cons 192 (List.cons 128 .nil)));\n" ++
   "  IO.println (match e6 with\n    | .ok _ => \"ok\"\n    | .error e => e);\n" ++
-  "  let e7 := Bytes.toUtf8 (Bytes.ofList (List.cons 237 (List.cons 160 (List.cons 128 .nil))));\n" ++
+  "  let e7 := IO.Bytes.toUtf8 (IO.Bytes.ofList (List.cons 237 (List.cons 160 (List.cons 128 .nil))));\n" ++
   "  IO.println (match e7 with\n    | .ok _ => \"ok\"\n    | .error e => e)\n"
 
 def bytesEncExpected : String :=
@@ -1800,19 +1800,19 @@ def utf8Program : String :=
   String.join ((listIdx utf8Table).map fun ((label, bs, _, _), n) =>
     s!"  IO.println \"{label}\";\n" ++
     s!"  let b{n} := {bytesLit bs};\n" ++
-    s!"  IO.println (Bytes.show (Bytes.ofUtf8 (Bytes.toString b{n})));\n" ++
-    s!"  let c{n} := Bytes.toUtf8 b{n};\n" ++
-    s!"  IO.println (match c{n} with\n    | .ok s => Bytes.show (Bytes.ofUtf8 s)\n" ++
+    s!"  IO.println (IO.Bytes.show (IO.Bytes.ofUtf8 (IO.Bytes.toString b{n})));\n" ++
+    s!"  let c{n} := IO.Bytes.toUtf8 b{n};\n" ++
+    s!"  IO.println (match c{n} with\n    | .ok s => IO.Bytes.show (IO.Bytes.ofUtf8 s)\n" ++
     s!"    | .error e => String.append \"err \" e);\n")
   ++
   String.join ((listIdx utf8EncTable).map fun ((label, cp, _), n) =>
     s!"  IO.println \"{label}\";\n" ++
-    s!"  let e{n} := Bytes.pushUtf8 Bytes.empty {cp};\n" ++
-    s!"  IO.println (Bytes.show e{n});\n" ++
+    s!"  let e{n} := IO.Bytes.pushUtf8 IO.Bytes.empty {cp};\n" ++
+    s!"  IO.println (IO.Bytes.show e{n});\n" ++
     s!"  let t{n} := String.mk (List.cons (Char.mk {cp}) .nil);\n" ++
-    s!"  IO.println (Bytes.show (Bytes.ofUtf8 t{n}));\n" ++
-    s!"  IO.println (Bytes.show (Bytes.ofString t{n}));\n" ++
-    s!"  IO.println (if Bytes.eq (Bytes.ofUtf8 (Bytes.toString e{n})) e{n} then \"eq\" else \"ne\");\n") ++
+    s!"  IO.println (IO.Bytes.show (IO.Bytes.ofUtf8 t{n}));\n" ++
+    s!"  IO.println (IO.Bytes.show (IO.Bytes.ofString t{n}));\n" ++
+    s!"  IO.println (if IO.Bytes.eq (IO.Bytes.ofUtf8 (IO.Bytes.toString e{n})) e{n} then \"eq\" else \"ne\");\n") ++
   "  IO.pure ()\n"
 
 /-- What `utf8Program` prints: each row's label, the two decoders' bytes (or the checked
@@ -1848,21 +1848,21 @@ def bytesArrayProgram : String :=
   "import Std\ndef main : IO Unit := do\n" ++
   "  let a := Std.Array.push (Std.Array.push (Std.Array.push Std.Array.empty 1) 2) 300;\n" ++
   "  let b := Std.Bytes.ofArray a;\n" ++
-  "  IO.println (Bytes.show b);\n" ++
-  "  IO.println (Nat.toString (Std.Array.size (Std.Bytes.toArray b)));\n" ++
-  "  IO.println (Nat.toString (Std.Array.getD (Std.Bytes.toArray b) 2 0));\n" ++
-  "  IO.println (Bytes.show (Std.Bytes.ofArray (Std.Bytes.toArray b)));\n" ++
-  "  let c := Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 3 .nil)));\n" ++
-  "  IO.println (Bytes.show (Bytes.slice c 2 99));\n" ++
-  "  IO.println (Nat.toString (Bytes.size (Bytes.drop c 5)));\n" ++
-  "  IO.println (Bytes.show (Bytes.take c 9));\n" ++
-  "  IO.println (Bytes.show (Bytes.append (Bytes.ofList (List.cons 1 .nil)) (Bytes.ofList (List.cons 2 (List.cons 3 .nil)))));\n" ++
-  "  IO.println (if Bytes.eq c (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 3 .nil)))) then \"eq\" else \"ne\");\n" ++
-  "  IO.println (if Bytes.eq (Bytes.ofList (List.cons 1 .nil)) c then \"eq\" else \"ne\");\n" ++
-  "  IO.println (if Bytes.eq (Bytes.ofList (List.cons 2 .nil)) (Bytes.ofList (List.cons 1 .nil)) then \"eq\" else \"ne\");\n" ++
-  "  IO.println (Nat.toString (Bytes.get (Bytes.ofList (List.cons 7 .nil)) 9));\n" ++
-  "  IO.println (Bytes.show (Bytes.ofList (List.cons 256 (List.cons 257 .nil))));\n" ++
-  "  IO.println (Bytes.show (Bytes.slice (Bytes.ofList (List.cons 1 .nil)) 9 2))\n"
+  "  IO.println (IO.Bytes.show b);\n" ++
+  "  IO.println (IO.Nat.toString (Std.Array.size (Std.Bytes.toArray b)));\n" ++
+  "  IO.println (IO.Nat.toString (Std.Array.getD (Std.Bytes.toArray b) 2 0));\n" ++
+  "  IO.println (IO.Bytes.show (Std.Bytes.ofArray (Std.Bytes.toArray b)));\n" ++
+  "  let c := IO.Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 3 .nil)));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.slice c 2 99));\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.size (IO.Bytes.drop c 5)));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.take c 9));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.append (IO.Bytes.ofList (List.cons 1 .nil)) (IO.Bytes.ofList (List.cons 2 (List.cons 3 .nil)))));\n" ++
+  "  IO.println (if IO.Bytes.eq c (IO.Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 3 .nil)))) then \"eq\" else \"ne\");\n" ++
+  "  IO.println (if IO.Bytes.eq (IO.Bytes.ofList (List.cons 1 .nil)) c then \"eq\" else \"ne\");\n" ++
+  "  IO.println (if IO.Bytes.eq (IO.Bytes.ofList (List.cons 2 .nil)) (IO.Bytes.ofList (List.cons 1 .nil)) then \"eq\" else \"ne\");\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.get (IO.Bytes.ofList (List.cons 7 .nil)) 9));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.ofList (List.cons 256 (List.cons 257 .nil))));\n" ++
+  "  IO.println (IO.Bytes.show (IO.Bytes.slice (IO.Bytes.ofList (List.cons 1 .nil)) 9 2))\n"
 
 def bytesArrayExpected : String :=
   "[1, 2, 44]\n3\n44\n[1, 2, 44]\n[3]\n0\n[1, 2, 3]\n[1, 2, 3]\neq\nne\nne\n0\n[0, 1]\n[]\n"
@@ -1907,14 +1907,14 @@ def bytesPtrProgram (header ioHeader : String) : String :=
   s!"import_c \"{header}\" (pure)\n" ++
   s!"import_c \"{ioHeader}\" (pure)\n" ++
   "def main : IO Unit := do\n" ++
-  "  let b := Bytes.ofString \"ABC\";\n" ++
-  "  IO.println (Nat.toString (C.wiz_sum_chars b));\n" ++
-  "  IO.println (Nat.toString (C.wiz_sum_u8 (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 255 .nil))))));\n" ++
-  "  IO.println (Nat.toString (C.wiz_sum_u8c b));\n" ++
-  "  IO.println (Bytes.show b);\n" ++
-  "  IO.println (Nat.toString (Bytes.size b));\n" ++
-  "  IO.println (Nat.toString (C.wiz_scribble_chars b));\n" ++
-  "  IO.println (Bytes.show b)\n"
+  "  let b := IO.Bytes.ofString \"ABC\";\n" ++
+  "  IO.println (IO.Nat.toString (C.wiz_sum_chars b));\n" ++
+  "  IO.println (IO.Nat.toString (C.wiz_sum_u8 (IO.Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 255 .nil))))));\n" ++
+  "  IO.println (IO.Nat.toString (C.wiz_sum_u8c b));\n" ++
+  "  IO.println (IO.Bytes.show b);\n" ++
+  "  IO.println (IO.Nat.toString (IO.Bytes.size b));\n" ++
+  "  IO.println (IO.Nat.toString (C.wiz_scribble_chars b));\n" ++
+  "  IO.println (IO.Bytes.show b)\n"
 
 def bytesPtrExpected : String := "198\n258\n198\n[65, 66, 67]\n3\n3\n[65, 66, 67]\n"
 
@@ -1924,16 +1924,16 @@ glue may pass the struct on but not read the buffer field (`glueDeclFields` leav
 out, as the Lean frontend does). Prints `70`, the field's bytes, `7`, `127`. -/
 def bytesGlueProgram (header : String) : String :=
   "import IO\n" ++
-  s!"c_struct \"wiz_byte_msg\" (header := \"{header}\") Msg where\n  data : Bytes\n  n : Nat\n" ++
+  s!"c_struct \"wiz_byte_msg\" (header := \"{header}\") Msg where\n  data : IO.Bytes\n  n : Nat\n" ++
   s!"import_c \"{header}\" (pure)\n" ++
   "glue msgFirst (m : Msg) : Nat := \"return wiz_byte_msg_first(m);\"\n" ++
   "glue msgMake (k : Nat) : Msg := \"return wiz_byte_msg_make(k);\"\n" ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (msgFirst (Msg.mk (Bytes.ofString \"AB\") 5)));\n" ++
+  "  IO.println (IO.Nat.toString (msgFirst (Msg.mk (IO.Bytes.ofString \"AB\") 5)));\n" ++
   "  let m := msgMake 7;\n" ++
-  "  IO.println (Bytes.show m.data);\n" ++
-  "  IO.println (Nat.toString m.n);\n" ++
-  "  IO.println (Nat.toString (C.wiz_byte_msg_first m))\n"
+  "  IO.println (IO.Bytes.show m.data);\n" ++
+  "  IO.println (IO.Nat.toString m.n);\n" ++
+  "  IO.println (IO.Nat.toString (C.wiz_byte_msg_first m))\n"
 
 def bytesGlueExpected : String := "70\n[120, 121, 0, 122]\n7\n127\n"
 
@@ -1972,11 +1972,11 @@ def u2bDecls : String :=
 a `Duo` at two level parameters, and a `Box` structure. -/
 def u2bProgram : String := "import IO\n" ++ u2bDecls ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (Repr.repr (List.cons 1 (List.cons 2 List.nil))));\n" ++
+  "  IO.println (IO.Nat.toString (Repr.repr (List.cons 1 (List.cons 2 List.nil))));\n" ++
   "  IO.println (duoSnd duoVal);\n" ++
-  "  IO.println (Nat.toString optDefault);\n" ++
-  "  IO.println (Nat.toString listDefault);\n" ++
-  "  IO.println (Nat.toString (unbox boxVal))\n"
+  "  IO.println (IO.Nat.toString optDefault);\n" ++
+  "  IO.println (IO.Nat.toString listDefault);\n" ++
+  "  IO.println (IO.Nat.toString (unbox boxVal))\n"
 
 /-- (U2b) Each declaration after `import Prelude` is a level mistake: both frontends
 reject it on the same line, the Lean one's message contains `phrase`, and the
@@ -2371,12 +2371,12 @@ def surfaceListProgram : String :=
   "def mapS (f : Nat → Nat) : List Nat → List Nat\n  | .nil => .nil\n  | .cons x xs => .cons (f x) (mapS f xs)\n" ++
   "def empty : List Nat := []\n" ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (sum [1, 2, 3, 4]));\n" ++
-  "  IO.println (Nat.toString (List.length empty));\n" ++
-  "  IO.println (Nat.toString (sum3 [[1, 2], [], [3, 4, 5]]));\n" ++
-  "  IO.println (Nat.toString (two [6, 7]));\n" ++
-  "  IO.println (Nat.toString (two [8]));\n" ++
-  "  IO.println (Nat.toString (sum (mapS (fun x => x + 1) [1, 2, 3])))\n"
+  "  IO.println (IO.Nat.toString (sum [1, 2, 3, 4]));\n" ++
+  "  IO.println (IO.Nat.toString (List.length empty));\n" ++
+  "  IO.println (IO.Nat.toString (sum3 [[1, 2], [], [3, 4, 5]]));\n" ++
+  "  IO.println (IO.Nat.toString (two [6, 7]));\n" ++
+  "  IO.println (IO.Nat.toString (two [8]));\n" ++
+  "  IO.println (IO.Nat.toString (sum (mapS (fun x => x + 1) [1, 2, 3])))\n"
 
 /-- (A17) `&&`/`||` short-circuit and bind as on the host (`!` too). -/
 def surfaceBoolProgram : String :=
@@ -2389,7 +2389,7 @@ def surfaceBoolProgram : String :=
   "  IO.println (if !Bool.false then \"not\" else \"no\");\n" ++
   "  IO.println (if Bool.true || Bool.false && Bool.false then \"prec\" else \"bad\");\n" ++
   "  IO.println (if (Bool.false && boom) || Bool.true then \"mixed\" else \"no\");\n" ++
-  "  IO.println (Nat.toString (if Bool.true && Bool.true then 1 else 0))\n"
+  "  IO.println (IO.Nat.toString (if Bool.true && Bool.true then 1 else 0))\n"
 
 /-- (A18) As-patterns: over a constructor in equations and in a `match`, in a tuple, and
 `x@y` over a variable. -/
@@ -2405,11 +2405,11 @@ def surfaceAsProgram : String :=
   "def sumP (p : Nat × Nat) : Nat := match p with\n  | (x@a, y@b) => x + y + a + b\n" ++
   "def dup (n : Nat) : Nat := match n with\n  | k@_ => k + k\n" ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (size (.node (.leaf 1) (.node (.leaf 2) (.leaf 3)))));\n" ++
-  "  IO.println (Nat.toString (headOr 0 (.cons 5 .nil)));\n" ++
-  "  IO.println (Nat.toString (headOr 9 .nil));\n" ++
-  "  IO.println (Nat.toString (sumP (3, 4)));\n" ++
-  "  IO.println (Nat.toString (dup 6))\n"
+  "  IO.println (IO.Nat.toString (size (.node (.leaf 1) (.node (.leaf 2) (.leaf 3)))));\n" ++
+  "  IO.println (IO.Nat.toString (headOr 0 (.cons 5 .nil)));\n" ++
+  "  IO.println (IO.Nat.toString (headOr 9 .nil));\n" ++
+  "  IO.println (IO.Nat.toString (sumP (3, 4)));\n" ++
+  "  IO.println (IO.Nat.toString (dup 6))\n"
 
 /-- (A18) Tuple patterns: a pair, a right-nested triple, a tuple rebuilt, and a tuple in
 a list. -/
@@ -2420,10 +2420,10 @@ def surfaceTupleProgram : String :=
   "def swap : Nat × Nat → Nat × Nat\n  | (a, b) => (b, a)\n" ++
   "def head : List (Nat × Nat) → Nat\n  | .nil => 0\n  | .cons (a, _) _ => a\n" ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (fstP (3, 4)));\n" ++
-  "  IO.println (Nat.toString (three (1, (2, 3))));\n" ++
-  "  IO.println (Nat.toString (match swap (5, 6) with\n    | (a, b) => a + b));\n" ++
-  "  IO.println (Nat.toString (head (.cons (7, 8) .nil)))\n"
+  "  IO.println (IO.Nat.toString (fstP (3, 4)));\n" ++
+  "  IO.println (IO.Nat.toString (three (1, (2, 3))));\n" ++
+  "  IO.println (IO.Nat.toString (match swap (5, 6) with\n    | (a, b) => a + b));\n" ++
+  "  IO.println (IO.Nat.toString (head (.cons (7, 8) .nil)))\n"
 
 /-- (A18) `let (x, y) := e; b`, including three components and a nested pair. -/
 def surfaceLetPairProgram : String :=
@@ -2432,9 +2432,9 @@ def surfaceLetPairProgram : String :=
   "def three (p : Nat × (Nat × Nat)) : Nat :=\n  let (a, b, c) := p;\n  a * 100 + b * 10 + c\n" ++
   "def nested (p q : Nat × Nat) : Nat :=\n  let (x, y) := p;\n  let (u, v) := q;\n  (x + y) * 10 + (u + v)\n" ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (addP (3, 4)));\n" ++
-  "  IO.println (Nat.toString (three (1, (2, 3))));\n" ++
-  "  IO.println (Nat.toString (nested (10, 20) (1, 2)))\n"
+  "  IO.println (IO.Nat.toString (addP (3, 4)));\n" ++
+  "  IO.println (IO.Nat.toString (three (1, (2, 3))));\n" ++
+  "  IO.println (IO.Nat.toString (nested (10, 20) (1, 2)))\n"
 
 /-- (A18) `let () := u; b` (the kernel's unit eliminator). -/
 def surfaceLetUnitProgram : String :=
@@ -2443,9 +2443,9 @@ def surfaceLetUnitProgram : String :=
   "def twice (n : Nat) : Nat :=\n  let () := ();\n  n + n\n" ++
   "def through (u : Unit) (n : Nat) : Nat :=\n  let () := u;\n  n * 3\n" ++
   "def main : IO Unit := do\n" ++
-  "  IO.println (Nat.toString (use ()));\n" ++
-  "  IO.println (Nat.toString (twice 21));\n" ++
-  "  IO.println (Nat.toString (through () 5))\n"
+  "  IO.println (IO.Nat.toString (use ()));\n" ++
+  "  IO.println (IO.Nat.toString (twice 21));\n" ++
+  "  IO.println (IO.Nat.toString (through () 5))\n"
 
 /-- (A17) `⟨…⟩` terms and patterns: a structure, a one-constructor data type, a pair, a
 nested pair, and `let ⟨a, b⟩`. Every value is a `Nat`, so `selfhostSameNats` can compare
@@ -2888,7 +2888,7 @@ def selfHostGroup : Group where
           "structure S where\n  n : Nat\n  ghost : (0 x : Nat) → Unit\n" ++
           "def mkS : S := S.mk 1 ghostLoop\n" ++
           "def force (s : S) : Nat := match s with\n  | .mk n g => ((g 5, n + 1) : Unit × Nat).2\n" ++
-          "def main : IO Unit := IO.println (Nat.toString (force mkS))\n"
+          "def main : IO Unit := IO.println (IO.Nat.toString (force mkS))\n"
         -- the intended semantics (erasure drops both the field and `g 5`)
         ioRun src "2\n"
         selfhostCompileRun src "2\n"
@@ -2905,14 +2905,14 @@ def selfHostGroup : Group where
         -- (the host is the reference: `IO` is named only if imported — with the embedded
         -- prelude gone `import Prelude` does not bring it in)
         let prog := "import Prelude\nimport IO\npartial def count (n acc : Nat) : Nat := match n with\n  | .zero => acc\n" ++
-          "  | .succ m => count m (acc + 1)\ndef main : IO Unit := IO.println (Nat.toString (count 10000000 0))\n"
+          "  | .succ m => count m (acc + 1)\ndef main : IO Unit := IO.println (IO.Nat.toString (count 10000000 0))\n"
         selfhostCompileRun prog "10000000\n" (opt := "-O0") (smallStack := true)
         selfhostCompileRun prog "10000000\n" (flags := #["--rc"]) (opt := "-O0") (smallStack := true)
         selfhostCompileRun prog "10000000\n" (flags := #["--rc-owned"]) (opt := "-O0") (smallStack := true)
         -- under reference counting lets are strict: a call under a match on a computed value loops too
         let nested := "import Prelude\nimport IO\npartial def count (n acc : Nat) : Nat := match n with\n  | .zero => acc\n" ++
           "  | .succ m => match Nat.beq (Nat.mod m 3) 0 with\n    | .true => count m (acc + 2)\n    | .false => count m acc\n" ++
-          "def main : IO Unit := IO.println (Nat.toString (count 10000000 0))\n"
+          "def main : IO Unit := IO.println (IO.Nat.toString (count 10000000 0))\n"
         selfhostCompileRun nested "6666668\n" (flags := #["--rc"]) (opt := "-O0") (smallStack := true) },
     { name := "big numerals with the self-hosted compiler: no deep recursion, the host's arbitrary-precision numbers (15g)", run := fun _ => do
         selfhostCompileRun selfhostBigLits selfhostBigLitsExpected
@@ -2920,7 +2920,7 @@ def selfHostGroup : Group where
     { name := "the self-hosted compiler stops at a frontend error: exit code 1, the errors on stderr, no C (15g)", run := fun _ =>
         -- (as above: the program names `IO`, so it imports it)
         selfhostCompileFails ("import Prelude\nimport IO\ndef a : Nat := 9223372036854775808\ndef b : Nat := nope\n" ++
-          "def main : IO Unit := IO.println (Nat.toString 1)\n")
+          "def main : IO Unit := IO.println (IO.Nat.toString 1)\n")
           -- (the runtime's numbers are the host's: a numeral from 2^63 is legal now)
           ("error: unknown identifier nope\n") },
     { name := "a numeral from 2^63 is supported by the self-hosted frontend (the host's numbers), not wrapped (15g)", run := fun _ =>
@@ -2962,13 +2962,13 @@ def selfHostGroup : Group where
           "def adder (n : Nat) : Nat → Nat := fun x => x + n\n" ++
           "def main : IO Unit := do\n" ++
           "  let t := T.node (T.leaf 1) (T.node (T.leaf 2) (T.leaf 3));\n" ++
-          "  IO.println (Nat.toString (sumT t));\n" ++
-          "  IO.println (Nat.toString (twice (adder 20) 2));\n" ++
-          "  IO.println (Nat.toString (List.length (List.cons 1 (List.cons 2 .nil))))\n"
+          "  IO.println (IO.Nat.toString (sumT t));\n" ++
+          "  IO.println (IO.Nat.toString (twice (adder 20) 2));\n" ++
+          "  IO.println (IO.Nat.toString (List.length (List.cons 1 (List.cons 2 .nil))))\n"
         selfhostCompileRun prog "6\n42\n2\n" (flags := #["--rc-ir"]) },
     { name := "dead lets without effects are not computed (15e)", run := fun _ =>
         selfhostCompileRun ("import IO\ndef f (n : Nat) : Nat :=\n  let unused := List.cons n (List.cons 2 .nil);\n" ++
-          "  let alsoUnused := List.cons unused .nil;\n  n + 1\ndef main : IO Unit := IO.println (Nat.toString (f 41))\n") "42\n" (flags := #["--rc"]) },
+          "  let alsoUnused := List.cons unused .nil;\n  n + 1\ndef main : IO Unit := IO.println (IO.Nat.toString (f 41))\n") "42\n" (flags := #["--rc"]) },
     { name := "reference counting: cells reused (shared and unique lists, trees, pairs)", run := fun _ =>
         selfhostCompileRun selfhostProgram3 "1000000\n9900\n18\n4\n" (flags := #["--rc"]) },
     { name := "reference counting: lets strict, dropped, moved into a branch or suspended by their demand", run := fun _ => do
@@ -2978,12 +2978,12 @@ def selfHostGroup : Group where
         selfhostCompileRun selfhostProgram5 "4498500\n3000\n1099511627775\n65536\n" (flags := #["--rc"]) },
     { name := "self-hosted programs read their command-line arguments (IO.args, 21k), with either collector", run := fun _ => do
         let prog := "import IO\ndef printAll : List String → IO Unit\n  | .nil => IO.pure ()\n  | .cons s rest => do\n    IO.println s;\n    printAll rest\n" ++
-          "def main : IO Unit := do\n  n ← IO.argCount;\n  IO.println (Nat.toString n);\n  args ← IO.args;\n  printAll args\n"
+          "def main : IO Unit := do\n  n ← IO.argCount;\n  IO.println (IO.Nat.toString n);\n  args ← IO.args;\n  printAll args\n"
         selfhostCompileRun prog "0\n"
         selfhostCompileRun prog "2\n--rc\nünï code\n" (progArgs := #["--rc", "ünï code"])
         selfhostCompileRun prog "1\nx\n" (flags := #["--rc"]) (progArgs := #["x"]) },
     { name := "the self-hosted backend: division, powers and bits", run := fun _ =>
-        selfhostCompileRun ("import IO\ndef show (n : Nat) : IO Unit := IO.println (Nat.toString n)\n" ++
+        selfhostCompileRun ("import IO\ndef show (n : Nat) : IO Unit := IO.println (IO.Nat.toString n)\n" ++
           "def main : IO Unit := do\n  show (100 / 7);\n  show (Nat.mod 100 7);\n  show (Nat.div 5 0);\n  show (Nat.mod 5 0);\n" ++
           "  show (Nat.pow 3 20);\n  show (Nat.land 12 10);\n  show (Nat.lor 12 10);\n  show (Nat.xor 12 10);\n" ++
           "  show (Nat.shiftLeft 3 20);\n  show (Nat.shiftRight 1000 3);\n  show (Nat.log2 1025);\n" ++
@@ -2999,7 +2999,7 @@ def selfHostGroup : Group where
         ffiAgrees (ffiProgramFin true) "line\nline\nline\n" },
     { name := "the self-hosted frontend: foreign types are checked (21l)", run := fun _ =>
         selfhostCheckFile "import IO\nextern \"f\" f : ((Nat → Nat) → Nat) → Nat\nforeign_type T\nextern \"g\" g : {A : Type} → A → T → IO A\n"
-          "error: a foreign function's arguments and result must be Nat, UInt64, Float64, String, Bool, Unit, a c_struct, a Wiz data type or a function of those (a callback; the result may be in IO)\nT : U0\ng : (x0 :0 U0) → (x1 : x0) → (x2 : T) → (IO x0)\n" },
+          "error: a foreign function's arguments and result must be Nat, IO.UInt64, IO.Float64, String, Bool, Unit, a c_struct, a Wiz data type or a function of those (a callback; the result may be in IO)\nT : U0\ng : (x0 :0 U0) → (x1 : x0) → (x2 : T) → (IO x0)\n" },
     { name := "the self-hosted frontend: the Prelude's division and bits compute", run := fun _ =>
         selfhostCheckFile "import Prelude\n#reduce Nat.beq (Nat.mod 17 5) 2\n#reduce Nat.beq (Nat.xor 6 3) 5\n#reduce Nat.beq (Nat.log2 9) 3\n"
           "con((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n" },
@@ -3037,7 +3037,7 @@ def selfHostGroup : Group where
         selfhostCompileRun ("import IO\ninductive Box (w : Nat) where\n  | mk (n : Nat)\nstructure Pt (w : Nat) where\n  x : Nat\n  y : Nat\n" ++
           "def get {w : Nat} : Box w → Nat\n  | .mk n => n\ndef sum {w : Nat} (p : Pt w) : Nat := p.x + p.y\n" ++
           "def b : Box 8 := .mk 3\ndef p : Pt 8 := .mk 1 2\n" ++
-          "def main : IO Unit := IO.println (Nat.toString (get b + sum p))\n") "6\n" },
+          "def main : IO Unit := IO.println (IO.Nat.toString (get b + sum p))\n") "6\n" },
     { name := "the self-hosted frontend: written quantities, as in the Lean frontend (21m, K10)", run := fun _ =>
         selfhostAgrees quantityHeader quantityDecls },
     { name := "the self-hosted frontend: constructor field quantities (0, 1, ω), implicit and instance fields, as in the Lean frontend (21x, 22a)", run := fun _ =>
@@ -3229,9 +3229,9 @@ def selfHostGroup : Group where
           "glue twice (n : Nat) : Nat := \"return hdr_add(n, n);\"\n" ++
           "glue square (n : Nat) : Nat := \"return hdr_mul(n, n);\"\n" ++
           "glue sub (a b : Nat) : Nat := \"return hdr_sub(a, b);\"\n" ++
-          "def main : IO Unit := do\n  IO.println (Nat.toString (C.hdr_add 20 22));\n" ++
-          "  IO.println (Nat.toString (twice 21));\n  IO.println (Nat.toString (square 7));\n" ++
-          "  IO.println (Nat.toString (sub 40 10))"
+          "def main : IO Unit := do\n  IO.println (IO.Nat.toString (C.hdr_add 20 22));\n" ++
+          "  IO.println (IO.Nat.toString (twice 21));\n  IO.println (IO.Nat.toString (square 7));\n" ++
+          "  IO.println (IO.Nat.toString (sub 40 10))"
         selfhostLinkRun [("main.wiz", prog), ("h.h", header)] "42\n42\n49\n30\n"
         selfhostLinkRun [("main.wiz", prog), ("h.h", header)] "42\n42\n49\n30\n" (flags := #["--rc"]) },
     { name := "Bytes (C11): the type and its operations, in the Lean toolchain and the self-hosted one (stage 30)", run := fun _ =>
@@ -3317,11 +3317,11 @@ def selfHostGroup : Group where
           "def WN.inc (w : WN) : WN := match w with\n  | .mk n => .mk (n + 1)\n" ++
           "def WN.sum : List WN → Nat\n  | .nil => 0\n  | .cons w ws => WN.toNat w + WN.sum ws\n" ++
           "def main : IO Unit := do\n" ++
-          "  let a := WN.ofNat 40;\n  IO.println (Nat.toString (WN.toNat a));\n" ++
-          "  let b := WN.add a (WN.ofNat 2);\n  IO.println (Nat.toString (WN.toNat b));\n" ++
-          "  let c := WN.inc b;\n  IO.println (Nat.toString (WN.toNat c));\n" ++
-          "  IO.println (Nat.toString (WN.sum (.cons a (.cons b (.cons c .nil)))));\n" ++
-          "  IO.println (Nat.toString (match c with\n    | .mk n => n * 2))\n"
+          "  let a := WN.ofNat 40;\n  IO.println (IO.Nat.toString (WN.toNat a));\n" ++
+          "  let b := WN.add a (WN.ofNat 2);\n  IO.println (IO.Nat.toString (WN.toNat b));\n" ++
+          "  let c := WN.inc b;\n  IO.println (IO.Nat.toString (WN.toNat c));\n" ++
+          "  IO.println (IO.Nat.toString (WN.sum (.cons a (.cons b (.cons c .nil)))));\n" ++
+          "  IO.println (IO.Nat.toString (match c with\n    | .mk n => n * 2))\n"
         let csrc := "#include <stdint.h>\ntypedef uintptr_t wv;\n" ++
           "wv wnat_of(uint64_t n) { return (wv)((n << 1) | 1); }\n" ++
           "uint64_t wnat_bits(wv v) { return (uint64_t)(v >> 1); }\n"
@@ -3350,8 +3350,8 @@ def selfHostGroup : Group where
           throw (IO.userError s!"the Lean frontend: {errs}")
         selfhostCompileFails prog "error: link_c: no file c/nope.c (paths are relative to the .wiz file)\n" },
     { name := "a C Nat beyond 63 bits is the host's big number, in both runtimes (21p)", run := fun _ => do
-        let prog := "import IO\ndef main : IO Unit := do\n  IO.println (Nat.toString (UInt64.toNat (UInt64.ofNat 1000000)));\n" ++
-          "  IO.println (Nat.toString (UInt64.toNat (UInt64.sub (UInt64.ofNat 0) (UInt64.ofNat 1))))\n"
+        let prog := "import IO\ndef main : IO Unit := do\n  IO.println (IO.Nat.toString (IO.UInt64.toNat (IO.UInt64.ofNat 1000000)));\n" ++
+          "  IO.println (IO.Nat.toString (IO.UInt64.toNat (IO.UInt64.sub (IO.UInt64.ofNat 0) (IO.UInt64.ofNat 1))))\n"
         ioRun prog "1000000\n18446744073709551615\n"
         selfhostLinkRun [("main.wiz", prog)] "1000000\n18446744073709551615\n"
         selfhostLinkRun [("main.wiz", prog)] "1000000\n18446744073709551615\n" (flags := #["--rc"]) },
@@ -3361,8 +3361,8 @@ def selfHostGroup : Group where
     { name := "a C function's Nat argument above 63 bits is the host's number, in both runtimes (21p)", run := fun _ => do
         let csrc := "#include <stdint.h>\nuint64_t id64(uint64_t n) { return n; }\n"
         let body := "def main : IO Unit := do\n" ++
-          "  IO.println (Nat.toString (id64 (UInt64.toNat (UInt64.sub (UInt64.ofNat 0) (UInt64.ofNat 1)))));\n" ++
-          "  IO.println (Nat.toString (id64 12345678901234567890))\n"
+          "  IO.println (IO.Nat.toString (id64 (IO.UInt64.toNat (IO.UInt64.sub (IO.UInt64.ofNat 0) (IO.UInt64.ofNat 1)))));\n" ++
+          "  IO.println (IO.Nat.toString (id64 12345678901234567890))\n"
         ioRunC ("import IO\nextern \"id64\" id64 : Nat → Nat\n" ++ body) csrc natArgExpected
         selfhostLinkRun [("main.wiz", "import IO\nlink_c \"c/natarg.c\"\nextern \"id64\" id64 : Nat → Nat\n" ++ body),
           ("c/natarg.c", csrc)] natArgExpected
@@ -3614,7 +3614,7 @@ def selfHostGroup : Group where
         selfhostCheckModules files "one : Nat\ntwo : Nat\n" (args := #["--include=sub"]) },
     { name := "modules: the compiler driver resolves its -I and --include roots", run := fun _ => do
         let files := [("sub/B.wiz", "import Prelude\ndef one : Nat := 41\n"),
-                      ("input.wiz", "import IO\nimport B\ndef main : IO Unit := IO.println (Nat.toString (B.one + 1))\n")]
+                      ("input.wiz", "import IO\nimport B\ndef main : IO Unit := IO.println (IO.Nat.toString (B.one + 1))\n")]
         for args in [#["-I", "sub"], #["-Isub"], #["--include", "sub"], #["--include=sub"]] do
           let some c ← selfhostModuleC files args | return
           unless (c.splitOn "/* B.one : Nat */\n").length > 1 do
@@ -3622,7 +3622,7 @@ def selfHostGroup : Group where
     { name := "layout: an if branch may start on the next line with match or let, and long chains parse", run := fun _ =>
         selfhostChecks "import Prelude\ndef branch (b : Bool) (n : Nat) : Nat :=\n  if b then 1 else\n  match n with\n  | .zero => 0\n  | .succ k => k\ndef nested (b c : Bool) : Nat :=\n  if b then 2 else\n  if c then\n    match b with\n    | .true => 3\n    | .false => 4\n  else 5\ndef letBranch (b : Bool) : Nat :=\n  if b then 1 else\n  let x := 2;\n  x\ndef chain (a b c d e f g h : Bool) : Nat :=\n  if a then 1 else\n  if b then 2 else\n  if c then 3 else\n  if d then 4 else\n  if e then 5 else\n  if f then 6 else\n  if g then 7 else\n  if h then 8 else\n  9\n#check branch\n#check letBranch\n#check chain\n" },
     { name := "the boolean operators parse, short-circuit and bind as on the host; a tuple pattern binds", run := fun _ =>
-        selfhostCompileRun ("import IO\npartial def boom : Bool := boom\ndef fstP (p : Nat × Nat) : Nat := match p with\n  | (a, b) => a\ndef pairHead : List (Nat × Nat) → Nat\n  | .nil => 0\n  | .cons (a, b) _ => a\ndef main : IO Unit := do\n  IO.println (if Bool.true && Bool.false then \"and-t\" else \"and-f\");\n  IO.println (if Bool.false && boom then \"and-boom\" else \"and-short\");\n  IO.println (if Bool.true || boom then \"or-short\" else \"or-boom\");\n  IO.println (if !Bool.false then \"not-t\" else \"not-f\");\n  IO.println (if Bool.true || Bool.false && Bool.false then \"prec-ok\" else \"prec-bad\");\n  IO.println (Nat.toString (fstP (3, 4)));\n  IO.println (Nat.toString (pairHead (.cons (5, 6) .nil)))\n")
+        selfhostCompileRun ("import IO\npartial def boom : Bool := boom\ndef fstP (p : Nat × Nat) : Nat := match p with\n  | (a, b) => a\ndef pairHead : List (Nat × Nat) → Nat\n  | .nil => 0\n  | .cons (a, b) _ => a\ndef main : IO Unit := do\n  IO.println (if Bool.true && Bool.false then \"and-t\" else \"and-f\");\n  IO.println (if Bool.false && boom then \"and-boom\" else \"and-short\");\n  IO.println (if Bool.true || boom then \"or-short\" else \"or-boom\");\n  IO.println (if !Bool.false then \"not-t\" else \"not-f\");\n  IO.println (if Bool.true || Bool.false && Bool.false then \"prec-ok\" else \"prec-bad\");\n  IO.println (IO.Nat.toString (fstP (3, 4)));\n  IO.println (IO.Nat.toString (pairHead (.cons (5, 6) .nil)))\n")
           "and-f\nand-short\nor-short\nnot-t\nprec-ok\n3\n5\n" },
     -- (A17/A18) The host and the self-hosted compiler agree on the same program
     { name := "A17: list literals (nested, empty, in a pattern) agree with the host", run := fun _ =>
@@ -3781,7 +3781,7 @@ def selfHostGroup : Group where
           "def useS : S → Nat\n  | .mk n => n\n" ++
           "private structure P where\n  x : Nat\n" ++
           "def useP (p : P) : Nat := p.x\n" ++
-          "def main : IO Unit := do\n  IO.println (Nat.toString (secret + useS (S.mk 1) + useP (P.mk 1)))\n")
+          "def main : IO Unit := do\n  IO.println (IO.Nat.toString (secret + useS (S.mk 1) + useP (P.mk 1)))\n")
           "42\n" },
     -- (cubical M1) `selfhost/Cof.wiz`: the shared interval/cofibration layer. The case
     -- compiles the module with the Lean toolchain and again with the self-hosted

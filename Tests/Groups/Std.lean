@@ -123,11 +123,11 @@ def stdGroup : Group where
     { name := "ring: a goal that is not an equation of a ring", run := fun _ =>
         failsLibs "import RingTactic\ndef bad (x : Bool) : x = x := by ring" "ring: the goal is an equation, but not at Nat or Int" },
     { name := "machine types: operators at UInt64 and Float64", run := fun _ =>
-        okLibs "import IO\ndef f (a b : UInt64) : UInt64 := a * b + 1\ndef g (x : Float64) : Float64 := x * x - 2 / 3" },
+        okLibs "import IO\ndef f (a b : IO.UInt64) : IO.UInt64 := a * b + 1\ndef g (x : IO.Float64) : IO.Float64 := x * x - 2 / 3" },
     { name := "arrays, updated in place", run := fun _ =>
         ioRun ("import Std\ndef fill : Nat → Std.Array Nat → Std.Array Nat\n  | .zero, a => a\n  | .succ n, a => Std.Array.push (fill n a) (n * n)\n" ++
-          "def main : IO Unit := do\n  let a := fill 10 Std.Array.empty;\n  IO.println (Nat.toString (Std.Array.getD a 9 0));\n" ++
-          "  IO.println (Nat.toString (Std.Array.getD (Std.Array.set a 9 5) 9 0));\n  IO.println (Nat.toString (Std.Array.getD a 9 0))")
+          "def main : IO Unit := do\n  let a := fill 10 Std.Array.empty;\n  IO.println (IO.Nat.toString (Std.Array.getD a 9 0));\n" ++
+          "  IO.println (IO.Nat.toString (Std.Array.getD (Std.Array.set a 9 5) 9 0));\n  IO.println (IO.Nat.toString (Std.Array.getD a 9 0))")
           "81\n5\n81\n" },
     { name := "Compose: `∘` is a class (its laws hold at functions), and printing round-trips", run := fun _ =>
         okLibs ("import Deriving\nimport Compose\n#eval (Nat.succ ∘ Nat.succ) 0\n" ++
@@ -142,7 +142,7 @@ def stdGroup : Group where
            "'Compose.id_right' does not depend on any axioms", ".false"] },
     { name := "native text", run := fun _ =>
         ioRun ("import Std\ndef main : IO Unit := do\n  let t := Std.Str.append (Std.Str.ofString \"hello, \") (Std.Str.ofString \"world\");\n" ++
-          "  IO.println (Std.Str.toString (Std.Str.slice t 7 12));\n  IO.println (Nat.toString (Std.Str.size t))") "world\n12\n" },
+          "  IO.println (Std.Str.toString (Std.Str.slice t 7 12));\n  IO.println (IO.Nat.toString (Std.Str.size t))") "world\n12\n" },
     { name := "native text: self-append and a shared value copy (no mutation)", run := fun _ =>
         ioRun ("import Std\ndef both (s : Std.Str) : Std.Str × Std.Str := (s, Std.Str.append s (Std.Str.ofString \"x\"))\n" ++
           "def main : IO Unit := do\n  let s := Std.Str.ofString \"abc\";\n  let t := Std.Str.append s s;\n" ++
@@ -165,10 +165,10 @@ def stdGroup : Group where
           "def pushN : Nat → Nat → Std.Str → Std.Str\n  | .zero, _, s => s\n  | .succ k, b, s => pushN k (Nat.sub 1 b) (Std.Str.push s (Nat.add 97 b))\n" ++
           "def main : IO Unit := do\n  let a := appendN 2000 Std.Str.empty;\n" ++
           "  let j := Std.Str.join (piecesN 2000 .nil);\n  let p := pushN 4000 0 Std.Str.empty;\n" ++
-          "  IO.println (Nat.toString (Std.Str.size a));\n  IO.println (Nat.toString (Std.Str.size j));\n" ++
-          "  IO.println (Nat.toString (Std.Str.size p));\n  IO.println (Std.Str.toString (Std.Str.slice p 0 6));\n" ++
-          "  IO.println (Nat.toString (match Std.Str.eq a j with\n    | .true => 1\n    | .false => 0));\n" ++
-          "  IO.println (Nat.toString (match Std.Str.eq j p with\n    | .true => 1\n    | .false => 0))")
+          "  IO.println (IO.Nat.toString (Std.Str.size a));\n  IO.println (IO.Nat.toString (Std.Str.size j));\n" ++
+          "  IO.println (IO.Nat.toString (Std.Str.size p));\n  IO.println (Std.Str.toString (Std.Str.slice p 0 6));\n" ++
+          "  IO.println (IO.Nat.toString (match Std.Str.eq a j with\n    | .true => 1\n    | .false => 0));\n" ++
+          "  IO.println (IO.Nat.toString (match Std.Str.eq j p with\n    | .true => 1\n    | .false => 0))")
           "4000\n4000\n4000\nababab\n1\n1\n" },
     { name := "native text: append under the address sanitiser", run := fun _ => do
         -- The in-place path reallocs the receiver and the copy path reads both
@@ -186,9 +186,9 @@ def stdGroup : Group where
           "  let j := Std.Str.join (piecesN 500 .nil);\n  let p := pushN 1000 0 Std.Str.empty;\n" ++
           "  let shared := Std.Str.ofString \"ab\";\n  let x := Std.Str.append shared (Std.Str.ofString \"cd\");\n" ++
           "  let y := Std.Str.append shared shared;\n" ++
-          "  IO.println (Nat.toString (Std.Str.size a));\n" ++
-          "  IO.println (Nat.toString (match Std.Str.eq a j with\n    | .true => 1\n    | .false => 0));\n" ++
-          "  IO.println (Nat.toString (match Std.Str.eq j p with\n    | .true => 1\n    | .false => 0));\n" ++
+          "  IO.println (IO.Nat.toString (Std.Str.size a));\n" ++
+          "  IO.println (IO.Nat.toString (match Std.Str.eq a j with\n    | .true => 1\n    | .false => 0));\n" ++
+          "  IO.println (IO.Nat.toString (match Std.Str.eq j p with\n    | .true => 1\n    | .false => 0));\n" ++
           "  IO.println (Std.Str.toString shared);\n  IO.println (Std.Str.toString x);\n" ++
           "  IO.println (Std.Str.toString y)"
         let dir ← IO.FS.createTempDir
@@ -213,7 +213,7 @@ def stdGroup : Group where
         ioRun ("import Std\ndef count : List String → Std.StrMap Nat → Std.StrMap Nat\n  | .nil, m => m\n" ++
           "  | .cons w ws, m => count ws (Std.StrMap.insert m (Std.Str.ofString w) (Std.StrMap.findD m (Std.Str.ofString w) 0 + 1))\n" ++
           "def main : IO Unit := do\n  let m := count (.cons \"a\" (.cons \"b\" (.cons \"a\" .nil))) Std.StrMap.empty;\n" ++
-          "  IO.println (Nat.toString (Std.StrMap.findD m (Std.Str.ofString \"a\") 0));\n  IO.println (Nat.toString (Std.StrMap.size m))") "2\n2\n" }
+          "  IO.println (IO.Nat.toString (Std.StrMap.findD m (Std.Str.ofString \"a\") 0));\n  IO.println (IO.Nat.toString (Std.StrMap.size m))") "2\n2\n" }
   ]
 
 builtin_initialize registerGroup stdGroup

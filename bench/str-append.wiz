@@ -37,4 +37,4 @@ def argN : List String → Nat
 
 def main : IO Unit := IO.bind IO.args (fun as =>
   let s := write (argN as) (Std.Str.ofString "");
-  IO.println (String.append (Nat.toString (Std.Str.size s)) (String.append " " (Nat.toString (checksum s)))))
+  IO.println (String.append (IO.Nat.toString (Std.Str.size s)) (String.append " " (IO.Nat.toString (checksum s)))))

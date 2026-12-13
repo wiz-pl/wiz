@@ -77,39 +77,39 @@ def Scry.QuireStorage.recordSize : Nat := 32
 def Scry.QuireStorage.recordsPerPage : Nat := 127
 
 /-- The accumulator of `Scry.QuireStorage.LE.push`: the low byte first, then the next one. -/
-def Scry.QuireStorage.LE.pushAux : Nat → Bytes → Nat → Bytes
+def Scry.QuireStorage.LE.pushAux : Nat → IO.Bytes → Nat → IO.Bytes
   | .zero, b, _ => b
   | .succ k, b, x =>
-    Scry.QuireStorage.LE.pushAux k (Bytes.push b (Nat.mod x 256)) (Nat.div x 256)
+    Scry.QuireStorage.LE.pushAux k (IO.Bytes.push b (Nat.mod x 256)) (Nat.div x 256)
 
 /-- `b` with `n` bytes of `x` pushed, least significant first. -/
-def Scry.QuireStorage.LE.push (b : Bytes) (n x : Nat) : Bytes := Scry.QuireStorage.LE.pushAux n b x
+def Scry.QuireStorage.LE.push (b : IO.Bytes) (n x : Nat) : IO.Bytes := Scry.QuireStorage.LE.pushAux n b x
 
 /-- A 64-bit word, little-endian. -/
-def Scry.QuireStorage.LE.u64 (b : Bytes) (x : Word.U64) : Bytes := Scry.QuireStorage.LE.push b 8 x.toNat
+def Scry.QuireStorage.LE.u64 (b : IO.Bytes) (x : Word.U64) : IO.Bytes := Scry.QuireStorage.LE.push b 8 x.toNat
 /-- A 32-bit word, little-endian. -/
-def Scry.QuireStorage.LE.u32 (b : Bytes) (x : Word.U32) : Bytes := Scry.QuireStorage.LE.push b 4 x.toNat
+def Scry.QuireStorage.LE.u32 (b : IO.Bytes) (x : Word.U32) : IO.Bytes := Scry.QuireStorage.LE.push b 4 x.toNat
 /-- A 16-bit word, little-endian. -/
-def Scry.QuireStorage.LE.u16 (b : Bytes) (x : Nat) : Bytes := Scry.QuireStorage.LE.push b 2 x
+def Scry.QuireStorage.LE.u16 (b : IO.Bytes) (x : Nat) : IO.Bytes := Scry.QuireStorage.LE.push b 2 x
 
 /-- The helper of `Scry.QuireStorage.LE.read`: `acc` already holds the bytes above the next one. -/
-def Scry.QuireStorage.LE.readAux (b : Bytes) (off : Nat) : Nat → Nat → Nat
+def Scry.QuireStorage.LE.readAux (b : IO.Bytes) (off : Nat) : Nat → Nat → Nat
   | .zero, acc => acc
-  | .succ k, acc => Scry.QuireStorage.LE.readAux b off k (acc * 256 + Bytes.get b (Nat.add off k))
+  | .succ k, acc => Scry.QuireStorage.LE.readAux b off k (acc * 256 + IO.Bytes.get b (Nat.add off k))
 /-- The low `n` bytes at `off`, little-endian (`0` past the end). -/
-def Scry.QuireStorage.LE.read (b : Bytes) (off n : Nat) : Nat := Scry.QuireStorage.LE.readAux b off n 0
+def Scry.QuireStorage.LE.read (b : IO.Bytes) (off n : Nat) : Nat := Scry.QuireStorage.LE.readAux b off n 0
 
 /-- `b` with the 8 bytes at `off` replaced by `x` (little-endian). -/
-def Scry.QuireStorage.LE.setU64 (b : Bytes) (off : Nat) (x : Word.U64) : Bytes :=
-  Bytes.append
-    (Bytes.append (Bytes.take b off) (Scry.QuireStorage.LE.u64 Bytes.empty x))
-    (Bytes.drop b (Nat.add off 8))
+def Scry.QuireStorage.LE.setU64 (b : IO.Bytes) (off : Nat) (x : Word.U64) : IO.Bytes :=
+  IO.Bytes.append
+    (IO.Bytes.append (IO.Bytes.take b off) (Scry.QuireStorage.LE.u64 IO.Bytes.empty x))
+    (IO.Bytes.drop b (Nat.add off 8))
 
 /-- `n` zero bytes. -/
-def Scry.QuireStorage.Bytes.zerosAux : Nat → Bytes → Bytes
+def Scry.QuireStorage.Bytes.zerosAux : Nat → IO.Bytes → IO.Bytes
   | .zero, b => b
-  | .succ k, b => Scry.QuireStorage.Bytes.zerosAux k (Bytes.push b 0)
-def Scry.QuireStorage.Bytes.zeros (n : Nat) : Bytes := Scry.QuireStorage.Bytes.zerosAux n Bytes.empty
+  | .succ k, b => Scry.QuireStorage.Bytes.zerosAux k (IO.Bytes.push b 0)
+def Scry.QuireStorage.Bytes.zeros (n : Nat) : IO.Bytes := Scry.QuireStorage.Bytes.zerosAux n IO.Bytes.empty
 
 /-- One fixed-size node record, with the generation of its last write. -/
 structure Scry.QuireStorage.Rec where
@@ -118,7 +118,7 @@ structure Scry.QuireStorage.Rec where
   version : Word.U64
 
 /-- A 32-byte record. -/
-def Scry.QuireStorage.Rec.encode (b : Bytes) (r : Scry.QuireStorage.Rec) : Bytes :=
+def Scry.QuireStorage.Rec.encode (b : IO.Bytes) (r : Scry.QuireStorage.Rec) : IO.Bytes :=
   let b := Scry.QuireStorage.LE.u64 b r.id;
   let b := Scry.QuireStorage.LE.u32 b r.node.kind;
   let b := Scry.QuireStorage.LE.u32 b r.node.label;
@@ -126,7 +126,7 @@ def Scry.QuireStorage.Rec.encode (b : Bytes) (r : Scry.QuireStorage.Rec) : Bytes
   Scry.QuireStorage.LE.u64 b r.version
 
 /-- Read the record at byte `off` (32 bytes are available). -/
-def Scry.QuireStorage.Rec.decodeAt (b : Bytes) (off : Nat) : Scry.QuireStorage.Rec :=
+def Scry.QuireStorage.Rec.decodeAt (b : IO.Bytes) (off : Nat) : Scry.QuireStorage.Rec :=
   let id := Word.U64.ofNat (Scry.QuireStorage.LE.read b off 8);
   let kind := Word.U32.ofNat (Scry.QuireStorage.LE.read b (Nat.add off 8) 4);
   let label := Word.U32.ofNat (Scry.QuireStorage.LE.read b (Nat.add off 12) 4);

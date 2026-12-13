@@ -45,8 +45,8 @@ def putU64 (a : WordArray.U8Array) (off : Nat) (v : Word.U64) : WordArray.U8Arra
 
 def pageNats (a : WordArray.U8Array) : List Nat := Text.List.map (fun x => x.toNat) a.toList
 
-def pageBytes (a : WordArray.U8Array) : Bytes :=
-  WordArray.U8Array.foldl (fun b x => Bytes.push b x.toNat) Bytes.empty a
+def pageBytes (a : WordArray.U8Array) : IO.Bytes :=
+  WordArray.U8Array.foldl (fun b x => IO.Bytes.push b x.toNat) IO.Bytes.empty a
 
 def setPageChecksum (a : WordArray.U8Array) : WordArray.U8Array :=
   putU64 a 16 (Scry.QuireMmap.Store.pageChecksum (pageNats a))
@@ -127,7 +127,7 @@ def metaPage (txid : Word.U64) (root : Word.U64) (indexRoot : Word.U64) (pageCou
 
 /-- offset 0: meta A (valid, txid 5); 1: meta B (torn, txid 6);
 2: primary leaf; 3: index leaf; 4: primary root; 5: index root. -/
-def storeImage (leaf : WordArray.U8Array) : Bytes :=
+def storeImage (leaf : WordArray.U8Array) : IO.Bytes :=
   let pages := [
     metaPage (Word.U64.ofNat 5) (Word.U64.ofNat 4) (Word.U64.ofNat 5) (Word.U64.ofNat 6) .false,
     metaPage (Word.U64.ofNat 6) (Word.U64.ofNat 2) (Word.U64.ofNat 3) (Word.U64.ofNat 6) .true,
@@ -135,11 +135,11 @@ def storeImage (leaf : WordArray.U8Array) : Bytes :=
     indexLeafPage,
     internalPage 2 (Word.U64.ofNat 10) 2,
     internalPage 4 (Word.U64.ofNat 1) 3];
-  Text.List.foldl (fun b a => Bytes.append b (pageBytes a)) Bytes.empty pages
+  Text.List.foldl (fun b a => IO.Bytes.append b (pageBytes a)) IO.Bytes.empty pages
 
 -- ## Showing results
 
-def showNat : Nat → String := Nat.toString
+def showNat : Nat → String := IO.Nat.toString
 
 def joinSpaces : List String → String
   | .nil => ""

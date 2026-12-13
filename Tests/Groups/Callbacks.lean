@@ -9,9 +9,9 @@ set_option compiler.extract_closed false
 namespace Tests.Elab
 
 def tickSrc (release : Bool) : String :=
-  "import IO\nextern \"on_tick\" onTick : Callback (Nat → IO Unit) → IO Unit\n" ++
+  "import IO\nextern \"on_tick\" onTick : IO.Callback (Nat → IO Unit) → IO Unit\n" ++
   "extern \"tick\" tick : Nat → IO Unit\nextern \"forget\" forget : IO Unit\n" ++
-  "def say (p : String) (n : Nat) : IO Unit := IO.println (String.append p (Nat.toString n))\n" ++
+  "def say (p : String) (n : Nat) : IO Unit := IO.println (String.append p (IO.Nat.toString n))\n" ++
   "def main : IO Unit := do\n  onTick (say (String.append \"tick \" \"#\"));\n  IO.println \"registered\";\n" ++
   "  tick 2;\n  onTick (fun n => say \"tock \" (n + 10));\n  tick 1" ++ (if release then ";\n  forget" else "")
 
@@ -33,7 +33,7 @@ def callbacksGroup : Group where
     { name := "a C function calls an exported Wiz function", run := fun _ =>
         ioRunC ("import IO\nextern \"sum_squares\" sumSquares : Nat → Nat\n" ++
           "def square (n : Nat) : Nat := n * n\nexport \"wiz_square\" square : Nat → Nat\n" ++
-          "def main : IO Unit := IO.println (Nat.toString (sumSquares 10))")
+          "def main : IO Unit := IO.println (IO.Nat.toString (sumSquares 10))")
           "#include <stdint.h>\nuint64_t wiz_square(uint64_t);\nuint64_t sum_squares(uint64_t n) { uint64_t s = 0; for (uint64_t i = 1; i <= n; i++) s += wiz_square(i); return s; }\n"
           "385\n" },
     { name := "a C program uses a Wiz library (wiz build --lib)", run := fun _ =>

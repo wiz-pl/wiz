@@ -208,7 +208,7 @@ def Scry.Fuzz.parseFile (path : String) : Sys.EIO Scry.Fuzz.FuzzParsed := do
   let roots := Scry.Fuzz.fuzzRootCount cst;
   let text := Scry.CstStore.bytesText src;
   Sys.EIO.pure (Scry.Fuzz.FuzzParsed.mk
-    (Scry.Fuzz.fuzzInputOf path (Bytes.size src) text cst errors roots) cst text)
+    (Scry.Fuzz.fuzzInputOf path (IO.Bytes.size src) text cst errors roots) cst text)
 
 -- ## JSON
 

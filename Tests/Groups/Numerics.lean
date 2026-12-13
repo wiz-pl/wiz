@@ -180,26 +180,26 @@ def numericsGroup : Group where
         -- (every expected string is the shortest decimal that reads back as this double;
         -- `NaN`'s sign bit is not part of the value, and `-0.0` keeps its sign)
         let src := "import IO\n" ++
-          "def halve : Nat → Float64 → Float64\n  | .zero, x => x\n" ++
-          "  | .succ k, x => halve k (Float64.div x (Float64.ofNat 2))\n" ++
-          "def double : Nat → Float64 → Float64\n  | .zero, x => x\n" ++
-          "  | .succ k, x => double k (Float64.add x x)\n" ++
+          "def halve : Nat → IO.Float64 → IO.Float64\n  | .zero, x => x\n" ++
+          "  | .succ k, x => halve k (IO.Float64.div x (IO.Float64.ofNat 2))\n" ++
+          "def double : Nat → IO.Float64 → IO.Float64\n  | .zero, x => x\n" ++
+          "  | .succ k, x => double k (IO.Float64.add x x)\n" ++
           "def main : IO Unit := do\n" ++
-          "  IO.println (Float64.toString (Float64.ofNat 0));\n" ++                   -- 0E0
-          "  IO.println (Float64.toString (Float64.mul (Float64.ofNat 0) (Float64.sub (Float64.ofNat 0) (Float64.ofNat 1))));\n" ++ -- -0E0
-          "  IO.println (Float64.toString (Float64.ofNat 1));\n" ++                   -- 1E0
-          "  IO.println (Float64.toString (Float64.div (Float64.ofNat 1) (Float64.ofNat 10)));\n" ++ -- 1E-1
-          "  IO.println (Float64.toString (Float64.div (Float64.ofNat 1) (Float64.ofNat 3)));\n" ++ -- 3.333…E-1
-          "  IO.println (Float64.toString (Float64.add (Float64.div (Float64.ofNat 1) (Float64.ofNat 10)) (Float64.div (Float64.ofNat 1) (Float64.ofNat 5))));\n" ++ -- 3.0000000000000004E-1
-          "  IO.println (Float64.toString (Float64.ofNat 9007199254740992));\n" ++     -- 9.007199254740992E15
-          "  IO.println (Float64.toString (Float64.ofNat 9007199254740993));\n" ++     -- rounds to 2^53: the same text
-          "  IO.println (Float64.toString (Float64.ofNat 18446744073709551615));\n" ++ -- 1.8446744073709552E19
-          "  IO.println (Float64.toString (halve 1074 (Float64.ofNat 1)));\n" ++       -- 5E-324 (min subnormal)
-          "  IO.println (Float64.toString (double 1023 (Float64.ofNat 1)));\n" ++      -- 8.98846567431158E307 (2^1023)
-          "  IO.println (Float64.toString (Float64.ofNat (Nat.pow 10 308)));\n" ++     -- 1E308
-          "  IO.println (Float64.toString (Float64.div (Float64.ofNat 1) (Float64.ofNat 0)));\n" ++ -- Infinity
-          "  IO.println (Float64.toString (Float64.div (Float64.sub (Float64.ofNat 0) (Float64.ofNat 1)) (Float64.ofNat 0)));\n" ++ -- -Infinity
-          "  IO.println (Float64.toString (Float64.div (Float64.ofNat 0) (Float64.ofNat 0)));\n" ++ -- NaN
+          "  IO.println (IO.Float64.toString (IO.Float64.ofNat 0));\n" ++                   -- 0E0
+          "  IO.println (IO.Float64.toString (IO.Float64.mul (IO.Float64.ofNat 0) (IO.Float64.sub (IO.Float64.ofNat 0) (IO.Float64.ofNat 1))));\n" ++ -- -0E0
+          "  IO.println (IO.Float64.toString (IO.Float64.ofNat 1));\n" ++                   -- 1E0
+          "  IO.println (IO.Float64.toString (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 10)));\n" ++ -- 1E-1
+          "  IO.println (IO.Float64.toString (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 3)));\n" ++ -- 3.333…E-1
+          "  IO.println (IO.Float64.toString (IO.Float64.add (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 10)) (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 5))));\n" ++ -- 3.0000000000000004E-1
+          "  IO.println (IO.Float64.toString (IO.Float64.ofNat 9007199254740992));\n" ++     -- 9.007199254740992E15
+          "  IO.println (IO.Float64.toString (IO.Float64.ofNat 9007199254740993));\n" ++     -- rounds to 2^53: the same text
+          "  IO.println (IO.Float64.toString (IO.Float64.ofNat 18446744073709551615));\n" ++ -- 1.8446744073709552E19
+          "  IO.println (IO.Float64.toString (halve 1074 (IO.Float64.ofNat 1)));\n" ++       -- 5E-324 (min subnormal)
+          "  IO.println (IO.Float64.toString (double 1023 (IO.Float64.ofNat 1)));\n" ++      -- 8.98846567431158E307 (2^1023)
+          "  IO.println (IO.Float64.toString (IO.Float64.ofNat (Nat.pow 10 308)));\n" ++     -- 1E308
+          "  IO.println (IO.Float64.toString (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 0)));\n" ++ -- Infinity
+          "  IO.println (IO.Float64.toString (IO.Float64.div (IO.Float64.sub (IO.Float64.ofNat 0) (IO.Float64.ofNat 1)) (IO.Float64.ofNat 0)));\n" ++ -- -Infinity
+          "  IO.println (IO.Float64.toString (IO.Float64.div (IO.Float64.ofNat 0) (IO.Float64.ofNat 0)));\n" ++ -- NaN
           "  IO.pure ()\n"
         let expected := String.intercalate "\n" [
           "0E0", "-0E0", "1E0", "1E-1", "3.333333333333333E-1",

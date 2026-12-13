@@ -40,9 +40,9 @@ def textGroup : Group where
         ioRun ("import IO\nimport Text\ndef build : Nat → List Char → List Char\n  | .zero, acc => acc\n" ++
           "  | .succ n, acc => build n (.cons (Char.mk 97) (.cons (Char.mk 44) acc))\n" ++
           "def main : IO Unit := do\n  let s := Text.String.ofChars (build 100000 .nil);\n" ++
-          "  let parts := Text.String.splitOn s \",\";\n  IO.println (Nat.toString (List.length parts));\n" ++
-          "  IO.println (Nat.toString (Text.String.length (Text.String.intercalate \";\" parts)));\n" ++
-          "  IO.println (Nat.toString (Text.String.length (Text.String.trim (Text.String.replace s \",\" \"  \"))))")
+          "  let parts := Text.String.splitOn s \",\";\n  IO.println (IO.Nat.toString (List.length parts));\n" ++
+          "  IO.println (IO.Nat.toString (Text.String.length (Text.String.intercalate \";\" parts)));\n" ++
+          "  IO.println (IO.Nat.toString (Text.String.length (Text.String.trim (Text.String.replace s \",\" \"  \"))))")
           "100001\n200000\n299998\n" }
   ]
 

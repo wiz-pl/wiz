@@ -10,7 +10,7 @@ def failing : Eff (Eff.Row.cons (Eff.State Nat) (Eff.Row.cons (Eff.Exn String) (
   Eff.println "about to fail";
   Eff.throw "boom"
 def report : Except String (Nat × Nat) → String
-  | .ok p => String.append "ok " (Nat.toString p.1)
+  | .ok p => String.append "ok " (IO.Nat.toString p.1)
   | .error e => String.append "error " e
 -- Reading the same environment twice, in either order: provably the same.
 def ReaderM (E A : Type) : Type := E → A

@@ -5,7 +5,7 @@ import Data.WordBytes
 # Encoding
 
 Text encodings of bytes (`import Encoding`): base64 (RFC 4648) and hexadecimal, over
-`List Word.U8` (and `Bytes`, at the end). They are pure and total, so `#eval` runs them and a
+`List Word.U8` (and `IO.Bytes`, at the end). They are pure and total, so `#eval` runs them and a
 program needs no I/O to use them; tower's `.sha256` files and archive hashes are hex or
 base64, and this is the module that reads and writes them.
 
@@ -21,7 +21,7 @@ bytes or the reason the text is not valid.
   input is an `error`, never a silently shortened result. The unused low bits of the last
   character are ignored, as RFC 4648 permits a decoder to do.
 * `Encoding.base64EncodeBytes`, `Encoding.base64DecodeBytes`, `Encoding.hexEncodeBytes`,
-  `Encoding.hexDecodeBytes`: the same over `Bytes` (lib/Data/WordBytes.wiz).
+  `Encoding.hexDecodeBytes`: the same over `IO.Bytes` (lib/Data/WordBytes.wiz).
 
 ```
 import Encoding
@@ -188,19 +188,19 @@ def Encoding.base64DecodeGo : List Char → List Nat → Nat → Except String (
 def Encoding.base64Decode (text : String) : Except String (List Word.U8) :=
   Encoding.base64DecodeGo (Text.String.chars text) .nil 0
 
--- ## Bytes
+-- ## IO.Bytes
 
 /-- `Encoding.hexEncode` over a byte buffer. -/
-def Encoding.hexEncodeBytes (b : Bytes) : String := Encoding.hexEncode (Data.WordBytes.Bytes.toU8s b)
+def Encoding.hexEncodeBytes (b : IO.Bytes) : String := Encoding.hexEncode (Data.WordBytes.Bytes.toU8s b)
 /-- `Encoding.hexDecode` over a byte buffer. -/
-def Encoding.hexDecodeBytes (text : String) : Except String Bytes :=
+def Encoding.hexDecodeBytes (text : String) : Except String IO.Bytes :=
   match Encoding.hexDecode text with
   | .ok bs => .ok (Data.WordBytes.Bytes.ofU8s bs)
   | .error e => .error e
 /-- `Encoding.base64Encode` over a byte buffer. -/
-def Encoding.base64EncodeBytes (b : Bytes) : String := Encoding.base64Encode (Data.WordBytes.Bytes.toU8s b)
+def Encoding.base64EncodeBytes (b : IO.Bytes) : String := Encoding.base64Encode (Data.WordBytes.Bytes.toU8s b)
 /-- `Encoding.base64Decode` over a byte buffer. -/
-def Encoding.base64DecodeBytes (text : String) : Except String Bytes :=
+def Encoding.base64DecodeBytes (text : String) : Except String IO.Bytes :=
   match Encoding.base64Decode text with
   | .ok bs => .ok (Data.WordBytes.Bytes.ofU8s bs)
   | .error e => .error e

@@ -107,7 +107,7 @@ def argMode : List String → String
   | .nil => "pmap"
 
 def main : IO Unit := IO.bind IO.args (fun as => match as with
-  | .nil => IO.println (String.append (String.append (Nat.toString (runPmap 300)) " ")
-      (String.append (String.append (Nat.toString (runUmap 300)) " ")
-        (Nat.toString (runList 300))))
-  | _ => IO.println (Nat.toString (run (argMode as) (argN as))))
+  | .nil => IO.println (String.append (String.append (IO.Nat.toString (runPmap 300)) " ")
+      (String.append (String.append (IO.Nat.toString (runUmap 300)) " ")
+        (IO.Nat.toString (runList 300))))
+  | _ => IO.println (IO.Nat.toString (run (argMode as) (argN as))))

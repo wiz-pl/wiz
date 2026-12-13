@@ -274,13 +274,13 @@ def ownFindingsOnly (f : Json) : Sys.EIO Bool := do
 
 /-- Write `bytes` to `p` verbatim: `Sys.FS.writeFile` is text and would not carry a NUL or a
 byte above 0x7F. -/
-def writeBytesAt (p : String) (bytes : Bytes) : Sys.EIO Unit :=
+def writeBytesAt (p : String) (bytes : IO.Bytes) : Sys.EIO Unit :=
   Sys.FS.writeBytes p bytes
 
 /-- A file's size in bytes, from its raw contents. -/
 def fileBytes (p : String) : Sys.EIO Nat := do
   bytes ← Sys.FS.readBytes p;
-  Sys.EIO.pure (Bytes.size bytes)
+  Sys.EIO.pure (IO.Bytes.size bytes)
 
 /-- Whether two number lists agree element for element (the library has no `zipWith`, so
 this is the walk: each step matches one list and takes the other's head with a `match`). -/
@@ -298,8 +298,8 @@ it cannot answer this for a wasm): the raw buffers as number lists, compared in 
 def sameBytes (a b : String) : Sys.EIO Bool := do
   x ← Sys.FS.readBytes a;
   y ← Sys.FS.readBytes b;
-  Sys.EIO.pure (Bool.and (Nat.beq (Bytes.size x) (Bytes.size y))
-    (sameNatList (Bytes.toList x) (Bytes.toList y)))
+  Sys.EIO.pure (Bool.and (Nat.beq (IO.Bytes.size x) (IO.Bytes.size y))
+    (sameNatList (IO.Bytes.toList x) (IO.Bytes.toList y)))
 
 /-- Whether a file's own `data/f/<id>.json` carries at least one `ast` row: the manifest's
 `factKinds` names the kinds the export *writes*, so this is the check that the name is not
@@ -599,7 +599,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     | .false => Sys.FS.createDir "build/cs-ui-src";
     copyIn "tests/fixtures/report-cs/taint/Shell.cs" "build/cs-ui-src/wiz-source-ui.mjs";
     writeBytesAt "build/cs-ui-src/wiz-source-ui.wasm"
-      (Bytes.ofList [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 4, 0xFF, 0x80]);
+      (IO.Bytes.ofList [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 4, 0xFF, 0x80]);
     ru ← run ["cs", target, "--bundle", "build/web-bundle-cs-ui",
       "--assets", "../web", "--ui", "build/cs-ui-src/wiz-source-ui.mjs"];
     check "cs bundle: --ui exports" (Nat.beq ru.code 0);

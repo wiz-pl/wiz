@@ -110,19 +110,19 @@ def Scry.Parse.loadCstFile (path : String) : Sys.EIO Scry.CstStore := do
 
 /-- The first byte of `b` that is not ASCII white space (the byte-wise `Text.String.trim`
 prefix test), or `none` when the file is only white space. -/
-def Scry.Parse.firstNonSpaceByte (b : Bytes) : Option Nat :=
-  let i := Scry.CstStore.skipSpaceBytes b 0 (Bytes.size b);
-  match Nat.lt i (Bytes.size b) with
-  | .true => .some (Bytes.get b i)
+def Scry.Parse.firstNonSpaceByte (b : IO.Bytes) : Option Nat :=
+  let i := Scry.CstStore.skipSpaceBytes b 0 (IO.Bytes.size b);
+  match Nat.lt i (IO.Bytes.size b) with
+  | .true => .some (IO.Bytes.get b i)
   | .false => .none
 
 /-- The `parse --stats` block for one path: a `scry-cst` spill, a JSON store, or (when
-the text is neither) C source parsed by the native shim. The file is read as `Bytes`:
+the text is neither) C source parsed by the native shim. The file is read as `IO.Bytes`:
 the store sniff and the C parse work on the bytes, and only a JSON/spill store is
 decoded to `String` (it has to be, its reader is text-based). -/
 def Scry.Parse.parseBlock (path : String) : Sys.EIO Scry.Parse.ParseBlock := do
   bytes ← Sys.FS.readBytes path;
-  match Bytes.startsWith bytes "scry-cst " with
+  match IO.Bytes.startsWith bytes "scry-cst " with
   | .true => match Scry.CstStore.ofText (Scry.CstStore.bytesText bytes) with
     | .error e => Sys.EIO.fail (path ++ ": " ++ e)
     | .ok s => Sys.EIO.pure (Scry.Parse.ParseBlock.mk (Scry.Parse.renderParseStatsCst s)

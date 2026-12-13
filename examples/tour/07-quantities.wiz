@@ -26,6 +26,6 @@ def swap {0 A : Type} (1 p : A × Ticket) : (1 t : Ticket) × A :=
   let 1 (a, t) := p;
   (t, a)
 
--- IO itself is linear: `IO A` is `(1 w : World) → A × World`, so every action takes
+-- IO itself is linear: `IO A` is `(1 w : IO.World) → A × IO.World`, so every action takes
 -- the world once and hands it back once, and effects can't be duplicated or dropped.
 #check @IO.bind

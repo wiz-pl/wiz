@@ -11,6 +11,6 @@ link_lib "m"
 #check C.pow
 def main : IO Unit := do
   n ← C.strlen "hello, world";
-  IO.println (Nat.toString n);
-  IO.println (Float64.toString (C.pow (Float64.ofNat 2) (Float64.ofNat 10)));
-  IO.println (Float64.toString (C.sqrt (Float64.ofNat 2)))
+  IO.println (IO.Nat.toString n);
+  IO.println (IO.Float64.toString (C.pow (IO.Float64.ofNat 2) (IO.Float64.ofNat 10)));
+  IO.println (IO.Float64.toString (C.sqrt (IO.Float64.ofNat 2)))

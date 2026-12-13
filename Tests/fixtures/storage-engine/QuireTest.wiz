@@ -354,4 +354,4 @@ def main : IO Unit := Sys.EIO.toIO (do
 
   Sys.FS.removeAll dir;
   Sys.EIO.lift (IO.println (String.append "quire: all checks passed: "
-    (Nat.toString r72))))
+    (IO.Nat.toString r72))))

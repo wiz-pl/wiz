@@ -65,7 +65,7 @@ def stage : Nat → (1 c : Session.Chan (Session.Proto.dual Q)) → IO Unit
 def shared : List Nat := upto 100
 def main : IO Unit := Session.Chan.fork Q (stage 50) (fun d =>
   Session.Chan.send d shared (fun d' => Session.Chan.recv d' (fun s d'' =>
-    Session.Chan.close d'' (IO.bind (IO.println (Nat.toString s)) (fun _ => IO.println (Nat.toString (total shared)))))))
+    Session.Chan.close d'' (IO.bind (IO.println (IO.Nat.toString s)) (fun _ => IO.println (IO.Nat.toString (total shared)))))))
 "
 
 /-- A cancellable protocol (decision CS13): up to `n` numbers, each one a value or a
@@ -78,9 +78,9 @@ def items : Nat → Session.Proto
 def onMsg (n acc : Nat) (serve : (acc : Nat) → (1 c : Session.Chan (Session.Proto.dual (items n))) → IO Unit) :
     (m : Session.Msg Nat) → (1 c : Session.Chan (Session.Proto.dual (Session.Msg.next (fun _ => items n) m))) → IO Unit
   | .val x => fun c => serve (acc + x) c
-  | .cancel => fun c => Session.Chan.close c (IO.println (String.append \"cancelled after \" (Nat.toString acc)))
+  | .cancel => fun c => Session.Chan.close c (IO.println (String.append \"cancelled after \" (IO.Nat.toString acc)))
 def serveItems : (n : Nat) → (acc : Nat) → (1 c : Session.Chan (Session.Proto.dual (items n))) → IO Unit
-  | .zero, acc => fun c => Session.Chan.close c (IO.println (String.append \"all: \" (Nat.toString acc)))
+  | .zero, acc => fun c => Session.Chan.close c (IO.println (String.append \"all: \" (IO.Nat.toString acc)))
   | .succ n, acc => fun c =>
       Session.Chan.recv c (fun m c' => onMsg n acc (serveItems n) m c')
 def client (1 c : Session.Chan (items 3)) : IO Unit :=
@@ -118,7 +118,7 @@ def main : IO Unit := do1
   spawnN m l done 8;
   waitN done 8;
   n ← MVar.take m;
-  IO.println (Nat.toString n)
+  IO.println (IO.Nat.toString n)
 "
 
 /-- Two threads observe one lazy stream (shared lazy cells are not overwritten, 25a). -/
@@ -138,7 +138,7 @@ def main : IO Unit := IO.bind (MVar.new (A := Nat)) (fun r =>
   let s := natsFrom 0;
   Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (MVar.put r (sumN 2000 s)))
     (fun c => Session.Chan.close c (IO.bind (MVar.take r) (fun a =>
-      IO.println (Nat.toString (a + sumN 2000 s))))))
+      IO.println (IO.Nat.toString (a + sumN 2000 s))))))
 "
 
 /-- (15i) Closed definitions first used by several threads at once: each may build the
@@ -169,7 +169,7 @@ def main : IO Unit := do1
   done ← MVar.new (A := Nat);
   spawnN done 8;
   n ← waitN done 8 0;
-  IO.println (Nat.toString n)
+  IO.println (IO.Nat.toString n)
 "
 
 /-- (conc-02) One `Child` waited on by two threads at once. Both `waitpid`s block until
@@ -196,7 +196,7 @@ def main : IO Unit := do
   both c m;
   a ← MVar.take m;
   b ← MVar.take m;
-  IO.println (Nat.toString (a + b))
+  IO.println (IO.Nat.toString (a + b))
 "
 
 /-- (conc-02) The File half of the race, as a stress case: the child reads a file to the
@@ -396,8 +396,8 @@ def concGroup : Group where
           "  let p := Sys.Path.join d \"log.txt\";\n" ++
           "  Sys.EIO.bind (writeLog p) (fun _ => Sys.EIO.bind (Sys.FS.readFile p) (fun s =>\n" ++
           "    Sys.EIO.bind (Sys.FS.removeAll d) (fun _ => Sys.EIO.lift (IO.print s))))))\n") "one\ntwo\n"
-        okLibs "import IO\naxiom Tok : Type\naxiom Tok.new : IO1 Tok\naxiom Tok.use : (1 t : Tok) → (n : Nat) → IO1 ((r : Nat) × Tok)\naxiom Tok.close : (1 t : Tok) → IO Unit\ndef prog : IO Nat := do1\n  t ⇐ Tok.new;\n  (r, t) ⇐ Tok.use t 3;\n  Tok.close t;\n  IO.pure r"
-        failsLibs "import IO\naxiom Tok : Type\naxiom Tok.new : IO1 Tok\naxiom Tok.close : (1 t : Tok) → IO Unit\n-- the token is dropped\ndef leak : IO Nat := do1\n  t ⇐ Tok.new;\n  IO.pure 3" "quantity 1"
+        okLibs "import IO\naxiom Tok : Type\naxiom Tok.new : IO.IO1 Tok\naxiom Tok.use : (1 t : Tok) → (n : Nat) → IO.IO1 ((r : Nat) × Tok)\naxiom Tok.close : (1 t : Tok) → IO Unit\ndef prog : IO Nat := do1\n  t ⇐ Tok.new;\n  (r, t) ⇐ Tok.use t 3;\n  Tok.close t;\n  IO.pure r"
+        failsLibs "import IO\naxiom Tok : Type\naxiom Tok.new : IO.IO1 Tok\naxiom Tok.close : (1 t : Tok) → IO Unit\n-- the token is dropped\ndef leak : IO Nat := do1\n  t ⇐ Tok.new;\n  IO.pure 3" "quantity 1"
         failsLibs "import Handle\n-- the token is not given back to a release (a leak)\ndef leak (p : String) : Sys.EIO Unit :=\n  Handle.File.withOwned p \"w\" (fun f o => do1\n    (r1, o) ⇐ Handle.File.writeOwned f o \"one\\n\";\n    IO.pure r1)" "quantity 1" },
     { name := "handles (conc-02): one Child waited on by two threads: both get the status", run := fun _ =>
         cRunLibs concWaitTwice "2\n" },
@@ -424,7 +424,7 @@ def concGroup : Group where
           "  Ref.new 1 (fun p tp => Ref.new 2 (fun q tq =>\n" ++
           "    swap p q tp tq (fun tp tq =>\n" ++
           "      Ref.get p tp (fun x _ tp => Ref.get q tq (fun y _ tq =>\n" ++
-          "        Ref.free p tp (Ref.free q tq (IO.println (String.append (Nat.toString x) (String.append \" \" (Nat.toString y))))))))))\n") "2 1\n"
+          "        Ref.free p tp (Ref.free q tq (IO.println (String.append (IO.Nat.toString x) (String.append \" \" (IO.Nat.toString y))))))))))\n") "2 1\n"
         failsLibs "import Ref\n-- a token can't be dropped\ndef leak : IO Unit := Ref.new 1 (fun p tp => IO.pure ())" "quantity 1"
         failsLibs "import Ref\n-- the triple in the type is checked: this isn't swap\ndef notSwap {V B : Type} (p q : Ref.Loc V) {0 a b : V} (1 tp : Ref.Pts p a) (1 tq : Ref.Pts q b)\n    (1 k : (1 tp : Ref.Pts p b) → (1 tq : Ref.Pts q a) → IO B) : IO B := k tp tq" "mismatch"
         failsLibs "import Ref\n-- tokens can't be forged\ndef forge {V : Type} (l : Ref.Loc V) (v : V) : IO ((l : Ref.Loc V) × Ref.Pts l v) := Ref.newRaw v" "private"
@@ -453,13 +453,13 @@ def concGroup : Group where
     { name := "WIZ_NO_THREADS (R2): forking, and the waits only another thread could end (empty MVar, full MVar, held lock), stop with a clear message; MVars and locks that never wait work", run := fun _ => do
         noThreadsFails concCounter "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
         noThreadsFails (concSum ++ "def main : IO Unit := Session.Chan.fork sumProto serve (fun c =>\n" ++
-          "  IO.bind (runClient 10 c) (fun s => IO.println (Nat.toString s)))")
+          "  IO.bind (runClient 10 c) (fun s => IO.println (IO.Nat.toString s)))")
           "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
         noThreadsFails ("import IO\nimport MVar\ndef main : IO Unit := do1\n  m ← MVar.new (A := Nat);\n" ++
-          "  n ← MVar.take m;\n  IO.println (Nat.toString n)\n")
+          "  n ← MVar.take m;\n  IO.println (IO.Nat.toString n)\n")
           "wiz: MVar.take of an empty MVar would wait forever: threads are not available in this build"
         noThreadsFails ("import IO\nimport MVar\n-- a join: read a value another thread was to write\ndef main : IO Unit := do1\n" ++
-          "  m ← MVar.new (A := Nat);\n  n ← MVar.read m;\n  IO.println (Nat.toString n)\n")
+          "  m ← MVar.new (A := Nat);\n  n ← MVar.read m;\n  IO.println (IO.Nat.toString n)\n")
           "wiz: MVar.read of an empty MVar would wait forever: threads are not available in this build"
         noThreadsFails ("import IO\nimport MVar\n-- a contended cell: it is already full\ndef main : IO Unit := do1\n" ++
           "  m ← MVar.newFull 1;\n  MVar.put m 2\n")
@@ -470,7 +470,7 @@ def concGroup : Group where
           "wiz: MVar.Lock.acquire of a held lock would wait forever: threads are not available in this build"
         match ← cRunLibsFlags ("import IO\nimport MVar\ndef main : IO Unit := do1\n  m ← MVar.newFull 41;\n" ++
             "  l ← MVar.Lock.new;\n  k ← MVar.modify m (fun x => x + 1);\n  u ← MVar.Lock.with l (IO.pure ());\n" ++
-            "  n ← MVar.take m;\n  IO.println (Nat.toString n)\n") ["-DWIZ_NO_THREADS"] with
+            "  n ← MVar.take m;\n  IO.println (IO.Nat.toString n)\n") ["-DWIZ_NO_THREADS"] with
         | some (.ok out) => checkEq "42\n" out
         | some (.error e) => throw (IO.userError e.message)
         | none => pure () },

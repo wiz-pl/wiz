@@ -739,9 +739,9 @@ def group : Group where
     { name := "`|>` at any universe, so on proofs too (wiz-reals P8)", run := fun _ =>
         okLib "import Logic\ndef p (a b : Nat) (h : a = b) : b = a := h |> Logic.Eq.symm\n" },
     { name := "Nat.toString of numbers of 2^64 and above (wiz-reals B3)", run := fun _ =>
-        ioRun ("import IO\ndef main : IO Unit := do\n  IO.println (Nat.toString (Nat.pow 10 30));\n" ++
-          "  IO.println (Nat.toString (Nat.add (Nat.pow 10 36) 7));\n  IO.println (Nat.toString 1000000000000000000);\n" ++
-          "  IO.println (Nat.toString 42)")
+        ioRun ("import IO\ndef main : IO Unit := do\n  IO.println (IO.Nat.toString (Nat.pow 10 30));\n" ++
+          "  IO.println (IO.Nat.toString (Nat.add (Nat.pow 10 36) 7));\n  IO.println (IO.Nat.toString 1000000000000000000);\n" ++
+          "  IO.println (IO.Nat.toString 42)")
           "1000000000000000000000000000000\n1000000000000000000000000000000000007\n1000000000000000000\n42\n" },
     { name := "rw in a context whose variables' types had holes when bound (wiz-cats B6)", run := fun _ =>
         -- the kernel takes a hole in a variable's type as rigid ("expected: Cat, inferred:

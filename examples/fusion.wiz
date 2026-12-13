@@ -9,7 +9,7 @@ def prog {m : Type → Type} [i : Monad m] [st : Eff.MonadState Nat m] [c : Eff.
   Eff.MonadConsole.printLn "counting";
   tick n;
   Eff.MonadState.getS
-def report (p : Nat × Nat) : IO Unit := IO.println (Nat.toString p.1)
+def report (p : Nat × Nat) : IO Unit := IO.println (IO.Nat.toString p.1)
 def N : Nat := 200000
 -- as a tree of operations, with handlers
 def viaTree : IO Unit := do

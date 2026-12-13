@@ -8,5 +8,5 @@ extern "repro_add" repro_add : Nat → Nat → Nat
 extern "repro_len" repro_len : String → Nat
 
 def main : IO Unit := do
-  IO.println (Nat.toString (repro_add 20 22));
-  IO.println (Nat.toString (repro_len "linked from C"))
+  IO.println (IO.Nat.toString (repro_add 20 22));
+  IO.println (IO.Nat.toString (repro_len "linked from C"))

@@ -103,7 +103,7 @@ def rqRun : String := rqPrelude ++ "import IO\n" ++
   "def Z : Nat := match z with | .ok _ => 7 | .err _ => 0\n" ++
   "def h1 : ResultH 1 Nat Tok := ResultH.bind (.ok 1 (Tok.mk)) (fun n (1 t : Tok) => .ok (Nat.add n 40) t)\n" ++
   "def H : Nat := match h1 with | .ok n t => (match t with | .mk => n) | .err e t => (match t with | .mk => errNat e)\n" ++
-  "def main : IO Unit := IO.println (Nat.toString (Nat.add W (Nat.add O (Nat.add Z H))))\n"
+  "def main : IO Unit := IO.println (IO.Nat.toString (Nat.add W (Nat.add O (Nat.add Z H))))\n"
 
 def rqGroup : Group where
   name := "result-q"

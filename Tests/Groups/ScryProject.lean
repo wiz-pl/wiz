@@ -75,7 +75,7 @@ def scryProjectSource (cc : String) : String :=
   "  q4 ← Scry.ProjectCache.cacheFindings quire id rows;\n" ++
   "  check \"index: quire hit after repair\" (Text.String.eq q4.reason \"hit\");\n" ++
   "  qb ← Sys.FS.readBytes qpath;\n" ++
-  "  Sys.FS.writeBytes qpath (Bytes.slice qb 0 100);\n" ++
+  "  Sys.FS.writeBytes qpath (IO.Bytes.slice qb 0 100);\n" ++
   "  q5 ← Scry.ProjectCache.cacheFindings quire id rows;\n" ++
   "  check \"index: truncated quire is a miss\" (Text.String.eq q5.reason \"corrupt\");\n" ++
   "  Sys.FS.removeAll tmp\n\n" ++

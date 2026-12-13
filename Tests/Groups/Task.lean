@@ -81,8 +81,8 @@ def taskGroup : Group where
         cRunLibs ("import IO\nimport Task\ndef mk : Nat → List Nat\n  | .zero => .nil\n  | .succ n => .cons n (mk n)\n" ++
           "def t : Task (List Nat) := Task.spawn (fun _ => mk 5)\n" ++
           "def len : List Nat → Nat\n  | .nil => 0\n  | .cons _ xs => .succ (len xs)\n" ++
-          "def main : IO Unit := do\n  IO.println (Nat.toString (len (Task.get t)));\n" ++
-          "  IO.println (Nat.toString (len (Task.get t)))\n") "5\n5\n" },
+          "def main : IO Unit := do\n  IO.println (IO.Nat.toString (len (Task.get t)));\n" ++
+          "  IO.println (IO.Nat.toString (len (Task.get t)))\n") "5\n5\n" },
     { name := "WIZ_NO_THREADS: the first spawn stops with a clear message", run := fun _ => do
         noThreadsFails taskMain "wiz: Task.spawn: threads are not available in this build (WIZ_NO_THREADS)"
         noThreadsFails (taskProg ++ "def main : IO Unit := IO.println (Nat.toString two.1)")
@@ -110,7 +110,7 @@ def taskGroup : Group where
     { name := "scopes, WIZ_NO_THREADS: a scope with nothing to spawn needs no thread", run := fun _ => do
         match ← cRunLibsFlags ("import IO\nimport Scope\ndef main : IO Unit :=\n" ++
             "  IO.bind (Scope.with (fun ρ s => IO.bind (Scope.close s) (fun d => IO.pure (42, d))))\n" ++
-            "    (fun n => IO.println (Nat.toString n))\n") ["-DWIZ_NO_THREADS"] with
+            "    (fun n => IO.println (IO.Nat.toString n))\n") ["-DWIZ_NO_THREADS"] with
         | some (.ok out) => checkEq "42\n" out
         | some (.error e) => throw (IO.userError e.message)
         | none => pure () },

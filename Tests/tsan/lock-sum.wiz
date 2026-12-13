@@ -48,5 +48,5 @@ def main : IO Unit := do1
   waitN done 8;
   c ← lockCounter;
   o ← lockOverlap;
-  IO.println (String.append "counter " (Nat.toString c));
-  IO.println (String.append "overlap " (Nat.toString o))
+  IO.println (String.append "counter " (IO.Nat.toString c));
+  IO.println (String.append "overlap " (IO.Nat.toString o))

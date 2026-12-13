@@ -70,7 +70,7 @@ def mU64Erase (n : Nat) : Nat → Nat → WordMap.U64Map Nat → WordMap.U64Map 
   | .zero, _, m => m
   | .succ i, x, m => let y := next x; mU64Erase n i y (WordMap.U64Map.erase m (Word.U64.ofNat (Nat.mod y (4 * n))))
 
-def skey (k : Nat) : Std.Str := Std.Str.ofString (Nat.toString k)
+def skey (k : Nat) : Std.Str := Std.Str.ofString (IO.Nat.toString k)
 def mStrIns (n : Nat) : Nat → Nat → Std.StrMap Nat → Std.StrMap Nat
   | .zero, _, m => m
   | .succ i, x, m => let y := next x; mStrIns n i y (Std.StrMap.insert m (skey (Nat.mod y (4 * n))) i)
@@ -80,7 +80,7 @@ def mStrFind (n : Nat) (m : Std.StrMap Nat) : Nat → Nat → Nat → Nat
 
 -- ## interning
 
-def word (v y : Nat) : String := String.append "ident_" (Nat.toString (Nat.mod y v))
+def word (v y : Nat) : String := String.append "ident_" (IO.Nat.toString (Nat.mod y v))
 def iTab (v : Nat) : Nat → Nat → Intern.InternTable → Nat → Nat
   | .zero, _, _, acc => acc
   | .succ i, x, t, acc => let y := next x; let r := Intern.InternTable.intern t (word v y); iTab v i y r.1 (Nat.mod (acc * 31 + r.2.toNat) 1000000007)
@@ -117,4 +117,4 @@ def argMode : List String → String
   | .cons m _ => m
   | .nil => "arr-u32"
 
-def main : IO Unit := IO.bind IO.args (fun as => IO.println (Nat.toString (run (argMode as) (argN as))))
+def main : IO Unit := IO.bind IO.args (fun as => IO.println (IO.Nat.toString (run (argMode as) (argN as))))

@@ -20,7 +20,7 @@ than as one `Json.mkArr`: `Json.Jsons.toList`/the renderer are not tail-recursiv
 one JSON array written with one `Sys.FS.writeBytes`; `read`/`parse` is `lib/Json` unchanged.
 -/
 
-def i2s (n : Nat) : String := Nat.toString n
+def i2s (n : Nat) : String := IO.Nat.toString n
 
 def mkRec (i : Nat) : Json :=
   let rule := Nat.mod i 100;
@@ -39,17 +39,17 @@ def mkRec (i : Nat) : Json :=
     , ("function", Json.mkStr (String.append "f" (i2s fn))) ]
 
 /-- `b` with a comma unless it is the first element. -/
-def comma (first : Bool) (b : Bytes) : Bytes :=
+def comma (first : Bool) (b : IO.Bytes) : IO.Bytes :=
   match first with
   | .true => b
-  | .false => Bytes.push b 44
+  | .false => IO.Bytes.push b 44
 
 /-- `b` with record `i` (and a comma unless `first`). -/
-partial def appendChunk (b : Bytes) (n : Nat) (i : Nat) (first : Bool) : Bytes :=
+partial def appendChunk (b : IO.Bytes) (n : Nat) (i : Nat) (first : Bool) : IO.Bytes :=
   match Nat.le i n with
   | .true =>
     let b := comma first b;
-    appendChunk (Bytes.append b (Bytes.ofUtf8 (Json.render (mkRec i))))
+    appendChunk (IO.Bytes.append b (IO.Bytes.ofUtf8 (Json.render (mkRec i))))
       n (Nat.succ i) .false
   | .false => b
 
@@ -60,15 +60,15 @@ def chunkEnd (n i : Nat) : Nat :=
   | .false => n
 
 /-- The body of the array, in chunks of 500 (bounded recursion). -/
-partial def appendRecs (b : Bytes) (n : Nat) (i : Nat) : Bytes :=
+partial def appendRecs (b : IO.Bytes) (n : Nat) (i : Nat) : IO.Bytes :=
   match Nat.le i n with
   | .true => appendRecs (appendChunk b (chunkEnd n i) i (Nat.beq i 1)) n
       (Nat.succ (chunkEnd n i))
   | .false => b
 
-def renderAllBytes (n : Nat) : Bytes :=
-  Bytes.append (Bytes.ofUtf8 "[")
-    (Bytes.append (appendRecs Bytes.empty n 1) (Bytes.ofUtf8 "]"))
+def renderAllBytes (n : Nat) : IO.Bytes :=
+  IO.Bytes.append (IO.Bytes.ofUtf8 "[")
+    (IO.Bytes.append (appendRecs IO.Bytes.empty n 1) (IO.Bytes.ofUtf8 "]"))
 
 def readJson (path : String) : Sys.EIO Json := do
   text ← Sys.FS.readFile path;
@@ -122,24 +122,24 @@ partial def Json.Jsons.drop : Nat → Json.Jsons → Json.Jsons
   | .succ k, .cons _ xs => Json.Jsons.drop k xs
 
 /-- Rewrite a chunk of at most 500 elements, rendering each with `Json.render`. -/
-partial def rewriteChunk (b : Bytes) (mid : Nat) (first : Bool) : Json.Jsons → Bytes
+partial def rewriteChunk (b : IO.Bytes) (mid : Nat) (first : Bool) : Json.Jsons → IO.Bytes
   | .nil => b
   | .cons r rs =>
     let b := comma first b;
     let r' := match Nat.beq (Json.getNat r "id") mid with
       | .true => withState r "o4"
       | .false => r;
-    rewriteChunk (Bytes.append b (Bytes.ofUtf8 (Json.render r'))) mid .false rs
+    rewriteChunk (IO.Bytes.append b (IO.Bytes.ofUtf8 (Json.render r'))) mid .false rs
 
 /-- The rewritten array body, in chunks (bounded recursion). -/
-partial def rewriteAll (b : Bytes) (mid : Nat) (first : Bool) : Json.Jsons → Bytes
+partial def rewriteAll (b : IO.Bytes) (mid : Nat) (first : Bool) : Json.Jsons → IO.Bytes
   | .nil => b
   | xs => rewriteAll (rewriteChunk b mid first (Json.Jsons.take 500 xs)) mid .false
       (Json.Jsons.drop 500 xs)
 
-def renderRewritten (xs : Json.Jsons) (mid : Nat) : Bytes :=
-  Bytes.append (Bytes.ofUtf8 "[")
-    (Bytes.append (rewriteAll Bytes.empty mid .true xs) (Bytes.ofUtf8 "]"))
+def renderRewritten (xs : Json.Jsons) (mid : Nat) : IO.Bytes :=
+  IO.Bytes.append (IO.Bytes.ofUtf8 "[")
+    (IO.Bytes.append (rewriteAll IO.Bytes.empty mid .true xs) (IO.Bytes.ofUtf8 "]"))
 
 def firstWord (s : String) : String :=
   match Text.String.splitOn (Text.String.trim s) " " with
@@ -162,8 +162,8 @@ def peakRss : IO Nat := do
 def report (op : String) (t0 t1 : Sys.Duration) (extra : String) : IO Unit := do
   rss ← peakRss;
   IO.println (String.append "BENCH op=" op);
-  IO.println (String.append "time_ns " (Nat.toString (Nat.sub t1.ns t0.ns)));
-  IO.println (String.append "rss_kb " (Nat.toString rss));
+  IO.println (String.append "time_ns " (IO.Nat.toString (Nat.sub t1.ns t0.ns)));
+  IO.println (String.append "rss_kb " (IO.Nat.toString rss));
   IO.println extra
 
 def parseN (n : String) : Sys.EIO Nat :=
@@ -184,12 +184,12 @@ def runBuild (n : Nat) (path : String) : Sys.EIO Unit :=
 def runReopen (n : Nat) (path : String) : Sys.EIO Unit := do
   j ← readJson path;
   let c := countJsons (arrayOf j);
-  Sys.EIO.lift (IO.println (String.append "count " (Nat.toString c)))
+  Sys.EIO.lift (IO.println (String.append "count " (IO.Nat.toString c)))
 
 def runQuery (n : Nat) (path : String) : Sys.EIO Unit := do
   j ← readJson path;
   let c := countState "o2" (arrayOf j);
-  Sys.EIO.lift (IO.println (String.append "count " (Nat.toString c)))
+  Sys.EIO.lift (IO.println (String.append "count " (IO.Nat.toString c)))
 
 def runUpdate (n : Nat) (path : String) : Sys.EIO Unit := do
   j ← readJson path;
@@ -210,4 +210,4 @@ def main : IO Unit := Sys.EIO.toIO (do
   t0 ← Sys.EIO.lift Sys.Clock.monotonic;
   run p.1 p.2.1 p.2.2;
   t1 ← Sys.EIO.lift Sys.Clock.monotonic;
-  Sys.EIO.lift (report p.1 t0 t1 (String.append "n " (Nat.toString p.2.1))))
+  Sys.EIO.lift (report p.1 t0 t1 (String.append "n " (IO.Nat.toString p.2.1))))

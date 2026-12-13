@@ -169,7 +169,7 @@ def Scry.Preproc.textOfPaths (files : List (String × String)) (p : String) : St
   | .none => ""
 
 /-- The UTF-8 length in bytes of code point `c` (1–4). A code point outside the scalar
-values (or a surrogate) is written as U+FFFD, three bytes, as `Bytes.pushUtf8` does. -/
+values (or a surrogate) is written as U+FFFD, three bytes, as `IO.Bytes.pushUtf8` does. -/
 def Scry.Preproc.utf8Length (c : Nat) : Nat :=
   match Nat.lt c 128 with
   | .true => 1

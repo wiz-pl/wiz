@@ -8,7 +8,7 @@ import Text
 The JavaScript side of Loom is a router, a mount and a patch list. This module is that
 glue written in Wiz: `route` is a pure function, `mount` builds the shell, and
 `render` applies a `List Patch` to one content element. The event listener is a Wiz
-closure (`Callback (Elem → IO Unit)`), so delegation is Wiz code too.
+closure (`IO.Callback (Elem → IO Unit)`), so delegation is Wiz code too.
 
 Every DOM operation is an `extern "js.…"`; the host installs the namespace
 (`examples/js-loom/fake-dom.mjs` for the test, a real DOM adapter in Loom). The
@@ -43,7 +43,7 @@ extern "js.wiz.dom.root" domRoot : Unit → Elem
 extern "js.document.createElement" createElement : String → Elem
 extern "js.wiz.dom.setAttribute" setAttribute : Elem → String → String → IO Unit
 extern "js.wiz.dom.appendChild" appendChild : Elem → Elem → IO Unit
-extern "js.wiz.dom.addEventListener" addEventListener : Elem → String → Callback (Elem → IO Unit) → IO Unit
+extern "js.wiz.dom.addEventListener" addEventListener : Elem → String → IO.Callback (Elem → IO Unit) → IO Unit
 extern "js.wiz.dom.getAttribute" getAttribute : Elem → String → IO String
 extern "js.wiz.dom.setText" setText : Elem → String → IO Unit
 

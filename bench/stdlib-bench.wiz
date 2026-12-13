@@ -7,7 +7,7 @@ import Scry.Egraph
 import Hdl.Core
 
 -- A small, deterministic benchmark of the standard library's hot data structures:
--- `Std.StrMap`, `Std.Array`, `Bytes`, `String` (a `List Char`), the ordered read-back of
+-- `Std.StrMap`, `Std.Array`, `IO.Bytes`, `String` (a `List Char`), the ordered read-back of
 -- `U64Map` (`toList` sorts), and `Hdl.Core.NatList.hash` (hdl/src/Hdl/Core.wiz).
 --
 --   wiz build bench/stdlib-bench.wiz -o stdlib-bench
@@ -55,7 +55,7 @@ def digest (acc x : Nat) : Nat := Nat.mod (acc * 131 + Nat.mod x 1000000007) 100
 -- ## Std.StrMap
 
 def emptyStr : Std.Str := Std.Str.ofString ""
-def keyOf (i : Nat) : Std.Str := Std.Str.ofString (String.append "key-" (Nat.toString i))
+def keyOf (i : Nat) : Std.Str := Std.Str.ofString (String.append "key-" (IO.Nat.toString i))
 def keysFrom (base n : Nat) : Nat → Std.Array Std.Str → Std.Array Std.Str
   | .zero, a => a
   | .succ k, a => keysFrom base n k (Std.Array.push a (keyOf (Nat.add base (Nat.sub n (Nat.succ k)))))
@@ -166,42 +166,42 @@ def runArrayFold (n : Nat) : Nat :=
   let a := arrayPush n n Std.Array.empty;
   arrayFoldGo a n 0
 
--- ## Bytes
+-- ## IO.Bytes
 
-def byteChunk : Bytes := Bytes.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+def byteChunk : IO.Bytes := IO.Bytes.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 
-def bytesAppendGo (chunk : Bytes) : Nat → Bytes → Bytes
+def bytesAppendGo (chunk : IO.Bytes) : Nat → IO.Bytes → IO.Bytes
   | .zero, b => b
-  | .succ k, b => bytesAppendGo chunk k (Bytes.append b chunk)
+  | .succ k, b => bytesAppendGo chunk k (IO.Bytes.append b chunk)
 
-def bytesSample (b : Bytes) (n : Nat) : Nat → Nat → Nat
+def bytesSample (b : IO.Bytes) (n : Nat) : Nat → Nat → Nat
   | .zero, acc => acc
   | .succ k, acc =>
     let i := Nat.mod (k * 7919) n;
-    bytesSample b n k (digest acc (Bytes.get b i))
+    bytesSample b n k (digest acc (IO.Bytes.get b i))
 
 def runBytesAppend (n : Nat) : Nat :=
-  let b := bytesAppendGo byteChunk n Bytes.empty;
-  let ω sz := Bytes.size b;
+  let b := bytesAppendGo byteChunk n IO.Bytes.empty;
+  let ω sz := IO.Bytes.size b;
   digest sz (bytesSample b n 1000 0)
 
-def baseBytes : Bytes := Bytes.range 8192
+def baseBytes : IO.Bytes := IO.Bytes.range 8192
 
-def bytesSliceGo (b : Bytes) : Nat → Nat → Nat
+def bytesSliceGo (b : IO.Bytes) : Nat → Nat → Nat
   | .zero, acc => acc
   | .succ k, acc =>
-    let s := Bytes.slice b (Nat.mod (k * 7919) 8000) 64;
-    bytesSliceGo b k (digest (digest acc (Bytes.size s)) (Bytes.get s 0))
+    let s := IO.Bytes.slice b (Nat.mod (k * 7919) 8000) 64;
+    bytesSliceGo b k (digest (digest acc (IO.Bytes.size s)) (IO.Bytes.get s 0))
 
 def runBytesSlice (n : Nat) : Nat := bytesSliceGo baseBytes n 0
 
-def bytesCompareGo (a b : Bytes) : Nat → Nat → Nat
+def bytesCompareGo (a b : IO.Bytes) : Nat → Nat → Nat
   | .zero, acc => acc
-  | .succ k, acc => bytesCompareGo a b k (digest acc (match Bytes.eq a b with
+  | .succ k, acc => bytesCompareGo a b k (digest acc (match IO.Bytes.eq a b with
     | .true => 1
     | .false => 0))
 
-def runBytesCompare (n : Nat) : Nat := bytesCompareGo (Bytes.range 4096) (Bytes.range 4096) n 0
+def runBytesCompare (n : Nat) : Nat := bytesCompareGo (IO.Bytes.range 4096) (IO.Bytes.range 4096) n 0
 
 -- ## Std.Str (the native text builder)
 
@@ -418,11 +418,11 @@ def modes : List String :=
 def printModes : List String → IO Unit
   | .nil => IO.pure ()
   | .cons m ms =>
-    IO.bind (IO.println (String.append (String.append m " ") (Nat.toString (run m (defaultN m))))) (fun _ =>
+    IO.bind (IO.println (String.append (String.append m " ") (IO.Nat.toString (run m (defaultN m))))) (fun _ =>
       printModes ms)
 
 def printOne (m : String) (n : Nat) : IO Unit :=
-  IO.println (String.append (String.append m " ") (Nat.toString (run m n)))
+  IO.println (String.append (String.append m " ") (IO.Nat.toString (run m n)))
 
 def main : IO Unit := IO.bind IO.args (fun as => match as with
   | .nil => printModes modes

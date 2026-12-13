@@ -231,10 +231,10 @@ def Web.Hover.rangeSpan (range : Json) : String :=
   let stop := match Json.get range "end" with
     | .some e => e
     | .none => start;
-  String.append (Nat.toString (Json.getNat start "line"))
-    (String.append ":" (String.append (Nat.toString (Json.getNat start "character"))
-      (String.append "-" (String.append (Nat.toString (Json.getNat stop "line"))
-        (String.append ":" (Nat.toString (Json.getNat stop "character")))))))
+  String.append (IO.Nat.toString (Json.getNat start "line"))
+    (String.append ":" (String.append (IO.Nat.toString (Json.getNat start "character"))
+      (String.append "-" (String.append (IO.Nat.toString (Json.getNat stop "line"))
+        (String.append ":" (IO.Nat.toString (Json.getNat stop "character")))))))
 
 /-- `uri` and its range as a span. -/
 structure Web.Hover.Target where
@@ -293,9 +293,9 @@ def Web.Hover.label (t : Web.Hover.Target) : String :=
     | .cons _ (.cons c _) => c
     | _ => "0";
   String.append (Web.Hover.documentName t.uri)
-    (String.append ":" (String.append (Nat.toString (Nat.succ (match Text.String.parseNat line with
+    (String.append ":" (String.append (IO.Nat.toString (Nat.succ (match Text.String.parseNat line with
       | .some n => n
-      | .none => 0))) (String.append ":" (Nat.toString (Nat.succ (match Text.String.parseNat col with
+      | .none => 0))) (String.append ":" (IO.Nat.toString (Nat.succ (match Text.String.parseNat col with
         | .some n => n
         | .none => 0))))))
 

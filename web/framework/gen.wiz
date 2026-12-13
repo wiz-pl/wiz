@@ -30,7 +30,7 @@ def Model.showL : Optic.Lens Model Bool := fun s => (s.show, fun b => Model.mk s
 def Item.doneL (i : Item) : Optic.Lens Item Bool := fun x => (x.done, fun b => Item.mk x.id x.name b)
 
 def Item.view (i : Item) : Web.Loom.VNode Msg :=
-  Web.Loom.keyed (Nat.toString i.id)
+  Web.Loom.keyed (IO.Nat.toString i.id)
     (Web.Loom.el "li" [Web.Loom.attr "data-done" (match i.done with | .true => "yes" | .false => "no")]
       [Web.Loom.on "click" (Msg.toggle i.id)
         (Web.Loom.el "span" List.nil [Web.Loom.text i.name])])
@@ -38,7 +38,7 @@ def Item.view (i : Item) : Web.Loom.VNode Msg :=
 def counterView (s : Model) : Web.Loom.VNode Msg :=
   Web.Loom.el "div" [Web.Loom.class "app"]
     [ Web.Loom.el "p" List.nil
-        [Web.Loom.text "count ", Web.Loom.text (Nat.toString s.count)]
+        [Web.Loom.text "count ", Web.Loom.text (IO.Nat.toString s.count)]
     , Web.Loom.on "click" Msg.inc
         (Web.Loom.el "button" List.nil [Web.Loom.text "+"])
     , match s.show with

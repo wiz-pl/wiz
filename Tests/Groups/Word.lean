@@ -109,8 +109,8 @@ def wordGroup : Group where
           "  List.append (Text.List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s b1))\n" ++
           "    (List.append (Text.List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s b2))\n" ++
           "      (List.append (Text.List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s (Data.WordBytes.Bytes.ofU8s .nil)))\n" ++
-          "        (List.append (.cons (Bytes.size b1) (.cons (Bytes.size b2) .nil))\n" ++
-          "          (Text.List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s (Bytes.push b1 7))))))\n")
+          "        (List.append (.cons (IO.Bytes.size b1) (.cons (IO.Bytes.size b2) .nil))\n" ++
+          "          (Text.List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s (IO.Bytes.push b1 7))))))\n")
           ".cons 0 (.cons 255 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 (.cons 2 (.cons 5 (.cons 0 (.cons 255 (.cons 7 .nil)))))))))))" },
     { name := "examples/words.wiz: the kernel's refl facts and both interpreters agree", run := fun _ => do
         -- The file's `refl` proofs are checked by elaboration (the kernel); `main` is the

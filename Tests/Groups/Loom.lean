@@ -24,12 +24,12 @@ def loomPrelude : String :=
   "def countL : Optic.Lens Web.Playground.Model Nat := fun s => (s.count, fun n => Web.Playground.Model.mk n)\n" ++
   "def counterView (s : Web.Playground.Model) : Web.Loom.VNode Msg :=\n" ++
   "  Web.Loom.el \"div\" [Web.Loom.class \"counter\"]\n" ++
-  "    [Web.Loom.el \"p\" List.nil [Web.Loom.text \"count \", Web.Loom.text (Nat.toString s.count)],\n" ++
+  "    [Web.Loom.el \"p\" List.nil [Web.Loom.text \"count \", Web.Loom.text (IO.Nat.toString s.count)],\n" ++
   "     Web.Loom.on \"click\" Msg.inc (Web.Loom.el \"button\" List.nil [Web.Loom.text \"+\"])]\n" ++
   "def Web.Playground.app : Web.Loom.App Web.Playground.Model Msg := Web.Loom.App.mk (Web.Playground.Model.mk 0)\n" ++
   "  (fun m s => match m with | .inc => Web.Loom.setState countL Nat.succ s) counterView\n" ++
   "def item (n : Nat) : Web.Loom.VNode Msg :=\n" ++
-  "  Web.Loom.keyed (Nat.toString n) (Web.Loom.el \"li\" List.nil [Web.Loom.text (Nat.toString n)])\n" ++
+  "  Web.Loom.keyed (IO.Nat.toString n) (Web.Loom.el \"li\" List.nil [Web.Loom.text (IO.Nat.toString n)])\n" ++
   "def list (ns : List Nat) : Web.Loom.VNode Msg :=\n" ++
   "  Web.Loom.el \"ul\" List.nil (Web.Loom.map item ns)\n"
 

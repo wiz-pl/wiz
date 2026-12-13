@@ -305,7 +305,7 @@ def cliDiffHello : String := "import Prelude
 import IO
 def main : IO Unit := do
   IO.println \"hello from the selfhost driver\";
-  IO.println (Nat.toString (Nat.add 40 2))
+  IO.println (IO.Nat.toString (Nat.add 40 2))
 "
 
 def cliDiffNat : String := "import Prelude

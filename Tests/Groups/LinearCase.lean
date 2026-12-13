@@ -144,7 +144,7 @@ def linearCaseGroup : Group where
     { name := "the linear match runs, compiled", run := fun _ =>
         ioRun ("import IO\ninductive Res1 (A : Type) where\n  | ok (1 a : A)\n  | err (e : Nat) (1 back : A)\n" ++
           "def get (1 r : Res1 Nat) : Nat := match r with\n  | .ok n => n\n  | .err e n => n\n" ++
-          "def main : IO Unit := do\n  IO.println (Nat.toString (get (.ok 3)));\n  IO.println (Nat.toString (get (.err 4 5)))\n") "3\n5\n" },
+          "def main : IO Unit := do\n  IO.println (IO.Nat.toString (get (.ok 3)));\n  IO.println (IO.Nat.toString (get (.err 4 5)))\n") "3\n5\n" },
     { name := "a linear lock ticket released in IO runs exactly once, compiled (C and LLVM)", run := fun _ =>
         -- (if the release were skipped, the second `c_acquire` would wait forever; if it
         -- ran twice, the count would be off)
@@ -177,7 +177,7 @@ def linearCaseGroup : Group where
           "def drop (1 t : Ticket) : Nat := let 1 g := hide t; 0\n") "used 0" },
     { name := "defence in depth: an extern call is kept where its type is erasable (C and LLVM)", run := fun _ =>
         ioRunC ("import IO\nextern \"c_poly\" cPoly : {A : Type} → Nat → A\nextern \"c_polys\" cPolys : IO Nat\n" ++
-          "def main : IO Unit :=\n  let g : (0 k : Nat) → Unit := cPoly 5\n  IO.bind cPolys (fun c => IO.println (Nat.toString c))\n")
+          "def main : IO Unit :=\n  let g : (0 k : Nat) → Unit := cPoly 5\n  IO.bind cPolys (fun c => IO.println (IO.Nat.toString c))\n")
           relHelper "1\n" }
   ]
 

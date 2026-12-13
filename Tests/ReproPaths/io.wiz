@@ -8,10 +8,10 @@ def fib : Nat → Nat
 
 def slurp : String → IO Nat := fun path => do
   s ← IO.readFile path;
-  IO.pure (Bytes.size (Bytes.ofString s))
+  IO.pure (IO.Bytes.size (IO.Bytes.ofString s))
 
 def main : IO Unit := do
   IO.print "repro: ";
-  IO.println (Nat.toString (fib 10));
+  IO.println (IO.Nat.toString (fib 10));
   b ← slurp "data/hello.txt";
-  IO.println (Nat.toString b)
+  IO.println (IO.Nat.toString b)

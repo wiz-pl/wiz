@@ -112,7 +112,7 @@ as zero, then write the hash there. Takes and returns the page (no copy). A 4 Ki
 hashed in Wiz would be 4096 interpreter/compiler steps, which dominates a small commit;
 this is the module's C companion (`quire_seal.c` in this directory). The C name has no
 `wiz_` prefix, so the compiler emits its prototype: no header is needed. -/
-extern "quire_seal" Scry.Quire.QFnv.seal : Bytes → Nat → Bytes
+extern "quire_seal" Scry.Quire.QFnv.seal : IO.Bytes → Nat → IO.Bytes
 
 -- ## Format constants
 
@@ -143,8 +143,8 @@ structure Scry.Quire.QFact where
 -- ## Page building
 
 /-- A page: the 32-byte header (checksum zero), the body, zero padding, checksum. -/
-def Scry.Quire.QPage.make (kind n flags : Nat) (txid right : Word.U64) (body : Bytes) : Bytes :=
-  let h := Scry.QuireStorage.LE.u16 Bytes.empty kind;
+def Scry.Quire.QPage.make (kind n flags : Nat) (txid right : Word.U64) (body : IO.Bytes) : IO.Bytes :=
+  let h := Scry.QuireStorage.LE.u16 IO.Bytes.empty kind;
   let h := Scry.QuireStorage.LE.u16 h n;
   let h := Scry.QuireStorage.LE.u16 h 0;
   let h := Scry.QuireStorage.LE.u16 h flags;
@@ -152,32 +152,32 @@ def Scry.Quire.QPage.make (kind n flags : Nat) (txid right : Word.U64) (body : B
   let h := Scry.QuireStorage.LE.u64 h (Word.U64.ofNat 0);
   let h := Scry.QuireStorage.LE.u32 h (Word.U32.ofNat right.toNat);
   let h := Scry.QuireStorage.LE.u32 h (Word.U32.ofNat 0);
-  let b := Bytes.append h body;
-  let b := Bytes.append b (Scry.QuireStorage.Bytes.zeros (Nat.sub Scry.QuireStorage.pageSize (Bytes.size b)));
+  let b := IO.Bytes.append h body;
+  let b := IO.Bytes.append b (Scry.QuireStorage.Bytes.zeros (Nat.sub Scry.QuireStorage.pageSize (IO.Bytes.size b)));
   Scry.Quire.QFnv.seal b 16
 
 /-- A leaf page: sorted records, kind 1. -/
-def Scry.Quire.QPage.leaf (txid : Word.U64) (recs : List Scry.QuireStorage.Rec) : Bytes :=
+def Scry.Quire.QPage.leaf (txid : Word.U64) (recs : List Scry.QuireStorage.Rec) : IO.Bytes :=
   Scry.Quire.QPage.make 1 (List.length recs) 0 txid (Word.U64.ofNat 0)
-    (Text.List.foldl (fun b r => Scry.QuireStorage.Rec.encode b r) Bytes.empty recs)
+    (Text.List.foldl (fun b r => Scry.QuireStorage.Rec.encode b r) IO.Bytes.empty recs)
 
 /-- A directory page: `flags` is the level, kind 2. -/
-def Scry.Quire.QPage.dir (txid : Word.U64) (level : Nat) (entries : List Nat) : Bytes :=
+def Scry.Quire.QPage.dir (txid : Word.U64) (level : Nat) (entries : List Nat) : IO.Bytes :=
   Scry.Quire.QPage.make 2 (List.length entries) level txid (Word.U64.ofNat 0)
-    (Text.List.foldl (fun b e => Scry.QuireStorage.LE.u32 b (Word.U32.ofNat e)) Bytes.empty entries)
+    (Text.List.foldl (fun b e => Scry.QuireStorage.LE.u32 b (Word.U32.ofNat e)) IO.Bytes.empty entries)
 
 /-- An index-root page: one block of heads per index, kind 4. -/
-def Scry.Quire.QPage.indexRoot (txid : Word.U64) (heads : List Nat) : Bytes :=
+def Scry.Quire.QPage.indexRoot (txid : Word.U64) (heads : List Nat) : IO.Bytes :=
   Scry.Quire.QPage.make 4 (List.length heads) 0 txid (Word.U64.ofNat 0)
-    (Text.List.foldl (fun b e => Scry.QuireStorage.LE.u32 b (Word.U32.ofNat e)) Bytes.empty heads)
+    (Text.List.foldl (fun b e => Scry.QuireStorage.LE.u32 b (Word.U32.ofNat e)) IO.Bytes.empty heads)
 
 /-- An index fact page: `(value, node, add)`, kind 3; `right` is the older chain. -/
-def Scry.Quire.QPage.facts (txid : Word.U64) (right : Word.U64) (fs : List Scry.Quire.QFact) : Bytes :=
+def Scry.Quire.QPage.facts (txid : Word.U64) (right : Word.U64) (fs : List Scry.Quire.QFact) : IO.Bytes :=
   Scry.Quire.QPage.make 3 (List.length fs) 0 txid right
     (Text.List.foldl (fun b f =>
       Scry.QuireStorage.LE.u64 (Scry.QuireStorage.LE.u64 (Scry.QuireStorage.LE.u64 b f.value) f.node)
         (match f.add with | .true => Word.U64.ofNat 1 | .false => Word.U64.ofNat 0))
-      Bytes.empty fs)
+      IO.Bytes.empty fs)
 
 -- ## Reading pages
 
@@ -373,8 +373,8 @@ structure Scry.Quire.QMeta where
   delEpoch : Word.U64
 
 /-- Encode a 96-byte meta slot (checksum at 88, field zeroed for the hash). -/
-def Scry.Quire.QMeta.encode (m : Scry.Quire.QMeta) : Bytes :=
-  let b := Bytes.empty;
+def Scry.Quire.QMeta.encode (m : Scry.Quire.QMeta) : IO.Bytes :=
+  let b := IO.Bytes.empty;
   let b := Scry.QuireStorage.LE.u64 b Scry.Quire.QMagic;
   let b := Scry.QuireStorage.LE.u32 b (Word.U32.ofNat 2);
   let b := Scry.QuireStorage.LE.u32 b (Word.U32.ofNat 0);
@@ -529,10 +529,10 @@ def Scry.Quire.QGroupFacts (slots : Nat) (fs : List Scry.Quire.QFact) : List (Wo
 /-- A page allocator: the next free page and the pages to write, in allocation order. -/
 structure Scry.Quire.QWriter where
   next : Nat
-  pages : List (Nat × Bytes)
+  pages : List (Nat × IO.Bytes)
 
 /-- Allocate one page. -/
-def Scry.Quire.QWriter.emit (w : Scry.Quire.QWriter) (b : Bytes) : Scry.Quire.QWriter × Nat :=
+def Scry.Quire.QWriter.emit (w : Scry.Quire.QWriter) (b : IO.Bytes) : Scry.Quire.QWriter × Nat :=
   (Scry.Quire.QWriter.mk (Nat.succ w.next) (List.append w.pages [(w.next, b)]), w.next)
 
 /-- Split facts into pages of `Scry.Quire.QFactsPerPage`, keeping order. -/
@@ -718,12 +718,12 @@ def Scry.Quire.QSlotsFor (slots : Nat) (kr : Scry.QuireCore.KeyRange) : List Nat
 -- ## Commit
 
 /-- The pages of a commit, written as one contiguous run. -/
-def Scry.Quire.QWriterBytes (w : Scry.Quire.QWriter) : Bytes :=
+def Scry.Quire.QWriterBytes (w : Scry.Quire.QWriter) : IO.Bytes :=
   Text.List.foldl (fun b e => match e with
-    | (_, p) => Bytes.append b p) Bytes.empty w.pages
+    | (_, p) => IO.Bytes.append b p) IO.Bytes.empty w.pages
 
 /-- Write `bytes` at page `start`. -/
-def Scry.Quire.QWriteAt (fd : Sys.Fd) (start : Nat) (bytes : Bytes) : Sys.EIO Unit := do
+def Scry.Quire.QWriteAt (fd : Sys.Fd) (start : Nat) (bytes : IO.Bytes) : Sys.EIO Unit := do
   at ← Sys.Fd.seek fd (.start (Nat.mul start Scry.QuireStorage.pageSize));
   Sys.Fd.write fd bytes
 
@@ -738,7 +738,7 @@ first sync makes the pages durable before the root that points at them; the meta
 the commit point and the second sync makes it durable. A group commit is this sequence
 with the pages of *every* accepted transaction in one run, not one sequence per
 transaction. -/
-def Scry.Quire.QDurable (fd : Sys.Fd) (start : Nat) (bytes : Bytes) (gen : Word.U64) (m : Scry.Quire.QMeta)
+def Scry.Quire.QDurable (fd : Sys.Fd) (start : Nat) (bytes : IO.Bytes) (gen : Word.U64) (m : Scry.Quire.QMeta)
     : IO (Except String Unit) := do
   r ← Scry.Quire.QWriteAt fd start bytes;
   match r with
@@ -1075,7 +1075,7 @@ def Scry.Quire.QBatchPlan (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (g :
 
 /-- The batch's one durability point, or (with `publish = false`, the crash test's hook)
 its page phase only: write the pages, sync them, and stop before the commit record. -/
-def Scry.Quire.QBatchWrite (publish : Bool) (st : Scry.Quire.QState) (bytes : Bytes) (g : Word.U64) (meta : Scry.Quire.QMeta)
+def Scry.Quire.QBatchWrite (publish : Bool) (st : Scry.Quire.QState) (bytes : IO.Bytes) (g : Word.U64) (meta : Scry.Quire.QMeta)
     : IO (Except String Unit) :=
   match publish with
   | .true => Scry.Quire.QDurable st.fd st.pageCount.toNat bytes g meta

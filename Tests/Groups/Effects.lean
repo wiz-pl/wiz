@@ -15,31 +15,31 @@ def effectsGroup : Group where
   cases := [
     { name := "a program reads its command-line arguments (IO.args, 21k), C and LLVM", run := fun _ => do
         let src := "import IO\ndef printAll : List String → IO Unit\n  | .nil => IO.pure ()\n  | .cons s rest => do\n    IO.println s;\n    printAll rest\n" ++
-          "def main : IO Unit := do\n  n ← IO.argCount;\n  IO.println (Nat.toString n);\n  args ← IO.args;\n  printAll args\n"
+          "def main : IO Unit := do\n  n ← IO.argCount;\n  IO.println (IO.Nat.toString n);\n  args ← IO.args;\n  printAll args\n"
         ioRun src "0\n"
         ioRun src "2\n--rc\na b\n" (args := #["--rc", "a b"])
         ioRun src "1\nx\n" (args := #["x"]) (llvm := true) },
     { name := "state, exceptions and output, handled in turn", run := fun _ =>
         ioRun ("import Eff\ndef prog : Eff (Eff.Row.cons (Eff.State Nat) (Eff.Row.cons (Eff.Exn String) (Eff.Row.cons Eff.Console Eff.Row.nil))) Nat := do\n" ++
           "  n ← Eff.get;\n  Eff.println \"starting\";\n  Eff.put (n + 1);\n  m ← Eff.get;\n  Monad.pure (m * 10)\n" ++
-          "def report : Except String (Nat × Nat) → String\n  | .ok p => Nat.toString p.1\n  | .error e => e\n" ++
+          "def report : Except String (Nat × Nat) → String\n  | .ok p => IO.Nat.toString p.1\n  | .error e => e\n" ++
           "def main : IO Unit := do\n  r ← Eff.runConsole (Eff.runExn (Eff.runState prog 4));\n  IO.println (report r)") "starting\n50\n" },
     { name := "an exception stops the computation", run := fun _ =>
         ioRun ("import Eff\ndef prog : Eff (Eff.Row.cons (Eff.Exn String) (Eff.Row.cons Eff.Console Eff.Row.nil)) Nat := do\n" ++
           "  Eff.println \"before\";\n  n ← Eff.throw \"boom\";\n  Eff.println \"after\";\n  Monad.pure n\n" ++
-          "def report : Except String Nat → String\n  | .ok n => Nat.toString n\n  | .error e => e\n" ++
+          "def report : Except String Nat → String\n  | .ok n => IO.Nat.toString n\n  | .error e => e\n" ++
           "def main : IO Unit := do\n  r ← Eff.runConsole (Eff.runExn prog);\n  IO.println (report r)") "before\nboom\n" },
     { name := "fusion: one program, as a tree or directly", run := fun _ => do
         let prog := "import Eff\ndef tick {m : Type → Type} [i : Monad m] [st : Eff.MonadState Nat m] : Nat → m Unit\n" ++
           "  | .zero => Monad.pure ()\n  | .succ n => do\n    k ← Eff.MonadState.getS;\n    Eff.MonadState.putS (k + 2);\n    tick n\n" ++
           "def prog {m : Type → Type} [i : Monad m] [st : Eff.MonadState Nat m] [c : Eff.MonadConsole m] : m Nat := do\n" ++
           "  Eff.MonadConsole.printLn \"counting\";\n  tick 50;\n  Eff.MonadState.getS\n" ++
-          "def report (p : Nat × Nat) : IO Unit := IO.println (Nat.toString p.1)\n"
+          "def report (p : Nat × Nat) : IO Unit := IO.println (IO.Nat.toString p.1)\n"
         ioRun (prog ++ "def main : IO Unit := do\n  p ← Eff.runConsole (Eff.runState (prog : Eff (Eff.Row.cons (Eff.State Nat) (Eff.Row.cons Eff.Console Eff.Row.nil)) Nat) 0);\n  report p")
           "counting\n100\n"
         ioRun (prog ++ "def main : IO Unit := do\n  p ← (prog : Eff.StateT Nat IO Nat) 0;\n  report p") "counting\n100\n" },
     { name := "one-shot effects: a continuation may hold a linear value; Eff programs run under one-shot handlers", run := fun _ =>
-        ioRun "import Eff\ndef Coin : Type := Nat\ndef Coin.mk (n : Nat) : Coin := n\ndef Coin.spend (1 c : Coin) : Nat := c\ndef prog {R : Type} (1 c : Coin) : Eff.Eff1 1 (Eff.Row.cons (Eff.State Nat) Eff.Row.nil) R Coin :=\n  Eff.Eff1.bind (do1 n ← Eff.get1; Eff.put1 (n + 1)) (fun u => Eff.Eff1.pure c)\ndef spent : Nat := Coin.spend (Eff.Eff1.run1 (Eff.evalState1 (prog (Coin.mk 5)) 10))\ndef count {R : Type} : Eff.Eff1 ω (Eff.Row.cons (Eff.State Nat) (Eff.Row.cons Eff.Console Eff.Row.nil)) R Nat := do1\n  n ← Eff.get1;\n  Eff.println1 \"counting\";\n  Eff.put1 (n + 1);\n  Eff.get1\ndef old : Eff (Eff.Row.cons (Eff.State Nat) Eff.Row.nil) Nat := do\n  n ← Eff.get;\n  Eff.put (n * 2);\n  Eff.get\ndef runOld : Nat := (Eff.Eff1.run (Eff.runState1 (Eff.toEff1 old) 21)).1\ndef main : IO Unit := do1\n  p ← Eff.runConsole1 (Eff.runState1 count 10);\n  IO.println (Nat.toString p.1);\n  IO.println (Nat.toString spent);\n  IO.println (Nat.toString runOld)" "counting\n11\n5\n42\n" },
+        ioRun "import Eff\ndef Coin : Type := Nat\ndef Coin.mk (n : Nat) : Coin := n\ndef Coin.spend (1 c : Coin) : Nat := c\ndef prog {R : Type} (1 c : Coin) : Eff.Eff1 1 (Eff.Row.cons (Eff.State Nat) Eff.Row.nil) R Coin :=\n  Eff.Eff1.bind (do1 n ← Eff.get1; Eff.put1 (n + 1)) (fun u => Eff.Eff1.pure c)\ndef spent : Nat := Coin.spend (Eff.Eff1.run1 (Eff.evalState1 (prog (Coin.mk 5)) 10))\ndef count {R : Type} : Eff.Eff1 ω (Eff.Row.cons (Eff.State Nat) (Eff.Row.cons Eff.Console Eff.Row.nil)) R Nat := do1\n  n ← Eff.get1;\n  Eff.println1 \"counting\";\n  Eff.put1 (n + 1);\n  Eff.get1\ndef old : Eff (Eff.Row.cons (Eff.State Nat) Eff.Row.nil) Nat := do\n  n ← Eff.get;\n  Eff.put (n * 2);\n  Eff.get\ndef runOld : Nat := (Eff.Eff1.run (Eff.runState1 (Eff.toEff1 old) 21)).1\ndef main : IO Unit := do1\n  p ← Eff.runConsole1 (Eff.runState1 count 10);\n  IO.println (IO.Nat.toString p.1);\n  IO.println (IO.Nat.toString spent);\n  IO.println (IO.Nat.toString runOld)" "counting\n11\n5\n42\n" },
     { name := "... which a multi-shot continuation can't", run := fun _ =>
         ioFails "import Eff\ndef Coin : Type := Nat\ndef Coin.mk (n : Nat) : Coin := n\ndef Coin.spend (1 c : Coin) : Nat := c\ndef prog (1 c : Coin) : Eff (Eff.Row.cons (Eff.State Nat) Eff.Row.nil) Coin :=\n  Eff.bind (do n ← Eff.get; Eff.put (n + 1)) (fun u => Eff.pure c)" "quantity 1 but used ω" },
     { name := "a one-shot handler resumes exactly once: not twice, not never", run := fun _ => do

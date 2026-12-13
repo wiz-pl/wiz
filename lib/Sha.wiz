@@ -10,14 +10,14 @@ Pure and total (`#eval` runs it; no `partial`, no axiom, no `implemented_by`), s
 release's `.sha256` and an archive's hash are computed by the same code that a proof can
 see.
 
-The byte type is `List Word.U8`; the `Bytes` functions at the end are the same algorithm
+The byte type is `List Word.U8`; the `IO.Bytes` functions at the end are the same algorithm
 through lib/Data/WordBytes.wiz's conversions. The digest is returned as bytes (big-endian, as
 the standard writes it); `Sha.sha256Hex` renders it in lower-case hex with
 lib/Encoding.wiz's `Encoding.hexEncode`.
 
 * `Sha.sha256 : List Word.U8 → List Word.U8`: the 32-byte digest.
 * `Sha.sha256Hex : List Word.U8 → String`: the digest in lower-case hex.
-* `Sha.sha256Bytes`, `Sha.sha256BytesHex`: the same over `Bytes`.
+* `Sha.sha256Bytes`, `Sha.sha256BytesHex`: the same over `IO.Bytes`.
 
 The message is padded here (`Sha.pad`), so callers hash the bytes they have: the length
 is taken in bits, a `1` bit and the zeros follow, and the 64-bit big-endian bit length is
@@ -196,7 +196,7 @@ def Sha.sha256 (msg : List Word.U8) : List Word.U8 :=
 /-- The SHA-256 digest of `msg` in lower-case hex: 64 characters. -/
 def Sha.sha256Hex (msg : List Word.U8) : String := Encoding.hexEncode (Sha.sha256 msg)
 
-/-- `Sha.sha256` over a `Bytes` buffer. -/
-def Sha.sha256Bytes (b : Bytes) : Bytes := Data.WordBytes.Bytes.ofU8s (Sha.sha256 (Data.WordBytes.Bytes.toU8s b))
-/-- `Sha.sha256Hex` over a `Bytes` buffer. -/
-def Sha.sha256BytesHex (b : Bytes) : String := Sha.sha256Hex (Data.WordBytes.Bytes.toU8s b)
+/-- `Sha.sha256` over a `IO.Bytes` buffer. -/
+def Sha.sha256Bytes (b : IO.Bytes) : IO.Bytes := Data.WordBytes.Bytes.ofU8s (Sha.sha256 (Data.WordBytes.Bytes.toU8s b))
+/-- `Sha.sha256Hex` over a `IO.Bytes` buffer. -/
+def Sha.sha256BytesHex (b : IO.Bytes) : String := Sha.sha256Hex (Data.WordBytes.Bytes.toU8s b)

@@ -165,19 +165,19 @@ inductive Scry.QuireMmap.StoreError where
 def Scry.QuireMmap.StoreError.message : Scry.QuireMmap.StoreError → String
   | .outOfRange what off len =>
     String.append "out of range: " (String.append what
-      (String.append " at " (String.append (Nat.toString off)
-        (String.append " + " (Nat.toString len)))))
+      (String.append " at " (String.append (IO.Nat.toString off)
+        (String.append " + " (IO.Nat.toString len)))))
   | .corrupt page expected found =>
-    String.append "corrupt page " (String.append (Nat.toString (Word.UIntN.toNat page))
-      (String.append ": checksum " (String.append (Nat.toString (Word.UIntN.toNat expected))
-        (String.append " != " (Nat.toString (Word.UIntN.toNat found))))))
+    String.append "corrupt page " (String.append (IO.Nat.toString (Word.UIntN.toNat page))
+      (String.append ": checksum " (String.append (IO.Nat.toString (Word.UIntN.toNat expected))
+        (String.append " != " (IO.Nat.toString (Word.UIntN.toNat found))))))
   | .badKind page kind =>
-    String.append "page " (String.append (Nat.toString (Word.UIntN.toNat page))
-      (String.append " has kind " (Nat.toString kind)))
+    String.append "page " (String.append (IO.Nat.toString (Word.UIntN.toNat page))
+      (String.append " has kind " (IO.Nat.toString kind)))
   | .badMeta => "no valid meta slot"
-  | .badFormat f => String.append "format " (String.append (Nat.toString f) ", expected 2")
+  | .badFormat f => String.append "format " (String.append (IO.Nat.toString f) ", expected 2")
   | .tooDeep page =>
-    String.append "walk too deep at page " (Nat.toString (Word.UIntN.toNat page))
+    String.append "walk too deep at page " (IO.Nat.toString (Word.UIntN.toNat page))
 
 -- ## The page header
 

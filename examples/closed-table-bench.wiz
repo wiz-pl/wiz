@@ -68,4 +68,4 @@ def Bench.arg : List String → Nat
     | .none => 100000
   | .nil => 100000
 
-def main : IO Unit := IO.bind IO.args (fun as => IO.println (Nat.toString (Bench.loop (Bench.arg as) 0)))
+def main : IO Unit := IO.bind IO.args (fun as => IO.println (IO.Nat.toString (Bench.loop (Bench.arg as) 0)))

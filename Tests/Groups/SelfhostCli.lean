@@ -52,7 +52,7 @@ def cliHello : String := "import Prelude
 import IO
 def main : IO Unit := do
   IO.println \"hello from the selfhost driver\";
-  IO.println (Nat.toString (Nat.add 40 2))
+  IO.println (IO.Nat.toString (Nat.add 40 2))
 "
 
 def cliGood : String := "import Prelude
@@ -72,7 +72,7 @@ def cliNativeReflMain : String := "import Prelude
 import IO
 def x : 1 = 1 := native_refl
 def main : IO Unit := do
-  IO.println (Nat.toString 1)
+  IO.println (IO.Nat.toString 1)
 "
 
 def cliBad : String := "import Prelude
@@ -230,7 +230,7 @@ def cliGroup : Group where
             "    printAll rest\n" ++
             "def main : IO Unit := do\n" ++
             "  n ← IO.argCount;\n" ++
-            "  IO.println (Nat.toString n);\n" ++
+            "  IO.println (IO.Nat.toString n);\n" ++
             "  args ← IO.args;\n" ++
             "  printAll args\n"
           -- the runtime `rt.c` includes `../runtime/*.inc`, so the `--rt` directory's

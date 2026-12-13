@@ -54,7 +54,7 @@ def ffiErrors (src : String) : IO (Array String) := do
 def divSrc : String :=
   "import IO\nc_struct \"div_t\" (header := \"stdlib.h\") DivT where\n  quot : Nat\n  rem : Nat\n" ++
   "extern \"div\" (header := \"stdlib.h\") cdiv : Nat → Nat → DivT\n" ++
-  "def main : IO Unit := do\n  let d := cdiv 17 5;\n  IO.println (Nat.toString d.quot);\n  IO.println (Nat.toString d.rem)"
+  "def main : IO Unit := do\n  let d := cdiv 17 5;\n  IO.println (IO.Nat.toString d.quot);\n  IO.println (IO.Nat.toString d.rem)"
 
 def ffiStructGroup : Group where
   name := "ffi-structs"
@@ -72,39 +72,39 @@ def ffiStructGroup : Group where
           "def showB : Bool → String\n  | .true => \"true\"\n  | .false => \"false\"\nglue later (t : Timespec) : Timespec := \"t.tv_sec = t.tv_sec + 1; return t;\"\n" ++
           "def main : IO Unit := do\n  t ← monotonic;\n  let u := later t;\n" ++
           "  IO.println (showB (Nat.lt t.tv_nsec 1000000000));\n" ++
-          "  IO.println (Nat.toString (u.tv_sec - t.tv_sec))") "true\n1\n" },
+          "  IO.println (IO.Nat.toString (u.tv_sec - t.tv_sec))") "true\n1\n" },
     { name := "a struct defined in Wiz (generated C definition)", run := fun _ =>
-        ioRun ("import IO\nc_struct \"struct pair\" Pair where\n  a : Nat\n  b : Float64\n  ok : Bool\n" ++
+        ioRun ("import IO\nc_struct \"struct pair\" Pair where\n  a : Nat\n  b : IO.Float64\n  ok : Bool\n" ++
           "def showB : Bool → String\n  | .true => \"true\"\n  | .false => \"false\"\nglue bump (p : Pair) : Pair := \"p.a = p.a + 1; p.b = p.b * 2; p.ok = !p.ok; return p;\"\n" ++
-          "def main : IO Unit := do\n  let p := bump (Pair.mk 41 (Float64.ofNat 3) .false);\n" ++
-          "  IO.println (Nat.toString p.a);\n  IO.println (Float64.toString p.b);\n" ++
+          "def main : IO Unit := do\n  let p := bump (Pair.mk 41 (IO.Float64.ofNat 3) .false);\n" ++
+          "  IO.println (IO.Nat.toString p.a);\n  IO.println (IO.Float64.toString p.b);\n" ++
           "  IO.println (showB p.ok)") "42\n6E0\ntrue\n" },
     { name := "import_c binds functions on structs: div, ldiv", run := fun _ =>
         ioRun ("import IO\nimport_c \"stdlib.h\" (pure)\n" ++
-          "def main : IO Unit := do\n  let d := C.div 100 7;\n  IO.println (Nat.toString d.quot);\n" ++
-          "  IO.println (Nat.toString (C.ldiv 100 7).rem)") "14\n2\n" },
+          "def main : IO Unit := do\n  let d := C.div 100 7;\n  IO.println (IO.Nat.toString d.quot);\n" ++
+          "  IO.println (IO.Nat.toString (C.ldiv 100 7).rem)") "14\n2\n" },
     { name := "a header's structs: nested, strings, byte arrays, pointers, buffers", run := fun _ => do
         let h ← writePointHeader
         ioRun (s!"import IO\nimport_c \"{h}\"\n" ++
-          "def pt (x y : Nat) : C.struct_point := C.struct_point.mk (Float64.ofNat x) (Float64.ofNat y)\n" ++
+          "def pt (x y : Nat) : C.struct_point := C.struct_point.mk (IO.Float64.ofNat x) (IO.Float64.ofNat y)\n" ++
           "def main : IO Unit := do\n  p ← C.point_add (pt 1 2) (pt 10 20);\n" ++
-          "  IO.println (Float64.toString p.x);\n  IO.println (Float64.toString p.y);\n" ++
-          "  b ← C.box_make (pt 0 0) (pt 3 4);\n  a ← C.box_area b;\n  IO.println (Float64.toString a);\n" ++
-          "  IO.println b.name;\n  IO.println (Bytes.toString b.tag);\n  IO.println (Nat.toString b.flags);\n" ++
-          "  n ← C.box_name_len (C.box.mk (pt 0 0) (pt 1 1) \"four\" (Bytes.ofString \"A\") 0);\n  IO.println (Nat.toString n);\n" ++
-          "  c ← C.counter_new;\n  k ← C.counter_bump c;\n  k ← C.counter_bump c;\n  IO.println (Nat.toString k);\n" ++
-          "  s ← C.sum_bytes (Bytes.ofString \"AB\");\n  IO.println (Nat.toString s)")
+          "  IO.println (IO.Float64.toString p.x);\n  IO.println (IO.Float64.toString p.y);\n" ++
+          "  b ← C.box_make (pt 0 0) (pt 3 4);\n  a ← C.box_area b;\n  IO.println (IO.Float64.toString a);\n" ++
+          "  IO.println b.name;\n  IO.println (IO.Bytes.toString b.tag);\n  IO.println (IO.Nat.toString b.flags);\n" ++
+          "  n ← C.box_name_len (C.box.mk (pt 0 0) (pt 1 1) \"four\" (IO.Bytes.ofString \"A\") 0);\n  IO.println (IO.Nat.toString n);\n" ++
+          "  c ← C.counter_new;\n  k ← C.counter_bump c;\n  k ← C.counter_bump c;\n  IO.println (IO.Nat.toString k);\n" ++
+          "  s ← C.sum_bytes (IO.Bytes.ofString \"AB\");\n  IO.println (IO.Nat.toString s)")
           "1.1E1\n2.2E1\n1.2E1\nmade in C\nwiz!\n7\n69\n2\n131\n" },
     { name := "foreign_type (c := …) takes over a header's pointer type, with a finalizer", run := fun _ => do
         let h ← writePointHeader
         ioRun (s!"import IO\nforeign_type Counter (finalizer := \"counter_free\") (c := \"counter\")\nimport_c \"{h}\"\n" ++
           "def main : IO Unit := do\n  c ← C.counter_new;\n  k ← C.counter_bump c;\n  k ← C.counter_bump c;\n  k ← C.counter_bump c;\n" ++
-          "  IO.println (Nat.toString k)") "freed at 3\n3\n" },
+          "  IO.println (IO.Nat.toString k)") "freed at 3\n3\n" },
     { name := "c_struct takes over a header's struct (only the fields it names)", run := fun _ => do
         let h ← writePointHeader
         ioRun (s!"import IO\nc_struct \"box\" (header := \"{h}\") Box where\n  name : String\n  flags : Nat\nimport_c \"{h}\"\n" ++
-          "def main : IO Unit := do\n  b ← C.box_make (C.struct_point.mk (Float64.ofNat 0) (Float64.ofNat 0)) (C.struct_point.mk (Float64.ofNat 1) (Float64.ofNat 1));\n" ++
-          "  IO.println b.name;\n  IO.println (Nat.toString b.flags)") "made in C\n7\n" },
+          "def main : IO Unit := do\n  b ← C.box_make (C.struct_point.mk (IO.Float64.ofNat 0) (IO.Float64.ofNat 0)) (C.struct_point.mk (IO.Float64.ofNat 1) (IO.Float64.ofNat 1));\n" ++
+          "  IO.println b.name;\n  IO.println (IO.Nat.toString b.flags)") "made in C\n7\n" },
     { name := "opt-outs: no_auto and skip", run := fun _ => do
         let h ← writePointHeader
         let errs ← ffiErrors s!"import IO\nimport_c \"{h}\" (no_auto)\n#check C.point_add"

@@ -60,7 +60,7 @@ def main : IO Unit := IO.bind (MVar.new (A := Nat)) (fun r =>
   let m := mfill 500 WordMap.U64Map.empty;
   Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (MVar.put r (total (WordArray.U32Array.set a 0 (Word.U32.ofNat 100000)) (WordMap.U64Map.erase m (Word.U64.ofNat 1)))))
     (fun c => Session.Chan.close c (IO.bind (MVar.take r) (fun x =>
-      IO.println (Nat.toString (x + 1000000 * total (WordArray.U32Array.push a (Word.U32.ofNat 1)) (WordMap.U64Map.insert m (Word.U64.ofNat 1) 0)))))))
+      IO.println (IO.Nat.toString (x + 1000000 * total (WordArray.U32Array.push a (Word.U32.ofNat 1)) (WordMap.U64Map.insert m (Word.U64.ofNat 1) 0)))))))
 "
 
 def nativesGroup : Group where

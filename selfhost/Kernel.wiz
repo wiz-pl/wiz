@@ -570,7 +570,7 @@ def atomShow : LAtom → String
   | .aimax a b => String.append (String.append (String.append "imax(" (nfShow a)) ", ") (String.append (nfShow b) ")")
 def nfShow : LNF → String
   | .nnil => ""
-  | .ncons a k r => String.append (String.append (String.append (atomShow a) "+") (Nat.toString k))
+  | .ncons a k r => String.append (String.append (String.append (atomShow a) "+") (IO.Nat.toString k))
       (String.append " " (nfShow r))
 end
 def atomRank : LAtom → Nat
@@ -628,7 +628,7 @@ def nfZero : LNF := .ncons .aconst 0 .nnil
 
 -- the name a level metavariable is shown by (never a declaration's parameter: its
 -- prefix `?u` is not a Wiz identifier)
-def lvlMVarName (i : Nat) : String := String.append "?u" (Nat.toString i)
+def lvlMVarName (i : Nat) : String := String.append "?u" (IO.Nat.toString i)
 
 -- **Exercise 14.8.** Normalise a level (`Level.normalize`): `imax a b` is `max a b` when
 -- `b` is certainly nonzero, `0` when `b` is `0`, and an atom otherwise.
@@ -734,7 +734,7 @@ def lvlIsZero (l : Lvl) : Bool := match lvlClosed l with
   | .some n => Nat.beq n 0
   | .none => lvlEquiv l (.lnum 0)
 def lvlShow : Lvl → String
-  | .lnum n => Nat.toString n
+  | .lnum n => IO.Nat.toString n
   | .lparam n => n
   | .lsucc l => String.append (String.append "(" (lvlShow l)) ")+1"
   | .lmax a b => String.append (String.append (String.append "max(" (lvlShow a)) ", ") (String.append (lvlShow b) ")")
@@ -2138,7 +2138,7 @@ def groundAtomSp : Spine → Spine → Bool
   | _, _ => .false
 -- the `d`-th atom: a neutral with a reserved head (an axiom whose name starts with a
 -- space, so it is no declaration), which can't collide with a variable of the context
-def groundAtom (d : Nat) : Val := .vne (.haxiom (String.append " atom" (Nat.toString d)) .star) .snil
+def groundAtom (d : Nat) : Val := .vne (.haxiom (String.append " atom" (IO.Nat.toString d)) .star) .snil
 def isAtomName (n : String) : Bool := match n with
   | .mk cs => match cs with
     | .cons c _ => Nat.beq (Char.code c) 32
@@ -2522,7 +2522,7 @@ def showQ : Q → String
 
 -- the name of the variable at level `l`: from `names` (the outermost first), or `x<l>`
 def nameFrom : List String → Nat → Nat → String
-  | .nil, _, l => String.append "x" (Nat.toString l)
+  | .nil, _, l => String.append "x" (IO.Nat.toString l)
   | .cons n ns, k, l => match k with
     | .zero => n
     | .succ k' => nameFrom ns k' l
@@ -2558,7 +2558,7 @@ def privBase (x : String) : String := match x with
 def showSmall (name : String) (zero : String) (l : Lvl) : String := match lvlClosed l with
   | .some n => match n with
     | .zero => zero
-    | .succ m => String.append name (Nat.toString m)
+    | .succ m => String.append name (IO.Nat.toString m)
   | .none => match l with
     | .lsucc k => String.append name (String.append "(" (String.append (lvlShow k) ")"))
     | _ => String.append name (String.append "(" (String.append (lvlShow l) ")"))
@@ -2568,7 +2568,7 @@ mutual
 -- `names` names it)
 def show (names : List String) : Nat → Tm → String
   | l, .var i => nameAt names (l - i - 1)
-  | _, .univ n => String.append "U" (Nat.toString n)
+  | _, .univ n => String.append "U" (IO.Nat.toString n)
   | _, .prop => "Prop"
   | l, .pi q _ _ a b => String.append (String.append (String.append "(" (nameAt names l))
       (String.append (showQ q) (show names l a))) (String.append ") → " (show names (l + 1) b))
@@ -2636,7 +2636,7 @@ def show (names : List String) : Nat → Tm → String
   | _, .sortL l => match lvlClosed l with
     | .some n => match n with
       | .zero => "Prop"
-      | .succ m => String.append "U" (Nat.toString m)
+      | .succ m => String.append "U" (IO.Nat.toString m)
     | .none => String.append (String.append "Sort(" (lvlShow l)) ")"
   | _, .axiomC n _ => privBase n
   | l, .ind _ _ _ _ P m i x => String.append (String.append (String.append "ind(" (show names l P)) (String.append ", " (show names l m)))
@@ -2648,12 +2648,12 @@ def show (names : List String) : Nat → Tm → String
       (String.append (String.append (String.append ", " (show names l P)) (String.append ", " (show names l p)))
         (String.append (String.append ", " (show names l b)) (String.append ", " (String.append (show names l e) ")"))))
   | l, .exfalso m t => String.append (String.append "absurd(" (show names l m)) (String.append ", " (String.append (show names l t) ")"))
-  | _, .enum k => String.append "Enum" (Nat.toString k)
+  | _, .enum k => String.append "Enum" (IO.Nat.toString k)
   | l, .ulift _ k A => String.append (String.append (String.append "ULift" (lvlShow k)) "(") (String.append (show names l A) ")")
   | l, .up a => show names l a
   | l, .down t => show names l t
   | l, .prf _ t => show names l t
-  | _, .tag _ i => String.append "#" (Nat.toString i)
+  | _, .tag _ i => String.append "#" (IO.Nat.toString i)
   | l, .ecase m s bs => String.append (String.append (String.append "case(" (show names (l + 1) m))
       (String.append ", " (show names l s))) (String.append (showBranches names l bs) ")")
   | _, .qty => "Qty"

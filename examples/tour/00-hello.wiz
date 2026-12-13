@@ -6,4 +6,4 @@ def greet (name : String) : String := "hello, " ++ name
 
 def main : IO Unit := do
   IO.println (greet "Wiz");
-  IO.println (Nat.toString (6 * 7))
+  IO.println (IO.Nat.toString (6 * 7))

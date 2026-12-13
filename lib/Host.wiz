@@ -38,8 +38,8 @@ only for a capability that is missing or a platform failure it cannot map to an 
 -/
 
 /-- One host capability. `name` is the word after `host.` in an `extern`; `params` and
-`result` are the marshalling letters of the extern key (`s` String, `n` Nat, `u` UInt64,
-`f` Float64, `b` Bool, `v` Unit), for a host that validates its registry against the
+`result` are the marshalling letters of the extern key (`s` String, `n` Nat, `u` IO.UInt64,
+`f` IO.Float64, `b` Bool, `v` Unit), for a host that validates its registry against the
 program's declarations. `required` capabilities are checked at startup; an optional one
 may be absent and the program handles that itself. -/
 structure Host.Capability where

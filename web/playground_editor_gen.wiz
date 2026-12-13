@@ -48,11 +48,11 @@ def fields : List (String × Json) :=
   , Json.field "counted" (jstr (Web.Loom.LiveApp.html app counted))
   , Json.field "typedText" (jstr typed.text)
   , Json.field "multilineText" (jstr multiline.text)
-  , Json.field "disabledRuns" (jstr (Nat.toString disabledClick.runs))
-  , Json.field "clickRuns" (jstr (Nat.toString clicked.runs))
-  , Json.field "twiceRuns" (jstr (Nat.toString twiceClicked.runs))
+  , Json.field "disabledRuns" (jstr (IO.Nat.toString disabledClick.runs))
+  , Json.field "clickRuns" (jstr (IO.Nat.toString clicked.runs))
+  , Json.field "twiceRuns" (jstr (IO.Nat.toString twiceClicked.runs))
   , Json.field "staleIndexText" (jstr staleIndex.text)
-  , Json.field "staleIndexRuns" (jstr (Nat.toString staleIndex.runs))
+  , Json.field "staleIndexRuns" (jstr (IO.Nat.toString staleIndex.runs))
   , Json.field "staleEventText" (jstr staleEvent.text)
   ]
 

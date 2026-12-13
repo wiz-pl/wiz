@@ -4,7 +4,7 @@ import Prelude
 
 Effects through a linear world token (stage 9), and the C foreign function interface.
 
-An `IO A` is a function that takes the `World` exactly once and gives it back with an
+An `IO A` is a function that takes the `IO.World` exactly once and gives it back with an
 `A`. Because the world is a quantity-1 argument, the kernel's usage checking forces the
 actions into a single order: there is no way to run an action twice or to drop the
 world. At runtime the token is a scalar and an `IO` action is an ordinary function.
@@ -13,10 +13,10 @@ Main definitions:
 
 * `IO`, `IO.pure`, `IO.bind` (and the `Monad IO` instance, for `do` blocks);
 * output and input: `IO.println`, `IO.print`, `IO.readFile`, `IO.args`;
-* machine numbers: `UInt64` and `Float64`, with numerals and `+ - * / %`;
-* byte buffers: `Bytes`, with UTF-8 (`Bytes.ofUtf8`, `Bytes.toUtf8`) and Latin-1
-  (`Bytes.ofLatin1`, `Bytes.toLatin1`) encodings;
-* `Callback`, for Wiz functions that C code keeps.
+* machine numbers: `IO.UInt64` and `IO.Float64`, with numerals and `+ - * / %`;
+* byte buffers: `IO.Bytes`, with UTF-8 (`IO.Bytes.ofUtf8`, `IO.Bytes.toUtf8`) and Latin-1
+  (`IO.Bytes.ofLatin1`, `IO.Bytes.toLatin1`) encodings;
+* `IO.Callback`, for Wiz functions that C code keeps.
 
 Foreign functions run only in compiled code (`wiz run`), not under `#eval`.
 
@@ -25,16 +25,16 @@ import IO
 
 def main : IO Unit := do
   args ← IO.args;
-  IO.println (String.append "hello, " (Nat.toString (List.length args)))
+  IO.println (String.append "hello, " (IO.Nat.toString (List.length args)))
 ```
 -/
 
 /-- The world: a token that `IO` actions take and give back exactly once (quantity 1), so
 the kernel's usage checking orders them. At runtime it is a scalar. -/
-axiom World : Type
-/-- An action with a result of type `A`: a function that consumes the `World` once and
+axiom IO.World : Type
+/-- An action with a result of type `A`: a function that consumes the `IO.World` once and
 returns the result with the new world. -/
-def IO (A : Type) : Type := (1 w : World) → A × World
+def IO (A : Type) : Type := (1 w : IO.World) → A × IO.World
 /-- The action that does nothing and returns `a`. -/
 def IO.pure {A : Type} (a : A) : IO A := fun w => (a, w)
 /-- Run `x`, then run `f` on its result.
@@ -57,100 +57,100 @@ which capture linear resources. -/
 instance : Monad1 IO where
   bind1 := IO.bind
 
-/-- `IO1 A`: an action whose result is used once (cohesion M6 part 2), for actions that hand
+/-- `IO.IO1 A`: an action whose result is used once (cohesion M6 part 2), for actions that hand
 back a linear value (a token, a handle) in direct style instead of to a continuation.
 `IO A`'s result is unrestricted, so a linear value can't come out of it; this one's can.
 Additive: `IO` is unchanged, and unifying the two is a later design question
 (wiz-notes/cohesion-resources.md §10). In `do1`, `x ⇐ e;` binds the
-result of an `IO1` action at quantity 1 and goes on in `IO` (`(x, y) ⇐ e;` takes a
+result of an `IO.IO1` action at quantity 1 and goes on in `IO` (`(x, y) ⇐ e;` takes a
 pair apart). -/
-def IO1 (A : Type) : Type := (1 w : World) → (1 _ : A) × World
-/-- `pure` of `IO1`: the value, the world unchanged. -/
-def IO1.pure {A : Type} (1 a : A) : IO1 A := fun w => (a, w)
-/-- `bind` of `IO1`: linear in the action and in the continuation. -/
-def IO1.bind {A B : Type} (1 x : IO1 A) (1 f : (1 a : A) → IO1 B) : IO1 B := fun w =>
+def IO.IO1 (A : Type) : Type := (1 w : IO.World) → (1 _ : A) × IO.World
+/-- `pure` of `IO.IO1`: the value, the world unchanged. -/
+def IO.IO1.pure {A : Type} (1 a : A) : IO.IO1 A := fun w => (a, w)
+/-- `bind` of `IO.IO1`: linear in the action and in the continuation. -/
+def IO.IO1.bind {A B : Type} (1 x : IO.IO1 A) (1 f : (1 a : A) → IO.IO1 B) : IO.IO1 B := fun w =>
   let 1 (a, w') := x w; f a w'
-/-- run an `IO1` action and go on in `IO` with its (linear) result -/
-def IO1.bindIO {A B : Type} (1 x : IO1 A) (1 f : (1 a : A) → IO B) : IO B := fun w =>
+/-- run an `IO.IO1` action and go on in `IO` with its (linear) result -/
+def IO.IO1.bindIO {A B : Type} (1 x : IO.IO1 A) (1 f : (1 a : A) → IO B) : IO B := fun w =>
   let 1 (a, w') := x w; f a w'
-/-- an `IO` action as an `IO1` one (its result is unrestricted, so it may be used once) -/
-def IO.toIO1 {A : Type} (1 x : IO A) : IO1 A := fun w =>
+/-- an `IO` action as an `IO.IO1` one (its result is unrestricted, so it may be used once) -/
+def IO.toIO1 {A : Type} (1 x : IO A) : IO.IO1 A := fun w =>
   let 1 (a, w') := x w; (a, w')
 syntax (name := bindL) ident "⇐" term ";" doSeq : doSeq
 syntax (name := bindLP) "(" ident "," ident ")" "⇐" term ";" doSeq : doSeq
 macro_rules
-  | `(term| do1 $x ⇐ $e; $rest) => `(term| IO1.bindIO $e (fun $x => do1 $rest))
+  | `(term| do1 $x ⇐ $e; $rest) => `(term| IO.IO1.bindIO $e (fun $x => do1 $rest))
 macro_rules
-  | `(term| do1 ($x, $y) ⇐ $e; $rest) => `(term| IO1.bindIO $e (fun p1_ => let 1 ($x, $y) := p1_; do1 $rest))
+  | `(term| do1 ($x, $y) ⇐ $e; $rest) => `(term| IO.IO1.bindIO $e (fun p1_ => let 1 ($x, $y) := p1_; do1 $rest))
 
 -- Machine types: opaque to the kernel, native at runtime (through the FFI).
 /-- Unsigned 64-bit machine integers: opaque to the kernel, native at runtime (through
 the FFI). Arithmetic wraps around modulo 2⁶⁴. -/
-axiom UInt64 : Type
+axiom IO.UInt64 : Type
 /-- The raw conversion (`wiz_u64_id`): the C argument is a `uint64_t`, so the `Nat` must
 already be below 2⁶⁴. -/
-private extern "wiz_u64_id" UInt64.ofNatRaw : Nat → UInt64
-/-- The `UInt64` for a `Nat` (modulo 2⁶⁴): `UInt64.ofNat (2^64) = 0`. The reduction is in
+private extern "wiz_u64_id" IO.UInt64.ofNatRaw : Nat → IO.UInt64
+/-- The `IO.UInt64` for a `Nat` (modulo 2⁶⁴): `IO.UInt64.ofNat (2^64) = 0`. The reduction is in
 Wiz, before the call: the C function takes a `uint64_t`, and the marshalling rejects a
 larger `Nat` (`wiz_in_nat`: "a number is too big for a C integer"). -/
-def UInt64.ofNat (n : Nat) : UInt64 := UInt64.ofNatRaw (Nat.mod n (Nat.pow 2 64))
-/-- The `Nat` of a `UInt64`. -/
-extern "wiz_u64_id" UInt64.toNat : UInt64 → Nat
+def IO.UInt64.ofNat (n : Nat) : IO.UInt64 := IO.UInt64.ofNatRaw (Nat.mod n (Nat.pow 2 64))
+/-- The `Nat` of a `IO.UInt64`. -/
+extern "wiz_u64_id" IO.UInt64.toNat : IO.UInt64 → Nat
 /-- Addition, wrapping around. -/
-extern "wiz_u64_add" UInt64.add : UInt64 → UInt64 → UInt64
+extern "wiz_u64_add" IO.UInt64.add : IO.UInt64 → IO.UInt64 → IO.UInt64
 /-- Subtraction, wrapping around (`0 - 1` is 2⁶⁴ - 1). -/
-extern "wiz_u64_sub" UInt64.sub : UInt64 → UInt64 → UInt64
+extern "wiz_u64_sub" IO.UInt64.sub : IO.UInt64 → IO.UInt64 → IO.UInt64
 /-- Multiplication, wrapping around. -/
-extern "wiz_u64_mul" UInt64.mul : UInt64 → UInt64 → UInt64
+extern "wiz_u64_mul" IO.UInt64.mul : IO.UInt64 → IO.UInt64 → IO.UInt64
 /-- Division, rounding down. -/
-extern "wiz_u64_div" UInt64.div : UInt64 → UInt64 → UInt64
+extern "wiz_u64_div" IO.UInt64.div : IO.UInt64 → IO.UInt64 → IO.UInt64
 /-- The remainder of division. -/
-extern "wiz_u64_mod" UInt64.mod : UInt64 → UInt64 → UInt64
+extern "wiz_u64_mod" IO.UInt64.mod : IO.UInt64 → IO.UInt64 → IO.UInt64
 /-- `a < b`. -/
-extern "wiz_u64_lt" UInt64.lt : UInt64 → UInt64 → Bool
+extern "wiz_u64_lt" IO.UInt64.lt : IO.UInt64 → IO.UInt64 → Bool
 /-- Equality. -/
-extern "wiz_u64_eq" UInt64.eq : UInt64 → UInt64 → Bool
+extern "wiz_u64_eq" IO.UInt64.eq : IO.UInt64 → IO.UInt64 → Bool
 
 
 /-- Double-precision (IEEE 754) floating-point numbers: opaque to the kernel, native at
 runtime. -/
-axiom Float64 : Type
-/-- The `Float64` nearest a `Nat` below `2^64` (the native conversion: one
+axiom IO.Float64 : Type
+/-- The `IO.Float64` nearest a `Nat` below `2^64` (the native conversion: one
 `uint64_t`). -/
-extern "wiz_f64_of_nat" Float64.ofNatU64 : Nat → Float64
+extern "wiz_f64_of_nat" IO.Float64.ofNatU64 : Nat → IO.Float64
 /-- Addition. -/
-extern "wiz_f64_add" Float64.add : Float64 → Float64 → Float64
+extern "wiz_f64_add" IO.Float64.add : IO.Float64 → IO.Float64 → IO.Float64
 /-- Subtraction. -/
-extern "wiz_f64_sub" Float64.sub : Float64 → Float64 → Float64
+extern "wiz_f64_sub" IO.Float64.sub : IO.Float64 → IO.Float64 → IO.Float64
 /-- Multiplication. -/
-extern "wiz_f64_mul" Float64.mul : Float64 → Float64 → Float64
+extern "wiz_f64_mul" IO.Float64.mul : IO.Float64 → IO.Float64 → IO.Float64
 /-- Division. -/
-extern "wiz_f64_div" Float64.div : Float64 → Float64 → Float64
+extern "wiz_f64_div" IO.Float64.div : IO.Float64 → IO.Float64 → IO.Float64
 /-- `a < b`. -/
-extern "wiz_f64_lt" Float64.lt : Float64 → Float64 → Bool
-/-- The number as the shortest decimal that reads back as this `Float64` (Ryu's
+extern "wiz_f64_lt" IO.Float64.lt : IO.Float64 → IO.Float64 → Bool
+/-- The number as the shortest decimal that reads back as this `IO.Float64` (Ryu's
 round-trip algorithm, not C's `%.17g`). The form is scientific (`1E0`, `-0E0`, `5E-324`,
 `1.7976931348623157E308`); the non-finite values print `NaN`, `Infinity` and
 `-Infinity`, and a NaN's sign bit is not part of its value, so it prints `NaN`. -/
-extern "wiz_f64_show" Float64.toString : Float64 → String
+extern "wiz_f64_show" IO.Float64.toString : IO.Float64 → String
 
-/-- `x` doubled `k` times: `x * 2^k`, exactly (used by `Float64.ofNat`). -/
-def Float64.scale : Nat → Float64 → Float64
+/-- `x` doubled `k` times: `x * 2^k`, exactly (used by `IO.Float64.ofNat`). -/
+def IO.Float64.scale : Nat → IO.Float64 → IO.Float64
   | .zero, x => x
-  | .succ k, x => Float64.scale k (Float64.add x x)
-/-- The `Float64` nearest a `Nat`: round to nearest, ties to even.  `ofNatU64` covers
+  | .succ k, x => IO.Float64.scale k (IO.Float64.add x x)
+/-- The `IO.Float64` nearest a `Nat`: round to nearest, ties to even.  `ofNatU64` covers
 `n < 2^63 - 1`; from there the 53-bit mantissa is taken from `Nat.log2` and the dropped
 bits decide the rounding, so the result is correctly rounded for every `Nat` (and
 `inf` from `2^1024` on). The threshold is `2^63 - 1`, the largest value `ofNatU64`'s C
 conversion is written for; above it the slow path is used, and the two paths agree
 there, so the host only takes the slower one for the top word. -/
-def Float64.ofNat (n : Nat) : Float64 :=
+def IO.Float64.ofNat (n : Nat) : IO.Float64 :=
   match Nat.lt n 9223372036854775807 with
-  | .true => Float64.ofNatU64 n
+  | .true => IO.Float64.ofNatU64 n
   | .false =>
     let k := Nat.log2 n;
     match Nat.lt 1023 k with
-    | .true => Float64.div (Float64.ofNatU64 1) (Float64.ofNatU64 0)
+    | .true => IO.Float64.div (IO.Float64.ofNatU64 1) (IO.Float64.ofNatU64 0)
     | .false =>
       let sh := Nat.sub k 52;
       let hi := Nat.shiftRight n sh;
@@ -161,52 +161,52 @@ def Float64.ofNat (n : Nat) : Float64 :=
       let hi' := match up with
         | .true => Nat.succ hi
         | .false => hi;
-      Float64.scale sh (Float64.ofNatU64 hi')
+      IO.Float64.scale sh (IO.Float64.ofNatU64 hi')
 
--- (7e) `+ - * / %` and numerals at the machine types (`UInt64` wraps around natively;
+-- (7e) `+ - * / %` and numerals at the machine types (`IO.UInt64` wraps around natively;
 -- the kernel knows nothing about these: they are foreign functions).
-/-- Numerals at `UInt64` (7e): `(42 : UInt64)`. The kernel knows nothing about these: they
+/-- Numerals at `IO.UInt64` (7e): `(42 : IO.UInt64)`. The kernel knows nothing about these: they
 are foreign functions. -/
-instance {ω n : Nat} : OfNat UInt64 n := OfNat.mk (UInt64.ofNat n)
-/-- `+` on `UInt64`, wrapping around. -/
-instance : Add UInt64 := Add.mk UInt64.add
-/-- `-` on `UInt64`, wrapping around. -/
-instance : Sub UInt64 := Sub.mk UInt64.sub
-/-- `*` on `UInt64`, wrapping around. -/
-instance : Mul UInt64 := Mul.mk UInt64.mul
-/-- `/` on `UInt64`. -/
-instance : Div UInt64 := Div.mk UInt64.div
-/-- `%` on `UInt64`. -/
-instance : Mod UInt64 := Mod.mk UInt64.mod
-/-- Numerals at `Float64`: `(3 : Float64)`. -/
-instance {ω n : Nat} : OfNat Float64 n := OfNat.mk (Float64.ofNat n)
-/-- `+` on `Float64`. -/
-instance : Add Float64 := Add.mk Float64.add
-/-- `-` on `Float64`. -/
-instance : Sub Float64 := Sub.mk Float64.sub
-/-- `*` on `Float64`. -/
-instance : Mul Float64 := Mul.mk Float64.mul
-/-- `/` on `Float64`. -/
-instance : Div Float64 := Div.mk Float64.div
+instance {ω n : Nat} : OfNat IO.UInt64 n := OfNat.mk (IO.UInt64.ofNat n)
+/-- `+` on `IO.UInt64`, wrapping around. -/
+instance : Add IO.UInt64 := Add.mk IO.UInt64.add
+/-- `-` on `IO.UInt64`, wrapping around. -/
+instance : Sub IO.UInt64 := Sub.mk IO.UInt64.sub
+/-- `*` on `IO.UInt64`, wrapping around. -/
+instance : Mul IO.UInt64 := Mul.mk IO.UInt64.mul
+/-- `/` on `IO.UInt64`. -/
+instance : Div IO.UInt64 := Div.mk IO.UInt64.div
+/-- `%` on `IO.UInt64`. -/
+instance : Mod IO.UInt64 := Mod.mk IO.UInt64.mod
+/-- Numerals at `IO.Float64`: `(3 : IO.Float64)`. -/
+instance {ω n : Nat} : OfNat IO.Float64 n := OfNat.mk (IO.Float64.ofNat n)
+/-- `+` on `IO.Float64`. -/
+instance : Add IO.Float64 := Add.mk IO.Float64.add
+/-- `-` on `IO.Float64`. -/
+instance : Sub IO.Float64 := Sub.mk IO.Float64.sub
+/-- `*` on `IO.Float64`. -/
+instance : Mul IO.Float64 := Mul.mk IO.Float64.mul
+/-- `/` on `IO.Float64`. -/
+instance : Div IO.Float64 := Div.mk IO.Float64.div
 
 -- (the foreign function takes a C integer: below 2^64)
 /-- A number in decimal, below `2^64` (natively; the kernel can't run it). -/
-extern "wiz_nat_show" Nat.toStringSmall : Nat → String
+extern "wiz_nat_show" IO.Nat.toStringSmall : Nat → String
 /-- `k` zeros. -/
-def Nat.zeros : Nat → List Char
+def IO.Nat.zeros : Nat → List Char
   | .zero => .nil
-  | .succ k => .cons (Char.mk 48) (Nat.zeros k)
+  | .succ k => .cons (Char.mk 48) (IO.Nat.zeros k)
 -- `s` with zeros in front, to 18 digits
 /-- `s` with zeros in front, to 18 digits. -/
-def Nat.pad18 (s : String) : String := match s with
-  | .mk cs => .mk (List.append (Nat.zeros (Nat.sub 18 (List.length cs))) cs)
+def IO.Nat.pad18 (s : String) : String := match s with
+  | .mk cs => .mk (List.append (IO.Nat.zeros (Nat.sub 18 (List.length cs))) cs)
 -- `n` in decimal, of any size: 18 digits at a time by the foreign function
-/-- A number in decimal, of any size: `Nat.toString 42 = "42"` (18 digits at a time by the
+/-- A number in decimal, of any size: `IO.Nat.toString 42 = "42"` (18 digits at a time by the
 foreign function; natively, the kernel can't run it). -/
-partial def Nat.toString (n : Nat) : String := match Nat.lt n 1000000000000000000 with
-  | .true => Nat.toStringSmall n
-  | .false => String.append (Nat.toString (Nat.div n 1000000000000000000))
-      (Nat.pad18 (Nat.toStringSmall (Nat.mod n 1000000000000000000)))
+partial def IO.Nat.toString (n : Nat) : String := match Nat.lt n 1000000000000000000 with
+  | .true => IO.Nat.toStringSmall n
+  | .false => String.append (IO.Nat.toString (Nat.div n 1000000000000000000))
+      (IO.Nat.pad18 (IO.Nat.toStringSmall (Nat.mod n 1000000000000000000)))
 
 /-- Print a line (the text and a newline) on standard output. -/
 extern "wiz_io_println" IO.println : String → IO Unit
@@ -247,133 +247,133 @@ def IO.args : IO (List String) := do
 /-- A Wiz function that C keeps after the call it was passed to (stage 9g).
 
 A foreign function's parameter `f : A → B` is a callback borrowed for the call; as
-`f : Callback (A → B)`, the C side owns a reference to it and gives it back with
-`wiz_release(ctx)`. To the kernel, `Callback T` is just `T`. -/
-def Callback (T : Type) : Type := T
+`f : IO.Callback (A → B)`, the C side owns a reference to it and gives it back with
+`wiz_release(ctx)`. To the kernel, `IO.Callback T` is just `T`. -/
+def IO.Callback (T : Type) : Type := T
 
 /-- Byte buffers: functional, but `push` updates in place when the buffer is unique.
 
 A byte is a `Nat` below 256. Text and bytes meet only through a named encoding:
-`Bytes.ofUtf8`/`Bytes.toUtf8` or `Bytes.ofLatin1`/`Bytes.toLatin1`. -/
-axiom Bytes : Type
+`IO.Bytes.ofUtf8`/`IO.Bytes.toUtf8` or `IO.Bytes.ofLatin1`/`IO.Bytes.toLatin1`. -/
+axiom IO.Bytes : Type
 /-- The empty buffer. -/
-extern "wiz_bytes_empty" Bytes.empty : Bytes
+extern "wiz_bytes_empty" IO.Bytes.empty : IO.Bytes
 /-- The buffer with one more byte at the end (the number's low eight bits). -/
-extern "wiz_bytes_push" Bytes.push : Bytes → Nat → Bytes
+extern "wiz_bytes_push" IO.Bytes.push : IO.Bytes → Nat → IO.Bytes
 /-- The number of bytes. -/
-extern "wiz_bytes_size" Bytes.size : Bytes → Nat
-/-- The byte at an index, counting from 0; 0 past the end (see `Bytes.at`). -/
-extern "wiz_bytes_get" Bytes.get : Bytes → Nat → Nat
+extern "wiz_bytes_size" IO.Bytes.size : IO.Bytes → Nat
+/-- The byte at an index, counting from 0; 0 past the end (see `IO.Bytes.at`). -/
+extern "wiz_bytes_get" IO.Bytes.get : IO.Bytes → Nat → Nat
 /-- The bytes of a string, through a C string: it stops at a NUL byte. To encode all
-of a string, use `Bytes.ofUtf8`. -/
-extern "wiz_bytes_of_string" Bytes.ofString : String → Bytes
+of a string, use `IO.Bytes.ofUtf8`. -/
+extern "wiz_bytes_of_string" IO.Bytes.ofString : String → IO.Bytes
 /-- The bytes as a string, through a C string: it stops at a NUL byte. To decode with a
-check, use `Bytes.toUtf8`. -/
-extern "wiz_bytes_to_string" Bytes.toString : Bytes → String
+check, use `IO.Bytes.toUtf8`. -/
+extern "wiz_bytes_to_string" IO.Bytes.toString : IO.Bytes → String
 
 -- More on byte buffers (sys-bytes). A byte is a `Nat` below 256 (`push` keeps the low
 -- eight bits; `get` past the end is 0, `get?` is `none`). Text and bytes meet only
 -- through a named encoding: `ofUtf8`/`toUtf8` (every string, and a check on the way
 -- back), `ofLatin1`/`toLatin1` (one byte per character, code points 0 … 255).
--- (`Bytes.ofString`/`toString` above go through a C string: they stop at a NUL byte.)
-/-- `Bytes.slice b start len`: the bytes from `start`, at most `len` of them. -/
-extern "wiz_bytes_slice" Bytes.slice : Bytes → Nat → Nat → Bytes
+-- (`IO.Bytes.ofString`/`toString` above go through a C string: they stop at a NUL byte.)
+/-- `IO.Bytes.slice b start len`: the bytes from `start`, at most `len` of them. -/
+extern "wiz_bytes_slice" IO.Bytes.slice : IO.Bytes → Nat → Nat → IO.Bytes
 /-- The bytes of the first buffer, then the second's. -/
-extern "wiz_bytes_append" Bytes.append : Bytes → Bytes → Bytes
+extern "wiz_bytes_append" IO.Bytes.append : IO.Bytes → IO.Bytes → IO.Bytes
 /-- Whether two buffers have the same bytes. -/
-extern "wiz_bytes_eq" Bytes.eq : Bytes → Bytes → Bool
+extern "wiz_bytes_eq" IO.Bytes.eq : IO.Bytes → IO.Bytes → Bool
 
 /-- Whether there are no bytes. -/
-def Bytes.isEmpty (b : Bytes) : Bool := Nat.beq (Bytes.size b) 0
-/-- The byte at an index, or `none` past the end: `Bytes.at (Bytes.ofList [7]) 0 = some 7`. -/
-def Bytes.at (b : Bytes) (i : Nat) : Option Nat := match Nat.lt i (Bytes.size b) with
-  | .true => .some (Bytes.get b i)
+def IO.Bytes.isEmpty (b : IO.Bytes) : Bool := Nat.beq (IO.Bytes.size b) 0
+/-- The byte at an index, or `none` past the end: `IO.Bytes.at (IO.Bytes.ofList [7]) 0 = some 7`. -/
+def IO.Bytes.at (b : IO.Bytes) (i : Nat) : Option Nat := match Nat.lt i (IO.Bytes.size b) with
+  | .true => .some (IO.Bytes.get b i)
   | .false => .none
 /-- The first `n` bytes (all of them if there are fewer). -/
-def Bytes.take (b : Bytes) (n : Nat) : Bytes := Bytes.slice b 0 n
+def IO.Bytes.take (b : IO.Bytes) (n : Nat) : IO.Bytes := IO.Bytes.slice b 0 n
 /-- All but the first `n` bytes. -/
-def Bytes.drop (b : Bytes) (n : Nat) : Bytes := Bytes.slice b n (Bytes.size b)
-/-- `Bytes.matchChars b i cs`: whether the bytes at `i` are the UTF-8 bytes of `cs`
-(a helper of `Bytes.startsWith`). -/
-def Bytes.matchChars (b : Bytes) : Nat → List Char → Bool
+def IO.Bytes.drop (b : IO.Bytes) (n : Nat) : IO.Bytes := IO.Bytes.slice b n (IO.Bytes.size b)
+/-- `IO.Bytes.matchChars b i cs`: whether the bytes at `i` are the UTF-8 bytes of `cs`
+(a helper of `IO.Bytes.startsWith`). -/
+def IO.Bytes.matchChars (b : IO.Bytes) : Nat → List Char → Bool
   | _, .nil => .true
   | i, .cons c cs =>
-    if Nat.lt i (Bytes.size b) then
-      (if Nat.beq (Bytes.get b i) (Char.code c) then Bytes.matchChars b (Nat.succ i) cs
+    if Nat.lt i (IO.Bytes.size b) then
+      (if Nat.beq (IO.Bytes.get b i) (Char.code c) then IO.Bytes.matchChars b (Nat.succ i) cs
        else .false)
     else .false
-/-- Whether the buffer starts with the bytes of `s`: `Bytes.startsWith (Bytes.ofUtf8 "scry-cst x") "scry-cst "`.
+/-- Whether the buffer starts with the bytes of `s`: `IO.Bytes.startsWith (IO.Bytes.ofUtf8 "scry-cst x") "scry-cst "`.
 A byte comparison, so it does not build a `List Char` for `s` on the way. -/
-def Bytes.startsWith (b : Bytes) (s : String) : Bool := match s with
-  | .mk cs => Bytes.matchChars b 0 cs
+def IO.Bytes.startsWith (b : IO.Bytes) (s : String) : Bool := match s with
+  | .mk cs => IO.Bytes.matchChars b 0 cs
 /-- Whether the bytes at offset `i` are the UTF-8 bytes of `s`. -/
-def Bytes.matchesAt (b : Bytes) (i : Nat) (s : String) : Bool := match s with
-  | .mk cs => Bytes.matchChars b i cs
-/-- `Bytes.ofListAux l acc`: `acc` with the numbers of `l` pushed (a helper of `Bytes.ofList`). -/
-def Bytes.ofListAux : List Nat → Bytes → Bytes
+def IO.Bytes.matchesAt (b : IO.Bytes) (i : Nat) (s : String) : Bool := match s with
+  | .mk cs => IO.Bytes.matchChars b i cs
+/-- `IO.Bytes.ofListAux l acc`: `acc` with the numbers of `l` pushed (a helper of `IO.Bytes.ofList`). -/
+def IO.Bytes.ofListAux : List Nat → IO.Bytes → IO.Bytes
   | .nil, acc => acc
-  | .cons x xs, acc => Bytes.ofListAux xs (Bytes.push acc x)
-/-- The buffer of a list of numbers, each mod 256: `Bytes.ofList [1, 2, 255]`. -/
-def Bytes.ofList (l : List Nat) : Bytes := Bytes.ofListAux l Bytes.empty
-/-- `Bytes.toListAux b k acc`: the first `k` bytes of `b`, in front of `acc` (a helper of
-`Bytes.toList`). -/
-def Bytes.toListAux (b : Bytes) : Nat → List Nat → List Nat
+  | .cons x xs, acc => IO.Bytes.ofListAux xs (IO.Bytes.push acc x)
+/-- The buffer of a list of numbers, each mod 256: `IO.Bytes.ofList [1, 2, 255]`. -/
+def IO.Bytes.ofList (l : List Nat) : IO.Bytes := IO.Bytes.ofListAux l IO.Bytes.empty
+/-- `IO.Bytes.toListAux b k acc`: the first `k` bytes of `b`, in front of `acc` (a helper of
+`IO.Bytes.toList`). -/
+def IO.Bytes.toListAux (b : IO.Bytes) : Nat → List Nat → List Nat
   | .zero, acc => acc
-  | .succ k, acc => Bytes.toListAux b k (.cons (Bytes.get b k) acc)
+  | .succ k, acc => IO.Bytes.toListAux b k (.cons (IO.Bytes.get b k) acc)
 /-- The bytes as a list of numbers. -/
-def Bytes.toList (b : Bytes) : List Nat := Bytes.toListAux b (Bytes.size b) .nil
+def IO.Bytes.toList (b : IO.Bytes) : List Nat := IO.Bytes.toListAux b (IO.Bytes.size b) .nil
 /-- The buffer of one byte. -/
-def Bytes.singleton (x : Nat) : Bytes := Bytes.push Bytes.empty x
-/-- `Bytes.rangeAux k i acc`: `acc` with `i, i + 1, …` pushed, `k` of them (a helper of
-`Bytes.range`). -/
-def Bytes.rangeAux : Nat → Nat → Bytes → Bytes
+def IO.Bytes.singleton (x : Nat) : IO.Bytes := IO.Bytes.push IO.Bytes.empty x
+/-- `IO.Bytes.rangeAux k i acc`: `acc` with `i, i + 1, …` pushed, `k` of them (a helper of
+`IO.Bytes.range`). -/
+def IO.Bytes.rangeAux : Nat → Nat → IO.Bytes → IO.Bytes
   | .zero, _, acc => acc
-  | .succ k, i, acc => Bytes.rangeAux k (Nat.succ i) (Bytes.push acc i)
+  | .succ k, i, acc => IO.Bytes.rangeAux k (Nat.succ i) (IO.Bytes.push acc i)
 /-- The bytes 0, 1, …, n - 1 (mod 256): a test pattern. -/
-def Bytes.range (n : Nat) : Bytes := Bytes.rangeAux n 0 Bytes.empty
+def IO.Bytes.range (n : Nat) : IO.Bytes := IO.Bytes.rangeAux n 0 IO.Bytes.empty
 /-- The numbers of a list after the opening bracket, with the closing one (a helper of
-`Bytes.show`). -/
-def Bytes.showAux : List Nat → String
+`IO.Bytes.show`). -/
+def IO.Bytes.showAux : List Nat → String
   | .nil => "]"
-  | .cons x .nil => String.append (Nat.toString x) "]"
-  | .cons x xs => String.append (Nat.toString x) (String.append ", " (Bytes.showAux xs))
+  | .cons x .nil => String.append (IO.Nat.toString x) "]"
+  | .cons x xs => String.append (IO.Nat.toString x) (String.append ", " (IO.Bytes.showAux xs))
 /-- The bytes as numbers, as `[1, 2, 255]`. -/
-def Bytes.show (b : Bytes) : String := String.append "[" (Bytes.showAux (Bytes.toList b))
+def IO.Bytes.show (b : IO.Bytes) : String := String.append "[" (IO.Bytes.showAux (IO.Bytes.toList b))
 
 /-- The code point an encoder writes: a value that is not a scalar value (above
 `0x10FFFF`, or a surrogate) becomes U+FFFD. This is the encoders' half of the UTF-8
 rule; the C runtime's `wiz_in_string` and the self-hosted `cstr` do the same. -/
-def Bytes.scalar (c : Nat) : Nat :=
+def IO.Bytes.scalar (c : Nat) : Nat :=
   match Bool.or (Nat.lt 1114111 c) (Bool.and (Nat.lt 55295 c) (Nat.lt c 57344)) with
   | .true => 65533
   | .false => c
 /-- `b` with the UTF-8 encoding of code point `c` appended (one to four bytes). A code
-point that is not a scalar value is written as U+FFFD (`Bytes.scalar`). -/
-def Bytes.pushUtf8 (b : Bytes) (c : Nat) : Bytes :=
-  let c := Bytes.scalar c;
+point that is not a scalar value is written as U+FFFD (`IO.Bytes.scalar`). -/
+def IO.Bytes.pushUtf8 (b : IO.Bytes) (c : Nat) : IO.Bytes :=
+  let c := IO.Bytes.scalar c;
   match Nat.lt c 128 with
-  | .true => Bytes.push b c
+  | .true => IO.Bytes.push b c
   | .false => match Nat.lt c 2048 with
-    | .true => Bytes.push (Bytes.push b (192 + Nat.div c 64)) (128 + Nat.mod c 64)
+    | .true => IO.Bytes.push (IO.Bytes.push b (192 + Nat.div c 64)) (128 + Nat.mod c 64)
     | .false => match Nat.lt c 65536 with
-      | .true => Bytes.push (Bytes.push (Bytes.push b (224 + Nat.div c 4096)) (128 + Nat.mod (Nat.div c 64) 64)) (128 + Nat.mod c 64)
-      | .false => Bytes.push (Bytes.push (Bytes.push (Bytes.push b (240 + Nat.div c 262144))
+      | .true => IO.Bytes.push (IO.Bytes.push (IO.Bytes.push b (224 + Nat.div c 4096)) (128 + Nat.mod (Nat.div c 64) 64)) (128 + Nat.mod c 64)
+      | .false => IO.Bytes.push (IO.Bytes.push (IO.Bytes.push (IO.Bytes.push b (240 + Nat.div c 262144))
           (128 + Nat.mod (Nat.div c 4096) 64)) (128 + Nat.mod (Nat.div c 64) 64)) (128 + Nat.mod c 64)
-/-- `acc` with the characters encoded as UTF-8 (a helper of `Bytes.ofUtf8`). -/
-def Bytes.ofCharsUtf8 : List Char → Bytes → Bytes
+/-- `acc` with the characters encoded as UTF-8 (a helper of `IO.Bytes.ofUtf8`). -/
+def IO.Bytes.ofCharsUtf8 : List Char → IO.Bytes → IO.Bytes
   | .nil, acc => acc
-  | .cons c cs, acc => Bytes.ofCharsUtf8 cs (Bytes.pushUtf8 acc (Char.code c))
+  | .cons c cs, acc => IO.Bytes.ofCharsUtf8 cs (IO.Bytes.pushUtf8 acc (Char.code c))
 /-- A string encoded as UTF-8 (every character, NULs included). -/
-def Bytes.ofUtf8 (s : String) : Bytes := match s with
-  | .mk cs => Bytes.ofCharsUtf8 cs Bytes.empty
+def IO.Bytes.ofUtf8 (s : String) : IO.Bytes := match s with
+  | .mk cs => IO.Bytes.ofCharsUtf8 cs IO.Bytes.empty
 
-/-- `Bytes.revChars cs acc`: `cs` reversed, in front of `acc`. -/
-def Bytes.revChars : List Char → List Char → List Char
+/-- `IO.Bytes.revChars cs acc`: `cs` reversed, in front of `acc`. -/
+def IO.Bytes.revChars : List Char → List Char → List Char
   | .nil, acc => acc
-  | .cons c cs, acc => Bytes.revChars cs (.cons c acc)
+  | .cons c cs, acc => IO.Bytes.revChars cs (.cons c acc)
 /-- The continuation byte at `i` (`10xxxxxx`): its low six bits; `none` if the byte there
 is not one. -/
-def Bytes.cont (b : Bytes) (i : Nat) : Option Nat := match Bytes.at b i with
+def IO.Bytes.cont (b : IO.Bytes) (i : Nat) : Option Nat := match IO.Bytes.at b i with
   | .some x => match Bool.and (Nat.lt 127 x) (Nat.lt x 192) with
     | .true => .some (Nat.sub x 128)
     | .false => .none
@@ -384,15 +384,15 @@ there are not valid UTF-8.
 The UTF-8 rule, shared with the C runtime's `wiz_out_string` and the self-hosted
 `wstr`: the lead byte's top bits give the length — 0xxxxxxx 1, 110xxxxx 2, 1110xxxx 3,
 11110xxx 4; 10xxxxxx and 11111xxx are not leads. A sequence is valid when its
-continuation bytes (`Bytes.cont`) are all there and the scalar is not overlong (below
+continuation bytes (`IO.Bytes.cont`) are all there and the scalar is not overlong (below
 `0x80`, `0x800`, `0x10000` for two, three, four bytes), not a surrogate (`D800` …
 `DFFF`) and at most `10FFFF`. -/
-def Bytes.utf8At (b : Bytes) (i : Nat) : Option (Nat × Nat) :=
-  let x := Bytes.get b i;
+def IO.Bytes.utf8At (b : IO.Bytes) (i : Nat) : Option (Nat × Nat) :=
+  let x := IO.Bytes.get b i;
   match Nat.lt x 128 with
   | .true => .some (x, 1)
   | .false => match Nat.beq (Nat.div x 32) 6 with
-    | .true => (match Bytes.cont b (i + 1) with
+    | .true => (match IO.Bytes.cont b (i + 1) with
       | .some y =>
         let c := (Nat.sub x 192) * 64 + y;
         (match Nat.lt c 128 with -- no overlong forms (C0, C1)
@@ -400,7 +400,7 @@ def Bytes.utf8At (b : Bytes) (i : Nat) : Option (Nat × Nat) :=
         | .false => .some (c, 2))
       | .none => .none)
     | .false => match Nat.beq (Nat.div x 16) 14 with
-      | .true => (match Bytes.cont b (i + 1), Bytes.cont b (i + 2) with
+      | .true => (match IO.Bytes.cont b (i + 1), IO.Bytes.cont b (i + 2) with
         | .some y, .some z =>
           let c := (Nat.sub x 224) * 4096 + y * 64 + z;
           -- no overlong forms, no surrogates
@@ -409,7 +409,7 @@ def Bytes.utf8At (b : Bytes) (i : Nat) : Option (Nat × Nat) :=
           | .false => .some (c, 3))
         | _, _ => .none)
       | .false => match Nat.beq (Nat.div x 8) 30 with
-        | .true => (match Bytes.cont b (i + 1), Bytes.cont b (i + 2), Bytes.cont b (i + 3) with
+        | .true => (match IO.Bytes.cont b (i + 1), IO.Bytes.cont b (i + 2), IO.Bytes.cont b (i + 3) with
           | .some y, .some z, .some w =>
             let c := (Nat.sub x 240) * 262144 + y * 4096 + z * 64 + w;
             (match Bool.or (Nat.lt c 65536) (Nat.lt 1114111 c) with
@@ -417,40 +417,40 @@ def Bytes.utf8At (b : Bytes) (i : Nat) : Option (Nat × Nat) :=
             | .false => .some (c, 4))
           | _, _, _ => .none)
         | .false => .none
-/-- `Bytes.decodeUtf8 b fuel i acc`: decode from byte `i` on, the characters so far in
+/-- `IO.Bytes.decodeUtf8 b fuel i acc`: decode from byte `i` on, the characters so far in
 `acc` (reversed); the error is the offset of the first invalid byte. (`fuel`: the bytes
 left, so that the recursion is structural.) -/
-def Bytes.decodeUtf8 (b : Bytes) : Nat → Nat → List Char → Except Nat String
-  | .zero, _, acc => .ok (.mk (Bytes.revChars acc .nil))
-  | .succ fuel, i, acc => match Nat.lt i (Bytes.size b) with
-    | .false => .ok (.mk (Bytes.revChars acc .nil))
-    | .true => match Bytes.utf8At b i with
-      | .some (c, n) => Bytes.decodeUtf8 b fuel (i + n) (.cons (Char.mk c) acc)
+def IO.Bytes.decodeUtf8 (b : IO.Bytes) : Nat → Nat → List Char → Except Nat String
+  | .zero, _, acc => .ok (.mk (IO.Bytes.revChars acc .nil))
+  | .succ fuel, i, acc => match Nat.lt i (IO.Bytes.size b) with
+    | .false => .ok (.mk (IO.Bytes.revChars acc .nil))
+    | .true => match IO.Bytes.utf8At b i with
+      | .some (c, n) => IO.Bytes.decodeUtf8 b fuel (i + n) (.cons (Char.mk c) acc)
       | .none => .error i
 /-- The bytes as UTF-8 text, or the error "invalid UTF-8 at byte k":
-`Bytes.toUtf8 (Bytes.ofUtf8 s) = .ok s`. -/
-def Bytes.toUtf8 (b : Bytes) : Except String String :=
-  match Bytes.decodeUtf8 b (Bytes.size b) 0 .nil with
+`IO.Bytes.toUtf8 (IO.Bytes.ofUtf8 s) = .ok s`. -/
+def IO.Bytes.toUtf8 (b : IO.Bytes) : Except String String :=
+  match IO.Bytes.decodeUtf8 b (IO.Bytes.size b) 0 .nil with
   | .ok s => .ok s
-  | .error i => .error (String.append "invalid UTF-8 at byte " (Nat.toString i))
+  | .error i => .error (String.append "invalid UTF-8 at byte " (IO.Nat.toString i))
 
-/-- Latin-1: byte k is character k. `Bytes.latin1Chars b k acc`: the first `k` bytes as
+/-- Latin-1: byte k is character k. `IO.Bytes.latin1Chars b k acc`: the first `k` bytes as
 characters, in front of `acc`. -/
-def Bytes.latin1Chars (b : Bytes) : Nat → List Char → List Char
+def IO.Bytes.latin1Chars (b : IO.Bytes) : Nat → List Char → List Char
   | .zero, acc => acc
-  | .succ k, acc => Bytes.latin1Chars b k (.cons (Char.mk (Bytes.get b k)) acc)
+  | .succ k, acc => IO.Bytes.latin1Chars b k (.cons (Char.mk (IO.Bytes.get b k)) acc)
 /-- The bytes as Latin-1 text: each byte is the character with that code point (never
 fails). -/
-def Bytes.toLatin1 (b : Bytes) : String := .mk (Bytes.latin1Chars b (Bytes.size b) .nil)
+def IO.Bytes.toLatin1 (b : IO.Bytes) : String := .mk (IO.Bytes.latin1Chars b (IO.Bytes.size b) .nil)
 /-- `acc` with the characters of the list as bytes from position `i` on, or an error for
-the first one above 255 (a helper of `Bytes.ofLatin1`). -/
-def Bytes.ofLatin1Aux : Nat → List Char → Bytes → Except String Bytes
+the first one above 255 (a helper of `IO.Bytes.ofLatin1`). -/
+def IO.Bytes.ofLatin1Aux : Nat → List Char → IO.Bytes → Except String IO.Bytes
   | _, .nil, acc => .ok acc
   | i, .cons c cs, acc => match Nat.lt (Char.code c) 256 with
-    | .true => Bytes.ofLatin1Aux (Nat.succ i) cs (Bytes.push acc (Char.code c))
-    | .false => .error (String.append "not Latin-1: character " (String.append (Nat.toString i)
-        (String.append " is U+" (Nat.toString (Char.code c)))))
+    | .true => IO.Bytes.ofLatin1Aux (Nat.succ i) cs (IO.Bytes.push acc (Char.code c))
+    | .false => .error (String.append "not Latin-1: character " (String.append (IO.Nat.toString i)
+        (String.append " is U+" (IO.Nat.toString (Char.code c)))))
 /-- The string's characters as bytes, one each, or an error naming the first one above
-255: `Bytes.ofLatin1 "é"` is the single byte 233. -/
-def Bytes.ofLatin1 (s : String) : Except String Bytes := match s with
-  | .mk cs => Bytes.ofLatin1Aux 0 cs Bytes.empty
+255: `IO.Bytes.ofLatin1 "é"` is the single byte 233. -/
+def IO.Bytes.ofLatin1 (s : String) : Except String IO.Bytes := match s with
+  | .mk cs => IO.Bytes.ofLatin1Aux 0 cs IO.Bytes.empty

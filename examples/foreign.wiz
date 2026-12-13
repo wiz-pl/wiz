@@ -5,9 +5,9 @@ foreign_type FILE (finalizer := "fclose")
 extern "fopen" (header := "stdio.h") fopen : String → String → IO FILE
 extern "fputs" (header := "stdio.h") fputs : String → FILE → IO Nat
 extern "fflush" (header := "stdio.h") fflush : FILE → IO Nat
-def fill : Nat → Bytes → Bytes
+def fill : Nat → IO.Bytes → IO.Bytes
   | .zero, b => b
-  | .succ n, b => Bytes.push (fill n b) (65 + n)
+  | .succ n, b => IO.Bytes.push (fill n b) (65 + n)
 def main : IO Unit := do
   -- the temporary directory, so the program runs on any machine (and in CI)
   root ← Sys.FS.tempRoot;
@@ -18,7 +18,7 @@ def main : IO Unit := do
   m ← fflush f;
   s ← IO.readFile path;
   IO.print s;
-  IO.println (Bytes.toString (fill 5 Bytes.empty));
-  IO.println (Nat.toString (Bytes.size (Bytes.ofString "λx")));
+  IO.println (IO.Bytes.toString (fill 5 IO.Bytes.empty));
+  IO.println (IO.Nat.toString (IO.Bytes.size (IO.Bytes.ofString "λx")));
   r ← Sys.FS.removeFile path;
   IO.pure ()

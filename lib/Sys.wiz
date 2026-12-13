@@ -177,9 +177,9 @@ extern "wiz_sys_read_file" Sys.FS.readFileRaw : String → IO String
 /-- Raw whole-file write (`.true`: append); use `Sys.FS.writeFile` or `Sys.FS.appendFile`. -/
 extern "wiz_sys_write_file" Sys.FS.writeFileRaw : String → String → Bool → IO Nat
 /-- Raw whole-file read as bytes; use `Sys.FS.readBytes`. -/
-extern "wiz_sys_read_bytes" Sys.FS.readBytesRaw : String → IO Bytes
+extern "wiz_sys_read_bytes" Sys.FS.readBytesRaw : String → IO IO.Bytes
 /-- Raw whole-file write of bytes (`.true`: append); use `Sys.FS.writeBytes`. -/
-extern "wiz_sys_write_bytes" Sys.FS.writeBytesRaw : String → Bytes → Bool → IO Nat
+extern "wiz_sys_write_bytes" Sys.FS.writeBytesRaw : String → IO.Bytes → Bool → IO Nat
 
 /-- The current working directory. -/
 def Sys.FS.currentDir : Sys.EIO String := Sys.check "getcwd" Sys.FS.getcwdRaw
@@ -248,7 +248,7 @@ def Sys.FS.createTempDir : Sys.EIO String := do
   root ← Sys.EIO.lift Sys.FS.tempRoot;
   Sys.check root (Sys.FS.mkdtempRaw (Sys.Path.join root "wiz-"))
 
--- Whole files. (Text stops at a NUL byte: use `Bytes` for binary data.)
+-- Whole files. (Text stops at a NUL byte: use `IO.Bytes` for binary data.)
 /-- The contents of a file, as text (it stops at a NUL byte: use `Sys.FS.readBytes` for binary data). -/
 def Sys.FS.readFile (p : String) : Sys.EIO String := Sys.check p (Sys.FS.readFileRaw p)
 /-- `Sys.FS.writeFile p text`: replace the file's contents with `text` (creating it). -/
@@ -256,9 +256,9 @@ def Sys.FS.writeFile (p text : String) : Sys.EIO Unit := Sys.lift p (Sys.FS.writ
 /-- `Sys.FS.appendFile p text`: add `text` at the end of the file (creating it). -/
 def Sys.FS.appendFile (p text : String) : Sys.EIO Unit := Sys.lift p (Sys.FS.writeFileRaw p text .true)
 /-- The contents of a file, as bytes. -/
-def Sys.FS.readBytes (p : String) : Sys.EIO Bytes := Sys.check p (Sys.FS.readBytesRaw p)
+def Sys.FS.readBytes (p : String) : Sys.EIO IO.Bytes := Sys.check p (Sys.FS.readBytesRaw p)
 /-- Replace the file's contents with the bytes (creating it). -/
-def Sys.FS.writeBytes (p : String) (b : Bytes) : Sys.EIO Unit := Sys.lift p (Sys.FS.writeBytesRaw p b .false)
+def Sys.FS.writeBytes (p : String) (b : IO.Bytes) : Sys.EIO Unit := Sys.lift p (Sys.FS.writeBytesRaw p b .false)
 
 /-- A buffered file handle (C's `FILE *`), closed when the last reference goes (or by `Sys.File.close`).
 
@@ -360,8 +360,8 @@ def Sys.ExitStatus.success : Sys.ExitStatus → Bool
   | .signaled s => .false
 /-- As text: "exit code 1", "signal 9". -/
 def Sys.ExitStatus.toString : Sys.ExitStatus → String
-  | .exited c => String.append "exit code " (Nat.toString c)
-  | .signaled s => String.append "signal " (Nat.toString s)
+  | .exited c => String.append "exit code " (IO.Nat.toString c)
+  | .signaled s => String.append "signal " (IO.Nat.toString s)
 
 /-- A running (or finished) child process. Its pipes close when the last reference goes.
 
@@ -578,17 +578,17 @@ def Sys.Child.tryWait (c : Sys.Child) : Sys.EIO (Option Sys.ExitStatus) := do
 /-- A signal to the whole process group the child leads (spawned with `.newGroup` or `.newSession`). -/
 def Sys.Child.killGroup (c : Sys.Child) (signal : Nat) : Sys.EIO Unit := Sys.lift "kill group" (Sys.Child.killGroupRaw c signal)
 
--- Bytes on a `Sys.File` (stdio, buffered: mixes with `readLine` and `write`).
+-- IO.Bytes on a `Sys.File` (stdio, buffered: mixes with `readLine` and `write`).
 --
 -- The text operations' encoding: `Sys.File.write`, `Sys.Child.write` and the other `String`
 -- arguments are written as UTF-8 and end at the first NUL (code point 0); `readLine`,
 -- `readAll` and the other `String` results decode UTF-8 without checking (bytes that
 -- are not UTF-8 come out as wrong characters, not as an error) and end at a NUL byte.
--- For binary data, or to check the encoding, read `Bytes` and use `Bytes.toUtf8`.
+-- For binary data, or to check the encoding, read `IO.Bytes` and use `IO.Bytes.toUtf8`.
 /-- Raw byte read; use `Sys.File.readBytes`. -/
-extern "wiz_sys_file_read_bytes" Sys.File.readBytesRaw : Sys.File → Nat → IO Bytes
+extern "wiz_sys_file_read_bytes" Sys.File.readBytesRaw : Sys.File → Nat → IO IO.Bytes
 /-- Raw byte write; use `Sys.File.writeBytes`. -/
-extern "wiz_sys_file_write_bytes" Sys.File.writeBytesRaw : Sys.File → Bytes → IO Nat
+extern "wiz_sys_file_write_bytes" Sys.File.writeBytesRaw : Sys.File → IO.Bytes → IO Nat
 /-- Raw `fseek`; use `Sys.File.seek`. -/
 extern "wiz_sys_file_seek" Sys.File.seekRaw : Sys.File → Nat → Nat → Bool → IO Nat
 /-- `Sys.check`, with the end of the file (errno 100000) as `none`. -/
@@ -601,9 +601,9 @@ def Sys.checkEof {A : Type} (what : String) (x : IO A) : Sys.EIO (Option A) := d
       | .true => .ok .none
       | .false => .error (Sys.message what e))
 /-- Up to `n` bytes (fewer only at the end of the file); `none` at the end. -/
-def Sys.File.readBytes (f : Sys.File) (n : Nat) : Sys.EIO (Option Bytes) := Sys.checkEof "read" (Sys.File.readBytesRaw f n)
+def Sys.File.readBytes (f : Sys.File) (n : Nat) : Sys.EIO (Option IO.Bytes) := Sys.checkEof "read" (Sys.File.readBytesRaw f n)
 /-- Write the bytes. -/
-def Sys.File.writeBytes (f : Sys.File) (b : Bytes) : Sys.EIO Unit := Sys.lift "write" (Sys.File.writeBytesRaw f b)
+def Sys.File.writeBytes (f : Sys.File) (b : IO.Bytes) : Sys.EIO Unit := Sys.lift "write" (Sys.File.writeBytesRaw f b)
 
 /-- Where `seek` goes: an offset from the start, forwards or back from here, or back from the end. -/
 inductive Sys.SeekFrom where
@@ -661,11 +661,11 @@ extern "wiz_sys_fd_set_pty" Sys.Fd.markPtyController : Sys.Fd → IO Unit
 /-- Raw `pipe`, both ends in one number; use `Sys.Fd.pipe`. -/
 extern "wiz_sys_pipe" Sys.Fd.pipeRaw : IO Nat
 /-- Raw read with an optional time limit; use `Sys.Fd.read` or `Sys.Fd.readWithin`. -/
-extern "wiz_sys_fd_read" Sys.Fd.readRaw : Sys.Fd → Nat → Bool → Nat → IO Bytes
+extern "wiz_sys_fd_read" Sys.Fd.readRaw : Sys.Fd → Nat → Bool → Nat → IO IO.Bytes
 /-- Raw exact read with an optional time limit; use `Sys.Fd.readExactly`. -/
-extern "wiz_sys_fd_read_exact" Sys.Fd.readExactRaw : Sys.Fd → Nat → Bool → Nat → IO Bytes
+extern "wiz_sys_fd_read_exact" Sys.Fd.readExactRaw : Sys.Fd → Nat → Bool → Nat → IO IO.Bytes
 /-- Raw write; use `Sys.Fd.write`. -/
-extern "wiz_sys_fd_write" Sys.Fd.writeRaw : Sys.Fd → Bytes → IO Nat
+extern "wiz_sys_fd_write" Sys.Fd.writeRaw : Sys.Fd → IO.Bytes → IO Nat
 /-- Raw wait for readable (1) or writable (2); use `Sys.Fd.readableWithin`. -/
 extern "wiz_sys_fd_wait" Sys.Fd.waitRaw : Sys.Fd → Nat → Bool → Nat → IO Nat
 /-- Raw `lseek`; use `Sys.Fd.seek`. -/
@@ -756,17 +756,17 @@ inductive Sys.Timed (A : Type) where
 /-- What a read of an exact number of bytes got: all of them, or what came before the end
 of the file or (only when `timed`) before the time ran out. -/
 inductive Sys.Got : Bool → Type where
-  | all {0 timed : Bool} (b : Bytes) : Sys.Got timed
-  | eof {0 timed : Bool} (b : Bytes) : Sys.Got timed
-  | timeout (b : Bytes) : Sys.Got .true
+  | all {0 timed : Bool} (b : IO.Bytes) : Sys.Got timed
+  | eof {0 timed : Bool} (b : IO.Bytes) : Sys.Got timed
+  | timeout (b : IO.Bytes) : Sys.Got .true
 /-- The bytes, however the read ended. -/
-def Sys.Got.bytes {0 timed : Bool} (g : Sys.Got timed) : Bytes := match g with
+def Sys.Got.bytes {0 timed : Bool} (g : Sys.Got timed) : IO.Bytes := match g with
   | .all b => b
   | .eof b => b
   | .timeout b => b
 
 /-- A read's result from its errno-or-sentinel status: 100000 the end of the file, 100001 the time ran out. -/
-def Sys.readResult (what : String) (e : Nat) (b : Bytes) : Except String (Sys.Timed (Option Bytes)) :=
+def Sys.readResult (what : String) (e : Nat) (b : IO.Bytes) : Except String (Sys.Timed (Option IO.Bytes)) :=
   match Nat.beq e 0, Nat.beq e 100000, Nat.beq e 100001 with
   | .true, _, _ => .ok (.ready (.some b))
   | _, .true, _ => .ok (.ready .none)
@@ -774,9 +774,9 @@ def Sys.readResult (what : String) (e : Nat) (b : Bytes) : Except String (Sys.Ti
   | _, _, _ => .error (Sys.message what e)
 
 /-- One read: up to `n` bytes, as many as are there (at least one, waiting for it); `none` at the end of the file. -/
-def Sys.Fd.read (f : Sys.Fd) (n : Nat) : Sys.EIO (Option Bytes) := Sys.checkEof "read" (Sys.Fd.readRaw f n .false 0)
+def Sys.Fd.read (f : Sys.Fd) (n : Nat) : Sys.EIO (Option IO.Bytes) := Sys.checkEof "read" (Sys.Fd.readRaw f n .false 0)
 /-- One read like `Sys.Fd.read`, giving up when nothing has come within `d`. -/
-def Sys.Fd.readWithin (f : Sys.Fd) (n : Nat) (d : Sys.Duration) : Sys.EIO (Sys.Timed (Option Bytes)) := do
+def Sys.Fd.readWithin (f : Sys.Fd) (n : Nat) (d : Sys.Duration) : Sys.EIO (Sys.Timed (Option IO.Bytes)) := do
   b ← Sys.EIO.lift (Sys.Fd.readRaw f n .true d.ns);
   e ← Sys.EIO.lift Sys.errno;
   IO.pure (Sys.readResult "read" e b)
@@ -798,9 +798,9 @@ def Sys.Fd.readExactlyWithin (f : Sys.Fd) (n : Nat) (d : Sys.Duration) : Sys.EIO
     | _, _, .true => .ok (.timeout b)
     | _, _, _ => .error (Sys.message "read" e))
 /-- Write all of the bytes. -/
-def Sys.Fd.write (f : Sys.Fd) (b : Bytes) : Sys.EIO Unit := Sys.lift "write" (Sys.Fd.writeRaw f b)
+def Sys.Fd.write (f : Sys.Fd) (b : IO.Bytes) : Sys.EIO Unit := Sys.lift "write" (Sys.Fd.writeRaw f b)
 /-- Write text, as UTF-8. -/
-def Sys.Fd.writeUtf8 (f : Sys.Fd) (s : String) : Sys.EIO Unit := Sys.Fd.write f (Bytes.ofUtf8 s)
+def Sys.Fd.writeUtf8 (f : Sys.Fd) (s : String) : Sys.EIO Unit := Sys.Fd.write f (IO.Bytes.ofUtf8 s)
 /-- Whether there is something to read (or the end of the file) within `d`. -/
 def Sys.Fd.readableWithin (f : Sys.Fd) (d : Sys.Duration) : Sys.EIO Bool := do
   n ← Sys.check "poll" (Sys.Fd.waitRaw f 1 .true d.ns);

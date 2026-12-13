@@ -87,20 +87,20 @@ def Scry.CstStore.parentEntry (p : Option Scry.Schema.NodeId) : Nat := match p w
 -- ## Line tables from bytes
 
 /-- The byte offsets where each line starts (`0`, then one past every `\n`), scanning a
-`Bytes` buffer forward. The same table `Scry.lineStartsOf` builds from a `String`, but
+`IO.Bytes` buffer forward. The same table `Scry.lineStartsOf` builds from a `String`, but
 without materialising the whole file as a `List Char`. -/
-def Scry.CstStore.lineStartsOfBytesGo (b : Bytes) (n : Nat) : Nat → WordArray.U32Array → WordArray.U32Array
+def Scry.CstStore.lineStartsOfBytesGo (b : IO.Bytes) (n : Nat) : Nat → WordArray.U32Array → WordArray.U32Array
   | .zero, acc => acc
   | .succ k, acc =>
     let i := Nat.sub n (Nat.succ k);
     Scry.CstStore.lineStartsOfBytesGo b n k
-      (match Nat.beq (Bytes.get b i) 10 with
+      (match Nat.beq (IO.Bytes.get b i) 10 with
         | .true => WordArray.U32Array.push acc (Word.U32.ofNat (Nat.succ i))
         | .false => acc)
 
 /-- The line-start offsets of a byte buffer. -/
-def Scry.CstStore.lineStartsOfBytes (b : Bytes) : WordArray.U32Array :=
-  Scry.CstStore.lineStartsOfBytesGo b (Bytes.size b) (Bytes.size b)
+def Scry.CstStore.lineStartsOfBytes (b : IO.Bytes) : WordArray.U32Array :=
+  Scry.CstStore.lineStartsOfBytesGo b (IO.Bytes.size b) (IO.Bytes.size b)
     (WordArray.U32Array.ofList (List.cons (Word.U32.ofNat 0) .nil))
 
 /-- Binary search for the largest line-start index whose offset is `<= off`. -/
@@ -127,9 +127,9 @@ def Scry.CstStore.lineColFromBytes (starts : WordArray.U32Array) (off : Nat) : N
 
 /-- The bytes as text: UTF-8 when they are valid, otherwise Latin-1 (one character per
 byte, which is the lowering's byte-as-character convention for a non-ASCII file). -/
-def Scry.CstStore.bytesText (b : Bytes) : String := match Bytes.toUtf8 b with
+def Scry.CstStore.bytesText (b : IO.Bytes) : String := match IO.Bytes.toUtf8 b with
   | .ok s => s
-  | .error _ => Bytes.toLatin1 b
+  | .error _ => IO.Bytes.toLatin1 b
 
 /-- Is the byte one of the characters `Text.String.trimLeft` skips? (`Text.Char.isSpace`: space,
 or 9 … 13: tab, LF, VT, FF, CR.) -/
@@ -137,17 +137,17 @@ def Scry.CstStore.isSpaceByte (x : Nat) : Bool :=
   Bool.or (Nat.beq x 32) (Bool.and (Nat.le 9 x) (Nat.le x 13))
 
 /-- Skip space bytes from `i` (never past `n`). -/
-partial def Scry.CstStore.skipSpaceBytes (b : Bytes) (i n : Nat) : Nat :=
+partial def Scry.CstStore.skipSpaceBytes (b : IO.Bytes) (i n : Nat) : Nat :=
   if Nat.lt i n then
-    (if Scry.CstStore.isSpaceByte (Bytes.get b i) then Scry.CstStore.skipSpaceBytes b (Nat.succ i) n
+    (if Scry.CstStore.isSpaceByte (IO.Bytes.get b i) then Scry.CstStore.skipSpaceBytes b (Nat.succ i) n
      else i)
   else i
 
 /-- Skip the white space at the start of one line (space, tab, CR, VT, FF — not LF):
 a line marker's `#` follows its own line's indentation, never the next line's. -/
-partial def Scry.CstStore.skipSpaceLine (b : Bytes) (i n : Nat) : Nat :=
+partial def Scry.CstStore.skipSpaceLine (b : IO.Bytes) (i n : Nat) : Nat :=
   if Nat.lt i n then
-    (if Bool.and (Scry.CstStore.isSpaceByte (Bytes.get b i)) (Bool.not (Nat.beq (Bytes.get b i) 10))
+    (if Bool.and (Scry.CstStore.isSpaceByte (IO.Bytes.get b i)) (Bool.not (Nat.beq (IO.Bytes.get b i) 10))
      then Scry.CstStore.skipSpaceLine b (Nat.succ i) n
      else i)
   else i

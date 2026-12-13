@@ -146,7 +146,7 @@ def exitCode : Sys.ExitStatus → Nat
   | .signaled _ => 128
 
 def runTool (tool : String) (args : List String) (secs : Nat) : Sys.EIO Sys.Output :=
-  Sys.Process.output "timeout" (.cons (Nat.toString secs) (.cons tool args)) ""
+  Sys.Process.output "timeout" (.cons (IO.Nat.toString secs) (.cons tool args)) ""
 
 /-- The first line that carries a diagnostic: the host prefixes it with the file and
 position (`…: error: …`), the self-hosted checker prints `error: …` alone (and can exit
@@ -207,7 +207,7 @@ partial def reportCases (r : FileResult) (jsonl : Bool) : List Case → Sys.EIO 
       Sys.EIO.lift (IO.println (String.append "  " (String.append c.verdict (String.append ": " c.text)))); reportCases r jsonl rest
 
 def humanLine (r : FileResult) : String :=
-  String.append r.file (String.append " " (String.append r.impl (String.append " " (String.append r.status (String.append " " (String.append (Nat.toString r.passed) (String.append "/" (String.append (Nat.toString r.failed) (String.append "/" (String.append (Nat.toString r.skipped) (String.append " (exit " (String.append (Nat.toString r.code) ")"))))))))))))
+  String.append r.file (String.append " " (String.append r.impl (String.append " " (String.append r.status (String.append " " (String.append (IO.Nat.toString r.passed) (String.append "/" (String.append (IO.Nat.toString r.failed) (String.append "/" (String.append (IO.Nat.toString r.skipped) (String.append " (exit " (String.append (IO.Nat.toString r.code) ")"))))))))))))
 
 def report (r : FileResult) (jsonl : Bool) : Sys.EIO Unit := do match jsonl with
   | .true => Sys.EIO.lift (IO.println (Json.render (fileJson r)))

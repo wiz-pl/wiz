@@ -3,11 +3,11 @@ import Word
 /-!
 # WordBytes
 
-`Bytes` as lists of `Word.U8` (sys-bytes, stage 9k). A module of its own: IO and Sys count
+`IO.Bytes` as lists of `Word.U8` (sys-bytes, stage 9k). A module of its own: IO and Sys count
 bytes as `Nat`s below 256 and don't import Word, so the conversions between the byte
 buffer and fixed-width words live here.
 
-* `Data.WordBytes.Bytes.ofU8s`: a list of bytes as a `Bytes` buffer;
+* `Data.WordBytes.Bytes.ofU8s`: a list of bytes as a `IO.Bytes` buffer;
 * `Data.WordBytes.Bytes.toU8s`: a buffer's bytes as a list.
 
 ```
@@ -15,15 +15,15 @@ Data.WordBytes.Bytes.toU8s (Data.WordBytes.Bytes.ofU8s l) = l
 ```
 -/
 /-- `Data.WordBytes.Bytes.ofU8s`'s loop: push each byte of the list onto the accumulator `acc`. -/
-def Data.WordBytes.Bytes.ofU8sAux : List Word.U8 → Bytes → Bytes
+def Data.WordBytes.Bytes.ofU8sAux : List Word.U8 → IO.Bytes → IO.Bytes
   | .nil, acc => acc
-  | .cons x xs, acc => Data.WordBytes.Bytes.ofU8sAux xs (Bytes.push acc (Word.UIntN.toNat x))
-/-- The bytes of the list `l`, in order, as a `Bytes` buffer. -/
-def Data.WordBytes.Bytes.ofU8s (l : List Word.U8) : Bytes := Data.WordBytes.Bytes.ofU8sAux l Bytes.empty
+  | .cons x xs, acc => Data.WordBytes.Bytes.ofU8sAux xs (IO.Bytes.push acc (Word.UIntN.toNat x))
+/-- The bytes of the list `l`, in order, as a `IO.Bytes` buffer. -/
+def Data.WordBytes.Bytes.ofU8s (l : List Word.U8) : IO.Bytes := Data.WordBytes.Bytes.ofU8sAux l IO.Bytes.empty
 /-- `Data.WordBytes.Bytes.toU8s`'s loop: the first `k` bytes of `b` in front of `acc` (built from the
 end, so no reversing). -/
-def Data.WordBytes.Bytes.toU8sAux (b : Bytes) : Nat → List Word.U8 → List Word.U8
+def Data.WordBytes.Bytes.toU8sAux (b : IO.Bytes) : Nat → List Word.U8 → List Word.U8
   | .zero, acc => acc
-  | .succ k, acc => Data.WordBytes.Bytes.toU8sAux b k (.cons (Word.U8.ofNat (Bytes.get b k)) acc)
+  | .succ k, acc => Data.WordBytes.Bytes.toU8sAux b k (.cons (Word.U8.ofNat (IO.Bytes.get b k)) acc)
 /-- The bytes of `b` as a list of `Word.U8`, first byte first. -/
-def Data.WordBytes.Bytes.toU8s (b : Bytes) : List Word.U8 := Data.WordBytes.Bytes.toU8sAux b (Bytes.size b) .nil
+def Data.WordBytes.Bytes.toU8s (b : IO.Bytes) : List Word.U8 := Data.WordBytes.Bytes.toU8sAux b (IO.Bytes.size b) .nil

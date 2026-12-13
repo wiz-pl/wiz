@@ -476,7 +476,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   q4 ← Scry.ProjectCache.cacheFindings fquire fid frows;
   check "index: quire hit after repair" (Text.String.eq q4.reason "hit");
   qb ← Sys.FS.readBytes qpath;
-  Sys.FS.writeBytes qpath (Bytes.slice qb 0 100);
+  Sys.FS.writeBytes qpath (IO.Bytes.slice qb 0 100);
   q5 ← Scry.ProjectCache.cacheFindings fquire fid frows;
   check "index: truncated quire is a miss" (Text.String.eq q5.reason "corrupt");
 

@@ -32,7 +32,7 @@ wiz build -I scry/src -I scry/gen Tests/fixtures/storage-engine/bench/CorpusBenc
 ```
 -/
 
-def i2s (n : Nat) : String := Nat.toString n
+def i2s (n : Nat) : String := IO.Nat.toString n
 
 /-- A corpus project's report and findings rows. -/
 def corpusReport (cc : String) : Sys.EIO (Scry.ProjectTaint.ProjectReport × List Scry.QuireFindings.FindingsIndexRow) := do
@@ -63,8 +63,8 @@ def peakRss : IO Nat := do
 def report (op : String) (rows : Nat) (t0 t1 : Sys.Duration) (extra : String) : IO Unit := do
   rss ← peakRss;
   IO.println (String.append "BENCH op=" op);
-  IO.println (String.append "time_ns " (Nat.toString (Nat.sub t1.ns t0.ns)));
-  IO.println (String.append "rss_kb " (Nat.toString rss));
+  IO.println (String.append "time_ns " (IO.Nat.toString (Nat.sub t1.ns t0.ns)));
+  IO.println (String.append "rss_kb " (IO.Nat.toString rss));
   IO.println (String.append "rows " (i2s rows));
   IO.println extra
 

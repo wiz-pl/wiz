@@ -96,40 +96,40 @@ def Handle.Child.releaseOwned {B : Type} (c : Sys.Child) (1 o : Handle.Owned c) 
   fun w => let 1 (u, w') := Handle.Owned.burn o w;
     IO.bind (Sys.EIO.bind (Sys.Child.communicate c "") (fun _ => Sys.Child.wait c)) k w'
 
--- ## Direct style: operations on owned handles as `IO1` actions (cohesion M6 part 2)
+-- ## Direct style: operations on owned handles as `IO.IO1` actions (cohesion M6 part 2)
 --
 -- The token goes in and comes back as the second component of the result, so a block is
 -- straight-line code in `do1` (`(r, o) ⇐ Handle.File.writeOwned f o "x";`, lib/IO.wiz) instead
 -- of nested continuations. lib/Sys.wiz's ω API is unchanged; only these owned variants
--- are `IO1`. Acquisition stays in continuation style (`Handle.File.withOwned`), since taking a
+-- are `IO.IO1`. Acquisition stays in continuation style (`Handle.File.withOwned`), since taking a
 -- linear token out of an `Except` needs a linear `match` (linear-case stage 2).
 
 -- any operation on an owned handle: its result, and the token back
 /-- Any operation on an owned handle, in direct style: its result, and the token back. -/
-def Handle.use1 {H A : Type} (h : H) (1 o : Handle.Owned h) (act : H → IO A) : IO1 ((a : A) × Handle.Owned h) := fun w =>
+def Handle.use1 {H A : Type} (h : H) (1 o : Handle.Owned h) (act : H → IO A) : IO.IO1 ((a : A) × Handle.Owned h) := fun w =>
   let 1 (a, w') := act h w; ((a, o), w')
 
 /-- `Sys.File.write`, owned (direct style). -/
-def Handle.File.writeOwned (f : Sys.File) (1 o : Handle.Owned f) (s : String) : IO1 ((r : Except String Unit) × Handle.Owned f) :=
+def Handle.File.writeOwned (f : Sys.File) (1 o : Handle.Owned f) (s : String) : IO.IO1 ((r : Except String Unit) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : Sys.File) => Sys.File.write f s)
 /-- `Sys.File.readLine`, owned (direct style). -/
-def Handle.File.readLineOwned (f : Sys.File) (1 o : Handle.Owned f) : IO1 ((r : Except String (Option String)) × Handle.Owned f) :=
+def Handle.File.readLineOwned (f : Sys.File) (1 o : Handle.Owned f) : IO.IO1 ((r : Except String (Option String)) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : Sys.File) => Sys.File.readLine f)
 /-- `Sys.File.readAll`, owned (direct style). -/
-def Handle.File.readAllOwned (f : Sys.File) (1 o : Handle.Owned f) : IO1 ((r : Except String String) × Handle.Owned f) :=
+def Handle.File.readAllOwned (f : Sys.File) (1 o : Handle.Owned f) : IO.IO1 ((r : Except String String) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : Sys.File) => Sys.File.readAll f)
 /-- `Sys.File.flush`, owned (direct style). -/
-def Handle.File.flushOwned (f : Sys.File) (1 o : Handle.Owned f) : IO1 ((r : Except String Unit) × Handle.Owned f) :=
+def Handle.File.flushOwned (f : Sys.File) (1 o : Handle.Owned f) : IO.IO1 ((r : Except String Unit) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : Sys.File) => Sys.File.flush f)
 /-- `Sys.Fd.write`, owned (direct style). -/
-def Handle.Fd.writeOwned (f : Sys.Fd) (1 o : Handle.Owned f) (b : Bytes) : IO1 ((r : Except String Unit) × Handle.Owned f) :=
+def Handle.Fd.writeOwned (f : Sys.Fd) (1 o : Handle.Owned f) (b : IO.Bytes) : IO.IO1 ((r : Except String Unit) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : Sys.Fd) => Sys.Fd.write f b)
 /-- `Sys.Child.communicate`, owned (direct style): collect the output while keeping the token
 (`Sys.Child.readStdout`/`Sys.Child.readStderr` then give it), before the release. -/
-def Handle.Child.communicateOwned (c : Sys.Child) (1 o : Handle.Owned c) (input : String) : IO1 ((r : Except String Unit) × Handle.Owned c) :=
+def Handle.Child.communicateOwned (c : Sys.Child) (1 o : Handle.Owned c) (input : String) : IO.IO1 ((r : Except String Unit) × Handle.Owned c) :=
   Handle.use1 c o (fun (c : Sys.Child) => Sys.Child.communicate c input)
 /-- `Sys.Fd.read`, owned (direct style). -/
-def Handle.Fd.readOwned (f : Sys.Fd) (1 o : Handle.Owned f) (n : Nat) : IO1 ((r : Except String (Option Bytes)) × Handle.Owned f) :=
+def Handle.Fd.readOwned (f : Sys.Fd) (1 o : Handle.Owned f) (n : Nat) : IO.IO1 ((r : Except String (Option IO.Bytes)) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : Sys.Fd) => Sys.Fd.read f n)
 -- close, in direct style: the token is used up, the result is unrestricted
 /-- Close the file, in direct style: the token is used up, the result unrestricted. -/

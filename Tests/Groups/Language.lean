@@ -596,7 +596,7 @@ def languageGroup : Group where
         let src := "import IO\nimport Deriving\nmutual\ninductive Ev where\n  | z\n  | s (o : Od)\n  deriving Text.Repr\ninductive Od where\n  | s (e : Ev)\nend\n" ++
           "mutual\ndef evN : Ev → Nat\n  | .z => 0\n  | .s o => Nat.succ (odN o)\ndef odN : Od → Nat\n  | Od.s e => Nat.succ (evN e)\nend\n" ++
           "def mk : Nat → Ev\n  | .zero => .z\n  | .succ n => .s (.s (mk n))\n" ++
-          "def main : IO Unit := do\n  IO.println (Nat.toString (evN (mk 5)));\n  IO.println (Text.Repr.repr (mk 1));\n  IO.println (Text.Repr.repr (Od.s Ev.z))\n"
+          "def main : IO Unit := do\n  IO.println (IO.Nat.toString (evN (mk 5)));\n  IO.println (Text.Repr.repr (mk 1));\n  IO.println (Text.Repr.repr (Od.s Ev.z))\n"
         ioRun src "10\nEv.s (Od.s Ev.z)\nOd.s Ev.z\n"
         ioRun src "10\nEv.s (Od.s Ev.z)\nOd.s Ev.z\n" (llvm := true) },
     { name := "tactic keywords are not reserved", run := fun _ =>
@@ -629,7 +629,7 @@ def languageGroup : Group where
           [".some 3", ".cons (1, 3) (.cons (2, 3) .nil)", ".cons 2 (.cons 3 .nil)", ".error \"e\"", ".some 3"] },
     { name := "13d: <$> and <*> for IO, from its Monad instance", run := fun _ =>
         ioRun ("import IO\nimport Functor\ndef main : IO Unit := do\n  n ← Nat.add <$> IO.pure 40 <*> IO.pure 2;\n" ++
-          "  IO.println (Nat.toString n)") "42\n" },
+          "  IO.println (IO.Nat.toString n)") "42\n" },
     { name := "13e: ∃ binders, ¬, and ASCII spellings (import Logic)", run := fun _ =>
         okLib ("import Logic\ndef t1 : ∃ n, n = 3 := Logic.Ex.intro (fun n => n = 3) 3 rfl\n" ++
           "def t2 : ∃ n : Nat, n + n = 4 := Logic.Ex.intro _ 2 rfl\ndef t3 : ∃ (n : Nat), n = 3 := Logic.Ex.intro _ 3 rfl\n" ++

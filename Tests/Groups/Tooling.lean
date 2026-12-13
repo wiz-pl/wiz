@@ -362,7 +362,7 @@ def toolingGroup : Group where
         try
           let file := dir / "bad.wiz"
           IO.FS.writeFile file ("import IO\nimport_c \"string.h>\n#include <stdio.h>\n#define wiz_injected \"\n" ++
-            "def main : IO Unit := do\n  IO.println (Nat.toString (C.printf \"x\"))\n")
+            "def main : IO Unit := do\n  IO.println (IO.Nat.toString (C.printf \"x\"))\n")
           let (code, out, err) ← runWiz (tc.toFlags ++ ["check", file.toString])
           check (code != 0) s!"the injected header checked (exit {code}):\n{out}\n{err}"
           check ((err.splitOn "not a valid C header name").length > 1)
@@ -440,7 +440,7 @@ def toolingGroup : Group where
           let out : System.FilePath := dir / "prog"
           let source (k : Nat) : String :=
             "import IO\ndef twice (n : Nat) : Nat := n + n\n" ++
-            s!"def main : IO Unit := IO.println (Nat.toString (twice {k}))\n"
+            s!"def main : IO Unit := IO.println (IO.Nat.toString (twice {k}))\n"
           IO.FS.writeFile src (source 21)
           let cc1 ← stub "cc1.sh"
           let cc2 ← stub "cc2.sh"

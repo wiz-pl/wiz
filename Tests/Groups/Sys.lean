@@ -289,13 +289,13 @@ def sysGroup : Group where
             "  o ← Sys.Process.output \"sh\" (.cons \"-c\" (.cons (String.append \"head -c 64000000 /dev/zero > \" p) .nil)) \"\";\n" ++
             "  say (Sys.ExitStatus.toString o.status);\n" ++
             "  n ← Sys.EIO.lift (testCap 2097152);\n" ++
-            "  say (Nat.toString n);\n" ++
+            "  say (IO.Nat.toString n);\n" ++
             "  f ← Sys.File.open p \"r\";\n" ++
             "  r ← Sys.EIO.lift (Sys.File.readAll f);\n" ++
             "  say (match r with | .ok _ => \"read?\" | .error m => m);\n" ++
             "  Sys.File.close f;\n" ++
             "  u ← Sys.EIO.lift testUncap;\n" ++
-            "  say (Nat.toString u);\n" ++
+            "  say (IO.Nat.toString u);\n" ++
             "  say \"survived\";\n" ++
             "  Sys.FS.removeAll d)\n"),
            ("c/cap.c", capShim)]
@@ -311,8 +311,8 @@ def sysGroup : Group where
             "  let p := Sys.Path.join d \"w.txt\";\n" ++
             "  Sys.EIO.lift (Std.IO.writeFile p (String.append \"ab\" (String.append (String.mk (.cons (Char.mk 0) .nil)) \"cd\")));\n" ++
             "  b ← Sys.FS.readBytes p;\n" ++
-            "  say (Nat.toString (Bytes.size b));\n" ++
-            "  say (yesNo (Bytes.eq b (Bytes.ofUtf8 \"ab\")));\n" ++
+            "  say (IO.Nat.toString (IO.Bytes.size b));\n" ++
+            "  say (yesNo (IO.Bytes.eq b (IO.Bytes.ofUtf8 \"ab\")));\n" ++
             "  Sys.FS.removeAll d;\n" ++
             "  say \"done\")\n")]
         linkRun files "2\nyes\ndone\n"
@@ -333,11 +333,11 @@ def sysGroup : Group where
             "  Sys.FS.writeFile (Sys.Path.join d \"b\") \"x\";\n" ++
             "  Sys.FS.writeFile (Sys.Path.join d \"c\") \"x\";\n" ++
             "  n ← Sys.EIO.lift (failAfter 2);\n" ++
-            "  say (Nat.toString n);\n" ++
+            "  say (IO.Nat.toString n);\n" ++
             "  r ← Sys.EIO.lift (Sys.FS.listDir d);\n" ++
             "  say (match r with | .ok _ => \"listed?\" | .error _ => \"error\");\n" ++
             "  u ← Sys.EIO.lift readdirOk;\n" ++
-            "  say (Nat.toString u);\n" ++
+            "  say (IO.Nat.toString u);\n" ++
             "  xs ← Sys.FS.listDir d;\n" ++
             "  say (showList xs);\n" ++
             "  Sys.FS.removeAll d)\n"),

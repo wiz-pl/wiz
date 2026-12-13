@@ -143,8 +143,8 @@ def peakRss : IO Nat := do
 def report (op : String) (t0 t1 : Sys.Duration) (extra : String) : IO Unit := do
   rss ← peakRss;
   IO.println (String.append "BENCH op=" op);
-  IO.println (String.append "time_ns " (Nat.toString (Nat.sub t1.ns t0.ns)));
-  IO.println (String.append "rss_kb " (Nat.toString rss));
+  IO.println (String.append "time_ns " (IO.Nat.toString (Nat.sub t1.ns t0.ns)));
+  IO.println (String.append "rss_kb " (IO.Nat.toString rss));
   IO.println extra
 
 def parseN (n : String) : Sys.EIO Nat :=
@@ -184,7 +184,7 @@ def runReopen (n : Nat) (path : String) : Sys.EIO Unit := do
   let got := Scry.Quire.QSnapshot.getNode s (u64 n);
   Scry.Quire.closeQ h;
   match got with
-  | .some _ => Sys.EIO.lift (IO.println (String.append "found " (Nat.toString n)))
+  | .some _ => Sys.EIO.lift (IO.println (String.append "found " (IO.Nat.toString n)))
   | .none => Sys.EIO.fail "reopen: last node absent"
 
 def runReopenFast (n : Nat) (path : String) : Sys.EIO Unit := do
@@ -193,7 +193,7 @@ def runReopenFast (n : Nat) (path : String) : Sys.EIO Unit := do
   let got := Scry.Quire.QSnapshot.getNode s (u64 n);
   Scry.Quire.closeQ h;
   match got with
-  | .some _ => Sys.EIO.lift (IO.println (String.append "found " (Nat.toString n)))
+  | .some _ => Sys.EIO.lift (IO.println (String.append "found " (IO.Nat.toString n)))
   | .none => Sys.EIO.fail "reopen-fast: last node absent"
 
 def runQuery (n : Nat) (path : String) : Sys.EIO Unit := do
@@ -203,7 +203,7 @@ def runQuery (n : Nat) (path : String) : Sys.EIO Unit := do
     (Scry.QuireCursor.QCursor.filterKey (Scry.QuireCore.KeyPred.eq (u64 2)) (Scry.QuireCursor.QSnapshot.indexOnlyRange stateIndex Scry.QuireCore.KeyRange.all s))
     (fun acc _ => Nat.succ acc) 0;
   Scry.Quire.closeQ h;
-  Sys.EIO.lift (IO.println (String.append "count " (Nat.toString res.1)));
+  Sys.EIO.lift (IO.println (String.append "count " (IO.Nat.toString res.1)));
   Sys.EIO.lift (IO.println (String.append "cost " (Scry.QuireCore.Cost.show res.2)))
 
 def runCompact (n : Nat) (path : String) : Sys.EIO Unit := do
@@ -238,4 +238,4 @@ def main : IO Unit := Sys.EIO.toIO (do
   t0 ← Sys.EIO.lift Sys.Clock.monotonic;
   run p.1 p.2.1 p.2.2;
   t1 ← Sys.EIO.lift Sys.Clock.monotonic;
-  Sys.EIO.lift (report p.1 t0 t1 (String.append "n " (Nat.toString p.2.1))))
+  Sys.EIO.lift (report p.1 t0 t1 (String.append "n " (IO.Nat.toString p.2.1))))

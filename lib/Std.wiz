@@ -96,32 +96,32 @@ data). `IO Unit` has no error channel, so a failure (a bad path, a full disk) pr
 success. -/
 extern "wiz_io_write_file" Std.IO.writeFile : String → String → IO Unit
 
--- ## Bytes and arrays
+-- ## IO.Bytes and arrays
 
--- `Bytes` (`lib/IO.wiz`) is a native buffer and `Std.Array` is a native array of boxed
--- values, so the conversion is a loop of `Bytes.push`/`Std.Array.getD` (`Bytes` holds
--- numbers below 256; `Bytes.push` keeps the low eight bits). `Std.Array` lives here rather
+-- `IO.Bytes` (`lib/IO.wiz`) is a native buffer and `Std.Array` is a native array of boxed
+-- values, so the conversion is a loop of `IO.Bytes.push`/`Std.Array.getD` (`IO.Bytes` holds
+-- numbers below 256; `IO.Bytes.push` keeps the low eight bits). `Std.Array` lives here rather
 -- than in `IO`, which is why the conversions are in this module.
 
 /-- `Std.Bytes.ofArrayAux a fuel i acc`: `acc` with the elements of `a` from `i` on pushed,
 at most `fuel` of them (a helper of `Std.Bytes.ofArray`). -/
-def Std.Bytes.ofArrayAux (a : Std.Array Nat) : Nat → Nat → Bytes → Bytes
+def Std.Bytes.ofArrayAux (a : Std.Array Nat) : Nat → Nat → IO.Bytes → IO.Bytes
   | .zero, _, acc => acc
   | .succ fuel, i, acc => match Nat.lt i (Std.Array.size a) with
-    | .true => Std.Bytes.ofArrayAux a fuel (Nat.succ i) (Bytes.push acc (Std.Array.getD a i 0))
+    | .true => Std.Bytes.ofArrayAux a fuel (Nat.succ i) (IO.Bytes.push acc (Std.Array.getD a i 0))
     | .false => acc
 
 /-- The bytes of an array of numbers, each mod 256: `Std.Bytes.ofArray squares`. -/
-def Std.Bytes.ofArray (a : Std.Array Nat) : Bytes := Std.Bytes.ofArrayAux a (Std.Array.size a) 0 Bytes.empty
+def Std.Bytes.ofArray (a : Std.Array Nat) : IO.Bytes := Std.Bytes.ofArrayAux a (Std.Array.size a) 0 IO.Bytes.empty
 
 /-- `Std.Bytes.toArrayAux b fuel i acc`: `acc` with the bytes of `b` from `i` on pushed, at
 most `fuel` of them (a helper of `Std.Bytes.toArray`). -/
-def Std.Bytes.toArrayAux (b : Bytes) : Nat → Nat → Std.Array Nat → Std.Array Nat
+def Std.Bytes.toArrayAux (b : IO.Bytes) : Nat → Nat → Std.Array Nat → Std.Array Nat
   | .zero, _, acc => acc
-  | .succ fuel, i, acc => match Nat.lt i (Bytes.size b) with
-    | .true => Std.Bytes.toArrayAux b fuel (Nat.succ i) (Std.Array.push acc (Bytes.get b i))
+  | .succ fuel, i, acc => match Nat.lt i (IO.Bytes.size b) with
+    | .true => Std.Bytes.toArrayAux b fuel (Nat.succ i) (Std.Array.push acc (IO.Bytes.get b i))
     | .false => acc
 
 /-- The bytes as an array of numbers: `Std.Bytes.toArray (Std.Bytes.ofArray a)` has the
 elements of `a`, each mod 256. -/
-def Std.Bytes.toArray (b : Bytes) : Std.Array Nat := Std.Bytes.toArrayAux b (Bytes.size b) 0 Std.Array.empty
+def Std.Bytes.toArray (b : IO.Bytes) : Std.Array Nat := Std.Bytes.toArrayAux b (IO.Bytes.size b) 0 Std.Array.empty

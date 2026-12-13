@@ -75,21 +75,21 @@ def ffiGroup : Group where
           "def seq3 (1 t : Tok) : IO Nat := IO.bind (IO.println \"x\") (fun _ => IO.bind (Tok.close t) (fun _ => IO.pure 3))\n" ++
           "def bad (1 t : Tok) : IO Nat := do\n  IO.println \"closing\";\n  Tok.close t;\n  IO.pure 3")
           "variable t declared with quantity 1 but used ω"
-        ioRun ("import IO\ndef main : IO Unit := do1\n  IO.println \"one\";\n  n ← IO.pure 2;\n  let m := n + n;\n  IO.println (Nat.toString m)") "one\n4\n" },
+        ioRun ("import IO\ndef main : IO Unit := do1\n  IO.println \"one\";\n  n ← IO.pure 2;\n  let m := n + n;\n  IO.println (IO.Nat.toString m)") "one\n4\n" },
     { name := "... and a linear value is still used exactly once", run := fun _ =>
         ioFails ("import IO\naxiom Tok : Type\naxiom Tok.close : (1 t : Tok) → IO Unit\n" ++ "def bad (1 t : Tok) : IO Unit := do1\n  Tok.close t;\n  Tok.close t")
           "quantity 1 but used ω" },
     { name := "an action's result is split, not projected: (x w).1 would drop the world (R1)", run := fun _ => do
-        ioFails ("import IO\ndef peek {A : Type} (1 x : IO A) (1 w : World) : A := (x w).1") "cannot project (x w).1"
-        ioFails ("import IO\ndef peek {A : Type} (1 x : IO A) (1 w : World) : A := (x w).1") "which has quantity 1; take the pair apart with `let 1 (x, y) := x w; …`"
-        ioFails ("import IO\ndef keep {A : Type} (1 x : IO A) (1 w : World) : World := (x w).2") "a projection needs an unrestricted pair"
+        ioFails ("import IO\ndef peek {A : Type} (1 x : IO A) (1 w : IO.World) : A := (x w).1") "cannot project (x w).1"
+        ioFails ("import IO\ndef peek {A : Type} (1 x : IO A) (1 w : IO.World) : A := (x w).1") "which has quantity 1; take the pair apart with `let 1 (x, y) := x w; …`"
+        ioFails ("import IO\ndef keep {A : Type} (1 x : IO A) (1 w : IO.World) : IO.World := (x w).2") "a projection needs an unrestricted pair"
         ioRun ("import IO\ndef twice (1 x : IO Nat) : IO Nat := fun w => let 1 (a, w') := x w; (a + a, w')\n" ++
-          "def main : IO Unit := do\n  n ← twice (IO.pure 4);\n  IO.println (Nat.toString n)") "8\n" },
+          "def main : IO Unit := do\n  n ← twice (IO.pure 4);\n  IO.println (IO.Nat.toString n)") "8\n" },
     { name := "... and compiled code never evaluates a 0 position (a let at 0, a 0 field, a split at 0, a 0 argument)", run := fun _ =>
         ioRun ("import IO\npartial def loop (u : Unit) : Nat × Nat := loop u\n" ++
           "def a : Nat := let 0 x : Nat := (loop ()).1; 1\ndef b : (0 x : Nat) × Nat := ((loop ()).1, 2)\n" ++
           "def c : Nat := let 0 (x, y) := loop (); 3\ndef d (f : (0 x : Nat) → Nat) : Nat := f (loop ()).1\n" ++
-          "def main : IO Unit := IO.println (Nat.toString (a + b.2 + c + d (fun _ => 4)))") "10\n" },
+          "def main : IO Unit := IO.println (IO.Nat.toString (a + b.2 + c + d (fun _ => 4)))") "10\n" },
     -- erasure used to bind `let s := <scrutinee>` for every split, so the action below ran
     -- (its usage of `w` is multiplied by 0, so the kernel accepted the second use of `w`)
     { name := "... nor performs an effect in the scrutinee of a split at 0 (C and LLVM)", run := fun _ => do
@@ -97,29 +97,29 @@ def ffiGroup : Group where
         ioRun src "real\n"
         ioRun src "real\n" (llvm := true)
         let loop := "import IO\npartial def loop (u : Unit) : Nat × Nat := loop u\n" ++
-          "def c : Nat := let 0 (x, y) := loop (); 3\ndef main : IO Unit := IO.println (Nat.toString c)"
+          "def c : Nat := let 0 (x, y) := loop (); 3\ndef main : IO Unit := IO.println (IO.Nat.toString c)"
         ioRun loop "3\n" (llvm := true) },
     { name := "... nor a constructor field at 0, a 0 field of a structure, a 0 argument of an extern (C and LLVM)", run := fun _ => do
         let src := "import IO\n" ++ zeroFieldDecls ++
           "extern \"strlen\" (header := \"string.h\") slen : (0 ghost : Nat) → String → Nat\n" ++
           "def e5 : Nat := slen (loop ()) \"abc\"\n" ++
-          "def main : IO Unit := IO.println (Nat.toString (e1 + e2 + e3 + e4 + e5))"
+          "def main : IO Unit := IO.println (IO.Nat.toString (e1 + e2 + e3 + e4 + e5))"
         ioRun src "29\n"
         ioRun src "29\n" (llvm := true) },
     { name := "machine integers and floats", run := fun _ =>
         ioRun ("import IO\ndef main : IO Unit := do\n" ++
-          "  IO.println (Nat.toString (UInt64.toNat (UInt64.mul (UInt64.ofNat 1000000) (UInt64.ofNat 1000000))));\n" ++
-          "  IO.println (Float64.toString (Float64.div (Float64.ofNat 1) (Float64.ofNat 4)))") "1000000000000\n2.5E-1\n" },
+          "  IO.println (IO.Nat.toString (IO.UInt64.toNat (IO.UInt64.mul (IO.UInt64.ofNat 1000000) (IO.UInt64.ofNat 1000000))));\n" ++
+          "  IO.println (IO.Float64.toString (IO.Float64.div (IO.Float64.ofNat 1) (IO.Float64.ofNat 4)))") "1000000000000\n2.5E-1\n" },
     -- `wiz_u64_id` takes a `uint64_t` (the marshalling is `wiz_in_nat`), so
     -- `UInt64.ofNat` has to reduce mod 2^64 in Wiz: a Nat at or above 2^64 used to
     -- reach the C side and panic ("a number is too big for a C integer").
     { name := "UInt64.ofNat reduces mod 2^64 at the boundary (C and LLVM)", run := fun _ => do
         let src := "import IO\ndef main : IO Unit := do\n" ++
-          "  IO.println (Nat.toString (UInt64.toNat (UInt64.ofNat (Nat.sub (Nat.pow 2 64) 1))));\n" ++
-          "  IO.println (Nat.toString (UInt64.toNat (UInt64.ofNat (Nat.pow 2 64))));\n" ++
-          "  IO.println (Nat.toString (UInt64.toNat (UInt64.ofNat (Nat.add (Nat.pow 2 64) 1))));\n" ++
-          "  IO.println (Nat.toString (UInt64.toNat (UInt64.ofNat (Nat.add (Nat.pow 2 65) 7))));\n" ++
-          "  IO.println (Nat.toString (UInt64.toNat (18446744073709551616 : UInt64)))"
+          "  IO.println (IO.Nat.toString (IO.UInt64.toNat (IO.UInt64.ofNat (Nat.sub (Nat.pow 2 64) 1))));\n" ++
+          "  IO.println (IO.Nat.toString (IO.UInt64.toNat (IO.UInt64.ofNat (Nat.pow 2 64))));\n" ++
+          "  IO.println (IO.Nat.toString (IO.UInt64.toNat (IO.UInt64.ofNat (Nat.add (Nat.pow 2 64) 1))));\n" ++
+          "  IO.println (IO.Nat.toString (IO.UInt64.toNat (IO.UInt64.ofNat (Nat.add (Nat.pow 2 65) 7))));\n" ++
+          "  IO.println (IO.Nat.toString (IO.UInt64.toNat (18446744073709551616 : IO.UInt64)))"
         let want := "18446744073709551615\n0\n1\n7\n0\n"
         ioRun src want
         ioRun src want (llvm := true) },
@@ -127,18 +127,18 @@ def ffiGroup : Group where
         ioRun "import IO\ndef main : IO Unit := IO.println \"λ ✓\"" "λ ✓\n" },
     { name := "a C library function, through its header", run := fun _ =>
         ioRun ("import IO\nextern \"strlen\" (header := \"string.h\") strlen : String → Nat\n" ++
-          "def main : IO Unit := IO.println (Nat.toString (strlen \"hello\"))") "5\n" },
+          "def main : IO Unit := IO.println (IO.Nat.toString (strlen \"hello\"))") "5\n" },
     { name := "import_c binds a header's functions", run := fun _ =>
         ioRun ("import IO\nimport_c \"string.h\"\nimport_c \"stdlib.h\" (pure)\ndef main : IO Unit := do\n" ++
-          "  n ← C.strlen \"hello, world\";\n  IO.println (Nat.toString n);\n  IO.println (Nat.toString (C.atoi \"42\"))") "12\n42\n" },
+          "  n ← C.strlen \"hello, world\";\n  IO.println (IO.Nat.toString n);\n  IO.println (IO.Nat.toString (C.atoi \"42\"))") "12\n42\n" },
     -- a header says nothing about nullability, and `strchr`/`strstr`/`getenv` return NULL
     -- on a miss; the wrapper used to call `strlen(NULL)` and SIGSEGV (exit 139)
     { name := "import_c: a NULL string result is empty (strchr on a miss, getenv unset)", run := fun _ => do
         let src := "import IO\nimport_c \"stdlib.h\" (pure)\nimport_c \"string.h\" (pure)\n" ++
           "def main : IO Unit := do\n" ++
           "  IO.println (C.getenv \"WIZ_CGEN02_UNSET\");\n" ++
-          "  IO.println (Nat.toString (C.strlen (C.strchr \"abc\" 122)));\n" ++
-          "  IO.println (Nat.toString (C.strlen (C.strchr \"abc\" 98)))"
+          "  IO.println (IO.Nat.toString (C.strlen (C.strchr \"abc\" 122)));\n" ++
+          "  IO.println (IO.Nat.toString (C.strlen (C.strchr \"abc\" 98)))"
         ioRun src "\n0\n2\n"
         ioRun src "\n0\n2\n" (llvm := true) },
     -- (21ag) `isBuf` folds a buffer pointer and its length into one `Bytes` parameter.
@@ -153,14 +153,14 @@ def ffiGroup : Group where
         let src := s!"import IO\nimport_c \"{h}\" (pure)\n" ++
           "#check C.sig_const\n#check C.sig_mut\n#check C.sig_alone\n" ++
           "#check C.sig_k\n#check C.sig_len\n#check C.sig_signed\n" ++
-          "def good : Nat := C.sig_mut (Bytes.ofString \"A\")\n"
+          "def good : Nat := C.sig_mut (IO.Bytes.ofString \"A\")\n"
         checkEq (repr [
-          "C.sig_const : Bytes → Nat",
-          "C.sig_mut : Bytes → Nat",
+          "C.sig_const : IO.Bytes → Nat",
+          "C.sig_mut : IO.Bytes → Nat",
           "C.sig_alone : String → Nat",
           "C.sig_k : String → Nat → Nat",
-          "C.sig_len : Bytes → Nat",
-          "C.sig_signed : Bytes → Nat"]).pretty
+          "C.sig_len : IO.Bytes → Nat",
+          "C.sig_signed : IO.Bytes → Nat"]).pretty
           (repr (← importCMsgs src)).pretty },
     { name := "the C subset parser (Exercise 9.1)", run := fun _ => do
         let fs := FFI.parseHeader "typedef unsigned long size_t;\nextern size_t strlen (const char *__s) __attribute__ ((__pure__));\nstruct S { int x; };\ntypedef int (*cmp_t)(const void *, const void *);\nvoid qsort(void *b, size_t n, size_t s, cmp_t c);\nstatic inline int twice(int x) { return 2 * x; }\nint printf(const char *f, ...);"
@@ -172,7 +172,7 @@ def ffiGroup : Group where
         ioRun ("import IO\nimport_c \"string.h\"\n" ++
           "glue sumTo (n : Nat) : Nat := \"uint64_t s = 0; for (uint64_t i = 0; i < n; i++) s += i; return s;\"\n" ++
           "glue twiceLen (s : String) : Nat := \"return strlen(s) * 2;\"\n" ++
-          "def main : IO Unit := do\n  IO.println (Nat.toString (sumTo 100));\n  IO.println (Nat.toString (twiceLen \"hello\"))")
+          "def main : IO Unit := do\n  IO.println (IO.Nat.toString (sumTo 100));\n  IO.println (IO.Nat.toString (twiceLen \"hello\"))")
           "4950\n10\n" },
     { name := "glue: no pointers (Exercise 9.2)", run := fun _ =>
         ioFails "import IO\nglue bad (n : Nat) : Nat := \"return *n;\"" "pointer dereference" },
@@ -187,14 +187,14 @@ def ffiGroup : Group where
         ioRun ("import IO\nimport_c \"stdio.h\" (pure)\ncoinductive Stream (A : Type) where\n  head : A\n  tail : Stream A\n" ++
           "def noisy (n : Nat) : Nat := n + 0 * C.puts \"step\"\n" ++
           "def counter (n : Nat) : Stream Nat\n  | .head => n\n  | .tail => counter (noisy (n + 1))\n" ++
-          "def main : IO Unit := do\n  let s := (counter 0).tail;\n  IO.println (Nat.toString s.head);\n  IO.println (Nat.toString s.head)")
+          "def main : IO Unit := do\n  let s := (counter 0).tail;\n  IO.println (IO.Nat.toString s.head);\n  IO.println (IO.Nat.toString s.head)")
           "step\nstep\n1\n1\n" },
     { name := "a long stream observed twice computes each element once", run := fun _ =>
         ioRun ("import IO\nimport_c \"stdio.h\" (pure)\ncoinductive Stream (A : Type) where\n  head : A\n  tail : Stream A\n" ++
           "def noisy (n : Nat) : Nat := n + 0 * C.puts \"step\"\n" ++
           "def counter (n : Nat) : Stream Nat\n  | .head => n\n  | .tail => counter (noisy (n + 1))\n" ++
           "def sumN : Nat → Stream Nat → Nat\n  | .zero, _ => 0\n  | .succ k, s => s.head + sumN k s.tail\n" ++
-          "def main : IO Unit := do\n  let s := counter 0;\n  IO.println (Nat.toString (sumN 1000 s));\n  IO.println (Nat.toString (sumN 1000 s))")
+          "def main : IO Unit := do\n  let s := counter 0;\n  IO.println (IO.Nat.toString (sumN 1000 s));\n  IO.println (IO.Nat.toString (sumN 1000 s))")
           (String.join (List.replicate 1000 "step\n") ++ "499500\n499500\n") },
     { name := "glue: types are checked", run := fun _ =>
         ioFails "import IO\nglue bad (n : Nat) : String := \"return n + 1;\"" "expected a string" },
@@ -205,32 +205,32 @@ def ffiGroup : Group where
           "def main : IO Unit := do\n  f ← fopen \"/tmp/wiz_test_fin.txt\" \"w\";\n  n ← fputs \"closed\\n\" f;\n" ++
           "  s ← IO.readFile \"/tmp/wiz_test_fin.txt\";\n  IO.print s") "closed\n" },
     { name := "byte buffers", run := fun _ =>
-        ioRun ("import IO\ndef fill : Nat → Bytes → Bytes\n  | .zero, b => b\n  | .succ n, b => Bytes.push (fill n b) (65 + n)\n" ++
-          "def main : IO Unit := do\n  IO.println (Bytes.toString (fill 3 Bytes.empty));\n" ++
-          "  IO.println (Nat.toString (Bytes.size (Bytes.ofString \"λx\")))") "ABC\n3\n" },
+        ioRun ("import IO\ndef fill : Nat → IO.Bytes → IO.Bytes\n  | .zero, b => b\n  | .succ n, b => IO.Bytes.push (fill n b) (65 + n)\n" ++
+          "def main : IO Unit := do\n  IO.println (IO.Bytes.toString (fill 3 IO.Bytes.empty));\n" ++
+          "  IO.println (IO.Nat.toString (IO.Bytes.size (IO.Bytes.ofString \"λx\")))") "ABC\n3\n" },
     { name := "byte buffers in #term and #run (the interpreters' model, 21ag)", run := fun _ =>
         okLib ("import Std\n" ++
-          "#term Bytes.show (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil))))\n" ++
-          "#term Bytes.size (Bytes.push Bytes.empty 256)\n" ++
-          "#term Bytes.get (Bytes.ofList (List.cons 7 .nil)) 3\n" ++
-          "#term Bytes.eq (Bytes.ofList (List.cons 1 .nil)) (Bytes.ofList (List.cons 1 .nil))\n" ++
-          "#term Bytes.eq (Bytes.ofString \"ab\") (Bytes.ofString \"abc\")\n" ++
-          "#term Bytes.toString (Bytes.ofList (List.cons 65 (List.cons 0 (List.cons 66 .nil))))\n" ++
-          "#term Bytes.size (Bytes.ofString \"a\\x00b\")\n" ++
-          "#term Bytes.ofList (List.cons 1 (List.cons 255 .nil))\n" ++
-          "#term Bytes.show (Bytes.slice (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 3 .nil)))) 1 9)\n" ++
-          "#run Bytes.show (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil))))\n" ++
-          "#run Bytes.eq (Bytes.ofString \"ab\") (Bytes.ofString \"ab\")\n" ++
-          "#run Bytes.toString (Bytes.ofUtf8 \"é\")\n" ++
-          "#run Bytes.size (Bytes.ofUtf8 \"𝄞\")\n" ++
+          "#term IO.Bytes.show (IO.Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil))))\n" ++
+          "#term IO.Bytes.size (IO.Bytes.push IO.Bytes.empty 256)\n" ++
+          "#term IO.Bytes.get (IO.Bytes.ofList (List.cons 7 .nil)) 3\n" ++
+          "#term IO.Bytes.eq (IO.Bytes.ofList (List.cons 1 .nil)) (IO.Bytes.ofList (List.cons 1 .nil))\n" ++
+          "#term IO.Bytes.eq (IO.Bytes.ofString \"ab\") (IO.Bytes.ofString \"abc\")\n" ++
+          "#term IO.Bytes.toString (IO.Bytes.ofList (List.cons 65 (List.cons 0 (List.cons 66 .nil))))\n" ++
+          "#term IO.Bytes.size (IO.Bytes.ofString \"a\\x00b\")\n" ++
+          "#term IO.Bytes.ofList (List.cons 1 (List.cons 255 .nil))\n" ++
+          "#term IO.Bytes.show (IO.Bytes.slice (IO.Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 3 .nil)))) 1 9)\n" ++
+          "#run IO.Bytes.show (IO.Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil))))\n" ++
+          "#run IO.Bytes.eq (IO.Bytes.ofString \"ab\") (IO.Bytes.ofString \"ab\")\n" ++
+          "#run IO.Bytes.toString (IO.Bytes.ofUtf8 \"é\")\n" ++
+          "#run IO.Bytes.size (IO.Bytes.ofUtf8 \"𝄞\")\n" ++
           -- (21ag) the one UTF-8 rule in the interpreters' model: a lone continuation
           -- byte, an overlong form, a surrogate half, and a non-scalar encoder input
-          "#term Bytes.show (Bytes.ofUtf8 (Bytes.toString (Bytes.ofList (List.cons 136 (List.cons 65 .nil)))))\n" ++
-          "#term Bytes.show (Bytes.ofUtf8 (Bytes.toString (Bytes.ofList (List.cons 192 (List.cons 128 .nil)))))\n" ++
-          "#term Bytes.show (Bytes.ofUtf8 (Bytes.toString (Bytes.ofList (List.cons 237 (List.cons 160 (List.cons 128 .nil))))))\n" ++
-          "#term Bytes.show (Bytes.ofUtf8 (String.mk (List.cons (Char.mk 55296) .nil)))\n" ++
-          "#term Bytes.show (Bytes.ofString (String.mk (List.cons (Char.mk 55296) .nil)))\n" ++
-          "#term Bytes.show (Bytes.pushUtf8 Bytes.empty 1114112)\n")
+          "#term IO.Bytes.show (IO.Bytes.ofUtf8 (IO.Bytes.toString (IO.Bytes.ofList (List.cons 136 (List.cons 65 .nil)))))\n" ++
+          "#term IO.Bytes.show (IO.Bytes.ofUtf8 (IO.Bytes.toString (IO.Bytes.ofList (List.cons 192 (List.cons 128 .nil)))))\n" ++
+          "#term IO.Bytes.show (IO.Bytes.ofUtf8 (IO.Bytes.toString (IO.Bytes.ofList (List.cons 237 (List.cons 160 (List.cons 128 .nil))))))\n" ++
+          "#term IO.Bytes.show (IO.Bytes.ofUtf8 (String.mk (List.cons (Char.mk 55296) .nil)))\n" ++
+          "#term IO.Bytes.show (IO.Bytes.ofString (String.mk (List.cons (Char.mk 55296) .nil)))\n" ++
+          "#term IO.Bytes.show (IO.Bytes.pushUtf8 IO.Bytes.empty 1114112)\n")
           -- (`Bytes.show` is a `String`, so `#eval`/`#run` print it quoted, as they print
           -- `Bytes.toString`'s; a `Bytes` value itself prints as `[1, 255]`, unquoted)
           ["\"[1, 2, 44]\"", "1", "0", ".true", ".false", "\"A\"", "1", "[1, 255]", "\"[2, 3]\"",
@@ -244,7 +244,7 @@ def ffiGroup : Group where
     { name := "link_c: the same with the LLVM backend", run := fun _ =>
         linkRun linkFiles "42\n42\n" (llvm := true) },
     { name := "link_c: a module's file is relative to the module", run := fun _ =>
-        linkRun [("main.wiz", "import IO\nimport Lib.Glue\ndef main : IO Unit := IO.println (Nat.toString (three 0))\n"),
+        linkRun [("main.wiz", "import IO\nimport Lib.Glue\ndef main : IO Unit := IO.println (IO.Nat.toString (three 0))\n"),
                  ("Lib/Glue.wiz", "import Prelude\nlink_c \"glue.c\"\nextern \"three\" three : Nat → Nat\n"),
                  ("Lib/glue.c", "#include <stdint.h>\nuint64_t three(uint64_t n) { return n + 3; }\n")] "3\n" },
     { name := "link_c: a missing file is an error at the command", run := fun _ => do

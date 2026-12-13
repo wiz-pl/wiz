@@ -37,7 +37,7 @@ def linkCCase : Case :=
         let tc : Toolchain := { (← toolchain) with cacheDir := some (← IO.FS.createTempDir) }
         let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"p\" |> Grail.Package.exe \"hi\" \"app/hi.wiz\"\n"),
                           ("app/hi.wiz", "import IO\nlink_c \"hi.c\"\nextern \"hi_num\" hiNum : IO Nat\n" ++
-                             "def main : IO Unit := do\n  n ← hiNum;\n  IO.println (Nat.toString n)\n"),
+                             "def main : IO Unit := do\n  n ← hiNum;\n  IO.println (IO.Nat.toString n)\n"),
                           ("app/hi.c", "#include <stdint.h>\nuint64_t hi_num(void) { return 1; }\n")]
         let (s, ok) ← build dir tc
         if !ok then

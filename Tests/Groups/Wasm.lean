@@ -464,7 +464,7 @@ def wasmGroup : Group where
         unless (e.splitOn "no-target-implementation").length > 1 do throw (IO.userError e)
         unless (e.splitOn "`IO.println`").length > 1 do throw (IO.userError e) },
     { name := "Bytes (a native foreign type) is rejected", run := fun _ => do
-        let e ← wasmError "import IO\ndef main : Nat := Bytes.size Bytes.empty"
+        let e ← wasmError "import IO\ndef main : Nat := IO.Bytes.size IO.Bytes.empty"
         unless (e.splitOn "no-target-implementation").length > 1 do throw (IO.userError e) },
     { name := "the build path validates, writes and runs the module", run := fun _ => do
         unless ← nodeAvailable do skipMissing "no node"; return
@@ -548,28 +548,28 @@ def wasmGroup : Group where
     { name := "no wasm row is a positioned refusal, not a wiz_unknown_prim call", run := fun _ => do
         -- `Bytes.empty` is a library extern with only the C implementation; the build
         -- must refuse before codegen, at its declaration, and name the implementations
-        let (_, _, sel) ← wasmSelect "import IO\ndef main : Bytes := Bytes.empty"
+        let (_, _, sel) ← wasmSelect "import IO\ndef main : IO.Bytes := IO.Bytes.empty"
         match sel with
         | .ok _ => throw (IO.userError "an extern with no wasm implementation was selected")
         | .error e =>
-          let line ← declLine "lib/IO.wiz" "Bytes.empty : Bytes"
+          let line ← declLine "lib/IO.wiz" "IO.Bytes.empty : IO.Bytes"
           check ((e.splitOn s!"lib/IO.wiz:{line}:1").length > 1) e
           check ((e.splitOn "no-target-implementation").length > 1) e
-          check ((e.splitOn "`Bytes.empty`").length > 1) e
+          check ((e.splitOn "`IO.Bytes.empty`").length > 1) e
           check ((e.splitOn "implemented by: c").length > 1) e
           check ((e.splitOn "wiz_unknown_prim").length == 1) e },
     { name := "the build path refuses an unimplemented extern before codegen", run := fun _ => do
         -- `wiz build --target wasm` goes through `Build.build`, which selects the rows
         -- before it calls the emitter: the error is positioned, not a codegen message
-        let s ← wasmState "import IO\ndef main : Bytes := Bytes.empty"
+        let s ← wasmState "import IO\ndef main : IO.Bytes := IO.Bytes.empty"
         let dir ← IO.FS.createTempDir
         match ← Build.build ({} : Toolchain) s "main" (dir / "m.wasm") false false false 0 true with
         | .ok _ => throw (IO.userError "the build accepted a program with no wasm implementation")
         | .error e =>
-          let line ← declLine "lib/IO.wiz" "Bytes.empty : Bytes"
+          let line ← declLine "lib/IO.wiz" "IO.Bytes.empty : IO.Bytes"
           check ((e.splitOn s!"lib/IO.wiz:{line}:1").length > 1) e
           check ((e.splitOn "no-target-implementation").length > 1) e
-          check ((e.splitOn "`Bytes.empty` has no `wasm` implementation (implemented by: c)").length > 1) e },
+          check ((e.splitOn "`IO.Bytes.empty` has no `wasm` implementation (implemented by: c)").length > 1) e },
     { name := "dropping the wasm row is a positioned refusal at lib/Std.wiz", run := fun _ => do
         -- the row, not the C name, is what admits the target: remove Array.push's row and
         -- the same program is refused at the declaration
