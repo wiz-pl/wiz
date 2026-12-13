@@ -64,7 +64,7 @@ header), keep the line/column the preprocessor already mapped instead of recompu
 them from an empty string. -/
 def Scry.ProjectTaint.Project.originOf (p : Scry.Project) (u : Scry.Project.ProjectUnit) (sp : Scry.Wil.Span) :
     Scry.Sarif.Origin :=
-  let ft := p.spanFile u sp;
+  let ft := Scry.ProjectTaint.Project.spanFile p u sp;
   match Text.String.isEmpty ft.2 with
   | .true => Scry.Sarif.Origin.mk ft.1 sp.line sp.col sp.line (Nat.add sp.col 1)
   | .false => Scry.TaintCmd.originOfSpan ft.1 ft.2 sp
@@ -81,7 +81,7 @@ partial def Scry.ProjectTaint.Project.originsOfGo (p : Scry.Project) (i : Nat) (
       let g := Scry.Analysis.flatten f;
       let entries := Scry.Lower.filterMapOpt (fun n => match Scry.TaintCmd.spanAtPoint g n with
         | .none => .none
-        | .some sp => .some (Scry.Sarif.OriginEntry.mk f.name n (p.originOf u sp)))
+        | .some sp => .some (Scry.Sarif.OriginEntry.mk f.name n (Scry.ProjectTaint.Project.originOf p u sp)))
         (Scry.Schema.schemaRange g.count);
       Scry.ProjectTaint.Project.originsOfGo p (Nat.succ i) rest
         (List.append (Text.List.reverse entries) acc)
@@ -94,7 +94,7 @@ def Scry.ProjectTaint.Project.origins (p : Scry.Project) : Scry.Sarif.OriginMap 
 def Scry.ProjectTaint.Project.boundaryOfFunc (p : Scry.Project) (u : Scry.Project.ProjectUnit)
     (w : Scry.Lower.Warning) : Scry.TaintCmd.BoundaryFinding :=
   Scry.TaintCmd.BoundaryFinding.mk "scry/lowering/boundary" w.message w.func 0
-    (.some (p.originOf u w.span))
+    (.some (Scry.ProjectTaint.Project.originOf p u w.span))
 
 /-- Every unit's lowering warnings, located in the original file. -/
 partial def Scry.ProjectTaint.Project.boundariesGo (p : Scry.Project) (units : List Scry.Project.ProjectUnit)
@@ -117,8 +117,8 @@ def Scry.ProjectTaint.analyzeProjectModels (models : Scry.Models.ModelPack) (p :
   let pr := Scry.Interproc.analyzeModels models p.program pack;
   let findings := Scry.Interproc.programFindings pr;
   let checks := Text.List.map (fun f => Scry.TaintCmd.findingChecked pr f) findings;
-  let origins := p.origins;
-  let boundaries := p.boundaries;
+  let origins := Scry.ProjectTaint.Project.origins p;
+  let boundaries := Scry.ProjectTaint.Project.boundaries p;
   let memory := Scry.TaintCmd.memoryFindings origins pr.warnings;
   Scry.ProjectTaint.ProjectReport.mk p pack findings checks origins boundaries memory pr.pointsTo cache
 
@@ -318,12 +318,12 @@ def Scry.ProjectTaint.Project.artifactPaths (p : Scry.Project) : List String :=
 
 /-- The 0-based `artifacts` index of a path, when it is a real project file. -/
 def Scry.ProjectTaint.Project.artifactIndex (p : Scry.Project) (path : String) : Option Nat :=
-  Scry.ProjectTaint.indexOfStringGo path 0 (p.artifactPaths)
+  Scry.ProjectTaint.indexOfStringGo path 0 (Scry.ProjectTaint.Project.artifactPaths p)
 
 /-- An artifactLocation with its index and URI base. -/
 def Scry.ProjectTaint.Project.artifactLocationJson (p : Scry.Project) (path : String) : Json :=
-  let base := [("uri", Json.mkStr (p.artifactUri path)), ("uriBaseId", Json.mkStr "%SRCROOT%")];
-  let withIdx := match p.artifactIndex path with
+  let base := [("uri", Json.mkStr (Scry.ProjectTaint.Project.artifactUri p path)), ("uriBaseId", Json.mkStr "%SRCROOT%")];
+  let withIdx := match Scry.ProjectTaint.Project.artifactIndex p path with
     | .some i => List.append base [("index", Json.ofNat i)]
     | .none => base;
   Json.mkObj withIdx
@@ -404,7 +404,7 @@ def Scry.ProjectTaint.ProjectReport.sarifJson (r : Scry.ProjectTaint.ProjectRepo
   let p := r.project;
   let artifacts := Json.mkArr (Text.List.map (fun path =>
     Json.mkObj [("location", Scry.ProjectTaint.Project.artifactLocationJson p path)])
-    p.artifactPaths);
+    Scry.ProjectTaint.Project.artifactPaths p);
   let rules := Json.mkArr (Text.List.map (Scry.Sarif.ruleJson "c") r.pack.rules);
   let driver := Json.mkObj
     [ ("name", Json.mkStr "scry")
