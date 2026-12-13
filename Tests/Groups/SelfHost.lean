@@ -953,12 +953,12 @@ def callbackHeader : String := "foreign_type FILE\n"
 
 def callbackDecls : List (String × Bool) := [
   ("extern \"f1\" f1 : (Nat → Nat → Bool) → String\nextern \"f2\" f2 : (String → IO Unit) → IO Nat\n" ++
-     "extern \"f3\" f3 : Callback (Nat → IO Bool) → IO Unit\nextern \"f4\" f4 : (FILE → Float64) → Nat → Nat\n", true),
+     "extern \"f3\" f3 : IO.Callback (Nat → IO Bool) → IO Unit\nextern \"f4\" f4 : (FILE → Float64) → Nat → Nat\n", true),
   ("extern \"g1\" g1 : (Nat → IO Unit) → Nat\n", false),
   ("extern \"g2\" g2 : ((Nat → Nat) → Nat) → Nat\n", false),
   ("extern \"g3\" g3 : (Unit → Nat) → Nat\n", false),
   ("extern \"g4\" g4 : (Nat → FILE) → Nat\n", false),
-  ("extern \"g5\" g5 : Callback ((Nat → Nat) → Nat) → IO Unit\n", false)]
+  ("extern \"g5\" g5 : IO.Callback ((Nat → Nat) → Nat) → IO Unit\n", false)]
 
 /-- (stage 21r) Structs by value: `div_t` from a header, a struct defined from its fields
 (numbers, a `Float64`, a `Bool`, a string) passed and returned, and one nesting it. -/
@@ -3300,8 +3300,8 @@ def selfHostGroup : Group where
         selfhostCompileRun prog bytesGlueExpected (flags := #["--rc"]) },
     { name := "the self-hosted frontend: a Bytes c_struct field takes a header, as in the Lean frontend (stage 30)", run := fun _ =>
         selfhostAgreesIO "" [
-          ("c_struct \"wiz_byte_msg\" (header := \"wiz_bytes.h\") Msg where\n  data : Bytes\n  n : Nat\n", true),
-          ("c_struct \"struct b\" B where\n  data : Bytes\n", false)] },
+          ("c_struct \"wiz_byte_msg\" (header := \"wiz_bytes.h\") Msg where\n  data : IO.Bytes\n  n : Nat\n", true),
+          ("c_struct \"struct b\" B where\n  data : IO.Bytes\n", false)] },
     -- (B12) a native representation: the type's values are the implementation's, in both
     -- toolchains and in both memory modes. `wnat_of`/`wnat_bits` keep a word as a boxed
     -- Nat (the host's `wiz_val` and the self-hosted `V` are both `uintptr_t`).
