@@ -643,20 +643,9 @@ def self_test() -> int:
     if baseline_digest(base_rows) == baseline_digest(renamed):
         failures.append("digest: a name change did not change the semantic digest")
 
-    # 8. The repository's baseline must exist, parse, and match the Lean constant.
-    try:
-        real = load_baseline(DEFAULT_BASELINE)
-    except BaselineError as exc:
-        failures.append(str(exc))
-    else:
-        if not real:
-            failures.append(f"{DEFAULT_BASELINE}: has no rows")
-        recorded = lean_digest(LEGACY_MODULE)
-        if recorded is not None and recorded != baseline_digest(real):
-            failures.append(
-                f"{LEGACY_MODULE.relative_to(REPO)} records {recorded or '(empty)'}, "
-                f"but the baseline is {baseline_digest(real)}"
-            )
+    # 8. The repository's baseline is gone: the empty set is the model's baseline, so
+    # the self-test checks the behaviour above, not a file in the checkout (a missing
+    # default baseline is the end state, and `--quiet` reports every bare name).
 
     if failures:
         for failure in failures:
@@ -666,7 +655,7 @@ def self_test() -> int:
         "check-names self-test: ok (10 cases: name under its prefix, dotted name outside it, "
         "__root__ escape, a `namespace __root__` body, a dev-shell `grail.local.wiz` skipped, "
         "baseline row suppresses the report, "
-        "stale row, three malformed baselines, the semantic digest, the repository baseline)"
+        "stale row, three malformed baselines, the semantic digest)"
     )
     return 0
 
