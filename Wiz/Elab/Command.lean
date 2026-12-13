@@ -3899,7 +3899,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
           match A with
           | .pi .. => some ((ffiCallSig A).map (.callback false ·))
           | A => match Term.spine A with
-            | (.const "Callback" _, [T]) => some ((ffiCallSig T).map (.callback true ·))
+            | (.const "IO.Callback" _, [T]) => some ((ffiCallSig T).map (.callback true ·))
             | _ => none
         let pkind (qa : Term R × Term R) : Option RVal.FKind :=
           if qa.1 == .qlit 0 then some (.k 'e') else
