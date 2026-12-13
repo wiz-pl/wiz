@@ -92,9 +92,9 @@ def derivingGroup : Group where
     { name := "deriving with parameters and recursion", run := fun _ =>
         okDeriving ("import Deriving\ninductive Tree (A : Type) where\n  | leaf\n  | node (l : Tree A) (x : A) (r : Tree A)\n" ++
           "  deriving Text.Repr, Text.BEq, Text.Inhabited\ndef t : Tree Nat := .node .leaf 1 (.node .leaf 2 .leaf)\n" ++
-          "#eval Text.Repr.repr t\n#eval Text.BEq.beq t t\n#eval Text.BEq.beq t (.node .leaf 1 .leaf)\n#check @instReprTreeA")
+          "#eval Text.Repr.repr t\n#eval Text.BEq.beq t t\n#eval Text.BEq.beq t (.node .leaf 1 .leaf)\n#check @instTextReprTreeA")
           ["\"Tree.node Tree.leaf 1 (Tree.node Tree.leaf 2 Tree.leaf)\"", ".true", ".false",
-           "instReprTreeA : {A : Type} → [inst✝ : Text.Repr A] → Text.Repr (Tree A)"] },
+           "instTextReprTreeA : {A : Type} → [inst✝ : Text.Repr A] → Text.Repr (Tree A)"] },
     { name := "deriving for a structure, and for the prelude's types", run := fun _ =>
         okDeriving ("import Deriving\nstructure P where\n  x : Nat\n  s : String\n  deriving Text.Repr, Text.BEq, Text.Inhabited\n" ++
           "#eval Text.Repr.repr (List.cons (P.mk 1 \"a\") List.nil)\n#eval Text.BEq.beq (P.mk 1 \"a\") (P.mk 1 \"b\")\n#eval Text.Repr.repr (Text.Inhabited.default : P)")
@@ -122,9 +122,9 @@ def derivingGroup : Group where
           "def w2 : Vec Nat 2 := .cons 1 (.cons 2 .nil)\n" ++
           "def u2 : Vec Nat 2 := .cons 1 (.cons 3 .nil)\n" ++
           "#eval Text.BEq.beq v0 v0\n#eval Text.BEq.beq v2 w2\n#eval Text.BEq.beq v2 u2\n" ++
-          "#check @instBEqVecAX")
+          "#check @instTextBEqVecAX")
           [".true", ".true", ".false",
-           "instBEqVecAX : {A : Type} → [inst✝ : Text.BEq A] → {x : Nat} → Text.BEq (Vec A x)"] },
+           "instTextBEqVecAX : {A : Type} → [inst✝ : Text.BEq A] → {x : Nat} → Text.BEq (Vec A x)"] },
     { name := "deriving instance BEq for lib/Vec and lib/Vec's Fin", run := fun _ =>
         okLibs ("import Deriving\nimport Vec\nderiving instance Text.BEq for Vec\nderiving instance Text.BEq for Vec.Fin\n" ++
           "def v : Vec Nat 3 := Vec.fromList [1, 2, 3]\n" ++
@@ -175,9 +175,9 @@ def derivingGroup : Group where
         okDeriving ("import Deriving\ninductive Box.{u} (A : Type u) where\n  | mk (x : A)\n  deriving Text.Repr, Text.BEq, Text.Inhabited\n" ++
           "structure P.{u} (A : Type u) where\n  x : A\n  n : Nat\n  deriving Text.Repr, Text.BEq, Text.Inhabited\n" ++
           "#eval Text.Repr.repr (Box.mk (P.mk 1 2))\n#eval Text.BEq.beq (Box.mk 1) (Box.mk 2)\n#eval Text.Repr.repr (Text.Inhabited.default : P Nat)\n" ++
-          "#check @instReprBoxA")
+          "#check @instTextReprBoxA")
           ["\"Box.mk (P.mk 1 2)\"", ".false", "\"P.mk 0 0\"",
-           "instReprBoxA : {A : Type ?u0} → [inst✝ : Text.Repr A] → Text.Repr (Box A)"] },
+           "instTextReprBoxA : {A : Type ?u0} → [inst✝ : Text.Repr A] → Text.Repr (Box A)"] },
     { name := "deriving for a type above Type: lifted fields are seen through down (F5)", run := fun _ =>
         okDeriving ("import Deriving\ninstance : Text.Repr Type := Text.Repr.mk (fun _ _ => \"<type>\")\n" ++
           "instance : Text.Inhabited Type := Text.Inhabited.mk Nat\n" ++
@@ -197,7 +197,7 @@ def derivingGroup : Group where
           ["[1, 2, 3]", "[]", "[\"a\", \"b\"]", "Option.some 1", ".a", "4", "[1, 2, 3]"]
         -- (21u) no `Repr NoRep`: `#eval` refuses at the term; the readback is `#term`'s
         failsDeriving "import Deriving\ninductive NoRep where\n  | a\n#eval NoRep.a"
-          "failed to synthesize an instance of (Text.Repr NoRep)" }
+          "failed to synthesize an instance of (Repr NoRep)" }
   ]
 
 builtin_initialize registerGroup derivingGroup

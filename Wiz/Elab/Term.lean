@@ -1283,10 +1283,22 @@ where natPatLimit : Nat := 256
 /-- (13q) The type a literal pattern is compared at, by `T.beq`: the first `T` in the
 chain of definitions `ty` unfolds through that has a `T.beq` (`BitVec 8`, then `UIntN 8`). -/
 partial def beqHead? (g : Globals R) : Val R → Option Name
-  | .unfold S _ _ v => if g.contains (S ++ ".beq") then some S else beqHead? g v.get
-  | .mu _ _ _ _ _ (some (T, _, _)) _ => if g.contains (T ++ ".beq") then some T else none
-  | .neutral (.global S _) _ => if g.contains (S ++ ".beq") then some S else none
+  | .unfold S _ _ v => beqName? g S <|> beqHead? g v.get
+  | .mu _ _ _ _ _ (some (T, _, _)) _ => beqName? g T
+  | .neutral (.global S _) _ => beqName? g S
   | _ => none
+where
+  /-- The equality test a literal pattern uses for the type named `S`: the type's own
+  `S.beq`, or, when the type is a root name whose test lives in another module, the
+  unique declaration ending in `.S.beq` (Text's `String.beq` is `Text.String.beq`). -/
+  beqName? (g : Globals R) (S : Name) : Option Name :=
+    let own := S ++ ".beq"
+    if g.contains own then some own else
+    let needle := "." ++ S.toString ++ ".beq"
+    match (g.decls.toList.filterMap fun (n, _) =>
+      if n.toString.endsWith needle then some n else none) with
+    | [n] => some n
+    | _ => none
 
 /-- (13q) Two literal patterns that are the same literal. -/
 def sameLit (a b : Syntax) : Bool :=
@@ -2990,7 +3002,7 @@ partial def compileLitTest (ctx : LocalCtx R) (vars : List Lvl) (clauses : List 
   let w : Term R := .qlit QuantitySyntax.explicitDefault
   let ctx1 := ctx.define "lit✝" xty (Val.var x)
   let idStx (n : Name) : Syntax := .node {} "term.ident" #[.ident {} n]
-  let testStx : Syntax := .node {} "term.app" #[idStx (T ++ ".beq"), .node {} "null" #[idStx "lit✝", lit]]
+  let testStx : Syntax := .node {} "term.app" #[idStx T, .node {} "null" #[idStx "lit✝", lit]]
   let (test, bty) ← infer ctx1 testStx
   let ctx2 := ctx1.define "test✝" bty (← evalIn ctx1 test)
   let ctorStx (c : Name) : Syntax := .node lit.info "term.dotIdent" #[.atom {} ".", .ident {} c]
