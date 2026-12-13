@@ -3209,7 +3209,7 @@ def selfHostGroup : Group where
     { name := "c_struct: a field at quantity 0 is not erased yet: its type is still checked and the C struct still carries it (C8)", run := fun _ => do
         -- (the shape `agent/sh-cstruct` @ 02342c6c erases: kind `e`, a slot only in Wiz)
         selfhostCheckFails "import Prelude\nc_struct Q where\n  0 xs : List Nat\n  y : Nat\n"
-          "input.wiz:2:1: error: c_struct field xs: a field must be Nat, UInt64, Float64, String, Bool, a foreign type, another c_struct or (with a header) Bytes\n"
+          "input.wiz:2:1: error: c_struct field xs: a field must be Nat, IO.UInt64, IO.Float64, String, Bool, a foreign type, another c_struct or (with a header) IO.Bytes\n"
         let some c ← selfhostC structErasedProbe | return
         check ((c.splitOn "c->tag = rt_in_nat").length > 1)
           s!"the 0-quantity field is erased from the C struct:\n{c.take 2000}" },
