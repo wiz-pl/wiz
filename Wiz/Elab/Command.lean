@@ -3732,6 +3732,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
           | .unit _ => some (.k 'v')
           | t => match (Term.spine t).1 with
             | .const "Nat" _ => some (.k 'n') | .const "UInt64" _ => some (.k 'u') | .const "Float64" _ => some (.k 'f')
+            | .const "IO.UInt64" _ => some (.k 'u') | .const "IO.Float64" _ => some (.k 'f')
             | .const "String" _ => some (.k 's') | .const "Bool" _ => some (.k 'b')
             | .const n _ => if s.foreignTypes.any (·.1 == n) then some (.k 'p') else structKind? n
             | _ => none
@@ -3866,6 +3867,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
             | .const "Float64" _ => some (.k 'f')
             | .const "String" _ => some (.k 's')
             | .const "Bool" _ => some (.k 'b')
+            | .const "IO.UInt64" _ => some (.k 'u') | .const "IO.Float64" _ => some (.k 'f')
             | .const "IO.Bytes" _ | .const "Std.Array" _ | .const "Std.Str" _ | .const "Std.StrMap" _ => some (.k 'w')
             | .var _ => some (.k 'w')
             | .const n _ =>
