@@ -49,7 +49,7 @@ here; certificates and claims are deliberately absent (P1 fills them; see the de
 note §5).
 
 **One span conversion.** `Scry.Sarif.Origin` is 1-based code-point line/column; the reader's
-core is UTF-16 (`Web.Source.Span`). `Scry.webSpanOfOrigin` is the only place that
+core is UTF-16 (`Web.Source.Span`). `Scry.SourceBundle.webSpanOfOrigin` is the only place that
 converts, and every JSON field below is already UTF-16. The browser host therefore never
 counts a code point.
 
@@ -170,14 +170,14 @@ def Scry.WebCmd.webReportOpts (o : Scry.WebCmd.WebOpts) (file : String) : Scry.R
 
 /-- The whole bundle's models, in the file walk's order. Every file is
 `Scry.ReportCmd.reportFileOf`'s (the pipeline `scry report` runs), turned into the reader's tables by
-`Scry.bundleModelOf`; this is the C half, and `scry cs` is the C# half of the same shape. -/
+`Scry.SourceBundle.bundleModelOf`; this is the C half, and `scry cs` is the C# half of the same shape. -/
 partial def Scry.WebCmd.webModelsGo (o : Scry.WebCmd.WebOpts) :
     List String → Sys.EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow)
   | .nil => Sys.EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
       ([] : List Web.Source.Model.Source.FactRow))
   | .cons f rest => do
     rf ← Scry.ReportCmd.reportFileOf (Scry.WebCmd.webReportOpts o f) f;
-    let m := Scry.bundleModelOf rf [] 0;
+    let m := Scry.SourceBundle.bundleModelOf rf [] 0;
     more ← Scry.WebCmd.webModelsGo o rest;
     Sys.EIO.pure (List.cons m.1 more.1,
       List.append m.2.1 more.2.1, List.append m.2.2 more.2.2)
@@ -189,7 +189,7 @@ def Scry.WebCmd.webSourceOf (path : String) : Sys.EIO Web.Source.Model.Source.Fi
   text ← Sys.FS.readFile path;
   let i := Web.EditorModel.index text;
   Sys.EIO.pure (Web.Source.Model.Source.File.mk (String.append "src_" (Scry.Workflow.wfHex (Scry.Workflow.wfFnv path)))
-    path (Scry.webLanguage path) text (Web.EditorModel.lineCount i))
+    path (Scry.SourceBundle.webLanguage path) text (Web.EditorModel.lineCount i))
 
 /-- The `--source` files, in flag order, skipping a path that was already named. -/
 partial def Scry.WebCmd.webSourcesGo : List String → List String → Sys.EIO (List Web.Source.Model.Source.File)
@@ -213,10 +213,10 @@ def Scry.WebCmd.webAnswerJson (request fileId : String) (span : Option Web.Sourc
     (rows : List Web.Source.Model.Source.FactRow) (findings : List Web.Source.Model.Source.Finding)
     (indexOf : String → Option Web.EditorModel.PositionIndex) : String :=
   let rowJson : Web.Source.Model.Source.FactRow → Json := fun r => match indexOf r.fileId with
-    | .some i => Scry.webFactJson i r
+    | .some i => Scry.SourceBundle.webFactJson i r
     | .none => Json.mkObj [("kind", Json.mkStr r.kind)];
   let findingJson : Web.Source.Model.Source.Finding → Json := fun f => match indexOf f.fileId with
-    | .some i => Scry.webFindingJson i f
+    | .some i => Scry.SourceBundle.webFindingJson i f
     | .none => Json.mkObj [("id", Json.mkStr f.id), ("path", Json.mkStr f.path)];
   Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry.source.answer/1")
@@ -224,7 +224,7 @@ def Scry.WebCmd.webAnswerJson (request fileId : String) (span : Option Web.Sourc
     , ("status", Json.mkStr "ok")
     , ("fileId", Json.mkStr fileId)
     , ("span", match span with
-        | .some s => Scry.webSpanJson s
+        | .some s => Scry.SourceBundle.webSpanJson s
         | .none => Json.mkNull)
     , ("spanText", Json.mkStr spanText)
     , ("title", Json.mkStr title)
@@ -240,10 +240,10 @@ def Scry.WebCmd.webAnswerJson (request fileId : String) (span : Option Web.Sourc
 the sink text. This is what `web/source-static.js` produces in the browser. -/
 def Scry.WebCmd.webHoverAnswer (files : List Web.Source.Model.Source.File) (facts : List Web.Source.Model.Source.FactRow)
     (f : Web.Source.Model.Source.Finding) : String :=
-  let i := match Scry.webIndexOf files f.fileId with
+  let i := match Scry.SourceBundle.webIndexOf files f.fileId with
     | .some x => x
     | .none => Web.EditorModel.index "";
-  let sinkText := match Scry.webFileOf files f.fileId with
+  let sinkText := match Scry.SourceBundle.webFileOf files f.fileId with
     | .some file => Web.EditorModel.slice (Web.EditorModel.index file.text) f.span.start f.span.stop
     | .none => "";
   let checkedText := match f.checked with
@@ -257,19 +257,19 @@ def Scry.WebCmd.webHoverAnswer (files : List Web.Source.Model.Source.File) (fact
     , Web.Hover.codeLine sinkText
     ];
   Scry.WebCmd.webAnswerJson "hover" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
-    (Web.Source.View.Source.View.title f) f.rule f.severity f.id lines [] [] (Scry.webIndexOf files)
+    (Web.Source.View.Source.View.title f) f.rule f.severity f.id lines [] [] (Scry.SourceBundle.webIndexOf files)
 
 /-- The info answer for a finding's sink: the fact rows and the findings at that node. -/
 def Scry.WebCmd.webInfoAnswer (files : List Web.Source.Model.Source.File) (facts : List Web.Source.Model.Source.FactRow)
     (findings : List Web.Source.Model.Source.Finding) (f : Web.Source.Model.Source.Finding) : String :=
-  let i := match Scry.webIndexOf files f.fileId with
+  let i := match Scry.SourceBundle.webIndexOf files f.fileId with
     | .some x => x
     | .none => Web.EditorModel.index "";
   let rows := Web.Source.Facts.Source.factsAt facts f.fileId f.span.start;
   let at := Web.Source.Facts.Source.findingsAt findings f.fileId f.span.start;
   let title := String.append "Info at " (Web.Source.Span.Source.Span.show i f.span);
   Scry.WebCmd.webAnswerJson "info" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
-    title "" "" "" [] rows at (Scry.webIndexOf files)
+    title "" "" "" [] rows at (Scry.SourceBundle.webIndexOf files)
 
 -- ## The UI trace
 
@@ -370,12 +370,12 @@ def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : Sys.EIO Nat := do
   models ← Scry.WebCmd.webModelsGo o files;
   sources ← Scry.WebCmd.webSourcesGo o.sources ([] : List String);
   let bundleFiles := List.append models.1 sources;
-  Scry.bundleWarnLarge bundleFiles;
-  let bundleFindings := Scry.webSortById models.2.1;
+  Scry.SourceBundle.bundleWarnLarge bundleFiles;
+  let bundleFindings := Scry.SourceBundle.webSortById models.2.1;
   let bundleFacts := models.2.2;
-  let tool := Scry.sourceTool;
-  let payload := Json.render (Scry.webBundleUiJson "static" tool bundleFiles bundleFindings
-    bundleFacts (Scry.webIndexOf bundleFiles));
+  let tool := Scry.SourceBundle.sourceTool;
+  let payload := Json.render (Scry.SourceBundle.webBundleUiJson "static" tool bundleFiles bundleFindings
+    bundleFacts (Scry.SourceBundle.webIndexOf bundleFiles));
   let bundle := match Web.Source.Static.Source.Static.decodeBundle payload with
     | .some b => b
     | .none => Web.Source.Static.Source.Bundle.mk "static" tool bundleFiles bundleFindings bundleFacts;
@@ -385,12 +385,12 @@ def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : Sys.EIO Nat := do
     | .error _ => "";
   -- Directories.
   let out := o.out;
-  Scry.bundleDirs out;
+  Scry.SourceBundle.bundleDirs out;
   -- The host files and the framework.
-  assets ← Scry.webFindAssets o.assets;
+  assets ← Scry.SourceBundle.webFindAssets o.assets;
   hostCopied ← (match assets with
     | .none => Sys.EIO.pure ([] : List String)
-    | .some d => Scry.webCopyHostGo d out
+    | .some d => Scry.SourceBundle.webCopyHostGo d out
         [("source-app.js", "app.js"), ("source.css", "app.css"),
          ("source-static.js", "source-static.js"),
          ("source-live.js", "source-live.js"),
@@ -404,18 +404,18 @@ def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : Sys.EIO Nat := do
       -- imported module" while the SSR stayed in place. Copy every `.js` beside it;
       -- the browser loads only what the imports reach.
       names ← Sys.FS.listDir (String.append d "/framework");
-      Scry.webCopyFrameworkGo d out
+      Scry.SourceBundle.webCopyFrameworkGo d out
         (Text.List.filter (fun n => Text.String.endsWith n ".js") names));
   runtimeCopied ← (match o.ui with
     | .none => Sys.EIO.pure Bool.false
-    | .some src => Scry.webCopyUi src out);
+    | .some src => Scry.SourceBundle.webCopyUi src out);
   -- Data files.
-  Scry.bundleWriteData out tool bundleFiles bundleFindings bundleFacts hostCopied
+  Scry.SourceBundle.bundleWriteData out tool bundleFiles bundleFindings bundleFacts hostCopied
     frameworkCopied runtimeCopied [];
   -- The scripted patch trace is a test/first-paint artifact, not part of the data the
   -- browser loads; it sits at the bundle root so `data/` stays the product.
   Sys.FS.writeFile (String.append out "/ui-trace.json") (String.append trace "\n");
-  Sys.FS.writeFile (String.append out "/index.html") (Scry.bundleIndexHtml ssr);
+  Sys.FS.writeFile (String.append out "/index.html") (Scry.SourceBundle.bundleIndexHtml ssr);
   Sys.EIO.lift (IO.println ("wrote source bundle: " ++ out ++ " ("
     ++ Text.Nat.repr (List.length bundleFiles) ++ " file(s), "
     ++ Text.Nat.repr (List.length bundleFindings) ++ " finding(s), "

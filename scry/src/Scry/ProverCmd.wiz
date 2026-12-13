@@ -186,15 +186,15 @@ def Scry.ProverCmd.proverReadFirst : List String → Sys.EIO (Option (String × 
       Sys.EIO.pure (.some (p, text))
     | .false => Scry.ProverCmd.proverReadFirst rest
 
-def Scry.ProverCmd.proverLoadPack (path : Option String) : Sys.EIO (String × Scry.RulePack) :=
+def Scry.ProverCmd.proverLoadPack (path : Option String) : Sys.EIO (String × Scry.Rules.RulePack) :=
   match path with
   | .some p => do
     text ← Sys.FS.readFile p;
-    Sys.EIO.pure (p, Scry.parseRulePack text)
+    Sys.EIO.pure (p, Scry.Rules.parseRulePack text)
   | .none => do
     found ← Scry.ProverCmd.proverReadFirst Scry.ProverCmd.proverPackCandidates;
     match found with
-    | .some pair => Sys.EIO.pure (pair.1, Scry.parseRulePack pair.2)
+    | .some pair => Sys.EIO.pure (pair.1, Scry.Rules.parseRulePack pair.2)
     | .none => Sys.EIO.fail ("default C# rule pack not found (tried "
         ++ Text.String.intercalate ", " Scry.ProverCmd.proverPackCandidates ++ "); pass --pack FILE")
 

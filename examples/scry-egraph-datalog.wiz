@@ -7,20 +7,20 @@ import Scry.Egraph
 -- digest.
 
 -- Datalog: 0 = edge, 1 = eq.
-def ops : Scry.LatOps Nat :=
-  Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
-def base : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0, Scry.Term.var 1])
-    [Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 1]]
-def sym : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 1, Scry.Term.var 0])
-    [Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.var 1]]
-def trans : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0, Scry.Term.var 2])
-    [Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.var 1],
-     Scry.Atom.pos 1 [Scry.Term.var 1, Scry.Term.var 2]]
-def prog : Scry.Program Nat :=
-  Scry.Program.mk ops [2, 2] [] [] [base, sym, trans]
+def ops : Scry.Datalog.LatOps Nat :=
+  Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
+def base : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1])
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
+def sym : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 0])
+    [Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
+def trans : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 2])
+    [Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1],
+     Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 2]]
+def prog : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk ops [2, 2] [] [] [base, sym, trans]
 
 def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 

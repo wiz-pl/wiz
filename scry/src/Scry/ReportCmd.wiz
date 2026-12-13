@@ -130,13 +130,13 @@ def Scry.ReportCmd.reportTaintOpts (o : Scry.ReportCmd.ReportOpts) (file : Strin
 
 -- ## Filling the page structures
 
-def Scry.ReportCmd.reportStepOf (m : Scry.Sarif.OriginMap) (p : Scry.PathNode) : Scry.Report.ReportStep :=
+def Scry.ReportCmd.reportStepOf (m : Scry.Sarif.OriginMap) (p : Scry.Rules.PathNode) : Scry.Report.ReportStep :=
   match Scry.Sarif.originAt m p.func p.point with
-  | .some o => Scry.Report.ReportStep.mk (Scry.PathKind.show p.kind) p.func o.uri o.line o.column
+  | .some o => Scry.Report.ReportStep.mk (Scry.Rules.PathKind.show p.kind) p.func o.uri o.line o.column
       o.endLine o.endColumn
-  | .none => Scry.Report.ReportStep.mk (Scry.PathKind.show p.kind) p.func "" 0 0 0 0
+  | .none => Scry.Report.ReportStep.mk (Scry.Rules.PathKind.show p.kind) p.func "" 0 0 0 0
 
-def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding)
+def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding)
     (checked : Bool) (hit : Option Scry.TaintCmd.DiffHit) : Scry.Report.ReportFinding :=
   let sink := match Scry.Sarif.originAt m f.func f.sink with
     | .some o => o
@@ -156,7 +156,7 @@ def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.Sarif.OriginMap) (f
     id
     file
     f.rule
-    (Scry.Severity.show f.severity)
+    (Scry.Rules.Severity.show f.severity)
     (Scry.Report.reportCwe f.rule)
     (Scry.Workflow.wfCweTier f.rule)
     f.message
@@ -192,7 +192,7 @@ def Scry.ReportCmd.reportWarningOf (w : Scry.TaintCmd.BoundaryFinding) (hit : Op
 /-- Zip findings, their checked flags and their diff hits (like `Scry.TaintCmd.findingRows`,
 but into the page's structure). -/
 partial def Scry.ReportCmd.reportFindingsGo (file : String) (m : Scry.Sarif.OriginMap) :
-    List Scry.RuleFinding → List Bool → List Scry.TaintCmd.DiffHit → List Scry.Report.ReportFinding
+    List Scry.Rules.RuleFinding → List Bool → List Scry.TaintCmd.DiffHit → List Scry.Report.ReportFinding
   | .nil, _, _ => .nil
   | .cons f fs, .cons c cs, .cons h hs =>
     List.cons (Scry.ReportCmd.reportFindingOf file m f c (.some h))
@@ -209,7 +209,7 @@ partial def Scry.ReportCmd.reportFindingsGo (file : String) (m : Scry.Sarif.Orig
 
 /-- The diff hits for findings (empty outside diff mode, or in `--diff all`). -/
 def Scry.ReportCmd.reportFindingHits (dm : Option Scry.TaintCmd.DiffMode) (m : Scry.Sarif.OriginMap)
-    (fs : List Scry.RuleFinding) : List Scry.TaintCmd.DiffHit :=
+    (fs : List Scry.Rules.RuleFinding) : List Scry.TaintCmd.DiffHit :=
   match dm with
   | .none => .nil
   | .some d => match d.all with

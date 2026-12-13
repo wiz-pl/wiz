@@ -4,13 +4,13 @@ import Functor
 import WordArray
 import Intern
 import IO
-import Scry.Facts
+import Scry.Schema.Facts
 /-!
 # Scry.CstStore: the native CST columns
 
 A struct-of-arrays store for one source file's concrete syntax tree (design
 `wiz-notes/code-analysis-design.md` §3 and §4.1, layout notes
-`wiz-notes/scry-s1-prep.md`). It is the model half of S1: a `Scry.Facts` (JSON-loaded,
+`wiz-notes/scry-s1-prep.md`). It is the model half of S1: a `Scry.Schema.Facts` (JSON-loaded,
 or produced by the tree-sitter shim through `Scry.Native.toCstStore`) converts to
 columns with `ofFacts`, and `toFacts` converts back, so the Wiz model stays the
 checkable view and the native store is what scales.
@@ -63,7 +63,7 @@ def Scry.CstStore.cstMaxNodes : Nat := 4294967294
 
 /-- `(start << 32) | stop`: a span in one `Word.U64` column (both offsets fit in 32 bits,
 which S1 checks when the shim fills the column). -/
-def Scry.CstStore.packSpan (s : Scry.Span) : Word.U64 :=
+def Scry.CstStore.packSpan (s : Scry.Schema.Span) : Word.U64 :=
   Word.UIntN.lor (Word.UIntN.shiftLeft (Word.U64.ofNat s.start) 32) (Word.U64.ofNat s.stop)
 
 /-- The span's start (the high 32 bits). -/
@@ -74,13 +74,13 @@ def Scry.CstStore.spanStop (w : Word.U64) : Nat :=
   Word.UIntN.toNat (Word.UIntN.land w (Word.U64.ofNat 4294967295))
 
 /-- A node's flags: 1 named, 2 `ERROR`, 4 `MISSING`. -/
-def Scry.CstStore.nodeFlags (n : Scry.Node) : Nat :=
+def Scry.CstStore.nodeFlags (n : Scry.Schema.Node) : Nat :=
   Nat.add (match n.named with | .true => 1 | .false => 0)
     (Nat.add (match n.isError with | .true => 2 | .false => 0)
       (match n.missing with | .true => 4 | .false => 0))
 
 /-- A parent column entry: `parent + 1`, 0 for a root. -/
-def Scry.CstStore.parentEntry (p : Option Scry.NodeId) : Nat := match p with
+def Scry.CstStore.parentEntry (p : Option Scry.Schema.NodeId) : Nat := match p with
   | .none => 0
   | .some x => Nat.succ x.n
 
@@ -207,23 +207,23 @@ def Scry.CstStore.fieldName (s : Scry.CstStore) (i : Nat) : String :=
   Intern.InternTable.lookup s.fields (WordArray.U32Array.get s.fieldCol i)
 
 /-- Node `i`'s span. -/
-def Scry.CstStore.spanOf (s : Scry.CstStore) (i : Nat) : Scry.Span :=
+def Scry.CstStore.spanOf (s : Scry.CstStore) (i : Nat) : Scry.Schema.Span :=
   let w := WordArray.U64Array.get s.spans i;
-  Scry.Span.mk (Scry.CstStore.spanStart w) (Scry.CstStore.spanStop w)
+  Scry.Schema.Span.mk (Scry.CstStore.spanStart w) (Scry.CstStore.spanStop w)
 
 /-- Node `i`'s parent, `none` for a root. -/
-def Scry.CstStore.parentOf (s : Scry.CstStore) (i : Nat) : Option Scry.NodeId :=
+def Scry.CstStore.parentOf (s : Scry.CstStore) (i : Nat) : Option Scry.Schema.NodeId :=
   let p := Word.UIntN.toNat (WordArray.U32Array.get s.parent i);
   match Nat.beq p 0 with
   | .true => .none
-  | .false => .some (Scry.nodeId (Nat.sub p 1))
+  | .false => .some (Scry.Schema.nodeId (Nat.sub p 1))
 
 /-- Node `i`'s next sibling, `none` for a last child. -/
-def Scry.CstStore.nextSiblingOf (s : Scry.CstStore) (i : Nat) : Option Scry.NodeId :=
+def Scry.CstStore.nextSiblingOf (s : Scry.CstStore) (i : Nat) : Option Scry.Schema.NodeId :=
   let p := Word.UIntN.toNat (WordArray.U32Array.get s.nextSib i);
   match Nat.beq p 0 with
   | .true => .none
-  | .false => .some (Scry.nodeId (Nat.sub p 1))
+  | .false => .some (Scry.Schema.nodeId (Nat.sub p 1))
 
 /-- Pair two equal-length lists (the shorter one's length). -/
 def Scry.CstStore.zipU32 : List Word.U32 → List Word.U32 → List (Word.U32 × Word.U32)
@@ -235,32 +235,32 @@ The obvious `WordArray.U32Array.toList` + `Text.List.drop` version is **O(nodes)
 the whole column), which made lowering the 1.1 M-node `parser.c` quadratic; this walk is
 O(children). -/
 partial def Scry.CstStore.arcsFrom (s : Scry.CstStore) (lo hi : Nat) :
-    List (Scry.NodeId × Word.U32) :=
+    List (Scry.Schema.NodeId × Word.U32) :=
   match Nat.lt lo hi with
   | .false => .nil
   | .true => List.cons
-      (Scry.nodeId (Word.UIntN.toNat (WordArray.U32Array.get s.children lo)), WordArray.U32Array.get s.childField lo)
+      (Scry.Schema.nodeId (Word.UIntN.toNat (WordArray.U32Array.get s.children lo)), WordArray.U32Array.get s.childField lo)
       (Scry.CstStore.arcsFrom s (Nat.succ lo) hi)
 
 /-- Node `i`'s children, in tree order, with their field ids. -/
-def Scry.CstStore.childArcs (s : Scry.CstStore) (i : Nat) : List (Scry.NodeId × Word.U32) :=
+def Scry.CstStore.childArcs (s : Scry.CstStore) (i : Nat) : List (Scry.Schema.NodeId × Word.U32) :=
   let lo := Word.UIntN.toNat (WordArray.U32Array.get s.childOff i);
   let hi := Word.UIntN.toNat (WordArray.U32Array.get s.childOff (Nat.succ i));
   Scry.CstStore.arcsFrom s lo hi
 
 /-- Node `i`'s children, in tree order. -/
-def Scry.CstStore.childrenOf (s : Scry.CstStore) (i : Nat) : List Scry.NodeId :=
+def Scry.CstStore.childrenOf (s : Scry.CstStore) (i : Nat) : List Scry.Schema.NodeId :=
   Text.List.map (fun p => p.1) (Scry.CstStore.childArcs s i)
 
 /-- The child of node `i` through field id `fid` (the first one, if any). -/
-def Scry.CstStore.childIn (s : Scry.CstStore) (i : Nat) (fid : Word.U32) : Option Scry.NodeId :=
+def Scry.CstStore.childIn (s : Scry.CstStore) (i : Nat) (fid : Word.U32) : Option Scry.Schema.NodeId :=
   match Text.List.find (fun p => Word.UIntN.beq p.2 fid) (Scry.CstStore.childArcs s i) with
   | .some p => .some p.1
   | .none => .none
 
 /-- Every child of node `i` through field id `fid`, in tree order (a field that may hold
 several children, e.g. `declarator` on a `type_definition`). -/
-def Scry.CstStore.childrenIn (s : Scry.CstStore) (i : Nat) (fid : Word.U32) : List Scry.NodeId :=
+def Scry.CstStore.childrenIn (s : Scry.CstStore) (i : Nat) (fid : Word.U32) : List Scry.Schema.NodeId :=
   Text.List.map (fun p => p.1) (Text.List.filter (fun p => Word.UIntN.beq p.2 fid) (Scry.CstStore.childArcs s i))
 
 /-- Node `i`'s field id on its parent arc. -/
@@ -289,7 +289,7 @@ structural recursion would have to pass the current element along, which Wiz's
 termination checker refuses). -/
 def Scry.CstStore.rowPairs (row : List Nat) : List (Nat × Nat) :=
   Text.List.map (fun j => (WordArray.List.getD row j 0, WordArray.List.getD row (Nat.succ j) 0))
-    (Scry.schemaRange (Nat.sub (List.length row) 1))
+    (Scry.Schema.schemaRange (Nat.sub (List.length row) 1))
 
 /-- The value for key `i` (0 when absent), with the +1 sentinel. -/
 def Scry.CstStore.nextEntryOf (pairs : List (Nat × Nat)) (i : Nat) : Nat :=
@@ -297,11 +297,11 @@ def Scry.CstStore.nextEntryOf (pairs : List (Nat × Nat)) (i : Nat) : Nat :=
   | .none => 0
   | .some p => Nat.succ p.2
 
-/-- Build `s`'s columns from a validated `Scry.Facts`. The node kind and field columns
+/-- Build `s`'s columns from a validated `Scry.Schema.Facts`. The node kind and field columns
 are interned once; the CSR is `Facts.out` (so children keep tree order); the next
 sibling column is that CSR's consecutive pairs. JSON v1 has no per-node file column, so
 `fileCol` is 0 here (the shim sets it when one store holds several files). -/
-def Scry.CstStore.ofFacts (f : Scry.Facts) : Scry.CstStore :=
+def Scry.CstStore.ofFacts (f : Scry.Schema.Facts) : Scry.CstStore :=
   let nodeCount := List.length f.nodes;
   let kindP := Intern.InternTable.internAll Intern.InternTable.empty (Text.List.map (fun n => n.kind) f.nodes);
   let fieldP := Intern.InternTable.internAll Intern.InternTable.empty
@@ -311,8 +311,8 @@ def Scry.CstStore.ofFacts (f : Scry.Facts) : Scry.CstStore :=
   let fieldIds := fieldP.2;
   let edgeLabelIds := Text.List.drop nodeCount fieldIds;
   let pairs := Text.List.concat (Text.List.map
-    (fun i => Scry.CstStore.rowPairs (Text.List.map (fun p => p.1.n) (Scry.arcsAt f.out i)))
-    (Scry.schemaRange nodeCount));
+    (fun i => Scry.CstStore.rowPairs (Text.List.map (fun p => p.1.n) (Scry.Schema.arcsAt f.out i)))
+    (Scry.Schema.schemaRange nodeCount));
   let tupleCounts := Text.List.map (fun r => Nat.mul (List.length r.tuples) r.arity) f.relations;
   let flatTuples := Text.List.concat (Text.List.map (fun r => Text.List.concat r.tuples) f.relations);
   Scry.CstStore.mk
@@ -327,7 +327,7 @@ def Scry.CstStore.ofFacts (f : Scry.Facts) : Scry.CstStore :=
     (WordArray.U64Array.ofList (Text.List.map (fun n => Scry.CstStore.packSpan n.span) f.nodes))
     (WordArray.U32Array.replicate nodeCount (Word.U32.ofNat 0))
     (WordArray.U32Array.ofList (Text.List.map (fun i => Word.U32.ofNat (Scry.CstStore.nextEntryOf pairs i))
-      (Scry.schemaRange nodeCount)))
+      (Scry.Schema.schemaRange nodeCount)))
     (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat f.out.offsets))
     (WordArray.U32Array.ofList (Text.List.map (fun n => Word.U32.ofNat n.n) f.out.targets))
     (WordArray.U32Array.ofList (Text.List.map (fun lab => match Intern.InternTable.find fieldP.1 lab with
@@ -339,35 +339,35 @@ def Scry.CstStore.ofFacts (f : Scry.Facts) : Scry.CstStore :=
     (WordArray.U64Array.ofList (Text.List.map (fun s => Word.U64.ofNat s.bytes) f.files))
     relP.1
     (WordArray.U32Array.ofList (Text.List.map (fun r => Word.U32.ofNat r.arity) f.relations))
-    (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat (Scry.offsetsOf tupleCounts 0)))
+    (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat (Scry.Schema.offsetsOf tupleCounts 0)))
     (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat flatTuples))
 
 -- ## Back to the model
 
 /-- The nodes of `s`, in id order. -/
-def Scry.CstStore.nodesOf (s : Scry.CstStore) : List Scry.Node :=
-  Text.List.map (fun i => Scry.Node.mk (Scry.nodeId i) (Scry.CstStore.kindName s i)
+def Scry.CstStore.nodesOf (s : Scry.CstStore) : List Scry.Schema.Node :=
+  Text.List.map (fun i => Scry.Schema.Node.mk (Scry.Schema.nodeId i) (Scry.CstStore.kindName s i)
     (Scry.CstStore.fieldName s i) (Scry.CstStore.parentOf s i) (Scry.CstStore.spanOf s i)
     (Scry.CstStore.namedOf s i) (Scry.CstStore.errorOf s i) (Scry.CstStore.missingOf s i))
-    (Scry.schemaRange (Scry.CstStore.nodeCount s))
+    (Scry.Schema.schemaRange (Scry.CstStore.nodeCount s))
 
 /-- The edges of `s`, in id order. -/
-def Scry.CstStore.edgesOf (s : Scry.CstStore) : List Scry.Edge :=
-  Text.List.map (fun i => Scry.Edge.mk (Scry.edgeId i)
-    (Scry.nodeId (Word.UIntN.toNat (WordArray.U32Array.get s.edgeSrc i)))
-    (Scry.nodeId (Word.UIntN.toNat (WordArray.U32Array.get s.edgeDst i)))
+def Scry.CstStore.edgesOf (s : Scry.CstStore) : List Scry.Schema.Edge :=
+  Text.List.map (fun i => Scry.Schema.Edge.mk (Scry.Schema.edgeId i)
+    (Scry.Schema.nodeId (Word.UIntN.toNat (WordArray.U32Array.get s.edgeSrc i)))
+    (Scry.Schema.nodeId (Word.UIntN.toNat (WordArray.U32Array.get s.edgeDst i)))
     (Intern.InternTable.lookup s.fields (WordArray.U32Array.get s.edgeLabel i)))
-    (Scry.schemaRange (Scry.CstStore.edgeCount s))
+    (Scry.Schema.schemaRange (Scry.CstStore.edgeCount s))
 
 /-- The `arity` relation-tuple values at offsets `lo … lo+arity-1`, read from
 `relTuples` by index. Reading the array directly keeps one row O(arity); the older
 `WordArray.U32Array.toList` + `Text.List.drop` per row was O(tuples) per row, O(tuples²) for the store. -/
 def Scry.CstStore.tupleRow (s : Scry.CstStore) (lo arity : Nat) : List Nat :=
   Text.List.map (fun k => Word.UIntN.toNat (WordArray.U32Array.get s.relTuples (Nat.add lo k)))
-    (Scry.schemaRange arity)
+    (Scry.Schema.schemaRange arity)
 
 /-- The relations of `s`, in id order. -/
-def Scry.CstStore.relationsOf (s : Scry.CstStore) : List Scry.Relation :=
+def Scry.CstStore.relationsOf (s : Scry.CstStore) : List Scry.Schema.Relation :=
   Text.List.map (fun i =>
     let lo := Word.UIntN.toNat (WordArray.U32Array.get s.relOff i);
     let hi := Word.UIntN.toNat (WordArray.U32Array.get s.relOff (Nat.succ i));
@@ -377,14 +377,14 @@ def Scry.CstStore.relationsOf (s : Scry.CstStore) : List Scry.Relation :=
       | .succ _ => Nat.div (Nat.sub hi lo) arity;
     let row := fun (j : Nat) =>
       Scry.CstStore.tupleRow s (Nat.add lo (Nat.mul j arity)) arity;
-    Scry.Relation.mk (Scry.Id.mk i) (Intern.InternTable.lookup s.relNames (Word.U32.ofNat i)) arity
-      (Text.List.map row (Scry.schemaRange count)))
-    (Scry.schemaRange (Scry.CstStore.relationCount s))
+    Scry.Schema.Relation.mk (Scry.Schema.Id.mk i) (Intern.InternTable.lookup s.relNames (Word.U32.ofNat i)) arity
+      (Text.List.map row (Scry.Schema.schemaRange count)))
+    (Scry.Schema.schemaRange (Scry.CstStore.relationCount s))
 
 /-- The store's source files, in id order. -/
-def Scry.CstStore.filesOf (s : Scry.CstStore) : List Scry.SourceFile :=
-  Text.List.map (fun i => Scry.SourceFile.mk i (Intern.InternTable.lookup s.paths (Word.U32.ofNat i))
-    (Word.UIntN.toNat (WordArray.U64Array.get s.bytes i))) (Scry.schemaRange (Intern.InternTable.size s.paths))
+def Scry.CstStore.filesOf (s : Scry.CstStore) : List Scry.Schema.SourceFile :=
+  Text.List.map (fun i => Scry.Schema.SourceFile.mk i (Intern.InternTable.lookup s.paths (Word.U32.ofNat i))
+    (Word.UIntN.toNat (WordArray.U64Array.get s.bytes i))) (Scry.Schema.schemaRange (Intern.InternTable.size s.paths))
 
 /-- File `i`'s path (the interned path table; `""` when it is not there). -/
 def Scry.CstStore.pathName (s : Scry.CstStore) (i : Nat) : String :=
@@ -392,7 +392,7 @@ def Scry.CstStore.pathName (s : Scry.CstStore) (i : Nat) : String :=
 
 /-- The model view of the columns, checked by `Scry.Facts.finishFacts` (ids in order,
 endpoints and parents in range, spans ordered, tuple lengths = arity). -/
-def Scry.CstStore.toFacts (s : Scry.CstStore) : Except String Scry.Facts :=
+def Scry.CstStore.toFacts (s : Scry.CstStore) : Except String Scry.Schema.Facts :=
   Scry.Facts.finishFacts "scry-facts" 1 s.language (Scry.CstStore.filesOf s)
     (Scry.CstStore.nodesOf s) (Scry.CstStore.edgesOf s) (Scry.CstStore.relationsOf s)
 
@@ -412,24 +412,24 @@ def Scry.CstStore.depthAt (s : Scry.CstStore) : Nat → Nat → Nat
 /-- The longest parent chain in `s` (0 for an empty store). -/
 def Scry.CstStore.maxDepth (s : Scry.CstStore) : Nat :=
   let fuel := Nat.succ (Scry.CstStore.nodeCount s);
-  Text.List.foldl (fun m i => Scry.bumpMax m (Scry.CstStore.depthAt s fuel i)) 0
-    (Scry.schemaRange (Scry.CstStore.nodeCount s))
+  Text.List.foldl (fun m i => Scry.Schema.bumpMax m (Scry.CstStore.depthAt s fuel i)) 0
+    (Scry.Schema.schemaRange (Scry.CstStore.nodeCount s))
 
 /-- Nodes with no parent. -/
 def Scry.CstStore.rootCount (s : Scry.CstStore) : Nat :=
   List.length (Text.List.filter (fun i => Nat.beq (Scry.CstStore.parentIdx s i) 0)
-    (Scry.schemaRange (Scry.CstStore.nodeCount s)))
+    (Scry.Schema.schemaRange (Scry.CstStore.nodeCount s)))
 
 /-- The first `ERROR`/`MISSING` node, in node (source) order. A recovery diagnostic
 points here when the whole translation unit is partial. -/
 def Scry.CstStore.firstError (s : Scry.CstStore) : Option Nat :=
   Text.List.find (fun i => Bool.or (Scry.CstStore.errorOf s i)
-    (Scry.CstStore.missingOf s i)) (Scry.schemaRange (Scry.CstStore.nodeCount s))
+    (Scry.CstStore.missingOf s i)) (Scry.Schema.schemaRange (Scry.CstStore.nodeCount s))
 
 /-- `ERROR` or `MISSING` nodes. -/
 def Scry.CstStore.errorCount (s : Scry.CstStore) : Nat :=
   List.length (Text.List.filter (fun i => Bool.or (Scry.CstStore.errorOf s i)
-    (Scry.CstStore.missingOf s i)) (Scry.schemaRange (Scry.CstStore.nodeCount s)))
+    (Scry.CstStore.missingOf s i)) (Scry.Schema.schemaRange (Scry.CstStore.nodeCount s)))
 
 /-- The number of relation tuples (not values: a tuple has `arity` values). -/
 def Scry.CstStore.tupleCount (s : Scry.CstStore) : Nat :=
@@ -441,24 +441,24 @@ def Scry.CstStore.tupleCount (s : Scry.CstStore) : Nat :=
       let lo := Word.UIntN.toNat (WordArray.U32Array.get s.relOff r);
       let hi := Word.UIntN.toNat (WordArray.U32Array.get s.relOff (Nat.succ r));
       Nat.add acc (Nat.div (Nat.sub hi lo) arity))
-    0 (Scry.schemaRange (Scry.CstStore.relationCount s))
+    0 (Scry.Schema.schemaRange (Scry.CstStore.relationCount s))
 
-/-- The stats block, from the columns (same shape as `Scry.statsOf` on the model).
+/-- The stats block, from the columns (same shape as `Scry.Schema.statsOf` on the model).
 The histograms are one pass per column into a `WordArray.U32Array`, rendered in first-appearance
 order (as before), so `statsOf` costs O(nodes) and allocates O(distinct kinds + fields)
 strings, not one string per node. `tuples` counts tuples, not values. -/
-def Scry.CstStore.statsOf (s : Scry.CstStore) : Scry.Stats :=
+def Scry.CstStore.statsOf (s : Scry.CstStore) : Scry.Schema.Stats :=
   let n := Scry.CstStore.nodeCount s;
-  let kh := Scry.histogramOfColumn (Intern.InternTable.size s.kinds) s.kindCol;
-  let lh := Scry.histogramOfColumn (Intern.InternTable.size s.fields) s.edgeLabel;
+  let kh := Scry.Schema.histogramOfColumn (Intern.InternTable.size s.kinds) s.kindCol;
+  let lh := Scry.Schema.histogramOfColumn (Intern.InternTable.size s.fields) s.edgeLabel;
   let fuel := Nat.succ n;
-  Scry.Stats.mk (Intern.InternTable.size s.paths) n (Scry.CstStore.edgeCount s)
+  Scry.Schema.Stats.mk (Intern.InternTable.size s.paths) n (Scry.CstStore.edgeCount s)
     (Scry.CstStore.relationCount s) (Scry.CstStore.tupleCount s)
-    (Scry.rootCountOfColumn s.parent)
-    (Scry.maxDepthOfColumn (Scry.CstStore.depthAt s fuel) n s.parent)
-    (Scry.errorCountOfColumn s.flags)
-    (Scry.countsOfHistogram (fun i => Intern.InternTable.lookup s.kinds (Word.U32.ofNat i)) kh)
-    (Scry.countsOfHistogram (fun i => Intern.InternTable.lookup s.fields (Word.U32.ofNat i)) lh)
+    (Scry.Schema.rootCountOfColumn s.parent)
+    (Scry.Schema.maxDepthOfColumn (Scry.CstStore.depthAt s fuel) n s.parent)
+    (Scry.Schema.errorCountOfColumn s.flags)
+    (Scry.Schema.countsOfHistogram (fun i => Intern.InternTable.lookup s.kinds (Word.U32.ofNat i)) kh)
+    (Scry.Schema.countsOfHistogram (fun i => Intern.InternTable.lookup s.fields (Word.U32.ofNat i)) lh)
 
 /-- The store's kind id for a kind name (the generated schema's `C.Kind.name` way in). -/
 def Scry.CstStore.kindIdOf (s : Scry.CstStore) (name : String) : Option Word.U32 :=
@@ -511,7 +511,7 @@ def Scry.CstStore.relRows (s : Scry.CstStore) (i : Nat) : List String :=
     | .succ _ => Nat.div (Nat.sub hi lo) arity;
   let rows := Text.List.map (fun j =>
     Scry.CstStore.tupleRow s (Nat.add lo (Nat.mul j arity)) arity)
-    (Scry.schemaRange count);
+    (Scry.Schema.schemaRange count);
   List.append
     [Scry.CstStore.cstEnc (Intern.InternTable.lookup s.relNames (Word.U32.ofNat i)) ++ "\t"
       ++ Text.Nat.repr arity ++ "\t" ++ Text.Nat.repr (List.length rows)]
@@ -519,7 +519,7 @@ def Scry.CstStore.relRows (s : Scry.CstStore) (i : Nat) : List String :=
 
 /-- The names of an intern table, by id (for rendering the spill format). -/
 def Scry.CstStore.tableNames (t : Intern.InternTable) : List String :=
-  Text.List.map (fun i => Intern.InternTable.lookup t (Word.U32.ofNat i)) (Scry.schemaRange (Intern.InternTable.size t))
+  Text.List.map (fun i => Intern.InternTable.lookup t (Word.U32.ofNat i)) (Scry.Schema.schemaRange (Intern.InternTable.size t))
 
 /-- The store as the `scry-cst 1` text format (see the module doc). -/
 def Scry.CstStore.render (s : Scry.CstStore) : String :=
@@ -530,10 +530,10 @@ def Scry.CstStore.render (s : Scry.CstStore) : String :=
   let fieldLines := Text.List.map Scry.CstStore.cstEnc (Scry.CstStore.tableNames s.fields);
   let pathLines := Text.List.map Scry.CstStore.cstEnc (Scry.CstStore.tableNames s.paths);
   let byteLines := Text.List.map (fun i => Text.Nat.repr (Word.UIntN.toNat (WordArray.U64Array.get s.bytes i)))
-    (Scry.schemaRange (WordArray.U64Array.size s.bytes));
-  let nodeLines := Text.List.map (Scry.CstStore.nodeRow s) (Scry.schemaRange n);
-  let edgeLines := Text.List.map (Scry.CstStore.edgeRow s) (Scry.schemaRange m);
-  let relLines := Text.List.concat (Text.List.map (Scry.CstStore.relRows s) (Scry.schemaRange r));
+    (Scry.Schema.schemaRange (WordArray.U64Array.size s.bytes));
+  let nodeLines := Text.List.map (Scry.CstStore.nodeRow s) (Scry.Schema.schemaRange n);
+  let edgeLines := Text.List.map (Scry.CstStore.edgeRow s) (Scry.Schema.schemaRange m);
+  let relLines := Text.List.concat (Text.List.map (Scry.CstStore.relRows s) (Scry.Schema.schemaRange r));
   let l0 := ["scry-cst 1",
     "language\t" ++ Scry.CstStore.cstEnc s.language,
     "kinds\t" ++ Text.Nat.repr (Intern.InternTable.size s.kinds)];
@@ -636,7 +636,7 @@ def Scry.CstStore.rowAt (row : List Nat) (i : Nat) : Nat := WordArray.List.getD 
 order). -/
 def Scry.CstStore.csrOfRows (n : Nat) (edgeRows : List (List Nat)) : List (List (List Nat)) :=
   Text.List.map (fun i => Text.List.filter (fun e => Nat.beq (Scry.CstStore.rowAt e 0) i) edgeRows)
-    (Scry.schemaRange n)
+    (Scry.Schema.schemaRange n)
 
 /-- Build a store from parsed tables (the sections of `scry-cst 1`). The CSR and
 next-sibling columns are derived from the edge rows, so a spill file need not write
@@ -666,11 +666,11 @@ def Scry.CstStore.finish (language : String) (kindNames fieldNames paths : List 
             (WordArray.U32Array.ofList (Text.List.map (fun r => Word.U32.ofNat (Scry.CstStore.rowAt r 2)) nodeRows))
             (WordArray.U32Array.ofList (Text.List.map (fun r => Word.U32.ofNat (Scry.CstStore.rowAt r 3)) nodeRows))
             (WordArray.U64Array.ofList (Text.List.map (fun r => Scry.CstStore.packSpan
-              (Scry.Span.mk (Scry.CstStore.rowAt r 5) (Scry.CstStore.rowAt r 6))) nodeRows))
+              (Scry.Schema.Span.mk (Scry.CstStore.rowAt r 5) (Scry.CstStore.rowAt r 6))) nodeRows))
             (WordArray.U32Array.ofList (Text.List.map (fun r => Word.U32.ofNat (Scry.CstStore.rowAt r 4)) nodeRows))
             (WordArray.U32Array.ofList (Text.List.map (fun i => Word.U32.ofNat (Scry.CstStore.nextEntryOf pairs i))
-              (Scry.schemaRange n)))
-            (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat (Scry.offsetsOf
+              (Scry.Schema.schemaRange n)))
+            (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat (Scry.Schema.offsetsOf
               (Text.List.map List.length rows) 0)))
             (WordArray.U32Array.ofList (Text.List.concat (Text.List.map (fun row =>
               Text.List.map (fun e => Word.U32.ofNat (Scry.CstStore.rowAt e 1)) row) rows)))
@@ -682,7 +682,7 @@ def Scry.CstStore.finish (language : String) (kindNames fieldNames paths : List 
             (WordArray.U64Array.ofList (Text.List.map Word.U64.ofNat bytes))
             (Intern.InternTable.internAll Intern.InternTable.empty (Text.List.map (fun r => r.name) rels)).1
             (WordArray.U32Array.ofList (Text.List.map (fun r => Word.U32.ofNat r.arity) rels))
-            (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat (Scry.offsetsOf tupleCounts 0)))
+            (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat (Scry.Schema.offsetsOf tupleCounts 0)))
             (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat flat));
           match Scry.CstStore.toFacts store with
           | .error e => .error ("scry-cst: " ++ e)

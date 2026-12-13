@@ -41,7 +41,7 @@ structure Scry.Fuzz.FuzzSpan where
   /-- `root`, `node`, `ERROR`, `MISSING` or `ERROR+MISSING`. -/
   status : String
   /-- The byte range `[start, stop)`. -/
-  span : Scry.Span
+  span : Scry.Schema.Span
   /-- 1-based line of `start`. -/
   line : Nat
   /-- 1-based **character** column of `start`. -/
@@ -151,7 +151,7 @@ def Scry.Fuzz.fuzzInputOf (path : String) (bytes : Nat) (text : String) (s : Scr
 -- ## Offset mapping
 
 /-- Whether `off` is inside the node's inclusive byte range. -/
-def Scry.Fuzz.fuzzContains (sp : Scry.Span) (off : Nat) : Bool :=
+def Scry.Fuzz.fuzzContains (sp : Scry.Schema.Span) (off : Nat) : Bool :=
   Bool.and (Nat.le sp.start off) (Nat.le off sp.stop)
 
 /-- Whether node `cand` is a better (smaller, then later) span than `best`. -/

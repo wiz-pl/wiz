@@ -100,7 +100,7 @@ def Scry.Eval.stepIdIn {L : Type} (eqL : L → L → Bool) (fact : Scry.Eval.PFa
   | .cons (f, id) rest =>
     if Scry.Eval.pfactEq eqL fact f then .some id else Scry.Eval.stepIdIn eqL fact rest
 
-def Scry.Eval.State.stepIdOf {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
+def Scry.Eval.State.stepIdOf {L : Type} (st : Scry.Eval.State L) (ops : Scry.Datalog.LatOps L)
     (fact : Scry.Eval.PFact L) : Option Nat :=
   match WordMap.U64Map.find st.stepIdx (Scry.Eval.factHash fact) with
   | .none => .none
@@ -147,7 +147,7 @@ def Scry.Eval.findStepA {L : Type} (eqL : L → L → Bool) (fact : Scry.Eval.PF
       else Scry.Eval.findStepA eqL fact steps k
     | .false => Scry.Eval.findStepA eqL fact steps k
 
-def Scry.Eval.State.findStep {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
+def Scry.Eval.State.findStep {L : Type} (st : Scry.Eval.State L) (ops : Scry.Datalog.LatOps L)
     (fact : Scry.Eval.PFact L) : Option (Scry.Eval.ProofStep L) :=
   match st.stepIdOf ops fact with
   | .some id => Scry.Eval.stepByIdA st.steps id
@@ -158,7 +158,7 @@ def Scry.Eval.State.findStep {L : Type} (st : Scry.Eval.State L) (ops : Scry.Lat
 /-- The projection of a step's fact. -/
 def Scry.Eval.ProofStep.rel {L : Type} (s : Scry.Eval.ProofStep L) : Nat := s.fact.rel
 
-def Scry.Eval.State.premiseTuple {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
+def Scry.Eval.State.premiseTuple {L : Type} (st : Scry.Eval.State L) (ops : Scry.Datalog.LatOps L)
     (rel : Nat) (row : List Word.U64) : List Nat :=
   match st.stepIdOf ops (Scry.Eval.PFact.mk rel row .none) with
   | .some id => .cons id .nil
@@ -166,7 +166,7 @@ def Scry.Eval.State.premiseTuple {L : Type} (st : Scry.Eval.State L) (ops : Scry
     | .some s => .cons s.id .nil
     | .none => .nil
 
-def Scry.Eval.State.premiseLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
+def Scry.Eval.State.premiseLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.Datalog.LatOps L)
     (rel : Nat) (key : List Word.U64) (v : L) : List Nat :=
   match st.stepIdOf ops (Scry.Eval.PFact.mk rel key (.some v)) with
   | .some id => .cons id .nil
@@ -190,7 +190,7 @@ def Scry.Eval.State.addTuple {L : Type} (st : Scry.Eval.State L) (rel : Nat) (ro
 
 /-- Add an EDB lattice fact (no rule): join its value in and record a step when the value
 moves. -/
-def Scry.Eval.State.addLatFact {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
+def Scry.Eval.State.addLatFact {L : Type} (st : Scry.Eval.State L) (ops : Scry.Datalog.LatOps L)
     (rel : Nat) (key : List Word.U64) (v : L) : Scry.Eval.State L :=
   match st with
   | .mk db steps next idx =>
@@ -220,7 +220,7 @@ def Scry.Eval.State.addDerivedTuple {L : Type} (st : Scry.Eval.State L) (rule : 
     | (db', .false) => (Scry.Eval.State.mk db' steps next idx, .false)
 
 /-- A derived lattice value: join it in and record a step if the value moved. -/
-def Scry.Eval.State.addDerivedLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
+def Scry.Eval.State.addDerivedLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.Datalog.LatOps L)
     (rule : Nat) (premises : List Nat) (rel : Nat) (key : List Word.U64) (v : L) : Scry.Eval.State L × Bool :=
   match st with
   | .mk db steps next idx =>
@@ -251,7 +251,7 @@ def Scry.Eval.Env.bindVal {L : Type} (env : Scry.Eval.Env L) (n : Nat) (v : Word
   | .none => .some (Scry.Eval.Env.mk (.cons (n, v) env.vals) env.lats)
   | .some old => if Scry.Store.eqU64 old v then .some env else .none
 
-def Scry.Eval.Env.bindLat {L : Type} (env : Scry.Eval.Env L) (ops : Scry.LatOps L) (n : Nat) (v : L) :
+def Scry.Eval.Env.bindLat {L : Type} (env : Scry.Eval.Env L) (ops : Scry.Datalog.LatOps L) (n : Nat) (v : L) :
     Option (Scry.Eval.Env L) :=
   match Scry.Eval.envGet n env.lats with
   | .none => .some (Scry.Eval.Env.mk env.vals (.cons (n, v) env.lats))
@@ -261,14 +261,14 @@ def Scry.Eval.Env.empty {L : Type} : Scry.Eval.Env L := Scry.Eval.Env.mk .nil .n
 
 -- ## Term and lattice-expression evaluation
 
-def Scry.Eval.Term.eval (env : List (Nat × Word.U64)) : Scry.Term → Word.U64
+def Scry.Eval.Term.eval (env : List (Nat × Word.U64)) : Scry.Datalog.Term → Word.U64
   | .var n => match Scry.Eval.envGet n env with
     | .none => Word.U64.ofNat 0
     | .some v => v
   | .lit v => v
 
-def Scry.Eval.LExpr.eval {L : Type} (ops : Scry.LatOps L) (funcs : List (L → L)) :
-    Scry.LExpr L → List (Nat × L) → L
+def Scry.Eval.LExpr.eval {L : Type} (ops : Scry.Datalog.LatOps L) (funcs : List (L → L)) :
+    Scry.Datalog.LExpr L → List (Nat × L) → L
   | .lit v, _ => v
   | .var n, env => match Scry.Eval.envGet n env with
     | .none => ops.bot
@@ -281,8 +281,8 @@ def Scry.Eval.LExpr.eval {L : Type} (ops : Scry.LatOps L) (funcs : List (L → L
 
 -- ## Matching a body
 
-def Scry.Eval.unifyTerms {L : Type} (ops : Scry.LatOps L) :
-    List Scry.Term → List Word.U64 → Scry.Eval.Env L → Option (Scry.Eval.Env L)
+def Scry.Eval.unifyTerms {L : Type} (ops : Scry.Datalog.LatOps L) :
+    List Scry.Datalog.Term → List Word.U64 → Scry.Eval.Env L → Option (Scry.Eval.Env L)
   | .nil, .nil, env => .some env
   | .nil, .cons _ _, _ => .none
   | .cons _ _, .nil, _ => .none
@@ -296,8 +296,8 @@ def Scry.Eval.unifyTerms {L : Type} (ops : Scry.LatOps L) :
 /-- The `(column, value)` pairs an atom already knows: a literal, or a variable bound by
 an earlier atom. The fold keeps every bound column; the store picks the shortest index
 bucket (deterministically breaking ties by the fold's order). -/
-def Scry.Eval.boundArgs (vals : List (Nat × Word.U64)) (args : List Scry.Term) : List (Nat × Word.U64) :=
-  (Text.List.foldl (fun (acc : Nat × List (Nat × Word.U64)) (t : Scry.Term) =>
+def Scry.Eval.boundArgs (vals : List (Nat × Word.U64)) (args : List Scry.Datalog.Term) : List (Nat × Word.U64) :=
+  (Text.List.foldl (fun (acc : Nat × List (Nat × Word.U64)) (t : Scry.Datalog.Term) =>
     match t with
     | .lit v => (Nat.succ acc.1, .cons (acc.1, v) acc.2)
     | .var n => match Scry.Eval.envGet n vals with
@@ -308,7 +308,7 @@ def Scry.Eval.boundArgs (vals : List (Nat × Word.U64)) (args : List Scry.Term) 
 /-- The rows to try for a positive atom: the shortest column-index bucket over the bound
 columns, or the whole relation when no bound column is indexed. Candidate order inside a
 bucket is the relation's order, so matching results are unchanged. -/
-def Scry.Eval.candidateRows {L : Type} (st : Scry.Eval.State L) (rel : Nat) (args : List Scry.Term)
+def Scry.Eval.candidateRows {L : Type} (st : Scry.Eval.State L) (rel : Nat) (args : List Scry.Datalog.Term)
     (env : Scry.Eval.Env L) : List (List Word.U64) :=
   let t := Scry.Store.Db.tupleAt st.db rel;
   match t.candidates (Scry.Eval.boundArgs env.vals args) with
@@ -316,7 +316,7 @@ def Scry.Eval.candidateRows {L : Type} (st : Scry.Eval.State L) (rel : Nat) (arg
   | .none => t.toList
 
 def Scry.Eval.candidateLatEntries {L : Type} (st : Scry.Eval.State L) (rel : Nat)
-    (key : List Scry.Term) (env : Scry.Eval.Env L) : List (List Word.U64 × L) :=
+    (key : List Scry.Datalog.Term) (env : Scry.Eval.Env L) : List (List Word.U64 × L) :=
   let t := Scry.Store.Db.latAt st.db rel;
   match t.candidates (Scry.Eval.boundArgs env.vals key) with
   | .some es => es
@@ -324,7 +324,7 @@ def Scry.Eval.candidateLatEntries {L : Type} (st : Scry.Eval.State L) (rel : Nat
 
 /-- Does any row match? For a negation only existence matters, so stop at the first
 solution instead of building every environment and provenance list. -/
-def Scry.Eval.anyMatchRows {L : Type} (ops : Scry.LatOps L) (args : List Scry.Term) :
+def Scry.Eval.anyMatchRows {L : Type} (ops : Scry.Datalog.LatOps L) (args : List Scry.Datalog.Term) :
     List (List Word.U64) → Scry.Eval.Env L → Bool
   | .nil, _ => .false
   | .cons row rows, env =>
@@ -333,8 +333,8 @@ def Scry.Eval.anyMatchRows {L : Type} (ops : Scry.LatOps L) (args : List Scry.Te
     | .none => Scry.Eval.anyMatchRows ops args rows env
 
 /-- Match a positive tuple atom against a list of rows. -/
-def Scry.Eval.matchRows {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L) (rel : Nat)
-    (args : List Scry.Term) : List (List Word.U64) → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
+def Scry.Eval.matchRows {L : Type} (ops : Scry.Datalog.LatOps L) (st : Scry.Eval.State L) (rel : Nat)
+    (args : List Scry.Datalog.Term) : List (List Word.U64) → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
   | .nil, _ => .nil
   | .cons row rows, env =>
     match Scry.Eval.unifyTerms ops args row env with
@@ -343,8 +343,8 @@ def Scry.Eval.matchRows {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L
       .cons (env', st.premiseTuple ops rel row) (Scry.Eval.matchRows ops st rel args rows env)
 
 /-- Match a lattice atom against `(key, value)` entries. -/
-def Scry.Eval.matchLatEntries {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L) (rel : Nat)
-    (keyTerms : List Scry.Term) (vvar : Nat) :
+def Scry.Eval.matchLatEntries {L : Type} (ops : Scry.Datalog.LatOps L) (st : Scry.Eval.State L) (rel : Nat)
+    (keyTerms : List Scry.Datalog.Term) (vvar : Nat) :
     List (List Word.U64 × L) → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
   | .nil, _ => .nil
   | .cons e rest, env =>
@@ -356,7 +356,7 @@ def Scry.Eval.matchLatEntries {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.S
         .cons (env'', st.premiseLat ops rel e.1 e.2)
           (Scry.Eval.matchLatEntries ops st rel keyTerms vvar rest env)
 
-def Scry.Eval.Atom.matches {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L) (a : Scry.Atom)
+def Scry.Eval.Atom.matches {L : Type} (ops : Scry.Datalog.LatOps L) (st : Scry.Eval.State L) (a : Scry.Datalog.Atom)
     (env : Scry.Eval.Env L) : List (Scry.Eval.Env L × List Nat) :=
   match a with
   | .pos rel args =>
@@ -369,11 +369,11 @@ def Scry.Eval.Atom.matches {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.Stat
     Scry.Eval.matchLatEntries ops st rel key vv (Scry.Eval.candidateLatEntries st rel key env) env
 
 /-- `atoms` against the whole database: every match and the premise ids it used. -/
-def Scry.Eval.evalAtoms {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L) :
-    List Scry.Atom → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
+def Scry.Eval.evalAtoms {L : Type} (ops : Scry.Datalog.LatOps L) (st : Scry.Eval.State L) :
+    List Scry.Datalog.Atom → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
   | .nil, env => .cons (env, .nil) .nil
   | .cons a rest, env =>
-    Scry.concatMap (fun m =>
+    Scry.Datalog.concatMap (fun m =>
       Text.List.map (fun m' => (m'.1, List.append m.2 m'.2)) (Scry.Eval.evalAtoms ops st rest m.1))
       (Scry.Eval.Atom.matches ops st a env)
 
@@ -432,8 +432,8 @@ def Scry.Eval.deltaLatEntries {L : Type} (st : Scry.Eval.State L) (d : Scry.Eval
       | .some v => .cons (e.2, v) acc
     else acc) .nil d.lats
 
-def Scry.Eval.Atom.matchesDelta {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L)
-    (d : Scry.Eval.Delta L) (a : Scry.Atom) (env : Scry.Eval.Env L) : List (Scry.Eval.Env L × List Nat) :=
+def Scry.Eval.Atom.matchesDelta {L : Type} (ops : Scry.Datalog.LatOps L) (st : Scry.Eval.State L)
+    (d : Scry.Eval.Delta L) (a : Scry.Datalog.Atom) (env : Scry.Eval.Env L) : List (Scry.Eval.Env L × List Nat) :=
   match a with
   | .pos rel args => Scry.Eval.matchRows ops st rel args (Scry.Eval.deltaRows d rel) env
   | .lat rel key vv =>
@@ -441,11 +441,11 @@ def Scry.Eval.Atom.matchesDelta {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval
   | .neg _ _ => Scry.Eval.Atom.matches ops st a env
 
 /-- `evalAtoms`, with the atom at index `anchor` matched against the delta. -/
-def Scry.Eval.evalAtomsD {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L) (d : Scry.Eval.Delta L)
-    (anchor : Nat) : List Scry.Atom → Nat → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
+def Scry.Eval.evalAtomsD {L : Type} (ops : Scry.Datalog.LatOps L) (st : Scry.Eval.State L) (d : Scry.Eval.Delta L)
+    (anchor : Nat) : List Scry.Datalog.Atom → Nat → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
   | .nil, _, env => .cons (env, .nil) .nil
   | .cons a rest, i, env =>
-    Scry.concatMap (fun m =>
+    Scry.Datalog.concatMap (fun m =>
       Text.List.map (fun m' => (m'.1, List.append m.2 m'.2))
         (Scry.Eval.evalAtomsD ops st d anchor rest (Nat.succ i) m.1))
       (if Nat.beq i anchor then Scry.Eval.Atom.matchesDelta ops st d a env
@@ -464,7 +464,7 @@ def Scry.Eval.Round.empty {L : Type} (st : Scry.Eval.State L) : Scry.Eval.Round 
   Scry.Eval.Round.mk st .nil .nil
 
 /-- Apply one rule's matches: derive each head and record what is new. -/
-def Scry.Eval.applyMatches {L : Type} (p : Scry.Program L) (ri : Nat) (rule : Scry.Rule L) :
+def Scry.Eval.applyMatches {L : Type} (p : Scry.Datalog.Program L) (ri : Nat) (rule : Scry.Datalog.Rule L) :
     List (Scry.Eval.Env L × List Nat) → Scry.Eval.Round L → Scry.Eval.Round L
   | .nil, acc => acc
   | .cons m ms, (.mk accSt accT accL) =>
@@ -492,11 +492,11 @@ def Scry.Eval.applyMatches {L : Type} (p : Scry.Program L) (ri : Nat) (rule : Sc
 def Scry.Eval.inStratum (strat : List Nat) (s rel : Nat) : Bool :=
   Nat.beq (WordArray.List.getD strat rel 0) s
 
-def Scry.Eval.Atom.inStratum (strat : List Nat) (s : Nat) (a : Scry.Atom) : Bool :=
+def Scry.Eval.Atom.inStratum (strat : List Nat) (s : Nat) (a : Scry.Datalog.Atom) : Bool :=
   Scry.Eval.inStratum strat s a.rel
 
 /-- The body positions whose relation is in stratum `s`. -/
-def Scry.Eval.positionsIn (strat : List Nat) (s : Nat) : List Scry.Atom → Nat → List Nat
+def Scry.Eval.positionsIn (strat : List Nat) (s : Nat) : List Scry.Datalog.Atom → Nat → List Nat
   | .nil, _ => .nil
   | .cons a rest, i =>
     let rest' := Scry.Eval.positionsIn strat s rest (Nat.succ i);
@@ -505,7 +505,7 @@ def Scry.Eval.positionsIn (strat : List Nat) (s : Nat) : List Scry.Atom → Nat 
 /-- The positions in stratum `s` that the delta can actually wake: a recursive body
 position whose relation has no new fact contributes nothing this round. -/
 def Scry.Eval.positionsInDelta {L : Type} (strat : List Nat) (s : Nat) (d : Scry.Eval.Delta L) :
-    List Scry.Atom → Nat → List Nat
+    List Scry.Datalog.Atom → Nat → List Nat
   | .nil, _ => .nil
   | .cons a rest, i =>
     let rest' := Scry.Eval.positionsInDelta strat s d rest (Nat.succ i);
@@ -513,7 +513,7 @@ def Scry.Eval.positionsInDelta {L : Type} (strat : List Nat) (s : Nat) (d : Scry
       (if Scry.Eval.deltaHasRel d a.rel then .cons i rest' else rest')
     else rest'
 
-def Scry.Eval.Rule.positionsIn {L : Type} (strat : List Nat) (s : Nat) (r : Scry.Rule L) : List Nat :=
+def Scry.Eval.Rule.positionsIn {L : Type} (strat : List Nat) (s : Nat) (r : Scry.Datalog.Rule L) : List Nat :=
   Scry.Eval.positionsIn strat s r.body 0
 
 /-- Every fact currently in a relation of stratum `s` (the initial delta of the stratum). -/
@@ -540,8 +540,8 @@ def Scry.Eval.initialDelta {L : Type} (st : Scry.Eval.State L) (strat : List Nat
     (Scry.Eval.initialDeltaLats strat s st.db.lats)
 
 /-- Rules with no body atom in the stratum are evaluated once, before the delta loop. -/
-def Scry.Eval.evalNonRecursive {L : Type} (p : Scry.Program L) (strat : List Nat) (s : Nat)
-    (rules : List (Scry.Rule L)) (i : Nat) (st : Scry.Eval.State L) : Scry.Eval.State L :=
+def Scry.Eval.evalNonRecursive {L : Type} (p : Scry.Datalog.Program L) (strat : List Nat) (s : Nat)
+    (rules : List (Scry.Datalog.Rule L)) (i : Nat) (st : Scry.Eval.State L) : Scry.Eval.State L :=
   match rules with
   | .nil => st
   | .cons rule rest =>
@@ -555,8 +555,8 @@ def Scry.Eval.evalNonRecursive {L : Type} (p : Scry.Program L) (strat : List Nat
     Scry.Eval.evalNonRecursive p strat s rest (Nat.succ i) st'
 
 /-- One round: every rule recursive in the stratum, once per recursive body position. -/
-def Scry.Eval.evalRound {L : Type} (p : Scry.Program L) (strat : List Nat) (s : Nat)
-    (d : Scry.Eval.Delta L) (rules : List (Scry.Rule L)) (i : Nat)
+def Scry.Eval.evalRound {L : Type} (p : Scry.Datalog.Program L) (strat : List Nat) (s : Nat)
+    (d : Scry.Eval.Delta L) (rules : List (Scry.Datalog.Rule L)) (i : Nat)
     (acc : Scry.Eval.Round L) : Scry.Eval.Round L :=
   match rules with
   | .nil => acc
@@ -574,7 +574,7 @@ def Scry.Eval.evalRound {L : Type} (p : Scry.Program L) (strat : List Nat) (s : 
       else acc;
     Scry.Eval.evalRound p strat s d rest (Nat.succ i) acc'
 
-partial def Scry.Eval.evalStratumLoop {L : Type} (p : Scry.Program L) (strat : List Nat) (s : Nat)
+partial def Scry.Eval.evalStratumLoop {L : Type} (p : Scry.Datalog.Program L) (strat : List Nat) (s : Nat)
     (d : Scry.Eval.Delta L) (st : Scry.Eval.State L) : Scry.Eval.State L :=
   if Scry.Eval.Delta.isEmpty d then st
   else
@@ -582,12 +582,12 @@ partial def Scry.Eval.evalStratumLoop {L : Type} (p : Scry.Program L) (strat : L
     Scry.Eval.evalStratumLoop p strat s
       (Scry.Eval.Delta.mk r.newTuples (Scry.Eval.dedupLatKeys r.newLats)) r.st
 
-def Scry.Eval.evalStratum {L : Type} (p : Scry.Program L) (strat : List Nat) (s : Nat)
+def Scry.Eval.evalStratum {L : Type} (p : Scry.Datalog.Program L) (strat : List Nat) (s : Nat)
     (st : Scry.Eval.State L) : Scry.Eval.State L :=
   let st1 := Scry.Eval.evalNonRecursive p strat s p.rules 0 st;
   Scry.Eval.evalStratumLoop p strat s (Scry.Eval.initialDelta st1 strat s) st1
 
-partial def Scry.Eval.evalFrom {L : Type} (p : Scry.Program L) (strat : List Nat) (s : Nat)
+partial def Scry.Eval.evalFrom {L : Type} (p : Scry.Datalog.Program L) (strat : List Nat) (s : Nat)
     (max : Nat) (st : Scry.Eval.State L) : Scry.Eval.State L :=
   if Nat.lt max s then st
   else Scry.Eval.evalFrom p strat (Nat.succ s) max (Scry.Eval.evalStratum p strat s st)
@@ -596,10 +596,10 @@ partial def Scry.Eval.evalFrom {L : Type} (p : Scry.Program L) (strat : List Nat
 stratification); otherwise `.none`. EDB facts come from `State.addTuple` and
 `State.addLatFact`. This is the unbounded evaluation: a rule pack whose fixpoint does
 not terminate keeps running, so a caller that needs a budget should use `evalBudget`. -/
-def Scry.Eval.eval {L : Type} (p : Scry.Program L) (st : Scry.Eval.State L) : Option (Scry.Eval.State L) :=
+def Scry.Eval.eval {L : Type} (p : Scry.Datalog.Program L) (st : Scry.Eval.State L) : Option (Scry.Eval.State L) :=
   match p.check with
   | .none => .none
-  | .some strat => .some (Scry.Eval.evalFrom p strat 0 (Scry.maxNat strat) st)
+  | .some strat => .some (Scry.Eval.evalFrom p strat 0 (Scry.Datalog.maxNat strat) st)
 
 -- ## The budgeted evaluator and the obligation in the result
 
@@ -611,12 +611,12 @@ requires `monoChecked && termination.complete`; `rounds` is the total number of 
 rounds run (across strata). -/
 structure Scry.Eval.EvalOutcome (L : Type) where
   state : Scry.Eval.State L
-  termination : Scry.Termination
+  termination : Scry.Datalog.Termination
   monoChecked : Bool
   rounds : Nat
 
 def Scry.Eval.EvalOutcome.complete {L : Type} (o : Scry.Eval.EvalOutcome L) : Bool :=
-  Scry.Termination.complete o.termination
+  Scry.Datalog.Termination.complete o.termination
 
 /-- `true` only for a complete run with a full monotonicity registration: the
 precondition for treating "no finding" as an absence. -/
@@ -626,9 +626,9 @@ def Scry.Eval.EvalOutcome.certified {L : Type} (o : Scry.Eval.EvalOutcome L) : B
 /-- The delta loop with a round budget. `limit = none` keeps the old unbounded loop;
 `some n` runs at most `n` rounds and returns `.rounds n ran` when the delta is still
 non-empty. `left` is `n` at the start of the stratum. -/
-partial def Scry.Eval.evalStratumLoopB {L : Type} (p : Scry.Program L) (strat : List Nat) (s : Nat)
+partial def Scry.Eval.evalStratumLoopB {L : Type} (p : Scry.Datalog.Program L) (strat : List Nat) (s : Nat)
     (d : Scry.Eval.Delta L) (st : Scry.Eval.State L) (limit : Option Nat) (left ran : Nat) :
-    Scry.Eval.State L × Scry.Termination × Nat :=
+    Scry.Eval.State L × Scry.Datalog.Termination × Nat :=
   if Scry.Eval.Delta.isEmpty d then (st, .fixpoint, ran)
   else
     match limit with
@@ -645,9 +645,9 @@ partial def Scry.Eval.evalStratumLoopB {L : Type} (p : Scry.Program L) (strat : 
         (Scry.Eval.Delta.mk r.newTuples (Scry.Eval.dedupLatKeys r.newLats)) r.st .none 0
         (Nat.succ ran)
 
-def Scry.Eval.evalStratumB {L : Type} (p : Scry.Program L) (strat : List Nat) (s : Nat)
+def Scry.Eval.evalStratumB {L : Type} (p : Scry.Datalog.Program L) (strat : List Nat) (s : Nat)
     (st : Scry.Eval.State L) (limit : Option Nat) (ran : Nat) :
-    Scry.Eval.State L × Scry.Termination × Nat :=
+    Scry.Eval.State L × Scry.Datalog.Termination × Nat :=
   let st1 := Scry.Eval.evalNonRecursive p strat s p.rules 0 st;
   let left := match limit with
     | .some n => n
@@ -656,9 +656,9 @@ def Scry.Eval.evalStratumB {L : Type} (p : Scry.Program L) (strat : List Nat) (s
 
 /-- One stratum per call, stopping the whole run at the first budget stop: a later
 stratum would otherwise read a relation the truncated one did not finish. -/
-partial def Scry.Eval.evalFromB {L : Type} (p : Scry.Program L) (strat : List Nat) (s : Nat)
+partial def Scry.Eval.evalFromB {L : Type} (p : Scry.Datalog.Program L) (strat : List Nat) (s : Nat)
     (max : Nat) (st : Scry.Eval.State L) (limit : Option Nat) (ran : Nat) :
-    Scry.Eval.State L × Scry.Termination × Nat :=
+    Scry.Eval.State L × Scry.Datalog.Termination × Nat :=
   if Nat.lt max s then (st, .fixpoint, ran)
   else
     match Scry.Eval.evalStratumB p strat s st limit ran with
@@ -679,29 +679,29 @@ partial def Scry.Eval.evalFromB {L : Type} (p : Scry.Program L) (strat : List Na
 
 `maxRounds = none` is the old unbounded loop. `some 0` stops before any round and marks
 the result truncated, which is useful for a hard "no work" budget. -/
-def Scry.Eval.evalBudget {L : Type} (p : Scry.Program L) (decl : Option Scry.MonoDecl)
+def Scry.Eval.evalBudget {L : Type} (p : Scry.Datalog.Program L) (decl : Option Scry.Datalog.MonoDecl)
     (maxRounds : Option Nat) (st : Scry.Eval.State L) : Option (Scry.Eval.EvalOutcome L) :=
-  match Scry.Program.check p with
+  match Scry.Datalog.Program.check p with
   | .none => .none
   | .some strat =>
     match decl with
     | .some d =>
-      match Scry.Program.monoGap p d with
+      match Scry.Datalog.Program.monoGap p d with
       | .some _ => .none
       | .none =>
-        match Scry.Eval.evalFromB p strat 0 (Scry.maxNat strat) st maxRounds 0 with
+        match Scry.Eval.evalFromB p strat 0 (Scry.Datalog.maxNat strat) st maxRounds 0 with
         | (st', term, ran) => .some (Scry.Eval.EvalOutcome.mk st' term .true ran)
     | .none =>
-      match Scry.Eval.evalFromB p strat 0 (Scry.maxNat strat) st maxRounds 0 with
+      match Scry.Eval.evalFromB p strat 0 (Scry.Datalog.maxNat strat) st maxRounds 0 with
       | (st', term, ran) => .some (Scry.Eval.EvalOutcome.mk st' term .false ran)
 
 -- ## Provenance queries
 
-def Scry.Eval.State.whyTuple {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
+def Scry.Eval.State.whyTuple {L : Type} (st : Scry.Eval.State L) (ops : Scry.Datalog.LatOps L)
     (rel : Nat) (row : List Word.U64) : Option (Scry.Eval.ProofStep L) :=
   st.findStep ops (Scry.Eval.PFact.mk rel row .none)
 
-def Scry.Eval.State.whyLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
+def Scry.Eval.State.whyLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.Datalog.LatOps L)
     (rel : Nat) (key : List Word.U64) : Option (Scry.Eval.ProofStep L) :=
   match Scry.Store.Db.findLat st.db rel key with
   | .none => .none

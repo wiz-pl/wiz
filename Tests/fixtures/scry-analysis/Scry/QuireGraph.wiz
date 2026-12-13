@@ -5,7 +5,7 @@ import Functor
 import Json
 import Scry.Quire
 import Scry.QuireCursor
-import Scry.Facts
+import Scry.Schema.Facts
 import Scry.CstStore
 import Scry.AnalysisFile
 /-!
@@ -139,7 +139,7 @@ structure Scry.G.Encoded where
   oldIds : List Nat
 
 /-- The first tuple that is not arity 2, with its relation name. -/
-partial def Scry.G.badTuple : List Scry.Relation → Option (String × Nat)
+partial def Scry.G.badTuple : List Scry.Schema.Relation → Option (String × Nat)
   | [] => .none
   | List.cons r rest =>
     match Text.List.find (fun t => Bool.not (Nat.beq (List.length t) 2)) r.tuples with
@@ -148,7 +148,7 @@ partial def Scry.G.badTuple : List Scry.Relation → Option (String × Nat)
 
 /-- A relation's rows: `(id, Scry.QuireStorage.Node.mk relId col0 col1)`, ids from `next`. -/
 partial def Scry.G.relationRows (next : Nat) (rels : List (String × Nat))
-    (rs : List Scry.Relation) : List (Nat × Scry.QuireStorage.Node) × Nat :=
+    (rs : List Scry.Schema.Relation) : List (Nat × Scry.QuireStorage.Node) × Nat :=
   match rs with
   | [] => ([], next)
   | List.cons r rest =>
@@ -163,7 +163,7 @@ partial def Scry.G.relationRows (next : Nat) (rels : List (String × Nat))
 /-- Encode a merged fact store. The manifest is produced with `gen = 0`; the caller
 fills in the committed generation. `old` supplies the record ids to delete. -/
 def Scry.G.encode (revision : Scry.AnalysisFile.Revision) (source graphPath : String)
-    (files : List Scry.AnalysisFile.FileDigest) (facts : Scry.Facts) (old : Option Scry.AnalysisFile.Manifest)
+    (files : List Scry.AnalysisFile.FileDigest) (facts : Scry.Schema.Facts) (old : Option Scry.AnalysisFile.Manifest)
     : Except String Scry.G.Encoded :=
   match Scry.G.badTuple facts.relations with
   | .some b => .error (String.append "relation " (String.append b.1
@@ -443,7 +443,7 @@ def Scry.G.writeManifest (path : String) (m : Scry.AnalysisFile.Manifest) : Sys.
   Sys.FS.rename tmp path
 
 /-- Load one store: JSON first, then the `scry-cst 1` spill. -/
-def Scry.G.loadStore (p : String) : Sys.EIO Scry.Facts := do
+def Scry.G.loadStore (p : String) : Sys.EIO Scry.Schema.Facts := do
   text ← Sys.FS.readFile p;
   match Scry.Facts.ofText text with
   | .ok f => Sys.EIO.pure f
@@ -456,7 +456,7 @@ def Scry.G.loadStore (p : String) : Sys.EIO Scry.Facts := do
           (String.append cstErr ")")))))
 
 /-- Load every store, stopping at the first error. -/
-partial def Scry.G.loadStores (root : String) : List String → Sys.EIO (List Scry.Facts)
+partial def Scry.G.loadStores (root : String) : List String → Sys.EIO (List Scry.Schema.Facts)
   | [] => Sys.EIO.pure []
   | List.cons n rest => do
     f ← Scry.G.loadStore (Sys.Path.join root n);

@@ -230,17 +230,17 @@ def Scry.Bounds.boundsGuarded (info : Scry.Analysis.FnInfo) (g : Scry.Analysis.F
 
 -- ## Findings and boundaries
 
-def Scry.Bounds.boundsAllocNode (l : Scry.PointsTo.Loc) (func : String) (point : Nat) : Scry.PathNode :=
+def Scry.Bounds.boundsAllocNode (l : Scry.PointsTo.Loc) (func : String) (point : Nat) : Scry.Rules.PathNode :=
   match Scry.Bounds.boundsRoot l with
-  | .heap f p => Scry.PathNode.mk f p 0 Scry.PathKind.alloc
-  | .stack f p => Scry.PathNode.mk f p 0 Scry.PathKind.alloc
-  | _ => Scry.PathNode.mk func point 0 Scry.PathKind.alloc
+  | .heap f p => Scry.Rules.PathNode.mk f p 0 Scry.Rules.PathKind.alloc
+  | .stack f p => Scry.Rules.PathNode.mk f p 0 Scry.Rules.PathKind.alloc
+  | _ => Scry.Rules.PathNode.mk func point 0 Scry.Rules.PathKind.alloc
 
-def Scry.Bounds.boundsFinding (rule : Scry.MemoryRule) (fn : Scry.Wil.Func) (point var : Nat)
-    (what : String) (alloc : Scry.PointsTo.Loc) : Scry.RuleFinding :=
+def Scry.Bounds.boundsFinding (rule : Scry.Rules.MemoryRule) (fn : Scry.Wil.Func) (point var : Nat)
+    (what : String) (alloc : Scry.PointsTo.Loc) : Scry.Rules.RuleFinding :=
   let a := Scry.Bounds.boundsAllocNode alloc fn.name point;
-  let s := Scry.PathNode.mk fn.name point var Scry.PathKind.sink;
-  Scry.RuleFinding.mk rule.id rule.severity rule.message Scry.FindingKind.memory
+  let s := Scry.Rules.PathNode.mk fn.name point var Scry.Rules.PathKind.sink;
+  Scry.Rules.RuleFinding.mk rule.id rule.severity rule.message Scry.Rules.FindingKind.memory
     fn.name point what var [a, s]
 
 def Scry.Bounds.boundsWarning (func : String) (point : Nat) (what : String) : Scry.RuleTaint.MemWarning :=
@@ -248,7 +248,7 @@ def Scry.Bounds.boundsWarning (func : String) (point : Nat) (what : String) : Sc
     (what ++ ": the object has no statically known size")
 
 structure Scry.Bounds.BoundsResult where
-  findings : List Scry.RuleFinding
+  findings : List Scry.Rules.RuleFinding
   warnings : List Scry.RuleTaint.MemWarning
 
 def Scry.Bounds.boundsEmpty : Scry.Bounds.BoundsResult := Scry.Bounds.BoundsResult.mk .nil .nil
@@ -295,7 +295,7 @@ def Scry.Bounds.boundsAccessName (write : Bool) : String :=
 
 /-- One capacity candidate: a finding when `size` is known and no guard proves the
 access in range; an `unknown-memory` diagnostic when `size` is the 0 marker. -/
-def Scry.Bounds.boundsCapCheck (rule : Option Scry.MemoryRule) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn)
+def Scry.Bounds.boundsCapCheck (rule : Option Scry.Rules.MemoryRule) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn)
     (info : Scry.Analysis.FnInfo) (access idx size bound : Nat) (what : String) (alloc : Scry.PointsTo.Loc) :
     Scry.Bounds.BoundsResult :=
   match Nat.beq size 0 with
@@ -309,7 +309,7 @@ def Scry.Bounds.boundsCapCheck (rule : Option Scry.MemoryRule) (fn : Scry.Wil.Fu
           [(Scry.Bounds.boundsFinding r fn access idx what alloc)] .nil
 
 /-- Check one reached `gepVar` definition at an access. -/
-def Scry.Bounds.boundsIndexSite (writeRule readRule : Option Scry.MemoryRule)
+def Scry.Bounds.boundsIndexSite (writeRule readRule : Option Scry.Rules.MemoryRule)
     (pt : Scry.PointsTo.PtResult) (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult)
     (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn) (access : Nat) (site : Scry.Bounds.BoundsIndexSite)
     (write : Bool) : Scry.Bounds.BoundsResult :=
@@ -327,7 +327,7 @@ def Scry.Bounds.boundsIndexSite (writeRule readRule : Option Scry.MemoryRule)
       Scry.Bounds.boundsEmpty (Scry.Bounds.boundsPtrCaps pt sizes fn.name site.base.index)
 
 /-- Check one subscript site at an access: a write or a read through `var`. -/
-def Scry.Bounds.boundsIndexAt (writeRule readRule : Option Scry.MemoryRule)
+def Scry.Bounds.boundsIndexAt (writeRule readRule : Option Scry.Rules.MemoryRule)
     (pt : Scry.PointsTo.PtResult) (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult)
     (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn) (access var : Nat) (write : Bool) : Scry.Bounds.BoundsResult :=
   Text.List.foldr (fun site acc =>
@@ -359,7 +359,7 @@ def Scry.Bounds.boundsArgAt (args : List Nat) (i : Nat) : Option Nat := Scry.Wil
 
 /-- Check the capacities of one pointer for a copy length. A count is safe when it is
 `<= size`, expressed as `count < size + 1`. -/
-def Scry.Bounds.boundsCopyCaps (rule : Option Scry.MemoryRule) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn)
+def Scry.Bounds.boundsCopyCaps (rule : Option Scry.Rules.MemoryRule) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn)
     (info : Scry.Analysis.FnInfo) (point : Nat) (countVar : Nat) (name : String)
     (caps : List (Scry.PointsTo.Loc × Nat)) : Scry.Bounds.BoundsResult :=
   Text.List.foldr (fun cap acc =>
@@ -371,7 +371,7 @@ def Scry.Bounds.boundsCopyCaps (rule : Option Scry.MemoryRule) (fn : Scry.Wil.Fu
 /-- Check a copy/read call. `read`/`recv` are the write side (the buffer they fill);
 `memcpy` and friends are the read side (the source they read). -/
 def Scry.Bounds.boundsCopyAtWith (models : Scry.Models.ModelPack)
-    (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PointsTo.PtResult)
+    (writeRule readRule : Option Scry.Rules.MemoryRule) (pt : Scry.PointsTo.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn)
     (point : Nat) (name : String) (args : List Nat) : Scry.Bounds.BoundsResult :=
   match Scry.Bounds.boundsCopyShapeWith models name (List.length args) with
@@ -391,7 +391,7 @@ def Scry.Bounds.boundsCopyAtWith (models : Scry.Models.ModelPack)
           | .some srcVar => Scry.Bounds.boundsCopyCaps readRule fn g r.plan.info point countVar name
               (Scry.Bounds.boundsPtrCaps pt sizes fn.name srcVar)
 
-def Scry.Bounds.boundsCopyAt (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PointsTo.PtResult)
+def Scry.Bounds.boundsCopyAt (writeRule readRule : Option Scry.Rules.MemoryRule) (pt : Scry.PointsTo.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn)
     (point : Nat) (name : String) (args : List Nat) : Scry.Bounds.BoundsResult :=
   Scry.Bounds.boundsCopyAtWith Scry.Models.defaultModels writeRule readRule pt sizes r fn g point name args
@@ -412,7 +412,7 @@ structure Scry.Bounds.BoundsUnit where
 a direct `call` are the only events with a bounds obligation; everything else is
 `boundsEmpty`. -/
 def Scry.Bounds.boundsEventStmtWith (models : Scry.Models.ModelPack)
-    (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PointsTo.PtResult)
+    (writeRule readRule : Option Scry.Rules.MemoryRule) (pt : Scry.PointsTo.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (fn : Scry.Wil.Func)
     (g : Scry.Analysis.Fn) (n : Nat) (e : Scry.Engine.Event) : Scry.Bounds.BoundsResult :=
   match e with
@@ -422,13 +422,13 @@ def Scry.Bounds.boundsEventStmtWith (models : Scry.Models.ModelPack)
     Scry.Bounds.boundsCopyAtWith models writeRule readRule pt sizes r fn g n name args
   | _ => Scry.Bounds.boundsEmpty
 
-def Scry.Bounds.boundsEventStmt (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PointsTo.PtResult)
+def Scry.Bounds.boundsEventStmt (writeRule readRule : Option Scry.Rules.MemoryRule) (pt : Scry.PointsTo.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (fn : Scry.Wil.Func)
     (g : Scry.Analysis.Fn) (n : Nat) (e : Scry.Engine.Event) : Scry.Bounds.BoundsResult :=
   Scry.Bounds.boundsEventStmtWith Scry.Models.defaultModels writeRule readRule pt sizes r fn g n e
 
 def Scry.Bounds.boundsOfUnitWith (models : Scry.Models.ModelPack)
-    (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PointsTo.PtResult)
+    (writeRule readRule : Option Scry.Rules.MemoryRule) (pt : Scry.PointsTo.PtResult)
     (sizes : List ((String × Nat) × Nat)) (u : Scry.Bounds.BoundsUnit) : Scry.Bounds.BoundsResult :=
   let r0 := u.result;
   let g := r0.plan.info.g;
@@ -447,7 +447,7 @@ def Scry.Bounds.boundsOfUnitWith (models : Scry.Models.ModelPack)
     let info := { r0.plan.info with dom := Scry.Analysis.dominators g };
     run { r0 with plan := { r0.plan with info := info } }
 
-def Scry.Bounds.boundsOfUnit (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PointsTo.PtResult)
+def Scry.Bounds.boundsOfUnit (writeRule readRule : Option Scry.Rules.MemoryRule) (pt : Scry.PointsTo.PtResult)
     (sizes : List ((String × Nat) × Nat)) (u : Scry.Bounds.BoundsUnit) : Scry.Bounds.BoundsResult :=
   Scry.Bounds.boundsOfUnitWith Scry.Models.defaultModels writeRule readRule pt sizes u
 
@@ -470,7 +470,7 @@ def Scry.Bounds.boundsJoin (rs : List Scry.Bounds.BoundsResult) : Scry.Bounds.Bo
 shapes from `models`. `s` supplies the event projection (`s.events p`); the default is
 `Scry.Engine.Wil.concrete` and `Scry.Models.defaultModels`. -/
 def Scry.Bounds.boundsCheckWithModels (models : Scry.Models.ModelPack) (s : Scry.Engine.Sem Scry.Engine.Event)
-    (p : s.Ir) (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack)
+    (p : s.Ir) (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack)
     (rs : List Scry.RuleTaint.FuncResult) : Scry.Bounds.BoundsResult :=
   let wr := pack.memoryRuleFor "out-of-bounds-write";
   let rr := pack.memoryRuleFor "out-of-bounds-read";
@@ -483,7 +483,7 @@ def Scry.Bounds.boundsCheckWithModels (models : Scry.Models.ModelPack) (s : Scry
       (Scry.Bounds.boundsUnits es rs))
 
 def Scry.Bounds.boundsCheckWith (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir) (pt : Scry.PointsTo.PtResult)
-    (pack : Scry.RulePack) (rs : List Scry.RuleTaint.FuncResult) : Scry.Bounds.BoundsResult :=
+    (pack : Scry.Rules.RulePack) (rs : List Scry.RuleTaint.FuncResult) : Scry.Bounds.BoundsResult :=
   Scry.Bounds.boundsCheckWithModels Scry.Models.defaultModels s p pt pack rs
 
 /-- Run the two out-of-bounds rules of `pack`. Neither rule in the pack means no
@@ -491,28 +491,28 @@ findings and no diagnostics; the pack is still the only way to enable the family
 This is the **default instantiation**: Wil's concrete semantics and the default model
 pack, byte-for-byte the analysis that ran before the `Sem` parameter existed. -/
 def Scry.Bounds.boundsCheckModels (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack) (rs : List Scry.RuleTaint.FuncResult) :
+    (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack) (rs : List Scry.RuleTaint.FuncResult) :
     Scry.Bounds.BoundsResult :=
   Scry.Bounds.boundsCheckWithModels models Scry.Engine.Wil.concrete (Scry.Engine.WilTarget.mk p "" .nil)
     pt pack rs
 
-def Scry.Bounds.boundsCheck (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack)
+def Scry.Bounds.boundsCheck (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack)
     (rs : List Scry.RuleTaint.FuncResult) : Scry.Bounds.BoundsResult :=
   Scry.Bounds.boundsCheckModels Scry.Models.defaultModels p pt pack rs
 
 /-- `boundsCheckModels`' findings. -/
 def Scry.Bounds.boundsFindingsWithModels (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack) (rs : List Scry.RuleTaint.FuncResult) :
-    List Scry.RuleFinding :=
+    (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack) (rs : List Scry.RuleTaint.FuncResult) :
+    List Scry.Rules.RuleFinding :=
   (Scry.Bounds.boundsCheckModels models p pt pack rs).findings
 
 /-- Flatten the one-element list `boundsCheck` builds (kept explicit so the order is the
 function order and each function's point order). -/
-def Scry.Bounds.boundsFindings (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack)
-    (rs : List Scry.RuleTaint.FuncResult) : List Scry.RuleFinding :=
+def Scry.Bounds.boundsFindings (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack)
+    (rs : List Scry.RuleTaint.FuncResult) : List Scry.Rules.RuleFinding :=
   (Scry.Bounds.boundsCheck p pt pack rs).findings
 
-def Scry.Bounds.boundsWarnings (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack)
+def Scry.Bounds.boundsWarnings (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack)
     (rs : List Scry.RuleTaint.FuncResult) : List Scry.RuleTaint.MemWarning :=
   (Scry.Bounds.boundsCheck p pt pack rs).warnings
 

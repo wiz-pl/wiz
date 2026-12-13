@@ -47,7 +47,7 @@ def Scry.EgraphTaint.wgeAlertsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.Tai
 
 /-- Every alert of a program, in function order and then the engine's derivation order. -/
 def Scry.EgraphTaint.wgeAlerts (p : Scry.Wil.Program) (spec : Scry.Taint.TaintSpec) : List Scry.EgraphTaint.WgeAlert :=
-  Scry.concatMap (fun fn => Scry.EgraphTaint.wgeAlertsInFunc fn spec) p.funcs
+  Scry.Datalog.concatMap (fun fn => Scry.EgraphTaint.wgeAlertsInFunc fn spec) p.funcs
 
 def Scry.EgraphTaint.wgeAlertsAdded (before after : List Scry.EgraphTaint.WgeAlert) : Nat :=
   List.length (Text.List.filter (fun a => Bool.not (Scry.EgraphTaint.wgeMemAlert a before)) after)

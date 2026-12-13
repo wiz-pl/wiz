@@ -71,21 +71,21 @@ def origins : Scry.Sarif.OriginMap :=
   , mkOrigin "callee" 3 10 3
   , mkOrigin "callee" 4 11 3 ]
 
-def path : List Scry.PathNode :=
-  [ Scry.PathNode.mk "main" 1 0 .source
-  , Scry.PathNode.mk "main" 2 0 .call
-  , Scry.PathNode.mk "callee" 3 0 .param
-  , Scry.PathNode.mk "callee" 4 0 .sink ]
+def path : List Scry.Rules.PathNode :=
+  [ Scry.Rules.PathNode.mk "main" 1 0 .source
+  , Scry.Rules.PathNode.mk "main" 2 0 .call
+  , Scry.Rules.PathNode.mk "callee" 3 0 .param
+  , Scry.Rules.PathNode.mk "callee" 4 0 .sink ]
 
-def finding : Scry.RuleFinding :=
-  Scry.RuleFinding.mk "command-injection" .error "attacker data reaches system" .taint
+def finding : Scry.Rules.RuleFinding :=
+  Scry.Rules.RuleFinding.mk "command-injection" .error "attacker data reaches system" .taint
     "callee" 4 "system" 0 path
 
-def pack : Scry.RulePack :=
-  Scry.RulePack.mk
-    [ .taint (Scry.TaintRule.mk "command-injection" .error
+def pack : Scry.Rules.RulePack :=
+  Scry.Rules.RulePack.mk
+    [ .taint (Scry.Rules.TaintRule.mk "command-injection" .error
         "attacker data reaches system" [] []
-        [Scry.RuleSink.mk "system" (.one 0)]) ]
+        [Scry.Rules.RuleSink.mk "system" (.one 0)]) ]
 
 def parseOk (label : String) (text : String) : Sys.EIO Json :=
   match Json.parse text with
@@ -153,7 +153,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     (Bool.not (jBool inv ["properties", "truncated"]));
 
   -- deliberate truncation: a real finding and no other sign of trouble
-  let notes := Scry.Budget.terminationNotes (Scry.Termination.rounds 2 2);
+  let notes := Scry.Budget.terminationNotes (Scry.Datalog.Termination.rounds 2 2);
   let textT := Scry.Sarif.renderSarifPartialWith "c" "scry" origins pack [(finding, .true)] .nil notes;
   jT ← parseOk "truncated run" textT;
   let invT := invocationOf jT;

@@ -17,12 +17,12 @@ def ok (label : String) (b : Bool) : Sys.EIO Unit :=
 def opts (file rules : String) : Scry.TaintCmd.TaintOpts :=
   { Scry.TaintCmd.emptyTaintOpts file with rules := .some rules, timeoutSecs := .none }
 
-def first (fs : List Scry.RuleFinding) : Option Scry.RuleFinding :=
+def first (fs : List Scry.Rules.RuleFinding) : Option Scry.Rules.RuleFinding :=
   match fs with
   | .cons f _ => .some f
   | .nil => .none
 
-def locText (rep : Scry.TaintCmd.TaintReport) (f : Scry.RuleFinding) : String :=
+def locText (rep : Scry.TaintCmd.TaintReport) (f : Scry.Rules.RuleFinding) : String :=
   match Scry.Sarif.originAt rep.origins f.func f.sink with
   | .some o => Text.Nat.repr o.line ++ ":" ++ Text.Nat.repr o.column
   | .none => "none"

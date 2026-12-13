@@ -37,7 +37,7 @@ def Scry.traceSinks (m : Scry.Sarif.OriginMap) (fn : String) (ss : List Scry.Rul
   Text.List.map (fun s => Scry.traceLoc m fn s.node ++ "  arg " ++ Text.Nat.repr s.arg
     ++ "  var " ++ Text.Nat.repr s.var ++ "  " ++ s.name ++ "  " ++ s.rule) ss
 
-def Scry.traceFindings (fs : List Scry.RuleFinding) : List String :=
+def Scry.traceFindings (fs : List Scry.Rules.RuleFinding) : List String :=
   Text.List.map (fun f => f.rule ++ "  " ++ f.name ++ "  arg " ++ Text.Nat.repr f.arg
     ++ "  sink " ++ Text.Nat.repr f.sink) fs
 

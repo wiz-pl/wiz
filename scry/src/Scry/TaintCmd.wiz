@@ -269,14 +269,14 @@ partial def Scry.TaintCmd.readFirst (paths : List String) : Sys.EIO (Option Stri
     | .some t => Sys.EIO.pure (.some t)
     | .none => Scry.TaintCmd.readFirst rest
 
-def Scry.TaintCmd.packFromText (source text : String) : Sys.EIO Scry.RulePack :=
-  let parsed := Scry.parseRulePack text;
+def Scry.TaintCmd.packFromText (source text : String) : Sys.EIO Scry.Rules.RulePack :=
+  let parsed := Scry.Rules.parseRulePack text;
   match parsed.rules with
   | .nil => Sys.EIO.fail (source ++ ": no rules")
   | _ => Sys.EIO.pure (Scry.Models.RulePack.withModels parsed)
 
 /-- Load `--rules FILE`, or the default pack from the repository. -/
-def Scry.TaintCmd.loadTaintPack (rules : Option String) : Sys.EIO Scry.RulePack :=
+def Scry.TaintCmd.loadTaintPack (rules : Option String) : Sys.EIO Scry.Rules.RulePack :=
   match rules with
   | .some path => do
     text ← Sys.FS.readFile path;
@@ -466,7 +466,7 @@ def Scry.TaintCmd.loadDiffMode (o : Scry.TaintCmd.TaintOpts) : Sys.EIO (Option S
 
 /-- The first path step whose origin is on a changed line. -/
 def Scry.TaintCmd.firstChangedPathLine (dm : Scry.TaintCmd.DiffMode) (m : Scry.Sarif.OriginMap) :
-    List Scry.PathNode → Option Nat
+    List Scry.Rules.PathNode → Option Nat
   | .nil => .none
   | .cons p rest => match Scry.Sarif.originAt m p.func p.point with
     | .some o => match Scry.Diff.diffLineInRanges o.line dm.selection.ranges with
@@ -491,7 +491,7 @@ def Scry.TaintCmd.diffFileVerdict (dm : Scry.TaintCmd.DiffMode) : Option Scry.Ta
             | _ => .none
 
 def Scry.TaintCmd.diffHitFinding (dm : Scry.TaintCmd.DiffMode) (m : Scry.Sarif.OriginMap)
-    (f : Scry.RuleFinding) : Scry.TaintCmd.DiffHit :=
+    (f : Scry.Rules.RuleFinding) : Scry.TaintCmd.DiffHit :=
   match Scry.TaintCmd.diffFileVerdict dm with
   | .some h => h
   | .none => match Scry.Sarif.originAt m f.func f.sink with
@@ -680,7 +680,7 @@ def Scry.TaintCmd.memoryFindings (origins : Scry.Sarif.OriginMap) (ws : List Scr
 
 -- ## Derivation status
 
-def Scry.TaintCmd.findingChecked (pr : Scry.Interproc.ProgramResult) (f : Scry.RuleFinding) : Bool :=
+def Scry.TaintCmd.findingChecked (pr : Scry.Interproc.ProgramResult) (f : Scry.Rules.RuleFinding) : Bool :=
   match Scry.Certify.certifyFinding pr f with
   | .some c => c.verified
   | .none => .false
@@ -692,14 +692,14 @@ def Scry.TaintCmd.statusText (checked : Bool) : String :=
 
 -- ## Rendering
 
-def Scry.TaintCmd.renderPathNode (p : Scry.PathNode) : String :=
-  Scry.PathKind.show p.kind ++ "@" ++ p.func ++ ":" ++ Text.Nat.repr p.point
+def Scry.TaintCmd.renderPathNode (p : Scry.Rules.PathNode) : String :=
+  Scry.Rules.PathKind.show p.kind ++ "@" ++ p.func ++ ":" ++ Text.Nat.repr p.point
 
-def Scry.TaintCmd.renderPath (path : List Scry.PathNode) : String :=
+def Scry.TaintCmd.renderPath (path : List Scry.Rules.PathNode) : String :=
   Text.String.intercalate " -> " (Text.List.map Scry.TaintCmd.renderPathNode path)
 
-def Scry.TaintCmd.renderFinding (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) (checked : Bool) : String :=
-  Scry.TaintCmd.locationText m f.func f.sink ++ ": " ++ Scry.Severity.show f.severity ++ ": "
+def Scry.TaintCmd.renderFinding (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding) (checked : Bool) : String :=
+  Scry.TaintCmd.locationText m f.func f.sink ++ ": " ++ Scry.Rules.Severity.show f.severity ++ ": "
   ++ f.rule ++ ": " ++ f.message ++ " [" ++ f.func ++ "] (" ++ Scry.TaintCmd.statusText checked ++ ")"
   ++ "\n  path: " ++ Scry.TaintCmd.renderPath f.path
 
@@ -719,7 +719,7 @@ def Scry.TaintCmd.renderOriginMap (m : Scry.Sarif.OriginMap) : String :=
 -- ## Diff-filtered output rows
 
 structure Scry.TaintCmd.FindingRow where
-  f : Scry.RuleFinding
+  f : Scry.Rules.RuleFinding
   checked : Bool
   hit : Option Scry.TaintCmd.DiffHit
 
@@ -727,7 +727,7 @@ structure Scry.TaintCmd.WarnRow where
   w : Scry.TaintCmd.BoundaryFinding
   hit : Option Scry.TaintCmd.DiffHit
 
-partial def Scry.TaintCmd.findingRows : List Scry.RuleFinding → List Bool → List Scry.TaintCmd.DiffHit →
+partial def Scry.TaintCmd.findingRows : List Scry.Rules.RuleFinding → List Bool → List Scry.TaintCmd.DiffHit →
     List Scry.TaintCmd.FindingRow
   | .nil, _, _ => .nil
   | .cons f fs, .cons c cs, .cons h hs =>
@@ -801,18 +801,18 @@ def Scry.TaintCmd.tlocationJson (m : Scry.Sarif.OriginMap) (func : String) (poin
   | .none => Json.mkObj
       [("function", Json.mkStr func), ("programPoint", Json.ofNat point)]
 
-def Scry.TaintCmd.pathNodeJson (p : Scry.PathNode) : Json :=
+def Scry.TaintCmd.pathNodeJson (p : Scry.Rules.PathNode) : Json :=
   Json.mkObj
     [ ("function", Json.mkStr p.func)
     , ("point", Json.ofNat p.point)
     , ("var", Json.ofNat p.var)
-    , ("kind", Json.mkStr (Scry.PathKind.show p.kind)) ]
+    , ("kind", Json.mkStr (Scry.Rules.PathKind.show p.kind)) ]
 
-def Scry.TaintCmd.findingFields (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding)
+def Scry.TaintCmd.findingFields (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding)
     (checked : Bool) : List (String × Json) :=
   [ ("rule", Json.mkStr f.rule)
-  , ("severity", Json.mkStr (Scry.Severity.show f.severity))
-  , ("kind", Json.mkStr (Scry.FindingKind.show f.kind))
+  , ("severity", Json.mkStr (Scry.Rules.Severity.show f.severity))
+  , ("kind", Json.mkStr (Scry.Rules.FindingKind.show f.kind))
   , ("message", Json.mkStr f.message)
   , ("function", Json.mkStr f.func)
   , ("point", Json.ofNat f.sink)
@@ -822,11 +822,11 @@ def Scry.TaintCmd.findingFields (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding
   , ("location", Scry.TaintCmd.tlocationJson m f.func f.sink)
   , ("path", Json.mkArr (Text.List.map Scry.TaintCmd.pathNodeJson f.path)) ]
 
-def Scry.TaintCmd.findingJson (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) (checked : Bool) : Json :=
+def Scry.TaintCmd.findingJson (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding) (checked : Bool) : Json :=
   Json.mkObj (Scry.TaintCmd.findingFields m f checked)
 
 /-- A finding's JSON plus its diff verdict (only used in diff mode). -/
-def Scry.TaintCmd.findingJsonHit (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) (checked : Bool)
+def Scry.TaintCmd.findingJsonHit (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding) (checked : Bool)
     (hit : Scry.TaintCmd.DiffHit) : Json :=
   Json.mkObj (List.append (Scry.TaintCmd.findingFields m f checked)
     [("diff", Scry.TaintCmd.diffHitJson hit)])
@@ -866,10 +866,10 @@ structure Scry.TaintCmd.TaintReport where
   file : String
   /-- `ERROR`/`MISSING` nodes the parser recovered from. -/
   parseErrors : Nat
-  pack : Scry.RulePack
+  pack : Scry.Rules.RulePack
   /-- The lowered translation unit (its `warnings` are the boundary report). -/
   tu : Scry.Lower.TU
-  findings : List Scry.RuleFinding
+  findings : List Scry.Rules.RuleFinding
   /-- One `checked` flag per finding, in order. -/
   checks : List Bool
   /-- The certificates behind `checks` (the workflow bundle keeps them as evidence). -/
@@ -950,7 +950,7 @@ between them and printing a progress line every ten functions. This is what make
 function-heavy file (e.g. tree-sitter's `query.c`) show where it is instead of running
 silently for a minute. -/
 partial def Scry.TaintCmd.evalAllStaged (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (tag : String)
-    (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
+    (graph : Scry.Interproc.CallGraph) (pack : Scry.Rules.RulePack) (pt : Scry.PointsTo.PtResult)
     (entries : List (String × Nat)) (plans : List Scry.RuleTaint.FuncPlan)
     (allMems : List Scry.RuleTaint.MemSeed) (sums : List Scry.Interproc.Summary) (funcs : List Scry.Wil.Func)
     (i total : Nat) : Sys.EIO (List Scry.RuleTaint.FuncResult) :=
@@ -991,7 +991,7 @@ structure Scry.TaintCmd.SummaryRun where
 between rounds). Returns the summaries, the rounds run, whether it converged, and the
 last round's results. -/
 partial def Scry.TaintCmd.summaryRounds (o : Scry.TaintCmd.TaintOpts) (startMs : Nat)
-    (p : Scry.Wil.Program) (graph : Scry.Interproc.CallGraph) (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
+    (p : Scry.Wil.Program) (graph : Scry.Interproc.CallGraph) (pack : Scry.Rules.RulePack) (pt : Scry.PointsTo.PtResult)
     (entries : List (String × Nat)) (plans : List Scry.RuleTaint.FuncPlan)
     (fuel rounds : Nat) (sums : List Scry.Interproc.Summary) :
     Sys.EIO Scry.TaintCmd.SummaryRun :=
@@ -1052,7 +1052,7 @@ def Scry.TaintCmd.certVerified : Option Scry.Certify.Certificate → Bool
 name no row implements (the old behaviour was a silent skip: zero findings and exit 0), or
 a row the pipeline can never select. `Scry.Registry.registryProblems` is the two-direction check;
 this only turns it into the CLI's loud failure. -/
-def Scry.TaintCmd.refuseRegistryProblems (o : Scry.TaintCmd.TaintOpts) (pack : Scry.RulePack) : Sys.EIO Unit :=
+def Scry.TaintCmd.refuseRegistryProblems (o : Scry.TaintCmd.TaintOpts) (pack : Scry.Rules.RulePack) : Sys.EIO Unit :=
   match Scry.Registry.registryProblems Scry.Registry.analyses pack with
   | .nil => Sys.EIO.pure ()
   | .cons first rest =>
@@ -1071,7 +1071,7 @@ the limits they actually used (`truncated`, `summaryRounds`, `summaryComplete`,
 `budgetNotes`). -/
 def Scry.TaintCmd.analyzeLowered (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (text : String)
     (idx : Scry.TaintCmd.TextIndex) (cst : Scry.CstStore) (nodes : Nat) (tu : Scry.Lower.TU)
-    (pack : Scry.RulePack) (models : Scry.Models.ModelPack)
+    (pack : Scry.Rules.RulePack) (models : Scry.Models.ModelPack)
     (nullTables : Option (Scry.Wil.Func → Scry.Nullness.NullTables)) : Sys.EIO Scry.TaintCmd.TaintReport := do
   let errs := Scry.CstStore.errorCount cst;
   let prog := Scry.Wil.program tu.funcs;
@@ -1157,8 +1157,8 @@ def Scry.TaintCmd.analyzeStore (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (te
   | .false => do
     Scry.TaintCmd.checkDeadline o startMs "parse";
     pack ← Scry.TaintCmd.loadTaintPack o.rules;
-    Scry.TaintCmd.reportStage o startMs "rules" (Text.Nat.repr (List.length (Scry.RulePack.taintRules pack))
-      ++ " taint rule(s), " ++ Text.Nat.repr (List.length (Scry.RulePack.memoryRules pack))
+    Scry.TaintCmd.reportStage o startMs "rules" (Text.Nat.repr (List.length (Scry.Rules.RulePack.taintRules pack))
+      ++ " taint rule(s), " ++ Text.Nat.repr (List.length (Scry.Rules.RulePack.memoryRules pack))
       ++ " memory rule(s)");
     Scry.TaintCmd.refuseRegistryProblems o pack;
     let c := Scry.Lower.Cst.ofStore text cst;
@@ -1181,8 +1181,8 @@ def Scry.TaintCmd.analyzeCsStore (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (
   | .false => do
     Scry.TaintCmd.checkDeadline o startMs "parse";
     pack ← Scry.TaintCmd.loadTaintPack o.rules;
-    Scry.TaintCmd.reportStage o startMs "rules" (Text.Nat.repr (List.length (Scry.RulePack.taintRules pack))
-      ++ " taint rule(s), " ++ Text.Nat.repr (List.length (Scry.RulePack.memoryRules pack))
+    Scry.TaintCmd.reportStage o startMs "rules" (Text.Nat.repr (List.length (Scry.Rules.RulePack.taintRules pack))
+      ++ " taint rule(s), " ++ Text.Nat.repr (List.length (Scry.Rules.RulePack.memoryRules pack))
       ++ " memory rule(s)");
     Scry.TaintCmd.refuseRegistryProblems o pack;
     let l := Scry.CsLower.Cs.lowerCstWithModels Scry.Models.csModels o.file text (Scry.CsCst.Cs.ofStore text cst);
@@ -1230,14 +1230,14 @@ def Scry.TaintCmd.analyzeFile (o : Scry.TaintCmd.TaintOpts) : Sys.EIO Scry.Taint
 
 
 /-- `(finding, checked)` pairs in the findings' order. -/
-def Scry.TaintCmd.zipFindings (fs : List Scry.RuleFinding) (cs : List Bool) :
-    List (Scry.RuleFinding × Bool) :=
+def Scry.TaintCmd.zipFindings (fs : List Scry.Rules.RuleFinding) (cs : List Bool) :
+    List (Scry.Rules.RuleFinding × Bool) :=
   match fs, cs with
   | .nil, _ => .nil
   | .cons f rest, .cons c cs' => .cons (f, c) (Scry.TaintCmd.zipFindings rest cs')
   | .cons f rest, .nil => .cons (f, .false) (Scry.TaintCmd.zipFindings rest .nil)
 
-def Scry.TaintCmd.printFindings (m : Scry.Sarif.OriginMap) (fs : List Scry.RuleFinding)
+def Scry.TaintCmd.printFindings (m : Scry.Sarif.OriginMap) (fs : List Scry.Rules.RuleFinding)
     (cs : List Bool) : Sys.EIO Unit :=
   match fs, cs with
   | .nil, _ => Sys.EIO.pure ()

@@ -646,7 +646,7 @@ def Scry.ProjectIO.projectIndexId (p : Scry.Project) : String :=
 /-- The exit status of a completed project report. `3` means nothing was analysed (no
 translation unit produced a function), so "no findings" is never confused with "did not
 run"; `1` is the `--fail-on-finding` gate. -/
-def Scry.ProjectIO.reportStatus (r : Scry.ProjectReport) (failOnFinding : Bool) : Nat :=
+def Scry.ProjectIO.reportStatus (r : Scry.ProjectTaint.ProjectReport) (failOnFinding : Bool) : Nat :=
   match List.length r.project.analyzed with
   | 0 => 3
   | _ =>
@@ -665,17 +665,17 @@ def Scry.ProjectIO.writeFacts (out : String) (p : Scry.Project) : Sys.EIO Unit :
   | .false => Sys.FS.writeFile out text
 
 /-- Print the human or JSON report. -/
-def Scry.ProjectIO.emitReport (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) :
+def Scry.ProjectIO.emitReport (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectTaint.ProjectReport) :
     Sys.EIO Unit :=
   match opts.json with
-  | .true => Sys.EIO.lift (IO.println (Scry.renderProjectJson r))
-  | .false => Scry.ProjectIO.say (Scry.ProjectReport.human r)
+  | .true => Sys.EIO.lift (IO.println (Scry.ProjectTaint.renderProjectJson r))
+  | .false => Scry.ProjectIO.say (Scry.ProjectTaint.ProjectReport.human r)
 
 /-- Write the SARIF log when `--sarif` was given. -/
-def Scry.ProjectIO.emitSarif (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) : Sys.EIO Unit :=
+def Scry.ProjectIO.emitSarif (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectTaint.ProjectReport) : Sys.EIO Unit :=
   match opts.sarif with
   | .some out => do
-    Sys.FS.writeFile out (Scry.renderProjectSarif r);
+    Sys.FS.writeFile out (Scry.ProjectTaint.renderProjectSarif r);
     Sys.EIO.lift (Sys.IO.ePrintln ("wrote project SARIF 2.1.0: " ++ out ++ " ("
       ++ Text.Nat.repr (List.length r.findings) ++ " finding(s), "
       ++ Text.Nat.repr (List.length r.boundaries) ++ " boundary, "
@@ -684,7 +684,7 @@ def Scry.ProjectIO.emitSarif (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.Proje
   | .none => Sys.EIO.pure ()
 
 /-- The human/JSON/SARIF rendering of one `--taint` report. Returns the exit status. -/
-def Scry.ProjectIO.report (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) : Sys.EIO Nat := do
+def Scry.ProjectIO.report (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectTaint.ProjectReport) : Sys.EIO Nat := do
   Scry.ProjectIO.emitReport opts r;
   Scry.ProjectIO.emitSarif opts r;
   Sys.EIO.pure (Scry.ProjectIO.reportStatus r opts.failOnFinding)
@@ -733,9 +733,9 @@ def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.Projec
           Scry.ProjectIO.sayErr ("scry: " ++ e);
           Sys.EIO.pure 2
         | .ok pack => do
-          let rep := Scry.analyzeProject p pack r.2;
+          let rep := Scry.ProjectTaint.analyzeProject p pack r.2;
           let id := Scry.ProjectIO.projectIndexId p;
-          idx ← Scry.ProjectCache.cacheFindings opts.cache id (Scry.rowsOfReport rep);
+          idx ← Scry.ProjectCache.cacheFindings opts.cache id (Scry.ProjectTaint.rowsOfReport rep);
           match opts.cacheStats with
           | .true => Scry.ProjectIO.say (Scry.ProjectCache.FindingsCacheStats.line idx)
           | .false => Sys.EIO.pure ();

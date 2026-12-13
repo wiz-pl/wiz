@@ -14,32 +14,32 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Sys.Process.exit 1))
 
-def path (k : Scry.PathKind) (f : String) (p : Nat) : List Scry.PathNode :=
-  [Scry.PathNode.mk f p 0 k]
+def path (k : Scry.Rules.PathKind) (f : String) (p : Nat) : List Scry.Rules.PathNode :=
+  [Scry.Rules.PathNode.mk f p 0 k]
 
-def taintFinding (rule : String) (path : List Scry.PathNode) : Scry.RuleFinding :=
-  Scry.RuleFinding.mk rule Scry.Severity.error "m" Scry.FindingKind.taint "main" 3 "system" 0 path
+def taintFinding (rule : String) (path : List Scry.Rules.PathNode) : Scry.Rules.RuleFinding :=
+  Scry.Rules.RuleFinding.mk rule Scry.Rules.Severity.error "m" Scry.Rules.FindingKind.taint "main" 3 "system" 0 path
 
-def lineFinding : Scry.RuleFinding :=
-  Scry.RuleFinding.mk "gets-overflow" Scry.Severity.error "m" Scry.FindingKind.forbidden
-    "main" 2 "gets" 0 (path Scry.PathKind.sink "main" 2)
+def lineFinding : Scry.Rules.RuleFinding :=
+  Scry.Rules.RuleFinding.mk "gets-overflow" Scry.Rules.Severity.error "m" Scry.Rules.FindingKind.forbidden
+    "main" 2 "gets" 0 (path Scry.Rules.PathKind.sink "main" 2)
 
 def main : IO Unit := Sys.EIO.toIO (do
   -- identity: line moves and whitespace keep the id; the line hash sees content
   let f := taintFinding "command-injection"
-    [Scry.PathNode.mk "main" 1 0 Scry.PathKind.source,
-     Scry.PathNode.mk "main" 2 0 Scry.PathKind.flow,
-     Scry.PathNode.mk "main" 3 0 Scry.PathKind.sink];
+    [Scry.Rules.PathNode.mk "main" 1 0 Scry.Rules.PathKind.source,
+     Scry.Rules.PathNode.mk "main" 2 0 Scry.Rules.PathKind.flow,
+     Scry.Rules.PathNode.mk "main" 3 0 Scry.Rules.PathKind.sink];
   let idA := Scry.Workflow.wfId "c" f "src/a.c";
   let idB := Scry.Workflow.wfId "c" f "./src/a.c";
   check "identity: a ./ prefix is normalized" (Text.String.eq idA idB);
   let idC := Scry.Workflow.wfId "c" (taintFinding "format-string" f.path) "src/a.c";
   check "identity: the rule is part of the id" (Bool.not (Text.String.eq idA idC));
   let fMem := taintFinding "command-injection"
-    [Scry.PathNode.mk "main" 1 0 Scry.PathKind.source,
-     Scry.PathNode.mk "main" 2 0 Scry.PathKind.store,
-     Scry.PathNode.mk "main" 3 0 Scry.PathKind.load,
-     Scry.PathNode.mk "main" 4 0 Scry.PathKind.sink];
+    [Scry.Rules.PathNode.mk "main" 1 0 Scry.Rules.PathKind.source,
+     Scry.Rules.PathNode.mk "main" 2 0 Scry.Rules.PathKind.store,
+     Scry.Rules.PathNode.mk "main" 3 0 Scry.Rules.PathKind.load,
+     Scry.Rules.PathNode.mk "main" 4 0 Scry.Rules.PathKind.sink];
   check "identity: a path-shape change is a new id"
     (Bool.not (Text.String.eq idA (Scry.Workflow.wfId "c" fMem "src/a.c")));
   check "identity: the line hash ignores whitespace"

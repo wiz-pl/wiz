@@ -25,15 +25,15 @@ def opts (args : List String) : Sys.EIO Scry.TaintCmd.TaintOpts :=
   | .ok o => Sys.EIO.pure o
   | .error e => Sys.EIO.fail e
 
-def pathHasKind (path : List Scry.PathNode) (k : String) : Bool :=
-  Text.List.any (fun p => Text.String.eq (Scry.PathKind.show p.kind) k) path
+def pathHasKind (path : List Scry.Rules.PathNode) (k : String) : Bool :=
+  Text.List.any (fun p => Text.String.eq (Scry.Rules.PathKind.show p.kind) k) path
 
-def nthPath : List Scry.PathNode → Nat → Option Scry.PathNode
+def nthPath : List Scry.Rules.PathNode → Nat → Option Scry.Rules.PathNode
   | .nil, _ => .none
   | .cons p _, .zero => .some p
   | .cons _ ps, .succ k => nthPath ps k
 
-def firstFinding (rep : Scry.TaintCmd.TaintReport) : Option Scry.RuleFinding :=
+def firstFinding (rep : Scry.TaintCmd.TaintReport) : Option Scry.Rules.RuleFinding :=
   match rep.findings with
   | .cons f _ => .some f
   | .nil => .none
@@ -47,7 +47,7 @@ def ruleWarnings (rep : Scry.TaintCmd.TaintReport) : List Scry.TaintCmd.Boundary
 
 def checkRule (label : String) (rep : Scry.TaintCmd.TaintReport) : Sys.EIO Unit := do
   check (label ++ ": one memory rule in the pack")
-    (Nat.beq (List.length (Scry.RulePack.memoryRules rep.pack)) 1);
+    (Nat.beq (List.length (Scry.Rules.RulePack.memoryRules rep.pack)) 1);
   check (label ++ ": no leftover memory warning")
     (Nat.beq (List.length (ruleWarnings rep)) 0)
 
@@ -62,8 +62,8 @@ def checkUaf (label file freeFunc : String) (arg : Nat) : Sys.EIO Unit := do
   | .none => check (label ++ ": finding exists") .false
   | .some f => do
     check (label ++ ": rule") (Text.String.eq f.rule "use-after-free");
-    check (label ++ ": kind") (Text.String.eq (Scry.FindingKind.show f.kind) "memory");
-    check (label ++ ": severity") (Text.String.eq (Scry.Severity.show f.severity) "error");
+    check (label ++ ": kind") (Text.String.eq (Scry.Rules.FindingKind.show f.kind) "memory");
+    check (label ++ ": severity") (Text.String.eq (Scry.Rules.Severity.show f.severity) "error");
     check (label ++ ": path has alloc") (pathHasKind f.path "alloc");
     check (label ++ ": path has free") (pathHasKind f.path "free");
     check (label ++ ": path ends at sink") (pathHasKind f.path "sink");

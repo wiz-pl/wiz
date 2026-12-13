@@ -25,17 +25,17 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Sys.Process.exit 1))
 
-def path (kind : Scry.PathKind) (func : String) (point : Nat) : List Scry.PathNode :=
-  [Scry.PathNode.mk func point 0 kind]
+def path (kind : Scry.Rules.PathKind) (func : String) (point : Nat) : List Scry.Rules.PathNode :=
+  [Scry.Rules.PathNode.mk func point 0 kind]
 
-def taintFinding (path : List Scry.PathNode) : Scry.RuleFinding :=
-  Scry.RuleFinding.mk "command-injection" Scry.Severity.error "m" Scry.FindingKind.taint "main" 3 "system" 0 path
+def taintFinding (path : List Scry.Rules.PathNode) : Scry.Rules.RuleFinding :=
+  Scry.Rules.RuleFinding.mk "command-injection" Scry.Rules.Severity.error "m" Scry.Rules.FindingKind.taint "main" 3 "system" 0 path
 
-def forbiddenFinding : Scry.RuleFinding :=
-  Scry.RuleFinding.mk "gets-overflow" Scry.Severity.error "m" Scry.FindingKind.forbidden "main" 2 "gets" 0
-    (path Scry.PathKind.sink "main" 2)
+def forbiddenFinding : Scry.Rules.RuleFinding :=
+  Scry.Rules.RuleFinding.mk "gets-overflow" Scry.Rules.Severity.error "m" Scry.Rules.FindingKind.forbidden "main" 2 "gets" 0
+    (path Scry.Rules.PathKind.sink "main" 2)
 
-def benchFinding (rule : String) (kind : Scry.FindingKind) (valid : Bool) :
+def benchFinding (rule : String) (kind : Scry.Rules.FindingKind) (valid : Bool) :
     Scry.Bench.BenchFinding :=
   Scry.Bench.BenchFinding.mk rule "main" "system" 0 3 kind .true .true valid .true .none .none
 
@@ -73,30 +73,30 @@ def main : IO Unit := Sys.EIO.toIO (do
   -- path validity
   check "path: taint source -> flow -> sink"
     (Scry.Bench.benchValidPath (taintFinding
-      [Scry.PathNode.mk "main" 1 0 Scry.PathKind.source,
-       Scry.PathNode.mk "main" 2 0 Scry.PathKind.flow,
-       Scry.PathNode.mk "main" 3 0 Scry.PathKind.sink]));
+      [Scry.Rules.PathNode.mk "main" 1 0 Scry.Rules.PathKind.source,
+       Scry.Rules.PathNode.mk "main" 2 0 Scry.Rules.PathKind.flow,
+       Scry.Rules.PathNode.mk "main" 3 0 Scry.Rules.PathKind.sink]));
   check "path: taint without a source is invalid"
     (Bool.not (Scry.Bench.benchValidPath (taintFinding
-      [Scry.PathNode.mk "main" 2 0 Scry.PathKind.flow,
-       Scry.PathNode.mk "main" 3 0 Scry.PathKind.sink])));
+      [Scry.Rules.PathNode.mk "main" 2 0 Scry.Rules.PathKind.flow,
+       Scry.Rules.PathNode.mk "main" 3 0 Scry.Rules.PathKind.sink])));
   check "path: a path not ending at the sink is invalid"
     (Bool.not (Scry.Bench.benchValidPath (taintFinding
-      [Scry.PathNode.mk "main" 1 0 Scry.PathKind.source,
-       Scry.PathNode.mk "main" 2 0 Scry.PathKind.flow])));
+      [Scry.Rules.PathNode.mk "main" 1 0 Scry.Rules.PathKind.source,
+       Scry.Rules.PathNode.mk "main" 2 0 Scry.Rules.PathKind.flow])));
   check "path: forbidden call is the sink"
     (Scry.Bench.benchValidPath forbiddenFinding);
 
   -- outcome rules
   let vTp := Scry.Bench.benchOutcome "unsafe" (expectOne "command-injection")
-    [benchFinding "command-injection" Scry.FindingKind.taint .true] 0;
+    [benchFinding "command-injection" Scry.Rules.FindingKind.taint .true] 0;
   check "outcome: unsafe match is TP" (Text.String.eq vTp.outcome "tp");
   let vFn := Scry.Bench.benchOutcome "unsafe" (expectOne "command-injection") .nil 0;
   check "outcome: unsafe miss is FN" (Text.String.eq vFn.outcome "fn");
   let vTn := Scry.Bench.benchOutcome "safe" .nil .nil 0;
   check "outcome: safe clean is TN" (Text.String.eq vTn.outcome "tn");
   let vFp := Scry.Bench.benchOutcome "safe" .nil
-    [benchFinding "command-injection" Scry.FindingKind.taint .true] 0;
+    [benchFinding "command-injection" Scry.Rules.FindingKind.taint .true] 0;
   check "outcome: safe finding is FP" (Text.String.eq vFp.outcome "fp");
   let vUnknown := Scry.Bench.benchOutcome "safe" .nil .nil 1;
   check "outcome: safe with a blocking boundary is unknown"

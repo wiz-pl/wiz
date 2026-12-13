@@ -101,23 +101,23 @@ def Scry.Reads.readSitesOfNamed (sites : List Scry.Reads.ReadSite) (func : Strin
 
 /-- One finding per function with at least two read sites: located at the last read,
 with every site in the evidence path. `rule` supplies the id, severity and message. -/
-def Scry.Reads.readFinding (rule : Scry.MemoryRule) (func : String) (sites : List Scry.Reads.ReadSite) :
-    Scry.RuleFinding :=
-  let path := Text.List.map (fun s => Scry.PathNode.mk s.func s.point 0 Scry.PathKind.sink) sites;
+def Scry.Reads.readFinding (rule : Scry.Rules.MemoryRule) (func : String) (sites : List Scry.Reads.ReadSite) :
+    Scry.Rules.RuleFinding :=
+  let path := Text.List.map (fun s => Scry.Rules.PathNode.mk s.func s.point 0 Scry.Rules.PathKind.sink) sites;
   match Text.List.reverse sites with
   | .cons last _ =>
-    Scry.RuleFinding.mk rule.id rule.severity
+    Scry.Rules.RuleFinding.mk rule.id rule.severity
       (rule.message ++ " (" ++ Text.Nat.repr (List.length sites) ++ " reads)")
-      Scry.FindingKind.memory func last.point last.callee 0 path
+      Scry.Rules.FindingKind.memory func last.point last.callee 0 path
   | .nil =>
-    Scry.RuleFinding.mk rule.id rule.severity rule.message Scry.FindingKind.memory
+    Scry.Rules.RuleFinding.mk rule.id rule.severity rule.message Scry.Rules.FindingKind.memory
       func 0 "" 0 .nil
 
 /-- The read-count findings of a program under a pack that selects the rule: one per
 function with two or more read sites. A pack without the `one-read-one-statement` memory
 rule yields no findings (the analysis is opt-in). -/
-def Scry.Reads.readCountFindings (pack : Scry.RulePack) (p : Scry.Wil.Program) :
-    List Scry.RuleFinding :=
+def Scry.Reads.readCountFindings (pack : Scry.Rules.RulePack) (p : Scry.Wil.Program) :
+    List Scry.Rules.RuleFinding :=
   match pack.memoryRuleFor "one-read-one-statement" with
   | .none => .nil
   | .some rule =>

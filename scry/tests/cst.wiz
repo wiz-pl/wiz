@@ -1,6 +1,6 @@
 import Deriving
 -- test: check
-import Scry.Facts
+import Scry.Schema.Facts
 import Scry.NativeLink
 import Scry.CstStore
 import C.Schema
@@ -10,17 +10,17 @@ import C.Schema
 -- the generated schema's view of the same nodes (every node kind must be a C.Schema.Kind).
 def hello : String := "{\"format\":\"scry-facts\",\"version\":1,\"language\":\"c\",\"files\":[{\"id\":0,\"path\":\"hello.c\",\"bytes\":31}],\"nodes\":[{\"id\":0,\"kind\":\"translation_unit\",\"span\":[0,31]},{\"id\":1,\"kind\":\"function_definition\",\"parent\":0,\"span\":[0,30]},{\"id\":2,\"kind\":\"primitive_type\",\"parent\":1,\"field\":\"type\",\"span\":[0,3]},{\"id\":3,\"kind\":\"function_declarator\",\"parent\":1,\"field\":\"declarator\",\"span\":[4,13]},{\"id\":4,\"kind\":\"identifier\",\"parent\":3,\"field\":\"declarator\",\"span\":[4,8]},{\"id\":5,\"kind\":\"parameter_list\",\"parent\":3,\"field\":\"parameters\",\"span\":[8,13]},{\"id\":6,\"kind\":\"compound_statement\",\"parent\":1,\"field\":\"body\",\"span\":[14,30]},{\"id\":7,\"kind\":\"return_statement\",\"parent\":6,\"span\":[16,25]},{\"id\":8,\"kind\":\"number_literal\",\"parent\":7,\"span\":[23,24]}],\"edges\":[{\"id\":0,\"src\":0,\"dst\":1,\"label\":\"child\"},{\"id\":1,\"src\":1,\"dst\":2,\"label\":\"type\"},{\"id\":2,\"src\":1,\"dst\":3,\"label\":\"declarator\"},{\"id\":3,\"src\":3,\"dst\":4,\"label\":\"declarator\"},{\"id\":4,\"src\":3,\"dst\":5,\"label\":\"parameters\"},{\"id\":5,\"src\":1,\"dst\":6,\"label\":\"body\"},{\"id\":6,\"src\":6,\"dst\":7,\"label\":\"child\"},{\"id\":7,\"src\":7,\"dst\":8,\"label\":\"child\"}],\"relations\":[{\"id\":0,\"name\":\"cfg\",\"arity\":2,\"tuples\":[[1,6],[6,7],[7,8]]}]}"
 
-def showSpan (s : Scry.Span) : String :=
+def showSpan (s : Scry.Schema.Span) : String :=
   "[" ++ Text.Nat.repr s.start ++ "," ++ Text.Nat.repr s.stop ++ ")"
 
-def showOpt (o : Option Scry.NodeId) : String := match o with
+def showOpt (o : Option Scry.Schema.NodeId) : String := match o with
   | .none => "-"
   | .some n => Text.Nat.repr n.n
 
 def allKinds (s : Scry.CstStore) : Bool :=
   Text.List.all (fun i => match C.Schema.Kind.ofName (Scry.CstStore.kindName s i) with
     | .some _ => .true
-    | .none => .false) (Scry.schemaRange (Scry.CstStore.nodeCount s))
+    | .none => .false) (Scry.Schema.schemaRange (Scry.CstStore.nodeCount s))
 
 #eval match Scry.Facts.ofText hello with
   | .error e => "error: " ++ e
@@ -38,7 +38,7 @@ def allKinds (s : Scry.CstStore) : Bool :=
       (match typed with | .true => "typed" | .false => "UNKNOWN KIND"),
       (match Scry.CstStore.toFacts s with
         | .error e => "toFacts error: " ++ e
-        | .ok g => Text.Nat.repr (Scry.statsOf g).maxDepth)];
+        | .ok g => Text.Nat.repr (Scry.Schema.statsOf g).maxDepth)];
     line ++ "\n" ++ match Scry.CstStore.ofText (Scry.CstStore.render s) with
       | .error e => "spill error: " ++ e
       | .ok t => "spill: " ++ Text.Nat.repr (Scry.CstStore.nodeCount t) ++ " nodes, ok"

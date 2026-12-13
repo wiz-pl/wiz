@@ -18,7 +18,7 @@ This module is that contract:
 * `Scry.Budget.expired` is the cooperative deadline test, polled between stages, rounds
   and functions. Expiry is a **clear refusal** (no findings, non-zero exit); a
   `--max-rounds` stop is the **partial** path, marked `truncated` with a
-  `scry/budget/*` note. `Scry.evalBudget` (`Scry.Eval`) returns a `Scry.Termination`,
+  `scry/budget/*` note. `Scry.evalBudget` (`Scry.Eval`) returns a `Scry.Datalog.Termination`,
   and `terminationNote` turns `.rounds limit ran` into the note the SARIF writer puts
   in `invocations[].toolExecutionNotifications`. `Scry.Native.installTimeout` adds a
   hard `SIGALRM` guard for a single stage that cannot poll.
@@ -102,7 +102,7 @@ def Scry.Budget.RunBudget.roundLimit (b : Scry.Budget.RunBudget) : Option Nat :=
 /-- The `scry/budget/*` note a stopped lattice fixpoint earns (`none` when the fixpoint
 was reached). The same note is what a SARIF writer promotes to an invocation
 notification, so a truncated run cannot look complete to a consumer. -/
-def Scry.Budget.terminationNote (t : Scry.Termination) : Option Scry.Budget.BudgetNote :=
+def Scry.Budget.terminationNote (t : Scry.Datalog.Termination) : Option Scry.Budget.BudgetNote :=
   match t with
   | .fixpoint => .none
   | .rounds limit ran =>
@@ -112,7 +112,7 @@ def Scry.Budget.terminationNote (t : Scry.Termination) : Option Scry.Budget.Budg
        ++ " reduced (a reported finding is still a real derivation)"))
 
 /-- The notes a fixpoint's termination earns (`[]` when complete). -/
-def Scry.Budget.terminationNotes (t : Scry.Termination) : List Scry.Budget.BudgetNote :=
+def Scry.Budget.terminationNotes (t : Scry.Datalog.Termination) : List Scry.Budget.BudgetNote :=
   match Scry.Budget.terminationNote t with
   | .none => .nil
   | .some n => List.cons n .nil

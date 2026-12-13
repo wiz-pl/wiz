@@ -66,7 +66,7 @@ partial def Scry.coverWalk (work : List String) (acc : List String) : Sys.EIO (L
     Scry.coverWalk (List.append subs rest) (List.append fs acc)
 
 /-- One file's record, its warnings and its findings. -/
-def Scry.coverFile (pack : Scry.RulePack) (p : String) : Sys.EIO Unit := do
+def Scry.coverFile (pack : Scry.Rules.RulePack) (p : String) : Sys.EIO Unit := do
   text ← Sys.FS.readFile p;
   st ← Scry.Native.parse "c_sharp" text;
   match Nat.beq (Scry.Native.errorCount st) 0 with
@@ -81,10 +81,10 @@ def Scry.coverFile (pack : Scry.RulePack) (p : String) : Sys.EIO Unit := do
     Sys.EIO.lift (IO.print (Text.String.intercalate ""
       (Text.List.map (fun (w : Scry.Lower.Warning) => "WARN\t" ++ p ++ "\t" ++ w.message ++ "\n") l.warnings)));
     Sys.EIO.lift (IO.print (Text.String.intercalate ""
-      (Text.List.map (fun (f : Scry.RuleFinding) => "FIND\t" ++ p ++ "\t" ++ f.rule ++ "\t" ++ f.func
+      (Text.List.map (fun (f : Scry.Rules.RuleFinding) => "FIND\t" ++ p ++ "\t" ++ f.rule ++ "\t" ++ f.func
         ++ "\t" ++ f.name ++ "\t" ++ Text.Nat.repr f.arg ++ "\n") fs)))
 
-partial def Scry.coverAll (pack : Scry.RulePack) : List String → Sys.EIO Unit
+partial def Scry.coverAll (pack : Scry.Rules.RulePack) : List String → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
   | .cons p rest => do
     Scry.coverFile pack p;
@@ -100,7 +100,7 @@ def Scry.coverMain (args : List String) : Sys.EIO Unit :=
   | .cons dir rest => match rest with
     | .cons packPath _ => do
       packText ← Sys.FS.readFile packPath;
-      let pack := Scry.parseRulePack packText;
+      let pack := Scry.Rules.parseRulePack packText;
       files ← Scry.coverWalk (List.cons dir .nil) .nil;
       Scry.coverAll pack files
     | .nil => Scry.coverUsage

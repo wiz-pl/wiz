@@ -124,7 +124,7 @@ def Scry.Cli.usage : String :=
   ++ "  --version                  the version\n"
 
 /-- Load a fact store from `path`, with a message naming it on failure. -/
-def Scry.Cli.loadFacts (path : String) : Sys.EIO Scry.Facts := Scry.Parse.loadFactsFile path
+def Scry.Cli.loadFacts (path : String) : Sys.EIO Scry.Schema.Facts := Scry.Parse.loadFactsFile path
 
 /-- Print a line. -/
 def Scry.Cli.say (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
@@ -161,7 +161,7 @@ def Scry.Cli.explainCmd (file : String) (node : String) : Sys.EIO Nat := do
   f ← Scry.Cli.loadFacts file;
   match Text.String.parseNat node with
   | .none => Sys.EIO.fail ("\"" ++ node ++ "\" is not a node id")
-  | .some n => match Scry.Query.explainNode f (Scry.nodeId n) with
+  | .some n => match Scry.Query.explainNode f (Scry.Schema.nodeId n) with
     | .ok s => do
       Scry.Cli.say s;
       Sys.EIO.pure 0
@@ -255,7 +255,7 @@ def Scry.Cli.EgraphOpts.empty : Scry.Cli.EgraphOpts :=
 
 /-- The e-graph report as JSON (`scry-egraph-report/1`). One stable object: the caller
 can gate on `stop`/`rewrites` without parsing the human lines. -/
-def Scry.Cli.egraphJson (file : String) (b : Scry.WgBuild) (s : Scry.WgStats)
+def Scry.Cli.egraphJson (file : String) (b : Scry.EgraphWil.WgBuild) (s : Scry.EgraphWil.WgStats)
     (t : Option Scry.EgraphExtract.WgeStats) : Json :=
   let extract := match t with
     | .some x => Json.mkObj
@@ -308,7 +308,7 @@ def Scry.Cli.egraphExtractResult (file : String) (r : Scry.EgraphExtract.WgeRewr
 /-- A SARIF 2.1.0 log of the rewrites the run applied, and of the checked extraction
 when `--rewrite` ran. `egraph` reports transformations, not findings, so every result is
 `level: note` and the rule ids name the transformation. -/
-def Scry.Cli.egraphSarif (file : String) (s : Scry.WgStats) (t : Option Scry.EgraphExtract.WgeStats) : Json :=
+def Scry.Cli.egraphSarif (file : String) (s : Scry.EgraphWil.WgStats) (t : Option Scry.EgraphExtract.WgeStats) : Json :=
   let rewriteResults := Text.List.map (fun r => Scry.Cli.egraphRewriteResult file r.rule r.from r.to) s.log;
   let extractResults := match t with
     | .some x => Text.List.map (Scry.Cli.egraphExtractResult file) x.log
@@ -339,7 +339,7 @@ def Scry.Cli.egraphSarif (file : String) (s : Scry.WgStats) (t : Option Scry.Egr
 /-- The status of a completed e-graph run: `0` clean, `1` gated by
 `--fail-on-rewrite` (a rewrite was applied), `3` nothing analysed (no function), and
 `2` for a usage/IO failure (handled by the caller). -/
-def Scry.Cli.egraphStatus (o : Scry.Cli.EgraphOpts) (b : Scry.WgBuild) (s : Scry.WgStats)
+def Scry.Cli.egraphStatus (o : Scry.Cli.EgraphOpts) (b : Scry.EgraphWil.WgBuild) (s : Scry.EgraphWil.WgStats)
     (t : Option Scry.EgraphExtract.WgeStats) : Nat :=
   match b.funcs with
   | 0 => 3
@@ -372,13 +372,13 @@ def Scry.Cli.egraphRun (o : Scry.Cli.EgraphOpts) (file : String) : Sys.EIO Nat :
       let c := Scry.Lower.Cst.ofStore src cst;
       let tu := Scry.Lower.lowerTU file c;
       let p := Scry.Wil.program tu.funcs;
-      let b := Scry.wgBuildProgram p;
-      let s := Scry.wgSaturate o.fuel b.g .nil;
+      let b := Scry.EgraphWil.wgBuildProgram p;
+      let s := Scry.EgraphWil.wgSaturate o.fuel b.g .nil;
       let t : Option Scry.EgraphExtract.WgeStats := match o.rewrite with
         | .true => .some (Scry.EgraphExtract.wgeRewriteProgram o.fuel p)
         | .false => .none;
       let status := Scry.Cli.egraphStatus o b s t;
-      let human := String.append (Scry.wgRenderReport file b s)
+      let human := String.append (Scry.EgraphWil.wgRenderReport file b s)
         (match t with
           | .some x => String.append "\n" (Scry.EgraphExtract.wgeRenderReport file x)
           | .none => "");

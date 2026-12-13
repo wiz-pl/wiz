@@ -13,7 +13,7 @@ point 1: v1 = f(v0)             flow(0, 1, 0), gen(1, 1), [san(1, 1)]
 point 2: sink(v1)               flow(1, 2, 1), sink(2, 0, 1)
 ```
 
-`Scry.proverSafe` has the `san(1, 1)` kill (the sanitiser); `Scry.proverUnsafe` does
+`Scry.ProverExamples.proverSafe` has the `san(1, 1)` kill (the sanitiser); `Scry.ProverExamples.proverUnsafe` does
 not. The safe claim's invariant is `{(0,0)}`: the only seed, and the transfer rule is
 blocked at point 1. The unsafe closure adds `{(1,1)}` and the alert obligation fires at
 `sink 2 argument 0`.
@@ -35,7 +35,7 @@ The relation numbers are `Scry.RuleTaint.rtFlow`/`rtSrc`/`rtSink`/`rtSan`/`rtGen
 `rtMLoad`.
 -/
 
-def Scry.proverSafe : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverSafe : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [Word.U64.ofNat 0, Word.U64.ofNat 0];
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 0, Word.U64.ofNat 1, Word.U64.ofNat 0];
@@ -45,7 +45,7 @@ def Scry.proverSafe : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSink [Word.U64.ofNat 2, Word.U64.ofNat 0, Word.U64.ofNat 1];
   st
 
-def Scry.proverUnsafe : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverUnsafe : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [Word.U64.ofNat 0, Word.U64.ofNat 0];
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 0, Word.U64.ofNat 1, Word.U64.ofNat 0];
@@ -55,7 +55,7 @@ def Scry.proverUnsafe : Scry.Eval.State Nat :=
   st
 
 /-- A source that is stored into a location and loaded at a later point. -/
-def Scry.proverMemoryUnsafe : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverMemoryUnsafe : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [Word.U64.ofNat 0, Word.U64.ofNat 0];
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 0, Word.U64.ofNat 1, Word.U64.ofNat 0];
@@ -69,15 +69,15 @@ def Scry.proverMemoryUnsafe : Scry.Eval.State Nat :=
 
 /-- The same program with the load result sanitised: the store still taints location 7,
 but the load cannot carry it to the sink. -/
-def Scry.proverMemorySafe : Scry.Eval.State Nat :=
-  Scry.Eval.State.addTuple Scry.proverMemoryUnsafe Scry.RuleTaint.rtSan [Word.U64.ofNat 2, Word.U64.ofNat 0]
+def Scry.ProverExamples.proverMemorySafe : Scry.Eval.State Nat :=
+  Scry.Eval.State.addTuple Scry.ProverExamples.proverMemoryUnsafe Scry.RuleTaint.rtSan [Word.U64.ofNat 2, Word.U64.ofNat 0]
 
 /-- A sink with no source at all: sound but vacuous. -/
-def Scry.proverVacuous : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverVacuous : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtSink [Word.U64.ofNat 4, Word.U64.ofNat 0, Word.U64.ofNat 0]
 
 /-- A parameter flow reaches the sink; the `src` in the same EDB does not. -/
-def Scry.proverSelect : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverSelect : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [Word.U64.ofNat 0, Word.U64.ofNat 0];
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtParam [Word.U64.ofNat 0, Word.U64.ofNat 1];
@@ -88,87 +88,87 @@ def Scry.proverSelect : Scry.Eval.State Nat :=
   st
 
 /-- The `src` also reaches the same sink argument: `constantOrBound` must refute. -/
-def Scry.proverSelectUnsafe : Scry.Eval.State Nat :=
-  Scry.Eval.State.addTuple Scry.proverSelect Scry.RuleTaint.rtFlow [Word.U64.ofNat 0, Word.U64.ofNat 2, Word.U64.ofNat 0]
+def Scry.ProverExamples.proverSelectUnsafe : Scry.Eval.State Nat :=
+  Scry.Eval.State.addTuple Scry.ProverExamples.proverSelect Scry.RuleTaint.rtFlow [Word.U64.ofNat 0, Word.U64.ofNat 2, Word.U64.ofNat 0]
 
 /-- The cover script: seed the sources and take the closure, without the final check.
 It is used to read the invariant a refutation would have produced. -/
-def Scry.coverScript : List Scry.Prover.Tactic :=
+def Scry.ProverExamples.coverScript : List Scry.Prover.Tactic :=
   [ Scry.Prover.Tactic.intro Scry.RuleTaint.rtSrc
   , Scry.Prover.Tactic.intro Scry.RuleTaint.rtParam
   , Scry.Prover.Tactic.intro Scry.RuleTaint.rtRetSrc
   , Scry.Prover.Tactic.close ]
 
-def Scry.proverSafeVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.proverSafe
+def Scry.ProverExamples.proverSafeVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSafe
 
-def Scry.proverSafeInvariant : String :=
-  match Scry.proverSafeVerdict with
+def Scry.ProverExamples.proverSafeInvariant : String :=
+  match Scry.ProverExamples.proverSafeVerdict with
   | .proved c => Scry.Prover.showInv c.invariant
   | _ => "?"
 
-def Scry.proverUnsafeVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.proverUnsafe
+def Scry.ProverExamples.proverUnsafeVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverUnsafe
 
-def Scry.proverUnsafeCoverVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveWith Scry.RuleTaint.ruleTaintProgram Scry.proverUnsafe Scry.coverScript
+def Scry.ProverExamples.proverUnsafeCoverVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveWith Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverUnsafe Scry.ProverExamples.coverScript
 
-def Scry.proverUnsafeInvariant : String :=
-  match Scry.Prover.searchWith Scry.RuleTaint.ruleTaintProgram Scry.proverUnsafe Scry.coverScript with
+def Scry.ProverExamples.proverUnsafeInvariant : String :=
+  match Scry.Prover.searchWith Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverUnsafe Scry.ProverExamples.coverScript with
   | .some inv => Scry.Prover.showInv inv.tainted
   | .none => "?"
 
-def Scry.proverEmptyVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.proverSafe (Scry.Prover.Claim.noFlow "empty" [] [])
+def Scry.ProverExamples.proverEmptyVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSafe (Scry.Prover.Claim.noFlow "empty" [] [])
 
-def Scry.proverCrossVerdict : Scry.Prover.Verdict :=
-  match Scry.Prover.searchWith Scry.RuleTaint.ruleTaintProgram Scry.proverUnsafe Scry.coverScript with
-  | .some inv => Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.proverSafe
+def Scry.ProverExamples.proverCrossVerdict : Scry.Prover.Verdict :=
+  match Scry.Prover.searchWith Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverUnsafe Scry.ProverExamples.coverScript with
+  | .some inv => Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSafe
       (Scry.Prover.Claim.noFlow "cross" inv.tainted inv.locations)
   | .none => Scry.Prover.Verdict.refused "no invariant"
 
-def Scry.proverMemoryUnsafeVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.proverMemoryUnsafe
+def Scry.ProverExamples.proverMemoryUnsafeVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverMemoryUnsafe
 
-def Scry.proverMemorySafeVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.proverMemorySafe
+def Scry.ProverExamples.proverMemorySafeVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverMemorySafe
 
-def Scry.proverMemorySafeInvariant : String :=
-  match Scry.proverMemorySafeVerdict with
+def Scry.ProverExamples.proverMemorySafeInvariant : String :=
+  match Scry.ProverExamples.proverMemorySafeVerdict with
   | .proved c => Scry.Prover.showInv c.invariant
   | _ => "?"
 
-def Scry.proverMemorySafeLocations : String :=
-  match Scry.proverMemorySafeVerdict with
+def Scry.ProverExamples.proverMemorySafeLocations : String :=
+  match Scry.ProverExamples.proverMemorySafeVerdict with
   | .proved c => Scry.Prover.showLocs c.locations
   | _ => "?"
 
-def Scry.proverVacuousVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.proverVacuous
+def Scry.ProverExamples.proverVacuousVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverVacuous
 
 /-- All sources: the parameter flow is part of the claim, so it is refuted. -/
-def Scry.proverSelectAllVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.proverSelect
+def Scry.ProverExamples.proverSelectAllVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSelect
 
 /-- Only `src`: the parameter flow is not part of the claim, so it is proved. -/
-def Scry.proverSelectSrcVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverSelect
+def Scry.ProverExamples.proverSelectSrcVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSelect
     (Scry.Prover.Claim.withSources (Scry.Prover.Claim.noFlow "src-only" [] []) [Scry.RuleTaint.rtSrc])
 
 /-- "Every sink argument is a constant or a parameter bind": the untrusted source does
 not reach the sink, so the claim is proved. -/
-def Scry.proverConstantOrBoundVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverSelect
+def Scry.ProverExamples.proverConstantOrBoundVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSelect
     (Scry.Prover.Claim.constantOrBound "sql" [] [])
 
 /-- The same claim when the untrusted source does reach the sink: refuted. -/
-def Scry.proverConstantOrBoundUnsafeVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverSelectUnsafe
+def Scry.ProverExamples.proverConstantOrBoundUnsafeVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSelectUnsafe
     (Scry.Prover.Claim.constantOrBound "sql" [] [])
 
 /-- A script with an out-of-range rule index: a tagged script failure, not "none". -/
-def Scry.proverScriptFailVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveWith Scry.RuleTaint.ruleTaintProgram Scry.proverSafe [Scry.Prover.Tactic.apply 99]
+def Scry.ProverExamples.proverScriptFailVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveWith Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSafe [Scry.Prover.Tactic.apply 99]
 
 -- ## The cut (guards/bounds)
 
@@ -178,9 +178,9 @@ point 0: if (n > 32) return      guard(0, 3, 32, 1)   -- on the edge to 1, n <= 
 point 1: memcpy(dst, src, n)     use(1, 3, 7, 32, 2, 0) -- copy-write into loc 7 (32 cells)
                                  before(0, 1), before(1, 1)
 ```
-`Scry.proverCutSafe` proves the cut over `{0}`; the twins below remove the dominance, weaken
+`Scry.ProverExamples.proverCutSafe` proves the cut over `{0}`; the twins below remove the dominance, weaken
 the bound, or make the length a constant. -/
-def Scry.proverCutSafe : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverCutSafe : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGuard
     [Word.U64.ofNat 0, Word.U64.ofNat 3, Word.U64.ofNat 32, Word.U64.ofNat 1];
@@ -190,7 +190,7 @@ def Scry.proverCutSafe : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [Word.U64.ofNat 1, Word.U64.ofNat 1]
 
 /-- The same guard and use, but the check does not dominate the copy (it is after it). -/
-def Scry.proverCutUnordered : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverCutUnordered : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGuard
     [Word.U64.ofNat 0, Word.U64.ofNat 3, Word.U64.ofNat 32, Word.U64.ofNat 1];
@@ -198,7 +198,7 @@ def Scry.proverCutUnordered : Scry.Eval.State Nat :=
     [Word.U64.ofNat 1, Word.U64.ofNat 3, Word.U64.ofNat 7, Word.U64.ofNat 32, Word.U64.ofNat 2, Word.U64.ofNat 0]
 
 /-- The guard is before the copy but its bound (64) exceeds the buffer (32 cells). -/
-def Scry.proverCutWeak : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverCutWeak : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGuard
     [Word.U64.ofNat 0, Word.U64.ofNat 3, Word.U64.ofNat 64, Word.U64.ofNat 1];
@@ -207,48 +207,48 @@ def Scry.proverCutWeak : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [Word.U64.ofNat 0, Word.U64.ofNat 1]
 
 /-- A constant length 32 into a 32-cell buffer: in range without a guard. -/
-def Scry.proverCutConstOk : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverCutConstOk : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtUse
     [Word.U64.ofNat 1, Word.U64.ofNat 3, Word.U64.ofNat 7, Word.U64.ofNat 32, Word.U64.ofNat 2, Word.U64.ofNat 33]
 
 /-- A constant length 64 into a 32-cell buffer. -/
-def Scry.proverCutConstBad : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverCutConstBad : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtUse
     [Word.U64.ofNat 1, Word.U64.ofNat 3, Word.U64.ofNat 7, Word.U64.ofNat 32, Word.U64.ofNat 2, Word.U64.ofNat 65]
 
 /-- A write with no statically known capacity. -/
-def Scry.proverCutUnknownCap : Scry.Eval.State Nat :=
+def Scry.ProverExamples.proverCutUnknownCap : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtUse
     [Word.U64.ofNat 1, Word.U64.ofNat 3, Word.U64.ofNat 7, Word.U64.ofNat 0, Word.U64.ofNat 2, Word.U64.ofNat 0];
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGuard
     [Word.U64.ofNat 0, Word.U64.ofNat 3, Word.U64.ofNat 32, Word.U64.ofNat 1];
   Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [Word.U64.ofNat 0, Word.U64.ofNat 1]
 
-def Scry.proverCutSafeVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverCutSafe (Scry.Prover.Claim.cut "cut" [0])
+def Scry.ProverExamples.proverCutSafeVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverCutSafe (Scry.Prover.Claim.cut "cut" [0])
 
-def Scry.proverCutUnorderedVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverCutUnordered (Scry.Prover.Claim.cut "cut" [0])
+def Scry.ProverExamples.proverCutUnorderedVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverCutUnordered (Scry.Prover.Claim.cut "cut" [0])
 
-def Scry.proverCutWeakVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverCutWeak (Scry.Prover.Claim.cut "cut" [0])
+def Scry.ProverExamples.proverCutWeakVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverCutWeak (Scry.Prover.Claim.cut "cut" [0])
 
-def Scry.proverCutConstOkVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverCutConstOk (Scry.Prover.Claim.cut "cut" [])
+def Scry.ProverExamples.proverCutConstOkVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverCutConstOk (Scry.Prover.Claim.cut "cut" [])
 
-def Scry.proverCutConstBadVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverCutConstBad (Scry.Prover.Claim.cut "cut" [])
+def Scry.ProverExamples.proverCutConstBadVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverCutConstBad (Scry.Prover.Claim.cut "cut" [])
 
-def Scry.proverCutUnknownCapVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverCutUnknownCap (Scry.Prover.Claim.cut "cut" [0])
+def Scry.ProverExamples.proverCutUnknownCapVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverCutUnknownCap (Scry.Prover.Claim.cut "cut" [0])
 
 /-- The cut names a point with no guard row. -/
-def Scry.proverCutPhantomVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverCutSafe (Scry.Prover.Claim.cut "cut" [9])
+def Scry.ProverExamples.proverCutPhantomVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverCutSafe (Scry.Prover.Claim.cut "cut" [9])
 
 /-- No use at all: a cut claim about a program with no writes is vacuous. -/
-def Scry.proverCutVacuousVerdict : Scry.Prover.Verdict :=
-  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverSafe (Scry.Prover.Claim.cut "cut" [])
+def Scry.ProverExamples.proverCutVacuousVerdict : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSafe (Scry.Prover.Claim.cut "cut" [])
 
 -- ## Guard extraction
 
@@ -260,7 +260,7 @@ return;
 ```
 No memory is involved; this isolates `Scry.Bounds.boundsCondBounds`/`boundsGuardRows` from the
 C frontend (the corpus covers the frontend path). -/
-def Scry.guardFn : Scry.Wil.Func :=
+def Scry.ProverExamples.guardFn : Scry.Wil.Func :=
   let n := Scry.Wil.var 0 Scry.Wil.u64;
   let cap := Scry.Wil.var 1 Scry.Wil.u64;
   Scry.Wil.func "guard" [] []
@@ -271,7 +271,7 @@ def Scry.guardFn : Scry.Wil.Func :=
     , Scry.Wil.block [] (Scry.Wil.ret (Option.none : Option Scry.Wil.Var))
     , Scry.Wil.block [] (Scry.Wil.ret (Option.none : Option Scry.Wil.Var)) ]
 
-def Scry.guardFnInfo : Scry.Analysis.FnInfo := Scry.Analysis.fnInfo Scry.guardFn
+def Scry.ProverExamples.guardFnInfo : Scry.Analysis.FnInfo := Scry.Analysis.fnInfo Scry.ProverExamples.guardFn
 
-def Scry.guardFnRows : List (List Nat) :=
-  Scry.Bounds.boundsGuardRows Scry.guardFnInfo Scry.guardFnInfo.g
+def Scry.ProverExamples.guardFnRows : List (List Nat) :=
+  Scry.Bounds.boundsGuardRows Scry.ProverExamples.guardFnInfo Scry.ProverExamples.guardFnInfo.g

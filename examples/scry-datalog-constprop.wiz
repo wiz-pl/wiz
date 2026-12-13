@@ -21,7 +21,7 @@ def Cst.eq : Cst → Cst → Bool
   | .top, .top => .true
   | _, _ => .false
 
-def cstOps : Scry.LatOps Cst := Scry.LatOps.mk .bot Cst.join Cst.eq
+def cstOps : Scry.Datalog.LatOps Cst := Scry.Datalog.LatOps.mk .bot Cst.join Cst.eq
 
 def inc (c : Cst) : Cst := match c with
   | .bot => .bot
@@ -29,28 +29,28 @@ def inc (c : Cst) : Cst := match c with
   | .cst n => .cst (Nat.add n 1)
 
 -- 0 = assign (dst, src), 1 = add1 (dst, src), 2 = val (node) : Cst
-def seed0 : Scry.Rule Cst :=
-  Scry.Rule.mk (Scry.Head.lat 2 [Scry.Term.lit (Word.U64.ofNat 0)] (Scry.LExpr.lit (.cst 7))) []
-def seed4 : Scry.Rule Cst :=
-  Scry.Rule.mk (Scry.Head.lat 2 [Scry.Term.lit (Word.U64.ofNat 4)] (Scry.LExpr.lit (.cst 9))) []
-def copy : Scry.Rule Cst :=
-  Scry.Rule.mk (Scry.Head.lat 2 [Scry.Term.var 0] (Scry.LExpr.var 0))
-    [Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 1],
-     Scry.Atom.lat 2 [Scry.Term.var 1] 0]
-def add1 : Scry.Rule Cst :=
-  Scry.Rule.mk (Scry.Head.lat 2 [Scry.Term.var 0] (Scry.LExpr.map 0 (Scry.LExpr.var 0)))
-    [Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.var 1],
-     Scry.Atom.lat 2 [Scry.Term.var 1] 0]
+def seed0 : Scry.Datalog.Rule Cst :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 2 [Scry.Datalog.Term.lit (Word.U64.ofNat 0)] (Scry.Datalog.LExpr.lit (.cst 7))) []
+def seed4 : Scry.Datalog.Rule Cst :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 2 [Scry.Datalog.Term.lit (Word.U64.ofNat 4)] (Scry.Datalog.LExpr.lit (.cst 9))) []
+def copy : Scry.Datalog.Rule Cst :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 2 [Scry.Datalog.Term.var 0] (Scry.Datalog.LExpr.var 0))
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1],
+     Scry.Datalog.Atom.lat 2 [Scry.Datalog.Term.var 1] 0]
+def add1 : Scry.Datalog.Rule Cst :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 2 [Scry.Datalog.Term.var 0] (Scry.Datalog.LExpr.map 0 (Scry.Datalog.LExpr.var 0)))
+    [Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1],
+     Scry.Datalog.Atom.lat 2 [Scry.Datalog.Term.var 1] 0]
 -- node 5 is reached from 0 (7) and 4 (9): the join is top.
-def mergeFrom0 : Scry.Rule Cst :=
-  Scry.Rule.mk (Scry.Head.lat 2 [Scry.Term.lit (Word.U64.ofNat 5)] (Scry.LExpr.var 0))
-    [Scry.Atom.lat 2 [Scry.Term.lit (Word.U64.ofNat 0)] 0]
-def mergeFrom4 : Scry.Rule Cst :=
-  Scry.Rule.mk (Scry.Head.lat 2 [Scry.Term.lit (Word.U64.ofNat 5)] (Scry.LExpr.var 0))
-    [Scry.Atom.lat 2 [Scry.Term.lit (Word.U64.ofNat 4)] 0]
+def mergeFrom0 : Scry.Datalog.Rule Cst :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 2 [Scry.Datalog.Term.lit (Word.U64.ofNat 5)] (Scry.Datalog.LExpr.var 0))
+    [Scry.Datalog.Atom.lat 2 [Scry.Datalog.Term.lit (Word.U64.ofNat 0)] 0]
+def mergeFrom4 : Scry.Datalog.Rule Cst :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 2 [Scry.Datalog.Term.lit (Word.U64.ofNat 5)] (Scry.Datalog.LExpr.var 0))
+    [Scry.Datalog.Atom.lat 2 [Scry.Datalog.Term.lit (Word.U64.ofNat 4)] 0]
 
-def constProg : Scry.Program Cst :=
-  Scry.Program.mk cstOps [2, 2, 1] [2] [inc]
+def constProg : Scry.Datalog.Program Cst :=
+  Scry.Datalog.Program.mk cstOps [2, 2, 1] [2] [inc]
     [seed0, seed4, copy, add1, mergeFrom0, mergeFrom4]
 
 def u (n : Nat) : Word.U64 := Word.U64.ofNat n

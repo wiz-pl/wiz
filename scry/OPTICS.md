@@ -115,7 +115,7 @@ Other query paths:
 Scry.CstOptics.nodesOfKind f "identifier"       -- nodes -> filter kind
 Scry.CstOptics.relationTuples f "cfg"           -- relations -> lookup name -> tuples
 Scry.Optics.Fold.toList (Scry.Optics.Fold.mapGetter
-  (Scry.Facts.nodeF (Scry.nodeId 4)) Scry.Cst.nodeKind) f  -- a focused path
+  (Scry.CstOptics.Facts.nodeF (Scry.nodeId 4)) Scry.Cst.nodeKind) f  -- a focused path
 ```
 
 ### A pass or rule (available, not migrated)

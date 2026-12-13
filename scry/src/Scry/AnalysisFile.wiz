@@ -1,7 +1,7 @@
 import Json
 import Text
 import Web.Widget
-import Scry.Facts
+import Scry.Schema.Facts
 import Scry.Identity
 /-!
 # Scry.AnalysisFile: an analysis run as an ordinary Wiz file
@@ -396,21 +396,21 @@ def Scry.AnalysisFile.renderRevisionVerdict : Scry.AnalysisFile.RevisionVerdict 
 -- ## The Optic.view
 
 /-- The first source file's path, or `""`. -/
-def Scry.AnalysisFile.firstFilePath (f : Scry.Facts) : String :=
+def Scry.AnalysisFile.firstFilePath (f : Scry.Schema.Facts) : String :=
   match f.files with
   | .cons sf _ => sf.path
   | .nil => ""
 
 /-- The file a merged node belongs to, from the synthetic `file_of` relation; when there
 is none, the store's first file (the node schema has no file column). -/
-def Scry.AnalysisFile.fileOfNode (f : Scry.Facts) (id : Scry.NodeId) : String :=
-  match Scry.findRelation f.relations "file_of" with
+def Scry.AnalysisFile.fileOfNode (f : Scry.Schema.Facts) (id : Scry.Schema.NodeId) : String :=
+  match Scry.Schema.findRelation f.relations "file_of" with
   | .some r =>
     match Text.List.find (fun t => match t with
       | .cons a _ => Nat.beq a id.n
       | .nil => .false) r.tuples with
     | .some t => match t with
-      | .cons _ (.cons fileNode _) => match Scry.findNode f.nodes (Scry.nodeId fileNode) with
+      | .cons _ (.cons fileNode _) => match Scry.Schema.findNode f.nodes (Scry.Schema.nodeId fileNode) with
         | .some n => match Text.String.stripPrefix n.kind "file:" with
           | .some p => p
           | .none => n.kind
@@ -420,20 +420,20 @@ def Scry.AnalysisFile.fileOfNode (f : Scry.Facts) (id : Scry.NodeId) : String :=
   | .none => Scry.AnalysisFile.firstFilePath f
 
 /-- The first column of a relation's tuples. -/
-def Scry.AnalysisFile.relationHeads (f : Scry.Facts) (name : String) : List Nat :=
-  match Scry.findRelation f.relations name with
+def Scry.AnalysisFile.relationHeads (f : Scry.Schema.Facts) (name : String) : List Nat :=
+  match Scry.Schema.findRelation f.relations name with
   | .none => .nil
   | .some r => Scry.AnalysisFile.filterMap (fun t => match t with
       | .cons a _ => .some a
       | .nil => .none) r.tuples
 
 /-- A node as a call/error site. -/
-def Scry.AnalysisFile.siteOfNode (f : Scry.Facts) (n : Scry.Node) : Scry.AnalysisFile.AfCallSite :=
+def Scry.AnalysisFile.siteOfNode (f : Scry.Schema.Facts) (n : Scry.Schema.Node) : Scry.AnalysisFile.AfCallSite :=
   Scry.AnalysisFile.AfCallSite.mk n.id.n (Scry.AnalysisFile.fileOfNode f n.id) n.span.start n.span.stop
 
 /-- The claim-relevant projection of a fact store: call sites, the heads of `call`,
 error sites, and counts. -/
-def Scry.AnalysisFile.viewOfFacts (f : Scry.Facts) : Scry.AnalysisFile.GraphView :=
+def Scry.AnalysisFile.viewOfFacts (f : Scry.Schema.Facts) : Scry.AnalysisFile.GraphView :=
   Scry.AnalysisFile.GraphView.mk
     (Text.List.map (Scry.AnalysisFile.siteOfNode f) (Text.List.filter (fun n => Text.String.eq n.kind "call_expression") f.nodes))
     (Scry.AnalysisFile.relationHeads f "call")
@@ -612,51 +612,51 @@ partial def Scry.AnalysisFile.mapIdxFrom {A B : Type} (start : Nat) (f : Nat →
   | .cons a rest => List.cons (f start a) (Scry.AnalysisFile.mapIdxFrom (Nat.succ start) f rest)
 
 /-- Add a relation, unioning with an existing relation of the same name and arity. -/
-def Scry.AnalysisFile.addRelation (rels : List Scry.Relation) (name : String) (arity : Nat)
-    (tuples : List (List Nat)) : List Scry.Relation :=
+def Scry.AnalysisFile.addRelation (rels : List Scry.Schema.Relation) (name : String) (arity : Nat)
+    (tuples : List (List Nat)) : List Scry.Schema.Relation :=
   match rels with
-  | .nil => List.cons (Scry.Relation.mk (Scry.relId 0) name arity tuples) .nil
+  | .nil => List.cons (Scry.Schema.Relation.mk (Scry.Schema.relId 0) name arity tuples) .nil
   | .cons r rest =>
     match Bool.and (Text.String.eq r.name name) (Nat.beq r.arity arity) with
-    | .true => List.cons (Scry.Relation.mk r.id r.name r.arity
+    | .true => List.cons (Scry.Schema.Relation.mk r.id r.name r.arity
         (List.append r.tuples tuples)) rest
     | .false => List.cons r (Scry.AnalysisFile.addRelation rest name arity tuples)
 
 /-- Give the relations ids `0, 1, …` in list order. -/
-def Scry.AnalysisFile.renumberRelations (rels : List Scry.Relation) : List Scry.Relation :=
-  Scry.AnalysisFile.mapIdxFrom 0 (fun i r => Scry.Relation.mk (Scry.relId i) r.name r.arity r.tuples) rels
+def Scry.AnalysisFile.renumberRelations (rels : List Scry.Schema.Relation) : List Scry.Schema.Relation :=
+  Scry.AnalysisFile.mapIdxFrom 0 (fun i r => Scry.Schema.Relation.mk (Scry.Schema.relId i) r.name r.arity r.tuples) rels
 
 /-- The accumulator of `Scry.AnalysisFile.mergeFacts`. -/
 structure Scry.AnalysisFile.MergeAcc where
-  files : List Scry.SourceFile
-  nodes : List Scry.Node
-  edges : List Scry.Edge
-  rels : List Scry.Relation
+  files : List Scry.Schema.SourceFile
+  nodes : List Scry.Schema.Node
+  edges : List Scry.Schema.Edge
+  rels : List Scry.Schema.Relation
   fileOf : List (List Nat)
   nNodes : Nat
   nEdges : Nat
 
 /-- Merge one store into the accumulator. The node schema has no file column, so each
 store's nodes get a `file_of` tuple to that store's synthetic `file:<path>` node. -/
-def Scry.AnalysisFile.mergeOne (acc : Scry.AnalysisFile.MergeAcc) (f : Scry.Facts) : Scry.AnalysisFile.MergeAcc :=
+def Scry.AnalysisFile.mergeOne (acc : Scry.AnalysisFile.MergeAcc) (f : Scry.Schema.Facts) : Scry.AnalysisFile.MergeAcc :=
   let nodeOff := acc.nNodes;
   let edgeOff := acc.nEdges;
   let fileOff := List.length acc.files;
   let fileNodeOff := Nat.add nodeOff (List.length f.nodes);
   let files := List.append acc.files (Scry.AnalysisFile.mapIdxFrom fileOff
-    (fun i sf => Scry.SourceFile.mk i sf.path sf.bytes) f.files);
+    (fun i sf => Scry.Schema.SourceFile.mk i sf.path sf.bytes) f.files);
   let nodes := List.append acc.nodes (Scry.AnalysisFile.mapIdxFrom nodeOff
-    (fun i nd => Scry.Node.mk (Scry.nodeId i) nd.kind nd.field
+    (fun i nd => Scry.Schema.Node.mk (Scry.Schema.nodeId i) nd.kind nd.field
       (match nd.parent with
-        | .some p => .some (Scry.nodeId (Nat.add p.n nodeOff))
+        | .some p => .some (Scry.Schema.nodeId (Nat.add p.n nodeOff))
         | .none => .none)
       nd.span nd.named nd.isError nd.missing) f.nodes);
   let fileNodes := Scry.AnalysisFile.mapIdxFrom fileNodeOff
-    (fun i sf => Scry.Node.mk (Scry.nodeId i) (String.append "file:" sf.path) ""
-      .none (Scry.Span.mk 0 sf.bytes) .true .false .false) f.files;
+    (fun i sf => Scry.Schema.Node.mk (Scry.Schema.nodeId i) (String.append "file:" sf.path) ""
+      .none (Scry.Schema.Span.mk 0 sf.bytes) .true .false .false) f.files;
   let edges := List.append acc.edges (Scry.AnalysisFile.mapIdxFrom edgeOff
-    (fun i e => Scry.Edge.mk (Scry.edgeId i)
-      (Scry.nodeId (Nat.add e.src.n nodeOff)) (Scry.nodeId (Nat.add e.dst.n nodeOff))
+    (fun i e => Scry.Schema.Edge.mk (Scry.Schema.edgeId i)
+      (Scry.Schema.nodeId (Nat.add e.src.n nodeOff)) (Scry.Schema.nodeId (Nat.add e.dst.n nodeOff))
       e.label) f.edges);
   let rels := Text.List.foldl (fun rs r =>
       Scry.AnalysisFile.addRelation rs r.name r.arity
@@ -670,7 +670,7 @@ def Scry.AnalysisFile.mergeOne (acc : Scry.AnalysisFile.MergeAcc) (f : Scry.Fact
     (Nat.add fileNodeOff (List.length f.files)) (Nat.add edgeOff (List.length f.edges))
 
 /-- The language of a merge: the common language, or `"mixed"`. -/
-def Scry.AnalysisFile.mergeLanguage : List Scry.Facts → String
+def Scry.AnalysisFile.mergeLanguage : List Scry.Schema.Facts → String
   | .nil => "c"
   | .cons f rest =>
     let same := Text.List.all (fun g => Text.String.eq g.language f.language) rest;
@@ -679,7 +679,7 @@ def Scry.AnalysisFile.mergeLanguage : List Scry.Facts → String
     | .false => "mixed"
 
 /-- Merge fact stores into one graph. -/
-def Scry.AnalysisFile.mergeFacts (fs : List Scry.Facts) : Except String Scry.Facts :=
+def Scry.AnalysisFile.mergeFacts (fs : List Scry.Schema.Facts) : Except String Scry.Schema.Facts :=
   let acc := Text.List.foldl Scry.AnalysisFile.mergeOne
     (Scry.AnalysisFile.MergeAcc.mk .nil .nil .nil .nil .nil 0 0) fs;
   let rels := match Text.List.isEmpty acc.fileOf with
@@ -689,9 +689,9 @@ def Scry.AnalysisFile.mergeFacts (fs : List Scry.Facts) : Except String Scry.Fac
     acc.edges (Scry.AnalysisFile.renumberRelations rels)
 
 /-- The empty store (a vacuous claim, not a crash). -/
-def Scry.AnalysisFile.emptyGraph : Scry.Facts :=
-  Scry.Facts.mk "scry-facts" 1 "c" .nil .nil .nil .nil
-    (Scry.adjOf 0 .nil .true) (Scry.adjOf 0 .nil .false)
+def Scry.AnalysisFile.emptyGraph : Scry.Schema.Facts :=
+  Scry.Schema.Facts.mk "scry-facts" 1 "c" .nil .nil .nil .nil
+    (Scry.Schema.adjOf 0 .nil .true) (Scry.Schema.adjOf 0 .nil .false)
 
 -- ## Diagnostics and the code action
 

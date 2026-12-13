@@ -125,7 +125,7 @@ def Scry.Models.SinkClass.isLog : Scry.Models.SinkClass → Bool
   | .log => .true
   | _ => .false
 
-def Scry.Models.SinkClass.severity : Scry.Models.SinkClass → Scry.Severity
+def Scry.Models.SinkClass.severity : Scry.Models.SinkClass → Scry.Rules.Severity
   | .command => .error
   | .format => .warning
   | .length => .warning
@@ -147,9 +147,9 @@ selector, so a model and a pack line mean the same thing. -/
 so a format-driven allocation such as `asprintf` has neither); `free arg` frees the
 object at `arg`; `unknown` is the explicit unmodelled fallback. -/
 inductive Scry.Models.Effect where
-  | source (ref : Scry.ArgRef)
+  | source (ref : Scry.Rules.ArgRef)
   | sink (arg : Nat) (sinkClass : Scry.Models.SinkClass)
-  | sanitise (ref : Scry.ArgRef)
+  | sanitise (ref : Scry.Rules.ArgRef)
   | copy (dst : Nat) (src : Nat)
   | copyArgs (dst : Nat) (first : Nat)
   /-- A copy/read whose length is the value at argument `count`. `dst` is the buffer that
@@ -232,12 +232,12 @@ def Scry.Models.modelFlat {A B : Type} (f : A → List B) : List A → List B
   | .nil => .nil
   | .cons x xs => List.append (f x) (Scry.Models.modelFlat f xs)
 
-def Scry.Models.modelSources (m : Scry.Models.FnModel) : List Scry.ArgRef :=
+def Scry.Models.modelSources (m : Scry.Models.FnModel) : List Scry.Rules.ArgRef :=
   Scry.Models.modelFlat (fun e => match e with
     | .source r => [r]
     | _ => .nil) m.effects
 
-def Scry.Models.modelSans (m : Scry.Models.FnModel) : List Scry.ArgRef :=
+def Scry.Models.modelSans (m : Scry.Models.FnModel) : List Scry.Rules.ArgRef :=
   Scry.Models.modelFlat (fun e => match e with
     | .sanitise r => [r]
     | _ => .nil) m.effects
@@ -1278,18 +1278,18 @@ def Scry.Models.ModelPack.modelAt (p : Scry.Models.ModelPack) (name : String) (a
   | .some m => m
   | .none => Scry.Models.unknownModel name
 
-def Scry.Models.ModelPack.sourcesOf (p : Scry.Models.ModelPack) (name : String) : List Scry.ArgRef :=
+def Scry.Models.ModelPack.sourcesOf (p : Scry.Models.ModelPack) (name : String) : List Scry.Rules.ArgRef :=
   Scry.Models.modelSources (Scry.Models.ModelPack.modelFor p name)
 
 def Scry.Models.ModelPack.sourcesOfAt (p : Scry.Models.ModelPack) (name : String) (arity : Nat) :
-    List Scry.ArgRef :=
+    List Scry.Rules.ArgRef :=
   Scry.Models.modelSources (Scry.Models.ModelPack.modelAt p name arity .none)
 
-def Scry.Models.ModelPack.sansOf (p : Scry.Models.ModelPack) (name : String) : List Scry.ArgRef :=
+def Scry.Models.ModelPack.sansOf (p : Scry.Models.ModelPack) (name : String) : List Scry.Rules.ArgRef :=
   Scry.Models.modelSans (Scry.Models.ModelPack.modelFor p name)
 
 def Scry.Models.ModelPack.sansOfAt (p : Scry.Models.ModelPack) (name : String) (arity : Nat) :
-    List Scry.ArgRef :=
+    List Scry.Rules.ArgRef :=
   Scry.Models.modelSans (Scry.Models.ModelPack.modelAt p name arity .none)
 
 def Scry.Models.ModelPack.sinksOf (p : Scry.Models.ModelPack) (name : String) :
@@ -1338,10 +1338,10 @@ def Scry.Models.isModelled (name : String) : Bool :=
 def Scry.Models.modelFor (name : String) : Scry.Models.FnModel :=
   Scry.Models.ModelPack.modelFor Scry.Models.defaultModels name
 
-def Scry.Models.sourcesOf (name : String) : List Scry.ArgRef :=
+def Scry.Models.sourcesOf (name : String) : List Scry.Rules.ArgRef :=
   Scry.Models.ModelPack.sourcesOf Scry.Models.defaultModels name
 
-def Scry.Models.sansOf (name : String) : List Scry.ArgRef :=
+def Scry.Models.sansOf (name : String) : List Scry.Rules.ArgRef :=
   Scry.Models.ModelPack.sansOf Scry.Models.defaultModels name
 
 def Scry.Models.sinksOf (name : String) : List (Nat × Scry.Models.SinkClass) :=
@@ -1360,40 +1360,40 @@ def Scry.Models.freeArgOf (name : String) : Option Nat :=
 the table supplies the semantics, but a pack has to name the function (directly or with
 a glob) before its result or argument is cleaned. That keeps the pack's spec-driven kill
 honest: a pack that omits `sanitize` does not get it from the model table. -/
-def Scry.Models.RulePack.trustsSanitiser (p : Scry.RulePack) (name : String) : Bool :=
-  Text.List.any (fun r => Text.List.any (fun pair => Scry.nameMatches pair.1 name) r.sanitisers)
-    (Scry.RulePack.taintRules p)
+def Scry.Models.RulePack.trustsSanitiser (p : Scry.Rules.RulePack) (name : String) : Bool :=
+  Text.List.any (fun r => Text.List.any (fun pair => Scry.Rules.nameMatches pair.1 name) r.sanitisers)
+    (Scry.Rules.RulePack.taintRules p)
 
 -- ## Model rules
 
 def Scry.Models.modelSinkClasses : List Scry.Models.SinkClass :=
   [ .command, .format, .length, .size, .log ]
 
-def Scry.Models.modelRule (c : Scry.Models.SinkClass) : Scry.PackRule :=
-  .taint (Scry.TaintRule.mk (Scry.Models.SinkClass.ruleId c) (Scry.Models.SinkClass.severity c)
+def Scry.Models.modelRule (c : Scry.Models.SinkClass) : Scry.Rules.PackRule :=
+  .taint (Scry.Rules.TaintRule.mk (Scry.Models.SinkClass.ruleId c) (Scry.Models.SinkClass.severity c)
     (Scry.Models.SinkClass.message c) .nil .nil .nil)
 
-def Scry.Models.RulePack.hasRule (p : Scry.RulePack) (id : String) : Bool :=
-  Text.List.any (fun r => Text.String.eq (Scry.PackRule.id r) id) p.rules
+def Scry.Models.RulePack.hasRule (p : Scry.Rules.RulePack) (id : String) : Bool :=
+  Text.List.any (fun r => Text.String.eq (Scry.Rules.PackRule.id r) id) p.rules
 
-def Scry.Models.RulePack.taintRuleById (p : Scry.RulePack) (id : String) : Option Scry.TaintRule :=
-  Text.List.find (fun r => Text.String.eq r.id id) (Scry.RulePack.taintRules p)
+def Scry.Models.RulePack.taintRuleById (p : Scry.Rules.RulePack) (id : String) : Option Scry.Rules.TaintRule :=
+  Text.List.find (fun r => Text.String.eq r.id id) (Scry.Rules.RulePack.taintRules p)
 
 /-- Add the model rule descriptors the pack does not already have. Idempotent, and it
 does not add source/sink/sanitiser lines: the sink facts come from the model table. -/
-def Scry.Models.RulePack.withModels (p : Scry.RulePack) : Scry.RulePack :=
-  let step : Scry.RulePack → Scry.Models.SinkClass → Scry.RulePack :=
+def Scry.Models.RulePack.withModels (p : Scry.Rules.RulePack) : Scry.Rules.RulePack :=
+  let step : Scry.Rules.RulePack → Scry.Models.SinkClass → Scry.Rules.RulePack :=
     fun acc c => match Scry.Models.RulePack.hasRule acc (Scry.Models.SinkClass.ruleId c) with
       | .true => acc
-      | .false => Scry.RulePack.mk (List.append acc.rules [(Scry.Models.modelRule c)]);
+      | .false => Scry.Rules.RulePack.mk (List.append acc.rules [(Scry.Models.modelRule c)]);
   Text.List.foldl step p Scry.Models.modelSinkClasses
 
 -- ## Rendering (for diagnostics and docs)
 
 def Scry.Models.Effect.render : Scry.Models.Effect → String
-  | .source r => "source " ++ Scry.ArgRef.show r
+  | .source r => "source " ++ Scry.Rules.ArgRef.show r
   | .sink arg c => "sink " ++ Text.Nat.repr arg ++ " (" ++ Scry.Models.SinkClass.show c ++ ")"
-  | .sanitise r => "sanitise " ++ Scry.ArgRef.show r
+  | .sanitise r => "sanitise " ++ Scry.Rules.ArgRef.show r
   | .copy dst src => "copy " ++ Text.Nat.repr dst ++ " <- " ++ Text.Nat.repr src
   | .copyArgs dst first => "copyArgs " ++ Text.Nat.repr dst ++ " from " ++ Text.Nat.repr first
   | .copyBounds dst src count =>

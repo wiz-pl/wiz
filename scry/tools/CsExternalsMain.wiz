@@ -105,7 +105,7 @@ def Scry.externRun (args : List String) : Sys.EIO Unit :=
         ++ Text.Nat.repr lowered ++ "\t" ++ Text.Nat.repr (List.length funcs));
       Scry.externSay ("findings\t" ++ Text.Nat.repr (List.length findings));
       Scry.externSay (Text.String.intercalate "" (Text.List.map (fun f =>
-        "finding\t" ++ f.rule ++ "\t" ++ Scry.Severity.show f.severity ++ "\t" ++ f.func
+        "finding\t" ++ f.rule ++ "\t" ++ Scry.Rules.Severity.show f.severity ++ "\t" ++ f.func
           ++ "\t" ++ Text.Nat.repr f.sink ++ "\t" ++ f.name ++ "\n") findings));
       Scry.externSay ("unmodelled\t" ++ Text.Nat.repr (Scry.externTotal rows) ++ "\t"
         ++ Text.Nat.repr (List.length rows));

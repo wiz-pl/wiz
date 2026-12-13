@@ -87,14 +87,14 @@ def Scry.Identity.normPath (p : String) : String :=
   | .none => q
 
 /-- The coarse role path (`source>flow>sink`): roles, not program points. -/
-def Scry.Identity.pathShape (path : List Scry.PathNode) : String :=
-  Text.String.intercalate ">" (Text.List.map (fun p => Scry.PathKind.show p.kind) path)
+def Scry.Identity.pathShape (path : List Scry.Rules.PathNode) : String :=
+  Text.String.intercalate ">" (Text.List.map (fun p => Scry.Rules.PathKind.show p.kind) path)
 
-def Scry.Identity.firstFunc : List Scry.PathNode → String
+def Scry.Identity.firstFunc : List Scry.Rules.PathNode → String
   | .nil => ""
   | .cons p _ => p.func
 
-def Scry.Identity.lastFunc : List Scry.PathNode → String
+def Scry.Identity.lastFunc : List Scry.Rules.PathNode → String
   | .nil => ""
   | .cons p .nil => p.func
   | .cons _ ps => Scry.Identity.lastFunc ps
@@ -113,7 +113,7 @@ def Scry.Identity.ruleNs (lang rule : String) : String :=
 sink function/callee/argument, the path shape and its first/last function. No line,
 column, program point or timestamp, so a moved finding keeps its id and a renamed
 sink/path gets a new one. -/
-def Scry.Identity.semanticKey (lang : String) (f : Scry.RuleFinding) (file : String) : String :=
+def Scry.Identity.semanticKey (lang : String) (f : Scry.Rules.RuleFinding) (file : String) : String :=
   Text.String.intercalate "|"
     [ Scry.Identity.ruleNs lang f.rule
     , Scry.Identity.normPath file
@@ -126,7 +126,7 @@ def Scry.Identity.semanticKey (lang : String) (f : Scry.RuleFinding) (file : Str
 
 /-- `f_<16 hex>`: the stable baseline id used in `partialFingerprints.scry/v1` and as
 the workflow record's identity. -/
-def Scry.Identity.semanticId (lang : String) (f : Scry.RuleFinding) (file : String) : String :=
+def Scry.Identity.semanticId (lang : String) (f : Scry.Rules.RuleFinding) (file : String) : String :=
   String.append "f_" (Scry.Identity.hex16 (Scry.Identity.fnv (Scry.Identity.semanticKey lang f file)))
 
 /-- `b_<16 hex>`: the stable id of a boundary/memory warning. -/
@@ -154,9 +154,9 @@ def Scry.Identity.normLine (s : String) : String :=
 /-- The GitHub-compatible line identity: the run's language namespace + rule, the
 normalized primary line and the function. A whitespace-only change keeps it; a line move
 keeps it (there is no line number); a changed sink creates a new one. -/
-def Scry.Identity.lineKey (lang : String) (f : Scry.RuleFinding) (lineText : String) : String :=
+def Scry.Identity.lineKey (lang : String) (f : Scry.Rules.RuleFinding) (lineText : String) : String :=
   Text.String.intercalate "|"
     [ Scry.Identity.ruleNs lang f.rule, f.func, Scry.Identity.normLine lineText ]
 
-def Scry.Identity.lineHash (lang : String) (f : Scry.RuleFinding) (lineText : String) : String :=
+def Scry.Identity.lineHash (lang : String) (f : Scry.Rules.RuleFinding) (lineText : String) : String :=
   Scry.Identity.hex16 (Scry.Identity.fnv (Scry.Identity.lineKey lang f lineText))

@@ -75,7 +75,7 @@ def Scry.DynamicCmd.dynArgs (args : List String) : Except String Scry.DynamicCmd
 
 def Scry.DynamicCmd.dynSitesOf (rep : Scry.TaintCmd.TaintReport) : List Scry.Dynamic.DynSite :=
   let findings := Scry.Dynamic.dynFilterMap (fun f => match Scry.Sarif.originAt rep.origins f.func f.sink with
-    | .some o => .some (Scry.Dynamic.DynSite.mk f.rule f.func (Scry.FindingKind.show f.kind)
+    | .some o => .some (Scry.Dynamic.DynSite.mk f.rule f.func (Scry.Rules.FindingKind.show f.kind)
         o.line o.column)
     | .none => .none) rep.findings;
   let memory := Scry.Dynamic.dynFilterMap (fun b => match b.origin with
@@ -105,7 +105,7 @@ def Scry.DynamicCmd.dynAnalyze (o : Scry.DynamicCmd.DynCliOpts) : Sys.EIO (Scry.
 
 def Scry.DynamicCmd.dynSarifText (rep : Scry.Dynamic.DynReport) (srep : Option Scry.TaintCmd.TaintReport) : String :=
   match srep with
-  | .none => Json.render (Scry.Sarif.sarifWith "c" "scry" .nil (Scry.RulePack.mk .nil) .nil
+  | .none => Json.render (Scry.Sarif.sarifWith "c" "scry" .nil (Scry.Rules.RulePack.mk .nil) .nil
       (Scry.Dynamic.dynSarifResults rep))
   | .some r =>
     let extra := List.append

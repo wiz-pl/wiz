@@ -79,7 +79,7 @@ structure Scry.Bench.BenchFinding where
   callee : String
   arg : Nat
   sinkPoint : Nat
-  kind : Scry.FindingKind
+  kind : Scry.Rules.FindingKind
   reachSink : Bool
   startsAtSource : Bool
   validPath : Bool
@@ -407,13 +407,13 @@ def Scry.Bench.benchBlockingMsg (msg : String) : Bool := Bool.not (Scry.Bench.be
 
 -- ## Path validity
 
-def Scry.Bench.benchPathReachesSink (f : Scry.RuleFinding) : Bool :=
+def Scry.Bench.benchPathReachesSink (f : Scry.Rules.RuleFinding) : Bool :=
   match Scry.Bench.benchLast f.path with
   | .none => .false
   | .some p => Bool.and (Nat.beq p.point f.sink) (Bool.and (Text.String.eq p.func f.func)
       (match p.kind with | .sink => .true | _ => .false))
 
-def Scry.Bench.benchPathStartsAtSource (f : Scry.RuleFinding) : Bool :=
+def Scry.Bench.benchPathStartsAtSource (f : Scry.Rules.RuleFinding) : Bool :=
   match f.path with
   | .nil => .false
   | .cons p _ => match p.kind with
@@ -422,7 +422,7 @@ def Scry.Bench.benchPathStartsAtSource (f : Scry.RuleFinding) : Bool :=
 
 /-- A taint path is valid when it starts at a source and ends at the reported sink. A
 forbidden finding's evidence is the call itself, so only the sink end is required. -/
-def Scry.Bench.benchValidPath (f : Scry.RuleFinding) : Bool :=
+def Scry.Bench.benchValidPath (f : Scry.Rules.RuleFinding) : Bool :=
   Bool.and (Scry.Bench.benchPathReachesSink f)
     (match f.kind with
       | .forbidden => .true
@@ -430,19 +430,19 @@ def Scry.Bench.benchValidPath (f : Scry.RuleFinding) : Bool :=
       | .taint => Scry.Bench.benchPathStartsAtSource f)
 
 /-- The line of the first path node, if the origin map has it. -/
-def Scry.Bench.benchSourceLine (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) : Option Nat :=
+def Scry.Bench.benchSourceLine (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding) : Option Nat :=
   match f.path with
   | .nil => .none
   | .cons p _ => match Scry.Sarif.originAt m p.func p.point with
     | .some o => .some o.line
     | .none => .none
 
-def Scry.Bench.benchSinkLine (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) : Option Nat :=
+def Scry.Bench.benchSinkLine (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding) : Option Nat :=
   match Scry.Sarif.originAt m f.func f.sink with
   | .some o => .some o.line
   | .none => .none
 
-def Scry.Bench.benchFindingOf (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) (checked : Bool) :
+def Scry.Bench.benchFindingOf (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding) (checked : Bool) :
     Scry.Bench.BenchFinding :=
   Scry.Bench.BenchFinding.mk f.rule f.func f.name f.arg f.sink f.kind
     (Scry.Bench.benchPathReachesSink f)
@@ -453,8 +453,8 @@ def Scry.Bench.benchFindingOf (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) 
     (Scry.Bench.benchSourceLine m f)
 
 /-- `zip` findings with their checked flags; a missing flag is unchecked. -/
-def Scry.Bench.benchZipFindings (fs : List Scry.RuleFinding) (cs : List Bool) :
-    List (Scry.RuleFinding × Bool) :=
+def Scry.Bench.benchZipFindings (fs : List Scry.Rules.RuleFinding) (cs : List Bool) :
+    List (Scry.Rules.RuleFinding × Bool) :=
   match fs, cs with
   | .nil, _ => .nil
   | .cons f rest, .cons c cs' => .cons (f, c) (Scry.Bench.benchZipFindings rest cs')

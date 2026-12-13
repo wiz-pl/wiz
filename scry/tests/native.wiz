@@ -26,11 +26,11 @@ def checkStr (label : String) (got want : String) : IO Unit :=
       (IO.println (label ++ ": got \"" ++ got ++ "\", want \"" ++ want ++ "\""))
       (fun _ => Sys.Process.exit 1)
 
-def showOpt (o : Option Scry.NodeId) : String := match o with
+def showOpt (o : Option Scry.Schema.NodeId) : String := match o with
   | .none => "-"
   | .some n => Text.Nat.repr n.n
 
-def showSpan (s : Scry.Span) : String :=
+def showSpan (s : Scry.Schema.Span) : String :=
   "[" ++ Text.Nat.repr s.start ++ "," ++ Text.Nat.repr s.stop ++ ")"
 
 def malformed : Sys.EIO Unit := do

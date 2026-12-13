@@ -50,13 +50,13 @@ partial def nthJ (xs : List Json) (i : Nat) : Json :=
     | .false => nthJ (Text.List.drop 1 xs) (Nat.sub i 1)
   | .nil => Json.mkNull
 
-def path : List Scry.PathNode :=
-  List.cons (Scry.PathNode.mk "main" 1 0 Scry.PathKind.source)
-    (List.cons (Scry.PathNode.mk "main" 2 0 Scry.PathKind.flow)
-      (List.cons (Scry.PathNode.mk "main" 7 0 Scry.PathKind.sink) .nil))
+def path : List Scry.Rules.PathNode :=
+  List.cons (Scry.Rules.PathNode.mk "main" 1 0 Scry.Rules.PathKind.source)
+    (List.cons (Scry.Rules.PathNode.mk "main" 2 0 Scry.Rules.PathKind.flow)
+      (List.cons (Scry.Rules.PathNode.mk "main" 7 0 Scry.Rules.PathKind.sink) .nil))
 
-def findingAt (sink line : Nat) : Scry.RuleFinding :=
-  Scry.RuleFinding.mk "command-injection" .error "getenv reaches system" .taint
+def findingAt (sink line : Nat) : Scry.Rules.RuleFinding :=
+  Scry.Rules.RuleFinding.mk "command-injection" .error "getenv reaches system" .taint
     "main" sink "system" 0 path
 
 def originMap (sink line : Nat) (uri : String) : Scry.Sarif.OriginMap :=
@@ -64,7 +64,7 @@ def originMap (sink line : Nat) (uri : String) : Scry.Sarif.OriginMap :=
     (Scry.Sarif.Origin.mk uri line 3 line 12)) .nil
 
 def main : IO Unit := Sys.EIO.toIO (do
-  let pack := Scry.RulePack.mk .nil;
+  let pack := Scry.Rules.RulePack.mk .nil;
   let f := findingAt 7 3;
   let m := originMap 7 3 "a.c";
   let e := Scry.Output.emitFindingOf "c" "a.c" m pack f .true .false;

@@ -10,32 +10,32 @@ import Scry.EqPlan
 -- every e-class column of q/p/r is also an eqsort column, as in a real IR schema
 def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
-def ops : Scry.LatOps Nat :=
-  Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
+def ops : Scry.Datalog.LatOps Nat :=
+  Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
 
 -- eq(x, y) :- edge(x, y), with an equality-assertion head
-def rEq : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.eqAssert 1 (Scry.Term.var 0) (Scry.Term.var 1))
-    [Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 1]]
+def rEq : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.eqAssert 1 (Scry.Datalog.Term.var 0) (Scry.Datalog.Term.var 1))
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
 
 -- p(y) :- q(x), eq(x, y)
-def rP : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 3 [Scry.Term.var 1])
-    [Scry.Atom.pos 2 [Scry.Term.var 0], Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.var 1]]
+def rP : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 3 [Scry.Datalog.Term.var 1])
+    [Scry.Datalog.Atom.pos 2 [Scry.Datalog.Term.var 0], Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
 
 -- r(x) :- q(x)
-def rR : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 [Scry.Term.var 0])
-    [Scry.Atom.pos 2 [Scry.Term.var 0]]
+def rR : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 4 [Scry.Datalog.Term.var 0])
+    [Scry.Datalog.Atom.pos 2 [Scry.Datalog.Term.var 0]]
 
-def prog : Scry.Program Nat :=
-  Scry.Program.mk ops [2, 2, 1, 1, 1] [] [] [rEq, rP, rR]
+def prog : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk ops [2, 2, 1, 1, 1] [] [] [rEq, rP, rR]
 
-def plan : Scry.Plan Nat :=
+def plan : Scry.EqPlan.Plan Nat :=
   -- eq's two columns and q's value column are e-class ids of sort 0
-  Scry.Plan.mk prog
-    [Scry.EqCol.mk 1 0 0, Scry.EqCol.mk 1 1 0, Scry.EqCol.mk 2 0 0,
-     Scry.EqCol.mk 3 0 0, Scry.EqCol.mk 4 0 0]
+  Scry.EqPlan.Plan.mk prog
+    [Scry.Datalog.EqCol.mk 1 0 0, Scry.Datalog.EqCol.mk 1 1 0, Scry.Datalog.EqCol.mk 2 0 0,
+     Scry.Datalog.EqCol.mk 3 0 0, Scry.Datalog.EqCol.mk 4 0 0]
     [1]
 
 def db : Scry.Eval.State Nat :=
@@ -51,11 +51,11 @@ def firstRow (db : Scry.Store.Db Nat) (rel : Nat) : Nat :=
   | .cons row _ => headNat row
 
 def main : Nat :=
-  match Scry.Plan.eval plan db 20 with
+  match Scry.EqPlan.Plan.eval plan db 20 with
   | .none => 900
   | .some r =>
     let st := r.1;
-    let g := Scry.EqSorts.graph r.2 0;
+    let g := Scry.EqPlan.EqSorts.graph r.2 0;
     Scry.Store.Db.relSize st.db 1 * 100000 +
     Scry.Store.Db.relSize st.db 2 * 10000 +
     Scry.Store.Db.relSize st.db 3 * 1000 +

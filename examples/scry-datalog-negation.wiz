@@ -4,34 +4,34 @@ import Scry.Eval
 -- The same file also holds a non-stratified program (`p` depends on `not q`, `q` on
 -- `not p`), which `Program.check` must reject; `main` reports both.
 
-def negOps : Scry.LatOps Nat :=
-  Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
+def negOps : Scry.Datalog.LatOps Nat :=
+  Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
 
 -- 0 = node (n), 1 = edge (a, b), 2 = reach (n), 3 = unreach (n)
-def reachBase : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 2 [Scry.Term.lit (Word.U64.ofNat 1)]) []
-def reachEdge : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 2 [Scry.Term.var 0])
-    [Scry.Atom.pos 1 [Scry.Term.lit (Word.U64.ofNat 1), Scry.Term.var 0]]
-def reachStep : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 2 [Scry.Term.var 1])
-    [Scry.Atom.pos 2 [Scry.Term.var 0],
-     Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.var 1]]
-def unreach : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 3 [Scry.Term.var 0])
-    [Scry.Atom.pos 0 [Scry.Term.var 0], Scry.Atom.neg 2 [Scry.Term.var 0]]
-def good : Scry.Program Nat :=
-  Scry.Program.mk negOps [1, 2, 1, 1] [] [] [reachBase, reachEdge, reachStep, unreach]
+def reachBase : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 2 [Scry.Datalog.Term.lit (Word.U64.ofNat 1)]) []
+def reachEdge : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 2 [Scry.Datalog.Term.var 0])
+    [Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.lit (Word.U64.ofNat 1), Scry.Datalog.Term.var 0]]
+def reachStep : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 2 [Scry.Datalog.Term.var 1])
+    [Scry.Datalog.Atom.pos 2 [Scry.Datalog.Term.var 0],
+     Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
+def unreach : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 3 [Scry.Datalog.Term.var 0])
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0], Scry.Datalog.Atom.neg 2 [Scry.Datalog.Term.var 0]]
+def good : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk negOps [1, 2, 1, 1] [] [] [reachBase, reachEdge, reachStep, unreach]
 
 -- 4 = seed (n), 5 = p (n), 6 = q (n): p(x) :- seed(x), not q(x); q(x) :- seed(x), not p(x)
-def pRule : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 5 [Scry.Term.var 0])
-    [Scry.Atom.pos 4 [Scry.Term.var 0], Scry.Atom.neg 6 [Scry.Term.var 0]]
-def qRule : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 6 [Scry.Term.var 0])
-    [Scry.Atom.pos 4 [Scry.Term.var 0], Scry.Atom.neg 5 [Scry.Term.var 0]]
-def bad : Scry.Program Nat :=
-  Scry.Program.mk negOps [1, 1, 1, 1, 1, 1, 1] [] [] [pRule, qRule]
+def pRule : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 5 [Scry.Datalog.Term.var 0])
+    [Scry.Datalog.Atom.pos 4 [Scry.Datalog.Term.var 0], Scry.Datalog.Atom.neg 6 [Scry.Datalog.Term.var 0]]
+def qRule : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 6 [Scry.Datalog.Term.var 0])
+    [Scry.Datalog.Atom.pos 4 [Scry.Datalog.Term.var 0], Scry.Datalog.Atom.neg 5 [Scry.Datalog.Term.var 0]]
+def bad : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk negOps [1, 1, 1, 1, 1, 1, 1] [] [] [pRule, qRule]
 
 def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 def node (st : Scry.Eval.State Nat) (n : Nat) : Scry.Eval.State Nat :=
@@ -52,8 +52,8 @@ def main : Nat :=
   let g := match Scry.Eval.eval good db with
     | .none => 999
     | .some st => goodDigest st;
-  let rejected := if Scry.Program.wellFormed bad then
-    match Scry.Program.check bad with
+  let rejected := if Scry.Datalog.Program.wellFormed bad then
+    match Scry.Datalog.Program.check bad with
     | .none => 1
     | .some _ => 0
   else 0;

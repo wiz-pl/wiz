@@ -10,7 +10,7 @@ import Scry.QuireFindings
 /-!
 # Scry.AnalysisRun: the durable analysis result of one project run
 
-D5 of the storage audit: the project taint report (`Scry.ProjectReport`) was rendered
+D5 of the storage audit: the project taint report (`Scry.ProjectTaint.ProjectReport`) was rendered
 straight from memory, so JSON, SARIF and the web bundle had no durable source and a
 stored report could not be re-read. This module gives one project run a durable home:
 
@@ -130,7 +130,7 @@ def Scry.AnalysisRun.runDigestStr (h : Word.U64) (s : String) : Word.U64 :=
 CST digests, the original file paths/texts (origins), and the rule pack. The lowering's
 version is `Scry.ProjectCache.cstFullDigest` plus the preprocessed text; rule changes are the pack's
 canonical JSON. -/
-def Scry.AnalysisRun.runInputDigest (p : Scry.Project) (pack : Scry.RulePack) : String :=
+def Scry.AnalysisRun.runInputDigest (p : Scry.Project) (pack : Scry.Rules.RulePack) : String :=
   let h0 := Scry.AnalysisRun.runDigestStr Scry.Identity.fnvOffset p.root;
   let h1 := Text.List.foldl (fun acc u =>
     let a := Scry.AnalysisRun.runDigestStr acc u.path;
@@ -146,9 +146,9 @@ def Scry.AnalysisRun.runInputDigest (p : Scry.Project) (pack : Scry.RulePack) : 
 committed. The rows are the same `QuireFindings` rows the index holds; the store basename
 is the one `cacheFindings` wrote. -/
 def Scry.AnalysisRun.saveAnalysisRun (cache : Scry.ProjectCache.CacheOpts) (id : String) (digest : String)
-    (gen : Word.U64) (status : Nat) (rep : Scry.ProjectReport) : Sys.EIO Scry.AnalysisRun.RunManifest := do
+    (gen : Word.U64) (status : Nat) (rep : Scry.ProjectTaint.ProjectReport) : Sys.EIO Scry.AnalysisRun.RunManifest := do
   Scry.ProjectCache.mkdirp cache.dir;
-  let rows := Scry.QuireFindings.fiDedupe (Scry.rowsOfReport rep);
+  let rows := Scry.QuireFindings.fiDedupe (Scry.ProjectTaint.rowsOfReport rep);
   let keys := Text.List.map Scry.QuireFindings.FindingsIndexRow.key rows;
   let fp := Scry.QuireFindings.fiPrint keys;
   let reportName := Scry.AnalysisRun.runBaseName (Scry.AnalysisRun.runReportPath cache id);
@@ -157,7 +157,7 @@ def Scry.AnalysisRun.saveAnalysisRun (cache : Scry.ProjectCache.CacheOpts) (id :
   step1 ← Scry.ProjectCache.cacheWriteAtomic (Scry.AnalysisRun.runReportPath cache id)
     (String.append (Json.render rep.json) "\n");
   step2 ← Scry.ProjectCache.cacheWriteAtomic (Scry.AnalysisRun.runHumanPath cache id)
-    (String.append (Scry.ProjectReport.human rep) "\n");
+    (String.append (Scry.ProjectTaint.ProjectReport.human rep) "\n");
   step3 ← Scry.ProjectCache.cacheWriteAtomic (Scry.AnalysisRun.runSarifPath cache id)
     (String.append (Json.render rep.sarifJson) "\n");
   let m := Scry.AnalysisRun.RunManifest.mk "scry-analysis-run/1" id digest

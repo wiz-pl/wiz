@@ -82,7 +82,7 @@ partial def Scry.EgraphExtract.wgeTermCost : Scry.EgraphExtract.WgeTerm → Nat
   | .bin _ a b => Nat.succ (Nat.add (Scry.EgraphExtract.wgeTermCost a) (Scry.EgraphExtract.wgeTermCost b))
   | .un _ a => Nat.succ (Scry.EgraphExtract.wgeTermCost a)
 
-def Scry.EgraphExtract.wgeOpBeq (a b : Scry.Wil.Op) : Bool := Nat.beq (Scry.wgOpCode a) (Scry.wgOpCode b)
+def Scry.EgraphExtract.wgeOpBeq (a b : Scry.Wil.Op) : Bool := Nat.beq (Scry.EgraphWil.wgOpCode a) (Scry.EgraphWil.wgOpCode b)
 
 partial def Scry.EgraphExtract.wgeTermBeq (a b : Scry.EgraphExtract.WgeTerm) : Bool :=
   match a, b with
@@ -107,28 +107,28 @@ partial def Scry.EgraphExtract.wgeTermVars : Scry.EgraphExtract.WgeTerm → List
 partial def Scry.EgraphExtract.wgeOfETerm (t : Scry.Egraph.ETerm) : Option Scry.EgraphExtract.WgeTerm :=
   match t with
   | .tnode op args =>
-    if Nat.beq op Scry.wgConstOp then
+    if Nat.beq op Scry.EgraphWil.wgConstOp then
       match args with
       | .tcons a (.tcons ty .tnil) => match a, ty with
         | .tnode oa .tnil, .tnode ot .tnil =>
-          match Scry.wgLitBitsOf oa, Scry.wgLitTyOf ot with
+          match Scry.EgraphWil.wgLitBitsOf oa, Scry.EgraphWil.wgLitTyOf ot with
           | .some b, .some p => .some (.cst (.int p.1 p.2 b))
           | _, _ => .none
         | _, _ => .none
       | _ => .none
-    else match Scry.wgOpFromBin op with
+    else match Scry.EgraphWil.wgOpFromBin op with
       | .some bop => match args with
         | .tcons a (.tcons b .tnil) => match Scry.EgraphExtract.wgeOfETerm a, Scry.EgraphExtract.wgeOfETerm b with
           | .some ta, .some tb => .some (.bin bop ta tb)
           | _, _ => .none
         | _ => .none
-      | .none => match Scry.wgOpFromUn op with
+      | .none => match Scry.EgraphWil.wgOpFromUn op with
         | .some uop => match args with
           | .tcons a .tnil => match Scry.EgraphExtract.wgeOfETerm a with
             | .some ta => .some (.un uop ta)
             | .none => .none
           | _ => .none
-        | .none => match Scry.wgVarOf op, args with
+        | .none => match Scry.EgraphWil.wgVarOf op, args with
           | .some i, .tnil => .some (.var i)
           | _, _ => .none
 
@@ -194,9 +194,9 @@ def Scry.EgraphExtract.wgeShowRhs : Scry.Wil.Rhs → String
   | .use v => Scry.EgraphExtract.wgeShowVar v
   | .cst v => Scry.Wil.Val.show v
   | .bin op a b => String.append (Scry.EgraphExtract.wgeShowVar a)
-      (String.append (String.append " " (Scry.wgOpName op))
+      (String.append (String.append " " (Scry.EgraphWil.wgOpName op))
         (String.append " " (Scry.EgraphExtract.wgeShowVar b)))
-  | .un op a => String.append (Scry.wgOpName op)
+  | .un op a => String.append (Scry.EgraphWil.wgOpName op)
       (String.append " " (Scry.EgraphExtract.wgeShowVar a))
   | .load p => String.append "*" (Scry.EgraphExtract.wgeShowVar p)
   | .gep p off => String.append (Scry.EgraphExtract.wgeShowVar p)
@@ -249,7 +249,7 @@ def Scry.EgraphExtract.wgeSubset (vars allowed : List Nat) : Bool :=
 returns the class its e-node hash-conses to; the node table already holds it because the
 graph was built from this program. -/
 def Scry.EgraphExtract.wgeClassOfRhs (g : Scry.Egraph.EGraph) (e : Scry.Wil.Rhs) : Option Nat :=
-  let r := Scry.wgRhs g e;
+  let r := Scry.EgraphWil.wgRhs g e;
   .some (Scry.Egraph.EGraph.find r.1 r.2)
 
 /-- The weight of a register leaf outside `allowed`: larger than any term this layer
@@ -265,7 +265,7 @@ operand of `e`, so extraction charges every register leaf outside `allowed` the
 only from the right-hand side's own registers, constants, and operators. -/
 def Scry.EgraphExtract.wgeExtract (g : Scry.Egraph.EGraph) (allowed : List Nat) (e : Scry.Wil.Rhs) :
     Option Scry.EgraphExtract.WgeTerm :=
-  let w := fun op => match Scry.wgVarOf op with
+  let w := fun op => match Scry.EgraphWil.wgVarOf op with
     | .some i => if Scry.EgraphExtract.wgeMem i allowed then 0 else Scry.EgraphExtract.wgeForbidden
     | .none => 0;
   match Scry.EgraphExtract.wgeClassOfRhs g e with
@@ -410,8 +410,8 @@ structure Scry.EgraphExtract.WgeAcc where
 /-- Saturate a fresh graph for one function, then rewrite it. The graph is built from
 `Scry.Wil.program [fn]` so two functions' registers never share a class. -/
 def Scry.EgraphExtract.wgeRoundFunc (fuel : Nat) (fn : Scry.Wil.Func) : Scry.EgraphExtract.WgeFuncResult :=
-  let built := Scry.wgBuildProgram (Scry.Wil.program [fn]);
-  let sat := Scry.wgSaturate fuel built.g [];
+  let built := Scry.EgraphWil.wgBuildProgram (Scry.Wil.program [fn]);
+  let sat := Scry.EgraphWil.wgSaturate fuel built.g [];
   Scry.EgraphExtract.wgeRewriteFunc sat.g fn
 
 def Scry.EgraphExtract.wgeRoundGo (fuel : Nat) :

@@ -39,13 +39,13 @@ def buildSkip (dir : String) : Sys.EIO (Scry.Project × Scry.ProjectCache.CacheS
   Scry.ProjectIO.buildProject dir .none "cc" .true .false .true .nil Scry.ProjectCache.CacheOpts.none
 
 def reportOf (dir : String) (cache : Scry.ProjectCache.CacheOpts) :
-    Sys.EIO (Scry.ProjectReport × Scry.ProjectCache.CacheStats) := do
+    Sys.EIO (Scry.ProjectTaint.ProjectReport × Scry.ProjectCache.CacheStats) := do
   r ← build dir cache;
   pack ← Scry.TaintCmd.loadTaintPack .none;
-  Sys.EIO.pure (Scry.analyzeProject r.1 pack r.2, r.2)
+  Sys.EIO.pure (Scry.ProjectTaint.analyzeProject r.1 pack r.2, r.2)
 
 /-- A report's findings, rendered in order, so two runs can be compared as text. -/
-def findingsText (rep : Scry.ProjectReport) : String :=
+def findingsText (rep : Scry.ProjectTaint.ProjectReport) : String :=
   Text.String.join (Text.List.map (fun pair => Scry.TaintCmd.renderFinding rep.origins pair.1 pair.2)
     (Scry.TaintCmd.zipFindings rep.findings rep.checks))
 
@@ -76,7 +76,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   check "path: absolute normalisation keeps the root"
     (Text.String.eq (Scry.Project.normalisePath "/a/./b/../c.c") "/a/c.c");
   check "uri: a space is percent-encoded"
-    (Text.String.eq (Scry.uriEscape "a b.c") "a%20b.c");
+    (Text.String.eq (Scry.ProjectTaint.uriEscape "a b.c") "a%20b.c");
 
   -- compile database: arguments and command forms, flags filtered
   let dbText :=
@@ -300,8 +300,8 @@ def main : IO Unit := Sys.EIO.toIO (do
   let s2 := c2.2;
   check "cache: warm hit for every TU" (Bool.and (Nat.beq s2.hit 3) (Nat.beq s2.miss 0));
   pack ← Scry.TaintCmd.loadTaintPack .none;
-  let repCold := Scry.analyzeProject c1.1 pack s1;
-  let repWarm := Scry.analyzeProject c2.1 pack s2;
+  let repCold := Scry.ProjectTaint.analyzeProject c1.1 pack s1;
+  let repWarm := Scry.ProjectTaint.analyzeProject c2.1 pack s2;
   check "cache: a warm cache reproduces the findings byte for byte" (Text.String.eq (findingsText repCold) (findingsText repWarm));
   -- an option that changes the cached result is in the key: a strict run does not
   -- reuse an --allow-errors entry, and its own entry warms separately
@@ -315,7 +315,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   -- with the package directory as the working directory, so `scry/rules/…` would be
   -- `scry/scry/rules/…`)
   oob ← Scry.TaintCmd.loadTaintPack (.some "rules/oob.scry");
-  let repOob := Scry.analyzeProject c2.1 oob s2;
+  let repOob := Scry.ProjectTaint.analyzeProject c2.1 oob s2;
   check "cache: a rule-pack change cannot replay stale findings" (Bool.not (Text.String.eq (findingsText repWarm) (findingsText repOob)));
 
   -- one source file: its content is the key (not its timestamp)
@@ -435,7 +435,7 @@ def main : IO Unit := Sys.EIO.toIO (do
 
   -- findings index: JSON and Quire round-trip the same rows, and a corrupt or
   -- truncated Quire file is a clean miss
-  let frows := Scry.rowsOfReport rep;
+  let frows := Scry.ProjectTaint.rowsOfReport rep;
   let fid := Scry.ProjectIO.projectIndexId rep.project;
   let fjson : Scry.ProjectCache.CacheOpts := Scry.ProjectCache.CacheOpts.mk .true tmp .json;
   let fquire : Scry.ProjectCache.CacheOpts := Scry.ProjectCache.CacheOpts.mk .true tmp .quire;

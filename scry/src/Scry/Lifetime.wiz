@@ -39,8 +39,8 @@ allocation at the call point, so `p = realloc(p, n)` leaves `p` on the new objec
 
 ## The semantics parameter
 
-`Scry.useAfterFreeCheckWith (s : Scry.Engine.Sem Scry.Engine.Event)` is the analysis over a semantics;
-`Scry.useAfterFreeCheck` is `useAfterFreeCheckWith Scry.Engine.Wil.concrete`, so the CLI path is
+`Scry.Lifetime.useAfterFreeCheckWith (s : Scry.Engine.Sem Scry.Engine.Event)` is the analysis over a semantics;
+`Scry.Lifetime.useAfterFreeCheck` is `useAfterFreeCheckWith Scry.Engine.Wil.concrete`, so the CLI path is
 unchanged. The parameterised part is the **event projection** (`s.events p`): the
 finding dispatch (`uFindingsAtEvent`) reads `load`/`store`/`free`/`call`/`callIndirect`
 events, not `Scry.Wil.Stmt` constructors. A second semantics may therefore supply guarded or
@@ -73,18 +73,18 @@ UAF claim. Those need a heap/typestate (or shape) analysis, not this may pass.
 -- ## State
 
 /-- Current locations and freed locations along one path, with free provenance. -/
-structure Scry.UState where
+structure Scry.Lifetime.UState where
   cur : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)
   /-- The locations in a register's **current** value that are freed on some path. -/
   dead : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)
   /-- Locations freed on some path (for pointers loaded out of memory and for
   re-allocation kills). -/
   freed : List Scry.PointsTo.Loc
-  prov : List (Scry.PointsTo.Loc × Scry.PathNode)
+  prov : List (Scry.PointsTo.Loc × Scry.Rules.PathNode)
 
-def Scry.uEmpty : Scry.UState := Scry.UState.mk .nil .nil .nil .nil
+def Scry.Lifetime.uEmpty : Scry.Lifetime.UState := Scry.Lifetime.UState.mk .nil .nil .nil .nil
 
-def Scry.uCurFind (cur : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) (k : Scry.PointsTo.VarKey) :
+def Scry.Lifetime.uCurFind (cur : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) (k : Scry.PointsTo.VarKey) :
     Option (List Scry.PointsTo.Loc) :=
   match Text.List.find (fun p => Scry.PointsTo.vkEq p.1 k) cur with
   | .none => .none
@@ -92,129 +92,129 @@ def Scry.uCurFind (cur : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) 
 
 /-- The current location set of a register; an absent key falls back to the points-to
 solution (entry parameters and locals are seeded, defined temporaries are not). -/
-def Scry.uCurGet (st : Scry.UState) (pt : Scry.PointsTo.PtResult) (func : String) (var : Nat) :
+def Scry.Lifetime.uCurGet (st : Scry.Lifetime.UState) (pt : Scry.PointsTo.PtResult) (func : String) (var : Nat) :
     List Scry.PointsTo.Loc :=
-  match Scry.uCurFind st.cur (Scry.PointsTo.vk func var) with
+  match Scry.Lifetime.uCurFind st.cur (Scry.PointsTo.vk func var) with
   | .none => Scry.PointsTo.ptLocs pt func var
   | .some ls => ls
 
-def Scry.uCurPut (cur : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) (k : Scry.PointsTo.VarKey)
+def Scry.Lifetime.uCurPut (cur : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) (k : Scry.PointsTo.VarKey)
     (ls : List Scry.PointsTo.Loc) : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc) :=
   match Text.List.find (fun p => Scry.PointsTo.vkEq p.1 k) cur with
   | .none => List.cons (k, ls) cur
   | .some _ => Text.List.map (fun p => if Scry.PointsTo.vkEq p.1 k then (p.1, ls) else p) cur
 
-def Scry.uKeyIn (k : Scry.PointsTo.VarKey) (ks : List Scry.PointsTo.VarKey) : Bool :=
+def Scry.Lifetime.uKeyIn (k : Scry.PointsTo.VarKey) (ks : List Scry.PointsTo.VarKey) : Bool :=
   Text.List.any (fun x => Scry.PointsTo.vkEq x k) ks
 
-def Scry.uMergeCur (a b : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) :
+def Scry.Lifetime.uMergeCur (a b : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) :
     List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc) :=
-  let keys := Text.List.foldr (fun p acc => if Scry.uKeyIn p.1 acc then acc
+  let keys := Text.List.foldr (fun p acc => if Scry.Lifetime.uKeyIn p.1 acc then acc
     else List.cons p.1 acc) (.nil : List Scry.PointsTo.VarKey) (List.append a b);
   Text.List.map (fun k =>
-    let la : List Scry.PointsTo.Loc := match Scry.uCurFind a k with
+    let la : List Scry.PointsTo.Loc := match Scry.Lifetime.uCurFind a k with
       | .none => .nil | .some x => x;
-    let lb : List Scry.PointsTo.Loc := match Scry.uCurFind b k with
+    let lb : List Scry.PointsTo.Loc := match Scry.Lifetime.uCurFind b k with
       | .none => .nil | .some x => x;
     (k, Scry.PointsTo.locUnion la lb)) keys
 
-def Scry.uProvGet (p : List (Scry.PointsTo.Loc × Scry.PathNode)) (l : Scry.PointsTo.Loc) :
-    Option Scry.PathNode :=
+def Scry.Lifetime.uProvGet (p : List (Scry.PointsTo.Loc × Scry.Rules.PathNode)) (l : Scry.PointsTo.Loc) :
+    Option Scry.Rules.PathNode :=
   match Text.List.find (fun q => Scry.PointsTo.locEq q.1 l) p with
   | .none => .none
   | .some q => .some q.2
 
-def Scry.uProvAdd (p : List (Scry.PointsTo.Loc × Scry.PathNode)) (l : Scry.PointsTo.Loc)
-    (n : Scry.PathNode) : List (Scry.PointsTo.Loc × Scry.PathNode) :=
-  match Scry.uProvGet p l with
+def Scry.Lifetime.uProvAdd (p : List (Scry.PointsTo.Loc × Scry.Rules.PathNode)) (l : Scry.PointsTo.Loc)
+    (n : Scry.Rules.PathNode) : List (Scry.PointsTo.Loc × Scry.Rules.PathNode) :=
+  match Scry.Lifetime.uProvGet p l with
   | .some _ => p
   | .none => List.append p [(l, n)]
 
-def Scry.uProvMerge (a b : List (Scry.PointsTo.Loc × Scry.PathNode)) :
-    List (Scry.PointsTo.Loc × Scry.PathNode) :=
-  Text.List.foldr (fun q acc => Scry.uProvAdd acc q.1 q.2) a b
+def Scry.Lifetime.uProvMerge (a b : List (Scry.PointsTo.Loc × Scry.Rules.PathNode)) :
+    List (Scry.PointsTo.Loc × Scry.Rules.PathNode) :=
+  Text.List.foldr (fun q acc => Scry.Lifetime.uProvAdd acc q.1 q.2) a b
 
-def Scry.uMerge (a b : Scry.UState) : Scry.UState :=
-  Scry.UState.mk (Scry.uMergeCur a.cur b.cur) (Scry.uMergeCur a.dead b.dead)
-    (Scry.PointsTo.locUnion a.freed b.freed) (Scry.uProvMerge a.prov b.prov)
+def Scry.Lifetime.uMerge (a b : Scry.Lifetime.UState) : Scry.Lifetime.UState :=
+  Scry.Lifetime.UState.mk (Scry.Lifetime.uMergeCur a.cur b.cur) (Scry.Lifetime.uMergeCur a.dead b.dead)
+    (Scry.PointsTo.locUnion a.freed b.freed) (Scry.Lifetime.uProvMerge a.prov b.prov)
 
-def Scry.uEnvEq (a b : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) : Bool :=
+def Scry.Lifetime.uEnvEq (a b : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) : Bool :=
   Bool.and
     (Text.List.foldr (fun p acc =>
-      if acc then Scry.PointsTo.locSetEq p.2 (match Scry.uCurFind b p.1 with
+      if acc then Scry.PointsTo.locSetEq p.2 (match Scry.Lifetime.uCurFind b p.1 with
         | .none => .nil | .some x => x) else .false) .true a)
     (Text.List.foldr (fun p acc =>
-      if acc then Scry.PointsTo.locSetEq p.2 (match Scry.uCurFind a p.1 with
+      if acc then Scry.PointsTo.locSetEq p.2 (match Scry.Lifetime.uCurFind a p.1 with
         | .none => .nil | .some x => x) else .false) .true b)
 
-def Scry.uStateEq (a b : Scry.UState) : Bool :=
-  Bool.and (Scry.uEnvEq a.cur b.cur)
-    (Bool.and (Scry.uEnvEq a.dead b.dead) (Scry.PointsTo.locSetEq a.freed b.freed))
+def Scry.Lifetime.uStateEq (a b : Scry.Lifetime.UState) : Bool :=
+  Bool.and (Scry.Lifetime.uEnvEq a.cur b.cur)
+    (Bool.and (Scry.Lifetime.uEnvEq a.dead b.dead) (Scry.PointsTo.locSetEq a.freed b.freed))
 
 -- ## Locations and freedness
 
 /-- The base of a field/array location: the object a free would have received. -/
-partial def Scry.uRoot (l : Scry.PointsTo.Loc) : Scry.PointsTo.Loc :=
+partial def Scry.Lifetime.uRoot (l : Scry.PointsTo.Loc) : Scry.PointsTo.Loc :=
   match l with
-  | .field b _ => Scry.uRoot b
-  | .anyOff b => Scry.uRoot b
+  | .field b _ => Scry.Lifetime.uRoot b
+  | .anyOff b => Scry.Lifetime.uRoot b
   | _ => l
 
 /-- Does `l` point into a location that is in `freed`? A field or array cell is freed
 when its base object is; `anyOff` overlaps every cell of its base. -/
-def Scry.uHitsFreed (l : Scry.PointsTo.Loc) (freed : List Scry.PointsTo.Loc) : Bool :=
+def Scry.Lifetime.uHitsFreed (l : Scry.PointsTo.Loc) (freed : List Scry.PointsTo.Loc) : Bool :=
   Text.List.any (fun f =>
     Bool.or (Scry.PointsTo.locOverlap l f)
-      (Bool.or (Scry.PointsTo.locEq (Scry.uRoot l) f) (Scry.PointsTo.locEq l (Scry.uRoot f)))) freed
+      (Bool.or (Scry.PointsTo.locEq (Scry.Lifetime.uRoot l) f) (Scry.PointsTo.locEq l (Scry.Lifetime.uRoot f)))) freed
 
 /-- The current value of a register that is freed (the per-register projection, so two
 paths with different values do not contaminate each other). -/
-def Scry.uDeadGet (st : Scry.UState) (func : String) (var : Nat) : List Scry.PointsTo.Loc :=
-  match Scry.uCurFind st.dead (Scry.PointsTo.vk func var) with
+def Scry.Lifetime.uDeadGet (st : Scry.Lifetime.UState) (func : String) (var : Nat) : List Scry.PointsTo.Loc :=
+  match Scry.Lifetime.uCurFind st.dead (Scry.PointsTo.vk func var) with
   | .none => .nil
   | .some ls => ls
 
-def Scry.uDeadPut (dead : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) (k : Scry.PointsTo.VarKey)
+def Scry.Lifetime.uDeadPut (dead : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc)) (k : Scry.PointsTo.VarKey)
     (ls : List Scry.PointsTo.Loc) : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc) :=
-  Scry.uCurPut dead k ls
+  Scry.Lifetime.uCurPut dead k ls
 
-def Scry.uInter (xs ys : List Scry.PointsTo.Loc) : List Scry.PointsTo.Loc :=
+def Scry.Lifetime.uInter (xs ys : List Scry.PointsTo.Loc) : List Scry.PointsTo.Loc :=
   Text.List.filter (fun x => Text.List.any (Scry.PointsTo.locEq x) ys) xs
 
 /-- Mark every register whose **current** value overlaps `ls` as dead (an alias of a
 freed object). This is what makes `free(p)` also poison `q` when `q = p` earlier, while
 a later `q = malloc(...)` strong update clears it. -/
-def Scry.uMarkAliases (st : Scry.UState) (ls : List Scry.PointsTo.Loc) : Scry.UState :=
+def Scry.Lifetime.uMarkAliases (st : Scry.Lifetime.UState) (ls : List Scry.PointsTo.Loc) : Scry.Lifetime.UState :=
   Text.List.foldr (fun p acc =>
-    let hit := Scry.uInter p.2 ls;
+    let hit := Scry.Lifetime.uInter p.2 ls;
     if Text.List.isEmpty hit then acc
-    else { acc with dead := Scry.uDeadPut acc.dead p.1
-      (Scry.PointsTo.locUnion hit (Scry.uDeadGet acc p.1.func p.1.var)) }) st st.cur
+    else { acc with dead := Scry.Lifetime.uDeadPut acc.dead p.1
+      (Scry.PointsTo.locUnion hit (Scry.Lifetime.uDeadGet acc p.1.func p.1.var)) }) st st.cur
 
 /-- The first location of a register that is freed. -/
-def Scry.uFirstFreed (st : Scry.UState) (func : String) (var : Nat) :
+def Scry.Lifetime.uFirstFreed (st : Scry.Lifetime.UState) (func : String) (var : Nat) :
     Option Scry.PointsTo.Loc :=
-  match Scry.uDeadGet st func var with
+  match Scry.Lifetime.uDeadGet st func var with
   | .nil => .none
   | .cons l _ => .some l
 
 /-- Remove a fresh allocation site (and its cells) from the freed set. A later
 allocation at the same abstraction point is a new object on that path. -/
-def Scry.uKillSite (site : Scry.PointsTo.Loc) (ls : List Scry.PointsTo.Loc) : List Scry.PointsTo.Loc :=
+def Scry.Lifetime.uKillSite (site : Scry.PointsTo.Loc) (ls : List Scry.PointsTo.Loc) : List Scry.PointsTo.Loc :=
   Text.List.filter (fun l => Bool.not (Bool.or (Scry.PointsTo.locEq l site)
-    (Scry.PointsTo.locEq (Scry.uRoot l) site))) ls
+    (Scry.PointsTo.locEq (Scry.Lifetime.uRoot l) site))) ls
 
-def Scry.uKillProv (site : Scry.PointsTo.Loc) (p : List (Scry.PointsTo.Loc × Scry.PathNode)) :
-    List (Scry.PointsTo.Loc × Scry.PathNode) :=
+def Scry.Lifetime.uKillProv (site : Scry.PointsTo.Loc) (p : List (Scry.PointsTo.Loc × Scry.Rules.PathNode)) :
+    List (Scry.PointsTo.Loc × Scry.Rules.PathNode) :=
   Text.List.filter (fun q => Bool.not (Bool.or (Scry.PointsTo.locEq q.1 site)
-    (Scry.PointsTo.locEq (Scry.uRoot q.1) site))) p
+    (Scry.PointsTo.locEq (Scry.Lifetime.uRoot q.1) site))) p
 
 -- ## Transfer
 
-def Scry.uRhsLocs (st : Scry.UState) (pt : Scry.PointsTo.PtResult) (func : String) (point : Nat)
+def Scry.Lifetime.uRhsLocs (st : Scry.Lifetime.UState) (pt : Scry.PointsTo.PtResult) (func : String) (point : Nat)
     (x : Scry.Wil.Var) (e : Scry.Wil.Rhs) : List Scry.PointsTo.Loc :=
   match e with
-  | .use v => Scry.uCurGet st pt func v.index
+  | .use v => Scry.Lifetime.uCurGet st pt func v.index
   | .cst _ => .nil
   | .bin _ _ _ => match Scry.PointsTo.ptrLike x.ty with
     | .true => Scry.PointsTo.unknownLocs
@@ -223,9 +223,9 @@ def Scry.uRhsLocs (st : Scry.UState) (pt : Scry.PointsTo.PtResult) (func : Strin
     | .true => Scry.PointsTo.unknownLocs
     | .false => .nil
   | .load p => Scry.Analysis.concatLists (fun l => Scry.PointsTo.memGet pt.state l)
-      (Scry.uCurGet st pt func p.index)
-  | .gep p k => Text.List.map (fun l => Scry.PointsTo.addOff l k) (Scry.uCurGet st pt func p.index)
-  | .gepVar p _ _ => Text.List.map Scry.PointsTo.Loc.anyOff (Scry.uCurGet st pt func p.index)
+      (Scry.Lifetime.uCurGet st pt func p.index)
+  | .gep p k => Text.List.map (fun l => Scry.PointsTo.addOff l k) (Scry.Lifetime.uCurGet st pt func p.index)
+  | .gepVar p _ _ => Text.List.map Scry.PointsTo.Loc.anyOff (Scry.Lifetime.uCurGet st pt func p.index)
   | .alloc _ => [(.heap func point)]
   | .slot _ => [(.stack func point)]
   | .globalRef n => [(.glob n)]
@@ -236,106 +236,106 @@ def Scry.uRhsLocs (st : Scry.UState) (pt : Scry.PointsTo.PtResult) (func : Strin
 
 /-- Free effects of a function: the transitive set of locations it (or a callee or an
 indirect callback it calls) may free, with the evidence for a path. -/
-structure Scry.FreeEffect where
+structure Scry.Lifetime.FreeEffect where
   name : String
-  frees : List (Scry.PointsTo.Loc × Scry.PathNode)
+  frees : List (Scry.PointsTo.Loc × Scry.Rules.PathNode)
   /-- Locations a `ret` may hand back that the function freed (a dangling return). -/
   retFreed : List Scry.PointsTo.Loc
 
-def Scry.freeEffectEmpty (name : String) : Scry.FreeEffect :=
-  Scry.FreeEffect.mk name .nil .nil
+def Scry.Lifetime.freeEffectEmpty (name : String) : Scry.Lifetime.FreeEffect :=
+  Scry.Lifetime.FreeEffect.mk name .nil .nil
 
 /-- A computed summary for `name`, or — for an external the unit does not define — the
 pack's statement that the call frees one argument. The external case has no per-function
-locations here; `Scry.uCallFrees` turns the argument into locations at the call site.
+locations here; `Scry.Lifetime.uCallFrees` turns the argument into locations at the call site.
 The pack is the only source of that free table (`realloc` used to be a `Text.String.eq`). -/
-def Scry.effectAt (models : Scry.Models.ModelPack) (es : List Scry.FreeEffect) (name : String) :
-    Option Scry.FreeEffect :=
+def Scry.Lifetime.effectAt (models : Scry.Models.ModelPack) (es : List Scry.Lifetime.FreeEffect) (name : String) :
+    Option Scry.Lifetime.FreeEffect :=
   match Text.List.find (fun e => Text.String.eq e.name name) es with
   | .some e => .some e
   | .none => match Scry.Models.ModelPack.freeArgOf models name with
-    | .some _ => .some (Scry.freeEffectEmpty name)
+    | .some _ => .some (Scry.Lifetime.freeEffectEmpty name)
     | .none => .none
 
-def Scry.effectFrees (models : Scry.Models.ModelPack) (es : List Scry.FreeEffect) (name : String) :
-    List (Scry.PointsTo.Loc × Scry.PathNode) :=
-  match Scry.effectAt models es name with
+def Scry.Lifetime.effectFrees (models : Scry.Models.ModelPack) (es : List Scry.Lifetime.FreeEffect) (name : String) :
+    List (Scry.PointsTo.Loc × Scry.Rules.PathNode) :=
+  match Scry.Lifetime.effectAt models es name with
   | .none => .nil
   | .some e => e.frees
 
-def Scry.uCallTargets (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (func : String)
+def Scry.Lifetime.uCallTargets (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (func : String)
     (callee : Scry.Wil.Callee) : List String :=
   (Scry.PointsTo.callTargets p pt.state func callee).names
 
 /-- The frees a call adds: the callee summaries plus the pack's external free model
 (`realloc` is now the entry's `.free 0`, not a `Text.String.eq` here). -/
-def Scry.uCallFrees (models : Scry.Models.ModelPack) (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult)
-    (es : List Scry.FreeEffect) (st : Scry.UState) (func : String) (point : Nat)
-    (callee : Scry.Wil.Callee) (args : List Scry.Wil.Var) : List (Scry.PointsTo.Loc × Scry.PathNode) :=
-  let fromCallees := Scry.Analysis.concatLists (fun name => Scry.effectFrees models es name)
-    (Scry.uCallTargets p pt func callee);
+def Scry.Lifetime.uCallFrees (models : Scry.Models.ModelPack) (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult)
+    (es : List Scry.Lifetime.FreeEffect) (st : Scry.Lifetime.UState) (func : String) (point : Nat)
+    (callee : Scry.Wil.Callee) (args : List Scry.Wil.Var) : List (Scry.PointsTo.Loc × Scry.Rules.PathNode) :=
+  let fromCallees := Scry.Analysis.concatLists (fun name => Scry.Lifetime.effectFrees models es name)
+    (Scry.Lifetime.uCallTargets p pt func callee);
   let direct := match callee with
     | .indirect _ => .nil
     | .direct name => match Scry.Models.ModelPack.freeArgOfAt models name (List.length args) with
       | .some ai => match Scry.Wil.listNth args ai with
         | .some a => Text.List.map (fun l =>
-            (l, Scry.PathNode.mk func point a.index Scry.PathKind.free))
-            (Scry.uCurGet st pt func a.index)
-        | .none => (.nil : List (Scry.PointsTo.Loc × Scry.PathNode))
-      | .none => (.nil : List (Scry.PointsTo.Loc × Scry.PathNode));
+            (l, Scry.Rules.PathNode.mk func point a.index Scry.Rules.PathKind.free))
+            (Scry.Lifetime.uCurGet st pt func a.index)
+        | .none => (.nil : List (Scry.PointsTo.Loc × Scry.Rules.PathNode))
+      | .none => (.nil : List (Scry.PointsTo.Loc × Scry.Rules.PathNode));
   List.append fromCallees direct
 
-def Scry.uCallRetFreed (models : Scry.Models.ModelPack) (es : List Scry.FreeEffect)
+def Scry.Lifetime.uCallRetFreed (models : Scry.Models.ModelPack) (es : List Scry.Lifetime.FreeEffect)
     (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (func : String) (callee : Scry.Wil.Callee) :
     List Scry.PointsTo.Loc :=
-  Scry.Analysis.concatLists (fun name => match Scry.effectAt models es name with
+  Scry.Analysis.concatLists (fun name => match Scry.Lifetime.effectAt models es name with
     | .none => .nil
-    | .some e => e.retFreed) (Scry.uCallTargets p pt func callee)
+    | .some e => e.retFreed) (Scry.Lifetime.uCallTargets p pt func callee)
 
 /-- One statement's forward transfer. `point` is the statement's program point. -/
-def Scry.uStep (models : Scry.Models.ModelPack) (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult)
-    (es : List Scry.FreeEffect) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn) (n : Nat)
-    (st : Scry.UState) : Scry.UState :=
+def Scry.Lifetime.uStep (models : Scry.Models.ModelPack) (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult)
+    (es : List Scry.Lifetime.FreeEffect) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn) (n : Nat)
+    (st : Scry.Lifetime.UState) : Scry.Lifetime.UState :=
   match Scry.Analysis.nodeStmt g n with
   | .none => st
   | .some s => match s with
     | .assign x e _ =>
-      let ls := Scry.uRhsLocs st pt fn.name n x e;
+      let ls := Scry.Lifetime.uRhsLocs st pt fn.name n x e;
       let d : List Scry.PointsTo.Loc := match e with
-        | .use v => Scry.uDeadGet st fn.name v.index
-        | .gep p k => Text.List.map (fun l => Scry.PointsTo.addOff l k) (Scry.uDeadGet st fn.name p.index)
-        | .gepVar p _ _ => Text.List.map Scry.PointsTo.Loc.anyOff (Scry.uDeadGet st fn.name p.index)
-        | .load p => Text.List.filter (fun l => Scry.uHitsFreed l st.freed) ls
+        | .use v => Scry.Lifetime.uDeadGet st fn.name v.index
+        | .gep p k => Text.List.map (fun l => Scry.PointsTo.addOff l k) (Scry.Lifetime.uDeadGet st fn.name p.index)
+        | .gepVar p _ _ => Text.List.map Scry.PointsTo.Loc.anyOff (Scry.Lifetime.uDeadGet st fn.name p.index)
+        | .load p => Text.List.filter (fun l => Scry.Lifetime.uHitsFreed l st.freed) ls
         | _ => .nil;
-      let st1 := { st with cur := Scry.uCurPut st.cur (Scry.PointsTo.vk fn.name x.index) ls,
-                          dead := Scry.uDeadPut st.dead (Scry.PointsTo.vk fn.name x.index) d };
+      let st1 := { st with cur := Scry.Lifetime.uCurPut st.cur (Scry.PointsTo.vk fn.name x.index) ls,
+                          dead := Scry.Lifetime.uDeadPut st.dead (Scry.PointsTo.vk fn.name x.index) d };
       match e with
       | .alloc _ =>
         let site := Scry.PointsTo.Loc.heap fn.name n;
-        { st1 with freed := Scry.uKillSite site st.freed,
-                   prov := Scry.uKillProv site st.prov }
+        { st1 with freed := Scry.Lifetime.uKillSite site st.freed,
+                   prov := Scry.Lifetime.uKillProv site st.prov }
       | _ => st1
     | .free ptr _ =>
-      let ls := Scry.uCurGet st pt fn.name ptr.index;
-      let node := Scry.PathNode.mk fn.name n ptr.index Scry.PathKind.free;
-      let st1 := Scry.uMarkAliases st ls;
+      let ls := Scry.Lifetime.uCurGet st pt fn.name ptr.index;
+      let node := Scry.Rules.PathNode.mk fn.name n ptr.index Scry.Rules.PathKind.free;
+      let st1 := Scry.Lifetime.uMarkAliases st ls;
       { st1 with freed := Scry.PointsTo.locUnion ls st.freed,
-                 prov := Text.List.foldr (fun l acc => Scry.uProvAdd acc l node) st1.prov ls }
+                 prov := Text.List.foldr (fun l acc => Scry.Lifetime.uProvAdd acc l node) st1.prov ls }
     | .call r callee args _ =>
-      let extra := Scry.uCallFrees models p pt es st fn.name n callee args;
+      let extra := Scry.Lifetime.uCallFrees models p pt es st fn.name n callee args;
       let freedLocs := Text.List.map (fun q => q.1) extra;
-      let rets := Scry.uCallRetFreed models es p pt fn.name callee;
-      let st1 := Scry.uMarkAliases st (Scry.PointsTo.locUnion rets freedLocs);
+      let rets := Scry.Lifetime.uCallRetFreed models es p pt fn.name callee;
+      let st1 := Scry.Lifetime.uMarkAliases st (Scry.PointsTo.locUnion rets freedLocs);
       let freed := Text.List.foldr (fun q acc => Scry.PointsTo.locUnion [q.1] acc)
         st1.freed extra;
-      let prov := Text.List.foldr (fun q acc => Scry.uProvAdd acc q.1 q.2) st1.prov extra;
+      let prov := Text.List.foldr (fun q acc => Scry.Lifetime.uProvAdd acc q.1 q.2) st1.prov extra;
       let freed2 := Scry.PointsTo.locUnion rets freed;
       match r with
       | .none => { st1 with freed := freed2, prov := prov }
       | .some rv =>
-        { st1 with cur := Scry.uCurPut st1.cur (Scry.PointsTo.vk fn.name rv.index)
+        { st1 with cur := Scry.Lifetime.uCurPut st1.cur (Scry.PointsTo.vk fn.name rv.index)
               (Scry.PointsTo.ptLocs pt fn.name rv.index),
-          dead := Scry.uDeadPut st1.dead (Scry.PointsTo.vk fn.name rv.index) rets,
+          dead := Scry.Lifetime.uDeadPut st1.dead (Scry.PointsTo.vk fn.name rv.index) rets,
           freed := freed2, prov := prov }
     | .store _ _ _ => st
     | .assume _ _ => st
@@ -344,175 +344,175 @@ def Scry.uStep (models : Scry.Models.ModelPack) (p : Scry.Wil.Program) (pt : Scr
 -- ## Free summaries
 
 /-- Direct frees of a function, from the flow-insensitive points-to sets. -/
-def Scry.uDirectFrees (models : Scry.Models.ModelPack) (pt : Scry.PointsTo.PtResult) (fn : Scry.Wil.Func)
-    (g : Scry.Analysis.Fn) : List (Scry.PointsTo.Loc × Scry.PathNode) :=
+def Scry.Lifetime.uDirectFrees (models : Scry.Models.ModelPack) (pt : Scry.PointsTo.PtResult) (fn : Scry.Wil.Func)
+    (g : Scry.Analysis.Fn) : List (Scry.PointsTo.Loc × Scry.Rules.PathNode) :=
   Scry.Analysis.concatLists (fun n =>
     match Scry.Analysis.nodeStmt g n with
     | .none => .nil
     | .some s => match s with
       | .free ptr _ =>
-        Text.List.map (fun l => (l, Scry.PathNode.mk fn.name n ptr.index Scry.PathKind.free))
+        Text.List.map (fun l => (l, Scry.Rules.PathNode.mk fn.name n ptr.index Scry.Rules.PathKind.free))
           (Scry.PointsTo.ptLocs pt fn.name ptr.index)
       | .call _ (.direct name) args _ =>
         match Scry.Models.ModelPack.freeArgOfAt models name (List.length args) with
         | .some ai => match Scry.Wil.listNth args ai with
           | .some a => Text.List.map (fun l =>
-              (l, Scry.PathNode.mk fn.name n a.index Scry.PathKind.free))
+              (l, Scry.Rules.PathNode.mk fn.name n a.index Scry.Rules.PathKind.free))
               (Scry.PointsTo.ptLocs pt fn.name a.index)
           | .none => .nil
         | .none => .nil
       | _ => .nil) (Scry.Analysis.range g.count)
 
-def Scry.uEffectOf (models : Scry.Models.ModelPack) (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult)
-    (es : List Scry.FreeEffect) (fn : Scry.Wil.Func) : Scry.FreeEffect :=
+def Scry.Lifetime.uEffectOf (models : Scry.Models.ModelPack) (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult)
+    (es : List Scry.Lifetime.FreeEffect) (fn : Scry.Wil.Func) : Scry.Lifetime.FreeEffect :=
   let g := Scry.Analysis.flatten fn;
-  let direct := Scry.uDirectFrees models pt fn g;
+  let direct := Scry.Lifetime.uDirectFrees models pt fn g;
   let callee := Scry.Analysis.concatLists (fun n =>
     match Scry.Analysis.nodeStmt g n with
     | .none => .nil
     | .some s => match s with
       | .call _ callee args _ =>
-        Scry.uCallFrees models p pt es Scry.uEmpty fn.name n callee args
+        Scry.Lifetime.uCallFrees models p pt es Scry.Lifetime.uEmpty fn.name n callee args
       | _ => .nil) (Scry.Analysis.range g.count);
-  Scry.FreeEffect.mk fn.name (List.append direct callee) (.nil : List Scry.PointsTo.Loc)
+  Scry.Lifetime.FreeEffect.mk fn.name (List.append direct callee) (.nil : List Scry.PointsTo.Loc)
 
-def Scry.uEffectFreesEq (a b : Scry.FreeEffect) : Bool :=
+def Scry.Lifetime.uEffectFreesEq (a b : Scry.Lifetime.FreeEffect) : Bool :=
   Scry.PointsTo.locSetEq (Text.List.map (fun q => q.1) a.frees) (Text.List.map (fun q => q.1) b.frees)
 
-def Scry.uEffectsEq (models : Scry.Models.ModelPack) (a b : List Scry.FreeEffect) : Bool :=
+def Scry.Lifetime.uEffectsEq (models : Scry.Models.ModelPack) (a b : List Scry.Lifetime.FreeEffect) : Bool :=
   Bool.and
-    (Text.List.all (fun e => match Scry.effectAt models b e.name with
+    (Text.List.all (fun e => match Scry.Lifetime.effectAt models b e.name with
       | .none => .false
-      | .some f => Scry.uEffectFreesEq e f) a)
-    (Text.List.all (fun e => match Scry.effectAt models a e.name with
+      | .some f => Scry.Lifetime.uEffectFreesEq e f) a)
+    (Text.List.all (fun e => match Scry.Lifetime.effectAt models a e.name with
       | .none => .false
-      | .some f => Scry.uEffectFreesEq e f) b)
+      | .some f => Scry.Lifetime.uEffectFreesEq e f) b)
 
-partial def Scry.uEffectsLoop (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pt : Scry.PointsTo.PtResult) (fuel : Nat) (es : List Scry.FreeEffect) : List Scry.FreeEffect :=
+partial def Scry.Lifetime.uEffectsLoop (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
+    (pt : Scry.PointsTo.PtResult) (fuel : Nat) (es : List Scry.Lifetime.FreeEffect) : List Scry.Lifetime.FreeEffect :=
   match fuel with
   | .zero => es
   | .succ k =>
-    let next := Text.List.map (fun fn => Scry.uEffectOf models p pt es fn) p.funcs;
-    match Scry.uEffectsEq models next es with
+    let next := Text.List.map (fun fn => Scry.Lifetime.uEffectOf models p pt es fn) p.funcs;
+    match Scry.Lifetime.uEffectsEq models next es with
     | .true => next
-    | .false => Scry.uEffectsLoop models p pt k next
+    | .false => Scry.Lifetime.uEffectsLoop models p pt k next
 
 /-- Add the dangling-return component: a function returns a location it freed. -/
-def Scry.uRetFreedOf (pt : Scry.PointsTo.PtResult) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn)
-    (frees : List (Scry.PointsTo.Loc × Scry.PathNode)) : List Scry.PointsTo.Loc :=
+def Scry.Lifetime.uRetFreedOf (pt : Scry.PointsTo.PtResult) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn)
+    (frees : List (Scry.PointsTo.Loc × Scry.Rules.PathNode)) : List Scry.PointsTo.Loc :=
   let freed := Text.List.map (fun q => q.1) frees;
   Scry.Analysis.concatLists (fun n =>
     match Scry.Analysis.nodeTerm g n with
     | .some (.ret (.some v) _) =>
-      Text.List.filter (fun l => Scry.uHitsFreed l freed) (Scry.PointsTo.ptLocs pt fn.name v.index)
+      Text.List.filter (fun l => Scry.Lifetime.uHitsFreed l freed) (Scry.PointsTo.ptLocs pt fn.name v.index)
     | _ => .nil) (Scry.Analysis.range g.count)
 
-def Scry.uCompleteEffects (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pt : Scry.PointsTo.PtResult) : List Scry.FreeEffect :=
+def Scry.Lifetime.uCompleteEffects (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
+    (pt : Scry.PointsTo.PtResult) : List Scry.Lifetime.FreeEffect :=
   let fuel := Nat.add 8 (Nat.add (List.length p.funcs) (Scry.PointsTo.totalPoints p));
-  let es := Scry.uEffectsLoop models p pt fuel
-    (Text.List.map (fun fn => Scry.freeEffectEmpty fn.name) p.funcs);
+  let es := Scry.Lifetime.uEffectsLoop models p pt fuel
+    (Text.List.map (fun fn => Scry.Lifetime.freeEffectEmpty fn.name) p.funcs);
   Text.List.map (fun e => match Scry.Wil.findFunc p e.name with
     | .none => e
-    | .some fn => { e with retFreed := Scry.uRetFreedOf pt fn (Scry.Analysis.flatten fn) e.frees })
+    | .some fn => { e with retFreed := Scry.Lifetime.uRetFreedOf pt fn (Scry.Analysis.flatten fn) e.frees })
     es
 
 -- ## Dataflow and findings
 
-def Scry.uEntry (pt : Scry.PointsTo.PtResult) (fn : Scry.Wil.Func) : Scry.UState :=
+def Scry.Lifetime.uEntry (pt : Scry.PointsTo.PtResult) (fn : Scry.Wil.Func) : Scry.Lifetime.UState :=
   let vars := List.append fn.params fn.locals;
-  Scry.UState.mk
+  Scry.Lifetime.UState.mk
     (Text.List.map (fun v => (Scry.PointsTo.vk fn.name v.index, Scry.PointsTo.ptLocs pt fn.name v.index)) vars)
     .nil .nil .nil
 
-def Scry.uInFind (ins : List (Nat × Scry.UState)) (n : Nat) : Scry.UState :=
+def Scry.Lifetime.uInFind (ins : List (Nat × Scry.Lifetime.UState)) (n : Nat) : Scry.Lifetime.UState :=
   match Text.List.find (fun p => Nat.beq p.1 n) ins with
-  | .none => Scry.uEmpty
+  | .none => Scry.Lifetime.uEmpty
   | .some p => p.2
 
-def Scry.uInsEq (a b : List (Nat × Scry.UState)) : Bool :=
-  Text.List.all (fun p => Scry.uStateEq p.2 (Scry.uInFind b p.1)) a
+def Scry.Lifetime.uInsEq (a b : List (Nat × Scry.Lifetime.UState)) : Bool :=
+  Text.List.all (fun p => Scry.Lifetime.uStateEq p.2 (Scry.Lifetime.uInFind b p.1)) a
 
 /-- The forward fixpoint of one function. -/
-partial def Scry.uLoop (models : Scry.Models.ModelPack) (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult)
-    (es : List Scry.FreeEffect) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn) (fuel : Nat)
-    (ins : List (Nat × Scry.UState)) : List (Nat × Scry.UState) :=
+partial def Scry.Lifetime.uLoop (models : Scry.Models.ModelPack) (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult)
+    (es : List Scry.Lifetime.FreeEffect) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn) (fuel : Nat)
+    (ins : List (Nat × Scry.Lifetime.UState)) : List (Nat × Scry.Lifetime.UState) :=
   match fuel with
   | .zero => ins
   | .succ k =>
     let outs := Text.List.map (fun n =>
-      (n, Scry.uStep models p pt es fn g n (Scry.uInFind ins n)))
+      (n, Scry.Lifetime.uStep models p pt es fn g n (Scry.Lifetime.uInFind ins n)))
       (Scry.Analysis.range g.count);
     let entry := Scry.Analysis.entryNode g;
     let ins' := Text.List.map (fun n =>
-      if Nat.beq n entry then (n, Scry.uEntry pt fn)
+      if Nat.beq n entry then (n, Scry.Lifetime.uEntry pt fn)
       else
         let preds := Scry.Analysis.predsOf g n;
-        let merged := Text.List.foldr (fun m acc => Scry.uMerge acc (Scry.uInFind outs m))
-          Scry.uEmpty preds;
+        let merged := Text.List.foldr (fun m acc => Scry.Lifetime.uMerge acc (Scry.Lifetime.uInFind outs m))
+          Scry.Lifetime.uEmpty preds;
         (n, merged)) (Scry.Analysis.range g.count);
-    match Scry.uInsEq ins' ins with
+    match Scry.Lifetime.uInsEq ins' ins with
     | .true => ins'
-    | .false => Scry.uLoop models p pt es fn g k ins'
+    | .false => Scry.Lifetime.uLoop models p pt es fn g k ins'
 
-def Scry.uFinding (rule : Scry.MemoryRule) (fn : Scry.Wil.Func) (point var : Nat)
-    (name : String) (arg : Nat) (loc : Scry.PointsTo.Loc) (st : Scry.UState) : Scry.RuleFinding :=
-  let alloc := match Scry.uRoot loc with
-    | .heap f p => Scry.PathNode.mk f p 0 Scry.PathKind.alloc
-    | .stack f p => Scry.PathNode.mk f p 0 Scry.PathKind.alloc
-    | _ => Scry.PathNode.mk fn.name point var Scry.PathKind.alloc;
-  let freeNode := match Scry.uProvGet st.prov loc with
+def Scry.Lifetime.uFinding (rule : Scry.Rules.MemoryRule) (fn : Scry.Wil.Func) (point var : Nat)
+    (name : String) (arg : Nat) (loc : Scry.PointsTo.Loc) (st : Scry.Lifetime.UState) : Scry.Rules.RuleFinding :=
+  let alloc := match Scry.Lifetime.uRoot loc with
+    | .heap f p => Scry.Rules.PathNode.mk f p 0 Scry.Rules.PathKind.alloc
+    | .stack f p => Scry.Rules.PathNode.mk f p 0 Scry.Rules.PathKind.alloc
+    | _ => Scry.Rules.PathNode.mk fn.name point var Scry.Rules.PathKind.alloc;
+  let freeNode := match Scry.Lifetime.uProvGet st.prov loc with
     | .some p => p
-    | .none => match Scry.uProvGet st.prov (Scry.uRoot loc) with
+    | .none => match Scry.Lifetime.uProvGet st.prov (Scry.Lifetime.uRoot loc) with
       | .some p => p
-      | .none => Scry.PathNode.mk fn.name point var Scry.PathKind.free;
-  let use := Scry.PathNode.mk fn.name point var Scry.PathKind.sink;
-  Scry.RuleFinding.mk rule.id rule.severity rule.message Scry.FindingKind.memory
+      | .none => Scry.Rules.PathNode.mk fn.name point var Scry.Rules.PathKind.free;
+  let use := Scry.Rules.PathNode.mk fn.name point var Scry.Rules.PathKind.sink;
+  Scry.Rules.RuleFinding.mk rule.id rule.severity rule.message Scry.Rules.FindingKind.memory
     fn.name point name arg [alloc, freeNode, use]
 
 /-- The argument uses of a call event: a tainted-by-free argument is a sink. The
 positions come from `Scry.PointsTo.ptIndexed`, exactly as in the old statement dispatch. -/
-def Scry.uCallArgFindings (rule : Scry.MemoryRule) (fn : Scry.Wil.Func) (n : Nat)
-    (st : Scry.UState) (args : List Nat) : List Scry.RuleFinding :=
+def Scry.Lifetime.uCallArgFindings (rule : Scry.Rules.MemoryRule) (fn : Scry.Wil.Func) (n : Nat)
+    (st : Scry.Lifetime.UState) (args : List Nat) : List Scry.Rules.RuleFinding :=
   Scry.Analysis.concatLists (fun p =>
     let a := p.2;
-    match Scry.uFirstFreed st fn.name a with
+    match Scry.Lifetime.uFirstFreed st fn.name a with
     | .none => .nil
     | .some l => List.cons
-        (Scry.uFinding rule fn n a ("call argument " ++ Text.Nat.repr p.1) p.1 l st) .nil)
+        (Scry.Lifetime.uFinding rule fn n a ("call argument " ++ Text.Nat.repr p.1) p.1 l st) .nil)
     (Scry.PointsTo.ptIndexed args 0)
 
 /-- The accesses at point `n` that use a freed location. -/
-def Scry.uFindingsAt (rule : Scry.MemoryRule) (pt : Scry.PointsTo.PtResult) (fn : Scry.Wil.Func)
-    (g : Scry.Analysis.Fn) (n : Nat) (st : Scry.UState) : List Scry.RuleFinding :=
+def Scry.Lifetime.uFindingsAt (rule : Scry.Rules.MemoryRule) (pt : Scry.PointsTo.PtResult) (fn : Scry.Wil.Func)
+    (g : Scry.Analysis.Fn) (n : Nat) (st : Scry.Lifetime.UState) : List Scry.Rules.RuleFinding :=
   match Scry.Analysis.nodeStmt g n with
   | .none => .nil
   | .some s => match s with
     | .assign x (.load ptr) _ =>
-      match Scry.uFirstFreed st fn.name ptr.index with
+      match Scry.Lifetime.uFirstFreed st fn.name ptr.index with
       | .none => .nil
-      | .some l => [(Scry.uFinding rule fn n ptr.index "load" 0 l st)]
+      | .some l => [(Scry.Lifetime.uFinding rule fn n ptr.index "load" 0 l st)]
     | .store ptr _ _ =>
-      match Scry.uFirstFreed st fn.name ptr.index with
+      match Scry.Lifetime.uFirstFreed st fn.name ptr.index with
       | .none => .nil
-      | .some l => [(Scry.uFinding rule fn n ptr.index "store" 0 l st)]
+      | .some l => [(Scry.Lifetime.uFinding rule fn n ptr.index "store" 0 l st)]
     | .free ptr _ =>
-      match Scry.uFirstFreed st fn.name ptr.index with
+      match Scry.Lifetime.uFirstFreed st fn.name ptr.index with
       | .none => .nil
-      | .some l => [(Scry.uFinding rule fn n ptr.index "free (double free)" 0 l st)]
+      | .some l => [(Scry.Lifetime.uFinding rule fn n ptr.index "free (double free)" 0 l st)]
     | .call _ callee args _ =>
-      let calleeFindings : List Scry.RuleFinding := match callee with
-        | .indirect v => match Scry.uFirstFreed st fn.name v.index with
+      let calleeFindings : List Scry.Rules.RuleFinding := match callee with
+        | .indirect v => match Scry.Lifetime.uFirstFreed st fn.name v.index with
           | .none => .nil
-          | .some l => [(Scry.uFinding rule fn n v.index "indirect call" 0 l st)]
+          | .some l => [(Scry.Lifetime.uFinding rule fn n v.index "indirect call" 0 l st)]
         | .direct _ => .nil;
       let argFindings := Scry.Analysis.concatLists (fun p =>
         let a := p.2;
-        match Scry.uFirstFreed st fn.name a.index with
+        match Scry.Lifetime.uFirstFreed st fn.name a.index with
         | .none => .nil
         | .some l => List.cons
-            (Scry.uFinding rule fn n a.index ("call argument " ++ Text.Nat.repr p.1) p.1 l st) .nil)
+            (Scry.Lifetime.uFinding rule fn n a.index ("call argument " ++ Text.Nat.repr p.1) p.1 l st) .nil)
         (Scry.PointsTo.ptIndexed args 0);
       List.append calleeFindings argFindings
     | _ => .nil
@@ -522,28 +522,28 @@ def Scry.uFindingsAt (rule : Scry.MemoryRule) (pt : Scry.PointsTo.PtResult) (fn 
 and `free` are the same three accesses, a direct `call` contributes only its argument
 uses, and `callIndirect` adds the use of a freed function pointer. Every other event
 (including the semantics' `other`) is not a use. -/
-def Scry.uFindingsAtEvent (rule : Scry.MemoryRule) (fn : Scry.Wil.Func) (n : Nat)
-    (st : Scry.UState) (e : Scry.Engine.Event) : List Scry.RuleFinding :=
+def Scry.Lifetime.uFindingsAtEvent (rule : Scry.Rules.MemoryRule) (fn : Scry.Wil.Func) (n : Nat)
+    (st : Scry.Lifetime.UState) (e : Scry.Engine.Event) : List Scry.Rules.RuleFinding :=
   match e with
   | .load _ ptr =>
-    match Scry.uFirstFreed st fn.name ptr with
+    match Scry.Lifetime.uFirstFreed st fn.name ptr with
     | .none => .nil
-    | .some l => List.cons (Scry.uFinding rule fn n ptr "load" 0 l st) .nil
+    | .some l => List.cons (Scry.Lifetime.uFinding rule fn n ptr "load" 0 l st) .nil
   | .store ptr _ =>
-    match Scry.uFirstFreed st fn.name ptr with
+    match Scry.Lifetime.uFirstFreed st fn.name ptr with
     | .none => .nil
-    | .some l => List.cons (Scry.uFinding rule fn n ptr "store" 0 l st) .nil
+    | .some l => List.cons (Scry.Lifetime.uFinding rule fn n ptr "store" 0 l st) .nil
   | .free ptr =>
-    match Scry.uFirstFreed st fn.name ptr with
+    match Scry.Lifetime.uFirstFreed st fn.name ptr with
     | .none => .nil
-    | .some l => List.cons (Scry.uFinding rule fn n ptr "free (double free)" 0 l st) .nil
+    | .some l => List.cons (Scry.Lifetime.uFinding rule fn n ptr "free (double free)" 0 l st) .nil
   | .callIndirect _ v args =>
-    let calleeFindings : List Scry.RuleFinding :=
-      match Scry.uFirstFreed st fn.name v with
+    let calleeFindings : List Scry.Rules.RuleFinding :=
+      match Scry.Lifetime.uFirstFreed st fn.name v with
       | .none => .nil
-      | .some l => List.cons (Scry.uFinding rule fn n v "indirect call" 0 l st) .nil;
-    List.append calleeFindings (Scry.uCallArgFindings rule fn n st args)
-  | .call _ _ args => Scry.uCallArgFindings rule fn n st args
+      | .some l => List.cons (Scry.Lifetime.uFinding rule fn n v "indirect call" 0 l st) .nil;
+    List.append calleeFindings (Scry.Lifetime.uCallArgFindings rule fn n st args)
+  | .call _ _ args => Scry.Lifetime.uCallArgFindings rule fn n st args
   | _ => .nil
 
 -- ## One function, over the semantics' events
@@ -552,7 +552,7 @@ def Scry.uFindingsAtEvent (rule : Scry.MemoryRule) (fn : Scry.Wil.Func) (n : Nat
 the semantics' events for it, in the order the semantics emits them. This is the same
 shape as `Scry.BoundsUnit`, except that the unit carries the function rather than only
 its name, because the transfer (`uStep`) still reads `Scry.Wil.Stmt`s. -/
-structure Scry.UUnit where
+structure Scry.Lifetime.UUnit where
   name : String
   func : Scry.Wil.Func
   events : List (Nat × Scry.Engine.Event)
@@ -560,26 +560,26 @@ structure Scry.UUnit where
 /-- Split the semantics' events into one unit per function, in the program's function
 order. The event order is the semantics' own (for `Wil.concrete`, function/point
 order), so the finding order is the order the old point loop produced. -/
-def Scry.uUnits (es : List (Scry.Engine.ObservedEvent Scry.Engine.Event)) (funcs : List Scry.Wil.Func) :
-    List Scry.UUnit :=
+def Scry.Lifetime.uUnits (es : List (Scry.Engine.ObservedEvent Scry.Engine.Event)) (funcs : List Scry.Wil.Func) :
+    List Scry.Lifetime.UUnit :=
   Text.List.map (fun fn =>
-    Scry.UUnit.mk fn.name fn
+    Scry.Lifetime.UUnit.mk fn.name fn
       (Text.List.map (fun e => (e.point, e.event))
         (Text.List.filter (fun e => Text.String.eq e.func fn.name) es))) funcs
 
 /-- Run one function's events through the finding dispatch. The dataflow state still
 comes from `uLoop`/`uStep` (the Wil-shaped transfer); only the *access dispatch* is the
 semantics' projection. -/
-def Scry.uFindingsOfUnit (models : Scry.Models.ModelPack) (rule : Scry.MemoryRule)
-    (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (es : List Scry.FreeEffect)
-    (u : Scry.UUnit) : List Scry.RuleFinding :=
+def Scry.Lifetime.uFindingsOfUnit (models : Scry.Models.ModelPack) (rule : Scry.Rules.MemoryRule)
+    (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (es : List Scry.Lifetime.FreeEffect)
+    (u : Scry.Lifetime.UUnit) : List Scry.Rules.RuleFinding :=
   let fn := u.func;
   let g := Scry.Analysis.flatten fn;
   let fuel := Nat.add 8 (Nat.mul 4 g.count);
-  let ins := Scry.uLoop models p pt es fn g fuel
-    (Text.List.map (fun n => (n, Scry.uEntry pt fn)) (Scry.Analysis.range g.count));
+  let ins := Scry.Lifetime.uLoop models p pt es fn g fuel
+    (Text.List.map (fun n => (n, Scry.Lifetime.uEntry pt fn)) (Scry.Analysis.range g.count));
   Scry.Analysis.concatLists (fun pe =>
-    Scry.uFindingsAtEvent rule fn pe.1 (Scry.uInFind ins pe.1) pe.2) u.events
+    Scry.Lifetime.uFindingsAtEvent rule fn pe.1 (Scry.Lifetime.uInFind ins pe.1) pe.2) u.events
 
 -- ## Entry points
 
@@ -590,37 +590,37 @@ is the fact bundle's cast from the semantics' IR to a Wil program (`fun t => t.p
 the summaries (`uCompleteEffects`) and the transfer (`uStep`) are still Wil-shaped, and
 only a semantics that can present the same program can run them. That is the honest
 limit recorded in `wiz-notes/scry-generic-engine.md`. -/
-def Scry.useAfterFreeCheckWithModels (models : Scry.Models.ModelPack)
+def Scry.Lifetime.useAfterFreeCheckWithModels (models : Scry.Models.ModelPack)
     (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir) (toWil : s.Ir → Scry.Wil.Program)
-    (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack) : List Scry.RuleFinding :=
+    (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack) : List Scry.Rules.RuleFinding :=
   match pack.memoryRuleFor "use-after-free" with
   | .none => .nil
   | .some rule =>
     let prog := toWil p;
-    let effects := Scry.uCompleteEffects models prog pt;
-    Scry.Analysis.concatLists (fun u => Scry.uFindingsOfUnit models rule prog pt effects u)
-      (Scry.uUnits (s.events p) prog.funcs)
+    let effects := Scry.Lifetime.uCompleteEffects models prog pt;
+    Scry.Analysis.concatLists (fun u => Scry.Lifetime.uFindingsOfUnit models rule prog pt effects u)
+      (Scry.Lifetime.uUnits (s.events p) prog.funcs)
 
-def Scry.useAfterFreeCheckWith (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir)
-    (toWil : s.Ir → Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack) :
-    List Scry.RuleFinding :=
-  Scry.useAfterFreeCheckWithModels Scry.Models.defaultModels s p toWil pt pack
+def Scry.Lifetime.useAfterFreeCheckWith (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir)
+    (toWil : s.Ir → Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack) :
+    List Scry.Rules.RuleFinding :=
+  Scry.Lifetime.useAfterFreeCheckWithModels Scry.Models.defaultModels s p toWil pt pack
 
 /-- Run the `use-after-free` memory rule of `pack` on the program, reading external free
 effects from `models`. This is the pack-threaded entry point. -/
-def Scry.lifetimeFindingsWithModels (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack) : List Scry.RuleFinding :=
-  Scry.useAfterFreeCheckWithModels models Scry.Engine.Wil.concrete
+def Scry.Lifetime.lifetimeFindingsWithModels (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
+    (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack) : List Scry.Rules.RuleFinding :=
+  Scry.Lifetime.useAfterFreeCheckWithModels models Scry.Engine.Wil.concrete
     (Scry.Engine.WilTarget.mk p "" .nil) (fun t => t.prog) pt pack
 
 /-- Run the `use-after-free` memory rule of `pack` on the program. No memory rule in the
 pack means no findings (the pack is still the only way to enable the rule). -/
-def Scry.useAfterFreeCheck (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack) :
-    List Scry.RuleFinding :=
-  Scry.lifetimeFindingsWithModels Scry.Models.defaultModels p pt pack
+def Scry.Lifetime.useAfterFreeCheck (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack) :
+    List Scry.Rules.RuleFinding :=
+  Scry.Lifetime.lifetimeFindingsWithModels Scry.Models.defaultModels p pt pack
 
 /-- The pre-`Sem` name for `useAfterFreeCheck`, kept so library callers (and the design
 note's defaults table) still resolve; it delegates to the pack-threaded entry point. -/
-def Scry.lifetimeFindings (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.RulePack) :
-    List Scry.RuleFinding :=
-  Scry.lifetimeFindingsWithModels Scry.Models.defaultModels p pt pack
+def Scry.Lifetime.lifetimeFindings (p : Scry.Wil.Program) (pt : Scry.PointsTo.PtResult) (pack : Scry.Rules.RulePack) :
+    List Scry.Rules.RuleFinding :=
+  Scry.Lifetime.lifetimeFindingsWithModels Scry.Models.defaultModels p pt pack

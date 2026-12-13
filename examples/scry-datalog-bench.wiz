@@ -31,35 +31,35 @@ def irange : Nat → List Nat → List Nat
 
 def range (n : Nat) : List Nat := irange n .nil
 
-def benchOps : Scry.LatOps Nat :=
-  Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
+def benchOps : Scry.Datalog.LatOps Nat :=
+  Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
 
 -- 0 flow/2, 1 src/1, 2 sink/2, 3 san/1, 4 tainted/1, 5 alert/2
-def benchSrc : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 [Scry.Term.var 0])
-    [Scry.Atom.pos 1 [Scry.Term.var 0]]
-def benchFlow : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 [Scry.Term.var 1])
-    [ Scry.Atom.pos 4 [Scry.Term.var 0]
-    , Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 1]
-    , Scry.Atom.neg 3 [Scry.Term.var 1] ]
-def benchAlert : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 5 [Scry.Term.var 1, Scry.Term.var 2])
-    [ Scry.Atom.pos 4 [Scry.Term.var 0]
-    , Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 1]
-    , Scry.Atom.pos 2 [Scry.Term.var 1, Scry.Term.var 2] ]
-def benchTaint : Scry.Program Nat :=
-  Scry.Program.mk benchOps [2, 1, 2, 1, 1, 2] [] [] [benchSrc, benchFlow, benchAlert]
+def benchSrc : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 4 [Scry.Datalog.Term.var 0])
+    [Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0]]
+def benchFlow : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 4 [Scry.Datalog.Term.var 1])
+    [ Scry.Datalog.Atom.pos 4 [Scry.Datalog.Term.var 0]
+    , Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]
+    , Scry.Datalog.Atom.neg 3 [Scry.Datalog.Term.var 1] ]
+def benchAlert : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 5 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 2])
+    [ Scry.Datalog.Atom.pos 4 [Scry.Datalog.Term.var 0]
+    , Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]
+    , Scry.Datalog.Atom.pos 2 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 2] ]
+def benchTaint : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk benchOps [2, 1, 2, 1, 1, 2] [] [] [benchSrc, benchFlow, benchAlert]
 
-def benchTcBase : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0, Scry.Term.var 1])
-    [Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 1]]
-def benchTcStep : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0, Scry.Term.var 2])
-    [ Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.var 1]
-    , Scry.Atom.pos 0 [Scry.Term.var 1, Scry.Term.var 2] ]
-def benchTc : Scry.Program Nat :=
-  Scry.Program.mk benchOps [2, 2] [] [] [benchTcBase, benchTcStep]
+def benchTcBase : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1])
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
+def benchTcStep : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 2])
+    [ Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]
+    , Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 2] ]
+def benchTc : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk benchOps [2, 2] [] [] [benchTcBase, benchTcStep]
 
 def addTuples (rel : Nat) (rows : List (List Nat)) (st : Scry.Eval.State Nat) : Scry.Eval.State Nat :=
   Text.List.foldr (fun row acc => Scry.Eval.State.addTuple acc rel (Text.List.map u row)) st rows
@@ -138,17 +138,17 @@ def runDump (which : String) (n : Nat) : IO Unit := do
 -- The naive baseline: every rule against the whole store, every round, until no new
 -- fact. It calls the same kernels as the semi-naive engine (`Scry.Eval.evalAtoms`,
 -- `Scry.Eval.applyMatches`), so the comparison isolates the delta loop.
-def indexedRules : List (Scry.Rule Nat) → Nat → List (Nat × Scry.Rule Nat)
+def indexedRules : List (Scry.Datalog.Rule Nat) → Nat → List (Nat × Scry.Datalog.Rule Nat)
   | .nil, _ => .nil
   | .cons r rest, i => .cons (i, r) (indexedRules rest (Nat.succ i))
 
-def naiveRound (p : Scry.Program Nat) (st : Scry.Eval.State Nat) : Scry.Eval.Round Nat :=
-  Text.List.foldl (fun (acc : Scry.Eval.Round Nat) (pair : Nat × Scry.Rule Nat) =>
+def naiveRound (p : Scry.Datalog.Program Nat) (st : Scry.Eval.State Nat) : Scry.Eval.Round Nat :=
+  Text.List.foldl (fun (acc : Scry.Eval.Round Nat) (pair : Nat × Scry.Datalog.Rule Nat) =>
     let ms := Scry.Eval.evalAtoms p.ops acc.st pair.2.body Scry.Eval.Env.empty;
     Scry.Eval.applyMatches p pair.1 pair.2 ms acc)
     (Scry.Eval.Round.empty st) (indexedRules p.rules 0)
 
-partial def naiveLoop (p : Scry.Program Nat) (st : Scry.Eval.State Nat) (rounds : Nat) : Scry.Eval.State Nat :=
+partial def naiveLoop (p : Scry.Datalog.Program Nat) (st : Scry.Eval.State Nat) (rounds : Nat) : Scry.Eval.State Nat :=
   match rounds with
   | .zero => st
   | .succ k =>

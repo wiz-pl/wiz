@@ -13,12 +13,12 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Sys.Process.exit 1))
 
-def pathOf : List Scry.PathNode :=
-  List.cons (Scry.PathNode.mk "main" 1 0 Scry.PathKind.source)
-    (List.cons (Scry.PathNode.mk "main" 2 0 Scry.PathKind.sink) .nil)
+def pathOf : List Scry.Rules.PathNode :=
+  List.cons (Scry.Rules.PathNode.mk "main" 1 0 Scry.Rules.PathKind.source)
+    (List.cons (Scry.Rules.PathNode.mk "main" 2 0 Scry.Rules.PathKind.sink) .nil)
 
-def finding (sink : Nat) (p : List Scry.PathNode) : Scry.RuleFinding :=
-  Scry.RuleFinding.mk "command-injection" .error "a message" .taint "main" sink "system" 0 p
+def finding (sink : Nat) (p : List Scry.Rules.PathNode) : Scry.Rules.RuleFinding :=
+  Scry.Rules.RuleFinding.mk "command-injection" .error "a message" .taint "main" sink "system" 0 p
 
 def main : IO Unit := Sys.EIO.toIO (do
   let f1 := finding 7 pathOf;
@@ -31,7 +31,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     (Bool.not (Text.String.eq (Scry.Identity.semanticId "c" f1 "a.c") (Scry.Identity.semanticId "c" f1 "b.c")));
   check "semantic id changes with the path shape"
     (Bool.not (Text.String.eq (Scry.Identity.semanticId "c" f1 "a.c")
-      (Scry.Identity.semanticId "c" (finding 7 (List.cons (Scry.PathNode.mk "main" 3 0 Scry.PathKind.flow) pathOf)) "a.c")));
+      (Scry.Identity.semanticId "c" (finding 7 (List.cons (Scry.Rules.PathNode.mk "main" 3 0 Scry.Rules.PathKind.flow) pathOf)) "a.c")));
   check "semantic id has the f_ prefix and 16 hex digits"
     (Bool.and (Text.String.startsWith (Scry.Identity.semanticId "c" f1 "a.c") "f_")
       (Nat.beq (Text.String.length (Scry.Identity.semanticId "c" f1 "a.c")) 18));
@@ -52,7 +52,7 @@ def main : IO Unit := Sys.EIO.toIO (do
       (Scry.Identity.boundaryId "scry/memory/use-after-free" "./a.c" "main" "detail"))
       (Text.String.startsWith (Scry.Identity.boundaryId "scry/memory/use-after-free" "a.c" "main" "detail") "b_"));
 
-  let text := Scry.Sarif.renderSarifWithBaselines "c" "scry" .nil (Scry.RulePack.mk .nil)
+  let text := Scry.Sarif.renderSarifWithBaselines "c" "scry" .nil (Scry.Rules.RulePack.mk .nil)
     (List.cons (Scry.Sarif.SarifFinding.mk f1 .true (.some "new")) .nil) .nil;
   check "sarif: partialFingerprints is present"
     (Text.String.contains text (Scry.Identity.semanticId "c" f1 ""));
@@ -60,7 +60,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     (Text.String.contains text "\"ruleId\":\"scry/c/command-injection\"");
   check "sarif: baselineState new is present"
     (Text.String.contains text "\"baselineState\":\"new\"");
-  let text2 := Scry.Sarif.renderSarifWithBaselines "c" "scry" .nil (Scry.RulePack.mk .nil)
+  let text2 := Scry.Sarif.renderSarifWithBaselines "c" "scry" .nil (Scry.Rules.RulePack.mk .nil)
     (List.cons (Scry.Sarif.SarifFinding.mk f1 .true (.some "unchanged")) .nil) .nil;
   check "sarif: baselineState unchanged is present"
     (Text.String.contains text2 "\"baselineState\":\"unchanged\"")

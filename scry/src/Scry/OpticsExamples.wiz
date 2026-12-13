@@ -2,7 +2,7 @@ import Scry.Optics
 import Scry.Wil
 import Scry.Analysis
 import Scry.PointsTo
-import Scry.Facts
+import Scry.Schema.Facts
 import Scry.CstStore
 /-!
 # Optic fixtures
@@ -19,12 +19,12 @@ def Scry.OpticsExamples.demoFactsText : String :=
 
 /-- An empty store, so the fixture has a total fallback if the inline JSON is ever
 malformed. (The test also checks that it is not used.) -/
-def Scry.OpticsExamples.emptyFacts : Scry.Facts :=
-  Scry.Facts.mk "scry-facts" 1 "c" .nil .nil .nil .nil
-    (Scry.adjOf 0 .nil .true) (Scry.adjOf 0 .nil .false)
+def Scry.OpticsExamples.emptyFacts : Scry.Schema.Facts :=
+  Scry.Schema.Facts.mk "scry-facts" 1 "c" .nil .nil .nil .nil
+    (Scry.Schema.adjOf 0 .nil .true) (Scry.Schema.adjOf 0 .nil .false)
 
 /-- The small CST fixture. -/
-def Scry.OpticsExamples.demoFacts : Scry.Facts :=
+def Scry.OpticsExamples.demoFacts : Scry.Schema.Facts :=
   match Scry.Facts.ofText Scry.OpticsExamples.demoFactsText with
   | .ok f => f
   | .error _ => Scry.OpticsExamples.emptyFacts

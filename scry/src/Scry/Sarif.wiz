@@ -8,7 +8,7 @@ import Text
 /-!
 # Scry.Sarif
 
-**SARIF 2.1.0 output** for `Scry.RuleFinding`s (`import Scry.Sarif`): rule metadata,
+**SARIF 2.1.0 output** for `Scry.Rules.RuleFinding`s (`import Scry.Sarif`): rule metadata,
 severity, message, the primary sink location, and the related locations of the source ->
 sink path. `Scry.Sarif.renderSarif` is the library JSON writer; a `scry taint` command can
 call it once S2's C frontend supplies locations.
@@ -94,7 +94,7 @@ def Scry.Sarif.originAt (m : Scry.Sarif.OriginMap) (func : String) (point : Nat)
 -- `Scry.Identity`; `Scry.Workflow.wfId` is the same function under its workflow name.
 
 /-- The file a finding's primary location names (empty when it has no origin). -/
-def Scry.Sarif.findingFile (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) : String :=
+def Scry.Sarif.findingFile (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding) : String :=
   match Scry.Sarif.originAt m f.func f.sink with
   | .some o => o.uri
   | .none => ""
@@ -109,7 +109,7 @@ def Scry.Sarif.partialFingerprintsJson (id lineHash : String) : Json :=
 /-- The value for `primaryLocationLineHash`: the GitHub-compatible line hash when the
 primary line's text is known, otherwise the semantic id (also line-independent and
 stable). `lang` is the run's frontend (`c`, `cs`). -/
-def Scry.Sarif.primaryLineHash (lang : String) (f : Scry.RuleFinding) (file : String)
+def Scry.Sarif.primaryLineHash (lang : String) (f : Scry.Rules.RuleFinding) (file : String)
     (lineText : Option String) : String :=
   match lineText with
   | .some t => Scry.Identity.lineHash lang f t
@@ -123,7 +123,7 @@ def Scry.Sarif.noLineText : Scry.Sarif.LineTextAt := fun _ _ => .none
 
 /-- The primary line's text for a finding, from the origin map and the provider. -/
 def Scry.Sarif.findingLineText (m : Scry.Sarif.OriginMap) (at : Scry.Sarif.LineTextAt)
-    (f : Scry.RuleFinding) : Option String :=
+    (f : Scry.Rules.RuleFinding) : Option String :=
   match Scry.Sarif.originAt m f.func f.sink with
   | .some o => at o.uri o.line
   | .none => .none
@@ -159,22 +159,22 @@ def Scry.Sarif.locationJson (m : Scry.Sarif.OriginMap) (func : String) (point : 
   | .some o => Scry.Sarif.physicalLocationJson o
   | .none => Scry.Sarif.logicalLocationJson func point
 
-def Scry.Sarif.sinkListJson (r : Scry.TaintRule) : Json :=
+def Scry.Sarif.sinkListJson (r : Scry.Rules.TaintRule) : Json :=
   Json.mkArr (Text.List.map (fun s => match s.arg with
     | .one k => Json.mkObj
         [("name", Json.mkStr s.name), ("argument", Json.ofNat k)]
     | .any => Json.mkObj
         [("name", Json.mkStr s.name), ("argument", Json.mkStr "any")]) r.sinks)
 
-def Scry.Sarif.sourceListJson (r : Scry.TaintRule) : Json :=
+def Scry.Sarif.sourceListJson (r : Scry.Rules.TaintRule) : Json :=
   Json.mkArr (Text.List.map (fun p => Json.mkObj
-    [("name", Json.mkStr p.1), ("part", Json.mkStr (Scry.ArgRef.show p.2))]) r.sources)
+    [("name", Json.mkStr p.1), ("part", Json.mkStr (Scry.Rules.ArgRef.show p.2))]) r.sources)
 
-def Scry.Sarif.sanListJson (r : Scry.TaintRule) : Json :=
+def Scry.Sarif.sanListJson (r : Scry.Rules.TaintRule) : Json :=
   Json.mkArr (Text.List.map (fun p => Json.mkObj
-    [("name", Json.mkStr p.1), ("part", Json.mkStr (Scry.ArgRef.show p.2))]) r.sanitisers)
+    [("name", Json.mkStr p.1), ("part", Json.mkStr (Scry.Rules.ArgRef.show p.2))]) r.sanitisers)
 
-def Scry.Sarif.callListJson (r : Scry.ForbiddenRule) : Json :=
+def Scry.Sarif.callListJson (r : Scry.Rules.ForbiddenRule) : Json :=
   Json.mkArr (Text.List.map (fun c => Json.mkStr c) r.calls)
 
 /-- A stable, **namespaced** SARIF rule id: `scry/<lang>/<pack rule id>`, where `lang` is
@@ -187,7 +187,7 @@ JSON stay readable. -/
 def Scry.Sarif.sarifRuleId (lang : String) (id : String) : String := Scry.Identity.ruleNs lang id
 
 /-- A rule's SARIF metadata (`reportingDescriptor`). -/
-def Scry.Sarif.ruleJson (lang : String) (r : Scry.PackRule) : Json :=
+def Scry.Sarif.ruleJson (lang : String) (r : Scry.Rules.PackRule) : Json :=
   let props := match r with
     | .taint t =>
       Json.mkObj
@@ -204,24 +204,24 @@ def Scry.Sarif.ruleJson (lang : String) (r : Scry.PackRule) : Json :=
         [ ("kind", Json.mkStr "memory")
         , ("check", Json.mkStr m.check) ];
   Json.mkObj
-    [ ("id", Json.mkStr (Scry.Sarif.sarifRuleId lang (Scry.PackRule.id r)))
-    , ("name", Json.mkStr (Scry.PackRule.id r))
-    , ("shortDescription", Json.mkObj [("text", Json.mkStr (Scry.PackRule.message r))])
+    [ ("id", Json.mkStr (Scry.Sarif.sarifRuleId lang (Scry.Rules.PackRule.id r)))
+    , ("name", Json.mkStr (Scry.Rules.PackRule.id r))
+    , ("shortDescription", Json.mkObj [("text", Json.mkStr (Scry.Rules.PackRule.message r))])
     , ("defaultConfiguration", Json.mkObj
-        [("level", Json.mkStr (Scry.Severity.sarif (Scry.PackRule.severity r)))])
+        [("level", Json.mkStr (Scry.Rules.Severity.sarif (Scry.Rules.PackRule.severity r)))])
     , ("properties", props) ]
 
-def Scry.Sarif.ruleIndexFrom (rs : List Scry.PackRule) (id : String) (i : Nat) : Nat :=
+def Scry.Sarif.ruleIndexFrom (rs : List Scry.Rules.PackRule) (id : String) (i : Nat) : Nat :=
   match rs with
   | .nil => 0
   | .cons r rest =>
-    if Text.String.eq (Scry.PackRule.id r) id then i else Scry.Sarif.ruleIndexFrom rest id (Nat.succ i)
+    if Text.String.eq (Scry.Rules.PackRule.id r) id then i else Scry.Sarif.ruleIndexFrom rest id (Nat.succ i)
 
-def Scry.Sarif.ruleIndexOf (pack : Scry.RulePack) (id : String) : Nat :=
+def Scry.Sarif.ruleIndexOf (pack : Scry.Rules.RulePack) (id : String) : Nat :=
   Scry.Sarif.ruleIndexFrom pack.rules id 0
 
 /-- The related locations of a path: every step with a known origin, numbered from 1. -/
-def Scry.Sarif.relatedGo (m : Scry.Sarif.OriginMap) : List Scry.PathNode → Nat → List Json
+def Scry.Sarif.relatedGo (m : Scry.Sarif.OriginMap) : List Scry.Rules.PathNode → Nat → List Json
   | .nil, _ => .nil
   | .cons p rest, i =>
     match Scry.Sarif.originAt m p.func p.point with
@@ -230,7 +230,7 @@ def Scry.Sarif.relatedGo (m : Scry.Sarif.OriginMap) : List Scry.PathNode → Nat
       List.cons (Json.mkObj
         [ ("id", Json.ofNat i)
         , ("message", Json.mkObj
-            [("text", Json.mkStr (String.append (String.append (Scry.PathKind.show p.kind)
+            [("text", Json.mkStr (String.append (String.append (Scry.Rules.PathKind.show p.kind)
                 " in ") p.func))])
         , ("physicalLocation", Scry.Sarif.physicalLocationJson o)
         , ("properties", Json.mkObj
@@ -245,10 +245,10 @@ def Scry.Sarif.dropLast {A : Type} : List A → List A
 
 /-- The related locations of a path: every path step *before* the sink that has a known
 origin, numbered from 1. -/
-def Scry.Sarif.relatedLocations (m : Scry.Sarif.OriginMap) (path : List Scry.PathNode) : List Json :=
+def Scry.Sarif.relatedLocations (m : Scry.Sarif.OriginMap) (path : List Scry.Rules.PathNode) : List Json :=
   Scry.Sarif.relatedGo m (Scry.Sarif.dropLast path) 1
 
-def Scry.Sarif.pathLengthJson (path : List Scry.PathNode) : Json :=
+def Scry.Sarif.pathLengthJson (path : List Scry.Rules.PathNode) : Json :=
   Json.ofNat (List.length path)
 
 /-- "checked" or "unchecked": whether the finding's derivation verified
@@ -261,7 +261,7 @@ def Scry.Sarif.derivationText (checked : Bool) : String :=
 /-- One step of a code flow. `depth` is the call depth: a `.call` step enters a callee
 and a `.returnValue` step leaves one; the step itself stays at the caller/callee depth
 it belongs to. `order` is the 1-based execution order GitHub renders. -/
-def Scry.Sarif.threadFlowGo (m : Scry.Sarif.OriginMap) (path : List Scry.PathNode) (depth order : Nat) :
+def Scry.Sarif.threadFlowGo (m : Scry.Sarif.OriginMap) (path : List Scry.Rules.PathNode) (depth order : Nat) :
     List Json :=
   match path with
   | .nil => .nil
@@ -277,13 +277,13 @@ def Scry.Sarif.threadFlowGo (m : Scry.Sarif.OriginMap) (path : List Scry.PathNod
       , ("properties", Json.mkObj
           [ ("programPoint", Json.ofNat p.point)
           , ("function", Json.mkStr p.func)
-          , ("stepKind", Json.mkStr (Scry.PathKind.show p.kind)) ]) ])
+          , ("stepKind", Json.mkStr (Scry.Rules.PathKind.show p.kind)) ]) ])
       (Scry.Sarif.threadFlowGo m rest next (Nat.succ order))
 
 /-- The source -> sink chain as a SARIF `codeFlow`: one thread flow, one
 `threadFlowLocation` per path step (the sink included as the last step). An unknown
 origin becomes a `logicalLocation`, so the chain is never silently shortened. -/
-def Scry.Sarif.codeFlowsJson (m : Scry.Sarif.OriginMap) (path : List Scry.PathNode) : Json :=
+def Scry.Sarif.codeFlowsJson (m : Scry.Sarif.OriginMap) (path : List Scry.Rules.PathNode) : Json :=
   Json.mkArr
     [ Json.mkObj
         [ ("threadFlows", Json.mkArr
@@ -336,21 +336,21 @@ the rule id and both fingerprints. `lineText` is the primary line's text when th
 has it; `none` falls back to the semantic id for `primaryLocationLineHash`. The
 `codeFlows` chain is `f.path` (source -> sink), and `relatedLocations` is unchanged: the
 path steps before the sink with a known origin. -/
-def Scry.Sarif.resultJsonFullLine (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.RulePack)
-    (f : Scry.RuleFinding) (checked : Bool) (baseline : Option String)
+def Scry.Sarif.resultJsonFullLine (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.Rules.RulePack)
+    (f : Scry.Rules.RuleFinding) (checked : Bool) (baseline : Option String)
     (lineText : Option String) : Json :=
   let file := Scry.Sarif.findingFile m f;
   let flow : Option Json := match f.path with
     | .nil => .none
     | _ => .some (Scry.Sarif.codeFlowsJson m f.path);
   Scry.Sarif.resultJsonCore (Scry.Sarif.sarifRuleId lang f.rule) (.some (Scry.Sarif.ruleIndexOf pack f.rule))
-    (Scry.Severity.sarif f.severity) f.message
+    (Scry.Rules.Severity.sarif f.severity) f.message
     [Scry.Sarif.locationJson m f.func f.sink]
     (.some (Scry.Sarif.relatedLocations m f.path))
     flow
     (Scry.Identity.semanticId lang f file)
     (Scry.Sarif.primaryLineHash lang f file lineText)
-    [ ("kind", Json.mkStr (Scry.FindingKind.show f.kind))
+    [ ("kind", Json.mkStr (Scry.Rules.FindingKind.show f.kind))
     , ("function", Json.mkStr f.func)
     , ("sink", Json.ofNat f.sink)
     , ("callee", Json.mkStr f.name)
@@ -360,17 +360,17 @@ def Scry.Sarif.resultJsonFullLine (lang : String) (m : Scry.Sarif.OriginMap) (pa
     , ("packRuleId", Json.mkStr f.rule) ]
     baseline
 
-def Scry.Sarif.resultJsonFull (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.RulePack)
-    (f : Scry.RuleFinding) (checked : Bool) (baseline : Option String) : Json :=
+def Scry.Sarif.resultJsonFull (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.Rules.RulePack)
+    (f : Scry.Rules.RuleFinding) (checked : Bool) (baseline : Option String) : Json :=
   Scry.Sarif.resultJsonFullLine lang m pack f checked baseline .none
 
-def Scry.Sarif.resultJsonWith (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.RulePack)
-    (f : Scry.RuleFinding) (checked : Bool) : Json :=
+def Scry.Sarif.resultJsonWith (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.Rules.RulePack)
+    (f : Scry.Rules.RuleFinding) (checked : Bool) : Json :=
   Scry.Sarif.resultJsonFull lang m pack f checked .none
 
 /-- A finding without a status (the default of `Scry.Sarif.sarif`). -/
-def Scry.Sarif.resultJson (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.RulePack)
-    (f : Scry.RuleFinding) : Json :=
+def Scry.Sarif.resultJson (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.Rules.RulePack)
+    (f : Scry.Rules.RuleFinding) : Json :=
   Scry.Sarif.resultJsonWith lang m pack f .false
 
 /-- A warning result with its own rule id: a lowering-boundary warning (what S2 could not
@@ -400,7 +400,7 @@ def Scry.Sarif.boundaryResultJson (rule : String) (origin : Option Scry.Sarif.Or
 /-- A finding result together with its checked status and, in diff mode, its SARIF
 `baselineState` (`new` or `unchanged`). -/
 structure Scry.Sarif.SarifFinding where
-  finding : Scry.RuleFinding
+  finding : Scry.Rules.RuleFinding
   checked : Bool
   baseline : Option String
 
@@ -428,7 +428,7 @@ def Scry.Sarif.invocationJson (notes : List Scry.Budget.BudgetNote) : Json :=
 optional `artifacts` table (the project renderer's multi-file addition), the already
 written result objects, and the run-level budget notes. `lang` is the run's frontend and
 namespaces the driver's rule ids. `sarifLog` is the complete-run case. -/
-def Scry.Sarif.sarifLogWithNotes (lang : String) (tool : String) (pack : Scry.RulePack)
+def Scry.Sarif.sarifLogWithNotes (lang : String) (tool : String) (pack : Scry.Rules.RulePack)
     (artifacts : List Json) (results : List Json) (notes : List Scry.Budget.BudgetNote) : Json :=
   let rules := Json.mkArr (Text.List.map (Scry.Sarif.ruleJson lang) pack.rules);
   let driver := Json.mkObj [ ("name", Json.mkStr tool)
@@ -457,7 +457,7 @@ def Scry.Sarif.sarifLogWithNotes (lang : String) (tool : String) (pack : Scry.Ru
     , ("runs", Json.mkArr [run]) ]
 
 /-- `sarifLogWithNotes` for a complete run. -/
-def Scry.Sarif.sarifLog (lang : String) (tool : String) (pack : Scry.RulePack)
+def Scry.Sarif.sarifLog (lang : String) (tool : String) (pack : Scry.Rules.RulePack)
     (artifacts : List Json) (results : List Json) : Json :=
   Scry.Sarif.sarifLogWithNotes lang tool pack artifacts results .nil
 
@@ -480,7 +480,7 @@ def Scry.Sarif.budgetNotesOfResults (results : List Json) : List Scry.Budget.Bud
 
 /-- The result objects for these findings, with `primaryLocationLineHash` from `at` when
 it knows the primary line. -/
-def Scry.Sarif.sarifResultsWith (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.RulePack)
+def Scry.Sarif.sarifResultsWith (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.Rules.RulePack)
     (findings : List Scry.Sarif.SarifFinding) (at : Scry.Sarif.LineTextAt) : List Json :=
   Text.List.map (fun r => Scry.Sarif.resultJsonFullLine lang m pack r.finding r.checked r.baseline
     (Scry.Sarif.findingLineText m at r.finding)) findings
@@ -488,7 +488,7 @@ def Scry.Sarif.sarifResultsWith (lang : String) (m : Scry.Sarif.OriginMap) (pack
 /-- **The** partial-run-aware log: findings, extra results, an optional line-text
 provider and explicit budget notes. `renderSarifPartial` is the direct API. -/
 def Scry.Sarif.sarifWithBaselinesLineNotes (lang : String) (tool : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (findings : List Scry.Sarif.SarifFinding) (extra : List Json)
+    (pack : Scry.Rules.RulePack) (findings : List Scry.Sarif.SarifFinding) (extra : List Json)
     (at : Scry.Sarif.LineTextAt) (notes : List Scry.Budget.BudgetNote) : Json :=
   Scry.Sarif.sarifLogWithNotes lang tool pack .nil
     (List.append (Scry.Sarif.sarifResultsWith lang m pack findings at) extra) notes
@@ -498,50 +498,50 @@ def Scry.Sarif.sarifWithBaselinesLineNotes (lang : String) (tool : String) (m : 
 notification, so this existing call shape cannot emit a truncated run that looks
 complete. `tool` names the driver ("scry") and `lang` the frontend (`c`, `cs`). -/
 def Scry.Sarif.sarifWithBaselines (lang : String) (tool : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (findings : List Scry.Sarif.SarifFinding) (extra : List Json) : Json :=
+    (pack : Scry.Rules.RulePack) (findings : List Scry.Sarif.SarifFinding) (extra : List Json) : Json :=
   let results := List.append (Scry.Sarif.sarifResultsWith lang m pack findings Scry.Sarif.noLineText)
     extra;
   Scry.Sarif.sarifLogWithNotes lang tool pack .nil results (Scry.Sarif.budgetNotesOfResults results)
 
 /-- `sarifWithBaselines` with explicit budget notes (the `EvalOutcome` path). -/
 def Scry.Sarif.sarifWithBaselinesNotes (lang : String) (tool : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (findings : List Scry.Sarif.SarifFinding) (extra : List Json)
+    (pack : Scry.Rules.RulePack) (findings : List Scry.Sarif.SarifFinding) (extra : List Json)
     (notes : List Scry.Budget.BudgetNote) : Json :=
   Scry.Sarif.sarifWithBaselinesLineNotes lang tool m pack findings extra Scry.Sarif.noLineText notes
 
 /-- `sarifWithBaselines` for `(finding, checked)` pairs (no baseline state). -/
-def Scry.Sarif.sarifWith (lang : String) (tool : String) (m : Scry.Sarif.OriginMap) (pack : Scry.RulePack)
-    (findings : List (Scry.RuleFinding × Bool)) (extra : List Json) : Json :=
+def Scry.Sarif.sarifWith (lang : String) (tool : String) (m : Scry.Sarif.OriginMap) (pack : Scry.Rules.RulePack)
+    (findings : List (Scry.Rules.RuleFinding × Bool)) (extra : List Json) : Json :=
   Scry.Sarif.sarifWithBaselines lang tool m pack
     (Text.List.map (fun p => Scry.Sarif.SarifFinding.mk p.1 p.2 .none) findings) extra
 
 /-- The SARIF log for these findings. `tool` names the driver ("scry"). -/
-def Scry.Sarif.sarif (lang : String) (tool : String) (m : Scry.Sarif.OriginMap) (pack : Scry.RulePack)
-    (findings : List Scry.RuleFinding) : Json :=
+def Scry.Sarif.sarif (lang : String) (tool : String) (m : Scry.Sarif.OriginMap) (pack : Scry.Rules.RulePack)
+    (findings : List Scry.Rules.RuleFinding) : Json :=
   Scry.Sarif.sarifWith lang tool m pack (Text.List.map (fun f => (f, .false)) findings) .nil
 
 /-- The SARIF JSON as text (compact; SARIF does not require pretty-printing). -/
 def Scry.Sarif.renderSarif (lang : String) (tool : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (findings : List Scry.RuleFinding) : String :=
+    (pack : Scry.Rules.RulePack) (findings : List Scry.Rules.RuleFinding) : String :=
   Json.render (Scry.Sarif.sarif lang tool m pack findings)
 
 /-- `Scry.Sarif.renderSarif` with derivation statuses, SARIF baseline states and boundary
 results. -/
 def Scry.Sarif.renderSarifWithBaselines (lang : String) (tool : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (findings : List Scry.Sarif.SarifFinding)
+    (pack : Scry.Rules.RulePack) (findings : List Scry.Sarif.SarifFinding)
     (extra : List Json) : String :=
   Json.render (Scry.Sarif.sarifWithBaselines lang tool m pack findings extra)
 
 /-- `Scry.Sarif.renderSarifWithBaselines` with explicit budget notes: **the** call a CLI with
 a truncated `EvalOutcome` should make. -/
 def Scry.Sarif.renderSarifPartial (lang : String) (tool : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (findings : List Scry.Sarif.SarifFinding) (extra : List Json)
+    (pack : Scry.Rules.RulePack) (findings : List Scry.Sarif.SarifFinding) (extra : List Json)
     (notes : List Scry.Budget.BudgetNote) : String :=
   Json.render (Scry.Sarif.sarifWithBaselinesNotes lang tool m pack findings extra notes)
 
 /-- `Scry.Sarif.renderSarifPartial` for `(finding, checked)` pairs. -/
 def Scry.Sarif.renderSarifPartialWith (lang : String) (tool : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (findings : List (Scry.RuleFinding × Bool))
+    (pack : Scry.Rules.RulePack) (findings : List (Scry.Rules.RuleFinding × Bool))
     (extra : List Json) (notes : List Scry.Budget.BudgetNote) : String :=
   Json.render (Scry.Sarif.sarifWithBaselinesNotes lang tool m pack
     (Text.List.map (fun p => Scry.Sarif.SarifFinding.mk p.1 p.2 .none) findings) extra notes)
@@ -549,12 +549,12 @@ def Scry.Sarif.renderSarifPartialWith (lang : String) (tool : String) (m : Scry.
 /-- `Scry.Sarif.renderSarifWithBaselines` with a line-text provider, for the exact GitHub
 `primaryLocationLineHash`. -/
 def Scry.Sarif.renderSarifWithLines (lang : String) (tool : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (findings : List Scry.Sarif.SarifFinding) (extra : List Json)
+    (pack : Scry.Rules.RulePack) (findings : List Scry.Sarif.SarifFinding) (extra : List Json)
     (at : Scry.Sarif.LineTextAt) : String :=
   Json.render (Scry.Sarif.sarifWithBaselinesLineNotes lang tool m pack findings extra at .nil)
 
 /-- `Scry.Sarif.renderSarif` with derivation statuses and boundary results. -/
 def Scry.Sarif.renderSarifWith (lang : String) (tool : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (findings : List (Scry.RuleFinding × Bool))
+    (pack : Scry.Rules.RulePack) (findings : List (Scry.Rules.RuleFinding × Bool))
     (extra : List Json) : String :=
   Json.render (Scry.Sarif.sarifWith lang tool m pack findings extra)

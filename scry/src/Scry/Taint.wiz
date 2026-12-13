@@ -55,7 +55,7 @@ alert s arg    :- tainted d, flow d s, sink s arg.
 ```
 
 The negation is stratified (`san` is EDB, `tainted` is one stratum up), so
-`Scry.Program.check` accepts the program. `!san b` blocks taint at a sanitiser's
+`Scry.Datalog.Program.check` accepts the program. `!san b` blocks taint at a sanitiser's
 **result definition**: a sanitiser's argument may be tainted (it is a normal use), but
 the value it returns is not. Because every Wil statement writes at most one register,
 `tainted b` means "the register defined at `b` is tainted", and a `flow` edge is
@@ -183,7 +183,7 @@ def Scry.Taint.sinkFactsAt (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.Tain
   | .some s => match Scry.Taint.stmtCall s with
     | .none => .nil
     | .some c =>
-      Scry.concatMap (fun p =>
+      Scry.Datalog.concatMap (fun p =>
         match p with
         | (name, idx) =>
           if Text.String.eq c.name name then
@@ -193,32 +193,32 @@ def Scry.Taint.sinkFactsAt (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.Tain
         spec.sinks
 
 def Scry.Taint.sinkFacts (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.SinkFact :=
-  Scry.concatMap (fun n => Scry.Taint.sinkFactsAt info spec n) (Scry.Analysis.range info.g.count)
+  Scry.Datalog.concatMap (fun n => Scry.Taint.sinkFactsAt info spec n) (Scry.Analysis.range info.g.count)
 
 -- ## The Datalog program
 
-def Scry.Taint.taintOps : Scry.LatOps Nat :=
-  Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
+def Scry.Taint.taintOps : Scry.Datalog.LatOps Nat :=
+  Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
 
-def Scry.Taint.taintSrcRule : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 (Text.List.map Scry.Term.var [0]))
-    [Scry.Atom.pos 1 (Text.List.map Scry.Term.var [0])]
+def Scry.Taint.taintSrcRule : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 4 (Text.List.map Scry.Datalog.Term.var [0]))
+    [Scry.Datalog.Atom.pos 1 (Text.List.map Scry.Datalog.Term.var [0])]
 
-def Scry.Taint.taintFlowRule : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 (Text.List.map Scry.Term.var [1]))
-    [ Scry.Atom.pos 4 (Text.List.map Scry.Term.var [0])
-    , Scry.Atom.pos 0 (Text.List.map Scry.Term.var [0, 1])
-    , Scry.Atom.neg 3 (Text.List.map Scry.Term.var [1]) ]
+def Scry.Taint.taintFlowRule : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 4 (Text.List.map Scry.Datalog.Term.var [1]))
+    [ Scry.Datalog.Atom.pos 4 (Text.List.map Scry.Datalog.Term.var [0])
+    , Scry.Datalog.Atom.pos 0 (Text.List.map Scry.Datalog.Term.var [0, 1])
+    , Scry.Datalog.Atom.neg 3 (Text.List.map Scry.Datalog.Term.var [1]) ]
 
-def Scry.Taint.taintAlertRule : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 5 (Text.List.map Scry.Term.var [1, 2]))
-    [ Scry.Atom.pos 4 (Text.List.map Scry.Term.var [0])
-    , Scry.Atom.pos 0 (Text.List.map Scry.Term.var [0, 1])
-    , Scry.Atom.pos 2 (Text.List.map Scry.Term.var [1, 2]) ]
+def Scry.Taint.taintAlertRule : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 5 (Text.List.map Scry.Datalog.Term.var [1, 2]))
+    [ Scry.Datalog.Atom.pos 4 (Text.List.map Scry.Datalog.Term.var [0])
+    , Scry.Datalog.Atom.pos 0 (Text.List.map Scry.Datalog.Term.var [0, 1])
+    , Scry.Datalog.Atom.pos 2 (Text.List.map Scry.Datalog.Term.var [1, 2]) ]
 
 /-- Relations: `flow/2`, `src/1`, `sink/2`, `san/1`, `tainted/1`, `alert/2`. -/
-def Scry.Taint.taintProgram : Scry.Program Nat :=
-  Scry.Program.mk Scry.Taint.taintOps [2, 1, 2, 1, 1, 2] [] []
+def Scry.Taint.taintProgram : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk Scry.Taint.taintOps [2, 1, 2, 1, 1, 2] [] []
     [Scry.Taint.taintSrcRule, Scry.Taint.taintFlowRule, Scry.Taint.taintAlertRule]
 
 -- ## EDB construction
@@ -312,7 +312,7 @@ def Scry.Taint.findingsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec)
   | .some st => Scry.Taint.sortFindings (Scry.Taint.alertFindings info st)
 
 def Scry.Taint.findings (p : Scry.Wil.Program) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.Finding :=
-  Scry.concatMap (fun fn => Scry.Taint.findingsInFunc fn spec) p.funcs
+  Scry.Datalog.concatMap (fun fn => Scry.Taint.findingsInFunc fn spec) p.funcs
 
 /-- The alert tuples as `(sink point, argument index)`, unsorted (the test hook). -/
 def Scry.Taint.alertsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) : List (Nat × Nat) :=

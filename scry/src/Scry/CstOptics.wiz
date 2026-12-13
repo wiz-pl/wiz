@@ -1,6 +1,6 @@
 import Scry.Optics
 import Scry.Schema
-import Scry.Facts
+import Scry.Schema.Facts
 import Scry.CstStore
 /-!
 # Scry.CstOptics: read-only accessors and traversals over the CST and facts
@@ -8,7 +8,7 @@ import Scry.CstStore
 `import Scry.CstOptics`.
 
 The CST/facts half of `Scry.Optics` (which lives in the library root and holds the
-core optics plus the Wil/analysis accessors). `Scry.Node`, `Scry.Facts`, `Scry.Relation`
+core optics plus the Wil/analysis accessors). `Scry.Schema.Node`, `Scry.Schema.Facts`, `Scry.Schema.Relation`
 and `Scry.CstStore` are in the `scry` source root, so this adapter is there too.
 
 O4: a CST is traversed direct and read-only. These are `Fold`s over the existing lists
@@ -22,89 +22,89 @@ field, edge endpoints/label, relation name/arity), not one per structure field.
 -- ## Scry.Cst: field accessors (a small, stable set; O11)
 
 /-- A CST node's id. -/
-def Scry.CstOptics.Cst.nodeId : Scry.Optics.Getter Scry.Node Scry.NodeId :=
+def Scry.CstOptics.Cst.nodeId : Scry.Optics.Getter Scry.Schema.Node Scry.Schema.NodeId :=
   Scry.Optics.Getter.mk (fun n => n.id)
 
 /-- A CST node's grammar kind. -/
-def Scry.CstOptics.Cst.nodeKind : Scry.Optics.Getter Scry.Node String :=
+def Scry.CstOptics.Cst.nodeKind : Scry.Optics.Getter Scry.Schema.Node String :=
   Scry.Optics.Getter.mk (fun n => n.kind)
 
 /-- A CST node's field name on its parent arc (`""` when none). -/
-def Scry.CstOptics.Cst.nodeField : Scry.Optics.Getter Scry.Node String :=
+def Scry.CstOptics.Cst.nodeField : Scry.Optics.Getter Scry.Schema.Node String :=
   Scry.Optics.Getter.mk (fun n => n.field)
 
 /-- A CST node's byte span. -/
-def Scry.CstOptics.Cst.nodeSpan : Scry.Optics.Getter Scry.Node Scry.Span :=
+def Scry.CstOptics.Cst.nodeSpan : Scry.Optics.Getter Scry.Schema.Node Scry.Schema.Span :=
   Scry.Optics.Getter.mk (fun n => n.span)
 
 /-- A CST node's parent (`none` for a root). -/
-def Scry.CstOptics.Cst.nodeParent : Scry.Optics.Getter Scry.Node (Option Scry.NodeId) :=
+def Scry.CstOptics.Cst.nodeParent : Scry.Optics.Getter Scry.Schema.Node (Option Scry.Schema.NodeId) :=
   Scry.Optics.Getter.mk (fun n => n.parent)
 
 /-- An edge's source. -/
-def Scry.CstOptics.Cst.edgeSrc : Scry.Optics.Getter Scry.Edge Scry.NodeId :=
+def Scry.CstOptics.Cst.edgeSrc : Scry.Optics.Getter Scry.Schema.Edge Scry.Schema.NodeId :=
   Scry.Optics.Getter.mk (fun e => e.src)
 
 /-- An edge's target. -/
-def Scry.CstOptics.Cst.edgeDst : Scry.Optics.Getter Scry.Edge Scry.NodeId :=
+def Scry.CstOptics.Cst.edgeDst : Scry.Optics.Getter Scry.Schema.Edge Scry.Schema.NodeId :=
   Scry.Optics.Getter.mk (fun e => e.dst)
 
 /-- An edge's label. -/
-def Scry.CstOptics.Cst.edgeLabel : Scry.Optics.Getter Scry.Edge String :=
+def Scry.CstOptics.Cst.edgeLabel : Scry.Optics.Getter Scry.Schema.Edge String :=
   Scry.Optics.Getter.mk (fun e => e.label)
 
 /-- A relation's name. -/
-def Scry.CstOptics.Cst.relationName : Scry.Optics.Getter Scry.Relation String :=
+def Scry.CstOptics.Cst.relationName : Scry.Optics.Getter Scry.Schema.Relation String :=
   Scry.Optics.Getter.mk (fun r => r.name)
 
 /-- A relation's arity. -/
-def Scry.CstOptics.Cst.relationArity : Scry.Optics.Getter Scry.Relation Nat :=
+def Scry.CstOptics.Cst.relationArity : Scry.Optics.Getter Scry.Schema.Relation Nat :=
   Scry.Optics.Getter.mk (fun r => r.arity)
 
 /-- Every tuple of a relation. -/
-def Scry.CstOptics.Cst.relationTuplesF : Scry.Optics.Fold Scry.Relation (List Nat) :=
+def Scry.CstOptics.Cst.relationTuplesF : Scry.Optics.Fold Scry.Schema.Relation (List Nat) :=
   Scry.Optics.Fold.mk (fun r => r.tuples)
 
 /-- A relation's tuples, projected to one column. -/
-def Scry.CstOptics.Cst.relationColumnF (i : Nat) : Scry.Optics.Fold Scry.Relation Nat :=
+def Scry.CstOptics.Cst.relationColumnF (i : Nat) : Scry.Optics.Fold Scry.Schema.Relation Nat :=
   Scry.Optics.Fold.mk (fun r => Text.List.map (fun t => WordArray.List.getD t i 0) r.tuples)
 
--- ## Scry.Facts: direct read-only traversal (O4)
+-- ## Scry.Schema.Facts: direct read-only traversal (O4)
 
 /-- Every CST node of a fact store. -/
-def Scry.CstOptics.Facts.nodesF : Scry.Optics.Fold Scry.Facts Scry.Node :=
+def Scry.CstOptics.Facts.nodesF : Scry.Optics.Fold Scry.Schema.Facts Scry.Schema.Node :=
   Scry.Optics.Fold.mk (fun f => f.nodes)
 
 /-- Every edge of a fact store. -/
-def Scry.CstOptics.Facts.edgesF : Scry.Optics.Fold Scry.Facts Scry.Edge :=
+def Scry.CstOptics.Facts.edgesF : Scry.Optics.Fold Scry.Schema.Facts Scry.Schema.Edge :=
   Scry.Optics.Fold.mk (fun f => f.edges)
 
 /-- Every relation of a fact store. -/
-def Scry.CstOptics.Facts.relationsF : Scry.Optics.Fold Scry.Facts Scry.Relation :=
+def Scry.CstOptics.Facts.relationsF : Scry.Optics.Fold Scry.Schema.Facts Scry.Schema.Relation :=
   Scry.Optics.Fold.mk (fun f => f.relations)
 
 /-- Every source file of a fact store. -/
-def Scry.CstOptics.Facts.filesF : Scry.Optics.Fold Scry.Facts Scry.SourceFile :=
+def Scry.CstOptics.Facts.filesF : Scry.Optics.Fold Scry.Schema.Facts Scry.Schema.SourceFile :=
   Scry.Optics.Fold.mk (fun f => f.files)
 
 /-- The node with id `id`, if present (a zero-or-one fold). -/
-def Scry.CstOptics.Facts.nodeF (id : Scry.NodeId) : Scry.Optics.Fold Scry.Facts Scry.Node :=
-  Scry.Optics.Fold.mk (fun f => match Scry.findNode f.nodes id with
+def Scry.CstOptics.Facts.nodeF (id : Scry.Schema.NodeId) : Scry.Optics.Fold Scry.Schema.Facts Scry.Schema.Node :=
+  Scry.Optics.Fold.mk (fun f => match Scry.Schema.findNode f.nodes id with
     | .none => .nil
     | .some n => .cons n .nil)
 
 /-- The relation called `name`, if present (a zero-or-one fold). -/
-def Scry.CstOptics.Facts.relationF (name : String) : Scry.Optics.Fold Scry.Facts Scry.Relation :=
-  Scry.Optics.Fold.mk (fun f => match Scry.findRelation f.relations name with
+def Scry.CstOptics.Facts.relationF (name : String) : Scry.Optics.Fold Scry.Schema.Facts Scry.Schema.Relation :=
+  Scry.Optics.Fold.mk (fun f => match Scry.Schema.findRelation f.relations name with
     | .none => .nil
     | .some r => .cons r .nil)
 
 /-- Every tuple of a fact store's relation called `name`. -/
-def Scry.CstOptics.Facts.relationTuplesF (name : String) : Scry.Optics.Fold Scry.Facts (List Nat) :=
+def Scry.CstOptics.Facts.relationTuplesF (name : String) : Scry.Optics.Fold Scry.Schema.Facts (List Nat) :=
   Scry.Optics.Fold.comp (Scry.CstOptics.Facts.relationF name) Scry.CstOptics.Cst.relationTuplesF
 
 /-- Every tuple in every relation of a fact store. -/
-def Scry.CstOptics.Facts.allTuplesF : Scry.Optics.Fold Scry.Facts (List Nat) :=
+def Scry.CstOptics.Facts.allTuplesF : Scry.Optics.Fold Scry.Schema.Facts (List Nat) :=
   Scry.Optics.Fold.comp Scry.CstOptics.Facts.relationsF Scry.CstOptics.Cst.relationTuplesF
 
 -- ## Scry.CstStore: the native columns, read through the model view
@@ -112,32 +112,32 @@ def Scry.CstOptics.Facts.allTuplesF : Scry.Optics.Fold Scry.Facts (List Nat) :=
 /-- Every CST node of a native store (the model view of its columns). Native queries that
 do not need a whole `Node` should read `kindName`/`spanOf`/`childArcs` directly; this is
 the uniform, direct traversal for the model view. -/
-def Scry.CstOptics.CstStore.nodesF : Scry.Optics.Fold Scry.CstStore Scry.Node :=
+def Scry.CstOptics.CstStore.nodesF : Scry.Optics.Fold Scry.CstStore Scry.Schema.Node :=
   Scry.Optics.Fold.mk Scry.CstStore.nodesOf
 
 /-- Every edge of a native store. -/
-def Scry.CstOptics.CstStore.edgesF : Scry.Optics.Fold Scry.CstStore Scry.Edge :=
+def Scry.CstOptics.CstStore.edgesF : Scry.Optics.Fold Scry.CstStore Scry.Schema.Edge :=
   Scry.Optics.Fold.mk Scry.CstStore.edgesOf
 
 /-- Every relation of a native store. -/
-def Scry.CstOptics.CstStore.relationsF : Scry.Optics.Fold Scry.CstStore Scry.Relation :=
+def Scry.CstOptics.CstStore.relationsF : Scry.Optics.Fold Scry.CstStore Scry.Schema.Relation :=
   Scry.Optics.Fold.mk Scry.CstStore.relationsOf
 
 -- ## Query examples: paths that compose
 
 /-- Every node kind in a fact store (`nodes` then `nodeKind`). -/
-def Scry.CstOptics.kinds (f : Scry.Facts) : List String :=
+def Scry.CstOptics.kinds (f : Scry.Schema.Facts) : List String :=
   Scry.Optics.Fold.toList (Scry.Optics.Fold.mapGetter Scry.CstOptics.Facts.nodesF Scry.CstOptics.Cst.nodeKind) f
 
 
 /-- The nodes of kind `kind`, as a one-line query. -/
-def Scry.CstOptics.nodesOfKind (f : Scry.Facts) (kind : String) : List Scry.Node :=
+def Scry.CstOptics.nodesOfKind (f : Scry.Schema.Facts) (kind : String) : List Scry.Schema.Node :=
   Scry.Optics.Fold.toList (Scry.Optics.Fold.filter
     (fun n => Text.String.eq (Scry.CstOptics.Cst.nodeKind.get n) kind) Scry.CstOptics.Facts.nodesF) f
 
 
 /-- The source of every edge labelled `label`. -/
-def Scry.CstOptics.edgeSources (f : Scry.Facts) (label : String) : List Scry.NodeId :=
+def Scry.CstOptics.edgeSources (f : Scry.Schema.Facts) (label : String) : List Scry.Schema.NodeId :=
   Scry.Optics.Fold.toList
     (Scry.Optics.Fold.mapGetter
       (Scry.Optics.Fold.filter (fun e => Text.String.eq (Scry.CstOptics.Cst.edgeLabel.get e) label)
@@ -146,7 +146,7 @@ def Scry.CstOptics.edgeSources (f : Scry.Facts) (label : String) : List Scry.Nod
 
 
 /-- The tuples of the relation called `name`. -/
-def Scry.CstOptics.relationTuples (f : Scry.Facts) (name : String) : List (List Nat) :=
+def Scry.CstOptics.relationTuples (f : Scry.Schema.Facts) (name : String) : List (List Nat) :=
   Scry.Optics.Fold.toList (Scry.CstOptics.Facts.relationTuplesF name) f
 
 

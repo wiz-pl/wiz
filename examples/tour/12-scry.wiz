@@ -7,10 +7,10 @@ def spec : Scry.Taint.TaintSpec :=
   Scry.Taint.parseTaintSpec "source getenv\nsanitise sanitize\nsink system 0"
 
 -- `getenv` -> copy -> add -> `system`: one alert, at the sink call, argument 0.
-#term Scry.Taint.alertsInFunc Scry.directFn spec
+#term Scry.Taint.alertsInFunc Scry.TaintExamples.directFn spec
 
 -- `getenv` -> `sanitize` -> `system`: the sanitiser kills the flow, so no alert.
-#term Scry.Taint.alertsInFunc Scry.sanitisedFn spec
+#term Scry.Taint.alertsInFunc Scry.TaintExamples.sanitisedFn spec
 
 -- A finding carries the source -> sink path of its derivation.
-#term Text.List.map (fun f => f.path) (Scry.Taint.findings Scry.taintDirect spec)
+#term Text.List.map (fun f => f.path) (Scry.Taint.findings Scry.TaintExamples.taintDirect spec)

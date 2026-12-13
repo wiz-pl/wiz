@@ -17,28 +17,28 @@ import Scry.EqPlan
 -- equalities (the rewrite is the only source of unions)
 def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
-def iops : Scry.LatOps Scry.AiDomain.Interval :=
-  Scry.LatOps.mk Scry.AiDomain.Interval.ebot Scry.AiDomain.Interval.join (fun a b => Text.BEq.beq a b)
+def iops : Scry.Datalog.LatOps Scry.AiDomain.Interval :=
+  Scry.Datalog.LatOps.mk Scry.AiDomain.Interval.ebot Scry.AiDomain.Interval.join (fun a b => Text.BEq.beq a b)
 
 -- itv(c) = [3,3] for leaf(c, 3) and [9,9] for leaf(c, 9)
-def rLeaf3 : Scry.Rule Scry.AiDomain.Interval :=
-  Scry.Rule.mk (Scry.Head.lat 2 [Scry.Term.var 0] (.lit (Scry.AiDomain.Interval.range 3 3)))
-    [Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.lit (u 3)]]
+def rLeaf3 : Scry.Datalog.Rule Scry.AiDomain.Interval :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 2 [Scry.Datalog.Term.var 0] (.lit (Scry.AiDomain.Interval.range 3 3)))
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.lit (u 3)]]
 
-def rLeaf9 : Scry.Rule Scry.AiDomain.Interval :=
-  Scry.Rule.mk (Scry.Head.lat 2 [Scry.Term.var 0] (.lit (Scry.AiDomain.Interval.range 9 9)))
-    [Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.lit (u 9)]]
+def rLeaf9 : Scry.Datalog.Rule Scry.AiDomain.Interval :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 2 [Scry.Datalog.Term.var 0] (.lit (Scry.AiDomain.Interval.range 9 9)))
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.lit (u 9)]]
 
 -- itv(t) = id(itv(c)) for un(t, 10, c) and add10(itv(c)) for un(t, 11, c)
-def rF : Scry.Rule Scry.AiDomain.Interval :=
-  Scry.Rule.mk (Scry.Head.lat 2 [Scry.Term.var 0] (.map 0 (.var 1)))
-    [Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.lit (u 10), Scry.Term.var 1],
-     Scry.Atom.lat 2 [Scry.Term.var 1] 1]
+def rF : Scry.Datalog.Rule Scry.AiDomain.Interval :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 2 [Scry.Datalog.Term.var 0] (.map 0 (.var 1)))
+    [Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.lit (u 10), Scry.Datalog.Term.var 1],
+     Scry.Datalog.Atom.lat 2 [Scry.Datalog.Term.var 1] 1]
 
-def rG : Scry.Rule Scry.AiDomain.Interval :=
-  Scry.Rule.mk (Scry.Head.lat 2 [Scry.Term.var 0] (.map 1 (.var 1)))
-    [Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.lit (u 11), Scry.Term.var 1],
-     Scry.Atom.lat 2 [Scry.Term.var 1] 1]
+def rG : Scry.Datalog.Rule Scry.AiDomain.Interval :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 2 [Scry.Datalog.Term.var 0] (.map 1 (.var 1)))
+    [Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.lit (u 11), Scry.Datalog.Term.var 1],
+     Scry.Datalog.Atom.lat 2 [Scry.Datalog.Term.var 1] 1]
 
 def idI (v : Scry.AiDomain.Interval) : Scry.AiDomain.Interval := v
 
@@ -48,13 +48,13 @@ def add10 : Scry.AiDomain.Interval → Scry.AiDomain.Interval
   | .bot => .bot
 
 -- arities: leaf 2, un 3, itv 1; itv is the lattice relation
-def prog : Scry.Program Scry.AiDomain.Interval :=
-  Scry.Program.mk iops [2, 3, 1] [2] [idI, add10] [rLeaf3, rLeaf9, rF, rG]
+def prog : Scry.Datalog.Program Scry.AiDomain.Interval :=
+  Scry.Datalog.Program.mk iops [2, 3, 1] [2] [idI, add10] [rLeaf3, rLeaf9, rF, rG]
 
-def plan : Scry.Plan Scry.AiDomain.Interval :=
-  Scry.Plan.mk prog
-    [Scry.EqCol.mk 0 0 0, Scry.EqCol.mk 1 0 0, Scry.EqCol.mk 1 2 0,
-     Scry.EqCol.mk 2 0 0]
+def plan : Scry.EqPlan.Plan Scry.AiDomain.Interval :=
+  Scry.EqPlan.Plan.mk prog
+    [Scry.Datalog.EqCol.mk 0 0 0, Scry.Datalog.EqCol.mk 1 0 0, Scry.Datalog.EqCol.mk 1 2 0,
+     Scry.Datalog.EqCol.mk 2 0 0]
     []
 
 -- e-class ids: 0 = leaf 3, 1 = f 3, 2 = leaf 9, 3 = f 9, 4 = g 3
@@ -67,7 +67,7 @@ def ga : Scry.Egraph.EGraph :=
   let g3 := Scry.Egraph.EGraph.add f9.1 (Scry.Egraph.ENode.mk 11 [c3.2]);
   g3.1
 
-def sorts0 : Scry.EqSorts := Scry.EqSorts.setGraph (Scry.Plan.sorts plan) 0 ga
+def sorts0 : Scry.EqPlan.EqSorts := Scry.EqPlan.EqSorts.setGraph (Scry.EqPlan.Plan.sorts plan) 0 ga
 
 def ed (st : Scry.Eval.State Scry.AiDomain.Interval) (rel : Nat) (row : List Word.U64) : Scry.Eval.State Scry.AiDomain.Interval :=
   Scry.Eval.State.addTuple st rel row
@@ -80,9 +80,9 @@ def db : Scry.Eval.State Scry.AiDomain.Interval :=
   ed s3 1 [u 4, u 11, u 0]
 
 -- the analysis fact the rewrite is guarded by: itv(x) <= [0,5]
-def guardSmall (st : Scry.Eval.State Scry.AiDomain.Interval) (sorts : Scry.EqSorts)
+def guardSmall (st : Scry.Eval.State Scry.AiDomain.Interval) (sorts : Scry.EqPlan.EqSorts)
     (b : Scry.Egraph.Bindings) : Bool :=
-  let g := Scry.EqSorts.graph sorts 0;
+  let g := Scry.EqPlan.EqSorts.graph sorts 0;
   let cls := Scry.Egraph.EGraph.find g (Scry.Egraph.EGraph.classOfVar b 0);
   match Scry.Store.Db.findLat st.db 2 [u cls] with
   | .none => .false
@@ -91,8 +91,8 @@ def guardSmall (st : Scry.Eval.State Scry.AiDomain.Interval) (sorts : Scry.EqSor
 def pFx : Scry.Egraph.Pat := .pnode 10 (.pcons (.var 0) .pnil)
 def pGx : Scry.Egraph.Pat := .pnode 11 (.pcons (.var 0) .pnil)
 
-def rw : Scry.PlanRewrite Scry.AiDomain.Interval :=
-  Scry.PlanRewrite.mk 0 (Scry.Egraph.Rewrite.mk pFx pGx)
+def rw : Scry.EqPlan.PlanRewrite Scry.AiDomain.Interval :=
+  Scry.EqPlan.PlanRewrite.mk 0 (Scry.Egraph.Rewrite.mk pFx pGx)
     (fun b st sorts => guardSmall st sorts b)
 
 def classOfD (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) (d : Nat) : Nat :=
@@ -113,11 +113,11 @@ def intervalNat (i : Scry.AiDomain.Interval) : Nat :=
     | .some hi => Nat.add (Nat.mul lo 100) hi
 
 def main : Nat :=
-  match Scry.Plan.evalAn plan sorts0 db 20 [rw] with
+  match Scry.EqPlan.Plan.evalAn plan sorts0 db 20 [rw] with
   | .none => 900
   | .some r =>
     let st := r.1;
-    let g := Scry.EqSorts.graph r.2 0;
+    let g := Scry.EqPlan.EqSorts.graph r.2 0;
     let f3 := classOfD g (Scry.Egraph.ENode.mk 10 [0]) 900;
     let g3 := classOfD g (Scry.Egraph.ENode.mk 11 [0]) 901;
     let f9 := classOfD g (Scry.Egraph.ENode.mk 10 [2]) 902;

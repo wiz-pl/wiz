@@ -179,9 +179,9 @@ def Scry.WorkflowCmd.wfCertJson (c : Option Scry.Certify.Certificate) : Json :=
       , ("axioms", Scry.WorkflowCmd.wfJsonList cert.axioms)
       , ("assumptions", Scry.WorkflowCmd.wfJsonList cert.assumptions) ]
 
-def Scry.WorkflowCmd.wfPathStepsJson (origins : Scry.Sarif.OriginMap) (path : List Scry.PathNode) : Json :=
+def Scry.WorkflowCmd.wfPathStepsJson (origins : Scry.Sarif.OriginMap) (path : List Scry.Rules.PathNode) : Json :=
   Json.mkArr (Text.List.map (fun p => Json.mkObj
-    [ ("kind", Json.mkStr (Scry.PathKind.show p.kind))
+    [ ("kind", Json.mkStr (Scry.Rules.PathKind.show p.kind))
     , ("function", Json.mkStr p.func)
     , ("point", Json.ofNat p.point)
     , ("var", Json.ofNat p.var)
@@ -216,7 +216,7 @@ def Scry.WorkflowCmd.wfSmtJson (path : Option String) : Sys.EIO Json :=
 def Scry.WorkflowCmd.wfBoundariesJson (bs : List Scry.TaintCmd.BoundaryFinding) : Json :=
   Json.mkArr (Text.List.map Scry.TaintCmd.boundaryJson bs)
 
-def Scry.WorkflowCmd.wfStaticJson (rep : Scry.TaintCmd.TaintReport) (f : Scry.RuleFinding) (cert : Option Scry.Certify.Certificate)
+def Scry.WorkflowCmd.wfStaticJson (rep : Scry.TaintCmd.TaintReport) (f : Scry.Rules.RuleFinding) (cert : Option Scry.Certify.Certificate)
     (source rulesPath : String) (rulesText : String) (allowErrors : Bool) (smt : Json)
     (started finished : Nat) : Sys.EIO Json := do
   let checked := match cert with | .some c => c.verified | .none => (.false : Bool);
@@ -261,15 +261,15 @@ def Scry.WorkflowCmd.wfStaticJson (rep : Scry.TaintCmd.TaintReport) (f : Scry.Ru
         , ("finishedAt", Json.ofNat finished) ])
     , ("environment", env) ])
 
-def Scry.WorkflowCmd.wfWrapFindingJson (f : Scry.RuleFinding) (id key lineHash source : String) : Json :=
+def Scry.WorkflowCmd.wfWrapFindingJson (f : Scry.Rules.RuleFinding) (id key lineHash source : String) : Json :=
   Json.mkObj
     [ ("id", Json.mkStr id)
     , ("key", Json.mkStr key)
     , ("lineHash", Json.mkStr lineHash)
     , ("source", Json.mkStr source)
     , ("rule", Json.mkStr f.rule)
-    , ("severity", Json.mkStr (Scry.Severity.show f.severity))
-    , ("kind", Json.mkStr (Scry.FindingKind.show f.kind))
+    , ("severity", Json.mkStr (Scry.Rules.Severity.show f.severity))
+    , ("kind", Json.mkStr (Scry.Rules.FindingKind.show f.kind))
     , ("message", Json.mkStr f.message)
     , ("function", Json.mkStr f.func)
     , ("callee", Json.mkStr f.name)
@@ -818,15 +818,15 @@ partial def Scry.WorkflowCmd.wfRepeatGo (c : Char) : Nat → List Char
 def Scry.WorkflowCmd.wfRepeatChar (c : Char) (n : Nat) : String :=
   Text.String.ofChars (Scry.WorkflowCmd.wfRepeatGo c n)
 
-def Scry.WorkflowCmd.wfCertList : List Scry.RuleFinding → List (Option Scry.Certify.Certificate) →
-    List (Scry.RuleFinding × Option Scry.Certify.Certificate)
+def Scry.WorkflowCmd.wfCertList : List Scry.Rules.RuleFinding → List (Option Scry.Certify.Certificate) →
+    List (Scry.Rules.RuleFinding × Option Scry.Certify.Certificate)
   | .nil, _ => .nil
   | .cons f rest, .cons c cs => List.cons (f, c) (Scry.WorkflowCmd.wfCertList rest cs)
   | .cons f rest, .nil => List.cons (f, .none) (Scry.WorkflowCmd.wfCertList rest .nil)
 
 partial def Scry.WorkflowCmd.wfScanPairs (o : Scry.WorkflowCmd.ScanOpts) (st : Scry.Workflow.WfStore) (file rulesPath rulesText
     source : String) (now started finished : Nat) (rep : Scry.TaintCmd.TaintReport) (smt : Json) :
-    List (Scry.RuleFinding × Option Scry.Certify.Certificate) → Sys.EIO Scry.Workflow.WfStore
+    List (Scry.Rules.RuleFinding × Option Scry.Certify.Certificate) → Sys.EIO Scry.Workflow.WfStore
   | .nil => Sys.EIO.pure st
   | .cons (f, cert) rest => do
     let id := Scry.Workflow.wfId "c" f file;

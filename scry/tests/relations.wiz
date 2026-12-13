@@ -1,6 +1,6 @@
 import Deriving
 -- test: check
-import Scry.Facts
+import Scry.Schema.Facts
 import Scry.NativeLink
 import Scry.CstStore
 -- Relation tuples survive the columns (regression: `relOff` held tuple counts while
@@ -14,7 +14,7 @@ def facts : String := "{\"format\":\"scry-facts\",\"version\":1,\"language\":\"c
 def showTuple (t : List Nat) : String :=
   String.append "(" (String.append (Text.String.intercalate " " (Text.List.map Text.Nat.repr t)) ")")
 
-def showRels (rs : List Scry.Relation) : String :=
+def showRels (rs : List Scry.Schema.Relation) : String :=
   Text.String.intercalate "; " (Text.List.map (fun r => r.name ++ "/" ++ Text.Nat.repr r.arity ++ " "
     ++ Text.String.intercalate "" (Text.List.map showTuple r.tuples)) rs)
 

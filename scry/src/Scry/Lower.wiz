@@ -2422,7 +2422,7 @@ def Scry.Lower.assemble (n : Nat) (done : List (Nat × Scry.Wil.Block)) : List S
   -- produced by the lowering) keeps the newest block, as `blockAtDone` did.
   let slots := Text.List.foldr (fun (p : Nat × Scry.Wil.Block) (a : Std.Array Scry.Wil.Block) =>
     Std.Array.set a p.1 p.2) (Scry.Lower.blockSlots n placeholder) done;
-  Text.List.map (fun i => Std.Array.getD slots i placeholder) (Scry.schemaRange n)
+  Text.List.map (fun i => Std.Array.getD slots i placeholder) (Scry.Schema.schemaRange n)
 
 /-- The implicit fallthrough: `main` returns 0 (C's rule), any other function is
 `ret none` with a warning (its value is undefined in C). -/
@@ -2563,8 +2563,8 @@ def Scry.Lower.lowerTUWithModels (path : String) (models : Scry.Models.ModelPack
   let s1 := (Scry.Lower.runLM (Scry.Lower.scanTypes c top) init).1;
   let s2 := (Scry.Lower.runLM (Scry.Lower.scanSyms c top) s1).1;
   let r := Scry.Lower.lowerFuncs c top s2 .nil;
-  let files := Text.List.map (fun i => c.fileText i) (Scry.schemaRange c.fileCount);
-  let paths := Text.List.map (fun i => c.filePath i) (Scry.schemaRange c.fileCount);
+  let files := Text.List.map (fun i => c.fileText i) (Scry.Schema.schemaRange c.fileCount);
+  let paths := Text.List.map (fun i => c.filePath i) (Scry.Schema.schemaRange c.fileCount);
   Scry.Lower.TU.mk path files paths r.2 r.1.warnings (Scry.Lower.externalOf r.2)
 
 def Scry.Lower.lowerTU (path : String) (c : Scry.Lower.Cst) : Scry.Lower.TU :=

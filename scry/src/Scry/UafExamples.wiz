@@ -26,7 +26,7 @@ def Scry.UafExamples.uafPackText : String :=
   "  check use-after-free\n" ++
   "end\n"
 
-def Scry.UafExamples.uafRules : Scry.RulePack := Scry.parseRulePack Scry.UafExamples.uafPackText
+def Scry.UafExamples.uafRules : Scry.Rules.RulePack := Scry.Rules.parseRulePack Scry.UafExamples.uafPackText
 
 def Scry.UafExamples.uafPtr (n : Nat) : Scry.Wil.Var := Scry.Wil.var n (.ptr Scry.Wil.i32)
 

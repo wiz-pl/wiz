@@ -60,14 +60,14 @@ structure Scry.Output.BudgetLimit where
   limit : Nat
 
 /-- A severity name, or `none` for an unknown one. -/
-def Scry.Output.severityOfName (s : String) : Option Scry.Severity :=
+def Scry.Output.severityOfName (s : String) : Option Scry.Rules.Severity :=
   match s with
   | "error" => .some .error
   | "warning" => .some .warning
   | "note" => .some .note
   | _ => .none
 
-def Scry.Output.severityEq (a b : Scry.Severity) : Bool :=
+def Scry.Output.severityEq (a b : Scry.Rules.Severity) : Bool :=
   match a, b with
   | .error, .error => .true
   | .warning, .warning => .true
@@ -100,7 +100,7 @@ def Scry.Output.parseBudgetLimit (spec : String) : Except String Scry.Output.Bud
 structure Scry.Output.EmitFinding where
   id : String
   rule : String
-  severity : Scry.Severity
+  severity : Scry.Rules.Severity
   message : String
   file : String
   line : Nat
@@ -164,7 +164,7 @@ partial def Scry.Output.emitFilterMap {A B : Type} (f : A → Option B) : List A
 -- ## Budget checks
 
 /-- How many emitted findings have one severity. -/
-def Scry.Output.emitSeverityCount (s : Scry.Severity) (fs : List Scry.Output.EmitFinding) : Nat :=
+def Scry.Output.emitSeverityCount (s : Scry.Rules.Severity) (fs : List Scry.Output.EmitFinding) : Nat :=
   List.length (Text.List.filter (fun f => Scry.Output.severityEq s f.severity) fs)
 
 /-- How many emitted findings a cap counts. -/
@@ -198,14 +198,14 @@ def Scry.Output.budgetMessages (limits : List Scry.Output.BudgetLimit)
 -- ## Building the two renderings
 
 /-- The stable id of a finding, exactly as `Scry.Sarif.resultJsonFull` derives it. -/
-def Scry.Output.emitFindingId (lang : String) (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) :
+def Scry.Output.emitFindingId (lang : String) (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding) :
     String :=
   Scry.Identity.semanticId lang f (Scry.Sarif.findingFile m f)
 
 /-- Build a finding's two renderings once. `baselineMode` is true when `--baseline`
 was given, so the SARIF/JSON result says `baselineState: new`. -/
 def Scry.Output.emitFindingOf (lang : String) (file : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (f : Scry.RuleFinding) (checked : Bool)
+    (pack : Scry.Rules.RulePack) (f : Scry.Rules.RuleFinding) (checked : Bool)
     (baselineMode : Bool) : Scry.Output.EmitFinding :=
   let id := Scry.Output.emitFindingId lang m f;
   let origin := Scry.Sarif.originAt m f.func f.sink;
@@ -226,7 +226,7 @@ def Scry.Output.emitFindingOf (lang : String) (file : String) (m : Scry.Sarif.Or
     [ ("id", Json.mkStr id)
     , ("ruleId", Json.mkStr (Scry.Sarif.sarifRuleId lang f.rule))
     , ("file", Json.mkStr shown)
-    , ("level", Json.mkStr (Scry.Severity.sarif f.severity))
+    , ("level", Json.mkStr (Scry.Rules.Severity.sarif f.severity))
     , ("checked", Json.mkBool checked) ]
     (List.append (Scry.TaintCmd.findingFields m f checked)
       [ ("baselineState", match baseline with
@@ -390,7 +390,7 @@ def Scry.Output.emitBudgetJson (limits : List Scry.Output.BudgetLimit)
 
 /-- The plain JSON report. `total` is every finding the analysis produced; `findings`
 is the post-baseline Optic.set (and `counts.baselineSuppressed` says how many were known). -/
-def Scry.Output.emitJson (o : Scry.Output.OutputOpts) (pack : Scry.RulePack)
+def Scry.Output.emitJson (o : Scry.Output.OutputOpts) (pack : Scry.Rules.RulePack)
     (files : List Scry.Output.EmitFileReport) (findings : List Scry.Output.EmitFinding)
     (warnings : List Scry.Output.EmitWarning) (notes : List (String × Scry.Budget.BudgetNote))
     (total suppressed checked : Nat) (truncated : Bool)
@@ -447,8 +447,8 @@ def Scry.Output.emitTaintOpts (o : Scry.Output.OutputOpts) (file : String) : Scr
 
 /-- Fold one file's findings into the accumulator, applying the baseline by id. -/
 partial def Scry.Output.emitAddFindingsGo (lang : String) (file : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (baselineMode : Bool) (baselineIds : List String) :
-    List (Scry.RuleFinding × Bool) → Scry.Output.EmitAcc → Scry.Output.EmitAcc
+    (pack : Scry.Rules.RulePack) (baselineMode : Bool) (baselineIds : List String) :
+    List (Scry.Rules.RuleFinding × Bool) → Scry.Output.EmitAcc → Scry.Output.EmitAcc
   | .nil, acc => acc
   | .cons p rest, acc =>
     let id := Scry.Output.emitFindingId lang m p.1;
@@ -465,12 +465,12 @@ partial def Scry.Output.emitAddFindingsGo (lang : String) (file : String) (m : S
       Scry.Output.emitAddFindingsGo lang file m pack baselineMode baselineIds rest acc'
 
 def Scry.Output.emitAddFindings (lang : String) (file : String) (m : Scry.Sarif.OriginMap)
-    (pack : Scry.RulePack) (baselineMode : Bool) (baselineIds : List String)
-    (acc : Scry.Output.EmitAcc) (pairs : List (Scry.RuleFinding × Bool)) : Scry.Output.EmitAcc :=
+    (pack : Scry.Rules.RulePack) (baselineMode : Bool) (baselineIds : List String)
+    (acc : Scry.Output.EmitAcc) (pairs : List (Scry.Rules.RuleFinding × Bool)) : Scry.Output.EmitAcc :=
   Scry.Output.emitAddFindingsGo lang file m pack baselineMode baselineIds pairs acc
 
 /-- Analyse one file and add its findings, warnings and metadata. -/
-def Scry.Output.emitOne (o : Scry.Output.OutputOpts) (pack : Scry.RulePack)
+def Scry.Output.emitOne (o : Scry.Output.OutputOpts) (pack : Scry.Rules.RulePack)
     (baselineMode : Bool) (baselineIds : List String)
     (acc : Scry.Output.EmitAcc) (file : String) : Sys.EIO Scry.Output.EmitAcc := do
   rep ← Scry.TaintCmd.analyzeFile (Scry.Output.emitTaintOpts o file);
@@ -490,7 +490,7 @@ def Scry.Output.emitOne (o : Scry.Output.OutputOpts) (pack : Scry.RulePack)
     truncated := Bool.or withFindings.truncated rep.truncated };
   Sys.EIO.pure acc'
 
-partial def Scry.Output.emitAllGo (o : Scry.Output.OutputOpts) (pack : Scry.RulePack)
+partial def Scry.Output.emitAllGo (o : Scry.Output.OutputOpts) (pack : Scry.Rules.RulePack)
     (baselineMode : Bool) (baselineIds : List String) :
     List String → Scry.Output.EmitAcc → Sys.EIO Scry.Output.EmitAcc
   | .nil, acc => Sys.EIO.pure acc

@@ -25,16 +25,16 @@ def fn : Scry.Wil.Func :=
         , Scry.Wil.binop v7 .add v4 v6 ]
         (Scry.Wil.ret (.some v7)) ]
 
-def b : Scry.WgBuild := Scry.wgBuildProgram (Scry.Wil.program [fn])
-def s : Scry.WgStats := Scry.wgSaturate 8 b.g []
+def b : Scry.EgraphWil.WgBuild := Scry.EgraphWil.wgBuildProgram (Scry.Wil.program [fn])
+def s : Scry.EgraphWil.WgStats := Scry.EgraphWil.wgSaturate 8 b.g []
 
 def classOfVar (g : Scry.Egraph.EGraph) (i : Nat) : Nat :=
-  match Scry.Egraph.EGraph.classOf g (Scry.Egraph.ENode.leaf (Scry.wgVarOp i)) with
+  match Scry.Egraph.EGraph.classOf g (Scry.Egraph.ENode.leaf (Scry.EgraphWil.wgVarOp i)) with
   | .some c => c
   | .none => 999
 
 def classOfConst (g : Scry.Egraph.EGraph) (v : Scry.Wil.Val) : Nat :=
-  let a := Scry.wgAddConst g v;
+  let a := Scry.EgraphWil.wgAddConst g v;
   a.2
 
 def bit (x : Bool) : Nat := if x then 1 else 0

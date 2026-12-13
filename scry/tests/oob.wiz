@@ -27,7 +27,7 @@ def opts (args : List String) : Sys.EIO Scry.TaintCmd.TaintOpts :=
   | .ok o => Sys.EIO.pure o
   | .error e => Sys.EIO.fail e
 
-def oobFindings (rep : Scry.TaintCmd.TaintReport) : List Scry.RuleFinding :=
+def oobFindings (rep : Scry.TaintCmd.TaintReport) : List Scry.Rules.RuleFinding :=
   Text.List.filter (fun f => Text.String.startsWith f.rule "out-of-bounds-") rep.findings
 
 def hasRule (rep : Scry.TaintCmd.TaintReport) (rule : String) : Bool :=
@@ -36,12 +36,12 @@ def hasRule (rep : Scry.TaintCmd.TaintReport) (rule : String) : Bool :=
 def memRule (rep : Scry.TaintCmd.TaintReport) (rule : String) : Bool :=
   Text.List.any (fun b => Text.String.eq b.rule rule) rep.memory
 
-def pathHasKind (path : List Scry.PathNode) (k : String) : Bool :=
-  Text.List.any (fun p => Text.String.eq (Scry.PathKind.show p.kind) k) path
+def pathHasKind (path : List Scry.Rules.PathNode) (k : String) : Bool :=
+  Text.List.any (fun p => Text.String.eq (Scry.Rules.PathKind.show p.kind) k) path
 
 def checkPack (label : String) (rep : Scry.TaintCmd.TaintReport) : Sys.EIO Unit :=
   check (label ++ ": two memory rules in the pack")
-    (Nat.beq (List.length (Scry.RulePack.memoryRules rep.pack)) 2)
+    (Nat.beq (List.length (Scry.Rules.RulePack.memoryRules rep.pack)) 2)
 
 def checkVuln (label file rule : String) : Sys.EIO Unit := do
   o ← opts [file, "--rules", "rules/oob.scry"];
@@ -52,8 +52,8 @@ def checkVuln (label file rule : String) : Sys.EIO Unit := do
   checkPack label rep;
   match oobFindings rep with
   | .cons f _ => do
-    check (label ++ ": kind") (Text.String.eq (Scry.FindingKind.show f.kind) "memory");
-    check (label ++ ": severity") (Text.String.eq (Scry.Severity.show f.severity) "error");
+    check (label ++ ": kind") (Text.String.eq (Scry.Rules.FindingKind.show f.kind) "memory");
+    check (label ++ ": severity") (Text.String.eq (Scry.Rules.Severity.show f.severity) "error");
     check (label ++ ": path has alloc") (pathHasKind f.path "alloc");
     check (label ++ ": path ends at sink") (pathHasKind f.path "sink")
   | .nil => check (label ++ ": finding exists") .false

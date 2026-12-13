@@ -57,19 +57,19 @@ def jList (j : Json) (path : List String) : List Json :=
   | .arr xs => Json.Jsons.toList xs
   | _ => .nil
 
-def firstFunc : List Scry.PathNode → String
+def firstFunc : List Scry.Rules.PathNode → String
   | .nil => ""
   | .cons p _ => p.func
 
-def lastFunc : List Scry.PathNode → String
+def lastFunc : List Scry.Rules.PathNode → String
   | .nil => ""
   | .cons p .nil => p.func
   | .cons _ ps => lastFunc ps
 
-def pathHasKind (path : List Scry.PathNode) (k : String) : Bool :=
-  Text.List.any (fun p => Text.String.eq (Scry.PathKind.show p.kind) k) path
+def pathHasKind (path : List Scry.Rules.PathNode) (k : String) : Bool :=
+  Text.List.any (fun p => Text.String.eq (Scry.Rules.PathKind.show p.kind) k) path
 
-def findingPath (f : Scry.RuleFinding) : List Scry.PathNode := f.path
+def findingPath (f : Scry.Rules.RuleFinding) : List Scry.Rules.PathNode := f.path
 
 /-- Does the points-to table contain a location of this kind? -/
 def hasLocKind (rep : Scry.TaintCmd.TaintReport) (k : String) : Bool :=
@@ -95,7 +95,7 @@ def nonNullMem (rep : Scry.TaintCmd.TaintReport) : List Scry.TaintCmd.BoundaryFi
 def hasFindingRule (rep : Scry.TaintCmd.TaintReport) (rule : String) : Bool :=
   Text.List.any (fun f => Text.String.eq f.rule rule) rep.findings
 
-def firstFinding (rep : Scry.TaintCmd.TaintReport) : Option Scry.RuleFinding :=
+def firstFinding (rep : Scry.TaintCmd.TaintReport) : Option Scry.Rules.RuleFinding :=
   match rep.findings with
   | .cons f _ => .some f
   | .nil => .none

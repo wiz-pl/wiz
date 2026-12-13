@@ -3,7 +3,7 @@ import Deriving
 import Functor
 import Scry.Schema
 /-!
-# Scry.Facts: loading and checking a fact store
+# Scry.Schema.Facts: loading and checking a fact store
 
 `Scry.Facts.ofText` parses a JSON fact store, validates it and builds the CSR adjacency
 (design: `wiz-notes/code-analysis-design.md` §4.4, `wiz-notes/scry-package.md`). The
@@ -207,7 +207,7 @@ def Scry.Facts.checkRelations (total : Nat) : Nat → List Scry.Relation → Exc
 /-- Check a decoded store and derive its adjacency. -/
 def Scry.Facts.finishFacts (format : String) (version : Nat) (language : String)
     (files : List Scry.SourceFile) (nodes : List Scry.Node) (edges : List Scry.Edge)
-    (rels : List Scry.Relation) : Except String Scry.Facts :=
+    (rels : List Scry.Relation) : Except String Scry.Schema.Facts :=
   match Nat.beq version 1 with
   | .false => .error ("unsupported version " ++ Text.Nat.repr version ++ " (this loader reads 1)")
   | .true => match Text.String.eq format "scry-facts" with
@@ -221,7 +221,7 @@ def Scry.Facts.finishFacts (format : String) (version : Nat) (language : String)
         (Scry.adjOf (List.length nodes) edges .false))))))
 
 /-- Load a fact store from a JSON value. -/
-def Scry.Facts.ofJson (j : Json) : Except String Scry.Facts :=
+def Scry.Facts.ofJson (j : Json) : Except String Scry.Schema.Facts :=
   Functor.Except.bind (Scry.Facts.reqStr j "format") (fun format =>
   Functor.Except.bind (Scry.Facts.reqNat j "version") (fun version =>
   Functor.Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeFile (Scry.Facts.optArr j "files")) (fun files =>
@@ -233,7 +233,7 @@ def Scry.Facts.ofJson (j : Json) : Except String Scry.Facts :=
   Scry.Facts.finishFacts format version (Scry.Facts.strD j "language" "unknown") files nodes edges rels))))))))
 
 /-- Load a fact store from JSON text. -/
-def Scry.Facts.ofText (text : String) : Except String Scry.Facts :=
+def Scry.Facts.ofText (text : String) : Except String Scry.Schema.Facts :=
   match Json.parse text with
   | .error e => .error ("invalid JSON: " ++ e)
   | .ok j => Scry.Facts.ofJson j
@@ -271,7 +271,7 @@ def Scry.Facts.relationJson (r : Scry.Relation) : Json :=
     ("tuples", Json.mkArr (Text.List.map (fun t => Json.mkArr (Text.List.map Json.ofNat t)) r.tuples))]
 
 /-- The store as the JSON document `Scry.Facts.ofText` reads. -/
-def Scry.Facts.toJson (f : Scry.Facts) : Json :=
+def Scry.Facts.toJson (f : Scry.Schema.Facts) : Json :=
   Json.mkObj [
     ("format", Json.mkStr f.format),
     ("version", Json.ofNat f.version),
@@ -282,7 +282,7 @@ def Scry.Facts.toJson (f : Scry.Facts) : Json :=
     ("relations", Json.mkArr (Text.List.map Scry.Facts.relationJson f.relations)) ]
 
 /-- The store as JSON text (one line; the reader does not care about layout). -/
-def Scry.Facts.toText (f : Scry.Facts) : String := Json.render (Scry.Facts.toJson f)
+def Scry.Facts.toText (f : Scry.Schema.Facts) : String := Json.render (Scry.Facts.toJson f)
 
 -- ## Printing
 
@@ -305,7 +305,7 @@ def Scry.Facts.renderStats (s : Scry.Stats) : String :=
   ++ Scry.Facts.renderCounts "edge labels" s.edgeLabels
 
 /-- The `scry facts` report: the store's identity, its stats, and the CSR row counts. -/
-def Scry.Facts.renderFacts (f : Scry.Facts) : String :=
+def Scry.Facts.renderFacts (f : Scry.Schema.Facts) : String :=
   "format: " ++ f.format ++ " v" ++ Text.Nat.repr f.version ++ "\n"
   ++ "language: " ++ f.language ++ "\n"
   ++ Scry.Facts.renderStats (Scry.statsOf f)

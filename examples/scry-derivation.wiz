@@ -6,18 +6,18 @@ import Scry.Cert
 
 -- ## Transitive closure: edges (rel 0) and reach (rel 1)
 
-def dcOps : Scry.LatOps Nat :=
-  Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
+def dcOps : Scry.Datalog.LatOps Nat :=
+  Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
 
-def dcBase : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0, Scry.Term.var 1])
-    [Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 1]]
-def dcStep : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0, Scry.Term.var 2])
-    [Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.var 1],
-     Scry.Atom.pos 0 [Scry.Term.var 1, Scry.Term.var 2]]
-def dcProg : Scry.Program Nat :=
-  Scry.Program.mk dcOps [2, 2] [] [] [dcBase, dcStep]
+def dcBase : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1])
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
+def dcStep : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 2])
+    [Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1],
+     Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 2]]
+def dcProg : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk dcOps [2, 2] [] [] [dcBase, dcStep]
 
 def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
@@ -83,16 +83,16 @@ def badFact : Scry.Cert.Derivation Nat := Scry.Cert.Derivation.mk [enode 0 [4, 1
 
 def minNat (a b : Nat) : Nat := if Nat.lt a b then a else b
 
-def minOps : Scry.LatOps Nat := Scry.LatOps.mk 1000000 minNat Nat.beq
+def minOps : Scry.Datalog.LatOps Nat := Scry.Datalog.LatOps.mk 1000000 minNat Nat.beq
 
-def latSeed : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.lat 1 [Scry.Term.lit (u 0)] (Scry.LExpr.lit 100)) []
-def latMove : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.lat 1 [Scry.Term.var 1] (Scry.LExpr.var 0))
-    [Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 1],
-     Scry.Atom.lat 1 [Scry.Term.var 0] 0]
-def latProg : Scry.Program Nat :=
-  Scry.Program.mk minOps [2, 1] [1] [] [latSeed, latMove]
+def latSeed : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 1 [Scry.Datalog.Term.lit (u 0)] (Scry.Datalog.LExpr.lit 100)) []
+def latMove : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 1 [Scry.Datalog.Term.var 1] (Scry.Datalog.LExpr.var 0))
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1],
+     Scry.Datalog.Atom.lat 1 [Scry.Datalog.Term.var 0] 0]
+def latProg : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk minOps [2, 1] [1] [] [latSeed, latMove]
 
 def latState : Scry.Eval.State Nat :=
   Scry.Eval.State.addLatFact
@@ -125,13 +125,13 @@ def latBadDeriv : Scry.Cert.Derivation Nat :=
 
 -- ## Negation: `bad(x)` when `node(x)` holds and `edge(x,2)` is absent
 
-def negRule : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0])
-    [Scry.Atom.pos 0 [Scry.Term.var 0],
-     Scry.Atom.neg 2 [Scry.Term.var 0, Scry.Term.lit (u 2)]]
+def negRule : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0])
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0],
+     Scry.Datalog.Atom.neg 2 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.lit (u 2)]]
 
-def negProg : Scry.Program Nat :=
-  Scry.Program.mk dcOps [1, 1, 2] [] [] [negRule]
+def negProg : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk dcOps [1, 1, 2] [] [] [negRule]
 
 def negState : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple
@@ -156,14 +156,14 @@ def negBadDeriv : Scry.Cert.Derivation Nat :=
 
 -- A lattice head with a negated body: `val(0) = 9` under `not edge(2,2)` holds,
 -- under `not edge(1,2)` does not.
-def negLatGood : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.lat 1 [Scry.Term.lit (u 0)] (Scry.LExpr.lit 9))
-    [Scry.Atom.neg 2 [Scry.Term.lit (u 2), Scry.Term.lit (u 2)]]
-def negLatBad : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.lat 1 [Scry.Term.lit (u 0)] (Scry.LExpr.lit 9))
-    [Scry.Atom.neg 2 [Scry.Term.lit (u 1), Scry.Term.lit (u 2)]]
-def negLatProg : Scry.Program Nat :=
-  Scry.Program.mk dcOps [1, 1, 2] [1] [] [negLatGood, negLatBad]
+def negLatGood : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 1 [Scry.Datalog.Term.lit (u 0)] (Scry.Datalog.LExpr.lit 9))
+    [Scry.Datalog.Atom.neg 2 [Scry.Datalog.Term.lit (u 2), Scry.Datalog.Term.lit (u 2)]]
+def negLatBad : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 1 [Scry.Datalog.Term.lit (u 0)] (Scry.Datalog.LExpr.lit 9))
+    [Scry.Datalog.Atom.neg 2 [Scry.Datalog.Term.lit (u 1), Scry.Datalog.Term.lit (u 2)]]
+def negLatProg : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk dcOps [1, 1, 2] [1] [] [negLatGood, negLatBad]
 
 def negLatOkDeriv : Scry.Cert.Derivation Nat :=
   Scry.Cert.Derivation.mk [lnode 0 9 0 (Scry.Eval.Env.mk [] []) []] 0

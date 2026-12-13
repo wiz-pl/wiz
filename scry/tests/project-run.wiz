@@ -33,11 +33,11 @@ def run : Sys.EIO Unit := do
   built ← build "corpus/project/taint" cache;
   let p := built.1;
   pack ← Scry.TaintCmd.loadTaintPack .none;
-  let rep := Scry.analyzeProject p pack built.2;
+  let rep := Scry.ProjectTaint.analyzeProject p pack built.2;
   let id := Scry.ProjectIO.projectIndexId p;
-  let rows := Scry.QuireFindings.fiDedupe (Scry.rowsOfReport rep);
+  let rows := Scry.QuireFindings.fiDedupe (Scry.ProjectTaint.rowsOfReport rep);
   let keys := Text.List.map Scry.QuireFindings.FindingsIndexRow.key rows;
-  idx ← Scry.ProjectCache.cacheFindings cache id (Scry.rowsOfReport rep);
+  idx ← Scry.ProjectCache.cacheFindings cache id (Scry.ProjectTaint.rowsOfReport rep);
   check "run: the first run commits a generation"
     (Nat.lt 0 (Word.UIntN.toNat idx.generation));
   check "run: the row count is the report's"
@@ -63,12 +63,12 @@ def run : Sys.EIO Unit := do
     check "snapshot: JSON is the report's"
       (Text.String.eq snap.report (String.append (Json.render rep.json) "\n"));
     check "snapshot: human is the report's"
-      (Text.String.eq snap.human (String.append (Scry.ProjectReport.human rep) "\n"));
+      (Text.String.eq snap.human (String.append (Scry.ProjectTaint.ProjectReport.human rep) "\n"));
     check "snapshot: SARIF is the report's"
       (Text.String.eq snap.sarif (String.append (Json.render rep.sarifJson) "\n"));
 
   -- A second run on the same rows is a hit and keeps the generation (no second commit).
-  idx2 ← Scry.ProjectCache.cacheFindings cache id (Scry.rowsOfReport rep);
+  idx2 ← Scry.ProjectCache.cacheFindings cache id (Scry.ProjectTaint.rowsOfReport rep);
   check "run: a warm row set is a hit" (Text.String.eq idx2.reason "hit");
   check "run: a hit keeps the generation" (Word.UIntN.beq idx2.generation idx.generation);
 

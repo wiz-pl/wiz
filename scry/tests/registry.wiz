@@ -21,20 +21,20 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Sys.Process.exit 1))
 
-def pack (body : String) : Scry.RulePack := Scry.parseRulePack body
+def pack (body : String) : Scry.Rules.RulePack := Scry.Rules.parseRulePack body
 
-def packUaf : Scry.RulePack := pack
+def packUaf : Scry.Rules.RulePack := pack
   "rule uaf\n  kind memory\n  check use-after-free\nend\n"
 
-def packOob : Scry.RulePack := pack
+def packOob : Scry.Rules.RulePack := pack
   "rule oob-read\n  kind memory\n  check out-of-bounds-read\nend\n"
 
-def packBoth : Scry.RulePack := pack
+def packBoth : Scry.Rules.RulePack := pack
   (String.append
     "rule uaf\n  kind memory\n  check use-after-free\nend\n"
     "rule oob-write\n  kind memory\n  check out-of-bounds-write\nend\n")
 
-def packTypo : Scry.RulePack := pack
+def packTypo : Scry.Rules.RulePack := pack
   "rule typo\n  kind memory\n  check out-of-bounds-writ\nend\n"
 
 def hasCheck (xs : List String) (c : String) : Bool :=
@@ -46,10 +46,10 @@ def demoAnalysis : Scry.Registry.AnalysisSpec :=
   Scry.Registry.AnalysisSpec.mk ["demo-function-count"] "demo" Scry.Engine.Wil.concrete
     (fun p => Scry.WilTarget.mk p "" .nil)
     (fun _ _ => Scry.Registry.AnalysisOutput.mk
-      [Scry.RuleFinding.mk "demo/fn" .note "the demo analysis ran" .memory "demo" 0 "" 0 .nil]
+      [Scry.Rules.RuleFinding.mk "demo/fn" .note "the demo analysis ran" .memory "demo" 0 "" 0 .nil]
       .nil)
 
-def demoPack : Scry.RulePack := pack
+def demoPack : Scry.Rules.RulePack := pack
   "rule demo\n  kind memory\n  check demo-function-count\nend\n"
 
 def demoRun : Scry.Registry.AnalysisOutput :=
@@ -84,9 +84,9 @@ def main : IO Unit := Sys.EIO.toIO (do
   oobText ← Sys.FS.readFile "rules/oob.scry";
   uafText ← Sys.FS.readFile "rules/uaf.scry";
   check "the shipped oob.scry has no unknown check"
-    (Text.List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses (Scry.parseRulePack oobText)));
+    (Text.List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses (Scry.Rules.parseRulePack oobText)));
   check "the shipped uaf.scry has no unknown check"
-    (Text.List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses (Scry.parseRulePack uafText)));
+    (Text.List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses (Scry.Rules.parseRulePack uafText)));
   check "selection: oob picks the bounds row only"
     (match Scry.Registry.analysisLabels (Scry.Registry.enabledAnalyses Scry.Registry.analyses packOob) with
       | .cons l .nil => Text.String.eq l "bounds"

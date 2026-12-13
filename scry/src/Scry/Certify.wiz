@@ -27,7 +27,7 @@ EDB fact as its axiom.
 -/
 
 structure Scry.Certify.Certificate where
-  finding : Scry.RuleFinding
+  finding : Scry.Rules.RuleFinding
   derivation : Scry.Cert.Derivation Nat
   /-- The EDB facts the derivation uses, rendered (`r1(0,2)`, …). -/
   axioms : List String
@@ -45,7 +45,7 @@ def Scry.Certify.renderAxioms (d : Scry.Cert.Derivation Nat) : List String :=
 
 /-- The interprocedural assumptions of a finding's path: a parameter seed and a
 callee-return seed are the two points where the intraprocedural proof rests on a call. -/
-def Scry.Certify.assumptionsOf (f : Scry.RuleFinding) : List String :=
+def Scry.Certify.assumptionsOf (f : Scry.Rules.RuleFinding) : List String :=
   Text.List.foldr (fun p acc => match p.kind with
     | .param =>
       List.cons (String.append (String.append "parameter taint seeded in " p.func)
@@ -57,7 +57,7 @@ def Scry.Certify.assumptionsOf (f : Scry.RuleFinding) : List String :=
 
 /-- Certify one finding, if its function has an evaluated state and its alert fact has
 provenance. -/
-def Scry.Certify.certifyFinding (pr : Scry.Interproc.ProgramResult) (f : Scry.RuleFinding) :
+def Scry.Certify.certifyFinding (pr : Scry.Interproc.ProgramResult) (f : Scry.Rules.RuleFinding) :
     Option Scry.Certify.Certificate :=
   match f.kind with
   | .memory => .none

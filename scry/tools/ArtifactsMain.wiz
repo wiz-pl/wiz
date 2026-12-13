@@ -110,7 +110,7 @@ def Scry.adRelRows (s : Scry.CstStore) (i : Nat) : List String :=
     [ "rel\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.relNames (Word.U32.ofNat i))
         ++ "\t" ++ Text.Nat.repr arity ++ "\t" ++ Text.Nat.repr count ]
     (Text.List.map (fun j => "tuple\t" ++ Text.Nat.repr j ++ "\t" ++ tupleRow j)
-      (Scry.schemaRange count))
+      (Scry.Schema.schemaRange count))
 
 /-- Every column of a CST store. The intern tables are dumped by id, so the *ids* are
 compared too, not only the names. All arrays are read by index, so this is O(size). -/
@@ -139,7 +139,7 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
     "edge\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.adEdgeRow s i);
   let relnames := Scry.ProjectCache.adRange nr (fun i =>
     "relname\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.relNames i));
-  let rels := Text.List.concat (Text.List.map (fun i => Scry.adRelRows s i) (Scry.schemaRange r));
+  let rels := Text.List.concat (Text.List.map (fun i => Scry.adRelRows s i) (Scry.Schema.schemaRange r));
   Scry.ProjectCache.adLines (Text.List.concat
     [ [ "store\tv1"
       , "language\t" ++ Scry.CstStore.cstEnc s.language
@@ -284,10 +284,10 @@ def Scry.artifactRun (args : List String) : Sys.EIO Unit := do
     Sys.FS.writeFile (opts.out ++ "/project.edb") (Scry.Project.renderProjectEdb p);
     Sys.FS.writeFile (opts.out ++ "/project.summary") (Scry.Project.summary p);
     pack ← Scry.TaintCmd.loadTaintPack opts.rules;
-    let rep := Scry.analyzeProject p pack Scry.ProjectCache.CacheStats.empty;
-    Sys.FS.writeFile (opts.out ++ "/report.json") (Scry.renderProjectJson rep);
-    Sys.FS.writeFile (opts.out ++ "/report.sarif") (Scry.renderProjectSarif rep);
-    Sys.FS.writeFile (opts.out ++ "/report.human") (Scry.ProjectReport.human rep);
+    let rep := Scry.ProjectTaint.analyzeProject p pack Scry.ProjectCache.CacheStats.empty;
+    Sys.FS.writeFile (opts.out ++ "/report.json") (Scry.ProjectTaint.renderProjectJson rep);
+    Sys.FS.writeFile (opts.out ++ "/report.sarif") (Scry.ProjectTaint.renderProjectSarif rep);
+    Sys.FS.writeFile (opts.out ++ "/report.human") (Scry.ProjectTaint.ProjectReport.human rep);
     Sys.EIO.pure ()
 
 def main : IO Unit := Sys.EIO.toIO (IO.bind IO.args Scry.artifactRun)

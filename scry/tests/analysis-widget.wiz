@@ -3,7 +3,7 @@ import Sys
 import Json
 import Text
 import Scry.AnalysisFile
-import Scry.Facts
+import Scry.Schema.Facts
 
 -- P6: the scry analysis widget fixture is a producer payload, not a hand-maintained
 -- file. Regenerate the bundle from the same synthetic two-file graph the
@@ -18,38 +18,38 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Sys.Process.exit 1))
 
-def nd (id : Nat) (kind field : String) (parent : Option Nat) (s e : Nat) : Scry.Node :=
-  Scry.Node.mk (Scry.nodeId id) kind field
-    (match parent with | .some p => .some (Scry.nodeId p) | .none => .none)
-    (Scry.Span.mk s e) .true .false .false
+def nd (id : Nat) (kind field : String) (parent : Option Nat) (s e : Nat) : Scry.Schema.Node :=
+  Scry.Schema.Node.mk (Scry.Schema.nodeId id) kind field
+    (match parent with | .some p => .some (Scry.Schema.nodeId p) | .none => .none)
+    (Scry.Schema.Span.mk s e) .true .false .false
 
-def eg (id src dst : Nat) (label : String) : Scry.Edge :=
-  Scry.Edge.mk (Scry.edgeId id) (Scry.nodeId src) (Scry.nodeId dst) label
+def eg (id src dst : Nat) (label : String) : Scry.Schema.Edge :=
+  Scry.Schema.Edge.mk (Scry.Schema.edgeId id) (Scry.Schema.nodeId src) (Scry.Schema.nodeId dst) label
 
-def store (files : List Scry.SourceFile) (nodes : List Scry.Node) (edges : List Scry.Edge)
-    (rels : List Scry.Relation) : Scry.Facts :=
+def store (files : List Scry.Schema.SourceFile) (nodes : List Scry.Schema.Node) (edges : List Scry.Schema.Edge)
+    (rels : List Scry.Schema.Relation) : Scry.Schema.Facts :=
   match Scry.Facts.finishFacts "scry-facts" 1 "c" files nodes edges rels with
   | .ok f => f
   | .error _ => Scry.AnalysisFile.emptyGraph
 
-def alpha : Scry.Facts := store
-  [Scry.SourceFile.mk 0 "alpha.c" 40]
+def alpha : Scry.Schema.Facts := store
+  [Scry.Schema.SourceFile.mk 0 "alpha.c" 40]
   [nd 0 "translation_unit" "" .none 0 40,
    nd 1 "function_definition" "" (.some 0) 0 30,
    nd 2 "call_expression" "" (.some 1) 5 15,
    nd 3 "identifier" "function" (.some 2) 5 8]
   [eg 0 0 1 "child", eg 1 1 2 "child", eg 2 2 3 "function"]
-  [Scry.Relation.mk (Scry.relId 0) "call" 2 [[2, 3]]]
+  [Scry.Schema.Relation.mk (Scry.Schema.relId 0) "call" 2 [[2, 3]]]
 
-def beta : Scry.Facts := store
-  [Scry.SourceFile.mk 0 "beta.c" 24]
+def beta : Scry.Schema.Facts := store
+  [Scry.Schema.SourceFile.mk 0 "beta.c" 24]
   [nd 0 "translation_unit" "" .none 0 24,
    nd 1 "function_definition" "" (.some 0) 0 18,
    nd 2 "call_expression" "" (.some 1) 4 14]
   [eg 0 0 1 "child", eg 1 1 2 "child"]
-  [Scry.Relation.mk (Scry.relId 0) "call" 2 []]
+  [Scry.Schema.Relation.mk (Scry.Schema.relId 0) "call" 2 []]
 
-def merged : Scry.Facts := match Scry.AnalysisFile.mergeFacts [alpha, beta] with
+def merged : Scry.Schema.Facts := match Scry.AnalysisFile.mergeFacts [alpha, beta] with
   | .ok f => f
   | .error _ => Scry.AnalysisFile.emptyGraph
 

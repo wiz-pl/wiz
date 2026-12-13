@@ -39,8 +39,8 @@ def scryProjectSource (cc : String) : String :=
   "  tmp ← Sys.FS.createTempDir;\n" ++
   "  built ← Scry.ProjectIO.buildProject \"scry/corpus/project/taint\" .none cc .true .false .false .nil Scry.ProjectCache.CacheOpts.none;\n" ++
   "  pack ← Scry.TaintCmd.loadTaintPack .none;\n" ++
-  "  let rep := Scry.analyzeProject built.1 pack built.2;\n" ++
-  "  let rows := Scry.rowsOfReport rep;\n" ++
+  "  let rep := Scry.ProjectTaint.analyzeProject built.1 pack built.2;\n" ++
+  "  let rows := Scry.ProjectTaint.rowsOfReport rep;\n" ++
   "  let id := Scry.ProjectIO.projectIndexId rep.project;\n" ++
   "  check (String.append \"index: \" (String.append (Text.Nat.repr (List.length rows)) \" findings\"))\n" ++
   "    (Nat.lt 0 (List.length rows));\n" ++

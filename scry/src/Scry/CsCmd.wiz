@@ -119,7 +119,7 @@ def Scry.CsCmd.Cs.say (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 def Scry.CsCmd.Cs.sayErr (s : String) : Sys.EIO Unit := Sys.EIO.lift (Sys.IO.ePrintln s)
 
 /-- `error > warning > note`, the order `--fail-on` and the report use. -/
-def Scry.CsCmd.Cs.levelRank : Scry.Severity → Nat
+def Scry.CsCmd.Cs.levelRank : Scry.Rules.Severity → Nat
   | .note => 0
   | .warning => 1
   | .error => 2
@@ -127,7 +127,7 @@ def Scry.CsCmd.Cs.levelRank : Scry.Severity → Nat
 /-- One diagnostic in the coverage section, with a stable construct name and one
 example location. -/
 structure Scry.CsCmd.Cs.Diag where
-  level : Scry.Severity
+  level : Scry.Rules.Severity
   construct : String
   location : String
   /-- The original message (JSON's `detail`; the human report shows `construct`). -/
@@ -153,7 +153,7 @@ structure Scry.CsCmd.Cs.FileResult where
 the first diagnostic's message (JSON's `detail`, which names the limit or error behind the
 row). -/
 structure Scry.CsCmd.Cs.CoverRow where
-  level : Scry.Severity
+  level : Scry.Rules.Severity
   construct : String
   count : Nat
   example : String
@@ -162,7 +162,7 @@ structure Scry.CsCmd.Cs.CoverRow where
 /-- One aggregate finding row: a rule with its severity, count and one sink location. -/
 structure Scry.CsCmd.Cs.FindingRow where
   rule : String
-  severity : Scry.Severity
+  severity : Scry.Rules.Severity
   count : Nat
   example : String
 
@@ -553,7 +553,7 @@ UTF-16 units, and `Web.EditorModel` is the only line table between them. -/
 partial def Scry.CsCmd.Cs.unitOfByteGo (b : Nat) : List Char → Nat → Nat → Option Nat
   | .nil, _, _ => .none
   | .cons c rest, u, byte =>
-      let n := Scry.webUtf8Len (Char.code c);
+      let n := Scry.SourceBundle.webUtf8Len (Char.code c);
       match Nat.beq byte b with
       | .true => .some u
       | .false =>
@@ -567,7 +567,7 @@ partial def Scry.CsCmd.Cs.unitOfByteGo (b : Nat) : List Char → Nat → Nat →
 (`b == the byte size`) is the end of its last character's units, the one position that is
 not a character start but is a valid span end (a root can stop there). -/
 def Scry.CsCmd.Cs.unitOfByte (text : String) (b : Nat) : Option Nat :=
-  match Nat.beq b (Scry.webUtf8Size text) with
+  match Nat.beq b (Scry.SourceBundle.webUtf8Size text) with
   | .true => .some (Text.List.foldl (fun u c => Nat.add u (List.length (Web.EditorModel.unitsOf c)))
       0 (Text.String.chars text))
   | .false => Scry.CsCmd.Cs.unitOfByteGo b (Text.String.chars text) 0 0
@@ -641,7 +641,7 @@ def Scry.CsCmd.Cs.unitAt (t : Scry.CsCmd.Cs.UnitTable) (b : Nat) : Option Nat :=
 /-- The reader's span for a parse node, read from the file's unit table: `some` when both
 byte ends land on characters of the text (a non-ASCII byte before the node's end does
 not), exactly as `Scry.Cs.nodeSpan` decides. -/
-def Scry.CsCmd.Cs.tableSpan (t : Scry.CsCmd.Cs.UnitTable) (sp : Scry.Span) : Option Web.Source.Span.Source.Span :=
+def Scry.CsCmd.Cs.tableSpan (t : Scry.CsCmd.Cs.UnitTable) (sp : Scry.Schema.Span) : Option Web.Source.Span.Source.Span :=
   match Scry.CsCmd.Cs.unitAt t sp.start, Scry.CsCmd.Cs.unitAt t sp.stop with
   | .some a, .some b => .some (Web.Source.Span.Source.Span.make a b)
   | _, _ => .none
@@ -652,7 +652,7 @@ def Scry.CsCmd.Cs.unitRowsGo : List Char → Nat → Nat → List (Nat × Nat ×
     List (Nat × Nat × Nat) × Nat
   | .nil, bytes, _, out => (Text.List.reverse out, bytes)
   | .cons c rest, bytes, units, out =>
-    let n := Scry.webUtf8Len (Char.code c);
+    let n := Scry.SourceBundle.webUtf8Len (Char.code c);
     let step := match n with
       | 0 => 1
       | _ => n;
@@ -757,7 +757,7 @@ structure Scry.CsCmd.Cs.NodePlace where
 
 /-- The index of node `i` among its parent's children: a walk of that child list only (the
 sum Optic.over all nodes is the edge count, so the file stays linear). -/
-partial def Scry.CsCmd.Cs.slotFrom (i : Nat) : List Scry.NodeId → Nat → Nat
+partial def Scry.CsCmd.Cs.slotFrom (i : Nat) : List Scry.Schema.NodeId → Nat → Nat
   | .nil, n => n
   | .cons j rest, n => match Nat.beq j.n i with
     | .true => n
@@ -902,7 +902,7 @@ def Scry.CsCmd.Cs.factsOf (store : Scry.CstStore) (text fileId : String) (base :
 
 /-- The origin of a finding's sink as the page sees it: `none` when the run did not
 locate it. -/
-def Scry.CsCmd.Cs.sinkOriginOf (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.RuleFinding) :
+def Scry.CsCmd.Cs.sinkOriginOf (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.Rules.RuleFinding) :
     Scry.Sarif.Origin :=
   match Scry.Sarif.originAt m f.func f.sink with
   | .some o => o
@@ -915,7 +915,7 @@ start a line earlier than the call and is not the same mark.
 
 `none` when the analysis did not record the sink as a path node; the caller then falls
 back to the sink program point's own origin. -/
-def Scry.CsCmd.Cs.sinkStepOf (f : Scry.RuleFinding) : Option Scry.PathNode :=
+def Scry.CsCmd.Cs.sinkStepOf (f : Scry.Rules.RuleFinding) : Option Scry.Rules.PathNode :=
   match Text.List.find (fun p => Nat.beq p.point f.sink) (Text.List.reverse f.path) with
   | .some p => .some p
   | .none => .none
@@ -925,7 +925,7 @@ sink step (the same node id and span the step's `flow` row would carry, so the s
 still the one the path's last step points at), else the sink program point's origin,
 else `none`-located. The `flow` walk drops the step whose span equals this one, so the
 info Optic.view shows the call once. -/
-def Scry.CsCmd.Cs.findingSinkOf (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.RuleFinding) :
+def Scry.CsCmd.Cs.findingSinkOf (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.Rules.RuleFinding) :
     Scry.Sarif.Origin :=
   match Scry.CsCmd.Cs.sinkStepOf f with
   | .some p => match Scry.Sarif.originAt m p.func p.point with
@@ -939,7 +939,7 @@ because the file was analysed, not because the finding is there, would draw a fi
 span points into another file's text. A sink with no origin is left to the analysis's own
 `findingFile` (an empty name matches no file, and a file with an unlocated finding still
 shows it under its own sink line of 0). -/
-def Scry.CsCmd.Cs.findingIn (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.RuleFinding) : Bool :=
+def Scry.CsCmd.Cs.findingIn (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.Rules.RuleFinding) : Bool :=
   let file := match Scry.Sarif.originAt m f.func f.sink with
     | .some o => o.uri
     | .none => rel;
@@ -948,15 +948,15 @@ def Scry.CsCmd.Cs.findingIn (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.
 /-- The pairs `p.1` carries already have one member per `f` in order (`Scry.TaintCmd.zipFindings`
 walks both lists together); only the pair is a constructor with two fields, which this
 dialect's `match` cannot take apart, so each field is read with its own accessor. -/
-def Scry.CsCmd.Cs.pairFinding (p : Scry.RuleFinding × Bool) : Scry.RuleFinding := p.1
+def Scry.CsCmd.Cs.pairFinding (p : Scry.Rules.RuleFinding × Bool) : Scry.Rules.RuleFinding := p.1
 
-def Scry.CsCmd.Cs.pairChecked (p : Scry.RuleFinding × Bool) : Bool := p.2
+def Scry.CsCmd.Cs.pairChecked (p : Scry.Rules.RuleFinding × Bool) : Bool := p.2
 
 /-- `raw`'s findings in `rel`, each with its `checked` flag: the analysis's pairs, kept
 only for the file they belong to. `Text.List.filter` would drop the flags of the findings it
 keeps; the flag is per finding, so the filter carries the pair. -/
-def Scry.CsCmd.Cs.zipFindingsIn (m : Scry.Sarif.OriginMap) (rel : String) (raw : List Scry.RuleFinding)
-    (checks : List Bool) : List (Scry.RuleFinding × Bool) :=
+def Scry.CsCmd.Cs.zipFindingsIn (m : Scry.Sarif.OriginMap) (rel : String) (raw : List Scry.Rules.RuleFinding)
+    (checks : List Bool) : List (Scry.Rules.RuleFinding × Bool) :=
   Text.List.filter (fun p => Scry.CsCmd.Cs.findingIn m rel (Scry.CsCmd.Cs.pairFinding p))
     (Scry.TaintCmd.zipFindings raw checks)
 
@@ -972,7 +972,7 @@ partial def Scry.CsCmd.Cs.placedGo (i : Web.EditorModel.PositionIndex) (findId :
   | .cons st rest, k =>
       let tail := Scry.CsCmd.Cs.placedGo i findId rest (Nat.succ k);
       -- A path point with an origin but no end has a one-unit caret, as `ofOrigin` does.
-      let span := Scry.webSpanOfOrigin i st.line st.column st.endLine st.endColumn;
+      let span := Scry.SourceBundle.webSpanOfOrigin i st.line st.column st.endLine st.endColumn;
       match Nat.beq st.line 0 with
       | .true => (tail.1, tail.2.1, Scry.CsCmd.Cs.RejectedOrigin.nil)
       | .false =>
@@ -998,14 +998,14 @@ partial def Scry.CsCmd.Cs.placedGo (i : Web.EditorModel.PositionIndex) (findId :
 which the page's own list shows), the `reindexed` steps whose origin `Web.Source.Span.Source.Span.ofOrigin`
 re-expressed in the reader's UTF-16 index, and the `rejected` steps the file's text
 cannot name. A step's span is the one the reader will use for it, and the last step is
-often the sink's own span, which `Scry.webFlowFactsGo` already drops as a duplicate.
+often the sink's own span, which `Scry.SourceBundle.webFlowFactsGo` already drops as a duplicate.
 
 A step whose origin the page's origin map always has (the sink, and every path point the
 front end recorded) is never "unlocated" here: `line = 0` means the run found no origin
 for it, and such a step stays a step with no mark (the same rule a C path's unlocated
 step gets). A step that has an origin but no character of this file gets a
 `Scry.Report.RejectedOrigin`, so the bundle says so instead of dropping it. -/
-def Scry.CsCmd.Cs.placedOf (text findId : String) (f : Scry.RuleFinding) (m : Scry.Sarif.OriginMap) :
+def Scry.CsCmd.Cs.placedOf (text findId : String) (f : Scry.Rules.RuleFinding) (m : Scry.Sarif.OriginMap) :
     List Scry.Report.ReportStep × List Scry.Report.ReindexedOrigin × List Scry.Report.RejectedOrigin :=
   let steps := Text.List.map (Scry.ReportCmd.reportStepOf m) f.path;
   let i := Web.EditorModel.index text;
@@ -1015,9 +1015,9 @@ def Scry.CsCmd.Cs.placedOf (text findId : String) (f : Scry.RuleFinding) (m : Sc
 /-- One file's `Scry.Report.ReportFile` and its `ast` facts for the reader: **this file's**
 findings of `raw` in the analysis's order (the bundle sorts them by semantic id), each with
 its sink call's located span and its placed path, plus `ast` rows starting at fact node
-`base`. The page's facts are built by `Scry.bundleModelOf` from this, so C# and C share the
+`base`. The page's facts are built by `Scry.SourceBundle.bundleModelOf` from this, so C# and C share the
 `sink` and `flow` shapes; the `ast` rows are this front end's own. -/
-def Scry.CsCmd.Cs.reportFileOf (r : Scry.CsCmd.Cs.FileResult) (raw : List Scry.RuleFinding)
+def Scry.CsCmd.Cs.reportFileOf (r : Scry.CsCmd.Cs.FileResult) (raw : List Scry.Rules.RuleFinding)
     (checks : List Bool) (m : Scry.Sarif.OriginMap) (base : Nat) :
     Scry.Report.ReportFile × List Web.Source.Model.Source.FactRow × Nat × Nat :=
   let rel := r.path;
@@ -1045,7 +1045,7 @@ def Scry.CsCmd.Cs.reportFileOf (r : Scry.CsCmd.Cs.FileResult) (raw : List Scry.R
 own findings (`Scry.CsCmd.Cs.reportFileOf` filters `raw`), and its fact node ids count one
 sequence (its findings first, then its `ast` rows), so a rebuild numbers them the same
 way. The fourth list is `(file, rows the cap left out)`, for the manifest. -/
-partial def Scry.CsCmd.Cs.bundleModelsGo (raw : List Scry.RuleFinding) (checks : List Bool)
+partial def Scry.CsCmd.Cs.bundleModelsGo (raw : List Scry.Rules.RuleFinding) (checks : List Bool)
     (m : Scry.Sarif.OriginMap) :
     List Scry.CsCmd.Cs.FileResult → Sys.EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding ×
       List Web.Source.Model.Source.FactRow × List (String × Nat))
@@ -1053,7 +1053,7 @@ partial def Scry.CsCmd.Cs.bundleModelsGo (raw : List Scry.RuleFinding) (checks :
       ([] : List Web.Source.Model.Source.FactRow), ([] : List (String × Nat)))
   | .cons r rest => do
     let built := Scry.CsCmd.Cs.reportFileOf r raw checks m 0;
-    let model := Scry.bundleModelOf built.1 built.2.1 0;
+    let model := Scry.SourceBundle.bundleModelOf built.1 built.2.1 0;
     let dropped := match built.2.2.2 with
       | 0 => []
       | n => [(r.path, n)];
@@ -1100,10 +1100,10 @@ structure Scry.CsCmd.Cs.Analysis where
   rulesPath : Option String
   ruleCount : Nat
   coverage : List Scry.CsCmd.Cs.Diag
-  raw : List Scry.RuleFinding
+  raw : List Scry.Rules.RuleFinding
   checks : List Bool
   origins : Scry.Sarif.OriginMap
-  pack : Scry.RulePack
+  pack : Scry.Rules.RulePack
 
 -- ## `--bundle`: the manifest's C# footer
 
@@ -1161,8 +1161,8 @@ def Scry.CsCmd.Cs.bundlePage (files : List Web.Source.Model.Source.File) (findin
   ++ "</body></html>\n"
 
 /-- `scry cs --bundle DIR`: write the reader's bundle for the analysed tree. The models
-are `Scry.bundleModelOf`'s (C#'s findings and `sink`/`flow` rows) plus the `ast` rows of
-each file's parse; `Scry.bundleWriteData` writes the four data files and the per-file
+are `Scry.SourceBundle.bundleModelOf`'s (C#'s findings and `sink`/`flow` rows) plus the `ast` rows of
+each file's parse; `Scry.SourceBundle.bundleWriteData` writes the four data files and the per-file
 JSONs, so the shapes are the C export's. Without the Loom runtime this command does not
 link, `index.html` is a plain listing of what the data holds, never a blank page. -/
 def Scry.CsCmd.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (t : Scry.CsCmd.Cs.Target)
@@ -1170,48 +1170,48 @@ def Scry.CsCmd.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (
     (r : Scry.CsCmd.Cs.Report) : Sys.EIO Unit := do
   models ← Scry.CsCmd.Cs.bundleModelsGo analysis.raw analysis.checks analysis.origins results;
   let files := models.1;
-  let findings := Scry.webSortById models.2.1;
+  let findings := Scry.SourceBundle.webSortById models.2.1;
   let facts := models.2.2.1;
   let truncated := models.2.2.2;
   let filesWithAst := List.length (Text.List.filter (fun x => match x.store with
     | .some (.ok _) => .true
     | _ => .false) results);
-  Scry.bundleWarnLarge files;
-  Scry.bundleDirs out;
-  assets ← Scry.webFindAssets assetsOpt;
+  Scry.SourceBundle.bundleWarnLarge files;
+  Scry.SourceBundle.bundleDirs out;
+  assets ← Scry.SourceBundle.webFindAssets assetsOpt;
   -- The reader's host, the same Optic.set `scry web` copies (`WebCmd.wiz:395-406`): the page
   -- `bundleIndexHtml` writes below mounts `app.js`, which loads `source-static.js` for its
   -- answers. Copying only three of them left the reader unable to answer a hover.
   host ← (match assets with
     | .none => Sys.EIO.pure []
-    | .some d => Scry.webCopyHostGo d out
+    | .some d => Scry.SourceBundle.webCopyHostGo d out
         [("source-app.js", "app.js"), ("source.css", "app.css"),
          ("source-static.js", "source-static.js"),
          ("source-live.js", "source-live.js"),
          ("lsp-client.js", "lsp-client.js")]);
   framework ← (match assets with
     | .none => Sys.EIO.pure []
-    | .some d => Scry.webCopyFrameworkGo d out
+    | .some d => Scry.SourceBundle.webCopyFrameworkGo d out
         ["mount.js", "driver.js", "runtime.js", "adopt.js"]);
   -- The Loom runtime (`--ui`): `app.js` imports `wiz-source-ui.mjs`, so a bundle without
   -- it 404s that module and the page cannot mount. `scry web` copies it the same way.
-  Scry.bundleWriteData out Scry.sourceTool files findings facts host framework
+  Scry.SourceBundle.bundleWriteData out Scry.SourceBundle.sourceTool files findings facts host framework
     (match uiOpt with | .none => Bool.false | .some _ => Bool.true)
     (Scry.CsCmd.Cs.bundleExtra t r truncated filesWithAst);
   _copied ← match uiOpt with
     | .none => Sys.EIO.pure (.false : Bool)
-    | .some src => Scry.webCopyUi src out;
+    | .some src => Scry.SourceBundle.webCopyUi src out;
   -- The interactive reader, not a listing: `bundleIndexHtml` wraps the Loom runtime's
   -- SSR in `<div id="app" data-wiz-mode="static">` and `app.js` mounts on it, so the page
   -- shows the source with an infoview and its findings are walkable - the same page
   -- `scry web` writes for C. The SSR comes from the UI trace's `initial`, exactly as the
   -- C path does it (`WebCmd.wiz:382-385`).
-  let bundle := Web.Source.Static.Source.Bundle.mk "static" Scry.sourceTool files findings facts;
+  let bundle := Web.Source.Static.Source.Bundle.mk "static" Scry.SourceBundle.sourceTool files findings facts;
   let trace := Scry.WebCmd.webUiTraceJson bundle;
   let ssr := match Json.parse trace with
     | .ok j => Json.getStr j "initial"
     | .error _ => "";
-  Sys.FS.writeFile (String.append out "/index.html") (Scry.bundleIndexHtml ssr);
+  Sys.FS.writeFile (String.append out "/index.html") (Scry.SourceBundle.bundleIndexHtml ssr);
   -- The scripted walk the reader replays: the same `ui-trace.json` `scry web` writes
   -- (`WebCmd.wiz:410`). Without it the page renders its SSR and cannot step through the
   -- findings, which is what makes the reader interactive rather than a static page.
@@ -1298,7 +1298,7 @@ condition; a mismatch is reported, never guessed at. -/
 def Scry.CsCmd.Cs.storeFits (cst : Scry.CstStore) (rel text : String) : Bool :=
   Bool.and (Text.String.eq (Scry.CstStore.pathName cst 0) rel)
     (Text.List.all (fun i => let sp := Scry.CstStore.spanOf cst i;
-        Bool.and (Nat.le sp.start sp.stop) (Nat.le sp.stop (Scry.webUtf8Size text)))
+        Bool.and (Nat.le sp.start sp.stop) (Nat.le sp.stop (Scry.SourceBundle.webUtf8Size text)))
       (Scry.Analysis.range (Scry.CstStore.nodeCount cst)))
 
 /-- Parse and lower one file. `rel` is the path the report uses; `full` is read.
@@ -1395,19 +1395,19 @@ def Scry.CsCmd.Cs.insertFinding (r : Scry.CsCmd.Cs.FindingRow) :
 def Scry.CsCmd.Cs.sortFindings (rows : List Scry.CsCmd.Cs.FindingRow) : List Scry.CsCmd.Cs.FindingRow :=
   Text.List.foldl (fun acc r => Scry.CsCmd.Cs.insertFinding r acc) .nil rows
 
-def Scry.CsCmd.Cs.findingKey (f : Scry.RuleFinding) : String :=
-  f.rule ++ "|" ++ Scry.Severity.show f.severity
+def Scry.CsCmd.Cs.findingKey (f : Scry.Rules.RuleFinding) : String :=
+  f.rule ++ "|" ++ Scry.Rules.Severity.show f.severity
 
-def Scry.CsCmd.Cs.addFinding (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) :
+def Scry.CsCmd.Cs.addFinding (m : Scry.Sarif.OriginMap) (f : Scry.Rules.RuleFinding) :
     List Scry.CsCmd.Cs.FindingRow → List Scry.CsCmd.Cs.FindingRow
   | .nil => [Scry.CsCmd.Cs.FindingRow.mk f.rule f.severity 1
       (Scry.TaintCmd.locationText m f.func f.sink)]
-  | .cons r rest => match Text.String.eq (r.rule ++ "|" ++ Scry.Severity.show r.severity)
+  | .cons r rest => match Text.String.eq (r.rule ++ "|" ++ Scry.Rules.Severity.show r.severity)
       (Scry.CsCmd.Cs.findingKey f) with
     | .true => List.cons { r with count := Nat.succ r.count } rest
     | .false => List.cons r (Scry.CsCmd.Cs.addFinding m f rest)
 
-def Scry.CsCmd.Cs.findingRows (m : Scry.Sarif.OriginMap) (fs : List Scry.RuleFinding) :
+def Scry.CsCmd.Cs.findingRows (m : Scry.Sarif.OriginMap) (fs : List Scry.Rules.RuleFinding) :
     List Scry.CsCmd.Cs.FindingRow :=
   Scry.CsCmd.Cs.sortFindings (Text.List.foldl (fun rows f => Scry.CsCmd.Cs.addFinding m f rows)
     (.nil : List Scry.CsCmd.Cs.FindingRow) fs)
@@ -1449,7 +1449,7 @@ def Scry.CsCmd.Cs.showCount (n : Nat) : String := Text.Nat.repr n
 def Scry.CsCmd.Cs.findingTotal (rows : List Scry.CsCmd.Cs.FindingRow) : Nat :=
   Text.List.foldl (fun n r => Nat.add n r.count) 0 rows
 
-def Scry.CsCmd.Cs.countSeverity (sev : Scry.Severity) (rows : List Scry.CsCmd.Cs.FindingRow) : Nat :=
+def Scry.CsCmd.Cs.countSeverity (sev : Scry.Rules.Severity) (rows : List Scry.CsCmd.Cs.FindingRow) : Nat :=
   Text.List.foldl (fun n r => match r.severity, sev with
     | .error, .error => Nat.add n r.count
     | .warning, .warning => Nat.add n r.count
@@ -1467,7 +1467,7 @@ def Scry.CsCmd.Cs.renderFindings (rows : List Scry.CsCmd.Cs.FindingRow) : List S
   | _ => List.cons
       ("  " ++ Scry.CsCmd.Cs.padRight 9 "SEVERITY" ++ Scry.CsCmd.Cs.padRight 7 "COUNT" ++ "RULE  EXAMPLE")
       (Text.List.map (fun r =>
-        "  " ++ Scry.CsCmd.Cs.padRight 9 (Scry.Severity.show r.severity)
+        "  " ++ Scry.CsCmd.Cs.padRight 9 (Scry.Rules.Severity.show r.severity)
           ++ Scry.CsCmd.Cs.padRight 7 (Text.Nat.repr r.count)
           ++ r.rule ++ "  " ++ r.example) rows)
 
@@ -1478,7 +1478,7 @@ def Scry.CsCmd.Cs.renderCoverage (rows : List Scry.CsCmd.Cs.CoverRow) : List Str
       ("  " ++ Scry.CsCmd.Cs.padRight 9 "SEVERITY" ++ Scry.CsCmd.Cs.padRight 7 "COUNT"
         ++ Scry.CsCmd.Cs.padRight 52 "CONSTRUCT" ++ " EXAMPLE")
       (Text.List.map (fun r =>
-        "  " ++ Scry.CsCmd.Cs.padRight 9 (Scry.Severity.show r.level)
+        "  " ++ Scry.CsCmd.Cs.padRight 9 (Scry.Rules.Severity.show r.level)
           ++ Scry.CsCmd.Cs.padRight 7 (Text.Nat.repr r.count)
           ++ Scry.CsCmd.Cs.padRight 52 r.construct ++ " " ++ r.example) rows)
 
@@ -1505,13 +1505,13 @@ def Scry.CsCmd.Cs.render (r : Scry.CsCmd.Cs.Report) : String :=
 -- ## JSON
 
 def Scry.CsCmd.Cs.coverageJson (r : Scry.CsCmd.Cs.CoverRow) : Json :=
-  Json.mkObj [("severity", Json.ofString (Scry.Severity.show r.level)),
+  Json.mkObj [("severity", Json.ofString (Scry.Rules.Severity.show r.level)),
     ("construct", Json.ofString r.construct), ("count", Json.ofNat r.count),
     ("example", Json.ofString r.example), ("detail", Json.ofString r.detail)]
 
 def Scry.CsCmd.Cs.findingJson (r : Scry.CsCmd.Cs.FindingRow) : Json :=
   Json.mkObj [("rule", Json.ofString r.rule),
-    ("severity", Json.ofString (Scry.Severity.show r.severity)),
+    ("severity", Json.ofString (Scry.Rules.Severity.show r.severity)),
     ("count", Json.ofNat r.count), ("example", Json.ofString r.example)]
 
 def Scry.CsCmd.Cs.rulesJson (r : Scry.CsCmd.Cs.Report) : Json :=
@@ -1542,10 +1542,10 @@ def Scry.CsCmd.Cs.jsonOf (r : Scry.CsCmd.Cs.Report) (status : Nat) : Json :=
 -- ## Status and options
 
 /-- At/above a threshold (`note < warning < error`). -/
-def Scry.CsCmd.Cs.atOrAbove (threshold sev : Scry.Severity) : Bool :=
+def Scry.CsCmd.Cs.atOrAbove (threshold sev : Scry.Rules.Severity) : Bool :=
   Nat.le (Scry.CsCmd.Cs.levelRank threshold) (Scry.CsCmd.Cs.levelRank sev)
 
-def Scry.CsCmd.Cs.gated (r : Scry.CsCmd.Cs.Report) (sev : Scry.Severity) : Bool :=
+def Scry.CsCmd.Cs.gated (r : Scry.CsCmd.Cs.Report) (sev : Scry.Rules.Severity) : Bool :=
   Bool.or
     (Text.List.any (fun f => Scry.CsCmd.Cs.atOrAbove sev f.severity) r.findings)
     (Text.List.any (fun c => Scry.CsCmd.Cs.atOrAbove sev c.level) r.coverage)
@@ -1554,7 +1554,7 @@ def Scry.CsCmd.Cs.gated (r : Scry.CsCmd.Cs.Report) (sev : Scry.Severity) : Bool 
 problem; `report` is a completed run. -/
 inductive Scry.CsCmd.Cs.Outcome where
   | usage
-  | report (r : Scry.CsCmd.Cs.Report) (failOn : Option Scry.Severity)
+  | report (r : Scry.CsCmd.Cs.Report) (failOn : Option Scry.Rules.Severity)
 
 /-- 0 clean, 1 gated, 2 usage/IO, 3 nothing analysed. -/
 def Scry.CsCmd.Cs.statusOf : Scry.CsCmd.Cs.Outcome → Nat
@@ -1572,7 +1572,7 @@ def Scry.CsCmd.Cs.statusOf : Scry.CsCmd.Cs.Outcome → Nat
 structure Scry.CsCmd.Cs.Opts where
   target : String
   json : Bool
-  failOn : Option Scry.Severity
+  failOn : Option Scry.Rules.Severity
   rules : Option String
   taint : Bool
   /-- `--sarif OUT`: write the findings as SARIF 2.1.0. -/
@@ -1619,7 +1619,7 @@ def Scry.CsCmd.Cs.usage : String :=
   how a large tree looked like a hang.\n"
   ++ "  exit: 0 clean, 1 at/above --fail-on, 2 usage/IO, 3 nothing analysed.\n"
 
-def Scry.CsCmd.Cs.parseFailOn (s : String) : Except String Scry.Severity :=
+def Scry.CsCmd.Cs.parseFailOn (s : String) : Except String Scry.Rules.Severity :=
   match s with
   | "error" => .ok .error
   | "warning" => .ok .warning
@@ -1756,7 +1756,7 @@ def Scry.CsCmd.Cs.defaultPackCandidates : List String :=
   ["scry/corpus/csharp/csharp.scry", "../scry/corpus/csharp/csharp.scry",
    "scry/rules/csharp.scry", "rules/csharp.scry"]
 
-def Scry.CsCmd.Cs.loadPack (rules : Option String) : Sys.EIO (Option (String × Scry.RulePack)) :=
+def Scry.CsCmd.Cs.loadPack (rules : Option String) : Sys.EIO (Option (String × Scry.Rules.RulePack)) :=
   match rules with
   | .some path => do
     text ← Sys.FS.readFile path;
@@ -1846,7 +1846,7 @@ def Scry.CsCmd.Cs.run (args : List String) : Sys.EIO Nat := do
       startMs ← Sys.EIO.lift Scry.Budget.nowMs;
       results ← Scry.CsCmd.Cs.analyseAll opts startMs wantStore t.walk.files;
       pack ← match opts.taint with
-        | .false => Sys.EIO.pure ((.ok .none) : Except String (Option (String × Scry.RulePack)))
+        | .false => Sys.EIO.pure ((.ok .none) : Except String (Option (String × Scry.Rules.RulePack)))
         | .true => Scry.CsCmd.Cs.attempt (Scry.CsCmd.Cs.loadPack opts.rules);
       match pack with
       | .error e => match opts.rules with
@@ -1855,7 +1855,7 @@ def Scry.CsCmd.Cs.run (args : List String) : Sys.EIO Nat := do
           Sys.EIO.pure (Scry.CsCmd.Cs.statusOf .usage)
         | .none => Scry.CsCmd.Cs.finish opts t results (Scry.CsCmd.Cs.Analysis.mk .nil .none 0
             [Scry.CsCmd.Cs.Diag.mk .note ("taint not run: " ++ e) "(none)" e]
-            [] [] [] (Scry.RulePack.mk .nil))
+            [] [] [] (Scry.Rules.RulePack.mk .nil))
       | .ok .none => Scry.CsCmd.Cs.finish opts t results (Scry.CsCmd.Cs.Analysis.mk .nil .none 0
           [Scry.CsCmd.Cs.Diag.mk .note (match opts.taint with
               | .true => "taint not run: no rule pack found"
@@ -1863,7 +1863,7 @@ def Scry.CsCmd.Cs.run (args : List String) : Sys.EIO Nat := do
             "(none)" (match opts.taint with
               | .true => "pass --rules FILE"
               | .false => "")]
-          [] [] [] (Scry.RulePack.mk .nil))
+          [] [] [] (Scry.Rules.RulePack.mk .nil))
       | .ok (.some (path, p)) => do
         let funcs := Text.List.concat (Text.List.map (fun r => r.funcs) results);
         match funcs with

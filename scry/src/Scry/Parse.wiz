@@ -1,6 +1,6 @@
 import Sys
 import IO
-import Scry.Facts
+import Scry.Schema.Facts
 import Scry.CstStore
 import Scry.Native
 /-!
@@ -28,7 +28,7 @@ structure Scry.Parse.ParseBlock where
   /-- The printed block (banner, stats, CSR counts). -/
   text : String
   /-- The counts, for the corpus total. -/
-  stats : Scry.Stats
+  stats : Scry.Schema.Stats
 
 /-- The banner for a JSON fact store. -/
 def Scry.Parse.parseBanner : String :=
@@ -44,19 +44,19 @@ def Scry.Parse.parseBannerNative : String :=
   "parse: tree-sitter (vendored 0.27.2, tree-sitter-c 0.24.2) native cst\n"
 
 /-- The zero stats, for a corpus total. -/
-def Scry.Parse.emptyStats : Scry.Stats :=
-  Scry.Stats.mk 0 0 0 0 0 0 0 0 .nil .nil
+def Scry.Parse.emptyStats : Scry.Schema.Stats :=
+  Scry.Schema.Stats.mk 0 0 0 0 0 0 0 0 .nil .nil
 
 /-- Add the numeric counts of two stat blocks (histograms are not summed: the total line
 is counts only). -/
-def Scry.Parse.statsSum (a b : Scry.Stats) : Scry.Stats :=
-  Scry.Stats.mk (Nat.add a.files b.files) (Nat.add a.nodes b.nodes)
+def Scry.Parse.statsSum (a b : Scry.Schema.Stats) : Scry.Schema.Stats :=
+  Scry.Schema.Stats.mk (Nat.add a.files b.files) (Nat.add a.nodes b.nodes)
     (Nat.add a.edges b.edges) (Nat.add a.relations b.relations)
     (Nat.add a.tuples b.tuples) (Nat.add a.roots b.roots) (Nat.max a.maxDepth b.maxDepth)
     (Nat.add a.errors b.errors) .nil .nil
 
 /-- The sum of the blocks' counts. -/
-def Scry.Parse.totalOf (bs : List Scry.Parse.ParseBlock) : Scry.Stats :=
+def Scry.Parse.totalOf (bs : List Scry.Parse.ParseBlock) : Scry.Schema.Stats :=
   Text.List.foldl (fun acc b => Scry.Parse.statsSum acc b.stats) Scry.Parse.emptyStats bs
 
 /-- The one-line corpus total `parse --stats` prints after several stores. -/
@@ -68,7 +68,7 @@ def Scry.Parse.renderParseTotal (bs : List Scry.Parse.ParseBlock) : String :=
   ++ " roots, " ++ Text.Nat.repr t.errors ++ " errors, max depth " ++ Text.Nat.repr t.maxDepth
 
 /-- The report `scry parse --stats` prints for a JSON store: the banner, then stats. -/
-def Scry.Parse.renderParseStats (f : Scry.Facts) : String :=
+def Scry.Parse.renderParseStats (f : Scry.Schema.Facts) : String :=
   Scry.Parse.parseBanner ++ Scry.Facts.renderFacts f
 
 /-- The report for a parsed C file: the banner, the source size and the same stats and
@@ -95,7 +95,7 @@ def Scry.Parse.renderParseStatsCst (s : Scry.CstStore) : String :=
   ++ "csr in: (not stored: the shim's tree walk is outward)\n"
 
 /-- Load `path` as a JSON fact store. -/
-def Scry.Parse.loadFactsFile (path : String) : Sys.EIO Scry.Facts := do
+def Scry.Parse.loadFactsFile (path : String) : Sys.EIO Scry.Schema.Facts := do
   text ← Sys.FS.readFile path;
   match Scry.Facts.ofText text with
   | .ok f => Sys.EIO.pure f
@@ -131,7 +131,7 @@ def Scry.Parse.parseBlock (path : String) : Sys.EIO Scry.Parse.ParseBlock := do
     | .some b => match Nat.beq b 123 with
       | .true => match Scry.Facts.ofText (Scry.CstStore.bytesText bytes) with
         | .error e => Sys.EIO.fail (path ++ ": " ++ e)
-        | .ok f => Sys.EIO.pure (Scry.Parse.ParseBlock.mk (Scry.Parse.renderParseStats f) (Scry.statsOf f))
+        | .ok f => Sys.EIO.pure (Scry.Parse.ParseBlock.mk (Scry.Parse.renderParseStats f) (Scry.Schema.statsOf f))
       | .false => do
         st ← Scry.Native.parseBytes "c" bytes;
         cst ← Sys.EIO.lift (Scry.Native.toCstStore path st);

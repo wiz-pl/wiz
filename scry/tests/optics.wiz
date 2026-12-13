@@ -32,7 +32,7 @@ def kindList (f : Scry.Facts) : String :=
 /-- The node kinds at a path `Facts.nodeF id` then `nodeKind`. -/
 def focusedKinds (f : Scry.Facts) (id : Nat) : String :=
   Text.String.intercalate "," (Scry.Optics.Fold.toList
-    (Scry.Optics.Fold.mapGetter (Scry.Facts.nodeF (Scry.nodeId id)) Scry.Cst.nodeKind) f)
+    (Scry.Optics.Fold.mapGetter (Scry.CstOptics.Facts.nodeF (Scry.nodeId id)) Scry.Cst.nodeKind) f)
 
 /-- Tuples as `a-b,c-d`. -/
 def showTuples (ts : List (List Nat)) : String :=
@@ -41,9 +41,9 @@ def showTuples (ts : List (List Nat)) : String :=
 -- 1. The fixture is the one the rest of the tests use.
 #eval match Scry.Facts.ofText Scry.OpticsExamples.demoFactsText with
   | .error e => "fixture: " ++ e
-  | .ok f => "cst " ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.Facts.nodesF f)
-      ++ "/" ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.Facts.edgesF f)
-      ++ "/" ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.Facts.relationsF f)
+  | .ok f => "cst " ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstOptics.Facts.nodesF f)
+      ++ "/" ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstOptics.Facts.edgesF f)
+      ++ "/" ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstOptics.Facts.relationsF f)
 
 -- 2. A Fold composes with a Getter: every node kind, in order.
 #eval "kinds " ++ kindList Scry.OpticsExamples.demoFacts
@@ -59,7 +59,7 @@ def showTuples (ts : List (List Nat)) : String :=
 
 -- 5. Relations are folds too; a named relation composes with its tuple list.
 #eval "cfg " ++ showTuples (Scry.CstOptics.relationTuples Scry.OpticsExamples.demoFacts "cfg")
-#eval "tuples " ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.Facts.allTuplesF Scry.OpticsExamples.demoFacts)
+#eval "tuples " ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstOptics.Facts.allTuplesF Scry.OpticsExamples.demoFacts)
 
 -- 6. The Wil analysis: fold statements, then uses and definitions.
 #eval "uses " ++ showNats (Scry.Optics.fnUses Scry.OpticsExamples.demoFnInfo)

@@ -10,8 +10,8 @@ def fn : Scry.Wil.Func :=
   Scry.Wil.func "copy" [] [x, y]
     [Scry.Wil.block [Scry.Wil.copy x y] (Scry.Wil.ret (.some x))]
 
-def b : Scry.WgBuild := Scry.wgBuildProgram (Scry.Wil.program [fn])
-def s : Scry.WgStats := Scry.wgSaturate 8 b.g []
+def b : Scry.EgraphWil.WgBuild := Scry.EgraphWil.wgBuildProgram (Scry.Wil.program [fn])
+def s : Scry.EgraphWil.WgStats := Scry.EgraphWil.wgSaturate 8 b.g []
 
 def bit (x : Bool) : Nat := if x then 1 else 0
 

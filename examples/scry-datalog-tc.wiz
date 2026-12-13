@@ -3,18 +3,18 @@ import Scry.Eval
 -- provenance query. `main` is the test group's digest: the number of `reach` pairs, a
 -- membership bit for `(1, 4)`, and the size of its derivation witness.
 
-def tcOps : Scry.LatOps Nat :=
-  Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
+def tcOps : Scry.Datalog.LatOps Nat :=
+  Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
 
 -- 0 = edge (a, b), 1 = reach (a, b)
-def tcBase : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0, Scry.Term.var 1])
-    [Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 1]]
-def tcStep : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0, Scry.Term.var 2])
-    [Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.var 1],
-     Scry.Atom.pos 0 [Scry.Term.var 1, Scry.Term.var 2]]
-def tc : Scry.Program Nat := Scry.Program.mk tcOps [2, 2] [] [] [tcBase, tcStep]
+def tcBase : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1])
+    [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
+def tcStep : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 2])
+    [Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1],
+     Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 2]]
+def tc : Scry.Datalog.Program Nat := Scry.Datalog.Program.mk tcOps [2, 2] [] [] [tcBase, tcStep]
 
 def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 def ed (st : Scry.Eval.State Nat) (a b : Nat) : Scry.Eval.State Nat :=

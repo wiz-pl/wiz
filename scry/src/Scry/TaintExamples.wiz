@@ -32,15 +32,15 @@ The comments give each statement's program point (`Scry.Analysis` numbers statem
 terminators per block), so the expected paths in the tests can be read off by hand.
 -/
 
-def Scry.tv (n : Nat) : Scry.Wil.Var := Scry.Wil.var n Scry.Wil.i32
+def Scry.TaintExamples.tv (n : Nat) : Scry.Wil.Var := Scry.Wil.var n Scry.Wil.i32
 
 /-- `r = getenv(); x = r; one = 1; y = x + one; system(y)`.
 Points: 0 source, 1 copy, 2 const, 3 add, 4 sink, 5 return. -/
-def Scry.directFn : Scry.Wil.Func :=
-  let r := Scry.tv 0;
-  let x := Scry.tv 1;
-  let one := Scry.tv 2;
-  let y := Scry.tv 3;
+def Scry.TaintExamples.directFn : Scry.Wil.Func :=
+  let r := Scry.TaintExamples.tv 0;
+  let x := Scry.TaintExamples.tv 1;
+  let one := Scry.TaintExamples.tv 2;
+  let y := Scry.TaintExamples.tv 3;
   Scry.Wil.func "direct" [] [r, x, one, y]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some r) "getenv" []
@@ -53,11 +53,11 @@ def Scry.directFn : Scry.Wil.Func :=
 /-- `r = getenv(); x = r; zero = 0; y = x + zero; system(y)`: the same flow as
 `directFn`, but the arithmetic has a constant identity the e-graph layer rewrites
 (`x + 0 -> x`). Taint findings must be unchanged by that read-only pass. -/
-def Scry.taintRewriteFn : Scry.Wil.Func :=
-  let r := Scry.tv 0;
-  let x := Scry.tv 1;
-  let zero := Scry.tv 2;
-  let y := Scry.tv 3;
+def Scry.TaintExamples.taintRewriteFn : Scry.Wil.Func :=
+  let r := Scry.TaintExamples.tv 0;
+  let x := Scry.TaintExamples.tv 1;
+  let zero := Scry.TaintExamples.tv 2;
+  let y := Scry.TaintExamples.tv 3;
   Scry.Wil.func "rewrite" [] [r, x, zero, y]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some r) "getenv" []
@@ -67,18 +67,18 @@ def Scry.taintRewriteFn : Scry.Wil.Func :=
         , Scry.Wil.call .none "system" [y] ]
         (Scry.Wil.ret .none) ]
 
-def Scry.taintDirect : Scry.Wil.Program := Scry.Wil.program [Scry.directFn]
-def Scry.taintRewrite : Scry.Wil.Program := Scry.Wil.program [Scry.taintRewriteFn]
+def Scry.TaintExamples.taintDirect : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.directFn]
+def Scry.TaintExamples.taintRewrite : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.taintRewriteFn]
 
 /-- `r = getenv(); z = 0; y = r & z; system(y)`: the mask fixes the value to 0, so the
 sink is not attacker-controlled. The naive def-use taint reports one alert (`y` uses the
 tainted `r`); the e-graph identity `x & 0 -> 0` proves `y` is the clean `z`, and the
 checked extraction drops that alert. This is the "improvement" side of the differential.
 Points: 0 source, 1 const, 2 mask, 3 sink, 4 return. -/
-def Scry.taintMaskedFn : Scry.Wil.Func :=
-  let r := Scry.tv 0;
-  let z := Scry.tv 1;
-  let y := Scry.tv 2;
+def Scry.TaintExamples.taintMaskedFn : Scry.Wil.Func :=
+  let r := Scry.TaintExamples.tv 0;
+  let z := Scry.TaintExamples.tv 1;
+  let y := Scry.TaintExamples.tv 2;
   Scry.Wil.func "masked" [] [r, z, y]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some r) "getenv" []
@@ -87,7 +87,7 @@ def Scry.taintMaskedFn : Scry.Wil.Func :=
         , Scry.Wil.call .none "system" [y] ]
         (Scry.Wil.ret .none) ]
 
-def Scry.taintMasked : Scry.Wil.Program := Scry.Wil.program [Scry.taintMaskedFn]
+def Scry.TaintExamples.taintMasked : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.taintMaskedFn]
 
 /-- `r = getenv(); z = 0; x = 0; x = r; y = x + z; system(y)`: `x` has two definitions,
 so the e-graph's may-equality view cannot say which one `x + z` sees (the identity rule
@@ -95,11 +95,11 @@ sees the `0` definition). The checked extraction refuses the candidate `x` (not
 single-definition before the statement) and the program is unchanged. Taint is unchanged
 too: the `r` definition still reaches the sink.
 Points: 0 source, 1 zero, 2 clean constant, 3 tainted copy, 4 identity, 5 sink, 6 return. -/
-def Scry.taintReassignFn : Scry.Wil.Func :=
-  let r := Scry.tv 0;
-  let z := Scry.tv 1;
-  let x := Scry.tv 2;
-  let y := Scry.tv 3;
+def Scry.TaintExamples.taintReassignFn : Scry.Wil.Func :=
+  let r := Scry.TaintExamples.tv 0;
+  let z := Scry.TaintExamples.tv 1;
+  let x := Scry.TaintExamples.tv 2;
+  let y := Scry.TaintExamples.tv 3;
   Scry.Wil.func "reassign" [] [r, z, x, y]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some r) "getenv" []
@@ -110,13 +110,13 @@ def Scry.taintReassignFn : Scry.Wil.Func :=
         , Scry.Wil.call .none "system" [y] ]
         (Scry.Wil.ret .none) ]
 
-def Scry.taintReassign : Scry.Wil.Program := Scry.Wil.program [Scry.taintReassignFn]
+def Scry.TaintExamples.taintReassign : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.taintReassignFn]
 
 /-- `r = getenv(); s = sanitize(r); system(s)`.
 Points: 0 source, 1 sanitiser, 2 sink, 3 return. -/
-def Scry.sanitisedFn : Scry.Wil.Func :=
-  let r := Scry.tv 0;
-  let s := Scry.tv 1;
+def Scry.TaintExamples.sanitisedFn : Scry.Wil.Func :=
+  let r := Scry.TaintExamples.tv 0;
+  let s := Scry.TaintExamples.tv 1;
   Scry.Wil.func "sanitised" [] [r, s]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some r) "getenv" []
@@ -124,13 +124,13 @@ def Scry.sanitisedFn : Scry.Wil.Func :=
         , Scry.Wil.call .none "system" [s] ]
         (Scry.Wil.ret .none) ]
 
-def Scry.taintSanitised : Scry.Wil.Program := Scry.Wil.program [Scry.sanitisedFn]
+def Scry.TaintExamples.taintSanitised : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.sanitisedFn]
 
 /-- `r = getenv(); x = 5; system(x)`.
 Points: 0 source, 1 const, 2 sink, 3 return. -/
-def Scry.cleanFn : Scry.Wil.Func :=
-  let r := Scry.tv 0;
-  let x := Scry.tv 1;
+def Scry.TaintExamples.cleanFn : Scry.Wil.Func :=
+  let r := Scry.TaintExamples.tv 0;
+  let x := Scry.TaintExamples.tv 1;
   Scry.Wil.func "clean" [] [r, x]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some r) "getenv" []
@@ -138,18 +138,18 @@ def Scry.cleanFn : Scry.Wil.Func :=
         , Scry.Wil.call .none "system" [x] ]
         (Scry.Wil.ret .none) ]
 
-def Scry.taintClean : Scry.Wil.Program := Scry.Wil.program [Scry.cleanFn]
+def Scry.TaintExamples.taintClean : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.cleanFn]
 
 /-- A branch merge.
 Points: block 0 has 0..2 (source, const, const) and terminator 3;
 block 1 has 4 (tainted copy) and terminator 5;
 block 2 has 6 (clean constant) and terminator 7;
 block 3 has 8 (sink) and terminator 9. -/
-def Scry.branchFn : Scry.Wil.Func :=
-  let r := Scry.tv 0;
-  let c := Scry.tv 1;
-  let zero := Scry.tv 2;
-  let x := Scry.tv 3;
+def Scry.TaintExamples.branchFn : Scry.Wil.Func :=
+  let r := Scry.TaintExamples.tv 0;
+  let c := Scry.TaintExamples.tv 1;
+  let zero := Scry.TaintExamples.tv 2;
+  let x := Scry.TaintExamples.tv 3;
   Scry.Wil.func "branch" [] [r, c, zero, x]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some r) "getenv" []
@@ -160,18 +160,18 @@ def Scry.branchFn : Scry.Wil.Func :=
     , Scry.Wil.block [Scry.Wil.num x 42] (Scry.Wil.jump (Scry.Wil.mkBlockId 3))
     , Scry.Wil.block [Scry.Wil.call .none "system" [x]] (Scry.Wil.ret .none) ]
 
-def Scry.taintBranch : Scry.Wil.Program := Scry.Wil.program [Scry.branchFn]
+def Scry.TaintExamples.taintBranch : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.branchFn]
 
 /-- A loop whose only tainted path reaches the sink through the back edge.
 Points: block 0 has 0,1 and terminator 2;
 block 1 (head) has 3 (sink) and terminator 4;
 block 2 (body) has 5 (source) and 6 (copy) and terminator 7;
 block 3 has terminator 8. -/
-def Scry.loopFn : Scry.Wil.Func :=
-  let zero := Scry.tv 0;
-  let c := Scry.tv 1;
-  let x := Scry.tv 2;
-  let r := Scry.tv 3;
+def Scry.TaintExamples.loopFn : Scry.Wil.Func :=
+  let zero := Scry.TaintExamples.tv 0;
+  let c := Scry.TaintExamples.tv 1;
+  let x := Scry.TaintExamples.tv 2;
+  let r := Scry.TaintExamples.tv 3;
   Scry.Wil.func "loop" [] [zero, c, x, r]
     [ Scry.Wil.block
         [ Scry.Wil.num zero 0
@@ -186,19 +186,19 @@ def Scry.loopFn : Scry.Wil.Func :=
         (Scry.Wil.jump (Scry.Wil.mkBlockId 1))
     , Scry.Wil.block [] (Scry.Wil.ret .none) ]
 
-def Scry.taintLoop : Scry.Wil.Program := Scry.Wil.program [Scry.loopFn]
+def Scry.TaintExamples.taintLoop : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.loopFn]
 
 /-- The false-positive side of the pair: the sanitiser case (`fpFn = sanitisedFn`). -/
-def Scry.fpFn : Scry.Wil.Func := Scry.sanitisedFn
+def Scry.TaintExamples.fpFn : Scry.Wil.Func := Scry.TaintExamples.sanitisedFn
 
-def Scry.taintFp : Scry.Wil.Program := Scry.Wil.program [Scry.fpFn]
+def Scry.TaintExamples.taintFp : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.fpFn]
 
 /-- The false-negative side: the source goes through memory.
 Points: 0 source, 1 alloc, 2 store, 3 load, 4 sink, 5 return. -/
-def Scry.fnFn : Scry.Wil.Func :=
-  let r := Scry.tv 0;
+def Scry.TaintExamples.fnFn : Scry.Wil.Func :=
+  let r := Scry.TaintExamples.tv 0;
   let p := Scry.Wil.var 1 (.ptr Scry.Wil.i32);
-  let x := Scry.tv 2;
+  let x := Scry.TaintExamples.tv 2;
   Scry.Wil.func "throughMemory" [] [r, p, x]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some r) "getenv" []
@@ -208,18 +208,18 @@ def Scry.fnFn : Scry.Wil.Func :=
         , Scry.Wil.call .none "system" [x] ]
         (Scry.Wil.ret .none) ]
 
-def Scry.taintFn : Scry.Wil.Program := Scry.Wil.program [Scry.fnFn]
+def Scry.TaintExamples.taintFn : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.fnFn]
 
 -- ## The memory corpus (points-to and taint through memory)
 
 /-- Two heap objects: the tainted store goes into the first and the sink reads the
 **second**. The location sets are disjoint, so this is a *known no-alias*: no finding and
 no warning. Points: 0 source, 1 alloc a, 2 alloc b, 3 store a, 4 load b, 5 sink, 6 ret. -/
-def Scry.distinctFn : Scry.Wil.Func :=
-  let r := Scry.tv 0;
+def Scry.TaintExamples.distinctFn : Scry.Wil.Func :=
+  let r := Scry.TaintExamples.tv 0;
   let pa := Scry.Wil.var 1 (.ptr Scry.Wil.i32);
   let pb := Scry.Wil.var 2 (.ptr Scry.Wil.i32);
-  let x := Scry.tv 3;
+  let x := Scry.TaintExamples.tv 3;
   Scry.Wil.func "distinct" [] [r, pa, pb, x]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some r) "getenv" []
@@ -230,18 +230,18 @@ def Scry.distinctFn : Scry.Wil.Func :=
         , Scry.Wil.call .none "system" [x] ]
         (Scry.Wil.ret .none) ]
 
-def Scry.taintDistinct : Scry.Wil.Program := Scry.Wil.program [Scry.distinctFn]
+def Scry.TaintExamples.taintDistinct : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.distinctFn]
 
 /-- Field sensitivity: the tainted store is cell 0, the first sink reads cell 1 (no
 flow), the second reads cell 0 (flow). Points: 0 source, 1 alloc, 2 gep 0, 3 store,
 4 gep 1, 5 load, 6 clean sink, 7 load cell 0, 8 tainted sink, 9 ret. -/
-def Scry.fieldFn : Scry.Wil.Func :=
-  let r := Scry.tv 0;
+def Scry.TaintExamples.fieldFn : Scry.Wil.Func :=
+  let r := Scry.TaintExamples.tv 0;
   let p := Scry.Wil.var 1 (.ptr Scry.Wil.i32);
   let q0 := Scry.Wil.var 2 (.ptr Scry.Wil.i32);
   let q1 := Scry.Wil.var 3 (.ptr Scry.Wil.i32);
-  let y := Scry.tv 4;
-  let z := Scry.tv 5;
+  let y := Scry.TaintExamples.tv 4;
+  let z := Scry.TaintExamples.tv 5;
   Scry.Wil.func "fields" [] [r, p, q0, q1, y, z]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some r) "getenv" []
@@ -255,20 +255,20 @@ def Scry.fieldFn : Scry.Wil.Func :=
         , Scry.Wil.call .none "system" [z] ]
         (Scry.Wil.ret .none) ]
 
-def Scry.taintFields : Scry.Wil.Program := Scry.Wil.program [Scry.fieldFn]
+def Scry.TaintExamples.taintFields : Scry.Wil.Program := Scry.Wil.program [Scry.TaintExamples.fieldFn]
 
 /-- An indirect call whose function pointer holds a **known** function: the argument
 taint reaches the callee's sink. -/
-def Scry.indirectKnownCallee : Scry.Wil.Func :=
-  let v := Scry.tv 0;
+def Scry.TaintExamples.indirectKnownCallee : Scry.Wil.Func :=
+  let v := Scry.TaintExamples.tv 0;
   Scry.Wil.func "knownSink" [v] []
     [ Scry.Wil.block [Scry.Wil.call .none "system" [v]] (Scry.Wil.ret .none) ]
 
 /-- `t = getenv(); f = &knownSink; f(t)`.
 Points: 0 source, 1 function address, 2 indirect call, 3 ret. -/
-def Scry.indirectKnownMain : Scry.Wil.Func :=
+def Scry.TaintExamples.indirectKnownMain : Scry.Wil.Func :=
   let f := Scry.Wil.var 0 (.ptr (.fn 1 Scry.Wil.i32));
-  let t := Scry.tv 1;
+  let t := Scry.TaintExamples.tv 1;
   Scry.Wil.func "indirectKnown" [] [f, t]
     [ Scry.Wil.block
         [ Scry.Wil.call (.some t) "getenv" []
@@ -276,26 +276,26 @@ def Scry.indirectKnownMain : Scry.Wil.Func :=
         , Scry.Wil.callIndirect .none f [t] ]
         (Scry.Wil.ret .none) ]
 
-def Scry.indirectKnownProgram : Scry.Wil.Program :=
-  Scry.Wil.program [Scry.indirectKnownMain, Scry.indirectKnownCallee]
+def Scry.TaintExamples.indirectKnownProgram : Scry.Wil.Program :=
+  Scry.Wil.program [Scry.TaintExamples.indirectKnownMain, Scry.TaintExamples.indirectKnownCallee]
 
 /-- Memory across calls: `memWriter(p)` stores the source through its parameter,
 `memReader(q)` loads through its own and sinks it, and `memMain` passes the same object.
 The location taint is program-wide (a summary), so the reader's evaluation sees the
 writer's store. -/
-def Scry.memWriterFn : Scry.Wil.Func :=
+def Scry.TaintExamples.memWriterFn : Scry.Wil.Func :=
   let p := Scry.Wil.var 0 (.ptr Scry.Wil.i32);
-  let r := Scry.tv 1;
+  let r := Scry.TaintExamples.tv 1;
   Scry.Wil.func "memWriter" [p] [r]
     [ Scry.Wil.block [Scry.Wil.call (.some r) "getenv" [], Scry.Wil.store p r] (Scry.Wil.ret .none) ]
 
-def Scry.memReaderFn : Scry.Wil.Func :=
+def Scry.TaintExamples.memReaderFn : Scry.Wil.Func :=
   let q := Scry.Wil.var 0 (.ptr Scry.Wil.i32);
-  let x := Scry.tv 1;
+  let x := Scry.TaintExamples.tv 1;
   Scry.Wil.func "memReader" [q] [x]
     [ Scry.Wil.block [Scry.Wil.load x q, Scry.Wil.call .none "system" [x]] (Scry.Wil.ret .none) ]
 
-def Scry.memMainFn : Scry.Wil.Func :=
+def Scry.TaintExamples.memMainFn : Scry.Wil.Func :=
   let p := Scry.Wil.var 0 (.ptr Scry.Wil.i32);
   Scry.Wil.func "memMain" [] [p]
     [ Scry.Wil.block
@@ -304,15 +304,15 @@ def Scry.memMainFn : Scry.Wil.Func :=
         , Scry.Wil.call .none "memReader" [p] ]
         (Scry.Wil.ret .none) ]
 
-def Scry.memAcrossProgram : Scry.Wil.Program :=
-  Scry.Wil.program [Scry.memMainFn, Scry.memWriterFn, Scry.memReaderFn]
+def Scry.TaintExamples.memAcrossProgram : Scry.Wil.Program :=
+  Scry.Wil.program [Scry.TaintExamples.memMainFn, Scry.TaintExamples.memWriterFn, Scry.TaintExamples.memReaderFn]
 
 /-- The demo spec used by the tests and the notes. -/
-def Scry.demoSpec : Scry.Taint.TaintSpec :=
+def Scry.TaintExamples.demoSpec : Scry.Taint.TaintSpec :=
   Scry.Taint.TaintSpec.mk ["getenv", "recv"]
     ["sanitize", "escape_shell"]
     [("system", 0), ("printf", 0)]
 
 /-- The same spec in the line format, to exercise the parser. -/
-def Scry.demoSpecText : String :=
+def Scry.TaintExamples.demoSpecText : String :=
   "source getenv\nsource recv\nsanitise sanitize\nsanitise escape_shell\nsink system 0\nsink printf 0\n"

@@ -134,7 +134,7 @@ structure Scry.RuleTaint.RuleSinkFact where
   var : Nat
   name : String
   rule : String
-  severity : Scry.Severity
+  severity : Scry.Rules.Severity
   message : String
 
 /-- A forbidden call occurrence. -/
@@ -142,7 +142,7 @@ structure Scry.RuleTaint.BadCall where
   node : Nat
   name : String
   rule : String
-  severity : Scry.Severity
+  severity : Scry.Rules.Severity
   message : String
 
 /-- Everything the rule pack says about one function, before the assignment of tainted
@@ -274,18 +274,18 @@ def Scry.RuleTaint.retPoints (g : Scry.Analysis.Fn) : List (Nat × Nat) :=
 
 /-- Match one taint rule's sources and sanitisers against a call, collecting the
 `(point, register)` facts and the extra definitions a written argument needs. -/
-def Scry.RuleTaint.matchRuleParts (n : Nat) (name : String) (args : List Scry.Wil.Var) (r : Scry.TaintRule) :
+def Scry.RuleTaint.matchRuleParts (n : Nat) (name : String) (args : List Scry.Wil.Var) (r : Scry.Rules.TaintRule) :
     List (Nat × Nat) × List (Nat × Nat) :=
-  let sources := Scry.rulePackConcat (fun p =>
-    if Scry.nameMatches p.1 name then
+  let sources := Scry.Rules.rulePackConcat (fun p =>
+    if Scry.Rules.nameMatches p.1 name then
       match p.2 with
       | .result => .nil
       | .arg k => match Scry.Wil.listNth args k with
         | .none => .nil
         | .some v => [(n, v.index)]
     else .nil) r.sources;
-  let sans := Scry.rulePackConcat (fun p =>
-    if Scry.nameMatches p.1 name then
+  let sans := Scry.Rules.rulePackConcat (fun p =>
+    if Scry.Rules.nameMatches p.1 name then
       match p.2 with
       | .result => .nil
       | .arg k => match Scry.Wil.listNth args k with
@@ -296,10 +296,10 @@ def Scry.RuleTaint.matchRuleParts (n : Nat) (name : String) (args : List Scry.Wi
 
 /-- Source facts of a call, including its result when a rule names the result. -/
 def Scry.RuleTaint.ruleSourcesAt (n : Nat) (callResult : Option Nat) (name : String)
-    (args : List Scry.Wil.Var) (rules : List Scry.TaintRule) : List (Nat × Nat) :=
-  Scry.rulePackConcat (fun r =>
-    let direct := Scry.rulePackConcat (fun p =>
-      if Scry.nameMatches p.1 name then
+    (args : List Scry.Wil.Var) (rules : List Scry.Rules.TaintRule) : List (Nat × Nat) :=
+  Scry.Rules.rulePackConcat (fun r =>
+    let direct := Scry.Rules.rulePackConcat (fun p =>
+      if Scry.Rules.nameMatches p.1 name then
         match p.2 with
         | .result => match callResult with
           | .some rv => [(n, rv)]
@@ -311,10 +311,10 @@ def Scry.RuleTaint.ruleSourcesAt (n : Nat) (callResult : Option Nat) (name : Str
 
 /-- Sanitiser facts of a call, including its result. -/
 def Scry.RuleTaint.ruleSansAt (n : Nat) (callResult : Option Nat) (name : String)
-    (args : List Scry.Wil.Var) (rules : List Scry.TaintRule) : List (Nat × Nat) :=
-  Scry.rulePackConcat (fun r =>
-    let direct := Scry.rulePackConcat (fun p =>
-      if Scry.nameMatches p.1 name then
+    (args : List Scry.Wil.Var) (rules : List Scry.Rules.TaintRule) : List (Nat × Nat) :=
+  Scry.Rules.rulePackConcat (fun r =>
+    let direct := Scry.Rules.rulePackConcat (fun p =>
+      if Scry.Rules.nameMatches p.1 name then
         match p.2 with
         | .result => match callResult with
           | .some rv => [(n, rv)]
@@ -327,8 +327,8 @@ def Scry.RuleTaint.ruleSansAt (n : Nat) (callResult : Option Nat) (name : String
 /-- The extra definitions a rule pack adds at a call: every argument a source writes or
 a sanitiser cleans in place. The result is already an ordinary definition. -/
 def Scry.RuleTaint.ruleExtraDefsAt (n : Nat) (name : String) (args : List Scry.Wil.Var)
-    (rules : List Scry.TaintRule) : List (Nat × Nat) :=
-  Scry.rulePackConcat (fun r =>
+    (rules : List Scry.Rules.TaintRule) : List (Nat × Nat) :=
+  Scry.Rules.rulePackConcat (fun r =>
     let parts := Scry.RuleTaint.matchRuleParts n name args r;
     List.append parts.1 parts.2) rules
 
@@ -340,7 +340,7 @@ def Scry.RuleTaint.indexedArgVars : List Scry.Wil.Var → Nat → List (Nat × N
 /-- The concrete `(argument position, register)` pairs a sink selector names. `any`
 enumerates every argument, so a variadic `execl` still reports the argument that carried
 the taint. -/
-def Scry.RuleTaint.sinkArgPositions (sel : Scry.SinkArg) (args : List Scry.Wil.Var) :
+def Scry.RuleTaint.sinkArgPositions (sel : Scry.Rules.SinkArg) (args : List Scry.Wil.Var) :
     List (Nat × Nat) :=
   match sel with
   | .one k => match Scry.Wil.listNth args k with
@@ -349,19 +349,19 @@ def Scry.RuleTaint.sinkArgPositions (sel : Scry.SinkArg) (args : List Scry.Wil.V
   | .any => Scry.RuleTaint.indexedArgVars args 0
 
 def Scry.RuleTaint.ruleSinksAt (n : Nat) (name : String) (args : List Scry.Wil.Var)
-    (rules : List Scry.TaintRule) : List Scry.RuleTaint.RuleSinkFact :=
-  Scry.rulePackConcat (fun r =>
-    Scry.rulePackConcat (fun s =>
-      if Scry.nameMatches s.name name then
+    (rules : List Scry.Rules.TaintRule) : List Scry.RuleTaint.RuleSinkFact :=
+  Scry.Rules.rulePackConcat (fun r =>
+    Scry.Rules.rulePackConcat (fun s =>
+      if Scry.Rules.nameMatches s.name name then
         Text.List.map (fun p =>
           Scry.RuleTaint.RuleSinkFact.mk n p.1 p.2 name r.id r.severity r.message)
           (Scry.RuleTaint.sinkArgPositions s.arg args)
       else .nil) r.sinks) rules
 
-def Scry.RuleTaint.ruleBadCallsAt (n : Nat) (name : String) (rules : List Scry.ForbiddenRule) :
+def Scry.RuleTaint.ruleBadCallsAt (n : Nat) (name : String) (rules : List Scry.Rules.ForbiddenRule) :
     List Scry.RuleTaint.BadCall :=
-  Scry.rulePackConcat (fun r =>
-    if Text.List.any (fun pat => Scry.nameMatches pat name) r.calls then
+  Scry.Rules.rulePackConcat (fun r =>
+    if Text.List.any (fun pat => Scry.Rules.nameMatches pat name) r.calls then
       [(Scry.RuleTaint.BadCall.mk n name r.id r.severity r.message)]
     else .nil) rules
 
@@ -501,7 +501,7 @@ def Scry.RuleTaint.modelSansAt (models : Scry.Models.ModelPack) (n : Nat) (callR
 /-- Extra definitions a model call writes: a source argument and an in-place
 sanitiser argument are definitions at the call point, exactly like the rule pack's
 `source read arg 1`. A result source is an ordinary definition and is not included. -/
-def Scry.RuleTaint.modelExtraDefsAt (models : Scry.Models.ModelPack) (pack : Scry.RulePack) (n : Nat)
+def Scry.RuleTaint.modelExtraDefsAt (models : Scry.Models.ModelPack) (pack : Scry.Rules.RulePack) (n : Nat)
     (name : String) (args : List Scry.Wil.Var) : List (Nat × Nat) :=
   let sans : List (Nat × Nat) := match Scry.Models.RulePack.trustsSanitiser pack name with
     | .true => Scry.RuleTaint.modelSansAt models n .none name args
@@ -512,7 +512,7 @@ def Scry.RuleTaint.modelExtraDefsAt (models : Scry.Models.ModelPack) (pack : Scr
 (`command-injection`, `format-string`, `buffer-overflow`, `integer-overflow`); the pack's
 metadata is used when it declares that rule, otherwise the model's defaults are used. -/
 def Scry.RuleTaint.modelSinkFactsAt (models : Scry.Models.ModelPack) (n : Nat) (name : String)
-    (args : List Scry.Wil.Var) (pack : Scry.RulePack) : List Scry.RuleTaint.RuleSinkFact :=
+    (args : List Scry.Wil.Var) (pack : Scry.Rules.RulePack) : List Scry.RuleTaint.RuleSinkFact :=
   Scry.Models.modelFlat (fun ac =>
     let arg := ac.1;
     let cls := ac.2;
@@ -621,17 +621,17 @@ rows of the plan. Model rules are metadata only; adding them here means a direct
 `evaluateFunc` caller gets the same rule ids as `Scry.analyze`, without mutating the
 caller's pack. -/
 def Scry.RuleTaint.prepareFuncWithModels (models : Scry.Models.ModelPack) (fn : Scry.Wil.Func)
-    (pack0 : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
+    (pack0 : Scry.Rules.RulePack) (pt : Scry.PointsTo.PtResult)
     (entrySources : List Nat) : Scry.RuleTaint.FuncPlan :=
   let pack := Scry.Models.RulePack.withModels pack0;
   let g := Scry.Analysis.flatten fn;
-  let taintRules := Scry.RulePack.taintRules pack;
-  let forbidden := Scry.RulePack.forbiddenRules pack;
+  let taintRules := Scry.Rules.RulePack.taintRules pack;
+  let forbidden := Scry.Rules.RulePack.forbiddenRules pack;
   let paramDefs := Text.List.map (fun p => (Scry.Analysis.entryNode g, p.2)) (Scry.RuleTaint.paramMap 0 fn.params);
   /-- `source argv result`: `main`'s second parameter (the C `argv` array) is
   attacker-controlled. The pack opts in; the default pack does not. -/
   let argvDefs : List (Nat × Nat) :=
-    match Scry.RulePack.sourcesArgv pack, Text.String.eq fn.name "main" with
+    match Scry.Rules.RulePack.sourcesArgv pack, Text.String.eq fn.name "main" with
     | .true, .true => match Scry.Wil.listNth fn.params 1 with
       | .some v => List.cons (Scry.Analysis.entryNode g, v.index) .nil
       | .none => .nil
@@ -660,7 +660,7 @@ def Scry.RuleTaint.prepareFuncWithModels (models : Scry.Models.ModelPack) (fn : 
             (Scry.RuleTaint.ruleBadCallsAt n name forbidden)) .nil
         | .indirect _ => .nil
       | _ => .nil) (Scry.Analysis.range g.count);
-  let extraDefs := Scry.rulePackConcat (fun p => p.defs) scan;
+  let extraDefs := Scry.Rules.rulePackConcat (fun p => p.defs) scan;
   let baseInfo := Scry.Analysis.fnInfoFlowWithG g (List.append paramDefs extraDefs);
   /-- A parameter's definition sits at the entry *statement point*; if that first
   statement reads the parameter (a sink at the top of a function is common), the entry
@@ -673,84 +673,84 @@ def Scry.RuleTaint.prepareFuncWithModels (models : Scry.Models.ModelPack) (fn : 
   let info : Scry.Analysis.FnInfo := { baseInfo with deps := allDeps, depIdx := Scry.Analysis.depIdxOf allDeps };
   let entryFacts := Scry.RuleTaint.entrySourceFacts (Scry.Analysis.entryNode g)
     (Scry.RuleTaint.paramMap 0 fn.params) entrySources;
-  let sources := List.append entryFacts (Scry.rulePackConcat (fun p => p.sources) scan);
-  let sans := Scry.rulePackConcat (fun p => p.sans) scan;
-  let sinks := Scry.rulePackConcat (fun p => p.sinks) scan;
-  let bads := Scry.rulePackConcat (fun p => p.bads) scan;
+  let sources := List.append entryFacts (Scry.Rules.rulePackConcat (fun p => p.sources) scan);
+  let sans := Scry.Rules.rulePackConcat (fun p => p.sans) scan;
+  let sinks := Scry.Rules.rulePackConcat (fun p => p.sinks) scan;
+  let bads := Scry.Rules.rulePackConcat (fun p => p.bads) scan;
   let mem := Scry.RuleTaint.memScan models pt fn g;
   Scry.RuleTaint.FuncPlan.mk info (Scry.Analysis.entryNode g) (Scry.RuleTaint.paramMap 0 fn.params)
     (Scry.RuleTaint.retPoints g) sources sans sinks bads
     mem.stores mem.loads mem.warnings .nil
 
 /-- The default-pack spelling of `prepareFuncWithModels` (kept for the old callers). -/
-def Scry.RuleTaint.prepareFuncWith (fn : Scry.Wil.Func) (pack0 : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
+def Scry.RuleTaint.prepareFuncWith (fn : Scry.Wil.Func) (pack0 : Scry.Rules.RulePack) (pt : Scry.PointsTo.PtResult)
     (entrySources : List Nat) : Scry.RuleTaint.FuncPlan :=
   Scry.RuleTaint.prepareFuncWithModels Scry.Models.defaultModels fn pack0 pt entrySources
 
 /-- A plan with no exported-entry parameter sources (the library/test API). -/
-def Scry.RuleTaint.prepareFunc (fn : Scry.Wil.Func) (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult) :
+def Scry.RuleTaint.prepareFunc (fn : Scry.Wil.Func) (pack : Scry.Rules.RulePack) (pt : Scry.PointsTo.PtResult) :
     Scry.RuleTaint.FuncPlan :=
   Scry.RuleTaint.prepareFuncWith fn pack pt .nil
 
 -- ## The Datalog program
 
-def Scry.RuleTaint.rtOps : Scry.LatOps Nat :=
-  Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
+def Scry.RuleTaint.rtOps : Scry.Datalog.LatOps Nat :=
+  Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
 
-def Scry.RuleTaint.rtRuleSrc : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 [Scry.Term.var 0, Scry.Term.var 1])
-    [Scry.Atom.pos 1 [Scry.Term.var 0, Scry.Term.var 1]]
+def Scry.RuleTaint.rtRuleSrc : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 4 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1])
+    [Scry.Datalog.Atom.pos 1 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
 
-def Scry.RuleTaint.rtRuleParam : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 [Scry.Term.var 0, Scry.Term.var 1])
-    [Scry.Atom.pos 6 [Scry.Term.var 0, Scry.Term.var 1]]
+def Scry.RuleTaint.rtRuleParam : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 4 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1])
+    [Scry.Datalog.Atom.pos 6 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
 
-def Scry.RuleTaint.rtRuleRetSrc : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 [Scry.Term.var 0, Scry.Term.var 1])
-    [Scry.Atom.pos 7 [Scry.Term.var 0, Scry.Term.var 1]]
+def Scry.RuleTaint.rtRuleRetSrc : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 4 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1])
+    [Scry.Datalog.Atom.pos 7 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]]
 
 /-- Taint transfer: a tainted definition reaching a use at `n` taints every ordinary
 definition `w` at `n` (an assignment's target, or a call's result). An argument source
 or an in-place sanitiser is an *extra* definition, not an ordinary one: a source seeds it
 and a sanitiser kills it, so it is not derived from its inputs here. -/
-def Scry.RuleTaint.rtRuleProp : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 [Scry.Term.var 2, Scry.Term.var 3])
-    [ Scry.Atom.pos 4 [Scry.Term.var 0, Scry.Term.var 1]
-    , Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 2, Scry.Term.var 1]
-    , Scry.Atom.pos 10 [Scry.Term.var 2, Scry.Term.var 3]
-    , Scry.Atom.neg 3 [Scry.Term.var 2, Scry.Term.var 3] ]
+def Scry.RuleTaint.rtRuleProp : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 4 [Scry.Datalog.Term.var 2, Scry.Datalog.Term.var 3])
+    [ Scry.Datalog.Atom.pos 4 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]
+    , Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 2, Scry.Datalog.Term.var 1]
+    , Scry.Datalog.Atom.pos 10 [Scry.Datalog.Term.var 2, Scry.Datalog.Term.var 3]
+    , Scry.Datalog.Atom.neg 3 [Scry.Datalog.Term.var 2, Scry.Datalog.Term.var 3] ]
 
-def Scry.RuleTaint.rtRuleAlert : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 5 [Scry.Term.var 1, Scry.Term.var 2])
-    [ Scry.Atom.pos 4 [Scry.Term.var 0, Scry.Term.var 3]
-    , Scry.Atom.pos 0 [Scry.Term.var 0, Scry.Term.var 1, Scry.Term.var 3]
-    , Scry.Atom.pos 2 [Scry.Term.var 1, Scry.Term.var 2, Scry.Term.var 3] ]
+def Scry.RuleTaint.rtRuleAlert : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 5 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 2])
+    [ Scry.Datalog.Atom.pos 4 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 3]
+    , Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 3]
+    , Scry.Datalog.Atom.pos 2 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 2, Scry.Datalog.Term.var 3] ]
 
-def Scry.RuleTaint.rtRuleBad : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 9 [Scry.Term.var 0])
-    [Scry.Atom.pos 8 [Scry.Term.var 0]]
+def Scry.RuleTaint.rtRuleBad : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 9 [Scry.Datalog.Term.var 0])
+    [Scry.Datalog.Atom.pos 8 [Scry.Datalog.Term.var 0]]
 
 /-- A store of a tainted value into a location taints the location: the value used at the
 store point is tainted (`tainted d v, flow d s v`) and the store writes `s`. -/
-def Scry.RuleTaint.rtRuleMemStore : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 13 [Scry.Term.var 0])
-    [ Scry.Atom.pos 4 [Scry.Term.var 1, Scry.Term.var 2]
-    , Scry.Atom.pos 0 [Scry.Term.var 1, Scry.Term.var 3, Scry.Term.var 2]
-    , Scry.Atom.pos 11 [Scry.Term.var 0, Scry.Term.var 3, Scry.Term.var 2] ]
+def Scry.RuleTaint.rtRuleMemStore : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 13 [Scry.Datalog.Term.var 0])
+    [ Scry.Datalog.Atom.pos 4 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 2]
+    , Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 1, Scry.Datalog.Term.var 3, Scry.Datalog.Term.var 2]
+    , Scry.Datalog.Atom.pos 11 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 3, Scry.Datalog.Term.var 2] ]
 
 /-- A load from a tainted location taints its result register (unless a sanitiser cleans
 the result at that point). -/
-def Scry.RuleTaint.rtRuleMemLoad : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 [Scry.Term.var 0, Scry.Term.var 1])
-    [ Scry.Atom.pos 13 [Scry.Term.var 2]
-    , Scry.Atom.pos 12 [Scry.Term.var 2, Scry.Term.var 0, Scry.Term.var 1]
-    , Scry.Atom.neg 3 [Scry.Term.var 0, Scry.Term.var 1] ]
+def Scry.RuleTaint.rtRuleMemLoad : Scry.Datalog.Rule Nat :=
+  Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 4 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1])
+    [ Scry.Datalog.Atom.pos 13 [Scry.Datalog.Term.var 2]
+    , Scry.Datalog.Atom.pos 12 [Scry.Datalog.Term.var 2, Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1]
+    , Scry.Datalog.Atom.neg 3 [Scry.Datalog.Term.var 0, Scry.Datalog.Term.var 1] ]
 
 /-- The program without the memory relations: a function whose plan has no store, no
 load and no seeded location cannot use them, and the smaller program keeps the summary
 fixpoint cheap for memory-free code. -/
-def Scry.RuleTaint.ruleTaintProgramPlain : Scry.Program Nat :=
-  Scry.Program.mk Scry.RuleTaint.rtOps [3, 2, 3, 2, 2, 2, 2, 2, 1, 1, 2] [] []
+def Scry.RuleTaint.ruleTaintProgramPlain : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk Scry.RuleTaint.rtOps [3, 2, 3, 2, 2, 2, 2, 2, 1, 1, 2] [] []
     [ Scry.RuleTaint.rtRuleSrc
     , Scry.RuleTaint.rtRuleParam
     , Scry.RuleTaint.rtRuleRetSrc
@@ -760,8 +760,8 @@ def Scry.RuleTaint.ruleTaintProgramPlain : Scry.Program Nat :=
 
 /-- Arity 3 `flow`, then the rule-pack relations; see the module header. This is the
 full program (with `mstore`/`mload`/`mtainted`). -/
-def Scry.RuleTaint.ruleTaintProgram : Scry.Program Nat :=
-  Scry.Program.mk Scry.RuleTaint.rtOps [3, 2, 3, 2, 2, 2, 2, 2, 1, 1, 2, 3, 3, 1] [] []
+def Scry.RuleTaint.ruleTaintProgram : Scry.Datalog.Program Nat :=
+  Scry.Datalog.Program.mk Scry.RuleTaint.rtOps [3, 2, 3, 2, 2, 2, 2, 2, 1, 1, 2, 3, 3, 1] [] []
     [ Scry.RuleTaint.rtRuleSrc
     , Scry.RuleTaint.rtRuleParam
     , Scry.RuleTaint.rtRuleRetSrc
@@ -773,7 +773,7 @@ def Scry.RuleTaint.ruleTaintProgram : Scry.Program Nat :=
 
 /-- The program a plan needs: the full one only when the plan has a store, a load or a
 seed; otherwise the plain one. -/
-def Scry.RuleTaint.ruleTaintProgramFor (plan : Scry.RuleTaint.FuncPlan) : Scry.Program Nat :=
+def Scry.RuleTaint.ruleTaintProgramFor (plan : Scry.RuleTaint.FuncPlan) : Scry.Datalog.Program Nat :=
   match plan.mstores, plan.mloads, plan.seeds with
   | .nil, .nil, .nil => Scry.RuleTaint.ruleTaintProgramPlain
   | _, _, _ => Scry.RuleTaint.ruleTaintProgram
@@ -794,7 +794,7 @@ def Scry.RuleTaint.rtTriples (xs : List Scry.Analysis.DataDep) : List (List Nat)
 
 /-- `(loc, point, var)` rows for a list of memory accesses. -/
 def Scry.RuleTaint.memRows (ops : List Scry.RuleTaint.MemOp) : List (List Nat) :=
-  Scry.rulePackConcat (fun m =>
+  Scry.Rules.rulePackConcat (fun m =>
     Text.List.map (fun l => .cons l (.cons m.node (.cons m.var .nil))) m.locs) ops
 
 /-- The EDB of one function's evaluation: def-use, the rule facts, the memory accesses,
@@ -809,7 +809,7 @@ def Scry.RuleTaint.planInput (plan : Scry.RuleTaint.FuncPlan) (paramTaint : List
     plan.sinks;
   let st3 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtSink sinkRows st2;
   let st4 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtSan (Scry.RuleTaint.rtPairs plan.sans) st3;
-  let paramRows := Scry.rulePackConcat (fun i =>
+  let paramRows := Scry.Rules.rulePackConcat (fun i =>
     match Scry.RuleTaint.paramVarAt plan.params i with
     | .some v => [(List.cons plan.entry (List.cons v .nil))]
     | .none => .nil) paramTaint;
@@ -879,9 +879,9 @@ structure Scry.RuleTaint.ChainNode where
   func : Option String
   point : Nat
   var : Nat
-  kind : Scry.PathKind
+  kind : Scry.Rules.PathKind
 
-def Scry.RuleTaint.mkK (p : Nat × Nat) (k : Scry.PathKind) : Scry.RuleTaint.ChainNode :=
+def Scry.RuleTaint.mkK (p : Nat × Nat) (k : Scry.Rules.PathKind) : Scry.RuleTaint.ChainNode :=
   Scry.RuleTaint.ChainNode.mk .none p.1 p.2 k
 
 def Scry.RuleTaint.chainFunc (d : String) (n : Scry.RuleTaint.ChainNode) : String :=
@@ -906,7 +906,7 @@ partial def Scry.RuleTaint.rtChainKinds {L : Type} (st : Scry.Eval.State L) (see
         let loc := Scry.RuleTaint.rtRowNat step.fact.args 0;
         match Text.List.find (fun m => Nat.beq m.loc loc) seeds with
         | .some m => List.cons (Scry.RuleTaint.ChainNode.mk (.some m.func) m.point m.var
-            Scry.PathKind.store) .nil
+            Scry.Rules.PathKind.store) .nil
         | .none => .nil
       | .some pid =>
         let fromTaint := Scry.RuleTaint.rtChainKinds st seeds pid;
@@ -919,19 +919,19 @@ partial def Scry.RuleTaint.rtChainKinds {L : Type} (st : Scry.Eval.State L) (see
         match storeNode with
         | .none => fromTaint
         | .some sn => List.append fromTaint
-            [(Scry.RuleTaint.mkK sn Scry.PathKind.store)]
+            [(Scry.RuleTaint.mkK sn Scry.Rules.PathKind.store)]
     | .false =>
       let here := (Scry.RuleTaint.rtRowNat step.fact.args 0, Scry.RuleTaint.rtRowNat step.fact.args 1);
       match Scry.RuleTaint.rtPremiseOfRel st step Scry.RuleTaint.rtTainted with
       | .some pid => List.append (Scry.RuleTaint.rtChainKinds st seeds pid)
-          [(Scry.RuleTaint.mkK here Scry.PathKind.flow)]
+          [(Scry.RuleTaint.mkK here Scry.Rules.PathKind.flow)]
       | .none => match Scry.RuleTaint.rtPremiseOfRel st step Scry.RuleTaint.rtMTainted with
         | .some mid => List.append (Scry.RuleTaint.rtChainKinds st seeds mid)
-            [(Scry.RuleTaint.mkK here Scry.PathKind.load)]
-        | .none => [(Scry.RuleTaint.mkK here Scry.PathKind.assumed)]
+            [(Scry.RuleTaint.mkK here Scry.Rules.PathKind.load)]
+        | .none => [(Scry.RuleTaint.mkK here Scry.Rules.PathKind.assumed)]
 
 /-- The seed kind of a tainted fact, read from the rule that introduced it. -/
-def Scry.RuleTaint.rtSeedKind (st : Scry.Eval.State Nat) (n v : Nat) : Scry.PathKind :=
+def Scry.RuleTaint.rtSeedKind (st : Scry.Eval.State Nat) (n v : Nat) : Scry.Rules.PathKind :=
   match Scry.Eval.State.whyTuple st (Scry.RuleTaint.rtOps) Scry.RuleTaint.rtTainted
       [Word.U64.ofNat n, Word.U64.ofNat v] with
   | .none => .assumed
@@ -944,14 +944,14 @@ def Scry.RuleTaint.rtSeedKind (st : Scry.Eval.State Nat) (n v : Nat) : Scry.Path
         | .some _ => .returnSeed
         | .none => .assumed
 
-def Scry.RuleTaint.chainNodeToPath (d : String) (n : Scry.RuleTaint.ChainNode) : Scry.PathNode :=
-  Scry.PathNode.mk (Scry.RuleTaint.chainFunc d n) n.point n.var n.kind
+def Scry.RuleTaint.chainNodeToPath (d : String) (n : Scry.RuleTaint.ChainNode) : Scry.Rules.PathNode :=
+  Scry.Rules.PathNode.mk (Scry.RuleTaint.chainFunc d n) n.point n.var n.kind
 
 /-- The path from the taint seed to the definition `(n, v)` in this function, using the
 engine's provenance (through memory when the definition is a load, and across functions
 through a memory seed). The last node is `(n, v)`; an untainted query gives `[]`. -/
 def Scry.RuleTaint.chainToDef (func : String) (seeds : List Scry.RuleTaint.MemSeed) (st : Scry.Eval.State Nat)
-    (n v : Nat) : List Scry.PathNode :=
+    (n v : Nat) : List Scry.Rules.PathNode :=
   match Scry.Eval.State.whyTuple st Scry.RuleTaint.rtOps Scry.RuleTaint.rtTainted [Word.U64.ofNat n, Word.U64.ofNat v] with
   | .none => .nil
   | .some step =>
@@ -960,7 +960,7 @@ def Scry.RuleTaint.chainToDef (func : String) (seeds : List Scry.RuleTaint.MemSe
     | .cons x rest =>
       let first := match x.func with
         | .some _ => Scry.RuleTaint.chainNodeToPath func x
-        | .none => Scry.PathNode.mk func x.point x.var (Scry.RuleTaint.rtSeedKind st x.point x.var);
+        | .none => Scry.Rules.PathNode.mk func x.point x.var (Scry.RuleTaint.rtSeedKind st x.point x.var);
       List.cons first (Text.List.map (Scry.RuleTaint.chainNodeToPath func) rest)
 
 /-- The tainted definition reaching a sink argument, from the alert's provenance. -/
@@ -995,7 +995,7 @@ def Scry.RuleTaint.evaluateFuncWithPlan (fn : Scry.Wil.Func) (plan0 : Scry.RuleT
 
 /-- Evaluate one function with an explicit model pack, preparing its plan here. -/
 def Scry.RuleTaint.evaluateFuncWithModels (models : Scry.Models.ModelPack) (fn : Scry.Wil.Func)
-    (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
+    (pack : Scry.Rules.RulePack) (pt : Scry.PointsTo.PtResult)
     (memSeeds : List Scry.RuleTaint.MemSeed) (paramTaint : List Nat) (retSeeds : List (Nat × Nat))
     (entrySources : List Nat) : Scry.RuleTaint.FuncResult :=
   Scry.RuleTaint.evaluateFuncWithPlan fn (Scry.RuleTaint.prepareFuncWithModels models fn pack pt entrySources)
@@ -1003,14 +1003,14 @@ def Scry.RuleTaint.evaluateFuncWithModels (models : Scry.Models.ModelPack) (fn :
 
 /-- Evaluate one function, preparing its plan here (callers that evaluate the same
 function several times prepare the plan once and use `Scry.RuleTaint.evaluateFuncWithPlan`). -/
-def Scry.RuleTaint.evaluateFuncWith (fn : Scry.Wil.Func) (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
+def Scry.RuleTaint.evaluateFuncWith (fn : Scry.Wil.Func) (pack : Scry.Rules.RulePack) (pt : Scry.PointsTo.PtResult)
     (memSeeds : List Scry.RuleTaint.MemSeed) (paramTaint : List Nat) (retSeeds : List (Nat × Nat))
     (entrySources : List Nat) : Scry.RuleTaint.FuncResult :=
   Scry.RuleTaint.evaluateFuncWithModels Scry.Models.defaultModels fn pack pt memSeeds paramTaint retSeeds
     entrySources
 
 /-- Evaluate one function with no exported-entry parameter sources. -/
-def Scry.RuleTaint.evaluateFunc (fn : Scry.Wil.Func) (pack : Scry.RulePack) (pt : Scry.PointsTo.PtResult)
+def Scry.RuleTaint.evaluateFunc (fn : Scry.Wil.Func) (pack : Scry.Rules.RulePack) (pt : Scry.PointsTo.PtResult)
     (memSeeds : List Scry.RuleTaint.MemSeed) (paramTaint : List Nat) (retSeeds : List (Nat × Nat)) :
     Scry.RuleTaint.FuncResult :=
   Scry.RuleTaint.evaluateFuncWith fn pack pt memSeeds paramTaint retSeeds .nil
@@ -1064,32 +1064,32 @@ def Scry.RuleTaint.argTaintedIdx (r : Scry.RuleTaint.FuncResult) (idx : WordMap.
 
 -- ## Findings
 
-def Scry.RuleTaint.resultTaintFindings (r : Scry.RuleTaint.FuncResult) : List Scry.RuleFinding :=
+def Scry.RuleTaint.resultTaintFindings (r : Scry.RuleTaint.FuncResult) : List Scry.Rules.RuleFinding :=
   let st := match r.state with
     | .none => Scry.Eval.State.empty
     | .some s => s;
   let alerts := Scry.RuleTaint.resultAlerts r;
-  Scry.rulePackConcat (fun p =>
+  Scry.Rules.rulePackConcat (fun p =>
     let sink := p.1;
     let arg := p.2;
     let facts := Text.List.filter (fun f => Bool.and (Nat.beq f.node sink) (Nat.beq f.arg arg))
       r.plan.sinks;
     let path := match Scry.RuleTaint.alertDef st sink arg with
       | .some d => List.append (Scry.RuleTaint.chainToDef r.fn.name r.plan.seeds st d.1 d.2)
-          [(Scry.PathNode.mk r.fn.name sink d.2 Scry.PathKind.sink)]
-      | .none => [(Scry.PathNode.mk r.fn.name sink 0 Scry.PathKind.sink)];
-    Text.List.map (fun f => Scry.RuleFinding.mk f.rule f.severity f.message Scry.FindingKind.taint
+          [(Scry.Rules.PathNode.mk r.fn.name sink d.2 Scry.Rules.PathKind.sink)]
+      | .none => [(Scry.Rules.PathNode.mk r.fn.name sink 0 Scry.Rules.PathKind.sink)];
+    Text.List.map (fun f => Scry.Rules.RuleFinding.mk f.rule f.severity f.message Scry.Rules.FindingKind.taint
       r.fn.name sink f.name f.arg path) facts) alerts
 
-def Scry.RuleTaint.resultForbiddenFindings (r : Scry.RuleTaint.FuncResult) : List Scry.RuleFinding :=
+def Scry.RuleTaint.resultForbiddenFindings (r : Scry.RuleTaint.FuncResult) : List Scry.Rules.RuleFinding :=
   let bad := Scry.RuleTaint.resultBadAlerts r;
   Text.List.map (fun node =>
     match Text.List.find (fun b => Nat.beq b.node node) r.plan.badCalls with
-    | .some b => Scry.RuleFinding.mk b.rule b.severity b.message Scry.FindingKind.forbidden
+    | .some b => Scry.Rules.RuleFinding.mk b.rule b.severity b.message Scry.Rules.FindingKind.forbidden
         r.fn.name node b.name 0
-        [(Scry.PathNode.mk r.fn.name node 0 Scry.PathKind.sink)]
-    | .none => Scry.RuleFinding.mk "" .note "" Scry.FindingKind.forbidden r.fn.name node "" 0
-        [(Scry.PathNode.mk r.fn.name node 0 Scry.PathKind.sink)]) bad
+        [(Scry.Rules.PathNode.mk r.fn.name node 0 Scry.Rules.PathKind.sink)]
+    | .none => Scry.Rules.RuleFinding.mk "" .note "" Scry.Rules.FindingKind.forbidden r.fn.name node "" 0
+        [(Scry.Rules.PathNode.mk r.fn.name node 0 Scry.Rules.PathKind.sink)]) bad
 
-def Scry.RuleTaint.resultFindings (r : Scry.RuleTaint.FuncResult) : List Scry.RuleFinding :=
+def Scry.RuleTaint.resultFindings (r : Scry.RuleTaint.FuncResult) : List Scry.Rules.RuleFinding :=
   List.append (Scry.RuleTaint.resultTaintFindings r) (Scry.RuleTaint.resultForbiddenFindings r)

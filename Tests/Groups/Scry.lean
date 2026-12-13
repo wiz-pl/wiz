@@ -51,19 +51,19 @@ def compiled (name expected : String) : IO Unit := do
 /-- `check` rejects a rule whose negated variable is not bound by a positive atom. -/
 def rangeRestrictionCase : IO Unit := do
   let src := "import Deriving\nimport Scry.Eval\n" ++
-    "def p : Scry.Program Nat := Scry.Program.mk (Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq) [1, 1] [] [] " ++
-    "[Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0]) [Scry.Atom.neg 0 [Scry.Term.var 0]]]\n" ++
-    "#eval (match Scry.Program.check p with | .none => 1 | .some _ => 0)"
+    "def p : Scry.Datalog.Program Nat := Scry.Datalog.Program.mk (Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq) [1, 1] [] [] " ++
+    "[Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0]) [Scry.Datalog.Atom.neg 0 [Scry.Datalog.Term.var 0]]]\n" ++
+    "#eval (match Scry.Datalog.Program.check p with | .none => 1 | .some _ => 0)"
   Elab.okLibs src ["1"]
 
 /-- `Program.check` returns one stratum per relation, and a negated dependency raises the
 head's stratum by one. -/
 def strataCase : IO Unit := do
   let src := "import Deriving\nimport Scry.Eval\n" ++
-    "def ops : Scry.LatOps Nat := Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq\n" ++
-    "def p : Scry.Program Nat := Scry.Program.mk ops [1, 1, 1] [] [] " ++
-    "[Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0]) [Scry.Atom.pos 0 [Scry.Term.var 0], Scry.Atom.neg 2 [Scry.Term.var 0]]]\n" ++
-    "#eval (match Scry.Program.check p with | .none => 999 | .some st => Text.List.foldr (fun x acc => x * 10 + acc) 0 st)"
+    "def ops : Scry.Datalog.LatOps Nat := Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq\n" ++
+    "def p : Scry.Datalog.Program Nat := Scry.Datalog.Program.mk ops [1, 1, 1] [] [] " ++
+    "[Scry.Datalog.Rule.mk (Scry.Datalog.Head.tuple 1 [Scry.Datalog.Term.var 0]) [Scry.Datalog.Atom.pos 0 [Scry.Datalog.Term.var 0], Scry.Datalog.Atom.neg 2 [Scry.Datalog.Term.var 0]]]\n" ++
+    "#eval (match Scry.Datalog.Program.check p with | .none => 999 | .some st => Text.List.foldr (fun x acc => x * 10 + acc) 0 st)"
   -- strata [0, 1, 0] read from the right by the fold: 010
   Elab.okLibs src ["10"]
 
@@ -73,19 +73,19 @@ transfer is a gap and a checked run refuses it; a round budget returns the facts
 so far plus `Termination.rounds limit ran`, never a silent short answer. -/
 def monoCase : IO Unit := do
   let base := "import Deriving\nimport Scry.Eval\n" ++
-    "def ops : Scry.LatOps Nat := Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq\n" ++
+    "def ops : Scry.Datalog.LatOps Nat := Scry.Datalog.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq\n" ++
     "def bump (x : Nat) : Nat := if Nat.lt x 5 then Nat.add x 1 else 5\n" ++
-    "def grow : Scry.Rule Nat := Scry.Rule.mk (Scry.Head.lat 0 [Scry.Term.lit (Word.U64.ofNat 0)] (Scry.LExpr.map 0 (Scry.LExpr.var 0))) [Scry.Atom.lat 0 [Scry.Term.lit (Word.U64.ofNat 0)] 0]\n" ++
-    "def prog : Scry.Program Nat := Scry.Program.mk ops [1] [0] [bump] [grow]\n" ++
-    "def good : Scry.MonoDecl := Scry.MonoDecl.mk [.true] [.true]\n" ++
-    "def bad : Scry.MonoDecl := Scry.MonoDecl.mk [.true] [.false]\n" ++
+    "def grow : Scry.Datalog.Rule Nat := Scry.Datalog.Rule.mk (Scry.Datalog.Head.lat 0 [Scry.Datalog.Term.lit (Word.U64.ofNat 0)] (Scry.Datalog.LExpr.map 0 (Scry.Datalog.LExpr.var 0))) [Scry.Datalog.Atom.lat 0 [Scry.Datalog.Term.lit (Word.U64.ofNat 0)] 0]\n" ++
+    "def prog : Scry.Datalog.Program Nat := Scry.Datalog.Program.mk ops [1] [0] [bump] [grow]\n" ++
+    "def good : Scry.Datalog.MonoDecl := Scry.Datalog.MonoDecl.mk [.true] [.true]\n" ++
+    "def bad : Scry.Datalog.MonoDecl := Scry.Datalog.MonoDecl.mk [.true] [.false]\n" ++
     "def valAt (st : Scry.Eval.State Nat) : Nat := match Scry.Store.Db.findLat st.db 0 [Word.U64.ofNat 0] with | .some v => v | .none => 0\n" ++
     "def db : Scry.Eval.State Nat := Scry.Eval.State.addLatFact Scry.Eval.State.empty ops 0 [Word.U64.ofNat 0] 1\n";
   -- A complete registration has no gap; the bad one names the undeclared transfer.
   Elab.okLibs (base ++
-    "#eval (match Scry.Program.obligationError prog good with | .none => 1 | .some _ => 0)") ["1"];
+    "#eval (match Scry.Datalog.Program.obligationError prog good with | .none => 1 | .some _ => 0)") ["1"];
   Elab.okLibs (base ++
-    "#eval (match Scry.Program.obligationError prog bad with | .some e => if Text.String.contains e \"not declared monotone\" then 1 else 0 | .none => 0)") ["1"];
+    "#eval (match Scry.Datalog.Program.obligationError prog bad with | .some e => if Text.String.contains e \"not declared monotone\" then 1 else 0 | .none => 0)") ["1"];
   -- The checked evaluator refuses the gapped registration ...
   Elab.okLibs (base ++
     "#eval (match Scry.Eval.evalBudget prog (.some bad) .none db with | .none => 1 | .some _ => 0)") ["1"];
@@ -107,9 +107,9 @@ def monoCase : IO Unit := do
   -- A map nested under a registered map is checked recursively: one undeclared inner
   -- transfer is still a gap.
   Elab.okLibs (base ++
-    "#eval (if Scry.LExpr.monoOk (L := Nat) [.true, .false] (Scry.LExpr.map 0 (Scry.LExpr.map 1 (Scry.LExpr.var 0))) then 0 else 1)") ["1"];
+    "#eval (if Scry.Datalog.LExpr.monoOk (L := Nat) [.true, .false] (Scry.Datalog.LExpr.map 0 (Scry.Datalog.LExpr.map 1 (Scry.Datalog.LExpr.var 0))) then 0 else 1)") ["1"];
   Elab.okLibs (base ++
-    "#eval (if Scry.LExpr.monoOk (L := Nat) [.true, .true] (Scry.LExpr.map 0 (Scry.LExpr.map 1 (Scry.LExpr.var 0))) then 1 else 0)") ["1"]
+    "#eval (if Scry.Datalog.LExpr.monoOk (L := Nat) [.true, .true] (Scry.Datalog.LExpr.map 0 (Scry.Datalog.LExpr.map 1 (Scry.Datalog.LExpr.var 0))) then 1 else 0)") ["1"]
 
 def scryEgraphGroup : Group where
   name := "scry-egraph"

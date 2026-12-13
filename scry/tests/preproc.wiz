@@ -76,7 +76,7 @@ def spanDisagreements (pre : Scry.Preproc.Preprocessed) (store : Scry.CstStore) 
      match exactWant with
       | .true => acc.2
       | .false => Nat.succ acc.2))
-    (0, 0) (Scry.schemaRange (Scry.CstStore.nodeCount store))
+    (0, 0) (Scry.Schema.schemaRange (Scry.CstStore.nodeCount store))
 
 def main : IO Unit := Sys.EIO.toIO (do
   let path := "corpus/c2wil/preproc/main.c";
