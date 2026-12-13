@@ -180,7 +180,7 @@ def group : Group where
          "#eval String.contains (Scry.Prover.Verdict.show Scry.proverVacuousVerdict) \"source set is empty\"\n" ++
          "#eval Scry.Prover.Verdict.isOk Scry.proverVacuousVerdict\n" ++
          "def srcOnly : Scry.Eval.State Nat :=\n" ++
-         "  Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtSrc [U64.ofNat 0, U64.ofNat 0]\n" ++
+         "  Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtSrc [Word.U64.ofNat 0, Word.U64.ofNat 0]\n" ++
          "def noSink : Scry.Prover.Verdict := Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram srcOnly\n" ++
          "#eval String.contains (Scry.Prover.Verdict.show noSink) \"sink set is empty\"\n" ++
          "#eval Scry.Prover.Verdict.isOk noSink\n")

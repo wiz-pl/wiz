@@ -1,2 +1,2 @@
 -- expect: Nat
-def f (i : Nat) (a : Array U32) : Nat := i
+def f (i : Nat) (a : Array Word.U32) : Nat := i

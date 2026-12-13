@@ -1,2 +1,2 @@
 -- expect: implicit
-def f {A : Type} (x : U32) : U32 := x
+def f {A : Type} (x : Word.U32) : Word.U32 := x

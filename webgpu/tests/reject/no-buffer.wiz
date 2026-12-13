@@ -1,2 +1,2 @@
--- expect: at least one Array U32 buffer
-def f (i : Nat) : U32 := U32.ofNat 1
+-- expect: at least one Array Word.U32 buffer
+def f (i : Nat) : Word.U32 := Word.U32.ofNat 1

@@ -1,2 +1,2 @@
 -- expect: duplicate parameter
-def f (i : Nat) (a : Array U32) (a : U32) : U32 := U32.ofNat 0
+def f (i : Nat) (a : Array Word.U32) (a : Word.U32) : Word.U32 := Word.U32.ofNat 0

@@ -1,2 +1,2 @@
--- expect: U64
-def f (x : U64) : U64 := x
+-- expect: Word.U64
+def f (x : Word.U64) : Word.U64 := x

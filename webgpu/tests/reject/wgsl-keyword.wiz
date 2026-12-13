@@ -1,2 +1,2 @@
 -- expect: WGSL keyword
-def f (i : Nat) (a : Array U32) (loop : U32) : U32 := U32.ofNat 1
+def f (i : Nat) (a : Array Word.U32) (loop : Word.U32) : Word.U32 := Word.U32.ofNat 1

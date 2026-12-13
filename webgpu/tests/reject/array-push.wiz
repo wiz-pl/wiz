@@ -1,4 +1,4 @@
 -- expect: Array.push
-def h (x : U32) : U32 := Array.push x (U32.ofNat 1)
-def f (i : Nat) (a : Array U32) : U32 :=
-  UIntN.add (Array.getD a i (U32.ofNat 0)) (h (U32.ofNat 1))
+def h (x : Word.U32) : Word.U32 := Array.push x (Word.U32.ofNat 1)
+def f (i : Nat) (a : Array Word.U32) : Word.U32 :=
+  Word.UIntN.add (Array.getD a i (Word.U32.ofNat 0)) (h (Word.U32.ofNat 1))
