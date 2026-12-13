@@ -3656,7 +3656,7 @@ text..len combining	text		length	len combining	Text.String.length "e\u{301}"	2	n
 text..utf8 len combining	text		utf8len	utf8 len combining	IO.Bytes.size (IO.Bytes.ofUtf8 "e\u{301}")	3	nat	False	False	3 UTF-8 bytes: 65 cc 81
 text..len two-astral	text		length	len two-astral	Text.String.length "\u{1d11e}\u{1d11e}"	2	nat	True	True	2 Unicode scalar values (not UTF-8 bytes, not NFC-normalised)
 text..utf8 len two-astral	text		utf8len	utf8 len two-astral	IO.Bytes.size (IO.Bytes.ofUtf8 "\u{1d11e}\u{1d11e}")	8	nat	False	False	8 UTF-8 bytes: f0 9d 84 9e f0 9d 84 9e
-text..len (a ++ astral)	text		append	len (a ++ astral)	Text.String.length (Text.String.append "a" "𝄞")	2	nat	True	True	append counts characters
+text..len (a ++ astral)	text		append	len (a ++ astral)	Text.String.length (String.append "a" "𝄞")	2	nat	True	True	append counts characters
 text..take 2 (a,astral,b)	text		take	take 2 (a,astral,b)	Text.String.length (Text.String.take 2 "a𝄞b")	2	nat	True	False	take counts characters, never splits a character
 text..len (drop 1 (astral,b))	text		drop	len (drop 1 (astral,b))	Text.String.length (Text.String.drop 1 "𝄞b")	1	nat	True	False	drop counts characters
 text..astral = astral	text		eq	astral = astral	b2n (Text.String.eq "𝄞" "𝄞")	1	nat	True	False	equality

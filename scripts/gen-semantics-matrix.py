@@ -657,7 +657,7 @@ def text_cells():
                                      (" …" if len(s.encode("utf-8")) > 8 else "")),
              interp=False)
     # String operations
-    cell("text", "", "append", "len (a ++ astral)", 'Text.String.length (Text.String.append "a" "\U0001d11e")',
+    cell("text", "", "append", "len (a ++ astral)", 'Text.String.length (String.append "a" "\U0001d11e")',
          2, "append counts characters", prelude=True)
     cell("text", "", "take", "take 2 (a,astral,b)",
          'Text.String.length (Text.String.take 2 "a\U0001d11eb")', 2,
