@@ -5,54 +5,54 @@ import Data.ListLemmas
 
 A finger tree (`import FingerTree`) is a sequence with amortised `O(1)` push and pop at
 both ends, indexing by descending through recomputed subtree sizes, and a monoidal
-**measure** (a `Monoid` fold over the elements in order). `Seq A` is the sequence; the
-finger tree is `FT A l` at level `0`, where `l` counts the nesting of nodes.
+**measure** (a `FingerTree.Monoid` fold over the elements in order). `FingerTree.Seq A` is the sequence; the
+finger tree is `FingerTree.FT A l` at level `0`, where `l` counts the nesting of nodes.
 
 The node size **is** cached: `single`/`deep` carry their leaf count, and a `node2`/
 `node3` carries the number of leaves below it, maintained by every constructor
 (`push`, `pushFront`, `pop`, `popFront`, `ofList`). `get` descends by those counts, so
-it is `O(log n)`; `sizeCached` is the O(1) read. `FT.size`/`FT.measure` remain the
+it is `O(log n)`; `sizeCached` is the O(1) read. `FingerTree.FT.size`/`FingerTree.FT.measure` remain the
 structural folds the laws talk about: the generic measure would need `M` in the type
-to cache (a `Seq A` is used with more than one `Measure A M`), and keeping `size` as
+to cache (a `FingerTree.Seq A` is used with more than one `FingerTree.Measure A M`), and keeping `size` as
 the specification lets `size_eq` stay the same theorem. The deque ends are the
 amortised-constant part.
 
 Why the level index. The textbook tree is non-uniform:
 
 ```wiz no-check
-inductive FT (A : Type) where
-  | deep (prefix : Digit A) (middle : FT (Node A)) (suffix : Digit A)
+inductive FingerTree.FT (A : Type) where
+  | deep (prefix : FingerTree.Digit A) (middle : FingerTree.FT (Node A)) (suffix : FingerTree.Digit A)
 ```
 
 Wiz's termination checker rejects it ("constructor deep: the recursive field middle must
 use the same parameters"): the recursive field may change the *indices* of the type but
-not its *parameters*, so `FT A` cannot contain an `FT (Node A)`. This module keeps the
+not its *parameters*, so `FingerTree.FT A` cannot contain an `FingerTree.FT (Node A)`. This module keeps the
 same data by making the level an index and the element type a function of the level:
-`Elem A 0 = A` at the leaves and `Elem A (n+1) = Node (Elem A n)` one node up, so a
+`FingerTree.Elem A 0 = A` at the leaves and `FingerTree.Elem A (n+1) = Node (FingerTree.Elem A n)` one node up, so a
 `deep` at level `l` holds a middle at level `l+1`, whose elements are exactly the nodes
 of its own digits. Every definition below is total and structural on its first
 argument, so the trust ledger gains no row.
 
-The measure is a `Monoid`: `Measure A M` gives each element a value in `M`, and
-`FT.measure` combines the digits and the middle. `measure_eq` proves the measure is the
-fold of the elements in order (`FT.listMeasure (FT.toList t)`), and `size_eq` proves
-the same for `FT.size`, the `Nat` count of leaves. `Seq` wraps level `0`.
+The measure is a `FingerTree.Monoid`: `FingerTree.Measure A M` gives each element a value in `M`, and
+`FingerTree.FT.measure` combines the digits and the middle. `measure_eq` proves the measure is the
+fold of the elements in order (`FingerTree.FT.listMeasure (FingerTree.FT.toList t)`), and `size_eq` proves
+the same for `FingerTree.FT.size`, the `Nat` count of leaves. `FingerTree.Seq` wraps level `0`.
 
 ```
 import FingerTree
 
-def q : Seq Nat := Seq.push (Seq.push (Seq.push Seq.empty 1) 2) 3
-#term Seq.toList q               -- [1, 2, 3]
-#term Seq.size q                 -- 3
-#term Seq.get q 1                -- some 2
+def q : FingerTree.Seq Nat := FingerTree.Seq.push (FingerTree.Seq.push (FingerTree.Seq.push FingerTree.Seq.empty 1) 2) 3
+#term FingerTree.Seq.toList q               -- [1, 2, 3]
+#term FingerTree.Seq.size q                 -- 3
+#term FingerTree.Seq.get q 1                -- some 2
 ```
 
 The laws are in the second half of the file (search for `## Laws`).
 -/
 
 /-- A monoid: a unit `one` and an associative operation `mul`. The laws are not fields
-(instances stay simple); state them with `Monoid.Lawful` where a proof needs them. -/
-class Monoid (M : Type) where
+(instances stay simple); state them with `FingerTree.Monoid.Lawful` where a proof needs them. -/
+class FingerTree.Monoid (M : Type) where
   /-- The unit. -/
   one : M
   /-- The operation. -/
@@ -60,362 +60,362 @@ class Monoid (M : Type) where
 
 /-- The monoid laws: associativity and both unit laws.
 
-The projections are written `@Monoid.mul M m`/`@Monoid.one M m` rather than
+The projections are written `@FingerTree.Monoid.mul M m`/`@FingerTree.Monoid.one M m` rather than
 `m.mul`/`m.one`: a class method's `self` is an instance binder, and the self-hosted
 frontend's dot projection inserts that instance and then applies `m` again (to the
-carrier), which is the `FingerTree.wiz:57 Monoid.Lawful` real selfhost bug in
+carrier), which is the `FingerTree.wiz:57 FingerTree.Monoid.Lawful` real selfhost bug in
 `wiz-notes/libdiff-classification.md`. The `@` form supplies the dictionary
 explicitly, so the two frontends agree. The value is definitionally the same
 projection and the law's users (`law.1`, `law.2.1`) are unchanged. -/
-def Monoid.Lawful {M : Type} (m : Monoid M) : Prop :=
+def FingerTree.Monoid.Lawful {M : Type} (m : FingerTree.Monoid M) : Prop :=
   ((a b c : M) →
-    @Monoid.mul M m (@Monoid.mul M m a b) c = @Monoid.mul M m a (@Monoid.mul M m b c)) ×
-  ((a : M) → @Monoid.mul M m (@Monoid.one M m) a = a) ×
-  ((a : M) → @Monoid.mul M m a (@Monoid.one M m) = a)
+    @FingerTree.Monoid.mul M m (@FingerTree.Monoid.mul M m a b) c = @FingerTree.Monoid.mul M m a (@FingerTree.Monoid.mul M m b c)) ×
+  ((a : M) → @FingerTree.Monoid.mul M m (@FingerTree.Monoid.one M m) a = a) ×
+  ((a : M) → @FingerTree.Monoid.mul M m a (@FingerTree.Monoid.one M m) = a)
 
 /-- A measurement of `A` in the monoid `M`: each element's contribution to the
 aggregate. -/
-class Measure (A M : Type) where
+class FingerTree.Measure (A M : Type) where
   /-- The contribution of one element. -/
   measure : A → M
 
 /-- `Nat` is a monoid under `0` and `+`. -/
-instance : Monoid Nat := Monoid.mk 0 Nat.add
+instance : FingerTree.Monoid Nat := FingerTree.Monoid.mk 0 Nat.add
 /-- `Unit` is the trivial monoid (a measure that only needs to exist). -/
-instance : Monoid Unit := Monoid.mk () (fun _ _ => ())
+instance : FingerTree.Monoid Unit := FingerTree.Monoid.mk () (fun _ _ => ())
 
 /-- The elements of a finger tree, one level at a time: leaves at level `0`, and a node
 of 2 or 3 elements of level `n` at level `n+1`. This is the type-level counterpart of
 the textbook `Node`: it lets a single index (`l`) record the nesting depth, which Wiz's
-termination checker requires in place of the textbook `FT (Node A)`. -/
-inductive Elem (A : Type) : Nat → Type where
-  | base (a : A) : Elem A 0
-  | node2 {n : Nat} (a b : Elem A n) (size : Nat) : Elem A (Nat.succ n)
-  | node3 {n : Nat} (a b c : Elem A n) (size : Nat) : Elem A (Nat.succ n)
+termination checker requires in place of the textbook `FingerTree.FT (Node A)`. -/
+inductive FingerTree.Elem (A : Type) : Nat → Type where
+  | base (a : A) : FingerTree.Elem A 0
+  | node2 {n : Nat} (a b : FingerTree.Elem A n) (size : Nat) : FingerTree.Elem A (Nat.succ n)
+  | node3 {n : Nat} (a b c : FingerTree.Elem A n) (size : Nat) : FingerTree.Elem A (Nat.succ n)
 
 /-- A digit: 1 to 4 elements. Keeping the digits non-empty in the type removes the
 impossible `deep` with an empty prefix or suffix. -/
-inductive Digit (A : Type) where
+inductive FingerTree.Digit (A : Type) where
   | one (a : A)
   | two (a b : A)
   | three (a b c : A)
   | four (a b c d : A)
 
 /-- The elements of a digit, in order. -/
-def Digit.toList {A : Type} : Digit A → List A
+def FingerTree.Digit.toList {A : Type} : FingerTree.Digit A → List A
   | .one a => .cons a .nil
   | .two a b => .cons a (.cons b .nil)
   | .three a b c => .cons a (.cons b (.cons c .nil))
   | .four a b c d => .cons a (.cons b (.cons c (.cons d .nil)))
 
 /-- The number of elements in a digit. -/
-def Digit.length {A : Type} (d : Digit A) : Nat := List.length (Digit.toList d)
+def FingerTree.Digit.length {A : Type} (d : FingerTree.Digit A) : Nat := List.length (FingerTree.Digit.toList d)
 
-/-- A finger tree over the level-`l` elements `Elem A l`: `empty`, a single element, or
+/-- A finger tree over the level-`l` elements `FingerTree.Elem A l`: `empty`, a single element, or
 a `deep` node with a prefix digit, a middle tree one level up (whose elements are the
 nodes) and a suffix digit. -/
-inductive FT (A : Type) : Nat → Type where
-  | empty {l : Nat} : FT A l
-  | single {l : Nat} (e : Elem A l) (size : Nat) : FT A l
-  | deep {l : Nat} (prefix : Digit (Elem A l)) (middle : FT A (Nat.succ l))
-      (suffix : Digit (Elem A l)) (size : Nat) : FT A l
-  /-- A deferred catenation of two trees at the same level (`Seq.append`). Catenating
+inductive FingerTree.FT (A : Type) : Nat → Type where
+  | empty {l : Nat} : FingerTree.FT A l
+  | single {l : Nat} (e : FingerTree.Elem A l) (size : Nat) : FingerTree.FT A l
+  | deep {l : Nat} (prefix : FingerTree.Digit (FingerTree.Elem A l)) (middle : FingerTree.FT A (Nat.succ l))
+      (suffix : FingerTree.Digit (FingerTree.Elem A l)) (size : Nat) : FingerTree.FT A l
+  /-- A deferred catenation of two trees at the same level (`FingerTree.Seq.append`). Catenating
   is one node (O(1)); `get` descends by the children's cached sizes. -/
-  | cat {l : Nat} (left right : FT A l) (size : Nat) : FT A l
+  | cat {l : Nat} (left right : FingerTree.FT A l) (size : Nat) : FingerTree.FT A l
 
 -- ## Flattening, size and measure
 
 /-- `f` applied to every element of a list and concatenated:
-`List.concatMap f [a, b] = f a ++ f b`. -/
-def List.concatMap {A B : Type} (f : A → List B) : List A → List B
+`FingerTree.List.concatMap f [a, b] = f a ++ f b`. -/
+def FingerTree.List.concatMap {A B : Type} (f : A → List B) : List A → List B
   | .nil => .nil
-  | .cons x xs => List.append (f x) (List.concatMap f xs)
+  | .cons x xs => List.append (f x) (FingerTree.List.concatMap f xs)
 
 /-- The leaves of one element, in order. -/
-def elemToList {A : Type} {l : Nat} : Elem A l → List A
+def FingerTree.elemToList {A : Type} {l : Nat} : FingerTree.Elem A l → List A
   | .base a => .cons a .nil
-  | .node2 a b _ => List.append (elemToList a) (elemToList b)
-  | .node3 a b c _ => List.append (elemToList a) (List.append (elemToList b) (elemToList c))
+  | .node2 a b _ => List.append (FingerTree.elemToList a) (FingerTree.elemToList b)
+  | .node3 a b c _ => List.append (FingerTree.elemToList a) (List.append (FingerTree.elemToList b) (FingerTree.elemToList c))
 
 /-- All the leaves of a tree, in order. -/
-def FT.toList {A : Type} {l : Nat} : FT A l → List A
+def FingerTree.FT.toList {A : Type} {l : Nat} : FingerTree.FT A l → List A
   | .empty => .nil
-  | .single e _ => elemToList e
+  | .single e _ => FingerTree.elemToList e
   | .deep p m s _ =>
-    List.append (List.concatMap elemToList (Digit.toList p))
-      (List.append (FT.toList m) (List.concatMap elemToList (Digit.toList s)))
-  | .cat s t _ => List.append (FT.toList s) (FT.toList t)
+    List.append (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p))
+      (List.append (FingerTree.FT.toList m) (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList s)))
+  | .cat s t _ => List.append (FingerTree.FT.toList s) (FingerTree.FT.toList t)
 
 /-- The elements of a list of elements, concatenated onto `acc` (the accumulator shape
-of `FT.toList`). -/
-def FT.listToListGo {A : Type} {l : Nat} : List (Elem A l) → List A → List A
+of `FingerTree.FT.toList`). -/
+def FingerTree.FT.listToListGo {A : Type} {l : Nat} : List (FingerTree.Elem A l) → List A → List A
   | .nil, acc => acc
-  | .cons x xs, acc => List.append (elemToList x) (FT.listToListGo xs acc)
+  | .cons x xs, acc => List.append (FingerTree.elemToList x) (FingerTree.FT.listToListGo xs acc)
 
-/-- `FT.toList` with an accumulator: `toListGo t acc = toList t ++ acc`. The accumulator
+/-- `FingerTree.FT.toList` with an accumulator: `toListGo t acc = toList t ++ acc`. The accumulator
 shape makes the deque laws about `push`/`pushFront` structural. -/
-def FT.toListGo {A : Type} {l : Nat} : FT A l → List A → List A
+def FingerTree.FT.toListGo {A : Type} {l : Nat} : FingerTree.FT A l → List A → List A
   | .empty, acc => acc
-  | .single e _, acc => List.append (elemToList e) acc
+  | .single e _, acc => List.append (FingerTree.elemToList e) acc
   | .deep p m s _, acc =>
-    FT.listToListGo (Digit.toList p) (FT.toListGo m (FT.listToListGo (Digit.toList s) acc))
-  | .cat s t _, acc => FT.toListGo s (FT.toListGo t acc)
+    FingerTree.FT.listToListGo (FingerTree.Digit.toList p) (FingerTree.FT.toListGo m (FingerTree.FT.listToListGo (FingerTree.Digit.toList s) acc))
+  | .cat s t _, acc => FingerTree.FT.toListGo s (FingerTree.FT.toListGo t acc)
 
 /-- The number of leaves of one element (a node counts all its leaves). -/
-def elemSize {A : Type} {l : Nat} : Elem A l → Nat
+def FingerTree.elemSize {A : Type} {l : Nat} : FingerTree.Elem A l → Nat
   | .base _ => 1
-  | .node2 a b _ => Nat.add (elemSize a) (elemSize b)
-  | .node3 a b c _ => Nat.add (elemSize a) (Nat.add (elemSize b) (elemSize c))
+  | .node2 a b _ => Nat.add (FingerTree.elemSize a) (FingerTree.elemSize b)
+  | .node3 a b c _ => Nat.add (FingerTree.elemSize a) (Nat.add (FingerTree.elemSize b) (FingerTree.elemSize c))
 /-- The cached leaf count of an element: the field a node carries at construction
-(`elemSize` is the specification the laws use; this is the O(1) read `get` descends
+(`FingerTree.elemSize` is the specification the laws use; this is the O(1) read `get` descends
 by). -/
-def elemSizeCached {A : Type} {l : Nat} : Elem A l → Nat
+def FingerTree.elemSizeCached {A : Type} {l : Nat} : FingerTree.Elem A l → Nat
   | .base _ => 1
   | .node2 _ _ size => size
   | .node3 _ _ _ size => size
 
 /-- `List.length` with an accumulator: `lengthGo l acc = length l + acc`, in the shape
 the size law compares with. -/
-def listLengthGo {A : Type} : List A → Nat → Nat
+def FingerTree.listLengthGo {A : Type} : List A → Nat → Nat
   | .nil, acc => acc
-  | .cons _ xs, acc => Nat.succ (listLengthGo xs acc)
+  | .cons _ xs, acc => Nat.succ (FingerTree.listLengthGo xs acc)
 
-/-- The sum of `elemSize` over a list. -/
-def listElemSize {A : Type} {l : Nat} : List (Elem A l) → Nat
+/-- The sum of `FingerTree.elemSize` over a list. -/
+def FingerTree.listElemSize {A : Type} {l : Nat} : List (FingerTree.Elem A l) → Nat
   | .nil => 0
-  | .cons x xs => Nat.add (elemSize x) (listElemSize xs)
+  | .cons x xs => Nat.add (FingerTree.elemSize x) (FingerTree.listElemSize xs)
 /-- The sum of the cached sizes over a list (the O(1)-per-element read). -/
-def listElemSizeCached {A : Type} {l : Nat} : List (Elem A l) → Nat
+def FingerTree.listElemSizeCached {A : Type} {l : Nat} : List (FingerTree.Elem A l) → Nat
   | .nil => 0
-  | .cons x xs => Nat.add (elemSizeCached x) (listElemSizeCached xs)
+  | .cons x xs => Nat.add (FingerTree.elemSizeCached x) (FingerTree.listElemSizeCached xs)
 
-/-- The sum of `elemSize` over a list, with an accumulator (the shape the size law
+/-- The sum of `FingerTree.elemSize` over a list, with an accumulator (the shape the size law
 compares with). -/
-def listElemSizeGo {A : Type} {l : Nat} : List (Elem A l) → Nat → Nat
+def FingerTree.listElemSizeGo {A : Type} {l : Nat} : List (FingerTree.Elem A l) → Nat → Nat
   | .nil, acc => acc
-  | .cons x xs, acc => Nat.add (elemSize x) (listElemSizeGo xs acc)
+  | .cons x xs, acc => Nat.add (FingerTree.elemSize x) (FingerTree.listElemSizeGo xs acc)
 
 /-- The number of leaves in a tree, with an accumulator. -/
-def FT.sizeGo {A : Type} {l : Nat} : FT A l → Nat → Nat
+def FingerTree.FT.sizeGo {A : Type} {l : Nat} : FingerTree.FT A l → Nat → Nat
   | .empty, acc => acc
-  | .single e _, acc => Nat.add (elemSize e) acc
+  | .single e _, acc => Nat.add (FingerTree.elemSize e) acc
   | .deep p m s _, acc =>
-    listElemSizeGo (Digit.toList p) (FT.sizeGo m (listElemSizeGo (Digit.toList s) acc))
-  | .cat s t _, acc => FT.sizeGo s (FT.sizeGo t acc)
+    FingerTree.listElemSizeGo (FingerTree.Digit.toList p) (FingerTree.FT.sizeGo m (FingerTree.listElemSizeGo (FingerTree.Digit.toList s) acc))
+  | .cat s t _, acc => FingerTree.FT.sizeGo s (FingerTree.FT.sizeGo t acc)
 
 /-- The number of leaves in a tree. -/
-def FT.size {A : Type} {l : Nat} (t : FT A l) : Nat := FT.sizeGo t 0
+def FingerTree.FT.size {A : Type} {l : Nat} (t : FingerTree.FT A l) : Nat := FingerTree.FT.sizeGo t 0
 /-- The cached leaf count: O(1) per node. `get` descends by this; the `size` law
-above remains the specification (`FT.size`). -/
-def FT.sizeCached {A : Type} {l : Nat} : FT A l → Nat
+above remains the specification (`FingerTree.FT.size`). -/
+def FingerTree.FT.sizeCached {A : Type} {l : Nat} : FingerTree.FT A l → Nat
   | .empty => 0
   | .single _ size => size
   | .deep _ _ _ size => size
   | .cat _ _ size => size
 
-/-- The measure of one element: its `Measure` at a leaf, the `mul` of its parts at a
+/-- The measure of one element: its `FingerTree.Measure` at a leaf, the `mul` of its parts at a
 node. -/
-def elemMeasure {A M : Type} [Monoid M] [Measure A M] {l : Nat} : Elem A l → M
-  | .base a => Measure.measure a
-  | .node2 a b _ => Monoid.mul (elemMeasure a) (elemMeasure b)
-  | .node3 a b c _ => Monoid.mul (elemMeasure a) (Monoid.mul (elemMeasure b) (elemMeasure c))
+def FingerTree.elemMeasure {A M : Type} [FingerTree.Monoid M] [FingerTree.Measure A M] {l : Nat} : FingerTree.Elem A l → M
+  | .base a => FingerTree.Measure.measure a
+  | .node2 a b _ => FingerTree.Monoid.mul (FingerTree.elemMeasure a) (FingerTree.elemMeasure b)
+  | .node3 a b c _ => FingerTree.Monoid.mul (FingerTree.elemMeasure a) (FingerTree.Monoid.mul (FingerTree.elemMeasure b) (FingerTree.elemMeasure c))
 
 /-- The measure of a list of elements, with an accumulator. -/
-def listElemMeasureGo {A M : Type} [Monoid M] [Measure A M] {l : Nat} :
-    List (Elem A l) → M → M
+def FingerTree.listElemMeasureGo {A M : Type} [FingerTree.Monoid M] [FingerTree.Measure A M] {l : Nat} :
+    List (FingerTree.Elem A l) → M → M
   | .nil, acc => acc
-  | .cons x xs, acc => Monoid.mul (elemMeasure x) (listElemMeasureGo xs acc)
+  | .cons x xs, acc => FingerTree.Monoid.mul (FingerTree.elemMeasure x) (FingerTree.listElemMeasureGo xs acc)
 
 /-- The measure of a list of values, with an accumulator (the normal form the measure
 law compares with). -/
-def listMeasureGo {A M : Type} [Monoid M] [Measure A M] : List A → M → M
+def FingerTree.listMeasureGo {A M : Type} [FingerTree.Monoid M] [FingerTree.Measure A M] : List A → M → M
   | .nil, acc => acc
-  | .cons x xs, acc => Monoid.mul (Measure.measure x) (listMeasureGo xs acc)
+  | .cons x xs, acc => FingerTree.Monoid.mul (FingerTree.Measure.measure x) (FingerTree.listMeasureGo xs acc)
 
 /-- The measure of a list of values. -/
-def listMeasure {A M : Type} [Monoid M] [Measure A M] (l : List A) : M :=
-  listMeasureGo l Monoid.one
+def FingerTree.listMeasure {A M : Type} [FingerTree.Monoid M] [FingerTree.Measure A M] (l : List A) : M :=
+  FingerTree.listMeasureGo l FingerTree.Monoid.one
 
 /-- The measure of a tree, with an accumulator. -/
-def FT.measureGo {A M : Type} [Monoid M] [Measure A M] {l : Nat} : FT A l → M → M
+def FingerTree.FT.measureGo {A M : Type} [FingerTree.Monoid M] [FingerTree.Measure A M] {l : Nat} : FingerTree.FT A l → M → M
   | .empty, acc => acc
-  | .single e _, acc => Monoid.mul (elemMeasure e) acc
+  | .single e _, acc => FingerTree.Monoid.mul (FingerTree.elemMeasure e) acc
   | .deep p m s _, acc =>
-    listElemMeasureGo (Digit.toList p) (FT.measureGo m (listElemMeasureGo (Digit.toList s) acc))
-  | .cat s t _, acc => FT.measureGo s (FT.measureGo t acc)
+    FingerTree.listElemMeasureGo (FingerTree.Digit.toList p) (FingerTree.FT.measureGo m (FingerTree.listElemMeasureGo (FingerTree.Digit.toList s) acc))
+  | .cat s t _, acc => FingerTree.FT.measureGo s (FingerTree.FT.measureGo t acc)
 
 /-- The measure of a tree. -/
-def FT.measure {A M : Type} [Monoid M] [Measure A M] {l : Nat} (t : FT A l) : M :=
-  FT.measureGo t Monoid.one
+def FingerTree.FT.measure {A M : Type} [FingerTree.Monoid M] [FingerTree.Measure A M] {l : Nat} (t : FingerTree.FT A l) : M :=
+  FingerTree.FT.measureGo t FingerTree.Monoid.one
 
 -- ## The sequence and its deque operations
 
 /-- A finger tree at level `0` is a sequence of `A`. -/
-def Seq (A : Type) : Type := FT A 0
+def FingerTree.Seq (A : Type) : Type := FingerTree.FT A 0
 
 /-- A deque (a sequence used from both ends) is a sequence. -/
-def Deque (A : Type) : Type := Seq A
+def FingerTree.Deque (A : Type) : Type := FingerTree.Seq A
 
 /-- The empty sequence. -/
-def Seq.empty {A : Type} : Seq A := FT.empty
+def FingerTree.Seq.empty {A : Type} : FingerTree.Seq A := FingerTree.FT.empty
 /-- A one-element sequence. -/
-def Seq.single {A : Type} (a : A) : Seq A := FT.single (.base a) 1
+def FingerTree.Seq.single {A : Type} (a : A) : FingerTree.Seq A := FingerTree.FT.single (.base a) 1
 /-- The elements, in order. -/
-def Seq.toList {A : Type} (s : Seq A) : List A := FT.toList s
+def FingerTree.Seq.toList {A : Type} (s : FingerTree.Seq A) : List A := FingerTree.FT.toList s
 /-- The number of elements. -/
-def Seq.size {A : Type} (s : Seq A) : Nat := FT.size s
+def FingerTree.Seq.size {A : Type} (s : FingerTree.Seq A) : Nat := FingerTree.FT.size s
 /-- The measure of the sequence. -/
-def Seq.measure {A M : Type} [Monoid M] [Measure A M] (s : Seq A) : M := FT.measure s
+def FingerTree.Seq.measure {A M : Type} [FingerTree.Monoid M] [FingerTree.Measure A M] (s : FingerTree.Seq A) : M := FingerTree.FT.measure s
 
 /-- Push an element on the back. -/
-def FT.push {A : Type} {l : Nat} : FT A l → Elem A l → FT A l
-  | .empty, e => .single e (elemSizeCached e)
-  | .single a sz, e => .deep (.one a) .empty (.one e) (Nat.add sz (elemSizeCached e))
-  | .deep p m (.one a) sz, e => .deep p m (.two a e) (Nat.add sz (elemSizeCached e))
-  | .deep p m (.two a b) sz, e => .deep p m (.three a b e) (Nat.add sz (elemSizeCached e))
-  | .deep p m (.three a b c) sz, e => .deep p m (.four a b c e) (Nat.add sz (elemSizeCached e))
+def FingerTree.FT.push {A : Type} {l : Nat} : FingerTree.FT A l → FingerTree.Elem A l → FingerTree.FT A l
+  | .empty, e => .single e (FingerTree.elemSizeCached e)
+  | .single a sz, e => .deep (.one a) .empty (.one e) (Nat.add sz (FingerTree.elemSizeCached e))
+  | .deep p m (.one a) sz, e => .deep p m (.two a e) (Nat.add sz (FingerTree.elemSizeCached e))
+  | .deep p m (.two a b) sz, e => .deep p m (.three a b e) (Nat.add sz (FingerTree.elemSizeCached e))
+  | .deep p m (.three a b c) sz, e => .deep p m (.four a b c e) (Nat.add sz (FingerTree.elemSizeCached e))
   | .deep p m (.four a b c d) sz, e =>
     .deep p
-      (FT.push m (.node3 a b c
-        (Nat.add (elemSizeCached a) (Nat.add (elemSizeCached b) (elemSizeCached c)))))
-      (.two d e) (Nat.add sz (elemSizeCached e))
-  | .cat s t sz, e => .cat s (FT.push t e) (Nat.add sz (elemSizeCached e))
+      (FingerTree.FT.push m (.node3 a b c
+        (Nat.add (FingerTree.elemSizeCached a) (Nat.add (FingerTree.elemSizeCached b) (FingerTree.elemSizeCached c)))))
+      (.two d e) (Nat.add sz (FingerTree.elemSizeCached e))
+  | .cat s t sz, e => .cat s (FingerTree.FT.push t e) (Nat.add sz (FingerTree.elemSizeCached e))
 
 /-- Push an element on the front. -/
-def FT.pushFront {A : Type} {l : Nat} : FT A l → Elem A l → FT A l
-  | .empty, e => .single e (elemSizeCached e)
-  | .single a sz, e => .deep (.one e) .empty (.one a) (Nat.add sz (elemSizeCached e))
-  | .deep (.one a) m s sz, e => .deep (.two e a) m s (Nat.add sz (elemSizeCached e))
-  | .deep (.two a b) m s sz, e => .deep (.three e a b) m s (Nat.add sz (elemSizeCached e))
-  | .deep (.three a b c) m s sz, e => .deep (.four e a b c) m s (Nat.add sz (elemSizeCached e))
+def FingerTree.FT.pushFront {A : Type} {l : Nat} : FingerTree.FT A l → FingerTree.Elem A l → FingerTree.FT A l
+  | .empty, e => .single e (FingerTree.elemSizeCached e)
+  | .single a sz, e => .deep (.one e) .empty (.one a) (Nat.add sz (FingerTree.elemSizeCached e))
+  | .deep (.one a) m s sz, e => .deep (.two e a) m s (Nat.add sz (FingerTree.elemSizeCached e))
+  | .deep (.two a b) m s sz, e => .deep (.three e a b) m s (Nat.add sz (FingerTree.elemSizeCached e))
+  | .deep (.three a b c) m s sz, e => .deep (.four e a b c) m s (Nat.add sz (FingerTree.elemSizeCached e))
   | .deep (.four a b c d) m s sz, e =>
     .deep (.two e a)
-      (FT.pushFront m (.node3 b c d
-        (Nat.add (elemSizeCached b) (Nat.add (elemSizeCached c) (elemSizeCached d)))))
-      s (Nat.add sz (elemSizeCached e))
-  | .cat s t sz, e => .cat (FT.pushFront s e) t (Nat.add sz (elemSizeCached e))
+      (FingerTree.FT.pushFront m (.node3 b c d
+        (Nat.add (FingerTree.elemSizeCached b) (Nat.add (FingerTree.elemSizeCached c) (FingerTree.elemSizeCached d)))))
+      s (Nat.add sz (FingerTree.elemSizeCached e))
+  | .cat s t sz, e => .cat (FingerTree.FT.pushFront s e) t (Nat.add sz (FingerTree.elemSizeCached e))
 
 /-- The children of a node as a digit of the level below. -/
-def nodeDigit {A : Type} {l : Nat} : Elem A (Nat.succ l) → Digit (Elem A l)
+def FingerTree.nodeDigit {A : Type} {l : Nat} : FingerTree.Elem A (Nat.succ l) → FingerTree.Digit (FingerTree.Elem A l)
   | .node2 a b _ => .two a b
   | .node3 a b c _ => .three a b c
 
 /-- A list of elements as a tree, in order (by pushing at the front; used to rebuild a
 tree from a remaining digit). -/
-def FT.ofList {A : Type} {l : Nat} : List (Elem A l) → FT A l
+def FingerTree.FT.ofList {A : Type} {l : Nat} : List (FingerTree.Elem A l) → FingerTree.FT A l
   | .nil => .empty
-  | .cons x xs => FT.pushFront (FT.ofList xs) x
+  | .cons x xs => FingerTree.FT.pushFront (FingerTree.FT.ofList xs) x
 
 /-- A digit as a tree. -/
-def FT.ofDigit {A : Type} {l : Nat} (d : Digit (Elem A l)) : FT A l :=
-  FT.ofList (Digit.toList d)
+def FingerTree.FT.ofDigit {A : Type} {l : Nat} (d : FingerTree.Digit (FingerTree.Elem A l)) : FingerTree.FT A l :=
+  FingerTree.FT.ofList (FingerTree.Digit.toList d)
 
 /-- Pop the last element, if any. -/
-def FT.pop {A : Type} {l : Nat} : FT A l → Option (FT A l × Elem A l)
+def FingerTree.FT.pop {A : Type} {l : Nat} : FingerTree.FT A l → Option (FingerTree.FT A l × FingerTree.Elem A l)
   | .empty => .none
   | .single e _ => .some (.empty, e)
   | .deep p m s sz => match s with
     | .one x =>
       match m with
-      | .empty => .some (FT.ofDigit p, x)
-      | _ => match FT.pop m with
+      | .empty => .some (FingerTree.FT.ofDigit p, x)
+      | _ => match FingerTree.FT.pop m with
         | .none => .none
-        | .some (m', node) => .some (.deep p m' (nodeDigit node) (Nat.sub sz (elemSizeCached x)), x)
-    | .two a b => .some (.deep p m (.one a) (Nat.sub sz (elemSizeCached b)), b)
-    | .three a b c => .some (.deep p m (.two a b) (Nat.sub sz (elemSizeCached c)), c)
-    | .four a b c d => .some (.deep p m (.three a b c) (Nat.sub sz (elemSizeCached d)), d)
-  | .cat s t sz => match FT.pop t with
-    | .none => FT.pop s
-    | .some (t', e) => .some (.cat s t' (Nat.sub sz (elemSizeCached e)), e)
+        | .some (m', node) => .some (.deep p m' (FingerTree.nodeDigit node) (Nat.sub sz (FingerTree.elemSizeCached x)), x)
+    | .two a b => .some (.deep p m (.one a) (Nat.sub sz (FingerTree.elemSizeCached b)), b)
+    | .three a b c => .some (.deep p m (.two a b) (Nat.sub sz (FingerTree.elemSizeCached c)), c)
+    | .four a b c d => .some (.deep p m (.three a b c) (Nat.sub sz (FingerTree.elemSizeCached d)), d)
+  | .cat s t sz => match FingerTree.FT.pop t with
+    | .none => FingerTree.FT.pop s
+    | .some (t', e) => .some (.cat s t' (Nat.sub sz (FingerTree.elemSizeCached e)), e)
 
 /-- Pop the first element, if any. -/
-def FT.popFront {A : Type} {l : Nat} : FT A l → Option (FT A l × Elem A l)
+def FingerTree.FT.popFront {A : Type} {l : Nat} : FingerTree.FT A l → Option (FingerTree.FT A l × FingerTree.Elem A l)
   | .empty => .none
   | .single e _ => .some (.empty, e)
   | .deep p m s sz => match p with
     | .one x =>
       match m with
-      | .empty => .some (FT.ofDigit s, x)
-      | _ => match FT.popFront m with
+      | .empty => .some (FingerTree.FT.ofDigit s, x)
+      | _ => match FingerTree.FT.popFront m with
         | .none => .none
-        | .some (m', node) => .some (.deep (nodeDigit node) m' s (Nat.sub sz (elemSizeCached x)), x)
-    | .two a b => .some (.deep (.one b) m s (Nat.sub sz (elemSizeCached a)), a)
-    | .three a b c => .some (.deep (.two b c) m s (Nat.sub sz (elemSizeCached a)), a)
-    | .four a b c d => .some (.deep (.three b c d) m s (Nat.sub sz (elemSizeCached a)), a)
-  | .cat s t sz => match FT.popFront s with
-    | .none => FT.popFront t
-    | .some (s', e) => .some (.cat s' t (Nat.sub sz (elemSizeCached e)), e)
+        | .some (m', node) => .some (.deep (FingerTree.nodeDigit node) m' s (Nat.sub sz (FingerTree.elemSizeCached x)), x)
+    | .two a b => .some (.deep (.one b) m s (Nat.sub sz (FingerTree.elemSizeCached a)), a)
+    | .three a b c => .some (.deep (.two b c) m s (Nat.sub sz (FingerTree.elemSizeCached a)), a)
+    | .four a b c d => .some (.deep (.three b c d) m s (Nat.sub sz (FingerTree.elemSizeCached a)), a)
+  | .cat s t sz => match FingerTree.FT.popFront s with
+    | .none => FingerTree.FT.popFront t
+    | .some (s', e) => .some (.cat s' t (Nat.sub sz (FingerTree.elemSizeCached e)), e)
 
 /-- The element of one level-`l` node containing the leaf at index `i`. -/
-def elemGet {A : Type} {l : Nat} : Elem A l → Nat → Option A
+def FingerTree.elemGet {A : Type} {l : Nat} : FingerTree.Elem A l → Nat → Option A
   | .base a, i => match i with
     | .zero => .some a
     | .succ _ => .none
-  | .node2 a b _, i => match Nat.lt i (elemSizeCached a) with
-    | .true => elemGet a i
-    | .false => elemGet b (Nat.sub i (elemSizeCached a))
-  | .node3 a b c _, i => match Nat.lt i (elemSizeCached a) with
-    | .true => elemGet a i
-    | .false => match Nat.lt (Nat.sub i (elemSizeCached a)) (elemSizeCached b) with
-      | .true => elemGet b (Nat.sub i (elemSizeCached a))
-      | .false => elemGet c (Nat.sub (Nat.sub i (elemSizeCached a)) (elemSizeCached b))
+  | .node2 a b _, i => match Nat.lt i (FingerTree.elemSizeCached a) with
+    | .true => FingerTree.elemGet a i
+    | .false => FingerTree.elemGet b (Nat.sub i (FingerTree.elemSizeCached a))
+  | .node3 a b c _, i => match Nat.lt i (FingerTree.elemSizeCached a) with
+    | .true => FingerTree.elemGet a i
+    | .false => match Nat.lt (Nat.sub i (FingerTree.elemSizeCached a)) (FingerTree.elemSizeCached b) with
+      | .true => FingerTree.elemGet b (Nat.sub i (FingerTree.elemSizeCached a))
+      | .false => FingerTree.elemGet c (Nat.sub (Nat.sub i (FingerTree.elemSizeCached a)) (FingerTree.elemSizeCached b))
 
 /-- The leaf at index `i` of a list of elements (skipping whole elements). -/
-def listElemGet {A : Type} {l : Nat} : List (Elem A l) → Nat → Option A
+def FingerTree.listElemGet {A : Type} {l : Nat} : List (FingerTree.Elem A l) → Nat → Option A
   | .nil, _ => .none
-  | .cons x xs, i => match Nat.lt i (elemSizeCached x) with
-    | .true => elemGet x i
-    | .false => listElemGet xs (Nat.sub i (elemSizeCached x))
+  | .cons x xs, i => match Nat.lt i (FingerTree.elemSizeCached x) with
+    | .true => FingerTree.elemGet x i
+    | .false => FingerTree.listElemGet xs (Nat.sub i (FingerTree.elemSizeCached x))
 
 /-- The leaf at index `i` of a tree. -/
-def FT.get {A : Type} {l : Nat} : FT A l → Nat → Option A
+def FingerTree.FT.get {A : Type} {l : Nat} : FingerTree.FT A l → Nat → Option A
   | .empty, _ => .none
-  | .single e _, i => elemGet e i
+  | .single e _, i => FingerTree.elemGet e i
   | .deep p m s _, i =>
-    let np := listElemSizeCached (Digit.toList p);
+    let np := FingerTree.listElemSizeCached (FingerTree.Digit.toList p);
     match Nat.lt i np with
-    | .true => listElemGet (Digit.toList p) i
-    | .false => match Nat.lt (Nat.sub i np) (FT.sizeCached m) with
-      | .true => FT.get m (Nat.sub i np)
-      | .false => listElemGet (Digit.toList s) (Nat.sub (Nat.sub i np) (FT.sizeCached m))
-  | .cat s t _, i => match Nat.lt i (FT.sizeCached s) with
-    | .true => FT.get s i
-    | .false => FT.get t (Nat.sub i (FT.sizeCached s))
+    | .true => FingerTree.listElemGet (FingerTree.Digit.toList p) i
+    | .false => match Nat.lt (Nat.sub i np) (FingerTree.FT.sizeCached m) with
+      | .true => FingerTree.FT.get m (Nat.sub i np)
+      | .false => FingerTree.listElemGet (FingerTree.Digit.toList s) (Nat.sub (Nat.sub i np) (FingerTree.FT.sizeCached m))
+  | .cat s t _, i => match Nat.lt i (FingerTree.FT.sizeCached s) with
+    | .true => FingerTree.FT.get s i
+    | .false => FingerTree.FT.get t (Nat.sub i (FingerTree.FT.sizeCached s))
 
 /-- Push an element on the back of a sequence. -/
-def Seq.push {A : Type} (s : Seq A) (a : A) : Seq A := FT.push s (.base a)
+def FingerTree.Seq.push {A : Type} (s : FingerTree.Seq A) (a : A) : FingerTree.Seq A := FingerTree.FT.push s (.base a)
 /-- Push an element on the front of a sequence. -/
-def Seq.pushFront {A : Type} (s : Seq A) (a : A) : Seq A := FT.pushFront s (.base a)
+def FingerTree.Seq.pushFront {A : Type} (s : FingerTree.Seq A) (a : A) : FingerTree.Seq A := FingerTree.FT.pushFront s (.base a)
 /-- Pop the last element of a sequence. -/
-def Seq.pop {A : Type} (s : Seq A) : Option (Seq A × A) :=
-  match FT.pop s with
+def FingerTree.Seq.pop {A : Type} (s : FingerTree.Seq A) : Option (FingerTree.Seq A × A) :=
+  match FingerTree.FT.pop s with
   | .none => .none
   | .some (t, e) => match e with
     | .base a => .some (t, a)
     | .node2 _ _ _ => .none
     | .node3 _ _ _ _ => .none
 /-- Pop the first element of a sequence. -/
-def Seq.popFront {A : Type} (s : Seq A) : Option (Seq A × A) :=
-  match FT.popFront s with
+def FingerTree.Seq.popFront {A : Type} (s : FingerTree.Seq A) : Option (FingerTree.Seq A × A) :=
+  match FingerTree.FT.popFront s with
   | .none => .none
   | .some (t, e) => match e with
     | .base a => .some (t, a)
     | .node2 _ _ _ => .none
     | .node3 _ _ _ _ => .none
 /-- The sequence of a list. -/
-def Seq.ofList {A : Type} (l : List A) : Seq A := FT.ofList (List.map (fun a => Elem.base a) l)
+def FingerTree.Seq.ofList {A : Type} (l : List A) : FingerTree.Seq A := FingerTree.FT.ofList (List.map (fun a => FingerTree.Elem.base a) l)
 
 /-- Catenate two trees at the same level: one deferred node (O(1)); `get` descends by
 the children's cached sizes. An empty operand is harmless (`cat` is transparent to
 `get`/`pop`/`toList`) but is not dropped: matching the *second* indexed argument against
 `empty` needs an index unification the elaborator does not support yet. -/
-def FT.append {A : Type} {l : Nat} (s t : FT A l) : FT A l :=
-  .cat s t (Nat.add (FT.sizeCached s) (FT.sizeCached t))
-/-- Concatenate two sequences (O(1), as one `FT.cat` node). `Seq.toList_append` is
-then the definition of `FT.toList` at `cat`, and `Seq.size_append` the size law. -/
-def Seq.append {A : Type} (s t : Seq A) : Seq A := FT.append s t
+def FingerTree.FT.append {A : Type} {l : Nat} (s t : FingerTree.FT A l) : FingerTree.FT A l :=
+  .cat s t (Nat.add (FingerTree.FT.sizeCached s) (FingerTree.FT.sizeCached t))
+/-- Concatenate two sequences (O(1), as one `FingerTree.FT.cat` node). `FingerTree.Seq.toList_append` is
+then the definition of `FingerTree.FT.toList` at `cat`, and `FingerTree.Seq.size_append` the size law. -/
+def FingerTree.Seq.append {A : Type} (s t : FingerTree.Seq A) : FingerTree.Seq A := FingerTree.FT.append s t
 /-- The leaf at index `i`. -/
-def Seq.get {A : Type} (s : Seq A) (i : Nat) : Option A := FT.get s i
+def FingerTree.Seq.get {A : Type} (s : FingerTree.Seq A) (i : Nat) : Option A := FingerTree.FT.get s i
 
 -- ## Laws
 
@@ -426,7 +426,7 @@ size), plus one regrouping lemma for the four-element digit that overflows. -/
 
 /-- `(a ++ (b ++ c)) ++ d = a ++ (b ++ (c ++ d))`: the regrouping an overflowing digit
 needs when a node moves into the middle. -/
-def List.append_four {A : Type} (a b c d : List A) :
+def FingerTree.List.append_four {A : Type} (a b c d : List A) :
     List.append (List.append a (List.append b c)) d =
       List.append a (List.append b (List.append c d)) :=
   Logic.Eq.trans
@@ -434,253 +434,253 @@ def List.append_four {A : Type} (a b c d : List A) :
     (Logic.Eq.congrArg (fun z => List.append a z) (List.append_assoc b c d))
 
 /-- `lengthGo` is the length plus the accumulator. -/
-def listLengthGo_add {A : Type} : (l : List A) → (acc : Nat) →
-    listLengthGo l acc = Nat.add (List.length l) acc
+def FingerTree.listLengthGo_add {A : Type} : (l : List A) → (acc : Nat) →
+    FingerTree.listLengthGo l acc = Nat.add (List.length l) acc
   | .nil, acc => rfl
-  | .cons _ xs, acc => Logic.Eq.congrArg Nat.succ (listLengthGo_add xs acc)
+  | .cons _ xs, acc => Logic.Eq.congrArg Nat.succ (FingerTree.listLengthGo_add xs acc)
 
 /-- `lengthGo` at zero is `List.length`. -/
-def listLengthGo_length {A : Type} (l : List A) :
-    listLengthGo l 0 = List.length l :=
-  Logic.Eq.trans (listLengthGo_add l 0) (Nat.add_zero (List.length l))
+def FingerTree.listLengthGo_length {A : Type} (l : List A) :
+    FingerTree.listLengthGo l 0 = List.length l :=
+  Logic.Eq.trans (FingerTree.listLengthGo_add l 0) (Nat.add_zero (List.length l))
 
 /-- The accumulator splits at `++`. -/
-def listLengthGo_append {A : Type} : (l m : List A) → (acc : Nat) →
-    listLengthGo (List.append l m) acc = listLengthGo l (listLengthGo m acc)
+def FingerTree.listLengthGo_append {A : Type} : (l m : List A) → (acc : Nat) →
+    FingerTree.listLengthGo (List.append l m) acc = FingerTree.listLengthGo l (FingerTree.listLengthGo m acc)
   | .nil, m, acc => rfl
-  | .cons _ xs, m, acc => Logic.Eq.congrArg Nat.succ (listLengthGo_append xs m acc)
+  | .cons _ xs, m, acc => Logic.Eq.congrArg Nat.succ (FingerTree.listLengthGo_append xs m acc)
 
 /-- The monoid accumulator splits at `++`. -/
-def listMeasureGo_append {A M : Type} [mo : Monoid M] [Measure A M] :
+def FingerTree.listMeasureGo_append {A M : Type} [mo : FingerTree.Monoid M] [FingerTree.Measure A M] :
     (l m : List A) → (acc : M) →
-      listMeasureGo (List.append l m) acc = listMeasureGo l (listMeasureGo m acc)
+      FingerTree.listMeasureGo (List.append l m) acc = FingerTree.listMeasureGo l (FingerTree.listMeasureGo m acc)
   | .nil, m, acc => rfl
   | .cons x xs, m, acc =>
-    Logic.Eq.congrArg (fun z => Monoid.mul (Measure.measure x) z) (listMeasureGo_append xs m acc)
+    Logic.Eq.congrArg (fun z => FingerTree.Monoid.mul (FingerTree.Measure.measure x) z) (FingerTree.listMeasureGo_append xs m acc)
 
 /-- Each element's measure equals the measure of its leaves, with an accumulator. -/
-def elemMeasureGo {A M : Type} [mo : Monoid M] [Measure A M] (law : Monoid.Lawful mo)
-    {l : Nat} : (e : Elem A l) → (acc : M) →
-      Monoid.mul (elemMeasure e) acc = listMeasureGo (elemToList e) acc
+def FingerTree.elemMeasureGo {A M : Type} [mo : FingerTree.Monoid M] [FingerTree.Measure A M] (law : FingerTree.Monoid.Lawful mo)
+    {l : Nat} : (e : FingerTree.Elem A l) → (acc : M) →
+      FingerTree.Monoid.mul (FingerTree.elemMeasure e) acc = FingerTree.listMeasureGo (FingerTree.elemToList e) acc
   | .base a, acc => rfl
   | .node2 a b _, acc =>
     Logic.Eq.trans
-      (law.1 (elemMeasure a) (elemMeasure b) acc)
+      (law.1 (FingerTree.elemMeasure a) (FingerTree.elemMeasure b) acc)
       (Logic.Eq.trans
-        (Logic.Eq.congrArg (fun z => Monoid.mul (elemMeasure a) z) (elemMeasureGo law b acc))
+        (Logic.Eq.congrArg (fun z => FingerTree.Monoid.mul (FingerTree.elemMeasure a) z) (FingerTree.elemMeasureGo law b acc))
         (Logic.Eq.trans
-          (elemMeasureGo law a (listMeasureGo (elemToList b) acc))
-          (Logic.Eq.symm (listMeasureGo_append (elemToList a) (elemToList b) acc))))
+          (FingerTree.elemMeasureGo law a (FingerTree.listMeasureGo (FingerTree.elemToList b) acc))
+          (Logic.Eq.symm (FingerTree.listMeasureGo_append (FingerTree.elemToList a) (FingerTree.elemToList b) acc))))
   | .node3 a b c _, acc =>
     Logic.Eq.trans
-      (law.1 (elemMeasure a) (Monoid.mul (elemMeasure b) (elemMeasure c)) acc)
+      (law.1 (FingerTree.elemMeasure a) (FingerTree.Monoid.mul (FingerTree.elemMeasure b) (FingerTree.elemMeasure c)) acc)
       (Logic.Eq.trans
-        (Logic.Eq.congrArg (fun z => Monoid.mul (elemMeasure a) z)
-          (law.1 (elemMeasure b) (elemMeasure c) acc))
+        (Logic.Eq.congrArg (fun z => FingerTree.Monoid.mul (FingerTree.elemMeasure a) z)
+          (law.1 (FingerTree.elemMeasure b) (FingerTree.elemMeasure c) acc))
         (Logic.Eq.trans
-          (Logic.Eq.congrArg (fun z => Monoid.mul (elemMeasure a) (Monoid.mul (elemMeasure b) z))
-            (elemMeasureGo law c acc))
+          (Logic.Eq.congrArg (fun z => FingerTree.Monoid.mul (FingerTree.elemMeasure a) (FingerTree.Monoid.mul (FingerTree.elemMeasure b) z))
+            (FingerTree.elemMeasureGo law c acc))
           (Logic.Eq.trans
-            (Logic.Eq.congrArg (fun z => Monoid.mul (elemMeasure a) z)
-              (elemMeasureGo law b (listMeasureGo (elemToList c) acc)))
+            (Logic.Eq.congrArg (fun z => FingerTree.Monoid.mul (FingerTree.elemMeasure a) z)
+              (FingerTree.elemMeasureGo law b (FingerTree.listMeasureGo (FingerTree.elemToList c) acc)))
             (Logic.Eq.trans
-              (elemMeasureGo law a
-                (listMeasureGo (elemToList b) (listMeasureGo (elemToList c) acc)))
+              (FingerTree.elemMeasureGo law a
+                (FingerTree.listMeasureGo (FingerTree.elemToList b) (FingerTree.listMeasureGo (FingerTree.elemToList c) acc)))
               (Logic.Eq.trans
-                (Logic.Eq.congrArg (fun z => listMeasureGo (elemToList a) z)
-                  (Logic.Eq.symm (listMeasureGo_append (elemToList b) (elemToList c) acc)))
-                (Logic.Eq.symm (listMeasureGo_append (elemToList a)
-                  (List.append (elemToList b) (elemToList c)) acc)))))))
+                (Logic.Eq.congrArg (fun z => FingerTree.listMeasureGo (FingerTree.elemToList a) z)
+                  (Logic.Eq.symm (FingerTree.listMeasureGo_append (FingerTree.elemToList b) (FingerTree.elemToList c) acc)))
+                (Logic.Eq.symm (FingerTree.listMeasureGo_append (FingerTree.elemToList a)
+                  (List.append (FingerTree.elemToList b) (FingerTree.elemToList c)) acc)))))))
 
 /-- A list of elements measures the concatenation of their leaves. -/
-def listElemMeasureGo_concat {A M : Type} [mo : Monoid M] [Measure A M]
-    (law : Monoid.Lawful mo) {l : Nat} : (xs : List (Elem A l)) → (acc : M) →
-      listElemMeasureGo xs acc = listMeasureGo (List.concatMap elemToList xs) acc
+def FingerTree.listElemMeasureGo_concat {A M : Type} [mo : FingerTree.Monoid M] [FingerTree.Measure A M]
+    (law : FingerTree.Monoid.Lawful mo) {l : Nat} : (xs : List (FingerTree.Elem A l)) → (acc : M) →
+      FingerTree.listElemMeasureGo xs acc = FingerTree.listMeasureGo (FingerTree.List.concatMap FingerTree.elemToList xs) acc
   | .nil, acc => rfl
   | .cons x xs, acc =>
     Logic.Eq.trans
-      (Logic.Eq.congrArg (fun z => Monoid.mul (elemMeasure x) z)
-        (listElemMeasureGo_concat law xs acc))
+      (Logic.Eq.congrArg (fun z => FingerTree.Monoid.mul (FingerTree.elemMeasure x) z)
+        (FingerTree.listElemMeasureGo_concat law xs acc))
       (Logic.Eq.trans
-        (elemMeasureGo law x (listMeasureGo (List.concatMap elemToList xs) acc))
-        (Logic.Eq.symm (listMeasureGo_append (elemToList x)
-          (List.concatMap elemToList xs) acc)))
+        (FingerTree.elemMeasureGo law x (FingerTree.listMeasureGo (FingerTree.List.concatMap FingerTree.elemToList xs) acc))
+        (Logic.Eq.symm (FingerTree.listMeasureGo_append (FingerTree.elemToList x)
+          (FingerTree.List.concatMap FingerTree.elemToList xs) acc)))
 
 /-- Each element's size equals the length of its leaves, with an accumulator. -/
-def elemSizeGo {A : Type} {l : Nat} : (e : Elem A l) → (acc : Nat) →
-    Nat.add (elemSize e) acc = listLengthGo (elemToList e) acc
+def FingerTree.elemSizeGo {A : Type} {l : Nat} : (e : FingerTree.Elem A l) → (acc : Nat) →
+    Nat.add (FingerTree.elemSize e) acc = FingerTree.listLengthGo (FingerTree.elemToList e) acc
   | .base _, acc => rfl
   | .node2 a b _, acc =>
     Logic.Eq.trans
-      (Nat.add_assoc (elemSize a) (elemSize b) acc)
+      (Nat.add_assoc (FingerTree.elemSize a) (FingerTree.elemSize b) acc)
       (Logic.Eq.trans
-        (Logic.Eq.congrArg (fun z => Nat.add (elemSize a) z) (elemSizeGo b acc))
+        (Logic.Eq.congrArg (fun z => Nat.add (FingerTree.elemSize a) z) (FingerTree.elemSizeGo b acc))
         (Logic.Eq.trans
-          (elemSizeGo a (listLengthGo (elemToList b) acc))
-          (Logic.Eq.symm (listLengthGo_append (elemToList a) (elemToList b) acc))))
+          (FingerTree.elemSizeGo a (FingerTree.listLengthGo (FingerTree.elemToList b) acc))
+          (Logic.Eq.symm (FingerTree.listLengthGo_append (FingerTree.elemToList a) (FingerTree.elemToList b) acc))))
   | .node3 a b c _, acc =>
     Logic.Eq.trans
-      (Nat.add_assoc (elemSize a) (Nat.add (elemSize b) (elemSize c)) acc)
+      (Nat.add_assoc (FingerTree.elemSize a) (Nat.add (FingerTree.elemSize b) (FingerTree.elemSize c)) acc)
       (Logic.Eq.trans
-        (Logic.Eq.congrArg (fun z => Nat.add (elemSize a) z)
-          (Nat.add_assoc (elemSize b) (elemSize c) acc))
+        (Logic.Eq.congrArg (fun z => Nat.add (FingerTree.elemSize a) z)
+          (Nat.add_assoc (FingerTree.elemSize b) (FingerTree.elemSize c) acc))
         (Logic.Eq.trans
-          (Logic.Eq.congrArg (fun z => Nat.add (elemSize a) (Nat.add (elemSize b) z))
-            (elemSizeGo c acc))
+          (Logic.Eq.congrArg (fun z => Nat.add (FingerTree.elemSize a) (Nat.add (FingerTree.elemSize b) z))
+            (FingerTree.elemSizeGo c acc))
           (Logic.Eq.trans
-            (Logic.Eq.congrArg (fun z => Nat.add (elemSize a) z)
-              (elemSizeGo b (listLengthGo (elemToList c) acc)))
+            (Logic.Eq.congrArg (fun z => Nat.add (FingerTree.elemSize a) z)
+              (FingerTree.elemSizeGo b (FingerTree.listLengthGo (FingerTree.elemToList c) acc)))
             (Logic.Eq.trans
-              (elemSizeGo a
-                (listLengthGo (elemToList b) (listLengthGo (elemToList c) acc)))
+              (FingerTree.elemSizeGo a
+                (FingerTree.listLengthGo (FingerTree.elemToList b) (FingerTree.listLengthGo (FingerTree.elemToList c) acc)))
               (Logic.Eq.trans
-                (Logic.Eq.congrArg (fun z => listLengthGo (elemToList a) z)
-                  (Logic.Eq.symm (listLengthGo_append (elemToList b) (elemToList c) acc)))
-                (Logic.Eq.symm (listLengthGo_append (elemToList a)
-                  (List.append (elemToList b) (elemToList c)) acc)))))))
+                (Logic.Eq.congrArg (fun z => FingerTree.listLengthGo (FingerTree.elemToList a) z)
+                  (Logic.Eq.symm (FingerTree.listLengthGo_append (FingerTree.elemToList b) (FingerTree.elemToList c) acc)))
+                (Logic.Eq.symm (FingerTree.listLengthGo_append (FingerTree.elemToList a)
+                  (List.append (FingerTree.elemToList b) (FingerTree.elemToList c)) acc)))))))
 
 /-- A list of elements has the length of the concatenation of their leaves. -/
-def listElemSizeGo_concat {A : Type} {l : Nat} : (xs : List (Elem A l)) → (acc : Nat) →
-    listElemSizeGo xs acc = listLengthGo (List.concatMap elemToList xs) acc
+def FingerTree.listElemSizeGo_concat {A : Type} {l : Nat} : (xs : List (FingerTree.Elem A l)) → (acc : Nat) →
+    FingerTree.listElemSizeGo xs acc = FingerTree.listLengthGo (FingerTree.List.concatMap FingerTree.elemToList xs) acc
   | .nil, acc => rfl
   | .cons x xs, acc =>
     Logic.Eq.trans
-      (Logic.Eq.congrArg (fun z => Nat.add (elemSize x) z) (listElemSizeGo_concat xs acc))
+      (Logic.Eq.congrArg (fun z => Nat.add (FingerTree.elemSize x) z) (FingerTree.listElemSizeGo_concat xs acc))
       (Logic.Eq.trans
-        (elemSizeGo x (listLengthGo (List.concatMap elemToList xs) acc))
-        (Logic.Eq.symm (listLengthGo_append (elemToList x)
-          (List.concatMap elemToList xs) acc)))
+        (FingerTree.elemSizeGo x (FingerTree.listLengthGo (FingerTree.List.concatMap FingerTree.elemToList xs) acc))
+        (Logic.Eq.symm (FingerTree.listLengthGo_append (FingerTree.elemToList x)
+          (FingerTree.List.concatMap FingerTree.elemToList xs) acc)))
 
 /-- **The measure law.** A tree's measure is the monoid fold of its leaves in order, for
 a lawful monoid. -/
-def FT.measureGo_toList {A M : Type} [mo : Monoid M] [Measure A M]
-    (law : Monoid.Lawful mo) {l : Nat} : (t : FT A l) → (acc : M) →
-      FT.measureGo t acc = listMeasureGo (FT.toList t) acc
+def FingerTree.FT.measureGo_toList {A M : Type} [mo : FingerTree.Monoid M] [FingerTree.Measure A M]
+    (law : FingerTree.Monoid.Lawful mo) {l : Nat} : (t : FingerTree.FT A l) → (acc : M) →
+      FingerTree.FT.measureGo t acc = FingerTree.listMeasureGo (FingerTree.FT.toList t) acc
   | .empty, acc => rfl
-  | .single e _, acc => elemMeasureGo law e acc
+  | .single e _, acc => FingerTree.elemMeasureGo law e acc
   | .cat s t _, acc =>
     Logic.Eq.trans
-      (FT.measureGo_toList law s (FT.measureGo t acc))
+      (FingerTree.FT.measureGo_toList law s (FingerTree.FT.measureGo t acc))
       (Logic.Eq.trans
-        (Logic.Eq.congrArg (fun z => listMeasureGo (FT.toList s) z)
-          (FT.measureGo_toList law t acc))
-        (Logic.Eq.symm (listMeasureGo_append (FT.toList s) (FT.toList t) acc)))
+        (Logic.Eq.congrArg (fun z => FingerTree.listMeasureGo (FingerTree.FT.toList s) z)
+          (FingerTree.FT.measureGo_toList law t acc))
+        (Logic.Eq.symm (FingerTree.listMeasureGo_append (FingerTree.FT.toList s) (FingerTree.FT.toList t) acc)))
   | .deep p m s _, acc =>
     Logic.Eq.trans
-      (listElemMeasureGo_concat law (Digit.toList p)
-        (FT.measureGo m (listElemMeasureGo (Digit.toList s) acc)))
+      (FingerTree.listElemMeasureGo_concat law (FingerTree.Digit.toList p)
+        (FingerTree.FT.measureGo m (FingerTree.listElemMeasureGo (FingerTree.Digit.toList s) acc)))
       (Logic.Eq.trans
         (Logic.Eq.congrArg
-          (fun z => listMeasureGo (List.concatMap elemToList (Digit.toList p)) z)
-          (FT.measureGo_toList law m (listElemMeasureGo (Digit.toList s) acc)))
+          (fun z => FingerTree.listMeasureGo (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p)) z)
+          (FingerTree.FT.measureGo_toList law m (FingerTree.listElemMeasureGo (FingerTree.Digit.toList s) acc)))
         (Logic.Eq.trans
           (Logic.Eq.congrArg
-            (fun z => listMeasureGo (List.concatMap elemToList (Digit.toList p))
-              (listMeasureGo (FT.toList m) z))
-            (listElemMeasureGo_concat law (Digit.toList s) acc))
+            (fun z => FingerTree.listMeasureGo (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p))
+              (FingerTree.listMeasureGo (FingerTree.FT.toList m) z))
+            (FingerTree.listElemMeasureGo_concat law (FingerTree.Digit.toList s) acc))
           (Logic.Eq.symm (Logic.Eq.trans
-            (listMeasureGo_append
-              (List.concatMap elemToList (Digit.toList p))
-              (List.append (FT.toList m) (List.concatMap elemToList (Digit.toList s))) acc)
+            (FingerTree.listMeasureGo_append
+              (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p))
+              (List.append (FingerTree.FT.toList m) (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList s))) acc)
             (Logic.Eq.congrArg
-              (fun z => listMeasureGo (List.concatMap elemToList (Digit.toList p)) z)
-              (listMeasureGo_append (FT.toList m)
-                (List.concatMap elemToList (Digit.toList s)) acc))))))
+              (fun z => FingerTree.listMeasureGo (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p)) z)
+              (FingerTree.listMeasureGo_append (FingerTree.FT.toList m)
+                (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList s)) acc))))))
 
 /-- **The size law.** A tree's size is the length of its leaves. -/
-def FT.sizeGo_toList {A : Type} {l : Nat} : (t : FT A l) → (acc : Nat) →
-    FT.sizeGo t acc = listLengthGo (FT.toList t) acc
+def FingerTree.FT.sizeGo_toList {A : Type} {l : Nat} : (t : FingerTree.FT A l) → (acc : Nat) →
+    FingerTree.FT.sizeGo t acc = FingerTree.listLengthGo (FingerTree.FT.toList t) acc
   | .empty, acc => rfl
-  | .single e _, acc => elemSizeGo e acc
+  | .single e _, acc => FingerTree.elemSizeGo e acc
   | .cat s t _, acc =>
     Logic.Eq.trans
-      (FT.sizeGo_toList s (FT.sizeGo t acc))
+      (FingerTree.FT.sizeGo_toList s (FingerTree.FT.sizeGo t acc))
       (Logic.Eq.trans
-        (Logic.Eq.congrArg (fun z => listLengthGo (FT.toList s) z)
-          (FT.sizeGo_toList t acc))
-        (Logic.Eq.symm (listLengthGo_append (FT.toList s) (FT.toList t) acc)))
+        (Logic.Eq.congrArg (fun z => FingerTree.listLengthGo (FingerTree.FT.toList s) z)
+          (FingerTree.FT.sizeGo_toList t acc))
+        (Logic.Eq.symm (FingerTree.listLengthGo_append (FingerTree.FT.toList s) (FingerTree.FT.toList t) acc)))
   | .deep p m s _, acc =>
     Logic.Eq.trans
-      (listElemSizeGo_concat (Digit.toList p)
-        (FT.sizeGo m (listElemSizeGo (Digit.toList s) acc)))
+      (FingerTree.listElemSizeGo_concat (FingerTree.Digit.toList p)
+        (FingerTree.FT.sizeGo m (FingerTree.listElemSizeGo (FingerTree.Digit.toList s) acc)))
       (Logic.Eq.trans
         (Logic.Eq.congrArg
-          (fun z => listLengthGo (List.concatMap elemToList (Digit.toList p)) z)
-          (FT.sizeGo_toList m (listElemSizeGo (Digit.toList s) acc)))
+          (fun z => FingerTree.listLengthGo (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p)) z)
+          (FingerTree.FT.sizeGo_toList m (FingerTree.listElemSizeGo (FingerTree.Digit.toList s) acc)))
         (Logic.Eq.trans
           (Logic.Eq.congrArg
-            (fun z => listLengthGo (List.concatMap elemToList (Digit.toList p))
-              (listLengthGo (FT.toList m) z))
-            (listElemSizeGo_concat (Digit.toList s) acc))
+            (fun z => FingerTree.listLengthGo (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p))
+              (FingerTree.listLengthGo (FingerTree.FT.toList m) z))
+            (FingerTree.listElemSizeGo_concat (FingerTree.Digit.toList s) acc))
           (Logic.Eq.symm (Logic.Eq.trans
-            (listLengthGo_append
-              (List.concatMap elemToList (Digit.toList p))
-              (List.append (FT.toList m) (List.concatMap elemToList (Digit.toList s))) acc)
+            (FingerTree.listLengthGo_append
+              (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p))
+              (List.append (FingerTree.FT.toList m) (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList s))) acc)
             (Logic.Eq.congrArg
-              (fun z => listLengthGo (List.concatMap elemToList (Digit.toList p)) z)
-              (listLengthGo_append (FT.toList m)
-                (List.concatMap elemToList (Digit.toList s)) acc))))))
+              (fun z => FingerTree.listLengthGo (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p)) z)
+              (FingerTree.listLengthGo_append (FingerTree.FT.toList m)
+                (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList s)) acc))))))
 
 /-- The size law, in the user-facing form. -/
-def FT.size_eq {A : Type} {l : Nat} (t : FT A l) :
-    FT.size t = List.length (FT.toList t) :=
-  Logic.Eq.trans (FT.sizeGo_toList t 0) (listLengthGo_length (FT.toList t))
+def FingerTree.FT.size_eq {A : Type} {l : Nat} (t : FingerTree.FT A l) :
+    FingerTree.FT.size t = List.length (FingerTree.FT.toList t) :=
+  Logic.Eq.trans (FingerTree.FT.sizeGo_toList t 0) (FingerTree.listLengthGo_length (FingerTree.FT.toList t))
 
 /-- The measure law, in the user-facing form. -/
-def FT.measure_eq {A M : Type} [mo : Monoid M] [Measure A M] (law : Monoid.Lawful mo)
-    {l : Nat} (t : FT A l) : FT.measure t = listMeasure (FT.toList t) :=
-  FT.measureGo_toList law t Monoid.one
+def FingerTree.FT.measure_eq {A M : Type} [mo : FingerTree.Monoid M] [FingerTree.Measure A M] (law : FingerTree.Monoid.Lawful mo)
+    {l : Nat} (t : FingerTree.FT A l) : FingerTree.FT.measure t = FingerTree.listMeasure (FingerTree.FT.toList t) :=
+  FingerTree.FT.measureGo_toList law t FingerTree.Monoid.one
 
 -- ### The deque laws
 
 /-- `listToListGo` is `concatMap` then the accumulator. -/
-def FT.listToListGo_toList {A : Type} {l : Nat} : (xs : List (Elem A l)) → (acc : List A) →
-    FT.listToListGo xs acc = List.append (List.concatMap elemToList xs) acc
+def FingerTree.FT.listToListGo_toList {A : Type} {l : Nat} : (xs : List (FingerTree.Elem A l)) → (acc : List A) →
+    FingerTree.FT.listToListGo xs acc = List.append (FingerTree.List.concatMap FingerTree.elemToList xs) acc
   | .nil, acc => rfl
   | .cons x xs, acc =>
     Logic.Eq.trans
-      (Logic.Eq.congrArg (fun z => List.append (elemToList x) z)
-        (FT.listToListGo_toList xs acc))
-      (Logic.Eq.symm (List.append_assoc (elemToList x) (List.concatMap elemToList xs) acc))
+      (Logic.Eq.congrArg (fun z => List.append (FingerTree.elemToList x) z)
+        (FingerTree.FT.listToListGo_toList xs acc))
+      (Logic.Eq.symm (List.append_assoc (FingerTree.elemToList x) (FingerTree.List.concatMap FingerTree.elemToList xs) acc))
 
 /-- `toListGo` is `toList` then the accumulator. -/
-def FT.toListGo_toList {A : Type} {l : Nat} : (t : FT A l) → (acc : List A) →
-    FT.toListGo t acc = List.append (FT.toList t) acc
+def FingerTree.FT.toListGo_toList {A : Type} {l : Nat} : (t : FingerTree.FT A l) → (acc : List A) →
+    FingerTree.FT.toListGo t acc = List.append (FingerTree.FT.toList t) acc
   | .empty, acc => rfl
   | .single e _, acc => rfl
   | .cat s t _, acc =>
     Logic.Eq.trans
-      (FT.toListGo_toList s (FT.toListGo t acc))
+      (FingerTree.FT.toListGo_toList s (FingerTree.FT.toListGo t acc))
       (Logic.Eq.trans
-        (Logic.Eq.congrArg (fun z => List.append (FT.toList s) z)
-          (FT.toListGo_toList t acc))
-        (Logic.Eq.symm (List.append_assoc (FT.toList s) (FT.toList t) acc)))
+        (Logic.Eq.congrArg (fun z => List.append (FingerTree.FT.toList s) z)
+          (FingerTree.FT.toListGo_toList t acc))
+        (Logic.Eq.symm (List.append_assoc (FingerTree.FT.toList s) (FingerTree.FT.toList t) acc)))
   | .deep p m s _, acc =>
     Logic.Eq.trans
-      (Logic.Eq.congrArg (fun z => FT.listToListGo (Digit.toList p) z)
-        (FT.toListGo_toList m (FT.listToListGo (Digit.toList s) acc)))
+      (Logic.Eq.congrArg (fun z => FingerTree.FT.listToListGo (FingerTree.Digit.toList p) z)
+        (FingerTree.FT.toListGo_toList m (FingerTree.FT.listToListGo (FingerTree.Digit.toList s) acc)))
       (Logic.Eq.trans
-        (FT.listToListGo_toList (Digit.toList p)
-          (List.append (FT.toList m) (FT.listToListGo (Digit.toList s) acc)))
+        (FingerTree.FT.listToListGo_toList (FingerTree.Digit.toList p)
+          (List.append (FingerTree.FT.toList m) (FingerTree.FT.listToListGo (FingerTree.Digit.toList s) acc)))
         (Logic.Eq.trans
           (Logic.Eq.congrArg (fun z => List.append
-              (List.concatMap elemToList (Digit.toList p))
-              (List.append (FT.toList m) z))
-            (FT.listToListGo_toList (Digit.toList s) acc))
+              (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p))
+              (List.append (FingerTree.FT.toList m) z))
+            (FingerTree.FT.listToListGo_toList (FingerTree.Digit.toList s) acc))
           (Logic.Eq.symm (Logic.Eq.trans
             (List.append_assoc
-              (List.concatMap elemToList (Digit.toList p))
-              (List.append (FT.toList m) (List.concatMap elemToList (Digit.toList s)))
+              (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p))
+              (List.append (FingerTree.FT.toList m) (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList s)))
               acc)
             (Logic.Eq.congrArg (fun z => List.append
-                (List.concatMap elemToList (Digit.toList p)) z)
-              (List.append_assoc (FT.toList m)
-                (List.concatMap elemToList (Digit.toList s)) acc))))))
+                (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p)) z)
+              (List.append_assoc (FingerTree.FT.toList m)
+                (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList s)) acc))))))
 
 /-- **Push on the back.** `push` appends one element, with an accumulator. -/
-def FT.toListGo_push {A : Type} {l : Nat} (t : FT A l) (e : Elem A l) (acc : List A) :
-    FT.toListGo (FT.push t e) acc =
-      FT.toListGo t (List.append (elemToList e) acc) :=
+def FingerTree.FT.toListGo_push {A : Type} {l : Nat} (t : FingerTree.FT A l) (e : FingerTree.Elem A l) (acc : List A) :
+    FingerTree.FT.toListGo (FingerTree.FT.push t e) acc =
+      FingerTree.FT.toListGo t (List.append (FingerTree.elemToList e) acc) :=
   match t with
   | .empty => rfl
   | .single a _ => rfl
@@ -689,34 +689,34 @@ def FT.toListGo_push {A : Type} {l : Nat} (t : FT A l) (e : Elem A l) (acc : Lis
   | .deep p m (.three a b c) _ => rfl
   | .deep p m (.four a b c d) _ =>
       Logic.Eq.trans
-        (Logic.Eq.congrArg (fun z => FT.listToListGo (Digit.toList p) z)
-          (FT.toListGo_push m (.node3 a b c
-            (Nat.add (elemSizeCached a) (Nat.add (elemSizeCached b) (elemSizeCached c))))
-            (List.append (elemToList d) (List.append (elemToList e) acc))))
-        (Logic.Eq.congrArg (fun z => FT.listToListGo (Digit.toList p) (FT.toListGo m z))
-          (List.append_four (elemToList a) (elemToList b) (elemToList c)
-            (List.append (elemToList d) (List.append (elemToList e) acc))))
+        (Logic.Eq.congrArg (fun z => FingerTree.FT.listToListGo (FingerTree.Digit.toList p) z)
+          (FingerTree.FT.toListGo_push m (.node3 a b c
+            (Nat.add (FingerTree.elemSizeCached a) (Nat.add (FingerTree.elemSizeCached b) (FingerTree.elemSizeCached c))))
+            (List.append (FingerTree.elemToList d) (List.append (FingerTree.elemToList e) acc))))
+        (Logic.Eq.congrArg (fun z => FingerTree.FT.listToListGo (FingerTree.Digit.toList p) (FingerTree.FT.toListGo m z))
+          (FingerTree.List.append_four (FingerTree.elemToList a) (FingerTree.elemToList b) (FingerTree.elemToList c)
+            (List.append (FingerTree.elemToList d) (List.append (FingerTree.elemToList e) acc))))
   | .cat s u _ =>
       -- the goal's two sides are this equation definitionally (the `cat` clause of
       -- `push` and of `toListGo`), so the `Nat.congrArg` alone is the proof
-      Logic.Eq.congrArg (fun z => FT.toListGo s z) (FT.toListGo_push u e acc)
+      Logic.Eq.congrArg (fun z => FingerTree.FT.toListGo s z) (FingerTree.FT.toListGo_push u e acc)
 
 /-- **Push on the back**, in the user-facing form:
-`toList (push t e) = toList t ++ elemToList e`. -/
-def FT.toList_push {A : Type} {l : Nat} (t : FT A l) (e : Elem A l) :
-    FT.toList (FT.push t e) = List.append (FT.toList t) (elemToList e) :=
-  Logic.Eq.trans (Logic.Eq.symm (List.append_nil (FT.toList (FT.push t e))))
-    (Logic.Eq.trans (Logic.Eq.symm (FT.toListGo_toList (FT.push t e) .nil))
-      (Logic.Eq.trans (FT.toListGo_push t e .nil)
-        (Logic.Eq.trans (FT.toListGo_toList t (List.append (elemToList e) .nil))
-          (Logic.Eq.congrArg (fun z => List.append (FT.toList t) z)
-            (List.append_nil (elemToList e))))))
+`toList (push t e) = toList t ++ FingerTree.elemToList e`. -/
+def FingerTree.FT.toList_push {A : Type} {l : Nat} (t : FingerTree.FT A l) (e : FingerTree.Elem A l) :
+    FingerTree.FT.toList (FingerTree.FT.push t e) = List.append (FingerTree.FT.toList t) (FingerTree.elemToList e) :=
+  Logic.Eq.trans (Logic.Eq.symm (List.append_nil (FingerTree.FT.toList (FingerTree.FT.push t e))))
+    (Logic.Eq.trans (Logic.Eq.symm (FingerTree.FT.toListGo_toList (FingerTree.FT.push t e) .nil))
+      (Logic.Eq.trans (FingerTree.FT.toListGo_push t e .nil)
+        (Logic.Eq.trans (FingerTree.FT.toListGo_toList t (List.append (FingerTree.elemToList e) .nil))
+          (Logic.Eq.congrArg (fun z => List.append (FingerTree.FT.toList t) z)
+            (List.append_nil (FingerTree.elemToList e))))))
 
 /-- **Push on the front.** `pushFront` prepends one element, with an accumulator. -/
-def FT.toListGo_pushFront {A : Type} {l : Nat} :
-    (t : FT A l) → (e : Elem A l) → (acc : List A) →
-      FT.toListGo (FT.pushFront t e) acc =
-        List.append (elemToList e) (FT.toListGo t acc)
+def FingerTree.FT.toListGo_pushFront {A : Type} {l : Nat} :
+    (t : FingerTree.FT A l) → (e : FingerTree.Elem A l) → (acc : List A) →
+      FingerTree.FT.toListGo (FingerTree.FT.pushFront t e) acc =
+        List.append (FingerTree.elemToList e) (FingerTree.FT.toListGo t acc)
   | .empty, e, acc => rfl
   | .single a _, e, acc => rfl
   | .deep (.one a) m s _, e, acc => rfl
@@ -724,77 +724,77 @@ def FT.toListGo_pushFront {A : Type} {l : Nat} :
   | .deep (.three a b c) m s _, e, acc => rfl
   | .deep (.four a b c d) m s _, e, acc =>
       Logic.Eq.trans
-        (Logic.Eq.congrArg (fun z => List.append (elemToList e)
-            (List.append (elemToList a) z))
-          (FT.toListGo_pushFront m (.node3 b c d
-            (Nat.add (elemSizeCached b) (Nat.add (elemSizeCached c) (elemSizeCached d))))
-            (FT.listToListGo (Digit.toList s) acc)))
-        (Logic.Eq.congrArg (fun z => List.append (elemToList e)
-            (List.append (elemToList a) z))
-          (List.append_four (elemToList b) (elemToList c) (elemToList d)
-            (FT.toListGo m (FT.listToListGo (Digit.toList s) acc))))
-  | .cat s t _, e, acc => FT.toListGo_pushFront s e (FT.toListGo t acc)
+        (Logic.Eq.congrArg (fun z => List.append (FingerTree.elemToList e)
+            (List.append (FingerTree.elemToList a) z))
+          (FingerTree.FT.toListGo_pushFront m (.node3 b c d
+            (Nat.add (FingerTree.elemSizeCached b) (Nat.add (FingerTree.elemSizeCached c) (FingerTree.elemSizeCached d))))
+            (FingerTree.FT.listToListGo (FingerTree.Digit.toList s) acc)))
+        (Logic.Eq.congrArg (fun z => List.append (FingerTree.elemToList e)
+            (List.append (FingerTree.elemToList a) z))
+          (FingerTree.List.append_four (FingerTree.elemToList b) (FingerTree.elemToList c) (FingerTree.elemToList d)
+            (FingerTree.FT.toListGo m (FingerTree.FT.listToListGo (FingerTree.Digit.toList s) acc))))
+  | .cat s t _, e, acc => FingerTree.FT.toListGo_pushFront s e (FingerTree.FT.toListGo t acc)
 
 /-- **Push on the front**, in the user-facing form:
-`toList (pushFront t e) = elemToList e ++ toList t`. -/
-def FT.toList_pushFront {A : Type} {l : Nat} (t : FT A l) (e : Elem A l) :
-    FT.toList (FT.pushFront t e) = List.append (elemToList e) (FT.toList t) :=
-  Logic.Eq.trans (Logic.Eq.symm (List.append_nil (FT.toList (FT.pushFront t e))))
-    (Logic.Eq.trans (Logic.Eq.symm (FT.toListGo_toList (FT.pushFront t e) .nil))
-      (Logic.Eq.trans (FT.toListGo_pushFront t e .nil)
-        (Logic.Eq.congrArg (fun z => List.append (elemToList e) z)
-          (Logic.Eq.trans (FT.toListGo_toList t .nil) (List.append_nil (FT.toList t))))))
+`toList (pushFront t e) = FingerTree.elemToList e ++ toList t`. -/
+def FingerTree.FT.toList_pushFront {A : Type} {l : Nat} (t : FingerTree.FT A l) (e : FingerTree.Elem A l) :
+    FingerTree.FT.toList (FingerTree.FT.pushFront t e) = List.append (FingerTree.elemToList e) (FingerTree.FT.toList t) :=
+  Logic.Eq.trans (Logic.Eq.symm (List.append_nil (FingerTree.FT.toList (FingerTree.FT.pushFront t e))))
+    (Logic.Eq.trans (Logic.Eq.symm (FingerTree.FT.toListGo_toList (FingerTree.FT.pushFront t e) .nil))
+      (Logic.Eq.trans (FingerTree.FT.toListGo_pushFront t e .nil)
+        (Logic.Eq.congrArg (fun z => List.append (FingerTree.elemToList e) z)
+          (Logic.Eq.trans (FingerTree.FT.toListGo_toList t .nil) (List.append_nil (FingerTree.FT.toList t))))))
 
-/-- `Seq.ofList` reads back as the list. -/
-def Seq.toList_ofList {A : Type} : (l : List A) → Seq.toList (Seq.ofList l) = l
+/-- `FingerTree.Seq.ofList` reads back as the list. -/
+def FingerTree.Seq.toList_ofList {A : Type} : (l : List A) → FingerTree.Seq.toList (FingerTree.Seq.ofList l) = l
   | .nil => rfl
   | .cons x xs =>
     Logic.Eq.trans
-      (FT.toList_pushFront (FT.ofList (List.map (fun a => Elem.base a) xs)) (.base x))
-      (Logic.Eq.congrArg (fun z => List.append (elemToList (.base x)) z) (Seq.toList_ofList xs))
+      (FingerTree.FT.toList_pushFront (FingerTree.FT.ofList (List.map (fun a => FingerTree.Elem.base a) xs)) (.base x))
+      (Logic.Eq.congrArg (fun z => List.append (FingerTree.elemToList (.base x)) z) (FingerTree.Seq.toList_ofList xs))
 
-/-- **The catenation law.** `Seq.append` reads as the two readings concatenated: one
-case per constructor pair, because `FT.append`'s empty checks are the definition. -/
-def Seq.toList_append {A : Type} (s t : Seq A) :
-    Seq.toList (Seq.append s t) = List.append (Seq.toList s) (Seq.toList t) :=
+/-- **The catenation law.** `FingerTree.Seq.append` reads as the two readings concatenated: one
+case per constructor pair, because `FingerTree.FT.append`'s empty checks are the definition. -/
+def FingerTree.Seq.toList_append {A : Type} (s t : FingerTree.Seq A) :
+    FingerTree.Seq.toList (FingerTree.Seq.append s t) = List.append (FingerTree.Seq.toList s) (FingerTree.Seq.toList t) :=
   rfl
 
-/-- **The catenation size law.** `Seq.size` adds up over `Seq.append`. -/
-def Seq.size_append {A : Type} (s t : Seq A) :
-    Seq.size (Seq.append s t) = Nat.add (Seq.size s) (Seq.size t) :=
-  Logic.Eq.trans (FT.size_eq (Seq.append s t))
-    (Logic.Eq.trans (Logic.Eq.congrArg List.length (Seq.toList_append s t))
-      (Logic.Eq.trans (List.length_append_eq (Seq.toList s) (Seq.toList t))
+/-- **The catenation size law.** `FingerTree.Seq.size` adds up over `FingerTree.Seq.append`. -/
+def FingerTree.Seq.size_append {A : Type} (s t : FingerTree.Seq A) :
+    FingerTree.Seq.size (FingerTree.Seq.append s t) = Nat.add (FingerTree.Seq.size s) (FingerTree.Seq.size t) :=
+  Logic.Eq.trans (FingerTree.FT.size_eq (FingerTree.Seq.append s t))
+    (Logic.Eq.trans (Logic.Eq.congrArg List.length (FingerTree.Seq.toList_append s t))
+      (Logic.Eq.trans (List.length_append_eq (FingerTree.Seq.toList s) (FingerTree.Seq.toList t))
         (Logic.Eq.trans
-          (Logic.Eq.congrArg (fun z => Nat.add z (List.length (Seq.toList t)))
-            (Logic.Eq.symm (FT.size_eq s)))
-          (Logic.Eq.congrArg (Nat.add (Seq.size s)) (Logic.Eq.symm (FT.size_eq t))))))
+          (Logic.Eq.congrArg (fun z => Nat.add z (List.length (FingerTree.Seq.toList t)))
+            (Logic.Eq.symm (FingerTree.FT.size_eq s)))
+          (Logic.Eq.congrArg (Nat.add (FingerTree.Seq.size s)) (Logic.Eq.symm (FingerTree.FT.size_eq t))))))
 
 -- ## Examples
 
-def ftExample : Seq Nat := Seq.push (Seq.push (Seq.push Seq.empty 1) 2) 3
+def FingerTree.ftExample : FingerTree.Seq Nat := FingerTree.Seq.push (FingerTree.Seq.push (FingerTree.Seq.push FingerTree.Seq.empty 1) 2) 3
 
-def ftExampleToList : Seq.toList ftExample = List.cons 1 (List.cons 2 (List.cons 3 .nil)) := rfl
-def ftExampleSize : Seq.size ftExample = 3 := rfl
-def ftExampleGet : Seq.get ftExample 2 = .some 3 := rfl
-def ftExampleGetOut : Seq.get ftExample 3 = .none := rfl
+def FingerTree.ftExampleToList : FingerTree.Seq.toList FingerTree.ftExample = List.cons 1 (List.cons 2 (List.cons 3 .nil)) := rfl
+def FingerTree.ftExampleSize : FingerTree.Seq.size FingerTree.ftExample = 3 := rfl
+def FingerTree.ftExampleGet : FingerTree.Seq.get FingerTree.ftExample 2 = .some 3 := rfl
+def FingerTree.ftExampleGetOut : FingerTree.Seq.get FingerTree.ftExample 3 = .none := rfl
 
-def ftExamplePop : Option (List Nat × Nat) :=
-  match Seq.pop ftExample with
-  | .some (t, x) => .some (Seq.toList t, x)
+def FingerTree.ftExamplePop : Option (List Nat × Nat) :=
+  match FingerTree.Seq.pop FingerTree.ftExample with
+  | .some (t, x) => .some (FingerTree.Seq.toList t, x)
   | .none => .none
 
-def ftExamplePopFront : Option (List Nat × Nat) :=
-  match Seq.popFront ftExample with
-  | .some (t, x) => .some (Seq.toList t, x)
+def FingerTree.ftExamplePopFront : Option (List Nat × Nat) :=
+  match FingerTree.Seq.popFront FingerTree.ftExample with
+  | .some (t, x) => .some (FingerTree.Seq.toList t, x)
   | .none => .none
 
-#term Seq.toList ftExample
-#term Seq.size ftExample
-#term Seq.get ftExample 1
-#term Seq.toList (Seq.pushFront ftExample 0)
-#term Seq.toList (Seq.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-#term Seq.size (Seq.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-#term ftExamplePop
-#term ftExamplePopFront
-#term Seq.toList (Seq.append ftExample (Seq.ofList [4, 5]))
+#term FingerTree.Seq.toList FingerTree.ftExample
+#term FingerTree.Seq.size FingerTree.ftExample
+#term FingerTree.Seq.get FingerTree.ftExample 1
+#term FingerTree.Seq.toList (FingerTree.Seq.pushFront FingerTree.ftExample 0)
+#term FingerTree.Seq.toList (FingerTree.Seq.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+#term FingerTree.Seq.size (FingerTree.Seq.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+#term FingerTree.ftExamplePop
+#term FingerTree.ftExamplePopFront
+#term FingerTree.Seq.toList (FingerTree.Seq.append FingerTree.ftExample (FingerTree.Seq.ofList [4, 5]))

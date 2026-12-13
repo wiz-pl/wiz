@@ -19,14 +19,14 @@ def fingerTreeGroup : Group where
   cases := [
     { name := "the tree checks: push, pushFront, append, get and ofList read back", run := fun _ =>
         okLibs ("import FingerTree\n" ++
-          "def q : Seq Nat := Seq.push (Seq.push (Seq.push Seq.empty 1) 2) 3\n" ++
-          "#term Seq.toList q\n" ++
-          "#term Seq.size q\n" ++
-          "#term Seq.get q 1\n" ++
-          "#term Seq.get q 9\n" ++
-          "#term Seq.toList (Seq.ofList [1, 2, 3, 4, 5])\n" ++
-          "#term Seq.toList (Seq.pushFront q 0)\n" ++
-          "#term Seq.toList (Seq.append q (Seq.ofList [4, 5]))\n")
+          "def q : FingerTree.Seq Nat := FingerTree.Seq.push (FingerTree.Seq.push (FingerTree.Seq.push FingerTree.Seq.empty 1) 2) 3\n" ++
+          "#term FingerTree.Seq.toList q\n" ++
+          "#term FingerTree.Seq.size q\n" ++
+          "#term FingerTree.Seq.get q 1\n" ++
+          "#term FingerTree.Seq.get q 9\n" ++
+          "#term FingerTree.Seq.toList (FingerTree.Seq.ofList [1, 2, 3, 4, 5])\n" ++
+          "#term FingerTree.Seq.toList (FingerTree.Seq.pushFront q 0)\n" ++
+          "#term FingerTree.Seq.toList (FingerTree.Seq.append q (FingerTree.Seq.ofList [4, 5]))\n")
           [
             ".cons 1 (.cons 2 (.cons 3 .nil))",
             "3",
@@ -38,24 +38,24 @@ def fingerTreeGroup : Group where
           ] },
     { name := "the size and measure laws, over Nat and over a non-commutative monoid", run := fun _ =>
         okLibs ("import FingerTree\n" ++
-          "def natLaw : Monoid.Lawful (Monoid.mk 0 Nat.add) :=\n" ++
+          "def natLaw : FingerTree.Monoid.Lawful (FingerTree.Monoid.mk 0 Nat.add) :=\n" ++
           "  (Nat.add_assoc, (fun a => rfl, Nat.add_zero))\n" ++
-          "instance : Measure Nat Nat := Measure.mk (fun n => n)\n" ++
-          "instance : Monoid (List Nat) := Monoid.mk List.nil List.append\n" ++
-          "def listLaw : Monoid.Lawful (Monoid.mk List.nil List.append) :=\n" ++
+          "instance : FingerTree.Measure Nat Nat := FingerTree.Measure.mk (fun n => n)\n" ++
+          "instance : FingerTree.Monoid (List Nat) := FingerTree.Monoid.mk List.nil List.append\n" ++
+          "def listLaw : FingerTree.Monoid.Lawful (FingerTree.Monoid.mk List.nil List.append) :=\n" ++
           "  (List.append_assoc (A := Nat), (fun a => rfl, List.append_nil))\n" ++
-          "instance : Measure Nat (List Nat) := Measure.mk (fun n => List.cons n List.nil)\n" ++
-          "def q : Seq Nat := Seq.ofList [1, 2, 3]\n" ++
-          "def sizeLaw : Seq.size q = List.length (Seq.toList q) := FT.size_eq q\n" ++
-          "def measureLaw : (Seq.measure q : Nat) = (listMeasure (Seq.toList q) : Nat) :=\n" ++
-          "  FT.measure_eq natLaw q\n" ++
-          "def listMeasureLaw : (Seq.measure q : List Nat) = (listMeasure (Seq.toList q) : List Nat) :=\n" ++
-          "  FT.measure_eq listLaw q\n" ++
-          "def mq : Nat := Seq.measure q\n" ++
-          "def lq : List Nat := Seq.measure q\n" ++
+          "instance : FingerTree.Measure Nat (List Nat) := FingerTree.Measure.mk (fun n => List.cons n List.nil)\n" ++
+          "def q : FingerTree.Seq Nat := FingerTree.Seq.ofList [1, 2, 3]\n" ++
+          "def sizeLaw : FingerTree.Seq.size q = List.length (FingerTree.Seq.toList q) := FingerTree.FT.size_eq q\n" ++
+          "def measureLaw : (FingerTree.Seq.measure q : Nat) = (FingerTree.listMeasure (FingerTree.Seq.toList q) : Nat) :=\n" ++
+          "  FingerTree.FT.measure_eq natLaw q\n" ++
+          "def listMeasureLaw : (FingerTree.Seq.measure q : List Nat) = (FingerTree.listMeasure (FingerTree.Seq.toList q) : List Nat) :=\n" ++
+          "  FingerTree.FT.measure_eq listLaw q\n" ++
+          "def mq : Nat := FingerTree.Seq.measure q\n" ++
+          "def lq : List Nat := FingerTree.Seq.measure q\n" ++
           "#term mq\n" ++
           "#term lq\n" ++
-          "#term Nat.beq (Seq.size q) 3\n")
+          "#term Nat.beq (FingerTree.Seq.size q) 3\n")
           [
             "6",
             ".cons 1 (.cons 2 (.cons 3 .nil))",
@@ -63,25 +63,25 @@ def fingerTreeGroup : Group where
           ] },
     { name := "the deque laws: push, pushFront, catenate, pop, popFront", run := fun _ =>
         okLibs ("import FingerTree\n" ++
-          "def q : Seq Nat := Seq.ofList [1, 2, 3]\n" ++
-          "def r : Seq Nat := Seq.ofList [4, 5]\n" ++
-          "def pushLaw : Seq.toList (Seq.push q 4) = List.append (Seq.toList q) [4] :=\n" ++
-          "  FT.toList_push q (.base 4)\n" ++
-          "def pushFrontLaw : Seq.toList (Seq.pushFront q 0) = List.append [0] (Seq.toList q) :=\n" ++
-          "  FT.toList_pushFront q (.base 0)\n" ++
-          "def appendLaw : Seq.toList (Seq.append q r) =\n" ++
-          "    List.append (Seq.toList q) (Seq.toList r) := Seq.toList_append q r\n" ++
-          "def ofListLaw : Seq.toList q = [1, 2, 3] :=\n" ++
-          "  Seq.toList_ofList (A := Nat) [1, 2, 3]\n" ++
-          "def appendSizeLaw : Seq.size (Seq.append q r) =\n" ++
-          "    Nat.add (Seq.size q) (Seq.size r) := Seq.size_append q r\n" ++
+          "def q : FingerTree.Seq Nat := FingerTree.Seq.ofList [1, 2, 3]\n" ++
+          "def r : FingerTree.Seq Nat := FingerTree.Seq.ofList [4, 5]\n" ++
+          "def pushLaw : FingerTree.Seq.toList (FingerTree.Seq.push q 4) = List.append (FingerTree.Seq.toList q) [4] :=\n" ++
+          "  FingerTree.FT.toList_push q (.base 4)\n" ++
+          "def pushFrontLaw : FingerTree.Seq.toList (FingerTree.Seq.pushFront q 0) = List.append [0] (FingerTree.Seq.toList q) :=\n" ++
+          "  FingerTree.FT.toList_pushFront q (.base 0)\n" ++
+          "def appendLaw : FingerTree.Seq.toList (FingerTree.Seq.append q r) =\n" ++
+          "    List.append (FingerTree.Seq.toList q) (FingerTree.Seq.toList r) := FingerTree.Seq.toList_append q r\n" ++
+          "def ofListLaw : FingerTree.Seq.toList q = [1, 2, 3] :=\n" ++
+          "  FingerTree.Seq.toList_ofList (A := Nat) [1, 2, 3]\n" ++
+          "def appendSizeLaw : FingerTree.Seq.size (FingerTree.Seq.append q r) =\n" ++
+          "    Nat.add (FingerTree.Seq.size q) (FingerTree.Seq.size r) := FingerTree.Seq.size_append q r\n" ++
           "def popQ : Option (List Nat × Nat) :=\n" ++
-          "  match Seq.pop q with\n" ++
-          "  | .some (t, x) => .some (Seq.toList t, x)\n" ++
+          "  match FingerTree.Seq.pop q with\n" ++
+          "  | .some (t, x) => .some (FingerTree.Seq.toList t, x)\n" ++
           "  | .none => .none\n" ++
           "def popFrontQ : Option (List Nat × Nat) :=\n" ++
-          "  match Seq.popFront q with\n" ++
-          "  | .some (t, x) => .some (Seq.toList t, x)\n" ++
+          "  match FingerTree.Seq.popFront q with\n" ++
+          "  | .some (t, x) => .some (FingerTree.Seq.toList t, x)\n" ++
           "  | .none => .none\n" ++
           "#term popQ\n" ++
           "#term popFrontQ\n")
@@ -91,36 +91,36 @@ def fingerTreeGroup : Group where
           ] },
     { name := "ten elements across the levels: four pops and popFronts rebuild the middle", run := fun _ =>
         okLibs ("import FingerTree\n" ++
-          "def q5 : Seq Nat := Seq.ofList [0, 1, 2, 3, 4]\n" ++
-          "def q : Seq Nat := Seq.push (Seq.push (Seq.push (Seq.push (Seq.push q5 5) 6) 7) 8) 9\n" ++
-          "def popN : Nat → Seq Nat → Option (Seq Nat × Nat)\n" ++
+          "def q5 : FingerTree.Seq Nat := FingerTree.Seq.ofList [0, 1, 2, 3, 4]\n" ++
+          "def q : FingerTree.Seq Nat := FingerTree.Seq.push (FingerTree.Seq.push (FingerTree.Seq.push (FingerTree.Seq.push (FingerTree.Seq.push q5 5) 6) 7) 8) 9\n" ++
+          "def popN : Nat → FingerTree.Seq Nat → Option (FingerTree.Seq Nat × Nat)\n" ++
           "  | .zero, _ => .none\n" ++
-          "  | .succ k, s => match Seq.pop s with\n" ++
+          "  | .succ k, s => match FingerTree.Seq.pop s with\n" ++
           "    | .none => .none\n" ++
           "    | .some (t, x) => match k with\n" ++
           "      | .zero => .some (t, x)\n" ++
           "      | .succ _ => popN k t\n" ++
-          "def popFrontN : Nat → Seq Nat → Option (Seq Nat × Nat)\n" ++
+          "def popFrontN : Nat → FingerTree.Seq Nat → Option (FingerTree.Seq Nat × Nat)\n" ++
           "  | .zero, _ => .none\n" ++
-          "  | .succ k, s => match Seq.popFront s with\n" ++
+          "  | .succ k, s => match FingerTree.Seq.popFront s with\n" ++
           "    | .none => .none\n" ++
           "    | .some (t, x) => match k with\n" ++
           "      | .zero => .some (t, x)\n" ++
           "      | .succ _ => popFrontN k t\n" ++
           "def pop4List : Option (List Nat × Nat) :=\n" ++
           "  match popN 4 q with\n" ++
-          "  | .some (t, x) => .some (Seq.toList t, x)\n" ++
+          "  | .some (t, x) => .some (FingerTree.Seq.toList t, x)\n" ++
           "  | .none => .none\n" ++
           "def front4List : Option (List Nat × Nat) :=\n" ++
           "  match popFrontN 4 q with\n" ++
-          "  | .some (t, x) => .some (Seq.toList t, x)\n" ++
+          "  | .some (t, x) => .some (FingerTree.Seq.toList t, x)\n" ++
           "  | .none => .none\n" ++
           "#term pop4List\n" ++
           "#term front4List\n" ++
-          "#term Seq.get q 9\n" ++
-          "#term Seq.get q 10\n" ++
-          "#term Seq.size q\n" ++
-          "#term Seq.toList (Seq.pushFront q 100)\n")
+          "#term FingerTree.Seq.get q 9\n" ++
+          "#term FingerTree.Seq.get q 10\n" ++
+          "#term FingerTree.Seq.size q\n" ++
+          "#term FingerTree.Seq.toList (FingerTree.Seq.pushFront q 100)\n")
           [
             ".some (.cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))), 6)",
             ".some (.cons 4 (.cons 5 (.cons 6 (.cons 7 (.cons 8 (.cons 9 .nil))))), 3)",
