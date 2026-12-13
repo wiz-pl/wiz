@@ -1,5 +1,7 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Llvm
+import Std
+import IO
 namespace __root__
 -- ------------------------------------------------------------------------------------
 -- **The C printer over the IR** (C7). The destination of this backend is one printer
@@ -24,7 +26,7 @@ namespace __root__
 -- nested pairs.)
 
 -- the C name of an IR variable (variables are unique within a declaration)
-def cirVar (x : Nat) : String := "x" +++ Nat.toString x
+def cirVar (x : Nat) : String := "x" +++ IO.Nat.toString x
 
 def cirDName (n : String) : String := "d_" +++ mangle n
 def cirWName (n : String) : String := "w_" +++ mangle n
@@ -55,7 +57,7 @@ def cirArr (xs : List Nat) : String := match xs with
 def cirApply (f : String) (xs : List Nat) : String := match xs with
   | .nil => f
   | .cons a .nil => "ap(" +++ f +++ ", " +++ cirVar a +++ ")"
-  | .cons _ _ => "apn(" +++ f +++ ", " +++ Nat.toString (lenL xs) +++ ", " +++ cirArr xs +++ ")"
+  | .cons _ _ => "apn(" +++ f +++ ", " +++ IO.Nat.toString (lenL xs) +++ ", " +++ cirArr xs +++ ")"
 
 -- `proj i x`: `i` seconds (a payload's field `k` is `proj 0` of `k` seconds)
 def cirTails : Nat → String → String
@@ -72,14 +74,14 @@ partial def cirEx (ar : List (String × Nat)) (e : IREx) : String := match e wit
   -- big-number object; the folded constant is exact)
   | .lit n => natLitC n
   | .ctor t as => match as with
-    | .nil => "BOX(" +++ Nat.toString t +++ ")"
-    | .cons _ _ => "mkobj(" +++ Nat.toString t +++ ", " +++ Nat.toString (lenL as) +++ ", " +++ cirArr as +++ ")"
+    | .nil => "BOX(" +++ IO.Nat.toString t +++ ")"
+    | .cons _ _ => "mkobj(" +++ IO.Nat.toString t +++ ", " +++ IO.Nat.toString (lenL as) +++ ", " +++ cirArr as +++ ")"
   | .proj i y => cirProj i (cirVar y)
   | .fap f as => match cirArityIn ar f with
     | .zero => cirGetName f +++ "()"
     | .succ _ => cirDName f +++ "(" +++ cirComma (cirVars as) +++ ")"
-  | .pap f as => "mkfun(" +++ cirWName f +++ ", " +++ Nat.toString (cirArityIn ar f) +++ ", " +++
-      Nat.toString (lenL as) +++ ", " +++ cirArr as +++ ")"
+  | .pap f as => "mkfun(" +++ cirWName f +++ ", " +++ IO.Nat.toString (cirArityIn ar f) +++ ", " +++
+      IO.Nat.toString (lenL as) +++ ", " +++ cirArr as +++ ")"
   | .ap f as => cirApply (cirVar f) as
   | .prim op as => match dropPrefix (strChars "externval:") (strChars op) with
     -- a native used as a value: the runtime's closure for it (`get_g()`), no application
@@ -131,16 +133,16 @@ def cirArgList (i : Nat) : List Nat → String
   | .nil => ""
   | .cons _ rest => (match i with
     | .zero => ""
-    | .succ _ => ", ") +++ "a[" +++ Nat.toString i +++ "]" +++ cirArgList (i + 1) rest
+    | .succ _ => ", ") +++ "a[" +++ IO.Nat.toString i +++ "]" +++ cirArgList (i + 1) rest
 
 -- a jump's parameters assigned from the jump's arguments through temporaries (an
 -- argument may be a parameter)
 def cirTemps (i : Nat) (as : List Nat) : String := match as with
   | .nil => ""
-  | .cons a rest => "V tc_" +++ Nat.toString i +++ " = " +++ cirVar a +++ "; " +++ cirTemps (i + 1) rest
+  | .cons a rest => "V tc_" +++ IO.Nat.toString i +++ " = " +++ cirVar a +++ "; " +++ cirTemps (i + 1) rest
 def cirSets (i : Nat) : List Nat → String
   | .nil => ""
-  | .cons p rest => cirVar p +++ " = tc_" +++ Nat.toString i +++ "; " +++ cirSets (i + 1) rest
+  | .cons p rest => cirVar p +++ " = tc_" +++ IO.Nat.toString i +++ "; " +++ cirSets (i + 1) rest
 
 def cirJoinGo (j : Nat) : List (Nat × List Nat) → List Nat
   | .nil => .nil
@@ -153,7 +155,7 @@ inductive IS where
   | mk (n : Nat)
 
 def cirFresh (st : IS) (base : String) : String × IS := match st with
-  | .mk n => (base +++ Nat.toString n, .mk (n + 1))
+  | .mk n => (base +++ IO.Nat.toString n, .mk (n + 1))
 
 inductive IBR where
   | mk (code : Doc) (st : IS)
@@ -165,7 +167,7 @@ partial def cirCases (ar : List (String × Nat)) (self : String) (ps : List Nat)
   | .nil => .mk (.t "") st
   | .cons b rest => match cirBody ar self ps js st b with
     | .mk bc st1 => match cirCases ar self ps js st1 (k + 1) rest with
-      | .mk rc st2 => .mk (.t ("case " +++ Nat.toString k +++ ": { ") ⧺ bc ⧺ .t "break; } " ⧺ rc) st2
+      | .mk rc st2 => .mk (.t ("case " +++ IO.Nat.toString k +++ ": { ") ⧺ bc ⧺ .t "break; } " ⧺ rc) st2
 
 partial def cirBody (ar : List (String × Nat)) (self : String) (ps : List Nat)
     (js : List (Nat × List Nat)) (st : IS) (b : IRB) : IBR := match b with
@@ -187,9 +189,9 @@ partial def cirBody (ar : List (String × Nat)) (self : String) (ps : List Nat)
     let js2 := List.cons (j, jps) js;
     match cirBody ar self ps js2 st k with
     | .mk kc st1 => match cirBody ar self ps js2 st1 body with
-      | .mk bc st2 => .mk (kc ⧺ .t ("j" +++ Nat.toString j +++ ": { ") ⧺ bc ⧺ .t "} ") st2
+      | .mk bc st2 => .mk (kc ⧺ .t ("j" +++ IO.Nat.toString j +++ ": { ") ⧺ bc ⧺ .t "} ") st2
   | .jmp j as => .mk (.t ("{ " +++ cirTemps 0 as +++ cirSets 0 (cirJoin js j) +++ "goto j" +++
-        Nat.toString j +++ "; } ")) st
+        IO.Nat.toString j +++ "; } ")) st
   | .dupB x rest => match cirBody ar self ps js st rest with
     | .mk rc st1 => .mk (.t ("inc(" +++ cirVar x +++ "); ") ⧺ rc) st1
   | .dropB x rest => match cirBody ar self ps js st rest with
@@ -222,7 +224,7 @@ def cirDeclDocs (ar : List (String × Nat)) (d : IRDecl) : List Doc := match d w
       | .cons _ _ =>
         .cons (.t ("V d_" +++ m +++ "(" +++ cirParamDecls ps +++ ") { " +++ decls +++ "top_: ; ") ⧺ bc ⧺ .t "}")
           (.cons (.t ("static V w_" +++ m +++ "(V *a) { return d_" +++ m +++ "(" +++ cirArgList 0 ps +++ "); }"))
-            (.cons (.t ("static V mk_" +++ m +++ "(void) { return native(w_" +++ m +++ ", " +++ Nat.toString (lenL ps) +++ "); }"))
+            (.cons (.t ("static V mk_" +++ m +++ "(void) { return native(w_" +++ m +++ ", " +++ IO.Nat.toString (lenL ps) +++ "); }"))
               (.cons (.t ("V get_" +++ m +++ "(void) { static V c = 0; return rt_caf(&c, mk_" +++ m +++ "); }")) .nil)))
 
 def cirDeclDocsAll (ar : List (String × Nat)) : List IRDecl → List Doc
@@ -259,7 +261,7 @@ def genProgramIR (header lib unbox : Bool) (gs : Globals) : List Doc := match gs
     | .true => cirErr "--rc-ir: no --header in this slice (exports keep the old --rc emitter)"
     | .false => match lib with
       | .true => cirErr "--rc-ir: no --lib/--no-main in this slice (exports keep the old --rc emitter)"
-      | .false => match eraseGlobals .false unbox ffi all .nil .nil (Array.size all) with
+      | .false => match eraseGlobals .false unbox ffi all .nil .nil (Std.Array.size all) with
         | .err m => cirErr m
         | .ok es0 =>
           let es := liftAll es0;

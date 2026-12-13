@@ -1,5 +1,6 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Inductive
+import Text
 namespace __root__
 -- the result of elaborating a term: the term, its type, the metavariables
 inductive TE where
@@ -14,9 +15,9 @@ inductive TE where
 -- replaces one chain arm, with the arm's body unchanged: a handler takes the node and
 -- returns its result, so the table decides *which* arm runs and nothing else.
 --
--- A lookup is one string comparison (`StrMap.findD`), the same test the arm it replaces
+-- A lookup is one string comparison (`Std.StrMap.findD`), the same test the arm it replaces
 -- made. A kind with no key gets the `none` handler `kindEntryInfer`/`kindEntryCheck`
--- pass to `StrMap.findD`, which answers "not mine" for every query, so the caller's
+-- pass to `Std.StrMap.findD`, which answers "not mine" for every query, so the caller's
 -- fallthrough runs exactly as the last arm's `.false` did.
 --
 -- What the table cannot express is a chain whose *order* is load-bearing — `checkT0`'s
@@ -26,28 +27,28 @@ inductive TE where
 -- an entry is a pair, `(infer, check)`: a `structure` would add its field count to
 -- `mk`, and every entry would have to carry it
 -- two aliases rather than one pair type: an inference entry and a checking entry never
--- live in the same list, so each table's `StrMap` has its own element type (and a pair
+-- live in the same list, so each table's `Std.StrMap` has its own element type (and a pair
 -- type would also need the `mk` the inferencer will not infer for it here)
 def InferEntry : Type := Globals → ES → Cx → Syntax → Option SpT → Option TE
 def CheckEntry : Type := Globals → ES → Cx → Syntax → Val → Option SpT → Option TE
-def kindTableGoInfer (entries : List (String × InferEntry)) (m : StrMap InferEntry) : StrMap InferEntry :=
+def kindTableGoInfer (entries : List (String × InferEntry)) (m : Std.StrMap InferEntry) : Std.StrMap InferEntry :=
   match entries with
   | .nil => m
   | .cons pair rest => match pair with
-    | (k, f) => kindTableGoInfer rest (StrMap.insert m (Str.ofString k) f)
-def kindTableInfer (entries : List (String × InferEntry)) : StrMap InferEntry := kindTableGoInfer entries StrMap.empty
-def kindTableGoCheck (entries : List (String × CheckEntry)) (m : StrMap CheckEntry) : StrMap CheckEntry :=
+    | (k, f) => kindTableGoInfer rest (Std.StrMap.insert m (Std.Str.ofString k) f)
+def kindTableInfer (entries : List (String × InferEntry)) : Std.StrMap InferEntry := kindTableGoInfer entries Std.StrMap.empty
+def kindTableGoCheck (entries : List (String × CheckEntry)) (m : Std.StrMap CheckEntry) : Std.StrMap CheckEntry :=
   match entries with
   | .nil => m
   | .cons pair rest => match pair with
-    | (k, f) => kindTableGoCheck rest (StrMap.insert m (Str.ofString k) f)
-def kindTableCheck (entries : List (String × CheckEntry)) : StrMap CheckEntry := kindTableGoCheck entries StrMap.empty
-def kindEntryCheck (tab : StrMap CheckEntry) (k : String) (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp : Option SpT) (d : TE) : TE :=
-  match StrMap.findD tab (Str.ofString k) (fun _ _ _ _ _ _ => .none) gs es cx s ty sp with
+    | (k, f) => kindTableGoCheck rest (Std.StrMap.insert m (Std.Str.ofString k) f)
+def kindTableCheck (entries : List (String × CheckEntry)) : Std.StrMap CheckEntry := kindTableGoCheck entries Std.StrMap.empty
+def kindEntryCheck (tab : Std.StrMap CheckEntry) (k : String) (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp : Option SpT) (d : TE) : TE :=
+  match Std.StrMap.findD tab (Std.Str.ofString k) (fun _ _ _ _ _ _ => .none) gs es cx s ty sp with
   | .some r => r
   | .none => d
-def kindEntryInfer (tab : StrMap InferEntry) (k : String) (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) (d : TE) : TE :=
-  match StrMap.findD tab (Str.ofString k) (fun _ _ _ _ _ => .none) gs es cx s sp with
+def kindEntryInfer (tab : Std.StrMap InferEntry) (k : String) (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) (d : TE) : TE :=
+  match Std.StrMap.findD tab (Std.Str.ofString k) (fun _ _ _ _ _ => .none) gs es cx s sp with
   | .some r => r
   | .none => d
 -- (D6) the term-level entry points attach the current syntax node's start to an error
@@ -57,11 +58,11 @@ def markTE (sp : Option SpT) : TE → TE
   | .err m => .err (errMarkIf sp m)
 -- a global's implicit parameters (by its index from the latest)
 def globalMask (gs : Globals) (i : Nat) : List BKind := match gs with
-  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match Std.Array.getD all (Std.Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk _ _ _ _ _ m _ => m
 -- a global's parameter names (A9: named arguments)
 def globalNames (gs : Globals) (i : Nat) : List String := match gs with
-  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match Std.Array.getD all (Std.Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk _ _ _ _ _ _ ns => ns
 -- Pattern matching in definitions (stages 16b, 16e): `def f (ps) : R := match x, y with
 -- | p₁, q₁ => rhs₁ …`, the scrutinees parameters and `R` not mentioning them, is
@@ -159,7 +160,7 @@ partial def patOf (gs : Globals) (T : String) (p : Syntax) : Pat := match strEq 
   -- a numeral: `0` is `.zero`, `n + 1` is `.succ n`
   | .true => match numValue p with
     | .zero => .ctor "zero" .nil
-    | .succ k => .ctor "succ" (one (mkNode "term.num" (one (.atom (Nat.toString k)))))
+    | .succ k => .ctor "succ" (one (mkNode "term.num" (one (.atom (IO.Nat.toString k)))))
   | .false => match strEq (kindOf p) "term.app" with
     | .true => match addHead (identOf (kid p 0)) with
       -- `a + (k + 1)` (from `infixl " + " => Nat.add`) is `.succ (a + k)`
@@ -169,7 +170,7 @@ partial def patOf (gs : Globals) (T : String) (p : Syntax) : Pat := match strEq 
             | .zero => patOf gs T a
             | .succ k => .ctor "succ" (one (match k with
               | .zero => a
-              | _ => mkNode "term.app" (.cons (kid p 0) (one (mkNull (.cons a (one (mkNode "term.num" (one (.atom (Nat.toString k)))))))))))
+              | _ => mkNode "term.app" (.cons (kid p 0) (one (mkNull (.cons a (one (mkNode "term.num" (one (.atom (IO.Nat.toString k)))))))))))
           | .false => .any "_"
         | _ => .any "_"
       | .false => match headCtor gs T (kid p 0) with
@@ -369,11 +370,11 @@ def headTm : Tm → Tm
 def ihNamesOf (ihLvls : List Nat) : List Bind → List IHName
   | .nil => .nil
   | .cons (.mk x (.mk l _ _ _)) rest => match elemNat l ihLvls with
-    | .true => .cons (.mk x (String.append "ih✝" (Nat.toString l))) (ihNamesOf ihLvls rest)
+    | .true => .cons (.mk x (String.append "ih✝" (IO.Nat.toString l))) (ihNamesOf ihLvls rest)
     | .false => ihNamesOf ihLvls rest
 def ihLvlNames : List Nat → List String
   | .nil => .nil
-  | .cons l rest => .cons (String.append "ih✝" (Nat.toString l)) (ihLvlNames rest)
+  | .cons l rest => .cons (String.append "ih✝" (IO.Nat.toString l)) (ihLvlNames rest)
 -- `let q x : A := v; b`: a `letq` unless `q` is ω
 def letTm (q : Q) (A v b : Tm) : Tm := match q with
   | .qw => .letE A v b
@@ -441,7 +442,7 @@ def ihLetsT (M : Tm) (md d0 F : Nat) : Cx → Nat → List Nat → IHL
     let ty := shiftTm (d0 + F + r - md) 0 M;
     let val : Tm := .fst (sndN r (.var (F + r)));
     let env := TCtx.env (Cx.c cx);
-    match ihLetsT M md d0 F (Cx.define cx (String.append "ih✝" (Nat.toString l)) (eval env val) (eval env ty)) (r + 1) rest with
+    match ihLetsT M md d0 F (Cx.define cx (String.append "ih✝" (IO.Nat.toString l)) (eval env val) (eval env ty)) (r + 1) rest with
     | .mk w cx' => .mk (fun b => .letE ty val (w b)) cx'
 -- `let x : A := var` for each bind
 def bindLetsT (body : Tm) : Cx → List Bind → Tm
@@ -559,7 +560,7 @@ def ihLetsB (gs : Globals) (MB0 MB : Tm) (md d0 F np L : Nat) (args : Tms) (I id
       | .some H => match same with
         | .true => piH H (shiftTm (D + 1 - md) 0 MB0)
         | .false => piH H (nfAt (D + 1) (.app (.app (.lam (.lam (shiftTm (D + 1 - (md - 2)) 2 MB))) jD) (.app (.var (D - l)) (.var 0))));
-    match ihLetsB gs MB0 MB md d0 F np L args I idx modeB fcols (Cx.define cx (String.append "ih✝" (Nat.toString l)) (eval env val) (eval env ty)) (r + 1) rest with
+    match ihLetsB gs MB0 MB md d0 F np L args I idx modeB fcols (Cx.define cx (String.append "ih✝" (IO.Nat.toString l)) (eval env val) (eval env ty)) (r + 1) rest with
     | .mk w cx' => .mk (fun b => .letE ty val (w b)) cx'
 -- the result of compiling a match: the term and the metavariables
 def nonAtoms : List Syntax → List Syntax
@@ -660,9 +661,9 @@ def litSplitErr (T : String) (k : Nat) : List Clause → Option String
     | .true => match is p "term.str" with
       | .true => .some "a string pattern needs a String, not Nat"
       | .false => match Bool.and (is p "term.num") (Nat.lt 256 (numValue p)) with
-        | .true => .some (String.append (String.append (String.append "the numeral pattern " (Nat.toString (numValue p)))
+        | .true => .some (String.append (String.append (String.append "the numeral pattern " (IO.Nat.toString (numValue p)))
             " is too large: at Nat a numeral is matched by its constructors (`succ` applied ")
-            (String.append (Nat.toString (numValue p)) " times), up to 256; test with `Nat.beq` instead"))
+            (String.append (IO.Nat.toString (numValue p)) " times), up to 256; test with `Nat.beq` instead"))
         | .false => match plusBad p with
           | .true => .some "a pattern `p + k` needs a numeral `k` (as in `n + 2`)"
           | .false => litSplitErr T k rest
@@ -892,7 +893,7 @@ def globalUse (gs : Globals) (es : ES) (cx : Cx) (j : Nat) (explicit : List Synt
     | .nil => match freshLvls es (List.length ps) with
       | .mk ls es' => .ok (.const nm ps ls v ty) (eval .nil (substIfAny ps ls ty)) es' m
     | .cons _ _ => match Nat.beq (List.length ps) (List.length explicit) with
-      | .false => .err (String.append (String.append (String.append nm " has ") (Nat.toString (List.length ps)))
+      | .false => .err (String.append (String.append (String.append nm " has ") (IO.Nat.toString (List.length ps)))
           " universe parameters")
       | .true => match elabLvls es explicit with
         | .err msg => .err msg
@@ -1050,7 +1051,7 @@ def identNamesOf (tyS : Syntax) : List String := match tyS with
   | _ => .nil
 -- (the identifiers joined as written: the host capitalises each, which matters only for an
 -- identifier that starts lower case — a class or a type name does not, and `String.codes` here
--- is an `Array Nat`, so character surgery would be a detour for no name anyone writes)
+-- is an `Std.Array Nat`, so character surgery would be a detour for no name anyone writes)
 def joinIdents : List String → String → String
   | .nil, acc => acc
   | .cons n ns, acc => joinIdents ns (String.append acc n)
@@ -1117,7 +1118,7 @@ def resolveOne (gs : Globals) (es : ES) (p : PInst) : InstRes :=
               | .no => .err (missingMsg p)
 -- one pass over the problems: the ready ones are solved, the ones whose inputs are still
 -- metavariables are collected; `progress` says whether anything was solved in the pass
--- put the deferred problems back (no `List.foldl`: that is `lib/List.wiz`, and this program is
+-- put the deferred problems back (no `Text.List.foldl`: that is `lib/List.wiz`, and this program is
 -- checked with `import Prelude` alone)
 def ES.readd (es : ES) : List PInst → ES
   | .nil => es

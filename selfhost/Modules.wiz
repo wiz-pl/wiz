@@ -1,6 +1,7 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Macros
 import selfhost.BuildInfo
+import Text
 namespace __root__
 -- (A14) Modules. `import M` loads the module `M`: the file `M.wiz` under the first `-I`
 -- root that has it, else in the working directory (`A.B` is `A/B.wiz`). Each module is
@@ -58,7 +59,7 @@ def modRelChars : List Char → List Char
       | .false => c) (modRelChars cs)
 def modRelPath (name : String) : String :=
   String.append (String.mk (modRelChars (match name with | .mk cs => cs))) ".wiz"
--- whether a string is empty (the Prelude has no `String.length`; `Text.wiz` does)
+-- whether a string is empty (the Prelude has no `Text.String.length`; `Text.wiz` does)
 def modEmpty (s : String) : Bool := match s with
   | .mk cs => match cs with
     | .nil => .true
@@ -81,8 +82,8 @@ def modCandidates (roots : List String) (name : String) : List String :=
 -- `Prelude` — a workaround from when `lib/` could not be checked by this frontend, which made a
 -- transitive `import IO` load the prelude instead of `lib/IO.wiz`. The library's modules are in
 -- the seed (`modSeedLib`), so the alias only ever hid them.)
-partial def modImportsAt (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat) : List String :=
-  match Nat.lt (skipWs input pos) (Array.size input) with
+partial def modImportsAt (cats : List Cat) (tokens : List String) (input : Std.Array Nat) (cols : Std.Array Nat) (pos : Nat) : List String :=
+  match Nat.lt (skipWs input pos) (Std.Array.size input) with
   | .false => .nil
   | .true => match parseCommandAtLines cats tokens input cols pos with
     | .err _ => .nil
@@ -103,9 +104,9 @@ def modImporting : List String → String
 
 -- the offset of the `import M` command that named `name` (0 when it is not found: the
 -- loader's own errors — a missing module, a cycle — are reported at that import, D6)
-partial def modImportAt (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat)
+partial def modImportAt (cats : List Cat) (tokens : List String) (input : Std.Array Nat) (cols : Std.Array Nat) (pos : Nat)
     (name : String) : Nat :=
-  match Nat.lt (skipWs input pos) (Array.size input) with
+  match Nat.lt (skipWs input pos) (Std.Array.size input) with
   | .false => 0
   | .true => match parseCommandAtLines cats tokens input cols pos with
     | .err _ => 0
@@ -146,14 +147,14 @@ inductive ModState where
   | unseen
   | loading
   | loaded
-def modStateOf (vis : StrMap Nat) (name : String) : ModState :=
-  match StrMap.findD vis (Str.ofString name) 0 with
+def modStateOf (vis : Std.StrMap Nat) (name : String) : ModState :=
+  match Std.StrMap.findD vis (Std.Str.ofString name) 0 with
   | .zero => .unseen
   | .succ k => match k with
     | .zero => .loading
     | _ => .loaded
-def modMark (vis : StrMap Nat) (name : String) (v : Nat) : StrMap Nat :=
-  StrMap.insert vis (Str.ofString name) v
+def modMark (vis : Std.StrMap Nat) (name : String) (v : Nat) : Std.StrMap Nat :=
+  Std.StrMap.insert vis (Std.Str.ofString name) v
 
 def modJoinArrows : List String → String
   | .nil => ""
@@ -301,7 +302,7 @@ def ownErrs (mName text : String) : List String → List String
     | .some (.mk _ off msg) => match dropPrefix (strChars "error: ") (strChars msg) with
       | .none => ownErrs mName text rest
       | .some _ => match lineColAt text off with
-        | .mk ln col => .cons (mName +++ ":" +++ Nat.toString ln +++ ":" +++ Nat.toString col +++ ": " +++ msg)
+        | .mk ln col => .cons (mName +++ ":" +++ IO.Nat.toString ln +++ ":" +++ IO.Nat.toString col +++ ": " +++ msg)
             (ownErrs mName text rest)
 
 -- the lines among `ls` tagged to module `m` (the loader errors of its own imports; a
@@ -319,7 +320,7 @@ def onlyMod (m : String) : List String → List String
 -- block (D6), and every module's lines before nesting (`flat`, the per-module cache's
 -- payload: D5)
 inductive ModLoad where
-  | mk (run : Run) (vis : StrMap Nat) (stack : List String) (order : List String)
+  | mk (run : Run) (vis : Std.StrMap Nat) (stack : List String) (order : List String)
        (blocks : List ModBlock) (flat : List String)
 
 -- one module's commands, its imports already loaded (skipped). The `Prelude` branch below
@@ -459,7 +460,7 @@ end
 def modCheckRunHT (cats : List Cat) (tokens : List String) (trust smtTrust : Bool) (headers : List Header)
     (tab : List ModSrc) (roots : List String) : ModLoad :=
   modLoadAll tab (.mk (Run.mk .nil (Globals.withSmtTrust (Globals.withTrust (Globals.withHeaders Globals.empty headers) trust) smtTrust)
-    cats tokens .nil) StrMap.empty .nil .nil .nil .nil) roots
+    cats tokens .nil) Std.StrMap.empty .nil .nil .nil .nil) roots
 -- (fmt) the run of the `root` module's imports only: the dependency-first state the
 -- root's own text starts from. A formatter steps the root itself (`FmtSource`), so
 -- running it here would run its commands twice; `check`/`build` run the whole graph with
@@ -487,9 +488,9 @@ def modCheckRunH (cats : List Cat) (tokens : List String) (headers : List Header
 def modCheckRunHLsp (cats : List Cat) (tokens : List String) (headers : List Header)
     (tab : List ModSrc) (roots : List String) : ModLoad :=
   modLoadAll tab (.mk (Run.mk .nil (Globals.withLsp (Globals.withHeaders Globals.empty headers))
-    cats tokens .nil) StrMap.empty .nil .nil .nil .nil) roots
+    cats tokens .nil) Std.StrMap.empty .nil .nil .nil .nil) roots
 def modCheckRun (cats : List Cat) (tokens : List String) (tab : List ModSrc) (roots : List String) : ModLoad :=
-  modLoadAll tab (.mk (Run.mk .nil Globals.empty cats tokens .nil) StrMap.empty .nil .nil .nil .nil) roots
+  modLoadAll tab (.mk (Run.mk .nil Globals.empty cats tokens .nil) Std.StrMap.empty .nil .nil .nil .nil) roots
 -- the `import_c "…"` header names of a source text, in order (no preprocessor)
 partial def modHeaderNamesAt : List Char → List String
   | .nil => .nil
@@ -584,7 +585,7 @@ end
 
 -- The directory part of a path: everything before its LAST `/` (`""` when there is none).
 --
--- Built from `String.chars`/`String.mk` only: `String.dropRightFrom` is a host library
+-- Built from `Text.String.chars`/`String.mk` only: `String.dropRightFrom` is a host library
 -- function and the composed checker does not have it.
 --
 -- Forward walk with two accumulators: `prefix` is everything accepted up to and including
@@ -747,7 +748,7 @@ def moduleMain (cats0 : List Cat) (tokens : List String) : IO Unit := do
   let trustSmt := modHasFlag args "--trust-smt";
   match modCheckRunHT cats tokens trust trustSmt hs tab (.cons "Main" .nil) with
   | .mk run _ _ order _ _ => match modHasFlag args "--key" with
-    | .true => IO.println (Nat.toString (moduleGraphKey order tab))
+    | .true => IO.println (IO.Nat.toString (moduleGraphKey order tab))
     | .false => modPrint (List.reverseOf (Run.out run) .nil)
 -- (the tactic monad) The TAG of a `Tac` constructor, read from the inductive instead of written
 -- down. A constructor's runtime tag is its position in the declaration (`Kernel.wiz`'s

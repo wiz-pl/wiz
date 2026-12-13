@@ -1,5 +1,8 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Elab
+import Text
+import Std
+import IO
 namespace __root__
 -- **Exercise 14.5.** One command: elaborate it (`defT`, `inferT`), put the solutions of
 -- the metavariables in (`zonk`), and check the result with the kernel, in the empty
@@ -263,27 +266,27 @@ partial def tmsConsts (ts : Tms) (acc : List String) : List String := match ts w
   | .tcons t rest => tmsConsts rest (tmConsts t acc)
 end
 -- the global with the kernel name `n`, from the latest declaration down
-partial def globalByKeyFrom (all : Array Global) : Nat → String → Option Global
+partial def globalByKeyFrom (all : Std.Array Global) : Nat → String → Option Global
   | .zero, _ => .none
-  | .succ j, n => match Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
+  | .succ j, n => match Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk k ps ty v iv im ns => match strEq k n with
       | .true => .some (.mk k ps ty v iv im ns)
       | .false => globalByKeyFrom all j n
 def globalByKey (gs : Globals) (n : String) : Option Global :=
-  globalByKeyFrom (Globals.all gs) (Array.size (Globals.all gs)) n
+  globalByKeyFrom (Globals.all gs) (Std.Array.size (Globals.all gs)) n
 -- is some declaration with the kernel name `n` an axiom (`.axiomC`)?
-partial def keyAxiomFrom (all : Array Global) : Nat → String → Bool
+partial def keyAxiomFrom (all : Std.Array Global) : Nat → String → Bool
   | .zero, _ => .false
-  | .succ j, n => match Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
+  | .succ j, n => match Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk k _ _ v _ _ _ => match strEq k n with
       | .true => match isAxiomTm v with
         | .true => .true
         | .false => keyAxiomFrom all j n
       | .false => keyAxiomFrom all j n
 -- is some declaration with the kernel name `n` a definition (a value that is not an axiom)?
-partial def keyValueFrom (all : Array Global) : Nat → String → Bool
+partial def keyValueFrom (all : Std.Array Global) : Nat → String → Bool
   | .zero, _ => .false
-  | .succ j, n => match Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
+  | .succ j, n => match Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk k _ _ v _ _ _ => match strEq k n with
       | .true => match isAxiomTm v with
         | .true => keyValueFrom all j n
@@ -294,8 +297,8 @@ partial def keyValueFrom (all : Array Global) : Nat → String → Bool
 -- declaration with a witness, so neither is an axiom and the body is walked only as code
 -- (`Globals.axiomsOf`); this recognises the pair.
 def isPartialKey (gs : Globals) (n : String) : Bool :=
-  Bool.and (keyAxiomFrom (Globals.all gs) (Array.size (Globals.all gs)) n)
-    (keyValueFrom (Globals.all gs) (Array.size (Globals.all gs)) n)
+  Bool.and (keyAxiomFrom (Globals.all gs) (Std.Array.size (Globals.all gs)) n)
+    (keyValueFrom (Globals.all gs) (Std.Array.size (Globals.all gs)) n)
 -- the native representation of `n`, by its type or its constructor (the host triggers on
 -- either; the line is `native T := mk/get`, as its `repr:` registration)
 def reprIn : List Foreign → String → Option Foreign
@@ -415,7 +418,7 @@ def axiomsOf (gs : Globals) (n : String) : List String := axiomsGo gs (.cons (.m
 def printAxiomsCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 2 with
   | .ident n => match Scope.lookup (Globals.scope gs) n with
     | .none => errStep gs (String.append (String.append "unknown declaration '" n) "'")
-    | .some i => match Array.getD (Globals.all gs) (Array.size (Globals.all gs) - 1 - i)
+    | .some i => match Std.Array.getD (Globals.all gs) (Std.Array.size (Globals.all gs) - 1 - i)
         (.mk "?" .nil .star .star .star .nil .nil) with
       | .mk k _ _ _ _ _ _ =>
         let as := axiomsOf gs k;
@@ -434,33 +437,33 @@ def printAxiomsCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 2 with
               (String.append (commaJoin as) "]")) note2) gs
   | _ => errStep gs "a #print axioms needs a name"
 
--- (21u) `#eval` prints through a `Repr` instance, as the Lean frontend does: the term is
--- evaluated, and the instance's method (`Repr.reprPrec`, lib/Text.wiz) turns the value
+-- (21u) `#eval` prints through a `Text.Repr` instance, as the Lean frontend does: the term is
+-- evaluated, and the instance's method (`Text.Repr.reprPrec`, lib/Text.wiz) turns the value
 -- into the text that is printed. The kernel term a value reads back as is `#term`'s job,
--- so a type with no `Repr` instance is refused (`failed to synthesize an instance of
--- (Repr T)`) instead of falling back to the term printer: `#eval` at `Nat` prints `2`,
+-- so a type with no `Text.Repr` instance is refused (`failed to synthesize an instance of
+-- (Text.Repr T)`) instead of falling back to the term printer: `#eval` at `Nat` prints `2`,
 -- and `#term` prints the kernel term (a constructor value as its `con(…)` tree, a source
 -- numeral — a kernel literal — as its digits).
--- the `Repr` class's method, `Repr.reprPrec`
+-- the `Text.Repr` class's method, `Text.Repr.reprPrec`
 def reprMethod (gs : Globals) : Option String := match Globals.class gs "Text.Repr" with
   | .some (.mk methods _) => match methods with
     | .nil => .none
-    | .cons m _ => .some (String.append "Repr." m)
+    | .cons m _ => .some (String.append "Text.Repr." m)
   | .none => .none
--- the refusal: no `Repr` instance for the term's type (`(Repr T)`, as the instance
+-- the refusal: no `Text.Repr` instance for the term's type (`(Text.Repr T)`, as the instance
 -- search's own message writes the goal). The host's wording is `failed to synthesize an
 -- instance of …`.
 def noReprMsg (ty : Val) : String :=
   String.append "failed to synthesize an instance of "
     (show .nil 0 (.app (.const "Text.Repr" .nil .nil .star .star) (quote 0 ty)))
--- `Repr.reprPrec t 0`: the `Repr` wrapper, elaborated in its own run. The method's
+-- `Text.Repr.reprPrec t 0`: the `Text.Repr` wrapper, elaborated in its own run. The method's
 -- instance argument is inserted as a metavariable by `insertImplicits` (`Elab.wiz`'s
 -- `.inst` case: an `ES.pinst`), and `finishElab`/`resolveAll` solve it from the term's
--- type — so the method that runs is the one the `Repr A` instance provides, and a missing
+-- type — so the method that runs is the one the `Text.Repr A` instance provides, and a missing
 -- instance is a `failed to synthesize` refusal naming the term's type (`noReprMsg`: the
--- search's own message can still show the problem's unsolved metavariables). `Repr.repr` is
--- `Repr.reprPrec a 0`, which is the precedence the prelude's instances expect at the top
--- level (`Repr.addAppParen` parenthesizes at 1024, an argument position). The wrapper
+-- search's own message can still show the problem's unsolved metavariables). `Text.Repr.repr` is
+-- `Text.Repr.reprPrec a 0`, which is the precedence the prelude's instances expect at the top
+-- level (`Text.Repr.addAppParen` parenthesizes at 1024, an argument position). The wrapper
 -- is then evaluated and printed as the `String` its method returns.
 def evalRepr (gs gsI : Globals) (sp : Option SpT) (tStx : Syntax) (ty : Val) : Step :=
   match reprMethod gs with
@@ -472,7 +475,7 @@ def evalRepr (gs gsI : Globals) (sp : Option SpT) (tStx : Syntax) (ty : Val) : S
     match inferT gs ES.empty cx reprStx .none with
     | .err e => errStep gs (errMarkIf (spKid sp 1) e)
     | .ok t _ es => match finishElab gs es with
-      -- (the search's message can name metavariables — `(Repr.{?u0} ?m0)` — because the
+      -- (the search's message can name metavariables — `(Text.Repr.{?u0} ?m0)` — because the
       -- problem's type was built before the term's type solved them; name the term's
       -- actual type instead)
       | .err e => errStep gs (errMarkIf (spKid sp 1) (match startsWithS "failed to synthesize an instance of " e with
@@ -488,7 +491,7 @@ def evalRepr (gs gsI : Globals) (sp : Option SpT) (tStx : Syntax) (ty : Val) : S
           | .ok ctors => match stringVal ctors v with
             | .some s => .mk s gsI
             | .none => errStep gs (errMarkIf (spKid sp 1) (String.append
-                "the Repr instance's result is not a string literal: " (show .nil 0 (quote 0 v))))
+                "the Text.Repr instance's result is not a string literal: " (show .nil 0 (quote 0 v))))
 
 def command (gs : Globals) (stx : Syntax) (sp0 : Option SpT) : Step :=
   --<sol
@@ -557,7 +560,7 @@ def command (gs : Globals) (stx : Syntax) (sp0 : Option SpT) : Step :=
         | .err m => errStep gs m
         | .ok ty _ => match strEq (kindOf stx) "command.check" with
           | .true => .mk (show .nil 0 (quote 0 ty)) gsI
-          -- (21u) `#eval` prints the value through its `Repr` instance; a type with no
+          -- (21u) `#eval` prints the value through its `Text.Repr` instance; a type with no
           -- instance is refused (never the term printer's tree).
           | .false => match strEq (kindOf stx) "command.eval" with
             | .true => evalRepr gs gsI sp (kid stx 1) ty
@@ -817,7 +820,7 @@ def peelArrows : Nat → Nat → Syntax → Peel
             | .mk bs xs res => .mk (.cons (mkGroupBinder (.cons x .nil) A) bs) (.cons (mkNode "term.ident" (one (.ident x))) xs) res
             | .fail => .fail
       | .false =>
-        let x := String.append "x✝" (Nat.toString i);
+        let x := String.append "x✝" (IO.Nat.toString i);
         let A := kid ty 0;
         match peelArrows k (i + 1) (kid ty 2) with
         | .mk bs xs res => .mk (.cons (mkGroupBinder (.cons x .nil) A) bs) (.cons (mkNode "term.ident" (one (.ident x))) xs) res
@@ -1540,7 +1543,7 @@ def copatternCoitGo (gs : Globals) (cx : Cx) (alts : List Syntax) (f : String) (
           match Bool.and (strEq (kindOf head) "term.ident") (strEq (identOf head) f) with
           | .false => .err (String.append (String.append (String.append "the observation ." o) " must be a corecursive call of ") (String.append f " (guardedness)"))
           | .true => match Nat.beq (List.length as) (List.length explicit) with
-            | .false => .err (String.append (String.append (String.append f " takes ") (Nat.toString (List.length explicit))) " explicit arguments")
+            | .false => .err (String.append (String.append (String.append f " takes ") (IO.Nat.toString (List.length explicit))) " explicit arguments")
             | .true => match coinArgsGo gs cx types np as explicit es with
               | .err m => .err m
               | .ok cs es1 =>
@@ -1829,7 +1832,7 @@ inductive AxR where
 -- definition `f : T` only with a term of `T` it checks (`checkPartial`), found here by a
 -- search over the shape of `T`: a variable of the type's `Π`s, `fun x => w`, a pair,
 -- `tt`, a tag, `∞`, `Unit` for a sort, or a global whose type ends in `T`'s head (a
--- constructor, `StrMap.empty`), with the arguments its conclusion fixes taken from `T`
+-- constructor, `Std.StrMap.empty`), with the arguments its conclusion fixes taken from `T`
 -- and the others found again, to a bounded depth. Each candidate is checked: so `T.mk :
 -- T .t` is no witness of `T .f`.
 inductive WPeel where
@@ -1907,23 +1910,23 @@ def sortWit (l : Lvl) : Option Tm := match l with
 -- conclusion (built once per partial definition, so the search doesn't scan every
 -- global for every type it looks for)
 inductive WEnv where
-  | mk (all : Array Global) (ix : StrMap (List Nat))
+  | mk (all : Std.Array Global) (ix : Std.StrMap (List Nat))
 def globalHead (g : Global) : Option String := match g with
   | .mk _ _ gty _ _ _ _ => match tmConcl gty 0 with
     | .mk concl _ => tmHeadName concl
 -- (from the latest global down, so each list is in declaration order)
-partial def headIndex (all : Array Global) (i : Nat) (m : StrMap (List Nat)) : StrMap (List Nat) := match i with
+partial def headIndex (all : Std.Array Global) (i : Nat) (m : Std.StrMap (List Nat)) : Std.StrMap (List Nat) := match i with
   | .zero => m
-  | .succ j => headIndex all j (match globalHead (Array.getD all j (.mk "?" .nil .star .star .star .nil .nil)) with
+  | .succ j => headIndex all j (match globalHead (Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil)) with
     | .none => m
-    | .some h => StrMap.insert m (Str.ofString h) (.cons j (StrMap.findD m (Str.ofString h) .nil)))
+    | .some h => Std.StrMap.insert m (Std.Str.ofString h) (.cons j (Std.StrMap.findD m (Std.Str.ofString h) .nil)))
 def WEnv.of (gs : Globals) : WEnv := match gs with
-  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => .mk all (headIndex all (Array.size all) StrMap.empty)
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => .mk all (headIndex all (Std.Array.size all) Std.StrMap.empty)
 def WEnv.global (we : WEnv) (i : Nat) : Global := match we with
-  | .mk all _ => Array.getD all i (.mk "?" .nil .star .star .star .nil .nil)
+  | .mk all _ => Std.Array.getD all i (.mk "?" .nil .star .star .star .nil .nil)
 def WEnv.cands (we : WEnv) (h : HeadArgs) : List Nat := match we with
   | .mk _ ix => match h with
-    | .mk n _ => StrMap.findD ix (Str.ofString n) .nil
+    | .mk n _ => Std.StrMap.findD ix (Std.Str.ofString n) .nil
 mutual
 def wit (we : WEnv) (c : TCtx) (ty : Val) (fuel : Nat) : Option Tm := match fuel with
   | .zero => .none
@@ -2059,7 +2062,7 @@ def axiomCmd (gs : Globals) (stx : Syntax) : Step := match addAxioms gs (one stx
 -- **Foreign functions and types** (stage 21l; `command.extern` and `command.foreignType`
 -- in `Elab/Command.lean`). To the checker a foreign function is an axiom; the backend
 -- calls the C function, marshalling by the Wiz type as the Lean backends do: `Nat` and
--- `UInt64` a `uint64_t`, `Float64` a `double`, `String` a UTF-8 `char *`, `Bool` an
+-- `IO.UInt64` a `uint64_t`, `IO.Float64` a `double`, `String` a UTF-8 `char *`, `Bool` an
 -- `int`, `Unit` nothing (`void`), a foreign type a pointer, a type variable or a Wiz data
 -- type the value as it is (for runtime helpers); a parameter that is a type (or of
 -- quantity 0) is not passed. A result in `IO` takes and gives back the world.
@@ -2082,13 +2085,13 @@ def namedKind (ffi : List Foreign) (n : String) (isAxiom : Bool) : Option String
   | .true => .some "s"
   | .false => match strEq n "Bool" with
   | .true => .some "b"
-  | .false => match strEq n "UInt64" with
+  | .false => match strEq n "IO.UInt64" with
   | .true => .some "u"
-  | .false => match strEq n "Float64" with
+  | .false => match strEq n "IO.Float64" with
   | .true => .some "f"
   | .false => match foreignFin ffi n with
   | .some _ => .some "p"
-  | .none => match Bool.or (Bool.or (strEq n "Bytes") (strEq n "Array")) (Bool.or (strEq n "Str") (strEq n "StrMap")) with
+  | .none => match Bool.or (Bool.or (strEq n "IO.Bytes") (strEq n "Std.Array")) (Bool.or (strEq n "Std.Str") (strEq n "Std.StrMap")) with
   | .true => .some "w"
   -- a Wiz data type: the value as it is (an opaque axiom can't be marshalled)
   | .false => match isAxiom with
@@ -2198,11 +2201,11 @@ partial def appArgOf (n : String) (t : Tm) : Option Tm := match t with
 partial def isPiTm : Tm → Bool
   | .pi _ _ _ _ _ => .true
   | _ => .false
--- a parameter of function type is a callback, `Callback T` an owned one (`none`: not a
+-- a parameter of function type is a callback, `IO.Callback T` an owned one (`none`: not a
 -- function)
 def callbackKind (ffi : List Foreign) (dom : Tm) : Option (Option String) := match isPiTm dom with
   | .true => .some (callbackKey .false (callSig ffi dom))
-  | .false => match appArgOf "Callback" dom with
+  | .false => match appArgOf "IO.Callback" dom with
     | .some T => .some (callbackKey .true (callSig ffi T))
     | .none => .none
 -- a parameter's kind: `e` (not passed) for a type or a quantity 0 binder; a function is
@@ -2276,12 +2279,12 @@ def externCmd (gs : Globals) (stx : Syntax) : Step :=
   match axiomCmd gs (mkNode "command.axiom" (.cons (.atom "axiom") (.cons (kid stx 3)
       (.cons (mkNull .nil) (.cons (mkNull .nil) (one (mkNull (.cons (.atom ":") (one (kid stx 5)))))))))) with
   | .mk line gs' => match gs' with
-    | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match Nat.beq (Array.size all) (match gs with
-      | .mk all0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => Array.size all0) with
+    | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match Nat.beq (Std.Array.size all) (match gs with
+      | .mk all0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => Std.Array.size all0) with
       | .true => .mk line gs'
-      | .false => match Array.getD all (Array.size all - 1) (.mk "?" .nil .star .star .star .nil .nil) with
+      | .false => match Std.Array.getD all (Std.Array.size all - 1) (.mk "?" .nil .star .star .star .nil .nil) with
         | .mk _ _ ty _ _ _ _ => match ffiSig (Globals.ffi gs) (isNativeC cname) ty with
-          | .bad => errStep gs "a foreign function's arguments and result must be Nat, UInt64, Float64, String, Bool, Unit, a c_struct, a Wiz data type or a function of those (a callback; the result may be in IO)"
+          | .bad => errStep gs "a foreign function's arguments and result must be Nat, IO.UInt64, IO.Float64, String, Bool, Unit, a c_struct, a Wiz data type or a function of those (a callback; the result may be in IO)"
           | .mk ks r io fin => match Bool.and (Bool.not io) (ioCallback ks) with
             | .true => errStep gs "a foreign function that takes a callback in IO must be in IO itself"
             | .false => .mk line (Globals.addFFI gs' (.fn (globalKeyOf gs' name) cname header ks r io fin))
@@ -2368,7 +2371,7 @@ def exportCmd (gs : Globals) (stx : Syntax) : LinkR :=
         -- (the kinds of a function C calls: as a callback's, `callSig`)
         | .false => match callSig (Globals.ffi gs) ty with
           | .mk ks r io => LinkR.mk .none (Globals.addFFI gs (.exported (globalKeyOf gs f) cname ks r io))
-          | .bad => err "an exported function's arguments must be Nat, UInt64, Float64, String, Bool, a foreign pointer or a Wiz data type, and its result one of those (not a foreign pointer) or Unit, maybe in IO"
+          | .bad => err "an exported function's arguments must be Nat, IO.UInt64, IO.Float64, String, Bool, a foreign pointer or a Wiz data type, and its result one of those (not a foreign pointer) or Unit, maybe in IO"
 -- (stage 21t) `attribute [implemented_by g] f` (`command.attrImplementedBy`): compiled
 -- code runs `g` wherever it would run `f`; the kernel keeps `f`'s definition. The Lean
 -- frontend's checks and messages; a native representation (`implemented_by mk get` on
@@ -2652,7 +2655,7 @@ def structCmd (gs : Globals) (stx : Syntax) : Step :=
 --
 -- Not supported (errors): private fields, `outParam` (no rewrite of an output
 -- parameter's type), `attribute [default_instance]`/`[binop]`, and `deriving` on a
--- class. A class at universe parameters (`class Repr.{u} (A : Type u)`) works: its
+-- class. A class at universe parameters (`class Text.Repr.{u} (A : Type u)`) works: its
 -- methods carry the class's universe parameters (U2).
 def classFieldNames : List Syntax → List String
   | .nil => .nil
@@ -2814,7 +2817,7 @@ partial def headIdent (s : Syntax) : Option String :=
 partial def freshName (gs : Globals) (base : String) (k : Nat) : String :=
   let nm := match k with
     | .zero => base
-    | _ => String.append base (Nat.toString k);
+    | _ => String.append base (IO.Nat.toString k);
   match Scope.lookup (Globals.scope gs) nm with
   | .none => nm
   | .some _ => freshName gs base (k + 1)
@@ -2927,9 +2930,9 @@ def instanceCmd (gs : Globals) (stx : Syntax) : Step :=
 -- (stage 21r) `c_struct ["ctype"] [(header := "h")] T where fields` (`command.cStruct`):
 -- the structure `T` (`structCmd`), standing for the C struct `ctype` (by default
 -- `wiz_s_T`, mangled as the Lean backend mangles), passed to and from foreign functions
--- by value. A field is `Nat`, `UInt64`, `Float64`, `String`, `Bool`, a foreign type or
+-- by value. A field is `Nat`, `IO.UInt64`, `IO.Float64`, `String`, `Bool`, a foreign type or
 -- another `c_struct`, checked on its own (fields may not depend on each other); the
--- Lean frontend's checks and messages. (No `Bytes` here: the self-hosted runtime has
+-- Lean frontend's checks and messages. (No `IO.Bytes` here: the self-hosted runtime has
 -- none.)
 def hexDigit (d : Nat) : Char := Char.mk (match Nat.lt d 10 with
   | .true => d + 48
@@ -2958,16 +2961,16 @@ def tmName (t : Tm) : String := match t with
   | _ => ""
 def fieldKindNamed (ffi : List Foreign) (header n : String) : Option String := match strEq n "Nat" with
   | .true => .some "n"
-  | .false => match strEq n "UInt64" with
+  | .false => match strEq n "IO.UInt64" with
   | .true => .some "u"
-  | .false => match strEq n "Float64" with
+  | .false => match strEq n "IO.Float64" with
   | .true => .some "f"
   | .false => match strEq n "String" with
   | .true => .some "s"
   | .false => match strEq n "Bool" with
   | .true => .some "b"
   -- (stage 30, C11) a byte array `char f[N]`: its size comes from the header
-  | .false => match strEq n "Bytes" with
+  | .false => match strEq n "IO.Bytes" with
   | .true => match strEq header "" with
     | .true => .none
     | .false => .some "y"
@@ -2987,7 +2990,7 @@ def cFieldKinds (gs : Globals) (header : String) : List Syntax → FieldKs
     | .ok T0 _ es => match zonk es 0 T0 with
       | .none => fieldKindErr fname "could not infer an implicit argument (fields may not depend on other fields)"
       | .some T => match fieldKindNamed (Globals.ffi gs) header (tmName (tmHead T)) with
-        | .none => fieldKindErr fname "a field must be Nat, UInt64, Float64, String, Bool, a foreign type, another c_struct or (with a header) Bytes"
+        | .none => fieldKindErr fname "a field must be Nat, IO.UInt64, IO.Float64, String, Bool, a foreign type, another c_struct or (with a header) IO.Bytes"
         | .some k => match cFieldKinds gs header rest with
           | .ok ns ks => .ok (.cons fname ns) (.cons k ks)
           | .err m => .err m
@@ -3029,14 +3032,14 @@ def kindTy2 (gs : Globals) (k n : String) : Tm :=
   if strEq k "b" then namedConst gs "Bool"
   else if strEq k "v" then .unit (ln 1)
   -- (stage 30, C11) a byte buffer (`const void *buf, size_t n`)
-  else if strEq k "y" then namedConst gs "Bytes"
-  else if strEq k "Y" then namedConst gs "Bytes"
+  else if strEq k "y" then namedConst gs "IO.Bytes"
+  else if strEq k "Y" then namedConst gs "IO.Bytes"
   else namedConst gs n
 
 def kindTy (gs : Globals) (k n : String) : Tm :=
   if strEq k "n" then namedConst gs "Nat"
-  else if strEq k "u" then namedConst gs "UInt64"
-  else if strEq k "f" then namedConst gs "Float64"
+  else if strEq k "u" then namedConst gs "IO.UInt64"
+  else if strEq k "f" then namedConst gs "IO.Float64"
   else if strEq k "s" then namedConst gs "String"
   else kindTy2 gs k n
 def ioKindTy (t : Tm) : Tm := .app (.const "IO" .nil .nil (.axiomC "IO" (.univ 0)) (.univ 0)) t
@@ -3161,7 +3164,7 @@ def zipKinds : List String → List String → List KN
   | .cons k ks, .cons n ns => .cons (KN.mk k n) (zipKinds ks ns)
   | _, _ => .nil
 -- (stage 30, C11) A byte buffer and its length (`const void *buf, size_t n`, or
--- `const unsigned char *`): one `Bytes` parameter, as `Elab/Command.lean`'s `import_c`
+-- `const unsigned char *`): one `IO.Bytes` parameter, as `Elab/Command.lean`'s `import_c`
 -- takes a buffer and the length parameter right after it (only when that is named n,
 -- len, nbytes or length, with or without `__`).
 -- (the four base names are the host's convention; the `__` forms are derived from them —
@@ -3352,7 +3355,7 @@ def glueCmd (gs : Globals) (stx : Syntax) : Step :=
   match sigType gs ax with
   | .err m => errStep gs m
   | .ok _ ty => match ffiSig (Globals.ffi gs) .false ty with
-    | .bad => errStep gs "a glue function's arguments and result must be Nat, UInt64, Float64, String, Bool, Unit, a foreign type or a c_struct (the result may be in IO)"
+    | .bad => errStep gs "a glue function's arguments and result must be Nat, IO.UInt64, IO.Float64, String, Bool, Unit, a foreign type or a c_struct (the result may be in IO)"
     | .mk ks rk io fin =>
       let names := binders (kids (kid stx 2));
       let pairs := filterGlue (zipKinds ks (padNames names (lenL ks)));

@@ -1,5 +1,7 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Erased
+import Std
+import IO
 namespace __root__
 -- **C generation** (21b). Each erased term becomes one C expression (GNU statement
 -- expressions `({ … })` for `let` and `case`); a `λ` is lifted to a C function of its
@@ -15,7 +17,7 @@ def mangleChars : List Char → List Char
     let k := Char.code c;
     match Bool.or (Bool.or (between k 48 57) (between k 65 90)) (between k 97 122) with
     | .true => .cons c (mangleChars rest)
-    | .false => match Nat.toString k with
+    | .false => match IO.Nat.toString k with
       | .mk ds => .cons (Char.mk 95) (List.append ds (.cons (Char.mk 95) (mangleChars rest)))
 def mangle (n : String) : String := match n with
   | .mk cs => .mk (mangleChars cs)
@@ -57,7 +59,7 @@ inductive Doc where
   | t (s : String)
   | c (a b : Doc)
 infixr:65 " ⧺ " => Doc.c
-def Doc.nat (n : Nat) : Doc := .t (Nat.toString n)
+def Doc.nat (n : Nat) : Doc := .t (IO.Nat.toString n)
 
 -- the code so far: the lifted functions (latest first), a counter for names, and the
 -- arity of each global defined by `λ`s (called directly when applied to that many
@@ -73,17 +75,17 @@ inductive Wish where
   | idle
   | want (w : String) (n : Nat)
 inductive CG where
-  | mk (fns : List Doc) (n : Nat) (ar : StrMap Nat) (pend : Wish) (pe : PE)
+  | mk (fns : List Doc) (n : Nat) (ar : Std.StrMap Nat) (pend : Wish) (pe : PE)
 inductive CR where
   | mk (code : Doc) (st : CG)
 inductive FR where
   | mk (name : String) (st : CG)
 def CG.fresh (st : CG) (base : String) : FR := match st with
-  | .mk fns n ar p pe => .mk (String.append base (Nat.toString n)) (.mk fns (n + 1) ar p pe)
+  | .mk fns n ar p pe => .mk (String.append base (IO.Nat.toString n)) (.mk fns (n + 1) ar p pe)
 def CG.emit (st : CG) (f : Doc) : CG := match st with
   | .mk fns n ar p pe => .mk (.cons f fns) n ar p pe
 def CG.arity (st : CG) (g : String) : Nat := match st with
-  | .mk _ _ ar _ _ => StrMap.findD ar (Str.ofString g) 0
+  | .mk _ _ ar _ _ => Std.StrMap.findD ar (Std.Str.ofString g) 0
 def CG.pend (st : CG) : Wish := match st with
   | .mk _ _ _ p _ => p
 def CG.setPend (st : CG) (p : Wish) : CG := match st with
@@ -113,7 +115,7 @@ def indexOfNat : Nat → List Nat → Nat → Option Nat
 def envNames (caps : List Nat) : Nat → Nat → List String
   | _, .zero => .nil
   | k, .succ m => .cons (match indexOfNat k caps 0 with
-      | .some j => "env[" +++ Nat.toString j +++ "]"
+      | .some j => "env[" +++ IO.Nat.toString j +++ "]"
       | .none => "BOX(0)") (envNames caps (k + 1) m)
 def capsCode (names : List String) : List Nat → List String
   | .nil => .nil
@@ -122,11 +124,11 @@ def capsCode (names : List String) : List Nat → List String
 -- (innermost first) are `a[nc+k-1]`, …, `a[nc]`; the captured ones `a[0]`, …
 def paramNamesA (nc : Nat) : Nat → Nat → List String
   | _, .zero => .nil
-  | k, .succ j => .cons ("a[" +++ Nat.toString (nc + j) +++ "]") (paramNamesA nc k j)
+  | k, .succ j => .cons ("a[" +++ IO.Nat.toString (nc + j) +++ "]") (paramNamesA nc k j)
 def capNamesA (caps : List Nat) : Nat → Nat → List String
   | _, .zero => .nil
   | i, .succ m => .cons (match indexOfNat i caps 0 with
-      | .some j => "a[" +++ Nat.toString j +++ "]"
+      | .some j => "a[" +++ IO.Nat.toString j +++ "]"
       | .none => "BOX(0)") (capNamesA caps (i + 1) m)
 def dropBoundK : Nat → List Nat → List Nat
   | _, .nil => .nil
@@ -220,10 +222,10 @@ def stringConst (t : ETm) : Option (List Nat) := match t with
 -- the call); otherwise the call stays a call.
 def selfTemps : Nat → List Doc → Doc
   | _, .nil => .t ""
-  | i, .cons a rest => .t ("V tc_" +++ Nat.toString i +++ " = ") ⧺ a ⧺ .t "; " ⧺ selfTemps (i + 1) rest
+  | i, .cons a rest => .t ("V tc_" +++ IO.Nat.toString i +++ " = ") ⧺ a ⧺ .t "; " ⧺ selfTemps (i + 1) rest
 def selfSets : Nat → Nat → String
   | _, .zero => ""
-  | i, .succ m => "p" +++ Nat.toString i +++ " = tc_" +++ Nat.toString i +++ "; " +++ selfSets (i + 1) m
+  | i, .succ m => "p" +++ IO.Nat.toString i +++ " = tc_" +++ IO.Nat.toString i +++ "; " +++ selfSets (i + 1) m
 def selfJumpDoc (atoms : List Doc) : Doc := selfTemps 0 atoms ⧺ .t (selfSets 0 (lenL atoms) +++ "goto top_; ")
 def codesC : List Nat → Doc
   | .nil => .t ""
@@ -345,7 +347,7 @@ def planPS (d0 : Nat) : PE → EM → PS → Plan
 -- the plan of a head at depth `d0` with body `t`, the prefixes bound outside being `pe`
 def csePlan (pe : PE) (d0 : Nat) (t : ETm) : Plan :=
   planPS d0 (peBelow d0 pe) .nil (cseScan .true 0 d0 t .nil)
-def aliasName (root : String) (l : Nat) : String := "q" +++ mangle root +++ "_" +++ Nat.toString l
+def aliasName (root : String) (l : Nat) : String := "q" +++ mangle root +++ "_" +++ IO.Nat.toString l
 -- the locals for `root.2^(l+1)` … `root.2^(l+n)`
 def chainDecls (root : String) : Nat → Nat → Doc
   | _, .zero => .t ""
@@ -395,8 +397,8 @@ mutual
 -- program would truncate it to 62 bits.
 def natFits (n : Nat) : Bool := Nat.lt n 4611686018427387904
 def natLitC (n : Nat) : String := match natFits n with
-  | .true => "BOX(" +++ Nat.toString n +++ "UL)"
-  | .false => "wiz_nat_lit(\"" +++ Nat.toString n +++ "\")"
+  | .true => "BOX(" +++ IO.Nat.toString n +++ "UL)"
+  | .false => "wiz_nat_lit(\"" +++ IO.Nat.toString n +++ "\")"
 def natLitDoc (n : Nat) : Doc := .t (natLitC n)
 
 def cgE (st : CG) (names : List String) : ETm → CR
@@ -411,7 +413,7 @@ def cgE (st : CG) (names : List String) : ETm → CR
       | .mk x st1 => .mk (.t ("({ static V " +++ x +++ " = 0; if (!" +++ x +++ ") " +++ x +++ " = wcodes((uint32_t[]){") ⧺ codesC cs ⧺
           .t ((match cs with
             | .nil => "0"
-            | .cons _ _ => "") +++ "}, " +++ Nat.toString (lenL cs) +++ "); " +++ x +++ "; })")) st1
+            | .cons _ _ => "") +++ "}, " +++ IO.Nat.toString (lenL cs) +++ "); " +++ x +++ "; })")) st1
     | .none => match natConst (.app f a) with
     | .some n => .mk (natLitDoc n) st
     | .none => match spineE f (.cons a .nil) with
@@ -473,8 +475,8 @@ def cgE (st : CG) (names : List String) : ETm → CR
       | .mk bc st2 =>
         let st3 := CG.emit st2 (.t ("static V " +++ fname +++ "(V *a) { return ") ⧺ bc ⧺ .t "; }");
         match caps with
-        | .nil => .mk (.t ("mkfun(" +++ fname +++ ", " +++ Nat.toString k +++ ", 0, NULL)")) st3
-        | .cons _ _ => .mk (.t ("mkfun(" +++ fname +++ ", " +++ Nat.toString (nc + k) +++ ", " +++ Nat.toString nc +++
+        | .nil => .mk (.t ("mkfun(" +++ fname +++ ", " +++ IO.Nat.toString k +++ ", 0, NULL)")) st3
+        | .cons _ _ => .mk (.t ("mkfun(" +++ fname +++ ", " +++ IO.Nat.toString (nc + k) +++ ", " +++ IO.Nat.toString nc +++
             ", (V[]){" +++ joinC (capsCode names caps) +++ "})")) st3
   --|ex
   --| | _ => .mk (.t "unreach()") st
@@ -500,12 +502,12 @@ def cgApps (st : CG) (names : List String) (f : Doc) : List ETm → CR
       | .mk ac st1 => .mk (.t "ap(" ⧺ f ⧺ .t ", " ⧺ ac ⧺ .t ")") st1
     -- several arguments at once
     | .cons _ _ => match cgList st names (.cons a rest) with
-      | .mk acs st1 => .mk (.t "apn(" ⧺ f ⧺ .t (", " +++ Nat.toString (lenL (.cons a rest)) +++ ", (V[]){") ⧺ acs ⧺ .t "})") st1
+      | .mk acs st1 => .mk (.t "apn(" ⧺ f ⧺ .t (", " +++ IO.Nat.toString (lenL (.cons a rest)) +++ ", (V[]){") ⧺ acs ⧺ .t "})") st1
 def cgTemps (st : CG) (names : List String) (i : Nat) : List ETm → CR
   | .nil => .mk (.t "") st
   | .cons t rest => match cgE st names t with
     | .mk tc st1 => match cgTemps st1 names (i + 1) rest with
-      | .mk rc st2 => .mk (.t ("V tc_" +++ Nat.toString i +++ " = ") ⧺ tc ⧺ .t "; " ⧺ rc) st2
+      | .mk rc st2 => .mk (.t ("V tc_" +++ IO.Nat.toString i +++ " = ") ⧺ tc ⧺ .t "; " ⧺ rc) st2
 def cgBranches (st : CG) (names : List String) (k : Nat) : ETms → CR
   | .nil => .mk (.t "") st
   | .cons b rest => match cgHead st names (CG.pe st) b with
@@ -846,13 +848,13 @@ def entryDrops (names : List String) (d : Nat) (live : List Nat) : List Nat → 
 -- parameters (`true`: borrowed, first parameter first); and the variables whose cells
 -- may be reused here (the owned variables matched on by the enclosing `case`s)
 inductive RE where
-  | mk (bor : List Nat) (sigs : StrMap (List Bool)) (cands : List Nat)
+  | mk (bor : List Nat) (sigs : Std.StrMap (List Bool)) (cands : List Nat)
 def RE.bor : RE → List Nat
   | .mk b _ _ => b
 def RE.inner : RE → RE
   | .mk _ s _ => .mk .nil s .nil
 def RE.sig (re : RE) (g : String) : List Bool := match re with
-  | .mk _ s _ => StrMap.findD s (Str.ofString g) .nil
+  | .mk _ s _ => Std.StrMap.findD s (Std.Str.ofString g) .nil
 def RE.cands : RE → List Nat
   | .mk _ _ c => c
 def RE.withCand (re : RE) (x : Nat) : RE := match re with
@@ -870,7 +872,7 @@ inductive DropR where
 -- `x` (C name `nm`) dies here
 def dropC (re : RE) (st : CG) (nm : String) (x : Nat) : DropR := match lvMem x (RE.cands re) with
   | .true => match CG.pend st with
-    | .want w n => .mk (.t ("V " +++ w +++ " = reset(" +++ nm +++ ", " +++ Nat.toString n +++ "); ")) (CG.setPend st .idle)
+    | .want w n => .mk (.t ("V " +++ w +++ " = reset(" +++ nm +++ ", " +++ IO.Nat.toString n +++ "); ")) (CG.setPend st .idle)
     | .idle => .mk (.t ("dec(" +++ nm +++ "); ")) st
   | .false => .mk (.t ("dec(" +++ nm +++ "); ")) st
 def dropsCs (re : RE) (names : List String) (d : Nat) : CG → List Nat → DropR
@@ -886,7 +888,7 @@ def takeC (re : RE) (st : CG) (nm r : String) (x : Nat) : DropR :=
   let plain : DropR := .mk (.t ("dropTake(" +++ nm +++ ", " +++ r +++ "); ")) st;
   match lvMem x (RE.cands re) with
   | .true => match CG.pend st with
-    | .want w n => .mk (.t ("V " +++ w +++ " = resetTake(" +++ nm +++ ", " +++ Nat.toString n +++ ", " +++ r +++ "); ")) (CG.setPend st .idle)
+    | .want w n => .mk (.t ("V " +++ w +++ " = resetTake(" +++ nm +++ ", " +++ IO.Nat.toString n +++ ", " +++ r +++ "); ")) (CG.setPend st .idle)
     | .idle => plain
   | .false => plain
 -- a branch's drops (`x` in `cands` may grant its wish `p`); a wish left is `w = 0`
@@ -898,7 +900,7 @@ def branchDrops (cands : List Nat) (names : List String) (d : Nat) : Wish → Li
     let nm := nthName' names (d - 1 - x);
     match p with
     | .want w n => match lvMem x cands with
-      | .true => .t ("V " +++ w +++ " = reset(" +++ nm +++ ", " +++ Nat.toString n +++ "); ") ⧺ branchDrops cands names d .idle rest
+      | .true => .t ("V " +++ w +++ " = reset(" +++ nm +++ ", " +++ IO.Nat.toString n +++ "); ") ⧺ branchDrops cands names d .idle rest
       | .false => .t ("dec(" +++ nm +++ "); ") ⧺ branchDrops cands names d p rest
     | .idle => .t ("dec(" +++ nm +++ "); ") ⧺ branchDrops cands names d p rest
 -- the captured variables (indices) put in a closure: each `inc`ed if used after (or
@@ -935,7 +937,7 @@ def callC (f : Doc) (atoms : List Doc) : Doc := match atoms with
   | .nil => f
   | .cons a rest => match rest with
     | .nil => .t "ap(" ⧺ f ⧺ .t ", " ⧺ a ⧺ .t ")"
-    | .cons _ _ => .t "apn(" ⧺ f ⧺ .t (", " +++ Nat.toString (lenL atoms) +++ ", (V[]){") ⧺ joinDocs atoms ⧺ .t "})"
+    | .cons _ _ => .t "apn(" ⧺ f ⧺ .t (", " +++ IO.Nat.toString (lenL atoms) +++ ", (V[]){") ⧺ joinDocs atoms ⧺ .t "})"
 -- `code`, then the value of `e` in a new local
 def bindTo (st : CG) (code e : Doc) (live : List Nat) : RR := match CG.fresh st "t" with
   | .mk x st1 => .mk (code ⧺ .t ("V " +++ x +++ " = ") ⧺ e ⧺ .t "; ") (.t x) live st1
@@ -1044,7 +1046,7 @@ def rcE (re : RE) (st : CG) (names : List String) (d : Nat) (live : List Nat) (t
       | .mk x st1 => .mk (.t ("static V " +++ x +++ " = 0; if (!rt_peek(&" +++ x +++ ")) { rt_caf_lock(); if (!rt_peek(&" +++ x +++ ")) { " +++ x +++ " = wcodes((uint32_t[]){") ⧺ codesC cs ⧺
           .t ((match cs with
             | .nil => "0"
-            | .cons _ _ => "") +++ "}, " +++ Nat.toString (lenL cs) +++ "); rt_mark_mt(" +++ x +++ "); rt_root(&" +++ x +++ "); } rt_caf_unlock(); } inc(rt_peek(&" +++ x +++ ")); ")) (.t x) live st1
+            | .cons _ _ => "") +++ "}, " +++ IO.Nat.toString (lenL cs) +++ "); rt_mark_mt(" +++ x +++ "); rt_root(&" +++ x +++ "); } rt_caf_unlock(); } inc(rt_peek(&" +++ x +++ ")); ")) (.t x) live st1
     | .none => match natConst t with
       | .some n => .mk (.t "") (natLitDoc n) live st
       | .none => match spineE f (.cons a .nil) with
@@ -1096,7 +1098,7 @@ def rcE (re : RE) (st : CG) (names : List String) (d : Nat) (live : List Nat) (t
           | .want _ _ => .mk "" st;
       match staticNul tag items with
       -- (a constant `(k, ◾)`: the runtime's static object, `nul(k)`)
-      | .some kk => .mk (.t "") (.t ("nul(" +++ Nat.toString kk +++ ")")) live st
+      | .some kk => .mk (.t "") (.t ("nul(" +++ IO.Nat.toString kk +++ ")")) live st
       | .none => match closedConstEs items with
         -- (built only from constants: built once, a constant)
         | .true => match CG.fresh st "cst" with
@@ -1205,14 +1207,14 @@ def rcLam (re : RE) (st : CG) (names : List String) (d : Nat) (live : List Nat) 
         | .mk cc cl => match thunk with
           | .true => match caps with
             | .nil => bindTo st3 cc (.t ("mkthunk(" +++ fname +++ ", 0, NULL)")) cl
-            | .cons _ _ => bindTo st3 cc (.t ("mkthunk(" +++ fname +++ ", " +++ Nat.toString nc +++
+            | .cons _ _ => bindTo st3 cc (.t ("mkthunk(" +++ fname +++ ", " +++ IO.Nat.toString nc +++
                 ", (V[]){" +++ joinC (capsCode names caps) +++ "})")) cl
           | .false => match caps with
             -- (capturing nothing: one closure, built once, a constant)
             | .nil => match CG.fresh st3 "clo" with
               | .mk x st4 => .mk (cc ⧺ .t ("static V " +++ x +++ " = 0; if (!rt_peek(&" +++ x +++ ")) { rt_caf_lock(); if (!rt_peek(&" +++ x +++ ")) { " +++ x +++ " = mkfun(" +++ fname +++ ", " +++
-                  Nat.toString k +++ ", 0, NULL); rt_mark_mt(" +++ x +++ "); rt_root(&" +++ x +++ "); } rt_caf_unlock(); } inc(rt_peek(&" +++ x +++ ")); ")) (.t x) cl st4
-            | .cons _ _ => bindTo st3 cc (.t ("mkfun(" +++ fname +++ ", " +++ Nat.toString (nc + k) +++ ", " +++ Nat.toString nc +++
+                  IO.Nat.toString k +++ ", 0, NULL); rt_mark_mt(" +++ x +++ "); rt_root(&" +++ x +++ "); } rt_caf_unlock(); } inc(rt_peek(&" +++ x +++ ")); ")) (.t x) cl st4
+            | .cons _ _ => bindTo st3 cc (.t ("mkfun(" +++ fname +++ ", " +++ IO.Nat.toString (nc + k) +++ ", " +++ IO.Nat.toString nc +++
                 ", (V[]){" +++ joinC (capsCode names caps) +++ "})")) cl
 -- a saturated call of `d_g`, then the rest applied: a variable in a borrowed position
 -- is lent (kept alive across the call, released after it if that was its last use),
@@ -1298,17 +1300,17 @@ end
 
 def paramNames (k : Nat) : Nat → List String
   | .zero => .nil
-  | .succ i => .cons ("p" +++ Nat.toString i) (paramNames k i)
+  | .succ i => .cons ("p" +++ IO.Nat.toString i) (paramNames k i)
 def paramDecls : Nat → Nat → String
   | _, .zero => ""
   | i, .succ m => match m with
-    | .zero => "V p" +++ Nat.toString i
-    | .succ _ => "V p" +++ Nat.toString i +++ ", " +++ paramDecls (i + 1) m
+    | .zero => "V p" +++ IO.Nat.toString i
+    | .succ _ => "V p" +++ IO.Nat.toString i +++ ", " +++ paramDecls (i + 1) m
 def argList : Nat → Nat → String
   | _, .zero => ""
   | i, .succ m => match m with
-    | .zero => "a[" +++ Nat.toString i +++ "]"
-    | .succ _ => "a[" +++ Nat.toString i +++ "], " +++ argList (i + 1) m
+    | .zero => "a[" +++ IO.Nat.toString i +++ "]"
+    | .succ _ => "a[" +++ IO.Nat.toString i +++ "], " +++ argList (i + 1) m
 -- the code of each global: its prototypes and its definitions
 inductive Code where
   | mk (protos defs : List Doc) (st : CG)
@@ -1331,11 +1333,11 @@ def genCode : CG → List Doc → List Doc → List Erased → Code
         genCode st1 (.cons (.t ("V d_" +++ g +++ "(" +++ ps +++ "); V get_" +++ g +++ "(void);")) protos)
           (.cons (.t ("V d_" +++ g +++ "(" +++ ps +++ ") { top_: return ") ⧺ code ⧺ .t "; }") (.cons
             (.t ("static V w_" +++ g +++ "(V *a) { return d_" +++ g +++ "(" +++ argList 0 k +++ "); } " +++
-             "V get_" +++ g +++ "(void) { static V c = 0; if (!c) c = native(w_" +++ g +++ ", " +++ Nat.toString k +++ "); return c; }")) defs)) rest
+             "V get_" +++ g +++ "(void) { static V c = 0; if (!c) c = native(w_" +++ g +++ ", " +++ IO.Nat.toString k +++ "); return c; }")) defs)) rest
 -- **Foreign functions** (stage 21l). An `extern` (`Foreign.fn`, from the frontend) is a
 -- C function `d_g` of the Wiz function's arity (the world last, for an `IO` result) that
 -- marshals its arguments by their kinds (as `C.glue` does for the Lean backends), calls
--- the C function, and builds the result: `Nat`, `UInt64` and `Float64` from/to their
+-- the C function, and builds the result: `Nat`, `IO.UInt64` and `IO.Float64` from/to their
 -- C numbers, a `String` through a UTF-8 copy, `Bool` an `int`, `Unit` nothing, a
 -- foreign pointer wrapped in an object that runs the type's finalizer when it dies
 -- (under reference counting: its last reference; under the collector: when it is
@@ -1345,10 +1347,10 @@ def genCode : CG → List Doc → List Doc → List Erased → Code
 def ffiArity (ps : List String) (io : Bool) : Nat := lenL ps + (match io with
   | .true => 1
   | .false => 0)
-def ffiArities : StrMap Nat → List Foreign → StrMap Nat
+def ffiArities : Std.StrMap Nat → List Foreign → Std.StrMap Nat
   | ar, .nil => ar
   | ar, .cons f rest => match f with
-    | .fn n _ _ ps _ io _ => ffiArities (StrMap.insert ar (Str.ofString n) (ffiArity ps io)) rest
+    | .fn n _ _ ps _ io _ => ffiArities (Std.StrMap.insert ar (Std.Str.ofString n) (ffiArity ps io)) rest
     | _ => ffiArities ar rest
 def ffiCType (k : String) : String := match strEq k "f" with
   | .true => "double"
@@ -1450,7 +1452,7 @@ def ffiProtoParams (ffi : List Foreign) : List String → List String
 inductive FfiIn where
   | mk (pre : String) (cargs : List String) (post : String)
 -- (stage 21q) a callback: its trampoline and the closure as the context; a borrowed one
--- is released after the call, an owned one (`Callback`) is C's now. (21r) A struct by
+-- is released after the call, an owned one (`IO.Callback`) is C's now. (21r) A struct by
 -- value: filled from the structure, which is released after the call.
 def ffiInMore (ffi : List Foreign) (k a c pre : String) (cargs : List String) (post : String) : FfiIn := match cbOf k with
   | .some cb => .mk pre (.cons (cbName cb) (.cons ("(void *)" +++ a) cargs)) (match cb with
@@ -1462,7 +1464,7 @@ def ffiInMore (ffi : List Foreign) (k a c pre : String) (cargs : List String) (p
     | .true => match strEq k "Y" with
       | .true =>
         -- (21ag) a writable buffer: a copy for the call, so C's writes cannot change
-        -- the Wiz value (`Bytes` is functional; the same copy is in `Compiler/C.lean`)
+        -- the Wiz value (`IO.Bytes` is functional; the same copy is in `Compiler/C.lean`)
         .mk (pre +++ "wiz_bytes *b" +++ c +++ " = (wiz_bytes *)" +++ a +++ "; size_t n" +++ c +++
           " = b" +++ c +++ "->len; unsigned char *p" +++ c +++ " = (unsigned char *)malloc(n" +++ c +++
           " ? n" +++ c +++ " : 1); if (n" +++ c +++ ") memcpy(p" +++ c +++ ", b" +++ c +++ "->data, n" +++ c +++ "); ")
@@ -1480,8 +1482,8 @@ partial def ffiIn (ffi : List Foreign) (i : Nat) : List String → FfiIn
   | .nil => .mk "" .nil ""
   | .cons k rest => match ffiIn ffi (i + 1) rest with
     | .mk pre cargs post =>
-      let a := "p" +++ Nat.toString i;
-      let c := "c" +++ Nat.toString i;
+      let a := "p" +++ IO.Nat.toString i;
+      let c := "c" +++ IO.Nat.toString i;
       match strEq k "e" with
       | .true => .mk pre cargs post
       | .false => match strEq k "v" with
@@ -1585,7 +1587,7 @@ def structFree (ffi : List Foreign) : List String → List String → String
 def structOut (ffi : List Foreign) : Nat → List String → List String → String
   | i, .cons f fs, .cons k ks =>
     let x := "c." +++ f;
-    "fs[" +++ Nat.toString i +++ "] = " +++ (match strEq k "s" with
+    "fs[" +++ IO.Nat.toString i +++ "] = " +++ (match strEq k "s" with
     | .true => "rt_out_str(" +++ x +++ ")"
     | .false => match strEq k "p" with
     | .true => "rt_out_ptr((void *)" +++ x +++ ", NULL)"
@@ -1596,7 +1598,7 @@ def structOut (ffi : List Foreign) : Nat → List String → List String → Str
     | .false => match strEq k "u" with
     | .true => "rt_out_u64(" +++ x +++ ")"
     | .false => match strEq k "y" with
-    -- (stage 30) a byte array `char f[N]`: a new `Bytes` of the field's size
+    -- (stage 30) a byte array `char f[N]`: a new `IO.Bytes` of the field's size
     | .true => "rt_bytes_new((const void *)" +++ x +++ ", sizeof " +++ x +++ ")"
     | .false => match kindStruct ffi k with
     | .some g => "wiz_sout_" +++ structMangled g +++ "(" +++ x +++ ")"
@@ -1611,11 +1613,11 @@ def structHelpers (ffi : List Foreign) (unbox : Bool) (n ctype : String) (fs ks 
     -- (one field: the value is `⟨tag, field⟩`, no pair at all; `k - 2` would be 0)
     | .true => match k with
       | 1 => "V r = fs[0]; return pair(BOX(0), r); }"
-      | _ => "V r = fs[" +++ Nat.toString (k - 1) +++ "]; for (int i = " +++ Nat.toString (k - 2) +++ "; i >= 0; i--) r = pair(fs[i], r); return pair(BOX(0), r); }"
-    | .false => "V r = BOX(0); for (int i = " +++ Nat.toString (k - 1) +++ "; i >= 0; i--) r = pair(fs[i], r); return pair(BOX(0), r); }";
+      | _ => "V r = fs[" +++ IO.Nat.toString (k - 1) +++ "]; for (int i = " +++ IO.Nat.toString (k - 2) +++ "; i >= 0; i--) r = pair(fs[i], r); return pair(BOX(0), r); }"
+    | .false => "V r = BOX(0); for (int i = " +++ IO.Nat.toString (k - 1) +++ "; i >= 0; i--) r = pair(fs[i], r); return pair(BOX(0), r); }";
   let sinS := "static void wiz_sin_" +++ m +++ "(" +++ ctype +++ " *c, V v) { memset(c, 0, sizeof *c); " +++ structIn ffi unbox 0 k fs ks +++ "}";
   let sfreeS := "static void wiz_sfree_" +++ m +++ "(" +++ ctype +++ " *c) { (void)c; " +++ structFree ffi fs ks +++ "}";
-  let soutS := "static V wiz_sout_" +++ m +++ "(" +++ ctype +++ " c) { V fs[" +++ Nat.toString k +++ "]; " +++ structOut ffi 0 fs ks +++ build;
+  let soutS := "static V wiz_sout_" +++ m +++ "(" +++ ctype +++ " c) { V fs[" +++ IO.Nat.toString k +++ "]; " +++ structOut ffi 0 fs ks +++ build;
   .cons (.t sinS) (.cons (.t sfreeS) (.cons (.t soutS) .nil))
 -- the headers to include (each once), the structs, and the prototypes
 partial def ffiDecls (ffi : List Foreign) (unbox : Bool) (seen : List String) : List Foreign → List Doc
@@ -1642,8 +1644,8 @@ partial def ffiDecls (ffi : List Foreign) (unbox : Bool) (seen : List String) : 
     | .code text => .cons (.t text) (ffiDecls ffi unbox seen rest)
     | _ => ffiDecls ffi unbox seen rest
 -- (stage 21q) A C function that applies the Wiz closure `f` (an owned value) to its C
--- arguments `c0 …` of kinds `ps` (C values become Wiz values: `Nat`/`UInt64` from
--- `uint64_t`, `Float64` from `double`, `String` copied from a `const char *`, `Bool` from
+-- arguments `c0 …` of kinds `ps` (C values become Wiz values: `Nat`/`IO.UInt64` from
+-- `uint64_t`, `IO.Float64` from `double`, `String` copied from a `const char *`, `Bool` from
 -- `int`, a foreign pointer lent without a finalizer, a Wiz value as it is), the world
 -- last for an `IO` result (whose value is then the pair's first field, the payload
 -- `(tag, (a, (w, ◾)))`), and converts the result back (a `String` as a `malloc`ed
@@ -1652,7 +1654,7 @@ partial def ffiDecls (ffi : List Foreign) (unbox : Bool) (seen : List String) : 
 def exportArgs : Nat → List String → List String
   | _, .nil => .nil
   | i, .cons k rest =>
-    let c := "c" +++ Nat.toString i;
+    let c := "c" +++ IO.Nat.toString i;
     .cons (match strEq k "s" with
       | .true => "rt_out_str(" +++ c +++ ")"
       | .false => match strEq k "p" with
@@ -1668,7 +1670,7 @@ def exportArgs : Nat → List String → List String
       | .false => "rt_out_nat(" +++ c +++ ")") (exportArgs (i + 1) rest)
 def exportParams : Nat → List String → List String
   | _, .nil => .nil
-  | i, .cons k rest => .cons (ffiCType k +++ " c" +++ Nat.toString i) (exportParams (i + 1) rest)
+  | i, .cons k rest => .cons (ffiCType k +++ " c" +++ IO.Nat.toString i) (exportParams (i + 1) rest)
 def exportResult (k : String) : String := match strEq k "v" with
   | .true => "rt_drop(r); "
   | .false => match strEq k "s" with
@@ -1688,7 +1690,7 @@ def callIntoWiz (rc : Bool) (f : String) (ps : List String) (r : String) (io : B
     | .false => .nil);
   let call := match args with
     | .nil => f
-    | .cons _ _ => "apn(" +++ f +++ ", " +++ Nat.toString (lenL args) +++ ", (V[]){" +++ commaSep args +++ "})";
+    | .cons _ _ => "apn(" +++ f +++ ", " +++ IO.Nat.toString (lenL args) +++ ", (V[]){" +++ commaSep args +++ "})";
   let res := match io with
     | .true => "V pr = " +++ call +++ "; V r = fld(pr, 0); " +++ (match rc with
       | .true => "inc(r); dec(pr); "
@@ -1723,7 +1725,7 @@ def ffiWrappers (ffi : List Foreign) (rc : Bool) : List Foreign → List Doc
       | .mk pre cargs post =>
         let body := pre +++ ffiOut ffi r fin (cname +++ "(" +++ commaSep cargs +++ ")") +++ post;
         let ret := match io with
-          | .true => "return prodv(r, p" +++ Nat.toString (k - 1) +++ "); "
+          | .true => "return prodv(r, p" +++ IO.Nat.toString (k - 1) +++ "); "
           | .false => "return r; ";
         match k with
         | .zero => .cons (.t ((match rc with
@@ -1736,9 +1738,9 @@ def ffiWrappers (ffi : List Foreign) (rc : Bool) : List Foreign → List Doc
         | .succ _ => .cons (.t ("V d_" +++ g +++ "(" +++ paramDecls 0 k +++ ") { " +++ body +++ ret +++ "} " +++
             "static V w_" +++ g +++ "(V *a) { return d_" +++ g +++ "(" +++ argList 0 k +++ "); } " +++
             (match rc with
-            | .true => "static V mk_" +++ g +++ "(void) { return native(w_" +++ g +++ ", " +++ Nat.toString k +++ "); } " +++
+            | .true => "static V mk_" +++ g +++ "(void) { return native(w_" +++ g +++ ", " +++ IO.Nat.toString k +++ "); } " +++
               "V get_" +++ g +++ "(void) { static V c = 0; return rt_caf(&c, mk_" +++ g +++ "); }"
-            | .false => "V get_" +++ g +++ "(void) { static V c = 0; if (!c) c = native(w_" +++ g +++ ", " +++ Nat.toString k +++ "); return c; }")))
+            | .false => "V get_" +++ g +++ "(void) { static V c = 0; if (!c) c = native(w_" +++ g +++ ", " +++ IO.Nat.toString k +++ "); return c; }")))
           (ffiWrappers ffi rc rest)
     | _ => ffiWrappers ffi rc rest
 -- (stage 21o) The C files and libraries of `link_c`/`link_lib`, as lines at the top of the
@@ -1769,7 +1771,7 @@ def headerParams : Nat → List String → List String
   | _, .nil => .nil
   | i, .cons k rest => .cons ((match strEq k "w" with
     | .true => "wiz_val"
-    | .false => ffiCType k) +++ " a" +++ Nat.toString i) (headerParams (i + 1) rest)
+    | .false => ffiCType k) +++ " a" +++ IO.Nat.toString i) (headerParams (i + 1) rest)
 def headerProtos : List Foreign → List Doc
   | .nil => .nil
   | .cons f rest => match f with
@@ -1881,13 +1883,13 @@ def mainDocs (lib : Bool) (m : String) : List Doc := match lib with
   | .false => .cons (.t m) .nil
 -- the program's C text, one `Doc` per line
 def genProgram (lib unbox : Bool) (gs : Globals) : List Doc := match gs with
-  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match eraseGlobals .false unbox ffi all .nil .nil (Array.size all) with
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match eraseGlobals .false unbox ffi all .nil .nil (Std.Array.size all) with
     | .err m => .cons (.t ("#error " +++ m)) .nil
     | .ok es0 =>
       -- (applications pushed into `case`s, as under reference counting: a match is then
       -- no closure, and its recursive calls are in tail position)
       let es := pushGlobals es0;
-      match genCode (.mk .nil 0 (arities (ffiArities StrMap.empty ffi) es) .idle .nil) .nil .nil es with
+      match genCode (.mk .nil 0 (arities (ffiArities Std.StrMap.empty ffi) es) .idle .nil) .nil .nil es with
       | .mk protos defs st => match st with
         | .mk fns _ _ _ _ =>
           List.append (linkDocs (List.reverseOf ffi .nil)) (.cons (.t "#include \"rt.c\"") (List.append (ffiDocs .false unbox (usedFFI (globNamesAll es) ffi)) (List.append protos
@@ -1917,15 +1919,15 @@ def isNulE : ETm → Bool
     | .some _ => .true
     | .none => .false
   | _ => .false
-def consMap : StrMap ETm → List Erased → StrMap ETm
+def consMap : Std.StrMap ETm → List Erased → Std.StrMap ETm
   | m, .nil => m
   | m, .cons (.mk n e) rest => match lamsOf e with
     -- (a constant constructor: when it is a static object)
     | .zero => match isNulE e with
-      | .true => consMap (StrMap.insert m (Str.ofString n) e) rest
+      | .true => consMap (Std.StrMap.insert m (Std.Str.ofString n) e) rest
       | .false => consMap m rest
     | .succ _ => match leafE (underLams (lamsOf e) e) with
-      | .true => consMap (StrMap.insert m (Str.ofString n) e) rest
+      | .true => consMap (Std.StrMap.insert m (Std.Str.ofString n) e) rest
       | .false => consMap m rest
 -- **Small branching functions inlined, their arguments suspended** (reference counting
 -- mode): a global whose body, under its `λ`s, is a `case` on (a field of) a parameter
@@ -1956,12 +1958,12 @@ def caseShaped (k : Nat) (b : ETm) : Bool := match b with
     | .var i => Bool.and (Nat.lt i k) (smallBranches bs)
     | _ => .false
   | _ => .false
-def caseMap : StrMap ETm → List Erased → StrMap ETm
+def caseMap : Std.StrMap ETm → List Erased → Std.StrMap ETm
   | m, .nil => m
   | m, .cons (.mk n e) rest => match lamsOf e with
     | .zero => caseMap m rest
     | .succ _ => match caseShaped (lamsOf e) (underLams (lamsOf e) e) with
-      | .true => caseMap (StrMap.insert m (Str.ofString n) (.prim "lazyInl" (etms1 e))) rest
+      | .true => caseMap (Std.StrMap.insert m (Std.Str.ofString n) (.prim "lazyInl" (etms1 e))) rest
       | .false => caseMap m rest
 -- `f a` with `f` a lambda: `a` put in place when cheap, else bound by a marked `let`
 def betaLz : ETm → ETm → ETm
@@ -1998,7 +2000,7 @@ def inlApp (h : ETm) (args : List ETm) (body0 : ETm) : ETm :=
     | .false => eappsL h args
   | .false => eappsL h args
 mutual
-def inlE (m : StrMap ETm) (t : ETm) : ETm := match t with
+def inlE (m : Std.StrMap ETm) (t : ETm) : ETm := match t with
   -- (a string literal stays one, for `rcE`)
   | .app f a => match stringConst t with
     | .some _ => t
@@ -2006,7 +2008,7 @@ def inlE (m : StrMap ETm) (t : ETm) : ETm := match t with
       | .mk h args =>
         let args2 := inlL m args;
         match h with
-        | .glob g => inlApp h args2 (StrMap.findD m (Str.ofString g) .erased)
+        | .glob g => inlApp h args2 (Std.StrMap.findD m (Std.Str.ofString g) .erased)
         | _ => eappsL (inlE m h) args2
   | .lam b => .lam (inlE m b)
   | .letE v b => .letE (inlE m v) (inlE m b)
@@ -2014,16 +2016,16 @@ def inlE (m : StrMap ETm) (t : ETm) : ETm := match t with
   | .proj i x => .proj i (inlE m x)
   | .case s bs => .case (inlE m s) (inlEs m bs)
   | .prim op as => .prim op (inlEs m as)
-  | .glob g => inlConst t (StrMap.findD m (Str.ofString g) .erased)
+  | .glob g => inlConst t (Std.StrMap.findD m (Std.Str.ofString g) .erased)
   | _ => t
-def inlEs (m : StrMap ETm) (ts : ETms) : ETms := match ts with
+def inlEs (m : Std.StrMap ETm) (ts : ETms) : ETms := match ts with
   | .nil => .nil
   | .cons t rest => .cons (inlE m t) (inlEs m rest)
-def inlL (m : StrMap ETm) (ts : List ETm) : List ETm := match ts with
+def inlL (m : Std.StrMap ETm) (ts : List ETm) : List ETm := match ts with
   | .nil => .nil
   | .cons t rest => .cons (inlE m t) (inlL m rest)
 end
-def inlGlobals (m : StrMap ETm) : List Erased → List Erased
+def inlGlobals (m : Std.StrMap ETm) : List Erased → List Erased
   | .nil => .nil
   | .cons (.mk n e) rest => .cons (.mk n (inlE m e)) (inlGlobals m rest)
 
@@ -2059,14 +2061,14 @@ def buildsEs : ETms → Bool
 end
 mutual
 -- the variables (levels) `t` consumes, added to `acc`
-def consumed (sigs : StrMap (List Bool)) (d : Nat) (t : ETm) (acc : List Nat) : List Nat := match t with
+def consumed (sigs : Std.StrMap (List Bool)) (d : Nat) (t : ETm) (acc : List Nat) : List Nat := match t with
   | .var i => match Nat.lt i d with
     | .true => lvIns (d - 1 - i) acc
     | .false => acc
   | .app f a => match spineE f (.cons a .nil) with
     | .mk h args => match h with
       | .glob g =>
-        let sig := StrMap.findD sigs (Str.ofString g) .nil;
+        let sig := Std.StrMap.findD sigs (Std.Str.ofString g) .nil;
         match Nat.le (lenL sig) (lenL args) with
         | .true => consumedArgs sigs d sig args acc
         | .false => consumedArgs sigs d .nil args acc
@@ -2086,14 +2088,14 @@ def consumed (sigs : StrMap (List Bool)) (d : Nat) (t : ETm) (acc : List Nat) : 
   | .obj _ fs => consumedEs sigs d fs acc
   | .prim _ as => consumedEs sigs d as acc
   | _ => acc
-def consumedArgs (sigs : StrMap (List Bool)) (d : Nat) (sig : List Bool) (ts : List ETm) (acc : List Nat) : List Nat := match ts with
+def consumedArgs (sigs : Std.StrMap (List Bool)) (d : Nat) (sig : List Bool) (ts : List ETm) (acc : List Nat) : List Nat := match ts with
   | .nil => acc
   | .cons t rest => match headB sig with
     | .true => match t with
       | .var _ => consumedArgs sigs d (tailB sig) rest acc
       | _ => consumedArgs sigs d (tailB sig) rest (consumed sigs d t acc)
     | .false => consumedArgs sigs d (tailB sig) rest (consumed sigs d t acc)
-def consumedEs (sigs : StrMap (List Bool)) (d : Nat) (ts : ETms) (acc : List Nat) : List Nat := match ts with
+def consumedEs (sigs : Std.StrMap (List Bool)) (d : Nat) (ts : ETms) (acc : List Nat) : List Nat := match ts with
   | .nil => acc
   | .cons t rest => consumedEs sigs d rest (consumed sigs d t acc)
 def capLevels (d : Nat) (cs : List Nat) (acc : List Nat) : List Nat := match cs with
@@ -2118,10 +2120,10 @@ def countTrue : List Bool → Nat
     | .true => countTrue rest + 1
     | .false => countTrue rest
 inductive SigR where
-  | mk (sigs : StrMap (List Bool)) (borrowed : Nat)
-def sigsInit : StrMap (List Bool) → List Erased → StrMap (List Bool)
+  | mk (sigs : Std.StrMap (List Bool)) (borrowed : Nat)
+def sigsInit : Std.StrMap (List Bool) → List Erased → Std.StrMap (List Bool)
   | m, .nil => m
-  | m, .cons (.mk n e) rest => sigsInit (StrMap.insert m (Str.ofString n) (allTrue (lamsOf e))) rest
+  | m, .cons (.mk n e) rest => sigsInit (Std.StrMap.insert m (Std.Str.ofString n) (allTrue (lamsOf e))) rest
 -- **Tail calls kept** (as Lean's `preserveTailCall`): a function calling itself in tail
 -- position with a borrowed parameter given something it would release after the call
 -- (a variable it owns, or a temporary) makes that parameter owned, so that nothing
@@ -2167,14 +2169,14 @@ def ownAt : List Bool → Nat → List Nat → List Bool
       | .true => .false
       | .false => b) (ownAt rest (i + 1) ps)
 -- one round: every function's parameters, from the current signatures
-def sigsRound (old : StrMap (List Bool)) : StrMap (List Bool) → Nat → List Erased → SigR
+def sigsRound (old : Std.StrMap (List Bool)) : Std.StrMap (List Bool) → Nat → List Erased → SigR
   | m, c, .nil => .mk m c
   | m, c, .cons (.mk n e) rest =>
     let k := lamsOf e;
     let sig0 := borSig (consumed old k (underLams k e) .nil) 0 k;
     let sig := ownAt sig0 0 (tailOwned sig0 n k k (underLams k e) .nil);
-    sigsRound old (StrMap.insert m (Str.ofString n) sig) (c + countTrue sig) rest
-partial def sigsFix (sigs : StrMap (List Bool)) (count : Nat) (es : List Erased) : StrMap (List Bool) :=
+    sigsRound old (Std.StrMap.insert m (Std.Str.ofString n) sig) (c + countTrue sig) rest
+partial def sigsFix (sigs : Std.StrMap (List Bool)) (count : Nat) (es : List Erased) : Std.StrMap (List Bool) :=
   match sigsRound sigs sigs 0 es with
   | .mk s2 c2 => match Nat.beq c2 count with
     | .true => s2
@@ -2195,7 +2197,7 @@ def ownedIdx (k : Nat) : Nat → List Bool → List Nat
 def wrapDecs : Nat → List Bool → String
   | _, .nil => ""
   | i, .cons b rest => match b with
-    | .true => "dec(a[" +++ Nat.toString i +++ "]); " +++ wrapDecs (i + 1) rest
+    | .true => "dec(a[" +++ IO.Nat.toString i +++ "]); " +++ wrapDecs (i + 1) rest
     | .false => wrapDecs (i + 1) rest
 
 -- **Unmemoised hypotheses** (reference counting mode). The method of an `ind` receives
@@ -2372,7 +2374,7 @@ def indvGlobals : List Erased → List Erased
 
 -- the same under reference counting: a constant global is built by `init_g` and kept
 -- (a root, released at exit); `get_g()` returns a new reference
-def genCodeRC (sigs : StrMap (List Bool)) : CG → List Doc → List Doc → List Erased → Code
+def genCodeRC (sigs : Std.StrMap (List Bool)) : CG → List Doc → List Doc → List Erased → Code
   | st, protos, defs, .nil => .mk protos defs st
   | st, protos, defs, .cons (.mk n e) rest =>
     let g := mangle n;
@@ -2386,7 +2388,7 @@ def genCodeRC (sigs : StrMap (List Bool)) : CG → List Doc → List Doc → Lis
     | .succ _ =>
       let names := paramNames k k;
       -- (no signature: every parameter owned)
-      let sig := match StrMap.findD sigs (Str.ofString n) .nil with
+      let sig := match Std.StrMap.findD sigs (Std.Str.ofString n) .nil with
         | .nil => allFalse k
         | sg => sg;
       match rcHead (.mk (borLevels 0 sig) sigs .nil) st names k .nil .nil (markSelf n k sig (borLevels 0 sig) k (underLams k e)) with
@@ -2395,18 +2397,18 @@ def genCodeRC (sigs : StrMap (List Bool)) : CG → List Doc → List Doc → Lis
         genCodeRC sigs st1 (.cons (.t ("V d_" +++ g +++ "(" +++ ps +++ "); V get_" +++ g +++ "(void);")) protos)
           (.cons (.t ("V d_" +++ g +++ "(" +++ ps +++ ") { top_: ; ") ⧺ entryDrops names k live (ownedIdx k 0 sig) ⧺ code ⧺ .t "return " ⧺ atom ⧺ .t "; }") (.cons
             (.t ("static V w_" +++ g +++ "(V *a) { V r = d_" +++ g +++ "(" +++ argList 0 k +++ "); " +++ wrapDecs 0 sig +++ "return r; } " +++
-             "static V mk_" +++ g +++ "(void) { return native(w_" +++ g +++ ", " +++ Nat.toString k +++ "); } " +++
+             "static V mk_" +++ g +++ "(void) { return native(w_" +++ g +++ ", " +++ IO.Nat.toString k +++ "); } " +++
              "V get_" +++ g +++ "(void) { static V c = 0; return rt_caf(&c, mk_" +++ g +++ "); }")) defs)) rest
 def genProgramRC (lib : Bool) (borrow unbox : Bool) (gs : Globals) : List Doc := match gs with
-  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match eraseGlobals .true unbox ffi all .nil .nil (Array.size all) with
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match eraseGlobals .true unbox ffi all .nil .nil (Std.Array.size all) with
     | .err m => .cons (.t ("#error " +++ m)) .nil
     | .ok es0 =>
       let es1 := pushGlobals es0;
-      let es := indvGlobals (decideGlobals (inlGlobals (caseMap (consMap StrMap.empty es1) es1) es1));
-      let sigs : StrMap (List Bool) := match borrow with
-        | .true => sigsFix (sigsInit StrMap.empty es) 0 es
-        | .false => StrMap.empty;
-      match genCodeRC sigs (.mk .nil 0 (arities (ffiArities StrMap.empty ffi) es) .idle .nil) .nil .nil es with
+      let es := indvGlobals (decideGlobals (inlGlobals (caseMap (consMap Std.StrMap.empty es1) es1) es1));
+      let sigs : Std.StrMap (List Bool) := match borrow with
+        | .true => sigsFix (sigsInit Std.StrMap.empty es) 0 es
+        | .false => Std.StrMap.empty;
+      match genCodeRC sigs (.mk .nil 0 (arities (ffiArities Std.StrMap.empty ffi) es) .idle .nil) .nil .nil es with
       | .mk protos defs st => match st with
         | .mk fns _ _ _ _ =>
           List.append (linkDocs (List.reverseOf ffi .nil)) (.cons (.t "#define WIZ_RC 1") (.cons (.t "#include \"rt.c\"") (List.append (ffiDocs .true unbox (usedFFI (globNamesAll es) ffi)) (List.append protos

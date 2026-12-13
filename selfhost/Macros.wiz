@@ -1,5 +1,6 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Commands
+import Text
 namespace __root__
 -- Notation and macros (stage 19b; A12). `notation`, `infixl`/`infixr`/`infix`, `syntax`
 -- and `macro_rules` all become parser-table changes and *macro rules*: a pattern tree, a
@@ -63,7 +64,7 @@ def matchPatArgs : List Syntax → List Syntax → List MBind → Option (List M
     | .none => .none
   | _, _, _ => .none
 end
-def scopeName (n : String) (scope : Nat) : String := n +++ "✝" +++ Nat.toString scope
+def scopeName (n : String) (scope : Nat) : String := n +++ "✝" +++ IO.Nat.toString scope
 def hasDotChar : List Char → Bool
   | .nil => .false
   | .cons c cs => match Nat.beq (Char.code c) 46 with
@@ -183,7 +184,7 @@ def catKinds : List Cat → List String
   | .cons (.mk _ ls ts) rest => List.append (leadingKinds ls) (List.append (trailingKinds ts) (catKinds rest))
 -- the host's `mkKindName`: a fresh kind from the category and the rule's atoms
 partial def freshKind (cats : List Cat) (base : String) (i : Nat) (fuel : Nat) : String :=
-  let n := base +++ "_" +++ Nat.toString i;
+  let n := base +++ "_" +++ IO.Nat.toString i;
   match fuel with
   | .zero => n
   | .succ f => match containsStr (catKinds cats) n with
@@ -679,7 +680,7 @@ def deriverBase (f : String) : String := match f with
   | .mk cs => match strPrefix "Deriving." f with
     | .true => String.mk (dropL 9 cs)
     | .false => f
--- the deriver a name stands for: 1 `Inhabited`, 2 `BEq`, 3 `Repr`, 4 `DecidableEq`,
+-- the deriver a name stands for: 1 `Text.Inhabited`, 2 `Text.BEq`, 3 `Text.Repr`, 4 `Text.DecidableEq`,
 -- 5 `Compare` (the names `lib/Deriving.wiz` gives its derivers), 0 a deriver this
 -- frontend cannot run
 def deriverKind (f : String) : Nat := match strEq (deriverBase f) "deriveInhabited" with
@@ -716,7 +717,7 @@ def deriverCmd (gs : Globals) (stx : Syntax) : LinkR :=
     | .none => LinkR.mk (.some ("error: " +++ f +++ " is not a deriver: unknown declaration " +++ f)) gs
     | .some ty => match piArity ty with
       | .succ (.zero) => LinkR.mk .none (Globals.addDeriver gs C (.user f))
-      | n => LinkR.mk (.some ("error: " +++ f +++ " is not a deriver: it takes " +++ Nat.toString n
+      | n => LinkR.mk (.some ("error: " +++ f +++ " is not a deriver: it takes " +++ IO.Nat.toString n
           +++ " arguments, expected one (String → MacroM (List Syntax))")) gs
 -- (stage 21u) `attribute [inline] f`: a hint to the Lean compiler, checked as the Lean
 -- frontend does (`f` must have a definition); it changes nothing here
@@ -739,7 +740,7 @@ def inlineCheck (gs : Globals) (f : String) : LinkR :=
 --
 -- The GRAMMAR gives each attribute its own command kind (`command.attrSimp`, `command.attrHint`,
 -- …; eleven of them in `Wiz/Parser/Builtin.lean`). The table is keyed by that KIND — no names are
--- reconstructed from it (no character surgery: `String` here has `codes : Array Nat` and no field
+-- reconstructed from it (no character surgery: `String` here has `codes : Std.Array Nat` and no field
 -- projections), and no pair literals (the frontend's `.mk` refuses the kernel's `Prod`). An
 -- attribute the grammar can parse and the table does not name is reported once, with the host's
 -- message, instead of being `unsupported command`.
@@ -862,7 +863,7 @@ def linkStep (gs : Globals) (stx : Syntax) : Option LinkR := match strEq (kindOf
 -- code here (no `MacroM`, no quotations), so a user's
 -- `Deriver := String → MacroM (List Syntax)` cannot be run (a pinned difference; see
 -- docs/stages/30-selfhost-typeclasses.md, 30b). The registration-time distinction is
--- what stops a user declaration called `deriveBEq` from running the built-in `BEq` body.
+-- what stops a user declaration called `deriveBEq` from running the built-in `Text.BEq` body.
 
 inductive DerivedR where
   | ok (gs : Globals) (line : String)
@@ -894,7 +895,7 @@ def deriveShape (gs : Globals) (T : String) (np : Nat) (fixed : Option Tm) : Opt
 -- kept as one. `i` numbers the instance binders so each name is fresh.
 inductive DBuild where
   | mk (bs : List Syntax) (names : List String) (i : Nat)
-def deriveInstName (i : Nat) : String := "b✝" +++ Nat.toString i
+def deriveInstName (i : Nat) : String := "b✝" +++ IO.Nat.toString i
 def deriveBinder1 (C x : String) (b : Syntax) (i : Nat) : DBuild :=
   let ty : Syntax := match binderType b with
     | .some t => t
@@ -956,7 +957,7 @@ def patVars (base : String) : Nat → List Bool → List Syntax
   | _, .nil => .nil
   | i, .cons b bs => match b with
     | .true => patVars base (i + 1) bs
-    | .false => .cons (identStx (base +++ Nat.toString i)) (patVars base (i + 1) bs)
+    | .false => .cons (identStx (base +++ IO.Nat.toString i)) (patVars base (i + 1) bs)
 -- `_` for each explicit field (a pattern that binds nothing)
 def holeVars : Nat → List Bool → List Syntax
   | _, .nil => .nil
@@ -981,8 +982,8 @@ def eqCmps (C m helper : String) (np : Nat) : Nat → List CField → List Q →
         | .false => match fieldIsProof np i f with
           | .true => .none
           | .false =>
-            let x := identStx ("a✝" +++ Nat.toString i);
-            let y := identStx ("b✝" +++ Nat.toString i);
+            let x := identStx ("a✝" +++ IO.Nat.toString i);
+            let y := identStx ("b✝" +++ IO.Nat.toString i);
             match fieldIsRec f with
             | .true => .some (appStx (identStx helper) (.cons x (one y)))
             | .false => .some (appStx (identStx (C +++ "." +++ m)) (.cons x (one y)));
@@ -1021,7 +1022,7 @@ def deriveInstance (gs : Globals) (C m : String) (tapp : Syntax) (bs : List Synt
   | .mk line gs1 => match stepFailed line with
     | .true => .err line
     | .false => .ok gs1 line
--- `BEq`: compare the same constructor's explicit data fields, `Bool.false` otherwise.
+-- `Text.BEq`: compare the same constructor's explicit data fields, `Bool.false` otherwise.
 -- A definition by structural recursion, then an instance whose method is that
 -- definition. The definition's name contains `✝`, so no source can capture it.
 def deriveBEq (gs : Globals) (C m T : String) (info : IndInfo) : DerivedR := match info with
@@ -1044,12 +1045,12 @@ def deriveBEq (gs : Globals) (C m T : String) (info : IndInfo) : DerivedR := mat
           | .mk line gs1 => match stepFailed line with
             | .true => .err line
             | .false => deriveInstance gs1 C m tapp bs allNames helper
--- `Inhabited`: the first constructor without recursive or proof fields (there is no
--- `default` proof), at `Inhabited.default` for each explicit field. This is the first
+-- `Text.Inhabited`: the first constructor without recursive or proof fields (there is no
+-- `default` proof), at `Text.Inhabited.default` for each explicit field. This is the first
 -- deriver ported onto the runner: it reads the `IndView` (`Globals.view`) and emits an
 -- `instance` command, exactly as `lib/Deriving.wiz`'s `deriveInhabited` does. The class
 -- and method it names are its own, not the table entry's, as they are in the host (a
--- class that re-registers `deriveInhabited` would get an `Inhabited` instance there
+-- class that re-registers `deriveInhabited` would get an `Text.Inhabited` instance there
 -- too); the other four keep the registered class until they are ported.
 def allPlainV : List FieldView → Bool
   | .nil => .true
@@ -1106,7 +1107,7 @@ def deriveInhabitedV : Deriver := fun T k => MacroM.getInductive T (fun view =>
         match deriveBindersV "Text.Inhabited" (IndView.params v) with
         | .mk bs _ _ =>
           k (.cons (instanceStx bs (appStx (identStx "Text.Inhabited") (.cons tapp .nil)) "default" val) .nil))
--- `DecidableEq`: an enumeration (every constructor is a constant) or a
+-- `Text.DecidableEq`: an enumeration (every constructor is a constant) or a
 -- single-constructor record with no recursive field -- a recursive field's comparison
 -- would need the instance being defined (as in `lib/Deriving.wiz`)
 def noFields : List CField → Bool
@@ -1147,7 +1148,7 @@ def deriveDecidableEq (gs : Globals) (C m T : String) (info : IndInfo) : Derived
             | .false => deriveInstance gs1 C m tapp bs allNames helper
 -- `Compare`: lexicographic on the fields of the same constructor, and `.lt`/`.gt` by
 -- the constructors' declaration order (the first is least). A recursive field compares
--- through the helper, as `BEq` does.
+-- through the helper, as `Text.BEq` does.
 def cmpFields (C m helper : String) (np : Nat) : Nat → List CField → List Q → List Bool → List Syntax
   | _, .nil, _, _ => .nil
   | i, .cons f fs, qs, impl => match nthBool impl i with
@@ -1158,8 +1159,8 @@ def cmpFields (C m helper : String) (np : Nat) : Nat → List CField → List Q 
         | .false => match fieldIsProof np i f with
           | .true => .none
           | .false =>
-            let x := identStx ("a✝" +++ Nat.toString i);
-            let y := identStx ("b✝" +++ Nat.toString i);
+            let x := identStx ("a✝" +++ IO.Nat.toString i);
+            let y := identStx ("b✝" +++ IO.Nat.toString i);
             match fieldIsRec f with
             | .true => .some (appStx (identStx helper) (.cons x (one y)))
             | .false => .some (appStx (identStx (C +++ "." +++ m)) (.cons x (one y)));
@@ -1219,10 +1220,10 @@ def deriveCompare (gs : Globals) (C m T : String) (info : IndInfo) : DerivedR :=
           | .mk line gs1 => match stepFailed line with
             | .true => .err line
             | .false => deriveInstance gs1 C m tapp bs allNames helper
--- `Repr`: `T.c a b` at the top level, `(T.c a b)` at argument position (p ≥ 1024),
+-- `Text.Repr`: `T.c a b` at the top level, `(T.c a b)` at argument position (p ≥ 1024),
 -- every data field through `C.m`/the deriver at 1024, an explicit proof field as `_`.
 def strStx (s : String) : Syntax := mkNode "term.str" (one (.atom s))
-def numStx (n : Nat) : Syntax := mkNode "term.num" (one (.atom (Nat.toString n)))
+def numStx (n : Nat) : Syntax := mkNode "term.num" (one (.atom (IO.Nat.toString n)))
 def reprConcat : List Syntax → Syntax
   | .nil => strStx ""
   | .cons x rest => appStx (identStx "String.append") (.cons x (one (reprConcat rest)))
@@ -1247,7 +1248,7 @@ def reprFields (C m helper : String) (np : Nat) : Nat → List CField → List Q
         | .false => match fieldIsProof np i f with
           | .true => .some (strStx "_")
           | .false =>
-            let x := identStx ("a✝" +++ Nat.toString i);
+            let x := identStx ("a✝" +++ IO.Nat.toString i);
             let at := numStx 1024;
             match fieldIsRec f with
             | .true => .some (appStx (identStx helper) (.cons x (one at)))
@@ -1307,14 +1308,14 @@ def elabDerivedGo : List Syntax → Globals → DerivedR
         | .ok gs2 line2 => .ok gs2 (match strEq line2 "" with
           | .true => line
           | .false => line2)
--- (A11) The ported `Inhabited`: run the deriver against the view, then elaborate what it
+-- (A11) The ported `Text.Inhabited`: run the deriver against the view, then elaborate what it
 -- emitted. Its refusal messages are the deriver's reasons, in the host's wrapper shape.
 def deriveInhabitedR (gs : Globals) (C T : String) : DerivedR :=
   match runDeriver deriveInhabitedV gs T with
   | .err m => deriveErr C T m
   | .ok cmds => elabDerivedGo cmds gs
 -- (30b, D1) the dispatch: the deriver entry names either a built-in kind or a user
--- declaration. `Inhabited` runs through the `Deriver`/`runDeriver` runner above; the
+-- declaration. `Text.Inhabited` runs through the `Deriver`/`runDeriver` runner above; the
 -- other four built-ins are still the hardcoded functions and are the remaining port
 -- (`deriveBEq`, `deriveRepr`, `deriveDecidableEq`, `deriveCompare`, in
 -- `lib/Deriving.wiz`). A user declaration is refused with `entry-unsupported`, never
@@ -1324,7 +1325,7 @@ def deriveClassOn (gs : Globals) (C T : String) : DerivedR := match Globals.deri
   | .some ref => match Globals.class gs C with
     | .none => deriveErr C T (C +++ " is not a class (declare it with `class`)")
     | .some (.mk methods _) => match Nat.beq (classArity gs C) 1 with
-      | .false => deriveErr C T ("the class takes " +++ Nat.toString (classArity gs C)
+      | .false => deriveErr C T ("the class takes " +++ IO.Nat.toString (classArity gs C)
           +++ " parameters; a derived instance is for a class of one type parameter")
       | .true => match Globals.ind gs T with
         | .none => deriveErr C T ("not an inductive type or structure: " +++ T)
@@ -1398,7 +1399,7 @@ def mutualDeriving : List Syntax → Option String
         +++ ": a mutual inductive is not supported (the host derives for the joint family, an indexed family); derive each member's instances by hand")
 
 
--- the commands `defStep` elaborates (`#eval` prints through a `Repr` instance and `#term`
+-- the commands `defStep` elaborates (`#eval` prints through a `Text.Repr` instance and `#term`
 -- prints the kernel term, stage 21u)
 -- (13t) `namespace`/`open`/`end` print no line (an error is a line of its own)
 def quietCommand (k : String) : Bool := Bool.or (strEq k "command.namespace")
@@ -1488,8 +1489,8 @@ def nsCommand (gs : Globals) (stx : Syntax) (start : Nat) : Option Step :=
 def atLine (start : Nat) (l : Option String) : Option String := match l with
   | .none => .none
   | .some s => match errSplit s with
-    | .some (p, m) => .some (String.append (String.append "@" (Nat.toString p)) (String.append " " m))
-    | .none => .some (String.append (String.append "@" (Nat.toString start)) (String.append " " s))
+    | .some (p, m) => .some (String.append (String.append "@" (IO.Nat.toString p)) (String.append " " m))
+    | .none => .some (String.append (String.append "@" (IO.Nat.toString start)) (String.append " " s))
 -- (13t) a file must close every `namespace` it opens: report each unclosed one at the
 -- line of its `namespace` (innermost first; the reverse of the output puts them in order)
 def nsUnclosedLines : List NsFrame → List String
@@ -1585,7 +1586,7 @@ def commandStep (gs0 : Globals) (stx : Syntax) (sp : Option SpT) : Step :=
 -- (`lib/BitVecAdd.wiz`). A command that reaches the budget is reported as an error, not
 -- crashed: the same bounding principle as the proof read-back's (P2) budget.
 def kernelSteps : Nat := 200000
--- (`#reduce`/`#eval`/`#term` compute a value in the kernel; the Prelude's Bytes model
+-- (`#reduce`/`#eval`/`#term` compute a value in the kernel; the Prelude's IO.Bytes model
 -- needs more than 3.6M structural steps for three characters, so a value-level command
 -- gets a larger budget than a declaration's type check)
 def kernelStepsReduce : Nat := 4000000
@@ -1595,11 +1596,11 @@ def commandSteps (stx : Syntax) : Nat :=
   | .true => kernelStepsReduce
   | .false => kernelSteps
 def kernelBudgetMsg (steps : Nat) : String :=
-  String.append (String.append "the kernel evaluation hit its " (Nat.toString steps))
+  String.append (String.append "the kernel evaluation hit its " (IO.Nat.toString steps))
     "-step budget: this kernel computes Nat one successor at a time, so a large numeral operation (for example Nat.pow 2 32) cannot be decided here"
 -- the state a command's step leaves behind (its output line, the globals after it, and
 -- the declaration records), with the duplicate-declaration check
-def finishStep (stop start : Nat) (gs gs' : Globals) (input : Array Nat) (sp : Option SpT)
+def finishStep (stop start : Nat) (gs gs' : Globals) (input : Std.Array Nat) (sp : Option SpT)
     (line : String) (cats : List Cat) (tokens : List String) (notes : List Note) (stx : Syntax) : StepR :=
   match newDuplicate gs gs' with
   -- (D6) the declared name's own token, not the command's start
@@ -1614,18 +1615,18 @@ def finishStep (stop start : Nat) (gs gs' : Globals) (input : Array Nat) (sp : O
 -- is the command at `pos` an `import`? (`import_c` is not: the next character is an id
 -- character). `runCommands` uses this to keep the header open across imports and close it
 -- at the first declaration.
-def startsImport (input : Array Nat) (pos : Nat) : Bool :=
+def startsImport (input : Std.Array Nat) (pos : Nat) : Bool :=
   let i := skipWs input pos;
   Bool.and (cStarts (toChars "import") (slice 6 input i))
     (Bool.not (isIdRest (at input (Nat.add i 6))))
 mutual
 def stepCommand (header : Bool) (cats : List Cat) (tokens : List String) (notes : List Note)
-    (input : Array Nat) (cols : Array Nat) (pos : Nat) (gs : Globals) : StepR :=
+    (input : Std.Array Nat) (cols : Std.Array Nat) (pos : Nat) (gs : Globals) : StepR :=
   let start := skipWs input pos;
-  match Nat.lt start (Array.size input) with
+  match Nat.lt start (Std.Array.size input) with
   | .false => .done
   | .true => match parseCommandAtLines cats tokens input cols pos with
-    | .err m => .next (atLine start (.some (String.append "parse " m))) (Array.size input) gs cats tokens notes
+    | .err m => .next (atLine start (.some (String.append "parse " m))) (Std.Array.size input) gs cats tokens notes
     | .ok stx0 stop =>
       -- (D8 goals) the command's source range, for the language server's entries
       let gs := Globals.setCmd gs input start stop;
@@ -1702,7 +1703,7 @@ def stepCommand (header : Bool) (cats : List Cat) (tokens : List String) (notes 
           | .false => .next (atLine start (.some (String.append "error: " (kernelBudgetMsg budget)))) stop
               gs0 cats tokens notes
 def runCommands (header : Bool) (cats : List Cat) (tokens : List String) (notes : List Note)
-    (input : Array Nat) (cols : Array Nat) (pos : Nat) (gs : Globals) (out : List String) : Run :=
+    (input : Std.Array Nat) (cols : Std.Array Nat) (pos : Nat) (gs : Globals) (out : List String) : Run :=
   match stepCommand header cats tokens notes input cols pos gs with
   -- (13t) a namespace the file left open is an error at its `namespace` (the output is
   -- reversed, so prepending innermost-first leaves them last, outermost first)
@@ -1770,6 +1771,6 @@ def tagFirst (name : String) : Nat → List String → List String
   | .succ j, .cons l rest => .cons (tagLine name l) (tagFirst name j rest)
 
 def tagOne (name : String) (off : Nat) (s : String) : String :=
-  String.append "@" (String.append name (String.append ":" (String.append (Nat.toString off) (String.append " " s))))
+  String.append "@" (String.append name (String.append ":" (String.append (IO.Nat.toString off) (String.append " " s))))
 
 end

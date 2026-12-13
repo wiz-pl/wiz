@@ -1,5 +1,7 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Coinductive
+import Std
+import IO
 namespace __root__
 -- **Exercise 16.1.** The description of a constructor's fields (`ctorDesc` in
 -- `Inductive.lean`): a field `(q x : A)` is `darg q A (fun x => …)`, a recursive one (of
@@ -791,8 +793,8 @@ inductive PUni where
 -- (D8 goals) the tactic snapshots collected while a `by` block runs, and the postponed
 -- unification problems
 inductive ES where
-  | mk (metas : Array MetaInfo) (pending : List Pend) (lmetas : Array (Option Lvl)) (lparams : List String) (insts : List PInst) (snaps : List LspEntry) (upens : List PUni) (traces : List String)
-def ES.empty : ES := .mk Array.empty .nil Array.empty .nil .nil .nil .nil .nil
+  | mk (metas : Std.Array MetaInfo) (pending : List Pend) (lmetas : Std.Array (Option Lvl)) (lparams : List String) (insts : List PInst) (snaps : List LspEntry) (upens : List PUni) (traces : List String)
+def ES.empty : ES := .mk Std.Array.empty .nil Std.Array.empty .nil .nil .nil .nil .nil
 def ES.traces : ES → List String
   | .mk _ _ _ _ _ _ _ tr => tr
 def ES.trace (es : ES) (msg : String) : ES := match es with
@@ -809,7 +811,7 @@ def withTraces (line : String) (es : ES) : String := match ES.traces es with
   | .nil => line
   | _ => traceLinesGo (List.reverseOf (ES.traces es) .nil) line
 def ES.get (es : ES) (i : Nat) : MetaInfo := match es with
-  | .mk ms _ _ _ _ _ _ _ => Array.getD ms i (.mk 0 .none .none .none)
+  | .mk ms _ _ _ _ _ _ _ => Std.Array.getD ms i (.mk 0 .none .none .none)
 -- an implicit type argument's sort constraint (see `MetaInfo`)
 def metaSconstr (es : ES) (i : Nat) : Option Lvl := match ES.get es i with
   | .mk _ _ sc _ => sc
@@ -839,9 +841,9 @@ def ES.addSnap (es : ES) (e : LspEntry) : ES := match es with
   | .mk ms ps ls lps ins sn pn tr => .mk ms ps ls lps ins (.cons e sn) pn tr
 -- a level metavariable's solution (`none` while unsolved)
 def ES.getLvl (es : ES) (i : Nat) : Option Lvl := match es with
-  | .mk _ _ ls _ _ _ _ _ => Array.getD ls i .none
+  | .mk _ _ ls _ _ _ _ _ => Std.Array.getD ls i .none
 def ES.setLvl (es : ES) (i : Nat) (l : Lvl) : ES := match es with
-  | .mk ms ps ls lps ins sn pn tr => .mk ms ps (Array.set ls i (.some l)) lps ins sn pn tr
+  | .mk ms ps ls lps ins sn pn tr => .mk ms ps (Std.Array.set ls i (.some l)) lps ins sn pn tr
 -- solving a level metavariable (a later `zonk` puts its solution in)
 def ES.solveLvl (es : ES) (i : Nat) (l : Lvl) : ES := ES.setLvl es i l
 -- the universe parameters of the declaration being elaborated (`.{u, v}`)
@@ -854,8 +856,8 @@ inductive LvlR where
   | mk (l : Lvl) (es : ES)
 def newLvl (es : ES) : LvlR := match es with
   | .mk ms ps ls lps ins sn pn tr =>
-    let id := Array.size ls;
-    .mk (.lmvar id) (.mk ms ps (Array.push ls .none) lps ins sn pn tr)
+    let id := Std.Array.size ls;
+    .mk (.lmvar id) (.mk ms ps (Std.Array.push ls .none) lps ins sn pn tr)
 -- `n` fresh level metavariables
 inductive LvlsR where
   | mk (ls : List Lvl) (es : ES)
@@ -932,7 +934,7 @@ def unifyHead (es : ES) (c : TCtx) : Head → Head → Option ES
 def addLvl : Lvl → Nat → Lvl
   | l, .zero => l
   | l, .succ n => .lsucc (addLvl l n)
-def metaName (i : Nat) : String := String.append "?m" (Nat.toString i)
+def metaName (i : Nat) : String := String.append "?m" (IO.Nat.toString i)
 -- the number of a metavariable's name
 def metaId (n : String) : Option Nat := match n with
   | .mk cs => match cs with
@@ -950,9 +952,9 @@ inductive MetaR where
 def newMetaS (es : ES) (cx : Cx) (A : Val) (sc : Option Lvl) : MetaR := match es with
   | .mk ms ps ls lps ins sn pn tr =>
     let d := Cx.lvl cx;
-    let id := Array.size ms;
+    let id := Std.Array.size ms;
     let ty := piTele (teleOf (Cx.tele cx) .tnil) (quote d A);
-    .mk (tApps (.axiomC (metaName id) ty) (pvars d d)) (.mk (Array.push ms (.mk d .none sc (.some ty))) ps ls lps ins sn pn tr)
+    .mk (tApps (.axiomC (metaName id) ty) (pvars d d)) (.mk (Std.Array.push ms (.mk d .none sc (.some ty))) ps ls lps ins sn pn tr)
 def newMeta (es : ES) (cx : Cx) (A : Val) : MetaR := newMetaS es cx A .none
 
 -- a spine's arguments, first first (`none` if it isn't only applications)
@@ -1108,10 +1110,10 @@ partial def pruneTm (k d : Nat) (es : ES) (t : Tm) : Pruned := match spineHead t
             | .some Ak => match piPrefix k ty Ak with
               | .some nty => match es with
                 | .mk ms ps ls lps ins sn pn tr =>
-                  let id := Array.size ms;
+                  let id := Std.Array.size ms;
                   let fresh : Tm := .axiomC (metaName id) nty;
-                  let ms1 := Array.push ms (.mk k .none .none (.some nty));
-                  .mk (.mk (Array.set ms1 j (.mk kj (.some (tApps fresh (pvars k kj))) sc (.none))) ps ls lps ins sn pn tr)
+                  let ms1 := Std.Array.push ms (.mk k .none .none (.some nty));
+                  .mk (.mk (Std.Array.set ms1 j (.mk kj (.some (tApps fresh (pvars k kj))) sc (.none))) ps ls lps ins sn pn tr)
                     (appsL fresh (takeL k (spineArgsTm t .nil)))
               | .none => .mk es t
             | .none => .mk es t
@@ -1591,7 +1593,7 @@ def storeSol (es1 : ES) (cx : Cx) (i k : Nat) (body : Tm) (tv : Unit → Val) : 
   | .mk ms ps ls lps ins sn pn tr =>
     let sc := metaSconstr es1 i;
     let mt := metaTy es1 i;
-    let es2 : ES := .mk (Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn pn tr;
+    let es2 : ES := .mk (Std.Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn pn tr;
     -- (an implicit type argument's sort: the solution must be in it, which solves the
     -- universe level it mentions)
     match sc with
@@ -1855,7 +1857,7 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
       | .false => .none
     | _ => unifyConv es cx a b
   -- a Σ type: the first component's type and the second under one binder (the `IO A`
-  -- unfolding is `World → A × World`, so without this a *type* argument inside a Σ is
+  -- unfolding is `IO.World → A × IO.World`, so without this a *type* argument inside a Σ is
   -- never solved — `ap (IO.println "x")`'s `?A := Unit`)
   | .vsigma q _ _ A e B => match b with
     | .vsigma q' _ _ A' e' B' =>
@@ -2685,7 +2687,7 @@ def nameTaken (x : String) : List String → Bool
     | .true => .true
     | .false => nameTaken x rest
 partial def freshHypNameS (taken : List String) (base : String) (cand : String) (n : Nat) : String :=
-  let next := String.append cand (Nat.toString n);
+  let next := String.append cand (IO.Nat.toString n);
   match nameTaken next taken with
   | .false => next
   | .true => freshHypNameS taken base cand (n + 1)
@@ -3255,7 +3257,7 @@ def structFieldsOf (info : IndInfo) : Option (List String) := match info with
 def Globals.structFields (gs : Globals) (T : String) : Option (List String) := match privSplit T with
   | .some (.mk m base) => match gs with
     | .mk _ _ inds _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ =>
-      match StrMap.findD inds (Str.ofString (privName m ("structure " +++ base))) .none with
+      match Std.StrMap.findD inds (Std.Str.ofString (privName m ("structure " +++ base))) .none with
       | .some info => structFieldsOf info
       | .none => .none
   | .none => match Globals.ind gs (String.append "structure " T) with

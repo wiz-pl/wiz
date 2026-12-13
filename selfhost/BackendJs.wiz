@@ -3,6 +3,8 @@ import Prelude
 import selfhost.Ir
 import selfhost.Llvm
 import selfhost.Runtime
+import Std
+import IO
 
 namespace __root__
 -- The JavaScript backend, over the LOWERED IR (`IREx`/`IRB`/`IRDecl`), which is
@@ -47,7 +49,7 @@ def jsLit (s : String) : String := "\"" +++ jsLitGo (strChars s) +++ "\""
 -- The JS name of a Wiz function: a prefix so a Wiz name can never be a JavaScript keyword,
 -- then the C backend's mangling.
 def jsName (n : String) : String := "w_" +++ mangle n
-def jv (x : Nat) : String := "v" +++ Nat.toString x
+def jv (x : Nat) : String := "v" +++ IO.Nat.toString x
 -- (`"a, b"`: the separator goes *between* the elements — before each element it emitted
 -- `", a, bc"`, so every call or parameter list of two or more was invalid JavaScript:
 -- `wiz_nat_mul(, v2v3)`)
@@ -103,14 +105,14 @@ def jsCall (f : String) (args : List Nat) : String := f +++ "(" +++ jsVars args 
 
 def jsEx (ar : List (String × Nat)) : IREx → String
   | .erased => "null"
-  | .lit n => Nat.toString n +++ "n"
+  | .lit n => IO.Nat.toString n +++ "n"
   | .ctor tag args => match args with
-    | .nil => Nat.toString tag
-    | _ => "wizCtor(" +++ Nat.toString tag +++ ", [" +++ jsVars args +++ "])"
-  | .proj i x => "wizFld(" +++ jv x +++ ", " +++ Nat.toString i +++ ")"
+    | .nil => IO.Nat.toString tag
+    | _ => "wizCtor(" +++ IO.Nat.toString tag +++ ", [" +++ jsVars args +++ "])"
+  | .proj i x => "wizFld(" +++ jv x +++ ", " +++ IO.Nat.toString i +++ ")"
   | .fap f args => jsCall (jsName f) args
   -- a partial application is ONE closure holding the function, its arity and the arguments
-  | .pap f args => "wizClo(" +++ jsName f +++ ", " +++ Nat.toString (jsArityOf ar f) +++ ", [" +++ jsVars args +++ "])"
+  | .pap f args => "wizClo(" +++ jsName f +++ ", " +++ IO.Nat.toString (jsArityOf ar f) +++ ", [" +++ jsVars args +++ "])"
   | .ap f args => "wizApply(" +++ jv f +++ ", [" +++ jsVars args +++ "])"
   | .prim op args => match dropPrefix (strChars "extern:") (strChars op) with
     -- (`ffi`'s `extern` entry carries the signature a native call is marshalled by; the
@@ -120,9 +122,9 @@ def jsEx (ar : List (String × Nat)) : IREx → String
       | .some f => jsCall f args
       | .none => "(() => { throw new Error(" +++ jsLit ("wiz: no JavaScript runtime for the primitive " +++ op) +++ "); })()"
   | .reset x => "wizReset(" +++ jv x +++ ")"
-  | .reuse tok tag args => "wizReuse(" +++ jv tok +++ ", " +++ Nat.toString tag +++ ", [" +++ jsVars args +++ "])"
+  | .reuse tok tag args => "wizReuse(" +++ jv tok +++ ", " +++ IO.Nat.toString tag +++ ", [" +++ jsVars args +++ "])"
 
-def jsJoin (j : Nat) : String := "j" +++ Nat.toString j
+def jsJoin (j : Nat) : String := "j" +++ IO.Nat.toString j
 
 mutual
 
@@ -135,19 +137,19 @@ partial def jsBody (ar : List (String × Nat)) : IRB → String
     -- (the C backend's `goto`: a join point becomes a function plus a driver loop, so a jump
     -- is constant stack; a jump to an outer join escapes this loop's `return`)
     "const " +++ jsJoin j +++ " = (" +++ jsParams ps +++ ") => {\n" +++ jsBody ar body +++ "};\n" +++
-      "let r" +++ Nat.toString j +++ " = (() => {\n" +++ jsBody ar k +++ "})();\n" +++
-      "while (r" +++ Nat.toString j +++ " instanceof WizJmp) {\n" +++
-      "  if (r" +++ Nat.toString j +++ ".id === " +++ Nat.toString j +++ ") { r" +++ Nat.toString j +++ " = " +++ jsJoin j +++ "(...r" +++ Nat.toString j +++ ".args); }\n" +++
-      "  else { return r" +++ Nat.toString j +++ "; }\n}\n" +++
-      "return r" +++ Nat.toString j +++ ";\n"
-  | .jmp j as => "return new WizJmp(" +++ Nat.toString j +++ ", [" +++ jsVars as +++ "]);\n"
+      "let r" +++ IO.Nat.toString j +++ " = (() => {\n" +++ jsBody ar k +++ "})();\n" +++
+      "while (r" +++ IO.Nat.toString j +++ " instanceof WizJmp) {\n" +++
+      "  if (r" +++ IO.Nat.toString j +++ ".id === " +++ IO.Nat.toString j +++ ") { r" +++ IO.Nat.toString j +++ " = " +++ jsJoin j +++ "(...r" +++ IO.Nat.toString j +++ ".args); }\n" +++
+      "  else { return r" +++ IO.Nat.toString j +++ "; }\n}\n" +++
+      "return r" +++ IO.Nat.toString j +++ ";\n"
+  | .jmp j as => "return new WizJmp(" +++ IO.Nat.toString j +++ ", [" +++ jsVars as +++ "]);\n"
   | .dupB _ b => jsBody ar b
   | .dropB _ b => jsBody ar b
   | .unreachable => "throw new Error('wiz: unreachable');\n"
 
 partial def jsCases (ar : List (String × Nat)) : IRBs → Nat → String
   | .nil, _ => ""
-  | .cons b rest, i => "case " +++ Nat.toString i +++ ": {\n" +++ jsBody ar b +++ "}\n" +++ jsCases ar rest (i + 1)
+  | .cons b rest, i => "case " +++ IO.Nat.toString i +++ ": {\n" +++ jsBody ar b +++ "}\n" +++ jsCases ar rest (i + 1)
 
 end
 
@@ -168,7 +170,7 @@ inductive JSR where
 -- exports `main` and runs it when Node executes the file directly (the host's `__wizIsCli`).
 def jsProgram (gs : Globals) : JSR := match gs with
   | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ =>
-    match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
+    match eraseGlobals .false .false ffi all .nil .nil (Std.Array.size all) with
     | .err m => .err m
     | .ok es0 =>
       let es := liftAll es0;

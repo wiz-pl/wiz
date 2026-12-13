@@ -1,6 +1,7 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Kernel
 import selfhost.Parse
+import IO
 namespace __root__
 -- Reading C headers, in Wiz (stage 30a): the subset of `Wiz/FFI/CParse.lean` that the
 -- self-hosted frontend needs for `import_c` and `glue`. The header is read as it is (the
@@ -296,7 +297,7 @@ partial def cpSpecGo2 (p : CP) (ints : List String) (base : Option CTy) (isTd : 
     let p1 := cpSkipExtensions (cpAdvance p); if strEq (cpPeek p1) "{" then
       if strEq t "struct" then (
         let anon := p1.anon;
-        let sp := "<anonymous " +++ Nat.toString anon +++ ">";
+        let sp := "<anonymous " +++ IO.Nat.toString anon +++ ">";
         let p2 : CP := match p1 with
           | .mk toks td st al _ => CP.mk toks td st al (anon + 1)
         let fr := cpStructBody p2;

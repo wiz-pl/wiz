@@ -6,6 +6,8 @@ import selfhost.AttrNames
 import selfhost.CGlue
 import selfhost.Parse
 import selfhost.Builtin
+import Text
+import Std
 namespace __root__
 -- From text to a checked term, all in Wiz (stage 14b): the lexer and parser read the
 -- full Wiz grammar, and this scope checker turns the syntax of a few term forms into
@@ -120,9 +122,9 @@ inductive Lookup where
 -- per module, private or not: `Scope.declaredIn`), the private declarations (for the
 -- diagnostic), and the module being checked (`Scope.cur`)
 inductive Scope where
-  | mk (locals : List String) (depth : Nat) (globals : StrMap Nat) (names : StrMap Nat)
+  | mk (locals : List String) (depth : Nat) (globals : Std.StrMap Nat) (names : Std.StrMap Nat)
       (privs : List PrivName) (cur : String) (count : Nat)
-def Scope.empty : Scope := .mk .nil 0 StrMap.empty StrMap.empty .nil "" 0
+def Scope.empty : Scope := .mk .nil 0 Std.StrMap.empty Std.StrMap.empty .nil "" 0
 def Scope.bind (sc : Scope) (x : String) : Scope := match sc with
   | .mk ls d gs nms pvs cur n => .mk (.cons x ls) (d + 1) gs nms pvs cur n
 -- the `i`-th local binder renamed (the goal rename of `Tactics.rename`)
@@ -144,7 +146,7 @@ def Scope.localNames : Scope → List String
 def nameKey (m x : String) : String := "module:" +++ m +++ ":" +++ x
 -- whether the source name `x` was declared in the module `m`
 def Scope.declaredIn (sc : Scope) (m x : String) : Bool := match sc with
-  | .mk _ _ _ nms _ _ _ => match StrMap.findD nms (Str.ofString (nameKey m x)) 0 with
+  | .mk _ _ _ nms _ _ _ => match Std.StrMap.findD nms (Std.Str.ofString (nameKey m x)) 0 with
     | .zero => .false
     | _ => .true
 -- `key` is the kernel name (mangled when private), `x` the source name
@@ -153,12 +155,12 @@ def Scope.addGlobal (sc : Scope) (key x : String) (m : String) (priv : Bool) : S
     let pvs' := match priv with
       | .true => .cons (.mk x m) pvs
       | .false => pvs;
-    .mk ls d (StrMap.insert gs (Str.ofString key) (n + 1))
-      (StrMap.insert nms (Str.ofString (nameKey m x)) 1) pvs' cur (n + 1)
+    .mk ls d (Std.StrMap.insert gs (Std.Str.ofString key) (n + 1))
+      (Std.StrMap.insert nms (Std.Str.ofString (nameKey m x)) 1) pvs' cur (n + 1)
 -- the global with the kernel name `key` (a closed scope, like `Globals.scope`), by its
 -- position from the latest: for the internals that read a term's constant name
 def Scope.find (sc : Scope) (key : String) : Option Nat := match sc with
-  | .mk _ _ gs _ _ _ n => match StrMap.findD gs (Str.ofString key) 0 with
+  | .mk _ _ gs _ _ _ n => match Std.StrMap.findD gs (Std.Str.ofString key) 0 with
     | .zero => .none
     | .succ p => .some (n - 1 - p)
 -- a private declaration of `x` in a module other than `cur`
@@ -184,9 +186,9 @@ def stripScope (n : String) : String := match n with
 def lookupExact (sc : Scope) (x : String) : Lookup := match sc with
   | .mk ls d gs _ pvs cur n => match indexOf ls x 0 with
     | .some i => .ok i
-    | .none => match StrMap.findD gs (Str.ofString (privName cur x)) 0 with
+    | .none => match Std.StrMap.findD gs (Std.Str.ofString (privName cur x)) 0 with
       | .succ p => .ok (d + (n - 1 - p))
-      | .zero => match StrMap.findD gs (Str.ofString x) 0 with
+      | .zero => match Std.StrMap.findD gs (Std.Str.ofString x) 0 with
         | .succ p => match privMod x with
           | .some m => match strEq m cur with
             | .true => .ok (d + (n - 1 - p))
@@ -645,7 +647,7 @@ inductive Foreign where
 -- (A11, D1) What a deriver registration names: one of the frontend's compiled-in
 -- derivers (a kind number), or a declaration the user registered. A registration is
 -- never dispatched by a name: a user declaration called `deriveBEq` is a `.user`, not
--- the built-in `BEq` body. (The host already stores the declaration's `Name`.)
+-- the built-in `Text.BEq` body. (The host already stores the declaration's `Name`.)
 inductive DeriverRef where
   | builtinDeriver (kind : Nat)
   | user (name : String)
@@ -653,16 +655,16 @@ inductive DeriverRef where
 -- (A11) the deriver of each class the frontend implements (`deriving C` runs it): the
 -- Lean toolchain registers these with `attribute [deriver C] f` on import of
 -- `lib/Deriving.wiz`, and the self-hosted prelude declares only `Append`, so the five are
--- pre-registered here. The value is a built-in kind (1 `Inhabited`, 2 `BEq`, 3 `Repr`,
--- 4 `DecidableEq`, 5 `Compare`), never the deriver's spelling: `deriverCmd` is the only
+-- pre-registered here. The value is a built-in kind (1 `Text.Inhabited`, 2 `Text.BEq`, 3 `Text.Repr`,
+-- 4 `Text.DecidableEq`, 5 `Compare`), never the deriver's spelling: `deriverCmd` is the only
 -- place a spelling becomes a kind, and only when no declaration has that name.
-def builtinDerivers : StrMap (Option DeriverRef) :=
-  StrMap.insert (StrMap.insert (StrMap.insert (StrMap.insert (StrMap.insert StrMap.empty
-    (Str.ofString "Text.Inhabited") (.some (.builtinDeriver 1)))
-    (Str.ofString "Text.BEq") (.some (.builtinDeriver 2)))
-    (Str.ofString "Text.Repr") (.some (.builtinDeriver 3)))
-    (Str.ofString "Text.DecidableEq") (.some (.builtinDeriver 4)))
-    (Str.ofString "Text.Compare") (.some (.builtinDeriver 5))
+def builtinDerivers : Std.StrMap (Option DeriverRef) :=
+  Std.StrMap.insert (Std.StrMap.insert (Std.StrMap.insert (Std.StrMap.insert (Std.StrMap.insert Std.StrMap.empty
+    (Std.Str.ofString "Text.Inhabited") (.some (.builtinDeriver 1)))
+    (Std.Str.ofString "Text.BEq") (.some (.builtinDeriver 2)))
+    (Std.Str.ofString "Text.Repr") (.some (.builtinDeriver 3)))
+    (Std.Str.ofString "Text.DecidableEq") (.some (.builtinDeriver 4)))
+    (Std.Str.ofString "Text.Compare") (.some (.builtinDeriver 5))
 -- (D8 goals) what the language server keeps from a check: a body's expected type (a
 -- `term`), or a tactic state (a `goal`). Both are character offsets into the document's
 -- text; the driver (`selfhost/Cli.wiz`) answers the infoview's plain queries from them.
@@ -691,12 +693,12 @@ structure LspSpan where
   stop : Nat
 
 inductive LspCtx where
-  | mk (on : Bool) (watch : Bool) (src : Array Nat) (cmdStart : Nat) (cmdStop : Nat) (entries : List LspEntry)
+  | mk (on : Bool) (watch : Bool) (src : Std.Array Nat) (cmdStart : Nat) (cmdStop : Nat) (entries : List LspEntry)
 def LspCtx.on : LspCtx → Bool
   | .mk o _ _ _ _ _ => o
 def LspCtx.watch : LspCtx → Bool
   | .mk _ w _ _ _ _ => w
-def LspCtx.src : LspCtx → Array Nat
+def LspCtx.src : LspCtx → Std.Array Nat
   | .mk _ _ s _ _ _ => s
 def LspCtx.cmdStart : LspCtx → Nat
   | .mk _ _ _ c _ _ => c
@@ -705,7 +707,7 @@ def LspCtx.cmdStop : LspCtx → Nat
 def LspCtx.entries : LspCtx → List LspEntry
   | .mk _ _ _ _ _ e => e
 
-def LspCtx.empty : LspCtx := .mk .false .false Array.empty 0 0 .nil
+def LspCtx.empty : LspCtx := .mk .false .false Std.Array.empty 0 0 .nil
 
 -- the globals so far: by position (the first is `0`), their names in scope, the
 -- instances (the latest first), the preprocessed header texts (`import_c`; the driver
@@ -726,9 +728,9 @@ inductive NsAlias where
 inductive NsFrame where
   | mk (name : String) (off : Nat) (opens : List String) (aliases : List NsAlias)
 inductive Globals where
-  | mk (all : Array Global) (scope : Scope) (inds : StrMap (Option IndInfo)) (ffi : List Foreign)
-       (classes : StrMap (Option ClassInfo)) (insts : List InstInfo) (headers : List Header)
-       (priv : Bool) (ders : StrMap (Option DeriverRef))
+  | mk (all : Std.Array Global) (scope : Scope) (inds : Std.StrMap (Option IndInfo)) (ffi : List Foreign)
+       (classes : Std.StrMap (Option ClassInfo)) (insts : List InstInfo) (headers : List Header)
+       (priv : Bool) (ders : Std.StrMap (Option DeriverRef))
        (nsPrefix : String) (opens : List String) (aliases : List NsAlias)
        (nsStack : List NsFrame) (trust : Bool) (smtTrust : Bool) (lsp : LspCtx)
        -- (extension points) the SIMP SET: the names `attribute [simp] f` registered, in
@@ -746,12 +748,12 @@ inductive Globals where
        -- `notes` list because a tactic is elaborated inside the term elaborator, which
        -- sees the globals and not the command line's notes.
        (tacs : List (String × String))
-def Globals.empty : Globals := .mk Array.empty Scope.empty StrMap.empty .nil StrMap.empty .nil .nil .false builtinDerivers
+def Globals.empty : Globals := .mk Std.Array.empty Scope.empty Std.StrMap.empty .nil Std.StrMap.empty .nil .nil .false builtinDerivers
   "" .nil .nil .nil .false .false LspCtx.empty .nil .nil .nil
 -- (`builtin key := name`: `lib/Prelude.wiz`'s registrations — `builtin nat := Nat`,
 -- `nat.zero := Nat.zero`, … `memo := memo`). The key is what numerals and the kernel's native
 -- operations ask for; the value is the name it resolves to in the module that registered it.
--- The first registration of a key is the one read, as `List.find?` on the host's list.
+-- The first registration of a key is the one read, as `Text.List.find?` on the host's list.
 def builtinFind (k : String) : List (String × String) → Option String
   | .nil => .none
   | .cons (k2, v) rest => match strEq k k2 with
@@ -820,7 +822,7 @@ def Globals.setWatch (gs : Globals) (w : Bool) : Globals := match gs with
 -- (D8 goals) what the collection sees: the command's source range, and the entries so far
 def Globals.lspOn (gs : Globals) : Bool := match gs with
   | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l _ bt _ => LspCtx.on l
-def Globals.lspSrc (gs : Globals) : Array Nat := match gs with
+def Globals.lspSrc (gs : Globals) : Std.Array Nat := match gs with
   | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l _ bt _ => LspCtx.src l
 def Globals.lspStart (gs : Globals) : Nat := match gs with
   | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l _ bt _ => LspCtx.cmdStart l
@@ -828,7 +830,7 @@ def Globals.lspStop (gs : Globals) : Nat := match gs with
   | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l _ bt _ => LspCtx.cmdStop l
 def Globals.lspEntries : Globals → List LspEntry
   | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l _ bt _ => LspCtx.entries l
-def Globals.setCmd (gs : Globals) (src : Array Nat) (start stop : Nat) : Globals := match gs with
+def Globals.setCmd (gs : Globals) (src : Std.Array Nat) (start stop : Nat) : Globals := match gs with
   | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt tacs =>
     .mk all sc inds ffi cls ins hs p d np o a st t s (.mk (LspCtx.on l) (LspCtx.watch l) src start stop (LspCtx.entries l)) simps0 bt tacs
 def Globals.addLsp (gs : Globals) (e : LspEntry) : Globals := match gs with
@@ -882,16 +884,16 @@ def Globals.add (gs : Globals) (g : Global) : Globals := match gs with
       let k := match p with
         | .true => privName (Scope.cur sc) x
         | .false => x;
-      .mk (Array.push all (.mk k ps ty v iv im ns)) (Scope.addGlobal sc k x (Scope.cur sc) p) inds ffi cls ins hs p d np o a st t s l simps0 bt tacs
+      .mk (Std.Array.push all (.mk k ps ty v iv im ns)) (Scope.addGlobal sc k x (Scope.cur sc) p) inds ffi cls ins hs p d np o a st t s l simps0 bt tacs
 def Globals.addInd (gs : Globals) (T : String) (info : IndInfo) : Globals := match gs with
   | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt tacs =>
     let k := match p with
       | .true => privName (Scope.cur sc) T
       | .false => T;
-    .mk all sc (StrMap.insert inds (Str.ofString k) (.some info)) ffi cls ins hs p d np o a st t s l simps0 bt tacs
+    .mk all sc (Std.StrMap.insert inds (Std.Str.ofString k) (.some info)) ffi cls ins hs p d np o a st t s l simps0 bt tacs
 -- an inductive type by its name (`T`, a source name, or a term's kernel name)
 def Globals.ind (gs : Globals) (T : String) : Option IndInfo := match gs with
-  | .mk _ sc inds _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match StrMap.findD inds (Str.ofString (privName (Scope.cur sc) T)) .none with
+  | .mk _ sc inds _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match Std.StrMap.findD inds (Std.Str.ofString (privName (Scope.cur sc) T)) .none with
     | .some info => .some info
-    | .none => StrMap.findD inds (Str.ofString T) .none
+    | .none => Std.StrMap.findD inds (Std.Str.ofString T) .none
 end

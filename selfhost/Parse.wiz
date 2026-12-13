@@ -1,5 +1,6 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Lex
+import Text
 namespace __root__
 -- The parser, in Wiz (stage 12d). Load it after `Lex.wiz`.
 -- It follows `Wiz/Parser/{Descr,Monad,Interp}.lean`: grammars are data (`PD`, the
@@ -78,45 +79,45 @@ inductive Memo where
   | ok (stx : Syntax) (stop : Nat)
 
 -- The memo: a persistent (structurally shared) balanced search tree keyed by the memo
--- key. It replaces the `StrMap` the memo used to be: `StrMap` copies its whole table
+-- key. It replaces the `Std.StrMap` the memo used to be: `Std.StrMap` copies its whole table
 -- when the map is shared (`wiz_map_unique`), and the parser's state is live across every
 -- nested parse, so the map was shared at every `finishGrow` — O(entries) per category
 -- parsed, quadratic on a long command. An insert here copies only the O(log n) nodes on
 -- the path to the changed key and shares the rest.
 --
--- The representation is an AVL tree (`Str.lt`, byte order, is the key order): each node
+-- The representation is an AVL tree (`Std.Str.lt`, byte order, is the key order): each node
 -- caches its height, and an insert rebalances the one path it touched with a single or
 -- double rotation. Lookup, insert: O(log n) worst case.
 inductive MemoTree where
   | leaf
-  | node (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) (h : Nat)
+  | node (l : MemoTree) (k : Std.Str) (v : Memo) (r : MemoTree) (h : Nat)
 
 def MemoTree.empty : MemoTree := .leaf
 def MemoTree.height : MemoTree → Nat
   | .leaf => .zero
   | .node _ _ _ _ h => h
 -- a node with its height
-def MemoTree.mkNode (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) : MemoTree :=
+def MemoTree.mkNode (l : MemoTree) (k : Std.Str) (v : Memo) (r : MemoTree) : MemoTree :=
   .node l k v r (Nat.add (Nat.max (MemoTree.height l) (MemoTree.height r)) 1)
-def MemoTree.findD (k : Str) (t : MemoTree) (d : Memo) : Memo := match t with
+def MemoTree.findD (k : Std.Str) (t : MemoTree) (d : Memo) : Memo := match t with
   | .leaf => d
-  | .node l k' v r _ => match Str.eq k k' with
+  | .node l k' v r _ => match Std.Str.eq k k' with
     | .true => v
-    | .false => match Str.lt k k' with
+    | .false => match Std.Str.lt k k' with
       | .true => MemoTree.findD k l d
       | .false => MemoTree.findD k r d
 -- a single rotation: the left child is taller than the right one
-def MemoTree.rotR (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) : MemoTree :=
+def MemoTree.rotR (l : MemoTree) (k : Std.Str) (v : Memo) (r : MemoTree) : MemoTree :=
   match l with
   | .node ll lk lv lr _ => MemoTree.mkNode ll lk lv (MemoTree.mkNode lr k v r)
   | .leaf => MemoTree.mkNode l k v r
-def MemoTree.rotL (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) : MemoTree :=
+def MemoTree.rotL (l : MemoTree) (k : Std.Str) (v : Memo) (r : MemoTree) : MemoTree :=
   match r with
   | .node rl rk rv rr _ => MemoTree.mkNode (MemoTree.mkNode l k v rl) rk rv rr
   | .leaf => MemoTree.mkNode l k v r
 -- put `l k v r` back in balance: the subtrees are balanced, so they differ in height by
 -- at most two after one insert
-def MemoTree.balance (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) : MemoTree :=
+def MemoTree.balance (l : MemoTree) (k : Std.Str) (v : Memo) (r : MemoTree) : MemoTree :=
   let hl := MemoTree.height l;
   let hr := MemoTree.height r;
   match Nat.lt (Nat.add hr 1) hl with
@@ -142,11 +143,11 @@ def MemoTree.balance (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) : MemoTr
         | .false => MemoTree.rotL l k v r
       | .leaf => MemoTree.mkNode l k v r
     | .false => MemoTree.mkNode l k v r
-def MemoTree.insert (k : Str) (v : Memo) (t : MemoTree) : MemoTree := match t with
+def MemoTree.insert (k : Std.Str) (v : Memo) (t : MemoTree) : MemoTree := match t with
   | .leaf => .node .leaf k v .leaf 1
-  | .node l k' v' r _ => match Str.eq k k' with
+  | .node l k' v' r _ => match Std.Str.eq k k' with
     | .true => MemoTree.mkNode l k v r
-    | .false => match Str.lt k k' with
+    | .false => match Std.Str.lt k k' with
       | .true => MemoTree.balance (MemoTree.insert k v l) k' v' r
       | .false => MemoTree.balance l k' v' (MemoTree.insert k v r)
 
@@ -157,14 +158,14 @@ inductive Seed where
   | wait
   | some (stx : Syntax) (stop : Nat)
 -- The seeds/used tables hold only parses that are in progress, so a list is the right
--- shape: as `StrMap`s they kept an entry for every position ever parsed, and inserting
+-- shape: as `Std.StrMap`s they kept an entry for every position ever parsed, and inserting
 -- into a shared map copies the whole table (`wiz_map_unique`), quadratic on a long
 -- command. The active entries are the parser's recursion stack (small).
 inductive SeedEntry where
-  | mk (key : Str) (seed : Seed)
+  | mk (key : Std.Str) (seed : Seed)
 inductive St where
   | mk (pos errPos : Nat) (expected : List String) (memo : MemoTree)
-       (seeds : List SeedEntry) (used : List Str)
+       (seeds : List SeedEntry) (used : List Std.Str)
 def St.pos : St → Nat
   | .mk p _ _ _ _ _ => p
 def St.setPos (s : St) (p : Nat) : St := match s with
@@ -179,46 +180,46 @@ def St.setMemo (s : St) (m : MemoTree) : St := match s with
   | .mk p e x _ sd u => .mk p e x m sd u
 def St.seeds : St → List SeedEntry
   | .mk _ _ _ _ sd _ => sd
-def St.used : St → List Str
+def St.used : St → List Std.Str
   | .mk _ _ _ _ _ u => u
-def seedFind (k : Str) (xs : List SeedEntry) : Seed := match xs with
+def seedFind (k : Std.Str) (xs : List SeedEntry) : Seed := match xs with
   | .nil => .absent
-  | .cons (.mk k' v) rest => match Str.eq k k' with
+  | .cons (.mk k' v) rest => match Std.Str.eq k k' with
     | .true => v
     | .false => seedFind k rest
-def seedRemove (k : Str) (xs : List SeedEntry) : List SeedEntry := match xs with
+def seedRemove (k : Std.Str) (xs : List SeedEntry) : List SeedEntry := match xs with
   | .nil => .nil
-  | .cons (.mk k' v) rest => match Str.eq k k' with
+  | .cons (.mk k' v) rest => match Std.Str.eq k k' with
     | .true => seedRemove k rest
     | .false => .cons (.mk k' v) (seedRemove k rest)
-def usedHas (k : Str) (xs : List Str) : Bool := match xs with
+def usedHas (k : Std.Str) (xs : List Std.Str) : Bool := match xs with
   | .nil => .false
-  | .cons k' rest => match Str.eq k k' with
+  | .cons k' rest => match Std.Str.eq k k' with
     | .true => .true
     | .false => usedHas k rest
-def usedRemove (k : Str) (xs : List Str) : List Str := match xs with
+def usedRemove (k : Std.Str) (xs : List Std.Str) : List Std.Str := match xs with
   | .nil => .nil
-  | .cons k' rest => match Str.eq k k' with
+  | .cons k' rest => match Std.Str.eq k k' with
     | .true => usedRemove k rest
     | .false => .cons k' (usedRemove k rest)
-def seedOf (s : St) (k : Str) : Seed := seedFind k (St.seeds s)
-def setSeed (s : St) (k : Str) (v : Seed) : St := match s with
+def seedOf (s : St) (k : Std.Str) : Seed := seedFind k (St.seeds s)
+def setSeed (s : St) (k : Std.Str) (v : Seed) : St := match s with
   | .mk p e x m sd u =>
     let sd := seedRemove k sd;
     let sd := match v with
       | .absent => sd
       | _ => .cons (.mk k v) sd;
     .mk p e x m sd u
-def markSeedUsed (s : St) (k : Str) : St := match s with
+def markSeedUsed (s : St) (k : Std.Str) : St := match s with
   | .mk p e x m sd u =>
     .mk p e x m sd (match usedHas k u with
       | .true => u
       | .false => .cons k u)
-def seedWasUsed (s : St) (k : Str) : Bool := usedHas k (St.used s)
-def resetSeedUsed (s : St) (k : Str) : St := match s with
+def seedWasUsed (s : St) (k : Std.Str) : Bool := usedHas k (St.used s)
+def resetSeedUsed (s : St) (k : Std.Str) : St := match s with
   | .mk p e x m sd u => .mk p e x m sd (usedRemove k u)
 -- finished: drop both entries (the lists hold in-progress parses only)
-def dropSeed (s : St) (k : Str) : St := match s with
+def dropSeed (s : St) (k : Std.Str) : St := match s with
   | .mk p e x m sd u => .mk p e x m (seedRemove k sd) (usedRemove k u)
 
 -- the token table by first character (its code, or 128 for any other), so reading a
@@ -226,42 +227,42 @@ def dropSeed (s : St) (k : Str) : St := match s with
 def bucketOf (code : Nat) : Nat := match Nat.lt code 128 with
   | .true => code
   | .false => 128
-def emptyBuckets : Nat → Array (List String) → Array (List String)
+def emptyBuckets : Nat → Std.Array (List String) → Std.Array (List String)
   | .zero, acc => acc
-  | .succ n, acc => emptyBuckets n (Array.push acc .nil)
-def addToken (b : Array (List String)) (t : String) : Array (List String) := match t with
+  | .succ n, acc => emptyBuckets n (Std.Array.push acc .nil)
+def addToken (b : Std.Array (List String)) (t : String) : Std.Array (List String) := match t with
   | .mk cs => match cs with
     | .nil => b
     | .cons ch _ =>
       let k := bucketOf (Char.code ch);
-      Array.set b k (.cons t (Array.getD b k .nil))
-def bucketTokens : List String → Array (List String) → Array (List String)
+      Std.Array.set b k (.cons t (Std.Array.getD b k .nil))
+def bucketTokens : List String → Std.Array (List String) → Std.Array (List String)
   | .nil, b => b
   | .cons t ts, b => bucketTokens ts (addToken b t)
-def tokenBuckets (ts : List String) : Array (List String) := bucketTokens ts (emptyBuckets 129 Array.empty)
+def tokenBuckets (ts : List String) : Std.Array (List String) := bucketTokens ts (emptyBuckets 129 Std.Array.empty)
 
 -- the column of every offset (0-based, counted from the last newline): built in one
 -- pass over the input, so a column check is one array read instead of a walk back to the
 -- start of the line (finding 1). `columns input` has a value for the offset at the end
 -- of the input too.
-def columnsGo (input : Array Nat) : Nat → Nat → Nat → Array Nat → Array Nat
+def columnsGo (input : Std.Array Nat) : Nat → Nat → Nat → Std.Array Nat → Std.Array Nat
   | .zero, _, _, acc => acc
   | .succ fuel, i, col, acc =>
-    let acc := Array.push acc col;
+    let acc := Std.Array.push acc col;
     let col := match Nat.beq (at input i) 10 with
       | .true => 0
       | .false => col + 1;
     columnsGo input fuel (i + 1) col acc
-def columns (input : Array Nat) : Array Nat :=
-  columnsGo input (Array.size input + 1) 0 0 Array.empty
+def columns (input : Std.Array Nat) : Std.Array Nat :=
+  columnsGo input (Std.Array.size input + 1) 0 0 Std.Array.empty
 
 -- the context: input, token table (by first character), categories, the position for
 -- `colGt`, the precedence, and the column table of the input (`columns`)
 inductive Ctx where
-  | mk (input : Array Nat) (tokens : Array (List String)) (cats : List Cat) (saved : Option Nat) (prec : Nat) (cols : Array Nat)
-def Ctx.input : Ctx → Array Nat
+  | mk (input : Std.Array Nat) (tokens : Std.Array (List String)) (cats : List Cat) (saved : Option Nat) (prec : Nat) (cols : Std.Array Nat)
+def Ctx.input : Ctx → Std.Array Nat
   | .mk i _ _ _ _ _ => i
-def Ctx.tokens : Ctx → Array (List String)
+def Ctx.tokens : Ctx → Std.Array (List String)
   | .mk _ t _ _ _ _ => t
 def Ctx.cats : Ctx → List Cat
   | .mk _ _ c _ _ _ => c
@@ -269,7 +270,7 @@ def Ctx.saved : Ctx → Option Nat
   | .mk _ _ _ s _ _ => s
 def Ctx.prec : Ctx → Nat
   | .mk _ _ _ _ p _ => p
-def Ctx.cols : Ctx → Array Nat
+def Ctx.cols : Ctx → Std.Array Nat
   | .mk _ _ _ _ _ l => l
 def Ctx.withSaved (c : Ctx) (s : Option Nat) : Ctx := match c with
   | .mk i t cs _ p l => .mk i t cs s p l
@@ -299,9 +300,9 @@ inductive Peek where
   | eof
   | tok (t : Tok) (start stop : Nat)
   | bad (msg : String)
-def peek (c : Ctx) (i : Nat) : Peek := match Nat.lt i (Array.size (Ctx.input c)) with
+def peek (c : Ctx) (i : Nat) : Peek := match Nat.lt i (Std.Array.size (Ctx.input c)) with
   | .false => .eof
-  | .true => match readToken (Array.getD (Ctx.tokens c) (bucketOf (at (Ctx.input c) i)) .nil) (Ctx.input c) i with
+  | .true => match readToken (Std.Array.getD (Ctx.tokens c) (bucketOf (at (Ctx.input c) i)) .nil) (Ctx.input c) i with
     | .mk t start stop => match t with
       | .error m => .bad m
       | t => .tok t start stop
@@ -314,7 +315,7 @@ def tokSyntax : Tok → Syntax
   | .error m => .atom m
 
 -- the column of an offset, from the table built once per source (`Ctx.cols`)
-def column (c : Ctx) (i : Nat) : Nat := Array.getD (Ctx.cols c) i 0
+def column (c : Ctx) (i : Nat) : Nat := Std.Array.getD (Ctx.cols c) i 0
 
 def quoted (t : String) : String := "'" +++ t +++ "'"
 
@@ -357,9 +358,9 @@ def findCat : List Cat → String → Option Cat
 
 def showSaved : Option Nat → String
   | .none => "-"
-  | .some p => Nat.toString p
-def memoKey (c : Ctx) (name : String) (rbp : Nat) (s : St) : Str :=
-  Str.ofString (name +++ ":" +++ Nat.toString rbp +++ ":" +++ Nat.toString (St.pos s) +++ ":" +++ showSaved (Ctx.saved c))
+  | .some p => IO.Nat.toString p
+def memoKey (c : Ctx) (name : String) (rbp : Nat) (s : St) : Std.Str :=
+  Std.Str.ofString (name +++ ":" +++ IO.Nat.toString rbp +++ ":" +++ IO.Nat.toString (St.pos s) +++ ":" +++ showSaved (Ctx.saved c))
 
 -- The interpreter: mutually recursive, and partial (it terminates because every loop
 -- consumes input, which Wiz can't see).
@@ -457,24 +458,24 @@ def runDescr : PD → Ctx → St → Res
       let i := nextPos c s;
       match Nat.lt (column c sp) (column c i) with
       | .true => .ok .nil s
-      | .false => failAt i ("token right of column " +++ Nat.toString (column c sp + 1)) s
+      | .false => failAt i ("token right of column " +++ IO.Nat.toString (column c sp + 1)) s
   | .colGe, c, s => match Ctx.saved c with
     | .none => .ok .nil s
     | .some sp =>
       let i := nextPos c s;
       match Nat.le (column c sp) (column c i) with
       | .true => .ok .nil s
-      | .false => failAt i ("token at or right of column " +++ Nat.toString (column c sp + 1)) s
+      | .false => failAt i ("token at or right of column " +++ IO.Nat.toString (column c sp + 1)) s
   | .noWs, c, s => match Nat.beq (nextPos c s) (St.pos s) with
     | .true => .ok .nil s
     | .false => failAt (St.pos s) "no space before this token" s
   | .checkPrec p, c, s => match Nat.le (Ctx.prec c) p with
     | .true => .ok .nil s
-    | .false => failAt (nextPos c s) ("precedence at most " +++ Nat.toString p) s
+    | .false => failAt (nextPos c s) ("precedence at most " +++ IO.Nat.toString p) s
 
 -- finish a growing category parse: store the result (or failure) in the memo and drop
 -- the seed
-def finishGrow (key : Str) (best : Option (Syntax × Nat)) (s : St) : Res :=
+def finishGrow (key : Std.Str) (best : Option (Syntax × Nat)) (s : St) : Res :=
   match best with
   | .some (stx, stop) =>
     let s := St.setPos s stop;
@@ -494,7 +495,7 @@ def finishGrow (key : Str) (best : Option (Syntax × Nat)) (s : St) : Res :=
 -- and throwing them away made every nested category parse discard its caller's memo, so
 -- the alternatives re-parsed terms that were already parsed (the do-block backtracking:
 -- `seq` and `letBind` both parse the rest of the block).
-partial def growCat (c : Ctx) (name : String) (rbp : Nat) (key : Str) (start : Nat)
+partial def growCat (c : Ctx) (name : String) (rbp : Nat) (key : Std.Str) (start : Nat)
     (best : Option (Syntax × Nat)) (s : St) (base : MemoTree) : Nat → Res
   | .zero => finishGrow key best s
   | .succ fuel =>
@@ -528,7 +529,7 @@ def categoryParser (c : Ctx) (name : String) (rbp : Nat) (s : St) : Res :=
       let start := St.pos s;
       let base := St.memo s;
       let s := resetSeedUsed (setSeed s key Seed.wait) key;
-      growCat c name rbp key start .none s base (Array.size (Ctx.input c) + 1)
+      growCat c name rbp key start .none s base (Std.Array.size (Ctx.input c) + 1)
 
 -- the Pratt loop: the best leading parser, then trailing parsers
 def categoryLoop (c : Ctx) (name : String) (rbp : Nat) (s : St) : Res :=
@@ -550,7 +551,7 @@ def trailingLoop (c : Ctx) (trs : List Trailing) (rbp : Nat) (lhs : Syntax) (lhs
   --| .ok (one lhs) s
   --sol>
 
--- `xs` reversed, in front of `acc` (the parser probe's prelude has no `List.reverse`).
+-- `xs` reversed, in front of `acc` (the parser probe's prelude has no `Text.List.reverse`).
 def revOnto {A : Type} : List A → List A → List A
   | .nil, acc => acc
   | .cons x rest, acc => revOnto rest (.cons x acc)
@@ -666,14 +667,14 @@ def showExpected : List String → String
 
 -- the whole input must be used
 def atEnd (c : Ctx) : Res → Res
-  | .ok items s1 => match Nat.lt (nextPos c s1) (Array.size (Ctx.input c)) with
+  | .ok items s1 => match Nat.lt (nextPos c s1) (Std.Array.size (Ctx.input c)) with
     | .true => failAt (nextPos c s1) "end of input" s1
     | .false => .ok items s1
   | .err s1 => .err s1
 def showRes : Res → String
   | .ok items _ => sexpr (firstItem items)
   | .err s => match s with
-    | .mk _ e x _ _ _ => "error " +++ Nat.toString e +++ ": expected " +++ showExpected x
+    | .mk _ e x _ _ _ => "error " +++ IO.Nat.toString e +++ ": expected " +++ showExpected x
 
 -- parse a whole input as category `cat`: the tree, or `error <offset>: expected …`
 def parse (cats : List Cat) (tokens : List String) (cat : String) (text : String) : String :=
@@ -691,7 +692,7 @@ def parseSyntax (cats : List Cat) (tokens : List String) (cat : String) (text : 
   match atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil MemoTree.empty .nil .nil)) with
   | .ok items _ => .ok (firstItem items)
   | .err s => match s with
-    | .mk _ e x _ _ _ => .err ("error " +++ Nat.toString e +++ ": expected " +++ showExpected x)
+    | .mk _ e x _ _ _ => .err ("error " +++ IO.Nat.toString e +++ ": expected " +++ showExpected x)
 
 -- The command at offset `pos` of an input, and where it stops
 
@@ -703,13 +704,13 @@ def importDescr : PD := PD.node "command.import" (PD.seq (PD.atom "import") PD.i
 inductive PCmd where
   | ok (stx : Syntax) (stop : Nat)
   | err (msg : String)
-def parseCommandAtLines (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat) : PCmd :=
+def parseCommandAtLines (cats : List Cat) (tokens : List String) (input : Std.Array Nat) (cols : Std.Array Nat) (pos : Nat) : PCmd :=
   let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 cols;
   match runDescr (.withPosition (PD.orelse importDescr (PD.cat "command" 0))) c (St.mk pos 0 .nil MemoTree.empty .nil .nil) with
   | .ok items s => .ok (firstItem items) (St.pos s)
   | .err s => match s with
-    | .mk _ e x _ _ _ => .err ("error " +++ Nat.toString e +++ ": expected " +++ showExpected x)
-def parseCommandAt (cats : List Cat) (tokens : List String) (input : Array Nat) (pos : Nat) : PCmd :=
+    | .mk _ e x _ _ _ => .err ("error " +++ IO.Nat.toString e +++ ": expected " +++ showExpected x)
+def parseCommandAt (cats : List Cat) (tokens : List String) (input : Std.Array Nat) (pos : Nat) : PCmd :=
   parseCommandAtLines cats tokens input (columns input) pos
 
 -- Add a trailing or leading parser to a category.
@@ -888,7 +889,7 @@ end
 -- the span tree of `s`, parsed at `pos` of `input` against `tokens` (the grammar the
 -- command was parsed with — commands may change it, so this can't be replayed later);
 -- `none` when the tree does not line up with the input
-def spansAt (input : Array Nat) (tokens : List String) (pos : Nat) (s : Syntax) : Option SpT :=
+def spansAt (input : Std.Array Nat) (tokens : List String) (pos : Nat) (s : Syntax) : Option SpT :=
   match annot (Ctx.mk input (tokenBuckets tokens) .nil .none 0 (columns input)) pos s with
   | .ok sp _ => .some sp
   | .bad => .none

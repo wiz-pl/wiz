@@ -1,5 +1,6 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.C
+import Std
 namespace __root__
 -- ------------------------------------------------------------------------------------
 -- (C5) The LLVM backend's first slice: `ETm` → the host's IR → the host's LLVM text.
@@ -45,7 +46,7 @@ inductive LLVMR where
   | ok (text : String)
   | err (msg : String)
 
--- The host's IR (`Wiz/Compiler/IR.lean`), with `List` for the host's `Array`. A
+-- The host's IR (`Wiz/Compiler/IR.lean`), with `List` for the host's `Std.Array`. A
 -- constructor's branches are `IRBs` (a recursive occurrence cannot be under `List`).
 mutual
 inductive IREx where

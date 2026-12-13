@@ -3,6 +3,8 @@ import Text
 import selfhost.Parse
 import selfhost.Macros
 import selfhost.FmtConv
+import Std
+import IO
 namespace __root__
 /-!
 # The selfhost formatter's file loop
@@ -25,12 +27,12 @@ and `--explain` are the host's options too.
 -/
 
 /-- `input[lo..hi)` as a `String`. -/
-partial def charsSlice (input : Array Nat) (i hi : Nat) : List Char :=
+partial def charsSlice (input : Std.Array Nat) (i hi : Nat) : List Char :=
   match Nat.lt i hi with
-  | .true => .cons (Char.mk (Array.getD input i 0)) (charsSlice input (Nat.succ i) hi)
+  | .true => .cons (Char.mk (Std.Array.getD input i 0)) (charsSlice input (Nat.succ i) hi)
   | .false => .nil
 
-def sliceInput (input : Array Nat) (lo hi : Nat) : String :=
+def sliceInput (input : Std.Array Nat) (lo hi : Nat) : String :=
   String.mk (charsSlice input lo hi)
 
 /-- Drop trailing spaces from every line (the host's `Wiz.Format.stripTrailing`). -/
@@ -44,17 +46,17 @@ def endsWithNewline (s : String) : Bool := match Text.List.head (Text.List.rever
   | .some c => Nat.beq (Char.code c) 10
 
 /-- The 1-based line of `off` in `input`: the newlines before it plus one. -/
-partial def lineAtGo (input : Array Nat) (i off line : Nat) : Nat :=
+partial def lineAtGo (input : Std.Array Nat) (i off line : Nat) : Nat :=
   match Nat.lt i off with
-  | .true => match Nat.beq (Array.getD input i 0) 10 with
+  | .true => match Nat.beq (Std.Array.getD input i 0) 10 with
     | .true => lineAtGo input (Nat.succ i) off (Nat.succ line)
     | .false => lineAtGo input (Nat.succ i) off line
   | .false => line
 
-def lineAt (input : Array Nat) (off : Nat) : Nat := lineAtGo input 0 off 1
+def lineAt (input : Std.Array Nat) (off : Nat) : Nat := lineAtGo input 0 off 1
 
 /-- The 1-based column of `off` (`columns` stores 0-based columns). -/
-def colAt (cols : Array Nat) (off : Nat) : Nat := Nat.succ (Array.getD cols off 0)
+def colAt (cols : Std.Array Nat) (off : Nat) : Nat := Nat.succ (Std.Array.getD cols off 0)
 
 /-- Read the offset after `"error "`: the parser renders an error as
 `error <offset>: expected …`, and the driver reports `line:col: expected …`. -/
@@ -81,12 +83,12 @@ def errOffset (m : String) : Option (Nat × String) :=
       | .nil => .none
 
 /-- A parse error as the host renders it: `line:col: message` (the CLI prefixes FILE). -/
-def parseErrorText (input : Array Nat) (cols : Array Nat) (start : Nat) (m : String) : String :=
+def parseErrorText (input : Std.Array Nat) (cols : Std.Array Nat) (start : Nat) (m : String) : String :=
   match errOffset m with
   | .some (off, msg) =>
-    Nat.toString (lineAt input off) +++ ":" +++ Nat.toString (colAt cols off) +++ ": " +++ msg
+    IO.Nat.toString (lineAt input off) +++ ":" +++ IO.Nat.toString (colAt cols off) +++ ": " +++ msg
   | .none =>
-    Nat.toString (lineAt input start) +++ ":" +++ Nat.toString (colAt cols start) +++ ": " +++ m
+    IO.Nat.toString (lineAt input start) +++ ":" +++ IO.Nat.toString (colAt cols start) +++ ": " +++ m
 
 /-- The reprint must parse back to one command with the same tree, with the tables then
 in effect (the host's `runWithFormat` check). The parser's `sexpr` is
@@ -98,7 +100,7 @@ def reprintCheck (cats : List Cat) (tokens : List String) (want : Syntax) (text 
   match parseCommandAtLines cats tokens input cols 0 with
   | .err m => .some (String.append "the reprint does not parse (" (String.append m ")"))
   | .ok stx stop =>
-    match Nat.lt (skipWs input stop) (Array.size input) with
+    match Nat.lt (skipWs input stop) (Std.Array.size input) with
     | .true => .some "the reprint does not parse to one command"
     | .false => match strEq (sexpr stx) (sexpr want) with
       | .true => .none
@@ -113,19 +115,19 @@ structure FmtFile where
 
 /-- The refusal message for `line` with `why`, plus `--explain`'s note. -/
 def refusalAt (line : Nat) (why : String) (note : String) : String :=
-  String.append (String.append (String.append "line " (Nat.toString line))
+  String.append (String.append (String.append "line " (IO.Nat.toString line))
     (String.append ": left as written (" (String.append why ")"))) note
 
 mutual
 /-- Step the checker's tables past the formatted command and continue; `text` is what was
 kept (the reprint or the original). -/
 partial def formatNext (width : Nat) (explain : Bool) (cats : List Cat) (tokens : List String)
-    (input : Array Nat) (cols : Array Nat) (pos stop : Nat) (gs : Globals) (out gap text : String)
+    (input : Std.Array Nat) (cols : Std.Array Nat) (pos stop : Nat) (gs : Globals) (out gap text : String)
     (refused : List String) : FmtFile :=
   match stepCommand Bool.true cats tokens .nil input cols pos gs with
   | .done =>
     FmtFile.mk (stripTrailing (String.append (String.append (String.append out gap) text)
-      (sliceInput input stop (Array.size input)))) refused .none
+      (sliceInput input stop (Std.Array.size input)))) refused .none
   | .next _ stop' gs' cats' tokens' _ =>
     formatSource width explain cats' tokens' input cols stop' gs'
       (String.append (String.append out gap) text) refused
@@ -135,12 +137,12 @@ the formatter refuses (or a reprint that does not parse back) is kept verbatim w
 line and reason; a parse error stops the file. `width` is the host's layout width;
 `explain` adds the host's `-- would be:`/`-- no reprint:` note to a refusal. -/
 partial def formatSource (width : Nat) (explain : Bool) (cats : List Cat) (tokens : List String)
-    (input : Array Nat) (cols : Array Nat) (pos : Nat) (gs : Globals) (out : String)
+    (input : Std.Array Nat) (cols : Std.Array Nat) (pos : Nat) (gs : Globals) (out : String)
     (refused : List String) : FmtFile :=
   let start := skipWs input pos;
-  match Nat.lt start (Array.size input) with
+  match Nat.lt start (Std.Array.size input) with
   | .false =>
-    FmtFile.mk (stripTrailing (String.append out (sliceInput input pos (Array.size input)))) refused .none
+    FmtFile.mk (stripTrailing (String.append out (sliceInput input pos (Std.Array.size input)))) refused .none
   | .true =>
     let gap0 := sliceInput input pos start;
     let gap := match endsWithNewline gap0 with

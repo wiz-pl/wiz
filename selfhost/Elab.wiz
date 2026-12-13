@@ -1,5 +1,7 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Match
+import Std
+import IO
 namespace __root__
 -- **A19/B4** the coinduction primitives are recognised by name at the application
 -- (`builtinApp`); the type is outside the elaborator's mutual block, which holds only
@@ -730,7 +732,7 @@ def tacticHead (stx : Syntax) : Option String :=
                                     | .false => .none
 
 -- the end of a string literal whose opening quote is at `i`
-partial def lspStrEnd (input : Array Nat) (i : Nat) : Nat :=
+partial def lspStrEnd (input : Std.Array Nat) (i : Nat) : Nat :=
   let c := at input (i + 1);
   match Nat.beq c 0 with
   | .true => i + 1
@@ -744,14 +746,14 @@ def lspCodes : List Char → List Nat
   | .nil => .nil
   | .cons c cs => .cons (Char.code c) (lspCodes cs)
 
-def lspMatchWord (input : Array Nat) (word : List Nat) (i : Nat) : Bool := match word with
+def lspMatchWord (input : Std.Array Nat) (word : List Nat) (i : Nat) : Bool := match word with
   | .nil => .true
   | .cons c rest => match Nat.beq (at input i) c with
     | .true => lspMatchWord input rest (i + 1)
     | .false => .false
 
 -- `word` at `i`, ending at a token boundary (`exact` is not matched inside `exactly`)
-def lspWordAt (input : Array Nat) (word : List Char) (i : Nat) (len : Nat) : Bool :=
+def lspWordAt (input : Std.Array Nat) (word : List Char) (i : Nat) (len : Nat) : Bool :=
   match lspMatchWord input (lspCodes word) i with
   | .false => .false
   | .true => match isIdRest (at input (i + len)) with
@@ -761,7 +763,7 @@ def lspWordAt (input : Array Nat) (word : List Char) (i : Nat) (len : Nat) : Boo
     | .false => .true
 
 -- the offset of `word` in `[i, stop)`, skipping comments (through `skipWs`) and strings
-partial def lspFindWordGo (input : Array Nat) (word : List Char) (len : Nat) (i stop : Nat) : Option Nat :=
+partial def lspFindWordGo (input : Std.Array Nat) (word : List Char) (len : Nat) (i stop : Nat) : Option Nat :=
   let i := skipWs input i;
   match Nat.lt i stop with
   | .false => .none
@@ -770,7 +772,7 @@ partial def lspFindWordGo (input : Array Nat) (word : List Char) (len : Nat) (i 
     | .false => match lspWordAt input word i len with
       | .true => .some i
       | .false => lspFindWordGo input word len (i + 1) stop
-def lspFindWord (input : Array Nat) (word : String) (i stop : Nat) : Option Nat :=
+def lspFindWord (input : Std.Array Nat) (word : String) (i stop : Nat) : Option Nat :=
   match word with
   | .mk cs => lspFindWordGo input cs (List.length cs) i stop
 
@@ -1543,14 +1545,14 @@ def checkBuiltin (gs : Globals) (es : ES) (cx : Cx) (n : String) (args : List Sy
 -- The kind `inferT1` gates on (its one arm, `term.letUnit` to the inferred `letUnitT`,
 -- reached before `inferT1_0` is entered at all); `inferT1`'s fallthrough is `inferT1_0`.
 -- The same kind is also an entry of `inferT1Kinds`, as it was an arm of both chains.
-def inferT1Kinds1 : StrMap InferEntry :=
+def inferT1Kinds1 : Std.StrMap InferEntry :=
   kindTableInfer [
     ("term.letUnit", fun gs es cx s _ => .some (letUnitT gs es cx s .none))
   ]
 -- The kind `checkT` dispatches on (its four arms, before `checkT0` is entered at all).
 -- `term.letPat` is here although `checkT0` also has an arm for it: the two chains shared
 -- the kind, and `checkT0`'s chain keeps its copy.
-def checkTKinds : StrMap CheckEntry :=
+def checkTKinds : Std.StrMap CheckEntry :=
   kindTableCheck [
     ("term.letUnit", fun gs es cx s ty _ => .some (letUnitT gs es cx s (.some ty))),
     ("term.letPair", fun gs es cx s ty _ => .some (letPairT gs es cx s ty)),
@@ -1644,7 +1646,7 @@ def forallNames (gs : Globals) (es : ES) (cx : Cx) (d : Bool) (q : Q) (xs : List
 -- The list is written `((kind, handler) :: …)`: a `.cons` block cannot end without its
 -- own `)`, and `.nil` cannot take a `)` of its own on the next line (the parser reads a
 -- leading `)` as a new command), so the infix form is the one that nests cleanly here.
-def inferT1Kinds : StrMap InferEntry :=
+def inferT1Kinds : Std.StrMap InferEntry :=
   kindTableInfer [
     ("term.by",
         fun gs es cx s sp => match newMeta es cx (.vsort (.lnum 1)) with
@@ -1765,7 +1767,7 @@ def dotCtorErr (s : Syntax) : String :=
 -- each handler being that arm's body unchanged. `inferT1_0` falls through to `inferT2`,
 -- and `inferT2`'s last `.false` is the "unsupported syntax" error, which is the
 -- fallthrough `inferT2` passes to the lookup.
-def inferT2Kinds : StrMap InferEntry :=
+def inferT2Kinds : Std.StrMap InferEntry :=
   kindTableInfer [
     ("term.prod",
         fun gs es cx s _ => match inferType gs es cx (kid s 0) with
@@ -1863,7 +1865,7 @@ def anonT (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp : Optio
             | .some n => checkT gs es cx (anonApp s (mkNode "term.ident" (one (.ident n)))) ty sp
             | .none => .err bad
           | cs => .err (String.append (String.append "an anonymous constructor ⟨…⟩ needs a type with one constructor, and " T)
-              (String.append " has " (Nat.toString (lenL cs))))
+              (String.append " has " (IO.Nat.toString (lenL cs))))
         | .none => .err bad
       | .none => .err bad
 -- `fun (x : A) … => b` with every binder typed: `(x : A) → B` (stage 20a)
@@ -2151,7 +2153,7 @@ def letPairNode (x y e body : Syntax) : Syntax :=
 partial def letPairStx (stx : Syntax) (k : Nat) (xs : List Syntax) (e : Syntax) : Syntax := match xs with
   | .cons x (.cons y .nil) => letPairNode x y e (kid stx 12)
   | .cons x rest =>
-    let r : String := String.append "tuple✝" (Nat.toString k);
+    let r : String := String.append "tuple✝" (IO.Nat.toString k);
     letPairNode x (.ident r) e (letPairStx stx (k + 1) rest (mkNode "term.ident" (one (.ident r))))
   | _ => kid stx 12
 def letTupleToPairs (stx : Syntax) : Syntax :=
@@ -2236,7 +2238,7 @@ def letPatPairs (s : Syntax) (xs : List Syntax) : Syntax :=
   let q := kid s 1;
   let e := kid s 4;
   let b := kid s 6;
-  let r := fun (k : Nat) => mkNode "term.ident" (one (.ident ("tuple✝" +++ Nat.toString k)));
+  let r := fun (k : Nat) => mkNode "term.ident" (one (.ident ("tuple✝" +++ IO.Nat.toString k)));
   match xs with
   | .cons x (.cons y .nil) => letPairQ q x y e b
   | .cons x (.cons y (.cons z .nil)) =>
@@ -2523,7 +2525,7 @@ def compileM (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val)
               | .some b' =>
                 let dv := bindLetsT b' cx binds';
                 let d := Cx.lvl cx;
-                let nm := String.append "dflt✝" (Nat.toString d);
+                let nm := String.append "dflt✝" (IO.Nat.toString d);
                 let cxD := Cx.defineL cx nm (fun _ => eval (TCtx.env (Cx.c cx)) dv) expected;
                 match splitCol gs mc es1 cxD expected cols top ihLvls
                     (replaceLastRhs (mkNode "term.ident" (one (.ident nm))) cls) k with
@@ -2581,7 +2583,7 @@ def anonCtorErr (T : String) (info : IndInfo) : Option String := match info with
   | .mk _ _ _ _ _ ctors _ _ _ => match ctors with
     | .cons _ .nil => .none
     | cs => .some (String.append (String.append "an anonymous constructor ⟨…⟩ needs a type with one constructor, and " T)
-        (String.append " has " (Nat.toString (lenL cs))))
+        (String.append " has " (IO.Nat.toString (lenL cs))))
 def anonErrIf (anon : Bool) (T : String) (info : IndInfo) : Option String := match anon with
   | .true => anonCtorErr T info
   | .false => .none
@@ -3044,7 +3046,7 @@ def maxDepthAt (t : Tm) (d : Nat) : Nat := maxKidsAt d (tmKidsI t)
 def maxKidsAt (d : Nat) (ks : List (Nat × Tm)) : Nat := match ks with
   | .nil => d
   | .cons (inc, c) rest => Nat.max (maxDepthAt c (d + inc)) (maxKidsAt d rest)
-def nmFrom (i : Nat) : String := String.append "x" (Nat.toString i)
+def nmFrom (i : Nat) : String := String.append "x" (IO.Nat.toString i)
 def nmNames (i : Nat) (n : Nat) : List String := match n with
   | .zero => .nil
   | .succ k => .cons (nmFrom i) (nmNames (i + 1) k)
@@ -3680,7 +3682,7 @@ def peelCtx : Nat → TCtx → Val → Peeled
     | v' => .mk c v'
 
 -- (D8 goals) the body's span: after the command's top-level `:=`, to the command's end
-partial def lspBodyStartGo (input : Array Nat) (i stop depth : Nat) : Option Nat :=
+partial def lspBodyStartGo (input : Std.Array Nat) (i stop depth : Nat) : Option Nat :=
   match Nat.lt i stop with
   | .false => .none
   | .true => match Nat.beq (at input i) 34 with
@@ -3701,13 +3703,13 @@ partial def lspBodyStartGo (input : Array Nat) (i stop depth : Nat) : Option Nat
                   | .false => 0
                 | .false => depth;
             lspBodyStartGo input (i + 1) stop d'
-partial def lspTrimEnd (input : Array Nat) (start stop : Nat) : Nat :=
+partial def lspTrimEnd (input : Std.Array Nat) (start stop : Nat) : Nat :=
   match Nat.lt start stop with
   | .false => stop
   | .true => match isSpace (at input (stop - 1)) with
     | .true => lspTrimEnd input start (stop - 1)
     | .false => stop
-def lspBodyRange (input : Array Nat) (cmdStart cmdStop : Nat) : Option LspSpan :=
+def lspBodyRange (input : Std.Array Nat) (cmdStart cmdStop : Nat) : Option LspSpan :=
   match lspBodyStartGo input cmdStart cmdStop 0 with
   | .some start => .some (LspSpan.mk start (lspTrimEnd input start cmdStop))
   | .none => .none
@@ -3757,13 +3759,13 @@ def baseName (n : String) : String := match n with
 
 -- the first leaf of the command's span tree whose source text is `name`
 mutual
-def spFindName (input : Array Nat) (name : String) : SpT → Option SpT
+def spFindName (input : Std.Array Nat) (name : String) : SpT → Option SpT
   | .leaf s e => match strEq (String.mk (slice (Nat.sub e s) input s)) name with
     | .true => .some (.leaf s e)
     | .false => .none
   | .node _ _ _ ks => spFindList input name (spList ks)
   | .missing => .none
-def spFindList (input : Array Nat) (name : String) : List SpT → Option SpT
+def spFindList (input : Std.Array Nat) (name : String) : List SpT → Option SpT
   | .nil => .none
   | .cons t rest => match spFindName input name t with
     | .some x => .some x
@@ -3772,7 +3774,7 @@ end
 
 -- a declaration's span: its name's token when the parser kept one, else the whole
 -- command (a generated helper, an anonymous instance)
-def declSpanFor (input : Array Nat) (sp : Option SpT) (name : String) : Option SpT := match sp with
+def declSpanFor (input : Std.Array Nat) (sp : Option SpT) (name : String) : Option SpT := match sp with
   | .none => .none
   | .some t => match spFindName input name t with
     | .some x => .some x
@@ -3781,11 +3783,11 @@ def declSpanFor (input : Array Nat) (sp : Option SpT) (name : String) : Option S
       | .none => .some t
 
 -- the entries for the globals a command added, oldest first
-partial def recordDeclsGo (gs : Globals) (input : Array Nat) (sp : Option SpT)
-    (all : Array Global) (i : Nat) : Globals :=
-  match Nat.lt i (Array.size all) with
+partial def recordDeclsGo (gs : Globals) (input : Std.Array Nat) (sp : Option SpT)
+    (all : Std.Array Global) (i : Nat) : Globals :=
+  match Nat.lt i (Std.Array.size all) with
   | .false => gs
-  | .true => match Array.getD all i (.mk "?" .nil .star .star .star .nil .nil) with
+  | .true => match Std.Array.getD all i (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk n _ ty _ _ _ _ =>
       let base := privBase n;
       match declSpanFor input sp base with
@@ -3797,8 +3799,8 @@ partial def recordDeclsGo (gs : Globals) (input : Array Nat) (sp : Option SpT)
 
 -- what a command added between `old` and `new`, for the check's index (nothing unless
 -- the playground turned `watch` on, since `Globals.addLsp` is gated by it)
-def recordDecls (old new : Globals) (input : Array Nat) (sp : Option SpT) : Globals :=
-  recordDeclsGo new input sp (Globals.all new) (Array.size (Globals.all old))
+def recordDecls (old new : Globals) (input : Std.Array Nat) (sp : Option SpT) : Globals :=
+  recordDeclsGo new input sp (Globals.all new) (Std.Array.size (Globals.all old))
 def indexIn : List String → String → Nat → Option Nat
   | .nil, _, _ => .none
   | .cons y ys, x, i => match strEq x y with
