@@ -404,7 +404,7 @@ def Scry.ProjectTaint.ProjectReport.sarifJson (r : Scry.ProjectTaint.ProjectRepo
   let p := r.project;
   let artifacts := Json.mkArr (Text.List.map (fun path =>
     Json.mkObj [("location", Scry.ProjectTaint.Project.artifactLocationJson p path)])
-    Scry.ProjectTaint.Project.artifactPaths p);
+    (Scry.ProjectTaint.Project.artifactPaths p));
   let rules := Json.mkArr (Text.List.map (Scry.Sarif.ruleJson "c") r.pack.rules);
   let driver := Json.mkObj
     [ ("name", Json.mkStr "scry")
