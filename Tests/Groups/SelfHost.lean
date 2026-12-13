@@ -953,7 +953,7 @@ def callbackHeader : String := "foreign_type FILE\n"
 
 def callbackDecls : List (String × Bool) := [
   ("extern \"f1\" f1 : (Nat → Nat → Bool) → String\nextern \"f2\" f2 : (String → IO Unit) → IO Nat\n" ++
-     "extern \"f3\" f3 : IO.Callback (Nat → IO Bool) → IO Unit\nextern \"f4\" f4 : (FILE → Float64) → Nat → Nat\n", true),
+     "extern \"f3\" f3 : IO.Callback (Nat → IO Bool) → IO Unit\nextern \"f4\" f4 : (FILE → IO.Float64) → Nat → Nat\n", true),
   ("extern \"g1\" g1 : (Nat → IO Unit) → Nat\n", false),
   ("extern \"g2\" g2 : ((Nat → Nat) → Nat) → Nat\n", false),
   ("extern \"g3\" g3 : (Unit → Nat) → Nat\n", false),
@@ -1072,7 +1072,7 @@ def structErasedProbe : String :=
 /-- (stage 21r) The checks of `c_struct`, both frontends alike. -/
 def structDecls : List (String × Bool) := [
   ("c_struct S3 where\n  x : Nat\n  y : Bool\ndef s3 : S3 := S3.mk 1 .true\ndef s3x : Nat := s3.x\n" ++
-     "c_struct \"struct s4\" S4 where\n  s : S3\n  f : Float64\nextern \"f6\" f6 : S4 → IO S3\n", true),
+     "c_struct \"struct s4\" S4 where\n  s : S3\n  f : IO.Float64\nextern \"f6\" f6 : S4 → IO S3\n", true),
   ("c_struct S0 where\n", false),
   ("c_struct S1 where\n  xs : List Nat\n", false),
   ("c_struct \"a:b\" S2 where\n  x : Nat\n", false),
