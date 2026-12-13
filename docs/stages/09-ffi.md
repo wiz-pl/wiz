@@ -443,7 +443,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   Sys.Fd.write port (IO.Bytes.range 256);                      -- every byte value, NUL included
   r ← Sys.Fd.readExactlyWithin port 2 (Sys.Duration.seconds 2);
   match r with
-  | .all b => Sys.EIO.lift (IO.println (Bytes.show b))
+  | .all b => Sys.EIO.lift (IO.println (IO.Bytes.show b))
   | .eof b => Sys.EIO.fail "the port went away"
   | .timeout b => Sys.EIO.fail "no answer in time")
 ```
