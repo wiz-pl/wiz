@@ -4,7 +4,7 @@ import Text
 import IO
 import Scry.AnalysisFile
 import Scry.QuireGraph
-import Scry.Schema.Facts
+import Scry.Facts
 /-!
 # The Quire-backed slice's test: revision manifest, snapshots, query, diagnostics
 

@@ -28,7 +28,7 @@ for the suite (`Tests.scryLoader`). -/
 def loader : IO (Name → Option String) := Tests.scryLoader
 
 def imports : String :=
-  "import Deriving\nimport Scry.AnalysisFile\nimport Scry.Schema.Facts\nimport Web.Widget\nimport Json\nimport Text\n"
+  "import Deriving\nimport Scry.AnalysisFile\nimport Scry.Facts\nimport Web.Widget\nimport Json\nimport Text\n"
 
 def runProbe (body : String) : IO (List String) := do
   let src := imports ++ body ++ "\n"
@@ -45,39 +45,39 @@ def evalTexts (body : String) (expected : List String) : IO Unit := do
 /-- The fixture graph (the same stores as `Tests/fixtures/scry-analysis/fixtures`), as Wiz
 constructors, and the view/claim over it. -/
 def fixtures : String :=
-  "def nd (id : Nat) (kind field : String) (parent : Option Nat) (s e : Nat) : Scry.Node :=\n" ++
-  "  Scry.Node.mk (Scry.nodeId id) kind field\n" ++
-  "    (match parent with | .some p => .some (Scry.nodeId p) | .none => .none)\n" ++
-  "    (Scry.Span.mk s e) .true .false .false\n" ++
-  "def eg (id src dst : Nat) (label : String) : Scry.Edge :=\n" ++
-  "  Scry.Edge.mk (Scry.edgeId id) (Scry.nodeId src) (Scry.nodeId dst) label\n" ++
-  "def store (files : List Scry.SourceFile) (nodes : List Scry.Node) (edges : List Scry.Edge)\n" ++
-  "    (rels : List Scry.Relation) : Scry.Facts :=\n" ++
+  "def nd (id : Nat) (kind field : String) (parent : Option Nat) (s e : Nat) : Scry.Schema.Node :=\n" ++
+  "  Scry.Schema.Node.mk (Scry.Schema.nodeId id) kind field\n" ++
+  "    (match parent with | .some p => .some (Scry.Schema.nodeId p) | .none => .none)\n" ++
+  "    (Scry.Schema.Span.mk s e) .true .false .false\n" ++
+  "def eg (id src dst : Nat) (label : String) : Scry.Schema.Edge :=\n" ++
+  "  Scry.Schema.Edge.mk (Scry.Schema.edgeId id) (Scry.Schema.nodeId src) (Scry.Schema.nodeId dst) label\n" ++
+  "def store (files : List Scry.Schema.SourceFile) (nodes : List Scry.Schema.Node) (edges : List Scry.Schema.Edge)\n" ++
+  "    (rels : List Scry.Schema.Relation) : Scry.Schema.Facts :=\n" ++
   "  match Scry.Facts.finishFacts \"scry-facts\" 1 \"c\" files nodes edges rels with\n" ++
   "  | .ok f => f\n" ++
   "  | .error _ => Scry.AnalysisFile.emptyGraph\n" ++
-  "def alpha : Scry.Facts := store\n" ++
-  "  [Scry.SourceFile.mk 0 \"alpha.c\" 40]\n" ++
+  "def alpha : Scry.Schema.Facts := store\n" ++
+  "  [Scry.Schema.SourceFile.mk 0 \"alpha.c\" 40]\n" ++
   "  [nd 0 \"translation_unit\" \"\" .none 0 40,\n" ++
   "   nd 1 \"function_definition\" \"\" (.some 0) 0 30,\n" ++
   "   nd 2 \"call_expression\" \"\" (.some 1) 5 15,\n" ++
   "   nd 3 \"identifier\" \"function\" (.some 2) 5 8]\n" ++
   "  [eg 0 0 1 \"child\", eg 1 1 2 \"child\", eg 2 2 3 \"function\"]\n" ++
-  "  [Scry.Relation.mk (Scry.relId 0) \"call\" 2 [[2, 3]]]\n" ++
-  "def beta : Scry.Facts := store\n" ++
-  "  [Scry.SourceFile.mk 0 \"beta.c\" 24]\n" ++
+  "  [Scry.Schema.Relation.mk (Scry.Schema.relId 0) \"call\" 2 [[2, 3]]]\n" ++
+  "def beta : Scry.Schema.Facts := store\n" ++
+  "  [Scry.Schema.SourceFile.mk 0 \"beta.c\" 24]\n" ++
   "  [nd 0 \"translation_unit\" \"\" .none 0 24,\n" ++
   "   nd 1 \"function_definition\" \"\" (.some 0) 0 18,\n" ++
   "   nd 2 \"call_expression\" \"\" (.some 1) 4 14]\n" ++
   "  [eg 0 0 1 \"child\", eg 1 1 2 \"child\"]\n" ++
-  "  [Scry.Relation.mk (Scry.relId 0) \"call\" 2 []]\n" ++
-  "def merged : Scry.Facts := match Scry.AnalysisFile.mergeFacts [alpha, beta] with\n" ++
+  "  [Scry.Schema.Relation.mk (Scry.Schema.relId 0) \"call\" 2 []]\n" ++
+  "def merged : Scry.Schema.Facts := match Scry.AnalysisFile.mergeFacts [alpha, beta] with\n" ++
   "  | .ok f => f | .error _ => Scry.AnalysisFile.emptyGraph\n" ++
   "def graphView : Scry.AnalysisFile.GraphView := Scry.AnalysisFile.viewOfFacts merged\n" ++
   "def claim : Scry.AnalysisFile.ClaimResult := Scry.AnalysisFile.claimCalls graphView\n" ++
-  "def errStore : Scry.Facts := store\n" ++
-  "  [Scry.SourceFile.mk 0 \"bad.c\" 8]\n" ++
-  "  [Scry.Node.mk (Scry.nodeId 0) \"ERROR\" \"\" .none (Scry.Span.mk 0 4) .false .true .false]\n" ++
+  "def errStore : Scry.Schema.Facts := store\n" ++
+  "  [Scry.Schema.SourceFile.mk 0 \"bad.c\" 8]\n" ++
+  "  [Scry.Schema.Node.mk (Scry.Schema.nodeId 0) \"ERROR\" \"\" .none (Scry.Schema.Span.mk 0 4) .false .true .false]\n" ++
   "  [] []\n" ++
   "def rev : Scry.AnalysisFile.Revision := Scry.AnalysisFile.Revision.mk \"tree\" \"fnv1a64\" \"t_abc\" .false \"\"\n" ++
   "def mf : Scry.AnalysisFile.Manifest := Scry.AnalysisFile.Manifest.mk \"scry-graph-manifest/1\" \"fixtures\"\n" ++
@@ -102,7 +102,7 @@ def group : Group where
         "#eval Text.Nat.repr (List.length merged.files)\n" ++
         "#eval Text.Nat.repr (List.length merged.nodes)\n" ++
         "#eval Text.Nat.repr (List.length (Text.List.filter (fun r => Text.String.eq r.name \"call\") merged.relations))\n" ++
-        "#eval match Scry.findRelation merged.relations \"file_of\" with\n" ++
+        "#eval match Scry.Schema.findRelation merged.relations \"file_of\" with\n" ++
         "  | .some r => Nat.beq (List.length r.tuples) 7\n" ++
         "  | .none => Bool.false\n" ++
         "#eval Text.Nat.repr (List.length graphView.calls)\n" ++

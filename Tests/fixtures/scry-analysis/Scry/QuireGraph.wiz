@@ -5,7 +5,7 @@ import Functor
 import Json
 import Scry.Quire
 import Scry.QuireCursor
-import Scry.Schema.Facts
+import Scry.Facts
 import Scry.CstStore
 import Scry.AnalysisFile
 /-!
