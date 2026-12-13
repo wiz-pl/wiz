@@ -1,6 +1,9 @@
 import Optic
 import Region
 import Text
+
+namespace __root__
+
 -- The runtime of lowered DSL code, beyond `lib/Optic.wiz` (which has `Result`, `Data.Result.Error`
 -- and the optics). This file CHECKS today, but it holds stand-ins for work owned by other
 -- tracks, so it lives in Tests/fixtures/feral/lib until they land:
@@ -137,3 +140,4 @@ def Vec.get_mut {0 ρ : Region} {A : Type} (1 v : Region.Uniq ρ (Vec A)) (i : U
 def Option.ok_or {A E : Type} (o : Option A) (e : E) : Except E A := match o with
   | .some a => .ok a
   | .none => .error e
+end
