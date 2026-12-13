@@ -73,41 +73,41 @@ def Scry.Facts.decodeAll {A : Type} (f : Json → Except String A) : List Json �
 -- ## Rows
 
 /-- The span of a node: `"span": [start, stop]`. -/
-def Scry.Facts.decodeSpan (j : Json) : Except String Scry.Span := match Json.get j "span" with
+def Scry.Facts.decodeSpan (j : Json) : Except String Scry.Schema.Span := match Json.get j "span" with
   | .some (.arr xs) => match Json.Jsons.toList xs with
     | .cons a (.cons b .nil) => match Json.asNat a, Json.asNat b with
-      | .some s, .some t => .ok (Scry.Span.mk s t)
+      | .some s, .some t => .ok (Scry.Schema.Span.mk s t)
       | _, _ => .error "field \"span\": expected two natural numbers"
     | _ => .error "field \"span\": expected [start, stop]"
   | .some _ => .error "field \"span\": expected an array"
   | .none => .error "missing field \"span\""
 
 /-- The optional parent of a node: a node index, `null`, or absent. -/
-def Scry.Facts.decodeParent (j : Json) : Except String (Option Scry.NodeId) :=
+def Scry.Facts.decodeParent (j : Json) : Except String (Option Scry.Schema.NodeId) :=
   match Json.get j "parent" with
   | .none => .ok .none
   | .some .null => .ok .none
   | .some v => match Json.asNat v with
-    | .some n => .ok (.some (Scry.nodeId n))
+    | .some n => .ok (.some (Scry.Schema.nodeId n))
     | .none => .error "field \"parent\": expected a node id or null"
 
 /-- One node row. -/
-def Scry.Facts.decodeNode (j : Json) : Except String Scry.Node :=
+def Scry.Facts.decodeNode (j : Json) : Except String Scry.Schema.Node :=
   Functor.Except.bind (Scry.Facts.reqNat j "id") (fun id =>
   Functor.Except.bind (Scry.Facts.reqStr j "kind") (fun kind =>
   Functor.Except.bind (Scry.Facts.decodeParent j) (fun parent =>
   Functor.Except.bind (Scry.Facts.decodeSpan j) (fun span =>
-  .ok (Scry.Node.mk (Scry.nodeId id) kind (Scry.Facts.strD j "field" "") parent span
+  .ok (Scry.Schema.Node.mk (Scry.Schema.nodeId id) kind (Scry.Facts.strD j "field" "") parent span
     (Scry.Facts.boolD j "named" .true) (Scry.Facts.boolD j "error" .false)
     (Scry.Facts.boolD j "missing" .false))))))
 
 /-- One edge row. -/
-def Scry.Facts.decodeEdge (j : Json) : Except String Scry.Edge :=
+def Scry.Facts.decodeEdge (j : Json) : Except String Scry.Schema.Edge :=
   Functor.Except.bind (Scry.Facts.reqNat j "id") (fun id =>
   Functor.Except.bind (Scry.Facts.reqNat j "src") (fun src =>
   Functor.Except.bind (Scry.Facts.reqNat j "dst") (fun dst =>
   Functor.Except.bind (Scry.Facts.reqStr j "label") (fun label =>
-  .ok (Scry.Edge.mk (Scry.edgeId id) (Scry.nodeId src) (Scry.nodeId dst) label)))))
+  .ok (Scry.Schema.Edge.mk (Scry.Schema.edgeId id) (Scry.Schema.nodeId src) (Scry.Schema.nodeId dst) label)))))
 
 /-- One tuple's values (natural numbers). -/
 def Scry.Facts.decodeTuple (j : Json) : Except String (List Nat) :=
@@ -116,23 +116,23 @@ def Scry.Facts.decodeTuple (j : Json) : Except String (List Nat) :=
     | .none => .error "relation tuple: expected a natural number") (Json.asList j)
 
 /-- One relation row. -/
-def Scry.Facts.decodeRelation (j : Json) : Except String Scry.Relation :=
+def Scry.Facts.decodeRelation (j : Json) : Except String Scry.Schema.Relation :=
   Functor.Except.bind (Scry.Facts.reqNat j "id") (fun id =>
   Functor.Except.bind (Scry.Facts.reqStr j "name") (fun name =>
   Functor.Except.bind (Scry.Facts.reqNat j "arity") (fun arity =>
   Functor.Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeTuple (Scry.Facts.optArr j "tuples")) (fun tuples =>
-  .ok (Scry.Relation.mk (Scry.Id.mk id) name arity tuples)))))
+  .ok (Scry.Schema.Relation.mk (Scry.Schema.Id.mk id) name arity tuples)))))
 
 /-- One source-file row. -/
-def Scry.Facts.decodeFile (j : Json) : Except String Scry.SourceFile :=
+def Scry.Facts.decodeFile (j : Json) : Except String Scry.Schema.SourceFile :=
   Functor.Except.bind (Scry.Facts.reqNat j "id") (fun id =>
   Functor.Except.bind (Scry.Facts.reqStr j "path") (fun path =>
-  .ok (Scry.SourceFile.mk id path (Scry.Facts.natD j "bytes" 0))))
+  .ok (Scry.Schema.SourceFile.mk id path (Scry.Facts.natD j "bytes" 0))))
 
 -- ## Validation
 
 /-- The source-file rows: ids in order. -/
-def Scry.Facts.checkFiles : Nat → List Scry.SourceFile → Except String Unit
+def Scry.Facts.checkFiles : Nat → List Scry.Schema.SourceFile → Except String Unit
   | _, .nil => .ok ()
   | i, .cons f rest => match Nat.beq f.id i with
     | .true => Scry.Facts.checkFiles (Nat.succ i) rest
@@ -140,7 +140,7 @@ def Scry.Facts.checkFiles : Nat → List Scry.SourceFile → Except String Unit
         ++ " (ids must be 0, 1, 2, … in order)")
 
 /-- The node rows: ids in order, parent in range, `start ≤ stop`. -/
-def Scry.Facts.checkFactNodes (total : Nat) : Nat → List Scry.Node → Except String Unit
+def Scry.Facts.checkFactNodes (total : Nat) : Nat → List Scry.Schema.Node → Except String Unit
   | _, .nil => .ok ()
   | i, .cons n rest =>
     match Nat.beq n.id.n i with
@@ -157,7 +157,7 @@ def Scry.Facts.checkFactNodes (total : Nat) : Nat → List Scry.Node → Except 
               ++ " is not a node id (node count " ++ Text.Nat.repr total ++ ")")
 
 /-- The edge rows: ids in order, both endpoints in range. -/
-def Scry.Facts.checkEdges (total : Nat) : Nat → List Scry.Edge → Except String Unit
+def Scry.Facts.checkEdges (total : Nat) : Nat → List Scry.Schema.Edge → Except String Unit
   | _, .nil => .ok ()
   | i, .cons e rest =>
     match Nat.beq e.id.n i with
@@ -187,7 +187,7 @@ def Scry.Facts.checkTupleRows (total : Nat) (rid : Nat) :
       (fun _ => Scry.Facts.checkTupleRows total rid rest (Nat.succ row))
 
 /-- Every tuple of a relation has `arity` values (and its row id is its index). -/
-def Scry.Facts.checkRelation (total : Nat) (i : Nat) (r : Scry.Relation) : Except String Unit :=
+def Scry.Facts.checkRelation (total : Nat) (i : Nat) (r : Scry.Schema.Relation) : Except String Unit :=
   match Nat.beq r.id.n i with
   | .false => .error ("relation id " ++ Text.Nat.repr r.id.n ++ " at row " ++ Text.Nat.repr i
       ++ " (ids must be 0, 1, 2, … in order)")
@@ -197,7 +197,7 @@ def Scry.Facts.checkRelation (total : Nat) (i : Nat) (r : Scry.Relation) : Excep
     | .none => Scry.Facts.checkTupleRows total r.id.n r.tuples 0
 
 /-- The relation rows, each checked. -/
-def Scry.Facts.checkRelations (total : Nat) : Nat → List Scry.Relation → Except String Unit
+def Scry.Facts.checkRelations (total : Nat) : Nat → List Scry.Schema.Relation → Except String Unit
   | _, .nil => .ok ()
   | i, .cons r rest => Functor.Except.bind (Scry.Facts.checkRelation total i r)
       (fun _ => Scry.Facts.checkRelations total (Nat.succ i) rest)
@@ -206,8 +206,8 @@ def Scry.Facts.checkRelations (total : Nat) : Nat → List Scry.Relation → Exc
 
 /-- Check a decoded store and derive its adjacency. -/
 def Scry.Facts.finishFacts (format : String) (version : Nat) (language : String)
-    (files : List Scry.SourceFile) (nodes : List Scry.Node) (edges : List Scry.Edge)
-    (rels : List Scry.Relation) : Except String Scry.Schema.Facts :=
+    (files : List Scry.Schema.SourceFile) (nodes : List Scry.Schema.Node) (edges : List Scry.Schema.Edge)
+    (rels : List Scry.Schema.Relation) : Except String Scry.Schema.Facts :=
   match Nat.beq version 1 with
   | .false => .error ("unsupported version " ++ Text.Nat.repr version ++ " (this loader reads 1)")
   | .true => match Text.String.eq format "scry-facts" with
@@ -217,8 +217,8 @@ def Scry.Facts.finishFacts (format : String) (version : Nat) (language : String)
       Functor.Except.bind (Scry.Facts.checkEdges (List.length nodes) 0 edges) (fun _ =>
       Functor.Except.bind (Scry.Facts.checkRelations (List.length nodes) 0 rels) (fun _ =>
       .ok (Scry.Facts.mk format version language files nodes edges rels
-        (Scry.adjOf (List.length nodes) edges .true)
-        (Scry.adjOf (List.length nodes) edges .false))))))
+        (Scry.Schema.adjOf (List.length nodes) edges .true)
+        (Scry.Schema.adjOf (List.length nodes) edges .false))))))
 
 /-- Load a fact store from a JSON value. -/
 def Scry.Facts.ofJson (j : Json) : Except String Scry.Schema.Facts :=
@@ -241,12 +241,12 @@ def Scry.Facts.ofText (text : String) : Except String Scry.Schema.Facts :=
 -- ## Writing
 
 /-- A source file as the store's JSON row. -/
-def Scry.Facts.fileJson (f : Scry.SourceFile) : Json :=
+def Scry.Facts.fileJson (f : Scry.Schema.SourceFile) : Json :=
   Json.mkObj [("id", Json.ofNat f.id), ("path", Json.mkStr f.path), ("bytes", Json.ofNat f.bytes)]
 
 /-- A node as JSON; `parent`, `error` and `missing` appear only when set, so a round
 trip reads the same defaults. -/
-def Scry.Facts.nodeJson (n : Scry.Node) : Json :=
+def Scry.Facts.nodeJson (n : Scry.Schema.Node) : Json :=
   Json.mkObj (List.append
     [ ("id", Json.ofNat n.id.n), ("kind", Json.mkStr n.kind), ("field", Json.mkStr n.field)
     , ("span", Json.mkArr [Json.ofNat n.span.start, Json.ofNat n.span.stop])
@@ -260,12 +260,12 @@ def Scry.Facts.nodeJson (n : Scry.Node) : Json :=
         (match n.missing with | .true => [("missing", Json.mkBool .true)] | .false => []))))
 
 /-- An edge as JSON. -/
-def Scry.Facts.edgeJson (e : Scry.Edge) : Json :=
+def Scry.Facts.edgeJson (e : Scry.Schema.Edge) : Json :=
   Json.mkObj [("id", Json.ofNat e.id.n), ("src", Json.ofNat e.src.n),
     ("dst", Json.ofNat e.dst.n), ("label", Json.mkStr e.label)]
 
 /-- A relation as JSON. -/
-def Scry.Facts.relationJson (r : Scry.Relation) : Json :=
+def Scry.Facts.relationJson (r : Scry.Schema.Relation) : Json :=
   Json.mkObj [("id", Json.ofNat r.id.n), ("name", Json.mkStr r.name),
     ("arity", Json.ofNat r.arity),
     ("tuples", Json.mkArr (Text.List.map (fun t => Json.mkArr (Text.List.map Json.ofNat t)) r.tuples))]
@@ -287,12 +287,12 @@ def Scry.Facts.toText (f : Scry.Schema.Facts) : String := Json.render (Scry.Fact
 -- ## Printing
 
 /-- Counts as `title:` and one indented `key count` line each. -/
-def Scry.Facts.renderCounts (title : String) (cs : List Scry.Count) : String :=
+def Scry.Facts.renderCounts (title : String) (cs : List Scry.Schema.Count) : String :=
   title ++ ":\n" ++ Text.List.foldr (fun c acc => "  " ++ c.key ++ " " ++ Text.Nat.repr c.count ++ "\n" ++ acc) "" cs
 
 /-- The stats block `scry facts` and `scry parse --stats` print. Everything is a count:
 the skeleton makes no timing claims (AGENTS.md). -/
-def Scry.Facts.renderStats (s : Scry.Stats) : String :=
+def Scry.Facts.renderStats (s : Scry.Schema.Stats) : String :=
   "files: " ++ Text.Nat.repr s.files ++ "\n"
   ++ "nodes: " ++ Text.Nat.repr s.nodes ++ "\n"
   ++ "edges: " ++ Text.Nat.repr s.edges ++ "\n"
@@ -308,7 +308,7 @@ def Scry.Facts.renderStats (s : Scry.Stats) : String :=
 def Scry.Facts.renderFacts (f : Scry.Schema.Facts) : String :=
   "format: " ++ f.format ++ " v" ++ Text.Nat.repr f.version ++ "\n"
   ++ "language: " ++ f.language ++ "\n"
-  ++ Scry.Facts.renderStats (Scry.statsOf f)
+  ++ Scry.Facts.renderStats (Scry.Schema.statsOf f)
   ++ "csr out: " ++ Text.Nat.repr (List.length f.out.offsets) ++ " offsets, "
   ++ Text.Nat.repr (List.length f.out.targets) ++ " arcs\n"
   ++ "csr in: " ++ Text.Nat.repr (List.length f.incoming.offsets) ++ " offsets, "

@@ -18,7 +18,7 @@ def showNats (xs : List Nat) : String :=
   Text.String.intercalate "," (Text.List.map Text.Nat.repr xs)
 
 /-- `a,b,c` for a list of node ids. -/
-def showIds (xs : List Scry.NodeId) : String :=
+def showIds (xs : List Scry.Schema.NodeId) : String :=
   showNats (Text.List.map (fun n => n.n) xs)
 
 /-- The start byte of every span, in order. -/
@@ -32,7 +32,7 @@ def kindList (f : Scry.Facts) : String :=
 /-- The node kinds at a path `Facts.nodeF id` then `nodeKind`. -/
 def focusedKinds (f : Scry.Facts) (id : Nat) : String :=
   Text.String.intercalate "," (Scry.Optics.Fold.toList
-    (Scry.Optics.Fold.mapGetter (Scry.CstOptics.Facts.nodeF (Scry.nodeId id)) Scry.Cst.nodeKind) f)
+    (Scry.Optics.Fold.mapGetter (Scry.CstOptics.Facts.nodeF (Scry.Schema.nodeId id)) Scry.Cst.nodeKind) f)
 
 /-- Tuples as `a-b,c-d`. -/
 def showTuples (ts : List (List Nat)) : String :=
