@@ -18,22 +18,22 @@ def sysRun (body : List String) (expected : String) (defs : String := "") (cflag
 
 def sysBytesCases : List Case := [
     { name := "bytes: slices, lists and explicit encodings", run := fun _ =>
-        sysRun ["let all := Bytes.range 256", "say (Nat.toString (Bytes.size all))",
-          "say (Bytes.show (Bytes.slice all 250 10))",
-          "say (Bytes.show (Bytes.append (Bytes.take all 3) (Bytes.drop all 254)))",
-          "say (yesNo (Bytes.eq (Bytes.ofList (Bytes.toList all)) all))",
-          r#"let u := Bytes.ofUtf8 (String.append "aλ✓" (String.append (String.mk (.cons (Char.mk 0) .nil)) "𝄞"))"#,
-          "say (Bytes.show u)", "say (Nat.toString (Bytes.size (Bytes.ofUtf8 (utf8 u))))",
-          "say (utf8 all)", "say (utf8 (Bytes.ofList (.cons 237 (.cons 160 (.cons 128 .nil)))))",
-          "say (utf8 (Bytes.ofList (.cons 192 (.cons 128 .nil))))",
-          r#"say (match Bytes.ofLatin1 (Bytes.toLatin1 all) with | .ok b => yesNo (Bytes.eq b all) | .error e => e)"#,
-          r#"say (match Bytes.ofLatin1 "aλ" with | .ok b => "?" | .error e => e)"#,
-          r#"say (match Bytes.at all 300 with | .some x => "?" | .none => "none")"#]
+        sysRun ["let all := IO.Bytes.range 256", "say (IO.Nat.toString (IO.Bytes.size all))",
+          "say (IO.Bytes.show (IO.Bytes.slice all 250 10))",
+          "say (IO.Bytes.show (IO.Bytes.append (IO.Bytes.take all 3) (IO.Bytes.drop all 254)))",
+          "say (yesNo (IO.Bytes.eq (IO.Bytes.ofList (IO.Bytes.toList all)) all))",
+          r#"let u := IO.Bytes.ofUtf8 (String.append "aλ✓" (String.append (String.mk (.cons (Char.mk 0) .nil)) "𝄞"))"#,
+          "say (IO.Bytes.show u)", "say (IO.Nat.toString (IO.Bytes.size (IO.Bytes.ofUtf8 (utf8 u))))",
+          "say (utf8 all)", "say (utf8 (IO.Bytes.ofList (.cons 237 (.cons 160 (.cons 128 .nil)))))",
+          "say (utf8 (IO.Bytes.ofList (.cons 192 (.cons 128 .nil))))",
+          r#"say (match IO.Bytes.ofLatin1 (IO.Bytes.toLatin1 all) with | .ok b => yesNo (IO.Bytes.eq b all) | .error e => e)"#,
+          r#"say (match IO.Bytes.ofLatin1 "aλ" with | .ok b => "?" | .error e => e)"#,
+          r#"say (match IO.Bytes.at all 300 with | .some x => "?" | .none => "none")"#]
           ("256\n[250, 251, 252, 253, 254, 255]\n[0, 1, 2, 254, 255]\nyes\n[97, 206, 187, 226, 156, 147, 0, 240, 157, 132, 158]\n11\n" ++
            "invalid UTF-8 at byte 128\ninvalid UTF-8 at byte 0\ninvalid UTF-8 at byte 0\nyes\nnot Latin-1: character 1 is U+955\nnone\n")
           sysBytesShow },
     { name := "descriptors: every byte value through a pipe, end of file, a time limit", run := fun _ =>
-        sysRun ["p ← Fd.pipe", "let all := Bytes.range 256", "Fd.write p.2 all", "Fd.write p.2 all",
+        sysRun ["p ← Fd.pipe", "let all := IO.Bytes.range 256", "Fd.write p.2 all", "Fd.write p.2 all",
           "g ← Fd.readExactly p.1 256", "say (gotShow all g)",
           "h ← Fd.readExactlyWithin p.1 256 (Duration.seconds 5)", "say (gotShow all h)",
           "t0 ← EIO.lift Clock.monotonic", "r ← Fd.readWithin p.1 10 (Duration.millis 200)",
@@ -41,9 +41,9 @@ def sysBytesCases : List Case := [
           r#"say (match r with | .timedOut => "timed out" | .ready _ => "data?")"#,
           "say (yesNo (Duration.lt (Duration.millis 150) (Duration.sub t1 t0)))",
           "ok ← Fd.readableWithin p.1 (Duration.millis 10)", "say (yesNo ok)",
-          "Fd.write p.2 (Bytes.take all 5)",
+          "Fd.write p.2 (IO.Bytes.take all 5)",
           "k ← Fd.readExactlyWithin p.1 10 (Duration.millis 100)", "say (gotShow all k)",
-          "Fd.write p.2 (Bytes.take all 3)", "Fd.close p.2",
+          "Fd.write p.2 (IO.Bytes.take all 3)", "Fd.close p.2",
           "e ← Fd.readExactly p.1 10", "say (gotShow all e)",
           r#"z ← Fd.read p.1 10"#, r#"say (match z with | .none => "end" | .some _ => "data?")"#,
           "Fd.close p.1", "c ← EIO.lift (Fd.close p.1)",
@@ -53,12 +53,12 @@ def sysBytesCases : List Case := [
           sysBytesShow },
     { name := "files: bytes, seek, the end", run := fun _ =>
         sysRun ["d ← FS.createTempDir", "f ← File.open (Path.join d \"bin\") \"w+\"",
-          "File.writeBytes f (Bytes.range 256)", "n ← File.seek f (.start 250)", "say (Nat.toString n)",
-          r#"b ← File.readBytes f 100"#, r#"say (match b with | .some x => Bytes.show x | .none => "end")"#,
-          r#"b2 ← File.readBytes f 100"#, r#"say (match b2 with | .some x => Bytes.show x | .none => "end")"#,
-          "m ← File.seek f (.fromEnd 3)", "say (Nat.toString m)", "n2 ← File.seek f (.back 1)",
-          r#"b3 ← File.readBytes f 2"#, r#"say (match b3 with | .some x => Bytes.show x | .none => "end")"#,
-          "File.close f", "x ← FS.readBytes (Path.join d \"bin\")", "say (yesNo (Bytes.eq x (Bytes.range 256)))",
+          "File.writeBytes f (IO.Bytes.range 256)", "n ← File.seek f (.start 250)", "say (IO.Nat.toString n)",
+          r#"b ← File.readBytes f 100"#, r#"say (match b with | .some x => IO.Bytes.show x | .none => "end")"#,
+          r#"b2 ← File.readBytes f 100"#, r#"say (match b2 with | .some x => IO.Bytes.show x | .none => "end")"#,
+          "m ← File.seek f (.fromEnd 3)", "say (IO.Nat.toString m)", "n2 ← File.seek f (.back 1)",
+          r#"b3 ← File.readBytes f 2"#, r#"say (match b3 with | .some x => IO.Bytes.show x | .none => "end")"#,
+          "File.close f", "x ← FS.readBytes (Path.join d \"bin\")", "say (yesNo (IO.Bytes.eq x (IO.Bytes.range 256)))",
           "g ← Fd.open (Path.join d \"bin\") .read OpenFlags.none", "n3 ← Fd.seek g (.start 254)",
           "y ← Fd.readExactly g 4", "say (gotShow x y)", "FS.removeAll d"]
           "250\n[250, 251, 252, 253, 254, 255]\nend\n253\n[252, 253]\nyes\neof after 2\n"
@@ -183,7 +183,7 @@ def sysGroup : Group where
     { name := "communicate doesn't deadlock on big output", run := fun _ =>
         -- 200 KB on stdout and 100 KB on stderr: more than a pipe buffer each
         sysRun ["o ← Process.output \"sh\" (.cons \"-c\" (.cons \"yes abcdefghi | head -c 200000; yes x | head -c 100000 >&2\" .nil)) \"\"",
-          "say (Nat.toString (strLen o.stdout))", "say (Nat.toString (strLen o.stderr))"]
+          "say (IO.Nat.toString (strLen o.stdout))", "say (IO.Nat.toString (strLen o.stderr))"]
           "200000\n100000\n" (sysShow ++ "def strLen : String → Nat\n  | .mk cs => List.length cs\n") },
     { name := "a child, step by step", run := fun _ =>
         sysRun ["c ← Process.spawn \"cat\" .nil .piped .piped .inherit", "Child.write c \"one\\n\"",
@@ -215,14 +215,14 @@ def sysGroup : Group where
           "FS.writeFile (Path.join (Path.join d \"sub\") \"deep\") \"x\"",
           "t ← FS.readLink (Path.join d \"link\")", "say t",
           "xs ← FS.listDir d", "say (showList xs)",
-          "s ← FS.stat (Path.join d \"link\")", "say (Nat.toString s.size)",
+          "s ← FS.stat (Path.join d \"link\")", "say (IO.Nat.toString s.size)",
           "l ← FS.linkStat (Path.join d \"link\")", "say (match l.kind with | .symlink => \"link\" | _ => \"not a link\")",
           "say (yesNo (Nat.lt 1600000000 s.mtime))",
           "txt ← FS.readFile (Path.join d \"link\")", "EIO.lift (IO.print txt)",
           "a ← EIO.lift (FS.isDir (Path.join d \"sub\"))", "b ← EIO.lift (FS.isFile (Path.join d \"sub\"))",
           "say (String.append (yesNo a) (yesNo b))",
           "r ← EIO.lift (FS.removeDir (Path.join d \"sub\"))", "say (match r with | .ok u => \"removed\" | .error e => \"not empty\")",
-          "FS.setMode (Path.join d \"b.txt\") 384", "m ← FS.stat (Path.join d \"b.txt\")", "say (Nat.toString m.mode)",
+          "FS.setMode (Path.join d \"b.txt\") 384", "m ← FS.stat (Path.join d \"b.txt\")", "say (IO.Nat.toString m.mode)",
           "FS.removeFile (Path.join d \"link\")", "ys ← FS.listDir d", "say (showList ys)",
           "FS.removeAll d", "e ← EIO.lift (FS.exists d)", "say (yesNo e)"]
           "b.txt\nb.txt;link;sub;\n11\nlink\nyes\nalpha\nbeta\nyesno\nnot empty\n384\nb.txt;sub;\nno\n" sysShow },
@@ -242,9 +242,9 @@ def sysGroup : Group where
           "f ← File.open p \"w\"", "File.write f \"first\\n\"", "File.write f \"second\\n\"", "File.close f",
           "g ← File.open p \"r\"", "a ← File.readLine g", "b ← File.readLine g", "c ← File.readLine g",
           "say (String.append (orUnset a) (String.append \",\" (String.append (orUnset b) (String.append \",\" (orUnset c)))))",
-          "FS.writeBytes (Path.join d \"bin\") (Bytes.push (Bytes.push (Bytes.push Bytes.empty 0) 255) 7)",
+          "FS.writeBytes (Path.join d \"bin\") (IO.Bytes.push (IO.Bytes.push (IO.Bytes.push IO.Bytes.empty 0) 255) 7)",
           "bs ← FS.readBytes (Path.join d \"bin\")",
-          "say (String.append (Nat.toString (Bytes.size bs)) (String.append \" \" (Nat.toString (Bytes.get bs 1))))",
+          "say (String.append (IO.Nat.toString (IO.Bytes.size bs)) (String.append \" \" (IO.Nat.toString (IO.Bytes.get bs 1))))",
           "o ← EIO.lift File.stdout", "File.write o \"to stdout\\n\"", "File.flush o",
           "FS.removeAll d"]
           "first,second,(unset)\n3 255\nto stdout\n" sysShow },
@@ -274,7 +274,7 @@ def sysGroup : Group where
         sysRun ["c ← Process.spawn \"cat\" .nil .null .piped .inherit",
           "r ← EIO.lift (Child.communicate c \"dropped input\")",
           "say (match r with | .ok _ => \"dropped?\" | .error m => m)",
-          "o ← Child.readStdout c", "say (Nat.toString (strLen o))",
+          "o ← Child.readStdout c", "say (IO.Nat.toString (strLen o))",
           "st ← Child.wait c", "say (ExitStatus.toString st)"]
           "communicate: Bad file descriptor\n0\nexit code 0\n"
           (sysShow ++ "def strLen : String → Nat\n  | .mk cs => List.length cs\n") },

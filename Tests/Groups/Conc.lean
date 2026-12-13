@@ -353,12 +353,12 @@ def concGroup : Group where
         okLibs (concSum ++ "#eval (Session.link sumProto (client 100) server).1") ["5050"] },
     { name := "the same protocol over a channel, server in a new thread", run := fun _ =>
         cRunLibs (concSum ++ "def main : IO Unit := Session.Chan.fork sumProto serve (fun c =>\n" ++
-          "  IO.bind (runClient 1000 c) (fun s => IO.println (Nat.toString s)))") "500500\n" },
+          "  IO.bind (runClient 1000 c) (fun s => IO.println (IO.Nat.toString s)))") "500500\n" },
     { name := "Session.Proc.runLinked: the model is `link` and starts no thread; compiled code runs one (differential: the fork count must be 1)", run := fun _ => do
         okLibs (concSum ++ "#eval (Session.link sumProto (client 300) server).1") ["45150"]
         cRunLibs (concSum ++ "def main : IO Unit := IO.bind (Session.Proc.runLinked sumProto (client 300) server)\n" ++
           "  (fun r => IO.bind Session.Chan.forks (fun k =>\n" ++
-          "    IO.println (String.append (Nat.toString r.1) (String.append \" forks \" (Nat.toString k)))))")
+          "    IO.println (String.append (IO.Nat.toString r.1) (String.append \" forks \" (IO.Nat.toString k)))))")
           "45150 forks 1\n" },
     { name := "a chain of 51 threads; endpoints move into children", run := fun _ =>
         cRunLibs concChain "9950\n4950\n" },

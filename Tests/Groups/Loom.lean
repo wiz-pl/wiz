@@ -84,7 +84,7 @@ def loomGroup : Group where
     { name := "SSR: a component tree renders deterministic HTML", run := fun _ =>
         okLoom (loomPrelude ++
           "#term Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 2)\n" ++
-          "#term String.eq (Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 2)) (Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 2))")
+          "#term Text.String.eq (Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 2)) (Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 2))")
           [r#""<div class=\"counter\"><p>count 2</p><button data-wiz-on-click=\"0\">+</button></div>""#,
            ".true"] },
     { name := "SSR hash: the normalised tree, not the HTML spelling, is the identity", run := fun _ =>
@@ -94,10 +94,10 @@ def loomGroup : Group where
           "def hashC : Web.Loom.VNode Msg := Web.Loom.el \"div\" [Web.Loom.attr \"class\" \"x\", Web.Loom.attr \"id\" \"z\"] [Web.Loom.text \"a   b\"]\n" ++
           "def keyA : Web.Loom.VNode Msg := Web.Loom.keyed \"a\" (Web.Loom.el \"li\" List.nil [Web.Loom.text \"x\"])\n" ++
           "def keyB : Web.Loom.VNode Msg := Web.Loom.keyed \"b\" (Web.Loom.el \"li\" List.nil [Web.Loom.text \"x\"])\n" ++
-          "#term String.eq (Web.Loom.Rendered.ssrHash (Web.Loom.render hashA)) (Web.Loom.Rendered.ssrHash (Web.Loom.render hashB))\n" ++
-          "#term String.eq (Web.Loom.Rendered.ssrHash (Web.Loom.render hashA)) (Web.Loom.Rendered.ssrHash (Web.Loom.render hashC))\n" ++
-          "#term String.eq (Web.Loom.Rendered.ssrHash (Web.Loom.render keyA)) (Web.Loom.Rendered.ssrHash (Web.Loom.render keyB))\n" ++
-          "#term String.startsWith (Web.Loom.Rendered.ssrHash (Web.Loom.render hashA)) \"t1-\"")
+          "#term Text.String.eq (Web.Loom.Rendered.ssrHash (Web.Loom.render hashA)) (Web.Loom.Rendered.ssrHash (Web.Loom.render hashB))\n" ++
+          "#term Text.String.eq (Web.Loom.Rendered.ssrHash (Web.Loom.render hashA)) (Web.Loom.Rendered.ssrHash (Web.Loom.render hashC))\n" ++
+          "#term Text.String.eq (Web.Loom.Rendered.ssrHash (Web.Loom.render keyA)) (Web.Loom.Rendered.ssrHash (Web.Loom.render keyB))\n" ++
+          "#term Text.String.startsWith (Web.Loom.Rendered.ssrHash (Web.Loom.render hashA)) \"t1-\"")
           [".true", ".false", ".false", ".true"] },
     { name := "state: a dispatch is a lens update, and its patch is one text node", run := fun _ =>
         okLoom (loomPrelude ++
@@ -129,11 +129,11 @@ def loomGroup : Group where
            r#""<p title=\"a&quot;b\">x</p>""#] },
     { name := "Goals: widget payloads are the host's, never raw markup", run := fun _ =>
         okLoom (goalsPrelude ++
-          "#term String.contains (paneHtml \"<svg onload='alert(1)'></svg>\") \"onload\"\n" ++
-          "#term String.contains (paneHtml \"<iframe SRC='https://evil.invalid/'></iframe>\") \"iframe\"\n" ++
-          "#term String.contains (paneHtml \"<svg><foreignObject><div>x</div></foreignObject></svg>\") \"foreignObject\"\n" ++
-          "#term String.contains (paneHtml \"<a HREF='javascript:alert(1)'>x</a>\") \"javascript:\"\n" ++
-          "#term String.contains (paneHtml \"<svg xmlns='http://example.invalid/'></svg>\") \"example.invalid\"")
+          "#term Text.String.contains (paneHtml \"<svg onload='alert(1)'></svg>\") \"onload\"\n" ++
+          "#term Text.String.contains (paneHtml \"<iframe SRC='https://evil.invalid/'></iframe>\") \"iframe\"\n" ++
+          "#term Text.String.contains (paneHtml \"<svg><foreignObject><div>x</div></foreignObject></svg>\") \"foreignObject\"\n" ++
+          "#term Text.String.contains (paneHtml \"<a HREF='javascript:alert(1)'>x</a>\") \"javascript:\"\n" ++
+          "#term Text.String.contains (paneHtml \"<svg xmlns='http://example.invalid/'></svg>\") \"example.invalid\"")
           [".false", ".false", ".false", ".false", ".false"] },
     { name := "events: two events on one element are two attributes", run := fun _ =>
         okLoom ("import Web.Loom\ninductive Msg where\n  | a\n  | b\n" ++
@@ -178,7 +178,7 @@ def loomGroup : Group where
     { name := "state: base64url round-trips text, and refuses non-canonical input", run := fun _ =>
         okLoom (draftPrelude ++
           "#term Web.Draft.base64UrlEncode \"hello world\\n\"\n" ++
-          "#term String.eq (match Web.Draft.base64UrlDecode (Web.Draft.base64UrlEncode \"λ → ∀ 😀\") with | .some s => s | .none => \"\") \"λ → ∀ 😀\"\n" ++
+          "#term Text.String.eq (match Web.Draft.base64UrlDecode (Web.Draft.base64UrlEncode \"λ → ∀ 😀\") with | .some s => s | .none => \"\") \"λ → ∀ 😀\"\n" ++
           "#term Web.Draft.base64UrlDecode \"ab\"\n" ++
           "#term Web.Draft.base64UrlDecode \"a\"\n" ++
           "#term Web.Draft.base64UrlDecode \"%\"")
@@ -187,32 +187,32 @@ def loomGroup : Group where
         okLoom (draftPrelude ++
           "#term Web.Draft.encodeFragment listsState\n" ++
           "#term match Web.Draft.decodeFragment \"#preset=lists\" with | .some s => s.preset | .none => \"none\"\n" ++
-          "#term String.eq (match Web.Draft.decodeFragment (Web.Draft.encodeFragment custom) with | .some s => s.code | .none => \"\" ) custom.code\n" ++
+          "#term Text.String.eq (match Web.Draft.decodeFragment (Web.Draft.encodeFragment custom) with | .some s => s.code | .none => \"\" ) custom.code\n" ++
           "#term Web.Draft.decodeFragment \"#preset=nope\"\n" ++
           "#term Web.Draft.decodeFragment \"#code=ab\"\n" ++
           "#term Web.Draft.decodeFragment \"\"")
           ["\"#preset=lists\"", r#""lists""#, ".true", ".none", ".none", ".none"] },
     { name := "state: the draft is versioned JSON, and a stale preset is dropped", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term String.eq (match Web.Draft.parseDraft (Web.Draft.serializeDraft custom) with | .some s => s.code | .none => \"\" ) custom.code\n" ++
+          "#term Text.String.eq (match Web.Draft.parseDraft (Web.Draft.serializeDraft custom) with | .some s => s.code | .none => \"\" ) custom.code\n" ++
           "#term match Web.Draft.parseDraft \"{\\\"version\\\":1,\\\"code\\\":\\\"custom\\\",\\\"preset\\\":\\\"lists\\\"}\" with | .some s => s.preset | .none => \"none\"\n" ++
           "#term Web.Draft.parseDraft \"{\\\"version\\\":2,\\\"code\\\":\\\"x\\\"}\"\n" ++
           "#term Web.Draft.parseDraft \"not json\"")
           [".true", r#""""#, ".none", ".none"] },
     { name := "state: the embedded Prelude is added only when there is no import", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term String.eq (Web.Draft.withPrelude \"def one : Nat := 1\") \"import Prelude\\n\\ndef one : Nat := 1\"\n" ++
-          "#term String.eq (Web.Draft.withPrelude \"import Prelude\\ndef one : Nat := 1\") \"import Prelude\\ndef one : Nat := 1\"\n" ++
-          "#term String.eq (Web.Draft.withPrelude \"  import Std\\ndef one : Nat := 1\") \"  import Std\\ndef one : Nat := 1\"\n" ++
-          "#term String.eq (Web.Draft.withPrelude \"imported : Nat := 1\") \"import Prelude\\n\\nimported : Nat := 1\"")
+          "#term Text.String.eq (Web.Draft.withPrelude \"def one : Nat := 1\") \"import Prelude\\n\\ndef one : Nat := 1\"\n" ++
+          "#term Text.String.eq (Web.Draft.withPrelude \"import Prelude\\ndef one : Nat := 1\") \"import Prelude\\ndef one : Nat := 1\"\n" ++
+          "#term Text.String.eq (Web.Draft.withPrelude \"  import Std\\ndef one : Nat := 1\") \"  import Std\\ndef one : Nat := 1\"\n" ++
+          "#term Text.String.eq (Web.Draft.withPrelude \"imported : Nat := 1\") \"import Prelude\\n\\nimported : Nat := 1\"")
           [".true", ".true", ".true", ".true"] },
     { name := "page: a step asks for effects and an ack clears them", run := fun _ =>
         okLoom (draftPrelude ++
           "#term Web.Playground.Page.requests Web.Playground.Page.initial\n" ++
-          "#term String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.share \"\" Web.Playground.Page.initial)) \"\\\"kind\\\":\\\"share\\\"\"\n" ++
-          "#term String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.share \"\" Web.Playground.Page.initial)) \"#preset=basics\"\n" ++
+          "#term Text.String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.share \"\" Web.Playground.Page.initial)) \"\\\"kind\\\":\\\"share\\\"\"\n" ++
+          "#term Text.String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.share \"\" Web.Playground.Page.initial)) \"#preset=basics\"\n" ++
           "#term Web.Playground.Page.requests (Web.Playground.Page.ack (Web.Playground.Page.ack (Web.Playground.Page.update Web.Playground.PageMsg.share \"\" Web.Playground.Page.initial) \"share\") \"sync\")\n" ++
-          "#term String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.save \"\" Web.Playground.Page.initial)) \"\\\"kind\\\":\\\"save\\\"\"")
+          "#term Text.String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.save \"\" Web.Playground.Page.initial)) \"\\\"kind\\\":\\\"save\\\"\"")
           [r#""[]""#, ".true", ".true", r#""[]""#, ".true"] },
     { name := "page: an effect updates the page without a request", run := fun _ =>
         okLoom (draftPrelude ++
@@ -229,9 +229,9 @@ def loomGroup : Group where
     { name := "page: the load precedence is fragment, draft, default", run := fun _ =>
         okLoom (draftPrelude ++
           "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").preset\n" ++
-          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").editor.text (Web.Examples.codeOf \"lists\")\n" ++
-          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"\" (Web.Draft.serializeDraft custom)).editor.text custom.code\n" ++
-          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").editor.text (Web.Examples.codeOf Web.Examples.defaultExampleId)\n" ++
+          "#term Text.String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").editor.text (Web.Examples.codeOf \"lists\")\n" ++
+          "#term Text.String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"\" (Web.Draft.serializeDraft custom)).editor.text custom.code\n" ++
+          "#term Text.String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").editor.text (Web.Examples.codeOf Web.Examples.defaultExampleId)\n" ++
           "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").note")
           [r#""lists""#, ".true", ".true", ".true", r#""ignored an invalid playground link""#] },
     { name := "page: the keyboard policy consumes only its shortcuts", run := fun _ =>
@@ -246,7 +246,7 @@ def loomGroup : Group where
           "#term (Web.Playground.Page.update Web.Playground.PageMsg.key \"Enter\" ready).loads\n" ++
           "#term (Web.Playground.Page.update Web.Playground.PageMsg.key \"s\\nm\" ready).save\n" ++
           "#term (Web.Playground.Page.update Web.Playground.PageMsg.key \"Tab\\n@1@2\" ready).edits\n" ++
-          "#term String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.key \"Tab\\n@1@2\" ready)) \"\\\"kind\\\":\\\"edit\\\"\"")
+          "#term Text.String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.key \"Tab\\n@1@2\" ready)) \"\\\"kind\\\":\\\"edit\\\"\"")
           [".true", ".false", ".true", ".false", ".true", ".true", "1", "0", "1", "1", ".true"] },
     { name := "editor rules: positions are UTF-16, as the LSP wire format is", run := fun _ =>
         okLoom ("import Web.EditorModel\n" ++
@@ -381,7 +381,7 @@ def loomGroup : Group where
           "def stepped := Web.Loom.LiveApp.stepSession live s0 \"click\\n0\\n\"\n" ++
           "#term stepped.1.state.count\n" ++
           "#term Web.Loom.patchesJson stepped.2\n" ++
-          "#term String.eq (Web.Loom.LiveApp.effectSessionJson live stepped.1 (Web.Playground.Model.mk 5)).1.rendered.html (Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 5))")
+          "#term Text.String.eq (Web.Loom.LiveApp.effectSessionJson live stepped.1 (Web.Playground.Model.mk 5)).1.rendered.html (Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 5))")
           ["1", r#""[{\"op\":\"text\",\"path\":\"0.0.0\",\"text\":\"count 1\"}]""#, ".true"] },
     { name := "shells: a page is one runtime, and it renders once per event (audit cluster 5)", run := fun _ =>
         -- `Web.Loom.Shell` is what every page shell (`web/playground-ui.wiz` and friends) is
@@ -399,7 +399,7 @@ def loomGroup : Group where
           "  n : Nat\n" ++
           "  note : String\n" ++
           "def pView (s : P) : Web.Loom.VNode Msg :=\n" ++
-          "  Web.Loom.el \"div\" [] [Web.Loom.text (Nat.toString s.n), Web.Loom.text \" \", Web.Loom.text s.note,\n" ++
+          "  Web.Loom.el \"div\" [] [Web.Loom.text (IO.Nat.toString s.n), Web.Loom.text \" \", Web.Loom.text s.note,\n" ++
           "    Web.Loom.on \"click\" Msg.inc (Web.Loom.el \"button\" [] [Web.Loom.text \"+\"])]\n" ++
           "def pApp : Web.Loom.LiveApp P Msg := Web.Loom.LiveApp.mk\n" ++
           "  (P.mk 0 \"\") (fun m _ s => match m with | .inc => { s with n := s.n + 1 }) pView\n" ++
@@ -409,22 +409,22 @@ def loomGroup : Group where
           "    | \"n\" => { s with n := Web.Loom.natOr0 a }\n" ++
           "    | _ => s)\n" ++
           "  (fun s => if Nat.beq s.n 0 then \"[]\" else \"[{\\\"kind\\\":\\\"note\\\",\\\"payload\\\":\\\"\\\"}]\")\n" ++
-          "  (fun e _ => String.eq e.name \"keydown\")\n" ++
+          "  (fun e _ => Text.String.eq e.name \"keydown\")\n" ++
           "def s0 : Web.Loom.Session P Msg := Web.Loom.Shell.session pShell\n" ++
           -- one step: the state advances, the patch is the diff, the tree is the render
           "def r1 := Web.Loom.Shell.step pShell s0 \"click\\n0\\n\"\n" ++
           "#eval r1.1.state.n\n" ++
           "#eval Web.Loom.patchesJson (Web.Loom.Rendered.diff s0.rendered (Web.Loom.LiveApp.render pApp r1.1.state))\n" ++
           "#eval r1.2\n" ++
-          "#eval String.eq r1.2 (Web.Loom.patchesJson (Web.Loom.Rendered.diff s0.rendered (Web.Loom.LiveApp.render pApp r1.1.state)))\n" ++
-          "#eval String.eq r1.1.rendered.html (Web.Loom.LiveApp.html pApp r1.1.state)\n" ++
-          "#eval String.eq r1.1.rendered.ssrHash (Web.Loom.LiveApp.ssrHash pApp r1.1.state)\n" ++
+          "#eval Text.String.eq r1.2 (Web.Loom.patchesJson (Web.Loom.Rendered.diff s0.rendered (Web.Loom.LiveApp.render pApp r1.1.state)))\n" ++
+          "#eval Text.String.eq r1.1.rendered.html (Web.Loom.LiveApp.html pApp r1.1.state)\n" ++
+          "#eval Text.String.eq r1.1.rendered.ssrHash (Web.Loom.LiveApp.ssrHash pApp r1.1.state)\n" ++
           -- one effect is one render, too; and the shell's html/hash read the tree it has
           "def r2 := Web.Loom.Shell.apply pShell s0 \"n\" \"3\" \"\"\n" ++
           "#eval r2.1.state.n\n" ++
           "#eval r2.2\n" ++
-          "#eval String.eq (Web.Loom.Shell.html pShell r2.1) r2.1.rendered.html\n" ++
-          "#eval String.eq (Web.Loom.Shell.ssrHash pShell r2.1) r2.1.rendered.ssrHash\n" ++
+          "#eval Text.String.eq (Web.Loom.Shell.html pShell r2.1) r2.1.rendered.html\n" ++
+          "#eval Text.String.eq (Web.Loom.Shell.ssrHash pShell r2.1) r2.1.rendered.ssrHash\n" ++
           -- a batch of three is one render, and its state is the three one at a time
           "def batched := Web.Loom.Shell.apply pShell s0 \"batch\"\n" ++
           "  \"\" \"[{\\\"kind\\\":\\\"n\\\",\\\"a\\\":\\\"2\\\",\\\"b\\\":\\\"\\\"},{\\\"kind\\\":\\\"note\\\",\\\"a\\\":\\\"a\\\",\\\"b\\\":\\\"\\\"},{\\\"kind\\\":\\\"n\\\",\\\"a\\\":\\\"5\\\",\\\"b\\\":\\\"\\\"}]\"\n" ++
@@ -433,8 +433,8 @@ def loomGroup : Group where
           "  \"n\" \"5\" \"\"\n" ++
           "#eval batched.1.state.n\n" ++
           "#eval batched.1.state.note\n" ++
-          "#eval String.eq batched.1.rendered.html onByOne.1.rendered.html\n" ++
-          "#eval String.eq batched.2 (Web.Loom.patchesJson (Web.Loom.Rendered.diff s0.rendered (Web.Loom.LiveApp.render pApp batched.1.state)))\n" ++
+          "#eval Text.String.eq batched.1.rendered.html onByOne.1.rendered.html\n" ++
+          "#eval Text.String.eq batched.2 (Web.Loom.patchesJson (Web.Loom.Rendered.diff s0.rendered (Web.Loom.LiveApp.render pApp batched.1.state)))\n" ++
           -- a stale index, a wrong event name and an unknown effect are no-ops with no patches
           "#eval Web.Loom.Shell.step pShell r1.1 \"click\\n9\\n\" |> fun r => r.2\n" ++
           "#eval Web.Loom.Shell.step pShell r1.1 \"keydown\\n0\\n\" |> fun r => r.2\n" ++

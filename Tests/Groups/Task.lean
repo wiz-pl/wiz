@@ -37,12 +37,12 @@ def raced : Nat := Task.race (fun _ => work 3000) (fun _ => 4501500) rfl
 
 /-- The same values printed by a compiled program. -/
 def taskMain : String := taskProg ++ "def main : IO Unit := do
-  IO.println (Nat.toString one);
-  IO.println (Nat.toString two.1);
-  IO.println (Nat.toString two.2);
-  IO.println (Nat.toString many);
-  IO.println (Nat.toString deep);
-  IO.println (Nat.toString raced)
+  IO.println (IO.Nat.toString one);
+  IO.println (IO.Nat.toString two.1);
+  IO.println (IO.Nat.toString two.2);
+  IO.println (IO.Nat.toString many);
+  IO.println (IO.Nat.toString deep);
+  IO.println (IO.Nat.toString raced)
 "
 
 /-- A scope with two tasks, joined at the close; the scope's combinators. -/
@@ -73,7 +73,7 @@ def taskGroup : Group where
     { name := "the model's laws, and facts about task programs, by rfl", run := fun _ =>
         okLibs (taskProg ++ "def l1 : Task.parMap work [10, 20] = [55, 210] := rfl\n" ++
           "def l2 (f : Unit → Nat) : Task.get (Task.spawn f) = f () := Task.get_spawn f\n" ++
-          "def l3 (xs : List Nat) : Task.parMap work xs = List.map work xs := Task.parMap_eq work xs\n" ++
+          "def l3 (xs : List Nat) : Task.parMap work xs = Text.List.map work xs := Task.parMap_eq work xs\n" ++
           "def l4 : raced = work 3000 := rfl\n") },
     { name := "compiled tasks agree with the model (differential), nested tasks included", run := fun _ =>
         cRunLibs taskMain "500500\n5050\n20100\n36012000\n1010000\n4501500\n" },
@@ -85,13 +85,13 @@ def taskGroup : Group where
           "  IO.println (IO.Nat.toString (len (Task.get t)))\n") "5\n5\n" },
     { name := "WIZ_NO_THREADS: the first spawn stops with a clear message", run := fun _ => do
         noThreadsFails taskMain "wiz: Task.spawn: threads are not available in this build (WIZ_NO_THREADS)"
-        noThreadsFails (taskProg ++ "def main : IO Unit := IO.println (Nat.toString two.1)")
+        noThreadsFails (taskProg ++ "def main : IO Unit := IO.println (IO.Nat.toString two.1)")
           "wiz: Task.both: threads are not available in this build (WIZ_NO_THREADS)"
-        noThreadsFails (taskProg ++ "def main : IO Unit := IO.println (Nat.toString raced)")
+        noThreadsFails (taskProg ++ "def main : IO Unit := IO.println (IO.Nat.toString raced)")
           "wiz: Task.race: threads are not available in this build (WIZ_NO_THREADS)"
         -- `par` and `parMap` are lists of spawns, so they stop at the first one
         noThreadsFails (taskProg ++
-          "def main : IO Unit := IO.println (Nat.toString (total (Task.parMap work (reps 7 3))))")
+          "def main : IO Unit := IO.println (IO.Nat.toString (total (Task.parMap work (reps 7 3))))")
           "wiz: Task.spawn: threads are not available in this build (WIZ_NO_THREADS)" },
     { name := "a task is opaque: its value is read only by Task.get", run := fun _ =>
         failsLibs "import Task\ndef peek (t : Task Nat) : Nat := t.value" "private to module Task" },
@@ -101,11 +101,11 @@ def taskGroup : Group where
           "def p3 : Scope.all [IO.pure 1, IO.pure 2] = IO.pure [1, 2] := rfl\n") },
     { name := "scopes, compiled: tasks on threads, all joined at the close", run := fun _ =>
         cRunLibs (scopeProg ++ "def main : IO Unit := do\n" ++
-          "  n ← prog;\n  IO.println (Nat.toString n);\n" ++
+          "  n ← prog;\n  IO.println (IO.Nat.toString n);\n" ++
           "  p ← Scope.both (IO.pure 1) (IO.pure \"two\");\n  IO.println p.2;\n" ++
-          "  xs ← Scope.all (count 50);\n  IO.println (Nat.toString (total xs))\n") "42\ntwo\n1275\n" },
+          "  xs ← Scope.all (count 50);\n  IO.println (IO.Nat.toString (total xs))\n") "42\ntwo\n1275\n" },
     { name := "scopes, WIZ_NO_THREADS: spawning stops at the thread it needs", run := fun _ =>
-        noThreadsFails (scopeProg ++ "def main : IO Unit := IO.bind prog (fun n => IO.println (Nat.toString n))")
+        noThreadsFails (scopeProg ++ "def main : IO Unit := IO.bind prog (fun n => IO.println (IO.Nat.toString n))")
           "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)" },
     { name := "scopes, WIZ_NO_THREADS: a scope with nothing to spawn needs no thread", run := fun _ => do
         match ← cRunLibsFlags ("import IO\nimport Scope\ndef main : IO Unit :=\n" ++

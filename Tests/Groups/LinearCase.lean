@@ -59,7 +59,7 @@ def ticketHeader : String :=
 def ticketSrc : String := ticketHeader ++
   "def main : IO Unit :=\n  IO.bind (withTicket (fun t => IO.then1 (Ticket.release t) (IO.println \"first\")))\n" ++
   "    (fun _ => IO.bind (withTicket (fun t => IO.then1 (Ticket.release t) (IO.println \"second\")))\n" ++
-  "      (fun _ => IO.bind cCount (fun c => IO.println (Nat.toString c))))\n"
+  "      (fun _ => IO.bind cCount (fun c => IO.println (IO.Nat.toString c))))\n"
 
 def linearCaseGroup : Group where
   name := "linear-case"
