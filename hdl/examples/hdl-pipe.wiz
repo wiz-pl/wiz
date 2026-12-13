@@ -124,7 +124,7 @@ def resetOut : List (Nat × Nat × Nat) := Hdl.Core.map fout (Hdl.Core.Circuit.r
 #eval resetOut
 
 ------------------------------------------------------------------------------------
--- 4. The three simulations agree (compiled; `Array` is not available in `#eval`).
+-- 4. The three simulations agree (compiled; `Std.Array` is not available in `#eval`).
 
 def yes (b : Bool) : String := match b with
   | .true => "yes"

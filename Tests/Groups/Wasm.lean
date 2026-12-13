@@ -375,8 +375,8 @@ def wasmGroup : Group where
     { name := "closed definitions (the value is shared when it does work)", run := fun _ =>
         wasmRun "import Deriving\nimport Prelude\ndef c : Nat := 7 * 2\ndef main : Nat := c + c" "28" },
     { name := "arrays (Std's Array externs)", run := fun _ =>
-        wasmRun ("import Std\ndef arr : Array Nat := Array.push (Array.push (Array.empty) 1) 40\n" ++
-          "def main : Nat := Array.getD arr 1 0 * 100 + Array.getD (Array.set arr 0 2) 0 0") "4002" },
+        wasmRun ("import Std\ndef arr : Std.Array Nat := Std.Array.push (Std.Array.push (Std.Array.empty) 1) 40\n" ++
+          "def main : Nat := Std.Array.getD arr 1 0 * 100 + Std.Array.getD (Std.Array.set arr 0 2) 0 0") "4002" },
     { name := "Int (constructors over Nat)", run := fun _ =>
         wasmRun "import Int\ndef main : Int := (3 : Int) * (4 : Int) - 5" "7" },
     { name := "an allocation loop completes in bounded memory", run := fun _ =>
@@ -515,7 +515,7 @@ def wasmGroup : Group where
         | .error e =>
           unless (e.splitOn "not supported").length > 1 do throw (IO.userError e) },
     { name := "an unknown foreign function is reported, not called", run := fun _ => do
-        let e ← wasmError ("import Std\ndef main : Nat := Str.size (Str.ofString \"abc\")")
+        let e ← wasmError ("import Std\ndef main : Nat := Std.Str.size (Std.Str.ofString \"abc\")")
         unless (e.splitOn "no-target-implementation").length > 1 do throw (IO.userError e) },
     { name := "the five Array externs are selected from the wasm registry, not a backend table", run := fun _ => do
         -- (targets, slice 1) the declarations are lib/Std.wiz's; the implementations are
@@ -523,17 +523,17 @@ def wasmGroup : Group where
         -- extern keys (what C/LLVM and the module cache already saw) are unchanged, and
         -- no row is registered as a builtin: this is additive to the cache's effect.
         let src := "import Std\ndef main : Nat := " ++
-          "Array.size (Array.set (Array.push (Array.push Array.empty 1) 2) 0 3) + " ++
-          "Array.getD (Array.push Array.empty 4) 0 0"
+          "Std.Array.size (Std.Array.set (Std.Array.push (Std.Array.push Std.Array.empty 1) 2) 0 3) + " ++
+          "Std.Array.getD (Std.Array.push Std.Array.empty 4) 0 0"
         let (s, _, sel) ← wasmSelect src
         let externs ← match sel with
           | .ok m => pure m
           | .error e => throw (IO.userError e)
-        let rows := [("Array.empty", "wiz_array_empty", "extern:wiz_array_empty:e:w:pure::"),
-          ("Array.push", "wiz_array_push", "extern:wiz_array_push:eww:w:pure::"),
-          ("Array.size", "wiz_array_size", "extern:wiz_array_size:ew:n:pure::"),
-          ("Array.getD", "wiz_array_get", "extern:wiz_array_get:ewnw:w:pure::"),
-          ("Array.set", "wiz_array_set", "extern:wiz_array_set:ewnw:w:pure::")]
+        let rows := [("Std.Array.empty", "wiz_array_empty", "extern:wiz_array_empty:e:w:pure::"),
+          ("Std.Array.push", "wiz_array_push", "extern:wiz_array_push:eww:w:pure::"),
+          ("Std.Array.size", "wiz_array_size", "extern:wiz_array_size:ew:n:pure::"),
+          ("Std.Array.getD", "wiz_array_get", "extern:wiz_array_get:ewnw:w:pure::"),
+          ("Std.Array.set", "wiz_array_set", "extern:wiz_array_set:ewnw:w:pure::")]
         for (n, symbol, key) in rows do
           let got ← externKeyOf s n
           checkEq key got
@@ -573,22 +573,22 @@ def wasmGroup : Group where
     { name := "dropping the wasm row is a positioned refusal at lib/Std.wiz", run := fun _ => do
         -- the row, not the C name, is what admits the target: remove Array.push's row and
         -- the same program is refused at the declaration
-        let (_, _, sel) ← wasmSelect "import Std\ndef main : Nat := Array.size (Array.push Array.empty 1)"
-          (IR.externImpls.filter (·.decl != "Array.push"))
+        let (_, _, sel) ← wasmSelect "import Std\ndef main : Nat := Std.Array.size (Std.Array.push Std.Array.empty 1)"
+          (IR.externImpls.filter (·.decl != "Std.Array.push"))
         match sel with
-        | .ok _ => throw (IO.userError "Array.push was selected without a wasm row")
+        | .ok _ => throw (IO.userError "Std.Array.push was selected without a wasm row")
         | .error e =>
-          let line ← declLine "lib/Std.wiz" "Array.push : {A : Type}"
+          let line ← declLine "lib/Std.wiz" "Std.Array.push : {A : Type}"
           check ((e.splitOn s!"lib/Std.wiz:{line}:1").length > 1) e
           check ((e.splitOn "no-target-implementation").length > 1) e
-          check ((e.splitOn "`Array.push`").length > 1) e },
+          check ((e.splitOn "`Std.Array.push`").length > 1) e },
     { name := "a wasm row whose symbol is not a runtime function fails as a codegen error", run := fun _ => do
         -- anti-vacuity: the row is read, and its symbol is checked against the runtime
         -- table (a bogus symbol must not become index 0 or a silent `unreachable`)
-        let src := "import Std\ndef main : Nat := Array.size (Array.push Array.empty 1)"
+        let src := "import Std\ndef main : Nat := Std.Array.size (Std.Array.push Std.Array.empty 1)"
         let (s, decls, _) ← wasmSelect src
         let impls := IR.externImpls.map fun i =>
-          if i.decl == "Array.push" then { i with symbol := "wiz_no_such_runtime_fn" } else i
+          if i.decl == "Std.Array.push" then { i with symbol := "wiz_no_such_runtime_fn" } else i
         let externs ← match Build.selectWasmExterns s decls impls with
           | .ok m => pure m
           | .error e => throw (IO.userError e)
@@ -601,7 +601,7 @@ def wasmGroup : Group where
         -- (targets, note §6.2) elaboration is target-independent: the fast module key is
         -- the same for two target namespaces, while the strong key/namespace carries the
         -- target. The row itself is keyed `wasm:Array.push`, so a c build cannot select it.
-        let src := "import Std\ndef main : Nat := Array.getD (Array.push Array.empty 7) 0 0"
+        let src := "import Std\ndef main : Nat := Std.Array.getD (Std.Array.push Std.Array.empty 7) 0 0"
         let (s, _, sel) ← wasmSelect src
         match sel with
         | .ok _ => pure ()
@@ -616,9 +616,9 @@ def wasmGroup : Group where
         check (kC.strong != kW.strong) "the target is not in the module's strong key"
         checkEq "target-c" kC.target
         checkEq "target-wasm" kW.target
-        match IR.externImpl? .wasm "Array.push" with
-        | some row => checkEq "wasm:Array.push" row.key
-        | none => throw (IO.userError "Array.push has no wasm row")
+        match IR.externImpl? .wasm "Std.Array.push" with
+        | some row => checkEq "wasm:Std.Array.push" row.key
+        | none => throw (IO.userError "Std.Array.push has no wasm row")
         -- a cache round-trip: the first elaboration records the module, the second is
         -- served from it. The five declaration keys asserted above are what the entry
         -- records, so the `wasm` rows added no cache input and no invalidation.

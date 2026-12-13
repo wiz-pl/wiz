@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "1c7fbf45a0f1ce8079cdb7c499b15ccd3978ae382e8a6b49853c833dd5eef62c"
+def sourceDigest : String := "71a8a2e9bafbe7933925e88c0dbeb2ba1bbefa7311d9c3639d86e285340485cd"
 
 def keys : Array String :=
   #["C.Schema	C.AnyNode",
@@ -616,35 +616,6 @@ def keys : Array String :=
     "Scry.TaintExamples	Scry.taintRewriteFn",
     "Scry.TaintExamples	Scry.taintSanitised",
     "Scry.TaintExamples	Scry.tv",
-    "Std	Array",
-    "Std	Array.empty",
-    "Std	Array.getD",
-    "Std	Array.push",
-    "Std	Array.set",
-    "Std	Array.size",
-    "Std	Bytes.ofArray",
-    "Std	Bytes.ofArrayAux",
-    "Std	Bytes.toArray",
-    "Std	Bytes.toArrayAux",
-    "Std	IO.writeFile",
-    "Std	Str",
-    "Std	Str.append",
-    "Std	Str.byte",
-    "Std	Str.empty",
-    "Std	Str.eq",
-    "Std	Str.join",
-    "Std	Str.joinGo",
-    "Std	Str.lt",
-    "Std	Str.ofString",
-    "Std	Str.push",
-    "Std	Str.size",
-    "Std	Str.slice",
-    "Std	Str.toString",
-    "Std	StrMap",
-    "Std	StrMap.empty",
-    "Std	StrMap.findD",
-    "Std	StrMap.insert",
-    "Std	StrMap.size",
     "Text	BEq",
     "Text	Char.eq",
     "Text	Char.isDigit",

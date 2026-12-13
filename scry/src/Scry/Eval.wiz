@@ -65,16 +65,16 @@ def Scry.Eval.emptyStep {L : Type} : Scry.Eval.ProofStep L :=
 step added), the next step id, and an index from a fact's hash to `(fact, step id)`
 buckets. The heap is still the authoritative provenance; the index makes the
 per-premise fact lookup a hash probe instead of a scan of every step ever derived, and
-the heap is an `Array` so a lookup by id is constant time (it was a scan of the heap,
+the heap is an `Std.Array` so a lookup by id is constant time (it was a scan of the heap,
 which made explaining a large derivation quadratic). -/
 structure Scry.Eval.State (L : Type) where
   db : Scry.Store.Db L
-  steps : Array (Scry.Eval.ProofStep L)
+  steps : Std.Array (Scry.Eval.ProofStep L)
   next : Nat
   stepIdx : WordMap.U64Map (List (Scry.Eval.PFact L × Nat))
 
 def Scry.Eval.State.empty {L : Type} : Scry.Eval.State L :=
-  Scry.Eval.State.mk (Scry.Store.Db.empty) (Array.empty : Array (Scry.Eval.ProofStep L)) 0 WordMap.U64Map.empty
+  Scry.Eval.State.mk (Scry.Store.Db.empty) (Std.Array.empty : Std.Array (Scry.Eval.ProofStep L)) 0 WordMap.U64Map.empty
 
 def Scry.Eval.optEq {L : Type} (eqL : L → L → Bool) : Option L → Option L → Bool
   | .none, .none => .true
@@ -128,21 +128,21 @@ def Scry.Eval.stepByIdL {L : Type} (nodes : List (Scry.Eval.ProofStep L)) (id : 
 
 /-- A step by id in the heap: ids are dense and equal to the position, so this is a
 constant-time index (`none` past the end). -/
-def Scry.Eval.stepByIdA {L : Type} (steps : Array (Scry.Eval.ProofStep L)) (id : Nat) :
+def Scry.Eval.stepByIdA {L : Type} (steps : Std.Array (Scry.Eval.ProofStep L)) (id : Nat) :
     Option (Scry.Eval.ProofStep L) :=
-  match Nat.lt id (Array.size steps) with
-  | .true => .some (Array.getD steps id Scry.Eval.emptyStep)
+  match Nat.lt id (Std.Array.size steps) with
+  | .true => .some (Std.Array.getD steps id Scry.Eval.emptyStep)
   | .false => .none
 
 /-- Scan the heap newest first, by position (the fallback for a state built outside the
 add functions). `i` is the number of positions still to visit. -/
 def Scry.Eval.findStepA {L : Type} (eqL : L → L → Bool) (fact : Scry.Eval.PFact L) :
-    Array (Scry.Eval.ProofStep L) → Nat → Option (Scry.Eval.ProofStep L)
+    Std.Array (Scry.Eval.ProofStep L) → Nat → Option (Scry.Eval.ProofStep L)
   | steps, .zero => .none
   | steps, .succ k =>
-    match Nat.lt k (Array.size steps) with
+    match Nat.lt k (Std.Array.size steps) with
     | .true =>
-      let s := Array.getD steps k Scry.Eval.emptyStep;
+      let s := Std.Array.getD steps k Scry.Eval.emptyStep;
       if Scry.Eval.pfactEq eqL fact s.fact then .some s
       else Scry.Eval.findStepA eqL fact steps k
     | .false => Scry.Eval.findStepA eqL fact steps k
@@ -153,7 +153,7 @@ def Scry.Eval.State.findStep {L : Type} (st : Scry.Eval.State L) (ops : Scry.Lat
   | .some id => Scry.Eval.stepByIdA st.steps id
   -- A state built outside the add functions has no index; the heap remains the source
   -- of truth, so fall back to the scan rather than report the fact absent.
-  | .none => Scry.Eval.findStepA ops.eq fact st.steps (Array.size st.steps)
+  | .none => Scry.Eval.findStepA ops.eq fact st.steps (Std.Array.size st.steps)
 
 /-- The projection of a step's fact. -/
 def Scry.Eval.ProofStep.rel {L : Type} (s : Scry.Eval.ProofStep L) : Nat := s.fact.rel
@@ -184,7 +184,7 @@ def Scry.Eval.State.addTuple {L : Type} (st : Scry.Eval.State L) (rel : Nat) (ro
     | (db', .true) =>
       let fact := Scry.Eval.PFact.mk rel row .none;
       Scry.Eval.State.mk db'
-        (Array.push steps (Scry.Eval.ProofStep.mk next fact .none .nil))
+        (Std.Array.push steps (Scry.Eval.ProofStep.mk next fact .none .nil))
         (Nat.succ next) (Scry.Eval.stepIndexAdd idx fact next)
     | (db', .false) => Scry.Eval.State.mk db' steps next idx
 
@@ -203,7 +203,7 @@ def Scry.Eval.State.addLatFact {L : Type} (st : Scry.Eval.State L) (ops : Scry.L
       let db' := Scry.Store.Db.setLat db rel key nv;
       let fact := Scry.Eval.PFact.mk rel key (.some nv);
       Scry.Eval.State.mk db'
-        (Array.push steps (Scry.Eval.ProofStep.mk next fact .none .nil))
+        (Std.Array.push steps (Scry.Eval.ProofStep.mk next fact .none .nil))
         (Nat.succ next) (Scry.Eval.stepIndexAdd idx fact next)
 
 /-- A derived tuple. The flag says whether it was new. -/
@@ -215,7 +215,7 @@ def Scry.Eval.State.addDerivedTuple {L : Type} (st : Scry.Eval.State L) (rule : 
     | (db', .true) =>
       let fact := Scry.Eval.PFact.mk rel row .none;
       (Scry.Eval.State.mk db'
-        (Array.push steps (Scry.Eval.ProofStep.mk next fact (.some rule) premises))
+        (Std.Array.push steps (Scry.Eval.ProofStep.mk next fact (.some rule) premises))
         (Nat.succ next) (Scry.Eval.stepIndexAdd idx fact next), .true)
     | (db', .false) => (Scry.Eval.State.mk db' steps next idx, .false)
 
@@ -233,7 +233,7 @@ def Scry.Eval.State.addDerivedLat {L : Type} (st : Scry.Eval.State L) (ops : Scr
       let db' := Scry.Store.Db.setLat db rel key nv;
       let fact := Scry.Eval.PFact.mk rel key (.some nv);
       (Scry.Eval.State.mk db'
-        (Array.push steps (Scry.Eval.ProofStep.mk next fact (.some rule) premises))
+        (Std.Array.push steps (Scry.Eval.ProofStep.mk next fact (.some rule) premises))
         (Nat.succ next) (Scry.Eval.stepIndexAdd idx fact next), .true)
 
 -- ## Environments
@@ -708,7 +708,7 @@ def Scry.Eval.State.whyLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOp
   | .some v => st.findStep ops (Scry.Eval.PFact.mk rel key (.some v))
 
 /-- The steps reachable from these premise ids. -/
-partial def Scry.Eval.reachSteps {L : Type} (steps : Array (Scry.Eval.ProofStep L)) (ids : List Nat) :
+partial def Scry.Eval.reachSteps {L : Type} (steps : Std.Array (Scry.Eval.ProofStep L)) (ids : List Nat) :
     List (Scry.Eval.ProofStep L) :=
   match ids with
   | .nil => .nil

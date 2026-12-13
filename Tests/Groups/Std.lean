@@ -125,9 +125,9 @@ def stdGroup : Group where
     { name := "machine types: operators at UInt64 and Float64", run := fun _ =>
         okLibs "import IO\ndef f (a b : UInt64) : UInt64 := a * b + 1\ndef g (x : Float64) : Float64 := x * x - 2 / 3" },
     { name := "arrays, updated in place", run := fun _ =>
-        ioRun ("import Std\ndef fill : Nat → Array Nat → Array Nat\n  | .zero, a => a\n  | .succ n, a => Array.push (fill n a) (n * n)\n" ++
-          "def main : IO Unit := do\n  let a := fill 10 Array.empty;\n  IO.println (Nat.toString (Array.getD a 9 0));\n" ++
-          "  IO.println (Nat.toString (Array.getD (Array.set a 9 5) 9 0));\n  IO.println (Nat.toString (Array.getD a 9 0))")
+        ioRun ("import Std\ndef fill : Nat → Std.Array Nat → Std.Array Nat\n  | .zero, a => a\n  | .succ n, a => Std.Array.push (fill n a) (n * n)\n" ++
+          "def main : IO Unit := do\n  let a := fill 10 Std.Array.empty;\n  IO.println (Nat.toString (Std.Array.getD a 9 0));\n" ++
+          "  IO.println (Nat.toString (Std.Array.getD (Std.Array.set a 9 5) 9 0));\n  IO.println (Nat.toString (Std.Array.getD a 9 0))")
           "81\n5\n81\n" },
     { name := "Compose: `∘` is a class (its laws hold at functions), and printing round-trips", run := fun _ =>
         okLibs ("import Deriving\nimport Compose\n#eval (Nat.succ ∘ Nat.succ) 0\n" ++
@@ -141,15 +141,15 @@ def stdGroup : Group where
            "'Compose.id_left' does not depend on any axioms",
            "'Compose.id_right' does not depend on any axioms", ".false"] },
     { name := "native text", run := fun _ =>
-        ioRun ("import Std\ndef main : IO Unit := do\n  let t := Str.append (Str.ofString \"hello, \") (Str.ofString \"world\");\n" ++
-          "  IO.println (Str.toString (Str.slice t 7 12));\n  IO.println (Nat.toString (Str.size t))") "world\n12\n" },
+        ioRun ("import Std\ndef main : IO Unit := do\n  let t := Std.Str.append (Std.Str.ofString \"hello, \") (Std.Str.ofString \"world\");\n" ++
+          "  IO.println (Std.Str.toString (Std.Str.slice t 7 12));\n  IO.println (Nat.toString (Std.Str.size t))") "world\n12\n" },
     { name := "native text: self-append and a shared value copy (no mutation)", run := fun _ =>
-        ioRun ("import Std\ndef both (s : Str) : Str × Str := (s, Str.append s (Str.ofString \"x\"))\n" ++
-          "def main : IO Unit := do\n  let s := Str.ofString \"abc\";\n  let t := Str.append s s;\n" ++
-          "  IO.println (Str.toString t);\n  IO.println (Str.toString s);\n" ++
-          "  let p := both (Str.ofString \"abc\");\n  IO.println (Str.toString p.1);\n  IO.println (Str.toString p.2);\n" ++
-          "  let b := Str.push (Str.push (Str.ofString \"\") 65) 66;\n  IO.println (Str.toString b);\n" ++
-          "  IO.println (Str.toString (Str.join (.cons (Str.ofString \"a\") (.cons (Str.ofString \"b\") (.cons (Str.ofString \"c\") .nil)))))")
+        ioRun ("import Std\ndef both (s : Std.Str) : Std.Str × Std.Str := (s, Std.Str.append s (Std.Str.ofString \"x\"))\n" ++
+          "def main : IO Unit := do\n  let s := Std.Str.ofString \"abc\";\n  let t := Std.Str.append s s;\n" ++
+          "  IO.println (Std.Str.toString t);\n  IO.println (Std.Str.toString s);\n" ++
+          "  let p := both (Std.Str.ofString \"abc\");\n  IO.println (Std.Str.toString p.1);\n  IO.println (Std.Str.toString p.2);\n" ++
+          "  let b := Std.Str.push (Std.Str.push (Std.Str.ofString \"\") 65) 66;\n  IO.println (Std.Str.toString b);\n" ++
+          "  IO.println (Std.Str.toString (Std.Str.join (.cons (Std.Str.ofString \"a\") (.cons (Std.Str.ofString \"b\") (.cons (Std.Str.ofString \"c\") .nil)))))")
           "abcabc\nabc\nabc\nabcx\nAB\nabc\n" },
     { name := "native text: aliasing fixtures (compiled; the original is never mutated)", run := fun _ => do
         for f in ["self-append", "shared-receiver", "shared-push", "shared-join"] do
@@ -159,16 +159,16 @@ def stdGroup : Group where
     -- (audit F19) `Str.append` grows the receiver in place when it is unique, so the
     -- builder loop is linear; `Str.join` and a `Str.push` loop must build the same bytes.
     { name := "native text: append, join and push build the same bytes", run := fun _ =>
-        ioRun ("import Std\ndef piece : Str := Str.ofString \"ab\"\n" ++
-          "def appendN : Nat → Str → Str\n  | .zero, s => s\n  | .succ k, s => appendN k (Str.append s piece)\n" ++
-          "def piecesN : Nat → List Str → List Str\n  | .zero, acc => acc\n  | .succ k, acc => piecesN k (.cons piece acc)\n" ++
-          "def pushN : Nat → Nat → Str → Str\n  | .zero, _, s => s\n  | .succ k, b, s => pushN k (Nat.sub 1 b) (Str.push s (Nat.add 97 b))\n" ++
-          "def main : IO Unit := do\n  let a := appendN 2000 Str.empty;\n" ++
-          "  let j := Str.join (piecesN 2000 .nil);\n  let p := pushN 4000 0 Str.empty;\n" ++
-          "  IO.println (Nat.toString (Str.size a));\n  IO.println (Nat.toString (Str.size j));\n" ++
-          "  IO.println (Nat.toString (Str.size p));\n  IO.println (Str.toString (Str.slice p 0 6));\n" ++
-          "  IO.println (Nat.toString (match Str.eq a j with\n    | .true => 1\n    | .false => 0));\n" ++
-          "  IO.println (Nat.toString (match Str.eq j p with\n    | .true => 1\n    | .false => 0))")
+        ioRun ("import Std\ndef piece : Std.Str := Std.Str.ofString \"ab\"\n" ++
+          "def appendN : Nat → Std.Str → Std.Str\n  | .zero, s => s\n  | .succ k, s => appendN k (Std.Str.append s piece)\n" ++
+          "def piecesN : Nat → List Std.Str → List Std.Str\n  | .zero, acc => acc\n  | .succ k, acc => piecesN k (.cons piece acc)\n" ++
+          "def pushN : Nat → Nat → Std.Str → Std.Str\n  | .zero, _, s => s\n  | .succ k, b, s => pushN k (Nat.sub 1 b) (Std.Str.push s (Nat.add 97 b))\n" ++
+          "def main : IO Unit := do\n  let a := appendN 2000 Std.Str.empty;\n" ++
+          "  let j := Std.Str.join (piecesN 2000 .nil);\n  let p := pushN 4000 0 Std.Str.empty;\n" ++
+          "  IO.println (Nat.toString (Std.Str.size a));\n  IO.println (Nat.toString (Std.Str.size j));\n" ++
+          "  IO.println (Nat.toString (Std.Str.size p));\n  IO.println (Std.Str.toString (Std.Str.slice p 0 6));\n" ++
+          "  IO.println (Nat.toString (match Std.Str.eq a j with\n    | .true => 1\n    | .false => 0));\n" ++
+          "  IO.println (Nat.toString (match Std.Str.eq j p with\n    | .true => 1\n    | .false => 0))")
           "4000\n4000\n4000\nababab\n1\n1\n" },
     { name := "native text: append under the address sanitiser", run := fun _ => do
         -- The in-place path reallocs the receiver and the copy path reads both
@@ -178,19 +178,19 @@ def stdGroup : Group where
         -- free worklist) that its own exit check does not count as objects, and it is
         -- those, not a Str, that LSan reports.
         let tc ← toolchain
-        let src := "import Std\ndef piece : Str := Str.ofString \"ab\"\n" ++
-          "def appendN : Nat → Str → Str\n  | .zero, s => s\n  | .succ k, s => appendN k (Str.append s piece)\n" ++
-          "def piecesN : Nat → List Str → List Str\n  | .zero, acc => acc\n  | .succ k, acc => piecesN k (.cons piece acc)\n" ++
-          "def pushN : Nat → Nat → Str → Str\n  | .zero, _, s => s\n  | .succ k, b, s => pushN k (Nat.sub 1 b) (Str.push s (Nat.add 97 b))\n" ++
-          "def main : IO Unit := do\n  let a := appendN 500 Str.empty;\n" ++
-          "  let j := Str.join (piecesN 500 .nil);\n  let p := pushN 1000 0 Str.empty;\n" ++
-          "  let shared := Str.ofString \"ab\";\n  let x := Str.append shared (Str.ofString \"cd\");\n" ++
-          "  let y := Str.append shared shared;\n" ++
-          "  IO.println (Nat.toString (Str.size a));\n" ++
-          "  IO.println (Nat.toString (match Str.eq a j with\n    | .true => 1\n    | .false => 0));\n" ++
-          "  IO.println (Nat.toString (match Str.eq j p with\n    | .true => 1\n    | .false => 0));\n" ++
-          "  IO.println (Str.toString shared);\n  IO.println (Str.toString x);\n" ++
-          "  IO.println (Str.toString y)"
+        let src := "import Std\ndef piece : Std.Str := Std.Str.ofString \"ab\"\n" ++
+          "def appendN : Nat → Std.Str → Std.Str\n  | .zero, s => s\n  | .succ k, s => appendN k (Std.Str.append s piece)\n" ++
+          "def piecesN : Nat → List Std.Str → List Std.Str\n  | .zero, acc => acc\n  | .succ k, acc => piecesN k (.cons piece acc)\n" ++
+          "def pushN : Nat → Nat → Std.Str → Std.Str\n  | .zero, _, s => s\n  | .succ k, b, s => pushN k (Nat.sub 1 b) (Std.Str.push s (Nat.add 97 b))\n" ++
+          "def main : IO Unit := do\n  let a := appendN 500 Std.Str.empty;\n" ++
+          "  let j := Std.Str.join (piecesN 500 .nil);\n  let p := pushN 1000 0 Std.Str.empty;\n" ++
+          "  let shared := Std.Str.ofString \"ab\";\n  let x := Std.Str.append shared (Std.Str.ofString \"cd\");\n" ++
+          "  let y := Std.Str.append shared shared;\n" ++
+          "  IO.println (Nat.toString (Std.Str.size a));\n" ++
+          "  IO.println (Nat.toString (match Std.Str.eq a j with\n    | .true => 1\n    | .false => 0));\n" ++
+          "  IO.println (Nat.toString (match Std.Str.eq j p with\n    | .true => 1\n    | .false => 0));\n" ++
+          "  IO.println (Std.Str.toString shared);\n  IO.println (Std.Str.toString x);\n" ++
+          "  IO.println (Std.Str.toString y)"
         let dir ← IO.FS.createTempDir
         IO.FS.writeFile (dir / "main.wiz") src
         let exe := dir / "main"
@@ -210,10 +210,10 @@ def stdGroup : Group where
         let r ← IO.Process.output spawn
         checkEq "1000\n1\n1\nab\nabcd\nabab\n" r.stdout },
     { name := "maps from text", run := fun _ =>
-        ioRun ("import Std\ndef count : List String → StrMap Nat → StrMap Nat\n  | .nil, m => m\n" ++
-          "  | .cons w ws, m => count ws (StrMap.insert m (Str.ofString w) (StrMap.findD m (Str.ofString w) 0 + 1))\n" ++
-          "def main : IO Unit := do\n  let m := count (.cons \"a\" (.cons \"b\" (.cons \"a\" .nil))) StrMap.empty;\n" ++
-          "  IO.println (Nat.toString (StrMap.findD m (Str.ofString \"a\") 0));\n  IO.println (Nat.toString (StrMap.size m))") "2\n2\n" }
+        ioRun ("import Std\ndef count : List String → Std.StrMap Nat → Std.StrMap Nat\n  | .nil, m => m\n" ++
+          "  | .cons w ws, m => count ws (Std.StrMap.insert m (Std.Str.ofString w) (Std.StrMap.findD m (Std.Str.ofString w) 0 + 1))\n" ++
+          "def main : IO Unit := do\n  let m := count (.cons \"a\" (.cons \"b\" (.cons \"a\" .nil))) Std.StrMap.empty;\n" ++
+          "  IO.println (Nat.toString (Std.StrMap.findD m (Std.Str.ofString \"a\") 0));\n  IO.println (Nat.toString (Std.StrMap.size m))") "2\n2\n" }
   ]
 
 builtin_initialize registerGroup stdGroup

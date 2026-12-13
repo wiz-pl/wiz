@@ -227,8 +227,8 @@ def jsGroup : Group where
     { name := "Int is the library's data type", run := fun _ =>
         jsGolden "import Int\ndef main : Int := (3 : Int) * (4 : Int) - 5" },
     { name := "Array is a JavaScript array (copy on set)", run := fun _ =>
-        jsRun ("import Std\ndef arr : Array Nat := Array.push (Array.push (Array.empty) 1) 40\n" ++
-          "def main : Nat := Array.getD arr 1 0 * 100 + Array.getD (Array.set arr 0 2) 0 0") "4002" },
+        jsRun ("import Std\ndef arr : Std.Array Nat := Std.Array.push (Std.Array.push (Std.Array.empty) 1) 40\n" ++
+          "def main : Nat := Std.Array.getD arr 1 0 * 100 + Std.Array.getD (Std.Array.set arr 0 2) 0 0") "4002" },
     { name := "UInt64 wraps at 2^64 (a masked BigInt)", run := fun _ =>
         jsRun ("import IO\ndef main : Nat := UInt64.toNat (UInt64.add " ++
           "(UInt64.ofNat 18446744073709551615) (UInt64.ofNat 2))") "1" },

@@ -1161,7 +1161,7 @@ def Scry.Lower.fieldOffset (structs : List (String × List (String × Scry.Wil.T
   Scry.Lower.fieldOffsetGo structs id name 0 (Scry.Lower.structAt structs id)
 
 /-- A constant integer expression the lowering can fold: a literal, a parenthesised
-constant, or `+ - * /` of constants. Array sizes and indices use it. -/
+constant, or `+ - * /` of constants. Std.Array sizes and indices use it. -/
 partial def Scry.Lower.constInt (c : Scry.Lower.Cst) (n : Nat) : Option Nat :=
   match String.eq (c.kindOf n) "number_literal" with
   | .true => match Scry.Lower.parseCInt (c.textOf n) with
@@ -2408,11 +2408,11 @@ def Scry.Lower.blockAtDone (done : List (Nat × Scry.Wil.Block)) (i : Nat) : Opt
   | .none => .none
 
 /-- `n` placeholders, so a block id can be stored at its index. -/
-def Scry.Lower.blockSlots : Nat → Scry.Wil.Block → Array Scry.Wil.Block
-  | .zero, _ => Array.empty
-  | .succ k, b => Array.push (Scry.Lower.blockSlots k b) b
+def Scry.Lower.blockSlots : Nat → Scry.Wil.Block → Std.Array Scry.Wil.Block
+  | .zero, _ => Std.Array.empty
+  | .succ k, b => Std.Array.push (Scry.Lower.blockSlots k b) b
 
-/-- The function's blocks in id order. Blocks are kept in an `Array` by id while
+/-- The function's blocks in id order. Blocks are kept in an `Std.Array` by id while
 assembling, so a function with `b` blocks costs `O(b)` instead of the `O(b²)` of
 `blockAtDone`'s `List.find` over `done` for every id (the last lowering polynomial,
 see `scry/bench/scale.md`, "What remains"). Ids not in `done` are `unreachable`. -/
@@ -2420,9 +2420,9 @@ def Scry.Lower.assemble (n : Nat) (done : List (Nat × Scry.Wil.Block)) : List S
   let placeholder := Scry.Wil.Block.mk .nil (.unreachable Scry.Wil.noSpan);
   -- `done` is newest first; `foldr` writes the oldest first, so a duplicated id (not
   -- produced by the lowering) keeps the newest block, as `blockAtDone` did.
-  let slots := List.foldr (fun (p : Nat × Scry.Wil.Block) (a : Array Scry.Wil.Block) =>
-    Array.set a p.1 p.2) (Scry.Lower.blockSlots n placeholder) done;
-  List.map (fun i => Array.getD slots i placeholder) (Scry.schemaRange n)
+  let slots := List.foldr (fun (p : Nat × Scry.Wil.Block) (a : Std.Array Scry.Wil.Block) =>
+    Std.Array.set a p.1 p.2) (Scry.Lower.blockSlots n placeholder) done;
+  List.map (fun i => Std.Array.getD slots i placeholder) (Scry.schemaRange n)
 
 /-- The implicit fallthrough: `main` returns 0 (C's rule), any other function is
 `ret none` with a warning (its value is undefined in C). -/

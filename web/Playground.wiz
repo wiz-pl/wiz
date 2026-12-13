@@ -63,7 +63,7 @@ def pgWithDefaults (tab : List ModSrc) : IO (List ModSrc) := do
 
 -- (engine-trampoline) A clean stop is how a program finishes, not a fault. The runtime's
 -- `wiz_stop_run` arms a `setjmp` and applies the closure; `Process.exit`, the
--- one-threaded build's refusal to fork or block, and a failed `IO.writeFile` longjmp
+-- one-threaded build's refusal to fork or block, and a failed `Std.IO.writeFile` longjmp
 -- back to it instead of calling `exit`, so the module stays alive and the page keeps its
 -- state. `wiz_playground_exit` then holds the code + 1 (0: the call ran to the end).
 -- `wiz_panic` (out of memory) and a Wasm trap are not caught: those still cost the
@@ -226,7 +226,7 @@ def pgiEntries : List LspEntry → String
 -- asks for the span side table because the page positions diagnostics and goals with it.
 def pgCheckRun (tab : List ModSrc) : ModLoad :=
   modLoadAll tab (.mk (Run.mk .nil (Globals.watching (Globals.withLsp Globals.empty))
-    pgCats tokens .nil) StrMap.empty .nil .nil .nil .nil) pgLoad
+    pgCats tokens .nil) Std.StrMap.empty .nil .nil .nil .nil) pgLoad
 
 def pgCheckText (tab : List ModSrc) : String :=
   match pgCheckRun tab with

@@ -25,26 +25,26 @@ def isIdRest (c : Nat) : Bool :=
 def isSpace (c : Nat) : Bool := Bool.or (Bool.or (Nat.beq c 32) (Nat.beq c 9)) (Bool.or (Nat.beq c 13) (Nat.beq c 10))
 
 -- the input: code points; `0` past the end
-def at (input : Array Nat) (i : Nat) : Nat := Array.getD input i 0
-def codesOf : List Char → Array Nat → Array Nat
+def at (input : Std.Array Nat) (i : Nat) : Nat := Std.Array.getD input i 0
+def codesOf : List Char → Std.Array Nat → Std.Array Nat
   | .nil, a => a
-  | .cons c cs, a => codesOf cs (Array.push a (Char.code c))
-def String.codes (s : String) : Array Nat := match s with
-  | .mk cs => codesOf cs Array.empty
+  | .cons c cs, a => codesOf cs (Std.Array.push a (Char.code c))
+def String.codes (s : String) : Std.Array Nat := match s with
+  | .mk cs => codesOf cs Std.Array.empty
 -- the characters of `n` code points from `i`
-def slice : Nat → Array Nat → Nat → List Char
+def slice : Nat → Std.Array Nat → Nat → List Char
   | .zero, _, _ => .nil
   | .succ n, input, i => .cons (Char.mk (at input i)) (slice n input (i + 1))
 
 -- after the end of the line
-partial def lineEnd (input : Array Nat) (j : Nat) : Nat :=
+partial def lineEnd (input : Std.Array Nat) (j : Nat) : Nat :=
   match Nat.beq (at input j) 0 with
   | .true => j
   | .false => match Nat.beq (at input j) 10 with
     | .true => j + 1
     | .false => lineEnd input (j + 1)
 -- after the end of a block comment, `d` levels deep (comments nest)
-partial def blockEnd (input : Array Nat) (j d : Nat) : Nat :=
+partial def blockEnd (input : Std.Array Nat) (j d : Nat) : Nat :=
     let c := at input j;
     let c2 := at input (j + 1);
     match Nat.beq c 0 with
@@ -57,7 +57,7 @@ partial def blockEnd (input : Array Nat) (j d : Nat) : Nat :=
         | .true => blockEnd input (j + 2) (d + 1)
         | .false => blockEnd input (j + 1) d
 -- the offset of the next significant character
-partial def skipWs (input : Array Nat) (i : Nat) : Nat :=
+partial def skipWs (input : Std.Array Nat) (i : Nat) : Nat :=
     let c := at input i;
     let c2 := at input (i + 1);
     match isSpace c with
@@ -69,14 +69,14 @@ partial def skipWs (input : Array Nat) (i : Nat) : Nat :=
         | .false => i
 
 -- the end of an identifier (a `.` continues it if an identifier can start after it)
-partial def identEnd (input : Array Nat) (j : Nat) : Nat :=
+partial def identEnd (input : Std.Array Nat) (j : Nat) : Nat :=
   let c := at input j;
   match isIdRest c with
   | .true => identEnd input (j + 1)
   | .false => match Bool.and (Nat.beq c 46) (isIdStart (at input (j + 1))) with
     | .true => identEnd input (j + 1)
     | .false => j
-partial def digitsEnd (input : Array Nat) (j : Nat) : Nat :=
+partial def digitsEnd (input : Std.Array Nat) (j : Nat) : Nat :=
   match isDigit (at input j) with
   | .true => digitsEnd input (j + 1)
   | .false => j
@@ -102,7 +102,7 @@ def hexVal (c : Nat) : Option Nat := match between c 48 57 with
 def uBad : String := "the escape \\u is written \\u{H}, with one to six hexadecimal digits (as in \\u{3bb})"
 -- the digits of `\u{H}` from offset `k`: `count` read so far, worth `n`; the code point and
 -- the offset after `}`, or a message at `j`, the backslash
-partial def readU (input : Array Nat) (j k n count : Nat) : StrLit :=
+partial def readU (input : Std.Array Nat) (j k n count : Nat) : StrLit :=
   let c := at input k;
   match Nat.beq c 125 with
   | .true => match Nat.beq count 0 with
@@ -115,7 +115,7 @@ partial def readU (input : Array Nat) (j k n count : Nat) : StrLit :=
     | _, _ => .err uBad j
 -- the escape whose backslash is at `j`: its character (as a one-element list) and the
 -- offset after it, or a message at `j` (`0`: the literal is unterminated)
-def readEscape (input : Array Nat) (j : Nat) : StrLit :=
+def readEscape (input : Std.Array Nat) (j : Nat) : StrLit :=
   let e := at input (j + 1);
   let one := fun (c : Nat) => StrLit.ok (.cons (Char.mk c) .nil) (j + 2);
   match Nat.beq e 110 with
@@ -139,7 +139,7 @@ def readEscape (input : Array Nat) (j : Nat) : StrLit :=
               | .false => match Nat.beq e 0 with
                 | .true => .err "unterminated string literal" 0
                 | .false => .err (String.append "unknown escape sequence \\" (String.mk (.cons (Char.mk e) .nil))) j
-partial def readStr (input : Array Nat) (j : Nat) (acc : List Char) : StrLit :=
+partial def readStr (input : Std.Array Nat) (j : Nat) (acc : List Char) : StrLit :=
     let c := at input j;
     match Nat.beq c 0 with
     | .true => .err "unterminated string literal" 0
@@ -160,12 +160,12 @@ def isNil : List Char → Bool
   | .nil => .true
   | .cons _ _ => .false
 -- does `tok` occur at offset `i`?
-def matchesAt : List Char → Array Nat → Nat → Bool
+def matchesAt : List Char → Std.Array Nat → Nat → Bool
   | .nil, _, _ => .true
   | .cons c cs, input, i => Bool.and (Nat.beq (Char.code c) (at input i)) (matchesAt cs input (i + 1))
 
 -- the longest token of the table at offset `i` (or the empty list)
-def longest : List String → Array Nat → Nat → List Char → List Char
+def longest : List String → Std.Array Nat → Nat → List Char → List Char
   --<sol
   | .nil, _, _, best => best
   | .cons (.mk t) ts, input, i, best => match Bool.and (matchesAt t input i) (Nat.lt (len best) (len t)) with
@@ -232,17 +232,17 @@ def digitsString (ds : List Nat) : String := match ds with
   | .nil => "0"
   | .cons _ _ => String.mk (digitChars ds .nil)
 -- the digits from `j` on, read in radix `r` onto `acc` (their decimal value, unbounded)
-partial def radixNum (r : Nat) (input : Array Nat) (j : Nat) (acc : List Nat) : NumTok :=
+partial def radixNum (r : Nat) (input : Std.Array Nat) (j : Nat) (acc : List Nat) : NumTok :=
   let d := digitIn r (at input j);
   match Nat.lt d r with
   | .false => .mk (digitsString acc) j
   | .true => radixNum r input (j + 1) (mulAddDigits r acc d)
-def decimalTok (input : Array Nat) (i : Nat) : TokInfo :=
+def decimalTok (input : Std.Array Nat) (i : Nat) : TokInfo :=
   let j := digitsEnd input i;
   TokInfo.mk (Tok.num (String.mk (slice (j - i) input i))) i j
 
 -- the token at offset `i`, which must not be whitespace
-def readToken (tokens : List String) (input : Array Nat) (i : Nat) : TokInfo :=
+def readToken (tokens : List String) (input : Std.Array Nat) (i : Nat) : TokInfo :=
   let c := at input i;
   let sym := longest tokens input i .nil;
   match isIdStart c with
@@ -273,9 +273,9 @@ def readToken (tokens : List String) (input : Array Nat) (i : Nat) : TokInfo :=
         | .cons _ _ => TokInfo.mk (Tok.atom (String.mk sym)) i (i + len sym)
 
 -- all the tokens, as `kind:text` lines (reversed)
-partial def lex (tokens : List String) (input : Array Nat) (i : Nat) (acc : List String) : List String :=
+partial def lex (tokens : List String) (input : Std.Array Nat) (i : Nat) (acc : List String) : List String :=
     let j := skipWs input i;
-    match Nat.lt j (Array.size input) with
+    match Nat.lt j (Std.Array.size input) with
     | .false => acc
     | .true => match readToken tokens input j with
       | .mk t _ stop => match t with

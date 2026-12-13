@@ -59,7 +59,7 @@ def ffiGroup : Group where
         -- a write that cannot open its path is reported, not dropped (`IO.writeFile` is
         -- declared in lib/Std.wiz)
         match ← cRunLibsOut ("import Std\ndef main : IO Unit := do\n" ++
-          "  IO.writeFile \"/nonexistent-wiz-test/x\" \"x\"") with
+          "  Std.IO.writeFile \"/nonexistent-wiz-test/x\" \"x\"") with
         | .ok v => throw (IO.userError s!"a failed write printed {repr v}")
         | .error (.run code err) => do
           checkEq (1 : UInt32) code

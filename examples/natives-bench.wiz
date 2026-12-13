@@ -6,12 +6,12 @@ import WordArray
 import WordMap
 import Intern
 -- A benchmark of the native structures of stage 29 against what programs used before:
--- `WordArray.U32Array` vs `Array Word.U32` and `Array Nat`, `WordMap.U64Map` vs `StrMap` with the keys as text,
--- `Intern.InternTable` vs a `StrMap` from text to ids. Each mode does the same work and prints
+-- `WordArray.U32Array` vs `Std.Array Word.U32` and `Std.Array Nat`, `WordMap.U64Map` vs `Std.StrMap` with the keys as text,
+-- `Intern.InternTable` vs a `Std.StrMap` from text to ids. Each mode does the same work and prints
 -- a checksum (equal within a group of modes).
 --   wiz build examples/natives-bench.wiz -o nb && ./nb MODE N
 -- modes: arr-u32 arr-boxed arr-nat (N pushes, then 10 passes of N reads and writes),
--- map-u64 map-str (N inserts, N lookups, N/2 erasures (StrMap: none, it has no erase),
+-- map-u64 map-str (N inserts, N lookups, N/2 erasures (Std.StrMap: none, it has no erase),
 -- keys pseudo-random below 4N), intern-tab intern-str (N strings from a vocabulary of
 -- N/8). (Bench script: /workspace/wiz-tools/bench/natives.)
 
@@ -32,29 +32,29 @@ def a32Passes (n : Nat) : Nat → WordArray.U32Array → Nat → Nat
   | .zero, _, acc => acc
   | .succ k, a, acc => let r := a32Pass n n a acc; a32Passes n k r.1 r.2
 
-def abFill : Nat → Array Word.U32 → Array Word.U32
+def abFill : Nat → Std.Array Word.U32 → Std.Array Word.U32
   | .zero, a => a
-  | .succ n, a => abFill n (Array.push a (Word.U32.ofNat n))
-def abPass (n : Nat) : Nat → Array Word.U32 → Nat → Array Word.U32 × Nat
+  | .succ n, a => abFill n (Std.Array.push a (Word.U32.ofNat n))
+def abPass (n : Nat) : Nat → Std.Array Word.U32 → Nat → Std.Array Word.U32 × Nat
   | .zero, a, acc => (a, acc)
   | .succ i, a, acc =>
     let j := Nat.mod (i * 7919) n;
-    let x := Array.getD a j (Word.U32.ofNat 0);
-    abPass n i (Array.set a i (Word.UIntN.add x (Word.U32.ofNat 1))) (Nat.mod (acc + x.toNat) 1000000007)
-def abPasses (n : Nat) : Nat → Array Word.U32 → Nat → Nat
+    let x := Std.Array.getD a j (Word.U32.ofNat 0);
+    abPass n i (Std.Array.set a i (Word.UIntN.add x (Word.U32.ofNat 1))) (Nat.mod (acc + x.toNat) 1000000007)
+def abPasses (n : Nat) : Nat → Std.Array Word.U32 → Nat → Nat
   | .zero, _, acc => acc
   | .succ k, a, acc => let r := abPass n n a acc; abPasses n k r.1 r.2
 
-def anFill : Nat → Array Nat → Array Nat
+def anFill : Nat → Std.Array Nat → Std.Array Nat
   | .zero, a => a
-  | .succ n, a => anFill n (Array.push a n)
-def anPass (n : Nat) : Nat → Array Nat → Nat → Array Nat × Nat
+  | .succ n, a => anFill n (Std.Array.push a n)
+def anPass (n : Nat) : Nat → Std.Array Nat → Nat → Std.Array Nat × Nat
   | .zero, a, acc => (a, acc)
   | .succ i, a, acc =>
     let j := Nat.mod (i * 7919) n;
-    let x := Array.getD a j 0;
-    anPass n i (Array.set a i (Nat.mod (x + 1) 4294967296)) (Nat.mod (acc + x) 1000000007)
-def anPasses (n : Nat) : Nat → Array Nat → Nat → Nat
+    let x := Std.Array.getD a j 0;
+    anPass n i (Std.Array.set a i (Nat.mod (x + 1) 4294967296)) (Nat.mod (acc + x) 1000000007)
+def anPasses (n : Nat) : Nat → Std.Array Nat → Nat → Nat
   | .zero, _, acc => acc
   | .succ k, a, acc => let r := anPass n n a acc; anPasses n k r.1 r.2
 
@@ -70,13 +70,13 @@ def mU64Erase (n : Nat) : Nat → Nat → WordMap.U64Map Nat → WordMap.U64Map 
   | .zero, _, m => m
   | .succ i, x, m => let y := next x; mU64Erase n i y (WordMap.U64Map.erase m (Word.U64.ofNat (Nat.mod y (4 * n))))
 
-def skey (k : Nat) : Str := Str.ofString (Nat.toString k)
-def mStrIns (n : Nat) : Nat → Nat → StrMap Nat → StrMap Nat
+def skey (k : Nat) : Std.Str := Std.Str.ofString (Nat.toString k)
+def mStrIns (n : Nat) : Nat → Nat → Std.StrMap Nat → Std.StrMap Nat
   | .zero, _, m => m
-  | .succ i, x, m => let y := next x; mStrIns n i y (StrMap.insert m (skey (Nat.mod y (4 * n))) i)
-def mStrFind (n : Nat) (m : StrMap Nat) : Nat → Nat → Nat → Nat
+  | .succ i, x, m => let y := next x; mStrIns n i y (Std.StrMap.insert m (skey (Nat.mod y (4 * n))) i)
+def mStrFind (n : Nat) (m : Std.StrMap Nat) : Nat → Nat → Nat → Nat
   | .zero, _, acc => acc
-  | .succ i, x, acc => let y := next x; mStrFind n m i y (Nat.mod (acc + StrMap.findD m (skey (Nat.mod y (4 * n))) 1) 1000000007)
+  | .succ i, x, acc => let y := next x; mStrFind n m i y (Nat.mod (acc + Std.StrMap.findD m (skey (Nat.mod y (4 * n))) 1) 1000000007)
 
 -- ## interning
 
@@ -84,28 +84,28 @@ def word (v y : Nat) : String := String.append "ident_" (Nat.toString (Nat.mod y
 def iTab (v : Nat) : Nat → Nat → Intern.InternTable → Nat → Nat
   | .zero, _, _, acc => acc
   | .succ i, x, t, acc => let y := next x; let r := Intern.InternTable.intern t (word v y); iTab v i y r.1 (Nat.mod (acc * 31 + r.2.toNat) 1000000007)
--- the same with a StrMap from the text to its id (and the size as the next id)
-def iStr (v : Nat) : Nat → Nat → StrMap Nat → Nat → Nat → Nat
+-- the same with a Std.StrMap from the text to its id (and the size as the next id)
+def iStr (v : Nat) : Nat → Nat → Std.StrMap Nat → Nat → Nat → Nat
   | .zero, _, _, _, acc => acc
   | .succ i, x, m, size, acc =>
     let y := next x;
-    let k := Str.ofString (word v y);
-    let id := StrMap.findD m k size;
+    let k := Std.Str.ofString (word v y);
+    let id := Std.StrMap.findD m k size;
     match Nat.beq id size with
-    | .true => iStr v i y (StrMap.insert m k id) (size + 1) (Nat.mod (acc * 31 + id) 1000000007)
+    | .true => iStr v i y (Std.StrMap.insert m k id) (size + 1) (Nat.mod (acc * 31 + id) 1000000007)
     | .false => iStr v i y m size (Nat.mod (acc * 31 + id) 1000000007)
 
 def run (mode : String) (n : Nat) : Nat :=
   if String.eq mode "arr-u32" then a32Passes n 10 (a32Fill n WordArray.U32Array.empty) 0
-  else if String.eq mode "arr-boxed" then abPasses n 10 (abFill n Array.empty) 0
-  else if String.eq mode "arr-nat" then anPasses n 10 (anFill n Array.empty) 0
+  else if String.eq mode "arr-boxed" then abPasses n 10 (abFill n Std.Array.empty) 0
+  else if String.eq mode "arr-nat" then anPasses n 10 (anFill n Std.Array.empty) 0
   else if String.eq mode "map-u64" then
     let m := mU64Ins n n 1 WordMap.U64Map.empty;
     let f := mU64Find n m n 2 0;
     f + 1000000007 * WordMap.U64Map.size (mU64Erase n (Nat.div n 2) 3 m) * 0
-  else if String.eq mode "map-str" then mStrFind n (mStrIns n n 1 StrMap.empty) n 2 0
+  else if String.eq mode "map-str" then mStrFind n (mStrIns n n 1 Std.StrMap.empty) n 2 0
   else if String.eq mode "intern-tab" then iTab (Nat.div n 8 + 1) n 4 Intern.InternTable.empty 0
-  else if String.eq mode "intern-str" then iStr (Nat.div n 8 + 1) n 4 StrMap.empty 0 0
+  else if String.eq mode "intern-str" then iStr (Nat.div n 8 + 1) n 4 Std.StrMap.empty 0 0
   else 0
 
 def argN : List String → Nat

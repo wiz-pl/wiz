@@ -309,7 +309,7 @@ def sysGroup : Group where
             "def main : IO Unit := Sys.EIO.toIO (do\n" ++
             "  d ← Sys.FS.createTempDir;\n" ++
             "  let p := Sys.Path.join d \"w.txt\";\n" ++
-            "  Sys.EIO.lift (IO.writeFile p (String.append \"ab\" (String.append (String.mk (.cons (Char.mk 0) .nil)) \"cd\")));\n" ++
+            "  Sys.EIO.lift (Std.IO.writeFile p (String.append \"ab\" (String.append (String.mk (.cons (Char.mk 0) .nil)) \"cd\")));\n" ++
             "  b ← Sys.FS.readBytes p;\n" ++
             "  say (Nat.toString (Bytes.size b));\n" ++
             "  say (yesNo (Bytes.eq b (Bytes.ofUtf8 \"ab\")));\n" ++
@@ -318,7 +318,7 @@ def sysGroup : Group where
         linkRun files "2\nyes\ndone\n"
         linkRun files "2\nyes\ndone\n" (llvm := true)
         let bad : List (String × String) :=
-          [("main.wiz", "import Std\ndef main : IO Unit := do\n  IO.writeFile \"/nonexistent-dir/w\" \"x\";\n  IO.println \"after\"\n")]
+          [("main.wiz", "import Std\ndef main : IO Unit := do\n  Std.IO.writeFile \"/nonexistent-dir/w\" \"x\";\n  IO.println \"after\"\n")]
         linkRunFails bad "/nonexistent-dir/w: No such file or directory"
         linkRunFails bad "/nonexistent-dir/w: No such file or directory" (llvm := true) },
     -- (rtffi-06) a `readdir` error is the listing's error, not the end of the directory

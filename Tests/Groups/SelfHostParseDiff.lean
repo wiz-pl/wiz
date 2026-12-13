@@ -89,9 +89,9 @@ def selfhostParser (t : ParserTables) : IO (Except String System.FilePath) := do
     "    | _ => .cons c (escChars rest)\n" ++
     "def esc (s : String) : String := match s with\n  | .mk cs => .mk (escChars cs)\n" ++
     "def cmdLine (stx : Syntax) : String := String.append \"C\\t\" (esc (sexpr stx))\n" ++
-    "partial def parseFixed (cats : List Cat) (tokens : List String) (input : Array Nat) (pos : Nat) : IO Unit :=\n" ++
+    "partial def parseFixed (cats : List Cat) (tokens : List String) (input : Std.Array Nat) (pos : Nat) : IO Unit :=\n" ++
     "  let pos := skipWs input pos;\n" ++
-    "  match Nat.lt pos (Array.size input) with\n" ++
+    "  match Nat.lt pos (Std.Array.size input) with\n" ++
     "  | .false => IO.pure ()\n" ++
     "  | .true => match parseCommandAt cats tokens input pos with\n" ++
     "    | .err m => IO.println (String.append \"E\\t\" m)\n" ++

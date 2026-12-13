@@ -7,7 +7,7 @@ import Scry.Egraph
 import Hdl.Core
 
 -- A small, deterministic benchmark of the standard library's hot data structures:
--- `StrMap`, `Array`, `Bytes`, `String` (a `List Char`), the ordered read-back of
+-- `Std.StrMap`, `Std.Array`, `Bytes`, `String` (a `List Char`), the ordered read-back of
 -- `U64Map` (`toList` sorts), and `Hdl.Core.NatList.hash` (hdl/src/Hdl/Core.wiz).
 --
 --   wiz build bench/stdlib-bench.wiz -o stdlib-bench
@@ -19,7 +19,7 @@ import Hdl.Core
 -- run and on every machine.
 --
 -- Modes (the number in parentheses is the default N):
---   strmap-insert (200000)  build N distinct `Str` keys, insert them all
+--   strmap-insert (200000)  build N distinct `Std.Str` keys, insert them all
 --   strmap-find   (200000)  build the map, 8 passes of N pseudo-random hits
 --   strmap-miss   (200000)  build the map, 8 passes of N misses
 --   strmap-iterate (200000) visit every entry by its key, 4 passes (the public API has
@@ -31,9 +31,9 @@ import Hdl.Core
 --   bytes-append  (2000000) append a 16-byte chunk N times
 --   bytes-slice   (2000000) slice 64 bytes out of an 8 KiB buffer N times
 --   bytes-compare (2000000) compare two equal 4 KiB buffers N times
---   str-append    (10000)   append a 100-byte chunk N times (the `Str.append` builder)
---   str-push      (200000)  push one byte N times (the `Str.push` builder)
---   str-join      (10000)   `Str.join` N 100-byte chunks (the same builder, from a list)
+--   str-append    (10000)   append a 100-byte chunk N times (the `Std.Str.append` builder)
+--   str-push      (200000)  push one byte N times (the `Std.Str.push` builder)
+--   str-join      (10000)   `Std.Str.join` N 100-byte chunks (the same builder, from a list)
 --   text-split    (40000)   split an N-chunk string on ","
 --   text-replace  (40000)   replace every "," with "Z" in an N-chunk string
 --   text-trim     (40000)   trim an N-chunk string padded with spaces
@@ -52,118 +52,118 @@ import Hdl.Core
 def next (x : Nat) : Nat := Nat.mod (x * 1103515245 + 12345) 2147483648
 def digest (acc x : Nat) : Nat := Nat.mod (acc * 131 + Nat.mod x 1000000007) 1000000007
 
--- ## StrMap
+-- ## Std.StrMap
 
-def emptyStr : Str := Str.ofString ""
-def keyOf (i : Nat) : Str := Str.ofString (String.append "key-" (Nat.toString i))
-def keysFrom (base n : Nat) : Nat → Array Str → Array Str
+def emptyStr : Std.Str := Std.Str.ofString ""
+def keyOf (i : Nat) : Std.Str := Std.Str.ofString (String.append "key-" (Nat.toString i))
+def keysFrom (base n : Nat) : Nat → Std.Array Std.Str → Std.Array Std.Str
   | .zero, a => a
-  | .succ k, a => keysFrom base n k (Array.push a (keyOf (Nat.add base (Nat.sub n (Nat.succ k)))))
-def keyArray (n : Nat) : Array Str := keysFrom 0 n n Array.empty
-def missKeyArray (n : Nat) : Array Str := keysFrom n n n Array.empty
+  | .succ k, a => keysFrom base n k (Std.Array.push a (keyOf (Nat.add base (Nat.sub n (Nat.succ k)))))
+def keyArray (n : Nat) : Std.Array Std.Str := keysFrom 0 n n Std.Array.empty
+def missKeyArray (n : Nat) : Std.Array Std.Str := keysFrom n n n Std.Array.empty
 
-def mapInsert (keys : Array Str) (n : Nat) : Nat → StrMap Nat → StrMap Nat
+def mapInsert (keys : Std.Array Std.Str) (n : Nat) : Nat → Std.StrMap Nat → Std.StrMap Nat
   | .zero, m => m
   | .succ k, m =>
-    mapInsert keys n k (StrMap.insert m (Array.getD keys (Nat.sub n (Nat.succ k)) emptyStr) (Nat.sub n k))
+    mapInsert keys n k (Std.StrMap.insert m (Std.Array.getD keys (Nat.sub n (Nat.succ k)) emptyStr) (Nat.sub n k))
 
-def mapFind (keys : Array Str) (m : StrMap Nat) (n : Nat) : Nat → Nat → Nat → Nat
+def mapFind (keys : Std.Array Std.Str) (m : Std.StrMap Nat) (n : Nat) : Nat → Nat → Nat → Nat
   | .zero, _, acc => acc
   | .succ k, x, acc =>
     let y := next x;
     let i := Nat.mod y n;
-    mapFind keys m n k y (digest acc (StrMap.findD m (Array.getD keys i emptyStr) 0))
+    mapFind keys m n k y (digest acc (Std.StrMap.findD m (Std.Array.getD keys i emptyStr) 0))
 
-def mapMiss (keys : Array Str) (m : StrMap Nat) (n : Nat) : Nat → Nat → Nat → Nat
+def mapMiss (keys : Std.Array Std.Str) (m : Std.StrMap Nat) (n : Nat) : Nat → Nat → Nat → Nat
   | .zero, _, acc => acc
   | .succ k, x, acc =>
     let y := next x;
     let i := Nat.mod y n;
-    mapMiss keys m n k y (digest acc (StrMap.findD m (Array.getD keys i emptyStr) 1))
+    mapMiss keys m n k y (digest acc (Std.StrMap.findD m (Std.Array.getD keys i emptyStr) 1))
 
 def runStrMapInsert (n : Nat) : Nat :=
   let ks := keyArray n;
-  let m := mapInsert ks n n StrMap.empty;
-  let ω sz := StrMap.size m;
-  let ω a := StrMap.findD m (keyOf 0) 0;
-  let ω b := StrMap.findD m (keyOf (Nat.sub n 1)) 0;
-  let ω c := StrMap.findD m (keyOf (Nat.div n 2)) 0;
-  let ω missing := StrMap.findD m (keyOf (Nat.add n 1)) 1;
+  let m := mapInsert ks n n Std.StrMap.empty;
+  let ω sz := Std.StrMap.size m;
+  let ω a := Std.StrMap.findD m (keyOf 0) 0;
+  let ω b := Std.StrMap.findD m (keyOf (Nat.sub n 1)) 0;
+  let ω c := Std.StrMap.findD m (keyOf (Nat.div n 2)) 0;
+  let ω missing := Std.StrMap.findD m (keyOf (Nat.add n 1)) 1;
   digest (digest (digest sz a) (digest b c)) missing
 
 def runStrMapFind (n : Nat) : Nat :=
   let ks := keyArray n;
-  let m := mapInsert ks n n StrMap.empty;
-  let ω sz := StrMap.size m;
+  let m := mapInsert ks n n Std.StrMap.empty;
+  let ω sz := Std.StrMap.size m;
   digest sz (mapFind ks m n (Nat.mul 8 n) 7 0)
 
-def mapIterate (keys : Array Str) (m : StrMap Nat) (n : Nat) : Nat → Nat → Nat
+def mapIterate (keys : Std.Array Std.Str) (m : Std.StrMap Nat) (n : Nat) : Nat → Nat → Nat
   | .zero, acc => acc
   | .succ k, acc =>
     let i := Nat.sub n (Nat.succ k);
-    mapIterate keys m n k (digest acc (StrMap.findD m (Array.getD keys i emptyStr) 0))
-def mapIteratePasses (keys : Array Str) (m : StrMap Nat) (n : Nat) : Nat → Nat → Nat
+    mapIterate keys m n k (digest acc (Std.StrMap.findD m (Std.Array.getD keys i emptyStr) 0))
+def mapIteratePasses (keys : Std.Array Std.Str) (m : Std.StrMap Nat) (n : Nat) : Nat → Nat → Nat
   | .zero, acc => acc
   | .succ k, acc => mapIteratePasses keys m n k (mapIterate keys m n n acc)
 
 def runStrMapIterate (n : Nat) : Nat :=
   let ks := keyArray n;
-  let m := mapInsert ks n n StrMap.empty;
-  let ω sz := StrMap.size m;
+  let m := mapInsert ks n n Std.StrMap.empty;
+  let ω sz := Std.StrMap.size m;
   digest sz (mapIteratePasses ks m n 4 0)
 
 def runStrMapMiss (n : Nat) : Nat :=
   let ks := keyArray n;
   let misses := missKeyArray n;
-  let m := mapInsert ks n n StrMap.empty;
-  let ω sz := StrMap.size m;
+  let m := mapInsert ks n n Std.StrMap.empty;
+  let ω sz := Std.StrMap.size m;
   digest sz (mapMiss misses m n (Nat.mul 8 n) 7 0)
 
--- ## Array
+-- ## Std.Array
 
-def arrayPush (n : Nat) : Nat → Array Nat → Array Nat
+def arrayPush (n : Nat) : Nat → Std.Array Nat → Std.Array Nat
   | .zero, a => a
-  | .succ k, a => arrayPush n k (Array.push a (Nat.mod (k * 7919) 1000000007))
-def arraySumSample (a : Array Nat) (n : Nat) : Nat → Nat → Nat
+  | .succ k, a => arrayPush n k (Std.Array.push a (Nat.mod (k * 7919) 1000000007))
+def arraySumSample (a : Std.Array Nat) (n : Nat) : Nat → Nat → Nat
   | .zero, acc => acc
-  | .succ k, acc => arraySumSample a n k (digest acc (Array.getD a (Nat.sub n (Nat.succ k)) 0))
+  | .succ k, acc => arraySumSample a n k (digest acc (Std.Array.getD a (Nat.sub n (Nat.succ k)) 0))
 
 def runArrayPush (n : Nat) : Nat :=
-  let a := arrayPush n n Array.empty;
-  let ω sz := Array.size a;
+  let a := arrayPush n n Std.Array.empty;
+  let ω sz := Std.Array.size a;
   digest sz (arraySumSample a n 1000 0)
 
-def arrayIndexPass (n : Nat) : Nat → Array Nat → Nat → Array Nat × Nat
+def arrayIndexPass (n : Nat) : Nat → Std.Array Nat → Nat → Std.Array Nat × Nat
   | .zero, a, acc => (a, acc)
   | .succ i, a, acc =>
     let j := Nat.mod (i * 7919) n;
-    let x := Array.getD a j 0;
-    arrayIndexPass n i (Array.set a i (Nat.mod (Nat.add x 1) 1000000000)) (digest acc x)
-def arrayIndexPasses (n : Nat) : Nat → Array Nat → Nat → Nat
+    let x := Std.Array.getD a j 0;
+    arrayIndexPass n i (Std.Array.set a i (Nat.mod (Nat.add x 1) 1000000000)) (digest acc x)
+def arrayIndexPasses (n : Nat) : Nat → Std.Array Nat → Nat → Nat
   | .zero, _, acc => acc
   | .succ k, a, acc =>
     let r := arrayIndexPass n n a acc;
     arrayIndexPasses n k r.1 r.2
 
-def runArrayIndex (n : Nat) : Nat := arrayIndexPasses n 10 (arrayPush n n Array.empty) 0
+def runArrayIndex (n : Nat) : Nat := arrayIndexPasses n 10 (arrayPush n n Std.Array.empty) 0
 
-def arrayMapGo : Nat → Array Nat → Array Nat → Array Nat
+def arrayMapGo : Nat → Std.Array Nat → Std.Array Nat → Std.Array Nat
   | .zero, _, out => out
   | .succ k, a, out =>
-    arrayMapGo k a (Array.push out (Nat.mod (Nat.add (Nat.mul (Array.getD a k 0) 3) 1) 1000000007))
+    arrayMapGo k a (Std.Array.push out (Nat.mod (Nat.add (Nat.mul (Std.Array.getD a k 0) 3) 1) 1000000007))
 
 def runArrayMap (n : Nat) : Nat :=
-  let a := arrayPush n n Array.empty;
-  let b := arrayMapGo n a Array.empty;
-  let ω sz := Array.size b;
+  let a := arrayPush n n Std.Array.empty;
+  let b := arrayMapGo n a Std.Array.empty;
+  let ω sz := Std.Array.size b;
   digest sz (arraySumSample b n 1000 0)
 
-def arrayFoldGo (a : Array Nat) : Nat → Nat → Nat
+def arrayFoldGo (a : Std.Array Nat) : Nat → Nat → Nat
   | .zero, acc => acc
-  | .succ k, acc => arrayFoldGo a k (digest acc (Array.getD a k 0))
+  | .succ k, acc => arrayFoldGo a k (digest acc (Std.Array.getD a k 0))
 
 def runArrayFold (n : Nat) : Nat :=
-  let a := arrayPush n n Array.empty;
+  let a := arrayPush n n Std.Array.empty;
   arrayFoldGo a n 0
 
 -- ## Bytes
@@ -203,49 +203,49 @@ def bytesCompareGo (a b : Bytes) : Nat → Nat → Nat
 
 def runBytesCompare (n : Nat) : Nat := bytesCompareGo (Bytes.range 4096) (Bytes.range 4096) n 0
 
--- ## Str (the native text builder)
+-- ## Std.Str (the native text builder)
 
--- The builder is the loop `s := Str.append s piece`: the accumulator is the only
+-- The builder is the loop `s := Std.Str.append s piece`: the accumulator is the only
 -- reference to the receiver, so the runtime grows that buffer in place (geometric
 -- capacity) instead of copying it. The chunk is 100 bytes, so the default 10,000
 -- appends build 1,000,000 bytes, the measurement in the runtime change's commit.
--- `Str.push` is the same argument one byte at a time.
-def strChunk : Str :=
-  Str.ofString "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+-- `Std.Str.push` is the same argument one byte at a time.
+def strChunk : Std.Str :=
+  Std.Str.ofString "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
 
-def strAppendGo (piece : Str) : Nat → Str → Str
+def strAppendGo (piece : Std.Str) : Nat → Std.Str → Std.Str
   | .zero, s => s
-  | .succ k, s => strAppendGo piece k (Str.append s piece)
+  | .succ k, s => strAppendGo piece k (Std.Str.append s piece)
 
-def strSample (s : Str) (n : Nat) : Nat → Nat → Nat
+def strSample (s : Std.Str) (n : Nat) : Nat → Nat → Nat
   | .zero, acc => acc
   | .succ k, acc =>
     let i := Nat.mod (k * 7919) n;
-    strSample s n k (digest acc (Str.byte s i))
+    strSample s n k (digest acc (Std.Str.byte s i))
 
 def runStrAppend (n : Nat) : Nat :=
-  let s := strAppendGo strChunk n Str.empty;
-  let ω sz := Str.size s;
+  let s := strAppendGo strChunk n Std.Str.empty;
+  let ω sz := Std.Str.size s;
   digest sz (strSample s sz 1000 0)
 
-def strPushGo : Nat → Nat → Str → Str
+def strPushGo : Nat → Nat → Std.Str → Std.Str
   | .zero, _, s => s
-  | .succ k, i, s => strPushGo k (Nat.mod (i * 7919 + 1) 2147483648) (Str.push s (Nat.mod i 256))
+  | .succ k, i, s => strPushGo k (Nat.mod (i * 7919 + 1) 2147483648) (Std.Str.push s (Nat.mod i 256))
 
 def runStrPush (n : Nat) : Nat :=
-  let s := strPushGo n n Str.empty;
-  let ω sz := Str.size s;
+  let s := strPushGo n n Std.Str.empty;
+  let ω sz := Std.Str.size s;
   digest sz (strSample s sz 1000 0)
 
--- `Str.join` folds `Str.append` from the left, so it is the same builder: each step
+-- `Std.Str.join` folds `Std.Str.append` from the left, so it is the same builder: each step
 -- keeps the accumulated text unique and the runtime extends it in place.
-def strPieces : Nat → List Str → List Str
+def strPieces : Nat → List Std.Str → List Std.Str
   | .zero, acc => acc
   | .succ k, acc => strPieces k (.cons strChunk acc)
 
 def runStrJoin (n : Nat) : Nat :=
-  let s := Str.join (strPieces n .nil);
-  let ω sz := Str.size s;
+  let s := Std.Str.join (strPieces n .nil);
+  let ω sz := Std.Str.size s;
   digest sz (strSample s sz 1000 0)
 
 -- ## String (a `List Char`)
@@ -370,7 +370,7 @@ def runListIndex (n : Nat) : Nat :=
   let l := listFrom n .nil;
   digest (List.length l) (listIndexPasses n l 10 0)
 
--- ## E-graph union-find (Array-backed parent and rank)
+-- ## E-graph union-find (Std.Array-backed parent and rank)
 
 def egAddGo : Nat → Scry.Egraph.EGraph → Scry.Egraph.EGraph
   | .zero, g => g

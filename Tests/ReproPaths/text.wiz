@@ -10,4 +10,4 @@ def main : IO Unit := do
   IO.println "héllo, wörld — λx. 日本語";
   IO.println (Nat.toString (twice (fun n => n * 3) 2));
   IO.println (Nat.toString (String.length "αβγ"));
-  IO.println (Str.toString (Str.slice (Str.ofString "aλb") 1 3))
+  IO.println (Std.Str.toString (Std.Str.slice (Std.Str.ofString "aλb") 1 3))

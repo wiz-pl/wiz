@@ -5,123 +5,123 @@ import IO
 The standard library for systems code (stage 12a): containers and text with native
 representations, updated in place when they are unique.
 
-* `Array A`: a growable array (`Array.push`, `Array.getD`, `Array.set`);
-* `Str`: UTF-8 text in a native buffer (`Str.append`, `Str.push`, `Str.join`,
-  `Str.slice`, `Str.byte`);
-* `StrMap V`: a map from `Str` keys to values (`StrMap.insert`, `StrMap.findD`).
+* `Std.Array A`: a growable array (`Std.Array.push`, `Std.Array.getD`, `Std.Array.set`);
+* `Std.Str`: UTF-8 text in a native buffer (`Std.Str.append`, `Std.Str.push`, `Std.Str.join`,
+  `Std.Str.slice`, `Std.Str.byte`);
+* `Std.StrMap V`: a map from `Std.Str` keys to values (`Std.StrMap.insert`, `Std.StrMap.findD`).
 
 They are axioms with `extern` operations, implemented by the runtime (runtime/).
 When a value is unique (its reference count is one), `push`, `set` and `insert`
-update it in place instead of copying it. `Str.append` and `Str.push` too: a loop
-that keeps only the new text (`s := Str.push s b`) appends in amortised constant
-time, and `Str.join` is the same for a list of pieces.
+update it in place instead of copying it. `Std.Str.append` and `Std.Str.push` too: a loop
+that keeps only the new text (`s := Std.Str.push s b`) appends in amortised constant
+time, and `Std.Str.join` is the same for a list of pieces.
 
 ```
-def squares : Array Nat :=
-  Array.push (Array.push (Array.push Array.empty 0) 1) 4
--- Array.getD squares 2 0 = 4, Array.size squares = 3
+def squares : Std.Array Nat :=
+  Std.Array.push (Std.Array.push (Std.Array.push Std.Array.empty 0) 1) 4
+-- Std.Array.getD squares 2 0 = 4, Std.Array.size squares = 3
 ```
 -/
 
 /-- Arrays of any values: a native buffer, indexed from 0.
 
-The five operations below are the library's **one** declaration of `Array`: every
+The five operations below are the library's **one** declaration of `Std.Array`: every
 backend resolves the same `extern:` keys. C and LLVM get their implementation from
 `runtime/`; the Wasm backend selects the `wasm` rows in `IR.externImpls` (keyed by
 these declaration names) and calls the in-module runtime functions they name. A new
 target adds an implementation row, not a name table in an emitter. -/
-axiom Array : Type → Type
+axiom Std.Array : Type → Type
 /-- The empty array. -/
-extern "wiz_array_empty" Array.empty : {A : Type} → Array A
+extern "wiz_array_empty" Std.Array.empty : {A : Type} → Std.Array A
 /-- Add an element at the end (in place when the array is unique). -/
-extern "wiz_array_push" Array.push : {A : Type} → Array A → A → Array A
+extern "wiz_array_push" Std.Array.push : {A : Type} → Std.Array A → A → Std.Array A
 /-- The number of elements. -/
-extern "wiz_array_size" Array.size : {A : Type} → Array A → Nat
-/-- `Array.getD a i d`: the element at index `i`, or the default `d` if `i` is out of
+extern "wiz_array_size" Std.Array.size : {A : Type} → Std.Array A → Nat
+/-- `Std.Array.getD a i d`: the element at index `i`, or the default `d` if `i` is out of
 range. -/
-extern "wiz_array_get" Array.getD : {A : Type} → Array A → Nat → A → A
-/-- `Array.set a i x`: `a` with the element at `i` replaced by `x` (unchanged if `i` is
+extern "wiz_array_get" Std.Array.getD : {A : Type} → Std.Array A → Nat → A → A
+/-- `Std.Array.set a i x`: `a` with the element at `i` replaced by `x` (unchanged if `i` is
 out of range; in place when the array is unique). -/
-extern "wiz_array_set" Array.set : {A : Type} → Array A → Nat → A → Array A
+extern "wiz_array_set" Std.Array.set : {A : Type} → Std.Array A → Nat → A → Std.Array A
 
 /-- UTF-8 text in a native buffer (unlike the Prelude's `String`, which is a value of
 the compiler's own). Sizes and indices count bytes. -/
-axiom Str : Type
+axiom Std.Str : Type
 /-- The empty text. -/
-extern "wiz_str_empty" Str.empty : Str
-/-- A `String` as a `Str`. -/
-extern "wiz_str_of_cstr" Str.ofString : String → Str
-/-- A `Str` as a `String`. -/
-extern "wiz_str_to_cstr" Str.toString : Str → String
+extern "wiz_str_empty" Std.Str.empty : Std.Str
+/-- A `String` as a `Std.Str`. -/
+extern "wiz_str_of_cstr" Std.Str.ofString : String → Std.Str
+/-- A `Std.Str` as a `String`. -/
+extern "wiz_str_to_cstr" Std.Str.toString : Std.Str → String
 /-- The two texts one after the other (in place when the first is unique). -/
-extern "wiz_str_append" Str.append : Str → Str → Str
+extern "wiz_str_append" Std.Str.append : Std.Str → Std.Str → Std.Str
 /-- Add one byte at the end (in place when the text is unique). -/
-extern "wiz_str_push" Str.push : Str → Nat → Str
-/-- The pieces one after the other (`Str.append` onto the accumulator). -/
-def Str.joinGo (acc : Str) : List Str → Str
+extern "wiz_str_push" Std.Str.push : Std.Str → Nat → Std.Str
+/-- The pieces one after the other (`Std.Str.append` onto the accumulator). -/
+def Std.Str.joinGo (acc : Std.Str) : List Std.Str → Std.Str
   | .nil => acc
-  | .cons s ss => Str.joinGo (Str.append acc s) ss
-/-- The pieces one after the other. `Str.join` folds from the left, so each step
-keeps the accumulated text unique and `Str.append` extends it in place; a loop of
-`Str.push` is the byte-at-a-time builder. -/
-def Str.join (ss : List Str) : Str := Str.joinGo Str.empty ss
+  | .cons s ss => Std.Str.joinGo (Std.Str.append acc s) ss
+/-- The pieces one after the other. `Std.Str.join` folds from the left, so each step
+keeps the accumulated text unique and `Std.Str.append` extends it in place; a loop of
+`Std.Str.push` is the byte-at-a-time builder. -/
+def Std.Str.join (ss : List Std.Str) : Std.Str := Std.Str.joinGo Std.Str.empty ss
 /-- The length in bytes. -/
-extern "wiz_str_size" Str.size : Str → Nat
-/-- `Str.byte s i`: the byte at offset `i`, a number below 256 (0 past the end). -/
-extern "wiz_str_byte" Str.byte : Str → Nat → Nat
-/-- `Str.slice s i j`: the bytes from offset `i` up to (not including) `j`, clamped to the
+extern "wiz_str_size" Std.Str.size : Std.Str → Nat
+/-- `Std.Str.byte s i`: the byte at offset `i`, a number below 256 (0 past the end). -/
+extern "wiz_str_byte" Std.Str.byte : Std.Str → Nat → Nat
+/-- `Std.Str.slice s i j`: the bytes from offset `i` up to (not including) `j`, clamped to the
 text. -/
-extern "wiz_str_slice" Str.slice : Str → Nat → Nat → Str
+extern "wiz_str_slice" Std.Str.slice : Std.Str → Nat → Nat → Std.Str
 /-- Whether the two texts are byte for byte equal. -/
-extern "wiz_str_eq" Str.eq : Str → Str → Bool
+extern "wiz_str_eq" Std.Str.eq : Std.Str → Std.Str → Bool
 /-- Whether the first text comes before the second (byte order). -/
-extern "wiz_str_lt" Str.lt : Str → Str → Bool
+extern "wiz_str_lt" Std.Str.lt : Std.Str → Std.Str → Bool
 
-/-- Maps from text (`Str`) to values of type `V`. -/
-axiom StrMap : Type → Type
+/-- Maps from text (`Std.Str`) to values of type `V`. -/
+axiom Std.StrMap : Type → Type
 /-- The empty map. -/
-extern "wiz_map_empty" StrMap.empty : {V : Type} → StrMap V
-/-- `StrMap.insert m k v`: `m` with the key `k` mapped to `v` (replacing any old value;
+extern "wiz_map_empty" Std.StrMap.empty : {V : Type} → Std.StrMap V
+/-- `Std.StrMap.insert m k v`: `m` with the key `k` mapped to `v` (replacing any old value;
 in place when the map is unique). -/
-extern "wiz_map_insert" StrMap.insert : {V : Type} → StrMap V → Str → V → StrMap V
-/-- `StrMap.findD m k d`: the value of key `k`, or the default `d` if there is none. -/
-extern "wiz_map_find" StrMap.findD : {V : Type} → StrMap V → Str → V → V
+extern "wiz_map_insert" Std.StrMap.insert : {V : Type} → Std.StrMap V → Std.Str → V → Std.StrMap V
+/-- `Std.StrMap.findD m k d`: the value of key `k`, or the default `d` if there is none. -/
+extern "wiz_map_find" Std.StrMap.findD : {V : Type} → Std.StrMap V → Std.Str → V → V
 /-- The number of keys. -/
-extern "wiz_map_size" StrMap.size : {V : Type} → StrMap V → Nat
+extern "wiz_map_size" Std.StrMap.size : {V : Type} → Std.StrMap V → Nat
 
-/-- `IO.writeFile path text`: write `text` to the file at `path`, replacing it. The text
+/-- `Std.IO.writeFile path text`: write `text` to the file at `path`, replacing it. The text
 is written as UTF-8 up to its first NUL (use `FS.writeBytes` in lib/Sys.wiz for binary
 data). `IO Unit` has no error channel, so a failure (a bad path, a full disk) prints
 `wiz: <path>: <message>` on standard error and exits 1 rather than looking like
 success. -/
-extern "wiz_io_write_file" IO.writeFile : String → String → IO Unit
+extern "wiz_io_write_file" Std.IO.writeFile : String → String → IO Unit
 
 -- ## Bytes and arrays
 
--- `Bytes` (`lib/IO.wiz`) is a native buffer and `Array` is a native array of boxed
--- values, so the conversion is a loop of `Bytes.push`/`Array.getD` (`Bytes` holds
--- numbers below 256; `Bytes.push` keeps the low eight bits). `Array` lives here rather
+-- `Bytes` (`lib/IO.wiz`) is a native buffer and `Std.Array` is a native array of boxed
+-- values, so the conversion is a loop of `Bytes.push`/`Std.Array.getD` (`Bytes` holds
+-- numbers below 256; `Bytes.push` keeps the low eight bits). `Std.Array` lives here rather
 -- than in `IO`, which is why the conversions are in this module.
 
-/-- `Bytes.ofArrayAux a fuel i acc`: `acc` with the elements of `a` from `i` on pushed,
-at most `fuel` of them (a helper of `Bytes.ofArray`). -/
-def Bytes.ofArrayAux (a : Array Nat) : Nat → Nat → Bytes → Bytes
+/-- `Std.Bytes.ofArrayAux a fuel i acc`: `acc` with the elements of `a` from `i` on pushed,
+at most `fuel` of them (a helper of `Std.Bytes.ofArray`). -/
+def Std.Bytes.ofArrayAux (a : Std.Array Nat) : Nat → Nat → Bytes → Bytes
   | .zero, _, acc => acc
-  | .succ fuel, i, acc => match Nat.lt i (Array.size a) with
-    | .true => Bytes.ofArrayAux a fuel (Nat.succ i) (Bytes.push acc (Array.getD a i 0))
+  | .succ fuel, i, acc => match Nat.lt i (Std.Array.size a) with
+    | .true => Std.Bytes.ofArrayAux a fuel (Nat.succ i) (Bytes.push acc (Std.Array.getD a i 0))
     | .false => acc
 
-/-- The bytes of an array of numbers, each mod 256: `Bytes.ofArray squares`. -/
-def Bytes.ofArray (a : Array Nat) : Bytes := Bytes.ofArrayAux a (Array.size a) 0 Bytes.empty
+/-- The bytes of an array of numbers, each mod 256: `Std.Bytes.ofArray squares`. -/
+def Std.Bytes.ofArray (a : Std.Array Nat) : Bytes := Std.Bytes.ofArrayAux a (Std.Array.size a) 0 Bytes.empty
 
-/-- `Bytes.toArrayAux b fuel i acc`: `acc` with the bytes of `b` from `i` on pushed, at
-most `fuel` of them (a helper of `Bytes.toArray`). -/
-def Bytes.toArrayAux (b : Bytes) : Nat → Nat → Array Nat → Array Nat
+/-- `Std.Bytes.toArrayAux b fuel i acc`: `acc` with the bytes of `b` from `i` on pushed, at
+most `fuel` of them (a helper of `Std.Bytes.toArray`). -/
+def Std.Bytes.toArrayAux (b : Bytes) : Nat → Nat → Std.Array Nat → Std.Array Nat
   | .zero, _, acc => acc
   | .succ fuel, i, acc => match Nat.lt i (Bytes.size b) with
-    | .true => Bytes.toArrayAux b fuel (Nat.succ i) (Array.push acc (Bytes.get b i))
+    | .true => Std.Bytes.toArrayAux b fuel (Nat.succ i) (Std.Array.push acc (Bytes.get b i))
     | .false => acc
 
-/-- The bytes as an array of numbers: `Bytes.toArray (Bytes.ofArray a)` has the
+/-- The bytes as an array of numbers: `Std.Bytes.toArray (Std.Bytes.ofArray a)` has the
 elements of `a`, each mod 256. -/
-def Bytes.toArray (b : Bytes) : Array Nat := Bytes.toArrayAux b (Bytes.size b) 0 Array.empty
+def Std.Bytes.toArray (b : Bytes) : Std.Array Nat := Std.Bytes.toArrayAux b (Bytes.size b) 0 Std.Array.empty

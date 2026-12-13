@@ -1,5 +1,5 @@
 import Std
 
 def main : Nat :=
-  let arr : Array Nat := Array.push (Array.push Array.empty 1) 40
-  Array.getD arr 1 0 * 100 + Array.getD (Array.set arr 0 2) 0 0
+  let arr : Std.Array Nat := Std.Array.push (Std.Array.push Std.Array.empty 1) 40
+  Std.Array.getD arr 1 0 * 100 + Std.Array.getD (Std.Array.set arr 0 2) 0 0

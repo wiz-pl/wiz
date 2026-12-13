@@ -562,9 +562,9 @@ def trustGroup : Group where
         -- `Str.empty` is a fresh empty value: pushing to it leaves it empty, and appending
         -- two empties is empty
         let src := "import Std\ndef main : IO Unit := do\n" ++
-          "  let e := Str.empty;\n  let p := (e, Str.push e 65);\n" ++
-          "  IO.println (Str.toString p.1);\n  IO.println (Str.toString p.2);\n" ++
-          "  IO.println (Nat.toString (Str.size (Str.append Str.empty Str.empty)))\n"
+          "  let e := Std.Str.empty;\n  let p := (e, Std.Str.push e 65);\n" ++
+          "  IO.println (Std.Str.toString p.1);\n  IO.println (Std.Str.toString p.2);\n" ++
+          "  IO.println (Nat.toString (Std.Str.size (Std.Str.append Std.Str.empty Std.Str.empty)))\n"
         cRunIO src "\nA\n0\n"
         cRunIO src "\nA\n0\n" (llvm := true) },
     { name := "Word.UIntN.toNat + the word seals: bits at 0/1/7/8/63/64/65/127/128 in kernel, interpreters, C, LLVM", run := fun _ => do
