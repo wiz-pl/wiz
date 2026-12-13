@@ -435,18 +435,18 @@ def group : Group where
         let bad := src.replace "def one : Nat := 1" "def one : Nat := zzz"
         let b ← frontend bad
         check ((errorsOf b bad).any (fun e => e.startsWith "6:8: " && has e "the generated source was rejected")) (toString (errorsOf b bad)) },
-    { name := "Text's helpers: Fe.split and handle-pack words, byte for byte, and linear on long input", run := fun _ => do
+    { name := "Text's helpers: Feral.Fe.split and handle-pack words, byte for byte, and linear on long input", run := fun _ => do
         -- (the prefixes are accumulated reversed and reversed once; the output is what the
         -- former quadratic `List.append acc (.cons c .nil)` loops gave)
         let src := "import Deriving\n" ++ pre ++
-          "#term Fe.split \"x.f.g\"\n#term Fe.split \"\"\n#term Fe.split \".f\"\n" ++
-          "#eval Fe.wordsOf .nil (String.chars \"  (x,y) ,  (a, (b, c)) \")\n" ++
+          "#term Feral.Fe.split \"x.f.g\"\n#term Feral.Fe.split \"\"\n#term Feral.Fe.split \".f\"\n" ++
+          "#eval Feral.Fe.wordsOf .nil (String.chars \"  (x,y) ,  (a, (b, c)) \")\n" ++
           "def rep (n : Nat) (c : Char) (acc : List Char) : List Char := match n with\n" ++
           "  | .zero => acc\n  | .succ m => rep m c (.cons c acc)\n" ++
           "def longName : String := String.ofChars (List.append (rep 20000 (Char.mk 97) .nil) (String.chars \".tail\"))\n" ++
-          "def longSplit : String × String := Fe.split longName\n" ++
+          "def longSplit : String × String := Feral.Fe.split longName\n" ++
           "def longPack : List Char := List.append (String.chars \"(a,\") (List.append (rep 20000 (Char.mk 98) .nil) (String.chars \",c\"))\n" ++
-          "def longWords : List String := Fe.wordsOf .nil longPack\n" ++
+          "def longWords : List String := Feral.Fe.wordsOf .nil longPack\n" ++
           "#term String.length longSplit.1\n#term longSplit.2\n" ++
           "#term List.length longWords\n#term String.length (String.intercalate \"\" longWords)\n"
         let s ← frontend src
