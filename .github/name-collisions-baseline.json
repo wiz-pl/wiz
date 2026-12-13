@@ -2,18 +2,6 @@
   "comment": "Global name-collision groups that exist today but cannot break a run (scripts/check-name-collisions.py --quiet). Every entry must name the exact module set, the reason the declarations cannot be loaded in one program, an owner and an expires date. An expired entry is an error; so is a stale entry whose group has disappeared. Prefer renaming the declaration or removing the entry over renewing it. A module here is a repository-relative .wiz path; module and modules identify the same set (module is the primary path).",
   "entries": [
     {
-      "module": "lib/Deriving.wiz",
-      "name": "deriveBEq",
-      "modules": [
-        "lib/Deriving.wiz",
-        "selfhost/Macros.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: lib/Deriving.wiz and selfhost/Macros.wiz are independent bootstrap implementations. The self-hosted frontend reimplements deriveBEq and does not import lib/Deriving; there is no import path either way and no common scanned importer.",
-      "owner": "Deriving (lib/Deriving.wiz) and the self-hosted frontend (selfhost/Macros.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
       "module": "lib/Scope.wiz",
       "name": "Scope",
       "modules": [
