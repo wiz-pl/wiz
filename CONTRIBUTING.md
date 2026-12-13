@@ -41,8 +41,8 @@ documentation; `docs/stages/` is the staged tour of the implementation.
    `selfhost` group is red — fix the first red case first.
 3. **Generated companions.** After adding or removing files, run
    `python3 scripts/repo-subsets.py --write` and
-   `python3 scripts/check-companion-lists.py` (corpus spills, `legacy-names.tsv`, name
-   collisions, the subset table). A hand-maintained copy of derivable data is a defect:
+   `python3 scripts/check-companion-lists.py` (corpus spills, name collisions, the
+   subset table). A hand-maintained copy of derivable data is a defect:
    derive it (a generator, a computed value) instead. `Builtin.arrow`'s combinators are
    the stated exception.
 4. **Trust.** A declaration that adds an `axiom`, a `partial` or a native implementation
@@ -50,9 +50,9 @@ documentation; `docs/stages/` is the staged tour of the implementation.
    (`scripts/trust-ledger.sh`, `.github/trust-baseline.tsv`) records it with a reason, and
    `tests/trust-ledger` must stay green. Do not silence a source — explain it.
 5. **Names.** The default namespace of a module is its path (`lib/Args.wiz` → `Args`),
-   guarded by the stage-0 allowlist (`legacy-names.tsv`); a declaration you rename or add
-   must keep the checker (`scripts/check-names.py`) clean. The migration plan is
-   `wiz-notes/namespace-plan.md`.
+   and the model is total (no allowlist): a declaration you rename or add must keep the
+   checker (`scripts/check-names.py`) clean — a bare name outside its module prefix is a
+   failure, not a row. The migration plan is `wiz-notes/namespace-plan.md`.
 
 ## Style
 

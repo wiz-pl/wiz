@@ -14,7 +14,6 @@ import Wiz.Elab.Witness
 import Wiz.Elab.Info
 import Wiz.Lint.Basic
 import Wiz.Elab.Registry
-import Wiz.LegacyNamesData
 
 /-!
 # Elaborating commands
@@ -302,10 +301,6 @@ structure CommandState (R : Type) where
   declDocs : Std.HashMap Name DeclDoc := {}
   /-- the module being elaborated (`""` for the main file) -/
   module : String := ""
-  /-- (13t) the stage-0 allowlist: `legacy module writtenName` is true when the
-  declaration keeps its current absolute name (a `legacy-names.tsv` row), so the
-  module-path default changes no existing name. -/
-  legacy : Name → String → Bool := Wiz.LegacyNames.legacy
   /-- (13t) the `namespace`s opened in this file, innermost first, with where each was
   declared (for a missing `end` at the end of the file), and the `open`s and aliases the
   block started with (`open` is block-scoped: `end` restores them) -/
@@ -2275,14 +2270,7 @@ and references to `bar` in the body resolve through `Globals.namespacePrefix`
 (`Globals.resolveName`). A written `__root__.` escape resets the prefix (13v). Commands
 that declare no name (`open`, `end`, `#check`, …) are unchanged; a command that declares
 several names has one in the position handled here (`mutual` recurses into its members). -/
-partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String → Bool) (cmd : Syntax) : Syntax :=
-  -- (13t) a name *under* a legacy-kept declaration keeps its absolute name too: the row
-  -- `Node` (bare) means the old world's `Node` subtree, and a derived `Node.countL` is
-  -- written that way at every use. One row per generated declaration would be a table of
-  -- a derivable fact.
-  let legacyUnder (n : Name) : Bool :=
-    let parts := n.splitOn "."
-    (List.range (parts.length - 1)).any fun k => legacy module (String.intercalate "." (parts.take (k + 1)))
+partial def prefixDeclName (p : Name) (cmd : Syntax) : Syntax :=
   let prefixed (n : Name) : Name :=
     if n == rootEscape then n
     else if n.startsWith (rootEscape ++ ".") then
@@ -2302,8 +2290,6 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
     -- whole module path (`Scry.CstStore`) would otherwise become `M.M`; renaming `Int` to
     -- `Int.Int` is not a migration, so the name is the rule (the plan's principal class)
     else if n == p || (match (p.splitOn ".").reverse with | last :: _ => n == last | [] => false) then n
-    else if legacy module n then n
-    else if legacyUnder n then n
     else if p.isEmpty then n else p ++ "." ++ n
   let namedAt (i : Nat) : Syntax :=
     match (cmd.getArg i).getId? with
@@ -2339,12 +2325,12 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
     | none => cmd
   | "command.extern" | "command.cStruct" => cmd.setArg 3 (namedAt 3)
   | "command.instance" => cmd.setArg 2 (optIdent (cmd.getArg 2))
-  | "command.partial" => cmd.setArg 2 (prefixDeclName p module legacy (cmd.getArg 2))
+  | "command.partial" => cmd.setArg 2 (prefixDeclName p (cmd.getArg 2))
   | "command.private" | "command.sealed" | "command.local" =>
-    cmd.setArg 1 (prefixDeclName p module legacy (cmd.getArg 1))
+    cmd.setArg 1 (prefixDeclName p (cmd.getArg 1))
   | "command.mutual" =>
     let body := cmd.getArg 1
-    let members := body.args.map (prefixDeclName p module legacy)
+    let members := body.args.map (prefixDeclName p)
     -- the block's type names, as written (`A`, `B`): a member refers to the others
     -- unqualified (`| mk : B → A`), and the elaborator binds them as `N.A`, `N.B`
     -- a root-escaped member's references stay root too (see the inductive branch)
@@ -2363,9 +2349,8 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
 /-- (13t) Start elaborating a module: its `namespace`s and `open`s are its own (a file's
 `open` does not reach the modules it imports). -/
 def CommandState.atModuleStart (s : CommandState R) : CommandState R :=
-  -- (13t) stage 3: a module's default namespace is its path (`Module.nameOf`); the
-  -- stage-0 allowlist (`legacy`) keeps the old names until a batch deletes its rows.
-  -- The model is total: every elaboration of a named module uses it, so the in-process
+  -- (13t) stage 3: a module's default namespace is its path (`Module.nameOf`). The
+  -- model is total: every elaboration of a named module uses it, so the in-process
   -- frontend, the CLI and the cache cannot disagree (the `""` main file has no path).
   let p := s.module
   { s with globals := { s.globals with namespacePrefix := p, opens := [], aliases := [] },
@@ -2615,7 +2600,7 @@ partial def elabCommand (cmd : Syntax) : StateM (CommandState R) Unit := do
       | .const "Float64" _ => some 'f'
       | .const "String" _ => some 's'
       | .const "Bool" _ => some 'b'
-      | .const "Bytes" _ | .const "Array" _ | .const "Str" _ | .const "StrMap" _ => some 'w'
+      | .const "IO.Bytes" _ | .const "Std.Array" _ | .const "Std.Str" _ | .const "Std.StrMap" _ => some 'w'
       | .var _ => some 'w'
       | .const n _ =>
         if s.foreignTypes.any (·.1 == n) then some 'p'
@@ -2666,7 +2651,7 @@ partial def elabCommand (cmd : Syntax) : StateM (CommandState R) Unit := do
       modify fun s => { s with nextScope := next }
       let st ← get
       for c in cmds do
-        elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy c)
+        elabCommand (prefixDeclName st.globals.namespacePrefix c)
   -- `deriving C` for the type `T`: run `C`'s deriver
   let derive (C T : Name) (info : SourceInfo) : StateM (CommandState R) Unit := do
     let s ← get
@@ -3575,8 +3560,8 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         | .k 'f' => .const "Float64" []
         | .k 's' => .const "String" []
         | .k 'b' => .const "Bool" []
-        | .k 'y' => .const "Bytes" []
-        | .k 'Y' => .const "Bytes" []
+        | .k 'y' => .const "IO.Bytes" []
+        | .k 'Y' => .const "IO.Bytes" []
         | .k 'p' => .const "_" []
         | .struct c h fs =>
           let key := s!"cstruct:{(RVal.FKind.struct c h fs).toKey}"
@@ -3623,7 +3608,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
             | .float _ => pure (some "Float64")
             | .ptr (.int "char") | .ptr (.const (.int "char")) => pure (some "String")
             | .array (.int c) (some _) | .array (.const (.int c)) (some _) =>
-              pure (if c == "char" || c == "unsigned char" || c == "signed char" then some "Bytes" else none)
+              pure (if c == "char" || c == "unsigned char" || c == "signed char" then some "IO.Bytes" else none)
             | .struct sp' => do
               match ← structFor sp' (fuel - 1) with
               | some k => pure ((← get).builtins.find? (·.1 == s!"cstruct:{k.toKey}") |>.map (·.2))
@@ -3821,7 +3806,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
             | .const "String" _ => some (.k 's')
             | .const "Bool" _ => some (.k 'b')
             -- a byte array `char f[N]`: its size comes from the header
-            | .const "Bytes" _ => if header != "" then some (.k 'y') else none
+            | .const "IO.Bytes" _ => if header != "" then some (.k 'y') else none
             | .const n _ => if s.foreignTypes.any (·.1 == n) then some (.k 'p') else structKind? n
             | _ => none
           match k with
@@ -3881,7 +3866,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
             | .const "Float64" _ => some (.k 'f')
             | .const "String" _ => some (.k 's')
             | .const "Bool" _ => some (.k 'b')
-            | .const "Bytes" _ | .const "Array" _ | .const "Str" _ | .const "StrMap" _ => some (.k 'w')
+            | .const "IO.Bytes" _ | .const "Std.Array" _ | .const "Std.Str" _ | .const "Std.StrMap" _ => some (.k 'w')
             | .var _ => some (.k 'w')
             | .const n _ =>
               if s.foreignTypes.any (·.1 == n) then some (.k 'p')
@@ -4643,7 +4628,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     let runBody : StateM (CommandState R) Unit := do
       for c in body do
         let st ← get
-        elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy c)
+        elabCommand (prefixDeclName st.globals.namespacePrefix c)
     if desc?.isNone then
       reportC descStx.info "test: the description must be a string literal" ErrorCode.testFailure
     if desc?.isNone || !badImpl.isEmpty then
@@ -4701,7 +4686,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
       -- the commands it reads)
       let runInner : StateM (CommandState R) Unit := do
         let st ← get
-        elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy inner)
+        elabCommand (prefixDeclName st.globals.namespacePrefix inner)
       if !runnerOn then
         runInner
       else
@@ -4821,7 +4806,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
               -- ones (`theorem aTheorem` in package `Kinds.All` is `Kinds.All.aTheorem`,
               -- not a bare `aTheorem` that collides across modules)
               let st ← get
-              elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy c)
+              elabCommand (prefixDeclName st.globals.namespacePrefix c)
       | none => match s.procMacros.lookup k with
         | some f =>
           -- a `Macro` for a command kind: one command

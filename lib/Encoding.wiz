@@ -1,4 +1,5 @@
 import Word
+import IO
 import Text
 import Data.WordBytes
 /-!

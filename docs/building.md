@@ -1277,8 +1277,8 @@ setup action keeps the elan cache for those
   reviewed exception goes in the script's `ALLOW` list with a reason.
   The same job runs `scripts/check-companion-lists.py` early: it checks the lists that
   must move with their source of truth — `.github/libdiff-corpus.txt` against the walk
-  over `lib/` and `scry/`, `legacy-names.tsv` and `Wiz/LegacyNames.lean`'s digest against
-  the declarations, and stale or expired entries in
+  over `lib/` and `scry/`, every declaration against its module prefix, and stale or
+  expired entries in
   `.github/name-collisions-baseline.json` — by calling the existing checks and reporting
   one `companion drift:` line naming both sides. (The test-shard total needs the test
   binary, so that check stays in the `lean` job; the trust ledger and scry goldens have

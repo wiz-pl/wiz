@@ -701,13 +701,20 @@ def main(argv: list[str] | None = None) -> int:
 
     baseline_path = (args.baseline or DEFAULT_BASELINE).resolve()
     if not baseline_path.is_file():
-        print(f"check-names: baseline {baseline_path} is not a file", file=sys.stderr)
-        return 2
-    try:
-        rows = load_baseline(baseline_path)
-    except BaselineError as exc:
-        print(f"check-names: {exc}", file=sys.stderr)
-        return exc.code
+        # The allowlist is deleted: the namespace model has no exemptions left, so an
+        # absent default baseline means the empty set, and every declaration outside its
+        # module prefix is a violation.  An *explicit* --baseline that is missing is
+        # still a usage error.
+        if args.baseline is not None:
+            print(f"check-names: baseline {baseline_path} is not a file", file=sys.stderr)
+            return 2
+        rows = []
+    else:
+        try:
+            rows = load_baseline(baseline_path)
+        except BaselineError as exc:
+            print(f"check-names: {exc}", file=sys.stderr)
+            return exc.code
 
     try:
         scan = collect(roots, repo, skip_paths=wizdecls.selfhost_fragments())
@@ -722,7 +729,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     digest_problem: str | None = None
-    if args.baseline is None:
+    if args.baseline is None and baseline_path.is_file():
         try:
             recorded = lean_digest(LEGACY_MODULE)
         except BaselineError as exc:

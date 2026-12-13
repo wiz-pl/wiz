@@ -904,9 +904,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.module_prefix:
         legacy_path = (args.legacy or (repo / "legacy-names.tsv")).resolve()
         if not legacy_path.is_file():
-            print(f"check-name-collisions: --legacy {legacy_path} is not a file", file=sys.stderr)
-            return 2
-        legacy = load_legacy(legacy_path)
+            # The allowlist is deleted: the stage-3 model has no exemptions, so an
+            # absent default is the empty set.  An explicit --legacy that is missing
+            # is still a usage error.
+            if args.legacy is not None:
+                print(f"check-name-collisions: --legacy {legacy_path} is not a file", file=sys.stderr)
+                return 2
+            legacy = set()
+        else:
+            legacy = load_legacy(legacy_path)
 
     baseline_entries: list[BaselineEntry] | None = None
     baseline_path: Path | None = None

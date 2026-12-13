@@ -424,12 +424,9 @@ def compilerSources (root : System.FilePath := ".") : IO (Array String) := do
   ps.mapM fun p => IO.FS.readFile (root / System.FilePath.mk p)
 
 /-- Generated selfhost sources that the module graph does not reach and no selfhost code
-reads *yet*: the legacy-name allowlist (`scripts/gen-legacy-names.py --selfhost`) that the
-selfhost resolver would consult for `legacyName`/`legacyNameKeys`. The host reads its own copy
-(`Wiz/LegacyNames.lean`); the selfhost frontend has no arm for it, so this is a **parity
-gap**, declared here rather than hidden: the unlisted-source check skips these, asserts
-each still exists (so the list cannot rot), and the count is the gap's size. -/
-def selfhostDeadSources : List String := ["selfhost/LegacyNames.wiz"]
+reads. The unlisted-source check skips these and asserts each still exists, so the list
+cannot rot; it is empty now that the namespace allowlist is gone. -/
+def selfhostDeadSources : List String := []
 
 /-- The toolchain's identity, from the compiler's module-graph sources
 (`compilerSources`, sorted by module name): the version (`Wiz.Version.version`, one

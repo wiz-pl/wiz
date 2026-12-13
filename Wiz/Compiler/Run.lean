@@ -731,9 +731,9 @@ partial def readback (g : Globals R) (builtins : List (Name × Name)) (ty : VTy 
       | some 1, some n => .const s!"-{n + 1}" []
       | _, _ => readbackData ty v
     else readbackData ty v
-  | .neutral (.global "Bytes" _) sp, .bytes b =>
+  | .neutral (.global "IO.Bytes" _) sp, .bytes b =>
     if sp.isEmpty then .const (BytesModel.render b) [] else readbackData ty v
-  | .neutral (.global "Array" _) sp, .arr xs =>
+  | .neutral (.global "Std.Array" _) sp, .arr xs =>
     -- (`.`-prefixed constructors do not elaborate inside `some (…)`: there the expected
     -- type is still a metavariable, so the constructor is written in full)
     let elem : Option (Val R) := match sp[0]? with

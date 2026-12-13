@@ -1,4 +1,5 @@
 import Sys
+import IO
 import Word
 import Text
 import Functor

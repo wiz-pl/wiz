@@ -1,6 +1,5 @@
 import Wiz.Elab.Command
 import Wiz.Module
-import Wiz.LegacyNames
 import Wiz.Rig.Instances
 import Wiz.Parser.DocComment
 import Wiz.Lint
@@ -112,8 +111,6 @@ where
         let k₀ := mixHash (hash m) (hash src)
         -- (include-str) the files it includes: their contents decide what it elaborates to
         let k₀ := mixHash k₀ (Module.includesKey (base.includes.getD (fun _ rel => .error s!"include_str: no file {rel}")) m src)
-        -- (the namespace allowlist is an input of a module's names; see Wiz/LegacyNames.lean)
-        let k₀ := mixHash k₀ Wiz.LegacyNames.digestFast
         -- (the naming model itself is an input: stage 3 on is a different world from a
         -- cache entry elaborated before it; the constant is the model's name)
         let k₀ := mixHash k₀ (hash "module-prefix-v1")
@@ -378,7 +375,7 @@ where
     -- the range): a failed declaration's message points here
     let declInfo := cmd.info
     -- (13t) a declaration in a namespace is named `Foo.bar`: prefix it here, once
-    let cmd := prefixDeclName s.globals.namespacePrefix s.module s.legacy cmd
+    let cmd := prefixDeclName s.globals.namespacePrefix cmd
     -- (11q) for the language server: the syntax the command uses, by where it was declared
     let s := if s.termInfo then { s with infos := s.infos ++ syntaxRefs s cmd } else s
     -- Macro scopes must depend on the command, not on which earlier commands were cache

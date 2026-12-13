@@ -2,7 +2,6 @@ import Lean.CompactedRegion
 import Std.Time.DateTime.Timestamp
 import Wiz.Query
 import Wiz.Module
-import Wiz.LegacyNames
 import Wiz.Smt.Sha256
 
 /-!
@@ -727,10 +726,7 @@ where
         let k₀ := (Module.headersOf src).foldl (fun k h => mixHash k (hash ((headers h).getD ""))) k₀
         -- (include-str) the contents of the files it includes (fast half unchanged)
         let k₀ := mixHash k₀ (Module.includesKey includes m src)
-        -- (the namespace allowlist decides a declaration's absolute name, so it
-        -- is an input of what the module elaborates to; both halves mix its digest)
-        let k₀ := mixHash k₀ Wiz.LegacyNames.digestFast
-        -- (the naming model is an input too: an entry elaborated before stage 3 must
+        -- (the naming model is an input: an entry elaborated before stage 3 must
         -- never replay under it)
         let k₀ := mixHash k₀ (hash "module-prefix-v1")
         -- (the strong half hashes the exact fields, each length-framed: not the 64-bit
@@ -742,7 +738,7 @@ where
               ([s!"salt:{salt}", s!"toolchain:{toolchain}", s!"toolchain-tag:{strongToolchain}",
                 s!"target-tag:{targetTag}", s!"module:{m}", s!"trusted:{trusted m}", "source", src,
                 s!"includes:{includesKeyStrong includes m src}",
-                s!"legacy-names:{Wiz.LegacyNames.digest}", "module-prefix-v1"] ++ headerFields)
+                "module-prefix-v1"] ++ headerFields)
             toolchain := strongToolchain, target := targetTag }
         -- The imports are mixed in SOURCE order, deliberately: an import list is ORDERED, not a
         -- set. Instances are resolved by priority and then by registration order, which is the

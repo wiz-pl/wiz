@@ -193,50 +193,6 @@ def check_legacy() -> list[str]:
     return [] if proc.returncode == 0 else parse_legacy(proc.stdout, proc.stderr)
 
 
-def check_legacy_data() -> list[str]:
-    """The allowlist modules (stage 3's Lean data, stage 4's self-hosted table) are
-    exactly what the generator emits."""
-    import tempfile
-
-    drift: list[str] = []
-    with tempfile.TemporaryDirectory() as d:
-        tsv = os.path.join(d, "legacy-names.tsv")
-        lean = os.path.join(d, "LegacyNamesData.lean")
-        selfhost = os.path.join(d, "LegacyNames.wiz")
-        proc = run(
-            "python3", "scripts/gen-legacy-names.py", "--lean", lean,
-            "--selfhost", selfhost, "--out", tsv, "--quiet"
-        )
-        if proc.returncode != 0:
-            return [
-                "companion drift: gen-legacy-names.py failed while checking "
-                f"{LEGACY_DATA}: {(proc.stdout + proc.stderr).strip()[:200]}"
-            ]
-        for generated_path, name, flag in (
-            (lean, LEGACY_DATA, "--lean"),
-            (selfhost, SELFHOST_DATA, "--selfhost"),
-        ):
-            try:
-                generated = open(generated_path, "rb").read()
-            except OSError as exc:
-                drift.append(f"companion drift: cannot read the generated {name}: {exc}")
-                continue
-            try:
-                current = (ROOT / name).read_bytes()
-            except OSError as exc:
-                drift.append(
-                    f"companion drift: {name} is missing ({exc}); run "
-                    f"scripts/gen-legacy-names.py {flag} {name}"
-                )
-                continue
-            if generated != current:
-                drift.append(
-                    f"companion drift: {name} is stale; run "
-                    f"scripts/gen-legacy-names.py {flag} {name}"
-                )
-    return drift
-
-
 def check_collisions() -> list[str]:
     # The stage-3 model: a public declaration's global name is its module-prefixed name
     # unless an allowlist row keeps the written one. On the current tree every
@@ -396,8 +352,7 @@ def main(argv: list[str] | None = None) -> int:
 
     checks = (
         (CORPUS, check_corpus),
-        (f"{OLD_NAMES} + {LEGACY_MODULE}", check_legacy),
-        (LEGACY_DATA, check_legacy_data),
+        ("declarations under their module prefixes", check_legacy),
         (COLLISIONS, check_collisions),
         (CSPILLS, check_csharp_spills),
         (SUBSETS, check_subsets),

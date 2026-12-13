@@ -153,11 +153,6 @@ def mathMod : String :=
 def openAcrossModules : String :=
   "import Math\nopen Math.M\ndef use : Unit := double ()\n#check use\n"
 
-/-- A legacy-kept name's subtree is kept too: `A` (a `bare` row) stands for the old
-world's `A.f`, which is how a generated or dotted child is written at every use. -/
-def legacyChildMod : String :=
-  "def A : Unit := ()\ndef A.f : Unit := ()\n"
-
 /-- `open` is not transitive: `Outer` opens `I`, but opening `Outer` does not open `I`. -/
 def innerMod : String := "namespace I\ndef x : Unit := ()\nend I\n"
 
@@ -166,14 +161,11 @@ def outerMod : String :=
 
 def openNotTransitive : String := "import Outer\nopen Outer.Outer\ndef z : Unit := x\n"
 
-/-- (13t) stage 3: a module's declarations take its path as the default namespace. The
-stage-0 allowlist (`legacy`) keeps the old absolute name of a declaration whose row has
-not been migrated yet. -/
+/-- (13t) stage 3: a module's declarations take its path as the default namespace. -/
 def prefixedMod : String := "def f : Unit := ()\n"
 
 /-- (13t) stage 3: a declaration already written under the module's own prefix. The
-prefix must be a no-op, not a doubling (`P.f` must not become `P.P.f`), so it needs no
-allowlist row. -/
+prefix must be a no-op, not a doubling (`P.f` must not become `P.P.f`). -/
 def alreadyPrefixedMod : String := "def P.f : Unit := ()\n"
 
 /-- `open B as A` shadows a real namespace `A` for qualified names. -/
@@ -250,15 +242,6 @@ def namespaceGroup : Group where
           n := n + 1
         unless n == mods.length do
           throw (IO.userError s!"checked {n} modules of {mods.length}") },
-    { name := "(13t) a legacy-kept prefix keeps its children absolute", run := fun _ => do
-        let loader : Name → Option String := fun m => if m == "M" then some legacyChildMod else none
-        let st : CommandState ZeroOneMany := { loader, legacy := fun m n => m == "M" && n == "A" }
-        let src := "import M\n#check A.f\n"
-        let s := runFrontend (R := ZeroOneMany) src st
-        let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
-        unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
-        check (((s.messages.filter (·.severity == .info)).toList.map (·.text)).any (fun t => t.startsWith "A.f : "))
-          s!"A.f must stay absolute; info: {(s.messages.filter (·.severity == .info)).toList.map (·.text)}" },
     { name := "(13t) a module opens itself: an unqualified recursive reference in its own body", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "M" then some recursiveMod else none
         let st : CommandState ZeroOneMany := { loader }
@@ -282,16 +265,6 @@ def namespaceGroup : Group where
         let badErrs := (s2.messages.filter (·.severity == .error)).map fun m => m.render bad
         check (badErrs.any fun e => e.contains "unknown identifier 'P.P.f'")
           s!"the doubled name must not exist; errors: {badErrs}" },
-    { name := "(13t) stage 3: an allowlist row keeps the old absolute name", run := fun _ => do
-        -- (its own module name: the process-wide isolation cache is keyed by the module
-        -- and its text, so two tests must not elaborate the same text with different rows)
-        let loader : Name → Option String := fun m => if m == "Mrow" then some prefixedMod else none
-        let st : CommandState ZeroOneMany := { loader, legacy := fun m n => m == "Mrow" && n == "f" }
-        let src := "import Mrow\n#check f\n"
-        let s := runFrontend (R := ZeroOneMany) src st
-        let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
-        unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
-        checkEq (repr ["f : Unit"]).pretty (repr ((s.messages.filter (·.severity == .info)).toList.map (·.text))).pretty },
     { name := "an `open … as` alias shadows a real namespace of the same prefix", run := fun _ =>
         nsOk [] aliasShadows ["B.x : Unit"] },
     { name := "a local binder shadows a name the `open` provides", run := fun _ =>
@@ -322,18 +295,6 @@ def namespaceGroup : Group where
         nsOk [] rootBlock ["r : Unit", "A.x : Unit"] },
     { name := "(13v) `namespace __root__.P` is the root-level P; a namespace nested in a root block is root-level", run := fun _ =>
         nsOk [] rootDotted ["Shared.g : Unit", "Inner.h : Unit", "use : Unit"] },
-    { name := "(13t) the legacy allowlist is a sorted membership test (the stage-3 input)", run := fun _ => do
-        -- the table is the model's stage-0 input; it must answer exactly, or a
-        -- declaration silently changes its absolute name. The probe row is read from
-        -- the table itself: a hardcoded one goes stale as its batch deletes it.
-        let some key := Wiz.LegacyNames.keys[0]? | throw (IO.userError "the allowlist is empty")
-        let parts := key.splitOn "\t"
-        let m := parts[0]!
-        let n := parts[1]!
-        check (Wiz.LegacyNames.legacy m n) s!"a baselined declaration is in the allowlist: {key}"
-        check (!Wiz.LegacyNames.legacy m (n ++ ".nope")) "an unknown name in a known module is not"
-        check (!Wiz.LegacyNames.legacy "Nope" n) "a known name in an unknown module is not"
-        check (!Wiz.LegacyNames.legacy m (n ++ ".nope.deep")) "a longer unknown name is not" },
     { name := "(13v) `def __root__.x` declares the true global x, reachable as x and as __root__.x", run := fun _ =>
         nsOk [] rootDecl ["x : Unit", "x : Unit"] },
     { name := "(13v) `__root__` not as the first segment of a name is an error", run := fun _ =>

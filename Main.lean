@@ -1,5 +1,4 @@
 import Wiz
-import Wiz.LegacyNamesData
 import Wiz.Attest
 import Wiz.Version
 import Wiz.Doc.Build
