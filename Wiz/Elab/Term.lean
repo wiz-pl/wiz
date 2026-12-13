@@ -1294,9 +1294,9 @@ where
   beqName? (g : Globals R) (S : Name) : Option Name :=
     let own := S ++ ".beq"
     if g.contains own then some own else
-    let needle := "." ++ S.toString ++ ".beq"
+    let needle := "." ++ toString S ++ ".beq"
     match (g.decls.toList.filterMap fun (n, _) =>
-      if n.toString.endsWith needle then some n else none) with
+      if (toString n).endsWith needle then some n else none) with
     | [n] => some n
     | _ => none
 
