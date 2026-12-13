@@ -27,11 +27,11 @@ def distProofsGroup : Group where
           "#print axioms Dist.Refine.Refines.comp\n" ++
           "#print axioms Dist.Refine.Refines.liveness_fails\n" ++
           "#print axioms Dist.Fairness.LTS.fairRank\n" ++
-          "#print axioms Leader.safety\n" ++
-          "#print axioms Leader.safety_unique\n" ++
-          "#print axioms Elect2.live\n" ++
-          "#print axioms Elect2.idleNoLeader\n" ++
-          "#print axioms Elect2.idleNotFair\n" ++
+          "#print axioms Dist.Leader.safety\n" ++
+          "#print axioms Dist.Leader.safety_unique\n" ++
+          "#print axioms Dist.Leader.Elect2.live\n" ++
+          "#print axioms Dist.Leader.Elect2.idleNoLeader\n" ++
+          "#print axioms Dist.Leader.Elect2.idleNotFair\n" ++
           "#print axioms Dist.Bridge.SpecModel.safety\n")
           [
             "'Dist.Refine.Refines.safety' does not depend on any axioms",
@@ -39,35 +39,35 @@ def distProofsGroup : Group where
             "'Dist.Refine.Refines.comp' does not depend on any axioms",
             "'Dist.Refine.Refines.liveness_fails' does not depend on any axioms",
             "'Dist.Fairness.LTS.fairRank' does not depend on any axioms",
-            "'Leader.safety' does not depend on any axioms",
-            "'Leader.safety_unique' does not depend on any axioms",
-            "'Elect2.live' does not depend on any axioms",
-            "'Elect2.idleNoLeader' does not depend on any axioms",
-            "'Elect2.idleNotFair' does not depend on any axioms",
+            "'Dist.Leader.safety' does not depend on any axioms",
+            "'Dist.Leader.safety_unique' does not depend on any axioms",
+            "'Dist.Leader.Elect2.live' does not depend on any axioms",
+            "'Dist.Leader.Elect2.idleNoLeader' does not depend on any axioms",
+            "'Dist.Leader.Elect2.idleNotFair' does not depend on any axioms",
             "'Dist.Bridge.SpecModel.safety' does not depend on any axioms"
           ] },
     { name := "P1: the fair advance chooses a leader", run := fun _ =>
         okLibs ("import Deriving\nimport Dist.Leader\n" ++
-          "#eval Elect2.leaderB (Elect2.advance Elect2.init)\n" ++
-          "#eval Elect2.leaderB Elect2.init\n")
+          "#eval Dist.Leader.Elect2.leaderB (Dist.Leader.Elect2.advance Dist.Leader.Elect2.init)\n" ++
+          "#eval Dist.Leader.Elect2.leaderB Dist.Leader.Elect2.init\n")
           [".true", ".false"] },
     { name := "the library checks, and the safety and checker theorems are axiom-free", run := fun _ =>
         okLibs ("import Dist.TwoPhaseFinite\n" ++
           "#print axioms Dist.TwoPhase.TwoPC.safety\n" ++
           "#print axioms Dist.TwoPhase.TwoPC.safetyDuring\n" ++
-          "#print axioms Checker.Model.check_ok_spec\n" ++
-          "#print axioms Checker.Model.check_bad_spec\n" ++
+          "#print axioms Dist.Checker.Model.check_ok_spec\n" ++
+          "#print axioms Dist.Checker.Model.check_bad_spec\n" ++
           "#print axioms Dist.TwoPhaseFinite.TwoPC.Small.twoPC2_checked\n")
           [
             "'Dist.TwoPhase.TwoPC.safety' does not depend on any axioms",
             "'Dist.TwoPhase.TwoPC.safetyDuring' does not depend on any axioms",
-            "'Checker.Model.check_ok_spec' does not depend on any axioms",
-            "'Checker.Model.check_bad_spec' does not depend on any axioms",
+            "'Dist.Checker.Model.check_ok_spec' does not depend on any axioms",
+            "'Dist.Checker.Model.check_bad_spec' does not depend on any axioms",
             "'Dist.TwoPhaseFinite.TwoPC.Small.twoPC2_checked' does not depend on any axioms"
           ] },
     { name := "positive: the N=2 instance is ok, and the finite safety theorem applies", run := fun _ =>
         okLibs ("import Deriving\nimport Dist.TwoPhaseFinite\n" ++
-          "#eval Checker.Report.show Dist.TwoPhaseFinite.TwoPC.Small.show2 Dist.TwoPhaseFinite.TwoPC.Small.check2\n" ++
+          "#eval Dist.Checker.Report.show Dist.TwoPhaseFinite.TwoPC.Small.show2 Dist.TwoPhaseFinite.TwoPC.Small.check2\n" ++
           "#print axioms Dist.TwoPhaseFinite.TwoPC.Small.check2_ok\n" ++
           "#print axioms Dist.TwoPhaseFinite.TwoPC.Small.twoPC2_checked\n")
           [
@@ -77,7 +77,7 @@ def distProofsGroup : Group where
           ] },
     { name := "counterexample: a participant commits before the coordinator, with a concrete path", run := fun _ =>
         okLibs ("import Deriving\nimport Dist.TwoPhaseFinite\n" ++
-          "#eval Checker.Report.show Dist.TwoPhaseFinite.TwoPC.Small.show2 Dist.TwoPhaseFinite.TwoPC.Small.brokenCheck\n" ++
+          "#eval Dist.Checker.Report.show Dist.TwoPhaseFinite.TwoPC.Small.show2 Dist.TwoPhaseFinite.TwoPC.Small.brokenCheck\n" ++
           "#print axioms Dist.TwoPhaseFinite.TwoPC.Small.broken_violation\n")
           [
             "\"bad: c=prepared p0=committed p1=init -> c=prepared p0=prepared p1=init -> c=prepared p0=init p1=init -> c=init p0=init p1=init\"",
@@ -86,18 +86,18 @@ def distProofsGroup : Group where
     { name := "bounded traces: `safetyDuring` is axiom-free, and a bounded search is unknown", run := fun _ =>
         okLibs ("import Deriving\nimport Dist.TwoPhaseFinite\n" ++
           "#print axioms Dist.TwoPhase.TwoPC.safetyDuring\n" ++
-          "#eval Checker.Report.show Dist.TwoPhaseFinite.TwoPC.Small.show2 (Dist.TwoPhaseFinite.TwoPC.Small.model2.check 1)\n")
+          "#eval Dist.Checker.Report.show Dist.TwoPhaseFinite.TwoPC.Small.show2 (Dist.TwoPhaseFinite.TwoPC.Small.model2.check 1)\n")
           [
             "'Dist.TwoPhase.TwoPC.safetyDuring' does not depend on any axioms",
             "\"unknown: 1 visited states\""
           ] },
     { name := "the checker's soundness theorems are axiom-free", run := fun _ =>
         okLibs ("import Dist.TwoPhaseFinite\n" ++
-          "#print axioms Checker.Model.check_ok_spec\n" ++
-          "#print axioms Checker.Model.check_bad_spec\n")
+          "#print axioms Dist.Checker.Model.check_ok_spec\n" ++
+          "#print axioms Dist.Checker.Model.check_bad_spec\n")
           [
-            "'Checker.Model.check_ok_spec' does not depend on any axioms",
-            "'Checker.Model.check_bad_spec' does not depend on any axioms"
+            "'Dist.Checker.Model.check_ok_spec' does not depend on any axioms",
+            "'Dist.Checker.Model.check_bad_spec' does not depend on any axioms"
           ] },
     { name := "the list equality completeness lemma is axiom-free", run := fun _ =>
         okLibs ("import Dist.TwoPhaseFinite\n" ++
@@ -112,24 +112,24 @@ def distProofsGroup : Group where
           "#print axioms Scry.CxMachine.cxStateEq_sound\n" ++
           "#print axioms Scry.CxMachine.cxStateEq_complete\n" ++
           "#print axioms Scry.CxMachine.cxSpecSafe\n" ++
-          "#eval Checker.Report.show showS Scry.CxMachine.cxSpecCheck\n" ++
-          "#print axioms Checker.Model.check_ok_spec\n")
+          "#eval Dist.Checker.Report.show showS Scry.CxMachine.cxSpecCheck\n" ++
+          "#print axioms Dist.Checker.Model.check_ok_spec\n")
           [
             "'Scry.CxMachine.cxStateEq_sound' does not depend on any axioms",
             "'Scry.CxMachine.cxStateEq_complete' does not depend on any axioms",
             "'Scry.CxMachine.cxSpecSafe' does not depend on any axioms",
             "\"ok: 114 visited states\"",
-            "'Checker.Model.check_ok_spec' does not depend on any axioms"
+            "'Dist.Checker.Model.check_ok_spec' does not depend on any axioms"
           ] },
     { name := "settlement machine: the code order reaches the forbidden state with a concrete path", run := fun _ =>
         okLibs ("import Deriving\nimport Scry.CxMachine\n" ++
           "def showInt (a : Int) : String := match a with | .ofNat n => Nat.repr n | .negSucc n => String.append \"-\" (Nat.repr (Nat.succ n))\n" ++
           "def showS (s : Scry.CxMachine.CxState) : String := \"earned=\" ++ showInt s.earned ++ \" pays=\" ++ Nat.repr (List.length s.pays) ++ \" closed=\" ++ Nat.repr (List.length s.closed)\n" ++
-          "#eval Checker.Report.show showS Scry.CxMachine.cxCodeCheck\n" ++
-          "#print axioms Checker.Model.check_bad_spec\n")
+          "#eval Dist.Checker.Report.show showS Scry.CxMachine.cxCodeCheck\n" ++
+          "#print axioms Dist.Checker.Model.check_bad_spec\n")
           [
             "\"bad: earned=1 pays=2 closed=2 -> earned=1 pays=1 closed=1 -> earned=1 pays=1 closed=1 -> earned=1 pays=1 closed=1 -> earned=1 pays=0 closed=0 -> earned=1 pays=0 closed=0\"",
-            "'Checker.Model.check_bad_spec' does not depend on any axioms"
+            "'Dist.Checker.Model.check_bad_spec' does not depend on any axioms"
           ] },
     { name := "settlement schedule: ingest, transcription and the bounded differential", run := fun _ =>
         okLibs ("import Deriving\nimport Scry.CxCorrectness\n" ++

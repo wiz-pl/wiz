@@ -282,20 +282,20 @@ def Scry.CxCorrectness.cxTraceNext (step : Scry.CxMachine.CxState → Scry.CxMac
 
 /-- The model whose `next` is exactly the exported operation list. -/
 def Scry.CxCorrectness.cxTraceModel (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp) :
-    Checker.Model Scry.CxCorrectness.CxTraceState :=
-  Checker.Model.mk (List.cons (Scry.CxCorrectness.CxTraceState.mk 0 Scry.CxCorrectness.cxZeroInit) .nil)
+    Dist.Checker.Model Scry.CxCorrectness.CxTraceState :=
+  Dist.Checker.Model.mk (List.cons (Scry.CxCorrectness.CxTraceState.mk 0 Scry.CxCorrectness.cxZeroInit) .nil)
     (Scry.CxCorrectness.cxTraceNext step ops)
     (fun (t : Scry.CxCorrectness.CxTraceState) => Bool.not (Scry.CxMachine.cxBad t.state))
     Scry.CxCorrectness.cxTraceStateEq Scry.CxCorrectness.cxTraceStateEq_sound Scry.CxCorrectness.cxTraceStateEq_complete
 
 def Scry.CxCorrectness.cxTraceCheck (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp) :
-    Checker.Report Scry.CxCorrectness.CxTraceState :=
-  Checker.Model.check (Scry.CxCorrectness.cxTraceModel step ops) 1000
+    Dist.Checker.Report Scry.CxCorrectness.CxTraceState :=
+  Dist.Checker.Model.check (Scry.CxCorrectness.cxTraceModel step ops) 1000
 
-def Scry.CxCorrectness.cxSpecTraceCheck (s : Scry.CxCorrectness.CxSchedule) : Checker.Report Scry.CxCorrectness.CxTraceState :=
+def Scry.CxCorrectness.cxSpecTraceCheck (s : Scry.CxCorrectness.CxSchedule) : Dist.Checker.Report Scry.CxCorrectness.CxTraceState :=
   Scry.CxCorrectness.cxTraceCheck (Scry.CxMachine.cxStep .true) (Scry.CxCorrectness.cxScheduleOps s)
 
-def Scry.CxCorrectness.cxCodeTraceCheck (s : Scry.CxCorrectness.CxSchedule) : Checker.Report Scry.CxCorrectness.CxTraceState :=
+def Scry.CxCorrectness.cxCodeTraceCheck (s : Scry.CxCorrectness.CxSchedule) : Dist.Checker.Report Scry.CxCorrectness.CxTraceState :=
   Scry.CxCorrectness.cxTraceCheck (Scry.CxMachine.cxStep .false) (Scry.CxCorrectness.cxScheduleOps s)
 
 -- ## Rendering the reports as JSON
@@ -330,17 +330,17 @@ def Scry.CxCorrectness.cxStateJson (s : Scry.CxMachine.CxState) : String :=
 
 def Scry.CxCorrectness.cxTraceStateJson (t : Scry.CxCorrectness.CxTraceState) : String := Scry.CxCorrectness.cxStateJson t.state
 
-def Scry.CxCorrectness.cxReportVerdict : Checker.Report Scry.CxCorrectness.CxTraceState → String
+def Scry.CxCorrectness.cxReportVerdict : Dist.Checker.Report Scry.CxCorrectness.CxTraceState → String
   | .ok _ => "ok"
   | .bad _ => "bad"
   | .unknown _ => "unknown"
 
-def Scry.CxCorrectness.cxReportVisited : Checker.Report Scry.CxCorrectness.CxTraceState → Nat
+def Scry.CxCorrectness.cxReportVisited : Dist.Checker.Report Scry.CxCorrectness.CxTraceState → Nat
   | .ok n => n
   | .bad _ => 0
   | .unknown n => n
 
-def Scry.CxCorrectness.cxReportPath : Checker.Report Scry.CxCorrectness.CxTraceState → List Scry.CxCorrectness.CxTraceState
+def Scry.CxCorrectness.cxReportPath : Dist.Checker.Report Scry.CxCorrectness.CxTraceState → List Scry.CxCorrectness.CxTraceState
   | .bad path => path
   | .ok _ => .nil
   | .unknown _ => .nil
@@ -348,16 +348,16 @@ def Scry.CxCorrectness.cxReportPath : Checker.Report Scry.CxCorrectness.CxTraceS
 def Scry.CxCorrectness.cxPathJson (ts : List Scry.CxCorrectness.CxTraceState) : String :=
   "[" ++ String.intercalate "," (List.map Scry.CxCorrectness.cxTraceStateJson ts) ++ "]"
 
-def Scry.CxCorrectness.cxReportJson (r : Checker.Report Scry.CxCorrectness.CxTraceState) : String :=
+def Scry.CxCorrectness.cxReportJson (r : Dist.Checker.Report Scry.CxCorrectness.CxTraceState) : String :=
   "{\"verdict\":" ++ Scry.CxCorrectness.cxJsonString (Scry.CxCorrectness.cxReportVerdict r)
     ++ ",\"visited\":" ++ Nat.repr (Scry.CxCorrectness.cxReportVisited r)
     ++ ",\"path\":" ++ Scry.CxCorrectness.cxPathJson (Scry.CxCorrectness.cxReportPath r) ++ "}"
 
-def Scry.CxCorrectness.cxDivergence (spec code : Checker.Report Scry.CxCorrectness.CxTraceState) : Bool :=
+def Scry.CxCorrectness.cxDivergence (spec code : Dist.Checker.Report Scry.CxCorrectness.CxTraceState) : Bool :=
   Bool.and (match spec with | .ok _ => .true | _ => .false)
     (match code with | .bad _ => .true | _ => .false)
 
-def Scry.CxCorrectness.cxDifferentialJson (s : Scry.CxCorrectness.CxSchedule) (obs : Option String) (spec code : Checker.Report Scry.CxCorrectness.CxTraceState) : String :=
+def Scry.CxCorrectness.cxDifferentialJson (s : Scry.CxCorrectness.CxSchedule) (obs : Option String) (spec code : Dist.Checker.Report Scry.CxCorrectness.CxTraceState) : String :=
   "{\"schema\":" ++ Scry.CxCorrectness.cxJsonString "scry-correctness/1"
     ++ ",\"schedule\":" ++ Scry.CxCorrectness.cxJsonString s.name
     ++ ",\"model\":" ++ Scry.CxCorrectness.cxJsonString s.model
@@ -368,11 +368,11 @@ def Scry.CxCorrectness.cxDifferentialJson (s : Scry.CxCorrectness.CxSchedule) (o
     ++ ",\"divergence\":" ++ (match Scry.CxCorrectness.cxDivergence spec code with
       | .true => "true" | .false => "false") ++ "}"
 
-def Scry.CxCorrectness.cxDifferentialText (s : Scry.CxCorrectness.CxSchedule) (obs : Option String) (spec code : Checker.Report Scry.CxCorrectness.CxTraceState) : String :=
+def Scry.CxCorrectness.cxDifferentialText (s : Scry.CxCorrectness.CxSchedule) (obs : Option String) (spec code : Dist.Checker.Report Scry.CxCorrectness.CxTraceState) : String :=
   "schedule: " ++ s.name
     ++ "\ntranscription: " ++ (match obs with | .none => "ok" | .some e => e)
-    ++ "\nspec: " ++ Checker.Report.show (fun (t : Scry.CxCorrectness.CxTraceState) => Scry.CxCorrectness.cxShowObs (Scry.CxCorrectness.cxObsOfState t.state)) spec
-    ++ "\ncode: " ++ Checker.Report.show (fun (t : Scry.CxCorrectness.CxTraceState) => Scry.CxCorrectness.cxShowObs (Scry.CxCorrectness.cxObsOfState t.state)) code
+    ++ "\nspec: " ++ Dist.Checker.Report.show (fun (t : Scry.CxCorrectness.CxTraceState) => Scry.CxCorrectness.cxShowObs (Scry.CxCorrectness.cxObsOfState t.state)) spec
+    ++ "\ncode: " ++ Dist.Checker.Report.show (fun (t : Scry.CxCorrectness.CxTraceState) => Scry.CxCorrectness.cxShowObs (Scry.CxCorrectness.cxObsOfState t.state)) code
     ++ "\ndivergence: " ++ (match Scry.CxCorrectness.cxDivergence spec code with
       | .true => "true" | .false => "false")
 
@@ -903,28 +903,28 @@ def Scry.CxCorrectness.hcTraceNext (step : Scry.CxCorrectness.HcState → Scry.C
     | .some s' => List.cons (Scry.CxCorrectness.HcTraceState.mk (Nat.succ t.index) s') .nil
 
 def Scry.CxCorrectness.hcTraceModelAt (cap : Int) (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState)
-    (ops : List Scry.CxCorrectness.HcOp) : Checker.Model Scry.CxCorrectness.HcTraceState :=
-  Checker.Model.mk (List.cons (Scry.CxCorrectness.HcTraceState.mk 0 (Scry.CxCorrectness.HcState.mk 0 0 .none .nil)) .nil)
+    (ops : List Scry.CxCorrectness.HcOp) : Dist.Checker.Model Scry.CxCorrectness.HcTraceState :=
+  Dist.Checker.Model.mk (List.cons (Scry.CxCorrectness.HcTraceState.mk 0 (Scry.CxCorrectness.HcState.mk 0 0 .none .nil)) .nil)
     (Scry.CxCorrectness.hcTraceNext step ops)
     (fun (t : Scry.CxCorrectness.HcTraceState) => Scry.CxMachine.cxLe (Scry.CxCorrectness.hcUsed t.state) cap)
     Scry.CxCorrectness.hcTraceStateEq Scry.CxCorrectness.hcTraceStateEq_sound Scry.CxCorrectness.hcTraceStateEq_complete
 
 def Scry.CxCorrectness.hcTraceCheckAt (cap : Int) (step : Scry.CxCorrectness.HcState → Scry.CxCorrectness.HcOp → Option Scry.CxCorrectness.HcState)
-    (ops : List Scry.CxCorrectness.HcOp) : Checker.Report Scry.CxCorrectness.HcTraceState :=
-  Checker.Model.check (Scry.CxCorrectness.hcTraceModelAt cap step ops) 1000
+    (ops : List Scry.CxCorrectness.HcOp) : Dist.Checker.Report Scry.CxCorrectness.HcTraceState :=
+  Dist.Checker.Model.check (Scry.CxCorrectness.hcTraceModelAt cap step ops) 1000
 
 def Scry.CxCorrectness.hcSpecTraceCheckAt (cap : Int) (amt : Nat → Int) (s : Scry.CxCorrectness.HcSchedule) :
-    Checker.Report Scry.CxCorrectness.HcTraceState :=
+    Dist.Checker.Report Scry.CxCorrectness.HcTraceState :=
   Scry.CxCorrectness.hcTraceCheckAt cap (Scry.CxCorrectness.hcStep .holdsFirst cap amt) (Scry.CxCorrectness.hcScheduleOps s)
 
 def Scry.CxCorrectness.hcCodeTraceCheckAt (cap : Int) (amt : Nat → Int) (s : Scry.CxCorrectness.HcSchedule) :
-    Checker.Report Scry.CxCorrectness.HcTraceState :=
+    Dist.Checker.Report Scry.CxCorrectness.HcTraceState :=
   Scry.CxCorrectness.hcTraceCheckAt cap (Scry.CxCorrectness.hcStep .postedFirst cap amt) (Scry.CxCorrectness.hcScheduleOps s)
 
-def Scry.CxCorrectness.hcSpecTraceCheck (s : Scry.CxCorrectness.HcSchedule) : Checker.Report Scry.CxCorrectness.HcTraceState :=
+def Scry.CxCorrectness.hcSpecTraceCheck (s : Scry.CxCorrectness.HcSchedule) : Dist.Checker.Report Scry.CxCorrectness.HcTraceState :=
   Scry.CxCorrectness.hcSpecTraceCheckAt 100000 (fun _ => 60000) s
 
-def Scry.CxCorrectness.hcCodeTraceCheck (s : Scry.CxCorrectness.HcSchedule) : Checker.Report Scry.CxCorrectness.HcTraceState :=
+def Scry.CxCorrectness.hcCodeTraceCheck (s : Scry.CxCorrectness.HcSchedule) : Dist.Checker.Report Scry.CxCorrectness.HcTraceState :=
   Scry.CxCorrectness.hcCodeTraceCheckAt 100000 (fun _ => 60000) s
 
 def Scry.CxCorrectness.cxSettlementInv (s : Scry.CxMachine.CxState) : Bool :=
@@ -980,17 +980,17 @@ def Scry.CxCorrectness.hcStateJson (s : Scry.CxCorrectness.HcState) : String :=
 
 def Scry.CxCorrectness.hcTraceStateJson (t : Scry.CxCorrectness.HcTraceState) : String := Scry.CxCorrectness.hcStateJson t.state
 
-def Scry.CxCorrectness.hcReportVerdict : Checker.Report Scry.CxCorrectness.HcTraceState → String
+def Scry.CxCorrectness.hcReportVerdict : Dist.Checker.Report Scry.CxCorrectness.HcTraceState → String
   | .ok _ => "ok"
   | .bad _ => "bad"
   | .unknown _ => "unknown"
 
-def Scry.CxCorrectness.hcReportVisited : Checker.Report Scry.CxCorrectness.HcTraceState → Nat
+def Scry.CxCorrectness.hcReportVisited : Dist.Checker.Report Scry.CxCorrectness.HcTraceState → Nat
   | .ok n => n
   | .bad _ => 0
   | .unknown n => n
 
-def Scry.CxCorrectness.hcReportPath : Checker.Report Scry.CxCorrectness.HcTraceState → List Scry.CxCorrectness.HcTraceState
+def Scry.CxCorrectness.hcReportPath : Dist.Checker.Report Scry.CxCorrectness.HcTraceState → List Scry.CxCorrectness.HcTraceState
   | .bad path => path
   | .ok _ => .nil
   | .unknown _ => .nil
@@ -998,17 +998,17 @@ def Scry.CxCorrectness.hcReportPath : Checker.Report Scry.CxCorrectness.HcTraceS
 def Scry.CxCorrectness.hcPathJson (ts : List Scry.CxCorrectness.HcTraceState) : String :=
   "[" ++ String.intercalate "," (List.map Scry.CxCorrectness.hcTraceStateJson ts) ++ "]"
 
-def Scry.CxCorrectness.hcReportJson (r : Checker.Report Scry.CxCorrectness.HcTraceState) : String :=
+def Scry.CxCorrectness.hcReportJson (r : Dist.Checker.Report Scry.CxCorrectness.HcTraceState) : String :=
   "{\"verdict\":" ++ Scry.CxCorrectness.cxJsonString (Scry.CxCorrectness.hcReportVerdict r)
     ++ ",\"visited\":" ++ Nat.repr (Scry.CxCorrectness.hcReportVisited r)
     ++ ",\"path\":" ++ Scry.CxCorrectness.hcPathJson (Scry.CxCorrectness.hcReportPath r) ++ "}"
 
-def Scry.CxCorrectness.hcDivergence (spec code : Checker.Report Scry.CxCorrectness.HcTraceState) : Bool :=
+def Scry.CxCorrectness.hcDivergence (spec code : Dist.Checker.Report Scry.CxCorrectness.HcTraceState) : Bool :=
   Bool.and (match spec with | .ok _ => .true | _ => .false)
     (match code with | .bad _ => .true | _ => .false)
 
 def Scry.CxCorrectness.hcDifferentialJson (s : Scry.CxCorrectness.HcSchedule) (obs : Option String)
-    (spec code : Checker.Report Scry.CxCorrectness.HcTraceState) : String :=
+    (spec code : Dist.Checker.Report Scry.CxCorrectness.HcTraceState) : String :=
   "{\"schema\":" ++ Scry.CxCorrectness.cxJsonString "scry-correctness/1"
     ++ ",\"schedule\":" ++ Scry.CxCorrectness.cxJsonString s.name
     ++ ",\"model\":" ++ Scry.CxCorrectness.cxJsonString s.model
@@ -1020,11 +1020,11 @@ def Scry.CxCorrectness.hcDifferentialJson (s : Scry.CxCorrectness.HcSchedule) (o
       | .true => "true" | .false => "false") ++ "}"
 
 def Scry.CxCorrectness.hcDifferentialText (s : Scry.CxCorrectness.HcSchedule) (obs : Option String)
-    (spec code : Checker.Report Scry.CxCorrectness.HcTraceState) : String :=
+    (spec code : Dist.Checker.Report Scry.CxCorrectness.HcTraceState) : String :=
   "schedule: " ++ s.name
     ++ "\ntranscription: " ++ (match obs with | .none => "ok" | .some e => e)
-    ++ "\nspec: " ++ Checker.Report.show (fun (t : Scry.CxCorrectness.HcTraceState) => Scry.CxCorrectness.hcShowObs (Scry.CxCorrectness.hcObsOfState t.state)) spec
-    ++ "\ncode: " ++ Checker.Report.show (fun (t : Scry.CxCorrectness.HcTraceState) => Scry.CxCorrectness.hcShowObs (Scry.CxCorrectness.hcObsOfState t.state)) code
+    ++ "\nspec: " ++ Dist.Checker.Report.show (fun (t : Scry.CxCorrectness.HcTraceState) => Scry.CxCorrectness.hcShowObs (Scry.CxCorrectness.hcObsOfState t.state)) spec
+    ++ "\ncode: " ++ Dist.Checker.Report.show (fun (t : Scry.CxCorrectness.HcTraceState) => Scry.CxCorrectness.hcShowObs (Scry.CxCorrectness.hcObsOfState t.state)) code
     ++ "\ndivergence: " ++ (match Scry.CxCorrectness.hcDivergence spec code with
       | .true => "true" | .false => "false")
 

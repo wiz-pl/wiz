@@ -49,7 +49,7 @@ def Hdl.BitPack.Bits.mul_pow_lt : (a w p : Nat) → Nat.lt a (Nat.pow 2 w) = .tr
 def Hdl.BitPack.Bits.mul_pow_lt' (a w p : Nat) (h : Nat.lt a (Nat.pow 2 w) = .true) :
     Nat.lt (Nat.mul a (Nat.pow 2 p)) (Nat.pow 2 (Nat.add w p)) = .true :=
   Logic.Eq.substProp (fun (t : Nat) => Nat.lt (Nat.mul a (Nat.pow 2 p)) t = .true)
-    (Logic.Eq.symm (Bits.pow_add w p)) (Hdl.BitPack.Bits.mul_pow_lt a w p h)
+    (Logic.Eq.symm (BitVecShift.Bits.pow_add w p)) (Hdl.BitPack.Bits.mul_pow_lt a w p h)
 
 /-- The tag above a payload stays below the packed width: from `tag < 2^tw` and
 `payload < 2^P`, `tag * 2^P + payload < 2^tw * 2^P`. -/
@@ -75,7 +75,7 @@ def Hdl.BitPack.Bits.add_mul_pow_lt' (tag tw P payload : Nat)
     (ht : Nat.lt tag (Nat.pow 2 tw) = .true) (hp : Nat.lt payload (Nat.pow 2 P) = .true) :
     Nat.lt (Nat.add (Nat.mul tag (Nat.pow 2 P)) payload) (Nat.pow 2 (Nat.add tw P)) = .true :=
   Logic.Eq.substProp (fun (t : Nat) => Nat.lt (Nat.add (Nat.mul tag (Nat.pow 2 P)) payload) t = .true)
-    (Logic.Eq.symm (Bits.pow_add tw P)) (Hdl.BitPack.Bits.add_mul_pow_lt tag tw P payload ht hp)
+    (Logic.Eq.symm (BitVecShift.Bits.pow_add tw P)) (Hdl.BitPack.Bits.add_mul_pow_lt tag tw P payload ht hp)
 
 /-- `payload * 2^pad` stays below `2^P` when the payload fits `pad + cw` bits
 (`P = cw + pad`). -/
@@ -109,12 +109,12 @@ def Hdl.BitPack.Bits.low_add_mul_pow (P tag payload : Nat) (hp : Nat.lt payload 
 /-- The high half of a value below `2^P` is zero. -/
 def Hdl.BitPack.Bits.high_zero (P payload : Nat) (hp : Nat.lt payload (Nat.pow 2 P) = .true) :
     BitBlast.Bits.high P payload = 0 :=
-  Logic.Eq.trans (Logic.Eq.symm (BitBlast.Bits.div_pow P payload)) (Bits.div_small payload (Nat.pow 2 P) hp)
+  Logic.Eq.trans (Logic.Eq.symm (BitBlast.Bits.div_pow P payload)) (BitVecShift.Bits.div_small payload (Nat.pow 2 P) hp)
 
 /-- `high P (tag * 2^P + payload) = tag`, when the payload fits below it. -/
 def Hdl.BitPack.Bits.packed_tag (P tag payload : Nat) (hp : Nat.lt payload (Nat.pow 2 P) = .true) :
     BitBlast.Bits.high P (Nat.add (Nat.mul tag (Nat.pow 2 P)) payload) = tag :=
-  Logic.Eq.trans (Bits.high_add_pow P tag payload)
+  Logic.Eq.trans (BitVecShift.Bits.high_add_pow P tag payload)
     (Logic.Eq.trans (Logic.Eq.congrArg (Nat.add tag) (Hdl.BitPack.Bits.high_zero P payload hp)) (Nat.add_zero tag))
 
 -- ## Values of a bit vector
@@ -122,19 +122,19 @@ def Hdl.BitPack.Bits.packed_tag (P tag payload : Nat) (hp : Nat.lt payload (Nat.
 /-- The value of `BitVec.ofNat W n` when `n` fits `W` bits. -/
 def Hdl.BitPack.BitVec.toNat_ofNat_lt (W n : Nat) (h : Nat.lt n (Nat.pow 2 W) = .true) :
     BitVec.toNat (BitVec.ofNat W n) = n :=
-  Logic.Eq.trans (BitVec.toNat_ofNat W n) (Logic.Eq.trans (BitBlast.Bits.mod_pow W n) (Bits.low_of_lt W n h))
+  Logic.Eq.trans (BitVecShift.BitVec.toNat_ofNat W n) (Logic.Eq.trans (BitBlast.Bits.mod_pow W n) (BitVecShift.Bits.low_of_lt W n h))
 
 /-- `BitVec.ofNat W x.toNat = x`. -/
 def Hdl.BitPack.BitVec.ofNat_toNat {0 W : Nat} (x : BitVec W) : BitVec.ofNat W x.toNat = x :=
   Word.UIntN.ext (BitVec.ofNat W x.toNat) x
-    (Logic.Eq.trans (BitVec.toNat_ofNat W x.toNat)
-      (Logic.Eq.trans (BitBlast.Bits.mod_pow W x.toNat) (Bits.low_of_lt W x.toNat (Word.UIntN.toNat_lt x))))
+    (Logic.Eq.trans (BitVecShift.BitVec.toNat_ofNat W x.toNat)
+      (Logic.Eq.trans (BitBlast.Bits.mod_pow W x.toNat) (BitVecShift.Bits.low_of_lt W x.toNat (Word.UIntN.toNat_lt x))))
 
 /-- `BitVec.ofNat w n = v` when the low `w` bits of `n` are `v`'s bits. -/
 def Hdl.BitPack.BitVec.ofNat_low {0 w : Nat} (n : Nat) (v : BitVec w)
     (h : BitBlast.Bits.low w n = BitVec.toNat v) : BitVec.ofNat w n = v :=
   Word.UIntN.ext (BitVec.ofNat w n) v
-    (Logic.Eq.trans (BitVec.toNat_ofNat w n) (Logic.Eq.trans (BitBlast.Bits.mod_pow w n) h))
+    (Logic.Eq.trans (BitVecShift.BitVec.toNat_ofNat w n) (Logic.Eq.trans (BitBlast.Bits.mod_pow w n) h))
 
 -- ## One field
 
@@ -148,7 +148,7 @@ def Hdl.BitPack.Bits.shift_add (v s pad rest : Nat) :
     nat_ring! (v * P + rest) * R = v * (P * R) + rest * R;
   let h2 : Nat.mul v (Nat.mul P R) = Nat.mul v (Nat.pow 2 (Nat.add pad s)) :=
     Logic.Eq.congrArg (Nat.mul v)
-      (Logic.Eq.trans (Logic.Eq.symm (Bits.pow_add s pad)) (Logic.Eq.congrArg (Nat.pow 2) (Nat.add_comm s pad)));
+      (Logic.Eq.trans (Logic.Eq.symm (BitVecShift.Bits.pow_add s pad)) (Logic.Eq.congrArg (Nat.pow 2) (Nat.add_comm s pad)));
   Logic.Eq.trans h1 (Logic.Eq.congrArg (fun t => Nat.add t (Nat.mul rest R)) h2)
 
 /-- The field at the top of a packed payload: with `rest < 2^s` and `v < 2^w`,
@@ -164,7 +164,7 @@ def Hdl.BitPack.Bits.pack_field (v w s pad rest : Nat)
   let hhigh : BitBlast.Bits.high (Nat.add pad s)
       (Nat.add (Nat.mul v (Nat.pow 2 (Nat.add pad s))) (Nat.mul rest R))
       = Nat.add v (BitBlast.Bits.high (Nat.add pad s) (Nat.mul rest R)) :=
-    Bits.high_add_pow (Nat.add pad s) v (Nat.mul rest R);
+    BitVecShift.Bits.high_add_pow (Nat.add pad s) v (Nat.mul rest R);
   let hzero : BitBlast.Bits.high (Nat.add pad s) (Nat.mul rest R) = 0 :=
     Hdl.BitPack.Bits.high_zero (Nat.add pad s) (Nat.mul rest R) hrest;
   let hval : BitBlast.Bits.high (Nat.add pad s)
@@ -173,7 +173,7 @@ def Hdl.BitPack.Bits.pack_field (v w s pad rest : Nat)
         = Nat.add v (BitBlast.Bits.high (Nat.add pad s) (Nat.mul rest R)))
       (Logic.Eq.symm (Hdl.BitPack.Bits.shift_add v s pad rest)) hhigh)
       (Logic.Eq.trans (Logic.Eq.congrArg (Nat.add v) hzero) (Nat.add_zero v));
-  Logic.Eq.trans (Logic.Eq.congrArg (BitBlast.Bits.low w) hval) (Bits.low_of_lt w v hv)
+  Logic.Eq.trans (Logic.Eq.congrArg (BitBlast.Bits.low w) hval) (BitVecShift.Bits.low_of_lt w v hv)
 
 /-- The high-fields-aware field extraction: a packed payload is
 `high · 2^(off+w) + (v · 2^s + rest) · 2^pad`; taking `low w` of its `high off`
@@ -198,18 +198,18 @@ def Hdl.BitPack.Bits.pack_field_high (high v w s pad rest : Nat)
   let q := Nat.pow 2 w;
   let p := Nat.pow 2 off;
   let eHigh : Nat.mul high (Nat.pow 2 (Nat.add off w)) = Nat.mul (Nat.mul high q) p :=
-    Logic.Eq.trans (Logic.Eq.congrArg (Nat.mul high) (Bits.pow_add off w))
+    Logic.Eq.trans (Logic.Eq.congrArg (Nat.mul high) (BitVecShift.Bits.pow_add off w))
       (Logic.Eq.trans (Logic.Eq.congrArg (Nat.mul high) (Nat.mul_comm p q))
         (Logic.Eq.symm (Nat.mul_assoc high q p)));
   let hHigh : BitBlast.Bits.high off (Nat.add highPart lowPart)
       = Nat.add (Nat.mul high (Nat.pow 2 w)) (BitBlast.Bits.high off lowPart) :=
     Logic.Eq.substProp (fun (t : Nat) => BitBlast.Bits.high off (Nat.add t lowPart)
         = Nat.add (Nat.mul high (Nat.pow 2 w)) (BitBlast.Bits.high off lowPart))
-      (Logic.Eq.symm eHigh) (Bits.high_add_pow off (Nat.mul high (Nat.pow 2 w)) lowPart);
+      (Logic.Eq.symm eHigh) (BitVecShift.Bits.high_add_pow off (Nat.mul high (Nat.pow 2 w)) lowPart);
   let hLow : BitBlast.Bits.high off lowPart = v :=
     Logic.Eq.trans (Logic.Eq.substProp (fun (t : Nat) => BitBlast.Bits.high off t
         = Nat.add v (BitBlast.Bits.high off (Nat.mul rest R))) (Logic.Eq.symm hsplit)
-      (Bits.high_add_pow off v (Nat.mul rest R)))
+      (BitVecShift.Bits.high_add_pow off v (Nat.mul rest R)))
       (Logic.Eq.trans (Logic.Eq.congrArg (Nat.add v) hzero) (Nat.add_zero v));
   let hAll : BitBlast.Bits.high off (Nat.add highPart lowPart)
       = Nat.add (Nat.mul high (Nat.pow 2 w)) v :=

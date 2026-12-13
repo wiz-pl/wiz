@@ -278,7 +278,7 @@ def Dist.TwoPhase.TwoPC.mem_singleIf {N : Nat} :
     (b : Bool) → (x y : Dist.TwoPhase.TwoPC N) → y ∈ Dist.TwoPhase.TwoPC.singleIf b x → b = .true ∧ y = x
   | .true, x, y, h =>
       Logic.And.intro rfl
-        (Logic.Or.elim (Logic.Iff.mp (List.mem_cons_iff y x ([] : List (Dist.TwoPhase.TwoPC N))) h)
+        (Logic.Or.elim (Logic.Iff.mp (Data.ListLemmas.List.mem_cons_iff y x ([] : List (Dist.TwoPhase.TwoPC N))) h)
           (fun (e : y = x) => e)
           (fun (hn : y ∈ ([] : List (Dist.TwoPhase.TwoPC N))) => Logic.False.elim hn))
   | .false, x, y, h => Logic.False.elim h

@@ -385,7 +385,7 @@ def tacticGroup : Group where
            "a : Nat\nb : Nat\nh : a = b\nP : Nat → Prop\npa : P a\n⊢ P a"]
         okLibs ("import SimpLemmas\n" ++
           "def sl1 (b : Bool) : (b && Bool.true) = b := by\n  simp [Logic.Bool.and_true]\n  rfl\n" ++
-          "def sl2 {A : Type} (xs : List A) : List.append xs List.nil = xs := by\n  simp [List.append_nil]\n  rfl")
+          "def sl2 {A : Type} (xs : List A) : List.append xs List.nil = xs := by\n  simp [Data.ListLemmas.List.append_nil]\n  rfl")
           [] },
     -- simp S2: the default set, `[simp]`, priorities and diagnostics
     { name := "simp: the default set from [simp] lemmas; simp only [] does not use it", run := fun _ => do
@@ -443,7 +443,7 @@ def tacticGroup : Group where
           "  simp\n" ++
           "  rfl\n" ++
           "def l3 {A : Type} (xs : List A) : (xs ++ []) ++ [] = xs := by\n" ++
-          "  simp only [List.append_nil]\n" ++
+          "  simp only [Data.ListLemmas.List.append_nil]\n" ++
           "  rfl") []
         -- The Logic rules are stated with `Bool.and`/`Bool.or`/`Bool.not`; they fire on a
         -- goal that contains those functions (`!` *is* `Bool.not`).

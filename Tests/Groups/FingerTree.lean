@@ -43,7 +43,7 @@ def fingerTreeGroup : Group where
           "instance : FingerTree.Measure Nat Nat := FingerTree.Measure.mk (fun n => n)\n" ++
           "instance : FingerTree.Monoid (List Nat) := FingerTree.Monoid.mk List.nil List.append\n" ++
           "def listLaw : FingerTree.Monoid.Lawful (FingerTree.Monoid.mk List.nil List.append) :=\n" ++
-          "  (List.append_assoc (A := Nat), (fun a => rfl, List.append_nil))\n" ++
+          "  (Data.ListLemmas.List.append_assoc (A := Nat), (fun a => rfl, Data.ListLemmas.List.append_nil))\n" ++
           "instance : FingerTree.Measure Nat (List Nat) := FingerTree.Measure.mk (fun n => List.cons n List.nil)\n" ++
           "def q : FingerTree.Seq Nat := FingerTree.Seq.ofList [1, 2, 3]\n" ++
           "def sizeLaw : FingerTree.Seq.size q = List.length (FingerTree.Seq.toList q) := FingerTree.FT.size_eq q\n" ++

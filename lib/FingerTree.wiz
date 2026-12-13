@@ -421,7 +421,7 @@ def FingerTree.Seq.get {A : Type} (s : FingerTree.Seq A) (i : Nat) : Option A :=
 
 /-! ### List helpers
 
-The accumulator formulations need only `List.append_assoc` (and `Nat.add_assoc` for the
+The accumulator formulations need only `Data.ListLemmas.List.append_assoc` (and `Nat.add_assoc` for the
 size), plus one regrouping lemma for the four-element digit that overflows. -/
 
 /-- `(a ++ (b ++ c)) ++ d = a ++ (b ++ (c ++ d))`: the regrouping an overflowing digit
@@ -430,8 +430,8 @@ def FingerTree.List.append_four {A : Type} (a b c d : List A) :
     List.append (List.append a (List.append b c)) d =
       List.append a (List.append b (List.append c d)) :=
   Logic.Eq.trans
-    (List.append_assoc a (List.append b c) d)
-    (Logic.Eq.congrArg (fun z => List.append a z) (List.append_assoc b c d))
+    (Data.ListLemmas.List.append_assoc a (List.append b c) d)
+    (Logic.Eq.congrArg (fun z => List.append a z) (Data.ListLemmas.List.append_assoc b c d))
 
 /-- `lengthGo` is the length plus the accumulator. -/
 def FingerTree.listLengthGo_add {A : Type} : (l : List A) → (acc : Nat) →
@@ -641,7 +641,7 @@ def FingerTree.FT.listToListGo_toList {A : Type} {l : Nat} : (xs : List (FingerT
     Logic.Eq.trans
       (Logic.Eq.congrArg (fun z => List.append (FingerTree.elemToList x) z)
         (FingerTree.FT.listToListGo_toList xs acc))
-      (Logic.Eq.symm (List.append_assoc (FingerTree.elemToList x) (FingerTree.List.concatMap FingerTree.elemToList xs) acc))
+      (Logic.Eq.symm (Data.ListLemmas.List.append_assoc (FingerTree.elemToList x) (FingerTree.List.concatMap FingerTree.elemToList xs) acc))
 
 /-- `toListGo` is `toList` then the accumulator. -/
 def FingerTree.FT.toListGo_toList {A : Type} {l : Nat} : (t : FingerTree.FT A l) → (acc : List A) →
@@ -654,7 +654,7 @@ def FingerTree.FT.toListGo_toList {A : Type} {l : Nat} : (t : FingerTree.FT A l)
       (Logic.Eq.trans
         (Logic.Eq.congrArg (fun z => List.append (FingerTree.FT.toList s) z)
           (FingerTree.FT.toListGo_toList t acc))
-        (Logic.Eq.symm (List.append_assoc (FingerTree.FT.toList s) (FingerTree.FT.toList t) acc)))
+        (Logic.Eq.symm (Data.ListLemmas.List.append_assoc (FingerTree.FT.toList s) (FingerTree.FT.toList t) acc)))
   | .deep p m s _, acc =>
     Logic.Eq.trans
       (Logic.Eq.congrArg (fun z => FingerTree.FT.listToListGo (FingerTree.Digit.toList p) z)
@@ -668,13 +668,13 @@ def FingerTree.FT.toListGo_toList {A : Type} {l : Nat} : (t : FingerTree.FT A l)
               (List.append (FingerTree.FT.toList m) z))
             (FingerTree.FT.listToListGo_toList (FingerTree.Digit.toList s) acc))
           (Logic.Eq.symm (Logic.Eq.trans
-            (List.append_assoc
+            (Data.ListLemmas.List.append_assoc
               (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p))
               (List.append (FingerTree.FT.toList m) (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList s)))
               acc)
             (Logic.Eq.congrArg (fun z => List.append
                 (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList p)) z)
-              (List.append_assoc (FingerTree.FT.toList m)
+              (Data.ListLemmas.List.append_assoc (FingerTree.FT.toList m)
                 (FingerTree.List.concatMap FingerTree.elemToList (FingerTree.Digit.toList s)) acc))))))
 
 /-- **Push on the back.** `push` appends one element, with an accumulator. -/
@@ -705,12 +705,12 @@ def FingerTree.FT.toListGo_push {A : Type} {l : Nat} (t : FingerTree.FT A l) (e 
 `toList (push t e) = toList t ++ FingerTree.elemToList e`. -/
 def FingerTree.FT.toList_push {A : Type} {l : Nat} (t : FingerTree.FT A l) (e : FingerTree.Elem A l) :
     FingerTree.FT.toList (FingerTree.FT.push t e) = List.append (FingerTree.FT.toList t) (FingerTree.elemToList e) :=
-  Logic.Eq.trans (Logic.Eq.symm (List.append_nil (FingerTree.FT.toList (FingerTree.FT.push t e))))
+  Logic.Eq.trans (Logic.Eq.symm (Data.ListLemmas.List.append_nil (FingerTree.FT.toList (FingerTree.FT.push t e))))
     (Logic.Eq.trans (Logic.Eq.symm (FingerTree.FT.toListGo_toList (FingerTree.FT.push t e) .nil))
       (Logic.Eq.trans (FingerTree.FT.toListGo_push t e .nil)
         (Logic.Eq.trans (FingerTree.FT.toListGo_toList t (List.append (FingerTree.elemToList e) .nil))
           (Logic.Eq.congrArg (fun z => List.append (FingerTree.FT.toList t) z)
-            (List.append_nil (FingerTree.elemToList e))))))
+            (Data.ListLemmas.List.append_nil (FingerTree.elemToList e))))))
 
 /-- **Push on the front.** `pushFront` prepends one element, with an accumulator. -/
 def FingerTree.FT.toListGo_pushFront {A : Type} {l : Nat} :
@@ -739,11 +739,11 @@ def FingerTree.FT.toListGo_pushFront {A : Type} {l : Nat} :
 `toList (pushFront t e) = FingerTree.elemToList e ++ toList t`. -/
 def FingerTree.FT.toList_pushFront {A : Type} {l : Nat} (t : FingerTree.FT A l) (e : FingerTree.Elem A l) :
     FingerTree.FT.toList (FingerTree.FT.pushFront t e) = List.append (FingerTree.elemToList e) (FingerTree.FT.toList t) :=
-  Logic.Eq.trans (Logic.Eq.symm (List.append_nil (FingerTree.FT.toList (FingerTree.FT.pushFront t e))))
+  Logic.Eq.trans (Logic.Eq.symm (Data.ListLemmas.List.append_nil (FingerTree.FT.toList (FingerTree.FT.pushFront t e))))
     (Logic.Eq.trans (Logic.Eq.symm (FingerTree.FT.toListGo_toList (FingerTree.FT.pushFront t e) .nil))
       (Logic.Eq.trans (FingerTree.FT.toListGo_pushFront t e .nil)
         (Logic.Eq.congrArg (fun z => List.append (FingerTree.elemToList e) z)
-          (Logic.Eq.trans (FingerTree.FT.toListGo_toList t .nil) (List.append_nil (FingerTree.FT.toList t))))))
+          (Logic.Eq.trans (FingerTree.FT.toListGo_toList t .nil) (Data.ListLemmas.List.append_nil (FingerTree.FT.toList t))))))
 
 /-- `FingerTree.Seq.ofList` reads back as the list. -/
 def FingerTree.Seq.toList_ofList {A : Type} : (l : List A) → FingerTree.Seq.toList (FingerTree.Seq.ofList l) = l
@@ -764,7 +764,7 @@ def FingerTree.Seq.size_append {A : Type} (s t : FingerTree.Seq A) :
     FingerTree.Seq.size (FingerTree.Seq.append s t) = Nat.add (FingerTree.Seq.size s) (FingerTree.Seq.size t) :=
   Logic.Eq.trans (FingerTree.FT.size_eq (FingerTree.Seq.append s t))
     (Logic.Eq.trans (Logic.Eq.congrArg List.length (FingerTree.Seq.toList_append s t))
-      (Logic.Eq.trans (List.length_append_eq (FingerTree.Seq.toList s) (FingerTree.Seq.toList t))
+      (Logic.Eq.trans (Data.ListLemmas.List.length_append_eq (FingerTree.Seq.toList s) (FingerTree.Seq.toList t))
         (Logic.Eq.trans
           (Logic.Eq.congrArg (fun z => Nat.add z (List.length (FingerTree.Seq.toList t)))
             (Logic.Eq.symm (FingerTree.FT.size_eq s)))

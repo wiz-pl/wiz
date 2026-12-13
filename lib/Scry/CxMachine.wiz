@@ -325,34 +325,34 @@ def Scry.CxMachine.cxSmallAlphabet : List Scry.CxMachine.CxOp :=
   [ .readNet, .settle 0, .settle 1, .complete 0, .refuse 0 ]
 
 /-- The specification's order: re-read the balance at the on-its-way read. -/
-def Scry.CxMachine.cxSpecModel : Checker.Model Scry.CxMachine.CxState :=
-  Checker.Model.mk (List.cons Scry.CxMachine.cxInit .nil)
+def Scry.CxMachine.cxSpecModel : Dist.Checker.Model Scry.CxMachine.CxState :=
+  Dist.Checker.Model.mk (List.cons Scry.CxMachine.cxInit .nil)
     (Scry.CxMachine.cxSucc (Scry.CxMachine.cxStep .true) Scry.CxMachine.cxSmallAlphabet)
     (fun (s : Scry.CxMachine.CxState) => Bool.not (Scry.CxMachine.cxBad s))
     Scry.CxMachine.cxStateEq Scry.CxMachine.cxStateEq_sound Scry.CxMachine.cxStateEq_complete
 
 /-- The code's order: `settle` uses the sweep's earlier balance read. -/
-def Scry.CxMachine.cxCodeModel : Checker.Model Scry.CxMachine.CxState :=
-  Checker.Model.mk (List.cons Scry.CxMachine.cxInit .nil)
+def Scry.CxMachine.cxCodeModel : Dist.Checker.Model Scry.CxMachine.CxState :=
+  Dist.Checker.Model.mk (List.cons Scry.CxMachine.cxInit .nil)
     (Scry.CxMachine.cxSucc (Scry.CxMachine.cxStep .false) Scry.CxMachine.cxSmallAlphabet)
     (fun (s : Scry.CxMachine.CxState) => Bool.not (Scry.CxMachine.cxBad s))
     Scry.CxMachine.cxStateEq Scry.CxMachine.cxStateEq_sound Scry.CxMachine.cxStateEq_complete
 
 /-- The safe order's report. -/
-def Scry.CxMachine.cxSpecCheck : Checker.Report Scry.CxMachine.CxState := Checker.Model.check Scry.CxMachine.cxSpecModel 1000
+def Scry.CxMachine.cxSpecCheck : Dist.Checker.Report Scry.CxMachine.CxState := Dist.Checker.Model.check Scry.CxMachine.cxSpecModel 1000
 
 /-- The code order's report. -/
-def Scry.CxMachine.cxCodeCheck : Checker.Report Scry.CxMachine.CxState := Checker.Model.check Scry.CxMachine.cxCodeModel 100
+def Scry.CxMachine.cxCodeCheck : Dist.Checker.Report Scry.CxMachine.CxState := Dist.Checker.Model.check Scry.CxMachine.cxCodeModel 100
 
 /-- The safe order's check is the kernel-evaluated `ok` (114 states), so
-`Checker.Model.check_ok_spec` applies. -/
-def Scry.CxMachine.cxSpecCheck_ok : Scry.CxMachine.cxSpecCheck = Checker.Report.ok 114 := rfl
+`Dist.Checker.Model.check_ok_spec` applies. -/
+def Scry.CxMachine.cxSpecCheck_ok : Scry.CxMachine.cxSpecCheck = Dist.Checker.Report.ok 114 := rfl
 
 /-- The safe order satisfies the forbidden-state predicate nowhere on its reachable set. -/
-def Scry.CxMachine.cxSpecSafe (s : Scry.CxMachine.CxState) (h : Checker.Model.Reachable Scry.CxMachine.cxSpecModel s) :
+def Scry.CxMachine.cxSpecSafe (s : Scry.CxMachine.CxState) (h : Dist.Checker.Model.Reachable Scry.CxMachine.cxSpecModel s) :
     Scry.CxMachine.cxBad s = .false :=
   Logic.Iff.mp (Logic.Bool.not_eq_true (Scry.CxMachine.cxBad s))
-    (Checker.Model.check_ok_spec Scry.CxMachine.cxSpecModel 1000 114 Scry.CxMachine.cxSpecCheck_ok s h)
+    (Dist.Checker.Model.check_ok_spec Scry.CxMachine.cxSpecModel 1000 114 Scry.CxMachine.cxSpecCheck_ok s h)
 
 -- ## Rendering
 

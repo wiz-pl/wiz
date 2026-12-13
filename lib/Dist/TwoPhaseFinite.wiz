@@ -115,7 +115,7 @@ def Dist.TwoPhaseFinite.TwoPC.Small.mem_singleIf {N : Nat} :
     b = .true ∧ y = x
   | .true, x, y, h =>
       Logic.And.intro rfl
-        (Logic.Or.elim (Logic.Iff.mp (List.mem_cons_iff y x ([] : List (Dist.TwoPhaseFinite.TwoPC.Small N))) h)
+        (Logic.Or.elim (Logic.Iff.mp (Data.ListLemmas.List.mem_cons_iff y x ([] : List (Dist.TwoPhaseFinite.TwoPC.Small N))) h)
           (fun (e : y = x) => e)
           (fun (hn : y ∈ ([] : List (Dist.TwoPhaseFinite.TwoPC.Small N))) => Logic.False.elim hn))
   | .false, x, y, h => Logic.False.elim h
@@ -217,8 +217,8 @@ def Dist.TwoPhaseFinite.TwoPC.Small.invB2 (s : Dist.TwoPhaseFinite.TwoPC.Small 2
             (Dist.TwoPhaseFinite.Bool.imp (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .committed) (Bool.not (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .aborted)))))))
 
 /-- The finite model the checker runs. -/
-def Dist.TwoPhaseFinite.TwoPC.Small.model2 : Checker.Model (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
-  Checker.Model.mk [Dist.TwoPhaseFinite.TwoPC.Small.init2] Dist.TwoPhaseFinite.TwoPC.Small.nextAll2 Dist.TwoPhaseFinite.TwoPC.Small.invB2
+def Dist.TwoPhaseFinite.TwoPC.Small.model2 : Dist.Checker.Model (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
+  Dist.Checker.Model.mk [Dist.TwoPhaseFinite.TwoPC.Small.init2] Dist.TwoPhaseFinite.TwoPC.Small.nextAll2 Dist.TwoPhaseFinite.TwoPC.Small.invB2
     Dist.TwoPhaseFinite.TwoPC.Small.beq2 Dist.TwoPhaseFinite.TwoPC.Small.beq2_sound Dist.TwoPhaseFinite.TwoPC.Small.beq2_complete
 
 /-- A small state as text. -/
@@ -245,26 +245,26 @@ def Dist.TwoPhaseFinite.TwoPC.Small.brokenNextAll2 (s : Dist.TwoPhaseFinite.TwoP
     Dist.TwoPhaseFinite.TwoPC.Small.allActs2)
 
 /-- The broken model: same states and invariant, a participant may commit early. -/
-def Dist.TwoPhaseFinite.TwoPC.Small.brokenModel2 : Checker.Model (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
-  Checker.Model.mk [Dist.TwoPhaseFinite.TwoPC.Small.init2] Dist.TwoPhaseFinite.TwoPC.Small.brokenNextAll2 Dist.TwoPhaseFinite.TwoPC.Small.invB2
+def Dist.TwoPhaseFinite.TwoPC.Small.brokenModel2 : Dist.Checker.Model (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
+  Dist.Checker.Model.mk [Dist.TwoPhaseFinite.TwoPC.Small.init2] Dist.TwoPhaseFinite.TwoPC.Small.brokenNextAll2 Dist.TwoPhaseFinite.TwoPC.Small.invB2
     Dist.TwoPhaseFinite.TwoPC.Small.beq2 Dist.TwoPhaseFinite.TwoPC.Small.beq2_sound Dist.TwoPhaseFinite.TwoPC.Small.beq2_complete
 
 /-- The correct instance's check: `ok`, 45 reachable states. -/
-def Dist.TwoPhaseFinite.TwoPC.Small.check2 : Checker.Report (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
+def Dist.TwoPhaseFinite.TwoPC.Small.check2 : Dist.Checker.Report (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
   Dist.TwoPhaseFinite.TwoPC.Small.model2.check 1000
 
 /-- The `ok` is a kernel equation (`refl`), so `check_ok_spec` applies. -/
-def Dist.TwoPhaseFinite.TwoPC.Small.check2_ok : Dist.TwoPhaseFinite.TwoPC.Small.check2 = Checker.Report.ok 45 := rfl
+def Dist.TwoPhaseFinite.TwoPC.Small.check2_ok : Dist.TwoPhaseFinite.TwoPC.Small.check2 = Dist.Checker.Report.ok 45 := rfl
 
 /-- The finite-instance safety theorem: every state reachable in the correct `N = 2`
 instance satisfies the Boolean invariant. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.twoPC2_checked (s : Dist.TwoPhaseFinite.TwoPC.Small 2)
-    (h : Checker.Model.Reachable Dist.TwoPhaseFinite.TwoPC.Small.model2 s) : Dist.TwoPhaseFinite.TwoPC.Small.invB2 s = .true :=
-  Checker.Model.check_ok_spec Dist.TwoPhaseFinite.TwoPC.Small.model2 1000 45 Dist.TwoPhaseFinite.TwoPC.Small.check2_ok s h
+    (h : Dist.Checker.Model.Reachable Dist.TwoPhaseFinite.TwoPC.Small.model2 s) : Dist.TwoPhaseFinite.TwoPC.Small.invB2 s = .true :=
+  Dist.Checker.Model.check_ok_spec Dist.TwoPhaseFinite.TwoPC.Small.model2 1000 45 Dist.TwoPhaseFinite.TwoPC.Small.check2_ok s h
 
 /-- The broken instance's check: the concrete path to a state with one participant
 committed and the other aborted. -/
-def Dist.TwoPhaseFinite.TwoPC.Small.brokenCheck : Checker.Report (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
+def Dist.TwoPhaseFinite.TwoPC.Small.brokenCheck : Dist.Checker.Report (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
   Dist.TwoPhaseFinite.TwoPC.Small.brokenModel2.check 200
 
 /-- The states of the broken run: init, prepare, yes from 0, early commit by 0. -/
@@ -277,15 +277,15 @@ def Dist.TwoPhaseFinite.TwoPC.Small.bad3 : Dist.TwoPhaseFinite.TwoPC.Small 2 := 
 /-- The broken checker's `bad` path, by evaluation. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.brokenCheck_bad :
     Dist.TwoPhaseFinite.TwoPC.Small.brokenCheck =
-      Checker.Report.bad [Dist.TwoPhaseFinite.TwoPC.Small.bad3, Dist.TwoPhaseFinite.TwoPC.Small.bad2, Dist.TwoPhaseFinite.TwoPC.Small.bad1, Dist.TwoPhaseFinite.TwoPC.Small.init2] := rfl
+      Dist.Checker.Report.bad [Dist.TwoPhaseFinite.TwoPC.Small.bad3, Dist.TwoPhaseFinite.TwoPC.Small.bad2, Dist.TwoPhaseFinite.TwoPC.Small.bad1, Dist.TwoPhaseFinite.TwoPC.Small.init2] := rfl
 
 /-- The concrete counterexample: a real execution of the broken protocol reaches a
 state that violates the invariant (participant 0 committed while the coordinator is
 only prepared). This is the assumption the P0 broken twin drops. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.broken_violation :
-    ∃ s, Checker.RPath Dist.TwoPhaseFinite.TwoPC.Small.brokenModel2 s
+    ∃ s, Dist.Checker.RPath Dist.TwoPhaseFinite.TwoPC.Small.brokenModel2 s
       [Dist.TwoPhaseFinite.TwoPC.Small.bad3, Dist.TwoPhaseFinite.TwoPC.Small.bad2, Dist.TwoPhaseFinite.TwoPC.Small.bad1, Dist.TwoPhaseFinite.TwoPC.Small.init2] ∧
       Dist.TwoPhaseFinite.TwoPC.Small.invB2 s = .false :=
-  Checker.Model.check_bad_spec Dist.TwoPhaseFinite.TwoPC.Small.brokenModel2 200
+  Dist.Checker.Model.check_bad_spec Dist.TwoPhaseFinite.TwoPC.Small.brokenModel2 200
     [Dist.TwoPhaseFinite.TwoPC.Small.bad3, Dist.TwoPhaseFinite.TwoPC.Small.bad2, Dist.TwoPhaseFinite.TwoPC.Small.bad1, Dist.TwoPhaseFinite.TwoPC.Small.init2]
     Dist.TwoPhaseFinite.TwoPC.Small.brokenCheck_bad

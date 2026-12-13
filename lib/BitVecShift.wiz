@@ -8,16 +8,16 @@ import BitBlast
 -- the low `w` bits (`BitBlast.Bits.low`, lib/BitBlast.wiz) of a product.
 --
 -- The one fact every stage needs: a left shift by `j` of a word below `2^(w+j)` is
--- `2^j` times the shift of its low `w` bits (`Bits.low_shift`), and taking low bits twice
--- is the second, smaller one (`Bits.low_low`).
+-- `2^j` times the shift of its low `w` bits (`BitVecShift.Bits.low_shift`), and taking low bits twice
+-- is the second, smaller one (`BitVecShift.Bits.low_low`).
 
-def BitVec.toNat_ofNat (w n : Nat) : (BitVec.ofNat w n).toNat = Nat.mod n (Nat.pow 2 w) :=
+def BitVecShift.BitVec.toNat_ofNat (w n : Nat) : (BitVec.ofNat w n).toNat = Nat.mod n (Nat.pow 2 w) :=
   Logic.Eq.trans (BitBlast.Bits.wofNat_val w n) (Logic.Eq.symm (BitBlast.Bits.mod_pow w n))
 
 -- A left shift by `j` of a number below `2^(w+j)`: the low `w+j` bits are `2^j` times
 -- the low `w` bits. (This is the stage identity: `concat`ing `j` zero bits below the low
 -- `w` bits of `a` is `a * 2^j` taken to `w+j` bits.)
-def Bits.low_shift : (w j a : Nat) →
+def BitVecShift.Bits.low_shift : (w j a : Nat) →
     BitBlast.Bits.low (Nat.add w j) (Nat.mul a (Nat.pow 2 j)) = Nat.mul (BitBlast.Bits.low w a) (Nat.pow 2 j)
   | w, .zero, a =>
     calc BitBlast.Bits.low (Nat.add w 0) (Nat.mul a (Nat.pow 2 0))
@@ -44,63 +44,63 @@ def Bits.low_shift : (w j a : Nat) →
           BitBlast.Bits.congr (fun t => BitBlast.Bits.cons .false (BitBlast.Bits.low W t)) (BitBlast.Bits.div_cons .false q)
          _ = Nat.mul 2 (BitBlast.Bits.low W q) := rfl
          _ = Nat.mul 2 (Nat.mul (BitBlast.Bits.low w a) (Nat.pow 2 j)) :=
-          BitBlast.Bits.congr (Nat.mul 2) (Bits.low_shift w j a)
+          BitBlast.Bits.congr (Nat.mul 2) (BitVecShift.Bits.low_shift w j a)
          _ = Nat.mul (BitBlast.Bits.low w a) (Nat.pow 2 (Nat.succ j)) :=
           nat_ring! 2 * (BitBlast.Bits.low w a * Nat.pow 2 j) = BitBlast.Bits.low w a * (2 * Nat.pow 2 j)
 
 -- a zero word's bits are zero. (`low (succ w) 0` is `2 * low w 0` by computation, so the
 -- step is the induction hypothesis under `2 * _`; stating the intermediate `2 * 0 = 0`
 -- would be `True` by computation and `Logic.Eq.trans` could not chain through it.)
-def Bits.low_zero : (w : Nat) → BitBlast.Bits.low w 0 = 0
+def BitVecShift.Bits.low_zero : (w : Nat) → BitBlast.Bits.low w 0 = 0
   | .zero => rfl
-  | .succ w => BitBlast.Bits.congr (fun t => Nat.mul 2 t) (Bits.low_zero w)
+  | .succ w => BitBlast.Bits.congr (fun t => Nat.mul 2 t) (BitVecShift.Bits.low_zero w)
 
-def BitVec.toNat_zero (j : Nat) : (BitVec.ofNat j 0).toNat = 0 :=
-  Logic.Eq.trans (BitBlast.Bits.wofNat_val j 0) (Bits.low_zero j)
+def BitVecShift.BitVec.toNat_zero (j : Nat) : (BitVec.ofNat j 0).toNat = 0 :=
+  Logic.Eq.trans (BitBlast.Bits.wofNat_val j 0) (BitVecShift.Bits.low_zero j)
 
 -- `concat hi 0…0` (a left shift stage's shape): the low `m+j` bits are `2^j` times
 -- `hi`'s bits. No bound is needed: `toNat` of a word is the low bits.
-def BitVec.toNat_concat_zero {ω m j : Nat} (hi : BitVec m) :
+def BitVecShift.BitVec.toNat_concat_zero {ω m j : Nat} (hi : BitVec m) :
     (BitVec.concat hi (BitVec.ofNat j 0)).toNat
       = BitBlast.Bits.low (Nat.add m j) (Nat.mul hi.toNat (Nat.pow 2 j)) :=
   Logic.Eq.trans
     (Logic.Eq.congrArg (fun t => (BitVec.ofNat (Nat.add m j)
-      (Nat.add (Nat.mul hi.toNat (Nat.pow 2 j)) t)).toNat) (BitVec.toNat_zero j))
+      (Nat.add (Nat.mul hi.toNat (Nat.pow 2 j)) t)).toNat) (BitVecShift.BitVec.toNat_zero j))
     (Logic.Eq.trans
       (BitBlast.Bits.wofNat_val (Nat.add m j) (Nat.add (Nat.mul hi.toNat (Nat.pow 2 j)) 0))
       (BitBlast.Bits.congr (fun t => BitBlast.Bits.low (Nat.add m j) t) (BitBlast.Bits.add_zero (Nat.mul hi.toNat (Nat.pow 2 j)))))
 
 -- the right-shift stage's shape, `0…0 concat lo`
-def BitVec.toNat_concat_zero_left {ω j n : Nat} (lo : BitVec n) :
+def BitVecShift.BitVec.toNat_concat_zero_left {ω j n : Nat} (lo : BitVec n) :
     (BitVec.concat (BitVec.ofNat j 0) lo).toNat = BitBlast.Bits.low (Nat.add j n) lo.toNat :=
   Logic.Eq.trans
     (Logic.Eq.congrArg (fun t => (BitVec.ofNat (Nat.add j n)
-      (Nat.add (Nat.shiftLeft t n) lo.toNat)).toNat) (BitVec.toNat_zero j))
+      (Nat.add (Nat.shiftLeft t n) lo.toNat)).toNat) (BitVecShift.BitVec.toNat_zero j))
     (BitBlast.Bits.wofNat_val (Nat.add j n) lo.toNat)
 
 -- `BitVec.shl` in the same normal form as the barrel's stages. The exponent is capped
 -- at the width (`Word.min k n`), so the lemma is total (at `k >= n` the value is `0`).
-def BitVec.shl_toNat (n k : Nat) (x : BitVec n) :
+def BitVecShift.BitVec.shl_toNat (n k : Nat) (x : BitVec n) :
     (BitVec.shl x k).toNat = BitBlast.Bits.low n (Nat.mul x.toNat (Nat.pow 2 (Word.min k n))) :=
   BitBlast.Bits.wofNat_val n (Nat.mul x.toNat (Nat.pow 2 (Word.min k n)))
 -- ... and with the count itself for a shift below the width.
-def BitVec.shl_toNat_lt (n k : Nat) (x : BitVec n) (hk : Nat.lt k n = .true) :
+def BitVecShift.BitVec.shl_toNat_lt (n k : Nat) (x : BitVec n) (hk : Nat.lt k n = .true) :
     (BitVec.shl x k).toNat = BitBlast.Bits.low n (Nat.mul x.toNat (Nat.pow 2 k)) :=
-  Logic.Eq.trans (BitVec.shl_toNat n k x)
+  Logic.Eq.trans (BitVecShift.BitVec.shl_toNat n k x)
     (BitBlast.Bits.congr (fun t => BitBlast.Bits.low n (Nat.mul x.toNat (Nat.pow 2 t))) (Word.min_left hk))
 
 -- `a / 1 = a` (the barrel's `slice 0 w x` is `x >> 0`)
-def Bits.div_one (a : Nat) : Nat.div a 1 = a :=
+def BitVecShift.Bits.div_one (a : Nat) : Nat.div a 1 = a :=
   transp (fun t _ => Nat.divGo a t 1 = a)
     (BitBlast.Bits.divGoG 1 0 rfl a a (BitBlast.Bits.le_refl a))
     (nat_ring! 1 * a + 0 = a)
 
-def Bits.shiftRight_zero (a : Nat) : Nat.shiftRight a 0 = a := Bits.div_one a
+def BitVecShift.Bits.shiftRight_zero (a : Nat) : Nat.shiftRight a 0 = a := BitVecShift.Bits.div_one a
 
 -- Taking the low `w` bits of the low `v` bits, `w ≤ v`, is taking the low `w` bits.
 -- (A `Nat.le w v` is `Nat.lt w (succ v)`, so the `succ`/`succ` case below is the
 -- hypothesis the induction needs, unchanged.)
-def Bits.low_low : (w v n : Nat) → Nat.le w v = .true → BitBlast.Bits.low w (BitBlast.Bits.low v n) = BitBlast.Bits.low w n
+def BitVecShift.Bits.low_low : (w v n : Nat) → Nat.le w v = .true → BitBlast.Bits.low w (BitBlast.Bits.low v n) = BitBlast.Bits.low w n
   | .zero, _, _, _ => rfl
   | .succ w, .zero, _, h => absurd (Sat.contra (Nat.le (Nat.succ w) .zero) h (BitBlast.Bits.ltz w))
   | .succ w, .succ v, n, h =>
@@ -110,44 +110,44 @@ def Bits.low_low : (w v n : Nat) → Nat.le w v = .true → BitBlast.Bits.low w 
       (Logic.Eq.trans
         (BitBlast.Bits.congr (fun t => BitBlast.Bits.cons (Nat.isOdd n) (BitBlast.Bits.low w t))
           (BitBlast.Bits.div_cons (Nat.isOdd n) (BitBlast.Bits.low v (Nat.div n 2))))
-        (BitBlast.Bits.congr (BitBlast.Bits.cons (Nat.isOdd n)) (Bits.low_low w v (Nat.div n 2) h)))
+        (BitBlast.Bits.congr (BitBlast.Bits.cons (Nat.isOdd n)) (BitVecShift.Bits.low_low w v (Nat.div n 2) h)))
 
 -- ## Right shifts (SRLI/SRAI)
 
 -- `low w n = n` when `n` is below `2^w`: the stage's fill word and slice are already
 -- words, so their `low` is the identity.
-def Bits.low_of_lt : (w n : Nat) → Nat.lt n (Nat.pow 2 w) = .true → BitBlast.Bits.low w n = n
+def BitVecShift.Bits.low_of_lt : (w n : Nat) → Nat.lt n (Nat.pow 2 w) = .true → BitBlast.Bits.low w n = n
   | .zero, n, h => Logic.Eq.symm (BitBlast.Bits.lt_one n h)
   | .succ w, n, h =>
     let P := Nat.pow 2 w;
     let hh : Nat.lt (Nat.div n 2) P = .true :=
       transp (fun t _ => Nat.lt t P = .true) (BitBlast.Bits.half_lt n P h) (Logic.Eq.symm (BitBlast.Bits.div2 n));
     Logic.Eq.trans
-      (BitBlast.Bits.congr (fun t => BitBlast.Bits.cons (Nat.isOdd n) t) (Bits.low_of_lt w (Nat.div n 2) hh))
+      (BitBlast.Bits.congr (fun t => BitBlast.Bits.cons (Nat.isOdd n) t) (BitVecShift.Bits.low_of_lt w (Nat.div n 2) hh))
       (BitBlast.Bits.ndecomp n)
 
 -- `high` twice: `(n / 2^j) / 2^k = n / 2^(j+k)` (the composition of two right stages).
-def Bits.high_high : (k j n : Nat) → BitBlast.Bits.high k (BitBlast.Bits.high j n) = BitBlast.Bits.high (Nat.add j k) n
+def BitVecShift.Bits.high_high : (k j n : Nat) → BitBlast.Bits.high k (BitBlast.Bits.high j n) = BitBlast.Bits.high (Nat.add j k) n
   | k, .zero, n => rfl
-  | k, .succ j, n => Bits.high_high k j (Nat.div n 2)
+  | k, .succ j, n => BitVecShift.Bits.high_high k j (Nat.div n 2)
 
 -- `n < 2^(j+m)` gives `high j n < 2^m` (the stage's `high` part fits its width).
-def Bits.high_lt : (j m n : Nat) → Nat.lt n (Nat.pow 2 (Nat.add j m)) = .true →
+def BitVecShift.Bits.high_lt : (j m n : Nat) → Nat.lt n (Nat.pow 2 (Nat.add j m)) = .true →
     Nat.lt (BitBlast.Bits.high j n) (Nat.pow 2 m) = .true
   | .zero, m, n, h => h
   | .succ j, m, n, h =>
     let hh : Nat.lt (Nat.div n 2) (Nat.pow 2 (Nat.add j m)) = .true :=
       transp (fun t _ => Nat.lt t (Nat.pow 2 (Nat.add j m)) = .true)
         (BitBlast.Bits.half_lt n (Nat.pow 2 (Nat.add j m)) h) (Logic.Eq.symm (BitBlast.Bits.div2 n));
-    Bits.high_lt j m (Nat.div n 2) hh
+    BitVecShift.Bits.high_lt j m (Nat.div n 2) hh
 
 -- `high j n < 2^nwidth` for any `nwidth` the number is below (a `high` part never grows).
-def Bits.high_lt_pow (j m n : Nat) (h : Nat.lt n (Nat.pow 2 m) = .true) :
+def BitVecShift.Bits.high_lt_pow (j m n : Nat) (h : Nat.lt n (Nat.pow 2 m) = .true) :
     Nat.lt (BitBlast.Bits.high j n) (Nat.pow 2 m) = .true :=
   Nat.lt_of_le_of_lt (BitBlast.Bits.high j n) n (Nat.pow 2 m) (BitBlast.Bits.high_le j n) h
 
 -- `(A · 2^k + B) / 2^k = A + B / 2^k`, for any `B` (no bound: `div` keeps the remainder).
-def Bits.div_add_pow (k A B : Nat) :
+def BitVecShift.Bits.div_add_pow (k A B : Nat) :
     Nat.div (Nat.add (Nat.mul A (Nat.pow 2 k)) B) (Nat.pow 2 k)
       = Nat.add A (Nat.div B (Nat.pow 2 k)) :=
   let P := Nat.pow 2 k;
@@ -170,63 +170,63 @@ def Bits.div_add_pow (k A B : Nat) :
     (BitBlast.Bits.congr (Nat.add A) (Logic.Eq.symm (BitBlast.Bits.div_pow k B)))
 
 -- The `high` form of the same identity: `(A · 2^k + B) >> k = A + B >> k`.
-def Bits.high_add_pow (k A B : Nat) :
+def BitVecShift.Bits.high_add_pow (k A B : Nat) :
     BitBlast.Bits.high k (Nat.add (Nat.mul A (Nat.pow 2 k)) B) = Nat.add A (BitBlast.Bits.high k B) :=
   Logic.Eq.trans
     (Logic.Eq.symm (BitBlast.Bits.div_pow k (Nat.add (Nat.mul A (Nat.pow 2 k)) B)))
     (Logic.Eq.trans
-      (Bits.div_add_pow k A B)
+      (BitVecShift.Bits.div_add_pow k A B)
       (BitBlast.Bits.congr (Nat.add A) (BitBlast.Bits.div_pow k B)))
 
 -- `high (low (k+m))`: the second right stage sees through the first stage's `low`.
-def Bits.high_low : (k m n : Nat) →
+def BitVecShift.Bits.high_low : (k m n : Nat) →
     BitBlast.Bits.high k (BitBlast.Bits.low (Nat.add k m) n) = BitBlast.Bits.low m (BitBlast.Bits.high k n)
   | .zero, m, n => rfl
   | .succ k, m, n =>
     Logic.Eq.trans
       (BitBlast.Bits.congr (fun t => BitBlast.Bits.high k t) (BitBlast.Bits.div_cons (Nat.isOdd n) (BitBlast.Bits.low (Nat.add k m) (Nat.div n 2))))
-      (Bits.high_low k m (Nat.div n 2))
+      (BitVecShift.Bits.high_low k m (Nat.div n 2))
 
 -- `BitVec.lshr` in the barrel's normal form
-def BitVec.lshr_toNat (n k : Nat) (x : BitVec n) :
+def BitVecShift.BitVec.lshr_toNat (n k : Nat) (x : BitVec n) :
     (BitVec.lshr x k).toNat = BitBlast.Bits.high k x.toNat :=
   BitBlast.Bits.wshr_val x k
 
 -- ... and the same under the width's `low` (the form a stage produces)
-def BitVec.lshr_low_toNat (n k : Nat) (x : BitVec n) :
+def BitVecShift.BitVec.lshr_low_toNat (n k : Nat) (x : BitVec n) :
     (BitVec.lshr x k).toNat = BitBlast.Bits.low n (BitBlast.Bits.high k x.toNat) :=
-  Logic.Eq.trans (BitVec.lshr_toNat n k x)
-    (Logic.Eq.symm (Bits.low_of_lt n (BitBlast.Bits.high k x.toNat)
-      (Bits.high_lt_pow k n x.toNat (Word.UIntN.toNat_lt x))))
+  Logic.Eq.trans (BitVecShift.BitVec.lshr_toNat n k x)
+    (Logic.Eq.symm (BitVecShift.Bits.low_of_lt n (BitBlast.Bits.high k x.toNat)
+      (BitVecShift.Bits.high_lt_pow k n x.toNat (Word.UIntN.toNat_lt x))))
 
 -- `min x 0 = 0` (for `Hw.and 0 b = 0`, where `land`'s value is `min (land a b) a`)
-def Bits.min_zero (x : Nat) : Word.min x 0 = 0 :=
+def BitVecShift.Bits.min_zero (x : Nat) : Word.min x 0 = 0 :=
   Logic.Eq.trans (BitBlast.Bits.congr (fun t => Word.pick t x 0) (BitBlast.Bits.ltz x)) rfl
 
 -- `0 · Y + X = X`, with `Y` symbolic (a zero fill's contribution; stated for a variable
 -- so that the kernel never has to compute a large `2^n`)
-def Bits.zero_mul_add (Y X : Nat) : Nat.add (Nat.mul 0 Y) X = X := rfl
+def BitVecShift.Bits.zero_mul_add (Y X : Nat) : Nat.add (Nat.mul 0 Y) X = X := rfl
 
 -- `Hw.and 0 b = 0` at any width: SRLI's barrel fill (`Hw.and d.alt (bit 31 a)`, with
 -- `d.alt = 0`) is the zero word.
-def BitVec.and_zero_left {0 n : Nat} (b : BitVec n) :
+def BitVecShift.BitVec.and_zero_left {0 n : Nat} (b : BitVec n) :
     BitVec.and (BitVec.ofNat n 0) b = BitVec.ofNat n 0 :=
   Word.UIntN.ext (BitVec.and (BitVec.ofNat n 0) b) (BitVec.ofNat n 0)
     (Logic.Eq.trans
       (Logic.Eq.trans
         (BitBlast.Bits.congr (fun t => Word.min (Nat.land t b.toNat) t)
-          (Logic.Eq.trans (BitBlast.Bits.wofNat_val n 0) (Bits.low_zero n)))
-        (Bits.min_zero (Nat.land 0 b.toNat)))
-      (Logic.Eq.symm (BitVec.toNat_zero n)))
+          (Logic.Eq.trans (BitBlast.Bits.wofNat_val n 0) (BitVecShift.Bits.low_zero n)))
+        (BitVecShift.Bits.min_zero (Nat.land 0 b.toNat)))
+      (Logic.Eq.symm (BitVecShift.BitVec.toNat_zero n)))
 
 -- ... and its value (a right-shift stage's zero fill keeps the `Nat` symbolic)
-def BitVec.and_zero_toNat (b : BitVec 1) : (BitVec.and (BitVec.ofNat 1 0) b).toNat = 0 :=
+def BitVecShift.BitVec.and_zero_toNat (b : BitVec 1) : (BitVec.and (BitVec.ofNat 1 0) b).toNat = 0 :=
   Logic.Or.elim (BitVec.UIntN.cases1 b)
     (fun e => transp (fun t _ => (BitVec.and (BitVec.ofNat 1 0) t).toNat = 0) rfl (Logic.Eq.symm e))
     (fun e => transp (fun t _ => (BitVec.and (BitVec.ofNat 1 0) t).toNat = 0) rfl (Logic.Eq.symm e))
 
 -- `Hw.and 1 b = b` for a one-bit `b`: SRAI's fill (`d.alt = 1`) is the sign bit.
-def BitVec.and_one_left (b : BitVec 1) :
+def BitVecShift.BitVec.and_one_left (b : BitVec 1) :
     BitVec.and (BitVec.ofNat 1 1) b = b :=
   Logic.Or.elim (BitVec.UIntN.cases1 b)
     (fun e => transp (fun t _ => BitVec.and (BitVec.ofNat 1 1) t = t) rfl (Logic.Eq.symm e))
@@ -234,14 +234,14 @@ def BitVec.and_one_left (b : BitVec 1) :
 
 -- One right barrel stage: `j` fill bits on top of the low `m` bits of `x >> j`, at
 -- width `j + m` (the barrel's `shift1`…`shift16`, whose `m` is `32 - j`).
-def BitVec.shrStage (m j : Nat) (f : BitVec j) (x : BitVec (Nat.add m j)) : BitVec (Nat.add j m) :=
+def BitVecShift.BitVec.shrStage (m j : Nat) (f : BitVec j) (x : BitVec (Nat.add m j)) : BitVec (Nat.add j m) :=
   BitVec.concat f (BitVec.ofNat m (Nat.shiftRight x.toNat j))
 
 -- Its bits: the low `j+m` bits of `f · 2^m + (x >> j)`. No bound is needed: the sum
 -- stays under `low`, and the composition lemmas (`low_low`, `high_low`, `high_add_pow`)
 -- never take it out.
-def BitVec.shrStage_toNat (m j : Nat) (f : BitVec j) (x : BitVec (Nat.add m j)) :
-    (BitVec.shrStage m j f x).toNat
+def BitVecShift.BitVec.shrStage_toNat (m j : Nat) (f : BitVec j) (x : BitVec (Nat.add m j)) :
+    (BitVecShift.BitVec.shrStage m j f x).toNat
       = BitBlast.Bits.low (Nat.add j m) (Nat.add (Nat.mul f.toNat (Nat.pow 2 m))
           (BitBlast.Bits.low m (BitBlast.Bits.high j x.toNat))) :=
   let lo : BitVec m := BitVec.ofNat m (Nat.shiftRight x.toNat j);
@@ -256,8 +256,8 @@ def BitVec.shrStage_toNat (m j : Nat) (f : BitVec j) (x : BitVec (Nat.add m j)) 
 
 -- Padding a `low` with a lower one: `low v (low w n) = low w n` for `w ≤ v` (the
 -- outside-in dual of `low_low`; a right stage's slice is a `low` inside the stage's own).
-def Bits.low_low_rev : (w v n : Nat) → Nat.le w v = .true → BitBlast.Bits.low v (BitBlast.Bits.low w n) = BitBlast.Bits.low w n
-  | .zero, v, n, _ => Bits.low_zero v
+def BitVecShift.Bits.low_low_rev : (w v n : Nat) → Nat.le w v = .true → BitBlast.Bits.low v (BitBlast.Bits.low w n) = BitBlast.Bits.low w n
+  | .zero, v, n, _ => BitVecShift.Bits.low_zero v
   | .succ w, .zero, n, h => absurd (Sat.contra (Nat.le (Nat.succ w) .zero) h (BitBlast.Bits.ltz w))
   | .succ w, .succ v, n, h =>
     Logic.Eq.trans
@@ -266,27 +266,27 @@ def Bits.low_low_rev : (w v n : Nat) → Nat.le w v = .true → BitBlast.Bits.lo
       (Logic.Eq.trans
         (BitBlast.Bits.congr (fun t => BitBlast.Bits.cons (Nat.isOdd n) (BitBlast.Bits.low v t))
           (BitBlast.Bits.div_cons (Nat.isOdd n) (BitBlast.Bits.low w (Nat.div n 2))))
-        (BitBlast.Bits.congr (BitBlast.Bits.cons (Nat.isOdd n)) (Bits.low_low_rev w v (Nat.div n 2) h)))
+        (BitBlast.Bits.congr (BitBlast.Bits.cons (Nat.isOdd n)) (BitVecShift.Bits.low_low_rev w v (Nat.div n 2) h)))
 
 -- One left barrel stage: the low `m` bits of `x` with `j` zero bits below, at width
 -- `m + j` (the barrel's `shift1`…`shift16`, whose `m` is `32 - j`).
-def BitVec.shlStage (m j : Nat) (x : BitVec (Nat.add m j)) : BitVec (Nat.add m j) :=
+def BitVecShift.BitVec.shlStage (m j : Nat) (x : BitVec (Nat.add m j)) : BitVec (Nat.add m j) :=
   BitVec.concat (BitVec.ofNat m (Nat.shiftRight x.toNat 0)) (BitVec.ofNat j 0)
 
 -- Its bits: the low `m+j` bits of `x * 2^j` (the stage only keeps `x`'s low `m` bits,
 -- and `low_shift` says the rest was shifted out anyway).
-def BitVec.shlStage_toNat (m j : Nat) (x : BitVec (Nat.add m j)) :
-    (BitVec.shlStage m j x).toNat = BitBlast.Bits.low (Nat.add m j) (Nat.mul x.toNat (Nat.pow 2 j)) :=
+def BitVecShift.BitVec.shlStage_toNat (m j : Nat) (x : BitVec (Nat.add m j)) :
+    (BitVecShift.BitVec.shlStage m j x).toNat = BitBlast.Bits.low (Nat.add m j) (Nat.mul x.toNat (Nat.pow 2 j)) :=
   Logic.Eq.trans
     (Logic.Eq.trans
-      (BitVec.toNat_concat_zero (BitVec.ofNat m (Nat.shiftRight x.toNat 0)))
+      (BitVecShift.BitVec.toNat_concat_zero (BitVec.ofNat m (Nat.shiftRight x.toNat 0)))
       (BitBlast.Bits.congr (fun t => BitBlast.Bits.low (Nat.add m j) (Nat.mul t (Nat.pow 2 j)))
         (Logic.Eq.trans
           (BitBlast.Bits.wofNat_val m (Nat.shiftRight x.toNat 0))
-          (BitBlast.Bits.congr (fun s => BitBlast.Bits.low m s) (Bits.shiftRight_zero x.toNat)))))
+          (BitBlast.Bits.congr (fun s => BitBlast.Bits.low m s) (BitVecShift.Bits.shiftRight_zero x.toNat)))))
     (Logic.Eq.trans
-      (BitBlast.Bits.congr (fun t => BitBlast.Bits.low (Nat.add m j) t) (Logic.Eq.symm (Bits.low_shift m j x.toNat)))
-      (Bits.low_low (Nat.add m j) (Nat.add m j)
+      (BitBlast.Bits.congr (fun t => BitBlast.Bits.low (Nat.add m j) t) (Logic.Eq.symm (BitVecShift.Bits.low_shift m j x.toNat)))
+      (BitVecShift.Bits.low_low (Nat.add m j) (Nat.add m j)
         (Nat.mul x.toNat (Nat.pow 2 j)) (BitBlast.Bits.le_refl (Nat.add m j))))
 
 -- ## The arithmetic of an arithmetic shift (SRAI)
@@ -298,7 +298,7 @@ def BitVec.shlStage_toNat (m j : Nat) (x : BitVec (Nat.add m j)) :
 -- today; `wiz-notes/rv-shift-lemmas.md` §7).
 
 -- `2^(a+b) = 2^a · 2^b`
-def Bits.pow_add : (a b : Nat) → Nat.pow 2 (Nat.add a b) = Nat.mul (Nat.pow 2 a) (Nat.pow 2 b)
+def BitVecShift.Bits.pow_add : (a b : Nat) → Nat.pow 2 (Nat.add a b) = Nat.mul (Nat.pow 2 a) (Nat.pow 2 b)
   | a, .zero =>
     Logic.Eq.trans
       (BitBlast.Bits.congr (fun t => Nat.pow 2 t) (BitBlast.Bits.add_zero a))
@@ -308,31 +308,31 @@ def Bits.pow_add : (a b : Nat) → Nat.pow 2 (Nat.add a b) = Nat.mul (Nat.pow 2 
       (transp (fun t _ => Nat.pow 2 t = Nat.mul 2 (Nat.pow 2 (Nat.add a b)))
         rfl (Logic.Eq.symm (BitBlast.Bits.add_succ a b)))
       (Logic.Eq.trans
-        (BitBlast.Bits.congr (Nat.mul 2) (Bits.pow_add a b))
+        (BitBlast.Bits.congr (Nat.mul 2) (BitVecShift.Bits.pow_add a b))
         (nat_ring! 2 * (Nat.pow 2 a * Nat.pow 2 b) = Nat.pow 2 a * (2 * Nat.pow 2 b)))
 
 -- `2^w = 2^k · 2^(w-k)` for `k ≤ w`
-def Bits.pow_sub (w k : Nat) (hk : Nat.le k w = .true) :
+def BitVecShift.Bits.pow_sub (w k : Nat) (hk : Nat.le k w = .true) :
     Nat.pow 2 w = Nat.mul (Nat.pow 2 k) (Nat.pow 2 (Nat.sub w k)) :=
   transp (fun t _ => Nat.pow 2 t = Nat.mul (Nat.pow 2 k) (Nat.pow 2 (Nat.sub w k)))
-    (Bits.pow_add k (Nat.sub w k)) (Nat.add_sub_of_le k w hk)
+    (BitVecShift.Bits.pow_add k (Nat.sub w k)) (Nat.add_sub_of_le k w hk)
 
 -- `x < m` gives `x / m = 0`
-def Bits.div_small : (x m : Nat) → Nat.lt x m = .true → Nat.div x m = 0
+def BitVecShift.Bits.div_small : (x m : Nat) → Nat.lt x m = .true → Nat.div x m = 0
   | .zero, .zero, _ => rfl
   | .zero, .succ _, _ => rfl
   | .succ x, .zero, _ => rfl
   | .succ x, .succ m, h => BitBlast.Bits.divGo_small (Nat.succ x) (Nat.succ x) (Nat.succ m) h
 
 -- `a - b ≤ a`
-def Bits.sub_le_self : (a b : Nat) → Nat.le (Nat.sub a b) a = .true
+def BitVecShift.Bits.sub_le_self : (a b : Nat) → Nat.le (Nat.sub a b) a = .true
   | a, .zero => BitBlast.Bits.le_refl a
   | a, .succ b =>
     BitBlast.Bits.le_trans (Nat.sub a (Nat.succ b)) (Nat.sub a b) a
-      (BitBlast.Bits.pred_le (Nat.sub a b)) (Bits.sub_le_self a b)
+      (BitBlast.Bits.pred_le (Nat.sub a b)) (BitVecShift.Bits.sub_le_self a b)
 
 -- `A + Q - 1 = A + (Q - 1)` for `Q ≥ 1`
-def Bits.add_sub_one (A Q : Nat) (hQ : Nat.lt 0 Q = .true) :
+def BitVecShift.Bits.add_sub_one (A Q : Nat) (hQ : Nat.lt 0 Q = .true) :
     Nat.sub (Nat.add A Q) 1 = Nat.add A (BitBlast.Bits.dec Q) :=
   Logic.Eq.trans
     (BitBlast.Bits.congr (fun t => Nat.sub (Nat.add A t) 1) (BitBlast.Bits.pos_succ Q hQ))
@@ -340,7 +340,7 @@ def Bits.add_sub_one (A Q : Nat) (hQ : Nat.lt 0 Q = .true) :
       (refl (Nat.add A (BitBlast.Bits.dec Q))) (Logic.Eq.symm (BitBlast.Bits.add_succ A (BitBlast.Bits.dec Q))))
 
 -- `P · (Q-1) + (P-1) = P·Q - 1` for `P ≥ 1`, `Q ≥ 1`
-def Bits.dec_mul (P Q : Nat) (hP : Nat.lt 0 P = .true) (hQ : Nat.lt 0 Q = .true) :
+def BitVecShift.Bits.dec_mul (P Q : Nat) (hP : Nat.lt 0 P = .true) (hQ : Nat.lt 0 Q = .true) :
     Nat.add (Nat.mul P (BitBlast.Bits.dec Q)) (BitBlast.Bits.dec P) = BitBlast.Bits.dec (Nat.mul P Q) :=
   Logic.Eq.symm
     (Logic.Eq.trans
@@ -352,12 +352,12 @@ def Bits.dec_mul (P Q : Nat) (hP : Nat.lt 0 P = .true) (hQ : Nat.lt 0 Q = .true)
           (Logic.Eq.symm (Nat.add_comm (Nat.mul P (BitBlast.Bits.dec Q)) (BitBlast.Bits.dec P))))))
 
 -- `Q ≤ P · Q` for `P ≥ 1`
-def Bits.le_mul_self (P Q : Nat) (hP : Nat.lt 0 P = .true) : Nat.le Q (Nat.mul P Q) = .true :=
+def BitVecShift.Bits.le_mul_self (P Q : Nat) (hP : Nat.lt 0 P = .true) : Nat.le Q (Nat.mul P Q) = .true :=
   transp (fun t _ => Nat.le Q (Nat.mul t Q) = .true)
     (Nat.le_add_right Q (Nat.mul (BitBlast.Bits.dec P) Q)) (Logic.Eq.symm (BitBlast.Bits.pos_succ P hP))
 
 -- The ones-fill identity: `2^w - 1 - ((2^w - 1 - a) >> k) = (2^w - 2^(w-k)) + (a >> k)`.
-def Bits.sub_one_high (w k a : Nat) (hk : Nat.le k w = .true) (ha : Nat.lt a (Nat.pow 2 w) = .true) :
+def BitVecShift.Bits.sub_one_high (w k a : Nat) (hk : Nat.le k w = .true) (ha : Nat.lt a (Nat.pow 2 w) = .true) :
     Nat.sub (BitBlast.Bits.dec (Nat.pow 2 w)) (BitBlast.Bits.high k (Nat.sub (BitBlast.Bits.dec (Nat.pow 2 w)) a))
       = Nat.add (Nat.sub (Nat.pow 2 w) (Nat.pow 2 (Nat.sub w k))) (BitBlast.Bits.high k a) :=
   let M := Nat.pow 2 w;
@@ -371,7 +371,7 @@ def Bits.sub_one_high (w k a : Nat) (hk : Nat.le k w = .true) (ha : Nat.lt a (Na
   let hq : Nat.lt 0 Q = .true := Word.pow_pos (Nat.sub w k);
   let hM : Nat.lt 0 M = .true := Word.pow_pos w;
   let hlt : Nat.lt h Q = .true :=
-    Bits.high_lt k (Nat.sub w k) a
+    BitVecShift.Bits.high_lt k (Nat.sub w k) a
       (transp (fun t _ => Nat.lt a (Nat.pow 2 t) = .true) ha (Logic.Eq.symm (Nat.add_sub_of_le k w hk)));
   let hle : Nat.le h (BitBlast.Bits.dec Q) = .true := BitBlast.Bits.lt_le_pred h Q hlt;
   let lle : Nat.le l (BitBlast.Bits.dec P) = .true := BitBlast.Bits.lt_le_pred l P (BitBlast.Bits.low_lt k a);
@@ -380,9 +380,9 @@ def Bits.sub_one_high (w k a : Nat) (hk : Nat.le k w = .true) (ha : Nat.lt a (Na
     Logic.Eq.trans (Nat.add_comm X h) (Nat.add_sub_of_le h (BitBlast.Bits.dec Q) hle);
   let eY : Nat.add Y l = BitBlast.Bits.dec P :=
     Logic.Eq.trans (Nat.add_comm Y l) (Nat.add_sub_of_le l (BitBlast.Bits.dec P) lle);
-  let epow : M = Nat.mul P Q := Bits.pow_sub w k hk;
+  let epow : M = Nat.mul P Q := BitVecShift.Bits.pow_sub w k hk;
   let edec : Nat.add (Nat.mul P (BitBlast.Bits.dec Q)) (BitBlast.Bits.dec P) = BitBlast.Bits.dec M :=
-    Logic.Eq.trans (Bits.dec_mul P Q hp hq) (Logic.Eq.symm (BitBlast.Bits.congr BitBlast.Bits.dec epow));
+    Logic.Eq.trans (BitVecShift.Bits.dec_mul P Q hp hq) (Logic.Eq.symm (BitBlast.Bits.congr BitBlast.Bits.dec epow));
   let esum : Nat.add (Nat.add (Nat.mul P X) Y) a = BitBlast.Bits.dec M :=
     Logic.Eq.trans
       (Logic.Eq.trans
@@ -402,10 +402,10 @@ def Bits.sub_one_high (w k a : Nat) (hk : Nat.le k w = .true) (ha : Nat.lt a (Na
               (Nat.add_sub_of_le a (BitBlast.Bits.dec M) hle_a)))));
   let Ylt : Nat.lt Y P = .true :=
     Nat.lt_of_le_of_lt Y (BitBlast.Bits.dec P) P
-      (Bits.sub_le_self (BitBlast.Bits.dec P) l)
+      (BitVecShift.Bits.sub_le_self (BitBlast.Bits.dec P) l)
       (transp (fun t _ => Nat.lt t P = .true) (Word.pred_lt P hp) (BitBlast.Bits.sub_one P));
   let Ydiv : BitBlast.Bits.high k Y = 0 :=
-    Logic.Eq.trans (Logic.Eq.symm (BitBlast.Bits.div_pow k Y)) (Bits.div_small Y P Ylt);
+    Logic.Eq.trans (Logic.Eq.symm (BitBlast.Bits.div_pow k Y)) (BitVecShift.Bits.div_small Y P Ylt);
   let eH : BitBlast.Bits.high k (Nat.sub (BitBlast.Bits.dec M) a) = X :=
     Logic.Eq.trans
       (BitBlast.Bits.congr (fun t => BitBlast.Bits.high k t) n_eq)
@@ -413,22 +413,22 @@ def Bits.sub_one_high (w k a : Nat) (hk : Nat.le k w = .true) (ha : Nat.lt a (Na
         (BitBlast.Bits.congr (fun t => BitBlast.Bits.high k t)
           (BitBlast.Bits.congr (fun s => Nat.add s Y) (Nat.mul_comm P X)))
         (Logic.Eq.trans
-          (Bits.high_add_pow k X Y)
+          (BitVecShift.Bits.high_add_pow k X Y)
           (Logic.Eq.trans (BitBlast.Bits.congr (Nat.add X) Ydiv) (BitBlast.Bits.add_zero X))));
   let hQM : Nat.le Q M = .true :=
-    transp (fun t _ => Nat.le Q t = .true) (Bits.le_mul_self P Q hp) (Logic.Eq.symm epow);
+    transp (fun t _ => Nat.le Q t = .true) (BitVecShift.Bits.le_mul_self P Q hp) (Logic.Eq.symm epow);
   let hleX2 : Nat.le (BitBlast.Bits.dec Q) (BitBlast.Bits.dec M) = .true :=
     transp (fun t _ => Nat.lt (BitBlast.Bits.dec Q) t = .true)
       (transp (fun t _ => Nat.lt t (Nat.succ M) = .true) hQM (BitBlast.Bits.pos_succ Q hq))
       (BitBlast.Bits.pos_succ M hM);
   let hleX : Nat.le X (BitBlast.Bits.dec M) = .true :=
-    BitBlast.Bits.le_trans X (BitBlast.Bits.dec Q) (BitBlast.Bits.dec M) (Bits.sub_le_self (BitBlast.Bits.dec Q) h) hleX2;
+    BitBlast.Bits.le_trans X (BitBlast.Bits.dec Q) (BitBlast.Bits.dec M) (BitVecShift.Bits.sub_le_self (BitBlast.Bits.dec Q) h) hleX2;
   let step1 : Nat.add (Nat.add (Nat.sub M Q) h) X = Nat.add (Nat.sub M Q) (Nat.add h X) :=
     Nat.add_assoc (Nat.sub M Q) h X;
   let step2 : Nat.add (Nat.sub M Q) (Nat.add h X) = Nat.add (Nat.sub M Q) (BitBlast.Bits.dec Q) :=
     BitBlast.Bits.congr (fun t => Nat.add (Nat.sub M Q) t) (Logic.Eq.trans (Nat.add_comm h X) eX);
   let step3 : Nat.add (Nat.sub M Q) (BitBlast.Bits.dec Q) = Nat.sub (Nat.add (Nat.sub M Q) Q) 1 :=
-    Logic.Eq.symm (Bits.add_sub_one (Nat.sub M Q) Q hq);
+    Logic.Eq.symm (BitVecShift.Bits.add_sub_one (Nat.sub M Q) Q hq);
   let step4 : Nat.sub (Nat.add (Nat.sub M Q) Q) 1 = Nat.sub M 1 :=
     BitBlast.Bits.congr (fun t => Nat.sub t 1)
       (Logic.Eq.trans (Nat.add_comm (Nat.sub M Q) Q) (Nat.add_sub_of_le Q M hQM));
@@ -443,34 +443,34 @@ def Bits.sub_one_high (w k a : Nat) (hk : Nat.le k w = .true) (ha : Nat.lt a (Na
 
 -- `(A · 2^(i+k) + B) >> k = A · 2^i + B >> k`: the stage-chain step (the exponents stay
 -- symbolic, so the instance is a genuine equation rather than a `Nat`-normalizer `True`)
-def Bits.high_add_pow_l (i k A B : Nat) :
+def BitVecShift.Bits.high_add_pow_l (i k A B : Nat) :
     BitBlast.Bits.high k (Nat.add (Nat.mul A (Nat.pow 2 (Nat.add i k))) B)
       = Nat.add (Nat.mul A (Nat.pow 2 i)) (BitBlast.Bits.high k B) :=
   transp (fun t _ => BitBlast.Bits.high k (Nat.add (Nat.mul A t) B) = Nat.add (Nat.mul A (Nat.pow 2 i)) (BitBlast.Bits.high k B))
     (Logic.Eq.trans
       (BitBlast.Bits.congr (fun t => BitBlast.Bits.high k (Nat.add t B))
         (nat_ring! A * (Nat.pow 2 i * Nat.pow 2 k) = A * Nat.pow 2 i * Nat.pow 2 k))
-      (Bits.high_add_pow k (Nat.mul A (Nat.pow 2 i)) B))
-    (Logic.Eq.symm (Bits.pow_add i k))
+      (BitVecShift.Bits.high_add_pow k (Nat.mul A (Nat.pow 2 i)) B))
+    (Logic.Eq.symm (BitVecShift.Bits.pow_add i k))
 
 -- The same identity with `2^w - 1` (rather than `BitBlast.Bits.dec`) at the top
-def Bits.sub_one_high' (w k a : Nat) (hk : Nat.le k w = .true) (ha : Nat.lt a (Nat.pow 2 w) = .true) :
+def BitVecShift.Bits.sub_one_high' (w k a : Nat) (hk : Nat.le k w = .true) (ha : Nat.lt a (Nat.pow 2 w) = .true) :
     Nat.sub (Nat.sub (Nat.pow 2 w) 1) (BitBlast.Bits.high k (Nat.sub (Nat.sub (Nat.pow 2 w) 1) a))
       = Nat.add (Nat.sub (Nat.pow 2 w) (Nat.pow 2 (Nat.sub w k))) (BitBlast.Bits.high k a) :=
   transp (fun t _ => Nat.sub t (BitBlast.Bits.high k (Nat.sub t a))
       = Nat.add (Nat.sub (Nat.pow 2 w) (Nat.pow 2 (Nat.sub w k))) (BitBlast.Bits.high k a))
-    (Bits.sub_one_high w k a hk ha) (Logic.Eq.symm (BitBlast.Bits.sub_one (Nat.pow 2 w)))
+    (BitVecShift.Bits.sub_one_high w k a hk ha) (Logic.Eq.symm (BitBlast.Bits.sub_one (Nat.pow 2 w)))
 
 -- Ones fill as a product: `2^(k+m) - 2^m = (2^k - 1) · 2^m` (the form a barrel stage
 -- produces, so the concrete `k` need not be evaluated)
-def Bits.sub_pow_ones (k m : Nat) :
+def BitVecShift.Bits.sub_pow_ones (k m : Nat) :
     Nat.sub (Nat.pow 2 (Nat.add k m)) (Nat.pow 2 m)
       = Nat.mul (Nat.sub (Nat.pow 2 k) 1) (Nat.pow 2 m) :=
   let P := Nat.pow 2 k;
   let Q := Nat.pow 2 m;
   let eP : P = Nat.succ (BitBlast.Bits.dec P) := BitBlast.Bits.pos_succ P (Word.pow_pos k);
   Logic.Eq.trans
-    (BitBlast.Bits.congr (fun t => Nat.sub t Q) (Bits.pow_add k m))
+    (BitBlast.Bits.congr (fun t => Nat.sub t Q) (BitVecShift.Bits.pow_add k m))
     (Logic.Eq.trans
       (BitBlast.Bits.congr (fun t => Nat.sub (Nat.mul t Q) Q) eP)
       (Logic.Eq.trans
@@ -480,7 +480,7 @@ def Bits.sub_pow_ones (k m : Nat) :
 -- ## `Word.IntN.shiftRight` (arithmetic shift right) in `toNat` form
 
 -- The clear-sign branch: a logical shift (`min` is `Word.IntN.below`'s).
-def Word.IntN.shiftRight_pos_toNat (w k : Nat) (a : Word.IntN w) (h : Word.IntN.isNeg a = .false) :
+def BitVecShift.Word.IntN.shiftRight_pos_toNat (w k : Nat) (a : Word.IntN w) (h : Word.IntN.isNeg a = .false) :
     (Word.IntN.shiftRight a k).toNat = BitBlast.Bits.high k a.toNat :=
   Logic.Eq.trans
     (transp (fun t _ => (Word.IntN.shiftRightBody w k t a).toNat
@@ -492,8 +492,8 @@ def Word.IntN.shiftRight_pos_toNat (w k : Nat) (a : Word.IntN w) (h : Word.IntN.
         (BitBlast.Bits.min_of_le (BitBlast.Bits.high k a.toNat) a.toNat (BitBlast.Bits.high_le k a.toNat))))
 
 -- The sign-set branch: ones fill. `n = ~a`, `n >> k = 2^(w-k) - 1 - a >> k`, so the
--- branch's `2^w - 1 - (n >> k)` is `(2^w - 2^(w-k)) + (a >> k)` (`Bits.sub_one_high`).
-def Word.IntN.shiftRight_neg_toNat (w k : Nat) (a : Word.IntN w) (h : Word.IntN.isNeg a = .true)
+-- branch's `2^w - 1 - (n >> k)` is `(2^w - 2^(w-k)) + (a >> k)` (`BitVecShift.Bits.sub_one_high`).
+def BitVecShift.Word.IntN.shiftRight_neg_toNat (w k : Nat) (a : Word.IntN w) (h : Word.IntN.isNeg a = .true)
     (hk : Nat.le k w = .true) :
     (Word.IntN.shiftRight a k).toNat
       = Nat.add (Nat.sub (Nat.pow 2 w) (Nat.pow 2 (Nat.sub w k))) (BitBlast.Bits.high k a.toNat) :=
@@ -502,7 +502,7 @@ def Word.IntN.shiftRight_neg_toNat (w k : Nat) (a : Word.IntN w) (h : Word.IntN.
   let n_toNat : n.toNat = Nat.sub (Nat.sub M 1) a.toNat :=
     Logic.Eq.trans (Word.IntN.not_toNat a)
       (BitBlast.Bits.min_of_le (Nat.sub (Nat.sub M 1) a.toNat) (Nat.sub M 1)
-        (Bits.sub_le_self (Nat.sub M 1) a.toNat));
+        (BitVecShift.Bits.sub_le_self (Nat.sub M 1) a.toNat));
   let inner : Word.min (Nat.shiftRight n.toNat k) n.toNat = BitBlast.Bits.high k n.toNat :=
     Logic.Eq.trans
       (BitBlast.Bits.congr (fun t => Word.min t n.toNat) (BitBlast.Bits.div_pow k n.toNat))
@@ -521,30 +521,30 @@ def Word.IntN.shiftRight_neg_toNat (w k : Nat) (a : Word.IntN w) (h : Word.IntN.
     (Logic.Eq.trans
       (Logic.Eq.trans e2
         (BitBlast.Bits.min_of_le (Nat.sub (Nat.sub M 1) (BitBlast.Bits.high k n.toNat)) (Nat.sub M 1)
-          (Bits.sub_le_self (Nat.sub M 1) (BitBlast.Bits.high k n.toNat))))
+          (BitVecShift.Bits.sub_le_self (Nat.sub M 1) (BitBlast.Bits.high k n.toNat))))
       (BitBlast.Bits.congr (fun t => Nat.sub (Nat.sub M 1) (BitBlast.Bits.high k t)) n_toNat))
-    (Bits.sub_one_high' w k a.toNat hk (Word.IntN.toNat_lt a))
+    (BitVecShift.Bits.sub_one_high' w k a.toNat hk (Word.IntN.toNat_lt a))
 
 -- The sign-set branch in the stage's own shape: `(2^k - 1) · 2^(w-k) + a >> k`
-def Word.IntN.shiftRight_neg_ones_toNat (w k : Nat) (a : Word.IntN w) (h : Word.IntN.isNeg a = .true)
+def BitVecShift.Word.IntN.shiftRight_neg_ones_toNat (w k : Nat) (a : Word.IntN w) (h : Word.IntN.isNeg a = .true)
     (hk : Nat.le k w = .true) :
     (Word.IntN.shiftRight a k).toNat
       = Nat.add (Nat.mul (Nat.sub (Nat.pow 2 k) 1) (Nat.pow 2 (Nat.sub w k))) (BitBlast.Bits.high k a.toNat) :=
   Logic.Eq.trans
-    (Word.IntN.shiftRight_neg_toNat w k a h hk)
+    (BitVecShift.Word.IntN.shiftRight_neg_toNat w k a h hk)
     (BitBlast.Bits.congr (fun t => Nat.add t (BitBlast.Bits.high k a.toNat))
       (transp (fun t _ => Nat.sub (Nat.pow 2 t) (Nat.pow 2 (Nat.sub w k))
           = Nat.mul (Nat.sub (Nat.pow 2 k) 1) (Nat.pow 2 (Nat.sub w k)))
-        (Bits.sub_pow_ones k (Nat.sub w k)) (Nat.add_sub_of_le k w hk)))
+        (BitVecShift.Bits.sub_pow_ones k (Nat.sub w k)) (Nat.add_sub_of_le k w hk)))
 
 -- ## The fill by value (the probes' zero/ones fills stay symbolic in `Nat`)
 
 -- The fill word of a right stage, by value: `K = 0` is a zero fill, `K = 1` all ones.
-def BitVec.fillWord (j K : Nat) : BitVec j :=
+def BitVecShift.BitVec.fillWord (j K : Nat) : BitVec j :=
   BitVec.ofNat j (Nat.mul K (Nat.sub (Nat.pow 2 j) 1))
 
 -- `K · Y ≤ Y` for a bit `K` (`K ≤ 1`)
-def Bits.mul_le_one (K Y : Nat) (h : Nat.le K 1 = .true) : Nat.le (Nat.mul K Y) Y = .true :=
+def BitVecShift.Bits.mul_le_one (K Y : Nat) (h : Nat.le K 1 = .true) : Nat.le (Nat.mul K Y) Y = .true :=
   Logic.Or.elim (BitVec.lt2_cases K h)
     (fun e => transp (fun t _ => Nat.le (Nat.mul t Y) Y = .true) rfl (Logic.Eq.symm e))
     (fun e => transp (fun t _ => Nat.le (Nat.mul t Y) Y = .true)
@@ -552,25 +552,25 @@ def Bits.mul_le_one (K Y : Nat) (h : Nat.le K 1 = .true) : Nat.le (Nat.mul K Y) 
       (Logic.Eq.symm e))
 
 -- The fill word's value (the product fits the width because `K ≤ 1`)
-def BitVec.fillWord_toNat (j K : Nat) (hK : Nat.le K 1 = .true) :
-    (BitVec.fillWord j K).toNat = Nat.mul K (Nat.sub (Nat.pow 2 j) 1) :=
+def BitVecShift.BitVec.fillWord_toNat (j K : Nat) (hK : Nat.le K 1 = .true) :
+    (BitVecShift.BitVec.fillWord j K).toNat = Nat.mul K (Nat.sub (Nat.pow 2 j) 1) :=
   Logic.Eq.trans
     (BitBlast.Bits.wofNat_val j (Nat.mul K (Nat.sub (Nat.pow 2 j) 1)))
-    (Bits.low_of_lt j (Nat.mul K (Nat.sub (Nat.pow 2 j) 1))
+    (BitVecShift.Bits.low_of_lt j (Nat.mul K (Nat.sub (Nat.pow 2 j) 1))
       (Nat.lt_of_le_of_lt (Nat.mul K (Nat.sub (Nat.pow 2 j) 1)) (Nat.sub (Nat.pow 2 j) 1) (Nat.pow 2 j)
-        (Bits.mul_le_one K (Nat.sub (Nat.pow 2 j) 1) hK) (Word.pow_pred_lt j)))
+        (BitVecShift.Bits.mul_le_one K (Nat.sub (Nat.pow 2 j) 1) hK) (Word.pow_pred_lt j)))
 
 -- One right stage with the fill given by value (the barrel's `mux fill (all ones) 0`)
-def BitVec.shrStageK (m j : Nat) (K : Nat) (x : BitVec (Nat.add m j)) : BitVec (Nat.add j m) :=
-  BitVec.concat (BitVec.fillWord j K) (BitVec.ofNat m (Nat.shiftRight x.toNat j))
+def BitVecShift.BitVec.shrStageK (m j : Nat) (K : Nat) (x : BitVec (Nat.add m j)) : BitVec (Nat.add j m) :=
+  BitVec.concat (BitVecShift.BitVec.fillWord j K) (BitVec.ofNat m (Nat.shiftRight x.toNat j))
 
 -- Its bits, with the fill's value `K` kept symbolic
-def BitVec.shrStageK_toNat (m j K : Nat) (x : BitVec (Nat.add m j)) (hK : Nat.le K 1 = .true) :
-    (BitVec.shrStageK m j K x).toNat
+def BitVecShift.BitVec.shrStageK_toNat (m j K : Nat) (x : BitVec (Nat.add m j)) (hK : Nat.le K 1 = .true) :
+    (BitVecShift.BitVec.shrStageK m j K x).toNat
       = BitBlast.Bits.low (Nat.add j m) (Nat.add
           (Nat.mul (Nat.mul K (Nat.sub (Nat.pow 2 j) 1)) (Nat.pow 2 m))
           (BitBlast.Bits.low m (BitBlast.Bits.high j x.toNat))) :=
   Logic.Eq.trans
-    (BitVec.shrStage_toNat m j (BitVec.fillWord j K) x)
+    (BitVecShift.BitVec.shrStage_toNat m j (BitVecShift.BitVec.fillWord j K) x)
     (BitBlast.Bits.congr (fun t => BitBlast.Bits.low (Nat.add j m) (Nat.add (Nat.mul t (Nat.pow 2 m))
-        (BitBlast.Bits.low m (BitBlast.Bits.high j x.toNat)))) (BitVec.fillWord_toNat j K hK))
+        (BitBlast.Bits.low m (BitBlast.Bits.high j x.toNat)))) (BitVecShift.BitVec.fillWord_toNat j K hK))
