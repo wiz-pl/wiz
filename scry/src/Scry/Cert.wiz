@@ -120,7 +120,7 @@ def Scry.Cert.rowEqB_true : (a b : List Word.U64) → Scry.Cert.rowEqB a b = .tr
 def Scry.Cert.notLtZero (n : Nat) (h : Nat.lt n 0 = .true) : False :=
   Logic.Bool.trueNeFalse (Logic.Eq.trans (Logic.Eq.symm h) (Nat.lt_zero n))
 
-/-- `List.all` with `Bool.and`, so its head/tail projections are the `Bool.and` ones. -/
+/-- `Text.List.all` with `Bool.and`, so its head/tail projections are the `Bool.and` ones. -/
 def Scry.Cert.allB {A : Type} (f : A → Bool) : List A → Bool
   | .nil => .true
   | .cons x xs => Bool.and (f x) (Scry.Cert.allB f xs)
@@ -763,12 +763,12 @@ def Scry.Cert.check_sound_posTuple {L : Type} (p : Scry.Program L)
 
 /-- Render the columns of a row, separated by commas. -/
 def Scry.Cert.renderRow (row : List Word.U64) : String :=
-  String.intercalate "," (List.map (fun x => Nat.repr (Word.UIntN.toNat x)) row)
+  Text.String.intercalate "," (Text.List.map (fun x => Text.Nat.repr (Word.UIntN.toNat x)) row)
 
 /-- Render a fact (`r3(1,2)`; a lattice fact adds `=value`). -/
 def Scry.Cert.renderFact {L : Type} (showL : L → String) (f : Scry.Eval.PFact L) : String :=
   let base : String :=
-    String.append "r" (String.append (Nat.repr f.rel)
+    String.append "r" (String.append (Text.Nat.repr f.rel)
       (String.append "(" (String.append (Scry.Cert.renderRow f.args) ")")));
   match f.lat with
   | .none => base
@@ -779,10 +779,10 @@ def Scry.Cert.renderKind {L : Type} (k : Scry.Cert.ProofKind L) : String :=
   match k with
   | .edb => "edb"
   | .rule ri _ pids =>
-    String.append "rule " (String.append (Nat.repr ri)
-      (String.append " <- " (String.intercalate "," (List.map Nat.repr pids))))
+    String.append "rule " (String.append (Text.Nat.repr ri)
+      (String.append " <- " (Text.String.intercalate "," (Text.List.map Text.Nat.repr pids))))
   | .join a b =>
-    String.append "join " (String.append (Nat.repr a) (String.append " " (Nat.repr b)))
+    String.append "join " (String.append (Text.Nat.repr a) (String.append " " (Text.Nat.repr b)))
 
 /-- The lines of a derivation, one per node, numbering from `i`. -/
 def Scry.Cert.renderNodes {L : Type} (showL : L → String) :
@@ -790,7 +790,7 @@ def Scry.Cert.renderNodes {L : Type} (showL : L → String) :
   | _, .nil => []
   | i, .cons n rest =>
     List.cons
-      (String.append (Nat.repr i)
+      (String.append (Text.Nat.repr i)
         (String.append ": " (String.append (Scry.Cert.renderFact showL n.fact)
           (String.append "  [" (String.append (Scry.Cert.renderKind n.kind) "]")))))
       (Scry.Cert.renderNodes showL (Nat.succ i) rest)
@@ -799,8 +799,8 @@ def Scry.Cert.renderNodes {L : Type} (showL : L → String) :
 position. This is the string a finding carries (`scry explain` prints it). -/
 def Scry.Cert.Derivation.render {L : Type} (showL : L → String)
     (d : Scry.Cert.Derivation L) : String :=
-  String.append (String.intercalate "\n" (Scry.Cert.renderNodes showL 0 d.nodes))
-    (String.append "\nroot: " (Nat.repr d.root))
+  String.append (Text.String.intercalate "\n" (Scry.Cert.renderNodes showL 0 d.nodes))
+    (String.append "\nroot: " (Text.Nat.repr d.root))
 
 /-- The checked witness for a finding: `explain` returns the derivation only if it
 checks against the EDB, so a caller that prints it can trust the check result. -/
@@ -833,7 +833,7 @@ def Scry.Cert.stepPosL {L : Type} (id : Nat) : List (Scry.Eval.ProofStep L) → 
 rejects it). -/
 def Scry.Cert.renumberPids {L : Type} (steps : List (Scry.Eval.ProofStep L))
     (ids : List Nat) : List Nat :=
-  List.map (fun id =>
+  Text.List.map (fun id =>
     match Scry.Cert.stepPosL id steps 0 with
     | .some p => p
     | .none => List.length steps) ids

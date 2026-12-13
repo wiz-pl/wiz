@@ -31,8 +31,8 @@ def shows : List Nat → String
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
-    (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
+  Bool.and (Text.BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
+    (Bool.and (Text.BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (Text.BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 def allTrue : List Bool → Bool
   | .nil => .true
@@ -52,7 +52,7 @@ def n01 (b : Bool) : Nat := match b with
   | .true => 1
   | .false => 0
 
-def eqNatList (xs ys : List Nat) : Bool := BEq.beq xs ys
+def eqNatList (xs ys : List Nat) : Bool := Text.BEq.beq xs ys
 
 def countTrue : List Bool → Nat
   | .nil => 0

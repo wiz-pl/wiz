@@ -56,13 +56,13 @@ end
 def Json.between (c lo hi : Nat) : Bool := Bool.and (Nat.le lo c) (Nat.le c hi)
 /-- The character with code point `n`. -/
 def Json.chr (n : Nat) : Char := Char.mk n
-/-- Whether two lists of characters are equal (`Chars.eq` in lib/Text.wiz). -/
-def Json.charsEq : List Char → List Char → Bool := Chars.eq
-/-- The first list reversed in front of the second (`List.revApp` in lib/Text.wiz). -/
-def Json.revOnto : List Char → List Char → List Char := List.revApp
+/-- Whether two lists of characters are equal (`Text.Chars.eq` in lib/Text.wiz). -/
+def Json.charsEq : List Char → List Char → Bool := Text.Chars.eq
+/-- The first list reversed in front of the second (`Text.List.revApp` in lib/Text.wiz). -/
+def Json.revOnto : List Char → List Char → List Char := Text.List.revApp
 
-/-- The decimal digits of `n`, in front of `tail` (`Nat.reprGo` in lib/Text.wiz). -/
-def Json.natChars (n : Nat) (tail : List Char) : List Char := Nat.reprGo n tail
+/-- The decimal digits of `n`, in front of `tail` (`Text.Nat.reprGo` in lib/Text.wiz). -/
+def Json.natChars (n : Nat) (tail : List Char) : List Char := Text.Nat.reprGo n tail
 
 -- ## Printing
 
@@ -112,12 +112,12 @@ def Json.escapeChars (ascii : Bool) : List Char → List Char → List Char
   | .cons c cs, tail => Json.escapeChar ascii (Char.code c) (Json.escapeChars ascii cs tail)
 /-- A string literal's characters, with its quotes, in front of `tail`. -/
 def Json.quoteChars (ascii : Bool) (s : String) (tail : List Char) : List Char :=
-  .cons (Json.chr 34) (Json.escapeChars ascii (String.chars s) (.cons (Json.chr 34) tail))
+  .cons (Json.chr 34) (Json.escapeChars ascii (Text.String.chars s) (.cons (Json.chr 34) tail))
 /-- A JSON string literal, with its quotes: `Json.quote "a\"b"` is `"a\"b"`. -/
 def Json.quote (s : String) : String := .mk (Json.quoteChars .false s .nil)
 
 /-- The characters of `s` in front of `tail`. -/
-def Json.lit (s : String) (tail : List Char) : List Char := List.append (String.chars s) tail
+def Json.lit (s : String) (tail : List Char) : List Char := List.append (Text.String.chars s) tail
 
 mutual
 /-- The text of a value in front of `tail`, compact (no spaces); with `ascii`, pure ASCII. -/
@@ -184,11 +184,11 @@ def Json.skipWs : List Char → List Char
     | .true => Json.skipWs cs
     | .false => .cons c cs
 /-- The input after the literal `lit` (the first list), if it starts with it
-(`Chars.stripPrefix` in lib/Text.wiz). -/
-def Json.expect : List Char → List Char → Option (List Char) := Chars.stripPrefix
+(`Text.Chars.stripPrefix` in lib/Text.wiz). -/
+def Json.expect : List Char → List Char → Option (List Char) := Text.Chars.stripPrefix
 /-- Parses the keyword `lit` (`true`, `false`, `null`) as the value `v`. -/
 def Json.keyword (lit : String) (v : Json) (s : List Char) : Json.JParse Json :=
-  match Json.expect (String.chars lit) s with
+  match Json.expect (Text.String.chars lit) s with
   | .some rest => .ok v rest
   | .none => .err "unexpected character" s
 /-- The code point of the next character, or 0 at the end. -/
@@ -366,11 +366,11 @@ def Json.valueAt (fuel : Nat) (s0 : List Char) : Json.JParse Json :=
   let c := Json.peek s;
   match Nat.beq c 123 with
   | .true => match fuel with
-    | .zero => .err ("nesting too deep (limit " ++ Nat.repr Json.maxDepth ++ ")") s
+    | .zero => .err ("nesting too deep (limit " ++ Text.Nat.repr Json.maxDepth ++ ")") s
     | .succ k => Json.objectAt k (Json.skipWs (Json.drop1 s)) .fnil
   | .false => match Nat.beq c 91 with
     | .true => match fuel with
-      | .zero => .err ("nesting too deep (limit " ++ Nat.repr Json.maxDepth ++ ")") s
+      | .zero => .err ("nesting too deep (limit " ++ Text.Nat.repr Json.maxDepth ++ ")") s
       | .succ k => Json.arrayAt k (Json.skipWs (Json.drop1 s)) .nil
     | .false => match Nat.beq c 34 with
       | .true => match Json.strBody (Json.drop1 s) .nil with
@@ -442,14 +442,14 @@ Json.parse "[1, 2"    -- .error "unexpected end of input at offset 5"
 Json.parse "{\"a\":1}"  -- .ok (Json.mkObj [("a", Json.ofNat 1)])
 ``` -/
 def Json.parse (text : String) : Except String Json :=
-  match Nat.lt Json.maxInput (String.length text) with
-  | .true => .error ("input too large: " ++ Nat.repr (String.length text)
-      ++ " characters (limit " ++ Nat.repr Json.maxInput ++ ")")
+  match Nat.lt Json.maxInput (Text.String.length text) with
+  | .true => .error ("input too large: " ++ Text.Nat.repr (Text.String.length text)
+      ++ " characters (limit " ++ Text.Nat.repr Json.maxInput ++ ")")
   | .false =>
-    let s := String.chars text;
+    let s := Text.String.chars text;
     let fail : String → List Char → Except String Json := fun m rest =>
       .error (String.append m (String.append " at offset "
-        (Nat.repr (List.length s - List.length rest))));
+        (Text.Nat.repr (List.length s - List.length rest))));
     match Json.value s with
     | .err m rest => fail m rest
     | .ok v rest => match Json.skipWs rest with
@@ -492,7 +492,7 @@ def Json.mkObj (fs : List (String × Json)) : Json := .obj (Json.JFields.ofList 
 /-- The value of the first field named `key`, if any. -/
 def Json.JFields.find : Json.JFields → String → Option Json
   | .fnil, _ => .none
-  | .fcons k v rest, key => match String.eq k key with
+  | .fcons k v rest, key => match Text.String.eq k key with
     | .true => .some v
     | .false => Json.JFields.find rest key
 /-- The field `key` of an object (`none` if it has none, or isn't an object). -/

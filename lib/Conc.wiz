@@ -25,8 +25,8 @@ def counter : Conc Nat Nat := do
   Conc.take d1;
   Conc.take d2;
   Conc.take c
-#term Conc.Outcome.show Nat.repr (Conc.runRR 0 100 counter).outcome   -- "done 2"
-#term Conc.Report.show Nat.repr
+#term Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 100 counter).outcome   -- "done 2"
+#term Conc.Report.show Text.Nat.repr
   (Conc.check (Conc.Cfg.mk 0 100 1000) counter (Conc.returns (fun v => Nat.beq v 2)))
   -- "ok: 39 runs, every interleaving"
 ```
@@ -374,8 +374,8 @@ def Conc.St.log {V : Type} (st : Conc.St V) (e : Conc.Ev V) : Conc.St V := { st 
 
 /-- The result of a run that ended with `o`. -/
 def Conc.St.finish {V : Type} (st : Conc.St V) (o : Conc.Outcome V) : Conc.Res V :=
-  Conc.Res.mk o st.store (List.reverse st.trace) (List.reverse (List.map (fun p => p.1) st.choices))
-    (List.reverse (List.map (fun p => p.2) st.choices))
+  Conc.Res.mk o st.store (Text.List.reverse st.trace) (Text.List.reverse (Text.List.map (fun p => p.1) st.choices))
+    (Text.List.reverse (Text.List.map (fun p => p.2) st.choices))
 
 -- ## The threads: a pool of linear values
 
@@ -533,7 +533,7 @@ def Conc.branches (len : Nat) : Nat → List Nat → List Nat → List Nat → L
   | j, acc, .cons c cs, .cons r rs =>
     let here := match Nat.lt j len with
       | .true => .nil
-      | .false => Conc.alts (List.reverse acc) 1 r
+      | .false => Conc.alts (Text.List.reverse acc) 1 r
     List.append here (Conc.branches len (Nat.succ j) (.cons c acc) cs rs)
   | _, _, _, _ => .nil
 
@@ -559,7 +559,7 @@ def Conc.Res.outOfFuel {V : Type} (r : Conc.Res V) : Bool := match r.outcome wit
 /-- Depth-first over scripts: `todo` is a stack of scripts still to run. -/
 def Conc.checkGo {V : Type} (cfg : Conc.Cfg V) (main : Conc V V) (good : Conc.Res V → Bool) :
     Nat → List (List Nat) → Nat → Bool → Conc.Report V
-  | .zero, todo, runs, cpl => .ok runs (Bool.and cpl (List.isEmpty todo))
+  | .zero, todo, runs, cpl => .ok runs (Bool.and cpl (Text.List.isEmpty todo))
   | .succ _, .nil, runs, cpl => .ok runs cpl
   | .succ b, .cons s todo, runs, cpl =>
     let r := Conc.run cfg.dflt cfg.fuel s main
@@ -595,13 +595,13 @@ def Conc.findDeadlock {V : Type} (cfg : Conc.Cfg V) (main : Conc V V) : Conc.Rep
 
 /-- An event as text, e.g. `1: take m0 = 3`. -/
 def Conc.Ev.show {V : Type} (sh : V → String) : Conc.Ev V → String
-  | .yield t => Nat.repr t ++ ": yield"
-  | .fork t c => Nat.repr t ++ ": fork " ++ Nat.repr c
-  | .newMVar t m => Nat.repr t ++ ": newMVar m" ++ Nat.repr m
-  | .take t m v => Nat.repr t ++ ": take m" ++ Nat.repr m ++ " = " ++ sh v
-  | .put t m v => Nat.repr t ++ ": put m" ++ Nat.repr m ++ " " ++ sh v
-  | .exit t => Nat.repr t ++ ": exit"
-  | .ret t v => Nat.repr t ++ ": return " ++ sh v
+  | .yield t => Text.Nat.repr t ++ ": yield"
+  | .fork t c => Text.Nat.repr t ++ ": fork " ++ Text.Nat.repr c
+  | .newMVar t m => Text.Nat.repr t ++ ": newMVar m" ++ Text.Nat.repr m
+  | .take t m v => Text.Nat.repr t ++ ": take m" ++ Text.Nat.repr m ++ " = " ++ sh v
+  | .put t m v => Text.Nat.repr t ++ ": put m" ++ Text.Nat.repr m ++ " " ++ sh v
+  | .exit t => Text.Nat.repr t ++ ": exit"
+  | .ret t v => Text.Nat.repr t ++ ": return " ++ sh v
 
 /-- A list of strings, joined with `sep`. -/
 def Conc.join (sep : String) : List String → String
@@ -612,21 +612,21 @@ def Conc.join (sep : String) : List String → String
 /-- An outcome as text. -/
 def Conc.Outcome.show {V : Type} (sh : V → String) : Conc.Outcome V → String
   | .done v => "done " ++ sh v
-  | .deadlock ts => "deadlock (blocked: " ++ Conc.join ", " (List.map Nat.repr ts) ++ ")"
+  | .deadlock ts => "deadlock (blocked: " ++ Conc.join ", " (Text.List.map Text.Nat.repr ts) ++ ")"
   | .outOfFuel => "out of fuel"
   | .stuck => "stuck"
 
 /-- A run as text: the outcome, the script and the trace, one event per line. -/
 def Conc.Res.show {V : Type} (sh : V → String) (r : Conc.Res V) : String :=
-  Conc.Outcome.show sh r.outcome ++ "\nscript [" ++ Conc.join ", " (List.map Nat.repr r.script) ++ "]\n" ++
-    Conc.join "\n" (List.map (Conc.Ev.show sh) r.trace)
+  Conc.Outcome.show sh r.outcome ++ "\nscript [" ++ Conc.join ", " (Text.List.map Text.Nat.repr r.script) ++ "]\n" ++
+    Conc.join "\n" (Text.List.map (Conc.Ev.show sh) r.trace)
 
 /-- A report as text. -/
 def Conc.Report.show {V : Type} (sh : V → String) : Conc.Report V → String
-  | .ok n c => "ok: " ++ Nat.repr n ++ " runs" ++ (match c with
+  | .ok n c => "ok: " ++ Text.Nat.repr n ++ " runs" ++ (match c with
     | .true => ", every interleaving"
     | .false => ", bounded")
-  | .bad n r => "failed on run " ++ Nat.repr n ++ ": " ++ Conc.Res.show sh r
+  | .bad n r => "failed on run " ++ Text.Nat.repr n ++ ": " ++ Conc.Res.show sh r
 
 -- ## Proofs about the round-robin policy
 

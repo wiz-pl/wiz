@@ -68,7 +68,7 @@ def parseJson (label text : String) : Sys.EIO Json :=
     Sys.EIO.pure Json.mkNull
 
 def firstLine (s : String) : String :=
-  match String.splitOn s "\n" with
+  match Text.String.splitOn s "\n" with
   | .cons l _ => l
   | .nil => ""
 
@@ -93,23 +93,23 @@ def main : IO Unit := Sys.EIO.toIO (do
     j0 ← parseJson "report" r0.out;
     check "report: exit 0" (Nat.beq r0.code 0);
     check "report: schema scry-egraph-report/1"
-      (String.eq (jStr j0 ["schema"]) "scry-egraph-report/1");
-    check "report: kind egraph" (String.eq (jStr j0 ["kind"]) "egraph");
+      (Text.String.eq (jStr j0 ["schema"]) "scry-egraph-report/1");
+    check "report: kind egraph" (Text.String.eq (jStr j0 ["kind"]) "egraph");
     check "report: one function" (Nat.beq (jNat j0 ["functions"]) 1);
     check "report: 11 statements" (Nat.beq (jNat j0 ["statements"]) 11);
     check "report: 13 e-classes" (Nat.beq (jNat j0 ["eclasses"]) 13);
     check "report: 28 e-nodes" (Nat.beq (jNat j0 ["enodes"]) 28);
     check "report: 2 rewrite steps" (Nat.beq (jNat j0 ["rewrites"]) 2);
-    check "report: stop fixpoint" (String.eq (jStr j0 ["stop"]) "fixpoint");
+    check "report: stop fixpoint" (Text.String.eq (jStr j0 ["stop"]) "fixpoint");
     check "report: a 4-entry rewrite log" (Nat.beq (List.length (jList j0 ["log"])) 4);
     check "report: the first entry is the fold"
-      (String.eq (jStr (nthJ (jList j0 ["log"]) 0) ["rule"]) "fold");
+      (Text.String.eq (jStr (nthJ (jList j0 ["log"]) 0) ["rule"]) "fold");
 
     -- 2. the same fixture in human mode keeps its first line
     r1 ← run ["egraph", "fixtures/egraph-const.c"];
     check "human: exit 0" (Nat.beq r1.code 0);
     check "human: the report names the file"
-      (String.eq (firstLine r1.out) "egraph: fixtures/egraph-const.c");
+      (Text.String.eq (firstLine r1.out) "egraph: fixtures/egraph-const.c");
 
     -- 3. the gate: --fail-on-rewrite is 1 when a rewrite was applied
     r2 ← run ["egraph", "fixtures/egraph-const.c", "--json",
@@ -129,7 +129,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     r4 ← run ["egraph"];
     check "usage: no file exits 2" (Nat.beq r4.code 2);
     check "usage: the error names the usage"
-      (String.startsWith (firstLine r4.err) "scry: usage: scry egraph");
+      (Text.String.startsWith (firstLine r4.err) "scry: usage: scry egraph");
     r5 ← run ["egraph", "fixtures/does-not-exist.c"];
     check "IO: a missing file exits 2" (Nat.beq r5.code 2);
     r6 ← run ["egraph", "fixtures/empty.c", "--json"];
@@ -145,14 +145,14 @@ def main : IO Unit := Sys.EIO.toIO (do
       | .error e => check ("sarif: parses (" ++ e ++ ")") .false
       | .ok j => do
         let run0 := nthJ (jList j ["runs"]) 0;
-        check "sarif: version 2.1.0" (String.eq (jStr j ["version"]) "2.1.0");
+        check "sarif: version 2.1.0" (Text.String.eq (jStr j ["version"]) "2.1.0");
         check "sarif: driver scry"
-          (String.eq (jStr run0 ["tool", "driver", "name"]) "scry");
+          (Text.String.eq (jStr run0 ["tool", "driver", "name"]) "scry");
         check "sarif: one note per log entry"
           (Nat.beq (List.length (jList run0 ["results"])) 4);
-        let allNotes := List.all (fun r => Bool.and
-          (String.eq (jStr r ["ruleId"]) "scry/egraph/rewrite")
-          (String.eq (jStr r ["level"]) "note")) (jList run0 ["results"]);
+        let allNotes := Text.List.all (fun r => Bool.and
+          (Text.String.eq (jStr r ["ruleId"]) "scry/egraph/rewrite")
+          (Text.String.eq (jStr r ["level"]) "note")) (jList run0 ["results"]);
         check "sarif: every result is a rewrite note" allNotes;
 
     Sys.FS.removeAll dir)

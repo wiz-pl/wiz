@@ -20,5 +20,5 @@ def main : Nat :=
   + Scry.Egraph.EGraph.numNodes s.g * 100
   + s.folds * 10
   + s.rewrites
-  + bit (String.eq s.stop "fixpoint") * 100000
+  + bit (Text.String.eq s.stop "fixpoint") * 100000
   + bit (Nat.beq s.rounds 1) * 1000000

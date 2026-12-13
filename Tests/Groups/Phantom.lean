@@ -106,9 +106,9 @@ def phantomGroup : Group where
           "#term N.add (.s .z : N 3) (.s .z)\n#term L.app (.cons 1 .nil) (.cons 2 .nil)")
           [".s (.s .z)", ".cons 1 (.cons 2 .nil)"] },
     { name := "deriving still works", run := fun _ =>
-        okDeriving ("import Deriving\ninductive Tagged (w : Nat) where\n  | none\n  | some (n : Nat)\n  deriving Repr, BEq, Inhabited\n" ++
-          "#term Repr.repr (Tagged.some 3 : Tagged 8)\n#term BEq.beq (Tagged.some 3 : Tagged 8) (Tagged.some 3)\n" ++
-          "structure P (w : Nat) where\n  x : Nat\n  y : Nat\nderiving instance Repr, BEq for P\n#term Repr.repr (P.mk 1 2 : P 5)")
+        okDeriving ("import Deriving\ninductive Tagged (w : Nat) where\n  | none\n  | some (n : Nat)\n  deriving Text.Repr, Text.BEq, Text.Inhabited\n" ++
+          "#term Text.Repr.repr (Tagged.some 3 : Tagged 8)\n#term Text.BEq.beq (Tagged.some 3 : Tagged 8) (Tagged.some 3)\n" ++
+          "structure P (w : Nat) where\n  x : Nat\n  y : Nat\nderiving instance Text.Repr, Text.BEq for P\n#term Text.Repr.repr (P.mk 1 2 : P 5)")
           ["\"Tagged.some 3\"", ".true", "\"P.mk 1 2\""] },
     { name := "regions: Mut ρ A and Mut ρ' A are different types", run := fun _ =>
         failsLib ("import Prelude\naxiom Region : Type\nstructure Mut (ρ : Region) (A : Type) where\n  get : A\n" ++

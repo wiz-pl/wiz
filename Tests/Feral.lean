@@ -440,15 +440,15 @@ def group : Group where
         -- former quadratic `List.append acc (.cons c .nil)` loops gave)
         let src := "import Deriving\n" ++ pre ++
           "#term Feral.Fe.split \"x.f.g\"\n#term Feral.Fe.split \"\"\n#term Feral.Fe.split \".f\"\n" ++
-          "#eval Feral.Fe.wordsOf .nil (String.chars \"  (x,y) ,  (a, (b, c)) \")\n" ++
+          "#eval Feral.Fe.wordsOf .nil (Text.String.chars \"  (x,y) ,  (a, (b, c)) \")\n" ++
           "def rep (n : Nat) (c : Char) (acc : List Char) : List Char := match n with\n" ++
           "  | .zero => acc\n  | .succ m => rep m c (.cons c acc)\n" ++
-          "def longName : String := String.ofChars (List.append (rep 20000 (Char.mk 97) .nil) (String.chars \".tail\"))\n" ++
+          "def longName : String := Text.String.ofChars (List.append (rep 20000 (Char.mk 97) .nil) (Text.String.chars \".tail\"))\n" ++
           "def longSplit : String × String := Feral.Fe.split longName\n" ++
-          "def longPack : List Char := List.append (String.chars \"(a,\") (List.append (rep 20000 (Char.mk 98) .nil) (String.chars \",c\"))\n" ++
+          "def longPack : List Char := List.append (Text.String.chars \"(a,\") (List.append (rep 20000 (Char.mk 98) .nil) (Text.String.chars \",c\"))\n" ++
           "def longWords : List String := Feral.Fe.wordsOf .nil longPack\n" ++
-          "#term String.length longSplit.1\n#term longSplit.2\n" ++
-          "#term List.length longWords\n#term String.length (String.intercalate \"\" longWords)\n"
+          "#term Text.String.length longSplit.1\n#term longSplit.2\n" ++
+          "#term List.length longWords\n#term Text.String.length (Text.String.intercalate \"\" longWords)\n"
         let s ← frontend src
         checkEq "[]" (toString (errorsOf s src))
         checkEq "[(\"x\", \"f.g\"), (\"\", \"\"), (\"\", \"f\"), [\"x\", \"y\", \"a\", \"b\", \"c\"], 20000, \"tail\", 3, 20002]"

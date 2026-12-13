@@ -99,9 +99,9 @@ inductive Hdl.Verified.RomT where
   | node (k : Nat) (Hdl.Verified.hi Hdl.Verified.lo : Hdl.Verified.RomT)
 def Hdl.Verified.RomT.go : Nat → List Nat → Hdl.Verified.RomT
   | .zero, es => Hdl.Verified.RomT.leaf (Hdl.Core.nthD 0 es 0)
-  | .succ k, es => match Hdl.Verified.Rom.allEq (Hdl.Core.nthD 0 es 0) (List.take (Nat.pow 2 (Nat.succ k)) es) with
+  | .succ k, es => match Hdl.Verified.Rom.allEq (Hdl.Core.nthD 0 es 0) (Text.List.take (Nat.pow 2 (Nat.succ k)) es) with
     | .true => Hdl.Verified.RomT.leaf (Hdl.Core.nthD 0 es 0)
-    | .false => Hdl.Verified.RomT.node k (Hdl.Verified.RomT.go k (List.drop (Nat.pow 2 k) es)) (Hdl.Verified.RomT.go k (List.take (Nat.pow 2 k) es))
+    | .false => Hdl.Verified.RomT.node k (Hdl.Verified.RomT.go k (Text.List.drop (Nat.pow 2 k) es)) (Hdl.Verified.RomT.go k (Text.List.take (Nat.pow 2 k) es))
 def Hdl.Verified.RomT.build (k : Nat) (es : List Nat) : Hdl.Verified.RomT := Hdl.Verified.RomT.go k (List.append es (Hdl.Verified.Hv.rep (Nat.pow 2 k) 0 .nil))
 def Hdl.Verified.Rom.at {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (w : Nat) {ω n : Nat} (a : r (Hdl.Core.HwTy.bits n)) : Hdl.Verified.RomT → r (Hdl.Core.HwTy.bits w)
   | .leaf v => Hdl.Core.Hw.lit w v

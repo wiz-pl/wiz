@@ -44,9 +44,9 @@ inductive Fmt.Doc where
   | atIndent (n : Nat) (d : Fmt.Doc)
   | group (d : Fmt.Doc)
 
-def Fmt.Doc.headChar (s : String) : Option Char := List.head (String.chars s)
+def Fmt.Doc.headChar (s : String) : Option Char := Text.List.head (Text.String.chars s)
 
-def Fmt.Doc.lastChar (s : String) : Option Char := List.head (List.reverse (String.chars s))
+def Fmt.Doc.lastChar (s : String) : Option Char := Text.List.head (Text.List.reverse (Text.String.chars s))
 
 partial def Fmt.Doc.firstC : Fmt.Doc → Option Char
   | .nil => .none
@@ -79,7 +79,7 @@ child that does has already moved to the next line, so its parent must not add a
 another break in front of the next token. -/
 partial def Fmt.Doc.endsHard : Fmt.Doc → Bool
   | .nil => .false
-  | .txt s => String.endsWith s "\n"
+  | .txt s => Text.String.endsWith s "\n"
   | .line _ => .true
   | .nest _ d => Fmt.Doc.endsHard d
   | .group d => Fmt.Doc.endsHard d
@@ -91,15 +91,15 @@ partial def Fmt.Doc.endsHard : Fmt.Doc → Bool
     | _ => Fmt.Doc.endsHard b
 
 def Fmt.Doc.lastLine (s : String) : String :=
-  match List.reverse (String.splitOn s "\n") with
+  match Text.List.reverse (Text.String.splitOn s "\n") with
   | .cons l _ => l
   | .nil => ""
 
 /-- The column after printing `s`, starting at `col` (text may contain newlines). -/
 def Fmt.Doc.colAfter (col : Nat) (s : String) : Nat :=
-  match String.splitOn s "\n" with
-  | .cons one .nil => col + String.length one
-  | _ => String.length (Fmt.Doc.lastLine s)
+  match Text.String.splitOn s "\n" with
+  | .cons one .nil => col + Text.String.length one
+  | _ => Text.String.length (Fmt.Doc.lastLine s)
 
 /-- Remove trailing hard breaks from a document: the parent's own break will end the line
 at the parent's indentation, so the child's break would only add a blank line (or leave
@@ -152,9 +152,9 @@ partial def Fmt.fits (w : Nat) : List Fmt.Cmd → Bool
     match c.doc with
     | .nil => Fmt.fits w rest
     | .txt s =>
-      if String.containsChar s (Char.mk 10) then .true
-      else if Nat.lt w (String.length s) then .false
-      else Fmt.fits (Nat.sub w (String.length s)) rest
+      if Text.String.containsChar s (Char.mk 10) then .true
+      else if Nat.lt w (Text.String.length s) then .false
+      else Fmt.fits (Nat.sub w (Text.String.length s)) rest
     | .cat a b => Fmt.fits w (.cons { c with doc := a } (.cons { c with doc := b } rest))
     | .nest _ d => Fmt.fits w (.cons { c with doc := d } rest)
     | .align d => Fmt.fits w (.cons { c with doc := d } rest)
@@ -170,7 +170,7 @@ partial def Fmt.spacesGo (n : Nat) (acc : List Char) : List Char := match n with
   | .zero => acc
   | .succ k => Fmt.spacesGo k (.cons (Char.mk 32) acc)
 
-def Fmt.spaces (n : Nat) : String := String.ofChars (List.reverse (Fmt.spacesGo n .nil))
+def Fmt.spaces (n : Nat) : String := Text.String.ofChars (Text.List.reverse (Fmt.spacesGo n .nil))
 
 /-- Render a document at most `width` columns wide (text with no break point in it may
 be longer). A `nest n` is relative to the indentation of the line it starts on. -/
@@ -180,7 +180,7 @@ partial def Fmt.renderGo (width : Nat) (out : String) (col lineIndent : Nat) (em
     match c.doc with
     | .nil => Fmt.renderGo width out col lineIndent empty rest
     | .txt s =>
-      let empty := if String.isEmpty s then empty else String.endsWith s "\n"
+      let empty := if Text.String.isEmpty s then empty else Text.String.endsWith s "\n"
       Fmt.renderGo width (out +++ s) (Fmt.Doc.colAfter col s) lineIndent empty rest
     | .cat a b => Fmt.renderGo width out col lineIndent empty (.cons { c with doc := a } (.cons { c with doc := b } rest))
     | .nest n d => Fmt.renderGo width out col lineIndent empty (.cons { c with indent := lineIndent + n, doc := d } rest)
@@ -242,15 +242,15 @@ def Fmt.identish (c : Char) : Bool :=
                 (Bool.and (Nat.le 0x2080 n) (Nat.lt n 0x209d)))
         (Bool.or (Nat.beq n 95) (Nat.beq n 39))))
 
-def Fmt.endsWithWs (s : String) : Bool := match List.head (List.reverse (String.chars s)) with
-  | .some c => Char.isSpace c
+def Fmt.endsWithWs (s : String) : Bool := match Text.List.head (Text.List.reverse (Text.String.chars s)) with
+  | .some c => Text.Char.isSpace c
   | .none => .false
 
-def Fmt.startsWithWs (s : String) : Bool := match List.head (String.chars s) with
-  | .some c => Char.isSpace c
+def Fmt.startsWithWs (s : String) : Bool := match Text.List.head (Text.String.chars s) with
+  | .some c => Text.Char.isSpace c
   | .none => .false
 
-def Fmt.memStr (s : String) (c : Char) : Bool := List.any (fun d => Char.eq d c) (String.chars s)
+def Fmt.memStr (s : String) (c : Char) : Bool := Text.List.any (fun d => Text.Char.eq d c) (Text.String.chars s)
 
 def Fmt.optAnyS (p : String → Bool) : Option String → Bool
   | .some s => p s
@@ -265,7 +265,7 @@ def Fmt.needSpace (a b : Fmt.Chunk) : Bool := match a, b with
       if Fmt.optAnyS Fmt.endsWithWs ar then Bool.false
       else if Fmt.optAnyS Fmt.startsWithWs br then Bool.false
       else if bsep then Bool.false
-      else if asep || Char.eq x (Char.mk 44) || Char.eq x (Char.mk 59) then Bool.true
+      else if asep || Text.Char.eq x (Char.mk 44) || Text.Char.eq x (Char.mk 59) then Bool.true
       else if Fmt.memStr "([{⟨" x || Fmt.memStr ")]}⟩,;" y then Bool.false
       else if Nat.lt 0 astop && Nat.lt 0 bstart then Bool.not (Nat.beq astop bstart)
       else if Bool.not (Fmt.identish x) && Bool.not (Fmt.identish y) then Bool.true
@@ -277,7 +277,7 @@ def Fmt.needSpace (a b : Fmt.Chunk) : Bool := match a, b with
 
 partial def Fmt.dropSpace : List Char → List Char
   | .nil => .nil
-  | .cons c cs => match Char.isSpace c with
+  | .cons c cs => match Text.Char.isSpace c with
     | .true => Fmt.dropSpace cs
     | .false => .cons c cs
 
@@ -299,7 +299,7 @@ partial def Fmt.trimFirst : List Fmt.Chunk → List Fmt.Chunk
   | .cons c rest =>
     match c with
     | .text _ _ _ (.some r) _ start stop =>
-      let t := String.ofChars (Fmt.dropSpace (String.chars r))
+      let t := Text.String.ofChars (Fmt.dropSpace (Text.String.chars r))
       .cons (Fmt.mkText t (.some t) .false start stop) rest
     | .text _ _ _ .none _ _ _ => .cons c rest
     | _ => .cons c (Fmt.trimFirst rest)
@@ -311,7 +311,7 @@ partial def Fmt.trimLast : List Fmt.Chunk → List Fmt.Chunk
     match Fmt.trimLast rest with
     | .nil => match c with
       | .text _ _ _ (.some r) _ start stop =>
-        let t := String.ofChars (List.reverse (Fmt.dropSpace (List.reverse (String.chars r))))
+        let t := Text.String.ofChars (Text.List.reverse (Fmt.dropSpace (Text.List.reverse (Text.String.chars r))))
         .cons (Fmt.mkText t (.some t) .false start stop) .nil
       | _ => .cons c .nil
     | rest' => .cons c rest'
@@ -330,9 +330,9 @@ def Fmt.isBrk : Fmt.Chunk → Bool
   | _ => .false
 
 def Fmt.replaceLast (l : List Fmt.Doc) (f : Fmt.Doc → Fmt.Doc) : List Fmt.Doc :=
-  match List.reverse l with
+  match Text.List.reverse l with
   | .nil => .nil
-  | .cons d rest => List.append (List.reverse rest) (.cons (f d) .nil)
+  | .cons d rest => List.append (Text.List.reverse rest) (.cons (f d) .nil)
 
 def Fmt.endsHardOpt : Option Fmt.Chunk → Bool
   | .some (.text d _ _ _ _ _ _) => Fmt.Doc.endsHard d
@@ -395,8 +395,8 @@ def Fmt.layoutBefore (kind tok : String) : List Fmt.Chunk := match kind, tok wit
 
 /-- Do the items of this descriptor go one per line? -/
 partial def Fmt.hardItems : Elab.PD → Bool
-  | .node k _ => Bool.or (Bool.or (String.eq k "match.alt") (String.eq k "inductive.ctor"))
-      (Bool.or (Bool.or (String.eq k "structure.field") (String.eq k "instance.field")) (String.startsWith k "command."))
+  | .node k _ => Bool.or (Bool.or (Text.String.eq k "match.alt") (Text.String.eq k "inductive.ctor"))
+      (Bool.or (Bool.or (Text.String.eq k "structure.field") (Text.String.eq k "instance.field")) (Text.String.startsWith k "command."))
   | .cat "tactic" _ => .true
   | .cat "command" _ => .true
   | .seq p q => Bool.or (Fmt.hardItems p) (Fmt.hardItems q)
@@ -428,10 +428,10 @@ partial def Fmt.itemCount : Elab.PD → Option Nat
   | _ => .some 1
 
 def Fmt.rawOf (f : Elab.Format) (tok : String) : Option String :=
-  List.find (fun r => String.eq (String.trim r) tok) f.raw
+  Text.List.find (fun r => Text.String.eq (Text.String.trim r) tok) f.raw
 
 def Fmt.formatOf (fmts : List Elab.Format) (kind : String) : Option Elab.Format :=
-  List.find (fun f => String.eq f.kind kind) fmts
+  Text.List.find (fun f => Text.String.eq f.kind kind) fmts
 
 /-! ### Walking the grammar -/
 
@@ -442,14 +442,14 @@ structure Fmt.Ctx where
   trailing : List (Nat × List String)
 
 def Fmt.getC (l : List (Nat × List String)) (k : Nat) : List String :=
-  match List.find (fun p => Nat.beq p.1 k) l with
+  match Text.List.find (fun p => Nat.beq p.1 k) l with
   | .some p => p.2
   | .none => .nil
 
-def Fmt.charsAt (cs : List Char) (i : Nat) : Option Char := List.head (List.drop i cs)
+def Fmt.charsAt (cs : List Char) (i : Nat) : Option Char := Text.List.head (Text.List.drop i cs)
 
 def Fmt.sliceChars (cs : List Char) (lo hi : Nat) : String :=
-  String.ofChars (List.take (Nat.sub hi lo) (List.drop lo cs))
+  Text.String.ofChars (Text.List.take (Nat.sub hi lo) (Text.List.drop lo cs))
 
 def Fmt.leafText (ctx : Fmt.Ctx) (s : Elab.Stx) : String :=
   let i := Elab.Stx.start s
@@ -469,21 +469,21 @@ def Fmt.leafText (ctx : Fmt.Ctx) (s : Elab.Stx) : String :=
 partial def Fmt.needsOwnLine (ctx : Fmt.Ctx) (s : Elab.Stx) : Bool :=
   match s with
   | .missing => .false
-  | .atom i _ _ => Bool.not (List.isEmpty (Fmt.getC ctx.comments i))
-  | .ident i _ _ => Bool.not (List.isEmpty (Fmt.getC ctx.comments i))
+  | .atom i _ _ => Bool.not (Text.List.isEmpty (Fmt.getC ctx.comments i))
+  | .ident i _ _ => Bool.not (Text.List.isEmpty (Fmt.getC ctx.comments i))
   | .node i _ k args =>
-    Bool.or (Bool.or (String.startsWith k "term.let") (String.eq k "term.calc"))
-      (Bool.or (Bool.not (List.isEmpty (Fmt.getC ctx.comments i)))
-        (List.any (Fmt.needsOwnLine ctx) (Elab.StxList.toList args)))
+    Bool.or (Bool.or (Text.String.startsWith k "term.let") (Text.String.eq k "term.calc"))
+      (Bool.or (Bool.not (Text.List.isEmpty (Fmt.getC ctx.comments i)))
+        (Text.List.any (Fmt.needsOwnLine ctx) (Elab.StxList.toList args)))
 
 partial def Fmt.leafChunks (ctx : Fmt.Ctx) (s : Elab.Stx) (raw : Option String) : List Fmt.Chunk :=
   let before := Fmt.getC ctx.comments (Elab.Stx.start s)
   let pre := List.append
-    (List.concat (List.map (fun c => .cons (Fmt.Chunk.brk .true) (.cons (Fmt.Chunk.cmt c .false) .nil)) before))
+    (Text.List.concat (Text.List.map (fun c => .cons (Fmt.Chunk.brk .true) (.cons (Fmt.Chunk.cmt c .false) .nil)) before))
     (match before with | .nil => .nil | _ => .cons (Fmt.Chunk.brk .true) .nil)
   let tok := Fmt.mkText (match raw with | .some r => r | .none => Fmt.leafText ctx s) raw .false (Elab.Stx.start s) (Elab.Stx.stop s)
   let after := Fmt.getC ctx.trailing (Elab.Stx.stop s)
-  let post := List.concat (List.map (fun c => .cons (Fmt.Chunk.cmt c .true) (.cons (Fmt.Chunk.brk .true) .nil)) after)
+  let post := Text.List.concat (Text.List.map (fun c => .cons (Fmt.Chunk.cmt c .true) (.cons (Fmt.Chunk.brk .true) .nil)) after)
   List.append (List.append pre (.cons tok .nil)) post
 
 partial def Fmt.insertAfterToken (cs extra : List Fmt.Chunk) : List Fmt.Chunk :=
@@ -515,8 +515,8 @@ partial def Fmt.insertLayoutAfterToken (cs after : List Fmt.Chunk) : List Fmt.Ch
   match Fmt.insertLayoutAfterTokenGo cs 0 .none with
   | .none => List.append cs after
   | .some ci =>
-    let extra := List.filter (fun c => Bool.not (Fmt.isBrk c)) after
-    if List.isEmpty extra then cs
+    let extra := Text.List.filter (fun c => Bool.not (Fmt.isBrk c)) after
+    if Text.List.isEmpty extra then cs
     else Fmt.insertLayoutGo cs extra ci 0 .false .nil
 
 def Fmt.antiquotChunks (ctx : Fmt.Ctx) (s : Elab.Stx) : List Fmt.Chunk :=
@@ -536,28 +536,28 @@ def Fmt.nullArgs (s : Elab.Stx) : Option (List Elab.Stx) := match s with
   | .node _ _ "null" args => .some (Elab.StxList.toList args)
   | _ => .none
 
-def Fmt.nthOpt {A : Type} (l : List A) (i : Nat) : Option A := List.head (List.drop i l)
+def Fmt.nthOpt {A : Type} (l : List A) (i : Nat) : Option A := Text.List.head (Text.List.drop i l)
 
 def Fmt.lengthStx (l : List Elab.Stx) : Nat := List.length l
 
 partial def Fmt.walkAtom (ctx : Fmt.Ctx) (kind : String) (f : Elab.Format) (args : List Elab.Stx) (i : Nat) (tok : String) : Except String (List Fmt.Chunk × Nat) :=
     match Fmt.nthOpt args i with
     | .some (.atom st sp v) =>
-      if Bool.not (String.eq v tok) then .error (kind +++ ": expected '" +++ tok +++ "', found '" +++ v +++ "'")
+      if Bool.not (Text.String.eq v tok) then .error (kind +++ ": expected '" +++ tok +++ "', found '" +++ v +++ "'")
       else
         let a := Elab.StxF.atom st sp v
         let cs := Fmt.leafChunks ctx a (Fmt.rawOf f tok)
-        let after := if Bool.or (Bool.and (String.eq kind "command.def") (String.eq tok ":="))
-              (Bool.or (Bool.and (String.eq kind "match.alt") (String.eq tok "=>"))
-                (Bool.or (Bool.and (String.eq kind "term.fun") (Bool.or (String.eq tok "=>") (String.eq tok "↦")))
-                  (Bool.and (String.startsWith kind "term.let") (String.eq tok ";")))) then
+        let after := if Bool.or (Bool.and (Text.String.eq kind "command.def") (Text.String.eq tok ":="))
+              (Bool.or (Bool.and (Text.String.eq kind "match.alt") (Text.String.eq tok "=>"))
+                (Bool.or (Bool.and (Text.String.eq kind "term.fun") (Bool.or (Text.String.eq tok "=>") (Text.String.eq tok "↦")))
+                  (Bool.and (Text.String.startsWith kind "term.let") (Text.String.eq tok ";")))) then
             match Fmt.nthOpt args (i + 1) with
             | .some body => if Fmt.needsOwnLine ctx body then
-                List.map (fun c => match c with | .brk _ => .brk .true | c => c) (Fmt.layoutAfter kind tok)
+                Text.List.map (fun c => match c with | .brk _ => .brk .true | c => c) (Fmt.layoutAfter kind tok)
               else Fmt.layoutAfter kind tok
             | .none => Fmt.layoutAfter kind tok
           else Fmt.layoutAfter kind tok
-        let cs := if Bool.and (String.eq kind "term.calc") (String.eq tok "calc")
+        let cs := if Bool.and (Text.String.eq kind "term.calc") (Text.String.eq tok "calc")
           then Fmt.insertAfterToken cs after
           else Fmt.insertLayoutAfterToken cs after
         .ok (List.append (Fmt.layoutBefore kind tok) cs, i + 1)
@@ -581,7 +581,7 @@ partial def Fmt.fmtNode (ctx : Fmt.Ctx) (s : Elab.Stx) (cat : String) (_prec : N
         | .ok (cs, j) =>
           if Bool.not (Nat.beq j (Fmt.lengthStx (Elab.StxList.toList args))) then .error (k +++ ": its children don't fit its grammar")
           else
-            let cs := if String.eq k "term.match" || String.eq k "term.by" then .cons .align cs else cs
+            let cs := if Text.String.eq k "term.match" || Text.String.eq k "term.by" then .cons .align cs else cs
             .ok (.group (Fmt.joinChunks cs))
       else
         let lhs := Elab.Stx.arg s 0
@@ -640,7 +640,7 @@ partial def Fmt.walk (ctx : Fmt.Ctx) (cat : String) (kind : String) (f : Elab.Fo
   | .node k p =>
     match Fmt.nthOpt args i with
     | .some (.node s0 s1 k' as) =>
-      if Bool.not (String.eq k k') then .error (kind +++ ": expected a " +++ k +++ ", found a " +++ k')
+      if Bool.not (Text.String.eq k k') then .error (kind +++ ": expected a " +++ k +++ ", found a " +++ k')
       else match Fmt.walk ctx cat k f (Elab.StxList.toList as) 0 p with
         | .error e => .error e
         | .ok (cs, j) =>
@@ -652,9 +652,9 @@ partial def Fmt.walk (ctx : Fmt.Ctx) (cat : String) (kind : String) (f : Elab.Fo
     | .some a => match Fmt.nullArgs a with
       | .some es =>
         let hard := Fmt.hardItems p
-        let isCalc := String.eq kind "term.calc"
-        let aligned := Bool.or (Bool.or (String.eq kind "term.match") (String.eq kind "term.by")) isCalc
-        if Bool.and hard (Bool.and (Bool.not aligned) (Bool.not (List.isEmpty es))) then
+        let isCalc := Text.String.eq kind "term.calc"
+        let aligned := Bool.or (Bool.or (Text.String.eq kind "term.match") (Text.String.eq kind "term.by")) isCalc
+        if Bool.and hard (Bool.and (Bool.not aligned) (Bool.not (Text.List.isEmpty es))) then
           match Fmt.manyItems ctx cat kind f p es 0 .nil with
           | .error e => .error e
           | .ok cs => .ok (.cons (Fmt.mkTextSpan (.nest 2 (Fmt.joinChunks cs)) 0 0) .nil, i + 1)
@@ -667,12 +667,12 @@ partial def Fmt.walk (ctx : Fmt.Ctx) (cat : String) (kind : String) (f : Elab.Fo
     match Fmt.nthOpt args i with
     | .some a => match Fmt.nullArgs a with
       | .some es =>
-        if List.isEmpty es then .error (kind +++ ": expected one more item")
+        if Text.List.isEmpty es then .error (kind +++ ": expected one more item")
         else
           let hard := Fmt.hardItems p
-          let isCalc := String.eq kind "term.calc"
-          let aligned := Bool.or (Bool.or (String.eq kind "term.match") (String.eq kind "term.by")) isCalc
-          if Bool.and hard (Bool.and (Bool.not aligned) (Bool.not (List.isEmpty es))) then
+          let isCalc := Text.String.eq kind "term.calc"
+          let aligned := Bool.or (Bool.or (Text.String.eq kind "term.match") (Text.String.eq kind "term.by")) isCalc
+          if Bool.and hard (Bool.and (Bool.not aligned) (Bool.not (Text.List.isEmpty es))) then
             match Fmt.manyItems ctx cat kind f p es 0 .nil with
             | .error e => .error e
             | .ok cs => .ok (.cons (Fmt.mkTextSpan (.nest 2 (Fmt.joinChunks cs)) 0 0) .nil, i + 1)
@@ -685,9 +685,9 @@ partial def Fmt.walk (ctx : Fmt.Ctx) (cat : String) (kind : String) (f : Elab.Fo
     match Fmt.nthOpt args i with
     | .some a => match Fmt.nullArgs a with
       | .some es =>
-        if List.isEmpty es then
-          if Bool.and (String.startsWith kind "term.let")
-              (match p with | .atom tok => String.eq tok ";" | _ => .false)
+        if Text.List.isEmpty es then
+          if Bool.and (Text.String.startsWith kind "term.let")
+              (match p with | .atom tok => Text.String.eq tok ";" | _ => .false)
             then .ok (.cons (.brk .true) .nil, i + 1)
           else .ok (.nil, i + 1)
         else match Fmt.walk ctx cat kind f es 0 p with
@@ -707,7 +707,7 @@ partial def Fmt.walk (ctx : Fmt.Ctx) (cat : String) (kind : String) (f : Elab.Fo
     match Fmt.nthOpt args i with
     | .some a => match Fmt.nullArgs a with
       | .some es =>
-        if List.isEmpty es then .error (kind +++ ": expected one more item")
+        if Text.List.isEmpty es then .error (kind +++ ": expected one more item")
         else match Fmt.sepItems ctx cat kind f p sep es 0 .nil with
           | .error e => .error e
           | .ok cs => .ok (cs, i + 1)
@@ -719,7 +719,7 @@ partial def Fmt.manyItems (ctx : Fmt.Ctx) (cat kind : String) (f : Elab.Format) 
   match es with
   | .nil => .ok acc
   | .cons e rest =>
-    let isCalc := String.eq kind "term.calc"
+    let isCalc := Text.String.eq kind "term.calc"
     let hard := Fmt.hardItems p
     let acc := if isCalc then
         (if Nat.beq idx 0 then acc else List.append acc (.cons (.brk .true) .nil))
@@ -733,7 +733,7 @@ partial def Fmt.sepItems (ctx : Fmt.Ctx) (cat kind : String) (f : Elab.Format) (
   match es with
   | .nil => .ok acc
   | .cons e rest =>
-    let breaks := String.eq kind "term.tuple" || String.eq kind "term.anon"
+    let breaks := Text.String.eq kind "term.tuple" || Text.String.eq kind "term.anon"
     if Bool.not (Nat.beq (Nat.mod idx 2) 0) then
       let sepChunk := Fmt.mkText sep .none .true 0 0
       let acc := List.append acc (.cons sepChunk (if breaks then .cons (.brk .false) .nil else .nil))
@@ -770,24 +770,24 @@ partial def Fmt.leafSpansGo (s : Elab.Stx) (acc : List (Nat × Nat)) : List (Nat
   | .atom st sp _ => .cons (st, sp) acc
   | .ident st sp _ => .cons (st, sp) acc
   | .node st sp k args =>
-    if String.eq k "num" || String.eq k "str" then .cons (st, sp) acc
-    else List.foldl (fun acc a => Fmt.leafSpansGo a acc) acc (Elab.StxList.toList args)
+    if Text.String.eq k "num" || Text.String.eq k "str" then .cons (st, sp) acc
+    else Text.List.foldl (fun acc a => Fmt.leafSpansGo a acc) acc (Elab.StxList.toList args)
 
-def Fmt.leafSpans (s : Elab.Stx) : List (Nat × Nat) := List.reverse (Fmt.leafSpansGo s .nil)
+def Fmt.leafSpans (s : Elab.Stx) : List (Nat × Nat) := Text.List.reverse (Fmt.leafSpansGo s .nil)
 
 partial def Fmt.lineEnd (src : List Char) (j hi : Nat) : Nat :=
   if Nat.lt j hi then match Fmt.charsAt src j with
-    | .some d => if Char.eq d (Char.mk 10) then j else Fmt.lineEnd src (j + 1) hi
+    | .some d => if Text.Char.eq d (Char.mk 10) then j else Fmt.lineEnd src (j + 1) hi
     | .none => j
   else j
 
 partial def Fmt.blockEnd (src : List Char) (j depth hi : Nat) : Except String Nat :=
   if Nat.lt j hi && Nat.lt 0 depth then
     if match Fmt.charsAt src j, Fmt.charsAt src (j + 1) with
-      | .some a, .some b => Char.eq a (Char.mk 47) && Char.eq b (Char.mk 45) | _, _ => Bool.false then
+      | .some a, .some b => Text.Char.eq a (Char.mk 47) && Text.Char.eq b (Char.mk 45) | _, _ => Bool.false then
       Fmt.blockEnd src (j + 2) (depth + 1) hi
     else if match Fmt.charsAt src j, Fmt.charsAt src (j + 1) with
-      | .some a, .some b => Char.eq a (Char.mk 45) && Char.eq b (Char.mk 47) | _, _ => Bool.false then
+      | .some a, .some b => Text.Char.eq a (Char.mk 45) && Text.Char.eq b (Char.mk 47) | _, _ => Bool.false then
       Fmt.blockEnd src (j + 2) (Nat.sub depth 1) hi
     else Fmt.blockEnd src (j + 1) depth hi
   else if Nat.beq depth 0 then .ok j
@@ -797,32 +797,32 @@ partial def Fmt.commentsInGo (src : List Char) (lo hi i : Nat) (acc : List (Stri
     Except String (List (String × Bool)) :=
   if Nat.lt i hi then
     match Fmt.charsAt src i with
-    | .none => .ok (List.reverse acc)
+    | .none => .ok (Text.List.reverse acc)
     | .some c =>
-      if Char.isSpace c then Fmt.commentsInGo src lo hi (i + 1) acc
-      else if Char.eq c (Char.mk 45) && match Fmt.charsAt src (i + 1) with
-        | .some d => Char.eq d (Char.mk 45) | .none => Bool.false then
+      if Text.Char.isSpace c then Fmt.commentsInGo src lo hi (i + 1) acc
+      else if Text.Char.eq c (Char.mk 45) && match Fmt.charsAt src (i + 1) with
+        | .some d => Text.Char.eq d (Char.mk 45) | .none => Bool.false then
         let j := Fmt.lineEnd src (i + 2) hi
-        let text := String.trimRight (Fmt.sliceChars src i j)
-        let same := Bool.not (String.containsChar (Fmt.sliceChars src lo i) (Char.mk 10))
+        let text := Text.String.trimRight (Fmt.sliceChars src i j)
+        let same := Bool.not (Text.String.containsChar (Fmt.sliceChars src lo i) (Char.mk 10))
         Fmt.commentsInGo src lo hi j (.cons (text, same) acc)
-      else if Char.eq c (Char.mk 47) && match Fmt.charsAt src (i + 1) with
-        | .some d => Char.eq d (Char.mk 45) | .none => Bool.false then
+      else if Text.Char.eq c (Char.mk 47) && match Fmt.charsAt src (i + 1) with
+        | .some d => Text.Char.eq d (Char.mk 45) | .none => Bool.false then
         match Fmt.blockEnd src (i + 2) 1 hi with
         | .error e => .error e
         | .ok j =>
-          let text := String.trimRight (Fmt.sliceChars src i j)
-          let same := Bool.not (String.containsChar (Fmt.sliceChars src lo i) (Char.mk 10))
+          let text := Text.String.trimRight (Fmt.sliceChars src i j)
+          let same := Bool.not (Text.String.containsChar (Fmt.sliceChars src lo i) (Char.mk 10))
           Fmt.commentsInGo src lo hi j (.cons (text, same) acc)
-      else .error ("something between two tokens that is not a comment (offset " +++ Nat.repr i +++ ")")
-  else .ok (List.reverse acc)
+      else .error ("something between two tokens that is not a comment (offset " +++ Text.Nat.repr i +++ ")")
+  else .ok (Text.List.reverse acc)
 
 structure Fmt.Comments where
   before : List (Nat × List String)
   trailing : List (Nat × List String)
 
 def Fmt.setC (k : Nat) (v : List String) (l : List (Nat × List String)) : List (Nat × List String) :=
-  List.cons (k, v) (List.filter (fun p => Bool.not (Nat.beq p.1 k)) l)
+  List.cons (k, v) (Text.List.filter (fun p => Bool.not (Nat.beq p.1 k)) l)
 
 def Fmt.mapFst : List (String × Bool) → List String
   | .nil => .nil
@@ -840,11 +840,11 @@ partial def Fmt.commentsOfGo (src : List Char) (spans : List (Nat × Nat)) (prev
         let prev := Nat.max prev stop
         match cs with
         | .cons (first, .true) more =>
-          let before := if List.isEmpty more then c.before else Fmt.setC start (Fmt.mapFst more) c.before
+          let before := if Text.List.isEmpty more then c.before else Fmt.setC start (Fmt.mapFst more) c.before
           let trailing := Fmt.setC prev (List.append (Fmt.getC c.trailing prev) (.cons first .nil)) c.trailing
           Fmt.commentsOfGo src rest prev (Fmt.Comments.mk before trailing)
         | cs =>
-          if List.isEmpty cs then Fmt.commentsOfGo src rest prev c
+          if Text.List.isEmpty cs then Fmt.commentsOfGo src rest prev c
           else Fmt.commentsOfGo src rest prev (Fmt.Comments.mk (Fmt.setC start (Fmt.mapFst cs) c.before) c.trailing)
     else Fmt.commentsOfGo src rest (Nat.max prev stop) c
 
@@ -854,10 +854,10 @@ def Fmt.commentsOf (src : List Char) (cmd : Elab.Stx) : Except String Fmt.Commen
 /-! ### Formatting a command -/
 
 def Fmt.formatCommand (stx : Elab.Stx) (src : String) (formats : List Elab.Format) (width : Nat) : Option String :=
-  match Fmt.commentsOf (String.chars src) stx with
+  match Fmt.commentsOf (Text.String.chars src) stx with
   | .error _ => .none
   | .ok c =>
-    let ctx := Fmt.Ctx.mk formats (String.chars src) c.before c.trailing
+    let ctx := Fmt.Ctx.mk formats (Text.String.chars src) c.before c.trailing
     match Fmt.fmtNode ctx stx "command" 0 with
     | .error _ => .none
     | .ok doc => .some (Fmt.render width doc)

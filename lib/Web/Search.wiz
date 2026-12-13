@@ -30,40 +30,40 @@ def Web.Search.lowerChar (c : Char) : Char :=
   | .false => c
 
 /-- A string in ASCII lower case. -/
-def Web.Search.lower (s : String) : String := String.ofChars (List.map Web.Search.lowerChar (String.chars s))
+def Web.Search.lower (s : String) : String := Text.String.ofChars (Text.List.map Web.Search.lowerChar (Text.String.chars s))
 
 /-- Whether `q` is in `s`, and where. -/
 partial def Web.Search.indexOfChars (q : List Char) (at : Nat) (s : List Char) : Option Nat :=
   match s with
   | .nil => .none
-  | .cons _ rest => match Chars.isPrefix q s with
+  | .cons _ rest => match Text.Chars.isPrefix q s with
     | .true => .some at
     | .false => Web.Search.indexOfChars q (at + 1) rest
 
 /-- The position of `q` in `s` (already lower-cased), or `none`. -/
 def Web.Search.indexOf (s q : String) : Option Nat :=
-  Web.Search.indexOfChars (String.chars q) 0 (String.chars s)
+  Web.Search.indexOfChars (Text.String.chars q) 0 (Text.String.chars s)
 
 /-- A snippet around the first match, `n` characters at most. -/
 def Web.Search.around (s q : String) (n : Nat) : String :=
-  let text := String.trim s;
+  let text := Text.String.trim s;
   match Web.Search.indexOf (Web.Search.lower text) (Web.Search.lower q) with
-  | .none => match Nat.lt n (String.length text) with
-    | .true => String.append (String.trimRight (String.take (n - 1) text)) "…"
+  | .none => match Nat.lt n (Text.String.length text) with
+    | .true => String.append (Text.String.trimRight (Text.String.take (n - 1) text)) "…"
     | .false => text
   | .some i =>
     let start := match Nat.le 45 i with
       | .true => i - 45
       | .false => 0;
-    let shown := String.take n (String.drop start text);
+    let shown := Text.String.take n (Text.String.drop start text);
     String.append (match Nat.beq start 0 with | .true => "" | .false => "…")
-      (String.append (String.trim shown)
-        (match Nat.lt (start + n) (String.length text) with | .true => "…" | .false => ""))
+      (String.append (Text.String.trim shown)
+        (match Nat.lt (start + n) (Text.String.length text) with | .true => "…" | .false => ""))
 
 /-- A name's last component. -/
 def Web.Search.lastPart (name : String) : String :=
-  let parts := String.splitOn name ".";
-  match List.reverse parts with
+  let parts := Text.String.splitOn name ".";
+  match Text.List.reverse parts with
   | .cons last _ => last
   | _ => name
 
@@ -72,13 +72,13 @@ def Web.Search.lastPart (name : String) : String :=
 def Web.Search.rank (row : Json) (q : String) : Nat :=
   let name := Web.Search.lower (Json.getStr row "n");
   let last := Web.Search.lastPart name;
-  if String.eq last q then 0
-  else if String.eq name q then 0
-  else if String.startsWith last q then 1
-  else if String.startsWith name q then 2
-  else if String.contains name q then 3
-  else if String.contains (Web.Search.lower (Json.getStr row "d")) q then 4
-  else if String.contains (Web.Search.lower (Json.getStr row "s")) q then 5
+  if Text.String.eq last q then 0
+  else if Text.String.eq name q then 0
+  else if Text.String.startsWith last q then 1
+  else if Text.String.startsWith name q then 2
+  else if Text.String.contains name q then 3
+  else if Text.String.contains (Web.Search.lower (Json.getStr row "d")) q then 4
+  else if Text.String.contains (Web.Search.lower (Json.getStr row "s")) q then 5
   else 1000
 
 /-- A hit: its rank, name and row. -/
@@ -101,9 +101,9 @@ partial def Web.Search.ranked (q : String) (rows : List Json) : List Web.Search.
 def Web.Search.before (a b : Web.Search.Hit) : Bool :=
   if Nat.lt a.rank b.rank then .true
   else if Nat.lt b.rank a.rank then .false
-  else if Nat.lt (String.length a.name) (String.length b.name) then .true
-  else if Nat.lt (String.length b.name) (String.length a.name) then .false
-  else String.lt a.name b.name
+  else if Nat.lt (Text.String.length a.name) (Text.String.length b.name) then .true
+  else if Nat.lt (Text.String.length b.name) (Text.String.length a.name) then .false
+  else Text.String.lt a.name b.name
 
 /-- Insert `h` into a sorted list. -/
 partial def Web.Search.insert (h : Web.Search.Hit) (xs : List Web.Search.Hit) : List Web.Search.Hit :=
@@ -121,10 +121,10 @@ partial def Web.Search.sortHits (xs : List Web.Search.Hit) (acc : List Web.Searc
 
 /-- The hits of `q`, best first. -/
 def Web.Search.hits (s : Web.Search.Model) : List Web.Search.Hit :=
-  let q := Web.Search.lower (String.trim s.query);
-  match String.isEmpty q with
+  let q := Web.Search.lower (Text.String.trim s.query);
+  match Text.String.isEmpty q with
   | .true => []
-  | .false => List.take 50 (Web.Search.sortHits (Web.Search.ranked q s.rows) [])
+  | .false => Text.List.take 50 (Web.Search.sortHits (Web.Search.ranked q s.rows) [])
 
 /-- One hit as `<a class="hit">`. -/
 def Web.Search.hitView {M : Type} (q : String) (h : Web.Search.Hit) : Web.Loom.VNode M :=
@@ -134,8 +134,8 @@ def Web.Search.hitView {M : Type} (q : String) (h : Web.Search.Hit) : Web.Loom.V
   let kind := Json.getStr row "k";
   let href := match Json.get row "u" with
     | .some (.str u) => u
-    | _ => String.append (String.append module (match String.eq kind "module" with
-        | .true => ".html" | .false => ".html#")) (match String.eq kind "module" with
+    | _ => String.append (String.append module (match Text.String.eq kind "module" with
+        | .true => ".html" | .false => ".html#")) (match Text.String.eq kind "module" with
           | .true => "" | .false => name);
   let r := Web.Search.rank row q;
   let detail := if Nat.beq r 4 then
@@ -154,20 +154,20 @@ def Web.Search.hitView {M : Type} (q : String) (h : Web.Search.Hit) : Web.Loom.V
 
 /-- The results list (empty when the query is empty). -/
 def Web.Search.view {M : Type} (s : Web.Search.Model) : Web.Loom.VNode M :=
-  let q := Web.Search.lower (String.trim s.query);
-  match String.isEmpty q with
+  let q := Web.Search.lower (Text.String.trim s.query);
+  match Text.String.isEmpty q with
   | .true => Web.Loom.text ""
   | .false =>
     let hits := Web.Search.hits s;
     match hits with
     | .nil => Web.Loom.el "div" [Web.Loom.class "nothing"]
         [Web.Loom.text "No declarations, docs or signatures match."]
-    | .cons _ _ => Web.Loom.seq (List.map (Web.Search.hitView q) hits)
+    | .cons _ _ => Web.Loom.seq (Text.List.map (Web.Search.hitView q) hits)
 
 /-- The page's effects: the index's rows (once) and the box's text. -/
 def Web.Search.effect (s : Web.Search.Model) (kind a b : String) : Web.Search.Model :=
-  if String.eq kind "index" then match Json.parse a with
+  if Text.String.eq kind "index" then match Json.parse a with
     | .ok j => { s with rows := Json.asList j }
     | .error _ => s
-  else if String.eq kind "query" then { s with query := a }
+  else if Text.String.eq kind "query" then { s with query := a }
   else s

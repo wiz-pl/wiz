@@ -30,14 +30,14 @@ def tcState : Scry.Eval.State Nat :=
 def tcEdb : Scry.Store.Db Nat := tcState.db
 
 def ev (pairs : List (Nat × Nat)) : Scry.Eval.Env Nat :=
-  Scry.Eval.Env.mk (List.map (fun p => (p.1, u p.2)) pairs) []
+  Scry.Eval.Env.mk (Text.List.map (fun p => (p.1, u p.2)) pairs) []
 
 def pnode (rel : Nat) (args : List Nat) (rule : Nat) (env : Scry.Eval.Env Nat) (pids : List Nat) :
     Scry.Cert.ProofNode Nat :=
-  Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk rel (List.map u args) .none) (.rule rule env pids)
+  Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk rel (Text.List.map u args) .none) (.rule rule env pids)
 
 def enode (rel : Nat) (args : List Nat) : Scry.Cert.ProofNode Nat :=
-  Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk rel (List.map u args) .none) .edb
+  Scry.Cert.ProofNode.mk (Scry.Eval.PFact.mk rel (Text.List.map u args) .none) .edb
 
 def ln (rel : Nat) (key : Nat) (v : Nat) (rule : Nat) (env : Scry.Eval.Env Nat) (pids : List Nat) :
     Scry.Cert.ProofNode Nat :=
@@ -181,7 +181,7 @@ def explained : Nat :=
     | .some d => if Scry.Cert.Derivation.check dcProg tcEdb d then 1 else 0
 
 def renderOk : Nat :=
-  if Nat.lt 0 (String.length (Scry.Cert.Derivation.render (fun n => Nat.repr n) tcDeriv))
+  if Nat.lt 0 (Text.String.length (Scry.Cert.Derivation.render (fun n => Text.Nat.repr n) tcDeriv))
   then 1 else 0
 
 def main : Nat :=

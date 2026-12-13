@@ -87,13 +87,13 @@ def Scry.Project.baseNameGo : List String → String
   | .cons x .nil => x
   | .cons _ rest => Scry.Project.baseNameGo rest
 
-def Scry.Project.baseName (p : String) : String := Scry.Project.baseNameGo (String.splitOn p "/")
+def Scry.Project.baseName (p : String) : String := Scry.Project.baseNameGo (Text.String.splitOn p "/")
 
 /-- Normalise `.` and `..` segments in a path (`a/./b`, `a/x/../b`). The compiler's line
 markers sometimes spell the same file two ways; the project file table and SARIF must see
 one path. An absolute path keeps its leading `/`. -/
 partial def Scry.Project.normSegsGo (abs : Bool) : List String → List String → List String
-  | .nil, out => List.reverse out
+  | .nil, out => Text.List.reverse out
   | .cons s rest, out =>
     match s with
     | "" => Scry.Project.normSegsGo abs rest out
@@ -102,34 +102,34 @@ partial def Scry.Project.normSegsGo (abs : Bool) : List String → List String �
       | .nil => match abs with
         | .true => Scry.Project.normSegsGo abs rest out
         | .false => Scry.Project.normSegsGo abs rest (List.cons ".." out)
-      | .cons last tail => match String.eq last ".." with
+      | .cons last tail => match Text.String.eq last ".." with
         | .true => Scry.Project.normSegsGo abs rest (List.cons ".." out)
         | .false => Scry.Project.normSegsGo abs rest tail
     | _ => Scry.Project.normSegsGo abs rest (List.cons s out)
 
 def Scry.Project.normalisePath (p : String) : String :=
-  match String.isEmpty p with
+  match Text.String.isEmpty p with
   | .true => p
   | .false =>
-    let abs := String.startsWith p "/";
-    let joined := String.intercalate "/" (Scry.Project.normSegsGo abs (String.splitOn p "/") .nil);
-    match Bool.and abs (Bool.not (String.eq joined "/")) with
+    let abs := Text.String.startsWith p "/";
+    let joined := Text.String.intercalate "/" (Scry.Project.normSegsGo abs (Text.String.splitOn p "/") .nil);
+    match Bool.and abs (Bool.not (Text.String.eq joined "/")) with
     | .true => String.append "/" joined
     | .false => joined
 
 /-- Whether `arg` names the source file `file` (exact, a bare basename, or `…/file`). -/
 def Scry.Project.isSourceArg (file arg : String) : Bool :=
-  Bool.or (String.eq arg file)
-    (Bool.or (String.eq arg (Scry.Project.baseName file))
-      (String.endsWith arg (String.append "/" file)))
+  Bool.or (Text.String.eq arg file)
+    (Bool.or (Text.String.eq arg (Scry.Project.baseName file))
+      (Text.String.endsWith arg (String.append "/" file)))
 
 /-- Split a shell-ish `command` string into words. Quotes are removed, a backslash
 escapes the next character outside single quotes, and whitespace separates words. -/
 partial def Scry.Project.splitWordsGo : List Char → List Char → Bool → Bool → Bool → List String → List String
   | .nil, cur, _, _, _, acc =>
     match cur with
-    | .nil => List.reverse acc
-    | _ => List.reverse (List.cons (String.ofChars (List.reverse cur)) acc)
+    | .nil => Text.List.reverse acc
+    | _ => Text.List.reverse (List.cons (Text.String.ofChars (Text.List.reverse cur)) acc)
   | .cons c rest, cur, single, double, esc, acc =>
     match esc with
     | .true => Scry.Project.splitWordsGo rest (List.cons c cur) single double .false acc
@@ -141,7 +141,7 @@ partial def Scry.Project.splitWordsGo : List Char → List Char → Bool → Boo
         | .false => match cur with
           | .nil => Scry.Project.splitWordsGo rest .nil single double .false acc
           | _ => Scry.Project.splitWordsGo rest .nil single double .false
-              (List.cons (String.ofChars (List.reverse cur)) acc)
+              (List.cons (Text.String.ofChars (Text.List.reverse cur)) acc)
       | .false => match Nat.beq code 39 with
         | .true => Scry.Project.splitWordsGo rest cur (Bool.not single) double .false acc
         | .false => match Nat.beq code 34 with
@@ -154,11 +154,11 @@ partial def Scry.Project.splitWordsGo : List Char → List Char → Bool → Boo
 
 /-- The words of a shell-ish command string (`Scry.Project.splitWords "cc -D X=1 -o a.o a.c"`). -/
 def Scry.Project.splitWords (s : String) : List String :=
-  Scry.Project.splitWordsGo (String.chars s) .nil .false .false .false .nil
+  Scry.Project.splitWordsGo (Text.String.chars s) .nil .false .false .false .nil
 
 /-- Whether `a` starts with `p` and continues past it (`-Bbin` starts with `-B`). -/
 def Scry.Project.startsWithMore (a p : String) : Bool :=
-  Bool.and (String.startsWith a p) (Nat.lt (String.length p) (String.length a))
+  Bool.and (Text.String.startsWith a p) (Nat.lt (Text.String.length p) (Text.String.length a))
 
 /-- Flags that must never reach `cc -E` and that make the whole compile database
 untrustworthy: `-B<dir>` (selects the compiler's own executables, e.g. a committed
@@ -172,14 +172,14 @@ later grows. A *dropped* flag cannot hurt, but these are evidence of a hostile d
 so the entry is refused with the flag's name instead of silently ignored. -/
 def Scry.Project.forbiddenCompdbFlag (a : String) : Bool :=
   let starts : String → Bool := Scry.Project.startsWithMore a;
-  Bool.or (Bool.or (String.eq a "-B") (starts "-B"))
-    (Bool.or (String.startsWith a "@")
-      (Bool.or (Bool.or (String.eq a "-specs") (starts "-specs="))
-        (Bool.or (Bool.or (String.eq a "-wrapper") (starts "-wrapper,"))
-          (Bool.or (Bool.or (String.eq a "-fplugin") (starts "-fplugin="))
+  Bool.or (Bool.or (Text.String.eq a "-B") (starts "-B"))
+    (Bool.or (Text.String.startsWith a "@")
+      (Bool.or (Bool.or (Text.String.eq a "-specs") (starts "-specs="))
+        (Bool.or (Bool.or (Text.String.eq a "-wrapper") (starts "-wrapper,"))
+          (Bool.or (Bool.or (Text.String.eq a "-fplugin") (starts "-fplugin="))
             (Bool.or (starts "-fplugin-arg-")
-              (Bool.or (String.eq a "-Xclang") (Bool.or (String.eq a "-Xpreprocessor")
-                (Bool.or (String.eq a "-Xlinker") (starts "-Wp,")))))))))
+              (Bool.or (Text.String.eq a "-Xclang") (Bool.or (Text.String.eq a "-Xpreprocessor")
+                (Bool.or (Text.String.eq a "-Xlinker") (starts "-Wp,")))))))))
 
 /-- What `Scry.Project.parseCompdbFlags` does with one word of a compile command. -/
 inductive Scry.Project.FlagAction where
@@ -214,31 +214,31 @@ def Scry.Project.driverValueFlags : List String := ["-o", "-MF", "-MT", "-MQ", "
 
 /-- `a` is `flag` with its value attached (`-Iinc`, `-isystem/usr/include`). -/
 def Scry.Project.joinedFlag (flag a : String) : Bool :=
-  Bool.and (String.startsWith a flag) (Nat.lt (String.length flag) (String.length a))
+  Bool.and (Text.String.startsWith a flag) (Nat.lt (Text.String.length flag) (Text.String.length a))
 
 /-- The allowlisted reading of one word: `some .keepValue`/`.keep` when it may reach
 `cc -E`, `some .drop`/`.dropValue` for the driver's structure, `none` otherwise. -/
 def Scry.Project.keepFlag (a : String) : Option Scry.Project.FlagAction :=
-  match List.any (String.eq a) Scry.Project.valueFlags with
+  match Text.List.any (Text.String.eq a) Scry.Project.valueFlags with
   | .true => .some .keepValue
-  | .false => match List.any (fun f => Scry.Project.joinedFlag f a) Scry.Project.valueFlags with
+  | .false => match Text.List.any (fun f => Scry.Project.joinedFlag f a) Scry.Project.valueFlags with
     | .true => .some .keep
-    | .false => match List.any (String.eq a) Scry.Project.macroFlags with
+    | .false => match Text.List.any (Text.String.eq a) Scry.Project.macroFlags with
       | .true => .some .keepValue
-      | .false => match List.any (fun f => Scry.Project.joinedFlag f a) Scry.Project.macroFlags with
+      | .false => match Text.List.any (fun f => Scry.Project.joinedFlag f a) Scry.Project.macroFlags with
         | .true => .some .keep
-        | .false => match Bool.or (String.startsWith a "-std=")
-            (String.startsWith a "--std=") with
+        | .false => match Bool.or (Text.String.startsWith a "-std=")
+            (Text.String.startsWith a "--std=") with
           | .true => .some .keep
           | .false => .none
 
 /-- The consumed compile-driver structure of one word, if it is one. -/
 def Scry.Project.dropFlag (a : String) : Option Scry.Project.FlagAction :=
-  match List.any (String.eq a) Scry.Project.driverFlags with
+  match Text.List.any (Text.String.eq a) Scry.Project.driverFlags with
   | .true => .some .drop
-  | .false => match List.any (String.eq a) Scry.Project.driverValueFlags with
+  | .false => match Text.List.any (Text.String.eq a) Scry.Project.driverValueFlags with
     | .true => .some .dropValue
-    | .false => match List.any (fun f => Scry.Project.joinedFlag f a) Scry.Project.driverValueFlags with
+    | .false => match Text.List.any (fun f => Scry.Project.joinedFlag f a) Scry.Project.driverValueFlags with
       | .true => .some .drop
       | .false => .none
 
@@ -251,7 +251,7 @@ It names the word, so a refusal is actionable (and a stripped `-Bbin` never hide
 intent behind a silent drop). -/
 def Scry.Project.refuseFlag (file a : String) : String :=
   "compile_commands.json: refusing the flag \"" ++ a ++ "\""
-    ++ (match String.isEmpty file with
+    ++ (match Text.String.isEmpty file with
       | .true => ""
       | .false => String.append " for " file)
     ++ ": it is not on the allowlist for `cc -E` (" ++ Scry.Project.flagAllowlist
@@ -267,7 +267,7 @@ def Scry.Project.flagAction (file a : String) : Scry.Project.FlagAction :=
     | .some k => k
     | .none => match Scry.Project.dropFlag a with
       | .some d => d
-      | .none => match Bool.and (Bool.not (String.isEmpty file)) (Scry.Project.isSourceArg file a) with
+      | .none => match Bool.and (Bool.not (Text.String.isEmpty file)) (Scry.Project.isSourceArg file a) with
         | .true => .drop
         | .false => .refuse
 
@@ -286,7 +286,7 @@ partial def Scry.Project.parseCompdbFlags (file : String) : List String → Exce
     | .keepValue => match rest with
       | .nil => .error (String.append "compile_commands.json: \"" (String.append a
           "\" needs a value"))
-      | .cons v r => match Bool.or (String.startsWith v "-") (String.startsWith v "@") with
+      | .cons v r => match Bool.or (Text.String.startsWith v "-") (Text.String.startsWith v "@") with
         | .true => .error (Scry.Project.refuseFlag file v)
         | .false => match Scry.Project.parseCompdbFlags file r with
           | .error e => .error e
@@ -318,7 +318,7 @@ def Scry.Project.entryArguments (j : Json) (file : String) : List String :=
 refusal of one of its flags (naming the flag). -/
 def Scry.Project.cmdOfJson (j : Json) : Except String (Option Scry.Project.CompileCommand) :=
   let file := Json.getStr j "file";
-  match String.isEmpty file with
+  match Text.String.isEmpty file with
   | .true => .ok .none
   | .false =>
     let dir := Json.getStr j "directory";
@@ -389,7 +389,7 @@ def Scry.Project.addFile (ft : Scry.Project.FileTable) (p text : String) : Scry.
 partial def Scry.Project.addFilesGo (ft : Scry.Project.FileTable) (paths texts : List String)
     (i n : Nat) (mapRev : List Nat) : Scry.Project.FileTable × List Nat :=
   match Nat.lt i n with
-  | .false => (ft, List.reverse mapRev)
+  | .false => (ft, Text.List.reverse mapRev)
   | .true =>
     let r := Scry.Project.addFile ft (WordArray.List.getD paths i "") (WordArray.List.getD texts i "");
     Scry.Project.addFilesGo r.1 paths texts (Nat.succ i) n (List.cons r.2 mapRev)
@@ -398,7 +398,7 @@ partial def Scry.Project.addFilesGo (ft : Scry.Project.FileTable) (paths texts :
 partial def Scry.Project.buildFilesGo (ft : Scry.Project.FileTable) (units : List Scry.Project.ProjectUnit)
     (mapsRev : List (List Nat)) : Scry.Project.FileTable × List (List Nat) :=
   match units with
-  | .nil => (ft, List.reverse mapsRev)
+  | .nil => (ft, Text.List.reverse mapsRev)
   | .cons u rest =>
     let r := Scry.Project.addFilesGo ft u.tu.paths u.tu.files 0 (List.length u.tu.paths) .nil;
     Scry.Project.buildFilesGo r.1 rest (List.cons r.2 mapsRev)
@@ -467,8 +467,8 @@ def Scry.Project.renameSymbol (rename : String → String) (n : String) : String
 /-- The project-qualified name of a function in unit `tu`: a `static:` function becomes
 `static:<tu>:<name>`, so two units' `helper`s are distinct program nodes. -/
 def Scry.Project.qualifyName (tu : Nat) (n : String) : String :=
-  match String.startsWith n "static:" with
-  | .true => "static:" ++ Nat.repr tu ++ ":" ++ String.drop 7 n
+  match Text.String.startsWith n "static:" with
+  | .true => "static:" ++ Text.Nat.repr tu ++ ":" ++ Text.String.drop 7 n
   | .false => n
 
 /-- Rewrite function-valued names in a right-hand side. -/
@@ -499,13 +499,13 @@ def Scry.Project.renameStmt (rename : String → String) : Scry.Wil.Stmt → Scr
 
 /-- Rewrite a block's statements. -/
 def Scry.Project.renameBlock (rename : String → String) (b : Scry.Wil.Block) : Scry.Wil.Block :=
-  Scry.Wil.Block.mk (List.map (Scry.Project.renameStmt rename) b.stmts) b.term
+  Scry.Wil.Block.mk (Text.List.map (Scry.Project.renameStmt rename) b.stmts) b.term
 
 /-- Rewrite a function's own name and every direct call/fnptr name it contains. -/
 def Scry.Project.renameFunc (tu : Nat) (f : Scry.Wil.Func) : Scry.Wil.Func :=
   let rename := Scry.Project.qualifyName tu;
   Scry.Wil.Func.mk (rename f.name) f.params f.locals f.entry
-    (List.map (Scry.Project.renameBlock rename) f.blocks) f.origin
+    (Text.List.map (Scry.Project.renameBlock rename) f.blocks) f.origin
 
 /-- Rename a warning's function name to its qualified name. -/
 def Scry.Project.renameWarning (tu : Nat) (w : Scry.Lower.Warning) : Scry.Lower.Warning :=
@@ -513,9 +513,9 @@ def Scry.Project.renameWarning (tu : Nat) (w : Scry.Lower.Warning) : Scry.Lower.
 
 /-- Qualify every function and warning of one unit. -/
 def Scry.Project.qualifyUnit (tu : Nat) (u : Scry.Project.ProjectUnit) : Scry.Project.ProjectUnit :=
-  let funcs := List.map (Scry.Project.renameFunc tu) u.tu.funcs;
+  let funcs := Text.List.map (Scry.Project.renameFunc tu) u.tu.funcs;
   let tu2 := Scry.Lower.TU.mk u.tu.path u.tu.files u.tu.paths funcs
-    (List.map (Scry.Project.renameWarning tu) u.tu.warnings) u.tu.externalCalls;
+    (Text.List.map (Scry.Project.renameWarning tu) u.tu.warnings) u.tu.externalCalls;
   Scry.Project.ProjectUnit.mk u.path u.pre u.cst tu2 u.errors u.store
 
 /-- Qualify every unit, in project order (the unit's index is its TU index). -/
@@ -529,9 +529,9 @@ partial def Scry.Project.qualifyUnitsGo (units : List Scry.Project.ProjectUnit) 
 partial def Scry.Project.flattenGo (units : List Scry.Project.ProjectUnit) (uIdx : Nat)
     (accRev : List Scry.Wil.Func) (tuRev : List Nat) : List Scry.Wil.Func × List Nat :=
   match units with
-  | .nil => (List.reverse accRev, List.reverse tuRev)
+  | .nil => (Text.List.reverse accRev, Text.List.reverse tuRev)
   | .cons u rest =>
-    let fsRev := List.reverse u.tu.funcs;
+    let fsRev := Text.List.reverse u.tu.funcs;
     let tuRev2 := List.append (Scry.Project.repeat (List.length u.tu.funcs) uIdx) tuRev;
     Scry.Project.flattenGo rest (Nat.succ uIdx) (List.append fsRev accRev) tuRev2
 
@@ -546,13 +546,13 @@ partial def Scry.Project.findFuncGo (pred : Nat → Scry.Wil.Func → Bool) (i :
 /-- The project function a direct call resolves to, under the policy above. -/
 def Scry.Project.resolveCallee (funcs : List Scry.Wil.Func) (funcTu : List Nat)
     (caller : Nat) (name : String) : Option Nat :=
-  match String.startsWith name "static:" with
+  match Text.String.startsWith name "static:" with
   | .true =>
     let tu := WordArray.List.getD funcTu caller 0;
-    Scry.Project.findFuncGo (fun i f => Bool.and (String.eq f.name name)
+    Scry.Project.findFuncGo (fun i f => Bool.and (Text.String.eq f.name name)
       (Nat.beq (WordArray.List.getD funcTu i 0) tu)) 0 funcs
   | .false =>
-    Scry.Project.findFuncGo (fun _ f => String.eq f.name name) 0 funcs
+    Scry.Project.findFuncGo (fun _ f => Text.String.eq f.name name) 0 funcs
 
 /-- The resolved edges and unresolved calls found so far, in reverse order. -/
 structure Scry.Project.CallSet where
@@ -582,17 +582,17 @@ partial def Scry.Project.resolveAllGo (all : List Scry.Wil.Func) (funcTu : List 
 /-- The global indices of the functions named `name`. -/
 partial def Scry.Project.idsNamed (name : String) (i : Nat) : List Scry.Wil.Func → List Nat
   | .nil => .nil
-  | .cons f rest => match String.eq f.name name with
+  | .cons f rest => match Text.String.eq f.name name with
     | .true => List.cons i (Scry.Project.idsNamed name (Nat.succ i) rest)
     | .false => Scry.Project.idsNamed name (Nat.succ i) rest
 
 /-- Whether a name is a `static` symbol (per-TU, always `static:`-qualified). -/
-def Scry.Project.isStaticName (s : String) : Bool := String.startsWith s "static:"
+def Scry.Project.isStaticName (s : String) : Bool := Text.String.startsWith s "static:"
 
 /-- Already-reported duplicate names. -/
 def Scry.Project.hasDupName (name : String) : List (String × List Nat) → Bool
   | .nil => .false
-  | .cons p rest => match String.eq p.1 name with
+  | .cons p rest => match Text.String.eq p.1 name with
     | .true => .true
     | .false => Scry.Project.hasDupName name rest
 
@@ -600,7 +600,7 @@ def Scry.Project.hasDupName (name : String) : List (String × List Nat) → Bool
 partial def Scry.Project.dupScan (all : List Scry.Wil.Func) (i : Nat)
     (acc : List (String × List Nat)) : List (String × List Nat) :=
   match all with
-  | .nil => List.reverse acc
+  | .nil => Text.List.reverse acc
   | .cons f rest => match Scry.Project.isStaticName f.name with
     | .true => Scry.Project.dupScan rest (Nat.succ i) acc
     | .false =>
@@ -669,39 +669,39 @@ partial def Scry.Project.projectEdbGo (funcs : List Scry.Wil.Func) (funcTu : Lis
     let nextSite := Nat.add siteBase le.siteCount;
     let nextFunc := Nat.add funcBase (List.length u.tu.funcs);
     let acc2 : Scry.Project.EdbParts := Scry.Project.EdbParts.mk
-      (List.append (List.reverse (List.map (Scry.Project.addFirst siteBase) le.assigns))
+      (List.append (Text.List.reverse (Text.List.map (Scry.Project.addFirst siteBase) le.assigns))
         acc.assigns)
-      (List.append (List.reverse (List.map (Scry.Project.addFirstTwo siteBase) le.cfgs))
+      (List.append (Text.List.reverse (Text.List.map (Scry.Project.addFirstTwo siteBase) le.cfgs))
         acc.cfgs)
       (List.append (Scry.Project.callRowsGo funcs funcTu funcBase siteBase
         (Scry.Lower.allSites u.tu.funcs)) acc.calls)
-      (List.append (List.reverse (List.map (Scry.Project.addFirst siteBase) le.defs))
+      (List.append (Text.List.reverse (Text.List.map (Scry.Project.addFirst siteBase) le.defs))
         acc.defs)
-      (List.append (List.reverse (List.map (Scry.Project.addFirst siteBase) le.uses))
+      (List.append (Text.List.reverse (Text.List.map (Scry.Project.addFirst siteBase) le.uses))
         acc.uses)
-      (List.append (List.reverse (List.map (Scry.Project.remapSpan siteBase map) le.spans))
+      (List.append (Text.List.reverse (Text.List.map (Scry.Project.remapSpan siteBase map) le.spans))
         acc.spans)
       nextSite;
     Scry.Project.projectEdbGo funcs funcTu maps rest (Nat.succ uIdx) nextFunc nextSite acc2
 
 /-- The source name of a qualified function (`static:1:helper` -> `helper`). -/
 def Scry.Project.sourceName (q : String) : String :=
-  match String.startsWith q "static:" with
+  match Text.String.startsWith q "static:" with
   | .false => q
-  | .true => match String.splitOn (String.drop 7 q) ":" with
+  | .true => match Text.String.splitOn (Text.String.drop 7 q) ":" with
     | .cons _ (.cons rest _) => rest
-    | _ => String.drop 7 q
+    | _ => Text.String.drop 7 q
 
 /-- One function's symbol row. -/
 def Scry.Project.symbolOf (funcTu : List Nat) (i : Nat) (f : Scry.Wil.Func) : Scry.Project.Symbol :=
   let tu := WordArray.List.getD funcTu i 0;
-  let st := String.startsWith f.name "static:";
+  let st := Text.String.startsWith f.name "static:";
   Scry.Project.Symbol.mk (Scry.Project.sourceName f.name) f.name tu i st
 
 /-- The symbol table, in project order (duplicates included, so `dups` can name them). -/
 partial def Scry.Project.symbolsGo (funcTu : List Nat) (i : Nat) (acc : List Scry.Project.Symbol) :
     List Scry.Wil.Func → List Scry.Project.Symbol
-  | .nil => List.reverse acc
+  | .nil => Text.List.reverse acc
   | .cons f rest => Scry.Project.symbolsGo funcTu (Nat.succ i)
       (List.cons (Scry.Project.symbolOf funcTu i f) acc) rest
 
@@ -713,10 +713,10 @@ each non-static symbol. A duplicate is reported, not silently merged into the fi
 partial def Scry.Project.analyzedGo (funcs : List Scry.Wil.Func) (i : Nat) (seen : List String)
     (acc : List Nat) : List Nat :=
   match funcs with
-  | .nil => List.reverse acc
-  | .cons f rest => match String.startsWith f.name "static:" with
+  | .nil => Text.List.reverse acc
+  | .cons f rest => match Text.String.startsWith f.name "static:" with
     | .true => Scry.Project.analyzedGo rest (Nat.succ i) seen (List.cons i acc)
-    | .false => match List.any (String.eq f.name) seen with
+    | .false => match Text.List.any (Text.String.eq f.name) seen with
       | .true => Scry.Project.analyzedGo rest (Nat.succ i) seen acc
       | .false => Scry.Project.analyzedGo rest (Nat.succ i) (List.cons f.name seen)
           (List.cons i acc)
@@ -730,12 +730,12 @@ def Scry.Project.projectOfUnitsWith (root : String) (units0 : List Scry.Project.
   let cs := Scry.Project.resolveAllGo fr.1 fr.2 0 (Scry.Project.CallSet.mk .nil .nil) fr.1;
   let parts := Scry.Project.projectEdbGo fr.1 fr.2 ft.2 units 0 0 0
     (Scry.Project.EdbParts.mk .nil .nil .nil .nil .nil .nil 0);
-  let edb := Scry.Lower.Edb.mk (List.reverse parts.assigns) (List.reverse parts.cfgs)
-    (List.reverse parts.calls) (List.reverse parts.defs) (List.reverse parts.uses)
-    (List.reverse parts.spans) parts.sites;
+  let edb := Scry.Lower.Edb.mk (Text.List.reverse parts.assigns) (Text.List.reverse parts.cfgs)
+    (Text.List.reverse parts.calls) (Text.List.reverse parts.defs) (Text.List.reverse parts.uses)
+    (Text.List.reverse parts.spans) parts.sites;
   Scry.Project.mk units root ft.1.paths ft.1.texts fr.1 fr.2
     (Scry.Project.symbolsOf fr.1 fr.2) (Scry.Project.analyzedGo fr.1 0 .nil .nil)
-    (List.reverse cs.edges) (List.reverse cs.unresolved)
+    (Text.List.reverse cs.edges) (Text.List.reverse cs.unresolved)
     (Scry.Project.dupScan fr.1 0 .nil) skipped edb
 
 /-- Build the project from its units, with `root` as the SARIF URI base. -/
@@ -756,17 +756,17 @@ partial def Scry.Project.nthOpt {A : Type} (l : List A) (i : Nat) : Option A :=
 toolchain prefix. Those lines are blanked before parsing and are not project sources,
 so they are not per-file report rows or SARIF artifacts. -/
 def Scry.Project.isSystemPath (p : String) : Bool :=
-  Bool.or (String.startsWith p "<") (Bool.or (String.startsWith p "/usr/")
-    (Bool.or (String.startsWith p "/nix/store/") (Bool.or (String.startsWith p "/lib/")
-      (Bool.or (String.startsWith p "/lib64/") (Bool.or (String.startsWith p "/opt/")
-        (String.startsWith p "/System/"))))))
+  Bool.or (Text.String.startsWith p "<") (Bool.or (Text.String.startsWith p "/usr/")
+    (Bool.or (Text.String.startsWith p "/nix/store/") (Bool.or (Text.String.startsWith p "/lib/")
+      (Bool.or (Text.String.startsWith p "/lib64/") (Bool.or (Text.String.startsWith p "/opt/")
+        (Text.String.startsWith p "/System/"))))))
 
 /-- The real source files (pseudo/system paths dropped, unless the system-looking path is
 the project root itself). -/
 def Scry.Project.realPaths (p : Scry.Project) : List String :=
-  List.filter (fun s => match Scry.Project.isSystemPath s with
+  Text.List.filter (fun s => match Scry.Project.isSystemPath s with
     | .false => .true
-    | .true => Bool.and (Bool.not (String.isEmpty p.root)) (String.startsWith s p.root)) p.paths
+    | .true => Bool.and (Bool.not (Text.String.isEmpty p.root)) (Text.String.startsWith s p.root)) p.paths
 
 /-- The unit that defines global function `i`. -/
 def Scry.Project.funcUnit (p : Scry.Project) (i : Nat) : Option Scry.Project.ProjectUnit :=
@@ -783,36 +783,36 @@ def Scry.Project.program (p : Scry.Project) : Scry.Wil.Program := Scry.Wil.progr
 /-- `path` relative to `root` (for a SARIF artifact URI); leaves an outside/absolute path
 alone. -/
 def Scry.Project.relativePath (p : Scry.Project) (path : String) : String :=
-  match String.isEmpty p.root with
+  match Text.String.isEmpty p.root with
   | .true => path
   | .false =>
     let prefix := String.append p.root "/";
-    match String.startsWith path prefix with
-    | .true => String.drop (String.length prefix) path
-    | .false => match String.eq path p.root with
+    match Text.String.startsWith path prefix with
+    | .true => Text.String.drop (Text.String.length prefix) path
+    | .false => match Text.String.eq path p.root with
       | .true => Scry.Project.baseName path
       | .false => path
 
 /-- Total lowering warnings. -/
 def Scry.Project.warnings (p : Scry.Project) : Nat :=
-  List.foldl (fun acc u => Nat.add acc (List.length u.tu.warnings)) 0 p.units
+  Text.List.foldl (fun acc u => Nat.add acc (List.length u.tu.warnings)) 0 p.units
 
 /-- Total parse errors (non-zero only with `--allow-errors`). -/
 def Scry.Project.errors (p : Scry.Project) : Nat :=
-  List.foldl (fun acc u => Nat.add acc u.errors) 0 p.units
+  Text.List.foldl (fun acc u => Nat.add acc u.errors) 0 p.units
 
 /-- A function's global index by its source name or qualified name (the first
 occurrence). -/
 def Scry.Project.funcIndex (p : Scry.Project) (name : String) : Option Nat :=
-  Scry.Project.findFuncGo (fun _ f => Bool.or (String.eq f.name name)
-    (String.eq (Scry.Project.sourceName f.name) name)) 0 p.funcs
+  Scry.Project.findFuncGo (fun _ f => Bool.or (Text.String.eq f.name name)
+    (Text.String.eq (Scry.Project.sourceName f.name) name)) 0 p.funcs
 
 /-- Every global index whose function is named `name` (source or qualified; duplicates
 included). -/
 partial def Scry.Project.funcIndicesGo (name : String) (i : Nat) : List Scry.Wil.Func → List Nat
   | .nil => .nil
-  | .cons f rest => match Bool.or (String.eq f.name name)
-      (String.eq (Scry.Project.sourceName f.name) name) with
+  | .cons f rest => match Bool.or (Text.String.eq f.name name)
+      (Text.String.eq (Scry.Project.sourceName f.name) name) with
     | .true => List.cons i (Scry.Project.funcIndicesGo name (Nat.succ i) rest)
     | .false => Scry.Project.funcIndicesGo name (Nat.succ i) rest
 
@@ -832,110 +832,110 @@ def Scry.Project.summary (p : Scry.Project) : String :=
   let real := List.length (p.realPaths);
   let total := List.length p.paths;
   let header := [
-    "scry project: " ++ Nat.repr (List.length p.units) ++ " translation unit(s), "
-      ++ Nat.repr (List.length p.funcs) ++ " function(s), "
-      ++ Nat.repr p.edb.siteCount ++ " site(s)",
-    "files: " ++ Nat.repr real ++ " real, " ++ Nat.repr total ++ " total",
-    "symbols: " ++ Nat.repr (List.length p.symbols) ++ " definition(s), "
-      ++ Nat.repr (List.length p.analyzed) ++ " analysed",
-    "call graph: " ++ Nat.repr (List.length p.callGraph) ++ " edge(s), "
-      ++ Nat.repr (List.length p.unresolved) ++ " unresolved call(s)",
-    "duplicate symbols: " ++ Nat.repr (List.length p.dups),
-    "skipped TUs: " ++ Nat.repr (List.length p.skipped),
-    "warnings: " ++ Nat.repr p.warnings ++ ", lowering errors: " ++ Nat.repr p.errors];
-  let units := List.map (fun pair =>
+    "scry project: " ++ Text.Nat.repr (List.length p.units) ++ " translation unit(s), "
+      ++ Text.Nat.repr (List.length p.funcs) ++ " function(s), "
+      ++ Text.Nat.repr p.edb.siteCount ++ " site(s)",
+    "files: " ++ Text.Nat.repr real ++ " real, " ++ Text.Nat.repr total ++ " total",
+    "symbols: " ++ Text.Nat.repr (List.length p.symbols) ++ " definition(s), "
+      ++ Text.Nat.repr (List.length p.analyzed) ++ " analysed",
+    "call graph: " ++ Text.Nat.repr (List.length p.callGraph) ++ " edge(s), "
+      ++ Text.Nat.repr (List.length p.unresolved) ++ " unresolved call(s)",
+    "duplicate symbols: " ++ Text.Nat.repr (List.length p.dups),
+    "skipped TUs: " ++ Text.Nat.repr (List.length p.skipped),
+    "warnings: " ++ Text.Nat.repr p.warnings ++ ", lowering errors: " ++ Text.Nat.repr p.errors];
+  let units := Text.List.map (fun pair =>
     let u := pair.2;
     let sites := (Scry.Lower.edbOf u.tu.funcs).siteCount;
-    "unit " ++ Nat.repr pair.1 ++ ": " ++ Nat.repr (List.length u.tu.funcs)
-      ++ " function(s), " ++ Nat.repr sites ++ " site(s), "
-      ++ Nat.repr (List.length u.tu.warnings) ++ " warning(s), "
-      ++ Nat.repr u.errors ++ " error(s)") (Scry.Lower.zipIdx p.units 0);
-  String.join (List.map (fun l => l ++ "\n") (List.append header units))
+    "unit " ++ Text.Nat.repr pair.1 ++ ": " ++ Text.Nat.repr (List.length u.tu.funcs)
+      ++ " function(s), " ++ Text.Nat.repr sites ++ " site(s), "
+      ++ Text.Nat.repr (List.length u.tu.warnings) ++ " warning(s), "
+      ++ Text.Nat.repr u.errors ++ " error(s)") (Scry.Lower.zipIdx p.units 0);
+  Text.String.join (Text.List.map (fun l => l ++ "\n") (List.append header units))
 
 /-- Function names of `p` that match `name` (exact). -/
 def Scry.Project.renderFuncs (p : Scry.Project) (name : String) : String :=
   let ids := p.funcIndices name;
   match ids with
   | .nil => String.append "no function named " (String.append name "\n")
-  | _ => String.join (List.map (fun i =>
+  | _ => Text.String.join (Text.List.map (fun i =>
       let f := WordArray.List.getD p.funcs i (Scry.Wil.Func.mk "" .nil .nil (Scry.Wil.mkBlockId 0) .nil Scry.Wil.noSpan);
-      String.append "function\t" (String.append (Nat.repr i) (String.append "\t"
+      String.append "function\t" (String.append (Text.Nat.repr i) (String.append "\t"
         (String.append f.name (String.append "\t"
-          (String.append (Nat.repr (WordArray.List.getD p.funcTu i 0)) "\n")))))) ids)
+          (String.append (Text.Nat.repr (WordArray.List.getD p.funcTu i 0)) "\n")))))) ids)
 
 /-- Rows of a named relation. -/
 def Scry.Project.relation (p : Scry.Project) (name : String) : Except String String :=
-  match String.eq name "assign" with
+  match Text.String.eq name "assign" with
   | .true => .ok (Scry.Lower.renderRel "assign" p.edb.assigns)
-  | .false => match String.eq name "cfg" with
+  | .false => match Text.String.eq name "cfg" with
     | .true => .ok (Scry.Lower.renderRel "cfg" p.edb.cfgs)
-    | .false => match String.eq name "call" with
+    | .false => match Text.String.eq name "call" with
       | .true => .ok (Scry.Lower.renderRel "call" p.edb.calls)
-      | .false => match String.eq name "def" with
+      | .false => match Text.String.eq name "def" with
         | .true => .ok (Scry.Lower.renderRel "def" p.edb.defs)
-        | .false => match String.eq name "use" with
+        | .false => match Text.String.eq name "use" with
           | .true => .ok (Scry.Lower.renderRel "use" p.edb.uses)
-          | .false => match String.eq name "span" with
+          | .false => match Text.String.eq name "span" with
             | .true => .ok (Scry.Lower.renderRel "span" p.edb.spans)
-            | .false => match String.eq name "callgraph" with
+            | .false => match Text.String.eq name "callgraph" with
               | .true => .ok (Scry.Lower.renderRel "callgraph"
-                  (List.map (fun e => [e.1, e.2]) p.callGraph))
-              | .false => match String.eq name "unresolved" with
-                | .true => .ok (String.join (List.map (fun r =>
-                    "unresolved\t" ++ Nat.repr r.1 ++ "\t" ++ r.2 ++ "\n") p.unresolved))
-                | .false => match String.eq name "dup" with
-                  | .true => .ok (String.join (List.map (fun r =>
-                      "dup\t" ++ r.1 ++ "\t" ++ Nat.repr (List.length r.2) ++ "\n") p.dups))
-                  | .false => match String.eq name "symbols" with
-                    | .true => .ok (String.join (List.map (fun s =>
-                        "symbol\t" ++ s.qualified ++ "\t" ++ Nat.repr s.tu ++ "\t"
-                          ++ Nat.repr s.func ++ "\t"
+                  (Text.List.map (fun e => [e.1, e.2]) p.callGraph))
+              | .false => match Text.String.eq name "unresolved" with
+                | .true => .ok (Text.String.join (Text.List.map (fun r =>
+                    "unresolved\t" ++ Text.Nat.repr r.1 ++ "\t" ++ r.2 ++ "\n") p.unresolved))
+                | .false => match Text.String.eq name "dup" with
+                  | .true => .ok (Text.String.join (Text.List.map (fun r =>
+                      "dup\t" ++ r.1 ++ "\t" ++ Text.Nat.repr (List.length r.2) ++ "\n") p.dups))
+                  | .false => match Text.String.eq name "symbols" with
+                    | .true => .ok (Text.String.join (Text.List.map (fun s =>
+                        "symbol\t" ++ s.qualified ++ "\t" ++ Text.Nat.repr s.tu ++ "\t"
+                          ++ Text.Nat.repr s.func ++ "\t"
                           ++ (match s.isStatic with | .true => "static" | .false => "global")
                           ++ "\n") p.symbols))
-                    | .false => match String.eq name "skipped" with
-                      | .true => .ok (String.join (List.map (fun x =>
+                    | .false => match Text.String.eq name "skipped" with
+                      | .true => .ok (Text.String.join (Text.List.map (fun x =>
                           "skipped\t" ++ x.1 ++ "\t" ++ x.2 ++ "\n") p.skipped))
-                      | .false => match String.eq name "files" with
-                      | .true => .ok (String.join (List.map (fun pair =>
-                          "file\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2 ++ "\n")
+                      | .false => match Text.String.eq name "files" with
+                      | .true => .ok (Text.String.join (Text.List.map (fun pair =>
+                          "file\t" ++ Text.Nat.repr pair.1 ++ "\t" ++ pair.2 ++ "\n")
                           (Scry.Lower.zipIdx p.paths 0)))
-                      | .false => match String.eq name "funcs" with
-                        | .true => .ok (String.join (List.map (fun pair =>
-                            "function\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2.name ++ "\t"
-                              ++ Nat.repr (WordArray.List.getD p.funcTu pair.1 0) ++ "\n")
+                      | .false => match Text.String.eq name "funcs" with
+                        | .true => .ok (Text.String.join (Text.List.map (fun pair =>
+                            "function\t" ++ Text.Nat.repr pair.1 ++ "\t" ++ pair.2.name ++ "\t"
+                              ++ Text.Nat.repr (WordArray.List.getD p.funcTu pair.1 0) ++ "\n")
                             (Scry.Lower.zipIdx p.funcs 0)))
                         | .false => .error ("unknown relation \"" ++ name
                             ++ "\" (assign, cfg, call, def, use, span, callgraph, unresolved, dup, symbols, skipped, files, funcs)")
 
 /-- The EDB as a facts file: metadata, the function table and every relation. -/
 def Scry.Project.renderProjectEdb (p : Scry.Project) : String :=
-  let meta := "# scry-project facts 1\nunits\t" ++ Nat.repr (List.length p.units)
+  let meta := "# scry-project facts 1\nunits\t" ++ Text.Nat.repr (List.length p.units)
     ++ "\nroot\t" ++ p.root
-    ++ "\nfiles\t" ++ Nat.repr (List.length p.paths)
-    ++ "\nfuncs\t" ++ Nat.repr (List.length p.funcs)
-    ++ "\nanalyzed\t" ++ Nat.repr (List.length p.analyzed)
-    ++ "\nsymbols\t" ++ Nat.repr (List.length p.symbols)
-    ++ "\nsites\t" ++ Nat.repr p.edb.siteCount ++ "\n";
-  let funcs := String.join (List.map (fun pair =>
-    "function\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2.name ++ "\t"
-      ++ Nat.repr (WordArray.List.getD p.funcTu pair.1 0) ++ "\n") (Scry.Lower.zipIdx p.funcs 0));
-  let syms := String.join (List.map (fun s =>
-    "symbol\t" ++ s.qualified ++ "\t" ++ Nat.repr s.tu ++ "\t" ++ Nat.repr s.func
+    ++ "\nfiles\t" ++ Text.Nat.repr (List.length p.paths)
+    ++ "\nfuncs\t" ++ Text.Nat.repr (List.length p.funcs)
+    ++ "\nanalyzed\t" ++ Text.Nat.repr (List.length p.analyzed)
+    ++ "\nsymbols\t" ++ Text.Nat.repr (List.length p.symbols)
+    ++ "\nsites\t" ++ Text.Nat.repr p.edb.siteCount ++ "\n";
+  let funcs := Text.String.join (Text.List.map (fun pair =>
+    "function\t" ++ Text.Nat.repr pair.1 ++ "\t" ++ pair.2.name ++ "\t"
+      ++ Text.Nat.repr (WordArray.List.getD p.funcTu pair.1 0) ++ "\n") (Scry.Lower.zipIdx p.funcs 0));
+  let syms := Text.String.join (Text.List.map (fun s =>
+    "symbol\t" ++ s.qualified ++ "\t" ++ Text.Nat.repr s.tu ++ "\t" ++ Text.Nat.repr s.func
       ++ "\t" ++ (match s.isStatic with | .true => "static" | .false => "global")
       ++ "\n") p.symbols);
-  let skipped := String.join (List.map (fun x =>
+  let skipped := Text.String.join (Text.List.map (fun x =>
     "skipped\t" ++ x.1 ++ "\t" ++ x.2 ++ "\n") p.skipped);
-  let files := String.join (List.map (fun pair =>
-    "file\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2 ++ "\n") (Scry.Lower.zipIdx p.paths 0));
+  let files := Text.String.join (Text.List.map (fun pair =>
+    "file\t" ++ Text.Nat.repr pair.1 ++ "\t" ++ pair.2 ++ "\n") (Scry.Lower.zipIdx p.paths 0));
   let tail := Scry.Lower.renderRel "assign" p.edb.assigns
     ++ Scry.Lower.renderRel "cfg" p.edb.cfgs
     ++ Scry.Lower.renderRel "call" p.edb.calls
     ++ Scry.Lower.renderRel "def" p.edb.defs
     ++ Scry.Lower.renderRel "use" p.edb.uses
     ++ Scry.Lower.renderRel "span" p.edb.spans
-    ++ Scry.Lower.renderRel "callgraph" (List.map (fun e => [e.1, e.2]) p.callGraph)
-    ++ String.join (List.map (fun r =>
-        "unresolved\t" ++ Nat.repr r.1 ++ "\t" ++ r.2 ++ "\n") p.unresolved)
-    ++ String.join (List.map (fun r =>
-        "dup\t" ++ r.1 ++ "\t" ++ Nat.repr (List.length r.2) ++ "\n") p.dups);
+    ++ Scry.Lower.renderRel "callgraph" (Text.List.map (fun e => [e.1, e.2]) p.callGraph)
+    ++ Text.String.join (Text.List.map (fun r =>
+        "unresolved\t" ++ Text.Nat.repr r.1 ++ "\t" ++ r.2 ++ "\n") p.unresolved)
+    ++ Text.String.join (Text.List.map (fun r =>
+        "dup\t" ++ r.1 ++ "\t" ++ Text.Nat.repr (List.length r.2) ++ "\n") p.dups);
   meta ++ files ++ funcs ++ syms ++ skipped ++ tail

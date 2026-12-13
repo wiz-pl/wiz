@@ -44,7 +44,7 @@ A `Lens` obeys the read-only lens laws (the `set`-free form of the usual three):
 * `Lens.OverOver`: `over f (over g s) = over (f ∘ g) s`.
 
 A `Traversal` obeys `Traversal.OverId` and
-`Traversal.OverList` (`toList (over f s) = List.map f (toList s)`).
+`Traversal.OverList` (`toList (over f s) = Text.List.map f (toList s)`).
 
 A `Getter`/`Fold` is read-only; its composition law is definitional:
 
@@ -137,19 +137,19 @@ def Scry.Optics.Fold.comp_toList {S A B : Type} (f : Scry.Optics.Fold S A) (g : 
 `Fold S A → Getter A B → Fold S B`. -/
 def Scry.Optics.Fold.mapGetter {S A B : Type} (f : Scry.Optics.Fold S A) (g : Scry.Optics.Getter A B) :
     Scry.Optics.Fold S B :=
-  Scry.Optics.Fold.mk (fun s => List.map g.get (f.toList s))
+  Scry.Optics.Fold.mk (fun s => Text.List.map g.get (f.toList s))
 
 /-- Map a pure function over every focus. -/
 def Scry.Optics.Fold.map {S A B : Type} (f : Scry.Optics.Fold S A) (g : A → B) : Scry.Optics.Fold S B :=
-  Scry.Optics.Fold.mk (fun s => List.map g (f.toList s))
+  Scry.Optics.Fold.mk (fun s => Text.List.map g (f.toList s))
 
 /-- Keep the focuses that satisfy `p`. -/
 def Scry.Optics.Fold.filter {S A : Type} (p : A → Bool) (f : Scry.Optics.Fold S A) : Scry.Optics.Fold S A :=
-  Scry.Optics.Fold.mk (fun s => List.filter p (f.toList s))
+  Scry.Optics.Fold.mk (fun s => Text.List.filter p (f.toList s))
 
 /-- Fold the focuses from the left. -/
 def Scry.Optics.Fold.foldl {S A B : Type} (g : B → A → B) (b : B) (f : Scry.Optics.Fold S A) (s : S) : B :=
-  List.foldl g b (f.toList s)
+  Text.List.foldl g b (f.toList s)
 
 /-- The number of focuses. -/
 def Scry.Optics.Fold.length {S A : Type} (f : Scry.Optics.Fold S A) (s : S) : Nat :=
@@ -157,15 +157,15 @@ def Scry.Optics.Fold.length {S A : Type} (f : Scry.Optics.Fold S A) (s : S) : Na
 
 /-- Whether some focus satisfies `p`. -/
 def Scry.Optics.Fold.any {S A : Type} (p : A → Bool) (f : Scry.Optics.Fold S A) (s : S) : Bool :=
-  List.any p (f.toList s)
+  Text.List.any p (f.toList s)
 
 /-- Whether every focus satisfies `p` (true when there are none). -/
 def Scry.Optics.Fold.all {S A : Type} (p : A → Bool) (f : Scry.Optics.Fold S A) (s : S) : Bool :=
-  List.all p (f.toList s)
+  Text.List.all p (f.toList s)
 
 /-- The first focus satisfying `p`. -/
 def Scry.Optics.Fold.find {S A : Type} (p : A → Bool) (f : Scry.Optics.Fold S A) (s : S) : Option A :=
-  List.find p (f.toList s)
+  Text.List.find p (f.toList s)
 
 -- ## Lens: one focus with a pure local rewrite
 
@@ -234,18 +234,18 @@ def Scry.Optics.Traversal.OverId {S A : Type} (t : Scry.Optics.Traversal S A) : 
 
 /-- OverList: a rewrite maps exactly the focused values. -/
 def Scry.Optics.Traversal.OverList {S A : Type} (t : Scry.Optics.Traversal S A) : Prop :=
-  (f : A → A) → (s : S) → t.toList (t.over f s) = List.map f (t.toList s)
+  (f : A → A) → (s : S) → t.toList (t.over f s) = Text.List.map f (t.toList s)
 
--- `List.map` with the identity is the identity. The list traversals below need it, and
+-- `Text.List.map` with the identity is the identity. The list traversals below need it, and
 -- the library does not state it yet.
-/-- `List.map id xs = xs`. -/
-def Scry.Optics.listMapId {A : Type} : (xs : List A) → List.map (fun x => x) xs = xs
+/-- `Text.List.map id xs = xs`. -/
+def Scry.Optics.listMapId {A : Type} : (xs : List A) → Text.List.map (fun x => x) xs = xs
   | .nil => rfl
   | .cons x xs => Logic.Eq.congrArg (List.cons x) (Scry.Optics.listMapId xs)
 
-/-- The list traversal: every element, in order; `over` is `List.map`. -/
+/-- The list traversal: every element, in order; `over` is `Text.List.map`. -/
 def Scry.Optics.Traversal.list {A : Type} : Scry.Optics.Traversal (List A) A :=
-  Scry.Optics.Traversal.mk (fun xs => xs) (fun f xs => List.map f xs)
+  Scry.Optics.Traversal.mk (fun xs => xs) (fun f xs => Text.List.map f xs)
 
 /-- `Traversal.list` satisfies OverId. -/
 def Scry.Optics.Traversal.list_overId {A : Type} : Scry.Optics.Traversal.OverId (@Scry.Optics.Traversal.list A) :=
@@ -340,7 +340,7 @@ def Scry.Optics.Wil.funcOriginL_overOver : Scry.Optics.Lens.OverOver Scry.Optics
 /-- Every statement of a block, in order. -/
 def Scry.Optics.Wil.blockStmtsT : Scry.Optics.Traversal Scry.Wil.Block Scry.Wil.Stmt :=
   Scry.Optics.Traversal.mk (fun b => b.stmts)
-    (fun f b => { b with stmts := List.map f b.stmts })
+    (fun f b => { b with stmts := Text.List.map f b.stmts })
 
 /-- `blockStmtsT` satisfies OverList (definitionally). OverId on a concrete block is
 `rfl` after the list reduces; the generic statement is a structure equality with one
@@ -352,7 +352,7 @@ def Scry.Optics.Wil.blockStmtsT_overList : Scry.Optics.Traversal.OverList Scry.O
 /-- Every block of a function, in order. -/
 def Scry.Optics.Wil.funcBlocksT : Scry.Optics.Traversal Scry.Wil.Func Scry.Wil.Block :=
   Scry.Optics.Traversal.mk (fun fn => fn.blocks)
-    (fun f fn => { fn with blocks := List.map f fn.blocks })
+    (fun f fn => { fn with blocks := Text.List.map f fn.blocks })
 
 /-- `funcBlocksT` satisfies OverList (definitionally). -/
 def Scry.Optics.Wil.funcBlocksT_overList : Scry.Optics.Traversal.OverList Scry.Optics.Wil.funcBlocksT :=
@@ -365,8 +365,8 @@ def Scry.Optics.Wil.funcStmtsT : Scry.Optics.Traversal Scry.Wil.Func Scry.Wil.St
 /-- Every terminator of a function (one per block). -/
 def Scry.Optics.Wil.funcTermsT : Scry.Optics.Traversal Scry.Wil.Func Scry.Wil.Term :=
   Scry.Optics.Traversal.mk
-    (fun fn => List.map (fun b => b.term) fn.blocks)
-    (fun f fn => { fn with blocks := List.map (fun b => { b with term := f b.term }) fn.blocks })
+    (fun fn => Text.List.map (fun b => b.term) fn.blocks)
+    (fun f fn => { fn with blocks := Text.List.map (fun b => { b with term := f b.term }) fn.blocks })
 
 /-- Every statement origin of a function, as a traversal of spans. -/
 def Scry.Optics.Wil.funcStmtOriginsT : Scry.Optics.Traversal Scry.Wil.Func Scry.Wil.Span :=
@@ -450,7 +450,7 @@ def Scry.Optics.PointsTo.ptIdF (func : String) (var : Nat) : Scry.Optics.Fold Sc
 
 /-- The registers that have a location, as a read-only fold. -/
 def Scry.Optics.PointsTo.ptVarsF : Scry.Optics.Fold Scry.PointsTo.PtState (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc) :=
-  Scry.Optics.Fold.mk (fun st => List.map (fun e => e.2) (WordMap.U64Map.toList st.pt))
+  Scry.Optics.Fold.mk (fun st => Text.List.map (fun e => e.2) (WordMap.U64Map.toList st.pt))
 
 /-- The resolved targets of an indirect call. -/
 def Scry.Optics.PointsTo.indirectF (func : String) (point : Nat) : Scry.Optics.Fold Scry.PointsTo.PtResult String :=
@@ -486,5 +486,5 @@ def Scry.Optics.shiftStmtOrigins (d : Nat) (fn : Scry.Wil.Func) : Scry.Wil.Func 
 
 /-- Rename the register of every data-dependence edge, pure. -/
 def Scry.Optics.renameDepVars (f : Nat → Nat) (info : Scry.Analysis.FnInfo) : Scry.Analysis.FnInfo :=
-  { info with deps := List.map (fun dep => Scry.Optics.Lens.over Scry.Optics.Analysis.depVarL f dep) info.deps }
+  { info with deps := Text.List.map (fun dep => Scry.Optics.Lens.over Scry.Optics.Analysis.depVarL f dep) info.deps }
 

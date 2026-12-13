@@ -76,17 +76,17 @@ def Scry.Output.severityEq (a b : Scry.Severity) : Bool :=
 
 /-- Parse one `--budget` argument: `N` (total) or `SCOPE=N`. -/
 def Scry.Output.parseBudgetLimit (spec : String) : Except String Scry.Output.BudgetLimit :=
-  match String.splitOn spec "=" with
-  | .cons one .nil => match String.parseNat one with
+  match Text.String.splitOn spec "=" with
+  | .cons one .nil => match Text.String.parseNat one with
     | .some n => .ok (Scry.Output.BudgetLimit.mk .total n)
     | .none => .error ("--budget \"" ++ spec
         ++ "\" is not a number (N, error=N, warning=N or note=N)")
   | .cons name (.cons value .nil) => match Scry.Output.severityOfName name with
-    | .some _ => match String.parseNat value with
+    | .some _ => match Text.String.parseNat value with
       | .some n => .ok (Scry.Output.BudgetLimit.mk (.severity name) n)
       | .none => .error ("--budget \"" ++ spec ++ "\" needs a number after \"=\"")
-    | .none => match String.eq name "total" with
-      | .true => match String.parseNat value with
+    | .none => match Text.String.eq name "total" with
+      | .true => match Text.String.parseNat value with
         | .some n => .ok (Scry.Output.BudgetLimit.mk .total n)
         | .none => .error ("--budget \"" ++ spec ++ "\" needs a number after \"=\"")
       | .false => .error ("--budget \"" ++ spec
@@ -165,7 +165,7 @@ partial def Scry.Output.emitFilterMap {A B : Type} (f : A → Option B) : List A
 
 /-- How many emitted findings have one severity. -/
 def Scry.Output.emitSeverityCount (s : Scry.Severity) (fs : List Scry.Output.EmitFinding) : Nat :=
-  List.length (List.filter (fun f => Scry.Output.severityEq s f.severity) fs)
+  List.length (Text.List.filter (fun f => Scry.Output.severityEq s f.severity) fs)
 
 /-- How many emitted findings a cap counts. -/
 def Scry.Output.budgetCount (l : Scry.Output.BudgetLimit) (fs : List Scry.Output.EmitFinding) : Nat :=
@@ -179,15 +179,15 @@ def Scry.Output.budgetExceeded (l : Scry.Output.BudgetLimit) (fs : List Scry.Out
   Nat.lt l.limit (Scry.Output.budgetCount l fs)
 
 def Scry.Output.budgetFailed (limits : List Scry.Output.BudgetLimit) (fs : List Scry.Output.EmitFinding) : Bool :=
-  List.any (fun l => Scry.Output.budgetExceeded l fs) limits
+  Text.List.any (fun l => Scry.Output.budgetExceeded l fs) limits
 
 /-- The gate message for one exceeded cap; the count is always in it. -/
 def Scry.Output.budgetMessage (l : Scry.Output.BudgetLimit) (fs : List Scry.Output.EmitFinding) : String :=
   match l.scope with
-  | .total => "budget exceeded: " ++ Nat.repr (Scry.Output.budgetCount l fs)
-      ++ " finding(s) > --budget " ++ Nat.repr l.limit
-  | .severity name => "budget exceeded: " ++ Nat.repr (Scry.Output.budgetCount l fs)
-      ++ " " ++ name ++ " finding(s) > --budget " ++ name ++ "=" ++ Nat.repr l.limit
+  | .total => "budget exceeded: " ++ Text.Nat.repr (Scry.Output.budgetCount l fs)
+      ++ " finding(s) > --budget " ++ Text.Nat.repr l.limit
+  | .severity name => "budget exceeded: " ++ Text.Nat.repr (Scry.Output.budgetCount l fs)
+      ++ " " ++ name ++ " finding(s) > --budget " ++ name ++ "=" ++ Text.Nat.repr l.limit
 
 def Scry.Output.budgetMessages (limits : List Scry.Output.BudgetLimit)
     (fs : List Scry.Output.EmitFinding) : List String :=
@@ -219,7 +219,7 @@ def Scry.Output.emitFindingOf (lang : String) (file : String) (m : Scry.Sarif.Or
     | .true => .some "new"
     | .false => .none;
   let idFile := Scry.Sarif.findingFile m f;
-  let shown := match String.isEmpty idFile with
+  let shown := match Text.String.isEmpty idFile with
     | .true => file
     | .false => idFile;
   let row := Json.mkObj (List.append
@@ -245,7 +245,7 @@ def Scry.Output.emitWarningOf (file : String) (w : Scry.TaintCmd.BoundaryFinding
   let column := match w.origin with
     | .some o => o.column
     | .none => 0;
-  let kind := match String.startsWith w.rule "scry/memory/" with
+  let kind := match Text.String.startsWith w.rule "scry/memory/" with
     | .true => "memory"
     | .false => "boundary";
   let row := Json.mkObj (List.append
@@ -264,35 +264,35 @@ def Scry.Output.emitBudgetWarning (file : String) (n : Scry.Budget.BudgetNote) :
 def Scry.Output.emitInsertFinding (x : Scry.Output.EmitFinding) :
     List Scry.Output.EmitFinding → List Scry.Output.EmitFinding
   | .nil => [x]
-  | .cons y rest => match String.lt x.id y.id with
+  | .cons y rest => match Text.String.lt x.id y.id with
     | .true => List.cons x (List.cons y rest)
     | .false => List.cons y (Scry.Output.emitInsertFinding x rest)
 
 def Scry.Output.emitSortFindings (fs : List Scry.Output.EmitFinding) : List Scry.Output.EmitFinding :=
-  List.foldl (fun acc f => Scry.Output.emitInsertFinding f acc) .nil fs
+  Text.List.foldl (fun acc f => Scry.Output.emitInsertFinding f acc) .nil fs
 
 def Scry.Output.emitInsertWarning (x : Scry.Output.EmitWarning) :
     List Scry.Output.EmitWarning → List Scry.Output.EmitWarning
   | .nil => [x]
-  | .cons y rest => match String.lt x.id y.id with
+  | .cons y rest => match Text.String.lt x.id y.id with
     | .true => List.cons x (List.cons y rest)
     | .false => List.cons y (Scry.Output.emitInsertWarning x rest)
 
 def Scry.Output.emitSortWarnings (ws : List Scry.Output.EmitWarning) : List Scry.Output.EmitWarning :=
-  List.foldl (fun acc w => Scry.Output.emitInsertWarning w acc) .nil ws
+  Text.List.foldl (fun acc w => Scry.Output.emitInsertWarning w acc) .nil ws
 
 -- ## Baseline files
 
 partial def Scry.Output.baselineStringsGo (acc : List String) :
     List Json → Except String (List String)
-  | .nil => .ok (List.reverse acc)
+  | .nil => .ok (Text.List.reverse acc)
   | .cons x rest => match Json.asString x with
     | .some s => Scry.Output.baselineStringsGo (List.cons s acc) rest
     | .none => .error "every id must be a string"
 
 partial def Scry.Output.baselineFindingIdsGo (acc : List String) :
     List Json → Except String (List String)
-  | .nil => .ok (List.reverse acc)
+  | .nil => .ok (Text.List.reverse acc)
   | .cons x rest => match Json.get x "id" with
     | .some v => match Json.asString v with
       | .some s => Scry.Output.baselineFindingIdsGo (List.cons s acc) rest
@@ -314,7 +314,7 @@ partial def Scry.Output.sarifFingerprintGo (acc : List String) : List Json → L
     Scry.Output.sarifFingerprintGo more rest
 
 def Scry.Output.sarifFingerprints (runs : List Json) : List String :=
-  List.concat (List.map (fun run =>
+  Text.List.concat (Text.List.map (fun run =>
     Scry.Output.sarifFingerprintGo .nil (Json.getList run "results")) runs)
 
 /-- The ids in a baseline document: a bare array, `{"ids": […]}`, a previous
@@ -355,7 +355,7 @@ def Scry.Output.loadBaselineIds (path : String) : Sys.EIO (List String) := do
 def Scry.Output.renderBaseline (ids : List String) : String :=
   String.append (Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry-baseline/1")
-    , ("ids", Json.mkArr (List.map Json.mkStr (Scry.ProjectIO.sortStrings ids))) ])) "\n"
+    , ("ids", Json.mkArr (Text.List.map Json.mkStr (Scry.ProjectIO.sortStrings ids))) ])) "\n"
 
 -- ## The JSON report
 
@@ -374,7 +374,7 @@ def Scry.Output.emitNoteJson (file : String) (n : Scry.Budget.BudgetNote) : Json
 
 def Scry.Output.emitBudgetJson (limits : List Scry.Output.BudgetLimit)
     (fs : List Scry.Output.EmitFinding) : Json :=
-  let rows := List.map (fun l => Json.mkObj
+  let rows := Text.List.map (fun l => Json.mkObj
     [ ("scope", Json.mkStr (Scry.Output.BudgetScope.show l.scope))
     , ("limit", Json.ofNat l.limit)
     , ("count", Json.ofNat (Scry.Output.budgetCount l fs))
@@ -404,7 +404,7 @@ def Scry.Output.emitJson (o : Scry.Output.OutputOpts) (pack : Scry.RulePack)
   Json.mkObj
     [ ("schema", Json.mkStr "scry-findings/1")
     , ("tool", Json.mkStr "scry")
-    , ("files", Json.mkArr (List.map Scry.Output.emitFileJson files))
+    , ("files", Json.mkArr (Text.List.map Scry.Output.emitFileJson files))
     , ("baseline", baseline)
     , ("budget", Scry.Output.emitBudgetJson o.budgets findings)
     , ("counts", Json.mkObj
@@ -412,16 +412,16 @@ def Scry.Output.emitJson (o : Scry.Output.OutputOpts) (pack : Scry.RulePack)
         , ("emitted", Json.ofNat (List.length findings))
         , ("baselineSuppressed", Json.ofNat suppressed)
         , ("checked", Json.ofNat checked)
-        , ("boundary", Json.ofNat (List.length (List.filter
-            (fun w => String.eq w.kind "boundary") warnings)))
-        , ("memory", Json.ofNat (List.length (List.filter
-            (fun w => String.eq w.kind "memory") warnings)))
+        , ("boundary", Json.ofNat (List.length (Text.List.filter
+            (fun w => Text.String.eq w.kind "boundary") warnings)))
+        , ("memory", Json.ofNat (List.length (Text.List.filter
+            (fun w => Text.String.eq w.kind "memory") warnings)))
         ])
     , ("analysis", Json.mkObj
         [ ("truncated", Json.mkBool truncated)
-        , ("notes", Json.mkArr (List.map (fun p => Scry.Output.emitNoteJson p.1 p.2) notes)) ])
-    , ("findings", Json.mkArr (List.map (fun f => f.json) findings))
-    , ("warnings", Json.mkArr (List.map (fun w => w.json) warnings))
+        , ("notes", Json.mkArr (Text.List.map (fun p => Scry.Output.emitNoteJson p.1 p.2) notes)) ])
+    , ("findings", Json.mkArr (Text.List.map (fun f => f.json) findings))
+    , ("warnings", Json.mkArr (Text.List.map (fun w => w.json) warnings))
     ]
 
 -- ## Collecting one run
@@ -452,7 +452,7 @@ partial def Scry.Output.emitAddFindingsGo (lang : String) (file : String) (m : S
   | .nil, acc => acc
   | .cons p rest, acc =>
     let id := Scry.Output.emitFindingId lang m p.1;
-    let known := List.any (fun b => String.eq id b) baselineIds;
+    let known := Text.List.any (fun b => Text.String.eq id b) baselineIds;
     if known then
       let acc' := { acc with total := Nat.succ acc.total,
                             suppressed := Nat.succ acc.suppressed };
@@ -476,10 +476,10 @@ def Scry.Output.emitOne (o : Scry.Output.OutputOpts) (pack : Scry.RulePack)
   rep ← Scry.TaintCmd.analyzeFile (Scry.Output.emitTaintOpts o file);
   let withFindings := Scry.Output.emitAddFindings o.lang file rep.origins pack baselineMode
     baselineIds acc (Scry.TaintCmd.zipFindings rep.findings rep.checks);
-  let boundaries := List.map (Scry.Output.emitWarningOf file) rep.boundaries;
-  let memory := List.map (Scry.Output.emitWarningOf file) rep.memory;
-  let notes := List.map (fun n => (file, n)) rep.budgetNotes;
-  let budgetWarnings := List.map (Scry.Output.emitBudgetWarning file) rep.budgetNotes;
+  let boundaries := Text.List.map (Scry.Output.emitWarningOf file) rep.boundaries;
+  let memory := Text.List.map (Scry.Output.emitWarningOf file) rep.memory;
+  let notes := Text.List.map (fun n => (file, n)) rep.budgetNotes;
+  let budgetWarnings := Text.List.map (Scry.Output.emitBudgetWarning file) rep.budgetNotes;
   let report := Scry.Output.EmitFileReport.mk file rep.parseErrors
     (List.length rep.findings) rep.truncated;
   let acc' := { withFindings with
@@ -548,22 +548,22 @@ partial def Scry.Output.outputArgsGo (path : Option String) (o : Scry.Output.Out
     | "--allow-errors" => Scry.Output.outputArgsGo path { o with allowErrors := .true } rest
     | "--fail-on-finding" => Scry.Output.outputArgsGo path { o with failOnFinding := .true } rest
     | "--timeout" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.Output.outputArgsGo path { o with timeoutSecs := .some n } more
         | .none => .error ("--timeout needs a number of seconds, not \"" ++ p ++ "\"")
       | .nil => .error "--timeout needs a number of seconds"
     | "--max-nodes" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.Output.outputArgsGo path { o with maxNodes := .some n } more
         | .none => .error ("--max-nodes needs a node count, not \"" ++ p ++ "\"")
       | .nil => .error "--max-nodes needs a node count"
     | "--max-rounds" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.Output.outputArgsGo path { o with maxRounds := .some n } more
         | .none => .error ("--max-rounds needs a round count, not \"" ++ p ++ "\"")
       | .nil => .error "--max-rounds needs a round count"
     | "--help" => .error Scry.Output.emitUsage
-    | _ => match String.startsWith a "--" with
+    | _ => match Text.String.startsWith a "--" with
       | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.Output.emitUsage)
       | .false => match path with
         | .some _ => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.Output.emitUsage)
@@ -584,7 +584,7 @@ def Scry.Output.outputArgs (args : List String) : Except String Scry.Output.Outp
 -- ## Writing and gating
 
 def Scry.Output.emitWrite (out : String) (text : String) : Sys.EIO Unit :=
-  match String.eq out "-" with
+  match Text.String.eq out "-" with
   | .true => Sys.EIO.lift (IO.println text)
   | .false => Sys.FS.writeFile out text
 
@@ -606,7 +606,7 @@ partial def Scry.Output.emitForStrings (act : String → Sys.EIO Unit) : List St
 def Scry.Output.emitGateNew (findings : List Scry.Output.EmitFinding) : Sys.EIO Unit :=
   let act := fun (f : Scry.Output.EmitFinding) => Scry.Output.emitSayErr
     ("new finding: " ++ f.id ++ " " ++ f.rule ++ " " ++ f.file ++ ":"
-      ++ Nat.repr f.line ++ ":" ++ Nat.repr f.column ++ " (" ++ f.function ++ ")");
+      ++ Text.Nat.repr f.line ++ ":" ++ Text.Nat.repr f.column ++ " (" ++ f.function ++ ")");
   Scry.Output.emitForFindings act findings
 
 /-- `scry findings emit …`: analyse, write both formats, then decide the gate. -/
@@ -622,7 +622,7 @@ def Scry.Output.emitRun (o : Scry.Output.OutputOpts) : Sys.EIO Nat := do
   acc0 ← Scry.Output.emitAllGo o pack baselineMode baselineIds found.1 Scry.Output.emitEmptyAcc;
   let findings := Scry.Output.emitSortFindings acc0.findings;
   let warnings := Scry.Output.emitSortWarnings acc0.warnings;
-  let checked := List.length (List.filter (fun f => f.checked) findings);
+  let checked := List.length (Text.List.filter (fun f => f.checked) findings);
   let countBaseline : Option Nat := match o.baseline with
     | .some _ => .some (List.length baselineIds)
     | .none => .none;
@@ -635,20 +635,20 @@ def Scry.Output.emitRun (o : Scry.Output.OutputOpts) : Sys.EIO Nat := do
   match o.sarifOut with
   | .some out => Scry.Output.emitWrite out (String.append (Json.render
       (Scry.Sarif.sarifLog o.lang "scry" pack .nil
-        (List.append (List.map (fun f => f.sarif) findings)
-          (List.map (fun w => w.sarif) warnings)))) "\n")
+        (List.append (Text.List.map (fun f => f.sarif) findings)
+          (Text.List.map (fun w => w.sarif) warnings)))) "\n")
   | .none => Sys.EIO.pure ();
   match o.updateBaseline with
   | .some path => do
-    Sys.FS.writeFile path (Scry.Output.renderBaseline (List.map (fun f => f.id) findings));
+    Sys.FS.writeFile path (Scry.Output.renderBaseline (Text.List.map (fun f => f.id) findings));
     Scry.Output.emitSayErr ("wrote baseline: " ++ path ++ " ("
-      ++ Nat.repr (List.length findings) ++ " id(s))")
+      ++ Text.Nat.repr (List.length findings) ++ " id(s))")
   | .none => Sys.EIO.pure ();
-  Scry.Output.emitSayErr ("scry findings emit: " ++ Nat.repr acc0.total ++ " finding(s), "
-    ++ Nat.repr (List.length findings) ++ " emitted, "
-    ++ Nat.repr acc0.suppressed ++ " baseline-suppressed, "
-    ++ Nat.repr checked ++ " checked, "
-    ++ Nat.repr (List.length warnings) ++ " warning(s)");
+  Scry.Output.emitSayErr ("scry findings emit: " ++ Text.Nat.repr acc0.total ++ " finding(s), "
+    ++ Text.Nat.repr (List.length findings) ++ " emitted, "
+    ++ Text.Nat.repr acc0.suppressed ++ " baseline-suppressed, "
+    ++ Text.Nat.repr checked ++ " checked, "
+    ++ Text.Nat.repr (List.length warnings) ++ " warning(s)");
   -- A new finding under `--baseline` (or any finding under `--fail-on-finding`)
   -- is named before the status. `--update-baseline` is a bootstrap: never gated.
   let newGate : Bool := match o.baseline with

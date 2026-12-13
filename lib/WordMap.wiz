@@ -78,9 +78,9 @@ def WordMap.U64Map.size {V : Type} (m : WordMap.U64Map V) : Nat := Data.PMap.siz
 def WordMap.U64Map.ofList {V : Type} (l : List (Word.U64 × V)) : WordMap.U64Map V := .mk (Data.PMap.fromList l)
 -- `f (… (f b k₀ v₀) …) kₙ vₙ`, by increasing key
 def WordMap.U64Map.foldl {V B : Type} (f : B → Word.U64 → V → B) (b : B) (m : WordMap.U64Map V) : B :=
-  List.foldl (fun acc e => f acc e.1 e.2) b (WordMap.U64Map.toList m)
+  Text.List.foldl (fun acc e => f acc e.1 e.2) b (WordMap.U64Map.toList m)
 def WordMap.U64Map.keys {V : Type} (m : WordMap.U64Map V) : List Word.U64 :=
-  List.map (fun e => e.1) (WordMap.U64Map.toList m)
+  Text.List.map (fun e => e.1) (WordMap.U64Map.toList m)
 
 extern "wiz_wmap_of_list" WordMap.U64Map.ofListNative : {V : Type} → List (Word.U64 × V) → WordMap.U64Map V
 extern "wiz_wmap_to_list" WordMap.U64Map.toListNative : {V : Type} → WordMap.U64Map V → List (Word.U64 × V)

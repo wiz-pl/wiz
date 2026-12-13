@@ -45,13 +45,13 @@ def Web.Hover.part (p : Json) : Option (String × String × String) :=
   | .str s => .some ("plaintext", s, "")
   | .obj _ =>
     let value := Json.getStr p "value";
-    let kind := match String.eq (Json.getStr p "kind") "plaintext" with
+    let kind := match Text.String.eq (Json.getStr p "kind") "plaintext" with
       | .true => "plaintext"
       | .false => "markdown";
     let language := match Json.get p "language" with
       | .some (.str s) => s
       | _ => "";
-    match String.isEmpty (String.trim value) with
+    match Text.String.isEmpty (Text.String.trim value) with
     | .true => .none
     | .false => .some (kind, value, language)
   | _ => .none
@@ -80,46 +80,46 @@ def Web.Hover.textOf (result : Json) : Option String :=
   match ps with
   | .nil => .none
   | .cons _ _ =>
-    let text := String.intercalate "\n\n" (List.map (fun p =>
-      match String.isEmpty p.2.2 with
-      | .true => String.trim p.2.1
+    let text := Text.String.intercalate "\n\n" (Text.List.map (fun p =>
+      match Text.String.isEmpty p.2.2 with
+      | .true => Text.String.trim p.2.1
       | .false => String.append "```" (String.append p.2.2
-          (String.append "\n" (String.append (String.trimRight p.2.1) "\n```")))) ps);
+          (String.append "\n" (String.append (Text.String.trimRight p.2.1) "\n```")))) ps);
     .some text
 
 /-- Whether a line is a fence marker (returns its character: `` ` `` or `~`). -/
 def Web.Hover.fence (s : String) : Option Char :=
-  let t := String.trimLeft s;
-  match String.chars t with
-  | .cons c rest => match Char.eq c (Char.mk 96) with
+  let t := Text.String.trimLeft s;
+  match Text.String.chars t with
+  | .cons c rest => match Text.Char.eq c (Char.mk 96) with
     | .true => .some c
-    | .false => match Char.eq c (Char.mk 126) with
+    | .false => match Text.Char.eq c (Char.mk 126) with
       | .true => .some c
       | .false => .none
   | _ => .none
 
 /-- A Markdown thematic break (`---`, `***`, `___`). -/
 def Web.Hover.isRule (s : String) : Bool :=
-  let t := String.trim s;
-  match String.chars t with
+  let t := Text.String.trim s;
+  match Text.String.chars t with
   | .cons c rest =>
-    let same := List.all (fun x => Char.eq x c) rest;
-    Bool.and same (Bool.or (Nat.le 3 (String.length t))
-      (Bool.or (Char.eq c (Char.mk 45)) (Bool.or (Char.eq c (Char.mk 42)) (Char.eq c (Char.mk 95)))))
+    let same := Text.List.all (fun x => Text.Char.eq x c) rest;
+    Bool.and same (Bool.or (Nat.le 3 (Text.String.length t))
+      (Bool.or (Text.Char.eq c (Char.mk 45)) (Bool.or (Text.Char.eq c (Char.mk 42)) (Text.Char.eq c (Char.mk 95)))))
   | _ => .false
 
 /-- The characters of `s` after any run of `c` (a fence's marker run). -/
 partial def Web.Hover.dropMarker (c : Char) : List Char → List Char
   | .nil => .nil
-  | .cons x xs => match Char.eq x c with
+  | .cons x xs => match Text.Char.eq x c with
     | .true => Web.Hover.dropMarker c xs
     | .false => .cons x xs
 
 /-- The language word of a fence line (````wiz` → `wiz`; `~~~` → `""`). -/
 def Web.Hover.fenceLang (s : String) : String :=
-  let t := String.trimLeft s;
-  match String.chars t with
-  | .cons c rest => String.trim (String.mk (Web.Hover.dropMarker c rest))
+  let t := Text.String.trimLeft s;
+  match Text.String.chars t with
+  | .cons c rest => Text.String.trim (String.mk (Web.Hover.dropMarker c rest))
   | .nil => ""
 
 /-- What the line walker is inside: an open fence's marker, the index of the block being
@@ -140,43 +140,43 @@ same tokens the docs page does. `blocks` empty: plain code, exactly the old outp
 partial def Web.Hover.linesWithGo (blocks : List Web.InfoTree.HighlightBlock) (st : Web.Hover.LineState)
     (xs : List String) (acc : List Web.Hover.Line) : List Web.Hover.Line :=
   match xs with
-  | .nil => List.reverse acc
+  | .nil => Text.List.reverse acc
   | .cons line rest =>
-    let trimmed := String.trimRight line;
+    let trimmed := Text.String.trimRight line;
     match Web.Hover.fence trimmed with
     | .some c =>
       match st.marker with
       | .none =>
         -- open a fence: its block index is the number opened before it
         Web.Hover.linesWithGo blocks (Web.Hover.LineState.mk (.some c) st.fences (st.fences + 1) 0) rest acc
-      | .some open => match Char.eq c open with
+      | .some open => match Text.Char.eq c open with
         | .true => Web.Hover.linesWithGo blocks (Web.Hover.LineState.mk .none st.block st.fences 0) rest acc
         | .false =>
-          let len := String.length trimmed;
+          let len := Text.String.length trimmed;
           let ts := Web.InfoTree.tokensForLine blocks st.block st.offset len;
           Web.Hover.linesWithGo blocks { st with offset := st.offset + len + 1 } rest
             (List.append acc [Web.Hover.codeLineTokens trimmed ts])
     | .none =>
       match st.marker with
       | .some _ =>
-        let len := String.length trimmed;
+        let len := Text.String.length trimmed;
         let ts := Web.InfoTree.tokensForLine blocks st.block st.offset len;
         Web.Hover.linesWithGo blocks { st with offset := st.offset + len + 1 } rest
           (List.append acc [Web.Hover.codeLineTokens trimmed ts])
       | .none =>
         match Web.Hover.isRule trimmed with
         | .true => Web.Hover.linesWithGo blocks st rest (List.append acc [Web.Hover.rule])
-        | .false => match String.isEmpty trimmed with
+        | .false => match Text.String.isEmpty trimmed with
           | .true => Web.Hover.linesWithGo blocks st rest acc
           | .false => Web.Hover.linesWithGo blocks st rest (List.append acc [Web.Hover.textLine trimmed])
 
 /-- The card's lines with highlight spans from the answer's `wizHighlight` blocks. -/
 def Web.Hover.linesWith (text : String) (limit : Nat)
     (blocks : List Web.InfoTree.HighlightBlock) : List Web.Hover.Line :=
-  let all := Web.Hover.linesWithGo blocks Web.Hover.initialLines (String.splitOn text "\n") [];
+  let all := Web.Hover.linesWithGo blocks Web.Hover.initialLines (Text.String.splitOn text "\n") [];
   match Nat.le (List.length all) limit with
   | .true => all
-  | .false => List.append (List.take (limit - 1) all) [Web.Hover.Line.mk "…" .false .false .true []]
+  | .false => List.append (Text.List.take (limit - 1) all) [Web.Hover.Line.mk "…" .false .false .true []]
 
 /-- The card's lines, without highlight spans (`Web.Hover.linesWith` with no blocks). -/
 def Web.Hover.lines (text : String) (limit : Nat) : List Web.Hover.Line :=
@@ -204,21 +204,21 @@ partial def Web.Hover.percentGo : List Char → List Char
       | _ => .cons c (Web.Hover.percentGo cs)
     else .cons c (Web.Hover.percentGo cs)
 
-def Web.Hover.percentDecode (s : String) : String := .mk (Web.Hover.percentGo (String.chars s))
+def Web.Hover.percentDecode (s : String) : String := .mk (Web.Hover.percentGo (Text.String.chars s))
 
 /-- The path's last segment, for people (`file:///lib/Prelude.wiz` → `Prelude.wiz`).
 A query string or fragment is not part of the name, and a percent-encoded name is
 decoded (`My%20File.wiz` → `My File.wiz`), as the page's oracle does. -/
 def Web.Hover.documentName (uri : String) : String :=
-  let noFragment := match String.splitOn uri "#" with
+  let noFragment := match Text.String.splitOn uri "#" with
     | .cons h _ => h
     | _ => uri;
-  let noQuery := match String.splitOn noFragment "?" with
+  let noQuery := match Text.String.splitOn noFragment "?" with
     | .cons h _ => h
     | _ => noFragment;
-  let parts := String.splitOn (Web.Hover.percentDecode noQuery) "/";
-  match List.reverse parts with
-  | .cons name rest => match String.isEmpty name with
+  let parts := Text.String.splitOn (Web.Hover.percentDecode noQuery) "/";
+  match Text.List.reverse parts with
+  | .cons name rest => match Text.String.isEmpty name with
     | .true => "?"
     | .false => name
   | _ => "?"
@@ -248,7 +248,7 @@ def Web.Hover.oneTarget (v : Json) : Option Web.Hover.Target :=
     | _ => match Json.get v "targetUri" with
       | .some (.str s) => s
       | _ => "";
-  match String.isEmpty uri with
+  match Text.String.isEmpty uri with
   | .true => .none
   | .false =>
     let range := match Json.get v "range" with
@@ -281,11 +281,11 @@ def Web.Hover.target (result : Json) : Option Web.Hover.Target :=
 
 /-- `file:line:col` for a target, 1-based. -/
 def Web.Hover.label (t : Web.Hover.Target) : String :=
-  let parts := String.splitOn t.range "-";
+  let parts := Text.String.splitOn t.range "-";
   let start := match parts with
     | .cons s _ => s
     | _ => t.range;
-  let lc := String.splitOn start ":";
+  let lc := Text.String.splitOn start ":";
   let line := match lc with
     | .cons l _ => l
     | _ => "0";
@@ -293,38 +293,38 @@ def Web.Hover.label (t : Web.Hover.Target) : String :=
     | .cons _ (.cons c _) => c
     | _ => "0";
   String.append (Web.Hover.documentName t.uri)
-    (String.append ":" (String.append (Nat.toString (Nat.succ (match String.parseNat line with
+    (String.append ":" (String.append (Nat.toString (Nat.succ (match Text.String.parseNat line with
       | .some n => n
-      | .none => 0))) (String.append ":" (Nat.toString (Nat.succ (match String.parseNat col with
+      | .none => 0))) (String.append ":" (Nat.toString (Nat.succ (match Text.String.parseNat col with
         | .some n => n
         | .none => 0))))))
 
 /-- The `line,col` at one end of a `LINE:CHAR-LINE:CHAR` span. -/
 def Web.Hover.spanPair (s : String) : Nat × Nat :=
-  let lc := String.splitOn s ":";
+  let lc := Text.String.splitOn s ":";
   let line := match lc with
     | .cons l _ => l
     | _ => "0";
   let col := match lc with
     | .cons _ (.cons c _) => c
     | _ => "0";
-  let nLine := match String.parseNat line with
+  let nLine := match Text.String.parseNat line with
     | .some n => n
     | .none => 0;
-  let nCol := match String.parseNat col with
+  let nCol := match Text.String.parseNat col with
     | .some n => n
     | .none => 0;
   (nLine, nCol)
 
 /-- The start of a `LINE:CHAR-LINE:CHAR` span. -/
 def Web.Hover.spanStart (span : String) : Nat × Nat :=
-  match String.splitOn span "-" with
+  match Text.String.splitOn span "-" with
   | .cons s _ => Web.Hover.spanPair s
   | _ => Web.Hover.spanPair span
 
 /-- The end of a `LINE:CHAR-LINE:CHAR` span. -/
 def Web.Hover.spanEnd (span : String) : Nat × Nat :=
-  match String.splitOn span "-" with
+  match Text.String.splitOn span "-" with
   | .cons _ (.cons e _) => Web.Hover.spanPair e
   | _ => Web.Hover.spanStart span
 
@@ -354,13 +354,13 @@ def Web.Hover.targetJson (result : String) : String :=
 A code line's text goes through `Web.Highlight`, so a provider's spans use the docs'
 eight classes and a bad span degrades to plain text instead of shifting the card. -/
 def Web.Hover.cardLines {M : Type} (lines : List Web.Hover.Line) (label : String) : Web.Loom.VNode M :=
-  match Bool.and (List.isEmpty lines) (String.isEmpty label) with
+  match Bool.and (Text.List.isEmpty lines) (Text.String.isEmpty label) with
   | .true => Web.Loom.text ""
   | .false =>
-    let head := match String.isEmpty label with
+    let head := match Text.String.isEmpty label with
       | .true => []
       | .false => [Web.Loom.el "div" [Web.Loom.class "hover-head"] [Web.Loom.text label]];
-    let body := List.map (fun l => match l.rule with
+    let body := Text.List.map (fun l => match l.rule with
       | .true => Web.Loom.el "hr" [] []
       | .false => Web.Loom.el "div" [Web.Loom.class (String.append "hover-line"
           (String.append (match l.code with | .true => " code" | .false => "")

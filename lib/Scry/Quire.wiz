@@ -159,22 +159,22 @@ def Scry.Quire.QPage.make (kind n flags : Nat) (txid right : Word.U64) (body : B
 /-- A leaf page: sorted records, kind 1. -/
 def Scry.Quire.QPage.leaf (txid : Word.U64) (recs : List Scry.QuireStorage.Rec) : Bytes :=
   Scry.Quire.QPage.make 1 (List.length recs) 0 txid (Word.U64.ofNat 0)
-    (List.foldl (fun b r => Scry.QuireStorage.Rec.encode b r) Bytes.empty recs)
+    (Text.List.foldl (fun b r => Scry.QuireStorage.Rec.encode b r) Bytes.empty recs)
 
 /-- A directory page: `flags` is the level, kind 2. -/
 def Scry.Quire.QPage.dir (txid : Word.U64) (level : Nat) (entries : List Nat) : Bytes :=
   Scry.Quire.QPage.make 2 (List.length entries) level txid (Word.U64.ofNat 0)
-    (List.foldl (fun b e => Scry.QuireStorage.LE.u32 b (Word.U32.ofNat e)) Bytes.empty entries)
+    (Text.List.foldl (fun b e => Scry.QuireStorage.LE.u32 b (Word.U32.ofNat e)) Bytes.empty entries)
 
 /-- An index-root page: one block of heads per index, kind 4. -/
 def Scry.Quire.QPage.indexRoot (txid : Word.U64) (heads : List Nat) : Bytes :=
   Scry.Quire.QPage.make 4 (List.length heads) 0 txid (Word.U64.ofNat 0)
-    (List.foldl (fun b e => Scry.QuireStorage.LE.u32 b (Word.U32.ofNat e)) Bytes.empty heads)
+    (Text.List.foldl (fun b e => Scry.QuireStorage.LE.u32 b (Word.U32.ofNat e)) Bytes.empty heads)
 
 /-- An index fact page: `(value, node, add)`, kind 3; `right` is the older chain. -/
 def Scry.Quire.QPage.facts (txid : Word.U64) (right : Word.U64) (fs : List Scry.Quire.QFact) : Bytes :=
   Scry.Quire.QPage.make 3 (List.length fs) 0 txid right
-    (List.foldl (fun b f =>
+    (Text.List.foldl (fun b f =>
       Scry.QuireStorage.LE.u64 (Scry.QuireStorage.LE.u64 (Scry.QuireStorage.LE.u64 b f.value) f.node)
         (match f.add with | .true => Word.U64.ofNat 1 | .false => Word.U64.ofNat 0))
       Bytes.empty fs)
@@ -518,7 +518,7 @@ def Scry.Quire.QFactsOfEntries (defs : List Scry.QuireStorage.IndexDef) (entries
 
 /-- Group facts by global slot; within a slot the newest fact is first. -/
 def Scry.Quire.QGroupFacts (slots : Nat) (fs : List Scry.Quire.QFact) : List (Word.U64 × List Scry.Quire.QFact) :=
-  WordMap.U64Map.toList (List.foldl (fun m f =>
+  WordMap.U64Map.toList (Text.List.foldl (fun m f =>
     let slot := Scry.Quire.QSlotOf slots f.ord f.value;
     match WordMap.U64Map.find m (Word.U64.ofNat slot) with
     | .none => WordMap.U64Map.insert m (Word.U64.ofNat slot) [f]
@@ -539,8 +539,8 @@ def Scry.Quire.QWriter.emit (w : Scry.Quire.QWriter) (b : Bytes) : Scry.Quire.QW
 partial def Scry.Quire.QChunkFacts (fs : List Scry.Quire.QFact) (acc : List (List Scry.Quire.QFact)) : List (List Scry.Quire.QFact) :=
   match fs with
   | [] => acc
-  | _ => Scry.Quire.QChunkFacts (List.drop Scry.Quire.QFactsPerPage fs)
-      (List.append acc [List.take Scry.Quire.QFactsPerPage fs])
+  | _ => Scry.Quire.QChunkFacts (Text.List.drop Scry.Quire.QFactsPerPage fs)
+      (List.append acc [Text.List.take Scry.Quire.QFactsPerPage fs])
 
 /-- Write a slot's facts as a chain whose head is the newest page and whose tail points
 at `oldHead`. `fs` is newest first. -/
@@ -560,7 +560,7 @@ partial def Scry.Quire.QWriteFacts (w : Scry.Quire.QWriter) (txid : Word.U64) (h
   | [] => (w, heads)
   | List.cons (slot, fs) rest =>
     let oldHead := Scry.Quire.QNth heads slot.toNat 0;
-    let chunks := List.reverse (Scry.Quire.QChunkFacts fs []);
+    let chunks := Text.List.reverse (Scry.Quire.QChunkFacts fs []);
     let (w', head) := Scry.Quire.QWriteFactPages w txid oldHead chunks;
     Scry.Quire.QWriteFacts w' txid (Scry.Quire.QSetAt heads slot.toNat head) rest
 
@@ -577,7 +577,7 @@ def Scry.Quire.QNewIndexRoot (w : Scry.Quire.QWriter) (m : Scry.QuireMmap.Map) (
 /-- Group `(chunk, leaf)` by the digit at this level; the child receives the chunk
 modulo the level's span. -/
 def Scry.Quire.QGroupChunks (div : Nat) (pairs : List (Nat × Nat)) : List (Word.U64 × List (Nat × Nat)) :=
-  WordMap.U64Map.toList (List.foldl (fun m e =>
+  WordMap.U64Map.toList (Text.List.foldl (fun m e =>
     let digit := Nat.mod (Nat.div e.1 div) Scry.Quire.QDirCap;
     let child := (Nat.mod e.1 div, e.2);
     match WordMap.U64Map.find m (Word.U64.ofNat digit) with
@@ -591,7 +591,7 @@ partial def Scry.Quire.QWriteDir (w : Scry.Quire.QWriter) (m : Scry.QuireMmap.Ma
   let entries := Scry.Quire.QDirRead m oldPage;
   match level with
   | 0 =>
-    let entries' := List.foldl (fun es e => Scry.Quire.QSetAt es e.1 e.2) entries pairs;
+    let entries' := Text.List.foldl (fun es e => Scry.Quire.QSetAt es e.1 e.2) entries pairs;
     let (w', p) := Scry.Quire.QWriter.emit w (Scry.Quire.QPage.dir txid 0 entries');
     (w', p)
   | .succ l =>
@@ -605,7 +605,7 @@ partial def Scry.Quire.QWriteDir (w : Scry.Quire.QWriter) (m : Scry.QuireMmap.Ma
         | .false => Scry.Quire.QPage.entry m base g.1.toNat;
       let wc : Scry.Quire.QWriter × Nat := Scry.Quire.QWriteDir wp.1 m txid oldChild l g.2;
       (wc.1, Scry.Quire.QSetAt wp.2 g.1.toNat wc.2);
-    let we : Scry.Quire.QWriter × List Nat := List.foldl step (w, entries) groups;
+    let we : Scry.Quire.QWriter × List Nat := Text.List.foldl step (w, entries) groups;
     let (w'', p) := Scry.Quire.QWriter.emit we.1 (Scry.Quire.QPage.dir txid (Nat.succ l) we.2);
     (w'', p)
 
@@ -621,16 +621,16 @@ def Scry.Quire.QInsertRec : List Scry.QuireStorage.Rec → Scry.QuireStorage.Rec
 
 /-- Apply one chunk's changes to its records, stamping the commit generation. -/
 def Scry.Quire.QApplyChanges (recs : List Scry.QuireStorage.Rec) (cs : List (Word.U64 × Option Scry.QuireStorage.Node)) (g : Word.U64) : List Scry.QuireStorage.Rec :=
-  List.foldl (fun rs c =>
+  Text.List.foldl (fun rs c =>
     match c.2 with
-    | .none => List.filter (fun r => Bool.not (Word.UIntN.beq r.id c.1)) rs
+    | .none => Text.List.filter (fun r => Bool.not (Word.UIntN.beq r.id c.1)) rs
     | .some n => Scry.Quire.QInsertRec rs (Scry.QuireStorage.Rec.mk c.1 n g)) recs cs
 
 /-- The changed leaves, written once per chunk. Returns the new `(chunk, leaf)` pairs. -/
 def Scry.Quire.QWriteLeaves (w : Scry.Quire.QWriter) (m : Scry.QuireMmap.Map) (txid : Word.U64) (oldRoot : Word.U64) (oldLevel : Nat)
     (byChunk : List (Word.U64 × List (Word.U64 × Option Scry.QuireStorage.Node))) (g : Word.U64)
     : Scry.Quire.QWriter × List (Nat × Nat) :=
-  List.foldl (fun (wp : Scry.Quire.QWriter × List (Nat × Nat)) (e : Word.U64 × List (Word.U64 × Option Scry.QuireStorage.Node)) =>
+  Text.List.foldl (fun (wp : Scry.Quire.QWriter × List (Nat × Nat)) (e : Word.U64 × List (Word.U64 × Option Scry.QuireStorage.Node)) =>
     let chunk := e.1.toNat;
     let oldLeaf := Scry.Quire.QDirLookup m oldRoot.toNat oldLevel chunk;
     let recs := Scry.Quire.QApplyChanges (Scry.Quire.QLeafRecs m oldLeaf) e.2 g;
@@ -640,7 +640,7 @@ def Scry.Quire.QWriteLeaves (w : Scry.Quire.QWriter) (m : Scry.QuireMmap.Map) (t
 /-- The changes of a transaction, grouped by chunk. -/
 def Scry.Quire.QChangesByChunk (entries : List (Word.U64 × Scry.QuireStorage.Patch)) (oldOf : Word.U64 → Option Scry.QuireStorage.Node)
     : WordMap.U64Map (List (Word.U64 × Option Scry.QuireStorage.Node)) :=
-  List.foldl (fun m e =>
+  Text.List.foldl (fun m e =>
     let chunk := Nat.div e.1.toNat 127;
     let ch := (e.1, Scry.QuireStorage.Patch.apply e.2 (oldOf e.1));
     match WordMap.U64Map.find m (Word.U64.ofNat chunk) with
@@ -698,7 +698,7 @@ partial def Scry.Quire.QSlotsRangeGo (lo slots : Nat) : Nat → Nat → List Nat
 partial def Scry.Quire.QDedup : List Nat → List Nat
   | [] => []
   | List.cons x xs =>
-    match List.any (fun y => Nat.beq x y) xs with
+    match Text.List.any (fun y => Nat.beq x y) xs with
     | .true => Scry.Quire.QDedup xs
     | .false => List.cons x (Scry.Quire.QDedup xs)
 
@@ -719,7 +719,7 @@ def Scry.Quire.QSlotsFor (slots : Nat) (kr : Scry.QuireCore.KeyRange) : List Nat
 
 /-- The pages of a commit, written as one contiguous run. -/
 def Scry.Quire.QWriterBytes (w : Scry.Quire.QWriter) : Bytes :=
-  List.foldl (fun b e => match e with
+  Text.List.foldl (fun b e => match e with
     | (_, p) => Bytes.append b p) Bytes.empty w.pages
 
 /-- Write `bytes` at page `start`. -/
@@ -752,7 +752,7 @@ def Scry.Quire.QDurable (fd : Sys.Fd) (start : Nat) (bytes : Bytes) (gen : Word.
 /-- The changed records of a transaction: id → the node the commit would produce. -/
 def Scry.Quire.QChangedOf (entries : List (Word.U64 × Scry.QuireStorage.Patch)) (oldOf : Word.U64 → Option Scry.QuireStorage.Node)
     : List (Word.U64 × Option Scry.QuireStorage.Node) :=
-  List.map (fun e => (e.1, Scry.QuireStorage.Patch.apply e.2 (oldOf e.1))) entries
+  Text.List.map (fun e => (e.1, Scry.QuireStorage.Patch.apply e.2 (oldOf e.1))) entries
 
 /-- The effective node of `id` in the resulting state. -/
 def Scry.Quire.QEffective (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) (stMap : Scry.QuireMmap.Map) (stRoot : Word.U64)
@@ -763,11 +763,11 @@ def Scry.Quire.QEffective (changed : WordMap.U64Map (Option Scry.QuireStorage.No
 
 /-- Fold a fact chain to the live nodes it describes (first fact per node wins). -/
 def Scry.Quire.QFoldLive (fs : List Scry.Quire.QFact) : List Word.U64 :=
-  let m := List.foldl (fun m f =>
+  let m := Text.List.foldl (fun m f =>
     match WordMap.U64Map.find m f.node with
     | .none => WordMap.U64Map.insert m f.node f.add
     | .some _ => m) WordMap.U64Map.empty fs;
-  List.map (fun e => e.1) (List.filter (fun e => e.2) (WordMap.U64Map.toList m))
+  Text.List.map (fun e => e.1) (Text.List.filter (fun e => e.2) (WordMap.U64Map.toList m))
 
 /-- A duplicate among the transaction's own writes for `d`. -/
 partial def Scry.Quire.QDupInChanged (d : Scry.QuireStorage.IndexDef) (key : Word.U64) (id : Word.U64)
@@ -817,15 +817,15 @@ them. Returns `(pageCount, root, indexRoot)`. -/
 def Scry.Quire.QWriteImage (fd : Sys.Fd) (src : Scry.QuireMmap.Map) (recs : List Scry.QuireStorage.Rec) (indices : List Scry.QuireStorage.IndexDef)
     (gen : Word.U64) (del : Word.U64) : Sys.EIO (Nat × Nat × Nat) := do
   let slots := Scry.Quire.QSlotsPer (List.length indices);
-  let byChunk := WordMap.U64Map.toList (List.foldl (fun m r =>
+  let byChunk := WordMap.U64Map.toList (Text.List.foldl (fun m r =>
     let c := Nat.div r.id.toNat 127;
     match WordMap.U64Map.find m (Word.U64.ofNat c) with
     | .none => WordMap.U64Map.insert m (Word.U64.ofNat c) [r]
     | .some xs => WordMap.U64Map.insert m (Word.U64.ofNat c) (List.cons r xs)) WordMap.U64Map.empty recs);
   let w0 : Scry.Quire.QWriter := Scry.Quire.QWriter.mk 2 [];
-  let (w1, pairs) := List.foldl
+  let (w1, pairs) := Text.List.foldl
     (fun (wp : Scry.Quire.QWriter × List (Nat × Nat)) (e : Word.U64 × List Scry.QuireStorage.Rec) =>
-      let (w, leaf) := Scry.Quire.QWriter.emit wp.1 (Scry.Quire.QPage.leaf gen (List.reverse e.2));
+      let (w, leaf) := Scry.Quire.QWriter.emit wp.1 (Scry.Quire.QPage.leaf gen (Text.List.reverse e.2));
       (w, List.append wp.2 [(e.1.toNat, leaf)])) (w0, []) byChunk;
   let (w2, root) := match pairs with
     | [] => (w1, 0)
@@ -888,7 +888,7 @@ def Scry.Quire.QUniqueCheckOver (h : Scry.Quire.QHandle) (st : Scry.Quire.QState
 /-- Whether the schema has a unique index (the only reason to build the resulting
 state's change map for the unique check). -/
 def Scry.Quire.QHasUnique (defs : List Scry.QuireStorage.IndexDef) : Bool :=
-  List.any (fun d => d.unique) defs
+  Text.List.any (fun d => d.unique) defs
 
 /-- The unique-index check on the resulting state. Small change sets only: the schema in
 the benchmark is non-unique, and the pure core has the general incremental check. -/
@@ -948,7 +948,7 @@ def Scry.Quire.QBatchNode (nodes : WordMap.U64Map (Option Scry.QuireStorage.Node
 /-- Add a transaction's changes to the batch's effective state. -/
 def Scry.Quire.QBatchMerge (nodes : WordMap.U64Map (Option Scry.QuireStorage.Node)) (st : Scry.Quire.QState)
     (entries : List (Word.U64 × Scry.QuireStorage.Patch)) : WordMap.U64Map (Option Scry.QuireStorage.Node) :=
-  List.foldl (fun m e => WordMap.U64Map.insert m e.1 (Scry.QuireStorage.Patch.apply e.2 (Scry.Quire.QBatchNode m st e.1)))
+  Text.List.foldl (fun m e => WordMap.U64Map.insert m e.1 (Scry.QuireStorage.Patch.apply e.2 (Scry.Quire.QBatchNode m st e.1)))
     nodes entries
 
 /-- First-committer-wins for one key inside a batch. `same` means the transaction's base
@@ -998,9 +998,9 @@ def Scry.Quire.QBatchValidate (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) 
   | .none => match Scry.Quire.QHasUnique h.indices with
     | .false => .none
     | .true =>
-      let changes := List.map (fun e =>
+      let changes := Text.List.map (fun e =>
         (e.1, Scry.QuireStorage.Patch.apply e.2 (Scry.Quire.QBatchNode acc.nodes st e.1))) entries;
-      let after := List.foldl (fun m c => WordMap.U64Map.insert m c.1 c.2) acc.nodes changes;
+      let after := Text.List.foldl (fun m c => WordMap.U64Map.insert m c.1 c.2) acc.nodes changes;
       Scry.Quire.QUniqueCheckOver h st changes after
 
 /-- Reject one transaction of a batch (the others are unaffected). -/
@@ -1012,7 +1012,7 @@ def Scry.Quire.QBatchReject (acc : Scry.Quire.QBatchAcc) (e : Scry.QuireStorage.
 raises the batch's pending epoch. -/
 def Scry.Quire.QBatchAccept (acc : Scry.Quire.QBatchAcc) (st : Scry.Quire.QState) (g : Word.U64)
     (entries : List (Word.U64 × Scry.QuireStorage.Patch)) : Scry.Quire.QBatchAcc :=
-  let del := match List.any (fun e => Scry.QuireStorage.Patch.isDel e.2) entries with
+  let del := match Text.List.any (fun e => Scry.QuireStorage.Patch.isDel e.2) entries with
     | .true => g
     | .false => acc.del;
   Scry.Quire.QBatchAcc.mk (List.cons (.committed g) acc.outcomes)
@@ -1023,7 +1023,7 @@ batch's pending delete epoch) or conflicts is rejected on its own; the accepted 
 coalesce, the last write to each key deciding its final node. -/
 partial def Scry.Quire.QBatchFold (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (g : Word.U64) (acc : Scry.Quire.QBatchAcc)
     : List Scry.Quire.QSnapshot → Scry.Quire.QBatchAcc
-  | [] => { acc with outcomes := List.reverse acc.outcomes }
+  | [] => { acc with outcomes := Text.List.reverse acc.outcomes }
   | List.cons tx rest =>
     match Word.UIntN.lt tx.gen acc.del with
     | .true => Scry.Quire.QBatchFold h st g (Scry.Quire.QBatchReject acc (.stale tx.gen st.gen)) rest
@@ -1035,7 +1035,7 @@ partial def Scry.Quire.QBatchFold (h : Scry.Quire.QHandle) (st : Scry.Quire.QSta
 /-- A batch's changes grouped by chunk of 127 records. -/
 def Scry.Quire.QNodesByChunk (nodes : List (Word.U64 × Option Scry.QuireStorage.Node))
     : WordMap.U64Map (List (Word.U64 × Option Scry.QuireStorage.Node)) :=
-  List.foldl (fun m e =>
+  Text.List.foldl (fun m e =>
     let chunk := Nat.div e.1.toNat 127;
     match WordMap.U64Map.find m (Word.U64.ofNat chunk) with
     | .none => WordMap.U64Map.insert m (Word.U64.ofNat chunk) [e]
@@ -1150,7 +1150,7 @@ def Scry.Quire.QCommit (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (tx : S
         let (w3, indexRoot') := Scry.Quire.QNewIndexRoot w2 st.map g st.indexRoot.toNat
           (Scry.Quire.QGroupFacts slots facts);
         let last := Nat.add st.pageCount.toNat (List.length w3.pages);
-        let del := match List.any (fun e => match e.2 with | .del => .true | _ => .false)
+        let del := match Text.List.any (fun e => match e.2 with | .del => .true | _ => .false)
           entries with
           | .true => g
           | .false => st.delEpoch;

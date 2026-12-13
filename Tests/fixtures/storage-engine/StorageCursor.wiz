@@ -37,13 +37,13 @@ pages; the API does not change.
 /-- The index keys in `kr`, in increasing order (the index is ordered, so a range is a
 contiguous slice of `WordMap.U64Map.keys`). -/
 def Scry.QuireStorage.Root.indexKeysInRange (r : Scry.QuireStorage.Root) (ix : Word.U64) (kr : Scry.QuireCore.KeyRange) : List Word.U64 :=
-  List.filter (fun v => Scry.QuireCore.KeyRange.contains kr v) (WordMap.U64Map.keys (Scry.QuireStorage.Root.indexOf r ix))
+  Text.List.filter (fun v => Scry.QuireCore.KeyRange.contains kr v) (WordMap.U64Map.keys (Scry.QuireStorage.Root.indexOf r ix))
 
 /-- The index entries in `kr`: `(key, primary id)` pairs. This reads no primary node;
 the ids are the index's payload. -/
 def Scry.QuireStorage.Snapshot.indexEntries (d : Scry.QuireStorage.IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.QuireStorage.Snapshot) : List Scry.QuireCore.Entry :=
   Functor.List.flatMap (Scry.QuireStorage.Root.indexKeysInRange s.root (Scry.QuireStorage.IndexDef.uid d) kr)
-    (fun v => List.map (fun id => Scry.QuireCore.Entry.mk v id)
+    (fun v => Text.List.map (fun id => Scry.QuireCore.Entry.mk v id)
       (Scry.QuireStorage.Root.lookupIndex s.root (Scry.QuireStorage.IndexDef.uid d) v))
 
 /-- The pushdown hook of one index scan: rebuild the entry list for a new range. It
@@ -60,7 +60,7 @@ def IndexOnly (a : Type) : Type := Cursor a
 
 /-- Every primary key as an entry (no node fetched yet). -/
 def Scry.QuireStorage.Snapshot.tableEntries (s : Scry.QuireStorage.Snapshot) : List Scry.QuireCore.Entry :=
-  List.map (fun id => Scry.QuireCore.Entry.mk id id) (Scry.QuireStorage.Snapshot.nodeIds s)
+  Text.List.map (fun id => Scry.QuireCore.Entry.mk id id) (Scry.QuireStorage.Snapshot.nodeIds s)
 
 /-- A table scan: every node, fetched through the counted read path. -/
 def Scry.QuireStorage.Snapshot.tableCursor (s : Scry.QuireStorage.Snapshot) : Cursor Scry.QuireStorage.Node :=

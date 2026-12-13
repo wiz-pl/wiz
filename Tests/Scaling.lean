@@ -824,7 +824,7 @@ def big : Hdl.Core.Circuit u8 u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 1) (f
 def Rng.trace : Nat → Nat → List Nat
   | .zero, _ => .nil
   | .succ k, s => .cons (Nat.mod s 256) (Rng.trace k (Nat.mod (s * 1103515245 + 12345) 2147483648))
-def ok : Bool × Nat := let xs := Rng.trace 100 7; (BEq.beq (Hdl.Core.Circuit.runPacked big xs) (Hdl.Core.Circuit.simNet .true big xs), Hdl.Core.Netlist.size (Hdl.Core.Circuit.netlist \"big\" big))
+def ok : Bool × Nat := let xs := Rng.trace 100 7; (Text.BEq.beq (Hdl.Core.Circuit.runPacked big xs) (Hdl.Core.Circuit.simNet .true big xs), Hdl.Core.Netlist.size (Hdl.Core.Circuit.netlist \"big\" big))
 #term ok
 def ctr : Hdl.Core.Circuit u8 u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 0) (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s x) s)
 def Rep.go : Nat → List (Hdl.Core.HwTy.El u8) → List (Hdl.Core.HwTy.El u8)

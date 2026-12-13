@@ -90,7 +90,7 @@ partial def Scry.Fuzz.fuzzLineColGo (cs : List Char) (fuel line col : Nat) : Nat
 spans are bytes; a Wiz `String` is characters). -/
 def Scry.Fuzz.fuzzLineCol (text : String) (off : Nat) : Nat × Nat :=
   let m := Scry.Preproc.ByteMap.ofString text;
-  Scry.Fuzz.fuzzLineColGo (String.chars text) (Scry.Preproc.ByteMap.charOfByte m off) 1 1
+  Scry.Fuzz.fuzzLineColGo (Text.String.chars text) (Scry.Preproc.ByteMap.charOfByte m off) 1 1
 
 -- ## Nodes
 
@@ -131,7 +131,7 @@ def Scry.Fuzz.fuzzRootCount (s : Scry.CstStore) : Nat :=
 partial def Scry.Fuzz.fuzzErrorSpansGo (text : String) (s : Scry.CstStore) (i : Nat)
     (acc : List Scry.Fuzz.FuzzSpan) : List Scry.Fuzz.FuzzSpan :=
   match Nat.lt i (Scry.CstStore.nodeCount s) with
-  | .false => List.reverse acc
+  | .false => Text.List.reverse acc
   | .true =>
     let isErr := Bool.or (Scry.CstStore.errorOf s i) (Scry.CstStore.missingOf s i);
     let acc := match isErr with
@@ -237,7 +237,7 @@ def Scry.Fuzz.fuzzInputFields (x : Scry.Fuzz.FuzzInput) : List (String × Json) 
   , ("roots", Json.ofNat x.roots)
   , ("errors", Json.ofNat x.errors)
   , ("root", Scry.Fuzz.fuzzSpanJson x.root)
-  , ("error_spans", Json.mkArr (List.map Scry.Fuzz.fuzzSpanJson x.errorSpans))
+  , ("error_spans", Json.mkArr (Text.List.map Scry.Fuzz.fuzzSpanJson x.errorSpans))
   , ("error_spans_truncated", Json.mkBool x.truncated) ]
 
 /-- The input summary without an offset. -/
@@ -259,17 +259,17 @@ def Scry.Fuzz.fuzzInputJsonAt (p : Scry.Fuzz.FuzzParsed) (off : Option Nat) : Js
 
 /-- `[start,stop) line:col-line:col`. -/
 def Scry.Fuzz.fuzzSpanText (x : Scry.Fuzz.FuzzSpan) : String :=
-  "[" ++ Nat.repr x.span.start ++ "," ++ Nat.repr x.span.stop ++ ") "
+  "[" ++ Text.Nat.repr x.span.start ++ "," ++ Text.Nat.repr x.span.stop ++ ") "
   ++ x.status ++ " " ++ x.kind ++ " "
-  ++ Nat.repr x.line ++ ":" ++ Nat.repr x.column ++ "-"
-  ++ Nat.repr x.endLine ++ ":" ++ Nat.repr x.endColumn
+  ++ Text.Nat.repr x.line ++ ":" ++ Text.Nat.repr x.column ++ "-"
+  ++ Text.Nat.repr x.endLine ++ ":" ++ Text.Nat.repr x.endColumn
 
 /-- A short text view for `scry fuzz-span FILE` without `--json`. -/
 def Scry.Fuzz.fuzzInputText (x : Scry.Fuzz.FuzzInput) : String :=
   let head := "fuzz-span: " ++ x.path ++ "\n"
-    ++ "bytes: " ++ Nat.repr x.bytes ++ ", nodes: " ++ Nat.repr x.nodes
-    ++ ", edges: " ++ Nat.repr x.edges ++ ", roots: " ++ Nat.repr x.roots
-    ++ ", errors: " ++ Nat.repr x.errors ++ "\n"
+    ++ "bytes: " ++ Text.Nat.repr x.bytes ++ ", nodes: " ++ Text.Nat.repr x.nodes
+    ++ ", edges: " ++ Text.Nat.repr x.edges ++ ", roots: " ++ Text.Nat.repr x.roots
+    ++ ", errors: " ++ Text.Nat.repr x.errors ++ "\n"
     ++ "root: " ++ Scry.Fuzz.fuzzSpanText x.root ++ "\n";
-  let spans := List.map (fun s => "  " ++ Scry.Fuzz.fuzzSpanText s ++ "\n") x.errorSpans;
-  String.append head (String.intercalate "" spans)
+  let spans := Text.List.map (fun s => "  " ++ Scry.Fuzz.fuzzSpanText s ++ "\n") x.errorSpans;
+  String.append head (Text.String.intercalate "" spans)

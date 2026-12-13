@@ -275,7 +275,7 @@ def Scry.QuireMmap.Store.pageChecksum (bytes : List Nat) : Word.U64 := Scry.Quir
 is zeroed). Only the record's `width` bytes are folded: the rest of the page is not
 part of it. -/
 def Scry.QuireMmap.Store.metaChecksumBytes (bytes : List Nat) (width : Nat) : Word.U64 :=
-  Scry.QuireMmap.Store.fnvExcept (List.take width bytes) (Nat.sub width 8) 8
+  Scry.QuireMmap.Store.fnvExcept (Text.List.take width bytes) (Nat.sub width 8) 8
 
 /-- Byte `k` of a little-endian word. -/
 def Scry.QuireMmap.Store.wordByte (w : Word.U64) (k : Nat) : Nat :=
@@ -495,7 +495,7 @@ def Scry.QuireMmap.Store.collectLeafChain : Scry.QuireMmap.Map → Word.U64 → 
         | .indexLeaf => match Scry.QuireMmap.Store.pageBase m page with
           | .error e => .error e
           | .ok base =>
-            let here := List.reverse
+            let here := Text.List.reverse
               (Scry.QuireMmap.Store.collectBucketFrom m base 0
                 (Scry.QuireMmap.Store.capSlots hdr.n Scry.QuireMmap.Store.internalRecCap) target []);
             match Word.UIntN.beq hdr.right (Word.U64.ofNat 0) with

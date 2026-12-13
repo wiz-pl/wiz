@@ -308,7 +308,7 @@ def Scry.CxMachine.cxStep (atomic : Bool) (s : Scry.CxMachine.CxState) : Scry.Cx
 /-- The successors of a state under an operation alphabet (only enabled operations). -/
 def Scry.CxMachine.cxSucc (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState)
     (alphabet : List Scry.CxMachine.CxOp) (s : Scry.CxMachine.CxState) : List Scry.CxMachine.CxState :=
-  List.foldr (fun (o : Scry.CxMachine.CxOp) (acc : List Scry.CxMachine.CxState) =>
+  Text.List.foldr (fun (o : Scry.CxMachine.CxOp) (acc : List Scry.CxMachine.CxState) =>
     match step s o with
     | .some s' => List.cons s' acc
     | .none => acc) (.nil : List Scry.CxMachine.CxState) alphabet
@@ -359,8 +359,8 @@ def Scry.CxMachine.cxSpecSafe (s : Scry.CxMachine.CxState) (h : Dist.Checker.Mod
 /-- An integer as text. -/
 def Scry.CxMachine.cxShowInt (a : Int) : String :=
   match a with
-  | .ofNat n => Nat.repr n
-  | .negSucc n => String.append "-" (Nat.repr (Nat.succ n))
+  | .ofNat n => Text.Nat.repr n
+  | .negSucc n => String.append "-" (Text.Nat.repr (Nat.succ n))
 
 /-- A state as the settlement summary the path prints. -/
 def Scry.CxMachine.cxShowState (s : Scry.CxMachine.CxState) : String :=

@@ -32,7 +32,7 @@ def Web.Source.View.Source.View.title (f : Web.Source.Model.Source.Finding) : St
 /-- A finding's `file:line:column` location. -/
 def Web.Source.View.Source.View.location (f : Web.Source.Model.Source.Finding) : String :=
   String.append f.path (String.append ":"
-    (String.append (Nat.repr f.line) (String.append ":" (Nat.repr f.column))))
+    (String.append (Text.Nat.repr f.line) (String.append ":" (Text.Nat.repr f.column))))
 
 /-- A span as `L:C-L:C` in the file's line table. -/
 def Web.Source.View.Source.View.spanText (f : Web.Source.Model.Source.File) (span : Web.Source.Span.Source.Span) : String :=
@@ -51,7 +51,7 @@ def Web.Source.View.Source.View.severityClass (severity : String) : String :=
 /-- One file row: the path, its finding count, and whether it is open. -/
 def Web.Source.View.Source.View.fileRow (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.File) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   let open : Bool := match s.openFile with
-    | .some id => String.eq id f.id
+    | .some id => Text.String.eq id f.id
     | .none => .false;
   let cls := match open with
     | .true => "file-row open"
@@ -59,7 +59,7 @@ def Web.Source.View.Source.View.fileRow (s : Web.Source.Model.Source.Page) (f : 
   let count := Web.Source.View.Source.View.findingCount s f.id;
   let badge := match Nat.beq count 0 with
     | .true => []
-    | .false => [Web.Loom.el "span" [Web.Loom.class "file-count"] [Web.Loom.text (Nat.repr count)]];
+    | .false => [Web.Loom.el "span" [Web.Loom.class "file-count"] [Web.Loom.text (Text.Nat.repr count)]];
   Web.Loom.on "click" (Web.Source.Model.Source.Msg.openFile f.id)
     (Web.Loom.keyed f.id (Web.Loom.el "li" [Web.Loom.class cls, Web.Loom.attr "data-file" f.id]
       (List.append [Web.Loom.el "span" [Web.Loom.class "file-path"] [Web.Loom.text f.path]] badge)))
@@ -69,7 +69,7 @@ def Web.Source.View.Source.View.fileTree (s : Web.Source.Model.Source.Page) : We
   Web.Loom.el "ul" [Web.Loom.class "file-list"]
     (match s.files with
       | .nil => [Web.Loom.el "li" [Web.Loom.class "empty"] [Web.Loom.text "no files"]]
-      | _ => List.map (Web.Source.View.Source.View.fileRow s) s.files)
+      | _ => Text.List.map (Web.Source.View.Source.View.fileRow s) s.files)
 
 -- ## Finding index
 
@@ -77,7 +77,7 @@ def Web.Source.View.Source.View.fileTree (s : Web.Source.Model.Source.Page) : We
 link is the semantic id (`#/f/f_ab12…`). -/
 def Web.Source.View.Source.View.findingRow (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.Finding) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   let selected : Bool := match s.selected with
-    | .some id => String.eq id f.id
+    | .some id => Text.String.eq id f.id
     | .none => .false;
   let cls := match selected with
     | .true => "finding-row selected"
@@ -96,7 +96,7 @@ def Web.Source.View.Source.View.findingList (s : Web.Source.Model.Source.Page) :
   Web.Loom.el "ol" [Web.Loom.class "finding-list"]
     (match s.findings with
       | .nil => [Web.Loom.el "li" [Web.Loom.class "empty"] [Web.Loom.text "no findings"]]
-      | _ => List.map (Web.Source.View.Source.View.findingRow s) s.findings)
+      | _ => Text.List.map (Web.Source.View.Source.View.findingRow s) s.findings)
 
 -- ## Source pane
 
@@ -156,21 +156,21 @@ and the span, so a click can ask for the facts at that node without a second loo
 def Web.Source.View.Source.View.lineMarks (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.File) (start stop : Nat) :
     List Web.Highlight.Mark :=
   let own := Web.Source.View.Source.View.clipSpans start stop
-    (List.map (fun x => x.span) (Web.Source.Model.Source.Page.findingsOf s f.id));
+    (Text.List.map (fun x => x.span) (Web.Source.Model.Source.Page.findingsOf s f.id));
   let focus := match s.focus with
     | .some z => match s.openFile with
-      | .some id => match String.eq id f.id with
+      | .some id => match Text.String.eq id f.id with
         | .true => Web.Source.View.Source.View.clipSpans start stop [z]
         | .false => []
       | .none => []
     | .none => [];
-  List.map (fun (m : Web.Source.Span.Source.Span) => Web.Highlight.Mark.mk m.start m.stop)
+  Text.List.map (fun (m : Web.Source.Span.Source.Span) => Web.Highlight.Mark.mk m.start m.stop)
     (Web.Source.View.Source.View.mergeSpans (List.append own focus))
 
 /-- The finding a mark belongs to (the first finding whose span contains it). -/
 def Web.Source.View.Source.View.markFinding (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.File) (m : Web.Highlight.Mark) :
     Option Web.Source.Model.Source.Finding :=
-  List.find (fun x => Web.Source.Span.Source.Span.contains x.span m.start)
+  Text.List.find (fun x => Web.Source.Span.Source.Span.contains x.span m.start)
     (Web.Source.Model.Source.Page.findingsOf s f.id)
 
 /-- One source line: its number and its text, with finding spans wrapped in a span that
@@ -181,7 +181,7 @@ def Web.Source.View.Source.View.lineRow (s : Web.Source.Model.Source.Page) (f : 
   let marks := Web.Source.View.Source.View.lineMarks s f start stop;
   -- `Highlight` works on the line's own UTF-16 offsets; the marks are file offsets, so
   -- they are shifted once here and shifted back when the payload asks for the node.
-  let relative := List.map (fun (m : Web.Highlight.Mark) =>
+  let relative := Text.List.map (fun (m : Web.Highlight.Mark) =>
     Web.Highlight.Mark.mk (m.start - start) (m.stop - start)) marks;
   let wrap := fun (m : Web.Highlight.Mark) (body : String) =>
     let abs := Web.Source.Span.Source.Span.mk (m.start + start) (m.stop + start);
@@ -192,7 +192,7 @@ def Web.Source.View.Source.View.lineRow (s : Web.Source.Model.Source.Page) (f : 
       | .some z => Web.Source.Span.Source.Span.overlaps z abs
       | .none => .false;
     let payload := Web.Source.Model.Source.spanPayload f.id abs;
-    let base := match String.isEmpty finding.id with
+    let base := match Text.String.isEmpty finding.id with
       | .true => "src-mark"
       | .false => String.append "src-mark " (Web.Source.View.Source.View.severityClass finding.severity);
     let cls := String.append base (match focused with
@@ -203,9 +203,9 @@ def Web.Source.View.Source.View.lineRow (s : Web.Source.Model.Source.Page) (f : 
         (Web.Loom.el "span" [Web.Loom.class cls, Web.Loom.attr "data-finding" finding.id,
             Web.Loom.attr "data-span" (Web.Source.Span.Source.Span.show i abs)]
           [Web.Highlight.text body]));
-  Web.Loom.keyed (Nat.repr line) (Web.Loom.el "div" [Web.Loom.class "src-line",
-      Web.Loom.attr "data-line" (Nat.repr line), Web.Loom.attr "data-start" (Nat.repr start)]
-    [ Web.Loom.el "span" [Web.Loom.class "ln"] [Web.Loom.text (Nat.repr (line + 1))]
+  Web.Loom.keyed (Text.Nat.repr line) (Web.Loom.el "div" [Web.Loom.class "src-line",
+      Web.Loom.attr "data-line" (Text.Nat.repr line), Web.Loom.attr "data-start" (Text.Nat.repr start)]
+    [ Web.Loom.el "span" [Web.Loom.class "ln"] [Web.Loom.text (Text.Nat.repr (line + 1))]
     , Web.Loom.el "code" [Web.Loom.class "line"] [Web.Highlight.nodeWithNode text wrap relative]
     ])
 
@@ -230,7 +230,7 @@ def Web.Source.View.Source.View.sourcePane (s : Web.Source.Model.Source.Page) : 
     let count := Web.Source.View.Source.View.findingCount s f.id;
     let countText := match Nat.beq count 1 with
       | .true => "1 finding"
-      | .false => String.append (Nat.repr count) " findings";
+      | .false => String.append (Text.Nat.repr count) " findings";
     Web.Loom.el "section" [Web.Loom.class "source-pane", Web.Loom.attr "data-file" f.id]
       [ Web.Loom.el "div" [Web.Loom.class "pane-head"]
           [ Web.Loom.el "h2" [] [Web.Loom.text f.path]
@@ -247,7 +247,7 @@ def Web.Source.View.Source.View.sourcePane (s : Web.Source.Model.Source.Page) : 
 from the answer (the host wrote it), so the view shows where an answer points without
 rebuilding a line table. -/
 def Web.Source.View.Source.View.answerTitle (s : Web.Source.Model.Source.Page) (a : Web.Source.Model.Source.Answer) : String :=
-  match String.isEmpty a.spanText with
+  match Text.String.isEmpty a.spanText with
   | .true => a.title
   | .false => String.append a.title (String.append " at " a.spanText)
 
@@ -260,7 +260,7 @@ def Web.Source.View.Source.View.hoverPane (s : Web.Source.Model.Source.Page) : W
   | .some a => match a.status with
     | "ok" => Web.Loom.el "div" [Web.Loom.class "hover-host",
         Web.Loom.attr "data-rule" a.rule, Web.Loom.attr "data-finding" a.findingId]
-        [match String.isEmpty a.raw with
+        [match Text.String.isEmpty a.raw with
           | .true => Web.Hover.cardLines a.lines (Web.Source.View.Source.View.answerTitle s a)
           | .false => Web.Hover.card a.raw (Web.Source.View.Source.View.answerTitle s a)]
     | _ => Web.Loom.el "div" [Web.Loom.class "hover-host none"] [Web.Loom.text "no answer"]
@@ -273,13 +273,13 @@ def Web.Source.View.Source.View.factRow (s : Web.Source.Model.Source.Page) (r : 
   let spanText := match f with
     | .some file => Web.Source.View.Source.View.spanText file r.span
     | .none => "";
-  let cells := List.map (fun p =>
+  let cells := Text.List.map (fun p =>
       Web.Loom.el "div" [Web.Loom.class "fact-cell"]
         [ Web.Loom.el "span" [Web.Loom.class "fact-key"] [Web.Loom.text p.1]
         , Web.Loom.el "span" [Web.Loom.class "fact-value"] [Web.Loom.text p.2]
         ]) r.columns;
   let located := match f with
-    | .some _ => Bool.and (String.eq r.kind "definition")
+    | .some _ => Bool.and (Text.String.eq r.kind "definition")
         (Bool.not (Web.Source.Span.Source.Span.isEmpty r.span))
     | .none => Bool.false;
   let attrs := List.append
@@ -315,8 +315,8 @@ def Web.Source.View.Source.View.infoPane (s : Web.Source.Model.Source.Page) : We
     | "ok" =>
       let rows := match a.rows with
         | .nil => [Web.Loom.el "p" [Web.Loom.class "empty"] [Web.Loom.text "no fact at this node"]]
-        | _ => List.map (Web.Source.View.Source.View.factRow s) a.rows;
-      let findings := List.map (Web.Source.View.Source.View.answerFindingRow s) a.findings;
+        | _ => Text.List.map (Web.Source.View.Source.View.factRow s) a.rows;
+      let findings := Text.List.map (Web.Source.View.Source.View.answerFindingRow s) a.findings;
       Web.Loom.el "section" [Web.Loom.class "info-pane", Web.Loom.attr "data-file" a.fileId]
         (List.append
           [ Web.Loom.el "div" [Web.Loom.class "pane-head"]
@@ -354,7 +354,7 @@ def Web.Source.View.Source.View.selectionPane (s : Web.Source.Model.Source.Page)
 
 /-- The right-hand panel: the info view when it is open, else the selection. -/
 def Web.Source.View.Source.View.panel (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
-  match String.eq s.panel "info" with
+  match Text.String.eq s.panel "info" with
   | .true => match s.info with
     | .some _ => Web.Loom.el "div" [Web.Loom.class "reader-panel"]
         [ Web.Source.View.Source.View.infoPane s, Web.Source.View.Source.View.selectionPane s ]
@@ -367,10 +367,10 @@ def Web.Source.View.Source.View.panel (s : Web.Source.Model.Source.Page) : Web.L
 and no findings is not safety) and its provenance (`static` from the bundle, `live` when
 the page is attached to a language server). -/
 def Web.Source.View.Source.View.footer (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
-  let tool := match String.isEmpty s.tool with
+  let tool := match Text.String.isEmpty s.tool with
     | .true => "scry"
     | .false => s.tool;
-  let note := match String.isEmpty s.note with
+  let note := match Text.String.isEmpty s.note with
     | .true => Web.Loom.text ""
     | .false => Web.Loom.el "span" [Web.Loom.class "note"] [Web.Loom.text s.note];
   Web.Loom.el "footer" [Web.Loom.class "reader-foot"]

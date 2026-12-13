@@ -1102,10 +1102,10 @@ def deriveInhabitedV : Deriver := fun T k => MacroM.getInductive T (fun view =>
       | .some c =>
         let tapp := appIdents T (paramViewNames (IndView.params v));
         let val := appStx (identStx (T +++ "." +++ CtorView.name c))
-          (defaultArgs "Inhabited.default" (explicitFieldsV (CtorView.fields c)));
-        match deriveBindersV "Inhabited" (IndView.params v) with
+          (defaultArgs "Text.Inhabited.default" (explicitFieldsV (CtorView.fields c)));
+        match deriveBindersV "Text.Inhabited" (IndView.params v) with
         | .mk bs _ _ =>
-          k (.cons (instanceStx bs (appStx (identStx "Inhabited") (.cons tapp .nil)) "default" val) .nil))
+          k (.cons (instanceStx bs (appStx (identStx "Text.Inhabited") (.cons tapp .nil)) "default" val) .nil))
 -- `DecidableEq`: an enumeration (every constructor is a constant) or a
 -- single-constructor record with no recursive field -- a recursive field's comparison
 -- would need the instance being defined (as in `lib/Deriving.wiz`)

@@ -58,7 +58,7 @@ def Web.InfoTree.arrOf (j : Json) : List Json := match j with
   | _ => []
 
 /-- The strings at the front of a list (a missing one is the empty string). -/
-def Web.InfoTree.strings (js : List Json) : List String := List.map (fun j => match Json.asString j with
+def Web.InfoTree.strings (js : List Json) : List String := Text.List.map (fun j => match Json.asString j with
   | .some s => s
   | .none => "") js
 
@@ -89,13 +89,13 @@ def Web.InfoTree.spanText (range : Json) : String :=
 /-- `data-span` for a range, or `[]` when there is no span. -/
 def Web.InfoTree.spanAttrs (range : Json) : List Web.Loom.Attr :=
   let s := Web.InfoTree.spanText range;
-  match String.isEmpty s with
+  match Text.String.isEmpty s with
   | .true => []
   | .false => [Web.Loom.attr "data-span" s]
 
 /-- A tag's class suffix: its kind, or `other` when the server omits one. -/
 def Web.InfoTree.tagKind (kind : String) : String :=
-  match String.isEmpty kind with
+  match Text.String.isEmpty kind with
   | .true => "other"
   | .false => kind
 
@@ -208,7 +208,7 @@ partial def Web.InfoTree.plainText (n : Web.InfoTree.Node) : String :=
   match n with
   | .text s => s
   | .tag _ body => Web.InfoTree.plainText body
-  | .append kids => String.join (List.map Web.InfoTree.plainText (Web.InfoTree.kidsToList kids))
+  | .append kids => Text.String.join (Text.List.map Web.InfoTree.plainText (Web.InfoTree.kidsToList kids))
 
 -- ## The view
 
@@ -230,14 +230,14 @@ partial def Web.InfoTree.view {M : Type} (sel next : Nat) (mkMsg : Nat → M)
       | .false => "";
     let attrs : List Web.Loom.Attr :=
       List.append [Web.Loom.class (String.append "tt k-" (String.append info.kind selCls))]
-        (List.append (match String.isEmpty info.ref with
+        (List.append (match Text.String.isEmpty info.ref with
             | .true => []
             | .false => [Web.Loom.attr "data-ref" info.ref])
           (List.append [Web.Loom.attr "data-idx" (Nat.toString idx)]
-            (List.append (match String.isEmpty info.name with
+            (List.append (match Text.String.isEmpty info.name with
                 | .true => []
                 | .false => [Web.Loom.attr "title" info.name])
-              (match String.isEmpty info.span with
+              (match Text.String.isEmpty info.span with
                 | .true => []
                 | .false => [Web.Loom.attr "data-span" info.span]))));
     (Web.Loom.on "click" (mkMsg idx) (Web.Loom.el "span" attrs [bodyNext.1]), bodyNext.2)
@@ -264,10 +264,10 @@ partial def Web.InfoTree.treeView {M : Type} (mkMsg : Nat → M) (n : Web.InfoTr
     | .tag info body =>
       let idx := next;
       let text := Web.InfoTree.plainText body;
-      let shown := match Nat.lt 80 (String.length text) with
-        | .true => String.append (String.take 79 text) "…"
+      let shown := match Nat.lt 80 (Text.String.length text) with
+        | .true => String.append (Text.String.take 79 text) "…"
         | .false => text;
-      let label := match String.isEmpty info.name with
+      let label := match Text.String.isEmpty info.name with
         | .true => info.kind
         | .false => String.append info.name (String.append " · " info.kind);
       let kids := Web.InfoTree.treeChildren mkMsg body (next + 1) (fuel - 1);
@@ -316,7 +316,7 @@ def Web.InfoTree.treeSection {M : Type} (mkMsg : Nat → M) (j : Json) (head : W
 partial def Web.InfoTree.classOfNameGo (name : String) :
     List (Web.Highlight.Class × String) → Option Web.Highlight.Class
   | .nil => .none
-  | .cons p rest => match String.eq p.2 name with
+  | .cons p rest => match Text.String.eq p.2 name with
     | .true => .some p.1
     | .false => Web.InfoTree.classOfNameGo name rest
 
@@ -363,7 +363,7 @@ def Web.InfoTree.blockOf (j : Json) : Option Web.InfoTree.HighlightBlock :=
     | .none => Json.mkArr [])) with
   | .none => .none
   | .some ts =>
-    let n := List.foldl (fun m t => match Nat.le m t.stop with
+    let n := Text.List.foldl (fun m t => match Nat.le m t.stop with
       | .true => t.stop
       | .false => m) 0 ts;
     match Web.Highlight.checkedTokens n ts with
@@ -383,14 +383,14 @@ partial def Web.InfoTree.blocksOf (xs : List Json) : List Web.InfoTree.Highlight
 object is malformed. At most `MAX_SPANS` spans in total (`docs-highlighting.md` §5.2);
 Optic.over the cap is no highlighting, never a truncated block. -/
 def Web.InfoTree.highlightBlocks (j : Json) : List Web.InfoTree.HighlightBlock :=
-  match String.eq (Json.getStr j "schema") "wiz.highlight/1" with
+  match Text.String.eq (Json.getStr j "schema") "wiz.highlight/1" with
   | .false => []
   | .true =>
     match Json.get j "blocks" with
     | .none => []
     | .some (.arr xs) =>
       let blocks := Web.InfoTree.blocksOf (Json.Jsons.toList xs);
-      let total := List.foldl (fun n b => n + List.length b.tokens) 0 blocks;
+      let total := Text.List.foldl (fun n b => n + List.length b.tokens) 0 blocks;
       match Nat.le total 10000 with
       | .true => blocks
       | .false => []
@@ -435,9 +435,9 @@ def Web.InfoTree.tokensForLine (blocks : List Web.InfoTree.HighlightBlock) (inde
 is `Wiz.Doc.Markdown.safeUrl`'s rule on the runtime side (`javascript:`, `data:` and
 `vbscript:` are dropped). -/
 def Web.InfoTree.safeUrl (u : String) : Bool :=
-  Bool.and (Bool.not (String.startsWith u "javascript:"))
-    (Bool.and (Bool.not (String.startsWith u "data:"))
-      (Bool.not (String.startsWith u "vbscript:")))
+  Bool.and (Bool.not (Text.String.startsWith u "javascript:"))
+    (Bool.and (Bool.not (Text.String.startsWith u "data:"))
+      (Bool.not (Text.String.startsWith u "vbscript:")))
 
 /-- The `wiz.hover/1` payload (`docs-highlighting.md` §8.1). Strings are already capped
 by `ofJson` (type 2 KB, doc 4 KB, binders 64); `definitionUri` is empty when the URI is
@@ -465,7 +465,7 @@ structure Web.InfoTree.Answer where
 def Web.InfoTree.fieldStr (j : Json) (path : List String) : String := Web.InfoTree.strAt j path
 
 /-- The first `n` characters of a string. -/
-def Web.InfoTree.cap (n : Nat) (s : String) : String := String.take n s
+def Web.InfoTree.cap (n : Nat) (s : String) : String := Text.String.take n s
 
 /-- A definition target as `uri` and `LINE:CHAR-LINE:CHAR`; an unsafe URI is dropped. -/
 def Web.InfoTree.definitionOf (j : Json) : String × String :=
@@ -494,15 +494,15 @@ payload object is accepted too (a tool or a test may pass it directly); any sche
 than `wiz.hover/1` is no answer. -/
 def Web.InfoTree.Answer.ofJson (j : Json) : Option Web.InfoTree.Answer :=
   let data := match Json.get j "data" with
-    | .some d => match String.eq (Json.getStr d "schema") "wiz.hover/1" with
+    | .some d => match Text.String.eq (Json.getStr d "schema") "wiz.hover/1" with
       | .true => d
-      | .false => match String.eq (Json.getStr j "schema") "wiz.hover/1" with
+      | .false => match Text.String.eq (Json.getStr j "schema") "wiz.hover/1" with
         | .true => j
         | .false => Json.mkNull
-    | .none => match String.eq (Json.getStr j "schema") "wiz.hover/1" with
+    | .none => match Text.String.eq (Json.getStr j "schema") "wiz.hover/1" with
       | .true => j
       | .false => Json.mkNull;
-  match String.eq (Json.getStr data "schema") "wiz.hover/1" with
+  match Text.String.eq (Json.getStr data "schema") "wiz.hover/1" with
   | .false => .none
   | .true =>
     let (defUri, defRange) := Web.InfoTree.definitionOf data;
@@ -514,7 +514,7 @@ def Web.InfoTree.Answer.ofJson (j : Json) : Option Web.InfoTree.Answer :=
       (Web.InfoTree.boolAt data "isHole") (Json.getStr data "name") (Web.InfoTree.boolAt data "isLocal")
       (Web.InfoTree.cap 2048 (Json.getStr data "type"))
       (Web.InfoTree.cap 2048 (Web.InfoTree.strAt data ["expected"]))
-      (List.take 64 (Web.InfoTree.strings (Json.getList data "binders")))
+      (Text.List.take 64 (Web.InfoTree.strings (Json.getList data "binders")))
       (Web.InfoTree.cap 4096 (Json.getStr data "doc")) defUri defRange
       (match Json.get data "goals" with
         | .some g => Json.render g
@@ -523,8 +523,8 @@ def Web.InfoTree.Answer.ofJson (j : Json) : Option Web.InfoTree.Answer :=
 
 /-- The card label a payload carries: its name, else its kind. -/
 def Web.InfoTree.Answer.label (a : Web.InfoTree.Answer) : String :=
-  match String.isEmpty a.name with
-  | .true => match String.isEmpty a.kind with
+  match Text.String.isEmpty a.name with
+  | .true => match Text.String.isEmpty a.kind with
     | .true => ""
     | .false => a.kind
   | .false => a.name
@@ -534,20 +534,20 @@ doc comment, and the expected type when the payload has one. This is the one lad
 design asks for (`docs-highlighting.md` §8.4): the card and any other Markdown reader see
 the same text. -/
 def Web.InfoTree.Answer.markdown (a : Web.InfoTree.Answer) : String :=
-  let sig := match String.isEmpty a.name with
+  let sig := match Text.String.isEmpty a.name with
     | .true => a.typeText
-    | .false => match String.isEmpty a.typeText with
+    | .false => match Text.String.isEmpty a.typeText with
       | .true => a.name
       | .false => String.append a.name (String.append " : " a.typeText);
-  let sigBlock := match String.isEmpty sig with
+  let sigBlock := match Text.String.isEmpty sig with
     | .true => ""
     | .false => String.append "```wiz\n" (String.append sig "\n```");
-  let expected := match String.isEmpty a.expected with
+  let expected := match Text.String.isEmpty a.expected with
     | .true => ""
     | .false => String.append "```wiz\n" (String.append a.expected "\n```");
-  let doc := match String.isEmpty a.doc with
+  let doc := match Text.String.isEmpty a.doc with
     | .true => ""
     | .false => String.append "\n\n---\n\n" a.doc;
-  String.append sigBlock (match String.isEmpty expected with
+  String.append sigBlock (match Text.String.isEmpty expected with
     | .true => doc
     | .false => String.append "\n\n---\n\n" (String.append expected doc))

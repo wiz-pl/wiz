@@ -46,29 +46,29 @@ end
 
 def insert (p : String) : List String → List String
   | .nil => [p]
-  | .cons q qs => match String.lt p q with
+  | .cons q qs => match Text.String.lt p q with
     | .true => List.cons p (List.cons q qs)
     | .false => List.cons q (insert p qs)
 
 def sortPaths (xs : List String) : List String :=
-  List.foldl (fun acc x => insert x acc) .nil xs
+  Text.List.foldl (fun acc x => insert x acc) .nil xs
 
 def isSource (p : String) : Bool :=
-  Bool.or (String.endsWith p ".cs") (String.endsWith p ".c")
+  Bool.or (Text.String.endsWith p ".cs") (Text.String.endsWith p ".c")
 
 def langOf (p : String) : String :=
-  match String.endsWith p ".cs" with
+  match Text.String.endsWith p ".cs" with
   | .true => "c_sharp"
   | .false => "c"
 
 /-- A manifest row: `path<TAB>reason`; comments and blank lines are skipped. -/
 def rowOf (line : String) : Option (String × String) :=
-  let l := String.trim line;
-  match String.isEmpty l, String.startsWith l "#" with
+  let l := Text.String.trim line;
+  match Text.String.isEmpty l, Text.String.startsWith l "#" with
   | .true, _ => .none
   | _, .true => .none
-  | _, _ => match String.splitOn l "\t" with
-    | .cons p (.cons r _) => .some (String.trim p, String.trim r)
+  | _, _ => match Text.String.splitOn l "\t" with
+    | .cons p (.cons r _) => .some (Text.String.trim p, Text.String.trim r)
     | _ => .none
 
 def filterMap {A B : Type} (f : A → Option B) : List A → List B
@@ -78,10 +78,10 @@ def filterMap {A B : Type} (f : A → Option B) : List A → List B
     | .none => filterMap f rest
 
 def manifestRows (text : String) : List (String × String) :=
-  filterMap rowOf (String.splitOn text "\n")
+  filterMap rowOf (Text.String.splitOn text "\n")
 
 def findRow (rows : List (String × String)) (p : String) : Option (String × String) :=
-  List.find (fun r => String.eq r.1 p) rows
+  Text.List.find (fun r => Text.String.eq r.1 p) rows
 
 /-- The number of `ERROR`/`MISSING` nodes. -/
 def parseCount (p text : String) : Sys.EIO Nat := do
@@ -103,7 +103,7 @@ partial def scanSources (rows : List (String × String)) : List String → Acc �
         | _ => acc
       | .none => match n with
         | 0 => acc
-        | _ => { acc with unexpected := List.cons (p ++ " (" ++ Nat.repr n
+        | _ => { acc with unexpected := List.cons (p ++ " (" ++ Text.Nat.repr n
             ++ " node(s))") acc.unexpected };
     scanSources rows rest acc'
 
@@ -136,25 +136,25 @@ partial def checkExpected : List (String × String) → Sys.EIO Unit
 
 def main : IO Unit := Sys.EIO.toIO (do
   all ← walkDir "corpus";
-  let sources := sortPaths (List.filter isSource all);
-  let csCount := List.length (List.filter (fun p => String.endsWith p ".cs") sources);
-  let cCount := List.length (List.filter (fun p => String.endsWith p ".c") sources);
+  let sources := sortPaths (Text.List.filter isSource all);
+  let csCount := List.length (Text.List.filter (fun p => Text.String.endsWith p ".cs") sources);
+  let cCount := List.length (Text.List.filter (fun p => Text.String.endsWith p ".c") sources);
   mtext ← Sys.FS.readFile "corpus/parse-errors.tsv";
   let rows := manifestRows mtext;
   acc ← scanSources rows sources (Acc.mk .nil .nil);
   staleMore ← staleRows rows;
   let stale := List.append acc.stale staleMore;
-  check ("corpus: " ++ Nat.repr csCount ++ " .cs, " ++ Nat.repr cCount
-      ++ " .c, " ++ Nat.repr (List.length acc.unexpected) ++ " unexpected parse failure(s)")
+  check ("corpus: " ++ Text.Nat.repr csCount ++ " .cs, " ++ Text.Nat.repr cCount
+      ++ " .c, " ++ Text.Nat.repr (List.length acc.unexpected) ++ " unexpected parse failure(s)")
     (Nat.beq (List.length acc.unexpected) 0);
-  check ("exemptions: " ++ Nat.repr (List.length rows) ++ " row(s), 0 stale")
+  check ("exemptions: " ++ Text.Nat.repr (List.length rows) ++ " row(s), 0 stale")
     (Nat.beq (List.length stale) 0);
   match acc.unexpected with
   | .nil => Sys.EIO.pure ()
-  | _ => check ("unexpected parse errors: " ++ String.intercalate " | "
-      (List.reverse acc.unexpected)) .false;
+  | _ => check ("unexpected parse errors: " ++ Text.String.intercalate " | "
+      (Text.List.reverse acc.unexpected)) .false;
   match stale with
   | .nil => Sys.EIO.pure ()
-  | _ => check ("stale exemptions: " ++ String.intercalate " | "
-      (List.reverse stale)) .false;
+  | _ => check ("stale exemptions: " ++ Text.String.intercalate " | "
+      (Text.List.reverse stale)) .false;
   checkExpected rows)

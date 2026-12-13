@@ -20,7 +20,7 @@ def main : IO Unit := do
     | .none => IO.println "repl prelude: FAILED"
     | .some res => do
       let wants := "replPreludeAnswer : Nat";
-      match String.contains res.stdout wants with
+      match Text.String.contains res.stdout wants with
       | .true => IO.println "repl prelude: ok"
       | .false => do
         IO.println "repl prelude: FAILED";

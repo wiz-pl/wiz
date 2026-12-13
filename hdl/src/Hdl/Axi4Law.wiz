@@ -98,7 +98,7 @@ def Hdl.Axi4Law.Axi4.Law.legalLen (len burst : Nat) : Bool :=
 /-- The Boolean form of address progression: the bus addresses are
 `Hdl.Axi4.beatSeq burst base size len`, in order. -/
 def Hdl.Axi4Law.Axi4.Law.addrsOk (burst base size len : Nat) (addrs : List Nat) : Bool :=
-  BEq.beq addrs (Hdl.Axi4.beatSeq burst base size len)
+  Text.BEq.beq addrs (Hdl.Axi4.beatSeq burst base size len)
 
 /-- The Boolean form of the beat count: a burst has `LEN + 1` beats. -/
 def Hdl.Axi4Law.Axi4.Law.beatCountOk (len n : Nat) : Bool := Nat.beq n (Hdl.Axi4.beats len)

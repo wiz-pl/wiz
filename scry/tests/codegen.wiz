@@ -18,14 +18,14 @@ def main : IO Unit := do
       Sys.Process.exit 1
     | .ok out => do
       let types := Scry.Codegen.readNodeTypes j;
-      let concrete := List.filter (fun t => Bool.not t.super) types;
-      let supers := List.filter (fun t => t.super) types;
+      let concrete := Text.List.filter (fun t => Bool.not t.super) types;
+      let supers := Text.List.filter (fun t => t.super) types;
       let fields := Scry.Codegen.dedup (Scry.Codegen.codegenConcatMap (fun t =>
-        List.map (fun f => f.name) t.fields) concrete);
-      IO.println ("schema: " ++ Nat.repr (List.length concrete) ++ " kinds, "
-        ++ Nat.repr (List.length fields) ++ " fields, " ++ Nat.repr (List.length supers)
-        ++ " supertypes, " ++ Nat.repr (List.length (String.splitOn out "\n")) ++ " lines");
-      match String.eq out old with
+        Text.List.map (fun f => f.name) t.fields) concrete);
+      IO.println ("schema: " ++ Text.Nat.repr (List.length concrete) ++ " kinds, "
+        ++ Text.Nat.repr (List.length fields) ++ " fields, " ++ Text.Nat.repr (List.length supers)
+        ++ " supertypes, " ++ Text.Nat.repr (List.length (Text.String.splitOn out "\n")) ++ " lines");
+      match Text.String.eq out old with
       | .true => IO.println "gen/C/Schema.wiz: up to date"
       | .false => do
         IO.println "gen/C/Schema.wiz: STALE (rerun `grail build schema`)";

@@ -40,7 +40,7 @@ def covText : String :=
 
 def firstEventOk (evs : List Scry.Dynamic.DynEvent) (kind san : String) (line : Nat) : Bool :=
   match evs with
-  | .cons e _ => Bool.and (Bool.and (String.eq e.kind kind) (String.eq e.sanitizer san))
+  | .cons e _ => Bool.and (Bool.and (Text.String.eq e.kind kind) (Text.String.eq e.sanitizer san))
       (Bool.and e.validated (match e.site with
         | .some o => Nat.beq o.line line
         | .none => .false))
@@ -48,11 +48,11 @@ def firstEventOk (evs : List Scry.Dynamic.DynEvent) (kind san : String) (line : 
 
 def firstLinkSameLine (ls : List Scry.Dynamic.DynLink) : Bool :=
   match ls with
-  | .cons l _ => Bool.and (String.eq l.relation "same-line") (String.eq l.rule "rule-a")
+  | .cons l _ => Bool.and (Text.String.eq l.relation "same-line") (Text.String.eq l.rule "rule-a")
   | .nil => .false
 
 def anyExerciseCovered (xs : List Scry.Dynamic.DynExercise) : Bool :=
-  List.any (fun x => x.covered) xs
+  Text.List.any (fun x => x.covered) xs
 
 def witnessValidation (w : Option Scry.Dynamic.DynWitness) : String :=
   match w with
@@ -85,7 +85,7 @@ def jsonFalse (j : Json) (k : String) : Bool :=
 def e2eOk (r : Scry.Dynamic.DynReport) : Bool :=
   match r.status with
   | "ok" => Bool.and (Nat.lt 0 (List.length r.events))
-      (List.any (fun x => x.validated) r.events)
+      (Text.List.any (fun x => x.validated) r.events)
   | "skipped" => .true
   | _ => .false
 
@@ -111,12 +111,12 @@ def coverageChecks : Sys.EIO Unit := do
 
 def witnessChecks : Sys.EIO Unit := do
   w0 ← Scry.Dynamic.dynLoadWitness "tests/fixtures/dyn-witness.json";
-  check "witness: pcChecked" (String.eq (witnessValidation w0) "pcChecked");
-  check "witness: claim none" (String.eq (witnessClaim w0) "none")
+  check "witness: pcChecked" (Text.String.eq (witnessValidation w0) "pcChecked");
+  check "witness: claim none" (Text.String.eq (witnessClaim w0) "none")
 
 def skipCheck : Sys.EIO Unit := do
   skipped ← Scry.Dynamic.dynExecute (Scry.Dynamic.DynToolchain.mk .none .nil) (Scry.Dynamic.dynDefaultOpts "bench/dynamic/clean.c");
-  check "skip: no compiler is clean" (String.eq skipped.status "skipped");
+  check "skip: no compiler is clean" (Text.String.eq skipped.status "skipped");
   chain ← Scry.Dynamic.dynResolve (.some "/nonexistent/scry-cc") ".";
   check "toolchain: requested compiler missing" (match chain.tool with
     | .none => .true
@@ -129,7 +129,7 @@ def e2eCheck : Sys.EIO Unit := do
   rep ← Scry.Dynamic.dynExecute chain (Scry.Dynamic.dynDefaultOpts "bench/dynamic/stack-oob.c");
   check "e2e: crash or clean skip" (e2eOk rep);
   check "e2e: evidence kind dynamic"
-    (String.eq (jsonStr (Scry.Dynamic.dynReportJson rep) "evidenceKind") "dynamic");
+    (Text.String.eq (jsonStr (Scry.Dynamic.dynReportJson rep) "evidenceKind") "dynamic");
   check "e2e: no absence claim" (jsonFalse (Scry.Dynamic.dynReportJson rep) "absence")
 
 def run : Sys.EIO Unit := do

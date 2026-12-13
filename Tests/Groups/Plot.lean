@@ -50,9 +50,9 @@ def okDomain (lo hi : Rat.Q) : Bool :=
   let n := List.length ts;
   Bool.and (niceMant s.mant)
     (Bool.and (Bool.and (Nat.le 3 n) (Nat.le n 9))
-      (Bool.and (List.all (inside b) ts) (Bool.and (inc ts) (List.all (mult s) ts))))
+      (Bool.and (Text.List.all (inside b) ts) (Bool.and (inc ts) (Text.List.all (mult s) ts))))
 
-#term List.map (fun p => okDomain p.1 p.2) [
+#term Text.List.map (fun p => okDomain p.1 p.2) [
   ((0 : Rat.Q), (1 : Rat.Q)), (0, Plot.frac 7 3), (5, 5), (-5, 5), (0, Plot.frac 1 1000000000),
   (999999, 1000001), (Plot.fracInt (-12345) 100, Plot.fracInt 6789 100)]
 #term nrOk 0 1
@@ -105,13 +105,13 @@ def mantOk (t : Plot.Tick) : Bool :=
 def okLog (lo hi : Rat.Q) : Bool :=
   let b := Plot.logBoundsOf [lo, hi];
   let ts := Plot.logTicks b 6;
-  Bool.and (List.all (fun t => Bool.and (inside b t) (mantOk t)) ts) (inc ts)
+  Bool.and (Text.List.all (fun t => Bool.and (inside b t) (mantOk t)) ts) (inc ts)
 
-#term List.map (fun p => okLog p.1 p.2) [
+#term Text.List.map (fun p => okLog p.1 p.2) [
   ((1 : Rat.Q), (10 : Rat.Q)), (1, 100), (Plot.frac 1 1000, 3), (Plot.frac 1 1000000000, Plot.frac 9 1000000000)]
 #term List.length (Plot.logTicks (Plot.logBoundsOf [(1 : Rat.Q), 10]) 6)
 #term List.length (Plot.logTicks (Plot.logBoundsOf [(1 : Rat.Q), 100]) 6)
-#term List.map (fun t => Plot.showDec t.mant t.exp) (Plot.logTicks (Plot.logBoundsOf [(1 : Rat.Q), 10]) 6)
+#term Text.List.map (fun t => Plot.showDec t.mant t.exp) (Plot.logTicks (Plot.logBoundsOf [(1 : Rat.Q), 10]) 6)
 "#
 
 def plotLogExpected : List String := [
@@ -143,15 +143,15 @@ def chart : Plot.Chart :=
 def payload : Json := Plot.payload chart
 def field (k : String) : String := Json.getStr payload k
 
-#term String.startsWith (Plot.widget chart) "WIZ_WIDGET:"
-#term String.eq (field "schema") "wiz.widget/1"
-#term String.eq (field "kind") "plot"
-#term String.eq (field "mimeType") "image/svg+xml"
-#term String.eq (field "svg") (Plot.svg chart)
-#term String.eq (field "html") (Plot.html chart)
-#term String.contains (field "html") "<svg"
-#term String.contains (field "html") "<figcaption>Widget</figcaption>"
-#term String.eq (Plot.html chart) (String.append "<figure class=\"wiz-plot\">"
+#term Text.String.startsWith (Plot.widget chart) "WIZ_WIDGET:"
+#term Text.String.eq (field "schema") "wiz.widget/1"
+#term Text.String.eq (field "kind") "plot"
+#term Text.String.eq (field "mimeType") "image/svg+xml"
+#term Text.String.eq (field "svg") (Plot.svg chart)
+#term Text.String.eq (field "html") (Plot.html chart)
+#term Text.String.contains (field "html") "<svg"
+#term Text.String.contains (field "html") "<figcaption>Widget</figcaption>"
+#term Text.String.eq (Plot.html chart) (String.append "<figure class=\"wiz-plot\">"
   (String.append (Plot.svg chart) (String.append "<figcaption>"
     (String.append (Plot.esc chart.title) "</figcaption></figure>"))))
 "#

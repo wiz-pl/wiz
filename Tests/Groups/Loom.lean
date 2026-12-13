@@ -264,22 +264,22 @@ def loomGroup : Group where
           "def multi := \"[{\\\"range\\\":{\\\"start\\\":{\\\"line\\\":0,\\\"character\\\":4},\\\"end\\\":{\\\"line\\\":2,\\\"character\\\":2}},\\\"severity\\\":2,\\\"message\\\":\\\"w\\\"}]\"\n" ++
           "def overlap := \"[{\\\"range\\\":{\\\"start\\\":{\\\"line\\\":0,\\\"character\\\":1},\\\"end\\\":{\\\"line\\\":0,\\\"character\\\":4}},\\\"severity\\\":2,\\\"message\\\":\\\"warning\\\"},{\\\"range\\\":{\\\"start\\\":{\\\"line\\\":0,\\\"character\\\":2},\\\"end\\\":{\\\"line\\\":0,\\\"character\\\":5}},\\\"severity\\\":1,\\\"message\\\":\\\"error\\\"}]\"\n" ++
           "#term List.length (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"def f : Nat := nope\\n\") one 0)\n" ++
-          "#term String.contains (Web.EditorModel.segmentsJson (Web.EditorModel.index \"def f : Nat := nope\\n\") one 0) \"\\\"start\\\":13\"\n" ++
+          "#term Text.String.contains (Web.EditorModel.segmentsJson (Web.EditorModel.index \"def f : Nat := nope\\n\") one 0) \"\\\"start\\\":13\"\n" ++
           "#term List.length (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"one two\\nthree four\\nfive\") multi 0)\n" ++
-          "#term String.contains (Web.EditorModel.segmentsJson (Web.EditorModel.index \"one two\\nthree four\\nfive\") multi 0) \"\\\"start\\\":19\"\n" ++
+          "#term Text.String.contains (Web.EditorModel.segmentsJson (Web.EditorModel.index \"one two\\nthree four\\nfive\") multi 0) \"\\\"start\\\":19\"\n" ++
           "#term List.length (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"abcdef\") overlap 0)\n" ++
-          "#term match List.head (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"abcdef\") overlap 0) with | .some s => s.severity | .none => 0\n" ++
-          "#term match List.head (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"abcdef\") overlap 0) with | .some s => s.stop | .none => 0\n" ++
+          "#term match Text.List.head (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"abcdef\") overlap 0) with | .some s => s.severity | .none => 0\n" ++
+          "#term match Text.List.head (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"abcdef\") overlap 0) with | .some s => s.stop | .none => 0\n" ++
           "#term List.length (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"ab\") \"[{\\\"range\\\":{\\\"start\\\":{\\\"line\\\":4,\\\"character\\\":0}}}]\" 0)")
           ["1", ".true", "3", ".true", "1", "1", "5", "0"] },
     { name := "editor rules: completions filter, order, move and insert", run := fun _ =>
         okLoom ("import Json\nimport Web.EditorModel\n" ++
           "def items := \"[{\\\"label\\\":\\\"Nat.add\\\"},{\\\"label\\\":\\\"Nat.sub\\\"},{\\\"label\\\":\\\"natPred\\\"},{\\\"label\\\":\\\"Bool.and\\\"},{\\\"label\\\":\\\"Nat.succ\\\",\\\"sortText\\\":\\\"0\\\"},{\\\"label\\\":\\\"add\\\"}]\"\n" ++
-          "def names (xs : List Json) : List String := List.map Web.EditorModel.itemLabel xs\n" ++
+          "def names (xs : List Json) : List String := Text.List.map Web.EditorModel.itemLabel xs\n" ++
           "#term List.length (Web.EditorModel.completionItems items)\n" ++
-          "#term String.intercalate \",\" (names (Web.EditorModel.filterCompletions (Web.EditorModel.completionItems items) \"Nat.ad\" 0))\n" ++
-          "#term String.intercalate \",\" (names (Web.EditorModel.filterCompletions (Web.EditorModel.completionItems items) \"NAT.S\" 0))\n" ++
-          "#term String.intercalate \",\" (names (Web.EditorModel.filterCompletions (Web.EditorModel.completionItems items) \"add\" 0))\n" ++
+          "#term Text.String.intercalate \",\" (names (Web.EditorModel.filterCompletions (Web.EditorModel.completionItems items) \"Nat.ad\" 0))\n" ++
+          "#term Text.String.intercalate \",\" (names (Web.EditorModel.filterCompletions (Web.EditorModel.completionItems items) \"NAT.S\" 0))\n" ++
+          "#term Text.String.intercalate \",\" (names (Web.EditorModel.filterCompletions (Web.EditorModel.completionItems items) \"add\" 0))\n" ++
           "#term (Web.EditorModel.identifierPrefix (Web.EditorModel.index \"def foo := Nat.ad\") 17).1\n" ++
           "#term (Web.EditorModel.identifierPrefix (Web.EditorModel.index \"def foo := Nat.ad\") 17).2\n" ++
           "#term Web.EditorModel.completionScore (Json.mkObj [(\"label\", Json.mkStr \"Nat.add\")]) \"dd\"\n" ++
@@ -298,12 +298,12 @@ def loomGroup : Group where
         okLoom ("import Web.EditorModel\n" ++
           "def atCaret := Web.EditorModel.indentJson \"a\\nb\\nc\" \"1\" \"1\"\n" ++
           "def selected := Web.EditorModel.indentJson \"a\\nb\\nc\" \"0\" \"3\"\n" ++
-          "#term String.contains atCaret \"\\\"insert\\\":\\\"  \\\"\"\n" ++
-          "#term String.contains atCaret \"\\\"from\\\":1\"\n" ++
-          "#term String.contains selected \"  a\"\n" ++
-          "#term String.contains selected \"  b\"\n" ++
-          "#term String.contains selected \"\\\"from\\\":0\"\n" ++
-          "#term String.contains selected \"\\\"to\\\":3\"")
+          "#term Text.String.contains atCaret \"\\\"insert\\\":\\\"  \\\"\"\n" ++
+          "#term Text.String.contains atCaret \"\\\"from\\\":1\"\n" ++
+          "#term Text.String.contains selected \"  a\"\n" ++
+          "#term Text.String.contains selected \"  b\"\n" ++
+          "#term Text.String.contains selected \"\\\"from\\\":0\"\n" ++
+          "#term Text.String.contains selected \"\\\"to\\\":3\"")
           [".true", ".true", ".true", ".true", ".true", ".true"] },
     { name := "editor rules: the position index is a versioned line table that round-trips", run := fun _ =>
         okLoom ("import Web.EditorModel\n" ++
@@ -327,10 +327,10 @@ def loomGroup : Group where
           "{\\\"s\\\":20,\\\"e\\\":21,\\\"kind\\\":\\\"decl\\\",\\\"name\\\":\\\"f\\\",\\\"detail\\\":\\\"Nat → Nat\\\",\\\"ckind\\\":3}]\"\n" ++
           "def ix := Web.EditorModel.lspIndexJson text \"import Prelude\\n\\n\" entries\n" ++
           "#term Web.EditorModel.lspIndexSize ix\n" ++
-          "#term String.contains (Web.EditorModel.lspTermGoalJson text ix 25) \"\\\"goal\\\":\\\"Nat\\\"\"\n" ++
-          "#term String.contains (Web.EditorModel.lspGoalJson text ix 25) \"⊢ Nat\"\n" ++
-          "#term String.contains (Web.EditorModel.lspDeclarationsJson text ix) \"\\\"label\\\":\\\"f\\\"\"\n" ++
-          "#term String.contains (Web.EditorModel.lspDeclarationJson text ix \"f\") \"\\\"kind\\\":3\"\n" ++
+          "#term Text.String.contains (Web.EditorModel.lspTermGoalJson text ix 25) \"\\\"goal\\\":\\\"Nat\\\"\"\n" ++
+          "#term Text.String.contains (Web.EditorModel.lspGoalJson text ix 25) \"⊢ Nat\"\n" ++
+          "#term Text.String.contains (Web.EditorModel.lspDeclarationsJson text ix) \"\\\"label\\\":\\\"f\\\"\"\n" ++
+          "#term Text.String.contains (Web.EditorModel.lspDeclarationJson text ix \"f\") \"\\\"kind\\\":3\"\n" ++
           "#term Web.EditorModel.lspTermGoalJson text ix 0")
           ["3", ".true", ".true", ".true", ".true", r#""null""#] },
     { name := "selfhost: commands split at column 0 and the engine's lines become diagnostics", run := fun _ =>
@@ -341,17 +341,17 @@ def loomGroup : Group where
         okLoom ("import Web.Selfhost\n" ++
           "def src := \"import Prelude\\n-- a comment\\n/-- doc -/\\ndef twice (n : Nat) : Nat := n + n\\n\\n@[simp]\\ntheorem t : Nat := 0\\n/- a block\\ndef notACommand : Nat := 0\\n-/\\n#check twice\\n#eval twice 21\\n\"\n" ++
           "def cmds := Web.Selfhost.commandsJson src\n" ++
-          "#term String.contains cmds \"\\\"keyword\\\":\\\"theorem\\\"\"\n" ++
-          "#term String.contains cmds \"\\\"silent\\\":true\"\n" ++
-          "#term String.contains cmds \"\\\"result\\\":true\"\n" ++
+          "#term Text.String.contains cmds \"\\\"keyword\\\":\\\"theorem\\\"\"\n" ++
+          "#term Text.String.contains cmds \"\\\"silent\\\":true\"\n" ++
+          "#term Text.String.contains cmds \"\\\"result\\\":true\"\n" ++
           "def ds := Web.Selfhost.diagnosticsOutputJson \"import Prelude\\ndef twice (n : Nat) : Nat := n + n\\n#eval twice 21\\n\" \"twice : Nat → Nat\\n42\\n\"\n" ++
-          "#term String.contains ds \"\\\"message\\\":\\\"42\\\"\"\n" ++
-          "#term String.contains ds \"\\\"severity\\\":3\"\n" ++
+          "#term Text.String.contains ds \"\\\"message\\\":\\\"42\\\"\"\n" ++
+          "#term Text.String.contains ds \"\\\"severity\\\":3\"\n" ++
           "def bad := Web.Selfhost.diagnosticsOutputJson \"def a : Nat := 1\\n\" \"error: one\\nerror: two\\n\"\n" ++
-          "#term String.contains bad \"position unknown\"\n" ++
+          "#term Text.String.contains bad \"position unknown\"\n" ++
           "def parsed := Web.Selfhost.diagnosticsOutputJson \"def a : Nat := 1\\n-- 😀\\ndef b : Nat := @@ 2\\n\" \"a : Nat\\nparse error 53: unexpected token '@@'\\n\"\n" ++
-          "#term String.contains parsed \"parse-error\"\n" ++
-          "#term String.contains parsed \"\\\"character\\\":15\"")
+          "#term Text.String.contains parsed \"parse-error\"\n" ++
+          "#term Text.String.contains parsed \"\\\"character\\\":15\"")
           [".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true"] },
     { name := "selfhost: the Prelude rule and the declaration answers are the runtime's", run := fun _ =>
         -- `withPrelude` adds `import Prelude\n\n` only when the source has no `import`;
@@ -360,16 +360,16 @@ def loomGroup : Group where
         okLoom ("import Json\nimport Web.EditorModel\nimport Web.Selfhost\n" ++
           "def text := \"def twice (n : Nat) : Nat := n + n\\ndef pred (n : Nat) : Nat := n\\n#term twice\\n\"\n" ++
           "def ix := Web.EditorModel.lspIndexJson text \"import Prelude\\n\\n\" \"[{\\\"s\\\":20,\\\"e\\\":25,\\\"kind\\\":\\\"decl\\\",\\\"name\\\":\\\"twice\\\",\\\"detail\\\":\\\"(n : Nat) → Nat\\\",\\\"ckind\\\":3},{\\\"s\\\":54,\\\"e\\\":58,\\\"kind\\\":\\\"decl\\\",\\\"name\\\":\\\"pred\\\",\\\"detail\\\":\\\"Nat → Nat\\\",\\\"ckind\\\":3}]\"\n" ++
-          "#term String.contains (Web.Selfhost.preludeJson \"def a : Nat := 1\") \"import Prelude\"\n" ++
-          "#term String.contains (Web.Selfhost.preludeJson \"import Prelude\\ndef a : Nat := 1\") \"\\\"prefix\\\":\\\"\\\"\"\n" ++
-          "#term String.contains (Web.Selfhost.completionPrefixJson \"x := tw\" 7) \"\\\"prefix\\\":\\\"tw\\\"\"\n" ++
-          "#term String.contains (Web.Selfhost.wordAtJson \"def twice (n : Nat)\" 6) \"\\\"word\\\":\\\"twice\\\"\"\n" ++
+          "#term Text.String.contains (Web.Selfhost.preludeJson \"def a : Nat := 1\") \"import Prelude\"\n" ++
+          "#term Text.String.contains (Web.Selfhost.preludeJson \"import Prelude\\ndef a : Nat := 1\") \"\\\"prefix\\\":\\\"\\\"\"\n" ++
+          "#term Text.String.contains (Web.Selfhost.completionPrefixJson \"x := tw\" 7) \"\\\"prefix\\\":\\\"tw\\\"\"\n" ++
+          "#term Text.String.contains (Web.Selfhost.wordAtJson \"def twice (n : Nat)\" 6) \"\\\"word\\\":\\\"twice\\\"\"\n" ++
           "def completion := Web.Selfhost.completionJson text ix \"{\\\"line\\\":2,\\\"character\\\":8}\"\n" ++
-          "#term String.contains completion \"\\\"newText\\\":\\\"twice\\\"\"\n" ++
-          "#term String.contains completion \"\\\"character\\\":6\"\n" ++
-          "#term String.contains (Web.Selfhost.hoverJson text ix \"{\\\"line\\\":2,\\\"character\\\":10}\") \"twice : (n : Nat) → Nat\"\n" ++
-          "#term String.contains (Web.Selfhost.definitionJson text ix \"{\\\"line\\\":2,\\\"character\\\":10}\" \"file:///x.wiz\") \"file:///x.wiz\"\n" ++
-          "#term String.contains (Web.Selfhost.filterCompletionsJson \"[{\\\"label\\\":\\\"twice\\\",\\\"kind\\\":3},{\\\"label\\\":\\\"pred\\\",\\\"kind\\\":3}]\" \"tw\" \"200\") \"twice\"\n" ++
+          "#term Text.String.contains completion \"\\\"newText\\\":\\\"twice\\\"\"\n" ++
+          "#term Text.String.contains completion \"\\\"character\\\":6\"\n" ++
+          "#term Text.String.contains (Web.Selfhost.hoverJson text ix \"{\\\"line\\\":2,\\\"character\\\":10}\") \"twice : (n : Nat) → Nat\"\n" ++
+          "#term Text.String.contains (Web.Selfhost.definitionJson text ix \"{\\\"line\\\":2,\\\"character\\\":10}\" \"file:///x.wiz\") \"file:///x.wiz\"\n" ++
+          "#term Text.String.contains (Web.Selfhost.filterCompletionsJson \"[{\\\"label\\\":\\\"twice\\\",\\\"kind\\\":3},{\\\"label\\\":\\\"pred\\\",\\\"kind\\\":3}]\" \"tw\" \"200\") \"twice\"\n" ++
           "#term Web.Selfhost.hoverJson text ix \"{\\\"line\\\":1,\\\"character\\\":2}\"")
           [".true", ".true", ".true", ".true",
            ".true", ".true", ".true", ".true", ".true", r#""null""#] },
@@ -468,15 +468,15 @@ def loomGroup : Group where
           "  .cons (Web.Widget.slider \"gain\" \"input\" \"0.50\" \"onGain\")\n" ++
           "    (.cons (Web.Widget.plot \"trace\" \"click\" \"{}\" \"onGain\") .nil)\n" ++
           "def cb (e : Web.Widget.Event) (wss : List Web.Widget.Widget) : List Web.Widget.Widget :=\n" ++
-          "  List.map (fun w => match String.eq w.id e.widget with\n" ++
+          "  Text.List.map (fun w => match Text.String.eq w.id e.widget with\n" ++
           "    | .true => Web.Widget.setValue w e.value\n" ++
           "    | .false => w) wss\n" ++
-          "#term String.startsWith (Web.Widget.display ws) Web.Widget.prefix\n" ++
-          "#term String.contains (Web.Widget.display ws) \"wiz-plot-canvas\"\n" ++
-          "#term String.contains (Web.Widget.display ws) \"data-wiz-widget-kind\"\n" ++
+          "#term Text.String.startsWith (Web.Widget.display ws) Web.Widget.prefix\n" ++
+          "#term Text.String.contains (Web.Widget.display ws) \"wiz-plot-canvas\"\n" ++
+          "#term Text.String.contains (Web.Widget.display ws) \"data-wiz-widget-kind\"\n" ++
           "#term List.length (Web.Widget.widgetsOf (Web.Widget.display ws))\n" ++
-          "#term String.contains (Web.Widget.handle cb (Web.Widget.display ws) \"gain\" \"input\" \"0.75\") \"patches\"\n" ++
-          "#term String.contains (Web.Widget.handle cb (Web.Widget.display ws) \"gain\" \"input\" \"0.75\") \"\\\"op\\\"\"")
+          "#term Text.String.contains (Web.Widget.handle cb (Web.Widget.display ws) \"gain\" \"input\" \"0.75\") \"patches\"\n" ++
+          "#term Text.String.contains (Web.Widget.handle cb (Web.Widget.display ws) \"gain\" \"input\" \"0.75\") \"\\\"op\\\"\"")
           [".true", ".true", ".true", "2", ".true", ".true"] },
     { name := "Widget: a Plot.Chart becomes a display-only widget whose fragment is the SVG", run := fun _ =>
         -- `Web.Widget.plotOf` is the `lib/Plot.wiz` adapter: the SVG replaces the plot
@@ -487,12 +487,12 @@ def loomGroup : Group where
           "    Plot.line \"a\" [Plot.ptNat 0 1, Plot.ptNat 1 3, Plot.ptNat 2 2]]))\n" ++
           "def w : Web.Widget.Widget := Web.Widget.plotOf \"sales\" chart\n" ++
           "def ws : List Web.Widget.Widget := List.cons w List.nil\n" ++
-          "#term String.eq w.kind \"plot\"\n" ++
-          "#term String.isEmpty w.callback\n" ++
-          "#term String.contains (Web.Widget.html ws) \"<svg\"\n" ++
-          "#term String.contains (Web.Widget.html ws) \"wiz-plot\"\n" ++
-          "#term Bool.not (String.contains (Web.Widget.html ws) \"wiz-plot-canvas\")\n" ++
-          "#term String.startsWith (Web.Widget.display ws) Web.Widget.prefix")
+          "#term Text.String.eq w.kind \"plot\"\n" ++
+          "#term Text.String.isEmpty w.callback\n" ++
+          "#term Text.String.contains (Web.Widget.html ws) \"<svg\"\n" ++
+          "#term Text.String.contains (Web.Widget.html ws) \"wiz-plot\"\n" ++
+          "#term Bool.not (Text.String.contains (Web.Widget.html ws) \"wiz-plot-canvas\")\n" ++
+          "#term Text.String.startsWith (Web.Widget.display ws) Web.Widget.prefix")
           [".true", ".true", ".true", ".true", ".true", ".true"] }
   ]
 

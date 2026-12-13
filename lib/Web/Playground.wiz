@@ -51,12 +51,12 @@ inductive Web.Playground.PlaygroundMsg where
 def Web.Playground.Model.empty : Web.Playground.Model := Web.Playground.Model.mk List.nil 0 "" "" "0 lines"
 
 def Web.Playground.nonEmpty (s : String) : Bool :=
-  match String.isEmpty s with
+  match Text.String.isEmpty s with
   | .true => .false
   | .false => .true
 
 def Web.Playground.isErr (l : Web.Playground.Line) : Bool :=
-  match String.eq l.kind "err" with
+  match Text.String.eq l.kind "err" with
   | .true => .true
   | .false => .false
 
@@ -78,7 +78,7 @@ inductive Web.Playground.PlaygroundValue where
 /-- Skip the white space the printer may put between tokens (space, newline, tab). -/
 def Web.Playground.PlaygroundValue.skip : List Char → List Char
   | .nil => .nil
-  | .cons c rest => match Char.isSpace c with
+  | .cons c rest => match Text.Char.isSpace c with
     | .true => Web.Playground.PlaygroundValue.skip rest
     | .false => .cons c rest
 
@@ -87,7 +87,7 @@ def Web.Playground.PlaygroundValue.isPrefix (p s : List Char) : Bool :=
   match p, s with
   | .nil, _ => .true
   | .cons _ _, .nil => .false
-  | .cons pc ps, .cons sc ss => match Char.eq pc sc with
+  | .cons pc ps, .cons sc ss => match Text.Char.eq pc sc with
     | .true => Web.Playground.PlaygroundValue.isPrefix ps ss
     | .false => .false
 
@@ -95,7 +95,7 @@ def Web.Playground.PlaygroundValue.isPrefix (p s : List Char) : Bool :=
 partial def Web.Playground.PlaygroundValue.digits (n : Nat) (cs : List Char) : Nat × List Char :=
   match cs with
   | .nil => (n, .nil)
-  | .cons c rest => match Char.isDigit c with
+  | .cons c rest => match Text.Char.isDigit c with
     | .true => Web.Playground.PlaygroundValue.digits (n * 10 + (Char.code c - 48)) rest
     | .false => (n, cs)
 
@@ -103,35 +103,35 @@ partial def Web.Playground.PlaygroundValue.digits (n : Nat) (cs : List Char) : N
 `v`). Mirrors `parse` in `web/framework/values.mjs`. -/
 partial def Web.Playground.PlaygroundValue.at (cs : List Char) : Option (Web.Playground.PlaygroundValue × List Char) :=
   let s := Web.Playground.PlaygroundValue.skip cs;
-  match Web.Playground.PlaygroundValue.isPrefix (String.chars "con(") s with
-  | .true => match Web.Playground.PlaygroundValue.at (List.drop 4 s) with
+  match Web.Playground.PlaygroundValue.isPrefix (Text.String.chars "con(") s with
+  | .true => match Web.Playground.PlaygroundValue.at (Text.List.drop 4 s) with
     | .none => .none
     | .some p => match Web.Playground.PlaygroundValue.skip p.2 with
       | .nil => .none
-      | .cons c rest => match Char.eq c (Char.mk 41) with
+      | .cons c rest => match Text.Char.eq c (Char.mk 41) with
         | .true => .some (p.1, rest)
         | .false => .none
-  | .false => match Web.Playground.PlaygroundValue.isPrefix (String.chars "tt") s with
-    | .true => .some (Web.Playground.PlaygroundValue.tt, List.drop 2 s)
+  | .false => match Web.Playground.PlaygroundValue.isPrefix (Text.String.chars "tt") s with
+    | .true => .some (Web.Playground.PlaygroundValue.tt, Text.List.drop 2 s)
     | .false => match s with
       | .nil => .none
-      | .cons c rest => match Char.eq c (Char.mk 35) with
+      | .cons c rest => match Text.Char.eq c (Char.mk 35) with
         | .true => match rest with
           | .nil => .none
-          | .cons d _ => match Char.isDigit d with
+          | .cons d _ => match Text.Char.isDigit d with
             | .true => let p := Web.Playground.PlaygroundValue.digits 0 rest; .some (Web.Playground.PlaygroundValue.tag p.1, p.2)
             | .false => .none
-        | .false => match Char.eq c (Char.mk 40) with
+        | .false => match Text.Char.eq c (Char.mk 40) with
           | .true => match Web.Playground.PlaygroundValue.at rest with
             | .none => .none
             | .some a => match Web.Playground.PlaygroundValue.skip a.2 with
               | .nil => .none
-              | .cons comma r => match Char.eq comma (Char.mk 44) with
+              | .cons comma r => match Text.Char.eq comma (Char.mk 44) with
                 | .true => match Web.Playground.PlaygroundValue.at r with
                   | .none => .none
                   | .some b => match Web.Playground.PlaygroundValue.skip b.2 with
                     | .nil => .none
-                    | .cons close r2 => match Char.eq close (Char.mk 41) with
+                    | .cons close r2 => match Text.Char.eq close (Char.mk 41) with
                       | .true => .some (Web.Playground.PlaygroundValue.pair a.1 b.1, r2)
                       | .false => .none
                 | .false => .none
@@ -139,7 +139,7 @@ partial def Web.Playground.PlaygroundValue.at (cs : List Char) : Option (Web.Pla
 
 /-- A whole string as one value (nothing but white space after it). -/
 def Web.Playground.PlaygroundValue.whole (s : String) : Option Web.Playground.PlaygroundValue :=
-  match Web.Playground.PlaygroundValue.at (String.chars s) with
+  match Web.Playground.PlaygroundValue.at (Text.String.chars s) with
   | .none => .none
   | .some p => match Web.Playground.PlaygroundValue.skip p.2 with
     | .nil => .some p.1
@@ -149,7 +149,7 @@ def Web.Playground.PlaygroundValue.whole (s : String) : Option Web.Playground.Pl
 partial def Web.Playground.PlaygroundValue.fields (v : Web.Playground.PlaygroundValue) (acc : List Web.Playground.PlaygroundValue) : Option (List Web.Playground.PlaygroundValue) :=
   match v with
   | .pair a b => match a, b with
-    | .tt, .tt => .some (List.reverse acc)
+    | .tt, .tt => .some (Text.List.reverse acc)
     | _, _ => Web.Playground.PlaygroundValue.fields b (.cons a acc)
   | _ => .none
 
@@ -227,7 +227,7 @@ partial def Web.Playground.PlaygroundValue.elemOther (v : Web.Playground.Playgro
 partial def Web.Playground.PlaygroundValue.elemList (v : Web.Playground.PlaygroundValue) : Option String :=
   match Web.Playground.PlaygroundValue.list .true v with
   | .none => .none
-  | .some xs => .some (String.append "[" (String.append (String.intercalate ", " xs) "]"))
+  | .some xs => .some (String.append "[" (String.append (Text.String.intercalate ", " xs) "]"))
 end
 
 /-- `Web.Playground.renderValue`'s last fallback: a list (where `nil` alone is not enough: it looks like
@@ -235,7 +235,7 @@ end
 def Web.Playground.renderList (v : Web.Playground.PlaygroundValue) : Option String :=
   match Web.Playground.PlaygroundValue.list .false v with
   | .none => .none
-  | .some xs => .some (String.append "[" (String.append (String.intercalate ", " xs) "]"))
+  | .some xs => .some (String.append "[" (String.append (Text.String.intercalate ", " xs) "]"))
 
 /-- `Web.Playground.renderValue`'s first fallbacks: a `true`, then a list. -/
 def Web.Playground.renderOther (v : Web.Playground.PlaygroundValue) : Option String :=
@@ -259,13 +259,13 @@ def Web.Playground.renderValue (line : String) : Option String :=
     | .none => Web.Playground.renderOther v
 
 /-- Lines that are a kernel value rather than a definition or an error. -/
-def Web.Playground.isValue (line : String) : Bool := String.startsWith line "con("
+def Web.Playground.isValue (line : String) : Bool := Text.String.startsWith line "con("
 
 
 /-- `line`, plus `err`/`val` when the line has a kind (the page sets `line` and adds
 the kind separately). -/
 def Web.Playground.Line.cls (l : Web.Playground.Line) : String :=
-  match String.isEmpty l.kind with
+  match Text.String.isEmpty l.kind with
   | .true => "line"
   | .false => String.append "line " l.kind
 
@@ -273,10 +273,10 @@ def Web.Playground.Line.cls (l : Web.Playground.Line) : String :=
 `parse error` are `err`; a kernel value (`con(…)`) is `val` with its friendly form when
 `Web.Playground.renderValue` knows it (`val raw` otherwise); everything else is plain text. -/
 def Web.Playground.Line.ofText (text : String) : Web.Playground.Line :=
-  match String.startsWith text "error:" with
+  match Text.String.startsWith text "error:" with
   | .true => Web.Playground.Line.mk text "err" text ""
   | .false =>
-    match String.startsWith text "parse error" with
+    match Text.String.startsWith text "parse error" with
     | .true => Web.Playground.Line.mk text "err" text ""
     | .false => match Web.Playground.isValue text with
       | .true => match Web.Playground.renderValue text with
@@ -286,16 +286,16 @@ def Web.Playground.Line.ofText (text : String) : Web.Playground.Line :=
 
 /-- A line's attributes: its class, and the raw text as the tooltip of a value line. -/
 def Web.Playground.Line.attrs (l : Web.Playground.Line) : List Web.Loom.Attr :=
-  match String.isEmpty l.title with
+  match Text.String.isEmpty l.title with
   | .true => [Web.Loom.class (Web.Playground.Line.cls l)]
   | .false => [Web.Loom.class (Web.Playground.Line.cls l), Web.Loom.attr "title" l.title]
 
 /-- The non-empty lines of `text`, classified. -/
 def Web.Playground.linesOf (text : String) : List Web.Playground.Line :=
-  List.map Web.Playground.Line.ofText (List.filter Web.Playground.nonEmpty (String.splitOn text "\n"))
+  Text.List.map Web.Playground.Line.ofText (Text.List.filter Web.Playground.nonEmpty (Text.String.splitOn text "\n"))
 
 def Web.Playground.countOf (ls : List Web.Playground.Line) : Nat :=
-  List.length (List.filter Web.Playground.isErr ls)
+  List.length (Text.List.filter Web.Playground.isErr ls)
 
 /-- The `#count` text, exactly what the page writes today: `3 lines`, or
 `3 lines · 1 error`. -/
@@ -330,7 +330,7 @@ def Web.Playground.Line.view {M : Type} (l : Web.Playground.Line) : Web.Loom.VNo
 def Web.Playground.Model.view {M : Type} (s : Web.Playground.Model) : Web.Loom.VNode M :=
   Web.Loom.el "div"
     [Web.Loom.class "output", Web.Loom.attr "id" "output", Web.Loom.attr "aria-live" "polite"]
-    (List.map Web.Playground.Line.view s.lines)
+    (Text.List.map Web.Playground.Line.view s.lines)
 
 /-- SSR of the pane at `s`, and its patches between two states. The Web.Playground.app exists so
 that the pane can be mounted through the same driver as any other Loom page once the
@@ -410,7 +410,7 @@ a request that arrives while one is in flight is still visible after the first. 
 def Web.Playground.Page.requests (s : Web.Playground.Page) : String :=
   let panelReqs := Web.Goals.requestItems s.panel;
   if Nat.beq s.loads 0 && Nat.beq s.save 0 && Nat.beq s.share 0 && Nat.beq s.sync 0 &&
-     Nat.beq s.edits 0 && List.isEmpty panelReqs then "[]"
+     Nat.beq s.edits 0 && Text.List.isEmpty panelReqs then "[]"
   else
     let st := Web.Playground.Page.stateOf s;
     let fragment := Web.Draft.encodeFragment st;
@@ -427,13 +427,13 @@ def Web.Playground.Page.requests (s : Web.Playground.Page) : String :=
 
 /-- Clear a serviced request (`wiz_loom_effect "ack"`). -/
 def Web.Playground.Page.ack (s : Web.Playground.Page) (kind : String) : Web.Playground.Page :=
-  if String.eq kind "reveal" || String.eq kind "subterm" || String.eq kind "reconnect" then
+  if Text.String.eq kind "reveal" || Text.String.eq kind "subterm" || Text.String.eq kind "reconnect" then
     Web.Playground.Page.setPanel s (Web.Goals.ack s.panel kind)
-  else if String.eq kind "run" then { s with loads := 0 }
-  else if String.eq kind "save" then { s with save := 0 }
-  else if String.eq kind "share" then { s with share := 0 }
-  else if String.eq kind "sync" then { s with sync := 0 }
-  else if String.eq kind "edit" then { s with edits := 0, editPayload := "" }
+  else if Text.String.eq kind "run" then { s with loads := 0 }
+  else if Text.String.eq kind "save" then { s with save := 0 }
+  else if Text.String.eq kind "share" then { s with share := 0 }
+  else if Text.String.eq kind "sync" then { s with sync := 0 }
+  else if Text.String.eq kind "edit" then { s with edits := 0, editPayload := "" }
   else s
 
 /-- Note something for the page's short-lived message (`#note`). -/
@@ -503,7 +503,7 @@ def Web.Playground.Page.load (s : Web.Playground.Page) (hash draft : String) : W
   let s3 := Web.Playground.Page.touch { s2 with preset := initial.preset };
   match fromUrl with
   | .some _ => Web.Playground.Page.noteWith s3 "loaded the program from the link"
-  | .none => match String.isEmpty hash with
+  | .none => match Text.String.isEmpty hash with
     | .true => s3
     | .false => Web.Playground.Page.noteWith s3 "ignored an invalid playground link"
 
@@ -511,17 +511,17 @@ def Web.Playground.Page.load (s : Web.Playground.Page) (hash draft : String) : W
 per effect: the engine's result, the status, Run's state, the footer, the editor's text,
 the initial state and the request acknowledgement. -/
 def Web.Playground.Page.effect (s : Web.Playground.Page) (kind a b : String) : Web.Playground.Page :=
-  if String.eq kind "finished" then Web.Playground.Page.finished s a b
-  else if String.eq kind "failed" then Web.Playground.Page.failed s a b
-  else if String.eq kind "status" then Web.Playground.Page.status s a b
-  else if String.eq kind "enable" then Web.Playground.Page.enable s (String.eq a "1")
-  else if String.eq kind "engine" then Web.Playground.Page.setEngine s a
-  else if String.eq kind "text" then Web.Playground.Page.setText s a
-  else if String.eq kind "edited" then Web.Playground.Page.setText s a
-  else if String.eq kind "note" then Web.Playground.Page.noteWith s a
-  else if String.eq kind "load" then Web.Playground.Page.load s a b
-  else if String.eq kind "ack" then Web.Playground.Page.ack s a
-  else if String.eq kind "panel" then Web.Playground.Page.setPanel s (Web.Goals.effect s.panel a b "")
+  if Text.String.eq kind "finished" then Web.Playground.Page.finished s a b
+  else if Text.String.eq kind "failed" then Web.Playground.Page.failed s a b
+  else if Text.String.eq kind "status" then Web.Playground.Page.status s a b
+  else if Text.String.eq kind "enable" then Web.Playground.Page.enable s (Text.String.eq a "1")
+  else if Text.String.eq kind "engine" then Web.Playground.Page.setEngine s a
+  else if Text.String.eq kind "text" then Web.Playground.Page.setText s a
+  else if Text.String.eq kind "edited" then Web.Playground.Page.setText s a
+  else if Text.String.eq kind "note" then Web.Playground.Page.noteWith s a
+  else if Text.String.eq kind "load" then Web.Playground.Page.load s a b
+  else if Text.String.eq kind "ack" then Web.Playground.Page.ack s a
+  else if Text.String.eq kind "panel" then Web.Playground.Page.setPanel s (Web.Goals.effect s.panel a b "")
   else s
 
 /-- The page's messages: the editor's own, the examples menu's (`preset`, whose payload
@@ -541,7 +541,7 @@ inductive Web.Playground.PageMsg where
 
 /-- An example's `<option>` attributes: its id, and `selected` when it is the current one. -/
 def Web.Playground.Page.exampleAttrs (current : String) (e : Web.Examples.Example) : List Web.Loom.Attr :=
-  match String.eq current e.id with
+  match Text.String.eq current e.id with
   | .true => [Web.Loom.attr "value" e.id, Web.Loom.attr "selected" "selected"]
   | .false => [Web.Loom.attr "value" e.id]
 
@@ -550,9 +550,9 @@ Ctrl+Enter, `s\ncm` for ⌘+S), and, when the event's target is a text field, th
 selection as `@start@end` after another newline. (A key is never a newline, and `@` is
 not a modifier.) -/
 def Web.Playground.Page.splitKey (payload : String) : String × String :=
-  match String.splitOn payload "\n" with
+  match Text.String.splitOn payload "\n" with
   | .cons key (.cons mods _) =>
-    match String.startsWith mods "@" with
+    match Text.String.startsWith mods "@" with
     | .true => (key, "")
     | .false => (key, mods)
   | .cons key .nil => (key, "")
@@ -562,8 +562,8 @@ def Web.Playground.Page.splitKey (payload : String) : String × String :=
 partial def Web.Playground.Page.selectionGo : List String → Nat × Nat
   | .nil => (0, 0)
   | .cons part rest =>
-    match String.stripPrefix part "@" with
-    | .some inner => match String.splitOn inner "@" with
+    match Text.String.stripPrefix part "@" with
+    | .some inner => match Text.String.splitOn inner "@" with
       | .cons a (.cons b _) => (Web.EditorModel.natOf a, Web.EditorModel.natOf b)
       | _ => (0, 0)
     | .none => Web.Playground.Page.selectionGo rest
@@ -571,11 +571,11 @@ partial def Web.Playground.Page.selectionGo : List String → Nat × Nat
 /-- The selection a keydown carried: `@start@end` (UTF-16), or `0,0` when the event had
 no text field target. -/
 def Web.Playground.Page.selectionOf (payload : String) : Nat × Nat :=
-  Web.Playground.Page.selectionGo (String.splitOn payload "\n")
+  Web.Playground.Page.selectionGo (Text.String.splitOn payload "\n")
 
 /-- Whether the key's modifiers include Ctrl or ⌘. -/
 def Web.Playground.Page.command (mods : String) : Bool :=
-  String.contains mods "c" || String.contains mods "m"
+  Text.String.contains mods "c" || Text.String.contains mods "m"
 
 /-- The keyboard policy: Ctrl/⌘+Enter runs, Ctrl/⌘+S saves, Tab asks the host for an
 indent at the selection. Every other key is the page's (it types, moves the caret, …)
@@ -583,29 +583,29 @@ and the runtime does not consume it. -/
 def Web.Playground.Page.key (s : Web.Playground.Page) (payload : String) : Web.Playground.Page :=
   let p := Web.Playground.Page.splitKey payload;
   if Web.Playground.Page.command p.2 then
-    if String.eq p.1 "Enter" then Web.Playground.Page.requestRun s
-    else if String.eq p.1 "s" then Web.Playground.Page.touch { s with save := s.save + 1 }
+    if Text.String.eq p.1 "Enter" then Web.Playground.Page.requestRun s
+    else if Text.String.eq p.1 "s" then Web.Playground.Page.touch { s with save := s.save + 1 }
     else s
-  else if String.eq p.1 "Tab" then
+  else if Text.String.eq p.1 "Tab" then
     let sel := Web.Playground.Page.selectionOf payload;
     { s with edits := s.edits + 1,
-      editPayload := Web.EditorModel.indentJson s.editor.text (Nat.repr sel.1) (Nat.repr sel.2) }
+      editPayload := Web.EditorModel.indentJson s.editor.text (Text.Nat.repr sel.1) (Text.Nat.repr sel.2) }
   else s
 
 /-- What the driver asks after a handled `Web.Loom.onPrevent` event: did the runtime consume
 the default action? Only the two shortcuts and Tab do, so typing is never swallowed. -/
 def Web.Playground.Page.consume (e : Web.Loom.Event) (_s : Web.Playground.Page) : Bool :=
-  match String.eq e.name "keydown" with
+  match Text.String.eq e.name "keydown" with
   | .false => .false
   | .true =>
     let p := Web.Playground.Page.splitKey e.payload;
-    if Web.Playground.Page.command p.2 then String.eq p.1 "Enter" || String.eq p.1 "s"
-    else Bool.or (String.eq p.1 "Tab") (Web.Goals.consume e)
+    if Web.Playground.Page.command p.2 then Text.String.eq p.1 "Enter" || Text.String.eq p.1 "s"
+    else Bool.or (Text.String.eq p.1 "Tab") (Web.Goals.consume e)
 
 /-- The menu's "Custom program" option: selected when the text is no example exactly
 (`preset` is `""`), and not loadable. -/
 def Web.Playground.Page.customOption (current : String) : Web.Loom.VNode Web.Playground.PageMsg :=
-  let attrs := match String.isEmpty current with
+  let attrs := match Text.String.isEmpty current with
     | .true => [Web.Loom.attr "value" "", Web.Loom.attr "selected" "selected", Web.Loom.attr "disabled" "disabled"]
     | .false => [Web.Loom.attr "value" "", Web.Loom.attr "disabled" "disabled"];
   Web.Loom.el "option" attrs [Web.Loom.text "Custom program"]
@@ -626,7 +626,7 @@ def Web.Playground.Page.toolbar (s : Web.Playground.Page) : Web.Loom.VNode Web.P
     , Web.Loom.on "change" Web.Playground.PageMsg.preset
         (Web.Loom.el "select" [Web.Loom.id "preset", Web.Loom.attr "aria-label" "Load an example"]
           (List.cons (Web.Playground.Page.customOption s.preset)
-            (List.map (fun e => Web.Loom.el "option" (Web.Playground.Page.exampleAttrs s.preset e) [Web.Loom.text e.title])
+            (Text.List.map (fun e => Web.Loom.el "option" (Web.Playground.Page.exampleAttrs s.preset e) [Web.Loom.text e.title])
               Web.Examples.examples)))
     , Web.Playground.Page.button "share" "Share" Web.Playground.PageMsg.share
     , Web.Playground.Page.button "save" "Save" Web.Playground.PageMsg.save

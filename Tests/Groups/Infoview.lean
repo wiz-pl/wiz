@@ -41,7 +41,7 @@ def hA : Infoview.Hyp := .mk (.cons "A" .nil) (.tag 1 "sort" "" (.text "Type")) 
 def hf : Infoview.Hyp := .mk (.cons "f" .nil) (arrow 2 (nat 3) (arrow 4 (nat 5) (arrow 6 (nat 7) (nat 8)))) .none
 def g : Infoview.Goal := .mk "" (.cons hA (.cons hf .nil)) (arrow 9 (nat 10) (.tag 11 "var" "A" (.text "A")))
 def v : Infoview.View := Infoview.View.ofState 80 (.some (.cons g .nil)) .none
-def esc (s : String) : List Char := .cons (Char.mk 27) (String.chars s)
+def esc (s : String) : List Char := .cons (Char.mk 27) (Text.String.chars s)
 "#
 
 def infoviewGroup : Group where

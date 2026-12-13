@@ -24,15 +24,15 @@ def fail (m : String) : IO Unit := IO.bind (IO.println m) (fun _ => Sys.Process.
 
 def checkEq (label : String) (got want : Nat) : IO Unit :=
   match Nat.beq got want with
-  | .true => IO.println (label ++ ": " ++ Nat.repr got)
-  | .false => fail (label ++ ": got " ++ Nat.repr got ++ ", want " ++ Nat.repr want)
+  | .true => IO.println (label ++ ": " ++ Text.Nat.repr got)
+  | .false => fail (label ++ ": got " ++ Text.Nat.repr got ++ ", want " ++ Text.Nat.repr want)
 
 /-- The original texts named by `paths` (`""` for a pseudo path or an unreadable file). -/
 def loadTexts : List String → Sys.EIO (List (String × String))
   | .nil => Sys.EIO.pure .nil
   | .cons p rest => do
     rest' ← loadTexts rest;
-    match String.startsWith p "<" with
+    match Text.String.startsWith p "<" with
     | .true => Sys.EIO.pure (.cons (p, "") rest')
     | .false => do
       there ← Sys.EIO.lift (Sys.FS.exists p);
@@ -43,20 +43,20 @@ def loadTexts : List String → Sys.EIO (List (String × String))
         Sys.EIO.pure (.cons (p, t) rest')
 
 def fnNamed (t : Scry.Lower.TU) (name : String) : Option Scry.Wil.Func :=
-  List.find (fun f => String.eq f.name name) t.funcs
+  Text.List.find (fun f => Text.String.eq f.name name) t.funcs
 
 /-- Every statement and terminator origin of `f`, in block order. -/
 def spansOf (f : Scry.Wil.Func) : List Scry.Wil.Span :=
-  List.concat (List.map (fun b => List.append (List.map Scry.Wil.stmtOrigin b.stmts)
+  Text.List.concat (Text.List.map (fun b => List.append (Text.List.map Scry.Wil.stmtOrigin b.stmts)
     (.cons (Scry.Wil.termOrigin b.term) .nil)) f.blocks)
 
 /-- The first span of `f` whose original text is `text`. -/
 def spanWith (t : Scry.Lower.TU) (f : Scry.Wil.Func) (text : String) : Option Scry.Wil.Span :=
-  List.find (fun sp => String.eq (Scry.Lower.spanText t.files sp) text) (spansOf f)
+  Text.List.find (fun sp => Text.String.eq (Scry.Lower.spanText t.files sp) text) (spansOf f)
 
 /-- Do two origins agree field by field? -/
 def spanEq (a b : Scry.Wil.Span) : Bool :=
-  List.all (fun p => Nat.beq p.1 p.2)
+  Text.List.all (fun p => Nat.beq p.1 p.2)
     [(a.file, b.file), (a.start, b.start), (a.stop, b.stop), (a.node, b.node),
      (a.line, b.line), (a.col, b.col)]
 
@@ -65,7 +65,7 @@ uses) differs from the reference `Scry.Preproc.mapSpan`, and how many reference 
 line fallback (so both branches are compared). -/
 def spanDisagreements (pre : Scry.Preproc.Preprocessed) (store : Scry.CstStore) : Nat × Nat :=
   let ix := Scry.Preproc.spanIndexOf pre;
-  List.foldl (fun acc i =>
+  Text.List.foldl (fun acc i =>
     let sp := Scry.CstStore.spanOf store i;
     let want := Scry.Preproc.mapSpan pre i sp.start sp.stop;
     let got := Scry.Preproc.mapSpanAt ix i sp.start sp.stop;
@@ -90,7 +90,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     store ← Sys.EIO.lift (Scry.Native.toCstStore path st);
     let cst := Scry.Lower.Cst.ofPreprocessed pre store;
     let tu := Scry.Lower.lowerTU path cst;
-    let real := List.length (List.filter (fun p => Bool.not (String.startsWith p "<")) pre.paths);
+    let real := List.length (Text.List.filter (fun p => Bool.not (Text.String.startsWith p "<")) pre.paths);
     Sys.EIO.lift (checkEq "warnings" (List.length tu.warnings) 0);
     let dis := spanDisagreements pre store;
     Sys.EIO.lift (checkEq "mapSpanAt disagreements" dis.1 0);
@@ -102,53 +102,53 @@ def main : IO Unit := Sys.EIO.toIO (do
       | .false => fail "markers present: none");
     Sys.EIO.lift (match Nat.beq pre.systemMarkers 0 with
       | .true => IO.println "system markers: 0"
-      | .false => fail ("system markers: " ++ Nat.repr pre.systemMarkers));
+      | .false => fail ("system markers: " ++ Text.Nat.repr pre.systemMarkers));
     Sys.EIO.lift (match Nat.beq real 2 with
-      | .true => IO.println ("original files: " ++ Nat.repr real)
-      | .false => fail ("original files: " ++ Nat.repr real ++ ", want 2"));
-    Sys.EIO.lift (match List.find (fun p => String.endsWith p "preproc/main.c") pre.paths with
+      | .true => IO.println ("original files: " ++ Text.Nat.repr real)
+      | .false => fail ("original files: " ++ Text.Nat.repr real ++ ", want 2"));
+    Sys.EIO.lift (match Text.List.find (fun p => Text.String.endsWith p "preproc/main.c") pre.paths with
       | .some _ => IO.println "main.c path: 1"
       | .none => fail "main.c path: not in the file table");
-    Sys.EIO.lift (match List.find (fun p => String.endsWith p "preproc/inc.h") pre.paths with
+    Sys.EIO.lift (match Text.List.find (fun p => Text.String.endsWith p "preproc/inc.h") pre.paths with
       | .some _ => IO.println "inc.h path: 1"
       | .none => fail "inc.h path: not in the file table");
     Sys.EIO.lift (match fnNamed tu "main" with
       | .some f => match spanWith tu f "int a = TWICE(3);" with
         | .some sp => IO.println ("macro origin: " ++ Scry.Lower.spanText tu.files sp
-            ++ " (line " ++ Nat.repr sp.line ++ ")")
+            ++ " (line " ++ Text.Nat.repr sp.line ++ ")")
         | .none => fail "macro origin: not found"
       | .none => fail "macro origin: main not found");
     Sys.EIO.lift (match fnNamed tu "main" with
       | .some f => match spanWith tu f "int b = a + OFFSET;" with
         | .some sp => IO.println ("conditional origin: " ++ Scry.Lower.spanText tu.files sp
-            ++ " (line " ++ Nat.repr sp.line ++ ")")
+            ++ " (line " ++ Text.Nat.repr sp.line ++ ")")
         | .none => fail "conditional origin: not found"
       | .none => fail "conditional origin: main not found");
     Sys.EIO.lift (match fnNamed tu "main" with
       | .some f => match spanWith tu f "return bump(b);" with
         | .some sp => IO.println ("return origin: " ++ Scry.Lower.spanText tu.files sp
-            ++ " (line " ++ Nat.repr sp.line ++ ")")
+            ++ " (line " ++ Text.Nat.repr sp.line ++ ")")
         | .none => fail "return origin: not found"
       | .none => fail "return origin: main not found");
     Sys.EIO.lift (match fnNamed tu "main" with
       | .some f =>
         let p := WordArray.List.getD tu.paths f.origin.file "";
-        match String.endsWith p "preproc/main.c" with
+        match Text.String.endsWith p "preproc/main.c" with
         | .true => IO.println ("main origin path: " ++ p)
         | .false => fail ("main origin path: " ++ p)
       | .none => fail "main origin path: main not found");
     Sys.EIO.lift (match fnNamed tu "static:bump" with
       | .some f =>
         let p := WordArray.List.getD tu.paths f.origin.file "";
-        match Bool.and (String.endsWith p "preproc/inc.h")
-            (String.startsWith (Scry.Lower.spanText tu.files f.origin) "static int bump(int x) {") with
-        | .true => IO.println ("header origin: inc.h (line " ++ Nat.repr f.origin.line ++ ")")
-        | .false => fail ("header origin: " ++ p ++ " line " ++ Nat.repr f.origin.line)
+        match Bool.and (Text.String.endsWith p "preproc/inc.h")
+            (Text.String.startsWith (Scry.Lower.spanText tu.files f.origin) "static int bump(int x) {") with
+        | .true => IO.println ("header origin: inc.h (line " ++ Text.Nat.repr f.origin.line ++ ")")
+        | .false => fail ("header origin: " ++ p ++ " line " ++ Text.Nat.repr f.origin.line)
       | .none => fail "header origin: static:bump not found"
       | .none => fail "header origin: static:bump not found");
     Sys.EIO.lift (IO.println ("main result: " ++ (match
       Scry.Wil.runFunction (Scry.Wil.program tu.funcs) 10000 "main" [] with
-      | .ok v => Nat.repr (Scry.Wil.Val.bitsAt 32 v)
+      | .ok v => Text.Nat.repr (Scry.Wil.Val.bitsAt 32 v)
       | .fault m => String.append "fault " m
       | .outOfFuel => "out of fuel")))
   | _ => Sys.EIO.fail ("cc -E failed: " ++ out.stderr))

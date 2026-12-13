@@ -11,7 +11,7 @@
         "AGENTS.md",
         ".github/**"
       ],
-      "sha256": "abde6c63ace60cbf9588db9831353b0e230194d99d94241ea2ed52207c70aea5"
+      "sha256": "996cc7dbad39054032523db8069d4d12cba57e62e7ef9d81ee11059eee25b579"
     },
     "lean": {
       "files": 170,
@@ -27,7 +27,7 @@
         "lake-manifest.json",
         "lean-toolchain"
       ],
-      "sha256": "920e2d7136c130edc0056dde7b3129c1243fe079ef2b98b298876d983334ac8a"
+      "sha256": "87e0903ac1fc5acaf39aa426b2a793977fb9290b47e6264412d7b42e4129d84c"
     },
     "packages": {
       "files": 995,
@@ -36,7 +36,7 @@
         "hdl/**",
         "tower/**"
       ],
-      "sha256": "ccc3e5c589dc65702db1c660a20722b622d6a9cbb2ddf1b3789be95b6561b153"
+      "sha256": "4913984268875c3041d566c122fb1c00a465ddf0ae85ec13963d3a45f6501307"
     },
     "runtime": {
       "files": 17,
@@ -52,14 +52,18 @@
         "Tests/**",
         "web/**"
       ],
+<<<<<<< HEAD
       "sha256": "77e008432499d29c4df38b9ce517e2ad5619a966e29281d1de0c0449622f7500"
+=======
+      "sha256": "09e3444122c7ea29a6fa420a6960c2f934506ea03f2065efa77b66e75c1f618b"
+>>>>>>> 41837461 (namespace: the Text subtrees, and the class tables follow them)
     },
     "wizlib": {
       "files": 116,
       "paths": [
         "lib/**"
       ],
-      "sha256": "183d2b5d79f1faf2107f354aac1baf27e892cccb8edd64f962fb87dc0f16bbfa"
+      "sha256": "a222de813845246fbacb62bb3562b4ee5a80922dc9453842daaf5fd0a8980826"
     }
   }
 }

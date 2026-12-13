@@ -30,7 +30,7 @@ def app : Web.Loom.LiveApp Web.Search.Model DocsMsg := Web.Loom.LiveApp.mk Web.S
 kind is accepted too (the fixture in `web/search_gen.wiz` and the tests speak it). Without
 this the host's every effect was `Web.Search.effect`'s unknown kind and the box did nothing. -/
 def applyEffect (s : Web.Search.Model) (kind a b : String) : Web.Search.Model :=
-  match String.eq kind "search" with
+  match Text.String.eq kind "search" with
   | .true => Web.Search.effect s a b ""
   | .false => Web.Search.effect s kind a b
 

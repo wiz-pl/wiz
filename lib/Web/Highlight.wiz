@@ -119,7 +119,7 @@ def Web.Highlight.orderedGo (prev : Nat) : List Web.Highlight.Mark → Bool
 
 /-- The whole validation: every mark well-formed, then ordered and disjoint. -/
 def Web.Highlight.checked (n : Nat) (ms : List Web.Highlight.Mark) : Bool :=
-  match List.all (Web.Highlight.markOk n) ms with
+  match Text.List.all (Web.Highlight.markOk n) ms with
   | .false => .false
   | .true => Web.Highlight.orderedGo 0 ms
 
@@ -139,7 +139,7 @@ partial def Web.Highlight.nodeWithNodeGo {M : Type} (i : Web.EditorModel.Positio
     let before := Web.EditorModel.slice i pos m.start;
     let body := Web.EditorModel.slice i m.start m.stop;
     let node := wrap m body;
-    let acc' := List.append acc (match String.isEmpty before with
+    let acc' := List.append acc (match Text.String.isEmpty before with
       | .true => []
       | .false => [Web.Loom.text before]);
     Web.Highlight.nodeWithNodeGo i m.stop wrap rest (List.append acc' [node])

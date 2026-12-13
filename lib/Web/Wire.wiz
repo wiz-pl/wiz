@@ -25,7 +25,7 @@ def Web.Wire.utf8Char (c : Char) : List Nat :=
   if Nat.lt n 128 then [n] else if Nat.lt n 2048 then [192 + (n >>> 6), 128 + (n &&& 63)] else if Nat.lt n 65536 then [224 + (n >>> 12), 128 + ((n >>> 6) &&& 63), 128 + (n &&& 63)] else [240 + (n >>> 18), 128 + ((n >>> 12) &&& 63), 128 + ((n >>> 6) &&& 63), 128 + (n &&& 63)]
 
 /-- The UTF-8 bytes of a string. -/
-def Web.Wire.utf8Encode (s : String) : List Nat := List.concat (List.map Web.Wire.utf8Char (String.chars s))
+def Web.Wire.utf8Encode (s : String) : List Nat := Text.List.concat (Text.List.map Web.Wire.utf8Char (Text.String.chars s))
 
 -- ## FNV-1a 32
 

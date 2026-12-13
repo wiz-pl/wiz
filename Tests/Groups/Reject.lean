@@ -369,16 +369,16 @@ def group : Group where
        "inductive V (A : Type) : Nat → Type where\n" ++
        "  | nil : V A 0\n" ++
        "  | cons {n : Nat} (x : A) (xs : V A n) : V A (Nat.succ n)\n" ++
-       "  deriving Inhabited\n")
-      none "Inhabited" "indexed families are not supported",
-    rejected "deriving: Inhabited of a recursive type"
-      ("import Deriving\ninductive I where\n  | more (i : I)\n  deriving Inhabited\n")
-      none "Inhabited" "every constructor of I is recursive",
-    accepted "accept: deriving Repr, BEq and Inhabited"
+       "  deriving Text.Inhabited\n")
+      none "Text.Inhabited" "indexed families are not supported",
+    rejected "deriving: Text.Inhabited of a recursive type"
+      ("import Deriving\ninductive I where\n  | more (i : I)\n  deriving Text.Inhabited\n")
+      none "Text.Inhabited" "every constructor of I is recursive",
+    accepted "accept: deriving Text.Repr, Text.BEq and Text.Inhabited"
       ("import Deriving\ninductive X where\n  | x\n  | y (n : Nat)\n" ++
-       "  deriving Repr, BEq, Inhabited\n#eval Repr.repr (X.y 3)\n") (cli := true),
-    accepted "accept: Repr for a mutual family"
-      ("import Deriving\nmutual\ninductive Ev where\n  | z\n  | s (o : Od)\n  deriving Repr\n" ++
+       "  deriving Text.Repr, Text.BEq, Text.Inhabited\n#eval Text.Repr.repr (X.y 3)\n") (cli := true),
+    accepted "accept: Text.Repr for a mutual family"
+      ("import Deriving\nmutual\ninductive Ev where\n  | z\n  | s (o : Od)\n  deriving Text.Repr\n" ++
        "inductive Od where\n  | s (e : Ev)\nend\n"),
 
     -- private/opaque types

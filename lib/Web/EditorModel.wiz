@@ -43,7 +43,7 @@ def Web.EditorModel.unitsOf (c : Char) : List Nat :=
 
 /-- The UTF-16 code units of a string. -/
 def Web.EditorModel.units (s : String) : List Nat :=
-  List.concat (List.map Web.EditorModel.unitsOf (String.chars s))
+  Text.List.concat (Text.List.map Web.EditorModel.unitsOf (Text.String.chars s))
 
 /-- A text's position index: its UTF-16 units, the UTF-16 offset of every line start
 (ascending, line 0 first), and the text's length in units. `version` is the document
@@ -62,14 +62,14 @@ structure Web.EditorModel.PositionIndex where
 
 /-- The UTF-16 units of a string, as a native array (`PageSize` pushes, one copy). -/
 def Web.EditorModel.unitsArray (s : String) : WordArray.U32Array :=
-  WordArray.U32Array.ofList (List.map Word.U32.ofNat (Web.EditorModel.units s))
+  WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat (Web.EditorModel.units s))
 
 /-- The line starts and length only (the units are built on demand): the first keyup
 after an edit needs positions and spans, not the whole UTF-16 expansion. -/
 partial def Web.EditorModel.lineTableGo (cs : List Char) (off : Nat) (lines : List Nat) :
     Nat × List Nat :=
   match cs with
-  | .nil => (off, List.reverse lines)
+  | .nil => (off, Text.List.reverse lines)
   | .cons c rest =>
     let n := Char.code c;
     let step := if Nat.lt 0xFFFF n then 2 else 1;
@@ -78,9 +78,9 @@ partial def Web.EditorModel.lineTableGo (cs : List Char) (off : Nat) (lines : Li
 
 /-- Build the index of `text` for document `version`: one pass over the code points. -/
 def Web.EditorModel.indexVersion (version : Nat) (text : String) : Web.EditorModel.PositionIndex :=
-  let r := Web.EditorModel.lineTableGo (String.chars text) 0 [0];
+  let r := Web.EditorModel.lineTableGo (Text.String.chars text) 0 [0];
   Web.EditorModel.PositionIndex.mk text version r.1
-    (WordArray.U32Array.ofList (List.map Word.U32.ofNat r.2)) .none
+    (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat r.2)) .none
 
 /-- The index of `text` (version 0). -/
 def Web.EditorModel.index (text : String) : Web.EditorModel.PositionIndex :=
@@ -89,7 +89,7 @@ def Web.EditorModel.index (text : String) : Web.EditorModel.PositionIndex :=
 /-- Reuse `cached` when it is this version and text, else build a new index. -/
 def Web.EditorModel.indexAt (cached : Web.EditorModel.PositionIndex) (version : Nat) (text : String) :
     Web.EditorModel.PositionIndex :=
-  if Nat.beq cached.version version && String.eq cached.text text then cached
+  if Nat.beq cached.version version && Text.String.eq cached.text text then cached
   else Web.EditorModel.indexVersion version text
 
 /-- The index as a compact, versioned line table (`{"v":1,"version":N,"length":…,
@@ -100,7 +100,7 @@ def Web.EditorModel.indexJson (version : Nat) (text : String) : String :=
     [ ("v", Json.ofNat 1)
     , ("version", Json.ofNat version)
     , ("length", Json.ofNat i.length)
-    , ("lines", Json.mkArr (List.map (fun x => Json.ofNat x.toNat) (WordArray.U32Array.toList i.lineStarts)))
+    , ("lines", Json.mkArr (Text.List.map (fun x => Json.ofNat x.toNat) (WordArray.U32Array.toList i.lineStarts)))
     ])
 
 /-- The index a host cached from `indexJson`, rebuilt around `text` (units are left out:
@@ -110,12 +110,12 @@ def Web.EditorModel.indexFromJson (text json : String) : Web.EditorModel.Positio
   | .error _ => Web.EditorModel.index text
   | .ok j =>
     let lines := match Json.get j "lines" with
-      | .some v => List.map (fun x => match Json.asNat x with
+      | .some v => Text.List.map (fun x => match Json.asNat x with
           | .some n => n
           | .none => 0) (Json.asList v)
       | .none => [0];
     Web.EditorModel.PositionIndex.mk text (Json.getNat j "version") (Json.getNat j "length")
-      (WordArray.U32Array.ofList (List.map Word.U32.ofNat lines)) .none
+      (WordArray.U32Array.ofList (Text.List.map Word.U32.ofNat lines)) .none
 
 /-- The units of the index, built from its text if the index came from `indexFromJson`. -/
 def Web.EditorModel.unitsOfIndex (i : Web.EditorModel.PositionIndex) : WordArray.U32Array :=
@@ -125,7 +125,7 @@ def Web.EditorModel.unitsOfIndex (i : Web.EditorModel.PositionIndex) : WordArray
 
 /-- The elements of a word array as ordinary naturals. -/
 def Web.EditorModel.natsOfUnits (us : WordArray.U32Array) : List Nat :=
-  List.map (fun x => x.toNat) (WordArray.U32Array.toList us)
+  Text.List.map (fun x => x.toNat) (WordArray.U32Array.toList us)
 
 /-- The code point of a UTF-16 surrogate pair, or `none` when they are not a pair. -/
 def Web.EditorModel.pair (hi lo : Nat) : Option Nat :=
@@ -159,18 +159,18 @@ def Web.EditorModel.clamp (n lo hi : Nat) : Nat :=
 
 /-- The units of the index before `n`, clamped. -/
 def Web.EditorModel.takeUnits (i : Web.EditorModel.PositionIndex) (n : Nat) : List Nat :=
-  List.take (Web.EditorModel.clampOffset i n) (Web.EditorModel.natsOfUnits (Web.EditorModel.unitsOfIndex i))
+  Text.List.take (Web.EditorModel.clampOffset i n) (Web.EditorModel.natsOfUnits (Web.EditorModel.unitsOfIndex i))
 
 /-- The units of the index from `n`, clamped. -/
 def Web.EditorModel.dropUnits (i : Web.EditorModel.PositionIndex) (n : Nat) : List Nat :=
-  List.drop (Web.EditorModel.clampOffset i n) (Web.EditorModel.natsOfUnits (Web.EditorModel.unitsOfIndex i))
+  Text.List.drop (Web.EditorModel.clampOffset i n) (Web.EditorModel.natsOfUnits (Web.EditorModel.unitsOfIndex i))
 
 /-- `[from, to)` of the indexed text, in UTF-16 code units. -/
 def Web.EditorModel.slice (i : Web.EditorModel.PositionIndex) (from to : Nat) : String :=
   let a := Web.EditorModel.clampOffset i from;
   let b := Web.EditorModel.clampOffset i to;
   if Nat.le b a then "" else
-    Web.EditorModel.stringOfUnits (List.take (b - a) (List.drop a
+    Web.EditorModel.stringOfUnits (Text.List.take (b - a) (Text.List.drop a
       (Web.EditorModel.natsOfUnits (Web.EditorModel.unitsOfIndex i))))
 
 def Web.EditorModel.isNewline (n : Nat) : Bool := Nat.beq n 10
@@ -179,23 +179,23 @@ def Web.EditorModel.isSpaceUnit (n : Nat) : Bool :=
   Nat.beq n 32 || Nat.beq n 9 || Nat.beq n 10 || Nat.beq n 13 || Nat.beq n 12 || Nat.beq n 11
 
 /-- A decimal string as a natural (`0` when it is not one). -/
-def Web.EditorModel.natOf (s : String) : Nat := match String.parseNat s with
+def Web.EditorModel.natOf (s : String) : Nat := match Text.String.parseNat s with
   | .some n => n
   | .none => 0
 
 /-- A decimal string as an integer, with an optional leading `-`. -/
 def Web.EditorModel.intOf (s : String) : Int :=
-  match String.stripPrefix s "-" with
+  match Text.String.stripPrefix s "-" with
   | .some rest => Int.negOfNat (Web.EditorModel.natOf rest)
   | .none => Int.ofNat (Web.EditorModel.natOf s)
 
 /-- A natural as a decimal string (a helper for the exported wrappers). -/
-def Web.EditorModel.natString (n : Nat) : String := Nat.repr n
+def Web.EditorModel.natString (n : Nat) : String := Text.Nat.repr n
 
 /-- An integer as a decimal string. -/
 def Web.EditorModel.intString (n : Int) : String := match n with
-  | .ofNat k => Nat.repr k
-  | .negSucc k => String.append "-" (Nat.repr (k + 1))
+  | .ofNat k => Text.Nat.repr k
+  | .negSucc k => String.append "-" (Text.Nat.repr (k + 1))
 
 -- ## Positions
 
@@ -359,7 +359,7 @@ def Web.EditorModel.tokenEnd (i : Web.EditorModel.PositionIndex) (offset : Nat) 
 /-- The `[start, end)` pieces of a range, one per line (a piece never contains `\n`). -/
 partial def Web.EditorModel.splitAtLinesGo (i : Web.EditorModel.PositionIndex) (s e : Nat)
     (line last : Nat) (acc : List (Nat × Nat)) : List (Nat × Nat) :=
-  if Nat.lt last line then List.reverse acc
+  if Nat.lt last line then Text.List.reverse acc
   else
     let start := Web.EditorModel.lineStartAt i line;
     let stop := Web.EditorModel.lineEndAt i line;
@@ -379,9 +379,9 @@ def Web.EditorModel.splitAtLines (i : Web.EditorModel.PositionIndex) (start stop
 
 /-- The messages joined when two diagnostics merge (`error · warning`). -/
 def Web.EditorModel.joinMessages (a b : String) : String :=
-  if String.isEmpty a then b
-  else if String.isEmpty b then a
-  else if String.eq a b then a
+  if Text.String.isEmpty a then b
+  else if Text.String.isEmpty b then a
+  else if Text.String.eq a b then a
   else String.append a (String.append " · " b)
 
 /-- Sort key: the smaller `start` wins, then `end`, then severity. -/
@@ -402,12 +402,12 @@ def Web.EditorModel.insertSorted (x : Web.EditorModel.Segment) :
 
 /-- A stable insertion sort. -/
 def Web.EditorModel.sortSegments (xs : List Web.EditorModel.Segment) : List Web.EditorModel.Segment :=
-  List.foldl (fun acc x => Web.EditorModel.insertSorted x acc) [] xs
+  Text.List.foldl (fun acc x => Web.EditorModel.insertSorted x acc) [] xs
 
 /-- Merge overlapping spans: the stricter severity and both messages. -/
 partial def Web.EditorModel.mergeGo (acc : List Web.EditorModel.Segment) :
     List Web.EditorModel.Segment → List Web.EditorModel.Segment
-  | .nil => List.reverse acc
+  | .nil => Text.List.reverse acc
   | .cons seg rest => match acc with
     | .nil => Web.EditorModel.mergeGo [seg] rest
     | .cons last prev =>
@@ -432,7 +432,7 @@ def Web.EditorModel.squiggleSegments (i : Web.EditorModel.PositionIndex) (diags 
   let ds := match Json.parse diags with
     | .ok j => Json.asList j
     | .error _ => [];
-  let raw := List.foldl (fun acc d =>
+  let raw := Text.List.foldl (fun acc d =>
     match Json.get d "range" with
     | .none => acc
     | .some range => match Json.get range "start" with
@@ -451,10 +451,10 @@ def Web.EditorModel.squiggleSegments (i : Web.EditorModel.PositionIndex) (diags 
           let severity := Web.EditorModel.severityOf d;
           let message := Json.getStr d "message";
           let pieces := Web.EditorModel.splitAtLines i from to;
-          List.foldl (fun a p => .cons (Web.EditorModel.Segment.mk p.1 p.2 severity message) a)
+          Text.List.foldl (fun a p => .cons (Web.EditorModel.Segment.mk p.1 p.2 severity message) a)
             acc pieces) [] ds;
   let merged := Web.EditorModel.mergeSegments raw;
-  if Nat.beq maxSegments 0 then merged else List.take maxSegments merged
+  if Nat.beq maxSegments 0 then merged else Text.List.take maxSegments merged
 
 /-- The spans to underline for the text, building the index first (the one-shot API). -/
 def Web.EditorModel.squiggleSegmentsText (text diags : String) (maxSegments : Nat) :
@@ -480,7 +480,7 @@ def Web.EditorModel.segmentJson (i : Web.EditorModel.PositionIndex) (s : Web.Edi
 /-- The spans as a JSON array, for the page's mirror. -/
 def Web.EditorModel.segmentsJson (i : Web.EditorModel.PositionIndex) (diags : String)
     (maxSegments : Nat) : String :=
-  Json.render (Json.mkArr (List.map (Web.EditorModel.segmentJson i)
+  Json.render (Json.mkArr (Text.List.map (Web.EditorModel.segmentJson i)
     (Web.EditorModel.squiggleSegments i diags maxSegments)))
 
 /-- The spans of the text, building the index first (the one-shot API). -/
@@ -496,7 +496,7 @@ def Web.EditorModel.isIdentUnit (n : Nat) : Bool :=
 
 /-- Whether a string is one identifier character. -/
 def Web.EditorModel.isIdentifierChar (c : String) : Bool :=
-  match String.chars c with
+  match Text.String.chars c with
   | .cons ch .nil => Web.EditorModel.isIdentUnit (Char.code ch)
   | _ => .false
 
@@ -546,9 +546,9 @@ def Web.EditorModel.completionItems (result : String) : List Json :=
             | .none => []
           | .none => []
       | _ => [];
-  List.filter (fun item => match Json.get item "label" with
+  Text.List.filter (fun item => match Json.get item "label" with
     | .some l => match Json.asString l with
-      | .some s => !(String.isEmpty s)
+      | .some s => !(Text.String.isEmpty s)
       | .none => .false
     | .none => .false) raw
 
@@ -559,7 +559,7 @@ def Web.EditorModel.itemLabel (item : Json) : String := Json.getStr item "label"
 def Web.EditorModel.itemFilter (item : Json) : String :=
   match Json.get item "filterText" with
   | .some v => match Json.asString v with
-    | .some s => if String.isEmpty s then Web.EditorModel.itemLabel item else s
+    | .some s => if Text.String.isEmpty s then Web.EditorModel.itemLabel item else s
     | .none => Web.EditorModel.itemLabel item
   | .none => Web.EditorModel.itemLabel item
 
@@ -569,7 +569,7 @@ def Web.EditorModel.lowerChar (c : Char) : Char :=
   if Nat.le 65 n && Nat.le n 90 then Char.mk (n + 32) else c
 
 def Web.EditorModel.lower (s : String) : String :=
-  .mk (List.map Web.EditorModel.lowerChar (String.chars s))
+  .mk (Text.List.map Web.EditorModel.lowerChar (Text.String.chars s))
 
 /-- The index of the last `.`, or 0 when there is none. -/
 partial def Web.EditorModel.lastDotGo (i found : Nat) : List Char → Nat
@@ -580,21 +580,21 @@ partial def Web.EditorModel.lastDotGo (i found : Nat) : List Char → Nat
 
 /-- The part after the last `.`, or the whole string when it has none. -/
 def Web.EditorModel.cutLastDot (s : String) : String :=
-  let d := Web.EditorModel.lastDotGo 0 0 (String.chars s);
-  if Nat.beq d 0 then s else String.drop d s
+  let d := Web.EditorModel.lastDotGo 0 0 (Text.String.chars s);
+  if Nat.beq d 0 then s else Text.String.drop d s
 
 /-- How well an item matches the prefix (a lower score is better, `3` no match). -/
 def Web.EditorModel.completionScore (item : Json) (prefix : String) : Nat :=
   let p := Web.EditorModel.lower prefix;
-  if String.isEmpty p then 0
+  if Text.String.isEmpty p then 0
   else
     let h := Web.EditorModel.lower (Web.EditorModel.itemFilter item);
-    if String.startsWith h p then 0
+    if Text.String.startsWith h p then 0
     else
       let pTail := Web.EditorModel.cutLastDot p;
       let hTail := Web.EditorModel.cutLastDot h;
-      if !(String.isEmpty pTail) && String.startsWith hTail pTail then 1
-      else if String.contains h p then 2
+      if !(Text.String.isEmpty pTail) && Text.String.startsWith hTail pTail then 1
+      else if Text.String.contains h p then 2
       else 3
 
 /-- A scored item, for sorting. -/
@@ -605,7 +605,7 @@ structure Web.EditorModel.Scored where
 def Web.EditorModel.scoredKey (item : Json) : String :=
   match Json.get item "sortText" with
   | .some v => match Json.asString v with
-    | .some s => if String.isEmpty s then Web.EditorModel.itemLabel item else s
+    | .some s => if Text.String.isEmpty s then Web.EditorModel.itemLabel item else s
     | .none => Web.EditorModel.itemLabel item
   | .none => Web.EditorModel.itemLabel item
 
@@ -615,9 +615,9 @@ def Web.EditorModel.scoredBefore (a b : Web.EditorModel.Scored) : Bool :=
   else
     let ak := Web.EditorModel.scoredKey a.item;
     let bk := Web.EditorModel.scoredKey b.item;
-    if String.lt ak bk then .true
-    else if String.lt bk ak then .false
-    else String.lt (Web.EditorModel.itemLabel a.item) (Web.EditorModel.itemLabel b.item)
+    if Text.String.lt ak bk then .true
+    else if Text.String.lt bk ak then .false
+    else Text.String.lt (Web.EditorModel.itemLabel a.item) (Web.EditorModel.itemLabel b.item)
 
 def Web.EditorModel.insertScored (x : Web.EditorModel.Scored) :
     List Web.EditorModel.Scored → List Web.EditorModel.Scored
@@ -629,12 +629,12 @@ def Web.EditorModel.insertScored (x : Web.EditorModel.Scored) :
 /-- The matching items, best first; `limit` bounds the list (0 = no bound). -/
 def Web.EditorModel.filterCompletions (items : List Json) (prefix : String) (limit : Nat) :
     List Json :=
-  let scored := List.filter (fun s => Nat.lt s.score 3)
-    (List.map (fun item => Web.EditorModel.Scored.mk item (Web.EditorModel.completionScore item prefix))
+  let scored := Text.List.filter (fun s => Nat.lt s.score 3)
+    (Text.List.map (fun item => Web.EditorModel.Scored.mk item (Web.EditorModel.completionScore item prefix))
       items);
-  let sorted := List.foldl (fun acc x => Web.EditorModel.insertScored x acc) [] scored;
-  let labels := List.map (fun s => s.item) sorted;
-  if Nat.beq limit 0 then labels else List.take limit labels
+  let sorted := Text.List.foldl (fun acc x => Web.EditorModel.insertScored x acc) [] scored;
+  let labels := Text.List.map (fun s => s.item) sorted;
+  if Nat.beq limit 0 then labels else Text.List.take limit labels
 
 /-- The selected index after moving `delta` in a list of `count` items, wrapping at both
 ends (`-1` for an empty list; an out-of-range index is clamped). -/
@@ -653,18 +653,18 @@ partial def Web.EditorModel.snippetAt : List Char → List Char
   | .nil => [Char.mk 36]
   | .cons c rest =>
     if Nat.beq (Char.code c) 123 then Web.EditorModel.snippetBrace rest
-    else if Char.isDigit c then Web.EditorModel.snippetDigits rest
+    else if Text.Char.isDigit c then Web.EditorModel.snippetDigits rest
     else .cons (Char.mk 36) (Web.EditorModel.snippetGo (.cons c rest))
 
 partial def Web.EditorModel.snippetDigits : List Char → List Char
   | .nil => .nil
-  | .cons c rest => if Char.isDigit c then Web.EditorModel.snippetDigits rest
+  | .cons c rest => if Text.Char.isDigit c then Web.EditorModel.snippetDigits rest
     else Web.EditorModel.snippetGo (.cons c rest)
 
 partial def Web.EditorModel.snippetBrace : List Char → List Char
   | .nil => [Char.mk 36, Char.mk 123]
   | .cons c rest =>
-    if Char.isDigit c then Web.EditorModel.snippetBraceDigits rest
+    if Text.Char.isDigit c then Web.EditorModel.snippetBraceDigits rest
     else .cons (Char.mk 36) (.cons (Char.mk 123) (Web.EditorModel.snippetGo (.cons c rest)))
 
 partial def Web.EditorModel.snippetBody : List Char → List Char
@@ -675,7 +675,7 @@ partial def Web.EditorModel.snippetBody : List Char → List Char
 partial def Web.EditorModel.snippetBraceDigits : List Char → List Char
   | .nil => .nil
   | .cons c rest =>
-    if Char.isDigit c then Web.EditorModel.snippetBraceDigits rest
+    if Text.Char.isDigit c then Web.EditorModel.snippetBraceDigits rest
     else if Nat.beq (Char.code c) 125 then Web.EditorModel.snippetGo rest
     else if Nat.beq (Char.code c) 58 then Web.EditorModel.snippetBody rest
     else .cons c (Web.EditorModel.snippetBraceDigits rest)
@@ -694,7 +694,7 @@ end
 
 /-- A snippet without placeholders (a safety net: the page asks for no snippets). -/
 def Web.EditorModel.stripSnippet (s : String) : String :=
-  .mk (Web.EditorModel.snippetGo (String.chars s))
+  .mk (Web.EditorModel.snippetGo (Text.String.chars s))
 
 /-- What an accepted item inserts: the new text, the replaced span, and the caret. -/
 structure Web.EditorModel.Accept where
@@ -745,7 +745,7 @@ def Web.EditorModel.acceptCompletion (text item : String) (offset : Nat) : Web.E
   let edit := match Json.get itemJson "textEdit" with
     | .some e => e
     | .none => Json.mkObj [];
-  let hasEdit := !(String.eq (Json.render edit) "{}");
+  let hasEdit := !(Text.String.eq (Json.render edit) "{}");
   let range : Option (Nat × Nat) :=
     if hasEdit then
       match Json.get edit "range" with
@@ -812,16 +812,16 @@ def Web.EditorModel.itemTitleJson (item : String) : String :=
 
 /-- Whether a key event asks for completions now: Ctrl/⌘-Space. -/
 def Web.EditorModel.askKey (key code : String) (ctrl meta : Bool) : Bool :=
-  (String.eq key " " || String.eq key "Spacebar" || String.eq code "Space") &&
+  (Text.String.eq key " " || Text.String.eq key "Spacebar" || Text.String.eq code "Space") &&
   (ctrl || meta)
 
 /-- How far a popup key moves the selection: `1`/`-1` for an arrow, `10`/`-10` for a page,
 `0` for a key that does not move. -/
 def Web.EditorModel.completionDelta (key : String) : Int :=
-  if String.eq key "ArrowDown" then (1 : Int)
-  else if String.eq key "ArrowUp" then (-1 : Int)
-  else if String.eq key "PageDown" then (10 : Int)
-  else if String.eq key "PageUp" then (-10 : Int)
+  if Text.String.eq key "ArrowDown" then (1 : Int)
+  else if Text.String.eq key "ArrowUp" then (-1 : Int)
+  else if Text.String.eq key "PageDown" then (10 : Int)
+  else if Text.String.eq key "PageUp" then (-10 : Int)
   else (0 : Int)
 
 /-- The popup's response to a keydown, as JSON: `{"action":"move","index":N}` (the
@@ -832,9 +832,9 @@ def Web.EditorModel.popupKeyJson (key index count : String) : String :=
   let d := Web.EditorModel.completionDelta key;
   let j :=
     if Int.beq d 0 then
-      if String.eq key "Enter" || String.eq key "Tab" then
+      if Text.String.eq key "Enter" || Text.String.eq key "Tab" then
         Json.mkObj [("action", Json.mkStr "accept")]
-      else if String.eq key "Escape" then
+      else if Text.String.eq key "Escape" then
         Json.mkObj [("action", Json.mkStr "close")]
       else Json.mkObj [("action", Json.mkStr "ignore")]
     else
@@ -849,7 +849,7 @@ def Web.EditorModel.popupKeyJson (key index count : String) : String :=
 
 /-- Split `s` at exactly one `sep` (`none` otherwise). -/
 def Web.EditorModel.split2 (s sep : String) : Option (String × String) :=
-  match String.splitOn s sep with
+  match Text.String.splitOn s sep with
   | .cons a (.cons b .nil) => .some (a, b)
   | _ => .none
 
@@ -862,8 +862,8 @@ def Web.EditorModel.spanJson (text span : String) : String :=
     | .none => "null"
     | .some (sl, sc) => match Web.EditorModel.split2 b ":" with
       | .none => "null"
-      | .some (el, ec) => match String.parseNat sl, String.parseNat sc,
-          String.parseNat el, String.parseNat ec with
+      | .some (el, ec) => match Text.String.parseNat sl, Text.String.parseNat sc,
+          Text.String.parseNat el, Text.String.parseNat ec with
         | .some line, .some character, .some endLine, .some endCharacter =>
           let i := Web.EditorModel.index text;
           let start := Web.EditorModel.offsetFromPosition i
@@ -876,7 +876,7 @@ def Web.EditorModel.spanJson (text span : String) : String :=
 
 /-- A JSON position's `line` or `character` as a decimal string. -/
 def Web.EditorModel.jsonCoord (v : Json) (k : String) : String :=
-  Nat.repr (Json.getNat v k)
+  Text.Nat.repr (Json.getNat v k)
 
 /-- An LSP range (`{start: {line, character}, end: …}`) as `LINE:CHAR-LINE:CHAR`. -/
 def Web.EditorModel.rangeTextJson (range : String) : String :=
@@ -926,8 +926,8 @@ def Web.EditorModel.indentJson (text from to : String) : String :=
   let startLine := Web.EditorModel.lineStartAt i (Web.EditorModel.lineOfOffset i a);
   let endLine := Web.EditorModel.lineEndAt i (Web.EditorModel.lineOfOffset i b);
   let block := if collapsed then "" else Web.EditorModel.slice i startLine endLine;
-  let indented := String.intercalate "\n" (List.map (fun l => String.append "  " l)
-    (String.splitOn block "\n"));
+  let indented := Text.String.intercalate "\n" (Text.List.map (fun l => String.append "  " l)
+    (Text.String.splitOn block "\n"));
   let insert := if collapsed then "  " else indented;
   let stop := if collapsed then b else endLine;
   let from := if collapsed then a else startLine;
@@ -961,7 +961,7 @@ def Web.EditorModel.jsonStr (j : Json) (key : String) : String := Json.getStr j 
 
 /-- The string elements of an array field, or `[]`. -/
 def Web.EditorModel.jsonStrings (j : Json) (key : String) : List String :=
-  List.map (fun x => match Json.asString x with
+  Text.List.map (fun x => match Json.asString x with
     | .some s => s
     | .none => "") (Json.getList j key)
 
@@ -983,7 +983,7 @@ def Web.EditorModel.hasNat (j : Json) (key : String) : Bool :=
 
 /-- `f` over the elements that produce a value, in order. -/
 def Web.EditorModel.filterMapGo {A B : Type} (f : A → Option B) : List A → List B → List B
-  | .nil, acc => List.reverse acc
+  | .nil, acc => Text.List.reverse acc
   | .cons x xs, acc => match f x with
     | .some y => Web.EditorModel.filterMapGo f xs (.cons y acc)
     | .none => Web.EditorModel.filterMapGo f xs acc
@@ -1031,8 +1031,8 @@ def Web.EditorModel.lspIndexJson (text prefix entriesJson : String) : String :=
     [ ("v", Json.ofNat 1)
     , ("version", Json.ofNat 0)
     , ("length", Json.ofNat doc.length)
-    , ("lines", Json.mkArr (List.map (fun x => Json.ofNat x.toNat) (WordArray.U32Array.toList doc.lineStarts)))
-    , ("entries", Json.mkArr (List.map (fun e => Json.mkObj
+    , ("lines", Json.mkArr (Text.List.map (fun x => Json.ofNat x.toNat) (WordArray.U32Array.toList doc.lineStarts)))
+    , ("entries", Json.mkArr (Text.List.map (fun e => Json.mkObj
         [ ("start", Json.ofNat e.start)
         , ("stop", Json.ofNat e.stop)
         , ("kind", Json.mkStr e.kind)
@@ -1042,7 +1042,7 @@ def Web.EditorModel.lspIndexJson (text prefix entriesJson : String) : String :=
         , ("hasCkind", Json.mkBool e.hasCkind)
         , ("expected", Json.mkStr e.expected)
         , ("hasExpected", Json.mkBool e.hasExpected)
-        , ("goals", Json.mkArr (List.map Json.mkStr e.goals))
+        , ("goals", Json.mkArr (Text.List.map Json.mkStr e.goals))
         , ("hasGoals", Json.mkBool e.hasGoals)
         ]) kept))
     ])
@@ -1051,7 +1051,7 @@ def Web.EditorModel.lspIndexJson (text prefix entriesJson : String) : String :=
 def Web.EditorModel.lspEntriesOf (json : String) : List Web.EditorModel.LspEntry :=
   match Json.parse json with
   | .error _ => []
-  | .ok j => List.map (fun e => Web.EditorModel.LspEntry.mk
+  | .ok j => Text.List.map (fun e => Web.EditorModel.LspEntry.mk
       (Json.getNat e "start") (Json.getNat e "stop")
       (Web.EditorModel.jsonStr e "kind") (Web.EditorModel.jsonStr e "name")
       (Web.EditorModel.jsonStr e "detail") (Json.getNat e "ckind")
@@ -1077,7 +1077,7 @@ partial def Web.EditorModel.lspLookupGo (kind : String) (offset : Nat)
     Option Web.EditorModel.LspEntry
   | .nil => best
   | .cons e es =>
-    if String.eq e.kind kind && Nat.le e.start offset && Nat.le offset e.stop then
+    if Text.String.eq e.kind kind && Nat.le e.start offset && Nat.le offset e.stop then
       match best with
       | .none => Web.EditorModel.lspLookupGo kind offset (.some e) es
       | .some b => if Nat.le (e.stop - e.start) (b.stop - b.start)
@@ -1114,21 +1114,21 @@ def Web.EditorModel.lspTermGoalJson (text json : String) (offset : Nat) : String
 partial def Web.EditorModel.splitGoalsGo (lines : List String) (cur : List String)
     (acc : List String) : List String :=
   match lines with
-  | .nil => List.reverse (if List.isEmpty cur then acc else .cons
-      (String.trim (String.intercalate "\n" (List.reverse cur))) acc)
+  | .nil => Text.List.reverse (if Text.List.isEmpty cur then acc else .cons
+      (Text.String.trim (Text.String.intercalate "\n" (Text.List.reverse cur))) acc)
   | .cons line rest =>
-    if String.isEmpty (String.trim line) then
-      if List.isEmpty cur then Web.EditorModel.splitGoalsGo rest [] acc
+    if Text.String.isEmpty (Text.String.trim line) then
+      if Text.List.isEmpty cur then Web.EditorModel.splitGoalsGo rest [] acc
       else Web.EditorModel.splitGoalsGo rest []
-        (.cons (String.trim (String.intercalate "\n" (List.reverse cur))) acc)
+        (.cons (Text.String.trim (Text.String.intercalate "\n" (Text.List.reverse cur))) acc)
     else Web.EditorModel.splitGoalsGo rest (.cons line cur) acc
 
 /-- Split one goal state's text into its goals (blank-line separated, `no goals` and
 empty text as none). -/
 def Web.EditorModel.splitGoals (text : String) : List String :=
-  let trimmed := String.trim text;
-  if String.isEmpty trimmed || String.eq trimmed "no goals" then []
-  else Web.EditorModel.splitGoalsGo (String.splitOn trimmed "\n") [] []
+  let trimmed := Text.String.trim text;
+  if Text.String.isEmpty trimmed || Text.String.eq trimmed "no goals" then []
+  else Web.EditorModel.splitGoalsGo (Text.String.splitOn trimmed "\n") [] []
 
 /-- `wiz/plainGoal`: `{goals, rendered, range}` or null (`goals: []` is finished). -/
 def Web.EditorModel.lspGoalJson (text json : String) (offset : Nat) : String :=
@@ -1137,13 +1137,13 @@ def Web.EditorModel.lspGoalJson (text json : String) (offset : Nat) : String :=
   | .none => "null"
   | .some e => if !e.hasGoals then "null"
     else
-      let goals := List.concat (List.map Web.EditorModel.splitGoals e.goals);
+      let goals := Text.List.concat (Text.List.map Web.EditorModel.splitGoals e.goals);
       let rendered := match goals with
         | .nil => "no goals"
         | _ => String.append "```wiz\n" (String.append
-            (String.intercalate "\n\n" goals) "\n```");
+            (Text.String.intercalate "\n\n" goals) "\n```");
       Json.render (Json.mkObj
-        [ ("goals", Json.mkArr (List.map Json.mkStr goals))
+        [ ("goals", Json.mkArr (Text.List.map Json.mkStr goals))
         , ("rendered", Json.mkStr rendered)
         , ("range", Web.EditorModel.lspRange i e.start e.stop)
         ])
@@ -1152,9 +1152,9 @@ def Web.EditorModel.lspGoalJson (text json : String) (offset : Nat) : String :=
 range}` (kind is an LSP `CompletionItemKind`). -/
 def Web.EditorModel.lspDeclarationsJson (text json : String) : String :=
   let i := Web.EditorModel.lspDocIndex text json;
-  let decls := List.filter (fun e => String.eq e.kind "decl" && !(String.isEmpty e.name))
+  let decls := Text.List.filter (fun e => Text.String.eq e.kind "decl" && !(Text.String.isEmpty e.name))
     (Web.EditorModel.lspEntriesOf json);
-  Json.render (Json.mkArr (List.map (fun e => Json.mkObj
+  Json.render (Json.mkArr (Text.List.map (fun e => Json.mkObj
     [ ("label", Json.mkStr e.name)
     , ("kind", Json.ofNat (if e.hasCkind then e.ckind else 6))
     , ("detail", Json.mkStr e.detail)
@@ -1164,13 +1164,13 @@ def Web.EditorModel.lspDeclarationsJson (text json : String) : String :=
 /-- The declaration a source name denotes: an exact label, else a unique suffix match
 (`mk` for `T.mk`, as a constructor is used after a dot). -/
 def Web.EditorModel.lspDeclarationJson (text json name : String) : String :=
-  let decls := List.filter (fun e => String.eq e.kind "decl" && !(String.isEmpty e.name))
+  let decls := Text.List.filter (fun e => Text.String.eq e.kind "decl" && !(Text.String.isEmpty e.name))
     (Web.EditorModel.lspEntriesOf json);
-  let exact := List.find (fun e => String.eq e.name name) decls;
+  let exact := Text.List.find (fun e => Text.String.eq e.name name) decls;
   let found : Option Web.EditorModel.LspEntry := match exact with
     | .some e => .some e
     | .none =>
-      let suffix := List.filter (fun e => String.endsWith e.name (String.append "." name)) decls;
+      let suffix := Text.List.filter (fun e => Text.String.endsWith e.name (String.append "." name)) decls;
       match suffix with
       | .cons one rest => match rest with
         | .nil => .some one

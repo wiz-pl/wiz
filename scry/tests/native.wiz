@@ -14,13 +14,13 @@ import Scry.NativeLink
 
 def checkNat (label : String) (got want : Nat) : IO Unit :=
   match Nat.beq got want with
-  | .true => IO.println (label ++ ": " ++ Nat.repr got)
+  | .true => IO.println (label ++ ": " ++ Text.Nat.repr got)
   | .false => IO.bind
-      (IO.println (label ++ ": got " ++ Nat.repr got ++ ", want " ++ Nat.repr want))
+      (IO.println (label ++ ": got " ++ Text.Nat.repr got ++ ", want " ++ Text.Nat.repr want))
       (fun _ => Sys.Process.exit 1)
 
 def checkStr (label : String) (got want : String) : IO Unit :=
-  match String.eq got want with
+  match Text.String.eq got want with
   | .true => IO.println (label ++ ": " ++ got)
   | .false => IO.bind
       (IO.println (label ++ ": got \"" ++ got ++ "\", want \"" ++ want ++ "\""))
@@ -28,10 +28,10 @@ def checkStr (label : String) (got want : String) : IO Unit :=
 
 def showOpt (o : Option Scry.NodeId) : String := match o with
   | .none => "-"
-  | .some n => Nat.repr n.n
+  | .some n => Text.Nat.repr n.n
 
 def showSpan (s : Scry.Span) : String :=
-  "[" ++ Nat.repr s.start ++ "," ++ Nat.repr s.stop ++ ")"
+  "[" ++ Text.Nat.repr s.start ++ "," ++ Text.Nat.repr s.stop ++ ")"
 
 def malformed : Sys.EIO Unit := do
   r ← Sys.EIO.lift (Scry.Native.parseChecked "fixtures/broken.c");

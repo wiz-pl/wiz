@@ -204,9 +204,9 @@ def Scry.Wil.Val.beq (a b : Scry.Wil.Val) : Bool :=
 def Scry.Wil.Val.show (v : Scry.Wil.Val) : String :=
   match v with
   | .int _ s _ => match s, Scry.Wil.Val.isNeg v with
-    | .true, .true => String.append "-" (Nat.repr (Scry.Wil.Val.mag v))
-    | _, _ => Nat.repr (Scry.Wil.Val.bitsAt (Scry.Wil.Val.width v) v)
-  | .ptr b o => String.append "&" (String.append (Nat.repr b) (String.append "+" (Nat.repr o)))
+    | .true, .true => String.append "-" (Text.Nat.repr (Scry.Wil.Val.mag v))
+    | _, _ => Text.Nat.repr (Scry.Wil.Val.bitsAt (Scry.Wil.Val.width v) v)
+  | .ptr b o => String.append "&" (String.append (Text.Nat.repr b) (String.append "+" (Text.Nat.repr o)))
   | .nul => "null"
   | .undef => "undef"
 
@@ -461,7 +461,7 @@ def Scry.Wil.findFuncIn (ix : Scry.Wil.ProgramIndex) (name : String) : Option Sc
 /-- Compatibility lookup: one linear scan. Hot callers build `Scry.Wil.indexProgram` once
 and use `Scry.Wil.findFuncIn`; this wrapper keeps the old public signature for one-offs. -/
 def Scry.Wil.findFunc (p : Scry.Wil.Program) (name : String) : Option Scry.Wil.Func :=
-  List.find (fun f => String.eq f.name name) p.funcs
+  Text.List.find (fun f => Text.String.eq f.name name) p.funcs
 
 def Scry.Wil.Ty.width : Scry.Wil.Ty → Nat
   | .int w _ => w
@@ -571,12 +571,12 @@ partial def Scry.Wil.indexedBlocks : Nat → List Scry.Wil.Block → List (Scry.
 
 /-- A function's CFG edges: every block paired with each of its successors. -/
 def Scry.Wil.Func.cfg (fn : Scry.Wil.Func) : List (Scry.Wil.BlockId × Scry.Wil.BlockId) :=
-  List.concat (List.map (fun p => List.map (fun t => (p.1, t)) (Scry.Wil.Block.succs p.2))
+  Text.List.concat (Text.List.map (fun p => Text.List.map (fun t => (p.1, t)) (Scry.Wil.Block.succs p.2))
     (Scry.Wil.indexedBlocks 0 fn.blocks))
 
 /-- Every CFG target names a block of the function. -/
 def Scry.Wil.Func.cfgValid (fn : Scry.Wil.Func) : Bool :=
-  List.all (fun e => Nat.lt e.2.index (List.length fn.blocks)) (Scry.Wil.Func.cfg fn)
+  Text.List.all (fun e => Nat.lt e.2.index (List.length fn.blocks)) (Scry.Wil.Func.cfg fn)
 
 -- ## Register files and block memory
 
@@ -616,11 +616,11 @@ def Scry.Wil.memLoad (m : Scry.Wil.Mem) (p : Scry.Wil.Val) : Except String Scry.
   match p with
   | .nul => .error "null dereference"
   | .ptr b o => match Scry.Wil.memGetBlock m b with
-    | .none => .error (String.append "load: no block " (Nat.repr b))
+    | .none => .error (String.append "load: no block " (Text.Nat.repr b))
     | .some blk => match blk.alive with
-      | .false => .error (String.append "load: freed block " (Nat.repr b))
+      | .false => .error (String.append "load: freed block " (Text.Nat.repr b))
       | .true => match Scry.Wil.listNth blk.cells o with
-        | .none => .error (String.append "load: out of bounds at " (String.append (Nat.repr b) (String.append "+" (Nat.repr o))))
+        | .none => .error (String.append "load: out of bounds at " (String.append (Text.Nat.repr b) (String.append "+" (Text.Nat.repr o))))
         | .some v => .ok v
   | _ => .error "load: not a pointer"
 
@@ -628,11 +628,11 @@ def Scry.Wil.memStore (m : Scry.Wil.Mem) (p : Scry.Wil.Val) (v : Scry.Wil.Val) :
   match p with
   | .nul => .error "null dereference"
   | .ptr b o => match Scry.Wil.memGetBlock m b with
-    | .none => .error (String.append "store: no block " (Nat.repr b))
+    | .none => .error (String.append "store: no block " (Text.Nat.repr b))
     | .some blk => match blk.alive with
-      | .false => .error (String.append "store: freed block " (Nat.repr b))
+      | .false => .error (String.append "store: freed block " (Text.Nat.repr b))
       | .true => match Scry.Wil.listNth blk.cells o with
-        | .none => .error (String.append "store: out of bounds at " (String.append (Nat.repr b) (String.append "+" (Nat.repr o))))
+        | .none => .error (String.append "store: out of bounds at " (String.append (Text.Nat.repr b) (String.append "+" (Text.Nat.repr o))))
         | .some _ => .ok (Scry.Wil.memPutBlock m b (Scry.Wil.MemBlock.mk .true (Scry.Wil.listSetAt blk.cells o v)))
   | _ => .error "store: not a pointer"
 
@@ -640,9 +640,9 @@ def Scry.Wil.memFree (m : Scry.Wil.Mem) (p : Scry.Wil.Val) : Except String Scry.
   match p with
   | .nul => .error "free: null"
   | .ptr b _ => match Scry.Wil.memGetBlock m b with
-    | .none => .error (String.append "free: no block " (Nat.repr b))
+    | .none => .error (String.append "free: no block " (Text.Nat.repr b))
     | .some blk => match blk.alive with
-      | .false => .error (String.append "free: double free of block " (Nat.repr b))
+      | .false => .error (String.append "free: double free of block " (Text.Nat.repr b))
       | .true => .ok (Scry.Wil.memPutBlock m b (Scry.Wil.MemBlock.mk .false blk.cells))
   | _ => .error "free: not a pointer"
 
@@ -685,7 +685,7 @@ def Scry.Wil.lookupReg (i : Nat) : List (Nat × Scry.Wil.Val) → Option Scry.Wi
 def Scry.Wil.getReg (fr : Scry.Wil.Frame) (x : Scry.Wil.Var) : Except String Scry.Wil.Val :=
   match Scry.Wil.lookupReg x.index fr.regs with
   | .some v => .ok v
-  | .none => .error (String.append "unbound register " (Nat.repr x.index))
+  | .none => .error (String.append "unbound register " (Text.Nat.repr x.index))
 
 def Scry.Wil.setReg (i : Nat) (v : Scry.Wil.Val) (regs : List (Nat × Scry.Wil.Val)) : List (Nat × Scry.Wil.Val) :=
   match regs with
@@ -976,26 +976,26 @@ arguments; the other names are the primitives of the memory model (`atomic_add` 
 step, `fence` is a no-op under sequential consistency). A sequential `Scry.Wil.run` of a
 program that calls one of these faults (`no such function`), exactly as before. -/
 def Scry.Wil.syncOf (name : String) : Option Scry.Wil.SyncOp :=
-  if String.eq name "lock" then .some .lockOp
-  else if String.eq name "unlock" then .some .unlockOp
-  else if String.eq name "join" then .some .joinOp
-  else if String.eq name "atomic_add" then .some .atomicAdd
-  else if String.eq name "fence" then .some .fenceOp
-  else if String.startsWith name "spawn:" then .some (.spawn (String.drop 6 name))
+  if Text.String.eq name "lock" then .some .lockOp
+  else if Text.String.eq name "unlock" then .some .unlockOp
+  else if Text.String.eq name "join" then .some .joinOp
+  else if Text.String.eq name "atomic_add" then .some .atomicAdd
+  else if Text.String.eq name "fence" then .some .fenceOp
+  else if Text.String.startsWith name "spawn:" then .some (.spawn (Text.String.drop 6 name))
   else .none
 
 -- ## Thread and configuration helpers
 
 def Scry.Wil.threadOf (c : Scry.Wil.CConfig) (tid : Nat) : Option Scry.Wil.Thread :=
-  List.find (fun t => Nat.beq t.id tid) c.threads
+  Text.List.find (fun t => Nat.beq t.id tid) c.threads
 
 def Scry.Wil.setThread (ts : List Scry.Wil.Thread) (t : Scry.Wil.Thread) : List Scry.Wil.Thread :=
-  List.map (fun u => match Nat.beq u.id t.id with
+  Text.List.map (fun u => match Nat.beq u.id t.id with
     | .true => t
     | .false => u) ts
 
 def Scry.Wil.regionOf (c : Scry.Wil.CConfig) (b : Nat) : Scry.Wil.Region :=
-  match List.find (fun p => Nat.beq p.1 b) c.regions with
+  match Text.List.find (fun p => Nat.beq p.1 b) c.regions with
   | .none => Scry.Wil.Region.shared
   | .some p => p.2
 
@@ -1026,12 +1026,12 @@ def Scry.Wil.resultOf (c : Scry.Wil.CConfig) (tid : Nat) : Option Scry.Wil.Val :
 
 /-- The runnable thread ids, in ascending order (the threads list is ascending). -/
 def Scry.Wil.runnableIds (c : Scry.Wil.CConfig) : List Nat :=
-  List.map (fun t => t.id) (List.filter (fun t => match t.status with
+  Text.List.map (fun t => t.id) (Text.List.filter (fun t => match t.status with
     | .runnable => .true
     | _ => .false) c.threads)
 
 def Scry.Wil.allFinished (c : Scry.Wil.CConfig) : Bool :=
-  List.all (fun t => match t.status with
+  Text.List.all (fun t => match t.status with
     | .done _ => .true
     | _ => .false) c.threads
 
@@ -1043,14 +1043,14 @@ def Scry.Wil.waitOver (c : Scry.Wil.CConfig) (w : Scry.Wil.Wait) : Bool :=
     | .some t => match t.status with
       | .done _ => .true
       | _ => .false
-  | .lock id => match List.find (fun p => Nat.beq p.1 id) c.locks with
+  | .lock id => match Text.List.find (fun p => Nat.beq p.1 id) c.locks with
     | .none => .true
     | .some _ => .false
 
 /-- Wake every blocked thread whose wait is over. Waking is not a step: it only changes
 a status, and the driver does it before choosing a thread. -/
 def Scry.Wil.wake (c : Scry.Wil.CConfig) : Scry.Wil.CConfig :=
-  { c with threads := List.map (fun t => match t.status with
+  { c with threads := Text.List.map (fun t => match t.status with
       | .blocked w => match Scry.Wil.waitOver c w with
         | .true => { t with status := .runnable }
         | .false => t
@@ -1124,7 +1124,7 @@ def Scry.Wil.ptrCheck (c : Scry.Wil.CConfig) (t : Scry.Wil.Thread) (fr : Scry.Wi
       | .shared => .ok ()
       | .local o => match Nat.beq o t.id with
         | .true => .ok ()
-        | .false => .error ("cross-thread access to a block local to thread " ++ Nat.repr o)
+        | .false => .error ("cross-thread access to a block local to thread " ++ Text.Nat.repr o)
     | _ => .ok ()
 
 /-- The region check for the instruction at the thread's `pc`: the sequential accesses
@@ -1165,7 +1165,7 @@ def Scry.Wil.syncStep (c : Scry.Wil.CConfig) (t : Scry.Wil.Thread) (fr : Scry.Wi
       | .error m => .fault m
       | .ok v => match v with
         | .int _ _ bits => match Scry.Wil.threadOf c bits with
-          | .none => .fault ("join: no thread " ++ Nat.repr bits)
+          | .none => .fault ("join: no thread " ++ Text.Nat.repr bits)
           | .some u => match u.status with
             | .done rv =>
               let t' := match dest with
@@ -1181,7 +1181,7 @@ def Scry.Wil.syncStep (c : Scry.Wil.CConfig) (t : Scry.Wil.Thread) (fr : Scry.Wi
       | .error m => .fault m
       | .ok v => match Scry.Wil.lockIdOf v with
         | .none => .fault "lock: not a lock handle"
-        | .some l => match List.find (fun p => Nat.beq p.1 l) c.locks with
+        | .some l => match Text.List.find (fun p => Nat.beq p.1 l) c.locks with
           | .none =>
             .next { c with locks := List.cons (l, t.id) c.locks,
                             threads := Scry.Wil.setThread c.threads
@@ -1196,13 +1196,13 @@ def Scry.Wil.syncStep (c : Scry.Wil.CConfig) (t : Scry.Wil.Thread) (fr : Scry.Wi
       | .error m => .fault m
       | .ok v => match Scry.Wil.lockIdOf v with
         | .none => .fault "unlock: not a lock handle"
-        | .some l => match List.find (fun p => Nat.beq p.1 l) c.locks with
+        | .some l => match Text.List.find (fun p => Nat.beq p.1 l) c.locks with
           | .none => .fault "unlock: not held"
           | .some p => match Nat.beq p.2 t.id with
             | .false => .fault "unlock: not held by this thread"
             | .true =>
-              let t' := Scry.Wil.advanceHead { t with held := List.filter (fun k => Bool.not (Nat.beq k l)) t.held };
-              .next { c with locks := List.filter (fun q => Bool.not (Nat.beq q.1 l)) c.locks,
+              let t' := Scry.Wil.advanceHead { t with held := Text.List.filter (fun k => Bool.not (Nat.beq k l)) t.held };
+              .next { c with locks := Text.List.filter (fun q => Bool.not (Nat.beq q.1 l)) c.locks,
                               threads := Scry.Wil.setThread c.threads t' }
   | .atomicAdd => match args with
     | .cons p (.cons v _) => match Scry.Wil.getReg fr p, Scry.Wil.getReg fr v with
@@ -1228,7 +1228,7 @@ reserved call at its `pc`. The store is read and written whole, so the model is
 sequentially consistent. -/
 def Scry.Wil.cstep (c : Scry.Wil.CConfig) (tid : Nat) : Scry.Wil.CStepResult :=
   match Scry.Wil.threadOf c tid with
-  | .none => .fault ("no thread " ++ Nat.repr tid)
+  | .none => .fault ("no thread " ++ Text.Nat.repr tid)
   | .some t => match t.status with
     | .done _ => .fault "step: thread has finished"
     | .blocked _ => .fault "step: thread is blocked"
@@ -1265,7 +1265,7 @@ def Scry.Wil.schedFirst : Scry.Wil.Sched := fun _ _ ids => match ids with
   | .nil => 0
 
 def Scry.Wil.schedRoundRobin : Scry.Wil.Sched := fun _ last ids =>
-  match List.find (fun i => Nat.lt last i) ids with
+  match Text.List.find (fun i => Nat.lt last i) ids with
   | .some i => i
   | .none => match ids with
     | .cons i _ => i
@@ -1299,7 +1299,7 @@ def Scry.Wil.COut.show : Scry.Wil.COut → String
   | .allDone => "all-done"
   | .deadlock => "deadlock"
   | .outOfFuel => "out-of-fuel"
-  | .fault tid m => "fault t" ++ Nat.repr tid ++ ": " ++ m
+  | .fault tid m => "fault t" ++ Text.Nat.repr tid ++ ": " ++ m
   | .badEntry m => "bad-entry: " ++ m
 
 /-- The outcome of a bounded run, the ids that moved in order, and the configuration it
@@ -1312,23 +1312,23 @@ structure Scry.Wil.CRun where
 def Scry.Wil.CRun.valueOf (r : Scry.Wil.CRun) (tid : Nat) : Option Scry.Wil.Val := Scry.Wil.resultOf r.final tid
 
 /-- The run's trace as `"0,1,1,0"`. -/
-def Scry.Wil.showIds (xs : List Nat) : String := String.intercalate "," (List.map Nat.repr xs)
+def Scry.Wil.showIds (xs : List Nat) : String := Text.String.intercalate "," (Text.List.map Text.Nat.repr xs)
 
 partial def Scry.Wil.crunAux (sched : Scry.Wil.Sched) (fuel last : Nat) (c : Scry.Wil.CConfig)
     (acc : List Nat) : Scry.Wil.CRun :=
   match fuel with
-  | .zero => Scry.Wil.CRun.mk .outOfFuel (List.reverse acc) c
+  | .zero => Scry.Wil.CRun.mk .outOfFuel (Text.List.reverse acc) c
   | .succ k =>
     let c0 := Scry.Wil.wake c;
     match Scry.Wil.allFinished c0 with
-    | .true => Scry.Wil.CRun.mk .allDone (List.reverse acc) c0
+    | .true => Scry.Wil.CRun.mk .allDone (Text.List.reverse acc) c0
     | .false => match Scry.Wil.runnableIds c0 with
-      | .nil => Scry.Wil.CRun.mk .deadlock (List.reverse acc) c0
+      | .nil => Scry.Wil.CRun.mk .deadlock (Text.List.reverse acc) c0
       | ids =>
         let tid := sched (List.length acc) last ids;
         match Scry.Wil.cstep c0 tid with
         | .next c' => Scry.Wil.crunAux sched k tid c' (List.cons tid acc)
-        | .fault m => Scry.Wil.CRun.mk (.fault tid m) (List.reverse acc) c0
+        | .fault m => Scry.Wil.CRun.mk (.fault tid m) (Text.List.reverse acc) c0
 
 /-- Run `c` for at most `fuel` micro-steps, letting `sched` choose a runnable thread at
 every step. **One interleaving**, not all of them: a different scheduler may return a

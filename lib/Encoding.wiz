@@ -52,7 +52,7 @@ def Encoding.hexChars : List Word.U8 → List Char → List Char
 
 /-- The bytes of `bs` as lower-case hex: `"deadbeef"` for four bytes. -/
 def Encoding.hexEncode (bs : List Word.U8) : String :=
-  String.ofChars (List.reverse (Encoding.hexChars bs .nil))
+  Text.String.ofChars (Text.List.reverse (Encoding.hexChars bs .nil))
 
 /-- The value of a hex digit, upper or lower case; `none` for anything else. -/
 def Encoding.hexValue (c : Char) : Option Nat :=
@@ -82,7 +82,7 @@ def Encoding.hexDecodeGo : List Char → Option Nat → Except String (List Word
 
 /-- The bytes spelled by hex `text` (either case), or why it is not hex. -/
 def Encoding.hexDecode (text : String) : Except String (List Word.U8) :=
-  Encoding.hexDecodeGo (String.chars text) .none
+  Encoding.hexDecodeGo (Text.String.chars text) .none
 
 -- ## Base64
 
@@ -144,7 +144,7 @@ def Encoding.base64Chars : List Word.U8 → Nat → Nat → List Char → List C
 
 /-- The bytes of `bs` as standard base64 with padding: `"Zm9vYmFy"` for `foobar`. -/
 def Encoding.base64Encode (bs : List Word.U8) : String :=
-  String.ofChars (List.reverse (Encoding.base64Chars bs 0 0 .nil))
+  Text.String.ofChars (Text.List.reverse (Encoding.base64Chars bs 0 0 .nil))
 
 /-- The three bytes of a full base64 group whose four values are `v0`–`v3`. -/
 def Encoding.base64Bytes (v0 v1 v2 v3 : Nat) : List Word.U8 :=
@@ -170,7 +170,7 @@ def Encoding.base64DecodeGo : List Char → List Nat → Nat → Except String (
       | _ => .error "base64: length is not a multiple of 4"
     | _ => .error "base64: misplaced padding"
   | .cons c rest, quad, pad =>
-    if Char.eq c (Char.mk 61) then
+    if Text.Char.eq c (Char.mk 61) then
       if Nat.lt 1 pad then .error "base64: misplaced padding"
       else if Nat.lt (List.length quad) 2 then .error "base64: misplaced padding"
       else Encoding.base64DecodeGo rest quad (Nat.add pad 1)
@@ -186,7 +186,7 @@ def Encoding.base64DecodeGo : List Char → List Nat → Nat → Except String (
 
 /-- The bytes spelled by base64 `text`, or why it is not base64. -/
 def Encoding.base64Decode (text : String) : Except String (List Word.U8) :=
-  Encoding.base64DecodeGo (String.chars text) .nil 0
+  Encoding.base64DecodeGo (Text.String.chars text) .nil 0
 
 -- ## Bytes
 

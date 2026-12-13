@@ -11,7 +11,7 @@ one can be a map key.
 The class is here rather than in `Data.PMap` because the module that owns the key
 ordering must be importable by `Data.PMap` and `Text`, while `Data.PMap` imports `Nat`
 and `Word`; this module imports those two and `Text` (for `Compare.String.compare`), so there is
-no cycle. `Text` owns `BEq`/`DecidableEq` (lib/Text.wiz) and `Class.wiz` owns
+no cycle. `Text` owns `Text.BEq`/`Text.DecidableEq` (lib/Text.wiz) and `Class.wiz` owns
 `LE`/`LT`/`Equiv`, one level below `Nat`; neither needs `Compare`.
 
 Instances are provided for `Nat` (through the native `Nat.lt`/`Nat.beq`), `Word.U64`
@@ -51,9 +51,9 @@ instance : Compare Word.U64 := Compare.mk Compare.U64.cmp
 
 /-- Three-way comparison of strings, lexicographic by code point (a proper prefix is
 smaller). -/
-def Compare.String.compare (a b : String) : Nat.Ordering := match String.lt a b with
+def Compare.String.compare (a b : String) : Nat.Ordering := match Text.String.lt a b with
   | .true => .lt
-  | .false => match String.eq a b with
+  | .false => match Text.String.eq a b with
     | .true => .eq
     | .false => .gt
 /-- Strings are compared lexicographically by `Compare.String.compare`, so `PMap String V` and

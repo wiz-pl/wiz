@@ -18,9 +18,9 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
 
 def checkNat (label : String) (got want : Nat) : Sys.EIO Unit :=
   Sys.EIO.lift (match Nat.beq got want with
-    | .true => IO.println (label ++ ": " ++ Nat.repr got)
+    | .true => IO.println (label ++ ": " ++ Text.Nat.repr got)
     | .false => IO.bind
-        (IO.println (label ++ ": got " ++ Nat.repr got ++ ", want " ++ Nat.repr want))
+        (IO.println (label ++ ": got " ++ Text.Nat.repr got ++ ", want " ++ Text.Nat.repr want))
         (fun _ => Sys.Process.exit 1))
 
 def isEmpty (o : Option Scry.Fuzz.FuzzSpan) : Bool := match o with
@@ -37,13 +37,13 @@ def main : IO Unit := Sys.EIO.toIO (do
   check "broken: one root" (Nat.beq x.roots 1);
   check "broken: root starts at 0" (Nat.beq x.root.span.start 0);
   check "broken: root stops at EOF" (Nat.beq x.root.span.stop 34);
-  check "broken: root kind" (String.eq x.root.kind "translation_unit");
+  check "broken: root kind" (Text.String.eq x.root.kind "translation_unit");
   check "broken: not truncated" (Bool.not x.truncated);
 
   let first := match x.errorSpans with
     | .cons s _ => s
     | .nil => x.root;
-  check "broken: first error is ERROR" (String.eq first.status "ERROR");
+  check "broken: first error is ERROR" (Text.String.eq first.status "ERROR");
   check "broken: first error is on line 1" (Nat.beq first.line 1);
   check "broken: first error has a span" (Nat.le first.span.start first.span.stop);
 
@@ -58,12 +58,12 @@ def main : IO Unit := Sys.EIO.toIO (do
     (isEmpty (Scry.Fuzz.fuzzBestAt p.text p.cst (Nat.succ x.bytes)));
 
   let j := Json.render (Scry.Fuzz.fuzzInputJsonAt p (.some first.span.start));
-  check "json: format" (String.contains j "\"format\":\"scry-fuzz-input\"");
-  check "json: dynamic kind" (String.contains j "\"kind\":\"dynamic\"");
-  check "json: crash offset" (String.contains j "\"crash_offset\":");
-  check "json: crash span" (String.contains j "\"crash_span\":{\"node\":");
-  check "json: error spans" (String.contains j "\"error_spans\":[");
+  check "json: format" (Text.String.contains j "\"format\":\"scry-fuzz-input\"");
+  check "json: dynamic kind" (Text.String.contains j "\"kind\":\"dynamic\"");
+  check "json: crash offset" (Text.String.contains j "\"crash_offset\":");
+  check "json: crash span" (Text.String.contains j "\"crash_span\":{\"node\":");
+  check "json: error spans" (Text.String.contains j "\"error_spans\":[");
   let j0 := Json.render (Scry.Fuzz.fuzzInputJsonAt p .none);
-  check "json: no offset is null" (String.contains j0 "\"crash_span\":null");
-  check "json: no crash offset is null" (String.contains j0 "\"crash_offset\":null")
+  check "json: no offset is null" (Text.String.contains j0 "\"crash_span\":null");
+  check "json: no crash offset is null" (Text.String.contains j0 "\"crash_offset\":null")
 )

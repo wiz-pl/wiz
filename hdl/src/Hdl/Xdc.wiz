@@ -122,6 +122,6 @@ def Hdl.Xdc.XPin.rename (name : String) : Hdl.Xdc.XPin → Hdl.Xdc.XPin
   | .bus _ ps => .bus name ps
 def Hdl.Xdc.XPin.take (k : Nat) : Hdl.Xdc.XPin → Hdl.Xdc.XPin
   | .one p pin => .one p pin
-  | .bus p ps => match List.take k ps with
+  | .bus p ps => match Text.List.take k ps with
     | .cons pin .nil => .one p pin
     | qs => .bus p qs

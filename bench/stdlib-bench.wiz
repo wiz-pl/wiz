@@ -254,7 +254,7 @@ def chunk : String := "abcdefghij"
 def textChunks : Nat → List String → List String
   | .zero, acc => acc
   | .succ k, acc => textChunks k (.cons chunk acc)
-def textOf (n : Nat) : String := String.join (textChunks n .nil)
+def textOf (n : Nat) : String := Text.String.join (textChunks n .nil)
 
 def splitChunk : String := "abc,"
 def splitChunks : Nat → List String → List String
@@ -263,38 +263,38 @@ def splitChunks : Nat → List String → List String
 
 def splitLengths : List String → Nat → Nat
   | .nil, acc => acc
-  | .cons s ss, acc => splitLengths ss (digest acc (String.length s))
+  | .cons s ss, acc => splitLengths ss (digest acc (Text.String.length s))
 
-def comma : String := String.singleton (Char.mk 44)
+def comma : String := Text.String.singleton (Char.mk 44)
 def splitPasses (s : String) : Nat → Nat → Nat
   | .zero, acc => acc
-  | .succ k, acc => splitPasses s k (digest acc (splitLengths (String.splitOn s comma) 0))
+  | .succ k, acc => splitPasses s k (digest acc (splitLengths (Text.String.splitOn s comma) 0))
 
-def runTextSplit (n : Nat) : Nat := splitPasses (String.join (splitChunks n .nil)) 8 0
+def runTextSplit (n : Nat) : Nat := splitPasses (Text.String.join (splitChunks n .nil)) 8 0
 
-def zRep : String := String.singleton (Char.mk 90)
+def zRep : String := Text.String.singleton (Char.mk 90)
 def replacePasses (s : String) : Nat → Nat → Nat
   | .zero, acc => acc
   | .succ k, acc =>
-    let r := String.replace s comma zRep;
-    replacePasses s k (digest acc (digest (String.length r) (String.length (String.take 8 r))))
+    let r := Text.String.replace s comma zRep;
+    replacePasses s k (digest acc (digest (Text.String.length r) (Text.String.length (Text.String.take 8 r))))
 
-def runTextReplace (n : Nat) : Nat := replacePasses (String.join (splitChunks n .nil)) 8 0
+def runTextReplace (n : Nat) : Nat := replacePasses (Text.String.join (splitChunks n .nil)) 8 0
 
 def trimPasses (s : String) : Nat → Nat → Nat
   | .zero, acc => acc
   | .succ k, acc =>
-    let r := String.trim s;
-    trimPasses s k (digest acc (digest (String.length r) (String.length (String.take 8 r))))
+    let r := Text.String.trim s;
+    trimPasses s k (digest acc (digest (Text.String.length r) (Text.String.length (Text.String.take 8 r))))
 
 def runTextTrim (n : Nat) : Nat :=
-  let s := String.join (splitChunks n .nil);
+  let s := Text.String.join (splitChunks n .nil);
   let padded := String.append "  " (String.append s "  ");
   trimPasses padded 8 0
 
 def textEqGo (a b : String) : Nat → Nat → Nat
   | .zero, acc => acc
-  | .succ k, acc => textEqGo a b k (digest acc (match String.eq a b with
+  | .succ k, acc => textEqGo a b k (digest acc (match Text.String.eq a b with
     | .true => 1
     | .false => 0))
 
@@ -306,14 +306,14 @@ def runTextEq (n : Nat) : Nat :=
 def suffixPasses (s p : String) : Nat → Nat → Nat
   | .zero, acc => acc
   | .succ k, acc =>
-    let e := String.endsWith s p;
-    let st := String.stripSuffix s p;
-    let d := String.dropEnd 10 s;
+    let e := Text.String.endsWith s p;
+    let st := Text.String.stripSuffix s p;
+    let d := Text.String.dropEnd 10 s;
     suffixPasses s p k (digest acc (digest (match e with
       | .true => 1
       | .false => 0) (digest (match st with
-        | .some r => String.length r
-        | .none => 0) (String.length d))))
+        | .some r => Text.String.length r
+        | .none => 0) (Text.String.length d))))
 
 def runTextSuffix (n : Nat) : Nat := suffixPasses (textOf n) chunk 3 0
 
@@ -398,10 +398,10 @@ def runEgraph (n : Nat) : Nat :=
 -- ## driver
 
 def run (mode : String) (n : Nat) : Nat :=
-  if String.eq mode "strmap-insert" then runStrMapInsert n else if String.eq mode "strmap-find" then runStrMapFind n else if String.eq mode "strmap-miss" then runStrMapMiss n else if String.eq mode "strmap-iterate" then runStrMapIterate n else if String.eq mode "array-push" then runArrayPush n else if String.eq mode "array-index" then runArrayIndex n else if String.eq mode "array-map" then runArrayMap n else if String.eq mode "array-fold" then runArrayFold n else if String.eq mode "bytes-append" then runBytesAppend n else if String.eq mode "bytes-slice" then runBytesSlice n else if String.eq mode "bytes-compare" then runBytesCompare n else if String.eq mode "str-append" then runStrAppend n else if String.eq mode "str-push" then runStrPush n else if String.eq mode "str-join" then runStrJoin n else if String.eq mode "text-split" then runTextSplit n else if String.eq mode "text-replace" then runTextReplace n else if String.eq mode "text-trim" then runTextTrim n else if String.eq mode "text-eq" then runTextEq n else if String.eq mode "text-suffix" then runTextSuffix n else if String.eq mode "sort" then runSort n else if String.eq mode "hash" then runHash n else if String.eq mode "list-index" then runListIndex n else if String.eq mode "egraph" then runEgraph n else 0
+  if Text.String.eq mode "strmap-insert" then runStrMapInsert n else if Text.String.eq mode "strmap-find" then runStrMapFind n else if Text.String.eq mode "strmap-miss" then runStrMapMiss n else if Text.String.eq mode "strmap-iterate" then runStrMapIterate n else if Text.String.eq mode "array-push" then runArrayPush n else if Text.String.eq mode "array-index" then runArrayIndex n else if Text.String.eq mode "array-map" then runArrayMap n else if Text.String.eq mode "array-fold" then runArrayFold n else if Text.String.eq mode "bytes-append" then runBytesAppend n else if Text.String.eq mode "bytes-slice" then runBytesSlice n else if Text.String.eq mode "bytes-compare" then runBytesCompare n else if Text.String.eq mode "str-append" then runStrAppend n else if Text.String.eq mode "str-push" then runStrPush n else if Text.String.eq mode "str-join" then runStrJoin n else if Text.String.eq mode "text-split" then runTextSplit n else if Text.String.eq mode "text-replace" then runTextReplace n else if Text.String.eq mode "text-trim" then runTextTrim n else if Text.String.eq mode "text-eq" then runTextEq n else if Text.String.eq mode "text-suffix" then runTextSuffix n else if Text.String.eq mode "sort" then runSort n else if Text.String.eq mode "hash" then runHash n else if Text.String.eq mode "list-index" then runListIndex n else if Text.String.eq mode "egraph" then runEgraph n else 0
 
 def argN : List String → Nat
-  | .cons _ (.cons s _) => match String.parseNat s with
+  | .cons _ (.cons s _) => match Text.String.parseNat s with
     | .some n => n
     | .none => 1000
   | _ => 1000
@@ -410,7 +410,7 @@ def argMode : List String → String
   | .nil => "all"
 
 def defaultN (mode : String) : Nat :=
-  if String.eq mode "strmap-insert" then 200000 else if String.eq mode "strmap-find" then 200000 else if String.eq mode "strmap-miss" then 200000 else if String.eq mode "strmap-iterate" then 200000 else if String.eq mode "array-push" then 2000000 else if String.eq mode "array-index" then 500000 else if String.eq mode "array-map" then 1000000 else if String.eq mode "array-fold" then 1000000 else if String.eq mode "bytes-append" then 2000000 else if String.eq mode "bytes-slice" then 2000000 else if String.eq mode "bytes-compare" then 2000000 else if String.eq mode "str-append" then 10000 else if String.eq mode "str-push" then 200000 else if String.eq mode "str-join" then 10000 else if String.eq mode "text-split" then 40000 else if String.eq mode "text-replace" then 40000 else if String.eq mode "text-trim" then 40000 else if String.eq mode "text-eq" then 40000 else if String.eq mode "text-suffix" then 40000 else if String.eq mode "sort" then 100000 else if String.eq mode "hash" then 300000 else if String.eq mode "list-index" then 4000 else if String.eq mode "egraph" then 3000 else 1000
+  if Text.String.eq mode "strmap-insert" then 200000 else if Text.String.eq mode "strmap-find" then 200000 else if Text.String.eq mode "strmap-miss" then 200000 else if Text.String.eq mode "strmap-iterate" then 200000 else if Text.String.eq mode "array-push" then 2000000 else if Text.String.eq mode "array-index" then 500000 else if Text.String.eq mode "array-map" then 1000000 else if Text.String.eq mode "array-fold" then 1000000 else if Text.String.eq mode "bytes-append" then 2000000 else if Text.String.eq mode "bytes-slice" then 2000000 else if Text.String.eq mode "bytes-compare" then 2000000 else if Text.String.eq mode "str-append" then 10000 else if Text.String.eq mode "str-push" then 200000 else if Text.String.eq mode "str-join" then 10000 else if Text.String.eq mode "text-split" then 40000 else if Text.String.eq mode "text-replace" then 40000 else if Text.String.eq mode "text-trim" then 40000 else if Text.String.eq mode "text-eq" then 40000 else if Text.String.eq mode "text-suffix" then 40000 else if Text.String.eq mode "sort" then 100000 else if Text.String.eq mode "hash" then 300000 else if Text.String.eq mode "list-index" then 4000 else if Text.String.eq mode "egraph" then 3000 else 1000
 
 def modes : List String :=
   .cons "strmap-insert" (.cons "strmap-find" (.cons "strmap-miss" (.cons "strmap-iterate" (.cons "array-push" (.cons "array-index" (.cons "array-map" (.cons "array-fold" (.cons "bytes-append" (.cons "bytes-slice" (.cons "bytes-compare" (.cons "str-append" (.cons "str-push" (.cons "str-join" (.cons "text-split" (.cons "text-replace" (.cons "text-trim" (.cons "text-eq" (.cons "text-suffix" (.cons "sort" (.cons "hash" (.cons "list-index" (.cons "egraph" .nil))))))))))))))))))))))
@@ -426,7 +426,7 @@ def printOne (m : String) (n : Nat) : IO Unit :=
 
 def main : IO Unit := IO.bind IO.args (fun as => match as with
   | .nil => printModes modes
-  | .cons m (.cons s _) => match String.parseNat s with
+  | .cons m (.cons s _) => match Text.String.parseNat s with
     | .some n => printOne m n
     | .none => printOne m (defaultN m)
   | .cons m .nil => printOne m (defaultN m))

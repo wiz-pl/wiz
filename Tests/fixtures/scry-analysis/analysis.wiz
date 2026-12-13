@@ -77,7 +77,7 @@ def leave (n : Nat) : IO Unit := do
   | .error _ => Sys.Process.exit n
 
 def main : IO Unit := do
-  match String.eq manifest.revision.kind "unset" with
+  match Text.String.eq manifest.revision.kind "unset" with
   | .true => do
     IO.println "no graph manifest: run the ingest command first";
     leave 2
@@ -95,8 +95,8 @@ def main : IO Unit := do
         match Nat.beq gen manifest.gen with
         | .false => do
           IO.println (String.append "revision: the store is at generation "
-            (String.append (Nat.repr gen) (String.append ", the manifest at "
-              (String.append (Nat.repr manifest.gen) ": run ingest"))));
+            (String.append (Text.Nat.repr gen) (String.append ", the manifest at "
+              (String.append (Text.Nat.repr manifest.gen) ": run ingest"))));
           leave 3
         | .true => match Scry.AnalysisFile.sameView manifest.view live with
           | .false => do
@@ -105,5 +105,5 @@ def main : IO Unit := do
           | .true => do
             IO.println (Scry.AnalysisFile.renderClaim claim);
             IO.println (String.append "call_expression nodes: "
-              (Nat.repr (List.length graphView.calls)));
+              (Text.Nat.repr (List.length graphView.calls)));
             IO.println (String.append "widget: " display)

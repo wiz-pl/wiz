@@ -23,7 +23,7 @@ def xsP : List Nat := .cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 (.con
 def aluOut : List Nat := Hdl.Pipe.runPacked alu3 xsP
 
 def aluNetOk : Bool :=
-  Bool.and (BEq.beq aluOut (Hdl.Pipe.simNet .true alu3 xsP)) (BEq.beq aluOut (Hdl.Pipe.simNet .false alu3 xsP))
+  Bool.and (Text.BEq.beq aluOut (Hdl.Pipe.simNet .true alu3 xsP)) (Text.BEq.beq aluOut (Hdl.Pipe.simNet .false alu3 xsP))
 
 def aluVerilog : String := Hdl.Pipe.verilog "alu3" alu3
 
@@ -103,7 +103,7 @@ def expectedData : List Nat := .cons 13 (.cons 18 (.cons 23 (.cons 28 (.cons 33 
 #eval ((Hdl.Core.map (fun (t : Nat × Nat × Nat) => t.2.1) (Hdl.Core.map fout (Hdl.Pipe.Flow.run gen3 genTrace)),
   Hdl.Core.map (fun (t : Nat × Nat × Nat) => t.1) (Hdl.Core.map fout (Hdl.Pipe.Flow.run gen3 genTrace))) : List Nat × List Nat)
 #eval transfers (Hdl.Core.map fout (Hdl.Pipe.Flow.run gen3 genTrace)) genReady
-#eval BEq.beq (transfers (Hdl.Core.map fout (Hdl.Pipe.Flow.run gen3 genTrace)) genReady) expectedData
+#eval Text.BEq.beq (transfers (Hdl.Core.map fout (Hdl.Pipe.Flow.run gen3 genTrace)) genReady) expectedData
 #eval Hdl.Core.map (fun (t : Nat × Nat × Nat) => t.2.2) (Hdl.Core.map fout (Hdl.Pipe.Flow.run gen3 genTrace))
 
 ------------------------------------------------------------------------------------
@@ -135,9 +135,9 @@ def main : IO Unit := do
   let fA := Hdl.Sim.Core.Circuit.simFast alu3.circuit (Hdl.Core.map (Hdl.Core.HwTy.unpack B8) xsP);
   let vF := Hdl.Core.Circuit.runLeaves (Hdl.Pipe.Flow.toCircuit flow3) throughTrace;
   let fF := Hdl.Sim.Core.Circuit.simFast (Hdl.Pipe.Flow.toCircuit flow3) throughTrace;
-  IO.println ("alu3: simFast = run = netlist: " <+> yes (Bool.and (BEq.beq fA vA)
-    (Bool.and (BEq.beq fA (Hdl.Core.Circuit.simLeaves .true alu3.circuit (Hdl.Core.map (Hdl.Core.HwTy.unpack B8) xsP)))
-      (BEq.beq fA (Hdl.Core.Circuit.simLeaves .false alu3.circuit (Hdl.Core.map (Hdl.Core.HwTy.unpack B8) xsP))))));
-  IO.println ("flow3: simFast = run = netlist: " <+> yes (Bool.and (BEq.beq fF vF)
-    (Bool.and (BEq.beq fF (Hdl.Core.Circuit.simLeaves .true (Hdl.Pipe.Flow.toCircuit flow3) throughTrace))
-      (BEq.beq fF (Hdl.Core.Circuit.simLeaves .false (Hdl.Pipe.Flow.toCircuit flow3) throughTrace)))))
+  IO.println ("alu3: simFast = run = netlist: " <+> yes (Bool.and (Text.BEq.beq fA vA)
+    (Bool.and (Text.BEq.beq fA (Hdl.Core.Circuit.simLeaves .true alu3.circuit (Hdl.Core.map (Hdl.Core.HwTy.unpack B8) xsP)))
+      (Text.BEq.beq fA (Hdl.Core.Circuit.simLeaves .false alu3.circuit (Hdl.Core.map (Hdl.Core.HwTy.unpack B8) xsP))))));
+  IO.println ("flow3: simFast = run = netlist: " <+> yes (Bool.and (Text.BEq.beq fF vF)
+    (Bool.and (Text.BEq.beq fF (Hdl.Core.Circuit.simLeaves .true (Hdl.Pipe.Flow.toCircuit flow3) throughTrace))
+      (Text.BEq.beq fF (Hdl.Core.Circuit.simLeaves .false (Hdl.Pipe.Flow.toCircuit flow3) throughTrace)))))

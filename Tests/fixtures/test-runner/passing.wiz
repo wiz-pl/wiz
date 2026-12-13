@@ -31,6 +31,6 @@ test "a wiz-only case" impl wiz expect success
 -- The same mechanism with the command first (the note's original shape).
 #eval_expecting #eval 40 + 2 => "42"
 
--- A `String` prints through its `Repr` instance, so the expected text is the quoted
+-- A `String` prints through its `Text.Repr` instance, so the expected text is the quoted
 -- form (`#eval "as" ++ "df"` prints `"asdf"`).
 #expect "\"asdf\"" #eval "as" ++ "df"

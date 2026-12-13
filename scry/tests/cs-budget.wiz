@@ -36,7 +36,7 @@ def run (args : List String) : Sys.EIO Res := do
     | .signaled _ => 99;
   Sys.EIO.pure (Res.mk code out.stdout out.stderr)
 
-def has (hay needle : String) : Bool := String.contains hay needle
+def has (hay needle : String) : Bool := Text.String.contains hay needle
 
 partial def jAt (j : Json) (path : List String) : Json :=
   match path with
@@ -85,9 +85,9 @@ def main : IO Unit := Sys.EIO.toIO (do
   let bj := match Json.parse base.out with
     | .ok j => j
     | .error _ => Json.mkNull;
-  say ("clean.cs: exit " ++ Nat.repr base.code ++ ", functions "
-    ++ Nat.repr (jNat bj ["functions"]) ++ ", coverage "
-    ++ Nat.repr (List.length (jList bj ["coverage"])));
+  say ("clean.cs: exit " ++ Text.Nat.repr base.code ++ ", functions "
+    ++ Text.Nat.repr (jNat bj ["functions"]) ++ ", coverage "
+    ++ Text.Nat.repr (List.length (jList bj ["coverage"])));
   check "cs budget: the baseline run analyses the file (exit 0)"
     (Bool.and (Nat.beq base.code 0) (Nat.lt 0 (jNat bj ["functions"])));
   check "cs budget: no budget row without a flag"
@@ -98,9 +98,9 @@ def main : IO Unit := Sys.EIO.toIO (do
   let oj := match Json.parse one.out with
     | .ok j => j
     | .error _ => Json.mkNull;
-  say ("--max-nodes 1: exit " ++ Nat.repr one.code ++ ", functions "
-    ++ Nat.repr (jNat oj ["functions"]) ++ ", rows "
-    ++ Nat.repr (List.length (jList oj ["coverage"])));
+  say ("--max-nodes 1: exit " ++ Text.Nat.repr one.code ++ ", functions "
+    ++ Text.Nat.repr (jNat oj ["functions"]) ++ ", rows "
+    ++ Text.Nat.repr (List.length (jList oj ["coverage"])));
   -- A refusal is a reported row, not a crash; but if the only file was refused,
   -- nothing was analysed, which is exit 3 by the command's own contract (0 would
   -- make a fully-refused run look clean).

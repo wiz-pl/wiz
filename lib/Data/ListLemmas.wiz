@@ -9,7 +9,7 @@ Lemmas about the list functions of `lib/Text.wiz` (`import Data.ListLemmas`): ho
 `filter`, `any`, `all`, `append`, `reverse` and `length` interact, and membership.
 
 Membership is the proposition `Data.ListLemmas.List.Mem` (`x ∈ l`, and `∀ x ∈ l, P x` with the binder
-notation), not a Boolean test: `List.any`/`List.all` are the Boolean versions, and
+notation), not a Boolean test: `Text.List.any`/`Text.List.all` are the Boolean versions, and
 `Data.ListLemmas.List.any_eq_true`/`Data.ListLemmas.List.all_eq_true` are the bridge between them.
 
 The lemmas are ordinary definitions, proved by structural recursion (no axiom and no
@@ -28,7 +28,7 @@ at the end of the file with the reason.
 import Data.ListLemmas
 
 def mapMap (f g : Nat → Nat) (l : List Nat) :
-    List.map f (List.map g l) = List.map (fun x => f (g x)) l :=
+    Text.List.map f (Text.List.map g l) = Text.List.map (fun x => f (g x)) l :=
   Data.ListLemmas.List.map_map f g l
 
 def appendNils {A : Type} (xs : List A) : (xs ++ []) ++ [] = xs := by
@@ -100,28 +100,28 @@ def Data.ListLemmas.List.mem_append {A : Type} (x : A) : (l m : List A) →
 -- ## Mapping
 
 /-- Mapping `f` over `[]` is `[]`. -/
-def Data.ListLemmas.List.map_nil {A B : Type} (f : A → B) : List.map f ([] : List A) = [] := rfl
+def Data.ListLemmas.List.map_nil {A B : Type} (f : A → B) : Text.List.map f ([] : List A) = [] := rfl
 /-- `map f (x :: xs) = f x :: map f xs`. -/
 def Data.ListLemmas.List.map_cons {A B : Type} (f : A → B) (x : A) (xs : List A) :
-    List.map f (List.cons x xs) = List.cons (f x) (List.map f xs) := rfl
+    Text.List.map f (List.cons x xs) = List.cons (f x) (Text.List.map f xs) := rfl
 /-- Mapping the identity is the identity. -/
-def Data.ListLemmas.List.map_id {A : Type} : (l : List A) → List.map (fun x => x) l = l
+def Data.ListLemmas.List.map_id {A : Type} : (l : List A) → Text.List.map (fun x => x) l = l
   | .nil => rfl
   | .cons x xs => Logic.Eq.congrArg (List.cons x) (Data.ListLemmas.List.map_id xs)
 /-- Mapping twice is mapping the composition: `map f (map g l) = map (f ∘ g) l`. -/
 def Data.ListLemmas.List.map_map {A B C : Type} (g : B → C) (f : A → B) :
-    (l : List A) → List.map g (List.map f l) = List.map (fun x => g (f x)) l
+    (l : List A) → Text.List.map g (Text.List.map f l) = Text.List.map (fun x => g (f x)) l
   | .nil => rfl
   | .cons x xs => Logic.Eq.congrArg (List.cons (g (f x))) (Data.ListLemmas.List.map_map g f xs)
 /-- Mapping distributes over `++`. -/
 def Data.ListLemmas.List.map_append {A B : Type} (f : A → B) : (l m : List A) →
-    List.map f (List.append l m) = List.append (List.map f l) (List.map f m)
+    Text.List.map f (List.append l m) = List.append (Text.List.map f l) (Text.List.map f m)
   | .nil, m => rfl
   | .cons x xs, m => Logic.Eq.congrArg (List.cons (f x)) (Data.ListLemmas.List.map_append f xs m)
 
 /-- `map` keeps the length. -/
 def Data.ListLemmas.List.length_map {A B : Type} (f : A → B) : (l : List A) →
-    List.length (List.map f l) = List.length l
+    List.length (Text.List.map f l) = List.length l
   | .nil => rfl
   | .cons x xs => Logic.Eq.congrArg Nat.succ (Data.ListLemmas.List.length_map f xs)
 
@@ -150,63 +150,63 @@ def Data.ListLemmas.List.length_append_eq {A : Type} : (l m : List A) →
 /-- `revApp` is `reverse` with an accumulator: `revApp l m` appends the reverse of `l`
 to `m`. -/
 def Data.ListLemmas.List.revApp_append {A : Type} : (l m acc : List A) →
-    List.revApp (List.append l m) acc = List.revApp m (List.revApp l acc)
+    Text.List.revApp (List.append l m) acc = Text.List.revApp m (Text.List.revApp l acc)
   | .nil, m, acc => rfl
   | .cons x xs, m, acc => Data.ListLemmas.List.revApp_append xs m (List.cons x acc)
 
 /-- The length of `revApp l acc` is `length l + length acc`. -/
 def Data.ListLemmas.List.length_revApp {A : Type} : (l acc : List A) →
-    List.length (List.revApp l acc) = Nat.add (List.length l) (List.length acc)
+    List.length (Text.List.revApp l acc) = Nat.add (List.length l) (List.length acc)
   | .nil, acc => rfl
   | .cons x xs, acc =>
       Logic.Eq.trans (Data.ListLemmas.List.length_revApp xs (List.cons x acc))
         (Nat.add_succ (List.length xs) (List.length acc))
 /-- `reverse` keeps the length. -/
 def Data.ListLemmas.List.length_reverse {A : Type} (l : List A) :
-    List.length (List.reverse l) = List.length l :=
+    List.length (Text.List.reverse l) = List.length l :=
   Logic.Eq.trans (Data.ListLemmas.List.length_revApp l []) (Nat.add_zero (List.length l))
 
 /-- `map` commutes with `revApp`. -/
 def Data.ListLemmas.List.map_revApp {A B : Type} (f : A → B) : (l acc : List A) →
-    List.map f (List.revApp l acc) = List.revApp (List.map f l) (List.map f acc)
+    Text.List.map f (Text.List.revApp l acc) = Text.List.revApp (Text.List.map f l) (Text.List.map f acc)
   | .nil, acc => rfl
   | .cons x xs, acc => Data.ListLemmas.List.map_revApp f xs (List.cons x acc)
 /-- `map` commutes with `reverse`. -/
 def Data.ListLemmas.List.map_reverse {A B : Type} (f : A → B) (l : List A) :
-    List.map f (List.reverse l) = List.reverse (List.map f l) :=
+    Text.List.map f (Text.List.reverse l) = Text.List.reverse (Text.List.map f l) :=
   Data.ListLemmas.List.map_revApp f l []
 
 /-- `revApp l acc = reverse l ++ acc`. -/
 def Data.ListLemmas.List.revApp_eq_append {A : Type} : (l acc : List A) →
-    List.revApp l acc = List.append (List.reverse l) acc
+    Text.List.revApp l acc = List.append (Text.List.reverse l) acc
   | .nil, acc => rfl
   | .cons x xs, acc =>
       Logic.Eq.trans (Data.ListLemmas.List.revApp_eq_append xs (List.cons x acc))
         (Logic.Eq.trans
-          (Logic.Eq.symm (Data.ListLemmas.List.append_assoc (List.reverse xs) [x] acc))
+          (Logic.Eq.symm (Data.ListLemmas.List.append_assoc (Text.List.reverse xs) [x] acc))
           (Logic.Eq.congrArg (fun t => List.append t acc)
             (Logic.Eq.symm (Data.ListLemmas.List.revApp_eq_append xs [x]))))
 /-- `reverse (x :: xs) = reverse xs ++ [x]`. -/
 def Data.ListLemmas.List.reverse_cons {A : Type} (x : A) (xs : List A) :
-    List.reverse (List.cons x xs) = List.append (List.reverse xs) [x] :=
+    Text.List.reverse (List.cons x xs) = List.append (Text.List.reverse xs) [x] :=
   Data.ListLemmas.List.revApp_eq_append xs [x]
 /-- `reverse` turns `++` around: `reverse (l ++ m) = reverse m ++ reverse l`. -/
 def Data.ListLemmas.List.reverse_append {A : Type} : (l m : List A) →
-    List.reverse (List.append l m) = List.append (List.reverse m) (List.reverse l)
-  | .nil, m => Logic.Eq.symm (Data.ListLemmas.List.append_nil (List.reverse m))
+    Text.List.reverse (List.append l m) = List.append (Text.List.reverse m) (Text.List.reverse l)
+  | .nil, m => Logic.Eq.symm (Data.ListLemmas.List.append_nil (Text.List.reverse m))
   | .cons x xs, m =>
       Logic.Eq.trans (Data.ListLemmas.List.revApp_append (List.cons x xs) m [])
-        (Data.ListLemmas.List.revApp_eq_append m (List.reverse (List.cons x xs)))
+        (Data.ListLemmas.List.revApp_eq_append m (Text.List.reverse (List.cons x xs)))
 /-- `reverse` is an involution. -/
-def Data.ListLemmas.List.reverse_reverse {A : Type} : (l : List A) → List.reverse (List.reverse l) = l
+def Data.ListLemmas.List.reverse_reverse {A : Type} : (l : List A) → Text.List.reverse (Text.List.reverse l) = l
   | .nil => rfl
   | .cons x xs =>
       Logic.Eq.trans
-        (Logic.Eq.congrArg List.reverse (Data.ListLemmas.List.reverse_cons x xs))
+        (Logic.Eq.congrArg Text.List.reverse (Data.ListLemmas.List.reverse_cons x xs))
         (Logic.Eq.trans
-          (Data.ListLemmas.List.reverse_append (List.reverse xs) [x])
+          (Data.ListLemmas.List.reverse_append (Text.List.reverse xs) [x])
           (Logic.Eq.trans
-            (Logic.Eq.congrArg (fun t => List.append (List.reverse [x]) t)
+            (Logic.Eq.congrArg (fun t => List.append (Text.List.reverse [x]) t)
               (Data.ListLemmas.List.reverse_reverse xs))
             rfl))
 
@@ -214,7 +214,7 @@ def Data.ListLemmas.List.reverse_reverse {A : Type} : (l : List A) → List.reve
 
 /-- `x ∈ l` gives `f x ∈ map f l`. -/
 def Data.ListLemmas.List.mem_map_of_mem {A B : Type} (f : A → B) (x : A) :
-    (l : List A) → x ∈ l → f x ∈ List.map f l
+    (l : List A) → x ∈ l → f x ∈ Text.List.map f l
   | .nil, h => h
   | .cons y ys, h => Logic.Or.elim h
       (fun e => Logic.Or.inl (Logic.Eq.congrArg f e))
@@ -229,7 +229,7 @@ def Data.ListLemmas.List.ex_mem_cons {A B : Type} (f : A → B) (y : A) (ys : Li
 
 /-- An element of a mapped list is the image of an element of the list. -/
 def Data.ListLemmas.List.mem_of_mem_map {A B : Type} (f : A → B) (z : B) :
-    (l : List A) → z ∈ List.map f l → ∃ y, y ∈ l ∧ f y = z
+    (l : List A) → z ∈ Text.List.map f l → ∃ y, y ∈ l ∧ f y = z
   | .nil, h => Logic.False.elim h
   | .cons y ys, h => Logic.Or.elim h
       (fun e => Logic.Ex.intro (fun (u : A) => u ∈ List.cons y ys ∧ f u = z) y
@@ -238,105 +238,105 @@ def Data.ListLemmas.List.mem_of_mem_map {A B : Type} (f : A → B) (z : B) :
 
 /-- `z ∈ map f l` exactly when `z = f x` for some `x ∈ l`. -/
 def Data.ListLemmas.List.mem_map {A B : Type} (f : A → B) (z : B) (l : List A) :
-    ((z ∈ List.map f l) ↔ ∃ x, x ∈ l ∧ f x = z) :=
+    ((z ∈ Text.List.map f l) ↔ ∃ x, x ∈ l ∧ f x = z) :=
   Logic.Iff.intro (Data.ListLemmas.List.mem_of_mem_map f z l)
     (fun h => Logic.Ex.elim h (fun x hx =>
-      @Logic.Eq.mp' B (f x) z (fun t => t ∈ List.map f l) hx.2
+      @Logic.Eq.mp' B (f x) z (fun t => t ∈ Text.List.map f l) hx.2
         (Data.ListLemmas.List.mem_map_of_mem f x l hx.1)))
 
 -- ## Filtering
 
 /-- `filter p (x :: xs) = x :: filter p xs` when `p x` is true. -/
 def Data.ListLemmas.List.filter_cons_true {A : Type} (p : A → Bool) (x : A) (xs : List A) (h : p x = .true) :
-    List.filter p (List.cons x xs) = List.cons x (List.filter p xs) := by
-  unfold List.filter; rw h; rfl
+    Text.List.filter p (List.cons x xs) = List.cons x (Text.List.filter p xs) := by
+  unfold Text.List.filter; rw h; rfl
 /-- `filter p (x :: xs) = filter p xs` when `p x` is false. -/
 def Data.ListLemmas.List.filter_cons_false {A : Type} (p : A → Bool) (x : A) (xs : List A) (h : p x = .false) :
-    List.filter p (List.cons x xs) = List.filter p xs := by
-  unfold List.filter; rw h; rfl
+    Text.List.filter p (List.cons x xs) = Text.List.filter p xs := by
+  unfold Text.List.filter; rw h; rfl
 
 /-- Everything `filter` keeps was in the list and satisfies the predicate. -/
 def Data.ListLemmas.List.filter_sound {A : Type} (p : A → Bool) (x : A) :
-    (l : List A) → x ∈ List.filter p l → x ∈ l ∧ p x = .true
+    (l : List A) → x ∈ Text.List.filter p l → x ∈ l ∧ p x = .true
   | .nil, h => Logic.False.elim h
   | .cons y ys, h =>
       @Logic.Or.elim (p y = .true) (p y = .false) (x ∈ List.cons y ys ∧ p x = .true)
         (Logic.Bool.cases (p y))
         (fun hp =>
-          let h' := @Logic.Eq.mp' (List A) (List.filter p (List.cons y ys)) (List.cons y (List.filter p ys))
+          let h' := @Logic.Eq.mp' (List A) (Text.List.filter p (List.cons y ys)) (List.cons y (Text.List.filter p ys))
             (fun t => x ∈ t) (Data.ListLemmas.List.filter_cons_true p y ys hp) h;
           Logic.Or.elim h'
             (fun e => Logic.And.intro (Logic.Or.inl e) (Logic.Eq.trans (Logic.Eq.congrArg p e) hp))
             (fun h'' => let ih := Data.ListLemmas.List.filter_sound p x ys h''; Logic.And.intro (Logic.Or.inr ih.1) ih.2))
         (fun hp =>
-          let h' := @Logic.Eq.mp' (List A) (List.filter p (List.cons y ys)) (List.filter p ys)
+          let h' := @Logic.Eq.mp' (List A) (Text.List.filter p (List.cons y ys)) (Text.List.filter p ys)
             (fun t => x ∈ t) (Data.ListLemmas.List.filter_cons_false p y ys hp) h;
           let ih := Data.ListLemmas.List.filter_sound p x ys h';
           Logic.And.intro (Logic.Or.inr ih.1) ih.2)
 
 /-- An element of the list that satisfies the predicate survives `filter`. -/
 def Data.ListLemmas.List.filter_complete {A : Type} (p : A → Bool) (x : A) :
-    (l : List A) → x ∈ l → p x = .true → x ∈ List.filter p l
+    (l : List A) → x ∈ l → p x = .true → x ∈ Text.List.filter p l
   | .nil, h, hp => Logic.False.elim h
   | .cons y ys, h, hp =>
-      @Logic.Or.elim (p y = .true) (p y = .false) (x ∈ List.filter p (List.cons y ys))
+      @Logic.Or.elim (p y = .true) (p y = .false) (x ∈ Text.List.filter p (List.cons y ys))
         (Logic.Bool.cases (p y))
         (fun hpy =>
           let h' := Logic.Or.elim h
             (fun e => Logic.Or.inl e)
             (fun hy => Logic.Or.inr (Data.ListLemmas.List.filter_complete p x ys hy hp));
-          @Logic.Eq.mpr' (List A) (List.filter p (List.cons y ys)) (List.cons y (List.filter p ys))
+          @Logic.Eq.mpr' (List A) (Text.List.filter p (List.cons y ys)) (List.cons y (Text.List.filter p ys))
             (fun t => x ∈ t) (Data.ListLemmas.List.filter_cons_true p y ys hpy) h')
         (fun hpy =>
           let h' := Logic.Or.elim h
             (fun e => Logic.False.elim (Logic.Bool.trueNeFalse (Logic.Eq.trans (Logic.Eq.symm hp) (Logic.Eq.trans (Logic.Eq.congrArg p e) hpy))))
             (fun hy => Data.ListLemmas.List.filter_complete p x ys hy hp);
-          @Logic.Eq.mpr' (List A) (List.filter p (List.cons y ys)) (List.filter p ys)
+          @Logic.Eq.mpr' (List A) (Text.List.filter p (List.cons y ys)) (Text.List.filter p ys)
             (fun t => x ∈ t) (Data.ListLemmas.List.filter_cons_false p y ys hpy) h')
 
 /-- Membership after `filter`, both directions: soundness and completeness. -/
 def Data.ListLemmas.List.mem_filter {A : Type} (p : A → Bool) (x : A) (l : List A) :
-    ((x ∈ List.filter p l) ↔ (x ∈ l ∧ p x = .true)) :=
+    ((x ∈ Text.List.filter p l) ↔ (x ∈ l ∧ p x = .true)) :=
   Logic.Iff.intro (Data.ListLemmas.List.filter_sound p x l) (fun h => Data.ListLemmas.List.filter_complete p x l h.1 h.2)
 
 /-- `filter` commutes with `map` when the predicate is pulled back along the map. -/
 def Data.ListLemmas.List.filter_map {A B : Type} (f : A → B) (q : B → Bool) : (l : List A) →
-    List.filter q (List.map f l) = List.map f (List.filter (fun x => q (f x)) l)
+    Text.List.filter q (Text.List.map f l) = Text.List.map f (Text.List.filter (fun x => q (f x)) l)
   | .nil => rfl
   | .cons x xs => Logic.Or.elim (Logic.Bool.cases (q (f x)))
       (fun hq =>
-        let lhs1 := @Data.ListLemmas.List.filter_cons_true B q (f x) (List.map f xs) hq;
+        let lhs1 := @Data.ListLemmas.List.filter_cons_true B q (f x) (Text.List.map f xs) hq;
         let lhs2 := Logic.Eq.congrArg (List.cons (f x)) (Data.ListLemmas.List.filter_map f q xs);
-        let rhs1 := Logic.Eq.congrArg (List.map f) (Data.ListLemmas.List.filter_cons_true (fun y => q (f y)) x xs hq);
+        let rhs1 := Logic.Eq.congrArg (Text.List.map f) (Data.ListLemmas.List.filter_cons_true (fun y => q (f y)) x xs hq);
         Logic.Eq.trans (Logic.Eq.trans lhs1 lhs2) (Logic.Eq.symm (Logic.Eq.trans rhs1 rfl)))
       (fun hq =>
-        let lhs1 := @Data.ListLemmas.List.filter_cons_false B q (f x) (List.map f xs) hq;
+        let lhs1 := @Data.ListLemmas.List.filter_cons_false B q (f x) (Text.List.map f xs) hq;
         let lhs2 := Data.ListLemmas.List.filter_map f q xs;
-        let rhs1 := Logic.Eq.congrArg (List.map f) (Data.ListLemmas.List.filter_cons_false (fun y => q (f y)) x xs hq);
+        let rhs1 := Logic.Eq.congrArg (Text.List.map f) (Data.ListLemmas.List.filter_cons_false (fun y => q (f y)) x xs hq);
         Logic.Eq.trans (Logic.Eq.trans lhs1 lhs2) (Logic.Eq.symm rhs1))
 
 /-- Two `filter`s: the second predicate is tested first (`&&` is `Bool.and`). -/
 def Data.ListLemmas.List.filter_filter {A : Type} (p q : A → Bool) : (l : List A) →
-    List.filter p (List.filter q l) = List.filter (fun x => Bool.and (q x) (p x)) l
+    Text.List.filter p (Text.List.filter q l) = Text.List.filter (fun x => Bool.and (q x) (p x)) l
   | .nil => rfl
   | .cons x xs => Logic.Or.elim (Logic.Bool.cases (q x))
       (fun hq => Logic.Or.elim (Logic.Bool.cases (p x))
         (fun hp =>
-          let lhs1 := Logic.Eq.congrArg (List.filter p) (Data.ListLemmas.List.filter_cons_true q x xs hq);
-          let lhs2 := Data.ListLemmas.List.filter_cons_true p x (List.filter q xs) hp;
+          let lhs1 := Logic.Eq.congrArg (Text.List.filter p) (Data.ListLemmas.List.filter_cons_true q x xs hq);
+          let lhs2 := Data.ListLemmas.List.filter_cons_true p x (Text.List.filter q xs) hp;
           let lhs3 := Logic.Eq.congrArg (List.cons x) (Data.ListLemmas.List.filter_filter p q xs);
           let rhs1 := Data.ListLemmas.List.filter_cons_true (fun y => Bool.and (q y) (p y)) x xs
             ((Logic.Bool.and_eq_true (q x) (p x)).2 (Logic.And.intro hq hp));
           Logic.Eq.trans (Logic.Eq.trans lhs1 (Logic.Eq.trans lhs2 lhs3)) (Logic.Eq.symm rhs1))
         (fun hp =>
-          let lhs1 := Logic.Eq.congrArg (List.filter p) (Data.ListLemmas.List.filter_cons_true q x xs hq);
-          let lhs2 := Data.ListLemmas.List.filter_cons_false p x (List.filter q xs) hp;
+          let lhs1 := Logic.Eq.congrArg (Text.List.filter p) (Data.ListLemmas.List.filter_cons_true q x xs hq);
+          let lhs2 := Data.ListLemmas.List.filter_cons_false p x (Text.List.filter q xs) hp;
           let lhs3 := Data.ListLemmas.List.filter_filter p q xs;
           let rhs1 := Data.ListLemmas.List.filter_cons_false (fun y => Bool.and (q y) (p y)) x xs
             ((Logic.Bool.and_eq_false (q x) (p x)).2 (Logic.Or.inr hp));
           Logic.Eq.trans (Logic.Eq.trans lhs1 (Logic.Eq.trans lhs2 lhs3)) (Logic.Eq.symm rhs1)))
       (fun hq =>
-        let lhs1 := Logic.Eq.congrArg (List.filter p) (Data.ListLemmas.List.filter_cons_false q x xs hq);
+        let lhs1 := Logic.Eq.congrArg (Text.List.filter p) (Data.ListLemmas.List.filter_cons_false q x xs hq);
         let lhs2 := Data.ListLemmas.List.filter_filter p q xs;
         let rhs1 := Data.ListLemmas.List.filter_cons_false (fun y => Bool.and (q y) (p y)) x xs
           ((Logic.Bool.and_eq_false (q x) (p x)).2 (Logic.Or.inl hq));
@@ -346,61 +346,61 @@ def Data.ListLemmas.List.filter_filter {A : Type} (p q : A → Bool) : (l : List
 
 /-- `any p (x :: xs)` is true when `p x` is. -/
 def Data.ListLemmas.List.any_cons_true {A : Type} (p : A → Bool) (x : A) (xs : List A) (h : p x = .true) :
-    List.any p (List.cons x xs) = .true := by unfold List.any; rw h; rfl
+    Text.List.any p (List.cons x xs) = .true := by unfold Text.List.any; rw h; rfl
 /-- `any p (x :: xs)` is `any p xs` when `p x` is false. -/
 def Data.ListLemmas.List.any_cons_false {A : Type} (p : A → Bool) (x : A) (xs : List A) (h : p x = .false) :
-    List.any p (List.cons x xs) = List.any p xs := by unfold List.any; rw h; rfl
+    Text.List.any p (List.cons x xs) = Text.List.any p xs := by unfold Text.List.any; rw h; rfl
 /-- `all p (x :: xs)` is `all p xs` when `p x` is true. -/
 def Data.ListLemmas.List.all_cons_true {A : Type} (p : A → Bool) (x : A) (xs : List A) (h : p x = .true) :
-    List.all p (List.cons x xs) = List.all p xs := by unfold List.all; rw h; rfl
+    Text.List.all p (List.cons x xs) = Text.List.all p xs := by unfold Text.List.all; rw h; rfl
 /-- `all p (x :: xs)` is false when `p x` is. -/
 def Data.ListLemmas.List.all_cons_false {A : Type} (p : A → Bool) (x : A) (xs : List A) (h : p x = .false) :
-    List.all p (List.cons x xs) = .false := by unfold List.all; rw h; rfl
+    Text.List.all p (List.cons x xs) = .false := by unfold Text.List.all; rw h; rfl
 
 /-- `any` over `++` is the `Bool.or` of the two. -/
 def Data.ListLemmas.List.any_append {A : Type} (p : A → Bool) : (l m : List A) →
-    List.any p (List.append l m) = Bool.or (List.any p l) (List.any p m)
+    Text.List.any p (List.append l m) = Bool.or (Text.List.any p l) (Text.List.any p m)
   | .nil, m => rfl
   | .cons x xs, m =>
       @Logic.Or.elim (p x = .true) (p x = .false)
-        (List.any p (List.append (List.cons x xs) m) = Bool.or (List.any p (List.cons x xs)) (List.any p m))
+        (Text.List.any p (List.append (List.cons x xs) m) = Bool.or (Text.List.any p (List.cons x xs)) (Text.List.any p m))
         (Logic.Bool.cases (p x))
         (fun hp =>
           let lhs := Data.ListLemmas.List.any_cons_true p x (List.append xs m) hp;
-          let rhs := Logic.Eq.congrArg (fun t => Bool.or t (List.any p m)) (Data.ListLemmas.List.any_cons_true p x xs hp);
+          let rhs := Logic.Eq.congrArg (fun t => Bool.or t (Text.List.any p m)) (Data.ListLemmas.List.any_cons_true p x xs hp);
           Logic.Eq.trans lhs (Logic.Eq.symm rhs))
         (fun hp =>
           let lhs := Logic.Eq.trans (Data.ListLemmas.List.any_cons_false p x (List.append xs m) hp) (Data.ListLemmas.List.any_append p xs m);
-          let rhs := Logic.Eq.congrArg (fun t => Bool.or t (List.any p m)) (Data.ListLemmas.List.any_cons_false p x xs hp);
+          let rhs := Logic.Eq.congrArg (fun t => Bool.or t (Text.List.any p m)) (Data.ListLemmas.List.any_cons_false p x xs hp);
           Logic.Eq.trans lhs (Logic.Eq.symm rhs))
 
 /-- `all` over `++` is the `Bool.and` of the two. -/
 def Data.ListLemmas.List.all_append {A : Type} (p : A → Bool) : (l m : List A) →
-    List.all p (List.append l m) = Bool.and (List.all p l) (List.all p m)
+    Text.List.all p (List.append l m) = Bool.and (Text.List.all p l) (Text.List.all p m)
   | .nil, m => rfl
   | .cons x xs, m =>
       @Logic.Or.elim (p x = .true) (p x = .false)
-        (List.all p (List.append (List.cons x xs) m) = Bool.and (List.all p (List.cons x xs)) (List.all p m))
+        (Text.List.all p (List.append (List.cons x xs) m) = Bool.and (Text.List.all p (List.cons x xs)) (Text.List.all p m))
         (Logic.Bool.cases (p x))
         (fun hp =>
           let lhs := Logic.Eq.trans (Data.ListLemmas.List.all_cons_true p x (List.append xs m) hp) (Data.ListLemmas.List.all_append p xs m);
-          let rhs := Logic.Eq.congrArg (fun t => Bool.and t (List.all p m)) (Data.ListLemmas.List.all_cons_true p x xs hp);
+          let rhs := Logic.Eq.congrArg (fun t => Bool.and t (Text.List.all p m)) (Data.ListLemmas.List.all_cons_true p x xs hp);
           Logic.Eq.trans lhs (Logic.Eq.symm rhs))
         (fun hp =>
           let lhs := Data.ListLemmas.List.all_cons_false p x (List.append xs m) hp;
-          let rhs := Logic.Eq.congrArg (fun t => Bool.and t (List.all p m)) (Data.ListLemmas.List.all_cons_false p x xs hp);
+          let rhs := Logic.Eq.congrArg (fun t => Bool.and t (Text.List.all p m)) (Data.ListLemmas.List.all_cons_false p x xs hp);
           Logic.Eq.trans lhs (Logic.Eq.symm rhs))
 
 /-- `any p l` is true exactly when some element satisfies `p`. -/
 def Data.ListLemmas.List.any_eq_true {A : Type} (p : A → Bool) : (l : List A) →
-    ((List.any p l = .true) ↔ ∃ x, x ∈ l ∧ p x = .true)
+    ((Text.List.any p l = .true) ↔ ∃ x, x ∈ l ∧ p x = .true)
   | .nil =>
       Logic.Iff.intro
         (fun h => Logic.False.elim h.1)
         (fun h => Logic.Ex.elim h (fun x hx => Logic.False.elim hx.1))
   | .cons y ys =>
       @Logic.Or.elim (p y = .true) (p y = .false)
-        ((List.any p (List.cons y ys) = .true) ↔ ∃ x, x ∈ List.cons y ys ∧ p x = .true)
+        ((Text.List.any p (List.cons y ys) = .true) ↔ ∃ x, x ∈ List.cons y ys ∧ p x = .true)
         (Logic.Bool.cases (p y))
         (fun hp =>
           Logic.Iff.intro
@@ -410,7 +410,7 @@ def Data.ListLemmas.List.any_eq_true {A : Type} (p : A → Bool) : (l : List A) 
         (fun hp =>
           Logic.Iff.intro
             (fun h =>
-              let h' := @Logic.Eq.mp' Bool (List.any p (List.cons y ys)) (List.any p ys)
+              let h' := @Logic.Eq.mp' Bool (Text.List.any p (List.cons y ys)) (Text.List.any p ys)
                 (fun t => t = .true) (Data.ListLemmas.List.any_cons_false p y ys hp) h;
               Logic.Ex.elim ((Data.ListLemmas.List.any_eq_true p ys).1 h')
                 (fun x hx => Logic.Ex.intro (fun (z : A) => z ∈ List.cons y ys ∧ p z = .true) x
@@ -422,37 +422,37 @@ def Data.ListLemmas.List.any_eq_true {A : Type} (p : A → Bool) : (l : List A) 
                     (Logic.Eq.trans (Logic.Eq.symm hx.2) (Logic.Eq.trans (Logic.Eq.congrArg p e) hp))))
                   (fun hy => Logic.Ex.intro (fun (z : A) => z ∈ ys ∧ p z = .true) x
                     (Logic.And.intro hy hx.2)));
-              @Logic.Eq.mpr' Bool (List.any p (List.cons y ys)) (List.any p ys)
+              @Logic.Eq.mpr' Bool (Text.List.any p (List.cons y ys)) (Text.List.any p ys)
                 (fun t => t = .true) (Data.ListLemmas.List.any_cons_false p y ys hp)
                 ((Data.ListLemmas.List.any_eq_true p ys).2 h')))
 
 /-- `all p l` is true exactly when every element satisfies `p`. -/
 def Data.ListLemmas.List.all_eq_true {A : Type} (p : A → Bool) : (l : List A) →
-    ((List.all p l = .true) ↔ (∀ x ∈ l, p x = .true))
+    ((Text.List.all p l = .true) ↔ (∀ x ∈ l, p x = .true))
   | .nil =>
       Logic.Iff.intro
         (fun h x hx => Logic.False.elim hx)
         (fun h => rfl)
   | .cons y ys =>
       @Logic.Or.elim (p y = .true) (p y = .false)
-        ((List.all p (List.cons y ys) = .true) ↔ (∀ x ∈ List.cons y ys, p x = .true))
+        ((Text.List.all p (List.cons y ys) = .true) ↔ (∀ x ∈ List.cons y ys, p x = .true))
         (Logic.Bool.cases (p y))
         (fun hp =>
           Logic.Iff.intro
             (fun h =>
-              let h' := @Logic.Eq.mp' Bool (List.all p (List.cons y ys)) (List.all p ys)
+              let h' := @Logic.Eq.mp' Bool (Text.List.all p (List.cons y ys)) (Text.List.all p ys)
                 (fun t => t = .true) (Data.ListLemmas.List.all_cons_true p y ys hp) h;
               fun x hx => Logic.Or.elim hx
                 (fun e => Logic.Eq.trans (Logic.Eq.congrArg p e) hp)
                 (fun hy => (Data.ListLemmas.List.all_eq_true p ys).1 h' x hy))
             (fun h =>
-              @Logic.Eq.mpr' Bool (List.all p (List.cons y ys)) (List.all p ys)
+              @Logic.Eq.mpr' Bool (Text.List.all p (List.cons y ys)) (Text.List.all p ys)
                 (fun t => t = .true) (Data.ListLemmas.List.all_cons_true p y ys hp)
                 ((Data.ListLemmas.List.all_eq_true p ys).2 (fun x hx => h x (Logic.Or.inr hx)))))
         (fun hp =>
           Logic.Iff.intro
             (fun h =>
-              let h' := @Logic.Eq.mp' Bool (List.all p (List.cons y ys)) .false
+              let h' := @Logic.Eq.mp' Bool (Text.List.all p (List.cons y ys)) .false
                 (fun t => t = .true) (Data.ListLemmas.List.all_cons_false p y ys hp) h;
               fun x hx => Logic.False.elim h'.1)
             (fun h =>
@@ -463,7 +463,7 @@ def Data.ListLemmas.List.all_eq_true {A : Type} (p : A → Bool) : (l : List A) 
 
 /-- `x` is in `revApp l acc` exactly when it is in `l` or in `acc`. -/
 def Data.ListLemmas.List.mem_revApp {A : Type} (x : A) : (l acc : List A) →
-    ((x ∈ List.revApp l acc) ↔ (x ∈ l ∨ x ∈ acc))
+    ((x ∈ Text.List.revApp l acc) ↔ (x ∈ l ∨ x ∈ acc))
   | .nil, acc =>
       Logic.Iff.intro (fun h => Logic.Or.inr h) (fun h => Logic.Or.elim h (fun hx => Logic.False.elim hx) (fun ha => ha))
   | .cons y ys, acc =>
@@ -481,7 +481,7 @@ def Data.ListLemmas.List.mem_revApp {A : Type} (x : A) : (l acc : List A) →
 
 /-- `reverse` keeps the elements. -/
 def Data.ListLemmas.List.mem_reverse {A : Type} (x : A) (l : List A) :
-    ((x ∈ List.reverse l) ↔ x ∈ l) :=
+    ((x ∈ Text.List.reverse l) ↔ x ∈ l) :=
   Logic.Iff.intro
     (fun h => Logic.Or.elim ((Data.ListLemmas.List.mem_revApp x l []).1 h) (fun hx => hx) (fun hn => Logic.False.elim hn))
     (fun h => (Data.ListLemmas.List.mem_revApp x l []).2 (Logic.Or.inl h))

@@ -363,8 +363,8 @@ def group : Group where
           "  | .mk _ t => match t with\n" ++
           "    | .goto b _ => b.index\n" ++
           "    | _ => 999\n" ++
-          "#eval List.map target asm\n" ++
-          "#eval List.map (fun p => p.1) (Scry.Lower.zipIdx (.cons 10 (.cons 20 (.cons 30 .nil))) 0)\n" ++
+          "#eval Text.List.map target asm\n" ++
+          "#eval Text.List.map (fun p => p.1) (Scry.Lower.zipIdx (.cons 10 (.cons 20 (.cons 30 .nil))) 0)\n" ++
           "#eval match Scry.Lower.assemble 2 .nil with\n" ++
           "  | .cons a (.cons b .nil) => Nat.add (target a) (target b)\n" ++
           "  | _ => 999\n"

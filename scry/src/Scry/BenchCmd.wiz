@@ -62,7 +62,7 @@ partial def Scry.BenchCmd.benchArgsGo (o : Scry.Bench.BenchOpts) : List String â
     | "--no-coverage" => Scry.BenchCmd.benchArgsGo { o with coverage := .false } rest
     | "--no-baseline" => Scry.BenchCmd.benchArgsGo { o with baseline := .none } rest
     | "--help" => .error Scry.BenchCmd.benchUsage
-    | _ => match String.startsWith a "--" with
+    | _ => match Text.String.startsWith a "--" with
       | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.BenchCmd.benchUsage)
       | .false => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.BenchCmd.benchUsage)
 
@@ -87,15 +87,15 @@ def Scry.BenchCmd.benchEnsureDir (p : String) : Sys.EIO Unit := do
   | .false => Sys.FS.createDir p
 
 def Scry.BenchCmd.benchWrite (path text : String) : Sys.EIO Unit := do
-  match String.eq path "-" with
+  match Text.String.eq path "-" with
   | .true => Sys.EIO.lift (IO.print text)
   | .false => do
-    let parent := match String.splitOn path "/" with
+    let parent := match Text.String.splitOn path "/" with
       | .cons d rest => match rest with
         | .nil => ""
         | _ => d
       | .nil => "";
-    match String.eq parent "" with
+    match Text.String.eq parent "" with
     | .true => Sys.EIO.pure ()
     | .false => Scry.BenchCmd.benchEnsureDir parent;
     Sys.FS.writeFile path text
@@ -104,25 +104,25 @@ def Scry.BenchCmd.benchSummaryLine (run : Scry.Bench.BenchRun) : String :=
   let o := run.summary.overall.metrics;
   let pathFrac := Scry.Bench.benchRatio run.summary.validPaths run.summary.findings;
   let certFrac := Scry.Bench.benchRatio run.summary.checked run.summary.findings;
-  "bench: " ++ Nat.repr (List.length run.cases) ++ " cases, TP " ++ Nat.repr o.counts.tp
-    ++ " FP " ++ Nat.repr o.counts.fp ++ " TN " ++ Nat.repr o.counts.tn
-    ++ " FN " ++ Nat.repr o.counts.fn ++ " unknown " ++ Nat.repr o.counts.unknown
+  "bench: " ++ Text.Nat.repr (List.length run.cases) ++ " cases, TP " ++ Text.Nat.repr o.counts.tp
+    ++ " FP " ++ Text.Nat.repr o.counts.fp ++ " TN " ++ Text.Nat.repr o.counts.tn
+    ++ " FN " ++ Text.Nat.repr o.counts.fn ++ " unknown " ++ Text.Nat.repr o.counts.unknown
     ++ ", TPR " ++ Scry.Bench.benchPct o.tpr ++ ", FPR " ++ Scry.Bench.benchPct o.fpr
     ++ ", J " ++ Scry.Bench.benchPctSigned o.youden
     ++ ", paths " ++ Scry.Bench.benchPct pathFrac
     ++ ", checked " ++ Scry.Bench.benchPct certFrac
     ++ (match run.dynamic with
       | .none => ""
-      | .some d => ", dynamic " ++ Nat.repr (Scry.Dynamic.dynBenchCount d "matched") ++ " matched/"
-          ++ Nat.repr (Scry.Dynamic.dynBenchCount d "missed") ++ " missed/"
-          ++ Nat.repr (Scry.Dynamic.dynBenchCount d "clean") ++ " clean/"
-          ++ Nat.repr (Scry.Dynamic.dynBenchCount d "skipped") ++ " skipped")
-    ++ ", " ++ Nat.repr run.totalMs ++ " ms (informational)"
+      | .some d => ", dynamic " ++ Text.Nat.repr (Scry.Dynamic.dynBenchCount d "matched") ++ " matched/"
+          ++ Text.Nat.repr (Scry.Dynamic.dynBenchCount d "missed") ++ " missed/"
+          ++ Text.Nat.repr (Scry.Dynamic.dynBenchCount d "clean") ++ " clean/"
+          ++ Text.Nat.repr (Scry.Dynamic.dynBenchCount d "skipped") ++ " skipped")
+    ++ ", " ++ Text.Nat.repr run.totalMs ++ " ms (informational)"
     ++ ", baseline " ++ run.baseline.status
-    ++ (match String.eq run.baseline.status "compared" with
+    ++ (match Text.String.eq run.baseline.status "compared" with
       | .true => match run.baseline.matches with
         | .true => " (matches)"
-        | .false => " (does not match: " ++ Nat.repr (List.length run.baseline.changes)
+        | .false => " (does not match: " ++ Text.Nat.repr (List.length run.baseline.changes)
             ++ " change(s))"
       | .false => "")
     ++ (match run.baseline.missingFromRun with
@@ -173,7 +173,7 @@ def Scry.BenchCmd.benchCmd (args : List String) : Sys.EIO Nat :=
     Scry.BenchCmd.benchMaybeUpdateBaseline o.updateBaseline
       (String.append (Scry.Bench.benchBaselineText run) "\n");
     let show := Bool.and (Bool.not o.quiet)
-      (Bool.and (Bool.not (String.eq jsonPath "-")) (Bool.not (String.eq mdPath "-")));
+      (Bool.and (Bool.not (Text.String.eq jsonPath "-")) (Bool.not (Text.String.eq mdPath "-")));
     Scry.BenchCmd.benchMaybePrint show run;
     match Scry.Bench.benchGateFailure opts run with
     | .none => Sys.EIO.pure 0

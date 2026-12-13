@@ -83,34 +83,34 @@ def Scry.Diff.diffNormPath (p : String) : String := Scry.Identity.normPath p
 /-- A `diff --git` side (`a/x` or `b/x`) without its one-letter prefix. -/
 def Scry.Diff.diffStripSide (p : String) : String :=
   let q := Scry.Diff.diffNormPath p;
-  match String.stripPrefix q "a/" with
+  match Text.String.stripPrefix q "a/" with
   | .some r => r
-  | .none => match String.stripPrefix q "b/" with
+  | .none => match Text.String.stripPrefix q "b/" with
     | .some r => r
     | .none => q
 
 /-- A `---`/`+++` path: drop a tab-separated timestamp, the `a/`/`b/` side and `./`. -/
 def Scry.Diff.diffHeaderPath (s : String) : String :=
-  let noTab := match String.splitOn s "\t" with
+  let noTab := match Text.String.splitOn s "\t" with
     | .cons h _ => h
     | .nil => s;
   Scry.Diff.diffStripSide noTab
 
 /-- Drop a trailing carriage return (a CRLF patch). -/
 def Scry.Diff.diffTrimCr (s : String) : String :=
-  match String.stripSuffix s "\r" with
+  match Text.String.stripSuffix s "\r" with
   | .some r => r
   | .none => s
 
 /-- A suffix match on a `/` boundary: `tests/a.c` matches `scry/tests/a.c`, but `a.c`
 does not match `src/ba.c`. -/
 def Scry.Diff.diffPathSuffix (whole part : String) : Bool :=
-  match String.isEmpty part with
+  match Text.String.isEmpty part with
   | .true => .false
-  | .false => match String.eq whole part with
+  | .false => match Text.String.eq whole part with
     | .true => .true
-    | .false => match String.stripSuffix whole part with
-      | .some pre => String.endsWith pre "/"
+    | .false => match Text.String.stripSuffix whole part with
+      | .some pre => Text.String.endsWith pre "/"
       | .none => .false
 
 /-- Does this diff file name `uri` (new path or old path of a rename)? Both directions
@@ -129,20 +129,20 @@ def Scry.Diff.diffFileMatches (uri : String) (f : Scry.Diff.DiffFile) : Bool :=
 
 /-- A parsed `+start[,count]` or `-start[,count]` range. -/
 def Scry.Diff.diffParseRange (s : String) : Option (Nat × Nat) :=
-  match String.splitOn s "," with
-  | .cons a .nil => match String.parseNat a with
+  match Text.String.splitOn s "," with
+  | .cons a .nil => match Text.String.parseNat a with
     | .some n => .some (n, 1)
     | .none => .none
-  | .cons a (.cons b _) => match String.parseNat a, String.parseNat b with
+  | .cons a (.cons b _) => match Text.String.parseNat a, Text.String.parseNat b with
     | .some n, .some m => .some (n, m)
     | _, _ => .none
   | _ => .none
 
 /-- `@@ -oldStart,oldCount +newStart,newCount @@ text` → the four numbers. -/
 def Scry.Diff.diffParseHunkHeader (line : String) : Option (Nat × Nat × Nat × Nat) :=
-  match String.splitOn line " " with
+  match Text.String.splitOn line " " with
   | .cons _ (.cons old (.cons new _)) =>
-    match String.stripPrefix old "-", String.stripPrefix new "+" with
+    match Text.String.stripPrefix old "-", Text.String.stripPrefix new "+" with
     | .some o, .some n => match Scry.Diff.diffParseRange o, Scry.Diff.diffParseRange n with
       | .some p, .some q => .some (p.1, p.2, q.1, q.2)
       | _, _ => .none
@@ -168,11 +168,11 @@ partial def Scry.Diff.diffTakeHunk (fuel oldRem newRem cur : Nat) (pureDeletion 
       | .nil => { body with rest := .nil }
       | .cons raw rest =>
         let line := Scry.Diff.diffTrimCr raw;
-        if String.startsWith line "+" then match newRem with
+        if Text.String.startsWith line "+" then match newRem with
           | .zero => { body with rest := lines }
           | .succ nr => Scry.Diff.diffTakeHunk f oldRem nr (Nat.succ cur) pureDeletion rest
               { body with additions := List.cons cur body.additions }
-        else if String.startsWith line "-" then match oldRem with
+        else if Text.String.startsWith line "-" then match oldRem with
           | .zero => { body with rest := lines }
           | .succ or =>
             -- A `-U0` deletion hunk's `newStart` is the line before the gap; in every
@@ -183,11 +183,11 @@ partial def Scry.Diff.diffTakeHunk (fuel oldRem newRem cur : Nat) (pureDeletion 
               | .false => Nat.sub cur 1;
             Scry.Diff.diffTakeHunk f or newRem cur pureDeletion rest
               { body with deletions := List.cons anchor body.deletions }
-        else if String.startsWith line " " then match oldRem, newRem with
+        else if Text.String.startsWith line " " then match oldRem, newRem with
           | .succ or, .succ nr =>
             Scry.Diff.diffTakeHunk f or nr (Nat.succ cur) pureDeletion rest body
           | _, _ => { body with rest := lines }
-        else if String.startsWith line "\\" then
+        else if Text.String.startsWith line "\\" then
           Scry.Diff.diffTakeHunk f oldRem newRem cur pureDeletion rest body
         else { body with rest := lines }
 
@@ -200,17 +200,17 @@ def Scry.Diff.diffClose (cur : Option Scry.Diff.DiffFile) (out : List Scry.Diff.
 
 /-- The last two tokens of a line (`diff --git a/x b/y` → `(a/x, b/y)`). -/
 def Scry.Diff.diffLastTwo (line : String) : Option (String × String) :=
-  match List.reverse (String.splitOn line " ") with
+  match Text.List.reverse (Text.String.splitOn line " ") with
   | .cons b (.cons a _) => .some (a, b)
   | _ => .none
 
 partial def Scry.Diff.diffGo (cur : Option Scry.Diff.DiffFile) (out : List Scry.Diff.DiffFile)
     (skipBinary : Bool) (lines : List String) : List Scry.Diff.DiffFile :=
   match lines with
-  | .nil => List.reverse (Scry.Diff.diffClose cur out)
+  | .nil => Text.List.reverse (Scry.Diff.diffClose cur out)
   | .cons raw rest =>
     let line := Scry.Diff.diffTrimCr raw;
-    if String.startsWith line "diff --git " then
+    if Text.String.startsWith line "diff --git " then
       match Scry.Diff.diffLastTwo line with
       | .some (a, b) =>
         let nf := Scry.Diff.DiffFile.mk (Scry.Diff.diffStripSide b) (.some (Scry.Diff.diffStripSide a))
@@ -219,59 +219,59 @@ partial def Scry.Diff.diffGo (cur : Option Scry.Diff.DiffFile) (out : List Scry.
       | .none => Scry.Diff.diffGo cur out .false rest
     else if skipBinary then
       Scry.Diff.diffGo cur out .true rest
-    else if String.startsWith line "--- " then
-      let p := Scry.Diff.diffHeaderPath (String.drop 4 line);
+    else if Text.String.startsWith line "--- " then
+      let p := Scry.Diff.diffHeaderPath (Text.String.drop 4 line);
       match cur with
       | .none => Scry.Diff.diffGo (.some (Scry.Diff.DiffFile.mk p (.some p) .false .false .nil)) out .false rest
       | .some f => match f.hunks with
         | .nil =>
-          let old := match String.eq p "/dev/null" with
+          let old := match Text.String.eq p "/dev/null" with
             | .true => .none
             | .false => Option.some p;
-          let path := match String.isEmpty f.path with
+          let path := match Text.String.isEmpty f.path with
             | .true => p
             | .false => f.path;
           Scry.Diff.diffGo (.some { f with oldPath := old, path := path }) out .false rest
         | _ =>
           let nf := Scry.Diff.DiffFile.mk p (.some p) .false .false .nil;
           Scry.Diff.diffGo (.some nf) (Scry.Diff.diffClose cur out) .false rest
-    else if String.startsWith line "+++ " then
-      let p := Scry.Diff.diffHeaderPath (String.drop 4 line);
+    else if Text.String.startsWith line "+++ " then
+      let p := Scry.Diff.diffHeaderPath (Text.String.drop 4 line);
       match cur with
       | .none => Scry.Diff.diffGo (.some (Scry.Diff.DiffFile.mk p .none .false .false .nil)) out .false rest
-      | .some f => match String.eq p "/dev/null" with
+      | .some f => match Text.String.eq p "/dev/null" with
         | .true =>
           let old := match f.oldPath with
             | .some o => o
             | .none => f.path;
           Scry.Diff.diffGo (.some { f with path := old, deleted := .true }) out .false rest
         | .false => Scry.Diff.diffGo (.some { f with path := p, deleted := .false }) out .false rest
-    else if String.startsWith line "rename from " then
-      let p := Scry.Diff.diffHeaderPath (String.drop 12 line);
+    else if Text.String.startsWith line "rename from " then
+      let p := Scry.Diff.diffHeaderPath (Text.String.drop 12 line);
       match cur with
       | .some f => Scry.Diff.diffGo (.some { f with oldPath := .some p }) out .false rest
       | .none => Scry.Diff.diffGo (.some (Scry.Diff.DiffFile.mk p (.some p) .false .false .nil)) out .false rest
-    else if String.startsWith line "rename to " then
-      let p := Scry.Diff.diffHeaderPath (String.drop 10 line);
+    else if Text.String.startsWith line "rename to " then
+      let p := Scry.Diff.diffHeaderPath (Text.String.drop 10 line);
       match cur with
       | .some f => Scry.Diff.diffGo (.some { f with path := p }) out .false rest
       | .none => Scry.Diff.diffGo (.some (Scry.Diff.DiffFile.mk p .none .false .false .nil)) out .false rest
-    else if String.startsWith line "Binary files " then
+    else if Text.String.startsWith line "Binary files " then
       match cur with
       | .some f => Scry.Diff.diffGo (.some { f with binary := .true }) out .false rest
       | .none => Scry.Diff.diffGo cur out .false rest
-    else if String.eq line "GIT binary patch" then
+    else if Text.String.eq line "GIT binary patch" then
       match cur with
       | .some f => Scry.Diff.diffGo (.some { f with binary := .true }) out .true rest
       | .none => Scry.Diff.diffGo cur out .true rest
-    else if String.startsWith line "@@ " then
+    else if Text.String.startsWith line "@@ " then
       match Scry.Diff.diffParseHunkHeader line with
       | .none => Scry.Diff.diffGo cur out .false rest
       | .some (os, oc, ns, nc) =>
         let body := Scry.Diff.diffTakeHunk (Nat.succ (List.length rest)) oc nc ns
           (Nat.beq nc 0) rest (Scry.Diff.DiffBody.mk .nil .nil .nil);
         let h := Scry.Diff.DiffHunk.mk os oc ns nc
-          (List.reverse body.additions) (List.reverse body.deletions);
+          (Text.List.reverse body.additions) (Text.List.reverse body.deletions);
         match cur with
         | .some f =>
           Scry.Diff.diffGo (.some { f with hunks := List.cons h f.hunks }) out .false body.rest
@@ -281,7 +281,7 @@ partial def Scry.Diff.diffGo (cur : Option Scry.Diff.DiffFile) (out : List Scry.
 
 /-- Parse a unified diff into its files, in patch order. -/
 def Scry.Diff.parseDiff (text : String) : List Scry.Diff.DiffFile :=
-  Scry.Diff.diffGo .none .nil .false (String.splitOn text "\n")
+  Scry.Diff.diffGo .none .nil .false (Text.String.splitOn text "\n")
 
 -- ## Changed lines
 
@@ -319,7 +319,7 @@ def Scry.Diff.diffIns (r : Nat × Nat) : List (Nat × Nat) → List (Nat × Nat)
 
 /-- Merge sorted, overlapping or touching ranges. -/
 def Scry.Diff.diffMergeGo : List (Nat × Nat) → List (Nat × Nat) → List (Nat × Nat)
-  | .nil, acc => List.reverse acc
+  | .nil, acc => Text.List.reverse acc
   | .cons (a, b) rest, acc => match acc with
     | .nil => Scry.Diff.diffMergeGo rest [(a, b)]
     | .cons (c, d) more => match Nat.le a (Nat.succ d) with
@@ -328,7 +328,7 @@ def Scry.Diff.diffMergeGo : List (Nat × Nat) → List (Nat × Nat) → List (Na
 
 /-- Sorted, merged, inclusive ranges from a set of ranges. -/
 def Scry.Diff.diffMergeRanges (rs : List (Nat × Nat)) : List (Nat × Nat) :=
-  Scry.Diff.diffMergeGo (List.foldl (fun acc r => Scry.Diff.diffIns r acc) .nil rs) .nil
+  Scry.Diff.diffMergeGo (Text.List.foldl (fun acc r => Scry.Diff.diffIns r acc) .nil rs) .nil
 
 /-- How many new-file lines the ranges cover. -/
 def Scry.Diff.diffCount : List (Nat × Nat) → Nat
@@ -337,7 +337,7 @@ def Scry.Diff.diffCount : List (Nat × Nat) → Nat
 
 /-- The changed new-file ranges of one diff file, with `context` lines of slop. -/
 def Scry.Diff.diffFileRanges (f : Scry.Diff.DiffFile) (context : Nat) : List (Nat × Nat) :=
-  let hs := List.reverse f.hunks;
+  let hs := Text.List.reverse f.hunks;
   let rs := Scry.Diff.diffConcat (fun h =>
       List.append
         (Scry.Diff.diffConcat (fun p => Scry.Diff.diffPointRange p context) h.additions)
@@ -349,20 +349,20 @@ empty selection (`matched` false), which the CLI reports and treats as unchanged
 def Scry.Diff.diffSelect (uri : String) (context : Nat) (fs : List Scry.Diff.DiffFile) :
     Scry.Diff.DiffSelection :=
   let u := Scry.Diff.diffNormPath uri;
-  let ms := List.filter (fun f => Scry.Diff.diffFileMatches u f) fs;
+  let ms := Text.List.filter (fun f => Scry.Diff.diffFileMatches u f) fs;
   match ms with
   | .nil => Scry.Diff.DiffSelection.mk u .false .false .false .false .none 0 .nil 0 0
   | .cons f rest =>
     let all := List.cons f rest;
     let ranges := Scry.Diff.diffMergeRanges
       (Scry.Diff.diffConcat (fun g => Scry.Diff.diffFileRanges g context) all);
-    let hunks := List.foldl (fun n g => Nat.add n (List.length g.hunks)) 0 all;
-    let added := List.foldl (fun n g =>
-      List.foldl (fun m h => Nat.add m (List.length h.additions)) n g.hunks) 0 all;
-    let binary := List.any (fun g => g.binary) all;
-    let deleted := List.all (fun g => g.deleted) all;
+    let hunks := Text.List.foldl (fun n g => Nat.add n (List.length g.hunks)) 0 all;
+    let added := Text.List.foldl (fun n g =>
+      Text.List.foldl (fun m h => Nat.add m (List.length h.additions)) n g.hunks) 0 all;
+    let binary := Text.List.any (fun g => g.binary) all;
+    let deleted := Text.List.all (fun g => g.deleted) all;
     let renamedFrom := match f.oldPath with
-      | .some o => match String.eq o f.path with
+      | .some o => match Text.String.eq o f.path with
         | .true => Option.none
         | .false => .some o
       | .none => Option.none;
@@ -382,7 +382,7 @@ def Scry.Diff.diffLineInRanges (line : Nat) : List (Nat × Nat) → Bool
 def Scry.Diff.diffRenderRanges : List (Nat × Nat) → String
   | .nil => "(none)"
   | .cons (a, b) rest =>
-    let here := Nat.repr a ++ "-" ++ Nat.repr b;
+    let here := Text.Nat.repr a ++ "-" ++ Text.Nat.repr b;
     match rest with
     | .nil => here
     | _ => here ++ "," ++ Scry.Diff.diffRenderRanges rest

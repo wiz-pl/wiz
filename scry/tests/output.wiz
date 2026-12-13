@@ -47,7 +47,7 @@ partial def nthJ (xs : List Json) (i : Nat) : Json :=
   match xs with
   | .cons x _ => match Nat.beq i 0 with
     | .true => x
-    | .false => nthJ (List.drop 1 xs) (Nat.sub i 1)
+    | .false => nthJ (Text.List.drop 1 xs) (Nat.sub i 1)
   | .nil => Json.mkNull
 
 def path : List Scry.PathNode :=
@@ -69,15 +69,15 @@ def main : IO Unit := Sys.EIO.toIO (do
   let m := originMap 7 3 "a.c";
   let e := Scry.Output.emitFindingOf "c" "a.c" m pack f .true .false;
 
-  check "id is the one semanticId" (String.eq e.id (Scry.Identity.semanticId "c" f "a.c"));
-  check "id has the f_ prefix" (String.startsWith e.id "f_");
-  check "json row carries the same id" (String.eq (jStr e.json ["id"]) e.id);
+  check "id is the one semanticId" (Text.String.eq e.id (Scry.Identity.semanticId "c" f "a.c"));
+  check "id has the f_ prefix" (Text.String.startsWith e.id "f_");
+  check "json row carries the same id" (Text.String.eq (jStr e.json ["id"]) e.id);
   check "json row carries the namespaced rule id"
-    (String.eq (jStr e.json ["ruleId"]) "scry/c/command-injection");
+    (Text.String.eq (jStr e.json ["ruleId"]) "scry/c/command-injection");
   check "sarif fingerprint carries the same id"
-    (String.eq (jStr e.sarif ["partialFingerprints", "scry/v1"]) e.id);
+    (Text.String.eq (jStr e.sarif ["partialFingerprints", "scry/v1"]) e.id);
   check "sarif result carries the namespaced rule id"
-    (String.eq (jStr e.sarif ["ruleId"]) "scry/c/command-injection");
+    (Text.String.eq (jStr e.sarif ["ruleId"]) "scry/c/command-injection");
   check "no baselineState without a baseline"
     (Json.isNull (jAt e.json ["baselineState"]));
 
@@ -85,24 +85,24 @@ def main : IO Unit := Sys.EIO.toIO (do
   let f99 := findingAt 99 41;
   let m99 := originMap 99 41 "a.c";
   check "id ignores the sink point and line"
-    (String.eq (Scry.Output.emitFindingId "c" m f) (Scry.Output.emitFindingId "c" m99 f99));
+    (Text.String.eq (Scry.Output.emitFindingId "c" m f) (Scry.Output.emitFindingId "c" m99 f99));
   check "id changes with the file"
-    (Bool.not (String.eq (Scry.Output.emitFindingId "c" m f)
+    (Bool.not (Text.String.eq (Scry.Output.emitFindingId "c" m f)
       (Scry.Output.emitFindingId "c" (originMap 7 3 "b.c") f)));
 
   -- A baseline run marks the result `new` in both shapes.
   let eb := Scry.Output.emitFindingOf "c" "a.c" m pack f .true .true;
-  check "baseline json says new" (String.eq (jStr eb.json ["baselineState"]) "new");
+  check "baseline json says new" (Text.String.eq (jStr eb.json ["baselineState"]) "new");
   check "baseline sarif says new"
-    (String.eq (jStr eb.sarif ["baselineState"]) "new");
-  check "same id with and without baseline" (String.eq eb.id e.id);
+    (Text.String.eq (jStr eb.sarif ["baselineState"]) "new");
+  check "same id with and without baseline" (Text.String.eq eb.id e.id);
 
   -- Rendering is deterministic: no timestamp, sorted elsewhere, same bytes.
   let text1 := Json.render e.json;
   let text2 := Json.render (Scry.Output.emitFindingOf "c" "a.c" m pack f .true .false).json;
-  check "json rendering is byte-stable" (String.eq text1 text2);
+  check "json rendering is byte-stable" (Text.String.eq text1 text2);
   check "sarif log is byte-stable"
-    (String.eq (Json.render (Scry.Sarif.sarifLog "c" "scry" pack .nil [e.sarif]))
+    (Text.String.eq (Json.render (Scry.Sarif.sarifLog "c" "scry" pack .nil [e.sarif]))
       (Json.render (Scry.Sarif.sarifLog "c" "scry" pack .nil
         [(Scry.Output.emitFindingOf "c" "a.c" m pack f .true .false).sarif])));
 
@@ -135,22 +135,22 @@ def main : IO Unit := Sys.EIO.toIO (do
   let err0 := Scry.Output.BudgetLimit.mk (.severity "error") 0;
   match Scry.Output.parseBudgetLimit "2" with
   | .ok l => check "budget: N is a total cap"
-      (Bool.and (Nat.beq l.limit 2) (String.eq (Scry.Output.BudgetScope.show l.scope) "total"))
+      (Bool.and (Nat.beq l.limit 2) (Text.String.eq (Scry.Output.BudgetScope.show l.scope) "total"))
   | .error _ => check "budget: N is a total cap" .false;
   match Scry.Output.parseBudgetLimit "error=0" with
   | .ok l => check "budget: SCOPE=N is a severity cap"
-      (Bool.and (Nat.beq l.limit 0) (String.eq (Scry.Output.BudgetScope.show l.scope) "error"))
+      (Bool.and (Nat.beq l.limit 0) (Text.String.eq (Scry.Output.BudgetScope.show l.scope) "error"))
   | .error _ => check "budget: SCOPE=N is a severity cap" .false;
   match Scry.Output.parseBudgetLimit "bogus" with
   | .error _ => check "budget: a bad scope is an error" .true
   | .ok _ => check "budget: a bad scope is an error" .false;
   check "budget: total exceeded" (Scry.Output.budgetFailed [total1] two);
   check "budget: total message names the count"
-    (String.contains (Scry.Output.budgetMessage total1 two) "2");
+    (Text.String.contains (Scry.Output.budgetMessage total1 two) "2");
   check "budget: one error is within error=1" (Bool.not (Scry.Output.budgetFailed [err1] two));
   check "budget: error=0 fails with the count"
     (Bool.and (Scry.Output.budgetFailed [err0] two)
-      (String.contains (Scry.Output.budgetMessage err0 two) "1"));
+      (Text.String.contains (Scry.Output.budgetMessage err0 two) "1"));
   check "budget: JSON carries limit, count and the verdict"
     (Bool.and (Nat.beq (jNat (nthJ (jList (Scry.Output.emitBudgetJson [total1] two) ["limits"]) 0)
           ["count"]) 2)
@@ -161,22 +161,22 @@ def main : IO Unit := Sys.EIO.toIO (do
   let w := Scry.TaintCmd.BoundaryFinding.mk "scry/memory/use-after-free" "freed then used"
     "main" 5 (.some (Scry.Sarif.Origin.mk "a.c" 9 1 9 5));
   let ew := Scry.Output.emitWarningOf "a.c" w;
-  check "warning id is boundaryId" (String.eq ew.id
+  check "warning id is boundaryId" (Text.String.eq ew.id
     (Scry.Identity.boundaryId "scry/memory/use-after-free" "a.c" "main" "freed then used"));
-  check "warning json id matches" (String.eq (jStr ew.json ["id"]) ew.id);
+  check "warning json id matches" (Text.String.eq (jStr ew.json ["id"]) ew.id);
   check "warning sarif fingerprint matches"
-    (String.eq (jStr ew.sarif ["partialFingerprints", "scry/v1"]) ew.id);
+    (Text.String.eq (jStr ew.sarif ["partialFingerprints", "scry/v1"]) ew.id);
 
   -- The report's counts and arrays come from the same set.
   let report := Scry.Output.emitJson { Scry.Output.emptyOutputOpts with path := "a.c" }
     pack [Scry.Output.EmitFileReport.mk "a.c" 0 1 .false] [e] [ew] .nil 1 0 1 .false .none;
-  check "report schema" (String.eq (jStr report ["schema"]) "scry-findings/1");
+  check "report schema" (Text.String.eq (jStr report ["schema"]) "scry-findings/1");
   check "report counts one finding"
     (Nat.beq (jNat report ["counts", "findings"]) 1);
   check "report array has the row"
-    (String.eq (jStr (nthJ (jList report ["findings"]) 0) ["id"]) e.id);
+    (Text.String.eq (jStr (nthJ (jList report ["findings"]) 0) ["id"]) e.id);
   check "report warnings has the warning"
-    (String.eq (jStr (nthJ (jList report ["warnings"]) 0) ["id"]) ew.id);
+    (Text.String.eq (jStr (nthJ (jList report ["warnings"]) 0) ["id"]) ew.id);
   check "report budget is reported"
     (Nat.beq (jNat report ["budget", "findings"]) 1)
 )

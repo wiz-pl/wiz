@@ -109,8 +109,8 @@ def Plot.pow10Q (k : Int) : Rat.Q := match k with
 
 /-- The decimal text of `a`. -/
 def Plot.showInt (a : Int) : String := match Int.isNeg a with
-  | .true => String.append "-" (Nat.repr (Int.natAbs a))
-  | .false => Nat.repr (Int.natAbs a)
+  | .true => String.append "-" (Text.Nat.repr (Int.natAbs a))
+  | .false => Text.Nat.repr (Int.natAbs a)
 
 /-- `k` zeros. -/
 def Plot.zeros : Nat → String
@@ -127,19 +127,19 @@ def Plot.showDec (mant : Int) (exp : Int) : String :=
     let sign := match Int.isNeg mant with
       | .true => "-"
       | .false => "";
-    let ds := Nat.repr (Int.natAbs mant);
+    let ds := Text.Nat.repr (Int.natAbs mant);
     match Int.isNeg exp with
     | .false => String.append sign (String.append ds (Plot.zeros (Int.toNat exp)))
     | .true =>
       let k := Int.toNat (Int.neg exp);
-      let len := String.length ds;
+      let len := Text.String.length ds;
       match Nat.lt k len with
       | .true =>
         let cut := Nat.sub len k;
         match Nat.beq cut 0 with
         | .true => String.append sign (String.append "0." ds)
-        | .false => String.append sign (String.append (String.take cut ds)
-            (String.append "." (String.drop cut ds)))
+        | .false => String.append sign (String.append (Text.String.take cut ds)
+            (String.append "." (Text.String.drop cut ds)))
       | .false =>
         String.append sign (String.append "0."
           (String.append (Plot.zeros (Nat.sub k len)) ds))
@@ -346,7 +346,7 @@ def Plot.boundsOf (vals : List Rat.Q) (includeZero : Bool) : Plot.Bounds :=
 /-- A log domain: the smallest and largest positive value, widened to whole decades.
 No positive value: `[1, 10]` (an empty log plot, not a NaN). -/
 def Plot.logBoundsOf (vals : List Rat.Q) : Plot.Bounds :=
-  let ps := List.filter (fun v => Plot.qLt 0 v) vals;
+  let ps := Text.List.filter (fun v => Plot.qLt 0 v) vals;
   match ps with
   | .nil => Plot.Bounds.mk 1 10
   | .cons v vs =>
@@ -365,25 +365,25 @@ def Plot.logBoundsOf (vals : List Rat.Q) : Plot.Bounds :=
 /-- The x values of the series. -/
 def Plot.seriesXs : List Plot.Series → List Rat.Q
   | .nil => .nil
-  | .cons s ss => List.append (List.map (fun p => p.x) s.points) (Plot.seriesXs ss)
+  | .cons s ss => List.append (Text.List.map (fun p => p.x) s.points) (Plot.seriesXs ss)
 
 /-- The y values of the series. -/
 def Plot.seriesYs : List Plot.Series → List Rat.Q
   | .nil => .nil
-  | .cons s ss => List.append (List.map (fun p => p.y) s.points) (Plot.seriesYs ss)
+  | .cons s ss => List.append (Text.List.map (fun p => p.y) s.points) (Plot.seriesYs ss)
 
 /-- The x values of the bands (their lower and upper edges share x). -/
 def Plot.bandXs : List Plot.Band → List Rat.Q
   | .nil => .nil
   | .cons b bs =>
-    List.append (List.append (List.map (fun p => p.x) b.lower) (List.map (fun p => p.x) b.upper))
+    List.append (List.append (Text.List.map (fun p => p.x) b.lower) (Text.List.map (fun p => p.x) b.upper))
       (Plot.bandXs bs)
 
 /-- The y values of the bands, both edges. -/
 def Plot.bandYs : List Plot.Band → List Rat.Q
   | .nil => .nil
   | .cons b bs =>
-    List.append (List.append (List.map (fun p => p.y) b.lower) (List.map (fun p => p.y) b.upper))
+    List.append (List.append (Text.List.map (fun p => p.y) b.lower) (Text.List.map (fun p => p.y) b.upper))
       (Plot.bandYs bs)
 
 /-- Every x value of a frame. -/
@@ -394,7 +394,7 @@ def Plot.frameYs (f : Plot.Frame) : List Rat.Q := List.append (Plot.seriesYs f.s
 
 /-- Whether any series is bars (bars include zero in a linear domain). -/
 def Plot.hasBar (f : Plot.Frame) : Bool :=
-  List.any (fun s => match s.mark with
+  Text.List.any (fun s => match s.mark with
     | .bar => .true
     | .line => .false
     | .scatter => .false
@@ -491,7 +491,7 @@ def Plot.logGo (b : Plot.Bounds) (fuel : Nat) (e : Int) : List Plot.Tick :=
   | .zero => .nil
   | .succ f =>
     List.append
-      (List.filter (fun t => Bool.and (Plot.qLe b.lo t.value) (Plot.qLe t.value b.hi))
+      (Text.List.filter (fun t => Bool.and (Plot.qLe b.lo t.value) (Plot.qLe t.value b.hi))
         (Plot.mantTicks e))
       (Plot.logGo b f (Int.add e 1))
 
@@ -500,7 +500,7 @@ partial def Plot.thin {A : Type} (k : Nat) : List A → List A
   | .nil => .nil
   | .cons x xs => match k with
     | .zero => .cons x xs
-    | .succ j => .cons x (Plot.thin k (List.drop j xs))
+    | .succ j => .cons x (Plot.thin k (Text.List.drop j xs))
 
 /-- Log ticks: `1, 2, 5 × 10^e` inside the domain. A domain of one or two decades shows
 the `2` and `5` too; a wider one uses decades only, thinned to about `target` ticks. -/
@@ -509,7 +509,7 @@ def Plot.logTicks (b : Plot.Bounds) (target : Nat) : List Plot.Tick :=
   let e1 := Plot.floorLog10 b.hi;
   let fuel := Int.toNat (Int.add (Int.sub e1 e0) 1);
   let all := Plot.logGo b fuel e0;
-  let decades := List.filter (fun t => Int.beq t.mant 1) all;
+  let decades := Text.List.filter (fun t => Int.beq t.mant 1) all;
   match Nat.le (Int.toNat (Int.sub e1 e0)) 1 with
   | .true => all
   | .false =>
@@ -607,7 +607,7 @@ def Plot.visible (c : Plot.Chart) (p : Plot.Point) : Bool :=
 
 /-- The drawable points of a series, in order. -/
 def Plot.visiblePoints (c : Plot.Chart) (s : Plot.Series) : List Plot.Point :=
-  List.filter (Plot.visible c) s.points
+  Text.List.filter (Plot.visible c) s.points
 
 /-- Pixel coordinates of points. -/
 def Plot.pixelPoints (c : Plot.Chart) (xb yb : Plot.Bounds) : List Plot.Point → List (Nat × Nat)
@@ -616,11 +616,11 @@ def Plot.pixelPoints (c : Plot.Chart) (xb yb : Plot.Bounds) : List Plot.Point �
 
 /-- `x,y`, the form SVG's `points` attribute wants. -/
 def Plot.pair (p : Nat × Nat) : String :=
-  String.append (Nat.repr p.1) (String.append "," (Nat.repr p.2))
+  String.append (Text.Nat.repr p.1) (String.append "," (Text.Nat.repr p.2))
 
 /-- The `points` attribute of a polyline. -/
 def Plot.pointsAttr (ps : List (Nat × Nat)) : String :=
-  String.intercalate " " (List.map Plot.pair ps)
+  Text.String.intercalate " " (Text.List.map Plot.pair ps)
 
 /-- The `points` attribute of a step through pixel points: horizontal, then vertical. -/
 def Plot.stepAttr : List (Nat × Nat) → String
@@ -639,7 +639,7 @@ def Plot.stepAttr : List (Nat × Nat) → String
 def Plot.colour (i : Nat) : String :=
   let cs : List String := .cons "#2563eb" (.cons "#dc2626" (.cons "#059669" (.cons "#d97706"
     (.cons "#7c3aed" (.cons "#0891b2" (.cons "#be185d" (.cons "#4b5563" .nil)))))));
-  match List.head (List.drop (Nat.mod i 8) cs) with
+  match Text.List.head (Text.List.drop (Nat.mod i 8) cs) with
   | .some c => c
   | .none => "#4b5563"
 
@@ -656,11 +656,11 @@ def Plot.escChar (c : Char) : String :=
         | .true => "&quot;"
         | .false => match Nat.beq n 39 with
           | .true => "&#39;"
-          | .false => String.singleton c
+          | .false => Text.String.singleton c
 
 /-- XML-escape a string. -/
 def Plot.esc (s : String) : String :=
-  String.join (List.map Plot.escChar (String.chars s))
+  Text.String.join (Text.List.map Plot.escChar (Text.String.chars s))
 
 /-- The `mark` as the JSON renderer's name for it. -/
 def Plot.markName : Plot.Mark → String
@@ -686,19 +686,19 @@ def Plot.indexBands : List Plot.Band → Nat → List (Nat × Plot.Band)
 /-- The top-left legend: labels in series order, with a swatch of each colour. -/
 def Plot.legendGo (r : Plot.Rect) (xmax : Nat) : List (Nat × Plot.Series) → List String
   | .nil => .nil
-  | .cons (i, s) ss => match String.isEmpty s.label with
+  | .cons (i, s) ss => match Text.String.isEmpty s.label with
     | .true => Plot.legendGo r xmax ss
     | .false =>
       let x := Nat.add r.left 8;
       let y := Nat.add (Nat.add r.top 10) (Nat.mul i 16);
-      let swatch := String.append "<line" (String.append (Plot.attr "x1" (Nat.repr x))
-        (String.append (Plot.attr "y1" (Nat.repr y))
-          (String.append (Plot.attr "x2" (Nat.repr (Nat.add x 12)))
-            (String.append (Plot.attr "y2" (Nat.repr y))
+      let swatch := String.append "<line" (String.append (Plot.attr "x1" (Text.Nat.repr x))
+        (String.append (Plot.attr "y1" (Text.Nat.repr y))
+          (String.append (Plot.attr "x2" (Text.Nat.repr (Nat.add x 12)))
+            (String.append (Plot.attr "y2" (Text.Nat.repr y))
               (String.append (Plot.attr "stroke" (Plot.colour i))
                 (String.append (Plot.attr "stroke-width" "3") "/>"))))));
-      let text := String.append "<text" (String.append (Plot.attr "x" (Nat.repr (Nat.add x 18)))
-        (String.append (Plot.attr "y" (Nat.repr (Nat.add y 4)))
+      let text := String.append "<text" (String.append (Plot.attr "x" (Text.Nat.repr (Nat.add x 18)))
+        (String.append (Plot.attr "y" (Text.Nat.repr (Nat.add y 4)))
           (String.append (Plot.attr "font-family" "sans-serif")
             (String.append (Plot.attr "font-size" "11")
               (String.append (Plot.attr "fill" "#111")
@@ -713,10 +713,10 @@ def Plot.legend (c : Plot.Chart) (r : Plot.Rect) (n xmax : Nat) : List String :=
   | .false =>
     let w := Nat.add 30 (Nat.mul xmax 7);
     let h := Nat.add 10 (Nat.mul n 16);
-    let plate := String.append "<rect" (String.append (Plot.attr "x" (Nat.repr (Nat.add r.left 2)))
-      (String.append (Plot.attr "y" (Nat.repr (Nat.add r.top 2)))
-        (String.append (Plot.attr "width" (Nat.repr w))
-          (String.append (Plot.attr "height" (Nat.repr h))
+    let plate := String.append "<rect" (String.append (Plot.attr "x" (Text.Nat.repr (Nat.add r.left 2)))
+      (String.append (Plot.attr "y" (Text.Nat.repr (Nat.add r.top 2)))
+        (String.append (Plot.attr "width" (Text.Nat.repr w))
+          (String.append (Plot.attr "height" (Text.Nat.repr h))
             (String.append (Plot.attr "fill" "#ffffff")
               (String.append (Plot.attr "fill-opacity" "0.88") "/>"))))));
     .cons plate (Plot.legendGo r xmax (Plot.indexSeries c.frame.series 0))
@@ -724,24 +724,24 @@ def Plot.legend (c : Plot.Chart) (r : Plot.Rect) (n xmax : Nat) : List String :=
 /-- The number of labelled series. -/
 def Plot.labelledCount : List Plot.Series → Nat
   | .nil => 0
-  | .cons s ss => match String.isEmpty s.label with
+  | .cons s ss => match Text.String.isEmpty s.label with
     | .true => Plot.labelledCount ss
     | .false => Nat.succ (Plot.labelledCount ss)
 
 /-- The longest label. -/
 def Plot.labelWidth : List Plot.Series → Nat
   | .nil => 0
-  | .cons s ss => Nat.max (String.length s.label) (Plot.labelWidth ss)
+  | .cons s ss => Nat.max (Text.String.length s.label) (Plot.labelWidth ss)
 
 /-- One band's polygon. -/
 def Plot.bandSvg (c : Plot.Chart) (xb yb : Plot.Bounds) (i : Nat) (b : Plot.Band) : List String :=
-  let lo := Plot.pixelPoints c xb yb (List.filter (Plot.visible c) b.lower);
-  let hi := Plot.pixelPoints c xb yb (List.filter (Plot.visible c) b.upper);
+  let lo := Plot.pixelPoints c xb yb (Text.List.filter (Plot.visible c) b.lower);
+  let hi := Plot.pixelPoints c xb yb (Text.List.filter (Plot.visible c) b.upper);
   match lo with
   | .nil => .nil
   | .cons _ _ =>
     let poly := String.append "<polygon" (String.append (Plot.attr "points"
-      (Plot.pointsAttr (List.append lo (List.reverse hi))))
+      (Plot.pointsAttr (List.append lo (Text.List.reverse hi))))
       (String.append (Plot.attr "fill" (Plot.colour i))
         (String.append (Plot.attr "fill-opacity" "0.18")
           (String.append (Plot.attr "stroke" "none") "/>"))));
@@ -749,11 +749,11 @@ def Plot.bandSvg (c : Plot.Chart) (xb yb : Plot.Bounds) (i : Nat) (b : Plot.Band
 
 /-- The circles of a scatter series. -/
 def Plot.scatterSvg (ps : List (Nat × Nat)) (colour : String) : List String :=
-  let one := fun (p : Nat × Nat) => String.append "<circle" (String.append (Plot.attr "cx" (Nat.repr p.1))
-    (String.append (Plot.attr "cy" (Nat.repr p.2))
+  let one := fun (p : Nat × Nat) => String.append "<circle" (String.append (Plot.attr "cx" (Text.Nat.repr p.1))
+    (String.append (Plot.attr "cy" (Text.Nat.repr p.2))
       (String.append (Plot.attr "r" "3")
         (String.append (Plot.attr "fill" colour) "/>"))));
-  List.map one ps
+  Text.List.map one ps
 
 /-- The rectangles of a bar series. The baseline is zero on a linear axis, the bottom of
 the plot on a log axis. -/
@@ -776,13 +776,13 @@ def Plot.barSvg (c : Plot.Chart) (xb yb : Plot.Bounds) (i : Nat) (s : Plot.Serie
       | .true => Nat.sub base y
       | .false => Nat.sub y base);
     let left := Nat.sub x half;
-    String.append "<rect" (String.append (Plot.attr "x" (Nat.repr left))
-      (String.append (Plot.attr "y" (Nat.repr top))
-        (String.append (Plot.attr "width" (Nat.repr w))
-          (String.append (Plot.attr "height" (Nat.repr h))
+    String.append "<rect" (String.append (Plot.attr "x" (Text.Nat.repr left))
+      (String.append (Plot.attr "y" (Text.Nat.repr top))
+        (String.append (Plot.attr "width" (Text.Nat.repr w))
+          (String.append (Plot.attr "height" (Text.Nat.repr h))
             (String.append (Plot.attr "fill" (Plot.colour i))
               (String.append (Plot.attr "fill-opacity" "0.85") "/>"))))));
-  List.map one ps
+  Text.List.map one ps
 
 /-- One line, scatter or step series. -/
 def Plot.markSvg (c : Plot.Chart) (xb yb : Plot.Bounds) (i : Nat) (s : Plot.Series) : List String :=
@@ -812,56 +812,56 @@ def Plot.axesSvg (c : Plot.Chart) (r : Plot.Rect) (xb yb : Plot.Bounds) : List S
   let top := r.top;
   let right := Nat.add left r.width;
   let bottom := Nat.add top r.height;
-  let xgrid := List.map (fun t =>
-    String.append "<line" (String.append (Plot.attr "x1" (Nat.repr (Plot.xAt c xb t.value)))
-      (String.append (Plot.attr "y1" (Nat.repr top))
-        (String.append (Plot.attr "x2" (Nat.repr (Plot.xAt c xb t.value)))
-          (String.append (Plot.attr "y2" (Nat.repr bottom))
+  let xgrid := Text.List.map (fun t =>
+    String.append "<line" (String.append (Plot.attr "x1" (Text.Nat.repr (Plot.xAt c xb t.value)))
+      (String.append (Plot.attr "y1" (Text.Nat.repr top))
+        (String.append (Plot.attr "x2" (Text.Nat.repr (Plot.xAt c xb t.value)))
+          (String.append (Plot.attr "y2" (Text.Nat.repr bottom))
             (String.append (Plot.attr "stroke" "#e5e7eb")
               (String.append (Plot.attr "stroke-width" "1") "/>"))))))) (Plot.xTicks c);
-  let ygrid := List.map (fun t =>
-    String.append "<line" (String.append (Plot.attr "x1" (Nat.repr left))
-      (String.append (Plot.attr "y1" (Nat.repr (Plot.yAt c yb t.value)))
-        (String.append (Plot.attr "x2" (Nat.repr right))
-          (String.append (Plot.attr "y2" (Nat.repr (Plot.yAt c yb t.value)))
+  let ygrid := Text.List.map (fun t =>
+    String.append "<line" (String.append (Plot.attr "x1" (Text.Nat.repr left))
+      (String.append (Plot.attr "y1" (Text.Nat.repr (Plot.yAt c yb t.value)))
+        (String.append (Plot.attr "x2" (Text.Nat.repr right))
+          (String.append (Plot.attr "y2" (Text.Nat.repr (Plot.yAt c yb t.value)))
             (String.append (Plot.attr "stroke" "#e5e7eb")
               (String.append (Plot.attr "stroke-width" "1") "/>"))))))) (Plot.yTicks c);
-  let border : List String := .cons (String.append "<line" (String.append (Plot.attr "x1" (Nat.repr left))
-      (String.append (Plot.attr "y1" (Nat.repr top))
-        (String.append (Plot.attr "x2" (Nat.repr left))
-          (String.append (Plot.attr "y2" (Nat.repr bottom))
+  let border : List String := .cons (String.append "<line" (String.append (Plot.attr "x1" (Text.Nat.repr left))
+      (String.append (Plot.attr "y1" (Text.Nat.repr top))
+        (String.append (Plot.attr "x2" (Text.Nat.repr left))
+          (String.append (Plot.attr "y2" (Text.Nat.repr bottom))
             (String.append (Plot.attr "stroke" "#333")
               (String.append (Plot.attr "stroke-width" "1") "/>")))))))
-    (.cons (String.append "<line" (String.append (Plot.attr "x1" (Nat.repr left))
-      (String.append (Plot.attr "y1" (Nat.repr bottom))
-        (String.append (Plot.attr "x2" (Nat.repr right))
-          (String.append (Plot.attr "y2" (Nat.repr bottom))
+    (.cons (String.append "<line" (String.append (Plot.attr "x1" (Text.Nat.repr left))
+      (String.append (Plot.attr "y1" (Text.Nat.repr bottom))
+        (String.append (Plot.attr "x2" (Text.Nat.repr right))
+          (String.append (Plot.attr "y2" (Text.Nat.repr bottom))
             (String.append (Plot.attr "stroke" "#333")
               (String.append (Plot.attr "stroke-width" "1") "/>"))))))) .nil);
-  let xticks := List.map (fun t =>
+  let xticks := Text.List.map (fun t =>
     let x := Plot.xAt c xb t.value;
-    let tick := String.append "<line" (String.append (Plot.attr "x1" (Nat.repr x))
-      (String.append (Plot.attr "y1" (Nat.repr bottom))
-        (String.append (Plot.attr "x2" (Nat.repr x))
-          (String.append (Plot.attr "y2" (Nat.repr (Nat.add bottom 4)))
+    let tick := String.append "<line" (String.append (Plot.attr "x1" (Text.Nat.repr x))
+      (String.append (Plot.attr "y1" (Text.Nat.repr bottom))
+        (String.append (Plot.attr "x2" (Text.Nat.repr x))
+          (String.append (Plot.attr "y2" (Text.Nat.repr (Nat.add bottom 4)))
             (String.append (Plot.attr "stroke" "#333") "/>")))));
-    let label := String.append "<text" (String.append (Plot.attr "x" (Nat.repr x))
-      (String.append (Plot.attr "y" (Nat.repr (Nat.add bottom 17)))
+    let label := String.append "<text" (String.append (Plot.attr "x" (Text.Nat.repr x))
+      (String.append (Plot.attr "y" (Text.Nat.repr (Nat.add bottom 17)))
         (String.append (Plot.attr "text-anchor" "middle")
           (String.append (Plot.attr "font-family" "sans-serif")
             (String.append (Plot.attr "font-size" "10")
               (String.append (Plot.attr "fill" "#333")
                 (String.append ">" (String.append (Plot.esc (Plot.showDec t.mant t.exp)) "</text>"))))))));
     List.cons tick (List.cons label ([] : List String))) (Plot.xTicks c);
-  let yticks := List.map (fun t =>
+  let yticks := Text.List.map (fun t =>
     let y := Plot.yAt c yb t.value;
-    let tick := String.append "<line" (String.append (Plot.attr "x1" (Nat.repr (Nat.sub left 4)))
-      (String.append (Plot.attr "y1" (Nat.repr y))
-        (String.append (Plot.attr "x2" (Nat.repr left))
-          (String.append (Plot.attr "y2" (Nat.repr y))
+    let tick := String.append "<line" (String.append (Plot.attr "x1" (Text.Nat.repr (Nat.sub left 4)))
+      (String.append (Plot.attr "y1" (Text.Nat.repr y))
+        (String.append (Plot.attr "x2" (Text.Nat.repr left))
+          (String.append (Plot.attr "y2" (Text.Nat.repr y))
             (String.append (Plot.attr "stroke" "#333") "/>")))));
-    let label := String.append "<text" (String.append (Plot.attr "x" (Nat.repr (Nat.sub left 7)))
-      (String.append (Plot.attr "y" (Nat.repr (Nat.add y 4)))
+    let label := String.append "<text" (String.append (Plot.attr "x" (Text.Nat.repr (Nat.sub left 7)))
+      (String.append (Plot.attr "y" (Text.Nat.repr (Nat.add y 4)))
         (String.append (Plot.attr "text-anchor" "end")
           (String.append (Plot.attr "font-family" "sans-serif")
             (String.append (Plot.attr "font-size" "10")
@@ -869,14 +869,14 @@ def Plot.axesSvg (c : Plot.Chart) (r : Plot.Rect) (xb yb : Plot.Bounds) : List S
                 (String.append ">" (String.append (Plot.esc (Plot.showDec t.mant t.exp)) "</text>"))))))));
     List.cons tick (List.cons label ([] : List String))) (Plot.yTicks c);
   List.append xgrid (List.append ygrid
-    (List.append border (List.append (List.concat xticks) (List.concat yticks))))
+    (List.append border (List.append (Text.List.concat xticks) (Text.List.concat yticks))))
 
 /-- The title and the two axis labels. -/
 def Plot.textSvg (c : Plot.Chart) (r : Plot.Rect) : List String :=
   let w := c.width;
-  let title : List String := match String.isEmpty c.title with
+  let title : List String := match Text.String.isEmpty c.title with
     | .true => .nil
-    | .false => .cons (String.append "<text" (String.append (Plot.attr "x" (Nat.repr (Nat.div w 2)))
+    | .false => .cons (String.append "<text" (String.append (Plot.attr "x" (Text.Nat.repr (Nat.div w 2)))
       (String.append (Plot.attr "y" "20")
         (String.append (Plot.attr "text-anchor" "middle")
           (String.append (Plot.attr "font-family" "sans-serif")
@@ -884,22 +884,22 @@ def Plot.textSvg (c : Plot.Chart) (r : Plot.Rect) : List String :=
               (String.append (Plot.attr "font-weight" "bold")
                 (String.append (Plot.attr "fill" "#111")
                   (String.append ">" (String.append (Plot.esc c.title) "</text>")))))))))) .nil;
-  let xlabel : List String := match String.isEmpty c.xlabel with
+  let xlabel : List String := match Text.String.isEmpty c.xlabel with
     | .true => .nil
-    | .false => .cons (String.append "<text" (String.append (Plot.attr "x" (Nat.repr (Nat.add r.left (Nat.div r.width 2))))
-      (String.append (Plot.attr "y" (Nat.repr (Nat.sub c.height 8)))
+    | .false => .cons (String.append "<text" (String.append (Plot.attr "x" (Text.Nat.repr (Nat.add r.left (Nat.div r.width 2))))
+      (String.append (Plot.attr "y" (Text.Nat.repr (Nat.sub c.height 8)))
         (String.append (Plot.attr "text-anchor" "middle")
           (String.append (Plot.attr "font-family" "sans-serif")
             (String.append (Plot.attr "font-size" "11")
               (String.append (Plot.attr "fill" "#333")
                 (String.append ">" (String.append (Plot.esc c.xlabel) "</text>"))))))))) .nil;
   let cy := Nat.add r.top (Nat.div r.height 2);
-  let ylabel : List String := match String.isEmpty c.ylabel with
+  let ylabel : List String := match Text.String.isEmpty c.ylabel with
     | .true => .nil
     | .false => .cons (String.append "<text" (String.append (Plot.attr "x" "16")
-      (String.append (Plot.attr "y" (Nat.repr cy))
+      (String.append (Plot.attr "y" (Text.Nat.repr cy))
         (String.append (Plot.attr "text-anchor" "middle")
-          (String.append (Plot.attr "transform" (String.append "rotate(-90 16 " (String.append (Nat.repr cy) ")")))
+          (String.append (Plot.attr "transform" (String.append "rotate(-90 16 " (String.append (Text.Nat.repr cy) ")")))
             (String.append (Plot.attr "font-family" "sans-serif")
               (String.append (Plot.attr "font-size" "11")
                 (String.append (Plot.attr "fill" "#333")
@@ -911,34 +911,34 @@ def Plot.svg (c : Plot.Chart) : String :=
   let xb := Plot.xDomain c;
   let yb := Plot.yDomain c;
   let r := Plot.rect c;
-  let bands := List.concat (List.map (fun p => Plot.bandSvg c xb yb p.1 p.2)
+  let bands := Text.List.concat (Text.List.map (fun p => Plot.bandSvg c xb yb p.1 p.2)
     (Plot.indexBands c.frame.bands 0));
-  let marks := List.concat (List.map (fun p => Plot.markSvg c xb yb p.1 p.2)
+  let marks := Text.List.concat (Text.List.map (fun p => Plot.markSvg c xb yb p.1 p.2)
     (Plot.indexSeries c.frame.series 0));
-  let lines := List.concat
+  let lines := Text.List.concat
     (.cons (Plot.axesSvg c r xb yb)
       (.cons (Plot.textSvg c r)
         (.cons (Plot.legend c r (Plot.labelledCount c.frame.series) (Plot.labelWidth c.frame.series))
           .nil)));
-  let body := List.concat (.cons bands (.cons marks (.cons lines .nil)));
-  let aria := match String.isEmpty c.title with
+  let body := Text.List.concat (.cons bands (.cons marks (.cons lines .nil)));
+  let aria := match Text.String.isEmpty c.title with
     | .true => "plot"
     | .false => c.title;
   String.append "<svg" (String.append (Plot.attr "xmlns" "http://www.w3.org/2000/svg")
-    (String.append (Plot.attr "width" (Nat.repr c.width))
-      (String.append (Plot.attr "height" (Nat.repr c.height))
-        (String.append (Plot.attr "viewBox" (String.append (String.append "0 0 " (Nat.repr c.width))
-          (String.append " " (Nat.repr c.height))))
+    (String.append (Plot.attr "width" (Text.Nat.repr c.width))
+      (String.append (Plot.attr "height" (Text.Nat.repr c.height))
+        (String.append (Plot.attr "viewBox" (String.append (String.append "0 0 " (Text.Nat.repr c.width))
+          (String.append " " (Text.Nat.repr c.height))))
           (String.append (Plot.attr "role" "img")
             (String.append (Plot.attr "aria-label" aria)
               (String.append ">"
                 (String.append
                   (String.append "<rect" (String.append (Plot.attr "x" "0")
                     (String.append (Plot.attr "y" "0")
-                      (String.append (Plot.attr "width" (Nat.repr c.width))
-                        (String.append (Plot.attr "height" (Nat.repr c.height))
+                      (String.append (Plot.attr "width" (Text.Nat.repr c.width))
+                        (String.append (Plot.attr "height" (Text.Nat.repr c.height))
                           (String.append (Plot.attr "fill" "#ffffff") "/>"))))))
-                  (String.append (String.intercalate "\n" body) "</svg>")))))))))
+                  (String.append (Text.String.intercalate "\n" body) "</svg>")))))))))
 
 /-- A self-contained HTML figure: the SVG document and, when the chart has one, its
 title as a `<figcaption>`. The SVG has no external references (no `href`, `src`, script
@@ -946,7 +946,7 @@ or `url(…)`); a client can insert this fragment as is, or use `Plot.svg` alone
 `image/svg+xml` payload. Deterministic, like `Plot.svg`. -/
 def Plot.html (c : Plot.Chart) : String :=
   let svg := Plot.svg c;
-  let cap := match String.isEmpty c.title with
+  let cap := match Text.String.isEmpty c.title with
     | .true => ""
     | .false => String.append "<figcaption>"
         (String.append (Plot.esc c.title) "</figcaption>");
@@ -982,14 +982,14 @@ def Plot.seriesJson (s : Plot.Series) : Json :=
   Json.mkObj
     (.cons (Json.field "label" (.str s.label))
       (.cons (Json.field "mark" (.str (Plot.markName s.mark)))
-        (.cons (Json.field "points" (Json.mkArr (List.map Plot.pointJson s.points))) .nil)))
+        (.cons (Json.field "points" (Json.mkArr (Text.List.map Plot.pointJson s.points))) .nil)))
 
 /-- A band as JSON. -/
 def Plot.bandJson (b : Plot.Band) : Json :=
   Json.mkObj
     (.cons (Json.field "label" (.str b.label))
-      (.cons (Json.field "lower" (Json.mkArr (List.map Plot.pointJson b.lower)))
-        (.cons (Json.field "upper" (Json.mkArr (List.map Plot.pointJson b.upper))) .nil)))
+      (.cons (Json.field "lower" (Json.mkArr (Text.List.map Plot.pointJson b.lower)))
+        (.cons (Json.field "upper" (Json.mkArr (Text.List.map Plot.pointJson b.upper))) .nil)))
 
 /-- The chart as JSON: the data, domains, ticks and layout, for a JavaScript renderer.
 The schema is stable and documented in `docs/libraries.md`. -/
@@ -1003,22 +1003,22 @@ def Plot.toJson (c : Plot.Chart) : Json :=
               (.cons (Json.field "x" (Json.mkObj
                   (.cons (Json.field "scale" (.str (Plot.scaleName c.xscale)))
                     (.cons (Json.field "domain" (Plot.boundsJson (Plot.xDomain c)))
-                      (.cons (Json.field "ticks" (Json.mkArr (List.map Plot.tickJson (Plot.xTicks c)))) .nil)))))
+                      (.cons (Json.field "ticks" (Json.mkArr (Text.List.map Plot.tickJson (Plot.xTicks c)))) .nil)))))
                 (.cons (Json.field "y" (Json.mkObj
                     (.cons (Json.field "scale" (.str (Plot.scaleName c.yscale)))
                       (.cons (Json.field "domain" (Plot.boundsJson (Plot.yDomain c)))
-                        (.cons (Json.field "ticks" (Json.mkArr (List.map Plot.tickJson (Plot.yTicks c)))) .nil)))))
-                  (.cons (Json.field "series" (Json.mkArr (List.map Plot.seriesJson c.frame.series)))
-                    (.cons (Json.field "bands" (Json.mkArr (List.map Plot.bandJson c.frame.bands))) .nil)))))))))
+                        (.cons (Json.field "ticks" (Json.mkArr (Text.List.map Plot.tickJson (Plot.yTicks c)))) .nil)))))
+                  (.cons (Json.field "series" (Json.mkArr (Text.List.map Plot.seriesJson c.frame.series)))
+                    (.cons (Json.field "bands" (Json.mkArr (Text.List.map Plot.bandJson c.frame.bands))) .nil)))))))))
 
 /-- A one-line plain-text rendering (the `text/plain` MIME entry). -/
 def Plot.summary (c : Plot.Chart) : String :=
-  String.append "plot: " (String.append (match String.isEmpty c.title with
+  String.append "plot: " (String.append (match Text.String.isEmpty c.title with
     | .true => "(untitled)"
     | .false => c.title)
-    (String.append " (" (String.append (Nat.repr (List.length c.frame.series))
-      (String.append " series, " (String.append (Nat.repr c.width) (String.append "×"
-        (String.append (Nat.repr c.height) ")")))))))
+    (String.append " (" (String.append (Text.Nat.repr (List.length c.frame.series))
+      (String.append " series, " (String.append (Text.Nat.repr c.width) (String.append "×"
+        (String.append (Text.Nat.repr c.height) ")")))))))
 
 /-- The notebook payload: a Jupyter mime bundle with `text/plain`, `image/svg+xml` and
 `text/html`. This is the one hook the kernel needs: `#eval Json.render (Plot.render c)`

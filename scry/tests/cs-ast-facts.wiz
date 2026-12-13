@@ -31,7 +31,7 @@ import Text
 
 /-- `k` copies of `x`. -/
 def fills (x : String) (k : Nat) : String :=
-  String.join (List.map (fun _ => x) (Scry.Analysis.range k))
+  Text.String.join (Text.List.map (fun _ => x) (Scry.Analysis.range k))
 
 /-- `f` over the elements with their indices. -/
 partial def indexGo {A B : Type} (f : Nat → A → B) : Nat → List A → List B
@@ -55,32 +55,32 @@ partial def pickGo {A B : Type} (f : A → Option B) : List A → List B
     | .none => pickGo f rest
 
 def jsonEscape (s : String) : String :=
-  String.join (List.map (fun c => match Char.eq c (Char.mk 34) with
+  Text.String.join (Text.List.map (fun c => match Text.Char.eq c (Char.mk 34) with
     | .true => "\\\""
-    | .false => String.mk [c]) (String.chars s))
+    | .false => String.mk [c]) (Text.String.chars s))
 
 /-- A `scry-facts` document from `(id, kind, parent, start, stop)` rows: one file, one
 "child" edge per non-root node, no relations. -/
 def factsJson (path : String) (rows : List (Nat × String × Nat × Nat × Nat)) : String :=
-  let bytes := List.foldl
+  let bytes := Text.List.foldl
     (fun (m : Nat) (r : Nat × String × Nat × Nat × Nat) => Nat.max m r.2.2.2.2) 0 rows;
   let nodeJson := fun (r : Nat × String × Nat × Nat × Nat) =>
-    "{\"id\":" ++ Nat.repr r.1 ++ ",\"kind\":\"" ++ r.2.1 ++ "\","
+    "{\"id\":" ++ Text.Nat.repr r.1 ++ ",\"kind\":\"" ++ r.2.1 ++ "\","
     ++ (match r.2.2.1 with
       | 0 => ""
-      | p => "\"parent\":" ++ Nat.repr (Nat.sub p 1) ++ ",")
-    ++ "\"span\":[" ++ Nat.repr r.2.2.2.1 ++ "," ++ Nat.repr r.2.2.2.2 ++ "]}";
-  let edges := List.filter
+      | p => "\"parent\":" ++ Text.Nat.repr (Nat.sub p 1) ++ ",")
+    ++ "\"span\":[" ++ Text.Nat.repr r.2.2.2.1 ++ "," ++ Text.Nat.repr r.2.2.2.2 ++ "]}";
+  let edges := Text.List.filter
     (fun (r : Nat × String × Nat × Nat × Nat) => Nat.lt 0 r.2.2.1) rows;
   let edgeJson := fun (p : Nat × (Nat × String × Nat × Nat × Nat)) =>
-    "{\"id\":" ++ Nat.repr p.1 ++ ",\"src\":" ++ Nat.repr (Nat.sub p.2.2.2.1 1)
-    ++ ",\"dst\":" ++ Nat.repr p.2.1 ++ ",\"label\":\"child\"}";
+    "{\"id\":" ++ Text.Nat.repr p.1 ++ ",\"src\":" ++ Text.Nat.repr (Nat.sub p.2.2.2.1 1)
+    ++ ",\"dst\":" ++ Text.Nat.repr p.2.1 ++ ",\"label\":\"child\"}";
   "{\"format\":\"scry-facts\",\"version\":1,\"language\":\"csharp\","
   ++ "\"files\":[{\"id\":0,\"path\":\"" ++ jsonEscape path ++ "\",\"bytes\":"
-  ++ Nat.repr bytes ++ "}],"
-  ++ "\"nodes\":[" ++ String.intercalate "," (List.map nodeJson rows) ++ "],"
-  ++ "\"edges\":[" ++ String.intercalate ","
-    (List.map edgeJson (withIndex (fun i r => (i, r)) edges)) ++ "],\"relations\":[]}"
+  ++ Text.Nat.repr bytes ++ "}],"
+  ++ "\"nodes\":[" ++ Text.String.intercalate "," (Text.List.map nodeJson rows) ++ "],"
+  ++ "\"edges\":[" ++ Text.String.intercalate ","
+    (Text.List.map edgeJson (withIndex (fun i r => (i, r)) edges)) ++ "],\"relations\":[]}"
 
 -- `root(0-4) → a(0-4), b(0-2), e(2-4); b → c(0-1), d(1-2); c → f(2-3)`.
 def nestedText : String := "abcd\n"
@@ -106,7 +106,7 @@ def unicodeRows : List (Nat × String × Nat × Nat × Nat) :=
 
 /-- A chain `0 → 1 → … → n-1`, each node one byte. -/
 def deepRows (n : Nat) : List (Nat × String × Nat × Nat × Nat) :=
-  withIndex (fun i _ => (i, "k" ++ Nat.repr i, (if Nat.beq i 0 then 0 else i), i, Nat.add i 1))
+  withIndex (fun i _ => (i, "k" ++ Text.Nat.repr i, (if Nat.beq i 0 then 0 else i), i, Nat.add i 1))
     (Scry.Analysis.range n)
 
 /-- A chain's text: one byte per node. -/
@@ -152,13 +152,13 @@ partial def oracleGo (s : Scry.CstStore) (text : String) : Nat → List Oracle
       | .some sp =>
         let po := Scry.CstStore.parentOf s i;
         let parent := match po with
-          | .some p => "n" ++ Nat.repr p.n
+          | .some p => "n" ++ Text.Nat.repr p.n
           | .none => "";
         let order := match po with
           | .some p => slotWalk i (Scry.CstStore.childrenOf s p.n) 0
           | .none => 0;
         let depth := match depthWalk s 513 0 i with
-          | .some d => Nat.repr d
+          | .some d => Text.Nat.repr d
           | .none => "1000000";
         List.cons (Oracle.mk i parent order depth sp.start sp.stop)
           (oracleGo s text (Nat.succ i))
@@ -184,33 +184,33 @@ def sortByKey : List (Nat × Nat) → List (Nat × Nat)
 
 /-- A row's depth as the cap's sort key (the old `astDepthOf`). -/
 def depthKey (r : Oracle) : Nat :=
-  match String.parseNat (r.depth) with
+  match Text.String.parseNat (r.depth) with
   | .some d => d
   | .none => 0
 
 /-- The oracle's kept rows, in the export's order: the cap chooses a *set* (the
 shallowest, then id), but `astRowsGo` writes the parse's id order, not the sort order. -/
 def sortedRows (all : List Oracle) : List Oracle :=
-  let keys := List.take Scry.CsCmd.Cs.astFactCap
-    (sortByKey (List.map (fun r => (depthKey r, r.id)) all));
-  List.filter (fun r => List.any (fun k => Nat.beq r.id k.2) keys) all
+  let keys := Text.List.take Scry.CsCmd.Cs.astFactCap
+    (sortByKey (Text.List.map (fun r => (depthKey r, r.id)) all));
+  Text.List.filter (fun r => Text.List.any (fun k => Nat.beq r.id k.2) keys) all
 
 /-- A line on stdout. -/
 def say (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
 /-- A row's column `k` (`""` when absent). -/
 def col (r : Web.Source.Model.Source.FactRow) (k : String) : String :=
-  match List.find (fun p => String.eq p.1 k) r.columns with
+  match Text.List.find (fun p => Text.String.eq p.1 k) r.columns with
   | .some p => p.2
   | .none => "<missing " ++ k ++ ">"
 
 def numOf (s : String) : Nat :=
-  match String.parseNat (s) with
+  match Text.String.parseNat (s) with
   | .some n => n
   | .none => 0
 
 def rowId (r : Web.Source.Model.Source.FactRow) : Nat :=
-  match String.stripPrefix r.node "n" with
+  match Text.String.stripPrefix r.node "n" with
     | .some rest => numOf rest
     | .none => 0
 
@@ -222,7 +222,7 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
 
 /-- One row against its oracle: id, parent, order and span. -/
 def rowOk (r : Web.Source.Model.Source.FactRow) (o : Oracle) : Bool :=
-  Bool.and (String.eq (col r "parent") o.parent)
+  Bool.and (Text.String.eq (col r "parent") o.parent)
     (Bool.and (Nat.beq (numOf (col r "order")) o.order)
       (Bool.and (Nat.beq r.span.start o.start)
         (Bool.and (Nat.beq r.span.stop o.stop) (Nat.beq (rowId r) o.id))))
@@ -238,27 +238,27 @@ def sameAsOracle (label text : String) (rows : List (Nat × String × Nat × Nat
     let all := oracleGo s text 0;
     let want := sortedRows all;
     let got := Scry.CsCmd.Cs.factsOf s text label 0;
-    say (label ++ ": nodes " ++ Nat.repr (Scry.CstStore.nodeCount s) ++ ", placeable "
-      ++ Nat.repr (List.length all) ++ ", kept " ++ Nat.repr (List.length want)
-      ++ ", tabulated " ++ Nat.repr (List.length got.1) ++ ", leftOut " ++ Nat.repr got.2);
+    say (label ++ ": nodes " ++ Text.Nat.repr (Scry.CstStore.nodeCount s) ++ ", placeable "
+      ++ Text.Nat.repr (List.length all) ++ ", kept " ++ Text.Nat.repr (List.length want)
+      ++ ", tabulated " ++ Text.Nat.repr (List.length got.1) ++ ", leftOut " ++ Text.Nat.repr got.2);
     check (label ++ ": keeps exactly the oracle's rows, in the parse's order, with the same"
         ++ " ids, parents, orders and spans")
       (Bool.and (Nat.lt 0 (List.length want))
         (Bool.and (Nat.beq (List.length got.1) (List.length want))
-          (List.all (fun p => rowOk p.1 p.2) (zipGo got.1 want))));
+          (Text.List.all (fun p => rowOk p.1 p.2) (zipGo got.1 want))));
     check (label ++ ": the truncated count is the rows the cap left out")
       (Nat.beq got.2 (Nat.sub (List.length all) (List.length want)));
     match checkDepth with
     | .true =>
       check (label ++ ": every depth is the old walk's")
-        (List.all (fun p => String.eq (col p.1 "depth") p.2.depth) (zipGo got.1 want))
+        (Text.List.all (fun p => Text.String.eq (col p.1 "depth") p.2.depth) (zipGo got.1 want))
     | .false =>
       -- Past the old 512-level bound the walk wrote `1000000`; the table has the real
       -- depth, so the rows must differ exactly there and not elsewhere.
       check (label ++ ": past the old depth bound the table has the number the walk gave up on")
-        (List.all (fun p => match String.eq p.2.depth "1000000" with
-            | .true => Bool.not (String.eq (col p.1 "depth") "1000000")
-            | .false => String.eq (col p.1 "depth") p.2.depth) (zipGo got.1 want))
+        (Text.List.all (fun p => match Text.String.eq p.2.depth "1000000" with
+            | .true => Bool.not (Text.String.eq (col p.1 "depth") "1000000")
+            | .false => Text.String.eq (col p.1 "depth") p.2.depth) (zipGo got.1 want))
 
 /-- Run the three stores against the oracle. -/
 def main : IO Unit := Sys.EIO.toIO (do

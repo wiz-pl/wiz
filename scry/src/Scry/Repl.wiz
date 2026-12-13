@@ -21,7 +21,7 @@ import Scry.Diff
 
 `import Scry.Repl` is the prelude `scry repl` loads. It is **not** a command language: the
 session is the normal Wiz REPL, and every Scry action is an ordinary `IO` definition you
-can `#check`, `#eval`, compose with `List.map`/`filter`/`foldl`, or wrap in your own
+can `#check`, `#eval`, compose with `Text.List.map`/`filter`/`foldl`, or wrap in your own
 helper. The surface is deliberately close to Joern's shell: load once, then query the
 loaded unit from an ordinary language.
 
@@ -129,7 +129,7 @@ def Scry.Repl.unitJson (u : Scry.Repl.Unit) : Json := Json.mkObj
 def Scry.Repl.unitOfJson (j : Json) : Option Scry.Repl.Unit :=
   let source := Json.getStr j "source";
   let cst := Json.getStr j "cst";
-  match String.isEmpty source with
+  match Text.String.isEmpty source with
   | .true => .none
   | .false => .some (Scry.Repl.Unit.mk source cst)
 
@@ -149,7 +149,7 @@ def Scry.Repl.saveUnits (us : List Scry.Repl.Unit) : IO __root__.Unit := do
   Scry.Repl.ensureDir Scry.Repl.dir;
   Scry.Repl.write Scry.Repl.statePath (String.append (Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl-state/1")
-    , ("units", Json.mkArr (List.map Scry.Repl.unitJson us)) ])) "\n")
+    , ("units", Json.mkArr (Text.List.map Scry.Repl.unitJson us)) ])) "\n")
 
 /-- Parse one C file and cache its CST columns. -/
 def Scry.Repl.loadOne (i : Nat) (path : String) : IO (Option Scry.Repl.Unit) := do
@@ -157,7 +157,7 @@ def Scry.Repl.loadOne (i : Nat) (path : String) : IO (Option Scry.Repl.Unit) := 
   -- afterwards, which used to lose the cst of the first `load` in a fresh checkout.
   Scry.Repl.ensureDir Scry.Repl.dir;
   text ← Scry.Repl.ioOr path "" (Sys.FS.readFile path);
-  match String.isEmpty text with
+  match Text.String.isEmpty text with
   | .true => IO.pure .none
   | .false => do
     st ← Scry.Repl.optEIO path (Scry.Native.parse "c" text);
@@ -168,7 +168,7 @@ def Scry.Repl.loadOne (i : Nat) (path : String) : IO (Option Scry.Repl.Unit) := 
       match cst with
       | .none => IO.pure .none
       | .some cst => do
-        let p := Scry.Repl.pjoin Scry.Repl.dir (String.append "u" (String.append (Nat.repr i) ".cst"));
+        let p := Scry.Repl.pjoin Scry.Repl.dir (String.append "u" (String.append (Text.Nat.repr i) ".cst"));
         -- (the first `load` in a fresh directory: `saveUnits` creates the directory too,
         -- but only after this write)
         Scry.Repl.ensureDir Scry.Repl.dir;
@@ -177,7 +177,7 @@ def Scry.Repl.loadOne (i : Nat) (path : String) : IO (Option Scry.Repl.Unit) := 
 
 partial def Scry.Repl.sortGo (x : String) : List String → List String
   | .nil => [x]
-  | .cons y rest => match String.lt x y with
+  | .cons y rest => match Text.String.lt x y with
     | .true => List.cons x (List.cons y rest)
     | .false => List.cons y (Scry.Repl.sortGo x rest)
 
@@ -192,12 +192,12 @@ partial def Scry.Repl.cFilesGo (dir : String) (acc : List String) : List String 
     let p := String.append dir (String.append "/" e);
     isD ← Sys.FS.isDir p;
     match isD with
-    | .true => match String.startsWith e "." with
+    | .true => match Text.String.startsWith e "." with
       | .true => Scry.Repl.cFilesGo dir acc rest
       | .false => do
         more ← Scry.Repl.cFiles dir;
         Scry.Repl.cFilesGo dir (List.append acc more) rest
-    | .false => match String.endsWith e ".c" with
+    | .false => match Text.String.endsWith e ".c" with
       | .true => Scry.Repl.cFilesGo dir (List.cons p acc) rest
       | .false => Scry.Repl.cFilesGo dir acc rest
 
@@ -226,7 +226,7 @@ def Scry.Repl.loadDir (dir : String) : IO __root__.Unit := do
     | .nil => IO.println ("loadDir: could not load " ++ dir)
     | _ => do
       Scry.Repl.saveUnits us;
-      IO.println ("loaded " ++ Nat.repr (List.length us) ++ " unit(s) from " ++ dir)
+      IO.println ("loaded " ++ Text.Nat.repr (List.length us) ++ " unit(s) from " ++ dir)
 
 /-- `load "file.c"`: parse a C file once and make it the session's unit. -/
 def Scry.Repl.load (path : String) : IO __root__.Unit := do
@@ -291,10 +291,10 @@ def Scry.Repl.statsJson (s : Scry.Stats) : Json := Json.mkObj
   , ("maxDepth", Json.ofNat s.maxDepth), ("errors", Json.ofNat s.errors) ]
 
 def Scry.Repl.statsText (s : Scry.Stats) : String :=
-  "  files: " ++ Nat.repr s.files ++ "  nodes: " ++ Nat.repr s.nodes
-  ++ "  edges: " ++ Nat.repr s.edges ++ "  relations: " ++ Nat.repr s.relations
-  ++ "\n  tuples: " ++ Nat.repr s.tuples ++ "  roots: " ++ Nat.repr s.roots
-  ++ "  max depth: " ++ Nat.repr s.maxDepth ++ "  errors: " ++ Nat.repr s.errors
+  "  files: " ++ Text.Nat.repr s.files ++ "  nodes: " ++ Text.Nat.repr s.nodes
+  ++ "  edges: " ++ Text.Nat.repr s.edges ++ "  relations: " ++ Text.Nat.repr s.relations
+  ++ "\n  tuples: " ++ Text.Nat.repr s.tuples ++ "  roots: " ++ Text.Nat.repr s.roots
+  ++ "  max depth: " ++ Text.Nat.repr s.maxDepth ++ "  errors: " ++ Text.Nat.repr s.errors
 
 -- ## Facts and query
 
@@ -316,13 +316,13 @@ def Scry.Repl.facts : IO (List Scry.Stats) := do
     IO.pure .nil
   | _ => do
     let total := Scry.Repl.statsTotal ss
-    let human := "facts:\n" ++ String.intercalate "\n"
-      (List.map (fun p => "  " ++ p.1.source ++ "\n" ++ Scry.Repl.statsText p.2)
+    let human := "facts:\n" ++ Text.String.intercalate "\n"
+      (Text.List.map (fun p => "  " ++ p.1.source ++ "\n" ++ Scry.Repl.statsText p.2)
         (Scry.Repl.pairUnits us ss))
       ++ "\n  total\n" ++ Scry.Repl.statsText total
     Scry.Repl.emit human (Json.mkObj
       [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "facts")
-      , ("units", Json.mkArr (List.map (fun p => Json.mkObj
+      , ("units", Json.mkArr (Text.List.map (fun p => Json.mkObj
           [("source", Json.mkStr p.1.source), ("stats", Scry.Repl.statsJson p.2)])
           (Scry.Repl.pairUnits us ss)))
       , ("total", Scry.Repl.statsJson total) ]);
@@ -347,31 +347,31 @@ partial def Scry.Repl.collectFacts : List Scry.Repl.Unit → IO (List Scry.Facts
 def Scry.Repl.kindNodes (kind : String) : IO (List Scry.Node) := do
   us ← Scry.Repl.readUnits;
   fs ← Scry.Repl.collectFacts us;
-  IO.pure (List.concat (List.map (fun f => Scry.Query.queryKind f kind) fs))
+  IO.pure (Text.List.concat (Text.List.map (fun f => Scry.Query.queryKind f kind) fs))
 
 /-- Nodes of a kind across the loaded units. -/
 def Scry.Repl.queryKind (kind : String) : IO (List Scry.Node) := do
   ns ← Scry.Repl.kindNodes kind;
-  let human := "query kind " ++ kind ++ ": " ++ Nat.repr (List.length ns) ++ " match(es)"
-    ++ List.foldr (fun n acc => "\n  " ++ Scry.Query.renderNodeLine n ++ acc) "" ns;
+  let human := "query kind " ++ kind ++ ": " ++ Text.Nat.repr (List.length ns) ++ " match(es)"
+    ++ Text.List.foldr (fun n acc => "\n  " ++ Scry.Query.renderNodeLine n ++ acc) "" ns;
   Scry.Repl.emit human (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "query")
     , ("query", Json.mkStr "kind"), ("kind", Json.mkStr kind)
-    , ("nodes", Json.mkArr (List.map Scry.Repl.nodeJson ns)) ]);
+    , ("nodes", Json.mkArr (Text.List.map Scry.Repl.nodeJson ns)) ]);
   IO.pure ns
 
 /-- Edges with a label across the loaded units. -/
 def Scry.Repl.queryEdge (label : String) : IO (List Scry.Edge) := do
   us ← Scry.Repl.readUnits;
   fs ← Scry.Repl.collectFacts us;
-  let es := List.concat (List.map (fun f => Scry.Query.queryEdge f label) fs);
-  let human := "query edge " ++ label ++ ": " ++ Nat.repr (List.length es) ++ " match(es)"
-    ++ List.foldr (fun e acc => "\n  " ++ Nat.repr e.src.n ++ " -> " ++ Nat.repr e.dst.n
+  let es := Text.List.concat (Text.List.map (fun f => Scry.Query.queryEdge f label) fs);
+  let human := "query edge " ++ label ++ ": " ++ Text.Nat.repr (List.length es) ++ " match(es)"
+    ++ Text.List.foldr (fun e acc => "\n  " ++ Text.Nat.repr e.src.n ++ " -> " ++ Text.Nat.repr e.dst.n
         ++ " " ++ e.label ++ acc) "" es;
   Scry.Repl.emit human (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "query")
     , ("query", Json.mkStr "edge"), ("edge", Json.mkStr label)
-    , ("edges", Json.mkArr (List.map (fun e => Json.mkObj
+    , ("edges", Json.mkArr (Text.List.map (fun e => Json.mkObj
         [("src", Json.ofNat e.src.n), ("dst", Json.ofNat e.dst.n),
          ("label", Json.mkStr e.label)]) es)) ]);
   IO.pure es
@@ -380,15 +380,15 @@ def Scry.Repl.queryEdge (label : String) : IO (List Scry.Edge) := do
 def Scry.Repl.queryRel (name : String) : IO (List (List Nat)) := do
   us ← Scry.Repl.readUnits;
   fs ← Scry.Repl.collectFacts us;
-  let ts := List.concat (List.map (fun f => match Scry.findRelation f.relations name with
+  let ts := Text.List.concat (Text.List.map (fun f => match Scry.findRelation f.relations name with
     | .some r => r.tuples | .none => .nil) fs);
-  let human := "query relation " ++ name ++ ": " ++ Nat.repr (List.length ts) ++ " tuple(s)"
-    ++ List.foldr (fun t acc => "\n  " ++ Scry.Query.renderTuple t ++ acc) "" ts;
+  let human := "query relation " ++ name ++ ": " ++ Text.Nat.repr (List.length ts) ++ " tuple(s)"
+    ++ Text.List.foldr (fun t acc => "\n  " ++ Scry.Query.renderTuple t ++ acc) "" ts;
   Scry.Repl.emit human (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "query")
     , ("query", Json.mkStr "rel"), ("rel", Json.mkStr name)
-    , ("tuples", Json.mkArr (List.map (fun t =>
-        Json.mkArr (List.map Json.ofNat t)) ts)) ]);
+    , ("tuples", Json.mkArr (Text.List.map (fun t =>
+        Json.mkArr (Text.List.map Json.ofNat t)) ts)) ]);
   IO.pure ts
 
 /-- Arcs out of one node (its children, with their field labels). -/
@@ -398,13 +398,13 @@ def Scry.Repl.queryEdgeSrc (id : Nat) : IO (List (Scry.NodeId × String)) := do
   let arcs := match fs with
     | .cons f _ => Scry.arcsAt f.out id
     | .nil => (.nil : List (Scry.NodeId × String));
-  let human := "query edge-src " ++ Nat.repr id ++ ": " ++ Nat.repr (List.length arcs) ++ " arc(s)"
-    ++ List.foldr (fun p acc => "\n  " ++ Nat.repr id ++ " -> " ++ Nat.repr p.1.n
+  let human := "query edge-src " ++ Text.Nat.repr id ++ ": " ++ Text.Nat.repr (List.length arcs) ++ " arc(s)"
+    ++ Text.List.foldr (fun p acc => "\n  " ++ Text.Nat.repr id ++ " -> " ++ Text.Nat.repr p.1.n
         ++ " " ++ p.2 ++ acc) "" arcs;
   Scry.Repl.emit human (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "query")
     , ("query", Json.mkStr "edge-src"), ("node", Json.ofNat id)
-    , ("arcs", Json.mkArr (List.map (fun p => Json.mkObj
+    , ("arcs", Json.mkArr (Text.List.map (fun p => Json.mkObj
         [("dst", Json.ofNat p.1.n), ("label", Json.mkStr p.2)]) arcs)) ]);
   IO.pure arcs
 
@@ -456,7 +456,7 @@ def Scry.Repl.recordOfPair (rep : Scry.TaintCmd.TaintReport) (st : Scry.Workflow
 
 def Scry.Repl.addRecords (rep : Scry.TaintCmd.TaintReport) (st : Scry.Workflow.WfStore) (now : Nat)
     (pairs : List (Scry.RuleFinding × Option Scry.Certify.Certificate)) : Scry.Workflow.WfStore :=
-  List.foldr (fun pair st => Scry.Workflow.wfUpsert st (Scry.Repl.recordOfPair rep st now pair)) st pairs
+  Text.List.foldr (fun pair st => Scry.Workflow.wfUpsert st (Scry.Repl.recordOfPair rep st now pair)) st pairs
 
 def Scry.Repl.analyzeUnit (rules : Option String) (u : Scry.Repl.Unit) :
     IO (Option Scry.TaintCmd.TaintReport) := do
@@ -474,7 +474,7 @@ def Scry.Repl.analyzeUnit (rules : Option String) (u : Scry.Repl.Unit) :
       let errs := Scry.CstStore.errorCount cst;
       match Nat.lt 0 errs with
       | .true => do
-        IO.println ("taint: " ++ u.source ++ ": " ++ Nat.repr errs
+        IO.println ("taint: " ++ u.source ++ ": " ++ Text.Nat.repr errs
           ++ " parse error node(s); load a clean file");
         IO.pure .none
       | .false => do
@@ -492,10 +492,10 @@ def Scry.Repl.taintJson (ru : Scry.Repl.ReportUnit) : Json :=
     , ("file", Json.mkStr rep.file)
     , ("rules", Json.ofNat (List.length rep.pack.rules))
     , ("parseErrors", Json.ofNat rep.parseErrors)
-    , ("findings", Json.mkArr (List.map (fun p => Scry.TaintCmd.findingJson rep.origins p.1 p.2)
+    , ("findings", Json.mkArr (Text.List.map (fun p => Scry.TaintCmd.findingJson rep.origins p.1 p.2)
         (Scry.TaintCmd.zipFindings rep.findings rep.checks)))
-    , ("boundary", Json.mkArr (List.map Scry.TaintCmd.boundaryJson rep.boundaries))
-    , ("memory", Json.mkArr (List.map Scry.TaintCmd.boundaryJson rep.memory))
+    , ("boundary", Json.mkArr (Text.List.map Scry.TaintCmd.boundaryJson rep.boundaries))
+    , ("memory", Json.mkArr (Text.List.map Scry.TaintCmd.boundaryJson rep.memory))
     , ("counts", Json.mkObj
         [ ("findings", Json.ofNat (List.length rep.findings))
         , ("checked", Json.ofNat (Scry.TaintCmd.checkedCount rep.checks))
@@ -523,7 +523,7 @@ def Scry.Repl.saveTaint (rus : List Scry.Repl.ReportUnit) : IO __root__.Unit := 
   Scry.Repl.ensureDir Scry.Repl.dir;
   Scry.Repl.write Scry.Repl.taintPath (String.append (Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl-taint/1")
-    , ("units", Json.mkArr (List.map Scry.Repl.taintJson rus)) ])) "\n")
+    , ("units", Json.mkArr (Text.List.map Scry.Repl.taintJson rus)) ])) "\n")
 
 def Scry.Repl.renderFindingLine (rep : Scry.TaintCmd.TaintReport) (f : Scry.RuleFinding)
     (checked : Bool) : String :=
@@ -533,7 +533,7 @@ def Scry.Repl.renderFindingLine (rep : Scry.TaintCmd.TaintReport) (f : Scry.Rule
 it. A missing old directory is fine: the body is written from the record either way. -/
 def Scry.Repl.migrateRecord (r : Scry.Workflow.WfRecord) : IO Scry.Workflow.WfRecord := do
   let want := Scry.Repl.pjoin Scry.Repl.dir r.id;
-  match String.eq r.artifacts want with
+  match Text.String.eq r.artifacts want with
   | .true => IO.pure r
   | .false => do
     old ← Sys.FS.exists r.artifacts;
@@ -602,34 +602,34 @@ def Scry.Repl.taintWith (rules : Option String) : IO Nat := do
     let st := pair.2;
     Scry.Repl.saveTaint rus;
     Scry.Repl.saveStore st;
-    let reports := List.map (fun r => r.report) rus;
-    let findings := List.concat (List.map (fun r => r.findings) reports);
-    let checks := List.concat (List.map (fun r => r.checks) reports);
-    let boundaries := List.concat (List.map (fun r => r.boundaries) reports);
-    let memory := List.concat (List.map (fun r => r.memory) reports);
+    let reports := Text.List.map (fun r => r.report) rus;
+    let findings := Text.List.concat (Text.List.map (fun r => r.findings) reports);
+    let checks := Text.List.concat (Text.List.map (fun r => r.checks) reports);
+    let boundaries := Text.List.concat (Text.List.map (fun r => r.boundaries) reports);
+    let memory := Text.List.concat (Text.List.map (fun r => r.memory) reports);
     let checked := Scry.TaintCmd.checkedCount checks;
-    let human := String.intercalate "\n" (List.map (fun r =>
-        "taint: " ++ r.file ++ " (" ++ Nat.repr (List.length r.pack.rules) ++ " rules)\n"
-        ++ String.intercalate "\n" (List.map (fun p => Scry.Repl.renderFindingLine r p.1 p.2)
+    let human := Text.String.intercalate "\n" (Text.List.map (fun r =>
+        "taint: " ++ r.file ++ " (" ++ Text.Nat.repr (List.length r.pack.rules) ++ " rules)\n"
+        ++ Text.String.intercalate "\n" (Text.List.map (fun p => Scry.Repl.renderFindingLine r p.1 p.2)
             (Scry.TaintCmd.zipFindings r.findings r.checks))
         ++ (match List.length (List.append r.boundaries r.memory) with
           | .zero => ""
-          | _ => "\n" ++ String.intercalate "\n"
-              (List.map Scry.TaintCmd.renderBoundary (List.append r.boundaries r.memory)))) reports)
-      ++ "\ntaint: " ++ Nat.repr (List.length findings) ++ " finding(s), "
-      ++ Nat.repr checked ++ " checked, "
-      ++ Nat.repr (Nat.sub (List.length findings) checked) ++ " unchecked, "
-      ++ Nat.repr (List.length boundaries) ++ " boundary warning(s), "
-      ++ Nat.repr (List.length memory) ++ " memory warning(s)";
+          | _ => "\n" ++ Text.String.intercalate "\n"
+              (Text.List.map Scry.TaintCmd.renderBoundary (List.append r.boundaries r.memory)))) reports)
+      ++ "\ntaint: " ++ Text.Nat.repr (List.length findings) ++ " finding(s), "
+      ++ Text.Nat.repr checked ++ " checked, "
+      ++ Text.Nat.repr (Nat.sub (List.length findings) checked) ++ " unchecked, "
+      ++ Text.Nat.repr (List.length boundaries) ++ " boundary warning(s), "
+      ++ Text.Nat.repr (List.length memory) ++ " memory warning(s)";
     Scry.Repl.emit human (Json.mkObj
       [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "taint")
       , ("tool", Json.mkStr "scry")
-      , ("units", Json.mkArr (List.map Scry.Repl.taintJson rus))
-      , ("findings", Json.mkArr (List.concat (List.map (fun r =>
+      , ("units", Json.mkArr (Text.List.map Scry.Repl.taintJson rus))
+      , ("findings", Json.mkArr (Text.List.concat (Text.List.map (fun r =>
           Json.getList (Scry.Repl.taintJson (Scry.Repl.ReportUnit.mk r.file r)) "findings") reports)))
-      , ("boundary", Json.mkArr (List.concat (List.map (fun r =>
+      , ("boundary", Json.mkArr (Text.List.concat (Text.List.map (fun r =>
           Json.getList (Scry.Repl.taintJson (Scry.Repl.ReportUnit.mk r.file r)) "boundary") reports)))
-      , ("memory", Json.mkArr (List.concat (List.map (fun r =>
+      , ("memory", Json.mkArr (Text.List.concat (Text.List.map (fun r =>
           Json.getList (Scry.Repl.taintJson (Scry.Repl.ReportUnit.mk r.file r)) "memory") reports)))
       , ("counts", Json.mkObj
           [ ("findings", Json.ofNat (List.length findings))
@@ -651,12 +651,12 @@ partial def Scry.Repl.uaf : IO Nat := do
     match n with | .zero => IO.pure 0 | _ => Scry.Repl.uaf
   | .some j => do
     let mem := Json.getList j "units";
-    let warnings := List.concat (List.map (fun u => Json.getList u "memory") mem);
-    let uaf := List.filter (fun w => String.contains (Json.getStr w "rule") "use-after-free") warnings;
+    let warnings := Text.List.concat (Text.List.map (fun u => Json.getList u "memory") mem);
+    let uaf := Text.List.filter (fun w => Text.String.contains (Json.getStr w "rule") "use-after-free") warnings;
     let human := match List.length uaf with
       | .zero => "uaf: 0 use-after-free warning(s)"
-      | _ => "uaf: " ++ Nat.repr (List.length uaf) ++ " use-after-free warning(s)\n"
-          ++ String.intercalate "\n" (List.map (fun w => "  " ++ Scry.TaintCmd.renderBoundary
+      | _ => "uaf: " ++ Text.Nat.repr (List.length uaf) ++ " use-after-free warning(s)\n"
+          ++ Text.String.intercalate "\n" (Text.List.map (fun w => "  " ++ Scry.TaintCmd.renderBoundary
               (Scry.TaintCmd.BoundaryFinding.mk (Json.getStr w "rule") (Json.getStr w "message")
                 (Json.getStr w "function") 0 .none)) uaf)
     Scry.Repl.emit human (Json.mkObj
@@ -700,11 +700,11 @@ partial def Scry.Repl.findings : IO (List String) := do
       IO.pure .nil
     | _ => Scry.Repl.findings
   | recs => do
-    Scry.Repl.emit (String.intercalate "\n" (List.map Scry.Repl.recordLine recs))
+    Scry.Repl.emit (Text.String.intercalate "\n" (Text.List.map Scry.Repl.recordLine recs))
       (Json.mkObj
         [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "findings")
-        , ("findings", Json.mkArr (List.map Scry.Workflow.wfRecordJson recs)) ]);
-    IO.pure (List.map (fun r => r.id) recs)
+        , ("findings", Json.mkArr (Text.List.map Scry.Workflow.wfRecordJson recs)) ]);
+    IO.pure (Text.List.map (fun r => r.id) recs)
 
 def Scry.Repl.show (id : String) : IO __root__.Unit := do
   st ← Scry.Repl.findingsStore;
@@ -742,7 +742,7 @@ def Scry.Repl.withDynamic (now : Nat) (r : Scry.Workflow.WfRecord) : Scry.Workfl
 
 def Scry.Repl.emitRepro (id : String) (res : Scry.Repro.ReproResult) : IO __root__.Unit :=
   let human := id ++ ": repro " ++ res.status ++ " (exit " ++ res.exitKind ++ " "
-    ++ Nat.repr (match String.eq res.exitKind "signaled" with
+    ++ Text.Nat.repr (match Text.String.eq res.exitKind "signaled" with
       | .true => res.signal | .false => res.exitCode) ++ ")";
   Scry.Repl.emit human (Json.mkObj
     [("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "repro"),
@@ -767,7 +767,7 @@ def Scry.Repl.repro (id : String) : IO Nat := do
       now ← IO.bind Sys.Clock.wall (fun d => IO.pure d.ns);
       Scry.Repl.saveStore (Scry.Workflow.wfUpsert st (Scry.Repl.withDynamic now r));
       Scry.Repl.emitRepro r.id res;
-      IO.pure (match String.eq res.status "ran" with | .true => 0 | .false => 1)
+      IO.pure (match Text.String.eq res.status "ran" with | .true => 0 | .false => 1)
 
 -- ## Diff-aware findings
 
@@ -806,20 +806,20 @@ partial def Scry.Repl.gatherDiffs (base : String) : List String → IO (List Scr
 Returns the number of shown findings. -/
 def Scry.Repl.diff (base : String) : IO Nat := do
   st ← Scry.Repl.findingsStore;
-  match String.eq base "all" with
+  match Text.String.eq base "all" with
   | .true => do
     let n := List.length st.findings;
     Scry.Repl.write Scry.Repl.diffPath (Json.render (Json.mkObj
       [("schema", Json.mkStr "scry-repl-diff/1"), ("base", Json.mkStr "all"),
        ("ranges", Json.mkArr .nil)]));
-    Scry.Repl.emit ("diff all: " ++ Nat.repr n ++ " finding(s), no filter")
+    Scry.Repl.emit ("diff all: " ++ Text.Nat.repr n ++ " finding(s), no filter")
       (Json.mkObj [("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "diff"),
         ("base", Json.mkStr "all"), ("shown", Json.ofNat n), ("suppressed", Json.ofNat 0)]);
     IO.pure n
   | .false => do
-    let sources := List.map (fun r => r.source) st.findings;
+    let sources := Text.List.map (fun r => r.source) st.findings;
     files ← Scry.Repl.gatherDiffs base sources;
-    let ranges := List.concat (List.map (fun r =>
+    let ranges := Text.List.concat (Text.List.map (fun r =>
         (Scry.Diff.diffSelect r.source 0 files).ranges) st.findings);
     let uniq := Scry.Diff.diffMergeRanges ranges;
     let shown := Scry.Repl.filterRanges uniq st.findings;
@@ -827,20 +827,20 @@ def Scry.Repl.diff (base : String) : IO Nat := do
     Scry.Repl.write Scry.Repl.diffPath (String.append (Json.render (Json.mkObj
       [ ("schema", Json.mkStr "scry-repl-diff/1")
       , ("base", Json.mkStr base)
-      , ("ranges", Json.mkArr (List.map (fun p => Json.mkArr
+      , ("ranges", Json.mkArr (Text.List.map (fun p => Json.mkArr
           [Json.ofNat p.1, Json.ofNat p.2]) uniq)) ])) "\n");
-    let human := "diff " ++ base ++ ": " ++ Nat.repr (List.length uniq) ++ " changed range(s), "
-      ++ Nat.repr (List.length shown) ++ " shown, " ++ Nat.repr suppressed ++ " suppressed"
+    let human := "diff " ++ base ++ ": " ++ Text.Nat.repr (List.length uniq) ++ " changed range(s), "
+      ++ Text.Nat.repr (List.length shown) ++ " shown, " ++ Text.Nat.repr suppressed ++ " suppressed"
       ++ (match shown with | .nil => "" | _ => "\n"
-          ++ String.intercalate "\n" (List.map Scry.Repl.recordLine shown));
+          ++ Text.String.intercalate "\n" (Text.List.map Scry.Repl.recordLine shown));
     Scry.Repl.emit human (Json.mkObj
       [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "diff")
       , ("base", Json.mkStr base)
-      , ("ranges", Json.mkArr (List.map (fun p => Json.mkArr
+      , ("ranges", Json.mkArr (Text.List.map (fun p => Json.mkArr
           [Json.ofNat p.1, Json.ofNat p.2]) uniq))
       , ("shown", Json.ofNat (List.length shown))
       , ("suppressed", Json.ofNat suppressed)
-      , ("findings", Json.mkArr (List.map Scry.Workflow.wfRecordJson shown)) ]);
+      , ("findings", Json.mkArr (Text.List.map Scry.Workflow.wfRecordJson shown)) ]);
     IO.pure (List.length shown)
 
 -- ## Composable CST accessors (Joern's `u.methods`, `u.calls`)
@@ -864,7 +864,7 @@ partial def Scry.Repl.sourceAt (text : String) (sp : Scry.Span) : String :=
 
 partial def Scry.Repl.childWithField (f : Scry.Facts) (id : Nat) (field : String) :
     Option Scry.NodeId :=
-  match List.find (fun p => String.eq p.2 field) (Scry.arcsAt f.out id) with
+  match Text.List.find (fun p => Text.String.eq p.2 field) (Scry.arcsAt f.out id) with
   | .some p => .some p.1
   | .none => .none
 
@@ -874,7 +874,7 @@ partial def Scry.Repl.functionNameOf (f : Scry.Facts) (text : String) (id : Nat)
   | .zero => .none
   | .succ k => match Scry.findNode f.nodes (Scry.nodeId id) with
     | .none => .none
-    | .some n => match String.eq n.kind "identifier" with
+    | .some n => match Text.String.eq n.kind "identifier" with
       | .true => .some (Scry.Repl.sourceAt text n.span)
       | .false => match Scry.Repl.childWithField f id "declarator" with
         | .some c => Scry.Repl.functionNameOf f text c.n k
@@ -888,7 +888,7 @@ partial def Scry.Repl.enclosingFunction (f : Scry.Facts) (text : String) (id : N
   | .zero => .none
   | .succ k => match Scry.findNode f.nodes (Scry.nodeId id) with
     | .none => .none
-    | .some n => match String.eq n.kind "function_definition" with
+    | .some n => match Text.String.eq n.kind "function_definition" with
       | .true => Scry.Repl.functionNameOf f text id (Nat.succ k)
       | .false => match n.parent with
         | .some p => Scry.Repl.enclosingFunction f text p.n k
@@ -901,7 +901,7 @@ partial def Scry.Repl.filterMap {A B : Type} (f : A → Option B) : List A → L
     | .none => Scry.Repl.filterMap f xs
 
 partial def Scry.Repl.functionsOf (f : Scry.Facts) (text : String) : List String :=
-  Scry.Repl.filterMap (fun n => match String.eq n.kind "function_definition" with
+  Scry.Repl.filterMap (fun n => match Text.String.eq n.kind "function_definition" with
     | .true => Scry.Repl.functionNameOf f text n.id.n 8
     | .false => .none) f.nodes
 
@@ -918,19 +918,19 @@ partial def Scry.Repl.functionsGo (acc : List String) : List Scry.Repl.Unit → 
 def Scry.Repl.functions : IO (List String) := do
   us ← Scry.Repl.readUnits;
   fs ← Scry.Repl.functionsGo .nil us;
-  Scry.Repl.emit ("functions: " ++ Nat.repr (List.length fs) ++ "\n"
-      ++ String.intercalate "\n" (List.map (fun s => "  " ++ s) fs))
+  Scry.Repl.emit ("functions: " ++ Text.Nat.repr (List.length fs) ++ "\n"
+      ++ Text.String.intercalate "\n" (Text.List.map (fun s => "  " ++ s) fs))
     (Json.mkObj [("schema", Json.mkStr "scry-repl/1"),
       ("command", Json.mkStr "functions"),
-      ("functions", Json.mkArr (List.map Json.mkStr fs))]);
+      ("functions", Json.mkArr (Text.List.map Json.mkStr fs))]);
   IO.pure fs
 
 partial def Scry.Repl.callsOf (f : Scry.Facts) (text : String) (callee : String) :
     List Scry.Repl.CallSite :=
-  Scry.Repl.filterMap (fun n => match String.eq n.kind "call_expression" with
+  Scry.Repl.filterMap (fun n => match Text.String.eq n.kind "call_expression" with
     | .true => match Scry.Repl.childWithField f n.id.n "function" with
       | .some fid => match Scry.findNode f.nodes fid with
-        | .some fn => match String.eq (Scry.Repl.sourceAt text fn.span) callee with
+        | .some fn => match Text.String.eq (Scry.Repl.sourceAt text fn.span) callee with
           | .true =>
             let (line, col) := Scry.TaintCmd.lineColAt text n.span.start;
             .some (Scry.Repl.CallSite.mk
@@ -956,17 +956,17 @@ partial def Scry.Repl.callsGo (callee : String) (acc : List Scry.Repl.CallSite) 
 def Scry.Repl.calls (callee : String) : IO (List Scry.Repl.CallSite) := do
   us ← Scry.Repl.readUnits;
   cs ← Scry.Repl.callsGo callee .nil us;
-  Scry.Repl.emit ("calls " ++ callee ++ ": " ++ Nat.repr (List.length cs)
-      ++ "\n" ++ String.intercalate "\n" (List.map (fun c => "  " ++ c.function ++ ":"
-          ++ Nat.repr c.line ++ ":" ++ Nat.repr c.column ++ "  " ++ c.source) cs))
+  Scry.Repl.emit ("calls " ++ callee ++ ": " ++ Text.Nat.repr (List.length cs)
+      ++ "\n" ++ Text.String.intercalate "\n" (Text.List.map (fun c => "  " ++ c.function ++ ":"
+          ++ Text.Nat.repr c.line ++ ":" ++ Text.Nat.repr c.column ++ "  " ++ c.source) cs))
     (Json.mkObj [("schema", Json.mkStr "scry-repl/1"),
       ("command", Json.mkStr "calls"), ("callee", Json.mkStr callee),
-      ("calls", Json.mkArr (List.map Scry.Repl.callSiteJson cs))]);
+      ("calls", Json.mkArr (Text.List.map Scry.Repl.callSiteJson cs))]);
   IO.pure cs
 
 partial def Scry.Repl.uniqCallers (acc : List String) : List Scry.Repl.CallSite → List String
   | .nil => acc
-  | .cons c rest => match List.any (fun x => String.eq x c.function) acc with
+  | .cons c rest => match Text.List.any (fun x => Text.String.eq x c.function) acc with
     | .true => Scry.Repl.uniqCallers acc rest
     | .false => Scry.Repl.uniqCallers (List.append acc [c.function]) rest
 
@@ -974,11 +974,11 @@ partial def Scry.Repl.uniqCallers (acc : List String) : List Scry.Repl.CallSite 
 def Scry.Repl.callers (callee : String) : IO (List String) := do
   cs ← Scry.Repl.calls callee;
   let fs := Scry.Repl.uniqCallers .nil cs;
-  Scry.Repl.emit ("callers " ++ callee ++ ": " ++ Nat.repr (List.length fs) ++ "\n"
-      ++ String.intercalate "\n" (List.map (fun s => "  " ++ s) fs))
+  Scry.Repl.emit ("callers " ++ callee ++ ": " ++ Text.Nat.repr (List.length fs) ++ "\n"
+      ++ Text.String.intercalate "\n" (Text.List.map (fun s => "  " ++ s) fs))
     (Json.mkObj [("schema", Json.mkStr "scry-repl/1"),
       ("command", Json.mkStr "callers"), ("callee", Json.mkStr callee),
-      ("callers", Json.mkArr (List.map Json.mkStr fs))]);
+      ("callers", Json.mkArr (Text.List.map Json.mkStr fs))]);
   IO.pure fs
 
 -- ## Taint paths as values
@@ -1013,4 +1013,4 @@ partial def Scry.Repl.taintPaths : IO (List Scry.Repl.Finding) := do
     match n with
     | .zero => IO.pure .nil
     | _ => Scry.Repl.taintPaths
-  | recs => IO.pure (List.map Scry.Repl.findingOfRecord recs)
+  | recs => IO.pure (Text.List.map Scry.Repl.findingOfRecord recs)

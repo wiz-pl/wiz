@@ -25,8 +25,8 @@ def allTrue : List Bool → Bool
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
-    (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
+  Bool.and (Text.BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
+    (Bool.and (Text.BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (Text.BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 ------------------------------------------------------------------------------------
 -- The link trace: start with `sent`, then quiet cycles long enough for `done` (the
@@ -135,7 +135,7 @@ def masterIns (div : Nat) : List (Hdl.Core.HwTy.El (Hdl.Spi.InW.code 8 1)) :=
 
 def legacyMaster (div : Nat) : Bool :=
   let ins := masterIns div;
-  BEq.beq
+  Text.BEq.beq
     (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Spi.OutW.code 8 1)) (Hdl.Core.Circuit.run (Hdl.Spi.masterCW 8 Hdl.Spi.cntW 1 div) ins))
     (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Spi.OutW.code 8 1)) (Hdl.Core.Circuit.run (Hdl.Spi.masterModeCW 8 Hdl.Spi.cntW 1 0 div) ins))
 

@@ -87,7 +87,7 @@ def Dist.Checker.mem_pair_self {S : Type} (q : S × List S) (rest : List (S × L
 
 /-- The states of a frontier (the pending queue), forgetting its paths. -/
 def Dist.Checker.frontierStates {S : Type} (f : List (S × List S)) : List S :=
-  List.map (fun (p : S × List S) => p.1) f
+  Text.List.map (fun (p : S × List S) => p.1) f
 
 /-- The first component of an equality of pairs. -/
 def Dist.Checker.pair_eq_fst {A B : Type} (a c : A) (b d : B) (h : (a, b) = (c, d)) : a = c := h.1
@@ -127,7 +127,7 @@ def Dist.Checker.frontierStates_append {S : Type} (f g : List (S × List S)) :
 
 /-- The initial frontier of a list of states: each with itself as its path. -/
 def Dist.Checker.initFrontierOf {S : Type} (l : List S) : List (S × List S) :=
-  List.map (fun (s : S) => (s, [s])) l
+  Text.List.map (fun (s : S) => (s, [s])) l
 
 /-- The initial frontier: every initial state, with itself as its path. -/
 def Dist.Checker.initFrontier {S : Type} (m : Dist.Checker.Model S) : List (S × List S) :=
@@ -162,8 +162,8 @@ def Dist.Checker.mem_initFrontier {S : Type} (m : Dist.Checker.Model S) (s : S) 
 /-- Add the successors of `s` that are not in `seen`, with their paths (`s' :: path`). -/
 def Dist.Checker.addNew {S : Type} (m : Dist.Checker.Model S) (seen : List S) (path : List S)
     (nexts : List S) : List (S × List S) :=
-  List.map (fun (s' : S) => (s', List.cons s' path))
-    (List.filter (fun (s' : S) => Bool.not (Dist.Checker.memB m.beq seen s')) nexts)
+  Text.List.map (fun (s' : S) => (s', List.cons s' path))
+    (Text.List.filter (fun (s' : S) => Bool.not (Dist.Checker.memB m.beq seen s')) nexts)
 
 /-- Every pair `addNew` adds comes from a successor not in `seen`, with the path extended. -/
 def Dist.Checker.addNew_sound {S : Type} (m : Dist.Checker.Model S) (seen : List S) (path : List S)
@@ -172,8 +172,8 @@ def Dist.Checker.addNew_sound {S : Type} (m : Dist.Checker.Model S) (seen : List
     (∃ s', s' ∈ nexts ∧ Dist.Checker.memB m.beq seen s' = .false ∧ t = s' ∧ p = List.cons s' path)
   | h =>
       Logic.Ex.elim (Data.ListLemmas.List.mem_of_mem_map (fun (s' : S) => (s', List.cons s' path)) (t, p)
-          (List.filter (fun (s' : S) => Bool.not (Dist.Checker.memB m.beq seen s')) nexts) h)
-        (fun (s' : S) (hs : s' ∈ List.filter (fun (x : S) => Bool.not (Dist.Checker.memB m.beq seen x)) nexts
+          (Text.List.filter (fun (s' : S) => Bool.not (Dist.Checker.memB m.beq seen s')) nexts) h)
+        (fun (s' : S) (hs : s' ∈ Text.List.filter (fun (x : S) => Bool.not (Dist.Checker.memB m.beq seen x)) nexts
             ∧ (s', List.cons s' path) = (t, p)) =>
           Logic.Ex.intro (fun (x : S) => x ∈ nexts ∧ Dist.Checker.memB m.beq seen x = .false ∧ t = x ∧ p = List.cons x path)
             s'
@@ -188,7 +188,7 @@ def Dist.Checker.addNew_complete {S : Type} (m : Dist.Checker.Model S) (seen : L
     (nexts : List S) (s' : S) (hmem : s' ∈ nexts) (hnot : Dist.Checker.memB m.beq seen s' = .false) :
     ((s', List.cons s' path) ∈ Dist.Checker.addNew m seen path nexts) :=
   Data.ListLemmas.List.mem_map_of_mem (fun (x : S) => (x, List.cons x path)) s'
-    (List.filter (fun (x : S) => Bool.not (Dist.Checker.memB m.beq seen x)) nexts)
+    (Text.List.filter (fun (x : S) => Bool.not (Dist.Checker.memB m.beq seen x)) nexts)
     (Data.ListLemmas.List.filter_complete (fun (x : S) => Bool.not (Dist.Checker.memB m.beq seen x)) s' nexts hmem
       (Logic.Iff.mpr (Logic.Bool.not_eq_true (Dist.Checker.memB m.beq seen s')) hnot))
 
@@ -528,6 +528,6 @@ def Dist.Checker.Model.check_bad_spec {S : Type} (m : Dist.Checker.Model S) (fue
 
 /-- A report as text: `ok: n visited states`, a concrete `bad` path, or `unknown`. -/
 def Dist.Checker.Report.show {S : Type} (showS : S → String) : Dist.Checker.Report S → String
-  | .ok n => String.append "ok: " (String.append (Nat.repr n) " visited states")
-  | .bad path => String.append "bad: " (String.intercalate " -> " (List.map showS path))
-  | .unknown n => String.append "unknown: " (String.append (Nat.repr n) " visited states")
+  | .ok n => String.append "ok: " (String.append (Text.Nat.repr n) " visited states")
+  | .bad path => String.append "bad: " (Text.String.intercalate " -> " (Text.List.map showS path))
+  | .unknown n => String.append "unknown: " (String.append (Text.Nat.repr n) " visited states")

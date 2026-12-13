@@ -116,7 +116,7 @@ def WSt.onResponse (s : WSt) (j : Json) : IO WSt :=
           | .false => IO.pure s1
 
 def WSt.onMessage (s : WSt) (j : Json) : IO WSt := match Json.get j "method" with
-  | .some (.str m) => match String.eq m "wiz/elaborated" with
+  | .some (.str m) => match Text.String.eq m "wiz/elaborated" with
     | .true => WSt.refresh s
     | .false => IO.pure s
   | _ => match Json.get j "id" with
@@ -153,12 +153,12 @@ def Web.textDoc (s : WSt) (text : List Char) : Json :=
     (.cons (Json.field "text" (Json.mkStr (.mk text))) .nil))))
 
 def WSt.onEvent (s : WSt) (ev : String) : IO WSt :=
-  let p := Web.splitLine (String.chars ev) .nil;
+  let p := Web.splitLine (Text.String.chars ev) .nil;
   let kind := p.1;
   let rest := p.2;
-  match String.eq kind "net" with
+  match Text.String.eq kind "net" with
   | .true => WSt.drain (WSt.setConn s (List.append s.buf rest) s.next s.pending)
-  | .false => match String.eq kind "open" with
+  | .false => match Text.String.eq kind "open" with
     -- `open\nURI\nTEXT`: initialize, open the document
     | .true => do
       let q := Web.splitLine rest .nil;
@@ -168,36 +168,36 @@ def WSt.onEvent (s : WSt) (ev : String) : IO WSt :=
       WSt.notify "initialized" (Json.mkObj .nil);
       WSt.notify "textDocument/didOpen" (Json.mkObj (.cons (Json.field "textDocument" (Web.textDoc s1 q.2)) .nil));
       WSt.refresh s2
-    | .false => match String.eq kind "follow" with
+    | .false => match Text.String.eq kind "follow" with
     -- (11w) `follow\nURI`: show another editor's document (the page follows its cursor,
     -- `wiz/infoview/cursor`, which the page turns into `follow` and `cursor`)
     | .true => IO.pure (WSt.setDoc s (String.mk rest) s.line s.col s.version)
-    | .false => match String.eq kind "change" with
+    | .false => match Text.String.eq kind "change" with
       | .true => do
         let s1 := WSt.setDoc s s.uri s.line s.col (s.version + 1);
         WSt.notify "textDocument/didChange" (Json.mkObj (.cons (Json.field "textDocument" (Json.mkObj (.cons (Json.field "uri" (Json.mkStr s.uri))
           (.cons (Json.field "version" (Json.ofNat s1.version)) .nil)))) (.cons (Json.field "contentChanges"
             (Json.mkArr (.cons (Json.mkObj (.cons (Json.field "text" (Json.mkStr (.mk rest))) .nil)) .nil))) .nil)));
         WSt.refresh s1
-      | .false => match String.eq kind "cursor" with
+      | .false => match Text.String.eq kind "cursor" with
         -- `cursor\nLINE COL`, 0-based
         | .true =>
           let l := Json.digits rest 0 0 .nil;
           WSt.refresh (WSt.setDoc s s.uri l.1 (Web.nat (Json.drop1 l.2.2.2)) s.version)
-        | .false => match String.eq kind "click" with
+        | .false => match Text.String.eq kind "click" with
           -- `click\nIDX`: the tag with that `data-idx`
           | .true => WSt.select s (Web.nat rest + 1)
-          | .false => match String.eq kind "key" with
+          | .false => match Text.String.eq kind "key" with
             | .true =>
               let v := WSt.view s;
               let key := String.mk rest;
-              let nav : Tagged.Nav := match String.eq key "ArrowRight" with
+              let nav : Tagged.Nav := match Text.String.eq key "ArrowRight" with
                 | .true => Tagged.Nav.next
-                | .false => match String.eq key "ArrowLeft" with
+                | .false => match Text.String.eq key "ArrowLeft" with
                   | .true => Tagged.Nav.prev
-                  | .false => match String.eq key "ArrowUp" with
+                  | .false => match Text.String.eq key "ArrowUp" with
                     | .true => Tagged.Nav.out
-                    | .false => match String.eq key "ArrowDown" with
+                    | .false => match Text.String.eq key "ArrowDown" with
                       | .true => Tagged.Nav.into
                       | .false => Tagged.Nav.clear;
               WSt.select s (Infoview.View.navigate v s.sel nav)

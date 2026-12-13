@@ -52,7 +52,7 @@ def wireGroup : Group where
           "def ps : List Web.Loom.Patch :=\n" ++
           "  [.replace \"\" \"\", .text \"\" \"\", .setAttr \"\" \"\" \"\", .removeAttr \"\" \"\",\n" ++
           "   .insert \"\" 0 \"\", .remove \"\" 0, .move \"\" 0 0]\n" ++
-          "#eval Json.render (Json.mkArr (List.map Json.mkStr (List.map (fun p => p.op) ps)))\n" ++
+          "#eval Json.render (Json.mkArr (Text.List.map Json.mkStr (Text.List.map (fun p => p.op) ps)))\n" ++
           "#eval Web.Loom.patchesJson ps")
           [r#""[\"replace\",\"text\",\"setAttr\",\"removeAttr\",\"insert\",\"remove\",\"move\"]""#,
            r#""[{\"op\":\"replace\",\"path\":\"\",\"html\":\"\"},{\"op\":\"text\",\"path\":\"\",\"text\":\"\"},{\"op\":\"setAttr\",\"path\":\"\",\"name\":\"\",\"value\":\"\"},{\"op\":\"removeAttr\",\"path\":\"\",\"name\":\"\"},{\"op\":\"insert\",\"path\":\"\",\"index\":0,\"html\":\"\"},{\"op\":\"remove\",\"path\":\"\",\"index\":0},{\"op\":\"move\",\"path\":\"\",\"src\":0,\"dst\":0}]""#] },

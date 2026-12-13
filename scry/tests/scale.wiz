@@ -55,11 +55,11 @@ def timeoutCheck (path : String) : Sys.EIO Unit := do
         (List.cons "--allow-errors" (List.cons "--timeout" (List.cons "1"
           (List.cons "--json" .nil)))))) "";
     say ("scale: timeout status=" ++ Sys.ExitStatus.toString out.status
-      ++ " stdoutBytes=" ++ Nat.repr (String.length out.stdout));
+      ++ " stdoutBytes=" ++ Text.Nat.repr (Text.String.length out.stdout));
     unless "scale: timeout exit 124" (match out.status with
       | .exited 124 => .true
       | _ => .false);
-    unless "scale: timeout message" (String.contains out.stderr "timeout after 1 s")
+    unless "scale: timeout message" (Text.String.contains out.stderr "timeout after 1 s")
 
 def scale : Sys.EIO Unit := do
   let path := "native/tree-sitter-c/src/parser.c";
@@ -71,15 +71,15 @@ def scale : Sys.EIO Unit := do
     -- runner parsing the 3.9 MB grammar exceeds it, and the test then fails itself.
     o ← opts (List.cons path (List.cons "--allow-errors" .nil));
     rep ← Scry.TaintCmd.analyzeFile o;
-    say ("scale: nodes=" ++ Nat.repr rep.nodes
-      ++ " parseErrors=" ++ Nat.repr rep.parseErrors
-      ++ " funcs=" ++ Nat.repr (List.length rep.tu.funcs)
-      ++ " findings=" ++ Nat.repr (List.length rep.findings)
-      ++ " boundary=" ++ Nat.repr (countBoundary rep.boundaries)
-      ++ " memory=" ++ Nat.repr (countBoundary rep.memory)
+    say ("scale: nodes=" ++ Text.Nat.repr rep.nodes
+      ++ " parseErrors=" ++ Text.Nat.repr rep.parseErrors
+      ++ " funcs=" ++ Text.Nat.repr (List.length rep.tu.funcs)
+      ++ " findings=" ++ Text.Nat.repr (List.length rep.findings)
+      ++ " boundary=" ++ Text.Nat.repr (countBoundary rep.boundaries)
+      ++ " memory=" ++ Text.Nat.repr (countBoundary rep.memory)
       ++ " truncated=" ++ (match rep.truncated with | .true => "true" | .false => "false")
-      ++ " pointsToRounds=" ++ Nat.repr rep.pointsTo.rounds
-      ++ " summaryRounds=" ++ Nat.repr rep.summaryRounds);
+      ++ " pointsToRounds=" ++ Text.Nat.repr rep.pointsTo.rounds
+      ++ " summaryRounds=" ++ Text.Nat.repr rep.summaryRounds);
     unless "scale: node count" (Nat.le 1000000 rep.nodes);
     unless "scale: complete" (Bool.not rep.truncated);
     unless "scale: under the (raised) limit" (Nat.lt rep.elapsedMs 900000);
@@ -96,9 +96,9 @@ def scale : Sys.EIO Unit := do
     rep3 ← Scry.TaintCmd.analyzeFile o3;
     say ("scale: max-rounds truncated="
       ++ (match rep3.truncated with | .true => "true" | .false => "false")
-      ++ " notes=" ++ Nat.repr (List.length rep3.budgetNotes)
-      ++ " pointsToRounds=" ++ Nat.repr rep3.pointsTo.rounds
-      ++ " summaryRounds=" ++ Nat.repr rep3.summaryRounds);
+      ++ " notes=" ++ Text.Nat.repr (List.length rep3.budgetNotes)
+      ++ " pointsToRounds=" ++ Text.Nat.repr rep3.pointsTo.rounds
+      ++ " summaryRounds=" ++ Text.Nat.repr rep3.summaryRounds);
     unless "scale: max-rounds marks partial" rep3.truncated;
     unless "scale: max-rounds note" (Nat.lt 0 (List.length rep3.budgetNotes));
     timeoutCheck path

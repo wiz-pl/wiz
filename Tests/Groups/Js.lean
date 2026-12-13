@@ -183,16 +183,16 @@ def jsGroup : Group where
           "def add (a : Nat) : Nat → Nat := fun b => a + b\n" ++
           "def mkList : Nat → List Nat\n  | .zero => .nil\n  | .succ k => .cons k (mkList k)\n" ++
           "def sumList : List Nat → Nat\n  | .nil => 0\n  | .cons x xs => x + sumList xs\n" ++
-          "def classify (p : Pair) : Nat := match String.eq (Nat.toString p.fst) \"1\" with\n" ++
+          "def classify (p : Pair) : Nat := match Text.String.eq (Nat.toString p.fst) \"1\" with\n" ++
           "  | .true => p.snd\n  | .false => p.fst\n" ++
           "def main : Nat :=\n  let p := Pair.mk 1 2;\n  let xs := mkList 5;\n" ++
           "  add (sumList xs) (classify p) + List.length xs + " ++
-          "List.length (String.chars (Nat.toString 42))") },
+          "List.length (Text.String.chars (Nat.toString 42))") },
     { name := "acceptance (IO): do, IO.println, a closure and a match — JS and C print the same lines", run := fun _ =>
         jsAgreesWithC ("import Prelude\nimport IO\nimport Text\nstructure Pair where\n" ++
           "  fst : Nat\n  snd : Nat\n" ++
           "def add (a : Nat) : Nat → Nat := fun b => a + b\n" ++
-          "def classify (p : Pair) : String := match String.eq (Nat.toString p.fst) \"1\" with\n" ++
+          "def classify (p : Pair) : String := match Text.String.eq (Nat.toString p.fst) \"1\" with\n" ++
           "  | .true => \"one\"\n  | .false => \"many\"\n" ++
           "def main : IO Unit := do\n  let p := Pair.mk 1 2;\n" ++
           "  let xs := List.cons (add 3 4) (List.cons (p.fst + 100) .nil);\n" ++

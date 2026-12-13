@@ -160,6 +160,6 @@ def sensors (car tick : Nat) : Hdl.Core.HwTy.El Sensors.code := embI (Nat.beq ca
 def demo : List (Hdl.Core.HwTy.El Sensors.code) :=
   [sensors 0 1, sensors 1 0, sensors 0 1, sensors 0 1, sensors 0 1, sensors 0 1]
 def shown : List Nat := Hdl.Core.map (Hdl.Core.HwTy.pack B2) (Hdl.Core.Circuit.run lightC demo)
-def agree : Bool := BEq.beq shown (Hdl.Core.Circuit.simNet .true lightC (Hdl.Core.map (Hdl.Core.HwTy.pack Sensors.code) demo))
+def agree : Bool := Text.BEq.beq shown (Hdl.Core.Circuit.simNet .true lightC (Hdl.Core.map (Hdl.Core.HwTy.pack Sensors.code) demo))
 def tour : List Nat × Bool := (shown, agree)
 #eval tour

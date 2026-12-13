@@ -50,9 +50,9 @@ extern "js.wiz.dom.setText" setText : Elem → String → IO Unit
 /-- The route table. The test's broken variant changes the first branch, so a route
 that silently maps `/` to the wrong view makes the demo fail. -/
 def route (path : String) : View :=
-  match String.eq path "/" with
+  match Text.String.eq path "/" with
   | .true => .home
-  | .false => match String.eq path "/about" with
+  | .false => match Text.String.eq path "/about" with
     | .true => .about
     | .false => .notFound
 

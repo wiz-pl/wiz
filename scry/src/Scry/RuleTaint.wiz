@@ -196,7 +196,7 @@ def Scry.RuleTaint.MemWarnKind.ruleId : Scry.RuleTaint.MemWarnKind → String
 /-- Is this id a memory/analysis diagnostic (as opposed to a rule-pack finding)? Both
 families are emitted by the same pipeline. -/
 def Scry.RuleTaint.memoryRuleId (id : String) : Bool :=
-  Bool.or (String.startsWith id "scry/memory/") (String.startsWith id "scry/cs/")
+  Bool.or (Text.String.startsWith id "scry/memory/") (Text.String.startsWith id "scry/cs/")
 
 /-- A memory diagnostic: a finding the taint rules cannot express, with the statement it
 belongs to. `detail` names the locations or the callee for a human. -/
@@ -219,7 +219,7 @@ structure Scry.RuleTaint.MemSeed where
   var : Nat
 
 def Scry.RuleTaint.memSeedKey (m : Scry.RuleTaint.MemSeed) : String :=
-  Nat.repr m.loc ++ "|" ++ m.func ++ "|" ++ Nat.repr m.point ++ "|" ++ Nat.repr m.var
+  Text.Nat.repr m.loc ++ "|" ++ m.func ++ "|" ++ Text.Nat.repr m.point ++ "|" ++ Text.Nat.repr m.var
 
 /-- Deduplicate seeds, keeping the first for each location (one producer per location is
 enough for a may analysis; the first is deterministic). A `WordMap.U64Map` set makes this linear;
@@ -227,11 +227,11 @@ the old version scanned the accumulated list and appended to its end for every s
 def Scry.RuleTaint.dedupSeeds (ms : List Scry.RuleTaint.MemSeed) : List Scry.RuleTaint.MemSeed :=
   let start : List Scry.RuleTaint.MemSeed × WordMap.U64Map Unit :=
     (List.nil, (WordMap.U64Map.empty : WordMap.U64Map Unit));
-  let (acc, ignored) := List.foldl (fun (p : List Scry.RuleTaint.MemSeed × WordMap.U64Map Unit) m =>
+  let (acc, ignored) := Text.List.foldl (fun (p : List Scry.RuleTaint.MemSeed × WordMap.U64Map Unit) m =>
     match WordMap.U64Map.contains p.2 (Scry.Analysis.u64 m.loc) with
     | .true => p
     | .false => (List.cons m p.1, WordMap.U64Map.insert p.2 (Scry.Analysis.u64 m.loc) ())) start ms;
-  List.reverse acc
+  Text.List.reverse acc
 
 structure Scry.RuleTaint.FuncPlan where
   info : Scry.Analysis.FnInfo
@@ -259,7 +259,7 @@ def Scry.RuleTaint.paramMap : Nat → List Scry.Wil.Var → List (Nat × Nat)
 
 /-- The parameter register at position `i`. -/
 def Scry.RuleTaint.paramVarAt (m : List (Nat × Nat)) (i : Nat) : Option Nat :=
-  match List.find (fun p => Nat.beq p.1 i) m with
+  match Text.List.find (fun p => Nat.beq p.1 i) m with
   | .none => .none
   | .some p => .some p.2
 
@@ -353,7 +353,7 @@ def Scry.RuleTaint.ruleSinksAt (n : Nat) (name : String) (args : List Scry.Wil.V
   Scry.rulePackConcat (fun r =>
     Scry.rulePackConcat (fun s =>
       if Scry.nameMatches s.name name then
-        List.map (fun p =>
+        Text.List.map (fun p =>
           Scry.RuleTaint.RuleSinkFact.mk n p.1 p.2 name r.id r.severity r.message)
           (Scry.RuleTaint.sinkArgPositions s.arg args)
       else .nil) r.sinks) rules
@@ -361,7 +361,7 @@ def Scry.RuleTaint.ruleSinksAt (n : Nat) (name : String) (args : List Scry.Wil.V
 def Scry.RuleTaint.ruleBadCallsAt (n : Nat) (name : String) (rules : List Scry.ForbiddenRule) :
     List Scry.RuleTaint.BadCall :=
   Scry.rulePackConcat (fun r =>
-    if List.any (fun pat => Scry.nameMatches pat name) r.calls then
+    if Text.List.any (fun pat => Scry.nameMatches pat name) r.calls then
       [(Scry.RuleTaint.BadCall.mk n name r.id r.severity r.message)]
     else .nil) rules
 
@@ -388,7 +388,7 @@ structure Scry.RuleTaint.MemScan where
   warnings : List Scry.RuleTaint.MemWarning
 
 def Scry.RuleTaint.memInter (xs ys : List Nat) : List Nat :=
-  List.filter (fun x => List.any (Nat.beq x) ys) xs
+  Text.List.filter (fun x => Text.List.any (Nat.beq x) ys) xs
 
 def Scry.RuleTaint.memWarning (k : Scry.RuleTaint.MemWarnKind) (func : String) (point : Nat) (detail : String) :
     Scry.RuleTaint.MemWarning := Scry.RuleTaint.MemWarning.mk k func point detail
@@ -419,7 +419,7 @@ partial def Scry.RuleTaint.cfgReachGo (g : Scry.Analysis.Fn) (fuel : Nat) (work 
         | .true => Scry.RuleTaint.cfgReachGo g k xs visited target
         | .false =>
           let visited' := WordMap.U64Map.insert visited (Scry.Analysis.u64 x) ();
-          let fresh := List.filter (fun s => Bool.not (WordMap.U64Map.contains visited' (Scry.Analysis.u64 s)))
+          let fresh := Text.List.filter (fun s => Bool.not (WordMap.U64Map.contains visited' (Scry.Analysis.u64 s)))
             (Scry.Analysis.succs g x);
           -- `fresh` is usually tiny; appending it in front is O(fresh), not O(xs).
           Scry.RuleTaint.cfgReachGo g k (List.append fresh xs) visited' target
@@ -429,7 +429,7 @@ def Scry.RuleTaint.cfgReaches (g : Scry.Analysis.Fn) (a b : Nat) : Bool :=
 
 /-- The `free` points of a function and the locations each may free. -/
 def Scry.RuleTaint.fnFrees (pt : Scry.PointsTo.PtResult) (fn : Scry.Wil.Func) (g : Scry.Analysis.Fn) : List (Nat × List Nat) :=
-  List.foldr (fun n acc =>
+  Text.List.foldr (fun n acc =>
     match Scry.Analysis.nodeStmt g n with
     | .some (.free p _) => .cons (n, Scry.PointsTo.ptClosure pt fn.name p.index) acc
     | _ => acc) .nil (Scry.Analysis.range g.count)
@@ -438,27 +438,27 @@ def Scry.RuleTaint.fnFrees (pt : Scry.PointsTo.PtResult) (fn : Scry.Wil.Func) (g
 use-after-free check from scanning every `free` in the function for every access: an
 access only considers frees on one of its own locations. -/
 def Scry.RuleTaint.freeByLocOf (frees : List (Nat × List Nat)) : WordMap.U64Map (List Nat) :=
-  List.foldl (fun m f =>
-    List.foldl (fun m2 l => Scry.Analysis.mapListPush m2 l f.1) m f.2) WordMap.U64Map.empty frees
+  Text.List.foldl (fun m f =>
+    Text.List.foldl (fun m2 l => Scry.Analysis.mapListPush m2 l f.1) m f.2) WordMap.U64Map.empty frees
 
 /-- The free points that reach `n` and may free one of `locs` (an empty list: no
 use-after-free on any path to this access). Candidates come from the location index, so
 the reachability test runs only for frees that can matter. -/
 def Scry.RuleTaint.freedHit (g : Scry.Analysis.Fn) (byLoc : WordMap.U64Map (List Nat)) (n : Nat) (locs : List Nat) :
     List Nat :=
-  let candidates := List.foldl (fun acc l =>
-    List.foldl (fun a f => match List.any (Nat.beq f) a with
+  let candidates := Text.List.foldl (fun acc l =>
+    Text.List.foldl (fun a f => match Text.List.any (Nat.beq f) a with
       | .true => a
       | .false => List.cons f a) acc (Scry.Analysis.mapListGet byLoc l)) List.nil locs;
-  List.filter (fun f => Scry.RuleTaint.cfgReaches g f n) candidates
+  Text.List.filter (fun f => Scry.RuleTaint.cfgReaches g f n) candidates
 
 /-- Deduplicate `(point, register)` facts, keeping the first (the pack's own fact before a
 model fallback). -/
-def Scry.RuleTaint.pairKey (p : Nat × Nat) : String := Nat.repr p.1 ++ ":" ++ Nat.repr p.2
+def Scry.RuleTaint.pairKey (p : Nat × Nat) : String := Text.Nat.repr p.1 ++ ":" ++ Text.Nat.repr p.2
 
 def Scry.RuleTaint.dedupPairs (xs : List (Nat × Nat)) : List (Nat × Nat) :=
-  List.foldl (fun acc p =>
-    match List.any (fun q => String.eq (Scry.RuleTaint.pairKey q) (Scry.RuleTaint.pairKey p)) acc with
+  Text.List.foldl (fun acc p =>
+    match Text.List.any (fun q => Text.String.eq (Scry.RuleTaint.pairKey q) (Scry.RuleTaint.pairKey p)) acc with
     | .true => acc
     | .false => List.append acc [p]) .nil xs
 
@@ -466,11 +466,11 @@ def Scry.RuleTaint.dedupPairs (xs : List (Nat × Nat)) : List (Nat × Nat) :=
 over a model fallback for the same call argument, so one alert cannot become two
 findings with different rule ids. -/
 def Scry.RuleTaint.sinkKey (s : Scry.RuleTaint.RuleSinkFact) : String :=
-  Nat.repr s.node ++ ":" ++ Nat.repr s.arg
+  Text.Nat.repr s.node ++ ":" ++ Text.Nat.repr s.arg
 
 def Scry.RuleTaint.dedupSinks (xs : List Scry.RuleTaint.RuleSinkFact) : List Scry.RuleTaint.RuleSinkFact :=
-  List.foldl (fun acc s =>
-    match List.any (fun q => String.eq (Scry.RuleTaint.sinkKey q) (Scry.RuleTaint.sinkKey s)) acc with
+  Text.List.foldl (fun acc s =>
+    match Text.List.any (fun q => Text.String.eq (Scry.RuleTaint.sinkKey q) (Scry.RuleTaint.sinkKey s)) acc with
     | .true => acc
     | .false => List.append acc [s]) .nil xs
 
@@ -542,7 +542,7 @@ def Scry.RuleTaint.freedWarning (g : Scry.Analysis.Fn) (byLoc : WordMap.U64Map (
   match Scry.RuleTaint.freedHit g byLoc n locs with
   | .nil => .nil
   | .cons h _ => .cons (Scry.RuleTaint.memWarning Scry.RuleTaint.MemWarnKind.useAfterFree func n
-      (what ++ " to a location freed by free at point " ++ Nat.repr h)) .nil
+      (what ++ " to a location freed by free at point " ++ Text.Nat.repr h)) .nil
 
 /-- A call's memory effects that are copies. `Scry.Models.copyPairsOf` expands a
 `copyArgs` effect (a format call) against the actual arity, so every formatted argument
@@ -551,7 +551,7 @@ result stays unknown via the points-to external rule and it is warned about expl
 def Scry.RuleTaint.copyScan (models : Scry.Models.ModelPack) (pt : Scry.PointsTo.PtResult) (g : Scry.Analysis.Fn)
     (byLoc : WordMap.U64Map (List Nat)) (func : String) (n : Nat) (name : String)
     (args : List Scry.Wil.Var) : Scry.RuleTaint.MemScan :=
-  List.foldr (fun dstsrc acc =>
+  Text.List.foldr (fun dstsrc acc =>
     match Scry.Wil.listNth args dstsrc.1, Scry.Wil.listNth args dstsrc.2 with
     | .some dst, .some src =>
       let r := Scry.RuleTaint.ptrAccess pt func n dst.index ("external " ++ name)
@@ -568,7 +568,7 @@ def Scry.RuleTaint.memScan (models : Scry.Models.ModelPack) (pt : Scry.PointsTo.
     (g : Scry.Analysis.Fn) : Scry.RuleTaint.MemScan :=
   let frees := Scry.RuleTaint.fnFrees pt fn g;
   let byLoc := Scry.RuleTaint.freeByLocOf frees;
-  List.foldr (fun n acc =>
+  Text.List.foldr (fun n acc =>
     match Scry.Analysis.nodeStmt g n with
     | .none => acc
     | .some s => match s with
@@ -597,7 +597,7 @@ def Scry.RuleTaint.memScan (models : Scry.Models.ModelPack) (pt : Scry.PointsTo.
         let w : List Scry.RuleTaint.MemWarning := match t.unknown with
           | .false => .nil
           | .true => .cons (Scry.RuleTaint.memWarning Scry.RuleTaint.MemWarnKind.unknownIndirect fn.name n
-              ("indirect call through register " ++ Nat.repr fv.index
+              ("indirect call through register " ++ Text.Nat.repr fv.index
                ++ " has no fully known target")) .nil;
         Scry.RuleTaint.MemScan.mk acc.stores acc.loads (List.append w acc.warnings)
       | _ => acc) (Scry.RuleTaint.MemScan.mk .nil .nil .nil) (Scry.Analysis.range g.count)
@@ -627,11 +627,11 @@ def Scry.RuleTaint.prepareFuncWithModels (models : Scry.Models.ModelPack) (fn : 
   let g := Scry.Analysis.flatten fn;
   let taintRules := Scry.RulePack.taintRules pack;
   let forbidden := Scry.RulePack.forbiddenRules pack;
-  let paramDefs := List.map (fun p => (Scry.Analysis.entryNode g, p.2)) (Scry.RuleTaint.paramMap 0 fn.params);
+  let paramDefs := Text.List.map (fun p => (Scry.Analysis.entryNode g, p.2)) (Scry.RuleTaint.paramMap 0 fn.params);
   /-- `source argv result`: `main`'s second parameter (the C `argv` array) is
   attacker-controlled. The pack opts in; the default pack does not. -/
   let argvDefs : List (Nat × Nat) :=
-    match Scry.RulePack.sourcesArgv pack, String.eq fn.name "main" with
+    match Scry.RulePack.sourcesArgv pack, Text.String.eq fn.name "main" with
     | .true, .true => match Scry.Wil.listNth fn.params 1 with
       | .some v => List.cons (Scry.Analysis.entryNode g, v.index) .nil
       | .none => .nil
@@ -667,8 +667,8 @@ def Scry.RuleTaint.prepareFuncWithModels (models : Scry.Models.ModelPack) (fn : 
   definition must reach a use at its own point. Ordinary reaching definitions have no
   self edge, so add one for that case only. -/
   let entryUsed := Scry.Analysis.usesAt g (Scry.Analysis.entryNode g);
-  let selfDeps := List.map (fun p => Scry.Analysis.DataDep.mk (Scry.Analysis.entryNode g) (Scry.Analysis.entryNode g) p.2)
-    (List.filter (fun p => Scry.Analysis.memNat p.2 entryUsed) paramDefs);
+  let selfDeps := Text.List.map (fun p => Scry.Analysis.DataDep.mk (Scry.Analysis.entryNode g) (Scry.Analysis.entryNode g) p.2)
+    (Text.List.filter (fun p => Scry.Analysis.memNat p.2 entryUsed) paramDefs);
   let allDeps := List.append selfDeps baseInfo.deps;
   let info : Scry.Analysis.FnInfo := { baseInfo with deps := allDeps, depIdx := Scry.Analysis.depIdxOf allDeps };
   let entryFacts := Scry.RuleTaint.entrySourceFacts (Scry.Analysis.entryNode g)
@@ -784,18 +784,18 @@ def Scry.RuleTaint.rtU (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def Scry.RuleTaint.rtAddTuples (rel : Nat) (rows : List (List Nat)) (st : Scry.Eval.State Nat) :
     Scry.Eval.State Nat :=
-  List.foldr (fun row acc => Scry.Eval.State.addTuple acc rel (List.map Scry.RuleTaint.rtU row)) st rows
+  Text.List.foldr (fun row acc => Scry.Eval.State.addTuple acc rel (Text.List.map Scry.RuleTaint.rtU row)) st rows
 
 def Scry.RuleTaint.rtPairs (xs : List (Nat × Nat)) : List (List Nat) :=
-  List.map (fun p => [p.1, p.2]) xs
+  Text.List.map (fun p => [p.1, p.2]) xs
 
 def Scry.RuleTaint.rtTriples (xs : List Scry.Analysis.DataDep) : List (List Nat) :=
-  List.map (fun d => [d.from, d.to, d.var]) xs
+  Text.List.map (fun d => [d.from, d.to, d.var]) xs
 
 /-- `(loc, point, var)` rows for a list of memory accesses. -/
 def Scry.RuleTaint.memRows (ops : List Scry.RuleTaint.MemOp) : List (List Nat) :=
   Scry.rulePackConcat (fun m =>
-    List.map (fun l => .cons l (.cons m.node (.cons m.var .nil))) m.locs) ops
+    Text.List.map (fun l => .cons l (.cons m.node (.cons m.var .nil))) m.locs) ops
 
 /-- The EDB of one function's evaluation: def-use, the rule facts, the memory accesses,
 and the seeds that come from outside (tainted parameters and callee-returned taint). -/
@@ -805,7 +805,7 @@ def Scry.RuleTaint.planInput (plan : Scry.RuleTaint.FuncPlan) (paramTaint : List
   let st1 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtFlow (Scry.RuleTaint.rtTriples plan.info.deps) st0;
   let st1b := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtGen (Scry.RuleTaint.rtPairs (Scry.Analysis.defsOf plan.info.g)) st1;
   let st2 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtSrc (Scry.RuleTaint.rtPairs plan.sources) st1b;
-  let sinkRows := List.map (fun s => [s.node, s.arg, s.var])
+  let sinkRows := Text.List.map (fun s => [s.node, s.arg, s.var])
     plan.sinks;
   let st3 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtSink sinkRows st2;
   let st4 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtSan (Scry.RuleTaint.rtPairs plan.sans) st3;
@@ -815,13 +815,13 @@ def Scry.RuleTaint.planInput (plan : Scry.RuleTaint.FuncPlan) (paramTaint : List
     | .none => .nil) paramTaint;
   let st5 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtParam paramRows st4;
   let st6 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtRetSrc (Scry.RuleTaint.rtPairs retSeeds) st5;
-  let badRows := List.map (fun b => [b.node]) plan.badCalls;
+  let badRows := Text.List.map (fun b => [b.node]) plan.badCalls;
   let st7 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtBadCall badRows st6;
   let st8 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtMStore (Scry.RuleTaint.memRows plan.mstores) st7;
   let st9 := Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtMLoad (Scry.RuleTaint.memRows plan.mloads) st8;
   -- tainted locations from other functions' summaries (and this function's previous
   -- rounds): an `mtainted` EDB fact per distinct location
-  let seedRows := List.map (fun m => (.cons m.loc .nil : List Nat)) (Scry.RuleTaint.dedupSeeds plan.seeds);
+  let seedRows := Text.List.map (fun m => (.cons m.loc .nil : List Nat)) (Scry.RuleTaint.dedupSeeds plan.seeds);
   Scry.RuleTaint.rtAddTuples Scry.RuleTaint.rtMTainted seedRows st9
 
 -- ## Reading a result
@@ -832,31 +832,31 @@ def Scry.RuleTaint.rtRows (st : Scry.Eval.State Nat) (rel : Nat) : List (List Wo
 def Scry.RuleTaint.rtRowNat (row : List Word.U64) (i : Nat) : Nat :=
   Word.UIntN.toNat (Scry.Analysis.nthD (Word.U64.ofNat 0) row i)
 
-def Scry.RuleTaint.rtNats (row : List Word.U64) : List Nat := List.map (fun x => Word.UIntN.toNat x) row
+def Scry.RuleTaint.rtNats (row : List Word.U64) : List Nat := Text.List.map (fun x => Word.UIntN.toNat x) row
 
 def Scry.RuleTaint.taintRows (st : Scry.Eval.State Nat) : List (Nat × Nat) :=
-  List.map (fun row => (Scry.RuleTaint.rtRowNat row 0, Scry.RuleTaint.rtRowNat row 1)) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtTainted)
+  Text.List.map (fun row => (Scry.RuleTaint.rtRowNat row 0, Scry.RuleTaint.rtRowNat row 1)) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtTainted)
 
 def Scry.RuleTaint.alertRows (st : Scry.Eval.State Nat) : List (Nat × Nat) :=
-  List.map (fun row => (Scry.RuleTaint.rtRowNat row 0, Scry.RuleTaint.rtRowNat row 1)) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtAlert)
+  Text.List.map (fun row => (Scry.RuleTaint.rtRowNat row 0, Scry.RuleTaint.rtRowNat row 1)) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtAlert)
 
 def Scry.RuleTaint.badAlertRows (st : Scry.Eval.State Nat) : List Nat :=
-  List.map (fun row => Scry.RuleTaint.rtRowNat row 0) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtBadAlert)
+  Text.List.map (fun row => Scry.RuleTaint.rtRowNat row 0) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtBadAlert)
 
 def Scry.RuleTaint.flowHasVar (info : Scry.Analysis.FnInfo) (d u v : Nat) : Bool :=
-  List.any (Nat.beq d)
+  Text.List.any (Nat.beq d)
     (Scry.Analysis.mapListGet info.depIdx (Word.UIntN.toNat (Scry.Analysis.depKey u v)))
 
 /-- Taint rows indexed by register: `v → the points where v is tainted`. Building this
 once per function result keeps `argTainted`/`returnsTainted` from scanning every row for
 every call argument. -/
 def Scry.RuleTaint.taintIdxOf (rows : List (Nat × Nat)) : WordMap.U64Map (List Nat) :=
-  List.foldl (fun m p => Scry.Analysis.mapListPush m p.2 p.1) WordMap.U64Map.empty rows
+  Text.List.foldl (fun m p => Scry.Analysis.mapListPush m p.2 p.1) WordMap.U64Map.empty rows
 
 /-- Whether register `v` is tainted at use point `u`, using a prebuilt taint index. -/
 def Scry.RuleTaint.taintAtUseIdx (info : Scry.Analysis.FnInfo) (idx : WordMap.U64Map (List Nat)) (u v : Nat) : Bool :=
   let taintedHere := Scry.Analysis.mapListGet idx v;
-  List.any (fun d => List.any (Nat.beq d) taintedHere)
+  Text.List.any (fun d => Text.List.any (Nat.beq d) taintedHere)
     (Scry.Analysis.mapListGet info.depIdx (Word.UIntN.toNat (Scry.Analysis.depKey u v)))
 
 /-- Whether register `v` is tainted at use point `u` (a definition reaching `u` is
@@ -868,7 +868,7 @@ def Scry.RuleTaint.taintAtUse (info : Scry.Analysis.FnInfo) (rows : List (Nat ×
 
 def Scry.RuleTaint.rtPremiseOfRel {L : Type} (st : Scry.Eval.State L) (step : Scry.Eval.ProofStep L)
     (rel : Nat) : Option Nat :=
-  List.find (fun id => match Scry.Eval.stepByIdA st.steps id with
+  Text.List.find (fun id => match Scry.Eval.stepByIdA st.steps id with
     | .none => .false
     | .some s => Nat.beq s.fact.rel rel) step.premises
 
@@ -904,7 +904,7 @@ partial def Scry.RuleTaint.rtChainKinds {L : Type} (st : Scry.Eval.State L) (see
     | .true => match Scry.RuleTaint.rtPremiseOfRel st step Scry.RuleTaint.rtTainted with
       | .none =>
         let loc := Scry.RuleTaint.rtRowNat step.fact.args 0;
-        match List.find (fun m => Nat.beq m.loc loc) seeds with
+        match Text.List.find (fun m => Nat.beq m.loc loc) seeds with
         | .some m => List.cons (Scry.RuleTaint.ChainNode.mk (.some m.func) m.point m.var
             Scry.PathKind.store) .nil
         | .none => .nil
@@ -961,7 +961,7 @@ def Scry.RuleTaint.chainToDef (func : String) (seeds : List Scry.RuleTaint.MemSe
       let first := match x.func with
         | .some _ => Scry.RuleTaint.chainNodeToPath func x
         | .none => Scry.PathNode.mk func x.point x.var (Scry.RuleTaint.rtSeedKind st x.point x.var);
-      List.cons first (List.map (Scry.RuleTaint.chainNodeToPath func) rest)
+      List.cons first (Text.List.map (Scry.RuleTaint.chainNodeToPath func) rest)
 
 /-- The tainted definition reaching a sink argument, from the alert's provenance. -/
 def Scry.RuleTaint.alertDef (st : Scry.Eval.State Nat) (sink arg : Nat) : Option (Nat × Nat) :=
@@ -1022,9 +1022,9 @@ def Scry.RuleTaint.resultMemSeeds (r : Scry.RuleTaint.FuncResult) : List Scry.Ru
   let st := match r.state with
     | .none => Scry.Eval.State.empty
     | .some s => s;
-  let locs := List.map (fun row => Scry.RuleTaint.rtRowNat row 0) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtMTainted);
+  let locs := Text.List.map (fun row => Scry.RuleTaint.rtRowNat row 0) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtMTainted);
   Scry.PointsTo.ptFilterMap (fun l =>
-    match List.find (fun m => List.any (Nat.beq l) m.locs) r.plan.mstores with
+    match Text.List.find (fun m => Text.List.any (Nat.beq l) m.locs) r.plan.mstores with
     | .some m => .some (Scry.RuleTaint.MemSeed.mk l r.fn.name m.node m.var)
     | .none => .none) locs
 
@@ -1047,7 +1047,7 @@ def Scry.RuleTaint.resultBadAlerts (r : Scry.RuleTaint.FuncResult) : List Nat :=
 `x`. This is the return-value summary. -/
 def Scry.RuleTaint.returnsTaintedIdx (info : Scry.Analysis.FnInfo) (idx : WordMap.U64Map (List Nat))
     (rets : List (Nat × Nat)) : Bool :=
-  List.any (fun p => Scry.RuleTaint.taintAtUseIdx info idx p.1 p.2) rets
+  Text.List.any (fun p => Scry.RuleTaint.taintAtUseIdx info idx p.1 p.2) rets
 
 def Scry.RuleTaint.returnsTainted (r : Scry.RuleTaint.FuncResult) : Bool :=
   let idx := Scry.RuleTaint.taintIdxOf (Scry.RuleTaint.resultTaint r);
@@ -1072,19 +1072,19 @@ def Scry.RuleTaint.resultTaintFindings (r : Scry.RuleTaint.FuncResult) : List Sc
   Scry.rulePackConcat (fun p =>
     let sink := p.1;
     let arg := p.2;
-    let facts := List.filter (fun f => Bool.and (Nat.beq f.node sink) (Nat.beq f.arg arg))
+    let facts := Text.List.filter (fun f => Bool.and (Nat.beq f.node sink) (Nat.beq f.arg arg))
       r.plan.sinks;
     let path := match Scry.RuleTaint.alertDef st sink arg with
       | .some d => List.append (Scry.RuleTaint.chainToDef r.fn.name r.plan.seeds st d.1 d.2)
           [(Scry.PathNode.mk r.fn.name sink d.2 Scry.PathKind.sink)]
       | .none => [(Scry.PathNode.mk r.fn.name sink 0 Scry.PathKind.sink)];
-    List.map (fun f => Scry.RuleFinding.mk f.rule f.severity f.message Scry.FindingKind.taint
+    Text.List.map (fun f => Scry.RuleFinding.mk f.rule f.severity f.message Scry.FindingKind.taint
       r.fn.name sink f.name f.arg path) facts) alerts
 
 def Scry.RuleTaint.resultForbiddenFindings (r : Scry.RuleTaint.FuncResult) : List Scry.RuleFinding :=
   let bad := Scry.RuleTaint.resultBadAlerts r;
-  List.map (fun node =>
-    match List.find (fun b => Nat.beq b.node node) r.plan.badCalls with
+  Text.List.map (fun node =>
+    match Text.List.find (fun b => Nat.beq b.node node) r.plan.badCalls with
     | .some b => Scry.RuleFinding.mk b.rule b.severity b.message Scry.FindingKind.forbidden
         r.fn.name node b.name 0
         [(Scry.PathNode.mk r.fn.name node 0 Scry.PathKind.sink)]

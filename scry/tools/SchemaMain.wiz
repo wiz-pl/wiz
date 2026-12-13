@@ -29,24 +29,24 @@ def Scry.genOf (path : String) : IO String :=
 /-- The first difference, from line `i` on (`""` when the rest is equal). -/
 partial def Scry.firstDiffGo (i : Nat) : List String → List String → String
   | .nil, .nil => ""
-  | .cons x xt, .cons y yt => match String.eq x y with
+  | .cons x xt, .cons y yt => match Text.String.eq x y with
     | .true => Scry.firstDiffGo (Nat.succ i) xt yt
-    | .false => "line " ++ Nat.repr (Nat.succ i) ++ ": expected \"" ++ y
+    | .false => "line " ++ Text.Nat.repr (Nat.succ i) ++ ": expected \"" ++ y
         ++ "\", generated \"" ++ x ++ "\""
-  | .nil, .cons y _ => "line " ++ Nat.repr (Nat.succ i) ++ ": expected \"" ++ y
+  | .nil, .cons y _ => "line " ++ Text.Nat.repr (Nat.succ i) ++ ": expected \"" ++ y
       ++ "\", the generated file ends"
-  | .cons x _, .nil => "line " ++ Nat.repr (Nat.succ i) ++ ": generated \"" ++ x
+  | .cons x _, .nil => "line " ++ Text.Nat.repr (Nat.succ i) ++ ": generated \"" ++ x
       ++ "\", the checked-in file ends"
 
 /-- The first line where `a` and `b` differ (`""` when they are equal): the check's
 message names it so a stale schema is easy to fix. -/
 def Scry.firstDiff (a b : String) : String :=
-  Scry.firstDiffGo 0 (String.splitOn a "\n") (String.splitOn b "\n")
+  Scry.firstDiffGo 0 (Text.String.splitOn a "\n") (Text.String.splitOn b "\n")
 
 /-- `--check`: 0 when `schemaPath` is `gen`'s output, 1 (with a message) when stale. -/
 def Scry.checkSchema (schemaPath jsonPath : String) : IO Unit :=
   IO.bind (Scry.genOf jsonPath) (fun gen => IO.bind (IO.readFile schemaPath) (fun old =>
-    match String.eq gen old with
+    match Text.String.eq gen old with
     | .true => IO.println (schemaPath ++ ": up to date")
     | .false => IO.bind (Sys.IO.ePrintln (schemaPath ++ ": STALE. " ++ Scry.firstDiff old gen))
         (fun _ => Sys.Process.exit 1)))

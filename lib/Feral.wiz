@@ -139,13 +139,13 @@ syntax (name := feralUnchecked) "#unchecked" "feral" feral_item* "end" : command
 -- ## Small utilities (lib/Text.wiz has the list and string helpers; Feral keeps what it lacks)
 /-- `x.f.g` ↦ (`x`, `f.g`); no dot: (`x`, ""). `acc` is the prefix read so far, reversed. -/
 def Feral.Fe.splitGo : List Char → List Char → String × String
-  | acc, .nil => (String.mk (List.reverse acc), "")
+  | acc, .nil => (String.mk (Text.List.reverse acc), "")
   | acc, .cons c cs => (match Nat.beq (Char.code c) 46 with
-    | .true => (String.mk (List.reverse acc), String.mk cs)
+    | .true => (String.mk (Text.List.reverse acc), String.mk cs)
     | .false => Feral.Fe.splitGo (.cons c acc) cs)
 /-- A dotted name at its first dot: `Feral.Fe.split "x.f.g" = ("x", "f.g")`; without a dot,
 `Feral.Fe.split "x" = ("x", "")`. Field accesses and method calls arrive as one dotted identifier. -/
-def Feral.Fe.split (s : String) : String × String := Feral.Fe.splitGo .nil (String.chars s)
+def Feral.Fe.split (s : String) : String × String := Feral.Fe.splitGo .nil (Text.String.chars s)
 /-- The element at index `n` (from 0), if the list is long enough. -/
 def Feral.Fe.nth {A : Type} : List A → Nat → Option A
   | .nil, _ => .none
@@ -167,7 +167,7 @@ def Feral.Fe.kind : Syntax → String
   | .ident _ => "ident"
   | .missing => "missing"
 /-- Is `s` a node of kind `k`? -/
-def Feral.Fe.is (k : String) (s : Syntax) : Bool := String.eq k (Feral.Fe.kind s)
+def Feral.Fe.is (k : String) (s : Syntax) : Bool := Text.String.eq k (Feral.Fe.kind s)
 /-- The `i`-th child of a node (`Syntax.getArg`). -/
 def Feral.Fe.arg (s : Syntax) (i : Nat) : Syntax := Syntax.getArg s i
 /-- The text of an identifier or an atom; `""` for anything else. -/
@@ -197,9 +197,9 @@ def Feral.Fe.sub (p : List Nat) (i : Nat) : List Nat := List.append p (.cons i .
 mutual
 /-- Does the identifier `x` (or a dotted `x.f…`) occur in `s`? -/
 def Feral.Fe.ment (x : String) : Syntax → Bool
-  | .ident y => (match String.eq x y with
+  | .ident y => (match Text.String.eq x y with
     | .true => .true
-    | .false => Chars.isPrefix (String.chars (x +++ ".")) (String.chars y))
+    | .false => Text.Chars.isPrefix (Text.String.chars (x +++ ".")) (Text.String.chars y))
   | .node _ args => Feral.Fe.mentL x args
   | _ => .false
 /-- Does `x` occur in one of these syntax trees? (The list half of `Feral.Fe.ment`.) -/
@@ -213,9 +213,9 @@ end
 mutual
 /-- Does `s` contain a `return` or a `?`, that is, an early exit of the function? -/
 def Feral.Fe.early : Syntax → Bool
-  | .node k args => (match String.eq k "feral_expr.ret" with
+  | .node k args => (match Text.String.eq k "feral_expr.ret" with
     | .true => .true
-    | .false => (match String.eq k "feral_expr.try" with
+    | .false => (match Text.String.eq k "feral_expr.try" with
       | .true => .true
       | .false => Feral.Fe.earlyL args))
   | _ => .false
@@ -283,15 +283,15 @@ def Feral.Fe.rgsOf : Feral.Fe.Ty → List String → List String
   | .mutb r a l, acc => Feral.Fe.rgsOf r (Feral.Fe.rgsOf a (Feral.Fe.rgsOf l acc))
   | .mopt r a l, acc => Feral.Fe.rgsOf r (Feral.Fe.rgsOf a (Feral.Fe.rgsOf l acc))
   | .lent r l, acc => Feral.Fe.rgsOf r (Feral.Fe.rgsOf l acc)
-  | .rg n, acc => (match String.elem n acc with
+  | .rg n, acc => (match Text.String.elem n acc with
     | .true => acc
     | .false => .cons n acc)
   | .var _, acc => acc
 /-- does a (zonked) type mention one of these regions? -/
-def Feral.Fe.tagged (rs : List String) (t : Feral.Fe.Ty) : Bool := List.any (fun (r : String) => String.elem r rs) (Feral.Fe.rgsOf t .nil)
+def Feral.Fe.tagged (rs : List String) (t : Feral.Fe.Ty) : Bool := Text.List.any (fun (r : String) => Text.String.elem r rs) (Feral.Fe.rgsOf t .nil)
 /-- replace names (type parameters, region parameters) by types: instantiating a signature -/
 def Feral.Fe.inst (m : List (String × Feral.Fe.Ty)) : Feral.Fe.Ty → Feral.Fe.Ty
-  | .con n => (match String.lookup n m with
+  | .con n => (match Text.String.lookup n m with
     | .some t => t
     | .none => .con n)
   | .app f a => .app (Feral.Fe.inst m f) (Feral.Fe.inst m a)
@@ -300,7 +300,7 @@ def Feral.Fe.inst (m : List (String × Feral.Fe.Ty)) : Feral.Fe.Ty → Feral.Fe.
   | .mutb r a l => .mutb (Feral.Fe.inst m r) (Feral.Fe.inst m a) (Feral.Fe.inst m l)
   | .mopt r a l => .mopt (Feral.Fe.inst m r) (Feral.Fe.inst m a) (Feral.Fe.inst m l)
   | .lent r l => .lent (Feral.Fe.inst m r) (Feral.Fe.inst m l)
-  | .rg n => (match String.lookup n m with
+  | .rg n => (match Text.String.lookup n m with
     | .some t => t
     | .none => .rg n)
   | .var n => .var n
@@ -311,7 +311,7 @@ partial def Feral.Fe.tyStr : Feral.Fe.Ty → String
   | .prod a b => "(" +++ Feral.Fe.tyStr a +++ " × " +++ Feral.Fe.tyStr b +++ ")"
   -- (`Σ1 a b`: the lenders of a returned borrow, a linear pair of handles)
   | .app f a => (match f with
-    | .app (.con n) a0 => (match String.eq n "Σ1" with
+    | .app (.con n) a0 => (match Text.String.eq n "Σ1" with
       | .true => "((1 _ : " +++ Feral.Fe.tyStr a0 +++ ") × " +++ Feral.Fe.tyStr a +++ ")"
       | .false => "(" +++ Feral.Fe.tyStr f +++ " " +++ Feral.Fe.tyStr a +++ ")")
     | _ => "(" +++ Feral.Fe.tyStr f +++ " " +++ Feral.Fe.tyStr a +++ ")")
@@ -356,22 +356,22 @@ gives the syntax parsed from the text between them the range of that node (Elab/
 `stripMarks`), so that hovers, go-to-definition and errors land on the Feral source. -/
 def Feral.Fe.pathChars : List Nat → List Char → List Char
   | .nil, acc => acc
-  | .cons i .nil, acc => List.append (String.chars (Syntax.decimal i)) acc
-  | .cons i is, acc => List.append (String.chars (Syntax.decimal i)) (.cons (Char.mk 46) (Feral.Fe.pathChars is acc))
+  | .cons i .nil, acc => List.append (Text.String.chars (Syntax.decimal i)) acc
+  | .cons i is, acc => List.append (Text.String.chars (Syntax.decimal i)) (.cons (Char.mk 46) (Feral.Fe.pathChars is acc))
 /-- Prints generated code: `sb` solves the types in it, `d` is the indentation
 depth, and the characters go in front of `acc`. -/
 def Feral.Fe.render (sb : Feral.Fe.Subst) : Feral.Fe.Out → Nat → List Char → List Char
-  | .s x, _, acc => List.append (String.chars x) acc
-  | .t ty, _, acc => List.append (String.chars (Feral.Fe.tyStr (Feral.Fe.zonk sb ty))) acc
+  | .s x, _, acc => List.append (Text.String.chars x) acc
+  | .t ty, _, acc => List.append (Text.String.chars (Feral.Fe.tyStr (Feral.Fe.zonk sb ty))) acc
   | .cat a b, d, acc => Feral.Fe.render sb a d (Feral.Fe.render sb b d acc)
   | .nl, d, acc => .cons (Char.mk 10) (Feral.Fe.spaces d acc)
   | .ind o, d, acc => Feral.Fe.render sb o (Nat.succ d) acc
   | .at q o, d, acc => .cons (Char.mk 57344) (Feral.Fe.pathChars q (.cons (Char.mk 57345)
       (Feral.Fe.render sb o d (.cons (Char.mk 57346) acc))))
   | .rgs ts ex, _, acc =>
-    (match List.filter (fun (r : String) => Bool.not (String.elem r ex)) (List.revApp (Feral.Fe.rgsAll sb ts .nil) .nil) with
+    (match Text.List.filter (fun (r : String) => Bool.not (Text.String.elem r ex)) (Text.List.revApp (Feral.Fe.rgsAll sb ts .nil) .nil) with
     | .nil => acc
-    | .cons r rs => List.append (String.chars ("{0 " +++ Feral.Fe.words (.cons r rs) +++ ": Region} ")) acc)
+    | .cons r rs => List.append (Text.String.chars ("{0 " +++ Feral.Fe.words (.cons r rs) +++ ": Region} ")) acc)
 /-- The text of a plain piece of generated code (a variable's name, say), if it is one. -/
 def Feral.Fe.outName : Feral.Fe.Out → Option String
   | .s x => .some x
@@ -420,7 +420,7 @@ def Feral.Fe.Var.setUnp (v : Feral.Fe.Var) (u : List (String × String)) : Feral
 /-- The innermost variable named `x`, if any. -/
 def Feral.Fe.find (x : String) : Feral.Fe.Env → Option Feral.Fe.Var
   | .nil => .none
-  | .cons v vs => (match String.eq x v.name with
+  | .cons v vs => (match Text.String.eq x v.name with
     | .true => .some v
     | .false => Feral.Fe.find x vs)
 /-- Is a variable named `x` in scope? -/
@@ -430,13 +430,13 @@ def Feral.Fe.has (x : String) (e : Feral.Fe.Env) : Bool := match Feral.Fe.find x
 /-- the handle of an open borrow of `x` -/
 def Feral.Fe.handleOf (x : String) : Feral.Fe.Env → Option Feral.Fe.Var
   | .nil => .none
-  | .cons v vs => (match String.eq x v.src with
+  | .cons v vs => (match Text.String.eq x v.src with
     | .true => .some v
     | .false => Feral.Fe.handleOf x vs)
 /-- replace the innermost entry of that name -/
 def Feral.Fe.update (f : Feral.Fe.Var → Feral.Fe.Var) (x : String) : Feral.Fe.Env → Feral.Fe.Env
   | .nil => .nil
-  | .cons v vs => (match String.eq x v.name with
+  | .cons v vs => (match Text.String.eq x v.name with
     | .true => .cons (f v) vs
     | .false => .cons v (Feral.Fe.update f x vs))
 /-- Is this a `Region.Lent` token, a lender while it is mutably borrowed (L20)? -/
@@ -526,8 +526,8 @@ def Feral.Fe.unifyZ (a b : Feral.Fe.Ty) : Feral.Fe.M Bool :=
     | .false => do Feral.Fe.bindVar n (.var m); Feral.Fe.M.pure .true)
   | .var n, t => do Feral.Fe.bindVar n t; Feral.Fe.M.pure .true
   | t, .var n => do Feral.Fe.bindVar n t; Feral.Fe.M.pure .true
-  | .con x, .con y => Feral.Fe.M.pure (String.eq x y)
-  | .rg x, .rg y => Feral.Fe.M.pure (String.eq x y)
+  | .con x, .con y => Feral.Fe.M.pure (Text.String.eq x y)
+  | .rg x, .rg y => Feral.Fe.M.pure (Text.String.eq x y)
   | .app f x, .app g y => Feral.Fe.unify2 f g x y
   | .prod f x, .prod g y => Feral.Fe.unify2 f g x y
   | .ref m r t, .ref n q u => (match Bool.xor m n with
@@ -620,25 +620,25 @@ def Feral.Fe.Cx.scope (c : Feral.Fe.Cx) (rho h lender from handle : String) : Fe
 /-- The signature of the function named `x`, if any. -/
 def Feral.Fe.findSig (x : String) : List Feral.Fe.Sig → Option Feral.Fe.Sig
   | .nil => .none
-  | .cons s ss => (match String.eq x s.name with
+  | .cons s ss => (match Text.String.eq x s.name with
     | .true => .some s
     | .false => Feral.Fe.findSig x ss)
 /-- The enum named `x`, if any. -/
 def Feral.Fe.findEnum (x : String) : List Feral.Fe.Enum → Option Feral.Fe.Enum
   | .nil => .none
-  | .cons s ss => (match String.eq x s.name with
+  | .cons s ss => (match Text.String.eq x s.name with
     | .true => .some s
     | .false => Feral.Fe.findEnum x ss)
 /-- The struct named `x`, if any. -/
 def Feral.Fe.findStruct (x : String) : List Feral.Fe.Struct → Option Feral.Fe.Struct
   | .nil => .none
-  | .cons s ss => (match String.eq x s.name with
+  | .cons s ss => (match Text.String.eq x s.name with
     | .true => .some s
     | .false => Feral.Fe.findStruct x ss)
 /-- the enums that have a constructor `c` -/
 def Feral.Fe.enumsWith (c : String) : List Feral.Fe.Enum → List Feral.Fe.Enum
   | .nil => .nil
-  | .cons e es => (match String.lookup c e.ctors with
+  | .cons e es => (match Text.String.lookup c e.ctors with
     | .some _ => .cons e (Feral.Fe.enumsWith c es)
     | .none => Feral.Fe.enumsWith c es)
 /-- `T a b` ↦ (`T`, [a, b]) -/
@@ -696,7 +696,7 @@ def Feral.Fe.libEnums : List Feral.Fe.Enum :=
 /-- dispatch on a node kind -/
 def Feral.Fe.sw {A : Type} (k : String) : List (String × (Unit → A)) → (Unit → A) → A
   | .nil, d => d ()
-  | .cons c cs, d => (match String.eq k c.1 with
+  | .cons c cs, d => (match Text.String.eq k c.1 with
     | .true => c.2 ()
     | .false => Feral.Fe.sw k cs d)
 local infixr:20 " ▸ " => List.cons
@@ -706,7 +706,7 @@ def Feral.Fe.nonEmpty : Syntax → Bool
   | _ => .false
 
 /-- `'a` ↦ `ρa`; none: a variable -/
-def Feral.Fe.ltName (lt : Syntax) : String := match String.eq (Feral.Fe.id (Feral.Fe.arg lt 1)) "static" with
+def Feral.Fe.ltName (lt : Syntax) : String := match Text.String.eq (Feral.Fe.id (Feral.Fe.arg lt 1)) "static" with
   | .true => "Region.static"
   | .false => "ρ" +++ Feral.Fe.id (Feral.Fe.arg lt 1)
 /-- The region of an optional lifetime: the one written, or a fresh variable if it is elided. -/
@@ -715,7 +715,7 @@ def Feral.Fe.rgOf : List (Nat × Syntax) → Feral.Fe.M Feral.Fe.Ty
   | .cons lt _ => Feral.Fe.M.pure (Feral.Fe.Ty.rg (Feral.Fe.ltName lt.2))
 /-- `Box T` is `T` (L13); `Result T E` is `Except E T` (L2) -/
 def Feral.Fe.tyApp (f : Feral.Fe.Ty) (as : List Feral.Fe.Ty) : Feral.Fe.Ty := match f, as with
-  | .con n, .cons a rest => (match String.eq n "Box", String.eq n "Result", rest with
+  | .con n, .cons a rest => (match Text.String.eq n "Box", Text.String.eq n "Result", rest with
     | .true, _, _ => a
     | _, .true, .cons e _ => Feral.Fe.Ty.app (Feral.Fe.tApp1 "Except" e) a
     | _, _, _ => Feral.Fe.appN f as)
@@ -726,7 +726,7 @@ mutual
 /-- A Feral type, from syntax (L1, L3, L13). An elided region becomes an inference variable. -/
 def Feral.Fe.tyOf (p : List Nat) (s : Syntax) : Feral.Fe.M Feral.Fe.Ty :=
   Feral.Fe.sw (Feral.Fe.kind s) (
-    ("feral_ty.name", fun _ => (match String.eq (Feral.Fe.id (Feral.Fe.arg s 0)) "USize" with
+    ("feral_ty.name", fun _ => (match Text.String.eq (Feral.Fe.id (Feral.Fe.arg s 0)) "USize" with
       | .true => Feral.Fe.M.pure Feral.Fe.tU64
       | .false => Feral.Fe.M.pure (Feral.Fe.Ty.con (Feral.Fe.id (Feral.Fe.arg s 0))))) ▸
     ("feral_ty.paren", fun _ => Feral.Fe.tyOf (Feral.Fe.sub p 1) (Feral.Fe.arg s 1)) ▸
@@ -758,32 +758,32 @@ mutual
 `Region.Outlives.refl`, `Region.Outlives.static`, or a chain of `Region.Outlives.trans` (L22). `seen` stops
 cycles. -/
 def Feral.Fe.evFind (ev : List (String × (String × String))) (seen : List String) (a b : String) : Option String :=
-  match String.eq a b, String.eq a "Region.static" with
+  match Text.String.eq a b, Text.String.eq a "Region.static" with
   | .true, _ => .some ("(Region.Outlives.refl " +++ a +++ ")")
   | _, .true => .some ("(Region.Outlives.static " +++ b +++ ")")
   | _, _ => Feral.Fe.evStep ev ev (.cons a seen) a b
 /-- One step of `Feral.Fe.evFind`: try each piece of evidence in turn. -/
 def Feral.Fe.evStep (all : List (String × (String × String))) : List (String × (String × String)) → List String → String → String → Option String
   | .nil, _, _, _ => .none
-  | .cons e es, seen, a, b => (match Bool.and (String.eq e.2.1 a) (Bool.not (String.elem e.2.2 seen)) with
+  | .cons e es, seen, a, b => (match Bool.and (Text.String.eq e.2.1 a) (Bool.not (Text.String.elem e.2.2 seen)) with
     | .false => Feral.Fe.evStep all es seen a b
-    | .true => (match String.eq e.2.2 b with
+    | .true => (match Text.String.eq e.2.2 b with
       | .true => .some e.1
       | .false => (match Feral.Fe.evFind all seen e.2.2 b with
         | .some h => .some ("(Region.Outlives.trans " +++ a +++ " " +++ e.2.2 +++ " " +++ b +++ " " +++ e.1 +++ " " +++ h +++ ")")
         | .none => Feral.Fe.evStep all es seen a b)))
 end
 /-- A region as an error message names it: "the borrow of `x`" or `'a`. -/
-def Feral.Fe.rgShow (cx : Feral.Fe.Cx) (r : String) : String := match String.lookup r cx.locals with
+def Feral.Fe.rgShow (cx : Feral.Fe.Cx) (r : String) : String := match Text.String.lookup r cx.locals with
   | .some x => "the borrow of `" +++ x +++ "`"
-  | .none => "`'" +++ String.mk (List.drop 1 (String.chars r)) +++ "`"
+  | .none => "`'" +++ String.mk (Text.List.drop 1 (Text.String.chars r)) +++ "`"
 /-- evidence that `a` outlives `b`, or a borrow error: E0597 when `a` is a local borrow's
 region, "lifetime may not live long enough" between parameters (L21) -/
 def Feral.Fe.evidenceZ (cx : Feral.Fe.Cx) (p : List Nat) : Feral.Fe.Ty → Feral.Fe.Ty → Feral.Fe.M Feral.Fe.Out
   | .rg a, .rg b => (match Feral.Fe.evFind cx.ev .nil a b with
     | .some h => Feral.Fe.M.pure (Feral.Fe.o h)
     | .none => do
-      Feral.Fe.softErr p (match String.lookup a cx.locals with
+      Feral.Fe.softErr p (match Text.String.lookup a cx.locals with
         | .some x => "error[E0597]: `" +++ x +++ "` does not live long enough: its borrow would have to outlive " +++ Feral.Fe.rgShow cx b
         | .none => "lifetime may not live long enough: " +++ Feral.Fe.rgShow cx a +++ " must outlive " +++ Feral.Fe.rgShow cx b +++ " (add a bound `{'a : 'b}`)");
       Feral.Fe.M.pure (Feral.Fe.o "(Region.Outlives.refl _)"))
@@ -804,7 +804,7 @@ def Feral.Fe.mismatch {A : Type} (p : List Nat) (t exp : Feral.Fe.Ty) : Feral.Fe
   Feral.Fe.fail p ("type mismatch: expected " +++ Feral.Fe.tyStr exp +++ ", found " +++ Feral.Fe.tyStr t)
 /-- Are both types the same region? -/
 def Feral.Fe.sameRg : Feral.Fe.Ty → Feral.Fe.Ty → Bool
-  | .rg a, .rg b => String.eq a b
+  | .rg a, .rg b => Text.String.eq a b
   | _, _ => .false
 /-- Are both types regions? -/
 def Feral.Fe.bothRg : Feral.Fe.Ty → Feral.Fe.Ty → Bool
@@ -848,7 +848,7 @@ def Feral.Fe.flow (cx : Feral.Fe.Cx) (p : List Nat) (v : Feral.Fe.Out) (t exp : 
 
 -- ## Tuples of a value and the variables that leave a join, a scope or a loop (L6, L7)
 /-- The names of these variables. -/
-def Feral.Fe.names (vs : List Feral.Fe.Var) : List String := List.map (fun (v : Feral.Fe.Var) => v.name) vs
+def Feral.Fe.names (vs : List Feral.Fe.Var) : List String := Text.List.map (fun (v : Feral.Fe.Var) => v.name) vs
 /-- A value and the variables that leave with it, as a nested pair: `(v, (x, y))` (L6, L7). -/
 def Feral.Fe.packV : Feral.Fe.Out → List String → Feral.Fe.Out
   | v, .nil => v
@@ -867,7 +867,7 @@ def Feral.Fe.unpack : String → String → List String → Nat → Feral.Fe.Out
 /-- the distinct variables of an environment (innermost binding of each name) -/
 def Feral.Fe.distinct : Feral.Fe.Env → List String → Feral.Fe.Env
   | .nil, _ => .nil
-  | .cons v vs, seen => (match String.elem v.name seen with
+  | .cons v vs, seen => (match Text.String.elem v.name seen with
     | .true => Feral.Fe.distinct vs seen
     | .false => .cons v (Feral.Fe.distinct vs (.cons v.name seen)))
 /-- Is this the type of a handle: `&mut T`, or a returned borrow? -/
@@ -881,25 +881,25 @@ def Feral.Fe.zonkVar (s : Feral.Fe.Subst) (v : Feral.Fe.Var) : Feral.Fe.Var := F
 /-- An environment with every type zonked. -/
 def Feral.Fe.zonkEnv (e : Feral.Fe.Env) : Feral.Fe.M Feral.Fe.Env := do
   s ← Feral.Fe.getSubst;
-  Feral.Fe.M.pure (List.map (Feral.Fe.zonkVar s) e)
+  Feral.Fe.M.pure (Text.List.map (Feral.Fe.zonkVar s) e)
 /-- the variables of `pre` that a sub-computation mentioning them may change: mutable
 locals and handles (their SSA versions leave it in a tuple) -/
 def Feral.Fe.exportable (ment : String → Bool) (v : Feral.Fe.Var) : Bool :=
   Bool.and (Bool.not (Bool.or v.gone (Feral.Fe.isLent v.ty)))
     (Bool.and (Bool.or v.mutable (Feral.Fe.isHandleTy v.ty))
-      (Bool.or (ment v.name) (Bool.and (Bool.not (String.eq v.src "")) (ment v.src))))
+      (Bool.or (ment v.name) (Bool.and (Bool.not (Text.String.eq v.src "")) (ment v.src))))
 /-- The variables of `pre` that a sub-computation mentioning them may change (`Feral.Fe.exportable`). -/
 def Feral.Fe.exports (ment : String → Bool) (pre : Feral.Fe.Env) : Feral.Fe.M (List Feral.Fe.Var) := do
   e ← Feral.Fe.zonkEnv (Feral.Fe.distinct pre .nil);
-  Feral.Fe.M.pure (List.filter (Feral.Fe.exportable ment) e)
+  Feral.Fe.M.pure (Text.List.filter (Feral.Fe.exportable ment) e)
 /-- (a scope's lender comes back through the scope itself) -/
 def Feral.Fe.exportsBut (x : String) (ment : String → Bool) (pre : Feral.Fe.Env) : Feral.Fe.M (List Feral.Fe.Var) := do
   vs ← Feral.Fe.exports ment pre;
-  Feral.Fe.M.pure (List.filter (fun (v : Feral.Fe.Var) => Bool.not (String.eq v.name x)) vs)
+  Feral.Fe.M.pure (Text.List.filter (fun (v : Feral.Fe.Var) => Bool.not (Text.String.eq v.name x)) vs)
 /-- every variable usable in a loop function: the ones it mentions -/
 def Feral.Fe.visible (ment : String → Bool) (v : Feral.Fe.Var) : Bool :=
   Bool.and (Bool.not (Bool.or v.gone (Feral.Fe.isLent v.ty)))
-    (Bool.or (ment v.name) (Bool.and (Bool.not (String.eq v.src "")) (ment v.src)))
+    (Bool.or (ment v.name) (Bool.and (Bool.not (Text.String.eq v.src "")) (ment v.src)))
 
 /-- the last use of returned borrows made since `pre` (L4, L17): `Region.Mut.release` gives the
 lender's handle back, `Region.Mut.finish` several -/
@@ -915,7 +915,7 @@ def Feral.Fe.ungone : List String → Feral.Fe.Env → Feral.Fe.Env
 /-- The loop of `Feral.Fe.flush`. -/
 def Feral.Fe.flushGo (pre : Feral.Fe.Env) (keep : String) : List Feral.Fe.Var → Feral.Fe.Env → Feral.Fe.Out × Feral.Fe.Env
   | .nil, e => (Feral.Fe.o "", e)
-  | .cons v vs, e => (match Bool.or (Bool.or (Feral.Fe.has v.name pre) v.gone) (Bool.or (List.isEmpty v.rel) (String.eq v.name keep)) with
+  | .cons v vs, e => (match Bool.or (Bool.or (Feral.Fe.has v.name pre) v.gone) (Bool.or (Text.List.isEmpty v.rel) (Text.String.eq v.name keep)) with
     | .true => Feral.Fe.flushGo pre keep vs e
     | .false =>
       let e2 := Feral.Fe.ungone v.rel (Feral.Fe.update (fun (w : Feral.Fe.Var) => Feral.Fe.Var.setGone (Feral.Fe.Var.setRel w .nil) .true) v.name e);
@@ -953,7 +953,7 @@ def Feral.Fe.isSep (c : Char) : Bool :=
 nothing). -/
 def Feral.Fe.word (acc : List Char) (rest : List String) : List String := match acc with
   | .nil => rest
-  | _ => .cons (String.mk (List.reverse acc)) rest
+  | _ => .cons (String.mk (Text.List.reverse acc)) rest
 /-- the names in a handle pack `(x, (y, z))`; `acc` is the current word, reversed -/
 def Feral.Fe.wordsOf : List Char → List Char → List String
   | acc, .nil => Feral.Fe.word acc .nil
@@ -964,8 +964,8 @@ def Feral.Fe.wordsOf : List Char → List Char → List String
 holding some of them (its lenders, `rel`) is released, which gives them back -/
 def Feral.Fe.releaseFor (ns : List String) : List Feral.Fe.Var → Feral.Fe.Out
   | .nil => Feral.Fe.o ""
-  | .cons v vs => (match Bool.and (Bool.and (Bool.not v.gone) (Bool.not (List.isEmpty v.rel)))
-      (Bool.and (Bool.not (List.any (fun (x : String) => Bool.not (String.elem x ns)) v.rel)) (Bool.not (String.elem v.name ns))) with
+  | .cons v vs => (match Bool.and (Bool.and (Bool.not v.gone) (Bool.not (Text.List.isEmpty v.rel)))
+      (Bool.and (Bool.not (Text.List.any (fun (x : String) => Bool.not (Text.String.elem x ns)) v.rel)) (Bool.not (Text.String.elem v.name ns))) with
     | .true => (match v.ty with
       | .mopt _ _ _ => (match v.rel with
         | .cons h .nil => Feral.Fe.Out.s ("let 1 " +++ h +++ " := Region.MutOpt.release " +++ v.name +++ ";") ⊕ Feral.Fe.Out.nl
@@ -973,8 +973,8 @@ def Feral.Fe.releaseFor (ns : List String) : List Feral.Fe.Var → Feral.Fe.Out
       | _ => Feral.Fe.finishLets v.name v.rel) ⊕ Feral.Fe.releaseFor ns vs
     | .false => Feral.Fe.releaseFor ns vs)
 /-- The error path's exit: release the handles in the context's pack, then `.err e_`. -/
-def Feral.Fe.errExit (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) : Feral.Fe.Out := match Bool.not (String.eq cx.errPack "") with
-  | .true => Feral.Fe.releaseFor (Feral.Fe.wordsOf .nil (String.chars cx.errPack)) (Feral.Fe.distinct env .nil) ⊕ Feral.Fe.o (".err e_ " +++ cx.errPack)
+def Feral.Fe.errExit (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) : Feral.Fe.Out := match Bool.not (Text.String.eq cx.errPack "") with
+  | .true => Feral.Fe.releaseFor (Feral.Fe.wordsOf .nil (Text.String.chars cx.errPack)) (Feral.Fe.distinct env .nil) ⊕ Feral.Fe.o (".err e_ " +++ cx.errPack)
   | .false => Feral.Fe.o ".err e_"
 /-- A match on a `Result`: `body` on `ok`, the error path (releasing the handles) on
 `err`. -/
@@ -1063,7 +1063,7 @@ partial def Feral.Fe.core (s : Syntax) : Syntax :=
     ("feral_expr.borrow", fun _ => Feral.Fe.core (Feral.Fe.arg s 2)) ▸ .nil)
     (fun _ => s)
 /-- Does the name contain a dot (a field or a method)? -/
-def Feral.Fe.hasDot (x : String) : Bool := Bool.not (String.eq (Feral.Fe.split x).2 "")
+def Feral.Fe.hasDot (x : String) : Bool := Bool.not (Text.String.eq (Feral.Fe.split x).2 "")
 /-- the plain variable `s` is, or "" -/
 def Feral.Fe.plainVar (s : Syntax) : String := match Feral.Fe.is "feral_expr.var" s with
   | .true => (match Feral.Fe.hasDot (Feral.Fe.id (Feral.Fe.arg s 0)) with
@@ -1104,7 +1104,7 @@ structure Feral.Fe.Req where
 /-- Is there already a request for the lender `x`? -/
 def Feral.Fe.hasReq (x : String) : List Feral.Fe.Req → Bool
   | .nil => .false
-  | .cons r rs => (match String.eq x r.lender with
+  | .cons r rs => (match Text.String.eq x r.lender with
     | .true => .true
     | .false => Feral.Fe.hasReq x rs)
 /-- Adds a request of `kind` for `x`, unless there is one; a second mutable borrow
@@ -1116,15 +1116,15 @@ def Feral.Fe.addReq (dup : Bool) (kind : Nat) (x : String) (acc : List Feral.Fe.
     | .false => acc)
   | .false => List.append acc (.cons (Feral.Fe.Req.mk kind x "" .nil) .nil)
 /-- the signature a call's head names: a function, or a method of the library -/
-def Feral.Fe.isLibSig (n : String) : Bool := List.any (fun (s : Feral.Fe.Sig) => String.eq s.name n) Feral.Fe.libSigs
+def Feral.Fe.isLibSig (n : String) : Bool := Text.List.any (fun (s : Feral.Fe.Sig) => Text.String.eq s.name n) Feral.Fe.libSigs
 /-- Whether a signature has a `&mut` parameter. -/
-def Feral.Fe.sigUsesMut (s : Feral.Fe.Sig) : Bool := List.any (fun (q : String × Feral.Fe.Ty) => Feral.Fe.isRefMut q.2) s.params
+def Feral.Fe.sigUsesMut (s : Feral.Fe.Sig) : Bool := Text.List.any (fun (q : String × Feral.Fe.Ty) => Feral.Fe.isRefMut q.2) s.params
 /-- The signature a call's head names: a function, or a method of the library (then
 `.true`: the receiver is the first argument). -/
 def Feral.Fe.sigFor (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (f : String) : Option (Feral.Fe.Sig × Bool) :=
   let sp := Feral.Fe.split f;
   match Bool.and (Feral.Fe.has sp.1 env) (Feral.Fe.hasDot f) with
-  | .true => (match String.lookup sp.2 Feral.Fe.methods with
+  | .true => (match Text.String.lookup sp.2 Feral.Fe.methods with
     | .some m => (match Feral.Fe.findSig m cx.g.sigs with
       | .some s => .some (s, .true)
       | .none => .none)
@@ -1134,7 +1134,7 @@ def Feral.Fe.sigFor (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (f : String) : Optio
     | .none => .none)
 /-- a variable that has no open borrow yet -/
 def Feral.Fe.findFree (opened : List String) (x : String) (env : Feral.Fe.Env) : Option Feral.Fe.Var := match Feral.Fe.handleOf x env with
-  | .some h => (match String.elem h.name opened with
+  | .some h => (match Text.String.elem h.name opened with
     | .true => .none
     | .false => Feral.Fe.find x env)
   | .none => Feral.Fe.find x env
@@ -1185,7 +1185,7 @@ def Feral.Fe.rqArg (op : List String) (s : Feral.Fe.Subst) (env : Feral.Fe.Env) 
   match Feral.Fe.nth sig.params i with
   | .none => acc
   | .some pr => (match pr.2 with
-    | .ref .true _ _ => (match String.eq (Feral.Fe.placeOf (Feral.Fe.core arg)) "" with
+    | .ref .true _ _ => (match Text.String.eq (Feral.Fe.placeOf (Feral.Fe.core arg)) "" with
       | .false => Feral.Fe.rqField s env (Feral.Fe.placeOf (Feral.Fe.core arg)) acc
       | .true => Feral.Fe.rqArg1 op s env sig i arg acc)
     | .ref _ _ _ => Feral.Fe.rqArg1 op s env sig i arg acc
@@ -1202,7 +1202,7 @@ def Feral.Fe.rq (cx : Feral.Fe.Cx) (s : Feral.Fe.Subst) (env : Feral.Fe.Env) (st
       let x := Feral.Fe.plainVar (Feral.Fe.arg stx 2);
       (match Feral.Fe.findFree cx.opened x env with
       | .none => Feral.Fe.rq cx s env (Feral.Fe.arg stx 2) acc
-      | .some v => (match Feral.Fe.zonk s v.ty, Feral.Fe.nonEmpty (Feral.Fe.arg stx 1), String.eq v.src v.name with
+      | .some v => (match Feral.Fe.zonk s v.ty, Feral.Fe.nonEmpty (Feral.Fe.arg stx 1), Text.String.eq v.src v.name with
         | .ref .true _ _, .false, _ => Feral.Fe.addReq .false 3 x acc
         | .ref .false _ _, .true, .true => Feral.Fe.addReq .false 0 x acc     -- `&mut a` while `a` is shared: E0502, at the scope
         | .ref _ _ _, _, _ => acc
@@ -1212,7 +1212,7 @@ def Feral.Fe.rq (cx : Feral.Fe.Cx) (s : Feral.Fe.Subst) (env : Feral.Fe.Env) (st
       | .some (sig, .true) => Feral.Fe.rqArg cx.opened s env sig 0 (Feral.Fe.varStx (Feral.Fe.split (Feral.Fe.id (Feral.Fe.arg stx 0))).1) acc
       | _ => acc)) ▸
     ("feral_expr.app", fun _ =>
-      let args := List.map (fun (a : Nat × Syntax) => a.2) (Feral.Fe.kids (Feral.Fe.arg stx 1));
+      let args := Text.List.map (fun (a : Nat × Syntax) => a.2) (Feral.Fe.kids (Feral.Fe.arg stx 1));
       (match Feral.Fe.is "feral_expr.var" (Feral.Fe.arg stx 0) with
       | .false => Feral.Fe.rqL cx s env args acc
       | .true => (match Feral.Fe.sigFor cx env (Feral.Fe.id (Feral.Fe.arg (Feral.Fe.arg stx 0) 0)) with
@@ -1222,13 +1222,13 @@ def Feral.Fe.rq (cx : Feral.Fe.Cx) (s : Feral.Fe.Subst) (env : Feral.Fe.Env) (st
         | .some (sig, .false) => Feral.Fe.rqL cx s env args (Feral.Fe.rqArgs cx s env sig 0 args acc)
         | .none => Feral.Fe.rqL cx s env args acc))) ▸
     ("feral_expr.dot", fun _ =>
-      let args := List.cons (Feral.Fe.arg stx 0) (List.map (fun (a : Nat × Syntax) => a.2) (Feral.Fe.kids (Feral.Fe.arg stx 3)));
-      (match String.lookup (Feral.Fe.id (Feral.Fe.arg stx 2)) Feral.Fe.methods with
+      let args := List.cons (Feral.Fe.arg stx 0) (Text.List.map (fun (a : Nat × Syntax) => a.2) (Feral.Fe.kids (Feral.Fe.arg stx 3)));
+      (match Text.String.lookup (Feral.Fe.id (Feral.Fe.arg stx 2)) Feral.Fe.methods with
       | .some m => (match Feral.Fe.findSig m cx.g.sigs with
         | .some sig => Feral.Fe.rqL cx s env args (Feral.Fe.rqArgs cx s env sig 0 args acc)
         | .none => Feral.Fe.rqL cx s env args acc)
       | .none => Feral.Fe.rqL cx s env args acc)) ▸ .nil)
-    (fun _ => Feral.Fe.rqL cx s env (List.map (fun (a : Nat × Syntax) => a.2) (Feral.Fe.kids stx)) acc)
+    (fun _ => Feral.Fe.rqL cx s env (Text.List.map (fun (a : Nat × Syntax) => a.2) (Feral.Fe.kids stx)) acc)
 /-- The requests of several expressions. -/
 def Feral.Fe.rqL (cx : Feral.Fe.Cx) (s : Feral.Fe.Subst) (env : Feral.Fe.Env) : List Syntax → List Feral.Fe.Req → List Feral.Fe.Req
   | .nil, acc => acc
@@ -1262,11 +1262,11 @@ def Feral.Fe.stmtReqs (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (st
   | .true =>
     let init := Feral.Fe.arg st 5;
     let fb := Feral.Fe.fieldBorrow init;
-    (match Feral.Fe.find fb.1 env, String.eq fb.2 "" with
+    (match Feral.Fe.find fb.1 env, Text.String.eq fb.2 "" with
     | .some v, .false => (match Feral.Fe.zonk s v.ty with
       | .ref .true _ _ => Feral.Fe.pure [(Feral.Fe.Req.mk 4 fb.1 "" .nil)]
       | _ => Feral.Fe.pure [])
-    | _, _ => (match Feral.Fe.is "feral_expr.borrow" init, String.eq (Feral.Fe.plainVar (Feral.Fe.arg init 2)) "" with
+    | _, _ => (match Feral.Fe.is "feral_expr.borrow" init, Text.String.eq (Feral.Fe.plainVar (Feral.Fe.arg init 2)) "" with
       | .true, .false => Feral.Fe.pure (Feral.Fe.nameReq (Feral.Fe.id (Feral.Fe.arg st 2)) (Feral.Fe.sub p 2) (Feral.Fe.rq cx s env init .nil))
       | _, _ => Feral.Fe.pure (Feral.Fe.rq cx s env init .nil)))
 
@@ -1328,7 +1328,7 @@ def Feral.Fe.isMutb : Feral.Fe.Ty → Bool
 def Feral.Fe.cursorMove (env : Feral.Fe.Env) (lhs rhs : Syntax) : Option (Feral.Fe.Var × Feral.Fe.Child) :=
   match Feral.Fe.find (Feral.Fe.plainVar lhs) env, Feral.Fe.find (Feral.Fe.plainVar rhs) env with
   | .some x, .some y => (match Feral.Fe.isMutb x.ty, y.child with
-    | .true, .some ch => (match String.eq ch.parent x.name with
+    | .true, .some ch => (match Text.String.eq ch.parent x.name with
       | .true => .some (x, ch)
       | .false => .none)
     | _, _ => .none)
@@ -1340,7 +1340,7 @@ def Feral.Fe.writeT (x : String) (v : Feral.Fe.Out) : Nat → Feral.Fe.Out
   | _ => Feral.Fe.Out.s ("let 1 " +++ x +++ " := Region.Mut.set " +++ x +++ " ") ⊕ v ⊕ Feral.Fe.Out.s ";" ⊕ Feral.Fe.Out.nl
 /-- The children of child `i` of `s`, with their paths. -/
 def Feral.Fe.argPaths (p : List Nat) (i : Nat) (s : Syntax) : List (List Nat × Syntax) :=
-  List.map (fun (a : Nat × Syntax) => (Feral.Fe.sub (Feral.Fe.sub p i) a.1, a.2)) (Feral.Fe.kids (Feral.Fe.arg s i))
+  Text.List.map (fun (a : Nat × Syntax) => (Feral.Fe.sub (Feral.Fe.sub p i) a.1, a.2)) (Feral.Fe.kids (Feral.Fe.arg s i))
 /-- The first option if it has a value, else the second. -/
 def Feral.Fe.orElse {A : Type} : Option A → Option A → Option A
   | .some a, _ => .some a
@@ -1366,13 +1366,13 @@ def Feral.Fe.tupleO : List Feral.Fe.Out → Feral.Fe.Out
   | .cons x xs => x ⊕ Feral.Fe.Out.s ", " ⊕ Feral.Fe.tupleO xs
 /-- is something of the regions `rs` still needed by the statements `rest`? (NLL-lite, L20) -/
 def Feral.Fe.needs (rs : List String) (rest : List (Nat × Syntax)) (w : Feral.Fe.Var) : Bool :=
-  Bool.and (Bool.not (Bool.or w.gone (Bool.or (Feral.Fe.isLent w.ty) (String.eq w.src w.name))))
-    (Bool.and (Bool.or (Feral.Fe.tagged rs w.ty) (String.elem w.tag rs))
-      (List.any (fun (st : Nat × Syntax) => Feral.Fe.ment w.name st.2) rest))
+  Bool.and (Bool.not (Bool.or w.gone (Bool.or (Feral.Fe.isLent w.ty) (Text.String.eq w.src w.name))))
+    (Bool.and (Bool.or (Feral.Fe.tagged rs w.ty) (Text.String.elem w.tag rs))
+      (Text.List.any (fun (st : Nat × Syntax) => Feral.Fe.ment w.name st.2) rest))
 /-- Is something of the regions `rs` still needed by the statements `rest`? Then the scope stays open (L20). -/
 def Feral.Fe.needMore (rs : List String) (e : Feral.Fe.Env) (rest : List (Nat × Syntax)) : Feral.Fe.M Bool := do
   e ← Feral.Fe.zonkEnv (Feral.Fe.distinct e .nil);
-  Feral.Fe.pure (List.any (Feral.Fe.needs rs rest) e)
+  Feral.Fe.pure (Text.List.any (Feral.Fe.needs rs rest) e)
 /-- The struct a type names, if it is one. -/
 def Feral.Fe.structOf (cx : Feral.Fe.Cx) (t : Feral.Fe.Ty) : Option Feral.Fe.Struct := match Feral.Fe.head t with
   | .some (n, _) => Feral.Fe.findStruct n cx.g.structs
@@ -1385,7 +1385,7 @@ def Feral.Fe.enumOf (cx : Feral.Fe.Cx) (t : Feral.Fe.Ty) : Option (Feral.Fe.Enum
   | .none => .none
 /-- The enum of type `t`, if it has a constructor `c`. -/
 def Feral.Fe.enumWith (cx : Feral.Fe.Cx) (t : Feral.Fe.Ty) (c : String) : Option Feral.Fe.Enum := match Feral.Fe.enumOf cx t with
-  | .some q => (match String.lookup c q.1.ctors with
+  | .some q => (match Text.String.lookup c q.1.ctors with
     | .some _ => .some q.1
     | .none => .none)
   | .none => .none
@@ -1398,12 +1398,12 @@ def Feral.Fe.isBorrowTy (t : Feral.Fe.Ty) : Bool := match t with
 /-- The requests of a function's last statement, without reborrows when it returns a borrow (`Feral.Fe.isBorrowTy`). -/
 def Feral.Fe.tailReqs (cx : Feral.Fe.Cx) (isLast : Bool) (reqs : List Feral.Fe.Req) : List Feral.Fe.Req :=
   match Bool.and (Bool.and isLast cx.fnTail) (Feral.Fe.isBorrowTy cx.retTy) with
-  | .true => List.filter (fun (r : Feral.Fe.Req) => Bool.not (Nat.beq r.kind 2)) reqs
+  | .true => Text.List.filter (fun (r : Feral.Fe.Req) => Bool.not (Nat.beq r.kind 2)) reqs
   | .false => reqs
 /-- The variables a constructor pattern `.c x y` binds. -/
-def Feral.Fe.patNames (pat : Syntax) : List String := List.map (fun (a : Nat × Syntax) => Feral.Fe.id (Feral.Fe.arg a.2 0)) (Feral.Fe.kids (Feral.Fe.arg pat 2))
+def Feral.Fe.patNames (pat : Syntax) : List String := Text.List.map (fun (a : Nat × Syntax) => Feral.Fe.id (Feral.Fe.arg a.2 0)) (Feral.Fe.kids (Feral.Fe.arg pat 2))
 /-- Is this the name `_`? -/
-def Feral.Fe.isWild (x : String) : Bool := String.eq x "_"
+def Feral.Fe.isWild (x : String) : Bool := Text.String.eq x "_"
 /-- The strings numbered from `n`. -/
 def Feral.Fe.indexFrom : List String → Nat → List (Nat × String)
   | .nil, _ => .nil
@@ -1443,7 +1443,7 @@ def Feral.Fe.exprK (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : S
       (fun _ _ => Feral.Fe.pure .false) (fun _ v t e => k v t e)) ▸
     ("feral_expr.dotCtor", fun _ => Feral.Fe.ctorApp cx env p (Feral.Fe.id (Feral.Fe.arg s 1)) "" .nil exp k) ▸
     ("feral_expr.app", fun _ => Feral.Fe.appE cx env p s exp k) ▸
-    ("feral_expr.dot", fun _ => (match String.lookup (Feral.Fe.id (Feral.Fe.arg s 2)) Feral.Fe.methods with
+    ("feral_expr.dot", fun _ => (match Text.String.lookup (Feral.Fe.id (Feral.Fe.arg s 2)) Feral.Fe.methods with
       | .some m => (match Feral.Fe.findSig m cx.g.sigs with
         | .some sig => Feral.Fe.call cx env p (Feral.Fe.sub p 2) sig (.cons (Feral.Fe.sub p 0, Feral.Fe.arg s 0) (Feral.Fe.argPaths p 3 s)) k
         | .none => Feral.Fe.fail p "internal: method without a signature")
@@ -1473,7 +1473,7 @@ def Feral.Fe.exprK (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : S
         t ← Feral.Fe.zonkM t;
         x ← Feral.Fe.freshName "x";
         (match Feral.Fe.head t with
-        | .some (hn, .cons t1 rest) => (match String.eq hn "Except", String.eq hn "Option", rest with
+        | .some (hn, .cons t1 rest) => (match Text.String.eq hn "Except", Text.String.eq hn "Option", rest with
           | .true, _, .cons ta .nil => do
             tr ← Feral.Fe.freshVar;
             ok ← Feral.Fe.unify cx.retTy (Feral.Fe.Ty.app (Feral.Fe.tApp1 "Except" t1) tr);
@@ -1529,7 +1529,7 @@ def Feral.Fe.exprK (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : S
       (.cons (Feral.Fe.arg s 2, fun cx2 e2 tl kk => Feral.Fe.body cx2 e2 (Feral.Fe.sub p 6) (Feral.Fe.arg s 6) exp tl kk)
         (.cons (Feral.Fe.wildPat, fun cx2 e2 tl kk => Feral.Fe.body cx2 e2 (Feral.Fe.sub p 8) (Feral.Fe.arg s 8) exp tl kk) .nil)) tail k) ▸
     ("feral_expr.matchE", fun _ => Feral.Fe.matchG cx env p s (Feral.Fe.sub p 1) (Feral.Fe.arg s 1)
-      (List.map (fun (a : Nat × Syntax) => ((Feral.Fe.arg a.2 1, fun cx2 e2 tl kk =>
+      (Text.List.map (fun (a : Nat × Syntax) => ((Feral.Fe.arg a.2 1, fun cx2 e2 tl kk =>
         Feral.Fe.body cx2 e2 (Feral.Fe.sub (Feral.Fe.sub (Feral.Fe.sub p 3) a.1) 3) (Feral.Fe.arg a.2 3) exp tl kk) : Feral.Fe.Arm)) (Feral.Fe.kids (Feral.Fe.arg s 3))) tail k) ▸
     ("feral_expr.whileE", fun _ => Feral.Fe.loop cx env p s 0 k) ▸
     ("feral_expr.whileLet", fun _ => Feral.Fe.loop cx env p s 1 k) ▸
@@ -1561,7 +1561,7 @@ def Feral.Fe.varE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (x : St
   let sp := Feral.Fe.split x;
   match Feral.Fe.find sp.1 env with
   | .none => Feral.Fe.globalE cx env p p x .nil exp k
-  | .some v => (match v.gone, String.eq sp.2 "" with
+  | .some v => (match v.gone, Text.String.eq sp.2 "" with
     | .true, _ => Feral.Fe.fail p ("error[E0505]: `" +++ v.name +++ "` was moved into a borrow that is still in use")
     | .false, .true => do
       t ← Feral.Fe.zonkM v.ty;
@@ -1569,13 +1569,13 @@ def Feral.Fe.varE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (x : St
       | .lent r l => do
         Feral.Fe.softErr p ("error[E0502]: cannot use `" +++ v.name +++ "` because it is mutably borrowed");
         k (Feral.Fe.o v.name) l env
-      | .ref .false r l => (match String.eq v.src v.name with
+      | .ref .false r l => (match Text.String.eq v.src v.name with
         | .true => k (Feral.Fe.o (v.name +++ ".val")) l env
         | .false => k (Feral.Fe.o v.name) t env)
       | _ => k (Feral.Fe.o v.name) t env)
     | .false, .false => do
       t ← Feral.Fe.zonkM v.ty;
-      (match String.lookup sp.2 v.unp with
+      (match Text.String.lookup sp.2 v.unp with
       | .some fv => Feral.Fe.varE cx env p fv exp k
       | .none => (match Feral.Fe.orElse (Feral.Fe.fieldTy cx (Feral.Fe.pointee t) sp.2) .none with
         | .some ft => (match t with
@@ -1588,7 +1588,7 @@ def Feral.Fe.varE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (x : St
             rest ← k (Feral.Fe.o (d +++ "." +++ sp.2)) ft env;
             Feral.Fe.pure (Feral.Fe.peekO d v.name ⊕ rest)
           | _ => k (Feral.Fe.o (v.name +++ "." +++ sp.2)) ft env)
-        | .none => (match String.lookup sp.2 Feral.Fe.methods with
+        | .none => (match Text.String.lookup sp.2 Feral.Fe.methods with
           | .some m => (match Feral.Fe.findSig m cx.g.sigs with
             | .some sig => Feral.Fe.call cx env p p sig (.cons (p, Feral.Fe.varStx v.name) .nil) k
             | .none => Feral.Fe.fail p "internal: method without a signature")
@@ -1598,7 +1598,7 @@ def Feral.Fe.varE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (x : St
 def Feral.Fe.fieldTy (cx : Feral.Fe.Cx) (t : Feral.Fe.Ty) (f : String) : Option Feral.Fe.Ty :=
   match Feral.Fe.head t with
   | .some (n, _) => (match Feral.Fe.findStruct n cx.g.structs with
-    | .some st => String.lookup f st.fields
+    | .some st => Text.String.lookup f st.fields
     | .none => .none)
   | .none => .none
 
@@ -1606,7 +1606,7 @@ def Feral.Fe.fieldTy (cx : Feral.Fe.Cx) (t : Feral.Fe.Ty) (f : String) : Option 
 call (`hp`: the node that names it). -/
 def Feral.Fe.globalE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p hp : List Nat) (x : String) (args : List (List Nat × Syntax)) (exp : Feral.Fe.Ty) (k : Feral.Fe.K) : Feral.Fe.M Feral.Fe.Out :=
   let sp := Feral.Fe.split x;
-  match String.eq x "true", String.eq x "false", String.eq sp.1 "mem" with
+  match Text.String.eq x "true", Text.String.eq x "false", Text.String.eq sp.1 "mem" with
   | .true, _, _ => k (Feral.Fe.o "Bool.true") Feral.Fe.tBool env
   | _, .true, _ => k (Feral.Fe.o "Bool.false") Feral.Fe.tBool env
   | _, _, .true => Feral.Fe.memE cx env p sp.2 args k
@@ -1629,7 +1629,7 @@ def Feral.Fe.appE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : Sy
     let x := Feral.Fe.id (Feral.Fe.arg head 0);
     let sp := Feral.Fe.split x;
     (match Bool.and (Feral.Fe.has sp.1 env) (Feral.Fe.hasDot x) with
-    | .true => (match String.lookup sp.2 Feral.Fe.methods with
+    | .true => (match Text.String.lookup sp.2 Feral.Fe.methods with
       | .some m => (match Feral.Fe.findSig m cx.g.sigs with
         | .some sig => Feral.Fe.call cx env p (Feral.Fe.sub p 0) sig (.cons (Feral.Fe.sub p 0, Feral.Fe.varStx sp.1) args) k
         | .none => Feral.Fe.fail p "internal: method without a signature")
@@ -1646,21 +1646,21 @@ def Feral.Fe.ctorApp (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (c e
   | .none => Feral.Fe.fail p ("unknown or ambiguous constructor `." +++ c +++ "` (annotate the type)")
   | .some en => do
     m ← Feral.Fe.instMapGo en.params;
-    let ty := Feral.Fe.appN (Feral.Fe.Ty.con en.name) (List.map (fun (q : String × Feral.Fe.Ty) => q.2) m);
+    let ty := Feral.Fe.appN (Feral.Fe.Ty.con en.name) (Text.List.map (fun (q : String × Feral.Fe.Ty) => q.2) m);
     u ← Feral.Fe.unify exp ty;
-    (match String.lookup c en.ctors with
+    (match Text.String.lookup c en.ctors with
     | .none => Feral.Fe.fail p ("`" +++ en.name +++ "` has no constructor `" +++ c +++ "`")
     | .some fields => (match Nat.beq (Feral.Fe.len fields) (Feral.Fe.len args) with
       | .false => Feral.Fe.fail p ("the constructor `" +++ c +++ "` takes " +++ Syntax.decimal (Feral.Fe.len fields) +++ " arguments")
       | .true => Feral.Fe.exprs (Feral.Fe.Cx.setTail cx .false) env
-        (Feral.Fe.zip args (List.map (fun (f : String × Feral.Fe.Ty) => Feral.Fe.inst m f.2) fields)) .nil
+        (Feral.Fe.zip args (Text.List.map (fun (f : String × Feral.Fe.Ty) => Feral.Fe.inst m f.2) fields)) .nil
         (fun vs e => (match vs with
           | .nil => k (Feral.Fe.o (en.name +++ "." +++ c)) ty e
           | _ => k (Feral.Fe.Out.s ("(" +++ en.name +++ "." +++ c) ⊕ Feral.Fe.cat vs ⊕ Feral.Fe.Out.s ")") ty e))))
 
 /-- L14: `mem.swap`, `mem.take`, `mem.replace` on argument borrows -/
 def Feral.Fe.memE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (f : String) (args : List (List Nat × Syntax)) (k : Feral.Fe.K) : Feral.Fe.M Feral.Fe.Out :=
-  match String.eq f "swap", String.eq f "take", String.eq f "replace", args with
+  match Text.String.eq f "swap", Text.String.eq f "take", Text.String.eq f "replace", args with
   | .true, _, _, .cons a (.cons b .nil) => Feral.Fe.argRef cx env a.1 a.2 .true (fun x tx e => Feral.Fe.argRef cx e b.1 b.2 .true (fun y ty e2 => do
     ok ← Feral.Fe.unify (Feral.Fe.pointee tx) (Feral.Fe.pointee ty);
     t ← Feral.Fe.freshName "t";
@@ -1691,8 +1691,8 @@ def Feral.Fe.memE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (f : St
 (L20), or a handle variable moved in (L17) -/
 def Feral.Fe.argRef (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : Syntax) (m : Bool) (kk : String → Feral.Fe.Ty → Feral.Fe.Env → Feral.Fe.M Feral.Fe.Out) : Feral.Fe.M Feral.Fe.Out :=
   -- (`&mut s.f`: the handle of the Optic.zoom its statement opened)
-  match String.eq (Feral.Fe.placeOf (Feral.Fe.core s)) "", Feral.Fe.handleOf (Feral.Fe.placeOf (Feral.Fe.core s)) env with
-  | .false, .some h => (match String.elem h.name cx.opened with
+  match Text.String.eq (Feral.Fe.placeOf (Feral.Fe.core s)) "", Feral.Fe.handleOf (Feral.Fe.placeOf (Feral.Fe.core s)) env with
+  | .false, .some h => (match Text.String.elem h.name cx.opened with
     | .true => kk h.name h.ty env
     | .false => Feral.Fe.argRef0 cx env p s m kk)
   | _, _ => Feral.Fe.argRef0 cx env p s m kk
@@ -1701,11 +1701,11 @@ was moved), the lender's name if it is lent (E0499/E0502), else the plain variab
 def Feral.Fe.argRef0 (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : Syntax) (m : Bool) (kk : String → Feral.Fe.Ty → Feral.Fe.Env → Feral.Fe.M Feral.Fe.Out) : Feral.Fe.M Feral.Fe.Out :=
   let x := Feral.Fe.plainVar (Feral.Fe.core s);
   let usable := Feral.Fe.the (Option Feral.Fe.Var) (match Feral.Fe.handleOf x env with
-    | .some h => (match Bool.and (Bool.not h.gone) (Bool.or (String.elem h.name cx.opened) (String.eq h.src h.name)) with
+    | .some h => (match Bool.and (Bool.not h.gone) (Bool.or (Text.String.elem h.name cx.opened) (Text.String.eq h.src h.name)) with
       | .true => .some h
       | .false => .none)
     | .none => .none);
-  match String.eq x "", usable with
+  match Text.String.eq x "", usable with
   | .false, .some h => kk h.name h.ty env
   | .false, .none => (match Feral.Fe.find x env with
     | .none => Feral.Fe.fail p ("unknown identifier `" +++ x +++ "`")
@@ -1754,7 +1754,7 @@ def Feral.Fe.call (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p hp : List Nat) (sig
       r ← Feral.Fe.freshName "r";
       v ← Feral.Fe.freshName "v";
       rest ← k (Feral.Fe.o v) rt ((Feral.Fe.Var.setRel (Feral.Fe.mkVar v rt .false) lenders) ▸ e1);
-      (match List.isEmpty lenders, List.isEmpty handed with
+      (match Text.List.isEmpty lenders, Text.List.isEmpty handed with
       | .false, _ => Feral.Fe.pure (Feral.Fe.borrowedMatch cx e callO r (.cons v handed) (List.append lenders handed) rest)
       | .true, .false => Feral.Fe.pure (Feral.Fe.okMatch1 cx e callO v (r +++ "h") handed rest)
       | .true, .true => Feral.Fe.pure (Feral.Fe.okMatch cx e callO v rest)))
@@ -1785,7 +1785,7 @@ handle, which is a returned borrow built from the place's Optic.lens (L4, L10) -
 def Feral.Fe.borrowE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : Syntax) (k : Feral.Fe.K) : Feral.Fe.M Feral.Fe.Out :=
   let inner := Feral.Fe.arg s 2;
   let mu := Feral.Fe.nonEmpty (Feral.Fe.arg s 1);
-  match String.eq (Feral.Fe.plainVar inner) "", Feral.Fe.is "feral_expr.index" inner, Feral.Fe.is "feral_expr.var" inner with
+  match Text.String.eq (Feral.Fe.plainVar inner) "", Feral.Fe.is "feral_expr.index" inner, Feral.Fe.is "feral_expr.var" inner with
   | .false, _, _ => Feral.Fe.argRef cx env p s mu (fun h t e => k (Feral.Fe.o h) t e)
   | .true, .true, _ => Feral.Fe.argRef cx env (Feral.Fe.sub (Feral.Fe.sub p 2) 0) (Feral.Fe.arg inner 0) .true (fun h th e => do
     th ← Feral.Fe.zonkM th;
@@ -1806,7 +1806,7 @@ def Feral.Fe.borrowE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s :
     | .none => Feral.Fe.fail p ("unknown identifier `" +++ sp.1 +++ "`")
     | .some v => do
       t ← Feral.Fe.zonkM v.ty;
-      (match String.lookup sp.2 v.unp, (t : Feral.Fe.Ty), Feral.Fe.fieldTy cx (Feral.Fe.pointee t) sp.2, Feral.Fe.head (Feral.Fe.pointee t) with
+      (match Text.String.lookup sp.2 v.unp, (t : Feral.Fe.Ty), Feral.Fe.fieldTy cx (Feral.Fe.pointee t) sp.2, Feral.Fe.head (Feral.Fe.pointee t) with
       | .some fv, _, .some ft, _ => k (Feral.Fe.o fv) ft env
       | .none, .ref .true r l, .some ft, .some (sn, _) => do
         mname ← Feral.Fe.freshName "m";
@@ -1906,8 +1906,8 @@ def Feral.Fe.branch (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : 
     let early := Feral.Fe.early s;
     outs0 ← Feral.Fe.exports (fun x => Feral.Fe.ment x s) env;
     -- the handles leave the join through `Region.Result1`'s handle field
-    let hsJ := List.filter (fun (w : Feral.Fe.Var) => Feral.Fe.isHandleTy w.ty) outs0;
-    let outs := List.filter (fun (w : Feral.Fe.Var) => Bool.not (Feral.Fe.isHandleTy w.ty)) outs0;
+    let hsJ := Text.List.filter (fun (w : Feral.Fe.Var) => Feral.Fe.isHandleTy w.ty) outs0;
+    let outs := Text.List.filter (fun (w : Feral.Fe.Var) => Bool.not (Feral.Fe.isHandleTy w.ty)) outs0;
     let ns := Feral.Fe.names outs;
     let hns := Feral.Fe.names hsJ;
     tau ← Feral.Fe.freshVar;
@@ -1937,12 +1937,12 @@ def Feral.Fe.branch (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : 
     | .false, .nil => Feral.Fe.pure (Feral.Fe.okMatch cx env (Feral.Fe.Out.s "((" ⊕ Feral.Fe.Out.ind (Feral.Fe.Out.nl ⊕ body) ⊕ Feral.Fe.Out.s ") : Result " ⊕ Feral.Fe.Out.t bt ⊕ Feral.Fe.Out.s ")") r
         (Feral.Fe.unpack r v ns 0 ⊕ rest))
     | .false, _ => Feral.Fe.pure (Feral.Fe.okMatch1 cx env (Feral.Fe.Out.s "((" ⊕ Feral.Fe.Out.ind (Feral.Fe.Out.nl ⊕ body) ⊕ Feral.Fe.Out.s ") : Region.Result1 " ⊕ Feral.Fe.Out.t bt ⊕ Feral.Fe.Out.s " "
-          ⊕ Feral.Fe.packHT (List.map (fun (w : Feral.Fe.Var) => w.ty) hsJ) ⊕ Feral.Fe.Out.s ")") r (r +++ "h") hns
+          ⊕ Feral.Fe.packHT (Text.List.map (fun (w : Feral.Fe.Var) => w.ty) hsJ) ⊕ Feral.Fe.Out.s ")") r (r +++ "h") hns
         (Feral.Fe.unpack r v ns 0 ⊕ rest))
     | .true, _ => do
       v2 ← Feral.Fe.freshName "v";
       ro ← cx.ret (Feral.Fe.o v2) cx.retTy env;
-      let call := Feral.Fe.Out.s "((" ⊕ Feral.Fe.Out.ind (Feral.Fe.Out.nl ⊕ body) ⊕ Feral.Fe.Out.s ") : " ⊕ Feral.Fe.resTy (List.map (fun (w : Feral.Fe.Var) => w.ty) hsJ) (Feral.Fe.tFlow bt (Feral.Fe.packT cx.retTy outs)) ⊕ Feral.Fe.Out.s ")";
+      let call := Feral.Fe.Out.s "((" ⊕ Feral.Fe.Out.ind (Feral.Fe.Out.nl ⊕ body) ⊕ Feral.Fe.Out.s ") : " ⊕ Feral.Fe.resTy (Text.List.map (fun (w : Feral.Fe.Var) => w.ty) hsJ) (Feral.Fe.tFlow bt (Feral.Fe.packT cx.retTy outs)) ⊕ Feral.Fe.Out.s ")";
       let after := Feral.Fe.Out.s ("(match " +++ r +++ " with") ⊕ Feral.Fe.alt (".brk " +++ r +++ "b") (Feral.Fe.unpack (r +++ "b") v ns 0 ⊕ rest)
           ⊕ Feral.Fe.alt (".ret " +++ r +++ "r") (Feral.Fe.unpack (r +++ "r") v2 ns 0 ⊕ ro) ⊕ Feral.Fe.Out.s ")";
       (match hns with
@@ -2019,7 +2019,7 @@ def Feral.Fe.arm (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (mode : 
   let pat := a.1;
   let c := Feral.Fe.id (Feral.Fe.arg pat 1);
   let isCtor := Feral.Fe.is "feral_pat.ctor" pat;
-  match Nat.beq mode 4, Bool.and isCtor (String.eq c "some") with
+  match Nat.beq mode 4, Bool.and isCtor (Text.String.eq c "some") with
   | .true, .true => (match Feral.Fe.find parent env, Feral.Fe.patNames pat, sty with
     | .some pv, .cons xn .nil, .mopt r ta l => do
       b ← a.2 cx ((Feral.Fe.Var.setRel (Feral.Fe.mkVar xn (Feral.Fe.Ty.mutb r ta l) .false) pv.rel) ▸ Feral.Fe.update (fun (w : Feral.Fe.Var) => Feral.Fe.Var.setGone (Feral.Fe.Var.setRel w .nil) .true) parent env) tl kk;
@@ -2059,9 +2059,9 @@ def Feral.Fe.ctorFields (cx : Feral.Fe.Cx) (p : List Nat) (sty : Feral.Fe.Ty) (c
   | .none => Feral.Fe.fail p ("cannot tell which enum `." +++ c +++ "` belongs to")
   | .some en => do
     m ← Feral.Fe.instMapGo en.params;
-    ok ← Feral.Fe.unify sty (Feral.Fe.appN (Feral.Fe.Ty.con en.name) (List.map (fun (q : String × Feral.Fe.Ty) => q.2) m));
-    (match (ok : Bool), String.lookup c en.ctors with
-    | .true, .some fs => Feral.Fe.pure (en.name, List.map (fun (f : String × Feral.Fe.Ty) => Feral.Fe.inst m f.2) fs)
+    ok ← Feral.Fe.unify sty (Feral.Fe.appN (Feral.Fe.Ty.con en.name) (Text.List.map (fun (q : String × Feral.Fe.Ty) => q.2) m));
+    (match (ok : Bool), Text.String.lookup c en.ctors with
+    | .true, .some fs => Feral.Fe.pure (en.name, Text.List.map (fun (f : String × Feral.Fe.Ty) => Feral.Fe.inst m f.2) fs)
     | .false, _ => Feral.Fe.fail p ("the pattern `." +++ c +++ "` does not match a value of this type")
     | _, .none => Feral.Fe.fail p ("`" +++ en.name +++ "` has no constructor `" +++ c +++ "`"))
 /-- `_` fields get names when the constructor has to be rebuilt -/
@@ -2098,7 +2098,7 @@ def Feral.Fe.bArms (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (x h :
   | .cons a rest => do
     let pat := a.1;
     let c := Feral.Fe.id (Feral.Fe.arg pat 1);
-    let binds := Bool.and (Feral.Fe.is "feral_pat.ctor" pat) (Bool.not (List.isEmpty (Feral.Fe.patNames pat)));
+    let binds := Bool.and (Feral.Fe.is "feral_pat.ctor" pat) (Bool.not (Text.List.isEmpty (Feral.Fe.patNames pat)));
     one ← Feral.Fe.asOut (match binds with
       | .true => do
         ef ← Feral.Fe.ctorFields cx p sty c;
@@ -2126,13 +2126,13 @@ loop mentions; the ones it may change come back (with `Flow` when the body can r
 def Feral.Fe.loop (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : Syntax) (kind : Nat) (k : Feral.Fe.K) : Feral.Fe.M Feral.Fe.Out := do
   vs0 ← Feral.Fe.zonkEnv (Feral.Fe.distinct env .nil);
   let ment := (fun (x : String) => Feral.Fe.ment x s);
-  let vars := List.filter (Feral.Fe.visible ment) vs0;
+  let vars := Text.List.filter (Feral.Fe.visible ment) vs0;
   -- every handle the loop mentions goes in and comes back (M4b-2)
   let expo := Feral.Fe.the (Feral.Fe.Var → Bool) (fun (w : Feral.Fe.Var) => Bool.or (Feral.Fe.exportable ment w) (Feral.Fe.isHandleTy w.ty));
-  let outsA := List.filter expo vars;
+  let outsA := Text.List.filter expo vars;
   let hsL := Feral.Fe.linHs cx outsA;
   let outs := Feral.Fe.linVs cx outsA;
-  let ps := List.append (List.filter (fun (w : Feral.Fe.Var) => Bool.not (expo w)) vars) outsA;
+  let ps := List.append (Text.List.filter (fun (w : Feral.Fe.Var) => Bool.not (expo w)) vars) outsA;
   let early := Feral.Fe.early s;
   let ons := Feral.Fe.names outs;
   let hns := Feral.Fe.names hsL;
@@ -2174,20 +2174,20 @@ def Feral.Fe.loop (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : Sy
 
 /-- the explicit erased arguments of a loop function: the innermost region and the evidence in scope -/
 def Feral.Fe.loopFixed (cx : Feral.Fe.Cx) : String :=
-  (match String.eq cx.sigma "Region.static" with
+  (match Text.String.eq cx.sigma "Region.static" with
     | .true => ""
-    | .false => " " +++ cx.sigma) +++ Feral.Fe.unwords (List.map (fun (e : String × (String × String)) => e.1) cx.ev)
+    | .false => " " +++ cx.sigma) +++ Feral.Fe.unwords (Text.List.map (fun (e : String × (String × String)) => e.1) cx.ev)
 /-- The binders of a loop function: its regions, the erased region and evidence, and its result type. -/
 def Feral.Fe.loopBinders (cx : Feral.Fe.Cx) (ps : List Feral.Fe.Var) (early : Bool) : Feral.Fe.Out :=
-  let evT := List.map (fun (e : String × (String × String)) => Feral.Fe.Ty.prod (Feral.Fe.Ty.rg e.2.1) (Feral.Fe.Ty.rg e.2.2)) cx.ev;
-  let ts := List.append (List.map (fun (w : Feral.Fe.Var) => w.ty) ps) (List.append evT (match early with
+  let evT := Text.List.map (fun (e : String × (String × String)) => Feral.Fe.Ty.prod (Feral.Fe.Ty.rg e.2.1) (Feral.Fe.Ty.rg e.2.2)) cx.ev;
+  let ts := List.append (Text.List.map (fun (w : Feral.Fe.Var) => w.ty) ps) (List.append evT (match early with
     | .true => .cons cx.retTy .nil
     | .false => .nil));
   Feral.Fe.Out.rgs ts (.cons cx.sigma (.cons "Region.static" .nil))
-    ⊕ Feral.Fe.o (match String.eq cx.sigma "Region.static" with
+    ⊕ Feral.Fe.o (match Text.String.eq cx.sigma "Region.static" with
       | .true => ""
       | .false => "(0 " +++ cx.sigma +++ " : Region) ")
-    ⊕ Feral.Fe.o (Feral.Fe.words (List.map (fun (e : String × (String × String)) => "(0 " +++ e.1 +++ " : Region.Outlives " +++ e.2.1 +++ " " +++ e.2.2 +++ ")") cx.ev))
+    ⊕ Feral.Fe.o (Feral.Fe.words (Text.List.map (fun (e : String × (String × String)) => "(0 " +++ e.1 +++ " : Region.Outlives " +++ e.2.1 +++ " " +++ e.2.2 +++ ")") cx.ev))
 /-- handle parameters at quantity 1 -/
 def Feral.Fe.paramsL (ps : List Feral.Fe.Var) : Feral.Fe.Out := match ps with
   | .nil => Feral.Fe.o ""
@@ -2199,10 +2199,10 @@ def Feral.Fe.paramsO (ps : List Feral.Fe.Var) : Feral.Fe.Out := match ps with
   | .nil => Feral.Fe.o ""
   | .cons w rest => Feral.Fe.Out.s ("(" +++ w.name +++ " : ") ⊕ Feral.Fe.Out.t w.ty ⊕ Feral.Fe.Out.s ") " ⊕ Feral.Fe.paramsO rest
 /-- a loop's handles (they leave through `Region.Result1`'s handle field) and its other variables -/
-def Feral.Fe.linHs (cx : Feral.Fe.Cx) (vs : List Feral.Fe.Var) : List Feral.Fe.Var := List.filter (fun (w : Feral.Fe.Var) => Feral.Fe.isHandleTy w.ty) vs
+def Feral.Fe.linHs (cx : Feral.Fe.Cx) (vs : List Feral.Fe.Var) : List Feral.Fe.Var := Text.List.filter (fun (w : Feral.Fe.Var) => Feral.Fe.isHandleTy w.ty) vs
 /-- The variables of `vs` that are not handles (the linear ones are not part of the ω
 environment). -/
-def Feral.Fe.linVs (cx : Feral.Fe.Cx) (vs : List Feral.Fe.Var) : List Feral.Fe.Var := List.filter (fun (w : Feral.Fe.Var) => Bool.not (Feral.Fe.isHandleTy w.ty)) vs
+def Feral.Fe.linVs (cx : Feral.Fe.Cx) (vs : List Feral.Fe.Var) : List Feral.Fe.Var := Text.List.filter (fun (w : Feral.Fe.Var) => Bool.not (Feral.Fe.isHandleTy w.ty)) vs
 /-- The context whose error path releases the handles `hns` (nothing when there are none). -/
 def Feral.Fe.linErr (cx : Feral.Fe.Cx) (hns : List String) : Feral.Fe.Cx := match hns with
   | .nil => cx
@@ -2210,11 +2210,11 @@ def Feral.Fe.linErr (cx : Feral.Fe.Cx) (hns : List String) : Feral.Fe.Cx := matc
 /-- `: Result T` or, with handles, `: Region.Result1 T H` -/
 def Feral.Fe.resultO (rt : Feral.Fe.Ty) (hs : List Feral.Fe.Var) : Feral.Fe.Out := match hs with
   | .nil => Feral.Fe.Out.s ": Result " ⊕ Feral.Fe.Out.t rt
-  | _ => Feral.Fe.Out.s ": Region.Result1 " ⊕ Feral.Fe.Out.t rt ⊕ Feral.Fe.Out.s " " ⊕ Feral.Fe.packHT (List.map (fun (w : Feral.Fe.Var) => w.ty) hs)
+  | _ => Feral.Fe.Out.s ": Region.Result1 " ⊕ Feral.Fe.Out.t rt ⊕ Feral.Fe.Out.s " " ⊕ Feral.Fe.packHT (Text.List.map (fun (w : Feral.Fe.Var) => w.ty) hs)
 /-- `: Result T`, or `: Region.Result1 T H` when the result carries handles `hs`. -/
 def Feral.Fe.resultArrow (rt : Feral.Fe.Ty) (hs : List Feral.Fe.Var) : Feral.Fe.Out := match hs with
   | .nil => Feral.Fe.Out.s "Result " ⊕ Feral.Fe.Out.t rt
-  | _ => Feral.Fe.Out.s "Region.Result1 " ⊕ Feral.Fe.Out.t rt ⊕ Feral.Fe.Out.s " " ⊕ Feral.Fe.packHT (List.map (fun (w : Feral.Fe.Var) => w.ty) hs)
+  | _ => Feral.Fe.Out.s "Region.Result1 " ⊕ Feral.Fe.Out.t rt ⊕ Feral.Fe.Out.s " " ⊕ Feral.Fe.packHT (Text.List.map (fun (w : Feral.Fe.Var) => w.ty) hs)
 /-- A loop call whose result may hand back borrows (`hns`): its `Region.Borrowed` is matched and
 the handles are unpacked before continuing. -/
 def Feral.Fe.loopCallL (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (callO : Feral.Fe.Out) (ons hns : List String) (early : Bool) (k : Feral.Fe.K) : Feral.Fe.M Feral.Fe.Out :=
@@ -2257,13 +2257,13 @@ def Feral.Fe.forE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : Sy
     let i := Feral.Fe.id (Feral.Fe.arg s 1);
     let body := Feral.Fe.arg s 7;
     vs0 ← Feral.Fe.zonkEnv (Feral.Fe.distinct env1 .nil);
-    let ment := (fun (x : String) => Bool.and (Bool.not (String.eq x i)) (Feral.Fe.ment x body));
-    let vars := List.filter (Feral.Fe.visible ment) vs0;
+    let ment := (fun (x : String) => Bool.and (Bool.not (Text.String.eq x i)) (Feral.Fe.ment x body));
+    let vars := Text.List.filter (Feral.Fe.visible ment) vs0;
     let expo := Feral.Fe.the (Feral.Fe.Var → Bool) (fun (w : Feral.Fe.Var) => Bool.or (Feral.Fe.exportable ment w) (Feral.Fe.isHandleTy w.ty));
-    let outsA := List.filter expo vars;
+    let outsA := Text.List.filter expo vars;
     let hsL := Feral.Fe.linHs cx outsA;
     let outs := Feral.Fe.linVs cx outsA;
-    let invs := List.filter (fun (w : Feral.Fe.Var) => Bool.not (expo w)) vars;
+    let invs := Text.List.filter (fun (w : Feral.Fe.Var) => Bool.not (expo w)) vars;
     let early := Feral.Fe.early body;
     let ons := Feral.Fe.names outs;
     let hns := Feral.Fe.names hsL;
@@ -2288,13 +2288,13 @@ def Feral.Fe.forE (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (s : Sy
     let rt := Feral.Fe.the Feral.Fe.Ty (match early with
       | .false => Feral.Fe.packT Feral.Fe.tUnit outs
       | .true => Feral.Fe.tFlow (Feral.Fe.packT Feral.Fe.tUnit outs) (Feral.Fe.packT cx.retTy outs));
-    let pats := Feral.Fe.tupleO (List.map Feral.Fe.o (List.cons i allOns));
+    let pats := Feral.Fe.tupleO (Text.List.map Feral.Fe.o (List.cons i allOns));
     Feral.Fe.addAux (Feral.Fe.Out.s ("def " +++ name +++ " ") ⊕ Feral.Fe.loopBinders cx (List.append invs outsA) early ⊕ Feral.Fe.paramsO invs
       ⊕ Feral.Fe.Out.s ": Nat → U64 → " ⊕ Feral.Fe.arrowsO outsA ⊕ Feral.Fe.resultArrow rt hsL
       ⊕ Feral.Fe.Out.ind (Feral.Fe.Out.nl ⊕ Feral.Fe.Out.s "| .zero, " ⊕ pats ⊕ Feral.Fe.Out.s " =>" ⊕ Feral.Fe.Out.ind (Feral.Fe.Out.nl ⊕ x)
         ⊕ Feral.Fe.Out.nl ⊕ Feral.Fe.Out.s "| .succ fuel_, " ⊕ pats ⊕ Feral.Fe.Out.s " =>" ⊕ Feral.Fe.Out.ind (Feral.Fe.Out.nl ⊕ b)));
     call ← Feral.Fe.loopCallL cx env1 (Feral.Fe.o (callHead +++ " (Nat.sub " +++ hi +++ ".val " +++ lo +++ ".val) " +++ lo +++ Feral.Fe.unwords allOns)) ons hns early k;
-    Feral.Fe.pure (Feral.Fe.letO lo (Feral.Fe.tupleO (List.take 1 ab)) ⊕ Feral.Fe.letO hi (Feral.Fe.tupleO (List.drop 1 ab)) ⊕ call))
+    Feral.Fe.pure (Feral.Fe.letO lo (Feral.Fe.tupleO (Text.List.take 1 ab)) ⊕ Feral.Fe.letO hi (Feral.Fe.tupleO (Text.List.drop 1 ab)) ⊕ call))
 /-- The variables' types, each followed by an arrow: `T₁ → T₂ → `. -/
 def Feral.Fe.arrowsO (ps : List Feral.Fe.Var) : Feral.Fe.Out := match ps with
   | .nil => Feral.Fe.o ""
@@ -2315,25 +2315,25 @@ def Feral.Fe.seqU (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (bp : List Nat) (stmts
       | .false => stop env stmts);
     reqs ← Feral.Fe.asReqs (match opened with
       | .true => Feral.Fe.pure []
-      | .false => Feral.Fe.M.bind (Feral.Fe.stmtReqs (Feral.Fe.Cx.fresh cx) env (Feral.Fe.sub bp st.1) st.2) (fun rs => Feral.Fe.pure (Feral.Fe.tailReqs cx (List.isEmpty rest) rs)));
+      | .false => Feral.Fe.M.bind (Feral.Fe.stmtReqs (Feral.Fe.Cx.fresh cx) env (Feral.Fe.sub bp st.1) st.2) (fun rs => Feral.Fe.pure (Feral.Fe.tailReqs cx (Text.List.isEmpty rest) rs)));
     (match (halt : Bool), (reqs : List Feral.Fe.Req) with
     | .true, _ => k (Feral.Fe.len stmts) (Feral.Fe.o "()") Feral.Fe.tUnit env
-    | .false, .nil => Feral.Fe.stmt (Feral.Fe.Cx.keepIf opened cx) env (Feral.Fe.sub bp st.1) st.2 exp (List.isEmpty rest) tail (fun v t e =>
+    | .false, .nil => Feral.Fe.stmt (Feral.Fe.Cx.keepIf opened cx) env (Feral.Fe.sub bp st.1) st.2 exp (Text.List.isEmpty rest) tail (fun v t e =>
       (match rest with
       | .nil => k 0 v t e
       | _ => Feral.Fe.seqU cx e bp rest exp tail .false stop k))
     | .false, _ =>
       let total := Feral.Fe.len stmts;
       Feral.Fe.scoped (Feral.Fe.Cx.fresh cx) env (Feral.Fe.sub bp st.1) reqs
-        (fun rem x => List.any (fun (s2 : Nat × Syntax) => Feral.Fe.ment x s2.2) (List.take (Nat.sub total rem) stmts))
-        (fun rem x => List.any (fun (s2 : Nat × Syntax) => Feral.Fe.ment x s2.2) (List.drop (Nat.sub total rem) stmts))
-        (List.any (fun (s2 : Nat × Syntax) => Feral.Fe.early s2.2) stmts)
+        (fun rem x => Text.List.any (fun (s2 : Nat × Syntax) => Feral.Fe.ment x s2.2) (Text.List.take (Nat.sub total rem) stmts))
+        (fun rem x => Text.List.any (fun (s2 : Nat × Syntax) => Feral.Fe.ment x s2.2) (Text.List.drop (Nat.sub total rem) stmts))
+        (Text.List.any (fun (s2 : Nat × Syntax) => Feral.Fe.early s2.2) stmts)
         (fun cx2 e2 fin =>
-          let rs := List.map (fun (l : String × String) => l.1) (List.take (Nat.sub (Feral.Fe.len cx2.locals) (Feral.Fe.len cx.locals)) cx2.locals);
+          let rs := Text.List.map (fun (l : String × String) => l.1) (Text.List.take (Nat.sub (Feral.Fe.len cx2.locals) (Feral.Fe.len cx.locals)) cx2.locals);
           Feral.Fe.seqU cx2 e2 bp stmts exp .false .true (fun e3 rest3 => do
             b ← Feral.Fe.needMore rs e3 rest3;
             Feral.Fe.pure (Bool.not b)) fin)
-        (fun rem v t e => (match List.drop (Nat.sub total rem) stmts with
+        (fun rem v t e => (match Text.List.drop (Nat.sub total rem) stmts with
           | .nil => k 0 v t e
           | more => Feral.Fe.seqU cx e bp more exp tail .false stop k)))
 
@@ -2362,20 +2362,20 @@ def Feral.Fe.letS (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (st : S
     | .true => Feral.Fe.plainVar (Feral.Fe.arg init 2)
     | .false => "");
   let named := Feral.Fe.the Bool (match Feral.Fe.handleOf bx env with
-    | .some h => Bool.and (Bool.not (String.eq bx "")) (String.eq h.name x)
+    | .some h => Bool.and (Bool.not (Text.String.eq bx "")) (Text.String.eq h.name x)
     | .none => .false);
   let lender := Feral.Fe.find fb.1 env;
   let moved := Feral.Fe.find (Feral.Fe.plainVar init) env;
   match named, lender, moved with
   | .true, _, _ => k (Feral.Fe.o "()") Feral.Fe.tUnit env
-  | .false, .some lv, _ => (match String.lookup fb.2 lv.unp, Feral.Fe.zonk sb lv.ty with
+  | .false, .some lv, _ => (match Text.String.lookup fb.2 lv.unp, Feral.Fe.zonk sb lv.ty with
     | .some fv, .lent (.rg rho) l => (match Feral.Fe.fieldTy cx l fb.2 with
       | .some ft => do
-        (match String.eq fv (fb.1 +++ "_" +++ fb.2) with
+        (match Text.String.eq fv (fb.1 +++ "_" +++ fb.2) with
         | .true => Feral.Fe.pure ()
         | .false => Feral.Fe.softErr ip ("error[E0499]: cannot borrow `" +++ fb.1 +++ "." +++ fb.2 +++ "` as mutable more than once at a time"));
         rest ← k (Feral.Fe.o "()") Feral.Fe.tUnit ((Feral.Fe.Var.setAlias (Feral.Fe.mkVar x ft .true) rho) ▸
-          Feral.Fe.update (fun (w : Feral.Fe.Var) => Feral.Fe.Var.setUnp w (List.map (fun (q : String × String) => (match String.eq q.1 fb.2 with
+          Feral.Fe.update (fun (w : Feral.Fe.Var) => Feral.Fe.Var.setUnp w (Text.List.map (fun (q : String × String) => (match Text.String.eq q.1 fb.2 with
             | .true => (q.1, x)
             | .false => q)) w.unp)) fb.1 env);
         Feral.Fe.pure (Feral.Fe.letAtO (Feral.Fe.sub p 2) x (Feral.Fe.o fv) ⊕ rest)
@@ -2402,7 +2402,7 @@ def Feral.Fe.letG (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (x : St
     let rel := Feral.Fe.the (List String) (match tmp with
       | .some w => w.rel
       | .none => []);
-    let e1 := Feral.Fe.the Feral.Fe.Env (match tmp, List.isEmpty rel with
+    let e1 := Feral.Fe.the Feral.Fe.Env (match tmp, Text.List.isEmpty rel with
       | .some w, .false => Feral.Fe.update (fun (u : Feral.Fe.Var) => Feral.Fe.Var.setGone (Feral.Fe.Var.setRel u .nil) .true) w.name e
       | _, _ => e);
     rest ← k (Feral.Fe.o "()") Feral.Fe.tUnit ((Feral.Fe.Var.setRel (Feral.Fe.mkVar x ty mt) rel) ▸ e1);
@@ -2472,7 +2472,7 @@ def Feral.Fe.scopeOne (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (rq
     let zt := Feral.Fe.the Feral.Fe.Ty (match Optic.zoom, Feral.Fe.fieldTy cx sty zf with
       | .true, .some ft => ft
       | _, _ => sty);
-    let hname := Feral.Fe.the String (match shared, Optic.zoom, String.eq rq.as "" with
+    let hname := Feral.Fe.the String (match shared, Optic.zoom, Text.String.eq rq.as "" with
       | .true, _, _ => rq.lender
       | .false, .true, _ => (Feral.Fe.split rq.as).1 +++ "_" +++ zf +++ "_r" +++ Syntax.decimal n
       | .false, .false, .true => rq.lender +++ "_r" +++ Syntax.decimal n
@@ -2484,7 +2484,7 @@ def Feral.Fe.scopeOne (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (rq
     let fields := Feral.Fe.the (List (String × Feral.Fe.Ty)) (match Nat.beq rq.kind 4, Feral.Fe.structOf cx sty with
       | .true, .some sd => sd.fields
       | _, _ => []);
-    let unp := List.map (fun (f : String × Feral.Fe.Ty) => (f.1, rq.lender +++ "_" +++ f.1)) fields;
+    let unp := Text.List.map (fun (f : String × Feral.Fe.Ty) => (f.1, rq.lender +++ "_" +++ f.1)) fields;
     let e0 := Feral.Fe.the Feral.Fe.Env (match shared with
       | .true => hvar ▸ env
       | .false => hvar ▸ (Feral.Fe.Var.setUnp (Feral.Fe.mkVar rq.lender (Feral.Fe.Ty.lent (Feral.Fe.Ty.rg rho) sty) .false) unp) ▸ env);
@@ -2494,7 +2494,7 @@ def Feral.Fe.scopeOne (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (rq
       | .nil => Feral.Fe.o "");
     let rebuild := Feral.Fe.the (Feral.Fe.Env → Feral.Fe.Out) (fun (e : Feral.Fe.Env) => (match fields, Feral.Fe.find rq.lender e, Feral.Fe.head sty with
       | .cons _ _, .some lw, .some (sn, _) =>
-        Feral.Fe.writeT hname (Feral.Fe.o ("(" +++ sn +++ ".mk" +++ Feral.Fe.unwords (List.map (fun (q : String × String) => q.2) lw.unp) +++ ")")) 1
+        Feral.Fe.writeT hname (Feral.Fe.o ("(" +++ sn +++ ".mk" +++ Feral.Fe.unwords (Text.List.map (fun (q : String × String) => q.2) lw.unp) +++ ")")) 1
       | _, _, _ => Feral.Fe.o ""));
     tau ← Feral.Fe.freshVar;
     outsR ← Feral.Fe.exportsBut rq.lender (ment 0) env;
@@ -2506,8 +2506,8 @@ def Feral.Fe.scopeOne (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (rq
     let linS := Nat.beq rq.kind 0;
     let linSh := Bool.or (Nat.beq rq.kind 1) (Nat.beq rq.kind 3);
     let linR := Bool.or (Nat.beq rq.kind 2) (Bool.or (Nat.beq rq.kind 4) Optic.zoom);
-    let notH := Feral.Fe.the (List Feral.Fe.Var → List Feral.Fe.Var) (fun (vs : List Feral.Fe.Var) => List.filter (fun (w : Feral.Fe.Var) => Bool.not (Feral.Fe.isHandleTy w.ty)) vs);
-    let thr := List.filter (fun (w : Feral.Fe.Var) => Feral.Fe.isHandleTy w.ty) outsR;
+    let notH := Feral.Fe.the (List Feral.Fe.Var → List Feral.Fe.Var) (fun (vs : List Feral.Fe.Var) => Text.List.filter (fun (w : Feral.Fe.Var) => Bool.not (Feral.Fe.isHandleTy w.ty)) vs);
+    let thr := Text.List.filter (fun (w : Feral.Fe.Var) => Feral.Fe.isHandleTy w.ty) outsR;
     let thrN := Feral.Fe.names thr;
     let oName := "o_" +++ Syntax.decimal n;
     let hPack := Feral.Fe.the String (match thrN with
@@ -2524,10 +2524,10 @@ def Feral.Fe.scopeOne (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (rq
       tz ← Feral.Fe.zonkM t;
       let newv := Feral.Fe.the (List Feral.Fe.Var) (match rem with
         | .zero => []
-        | _ => List.filter (fun (w : Feral.Fe.Var) => Bool.and (Bool.and (Bool.not (Feral.Fe.has w.name env)) (String.eq w.src ""))
+        | _ => Text.List.filter (fun (w : Feral.Fe.Var) => Bool.and (Bool.and (Bool.not (Feral.Fe.has w.name env)) (Text.String.eq w.src ""))
             (Bool.and (Bool.not (Bool.or w.gone (Feral.Fe.isLent w.ty))) (after rem w.name))) ez);
-      let cur := List.filter (fun (w : Feral.Fe.Var) => String.elem w.name (Feral.Fe.names outs)) ez;
-      let escV := List.any (fun (w : Feral.Fe.Var) => Bool.or (Feral.Fe.tagged (.cons rho .nil) w.ty) (String.eq w.tag rho)) (List.append newv cur);
+      let cur := Text.List.filter (fun (w : Feral.Fe.Var) => Text.String.elem w.name (Feral.Fe.names outs)) ez;
+      let escV := Text.List.any (fun (w : Feral.Fe.Var) => Bool.or (Feral.Fe.tagged (.cons rho .nil) w.ty) (Text.String.eq w.tag rho)) (List.append newv cur);
       (match Feral.Fe.tagged (.cons rho .nil) (tz : Feral.Fe.Ty), escV, Bool.and cx.fnTail (Nat.beq rem 0) with
       | .true, _, .true => Feral.Fe.softErr p ("error[E0515]: cannot return a reference to the local variable `" +++ rq.lender +++ "`")
       | .false, .false, _ => Feral.Fe.pure ()
@@ -2584,7 +2584,7 @@ def Feral.Fe.scopeOne (cx : Feral.Fe.Cx) (env : Feral.Fe.Env) (p : List Nat) (rq
     -- The scope's type arguments are named (not `@`), so the elaborator also solves the
     -- `Region.RegionFree B` instance the scope asks for: `B` is the result type, and a `B` that
     -- quantifies Optic.over the scope's region (`(0 r : Region) × Region.Shr r A`) has no instance.
-    let hty := Feral.Fe.packHT (List.map (fun (w : Feral.Fe.Var) => w.ty) thr);
+    let hty := Feral.Fe.packHT (Text.List.map (fun (w : Feral.Fe.Var) => w.ty) thr);
     let head := Feral.Fe.the Feral.Fe.Out (match rq.kind, linS, thrN with
       | .zero, .true, .nil => Feral.Fe.scopeNamed2 sty bty "Region.Uniq.borrow"
           ⊕ Feral.Fe.Out.s (" " +++ cx.sigma +++ " " +++ rq.lender +++ " ")
@@ -2644,7 +2644,7 @@ structure Feral.Fe.B where
   tys : List String
   params : List (String × Feral.Fe.Ty)
 /-- Appends `x` unless it is there already. -/
-def Feral.Fe.addNew (x : String) (xs : List String) : List String := match String.elem x xs with
+def Feral.Fe.addNew (x : String) (xs : List String) : List String := match Text.String.elem x xs with
   | .true => xs
   | .false => List.append xs (.cons x .nil)
 /-- Appends each of these that isn't there already. -/
@@ -2662,13 +2662,13 @@ def Feral.Fe.binders (p : List Nat) : List (Nat × Syntax) → Feral.Fe.B → Fe
         Feral.Fe.binders p xs (Feral.Fe.B.mk b.rgs b.bounds b.tys (List.append b.params (.cons (Feral.Fe.id (Feral.Fe.arg s 1), t) .nil)))) ▸
       ("feral_binder.none", fun _ => Feral.Fe.binders p xs b) ▸
       ("feral_binder.regions", fun _ =>
-        let ns := List.map (fun (l : Nat × Syntax) => Feral.Fe.ltName l.2) (Feral.Fe.kids (Feral.Fe.arg s 1));
+        let ns := Text.List.map (fun (l : Nat × Syntax) => Feral.Fe.ltName l.2) (Feral.Fe.kids (Feral.Fe.arg s 1));
         (match Feral.Fe.kids (Feral.Fe.arg s 2), ns with
         | .cons l _, .cons a _ => Feral.Fe.binders p xs (Feral.Fe.B.mk (Feral.Fe.addAll (.cons a (.cons (Feral.Fe.ltName l.2) .nil)) b.rgs)
             (List.append b.bounds (.cons (a, Feral.Fe.ltName l.2) .nil)) b.tys b.params)
         | _, _ => Feral.Fe.binders p xs (Feral.Fe.B.mk (Feral.Fe.addAll ns b.rgs) b.bounds b.tys b.params))) ▸
       ("feral_binder.types", fun _ => Feral.Fe.binders p xs (Feral.Fe.B.mk b.rgs b.bounds
-        (Feral.Fe.addAll (List.map (fun (l : Nat × Syntax) => Feral.Fe.id l.2) (Feral.Fe.kids (Feral.Fe.arg s 1))) b.tys) b.params)) ▸ .nil)
+        (Feral.Fe.addAll (Text.List.map (fun (l : Nat × Syntax) => Feral.Fe.id l.2) (Feral.Fe.kids (Feral.Fe.arg s 1))) b.tys) b.params)) ▸ .nil)
       (fun _ => Feral.Fe.fail (Feral.Fe.sub p x.1) "not a binder of the supported fragment")
 /-- the variables (elided regions) of a type -/
 def Feral.Fe.tyVars : Feral.Fe.Ty → List Nat → List Nat
@@ -2715,7 +2715,7 @@ or of a region with a bound `'x : 'r` -/
 def Feral.Fe.lendersOf (bounds : List (String × String)) (r : String) : List (String × Feral.Fe.Ty) → Nat → List (Nat × Feral.Fe.Ty)
   | .nil, _ => .nil
   | .cons q qs, i => (match q.2 with
-    | .ref .true (.rg x) l => (match Bool.or (String.eq x r) (List.any (fun (b : String × String) => Bool.and (String.eq b.1 x) (String.eq b.2 r)) bounds) with
+    | .ref .true (.rg x) l => (match Bool.or (Text.String.eq x r) (Text.List.any (fun (b : String × String) => Bool.and (Text.String.eq b.1 x) (Text.String.eq b.2 r)) bounds) with
       | .true => .cons (i, q.2) (Feral.Fe.lendersOf bounds r qs (Nat.succ i))
       | .false => Feral.Fe.lendersOf bounds r qs (Nat.succ i))
     | _ => Feral.Fe.lendersOf bounds r qs (Nat.succ i))
@@ -2741,9 +2741,9 @@ the lenders of a returned borrow (L4). -/
 def Feral.Fe.sigOf (p : List Nat) (it : Syntax) : Feral.Fe.M Feral.Fe.Sig := do
   b ← Feral.Fe.binders (Feral.Fe.sub p 2) (Feral.Fe.kids (Feral.Fe.arg it 2)) (Feral.Fe.B.mk .nil .nil .nil .nil);
   ret0 ← Feral.Fe.tyOf (Feral.Fe.sub p 5) (Feral.Fe.arg it 5);
-  el ← Feral.Fe.nameElided (List.revApp (Feral.Fe.paramVars b.params .nil) .nil);
+  el ← Feral.Fe.nameElided (Text.List.revApp (Feral.Fe.paramVars b.params .nil) .nil);
   sb ← Feral.Fe.getSubst;
-  let params := List.map (fun (q : String × Feral.Fe.Ty) => (q.1, Feral.Fe.zonk sb q.2)) b.params;
+  let params := Text.List.map (fun (q : String × Feral.Fe.Ty) => (q.1, Feral.Fe.zonk sb q.2)) b.params;
   (match Feral.Fe.firstRef params, Feral.Fe.tyVars ret0 .nil with
   | _, .nil => Feral.Fe.pure ()
   | .some r, vs => Feral.Fe.bindAll r vs
@@ -2756,8 +2756,8 @@ def Feral.Fe.sigOf (p : List Nat) (it : Syntax) : Feral.Fe.M Feral.Fe.Sig := do
   | .none => Feral.Fe.pure (Feral.Fe.Sig.mk name rgs b.tys b.bounds params ret .true .nil muts)
   | .some rb =>
     let ls := Feral.Fe.lendersOf b.bounds (Feral.Fe.rgName rb.2.1) params 0;
-    let idx := List.map (fun (l : Nat × Feral.Fe.Ty) => l.1) ls;
-    let others := List.filter (fun (i : Nat) => Bool.not (Feral.Fe.memNat i idx)) muts;
+    let idx := Text.List.map (fun (l : Nat × Feral.Fe.Ty) => l.1) ls;
+    let others := Text.List.filter (fun (i : Nat) => Bool.not (Feral.Fe.memNat i idx)) muts;
     (match ls, rb.1, Bool.true with
     | .nil, _, _ => Feral.Fe.fail (Feral.Fe.sub p 5) "the returned `&mut` has no lender: no `&mut` parameter of its region (or of a region with a bound `'x : 'r`)"
     | .cons l .nil, .false, _ => Feral.Fe.pure (Feral.Fe.Sig.mk name rgs b.tys b.bounds params (Feral.Fe.Ty.mutb rb.2.1 rb.2.2 (Feral.Fe.pointee l.2)) .true idx others)
@@ -2772,7 +2772,7 @@ def Feral.Fe.surfaceRet : Feral.Fe.Ty → Feral.Fe.Ty
   | t => t
 /-- The names of the parameters at these indices. -/
 def Feral.Fe.paramNames (sig : Feral.Fe.Sig) (idx : List Nat) : List String :=
-  Feral.Fe.pick idx (Feral.Fe.indexFrom (List.map (fun (q : String × Feral.Fe.Ty) => q.1) sig.params) 0)
+  Feral.Fe.pick idx (Feral.Fe.indexFrom (Text.List.map (fun (q : String × Feral.Fe.Ty) => q.1) sig.params) 0)
 /-- Is one of these variables moved? -/
 def Feral.Fe.anyGone (e : Feral.Fe.Env) : List String → Bool
   | .nil => .false
@@ -2786,7 +2786,7 @@ def Feral.Fe.borrowedOk (b : Feral.Fe.Out) (hs : List String) : Feral.Fe.Out := 
   | .nil => Feral.Fe.Out.s "Region.Borrowed.ok " ⊕ b
   | _ => Feral.Fe.Out.s "Region.Borrowed.ok (" ⊕ b ⊕ Feral.Fe.Out.s (", " +++ Feral.Fe.packH hs +++ ")")
 /-- The type of a signature's parameter `x`. -/
-def Feral.Fe.paramTy (sig : Feral.Fe.Sig) (x : String) : Feral.Fe.Ty := match String.lookup x sig.params with
+def Feral.Fe.paramTy (sig : Feral.Fe.Sig) (x : String) : Feral.Fe.Ty := match Text.String.lookup x sig.params with
   | .some t => t
   | .none => Feral.Fe.tUnit
 /-- a returned borrow is a `Region.Mut` in `Region.Borrowed.ok`; with two lenders, the one not returned
@@ -2802,7 +2802,7 @@ def Feral.Fe.fnRetL (cx : Feral.Fe.Cx) (p : List Nat) (sig : Feral.Fe.Sig) (v : 
   | .ref .true r a, .some x, .mutb rr ar _, .cons l1 (.cons l2 .nil) => do
     ok ← Feral.Fe.unify a ar;
     w ← Feral.Fe.weaken cx p "Region.Mut.weaken" (Feral.Fe.o ("(Region.Mut.ofUniq " +++ x +++ ")")) r rr;
-    let other := Feral.Fe.the String (match String.eq x l1 with
+    let other := Feral.Fe.the String (match Text.String.eq x l1 with
       | .true => l2
       | .false => l1);
     Feral.Fe.pure (Feral.Fe.borrowedOk (Feral.Fe.Out.s "(Region.Mut.alongside " ⊕ w ⊕ Feral.Fe.Out.s (" " +++ other +++ " (fun (" +++ x +++ " : ") ⊕ Feral.Fe.Out.t t
@@ -2822,7 +2822,7 @@ def Feral.Fe.fnRet (cx : Feral.Fe.Cx) (p : List Nat) (sig : Feral.Fe.Sig) : Fera
     v ← Feral.Fe.flow cx p v t sig.ret;
     let fl := Feral.Fe.flush .nil "" e;
     let hs := Feral.Fe.paramNames sig sig.handed;
-    (match Feral.Fe.anyGone fl.2 hs, List.isEmpty hs with
+    (match Feral.Fe.anyGone fl.2 hs, Text.List.isEmpty hs with
     | .true, _ => Feral.Fe.fail p "a `&mut` argument is still borrowed where the function returns"
     | .false, .false => Feral.Fe.pure (fl.1 ⊕ Feral.Fe.Out.s "Region.Result1.ok (" ⊕ v ⊕ Feral.Fe.Out.s (") " +++ Feral.Fe.packH hs))
     | .false, .true => Feral.Fe.pure (fl.1 ⊕ Feral.Fe.Out.s "Result.ok " ⊕ v))
@@ -2843,7 +2843,7 @@ def Feral.Fe.binderPaths (bp : List Nat) : List (Nat × Syntax) → List (String
     | .true => .cons (Feral.Fe.id (Feral.Fe.arg b.2 1), Feral.Fe.sub (Feral.Fe.sub bp b.1) 1) (Feral.Fe.binderPaths bp bs)
     | .false => Feral.Fe.binderPaths bp bs)
 /-- `(x : T) …`, each name marked with the binder it comes from -/
-def Feral.Fe.nameAtO (bs : List (String × List Nat)) (x : String) : Feral.Fe.Out := match String.lookup x bs with
+def Feral.Fe.nameAtO (bs : List (String × List Nat)) (x : String) : Feral.Fe.Out := match Text.String.lookup x bs with
   | .some q => Feral.Fe.Out.at q (Feral.Fe.Out.s x)
   | .none => Feral.Fe.Out.s x
 /-- The generated parameter list `(x : T) …`. -/
@@ -2872,12 +2872,12 @@ def Feral.Fe.fnText (g : Feral.Fe.Glob) (p : List Nat) (it : Syntax) (sig : Fera
     | _ => Feral.Fe.packH hs0));
   let ret := Feral.Fe.fnRet cx0 (Feral.Fe.sub p 7) sig;
   let cx := Feral.Fe.Cx.setRet cx0 ret;
-  let env := List.revApp (List.map (fun (q : String × Feral.Fe.Ty) => Feral.Fe.mkVar q.1 q.2 .false) sig.params) .nil;
+  let env := Text.List.revApp (Text.List.map (fun (q : String × Feral.Fe.Ty) => Feral.Fe.mkVar q.1 q.2 .false) sig.params) .nil;
   body ← Feral.Fe.body cx env (Feral.Fe.sub p 7) (Feral.Fe.arg it 7) cx.retTy .true ret;
   aux ← Feral.Fe.takeAux;
   sb ← Feral.Fe.getSubst;
-  let handed := List.filter (fun (w : Feral.Fe.Var) => String.elem w.name (Feral.Fe.paramNames sig sig.handed)) (List.revApp env .nil);
-  let kw := Feral.Fe.the String (match Bool.or (Feral.Fe.ment sig.name (Feral.Fe.arg it 7)) (Bool.not (List.isEmpty aux)) with
+  let handed := Text.List.filter (fun (w : Feral.Fe.Var) => Text.String.elem w.name (Feral.Fe.paramNames sig sig.handed)) (Text.List.revApp env .nil);
+  let kw := Feral.Fe.the String (match Bool.or (Feral.Fe.ment sig.name (Feral.Fe.arg it 7)) (Bool.not (Text.List.isEmpty aux)) with
     | .true => (match Feral.Fe.ment sig.name (Feral.Fe.arg it 7) with
       | .true => "partial def "
       | .false => "def ")
@@ -2886,20 +2886,20 @@ def Feral.Fe.fnText (g : Feral.Fe.Glob) (p : List Nat) (it : Syntax) (sig : Fera
       +++ (match sig.rgs with
         | .nil => ""
         | rs => "{0 " +++ Feral.Fe.words rs +++ ": Region} ")
-      +++ Feral.Fe.words (List.map (fun (e : String × (String × String)) => "(0 " +++ e.1 +++ " : Region.Outlives " +++ e.2.1 +++ " " +++ e.2.2 +++ ")") ev)
+      +++ Feral.Fe.words (Text.List.map (fun (e : String × (String × String)) => "(0 " +++ e.1 +++ " : Region.Outlives " +++ e.2.1 +++ " " +++ e.2.2 +++ ")") ev)
       +++ (match sig.tys with
         | .nil => ""
         | ts => "{" +++ Feral.Fe.words ts +++ ": Type} "))
-    ⊕ (match List.isEmpty sig.lenders, List.isEmpty handed with
+    ⊕ (match Text.List.isEmpty sig.lenders, Text.List.isEmpty handed with
       | .false, _ =>
-        let lts := List.map (fun (x : String) => Feral.Fe.paramTy sig x) (Feral.Fe.paramNames sig sig.lenders);
-        let hts := List.map (fun (w : Feral.Fe.Var) => w.ty) handed;
-        Feral.Fe.paramsLatO (Feral.Fe.binderPaths (Feral.Fe.sub p 2) (Feral.Fe.kids (Feral.Fe.arg it 2))) (List.revApp env .nil)
+        let lts := Text.List.map (fun (x : String) => Feral.Fe.paramTy sig x) (Feral.Fe.paramNames sig sig.lenders);
+        let hts := Text.List.map (fun (w : Feral.Fe.Var) => w.ty) handed;
+        Feral.Fe.paramsLatO (Feral.Fe.binderPaths (Feral.Fe.sub p 2) (Feral.Fe.kids (Feral.Fe.arg it 2))) (Text.List.revApp env .nil)
           ⊕ Feral.Fe.Out.s ": Region.Borrowed " ⊕ Feral.Fe.packHT (.cons sig.ret hts) ⊕ Feral.Fe.Out.s " " ⊕ Feral.Fe.packHT (List.append lts hts)
-      | .true, .false => Feral.Fe.paramsLatO (Feral.Fe.binderPaths (Feral.Fe.sub p 2) (Feral.Fe.kids (Feral.Fe.arg it 2))) (List.revApp env .nil)
+      | .true, .false => Feral.Fe.paramsLatO (Feral.Fe.binderPaths (Feral.Fe.sub p 2) (Feral.Fe.kids (Feral.Fe.arg it 2))) (Text.List.revApp env .nil)
           ⊕ Feral.Fe.Out.s ": Region.Result1 " ⊕ Feral.Fe.Out.t sig.ret ⊕ Feral.Fe.Out.s " "
-          ⊕ Feral.Fe.packHT (List.map (fun (w : Feral.Fe.Var) => w.ty) handed)
-      | .true, .true => Feral.Fe.paramsLatO (Feral.Fe.binderPaths (Feral.Fe.sub p 2) (Feral.Fe.kids (Feral.Fe.arg it 2))) (List.revApp env .nil)
+          ⊕ Feral.Fe.packHT (Text.List.map (fun (w : Feral.Fe.Var) => w.ty) handed)
+      | .true, .true => Feral.Fe.paramsLatO (Feral.Fe.binderPaths (Feral.Fe.sub p 2) (Feral.Fe.kids (Feral.Fe.arg it 2))) (Text.List.revApp env .nil)
           ⊕ Feral.Fe.Out.s ": Result " ⊕ Feral.Fe.Out.t sig.ret)
     ⊕ Feral.Fe.Out.s " :=" ⊕ Feral.Fe.Out.ind (Feral.Fe.Out.nl ⊕ body);
   let txt := String.mk (Feral.Fe.renderAll sb (List.append aux (.cons head .nil)) .nil);
@@ -2929,7 +2929,7 @@ def Feral.Fe.fieldLines : List (String × Feral.Fe.Ty) → String
 /-- The generated constructor lines of an `inductive` (`enum` ↦ `inductive`). -/
 def Feral.Fe.ctorLines : List (String × List (String × Feral.Fe.Ty)) → String
   | .nil => ""
-  | .cons c cs => "\n  | " +++ c.1 +++ Feral.Fe.unwords (List.map (fun (f : String × Feral.Fe.Ty) => "(" +++ f.1 +++ " : " +++ Feral.Fe.tyStr f.2 +++ ")") c.2) +++ Feral.Fe.ctorLines cs
+  | .cons c cs => "\n  | " +++ c.1 +++ Feral.Fe.unwords (Text.List.map (fun (f : String × Feral.Fe.Ty) => "(" +++ f.1 +++ " : " +++ Feral.Fe.tyStr f.2 +++ ")") c.2) +++ Feral.Fe.ctorLines cs
 
 -- ## Specifications (`spec f requires (P) ensures (Q)`)
 --
@@ -2976,21 +2976,21 @@ def Feral.Fe.toksL : SyntaxF .false → List String
   | .cons x xs => List.append (Feral.Fe.toks x) (Feral.Fe.toksL xs)
 end
 /-- an argument's value in a clause -/
-def Feral.Fe.valOf (ps : List (String × Feral.Fe.Ty)) (x : String) : String := match String.lookup x ps with
+def Feral.Fe.valOf (ps : List (String × Feral.Fe.Ty)) (x : String) : String := match Text.String.lookup x ps with
   | .some (.ref _ _ _) => "(" +++ x +++ ".val)"
   | _ => x
 /-- linear mode: a `&mut` argument's value is the argument itself (the spec takes the
 value, not the handle); a handle has no `.val` (only `Region.Uniq.peek` reads it) -/
 def Feral.Fe.valOfL (ps : List (String × Feral.Fe.Ty)) (hs : List String) (x : String) : String :=
-  match String.elem x hs with
+  match Text.String.elem x hs with
   | .true => x
   | .false => Feral.Fe.valOf ps x
 /-- a token of a clause: `result`/`result.f` or an argument's value -/
 def Feral.Fe.specNorm (ps : List (String × Feral.Fe.Ty)) (hs : List String) (res : String) (t : String) : String :=
-  match String.eq t "result" with
+  match Text.String.eq t "result" with
   | .true => res
-  | .false => (match Chars.isPrefix (String.chars "result.") (String.chars t) with
-    | .true => res +++ String.mk (List.drop 6 (String.chars t))
+  | .false => (match Text.Chars.isPrefix (Text.String.chars "result.") (Text.String.chars t) with
+    | .true => res +++ String.mk (Text.List.drop 6 (Text.String.chars t))
     | .false => Feral.Fe.valOfL ps hs t)
 /-- the clause's tokens, with `result`, `final x`, `old x` and the arguments replaced
 (`fi`/`ol`: the previous token was `final`/`old`; `par`: `final(` opened a parenthesis,
@@ -2998,18 +2998,18 @@ whose `)` is dropped after the argument) -/
 def Feral.Fe.specGo (ps : List (String × Feral.Fe.Ty)) (hs : List String) (fin : List (String × String))
     (res : String) : Bool → Bool → Bool → List String → List String
   | _, _, _, .nil => .nil
-  | .true, _, par, .cons x rest => (match String.eq x "(" with
+  | .true, _, par, .cons x rest => (match Text.String.eq x "(" with
     | .true => Feral.Fe.specGo ps hs fin res .true .false .true rest
-    | .false => .cons (match String.lookup x fin with
+    | .false => .cons (match Text.String.lookup x fin with
         | .some e => e
         | .none => "(final " +++ x +++ ")") (Feral.Fe.specGo ps hs fin res .false .false par rest))
-  | .false, .true, par, .cons x rest => (match String.eq x "(" with
+  | .false, .true, par, .cons x rest => (match Text.String.eq x "(" with
     | .true => Feral.Fe.specGo ps hs fin res .false .true .true rest
     | .false => .cons (Feral.Fe.valOfL ps hs x) (Feral.Fe.specGo ps hs fin res .false .false par rest))
-  | .false, .false, .true, .cons x rest => (match String.eq x ")" with
+  | .false, .false, .true, .cons x rest => (match Text.String.eq x ")" with
     | .true => Feral.Fe.specGo ps hs fin res .false .false .false rest
     | .false => .cons (Feral.Fe.specNorm ps hs res x) (Feral.Fe.specGo ps hs fin res .false .false .false rest))
-  | .false, .false, .false, .cons t rest => (match String.eq t "final", String.eq t "old" with
+  | .false, .false, .false, .cons t rest => (match Text.String.eq t "final", Text.String.eq t "old" with
     | .true, _ => Feral.Fe.specGo ps hs fin res .true .false .false rest
     | _, .true => Feral.Fe.specGo ps hs fin res .false .true .false rest
     | _, _ => .cons (Feral.Fe.specNorm ps hs res t) (Feral.Fe.specGo ps hs fin res .false .false .false rest))
@@ -3051,17 +3051,17 @@ def Feral.Fe.linFins : Nat → Nat → List String → List (String × String)
 /-- the regions of `ts` that are among `rs`, without duplicates -/
 def Feral.Fe.nubStr : List String → List String
   | .nil => .nil
-  | .cons x xs => (match String.elem x xs with
+  | .cons x xs => (match Text.String.elem x xs with
     | .true => Feral.Fe.nubStr xs
     | .false => .cons x (Feral.Fe.nubStr xs))
 /-- The regions of `ts` that are among `rs`, without duplicates. -/
 def Feral.Fe.rgsUsed (rs : List String) : List Feral.Fe.Ty → List String
   | .nil => .nil
-  | .cons t ts => List.append (List.filter (fun (r : String) => String.elem r rs) (Feral.Fe.rgsOf t .nil)) (Feral.Fe.rgsUsed rs ts)
+  | .cons t ts => List.append (Text.List.filter (fun (r : String) => Text.String.elem r rs) (Feral.Fe.rgsOf t .nil)) (Feral.Fe.rgsUsed rs ts)
 /-- the tokens as source: separated by spaces, except after a `.` (`.true`, `x.1`) -/
 def Feral.Fe.joinToks : String → List String → String
   | _, .nil => ""
-  | prev, .cons t ts => (match Bool.or (Bool.or (String.eq prev "") (String.eq prev ".")) (String.eq t ".") with
+  | prev, .cons t ts => (match Bool.or (Bool.or (Text.String.eq prev "") (Text.String.eq prev ".")) (Text.String.eq t ".") with
     | .true => t
     | .false => " " +++ t) +++ Feral.Fe.joinToks t ts
 /-- The clauses of a `spec`'s `requires` or `ensures` (`k` is the keyword). -/
@@ -3082,7 +3082,7 @@ def Feral.Fe.arrows : List String → String → String
   | .cons a xs, b => a +++ " → " +++ Feral.Fe.arrows xs b
 /-- the type of a parameter in a linear spec: a `&mut` argument is its value -/
 def Feral.Fe.paramTyL (hs : List String) (q : String × Feral.Fe.Ty) : Feral.Fe.Ty :=
-  match String.elem q.1 hs with
+  match Text.String.elem q.1 hs with
   | .true => Feral.Fe.pointee q.2
   | .false => q.2
 /-- linear mode's spec text (see the section comment): the values in, the borrow scopes a
@@ -3101,11 +3101,11 @@ def Feral.Fe.specLin (sig : Feral.Fe.Sig) (hs : List String) (cls : List (Nat ×
       let res := Feral.Fe.linRes n;
       let reqs := Feral.Fe.clauses sig.params hs fin res "feral_clause.req" cls;
       let enss := Feral.Fe.clauses sig.params hs fin res "feral_clause.ens" cls;
-      let hts := List.map (fun (h : String) => (match String.lookup h sig.params with
+      let hts := Text.List.map (fun (h : String) => (match Text.String.lookup h sig.params with
         | .some t => Feral.Fe.tyStr (Feral.Fe.pointee t)
         | .none => "_")) hs;
-      let rgs := Feral.Fe.nubStr (Feral.Fe.rgsUsed sig.rgs (List.map (fun (q : String × Feral.Fe.Ty) => Feral.Fe.paramTyL hs q) sig.params));
-      let call := Feral.Fe.unwords (.cons sig.name (List.map (fun (q : String × Feral.Fe.Ty) => q.1) sig.params));
+      let rgs := Feral.Fe.nubStr (Feral.Fe.rgsUsed sig.rgs (Text.List.map (fun (q : String × Feral.Fe.Ty) => Feral.Fe.paramTyL hs q) sig.params));
+      let call := Feral.Fe.unwords (.cons sig.name (Text.List.map (fun (q : String × Feral.Fe.Ty) => q.1) sig.params));
       let scope := (match hs with
         | .cons x .nil =>
           "Region.Uniq.borrow Region.static " +++ x +++ " (fun ρ1 h1 l1 " +++ x +++ " => " +++ call +++ ")"
@@ -3121,7 +3121,7 @@ def Feral.Fe.specLin (sig : Feral.Fe.Sig) (hs : List String) (cls : List (Nat ×
         +++ (match sig.tys with
           | .nil => ""
           | ts => "{" +++ Feral.Fe.words ts +++ ": Type} ")
-        +++ Feral.Fe.words (List.map (fun (q : String × Feral.Fe.Ty) => "(" +++ q.1 +++ " : " +++ Feral.Fe.tyStr (Feral.Fe.paramTyL hs q) +++ ")") sig.params)
+        +++ Feral.Fe.words (Text.List.map (fun (q : String × Feral.Fe.Ty) => "(" +++ q.1 +++ " : " +++ Feral.Fe.tyStr (Feral.Fe.paramTyL hs q) +++ ")") sig.params)
         +++ ": Prop :=\n  " +++ Feral.Fe.arrows reqs
           ("Data.Result.Holds (fun (r : " +++ Feral.Fe.nestTy (Feral.Fe.tyStr sig.ret) hts +++ ") => "
             +++ Feral.Fe.joinWith " × " enss +++ ") (\n    " +++ scope +++ ")")))
@@ -3148,8 +3148,8 @@ def Feral.Fe.specBorrow (sig : Feral.Fe.Sig) (cls : List (Nat × Syntax))
       let res := "r.1";
       let reqs := Feral.Fe.clauses sig.params vs fin res "feral_clause.req" cls;
       let enss := Feral.Fe.clauses sig.params vs fin res "feral_clause.ens" cls;
-      let rgs := Feral.Fe.nubStr (Feral.Fe.rgsUsed sig.rgs (List.map (fun (q : String × Feral.Fe.Ty) => Feral.Fe.paramTyL vs q) sig.params));
-      let call := Feral.Fe.unwords (List.cons sig.name (List.map (fun (q : String × Feral.Fe.Ty) => q.1) sig.params));
+      let rgs := Feral.Fe.nubStr (Feral.Fe.rgsUsed sig.rgs (Text.List.map (fun (q : String × Feral.Fe.Ty) => Feral.Fe.paramTyL vs q) sig.params));
+      let call := Feral.Fe.unwords (List.cons sig.name (Text.List.map (fun (q : String × Feral.Fe.Ty) => q.1) sig.params));
       let scope := "Region.Uniq.borrow Region.static " +++ l +++ " (fun ρ1 h1 l1 " +++ l +++ " =>\n      match " +++ call
         +++ " with\n      | .ok m =>\n        let 1 (cur, m) := Region.Mut.peek m;\n        let 1 u := Region.Mut.close m fin;\n        .ok cur u\n      | .err e u => .err e u)"
       .ok ("def " +++ sig.name +++ ".Spec "
@@ -3159,7 +3159,7 @@ def Feral.Fe.specBorrow (sig : Feral.Fe.Sig) (cls : List (Nat × Syntax))
         +++ (match sig.tys with
           | .nil => ""
           | ts => "{" +++ Feral.Fe.words ts +++ ": Type} ")
-        +++ Feral.Fe.words (List.map (fun (q : String × Feral.Fe.Ty) => "(" +++ q.1 +++ " : " +++ Feral.Fe.tyStr (Feral.Fe.paramTyL vs q) +++ ")") sig.params)
+        +++ Feral.Fe.words (Text.List.map (fun (q : String × Feral.Fe.Ty) => "(" +++ q.1 +++ " : " +++ Feral.Fe.tyStr (Feral.Fe.paramTyL vs q) +++ ")") sig.params)
         +++ ": Prop :=\n  " +++ Feral.Fe.arrows reqs
           ("(fin : " +++ Feral.Fe.tyStr a +++ ") →\n  Data.Result.Holds (fun (r : (" +++ Feral.Fe.tyStr a +++ " × " +++ Feral.Fe.tyStr s +++ ")) => "
             +++ Feral.Fe.joinWith " × " enss +++ ") (\n    " +++ scope +++ ")"))
@@ -3180,29 +3180,29 @@ def Feral.Fe.specOf (sig : Feral.Fe.Sig) (cls : List (Nat × Syntax)) : Except S
   | .nil =>
     let ev := Feral.Fe.boundsEv sig.bounds 0;
     let hs := Feral.Fe.paramNames sig sig.handed;
-    let hts := List.map (fun (h : String) => (match String.lookup h sig.params with
+    let hts := Text.List.map (fun (h : String) => (match Text.String.lookup h sig.params with
       | .some t => Feral.Fe.tyStr t
       | .none => "_")) hs;
     let res := (match hs with
       | .nil => "r"
       | _ => "r.1");
     let fin := Feral.Fe.handedProj "r.2" hs;
-    match List.isEmpty hs with
+    match Text.List.isEmpty hs with
     | .false => Feral.Fe.specLin sig hs cls ev
     | .true =>
       let reqs := Feral.Fe.clauses sig.params .nil fin res "feral_clause.req" cls;
       let enss := Feral.Fe.clauses sig.params .nil fin res "feral_clause.ens" cls;
-      let call := Feral.Fe.unwords (.cons sig.name (List.append (List.map (fun (e : String × (String × String)) => e.1) ev)
-        (List.map (fun (q : String × Feral.Fe.Ty) => q.1) sig.params)));
+      let call := Feral.Fe.unwords (.cons sig.name (List.append (Text.List.map (fun (e : String × (String × String)) => e.1) ev)
+        (Text.List.map (fun (q : String × Feral.Fe.Ty) => q.1) sig.params)));
       .ok ("def " +++ sig.name +++ ".Spec "
         +++ (match sig.rgs with
           | .nil => ""
           | rs => "{" +++ Feral.Fe.words rs +++ ": Region} ")
-        +++ Feral.Fe.words (List.map (fun (e : String × (String × String)) => "(0 " +++ e.1 +++ " : Region.Outlives " +++ e.2.1 +++ " " +++ e.2.2 +++ ")") ev)
+        +++ Feral.Fe.words (Text.List.map (fun (e : String × (String × String)) => "(0 " +++ e.1 +++ " : Region.Outlives " +++ e.2.1 +++ " " +++ e.2.2 +++ ")") ev)
         +++ (match sig.tys with
           | .nil => ""
           | ts => "{" +++ Feral.Fe.words ts +++ ": Type} ")
-        +++ Feral.Fe.words (List.map (fun (q : String × Feral.Fe.Ty) => "(" +++ q.1 +++ " : " +++ Feral.Fe.tyStr q.2 +++ ")") sig.params)
+        +++ Feral.Fe.words (Text.List.map (fun (q : String × Feral.Fe.Ty) => "(" +++ q.1 +++ " : " +++ Feral.Fe.tyStr q.2 +++ ")") sig.params)
         +++ ": Prop :=\n  " +++ Feral.Fe.arrows reqs ("Data.Result.Holds (fun (r : " +++ Feral.Fe.packTyStr (Feral.Fe.tyStr sig.ret) hts +++ ") => "
           +++ Feral.Fe.joinWith " × " enss +++ ") (" +++ call +++ ")"))
 /-- The `def f.Spec … : Prop` of a `spec f requires … ensures …` item. -/
@@ -3259,7 +3259,7 @@ def Feral.Fe.first {A : Type} : List A → List A
   | .cons a _ => .cons a .nil
 /-- The `def f.Spec` of a `fn`'s inline clauses, if it has any, added to the output. -/
 def Feral.Fe.addSpec (p : List Nat) (sig : Feral.Fe.Sig) (cls : List (Nat × Syntax)) (o : Feral.Fe.Outp) : Feral.Fe.Outp :=
-  match List.isEmpty cls with
+  match Text.List.isEmpty cls with
   | .true => o
   | .false => (match Feral.Fe.specOf sig cls with
     | .error m => Feral.Fe.Outp.mk (List.append o.errs (.cons (Syntax.errorAt (Feral.Fe.sub p 3) m) .nil)) o.notes o.srcs
@@ -3270,7 +3270,7 @@ of them is a second specification). -/
 def Feral.Fe.inlineNames : List Feral.Fe.Item → List String
   | .nil => .nil
   | .cons it rest => (match it with
-    | .func _ stx => (match List.isEmpty (Feral.Fe.kids (Feral.Fe.arg stx 3)) with
+    | .func _ stx => (match Text.List.isEmpty (Feral.Fe.kids (Feral.Fe.arg stx 3)) with
       | .true => Feral.Fe.inlineNames rest
       | .false => .cons (Feral.Fe.id (Feral.Fe.arg stx 1)) (Feral.Fe.inlineNames rest))
     | _ => Feral.Fe.inlineNames rest)
@@ -3285,7 +3285,7 @@ def Feral.Fe.pass2 (g : Feral.Fe.Glob) (mode : Nat) (inl : List String) : List F
         (List.append o.srcs (.cons (Syntax.sourceAt p text) .nil)))
     | .spec p stx =>
       let f := Feral.Fe.id (Feral.Fe.arg stx 1);
-      (match String.elem f inl with
+      (match Text.String.elem f inl with
       | .true => Feral.Fe.pass2 g mode inl rest (Feral.Fe.Outp.mk (List.append o.errs (.cons (Syntax.errorAt (Feral.Fe.sub p 1)
           ("a function has one specification: `" +++ f +++ "` has inline `requires`/`ensures` clauses")) .nil)) o.notes o.srcs)
       | .false => (match Feral.Fe.specText g p stx with
@@ -3297,8 +3297,8 @@ def Feral.Fe.pass2 (g : Feral.Fe.Glob) (mode : Nat) (inl : List String) : List F
       | .some sig => (match Feral.Fe.run (Feral.Fe.fnText g p stx sig) with
         | .err q m => Feral.Fe.pass2 g mode inl rest (Feral.Fe.Outp.mk (List.append o.errs (.cons (Syntax.errorAt q m) .nil)) o.notes o.srcs)
         | .ok text st =>
-          let soft := List.map (fun (e : List Nat × String) => Syntax.errorAt e.1 e.2) (Feral.Fe.first st.soft);
-          let softN := List.map (fun (e : List Nat × String) => Syntax.infoAt e.1 ("the front end's verdict (not enforced by #unchecked): " +++ e.2)) (Feral.Fe.first st.soft);
+          let soft := Text.List.map (fun (e : List Nat × String) => Syntax.errorAt e.1 e.2) (Feral.Fe.first st.soft);
+          let softN := Text.List.map (fun (e : List Nat × String) => Syntax.infoAt e.1 ("the front end's verdict (not enforced by #unchecked): " +++ e.2)) (Feral.Fe.first st.soft);
           let o1 := (match Nat.beq mode 2 with
             | .true => Feral.Fe.Outp.mk o.errs (List.append o.notes softN) (List.append o.srcs (.cons (Syntax.sourceAt p text) .nil))
             | .false => Feral.Fe.Outp.mk (List.append o.errs soft) (List.append o.notes (.cons (Syntax.infoAt p text) .nil))

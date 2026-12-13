@@ -33,19 +33,19 @@ def scryReportCase : Case :=
         "#eval Scry.Report.htmlEscape \"<script>\"\n" ++
         "#eval Scry.Report.htmlEscape \"a&b\\\"c'd\"\n" ++
         "#eval Scry.Report.htmlEscape \"</style>\"\n" ++
-        "#eval String.contains page \"<script\"\n" ++
-        "#eval String.contains page \"&lt;script&gt;\"\n" ++
-        "#eval String.contains page \"&lt;/style&gt;\"\n" ++
-        "#eval String.contains page \"x&amp;y\"\n" ++
-        "#eval String.contains page \"&quot;&lt;script&gt;\"\n" ++
-        "#eval String.contains page \"class=\\\"sink\\\"\"\n" ++
-        "#eval String.contains page \"step-tag\\\">1 source\"\n" ++
-        "#eval String.contains page \"step-tag\\\">2 sink\"\n" ++
-        "#eval String.contains page \"source &rarr; sink\"\n" ++
-        "#eval String.contains page \"CWE-78 (T1)\"\n" ++
-        "#eval String.contains page \"http://\"\n" ++
-        "#eval String.contains page \"https://\"\n" ++
-        "#eval String.eq page (Scry.Report.renderReport (Scry.Report.ReportMeta.mk \"scry test\" \"\") (.cons sourceFile .nil))\n")
+        "#eval Text.String.contains page \"<script\"\n" ++
+        "#eval Text.String.contains page \"&lt;script&gt;\"\n" ++
+        "#eval Text.String.contains page \"&lt;/style&gt;\"\n" ++
+        "#eval Text.String.contains page \"x&amp;y\"\n" ++
+        "#eval Text.String.contains page \"&quot;&lt;script&gt;\"\n" ++
+        "#eval Text.String.contains page \"class=\\\"sink\\\"\"\n" ++
+        "#eval Text.String.contains page \"step-tag\\\">1 source\"\n" ++
+        "#eval Text.String.contains page \"step-tag\\\">2 sink\"\n" ++
+        "#eval Text.String.contains page \"source &rarr; sink\"\n" ++
+        "#eval Text.String.contains page \"CWE-78 (T1)\"\n" ++
+        "#eval Text.String.contains page \"http://\"\n" ++
+        "#eval Text.String.contains page \"https://\"\n" ++
+        "#eval Text.String.eq page (Scry.Report.renderReport (Scry.Report.ReportMeta.mk \"scry test\" \"\") (.cons sourceFile .nil))\n")
         ["\"&lt;script&gt;\"", "\"a&amp;b&quot;c&#39;d\"", "\"&lt;/style&gt;\"",
          ".false", ".true", ".true", ".true", ".true", ".true", ".true", ".true",
          ".true", ".true", ".false", ".false", ".true"] }

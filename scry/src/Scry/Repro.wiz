@@ -130,18 +130,18 @@ def Scry.Repro.reproSanUsed (s : String) : String :=
 
 /-- Single-quote a shell word. -/
 def Scry.Repro.wfShQuote (s : String) : String :=
-  let q := String.replace s "'" "'\\''";
+  let q := Text.String.replace s "'" "'\\''";
   String.append "'" (String.append q "'")
 
 def Scry.Repro.wfShWords (xs : List String) : String :=
-  String.intercalate " " (List.map Scry.Repro.wfShQuote xs)
+  Text.String.intercalate " " (Text.List.map Scry.Repro.wfShQuote xs)
 
 def Scry.Repro.wfListJson (xs : List String) : Json :=
-  Json.mkArr (List.map Json.mkStr xs)
+  Json.mkArr (Text.List.map Json.mkStr xs)
 
 /-- `[{"name":…,"value":…}]`, the one shape both records use for the environment. -/
 def Scry.Repro.wfEnvPairsJson (env : List (String × String)) : Json :=
-  Json.mkArr (List.map (fun kv => Json.mkObj
+  Json.mkArr (Text.List.map (fun kv => Json.mkObj
     [("name", Json.mkStr kv.1), ("value", Json.mkStr kv.2)]) env)
 
 def Scry.Repro.wfJsonBool (j : Json) (k : String) : Bool :=
@@ -149,7 +149,7 @@ def Scry.Repro.wfJsonBool (j : Json) (k : String) : Bool :=
   | .some (.bool b) => b
   | _ => .false
 
-def Scry.Repro.wfJsonEq (a b : Json) : Bool := String.eq (Json.render a) (Json.render b)
+def Scry.Repro.wfJsonEq (a b : Json) : Bool := Text.String.eq (Json.render a) (Json.render b)
 
 def Scry.Repro.wfExitJson (st : Sys.ExitStatus) : Json :=
   match st with
@@ -185,7 +185,7 @@ def Scry.Repro.wfReadIf (p : String) : Sys.EIO (Option String) := do
 
 /-- Recursively create `p` (an existing non-directory is an error). -/
 partial def Scry.Repro.wfEnsureDir (p : String) : Sys.EIO Unit :=
-  match String.eq p "" with
+  match Text.String.eq p "" with
   | .true => Sys.EIO.pure ()
   | .false => do
     ok ← Sys.EIO.lift (Sys.FS.exists p);
@@ -196,10 +196,10 @@ partial def Scry.Repro.wfEnsureDir (p : String) : Sys.EIO Unit :=
       | .true => Sys.EIO.pure ()
       | .false => Sys.EIO.fail (String.append p ": not a directory")
     | .false => do
-      let parts := String.splitOn p "/";
-      let parent := match List.reverse parts with
+      let parts := Text.String.splitOn p "/";
+      let parent := match Text.List.reverse parts with
         | .nil => ""
-        | .cons _ rest => String.intercalate "/" (List.reverse rest);
+        | .cons _ rest => Text.String.intercalate "/" (Text.List.reverse rest);
       sub1 ← Scry.Repro.wfEnsureDir parent;
       Sys.FS.createDir p
 
@@ -217,7 +217,7 @@ def Scry.Repro.wfReadOr (p fallback : String) : Sys.EIO String := do
 /-- Valid JSON objects in a JSON Lines file; a malformed line is not an event. -/
 def Scry.Repro.wfProbeEventsOfLines : List String → List Json
   | .nil => .nil
-  | .cons l rest => match Json.parse (String.trim l) with
+  | .cons l rest => match Json.parse (Text.String.trim l) with
     | .ok j => List.cons j (Scry.Repro.wfProbeEventsOfLines rest)
     | .error _ => Scry.Repro.wfProbeEventsOfLines rest
 
@@ -225,30 +225,30 @@ def Scry.Repro.wfProbeEventsOfLines : List String → List Json
 JSON line must not mint a heartbeat. -/
 def Scry.Repro.wfProbeEventValid (j : Json) : Bool :=
   match Json.get j "schema" with
-  | .some (.str s) => String.eq s "scry-probe-event/1"
+  | .some (.str s) => Text.String.eq s "scry-probe-event/1"
   | _ => match Json.get j "kind" with
-    | .some (.str k) => Bool.not (String.eq k "")
+    | .some (.str k) => Bool.not (Text.String.eq k "")
     | _ => .false
 
 def Scry.Repro.wfProbeEventsOf (text : String) : List Json :=
-  List.filter Scry.Repro.wfProbeEventValid
+  Text.List.filter Scry.Repro.wfProbeEventValid
     (Scry.Repro.wfProbeEventsOfLines
-      (List.filter (fun l => Bool.not (String.isEmpty (String.trim l))) (String.splitOn text "\n")))
+      (Text.List.filter (fun l => Bool.not (Text.String.isEmpty (Text.String.trim l))) (Text.String.splitOn text "\n")))
 
 /-- The strings a probe event carries; a marker match must come from one of these. -/
 def Scry.Repro.wfProbeEventTexts (j : Json) : List String :=
   List.append
-    (List.map (fun x => match x with | .str s => s | _ => "") (Json.getList j "argv"))
+    (Text.List.map (fun x => match x with | .str s => s | _ => "") (Json.getList j "argv"))
     (List.append
-      (List.map (fun x => match x with | .str s => s | _ => "") (Json.getList j "envp"))
+      (Text.List.map (fun x => match x with | .str s => s | _ => "") (Json.getList j "envp"))
       [Json.getStr j "data", Json.getStr j "filename", Json.getStr j "comm"])
 
 def Scry.Repro.wfProbeEventHasMarker (marker : String) (j : Json) : Bool :=
-  Bool.and (Bool.not (String.eq marker ""))
-    (List.any (fun s => String.contains s marker) (Scry.Repro.wfProbeEventTexts j))
+  Bool.and (Bool.not (Text.String.eq marker ""))
+    (Text.List.any (fun s => Text.String.contains s marker) (Scry.Repro.wfProbeEventTexts j))
 
 def Scry.Repro.wfProbeLost (events : List Json) : Nat :=
-  List.foldl (fun n j => Nat.add n (Json.getNat j "lost")) 0 events
+  Text.List.foldl (fun n j => Nat.add n (Json.getNat j "lost")) 0 events
 
 /-- The record's sensor outcome. With no probe this keeps the old stdout marker rule;
 with a probe, only the event bytes count, and no event at all is not a clean run. -/
@@ -258,13 +258,13 @@ def Scry.Repro.wfProbeOutcome (probe : Option Scry.Repro.ReproProbe) (plan : Opt
   match probe with
   | .none =>
     let observed := match plan with
-      | .some p => Bool.and (Bool.not (String.eq p.marker "")) (String.contains runText p.marker)
+      | .some p => Bool.and (Bool.not (Text.String.eq p.marker "")) (Text.String.contains runText p.marker)
       | .none => (.false : Bool);
     Scry.Repro.ProbeOutcome.mk .false .false .nil 0 observed
   | .some p =>
     let events := Scry.Repro.wfProbeEventsOf p.eventsText;
     let heartbeat := Nat.lt 0 (List.length events);
-    let observed := Bool.and heartbeat (List.any (Scry.Repro.wfProbeEventHasMarker marker) events);
+    let observed := Bool.and heartbeat (Text.List.any (Scry.Repro.wfProbeEventHasMarker marker) events);
     Scry.Repro.ProbeOutcome.mk .true heartbeat events (Scry.Repro.wfProbeLost events) observed
 
 def Scry.Repro.wfSkipReason (o : Scry.Repro.ProbeOutcome) : String :=
@@ -305,11 +305,11 @@ def Scry.Repro.wfEvidencePairJson (pairId recipeDigest : String) : Json :=
 checks the two records' facts, so a hand-written pair is not trusted. -/
 def Scry.Repro.wfRunPairId (tag derived marker inputText : String)
     (env : List (String × String)) (runCmd : List String) (runText : String) : String :=
-  let envText := String.intercalate ";" (List.map (fun kv => String.append kv.1
+  let envText := Text.String.intercalate ";" (Text.List.map (fun kv => String.append kv.1
     (String.append "=" kv.2)) env);
-  Scry.Workflow.wfHex (Scry.Workflow.wfFnv (String.intercalate "\n"
+  Scry.Workflow.wfHex (Scry.Workflow.wfFnv (Text.String.intercalate "\n"
     [ tag, derived, marker, inputText, envText
-    , String.intercalate " " runCmd, runText ]))
+    , Text.String.intercalate " " runCmd, runText ]))
 
 def Scry.Repro.wfProbeJson (probe : Option Scry.Repro.ReproProbe) (o : Scry.Repro.ProbeOutcome)
     (status : String) : Json :=
@@ -331,7 +331,7 @@ def Scry.Repro.wfProbeJson (probe : Option Scry.Repro.ReproProbe) (o : Scry.Repr
       , ("events", Json.ofNat (List.length o.events))
       , ("lost", Json.ofNat o.lost)
       , ("heartbeat", Json.mkBool o.heartbeat)
-      , ("reason", Json.mkStr (match String.eq status "skipped" with
+      , ("reason", Json.mkStr (match Text.String.eq status "skipped" with
           | .true => Scry.Repro.wfSkipReason o
           | .false => "")) ]
 
@@ -473,8 +473,8 @@ def Scry.Repro.wfCompile (cfg : Scry.Repro.ReproConfig) (source bin : String) : 
     | .none => "compiler-not-found"
     | .some o => match o.status with | .exited c => if Nat.beq c 0 then "ok" else "failed" | _ => "failed";
   let used1 := Scry.Repro.reproSanUsed requested;
-  let firstFailed := Bool.not (String.eq attempt1 "ok");
-  opt2 ← (match Bool.and firstFailed (Bool.not (String.eq requested "none")) with
+  let firstFailed := Bool.not (Text.String.eq attempt1 "ok");
+  opt2 ← (match Bool.and firstFailed (Bool.not (Text.String.eq requested "none")) with
     | .true => Sys.EIO.lift (Scry.Repro.wfTryOutput cfg.cc (Scry.Repro.wfCompileArgs baseArgs .nil bin source) "" Sys.SpawnOptions.default)
     | .false => Sys.EIO.pure (.none : Option Sys.Output));
   let useSecond := match opt2 with | .some _ => (.true : Bool) | .none => (.false : Bool);
@@ -496,9 +496,9 @@ def Scry.Repro.wfCompile (cfg : Scry.Repro.ReproConfig) (source bin : String) : 
 
 def Scry.Repro.wfExecute (cfg : Scry.Repro.ReproConfig) (compileOk : Bool) (harnessPath bin inputText : String)
     : Sys.EIO Scry.Repro.ReproRun := do
-  let envOpts := List.foldl (fun o kv => Sys.SpawnOptions.setEnv kv.1 kv.2 o)
+  let envOpts := Text.List.foldl (fun o kv => Sys.SpawnOptions.setEnv kv.1 kv.2 o)
     Sys.SpawnOptions.default cfg.env;
-  let timeoutCmd := String.append (Nat.repr cfg.timeoutSecs) "s";
+  let timeoutCmd := String.append (Text.Nat.repr cfg.timeoutSecs) "s";
   let timedArgs := [timeoutCmd, "sh", harnessPath, bin];
   let runArgsDirect := ["sh", harnessPath, bin];
   runResult ← Scry.Repro.wfRunRepro compileOk timedArgs harnessPath bin inputText envOpts runArgsDirect;
@@ -536,18 +536,18 @@ def Scry.Repro.reproRunC (cfg : Scry.Repro.ReproConfig) (probe : Option Scry.Rep
         (String.append "\n--- stderr ---\n" runOut.stderr));
       let runText := String.append runOut.stdout runOut.stderr;
       let interesting := Scry.Workflow.wfInteresting 12 runText;
-      let sanitizerHit := Bool.or (String.contains runOut.stderr "AddressSanitizer")
-        (Bool.or (String.contains runOut.stderr "UndefinedBehaviorSanitizer")
-          (String.contains runOut.stderr "runtime error:"));
+      let sanitizerHit := Bool.or (Text.String.contains runOut.stderr "AddressSanitizer")
+        (Bool.or (Text.String.contains runOut.stderr "UndefinedBehaviorSanitizer")
+          (Text.String.contains runOut.stderr "runtime error:"));
       let crashed := match runOut.status with
         | .signaled _ => .true
         | .exited c => Nat.lt 0 c;
       let outcome := Scry.Repro.wfProbeOutcome probe cfg.plan runText;
       let runStatus := Scry.Repro.wfRunStatus comp.compileOk outcome;
-      let skipReason := match String.eq runStatus "skipped" with
+      let skipReason := match Text.String.eq runStatus "skipped" with
         | .true => Scry.Repro.wfSkipReason outcome
         | .false => "";
-      let skipMessage := match String.eq skipReason "" with
+      let skipMessage := match Text.String.eq skipReason "" with
         | .true => ""
         | .false => Scry.Repro.wfSkipMessage;
       let traceKind := match outcome.claimed, outcome.heartbeat with
@@ -606,7 +606,7 @@ def Scry.Repro.reproRunC (cfg : Scry.Repro.ReproConfig) (probe : Option Scry.Rep
             , ("source", Json.mkStr cfg.harnessSource) ])
         , ("input", Json.mkObj
             [ ("path", Json.mkStr inputPath)
-            , ("bytes", Json.ofNat (String.length inputText))
+            , ("bytes", Json.ofNat (Text.String.length inputText))
             , ("hash", Json.mkStr (Scry.Workflow.wfHex (Scry.Workflow.wfFnv inputText))) ])
         , ("run", Json.mkObj
             [ ("command", Scry.Repro.wfListJson runCmd)
@@ -621,13 +621,13 @@ def Scry.Repro.reproRunC (cfg : Scry.Repro.ReproConfig) (probe : Option Scry.Rep
             , ("trace", Scry.Repro.wfListJson interesting)
             , ("log", Json.mkStr (Sys.Path.join outDir "run.log")) ])
         , ("pair", Scry.Repro.wfEvidencePairJson pairId recipeDigest)
-        , ("limits", Json.mkArr (List.map Json.mkStr
+        , ("limits", Json.mkArr (Text.List.map Json.mkStr
             [ "A run is evidence that this harness reached this exit status; it is not a proof of exploitability."
             , "ASAN/UBSAN report memory/UB only; a control-flow bug such as command injection can run clean under them."
             , "The compiler, sanitizer runtime and environment are recorded, not pinned or reproduced."
             , "A probe run with no event is skipped, not clean: a silent sensor is not evidence of absence." ])) ];
       let scriptText := Scry.Repro.wfReproScript cfg.cc comp.compileCmd
-        (List.append [String.append (Nat.repr cfg.timeoutSecs) "s"] ["sh", harnessPath, bin]) inputPath;
+        (List.append [String.append (Text.Nat.repr cfg.timeoutSecs) "s"] ["sh", harnessPath, bin]) inputPath;
       let evidenceText := String.append (Json.render dynamic) "\n";
       Sys.EIO.bind (Scry.Repro.wfWriteRecordPair outDir logText scriptText recipeText evidenceText) (fun _ =>
         Sys.EIO.pure (Scry.Repro.ReproResult.mk runStatus
@@ -663,15 +663,15 @@ def Scry.Repro.reproRunDotnet (cfg : Scry.Repro.ReproConfig) (probe : Option Scr
   let program := Sys.Path.join outDir "Program.cs";
   stepw ← Sys.FS.writeFile program srcText;
   version ← Scry.Repro.reproDotnetVersion;
-  let envOpts := List.foldl (fun o kv => Sys.SpawnOptions.setEnv kv.1 kv.2 o)
+  let envOpts := Text.List.foldl (fun o kv => Sys.SpawnOptions.setEnv kv.1 kv.2 o)
     (Sys.SpawnOptions.inDir outDir Sys.SpawnOptions.default) cfg.env;
-  let timedArgs := [String.append (Nat.repr cfg.timeoutSecs) "s", "dotnet", "run", "--file", program];
+  let timedArgs := [String.append (Text.Nat.repr cfg.timeoutSecs) "s", "dotnet", "run", "--file", program];
   outOpt ← Sys.EIO.lift (Scry.Repro.wfTryOutput "timeout" timedArgs inputText envOpts);
   let runOut := match outOpt with
     | .some x => x
     | .none => Sys.Output.mk (Sys.ExitStatus.exited 127) "" "dotnet not found";
   let combined := String.append runOut.stdout runOut.stderr;
-  let compileError := String.contains combined "error CS";
+  let compileError := Text.String.contains combined "error CS";
   let compileOk := Bool.and (Bool.not compileError) (Bool.not (Nat.beq (match runOut.status with
     | .exited c => c | .signaled _ => 127) 127));
   let crashed := match runOut.status with
@@ -679,10 +679,10 @@ def Scry.Repro.reproRunDotnet (cfg : Scry.Repro.ReproConfig) (probe : Option Scr
     | .exited c => Nat.lt 0 c;
   let outcome := Scry.Repro.wfProbeOutcome probe cfg.plan combined;
   let runStatus := Scry.Repro.wfRunStatus compileOk outcome;
-  let skipReason := match String.eq runStatus "skipped" with
+  let skipReason := match Text.String.eq runStatus "skipped" with
     | .true => Scry.Repro.wfSkipReason outcome
     | .false => "";
-  let skipMessage := match String.eq skipReason "" with
+  let skipMessage := match Text.String.eq skipReason "" with
     | .true => ""
     | .false => Scry.Repro.wfSkipMessage;
   let markerObserved := outcome.markerObserved;
@@ -737,7 +737,7 @@ def Scry.Repro.reproRunDotnet (cfg : Scry.Repro.ReproConfig) (probe : Option Scr
         , ("source", Json.mkStr cfg.harnessSource) ])
     , ("input", Json.mkObj
         [ ("path", Json.mkStr inputPath)
-        , ("bytes", Json.ofNat (String.length inputText))
+        , ("bytes", Json.ofNat (Text.String.length inputText))
         , ("hash", Json.mkStr (Scry.Workflow.wfHex (Scry.Workflow.wfFnv inputText))) ])
     , ("run", Json.mkObj
         [ ("command", Scry.Repro.wfListJson timedArgs)
@@ -752,7 +752,7 @@ def Scry.Repro.reproRunDotnet (cfg : Scry.Repro.ReproConfig) (probe : Option Scr
         , ("trace", Scry.Repro.wfListJson (Scry.Workflow.wfInteresting 12 combined))
         , ("log", Json.mkStr (Sys.Path.join outDir "run.log")) ])
     , ("pair", Scry.Repro.wfEvidencePairJson pairId recipeDigest)
-    , ("limits", Json.mkArr (List.map Json.mkStr
+    , ("limits", Json.mkArr (Text.List.map Json.mkStr
         [ "dotnet runs the source as a file-based app; there is no sanitizer or coverage."
         , "A run is evidence that this input reached this exit status, not a proof of exploitability."
         , "The SDK version and environment are recorded, not pinned."
@@ -773,7 +773,7 @@ def Scry.Repro.reproRunDotnet (cfg : Scry.Repro.ReproConfig) (probe : Option Scr
 
 def Scry.Repro.reproRunWith (cfg : Scry.Repro.ReproConfig) (probe : Option Scry.Repro.ReproProbe)
     (source outDir : String) (tag : String) : Sys.EIO Scry.Repro.ReproResult :=
-  match String.endsWith source ".cs" with
+  match Text.String.endsWith source ".cs" with
   | .true => Scry.Repro.reproRunDotnet cfg probe source outDir tag
   | .false => Scry.Repro.reproRunC cfg probe source outDir tag
 
@@ -800,23 +800,23 @@ def Scry.Repro.wfCheckPair (recipeText : String) (recipe evidence : Json) :
     Except String Unit := do
   let rs := Json.getStr recipe "schema";
   let es := Json.getStr evidence "schema";
-  step1 ← match Bool.not (String.eq rs "scry-workflow-repro/2") with
+  step1 ← match Bool.not (Text.String.eq rs "scry-workflow-repro/2") with
     | .true => .error ("recipe schema is \"" ++ rs
       ++ "\", not scry-workflow-repro/2; re-run scry findings repro to write the pair")
     | .false => .ok ();
-  step2 ← match Bool.not (String.eq es "scry-workflow-dynamic/2") with
+  step2 ← match Bool.not (Text.String.eq es "scry-workflow-dynamic/2") with
     | .true => .error ("evidence schema is \"" ++ es
       ++ "\", not scry-workflow-dynamic/2; re-run scry findings repro to write the pair")
     | .false => .ok ();
   let rid := Scry.Repro.wfPairField recipe "id";
   let eid := Scry.Repro.wfPairField evidence "id";
-  step3 ← match Bool.or (String.eq rid "") (Bool.not (String.eq rid eid)) with
+  step3 ← match Bool.or (Text.String.eq rid "") (Bool.not (Text.String.eq rid eid)) with
     | .true => .error ("the pair ids disagree (recipe \"" ++ rid ++ "\", evidence \""
       ++ eid ++ "\"); the two records were not written together")
     | .false => .ok ();
   let digest := Scry.Repro.wfPairField evidence "recipeDigest";
   let actual := Scry.Workflow.wfHex (Scry.Workflow.wfFnv recipeText);
-  step4 ← match Bool.not (String.eq digest actual) with
+  step4 ← match Bool.not (Text.String.eq digest actual) with
     | .true => .error ("dynamic.json was written for a different repro.json (recipe digest "
       ++ digest ++ ", actual " ++ actual
       ++ "); a one-record write is not a record pair")
@@ -831,7 +831,7 @@ def Scry.Repro.wfCheckPair (recipeText : String) (recipe evidence : Json) :
   step6 ← match Bool.not (Scry.Repro.wfJsonEq rp ep) with
     | .true => .error "the recipe's plan and the evidence's plan disagree; verify would re-run a different plan than the one recorded"
     | .false => .ok ();
-  step7 ← match Bool.not (String.eq (Json.getStr recipe "derivedFrom")
+  step7 ← match Bool.not (Text.String.eq (Json.getStr recipe "derivedFrom")
       (Json.getStr evidence "derivedFrom")) with
     | .true => .error "the recipe and the evidence disagree about derivedFrom"
     | .false => .ok ();
@@ -840,10 +840,10 @@ def Scry.Repro.wfCheckPair (recipeText : String) (recipe evidence : Json) :
     | .some x => x
     | .none => Json.mkNull;
   let claimed := Bool.not (Json.isNull eprobe);
-  let probeProblem : Option String := match String.isEmpty rprobe, claimed with
+  let probeProblem : Option String := match Text.String.isEmpty rprobe, claimed with
     | .true, .true => .some "the evidence claims a probe but the recipe names none"
     | .false, .false => .some "the recipe names a probe but the evidence has none"
-    | .false, .true => match String.eq (Json.getStr eprobe "descriptor") rprobe with
+    | .false, .true => match Text.String.eq (Json.getStr eprobe "descriptor") rprobe with
       | .true => .none
       | .false => .some "the recipe's probe and the evidence's probe disagree"
     | .true, .false => .none;
@@ -855,16 +855,16 @@ def Scry.Repro.wfCheckPair (recipeText : String) (recipe evidence : Json) :
   let markerObserved := Scry.Repro.wfJsonBool run "markerObserved";
   let heartbeat := Scry.Repro.wfJsonBool eprobe "heartbeat";
   step9 ← match Bool.and claimed (Bool.not heartbeat) with
-    | .true => match String.eq status "compile-failed" with
+    | .true => match Text.String.eq status "compile-failed" with
       | .true => .ok ()
-      | .false => match String.eq status "skipped" with
+      | .false => match Text.String.eq status "skipped" with
         | .false => .error ("the probe has heartbeat=false but status is \"" ++ status
           ++ "\"; a silent sensor is a skip, not a clean run")
         | .true => match markerObserved with
           | .true => .error "the probe has heartbeat=false but run.markerObserved is true; a marker needs a heartbeat"
           | .false => .ok ()
     | .false => .ok ();
-  step10 ← match Bool.and (Bool.not claimed) (String.eq status "skipped") with
+  step10 ← match Bool.and (Bool.not claimed) (Text.String.eq status "skipped") with
     | .true => .error "status is skipped but the run claims no probe"
     | .false => .ok ();
   match markerObserved with
@@ -873,16 +873,16 @@ def Scry.Repro.wfCheckPair (recipeText : String) (recipe evidence : Json) :
     let marker := Json.getStr ep "marker";
     let inputText := Json.getStr ep "inputText";
     let channel := Json.getStr ep "channel";
-    step11 ← match Bool.or (String.eq marker "") (String.eq inputText "") with
+    step11 ← match Bool.or (Text.String.eq marker "") (Text.String.eq inputText "") with
       | .true => .error "run.markerObserved is true but the plan has no marker or input text"
       | .false => .ok ();
     let carried : Bool := match channel with
-      | "env" => List.any (fun e => Bool.and
-          (String.eq (Json.getStr e "name") (Json.getStr ep "envName"))
-          (String.contains (Json.getStr e "value") marker)) ee
-      | "argv" => List.any (fun e => Bool.and
-          (String.eq (Json.getStr e "name") "SCRY_POC_ARGS")
-          (String.contains (Json.getStr e "value") marker)) ee
+      | "env" => Text.List.any (fun e => Bool.and
+          (Text.String.eq (Json.getStr e "name") (Json.getStr ep "envName"))
+          (Text.String.contains (Json.getStr e "value") marker)) ee
+      | "argv" => Text.List.any (fun e => Bool.and
+          (Text.String.eq (Json.getStr e "name") "SCRY_POC_ARGS")
+          (Text.String.contains (Json.getStr e "value") marker)) ee
       | "stdin" => match Json.getPath evidence ["input", "bytes"] with
         | .some v => match Json.asNat v with
           | .some n => Nat.lt 0 n

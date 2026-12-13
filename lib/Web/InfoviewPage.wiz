@@ -76,7 +76,7 @@ def Web.InfoviewPage.view (s : InfoviewPage) : Web.Loom.VNode Web.InfoviewPage.M
 /-- The page's effects (`wiz_loom_effect`): `init` (the text and follow flag), `panel`
 (a pane effect: view/info/hover/ack) and `position` (the header's cursor). -/
 def Web.InfoviewPage.effect (s : InfoviewPage) (kind a b : String) : InfoviewPage :=
-  if String.eq kind "init" then
+  if Text.String.eq kind "init" then
     match Json.parse a with
     | .ok j => { s with
         text := match Json.get j "text" with
@@ -86,11 +86,11 @@ def Web.InfoviewPage.effect (s : InfoviewPage) (kind a b : String) : InfoviewPag
           | .some (.bool f) => f
           | _ => s.follow }
     | .error _ => s
-  else if String.eq kind "panel" then
+  else if Text.String.eq kind "panel" then
     { s with panel := Web.Goals.effect s.panel a b "" }
-  else if String.eq kind "position" then
+  else if Text.String.eq kind "position" then
     { s with position := a }
-  else if String.eq kind "ack" then
+  else if Text.String.eq kind "ack" then
     { s with panel := Web.Goals.ack s.panel a }
   else s
 

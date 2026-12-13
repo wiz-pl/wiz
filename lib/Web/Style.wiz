@@ -117,9 +117,9 @@ inductive Web.Style.Value where
 /-- The CSS spelling of a value. -/
 def Web.Style.valueCss : Web.Style.Value → String
   | .kw k => Web.Style.keywordCss k
-  | .px n => String.append (Nat.repr n) "px"
-  | .rem n => String.append (Nat.repr n) "rem"
-  | .number n => Nat.repr n
+  | .px n => String.append (Text.Nat.repr n) "px"
+  | .rem n => String.append (Text.Nat.repr n) "rem"
+  | .number n => Text.Nat.repr n
   | .var name => String.append "var(--" (String.append name ")")
   | .shadow v => v
   | .seq a b => String.append (Web.Style.valueCss a) (String.append " " (Web.Style.valueCss b))
@@ -243,7 +243,7 @@ def Web.Style.mediaCss : Web.Style.Media → String
   | .reducedMotion => "(prefers-reduced-motion:reduce)"
   | .moreContrast => "(prefers-contrast:more)"
   | .hoverNone => "(hover:none)"
-  | .maxWidth px => String.append "(max-width:" (String.append (Nat.repr px) "px)")
+  | .maxWidth px => String.append "(max-width:" (String.append (Text.Nat.repr px) "px)")
 
 /-- A pseudo-class or a media condition attached to a rule. The list is outer-to-inner. -/
 inductive Web.Style.Attach where
@@ -281,7 +281,7 @@ def Web.Style.when (ok : Bool) (s : Style) : Style := match ok with
 
 /-- Add a pseudo-class inside the existing attachments (so `hover` is the innermost). -/
 def Web.Style.pseudo (name : String) (s : Style) : Style :=
-  Style.mk (List.map (fun r => Web.Style.Rule.mk (List.append r.attaches [Web.Style.Attach.pseudo name]) r.decls) s.rules)
+  Style.mk (Text.List.map (fun r => Web.Style.Rule.mk (List.append r.attaches [Web.Style.Attach.pseudo name]) r.decls) s.rules)
 
 def Web.Style.hover (s : Style) : Style := Web.Style.pseudo "hover" s
 def Web.Style.focusVisible (s : Style) : Style := Web.Style.pseudo "focus-visible" s
@@ -290,7 +290,7 @@ def Web.Style.disabled (s : Style) : Style := Web.Style.pseudo "disabled" s
 
 /-- Add a media condition outside the existing attachments. -/
 def Web.Style.media (q : Web.Style.Media) (s : Style) : Style :=
-  Style.mk (List.map (fun r => Web.Style.Rule.mk (List.cons (Web.Style.Attach.media q) r.attaches) r.decls) s.rules)
+  Style.mk (Text.List.map (fun r => Web.Style.Rule.mk (List.cons (Web.Style.Attach.media q) r.attaches) r.decls) s.rules)
 
 /-- The escape hatch: a raw declaration. The property must be a lower-case CSS
 identifier and the value may not contain `;`, `{`, `}`, `@`, `\\`, `url(` or a control
@@ -315,26 +315,26 @@ def Web.Style.identChar (c : Char) : Bool :=
 
 /-- A lower-case CSS identifier (`[a-z][a-z-]*`). -/
 def Web.Style.identOk (s : String) : Bool :=
-  match String.chars s with
+  match Text.String.chars s with
   | .nil => .false
-  | .cons c rest => Bool.and (Web.Style.isLower c) (List.all (fun x => Bool.or (Web.Style.isLower x) (Nat.beq (Char.code x) 45)) rest)
+  | .cons c rest => Bool.and (Web.Style.isLower c) (Text.List.all (fun x => Bool.or (Web.Style.isLower x) (Nat.beq (Char.code x) 45)) rest)
 
 /-- A key segment: `[a-z0-9]([a-z0-9-]*[a-z0-9])?`, never empty and never hyphen-edged. -/
 def Web.Style.segmentOk (s : String) : Bool :=
-  match String.chars s with
+  match Text.String.chars s with
   | .nil => .false
   | .cons c rest =>
     Bool.and (Web.Style.identChar c)
-      (Bool.and (List.all Web.Style.identChar rest)
-        (Bool.and (Bool.not (String.startsWith s "-")) (Bool.not (String.endsWith s "-"))))
+      (Bool.and (Text.List.all Web.Style.identChar rest)
+        (Bool.and (Bool.not (Text.String.startsWith s "-")) (Bool.not (Text.String.endsWith s "-"))))
 
 /-- Any of `needles` occurs in `s`. -/
 def Web.Style.hasAny (needles : List String) (s : String) : Bool :=
-  List.any (fun n => String.contains s n) needles
+  Text.List.any (fun n => Text.String.contains s n) needles
 
 /-- A raw value is a single declaration value: no structural token and no `url(`. -/
 def Web.Style.rawTextOk (s : String) : Bool :=
-  Bool.and (Bool.not (String.isEmpty s))
+  Bool.and (Bool.not (Text.String.isEmpty s))
     (Bool.not (Web.Style.hasAny [";", "{", "}", "@", "\\", "url(", "URL("] s))
 
 /-- A typed value is legal when its token prefix is known and its raw parts are checked. -/
@@ -343,7 +343,7 @@ def Web.Style.valueOk : Web.Style.Value → Bool
   | .px _ => .true
   | .rem _ => .true
   | .number _ => .true
-  | .var name => Bool.or (String.startsWith name "lz-") (String.startsWith name "hl-")
+  | .var name => Bool.or (Text.String.startsWith name "lz-") (Text.String.startsWith name "hl-")
   | .shadow v => Web.Style.rawTextOk v
   | .seq a b => Bool.and (Web.Style.valueOk a) (Web.Style.valueOk b)
   | .comma a b => Bool.and (Web.Style.valueOk a) (Web.Style.valueOk b)
@@ -360,13 +360,13 @@ def Web.Style.declOk (d : Web.Style.Decl) : Bool :=
 
 /-- A rule is legal. -/
 def Web.Style.ruleOk (r : Web.Style.Rule) : Bool :=
-  Bool.and (List.all (fun a => match a with
+  Bool.and (Text.List.all (fun a => match a with
     | .pseudo name => Web.Style.identOk name
     | .media _ => .true) r.attaches)
-    (List.all Web.Style.declOk r.decls)
+    (Text.List.all Web.Style.declOk r.decls)
 
 /-- A style is legal. -/
-def Web.Style.styleOk (s : Style) : Bool := List.all Web.Style.ruleOk s.rules
+def Web.Style.styleOk (s : Style) : Bool := Text.List.all Web.Style.ruleOk s.rules
 
 -- ## Class names
 
@@ -377,7 +377,7 @@ def Web.Style.utf8Char (c : Char) : List Nat :=
 
 /-- The UTF-8 bytes of a string. -/
 def Web.Style.utf8Encode (s : String) : List Nat :=
-  List.concat (List.map Web.Style.utf8Char (String.chars s))
+  Text.List.concat (Text.List.map Web.Style.utf8Char (Text.String.chars s))
 
 /-- FNV-1a 32 over bytes, reducing modulo 2^32 at every step. -/
 def Web.Style.fnv1a : List Nat → Nat → Nat
@@ -401,7 +401,7 @@ def Web.Style.hex8 (n : Nat) : String :=
 
 /-- The `component-slot` part of a key (package and state are not in the slug). -/
 def Web.Style.slug (key : String) : String :=
-  match String.splitOn key "/" with
+  match Text.String.splitOn key "/" with
   | .cons _ (.cons comp (.cons slot _)) => String.append comp (String.append "-" slot)
   | _ => key
 
@@ -432,17 +432,17 @@ def Web.Style.Class.name (c : Web.Style.Class) : String := match c.literal with
 /-- Insert `name` into `acc`, dropping a duplicate and keeping ascending order. -/
 def Web.Style.insertName (name : String) : List String → List String
   | .nil => [name]
-  | .cons x xs => match String.eq name x with
+  | .cons x xs => match Text.String.eq name x with
     | .true => .cons x xs
-    | .false => match String.lt name x with
+    | .false => match Text.String.lt name x with
       | .true => .cons name (.cons x xs)
       | .false => .cons x (Web.Style.insertName name xs)
 
 /-- The one `class` attribute: dedupe by key, sort the rendered names. A state change
 therefore produces one `setAttr "class"` with exactly the SSR value. -/
 def Web.Style.Class.attr (cs : List Web.Style.Class) : String × String :=
-  ("class", String.intercalate " "
-    (List.foldl (fun acc c => Web.Style.insertName (Web.Style.Class.name c) acc) [] cs))
+  ("class", Text.String.intercalate " "
+    (Text.List.foldl (fun acc c => Web.Style.insertName (Web.Style.Class.name c) acc) [] cs))
 
 /-- The base class followed by the optional extras. -/
 def Web.Style.Class.all (base : Web.Style.Class) (extra : List Web.Style.Class) : List Web.Style.Class :=
@@ -461,21 +461,21 @@ def Web.Style.hlNames : List String :=
 /-- Whether `s` is in `xs`. -/
 def Web.Style.member (s : String) : List String → Bool
   | .nil => .false
-  | .cons x xs => match String.eq s x with
+  | .cons x xs => match Text.String.eq s x with
     | .true => .true
     | .false => Web.Style.member s xs
 
 /-- A public name is one of the eight `hl-*` or a non-empty `wz-[a-z0-9-]+`. -/
 def Web.Style.publicOk (name : String) : Bool :=
-  match String.startsWith name "hl-" with
+  match Text.String.startsWith name "hl-" with
   | .true => Web.Style.member name Web.Style.hlNames
-  | .false => match String.startsWith name "wz-" with
-    | .true => Web.Style.segmentOk (String.drop 3 name)
+  | .false => match Text.String.startsWith name "wz-" with
+    | .true => Web.Style.segmentOk (Text.String.drop 3 name)
     | .false => .false
 
 /-- A key is `pkg/component/slot[/state]`, every segment a checked segment. -/
 def Web.Style.keyOk (key : String) : Bool :=
-  match String.splitOn key "/" with
+  match Text.String.splitOn key "/" with
   | .cons pkg (.cons comp (.cons slot rest)) =>
     Bool.and (Web.Style.segmentOk pkg) (Bool.and (Web.Style.segmentOk comp)
       (Bool.and (Web.Style.segmentOk slot) (match rest with
@@ -508,13 +508,13 @@ def Web.Style.attachesKey : List Web.Style.Attach → String
 def Web.Style.collectRule (r : Web.Style.Rule) : List Web.Style.Rule → List Web.Style.Rule
   | .nil => [r]
   | .cons x xs =>
-    match String.eq (Web.Style.attachesKey x.attaches) (Web.Style.attachesKey r.attaches) with
+    match Text.String.eq (Web.Style.attachesKey x.attaches) (Web.Style.attachesKey r.attaches) with
     | .true => List.cons (Web.Style.Rule.mk x.attaches (List.append x.decls r.decls)) xs
     | .false => List.cons x (Web.Style.collectRule r xs)
 
 /-- Group a style's rules by attachment chain, preserving first occurrence. -/
 def Web.Style.groupRules (rules : List Web.Style.Rule) : List Web.Style.Rule :=
-  List.foldl (fun acc r => Web.Style.collectRule r acc) [] rules
+  Text.List.foldl (fun acc r => Web.Style.collectRule r acc) [] rules
 
 /-- The CSS names of properties, in emitter order. -/
 def Web.Style.propOrder : List String :=
@@ -530,7 +530,7 @@ def Web.Style.propOrder : List String :=
 /-- The rank of a property's CSS name in `Web.Style.propOrder`. -/
 def Web.Style.rankGo (i : Nat) (name : String) : List String → Nat
   | .nil => i
-  | .cons x xs => match String.eq x name with
+  | .cons x xs => match Text.String.eq x name with
     | .true => i
     | .false => Web.Style.rankGo (i + 1) name xs
 
@@ -546,14 +546,14 @@ def Web.Style.insertDecl (d : Web.Style.Decl) : List Web.Style.Decl → List Web
 /-- Last-wins by property, then `Web.Style.Prop` order. Two merges that differ only in
 source order emit the same bytes. -/
 def Web.Style.canonicalDecls (decls : List Web.Style.Decl) : List Web.Style.Decl :=
-  let last := List.foldl (fun acc d =>
-    List.append (List.filter (fun x => Bool.not (String.eq (Web.Style.propCss x.prop) (Web.Style.propCss d.prop))) acc)
+  let last := Text.List.foldl (fun acc d =>
+    List.append (Text.List.filter (fun x => Bool.not (Text.String.eq (Web.Style.propCss x.prop) (Web.Style.propCss d.prop))) acc)
       [d]) ([] : List Web.Style.Decl) decls;
-  List.foldl (fun acc d => Web.Style.insertDecl d acc) ([] : List Web.Style.Decl) last
+  Text.List.foldl (fun acc d => Web.Style.insertDecl d acc) ([] : List Web.Style.Decl) last
 
 /-- `property:value` pairs, in canonical order. -/
 def Web.Style.declsCss (decls : List Web.Style.Decl) : String :=
-  String.intercalate ";" (List.map (fun d => String.append (Web.Style.propCss d.prop)
+  Text.String.intercalate ";" (Text.List.map (fun d => String.append (Web.Style.propCss d.prop)
     (String.append ":" (Web.Style.valueCss d.value))) (Web.Style.canonicalDecls decls))
 
 /-- The pseudo suffix of a selector (`:hover:focus-visible`), ignoring media attaches. -/
@@ -584,7 +584,7 @@ def Web.Style.ruleCss (name : String) (r : Web.Style.Rule) : String :=
 
 /-- A `Styled` value's rules, grouped and sorted by class name. -/
 def Web.Style.styledCss (s : Web.Style.Styled) : String :=
-  String.intercalate "\n" (List.map (Web.Style.ruleCss (Web.Style.Class.name s.cls))
+  Text.String.intercalate "\n" (Text.List.map (Web.Style.ruleCss (Web.Style.Class.name s.cls))
     (Web.Style.groupRules s.style.rules))
 
 /-- Whether a styled value is owned by `pkg` and legal. -/
@@ -592,12 +592,12 @@ def Web.Style.styledOk (pkg : String) (s : Web.Style.Styled) : Bool :=
   Bool.and (Web.Style.styleOk s.style) (match s.cls.literal with
     | .true => Web.Style.publicOk s.cls.key
     | .false => Bool.and (Web.Style.keyOk s.cls.key)
-        (Bool.and (Nat.le (String.length (Web.Style.slug s.cls.key)) 16)
-          (String.startsWith s.cls.key (String.append pkg "/"))))
+        (Bool.and (Nat.le (Text.String.length (Web.Style.slug s.cls.key)) 16)
+          (Text.String.startsWith s.cls.key (String.append pkg "/"))))
 
 /-- Every class name in a profile, for the collision gate. -/
 def Web.Style.namesOf (pkgs : List (String × List Web.Style.Styled)) : List String :=
-  List.concat (List.map (fun p => List.map (fun s => Web.Style.Class.name s.cls) p.2) pkgs)
+  Text.List.concat (Text.List.map (fun p => Text.List.map (fun s => Web.Style.Class.name s.cls) p.2) pkgs)
 
 /-- Whether a list has a repeated name. -/
 def Web.Style.hasDup : List String → Bool
@@ -607,7 +607,7 @@ def Web.Style.hasDup : List String → Bool
 /-- The generator gate. A profile is legal when every key is owned and legal, every
 public name is in its registry, and no two distinct keys produce the same class name. -/
 def Web.Style.sheetOk (pkgs : List (String × List Web.Style.Styled)) : Bool :=
-  Bool.and (List.all (fun p => List.all (Web.Style.styledOk p.1) p.2) pkgs)
+  Bool.and (Text.List.all (fun p => Text.List.all (Web.Style.styledOk p.1) p.2) pkgs)
     (Bool.not (Web.Style.hasDup (Web.Style.namesOf pkgs)))
 
 /-- The generated sheet. Callers run `Web.Style.sheetOk` first; this is the deterministic
@@ -615,6 +615,6 @@ emitter (header, one line per class/rule, no minifier).
 The JS reference `web/framework/style.js#Web.Style.sheet` is the P0 executable form; this
 Wiz emitter is the build-time generator's surface. -/
 def Web.Style.sheet (pkgs : List (String × List Web.Style.Styled)) : String :=
-  let body := String.intercalate "\n" (List.concat
-    (List.map (fun p => List.map Web.Style.styledCss p.2) pkgs));
+  let body := Text.String.intercalate "\n" (Text.List.concat
+    (Text.List.map (fun p => Text.List.map Web.Style.styledCss p.2) pkgs));
   String.append "/* generated by lib/Web/Style.wiz schema=1 */\n" body

@@ -35,11 +35,11 @@ def sliceInput (input : Array Nat) (lo hi : Nat) : String :=
 
 /-- Drop trailing spaces from every line (the host's `Wiz.Format.stripTrailing`). -/
 def stripTrailing (s : String) : String :=
-  String.intercalate "\n" (List.map String.trimRight (String.splitOn s "\n"))
+  Text.String.intercalate "\n" (Text.List.map Text.String.trimRight (Text.String.splitOn s "\n"))
 
 /-- Whether `s` ends with a newline. The driver keeps a gap before a command on its own
 line, as the host's `runWithFormat` does. -/
-def endsWithNewline (s : String) : Bool := match List.head (List.reverse (String.chars s)) with
+def endsWithNewline (s : String) : Bool := match Text.List.head (Text.List.reverse (Text.String.chars s)) with
   | .none => .false
   | .some c => Nat.beq (Char.code c) 10
 
@@ -66,7 +66,7 @@ def errOffsetGo : List Char → Nat → Option (Nat × List Char)
     | .false => .some (n, (.cons c cs))
 
 def errOffset (m : String) : Option (Nat × String) :=
-  match dropPrefix (strChars "error ") (String.chars m) with
+  match dropPrefix (strChars "error ") (Text.String.chars m) with
   | .none => .none
   | .some cs => match errOffsetGo cs 0 with
     | .none => .none

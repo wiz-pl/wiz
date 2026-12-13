@@ -481,7 +481,7 @@ def Hdl.Axi4.matchFirst (xs : List Hdl.Axi4.Burst) (d : Hdl.Axi4.Burst) : Bool :
   match xs with
   | .nil => .false
   | .cons x rest =>
-    if Nat.beq x.id d.id then BEq.beq x.addrs d.addrs
+    if Nat.beq x.id d.id then Text.BEq.beq x.addrs d.addrs
     else Hdl.Axi4.matchFirst rest d
 
 /-- The Boolean check behind `Hdl.Axi4.orderOf`: every response is the first remaining

@@ -138,7 +138,7 @@ def Sha.extend : Nat → List Word.U32 → List Word.U32
 /-- One 64-byte block, whose sixteen words are in `rev` newest first: extend the
 schedule, run the 64 rounds, and add the result to `s`. -/
 def Sha.compress (s : Sha.State) (rev : List Word.U32) : Sha.State :=
-  let t := Sha.rounds Sha.k (List.reverse (Sha.extend 48 rev)) s;
+  let t := Sha.rounds Sha.k (Text.List.reverse (Sha.extend 48 rev)) s;
   Sha.State.mk (s.a + t.a) (s.b + t.b) (s.c + t.c) (s.d + t.d)
     (s.e + t.e) (s.f + t.f) (s.g + t.g) (s.h + t.h)
 

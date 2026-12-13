@@ -42,12 +42,12 @@ the calls the CLR models cover.
 sorts, so only the counts matter). -/
 def Scry.externBump (name : String) : List (String × Nat) → List (String × Nat)
   | .nil => .cons (name, 1) .nil
-  | .cons (n, k) rest => match String.eq n name with
+  | .cons (n, k) rest => match Text.String.eq n name with
     | .true => .cons (n, Nat.succ k) rest
     | .false => .cons (n, k) (Scry.externBump name rest)
 
 def Scry.externCount (names : List String) : List (String × Nat) :=
-  List.foldl (fun acc n => Scry.externBump n acc) (.nil : List (String × Nat)) names
+  Text.List.foldl (fun acc n => Scry.externBump n acc) (.nil : List (String × Nat)) names
 
 /-- Descending by count, then ascending by name, so equal counts are stable between runs. -/
 def Scry.externBefore (a b : String × Nat) : Bool :=
@@ -55,7 +55,7 @@ def Scry.externBefore (a b : String × Nat) : Bool :=
   | .true => .true
   | .false => match Nat.lt a.2 b.2 with
     | .true => .false
-    | .false => String.lt a.1 b.1
+    | .false => Text.String.lt a.1 b.1
 
 def Scry.externInsert (r : String × Nat) : List (String × Nat) → List (String × Nat)
   | .nil => List.cons r .nil
@@ -64,10 +64,10 @@ def Scry.externInsert (r : String × Nat) : List (String × Nat) → List (Strin
     | .false => List.cons x (Scry.externInsert r rest)
 
 def Scry.externSort (rows : List (String × Nat)) : List (String × Nat) :=
-  List.foldl (fun acc r => Scry.externInsert r acc) .nil rows
+  Text.List.foldl (fun acc r => Scry.externInsert r acc) .nil rows
 
 def Scry.externTotal (rows : List (String × Nat)) : Nat :=
-  List.foldl (fun n r => Nat.add n r.2) 0 rows
+  Text.List.foldl (fun n r => Nat.add n r.2) 0 rows
 
 def Scry.externSay (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
@@ -82,7 +82,7 @@ def Scry.externRun (args : List String) : Sys.EIO Unit :=
   | .cons path rest => do
     target ← Scry.CsCmd.Cs.discover path;
     results ← Scry.CsCmd.Cs.analyseAll .false target.walk.files;
-    let funcs := List.concat (List.map (fun r => r.funcs) results);
+    let funcs := Text.List.concat (Text.List.map (fun r => r.funcs) results);
     let packArg : Option String := match rest with
       | .cons p _ => .some p
       | .nil => .none;
@@ -92,36 +92,36 @@ def Scry.externRun (args : List String) : Sys.EIO Unit :=
     | .some (packPath, pack) => do
       let prog := Scry.CsLower.Cs.resolveCalls (Scry.Wil.program funcs);
       let pr := Scry.Interproc.analyze prog pack;
-      let names := List.concat (List.map (fun r =>
-        List.map (fun nc => nc.1) (Scry.Interproc.unmodelledCallsOf prog r)) pr.results);
+      let names := Text.List.concat (Text.List.map (fun r =>
+        Text.List.map (fun nc => nc.1) (Scry.Interproc.unmodelledCallsOf prog r)) pr.results);
       let rows := Scry.externSort (Scry.externCount names);
       let findings := Scry.Interproc.programFindings pr;
       let lowered := Scry.CsCmd.Cs.countIf (fun r => Bool.and r.parseOk (match r.funcs with
         | .nil => .false
         | _ => .true)) results;
       Scry.externSay ("target\t" ++ path);
-      Scry.externSay ("rules\t" ++ packPath ++ "\t" ++ Nat.repr (List.length pack.rules));
-      Scry.externSay ("files\t" ++ Nat.repr (List.length results) ++ "\t"
-        ++ Nat.repr lowered ++ "\t" ++ Nat.repr (List.length funcs));
-      Scry.externSay ("findings\t" ++ Nat.repr (List.length findings));
-      Scry.externSay (String.intercalate "" (List.map (fun f =>
+      Scry.externSay ("rules\t" ++ packPath ++ "\t" ++ Text.Nat.repr (List.length pack.rules));
+      Scry.externSay ("files\t" ++ Text.Nat.repr (List.length results) ++ "\t"
+        ++ Text.Nat.repr lowered ++ "\t" ++ Text.Nat.repr (List.length funcs));
+      Scry.externSay ("findings\t" ++ Text.Nat.repr (List.length findings));
+      Scry.externSay (Text.String.intercalate "" (Text.List.map (fun f =>
         "finding\t" ++ f.rule ++ "\t" ++ Scry.Severity.show f.severity ++ "\t" ++ f.func
-          ++ "\t" ++ Nat.repr f.sink ++ "\t" ++ f.name ++ "\n") findings));
-      Scry.externSay ("unmodelled\t" ++ Nat.repr (Scry.externTotal rows) ++ "\t"
-        ++ Nat.repr (List.length rows));
-      Scry.externSay (String.intercalate "" (List.map (fun r =>
-        "count\t" ++ Nat.repr r.2 ++ "\t" ++ r.1 ++ "\n") rows));
+          ++ "\t" ++ Text.Nat.repr f.sink ++ "\t" ++ f.name ++ "\n") findings));
+      Scry.externSay ("unmodelled\t" ++ Text.Nat.repr (Scry.externTotal rows) ++ "\t"
+        ++ Text.Nat.repr (List.length rows));
+      Scry.externSay (Text.String.intercalate "" (Text.List.map (fun r =>
+        "count\t" ++ Text.Nat.repr r.2 ++ "\t" ++ r.1 ++ "\n") rows));
       -- The same selection against the pre-CLR table (`Scry.Models.coreModels`): the
       -- `before` column, from the same walk, lowering and analysis. `count-before` rows
       -- are emitted only for names the CLR models cover, so the two tables line up.
-      let beforeNames := List.concat (List.map (fun r =>
-        List.map (fun nc => nc.1)
+      let beforeNames := Text.List.concat (Text.List.map (fun r =>
+        Text.List.map (fun nc => nc.1)
           (Scry.Interproc.unmodelledCallsWith Scry.Models.isModelledCore prog r)) pr.results);
       let beforeRows := Scry.externSort (Scry.externCount beforeNames);
-      Scry.externSay ("unmodelled-before\t" ++ Nat.repr (Scry.externTotal beforeRows) ++ "\t"
-        ++ Nat.repr (List.length beforeRows));
-      Scry.externSay (String.intercalate "" (List.map (fun r =>
-        "count-before\t" ++ Nat.repr r.2 ++ "\t" ++ r.1 ++ "\n") beforeRows))
+      Scry.externSay ("unmodelled-before\t" ++ Text.Nat.repr (Scry.externTotal beforeRows) ++ "\t"
+        ++ Text.Nat.repr (List.length beforeRows));
+      Scry.externSay (Text.String.intercalate "" (Text.List.map (fun r =>
+        "count-before\t" ++ Text.Nat.repr r.2 ++ "\t" ++ r.1 ++ "\n") beforeRows))
   | .nil => Scry.externUsage
 
 def main : IO Unit := Sys.EIO.toIO (IO.bind IO.args Scry.externRun)

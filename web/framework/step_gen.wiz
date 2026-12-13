@@ -29,7 +29,7 @@ extern "step_probe" Step.probe : String
 
 /-- The step under test: the state and the event string the host assembled
 (`event "\n" index "\n" payload`). -/
-def loomStep (s : Nat) (ev : String) : Nat := Nat.add s (String.length ev)
+def loomStep (s : Nat) (ev : String) : Nat := Nat.add s (Text.String.length ev)
 
 /-- The app's i64 entry — the one the page runtimes export and `wiz_step` wraps. -/
 export "wiz_loom_step" loomStep

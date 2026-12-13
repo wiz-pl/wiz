@@ -24,47 +24,47 @@ uses.
 
 def Scry.traceSay (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 
-def Scry.traceContains (hay needle : String) : Bool := String.contains hay needle
+def Scry.traceContains (hay needle : String) : Bool := Text.String.contains hay needle
 
 def Scry.traceLoc (m : Scry.Sarif.OriginMap) (fn : String) (p : Nat) : String :=
   Scry.TaintCmd.locationText m fn p
 
 def Scry.tracePairs (m : Scry.Sarif.OriginMap) (fn : String) (ps : List (Nat × Nat)) : List String :=
-  List.map (fun p => Scry.traceLoc m fn p.1 ++ "  var " ++ Nat.repr p.2) ps
+  Text.List.map (fun p => Scry.traceLoc m fn p.1 ++ "  var " ++ Text.Nat.repr p.2) ps
 
 def Scry.traceSinks (m : Scry.Sarif.OriginMap) (fn : String) (ss : List Scry.RuleTaint.RuleSinkFact) :
     List String :=
-  List.map (fun s => Scry.traceLoc m fn s.node ++ "  arg " ++ Nat.repr s.arg
-    ++ "  var " ++ Nat.repr s.var ++ "  " ++ s.name ++ "  " ++ s.rule) ss
+  Text.List.map (fun s => Scry.traceLoc m fn s.node ++ "  arg " ++ Text.Nat.repr s.arg
+    ++ "  var " ++ Text.Nat.repr s.var ++ "  " ++ s.name ++ "  " ++ s.rule) ss
 
 def Scry.traceFindings (fs : List Scry.RuleFinding) : List String :=
-  List.map (fun f => f.rule ++ "  " ++ f.name ++ "  arg " ++ Nat.repr f.arg
-    ++ "  sink " ++ Nat.repr f.sink) fs
+  Text.List.map (fun f => f.rule ++ "  " ++ f.name ++ "  arg " ++ Text.Nat.repr f.arg
+    ++ "  sink " ++ Text.Nat.repr f.sink) fs
 
 def Scry.traceOne (m : Scry.Sarif.OriginMap) (r : Scry.RuleTaint.FuncResult) : Sys.EIO Unit := do
   Scry.traceSay ("== " ++ r.fn.name);
   Scry.traceSay "lowered:";
   Scry.traceSay (Scry.CsLower.Cs.funcText r.fn);
   let srcs := Scry.tracePairs m r.fn.name r.plan.sources;
-  Scry.traceSay ("sources " ++ Nat.repr (List.length srcs));
-  Scry.traceSay (String.intercalate "\n" srcs);
-  let prs : List (Nat × Nat) := List.map (fun row =>
+  Scry.traceSay ("sources " ++ Text.Nat.repr (List.length srcs));
+  Scry.traceSay (Text.String.intercalate "\n" srcs);
+  let prs : List (Nat × Nat) := Text.List.map (fun row =>
     (Scry.RuleTaint.rtRowNat row 0, Scry.RuleTaint.rtRowNat row 1)) (Scry.RuleTaint.rtRows r.edb Scry.RuleTaint.rtParam);
   let pss := Scry.tracePairs m r.fn.name prs;
-  Scry.traceSay ("entry parameters " ++ Nat.repr (List.length pss));
-  Scry.traceSay (String.intercalate "\n" pss);
+  Scry.traceSay ("entry parameters " ++ Text.Nat.repr (List.length pss));
+  Scry.traceSay (Text.String.intercalate "\n" pss);
   let snks := Scry.traceSinks m r.fn.name r.plan.sinks;
-  Scry.traceSay ("sinks " ++ Nat.repr (List.length snks));
-  Scry.traceSay (String.intercalate "\n" snks);
+  Scry.traceSay ("sinks " ++ Text.Nat.repr (List.length snks));
+  Scry.traceSay (Text.String.intercalate "\n" snks);
   let ts := Scry.tracePairs m r.fn.name (Scry.RuleTaint.resultTaint r);
-  Scry.traceSay ("tainted " ++ Nat.repr (List.length ts));
-  Scry.traceSay (String.intercalate "\n" ts);
+  Scry.traceSay ("tainted " ++ Text.Nat.repr (List.length ts));
+  Scry.traceSay (Text.String.intercalate "\n" ts);
   let al := Scry.tracePairs m r.fn.name (Scry.RuleTaint.resultAlerts r);
-  Scry.traceSay ("alerts " ++ Nat.repr (List.length al));
-  Scry.traceSay (String.intercalate "\n" al);
+  Scry.traceSay ("alerts " ++ Text.Nat.repr (List.length al));
+  Scry.traceSay (Text.String.intercalate "\n" al);
   let fs := Scry.traceFindings (Scry.RuleTaint.resultFindings r);
-  Scry.traceSay ("findings " ++ Nat.repr (List.length fs));
-  Scry.traceSay (String.intercalate "\n" fs)
+  Scry.traceSay ("findings " ++ Text.Nat.repr (List.length fs));
+  Scry.traceSay (Text.String.intercalate "\n" fs)
 
 -- `traceOne` is an effectful fold; keep the recursion explicit so the tool builds on the
 -- same `Sys.EIO` as the driver.
@@ -80,7 +80,7 @@ def Scry.traceRun (args : List String) : Sys.EIO Unit :=
   | .cons path (.cons needle rest) => do
     target ← Scry.CsCmd.Cs.discover path;
     results ← Scry.CsCmd.Cs.analyseAll .false target.walk.files;
-    let funcs := List.concat (List.map (fun r => r.funcs) results);
+    let funcs := Text.List.concat (Text.List.map (fun r => r.funcs) results);
     let origins := Scry.CsCmd.Cs.originMapOf results;
     let packArg : Option String := match rest with
       | .cons p _ => .some p
@@ -89,10 +89,10 @@ def Scry.traceRun (args : List String) : Sys.EIO Unit :=
     match found with
     | .none => Scry.traceSay "error: no rule pack found"
     | .some (packPath, pack) => do
-      Scry.traceSay ("# pack " ++ packPath ++ " (" ++ Nat.repr (List.length pack.rules) ++ " rules)");
+      Scry.traceSay ("# pack " ++ packPath ++ " (" ++ Text.Nat.repr (List.length pack.rules) ++ " rules)");
       let prog := Scry.CsLower.Cs.resolveCalls (Scry.Wil.program funcs);
       let pr := Scry.Interproc.analyzeC prog pack;
-      let hits := List.filter (fun r => Scry.traceContains r.fn.name needle) pr.results;
+      let hits := Text.List.filter (fun r => Scry.traceContains r.fn.name needle) pr.results;
       match hits with
       | .nil => Scry.traceSay ("no function name contains: " ++ needle)
       | _ => Scry.traceOneP hits origins

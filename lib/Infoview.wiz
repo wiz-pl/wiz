@@ -237,38 +237,38 @@ def Infoview.Items.ofJson (j : Json) : List Infoview.InfoItem := Infoview.items 
 `Widgets` or `Messages`. A widget item's `text` is the `WIZ_WIDGET:` payload
 (`lib/Plot.wiz` `Plot.widget`); a terminal shows the title, a browser draws it. -/
 def Infoview.InfoItem.section (i : Infoview.InfoItem) : String := match i with
-  | .mk k _ _ _ => match String.eq k "syntax" with
+  | .mk k _ _ _ => match Text.String.eq k "syntax" with
     | .true => "Syntax"
-    | .false => match String.eq k "expansion" with
+    | .false => match Text.String.eq k "expansion" with
       | .true => "Syntax"
-      | .false => match String.eq k "import" with
+      | .false => match Text.String.eq k "import" with
         | .true => "Import"
-        | .false => match String.eq k "instance" with
+        | .false => match Text.String.eq k "instance" with
           | .true => "Instances"
-          | .false => match String.eq k "declaration" with
+          | .false => match Text.String.eq k "declaration" with
             | .true => "Declarations"
-            | .false => match String.eq k "widget" with
+            | .false => match Text.String.eq k "widget" with
               | .true => "Widgets"
               | .false => "Messages"
 /-- What goes before an item's type: a declaration's name, an instance's term. -/
 def Infoview.InfoItem.head (i : Infoview.InfoItem) : String := match i with
-  | .mk k title text _ => match String.eq k "instance" with
+  | .mk k title text _ => match Text.String.eq k "instance" with
     | .true => text
     | .false => title
 /-- Whether a string is empty. -/
-def Infoview.isEmptyStr (s : String) : Bool := Nat.beq (List.length (String.chars s)) 0
+def Infoview.isEmptyStr (s : String) : Bool := Nat.beq (List.length (Text.String.chars s)) 0
 
 /-- The tags reversed onto `acc`. -/
 def Infoview.revTags : List Tagged.TagInfo → List Tagged.TagInfo → List Tagged.TagInfo
   | .nil, acc => acc
   | .cons t ts, acc => Infoview.revTags ts (.cons t acc)
 /-- A piece of plain text with a style (`kind`) and no tags. -/
-def Infoview.str (s : String) (kind : String) : Tagged.Piece := .mk (String.chars s) kind .nil
+def Infoview.str (s : String) (kind : String) : Tagged.Piece := .mk (Text.String.chars s) kind .nil
 /-- Names separated by spaces. -/
 def Infoview.joinNames : List String → List Char
   | .nil => .nil
-  | .cons n .nil => String.chars n
-  | .cons n ns => List.append (String.chars n) (.cons (Json.chr 32) (Infoview.joinNames ns))
+  | .cons n .nil => Text.String.chars n
+  | .cons n ns => List.append (Text.String.chars n) (.cons (Json.chr 32) (Infoview.joinNames ns))
 
 /-- Tagged text as pieces in order, after `prefix`; its tags are numbered from the state's
 count. -/
@@ -298,9 +298,9 @@ def Infoview.hypsLines (width : Nat) : List Infoview.Hyp → Tagged.Flat → Lis
 /-- One goal's lines: `case name`, the hypotheses, `⊢ type`. -/
 def Infoview.goalLines (width : Nat) (g : Infoview.Goal) (st : Tagged.Flat) : List (List Tagged.Piece) × Tagged.Flat := match g with
   | .mk name hyps ty =>
-    let header : List (List Tagged.Piece) := match Nat.beq (List.length (String.chars name)) 0 with
+    let header : List (List Tagged.Piece) := match Nat.beq (List.length (Text.String.chars name)) 0 with
       | .true => .nil
-      | .false => .cons (.cons (.mk (List.append (String.chars "case ") (String.chars name)) "header" .nil) .nil) .nil;
+      | .false => .cons (.cons (.mk (List.append (Text.String.chars "case ") (Text.String.chars name)) "header" .nil) .nil) .nil;
     let hs := Infoview.hypsLines width hyps st;
     match Infoview.piecesOf (.cons (Infoview.str "⊢" "turnstile") (.cons (Infoview.str " " "") .nil)) ty hs.2 with
     | .mk ps n is => (List.append header (List.append hs.1 (Infoview.wrap width 2 ps)), .mk .nil n is)
@@ -339,8 +339,8 @@ def Infoview.wrapLines (width : Nat) : List (List Char) → List (List Tagged.Pi
 /-- Messages, each line wrapped, with a blank line between them. -/
 def Infoview.msgLines (width : Nat) : List String → List (List Tagged.Piece)
   | .nil => .nil
-  | .cons m .nil => Infoview.wrapLines width (Infoview.textLines (String.chars m) .nil)
-  | .cons m ms => List.append (Infoview.wrapLines width (Infoview.textLines (String.chars m) .nil)) (.cons .nil (Infoview.msgLines width ms))
+  | .cons m .nil => Infoview.wrapLines width (Infoview.textLines (Text.String.chars m) .nil)
+  | .cons m ms => List.append (Infoview.wrapLines width (Infoview.textLines (Text.String.chars m) .nil)) (.cons .nil (Infoview.msgLines width ms))
 /-- Lines indented by two spaces. -/
 def Infoview.indented : List (List Char) → List (List Char)
   | .nil => .nil
@@ -348,11 +348,11 @@ def Infoview.indented : List (List Char) → List (List Char)
 /-- One item's lines: `head : type` (wrapped, indent 4), or its title and its text
 (indented). -/
 def Infoview.itemLines (width : Nat) (i : Infoview.InfoItem) (st : Tagged.Flat) : List (List Tagged.Piece) × Tagged.Flat := match i with
-  | .mk k title text ty => match String.eq k "widget" with
+  | .mk k title text ty => match Text.String.eq k "widget" with
     -- a terminal cannot draw it: the title, and where to see the picture
     | .true =>
-      let hint : List Tagged.Piece := .cons (.mk (String.chars "  (widget: open the browser infoview to draw it)") "dim" .nil) .nil;
-      (List.append (Infoview.wrapLines width (.cons (String.chars title) .nil)) (Infoview.wrap width 0 hint), st)
+      let hint : List Tagged.Piece := .cons (.mk (Text.String.chars "  (widget: open the browser infoview to draw it)") "dim" .nil) .nil;
+      (List.append (Infoview.wrapLines width (.cons (Text.String.chars title) .nil)) (Infoview.wrap width 0 hint), st)
     | .false => match ty with
       | .some t =>
         let pre : List Tagged.Piece := .cons (Infoview.str (Infoview.InfoItem.head i) "name") (.cons (Infoview.str " : " "") .nil);
@@ -361,14 +361,14 @@ def Infoview.itemLines (width : Nat) (i : Infoview.InfoItem) (st : Tagged.Flat) 
       | .none =>
         let body : List (List Tagged.Piece) := match Infoview.isEmptyStr text with
           | .true => .nil
-          | .false => Infoview.wrapLines width (Infoview.indented (Infoview.textLines (String.chars text) .nil));
-        (List.append (Infoview.wrapLines width (.cons (String.chars title) .nil)) body, st)
+          | .false => Infoview.wrapLines width (Infoview.indented (Infoview.textLines (Text.String.chars text) .nil));
+        (List.append (Infoview.wrapLines width (.cons (Text.String.chars title) .nil)) body, st)
 /-- The items' lines, with a heading (after a blank line) where the section changes. -/
 partial def Infoview.itemsLines (width : Nat) (sec : String) : List Infoview.InfoItem → Tagged.Flat → List (List Tagged.Piece) × Tagged.Flat
   | .nil, st => ([], st)
   | .cons i is, st =>
     let s := Infoview.InfoItem.section i;
-    let head : List (List Tagged.Piece) := match String.eq s sec with
+    let head : List (List Tagged.Piece) := match Text.String.eq s sec with
       | .true => .nil
       | .false => .cons .nil (.cons (Infoview.header s) .nil);
     let a := Infoview.itemLines width i st;
@@ -466,41 +466,41 @@ def Infoview.selLine (sel : Nat) : List (List Tagged.Piece) → Nat → Nat
 /-- The SGR parameters (colours, bold, …) for a kind of text: constants blue, variables
 yellow, sorts cyan, and so on. -/
 def Infoview.sgrOf (kind : String) : String :=
-  match String.eq kind "const" with
+  match Text.String.eq kind "const" with
   | .true => "34"
-  | .false => match String.eq kind "var" with
+  | .false => match Text.String.eq kind "var" with
     | .true => "33"
-    | .false => match String.eq kind "sort" with
+    | .false => match Text.String.eq kind "sort" with
       | .true => "36"
-      | .false => match String.eq kind "lit" with
+      | .false => match Text.String.eq kind "lit" with
         | .true => "32"
-        | .false => match String.eq kind "data" with
+        | .false => match Text.String.eq kind "data" with
           | .true => "35"
-          | .false => match String.eq kind "name" with
+          | .false => match Text.String.eq kind "name" with
             | .true => "1"
-            | .false => match String.eq kind "turnstile" with
+            | .false => match Text.String.eq kind "turnstile" with
               | .true => "1;35"
-              | .false => match String.eq kind "header" with
+              | .false => match Text.String.eq kind "header" with
                 | .true => "1;4"
-                | .false => match String.eq kind "done" with
+                | .false => match Text.String.eq kind "done" with
                   | .true => "1;32"
-                  | .false => match String.eq kind "error" with
+                  | .false => match Text.String.eq kind "error" with
                     | .true => "31"
-                    | .false => match String.eq kind "dim" with
+                    | .false => match Text.String.eq kind "dim" with
                       | .true => "2"
                       | .false => ""
 /-- The escape character, ESC. -/
 def Infoview.esc : Char := Json.chr 27
 /-- `ESC [ 0 ; params m` (reset, then `params`), in front of `tail`. -/
 def Infoview.sgr (params : String) (tail : List Char) : List Char :=
-  .cons Infoview.esc (.cons (Json.chr 91) (.cons (Json.chr 48) (match Nat.beq (List.length (String.chars params)) 0 with
+  .cons Infoview.esc (.cons (Json.chr 91) (.cons (Json.chr 48) (match Nat.beq (List.length (Text.String.chars params)) 0 with
     | .true => .cons (Json.chr 109) tail
-    | .false => .cons (Json.chr 59) (List.append (String.chars params) (.cons (Json.chr 109) tail)))))
+    | .false => .cons (Json.chr 59) (List.append (Text.String.chars params) (.cons (Json.chr 109) tail)))))
 /-- The SGR parameters for a piece: its kind's, in reverse video when it is selected. -/
 def Infoview.pieceSgr (sel : Nat) (kind : String) (tags : List Nat) : String :=
   match Infoview.selected sel tags with
   | .false => Infoview.sgrOf kind
-  | .true => match Nat.beq (List.length (String.chars (Infoview.sgrOf kind))) 0 with
+  | .true => match Nat.beq (List.length (Text.String.chars (Infoview.sgrOf kind))) 0 with
     | .true => "7"
     | .false => String.append (Infoview.sgrOf kind) ";7"
 /-- The characters without control characters, in front of `tail`, so the server can't
@@ -548,7 +548,7 @@ def Infoview.htmlHyps (sel : Nat) : List Infoview.Hyp → Tagged.Html → Tagged
 def Infoview.htmlGoal (sel : Nat) (g : Infoview.Goal) (h : Tagged.Html) : Tagged.Html := match g with
   | .mk name hyps ty =>
     let h0 := Tagged.Html.lit "<div class=\"goal\">" h;
-    let h1 : Tagged.Html := match Nat.beq (List.length (String.chars name)) 0 with
+    let h1 : Tagged.Html := match Nat.beq (List.length (Text.String.chars name)) 0 with
       | .true => h0
       | .false => Tagged.Html.lit "</div>" (Tagged.Html.add (Tagged.htmlText name .nil) (Tagged.Html.lit "<div class=\"case\">case " h0));
     let h2 := Infoview.htmlHyps sel hyps h1;
@@ -580,9 +580,9 @@ def Infoview.utf8Size : List Char → Nat
 /-- A JSON-RPC message, framed for the wire: `Content-Length: N\r\n\r\n` and the N bytes
 of the body (in UTF-8). -/
 def Infoview.Rpc.frame (body : String) : String :=
-  .mk (List.append (String.chars "Content-Length: ")
-    (Json.natChars (Infoview.utf8Size (String.chars body)) (.cons (Json.chr 13) (.cons (Json.chr 10)
-      (.cons (Json.chr 13) (.cons (Json.chr 10) (String.chars body)))))))
+  .mk (List.append (Text.String.chars "Content-Length: ")
+    (Json.natChars (Infoview.utf8Size (Text.String.chars body)) (.cons (Json.chr 13) (.cons (Json.chr 10)
+      (.cons (Json.chr 13) (.cons (Json.chr 10) (Text.String.chars body)))))))
 
 /-- The header block and what follows it, once `\r\n\r\n` has arrived (`acc` reversed). -/
 partial def Infoview.splitHeader : List Char → List Char → Option (List Char × List Char)
@@ -606,7 +606,7 @@ def Infoview.prefixCI : List Char → List Char → Option (List Char)
 /-- The number after `Content-Length:` (any case) in a header block. -/
 def Infoview.contentLength : List Char → Option Nat
   | .nil => .none
-  | .cons c cs => match Infoview.prefixCI (String.chars "content-length:") (.cons c cs) with
+  | .cons c cs => match Infoview.prefixCI (Text.String.chars "content-length:") (.cons c cs) with
     | .some rest => .some (Json.digits (Json.skipWs rest) 0 0 .nil).1
     | .none => Infoview.contentLength cs
 /-- The first `n` bytes' worth of characters and the rest (`none` if they haven't all
@@ -706,7 +706,7 @@ def Infoview.csi (s : List Char) : Infoview.Key × List Char := match s with
                       | .true => (.pageDown, after)
                       | .false => (.unknown, after)
   | .nil => (.escape, .nil)
-/-- The keys in some terminal input: `Infoview.Key.decode (String.chars "q")` is `[.char 113]`. -/
+/-- The keys in some terminal input: `Infoview.Key.decode (Text.String.chars "q")` is `[.char 113]`. -/
 partial def Infoview.Key.decode (s : List Char) : List Infoview.Key := match s with
   | .nil => .nil
   | .cons c rest => match Nat.beq (Infoview.code c) 27 with
@@ -726,7 +726,7 @@ def Infoview.htmlMsgs : List String → Tagged.Html → Tagged.Html
 /-- One item as HTML. A widget is a titled placeholder here; the browser infoview
 draws the payload itself (`web/goals.js`), so this never inserts the SVG as text. -/
 def Infoview.htmlItem (sel : Nat) (i : Infoview.InfoItem) (h : Tagged.Html) : Tagged.Html := match i with
-  | .mk k title text ty => match String.eq k "widget" with
+  | .mk k title text ty => match Text.String.eq k "widget" with
     | .true => Tagged.Html.lit "</span></div>" (Tagged.Html.add (Tagged.htmlText title .nil)
         (Tagged.Html.lit "<div class=\"widget\"><span class=\"names\">" h))
     | .false => match ty with
@@ -742,7 +742,7 @@ partial def Infoview.htmlItems (sel : Nat) (sec : String) : List Infoview.InfoIt
   | .nil, h => h
   | .cons i is, h =>
     let s := Infoview.InfoItem.section i;
-    let h1 : Tagged.Html := match String.eq s sec with
+    let h1 : Tagged.Html := match Text.String.eq s sec with
       | .true => h
       | .false => Tagged.Html.lit "</h3>" (Tagged.Html.add (Tagged.htmlText s .nil) (Tagged.Html.lit "<h3>" h));
     Infoview.htmlItems sel s is (Infoview.htmlItem sel i h1)

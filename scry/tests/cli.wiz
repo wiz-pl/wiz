@@ -15,7 +15,7 @@ def ok (label : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println (label ++ ": 
 def failed (label why : String) : Sys.EIO Unit := Sys.EIO.lift
   (IO.bind (IO.println (label ++ ": FAILED (" ++ why ++ ")")) (fun _ => Sys.Process.exit 1))
 
-def firstLine (s : String) : String := match String.splitOn s "\n" with
+def firstLine (s : String) : String := match Text.String.splitOn s "\n" with
   | .cons l _ => l
   | .nil => ""
 
@@ -27,13 +27,13 @@ def probe (label : String) (args : List String) (wantExit : Nat) (wantFirst : St
   let code := match out.status with
     | .exited n => n
     | .signaled _ => 99;
-  let text := match String.isEmpty out.stdout with
+  let text := match Text.String.isEmpty out.stdout with
     | .true => out.stderr
     | .false => out.stdout;
   let line := firstLine text;
-  match Bool.and (Nat.beq code wantExit) (String.startsWith line wantFirst) with
+  match Bool.and (Nat.beq code wantExit) (Text.String.startsWith line wantFirst) with
   | .true => ok label
-  | .false => failed label ("exit " ++ Nat.repr code ++ ", first line \"" ++ line ++ "\"")
+  | .false => failed label ("exit " ++ Text.Nat.repr code ++ ", first line \"" ++ line ++ "\"")
 
 def main : IO Unit := Sys.EIO.toIO (do
   bin ← Sys.EIO.lift (Sys.FS.exists ".grail/bin/scry");

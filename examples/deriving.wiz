@@ -25,33 +25,33 @@ inductive Color where
   | red
   | green
   | blue
-  deriving Repr, BEq, Inhabited
+  deriving Text.Repr, Text.BEq, Text.Inhabited
 ctor_names Color
 #eval Color.ctorNames
-#eval Repr.repr Color.green
-#eval BEq.beq Color.red Color.blue
-#eval Repr.repr (Inhabited.default : Color)
+#eval Text.Repr.repr Color.green
+#eval Text.BEq.beq Color.red Color.blue
+#eval Text.Repr.repr (Text.Inhabited.default : Color)
 
 -- Parameters get instance arguments; recursion goes through the recursor.
 inductive Tree (A : Type) where
   | leaf
   | node (l : Tree A) (x : A) (r : Tree A)
-  deriving Repr, BEq, Inhabited
+  deriving Text.Repr, Text.BEq, Text.Inhabited
 def t : Tree Nat := .node .leaf 1 (.node .leaf 2 .leaf)
-#eval Repr.repr t
-#eval BEq.beq t t
-#eval BEq.beq t (.node .leaf 1 .leaf)
+#eval Text.Repr.repr t
+#eval Text.BEq.beq t t
+#eval Text.BEq.beq t (.node .leaf 1 .leaf)
 
 structure Point where
   x : Nat
   y : Nat
-  deriving Repr, BEq, Inhabited
-#eval Repr.repr (Point.mk 3 4)
-#eval Repr.repr [(Point.mk 1 2)]
+  deriving Text.Repr, Text.BEq, Text.Inhabited
+#eval Text.Repr.repr (Point.mk 3 4)
+#eval Text.Repr.repr [(Point.mk 1 2)]
 
 -- Standalone, after the fact.
 inductive Shape where
   | circle (r : Nat)
   | rect (corner : Point) (w : Nat) (h : Nat)
-deriving instance Repr, BEq for Shape
-#eval Repr.repr (Shape.rect (Point.mk 0 0) 2 3)
+deriving instance Text.Repr, Text.BEq for Shape
+#eval Text.Repr.repr (Shape.rect (Point.mk 0 0) 2 3)

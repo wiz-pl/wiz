@@ -58,8 +58,8 @@ it with the string, so it works for any command, not only `#eval`. (`#eval_expec
 <command> => "text"` is the same thing with the command first, kept as an alias; the
 `=>` is needed because the inner term is greedy.)
 
-The module imports `Deriving`, so `#eval` in a body has the standard `Repr` instances
-(`Repr Nat`, `Repr String`, …); a body without `#eval` does not need them.
+The module imports `Deriving`, so `#eval` in a body has the standard `Text.Repr` instances
+(`Text.Repr Nat`, `Text.Repr String`, …); a body without `#eval` does not need them.
 
 The surface is written as ordinary syntax rules and `macro_rules`, the forms both
 frontends implement. Running the bodies is the Lean host's first cut: the self-hosted

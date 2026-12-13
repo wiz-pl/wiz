@@ -87,10 +87,10 @@ structure Scry.Program (L : Type) where
 
 -- ## Small list helpers
 
-def Scry.natMem (n : Nat) (l : List Nat) : Bool := List.any (Nat.beq n) l
+def Scry.natMem (n : Nat) (l : List Nat) : Bool := Text.List.any (Nat.beq n) l
 
 def Scry.natSubset (xs ys : List Nat) : Bool :=
-  List.foldr (fun x acc => if Scry.natMem x ys then acc else .false) .true xs
+  Text.List.foldr (fun x acc => if Scry.natMem x ys then acc else .false) .true xs
 
 def Scry.concatMap {A B : Type} (f : A → List B) : List A → List B
   | .nil => .nil
@@ -111,7 +111,7 @@ def Scry.Term.vars : Scry.Term → List Nat
   | .lit _ => .nil
 
 def Scry.termsVars (ts : List Scry.Term) : List Nat :=
-  List.foldr (fun t acc => List.append t.vars acc) .nil ts
+  Text.List.foldr (fun t acc => List.append t.vars acc) .nil ts
 
 def Scry.Atom.rel : Scry.Atom → Nat
   | .pos r _ => r
@@ -169,8 +169,8 @@ def Scry.Program.isLat {L : Type} (p : Scry.Program L) (r : Nat) : Bool :=
 every lattice head variable by a body lattice atom, and every atom has its declared
 arity. -/
 def Scry.Rule.rangeOk {L : Type} (p : Scry.Program L) (r : Scry.Rule L) : Bool :=
-  let bound : List Nat := List.foldr (fun (a : Scry.Atom) (acc : List Nat) => List.append a.posVars acc) [] r.body;
-  let latBound : List Nat := List.foldr (fun (a : Scry.Atom) (acc : List Nat) => match a.latVal with
+  let bound : List Nat := Text.List.foldr (fun (a : Scry.Atom) (acc : List Nat) => List.append a.posVars acc) [] r.body;
+  let latBound : List Nat := Text.List.foldr (fun (a : Scry.Atom) (acc : List Nat) => match a.latVal with
     | .none => acc
     | .some v => List.cons v acc) [] r.body;
   let headVars : List Nat := match r.head with
@@ -179,9 +179,9 @@ def Scry.Rule.rangeOk {L : Type} (p : Scry.Program L) (r : Scry.Rule L) : Bool :
   let latHeadVars : List Nat := match r.head with
     | .tuple _ _ => .nil
     | .lat _ _ val => val.vars;
-  let negOk : Bool := List.foldr (fun (a : Scry.Atom) (acc : Bool) =>
+  let negOk : Bool := Text.List.foldr (fun (a : Scry.Atom) (acc : Bool) =>
     if Scry.natSubset a.negVars bound then acc else .false) .true r.body;
-  let arityOk : Bool := List.foldr (fun (a : Scry.Atom) (acc : Bool) =>
+  let arityOk : Bool := Text.List.foldr (fun (a : Scry.Atom) (acc : Bool) =>
     if Scry.Atom.relOk p a then
       if Scry.Atom.kindOk p a then
         if Scry.Atom.arityOk p a then acc else .false
@@ -210,7 +210,7 @@ def Scry.Rule.rangeOk {L : Type} (p : Scry.Program L) (r : Scry.Rule L) : Bool :
   else .false
 
 def Scry.Program.wellFormed {L : Type} (p : Scry.Program L) : Bool :=
-  List.foldr (fun (r : Scry.Rule L) (acc : Bool) => if Scry.Rule.rangeOk p r then acc else Bool.false) Bool.true p.rules
+  Text.List.foldr (fun (r : Scry.Rule L) (acc : Bool) => if Scry.Rule.rangeOk p r then acc else Bool.false) Bool.true p.rules
 
 /-- The least stratum a rule's head may have, given the strata of its body relations.
 A negated atom needs one more than its relation. -/
@@ -220,13 +220,13 @@ def Scry.Atom.stratumReq (strata : List Nat) : Scry.Atom → Nat
   | .lat r _ _ => WordArray.List.getD strata r 0
 
 def Scry.Rule.stratumReq {L : Type} (strata : List Nat) (r : Scry.Rule L) : Nat :=
-  List.foldr (fun (a : Scry.Atom) (m : Nat) => if Nat.lt m (Scry.Atom.stratumReq strata a) then Scry.Atom.stratumReq strata a else m)
+  Text.List.foldr (fun (a : Scry.Atom) (m : Nat) => if Nat.lt m (Scry.Atom.stratumReq strata a) then Scry.Atom.stratumReq strata a else m)
     (0 : Nat) r.body
 
 /-- One relaxation pass over every rule: raise a head's stratum until it covers its
 body. The flag says whether anything moved. -/
 def Scry.Program.stratPass {L : Type} (p : Scry.Program L) (strata : List Nat) : List Nat × Bool :=
-  List.foldr (fun (r : Scry.Rule L) (acc : List Nat × Bool) =>
+  Text.List.foldr (fun (r : Scry.Rule L) (acc : List Nat × Bool) =>
     let need := Scry.Rule.stratumReq acc.1 r;
     let hs := WordArray.List.getD acc.1 r.head.rel 0;
     if Nat.lt hs need then (WordArray.List.setAt acc.1 r.head.rel need, .true) else acc)
@@ -268,8 +268,8 @@ def Scry.Termination.complete : Scry.Termination → Bool
 def Scry.Termination.reason : Scry.Termination → Option String
   | .fixpoint => .none
   | .rounds limit ran =>
-    .some ("fixpoint stopped after " ++ Nat.repr ran ++ " round(s) at --max-rounds "
-      ++ Nat.repr limit ++ ": the derived relations are a lower bound, so recall is"
+    .some ("fixpoint stopped after " ++ Text.Nat.repr ran ++ " round(s) at --max-rounds "
+      ++ Text.Nat.repr limit ++ ": the derived relations are a lower bound, so recall is"
       ++ " reduced (a reported finding is still a real derivation)")
 
 /-- The **monotonicity registration** of a program: one flag per rule (in
@@ -308,13 +308,13 @@ def Scry.Program.monoGapFrom {L : Type} (p : Scry.Program L) (decl : Scry.MonoDe
     | .lat rel _ val =>
       match WordArray.List.getD decl.rules i .false with
       | .false =>
-        .some ("rule " ++ Nat.repr i ++ " writes lattice relation " ++ Nat.repr rel
+        .some ("rule " ++ Text.Nat.repr i ++ " writes lattice relation " ++ Text.Nat.repr rel
           ++ " but is not registered in the monotonicity declaration")
       | .true =>
         match Scry.LExpr.monoOk decl.funcs val with
         | .true => Scry.Program.monoGapFrom p decl rest (Nat.succ i)
         | .false =>
-          .some ("rule " ++ Nat.repr i ++ " is registered monotone, but its lattice head"
+          .some ("rule " ++ Text.Nat.repr i ++ " is registered monotone, but its lattice head"
             ++ " maps a transfer function that is not declared monotone (or nests a map"
             ++ " under one)")
 
@@ -365,11 +365,11 @@ structure Scry.EqCol where
   sort : Nat
 
 def Scry.EqCols.forRel (cols : List Scry.EqCol) (rel : Nat) : List Scry.EqCol :=
-  List.filter (fun c => Nat.beq c.rel rel) cols
+  Text.List.filter (fun c => Nat.beq c.rel rel) cols
 
 /-- The declared kind of one column (`u64` when nothing is declared). -/
 def Scry.EqCols.kindAt (cols : List Scry.EqCol) (rel col : Nat) : Scry.ColKind :=
-  match List.filter (fun c => Bool.and (Nat.beq c.rel rel) (Nat.beq c.col col)) cols with
+  match Text.List.filter (fun c => Bool.and (Nat.beq c.rel rel) (Nat.beq c.col col)) cols with
   | .nil => .u64
   | .cons c _ => .eqsort c.sort
 
@@ -387,14 +387,14 @@ def Scry.EqCols.hasEq (cols : List Scry.EqCol) (rel : Nat) : Bool :=
 
 /-- The sorts named by a schema. -/
 def Scry.EqCols.sorts (cols : List Scry.EqCol) : List Nat :=
-  List.foldr (fun c acc => if Scry.natMem c.sort acc then acc else .cons c.sort acc) .nil cols
+  Text.List.foldr (fun c acc => if Scry.natMem c.sort acc then acc else .cons c.sort acc) .nil cols
 
 /-- A schema is well formed when every declared column exists in its relation. An
 `eqsort` column of a **lattice** relation is its key, which is exactly how an e-class
 analysis is written down (`itv : EClass → Interval`); a lattice relation has no value
 column, so every `eqsort` column on one is a key. -/
 def Scry.EqCols.ok {L : Type} (p : Scry.Program L) (cols : List Scry.EqCol) : Bool :=
-  List.foldr (fun c acc =>
+  Text.List.foldr (fun c acc =>
     if Nat.lt c.rel (List.length p.arities) then
       if Nat.lt c.col (p.arity c.rel) then acc else .false
     else .false) .true cols

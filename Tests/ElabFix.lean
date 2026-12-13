@@ -807,13 +807,13 @@ def group : Group where
         -- for the clash: Deriving's later commands, replayed from its own isolated run,
         -- once ran without it, and the macro interpreter panicked
         let lib ← libLoader
-        let dup := "import Prelude\ndef List.map {A B : Type} (f : A → B) : List A → List B\n" ++
-          "  | .nil => .nil\n  | .cons x xs => .cons (f x) (List.map f xs)\n"
+        let dup := "import Prelude\ndef Text.List.map {A B : Type} (f : A → B) : List A → List B\n" ++
+          "  | .nil => .nil\n  | .cons x xs => .cons (f x) (Text.List.map f xs)\n"
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := fun m => if m == "DupMap" then some dup else lib m }
         for src in ["import DupMap\nimport Deriving\n", "import DupMap\nimport Hdl.Core\ndef x : Nat := 1\n"] do
           for (how, st) in [("runFrontend", runFrontend src init), ("wiz check", ← Cache.elaborateUncached src init)] do
             let errs := (st.messages.filter (·.severity == .error)).map (·.text)
-            check (errs.any (·.startsWith "'List.map' is declared by both module DupMap and module Text"))
+            check (errs.any (·.startsWith "'Text.List.map' is declared by both module DupMap and module Text"))
               s!"{how}: {src}: {errs}" },
     { name := "soundness: a lemma about lib/Text's List.map never meets another module's List.map (dup-import-macro-panic)", run := fun _ => do
         -- `BadMap.List.map` returns `.nil`; `M` (and `N`, through `M`) prove
@@ -822,9 +822,9 @@ def group : Group where
         -- frontend) the module that reaches the clash is dropped, or re-checked
         let lib ← libLoader
         let mods : List (Name × String) := [
-          ("BadMap", "import Prelude\ndef List.map {A B : Type} (f : A → B) (xs : List A) : List B := .nil\n"),
-          ("M", "import Prelude\nimport Text\ndef lem (x : Nat) : List.map (fun (y : Nat) => y) (List.cons x List.nil) = List.cons x List.nil := rfl\n"),
-          ("N", "import M\ndef lem2 (x : Nat) : List.map (fun (y : Nat) => y) (List.cons x List.nil) = List.cons x List.nil := lem x\n")]
+          ("BadMap", "import Prelude\ndef Text.List.map {A B : Type} (f : A → B) (xs : List A) : List B := .nil\n"),
+          ("M", "import Prelude\nimport Text\ndef lem (x : Nat) : Text.List.map (fun (y : Nat) => y) (List.cons x List.nil) = List.cons x List.nil := rfl\n"),
+          ("N", "import M\ndef lem2 (x : Nat) : Text.List.map (fun (y : Nat) => y) (List.cons x List.nil) = List.cons x List.nil := lem x\n")]
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := fun m => (mods.lookup m).orElse fun _ => lib m }
         let cache ← IO.FS.createTempDir
         let bad := "def bad : (List.nil : List Nat) = List.cons 0 List.nil := "

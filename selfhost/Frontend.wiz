@@ -658,11 +658,11 @@ inductive DeriverRef where
 -- place a spelling becomes a kind, and only when no declaration has that name.
 def builtinDerivers : StrMap (Option DeriverRef) :=
   StrMap.insert (StrMap.insert (StrMap.insert (StrMap.insert (StrMap.insert StrMap.empty
-    (Str.ofString "Inhabited") (.some (.builtinDeriver 1)))
-    (Str.ofString "BEq") (.some (.builtinDeriver 2)))
-    (Str.ofString "Repr") (.some (.builtinDeriver 3)))
-    (Str.ofString "DecidableEq") (.some (.builtinDeriver 4)))
-    (Str.ofString "Compare") (.some (.builtinDeriver 5))
+    (Str.ofString "Text.Inhabited") (.some (.builtinDeriver 1)))
+    (Str.ofString "Text.BEq") (.some (.builtinDeriver 2)))
+    (Str.ofString "Text.Repr") (.some (.builtinDeriver 3)))
+    (Str.ofString "Text.DecidableEq") (.some (.builtinDeriver 4)))
+    (Str.ofString "Text.Compare") (.some (.builtinDeriver 5))
 -- (D8 goals) what the language server keeps from a check: a body's expected type (a
 -- `term`), or a tactic state (a `goal`). Both are character offsets into the document's
 -- text; the driver (`selfhost/Cli.wiz`) answers the infoview's plain queries from them.

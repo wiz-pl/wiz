@@ -86,7 +86,7 @@ def termSamples (c : Term ZeroOneMany) (w : Level) : List (Term ZeroOneMany × N
 /-- A program for the self-hosted backend (recursion, lists, arrays, maps, strings, mutual
 types), printing `6765 5050 1989 2 yes, ünïcode 2 5`. -/
 def selfhostProgram1 : String :=
-  "import Prelude\nimport Text\nimport Std\nimport IO\npartial def fib : Nat → Nat\n  | 0 => 0\n  | 1 => 1\n  | n + 2 => fib n + fib (n + 1)\npartial def countdown (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => countdown k (List.cons n acc)\ndef sum : List Nat → Nat\n  | .nil => 0\n  | .cons x xs => x + sum xs\ndef fill (a : Std.Array Nat) : Nat → Std.Array Nat\n  | 0 => a\n  | .succ k => fill (Std.Array.push a k) k\nmutual\ninductive Tree where\n  | leaf (n : Nat)\n  | node (ts : Forest)\ninductive Forest where\n  | nil\n  | cons (t : Tree) (ts : Forest)\nend\nmutual\ndef sizeT (t : Tree) : Nat := match t with\n  | .leaf _ => 1\n  | .node ts => sizeF ts\ndef sizeF (f : Forest) : Nat := match f with\n  | .nil => 0\n  | .cons t ts => sizeT t + sizeF ts\nend\ndef main : IO Unit := do\n  IO.println (Nat.toString (fib 20));\n  IO.println (Nat.toString (sum (countdown 100 .nil)));\n  let a := fill Std.Array.empty 1000;\n  IO.println (Nat.toString (Std.Array.size a + Std.Array.getD a 10 0));\n  let m := Std.StrMap.insert (Std.StrMap.insert Std.StrMap.empty (Std.Str.ofString \"a\") 1) (Std.Str.ofString \"b\") 2;\n  IO.println (Nat.toString (Std.StrMap.findD m (Std.Str.ofString \"b\") 0));\n  IO.println (if Nat.lt 3 4 then String.append \"yes, \" \"ünïcode\" else \"no\");\n  IO.println (Nat.toString (sizeT (Tree.node (Forest.cons (Tree.leaf 1) (Forest.cons (Tree.leaf 2) Forest.nil)))));\n  IO.println (Nat.toString (String.length \"hello\"))\n"
+  "import Prelude\nimport Text\nimport Std\nimport IO\npartial def fib : Nat → Nat\n  | 0 => 0\n  | 1 => 1\n  | n + 2 => fib n + fib (n + 1)\npartial def countdown (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => countdown k (List.cons n acc)\ndef sum : List Nat → Nat\n  | .nil => 0\n  | .cons x xs => x + sum xs\ndef fill (a : Std.Array Nat) : Nat → Std.Array Nat\n  | 0 => a\n  | .succ k => fill (Std.Array.push a k) k\nmutual\ninductive Tree where\n  | leaf (n : Nat)\n  | node (ts : Forest)\ninductive Forest where\n  | nil\n  | cons (t : Tree) (ts : Forest)\nend\nmutual\ndef sizeT (t : Tree) : Nat := match t with\n  | .leaf _ => 1\n  | .node ts => sizeF ts\ndef sizeF (f : Forest) : Nat := match f with\n  | .nil => 0\n  | .cons t ts => sizeT t + sizeF ts\nend\ndef main : IO Unit := do\n  IO.println (Nat.toString (fib 20));\n  IO.println (Nat.toString (sum (countdown 100 .nil)));\n  let a := fill Std.Array.empty 1000;\n  IO.println (Nat.toString (Std.Array.size a + Std.Array.getD a 10 0));\n  let m := Std.StrMap.insert (Std.StrMap.insert Std.StrMap.empty (Std.Str.ofString \"a\") 1) (Std.Str.ofString \"b\") 2;\n  IO.println (Nat.toString (Std.StrMap.findD m (Std.Str.ofString \"b\") 0));\n  IO.println (if Nat.lt 3 4 then String.append \"yes, \" \"ünïcode\" else \"no\");\n  IO.println (Nat.toString (sizeT (Tree.node (Forest.cons (Tree.leaf 1) (Forest.cons (Tree.leaf 2) Forest.nil)))));\n  IO.println (Nat.toString (Text.String.length \"hello\"))\n"
 
 /-- A program for the reference counting mode: a list a million long (built, walked by
 `ind`, freed without deep recursion), a hypothesis never read, a shared array updated
@@ -518,7 +518,7 @@ def selfhostSameNats (header : String) (cases : List (String × Nat))
   -- `Text` declares the ambient classes, so a case whose header declares one of them
   -- (a local `String.beq`) passes a Text-safe `hostHeader` (the self-hosted side uses
   -- `Prelude` only and keeps the local declaration).
-  let src := "import Prelude\nimport Text\ninstance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)\n" ++
+  let src := "import Prelude\nimport Text\ninstance : Text.Repr Nat := Text.Repr.mk (fun n _ => Text.Nat.repr n)\n" ++
     hostHeader.getD header ++ String.join (cases.map fun (e, _) => s!"#eval {e}\n")
   let s := runFrontend (R := ZeroOneMany) src { loader, trustedModule := Tests.libModule }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
@@ -2087,41 +2087,41 @@ def selfhostDerivingTable : String :=
   -- three display checks match `String.mk` and `List.length` instead of `String.length`)
   "import Prelude\n" ++ derivingSelfHeader ++
   "def ordIs (o : Ordering) : Nat := match o with\n  | .lt => 1\n  | .eq => 2\n  | .gt => 3\n" ++
-  "inductive Color where\n  | red\n  | green\n  | blue\n  deriving Inhabited, BEq, Repr, DecidableEq, Compare\n" ++
-  "structure Point where\n  x : Nat\n  y : Bool\n  deriving Inhabited, BEq, Repr, DecidableEq, Compare\n" ++
-  "inductive Tree (A : Type) where\n  | leaf\n  | node (l : Tree A) (x : A) (r : Tree A)\n  deriving Inhabited, BEq, Repr, Compare\n" ++
+  "inductive Color where\n  | red\n  | green\n  | blue\n  deriving Text.Inhabited, Text.BEq, Text.Repr, Text.DecidableEq, Compare\n" ++
+  "structure Point where\n  x : Nat\n  y : Bool\n  deriving Text.Inhabited, Text.BEq, Text.Repr, Text.DecidableEq, Compare\n" ++
+  "inductive Tree (A : Type) where\n  | leaf\n  | node (l : Tree A) (x : A) (r : Tree A)\n  deriving Text.Inhabited, Text.BEq, Text.Repr, Compare\n" ++
   "structure Box (A : Type) where\n  val : A\n" ++
-  "deriving instance Inhabited, BEq, Repr for Box\n" ++
+  "deriving instance Text.Inhabited, Text.BEq, Text.Repr for Box\n" ++
   "structure One where\n  a : Nat\nstructure Two where\n  a : Nat\n  b : Nat\n" ++
-  "deriving instance BEq for One, Two\n" ++
+  "deriving instance Text.BEq for One, Two\n" ++
   "class Eq2 (A : Type) where\n  decide : A → A → Bool\n" ++
   "instance : Eq2 Nat := Eq2.mk Nat.beq\n" ++
   "attribute [deriver Eq2] deriveDecidableEq\n" ++
   "inductive Swatch where\n  | on\n  | off\n  deriving Eq2\n" ++
   "def t1 : Tree Nat := Tree.node Tree.leaf 1 Tree.leaf\n" ++
   "def t2 : Tree Nat := Tree.node (Tree.node Tree.leaf 2 Tree.leaf) 1 Tree.leaf\n" ++
-  "#reduce BEq.beq (Inhabited.default : Color) Color.red\n" ++
-  "#reduce BEq.beq (Inhabited.default : Color) Color.blue\n" ++
-  "#reduce BEq.beq Color.red Color.blue\n" ++
+  "#reduce Text.BEq.beq (Text.Inhabited.default : Color) Color.red\n" ++
+  "#reduce Text.BEq.beq (Text.Inhabited.default : Color) Color.blue\n" ++
+  "#reduce Text.BEq.beq Color.red Color.blue\n" ++
   "#reduce ordIs (Compare.compare Color.green Color.red)\n" ++
   "#reduce ordIs (Compare.compare Color.red Color.green)\n" ++
   "#reduce ordIs (Compare.compare Color.green Color.green)\n" ++
-  "#reduce BEq.beq (Point.mk 1 .true) (Point.mk 1 .true)\n" ++
-  "#reduce BEq.beq (Point.mk 1 .true) (Point.mk 1 .false)\n" ++
-  "#reduce DecidableEq.decide (Point.mk 1 .true) (Point.mk 2 .true)\n" ++
+  "#reduce Text.BEq.beq (Point.mk 1 .true) (Point.mk 1 .true)\n" ++
+  "#reduce Text.BEq.beq (Point.mk 1 .true) (Point.mk 1 .false)\n" ++
+  "#reduce Text.DecidableEq.decide (Point.mk 1 .true) (Point.mk 2 .true)\n" ++
   "#reduce ordIs (Compare.compare (Point.mk 1 .false) (Point.mk 1 .true))\n" ++
   "#reduce ordIs (Compare.compare (Point.mk 2 .true) (Point.mk 1 .true))\n" ++
-  "#reduce BEq.beq t1 t1\n" ++
-  "#reduce BEq.beq t1 t2\n" ++
+  "#reduce Text.BEq.beq t1 t1\n" ++
+  "#reduce Text.BEq.beq t1 t2\n" ++
   "#reduce ordIs (Compare.compare t1 t2)\n" ++
-  "#reduce BEq.beq (Box.mk 3) (Box.mk 3)\n" ++
-  "#reduce BEq.beq (One.mk 1) (One.mk 2)\n" ++
-  "#reduce BEq.beq (Two.mk 1 0) (Two.mk 1 0)\n" ++
+  "#reduce Text.BEq.beq (Box.mk 3) (Box.mk 3)\n" ++
+  "#reduce Text.BEq.beq (One.mk 1) (One.mk 2)\n" ++
+  "#reduce Text.BEq.beq (Two.mk 1 0) (Two.mk 1 0)\n" ++
   "#reduce Eq2.decide Swatch.on Swatch.on\n" ++
   "#reduce Eq2.decide Swatch.on Swatch.off\n" ++
-  "#reduce (match Repr.reprPrec (Point.mk 1 .true) 0 with | .mk cs => Nat.beq (List.length cs) 12)\n" ++
-  "#reduce (match Repr.reprPrec (Point.mk 1 .true) 1024 with | .mk cs => Nat.beq (List.length cs) 14)\n" ++
-  "#reduce (match Repr.reprPrec (Box.mk 7) 0 with | .mk cs => Nat.beq (List.length cs) 8)\n"
+  "#reduce (match Text.Repr.reprPrec (Point.mk 1 .true) 0 with | .mk cs => Nat.beq (List.length cs) 12)\n" ++
+  "#reduce (match Text.Repr.reprPrec (Point.mk 1 .true) 1024 with | .mk cs => Nat.beq (List.length cs) 14)\n" ++
+  "#reduce (match Text.Repr.reprPrec (Box.mk 7) 0 with | .mk cs => Nat.beq (List.length cs) 8)\n"
 
 -- (A11) The `Compare` deriver's `Ordering` results are E-K literal decimals, as the host
 -- prints them (`3`, `1`, `2`), not the pre-E-K successor trees; the table is otherwise
@@ -2841,7 +2841,7 @@ def selfHostGroup : Group where
         -- (`String.length` is `lib/Text.wiz` and a field is reached by matching the
         -- constructor, not by a projection: `String` is an `inductive`, and the library module
         -- is silent in the output — the prelude and the library declare the ambient names)
-        selfhostCheckFile "import Prelude\nimport Text\n#check Nat.add\ndef three : Nat := Nat.add 1 2\n#reduce Nat.beq three 3\ndef min (m n : Nat) : Nat := if Nat.lt m n then m else n\n#reduce min 2 1\ndef hi : String := \"hi\"\n#reduce String.length (String.append hi \"!\")\ndef firstCode (s : String) : Nat := match s with\n  | .mk cs => match cs with\n    | .cons c _ => Char.code c\n    | .nil => 0\n#reduce Nat.beq (firstCode \"A\") 65\n"
+        selfhostCheckFile "import Prelude\nimport Text\n#check Nat.add\ndef three : Nat := Nat.add 1 2\n#reduce Nat.beq three 3\ndef min (m n : Nat) : Nat := if Nat.lt m n then m else n\n#reduce min 2 1\ndef hi : String := \"hi\"\n#reduce Text.String.length (String.append hi \"!\")\ndef firstCode (s : String) : Nat := match s with\n  | .mk cs => match cs with\n    | .cons c _ => Char.code c\n    | .nil => 0\n#reduce Nat.beq (firstCode \"A\") 65\n"
           "(x0 : Nat) → (x1 : Nat) → Nat\nthree : Nat\ncon((#1, (tt, tt)))\nmin : (x0 : Nat) → (x1 : Nat) → Nat\n1\nhi : String\ncon((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt))))\nfirstCode : (x0 : String) → Nat\ncon((#1, (tt, tt)))\n" },
     { name := "infix operators, checked in Wiz", run := fun _ =>
         selfhostCheckFile "import Prelude\n#reduce Nat.beq (2 + 3 * 2) 8\ndef pred2 : Nat → Nat\n  | n + 2 => n\n  | _ => 0\n#reduce Nat.beq (pred2 5) 3\n#reduce Nat.beq (10 - 3 - 2) 5\ninfixr:50 \" ⊕ \" => Bool.or\n#reduce .false ⊕ .false ⊕ .true\ndef len3 : Nat := List.length (List.cons 1 .nil ++ List.cons 2 (List.cons 3 .nil))\n#reduce Nat.beq len3 3\n#reduce Nat.le 3 3\n"
@@ -2849,10 +2849,10 @@ def selfHostGroup : Group where
     { name := "axioms, Unit, Array, IO and do, checked in Wiz", run := fun _ =>
         -- `IO`, `Array` and `String.length` are `lib/IO.wiz`, `lib/Std.wiz` and `lib/Text.wiz`;
         -- the library modules print nothing, so the expected lines are only the program's own
-        selfhostCheckFile "import Prelude\nimport IO\nimport Std\nimport Text\nforeign_type Secret\nextern \"wiz_peek\" peek : Secret → Nat\ndef unit : Unit := ()\ndef twice (s : String) : IO Unit := do\n  IO.println s;\n  let t := String.append s \"!\";\n  IO.println t\ndef readLen (p : String) : IO Nat := do\n  s ← IO.readFile p;\n  IO.pure (String.length s)\ndef push2 (a : Std.Array Nat) : Std.Array Nat := Std.Array.push (Std.Array.push a 1) 2\ndef size2 : Nat := Std.Array.size (push2 Std.Array.empty)\ndef sum3 (n : Nat) : Nat :=\n  let m := n + n;\n  m + n\n#reduce Nat.beq (sum3 2) 6\n"
+        selfhostCheckFile "import Prelude\nimport IO\nimport Std\nimport Text\nforeign_type Secret\nextern \"wiz_peek\" peek : Secret → Nat\ndef unit : Unit := ()\ndef twice (s : String) : IO Unit := do\n  IO.println s;\n  let t := String.append s \"!\";\n  IO.println t\ndef readLen (p : String) : IO Nat := do\n  s ← IO.readFile p;\n  IO.pure (Text.String.length s)\ndef push2 (a : Std.Array Nat) : Std.Array Nat := Std.Array.push (Std.Array.push a 1) 2\ndef size2 : Nat := Std.Array.size (push2 Std.Array.empty)\ndef sum3 (n : Nat) : Nat :=\n  let m := n + n;\n  m + n\n#reduce Nat.beq (sum3 2) 6\n"
           "Secret : U0\npeek : (x0 : Secret) → Nat\nunit : Unit0\ntwice : (x0 : String) → (IO Unit0)\nreadLen : (x0 : String) → (IO Nat)\npush2 : (x0 : (Std.Array Nat)) → (Std.Array Nat)\nsize2 : Nat\nsum3 : (x0 : Nat) → Nat\ncon((#1, (tt, tt)))\n" },
     { name := "Syntax, StrMap and definitions as types, checked in Wiz", run := fun _ =>
-        selfhostCheckFile "import Prelude\nimport Std\nimport Text\ndef leaf : Syntax := .node \"leaf\" (.cons (.atom \"x\") .nil)\ndef kindOf : Syntax → String\n  | .node k _ => k\n  | _ => \"\"\n#reduce String.length (kindOf leaf)\ndef argCount {b : Bool} : SyntaxF b → Nat\n  | .cons _ t => argCount t + 1\n  | .node _ args => argCount args\n  | _ => 0\n#reduce Nat.beq (argCount leaf) 1\ninductive Cat where\n  | mk (name : String) (n : Nat)\ndef find : List Cat → String → Option Cat\n  | .nil, _ => .none\n  | .cons (.mk m n) rest, name => match Nat.beq (String.length m) (String.length name) with\n    | .true => .some (.mk m n)\n    | .false => find rest name\ndef m : Std.StrMap Nat := Std.StrMap.insert Std.StrMap.empty (Std.Str.ofString \"k\") 1\n"
+        selfhostCheckFile "import Prelude\nimport Std\nimport Text\ndef leaf : Syntax := .node \"leaf\" (.cons (.atom \"x\") .nil)\ndef kindOf : Syntax → String\n  | .node k _ => k\n  | _ => \"\"\n#reduce Text.String.length (kindOf leaf)\ndef argCount {b : Bool} : SyntaxF b → Nat\n  | .cons _ t => argCount t + 1\n  | .node _ args => argCount args\n  | _ => 0\n#reduce Nat.beq (argCount leaf) 1\ninductive Cat where\n  | mk (name : String) (n : Nat)\ndef find : List Cat → String → Option Cat\n  | .nil, _ => .none\n  | .cons (.mk m n) rest, name => match Nat.beq (Text.String.length m) (Text.String.length name) with\n    | .true => .some (.mk m n)\n    | .false => find rest name\ndef m : Std.StrMap Nat := Std.StrMap.insert Std.StrMap.empty (Std.Str.ofString \"k\") 1\n"
           "leaf : Syntax\nkindOf : (x0 : Syntax) → String\ncon((#1, (con((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt)))), (tt, tt))))\nargCount : (x0 : Bool) → (x1 : (SyntaxF x0)) → Nat\ncon((#1, (tt, tt)))\nCat : U0\nfind : (x0 : (List Cat)) → (x1 : String) → (Option Cat)\nm : (Std.StrMap Nat)\n" },
     { name := "function fields and catch-alls on mutual types, checked in Wiz", run := fun _ =>
         selfhostCheckFile "import Prelude\nmutual\ninductive Tm where\n  | lit (n : Nat)\n  | app (f : Tm) (a : Tm)\n  | many (ts : Tms)\ninductive Tms where\n  | nil\n  | cons (t : Tm) (ts : Tms)\nend\ndef litOr : Tm → Tm\n  | .lit n => .lit (n + 1)\n  | t => t\n#reduce litOr (.lit 1)\n#reduce litOr (.many .nil)\nmutual\ninductive Val where\n  | vnat (n : Nat)\n  | vlazy (v : Unit → Val)\n  | vbox (b : Box)\ninductive Box where\n  | mk (v : Val)\nend\npartial def force : Val → Val\n  | .vlazy v => force (v ())\n  | v => v\ndef unwrap : Val → Val\n  | .vlazy v => v ()\n  | v => v\n#reduce unwrap (Val.vlazy (fun _ => Val.vnat 3))\ndef big (n : Nat) : Nat := Nat.max n 3\n#reduce Nat.beq (big 1) 3\n"
@@ -3143,25 +3143,25 @@ def selfHostGroup : Group where
         -- is refused, never printed as a term. Source numerals are kernel literals here,
         -- so a `Nat` term reads back as its digits; a constructor value shows the tree.)
         selfhostCheckFile ("import Prelude\nimport Text\n" ++
-          "instance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)\n" ++
-          "instance : Repr String := Repr.mk (fun s _ => s)\n" ++
+          "instance : Text.Repr Nat := Text.Repr.mk (fun n _ => Text.Nat.repr n)\n" ++
+          "instance : Text.Repr String := Text.Repr.mk (fun s _ => s)\n" ++
           "def f : Nat := 1\n#eval Nat.add f f\n#eval String.append \"a\" \"b\"\n" ++
           "#term Bool.true\nattribute [inline] f\ndef g : Nat := f\n")
-          ("instReprNat : (Repr.{0} Nat)\ninstReprString : (Repr.{0} String)\nf : Nat\n2\nab\n" ++
+          ("instReprNat : (Text.Repr.{0} Nat)\ninstReprString : (Text.Repr.{0} String)\nf : Nat\n2\nab\n" ++
            "con((#1, (tt, tt)))\ng : Nat\n")
         -- (no `Repr` class at all, and a class with no instance for the type: both are
         -- the instance search's wording, naming the term's type. The checker's own output
         -- strips positions; the compiler's `check` below pins the term's position.)
         selfhostCheckFile "import Prelude\ndef f : Nat := 1\n#eval f\n"
-          "f : Nat\nerror: failed to synthesize an instance of (Repr Nat)\n"
+          "f : Nat\nerror: failed to synthesize an instance of (Text.Repr Nat)\n"
         selfhostCheckFile "import Prelude\nimport Text\n#eval (List.cons 1 List.nil)\n"
-          "error: failed to synthesize an instance of (Repr (List Nat))\n"
+          "error: failed to synthesize an instance of (Text.Repr (List Nat))\n"
         selfhostCheckFails "import Prelude\ndef f : Nat := 1\n#eval f\n"
-          "input.wiz:3:7: error: failed to synthesize an instance of (Repr Nat)\n"
+          "input.wiz:3:7: error: failed to synthesize an instance of (Text.Repr Nat)\n"
         -- the Lean frontend refuses too (21u): the readback fallback is gone, and the
         -- refusal names the term's type
-        failsLib "import Prelude\ndef f : Nat := 1\n#eval f" "failed to synthesize an instance of (Repr Nat)"
-        selfhostAgrees ("import Text\ninstance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)\n" ++
+        failsLib "import Prelude\ndef f : Nat := 1\n#eval f" "failed to synthesize an instance of (Text.Repr Nat)"
+        selfhostAgrees ("import Text\ninstance : Text.Repr Nat := Text.Repr.mk (fun n _ => Text.Nat.repr n)\n" ++
           "def f : Nat := 1\naxiom a : Nat\n") [
           ("attribute [inline] f\n", true), ("attribute [inline] a\n", false), ("attribute [inline] nope\n", false),
           ("#eval Nat.add f f\n", true), ("#term Nat.add f f\n", true), ("#eval nope\n", false)] },

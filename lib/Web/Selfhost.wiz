@@ -34,14 +34,14 @@ The shapes match the shim's old JavaScript exactly, because the Node test
 
 /-- `s`'s first character, if any. -/
 def Web.Selfhost.firstChar (s : String) : Option Char :=
-  match String.chars s with
+  match Text.String.chars s with
   | .cons c _ => .some c
   | .nil => .none
 
 /-- Whether a line starts with white space (`^\s`). -/
 def Web.Selfhost.isIndented (line : String) : Bool :=
   match Web.Selfhost.firstChar line with
-  | .some c => Char.isSpace c
+  | .some c => Text.Char.isSpace c
   | .none => .false
 
 /-- A word character for `\b` (ASCII letters, digits, `_`). -/
@@ -52,25 +52,25 @@ def Web.Selfhost.isWordUnit (c : Char) : Bool :=
 
 /-- `s` starts with the word `w` (a non-word character or the end follows it). -/
 def Web.Selfhost.startsWord (s w : String) : Bool :=
-  if Bool.not (String.startsWith s w) then .false
-  else match String.chars (String.drop (String.length w) s) with
+  if Bool.not (Text.String.startsWith s w) then .false
+  else match Text.String.chars (Text.String.drop (Text.String.length w) s) with
     | .nil => .true
     | .cons c _ => Bool.not (Web.Selfhost.isWordUnit c)
 
 /-- The first white-space-delimited token of `s`. -/
 partial def Web.Selfhost.tokenGo (cs : List Char) (acc : List Char) : String :=
   match cs with
-  | .nil => String.ofChars (List.reverse acc)
+  | .nil => Text.String.ofChars (Text.List.reverse acc)
   | .cons c rest =>
-    if Char.isSpace c then String.ofChars (List.reverse acc)
+    if Text.Char.isSpace c then Text.String.ofChars (Text.List.reverse acc)
     else Web.Selfhost.tokenGo rest (.cons c acc)
 
 /-- The first white-space-delimited token of `s` (`""` for an empty line). -/
-def Web.Selfhost.firstToken (s : String) : String := Web.Selfhost.tokenGo (String.chars s) []
+def Web.Selfhost.firstToken (s : String) : String := Web.Selfhost.tokenGo (Text.String.chars s) []
 
 /-- Whether one of the words is a prefix of `s` (with a word boundary). -/
 def Web.Selfhost.oneOfWords (s : String) (ws : List String) : Bool :=
-  List.any (fun w => Web.Selfhost.startsWord s w) ws
+  Text.List.any (fun w => Web.Selfhost.startsWord s w) ws
 
 /-- Drop through the first `]` of an attribute. -/
 partial def Web.Selfhost.dropToBracket : List Char → Option (List Char)
@@ -80,17 +80,17 @@ partial def Web.Selfhost.dropToBracket : List Char → Option (List Char)
 
 /-- `s` without a leading `@[ … ]` attribute (one, as the shim's `replace` did). -/
 def Web.Selfhost.stripAttrs (s : String) : String :=
-  match String.stripPrefix s "@[" with
-  | .some _ => match Web.Selfhost.dropToBracket (String.chars s) with
-    | .some rest => String.trimLeft (String.ofChars rest)
+  match Text.String.stripPrefix s "@[" with
+  | .some _ => match Web.Selfhost.dropToBracket (Text.String.chars s) with
+    | .some rest => Text.String.trimLeft (Text.String.ofChars rest)
     | .none => s
   | .none => s
 
 /-- `s` starts with the modifier `w` followed by white space (the shim's `\s+`). -/
 def Web.Selfhost.startsMod (s w : String) : Bool :=
   if Bool.not (Web.Selfhost.startsWord s w) then .false
-  else match String.chars (String.drop (String.length w) s) with
-    | .cons c _ => Char.isSpace c
+  else match Text.String.chars (Text.String.drop (Text.String.length w) s) with
+    | .cons c _ => Text.Char.isSpace c
     | .nil => .false
 
 /-- `s` without a leading modifier (`private`, `protected`, `noncomputable`, `partial`,
@@ -98,15 +98,15 @@ def Web.Selfhost.startsMod (s w : String) : Bool :=
 keyword, as the shim's `\s+` left it. -/
 partial def Web.Selfhost.stripMods (s : String) : String :=
   if Web.Selfhost.startsMod s "noncomputable" then
-    Web.Selfhost.stripMods (String.trimLeft (String.drop 13 s))
+    Web.Selfhost.stripMods (Text.String.trimLeft (Text.String.drop 13 s))
   else if Web.Selfhost.startsMod s "protected" then
-    Web.Selfhost.stripMods (String.trimLeft (String.drop 9 s))
+    Web.Selfhost.stripMods (Text.String.trimLeft (Text.String.drop 9 s))
   else if Web.Selfhost.startsMod s "private" then
-    Web.Selfhost.stripMods (String.trimLeft (String.drop 7 s))
+    Web.Selfhost.stripMods (Text.String.trimLeft (Text.String.drop 7 s))
   else if Web.Selfhost.startsMod s "partial" then
-    Web.Selfhost.stripMods (String.trimLeft (String.drop 7 s))
+    Web.Selfhost.stripMods (Text.String.trimLeft (Text.String.drop 7 s))
   else if Web.Selfhost.startsMod s "unsafe" then
-    Web.Selfhost.stripMods (String.trimLeft (String.drop 6 s))
+    Web.Selfhost.stripMods (Text.String.trimLeft (Text.String.drop 6 s))
   else s
 
 /-- The keyword line with its attribute and modifiers removed (what `SILENT`/`RESULT`
@@ -116,11 +116,11 @@ def Web.Selfhost.strippedLine (line : String) : String :=
 
 /-- Lines at column 0 that continue a command instead of starting one. -/
 def Web.Selfhost.continues (line : String) : Bool :=
-  String.startsWith line "|" || Web.Selfhost.startsWord line "where" ||
+  Text.String.startsWith line "|" || Web.Selfhost.startsWord line "where" ||
   Web.Selfhost.startsWord line "deriving" || Web.Selfhost.startsWord line "with" ||
-  String.startsWith line ")" || String.startsWith line "]" ||
-  String.startsWith line "}" || String.startsWith line "," ||
-  String.startsWith line ":="
+  Text.String.startsWith line ")" || Text.String.startsWith line "]" ||
+  Text.String.startsWith line "}" || Text.String.startsWith line "," ||
+  Text.String.startsWith line ":="
 
 /-- Commands that print no line (`stepCommand` in `selfhost/Frontend.wiz`). -/
 def Web.Selfhost.isSilent (s : String) : Bool :=
@@ -128,10 +128,10 @@ def Web.Selfhost.isSilent (s : String) : Bool :=
     [ "import", "syntax", "notation", "infixl", "infixr", "infix", "prefix"
     , "postfix", "macro_rules", "macro", "declare_syntax_cat" ] ||
   (Web.Selfhost.startsWord s "deriving" &&
-    (match String.chars (String.drop 8 s) with
-      | .cons c _ => Char.isSpace c
+    (match Text.String.chars (Text.String.drop 8 s) with
+      | .cons c _ => Text.Char.isSpace c
       | .nil => .false : Bool) &&
-    Web.Selfhost.startsWord (String.trimLeft (String.drop 8 s)) "instance")
+    Web.Selfhost.startsWord (Text.String.trimLeft (Text.String.drop 8 s)) "instance")
 
 /-- What the frontend prints for these is a result worth showing as information. -/
 def Web.Selfhost.isResult (s : String) : Bool :=
@@ -139,7 +139,7 @@ def Web.Selfhost.isResult (s : String) : Bool :=
 
 /-- A `--` on the line (after any indentation) starts a line comment. -/
 def Web.Selfhost.isLineComment (line : String) : Bool :=
-  String.startsWith (String.trimLeft line) "--"
+  Text.String.startsWith (Text.String.trimLeft line) "--"
 
 -- ## Comments and attributes
 
@@ -160,7 +160,7 @@ partial def Web.Selfhost.blockGo (cs : List Char) (depth : Nat) : Nat :=
 
 /-- The block-comment depth after `line`. -/
 def Web.Selfhost.blockDepth (line : String) (depth : Nat) : Nat :=
-  Web.Selfhost.blockGo (String.chars line) depth
+  Web.Selfhost.blockGo (Text.String.chars line) depth
 
 /-- Whether an `@[…]` line has code after the attribute (`/\]\s*\S/`). -/
 partial def Web.Selfhost.afterBracket (cs : List Char) (seen : Bool) : Bool :=
@@ -168,34 +168,34 @@ partial def Web.Selfhost.afterBracket (cs : List Char) (seen : Bool) : Bool :=
   | .nil => .false
   | .cons c rest =>
     if seen then
-      if Char.isSpace c then Web.Selfhost.afterBracket rest .true
+      if Text.Char.isSpace c then Web.Selfhost.afterBracket rest .true
       else .true
     else if Nat.beq (Char.code c) 93 then Web.Selfhost.afterBracket rest .true
     else Web.Selfhost.afterBracket rest .false
 
 /-- Whether an `@[ … ]` line carries a command after the attribute. -/
 def Web.Selfhost.attrHasBody (line : String) : Bool :=
-  Web.Selfhost.afterBracket (String.chars line) .false
+  Web.Selfhost.afterBracket (Text.String.chars line) .false
 
 -- ## Lines with UTF-16 offsets
 
 /-- `text`'s lines with their line-start offset in UTF-16 code units. A trailing
-newline yields a final empty line, as `String.splitOn text "\n"` does. -/
+newline yields a final empty line, as `Text.String.splitOn text "\n"` does. -/
 partial def Web.Selfhost.linesGo (cs : List Char) (off start : Nat) (cur : List Char)
     (acc : List (Nat × String)) : List (Nat × String) :=
   match cs with
-  | .nil => List.reverse (.cons (start, String.ofChars (List.reverse cur)) acc)
+  | .nil => Text.List.reverse (.cons (start, Text.String.ofChars (Text.List.reverse cur)) acc)
   | .cons c rest =>
     if Nat.beq (Char.code c) 10 then
       let next := off + 1;
-      Web.Selfhost.linesGo rest next next [] (.cons (start, String.ofChars (List.reverse cur)) acc)
+      Web.Selfhost.linesGo rest next next [] (.cons (start, Text.String.ofChars (Text.List.reverse cur)) acc)
     else
       let step := List.length (Web.EditorModel.unitsOf c);
       Web.Selfhost.linesGo rest (off + step) start (.cons c cur) acc
 
 /-- The lines of `text` with their UTF-16 offsets. -/
 def Web.Selfhost.lines (text : String) : List (Nat × String) :=
-  Web.Selfhost.linesGo (String.chars text) 0 0 [] []
+  Web.Selfhost.linesGo (Text.String.chars text) 0 0 [] []
 
 -- ## Commands
 
@@ -226,17 +226,17 @@ partial def Web.Selfhost.splitGo (textLen : Nat) (lines : List (Nat × String))
     (inBlock : Nat) (inMutual : Bool) (pending : Option Nat)
     (acc : List Web.Selfhost.Command) : List Web.Selfhost.Command :=
   match lines with
-  | .nil => List.reverse acc
+  | .nil => Text.List.reverse acc
   | .cons (here, line) rest =>
     if Nat.lt 0 inBlock then
       Web.Selfhost.splitGo textLen rest (Web.Selfhost.blockDepth line inBlock) inMutual pending acc
-    else if String.isEmpty (String.trim line) || Web.Selfhost.isLineComment line then
+    else if Text.String.isEmpty (Text.String.trim line) || Web.Selfhost.isLineComment line then
       Web.Selfhost.splitGo textLen rest 0 inMutual pending acc
     else if Web.Selfhost.isIndented line then
       Web.Selfhost.splitGo textLen rest 0 inMutual pending acc
-    else if String.startsWith line "/-" then
+    else if Text.String.startsWith line "/-" then
       let depth := Web.Selfhost.blockDepth line 0;
-      let pending : Option Nat := if String.startsWith line "/--"
+      let pending : Option Nat := if Text.String.startsWith line "/--"
         then (match pending with | .some _ => pending | .none => .some here)
         else pending;
       Web.Selfhost.splitGo textLen rest depth inMutual pending acc
@@ -245,7 +245,7 @@ partial def Web.Selfhost.splitGo (textLen : Nat) (lines : List (Nat × String))
       Web.Selfhost.splitGo textLen rest 0 inMutual pending acc
     else if Web.Selfhost.continues line then
       Web.Selfhost.splitGo textLen rest 0 inMutual pending acc
-    else if String.startsWith line "@[" && Bool.not (Web.Selfhost.attrHasBody line) then
+    else if Text.String.startsWith line "@[" && Bool.not (Web.Selfhost.attrHasBody line) then
       let pending : Option Nat := match pending with
         | .some _ => pending | .none => .some here;
       Web.Selfhost.splitGo textLen rest 0 inMutual pending acc
@@ -284,7 +284,7 @@ def Web.Selfhost.capabilitiesJson : String :=
 
 /-- The top-level commands of `text`, as JSON. -/
 def Web.Selfhost.commandsJson (text : String) : String :=
-  Json.render (Json.mkArr (List.map Web.Selfhost.commandJson
+  Json.render (Json.mkArr (Text.List.map Web.Selfhost.commandJson
     (Web.Selfhost.splitGo (Web.EditorModel.length text) (Web.Selfhost.lines text) 0 .false .none [])))
 
 -- ## The engine's lines
@@ -292,9 +292,9 @@ def Web.Selfhost.commandsJson (text : String) : String :=
 /-- `wiz_playground_eval`'s output: `pgJoin` ends every line with `"\n"`, and a command
 may print an empty line, so only the final empty piece is dropped. -/
 def Web.Selfhost.outputLines (out : String) : List String :=
-  let ls := String.splitOn out "\n";
-  match List.reverse ls with
-  | .cons last rest => if String.isEmpty last then List.reverse rest else ls
+  let ls := Text.String.splitOn out "\n";
+  match Text.List.reverse ls with
+  | .cons last rest => if Text.String.isEmpty last then Text.List.reverse rest else ls
   | .nil => []
 
 /-- The decimal digits from the start of `cs`, and the rest. -/
@@ -302,22 +302,22 @@ partial def Web.Selfhost.digitsGo (cs : List Char) (n : Nat) : Nat × List Char 
   match cs with
   | .nil => (n, [])
   | .cons c rest =>
-    if Char.isDigit c then Web.Selfhost.digitsGo rest (n * 10 + (Char.code c - 48))
+    if Text.Char.isDigit c then Web.Selfhost.digitsGo rest (n * 10 + (Char.code c - 48))
     else (n, cs)
 
 /-- A leading decimal number and the rest, if there is one. -/
 def Web.Selfhost.leadingNat (cs : List Char) : Option (Nat × List Char) :=
   match cs with
-  | .cons c rest => if Char.isDigit c then
+  | .cons c rest => if Text.Char.isDigit c then
       let r := Web.Selfhost.digitsGo (.cons c rest) 0; .some (r.1, r.2)
     else .none
   | .nil => .none
 
 /-- `parse error 57: …` → 57 (a code-point offset), as selfhost/Cli.wiz's `parseOff`. -/
 def Web.Selfhost.parseErrorOffset (line : String) : Option Nat :=
-  match String.stripPrefix line "parse error " with
+  match Text.String.stripPrefix line "parse error " with
   | .none => .none
-  | .some rest => match Web.Selfhost.leadingNat (String.chars rest) with
+  | .some rest => match Web.Selfhost.leadingNat (Text.String.chars rest) with
     | .none => .none
     | .some (n, after) => match after with
       | .cons c _ => if Nat.beq (Char.code c) 58 then .some n else .none
@@ -325,20 +325,20 @@ def Web.Selfhost.parseErrorOffset (line : String) : Option Nat :=
 
 /-- A line's severity (1 error, 2 warning, 3 information). -/
 def Web.Selfhost.severityOf (line : String) : Nat :=
-  if String.startsWith line "error:" || String.startsWith line "parse error" then 1
-  else if String.startsWith line "warning:" then 2
+  if Text.String.startsWith line "error:" || Text.String.startsWith line "parse error" then 1
+  else if Text.String.startsWith line "warning:" then 2
   else 3
 
 /-- A line's message without the engine's prefix. -/
 def Web.Selfhost.messageOf (line : String) : String :=
-  if String.startsWith line "error: " then String.drop 7 line
-  else if String.startsWith line "warning: " then String.drop 9 line
-  else match String.stripPrefix line "parse error " with
-    | .some rest => match Web.Selfhost.leadingNat (String.chars rest) with
+  if Text.String.startsWith line "error: " then Text.String.drop 7 line
+  else if Text.String.startsWith line "warning: " then Text.String.drop 9 line
+  else match Text.String.stripPrefix line "parse error " with
+    | .some rest => match Web.Selfhost.leadingNat (Text.String.chars rest) with
       | .some (_, after) => match after with
         | .cons c tail => if Nat.beq (Char.code c) 58 then
-            let body := String.ofChars tail;
-            let body := if String.startsWith body " " then String.drop 1 body else body;
+            let body := Text.String.ofChars tail;
+            let body := if Text.String.startsWith body " " then Text.String.drop 1 body else body;
             String.append "parse error: " body
           else line
         | .nil => line
@@ -384,15 +384,15 @@ partial def Web.Selfhost.nthGo {A : Type} (k : Nat) : List A → Option A
 
 /-- The last element of a list, if any. -/
 def Web.Selfhost.last {A : Type} (xs : List A) : Option A :=
-  match List.reverse xs with
+  match Text.List.reverse xs with
   | .cons x _ => .some x
   | .nil => .none
 
 /-- The editor text and the Prelude prefix: a source without an `import` gets
 `import Prelude\n\n` (the page's rule, `Web.Draft.withPrelude`). -/
 def Web.Selfhost.preludeOf (text : String) : String × String :=
-  let hasImport := List.any (fun (p : Nat × String) =>
-    Web.Selfhost.startsWord (String.trimLeft p.2) "import") (Web.Selfhost.lines text);
+  let hasImport := Text.List.any (fun (p : Nat × String) =>
+    Web.Selfhost.startsWord (Text.String.trimLeft p.2) "import") (Web.Selfhost.lines text);
   match hasImport with
   | .true => (text, "")
   | .false => (String.append "import Prelude\n\n" text, "import Prelude\n\n")
@@ -410,16 +410,16 @@ def Web.Selfhost.preludeJson (text : String) : String :=
 partial def Web.Selfhost.diagnosticsOutputGo (i : Web.EditorModel.PositionIndex) (text : String)
     (commands : List Web.Selfhost.Command) (aligned : Bool) (placed : Nat)
     (k : Nat) (lines : List String) (acc : List Json) : List Json :=
-  if Nat.le placed k then List.reverse acc
+  if Nat.le placed k then Text.List.reverse acc
   else match lines with
-  | .nil => List.reverse acc
+  | .nil => Text.List.reverse acc
   | .cons line rest =>
     let severity := Web.Selfhost.severityOf line;
     let command : Option Web.Selfhost.Command := if aligned then Web.Selfhost.nthGo k commands else .none;
     let keep : Bool := if Nat.beq severity 3 then
         (match command with
           | .some c => c.result
-          | .none => .false : Bool) && Bool.not (String.isEmpty line)
+          | .none => .false : Bool) && Bool.not (Text.String.isEmpty line)
       else .true;
     let acc := if keep then
         let message := match command with
@@ -443,7 +443,7 @@ def Web.Selfhost.diagnosticsOutputJson (text output : String) : String :=
   let i := Web.EditorModel.index text;
   let p := Web.Selfhost.preludeOf text;
   let lines := Web.Selfhost.outputLines output;
-  let commands := List.filter (fun c => Bool.not c.silent)
+  let commands := Text.List.filter (fun c => Bool.not c.silent)
     (Web.Selfhost.splitGo (Web.EditorModel.length text) (Web.Selfhost.lines text) 0 .false .none []);
   let last := Web.Selfhost.last lines;
   let parseAt : Option Nat := match last with
@@ -486,7 +486,7 @@ def Web.Selfhost.parseCheck (json : String) : String :=
 partial def Web.Selfhost.diagnosticsCheckGo (i : Web.EditorModel.PositionIndex) (text prefix : String)
     (lines : List Json) (acc : List Json) : List Json :=
   match lines with
-  | .nil => List.reverse acc
+  | .nil => Text.List.reverse acc
   | .cons line rest =>
     let raw := Json.getStr line "text";
     let severity := match Json.get line "sev" with
@@ -508,7 +508,7 @@ partial def Web.Selfhost.diagnosticsCheckGo (i : Web.EditorModel.PositionIndex) 
       let known := Web.EditorModel.hasNat line "off";
       let at := if known then Web.Selfhost.editorOffset text prefix (Json.getNat line "off") else 0;
       let keep : Bool := if Nat.beq severity 3 then
-          Bool.not (String.isEmpty raw) && known &&
+          Bool.not (Text.String.isEmpty raw) && known &&
           Web.Selfhost.isResult (Web.EditorModel.slice i at i.length)
         else .true;
       let acc := if keep then
@@ -572,7 +572,7 @@ def Web.Selfhost.completionItem (d : Json) : Json :=
   let label := Json.getStr d "label";
   let kind := Json.getNat d "kind";
   let detail := Json.getStr d "detail";
-  if String.isEmpty detail then
+  if Text.String.isEmpty detail then
     Json.mkObj [("label", Json.mkStr label), ("kind", Json.ofNat kind)]
   else
     Json.mkObj [("label", Json.mkStr label), ("kind", Json.ofNat kind),
@@ -581,11 +581,11 @@ def Web.Selfhost.completionItem (d : Json) : Json :=
 /-- The declarations whose label starts with `prefix` (case-insensitive), capped. -/
 def Web.Selfhost.filterDeclarations (decls : List Json) (prefix : String) (limit : Nat) : List Json :=
   let want := Web.EditorModel.lower prefix;
-  let matched := List.filter (fun d =>
+  let matched := Text.List.filter (fun d =>
     let label := Json.getStr d "label";
-    Bool.not (String.isEmpty label) &&
-    (String.isEmpty want || String.startsWith (Web.EditorModel.lower label) want)) decls;
-  if Nat.beq limit 0 then matched else List.take limit matched
+    Bool.not (Text.String.isEmpty label) &&
+    (Text.String.isEmpty want || Text.String.startsWith (Web.EditorModel.lower label) want)) decls;
+  if Nat.beq limit 0 then matched else Text.List.take limit matched
 
 /-- The names whose label starts with `prefix`, as completion items (`limit` 0 = all). -/
 def Web.Selfhost.filterCompletionsJson (names prefix limit : String) : String :=
@@ -593,7 +593,7 @@ def Web.Selfhost.filterCompletionsJson (names prefix limit : String) : String :=
     | .ok j => Json.asList j
     | .error _ => [];
   let matched := Web.Selfhost.filterDeclarations decls prefix (Web.EditorModel.natOf limit);
-  Json.render (Json.mkArr (List.map Web.Selfhost.completionItem matched))
+  Json.render (Json.mkArr (Text.List.map Web.Selfhost.completionItem matched))
 
 /-- The position a JSON object names (`{line, character}`). -/
 def Web.Selfhost.positionOfJson (j : Json) : Web.EditorModel.Position :=
@@ -613,7 +613,7 @@ def Web.Selfhost.completionEdit (range : Json) (d : Json) : Json :=
   -- produced it.
   let detail := Json.getStr d "detail";
   let base := [("label", Json.mkStr label), ("kind", Json.ofNat (Json.getNat d "kind"))];
-  let base := if String.isEmpty detail then base else List.append base [("detail", Json.mkStr detail)];
+  let base := if Text.String.isEmpty detail then base else List.append base [("detail", Json.mkStr detail)];
   Json.mkObj (List.append base [("textEdit",
     Json.mkObj [("range", range), ("newText", Json.mkStr label)])])
 
@@ -631,7 +631,7 @@ def Web.Selfhost.completionJson (text index position : String) : String :=
   let range := Web.EditorModel.lspRange i prefix.1 offset;
   Json.render (Json.mkObj
     [ ("isIncomplete", Json.mkBool .false)
-    , ("items", Json.mkArr (List.map (Web.Selfhost.completionEdit range) matched)) ])
+    , ("items", Json.mkArr (Text.List.map (Web.Selfhost.completionEdit range) matched)) ])
 
 /-- The declaration a source name denotes, as JSON (`"null"` when there is none). -/
 def Web.Selfhost.declarationJson (text index name : String) : String :=
@@ -649,14 +649,14 @@ def Web.Selfhost.hoverJson (text index position : String) : String :=
   let start := Web.Selfhost.wordStartGo us at;
   let stop := Web.Selfhost.wordEndGo us i.length at;
   let word := Web.EditorModel.slice i start stop;
-  if String.isEmpty word then "null"
+  if Text.String.isEmpty word then "null"
   else match Json.parse (Web.Selfhost.declarationJson text index word) with
     | .error _ => "null"
     | .ok j => if Json.isNull j then "null"
       else
         let label := Json.getStr j "label";
         let detail := Json.getStr j "detail";
-        let signature := if String.isEmpty detail then label
+        let signature := if Text.String.isEmpty detail then label
           else String.append label (String.append " : " detail);
         Json.render (Json.mkObj
           [ ("contents", Json.mkObj
@@ -678,7 +678,7 @@ def Web.Selfhost.definitionJson (text index position uri : String) : String :=
   let start := Web.Selfhost.wordStartGo us at;
   let stop := Web.Selfhost.wordEndGo us i.length at;
   let word := Web.EditorModel.slice i start stop;
-  if String.isEmpty word then "null"
+  if Text.String.isEmpty word then "null"
   else match Json.parse (Web.Selfhost.declarationJson text index word) with
     | .error _ => "null"
     | .ok j => if Json.isNull j then "null"

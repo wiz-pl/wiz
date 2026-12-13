@@ -73,12 +73,12 @@ structure Args.Flag where
 /-- A switch `--long` (and `-short`, when `short` is not empty). Its name is `long`, or
 `short` when there is no long spelling. -/
 def Args.Flag.on (long short : String) : Args.Flag :=
-  Args.Flag.mk (if String.isEmpty long then short else long) long short .false
+  Args.Flag.mk (if Text.String.isEmpty long then short else long) long short .false
 
 /-- A flag with an argument: `--long V`, `--long=V`, `-short V` or `-shortV`. Its name
 is `long`, or `short` when there is no long spelling. -/
 def Args.Flag.arg (long short : String) : Args.Flag :=
-  Args.Flag.mk (if String.isEmpty long then short else long) long short .true
+  Args.Flag.mk (if Text.String.isEmpty long then short else long) long short .true
 
 /-- What a command line may contain: its flags and its subcommands. `commands` being
 empty means there is no subcommand and every positional is data. -/
@@ -114,24 +114,24 @@ structure Args.Parsed where
 
 /-- The value of the value flag `name`, if it was given. -/
 def Args.Parsed.value (p : Args.Parsed) (name : String) : Option String :=
-  String.lookup name p.values
+  Text.String.lookup name p.values
 
 /-- Whether the switch `name` was given (repetition is idempotent). -/
-def Args.Parsed.has (p : Args.Parsed) (name : String) : Bool := String.elem name p.switches
+def Args.Parsed.has (p : Args.Parsed) (name : String) : Bool := Text.String.elem name p.switches
 
 /-- The first flag with the long spelling `name`. -/
 def Args.findLong (flags : List Args.Flag) (name : String) : Option Args.Flag :=
-  List.find (fun f => String.eq f.long name) flags
+  Text.List.find (fun f => Text.String.eq f.long name) flags
 
 /-- The first flag with the short spelling `letter` (one character, without `-`). -/
 def Args.findShort (flags : List Args.Flag) (letter : String) : Option Args.Flag :=
-  List.find (fun f => String.eq f.short letter) flags
+  Text.List.find (fun f => Text.String.eq f.short letter) flags
 
 /-- Record a value flag: replace an earlier value of the same name, so the last
 occurrence is the one `Args.Parsed.value` finds. -/
 def Args.setValue (p : Args.Parsed) (name : String) (v : String) : Args.Parsed :=
-  {p with values := .cons (name, v) (List.filter (fun kv =>
-    Bool.not (String.eq kv.1 name)) p.values)}
+  {p with values := .cons (name, v) (Text.List.filter (fun kv =>
+    Bool.not (Text.String.eq kv.1 name)) p.values)}
 
 /-- Record a switch (a second occurrence changes nothing). -/
 def Args.setSwitch (p : Args.Parsed) (name : String) : Args.Parsed :=
@@ -152,14 +152,14 @@ flag takes the rest of the token, or asks for the next argument when nothing is 
 def Args.parseShortChars (spec : Args.Spec) : List Char → Except Args.Usage Args.ShortResult
   | .nil => .ok (Args.ShortResult.mk .nil .none .none)
   | .cons c cs =>
-    let s := String.singleton c match Args.findShort spec.flags s with
+    let s := Text.String.singleton c match Args.findShort spec.flags s with
       | .none => .error (.unknownFlag ("-" ++ s))
       | .some f => match f.takesArg with
         | .false => match Args.parseShortChars spec cs with
           | .ok r => .ok (Args.ShortResult.mk (.cons f.name r.switches) r.value r.pending)
           | .error e => .error e
-        | .true => match String.isEmpty (String.ofChars cs) with
-          | .false => .ok (Args.ShortResult.mk .nil (.some (f.name, String.ofChars cs)) .none)
+        | .true => match Text.String.isEmpty (Text.String.ofChars cs) with
+          | .false => .ok (Args.ShortResult.mk .nil (.some (f.name, Text.String.ofChars cs)) .none)
           | .true => .ok (Args.ShortResult.mk .nil .none (.some (f.name, "-" ++ s)))
 
 /-- The state of the left-to-right scan. `pending` is a value flag (name and spelling)
@@ -182,33 +182,33 @@ def Args.addPositional (p : Args.Parsed) (a : String) : Args.Parsed :=
 the next argument (`--mem`). The value after `=` may contain further `=`; an empty
 value (`--mem=`) is a value. -/
 def Args.longStep (spec : Args.Spec) (st : Args.State) (a : String) : Args.State :=
-  let body := match String.stripPrefix a "--" with
+  let body := match Text.String.stripPrefix a "--" with
     | .some b => b
-    | .none => a match String.splitOn body "=" with
+    | .none => a match Text.String.splitOn body "=" with
       | .nil => {st with error := .some (.unknownFlag a)}
-      | [name] => match String.isEmpty name with
+      | [name] => match Text.String.isEmpty name with
         | .true => {st with error := .some (.unknownFlag a)}
         | .false => match Args.findLong spec.flags name with
           | .none => {st with error := .some (.unknownFlag ("--" ++ name))}
           | .some f => match f.takesArg with
             | .false => {st with parsed := Args.setSwitch st.parsed f.name}
             | .true => {st with pending := .some (f.name, "--" ++ name)}
-      | .cons name (.cons v more) => match String.isEmpty name with
+      | .cons name (.cons v more) => match Text.String.isEmpty name with
         | .true => {st with error := .some (.unknownFlag a)}
         | .false => match Args.findLong spec.flags name with
           | .none => {st with error := .some (.unknownFlag ("--" ++ name))}
           | .some f => match f.takesArg with
             | .false => {st with error := .some (.unexpectedValue ("--" ++ name))}
             | .true =>
-              {st with parsed := Args.setValue st.parsed f.name (String.intercalate "=" (.cons v more))}
+              {st with parsed := Args.setValue st.parsed f.name (Text.String.intercalate "=" (.cons v more))}
 
 /-- One short token (`-abc`, `-m6G`, `-m`): apply its switches and attached value, or
 leave a value flag pending for the next argument. -/
 def Args.shortStep (spec : Args.Spec) (st : Args.State) (a : String) : Args.State :=
-  match Args.parseShortChars spec (String.chars (String.drop 1 a)) with
+  match Args.parseShortChars spec (Text.String.chars (Text.String.drop 1 a)) with
   | .error e => {st with error := .some e}
   | .ok r =>
-    let p := List.foldl (fun (q : Args.Parsed) (name : String) =>
+    let p := Text.List.foldl (fun (q : Args.Parsed) (name : String) =>
       Args.setSwitch q name) st.parsed r.switches match r.value with
         | .some (name, v) => {st with parsed := Args.setValue p name v}
         | .none => match r.pending with
@@ -223,11 +223,11 @@ def Args.step (spec : Args.Spec) (st : Args.State) (a : String) : Args.State := 
     | .some (name, _) => {st with parsed := Args.setValue st.parsed name a, pending := .none}
     | .none => match st.terminated with
       | .true => {st with parsed := Args.addPositional st.parsed a}
-      | .false => match String.eq a "--" with
+      | .false => match Text.String.eq a "--" with
         | .true => {st with terminated := .true}
-        | .false => match String.startsWith a "--" with
+        | .false => match Text.String.startsWith a "--" with
           | .true => Args.longStep spec st a
-          | .false => match Bool.and (String.startsWith a "-") (Bool.not (String.eq a "-")) with
+          | .false => match Bool.and (Text.String.startsWith a "-") (Bool.not (Text.String.eq a "-")) with
             | .true => Args.shortStep spec st a
             | .false => {st with parsed := Args.addPositional st.parsed a}
 
@@ -241,14 +241,14 @@ def Args.finish (spec : Args.Spec) (st : Args.State) : Except Args.Usage Args.Pa
     match st.pending with
     | .some (_, spelling) => .error (.missingValue spelling)
     | .none =>
-      let p := {st.parsed with positionals := List.reverse st.parsed.positionals} match spec.commands with
+      let p := {st.parsed with positionals := Text.List.reverse st.parsed.positionals} match spec.commands with
         | .nil => .ok p
         | .cons _ _ => match p.positionals with
           | .nil => .ok p
-          | .cons first rest => match String.elem first spec.commands with
+          | .cons first rest => match Text.String.elem first spec.commands with
             | .true => .ok {p with command := .some first, positionals := rest}
             | .false => .error (.unknownCommand first)
 
 /-- Parse `args` against `spec`. Pure: the same arguments always give the same result. -/
 def Args.parse (spec : Args.Spec) (args : List String) : Except Args.Usage Args.Parsed :=
-  Args.finish spec (List.foldl (Args.step spec) Args.State.initial args)
+  Args.finish spec (Text.List.foldl (Args.step spec) Args.State.initial args)

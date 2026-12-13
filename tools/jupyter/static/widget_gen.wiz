@@ -16,10 +16,10 @@ import Web.Widget
 
 -- Set the readout to every event's value, and the widget that fired to its own value.
 def onEvent (e : Widget.Event) (ws : List Widget.Widget) : List Widget.Widget :=
-  List.map (fun w =>
-    match String.eq w.id "readout" with
+  Text.List.map (fun w =>
+    match Text.String.eq w.id "readout" with
     | .true => Widget.setValue w e.value
-    | .false => match String.eq w.id e.widget with
+    | .false => match Text.String.eq w.id e.widget with
       | .true => Widget.setValue w e.value
       | .false => w) ws
 

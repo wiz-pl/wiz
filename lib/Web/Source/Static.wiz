@@ -59,7 +59,7 @@ def Web.Source.Static.Source.Static.decodeColumns (j : Json) : List (String × S
 /-- One file object. `text` is required; a file without it is skipped by the caller. -/
 def Web.Source.Static.Source.Static.decodeFile (j : Json) : Option Web.Source.Model.Source.File :=
   let id := Json.getStr j "id";
-  match String.isEmpty id with
+  match Text.String.isEmpty id with
   | .true => .none
   | .false => .some (Web.Source.Model.Source.File.mk id (Json.getStr j "path")
       (Json.getStr j "language") (Json.getStr j "text") (Json.getNat j "lines"))
@@ -79,7 +79,7 @@ def Web.Source.Static.Source.Static.decodeFact (j : Json) : Option Web.Source.Mo
 /-- One finding object. -/
 def Web.Source.Static.Source.Static.decodeFinding (j : Json) : Option Web.Source.Model.Source.Finding :=
   let id := Json.getStr j "id";
-  match String.isEmpty id with
+  match Text.String.isEmpty id with
   | .true => .none
   | .false =>
     let span := match Web.Source.Static.Source.Static.decodeSpan (match Json.get j "span" with
@@ -140,7 +140,7 @@ def Web.Source.Static.Source.Static.decodeAnswer (text : String) : Option Web.So
     .some (Web.Source.Model.Source.Answer.mk (Json.getStr j "request") status (Json.getStr j "fileId")
       span (Json.getStr j "spanText") (Json.getStr j "title") (Json.getStr j "rule") (Json.getStr j "severity")
       (Json.getStr j "findingId")
-      (List.map Web.Source.Static.Source.Static.decodeLine (Json.getList j "lines"))
+      (Text.List.map Web.Source.Static.Source.Static.decodeLine (Json.getList j "lines"))
       (Web.Source.Static.Source.Static.mapSome Web.Source.Static.Source.Static.decodeFact (Json.getList j "rows"))
       (Web.Source.Static.Source.Static.mapSome Web.Source.Static.Source.Static.decodeFinding (Json.getList j "findings"))
       (Json.getStr j "raw"))

@@ -42,9 +42,9 @@ def concModelGroup : Group where
           "  Conc.take d1;\n" ++
           "  Conc.take d2;\n" ++
           "  Conc.take c\n" ++
-          "#eval Conc.Outcome.show Nat.repr (Conc.runRR 0 100 counter).outcome\n" ++
-          "#eval Conc.Report.show Nat.repr (Conc.check (Conc.Cfg.mk 0 100 1000) counter (Conc.returns (fun v => Nat.beq v 2)))\n" ++
-          "#eval Conc.Report.show Nat.repr (Conc.findDeadlock (Conc.Cfg.mk 0 100 1000) counter)\n")
+          "#eval Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 100 counter).outcome\n" ++
+          "#eval Conc.Report.show Text.Nat.repr (Conc.check (Conc.Cfg.mk 0 100 1000) counter (Conc.returns (fun v => Nat.beq v 2)))\n" ++
+          "#eval Conc.Report.show Text.Nat.repr (Conc.findDeadlock (Conc.Cfg.mk 0 100 1000) counter)\n")
           [
             "\"done 2\"",
             "\"ok: 39 runs, every interleaving\"",
@@ -68,9 +68,9 @@ def concModelGroup : Group where
           "  Conc.take d1;\n" ++
           "  Conc.take d2;\n" ++
           "  Conc.take c\n" ++
-          "#eval Conc.Outcome.show Nat.repr (Conc.runRR 0 100 lostUpdate).outcome\n" ++
-          "#eval Conc.Report.show Nat.repr (Conc.check (Conc.Cfg.mk 0 100 1000) lostUpdate (Conc.returns (fun v => Nat.beq v 2)))\n" ++
-          "#eval Conc.Outcome.show Nat.repr (Conc.run 0 100 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 1 (.cons 1 .nil))))))))) lostUpdate).outcome\n")
+          "#eval Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 100 lostUpdate).outcome\n" ++
+          "#eval Conc.Report.show Text.Nat.repr (Conc.check (Conc.Cfg.mk 0 100 1000) lostUpdate (Conc.returns (fun v => Nat.beq v 2)))\n" ++
+          "#eval Conc.Outcome.show Text.Nat.repr (Conc.run 0 100 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 1 (.cons 1 .nil))))))))) lostUpdate).outcome\n")
           [
             "\"done 2\"",
             "\"failed on run 5: done 1\\nscript [0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\\n0: newMVar m0\\n0: put m0 0\\n0: newMVar m1\\n0: newMVar m2\\n0: fork 1\\n0: fork 2\\n2: yield\\n2: yield\\n2: yield\\n1: take m0 = 0\\n2: yield\\n1: put m0 0\\n2: take m0 = 0\\n2: put m0 0\\n1: take m0 = 0\\n1: put m0 1\\n2: take m0 = 1\\n1: put m1 0\\n1: exit\\n0: take m1 = 0\\n2: put m0 1\\n2: put m2 0\\n2: exit\\n0: take m2 = 0\\n0: take m0 = 1\\n0: return 1\"",
@@ -91,9 +91,9 @@ def concModelGroup : Group where
           "  Conc.put b y;\n" ++
           "  Conc.put a x;\n" ++
           "  Conc.take d\n" ++
-          "#eval Conc.Outcome.show Nat.repr (Conc.runRR 0 100 lockOrder).outcome\n" ++
-          "#eval Conc.Report.show Nat.repr (Conc.findDeadlock (Conc.Cfg.mk 0 100 1000) lockOrder)\n" ++
-          "#eval Conc.Outcome.show Nat.repr (Conc.run 0 100 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 0 (.cons 1 (.cons 1 (.cons 1 .nil))))))))))) lockOrder).outcome\n")
+          "#eval Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 100 lockOrder).outcome\n" ++
+          "#eval Conc.Report.show Text.Nat.repr (Conc.findDeadlock (Conc.Cfg.mk 0 100 1000) lockOrder)\n" ++
+          "#eval Conc.Outcome.show Text.Nat.repr (Conc.run 0 100 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 0 (.cons 1 (.cons 1 (.cons 1 .nil))))))))))) lockOrder).outcome\n")
           [
             "\"done 0\"",
             "\"failed on run 19: deadlock (blocked: 0, 1)\\nscript [0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1]\\n0: newMVar m0\\n0: put m0 0\\n0: newMVar m1\\n0: put m1 0\\n0: newMVar m2\\n0: fork 1\\n0: take m0 = 0\\n1: yield\\n1: yield\\n1: yield\\n1: take m1 = 0\"",
@@ -109,11 +109,11 @@ def concModelGroup : Group where
           "  Conc.fork (spin 2);\n" ++
           "  spin 2;\n" ++
           "  Conc.ret 0\n" ++
-          "#eval Conc.Res.show Nat.repr (Conc.runRR 0 100 three)\n" ++
-          "#eval Conc.Outcome.show Nat.repr (Conc.runRR 0 5 three).outcome\n" ++
-          "#eval Conc.Report.show Nat.repr (Conc.check (Conc.Cfg.mk 0 5 1000) three (Conc.returns (fun v => .true)))\n" ++
-          "#eval Conc.Report.show Nat.repr (Conc.check (Conc.Cfg.mk 0 100 50) three (Conc.returns (fun v => .true)))\n" ++
-          "#eval Conc.Report.show Nat.repr (Conc.check (Conc.Cfg.mk 0 100 1000) three (Conc.returns (fun v => .true)))\n")
+          "#eval Conc.Res.show Text.Nat.repr (Conc.runRR 0 100 three)\n" ++
+          "#eval Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 5 three).outcome\n" ++
+          "#eval Conc.Report.show Text.Nat.repr (Conc.check (Conc.Cfg.mk 0 5 1000) three (Conc.returns (fun v => .true)))\n" ++
+          "#eval Conc.Report.show Text.Nat.repr (Conc.check (Conc.Cfg.mk 0 100 50) three (Conc.returns (fun v => .true)))\n" ++
+          "#eval Conc.Report.show Text.Nat.repr (Conc.check (Conc.Cfg.mk 0 100 1000) three (Conc.returns (fun v => .true)))\n")
           [
             "\"done 0\\nscript [0, 0, 0, 0, 0, 0, 0, 0]\\n0: fork 1\\n1: yield\\n0: fork 2\\n1: yield\\n1: exit\\n2: yield\\n0: yield\\n2: yield\\n2: exit\\n0: yield\\n0: return 0\"",
             "\"out of fuel\"",
@@ -127,11 +127,11 @@ def concModelGroup : Group where
           "  m ← Conc.newMVar;\n" ++
           "  Conc.fork (do v ← Conc.take m; Conc.put m v);\n" ++
           "  Conc.ret 5\n" ++
-          "#eval Conc.Res.show Nat.repr (Conc.runRR 0 100 orphan)\n" ++
+          "#eval Conc.Res.show Text.Nat.repr (Conc.runRR 0 100 orphan)\n" ++
           "def selfLock : Conc Nat Nat := do\n" ++
           "  m ← Conc.newMVar;\n" ++
           "  Conc.take m\n" ++
-          "#eval Conc.Res.show Nat.repr (Conc.runRR 0 100 selfLock)\n")
+          "#eval Conc.Res.show Text.Nat.repr (Conc.runRR 0 100 selfLock)\n")
           [
             "\"done 5\\nscript [0, 0]\\n0: newMVar m0\\n0: fork 1\\n0: return 5\"",
             "\"deadlock (blocked: 0)\\nscript [0]\\n0: newMVar m0\""
@@ -148,7 +148,7 @@ def concModelGroup : Group where
           "  d ← Conc.newMVar;\n" ++
           "  Conc.fork (Conc.andThen (holder Tok.mk) (Conc.put d 7));\n" ++
           "  Conc.take d\n" ++
-          "#eval Conc.Res.show Nat.repr (Conc.runRR 0 100 holdMain)\n")
+          "#eval Conc.Res.show Text.Nat.repr (Conc.runRR 0 100 holdMain)\n")
           [
             "\"done 7\\nscript [0, 0, 0, 0, 0, 0]\\n0: newMVar m0\\n0: fork 1\\n1: yield\\n1: yield\\n1: put m0 7\\n1: exit\\n0: take m0 = 7\\n0: return 7\""
           ] },

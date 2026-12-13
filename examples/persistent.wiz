@@ -112,7 +112,7 @@ def checkOrder : Nat :=
       [(10, 1), (20, 2), (30, 33), (40, 4), (50, 5), (60, 6), (70, 7), (80, 8), (90, 9),
        (100, 10)] then 0 else 128) c;
   let folded := Data.PMap.foldl (fun acc k v => Nat.add (Nat.mul acc 10) (Nat.add k v)) 0 m;
-  let listed := List.foldl (fun acc e => Nat.add (Nat.mul acc 10) (Nat.add e.1 e.2)) 0
+  let listed := Text.List.foldl (fun acc e => Nat.add (Nat.mul acc 10) (Nat.add e.1 e.2)) 0
     (Data.PMap.toList m);
   addChk (if Nat.beq folded listed then 0 else 256) c
 
@@ -186,7 +186,7 @@ def checkSets : Nat :=
   let c := addChk (if Data.PMap.PSet.contains (Data.PMap.PSet.erase s 5) 5 then 16 else 0) c;
   let c := addChk (if Nat.beq (Data.PMap.PSet.size (Data.PMap.PSet.erase s 5)) 9 then 0 else 32) c;
   let folded := Data.PMap.PSet.foldl (fun acc k => Nat.add (Nat.mul acc 10) k) 0 s;
-  let listed := List.foldl (fun acc k => Nat.add (Nat.mul acc 10) k) 0 (Data.PMap.PSet.toList s);
+  let listed := Text.List.foldl (fun acc k => Nat.add (Nat.mul acc 10) k) 0 (Data.PMap.PSet.toList s);
   addChk (if Nat.beq folded listed then 0 else 64) c
 
 -- ## 7. a generic key type: lexicographic pairs

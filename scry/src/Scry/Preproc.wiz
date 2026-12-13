@@ -70,23 +70,23 @@ structure Scry.Preproc.Marker where
 after the digits. -/
 partial def Scry.Preproc.digitsGo (acc : Nat) : List Char → Nat × List Char
   | .nil => (acc, .nil)
-  | .cons c rest => match Char.isDigit c with
+  | .cons c rest => match Text.Char.isDigit c with
     | .true => Scry.Preproc.digitsGo (Nat.add (Nat.mul acc 10) (Nat.sub (Char.code c) 48)) rest
     | .false => (acc, .cons c rest)
 
 /-- The characters up to the next `"`, and the rest after it. -/
 partial def Scry.Preproc.untilQuote : List Char → List Char → String × List Char
-  | .nil, acc => (String.ofChars (List.reverse acc), .nil)
-  | .cons c rest, acc => match Char.eq c (Char.mk 34) with
-    | .true => (String.ofChars (List.reverse acc), rest)
+  | .nil, acc => (Text.String.ofChars (Text.List.reverse acc), .nil)
+  | .cons c rest, acc => match Text.Char.eq c (Char.mk 34) with
+    | .true => (Text.String.ofChars (Text.List.reverse acc), rest)
     | .false => Scry.Preproc.untilQuote rest (.cons c acc)
 
 /-- The numbers in a marker's flag list (`"1 3 4"` → `[1, 3, 4]`). -/
 def Scry.Preproc.flagNumbers (s : String) : List Nat :=
-  List.filter (fun n => Nat.lt 0 n)
-    (List.map (fun w => match String.parseNat (String.trim w) with
+  Text.List.filter (fun n => Nat.lt 0 n)
+    (Text.List.map (fun w => match Text.String.parseNat (Text.String.trim w) with
       | .some n => n
-      | .none => 0) (String.splitOn s " "))
+      | .none => 0) (Text.String.splitOn s " "))
 
 /-- `2ⁿ`. Named to avoid a name clash with the library's bit operations. -/
 def Scry.Preproc.pow2 (n : Nat) : Nat := match n with
@@ -95,39 +95,39 @@ def Scry.Preproc.pow2 (n : Nat) : Nat := match n with
 
 /-- The flag mask (`1` and `2` set → 3) and whether flag `3` (system header) is present. -/
 def Scry.Preproc.flagMask (ns : List Nat) : Nat :=
-  List.foldl (fun acc n => Nat.add acc (Scry.Preproc.pow2 (Nat.sub n 1))) 0 ns
+  Text.List.foldl (fun acc n => Nat.add acc (Scry.Preproc.pow2 (Nat.sub n 1))) 0 ns
 
 /-- The body of a marker after its `#` (and optional `line` word). -/
 def Scry.Preproc.markerFrom (r : String) : Option Scry.Preproc.Marker :=
-  match String.chars r with
+  match Text.String.chars r with
   | .nil => .none
-  | .cons c rest => match Char.isDigit c with
+  | .cons c rest => match Text.Char.isDigit c with
     | .false => .none
     | .true =>
       let d := Scry.Preproc.digitsGo (Nat.sub (Char.code c) 48) rest;
-      let after := String.trimLeft (String.ofChars d.2);
-      match String.chars after with
+      let after := Text.String.trimLeft (Text.String.ofChars d.2);
+      match Text.String.chars after with
       | .nil => .some (Scry.Preproc.Marker.mk d.1 .none 0 .false)
-      | .cons q rest2 => match Char.eq q (Char.mk 34) with
+      | .cons q rest2 => match Text.Char.eq q (Char.mk 34) with
         | .true =>
           let qp := Scry.Preproc.untilQuote rest2 .nil;
-          let ns := Scry.Preproc.flagNumbers (String.ofChars qp.2);
+          let ns := Scry.Preproc.flagNumbers (Text.String.ofChars qp.2);
           .some (Scry.Preproc.Marker.mk d.1 (.some qp.1) (Scry.Preproc.flagMask ns)
-            (List.any (Nat.beq 3) ns))
+            (Text.List.any (Nat.beq 3) ns))
         | .false => .some (Scry.Preproc.Marker.mk d.1 .none 0 .false)
 
 /-- A preprocessor line marker (`# 12 "a.c" 1 3`, `#line 12 "a.c"`, `#line 12`), or
 `none` for an ordinary line (including `#pragma`, which is not a marker and is left for
 tree-sitter). -/
 def Scry.Preproc.markerOf (l : String) : Option Scry.Preproc.Marker :=
-  match String.chars (String.trimLeft l) with
+  match Text.String.chars (Text.String.trimLeft l) with
   | .nil => .none
-  | .cons c rest => match Char.eq c (Char.mk 35) with
+  | .cons c rest => match Text.Char.eq c (Char.mk 35) with
     | .false => .none
     | .true =>
-      let after := String.trimLeft (String.ofChars rest);
-      let r := match String.stripPrefix after "line" with
-        | .some x => String.trimLeft x
+      let after := Text.String.trimLeft (Text.String.ofChars rest);
+      let r := match Text.String.stripPrefix after "line" with
+        | .some x => Text.String.trimLeft x
         | .none => after;
       Scry.Preproc.markerFrom r
 
@@ -138,24 +138,24 @@ trailing newline yields a last, empty line. -/
 partial def Scry.Preproc.lineStartsGo : Nat → List String → List Nat
   | _, .nil => .nil
   | off, .cons l rest =>
-    .cons off (Scry.Preproc.lineStartsGo (Nat.add (Nat.add off (String.length l)) 1) rest)
+    .cons off (Scry.Preproc.lineStartsGo (Nat.add (Nat.add off (Text.String.length l)) 1) rest)
 
 /-- The line-start offsets of `s`. -/
-def Scry.Preproc.lineStarts (s : String) : List Nat := Scry.Preproc.lineStartsGo 0 (String.splitOn s "\n")
+def Scry.Preproc.lineStarts (s : String) : List Nat := Scry.Preproc.lineStartsGo 0 (Text.String.splitOn s "\n")
 
 /-- Line `i` (0-based) of `s`, without its newline. -/
 def Scry.Preproc.lineText (s : String) (starts : List Nat) (i : Nat) : String :=
-  let lo := WordArray.List.getD starts i (String.length s);
-  let nxt := WordArray.List.getD starts (Nat.succ i) (Nat.succ (String.length s));
-  let hi := match Nat.le nxt (String.length s) with
+  let lo := WordArray.List.getD starts i (Text.String.length s);
+  let nxt := WordArray.List.getD starts (Nat.succ i) (Nat.succ (Text.String.length s));
+  let hi := match Nat.le nxt (Text.String.length s) with
     | .true => Nat.sub nxt 1
-    | .false => String.length s;
-  String.take (Nat.sub hi lo) (String.drop lo s)
+    | .false => Text.String.length s;
+  Text.String.take (Nat.sub hi lo) (Text.String.drop lo s)
 
 /-- The first file index whose path is `p`, if any. -/
 def Scry.Preproc.pathIndexFrom (p : String) : Nat → List String → Option Nat
   | _, .nil => .none
-  | i, .cons q rest => match String.eq p q with
+  | i, .cons q rest => match Text.String.eq p q with
     | .true => .some i
     | .false => Scry.Preproc.pathIndexFrom p (Nat.succ i) rest
 
@@ -164,7 +164,7 @@ def Scry.Preproc.pathIndex (p : String) (l : List String) : Option Nat := Scry.P
 
 /-- The text supplied for path `p` (`""` when the caller did not supply one). -/
 def Scry.Preproc.textOfPaths (files : List (String × String)) (p : String) : String :=
-  match List.find (fun q => String.eq q.1 p) files with
+  match Text.List.find (fun q => Text.String.eq q.1 p) files with
   | .some q => q.2
   | .none => ""
 
@@ -184,7 +184,7 @@ def Scry.Preproc.utf8Length (c : Nat) : Nat :=
 /-- The UTF-8 length in bytes of `s` (its size on disk, and the space tree-sitter's
 offsets index). -/
 def Scry.Preproc.textByteLength (s : String) : Nat :=
-  List.foldl (fun acc c => Nat.add acc (Scry.Preproc.utf8Length (Char.code c))) 0 (String.chars s)
+  Text.List.foldl (fun acc c => Nat.add acc (Scry.Preproc.utf8Length (Char.code c))) 0 (Text.String.chars s)
 
 /-- `n` spaces, as a list (a helper of `Scry.Preproc.spaces`). -/
 partial def Scry.Preproc.spacesGo : Nat → List Char → List Char
@@ -192,7 +192,7 @@ partial def Scry.Preproc.spacesGo : Nat → List Char → List Char
   | .succ k, acc => Scry.Preproc.spacesGo k (.cons (Char.mk 32) acc)
 
 /-- `n` spaces. -/
-def Scry.Preproc.spaces (n : Nat) : String := String.ofChars (Scry.Preproc.spacesGo n .nil)
+def Scry.Preproc.spaces (n : Nat) : String := Text.String.ofChars (Scry.Preproc.spacesGo n .nil)
 
 /-- A blanked line: the same number of **UTF-8 bytes**, all spaces. Marker lines are
 blanked so tree-sitter never sees a directive, while every later byte offset stays
@@ -225,7 +225,7 @@ def Scry.Preproc.byteMapGo : List Char → Nat → WordArray.U32Array → WordAr
 
 /-- The byte→character map of `text`, built in one pass over its characters. -/
 def Scry.Preproc.ByteMap.ofString (text : String) : Scry.Preproc.ByteMap :=
-  Scry.Preproc.ByteMap.mk text (Scry.Preproc.byteMapGo (String.chars text) 0 WordArray.U32Array.empty)
+  Scry.Preproc.ByteMap.mk text (Scry.Preproc.byteMapGo (Text.String.chars text) 0 WordArray.U32Array.empty)
 
 /-- The UTF-8 size of the mapped text. -/
 def Scry.Preproc.ByteMap.byteLength (m : Scry.Preproc.ByteMap) : Nat :=
@@ -264,7 +264,7 @@ the code-point array with `charOfByte` instead. -/
 def Scry.Preproc.ByteMap.slice (m : Scry.Preproc.ByteMap) (start stop : Nat) : String :=
   let a := Scry.Preproc.ByteMap.charOfByte m start;
   let b := Scry.Preproc.ByteMap.charOfByte m stop;
-  String.take (Nat.sub b a) (String.drop a m.text)
+  Text.String.take (Nat.sub b a) (Text.String.drop a m.text)
 
 /-- The 1-based **character** column of byte `offset` on the line whose first byte is
 `lineStart`. A byte column would count a multibyte character as two or three. -/
@@ -361,12 +361,12 @@ the line map. `files` supplies the original text of a path the markers name (a m
 path maps by line and column with an empty byte range). -/
 def Scry.Preproc.preprocess (defaultPath : String) (raw : String)
     (files : List (String × String)) : Scry.Preproc.Preprocessed :=
-  let st := Scry.Preproc.scanLines files (String.splitOn raw "\n") (Scry.Preproc.scanStart files defaultPath);
-  let text := String.intercalate "\n" (List.reverse st.out);
+  let st := Scry.Preproc.scanLines files (Text.String.splitOn raw "\n") (Scry.Preproc.scanStart files defaultPath);
+  let text := Text.String.intercalate "\n" (Text.List.reverse st.out);
   Scry.Preproc.Preprocessed.mk text (Scry.Preproc.ByteMap.ofString text)
-    st.paths st.texts (List.map Scry.Preproc.ByteMap.ofString st.texts)
-    (List.reverse st.lineStart) (List.reverse st.lineFile) (List.reverse st.lineOrig)
-    (List.map Scry.Preproc.lineStarts st.texts) st.markers st.systemMarkers
+    st.paths st.texts (Text.List.map Scry.Preproc.ByteMap.ofString st.texts)
+    (Text.List.reverse st.lineStart) (Text.List.reverse st.lineFile) (Text.List.reverse st.lineOrig)
+    (Text.List.map Scry.Preproc.lineStarts st.texts) st.markers st.systemMarkers
 
 /-- The paths a preprocessor output names, in first-seen order (with `defaultPath`
 first). The caller reads these and passes the association back to `Scry.Preproc.preprocess`. -/
@@ -420,8 +420,8 @@ def Scry.Preproc.lineOrigin (pre : Scry.Preproc.Preprocessed) (p : Scry.Preproc.
   let text := WordArray.List.getD pre.texts p.file "";
   let starts := WordArray.List.getD pre.fileLines p.file .nil;
   let l := Scry.Preproc.lineText text starts (Nat.sub p.line 1);
-  let lead := Nat.sub (String.length l) (String.length (String.trimLeft l));
-  let len := String.length (String.trim l);
+  let lead := Nat.sub (Text.String.length l) (Text.String.length (Text.String.trimLeft l));
+  let len := Text.String.length (Text.String.trim l);
   let lo := Nat.add (WordArray.List.getD starts (Nat.sub p.line 1) 0) lead;
   let hi := Nat.add lo len;
   let fm := WordArray.List.getD pre.fileMaps p.file (Scry.Preproc.ByteMap.ofString "");
@@ -441,7 +441,7 @@ def Scry.Preproc.mapSpan (pre : Scry.Preproc.Preprocessed) (node start stop : Na
     | .false => .false
     | .true => match Nat.le a.off b.off with
       | .false => .false
-      | .true => String.eq ppTxt cand;
+      | .true => Text.String.eq ppTxt cand;
   match exact with
   | .true => Scry.Wil.Span.mk a.file a.off b.off node a.line a.col
   | .false => Scry.Preproc.lineOrigin pre a node
@@ -450,7 +450,7 @@ def Scry.Preproc.mapSpan (pre : Scry.Preproc.Preprocessed) (node start stop : Na
 -- ## Mapping many spans: the index built once
 
 /-- One original file's lookup data: its characters as words, its length in characters
-(`String.length`), its line-start offsets (character offsets), and its byte→character
+(`Text.String.length`), its line-start offsets (character offsets), and its byte→character
 map (spans are bytes; slices and columns are characters). -/
 structure Scry.Preproc.FileIndex where
   words : WordArray.U32Array
@@ -459,7 +459,7 @@ structure Scry.Preproc.FileIndex where
   map : Scry.Preproc.ByteMap
 
 /-- The tables `Scry.Preproc.mapSpan` reads, as arrays built once per unit. `Scry.Preproc.mapSpan` itself
-walks lists and `String.drop`s from the start of the file (a `String` is a `List Char`
+walks lists and `Text.String.drop`s from the start of the file (a `String` is a `List Char`
 in this runtime), so it is O(file) per span; mapping every node of a large file that way
 is quadratic. `Scry.Preproc.mapSpanAt` gives the same `Scry.Wil.Span` in O(log lines + span). -/
 structure Scry.Preproc.SpanIndex where
@@ -473,11 +473,11 @@ structure Scry.Preproc.SpanIndex where
 
 /-- The characters of `s` as words. -/
 def Scry.Preproc.wordsOf (s : String) : WordArray.U32Array :=
-  List.foldl (fun a c => WordArray.U32Array.push a (Word.U32.ofNat (Char.code c))) WordArray.U32Array.empty (String.chars s)
+  Text.List.foldl (fun a c => WordArray.U32Array.push a (Word.U32.ofNat (Char.code c))) WordArray.U32Array.empty (Text.String.chars s)
 
 /-- A list of naturals as a `WordArray.U64Array`. -/
 def Scry.Preproc.u64sOf (l : List Nat) : WordArray.U64Array :=
-  List.foldl (fun a n => WordArray.U64Array.push a (Word.U64.ofNat n)) WordArray.U64Array.empty l
+  Text.List.foldl (fun a n => WordArray.U64Array.push a (Word.U64.ofNat n)) WordArray.U64Array.empty l
 
 /-- One `Scry.Preproc.FileIndex` per file (texts, line tables and byte maps are parallel lists). -/
 def Scry.Preproc.fileIndexes : List String → List (List Nat) → List Scry.Preproc.ByteMap → List Scry.Preproc.FileIndex
@@ -490,9 +490,9 @@ def Scry.Preproc.fileIndexes : List String → List (List Nat) → List Scry.Pre
       | .cons _ rest => rest
       | .nil => (.nil : List Scry.Preproc.ByteMap);
     match ls with
-    | .nil => .cons (Scry.Preproc.FileIndex.mk (Scry.Preproc.wordsOf t) (String.length t) WordArray.U64Array.empty m)
+    | .nil => .cons (Scry.Preproc.FileIndex.mk (Scry.Preproc.wordsOf t) (Text.String.length t) WordArray.U64Array.empty m)
         (Scry.Preproc.fileIndexes ts (.nil : List (List Nat)) ms')
-    | .cons l rest => .cons (Scry.Preproc.FileIndex.mk (Scry.Preproc.wordsOf t) (String.length t)
+    | .cons l rest => .cons (Scry.Preproc.FileIndex.mk (Scry.Preproc.wordsOf t) (Text.String.length t)
         (Scry.Preproc.u64sOf l) m) (Scry.Preproc.fileIndexes ts rest ms')
 
 /-- Build the index of a preprocessed unit (O(text + files)). -/
@@ -542,7 +542,7 @@ def Scry.Preproc.posAt (ix : Scry.Preproc.SpanIndex) (off : Nat) : Scry.Preproc.
   let charOff := Nat.add lineOff (Nat.sub col 1);
   Scry.Preproc.Pos.mk file line col (Scry.Preproc.ByteMap.byteOfChar fi.map charOff)
 
-/-- `String.take k (String.drop s t)`'s length, for a text of `size` characters. -/
+/-- `Text.String.take k (Text.String.drop s t)`'s length, for a text of `size` characters. -/
 def Scry.Preproc.cutLen (size s k : Nat) : Nat :=
   match Nat.le k (Nat.sub size s) with
   | .true => k
@@ -552,7 +552,7 @@ def Scry.Preproc.cutLen (size s k : Nat) : Nat :=
 def Scry.Preproc.sliceText (a : WordArray.U32Array) (start len : Nat) : String :=
   match Nat.beq len 0 with
   | .true => ""
-  | .false => String.ofChars (List.map (fun x => Char.mk (Word.UIntN.toNat x))
+  | .false => Text.String.ofChars (Text.List.map (fun x => Char.mk (Word.UIntN.toNat x))
       (WordArray.U32Array.toList (WordArray.U32Array.slice a start len)))
 
 /-- Are words `a[i, i+n)` and `b[j, j+n)` equal? -/
@@ -563,7 +563,7 @@ partial def Scry.Preproc.wordsEqGo (a b : WordArray.U32Array) (i j n : Nat) : Bo
     | .false => .false
     | .true => Scry.Preproc.wordsEqGo a b (Nat.succ i) (Nat.succ j) k
 
-/-- `String.eq (take n (drop i A)) (take m (drop j B))` on word arrays, in O(n). -/
+/-- `Text.String.eq (take n (drop i A)) (take m (drop j B))` on word arrays, in O(n). -/
 def Scry.Preproc.sliceEq (a : WordArray.U32Array) (i n : Nat) (b : WordArray.U32Array) (j m : Nat) : Bool :=
   let la := Scry.Preproc.cutLen (WordArray.U32Array.size a) i n;
   let lb := Scry.Preproc.cutLen (WordArray.U32Array.size b) j m;
@@ -581,8 +581,8 @@ def Scry.Preproc.lineOriginAt (ix : Scry.Preproc.SpanIndex) (p : Scry.Preproc.Po
     | .true => Nat.sub nxt 1
     | .false => fi.len;
   let l := Scry.Preproc.sliceText fi.words lo0 (Scry.Preproc.cutLen fi.len lo0 (Nat.sub hi lo0));
-  let lead := Nat.sub (String.length l) (String.length (String.trimLeft l));
-  let len := String.length (String.trim l);
+  let lead := Nat.sub (Text.String.length l) (Text.String.length (Text.String.trimLeft l));
+  let len := Text.String.length (Text.String.trim l);
   let lo := Nat.add (Scry.Preproc.u64At fi.lines i 0) lead;
   let hi2 := Nat.add lo len;
   Scry.Wil.Span.mk p.file (Scry.Preproc.ByteMap.byteOfChar fi.map lo)

@@ -86,7 +86,7 @@ def fields : List (String × Json) :=
   , Json.field "clearedPage" (nest cleared)
   , Json.field "tabbedPage" (nest tabbed)
   , Json.field "defaultExampleId" (jstr Web.Examples.defaultExampleId)
-  , Json.field "examples" (Json.mkArr (List.map exampleJson Web.Examples.examples))
+  , Json.field "examples" (Json.mkArr (Text.List.map exampleJson Web.Examples.examples))
   , Json.field "customDraft" (jstr (Web.Draft.serializeDraft (Web.Draft.State.mk custom "")))
   , Json.field "listsFragment" (jstr (Web.Draft.encodeFragment listsState))
   , Json.field "segments" (jstr (Web.EditorModel.segmentsJsonText "def f : Nat := nope\n"

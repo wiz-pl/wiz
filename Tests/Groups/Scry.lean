@@ -63,7 +63,7 @@ def strataCase : IO Unit := do
     "def ops : Scry.LatOps Nat := Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq\n" ++
     "def p : Scry.Program Nat := Scry.Program.mk ops [1, 1, 1] [] [] " ++
     "[Scry.Rule.mk (Scry.Head.tuple 1 [Scry.Term.var 0]) [Scry.Atom.pos 0 [Scry.Term.var 0], Scry.Atom.neg 2 [Scry.Term.var 0]]]\n" ++
-    "#eval (match Scry.Program.check p with | .none => 999 | .some st => List.foldr (fun x acc => x * 10 + acc) 0 st)"
+    "#eval (match Scry.Program.check p with | .none => 999 | .some st => Text.List.foldr (fun x acc => x * 10 + acc) 0 st)"
   -- strata [0, 1, 0] read from the right by the fold: 010
   Elab.okLibs src ["10"]
 
@@ -85,7 +85,7 @@ def monoCase : IO Unit := do
   Elab.okLibs (base ++
     "#eval (match Scry.Program.obligationError prog good with | .none => 1 | .some _ => 0)") ["1"];
   Elab.okLibs (base ++
-    "#eval (match Scry.Program.obligationError prog bad with | .some e => if String.contains e \"not declared monotone\" then 1 else 0 | .none => 0)") ["1"];
+    "#eval (match Scry.Program.obligationError prog bad with | .some e => if Text.String.contains e \"not declared monotone\" then 1 else 0 | .none => 0)") ["1"];
   -- The checked evaluator refuses the gapped registration ...
   Elab.okLibs (base ++
     "#eval (match Scry.Eval.evalBudget prog (.some bad) .none db with | .none => 1 | .some _ => 0)") ["1"];

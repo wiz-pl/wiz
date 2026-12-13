@@ -59,7 +59,7 @@ def Scry.Store.rowEq : List Word.U64 → List Word.U64 → Bool
 
 /-- Whether `row` is one of `rows`. -/
 def Scry.Store.memRow (row : List Word.U64) (rows : List (List Word.U64)) : Bool :=
-  List.any (fun r => Scry.Store.rowEq row r) rows
+  Text.List.any (fun r => Scry.Store.rowEq row r) rows
 
 /-- A row hashed starting from `seed` (`Scry.Identity.fnvWords`; one row element is one
 word). A hash is only a bucket selector: equality is always checked against the stored
@@ -148,7 +148,7 @@ accumulator keeps the recursion in the library (the store's own well-founded che
 not have to relate two decreasing lists). -/
 def Scry.Store.TupleRel.addCols (cols : WordMap.U64Map (List (List Word.U64))) (row : List Word.U64) :
     WordMap.U64Map (List (List Word.U64)) :=
-  (List.foldl (fun (acc : Nat × WordMap.U64Map (List (List Word.U64))) (v : Word.U64) =>
+  (Text.List.foldl (fun (acc : Nat × WordMap.U64Map (List (List Word.U64))) (v : Word.U64) =>
     let key := Scry.Store.colKey acc.1 v;
     (Nat.succ acc.1,
       WordMap.U64Map.insert acc.2 key (.cons row (WordMap.U64Map.findD acc.2 key .nil))))
@@ -158,7 +158,7 @@ def Scry.Store.TupleRel.addCols (cols : WordMap.U64Map (List (List Word.U64))) (
 the right processes the oldest row first, so each bucket ends newest-first like the
 authoritative list. -/
 def Scry.Store.TupleRel.buildHashes (rows : List (List Word.U64)) : WordMap.U64Map (List (List Word.U64)) :=
-  List.foldr (fun (row : List Word.U64) (m : WordMap.U64Map (List (List Word.U64))) =>
+  Text.List.foldr (fun (row : List Word.U64) (m : WordMap.U64Map (List (List Word.U64))) =>
     let h := Scry.Store.hashRow row;
     WordMap.U64Map.insert m h (.cons row (WordMap.U64Map.findD m h .nil))) WordMap.U64Map.empty rows
 
@@ -173,7 +173,7 @@ def Scry.Store.TupleRel.sameArity (arity : Nat) : List (List Word.U64) → Bool
 def Scry.Store.TupleRel.buildCols (arity : Nat) (rows : List (List Word.U64)) :
     WordMap.U64Map (List (List Word.U64)) :=
   if Scry.Store.TupleRel.sameArity arity rows then
-    List.foldr (fun (row : List Word.U64) (cs : WordMap.U64Map (List (List Word.U64))) =>
+    Text.List.foldr (fun (row : List Word.U64) (cs : WordMap.U64Map (List (List Word.U64))) =>
       Scry.Store.TupleRel.addCols cs row) WordMap.U64Map.empty rows
   else WordMap.U64Map.empty
 
@@ -311,7 +311,7 @@ def Scry.Store.LatRel.setHashes {L : Type} (m : WordMap.U64Map (List (List Word.
 /-- Put the new value at every column's index for `key`. -/
 def Scry.Store.LatRel.addCols {L : Type} (cols : WordMap.U64Map (List (List Word.U64 × L)))
     (key : List Word.U64) (v : L) : WordMap.U64Map (List (List Word.U64 × L)) :=
-  (List.foldl (fun (acc : Nat × WordMap.U64Map (List (List Word.U64 × L))) (x : Word.U64) =>
+  (Text.List.foldl (fun (acc : Nat × WordMap.U64Map (List (List Word.U64 × L))) (x : Word.U64) =>
     let ck := Scry.Store.colKey acc.1 x;
     (Nat.succ acc.1,
       WordMap.U64Map.insert acc.2 ck
@@ -320,7 +320,7 @@ def Scry.Store.LatRel.addCols {L : Type} (cols : WordMap.U64Map (List (List Word
 
 def Scry.Store.LatRel.buildHashes {L : Type} (es : List (List Word.U64 × L)) :
     WordMap.U64Map (List (List Word.U64 × L)) :=
-  List.foldr (fun (e : List Word.U64 × L) (m : WordMap.U64Map (List (List Word.U64 × L))) =>
+  Text.List.foldr (fun (e : List Word.U64 × L) (m : WordMap.U64Map (List (List Word.U64 × L))) =>
     let h := Scry.Store.hashRow e.1;
     WordMap.U64Map.insert m h (.cons e (WordMap.U64Map.findD m h .nil))) WordMap.U64Map.empty es
 
@@ -333,7 +333,7 @@ def Scry.Store.LatRel.sameArity {L : Type} (arity : Nat) : List (List Word.U64 �
 def Scry.Store.LatRel.buildCols {L : Type} (arity : Nat) (es : List (List Word.U64 × L)) :
     WordMap.U64Map (List (List Word.U64 × L)) :=
   if Scry.Store.LatRel.sameArity arity es then
-    List.foldr (fun (e : List Word.U64 × L) (cs : WordMap.U64Map (List (List Word.U64 × L))) =>
+    Text.List.foldr (fun (e : List Word.U64 × L) (cs : WordMap.U64Map (List (List Word.U64 × L))) =>
       Scry.Store.LatRel.addCols cs e.1 e.2) WordMap.U64Map.empty es
   else WordMap.U64Map.empty
 

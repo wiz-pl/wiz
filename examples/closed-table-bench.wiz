@@ -19,7 +19,7 @@ def Bench.range : Nat → List Nat → List Nat
 def Bench.entry (i : Nat) : Nat := Nat.mod (i * i + 7 * i + 3) 251
 
 -- the table: 256 entries, computed
-def Bench.table : List Nat := List.map Bench.entry (Bench.range 256 .nil)
+def Bench.table : List Nat := Text.List.map Bench.entry (Bench.range 256 .nil)
 
 def Bench.nth : List Nat → Nat → Nat
   | .nil, _ => 0
@@ -63,7 +63,7 @@ def Bench.loop : Nat → Nat → Nat
     Bench.loop n (Nat.mod (acc + Bench.nth Bench.table a + Bench.read 8 Bench.rom a) 1000000007)
 
 def Bench.arg : List String → Nat
-  | .cons s _ => match String.parseNat s with
+  | .cons s _ => match Text.String.parseNat s with
     | .some n => n
     | .none => 100000
   | .nil => 100000

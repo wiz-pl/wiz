@@ -43,20 +43,20 @@ def corpusReport (cc : String) : Sys.EIO (Scry.ProjectReport × List Scry.QuireF
   Sys.EIO.pure (rep, Scry.rowsOfReport rep)
 
 def firstWord (s : String) : String :=
-  match String.splitOn (String.trim s) " " with
+  match Text.String.splitOn (Text.String.trim s) " " with
   | List.cons x _ => x
   | [] => s
 
 partial def rssLines : List String → Option Nat
   | [] => .none
   | List.cons l ls =>
-    match String.stripPrefix l "VmHWM:" with
-    | .some rest => String.parseNat (firstWord rest)
+    match Text.String.stripPrefix l "VmHWM:" with
+    | .some rest => Text.String.parseNat (firstWord rest)
     | .none => rssLines ls
 
 def peakRss : IO Nat := do
   text ← IO.readFile "/proc/self/status";
-  IO.pure (match rssLines (String.splitOn text "\n") with
+  IO.pure (match rssLines (Text.String.splitOn text "\n") with
     | .some n => n
     | .none => 0)
 

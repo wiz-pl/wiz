@@ -87,9 +87,9 @@ leaves the state alone. -/
 def Web.Landing.update (m : Web.Landing.Msg) (payload : String) (s : Web.Landing.State) : Web.Landing.State :=
   match m with
   | .choose =>
-    if String.eq payload "0" then { s with q := 0 }
-    else if String.eq payload "1" then { s with q := 1 }
-    else if String.eq payload "w" then { s with q := 2 }
+    if Text.String.eq payload "0" then { s with q := 0 }
+    else if Text.String.eq payload "1" then { s with q := 1 }
+    else if Text.String.eq payload "w" then { s with q := 2 }
     else s
 
 /-- The app the page mounts. -/

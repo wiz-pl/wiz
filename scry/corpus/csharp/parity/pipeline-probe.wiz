@@ -24,7 +24,7 @@ def first (fs : List Scry.RuleFinding) : Option Scry.RuleFinding :=
 
 def locText (rep : Scry.TaintCmd.TaintReport) (f : Scry.RuleFinding) : String :=
   match Scry.Sarif.originAt rep.origins f.func f.sink with
-  | .some o => Nat.repr o.line ++ ":" ++ Nat.repr o.column
+  | .some o => Text.Nat.repr o.line ++ ":" ++ Text.Nat.repr o.column
   | .none => "none"
 
 def firstBool (bs : List Bool) : Option Bool :=
@@ -33,10 +33,10 @@ def firstBool (bs : List Bool) : Option Bool :=
   | .nil => .none
 
 def memCount (rep : Scry.TaintCmd.TaintReport) (rule : String) : Nat :=
-  List.length (List.filter (fun b => String.eq b.rule rule) rep.memory)
+  List.length (Text.List.filter (fun b => Text.String.eq b.rule rule) rep.memory)
 
 def hasNote (rep : Scry.TaintCmd.TaintReport) (rule : String) : Bool :=
-  List.any (fun n => String.eq n.rule rule) rep.budgetNotes
+  Text.List.any (fun n => Text.String.eq n.rule rule) rep.budgetNotes
 
 def main : IO Unit := Sys.EIO.toIO (do
   cText ← Sys.FS.readFile "scry/tests/fixtures/taint-unsafe.c";
@@ -60,9 +60,9 @@ def main : IO Unit := Sys.EIO.toIO (do
       ok "parity: C has one finding" (Nat.beq (List.length rc.findings) 1);
       ok "parity: C# has one finding" (Nat.beq (List.length rs.findings) 1);
       ok "parity: both rules are command-injection"
-        (Bool.and (String.eq fc.rule "command-injection") (String.eq fs.rule fc.rule));
+        (Bool.and (Text.String.eq fc.rule "command-injection") (Text.String.eq fs.rule fc.rule));
       ok "parity: the sink is on the same line:column"
-        (String.eq (locText rc fc) (locText rs fs));
+        (Text.String.eq (locText rc fc) (locText rs fs));
       -- The fixture is a real command-injection derivation in both languages, so the
       -- tail must *certify* each finding. Requiring only "the statuses are equal" made
       -- `(false, false)` (a shared tail that certifies nothing) pass; a parity case must
@@ -74,7 +74,7 @@ def main : IO Unit := Sys.EIO.toIO (do
         | .some b => b
         | .none => .false);
       ok "parity: the rule id is the same"
-        (String.eq fc.rule fs.rule)
+        (Text.String.eq fc.rule fs.rule)
     | _, _ => ok "parity: both pipelines have a finding" .false;
     rc0 ← Scry.TaintCmd.analyzeStore { cOpts with maxRounds := .some 0 } 0 cText cIdx
       cc (Scry.CstStore.nodeCount cc);

@@ -29,10 +29,10 @@ inductive Int where
   | negSucc (n : Nat)
 builtin int := Int
 /-- Integers print as numerals: `#eval (-5 : Int)` is `-5`, not `.negSucc 4` (the
-`builtin int` printer's form, so the `Repr` output and the readback agree). -/
-instance : Repr Int := Repr.mk (fun i _ => match i with
-  | .ofNat n => Nat.repr n
-  | .negSucc n => String.append "-" (Nat.repr (Nat.succ n)))
+`builtin int` printer's form, so the `Text.Repr` output and the readback agree). -/
+instance : Text.Repr Int := Text.Repr.mk (fun i _ => match i with
+  | .ofNat n => Text.Nat.repr n
+  | .negSucc n => String.append "-" (Text.Nat.repr (Nat.succ n)))
 
 /-- `-n` for a natural number `n`: `Int.negOfNat 3 = -3`, `Int.negOfNat 0 = 0`. -/
 def Int.negOfNat : Nat → Int

@@ -42,7 +42,7 @@ def Web.Draft.utf8Char (c : Char) : List Nat :=
 
 /-- The UTF-8 bytes of a string. -/
 def Web.Draft.utf8Encode (s : String) : List Nat :=
-  List.concat (List.map Web.Draft.utf8Char (String.chars s))
+  Text.List.concat (Text.List.map Web.Draft.utf8Char (Text.String.chars s))
 
 /-- Whether `b` is a UTF-8 continuation byte (`10xxxxxx`). -/
 def Web.Draft.cont (b : Nat) : Bool := Nat.le 128 b && Nat.lt b 192
@@ -52,7 +52,7 @@ continuation, an overlong form, a surrogate or a code point above U+10FFFF) is `
 as `TextDecoder`'s `fatal` mode refuses it. -/
 partial def Web.Draft.decodeGo (bs : List Nat) (acc : List Nat) : Option (List Nat) :=
   match bs with
-  | .nil => .some (List.reverse acc)
+  | .nil => .some (Text.List.reverse acc)
   | .cons b rest =>
     if Nat.lt b 128 then Web.Draft.decodeGo rest (.cons b acc)
     else if Nat.le 194 b && Nat.lt b 224 then
@@ -86,7 +86,7 @@ partial def Web.Draft.decodeGo (bs : List Nat) (acc : List Nat) : Option (List N
 /-- Decode UTF-8 bytes into a string, or `none` if they are not valid UTF-8. -/
 def Web.Draft.utf8Decode (bs : List Nat) : Option String :=
   match Web.Draft.decodeGo bs .nil with
-  | .some cps => .some (.mk (List.map Char.mk cps))
+  | .some cps => .some (.mk (Text.List.map Char.mk cps))
   | .none => .none
 
 -- ## Base64url (RFC 4648 §5, no padding)
@@ -125,7 +125,7 @@ partial def Web.Draft.b64Go (bs : List Nat) : List Char :=
         , Web.Draft.b64Char (((a &&& 3) <<< 4) ||| (b >>> 4))
         , Web.Draft.b64Char (((b &&& 15) <<< 2) ||| (c >>> 6))
         , Web.Draft.b64Char (c &&& 63) ]
-        ++ Web.Draft.b64Go (List.drop 3 bs)
+        ++ Web.Draft.b64Go (Text.List.drop 3 bs)
 
 /-- Base64url of a string's UTF-8 bytes. -/
 def Web.Draft.base64UrlEncode (text : String) : String :=
@@ -136,7 +136,7 @@ character, a one-character remainder and non-zero padding bits are `none` (as th
 module refused `abc`-style aliases). -/
 partial def Web.Draft.b64DecodeGo (cs : List Char) (acc : List Nat) : Option (List Nat) :=
   match cs with
-  | .nil => .some (List.reverse acc)
+  | .nil => .some (Text.List.reverse acc)
   | .cons a r1 => match r1 with
     | .nil => .none
     | .cons b r2 =>
@@ -145,14 +145,14 @@ partial def Web.Draft.b64DecodeGo (cs : List Char) (acc : List Nat) : Option (Li
       match r2 with
       | .nil =>
         if Nat.beq va 256 || Nat.beq vb 256 || !(Nat.beq (vb &&& 15) 0) then .none
-        else .some (List.reverse (.cons ((va <<< 2) ||| (vb >>> 4)) acc))
+        else .some (Text.List.reverse (.cons ((va <<< 2) ||| (vb >>> 4)) acc))
       | .cons c r3 =>
         let vc := Web.Draft.b64Val c;
         match r3 with
         | .nil =>
           if Nat.beq va 256 || Nat.beq vb 256 || Nat.beq vc 256 ||
              !(Nat.beq (vc &&& 3) 0) then .none
-          else .some (List.reverse
+          else .some (Text.List.reverse
             (.cons ((va <<< 2) ||| (vb >>> 4))
               (.cons ((((vb &&& 15) <<< 4) ||| (vc >>> 2))) acc)))
         | .cons d r4 =>
@@ -167,7 +167,7 @@ partial def Web.Draft.b64DecodeGo (cs : List Char) (acc : List Nat) : Option (Li
 /-- A base64url string as its UTF-8 text, or `none` if it is not canonical base64url or
 not valid UTF-8. -/
 def Web.Draft.base64UrlDecode (text : String) : Option String :=
-  match Web.Draft.b64DecodeGo (String.chars text) .nil with
+  match Web.Draft.b64DecodeGo (Text.String.chars text) .nil with
   | .none => .none
   | .some bytes => Web.Draft.utf8Decode bytes
 
@@ -189,22 +189,22 @@ def Web.Draft.hex2 (n : Nat) : String :=
 /-- Percent-encode the bytes that are not URL-safe (the same set
 `encodeURIComponent` keeps; the ids the playground generates need no escape). -/
 def Web.Draft.percentEncode (s : String) : String :=
-  String.join (List.map (fun c =>
+  Text.String.join (Text.List.map (fun c =>
     let n := Char.code c;
     if (Nat.le 48 n && Nat.le n 57) || (Nat.le 65 n && Nat.le n 90) ||
        (Nat.le 97 n && Nat.le n 122) || Nat.beq n 45 || Nat.beq n 95 || Nat.beq n 46 ||
        Nat.beq n 33 || Nat.beq n 126 || Nat.beq n 42 || Nat.beq n 39 ||
        Nat.beq n 40 || Nat.beq n 41 then
-      String.singleton c
+      Text.String.singleton c
     else
-      "%" ++ Web.Draft.hex2 n) (String.chars s))
+      "%" ++ Web.Draft.hex2 n) (Text.String.chars s))
 
 /-- Decode `%XX` and `+`; a malformed `%` is kept as it is (a browser's
 `URLSearchParams` would not produce one, and the fragment is then rejected by
 `decodeFragment`). -/
 partial def Web.Draft.percentGo (cs : List Char) (acc : List Char) : List Char :=
   match cs with
-  | .nil => List.reverse acc
+  | .nil => Text.List.reverse acc
   | .cons c rest =>
     if Nat.beq (Char.code c) 43 then Web.Draft.percentGo rest (.cons (Char.mk 32) acc)
     else if Nat.beq (Char.code c) 37 then
@@ -216,30 +216,30 @@ partial def Web.Draft.percentGo (cs : List Char) (acc : List Char) : List Char :
     else Web.Draft.percentGo rest (.cons c acc)
 
 /-- The decoded form of one query component. -/
-def Web.Draft.percentDecode (s : String) : String := .mk (Web.Draft.percentGo (String.chars s) .nil)
+def Web.Draft.percentDecode (s : String) : String := .mk (Web.Draft.percentGo (Text.String.chars s) .nil)
 
 /-- Split `part` at its first `=`: `("key", "value")`, or `(part, "")` when there is
 none. -/
 partial def Web.Draft.splitPairGo : List Char → List Char → String × String
-  | .nil, key => (.mk (List.reverse key), "")
+  | .nil, key => (.mk (Text.List.reverse key), "")
   | .cons c rest, key =>
-    if Nat.beq (Char.code c) 61 then (.mk (List.reverse key), .mk rest)
+    if Nat.beq (Char.code c) 61 then (.mk (Text.List.reverse key), .mk rest)
     else Web.Draft.splitPairGo rest (.cons c key)
 
 /-- Split `part` at its first `=`. -/
 def Web.Draft.splitPair (part : String) : String × String :=
-  Web.Draft.splitPairGo (String.chars part) .nil
+  Web.Draft.splitPairGo (Text.String.chars part) .nil
 
 /-- The query parameters of a fragment (percent-decoded, in order). -/
 def Web.Draft.params (raw : String) : List (String × String) :=
-  List.map (fun part =>
+  Text.List.map (fun part =>
     let p := Web.Draft.splitPair part;
-    (Web.Draft.percentDecode p.1, Web.Draft.percentDecode p.2)) (String.splitOn raw "&")
+    (Web.Draft.percentDecode p.1, Web.Draft.percentDecode p.2)) (Text.String.splitOn raw "&")
 
 /-- The first value of `key`, if present. -/
 def Web.Draft.lookup (key : String) : List (String × String) → Option String
   | .nil => .none
-  | .cons kv rest => if String.eq kv.1 key then .some kv.2 else Web.Draft.lookup key rest
+  | .cons kv rest => if Text.String.eq kv.1 key then .some kv.2 else Web.Draft.lookup key rest
 
 -- ## The state
 
@@ -276,10 +276,10 @@ def Web.Draft.encodeFragment (s : Web.Draft.State) : String :=
 
 /-- The state a fragment encodes, or `none` when it is empty, unknown or malformed. -/
 def Web.Draft.decodeFragment (hash : String) : Option Web.Draft.State :=
-  let raw := match String.stripPrefix hash "#" with
+  let raw := match Text.String.stripPrefix hash "#" with
     | .some r => r
     | .none => hash;
-  if String.isEmpty raw then .none
+  if Text.String.isEmpty raw then .none
   else
     let ps := Web.Draft.params raw;
     match Web.Draft.lookup "preset" ps with
@@ -304,7 +304,7 @@ def Web.Draft.serializeDraft (s : Web.Draft.State) : String :=
   Json.render (Json.mkObj
     [ ("version", Json.ofNat Web.Draft.version)
     , ("code", Json.mkStr cur.code)
-    , ("preset", match String.isEmpty cur.preset with
+    , ("preset", match Text.String.isEmpty cur.preset with
         | .true => Json.mkNull
         | .false => Json.mkStr cur.preset)
     ])
@@ -330,10 +330,10 @@ def Web.Draft.parseDraft (raw : String) : Option Web.Draft.State :=
 
 /-- Whether one line starts with `import` as a word. -/
 def Web.Draft.hasImportLine (line : String) : Bool :=
-  let t := String.trimLeft line;
-  match String.stripPrefix t "import" with
+  let t := Text.String.trimLeft line;
+  match Text.String.stripPrefix t "import" with
   | .none => .false
-  | .some rest => match String.chars rest with
+  | .some rest => match Text.String.chars rest with
     | .nil => .true
     | .cons c _ =>
       let n := Char.code c;
@@ -343,7 +343,7 @@ def Web.Draft.hasImportLine (line : String) : Bool :=
 /-- Whether the text has an `import` at the start of a line (the same test as the
 page's `^\s*import\b`), so the embedded Prelude is added only when it is missing. -/
 def Web.Draft.hasImport (text : String) : Bool :=
-  List.any Web.Draft.hasImportLine (String.splitOn text "\n")
+  Text.List.any Web.Draft.hasImportLine (Text.String.splitOn text "\n")
 
 /-- `text` with the embedded Prelude when it has no import of its own, so a bare
 definition works as in `wiz check`. -/

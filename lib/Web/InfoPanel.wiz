@@ -45,7 +45,7 @@ def Web.InfoPanel.sectionView {M : Type} (s : Web.InfoPanel.Section M) : Web.Loo
 
 /-- The sections in order. -/
 def Web.InfoPanel.render {M : Type} (ss : List (Web.InfoPanel.Section M)) : Web.Loom.VNode M :=
-  Web.Loom.seq (List.map Web.InfoPanel.sectionView ss)
+  Web.Loom.seq (Text.List.map Web.InfoPanel.sectionView ss)
 
 /-- A model's sections. -/
 def Web.InfoPanel.model {M : Type} (ss : List (Web.InfoPanel.Section M)) : Web.InfoPanel.Model M :=
@@ -73,7 +73,7 @@ def Web.InfoPanel.severity (n : Nat) : String :=
 def Web.InfoPanel.diagnostics {M : Type} (ds : List Json) : Web.Loom.VNode M :=
   match ds with
   | .nil => Web.InfoPanel.nothing "no diagnostics"
-  | .cons _ _ => Web.Loom.el "div" [Web.Loom.class "diags"] (List.map (fun d =>
+  | .cons _ _ => Web.Loom.el "div" [Web.Loom.class "diags"] (Text.List.map (fun d =>
       let sev := Web.InfoPanel.severity (Json.getNat d "severity");
       let range := match Json.get d "range" with
         | .some r => r
@@ -91,7 +91,7 @@ def Web.InfoPanel.diagnostics {M : Type} (ds : List Json) : Web.Loom.VNode M :=
 /-- Hover lines as the live panel shows them: a rule, a `<pre class="sig">` code line
 (with `Web.Highlight` tokens when the answer carried spans) or a paragraph. -/
 def Web.InfoPanel.hoverLines {M : Type} (lines : List Web.Hover.Line) : Web.Loom.VNode M :=
-  Web.Loom.seq (List.map (fun l => match l.rule with
+  Web.Loom.seq (Text.List.map (fun l => match l.rule with
     | .true => Web.Loom.el "hr" [] []
     | .false => match l.code with
       | .true => Web.Loom.el "pre" [Web.Loom.class "sig"] [Web.Highlight.node l.text l.tokens]

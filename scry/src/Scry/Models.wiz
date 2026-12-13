@@ -54,7 +54,7 @@ The entries are a value, `Scry.Models.ModelPack`: a name, the pack's default lan
 `Scry.Models.ModelEntry` values keyed by `(name, arity, language, module)`. `none` in a key is a
 wildcard; a lookup picks the matching entry with the most concrete key fields and, on a
 tie, the first in the pack. `Scry.Models.defaultModels` is today's table with every field
-wildcarded, so its lookups are the old `List.find (String.eq m.name name)` exactly;
+wildcarded, so its lookups are the old `Text.List.find (Text.String.eq m.name name)` exactly;
 `Scry.Models.csModels` is the same table looked up in `c_sharp`. The lowering and the analyses
 take the pack as an argument (`Scry.lowerTUWithModels`, `Scry.analyzeModels`,
 `Scry.boundsCheckModels`, `Scry.lifetimeFindingsWithModels`), and the default spellings
@@ -176,7 +176,7 @@ structure Scry.Models.FnModel where
 
 /-- What a model entry is keyed by. `none` is a wildcard: the entry applies to every
 arity/language/module. A lookup prefers the most specific matching entry and, among
-equally specific ones, the first in the pack (the order `List.find` gave before the
+equally specific ones, the first in the pack (the order `Text.List.find` gave before the
 parameterisation). -/
 structure Scry.Models.ModelKey where
   /-- The external function name (`malloc`, `System.String.Concat`, …). -/
@@ -206,7 +206,7 @@ structure Scry.Models.ModelQuery where
 /-- A pack: named entries, the language it is the default for, and an optional shape
 fallback for names that are not static entries (train6's CLR getter/fluent/result
 rules). `Scry.Models.defaultModels` keys the core table wildcarded, so its core lookups are
-exactly the old `List.find (String.eq m.name name)`. -/
+exactly the old `Text.List.find (Text.String.eq m.name name)`. -/
 structure Scry.Models.ModelPack where
   name : String
   language : String
@@ -257,7 +257,7 @@ count, which is what expands a `copyArgs` effect (a format call has no fixed ari
 def Scry.Models.modelCopyPairs (m : Scry.Models.FnModel) (arity : Nat) : List (Nat × Nat) :=
   Scry.Models.modelFlat (fun e => match e with
     | .copy dst src => [(dst, src)]
-    | .copyArgs dst first => List.map (fun src => (dst, src))
+    | .copyArgs dst first => Text.List.map (fun src => (dst, src))
         (Scry.Models.modelRangeFrom (Nat.sub arity first) first)
     | _ => .nil) m.effects
 
@@ -265,7 +265,7 @@ def Scry.Models.modelCopyPairs (m : Scry.Models.FnModel) (arity : Nat) : List (N
 arity test is `count + 1 <= arity`, the same `arity >= 3` test the old
 `boundsCopyShape` applied to every shape. -/
 def Scry.Models.modelCopyBounds (m : Scry.Models.FnModel) (arity : Nat) : Option Scry.Models.CopyShape :=
-  match List.find (fun e => match e with
+  match Text.List.find (fun e => match e with
     | .copyBounds _ _ count => Nat.le (Nat.succ count) arity
     | _ => .false) m.effects with
   | .none => .none
@@ -274,7 +274,7 @@ def Scry.Models.modelCopyBounds (m : Scry.Models.FnModel) (arity : Nat) : Option
     | _ => .none
 
 def Scry.Models.modelAlloc (m : Scry.Models.FnModel) : Option Scry.Models.AllocShape :=
-  match List.find (fun e => match e with
+  match Text.List.find (fun e => match e with
     | .alloc _ _ => .true
     | _ => .false) m.effects with
   | .none => .none
@@ -283,7 +283,7 @@ def Scry.Models.modelAlloc (m : Scry.Models.FnModel) : Option Scry.Models.AllocS
     | _ => .none
 
 def Scry.Models.modelFreeArg (m : Scry.Models.FnModel) : Option Nat :=
-  match List.find (fun e => match e with
+  match Text.List.find (fun e => match e with
     | .free _ => .true
     | _ => .false) m.effects with
   | .none => .none
@@ -292,7 +292,7 @@ def Scry.Models.modelFreeArg (m : Scry.Models.FnModel) : Option Nat :=
     | _ => .none
 
 def Scry.Models.modelHasUnknown (m : Scry.Models.FnModel) : Bool :=
-  List.any (fun e => match e with
+  Text.List.any (fun e => match e with
     | .unknown => .true
     | _ => .false) m.effects
 
@@ -556,7 +556,7 @@ def Scry.Models.pureName (name : String) : Scry.Models.FnModel :=
   Scry.Models.FnModel.mk name "pure" .nil "modelled as pure: no taint, memory or allocation effect"
 
 def Scry.Models.pureModels : List Scry.Models.FnModel :=
-  List.map Scry.Models.pureName
+  Text.List.map Scry.Models.pureName
     [ "strlen", "strnlen", "strcmp", "strncmp", "strchr", "strrchr", "strstr"
     , "memcmp", "memchr", "atoi", "atol", "strtol", "strtoul", "strtod", "abs"
     , "isdigit", "isspace", "isalpha", "toupper", "tolower", "puts", "fputs"
@@ -792,19 +792,19 @@ def Scry.Models.csExternals : List Scry.Models.CsExternal :=
   ]
 
 def Scry.Models.csExternalOf (name : String) : Option Scry.Models.CsExternal :=
-  List.find (fun e => String.eq e.name name) Scry.Models.csExternals
+  Text.List.find (fun e => Text.String.eq e.name name) Scry.Models.csExternals
 
 /-- The call's result type from the C# value table, when the table knows it. -/
 def Scry.Models.csResultType (name : String) : Option String :=
   match Scry.Models.csExternalOf name with
-  | .some e => if String.eq e.result "?" then .none else .some e.result
+  | .some e => if Text.String.eq e.result "?" then .none else .some e.result
   | .none => .none
 
 /-- What `await` yields for a C# call, when the table knows it (`none` for a
 non-async call or an async call whose result type is unknown). -/
 def Scry.Models.csAwaitedType (name : String) : Option String :=
   match Scry.Models.csExternalOf name with
-  | .some e => if String.eq e.awaited "" then .none else .some e.awaited
+  | .some e => if Text.String.eq e.awaited "" then .none else .some e.awaited
   | .none => .none
 
 def Scry.Models.libcModels : List Scry.Models.FnModel :=
@@ -920,7 +920,7 @@ def Scry.Models.clrLast : List String → String
   | .cons x .nil => x
   | .cons _ rest => Scry.Models.clrLast rest
 
-def Scry.Models.clrLastSegment (name : String) : String := Scry.Models.clrLast (String.splitOn name ".")
+def Scry.Models.clrLastSegment (name : String) : String := Scry.Models.clrLast (Text.String.splitOn name ".")
 
 /-- Is this a CLR property getter? Every CLR member name the C# frontend emits contains a
 `.` (`T.get_P`, `?.get_P`), while a C identifier never does, so the shape rule cannot
@@ -928,7 +928,7 @@ capture a C function named `get_Foo`. A getter's only input is the receiver: it 
 value derived from it (taint reaches the result through `gen`), has no data argument to
 write through, and is not a source. `set_*` is *not* matched: a setter writes. -/
 def Scry.Models.clrIsGetter (name : String) : Bool :=
-  Bool.and (String.contains name ".") (String.startsWith (Scry.Models.clrLastSegment name) "get_")
+  Bool.and (Text.String.contains name ".") (Text.String.startsWith (Scry.Models.clrLastSegment name) "get_")
 
 /-- The shape rule `Scry.Models.clrModelOf` adds after the exact names: any CLR property getter
 (read), and the object-protocol member shapes (also reads on any receiver). A name that
@@ -965,17 +965,17 @@ def Scry.Models.clrResultNames : List String :=
   , "StatusCode", "Empty" ]
 
 def Scry.Models.clrMemberIn (names : List String) (name : String) : Bool :=
-  List.any (fun x => String.eq x (Scry.Models.clrLastSegment name)) names
+  Text.List.any (fun x => Text.String.eq x (Scry.Models.clrLastSegment name)) names
 
 /-- A fluent registration call (see `Scry.Models.clrFluentNames`); gated on a CLR name so a C
 function called `Produces` is untouched. -/
 def Scry.Models.clrIsFluent (name : String) : Bool :=
-  Bool.and (String.contains name ".") (Scry.Models.clrMemberIn Scry.Models.clrFluentNames name)
+  Bool.and (Text.String.contains name ".") (Scry.Models.clrMemberIn Scry.Models.clrFluentNames name)
 
 /-- A `TypedResults`/`Results` factory (see `Scry.Models.clrResultNames`). -/
 def Scry.Models.clrIsResult (name : String) : Bool :=
   Bool.and (Scry.Models.clrMemberIn Scry.Models.clrResultNames name)
-    (Bool.or (String.contains name "TypedResults.") (String.contains name "Results."))
+    (Bool.or (Text.String.contains name "TypedResults.") (Text.String.contains name "Results."))
 
 /-- Exact CLR read/projection names: the ones a receiver's shape does not reveal (a
 `String` member or a LINQ operator whose receiver type the lowering knows, and the
@@ -1082,7 +1082,7 @@ def Scry.Models.clrHttpSourceNames : List String :=
   ]
 
 def Scry.Models.clrHttpSources : List Scry.Models.FnModel :=
-  List.map Scry.Models.clrSource Scry.Models.clrHttpSourceNames
+  Text.List.map Scry.Models.clrSource Scry.Models.clrHttpSourceNames
 
 /-- A log write: the formatted line is written to the configured sink. The receiver
 (argument 0) and the variadic data arguments (1–8) are covered; a data argument from a
@@ -1107,12 +1107,12 @@ def Scry.Models.clrLogNames : List String :=
   ]
 
 def Scry.Models.clrLogModels : List Scry.Models.FnModel :=
-  List.map Scry.Models.clrLog Scry.Models.clrLogNames
+  Text.List.map Scry.Models.clrLog Scry.Models.clrLogNames
 
 def Scry.Models.clrModels : List Scry.Models.FnModel :=
   List.append Scry.Models.clrHttpSources (List.append Scry.Models.clrLogModels
     (List.cons Scry.Models.clrSourceReadLine (List.cons Scry.Models.clrAllocArrayNew
-      (List.map Scry.Models.clrRead Scry.Models.clrReadNames))))
+      (Text.List.map Scry.Models.clrRead Scry.Models.clrReadNames))))
 
 /-- A CLR model by exact name, then by the shape rules (property getter, object-protocol
 member, ASP.NET fluent registration, `TypedResults`/`Results` factory). The shape rules
@@ -1120,13 +1120,13 @@ only fire for a name that is not in the exact table and contains a `.`, so they 
 capture a C identifier; a unit-defined function is filtered by `Wil.findFunc` before the
 table is read at all. -/
 def Scry.Models.clrModelOf (name : String) : Option Scry.Models.FnModel :=
-  match List.find (fun m => String.eq m.name name) Scry.Models.clrModels with
+  match Text.List.find (fun m => Text.String.eq m.name name) Scry.Models.clrModels with
   | .some m => .some m
   | .none =>
     if Scry.Models.clrIsGetter name then .some (Scry.Models.clrRead name)
     else if Scry.Models.clrIsFluent name then .some (Scry.Models.clrFluent name)
     else if Scry.Models.clrIsResult name then .some (Scry.Models.clrRead name)
-    else match List.find (fun s => String.endsWith name s) Scry.Models.clrReadSuffixes with
+    else match Text.List.find (fun s => Text.String.endsWith name s) Scry.Models.clrReadSuffixes with
       | .some _ => .some (Scry.Models.clrRead name)
       | .none => .none
 
@@ -1141,10 +1141,10 @@ def Scry.Models.coreModels : List Scry.Models.FnModel :=
 value, so its index is built once here and every lookup is a bucket read. -/
 def Scry.Models.indexModelEntries (entries : List Scry.Models.ModelEntry) :
     Scry.Index.NameMap Scry.Models.ModelEntry :=
-  Scry.Index.NameMap.fromList (List.map (fun e => (e.key.name, e)) entries)
+  Scry.Index.NameMap.fromList (Text.List.map (fun e => (e.key.name, e)) entries)
 
 def Scry.Models.coreModelsByName : Scry.Index.NameMap Scry.Models.FnModel :=
-  Scry.Index.NameMap.fromList (List.map (fun m => (m.name, m)) Scry.Models.coreModels)
+  Scry.Index.NameMap.fromList (Text.List.map (fun m => (m.name, m)) Scry.Models.coreModels)
 
 /-- All model entries: the core C table and the CLR layer. `coreModels` stays a list
 for the external-coverage measurement; `defaultModels` is the keyed value the analyses
@@ -1161,8 +1161,8 @@ def Scry.Models.clrEntry (m : Scry.Models.FnModel) : Scry.Models.ModelEntry :=
     (Scry.Models.ModelKey.mk m.name .none (.some "c_sharp") .none) m
 
 def Scry.Models.modelEntries : List Scry.Models.ModelEntry :=
-  List.append (List.map Scry.Models.ModelEntry.anyModel Scry.Models.coreModels)
-    (List.map Scry.Models.clrEntry Scry.Models.clrModels)
+  List.append (Text.List.map Scry.Models.ModelEntry.anyModel Scry.Models.coreModels)
+    (Text.List.map Scry.Models.clrEntry Scry.Models.clrModels)
 
 /-- The default pack: train6's table, core entries wildcard-keyed and CLR entries keyed
 to `c_sharp`. Its fallback is the CLR shape rules, so a name-only C# lookup such as
@@ -1199,7 +1199,7 @@ def Scry.Models.ModelKey.specificity (k : Scry.Models.ModelKey) : Nat :=
 /-- Does this entry key answer this request? A `none` in the request means "not known
 here", so it matches every entry value; a `none` in the entry is a wildcard. -/
 def Scry.Models.ModelKey.matches (k : Scry.Models.ModelKey) (q : Scry.Models.ModelQuery) : Bool :=
-  Bool.and (String.eq k.name q.name)
+  Bool.and (Text.String.eq k.name q.name)
     (Bool.and
       (match q.arity with
         | .none => .true
@@ -1209,12 +1209,12 @@ def Scry.Models.ModelKey.matches (k : Scry.Models.ModelKey) (q : Scry.Models.Mod
       (Bool.and
         (match k.language with
           | .none => .true
-          | .some l => String.eq l q.language)
+          | .some l => Text.String.eq l q.language)
         (match q.module with
           | .none => .true
           | .some m => match k.module with
             | .none => .true
-            | .some n => String.eq m n)))
+            | .some n => Text.String.eq m n)))
 
 def Scry.Models.ModelPack.query (p : Scry.Models.ModelPack) (name : String) (arity : Option Nat)
     (module : Option String) : Scry.Models.ModelQuery :=
@@ -1223,7 +1223,7 @@ def Scry.Models.ModelPack.query (p : Scry.Models.ModelPack) (name : String) (ari
 /-- The most specific matching entry; on a tie the first one in the pack wins. -/
 def Scry.Models.ModelPack.find (p : Scry.Models.ModelPack) (q : Scry.Models.ModelQuery) :
     Option Scry.Models.ModelEntry :=
-  List.foldl (fun best e =>
+  Text.List.foldl (fun best e =>
     match Scry.Models.ModelKey.matches e.key q with
     | .false => best
     | .true => match best with
@@ -1259,7 +1259,7 @@ def Scry.Models.ModelPack.isModelledAt (p : Scry.Models.ModelPack) (name : Strin
   | .none => .false
 
 def Scry.Models.isUnknownModel (m : Scry.Models.FnModel) : Bool :=
-  Bool.or (Scry.Models.modelHasUnknown m) (String.eq m.family "unknown")
+  Bool.or (Scry.Models.modelHasUnknown m) (Text.String.eq m.family "unknown")
 
 /-- The explicit fallback: an unmodelled external has an `unknown` effect, never an empty
 effect list. -/
@@ -1361,7 +1361,7 @@ the table supplies the semantics, but a pack has to name the function (directly 
 a glob) before its result or argument is cleaned. That keeps the pack's spec-driven kill
 honest: a pack that omits `sanitize` does not get it from the model table. -/
 def Scry.Models.RulePack.trustsSanitiser (p : Scry.RulePack) (name : String) : Bool :=
-  List.any (fun r => List.any (fun pair => Scry.nameMatches pair.1 name) r.sanitisers)
+  Text.List.any (fun r => Text.List.any (fun pair => Scry.nameMatches pair.1 name) r.sanitisers)
     (Scry.RulePack.taintRules p)
 
 -- ## Model rules
@@ -1374,10 +1374,10 @@ def Scry.Models.modelRule (c : Scry.Models.SinkClass) : Scry.PackRule :=
     (Scry.Models.SinkClass.message c) .nil .nil .nil)
 
 def Scry.Models.RulePack.hasRule (p : Scry.RulePack) (id : String) : Bool :=
-  List.any (fun r => String.eq (Scry.PackRule.id r) id) p.rules
+  Text.List.any (fun r => Text.String.eq (Scry.PackRule.id r) id) p.rules
 
 def Scry.Models.RulePack.taintRuleById (p : Scry.RulePack) (id : String) : Option Scry.TaintRule :=
-  List.find (fun r => String.eq r.id id) (Scry.RulePack.taintRules p)
+  Text.List.find (fun r => Text.String.eq r.id id) (Scry.RulePack.taintRules p)
 
 /-- Add the model rule descriptors the pack does not already have. Idempotent, and it
 does not add source/sink/sanitiser lines: the sink facts come from the model table. -/
@@ -1386,40 +1386,40 @@ def Scry.Models.RulePack.withModels (p : Scry.RulePack) : Scry.RulePack :=
     fun acc c => match Scry.Models.RulePack.hasRule acc (Scry.Models.SinkClass.ruleId c) with
       | .true => acc
       | .false => Scry.RulePack.mk (List.append acc.rules [(Scry.Models.modelRule c)]);
-  List.foldl step p Scry.Models.modelSinkClasses
+  Text.List.foldl step p Scry.Models.modelSinkClasses
 
 -- ## Rendering (for diagnostics and docs)
 
 def Scry.Models.Effect.render : Scry.Models.Effect → String
   | .source r => "source " ++ Scry.ArgRef.show r
-  | .sink arg c => "sink " ++ Nat.repr arg ++ " (" ++ Scry.Models.SinkClass.show c ++ ")"
+  | .sink arg c => "sink " ++ Text.Nat.repr arg ++ " (" ++ Scry.Models.SinkClass.show c ++ ")"
   | .sanitise r => "sanitise " ++ Scry.ArgRef.show r
-  | .copy dst src => "copy " ++ Nat.repr dst ++ " <- " ++ Nat.repr src
-  | .copyArgs dst first => "copyArgs " ++ Nat.repr dst ++ " from " ++ Nat.repr first
+  | .copy dst src => "copy " ++ Text.Nat.repr dst ++ " <- " ++ Text.Nat.repr src
+  | .copyArgs dst first => "copyArgs " ++ Text.Nat.repr dst ++ " from " ++ Text.Nat.repr first
   | .copyBounds dst src count =>
-    "copyBounds " ++ Nat.repr dst
-      ++ (match src with | .none => "" | .some s => " <- " ++ Nat.repr s)
-      ++ " count " ++ Nat.repr count
+    "copyBounds " ++ Text.Nat.repr dst
+      ++ (match src with | .none => "" | .some s => " <- " ++ Text.Nat.repr s)
+      ++ " count " ++ Text.Nat.repr count
   | .alloc size count =>
-    "alloc" ++ (match size with | .some k => " size " ++ Nat.repr k | .none => "")
-      ++ (match count with | .some k => " count " ++ Nat.repr k | .none => "")
-  | .free arg => "free " ++ Nat.repr arg
+    "alloc" ++ (match size with | .some k => " size " ++ Text.Nat.repr k | .none => "")
+      ++ (match count with | .some k => " count " ++ Text.Nat.repr k | .none => "")
+  | .free arg => "free " ++ Text.Nat.repr arg
   | .unknown => "unknown"
 
 def Scry.Models.FnModel.render (m : Scry.Models.FnModel) : String :=
   m.name ++ " [" ++ m.family ++ "]: "
-    ++ String.intercalate "; " (List.map Scry.Models.Effect.render m.effects)
+    ++ Text.String.intercalate "; " (Text.List.map Scry.Models.Effect.render m.effects)
 
 -- ## Pack lint
 
 /-- A canonical key for the effects, used only to compare two entries. -/
 def Scry.Models.modelEffectsKey (m : Scry.Models.FnModel) : String :=
-  String.intercalate ";" (List.map Scry.Models.Effect.render m.effects)
+  Text.String.intercalate ";" (Text.List.map Scry.Models.Effect.render m.effects)
 
 /-- A stable spelling of an entry key (for diagnostics). -/
 def Scry.Models.ModelKey.render (k : Scry.Models.ModelKey) : String :=
   k.name
-    ++ (match k.arity with | .none => "(any)" | .some n => "/" ++ Nat.repr n)
+    ++ (match k.arity with | .none => "(any)" | .some n => "/" ++ Text.Nat.repr n)
     ++ (match k.language with | .none => "" | .some l => " [" ++ l ++ "]")
     ++ (match k.module with | .none => "" | .some m => " {" ++ m ++ "}")
 
@@ -1436,10 +1436,10 @@ def Scry.Models.optStrOverlap (a b : Option String) : Bool :=
   match a, b with
   | .none, _ => .true
   | _, .none => .true
-  | .some x, .some y => String.eq x y
+  | .some x, .some y => Text.String.eq x y
 
 def Scry.Models.ModelKey.overlaps (a b : Scry.Models.ModelKey) : Bool :=
-  Bool.and (String.eq a.name b.name)
+  Bool.and (Text.String.eq a.name b.name)
     (Bool.and (Scry.Models.optNatOverlap a.arity b.arity)
       (Bool.and (Scry.Models.optStrOverlap a.language b.language)
         (Scry.Models.optStrOverlap a.module b.module)))
@@ -1450,19 +1450,19 @@ table) describing the same call differently. `none` for the default pack, which 
 entry per name. -/
 def Scry.Models.ModelPack.conflictReports (p : Scry.Models.ModelPack) : List String :=
   let step := fun (acc : List Scry.Models.ModelEntry × List String) (e : Scry.Models.ModelEntry) =>
-    let older := List.filter (fun b => Bool.and
+    let older := Text.List.filter (fun b => Bool.and
         (Scry.Models.ModelKey.overlaps b.key e.key)
         (Bool.and
           (Nat.beq (Scry.Models.ModelKey.specificity b.key) (Scry.Models.ModelKey.specificity e.key))
-          (Bool.not (String.eq (Scry.Models.modelEffectsKey b.model)
+          (Bool.not (Text.String.eq (Scry.Models.modelEffectsKey b.model)
             (Scry.Models.modelEffectsKey e.model))))) acc.1;
-    let reports := List.map (fun b =>
+    let reports := Text.List.map (fun b =>
         "model conflict: " ++ Scry.Models.ModelKey.render e.key ++ " and "
           ++ Scry.Models.ModelKey.render b.key ++ " have different effects ("
           ++ Scry.Models.modelEffectsKey e.model ++ " vs " ++ Scry.Models.modelEffectsKey b.model
           ++ ")") older;
     (List.append acc.1 (List.cons e .nil), List.append acc.2 reports);
-  (List.foldl step ((.nil : List Scry.Models.ModelEntry), (.nil : List String)) p.entries).2
+  (Text.List.foldl step ((.nil : List Scry.Models.ModelEntry), (.nil : List String)) p.entries).2
 
 /-- The entries whose name never appears in `used`, the external names a corpus actually
 calls. The caller builds `used` (for the CLI, from the analysed program); this is the
@@ -1470,14 +1470,14 @@ dead-model report P4 asks for. A language/module-specific entry is dead when its
 is never used; a broader "did any language call it" check is intentionally not guessed. -/
 def Scry.Models.ModelPack.deadEntryList (p : Scry.Models.ModelPack) (used : List String) :
     List Scry.Models.ModelEntry :=
-  List.filter (fun e => Bool.not
-    (List.any (fun n => String.eq n e.key.name) used)) p.entries
+  Text.List.filter (fun e => Bool.not
+    (Text.List.any (fun n => Text.String.eq n e.key.name) used)) p.entries
 
 def Scry.Models.ModelPack.deadEntries (p : Scry.Models.ModelPack) (used : List String) :
     List Scry.Models.FnModel :=
-  List.map (fun e => e.model) (Scry.Models.ModelPack.deadEntryList p used)
+  Text.List.map (fun e => e.model) (Scry.Models.ModelPack.deadEntryList p used)
 
 def Scry.Models.ModelPack.deadReport (p : Scry.Models.ModelPack) (used : List String) : List String :=
-  List.map (fun e => "dead model: " ++ Scry.Models.ModelKey.render e.key
+  Text.List.map (fun e => "dead model: " ++ Scry.Models.ModelKey.render e.key
       ++ " (" ++ e.model.family ++ ") is never used on this corpus")
     (Scry.Models.ModelPack.deadEntryList p used)

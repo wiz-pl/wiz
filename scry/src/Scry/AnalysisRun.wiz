@@ -96,15 +96,15 @@ def Scry.AnalysisRun.runManifestOfText (text : String) : Except String Scry.Anal
 
 /-- The last path segment (the manifest's files are relative to its directory). -/
 def Scry.AnalysisRun.runBaseName (path : String) : String :=
-  match List.reverse (String.splitOn path "/") with
+  match Text.List.reverse (Text.String.splitOn path "/") with
   | .nil => path
   | .cons x _ => x
 
 /-- The parent directory of a path (`""` for a bare name). -/
 def Scry.AnalysisRun.runParentDir (path : String) : String :=
-  match List.reverse (String.splitOn path "/") with
+  match Text.List.reverse (Text.String.splitOn path "/") with
   | .nil => ""
-  | .cons _ rest => String.intercalate "/" (List.reverse rest)
+  | .cons _ rest => Text.String.intercalate "/" (Text.List.reverse rest)
 
 def Scry.AnalysisRun.runManifestPath (cache : Scry.ProjectCache.CacheOpts) (id : String) : String :=
   String.append cache.dir (String.append "/findings-"
@@ -123,8 +123,8 @@ def Scry.AnalysisRun.runSarifPath (cache : Scry.ProjectCache.CacheOpts) (id : St
 
 /-- Fold a string into a running digest. -/
 def Scry.AnalysisRun.runDigestStr (h : Word.U64) (s : String) : Word.U64 :=
-  List.foldl (fun acc c => Scry.Identity.fnvStep acc (Word.U64.ofNat (Char.code c)))
-    (Scry.Identity.fnvStep h (Word.U64.ofNat (String.length s))) (String.chars s)
+  Text.List.foldl (fun acc c => Scry.Identity.fnvStep acc (Word.U64.ofNat (Char.code c)))
+    (Scry.Identity.fnvStep h (Word.U64.ofNat (Text.String.length s))) (Text.String.chars s)
 
 /-- The run's input identity: project root, every unit's path, preprocessing and full
 CST digests, the original file paths/texts (origins), and the rule pack. The lowering's
@@ -132,15 +132,15 @@ version is `Scry.ProjectCache.cstFullDigest` plus the preprocessed text; rule ch
 canonical JSON. -/
 def Scry.AnalysisRun.runInputDigest (p : Scry.Project) (pack : Scry.RulePack) : String :=
   let h0 := Scry.AnalysisRun.runDigestStr Scry.Identity.fnvOffset p.root;
-  let h1 := List.foldl (fun acc u =>
+  let h1 := Text.List.foldl (fun acc u =>
     let a := Scry.AnalysisRun.runDigestStr acc u.path;
     let b := Scry.AnalysisRun.runDigestStr a (Scry.ProjectCache.lowerPreDigest u.pre);
     let c := Scry.AnalysisRun.runDigestStr b (Scry.ProjectCache.cstFullDigest u.store);
-    let d := List.foldl (fun x s => Scry.AnalysisRun.runDigestStr x s) c u.tu.paths;
-    List.foldl (fun x s => Scry.AnalysisRun.runDigestStr x s) d u.tu.files) h0 p.units;
-  let h2 := List.foldl (fun acc r =>
+    let d := Text.List.foldl (fun x s => Scry.AnalysisRun.runDigestStr x s) c u.tu.paths;
+    Text.List.foldl (fun x s => Scry.AnalysisRun.runDigestStr x s) d u.tu.files) h0 p.units;
+  let h2 := Text.List.foldl (fun acc r =>
     Scry.AnalysisRun.runDigestStr acc (Json.render (Scry.Sarif.ruleJson "c" r))) h1 pack.rules;
-  Nat.repr (Word.UIntN.toNat h2)
+  Text.Nat.repr (Word.UIntN.toNat h2)
 
 /-- Write the run's projections and manifest for the generation `cacheFindings` already
 committed. The rows are the same `QuireFindings` rows the index holds; the store basename
@@ -149,7 +149,7 @@ def Scry.AnalysisRun.saveAnalysisRun (cache : Scry.ProjectCache.CacheOpts) (id :
     (gen : Word.U64) (status : Nat) (rep : Scry.ProjectReport) : Sys.EIO Scry.AnalysisRun.RunManifest := do
   Scry.ProjectCache.mkdirp cache.dir;
   let rows := Scry.QuireFindings.fiDedupe (Scry.rowsOfReport rep);
-  let keys := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
+  let keys := Text.List.map Scry.QuireFindings.FindingsIndexRow.key rows;
   let fp := Scry.QuireFindings.fiPrint keys;
   let reportName := Scry.AnalysisRun.runBaseName (Scry.AnalysisRun.runReportPath cache id);
   let humanName := Scry.AnalysisRun.runBaseName (Scry.AnalysisRun.runHumanPath cache id);

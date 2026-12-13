@@ -10,9 +10,9 @@ the commands that make the instance. This module defines the derivers, and insta
 for the prelude's types.
 
 The classes themselves are owned by lib/Text.wiz (which imports only the Prelude, so
-`Text` and every library above it can use them without a cycle): `Inhabited` (a
-`default` value), `BEq` (boolean equality), `Repr` (a value as Wiz source) and
-`DecidableEq` (boolean equality, by the name the machine models use). Their derivers
+`Text` and every library above it can use them without a cycle): `Text.Inhabited` (a
+`default` value), `Text.BEq` (boolean equality), `Text.Repr` (a value as Wiz source) and
+`Text.DecidableEq` (boolean equality, by the name the machine models use). Their derivers
 are `Deriving.deriveInhabited`, `Deriving.deriveBEq`, `Deriving.deriveRepr` and `Deriving.deriveDecidableEq`. The
 `Derive.*` functions are the toolkit for writing a deriver of your own (see
 docs/stages/07-type-classes.md, exercise 7.2).
@@ -22,36 +22,36 @@ import Deriving
 
 inductive Color where
   | red | green | blue
-  deriving Inhabited, BEq, Repr
+  deriving Text.Inhabited, Text.BEq, Text.Repr
 
-#term Repr.repr (Inhabited.default : Color)   -- "Color.red"
-#term BEq.beq Color.red Color.blue            -- .false
+#term Text.Repr.repr (Text.Inhabited.default : Color)   -- "Color.red"
+#term Text.BEq.beq Color.red Color.blue            -- .false
 ```
 -/
 
--- Instances for the prelude's types. (`BEq String` and `DecidableEq String` are in
+-- Instances for the prelude's types. (`Text.BEq String` and `Text.DecidableEq String` are in
 -- lib/Text.wiz, which owns `String` and the classes.)
 
 /-- `0`. -/
-instance : Inhabited Nat := Inhabited.mk 0
+instance : Text.Inhabited Nat := Text.Inhabited.mk 0
 /-- `Nat.beq`. -/
-instance : BEq Nat := BEq.mk Nat.beq
-/-- `Nat.beq`, as `DecidableEq`. -/
-instance : DecidableEq Nat := DecidableEq.mk Nat.beq
+instance : Text.BEq Nat := Text.BEq.mk Nat.beq
+/-- `Nat.beq`, as `Text.DecidableEq`. -/
+instance : Text.DecidableEq Nat := Text.DecidableEq.mk Nat.beq
 /-- The unit value, `()`. -/
-instance : Repr Unit := Repr.mk (fun _ _ => "()")
+instance : Text.Repr Unit := Text.Repr.mk (fun _ _ => "()")
 
-/-- A decimal numeral (`Nat.repr`). -/
-instance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)
+/-- A decimal numeral (`Text.Nat.repr`). -/
+instance : Text.Repr Nat := Text.Repr.mk (fun n _ => Text.Nat.repr n)
 /-- The empty string. -/
-instance : Inhabited String := Inhabited.mk ""
+instance : Text.Inhabited String := Text.Inhabited.mk ""
 /-- A hexadecimal digit, lowercase: `Deriving.String.hexDigit 13` is `d`. -/
 def Deriving.String.hexDigit (d : Nat) : Char := match Nat.lt d 10 with
   | .true => Char.mk (Nat.add 48 d)
   | .false => Char.mk (Nat.add 87 d)
 /-- Two lowercase hexadecimal digits: `Deriving.String.hex2 13` is `0d` (the escape `\x0d`). -/
 def Deriving.String.hex2 (n : Nat) : String :=
-  String.ofChars (.cons (Deriving.String.hexDigit (Nat.div n 16)) (.cons (Deriving.String.hexDigit (Nat.mod n 16)) .nil))
+  Text.String.ofChars (.cons (Deriving.String.hexDigit (Nat.div n 16)) (.cons (Deriving.String.hexDigit (Nat.mod n 16)) .nil))
 /-- One character as it is written in a string literal: the escapes of the lexer
 (`\n`, `\t`, `\"`, `\\`, `\xHH` for a control character), otherwise the character. -/
 def Deriving.String.escapeChar (c : Char) : String :=
@@ -62,64 +62,64 @@ def Deriving.String.escapeChar (c : Char) : String :=
   if Nat.beq n 9 then "\\t" else
   if Nat.lt n 32 then String.append "\\x" (Deriving.String.hex2 n) else
   if Nat.beq n 127 then String.append "\\x" (Deriving.String.hex2 n) else
-  String.singleton c
+  Text.String.singleton c
 /-- The body of a string literal: every character escaped as the lexer reads it back. -/
 def Deriving.String.reprBody : String → String
-  | .mk cs => String.join (List.map Deriving.String.escapeChar cs)
+  | .mk cs => Text.String.join (Text.List.map Deriving.String.escapeChar cs)
 /-- The string in double quotes, with the lexer's escapes (`"a\nb"`). Escaping matters
-now that `#eval` prints a `Repr` result directly: the text is Wiz source. -/
-instance : Repr String := Repr.mk (fun s _ =>
+now that `#eval` prints a `Text.Repr` result directly: the text is Wiz source. -/
+instance : Text.Repr String := Text.Repr.mk (fun s _ =>
   String.append "\"" (String.append (Deriving.String.reprBody s) "\""))
 /-- The elements of a list as `x, y, z` (no brackets), each at the top level. -/
-def Deriving.List.reprItems {A : Type} [Repr A] : List A → String
+def Deriving.List.reprItems {A : Type} [Text.Repr A] : List A → String
   | .nil => ""
-  | [x] => Repr.reprPrec x 0
-  | .cons x xs => String.append (Repr.reprPrec x 0) (String.append ", " (Deriving.List.reprItems xs))
-/-- A list as `[x, y, z]`: the `Repr` instance's method for `List A` (so `#eval [1, 2, 3]`
+  | [x] => Text.Repr.reprPrec x 0
+  | .cons x xs => String.append (Text.Repr.reprPrec x 0) (String.append ", " (Deriving.List.reprItems xs))
+/-- A list as `[x, y, z]`: the `Text.Repr` instance's method for `List A` (so `#eval [1, 2, 3]`
 prints a list literal, not `List.cons 1 …`). -/
-def Deriving.List.reprPrec {A : Type} [Repr A] (xs : List A) (_ : Nat) : String :=
+def Deriving.List.reprPrec {A : Type} [Text.Repr A] (xs : List A) (_ : Nat) : String :=
   String.append "[" (String.append (Deriving.List.reprItems xs) "]")
 /-- Lists of showable elements, as `[1, 2, 3]`. -/
-instance {A : Type} [Repr A] : Repr (List A) := Repr.mk Deriving.List.reprPrec
-/-- A pair, as `(a, b)`: the product's `Repr`. The class's universe is written out
-(`Repr.{0}`): an unannotated `Repr` unifies at the wrong level for a product and the
-synthesis fails (`expected: Type ?u0, inferred: Type`) even though `Repr (List A)` above
+instance {A : Type} [Text.Repr A] : Text.Repr (List A) := Text.Repr.mk Deriving.List.reprPrec
+/-- A pair, as `(a, b)`: the product's `Text.Repr`. The class's universe is written out
+(`Text.Repr.{0}`): an unannotated `Text.Repr` unifies at the wrong level for a product and the
+synthesis fails (`expected: Type ?u0, inferred: Type`) even though `Text.Repr (List A)` above
 needs no annotation. -/
-def Deriving.pairReprPrec {A B : Type} [Repr A] [Repr B] (p : A × B) (_ : Nat) : String :=
-  String.append "(" (String.append (Repr.reprPrec p.1 0) (String.append ", " (String.append (Repr.reprPrec p.2 0) ")")))
-instance {A B : Type} [Repr A] [Repr B] : Repr.{0} (A × B) := Repr.mk Deriving.pairReprPrec
+def Deriving.pairReprPrec {A B : Type} [Text.Repr A] [Text.Repr B] (p : A × B) (_ : Nat) : String :=
+  String.append "(" (String.append (Text.Repr.reprPrec p.1 0) (String.append ", " (String.append (Text.Repr.reprPrec p.2 0) ")")))
+instance {A B : Type} [Text.Repr A] [Text.Repr B] : Text.Repr.{0} (A × B) := Text.Repr.mk Deriving.pairReprPrec
 /-- `Except` as Wiz source: `Except.error e` / `Except.ok a`, in parentheses at argument
 position. The class's universe is written out for the same reason as the pair's. -/
-def Deriving.exceptReprPrec {E A : Type} [Repr E] [Repr A] (e : Except E A) (p : Nat) : String :=
+def Deriving.exceptReprPrec {E A : Type} [Text.Repr E] [Text.Repr A] (e : Except E A) (p : Nat) : String :=
   match e with
-  | .error x => Repr.addAppParen (String.append "Except.error " (Repr.reprPrec x 1024)) p
-  | .ok x => Repr.addAppParen (String.append "Except.ok " (Repr.reprPrec x 1024)) p
-instance {E A : Type} [Repr E] [Repr A] : Repr.{0} (Except E A) := Repr.mk Deriving.exceptReprPrec
+  | .error x => Text.Repr.addAppParen (String.append "Except.error " (Text.Repr.reprPrec x 1024)) p
+  | .ok x => Text.Repr.addAppParen (String.append "Except.ok " (Text.Repr.reprPrec x 1024)) p
+instance {E A : Type} [Text.Repr E] [Text.Repr A] : Text.Repr.{0} (Except E A) := Text.Repr.mk Deriving.exceptReprPrec
 /-- Componentwise equality of options (there is no deriver for a recursive type). -/
-def Deriving.Option.decEq {A : Type} [DecidableEq A] (a b : Option A) : Bool := match a, b with
+def Deriving.Option.decEq {A : Type} [Text.DecidableEq A] (a b : Option A) : Bool := match a, b with
   | .none, .none => .true
-  | .some x, .some y => DecidableEq.decide x y
+  | .some x, .some y => Text.DecidableEq.decide x y
   | _, _ => .false
 /-- `Deriving.Option.decEq`, as an instance. -/
-instance {A : Type} [DecidableEq A] : DecidableEq (Option A) := DecidableEq.mk Deriving.Option.decEq
+instance {A : Type} [Text.DecidableEq A] : Text.DecidableEq (Option A) := Text.DecidableEq.mk Deriving.Option.decEq
 /-- Elementwise equality of lists (there is no deriver for a recursive type). -/
-def Deriving.List.decEq {A : Type} [DecidableEq A] (a b : List A) : Bool := List.beqBy DecidableEq.decide a b
+def Deriving.List.decEq {A : Type} [Text.DecidableEq A] (a b : List A) : Bool := Text.List.beqBy Text.DecidableEq.decide a b
 /-- `Deriving.List.decEq`, as an instance. -/
-instance {A : Type} [DecidableEq A] : DecidableEq (List A) := DecidableEq.mk Deriving.List.decEq
+instance {A : Type} [Text.DecidableEq A] : Text.DecidableEq (List A) := Text.DecidableEq.mk Deriving.List.decEq
 
 -- ## Writing derivers
 -- Names a deriver introduces end in `✝` or contain it, so they can't capture the user's.
 
 /-- A numbered name for a deriver's variables: `Deriving.Derive.name "f✝" 2` is `f✝2`. Names a
 deriver introduces end in `✝` or contain it, so they can't capture the user's. -/
-def Deriving.Derive.name (base : String) (i : Nat) : String := String.append base (Nat.repr i)
+def Deriving.Derive.name (base : String) (i : Nat) : String := String.append base (Text.Nat.repr i)
 /-- The variable `Deriving.Derive.name base i`, as a term. -/
 def Deriving.Derive.var (base : String) (i : Nat) : Syntax := Syntax.mkVar (Deriving.Derive.name base i)
 
 /-- Is the term `Type` or `Type u` (any level)? The classes take a type in any universe,
 so such a parameter gets an instance argument. -/
 def Deriving.Derive.isType (t : Syntax) : Bool := match t with
-  | .node k _ => String.beq k "term.type"
+  | .node k _ => Text.String.beq k "term.type"
   | _ => .false
 
 /-- The inductive type or structure named `n` (`MacroM.getInductive`), or an error for
@@ -184,7 +184,7 @@ def Deriving.Derive.indexLams : List Syntax → Syntax → Syntax
     `(term| fun $x => $r)
 /-- The motive of a dependent elimination into `Sort` at the family `T Δ`: each index is
 bound, so the recursor's methods see the constructor's index refined (`0` in `nil`,
-`.succ n` in `cons`), and the value is ignored. A derived `BEq`, `fun ξ => T Δ ξ → Bool`,
+`.succ n` in `cons`), and the value is ignored. A derived `Text.BEq`, `fun ξ => T Δ ξ → Bool`,
 then matches the second value at that refined index. -/
 def Deriving.Derive.depMotive (v : IndView) (result : Syntax) : Syntax :=
   let vars := Deriving.Derive.indexVars (IndView.indices v) 0;
@@ -221,8 +221,8 @@ def Deriving.Derive.ihLams : Nat → List FieldView → Syntax → Syntax
     | .false => Deriving.Derive.ihLams (i + 1) fs b
 /-- A recursor method: the fields, then the induction hypotheses, then `b`. -/
 def Deriving.Derive.method (fs : List FieldView) (b : Syntax) : Syntax := Deriving.Derive.fieldLams 0 fs (Deriving.Derive.ihLams 0 fs b)
-/-- A field that `Repr` shows and `BEq` compares: explicit, and not a proof (proofs of a
-proposition are all equal, and have no `Repr`). -/
+/-- A field that `Text.Repr` shows and `Text.BEq` compares: explicit, and not a proof (proofs of a
+proposition are all equal, and have no `Text.Repr`). -/
 def Deriving.Derive.isData (f : FieldView) : Bool := match FieldView.kind f with
   | .default => Bool.not (FieldView.proof f)
   | _ => .false
@@ -235,17 +235,17 @@ def Deriving.Derive.explicitVars (base : String) : Nat → List FieldView → Li
     | _ => Deriving.Derive.explicitVars base (i + 1) fs
 /-- The full name of a constructor: `T.c` (a `mutual` block's constructor is named by
 its member, `Ev.s`, which its tag already is). -/
-def Deriving.Derive.ctorName (v : IndView) (c : CtorView) : String := match String.splitOn (CtorView.name c) "." with
+def Deriving.Derive.ctorName (v : IndView) (c : CtorView) : String := match Text.String.splitOn (CtorView.name c) "." with
   | .cons _ (.cons _ _) => CtorView.name c
   | _ => String.append (IndView.name v) (String.append "." (CtorView.name c))
 /-- (13b) A private type of a module has the kernel name `_private.M._0.T`; this is the
 part shown, `T`, from the name split at `._0.`. -/
 def Deriving.Derive.afterPrivate : List String → String → String
-  | .cons _ (.cons r rs), _ => String.intercalate "._0." (.cons r rs)
+  | .cons _ (.cons r rs), _ => Text.String.intercalate "._0." (.cons r rs)
   | _, n => n
 /-- A name as the source spells it: a private name without its `_private.M._0.` prefix. -/
-def Deriving.Derive.sourceName (n : String) : String := match String.startsWith n "_private." with
-  | .true => Deriving.Derive.afterPrivate (String.splitOn n "._0.") n
+def Deriving.Derive.sourceName (n : String) : String := match Text.String.startsWith n "_private." with
+  | .true => Deriving.Derive.afterPrivate (Text.String.splitOn n "._0.") n
   | .false => n
 /-- Eliminate `x : T Δ ξ` into `motive`: `m c` is the result for constructor `c`, with
 its fields bound as `f✝i` and the recursive results as `ih✝i`. This one makes the
@@ -276,7 +276,7 @@ def Deriving.Derive.elim (v : IndView) (motive : Syntax) (m : CtorView → Synta
     | .cons c _ => Deriving.Derive.lets "f✝" x 0 (CtorView.fields c) (m c)
     | .nil => x
 
--- ## Inhabited: the first constructor without recursive fields, at `default` values
+-- ## Text.Inhabited: the first constructor without recursive fields, at `default` values
 
 /-- No recursive fields and no proof fields (there is no `default` proof). -/
 def Deriving.Derive.allPlain : List FieldView → Bool
@@ -298,31 +298,31 @@ def Deriving.Derive.firstPlain : List CtorView → Option CtorView
   --| | .nil => .none
   --| | .cons c _ => .some c
   --sol>
-/-- `Inhabited.default` for each of the given fields. -/
+/-- `Text.Inhabited.default` for each of the given fields. -/
 def Deriving.Derive.defaults : List Syntax → List Syntax
   | .nil => .nil
-  | .cons _ xs => .cons `(term| Inhabited.default) (Deriving.Derive.defaults xs)
+  | .cons _ xs => .cons `(term| Text.Inhabited.default) (Deriving.Derive.defaults xs)
 
-/-- The deriver of `Inhabited`: the first constructor without recursive or proof fields
-(`Deriving.Derive.firstPlain`), applied to `Inhabited.default` for each field. -/
+/-- The deriver of `Text.Inhabited`: the first constructor without recursive or proof fields
+(`Deriving.Derive.firstPlain`), applied to `Text.Inhabited.default` for each field. -/
 def Deriving.deriveInhabited : Deriver := fun n => do
-  v ← Deriving.Derive.lookup "Inhabited" n;
-  Deriving.Derive.noIndices "Inhabited" v;
+  v ← Deriving.Derive.lookup "Text.Inhabited" n;
+  Deriving.Derive.noIndices "Text.Inhabited" v;
   match Deriving.Derive.firstPlain (IndView.ctors v) with
   | .none => MacroM.throw (String.append "every constructor of " (String.append n " is recursive or has a proof field"))
   | .some c => do
     let val := Syntax.mkApp (Syntax.mkVar (Deriving.Derive.ctorName v c)) (Deriving.Derive.defaults (Deriving.Derive.explicitVars "f✝" 0 (CtorView.fields c)));
-    let inst := Deriving.Derive.instance (Deriving.Derive.instanceType "Inhabited" v) `(term| Inhabited.mk $val);
+    let inst := Deriving.Derive.instance (Deriving.Derive.instanceType "Text.Inhabited" v) `(term| Text.Inhabited.mk $val);
     MacroM.pure (.cons inst .nil)
-attribute [deriver Inhabited] Deriving.deriveInhabited
+attribute [deriver Text.Inhabited] Deriving.deriveInhabited
 
--- ## Repr: `T.c a b` (in parentheses at argument position), `T.c` for a constant
+-- ## Text.Repr: `T.c a b` (in parentheses at argument position), `T.c` for a constant
 
 /-- How field `i` is shown: by the induction hypothesis if it is recursive, by
-`Repr.reprPrec` at argument precedence otherwise. -/
+`Text.Repr.reprPrec` at argument precedence otherwise. -/
 def Deriving.Derive.reprShow (i : Nat) (r : Bool) : Syntax := match r with
   | .true => let ih := Deriving.Derive.var "ih✝" i; `(term| $ih 1024)
-  | .false => let x := Deriving.Derive.var "f✝" i; `(term| Repr.reprPrec $x 1024)
+  | .false => let x := Deriving.Derive.var "f✝" i; `(term| Text.Repr.reprPrec $x 1024)
 /-- A field shown, then the rest: data fields as values, explicit proofs as `_`. -/
 def Deriving.Derive.reprField (i : Nat) (f : FieldView) (rest : Syntax) : Syntax := match Deriving.Derive.isData f with
   | .true =>
@@ -335,7 +335,7 @@ def Deriving.Derive.reprField (i : Nat) (f : FieldView) (rest : Syntax) : Syntax
 def Deriving.Derive.reprArgs : Nat → List FieldView → Syntax
   | _, .nil => `(term| "")
   | i, .cons f fs => Deriving.Derive.reprField i f (Deriving.Derive.reprArgs (i + 1) fs)
-/-- The `Repr` method for constructor `c`: `T.c` for a constant, `T.c a b` (in
+/-- The `Text.Repr` method for constructor `c`: `T.c` for a constant, `T.c a b` (in
 parentheses at argument position) otherwise. -/
 def Deriving.Derive.reprMethod (v : IndView) (c : CtorView) : Syntax :=
   let name := Syntax.mkStr (Deriving.Derive.sourceName (Deriving.Derive.ctorName v c));
@@ -345,28 +345,28 @@ def Deriving.Derive.reprMethod (v : IndView) (c : CtorView) : Syntax :=
   | .nil => `(term| fun $p => $name)
   | _ =>
     let args := Deriving.Derive.reprArgs 0 (CtorView.fields c);
-    `(term| fun $p => Repr.addAppParen (String.append $name $args) $pv)
+    `(term| fun $p => Text.Repr.addAppParen (String.append $name $args) $pv)
 
-/-- The deriver of `Repr`, by `Deriving.Derive.elim` with `Deriving.Derive.reprMethod`. -/
+/-- The deriver of `Text.Repr`, by `Deriving.Derive.elim` with `Deriving.Derive.reprMethod`. -/
 def Deriving.deriveRepr : Deriver := fun n => do
-  v ← Deriving.Derive.lookup "Repr" n;
+  v ← Deriving.Derive.lookup "Text.Repr" n;
   let x := Syntax.mkIdent "x✝";
   let xv := Syntax.mkVar "x✝";
   let motive := Deriving.Derive.constLams (List.length (IndView.indices v)) `(term| fun _ => Nat → String);
   let body := Deriving.Derive.elim v motive (Deriving.Derive.reprMethod v) xv;
-  let inst := Deriving.Derive.instance (Deriving.Derive.instanceType "Repr" v) `(term| Repr.mk (fun $x => $body));
+  let inst := Deriving.Derive.instance (Deriving.Derive.instanceType "Text.Repr" v) `(term| Text.Repr.mk (fun $x => $body));
   MacroM.pure (.cons inst .nil)
-attribute [deriver Repr] Deriving.deriveRepr
+attribute [deriver Text.Repr] Deriving.deriveRepr
 
--- ## BEq: the same constructor, and equal fields
+-- ## Text.BEq: the same constructor, and equal fields
 
 /-- How field `i` (`f✝i` against `g✝i`) is compared: by the induction hypothesis if it is
-recursive, by `BEq.beq` otherwise. -/
+recursive, by `Text.BEq.beq` otherwise. -/
 def Deriving.Derive.beqCmp (i : Nat) (r : Bool) : Syntax :=
   let y := Deriving.Derive.var "g✝" i;
   match r with
   | .true => let ih := Deriving.Derive.var "ih✝" i; `(term| $ih $y)
-  | .false => let x := Deriving.Derive.var "f✝" i; `(term| BEq.beq $x $y)
+  | .false => let x := Deriving.Derive.var "f✝" i; `(term| Text.BEq.beq $x $y)
 /-- Field `i` compared, and the rest: only data fields are compared. -/
 def Deriving.Derive.beqField (i : Nat) (f : FieldView) (rest : Syntax) : Syntax := match Deriving.Derive.isData f with
   | .true =>
@@ -377,7 +377,7 @@ def Deriving.Derive.beqField (i : Nat) (f : FieldView) (rest : Syntax) : Syntax 
 def Deriving.Derive.beqFields : Nat → List FieldView → Syntax
   | _, .nil => `(term| Bool.true)
   | i, .cons f fs => Deriving.Derive.beqField i f (Deriving.Derive.beqFields (i + 1) fs)
-/-- The `BEq` method for constructor `c`: `y` has the same constructor, and equal fields
+/-- The `Text.BEq` method for constructor `c`: `y` has the same constructor, and equal fields
 (through `y`'s projections for a structure). -/
 def Deriving.Derive.beqMethod (v : IndView) (c : CtorView) : Syntax :=
   let y := Syntax.mkIdent "y✝";
@@ -393,23 +393,23 @@ def Deriving.Derive.beqMethod (v : IndView) (c : CtorView) : Syntax :=
     | .cons _ .nil => `(term| fun $y => match $yv with | $pat => $same)
     | _ => `(term| fun $y => match $yv with | $pat => $same | _ => Bool.false)
 
-/-- The deriver of `BEq`, by `Deriving.Derive.elim` with `Deriving.Derive.beqMethod`. For an indexed family
+/-- The deriver of `Text.BEq`, by `Deriving.Derive.elim` with `Deriving.Derive.beqMethod`. For an indexed family
 the motive binds the indices (`Deriving.Derive.depMotive`), so each constructor's method matches the
 second value at the constructor's own index; an unindexed type keeps the index-blind motive
 `fun _ => T → Bool`. -/
 def Deriving.deriveBEq : Deriver := fun n => do
-  v ← Deriving.Derive.lookup "BEq" n;
+  v ← Deriving.Derive.lookup "Text.BEq" n;
   let x := Syntax.mkIdent "x✝";
   let xv := Syntax.mkVar "x✝";
   let motive := match IndView.indices v with
     | .nil => let T := Deriving.Derive.typeApp v; `(term| fun _ => $T → Bool)
     | _ => Deriving.Derive.depMotive v `(term| Bool);
   let body := Deriving.Derive.elim v motive (Deriving.Derive.beqMethod v) xv;
-  let inst := Deriving.Derive.instance (Deriving.Derive.instanceType "BEq" v) `(term| BEq.mk (fun $x => $body));
+  let inst := Deriving.Derive.instance (Deriving.Derive.instanceType "Text.BEq" v) `(term| Text.BEq.mk (fun $x => $body));
   MacroM.pure (.cons inst .nil)
-attribute [deriver BEq] Deriving.deriveBEq
+attribute [deriver Text.BEq] Deriving.deriveBEq
 
--- ## DecidableEq: equality as a `Bool`, for enumerations and single-constructor records
+-- ## Text.DecidableEq: equality as a `Bool`, for enumerations and single-constructor records
 
 /-- No fields, so the constructor is a constant. -/
 def Deriving.Derive.noFields : List FieldView → Bool
@@ -421,7 +421,7 @@ def Deriving.Derive.allNoFields : List CtorView → Bool
   | .cons c cs => match Deriving.Derive.noFields (CtorView.fields c) with
     | .true => Deriving.Derive.allNoFields cs
     | .false => .false
-/-- A field that a derived `DecidableEq` compares recursively is not supported. -/
+/-- A field that a derived `Text.DecidableEq` compares recursively is not supported. -/
 def Deriving.Derive.nonRecursive : List FieldView → Bool
   | .nil => .true
   | .cons f fs => match FieldView.recursive f with
@@ -434,11 +434,11 @@ def Deriving.Derive.isRecord (v : IndView) : Bool := match IndView.ctors v with
   | [c] => Deriving.Derive.nonRecursive (CtorView.fields c)
   | _ => .false
 
-/-- Field `i` (`f✝i` against `g✝i`) compared with `DecidableEq.decide`. -/
+/-- Field `i` (`f✝i` against `g✝i`) compared with `Text.DecidableEq.decide`. -/
 def Deriving.Derive.decCmp (i : Nat) : Syntax :=
   let x := Deriving.Derive.var "f✝" i;
   let y := Deriving.Derive.var "g✝" i;
-  `(term| DecidableEq.decide $x $y)
+  `(term| Text.DecidableEq.decide $x $y)
 /-- Field `i` compared, and the rest: only data fields are compared. -/
 def Deriving.Derive.decField (i : Nat) (f : FieldView) (rest : Syntax) : Syntax := match Deriving.Derive.isData f with
   | .true => let here := Deriving.Derive.decCmp i; `(term| Bool.and $here $rest)
@@ -447,7 +447,7 @@ def Deriving.Derive.decField (i : Nat) (f : FieldView) (rest : Syntax) : Syntax 
 def Deriving.Derive.decFields : Nat → List FieldView → Syntax
   | _, .nil => `(term| Bool.true)
   | i, .cons f fs => Deriving.Derive.decField i f (Deriving.Derive.decFields (i + 1) fs)
-/-- The `DecidableEq` method for constructor `c`: an enumeration has no fields, so this is
+/-- The `Text.DecidableEq` method for constructor `c`: an enumeration has no fields, so this is
 `y`'s constructor being `c`; a record's fields are compared through `y`'s projections. -/
 def Deriving.Derive.decMethod (v : IndView) (c : CtorView) : Syntax :=
   let y := Syntax.mkIdent "y✝";
@@ -460,25 +460,25 @@ def Deriving.Derive.decMethod (v : IndView) (c : CtorView) : Syntax :=
     | .cons _ .nil => `(term| fun $y => match $yv with | $pat => $same)
     | _ => `(term| fun $y => match $yv with | $pat => $same | _ => Bool.false)
 
-/-- The deriver of `DecidableEq`, by `Deriving.Derive.elim` with `Deriving.Derive.decMethod`. Only an
+/-- The deriver of `Text.DecidableEq`, by `Deriving.Derive.elim` with `Deriving.Derive.decMethod`. Only an
 enumeration or a single-constructor record is accepted: a recursive field's comparison
 would need the instance being defined. -/
 def Deriving.deriveDecidableEq : Deriver := fun n => do
-  v ← Deriving.Derive.lookup "DecidableEq" n;
-  Deriving.Derive.noIndices "DecidableEq" v;
+  v ← Deriving.Derive.lookup "Text.DecidableEq" n;
+  Deriving.Derive.noIndices "Text.DecidableEq" v;
   match Bool.or (Deriving.Derive.isEnum v) (Deriving.Derive.isRecord v) with
   | .true => do
     let x := Syntax.mkIdent "x✝";
     let xv := Syntax.mkVar "x✝";
     let T := Deriving.Derive.typeApp v;
     let body := Deriving.Derive.elim v `(term| fun _ => $T → Bool) (Deriving.Derive.decMethod v) xv;
-    let inst := Deriving.Derive.instance (Deriving.Derive.instanceType "DecidableEq" v) `(term| DecidableEq.mk (fun $x => $body));
+    let inst := Deriving.Derive.instance (Deriving.Derive.instanceType "Text.DecidableEq" v) `(term| Text.DecidableEq.mk (fun $x => $body));
     MacroM.pure (.cons inst .nil)
-  | .false => MacroM.throw (String.append "DecidableEq is derived for an enumeration or a single-constructor record only, and " n)
-attribute [deriver DecidableEq] Deriving.deriveDecidableEq
+  | .false => MacroM.throw (String.append "Text.DecidableEq is derived for an enumeration or a single-constructor record only, and " n)
+attribute [deriver Text.DecidableEq] Deriving.deriveDecidableEq
 
--- The prelude's types. (`List` has a hand-written `Repr` above, so a list prints as
--- `[1, 2, 3]` rather than `List.cons 1 …`; `Inhabited` and `BEq` stay derived.)
-deriving instance Inhabited, BEq for Option, List
-deriving instance Repr for Option
-deriving instance Inhabited, BEq, Repr, DecidableEq for Bool
+-- The prelude's types. (`List` has a hand-written `Text.Repr` above, so a list prints as
+-- `[1, 2, 3]` rather than `List.cons 1 …`; `Text.Inhabited` and `Text.BEq` stay derived.)
+deriving instance Text.Inhabited, Text.BEq for Option, List
+deriving instance Text.Repr for Option
+deriving instance Text.Inhabited, Text.BEq, Text.Repr, Text.DecidableEq for Bool

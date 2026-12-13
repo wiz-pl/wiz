@@ -93,12 +93,12 @@ def runList (n : Nat) : Nat :=
     (Nat.add (Nat.mul f 3) (Nat.mul (digestU64Pairs l2) 7))) 1000000007
 
 def run (mode : String) (n : Nat) : Nat :=
-  if String.eq mode "umap" then runUmap n
-  else if String.eq mode "list" then runList n
+  if Text.String.eq mode "umap" then runUmap n
+  else if Text.String.eq mode "list" then runList n
   else runPmap n
 
 def argN : List String → Nat
-  | .cons _ (.cons s _) => match String.parseNat s with
+  | .cons _ (.cons s _) => match Text.String.parseNat s with
     | .some n => n
     | .none => 10000
   | _ => 10000

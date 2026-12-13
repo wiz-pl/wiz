@@ -24,7 +24,7 @@ feral
   }
 end
 
-def sorted : Vec U64 := Vec.ofList (List.map U64.mk (.cons 1 (.cons 3 (.cons 5 (.cons 7 (.cons 9 .nil))))))
+def sorted : Vec U64 := Vec.ofList (Text.List.map U64.mk (.cons 1 (.cons 3 (.cons 5 (.cons 7 (.cons 9 .nil))))))
 def find (x : Nat) : Result (Option Nat) := match Region.Shr.borrow Region.static sorted (fun ρ h v => bsearch v (U64.mk x)) with
   | .ok (.some i) => .ok (.some i.val)
   | .ok .none => .ok .none

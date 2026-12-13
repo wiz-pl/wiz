@@ -133,22 +133,22 @@ partial def Scry.WebCmd.webArgsGo (path : Option String) (o : Scry.WebCmd.WebOpt
       | .cons p more => Scry.WebCmd.webArgsGo path { o with sources := List.append o.sources [p] } more
       | .nil => .error "--source needs a file"
     | "--timeout" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.WebCmd.webArgsGo path { o with timeoutSecs := .some n } more
         | .none => .error ("--timeout needs a number of seconds, not \"" ++ p ++ "\"")
       | .nil => .error "--timeout needs a number of seconds"
     | "--max-nodes" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.WebCmd.webArgsGo path { o with maxNodes := .some n } more
         | .none => .error ("--max-nodes needs a node count, not \"" ++ p ++ "\"")
       | .nil => .error "--max-nodes needs a node count"
     | "--max-rounds" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.WebCmd.webArgsGo path { o with maxRounds := .some n } more
         | .none => .error ("--max-rounds needs a round count, not \"" ++ p ++ "\"")
       | .nil => .error "--max-rounds needs a round count"
     | "--help" => .error Scry.WebCmd.webUsage
-    | _ => match String.startsWith a "--" with
+    | _ => match Text.String.startsWith a "--" with
       | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.WebCmd.webUsage)
       | .false => match path with
         | .some _ => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.WebCmd.webUsage)
@@ -194,7 +194,7 @@ def Scry.WebCmd.webSourceOf (path : String) : Sys.EIO Web.Source.Model.Source.Fi
 /-- The `--source` files, in flag order, skipping a path that was already named. -/
 partial def Scry.WebCmd.webSourcesGo : List String → List String → Sys.EIO (List Web.Source.Model.Source.File)
   | .nil, _ => Sys.EIO.pure []
-  | .cons p rest, seen => match List.any (fun q => String.eq q p) seen with
+  | .cons p rest, seen => match Text.List.any (fun q => Text.String.eq q p) seen with
     | .true => Scry.WebCmd.webSourcesGo rest seen
     | .false => do
       f ← Scry.WebCmd.webSourceOf p;
@@ -203,7 +203,7 @@ partial def Scry.WebCmd.webSourcesGo : List String → List String → Sys.EIO (
 
 /-- An answer's `lines` array: `[{"text","code","rule","ellipsis"}]`. -/
 def Scry.WebCmd.webLinesJson (lines : List Web.Hover.Line) : Json :=
-  Json.mkArr (List.map (fun l => Json.mkObj
+  Json.mkArr (Text.List.map (fun l => Json.mkObj
     [ ("text", Json.mkStr l.text), ("code", Json.mkBool l.code)
     , ("rule", Json.mkBool l.rule), ("ellipsis", Json.mkBool l.ellipsis) ]) lines)
 
@@ -232,8 +232,8 @@ def Scry.WebCmd.webAnswerJson (request fileId : String) (span : Option Web.Sourc
     , ("severity", Json.mkStr severity)
     , ("findingId", Json.mkStr findingId)
     , ("lines", Scry.WebCmd.webLinesJson lines)
-    , ("rows", Json.mkArr (List.map rowJson rows))
-    , ("findings", Json.mkArr (List.map findingJson findings))
+    , ("rows", Json.mkArr (Text.List.map rowJson rows))
+    , ("findings", Json.mkArr (Text.List.map findingJson findings))
     ])
 
 /-- The hover answer for a finding: its rule, severity, derivation status, message and
@@ -321,7 +321,7 @@ interactions the acceptance test replays. The patches are the real
 def Scry.WebCmd.webUiTraceJson (b : Web.Source.Static.Source.Bundle) : String :=
   let app := Web.Source.View.Source.View.app;
   let s0 := Web.Source.Model.Source.Page.loaded Web.Source.Model.Source.Page.initial b.mode b.tool b.files b.findings b.facts;
-  let answers := List.concat (List.map (fun f =>
+  let answers := Text.List.concat (Text.List.map (fun f =>
       [ Json.mkObj
           [ ("name", Json.mkStr (String.append "hover:" f.id))
           , ("kind", Json.mkStr "hover")
@@ -332,7 +332,7 @@ def Scry.WebCmd.webUiTraceJson (b : Web.Source.Static.Source.Bundle) : String :=
           , ("json", Json.mkStr (Scry.WebCmd.webInfoAnswer b.files b.facts b.findings f)) ]
       ]) b.findings);
   let walk := Scry.WebCmd.webTraceStepsGo app b.files b.facts b.findings s0 b.findings [];
-  let routes := List.map (Scry.WebCmd.webTraceRoute app s0) b.findings;
+  let routes := Text.List.map (Scry.WebCmd.webTraceRoute app s0) b.findings;
   Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry.source.ui/1")
     , ("initial", Json.mkStr (Web.Loom.LiveApp.html app s0))
@@ -362,7 +362,7 @@ def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : Sys.EIO Nat := do
   _guard;
   let note : Sys.EIO Unit := match Nat.lt 0 w.cs with
     | .true => Sys.EIO.lift (Sys.IO.ePrintln ("note: " ++ o.path ++ " also has "
-        ++ Nat.repr w.cs ++ " *.cs file(s), which this bundle does not read "
+        ++ Text.Nat.repr w.cs ++ " *.cs file(s), which this bundle does not read "
         ++ "(only *.c; use `scry cs --bundle DIR` for those)"))
     | .false => Sys.EIO.pure ();
   note;
@@ -405,7 +405,7 @@ def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : Sys.EIO Nat := do
       -- the browser loads only what the imports reach.
       names ← Sys.FS.listDir (String.append d "/framework");
       Scry.webCopyFrameworkGo d out
-        (List.filter (fun n => String.endsWith n ".js") names));
+        (Text.List.filter (fun n => Text.String.endsWith n ".js") names));
   runtimeCopied ← (match o.ui with
     | .none => Sys.EIO.pure Bool.false
     | .some src => Scry.webCopyUi src out);
@@ -417,9 +417,9 @@ def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : Sys.EIO Nat := do
   Sys.FS.writeFile (String.append out "/ui-trace.json") (String.append trace "\n");
   Sys.FS.writeFile (String.append out "/index.html") (Scry.bundleIndexHtml ssr);
   Sys.EIO.lift (IO.println ("wrote source bundle: " ++ out ++ " ("
-    ++ Nat.repr (List.length bundleFiles) ++ " file(s), "
-    ++ Nat.repr (List.length bundleFindings) ++ " finding(s), "
-    ++ Nat.repr (List.length bundleFacts) ++ " fact(s); no timestamp, stable ids)"));
+    ++ Text.Nat.repr (List.length bundleFiles) ++ " file(s), "
+    ++ Text.Nat.repr (List.length bundleFindings) ++ " finding(s), "
+    ++ Text.Nat.repr (List.length bundleFacts) ++ " fact(s); no timestamp, stable ids)"));
   Sys.EIO.pure 0
 
 def Scry.WebCmd.webCmd (args : List String) : Sys.EIO Nat :=

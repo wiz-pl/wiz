@@ -50,10 +50,10 @@ def port (we wa wd ra : Nat) : Hdl.Core.HwTy.El Port.code :=
 def ins : List (Hdl.Core.HwTy.El Port.code) :=
   .cons (port 1 7 42 7) (.cons (port 1 9 99 7) (.cons (port 1 7 13 9) (.cons (port 0 7 0 7) (.cons (port 0 0 0 9) (.cons (port 0 0 0 3) (.cons (port 0 0 0 0) .nil))))))
 def ramOut : List Nat := Hdl.Core.map (Hdl.Core.HwTy.pack B8) (Hdl.Core.Circuit.run ramC ins)
-def ramAgree : Bool := BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack B8) (Hdl.Core.Circuit.run ramC ins)) (Hdl.Core.Circuit.simNet .true ramC (Hdl.Core.map (Hdl.Core.HwTy.pack Port.code) ins))
+def ramAgree : Bool := Text.BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack B8) (Hdl.Core.Circuit.run ramC ins)) (Hdl.Core.Circuit.simNet .true ramC (Hdl.Core.map (Hdl.Core.HwTy.pack Port.code) ins))
 def romIns : List Nat := .cons 3 (.cons 15 (.cons 0 (.cons 7 (.cons 7 .nil))))
 def romOut : List Nat := Hdl.Core.Circuit.runPacked romC romIns
-def romAgree : Bool := BEq.beq (Hdl.Core.Circuit.runPacked romC romIns) (Hdl.Core.Circuit.simNet .true romC romIns)
+def romAgree : Bool := Text.BEq.beq (Hdl.Core.Circuit.runPacked romC romIns) (Hdl.Core.Circuit.simNet .true romC romIns)
 def vRam : String := Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "ram" ramC)
 def vRom : String := Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "rom" romC)
 def tbRam : String := Hdl.Core.Testbench.verilog (Hdl.Core.Circuit.netlist "ram" ramC) "ram.vec" 7
@@ -69,7 +69,7 @@ def ctl (rst en : Nat) (p : Hdl.Core.HwTy.El Port.code) : Hdl.Core.HwTy.El (Hdl.
 def insE : List (Hdl.Core.HwTy.El (Hdl.Core.HwTy.rstEn Port.code)) :=
   .cons (ctl 0 1 (port 1 7 42 7)) (.cons (ctl 0 0 (port 1 7 55 7)) (.cons (ctl 1 1 (port 0 0 0 7)) (.cons (ctl 0 1 (port 0 0 0 7)) (.cons (ctl 0 1 (port 0 0 0 0)) .nil))))
 def ramEOut : List Nat := Hdl.Core.map (Hdl.Core.HwTy.pack B8) (Hdl.Core.Circuit.run ramE insE)
-def ramEAgree : Bool := BEq.beq ramEOut (Hdl.Core.Circuit.simNet .true ramE (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Core.HwTy.rstEn Port.code)) insE))
+def ramEAgree : Bool := Text.BEq.beq ramEOut (Hdl.Core.Circuit.simNet .true ramE (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Core.HwTy.rstEn Port.code)) insE))
 def ramER : List Nat × Bool := (ramEOut, ramEAgree)
 
 -- what a netlist cannot express is reported (and printed as `// error:` in the Verilog)

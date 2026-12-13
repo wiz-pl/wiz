@@ -149,8 +149,8 @@ def Scry.TaintCmd.validDiffBaseRest : List Char → Bool
 /-- Whether `base` is a plausible git revision (see `Scry.TaintCmd.validDiffBaseChar`): a
 non-empty revision with no `..`, whose first character is alphanumeric or `_`. -/
 def Scry.TaintCmd.validDiffBase (base : String) : Bool :=
-  Bool.and (Bool.not (String.contains base ".."))
-    (match String.chars base with
+  Bool.and (Bool.not (Text.String.contains base ".."))
+    (match Text.String.chars base with
       | .nil => .false
       | .cons c cs => Bool.and (Scry.TaintCmd.validDiffBaseChar .true c)
           (Scry.TaintCmd.validDiffBaseRest cs))
@@ -164,7 +164,7 @@ def Scry.TaintCmd.diffBaseError (base : String) : String :=
 def Scry.TaintCmd.checkDiffBase (o : Scry.TaintCmd.TaintOpts) : Except String Scry.TaintCmd.TaintOpts :=
   match o.diff with
   | .none => .ok o
-  | .some b => match Bool.or (String.eq b "all") (Scry.TaintCmd.validDiffBase b) with
+  | .some b => match Bool.or (Text.String.eq b "all") (Scry.TaintCmd.validDiffBase b) with
     | .true => .ok o
     | .false => .error (Scry.TaintCmd.diffBaseError b)
 
@@ -193,17 +193,17 @@ partial def Scry.TaintCmd.taintArgsGo (file : Option String) (o : Scry.TaintCmd.
       | .cons p more => Scry.TaintCmd.taintArgsGo file { o with sarif := .some p } more
       | .nil => .error "--sarif needs an output file"
     | "--timeout" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.TaintCmd.taintArgsGo file { o with timeoutSecs := .some n } more
         | .none => .error ("--timeout needs a number of seconds, not \"" ++ p ++ "\"")
       | .nil => .error "--timeout needs a number of seconds"
     | "--max-nodes" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.TaintCmd.taintArgsGo file { o with maxNodes := .some n } more
         | .none => .error ("--max-nodes needs a node count, not \"" ++ p ++ "\"")
       | .nil => .error "--max-nodes needs a node count"
     | "--max-rounds" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.TaintCmd.taintArgsGo file { o with maxRounds := .some n } more
         | .none => .error ("--max-rounds needs a round count, not \"" ++ p ++ "\"")
       | .nil => .error "--max-rounds needs a round count"
@@ -219,13 +219,13 @@ partial def Scry.TaintCmd.taintArgsGo (file : Option String) (o : Scry.TaintCmd.
       | .cons p more => Scry.TaintCmd.taintArgsGo file { o with changedLines := .some p } more
       | .nil => .error "--changed-lines needs a unified-diff file"
     | "--diff-context" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.TaintCmd.taintArgsGo file { o with diffContext := .some n } more
         | .none => .error ("--diff-context needs a number, not \"" ++ p ++ "\"")
       | .nil => .error "--diff-context needs a number"
     | "--progress" => Scry.TaintCmd.taintArgsGo file { o with progress := .true } rest
     | "--help" => .error Scry.TaintCmd.taintUsage
-    | _ => match String.startsWith a "--" with
+    | _ => match Text.String.startsWith a "--" with
       | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.TaintCmd.taintUsage)
       | .false => match file with
         | .some _ => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.TaintCmd.taintUsage)
@@ -376,8 +376,8 @@ def Scry.TaintCmd.originEntries (uri : String) (idx : Scry.TaintCmd.TextIndex) (
 
 def Scry.TaintCmd.locationText (m : Scry.Sarif.OriginMap) (func : String) (point : Nat) : String :=
   match Scry.Sarif.originAt m func point with
-  | .some o => o.uri ++ ":" ++ Nat.repr o.line ++ ":" ++ Nat.repr o.column
-  | .none => func ++ ":" ++ Nat.repr point
+  | .some o => o.uri ++ ":" ++ Text.Nat.repr o.line ++ ":" ++ Text.Nat.repr o.column
+  | .none => func ++ ":" ++ Text.Nat.repr point
 
 /-- A non-finding diagnostic with a source location: a lowering-boundary warning (a
 construct S2 could not model; `rule` is `lowering-boundary`) or a memory warning from the
@@ -452,16 +452,16 @@ def Scry.TaintCmd.loadDiffMode (o : Scry.TaintCmd.TaintOpts) : Sys.EIO (Option S
       | .true =>
         let fs := Scry.Diff.parseDiff out.stdout;
         Sys.EIO.pure (.some (Scry.TaintCmd.DiffMode.mk ("--diff " ++ base) context .false
-          (Scry.Diff.diffSelect o.file context fs) (List.isEmpty fs) (List.length fs)))
+          (Scry.Diff.diffSelect o.file context fs) (Text.List.isEmpty fs) (List.length fs)))
       | .false => Sys.EIO.fail ("git diff " ++ base ++ " failed ("
-          ++ out.status.toString ++ ")" ++ match String.trim out.stderr with
+          ++ out.status.toString ++ ")" ++ match Text.String.trim out.stderr with
             | "" => ""
             | e => ": " ++ e)
   | .none, .some p => do
     text ← Sys.FS.readFile p;
     let fs := Scry.Diff.parseDiff text;
     Sys.EIO.pure (.some (Scry.TaintCmd.DiffMode.mk ("--changed-lines " ++ p) context .false
-      (Scry.Diff.diffSelect o.file context fs) (List.isEmpty fs) (List.length fs)))
+      (Scry.Diff.diffSelect o.file context fs) (Text.List.isEmpty fs) (List.length fs)))
   | .some _, .some _ => Sys.EIO.fail "--diff and --changed-lines are mutually exclusive"
 
 /-- The first path step whose origin is on a changed line. -/
@@ -518,7 +518,7 @@ def Scry.TaintCmd.diffTally : List Scry.TaintCmd.DiffHit → Scry.TaintCmd.DiffT
   | .cons h rest =>
     let t := Scry.TaintCmd.diffTally rest;
     match h.visible with
-    | .true => match String.eq h.matchedBy "unlocated" with
+    | .true => match Text.String.eq h.matchedBy "unlocated" with
       | .true => { t with unlocated := Nat.succ t.unlocated }
       | .false => { t with shown := Nat.succ t.shown }
     | .false => { t with suppressed := Nat.succ t.suppressed }
@@ -527,8 +527,8 @@ def Scry.TaintCmd.diffTally : List Scry.TaintCmd.DiffHit → Scry.TaintCmd.DiffT
 
 def Scry.TaintCmd.diffLineText (h : Scry.TaintCmd.DiffHit) : String :=
   match h.matchedBy with
-  | "sink" => "diff: sink line " ++ Nat.repr h.line
-  | "path" => "diff: path step on line " ++ Nat.repr h.line
+  | "sink" => "diff: sink line " ++ Text.Nat.repr h.line
+  | "path" => "diff: path step on line " ++ Text.Nat.repr h.line
   | "unlocated" => "diff: no source line (shown; cannot prove it is unchanged)"
   | "binary" => "diff: binary file (shown; no line mapping)"
   | _ => ""
@@ -537,11 +537,11 @@ def Scry.TaintCmd.diffHeaderLines (dm : Scry.TaintCmd.DiffMode) : List String :=
   match dm.all with
   | .true => ["diff: all findings (--diff all; no filtering)"]
   | .false =>
-    let base := "diff: " ++ dm.label ++ "; " ++ Nat.repr dm.selection.hunks
-      ++ " hunk(s) in " ++ Nat.repr dm.files ++ " file(s), "
-      ++ Nat.repr dm.selection.addedLines ++ " added line(s), "
-      ++ Nat.repr dm.selection.changedLines ++ " line(s) in scope, context "
-      ++ Nat.repr dm.context
+    let base := "diff: " ++ dm.label ++ "; " ++ Text.Nat.repr dm.selection.hunks
+      ++ " hunk(s) in " ++ Text.Nat.repr dm.files ++ " file(s), "
+      ++ Text.Nat.repr dm.selection.addedLines ++ " added line(s), "
+      ++ Text.Nat.repr dm.selection.changedLines ++ " line(s) in scope, context "
+      ++ Text.Nat.repr dm.context
       ++ (match dm.selection.renamedFrom with
         | .some old => " (renamed from " ++ old ++ ")"
         | .none => "");
@@ -569,28 +569,28 @@ def Scry.TaintCmd.diffSummaryLines (dm : Scry.TaintCmd.DiffMode) (f b mm : Scry.
   match dm.all with
   | .true => .nil
   | .false =>
-    let fLine := "diff: " ++ Nat.repr f.shown ++ " finding(s) shown, "
-      ++ Nat.repr f.suppressed ++ " suppressed on unchanged lines"
+    let fLine := "diff: " ++ Text.Nat.repr f.shown ++ " finding(s) shown, "
+      ++ Text.Nat.repr f.suppressed ++ " suppressed on unchanged lines"
       ++ (match f.unlocated with
         | .zero => ""
-        | n => ", " ++ Nat.repr n ++ " unlocated (also shown)");
+        | n => ", " ++ Text.Nat.repr n ++ " unlocated (also shown)");
     let bLine := match Nat.add b.shown b.suppressed with
       | .zero => ""
-      | _ => "diff: " ++ Nat.repr b.shown ++ " boundary warning(s) shown, "
-        ++ Nat.repr b.suppressed ++ " suppressed on unchanged lines"
+      | _ => "diff: " ++ Text.Nat.repr b.shown ++ " boundary warning(s) shown, "
+        ++ Text.Nat.repr b.suppressed ++ " suppressed on unchanged lines"
         ++ (match b.unlocated with
           | .zero => ""
-          | n => ", " ++ Nat.repr n ++ " unlocated (also shown)");
+          | n => ", " ++ Text.Nat.repr n ++ " unlocated (also shown)");
     let mLine := match Nat.add mm.shown mm.suppressed with
       | .zero => ""
-      | _ => "diff: " ++ Nat.repr mm.shown ++ " memory warning(s) shown, "
-        ++ Nat.repr mm.suppressed ++ " suppressed on unchanged lines"
+      | _ => "diff: " ++ Text.Nat.repr mm.shown ++ " memory warning(s) shown, "
+        ++ Text.Nat.repr mm.suppressed ++ " suppressed on unchanged lines"
         ++ (match mm.unlocated with
           | .zero => ""
-          | n => ", " ++ Nat.repr n ++ " unlocated (also shown)");
+          | n => ", " ++ Text.Nat.repr n ++ " unlocated (also shown)");
     List.cons fLine (List.append
-      (match String.eq bLine "" with | .true => .nil | .false => [bLine])
-      (match String.eq mLine "" with | .true => .nil | .false => [mLine]))
+      (match Text.String.eq bLine "" with | .true => .nil | .false => [bLine])
+      (match Text.String.eq mLine "" with | .true => .nil | .false => [mLine]))
 
 -- ## JSON
 
@@ -601,7 +601,7 @@ def Scry.TaintCmd.diffTallyJson (t : Scry.TaintCmd.DiffTally) : Json :=
     , ("unlocated", Json.ofNat t.unlocated) ]
 
 def Scry.TaintCmd.diffRangesJson (rs : List (Nat × Nat)) : Json :=
-  Json.mkArr (List.map (fun p => Json.mkObj
+  Json.mkArr (Text.List.map (fun p => Json.mkObj
     [("start", Json.ofNat p.1), ("end", Json.ofNat p.2)]) rs)
 
 def Scry.TaintCmd.diffJson (dm : Scry.TaintCmd.DiffMode) (file : String) (f b mm : Scry.TaintCmd.DiffTally) : Json :=
@@ -633,7 +633,7 @@ def Scry.TaintCmd.diffJson (dm : Scry.TaintCmd.DiffMode) (file : String) (f b mm
         | .false => "findings on unchanged lines are suppressed with a count; SARIF keeps them with baselineState unchanged")) ]
 
 def Scry.TaintCmd.diffHitJson (h : Scry.TaintCmd.DiffHit) : Json :=
-  let inHunk := Bool.or (String.eq h.matchedBy "sink") (String.eq h.matchedBy "path");
+  let inHunk := Bool.or (Text.String.eq h.matchedBy "sink") (Text.String.eq h.matchedBy "path");
   Json.mkObj
     [ ("inChangedHunk", Json.mkBool inHunk)
     , ("shown", Json.mkBool h.visible)
@@ -668,13 +668,13 @@ def Scry.TaintCmd.boundaryOfWarning (uri : String) (idx : Scry.TaintCmd.TextInde
 
 def Scry.TaintCmd.boundaryFindings (uri : String) (idx : Scry.TaintCmd.TextIndex) (tu : Scry.Lower.TU) :
     List Scry.TaintCmd.BoundaryFinding :=
-  List.map (Scry.TaintCmd.boundaryOfWarning uri idx) tu.warnings
+  Text.List.map (Scry.TaintCmd.boundaryOfWarning uri idx) tu.warnings
 
 /-- The points-to diagnostics as warning findings, located with the same origin map the
 findings use. -/
 def Scry.TaintCmd.memoryFindings (origins : Scry.Sarif.OriginMap) (ws : List Scry.RuleTaint.MemWarning) :
     List Scry.TaintCmd.BoundaryFinding :=
-  List.map (fun w => Scry.TaintCmd.BoundaryFinding.mk
+  Text.List.map (fun w => Scry.TaintCmd.BoundaryFinding.mk
     (Scry.RuleTaint.MemWarnKind.ruleId w.kind) w.detail
     w.func w.point (Scry.Sarif.originAt origins w.func w.point)) ws
 
@@ -693,10 +693,10 @@ def Scry.TaintCmd.statusText (checked : Bool) : String :=
 -- ## Rendering
 
 def Scry.TaintCmd.renderPathNode (p : Scry.PathNode) : String :=
-  Scry.PathKind.show p.kind ++ "@" ++ p.func ++ ":" ++ Nat.repr p.point
+  Scry.PathKind.show p.kind ++ "@" ++ p.func ++ ":" ++ Text.Nat.repr p.point
 
 def Scry.TaintCmd.renderPath (path : List Scry.PathNode) : String :=
-  String.intercalate " -> " (List.map Scry.TaintCmd.renderPathNode path)
+  Text.String.intercalate " -> " (Text.List.map Scry.TaintCmd.renderPathNode path)
 
 def Scry.TaintCmd.renderFinding (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) (checked : Bool) : String :=
   Scry.TaintCmd.locationText m f.func f.sink ++ ": " ++ Scry.Severity.show f.severity ++ ": "
@@ -705,16 +705,16 @@ def Scry.TaintCmd.renderFinding (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding
 
 def Scry.TaintCmd.renderBoundary (b : Scry.TaintCmd.BoundaryFinding) : String :=
   let loc := match b.origin with
-    | .some o => o.uri ++ ":" ++ Nat.repr o.line ++ ":" ++ Nat.repr o.column
+    | .some o => o.uri ++ ":" ++ Text.Nat.repr o.line ++ ":" ++ Text.Nat.repr o.column
     | .none => b.func;
   loc ++ ": warning: " ++ b.rule ++ ": " ++ b.message ++ " [" ++ b.func ++ "] (unchecked)"
 
 def Scry.TaintCmd.renderOriginEntry (e : Scry.Sarif.OriginEntry) : String :=
-  e.func ++ ":" ++ Nat.repr e.point ++ " -> " ++ e.origin.uri ++ ":"
-  ++ Nat.repr e.origin.line ++ ":" ++ Nat.repr e.origin.column
+  e.func ++ ":" ++ Text.Nat.repr e.point ++ " -> " ++ e.origin.uri ++ ":"
+  ++ Text.Nat.repr e.origin.line ++ ":" ++ Text.Nat.repr e.origin.column
 
 def Scry.TaintCmd.renderOriginMap (m : Scry.Sarif.OriginMap) : String :=
-  String.intercalate "\n" (List.map Scry.TaintCmd.renderOriginEntry m)
+  Text.String.intercalate "\n" (Text.List.map Scry.TaintCmd.renderOriginEntry m)
 
 -- ## Diff-filtered output rows
 
@@ -755,7 +755,7 @@ def Scry.TaintCmd.renderFindingHit (m : Scry.Sarif.OriginMap) (row : Scry.TaintC
   let base := Scry.TaintCmd.renderFinding m row.f row.checked;
   match row.hit with
   | .none => base
-  | .some h => match String.eq (Scry.TaintCmd.diffLineText h) "" with
+  | .some h => match Text.String.eq (Scry.TaintCmd.diffLineText h) "" with
     | .true => base
     | .false => base ++ "\n  " ++ Scry.TaintCmd.diffLineText h
 
@@ -763,7 +763,7 @@ def Scry.TaintCmd.renderBoundaryHit (row : Scry.TaintCmd.WarnRow) : String :=
   let base := Scry.TaintCmd.renderBoundary row.w;
   match row.hit with
   | .none => base
-  | .some h => match String.eq (Scry.TaintCmd.diffLineText h) "" with
+  | .some h => match Text.String.eq (Scry.TaintCmd.diffLineText h) "" with
     | .true => base
     | .false => base ++ " [" ++ Scry.TaintCmd.diffLineText h ++ "]"
 
@@ -820,7 +820,7 @@ def Scry.TaintCmd.findingFields (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding
   , ("argument", Json.ofNat f.arg)
   , ("derivation", Json.mkStr (Scry.TaintCmd.statusText checked))
   , ("location", Scry.TaintCmd.tlocationJson m f.func f.sink)
-  , ("path", Json.mkArr (List.map Scry.TaintCmd.pathNodeJson f.path)) ]
+  , ("path", Json.mkArr (Text.List.map Scry.TaintCmd.pathNodeJson f.path)) ]
 
 def Scry.TaintCmd.findingJson (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) (checked : Bool) : Json :=
   Json.mkObj (Scry.TaintCmd.findingFields m f checked)
@@ -856,7 +856,7 @@ def Scry.TaintCmd.boundaryJsonHit (b : Scry.TaintCmd.BoundaryFinding) (hit : Scr
     [("diff", Scry.TaintCmd.diffHitJson hit)])
 
 def Scry.TaintCmd.checkedCount (flags : List Bool) : Nat :=
-  List.length (List.filter (fun b => b) flags)
+  List.length (Text.List.filter (fun b => b) flags)
 
 -- ## The command
 
@@ -908,9 +908,9 @@ def Scry.TaintCmd.checkDeadline (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (s
   now ← Sys.EIO.lift Scry.Budget.nowMs;
   match Scry.Budget.expired (Scry.TaintCmd.TaintOpts.toBudget o) startMs now with
   | .false => Sys.EIO.pure ()
-  | .true => Sys.EIO.fail (o.file ++ ": timeout after " ++ Nat.repr (Nat.sub now startMs)
+  | .true => Sys.EIO.fail (o.file ++ ": timeout after " ++ Text.Nat.repr (Nat.sub now startMs)
       ++ "ms during " ++ stage ++ " (--timeout "
-      ++ Nat.repr (match o.timeoutSecs with | .some s => s | .none => 0)
+      ++ Text.Nat.repr (match o.timeoutSecs with | .some s => s | .none => 0)
       ++ "s); no analysis result was produced. Raise --timeout, or bound the work with"
       ++ " --max-nodes/--max-rounds")
 
@@ -918,8 +918,8 @@ def Scry.TaintCmd.checkDeadline (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (s
 internal historical bound (so a message never claims a flag the caller did not pass). -/
 def Scry.TaintCmd.limitText (maxRounds : Option Nat) (ran : Nat) : String :=
   match maxRounds with
-  | .some n => "at --max-rounds " ++ Nat.repr n
-  | .none => "at the internal round bound (" ++ Nat.repr ran ++ " round(s) run)"
+  | .some n => "at --max-rounds " ++ Text.Nat.repr n
+  | .none => "at the internal round bound (" ++ Text.Nat.repr ran ++ " round(s) run)"
 
 /-- The `scry/budget/*` notes a capped points-to solution earns. Every note is also
 printed as a boundary-style warning and written to SARIF, so a caller cannot mistake a
@@ -929,7 +929,7 @@ def Scry.TaintCmd.pointsToBudgetNotes (maxRounds : Option Nat) (pt : Scry.Points
   match pt.complete with
   | .true => .nil
   | .false => List.cons (Scry.Budget.BudgetNote.mk "scry/budget/points-to-incomplete"
-      ("points-to stopped after " ++ Nat.repr pt.rounds ++ " round(s) "
+      ("points-to stopped after " ++ Text.Nat.repr pt.rounds ++ " round(s) "
        ++ Scry.TaintCmd.limitText maxRounds pt.rounds
        ++ ": the location sets are a lower bound, so recall is reduced (findings that"
        ++ " are reported are still real derivations)")) .nil
@@ -940,7 +940,7 @@ def Scry.TaintCmd.summariesBudgetNotes (maxRounds : Option Nat) (rounds : Nat) (
   match complete with
   | .true => .nil
   | .false => List.cons (Scry.Budget.BudgetNote.mk "scry/budget/summaries-incomplete"
-      ("summary Scry.AiFixpoint.fixpoint stopped after " ++ Nat.repr rounds ++ " round(s) "
+      ("summary Scry.AiFixpoint.fixpoint stopped after " ++ Text.Nat.repr rounds ++ " round(s) "
        ++ Scry.TaintCmd.limitText maxRounds rounds
        ++ ": parameter/return/memory summaries are a lower bound, so recall is reduced"))
       .nil
@@ -963,8 +963,8 @@ partial def Scry.TaintCmd.evalAllStaged (o : Scry.TaintCmd.TaintOpts) (startMs :
       | .true => do
         now ← Sys.EIO.lift Scry.Budget.nowMs;
         Sys.EIO.lift (Sys.IO.ePrintln ("scry: [stage] " ++ tag ++ " function "
-          ++ Nat.repr (Nat.succ i) ++ "/" ++ Nat.repr total ++ " " ++ fn.name
-          ++ " elapsed=" ++ Nat.repr (Nat.sub now startMs) ++ "ms"))
+          ++ Text.Nat.repr (Nat.succ i) ++ "/" ++ Text.Nat.repr total ++ " " ++ fn.name
+          ++ " elapsed=" ++ Text.Nat.repr (Nat.sub now startMs) ++ "ms"))
       | .false => Sys.EIO.pure ()
     | .false => Sys.EIO.pure ();
     let r := match plans with
@@ -1005,7 +1005,7 @@ partial def Scry.TaintCmd.summaryRounds (o : Scry.TaintCmd.TaintOpts) (startMs :
     let next := Scry.Interproc.growSummaries p pack graph sums results;
     match Scry.Interproc.summariesEq next sums with
     | .true => do
-      Scry.TaintCmd.reportStage o startMs "summaries" (Nat.repr (Nat.succ rounds)
+      Scry.TaintCmd.reportStage o startMs "summaries" (Text.Nat.repr (Nat.succ rounds)
         ++ " round(s), converged");
       Sys.EIO.pure (Scry.TaintCmd.SummaryRun.mk next (Nat.succ rounds) .true results)
     | .false => Scry.TaintCmd.summaryRounds o startMs p graph pack pt entries plans k (Nat.succ rounds)
@@ -1033,10 +1033,10 @@ def Scry.TaintCmd.parseRecoveryFindings (uri text : String) (cst : Scry.CstStore
   | .true => .nil
   | .false =>
     let message := match Nat.beq funcs 0 with
-      | .true => "parse recovery: " ++ Nat.repr errs
+      | .true => "parse recovery: " ++ Text.Nat.repr errs
           ++ " ERROR/MISSING node(s); no function definitions recovered (unit not analysed)"
-      | .false => "parse recovery: " ++ Nat.repr errs
-          ++ " ERROR/MISSING node(s); analysed " ++ Nat.repr funcs ++ " recovered function(s)"
+      | .false => "parse recovery: " ++ Text.Nat.repr errs
+          ++ " ERROR/MISSING node(s); analysed " ++ Text.Nat.repr funcs ++ " recovered function(s)"
     let origin : Option Scry.Sarif.Origin := match Scry.CstStore.firstError cst with
       | .some i =>
         let sp := Scry.CstStore.spanOf cst i;
@@ -1059,7 +1059,7 @@ def Scry.TaintCmd.refuseRegistryProblems (o : Scry.TaintCmd.TaintOpts) (pack : S
     Sys.EIO.fail (o.file ++ ": " ++ first
       ++ (match List.length rest with
         | .zero => ""
-        | n => " (and " ++ Nat.repr n ++ " more registry problem(s))"))
+        | n => " (and " ++ Text.Nat.repr n ++ " more registry problem(s))"))
 
 /-- The analysis tail shared by the C and C# frontends: points-to, the summary Scry.AiFixpoint.fixpoint,
 the rule pack, certificates, origins and the real budget fields. The caller has already
@@ -1076,9 +1076,9 @@ def Scry.TaintCmd.analyzeLowered (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (
   let errs := Scry.CstStore.errorCount cst;
   let prog := Scry.Wil.program tu.funcs;
   let pt := Scry.PointsTo.pointsToBounded prog o.maxRounds;
-  Scry.TaintCmd.reportStage o startMs "points-to" (Nat.repr (Scry.PointsTo.ptVarCount pt)
-    ++ " vars, " ++ Nat.repr (Scry.PointsTo.ptLocCount pt) ++ " locations, "
-    ++ Nat.repr pt.rounds ++ " round(s)"
+  Scry.TaintCmd.reportStage o startMs "points-to" (Text.Nat.repr (Scry.PointsTo.ptVarCount pt)
+    ++ " vars, " ++ Text.Nat.repr (Scry.PointsTo.ptLocCount pt) ++ " locations, "
+    ++ Text.Nat.repr pt.rounds ++ " round(s)"
     ++ (match pt.complete with
       | .true => ""
       | .false => " (incomplete)"));
@@ -1087,12 +1087,12 @@ def Scry.TaintCmd.analyzeLowered (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (
   /-- The C-ABI policy: a non-`static`, non-`main` function with no caller and no
   address taken is an exported entry, so its parameters are sources. -/
   let entries := Scry.Interproc.entrySources prog graph;
-  let sums0 := List.map (fun fn => Scry.Interproc.Summary.mk fn.name .nil .false .nil) prog.funcs;
+  let sums0 := Text.List.map (fun fn => Scry.Interproc.Summary.mk fn.name .nil .false .nil) prog.funcs;
   let summaryFuel := Scry.TaintCmd.summaryFuel o prog pt;
   -- Plans depend on the function, the rule pack, points-to and the entry policy only,
   -- so they are built once; the summary Scry.AiFixpoint.fixpoint and the final pass reuse them.
   let plans := Scry.Interproc.prepareAllWithEntriesModels models prog pack pt entries;
-  Scry.TaintCmd.reportStage o startMs "plans" (Nat.repr (List.length plans) ++ " plan(s)");
+  Scry.TaintCmd.reportStage o startMs "plans" (Text.Nat.repr (List.length plans) ++ " plan(s)");
   Scry.TaintCmd.checkDeadline o startMs "plans";
   run ← Scry.TaintCmd.summaryRounds o startMs prog graph pack pt entries plans summaryFuel 0 sums0;
   Scry.TaintCmd.checkDeadline o startMs "summaries";
@@ -1115,28 +1115,28 @@ def Scry.TaintCmd.analyzeLowered (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (
     | .true, .none => Scry.Nullness.nullDerefWarnings prog
     | .false, _ => .nil;
   let warnings := Scry.Interproc.dedupWarnings (List.append
-    (List.filter (Scry.Interproc.keepMemWarning hasLifetime)
+    (Text.List.filter (Scry.Interproc.keepMemWarning hasLifetime)
       (List.append
         (Scry.Analysis.concatLists (fun r => r.plan.memWarnings) results)
         (Scry.Analysis.concatLists (fun r => Scry.Interproc.unmodelledWarningsOfModels models prog r) results)))
     (List.append analyses.warnings nulls));
   let memoryFindings := analyses.findings;
   let pr := Scry.Interproc.ProgramResult.mk results run.summaries graph pt warnings memoryFindings;
-  Scry.TaintCmd.reportStage o startMs "analyse" (Nat.repr (List.length results)
-    ++ " function(s), " ++ Nat.repr run.rounds ++ " summary round(s)"
+  Scry.TaintCmd.reportStage o startMs "analyse" (Text.Nat.repr (List.length results)
+    ++ " function(s), " ++ Text.Nat.repr run.rounds ++ " summary round(s)"
     ++ (match run.complete with
       | .true => ""
       | .false => " (incomplete)"));
   let findings := Scry.Interproc.programFindings pr;
   let origins := Scry.TaintCmd.originEntries o.file idx tu.funcs;
-  Scry.TaintCmd.reportStage o startMs "origins" (Nat.repr (List.length origins) ++ " entries");
+  Scry.TaintCmd.reportStage o startMs "origins" (Text.Nat.repr (List.length origins) ++ " entries");
   Scry.TaintCmd.checkDeadline o startMs "origins";
   let boundaries := List.append (Scry.TaintCmd.parseRecoveryFindings o.file text cst errs
     (List.length tu.funcs)) (Scry.TaintCmd.boundaryFindings o.file idx tu);
   let memory := Scry.TaintCmd.memoryFindings origins pr.warnings;
   -- One certificate per finding; `checks` is derived from it, not computed again.
-  let certificates := List.map (fun f => Scry.Certify.certifyFinding pr f) findings;
-  let checks := List.map Scry.TaintCmd.certVerified certificates;
+  let certificates := Text.List.map (fun f => Scry.Certify.certifyFinding pr f) findings;
+  let checks := Text.List.map Scry.TaintCmd.certVerified certificates;
   let notes := List.append (Scry.TaintCmd.pointsToBudgetNotes o.maxRounds pr.pointsTo)
     (Scry.TaintCmd.summariesBudgetNotes o.maxRounds run.rounds run.complete);
   let truncated := Bool.or (Bool.not pr.pointsTo.complete) (Bool.not run.complete);
@@ -1152,19 +1152,19 @@ def Scry.TaintCmd.analyzeStore (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (te
     (cst : Scry.CstStore) (nodes : Nat) : Sys.EIO Scry.TaintCmd.TaintReport := do
   let errs := Scry.CstStore.errorCount cst;
   match Bool.and (Nat.lt 0 errs) (Bool.not o.allowErrors) with
-  | .true => Sys.EIO.fail (o.file ++ ": " ++ Nat.repr errs
+  | .true => Sys.EIO.fail (o.file ++ ": " ++ Text.Nat.repr errs
       ++ " parse error node(s); pass --allow-errors to analyse the recovered tree")
   | .false => do
     Scry.TaintCmd.checkDeadline o startMs "parse";
     pack ← Scry.TaintCmd.loadTaintPack o.rules;
-    Scry.TaintCmd.reportStage o startMs "rules" (Nat.repr (List.length (Scry.RulePack.taintRules pack))
-      ++ " taint rule(s), " ++ Nat.repr (List.length (Scry.RulePack.memoryRules pack))
+    Scry.TaintCmd.reportStage o startMs "rules" (Text.Nat.repr (List.length (Scry.RulePack.taintRules pack))
+      ++ " taint rule(s), " ++ Text.Nat.repr (List.length (Scry.RulePack.memoryRules pack))
       ++ " memory rule(s)");
     Scry.TaintCmd.refuseRegistryProblems o pack;
     let c := Scry.Lower.Cst.ofStore text cst;
     let tu := Scry.Lower.lowerTUWithModels o.file o.models c;
-    Scry.TaintCmd.reportStage o startMs "lower" (Nat.repr (List.length tu.funcs) ++ " functions, "
-      ++ Nat.repr (List.length tu.warnings) ++ " boundary warnings");
+    Scry.TaintCmd.reportStage o startMs "lower" (Text.Nat.repr (List.length tu.funcs) ++ " functions, "
+      ++ Text.Nat.repr (List.length tu.warnings) ++ " boundary warnings");
     Scry.TaintCmd.checkDeadline o startMs "lower";
     Scry.TaintCmd.analyzeLowered o startMs text idx cst nodes tu pack o.models .none
 
@@ -1176,19 +1176,19 @@ def Scry.TaintCmd.analyzeCsStore (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (
     (idx : Scry.TaintCmd.TextIndex) (cst : Scry.CstStore) (nodes : Nat) : Sys.EIO Scry.TaintCmd.TaintReport := do
   let errs := Scry.CstStore.errorCount cst;
   match Bool.and (Nat.lt 0 errs) (Bool.not o.allowErrors) with
-  | .true => Sys.EIO.fail (o.file ++ ": " ++ Nat.repr errs
+  | .true => Sys.EIO.fail (o.file ++ ": " ++ Text.Nat.repr errs
       ++ " parse error node(s); pass --allow-errors to analyse the recovered tree")
   | .false => do
     Scry.TaintCmd.checkDeadline o startMs "parse";
     pack ← Scry.TaintCmd.loadTaintPack o.rules;
-    Scry.TaintCmd.reportStage o startMs "rules" (Nat.repr (List.length (Scry.RulePack.taintRules pack))
-      ++ " taint rule(s), " ++ Nat.repr (List.length (Scry.RulePack.memoryRules pack))
+    Scry.TaintCmd.reportStage o startMs "rules" (Text.Nat.repr (List.length (Scry.RulePack.taintRules pack))
+      ++ " taint rule(s), " ++ Text.Nat.repr (List.length (Scry.RulePack.memoryRules pack))
       ++ " memory rule(s)");
     Scry.TaintCmd.refuseRegistryProblems o pack;
     let l := Scry.CsLower.Cs.lowerCstWithModels Scry.Models.csModels o.file text (Scry.CsCst.Cs.ofStore text cst);
     let tu := Scry.Lower.TU.mk o.file [text] [o.file] l.funcs l.warnings .nil;
-    Scry.TaintCmd.reportStage o startMs "lower" (Nat.repr (List.length tu.funcs)
-      ++ " functions, " ++ Nat.repr (List.length tu.warnings) ++ " boundary warnings");
+    Scry.TaintCmd.reportStage o startMs "lower" (Text.Nat.repr (List.length tu.funcs)
+      ++ " functions, " ++ Text.Nat.repr (List.length tu.warnings) ++ " boundary warnings");
     Scry.TaintCmd.checkDeadline o startMs "lower";
     Scry.TaintCmd.analyzeLowered o startMs text idx cst nodes tu pack Scry.Models.csModels
       (.some (fun fn => Scry.CsNull.Cs.nullTablesOf l fn))
@@ -1198,7 +1198,7 @@ def Scry.TaintCmd.analyzeCsFile (o : Scry.TaintCmd.TaintOpts) (startMs : Nat) (t
     (idx : Scry.TaintCmd.TextIndex) : Sys.EIO Scry.TaintCmd.TaintReport := do
   st ← Scry.Native.parse "c_sharp" text;
   nodes ← Sys.EIO.lift (IO.pure (Scry.Native.nodeCount st));
-  Scry.TaintCmd.reportStage o startMs "parse" (Nat.repr nodes ++ " nodes (c_sharp)");
+  Scry.TaintCmd.reportStage o startMs "parse" (Text.Nat.repr nodes ++ " nodes (c_sharp)");
   match Scry.Budget.tooManyNodes (Scry.TaintCmd.TaintOpts.toBudget o) o.file nodes with
   | .some msg => Sys.EIO.fail msg
   | .none => do
@@ -1210,22 +1210,22 @@ def Scry.TaintCmd.analyzeFile (o : Scry.TaintCmd.TaintOpts) : Sys.EIO Scry.Taint
   startMs ← Sys.EIO.lift Scry.Budget.nowMs;
   text ← Sys.FS.readFile o.file;
   let idx := Scry.TaintCmd.TextIndex.ofString text;
-  Scry.TaintCmd.reportStage o startMs "read" (Nat.repr (Scry.Preproc.textByteLength text) ++ " bytes, "
-    ++ Nat.repr (WordArray.U32Array.size idx.lineStarts) ++ " lines");
-  match String.endsWith o.file ".cs" with
+  Scry.TaintCmd.reportStage o startMs "read" (Text.Nat.repr (Scry.Preproc.textByteLength text) ++ " bytes, "
+    ++ Text.Nat.repr (WordArray.U32Array.size idx.lineStarts) ++ " lines");
+  match Text.String.endsWith o.file ".cs" with
   | .true => Scry.TaintCmd.analyzeCsFile o startMs text idx
   | .false => do
     st ← Scry.Native.parse "c" text;
     nodes ← Sys.EIO.lift (IO.pure (Scry.Native.nodeCount st));
-    Scry.TaintCmd.reportStage o startMs "parse" (Nat.repr nodes ++ " nodes");
+    Scry.TaintCmd.reportStage o startMs "parse" (Text.Nat.repr nodes ++ " nodes");
     -- The node cap is checked **before** the column copy: refusing a giant file should
     -- not pay for shrinking it into Wiz arrays first.
     match Scry.Budget.tooManyNodes (Scry.TaintCmd.TaintOpts.toBudget o) o.file nodes with
     | .some msg => Sys.EIO.fail msg
     | .none => do
       cst ← Sys.EIO.lift (Scry.Native.toCstStore o.file st);
-      Scry.TaintCmd.reportStage o startMs "store" (Nat.repr (Scry.CstStore.nodeCount cst) ++ " nodes, "
-        ++ Nat.repr (Scry.CstStore.edgeCount cst) ++ " edges");
+      Scry.TaintCmd.reportStage o startMs "store" (Text.Nat.repr (Scry.CstStore.nodeCount cst) ++ " nodes, "
+        ++ Text.Nat.repr (Scry.CstStore.edgeCount cst) ++ " edges");
       Scry.TaintCmd.analyzeStore o startMs text idx cst nodes
 
 
@@ -1285,17 +1285,17 @@ def Scry.TaintCmd.runTaint (o : Scry.TaintCmd.TaintOpts) : Sys.EIO Nat := do
     | .none => .nil
     | .some dm => match dm.all with
       | .true => .nil
-      | .false => List.map (fun f => Scry.TaintCmd.diffHitFinding dm origins f) findings;
+      | .false => Text.List.map (fun f => Scry.TaintCmd.diffHitFinding dm origins f) findings;
   let bhits : List Scry.TaintCmd.DiffHit := match dmOpt with
     | .none => .nil
     | .some dm => match dm.all with
       | .true => .nil
-      | .false => List.map (fun b => Scry.TaintCmd.diffHitBoundary dm b) boundaries;
+      | .false => Text.List.map (fun b => Scry.TaintCmd.diffHitBoundary dm b) boundaries;
   let mhits : List Scry.TaintCmd.DiffHit := match dmOpt with
     | .none => .nil
     | .some dm => match dm.all with
       | .true => .nil
-      | .false => List.map (fun b => Scry.TaintCmd.diffHitBoundary dm b) memory;
+      | .false => Text.List.map (fun b => Scry.TaintCmd.diffHitBoundary dm b) memory;
   let frows := Scry.TaintCmd.findingRows findings checks fhits;
   let brows := Scry.TaintCmd.warnRows boundaries bhits;
   let mrows := Scry.TaintCmd.warnRows memory mhits;
@@ -1322,7 +1322,7 @@ def Scry.TaintCmd.runTaint (o : Scry.TaintCmd.TaintOpts) : Sys.EIO Nat := do
     , ("pointsToComplete", Json.mkBool rep.pointsTo.complete)
     , ("summaryRounds", Json.ofNat rep.summaryRounds)
     , ("summaryComplete", Json.mkBool rep.summaryComplete)
-    , ("notes", Json.mkArr (List.map (fun n => Json.mkObj
+    , ("notes", Json.mkArr (Text.List.map (fun n => Json.mkObj
         [ ("rule", Json.mkStr n.rule), ("message", Json.mkStr n.message) ]) notes)) ];
   unit1 ← (match o.json with
   | .true => Sys.EIO.lift (IO.println (Json.render (Json.mkObj (List.append
@@ -1332,22 +1332,22 @@ def Scry.TaintCmd.runTaint (o : Scry.TaintCmd.TaintOpts) : Sys.EIO Nat := do
       , ("parseErrors", Json.ofNat errs)
       , ("truncated", Json.mkBool rep.truncated)
       , ("budget", budgetJson)
-      , ("findings", Json.mkArr (List.map (fun r => match r.hit with
+      , ("findings", Json.mkArr (Text.List.map (fun r => match r.hit with
           | .some h => Scry.TaintCmd.findingJsonHit origins r.f r.checked h
           | .none => Scry.TaintCmd.findingJson origins r.f r.checked)
-          (List.filter (fun r => match dmOpt with
+          (Text.List.filter (fun r => match dmOpt with
             | .none => .true
             | .some _ => Scry.TaintCmd.rowVisible r.hit) frows)))
-      , ("boundary", Json.mkArr (List.map (fun r => match r.hit with
+      , ("boundary", Json.mkArr (Text.List.map (fun r => match r.hit with
           | .some h => Scry.TaintCmd.boundaryJsonHit r.w h
           | .none => Scry.TaintCmd.boundaryJson r.w)
-          (List.filter (fun r => match dmOpt with
+          (Text.List.filter (fun r => match dmOpt with
             | .none => .true
             | .some _ => Scry.TaintCmd.rowVisible r.hit) brows)))
-      , ("memory", Json.mkArr (List.map (fun r => match r.hit with
+      , ("memory", Json.mkArr (Text.List.map (fun r => match r.hit with
           | .some h => Scry.TaintCmd.boundaryJsonHit r.w h
           | .none => Scry.TaintCmd.boundaryJson r.w)
-          (List.filter (fun r => match dmOpt with
+          (Text.List.filter (fun r => match dmOpt with
             | .none => .true
             | .some _ => Scry.TaintCmd.rowVisible r.hit) mrows)))
       , ("counts", Json.mkObj
@@ -1360,10 +1360,10 @@ def Scry.TaintCmd.runTaint (o : Scry.TaintCmd.TaintOpts) : Sys.EIO Nat := do
         | .none => .nil
         | .some dm => [("diff", Scry.TaintCmd.diffJson dm o.file ft bt mt)])))))
   | .false => do
-    Scry.TaintCmd.taintSay ("taint: " ++ o.file ++ " (" ++ Nat.repr (List.length pack.rules) ++ " rules)");
+    Scry.TaintCmd.taintSay ("taint: " ++ o.file ++ " (" ++ Text.Nat.repr (List.length pack.rules) ++ " rules)");
     unit2 ← (match errs with
       | .zero => Scry.TaintCmd.taintSay "parse: ok"
-      | _ => Scry.TaintCmd.taintSay ("parse: " ++ Nat.repr errs ++ " ERROR/MISSING node(s) recovered (--allow-errors)"));
+      | _ => Scry.TaintCmd.taintSay ("parse: " ++ Text.Nat.repr errs ++ " ERROR/MISSING node(s) recovered (--allow-errors)"));
     unitD ← (match dmOpt with
       | .none => Sys.EIO.pure ()
       | .some dm => Scry.TaintCmd.printLines (Scry.TaintCmd.diffHeaderLines dm));
@@ -1372,14 +1372,14 @@ def Scry.TaintCmd.runTaint (o : Scry.TaintCmd.TaintOpts) : Sys.EIO Nat := do
     unitS ← (match dmOpt with
       | .none => Sys.EIO.pure ()
       | .some dm => Scry.TaintCmd.printLines (Scry.TaintCmd.diffSummaryLines dm ft bt mt));
-    Scry.TaintCmd.printBoundaries (List.map (fun n => Scry.TaintCmd.BoundaryFinding.mk n.rule n.message
+    Scry.TaintCmd.printBoundaries (Text.List.map (fun n => Scry.TaintCmd.BoundaryFinding.mk n.rule n.message
       "<budget>" 0 .none) notes);
-    Scry.TaintCmd.taintSay ("taint: " ++ Nat.repr (List.length findings) ++ " finding(s), "
-      ++ Nat.repr checked ++ " checked, " ++ Nat.repr unchecked ++ " unchecked, "
-      ++ Nat.repr (List.length boundaries) ++ " boundary warning(s), "
-      ++ Nat.repr (List.length memory) ++ " memory warning(s)"
+    Scry.TaintCmd.taintSay ("taint: " ++ Text.Nat.repr (List.length findings) ++ " finding(s), "
+      ++ Text.Nat.repr checked ++ " checked, " ++ Text.Nat.repr unchecked ++ " unchecked, "
+      ++ Text.Nat.repr (List.length boundaries) ++ " boundary warning(s), "
+      ++ Text.Nat.repr (List.length memory) ++ " memory warning(s)"
       ++ (match rep.truncated with
-        | .true => " [truncated: " ++ Nat.repr (List.length notes) ++ " budget note(s)]"
+        | .true => " [truncated: " ++ Text.Nat.repr (List.length notes) ++ " budget note(s)]"
         | .false => ""));
     unit3 ← (match o.showOriginMap with
       | .true => Scry.TaintCmd.taintSay ("origin map:\n" ++ Scry.TaintCmd.renderOriginMap origins)
@@ -1387,27 +1387,27 @@ def Scry.TaintCmd.runTaint (o : Scry.TaintCmd.TaintOpts) : Sys.EIO Nat := do
     Sys.EIO.pure ());
   unit4 ← (match o.sarif with
   | .some out => do
-    let notesBoundary := List.map (fun n => Scry.TaintCmd.BoundaryFinding.mk n.rule n.message
+    let notesBoundary := Text.List.map (fun n => Scry.TaintCmd.BoundaryFinding.mk n.rule n.message
       "<budget>" 0 .none) notes;
     let sarifText := Scry.Sarif.renderSarifWithBaselines "c" "scry" origins pack
-      (List.map (fun r => Scry.Sarif.SarifFinding.mk r.f r.checked
+      (Text.List.map (fun r => Scry.Sarif.SarifFinding.mk r.f r.checked
         (Scry.TaintCmd.baselineOfRow dmOpt r.hit)) frows)
       (List.append
-        (List.map (fun r => Scry.Sarif.boundaryResultJsonFull r.w.rule r.w.origin r.w.func
+        (Text.List.map (fun r => Scry.Sarif.boundaryResultJsonFull r.w.rule r.w.origin r.w.func
           r.w.point r.w.message o.file
           (Scry.TaintCmd.baselineOfRow dmOpt r.hit)) (List.append brows mrows))
-        (List.map (fun b => Scry.Sarif.boundaryResultJsonFull b.rule b.origin b.func b.point
+        (Text.List.map (fun b => Scry.Sarif.boundaryResultJsonFull b.rule b.origin b.func b.point
           b.message o.file .none) notesBoundary));
     Sys.FS.writeFile out sarifText;
     Sys.EIO.lift (Sys.IO.ePrintln ("wrote SARIF 2.1.0: " ++ out ++ " ("
-      ++ Nat.repr (List.length findings) ++ " result(s), "
-      ++ Nat.repr (List.length boundaries) ++ " boundary"
+      ++ Text.Nat.repr (List.length findings) ++ " result(s), "
+      ++ Text.Nat.repr (List.length boundaries) ++ " boundary"
       ++ (match dmOpt with
         | .none => ""
         | .some dm => match dm.all with
           | .true => "; diff: all"
-          | .false => "; diff: " ++ Nat.repr (Nat.add ft.shown ft.unlocated)
-            ++ " shown, " ++ Nat.repr ft.suppressed ++ " unchanged") ++ ")"))
+          | .false => "; diff: " ++ Text.Nat.repr (Nat.add ft.shown ft.unlocated)
+            ++ " shown, " ++ Text.Nat.repr ft.suppressed ++ " unchanged") ++ ")"))
   | .none => Sys.EIO.pure ());
   let gateFindings := match dmOpt with
     | .none => List.length findings

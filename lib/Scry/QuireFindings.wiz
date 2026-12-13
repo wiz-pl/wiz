@@ -48,13 +48,13 @@ tests that need the rows) walks the tree.
 (`Scry.QuireMmap.Store.fnvByte`/`Scry.QuireMmap.Store.fnvOffset`), the one the page checksums use; the workflow
 store's `Scry.Identity.fnv` is the same function in the scry package. -/
 def Scry.QuireFindings.fiFnv (s : String) : Word.U64 :=
-  List.foldl (fun h c => Scry.QuireMmap.Store.fnvByte h (Char.code c)) Scry.QuireMmap.Store.fnvOffset (String.chars s)
+  Text.List.foldl (fun h c => Scry.QuireMmap.Store.fnvByte h (Char.code c)) Scry.QuireMmap.Store.fnvOffset (Text.String.chars s)
 
 /-- The low 32 bits of `fiFnv`, the record's `kind`/file column. -/
 def Scry.QuireFindings.fiHash32 (s : String) : Word.U32 := Word.U32.ofNat (Word.UIntN.toNat (Scry.QuireFindings.fiFnv s))
 
 /-- A stable string id from a hash (the project id in a cache file name). -/
-def Scry.QuireFindings.fiIdOf (s : String) : String := Nat.repr (Word.UIntN.toNat (Scry.QuireFindings.fiFnv s))
+def Scry.QuireFindings.fiIdOf (s : String) : String := Text.Nat.repr (Word.UIntN.toNat (Scry.QuireFindings.fiFnv s))
 
 /-- Keep the sentinel's keys (0, 1) out of the finding id space. -/
 def Scry.QuireFindings.fiReserve (id : Word.U64) : Word.U64 :=
@@ -69,7 +69,7 @@ identity string carries every field the report distinguishes, so this is the sam
 collision class as the workflow store's `f_<16 hex>` id. -/
 def Scry.QuireFindings.fiId (rule file function message : String) (line : Nat) : Word.U64 :=
   Scry.QuireFindings.fiReserve (Scry.QuireFindings.fiFnv
-    (String.intercalate "\u{0}" [rule, file, function, message, Nat.repr line]))
+    (Text.String.intercalate "\u{0}" [rule, file, function, message, Text.Nat.repr line]))
 
 -- ## The rows
 
@@ -93,8 +93,8 @@ def Scry.QuireFindings.FindingsIndexRow.make (rule : String) (severity : Nat) (f
 /-- The rows as a Optic.set by `id`: the index is a Optic.set, so two findings with the same
 identity are one record (the report still lists both). -/
 def Scry.QuireFindings.fiDedupe (rows : List Scry.QuireFindings.FindingsIndexRow) : List Scry.QuireFindings.FindingsIndexRow :=
-  List.map (fun p => p.2)
-    (WordMap.U64Map.toList (WordMap.U64Map.ofList (List.map (fun r => (r.id, r)) rows)))
+  Text.List.map (fun p => p.2)
+    (WordMap.U64Map.toList (WordMap.U64Map.ofList (Text.List.map (fun r => (r.id, r)) rows)))
 
 /-- The numeric projection Quire stores. -/
 structure Scry.QuireFindings.FindingKey where
@@ -165,7 +165,7 @@ def Scry.QuireFindings.FindingsIndexRow.json (r : Scry.QuireFindings.FindingsInd
 def Scry.QuireFindings.fiJsonText (rows : List Scry.QuireFindings.FindingsIndexRow) : String :=
   Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry-findings-index/1")
-    , ("rows", Json.mkArr (List.map Scry.QuireFindings.FindingsIndexRow.json rows)) ])
+    , ("rows", Json.mkArr (Text.List.map Scry.QuireFindings.FindingsIndexRow.json rows)) ])
 
 /-- A required string field. -/
 def Scry.QuireFindings.fiStr (j : Json) (key : String) : Option String :=
@@ -218,7 +218,7 @@ def Scry.QuireFindings.fiLoadJson (path : String) : Sys.EIO (Except String (List
     match Json.parse text with
     | .error _ => Sys.EIO.pure (.error "corrupt")
     | .ok j =>
-      match String.eq (Json.getStr j "schema") "scry-findings-index/1" with
+      match Text.String.eq (Json.getStr j "schema") "scry-findings-index/1" with
       | .false => Sys.EIO.pure (.error "corrupt")
       | .true =>
         let xs := Json.getList j "rows";
@@ -233,13 +233,13 @@ def Scry.QuireFindings.fiLoadJson (path : String) : Sys.EIO (Except String (List
 compares it with the freshly computed rows: a stale or partially written index is a
 miss, and a fresh one is a hit. -/
 def Scry.QuireFindings.fiPrint (ks : List Scry.QuireFindings.FindingKey) : Word.U64 :=
-  let s := List.foldl (fun a k => Word.UIntN.add a k.id) (Word.U64.ofNat 0) ks;
-  let x := List.foldl (fun a k => Word.UIntN.xor a k.id) (Word.U64.ofNat 0) ks;
+  let s := Text.List.foldl (fun a k => Word.UIntN.add a k.id) (Word.U64.ofNat 0) ks;
+  let x := Text.List.foldl (fun a k => Word.UIntN.xor a k.id) (Word.U64.ofNat 0) ks;
   Word.UIntN.add s (Word.UIntN.mul (Word.U64.ofNat 3) x)
 
 /-- Add every row to a write-Optic.set (one commit). -/
 def Scry.QuireFindings.fiNodes (s : Scry.Quire.QSnapshot) (rows : List Scry.QuireFindings.FindingsIndexRow) : Scry.Quire.QSnapshot :=
-  List.foldl (fun s r =>
+  Text.List.foldl (fun s r =>
       Scry.Quire.QSnapshot.record s r.id (.some (.set (Scry.QuireFindings.FindingsIndexRow.node r)))) s rows
 
 /-- Write the Quire index: a fresh file, one commit for the rows, the count sentinel and
@@ -256,7 +256,7 @@ def Scry.QuireFindings.fiSaveQuire (path : String) (rows0 : List Scry.QuireFindi
   let sentinel := Scry.QuireStorage.Node.mk Scry.QuireFindings.fiMagic (Word.U64.ofNat (List.length rows)) Scry.QuireFindings.fiSentinelLabel;
   let s := Scry.Quire.QSnapshot.record s Scry.QuireFindings.fiSentinelId (.some (.set sentinel));
   let print := Scry.QuireStorage.Node.mk Scry.QuireFindings.fiPrintMagic
-    (Scry.QuireFindings.fiPrint (List.map Scry.QuireFindings.FindingsIndexRow.key rows)) Scry.QuireFindings.fiSentinelLabel;
+    (Scry.QuireFindings.fiPrint (Text.List.map Scry.QuireFindings.FindingsIndexRow.key rows)) Scry.QuireFindings.fiSentinelLabel;
   let s := Scry.Quire.QSnapshot.record s Scry.QuireFindings.fiFingerprintId (.some (.set print));
   o ← Scry.Quire.putQ h s;
   Scry.Quire.closeQ h;
@@ -338,7 +338,7 @@ def Scry.QuireFindings.fiLoadQuire (path : String) : Sys.EIO (Except String (Lis
         -- only the records this meta names. The sentinels are at the same generation.
         let rows := match good with
           | .false => ([] : List Scry.QuireStorage.Rec)
-          | .true => List.filter (fun r =>
+          | .true => Text.List.filter (fun r =>
               Bool.and (Word.UIntN.beq r.version s.gen)
                 (Bool.and (Bool.not (Word.UIntN.beq r.id Scry.QuireFindings.fiSentinelId))
                   (Bool.not (Word.UIntN.beq r.id Scry.QuireFindings.fiFingerprintId))))
@@ -350,7 +350,7 @@ def Scry.QuireFindings.fiLoadQuire (path : String) : Sys.EIO (Except String (Lis
         let ok3 := Bool.and good countOk;
         match ok3 with
         | .false => Sys.EIO.pure (.error "corrupt")
-        | .true => Sys.EIO.pure (.ok (List.map Scry.QuireFindings.FindingKey.ofRec rows))
+        | .true => Sys.EIO.pure (.ok (Text.List.map Scry.QuireFindings.FindingKey.ofRec rows))
 
 /-- Append one analysis run's rows to the store in **one** commit. Every record the
 commit touches (the rows and the two sentinels) is stamped with the new generation; a
@@ -361,7 +361,7 @@ def Scry.QuireFindings.fiSaveRun (path : String) (rows0 : List Scry.QuireFinding
   h ← Scry.Quire.openQ path Scry.QuireFindings.fiIndices;
   s ← Scry.Quire.getQ h;
   let rows := Scry.QuireFindings.fiDedupe rows0;
-  let keys := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
+  let keys := Text.List.map Scry.QuireFindings.FindingsIndexRow.key rows;
   let s := Scry.QuireFindings.fiNodes s rows;
   let count := Scry.QuireStorage.Node.mk Scry.QuireFindings.fiMagic (Word.U64.ofNat (List.length rows)) Scry.QuireFindings.fiSentinelLabel;
   let s := Scry.Quire.QSnapshot.record s Scry.QuireFindings.fiSentinelId (.some (.set count));
@@ -398,10 +398,10 @@ def Scry.QuireFindings.fiLoadRun (path : String) (gen : Word.U64) :
         Sys.EIO.pure (.error "stale")
       | .true => do
         let recs := Scry.Quire.QAllRecords s.map s.root;
-        let at := List.filter (fun r => Word.UIntN.beq r.version gen) recs;
-        let sentinel := List.find (fun r => Word.UIntN.beq r.id Scry.QuireFindings.fiSentinelId) at;
-        let fingerprint := List.find (fun r => Word.UIntN.beq r.id Scry.QuireFindings.fiFingerprintId) at;
-        let rows := List.filter (fun r =>
+        let at := Text.List.filter (fun r => Word.UIntN.beq r.version gen) recs;
+        let sentinel := Text.List.find (fun r => Word.UIntN.beq r.id Scry.QuireFindings.fiSentinelId) at;
+        let fingerprint := Text.List.find (fun r => Word.UIntN.beq r.id Scry.QuireFindings.fiFingerprintId) at;
+        let rows := Text.List.filter (fun r =>
           Bool.and (Bool.not (Word.UIntN.beq r.id Scry.QuireFindings.fiSentinelId))
             (Bool.not (Word.UIntN.beq r.id Scry.QuireFindings.fiFingerprintId))) at;
         let good := match sentinel, fingerprint with
@@ -410,7 +410,7 @@ def Scry.QuireFindings.fiLoadRun (path : String) (gen : Word.U64) :
                 (Bool.and (Word.UIntN.beq p.node.kind Scry.QuireFindings.fiPrintMagic)
                   (Word.UIntN.beq p.node.label Scry.QuireFindings.fiSentinelLabel)))
           | _, _ => Bool.false;
-        let keys := List.map Scry.QuireFindings.FindingKey.ofRec rows;
+        let keys := Text.List.map Scry.QuireFindings.FindingKey.ofRec rows;
         let countOk := match sentinel with
           | .some c => Nat.beq (Word.UIntN.toNat c.node.count) (List.length rows)
           | .none => Bool.false;
@@ -436,7 +436,7 @@ def Scry.QuireFindings.fiCountSeverityQuire (path : String) (severity : Word.U32
   match loaded with
   | .error e => Sys.EIO.pure (.error e)
   | .ok rows => Sys.EIO.pure (.ok (List.length
-      (List.filter (fun k => Nat.beq k.severity (Word.UIntN.toNat severity)) rows)))
+      (Text.List.filter (fun k => Nat.beq k.severity (Word.UIntN.toNat severity)) rows)))
 
 /-- The JSON backend's hit: parse the document and filter by severity. -/
 def Scry.QuireFindings.fiCountSeverityJson (path : String) (severity : Nat) : Sys.EIO (Except String Nat) := do
@@ -444,4 +444,4 @@ def Scry.QuireFindings.fiCountSeverityJson (path : String) (severity : Nat) : Sy
   match loaded with
   | .error e => Sys.EIO.pure (.error e)
   | .ok rows => Sys.EIO.pure (.ok (List.length
-      (List.filter (fun r => Nat.beq r.severity severity) rows)))
+      (Text.List.filter (fun r => Nat.beq r.severity severity) rows)))

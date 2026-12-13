@@ -48,7 +48,7 @@ def Scry.QuireRegistry.Registry.empty (keep : Nat) : Scry.QuireRegistry.Registry
 
 /-- The entry for `gen`, if it is registered. -/
 def Scry.QuireRegistry.Registry.find (r : Scry.QuireRegistry.Registry) (gen : Word.U64) : Option Scry.QuireRegistry.RootRef :=
-  List.find (fun e => Word.UIntN.beq e.gen gen) r.refs
+  Text.List.find (fun e => Word.UIntN.beq e.gen gen) r.refs
 
 /-- Insert a root so the list stays newest generation first. -/
 def Scry.QuireRegistry.Registry.insertRef (e : Scry.QuireRegistry.RootRef) : List Scry.QuireRegistry.RootRef → List Scry.QuireRegistry.RootRef
@@ -65,18 +65,18 @@ def Scry.QuireRegistry.Registry.add (r : Scry.QuireRegistry.Registry) (e : Scry.
     | .none => e
     | .some o => { e with pins := o.pins };
   Scry.QuireRegistry.Registry.mk
-    (Scry.QuireRegistry.Registry.insertRef old (List.filter (fun x => Bool.not (Word.UIntN.beq x.gen e.gen)) r.refs))
+    (Scry.QuireRegistry.Registry.insertRef old (Text.List.filter (fun x => Bool.not (Word.UIntN.beq x.gen e.gen)) r.refs))
     r.keep
 
 /-- Take a lease on `gen`: it stays live however many newer roots commit. -/
 def Scry.QuireRegistry.Registry.lease (r : Scry.QuireRegistry.Registry) (gen : Word.U64) : Scry.QuireRegistry.Registry :=
-  Scry.QuireRegistry.Registry.mk (List.map (fun e => match Word.UIntN.beq e.gen gen with
+  Scry.QuireRegistry.Registry.mk (Text.List.map (fun e => match Word.UIntN.beq e.gen gen with
       | .true => { e with pins := Nat.succ e.pins }
       | .false => e) r.refs) r.keep
 
 /-- Release a lease on `gen` (a no-op at zero: a double release cannot underflow). -/
 def Scry.QuireRegistry.Registry.release (r : Scry.QuireRegistry.Registry) (gen : Word.U64) : Scry.QuireRegistry.Registry :=
-  Scry.QuireRegistry.Registry.mk (List.map (fun e => match Word.UIntN.beq e.gen gen with
+  Scry.QuireRegistry.Registry.mk (Text.List.map (fun e => match Word.UIntN.beq e.gen gen with
       | .true => match e.pins with
         | .zero => e
         | .succ k => { e with pins := k }
@@ -96,11 +96,11 @@ def Scry.QuireRegistry.Registry.live (r : Scry.QuireRegistry.Registry) : List Sc
 
 /-- Exactly what a commit is allowed to build on: `gen` is live. -/
 def Scry.QuireRegistry.Registry.retained (r : Scry.QuireRegistry.Registry) (gen : Word.U64) : Bool :=
-  List.any (fun e => Word.UIntN.beq e.gen gen) (Scry.QuireRegistry.Registry.live r)
+  Text.List.any (fun e => Word.UIntN.beq e.gen gen) (Scry.QuireRegistry.Registry.live r)
 
 /-- The oldest live generation (0 when nothing is registered), the meta's `min_gen`. -/
 def Scry.QuireRegistry.Registry.minGen (r : Scry.QuireRegistry.Registry) : Word.U64 :=
-  List.foldl (fun a e => match Word.UIntN.lt e.gen a with
+  Text.List.foldl (fun a e => match Word.UIntN.lt e.gen a with
     | .true => e.gen
     | .false => a) (Word.U64.ofNat 0) (Scry.QuireRegistry.Registry.live r)
 
@@ -113,7 +113,7 @@ def Scry.QuireRegistry.Registry.remapFrom (roots : List (Word.U64 × Word.U64)) 
   | .nil => []
   | .cons e es =>
     let rest := Scry.QuireRegistry.Registry.remapFrom roots es;
-    match List.find (fun p => Word.UIntN.beq p.1 e.gen) roots with
+    match Text.List.find (fun p => Word.UIntN.beq p.1 e.gen) roots with
     | .none => rest
     | .some p => List.cons { e with root := p.2 } rest
 

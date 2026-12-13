@@ -18,7 +18,7 @@ import Lint
 
 def rawDecls (view : String) : String :=
   let c := Lint.Command.parse view;
-  List.foldr (fun (d : Lint.Decl) (acc : String) =>
+  Text.List.foldr (fun (d : Lint.Decl) (acc : String) =>
       match d.isPublic with
       | .true => String.append (String.append "0\t0\t" (String.append d.name "\ta public declaration\n")) acc
       | .false => acc)
@@ -72,7 +72,7 @@ def Lint.Capability.key : Lint.Capability → String
 
 /-- The capability with this spelling, if any. -/
 def Lint.Capability.ofKey (s : String) : Option Lint.Capability :=
-  List.find (fun c => String.eq (Lint.Capability.key c) s) Lint.Capability.all
+  Text.List.find (fun c => Text.String.eq (Lint.Capability.key c) s) Lint.Capability.all
 
 /-- The package ABI's capabilities; the rest are unstable host views. This is
 `packageCapability` in `Wiz/Lint/Basic.lean`. -/
@@ -108,7 +108,7 @@ def Lint.Category.key : Lint.Category → String
   | .ecosystem => "ecosystem"
 
 def Lint.Category.ofKey (s : String) : Option Lint.Category :=
-  List.find (fun c => String.eq (Lint.Category.key c) s) Lint.Category.all
+  Text.List.find (fun c => Text.String.eq (Lint.Category.key c) s) Lint.Category.all
 
 /-- The default severity of a rule; `off` means it is registered but does not run. -/
 inductive Lint.Severity where
@@ -128,7 +128,7 @@ def Lint.Severity.key : Lint.Severity → String
   | .error => "error"
 
 def Lint.Severity.ofKey (s : String) : Option Lint.Severity :=
-  List.find (fun v => String.eq (Lint.Severity.key v) s) Lint.Severity.all
+  Text.List.find (fun v => Text.String.eq (Lint.Severity.key v) s) Lint.Severity.all
 
 /-- What a rule sees: a command's declarations, or the whole module. -/
 inductive Lint.Scope where
@@ -146,7 +146,7 @@ def Lint.Scope.key : Lint.Scope → String
   | .workspace => "workspace"
 
 def Lint.Scope.ofKey (s : String) : Option Lint.Scope :=
-  List.find (fun v => String.eq (Lint.Scope.key v) s) Lint.Scope.all
+  Text.List.find (fun v => Text.String.eq (Lint.Scope.key v) s) Lint.Scope.all
 
 -- ## The stable view (`wiz-lint/1`)
 
@@ -211,73 +211,73 @@ def Lint.Command.fields (fs : List String) : List String :=
 
 /-- The first field after the tag (`""` when absent). -/
 def Lint.Command.field (rest : List String) (i : Nat) : String :=
-  match List.drop i rest with
+  match Text.List.drop i rest with
   | .cons s _ => s
   | .nil => ""
 
 /-- The field at `i` as a number (`0` when absent or not a number). -/
 def Lint.Command.natField (rest : List String) (i : Nat) : Nat :=
-  match String.parseNat (Lint.Command.field rest i) with
+  match Text.String.parseNat (Lint.Command.field rest i) with
   | .some n => n
   | .none => 0
 
 /-- The field at `i` as a bool (`true` only for the spelling `true`). -/
 def Lint.Command.boolField (rest : List String) (i : Nat) : Bool :=
-  String.eq (Lint.Command.field rest i) "true"
+  Text.String.eq (Lint.Command.field rest i) "true"
 
 /-- Parse a `caps` list: the comma-separated stable capability names. An unknown name
 is dropped (the host never writes one for the ABI this crate is pinned to). -/
 def Lint.Command.capsOf (cs : String) : List Lint.Capability :=
-  List.foldr (fun (s : String) (acc : List Lint.Capability) =>
-    match Lint.Capability.ofKey (String.trim s) with
+  Text.List.foldr (fun (s : String) (acc : List Lint.Capability) =>
+    match Lint.Capability.ofKey (Text.String.trim s) with
     | .some c => .cons c acc
-    | .none => acc) .nil (String.splitOn cs ",")
+    | .none => acc) .nil (Text.String.splitOn cs ",")
 
 /-- One line of the view. Unknown tags are ignored, so a later ABI line is not an
 error for a rule pinned to `wiz-lint/1`. -/
 def Lint.Command.line (c : Lint.Command) (line : String) : Lint.Command :=
-  let fs := String.splitOn line "\t"
+  let fs := Text.String.splitOn line "\t"
   let tag := Lint.Command.field fs 0
   let rest := Lint.Command.fields fs
-  if String.eq tag "caps" then
+  if Text.String.eq tag "caps" then
     { c with capabilities := Lint.Command.capsOf (Lint.Command.field rest 0) }
-  else if String.eq tag "module" then
+  else if Text.String.eq tag "module" then
     { c with module := Lint.Command.field rest 0 }
-  else if String.eq tag "path" then
+  else if Text.String.eq tag "path" then
     { c with path := Lint.Command.field rest 0 }
-  else if String.eq tag "command" then
+  else if Text.String.eq tag "command" then
     { c with kind := Lint.Command.field rest 0, name := Lint.Command.field rest 1 }
-  else if String.eq tag "span" then
+  else if Text.String.eq tag "span" then
     { c with span := .some (Lint.Span.mk (Lint.Command.natField rest 0) (Lint.Command.natField rest 1)) }
-  else if String.eq tag "decl" then
+  else if Text.String.eq tag "decl" then
     { c with decls := .cons (Lint.Decl.mk (Lint.Command.field rest 0) (Lint.Command.field rest 1)
         (Lint.Command.boolField rest 2) (Lint.Command.boolField rest 3)) c.decls }
-  else if String.eq tag "binder" then
+  else if Text.String.eq tag "binder" then
     { c with binders := .cons (Lint.Binder.mk (Lint.Command.field rest 0)
         (Lint.Command.boolField rest 1) (Lint.Command.natField rest 2)) c.binders }
-  else if String.eq tag "import" then
+  else if Text.String.eq tag "import" then
     { c with imports := .cons (Lint.Import.mk (Lint.Command.field rest 0)
         (Lint.Command.natField rest 1) (Lint.Command.natField rest 2)) c.imports }
-  else if String.eq tag "global" then
+  else if Text.String.eq tag "global" then
     { c with globals := .cons (Lint.Command.field rest 0) c.globals }
-  else if String.eq tag "message" then
+  else if Text.String.eq tag "message" then
     { c with messages := .cons (Lint.Message.mk (Lint.Command.field rest 0)
         (Lint.Command.field rest 1) (Lint.Command.natField rest 2)
         (Lint.Command.natField rest 3)
-        (String.intercalate "\t" (List.drop 4 rest))) c.messages }
+        (Text.String.intercalate "\t" (Text.List.drop 4 rest))) c.messages }
   else c
 
 /-- Parse the view's text. The fact lists are accumulated in reverse (linear time) and
 restored to the view's order here. -/
 def Lint.Command.parse (text : String) : Lint.Command :=
-  let c := List.foldl (fun c line => Lint.Command.line c line) Lint.Command.empty (String.splitOn text "\n")
-  { c with decls := List.reverse c.decls, binders := List.reverse c.binders,
-           imports := List.reverse c.imports, globals := List.reverse c.globals,
-           messages := List.reverse c.messages }
+  let c := Text.List.foldl (fun c line => Lint.Command.line c line) Lint.Command.empty (Text.String.splitOn text "\n")
+  { c with decls := Text.List.reverse c.decls, binders := Text.List.reverse c.binders,
+           imports := Text.List.reverse c.imports, globals := Text.List.reverse c.globals,
+           messages := Text.List.reverse c.messages }
 
 /-- Whether the view declares `cap` (`caps` names exactly the sections present). -/
 def Lint.Command.has (c : Lint.Command) (cap : Lint.Capability) : Bool :=
-  List.any (fun x => String.eq (Lint.Capability.key x) (Lint.Capability.key cap)) c.capabilities
+  Text.List.any (fun x => Text.String.eq (Lint.Capability.key x) (Lint.Capability.key cap)) c.capabilities
 
 -- ## Findings
 
@@ -290,44 +290,44 @@ structure Lint.Finding where
   anchor : String
   text : String
 
-/-- `String.parseNat`, with `0` for a field that is not a number. -/
+/-- `Text.String.parseNat`, with `0` for a field that is not a number. -/
 def Lint.Finding.natOr (s : String) : Nat :=
-  match String.parseNat s with
+  match Text.String.parseNat s with
   | .some n => n
   | .none => 0
 
 /-- Parse one `<start>\t<stop>\t<anchor>\t<text>` line. -/
 def Lint.Finding.parse (line : String) : Option Lint.Finding :=
-  match String.splitOn line "\t" with
+  match Text.String.splitOn line "\t" with
   | .cons a (.cons b (.cons c rest)) =>
     .some (Lint.Finding.mk (Lint.Finding.natOr a) (Lint.Finding.natOr b) c
-      (String.intercalate "\t" rest))
+      (Text.String.intercalate "\t" rest))
   | _ => .none
 
 /-- Every finding in a runner's output (blank lines are skipped). -/
 def Lint.Finding.parseAll (text : String) : List Lint.Finding :=
-  List.foldr (fun (line : String) (acc : List Lint.Finding) =>
+  Text.List.foldr (fun (line : String) (acc : List Lint.Finding) =>
     match Lint.Finding.parse line with
     | .some f => .cons f acc
-    | .none => acc) .nil (String.splitOn text "\n")
+    | .none => acc) .nil (Text.String.splitOn text "\n")
 
 /-- One finding as the runner's four fields (without the trailing newline). -/
 def Lint.Finding.render (f : Lint.Finding) : String :=
-  String.intercalate "\t" (.cons (Nat.repr f.start) (.cons (Nat.repr f.stop)
+  Text.String.intercalate "\t" (.cons (Text.Nat.repr f.start) (.cons (Text.Nat.repr f.stop)
     (.cons f.anchor (.cons f.text .nil))))
 
 /-- A runner's output for a list of findings: one rendered finding per line, each
 terminated by a newline (empty for no findings). -/
 def Lint.Finding.renderAll (fs : List Lint.Finding) : String :=
-  String.join (List.map (fun (f : Lint.Finding) => String.append (Lint.Finding.render f) "\n") fs)
+  Text.String.join (Text.List.map (fun (f : Lint.Finding) => String.append (Lint.Finding.render f) "\n") fs)
 
 -- ## The code blocks
 
 /-- The number in a `W`+three-digits code, if it is one. -/
 def Lint.codeNumber (code : String) : Option Nat :=
-  match String.chars code with
+  match Text.String.chars code with
   | .cons c rest => match Char.code c with
-    | 87 => String.parseNat (.mk rest)
+    | 87 => Text.String.parseNat (.mk rest)
     | _ => .none
   | .nil => .none
 

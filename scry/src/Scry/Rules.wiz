@@ -76,8 +76,8 @@ def Scry.Severity.id : Scry.Severity → Nat
 def Scry.Severity.sarif : Scry.Severity → String := Scry.Severity.show
 
 def Scry.Severity.parse (s : String) : Scry.Severity :=
-  if String.eq s "error" then .error
-  else if String.eq s "note" then .note
+  if Text.String.eq s "error" then .error
+  else if Text.String.eq s "note" then .note
   else .warning
 
 /-- Which part of a call a source or sanitiser names. -/
@@ -87,7 +87,7 @@ inductive Scry.ArgRef where
 
 def Scry.ArgRef.show : Scry.ArgRef → String
   | .result => "result"
-  | .arg k => String.append "arg " (Nat.repr k)
+  | .arg k => String.append "arg " (Text.Nat.repr k)
 
 /-- The kind of a finding. -/
 inductive Scry.FindingKind where
@@ -171,7 +171,7 @@ inductive Scry.SinkArg where
   | any
 
 def Scry.SinkArg.show : Scry.SinkArg → String
-  | .one k => Nat.repr k
+  | .one k => Text.Nat.repr k
   | .any => "any"
 
 structure Scry.RuleSink where
@@ -255,14 +255,14 @@ def Scry.RulePack.memoryRules (p : Scry.RulePack) : List Scry.MemoryRule :=
 /-- The first memory rule whose `check` the analysis implements. -/
 def Scry.RulePack.memoryRuleFor (p : Scry.RulePack) (check : String) :
     Option Scry.MemoryRule :=
-  List.find (fun m => String.eq m.check check) (Scry.RulePack.memoryRules p)
+  Text.List.find (fun m => Text.String.eq m.check check) (Scry.RulePack.memoryRules p)
 
 /-- Does the pack declare the C `argv` parameter as a source? The spelling is
 `source argv result`; it is not a call pattern (no call is named `argv`), it asks the
 interprocedural engine to seed `main`'s second parameter. The default pack does not use
 it, so `argv` taint is opt-in with the rule pack that needs it. -/
 def Scry.RulePack.sourcesArgv (p : Scry.RulePack) : Bool :=
-  List.any (fun r => List.any (fun pair => String.eq pair.1 "argv") r.sources)
+  Text.List.any (fun r => Text.List.any (fun pair => Text.String.eq pair.1 "argv") r.sources)
     (p.taintRules)
 
 -- ## Function-name matching
@@ -270,9 +270,9 @@ def Scry.RulePack.sourcesArgv (p : Scry.RulePack) : Bool :=
 /-- Glob matching with `*` as "any sequence": the character list form. -/
 partial def Scry.globChars (pat s : List Char) : Bool :=
   match pat with
-  | .nil => List.isEmpty s
+  | .nil => Text.List.isEmpty s
   | .cons c ps =>
-    if Char.eq c (Char.mk 42) then
+    if Text.Char.eq c (Char.mk 42) then
       Bool.or (Scry.globChars ps s)
         (match s with
           | .nil => .false
@@ -280,28 +280,28 @@ partial def Scry.globChars (pat s : List Char) : Bool :=
     else
       match s with
       | .nil => .false
-      | .cons d ds => Bool.and (Char.eq c d) (Scry.globChars ps ds)
+      | .cons d ds => Bool.and (Text.Char.eq c d) (Scry.globChars ps ds)
 
 /-- Whether the callee name matches the rule pattern (`*` is a wildcard). -/
 def Scry.nameMatches (pat name : String) : Bool :=
-  Scry.globChars (String.chars pat) (String.chars name)
+  Scry.globChars (Text.String.chars pat) (Text.String.chars name)
 
 -- ## The parser
 
 /-- Split on spaces, dropping the empty words a run of spaces produces. -/
 def Scry.words (s : String) : List String :=
-  List.filter (fun w => Bool.not (String.isEmpty w)) (String.splitOn s " ")
+  Text.List.filter (fun w => Bool.not (Text.String.isEmpty w)) (Text.String.splitOn s " ")
 
 /-- The text after `kw ` on a trimmed line, if the line starts with it. -/
 def Scry.restOf (line kw : String) : Option String :=
-  String.stripPrefix line (String.append kw " ")
+  Text.String.stripPrefix line (String.append kw " ")
 
 /-- Parse the `result` / `arg K` selector (default `result`). -/
 def Scry.parseArgRef (rest : List String) : Scry.ArgRef :=
   match rest with
   | .cons head (.cons k _) =>
-    if String.eq head "arg" then
-      match String.parseNat (String.trim k) with
+    if Text.String.eq head "arg" then
+      match Text.String.parseNat (Text.String.trim k) with
       | .some n => Scry.ArgRef.arg n
       | .none => .result
     else .result
@@ -322,9 +322,9 @@ def Scry.PartialRule.fresh (id : String) : Scry.PartialRule :=
   Scry.PartialRule.mk id "taint" .warning "" .nil .nil .nil .nil ""
 
 def Scry.PartialRule.finish (r : Scry.PartialRule) : Scry.PackRule :=
-  if String.eq r.kind "forbidden" then
+  if Text.String.eq r.kind "forbidden" then
     .forbidden (Scry.ForbiddenRule.mk r.id r.severity r.message r.calls)
-  else if String.eq r.kind "memory" then
+  else if Text.String.eq r.kind "memory" then
     .memory (Scry.MemoryRule.mk r.id r.severity r.message r.check)
   else
     .taint (Scry.TaintRule.mk r.id r.severity r.message r.sources r.sanitisers r.sinks)
@@ -345,13 +345,13 @@ argument). -/
 def Scry.parseSinkArg (rest : List String) : Scry.SinkArg :=
   match rest with
   | .cons sel (.cons idx _) =>
-    if String.eq sel "args" then .any
-    else if String.eq sel "arg" then
-      match String.parseNat (String.trim idx) with
+    if Text.String.eq sel "args" then .any
+    else if Text.String.eq sel "arg" then
+      match Text.String.parseNat (Text.String.trim idx) with
       | .some n => .one n
       | .none => .one 0
     else .one 0
-  | .cons sel _ => if String.eq sel "args" then .any else .one 0
+  | .cons sel _ => if Text.String.eq sel "args" then .any else .one 0
   | .nil => .one 0
 
 def Scry.PartialRule.addSink (name : String) (rest : List String)
@@ -364,31 +364,31 @@ def Scry.PartialRule.addSink (name : String) (rest : List String)
 def Scry.PartialRule.addLine (words : List String) (r : Scry.PartialRule) : Scry.PartialRule :=
   match words with
   | .cons kw rest =>
-    if String.eq kw "kind" then
+    if Text.String.eq kw "kind" then
       match rest with
       | .cons k _ => { r with kind := k }
       | .nil => r
-    else if String.eq kw "severity" then
+    else if Text.String.eq kw "severity" then
       match rest with
       | .cons s _ => { r with severity := Scry.Severity.parse s }
       | .nil => r
-    else if Bool.or (String.eq kw "source")
-        (Bool.or (String.eq kw "sanitise") (String.eq kw "sanitize")) then
+    else if Bool.or (Text.String.eq kw "source")
+        (Bool.or (Text.String.eq kw "sanitise") (Text.String.eq kw "sanitize")) then
       match rest with
       | .cons name sel =>
         let ref := Scry.parseArgRef sel;
-        if String.eq kw "source" then { r with sources := List.cons (name, ref) r.sources }
+        if Text.String.eq kw "source" then { r with sources := List.cons (name, ref) r.sources }
         else { r with sanitisers := List.cons (name, ref) r.sanitisers }
       | .nil => r
-    else if String.eq kw "sink" then
+    else if Text.String.eq kw "sink" then
       match rest with
       | .cons name sel => Scry.PartialRule.addSink name sel r
       | .nil => r
-    else if String.eq kw "call" then
+    else if Text.String.eq kw "call" then
       match rest with
       | .cons name _ => { r with calls := List.cons name r.calls }
       | .nil => r
-    else if String.eq kw "check" then
+    else if Text.String.eq kw "check" then
       match rest with
       | .cons name _ => { r with check := name }
       | .nil => r
@@ -396,26 +396,26 @@ def Scry.PartialRule.addLine (words : List String) (r : Scry.PartialRule) : Scry
   | .nil => r
 
 def Scry.PackState.addLine (line : String) (st : Scry.PackState) : Scry.PackState :=
-  let line := String.trim line;
-  if String.isEmpty line then st
-  else if String.startsWith line "#" then st
+  let line := Text.String.trim line;
+  if Text.String.isEmpty line then st
+  else if Text.String.startsWith line "#" then st
   else
     let ws := Scry.words line;
     match ws with
     | .cons kw rest =>
-      if String.eq kw "rule" then
+      if Text.String.eq kw "rule" then
         match rest with
         | .cons id _ =>
           let st' := st.finish;
           Scry.PackState.mk (.some (Scry.PartialRule.fresh id)) st'.rules
         | .nil => st
-      else if String.eq kw "end" then st.finish
-      else if String.eq kw "message" then
+      else if Text.String.eq kw "end" then st.finish
+      else if Text.String.eq kw "message" then
         match st.cur with
         | .none => st
         | .some r =>
           match Scry.restOf line "message" with
-          | .some msg => Scry.PackState.mk (.some { r with message := String.trim msg }) st.rules
+          | .some msg => Scry.PackState.mk (.some { r with message := Text.String.trim msg }) st.rules
           | .none => st
       else
         match st.cur with
@@ -426,10 +426,10 @@ def Scry.PackState.addLine (line : String) (st : Scry.PackState) : Scry.PackStat
 
 /-- Parse a `.scry` rule pack. Unknown keywords and lines outside a block are ignored. -/
 def Scry.parseRulePack (text : String) : Scry.RulePack :=
-  let st := List.foldl (fun acc line => Scry.PackState.addLine line acc) Scry.PackState.empty
-    (String.splitOn text "\n");
+  let st := Text.List.foldl (fun acc line => Scry.PackState.addLine line acc) Scry.PackState.empty
+    (Text.String.splitOn text "\n");
   let st := st.finish;
-  Scry.RulePack.mk (List.reverse st.rules)
+  Scry.RulePack.mk (Text.List.reverse st.rules)
 
 -- ## Rendering (for round-trip tests and diagnostics)
 
@@ -439,11 +439,11 @@ def Scry.renderSourceLine (kw name : String) (ref : Scry.ArgRef) : String :=
     String.append (String.append (String.append "  " kw) (String.append " " name)) " result"
   | .arg k =>
     String.append (String.append (String.append (String.append "  " kw) (String.append " " name))
-      " arg ") (Nat.repr k)
+      " arg ") (Text.Nat.repr k)
 
 def Scry.RuleSink.render (s : Scry.RuleSink) : String :=
   match s.arg with
-  | .one k => String.append (String.append (String.append "  sink " s.name) " arg ") (Nat.repr k)
+  | .one k => String.append (String.append (String.append "  sink " s.name) " arg ") (Text.Nat.repr k)
   | .any => String.append (String.append "  sink " s.name) " args"
 
 def Scry.PackRule.render (r : Scry.PackRule) : String :=
@@ -452,16 +452,16 @@ def Scry.PackRule.render (r : Scry.PackRule) : String :=
     let head := String.append (String.append (String.append (String.append
       (String.append (String.append "rule " t.id) "\n  kind taint\n  severity ")
       (Scry.Severity.show t.severity)) "\n  message ") t.message) "\n";
-    let sources := String.join (List.map (fun p => Scry.renderSourceLine "source" p.1 p.2) t.sources);
-    let sans := String.join (List.map (fun p => Scry.renderSourceLine "sanitise" p.1 p.2) t.sanitisers);
-    let sinks := String.join (List.map Scry.RuleSink.render t.sinks);
+    let sources := Text.String.join (Text.List.map (fun p => Scry.renderSourceLine "source" p.1 p.2) t.sources);
+    let sans := Text.String.join (Text.List.map (fun p => Scry.renderSourceLine "sanitise" p.1 p.2) t.sanitisers);
+    let sinks := Text.String.join (Text.List.map Scry.RuleSink.render t.sinks);
     String.append (String.append (String.append head (String.append sources sans)) "\n")
       (String.append sinks "\nend")
   | .forbidden f =>
     let head := String.append (String.append (String.append (String.append
       (String.append (String.append "rule " f.id) "\n  kind forbidden\n  severity ")
       (Scry.Severity.show f.severity)) "\n  message ") f.message) "\n";
-    let calls := String.join (List.map (fun c => String.append "  call " c) f.calls);
+    let calls := Text.String.join (Text.List.map (fun c => String.append "  call " c) f.calls);
     String.append (String.append head calls) "\nend"
   | .memory m =>
     let head := String.append (String.append (String.append (String.append
@@ -470,4 +470,4 @@ def Scry.PackRule.render (r : Scry.PackRule) : String :=
     String.append (String.append head "\n  check ") (String.append m.check "\nend")
 
 def Scry.RulePack.render (p : Scry.RulePack) : String :=
-  String.join (List.map (fun r => String.append (Scry.PackRule.render r) "\n") p.rules)
+  Text.String.join (Text.List.map (fun r => String.append (Scry.PackRule.render r) "\n") p.rules)

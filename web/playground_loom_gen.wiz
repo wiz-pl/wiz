@@ -83,7 +83,7 @@ def fields : List (String × Json) :=
   , Json.field "badToEmpty" (jstr (Web.Loom.App.patches Web.Playground.app bad s0))
   , Json.field "single" (jstr (Web.Playground.Model.ofText "ok" "ready" "ready").count)
   , Json.field "oneErr" (jstr (Web.Playground.Model.ofText "error: x" "error" "error").count)
-  , Json.field "values" (Json.mkArr (List.map lineJson corpus))
+  , Json.field "values" (Json.mkArr (Text.List.map lineJson corpus))
   ]
 
 def main : IO Unit := do

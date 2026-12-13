@@ -48,10 +48,10 @@ the cache statistics that must differ are in `manifest.txt` only.
 /-- A zero-padded three-digit unit number. -/
 def Scry.adPad3 (n : Nat) : String :=
   match Nat.lt n 10 with
-  | .true => "00" ++ Nat.repr n
+  | .true => "00" ++ Text.Nat.repr n
   | .false => match Nat.lt n 100 with
-    | .true => "0" ++ Nat.repr n
-    | .false => Nat.repr n
+    | .true => "0" ++ Text.Nat.repr n
+    | .false => Text.Nat.repr n
 
 -- ## The CST columns
 
@@ -63,14 +63,14 @@ def Scry.adIntern (t : Intern.InternTable) (i : Nat) : String :=
 def Scry.adNodeRow (s : Scry.CstStore) (i : Nat) : String :=
   let sp := Scry.CstStore.spanOf s i;
   Scry.ProjectCache.adLine
-    [ Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.kindCol i))
-    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.fieldCol i))
-    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.flags i))
-    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.parent i))
-    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.fileCol i))
-    , Nat.repr sp.start
-    , Nat.repr sp.stop
-    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.nextSib i)) ]
+    [ Text.Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.kindCol i))
+    , Text.Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.fieldCol i))
+    , Text.Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.flags i))
+    , Text.Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.parent i))
+    , Text.Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.fileCol i))
+    , Text.Nat.repr sp.start
+    , Text.Nat.repr sp.stop
+    , Text.Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.nextSib i)) ]
 
 /-- One child-CSR row: `lo`, `hi`, then `child:fieldId:fieldName` for each arc. The
 field name is the point of the dump: `finish` puts the interned `child` name there while
@@ -81,18 +81,18 @@ def Scry.adChildRow (s : Scry.CstStore) (i : Nat) : String :=
   let arcs := Scry.ProjectCache.adRange (Nat.sub hi lo) (fun k =>
     let j := Nat.add lo k;
     let f := WordArray.U32Array.get s.childField j;
-    Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.children j)) ++ ":"
-      ++ Nat.repr (Word.UIntN.toNat f) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields f));
-  String.append (Nat.repr lo) (String.append "\t" (String.append (Nat.repr hi)
-    (String.append "\t" (String.intercalate " " arcs))))
+    Text.Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.children j)) ++ ":"
+      ++ Text.Nat.repr (Word.UIntN.toNat f) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields f));
+  String.append (Text.Nat.repr lo) (String.append "\t" (String.append (Text.Nat.repr hi)
+    (String.append "\t" (Text.String.intercalate " " arcs))))
 
 /-- One edge row: source, target, label id and name. -/
 def Scry.adEdgeRow (s : Scry.CstStore) (i : Nat) : String :=
   let l := WordArray.U32Array.get s.edgeLabel i;
   Scry.ProjectCache.adLine
-    [ Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.edgeSrc i))
-    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.edgeDst i))
-    , Nat.repr (Word.UIntN.toNat l) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields l) ]
+    [ Text.Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.edgeSrc i))
+    , Text.Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.edgeDst i))
+    , Text.Nat.repr (Word.UIntN.toNat l) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields l) ]
 
 /-- One relation's header and tuples. -/
 def Scry.adRelRows (s : Scry.CstStore) (i : Nat) : List String :=
@@ -104,12 +104,12 @@ def Scry.adRelRows (s : Scry.CstStore) (i : Nat) : List String :=
     | .succ _ => Nat.div (Nat.sub hi lo) arity;
   let tupleRow := fun (j : Nat) =>
     Scry.ProjectCache.adLine (Scry.ProjectCache.adRange arity (fun k =>
-      Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.relTuples
+      Text.Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.relTuples
         (Nat.add lo (Nat.add (Nat.mul j arity) k))))));
   List.append
-    [ "rel\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.relNames (Word.U32.ofNat i))
-        ++ "\t" ++ Nat.repr arity ++ "\t" ++ Nat.repr count ]
-    (List.map (fun j => "tuple\t" ++ Nat.repr j ++ "\t" ++ tupleRow j)
+    [ "rel\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.relNames (Word.U32.ofNat i))
+        ++ "\t" ++ Text.Nat.repr arity ++ "\t" ++ Text.Nat.repr count ]
+    (Text.List.map (fun j => "tuple\t" ++ Text.Nat.repr j ++ "\t" ++ tupleRow j)
       (Scry.schemaRange count))
 
 /-- Every column of a CST store. The intern tables are dumped by id, so the *ids* are
@@ -124,40 +124,40 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
   let nb := WordArray.U64Array.size s.bytes;
   let nr := Intern.InternTable.size s.relNames;
   let kinds := Scry.ProjectCache.adRange nk (fun i =>
-    "kind\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.kinds i));
+    "kind\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.kinds i));
   let fields := Scry.ProjectCache.adRange nf (fun i =>
-    "field\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.fields i));
+    "field\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.fields i));
   let paths := Scry.ProjectCache.adRange np (fun i =>
-    "path\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.paths i));
+    "path\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.paths i));
   let bytes := Scry.ProjectCache.adRange nb (fun i =>
-    "bytes\t" ++ Nat.repr i ++ "\t" ++ Nat.repr (Word.UIntN.toNat (WordArray.U64Array.get s.bytes i)));
+    "bytes\t" ++ Text.Nat.repr i ++ "\t" ++ Text.Nat.repr (Word.UIntN.toNat (WordArray.U64Array.get s.bytes i)));
   let nodes := Scry.ProjectCache.adRange n (fun i =>
-    "node\t" ++ Nat.repr i ++ "\t" ++ Scry.adNodeRow s i);
+    "node\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.adNodeRow s i);
   let children := Scry.ProjectCache.adRange n (fun i =>
-    "child\t" ++ Nat.repr i ++ "\t" ++ Scry.adChildRow s i);
+    "child\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.adChildRow s i);
   let edges := Scry.ProjectCache.adRange m (fun i =>
-    "edge\t" ++ Nat.repr i ++ "\t" ++ Scry.adEdgeRow s i);
+    "edge\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.adEdgeRow s i);
   let relnames := Scry.ProjectCache.adRange nr (fun i =>
-    "relname\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.relNames i));
-  let rels := List.concat (List.map (fun i => Scry.adRelRows s i) (Scry.schemaRange r));
-  Scry.ProjectCache.adLines (List.concat
+    "relname\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.relNames i));
+  let rels := Text.List.concat (Text.List.map (fun i => Scry.adRelRows s i) (Scry.schemaRange r));
+  Scry.ProjectCache.adLines (Text.List.concat
     [ [ "store\tv1"
       , "language\t" ++ Scry.CstStore.cstEnc s.language
-      , "kinds\t" ++ Nat.repr nk ]
+      , "kinds\t" ++ Text.Nat.repr nk ]
     , kinds
-    , [ "fields\t" ++ Nat.repr nf ]
+    , [ "fields\t" ++ Text.Nat.repr nf ]
     , fields
-    , [ "paths\t" ++ Nat.repr np ]
+    , [ "paths\t" ++ Text.Nat.repr np ]
     , paths
-    , [ "bytes\t" ++ Nat.repr nb ]
+    , [ "bytes\t" ++ Text.Nat.repr nb ]
     , bytes
-    , [ "nodes\t" ++ Nat.repr n ]
+    , [ "nodes\t" ++ Text.Nat.repr n ]
     , nodes
-    , [ "childcsr\t" ++ Nat.repr n ]
+    , [ "childcsr\t" ++ Text.Nat.repr n ]
     , children
-    , [ "edges\t" ++ Nat.repr m ]
+    , [ "edges\t" ++ Text.Nat.repr m ]
     , edges
-    , [ "relations\t" ++ Nat.repr r ++ "\tnames\t" ++ Nat.repr nr ]
+    , [ "relations\t" ++ Text.Nat.repr r ++ "\tnames\t" ++ Text.Nat.repr nr ]
     , relnames
     , rels ])
 
@@ -218,17 +218,17 @@ partial def Scry.parseArtifactArgs (target : Option String) (opts : Scry.Artifac
     | "--out" => match rest with
       | .cons v r => Scry.parseArtifactArgs target { opts with out := v } r
       | .nil => .error "--out needs a DIRECTORY"
-    | _ => match String.stripPrefix a "--cache-dir=" with
+    | _ => match Text.String.stripPrefix a "--cache-dir=" with
       | .some v => Scry.parseArtifactArgs target
           { opts with cache := { opts.cache with enabled := .true, dir := v } } rest
-      | .none => match String.stripPrefix a "--cache=" with
+      | .none => match Text.String.stripPrefix a "--cache=" with
         | .some v => Scry.parseArtifactArgs target
             { opts with cache := { opts.cache with enabled := .true, dir := v } } rest
         | .none => match target with
-          | .none => match String.startsWith a "--" with
+          | .none => match Text.String.startsWith a "--" with
             | .true => .error ("unknown option \"" ++ a ++ "\"")
             | .false => Scry.parseArtifactArgs (.some a) opts rest
-          | .some _ => match String.startsWith a "--" with
+          | .some _ => match Text.String.startsWith a "--" with
             | .true => .error ("unknown option \"" ++ a ++ "\"")
             | .false => .error "scry-artifacts takes one DIRECTORY"
 
@@ -241,16 +241,16 @@ def Scry.artifactCacheLine (s : Scry.ProjectCache.CacheStats) : String :=
 partial def Scry.artifactUnitsGo (i : Nat) : List Scry.Project.ProjectUnit → List String
   | .nil => .nil
   | .cons u rest => List.cons
-      ("unit\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc u.path)
+      ("unit\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc u.path)
       (Scry.artifactUnitsGo (Nat.succ i) rest)
 
 def Scry.artifactManifest (p : Scry.Project) (cache : Scry.ProjectCache.CacheStats) : String :=
   let units := Scry.artifactUnitsGo 0 p.units;
-  let skipped := List.map (fun x => "skipped\t" ++ x.1 ++ "\t" ++ x.2) p.skipped;
-  Scry.ProjectCache.adLines (List.concat
+  let skipped := Text.List.map (fun x => "skipped\t" ++ x.1 ++ "\t" ++ x.2) p.skipped;
+  Scry.ProjectCache.adLines (Text.List.concat
     [ [ "scry-artifacts 1"
       , "root\t" ++ Scry.CstStore.cstEnc p.root
-      , "units\t" ++ Nat.repr (List.length p.units) ]
+      , "units\t" ++ Text.Nat.repr (List.length p.units) ]
     , units
     , skipped
     , [ Scry.artifactCacheLine cache ] ])

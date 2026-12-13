@@ -142,7 +142,7 @@ node the DOM does not have (the playground's `#count` starts out empty). -/
 def Web.Loom.ofList {M : Type} : List (Web.Loom.VNode M) → Web.Loom.VNode M
   | .nil => .nil
   | .cons x xs => match x with
-    | .text s .nil => match String.isEmpty s with
+    | .text s .nil => match Text.String.isEmpty s with
       | .true => Web.Loom.ofList xs
       | .false => Web.Loom.mergeText x (Web.Loom.ofList xs)
     | _ => Web.Loom.mergeText x (Web.Loom.ofList xs)
@@ -261,9 +261,9 @@ def Web.Loom.RNode.key : Web.Loom.RNode → String
 /-- Collapse every run of ASCII white space to one space. Leading and trailing space is
 kept: it is significant between inline elements (`"count "` before a value). -/
 def Web.Loom.collapseSpace : List Char → List Char → List Char
-  | .nil, acc => List.reverse acc
+  | .nil, acc => Text.List.reverse acc
   | .cons c cs, acc =>
-    match Char.isSpace c with
+    match Text.Char.isSpace c with
     | .true => match acc with
       | .cons p ps => match Nat.beq (Char.code p) 32 with
         | .true => Web.Loom.collapseSpace cs acc
@@ -273,19 +273,19 @@ def Web.Loom.collapseSpace : List Char → List Char → List Char
 
 /-- A text node's content with white-space runs collapsed. -/
 def Web.Loom.normaliseText (s : String) : String :=
-  String.mk (Web.Loom.collapseSpace (String.chars s) .nil)
+  String.mk (Web.Loom.collapseSpace (Text.String.chars s) .nil)
 
 /-- Elements whose text is content, not layout: a `<pre>`'s indentation and a
 `<textarea>`'s default program are significant, so their text is hashed verbatim. -/
 def Web.Loom.verbatimTag (tag : String) : Bool :=
-  Bool.or (String.eq tag "pre")
-    (Bool.or (String.eq tag "textarea")
-      (Bool.or (String.eq tag "script") (String.eq tag "style")))
+  Bool.or (Text.String.eq tag "pre")
+    (Bool.or (Text.String.eq tag "textarea")
+      (Bool.or (Text.String.eq tag "script") (Text.String.eq tag "style")))
 
 /-- Insert an attribute into a list sorted by name. Equal names keep their order. -/
 def Web.Loom.insertAttr (a : Web.Loom.Attr) : List Web.Loom.Attr → List Web.Loom.Attr
   | .nil => .cons a .nil
-  | .cons b bs => match String.lt a.1 b.1 with
+  | .cons b bs => match Text.String.lt a.1 b.1 with
     | .true => .cons a (.cons b bs)
     | .false => .cons b (Web.Loom.insertAttr a bs)
 
@@ -303,8 +303,8 @@ def Web.Loom.litForward : List String → Tagged.Html → Tagged.Html
 
 /-- One attribute: `A<len>:<name>=<len>:<value>`. -/
 def Web.Loom.canonAttr (a : Web.Loom.Attr) (h : Tagged.Html) : Tagged.Html :=
-  Web.Loom.litForward ["A", Nat.repr (String.length a.1), ":", a.1, "=",
-    Nat.repr (String.length a.2), ":", a.2] h
+  Web.Loom.litForward ["A", Text.Nat.repr (Text.String.length a.1), ":", a.1, "=",
+    Text.Nat.repr (Text.String.length a.2), ":", a.2] h
 
 /-- The attributes, in sorted order. -/
 def Web.Loom.canonAttrs : List Web.Loom.Attr → Tagged.Html → Tagged.Html
@@ -320,10 +320,10 @@ partial def Web.Loom.canonRNode (verbatim : Bool) : Web.Loom.RNode → Tagged.Ht
   | .text s n, h =>
     let t := match verbatim with | .true => s | .false => Web.Loom.normaliseText s;
     Web.Loom.canonRNode verbatim n
-      (Web.Loom.litForward ["t", Nat.repr (String.length t), ":", t] h)
+      (Web.Loom.litForward ["t", Text.Nat.repr (Text.String.length t), ":", t] h)
   | .raw r n, h =>
     Web.Loom.canonRNode verbatim n
-      (Web.Loom.litForward ["r", Nat.repr (String.length r), ":", r] h)
+      (Web.Loom.litForward ["r", Text.Nat.repr (Text.String.length r), ":", r] h)
   | .el t k a cs n, h =>
     Web.Loom.canonRNode verbatim n
       (Web.Loom.canonElement (Bool.or verbatim (Web.Loom.verbatimTag t)) t k a cs h)
@@ -333,8 +333,8 @@ partial def Web.Loom.canonElement (verbatim : Bool) (t k : String) (a : List Web
     (cs : Web.Loom.RNode) (h : Tagged.Html) : Tagged.Html :=
   let sorted := Web.Loom.sortAttrs a;
   let h1 := Web.Loom.litForward
-    ["e", Nat.repr (String.length t), ":", t, "k", Nat.repr (String.length k), ":", k,
-     "a", Nat.repr (List.length sorted), ":"] h;
+    ["e", Text.Nat.repr (Text.String.length t), ":", t, "k", Text.Nat.repr (Text.String.length k), ":", k,
+     "a", Text.Nat.repr (List.length sorted), ":"] h;
   let h2 := Web.Loom.canonAttrs sorted h1;
   let h3 := Tagged.Html.lit "c" h2;
   let h4 := Web.Loom.canonRNode verbatim cs h3;
@@ -358,8 +358,8 @@ def Web.Loom.ssrHash (ns : List Web.Loom.RNode) : String :=
   let canon := Web.Loom.canonical ns;
   let digest := Web.Wire.ssrHash canon;
   String.append "t1-" (String.append digest (String.append "-"
-    (String.append (Nat.repr (String.length canon)) (String.append "-"
-      (Nat.repr (Web.Loom.nodeCount (Web.Loom.RNode.ofList ns)))))))
+    (String.append (Text.Nat.repr (Text.String.length canon)) (String.append "-"
+      (Text.Nat.repr (Web.Loom.nodeCount (Web.Loom.RNode.ofList ns)))))))
 
 /-- The state of a render: the output (reversed characters), the number of the next
 handler, and the handlers so far (reversed). -/
@@ -371,7 +371,7 @@ structure Web.Loom.Out (M : Type) where
 /-- Whether `s` is in `xs`. -/
 def Web.Loom.member (s : String) : List String → Bool
   | .nil => .false
-  | .cons x xs => match String.eq s x with
+  | .cons x xs => match Text.String.eq s x with
     | .true => .true
     | .false => Web.Loom.member s xs
 
@@ -548,7 +548,7 @@ def Web.Loom.keyOf (n : Web.Loom.RNode) : String := Web.Loom.RNode.key n
 /-- Whether the list has a key equal to `k`. -/
 def Web.Loom.hasKey (k : String) : List Web.Loom.RNode → Bool
   | .nil => .false
-  | .cons x xs => match String.eq (Web.Loom.keyOf x) k with
+  | .cons x xs => match Text.String.eq (Web.Loom.keyOf x) k with
     | .true => .true
     | .false => Web.Loom.hasKey k xs
 
@@ -556,7 +556,7 @@ def Web.Loom.hasKey (k : String) : List Web.Loom.RNode → Bool
 partial def Web.Loom.findKeyFrom (k : String) (from : Nat) : List Web.Loom.RNode → Option Nat
   | .nil => .none
   | .cons x xs => match Nat.beq from 0 with
-    | .true => match String.eq (Web.Loom.keyOf x) k with
+    | .true => match Text.String.eq (Web.Loom.keyOf x) k with
       | .true => .some 0
       | .false => (match Web.Loom.findKeyFrom k 0 xs with
         | .some n => .some (n + 1)
@@ -568,21 +568,21 @@ partial def Web.Loom.findKeyFrom (k : String) (from : Nat) : List Web.Loom.RNode
 /-- Whether every node in the list is an element with a non-empty key. -/
 def Web.Loom.allKeyed : List Web.Loom.RNode → Bool
   | .nil => .true
-  | .cons x xs => match String.eq (Web.Loom.keyOf x) "" with
+  | .cons x xs => match Text.String.eq (Web.Loom.keyOf x) "" with
     | .true => .false
     | .false => Web.Loom.allKeyed xs
 
 /-- Whether the parent is the root (whose child paths have no leading dot). -/
 def Web.Loom.childPath (parent : String) (i : Nat) : String :=
-  match String.eq parent "" with
+  match Text.String.eq parent "" with
   | .true => String.mk (Json.natChars i [])
-  | .false => String.mk (List.append (String.chars parent)
-      (List.append (String.chars ".") (Json.natChars i [])))
+  | .false => String.mk (List.append (Text.String.chars parent)
+      (List.append (Text.String.chars ".") (Json.natChars i [])))
 
 /-- An attribute's value by name. -/
 def Web.Loom.attrValue (name : String) : List Web.Loom.Attr → Option String
   | .nil => .none
-  | .cons a rest => match String.eq a.1 name with
+  | .cons a rest => match Text.String.eq a.1 name with
     | .true => .some a.2
     | .false => Web.Loom.attrValue name rest
 
@@ -597,7 +597,7 @@ def Web.Loom.removedAttrs (path : String) : List Web.Loom.Attr → List Web.Loom
 def Web.Loom.setAttrs (path : String) (old : List Web.Loom.Attr) : List Web.Loom.Attr → List Web.Loom.Patch
   | .nil => []
   | .cons a rest => match Web.Loom.attrValue a.1 old with
-    | .some v => match String.eq v a.2 with
+    | .some v => match Text.String.eq v a.2 with
       | .true => Web.Loom.setAttrs path old rest
       | .false => .cons (.setAttr path a.1 a.2) (Web.Loom.setAttrs path old rest)
     | .none => .cons (.setAttr path a.1 a.2) (Web.Loom.setAttrs path old rest)
@@ -615,16 +615,16 @@ mutual
 partial def Web.Loom.diffNode (path : String) (old : Web.Loom.RNode) (new : Web.Loom.RNode) : List Web.Loom.Patch :=
   match old, new with
   | .nil, .nil => []
-  | .text s _, .text s' _ => match String.eq s s' with
+  | .text s _, .text s' _ => match Text.String.eq s s' with
     | .true => []
     | .false => [(.text path s')]
-  | .raw h _, .raw h' _ => match String.eq h h' with
+  | .raw h _, .raw h' _ => match Text.String.eq h h' with
     | .true => []
     | .false => [(.replace path h')]
   | .el t k a cs _, .el t' k' a' cs' _ =>
-    match String.eq t t' with
+    match Text.String.eq t t' with
     | .false => [(.replace path (Web.Loom.htmlOf new))]
-    | .true => match String.eq k k' with
+    | .true => match Text.String.eq k k' with
       | .false => [(.replace path (Web.Loom.htmlOf new))]
       | .true => List.append (Web.Loom.diffAttrs path a a')
           (Web.Loom.diffChildren path (Web.Loom.RNode.siblings cs) (Web.Loom.RNode.siblings cs'))
@@ -674,7 +674,7 @@ partial def Web.Loom.keyedLoop (base : String) (i : Nat) (cur : List Web.Loom.RN
   | .nil, acc => (cur, List.append acc (Web.Loom.removeTail base i (List.length cur - i)))
   | .cons n ns, acc =>
     match Web.Loom.at i cur with
-    | .some c => match String.eq (Web.Loom.keyOf c) (Web.Loom.keyOf n) with
+    | .some c => match Text.String.eq (Web.Loom.keyOf c) (Web.Loom.keyOf n) with
       | .true => Web.Loom.keyedLoop base (i + 1) cur ns
           (List.append acc (Web.Loom.diffNode (Web.Loom.childPath base i) c n))
       | .false => match Web.Loom.findKeyFrom (Web.Loom.keyOf n) (i + 1) cur with
@@ -814,7 +814,7 @@ def Web.Loom.App.dispatch {S M : Type} (a : Web.Loom.App S M) (s : S) (i : Nat) 
 stale index from a previous render cannot fire the wrong message). -/
 def Web.Loom.App.event {S M : Type} (a : Web.Loom.App S M) (s : S) (event : String) (i : Nat) : S :=
   match Web.Loom.at i (Web.Loom.App.render a s).handlers with
-  | .some h => match String.eq h.1 event with
+  | .some h => match Text.String.eq h.1 event with
     | .true => a.update h.2 s
     | .false => s
   | .none => s
@@ -838,7 +838,7 @@ structure Web.Loom.Event where
   payload : String
 
 /-- A decimal string as a number (`0` when it is not one). -/
-def Web.Loom.natOr0 (s : String) : Nat := match String.parseNat s with
+def Web.Loom.natOr0 (s : String) : Nat := match Text.String.parseNat s with
   | .some n => n
   | .none => 0
 
@@ -846,11 +846,11 @@ def Web.Loom.natOr0 (s : String) : Nat := match String.parseNat s with
 the payload is the rest of the string, so a textarea's newlines arrive intact:
 `"input\n3\na\nb"` is `input`, handler 3, `"a\nb"`. -/
 def Web.Loom.splitEvent (s : String) : Web.Loom.Event :=
-  match String.splitOn s "\n" with
+  match Text.String.splitOn s "\n" with
   | .nil => Web.Loom.Event.mk "" 0 ""
   | .cons name rest => match rest with
     | .nil => Web.Loom.Event.mk name 0 ""
-    | .cons index tail => Web.Loom.Event.mk name (Web.Loom.natOr0 index) (String.intercalate "\n" tail)
+    | .cons index tail => Web.Loom.Event.mk name (Web.Loom.natOr0 index) (Text.String.intercalate "\n" tail)
 
 /-- An app whose messages carry the event's payload: `update msg payload state`. Use it
 when a Optic.view binds a form control (`input`/`change`) or a key (`keydown`/`keyup`); a
@@ -911,7 +911,7 @@ def Web.Loom.LiveApp.stepSession {S M : Type} (a : Web.Loom.LiveApp S M) (s : We
     (ev : String) : Web.Loom.Session S M × List Web.Loom.Patch :=
   let e := Web.Loom.splitEvent ev;
   let next := match Web.Loom.at e.index s.rendered.handlers with
-    | .some h => match String.eq h.1 e.name with
+    | .some h => match Text.String.eq h.1 e.name with
       | .true => a.update h.2 e.payload s.state
       | .false => s.state
     | .none => s.state;
@@ -974,10 +974,10 @@ unchanged (no partial batch). `"ack"` is the page's own kind and goes through it
 interpreter like any other, so a panel's serviced-request bookkeeping still runs. -/
 def Web.Loom.Shell.apply {S M : Type} (sh : Web.Loom.Shell S M) (s : Web.Loom.Session S M)
     (kind a b : String) : Web.Loom.Session S M × String :=
-  let next := match String.eq kind "batch" with
+  let next := match Text.String.eq kind "batch" with
     | .true => match Json.parse b with
       | .error _ => s.state
-      | .ok j => List.foldl (fun acc e => sh.effect acc (Json.getStr e "kind")
+      | .ok j => Text.List.foldl (fun acc e => sh.effect acc (Json.getStr e "kind")
           (Json.getStr e "a") (Json.getStr e "b")) s.state (Json.asList j)
     | .false => sh.effect s.state kind a b;
   Web.Loom.LiveApp.effectSessionJson sh.app s next
@@ -1000,7 +1000,7 @@ name has to match the handler's too. -/
 def Web.Loom.LiveApp.step {S M : Type} (a : Web.Loom.LiveApp S M) (s : S) (ev : String) : S :=
   let e := Web.Loom.splitEvent ev;
   match Web.Loom.at e.index (Web.Loom.LiveApp.render a s).handlers with
-  | .some h => match String.eq h.1 e.name with
+  | .some h => match Text.String.eq h.1 e.name with
     | .true => a.update h.2 e.payload s
     | .false => s
   | .none => s

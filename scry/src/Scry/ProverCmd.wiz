@@ -43,16 +43,16 @@ finding).
 /-- One relation's rows, rendered with the row's own width. -/
 def Scry.ProverCmd.proRel (st : Scry.Eval.State Nat) (name : String) (rel : Nat) : String :=
   let rows := Scry.RuleTaint.rtRows st rel;
-  name ++ "[" ++ Nat.repr (List.length rows) ++ "] "
-    ++ String.intercalate " " (List.map (fun row =>
+  name ++ "[" ++ Text.Nat.repr (List.length rows) ++ "] "
+    ++ Text.String.intercalate " " (Text.List.map (fun row =>
         let cols := Scry.Analysis.range (List.length row);
-        "(" ++ String.intercalate "," (List.map (fun k => Nat.repr (Scry.Prover.claimRowNat row k)) cols)
+        "(" ++ Text.String.intercalate "," (Text.List.map (fun k => Text.Nat.repr (Scry.Prover.claimRowNat row k)) cols)
           ++ ")") rows)
 
 /-- The checked-in spill next to a `.cs`/`.c` file: `FILE.cs`/`FILE.c` -> `FILE.cst`. -/
 def Scry.ProverCmd.spillOf (path : String) : String :=
-  if String.endsWith path ".cs" then String.append (String.dropEnd 3 path) ".cst"
-  else if String.endsWith path ".c" then String.append (String.dropEnd 2 path) ".cst"
+  if Text.String.endsWith path ".cs" then String.append (Text.String.dropEnd 3 path) ".cst"
+  else if Text.String.endsWith path ".c" then String.append (Text.String.dropEnd 2 path) ".cst"
   else String.append path ".cst"
 
 /-- A lowered unit from either frontend: the functions and the warning count. -/
@@ -66,7 +66,7 @@ def Scry.ProverCmd.proLowerFile (path text spill : String) : Option Scry.ProverC
   match Scry.CstStore.ofText spill with
   | .error _ => .none
   | .ok store =>
-    match String.endsWith path ".cs" with
+    match Text.String.endsWith path ".cs" with
     | .true =>
       let l := Scry.CsLower.Cs.lowerCst path text (Scry.CsCst.Cs.ofStore text store);
       .some (Scry.ProverCmd.ProLowered.mk l.funcs (List.length l.warnings))
@@ -119,24 +119,24 @@ def Scry.ProverCmd.proverUsage : String :=
 /-- `0:0,2:1` as invariant rows. Malformed pairs are dropped. -/
 def Scry.ProverCmd.parseRowsGo : List String → List (Nat × Nat)
   | .nil => .nil
-  | .cons part rest => match String.splitOn ":" (String.trim part) with
-    | .cons a (.cons b .nil) => match String.parseNat (String.trim a), String.parseNat (String.trim b) with
+  | .cons part rest => match Text.String.splitOn ":" (Text.String.trim part) with
+    | .cons a (.cons b .nil) => match Text.String.parseNat (Text.String.trim a), Text.String.parseNat (Text.String.trim b) with
       | .some p, .some q => List.cons (p, q) (Scry.ProverCmd.parseRowsGo rest)
       | _, _ => Scry.ProverCmd.parseRowsGo rest
     | _ => Scry.ProverCmd.parseRowsGo rest
 
 def Scry.ProverCmd.parseRows (s : String) : List (Nat × Nat) :=
-  Scry.ProverCmd.parseRowsGo (String.splitOn "," s)
+  Scry.ProverCmd.parseRowsGo (Text.String.splitOn "," s)
 
 /-- `1,2,3` as a guard-point list. Malformed entries are dropped. -/
 def Scry.ProverCmd.parseNatsGo : List String → List Nat
   | .nil => .nil
-  | .cons part rest => match String.parseNat (String.trim part) with
+  | .cons part rest => match Text.String.parseNat (Text.String.trim part) with
     | .some n => List.cons n (Scry.ProverCmd.parseNatsGo rest)
     | .none => Scry.ProverCmd.parseNatsGo rest
 
 def Scry.ProverCmd.parseNats (s : String) : List Nat :=
-  Scry.ProverCmd.parseNatsGo (String.splitOn "," s)
+  Scry.ProverCmd.parseNatsGo (Text.String.splitOn "," s)
 
 partial def Scry.ProverCmd.proverArgsGo (o : Scry.ProverCmd.ProverOpts) : List String → Except String Scry.ProverCmd.ProverOpts
   | .nil => match o.file, o.func with
@@ -161,7 +161,7 @@ partial def Scry.ProverCmd.proverArgsGo (o : Scry.ProverCmd.ProverOpts) : List S
     | "--rows" => match rest with
       | .cons r more => Scry.ProverCmd.proverArgsGo { o with mode := "--rows", rows := Scry.ProverCmd.parseRows r } more
       | .nil => .error "--rows needs p:v,..."
-    | _ => match String.startsWith a "--" with
+    | _ => match Text.String.startsWith a "--" with
       | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.ProverCmd.proverUsage)
       | .false => match o.file with
         | .none => Scry.ProverCmd.proverArgsGo { o with file := .some a } rest
@@ -196,7 +196,7 @@ def Scry.ProverCmd.proverLoadPack (path : Option String) : Sys.EIO (String × Sc
     match found with
     | .some pair => Sys.EIO.pure (pair.1, Scry.parseRulePack pair.2)
     | .none => Sys.EIO.fail ("default C# rule pack not found (tried "
-        ++ String.intercalate ", " Scry.ProverCmd.proverPackCandidates ++ "); pass --pack FILE")
+        ++ Text.String.intercalate ", " Scry.ProverCmd.proverPackCandidates ++ "); pass --pack FILE")
 
 -- ## The report
 
@@ -286,7 +286,7 @@ def Scry.ProverCmd.proverJson (o : Scry.ProverCmd.ProverOpts) (file fn packPath 
     , ("entry", Json.mkBool o.entry)
     , ("classify", Json.mkBool o.classify)
     , ("mode", Json.mkStr (match o.mode with
-        | "" => "prove" | m => String.drop 2 m))
+        | "" => "prove" | m => Text.String.drop 2 m))
     , ("functions", Json.ofNat funcs)
     , ("warnings", Json.ofNat warnings)
     , ("findings", Json.ofNat findings)
@@ -346,18 +346,18 @@ def Scry.ProverCmd.proverSarif (file fn : String) (claim : Scry.Prover.Claim) (v
 -- ## Rendering
 
 def Scry.ProverCmd.proverCoverageLines (st : Scry.Eval.State Nat) : List String :=
-  [ "SRC\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSrc)
-  , "SINK\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSink)
-  , "FLOW\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtFlow)
-  , "GEN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGen)
-  , "SAN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSan)
-  , "MSTORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMStore)
-  , "MLOAD\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMLoad)
-  , "MTAINTED\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMTainted)
-  , "GUARDS\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGuard)
-  , "USES\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtUse)
-  , "WRITES\t" ++ Nat.repr (Scry.Prover.writeUseCount st)
-  , "BEFORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtBefore) ]
+  [ "SRC\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSrc)
+  , "SINK\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSink)
+  , "FLOW\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtFlow)
+  , "GEN\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGen)
+  , "SAN\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSan)
+  , "MSTORE\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMStore)
+  , "MLOAD\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMLoad)
+  , "MTAINTED\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMTainted)
+  , "GUARDS\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGuard)
+  , "USES\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtUse)
+  , "WRITES\t" ++ Text.Nat.repr (Scry.Prover.writeUseCount st)
+  , "BEFORE\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtBefore) ]
 
 /-- The human report: the `key<TAB>value` lines `check.sh` asserts, in the same order
 the standalone driver printed them. -/
@@ -365,18 +365,18 @@ def Scry.ProverCmd.proverHuman (o : Scry.ProverCmd.ProverOpts) (fn : String) (cl
     (st : Scry.Eval.State Nat) (v : Scry.Prover.Verdict) : Sys.EIO Unit := do
   Sys.EIO.lift (IO.println ("PROPERTY\t" ++ Scry.Prover.Property.show claim.property));
   Sys.EIO.lift (IO.println ("FUNCTION\t" ++ fn));
-  Sys.EIO.lift (IO.println ("SRC\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSrc)));
-  Sys.EIO.lift (IO.println ("SINK\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSink)));
-  Sys.EIO.lift (IO.println ("FLOW\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtFlow)));
-  Sys.EIO.lift (IO.println ("GEN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGen)));
-  Sys.EIO.lift (IO.println ("SAN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSan)));
-  Sys.EIO.lift (IO.println ("MSTORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMStore)));
-  Sys.EIO.lift (IO.println ("MLOAD\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMLoad)));
-  Sys.EIO.lift (IO.println ("MTAINTED\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMTainted)));
-  Sys.EIO.lift (IO.println ("GUARDS\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGuard)));
-  Sys.EIO.lift (IO.println ("USES\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtUse)));
-  Sys.EIO.lift (IO.println ("WRITES\t" ++ Nat.repr (Scry.Prover.writeUseCount st)));
-  Sys.EIO.lift (IO.println ("BEFORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtBefore)));
+  Sys.EIO.lift (IO.println ("SRC\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSrc)));
+  Sys.EIO.lift (IO.println ("SINK\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSink)));
+  Sys.EIO.lift (IO.println ("FLOW\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtFlow)));
+  Sys.EIO.lift (IO.println ("GEN\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGen)));
+  Sys.EIO.lift (IO.println ("SAN\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSan)));
+  Sys.EIO.lift (IO.println ("MSTORE\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMStore)));
+  Sys.EIO.lift (IO.println ("MLOAD\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMLoad)));
+  Sys.EIO.lift (IO.println ("MTAINTED\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMTainted)));
+  Sys.EIO.lift (IO.println ("GUARDS\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGuard)));
+  Sys.EIO.lift (IO.println ("USES\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtUse)));
+  Sys.EIO.lift (IO.println ("WRITES\t" ++ Text.Nat.repr (Scry.Prover.writeUseCount st)));
+  Sys.EIO.lift (IO.println ("BEFORE\t" ++ Text.Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtBefore)));
   match o.mode with
   | "--dump" => Scry.ProverCmd.proDump st
   | "--cut" => do
@@ -389,7 +389,7 @@ def Scry.ProverCmd.proverHuman (o : Scry.ProverCmd.ProverOpts) (fn : String) (cl
     | .scriptFailed e => Sys.EIO.lift (IO.println ("SCRIPT_FAILED\t" ++ e))
     | .proved c => do
       let inv := Scry.Prover.invOfClaim c;
-      Sys.EIO.lift (IO.println ("ROWS\t" ++ Nat.repr (List.length inv.tainted)));
+      Sys.EIO.lift (IO.println ("ROWS\t" ++ Text.Nat.repr (List.length inv.tainted)));
       Sys.EIO.lift (IO.println ("INV\t" ++ Scry.Prover.showInv inv.tainted));
       Sys.EIO.lift (IO.println ("LOCS\t" ++ Scry.Prover.showLocs inv.locations))
   | _ => do
@@ -397,7 +397,7 @@ def Scry.ProverCmd.proverHuman (o : Scry.ProverCmd.ProverOpts) (fn : String) (cl
     match v with
     | .proved c => do
       let inv := Scry.Prover.invOfClaim c;
-      Sys.EIO.lift (IO.println ("ROWS\t" ++ Nat.repr (List.length inv.tainted)));
+      Sys.EIO.lift (IO.println ("ROWS\t" ++ Text.Nat.repr (List.length inv.tainted)));
       Sys.EIO.lift (IO.println ("INV\t" ++ Scry.Prover.showInv inv.tainted));
       Sys.EIO.lift (IO.println ("LOCS\t" ++ Scry.Prover.showLocs inv.locations))
     | .refuted w => Sys.EIO.lift (IO.println ("WITNESS\t" ++ w))
@@ -447,8 +447,8 @@ def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) 
             Sys.EIO.lift (Sys.IO.ePrintln ("scry: no function " ++ fn ++ " in " ++ file));
             Sys.EIO.pure 3
           | .some r => do
-            let wantCut := String.eq o.mode "--cut";
-            let wantDump := String.eq o.mode "--dump";
+            let wantCut := Text.String.eq o.mode "--cut";
+            let wantDump := Text.String.eq o.mode "--dump";
             let st0 := if Bool.or wantCut wantDump then
               Scry.Bounds.addBoundsFacts r.edb (Scry.Bounds.boundsFactsOfFunc pr.pointsTo r)
               else r.edb;
@@ -478,7 +478,7 @@ def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) 
                 Sys.EIO.pure 2
               | .ok _ => do
                 Sys.EIO.lift (Sys.IO.ePrintln ("wrote SARIF 2.1.0: " ++ out ++ " ("
-                  ++ Nat.repr (match v with | .proved _ => 0 | _ => 1)
+                  ++ Text.Nat.repr (match v with | .proved _ => 0 | _ => 1)
                   ++ " result(s))"));
                 Sys.EIO.pure status
             | .none => Sys.EIO.pure status

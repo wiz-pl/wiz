@@ -11,7 +11,7 @@ import Text
 --
 -- **Units.** tree-sitter spans are UTF-8 bytes and the reader's `Source.Span` is UTF-16
 -- code units, so every bound here is the file's unit count (`units` below), never
--- `String.length` (which counts characters). `Unicode.cs` is the case where the three
+-- `Text.String.length` (which counts characters). `Unicode.cs` is the case where the three
 -- disagree — mixing them moves its sink 27 units (bytes) or 3 units (code points) — and
 -- its finding's span is pinned exactly, not merely bounded.
 --
@@ -111,7 +111,7 @@ def readJson (path : String) : Sys.EIO Json := do
     Sys.EIO.pure Json.mkNull
 
 /-- A file's length in **UTF-16 code units**: the bound a `Source.Span` must fit and the
-unit the bundle's `bytes` field counts (the export's `Scry.webUtf8Size`). `String.length`
+unit the bundle's `bytes` field counts (the export's `Scry.webUtf8Size`). `Text.String.length`
 counts characters, so it is the wrong bound for any non-ASCII file and would pass a
 byte/unit mix-up that lands past the real end. A character outside the BMP is 2 units. -/
 partial def unitsGo : List Char → Nat → Nat
@@ -120,7 +120,7 @@ partial def unitsGo : List Char → Nat → Nat
       | .true => 2
       | .false => 1))
 
-def units (s : String) : Nat := unitsGo (String.chars s) 0
+def units (s : String) : Nat := unitsGo (Text.String.chars s) 0
 
 /-- Pad `seed` to `n` copies: the cap's case needs a tree larger than
 `Scry.Cs.astFactCap`, and the seed is short. `n` is read from the manifest's `ast.cap`, so
@@ -144,18 +144,18 @@ def copyIn (src dst : String) : Sys.EIO Unit := do
 
 /-- A message's lines joined by ` | `, so a multi-line refusal stays one golden line. -/
 def trimLines (s : String) : String :=
-  String.intercalate " | " (List.map String.trim (String.splitOn s "\n"))
+  Text.String.intercalate " | " (Text.List.map Text.String.trim (Text.String.splitOn s "\n"))
 
 /-- A path that would bind the bundle to this checkout: absolute, or climbing out. -/
 def relative (p : String) : Bool :=
-  Bool.not (Bool.or (String.startsWith p "/") (String.contains p ".."))
+  Bool.not (Bool.or (Text.String.startsWith p "/") (Text.String.contains p ".."))
 
 /-- A fact row's column `k` (the first pair with that key). -/
 def column (r : Json) (k : String) : String :=
   let pairOf : Json → Option String := fun p => match p with
     | .arr xs => match Json.Jsons.toList xs with
       | .cons k0 (.cons v _) => match k0 with
-        | .str s => match String.eq s k with
+        | .str s => match Text.String.eq s k with
           | .true => match v with
             | .str t => .some t
             | _ => .none
@@ -169,30 +169,30 @@ def column (r : Json) (k : String) : String :=
 
 /-- A numeric column (`depth`, `order`), `999999` when absent. -/
 def numCol (r : Json) (k : String) : Nat :=
-  match String.parseNat (column r k) with
+  match Text.String.parseNat (column r k) with
   | .some n => n
   | .none => 999999
 
 /-- The `depth` column of the row whose `node` is `id` (`999999` when absent). -/
 def depthOf (rows : List Json) (id : String) : Nat :=
-  match List.find (fun r => String.eq (jStr r ["node"]) id) rows with
+  match Text.List.find (fun r => Text.String.eq (jStr r ["node"]) id) rows with
   | .some r => numCol r "depth"
   | .none => 999999
 
-def isKind (k : String) (r : Json) : Bool := String.eq (jStr r ["kind"]) k
+def isKind (k : String) (r : Json) : Bool := Text.String.eq (jStr r ["kind"]) k
 
 /-- A file's own `data/f/<id>.json`. -/
 def readFile (id : String) : Sys.EIO Json :=
   readJson ("build/web-bundle-cs/data/f/" ++ id ++ ".json")
 
 def idOf (files : List Json) (suffix : String) : String :=
-  match List.find (fun f => String.endsWith (jStr f ["path"]) suffix) files with
+  match Text.List.find (fun f => Text.String.endsWith (jStr f ["path"]) suffix) files with
   | .some f => jStr f ["id"]
   | .none => ""
 
 /-- The file row with id `id`, or `none`. -/
 def fileWith (files : List Json) (id : String) : Option Json :=
-  List.find (fun f => String.eq (jStr f ["id"]) id) files
+  Text.List.find (fun f => Text.String.eq (jStr f ["id"]) id) files
 
 /-- `List.mapM`: the library has no monadic map (`List.traverseM` is Optic's state-passing
 traversal), so this is the usual hand-written one, as `filterMap` above is. -/
@@ -214,7 +214,7 @@ def findingBound (files : List Json) (f : Json) : Sys.EIO Bool := do
   | .some meta => do
     d ← readFile id;
     let len := units (jStr d ["source"]);
-    let inJson := List.any (fun g => String.eq (jStr g ["id"]) (jStr f ["id"]))
+    let inJson := Text.List.any (fun g => Text.String.eq (jStr g ["id"]) (jStr f ["id"]))
       (jList d ["findings"]);
     Sys.EIO.pure (Bool.and (Bool.and (Nat.lt (jNat f ["span", "start"])
         (jNat f ["span", "stop"])) (Nat.le (jNat f ["span", "stop"]) len)) inJson)
@@ -223,7 +223,7 @@ def findingBound (files : List Json) (f : Json) : Sys.EIO Bool := do
 or 0 when the manifest does not name it. A `let`-bound function with a parameter does not
 parse (the same family as a `let`-bound `do`), so it lives at top level. -/
 def leftOutOf (manifest : Json) (name : String) : Nat :=
-  match List.find (fun t => String.endsWith (jStr t ["path"]) name)
+  match Text.List.find (fun t => Text.String.endsWith (jStr t ["path"]) name)
       (jList manifest ["ast", "truncated"]) with
   | .some t => jNat t ["leftOut"]
   | .none => 0
@@ -235,13 +235,13 @@ finding the file still has, or a file that invented one. -/
 def findingsAgree (summary : List Json) (f : Json) : Sys.EIO Bool := do
   d ← readFile (jStr f ["id"]);
   let own := jList d ["findings"];
-  let mine := List.filter (fun g => String.eq (jStr g ["fileId"]) (jStr f ["id"])) summary;
-  let inOwn := fun g => List.any (fun h => String.eq (jStr h ["id"]) (jStr g ["id"])) own;
-  let inMine := fun h => List.any (fun g => String.eq (jStr g ["id"]) (jStr h ["id"])) mine;
-  Sys.EIO.pure (Bool.and (List.all inOwn mine) (List.all inMine own))
+  let mine := Text.List.filter (fun g => Text.String.eq (jStr g ["fileId"]) (jStr f ["id"])) summary;
+  let inOwn := fun g => Text.List.any (fun h => Text.String.eq (jStr h ["id"]) (jStr g ["id"])) own;
+  let inMine := fun h => Text.List.any (fun g => Text.String.eq (jStr g ["id"]) (jStr h ["id"])) mine;
+  Sys.EIO.pure (Bool.and (Text.List.all inOwn mine) (Text.List.all inMine own))
 
-/-- The UTF-16 units `start..stop` of `s` (the bundle's span space). `String.drop`/
-`String.take` count characters, so a file with an astral character would slice three
+/-- The UTF-16 units `start..stop` of `s` (the bundle's span space). `Text.String.drop`/
+`Text.String.take` count characters, so a file with an astral character would slice three
 code points short here — the exact error this check is meant to catch. -/
 partial def sliceUnitsGo (start stop i : Nat) : List Char → String
   | .nil => ""
@@ -257,7 +257,7 @@ partial def sliceUnitsGo (start stop i : Nat) : List Char → String
     String.append here (sliceUnitsGo start stop (Nat.add i w) rest)
 
 def sliceStr (s : String) (start stop : Nat) : String :=
-  sliceUnitsGo start stop 0 (String.chars s)
+  sliceUnitsGo start stop 0 (Text.String.chars s)
 
 /-- `findingsAgree` partially applied to the summary, so it can be passed to `mapME`. -/
 def findingsAgreeOf (summary : List Json) (f : Json) : Sys.EIO Bool :=
@@ -270,7 +270,7 @@ clamped into the wrong text; the path check is what fails in that case. -/
 def ownFindingsOnly (f : Json) : Sys.EIO Bool := do
   d ← readFile (jStr f ["id"]);
   let path := jStr f ["path"];
-  Sys.EIO.pure (List.all (fun g => String.eq (jStr g ["path"]) path) (jList d ["findings"]))
+  Sys.EIO.pure (Text.List.all (fun g => Text.String.eq (jStr g ["path"]) path) (jList d ["findings"]))
 
 /-- Write `bytes` to `p` verbatim: `Sys.FS.writeFile` is text and would not carry a NUL or a
 byte above 0x7F. -/
@@ -314,7 +314,7 @@ body loses the block's termination, so it is a top-level definition. -/
 def sameExport (p : String) : Sys.EIO Bool := do
   a ← Sys.FS.readFile ("build/web-bundle-cs/" ++ p);
   b ← Sys.FS.readFile ("build/web-bundle-cs2/" ++ p);
-  Sys.EIO.pure (String.eq a b)
+  Sys.EIO.pure (Text.String.eq a b)
 
 /-- Whether the two exports wrote the same `data/f/<id>.json` for the file row `f`. A
 `let`-bound function with a `do` body loses the block's termination, so it lives here. -/
@@ -341,14 +341,14 @@ def main : IO Unit := Sys.EIO.toIO (do
     let nFiles := jNat m ["counts", "files"];
     let nFindings := jNat m ["counts", "findings"];
     say ("manifest: schema=" ++ jStr m ["schema"] ++ " mode=" ++ jStr m ["mode"]
-      ++ " language=" ++ jStr m ["language"] ++ " files=" ++ Nat.repr nFiles
-      ++ " findings=" ++ Nat.repr nFindings);
+      ++ " language=" ++ jStr m ["language"] ++ " files=" ++ Text.Nat.repr nFiles
+      ++ " findings=" ++ Text.Nat.repr nFindings);
     check "cs bundle: manifest names the bundle schema"
-      (String.eq (jStr m ["schema"]) "scry.web.bundle/1");
-    check "cs bundle: the export is static" (String.eq (jStr m ["mode"]) "static");
-    check "cs bundle: the manifest says C#" (String.eq (jStr m ["language"]) "csharp");
+      (Text.String.eq (jStr m ["schema"]) "scry.web.bundle/1");
+    check "cs bundle: the export is static" (Text.String.eq (jStr m ["mode"]) "static");
+    check "cs bundle: the manifest says C#" (Text.String.eq (jStr m ["language"]) "csharp");
     check ("cs bundle: the manifest lists the fact kinds ("
-      ++ Nat.repr (List.length (jList m ["factKinds"])) ++ ")")
+      ++ Text.Nat.repr (List.length (jList m ["factKinds"])) ++ ")")
       (Nat.beq (List.length (jList m ["factKinds"])) 3);
     -- The fact kinds are declared *and written*: an array of names is a promise, and the
     -- export that declared `ast` without writing one row per file is what a reader would
@@ -357,18 +357,18 @@ def main : IO Unit := Sys.EIO.toIO (do
     -- with nothing behind it.
     haveAst ← mapME hasAstRows files;
     check "cs bundle: every file has ast rows, so factKinds is not a promise"
-      (List.all (fun b => b) haveAst);
+      (Text.List.all (fun b => b) haveAst);
     check "cs bundle: every path is relative to the target"
-      (List.all (fun f => relative (jStr f ["path"])) files);
+      (Text.List.all (fun f => relative (jStr f ["path"])) files);
     -- Shell.cs: the sink, the path and the tree.
     let shellId := idOf files "Shell.cs";
     sh ← readFile shellId;
     let shFacts := jList sh ["facts"];
     let astRows := jList sh ["ast"];
-    let sinkRows := List.filter (isKind "sink") shFacts;
-    let flowRows := List.filter (isKind "flow") shFacts;
-    say ("shell: sink=" ++ Nat.repr (List.length sinkRows) ++ " flow="
-      ++ Nat.repr (List.length flowRows) ++ " ast=" ++ Nat.repr (List.length astRows));
+    let sinkRows := Text.List.filter (isKind "sink") shFacts;
+    let flowRows := Text.List.filter (isKind "flow") shFacts;
+    say ("shell: sink=" ++ Text.Nat.repr (List.length sinkRows) ++ " flow="
+      ++ Text.Nat.repr (List.length flowRows) ++ " ast=" ++ Text.Nat.repr (List.length astRows));
     -- A count of exactly 1 was a guess written before this path ever ran; the analyser
     -- reports every sink it derives, including the ones propagated through the helpers
     -- `Shell.Run` calls. Assert the property that matters - at least one, and the pinned
@@ -380,66 +380,66 @@ def main : IO Unit := Sys.EIO.toIO (do
     -- a mark on this file at all.
     check "cs bundle: Shell.cs has sink rows" (Nat.lt 0 (List.length sinkRows));
     check "cs bundle: Shell.cs's own call is a sink at 13:9 spanning Process.Start(cmd)"
-      (List.any (fun x => Bool.and (String.eq (column x "rule") "command-injection")
+      (Text.List.any (fun x => Bool.and (Text.String.eq (column x "rule") "command-injection")
         (Bool.and (Nat.beq (jNat x ["line"]) 13) (Bool.and (Nat.beq (jNat x ["column"]) 9)
           (Bool.and (Nat.beq (jNat x ["span", "start"]) 290)
             (Nat.beq (jNat x ["span", "stop"]) 308))))) sinkRows);
     check "cs bundle: every sink row is a mark inside Shell.cs"
       (let len := units (jStr sh ["source"]);
-       List.all (fun x => Bool.and (Nat.lt 0 (jNat x ["line"]))
+       Text.List.all (fun x => Bool.and (Nat.lt 0 (jNat x ["line"]))
          (Bool.and (Nat.le (jNat x ["line"]) (jNat sh ["lines"]))
            (Nat.le (jNat x ["span", "stop"]) len))) sinkRows);
     check "cs bundle: the sink row names its rule"
-      (List.all (fun x => String.eq (column x "rule") "command-injection") sinkRows);
+      (Text.List.all (fun x => Text.String.eq (column x "rule") "command-injection") sinkRows);
     -- Parity with the C bundle: a `flow` row carries the same columns `Scry.webFactsOf`
     -- writes for C (`kind`, `func`, `rule`, `finding`), so the reader shows a C# path the
     -- same way (`web/source_static_test.mjs`'s C section asserts the C shape).
     check "cs bundle: every flow row carries the C bundle's columns"
-      (List.all (fun x => Bool.and (Nat.lt 0 (String.length (column x "kind")))
-        (Bool.and (Nat.lt 0 (String.length (column x "finding")))
-          (String.eq (column x "rule") "command-injection"))) flowRows);
+      (Text.List.all (fun x => Bool.and (Nat.lt 0 (Text.String.length (column x "kind")))
+        (Bool.and (Nat.lt 0 (Text.String.length (column x "finding")))
+          (Text.String.eq (column x "rule") "command-injection"))) flowRows);
     check "cs bundle: every ast row has a kind label"
-      (List.all (fun x => Nat.lt 0 (String.length (column x "kind"))) astRows);
+      (Text.List.all (fun x => Nat.lt 0 (Text.String.length (column x "kind"))) astRows);
     check "cs bundle: exactly one ast root"
-      (Nat.beq (List.length (List.filter (fun x => String.eq (column x "parent") "")
+      (Nat.beq (List.length (Text.List.filter (fun x => Text.String.eq (column x "parent") "")
         astRows)) 1);
     check "cs bundle: every parent id names a row of the same file"
-      (List.all (fun x => match String.eq (column x "parent") "" with
+      (Text.List.all (fun x => match Text.String.eq (column x "parent") "" with
         | .true => .true
-        | .false => List.any (fun y => String.eq (jStr y ["node"])
+        | .false => Text.List.any (fun y => Text.String.eq (jStr y ["node"])
             (column x "parent")) astRows) astRows);
     -- The depth column must agree with the parent edges: a row's depth is its parent's
     -- plus one (the root is 0). This is what makes the reader's outline indentation
     -- meaningful; the tree walk that fills `places` carries the parent's place in a
     -- reversed accumulator, and indexing it from the front gave every node a wrong depth.
     check "cs bundle: every ast row's depth is its parent's plus one"
-      (List.all (fun x => match String.eq (column x "parent") "" with
+      (Text.List.all (fun x => match Text.String.eq (column x "parent") "" with
         | .true => Nat.beq (numCol x "depth") 0
         | .false => Nat.beq (numCol x "depth")
             (Nat.succ (depthOf astRows (column x "parent")))) astRows);
     check "cs bundle: every ast span fits its file"
       (let len := units (jStr sh ["source"]);
-       List.all (fun x => Bool.and (Nat.le (jNat x ["span", "start"])
+       Text.List.all (fun x => Bool.and (Nat.le (jNat x ["span", "start"])
          (jNat x ["span", "stop"])) (Nat.le (jNat x ["span", "stop"]) len)) astRows);
     check "cs bundle: every ast row has a depth and an order"
-      (List.all (fun x => Bool.and (Nat.lt 0 (String.length (column x "depth")))
-        (Nat.lt 0 (String.length (column x "order")))) astRows);
+      (Text.List.all (fun x => Bool.and (Nat.lt 0 (Text.String.length (column x "depth")))
+        (Nat.lt 0 (Text.String.length (column x "order")))) astRows);
     -- Findings: the count against the manifest, all in bound, all in their file's JSON.
-    check ("cs bundle: " ++ Nat.repr (List.length findings) ++ " finding(s) match the manifest")
+    check ("cs bundle: " ++ Text.Nat.repr (List.length findings) ++ " finding(s) match the manifest")
       (Nat.beq (List.length findings) nFindings);
     bounds ← mapME (findingBound files) findings;
     check "cs bundle: every finding's span is inside its file, listed in its file's JSON"
-      (List.all (fun b => b) bounds);
+      (Text.List.all (fun b => b) bounds);
     -- Every finding row in the summary is also a finding of its file's JSON, and every
     -- per-file finding is in the summary: the two tables are written from one model, so a
     -- row that exists in `findings.json` alone would draw a finding the reader cannot open
     -- from the file it is about.
     inFiles ← mapME (findingsAgreeOf (jList fl ["findings"])) files;
     check "cs bundle: findings.json and every data/f/<id>.json agree"
-      (List.all (fun b => b) inFiles);
+      (Text.List.all (fun b => b) inFiles);
     ownOnly ← mapME ownFindingsOnly files;
     check "cs bundle: every data/f/<id>.json carries only that file's findings"
-      (List.all (fun b => b) ownOnly);
+      (Text.List.all (fun b => b) ownOnly);
     -- Unicode.cs: the byte/UTF-16 case. Its sink is `Process.Start(cmd)` — 18 units at
     -- 1274..1292 (the statement's `;` is not part of the call). `span.stop` is exclusive:
     -- the other plausible conversions are 1301..1319 (bytes, 27 past) and 1271..1289 (code
@@ -447,14 +447,14 @@ def main : IO Unit := Sys.EIO.toIO (do
     -- one unit of disagreement was this test's own comment asserting 1293, read into the
     -- golden before the export had ever run: `Unicode.cs`'s text has 1334 units.
     un ← readFile (idOf files "Unicode.cs");
-    let unFinding : Option Json := List.find (fun f => String.eq (jStr f ["rule"])
+    let unFinding : Option Json := Text.List.find (fun f => Text.String.eq (jStr f ["rule"])
       "command-injection") (jList un ["findings"]);
     match unFinding with
     | .none => check "cs bundle: Unicode.cs has its command-injection finding" .false
     | .some f => do
-      say ("unicode: sink span=" ++ Nat.repr (jNat f ["span", "start"]) ++ ".."
-        ++ Nat.repr (jNat f ["span", "stop"]) ++ " text=" ++ jStr f ["spanText"]
-        ++ " line=" ++ Nat.repr (jNat f ["line"]) ++ " col=" ++ Nat.repr (jNat f ["column"]));
+      say ("unicode: sink span=" ++ Text.Nat.repr (jNat f ["span", "start"]) ++ ".."
+        ++ Text.Nat.repr (jNat f ["span", "stop"]) ++ " text=" ++ jStr f ["spanText"]
+        ++ " line=" ++ Text.Nat.repr (jNat f ["line"]) ++ " col=" ++ Text.Nat.repr (jNat f ["column"]));
       check "cs bundle: Unicode.cs's sink is at the UTF-16 span of Process.Start(cmd)"
         (Bool.and (Nat.beq (jNat f ["span", "start"]) 1274)
           (Nat.beq (jNat f ["span", "stop"]) 1292));
@@ -464,16 +464,16 @@ def main : IO Unit := Sys.EIO.toIO (do
       -- with the text the export says it points at, so the assertion is about the source's
       -- own units, not only about two integers.
       check "cs bundle: Unicode.cs's span slices Process.Start(cmd) in units"
-        (String.eq (sliceStr (jStr un ["source"]) 1274 1292) "Process.Start(cmd)");
+        (Text.String.eq (sliceStr (jStr un ["source"]) 1274 1292) "Process.Start(cmd)");
       -- Every `ast` row of the same file: each must slice text the parse actually made
       -- (a skew would cut a character in half), and the tree's root is the whole file.
       let len := units (jStr un ["source"]);
       let unAst := jList un ["ast"];
       check "cs bundle: Unicode.cs's every ast span is inside its UTF-16 length"
         (Bool.and (Nat.lt 0 (List.length unAst))
-          (List.all (fun x => Bool.and (Nat.le (jNat x ["span", "start"])
+          (Text.List.all (fun x => Bool.and (Nat.le (jNat x ["span", "start"])
             (jNat x ["span", "stop"])) (Nat.le (jNat x ["span", "stop"]) len)) unAst));
-      let root := List.filter (fun x => String.eq (column x "parent") "") unAst;
+      let root := Text.List.filter (fun x => Text.String.eq (column x "parent") "") unAst;
       -- The parse's root ends at the last token, not at the file's trailing newline, so
       -- it is `units` or `units - 1`. Any other value is the char (1334) or byte (1364)
       -- skew this case exists to catch.
@@ -484,7 +484,7 @@ def main : IO Unit := Sys.EIO.toIO (do
                 (Nat.le (jNat r ["span", "stop"]) len))
           | .nil => .false);
       check "cs bundle: Unicode.cs's ast titles keep their non-ASCII text"
-        (List.any (fun x => String.contains (column x "title") "→") unAst);
+        (Text.List.any (fun x => Text.String.contains (column x "title") "→") unAst);
     -- Huge.cs: 59 lines against a cap of 2,000 nodes. The fixture describes it as "one
     -- file whose tree overflows the export's AST cap", and this block asserted that
     -- overflow (`leftOut` > 0, and `ast + leftOut = cap`). It does not overflow: the export
@@ -501,23 +501,23 @@ def main : IO Unit := Sys.EIO.toIO (do
     let hugeAst := List.length (jList huge ["ast"]);
     let cap := jNat m ["ast", "cap"];
     let leftOut := leftOutOf m "Huge.cs";
-    say ("huge: ast=" ++ Nat.repr hugeAst ++ " cap=" ++ Nat.repr cap
-      ++ " leftOut=" ++ Nat.repr leftOut);
+    say ("huge: ast=" ++ Text.Nat.repr hugeAst ++ " cap=" ++ Text.Nat.repr cap
+      ++ " leftOut=" ++ Text.Nat.repr leftOut);
     check "cs bundle: Huge.cs keeps the manifest's cap and no more"
       (Bool.and (Nat.le hugeAst cap) (Nat.lt 0 hugeAst));
     let overflows := Bool.and (Nat.lt 0 leftOut) (Nat.beq (Nat.add hugeAst leftOut) cap);
     match overflows with
     | .true => check "cs bundle: the manifest's leftOut is the rows the cap left out" .true
     | .false => skipWith "cs bundle: the manifest's leftOut is the rows the cap left out"
-        ("Huge.cs's tree (" ++ Nat.repr hugeAst ++ " nodes) is under ast.cap ("
-         ++ Nat.repr cap ++ "), so no row was left out and `ast + leftOut = cap` cannot"
+        ("Huge.cs's tree (" ++ Text.Nat.repr hugeAst ++ " nodes) is under ast.cap ("
+         ++ Text.Nat.repr cap ++ "), so no row was left out and `ast + leftOut = cap` cannot"
          ++ " hold; see the block comment above")
-        (Nat.repr hugeAst ++ " + " ++ Nat.repr leftOut ++ " != " ++ Nat.repr cap);
+        (Text.Nat.repr hugeAst ++ " + " ++ Text.Nat.repr leftOut ++ " != " ++ Text.Nat.repr cap);
     check "cs bundle: the manifest does not name Huge.cs as truncated"
-      (Bool.not (List.any (fun t => String.endsWith (jStr t ["path"]) "Huge.cs")
+      (Bool.not (Text.List.any (fun t => Text.String.endsWith (jStr t ["path"]) "Huge.cs")
         (jList m ["ast", "truncated"])));
     check "cs bundle: a file under the cap is not named as truncated"
-      (Bool.not (List.any (fun t => String.endsWith (jStr t ["path"]) "Shell.cs")
+      (Bool.not (Text.List.any (fun t => Text.String.endsWith (jStr t ["path"]) "Shell.cs")
         (jList m ["ast", "truncated"])));
     -- The cap, on a tree that really overflows it: one seed file padded to just over the
     -- manifest's own cap. Huge.cs's size is not pinned, so the truncation above is only
@@ -539,14 +539,14 @@ def main : IO Unit := Sys.EIO.toIO (do
       "Overflow.cs" ++ ".json");
     let capRows := List.length (jList capf ["ast"]);
     mc ← readJson "build/web-bundle-cs-cap/data/manifest.json";
-    let capLeft := match List.find (fun t => String.endsWith (jStr t ["path"])
+    let capLeft := match Text.List.find (fun t => Text.String.endsWith (jStr t ["path"])
         "Overflow.cs") (jList mc ["ast", "truncated"]) with
       | .some t => jNat t ["leftOut"]
       | .none => 0;
-    say ("cap fixture: ast=" ++ Nat.repr capRows ++ " leftOut=" ++ Nat.repr capLeft
-      ++ " cap=" ++ Nat.repr cap);
-    check ("cs bundle: an overflowing tree writes the cap's rows (" ++ Nat.repr capRows
-      ++ " of " ++ Nat.repr (Nat.add capRows capLeft) ++ " nodes)")
+    say ("cap fixture: ast=" ++ Text.Nat.repr capRows ++ " leftOut=" ++ Text.Nat.repr capLeft
+      ++ " cap=" ++ Text.Nat.repr cap);
+    check ("cs bundle: an overflowing tree writes the cap's rows (" ++ Text.Nat.repr capRows
+      ++ " of " ++ Text.Nat.repr (Nat.add capRows capLeft) ++ " nodes)")
       (Bool.and (Nat.beq capRows cap) (Nat.lt 0 capLeft));
     -- Two copies alone are under the cap (the seed is dozens of nodes, not thousands),
     -- so the whole tree is written: the truncation all comes from the extra copies.
@@ -556,7 +556,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     check "cs bundle: the two-copy cap fixture exports" (Nat.beq r2c.code 0);
     fc2 ← readJson "build/web-bundle-cs-cap2/data/files.json";
     mc2 ← readJson "build/web-bundle-cs-cap2/data/manifest.json";
-    let twoLeft := match List.find (fun t => String.endsWith (jStr t ["path"])
+    let twoLeft := match Text.List.find (fun t => Text.String.endsWith (jStr t ["path"])
         "Overflow.cs") (jList mc2 ["ast", "truncated"]) with
       | .some t => jNat t ["leftOut"]
       | .none => 0;
@@ -578,7 +578,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     -- table, so a file that left one bundle fails on the read.
     perFile ← mapME sameFileExport files;
     check "cs bundle: two exports write every per-file JSON the same"
-      (List.all (fun b => b) perFile);
+      (Text.List.all (fun b => b) perFile);
     sameTrace ← sameExport "ui-trace.json";
     check "cs bundle: two exports write the same ui-trace.json" sameTrace;
     -- The page is the runtime's SSR and `app.js`: byte-identical too, so no time or
@@ -605,13 +605,13 @@ def main : IO Unit := Sys.EIO.toIO (do
     check "cs bundle: --ui exports" (Nat.beq ru.code 0);
     uiMjs ← Sys.FS.readFile "build/web-bundle-cs-ui/wiz-source-ui.mjs";
     uiMjsStub ← Sys.FS.readFile "build/cs-ui-src/wiz-source-ui.mjs";
-    check "cs bundle: --ui copies wiz-source-ui.mjs" (String.eq uiMjs uiMjsStub);
+    check "cs bundle: --ui copies wiz-source-ui.mjs" (Text.String.eq uiMjs uiMjsStub);
     sameWasm ← sameBytes "build/cs-ui-src/wiz-source-ui.wasm"
       "build/web-bundle-cs-ui/wiz-source-ui.wasm";
     check "cs bundle: --ui copies wiz-source-ui.wasm byte for byte (NUL and 0xFF included)"
       sameWasm;
     wasmSize ← fileBytes "build/web-bundle-cs-ui/wiz-source-ui.wasm";
-    check ("cs bundle: the copied wasm is not truncated (" ++ Nat.repr wasmSize ++ " bytes)")
+    check ("cs bundle: the copied wasm is not truncated (" ++ Text.Nat.repr wasmSize ++ " bytes)")
       (Nat.beq wasmSize 11);
     -- And a module built without a wasm is not an error: the module is copied, the wasm is
     -- simply absent, and the export still exits 0 (the runtime may be self-contained).
@@ -633,15 +633,15 @@ def main : IO Unit := Sys.EIO.toIO (do
     -- mounts on, the runtime's own markup, and no `<ul>` of paths that the old
     -- `Scry.Cs.bundlePage` wrote.
     page ← Sys.FS.readFile "build/web-bundle-cs/index.html";
-    say ("page: " ++ Nat.repr (String.length page) ++ " bytes");
+    say ("page: " ++ Text.Nat.repr (Text.String.length page) ++ " bytes");
     check "cs bundle: index.html is the reader's mount point"
-      (String.contains page "<div id=\"app\"");
+      (Text.String.contains page "<div id=\"app\"");
     check "cs bundle: index.html is not the old file listing"
-      (Bool.not (String.contains page "listing, not the reader"));
+      (Bool.not (Text.String.contains page "listing, not the reader"));
     -- The scripted walk the reader replays, without which the page cannot step a finding.
     trace ← readJson "build/web-bundle-cs/ui-trace.json";
     check "cs bundle: ui-trace.json carries the first paint"
-      (Nat.lt 0 (String.length (jStr trace ["initial"])));
+      (Nat.lt 0 (Text.String.length (jStr trace ["initial"])));
     check "cs bundle: ui-trace.json carries a scripted step to replay"
       (Nat.lt 0 (List.length (jList trace ["steps"])));
     check "cs bundle: ui-trace.json answers every finding's hover and info"
@@ -649,25 +649,25 @@ def main : IO Unit := Sys.EIO.toIO (do
     -- `scry web` on the same tree: refused, the C# path named, nothing written.
     w ← run ["web", target, "--out", "build/web-bundle-cs-refused"];
     check "web refuses a C#-only tree (non-zero exit)" (Bool.not (Nat.beq w.code 0));
-    say ("web refusal: exit " ++ Nat.repr w.code ++ ": " ++ String.trim w.err);
-    check "web refusal names scry cs" (String.contains w.err "scry cs");
+    say ("web refusal: exit " ++ Text.Nat.repr w.code ++ ": " ++ Text.String.trim w.err);
+    check "web refusal names scry cs" (Text.String.contains w.err "scry cs");
     there ← Sys.EIO.lift (Sys.FS.exists "build/web-bundle-cs-refused/data/manifest.json");
     check "web refusal writes no bundle" (Bool.not there);
     -- `scry report` on the same tree: the same refusal (the walk it shares), and an
     -- empty directory is its own message, never an empty report that reads as clean.
     rp ← run ["report", target, "--out", "build/web-bundle-cs-report.html"];
     check "report refuses a C#-only tree (non-zero exit)" (Bool.not (Nat.beq rp.code 0));
-    say ("report refusal: exit " ++ Nat.repr rp.code ++ ": " ++ trimLines rp.err);
-    check "report refusal names scry cs" (String.contains rp.err "scry cs");
+    say ("report refusal: exit " ++ Text.Nat.repr rp.code ++ ": " ++ trimLines rp.err);
+    check "report refusal names scry cs" (Text.String.contains rp.err "scry cs");
     empty ← Sys.EIO.lift (Sys.FS.exists "build/cs-empty-dir");
     match empty with
     | .true => Sys.EIO.pure ()
     | .false => Sys.FS.createDir "build/cs-empty-dir";
     we ← run ["web", "build/cs-empty-dir", "--out", "build/web-bundle-cs-empty"];
     check "web refuses an empty directory (non-zero exit)" (Bool.not (Nat.beq we.code 0));
-    say ("web empty-dir refusal: exit " ++ Nat.repr we.code ++ ": " ++ trimLines we.err);
+    say ("web empty-dir refusal: exit " ++ Text.Nat.repr we.code ++ ": " ++ trimLines we.err);
     check "the empty-directory refusal is not the C# one"
-      (Bool.and (String.contains we.err "no *.c file") (Bool.not (String.contains we.err
+      (Bool.and (Text.String.contains we.err "no *.c file") (Bool.not (Text.String.contains we.err
         "has no *.c file, but")));
     -- A directory with both languages: `scry web` works (it is a C tree) and says which
     -- C# files it did not read; `scry cs --bundle` works too, on the same directory.
@@ -681,6 +681,6 @@ def main : IO Unit := Sys.EIO.toIO (do
     check "web accepts a directory with *.c and *.cs" (Nat.beq wm.code 0);
     say ("mixed note: " ++ trimLines wm.err);
     check "the mixed directory's note counts the C# files it did not read"
-      (Bool.and (String.contains wm.err "also has 1 *.cs file(s)")
-        (String.contains wm.err "scry cs --bundle"))
+      (Bool.and (Text.String.contains wm.err "also has 1 *.cs file(s)")
+        (Text.String.contains wm.err "scry cs --bundle"))
   )

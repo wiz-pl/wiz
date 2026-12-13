@@ -50,7 +50,7 @@ def Scry.AiFixpoint.AState.set (p : Nat) (v : Scry.AiDomain.AiEnv) : Scry.AiFixp
 
 /-- The initial invariant map: every block bottom. -/
 def Scry.AiFixpoint.AState.bot (cfg : Scry.AiCfg.ACfg) : Scry.AiFixpoint.AState :=
-  List.map (fun q => (q.1, Scry.AiDomain.AiEnv.botOf cfg.vars)) cfg.stmts
+  Text.List.map (fun q => (q.1, Scry.AiDomain.AiEnv.botOf cfg.vars)) cfg.stmts
 
 /-- The state of a block, defaulting to bottom (all variables `Scry.AiDomain.Value.bot`). -/
 def Scry.AiFixpoint.AState.at (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) (p : Nat) : Scry.AiDomain.AiEnv :=
@@ -99,11 +99,11 @@ def Scry.AiFixpoint.fixpoint (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) : S
 
 /-- The join of the transfers of all incoming edges of `q`. -/
 def Scry.AiFixpoint.incomingJoin (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) (q : Nat) : Option Scry.AiDomain.AiEnv :=
-  let ins := List.filter (fun e => Nat.beq e.dst q) cfg.edges
+  let ins := Text.List.filter (fun e => Nat.beq e.dst q) cfg.edges
   match ins with
   | .nil => .none
   | .cons _ _ =>
-      let joined := List.foldl
+      let joined := Text.List.foldl
         (fun acc e =>
           let src := Scry.AiFixpoint.AState.at cfg st e.src
           let out := Scry.AiCfg.AEdge.transfer m (Scry.AiCfg.AStmt.transfer m src (Scry.AiCfg.ACfg.stmt cfg e.src)) e
@@ -115,7 +115,7 @@ def Scry.AiFixpoint.incomingJoin (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg)
 and never changes which states are reachable; it only removes noise introduced by
 widening. -/
 def Scry.AiFixpoint.narrowOnce (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) : Scry.AiFixpoint.AState :=
-  List.map (fun (p : Nat × Scry.AiCfg.AStmt) =>
+  Text.List.map (fun (p : Nat × Scry.AiCfg.AStmt) =>
     let q := p.1
     match Scry.AiFixpoint.incomingJoin m cfg st q with
     | .none => (q, Scry.AiFixpoint.AState.at cfg st q)
@@ -137,7 +137,7 @@ inductive Scry.AiFixpoint.Alarm where
   shape). A separate class from `nullDeref`: the assignment is a contract violation even
   where no dereference follows. -/
   | nullableAssign (at : Nat)
-  deriving BEq, Repr
+  deriving Text.BEq, Text.Repr
 
 /-- The empty alarm list (an explicit type helps overloaded `.nil`). -/
 def Scry.AiFixpoint.Alarm.none : List Scry.AiFixpoint.Alarm := .nil
@@ -253,7 +253,7 @@ def Scry.AiFixpoint.checkEdge (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (s
 
 /-- Check every edge of the CFG. -/
 def Scry.AiFixpoint.checkEdges (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) : List Scry.AiFixpoint.Alarm :=
-  List.concat (List.map (fun e => Scry.AiFixpoint.checkEdge m cfg st e) cfg.edges)
+  Text.List.concat (Text.List.map (fun e => Scry.AiFixpoint.checkEdge m cfg st e) cfg.edges)
 
 /-- Check that the entry invariant covers the initial (all-unknown) state. -/
 def Scry.AiFixpoint.checkEntry (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) : List Scry.AiFixpoint.Alarm :=
@@ -263,7 +263,7 @@ def Scry.AiFixpoint.checkEntry (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.ASt
 
 /-- Check the alarms of every block under its own invariant. -/
 def Scry.AiFixpoint.checkAlarms (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) : List Scry.AiFixpoint.Alarm :=
-  List.concat (List.map (fun p => Scry.AiFixpoint.AiCfg.AStmt.alarms m p.1 (Scry.AiFixpoint.AState.at cfg st p.1) p.2) cfg.stmts)
+  Text.List.concat (Text.List.map (fun p => Scry.AiFixpoint.AiCfg.AStmt.alarms m p.1 (Scry.AiFixpoint.AState.at cfg st p.1) p.2) cfg.stmts)
 
 /-- The post-Scry.AiFixpoint.fixpoint certificate check: edges, entry, alarms. -/
 def Scry.AiFixpoint.checkCert (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) : List Scry.AiFixpoint.Alarm :=
@@ -272,11 +272,11 @@ def Scry.AiFixpoint.checkCert (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (s
 
 /-- Did the checker accept? -/
 def Scry.AiFixpoint.accepts (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : Scry.AiFixpoint.AState) : Bool :=
-  List.isEmpty (Scry.AiFixpoint.checkCert m cfg st)
+  Text.List.isEmpty (Scry.AiFixpoint.checkCert m cfg st)
 
 /-- The number of alarms. -/
 def Scry.AiFixpoint.alarmCount (as : List Scry.AiFixpoint.Alarm) : Nat := List.length as
 
 /-- Is this alarm in the report? -/
 def Scry.AiFixpoint.Alarm.has (a : Scry.AiFixpoint.Alarm) (as : List Scry.AiFixpoint.Alarm) : Bool :=
-  List.any (fun b => BEq.beq a b) as
+  Text.List.any (fun b => Text.BEq.beq a b) as

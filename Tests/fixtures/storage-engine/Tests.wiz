@@ -93,14 +93,14 @@ def bucketLen (r : Scry.QuireStorage.Root) (ix : Word.U64) (v : Word.U64) : Nat 
   List.length (Scry.QuireStorage.Root.lookupIndex r ix v)
 
 def sameIds (a b : List Word.U64) : Bool :=
-  Bool.and (List.all (fun x => Scry.QuireStorage.List.hasU64 x b) a) (List.all (fun x => Scry.QuireStorage.List.hasU64 x a) b)
+  Bool.and (Text.List.all (fun x => Scry.QuireStorage.List.hasU64 x b) a) (Text.List.all (fun x => Scry.QuireStorage.List.hasU64 x a) b)
 
 /-- Two roots agree on one bucket (Optic.set equality; insertion order is not observable). -/
 def bucketEq (a b : Scry.QuireStorage.Root) (ix : Word.U64) (v : Word.U64) : Bool :=
   sameIds (Scry.QuireStorage.Root.lookupIndex a ix v) (Scry.QuireStorage.Root.lookupIndex b ix v)
 
 def sameIndex (a b : Scry.QuireStorage.Root) (d : Scry.QuireStorage.IndexDef) (keys : List Word.U64) : Bool :=
-  List.all (fun v => bucketEq a b (Scry.QuireStorage.IndexDef.uid d) v) keys
+  Text.List.all (fun v => bucketEq a b (Scry.QuireStorage.IndexDef.uid d) v) keys
 
 def entriesOf (s : Scry.QuireStorage.Snapshot) : List (Word.U64 × Scry.QuireStorage.Patch) := WordMap.U64Map.toList s.ws
 
@@ -290,8 +290,8 @@ def scanLength (1 c : Cursor Scry.QuireStorage.Node) : Nat := Cursor.length c
 
 /-- Scry.QuireStorage.Node-list equality by value (the node ids are not in the record). -/
 def sameNodes (a b : List Scry.QuireStorage.Node) : Bool :=
-  Bool.and (List.all (fun x => List.any (fun y => Scry.QuireStorage.Node.beq x y) b) a)
-    (List.all (fun y => List.any (fun x => Scry.QuireStorage.Node.beq x y) a) b)
+  Bool.and (Text.List.all (fun x => Text.List.any (fun y => Scry.QuireStorage.Node.beq x y) b) a)
+    (Text.List.all (fun y => Text.List.any (fun x => Scry.QuireStorage.Node.beq x y) a) b)
 
 def nodesOf (c : Scry.QuireCore.Cost) : Nat := c.nodes
 def keysOf (c : Scry.QuireCore.Cost) : Nat := c.keys

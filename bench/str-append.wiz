@@ -30,7 +30,7 @@ def sample (s : Std.Str) (n : Nat) : Nat → Nat → Nat
 def checksum (s : Std.Str) : Nat := sample s (Std.Str.size s) 1000 0
 
 def argN : List String → Nat
-  | .cons s _ => match String.parseNat s with
+  | .cons s _ => match Text.String.parseNat s with
     | .some n => n
     | .none => 1000
   | _ => 1000

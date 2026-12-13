@@ -29,9 +29,9 @@ def HoareExamples.Prog.swap_spec (p q a b : Nat) : Hoare.Triple ((p ↦ a) ⋆ (
 -- ## Mutable lists
 --
 -- A list cell at `p` is two cells: the value at `p`, the next pointer at `p + 1`; `0` is
--- the null pointer. `HoareExamples.MList L p`: the cells from `p` hold `L` (SLF, Repr: `HoareExamples.MList`).
+-- the null pointer. `HoareExamples.MList L p`: the cells from `p` hold `L` (SLF, Text.Repr: `HoareExamples.MList`).
 
-/-- A mutable list: `HoareExamples.MList L p` says the cells from `p` hold the list `L` (SLF, Repr:
+/-- A mutable list: `HoareExamples.MList L p` says the cells from `p` hold the list `L` (SLF, Text.Repr:
 `HoareExamples.MList`). A list cell at `p` is two cells, the value at `p` and the next pointer at
 `p + 1`; `0` is the null pointer. -/
 def HoareExamples.MList : List Nat → Nat → HProp Nat
@@ -39,7 +39,7 @@ def HoareExamples.MList : List Nat → Nat → HProp Nat
   | .cons x L, p => HProp.hexists (fun (n : Nat) =>
       HProp.hpure (Logic.Not (p = 0)) ⋆ ((p ↦ x) ⋆ ((Nat.succ p ↦ n) ⋆ HoareExamples.MList L n)))
 
--- `List.revApp L acc` (lib/Text.wiz, through Hoare) is `reverse L ++ acc`
+-- `Text.List.revApp L acc` (lib/Text.wiz, through Hoare) is `reverse L ++ acc`
 
 -- ## In-place list reversal
 --
@@ -63,7 +63,7 @@ contradictory (`HoareExamples.MList [] (p + 1)` is `\[p + 1 = 0]`), `xunfold` pu
 closes the goal; `xstep` names the next pointer `n` after the binder of `HoareExamples.MList`'s `∃`,
 and the fact it pulls `hp`. -/
 def HoareExamples.Prog.revLoop.spec : (L : List Nat) → (f : Nat) → Nat.lt (List.length L) f = .true → (p q : Nat) → (L₂ : List Nat) →
-    Hoare.Triple (HoareExamples.MList L p ⋆ HoareExamples.MList L₂ q) (HoareExamples.Prog.revLoop f p q) (fun r => HoareExamples.MList (List.revApp L L₂) r)
+    Hoare.Triple (HoareExamples.MList L p ⋆ HoareExamples.MList L₂ q) (HoareExamples.Prog.revLoop f p q) (fun r => HoareExamples.MList (Text.List.revApp L L₂) r)
   | .nil, .zero, h, p, q, L₂ => absurd h.1
   | .cons x L, .zero, h, p, q, L₂ => absurd h.1
   | .nil, .succ f, h, .zero, q, L₂ => by xgo
@@ -75,7 +75,7 @@ def HoareExamples.Prog.revLoop.spec : (L : List Nat) → (f : Nat) → Nat.lt (L
 
 /-- `HoareExamples.Prog.reverse` reverses the list, given more fuel than cells. -/
 def HoareExamples.Prog.reverse_spec (L : List Nat) (fuel p : Nat) (h : Nat.lt (List.length L) fuel = .true) :
-    Hoare.Triple (HoareExamples.MList L p) (HoareExamples.Prog.reverse fuel p) (fun r => HoareExamples.MList (List.reverse L) r) := by
+    Hoare.Triple (HoareExamples.MList L p) (HoareExamples.Prog.reverse fuel p) (fun r => HoareExamples.MList (Text.List.reverse L) r) := by
   xapp (HoareExamples.Prog.revLoop.spec L fuel h p 0 .nil)
 
 -- ## A counter: increment, calls with a frame, allocation

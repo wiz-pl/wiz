@@ -10,13 +10,13 @@ import C.Schema
 --   allows body compound_statement (true) / a body identifier (false).
 def declSubs : List String := match C.Supertype.ofName "_declarator" with
   | .none => .nil
-  | .some t => List.map C.Kind.name (C.Supertype.subtypes t)
+  | .some t => Text.List.map C.Kind.name (C.Supertype.subtypes t)
 
 def fieldNames (specs : List C.FieldSpec) : List String :=
-  List.map (fun s => C.Field.name s.field) specs
+  Text.List.map (fun s => C.Field.name s.field) specs
 
 def allowedNames (specs : List C.FieldSpec) : List String :=
-  List.concat (List.map (fun s => List.map C.Kind.name s.kinds) specs)
+  Text.List.concat (Text.List.map (fun s => Text.List.map C.Kind.name s.kinds) specs)
 
 def round : String := match C.Kind.ofName "call_expression" with
   | .none => "no call_expression"
@@ -26,20 +26,20 @@ def round : String := match C.Kind.ofName "call_expression" with
       | .true => C.Kind.name k
       | .false => "roundtrip mismatch"
 
-#eval String.intercalate " | " [
-  "kinds " ++ Nat.repr C.kindCount ++ ", fields " ++ Nat.repr C.fieldCount
-    ++ ", supertypes " ++ Nat.repr C.supertypeCount,
+#eval Text.String.intercalate " | " [
+  "kinds " ++ Text.Nat.repr C.kindCount ++ ", fields " ++ Text.Nat.repr C.fieldCount
+    ++ ", supertypes " ++ Text.Nat.repr C.supertypeCount,
   "roundtrip " ++ round,
-  "_declarator " ++ Nat.repr (List.length declSubs) ++ ": "
-    ++ String.intercalate "," declSubs,
+  "_declarator " ++ Text.Nat.repr (List.length declSubs) ++ ": "
+    ++ Text.String.intercalate "," declSubs,
   "function_definition fields: "
-    ++ String.intercalate "," (fieldNames (C.fields .function_definition)),
+    ++ Text.String.intercalate "," (fieldNames (C.fields .function_definition)),
   "body allows: "
-    ++ String.intercalate "," (allowedNames (C.fields .function_definition))
+    ++ Text.String.intercalate "," (allowedNames (C.fields .function_definition))
     ++ " / "
     ++ (match C.fieldSpec .function_definition .body with
       | .none => "no body spec"
-      | .some s => String.intercalate "," (List.map C.Kind.name s.kinds)),
+      | .some s => Text.String.intercalate "," (Text.List.map C.Kind.name s.kinds)),
   (match C.allows .function_definition .body .compound_statement with
     | .true => "allows body compound_statement" | .false => "REFUSES-BODY"),
   (match C.allows .function_definition .body .identifier with

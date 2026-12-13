@@ -63,7 +63,7 @@ def instrLaw : Instr.unpack (Instr.pack (Instr.ldi (BitVec.ofNat 4 9))) = Instr.
 def moveLaw : Move.unpack (Move.pack (Move.back (BitVec.ofNat 4 3))) = Move.back (BitVec.ofNat 4 3) :=
   refl (Move.back (BitVec.ofNat 4 3))
 
-def eqNats (xs ys : List Nat) : Bool := List.beqBy Nat.beq xs ys
+def eqNats (xs ys : List Nat) : Bool := Text.List.beqBy Nat.beq xs ys
 def below (n : Nat) (p : Nat → Bool) : Bool := match n with
   | .zero => p 0
   | .succ k => Bool.and (p (Nat.succ k)) (below k p)
@@ -121,7 +121,7 @@ inductive Maybe where
 #eval BitVec.toNat (Flags.pack (Flags.mk Bool.true TxPhase.data (BitVec.ofNat 3 5)))
 #eval (BitVec.toNat (Maybe.pack Maybe.none), BitVec.toNat (Maybe.pack (Maybe.some (BitVec.ofNat 3 5))))
 -- the packed values fit their width: the bound is a *proof*, checked here by the
--- elaborator; 21u's `#eval` prints through `Repr`, which a `Prop` cannot have, so it is
+-- elaborator; 21u's `#eval` prints through `Text.Repr`, which a `Prop` cannot have, so it is
 -- not evaluated (the tuple of `()` this printed was the old readback of two proofs).
 def pointPackedLt := Point.pack_lt (Point.mk (BitVec.ofNat 4 10) (BitVec.ofNat 4 5))
 def flagsPackedLt := Flags.pack_lt (Flags.mk Bool.true TxPhase.data (BitVec.ofNat 3 5))
@@ -134,8 +134,8 @@ def pointC : Hdl.Core.Circuit (Hdl.Core.HwTy.prod B4 B4) B8 :=
 def pointSim (x y : Nat) : Bool :=
   let ω n := Hdl.Core.HwTy.pack (Hdl.Core.HwTy.prod B4 B4) (BitVec.ofNat 4 x, BitVec.ofNat 4 y);
   let ω want := BitVec.toNat (Point.pack (Point.mk (BitVec.ofNat 4 x) (BitVec.ofNat 4 y)));
-  Bool.and (BEq.beq (Hdl.Core.Circuit.runPacked pointC (.cons n .nil)) (.cons want .nil))
-    (BEq.beq (Hdl.Core.Circuit.simNet .true pointC (.cons n .nil)) (.cons want .nil))
+  Bool.and (Text.BEq.beq (Hdl.Core.Circuit.runPacked pointC (.cons n .nil)) (.cons want .nil))
+    (Text.BEq.beq (Hdl.Core.Circuit.simNet .true pointC (.cons n .nil)) (.cons want .nil))
 def pointAll : Bool :=
   Bool.and (pointSim 10 5) (Bool.and (pointSim 5 10) (pointSim 0 15))
 #eval pointAll
@@ -149,7 +149,7 @@ def flagsIn (b : Bool) (m : TxPhase) (n : BitVec 3) : Nat :=
 def flagsSim : Bool :=
   let ω n := flagsIn Bool.true TxPhase.data (BitVec.ofNat 3 5);
   let ω want := BitVec.toNat (Flags.pack (Flags.mk Bool.true TxPhase.data (BitVec.ofNat 3 5)));
-  Bool.and (BEq.beq (Hdl.Core.Circuit.runPacked flagsC (.cons n .nil)) (.cons want .nil))
-    (BEq.beq (Hdl.Core.Circuit.simNet .true flagsC (.cons n .nil)) (.cons want .nil))
+  Bool.and (Text.BEq.beq (Hdl.Core.Circuit.runPacked flagsC (.cons n .nil)) (.cons want .nil))
+    (Text.BEq.beq (Hdl.Core.Circuit.simNet .true flagsC (.cons n .nil)) (.cons want .nil))
 #eval flagsSim
 #eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "point" pointC)

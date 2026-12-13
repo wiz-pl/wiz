@@ -13,4 +13,4 @@ def spec : Scry.Taint.TaintSpec :=
 #term Scry.Taint.alertsInFunc Scry.sanitisedFn spec
 
 -- A finding carries the source -> sink path of its derivation.
-#term List.map (fun f => f.path) (Scry.Taint.findings Scry.taintDirect spec)
+#term Text.List.map (fun f => f.path) (Scry.Taint.findings Scry.taintDirect spec)

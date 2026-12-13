@@ -32,21 +32,21 @@ def main : IO Unit := Sys.EIO.toIO (do
      Scry.PathNode.mk "main" 3 0 Scry.PathKind.sink];
   let idA := Scry.Workflow.wfId "c" f "src/a.c";
   let idB := Scry.Workflow.wfId "c" f "./src/a.c";
-  check "identity: a ./ prefix is normalized" (String.eq idA idB);
+  check "identity: a ./ prefix is normalized" (Text.String.eq idA idB);
   let idC := Scry.Workflow.wfId "c" (taintFinding "format-string" f.path) "src/a.c";
-  check "identity: the rule is part of the id" (Bool.not (String.eq idA idC));
+  check "identity: the rule is part of the id" (Bool.not (Text.String.eq idA idC));
   let fMem := taintFinding "command-injection"
     [Scry.PathNode.mk "main" 1 0 Scry.PathKind.source,
      Scry.PathNode.mk "main" 2 0 Scry.PathKind.store,
      Scry.PathNode.mk "main" 3 0 Scry.PathKind.load,
      Scry.PathNode.mk "main" 4 0 Scry.PathKind.sink];
   check "identity: a path-shape change is a new id"
-    (Bool.not (String.eq idA (Scry.Workflow.wfId "c" fMem "src/a.c")));
+    (Bool.not (Text.String.eq idA (Scry.Workflow.wfId "c" fMem "src/a.c")));
   check "identity: the line hash ignores whitespace"
-    (String.eq (Scry.Workflow.wfLineHash "c" f "  system(cmd); ")
+    (Text.String.eq (Scry.Workflow.wfLineHash "c" f "  system(cmd); ")
       (Scry.Workflow.wfLineHash "c" f "system(cmd);"));
   check "identity: the line hash sees a content change"
-    (Bool.not (String.eq (Scry.Workflow.wfLineHash "c" f "system(cmd);")
+    (Bool.not (Text.String.eq (Scry.Workflow.wfLineHash "c" f "system(cmd);")
       (Scry.Workflow.wfLineHash "c" f "system(other);")));
 
   -- triage machine
@@ -61,7 +61,7 @@ def main : IO Unit := Sys.EIO.toIO (do
         "art" .none .none .none .none .none 1 1)
       .confirmed "tester" "seen" 2 with
       | .ok r => match Scry.Workflow.wfTriage r .fixed "tester" "patched" 3 with
-        | .ok r2 => Bool.and (String.eq (Scry.Workflow.WfState.show r2.state) "fixed")
+        | .ok r2 => Bool.and (Text.String.eq (Scry.Workflow.WfState.show r2.state) "fixed")
             (Nat.beq (List.length r2.history) 2)
         | .error _ => .false
       | .error _ => .false);
@@ -77,7 +77,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   | .ok st2 => do
     check "store: round-trips one record"
       (match Scry.Workflow.wfFind st2 "f_x" with
-        | .some x => Bool.and (String.eq (Scry.Workflow.WfState.show x.state) "confirmed")
+        | .some x => Bool.and (Text.String.eq (Scry.Workflow.WfState.show x.state) "confirmed")
             (Nat.beq (List.length x.history) 2)
         | .none => .false);
     check "store: an unknown schema is refused"
@@ -86,10 +86,10 @@ def main : IO Unit := Sys.EIO.toIO (do
         | .ok _ => .false);
 
   -- CWE tiers (symbolic-execution note §11.5)
-  check "tier: command injection is T1" (String.eq (Scry.Workflow.wfCweTier "command-injection") "T1");
-  check "tier: use-after-free is T2" (String.eq (Scry.Workflow.wfCweTier "use-after-free") "T2");
-  check "tier: buffer overflow is T3" (String.eq (Scry.Workflow.wfCweTier "buffer-overflow") "T3");
-  check "tier: gets is N/A" (String.eq (Scry.Workflow.wfCweTier "gets-overflow") "N/A");
+  check "tier: command injection is T1" (Text.String.eq (Scry.Workflow.wfCweTier "command-injection") "T1");
+  check "tier: use-after-free is T2" (Text.String.eq (Scry.Workflow.wfCweTier "use-after-free") "T2");
+  check "tier: buffer overflow is T3" (Text.String.eq (Scry.Workflow.wfCweTier "buffer-overflow") "T3");
+  check "tier: gets is N/A" (Text.String.eq (Scry.Workflow.wfCweTier "gets-overflow") "N/A");
 
   -- witness slot: a future concolic witness is accepted only when it says L2/L3 and
   -- validated; the prototype does not produce one.
@@ -98,17 +98,17 @@ def main : IO Unit := Sys.EIO.toIO (do
   step1 ← Sys.FS.writeFile wpath
     "{\"schema\":\"scry-workflow-witness/1\",\"authority\":\"L3\",\"validated\":true,\"input\":{\"text\":\"ABC\"},\"env\":[{\"name\":\"SCRY_X\",\"value\":\"1\"}],\"pathCondition\":\"x = 1\",\"model\":{\"x\":1}}";
   wi ← Scry.WorkflowCmd.wfPrepareWitness (.some wpath) dir;
-  check "witness: L3 validated is accepted" (String.eq wi.status "accepted");
+  check "witness: L3 validated is accepted" (Text.String.eq wi.status "accepted");
   match wi.input with
   | .some p => do
     wt ← Sys.FS.readFile p;
     check "witness: input text becomes a deterministic file"
-      (Bool.and (Nat.beq (String.length wt) 3) (Nat.beq (List.length wi.env) 1))
+      (Bool.and (Nat.beq (Text.String.length wt) 3) (Nat.beq (List.length wi.env) 1))
   | .none => check "witness: input text becomes a deterministic file" .false;
   step2 ← Sys.FS.writeFile wpath
     "{\"schema\":\"scry-workflow-witness/1\",\"authority\":\"L0\",\"validated\":true,\"input\":{\"text\":\"ABC\"}}";
   wi2 ← Scry.WorkflowCmd.wfPrepareWitness (.some wpath) dir;
-  check "witness: an unvalidated/L0 witness is rejected" (String.eq wi2.status "rejected");
+  check "witness: an unvalidated/L0 witness is rejected" (Text.String.eq wi2.status "rejected");
 
   -- repro plumbing through a fake compiler: the command/output is recorded, and the
   -- dynamic result is separate from the static evidence.
@@ -132,9 +132,9 @@ def main : IO Unit := Sys.EIO.toIO (do
         let run := match Json.getPath j ["run"] with
           | .some r => r
           | .none => Json.mkNull;
-        Bool.and (String.eq (Json.getStr j "evidenceKind") "dynamic")
+        Bool.and (Text.String.eq (Json.getStr j "evidenceKind") "dynamic")
           (Bool.and (Nat.beq (List.length (Json.getList compile "command")) 9)
-            (Bool.not (String.eq (Json.getStr run "traceKind") "")))
+            (Bool.not (Text.String.eq (Json.getStr run "traceKind") "")))
       | .error _ => .false);
   check "verify: clean/not-reported is an accepted exit" (Nat.beq (Scry.WorkflowCmd.wfVerdictExit "not-reported-and-repro-clean") 0);
   check "verify: still-reported is a failing exit" (Nat.beq (Scry.WorkflowCmd.wfVerdictExit "still-reported") 1);

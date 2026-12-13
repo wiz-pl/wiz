@@ -143,7 +143,7 @@ def Hdl.Core.binAux : Nat → Nat → List Char → List Char
 /-- `v` as `w` binary digits: `Hdl.Core.bin 4 5 = "0101"` (VCD values are written so). -/
 def Hdl.Core.bin (w v : Nat) : String := String.mk (Hdl.Core.binAux w v [])
 /-- String equality. -/
-def Hdl.Core.strEq (a b : String) : Bool := String.beq a b
+def Hdl.Core.strEq (a b : String) : Bool := Text.String.beq a b
 /-- A string as a key of an `Hdl.Core.HTrie` (its character codes). -/
 def Hdl.Core.strKey (s : String) : List Nat := match s with
   | .mk cs => Hdl.Core.map Char.code cs
@@ -874,7 +874,7 @@ def Hdl.Core.HTrie.depth : Nat := 20
 /-- Look a key up in a bucket. -/
 def Hdl.Core.HTrie.assoc {V : Type} (key : List Nat) : List (List Nat × V) → Option V
   | .nil => .none
-  | .cons kv kvs => match BEq.beq key kv.1 with
+  | .cons kv kvs => match Text.BEq.beq key kv.1 with
     | .true => .some kv.2
     | .false => Hdl.Core.HTrie.assoc key kvs
 
@@ -1042,7 +1042,7 @@ def Hdl.Core.Wire.op1 (op : Hdl.Core.NetOp) (w : Nat) (a : Hdl.Core.NetM Nat) : 
 -- matter). Two different memories cannot be chosen between. A memory can only be
 -- written, not chosen, so choosing between two different ones is an error.
 /-- Whether two writes are the same (enable, address and data nodes). (`×` is the kernel's
-product type, which has no `BEq` instance: a deriver needs an inductive, and the level
+product type, which has no `Text.BEq` instance: a deriver needs an inductive, and the level
 generalisation for a written-out instance does not unify.) -/
 def Hdl.Core.wEq (a b : Nat × (Nat × Nat)) : Bool := Bool.and (Nat.beq a.1 b.1) (Bool.and (Nat.beq a.2.1 b.2.1) (Nat.beq a.2.2 b.2.2))
 /-- The writes both lists start with, then the rest of each. -/
@@ -3416,14 +3416,14 @@ def Hdl.Core.HdlDerive.lastName : List ParamView → String
   | .cons _ ps => Hdl.Core.HdlDerive.lastName ps
 /-- Syntax without one level of parentheses. -/
 def Hdl.Core.HdlDerive.unparen (t : Syntax) : Syntax := match t with
-  | .node k args => (match String.beq k "term.paren" with
+  | .node k args => (match Text.String.beq k "term.paren" with
     | .true => SyntaxF.nth args 1
     | .false => t)
   | _ => t
 /-- A field type `h a₁ … aₖ` split into (`h a₁ … aₖ₋₁`, `aₖ`): the bundle or representation
 and what it is applied to. -/
 def Hdl.Core.HdlDerive.split (t : Syntax) : Syntax × Syntax := match Hdl.Core.HdlDerive.unparen t with
-  | .node k args => (match String.beq k "term.app" with
+  | .node k args => (match Text.String.beq k "term.app" with
     | .true =>
       let ω xs := Hdl.Core.HdlDerive.list (match Syntax.getArg (.node k args) 1 with
         | .node _ l => l
@@ -3433,14 +3433,14 @@ def Hdl.Core.HdlDerive.split (t : Syntax) : Syntax × Syntax := match Hdl.Core.H
   | _ => (.missing, .missing)
 /-- Whether syntax is the variable `r`. -/
 def Hdl.Core.HdlDerive.isVar (r : String) (t : Syntax) : Bool := match Hdl.Core.HdlDerive.unparen t with
-  | .node k args => Bool.and (String.beq k "term.ident") (match SyntaxF.nth args 0 with
-    | .ident x => String.beq x r
+  | .node k args => Bool.and (Text.String.beq k "term.ident") (match SyntaxF.nth args 0 with
+    | .ident x => Text.String.beq x r
     | _ => .false)
   | _ => .false
 
 /-- `G` ↦ `G.suffix`, for an identifier. -/
 def Hdl.Core.HdlDerive.identSuffixed (suffix : String) (t : Syntax) : Syntax := match Hdl.Core.HdlDerive.unparen t with
-  | .node k args => (match String.beq k "term.ident" with
+  | .node k args => (match Text.String.beq k "term.ident" with
     | .true => (match SyntaxF.nth args 0 with
       | .ident x => Syntax.mkVar (String.append x suffix)
       | _ => t)
@@ -3448,7 +3448,7 @@ def Hdl.Core.HdlDerive.identSuffixed (suffix : String) (t : Syntax) : Syntax := 
   | _ => t
 /-- `G a₁ … aₖ` ↦ `G.suffix a₁ … aₖ` (a nested bundle's `code`, `pack`, `unpack`). -/
 def Hdl.Core.HdlDerive.suffixed (suffix : String) (t : Syntax) : Syntax := match Hdl.Core.HdlDerive.unparen t with
-  | .node k args => (match String.beq k "term.app" with
+  | .node k args => (match Text.String.beq k "term.app" with
     | .true => Syntax.mkApp (Hdl.Core.HdlDerive.identSuffixed suffix (SyntaxF.nth args 0))
         (Hdl.Core.HdlDerive.list (match Syntax.getArg (.node k args) 1 with
           | .node _ l => l
@@ -3822,8 +3822,8 @@ def Hdl.Core.HdlDerive.bundlePack (v : IndView) (n : String) (pre : List Syntax)
 def Hdl.Core.HdlDerive.isAppHead (h : String) (t : Syntax) : Bool :=
   let f := (Hdl.Core.HdlDerive.split t).1;
   match Hdl.Core.HdlDerive.unparen f with
-  | .node k args => Bool.and (String.beq k "term.ident") (match SyntaxF.nth args 0 with
-    | .ident x => String.beq x h
+  | .node k args => Bool.and (Text.String.beq k "term.ident") (match SyntaxF.nth args 0 with
+    | .ident x => Text.String.beq x h
     | _ => .false)
   | _ => .false
 /-- The `n` of a `BitVec n` field type. -/
@@ -3975,7 +3975,7 @@ construction; a zero-constructor type is rejected by `Hdl.Core.HdlDerive.firstCt
 def Hdl.Core.HdlDerive.checkTag (n : String) (ctors tagW : Nat) : MacroM Unit :=
   match Nat.lt (Nat.pow 2 tagW) ctors with
   | .true => MacroM.throw (String.append "Hdl.Core.BitPack: the constructors of " (String.append n
-      (String.append " do not fit in " (String.append (Nat.repr tagW) " tag bits"))))
+      (String.append " do not fit in " (String.append (Text.Nat.repr tagW) " tag bits"))))
   | .false => MacroM.pure ()
 
 /-- A head that is a prelude type with no `Hdl.Core.BitPack`: a field of one is rejected with a
@@ -3989,11 +3989,11 @@ def Hdl.Core.HdlDerive.isKnownUnpackable (t : Syntax) : Bool :=
 /-- A closed numeral (`Hdl.Core.HdlDerive.num 3`) as a number, if it is one. -/
 def Hdl.Core.HdlDerive.natLit (t : Syntax) : Option Nat :=
   match t with
-  | .node k args => (match String.beq k "term.num" with
+  | .node k args => (match Text.String.beq k "term.num" with
     | .true => (match Syntax.getArg (.node k args) 0 with
-      | .node k2 args2 => (match String.beq k2 "num" with
+      | .node k2 args2 => (match Text.String.beq k2 "num" with
         | .true => (match Syntax.getArg (.node k2 args2) 0 with
-          | .atom s => String.parseNat s
+          | .atom s => Text.String.parseNat s
           | _ => .none)
         | .false => .none)
       | _ => .none)
@@ -4038,8 +4038,8 @@ def Hdl.Core.HdlDerive.checkPayloads (n : String) (payloadW : Nat) : List Nat �
   | .cons w ws =>
     match Nat.lt payloadW w with
     | .true => MacroM.throw (String.append "Hdl.Core.BitPack: a constructor of " (String.append n
-        (String.append " has a " (String.append (Nat.repr w) (String.append "-bit payload, wider than the declared width "
-          (Nat.repr payloadW))))))
+        (String.append " has a " (String.append (Text.Nat.repr w) (String.append "-bit payload, wider than the declared width "
+          (Text.Nat.repr payloadW))))))
     | .false => Hdl.Core.HdlDerive.checkPayloads n payloadW ws
 
 /-- Check every closed constructor payload against the declared (widest) payload width.
@@ -4060,7 +4060,7 @@ def Hdl.Core.HdlDerive.checkFieldType (n : String) (f : FieldView) : MacroM Unit
       " is recursive, implicit or a proof (only data fields are packed)"))
   | .false => let t := FieldView.type f;
     match t with
-    | .node k _ => (match String.beq k "term.arrow" with
+    | .node k _ => (match Text.String.beq k "term.arrow" with
       | .true => MacroM.throw (String.append "Hdl.Core.BitPack: a field of " (String.append n
           " is a function, which has no width"))
       | .false => (match Hdl.Core.HdlDerive.isKnownUnpackable t with

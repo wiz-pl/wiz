@@ -91,7 +91,7 @@ def withState (r : Json) (state : String) : Json :=
     , ("line", Json.ofNat (Json.getNat r "line"))
     , ("function", Json.mkStr (Json.getStr r "function")) ]
 
-def isState (r : Json) (s : String) : Bool := String.eq (Json.getStr r "state") s
+def isState (r : Json) (s : String) : Bool := Text.String.eq (Json.getStr r "state") s
 
 -- Tail folds over the parser's `Json.Jsons` (never `Json.Jsons.toList`, which is not tail).
 partial def countJsonsGo (acc : Nat) : Json.Jsons → Nat
@@ -142,20 +142,20 @@ def renderRewritten (xs : Json.Jsons) (mid : Nat) : Bytes :=
     (Bytes.append (rewriteAll Bytes.empty mid .true xs) (Bytes.ofUtf8 "]"))
 
 def firstWord (s : String) : String :=
-  match String.splitOn (String.trim s) " " with
+  match Text.String.splitOn (Text.String.trim s) " " with
   | List.cons x _ => x
   | [] => s
 
 partial def rssLines : List String → Option Nat
   | [] => .none
   | List.cons l ls =>
-    match String.stripPrefix l "VmHWM:" with
-    | .some rest => String.parseNat (firstWord rest)
+    match Text.String.stripPrefix l "VmHWM:" with
+    | .some rest => Text.String.parseNat (firstWord rest)
     | .none => rssLines ls
 
 def peakRss : IO Nat := do
   text ← IO.readFile "/proc/self/status";
-  IO.pure (match rssLines (String.splitOn text "\n") with
+  IO.pure (match rssLines (Text.String.splitOn text "\n") with
     | .some n => n
     | .none => 0)
 
@@ -167,7 +167,7 @@ def report (op : String) (t0 t1 : Sys.Duration) (extra : String) : IO Unit := do
   IO.println extra
 
 def parseN (n : String) : Sys.EIO Nat :=
-  match String.parseNat n with
+  match Text.String.parseNat n with
   | .some k => Sys.EIO.pure k
   | .none => Sys.EIO.fail "bad N"
 

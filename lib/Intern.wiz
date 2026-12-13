@@ -57,7 +57,7 @@ private def Intern.InternTable.byId (m : PMap String Word.U32) : PMap Nat String
   Data.PMap.foldl (fun acc s id => Data.PMap.insert acc id.toNat s) Data.PMap.empty m
 -- the strings of a map, by id
 private def Intern.InternTable.strsOf (m : PMap String Word.U32) : List String :=
-  List.map (fun e => e.2) (Data.PMap.toList (Intern.InternTable.byId m))
+  Text.List.map (fun e => e.2) (Data.PMap.toList (Intern.InternTable.byId m))
 
 -- the table of a list of strings: ids in list order, 0, 1, 2, …
 def Intern.InternTable.ofList (strs : List String) : Intern.InternTable := .mk (Intern.InternTable.ofStrs strs)
@@ -108,7 +108,7 @@ attribute [implemented_by Intern.InternTable.findNative] Intern.InternTable.find
 attribute [implemented_by Intern.InternTable.internNative] Intern.InternTable.intern
 attribute [implemented_by Intern.InternTable.lookupNative] Intern.InternTable.lookup
 
--- ## Laws (on the model). That `lookup` gives back an interned string needs `String.eq`
+-- ## Laws (on the model). That `lookup` gives back an interned string needs `Text.String.eq`
 -- to be equality (true, not proved in lib/Text.wiz yet) and fewer than 2^32 strings;
 -- it is tested, not proved, here.
 def Intern.InternTable.size_empty : Intern.InternTable.size Intern.InternTable.empty = 0 := rfl

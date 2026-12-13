@@ -657,11 +657,11 @@ def trustGroup : Group where
         -- reversed-list representation; compile the round-trip with the natives.
         let expected := ".cons 5 (.cons 200 (.cons 70000 (.cons 18446744073709551615 .nil)))"
         let src := "import WordArray\ndef main : List Nat :=\n" ++
-          "  List.append (List.map Word.UIntN.toNat (WordArray.U8Array.toList (WordArray.U8Array.ofList\n" ++
+          "  List.append (Text.List.map Word.UIntN.toNat (WordArray.U8Array.toList (WordArray.U8Array.ofList\n" ++
           "    (.cons (Word.U8.ofNat 5) (.cons (Word.U8.ofNat 200) .nil)))))\n" ++
-          "    (List.append (List.map Word.UIntN.toNat (WordArray.U32Array.toList (WordArray.U32Array.ofList\n" ++
+          "    (List.append (Text.List.map Word.UIntN.toNat (WordArray.U32Array.toList (WordArray.U32Array.ofList\n" ++
           "      (.cons (Word.U32.ofNat 70000) .nil))))\n" ++
-          "      (List.map Word.UIntN.toNat (WordArray.U64Array.toList (WordArray.U64Array.ofList\n" ++
+          "      (Text.List.map Word.UIntN.toNat (WordArray.U64Array.toList (WordArray.U64Array.ofList\n" ++
           "        (.cons (Word.U64.ofNat 18446744073709551615) .nil)))))"
         cRunOnDisk src expected
         cRunOnDisk src expected (llvm := true) },
@@ -686,9 +686,9 @@ def trustGroup : Group where
         -- Hover.percentGo is a `partial` list walk on the hover path with no other test.
         let src := "import Web.Hover\ndef b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
           "def main : List Nat :=\n" ++
-          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"a%20b\") \"a b\"))\n" ++
-          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"%2F%zz\") \"/%zz\"))\n" ++
-          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"p+q\") \"p+q\"))\n" ++
+          "  (.cons (b2n (Text.String.eq (Web.Hover.percentDecode \"a%20b\") \"a b\"))\n" ++
+          "  (.cons (b2n (Text.String.eq (Web.Hover.percentDecode \"%2F%zz\") \"/%zz\"))\n" ++
+          "  (.cons (b2n (Text.String.eq (Web.Hover.percentDecode \"p+q\") \"p+q\"))\n" ++
           "  .nil)))\n"
         cRunOnDisk src ".cons 1 (.cons 1 (.cons 1 .nil))"
         cRunOnDisk src ".cons 1 (.cons 1 (.cons 1 .nil))" (llvm := true) },

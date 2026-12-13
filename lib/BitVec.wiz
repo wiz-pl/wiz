@@ -48,10 +48,10 @@ def BitVec.mk {ω n : Nat} (x : Nat) : BitVec n := Word.UIntN.ofNat n x
 /-- `x` mod `2^n` as an `n`-bit vector: `BitVec.ofNat 4 17` is `1`. -/
 def BitVec.ofNat (n x : Nat) : BitVec n := Word.UIntN.ofNat n x
 /-- A bit vector as Wiz source: `BitVec.ofNat n k` (the width, then the value below it).
-The class's universe is written out (`Repr.{0}`) for the same reason as the pair's: an
-unannotated `Repr` at a type family's universe does not unify. -/
-instance {n : Nat} : Repr.{0} (BitVec n) := Repr.mk (fun b _ =>
-  String.append "BitVec.ofNat " (String.append (Nat.repr n) (String.append " " (Nat.repr (BitVec.toNat b)))))
+The class's universe is written out (`Text.Repr.{0}`) for the same reason as the pair's: an
+unannotated `Text.Repr` at a type family's universe does not unify. -/
+instance {n : Nat} : Text.Repr.{0} (BitVec n) := Text.Repr.mk (fun b _ =>
+  String.append "BitVec.ofNat " (String.append (Text.Nat.repr n) (String.append " " (Text.Nat.repr (BitVec.toNat b)))))
 
 /-- All bits clear. -/
 def BitVec.zero (n : Nat) : BitVec n := Word.UIntN.zero n

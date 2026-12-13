@@ -44,7 +44,7 @@ partial def Scry.DynamicCmd.dynArgsGo (file : Option String) (o : Scry.DynamicCm
       | .cons p more => Scry.DynamicCmd.dynArgsGo file { o with dyn := { o.dyn with cc := .some p } } more
       | .nil => .error "--cc needs a path"
     | "--timeout" => match rest with
-      | .cons p more => match String.parseNat p with
+      | .cons p more => match Text.String.parseNat p with
         | .some n => Scry.DynamicCmd.dynArgsGo file { o with dyn := { o.dyn with timeoutSecs := n } } more
         | .none => .error "--timeout needs a number of seconds"
       | .nil => .error "--timeout needs a number of seconds"
@@ -62,7 +62,7 @@ partial def Scry.DynamicCmd.dynArgsGo (file : Option String) (o : Scry.DynamicCm
       | .nil => .error "--work-dir needs a directory"
     | "--no-static" => Scry.DynamicCmd.dynArgsGo file { o with noStatic := .true } rest
     | "--help" => .error Scry.DynamicCmd.dynUsage
-    | _ => match String.startsWith a "--" with
+    | _ => match Text.String.startsWith a "--" with
       | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.DynamicCmd.dynUsage)
       | .false => match file with
         | .some _ => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.DynamicCmd.dynUsage)
@@ -109,7 +109,7 @@ def Scry.DynamicCmd.dynSarifText (rep : Scry.Dynamic.DynReport) (srep : Option S
       (Scry.Dynamic.dynSarifResults rep))
   | .some r =>
     let extra := List.append
-      (List.map (fun b => Scry.Sarif.boundaryResultJson b.rule b.origin b.func b.point b.message)
+      (Text.List.map (fun b => Scry.Sarif.boundaryResultJson b.rule b.origin b.func b.point b.message)
         (List.append r.boundaries r.memory))
       (Scry.Dynamic.dynSarifResults rep);
     Json.render (Scry.Sarif.sarifWith "c" "scry" r.origins r.pack

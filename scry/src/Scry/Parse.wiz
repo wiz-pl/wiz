@@ -57,15 +57,15 @@ def Scry.Parse.statsSum (a b : Scry.Stats) : Scry.Stats :=
 
 /-- The sum of the blocks' counts. -/
 def Scry.Parse.totalOf (bs : List Scry.Parse.ParseBlock) : Scry.Stats :=
-  List.foldl (fun acc b => Scry.Parse.statsSum acc b.stats) Scry.Parse.emptyStats bs
+  Text.List.foldl (fun acc b => Scry.Parse.statsSum acc b.stats) Scry.Parse.emptyStats bs
 
 /-- The one-line corpus total `parse --stats` prints after several stores. -/
 def Scry.Parse.renderParseTotal (bs : List Scry.Parse.ParseBlock) : String :=
   let t := Scry.Parse.totalOf bs;
-  "total: " ++ Nat.repr (List.length bs) ++ " store(s), " ++ Nat.repr t.nodes
-  ++ " nodes, " ++ Nat.repr t.edges ++ " edges, " ++ Nat.repr t.relations
-  ++ " relations, " ++ Nat.repr t.tuples ++ " tuples, " ++ Nat.repr t.roots
-  ++ " roots, " ++ Nat.repr t.errors ++ " errors, max depth " ++ Nat.repr t.maxDepth
+  "total: " ++ Text.Nat.repr (List.length bs) ++ " store(s), " ++ Text.Nat.repr t.nodes
+  ++ " nodes, " ++ Text.Nat.repr t.edges ++ " edges, " ++ Text.Nat.repr t.relations
+  ++ " relations, " ++ Text.Nat.repr t.tuples ++ " tuples, " ++ Text.Nat.repr t.roots
+  ++ " roots, " ++ Text.Nat.repr t.errors ++ " errors, max depth " ++ Text.Nat.repr t.maxDepth
 
 /-- The report `scry parse --stats` prints for a JSON store: the banner, then stats. -/
 def Scry.Parse.renderParseStats (f : Scry.Facts) : String :=
@@ -77,10 +77,10 @@ def Scry.Parse.renderParseStatsNative (st : Scry.Native.ScryStore) (s : Scry.Cst
   Scry.Parse.parseBannerNative
   ++ "format: scry-cst v1 (native columns)\n"
   ++ "language: " ++ s.language ++ "\n"
-  ++ "bytes: " ++ Nat.repr (Scry.Native.storeBytes st) ++ "\n"
+  ++ "bytes: " ++ Text.Nat.repr (Scry.Native.storeBytes st) ++ "\n"
   ++ Scry.Facts.renderStats (Scry.CstStore.statsOf s)
-  ++ "csr out: " ++ Nat.repr (WordArray.U32Array.size s.childOff) ++ " offsets, "
-  ++ Nat.repr (WordArray.U32Array.size s.children) ++ " arcs\n"
+  ++ "csr out: " ++ Text.Nat.repr (WordArray.U32Array.size s.childOff) ++ " offsets, "
+  ++ Text.Nat.repr (WordArray.U32Array.size s.children) ++ " arcs\n"
   ++ "csr in: (not stored: the shim's tree walk is outward)\n"
 
 /-- The report for a `scry-cst 1` spill: the banner, then the same stats and CSR counts
@@ -90,8 +90,8 @@ def Scry.Parse.renderParseStatsCst (s : Scry.CstStore) : String :=
   ++ "format: scry-cst v1\n"
   ++ "language: " ++ s.language ++ "\n"
   ++ Scry.Facts.renderStats (Scry.CstStore.statsOf s)
-  ++ "csr out: " ++ Nat.repr (WordArray.U32Array.size s.childOff) ++ " offsets, "
-  ++ Nat.repr (WordArray.U32Array.size s.children) ++ " arcs\n"
+  ++ "csr out: " ++ Text.Nat.repr (WordArray.U32Array.size s.childOff) ++ " offsets, "
+  ++ Text.Nat.repr (WordArray.U32Array.size s.children) ++ " arcs\n"
   ++ "csr in: (not stored: the shim's tree walk is outward)\n"
 
 /-- Load `path` as a JSON fact store. -/
@@ -108,7 +108,7 @@ def Scry.Parse.loadCstFile (path : String) : Sys.EIO Scry.CstStore := do
   | .ok s => Sys.EIO.pure s
   | .error e => Sys.EIO.fail (path ++ ": " ++ e)
 
-/-- The first byte of `b` that is not ASCII white space (the byte-wise `String.trim`
+/-- The first byte of `b` that is not ASCII white space (the byte-wise `Text.String.trim`
 prefix test), or `none` when the file is only white space. -/
 def Scry.Parse.firstNonSpaceByte (b : Bytes) : Option Nat :=
   let i := Scry.CstStore.skipSpaceBytes b 0 (Bytes.size b);

@@ -40,7 +40,7 @@ def Scry.loadTexts (paths : List String) : Sys.EIO (List (String × String)) :=
   | .nil => Sys.EIO.pure .nil
   | .cons p rest => do
     rest' ← Scry.loadTexts rest;
-    match String.startsWith p "<" with
+    match Text.String.startsWith p "<" with
     | .true => Sys.EIO.pure (.cons (p, "") rest')
     | .false => do
       there ← Sys.EIO.lift (Sys.FS.exists p);

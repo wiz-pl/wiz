@@ -173,11 +173,11 @@ def Scry.Dynamic.dynEmptyCoverage : Scry.Dynamic.DynCoverage :=
   Scry.Dynamic.DynCoverage.mk "skipped" "no dynamic run" .nil 0 0
 
 def Scry.Dynamic.dynTruncate (n : Nat) (s : String) : String :=
-  match Nat.lt n (String.length s) with
-  | .true => String.append (String.take n s) "\n… (truncated)"
+  match Nat.lt n (Text.String.length s) with
+  | .true => String.append (Text.String.take n s) "\n… (truncated)"
   | .false => s
 
-def Scry.Dynamic.dynNotEmpty (s : String) : Bool := Bool.not (String.isEmpty (String.trim s))
+def Scry.Dynamic.dynNotEmpty (s : String) : Bool := Bool.not (Text.String.isEmpty (Text.String.trim s))
 
 def Scry.Dynamic.dynLast {A : Type} : List A → Option A
   | .nil => .none
@@ -197,16 +197,16 @@ def Scry.Dynamic.dynFirstSome {A B : Type} (f : A → Option B) : List A → Opt
     | .none => Scry.Dynamic.dynFirstSome f xs
 
 def Scry.Dynamic.dynBasename (p : String) : String :=
-  match Scry.Dynamic.dynLast (String.splitOn p "/") with
+  match Scry.Dynamic.dynLast (Text.String.splitOn p "/") with
   | .some s => s
   | .none => p
 
 def Scry.Dynamic.dynSameFile (a b : String) : Bool :=
-  Bool.and (Scry.Dynamic.dynNotEmpty a) (String.eq (Scry.Dynamic.dynBasename a) (Scry.Dynamic.dynBasename b))
+  Bool.and (Scry.Dynamic.dynNotEmpty a) (Text.String.eq (Scry.Dynamic.dynBasename a) (Scry.Dynamic.dynBasename b))
 
 def Scry.Dynamic.dynMemStr (x : String) : List String → Bool
   | .nil => .false
-  | .cons y ys => Bool.or (String.eq x y) (Scry.Dynamic.dynMemStr x ys)
+  | .cons y ys => Bool.or (Text.String.eq x y) (Scry.Dynamic.dynMemStr x ys)
 
 partial def Scry.Dynamic.dynDedupGo (seen : List String) : List String → List String
   | .nil => .nil
@@ -217,13 +217,13 @@ partial def Scry.Dynamic.dynDedupGo (seen : List String) : List String → List 
 def Scry.Dynamic.dynDedup (xs : List String) : List String := Scry.Dynamic.dynDedupGo .nil xs
 
 def Scry.Dynamic.dynApplyEnv (env : List (String × String)) (o : Sys.SpawnOptions) : Sys.SpawnOptions :=
-  List.foldl (fun acc p => Sys.SpawnOptions.setEnv p.1 p.2 acc) o env
+  Text.List.foldl (fun acc p => Sys.SpawnOptions.setEnv p.1 p.2 acc) o env
 
 def Scry.Dynamic.dynAfter (s marker : String) : Option String :=
-  match String.splitOn s marker with
+  match Text.String.splitOn s marker with
   | .cons _ rest => match rest with
     | .nil => .none
-    | _ => .some (String.intercalate marker rest)
+    | _ => .some (Text.String.intercalate marker rest)
   | .nil => .none
 
 def Scry.Dynamic.dynStatusText (s : Sys.ExitStatus) : String := Sys.ExitStatus.toString s
@@ -234,20 +234,20 @@ def Scry.Dynamic.dynStatusText (s : Sys.ExitStatus) : String := Sys.ExitStatus.t
 number. A sanitizer may print only `file:line` (gcc's AddressSanitizer does); that is
 accepted with column 1, so a frame still resolves to the analysed file. -/
 def Scry.Dynamic.dynParseLoc (tok : String) : Option Scry.Sarif.Origin :=
-  let parts := List.reverse (String.splitOn (String.trim tok) ":");
+  let parts := Text.List.reverse (Text.String.splitOn (Text.String.trim tok) ":");
   match parts with
-  | .cons colS (.cons lineS rest) => match String.parseNat (String.trim colS), String.parseNat (String.trim lineS) with
+  | .cons colS (.cons lineS rest) => match Text.String.parseNat (Text.String.trim colS), Text.String.parseNat (Text.String.trim lineS) with
     | .some col, .some line =>
       match Nat.beq line 0 with
       | .true => .none
       | .false =>
-        let file := String.intercalate ":" (List.reverse rest);
+        let file := Text.String.intercalate ":" (Text.List.reverse rest);
         .some (Scry.Sarif.Origin.mk file line col line (Nat.add col 1))
     | .some line, .none =>
       match Nat.beq line 0 with
       | .true => .none
       | .false =>
-        let file := String.intercalate ":" (List.reverse (List.cons lineS rest));
+        let file := Text.String.intercalate ":" (Text.List.reverse (List.cons lineS rest));
         .some (Scry.Sarif.Origin.mk file line 1 line 2)
     | _, _ => .none
   | _ => .none
@@ -255,30 +255,30 @@ def Scry.Dynamic.dynParseLoc (tok : String) : Option Scry.Sarif.Origin :=
 /-- A frame line: `    #1 0x… in main /tmp/x.c:4:3`. Frames without a source location
 (libc, interceptors) keep the function name and an empty file. -/
 def Scry.Dynamic.dynFrameIndex (tok : String) : Option Nat :=
-  match String.stripPrefix tok "#" with
-  | .some s => String.parseNat s
+  match Text.String.stripPrefix tok "#" with
+  | .some s => Text.String.parseNat s
   | .none => .none
 
 def Scry.Dynamic.dynRightOf (t : String) : Option String :=
-  match String.splitOn t " in " with
+  match Text.String.splitOn t " in " with
   | .cons _ (.cons x rest) =>
-    .some (String.trim (String.intercalate " in " (.cons x rest)))
+    .some (Text.String.trim (Text.String.intercalate " in " (.cons x rest)))
   | .cons _ .nil => .none
   | .nil => .none
 
 def Scry.Dynamic.dynFrameOfParts (idx : Nat) (right : String) : Option Scry.Dynamic.DynFrame :=
-  let toks := List.reverse (String.splitOn right " ");
+  let toks := Text.List.reverse (Text.String.splitOn right " ");
   match toks with
   | .cons lastS initRev =>
-    let func := String.trim (String.intercalate " " (List.reverse initRev));
+    let func := Text.String.trim (Text.String.intercalate " " (Text.List.reverse initRev));
     match Scry.Dynamic.dynParseLoc lastS with
     | .some o => .some (Scry.Dynamic.DynFrame.mk idx func o.uri o.line o.column)
     | .none => .some (Scry.Dynamic.DynFrame.mk idx right "" 0 0)
   | .nil => .some (Scry.Dynamic.DynFrame.mk idx right "" 0 0)
 
 def Scry.Dynamic.dynFrameSplit (line : String) : Option (Nat × String) :=
-  let t := String.trim line;
-  match String.splitOn t " " with
+  let t := Text.String.trim line;
+  match Text.String.splitOn t " " with
   | .cons hash (.cons _more _rest) => match Scry.Dynamic.dynFrameIndex hash with
     | .some idx => .some (idx, t)
     | .none => .none
@@ -296,7 +296,7 @@ def Scry.Dynamic.dynParseFrame (line : String) : Option Scry.Dynamic.DynFrame :=
   | .none => .none
 
 def Scry.Dynamic.dynFramesOf (text : String) : List Scry.Dynamic.DynFrame :=
-  Scry.Dynamic.dynFilterMap Scry.Dynamic.dynParseFrame (String.splitOn text "\n")
+  Scry.Dynamic.dynFilterMap Scry.Dynamic.dynParseFrame (Text.String.splitOn text "\n")
 
 /-- A location in the summary line, used when the sanitizer printed no stack frame. -/
 def Scry.Dynamic.dynLocInText (target : String) (text : String) : Option Scry.Sarif.Origin :=
@@ -304,7 +304,7 @@ def Scry.Dynamic.dynLocInText (target : String) (text : String) : Option Scry.Sa
     | .some o => match Scry.Dynamic.dynSameFile o.uri target with
       | .true => .some o
       | .false => .none
-    | .none => .none) (String.splitOn text " ")
+    | .none => .none) (Text.String.splitOn text " ")
 
 def Scry.Dynamic.dynSiteOfFrames (target : String) (fs : List Scry.Dynamic.DynFrame) : Option Scry.Sarif.Origin :=
   Scry.Dynamic.dynFirstSome (fun f => match Scry.Dynamic.dynSameFile f.file target with
@@ -323,16 +323,16 @@ def Scry.Dynamic.dynAfterOr (s marker d : String) : String :=
   | .none => d
 
 def Scry.Dynamic.dynMarker (line : String) : Option (String × String × String) :=
-  let t := String.trim line;
-  if String.startsWith t "SUMMARY:" then .none
-  else if String.contains t "ERROR: LeakSanitizer:" then .some ("leak", "leak", t)
-  else if String.contains t "ERROR: AddressSanitizer:" then
+  let t := Text.String.trim line;
+  if Text.String.startsWith t "SUMMARY:" then .none
+  else if Text.String.contains t "ERROR: LeakSanitizer:" then .some ("leak", "leak", t)
+  else if Text.String.contains t "ERROR: AddressSanitizer:" then
     .some ("crash", "address", Scry.Dynamic.dynAfterOr t "AddressSanitizer: " t)
-  else if String.contains t "AddressSanitizer:DEADLYSIGNAL" then
+  else if Text.String.contains t "AddressSanitizer:DEADLYSIGNAL" then
     .some ("crash", "address", "deadly signal")
-  else if String.contains t "ERROR: UndefinedBehaviorSanitizer:" then
+  else if Text.String.contains t "ERROR: UndefinedBehaviorSanitizer:" then
     .some ("ub", "undefined", Scry.Dynamic.dynAfterOr t "UndefinedBehaviorSanitizer: " t)
-  else if String.contains t "runtime error:" then
+  else if Text.String.contains t "runtime error:" then
     .some ("ub", "undefined", String.append "runtime error:" (Scry.Dynamic.dynAfterOr t "runtime error:" t))
   else .none
 
@@ -346,15 +346,15 @@ def Scry.Dynamic.dynPushEvent (cur : Option Scry.Dynamic.DynEvent) (acc : List S
 "allocated by"/"freed by" sections; the first frame in the analysed file is the site). -/
 partial def Scry.Dynamic.dynEventsGo (cur : Option Scry.Dynamic.DynEvent) (acc : List Scry.Dynamic.DynEvent) :
     List String → List Scry.Dynamic.DynEvent
-  | .nil => List.reverse (Scry.Dynamic.dynPushEvent cur acc)
+  | .nil => Text.List.reverse (Scry.Dynamic.dynPushEvent cur acc)
   | .cons line rest => match Scry.Dynamic.dynMarker line with
     | .some m =>
       let acc' := Scry.Dynamic.dynPushEvent cur acc;
       let e := Scry.Dynamic.DynEvent.mk m.1 m.2.1 m.2.2 .nil .none .false;
       Scry.Dynamic.dynEventsGo (.some e) acc' rest
-    | .none => (match String.startsWith (String.trim line) "SUMMARY:" with
+    | .none => (match Text.String.startsWith (Text.String.trim line) "SUMMARY:" with
       | .true =>
-        let summary := String.trim (String.drop 8 (String.trim line));
+        let summary := Text.String.trim (Text.String.drop 8 (Text.String.trim line));
         let cur' : Option Scry.Dynamic.DynEvent := (match cur with
           | .some e => .some { e with summary := summary }
           | .none => .none);
@@ -373,29 +373,29 @@ def Scry.Dynamic.dynFinalizeEvent (target : String) (e : Scry.Dynamic.DynEvent) 
   let site := match frameSite with
     | .some o => .some o
     | .none => Scry.Dynamic.dynLocInText target e.summary;
-  let recognised := Bool.or (String.eq e.kind "crash")
-    (Bool.or (String.eq e.kind "ub") (String.eq e.kind "leak"));
+  let recognised := Bool.or (Text.String.eq e.kind "crash")
+    (Bool.or (Text.String.eq e.kind "ub") (Text.String.eq e.kind "leak"));
   let validated := Bool.and recognised (match site with
     | .some _ => .true
     | .none => .false);
-  { e with site := site, validated := validated, summary := Scry.Dynamic.dynTruncate 400 (String.trim e.summary) }
+  { e with site := site, validated := validated, summary := Scry.Dynamic.dynTruncate 400 (Text.String.trim e.summary) }
 
 def Scry.Dynamic.dynEventsOfText (target stderr : String) : List Scry.Dynamic.DynEvent :=
-  List.map (Scry.Dynamic.dynFinalizeEvent target)
-    (Scry.Dynamic.dynEventsGo .none .nil (String.splitOn stderr "\n"))
+  Text.List.map (Scry.Dynamic.dynFinalizeEvent target)
+    (Scry.Dynamic.dynEventsGo .none .nil (Text.String.splitOn stderr "\n"))
 
 -- ## Coverage
 
 /-- One `llvm-cov show --format=text` line: `(line, hits)` for an executable line. -/
 def Scry.Dynamic.dynCoverageLine (line : String) : Option (Nat × Nat) :=
-  match String.splitOn line "|" with
+  match Text.String.splitOn line "|" with
   | .cons lnS rest => match rest with
-    | .cons hitS _ => (match String.parseNat (String.trim lnS) with
+    | .cons hitS _ => (match Text.String.parseNat (Text.String.trim lnS) with
       | .none => .none
       | .some ln =>
-        let h := String.trim hitS;
-        if String.isEmpty h then .none
-        else (match String.parseNat h with
+        let h := Text.String.trim hitS;
+        if Text.String.isEmpty h then .none
+        else (match Text.String.parseNat h with
           | .some hits => .some (ln, hits)
           | .none => .none))
     | .nil => .none
@@ -403,19 +403,19 @@ def Scry.Dynamic.dynCoverageLine (line : String) : Option (Nat × Nat) :=
 
 /-- Parse `llvm-cov show --format=text` lines (`    4|      1|code`). -/
 def Scry.Dynamic.dynCoverageLines (text : String) : List (Nat × Nat) :=
-  Scry.Dynamic.dynFilterMap Scry.Dynamic.dynCoverageLine (String.splitOn text "\n")
+  Scry.Dynamic.dynFilterMap Scry.Dynamic.dynCoverageLine (Text.String.splitOn text "\n")
 
 /-- Coverage status from a profile file and the tool run. -/
 def Scry.Dynamic.dynCoverageOf (text : String) (err : String) (ok : Bool) : Scry.Dynamic.DynCoverage :=
   match ok with
-  | .false => Scry.Dynamic.DynCoverage.mk "unavailable" (Scry.Dynamic.dynTruncate 300 (String.trim err)) .nil 0 0
+  | .false => Scry.Dynamic.DynCoverage.mk "unavailable" (Scry.Dynamic.dynTruncate 300 (Text.String.trim err)) .nil 0 0
   | .true =>
     let lines := Scry.Dynamic.dynCoverageLines text;
-    let covered := List.length (List.filter (fun p => Nat.lt 0 p.2) lines);
+    let covered := List.length (Text.List.filter (fun p => Nat.lt 0 p.2) lines);
     Scry.Dynamic.DynCoverage.mk "ok" "" lines (List.length lines) covered
 
 def Scry.Dynamic.dynHitAt (c : Scry.Dynamic.DynCoverage) (line : Nat) : Nat :=
-  match List.find (fun p => Nat.beq p.1 line) c.lines with
+  match Text.List.find (fun p => Nat.beq p.1 line) c.lines with
   | .some p => p.2
   | .none => 0
 
@@ -430,14 +430,14 @@ def Scry.Dynamic.dynCorrelateEvent (sites : List Scry.Dynamic.DynSite) (idx : Na
   match e.site with
   | .none => Scry.Dynamic.DynLink.mk idx "" "" 0 "unmatched"
   | .some o =>
-    let sameLine := List.find (fun s => Nat.beq s.line o.line) sites;
+    let sameLine := Text.List.find (fun s => Nat.beq s.line o.line) sites;
     match sameLine with
     | .some s => Scry.Dynamic.DynLink.mk idx s.rule s.func s.line "same-line"
     | .none =>
       let fn := match e.frames with
         | .cons f _ => f.function
         | .nil => "";
-      let sameFunc := List.find (fun s => String.eq s.func fn) sites;
+      let sameFunc := Text.List.find (fun s => Text.String.eq s.func fn) sites;
       match sameFunc with
       | .some s => Scry.Dynamic.DynLink.mk idx s.rule s.func s.line "same-function"
       | .none => Scry.Dynamic.DynLink.mk idx "" fn o.line "unmatched"
@@ -454,7 +454,7 @@ def Scry.Dynamic.dynLinks (sites : List Scry.Dynamic.DynSite) (es : List Scry.Dy
 
 def Scry.Dynamic.dynExercises (sites : List Scry.Dynamic.DynSite) (c : Scry.Dynamic.DynCoverage) :
     List Scry.Dynamic.DynExercise :=
-  List.map (fun s =>
+  Text.List.map (fun s =>
     let hits := Scry.Dynamic.dynHitAt c s.line;
     Scry.Dynamic.DynExercise.mk s.rule s.func s.line hits (Nat.lt 0 hits)) sites
 
@@ -519,10 +519,10 @@ def Scry.Dynamic.dynShell (script : String) : Sys.EIO String := do
   Sys.EIO.pure out.stdout
 
 def Scry.Dynamic.dynQuote (s : String) : String :=
-  String.append "'" (String.append (String.replace s "'" "'\\''") "'")
+  String.append "'" (String.append (Text.String.replace s "'" "'\\''") "'")
 
 def Scry.Dynamic.dynShellCmd (cmd : String) (args : List String) : String :=
-  String.intercalate " " (List.map Scry.Dynamic.dynQuote (.cons cmd args))
+  Text.String.intercalate " " (Text.List.map Scry.Dynamic.dynQuote (.cons cmd args))
 
 def Scry.Dynamic.dynShellStatus (cmdline : String) : Sys.EIO Scry.Dynamic.DynExec := do
   out ← Sys.Process.output "sh" (.cons "-c" (.cons cmdline .nil)) "";
@@ -534,15 +534,15 @@ def Scry.Dynamic.dynCandidateScript : String :=
 
 def Scry.Dynamic.dynCandidates : Sys.EIO (List String) := do
   text ← Scry.Dynamic.dynShell Scry.Dynamic.dynCandidateScript;
-  Sys.EIO.pure (Scry.Dynamic.dynDedup (List.filter Scry.Dynamic.dynNotEmpty
-    (List.map String.trim (String.splitOn text "\n"))))
+  Sys.EIO.pure (Scry.Dynamic.dynDedup (Text.List.filter Scry.Dynamic.dynNotEmpty
+    (Text.List.map Text.String.trim (Text.String.splitOn text "\n"))))
 
 def Scry.Dynamic.dynVersionOf (cc : String) : Sys.EIO (Option String) := do
   out ← Scry.Dynamic.dynShellStatus (String.append (Scry.Dynamic.dynQuote cc) " --version");
   match out.status with
   | .exited code => match Nat.beq code 0 with
-    | .true => Sys.EIO.pure (match List.map String.trim (String.splitOn out.stdout "\n") with
-      | .cons first _ => match String.isEmpty first with
+    | .true => Sys.EIO.pure (match Text.List.map Text.String.trim (Text.String.splitOn out.stdout "\n") with
+      | .cons first _ => match Text.String.isEmpty first with
         | .true => .none
         | .false => .some first
       | .nil => .none)
@@ -554,7 +554,7 @@ def Scry.Dynamic.dynSymbolizerScript : String :=
 
 def Scry.Dynamic.dynSymbolizer : Sys.EIO (Option String) := do
   text ← Scry.Dynamic.dynShell Scry.Dynamic.dynSymbolizerScript;
-  let xs := List.filter Scry.Dynamic.dynNotEmpty (List.map String.trim (String.splitOn text "\n"));
+  let xs := Text.List.filter Scry.Dynamic.dynNotEmpty (Text.List.map Text.String.trim (Text.String.splitOn text "\n"));
   match xs with
   | .cons p _ => Sys.EIO.pure (.some p)
   | .nil => Sys.EIO.pure .none
@@ -620,11 +620,11 @@ def Scry.Dynamic.dynProbeTool (cc : String) (dir : String) : Sys.EIO (Option Scr
 and the Nix store wrappers. Probing uses `dir` for scratch files. -/
 partial def Scry.Dynamic.dynResolveGo (dir : String) (tried : List String) :
     List String → Sys.EIO Scry.Dynamic.DynToolchain
-  | .nil => Sys.EIO.pure (Scry.Dynamic.DynToolchain.mk .none (List.reverse tried))
+  | .nil => Sys.EIO.pure (Scry.Dynamic.DynToolchain.mk .none (Text.List.reverse tried))
   | .cons c rest => do
     t ← Scry.Dynamic.dynProbeTool c dir;
     match t with
-    | .some tool => Sys.EIO.pure (Scry.Dynamic.DynToolchain.mk (.some tool) (List.reverse (.cons c tried)))
+    | .some tool => Sys.EIO.pure (Scry.Dynamic.DynToolchain.mk (.some tool) (Text.List.reverse (.cons c tried)))
     | .none => Scry.Dynamic.dynResolveGo dir (.cons c tried) rest
 
 def Scry.Dynamic.dynResolve (requested : Option String) (dir : String) : Sys.EIO Scry.Dynamic.DynToolchain := do
@@ -642,7 +642,7 @@ def Scry.Dynamic.dynFindTool (name : String) : Sys.EIO (Option String) := do
   let script := "for p in $(command -v " ++ name ++ " 2>/dev/null) /nix/store/*llvm-*/bin/"
     ++ name ++ "; do [ -x \"$p\" ] && { echo \"$p\"; break; }; done";
   text ← Scry.Dynamic.dynShell script;
-  match List.filter Scry.Dynamic.dynNotEmpty (List.map String.trim (String.splitOn text "\n")) with
+  match Text.List.filter Scry.Dynamic.dynNotEmpty (Text.List.map Text.String.trim (Text.String.splitOn text "\n")) with
   | .cons p _ => Sys.EIO.pure (.some p)
   | .nil => Sys.EIO.pure .none
 
@@ -656,7 +656,7 @@ def Scry.Dynamic.dynJsonStrD (j : Json) (k : String) (d : String) : String :=
   | .none => d
 
 def Scry.Dynamic.dynJsonStrs (j : Json) (k : String) : List String :=
-  List.map (fun x => match Json.asString x with
+  Text.List.map (fun x => match Json.asString x with
     | .some s => s
     | .none => "") (match Json.get j k with
       | .some v => Json.asList v
@@ -695,7 +695,7 @@ def Scry.Dynamic.dynLoadWitness (path : String) : Sys.EIO (Option Scry.Dynamic.D
 -- ## The run
 
 def Scry.Dynamic.dynSanitizerText (sans : List String) : String :=
-  String.intercalate "+" sans
+  Text.String.intercalate "+" sans
 
 /-- Run a build command, collecting stdout/stderr (no timeout: a compiler hang is a
 toolchain bug, and the caller can stop the process). -/
@@ -778,15 +778,15 @@ def Scry.Dynamic.dynFallbackEvents (opts : Scry.Dynamic.DynOpts) (run : Scry.Dyn
   | .cons _ _ => events
   | .nil => match run.timedOut with
     | .true => .cons (Scry.Dynamic.DynEvent.mk "timeout" "unknown"
-        (String.append "no event before the " (String.append (Nat.repr opts.timeoutSecs)
+        (String.append "no event before the " (String.append (Text.Nat.repr opts.timeoutSecs)
           "-second limit")) .nil .none .false) .nil
     | .false => match run.status with
       | .exited c => match Nat.beq c 0 with
         | .true => .nil
         | .false => .cons (Scry.Dynamic.DynEvent.mk "error" "unknown"
-            (String.append "exit code " (Nat.repr c)) .nil .none .false) .nil
+            (String.append "exit code " (Text.Nat.repr c)) .nil .none .false) .nil
       | .signaled s => .cons (Scry.Dynamic.DynEvent.mk "error" "unknown"
-          (String.append "signal " (Nat.repr s)) .nil .none .false) .nil
+          (String.append "signal " (Text.Nat.repr s)) .nil .none .false) .nil
 
 def Scry.Dynamic.dynExecuteTool (tool : Scry.Dynamic.DynTool) (opts : Scry.Dynamic.DynOpts) (dir : String) :
     Sys.EIO Scry.Dynamic.DynReport := do
@@ -845,7 +845,7 @@ def Scry.Dynamic.dynExecute (chain : Scry.Dynamic.DynToolchain) (opts : Scry.Dyn
       | .false => Sys.EIO.pure ();
       Sys.EIO.pure { Scry.Dynamic.dynEmptyReport opts.file "skipped"
           ("no working compiler with AddressSanitizer or UndefinedBehaviorSanitizer (tried: "
-           ++ String.intercalate ", " chain.tried ++ ")") with workDir := dir }
+           ++ Text.String.intercalate ", " chain.tried ++ ")") with workDir := dir }
     | .some tool => Scry.Dynamic.dynExecuteTool tool opts dir
 
 -- ## Rendering
@@ -854,14 +854,14 @@ def Scry.Dynamic.dynEventLabel (e : Scry.Dynamic.DynEvent) : String :=
   String.append e.kind (String.append "/" e.sanitizer)
 
 def Scry.Dynamic.dynOriginText (o : Scry.Sarif.Origin) : String :=
-  o.uri ++ ":" ++ Nat.repr o.line ++ ":" ++ Nat.repr o.column
+  o.uri ++ ":" ++ Text.Nat.repr o.line ++ ":" ++ Text.Nat.repr o.column
 
 def Scry.Dynamic.dynRenderEvent (links : List Scry.Dynamic.DynLink) (idx : Nat) (e : Scry.Dynamic.DynEvent) : String :=
   let loc : String := match e.site with
     | .some o => Scry.Dynamic.dynOriginText o
     | .none => "(no source frame)";
-  let corr : String := match List.find (fun l => Nat.beq l.event idx) links with
-    | .some l => match String.eq l.relation "unmatched" with
+  let corr : String := match Text.List.find (fun l => Nat.beq l.event idx) links with
+    | .some l => match Text.String.eq l.relation "unmatched" with
       | .true => "unmatched"
       | .false => l.relation ++ " " ++ l.rule ++ "@" ++ l.func
     | .none => "unmatched";
@@ -883,32 +883,32 @@ def Scry.Dynamic.dynRenderEvents (links : List Scry.Dynamic.DynLink) (es : List 
 
 def Scry.Dynamic.dynRender (r : Scry.Dynamic.DynReport) : String :=
   let header := "dynamic: " ++ r.file ++ " (" ++ r.status ++ ")"
-    ++ (match String.eq r.cc "" with
+    ++ (match Text.String.eq r.cc "" with
       | .true => ""
       | .false => " [" ++ r.ccVersion ++ ", " ++ Scry.Dynamic.dynSanitizerText r.sanitizers ++ "]");
-  let reason := match String.eq r.reason "" with
+  let reason := match Text.String.eq r.reason "" with
     | .true => .nil
     | .false => [String.append "dynamic: " r.reason];
   let events := Scry.Dynamic.dynRenderEvents r.links r.events;
   let cov : String := match r.coverage.status with
-    | "ok" => "dynamic: coverage " ++ Nat.repr r.coverage.covered ++ "/"
-        ++ Nat.repr r.coverage.executable ++ " executable lines"
+    | "ok" => "dynamic: coverage " ++ Text.Nat.repr r.coverage.covered ++ "/"
+        ++ Text.Nat.repr r.coverage.executable ++ " executable lines"
     | s => "dynamic: coverage " ++ s
-        ++ (match String.eq r.coverage.reason "" with
+        ++ (match Text.String.eq r.coverage.reason "" with
           | .true => ""
           | .false => " (" ++ r.coverage.reason ++ ")");
   let exercises := match r.staticSites with
     | .nil => "dynamic: no static findings to correlate"
     | _ =>
       let n := List.length r.staticSites;
-      let c := List.length (List.filter (fun x => x.covered) r.exercises);
-      "dynamic: static sites " ++ Nat.repr n ++ ", line executed " ++ Nat.repr c;
+      let c := List.length (Text.List.filter (fun x => x.covered) r.exercises);
+      "dynamic: static sites " ++ Text.Nat.repr n ++ ", line executed " ++ Text.Nat.repr c;
   let wit : List String := match r.witness with
     | .none => .nil
     | .some w => ["witness: " ++ w.validation ++ " from the S6a slice (recorded, not revalidated; assumptions "
-        ++ Nat.repr (List.length w.assumptions) ++ ")"];
+        ++ Text.Nat.repr (List.length w.assumptions) ++ ")"];
   let footer := ["dynamic: observed evidence at L1/L2 (concrete run); a clean run is not a proof of absence"];
-  String.intercalate "\n" (List.append (List.append [header] reason)
+  Text.String.intercalate "\n" (List.append (List.append [header] reason)
     (List.append events (List.append [cov, exercises] (List.append wit footer))))
 
 -- ## JSON
@@ -940,7 +940,7 @@ def Scry.Dynamic.dynSiteJson (s : Scry.Dynamic.DynSite) : Json :=
     , ("column", Json.ofNat s.column) ]
 
 def Scry.Dynamic.dynEventJson (links : List Scry.Dynamic.DynLink) (idx : Nat) (e : Scry.Dynamic.DynEvent) : Json :=
-  let corr : Json := match List.find (fun l => Nat.beq l.event idx) links with
+  let corr : Json := match Text.List.find (fun l => Nat.beq l.event idx) links with
     | .some l => Json.mkObj
         [ ("relation", Json.mkStr l.relation)
         , ("rule", Json.mkStr l.rule)
@@ -955,7 +955,7 @@ def Scry.Dynamic.dynEventJson (links : List Scry.Dynamic.DynLink) (idx : Nat) (e
     , ("evidenceKind", Json.mkStr "dynamic")
     , ("claim", Json.mkStr "none")
     , ("location", Scry.Dynamic.dynOriginJson e.site)
-    , ("frames", Json.mkArr (List.map Scry.Dynamic.dynFrameJson e.frames))
+    , ("frames", Json.mkArr (Text.List.map Scry.Dynamic.dynFrameJson e.frames))
     , ("static", corr) ]
 
 def Scry.Dynamic.dynCoverageJson (c : Scry.Dynamic.DynCoverage) : Json :=
@@ -964,7 +964,7 @@ def Scry.Dynamic.dynCoverageJson (c : Scry.Dynamic.DynCoverage) : Json :=
     , ("reason", Json.mkStr c.reason)
     , ("executable", Json.ofNat c.executable)
     , ("covered", Json.ofNat c.covered)
-    , ("lines", Json.mkArr (List.map (fun p => Json.mkObj
+    , ("lines", Json.mkArr (Text.List.map (fun p => Json.mkObj
         [("line", Json.ofNat p.1), ("hits", Json.ofNat p.2)]) c.lines)) ]
 
 def Scry.Dynamic.dynWitnessJson (w : Scry.Dynamic.DynWitness) : Json :=
@@ -975,7 +975,7 @@ def Scry.Dynamic.dynWitnessJson (w : Scry.Dynamic.DynWitness) : Json :=
     , ("model", match w.model with
         | .some m => Json.mkStr m
         | .none => Json.mkNull)
-    , ("assumptions", Json.mkArr (List.map Json.mkStr w.assumptions))
+    , ("assumptions", Json.mkArr (Text.List.map Json.mkStr w.assumptions))
     , ("solver", Json.mkStr w.solver)
     , ("budget", Json.mkStr w.budget)
     , ("revalidated", Json.mkBool w.revalidated)
@@ -993,11 +993,11 @@ def Scry.Dynamic.dynEventsJson (links : List Scry.Dynamic.DynLink) (es : List Sc
 
 def Scry.Dynamic.dynReportJson (r : Scry.Dynamic.DynReport) : Json :=
   let events := Scry.Dynamic.dynEventsJson r.links r.events;
-  let validated := List.length (List.filter (fun e => e.validated) r.events);
-  let crashes := List.length (List.filter (fun e => String.eq e.kind "crash" && e.validated) r.events);
-  let ubs := List.length (List.filter (fun e => String.eq e.kind "ub" && e.validated) r.events);
-  let leaks := List.length (List.filter (fun e => String.eq e.kind "leak" && e.validated) r.events);
-  let exercised := List.length (List.filter (fun x => x.covered) r.exercises);
+  let validated := List.length (Text.List.filter (fun e => e.validated) r.events);
+  let crashes := List.length (Text.List.filter (fun e => Text.String.eq e.kind "crash" && e.validated) r.events);
+  let ubs := List.length (Text.List.filter (fun e => Text.String.eq e.kind "ub" && e.validated) r.events);
+  let leaks := List.length (Text.List.filter (fun e => Text.String.eq e.kind "leak" && e.validated) r.events);
+  let exercised := List.length (Text.List.filter (fun x => x.covered) r.exercises);
   Json.mkObj
     [ ("tool", Json.mkStr "scry")
     , ("file", Json.mkStr r.file)
@@ -1013,17 +1013,17 @@ def Scry.Dynamic.dynReportJson (r : Scry.Dynamic.DynReport) : Json :=
     , ("compiler", Json.mkObj
         [ ("path", Json.mkStr r.cc)
         , ("version", Json.mkStr r.ccVersion)
-        , ("sanitizers", Json.mkArr (List.map Json.mkStr r.sanitizers))
+        , ("sanitizers", Json.mkArr (Text.List.map Json.mkStr r.sanitizers))
         , ("coverageTool", Json.mkStr r.coverageTool) ])
     , ("events", Json.mkArr events)
     , ("coverage", Scry.Dynamic.dynCoverageJson r.coverage)
     , ("static", Json.mkObj
         [ ("status", Json.mkStr r.staticStatus)
         , ("reason", Json.mkStr r.staticReason)
-        , ("sites", Json.mkArr (List.map Scry.Dynamic.dynSiteJson r.staticSites))
+        , ("sites", Json.mkArr (Text.List.map Scry.Dynamic.dynSiteJson r.staticSites))
         , ("exercised", Json.ofNat exercised)
         , ("notExercised", Json.ofNat (Nat.sub (List.length r.exercises) exercised)) ])
-    , ("links", Json.mkArr (List.map (fun l => Json.mkObj
+    , ("links", Json.mkArr (Text.List.map (fun l => Json.mkObj
         [ ("event", Json.ofNat l.event)
         , ("relation", Json.mkStr l.relation)
         , ("rule", Json.mkStr l.rule)
@@ -1040,7 +1040,7 @@ def Scry.Dynamic.dynReportJson (r : Scry.Dynamic.DynReport) : Json :=
         , ("ub", Json.ofNat ubs)
         , ("leaks", Json.ofNat leaks)
         , ("clean", Json.mkBool (Nat.beq (List.length r.events) 0))
-        , ("skipped", Json.mkBool (String.eq r.status "skipped")) ])
+        , ("skipped", Json.mkBool (Text.String.eq r.status "skipped")) ])
     , ("buildLog", Json.mkStr r.buildLog)
     , ("runLog", Json.mkStr r.runLog) ]
 
@@ -1056,7 +1056,7 @@ def Scry.Dynamic.dynSarifLevel (validated : Bool) : String :=
   | .false => "note"
 
 def Scry.Dynamic.dynLinkAt (links : List Scry.Dynamic.DynLink) (i : Nat) : Scry.Dynamic.DynLink :=
-  match List.find (fun l => Nat.beq l.event i) links with
+  match Text.List.find (fun l => Nat.beq l.event i) links with
   | .some l => l
   | .none => Scry.Dynamic.DynLink.mk i "" "" 0 "unmatched"
 
@@ -1148,10 +1148,10 @@ structure Scry.Dynamic.DynBenchRun where
   cases : List Scry.Dynamic.DynCaseResult
 
 def Scry.Dynamic.dynEventMatches (e : Scry.Dynamic.DynExpect) (ev : Scry.Dynamic.DynEvent) : Bool :=
-  Bool.and (String.eq ev.kind e.kind)
-    (Bool.and (match String.isEmpty e.sanitizer with
+  Bool.and (Text.String.eq ev.kind e.kind)
+    (Bool.and (match Text.String.isEmpty e.sanitizer with
         | .true => .true
-        | .false => String.eq ev.sanitizer e.sanitizer)
+        | .false => Text.String.eq ev.sanitizer e.sanitizer)
       (match e.line with
         | .none => .true
         | .some ln => match ev.site with
@@ -1163,23 +1163,23 @@ def Scry.Dynamic.dynCaseOutcome (e : Scry.Dynamic.DynExpect) (r : Scry.Dynamic.D
   | "skipped" => "skipped"
   | "error" => "error"
   | _ =>
-    let valid := List.filter (fun ev => ev.validated) r.events;
+    let valid := Text.List.filter (fun ev => ev.validated) r.events;
     match e.expect with
     | "clean" => match valid with
       | .nil => "clean"
       | _ => "unexpected"
-    | _ => match List.find (Scry.Dynamic.dynEventMatches e) valid with
+    | _ => match Text.List.find (Scry.Dynamic.dynEventMatches e) valid with
       | .some _ => "matched"
       | .none => "missed"
 
 def Scry.Dynamic.dynCaseCoverage (c : Scry.Dynamic.DynCoverage) : String :=
   match c.status with
-  | "ok" => Nat.repr c.covered ++ "/" ++ Nat.repr c.executable
+  | "ok" => Text.Nat.repr c.covered ++ "/" ++ Text.Nat.repr c.executable
   | s => "-"
 
 def Scry.Dynamic.dynCaseResultOf (id cwe tier file expect : String) (e : Scry.Dynamic.DynExpect)
     (r : Scry.Dynamic.DynReport) : Scry.Dynamic.DynCaseResult :=
-  let valid := List.length (List.filter (fun ev => ev.validated) r.events);
+  let valid := List.length (Text.List.filter (fun ev => ev.validated) r.events);
   Scry.Dynamic.DynCaseResult.mk id cwe tier file expect (Scry.Dynamic.dynCaseOutcome e r)
     (List.length r.events) valid (Scry.Dynamic.dynCaseCoverage r.coverage) r.reason
 
@@ -1240,8 +1240,8 @@ def Scry.Dynamic.dynBenchRun (root0 : String) (cc : Option String) (coverage : B
         | .some v => Json.asList v
         | .none => .nil;
       rs ← Scry.Dynamic.dynBenchCasesWith chain root coverage cases;
-      let allSkipped := Bool.and (Bool.not (List.isEmpty rs))
-        (List.all (fun r => String.eq r.outcome "skipped") rs);
+      let allSkipped := Bool.and (Bool.not (Text.List.isEmpty rs))
+        (Text.List.all (fun r => Text.String.eq r.outcome "skipped") rs);
       Sys.EIO.pure (Scry.Dynamic.DynBenchRun.mk
         (match allSkipped with | .true => "skipped" | .false => "ok")
         (match allSkipped with
@@ -1260,7 +1260,7 @@ def Scry.Dynamic.dynBenchOutcomeLabel (o : String) : String :=
   | _ => o
 
 def Scry.Dynamic.dynBenchCount (r : Scry.Dynamic.DynBenchRun) (o : String) : Nat :=
-  List.length (List.filter (fun c => String.eq c.outcome o) r.cases)
+  List.length (Text.List.filter (fun c => Text.String.eq c.outcome o) r.cases)
 
 def Scry.Dynamic.dynBenchJson (r : Scry.Dynamic.DynBenchRun) : Json :=
   let caseJson : Scry.Dynamic.DynCaseResult → Json := fun c => Json.mkObj
@@ -1290,10 +1290,10 @@ def Scry.Dynamic.dynBenchJson (r : Scry.Dynamic.DynBenchRun) : Json :=
         , ("unexpected", Json.ofNat (Scry.Dynamic.dynBenchCount r "unexpected"))
         , ("skipped", Json.ofNat (Scry.Dynamic.dynBenchCount r "skipped"))
         , ("error", Json.ofNat (Scry.Dynamic.dynBenchCount r "error")) ])
-    , ("cases", Json.mkArr (List.map caseJson r.cases)) ]
+    , ("cases", Json.mkArr (Text.List.map caseJson r.cases)) ]
 
 def Scry.Dynamic.dynJoinLines (ls : List String) : String :=
-  String.append (String.intercalate "\n" ls) "\n"
+  String.append (Text.String.intercalate "\n" ls) "\n"
 
 def Scry.Dynamic.dynBenchMarkdown (r : Scry.Dynamic.DynBenchRun) : String :=
   let header :=
@@ -1304,17 +1304,17 @@ def Scry.Dynamic.dynBenchMarkdown (r : Scry.Dynamic.DynBenchRun) : String :=
     , ""
     , "| case | tier | CWE | expect | outcome | events | validated | coverage |"
     , "|---|---|---|---|---|---:|---:|---|" ];
-  let rows := List.map (fun c => "| " ++ c.id ++ " | " ++ c.tier ++ " | " ++ c.cwe
+  let rows := Text.List.map (fun c => "| " ++ c.id ++ " | " ++ c.tier ++ " | " ++ c.cwe
     ++ " | " ++ c.expect ++ " | " ++ Scry.Dynamic.dynBenchOutcomeLabel c.outcome
-    ++ " | " ++ Nat.repr c.events ++ " | " ++ Nat.repr c.validated
+    ++ " | " ++ Text.Nat.repr c.events ++ " | " ++ Text.Nat.repr c.validated
     ++ " | " ++ c.coverage ++ " |") r.cases;
   let footer :=
     [ ""
-    , "Counts: " ++ Nat.repr (Scry.Dynamic.dynBenchCount r "matched") ++ " event(s) matched, "
-      ++ Nat.repr (Scry.Dynamic.dynBenchCount r "missed") ++ " missed, "
-      ++ Nat.repr (Scry.Dynamic.dynBenchCount r "unexpected") ++ " unexpected, "
-      ++ Nat.repr (Scry.Dynamic.dynBenchCount r "clean") ++ " clean, "
-      ++ Nat.repr (Scry.Dynamic.dynBenchCount r "skipped") ++ " skipped."
+    , "Counts: " ++ Text.Nat.repr (Scry.Dynamic.dynBenchCount r "matched") ++ " event(s) matched, "
+      ++ Text.Nat.repr (Scry.Dynamic.dynBenchCount r "missed") ++ " missed, "
+      ++ Text.Nat.repr (Scry.Dynamic.dynBenchCount r "unexpected") ++ " unexpected, "
+      ++ Text.Nat.repr (Scry.Dynamic.dynBenchCount r "clean") ++ " clean, "
+      ++ Text.Nat.repr (Scry.Dynamic.dynBenchCount r "skipped") ++ " skipped."
     , ""
     , "A clean run is **not** a proof of absence: no fuzzing or input generation is done."
     , "Tiers: T1 CWE-78/134, T2 CWE-22/416/476, T3 CWE-190/787/121; CWE-120/242/362 are"

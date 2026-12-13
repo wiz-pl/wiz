@@ -60,9 +60,9 @@ def before (s sep : String) : Option String := match s.splitOn sep with
   | .cons first _ => .some first
   | .nil => .none
 
-def truncate (s : String) : String := match Nat.lt (String.length s) 240 with
+def truncate (s : String) : String := match Nat.lt (Text.String.length s) 240 with
   | .true => s
-  | .false => String.append (String.take 240 s) "…"
+  | .false => String.append (Text.String.take 240 s) "…"
 
 -- ## The frontend's lines
 
@@ -83,28 +83,28 @@ def parseCase (line impl : String) : Option Case := match after line "test passe
       | .none => .none
 
 def parseCases (lines : List String) (impl : String) : List Case :=
-  List.foldr (fun line acc => match parseCase line impl with
+  Text.List.foldr (fun line acc => match parseCase line impl with
     | .some c => .cons c acc
     | .none => acc) .nil lines
 
 def count (verdict : String) (cs : List Case) : Nat :=
-  List.length (List.filter (fun c => String.eq c.verdict verdict) cs)
+  List.length (Text.List.filter (fun c => Text.String.eq c.verdict verdict) cs)
 
 -- ## Walking
 
 def skipEntry (e : String) : Bool :=
-  Bool.or (String.eq e ".") (Bool.or (String.eq e "..") (Bool.or (String.eq e ".git") (Bool.or (String.eq e ".lake") (String.eq e ".scratch"))))
+  Bool.or (Text.String.eq e ".") (Bool.or (Text.String.eq e "..") (Bool.or (Text.String.eq e ".git") (Bool.or (Text.String.eq e ".lake") (Text.String.eq e ".scratch"))))
 
 partial def collect : List String → List String → Sys.EIO (List String)
   | .nil, acc => Sys.EIO.pure acc
   | .cons p rest, acc => do isDir ← Sys.EIO.lift (Sys.FS.isDir p); match isDir with
     | .true =>
-      do entries ← Sys.FS.listDir p; let entries := List.filter (fun e =>
-        Bool.not (skipEntry e)) entries; let next := List.map (fun e =>
+      do entries ← Sys.FS.listDir p; let entries := Text.List.filter (fun e =>
+        Bool.not (skipEntry e)) entries; let next := Text.List.map (fun e =>
           Sys.Path.join p e) entries; collect (List.append next rest) acc
     | .false => collect rest (.cons p acc)
 
-def testFile (p : String) : Sys.EIO Bool := do match String.endsWith p ".wiz" with
+def testFile (p : String) : Sys.EIO Bool := do match Text.String.endsWith p ".wiz" with
   | .false => Sys.EIO.pure .false
   | .true => do src ← Sys.FS.readFile p; match src.splitOn "import Test" with
     | .cons _ (.cons _ _) => Sys.EIO.pure .true
@@ -129,7 +129,7 @@ partial def testFiles : List String → List String → Sys.EIO (List String)
 
 partial def insertSorted (x : String) : List String → List String
   | .nil => .cons x .nil
-  | .cons y ys => match String.lt x y with
+  | .cons y ys => match Text.String.lt x y with
     | .true => .cons x (.cons y ys)
     | .false => .cons y (insertSorted x ys)
 
@@ -152,7 +152,7 @@ def runTool (tool : String) (args : List String) (secs : Nat) : Sys.EIO Sys.Outp
 position (`…: error: …`), the self-hosted checker prints `error: …` alone (and can exit
 0 after one: the driver must not read that exit status as a pass). -/
 def errorLine (lines : List String) : Option String :=
-  List.find (fun l => match after l "error: " with
+  Text.List.find (fun l => match after l "error: " with
     | .some _ => .true
     | .none => .false) lines
 
@@ -163,13 +163,13 @@ def errorDetail (lines : List String) : String := match errorLine lines with
     | .nil => ""
 
 def resultOf (file impl : String) (out : Sys.Output) : FileResult :=
-  let lines := String.splitOn (String.append out.stdout out.stderr) "\n";
+  let lines := Text.String.splitOn (String.append out.stdout out.stderr) "\n";
   let cases := parseCases lines impl;
   let code := exitCode out.status;
   let passed := count "passed" cases;
   let failed := count "failed" cases;
   let skipped := count "skipped" cases;
-  let firstFailure := List.find (fun l => String.startsWith l "test failed:") lines;
+  let firstFailure := Text.List.find (fun l => Text.String.startsWith l "test failed:") lines;
   let status := match Nat.beq code 124 with
     | .true => "timeout"
     | .false => match Nat.beq failed 0 with
@@ -192,12 +192,12 @@ def resultOf (file impl : String) (out : Sys.Output) : FileResult :=
   FileResult.mk file impl status code passed failed skipped cases detail
 
 def fileJson (r : FileResult) : Json :=
-  Json.mkObj [("kind", Json.mkStr "file"), ("file", Json.mkStr r.file), ("impl", Json.mkStr r.impl), ("status", Json.mkStr r.status), ("code", Json.ofNat r.code), ("passed", Json.ofNat r.passed), ("failed", Json.ofNat r.failed), ("skipped", Json.ofNat r.skipped), ("ok", Json.mkBool (String.eq r.status "ok"))]
+  Json.mkObj [("kind", Json.mkStr "file"), ("file", Json.mkStr r.file), ("impl", Json.mkStr r.impl), ("status", Json.mkStr r.status), ("code", Json.ofNat r.code), ("passed", Json.ofNat r.passed), ("failed", Json.ofNat r.failed), ("skipped", Json.ofNat r.skipped), ("ok", Json.mkBool (Text.String.eq r.status "ok"))]
 
 def caseJson (r : FileResult) (c : Case) : Json :=
-  Json.mkObj [("kind", Json.mkStr "case"), ("file", Json.mkStr r.file), ("impl", Json.mkStr c.impl), ("case", Json.mkStr c.text), ("outcome", Json.mkStr c.verdict), ("ok", Json.mkBool (String.eq c.verdict "passed"))]
+  Json.mkObj [("kind", Json.mkStr "case"), ("file", Json.mkStr r.file), ("impl", Json.mkStr c.impl), ("case", Json.mkStr c.text), ("outcome", Json.mkStr c.verdict), ("ok", Json.mkBool (Text.String.eq c.verdict "passed"))]
 
-def resultOk (r : FileResult) : Bool := String.eq r.status "ok"
+def resultOk (r : FileResult) : Bool := Text.String.eq r.status "ok"
 
 partial def reportCases (r : FileResult) (jsonl : Bool) : List Case → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
@@ -211,7 +211,7 @@ def humanLine (r : FileResult) : String :=
 
 def report (r : FileResult) (jsonl : Bool) : Sys.EIO Unit := do match jsonl with
   | .true => Sys.EIO.lift (IO.println (Json.render (fileJson r)))
-  | .false => Sys.EIO.lift (IO.println (humanLine r)); match String.isEmpty r.detail with
+  | .false => Sys.EIO.lift (IO.println (humanLine r)); match Text.String.isEmpty r.detail with
     | .true => Sys.EIO.pure ()
     | .false => Sys.EIO.lift (IO.println (String.append "  " r.detail)); reportCases r jsonl r.cases
 
@@ -232,7 +232,7 @@ def mainRun (args : List String) : Sys.EIO Unit := do match Args.parse spec args
   | .ok p => do let impl := match p.value "impl" with
     | .some v => v
     | .none => "lean"; let secs := match p.value "timeout" with
-      | .some n => match String.parseNat n with
+      | .some n => match Text.String.parseNat n with
         | .some k => k
         | .none => 300
       | .none => 300; leanEnv ← Sys.EIO.lift (Sys.Env.get "WIZ_LEAN"); let lean := match p.value "lean" with
@@ -243,9 +243,9 @@ def mainRun (args : List String) : Sys.EIO Unit := do match Args.parse spec args
             "wiz"; wizEnv ← Sys.EIO.lift (Sys.Env.get "WIZ_SELFHOST"); let wizTool := match p.value "wiz" with
               | .some v => .some v
               | .none =>
-                wizEnv; match Bool.or (String.eq impl "lean") (Bool.or (String.eq impl "wiz") (String.eq impl "both")) with
+                wizEnv; match Bool.or (Text.String.eq impl "lean") (Bool.or (Text.String.eq impl "wiz") (Text.String.eq impl "both")) with
                   | .false => Sys.EIO.fail (String.append "unknown implementation: " impl)
-                  | .true => match Bool.and (Bool.not (String.eq impl "lean")) (match wizTool with
+                  | .true => match Bool.and (Bool.not (Text.String.eq impl "lean")) (match wizTool with
                     | .some _ => .false
                     | .none => .true) with
                     | .true => Sys.EIO.fail "--impl wiz|both needs --wiz PATH or $WIZ_SELFHOST"

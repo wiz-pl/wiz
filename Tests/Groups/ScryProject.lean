@@ -42,18 +42,18 @@ def scryProjectSource (cc : String) : String :=
   "  let rep := Scry.analyzeProject built.1 pack built.2;\n" ++
   "  let rows := Scry.rowsOfReport rep;\n" ++
   "  let id := Scry.ProjectIO.projectIndexId rep.project;\n" ++
-  "  check (String.append \"index: \" (String.append (Nat.repr (List.length rows)) \" findings\"))\n" ++
+  "  check (String.append \"index: \" (String.append (Text.Nat.repr (List.length rows)) \" findings\"))\n" ++
   "    (Nat.lt 0 (List.length rows));\n" ++
   "  let json : Scry.ProjectCache.CacheOpts := Scry.ProjectCache.CacheOpts.mk .true tmp .json;\n" ++
   "  let quire : Scry.ProjectCache.CacheOpts := Scry.ProjectCache.CacheOpts.mk .true tmp .quire;\n" ++
   "  j1 ← Scry.ProjectCache.cacheFindings json id rows;\n" ++
-  "  check \"index: json cold\" (String.eq j1.reason \"cold\");\n" ++
+  "  check \"index: json cold\" (Text.String.eq j1.reason \"cold\");\n" ++
   "  j2 ← Scry.ProjectCache.cacheFindings json id rows;\n" ++
-  "  check \"index: json hit\" (String.eq j2.reason \"hit\");\n" ++
+  "  check \"index: json hit\" (Text.String.eq j2.reason \"hit\");\n" ++
   "  q1 ← Scry.ProjectCache.cacheFindings quire id rows;\n" ++
-  "  check \"index: quire cold\" (String.eq q1.reason \"cold\");\n" ++
+  "  check \"index: quire cold\" (Text.String.eq q1.reason \"cold\");\n" ++
   "  q2 ← Scry.ProjectCache.cacheFindings quire id rows;\n" ++
-  "  check \"index: quire hit\" (String.eq q2.reason \"hit\");\n" ++
+  "  check \"index: quire hit\" (Text.String.eq q2.reason \"hit\");\n" ++
   "  jl ← Scry.ProjectCache.findingsLoad json id;\n" ++
   "  ql ← Scry.ProjectCache.findingsLoad quire id;\n" ++
   "  let same := match jl, ql with\n" ++
@@ -61,7 +61,7 @@ def scryProjectSource (cc : String) : String :=
   "        (Word.UIntN.beq (Scry.QuireFindings.fiPrint a) (Scry.QuireFindings.fiPrint b))\n" ++
   "    | _, _ => Bool.false;\n" ++
   "  check \"index: json and quire hold the same findings\" same;\n" ++
-  "  let sev0 := List.length (List.filter (fun r => Nat.beq r.severity 0) rows);\n" ++
+  "  let sev0 := List.length (Text.List.filter (fun r => Nat.beq r.severity 0) rows);\n" ++
   "  qc ← Scry.ProjectCache.findingsQuery quire id 0;\n" ++
   "  check \"index: quire severity query\"\n" ++
   "    (match qc with | .ok n => Nat.beq n sev0 | .error _ => .false);\n" ++
@@ -71,13 +71,13 @@ def scryProjectSource (cc : String) : String :=
   "  let qpath := Scry.ProjectCache.findingsCachePath quire id;\n" ++
   "  Sys.FS.writeFile qpath \"not a quire image\\n\";\n" ++
   "  q3 ← Scry.ProjectCache.cacheFindings quire id rows;\n" ++
-  "  check \"index: corrupt quire is a miss\" (String.eq q3.reason \"corrupt\");\n" ++
+  "  check \"index: corrupt quire is a miss\" (Text.String.eq q3.reason \"corrupt\");\n" ++
   "  q4 ← Scry.ProjectCache.cacheFindings quire id rows;\n" ++
-  "  check \"index: quire hit after repair\" (String.eq q4.reason \"hit\");\n" ++
+  "  check \"index: quire hit after repair\" (Text.String.eq q4.reason \"hit\");\n" ++
   "  qb ← Sys.FS.readBytes qpath;\n" ++
   "  Sys.FS.writeBytes qpath (Bytes.slice qb 0 100);\n" ++
   "  q5 ← Scry.ProjectCache.cacheFindings quire id rows;\n" ++
-  "  check \"index: truncated quire is a miss\" (String.eq q5.reason \"corrupt\");\n" ++
+  "  check \"index: truncated quire is a miss\" (Text.String.eq q5.reason \"corrupt\");\n" ++
   "  Sys.FS.removeAll tmp\n\n" ++
   "def main : IO Unit := Sys.EIO.toIO run\n"
 

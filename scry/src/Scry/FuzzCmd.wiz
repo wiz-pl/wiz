@@ -34,7 +34,7 @@ partial def Scry.FuzzCmd.fuzzSpanArgsGo (o : Scry.FuzzCmd.FuzzSpanOpts) :
     | .some _ => .ok o
   | .cons a rest => match a with
     | "--offset" => match rest with
-      | .cons n more => match String.parseNat n with
+      | .cons n more => match Text.String.parseNat n with
         | .none => .error ("--offset needs a natural number, got \"" ++ n ++ "\"")
         | .some k => Scry.FuzzCmd.fuzzSpanArgsGo { o with offset := .some k } more
       | .nil => .error "--offset needs a byte offset"
@@ -43,7 +43,7 @@ partial def Scry.FuzzCmd.fuzzSpanArgsGo (o : Scry.FuzzCmd.FuzzSpanOpts) :
       | .cons p more => Scry.FuzzCmd.fuzzSpanArgsGo { o with out := .some p } more
       | .nil => .error "--out needs a file"
     | "--help" => .error Scry.FuzzCmd.fuzzSpanUsage
-    | _ => match String.startsWith a "--" with
+    | _ => match Text.String.startsWith a "--" with
       | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.FuzzCmd.fuzzSpanUsage)
       | .false => match o.file with
         | .none => Scry.FuzzCmd.fuzzSpanArgsGo { o with file := .some a } rest

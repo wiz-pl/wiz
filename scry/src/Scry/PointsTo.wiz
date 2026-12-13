@@ -91,10 +91,10 @@ structure Scry.PointsTo.VarKey where
 def Scry.PointsTo.vk (func : String) (var : Nat) : Scry.PointsTo.VarKey := Scry.PointsTo.VarKey.mk func var
 
 def Scry.PointsTo.vkEq (a b : Scry.PointsTo.VarKey) : Bool :=
-  Bool.and (String.eq a.func b.func) (Nat.beq a.var b.var)
+  Bool.and (Text.String.eq a.func b.func) (Nat.beq a.var b.var)
 
 def Scry.PointsTo.vkShow (a : Scry.PointsTo.VarKey) : String :=
-  String.append a.func (String.append ":" (Nat.repr a.var))
+  String.append a.func (String.append ":" (Text.Nat.repr a.var))
 
 /-- An abstract memory location. -/
 inductive Scry.PointsTo.Loc where
@@ -114,21 +114,21 @@ inductive Scry.PointsTo.Loc where
   | unknown
 
 def Scry.PointsTo.locEq : Scry.PointsTo.Loc → Scry.PointsTo.Loc → Bool
-  | .stack f s, .stack g t => Bool.and (String.eq f g) (Nat.beq s t)
-  | .glob a, .glob b => String.eq a b
-  | .heap f s, .heap g t => Bool.and (String.eq f g) (Nat.beq s t)
-  | .fn a, .fn b => String.eq a b
+  | .stack f s, .stack g t => Bool.and (Text.String.eq f g) (Nat.beq s t)
+  | .glob a, .glob b => Text.String.eq a b
+  | .heap f s, .heap g t => Bool.and (Text.String.eq f g) (Nat.beq s t)
+  | .fn a, .fn b => Text.String.eq a b
   | .field a i, .field b j => Bool.and (Scry.PointsTo.locEq a b) (Nat.beq i j)
   | .anyOff a, .anyOff b => Scry.PointsTo.locEq a b
   | .unknown, .unknown => .true
   | _, _ => .false
 
 def Scry.PointsTo.locShow : Scry.PointsTo.Loc → String
-  | .stack f s => String.append "stack:" (String.append f (String.append "@" (Nat.repr s)))
+  | .stack f s => String.append "stack:" (String.append f (String.append "@" (Text.Nat.repr s)))
   | .glob n => String.append "global:" n
-  | .heap f s => String.append "heap:" (String.append f (String.append "@" (Nat.repr s)))
+  | .heap f s => String.append "heap:" (String.append f (String.append "@" (Text.Nat.repr s)))
   | .fn n => String.append "fn:" n
-  | .field b k => String.append (Scry.PointsTo.locShow b) (String.append "." (Nat.repr k))
+  | .field b k => String.append (Scry.PointsTo.locShow b) (String.append "." (Text.Nat.repr k))
   | .anyOff b => String.append (Scry.PointsTo.locShow b) "[*]"
   | .unknown => "unknown"
 
@@ -172,7 +172,7 @@ def Scry.PointsTo.locOverlap (a b : Scry.PointsTo.Loc) : Bool :=
 
 -- ## Location sets
 
-def Scry.PointsTo.locMem (l : Scry.PointsTo.Loc) (ls : List Scry.PointsTo.Loc) : Bool := List.any (Scry.PointsTo.locEq l) ls
+def Scry.PointsTo.locMem (l : Scry.PointsTo.Loc) (ls : List Scry.PointsTo.Loc) : Bool := Text.List.any (Scry.PointsTo.locEq l) ls
 
 def Scry.PointsTo.locInsert (l : Scry.PointsTo.Loc) (ls : List Scry.PointsTo.Loc) : List Scry.PointsTo.Loc :=
   match Scry.PointsTo.locMem l ls with
@@ -214,19 +214,19 @@ def Scry.PointsTo.locSetBuild : WordMap.U64Map (List Scry.PointsTo.Loc) → List
   | m, .cons l ls =>
     let k := Scry.PointsTo.locHash l;
     let b := WordMap.U64Map.findD m k List.nil;
-    let m' := match List.any (Scry.PointsTo.locEq l) b with
+    let m' := match Text.List.any (Scry.PointsTo.locEq l) b with
       | .true => m
       | .false => WordMap.U64Map.insert m k (List.cons l b);
     Scry.PointsTo.locSetBuild m' ls
 
 /-- Union of two location sets (the list model; most sets are tiny). -/
 def Scry.PointsTo.locUnion (a b : List Scry.PointsTo.Loc) : List Scry.PointsTo.Loc :=
-  List.foldr (fun l acc => Scry.PointsTo.locInsert l acc) b a
+  Text.List.foldr (fun l acc => Scry.PointsTo.locInsert l acc) b a
 
 /-- Set equality: same members, ignoring order and multiplicity. -/
 def Scry.PointsTo.locSetEq (a b : List Scry.PointsTo.Loc) : Bool :=
-  Bool.and (List.all (fun l => Scry.PointsTo.locMem l b) a)
-    (List.all (fun l => Scry.PointsTo.locMem l a) b)
+  Bool.and (Text.List.all (fun l => Scry.PointsTo.locMem l b) a)
+    (Text.List.all (fun l => Scry.PointsTo.locMem l a) b)
 
 /-- The points-to state: `pt` maps a register to its abstract locations, `mem` maps a
 location to the *pointer* values stored in it (for pointer-to-pointer and stored
@@ -353,7 +353,7 @@ def Scry.PointsTo.fnNames (ls : List Scry.PointsTo.Loc) : List String :=
 /-- Whether a location set has a member that is not a function (so the target is not
 fully known). -/
 def Scry.PointsTo.hasNonFn (ls : List Scry.PointsTo.Loc) : Bool :=
-  List.any (fun l => match l with
+  Text.List.any (fun l => match l with
     | .fn _ => .false
     | _ => .true) ls
 
@@ -365,7 +365,7 @@ structure Scry.PointsTo.IndirectTargets where
 
 def Scry.PointsTo.targetsOf (ls : List Scry.PointsTo.Loc) : Scry.PointsTo.IndirectTargets :=
   Scry.PointsTo.IndirectTargets.mk (Scry.PointsTo.fnNames ls)
-    (Bool.or (List.isEmpty (Scry.PointsTo.fnNames ls)) (Scry.PointsTo.hasNonFn ls))
+    (Bool.or (Text.List.isEmpty (Scry.PointsTo.fnNames ls)) (Scry.PointsTo.hasNonFn ls))
 
 def Scry.PointsTo.directTargets (name : String) (p : Scry.Wil.Program) : Scry.PointsTo.IndirectTargets :=
   match Scry.Wil.findFunc p name with
@@ -396,8 +396,8 @@ def Scry.PointsTo.rhsLocs (st : Scry.PointsTo.PtState) (func : String) (point : 
     | .false => .nil
   | .load p => Scry.Analysis.concatLists (fun l => Scry.PointsTo.memGet st l)
       (Scry.PointsTo.ptGet st (Scry.PointsTo.vk func p.index))
-  | .gep p k => List.map (fun l => Scry.PointsTo.addOff l k) (Scry.PointsTo.ptGet st (Scry.PointsTo.vk func p.index))
-  | .gepVar p _ _ => List.map Scry.PointsTo.Loc.anyOff (Scry.PointsTo.ptGet st (Scry.PointsTo.vk func p.index))
+  | .gep p k => Text.List.map (fun l => Scry.PointsTo.addOff l k) (Scry.PointsTo.ptGet st (Scry.PointsTo.vk func p.index))
+  | .gepVar p _ _ => Text.List.map Scry.PointsTo.Loc.anyOff (Scry.PointsTo.ptGet st (Scry.PointsTo.vk func p.index))
   | .alloc _ => .cons (.heap func point) .nil
   | .slot _ => .cons (.stack func point) .nil
   | .globalRef n => .cons (.glob n) .nil
@@ -420,7 +420,7 @@ def Scry.PointsTo.storeMems (st : Scry.PointsTo.PtState) (func : String) (p v : 
     List (Scry.PointsTo.Loc × List Scry.PointsTo.Loc) :=
   match Scry.PointsTo.ptrLike v.ty with
   | .false => .nil
-  | .true => List.map (fun l => (l, Scry.PointsTo.ptGet st (Scry.PointsTo.vk func v.index)))
+  | .true => Text.List.map (fun l => (l, Scry.PointsTo.ptGet st (Scry.PointsTo.vk func v.index)))
       (Scry.PointsTo.ptGet st (Scry.PointsTo.vk func p.index))
 
 /-- External pointer-returning calls whose result aliases argument 0: a pointer *into*
@@ -432,15 +432,15 @@ def Scry.PointsTo.aliasArg0Calls : List String :=
       (.cons "mempcpy" (.cons "memcpy" (.cons "memmove" .nil))))))))))
 
 def Scry.PointsTo.isAliasArg0Call (name : String) : Bool :=
-  List.any (fun n => String.eq n name) Scry.PointsTo.aliasArg0Calls
+  Text.List.any (fun n => Text.String.eq n name) Scry.PointsTo.aliasArg0Calls
 
 /-- `strdup` returns a fresh heap object; the allocation site is the call point. -/
-def Scry.PointsTo.isFreshAllocCall (name : String) : Bool := String.eq name "strdup"
+def Scry.PointsTo.isFreshAllocCall (name : String) : Bool := Text.String.eq name "strdup"
 
 /-- `realloc` frees its argument (on success) and returns a fresh object at the call
 site. The old location stays in `freed`; the result is a different location, so
 `p = realloc(p, n)` does not make `p` dangling. -/
-def Scry.PointsTo.isReallocCall (name : String) : Bool := String.eq name "realloc"
+def Scry.PointsTo.isReallocCall (name : String) : Bool := Text.String.eq name "realloc"
 
 /-- Parameter and result flow of one call into the given `Contrib`. -/
 def Scry.PointsTo.callContrib (p : Scry.Wil.Program) (st : Scry.PointsTo.PtState) (func : String) (point : Nat)
@@ -468,7 +468,7 @@ def Scry.PointsTo.callContrib (p : Scry.Wil.Program) (st : Scry.PointsTo.PtState
   let externalFrees : List Scry.PointsTo.Loc := match callee with
     | .indirect _ => .nil
     | .direct name =>
-      if Bool.and (Scry.PointsTo.isReallocCall name) (Bool.not (List.isEmpty args)) then
+      if Bool.and (Scry.PointsTo.isReallocCall name) (Bool.not (Text.List.isEmpty args)) then
         match Scry.Wil.listNth args 0 with
         | .some a => Scry.PointsTo.ptGet st (Scry.PointsTo.vk func a.index)
         | .none => .nil
@@ -483,7 +483,7 @@ def Scry.PointsTo.callContrib (p : Scry.Wil.Program) (st : Scry.PointsTo.PtState
         | .none => .nil) (Scry.PointsTo.ptIndexed args 0);
       let rets : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc) := match r with
         | .none => .nil
-        | .some rv => List.map (fun rvv => (Scry.PointsTo.vk func rv.index, Scry.PointsTo.ptGet st (Scry.PointsTo.vk name rvv)))
+        | .some rv => Text.List.map (fun rvv => (Scry.PointsTo.vk func rv.index, Scry.PointsTo.ptGet st (Scry.PointsTo.vk name rvv)))
             (Scry.PointsTo.fnRetVars fn);
       List.append params rets) targets.names;
   let unknownResult : List (Scry.PointsTo.VarKey × List Scry.PointsTo.Loc) := match callee with
@@ -518,7 +518,7 @@ def Scry.PointsTo.stmtContrib (p : Scry.Wil.Program) (st : Scry.PointsTo.PtState
 builds the point tables, so the round loop flattens every function once, not once per
 round. -/
 def Scry.PointsTo.fnStepG (p : Scry.Wil.Program) (g : Scry.Analysis.Fn) (st : Scry.PointsTo.PtState) : Scry.PointsTo.PtState :=
-  List.foldl (fun acc n =>
+  Text.List.foldl (fun acc n =>
     match Scry.Analysis.nodeStmt g n with
     | .none => acc
     | .some s =>
@@ -526,8 +526,8 @@ def Scry.PointsTo.fnStepG (p : Scry.Wil.Program) (g : Scry.Analysis.Fn) (st : Sc
       -- are visited in source order, so a chain `x = y; y = z` propagates in one pass
       -- (a monotone chaotic iteration still converges to the same least fixpoint).
       let c := Scry.PointsTo.stmtContrib p acc g.fn.name n s;
-      let acc1 := List.foldr (fun kv a => Scry.PointsTo.ptAdd a kv.1 kv.2) acc c.vars;
-      let acc2 := List.foldr (fun m a => Scry.PointsTo.memAdd a m.1 m.2) acc1 c.mems;
+      let acc1 := Text.List.foldr (fun kv a => Scry.PointsTo.ptAdd a kv.1 kv.2) acc c.vars;
+      let acc2 := Text.List.foldr (fun m a => Scry.PointsTo.memAdd a m.1 m.2) acc1 c.mems;
       Scry.PointsTo.freedAdd acc2 c.frees) st (Scry.Analysis.range g.count)
 
 /-- Fold one function's statements into the state (flattens it first; use `fnStepG`
@@ -539,19 +539,19 @@ def Scry.PointsTo.fnStep (p : Scry.Wil.Program) (fn : Scry.Wil.Func) (st : Scry.
 usually defines callees before callers), so a call chain propagates in one pass instead
 of one callee per round. -/
 def Scry.PointsTo.ptStepG (p : Scry.Wil.Program) (gs : List Scry.Analysis.Fn) (st : Scry.PointsTo.PtState) : Scry.PointsTo.PtState :=
-  List.foldl (fun acc g => Scry.PointsTo.fnStepG p g acc) st gs
+  Text.List.foldl (fun acc g => Scry.PointsTo.fnStepG p g acc) st gs
 
 /-- One round over the whole program. -/
 def Scry.PointsTo.ptStep (p : Scry.Wil.Program) (st : Scry.PointsTo.PtState) : Scry.PointsTo.PtState :=
-  List.foldr (fun fn acc => Scry.PointsTo.fnStep p fn acc) st p.funcs
+  Text.List.foldr (fun fn acc => Scry.PointsTo.fnStep p fn acc) st p.funcs
 
 /-- A function's point count (statements plus a terminator point per block). -/
 def Scry.PointsTo.fnPointCount (fn : Scry.Wil.Func) : Nat :=
-  List.foldr (fun b acc => Nat.add acc (Nat.succ (List.length b.stmts))) 0 fn.blocks
+  Text.List.foldr (fun b acc => Nat.add acc (Nat.succ (List.length b.stmts))) 0 fn.blocks
 
 /-- The number of program points of a program (the fixpoint's fuel bound). -/
 def Scry.PointsTo.totalPoints (p : Scry.Wil.Program) : Nat :=
-  List.foldr (fun fn acc => Nat.add acc (Scry.PointsTo.fnPointCount fn)) 0 p.funcs
+  Text.List.foldr (fun fn acc => Nat.add acc (Scry.PointsTo.fnPointCount fn)) 0 p.funcs
 
 /-- `ptLoopG`, also reporting whether it reached a fixpoint (`complete`) and how many
 rounds it ran. A `complete = false` result is a **sound partial** solution: the sets are
@@ -569,7 +569,7 @@ partial def Scry.PointsTo.ptLoopGB (p : Scry.Wil.Program) (gs : List Scry.Analys
 /-- `ptLoopB` on a function list: flattens once, then runs the loop. -/
 def Scry.PointsTo.ptLoopB (p : Scry.Wil.Program) (fuel : Nat) (st : Scry.PointsTo.PtState)
     (rounds : Nat) : Scry.PointsTo.PtState × Nat × Bool :=
-  Scry.PointsTo.ptLoopGB p (List.map Scry.Analysis.flatten p.funcs) fuel st rounds
+  Scry.PointsTo.ptLoopGB p (Text.List.map Scry.Analysis.flatten p.funcs) fuel st rounds
 
 partial def Scry.PointsTo.ptLoop (p : Scry.Wil.Program) (fuel : Nat) (st : Scry.PointsTo.PtState) : Scry.PointsTo.PtState :=
   match fuel with
@@ -583,13 +583,13 @@ partial def Scry.PointsTo.ptLoop (p : Scry.Wil.Program) (fuel : Nat) (st : Scry.
 /-- The registers a function's statements define (assignments and call results). -/
 def Scry.PointsTo.fnDefVars (fn : Scry.Wil.Func) : List Nat :=
   let g := Scry.Analysis.flatten fn;
-  List.map (fun p => p.2) (Scry.Analysis.defsOf g)
+  Text.List.map (fun p => p.2) (Scry.Analysis.defsOf g)
 
 /-- Seed `unknown` for a pointer register whose set is still empty. -/
 def Scry.PointsTo.seedUnknown (st : Scry.PointsTo.PtState) (func : String) (v : Scry.Wil.Var) : Scry.PointsTo.PtState :=
   match Scry.PointsTo.ptrLike v.ty with
   | .false => st
-  | .true => match List.isEmpty (Scry.PointsTo.ptGet st (Scry.PointsTo.vk func v.index)) with
+  | .true => match Text.List.isEmpty (Scry.PointsTo.ptGet st (Scry.PointsTo.vk func v.index)) with
     | .false => st
     | .true => Scry.PointsTo.ptAdd st (Scry.PointsTo.vk func v.index) (Scry.PointsTo.unknownLocs)
 
@@ -599,18 +599,18 @@ outside the unit), and a pointer local no statement defines (an undefined value)
 pointer explicitly assigned `null` keeps an **empty** set — that is a *known* no-alias,
 not an unknown one, and is the distinction the taint layer reports. -/
 def Scry.PointsTo.ptSeeds (p : Scry.Wil.Program) (st : Scry.PointsTo.PtState) : Scry.PointsTo.PtState :=
-  List.foldr (fun fn acc =>
+  Text.List.foldr (fun fn acc =>
     let defs := Scry.PointsTo.fnDefVars fn;
-    let dset := List.foldl (fun m v => WordMap.U64Map.insert m (Scry.Analysis.u64 v) ())
+    let dset := Text.List.foldl (fun m v => WordMap.U64Map.insert m (Scry.Analysis.u64 v) ())
       (WordMap.U64Map.empty : WordMap.U64Map Unit) defs;
-    let acc1 := List.foldr (fun v a => Scry.PointsTo.seedUnknown a fn.name v) acc fn.params;
-    List.foldr (fun v a => match WordMap.U64Map.contains dset (Scry.Analysis.u64 v.index) with
+    let acc1 := Text.List.foldr (fun v a => Scry.PointsTo.seedUnknown a fn.name v) acc fn.params;
+    Text.List.foldr (fun v a => match WordMap.U64Map.contains dset (Scry.Analysis.u64 v.index) with
       | .true => a
       | .false => Scry.PointsTo.seedUnknown a fn.name v) acc1 fn.locals) st p.funcs
 
 def Scry.PointsTo.ptSolveGB (p : Scry.Wil.Program) (gs : List Scry.Analysis.Fn) (maxRounds : Option Nat) :
     Scry.PointsTo.PtState × Nat × Bool :=
-  let total := List.foldr (fun g acc => Nat.add acc g.count) 0 gs;
+  let total := Text.List.foldr (fun g acc => Nat.add acc g.count) 0 gs;
   let fuel := Nat.add 8 (Nat.mul 2 total);
   match maxRounds with
   | .none =>
@@ -637,14 +637,14 @@ is finite but far too large for a million-point file); `some n` is the `--max-ro
 contract. Exhausting the cap is reported, never hidden. -/
 def Scry.PointsTo.ptSolveBounded (p : Scry.Wil.Program) (maxRounds : Option Nat) :
     Scry.PointsTo.PtState × Nat × Bool :=
-  Scry.PointsTo.ptSolveGB p (List.map Scry.Analysis.flatten p.funcs) maxRounds
+  Scry.PointsTo.ptSolveGB p (Text.List.map Scry.Analysis.flatten p.funcs) maxRounds
 
 -- ## The location table and ids
 
 /-- Every location the solution mentions, deduplicated. -/
 def Scry.PointsTo.locTable (st : Scry.PointsTo.PtState) : List Scry.PointsTo.Loc :=
-  let fromPt := List.concat (List.map (fun p => p.2.2) (WordMap.U64Map.toList st.pt));
-  let fromMem := List.concat (List.map (fun m => List.cons m.2.1 m.2.2) (WordMap.U64Map.toList st.mem));
+  let fromPt := Text.List.concat (Text.List.map (fun p => p.2.2) (WordMap.U64Map.toList st.pt));
+  let fromMem := Text.List.concat (Text.List.map (fun m => List.cons m.2.1 m.2.2) (WordMap.U64Map.toList st.mem));
   let m := Scry.PointsTo.locSetBuild WordMap.U64Map.empty
     (List.append (List.append fromPt fromMem) st.freed);
   WordMap.U64Map.foldl (fun acc _ bucket => List.append bucket acc) List.nil m
@@ -652,16 +652,16 @@ def Scry.PointsTo.locTable (st : Scry.PointsTo.PtState) : List Scry.PointsTo.Loc
 /-- Insertion sort by `locShow`, so ids are deterministic (goldens and tests). -/
 def Scry.PointsTo.locSortInsert (p : String × Scry.PointsTo.Loc) : List (String × Scry.PointsTo.Loc) → List (String × Scry.PointsTo.Loc)
   | .nil => List.cons p List.nil
-  | .cons x xs => match String.lt p.1 x.1 with
+  | .cons x xs => match Text.String.lt p.1 x.1 with
     | .true => List.cons p (List.cons x xs)
     | .false => List.cons x (Scry.PointsTo.locSortInsert p xs)
 
 def Scry.PointsTo.locSort (ls : List Scry.PointsTo.Loc) : List Scry.PointsTo.Loc :=
   -- Compute each `locShow` key once; the old insertion sort rebuilt both strings on
   -- every comparison (quadratic string allocation for a few thousand locations).
-  let keyed := List.map (fun l => (Scry.PointsTo.locShow l, l)) ls;
-  List.map (fun p => p.2)
-    (List.foldr (fun p acc => Scry.PointsTo.locSortInsert p acc) List.nil keyed)
+  let keyed := Text.List.map (fun l => (Scry.PointsTo.locShow l, l)) ls;
+  Text.List.map (fun p => p.2)
+    (Text.List.foldr (fun p acc => Scry.PointsTo.locSortInsert p acc) List.nil keyed)
 
 def Scry.PointsTo.locIdFrom (l : Scry.PointsTo.Loc) : Nat → List Scry.PointsTo.Loc → Option Nat
   | _, .nil => .none
@@ -674,7 +674,7 @@ structure Scry.PointsTo.CallKey where
   point : Nat
 
 def Scry.PointsTo.ckEq (a b : Scry.PointsTo.CallKey) : Bool :=
-  Bool.and (String.eq a.func b.func) (Nat.beq a.point b.point)
+  Bool.and (Text.String.eq a.func b.func) (Nat.beq a.point b.point)
 
 /-- The points-to result: the solution, the deterministic location table, and every
 indirect call's resolution. -/
@@ -696,7 +696,7 @@ structure Scry.PointsTo.PtResult where
 def Scry.PointsTo.locId (r : Scry.PointsTo.PtResult) (l : Scry.PointsTo.Loc) : Option Nat :=
   match WordMap.U64Map.find r.locIdx (Scry.PointsTo.locHash l) with
   | .none => .none
-  | .some bucket => match List.find (fun p => Scry.PointsTo.locEq p.1 l) bucket with
+  | .some bucket => match Text.List.find (fun p => Scry.PointsTo.locEq p.1 l) bucket with
     | .none => .none
     | .some p => .some p.2
 
@@ -756,7 +756,7 @@ def Scry.PointsTo.expandIds (r : Scry.PointsTo.PtResult) (ids : List Nat) : List
         List.append (List.cons i List.nil) (Scry.PointsTo.optList (Scry.PointsTo.locId r (.anyOff b)))
       | _ =>
         List.append (List.cons i List.nil) (Scry.PointsTo.optList (Scry.PointsTo.locId r (.anyOff l)))) ids;
-  List.foldl (fun acc x => Scry.Analysis.insertNat x acc) List.nil one
+  Text.List.foldl (fun acc x => Scry.Analysis.insertNat x acc) List.nil one
 
 def Scry.PointsTo.unknownId (r : Scry.PointsTo.PtResult) : List Nat :=
   Scry.PointsTo.ptFilterMap (fun l => match l with
@@ -772,12 +772,12 @@ def Scry.PointsTo.ptClosure (r : Scry.PointsTo.PtResult) (func : String) (var : 
   Scry.PointsTo.expandIds r (Scry.PointsTo.ptIds r func var)
 
 def Scry.PointsTo.ptUnknown (r : Scry.PointsTo.PtResult) (func : String) (var : Nat) : Bool :=
-  List.any (fun i => List.any (Nat.beq i) (Scry.PointsTo.unknownId r)) (Scry.PointsTo.ptIds r func var)
+  Text.List.any (fun i => Text.List.any (Nat.beq i) (Scry.PointsTo.unknownId r)) (Scry.PointsTo.ptIds r func var)
 
 def Scry.PointsTo.locText (r : Scry.PointsTo.PtResult) (i : Nat) : String :=
   match Scry.PointsTo.idLoc r i with
   | .some l => Scry.PointsTo.locShow l
-  | .none => String.append "loc" (Nat.repr i)
+  | .none => String.append "loc" (Text.Nat.repr i)
 
 def Scry.PointsTo.locKindAt (r : Scry.PointsTo.PtResult) (i : Nat) : String :=
   match Scry.PointsTo.idLoc r i with
@@ -789,20 +789,20 @@ def Scry.PointsTo.locKindAt (r : Scry.PointsTo.PtResult) (i : Nat) : String :=
 /-- The resolution of the indirect call at `point` of `func`. A call with no entry (not
 indirect) resolves to nothing; an unrecorded target means unknown. -/
 def Scry.PointsTo.indirectAt (r : Scry.PointsTo.PtResult) (func : String) (point : Nat) : Scry.PointsTo.IndirectTargets :=
-  match List.find (fun p => Scry.PointsTo.ckEq p.1 (Scry.PointsTo.CallKey.mk func point)) r.indirect with
+  match Text.List.find (fun p => Scry.PointsTo.ckEq p.1 (Scry.PointsTo.CallKey.mk func point)) r.indirect with
   | .none => Scry.PointsTo.IndirectTargets.mk .nil .false
   | .some p => p.2
 
 /-- How many registers have a non-empty location set. -/
 def Scry.PointsTo.ptVarCount (r : Scry.PointsTo.PtResult) : Nat :=
-  List.length (List.filter (fun p => Bool.not (List.isEmpty p.2.2)) (WordMap.U64Map.toList r.state.pt))
+  List.length (Text.List.filter (fun p => Bool.not (Text.List.isEmpty p.2.2)) (WordMap.U64Map.toList r.state.pt))
 
 def Scry.PointsTo.ptLocCount (r : Scry.PointsTo.PtResult) : Nat := List.length r.locs
 
 /-- The whole analysis: solve, build the table, resolve the indirect calls. The program
 is flattened once and shared by the fixpoint and the indirect-call scan. -/
 def Scry.PointsTo.pointsToBounded (p : Scry.Wil.Program) (maxRounds : Option Nat) : Scry.PointsTo.PtResult :=
-  let gs := List.map Scry.Analysis.flatten p.funcs;
+  let gs := Text.List.map Scry.Analysis.flatten p.funcs;
   let solved := Scry.PointsTo.ptSolveGB p gs maxRounds;
   let st := solved.1;
   let locs := Scry.PointsTo.locSort (Scry.PointsTo.locTable st);

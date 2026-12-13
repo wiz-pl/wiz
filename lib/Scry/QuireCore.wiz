@@ -54,9 +54,9 @@ def Scry.QuireCore.Cost.total (c : Scry.QuireCore.Cost) : Nat := c.nodes + c.key
 
 /-- `nodes=… keys=… pages=…`, for `#eval` of a plan or a run. -/
 def Scry.QuireCore.Cost.show (c : Scry.QuireCore.Cost) : String :=
-  String.append "nodes=" (String.append (Nat.repr c.nodes)
-    (String.append " keys=" (String.append (Nat.repr c.keys)
-      (String.append " pages=" (Nat.repr c.pages)))))
+  String.append "nodes=" (String.append (Text.Nat.repr c.nodes)
+    (String.append " keys=" (String.append (Text.Nat.repr c.keys)
+      (String.append " pages=" (Text.Nat.repr c.pages)))))
 
 -- ## Index entries and key ranges
 
@@ -155,10 +155,10 @@ inductive Scry.QuireCore.Control (b : Type) where
 def Scry.QuireCore.KeyRange.show : Scry.QuireCore.KeyRange → String
   | .all => "all"
   | .empty => "empty"
-  | .eq v => String.append "eq(" (String.append (Nat.repr v.toNat) ")")
+  | .eq v => String.append "eq(" (String.append (Text.Nat.repr v.toNat) ")")
   | .between lo hi => String.append "between("
-      (String.append (Nat.repr lo.toNat)
-        (String.append "," (String.append (Nat.repr hi.toNat) ")")))
+      (String.append (Text.Nat.repr lo.toNat)
+        (String.append "," (String.append (Text.Nat.repr hi.toNat) ")")))
 
 -- ## What a plan yields
 
@@ -191,7 +191,7 @@ def Scry.QuireCore.Source.show : Scry.QuireCore.Source → String
   | .literal => "literal"
   | .table => "table"
   | .index f u => String.append "index(field="
-      (String.append (Nat.repr f.toNat)
+      (String.append (Text.Nat.repr f.toNat)
         (match u with
           | .true => ",unique)"
           | .false => ",nonunique)"))

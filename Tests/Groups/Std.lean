@@ -57,7 +57,7 @@ def stdGroup : Group where
           "def r7 (b : Bool) : (b || Bool.false) = b := by\n  rw (Logic.Bool.or_false b)\n  rfl\n" ++
           "def r8 {A : Type} (xs : List A) : List.append xs .nil = xs := by\n  rw (Data.ListLemmas.List.append_nil xs)\n  rfl\n" ++
           "def r9 {A : Type} (xs ys : List A) : List.length (List.append xs ys) = List.length xs + List.length ys := by\n  rw (Data.ListLemmas.List.length_append_eq xs ys)\n  rfl\n" ++
-          "def r10 (f : Nat → Nat) (g : Nat → Nat) (xs : List Nat) :\n    List.map f (List.map g xs) = List.map (fun x => f (g x)) xs := by\n  rw (Data.ListLemmas.List.map_map f g xs)\n  rfl\n" ++
+          "def r10 (f : Nat → Nat) (g : Nat → Nat) (xs : List Nat) :\n    Text.List.map f (Text.List.map g xs) = Text.List.map (fun x => f (g x)) xs := by\n  rw (Data.ListLemmas.List.map_map f g xs)\n  rfl\n" ++
           "def r11 (a : Int) : a * 1 = a := by\n  rw (Int.mul_one a)\n  rfl\n" ++
           "def r12 (a : Int) : 1 * a = a := by\n  rw (Int.one_mul a)\n  rfl\n" ++
           "def r13 (a : Int) : 0 * a = 0 := by\n  rw (Int.zero_mul a)\n  rfl\n" ++
@@ -71,8 +71,8 @@ def stdGroup : Group where
           "def d5 (a b : Nat) : (if Bool.true then a else b) = a := SimpLemmas.Bool.if_true a b\n" ++
           "def d6 (a b : Nat) : (if Bool.false then a else b) = b := SimpLemmas.Bool.if_false a b\n" ++
           "def d7 {A : Type} (xs : List A) : .nil ++ xs = xs := Data.ListLemmas.List.nil_append xs\n" ++
-          "def d8 {A B : Type} (f : A → B) : List.map f .nil = .nil := Data.ListLemmas.List.map_nil f\n" ++
-          "def d9 {A B : Type} (f : A → B) (x : A) (xs : List A) :\n    List.map f (.cons x xs) = .cons (f x) (List.map f xs) := Data.ListLemmas.List.map_cons f x xs\n" ++
+          "def d8 {A B : Type} (f : A → B) : Text.List.map f .nil = .nil := Data.ListLemmas.List.map_nil f\n" ++
+          "def d9 {A B : Type} (f : A → B) (x : A) (xs : List A) :\n    Text.List.map f (.cons x xs) = .cons (f x) (Text.List.map f xs) := Data.ListLemmas.List.map_cons f x xs\n" ++
           "def d10 {A B : Type} (f : A → B) : Functor.Option.map f .none = .none := SimpLemmas.Option.map_none f\n" ++
           "def d11 {A B : Type} (f : A → B) (a : A) : Functor.Option.map f (.some a) = .some (f a) := SimpLemmas.Option.map_some f a\n" ++
           "def d12 (a b : Nat) : ((a, b) : Nat × Nat).1 = a := SimpLemmas.Prod.fst_mk a b\n" ++

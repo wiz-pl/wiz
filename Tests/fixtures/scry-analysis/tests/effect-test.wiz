@@ -63,10 +63,10 @@ def ScryTest.checkOne (fails : Nat) (name : String) (ok : Bool) : IO Nat := do
   | .false => IO.pure (Nat.succ fails)
 
 def ScryTest.anyDiag (needle : String) (ds : List Scry.AnalysisFile.IngestDiagnostic) : Bool :=
-  List.any (fun d => String.contains d.message needle) ds
+  Text.List.any (fun d => Text.String.contains d.message needle) ds
 
 def ScryTest.diagLine (needle : String) (ds : List Scry.AnalysisFile.IngestDiagnostic) : Nat :=
-  match List.find (fun d => String.contains d.message needle) ds with
+  match Text.List.find (fun d => Text.String.contains d.message needle) ds with
   | .some d => d.line
   | .none => 0
 
@@ -128,15 +128,15 @@ def ScryTest.main : IO Unit := do
 
   -- 2. the claim Optic.over the manifest's Optic.view (what the editor sees)
   let claim := Scry.AnalysisFile.claimCalls m.view;
-  f9 ← ScryTest.checkOne f8 "the claim is refuted" (String.eq claim.status "refuted");
+  f9 ← ScryTest.checkOne f8 "the claim is refuted" (Text.String.eq claim.status "refuted");
   f10 ← ScryTest.checkOne f9 "the claim has one finding" (Nat.beq (List.length claim.findings) 1);
-  f11 ← ScryTest.checkOne f10 "the finding is in beta.c" (String.eq (ScryTest.firstFile claim) "beta.c");
+  f11 ← ScryTest.checkOne f10 "the finding is in beta.c" (Text.String.eq (ScryTest.firstFile claim) "beta.c");
   f12 ← ScryTest.checkOne f11 "the finding names node 7" (Nat.beq (ScryTest.firstNode claim) 7);
   f13 ← ScryTest.checkOne f12 "the manifest Optic.view has two call sites" (Nat.beq (List.length m.view.calls) 2);
   f14 ← ScryTest.checkOne f13 "the widget payload has the scry extension"
-    (String.contains (Scry.AnalysisFile.analysisDisplay claim m.view) "scry.analysis/1");
+    (Text.String.contains (Scry.AnalysisFile.analysisDisplay claim m.view) "scry.analysis/1");
   f15 ← ScryTest.checkOne f14 "the widget payload has the widget schema"
-    (String.contains (Scry.AnalysisFile.analysisDisplay claim m.view) "wiz.widget/1");
+    (Text.String.contains (Scry.AnalysisFile.analysisDisplay claim m.view) "wiz.widget/1");
 
   -- 3. the live Quire Optic.view matches the manifest and its generation
   lr ← ScryTest.runEIO (Scry.G.readGraph graphPath m);
@@ -156,7 +156,7 @@ def ScryTest.main : IO Unit := do
   f21 ← ScryTest.checkOne f20 "a changed tree is stale"
     (match verdict with | .stale _ _ _ => .true | .fresh => .false);
   f22 ← ScryTest.checkOne f21 "the stale message names both revisions"
-    (String.contains (Scry.AnalysisFile.renderRevisionVerdict verdict) (Scry.AnalysisFile.renderRevision m.revision));
+    (Text.String.contains (Scry.AnalysisFile.renderRevisionVerdict verdict) (Scry.AnalysisFile.renderRevision m.revision));
 
   -- 5. restoring the tree makes a re-ingest a no-op (same snapshot)
   ScryTest.runEIO (Sys.FS.writeFile (Sys.Path.join fixtures "alpha.facts.json") alphaText);
@@ -172,7 +172,7 @@ def ScryTest.main : IO Unit := do
   f26 ← ScryTest.checkOne f25 "the generation increased" (Nat.beq r3.gen (Nat.succ m.gen));
   m2 ← ScryTest.manifestOf manifestPath;
   f27 ← ScryTest.checkOne f26 "the manifest records the new revision"
-    (Bool.not (String.eq (Scry.AnalysisFile.renderRevision m2.revision) (Scry.AnalysisFile.renderRevision m.revision)));
+    (Bool.not (Text.String.eq (Scry.AnalysisFile.renderRevision m2.revision) (Scry.AnalysisFile.renderRevision m.revision)));
 
   -- 7. a malformed store fails closed
   let badDir := Sys.Path.join tmp "bad";
@@ -204,7 +204,7 @@ def ScryTest.main : IO Unit := do
   f35 ← ScryTest.checkOne f34 "an absent revision is refused"
     (match remote with | .error _ => .true | .ok _ => .false);
   f36 ← ScryTest.checkOne f35 "the refusal says fetch first"
-    (match remote with | .error e => String.contains e "fetch it first" | .ok _ => .false);
+    (match remote with | .error e => Text.String.contains e "fetch it first" | .ok _ => .false);
 
   -- 10. the #ingest file form resolves paths and carries the line
   let srcFile := Sys.Path.join tmp "analysis.wiz";
@@ -221,7 +221,7 @@ def ScryTest.main : IO Unit := do
   match f39 with
   | 0 => IO.println "ok: scry-analysis Quire effect test"
   | n => do
-    IO.println (String.append "FAILED: " (String.append (Nat.repr n) " check(s)"));
+    IO.println (String.append "FAILED: " (String.append (Text.Nat.repr n) " check(s)"));
     ScryTest.leave 1
 
 def main : IO Unit := ScryTest.main

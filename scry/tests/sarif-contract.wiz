@@ -95,7 +95,7 @@ def parseOk (label : String) (text : String) : Sys.EIO Json :=
 /-- The primary line of the sink (`demo.c:11`, `system(buf);`), as a provider would
 return it. -/
 def lineAt : Scry.Sarif.LineTextAt := fun uri line =>
-  match Bool.and (String.eq uri "demo.c") (Nat.beq line 11) with
+  match Bool.and (Text.String.eq uri "demo.c") (Nat.beq line 11) with
   | .true => .some "  system(buf);  "
   | .false => .none
 
@@ -107,19 +107,19 @@ def main : IO Unit := Sys.EIO.toIO (do
 
   -- partialFingerprints, both keys
   check "fingerprints: scry/v1 is the semantic id"
-    (String.eq (jStr res ["partialFingerprints", "scry/v1"])
+    (Text.String.eq (jStr res ["partialFingerprints", "scry/v1"])
       (Scry.Identity.semanticId "c" finding "demo.c"));
   check "fingerprints: primaryLocationLineHash is present"
-    (Nat.lt 0 (String.length (jStr res ["partialFingerprints", "primaryLocationLineHash"])));
+    (Nat.lt 0 (Text.String.length (jStr res ["partialFingerprints", "primaryLocationLineHash"])));
   check "fingerprints: without line text the semantic id is the fallback"
-    (String.eq (jStr res ["partialFingerprints", "primaryLocationLineHash"])
+    (Text.String.eq (jStr res ["partialFingerprints", "primaryLocationLineHash"])
       (Scry.Identity.semanticId "c" finding "demo.c"));
 
   let textL := Scry.Sarif.renderSarifWithLines "c" "scry" origins pack
     [Scry.Sarif.SarifFinding.mk finding .true .none] .nil lineAt;
   jL ← parseOk "line-text run" textL;
   check "fingerprints: with line text the value is Scry.Identity.lineHash"
-    (String.eq (jStr (resultOf jL) ["partialFingerprints", "primaryLocationLineHash"])
+    (Text.String.eq (jStr (resultOf jL) ["partialFingerprints", "primaryLocationLineHash"])
       (Scry.Identity.lineHash "c" finding "  system(buf);  "));
 
   -- codeFlows: the source -> sink chain
@@ -130,7 +130,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   let steps := jList (nthJ threads 0) ["locations"];
   check "codeFlows: one location per path step" (Nat.beq (List.length steps) 4);
   check "codeFlows: every step has a physical location"
-    (List.all (fun s => Nat.lt 0 (jNat s ["location", "physicalLocation", "region", "startLine"])) steps);
+    (Text.List.all (fun s => Nat.lt 0 (jNat s ["location", "physicalLocation", "region", "startLine"])) steps);
   check "codeFlows: the last step is the sink"
     (Nat.beq (jNat (nthJ steps 3) ["location", "physicalLocation", "region", "startLine"]) 11);
   check "codeFlows: nestingLevel is 1 inside the callee"
@@ -166,16 +166,16 @@ def main : IO Unit := Sys.EIO.toIO (do
   check "run: truncation has one run-level notification"
     (Nat.beq (List.length (jList invT ["toolExecutionNotifications"])) 1);
   check "run: the notification names the budget rule"
-    (String.eq (jStr (nthJ (jList invT ["toolExecutionNotifications"]) 0)
+    (Text.String.eq (jStr (nthJ (jList invT ["toolExecutionNotifications"]) 0)
       ["descriptor", "id"]) "scry/budget/max-rounds");
   check "run: the notification carries the reason"
-    (String.contains (jStr (nthJ (jList invT ["toolExecutionNotifications"]) 0)
+    (Text.String.contains (jStr (nthJ (jList invT ["toolExecutionNotifications"]) 0)
       ["message", "text"]) "max-rounds");
   check "truncation: the finding is unchanged"
     (Bool.and
       (Nat.beq (List.length (jList (runOf jT) ["results"]))
         (List.length (jList (runOf j) ["results"])))
-      (String.eq (jStr resT ["ruleId"]) (jStr res ["ruleId"])));
+      (Text.String.eq (jStr resT ["ruleId"]) (jStr res ["ruleId"])));
 
   -- the existing CLI shape: the note arrives as an extra boundary result
   let budgetResult := Scry.Sarif.boundaryResultJson "scry/budget/max-rounds" .none "main" 0
@@ -189,5 +189,5 @@ def main : IO Unit := Sys.EIO.toIO (do
   check "run: promotion does not add a result"
     (Nat.beq (List.length (jList (runOf jA) ["results"])) 2);
   check "run: promotion leaves the finding's rule id alone"
-    (String.eq (jStr (resultOf jA) ["ruleId"]) "scry/c/command-injection")
+    (Text.String.eq (jStr (resultOf jA) ["ruleId"]) "scry/c/command-injection")
 )

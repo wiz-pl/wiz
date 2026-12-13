@@ -126,7 +126,7 @@ def Scry.AiDomain.Ai.max (a b : Nat) : Nat := match Nat.le a b with
   | .false => a
 /-- `2^w - 1`, the largest unsigned value of width `w`. -/
 def Scry.AiDomain.Ai.maxVal (w : Nat) : Nat := Nat.sub (Nat.pow 2 w) 1
-/-- Membership in a list of naturals (no `BEq` needed). -/
+/-- Membership in a list of naturals (no `Text.BEq` needed). -/
 def Scry.AiDomain.Ai.memNat (x : Nat) : List Nat → Bool
   | .nil => .false
   | .cons y ys => match Nat.beq x y with
@@ -145,7 +145,7 @@ inductive Scry.AiDomain.Interval where
   | bot
   | top
   | range (lo hi : Nat)
-  deriving Inhabited, BEq, Repr
+  deriving Text.Inhabited, Text.BEq, Text.Repr
 
 /-- `a ⊑ b`. -/
 def Scry.AiDomain.Interval.le : Scry.AiDomain.Interval → Scry.AiDomain.Interval → Bool
@@ -254,7 +254,7 @@ inductive Scry.AiDomain.Const where
   | cbot
   | known (n : Nat)
   | unknown
-  deriving Inhabited, BEq, Repr
+  deriving Text.Inhabited, Text.BEq, Text.Repr
 
 /-- `a ⊑ b`. -/
 def Scry.AiDomain.Const.le : Scry.AiDomain.Const → Scry.AiDomain.Const → Bool
@@ -313,7 +313,7 @@ inductive Scry.AiDomain.Null where
   | nul
   | nonNull
   | maybe
-  deriving Inhabited, BEq, Repr
+  deriving Text.Inhabited, Text.BEq, Text.Repr
 
 def Scry.AiDomain.Null.le : Scry.AiDomain.Null → Scry.AiDomain.Null → Bool
   | .nbot, _ => .true
@@ -379,7 +379,7 @@ structure Scry.AiDomain.Value where
   itv : Scry.AiDomain.Interval
   cst : Scry.AiDomain.Const
   nul : Scry.AiDomain.Null
-  deriving Inhabited, BEq, Repr
+  deriving Text.Inhabited, Text.BEq, Text.Repr
 
 /-- Tighten an interval by a known constant. -/
 def Scry.AiDomain.Value.norm (v : Scry.AiDomain.Value) : Scry.AiDomain.Value := match v.cst with
@@ -458,7 +458,7 @@ def Scry.AiDomain.AiEnv.set (x : Nat) (v : Scry.AiDomain.Value) : Scry.AiDomain.
 
 /-- All variables at `v`, in the order of `vars`. -/
 def Scry.AiDomain.AiEnv.allOf (vars : List Nat) (v : Scry.AiDomain.Value) : Scry.AiDomain.AiEnv :=
-  List.map (fun x => (x, v)) vars
+  Text.List.map (fun x => (x, v)) vars
 
 /-- The initial state of a function: every variable unknown (`Scry.AiDomain.Value.top`). -/
 def Scry.AiDomain.AiEnv.topOf (vars : List Nat) : Scry.AiDomain.AiEnv := Scry.AiDomain.AiEnv.allOf vars Scry.AiDomain.Value.top
@@ -468,7 +468,7 @@ def Scry.AiDomain.AiEnv.botOf (vars : List Nat) : Scry.AiDomain.AiEnv := Scry.Ai
 
 /-- Pointwise order. -/
 def Scry.AiDomain.AiEnv.le (a b : Scry.AiDomain.AiEnv) : Bool :=
-  List.all (fun p => Scry.AiDomain.Value.le p.2 (Scry.AiDomain.AiEnv.getD b p.1 Scry.AiDomain.Value.bot)) a
+  Text.List.all (fun p => Scry.AiDomain.Value.le p.2 (Scry.AiDomain.AiEnv.getD b p.1 Scry.AiDomain.Value.bot)) a
 
 /-- Is a variable present? -/
 def Scry.AiDomain.AiEnv.has (x : Nat) : Scry.AiDomain.AiEnv → Bool
@@ -480,18 +480,18 @@ def Scry.AiDomain.AiEnv.has (x : Nat) : Scry.AiDomain.AiEnv → Bool
 /-- Pointwise join, with the union of both key sets. The empty environment is `bot`. -/
 def Scry.AiDomain.AiEnv.join (a b : Scry.AiDomain.AiEnv) : Scry.AiDomain.AiEnv :=
   List.append
-    (List.map (fun p => (p.1, Scry.AiDomain.Value.join p.2 (Scry.AiDomain.AiEnv.getD b p.1 Scry.AiDomain.Value.bot))) a)
-    (List.filter (fun q => Bool.not (Scry.AiDomain.AiEnv.has q.1 a)) b)
+    (Text.List.map (fun p => (p.1, Scry.AiDomain.Value.join p.2 (Scry.AiDomain.AiEnv.getD b p.1 Scry.AiDomain.Value.bot))) a)
+    (Text.List.filter (fun q => Bool.not (Scry.AiDomain.AiEnv.has q.1 a)) b)
 
 /-- Pointwise widening, with the union of both key sets. -/
 def Scry.AiDomain.AiEnv.widen (a b : Scry.AiDomain.AiEnv) : Scry.AiDomain.AiEnv :=
   List.append
-    (List.map (fun p => (p.1, Scry.AiDomain.Value.widen p.2 (Scry.AiDomain.AiEnv.getD b p.1 Scry.AiDomain.Value.bot))) a)
-    (List.filter (fun q => Bool.not (Scry.AiDomain.AiEnv.has q.1 a)) b)
+    (Text.List.map (fun p => (p.1, Scry.AiDomain.Value.widen p.2 (Scry.AiDomain.AiEnv.getD b p.1 Scry.AiDomain.Value.bot))) a)
+    (Text.List.filter (fun q => Bool.not (Scry.AiDomain.AiEnv.has q.1 a)) b)
 
 /-- Pointwise narrowing (no new keys: narrowing only improves old bounds). -/
 def Scry.AiDomain.AiEnv.narrow (a b : Scry.AiDomain.AiEnv) : Scry.AiDomain.AiEnv :=
-  List.map (fun p => (p.1, Scry.AiDomain.Value.narrow p.2 (Scry.AiDomain.AiEnv.getD b p.1 Scry.AiDomain.Value.bot))) a
+  Text.List.map (fun p => (p.1, Scry.AiDomain.Value.narrow p.2 (Scry.AiDomain.AiEnv.getD b p.1 Scry.AiDomain.Value.bot))) a
 
 instance : Scry.AiDomain.Lattice Scry.AiDomain.AiEnv where
   bot := []

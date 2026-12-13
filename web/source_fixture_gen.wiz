@@ -45,7 +45,7 @@ def page0 : Web.Source.Model.Source.Page :=
 def hoverJson : String :=
   "{\"schema\":\"scry.source.answer/1\",\"request\":\"hover\",\"status\":\"ok\","
   ++ "\"fileId\":\"file_00000000000000f1\",\"span\":{\"start\":"
-  ++ Nat.repr sinkSpan.start ++ ",\"stop\":" ++ Nat.repr sinkSpan.stop ++ "},"
+  ++ Text.Nat.repr sinkSpan.start ++ ",\"stop\":" ++ Text.Nat.repr sinkSpan.stop ++ "},"
   ++ "\"spanText\":\"3:3-3:12\",\"title\":\"command-injection (warning)\","
   ++ "\"rule\":\"command-injection\",\"severity\":\"warning\","
   ++ "\"findingId\":\"f_00000000000000a1\",\"lines\":["
@@ -58,18 +58,18 @@ def hoverJson : String :=
 def infoJson : String :=
   "{\"schema\":\"scry.source.answer/1\",\"request\":\"info\",\"status\":\"ok\","
   ++ "\"fileId\":\"file_00000000000000f1\",\"span\":{\"start\":"
-  ++ Nat.repr sinkSpan.start ++ ",\"stop\":" ++ Nat.repr sinkSpan.stop ++ "},"
+  ++ Text.Nat.repr sinkSpan.start ++ ",\"stop\":" ++ Text.Nat.repr sinkSpan.stop ++ "},"
   ++ "\"spanText\":\"3:3-3:12\",\"title\":\"Info at 3:3-3:12\",\"rule\":\"\","
   ++ "\"severity\":\"\",\"findingId\":\"\",\"lines\":[],"
   ++ "\"rows\":[{\"kind\":\"sink\",\"node\":\"n0\",\"fileId\":\"file_00000000000000f1\","
-  ++ "\"span\":{\"start\":" ++ Nat.repr sinkSpan.start ++ ",\"stop\":"
-  ++ Nat.repr sinkSpan.stop ++ "},\"spanText\":\"3:3-3:12\",\"line\":3,\"column\":3,"
+  ++ "\"span\":{\"start\":" ++ Text.Nat.repr sinkSpan.start ++ ",\"stop\":"
+  ++ Text.Nat.repr sinkSpan.stop ++ "},\"spanText\":\"3:3-3:12\",\"line\":3,\"column\":3,"
   ++ "\"columns\":[[\"rule\",\"command-injection\"],[\"severity\",\"warning\"]]}],"
   ++ "\"findings\":[{\"id\":\"f_00000000000000a1\",\"fileId\":\"file_00000000000000f1\","
   ++ "\"path\":\"demo.c\",\"rule\":\"command-injection\",\"severity\":\"warning\","
   ++ "\"message\":\"hand-written fixture: attacker text reaches a command\","
-  ++ "\"span\":{\"start\":" ++ Nat.repr sinkSpan.start ++ ",\"stop\":"
-  ++ Nat.repr sinkSpan.stop ++ "},\"spanText\":\"3:3-3:12\",\"line\":3,\"column\":3,"
+  ++ "\"span\":{\"start\":" ++ Text.Nat.repr sinkSpan.start ++ ",\"stop\":"
+  ++ Text.Nat.repr sinkSpan.stop ++ "},\"spanText\":\"3:3-3:12\",\"line\":3,\"column\":3,"
   ++ "\"checked\":true,\"claimId\":\"\"}]}"
 
 def applyAnswer (s : Web.Source.Model.Source.Page) (json : String) : Web.Source.Model.Source.Page :=

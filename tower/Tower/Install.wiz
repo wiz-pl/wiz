@@ -24,34 +24,34 @@ structure Tower.Install.Want where
 
 def Tower.Install.lsRows : List String → List (String × String)
   | .nil => .nil
-  | .cons l rest => match String.splitOn l "\t" with
+  | .cons l rest => match Text.String.splitOn l "\t" with
     | .cons c (.cons r .nil) => (r, c) :> Tower.Install.lsRows rest
     | _ => Tower.Install.lsRows rest
 -- a peeled tag (`refs/tags/v1^{}`) is the commit of an annotated tag
 def Tower.Install.peel (rows : List (String × String)) : List (String × String) :=
-  let peeled := List.foldr (fun (p : String × String) (acc : List (String × String)) =>
-    match String.stripSuffix p.1 "^{}" with
+  let peeled := Text.List.foldr (fun (p : String × String) (acc : List (String × String)) =>
+    match Text.String.stripSuffix p.1 "^{}" with
     | .some r => (r, p.2) :> acc
     | .none => acc) (.nil : List (String × String)) rows;
-  List.foldr (fun (p : String × String) (acc : List (String × String)) =>
-    match String.endsWith p.1 "^{}" with
+  Text.List.foldr (fun (p : String × String) (acc : List (String × String)) =>
+    match Text.String.endsWith p.1 "^{}" with
     | .true => acc
-    | .false => (p.1, Tower.Basic.getD (String.lookup p.1 peeled) p.2) :> acc) (.nil : List (String × String)) rows
+    | .false => (p.1, Tower.Basic.getD (Text.String.lookup p.1 peeled) p.2) :> acc) (.nil : List (String × String)) rows
 -- the refs of the repository: (name, commit), tags peeled
 def Tower.Install.lsRemote (git : String) : Sys.EIO (List (String × String)) := do
   out ← Tower.Basic.run "git" ("ls-remote" :> git :> .nil);
-  Sys.EIO.pure (Tower.Install.peel (Tower.Install.lsRows (String.splitOn out "\n")))
+  Sys.EIO.pure (Tower.Install.peel (Tower.Install.lsRows (Text.String.splitOn out "\n")))
 
 -- a version tag `vX.Y.Z` as numbers
 def Tower.Install.allNats : List String → Option (List Nat)
   | .nil => .some .nil
-  | .cons s rest => match String.parseNat s with
+  | .cons s rest => match Text.String.parseNat s with
     | .none => .none
     | .some n => match Tower.Install.allNats rest with
       | .none => .none
       | .some ns => .some (n :> ns)
-def Tower.Install.versionOf (tag : String) : Option (List Nat) := match String.stripPrefix tag "v" with
-  | .some t => Tower.Install.allNats (String.splitOn t ".")
+def Tower.Install.versionOf (tag : String) : Option (List Nat) := match Text.String.stripPrefix tag "v" with
+  | .some t => Tower.Install.allNats (Text.String.splitOn t ".")
   | .none => .none
 def Tower.Install.versionLt : List Nat → List Nat → Bool
   | .nil, .cons _ _ => .true
@@ -61,7 +61,7 @@ def Tower.Install.latestGo : Option (String × List Nat) → List (String × Str
   | best, .nil => match best with
     | .some b => .some b.1
     | .none => .none
-  | best, .cons r rest => match String.stripPrefix r.1 "refs/tags/" with
+  | best, .cons r rest => match Text.String.stripPrefix r.1 "refs/tags/" with
     | .none => Tower.Install.latestGo best rest
     | .some t => match Tower.Install.versionOf t with
       | .none => Tower.Install.latestGo best rest
@@ -75,19 +75,19 @@ def Tower.Install.latestTag (refs : List (String × String)) : Option String := 
 
 -- the commit of a tag, a branch or a full ref name
 def Tower.Install.findRef (rs : List (String × String)) (ref : String) : Option String :=
-  match String.lookup ("refs/tags/" & ref) rs with
+  match Text.String.lookup ("refs/tags/" & ref) rs with
   | .some c => .some c
-  | .none => match String.lookup ("refs/heads/" & ref) rs with
+  | .none => match Text.String.lookup ("refs/heads/" & ref) rs with
     | .some c => .some c
-    | .none => String.lookup ref rs
+    | .none => Text.String.lookup ref rs
 
 -- tags that name a snapshot's commit rather than a release of their own
 def Tower.Install.snapshotNamer (ref : String) : Bool :=
-  Bool.or (String.startsWith ref "keep/") (Bool.or (String.startsWith ref "snapshot-") (String.eq ref "nightly"))
+  Bool.or (Text.String.startsWith ref "keep/") (Bool.or (Text.String.startsWith ref "snapshot-") (Text.String.eq ref "nightly"))
 
 -- What a spec asks for, resolved against the repository's refs.
 def Tower.Install.resolveSpec (s : Tower.Basic.Settings) (spec : String) : Sys.EIO Tower.Install.Want :=
-  match String.splitOn spec "@" with
+  match Text.String.splitOn spec "@" with
   | .cons r (.cons c .nil) => Sys.EIO.pure (Tower.Install.Want.mk r (.some c) .none .none)
   | _ => do
     refs ← Sys.EIO.lift (Tower.Install.lsRemote s.git);
@@ -97,16 +97,16 @@ def Tower.Install.resolveSpec (s : Tower.Basic.Settings) (spec : String) : Sys.E
     let listed := (match refs with
       | .ok rs => ""
       | .error e => " (could not list it)" : String);
-    match String.eq spec "nightly" with
+    match Text.String.eq spec "nightly" with
     | .true => match Tower.Install.findRef rs s.nightlyRef with
       -- the tag `nightly` (when there is one): the newest commit whose CI passed, with a
       -- complete snapshot; nightly's commit for every source (Nix and source installs
       -- too), else the branch's tip
-      | .some c => match String.lookup "refs/tags/nightly" rs with
+      | .some c => match Text.String.lookup "refs/tags/nightly" rs with
         | .some t => Sys.EIO.pure (Tower.Install.Want.mk s.nightlyRef (.some t) .none (.some t))
         | .none => Sys.EIO.pure (Tower.Install.Want.mk s.nightlyRef (.some c) .none .none)
       | .none => Sys.EIO.fail ("nightly: no branch " & s.nightlyRef & " in " & s.git & listed)
-    | .false => match String.eq spec "stable" with
+    | .false => match Text.String.eq spec "stable" with
     | .true => match refs with
       | .error e => Sys.EIO.fail ("stable: " & e)
       | .ok rs => match Tower.Install.latestTag rs with
@@ -114,12 +114,12 @@ def Tower.Install.resolveSpec (s : Tower.Basic.Settings) (spec : String) : Sys.E
         | .none => Sys.EIO.fail ("stable: no release tags (vX.Y.Z) in " & s.git & " yet; use nightly")
     | .false => match Tower.Install.findRef rs spec with
       -- a tag has its own release, except the tags that name a snapshot's commit
-      | .some c => Sys.EIO.pure (Tower.Install.Want.mk spec (.some c) (match String.lookup ("refs/tags/" & spec) rs with
+      | .some c => Sys.EIO.pure (Tower.Install.Want.mk spec (.some c) (match Text.String.lookup ("refs/tags/" & spec) rs with
         | .some x => match Tower.Install.snapshotNamer spec with
           | .true => .none
           | .false => .some spec
         | .none => .none) .none)
-      | .none => match Bool.and (Tower.Basic.isHex spec) (Nat.le 7 (String.length spec)) with
+      | .none => match Bool.and (Tower.Basic.isHex spec) (Nat.le 7 (Text.String.length spec)) with
         | .true => Sys.EIO.pure (Tower.Install.Want.mk spec (.some spec) .none .none)
         | .false => Sys.EIO.fail (spec & ": no such tag or branch in " & s.git)
 
@@ -128,19 +128,19 @@ def Tower.Install.resolveSpec (s : Tower.Basic.Settings) (spec : String) : Sys.E
 -- the flags one setting stands for: `-I` for a search path (`root`), the bare
 -- `--region-cache` when it is on, and `--KEY VALUE` otherwise
 def Tower.Install.flagWord (k v : String) : String :=
-  match String.eq k "root" with
+  match Text.String.eq k "root" with
   | .true => " -I " & Tower.Basic.shQuote v
-  | .false => match String.eq k "region-cache" with
-    | .true => match String.eq v "true" with
+  | .false => match Text.String.eq k "region-cache" with
+    | .true => match Text.String.eq v "true" with
       | .true => " --region-cache"
       | .false => ""
     | .false => " --" & k & " " & Tower.Basic.shQuote v
 
 -- the flag words a wrapper passes (` --cflags '…'`; `root` and `cache-ro` may repeat)
 def Tower.Install.flagWords (flags : List (String × String)) : String :=
-  String.join (List.map (fun (k : String) =>
-    String.join (List.map (fun (p : String × String) => Tower.Install.flagWord p.1 p.2)
-      (List.filter (fun (p : String × String) => String.eq p.1 k) flags))) Tower.Basic.flagKeys)
+  Text.String.join (Text.List.map (fun (k : String) =>
+    Text.String.join (Text.List.map (fun (p : String × String) => Tower.Install.flagWord p.1 p.2)
+      (Text.List.filter (fun (p : String × String) => Text.String.eq p.1 k) flags))) Tower.Basic.flagKeys)
 
 -- `bin/wiz` and `bin/grail` of a toolchain whose binaries are in `binDir`, whose
 -- standard library is `lib` and whose read-only cache is `cache` (it is at `cacheHave`
@@ -167,16 +167,16 @@ def Tower.Install.arch : Sys.EIO String := do
 
 -- the flake reference of a commit
 def Tower.Install.flakeRef (flake commit : String) : String :=
-  match Bool.or (String.startsWith flake "github:") (String.startsWith flake "gitlab:") with
+  match Bool.or (Text.String.startsWith flake "github:") (Text.String.startsWith flake "gitlab:") with
   | .true => flake & "/" & commit
-  | .false => match String.containsChar flake (Char.mk 63) with
+  | .false => match Text.String.containsChar flake (Char.mk 63) with
     | .true => flake & "&rev=" & commit
     | .false => flake & "?rev=" & commit
 
 -- the official flakes: the current one and the pre-move name, which settings saved before
 -- the move to wiz-pl still hold (GitHub redirects it)
 def Tower.Install.officialFlake (flake : String) : Bool :=
-  Bool.or (String.eq flake "github:wiz-pl/wiz") (String.eq flake "github:badly-drawn-wizards/wiz")
+  Bool.or (Text.String.eq flake "github:wiz-pl/wiz") (Text.String.eq flake "github:badly-drawn-wizards/wiz")
 
 def Tower.Install.cachixOptions (s : Tower.Basic.Settings) : List String :=
   match Tower.Install.officialFlake s.flake with
@@ -191,7 +191,7 @@ def Tower.Install.nixArgs : List String := "--extra-experimental-features" :> "n
 def Tower.Install.nixRealise (s : Tower.Basic.Settings) (commit : String) : Sys.EIO String := do
   let ref := Tower.Install.flakeRef s.flake commit & "#wiz";
   Tower.Basic.note ("nix build " & ref);
-  Tower.Basic.run "nix" (List.concat (Tower.Install.nixArgs :> ("build" :> "--no-link" :> "--print-out-paths" :> .nil) :>
+  Tower.Basic.run "nix" (Text.List.concat (Tower.Install.nixArgs :> ("build" :> "--no-link" :> "--print-out-paths" :> .nil) :>
     Tower.Install.cachixOptions s :> (ref :> .nil) :> .nil))
 
 -- make `tc` a Nix toolchain on `storePath`: `nix` is a GC root, `bin` and `share` point into it
@@ -204,9 +204,9 @@ def Tower.Install.nixLink (tc storePath : String) : Sys.EIO Unit := do
 
 -- fetch a URL or a local file (`file://`, a path) to `dst`
 def Tower.Install.fetch (url dst : String) : Sys.EIO Unit :=
-  let loc := (match String.stripPrefix url "file://" with
+  let loc := (match Text.String.stripPrefix url "file://" with
     | .some p => .some p
-    | .none => match Bool.or (String.startsWith url "/") (String.startsWith url ".") with
+    | .none => match Bool.or (Text.String.startsWith url "/") (Text.String.startsWith url ".") with
       | .true => .some url
       | .false => .none : Option String);
   match loc with
@@ -223,8 +223,8 @@ def Tower.Install.fetch (url dst : String) : Sys.EIO Unit :=
 
 def Tower.Install.tarballName (a : String) : String := "wiz-" & a & "-linux.tar.gz"
 
-def Tower.Install.firstWord (s : String) : String := match String.splitOn (String.trim s) " " with
-  | .cons w _ => String.trim w
+def Tower.Install.firstWord (s : String) : String := match Text.String.splitOn (Text.String.trim s) " " with
+  | .cons w _ => Text.String.trim w
   | .nil => ""
 
 def Tower.Install.firstDir (x : String) : List String → Sys.EIO (Option String)
@@ -248,28 +248,28 @@ structure Tower.Install.TarMember where
 -- Could `name` be written outside the extraction root? An absolute name and any `..`
 -- component are refused (the root itself is `.` and stays inside).
 def Tower.Install.safeMemberName (name : String) : Bool :=
-  Bool.and (Bool.not (String.startsWith name "/"))
-    (Bool.and (Bool.not (String.eq name ".."))
-      (Bool.not (List.any (fun (c : String) => String.eq c "..") (String.splitOn name "/"))))
+  Bool.and (Bool.not (Text.String.startsWith name "/"))
+    (Bool.and (Bool.not (Text.String.eq name ".."))
+      (Bool.not (Text.List.any (fun (c : String) => Text.String.eq c "..") (Text.String.splitOn name "/"))))
 
 -- what follows the first `sep` in `s` (with `sep` kept when the field contains it)
-def Tower.Install.afterSep (s sep : String) : Option String := match String.splitOn s sep with
+def Tower.Install.afterSep (s sep : String) : Option String := match Text.String.splitOn s sep with
   | .nil => .none
   | .cons _ rest => match rest with
     | .nil => .none
-    | .cons _ _ => .some (String.intercalate sep rest)
+    | .cons _ _ => .some (Text.String.intercalate sep rest)
 
 -- the components that name a directory here (empty components and `.` do not)
 def Tower.Install.pathDepth : List String → Nat
   | .nil => .zero
-  | .cons c rest => match Bool.or (String.isEmpty c) (String.eq c ".") with
+  | .cons c rest => match Bool.or (Text.String.isEmpty c) (Text.String.eq c ".") with
     | .true => Tower.Install.pathDepth rest
     | .false => Nat.succ (Tower.Install.pathDepth rest)
 
 -- How many directories above the extraction root a member's own directory is (`0` at
 -- the root): `usr/lib/x` is 2 deep.
 def Tower.Install.memberDepth (name : String) : Nat :=
-  match List.reverse (String.splitOn name "/") with
+  match Text.List.reverse (Text.String.splitOn name "/") with
   | .cons _ dirs => Tower.Install.pathDepth dirs
   | .nil => .zero
 
@@ -278,11 +278,11 @@ def Tower.Install.memberDepth (name : String) : Nat :=
 -- This is lexical (a target that is itself a link is checked as a link of its own).
 def Tower.Install.insideFrom : List String → Nat → Bool
   | .nil, _ => .true
-  | .cons c rest, depth => match String.eq c ".." with
+  | .cons c rest, depth => match Text.String.eq c ".." with
     | .true => match depth with
       | .zero => .false
       | .succ d => Tower.Install.insideFrom rest d
-    | .false => match Bool.or (String.isEmpty c) (String.eq c ".") with
+    | .false => match Bool.or (Text.String.isEmpty c) (Text.String.eq c ".") with
       | .true => Tower.Install.insideFrom rest depth
       | .false => Tower.Install.insideFrom rest (Nat.succ depth)
 
@@ -290,25 +290,25 @@ def Tower.Install.insideFrom : List String → Nat → Bool
 -- (`depth`), never climbs above the extraction root: `usr/lib/x -> ../../lib/y` is
 -- `usr/lib/y` (inside), while a link one level down may not use two `..`.
 def Tower.Install.safeSymlink (depth : Nat) (target : String) : Bool :=
-  Bool.and (Bool.not (String.isEmpty target))
-    (Bool.and (Bool.not (String.startsWith target "/"))
-      (Tower.Install.insideFrom (String.splitOn target "/") depth))
+  Bool.and (Bool.not (Text.String.isEmpty target))
+    (Bool.and (Bool.not (Text.String.startsWith target "/"))
+      (Tower.Install.insideFrom (Text.String.splitOn target "/") depth))
 
 -- A hardlink target is another archive member's name, relative to the archive root (and
 -- `--strip-components`, when used, applies to it too), so it may not be absolute or
 -- contain `..` at all. Nothing legitimate needs either.
 def Tower.Install.safeHardlink (target : String) : Bool :=
-  Bool.and (Bool.not (String.isEmpty target))
-    (Bool.and (Bool.not (String.startsWith target "/"))
-      (Bool.not (List.any (fun (c : String) => String.eq c "..") (String.splitOn target "/"))))
+  Bool.and (Bool.not (Text.String.isEmpty target))
+    (Bool.and (Bool.not (Text.String.startsWith target "/"))
+      (Bool.not (Text.List.any (fun (c : String) => Text.String.eq c "..") (Text.String.splitOn target "/"))))
 
 -- the members that the paired name and verbose listings describe
 def Tower.Install.tarMembers : List String → List String → List Tower.Install.TarMember
   | .cons n ns, .cons v vs =>
-    let kind := String.take 1 v;
-    let target := (match String.eq kind "l" with
+    let kind := Text.String.take 1 v;
+    let target := (match Text.String.eq kind "l" with
       | .true => Tower.Basic.getD (Tower.Install.afterSep v " -> ") ""
-      | .false => match String.eq kind "h" with
+      | .false => match Text.String.eq kind "h" with
         | .true => Tower.Basic.getD (Tower.Install.afterSep v " link to ") ""
         | .false => "" : String);
     Tower.Install.TarMember.mk n kind target :> Tower.Install.tarMembers ns vs
@@ -317,7 +317,7 @@ def Tower.Install.tarMembers : List String → List String → List Tower.Instal
 -- `tar`'s listing of `file`, one member per line
 def Tower.Install.tarListing (flags file : String) : Sys.EIO (List String) := do
   out ← Tower.Basic.run "tar" (flags :> file :> .nil);
-  Sys.EIO.pure (List.filter (fun (l : String) => Bool.not (String.isEmpty l)) (String.splitOn out "\n"))
+  Sys.EIO.pure (Text.List.filter (fun (l : String) => Bool.not (Text.String.isEmpty l)) (Text.String.splitOn out "\n"))
 
 -- The first member that may not be unpacked, described, or `none`: a name that is
 -- absolute or has a `..` component; a symlink whose target is absolute or climbs above
@@ -327,15 +327,15 @@ def Tower.Install.unsafeMember : List Tower.Install.TarMember → Option String
   | .nil => .none
   | .cons m rest => match Tower.Install.safeMemberName m.name with
     | .false => .some ("'" & m.name & "' would be written outside the extraction directory (an absolute path or a `..` component)")
-    | .true => match String.eq m.kind "-" with
+    | .true => match Text.String.eq m.kind "-" with
       | .true => Tower.Install.unsafeMember rest
-      | .false => match String.eq m.kind "d" with
+      | .false => match Text.String.eq m.kind "d" with
         | .true => Tower.Install.unsafeMember rest
-        | .false => match String.eq m.kind "l" with
+        | .false => match Text.String.eq m.kind "l" with
           | .true => match Tower.Install.safeSymlink (Tower.Install.memberDepth m.name) m.target with
             | .true => Tower.Install.unsafeMember rest
             | .false => .some ("'" & m.name & "' -> '" & m.target & "' would be written outside the extraction directory (an absolute or escaping symlink)")
-          | .false => match String.eq m.kind "h" with
+          | .false => match Text.String.eq m.kind "h" with
             | .true => match Tower.Install.safeHardlink m.target with
               | .true => Tower.Install.unsafeMember rest
               | .false => .some ("'" & m.name & "' is a hardlink to '" & m.target & "', an absolute or escaping member name")
@@ -352,7 +352,7 @@ def Tower.Install.checkTarball (url file : String) : Sys.EIO Unit := do
   kinds ← Tower.Install.tarListing "-tvzf" file;
   (match Nat.beq (List.length names) (List.length kinds) with
     | .false => Sys.EIO.fail (url & ": tar -t: the name and type listings disagree (" &
-        Nat.repr (List.length names) & " vs " & Nat.repr (List.length kinds) & " entries)")
+        Text.Nat.repr (List.length names) & " vs " & Text.Nat.repr (List.length kinds) & " entries)")
     | .true => Sys.EIO.pure () : Sys.EIO Unit);
   (match Tower.Install.unsafeMember (Tower.Install.tarMembers names kinds) with
     | .some why => Sys.EIO.fail (url & ": refusing to unpack: " & why)
@@ -381,7 +381,7 @@ def Tower.Install.releaseFetch (s : Tower.Basic.Settings) (tag work : String) (m
       gotText ← Tower.Basic.run "sha256sum" (file :> .nil);
       let want := Tower.Install.firstWord wantText;
       let got := Tower.Install.firstWord gotText;
-      match String.eq want got with
+      match Text.String.eq want got with
       | .true => Sys.EIO.pure ()
       | .false => Sys.EIO.fail (url & ": sha256 " & got & ", expected " & want) : Sys.EIO Unit);
   Tower.Install.checkTarball url file;
@@ -403,36 +403,36 @@ def Tower.Install.releaseFetch (s : Tower.Basic.Settings) (tag work : String) (m
 -- the snapshots the repository lists: (full commit, tag name)
 def Tower.Install.snapshots : List (String × String) → List (String × String)
   | .nil => .nil
-  | .cons r rest => match String.stripPrefix r.1 "refs/tags/snapshot-" with
+  | .cons r rest => match Text.String.stripPrefix r.1 "refs/tags/snapshot-" with
     | .some c => (c, "snapshot-" & c) :> Tower.Install.snapshots rest
     | .none => Tower.Install.snapshots rest
 
 def Tower.Install.shortList : List (String × String) → List String
   | .nil => .nil
-  | .cons m rest => String.take 12 m.1 :> Tower.Install.shortList rest
+  | .cons m rest => Text.String.take 12 m.1 :> Tower.Install.shortList rest
 
 -- The release tag of the snapshot of `commit`: a full sha names it directly (no `git
 -- ls-remote` needed); a shorter one is looked up among the snapshot tags.
 def Tower.Install.snapshotTag (refs : Except String (List (String × String))) (commit : String) : Except String String :=
-  match Nat.beq (String.length commit) 40 with
+  match Nat.beq (Text.String.length commit) 40 with
   | .true => .ok ("snapshot-" & commit)
   | .false => match refs with
     | .error e => .error (commit & ": a short commit, and the snapshots could not be listed (" & e & "); use the full sha")
-    | .ok rs => match List.filter (fun (m : String × String) => String.startsWith m.1 commit) (Tower.Install.snapshots rs) with
+    | .ok rs => match Text.List.filter (fun (m : String × String) => Text.String.startsWith m.1 commit) (Tower.Install.snapshots rs) with
       | .nil => .error (commit & ": no snapshot")
       | .cons m .nil => .ok m.2
-      | ms => .error (commit & ": ambiguous, snapshots " & String.intercalate ", " (Tower.Install.shortList ms))
+      | ms => .error (commit & ": ambiguous, snapshots " & Text.String.intercalate ", " (Tower.Install.shortList ms))
 
 -- a ref that keeps its commit's snapshot: the tag nightly, keep/… and v* tags
-def Tower.Install.keeps (r : String) : Bool := match String.stripPrefix r "refs/tags/" with
+def Tower.Install.keeps (r : String) : Bool := match Text.String.stripPrefix r "refs/tags/" with
   | .none => .false
-  | .some t => Bool.or (String.eq t "nightly") (Bool.or (String.startsWith t "keep/") (match Tower.Install.versionOf t with
+  | .some t => Bool.or (Text.String.eq t "nightly") (Bool.or (Text.String.startsWith t "keep/") (match Tower.Install.versionOf t with
     | .some v => .true
     | .none => .false))
 
 def Tower.Install.namedList : List (String × String) → List String
   | .nil => .nil
-  | .cons p rest => (String.drop 10 p.1 & " (master@" & p.2 & ")") :> Tower.Install.namedList rest
+  | .cons p rest => (Text.String.drop 10 p.1 & " (master@" & p.2 & ")") :> Tower.Install.namedList rest
 
 -- what is retained: the tag `nightly`, the snapshots kept by a `v*` or `keep/…` tag, and
 -- how many others
@@ -440,16 +440,16 @@ def Tower.Install.retained (s : Tower.Basic.Settings) (refs : Except String (Lis
   | .error e => ""
   | .ok rs =>
     let snaps := Tower.Install.snapshots rs;
-    let has := (fun (c : String) => List.any (fun (p : String × String) => String.eq p.1 c) snaps);
-    let named := List.filter (fun (p : String × String) => Bool.and (Tower.Install.keeps p.1) (has p.2)) rs;
-    let others := List.length (List.filter (fun (p : String × String) =>
-      Bool.not (List.any (fun (q : String × String) => String.eq q.2 p.1) named)) snaps);
-    "\n  retained: " & (match List.isEmpty named with
+    let has := (fun (c : String) => Text.List.any (fun (p : String × String) => Text.String.eq p.1 c) snaps);
+    let named := Text.List.filter (fun (p : String × String) => Bool.and (Tower.Install.keeps p.1) (has p.2)) rs;
+    let others := List.length (Text.List.filter (fun (p : String × String) =>
+      Bool.not (Text.List.any (fun (q : String × String) => Text.String.eq q.2 p.1) named)) snaps);
+    "\n  retained: " & (match Text.List.isEmpty named with
       | .true => "no named snapshots"
-      | .false => String.intercalate ", " (Tower.Install.namedList named)) &
+      | .false => Text.String.intercalate ", " (Tower.Install.namedList named)) &
       (match Nat.beq others 0 with
         | .true => ""
-        | .false => ", and " & Nat.repr others & " recent master commit" & (match Nat.beq others 1 with
+        | .false => ", and " & Text.Nat.repr others & " recent master commit" & (match Nat.beq others 1 with
           | .true => ""
           | .false => "s") & " (`git ls-remote " & s.git & " 'refs/tags/snapshot-*'`)")
 
@@ -475,7 +475,7 @@ def Tower.Install.releaseOf (s : Tower.Basic.Settings) (spec work : String) (w :
     | .none => Sys.EIO.fail (spec & ": no commit")
     | .some c => do
       -- the repository's refs, once, for a short sha and for the error
-      refs ← (match Nat.beq (String.length c) 40 with
+      refs ← (match Nat.beq (Text.String.length c) 40 with
         | .true => Sys.EIO.pure (.error "not listed")
         | .false => Sys.EIO.lift (Tower.Install.lsRemote s.git) : Sys.EIO (Except String (List (String × String))));
       match Tower.Install.snapshotTag refs c with
@@ -514,7 +514,7 @@ def Tower.Install.sourceBuild (s : Tower.Basic.Settings) (w : Tower.Install.Want
   (match lake with
     | .true => Sys.EIO.pure ()
     | .false => Sys.EIO.fail "building from source needs `lake` (install elan: https://github.com/leanprover/elan)" : Sys.EIO Unit);
-  Tower.Basic.note ("lake build wiz grail (at " & String.take 12 commit & "; this takes a while the first time)");
+  Tower.Basic.note ("lake build wiz grail (at " & Text.String.take 12 commit & "; this takes a while the first time)");
   -- (without the Lean variables of the environment tower runs in)
   c ← Tower.Basic.runOpts (Tower.Basic.unsetAll Tower.Basic.leanVars (Sys.SpawnOptions.inDir src Sys.SpawnOptions.default)) "lake" ("build" :> "wiz" :> "grail" :> .nil);
   Tower.Install.layoutFrom src tc commit;
@@ -522,7 +522,7 @@ def Tower.Install.sourceBuild (s : Tower.Basic.Settings) (w : Tower.Install.Want
   Sys.EIO.pure commit
 
 -- the sources to try, in order
-def Tower.Install.candidates (src : String) (w : Tower.Install.Want) : Sys.EIO (List String) := match String.eq src "auto" with
+def Tower.Install.candidates (src : String) (w : Tower.Install.Want) : Sys.EIO (List String) := match Text.String.eq src "auto" with
   | .false => Sys.EIO.pure (src :> .nil)
   | .true => do
     n ← Tower.Basic.have "nix";
@@ -533,32 +533,32 @@ def Tower.Install.candidates (src : String) (w : Tower.Install.Want) : Sys.EIO (
 
 -- one source: the info to record, and a store path for a Nix toolchain
 def Tower.Install.realise (s : Tower.Basic.Settings) (spec how : String) (w : Tower.Install.Want) (flags : List (String × String)) (work tc : String) : Sys.EIO (Tower.Basic.Info × Option String) :=
-  match String.eq how "nix" with
+  match Text.String.eq how "nix" with
   | .true => match w.commit with
     | .none => Sys.EIO.fail "nix: no commit"
     | .some commit => do
       path ← Tower.Install.nixRealise s commit;
       Tower.Basic.createDirAll tc;
       Sys.EIO.pure (Tower.Basic.Info.mk spec "nix" w.ref commit "" .nil, .some path)
-  | .false => match String.eq how "release" with
+  | .false => match Text.String.eq how "release" with
   | .true => do
       d ← Tower.Install.releaseOf s spec work w;
       Sys.FS.rename d tc;
       rev ← Tower.Basic.readFileD (Sys.Path.join tc "share/wiz/REVISION");
-      let commit := (match String.isEmpty (String.trim rev) with
+      let commit := (match Text.String.isEmpty (Text.String.trim rev) with
         | .true => Tower.Basic.getD w.commit ""
-        | .false => String.trim rev);
+        | .false => Text.String.trim rev);
       Sys.EIO.pure (Tower.Basic.Info.mk spec "release" w.ref commit "" flags, .none)
-  | .false => match String.eq how "source" with
+  | .false => match Text.String.eq how "source" with
   | .true => do
     Tower.Basic.createDirAll tc;
     commit ← Tower.Install.sourceBuild s w work tc;
     Sys.EIO.pure (Tower.Basic.Info.mk spec "source" w.ref commit "" flags, .none)
   | .false => Sys.EIO.fail ("unknown source " & how)
 
-def Tower.Install.short (i : Tower.Basic.Info) : String := match String.isEmpty i.commit with
+def Tower.Install.short (i : Tower.Basic.Info) : String := match Text.String.isEmpty i.commit with
   | .true => ""
-  | .false => "@" & String.take 12 i.commit
+  | .false => "@" & Text.String.take 12 i.commit
 
 -- put a realised toolchain in place
 def Tower.Install.finish (e : Tower.Basic.TEnv) (spec final work tc : String) (r : Tower.Basic.Info × Option String) : Sys.EIO String := do
@@ -586,7 +586,7 @@ def Tower.Install.finish (e : Tower.Basic.TEnv) (spec final work tc : String) (r
 -- try each source in turn; `errs` are the failures so far
 def Tower.Install.tryAll (e : Tower.Basic.TEnv) (s : Tower.Basic.Settings) (spec final : String) (w : Tower.Install.Want) (flags : List (String × String))
     (many : Bool) : List String → List String → Sys.EIO String
-  | .nil, errs => Sys.EIO.fail (String.intercalate "\n" errs)
+  | .nil, errs => Sys.EIO.fail (Text.String.intercalate "\n" errs)
   | .cons how rest, errs => do
     work ← Sys.check (Tower.Basic.TEnv.toolchains e) (Sys.FS.mkdtempRaw (Sys.Path.join (Tower.Basic.TEnv.toolchains e) (".tmp-" & Tower.Basic.tcName spec & "-")));
     let tc := Sys.Path.join work "tc";
@@ -610,8 +610,8 @@ def Tower.Install.install (e : Tower.Basic.TEnv) (spec : String) (source : Optio
   | .true => Sys.EIO.pure final
   | .false => do
     w ← Tower.Install.resolveSpec s spec;
-    let flags := List.append (List.filter (fun (p : String × String) =>
-      Bool.not (List.any (fun (q : String × String) => String.eq q.1 p.1) extraFlags)) s.flags) extraFlags;
+    let flags := List.append (Text.List.filter (fun (p : String × String) =>
+      Bool.not (Text.List.any (fun (q : String × String) => Text.String.eq q.1 p.1) extraFlags)) s.flags) extraFlags;
     cands ← Tower.Install.candidates (Tower.Basic.getD source s.source) w;
     Tower.Basic.createDirAll (Tower.Basic.TEnv.toolchains e);
     Tower.Install.tryAll e s spec final w flags (Nat.lt 1 (List.length cands)) cands .nil

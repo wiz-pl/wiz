@@ -92,17 +92,17 @@ partial def txsTo (s : Scry.Quire.QSnapshot) (last : Nat) (i : Nat) : List Scry.
 
 /-- Every outcome is `committed`. -/
 def allSucceeded (os : List Scry.QuireStorage.Outcome) : Bool :=
-  List.all (fun o => succeeded o) os
+  Text.List.all (fun o => succeeded o) os
 
 /-- The number of committed outcomes. -/
 def countCommitted (os : List Scry.QuireStorage.Outcome) : Nat :=
-  List.foldl (fun n o => match o with
+  Text.List.foldl (fun n o => match o with
     | .committed _ => Nat.succ n
     | .rejected _ => n) 0 os
 
 /-- The number of rejected outcomes. -/
 def countRejected (os : List Scry.QuireStorage.Outcome) : Nat :=
-  List.foldl (fun n o => match o with
+  Text.List.foldl (fun n o => match o with
     | .committed _ => n
     | .rejected _ => Nat.succ n) 0 os
 

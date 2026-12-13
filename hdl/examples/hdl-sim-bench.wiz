@@ -158,7 +158,7 @@ def say (net : Hdl.Core.Netlist) (ys : List (List Nat)) : IO Unit :=
 def main : IO Unit := do
   args ← IO.args;
   let mode := Hdl.Core.nthD "check" args 0;
-  let n := (match String.parseNat (Hdl.Core.nthD "" args 1) with
+  let n := (match Text.String.parseNat (Hdl.Core.nthD "" args 1) with
     | .some k => k
     | .none => 20000);
   let d := Hdl.Core.Circuit.design "top" top;
@@ -172,9 +172,9 @@ def main : IO Unit := do
       | .true => say net (Hdl.Sim.Core.Design.simFast d ins)
       | .false => do
         let f := Hdl.Sim.Core.Design.simFast d ins;
-        IO.println ("fast = value: " <+> (match BEq.beq f (Hdl.Core.Design.runLeaves d ins) with
+        IO.println ("fast = value: " <+> (match Text.BEq.beq f (Hdl.Core.Design.runLeaves d ins) with
           | .true => "yes"
-          | .false => "NO") <+> ", fast = net: " <+> (match BEq.beq f (Hdl.Core.Netlist.simulate net ins) with
+          | .false => "NO") <+> ", fast = net: " <+> (match Text.BEq.beq f (Hdl.Core.Netlist.simulate net ins) with
           | .true => "yes"
           | .false => "NO"));
         say net f

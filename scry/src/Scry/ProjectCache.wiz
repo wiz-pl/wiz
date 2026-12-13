@@ -111,9 +111,9 @@ def Scry.ProjectCache.CacheBackend.show : Scry.ProjectCache.CacheBackend → Str
   | .quire => "quire"
 
 def Scry.ProjectCache.CacheBackend.ofName (s : String) : Option Scry.ProjectCache.CacheBackend :=
-  match String.eq s "json" with
+  match Text.String.eq s "json" with
   | .true => .some .json
-  | .false => match String.eq s "quire" with
+  | .false => match Text.String.eq s "quire" with
     | .true => .some .quire
     | .false => .none
 
@@ -167,7 +167,7 @@ def Scry.ProjectCache.CacheStats.hitOne (s : Scry.ProjectCache.CacheStats) : Scr
     (Nat.succ s.files) "hit" s.lowerHit s.lowerMiss s.lowerWrite s.lowerCorrupt
 
 def Scry.ProjectCache.CacheStats.missOne (s : Scry.ProjectCache.CacheStats) (reason : String) : Scry.ProjectCache.CacheStats :=
-  let corrupt := match String.eq reason "corrupt" with
+  let corrupt := match Text.String.eq reason "corrupt" with
     | .true => Nat.succ s.corrupt
     | .false => s.corrupt;
   Scry.ProjectCache.CacheStats.mk s.enabled s.dir s.hit (Nat.succ s.miss) s.write corrupt
@@ -184,7 +184,7 @@ def Scry.ProjectCache.CacheStats.lowerHitOne (s : Scry.ProjectCache.CacheStats) 
 
 /-- A lowering-cache miss; `corrupt` increments the corruption counter too. -/
 def Scry.ProjectCache.CacheStats.lowerMissOne (s : Scry.ProjectCache.CacheStats) (reason : String) : Scry.ProjectCache.CacheStats :=
-  let corrupt := match String.eq reason "corrupt" with
+  let corrupt := match Text.String.eq reason "corrupt" with
     | .true => Nat.succ s.lowerCorrupt
     | .false => s.lowerCorrupt;
   Scry.ProjectCache.CacheStats.mk s.enabled s.dir s.hit s.miss s.write s.corrupt s.files s.reason
@@ -219,7 +219,7 @@ def Scry.ProjectCache.projectCacheFrontend : String := "cst-1 ts-0.27.2 c-0.24.2
 /-- One length-prefixed key field: a field that contains the `\u{0}` separator (or the
 digit/colon prefix) cannot make two different inputs share a key. -/
 def Scry.ProjectCache.cacheKeyField (s : String) : String :=
-  String.append (Nat.repr (String.length s)) (String.append ":" s)
+  String.append (Text.Nat.repr (Text.String.length s)) (String.append ":" s)
 
 /-- A cache key: the format salt, the frontend stamp, the resolved source path, the path
 the CST was built with (it is interned in the store's path table), the source text, the
@@ -230,8 +230,8 @@ def Scry.ProjectCache.cacheKeyFor (frontend path storedPath text : String) (flag
   let system := match keepSystem with | .true => "keep-system" | .false => "blank-system";
   let fields := List.append [Scry.ProjectCache.projectCacheMagic, frontend, path, storedPath, text]
     (List.append flags [mode, system]);
-  let body := String.intercalate "\u{0}" (List.map Scry.ProjectCache.cacheKeyField fields);
-  Nat.repr (Scry.Identity.fnv body)
+  let body := Text.String.intercalate "\u{0}" (Text.List.map Scry.ProjectCache.cacheKeyField fields);
+  Text.Nat.repr (Scry.Identity.fnv body)
 
 /-- The cache key of a translation unit under this build's frontend. `path` is the
 resolved source path and `storedPath` the spelling `Scry.Native.toCstStore` interns. -/
@@ -242,19 +242,19 @@ def Scry.ProjectCache.cacheKey (path storedPath text : String) (flags : List Str
 
 /-- The validation digest: the preprocessed text (so header/macro changes invalidate an
 entry even when the key is unchanged). -/
-def Scry.ProjectCache.preDigest (pre : String) : String := Nat.repr (Scry.Identity.fnv pre)
+def Scry.ProjectCache.preDigest (pre : String) : String := Text.Nat.repr (Scry.Identity.fnv pre)
 
 -- ## A content digest of every CST column
 
 /-- Mix a string into a running hash (scry's identity hash: multiply then add; the
 constants are FNV's, see `Scry.Identity`). -/
 def Scry.ProjectCache.digestStr (h : Word.U64) (s : String) : Word.U64 :=
-  List.foldl (fun acc c => Scry.Identity.fnvStep acc (Word.U64.ofNat (Char.code c)))
-    (Scry.Identity.fnvStep h (Word.U64.ofNat (String.length s))) (String.chars s)
+  Text.List.foldl (fun acc c => Scry.Identity.fnvStep acc (Word.U64.ofNat (Char.code c)))
+    (Scry.Identity.fnvStep h (Word.U64.ofNat (Text.String.length s))) (Text.String.chars s)
 
 /-- Mix an intern table (its names, in id order) into a running hash. -/
 def Scry.ProjectCache.digestTable (h : Word.U64) (t : Intern.InternTable) : Word.U64 :=
-  List.foldl (fun acc s => Scry.ProjectCache.digestStr acc s) h (Intern.InternTable.toList t)
+  Text.List.foldl (fun acc s => Scry.ProjectCache.digestStr acc s) h (Intern.InternTable.toList t)
 
 /-- Mix a `Word.U32` column, with its length, into a running hash. -/
 def Scry.ProjectCache.digestU32 (h : Word.U64) (a : WordArray.U32Array) : Word.U64 :=
@@ -268,7 +268,7 @@ def Scry.ProjectCache.digestU64 (h : Word.U64) (a : WordArray.U64Array) : Word.U
 
 /-- Mix a list of naturals (with its length) into a running hash. -/
 def Scry.ProjectCache.digestNats (h : Word.U64) (xs : List Nat) : Word.U64 :=
-  List.foldl (fun acc n => Scry.Identity.fnvStep acc (Word.U64.ofNat n))
+  Text.List.foldl (fun acc n => Scry.Identity.fnvStep acc (Word.U64.ofNat n))
     (Scry.Identity.fnvStep h (Word.U64.ofNat (List.length xs))) xs
 
 /-- The lowering cache's preprocessing digest: the preprocessed text **and the line map**
@@ -278,12 +278,12 @@ the same text; the lowering reads `lineOrig` to stamp every origin and warning, 
 must cover the map too (H5). -/
 def Scry.ProjectCache.lowerPreDigest (pre : Scry.Preproc.Preprocessed) : String :=
   let h0 := Scry.ProjectCache.digestStr Scry.Identity.fnvOffset pre.text;
-  let h1 := List.foldl (fun acc s => Scry.ProjectCache.digestStr acc s) h0 pre.paths;
-  let h2 := List.foldl (fun acc s => Scry.ProjectCache.digestStr acc s) h1 pre.texts;
+  let h1 := Text.List.foldl (fun acc s => Scry.ProjectCache.digestStr acc s) h0 pre.paths;
+  let h2 := Text.List.foldl (fun acc s => Scry.ProjectCache.digestStr acc s) h1 pre.texts;
   let h3 := Scry.ProjectCache.digestNats h2 pre.lineStart;
   let h4 := Scry.ProjectCache.digestNats h3 pre.lineFile;
   let h5 := Scry.ProjectCache.digestNats h4 pre.lineOrig;
-  Nat.repr (Word.UIntN.toNat h5)
+  Text.Nat.repr (Word.UIntN.toNat h5)
 
 /-- A digest of **every** column of a CST store, including the intern tables and the
 child CSR. `CstStore.render`/`ofText` does not write `nextSib` or the child CSR
@@ -316,21 +316,21 @@ def Scry.ProjectCache.cstFullDigest (s : Scry.CstStore) : String :=
   let h19 := Scry.ProjectCache.digestU32 h18 s.relArity;
   let h20 := Scry.ProjectCache.digestU32 h19 s.relOff;
   let h21 := Scry.ProjectCache.digestU32 h20 s.relTuples;
-  Nat.repr (Word.UIntN.toNat h21)
+  Text.Nat.repr (Word.UIntN.toNat h21)
 
 /-- Create a directory and its missing parents. -/
 partial def Scry.ProjectCache.mkdirp (dir : String) : Sys.EIO Unit :=
-  match String.isEmpty dir with
+  match Text.String.isEmpty dir with
   | .true => Sys.EIO.pure ()
   | .false => do
     there ← Sys.EIO.lift (Sys.FS.exists dir);
     match there with
     | .true => Sys.EIO.pure ()
     | .false => do
-      let parent := match String.splitOn dir "/" with
+      let parent := match Text.String.splitOn dir "/" with
         | .nil => ""
         | .cons _ .nil => ""
-        | parts => String.intercalate "/" (WordArray.List.dropLast parts);
+        | parts => Text.String.intercalate "/" (WordArray.List.dropLast parts);
       Scry.ProjectCache.mkdirp parent;
       Sys.FS.createDir dir
 
@@ -345,7 +345,7 @@ def Scry.ProjectCache.cacheEntryText (key pre errors digest cst : String) : Stri
   Scry.ProjectCache.projectCacheMagic ++ "\nfrontend " ++ Scry.ProjectCache.projectCacheFrontend
     ++ "\nkey " ++ key ++ "\npre " ++ pre ++ "\ndigest " ++ digest
     ++ "\nerrors " ++ errors
-    ++ "\nbytes " ++ Nat.repr (String.length cst) ++ "\n" ++ cst
+    ++ "\nbytes " ++ Text.Nat.repr (Text.String.length cst) ++ "\n" ++ cst
 
 /-- Parse a cache entry. Returns `(store, errors)` or a reason: `miss` for an entry
 written by another format or frontend (it is recomputed and rewritten, not corruption),
@@ -353,47 +353,47 @@ written by another format or frontend (it is recomputed and rewritten, not corru
 digest is not the recorded one. -/
 def Scry.ProjectCache.cacheEntryOf (key pre text : String) :
     Except String (Scry.CstStore × Nat) :=
-  match String.splitOn text "\n" with
+  match Text.String.splitOn text "\n" with
   | .cons magic rest =>
-    match String.eq magic Scry.ProjectCache.projectCacheMagic with
-    | .false => match String.startsWith magic "scry-project-tu " with
+    match Text.String.eq magic Scry.ProjectCache.projectCacheMagic with
+    | .false => match Text.String.startsWith magic "scry-project-tu " with
       | .true => .error "miss"
       | .false => .error "corrupt"
     | .true => match rest with
       | .cons frontLine (.cons keyLine (.cons preLine (.cons digestLine
           (.cons errLine (.cons bytesLine rest2))))) =>
-        match String.startsWith frontLine "frontend " with
+        match Text.String.startsWith frontLine "frontend " with
         | .false => .error "corrupt"
-        | .true => match String.eq (String.drop 9 frontLine) Scry.ProjectCache.projectCacheFrontend with
+        | .true => match Text.String.eq (Text.String.drop 9 frontLine) Scry.ProjectCache.projectCacheFrontend with
           | .false => .error "miss"
-          | .true => match String.startsWith keyLine "key " with
+          | .true => match Text.String.startsWith keyLine "key " with
             | .false => .error "corrupt"
-            | .true => match String.startsWith preLine "pre " with
+            | .true => match Text.String.startsWith preLine "pre " with
               | .false => .error "corrupt"
-              | .true => match String.startsWith digestLine "digest " with
+              | .true => match Text.String.startsWith digestLine "digest " with
                 | .false => .error "corrupt"
-                | .true => match String.startsWith errLine "errors " with
+                | .true => match Text.String.startsWith errLine "errors " with
                   | .false => .error "corrupt"
-                  | .true => match String.startsWith bytesLine "bytes " with
+                  | .true => match Text.String.startsWith bytesLine "bytes " with
                     | .false => .error "corrupt"
                     | .true =>
-                      let k := String.drop 4 keyLine;
-                      let p := String.drop 4 preLine;
-                      let dg := String.drop 7 digestLine;
-                      let es := String.drop 7 errLine;
-                      let bs := String.drop 6 bytesLine;
-                      let cst := String.intercalate "\n" rest2;
-                      match Bool.and (String.eq k key) (String.eq p pre) with
+                      let k := Text.String.drop 4 keyLine;
+                      let p := Text.String.drop 4 preLine;
+                      let dg := Text.String.drop 7 digestLine;
+                      let es := Text.String.drop 7 errLine;
+                      let bs := Text.String.drop 6 bytesLine;
+                      let cst := Text.String.intercalate "\n" rest2;
+                      match Bool.and (Text.String.eq k key) (Text.String.eq p pre) with
                       | .false => .error "miss"
-                      | .true => match String.parseNat bs with
+                      | .true => match Text.String.parseNat bs with
                         | .none => .error "corrupt"
-                        | .some n => match Nat.beq n (String.length cst) with
+                        | .some n => match Nat.beq n (Text.String.length cst) with
                           | .false => .error "corrupt"
-                          | .true => match String.parseNat es with
+                          | .true => match Text.String.parseNat es with
                             | .none => .error "corrupt"
                             | .some e => match Scry.CstStore.ofText cst with
                               | .error _ => .error "corrupt"
-                              | .ok st => match String.eq (Scry.ProjectCache.cstFullDigest st) dg with
+                              | .ok st => match Text.String.eq (Scry.ProjectCache.cstFullDigest st) dg with
                                 | .true => .ok (st, e)
                                 | .false => .error "corrupt"
       | _ => .error "corrupt"
@@ -443,11 +443,11 @@ partial def Scry.ProjectCache.corruptCacheEntries (dir : String) : List String �
 -- ## The canonical Wil dump (shared with `scry-artifacts`)
 
 /-- A line for the canonical dump. -/
-def Scry.ProjectCache.adLine (xs : List String) : String := String.intercalate "\t" xs
+def Scry.ProjectCache.adLine (xs : List String) : String := Text.String.intercalate "\t" xs
 
 /-- Lines joined with a final newline. -/
 def Scry.ProjectCache.adLines (ls : List String) : String :=
-  List.foldr (fun l acc => l ++ "\n" ++ acc) "" ls
+  Text.List.foldr (fun l acc => l ++ "\n" ++ acc) "" ls
 
 /-- `f 0, f 1, …, f (n-1)`, by index (structural on the fuel). -/
 partial def Scry.ProjectCache.adRangeGo (f : Nat → String) : Nat → Nat → List String
@@ -458,24 +458,24 @@ def Scry.ProjectCache.adRange (n : Nat) (f : Nat → String) : List String := Sc
 
 /-- A type. -/
 def Scry.ProjectCache.adTy : Scry.Wil.Ty → String
-  | .int w s => "int" ++ Nat.repr w ++ (match s with | .true => "s" | .false => "u")
+  | .int w s => "int" ++ Text.Nat.repr w ++ (match s with | .true => "s" | .false => "u")
   | .ptr t => "ptr(" ++ Scry.ProjectCache.adTy t ++ ")"
-  | .fn n t => "fn(" ++ Nat.repr n ++ "," ++ Scry.ProjectCache.adTy t ++ ")"
-  | .record i => "record" ++ Nat.repr i
+  | .fn n t => "fn(" ++ Text.Nat.repr n ++ "," ++ Scry.ProjectCache.adTy t ++ ")"
+  | .record i => "record" ++ Text.Nat.repr i
   | .dyn => "dyn"
   | .unknown => "unknown"
 
 /-- A concrete value. -/
 def Scry.ProjectCache.adVal : Scry.Wil.Val → String
-  | .int w s b => "int" ++ Nat.repr w ++ (match s with | .true => "s" | .false => "u")
-      ++ ":" ++ Nat.repr b
-  | .ptr b o => "ptr:" ++ Nat.repr b ++ ":" ++ Nat.repr o
+  | .int w s b => "int" ++ Text.Nat.repr w ++ (match s with | .true => "s" | .false => "u")
+      ++ ":" ++ Text.Nat.repr b
+  | .ptr b o => "ptr:" ++ Text.Nat.repr b ++ ":" ++ Text.Nat.repr o
   | .nul => "null"
   | .undef => "undef"
 
 /-- A register: index and declared type. -/
 def Scry.ProjectCache.adVar (v : Scry.Wil.Var) : String :=
-  Nat.repr v.index ++ ":" ++ Scry.ProjectCache.adTy v.ty
+  Text.Nat.repr v.index ++ ":" ++ Scry.ProjectCache.adTy v.ty
 
 /-- An operator. -/
 def Scry.ProjectCache.adOp : Scry.Wil.Op → String
@@ -499,13 +499,13 @@ def Scry.ProjectCache.adRhs : Scry.Wil.Rhs → String
   | .bin op a b => "bin:" ++ Scry.ProjectCache.adOp op ++ ":" ++ Scry.ProjectCache.adVar a ++ ":" ++ Scry.ProjectCache.adVar b
   | .un op a => "un:" ++ Scry.ProjectCache.adOp op ++ ":" ++ Scry.ProjectCache.adVar a
   | .load p => "load:" ++ Scry.ProjectCache.adVar p
-  | .gep p k => "gep:" ++ Scry.ProjectCache.adVar p ++ ":" ++ Nat.repr k
-  | .alloc n => "alloc:" ++ Nat.repr n
+  | .gep p k => "gep:" ++ Scry.ProjectCache.adVar p ++ ":" ++ Text.Nat.repr k
+  | .alloc n => "alloc:" ++ Text.Nat.repr n
   | .havoc t => "havoc:" ++ Scry.ProjectCache.adTy t
-  | .slot n => "slot:" ++ Nat.repr n
+  | .slot n => "slot:" ++ Text.Nat.repr n
   | .globalRef n => "global:" ++ n
   | .fnptr n => "fnptr:" ++ n
-  | .gepVar p i k => "gepvar:" ++ Scry.ProjectCache.adVar p ++ ":" ++ Scry.ProjectCache.adVar i ++ ":" ++ Nat.repr k
+  | .gepVar p i k => "gepvar:" ++ Scry.ProjectCache.adVar p ++ ":" ++ Scry.ProjectCache.adVar i ++ ":" ++ Text.Nat.repr k
 
 /-- A callee. -/
 def Scry.ProjectCache.adCallee : Scry.Wil.Callee → String
@@ -514,8 +514,8 @@ def Scry.ProjectCache.adCallee : Scry.Wil.Callee → String
 
 /-- An origin: file, byte range, CST node, line, column. -/
 def Scry.ProjectCache.adSpan (sp : Scry.Wil.Span) : String :=
-  Scry.ProjectCache.adLine [Nat.repr sp.file, Nat.repr sp.start, Nat.repr sp.stop, Nat.repr sp.node,
-    Nat.repr sp.line, Nat.repr sp.col]
+  Scry.ProjectCache.adLine [Text.Nat.repr sp.file, Text.Nat.repr sp.start, Text.Nat.repr sp.stop, Text.Nat.repr sp.node,
+    Text.Nat.repr sp.line, Text.Nat.repr sp.col]
 
 /-- A statement (one line). -/
 def Scry.ProjectCache.adStmt : Scry.Wil.Stmt → String
@@ -526,15 +526,15 @@ def Scry.ProjectCache.adStmt : Scry.Wil.Stmt → String
   | .call r c args o => "call\t"
       ++ (match r with | .some v => Scry.ProjectCache.adVar v | .none => "-")
       ++ "\t" ++ Scry.ProjectCache.adCallee c
-      ++ "\t" ++ String.intercalate "," (List.map Scry.ProjectCache.adVar args)
+      ++ "\t" ++ Text.String.intercalate "," (Text.List.map Scry.ProjectCache.adVar args)
       ++ "\t" ++ Scry.ProjectCache.adSpan o
   | .nop o => "nop\t" ++ Scry.ProjectCache.adSpan o
 
 /-- A terminator (one line). -/
 def Scry.ProjectCache.adTerm : Scry.Wil.Term → String
-  | .goto b o => "goto\t" ++ Nat.repr b.index ++ "\t" ++ Scry.ProjectCache.adSpan o
-  | .br c t f o => "br\t" ++ Scry.ProjectCache.adCond c ++ "\t" ++ Nat.repr t.index ++ "\t"
-      ++ Nat.repr f.index ++ "\t" ++ Scry.ProjectCache.adSpan o
+  | .goto b o => "goto\t" ++ Text.Nat.repr b.index ++ "\t" ++ Scry.ProjectCache.adSpan o
+  | .br c t f o => "br\t" ++ Scry.ProjectCache.adCond c ++ "\t" ++ Text.Nat.repr t.index ++ "\t"
+      ++ Text.Nat.repr f.index ++ "\t" ++ Scry.ProjectCache.adSpan o
   | .ret v o => "ret\t" ++ (match v with | .some x => Scry.ProjectCache.adVar x | .none => "-")
       ++ "\t" ++ Scry.ProjectCache.adSpan o
   | .unreachable o => "unreachable\t" ++ Scry.ProjectCache.adSpan o
@@ -544,7 +544,7 @@ index. -/
 partial def Scry.ProjectCache.adStmtsGo (b i : Nat) : List Scry.Wil.Stmt → List String
   | .nil => .nil
   | .cons s rest => List.cons
-      ("b" ++ Nat.repr b ++ "\ts" ++ Nat.repr i ++ "\t" ++ Scry.ProjectCache.adStmt s)
+      ("b" ++ Text.Nat.repr b ++ "\ts" ++ Text.Nat.repr i ++ "\t" ++ Scry.ProjectCache.adStmt s)
       (Scry.ProjectCache.adStmtsGo b (Nat.succ i) rest)
 
 /-- Every block of a function, in order. -/
@@ -552,17 +552,17 @@ partial def Scry.ProjectCache.adBlocksGo (i : Nat) : List Scry.Wil.Block → Lis
   | .nil => .nil
   | .cons blk rest => List.append
       (Scry.ProjectCache.adStmtsGo i 0 blk.stmts)
-      (List.cons ("b" ++ Nat.repr i ++ "\tterm\t" ++ Scry.ProjectCache.adTerm blk.term)
+      (List.cons ("b" ++ Text.Nat.repr i ++ "\tterm\t" ++ Scry.ProjectCache.adTerm blk.term)
         (Scry.ProjectCache.adBlocksGo (Nat.succ i) rest))
 
 /-- One function: name, entry, params, locals, origin, blocks. -/
 def Scry.ProjectCache.adFunc (i : Nat) (f : Scry.Wil.Func) : List String :=
   List.append
-    [ "func\t" ++ Nat.repr i ++ "\t" ++ f.name
-    , "entry\t" ++ Nat.repr f.entry.index
+    [ "func\t" ++ Text.Nat.repr i ++ "\t" ++ f.name
+    , "entry\t" ++ Text.Nat.repr f.entry.index
     , "origin\t" ++ Scry.ProjectCache.adSpan f.origin
-    , "params\t" ++ String.intercalate "," (List.map Scry.ProjectCache.adVar f.params)
-    , "locals\t" ++ String.intercalate "," (List.map Scry.ProjectCache.adVar f.locals) ]
+    , "params\t" ++ Text.String.intercalate "," (Text.List.map Scry.ProjectCache.adVar f.params)
+    , "locals\t" ++ Text.String.intercalate "," (Text.List.map Scry.ProjectCache.adVar f.locals) ]
     (Scry.ProjectCache.adBlocksGo 0 f.blocks)
 
 /-- Every function of a TU, with its index. -/
@@ -576,21 +576,21 @@ def Scry.ProjectCache.adWarning (w : Scry.Lower.Warning) : String :=
 
 /-- Every warning, in the TU's order (newest first). -/
 def Scry.ProjectCache.adWarnings (ws : List Scry.Lower.Warning) : List String :=
-  List.map (fun w => Scry.ProjectCache.adWarning w) ws
+  Text.List.map (fun w => Scry.ProjectCache.adWarning w) ws
 
 /-- Every external call, in the TU's order. -/
 def Scry.ProjectCache.adExternals (xs : List (String × String)) : List String :=
-  List.map (fun p => "external\t" ++ p.1 ++ "\t" ++ p.2) xs
+  Text.List.map (fun p => "external\t" ++ p.1 ++ "\t" ++ p.2) xs
 
 /-- The source files of a TU: index, path, text length, and a 64-bit digest of the
 text (so a line-map/text change is visible even when the CST is identical). -/
 def Scry.ProjectCache.adFiles (tu : Scry.Lower.TU) : List String :=
-  List.append [ "files\t" ++ Nat.repr (List.length tu.files) ]
-    (List.map (fun p =>
+  List.append [ "files\t" ++ Text.Nat.repr (List.length tu.files) ]
+    (Text.List.map (fun p =>
       let i := p.1;
       let text := p.2;
-      "file\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (WordArray.List.getD tu.paths i "")
-        ++ "\t" ++ Nat.repr (String.length text) ++ "\t" ++ Nat.repr (Scry.Identity.fnv text))
+      "file\t" ++ Text.Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (WordArray.List.getD tu.paths i "")
+        ++ "\t" ++ Text.Nat.repr (Text.String.length text) ++ "\t" ++ Text.Nat.repr (Scry.Identity.fnv text))
       (Scry.Lower.zipIdx tu.files 0))
 
 /-- The canonical dump of one lowered translation unit: path, error count, CST digest,
@@ -603,16 +603,16 @@ def Scry.ProjectCache.tuDump (tu : Scry.Lower.TU) (path : String) (errors : Nat)
   let funcs := Scry.ProjectCache.adFuncsGo 0 tu.funcs;
   let warnings := Scry.ProjectCache.adWarnings tu.warnings;
   let externals := Scry.ProjectCache.adExternals tu.externalCalls;
-  Scry.ProjectCache.adLines (List.concat
+  Scry.ProjectCache.adLines (Text.List.concat
     [ [ "unit\t" ++ Scry.CstStore.cstEnc path
-      , "errors\t" ++ Nat.repr errors
+      , "errors\t" ++ Text.Nat.repr errors
       , "store-digest\t" ++ storeDigest ]
     , files
-    , [ "funcs\t" ++ Nat.repr (List.length tu.funcs) ]
+    , [ "funcs\t" ++ Text.Nat.repr (List.length tu.funcs) ]
     , funcs
-    , [ "warnings\t" ++ Nat.repr (List.length tu.warnings) ]
+    , [ "warnings\t" ++ Text.Nat.repr (List.length tu.warnings) ]
     , warnings
-    , [ "externals\t" ++ Nat.repr (List.length tu.externalCalls) ]
+    , [ "externals\t" ++ Text.Nat.repr (List.length tu.externalCalls) ]
     , externals ])
 
 -- ## The lowering cache
@@ -642,8 +642,8 @@ partial def Scry.ProjectCache.lowerKeyFiles : List String → List String → Li
     | .nil => List.cons (Scry.ProjectCache.cacheKeyField p) (Scry.ProjectCache.lowerKeyFiles ps .nil)
     | .cons t ts =>
       List.cons (Scry.ProjectCache.cacheKeyField p)
-        (List.cons (Scry.ProjectCache.cacheKeyField (Nat.repr (String.length t)))
-          (List.cons (Scry.ProjectCache.cacheKeyField (Nat.repr (Scry.Identity.fnv t)))
+        (List.cons (Scry.ProjectCache.cacheKeyField (Text.Nat.repr (Text.String.length t)))
+          (List.cons (Scry.ProjectCache.cacheKeyField (Text.Nat.repr (Scry.Identity.fnv t)))
             (Scry.ProjectCache.lowerKeyFiles ps ts)))
 
 /-- The lowering key: the full Optic.set of inputs the lowering reads — the entry format, the
@@ -658,10 +658,10 @@ def Scry.ProjectCache.lowerCacheKeyFor (lowerer cst pre target : String) (paths 
   let mode := match allowErrors with | .true => "allow-errors" | .false => "strict";
   let fields := List.append
     [Scry.ProjectCache.lowerCacheMagic, lowerer, cst, pre, target, mode,
-     Nat.repr (List.length paths), Nat.repr (List.length texts)]
+     Text.Nat.repr (List.length paths), Text.Nat.repr (List.length texts)]
     (Scry.ProjectCache.lowerKeyFiles paths texts);
-  let body := String.intercalate "\u{0}" (List.map Scry.ProjectCache.cacheKeyField fields);
-  Nat.repr (Scry.Identity.fnv body)
+  let body := Text.String.intercalate "\u{0}" (Text.List.map Scry.ProjectCache.cacheKeyField fields);
+  Text.Nat.repr (Scry.Identity.fnv body)
 
 /-- The lowering key under this build's lowerer identity. -/
 def Scry.ProjectCache.lowerCacheKey (cst pre target : String) (paths texts : List String)
@@ -674,7 +674,7 @@ def Scry.ProjectCache.lowerCacheKey (cst pre target : String) (paths texts : Lis
 def Scry.ProjectCache.lcTagArgs (j : Json) : Option (String × List Json) := do
   let xs := Json.asList j;
   t ← Json.asString (WordArray.List.getD xs 0 Json.null);
-  .some (t, List.drop 1 xs)
+  .some (t, Text.List.drop 1 xs)
 
 /-- A required string field of a JSON object. -/
 def Scry.ProjectCache.lcStrField (j : Json) (k : String) : Option String :=
@@ -955,7 +955,7 @@ def Scry.ProjectCache.lcStmtJson : Scry.Wil.Stmt → Json
       Scry.ProjectCache.lcSpanJson o]
   | .free p o => Json.mkArr [Json.mkStr "free", Scry.ProjectCache.lcVarJson p, Scry.ProjectCache.lcSpanJson o]
   | .call r c args o => Json.mkArr [Json.mkStr "call", Scry.ProjectCache.lcOptVarJson r,
-      Scry.ProjectCache.lcCalleeJson c, Json.mkArr (List.map Scry.ProjectCache.lcVarJson args), Scry.ProjectCache.lcSpanJson o]
+      Scry.ProjectCache.lcCalleeJson c, Json.mkArr (Text.List.map Scry.ProjectCache.lcVarJson args), Scry.ProjectCache.lcSpanJson o]
   | .nop o => Json.mkArr [Json.mkStr "nop", Scry.ProjectCache.lcSpanJson o]
 
 def Scry.ProjectCache.lcStmtOfJson (j : Json) : Option Scry.Wil.Stmt := do
@@ -1023,7 +1023,7 @@ def Scry.ProjectCache.lcTermOfJson (j : Json) : Option Scry.Wil.Term := do
 /-- A `Scry.Wil.Block`. -/
 def Scry.ProjectCache.lcBlockJson (b : Scry.Wil.Block) : Json :=
   Json.mkObj
-    [ ("stmts", Json.mkArr (List.map Scry.ProjectCache.lcStmtJson b.stmts))
+    [ ("stmts", Json.mkArr (Text.List.map Scry.ProjectCache.lcStmtJson b.stmts))
     , ("term", Scry.ProjectCache.lcTermJson b.term) ]
 
 def Scry.ProjectCache.lcBlockOfJson (j : Json) : Option Scry.Wil.Block := do
@@ -1040,10 +1040,10 @@ def Scry.ProjectCache.lcFuncJson (f : Scry.Wil.Func) : Json :=
   Json.mkObj
     [ ("name", Json.mkStr f.name)
     , ("entry", Json.ofNat f.entry.index)
-    , ("params", Json.mkArr (List.map Scry.ProjectCache.lcVarJson f.params))
-    , ("locals", Json.mkArr (List.map Scry.ProjectCache.lcVarJson f.locals))
+    , ("params", Json.mkArr (Text.List.map Scry.ProjectCache.lcVarJson f.params))
+    , ("locals", Json.mkArr (Text.List.map Scry.ProjectCache.lcVarJson f.locals))
     , ("origin", Scry.ProjectCache.lcSpanJson f.origin)
-    , ("blocks", Json.mkArr (List.map Scry.ProjectCache.lcBlockJson f.blocks)) ]
+    , ("blocks", Json.mkArr (Text.List.map Scry.ProjectCache.lcBlockJson f.blocks)) ]
 
 def Scry.ProjectCache.lcFuncOfJson (j : Json) : Option Scry.Wil.Func := do
   name ← Scry.ProjectCache.lcStrField j "name";
@@ -1092,10 +1092,10 @@ in the TU's canonical order. `Scry.ProjectCache.adLines` gives every line (inclu
 trailing newline, so the body is self-delimiting. -/
 def Scry.ProjectCache.lowerBodyOf (tu : Scry.Lower.TU) : String :=
   Scry.ProjectCache.adLines (List.append
-    (List.map (fun f => "func\t" ++ Json.render (Scry.ProjectCache.lcFuncJson f)) tu.funcs)
+    (Text.List.map (fun f => "func\t" ++ Json.render (Scry.ProjectCache.lcFuncJson f)) tu.funcs)
     (List.append
-      (List.map (fun w => "warning\t" ++ Json.render (Scry.ProjectCache.lcWarningJson w)) tu.warnings)
-      (List.map (fun e => "external\t" ++ Json.render (Scry.ProjectCache.lcExternalJson e))
+      (Text.List.map (fun w => "warning\t" ++ Json.render (Scry.ProjectCache.lcWarningJson w)) tu.warnings)
+      (Text.List.map (fun e => "external\t" ++ Json.render (Scry.ProjectCache.lcExternalJson e))
         tu.externalCalls)))
 
 /-- The TU's file texts, padded with `""` to the path count. `Scry.Lower.lowerTUWithModels` reads
@@ -1119,22 +1119,22 @@ decode; anything else is corruption (never a partial TU). -/
 partial def Scry.ProjectCache.lcBodyParseGo (funcs : List Scry.Wil.Func) (warnings : List Scry.Lower.Warning)
     (externals : List (String × String)) : List String →
     Except String Scry.ProjectCache.LowerBody
-  | .nil => .ok (Scry.ProjectCache.LowerBody.mk (List.reverse funcs) (List.reverse warnings)
-      (List.reverse externals))
+  | .nil => .ok (Scry.ProjectCache.LowerBody.mk (Text.List.reverse funcs) (Text.List.reverse warnings)
+      (Text.List.reverse externals))
   | .cons line rest =>
-    match String.stripPrefix line "func\t" with
+    match Text.String.stripPrefix line "func\t" with
     | .some js => match Json.parse js with
       | .error _ => .error "corrupt"
       | .ok j => match Scry.ProjectCache.lcFuncOfJson j with
         | .some f => Scry.ProjectCache.lcBodyParseGo (List.cons f funcs) warnings externals rest
         | .none => .error "corrupt"
-    | .none => match String.stripPrefix line "warning\t" with
+    | .none => match Text.String.stripPrefix line "warning\t" with
       | .some js => match Json.parse js with
         | .error _ => .error "corrupt"
         | .ok j => match Scry.ProjectCache.lcWarningOfJson j with
           | .some w => Scry.ProjectCache.lcBodyParseGo funcs (List.cons w warnings) externals rest
           | .none => .error "corrupt"
-      | .none => match String.stripPrefix line "external\t" with
+      | .none => match Text.String.stripPrefix line "external\t" with
         | .some js => match Json.parse js with
           | .error _ => .error "corrupt"
           | .ok j => match Scry.ProjectCache.lcExternalOfJson j with
@@ -1154,7 +1154,7 @@ def Scry.ProjectCache.lowerBodyCheck (target : String) (paths texts : List Strin
   | .true =>
     let tu := Scry.Lower.TU.mk target (Scry.ProjectCache.lowerPadTexts paths texts) paths
       bodyParsed.funcs bodyParsed.warnings bodyParsed.externals;
-    match String.eq (Scry.ProjectCache.lowerBodyOf tu) body with
+    match Text.String.eq (Scry.ProjectCache.lowerBodyOf tu) body with
     | .true => .ok tu
     | .false => .error "corrupt"
   | .false => .error "corrupt"
@@ -1169,34 +1169,34 @@ structure Scry.ProjectCache.LowerHeader where
 /-- The entry-format check: the magic line. Another lowering format is a clean `miss`;
 anything else is `corrupt`. -/
 def Scry.ProjectCache.lcMagicOk (magic : String) : Except String Unit :=
-  match String.eq magic Scry.ProjectCache.lowerCacheMagic with
+  match Text.String.eq magic Scry.ProjectCache.lowerCacheMagic with
   | .true => .ok ()
-  | .false => match String.startsWith magic "scry-project-lower " with
+  | .false => match Text.String.startsWith magic "scry-project-lower " with
     | .true => .error "miss"
     | .false => .error "corrupt"
 
 /-- One `prefix value` header field that must equal `value`. A mismatch is a `miss` (the
 entry belongs to another state); a malformed line is `corrupt`. -/
 def Scry.ProjectCache.lcFieldEq (line prefix value : String) : Except String Unit :=
-  match String.stripPrefix line prefix with
-  | .some v => match String.eq v value with
+  match Text.String.stripPrefix line prefix with
+  | .some v => match Text.String.eq v value with
     | .true => .ok ()
     | .false => .error "miss"
   | .none => .error "corrupt"
 
 /-- One `prefix n` header field. -/
 def Scry.ProjectCache.lcFieldNat (line prefix : String) : Except String Nat :=
-  match String.stripPrefix line prefix with
-  | .some v => match String.parseNat v with
+  match Text.String.stripPrefix line prefix with
+  | .some v => match Text.String.parseNat v with
     | .some n => .ok n
     | .none => .error "corrupt"
   | .none => .error "corrupt"
 
 /-- The `target` header field: a JSON string that must equal the unit target. -/
 def Scry.ProjectCache.lcTargetField (line target : String) : Except String Unit :=
-  match String.stripPrefix line "target " with
+  match Text.String.stripPrefix line "target " with
   | .some v => match Json.parse v with
-    | .ok (.str s) => match String.eq s target with
+    | .ok (.str s) => match Text.String.eq s target with
       | .true => .ok ()
       | .false => .error "miss"
     | _ => .error "corrupt"
@@ -1205,16 +1205,16 @@ def Scry.ProjectCache.lcTargetField (line target : String) : Except String Unit 
 /-- The `body <len> <digest>` header field: check the byte length and the 64-bit digest
 of the body text (the lines after the header), and return that text. -/
 def Scry.ProjectCache.lcBodyField (line : String) (rest : List String) : Except String String :=
-  match String.stripPrefix line "body " with
-  | .some v => match String.splitOn v " " with
+  match Text.String.stripPrefix line "body " with
+  | .some v => match Text.String.splitOn v " " with
     | .cons a (.cons b .nil) =>
-      let body := String.intercalate "\n" rest;
-      match String.parseNat a with
+      let body := Text.String.intercalate "\n" rest;
+      match Text.String.parseNat a with
       | .none => .error "corrupt"
-      | .some blen => match String.parseNat b with
+      | .some blen => match Text.String.parseNat b with
         | .none => .error "corrupt"
         | .some bdig =>
-          match Nat.beq blen (String.length body) with
+          match Nat.beq blen (Text.String.length body) with
           | .false => .error "corrupt"
           | .true => match Nat.beq bdig (Scry.Identity.fnv body) with
             | .true => .ok body
@@ -1246,7 +1246,7 @@ def Scry.ProjectCache.lowerHeaderOf (magic lowerLine keyLine cstLine preLine tar
             match Scry.ProjectCache.lcTargetField targetLine target with
             | .error e => .error e
             | .ok _ =>
-              match Scry.ProjectCache.lcFieldEq errLine "errors " (Nat.repr errors) with
+              match Scry.ProjectCache.lcFieldEq errLine "errors " (Text.Nat.repr errors) with
               | .error e => .error e
               | .ok _ =>
                 match Scry.ProjectCache.lcFieldNat funcsLine "funcs " with
@@ -1269,7 +1269,7 @@ hit. The body is re-rendered and compared after parsing: a decoder that drops or
 a field is corruption, not a silently different TU. -/
 def Scry.ProjectCache.lowerCacheOf (key cst pre target : String) (errors : Nat)
     (paths texts : List String) (text : String) : Except String Scry.Lower.TU :=
-  match String.splitOn text "\n" with
+  match Text.String.splitOn text "\n" with
   | .cons magic (.cons lowerLine (.cons keyLine (.cons cstLine (.cons preLine
       (.cons targetLine (.cons errLine (.cons funcsLine (.cons warnLine
       (.cons extLine (.cons bodyLine rest)))))))))) =>
@@ -1278,7 +1278,7 @@ def Scry.ProjectCache.lowerCacheOf (key cst pre target : String) (errors : Nat)
     | .error e => .error e
     | .ok h =>
       match Scry.ProjectCache.lcBodyParseGo .nil .nil .nil
-          (List.filter (fun l => Bool.not (String.isEmpty l)) rest) with
+          (Text.List.filter (fun l => Bool.not (Text.String.isEmpty l)) rest) with
       | .error e => .error e
       | .ok parsed => Scry.ProjectCache.lowerBodyCheck target paths texts h.body h.funcs h.warnings
           h.externals parsed
@@ -1306,11 +1306,11 @@ def Scry.ProjectCache.lowerEntryText (key cst pre target : String) (errors : Nat
   Scry.ProjectCache.lowerCacheMagic ++ "\nlowerer " ++ Scry.ProjectCache.projectLowererVersion
     ++ "\nkey " ++ key ++ "\ncst " ++ cst ++ "\npre " ++ pre
     ++ "\ntarget " ++ Json.render (Json.mkStr target)
-    ++ "\nerrors " ++ Nat.repr errors
-    ++ "\nfuncs " ++ Nat.repr (List.length tu.funcs)
-    ++ "\nwarnings " ++ Nat.repr (List.length tu.warnings)
-    ++ "\nexternals " ++ Nat.repr (List.length tu.externalCalls)
-    ++ "\nbody " ++ Nat.repr (String.length body) ++ " " ++ Nat.repr (Scry.Identity.fnv body)
+    ++ "\nerrors " ++ Text.Nat.repr errors
+    ++ "\nfuncs " ++ Text.Nat.repr (List.length tu.funcs)
+    ++ "\nwarnings " ++ Text.Nat.repr (List.length tu.warnings)
+    ++ "\nexternals " ++ Text.Nat.repr (List.length tu.externalCalls)
+    ++ "\nbody " ++ Text.Nat.repr (Text.String.length body) ++ " " ++ Text.Nat.repr (Scry.Identity.fnv body)
     ++ "\n" ++ body
 
 /-- Write one lowering entry atomically (a sibling `.tmp` and a rename, through the same
@@ -1325,9 +1325,9 @@ def Scry.ProjectCache.lowerCacheSave (dir key cst pre target : String) (errors :
 def Scry.ProjectCache.CacheStats.line (s : Scry.ProjectCache.CacheStats) : String :=
   match s.enabled with
   | .false => "cache: disabled"
-  | .true => "cache: hit=" ++ Nat.repr s.hit ++ " miss=" ++ Nat.repr s.miss
-      ++ " write=" ++ Nat.repr s.write ++ " corrupt=" ++ Nat.repr s.corrupt
-      ++ " files=" ++ Nat.repr s.files ++ " reason=" ++ s.reason
+  | .true => "cache: hit=" ++ Text.Nat.repr s.hit ++ " miss=" ++ Text.Nat.repr s.miss
+      ++ " write=" ++ Text.Nat.repr s.write ++ " corrupt=" ++ Text.Nat.repr s.corrupt
+      ++ " files=" ++ Text.Nat.repr s.files ++ " reason=" ++ s.reason
       ++ " dir=" ++ s.dir
 
 /-- The JSON object for `--json`/`--cache-stats`. -/
@@ -1357,10 +1357,10 @@ structure Scry.ProjectCache.FindingsCacheStats where
 /-- The human findings-index line (`findings index: backend=quire reason=hit rows=2 …`). -/
 def Scry.ProjectCache.FindingsCacheStats.line (s : Scry.ProjectCache.FindingsCacheStats) : String :=
   "findings index: backend=" ++ s.backend ++ " reason=" ++ s.reason
-    ++ " rows=" ++ Nat.repr s.rows
-    ++ " gen=" ++ Nat.repr (Word.UIntN.toNat s.generation)
-    ++ " bySeverity=" ++ String.intercalate ","
-      (List.map (fun p => Nat.repr p.2) s.bySeverity)
+    ++ " rows=" ++ Text.Nat.repr s.rows
+    ++ " gen=" ++ Text.Nat.repr (Word.UIntN.toNat s.generation)
+    ++ " bySeverity=" ++ Text.String.intercalate ","
+      (Text.List.map (fun p => Text.Nat.repr p.2) s.bySeverity)
 
 /-- `<dir>/findings-<id>.<ext>`: one index per project id and backend, so a backend
 switch never reads the other format. -/
@@ -1378,7 +1378,7 @@ def Scry.ProjectCache.findingsLoad (cache : Scry.ProjectCache.CacheOpts) (id : S
     loaded ← Scry.QuireFindings.fiLoadJson p;
     match loaded with
     | .error e => Sys.EIO.pure (.error e)
-    | .ok rows => Sys.EIO.pure (.ok (List.map Scry.QuireFindings.FindingsIndexRow.key rows))
+    | .ok rows => Sys.EIO.pure (.ok (Text.List.map Scry.QuireFindings.FindingsIndexRow.key rows))
   | .quire => Scry.QuireFindings.fiLoadQuire p
 
 /-- Write the findings index. -/
@@ -1401,7 +1401,7 @@ def Scry.ProjectCache.findingsProbe (cache : Scry.ProjectCache.CacheOpts) (id : 
     match loaded with
     | .error e => Sys.EIO.pure (.error e)
     | .ok rows =>
-      let ks := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
+      let ks := Text.List.map Scry.QuireFindings.FindingsIndexRow.key rows;
       Sys.EIO.pure (.ok (List.length ks, Scry.QuireFindings.fiPrint ks, Word.U64.ofNat 0))
   | .quire => Scry.QuireFindings.fiProbe p
 
@@ -1416,7 +1416,7 @@ def Scry.ProjectCache.findingsQuery (cache : Scry.ProjectCache.CacheOpts) (id : 
 
 /-- The severity counts of `rows`: the numbers a query must reproduce. -/
 def Scry.ProjectCache.severityCounts (rows : List Scry.QuireFindings.FindingsIndexRow) : List (Nat × Nat) :=
-  List.map (fun n => (n, List.length (List.filter (fun r => Nat.beq r.severity n) rows)))
+  Text.List.map (fun n => (n, List.length (Text.List.filter (fun r => Nat.beq r.severity n) rows)))
     [0, 1, 2]
 
 /-- Save the rows through the selected backend and return the Quire generation (0 for
@@ -1442,7 +1442,7 @@ fingerprint; a stale or corrupt entry is rewritten. -/
 def Scry.ProjectCache.cacheFindings (cache : Scry.ProjectCache.CacheOpts) (id : String)
     (rows0 : List Scry.QuireFindings.FindingsIndexRow) : Sys.EIO Scry.ProjectCache.FindingsCacheStats :=
   let rows := Scry.QuireFindings.fiDedupe rows0;
-  let want := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
+  let want := Text.List.map Scry.QuireFindings.FindingsIndexRow.key rows;
   let stats := Scry.ProjectCache.FindingsCacheStats.mk (Scry.ProjectCache.CacheBackend.show cache.backend) ""
     (List.length rows) (Scry.ProjectCache.severityCounts rows) (Word.U64.ofNat 0);
   match cache.enabled with
@@ -1459,5 +1459,5 @@ def Scry.ProjectCache.cacheFindings (cache : Scry.ProjectCache.CacheOpts) (id : 
         Sys.EIO.pure { stats with reason := "corrupt", generation := gen }
     | .error e => do
       Scry.ProjectCache.mkdirp cache.dir;
-      gen ← Scry.ProjectCache.findingsSaveRun cache id rows (String.eq e "corrupt");
+      gen ← Scry.ProjectCache.findingsSaveRun cache id rows (Text.String.eq e "corrupt");
       Sys.EIO.pure { stats with reason := e, generation := gen }

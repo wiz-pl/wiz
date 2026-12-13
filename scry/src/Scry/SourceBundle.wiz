@@ -44,13 +44,13 @@ def Scry.sourceTool : String := "scry 0.1.0-dev (S1)"
 /-- A file's language as the reader names it (`source-app.js`'s highlighter switches on
 it): `c`, `csharp`, `wiz`, or `text`. -/
 def Scry.webLanguage (path : String) : String :=
-  match String.endsWith path ".cs" with
+  match Text.String.endsWith path ".cs" with
   | .true => "csharp"
-  | .false => match String.endsWith path ".c" with
+  | .false => match Text.String.endsWith path ".c" with
     | .true => "c"
-    | .false => match String.endsWith path ".h" with
+    | .false => match Text.String.endsWith path ".h" with
       | .true => "c"
-      | .false => match String.endsWith path ".wiz" with
+      | .false => match Text.String.endsWith path ".wiz" with
         | .true => "wiz"
         | .false => "text"
 
@@ -68,17 +68,17 @@ def Scry.webUtf8Len (c : Nat) : Nat :=
 
 /-- The UTF-8 size of a string (the `bytes` field of the file table). -/
 def Scry.webUtf8Size (s : String) : Nat :=
-  List.foldl (fun acc c => acc + Scry.webUtf8Len (Char.code c)) 0 (String.chars s)
+  Text.List.foldl (fun acc c => acc + Scry.webUtf8Len (Char.code c)) 0 (Text.String.chars s)
 
 /-- A `Web.Source.Model.Source.FactRow` column by name, or `""`. -/
 def Scry.webColumn (r : Web.Source.Model.Source.FactRow) (key : String) : String :=
-  match List.find (fun p => String.eq p.1 key) r.columns with
+  match Text.List.find (fun p => Text.String.eq p.1 key) r.columns with
   | .some p => p.2
   | .none => ""
 
 /-- The file with `id`, if the bundle has one. -/
 def Scry.webFileOf (files : List Web.Source.Model.Source.File) (id : String) : Option Web.Source.Model.Source.File :=
-  List.find (fun f => String.eq f.id id) files
+  Text.List.find (fun f => Text.String.eq f.id id) files
 
 /-- The index of the file with `id`, if it is in the bundle. -/
 def Scry.webIndexOf (files : List Web.Source.Model.Source.File) (id : String) :
@@ -90,17 +90,17 @@ def Scry.webIndexOf (files : List Web.Source.Model.Source.File) (id : String) :
 /-- Insert a finding into a list ordered by semantic id (stable for equal ids). -/
 def Scry.webInsertById (f : Web.Source.Model.Source.Finding) : List Web.Source.Model.Source.Finding → List Web.Source.Model.Source.Finding
   | .nil => List.cons f .nil
-  | .cons g rest => match String.lt f.id g.id with
+  | .cons g rest => match Text.String.lt f.id g.id with
     | .true => List.cons f (List.cons g rest)
     | .false => List.cons g (Scry.webInsertById f rest)
 
 /-- Findings sorted by semantic id: the bundle's order, independent of line numbers. -/
 def Scry.webSortById (fs : List Web.Source.Model.Source.Finding) : List Web.Source.Model.Source.Finding :=
-  List.foldl (fun acc f => Scry.webInsertById f acc) (.nil : List Web.Source.Model.Source.Finding) fs
+  Text.List.foldl (fun acc f => Scry.webInsertById f acc) (.nil : List Web.Source.Model.Source.Finding) fs
 
 /-- `[["key","value"], …]` for the JSON columns field. -/
 def Scry.webColumnsJson (cs : List (String × String)) : Json :=
-  Json.mkArr (List.map (fun p => Json.mkArr [Json.mkStr p.1, Json.mkStr p.2]) cs)
+  Json.mkArr (Text.List.map (fun p => Json.mkArr [Json.mkStr p.1, Json.mkStr p.2]) cs)
 
 /-- A span as `{"start","stop"}`. -/
 def Scry.webSpanJson (s : Web.Source.Span.Source.Span) : Json :=
@@ -128,16 +128,16 @@ that looks like a real one. The step is skipped instead: the path is shortened, 
 invented. An empty `file` (an origin that did not name one) is treated as this file, which
 is what every single-file run produces. -/
 def Scry.stepInThisFile (path : String) (s : Scry.Report.ReportStep) : Bool :=
-  match String.isEmpty s.file with
+  match Text.String.isEmpty s.file with
   | .true => .true
-  | .false => String.eq (Scry.Identity.normPath s.file) (Scry.Identity.normPath path)
+  | .false => Text.String.eq (Scry.Identity.normPath s.file) (Scry.Identity.normPath path)
 
 /-- The `flow` facts of a finding: one row per located path step. `n` is the next node
 number; the result is the rows (in path order) and the number after them. -/
 def Scry.webFlowFactsGo (i : Web.EditorModel.PositionIndex) (fileId path : String)
     (f : Web.Source.Model.Source.Finding) : List Scry.Report.ReportStep → Nat → List Web.Source.Model.Source.FactRow →
     List Web.Source.Model.Source.FactRow × Nat
-  | .nil, n, acc => (List.reverse acc, n)
+  | .nil, n, acc => (Text.List.reverse acc, n)
   | .cons s rest, n, acc => match Nat.beq s.line 0 with
     | .true => Scry.webFlowFactsGo i fileId path f rest n acc
     | .false => match Scry.stepInThisFile path s with
@@ -149,7 +149,7 @@ def Scry.webFlowFactsGo (i : Web.EditorModel.PositionIndex) (fileId path : Strin
       match Bool.and (Nat.beq span.start f.span.start) (Nat.beq span.stop f.span.stop) with
       | .true => Scry.webFlowFactsGo i fileId path f rest n acc
       | .false =>
-        let row := Web.Source.Model.Source.FactRow.mk "flow" (String.append "n" (Nat.repr n)) fileId span
+        let row := Web.Source.Model.Source.FactRow.mk "flow" (String.append "n" (Text.Nat.repr n)) fileId span
           [ ("kind", s.kind)
           , ("func", s.func)
           , ("rule", f.rule)
@@ -161,7 +161,7 @@ def Scry.webFlowFactsGo (i : Web.EditorModel.PositionIndex) (fileId path : Strin
 step. `base` is the row's position in the file's table, so it is stable across a rebuild. -/
 def Scry.webFactsOf (i : Web.EditorModel.PositionIndex) (fileId path : String) (base : Nat)
     (f : Web.Source.Model.Source.Finding) (steps : List Scry.Report.ReportStep) : List Web.Source.Model.Source.FactRow × Nat :=
-  let sink := Web.Source.Model.Source.FactRow.mk "sink" (String.append "n" (Nat.repr base)) fileId f.span
+  let sink := Web.Source.Model.Source.FactRow.mk "sink" (String.append "n" (Text.Nat.repr base)) fileId f.span
     [ ("rule", f.rule)
     , ("severity", f.severity)
     , ("message", f.message)
@@ -200,13 +200,13 @@ def Scry.bundleStepsOf (r : Scry.Report.ReportFinding) : List Scry.Report.Report
     | .nil => r.steps
     | _ => r.pathSteps;
   let fixed : List Scry.Report.ReportStep := Scry.AnalysisFile.mapIdxFrom 0 (fun k s =>
-      match List.find (fun x => Nat.beq x.step (Nat.add 2 k)) r.reindexed with
+      match Text.List.find (fun x => Nat.beq x.step (Nat.add 2 k)) r.reindexed with
       | .some x => Scry.reindexStep s x
       | .none => s) steps;
   match r.rejected with
   | .nil => fixed
   | _ => Scry.AnalysisFile.mapIdxFrom 0 (fun k s =>
-      match List.find (fun x => Nat.beq x.step (Nat.add 2 k)) r.rejected with
+      match Text.List.find (fun x => Nat.beq x.step (Nat.add 2 k)) r.rejected with
       | .some _ => { s with line := 0, column := 0, endLine := 0, endColumn := 0 }
       | .none => s) fixed
 
@@ -233,12 +233,12 @@ def Scry.bundleRejectionFinding (rf : Scry.Report.ReportFile) (r : Scry.Report.R
   let i := Web.EditorModel.index rf.source;
   let span := Scry.webSpanOfOrigin i r.line r.column r.endLine r.endColumn;
   -- The id hashes the location, not the moved function's name, so it survives a rename.
-  let id := String.append "f_" (Scry.Identity.hex16 (Scry.Identity.fnv (String.intercalate "|"
-    ["scry/unplaced-origin", Scry.Identity.normPath rf.path, Nat.repr r.line, Nat.repr r.column])));
+  let id := String.append "f_" (Scry.Identity.hex16 (Scry.Identity.fnv (Text.String.intercalate "|"
+    ["scry/unplaced-origin", Scry.Identity.normPath rf.path, Text.Nat.repr r.line, Text.Nat.repr r.column])));
   Web.Source.Model.Source.Finding.mk id rf.anchor rf.path
     "scry/unplaced-origin" "error"
-    (r.reason ++ " (finding " ++ r.finding ++ ", step " ++ Nat.repr r.step ++ ": "
-      ++ r.func ++ ":" ++ Nat.repr r.point ++ ")")
+    (r.reason ++ " (finding " ++ r.finding ++ ", step " ++ Text.Nat.repr r.step ++ ": "
+      ++ r.func ++ ":" ++ Text.Nat.repr r.point ++ ")")
     span r.line r.column .false ""
 
 /-- The finding rows of one report file (`Scry.bundleModelOf`'s finding half); `after` is
@@ -248,7 +248,7 @@ A step the file's source cannot place (`rf.findings`'s `rejected`) becomes a
 def Scry.bundleFindingsOf (rf : Scry.Report.ReportFile) (i : Web.EditorModel.PositionIndex)
     (after : Nat) : List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow × Nat :=
   let own := Scry.bundleFindingsGo rf i rf.findings after;
-  let rejected := List.map (Scry.bundleRejectionFinding rf) (List.concat (List.map
+  let rejected := Text.List.map (Scry.bundleRejectionFinding rf) (Text.List.concat (Text.List.map
     (fun r => r.rejected) rf.findings));
   (List.append own.1 rejected, own.2.1, own.2.2)
 
@@ -260,26 +260,26 @@ after them - and a parent must name a row of the same sequence. -/
 list order (the C# export's `reportFileOf … 0`), so a parent `n<p>` becomes `n<start+p>`.
 (The old renumber changed `node` only, so every renumbered `ast` row's parent named an id
 that was not in the file — the reader's tree had no edges.) -/
-/-- Decimal digits as a `Nat`, for shifting an `n<id>` reference. (`String.parseNat` is
+/-- Decimal digits as a `Nat`, for shifting an `n<id>` reference. (`Text.String.parseNat` is
 the Wiz spelling; the Lean `String.toNat?` does not exist in this language.) -/
-def Scry.optNat (s : String) : Option Nat := String.parseNat s
+def Scry.optNat (s : String) : Option Nat := Text.String.parseNat s
 
 def Scry.renumberId (start : Nat) (s : String) : String :=
-  let rest := String.drop 1 s;
-  match String.startsWith s "n" with
+  let rest := Text.String.drop 1 s;
+  match Text.String.startsWith s "n" with
   | .false => s
   | .true => match Scry.optNat rest with
-    | .some k => String.append "n" (Nat.repr (Nat.add start k))
+    | .some k => String.append "n" (Text.Nat.repr (Nat.add start k))
     | .none => s
 
 partial def Scry.renumberFactsGo (start n : Nat) : List Web.Source.Model.Source.FactRow → List Web.Source.Model.Source.FactRow
   | .nil => []
   | .cons r rest =>
-    let columns := List.map (fun c =>
-      match String.eq c.1 "parent" with
+    let columns := Text.List.map (fun c =>
+      match Text.String.eq c.1 "parent" with
       | .true => (c.1, Scry.renumberId start c.2)
       | .false => c) r.columns;
-    List.cons { r with node := String.append "n" (Nat.repr n), columns := columns }
+    List.cons { r with node := String.append "n" (Text.Nat.repr n), columns := columns }
       (Scry.renumberFactsGo start (Nat.add n 1) rest)
 
 def Scry.renumberFacts (start : Nat) (facts : List Web.Source.Model.Source.FactRow) : List Web.Source.Model.Source.FactRow :=
@@ -375,9 +375,9 @@ def Scry.webBundleUiJson (mode tool : String) (files : List Web.Source.Model.Sou
     [ ("schema", Json.mkStr "scry.source.bundle-ui/1")
     , ("mode", Json.mkStr mode)
     , ("tool", Json.mkStr tool)
-    , ("files", Json.mkArr (List.map fileJson files))
-    , ("findings", Json.mkArr (List.map emptyFinding findings))
-    , ("facts", Json.mkArr (List.map emptyFact facts))
+    , ("files", Json.mkArr (Text.List.map fileJson files))
+    , ("findings", Json.mkArr (Text.List.map emptyFinding findings))
+    , ("facts", Json.mkArr (Text.List.map emptyFact facts))
     ]
 
 -- ## Writing the data directory
@@ -385,8 +385,8 @@ def Scry.webBundleUiJson (mode tool : String) (files : List Web.Source.Model.Sou
 /-- The revision the manifest pins: the tool and every file's text, so two bundles with
 the same revision carry the same source (a content identifier, not a signature). -/
 def Scry.bundleRevision (tool : String) (files : List Web.Source.Model.Source.File) : String :=
-  Scry.Workflow.wfHex (Scry.Workflow.wfFnv (String.append tool (String.join
-    (List.map (fun f => Scry.Workflow.wfHex (Scry.Workflow.wfFnv f.text)) files))))
+  Scry.Workflow.wfHex (Scry.Workflow.wfFnv (String.append tool (Text.String.join
+    (Text.List.map (fun f => Scry.Workflow.wfHex (Scry.Workflow.wfFnv f.text)) files))))
 
 /-- `data/manifest.json` (`scry.web.bundle/1`): the counts, the file table, the hash
 note and the two panel names the reader has. `extra` is the front end's own footer
@@ -395,7 +395,7 @@ without a second schema. -/
 def Scry.bundleManifestJson (tool revision : String) (files : List Web.Source.Model.Source.File)
     (findings : List Web.Source.Model.Source.Finding) (host framework : List String)
     (runtime : Bool) (extra : List (String × Json)) : Json :=
-  let fileMetas := List.map Scry.webFileMetaJson files;
+  let fileMetas := Text.List.map Scry.webFileMetaJson files;
   Json.mkObj (List.append
     [ ("schema", Json.mkStr "scry.web.bundle/1")
     , ("tool", Json.mkStr tool)
@@ -409,8 +409,8 @@ def Scry.bundleManifestJson (tool revision : String) (files : List Web.Source.Mo
         [ ("hash", Json.mkStr "fnv1a64")
         , ("note", Json.mkStr "a content identifier, not a signature") ])
     , ("assets", Json.mkObj
-        [ ("host", Json.mkArr (List.map Json.mkStr host))
-        , ("framework", Json.mkArr (List.map Json.mkStr framework))
+        [ ("host", Json.mkArr (Text.List.map Json.mkStr host))
+        , ("framework", Json.mkArr (Text.List.map Json.mkStr framework))
         , ("runtime", Json.mkBool runtime) ])
     , ("panels", Json.mkArr
         [ Json.mkObj [("name", Json.mkStr "findings"), ("kind", Json.mkStr "list")]
@@ -422,13 +422,13 @@ def Scry.bundleManifestJson (tool revision : String) (files : List Web.Source.Mo
 def Scry.bundleFilesJson (files : List Web.Source.Model.Source.File) : Json :=
   Json.mkObj
     [ ("schema", Json.mkStr "scry.source.files/1")
-    , ("files", Json.mkArr (List.map Scry.webFileMetaJson files))
+    , ("files", Json.mkArr (Text.List.map Scry.webFileMetaJson files))
     ]
 
 /-- `data/findings.json` (`scry.source.findings/1`): a finding whose file is not in the
 bundle is dropped, exactly as `scry web` drops it. -/
 def Scry.bundleFindingsJson (files : List Web.Source.Model.Source.File) (findings : List Web.Source.Model.Source.Finding) : Json :=
-  let rows := List.concat (List.map (fun f =>
+  let rows := Text.List.concat (Text.List.map (fun f =>
       match Scry.webIndexOf files f.fileId with
       | .some i => [Scry.webFindingJson i f]
       | .none => []) findings);
@@ -446,10 +446,10 @@ reader draws the two panels from different shapes, and a file whose `ast` is emp
 def Scry.bundleFileJson (f : Web.Source.Model.Source.File) (findings : List Web.Source.Model.Source.Finding)
     (facts : List Web.Source.Model.Source.FactRow) : Json :=
   let i := Web.EditorModel.index f.text;
-  let own := List.filter (fun x => String.eq x.fileId f.id) findings;
-  let fs := List.filter (fun r => String.eq r.fileId f.id) facts;
-  let trees := List.filter (fun r => Bool.and (String.eq r.fileId f.id)
-      (String.eq r.kind "ast")) facts;
+  let own := Text.List.filter (fun x => Text.String.eq x.fileId f.id) findings;
+  let fs := Text.List.filter (fun r => Text.String.eq r.fileId f.id) facts;
+  let trees := Text.List.filter (fun r => Bool.and (Text.String.eq r.fileId f.id)
+      (Text.String.eq r.kind "ast")) facts;
   Json.mkObj
     [ ("schema", Json.mkStr "scry.source.file/1")
     , ("id", Json.mkStr f.id)
@@ -457,9 +457,9 @@ def Scry.bundleFileJson (f : Web.Source.Model.Source.File) (findings : List Web.
     , ("language", Json.mkStr f.language)
     , ("source", Json.mkStr f.text)
     , ("lines", Json.ofNat f.lines)
-    , ("findings", Json.mkArr (List.map (Scry.webFindingJson i) own))
-    , ("facts", Json.mkArr (List.map (Scry.webFactJson i) fs))
-    , ("ast", Json.mkArr (List.map (Scry.webFactJson i) trees))
+    , ("findings", Json.mkArr (Text.List.map (Scry.webFindingJson i) own))
+    , ("facts", Json.mkArr (Text.List.map (Scry.webFactJson i) fs))
+    , ("ast", Json.mkArr (Text.List.map (Scry.webFactJson i) trees))
     ]
 
 /-- Create `p` when it does not exist (one level: the caller makes the parents). -/
@@ -545,7 +545,7 @@ def Scry.webCopyFrameworkGo (assets out : String) : List String → Sys.EIO (Lis
       | .false => more)
 
 /-- Write one `data/f/<id>.json` per file. A loop in the shape `Scry.emitForStrings`
-uses: a `do` block cannot sequence a `List.foldl` of effects as its last statement. -/
+uses: a `do` block cannot sequence a `Text.List.foldl` of effects as its last statement. -/
 partial def Scry.bundleWriteFilesGo (out : String) (findings : List Web.Source.Model.Source.Finding)
     (facts : List Web.Source.Model.Source.FactRow) : List Web.Source.Model.Source.File → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
@@ -581,10 +581,10 @@ parser, not the data — but the page may show only "Maximum call stack size exc
 partial def Scry.bundleWarnLarge : List Web.Source.Model.Source.File → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()
   | .cons f rest => do
-    let n := String.length f.text;
+    let n := Text.String.length f.text;
     match Nat.lt 40000 n with
     | .true => Sys.EIO.lift (Sys.IO.ePrintln (String.append "note: "
-        (String.append f.path (String.append " is " (String.append (Nat.repr n)
+        (String.append f.path (String.append " is " (String.append (Text.Nat.repr n)
           " characters; the Wasm reader's JSON parser can overflow its stack on a single string of about 50 KB, so this bundle may not mount")))))
     | .false => Sys.EIO.pure ();
     Scry.bundleWarnLarge rest
@@ -597,7 +597,7 @@ module built without one), so a miss is not an error. -/
 def Scry.webCopyUi (src out : String) : Sys.EIO Bool := do
   m ← Scry.webCopy src (String.append out "/wiz-source-ui.mjs");
   -- `src` ends in `.mjs`; the wasm is the same stem.
-  let wasm := String.append (String.dropEnd 4 src) ".wasm";
+  let wasm := String.append (Text.String.dropEnd 4 src) ".wasm";
   _copiedWasm ← Scry.webCopyBinary wasm (String.append out "/wiz-source-ui.wasm");
   Sys.EIO.pure m
 

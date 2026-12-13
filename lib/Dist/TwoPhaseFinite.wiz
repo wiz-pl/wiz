@@ -156,7 +156,7 @@ def Dist.TwoPhaseFinite.TwoPC.Small.allActs2 : List (Dist.TwoPhaseFinite.TwoPC.S
 
 /-- The union of the transitions of every action for `N = 2`. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.nextAll2 (s : Dist.TwoPhaseFinite.TwoPC.Small 2) : List (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
-  List.concat (List.map (fun (a : Dist.TwoPhaseFinite.TwoPC.SmallAct 2) => Dist.TwoPhaseFinite.TwoPC.Small.nextAct 2 a s)
+  Text.List.concat (Text.List.map (fun (a : Dist.TwoPhaseFinite.TwoPC.SmallAct 2) => Dist.TwoPhaseFinite.TwoPC.Small.nextAct 2 a s)
     Dist.TwoPhaseFinite.TwoPC.Small.allActs2)
 
 /-- The initial state (an empty participant list reads as `init`). -/
@@ -223,7 +223,7 @@ def Dist.TwoPhaseFinite.TwoPC.Small.model2 : Dist.Checker.Model (Dist.TwoPhaseFi
 
 /-- A small state as text. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.show2 (s : Dist.TwoPhaseFinite.TwoPC.Small 2) : String :=
-  String.intercalate " " [
+  Text.String.intercalate " " [
     String.append "c=" (Dist.TwoPhaseFinite.Phase.show s.c),
     String.append "p0=" (Dist.TwoPhaseFinite.Phase.show (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0)),
     String.append "p1=" (Dist.TwoPhaseFinite.Phase.show (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1))]
@@ -241,7 +241,7 @@ def Dist.TwoPhaseFinite.TwoPC.Small.brokenNextAct (N : Nat) (a : Dist.TwoPhaseFi
 
 /-- The broken instance's transition list for `N = 2`. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.brokenNextAll2 (s : Dist.TwoPhaseFinite.TwoPC.Small 2) : List (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
-  List.concat (List.map (fun (a : Dist.TwoPhaseFinite.TwoPC.SmallAct 2) => Dist.TwoPhaseFinite.TwoPC.Small.brokenNextAct 2 a s)
+  Text.List.concat (Text.List.map (fun (a : Dist.TwoPhaseFinite.TwoPC.SmallAct 2) => Dist.TwoPhaseFinite.TwoPC.Small.brokenNextAct 2 a s)
     Dist.TwoPhaseFinite.TwoPC.Small.allActs2)
 
 /-- The broken model: same states and invariant, a participant may commit early. -/

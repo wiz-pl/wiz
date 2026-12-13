@@ -73,13 +73,13 @@ def readJson (path : String) : Sys.EIO Json := do
     check (path ++ ": JSON parses (" ++ e ++ ")") .false;
     Sys.EIO.pure Json.mkNull
 
-def firstLine (s : String) : String := match String.splitOn s "\n" with
+def firstLine (s : String) : String := match Text.String.splitOn s "\n" with
   | .cons l _ => l
   | .nil => ""
 
 /-- A path that would bind the bundle to this checkout: absolute, or climbing out. -/
 def relative (p : String) : Bool :=
-  Bool.not (Bool.or (String.startsWith p "/") (String.contains p ".."))
+  Bool.not (Bool.or (Text.String.startsWith p "/") (Text.String.contains p ".."))
 
 def main : IO Unit := Sys.EIO.toIO (do
   bin ← Sys.EIO.lift (Sys.FS.exists ".grail/bin/scry");
@@ -93,24 +93,24 @@ def main : IO Unit := Sys.EIO.toIO (do
     -- The summary is the golden's subject: its counts are the bundle's contract.
     let summary := firstLine r.out;
     check ("web bundle: summary: " ++ summary)
-      (String.startsWith summary "wrote source bundle: build/web-bundle-golden (3 file(s)");
+      (Text.String.startsWith summary "wrote source bundle: build/web-bundle-golden (3 file(s)");
     m ← readJson "build/web-bundle-golden/data/manifest.json";
     check "web bundle: manifest names the schema"
-      (String.eq (jStr m ["schema"]) "scry.web.bundle/1");
+      (Text.String.eq (jStr m ["schema"]) "scry.web.bundle/1");
     check "web bundle: the export is static"
-      (String.eq (jStr m ["mode"]) "static");
+      (Text.String.eq (jStr m ["mode"]) "static");
     check "web bundle: the manifest counts three files"
       (Nat.beq (jNat m ["counts", "files"]) 3);
     check "web bundle: the manifest counts the fixtures' two findings"
       (Nat.beq (jNat m ["counts", "findings"]) 2);
     -- The file table is the walk's sorted order, and the paths are the bundle's own.
     fs ← readJson "build/web-bundle-golden/data/files.json";
-    let paths := List.map (fun f => jStr f ["path"]) (jList fs ["files"]);
-    check ("web bundle: the walk is " ++ String.intercalate ", " paths)
+    let paths := Text.List.map (fun f => jStr f ["path"]) (jList fs ["files"]);
+    check ("web bundle: the walk is " ++ Text.String.intercalate ", " paths)
       (Nat.beq (List.length paths) 3);
     check "web bundle: every path is relative to the target"
-      (List.all relative paths);
+      (Text.List.all relative paths);
     check "web bundle: safe.c is the first file of the walk"
       (match paths with
-        | .cons p _ => String.endsWith p "/safe.c"
+        | .cons p _ => Text.String.endsWith p "/safe.c"
         | .nil => .false))

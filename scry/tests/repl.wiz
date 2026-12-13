@@ -15,7 +15,7 @@ def session : IO Unit := do
   Scry.Repl.load "tests/fixtures/taint-unsafe.c";
   Scry.Repl.facts;
   ns ← Scry.Repl.kindNodes "function_definition";
-  IO.println ("query kind function_definition: " ++ Nat.repr (List.length ns) ++ " node(s)");
+  IO.println ("query kind function_definition: " ++ Text.Nat.repr (List.length ns) ++ " node(s)");
   Scry.Repl.functions;
   Scry.Repl.calls "system";
   Scry.Repl.taint;

@@ -53,13 +53,13 @@ def run : Sys.EIO Unit := do
   check "repl store: the old artifacts directory moved" (Bool.not oldThere);
   check "repl store: the migrated row is intact"
     (Bool.and (Nat.beq (List.length st.findings) 1)
-      (String.eq (stateOf st id) "new"));
+      (Text.String.eq (stateOf st id) "new"));
 
   -- 2. A REPL triage writes the Quire store, and the workflow loader sees it.
   Sys.EIO.lift (Scry.Repl.triage id "confirmed");
   loaded ← Scry.WorkflowCmd.wfLoadDb Scry.Repl.findingsPath;
   check "repl store: the workflow loader sees the triage"
-    (String.eq (stateOf loaded.store id) "confirmed");
+    (Text.String.eq (stateOf loaded.store id) "confirmed");
   check "repl store: the triage appended history"
     (match Scry.Workflow.wfFind loaded.store id with
       | .some x => Nat.beq (List.length x.history) 2
@@ -69,7 +69,7 @@ def run : Sys.EIO Unit := do
   stepb ← Scry.WorkflowCmd.wfWriteBundle ({ r with artifacts := newArt, state := .new, history := r.history });
   repaired ← Scry.WorkflowCmd.wfLoadDb Scry.Repl.findingsPath;
   check "repl store: the row state wins over a stale body"
-    (String.eq (stateOf repaired.store id) "confirmed");
+    (Text.String.eq (stateOf repaired.store id) "confirmed");
   check "repl store: a synthetic repair entry is appended"
     (match Scry.Workflow.wfFind repaired.store id with
       | .some x => Nat.beq (List.length x.history) 2
@@ -84,7 +84,7 @@ def run : Sys.EIO Unit := do
   | .ok x => do
     check "repl store: export exit 0" (Nat.beq n 0);
     check "repl store: the export carries the triage"
-      (String.eq (stateOf x id) "confirmed");
+      (Text.String.eq (stateOf x id) "confirmed");
 
   Sys.FS.setCurrentDir here;
   Sys.FS.removeAll tmp;

@@ -98,7 +98,7 @@ inductive Scry.QuireCursor.QStep (a : Type) where
 
 /-- The global slots (the index root's head numbers) of a local range. -/
 def Scry.QuireCursor.QGlobalSlots (ord slots : Nat) (kr : Scry.QuireCore.KeyRange) : List Nat :=
-  List.map (fun s => Nat.add (Nat.mul ord slots) s) (Scry.Quire.QSlotsFor slots kr)
+  Text.List.map (fun s => Nat.add (Nat.mul ord slots) s) (Scry.Quire.QSlotsFor slots kr)
 
 /-- An index scan Optic.over `kr`. `needNode` decides whether a candidate is followed to the
 primary; `project` says what the plan yields. -/
@@ -166,7 +166,7 @@ partial def Scry.QuireCursor.QAdvance {a : Type} (p : Scry.QuireCursor.QPlan a) 
     | .none => Scry.QuireCursor.QAdvance (Scry.QuireCursor.QPlan.mk p.snap p.ord p.slots p.range p.heads p.pending rest
         p.project p.needNode p.post cost)
     | .some x =>
-      match List.all (fun q => q x) p.post with
+      match Text.List.all (fun q => q x) p.post with
       | .true => .more x (Scry.QuireCursor.QPlan.mk p.snap p.ord p.slots p.range p.heads p.pending rest
           p.project p.needNode p.post cost)
       | .false => Scry.QuireCursor.QAdvance (Scry.QuireCursor.QPlan.mk p.snap p.ord p.slots p.range p.heads p.pending rest

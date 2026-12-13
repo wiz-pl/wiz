@@ -18,35 +18,35 @@ def main : IO Unit := Sys.EIO.toIO (do
   check "added: matched" a.matched;
   check "added: one hunk" (Nat.beq a.hunks 1);
   check "added: two changed lines" (Nat.beq a.changedLines 2);
-  check "added: ranges 6-7" (String.eq (ranges a) "6-7");
+  check "added: ranges 6-7" (Text.String.eq (ranges a) "6-7");
   check "added: line 6 changed" (Scry.Diff.diffLineInRanges 6 a.ranges);
   check "added: line 8 unchanged" (Bool.not (Scry.Diff.diffLineInRanges 8 a.ranges));
 
   tc ← Sys.FS.readFile "tests/fixtures/diff/context.patch";
   let c0 := Scry.Diff.diffSelect "src/ctx.c" 0 (Scry.Diff.parseDiff tc);
-  check "context: only the + line" (String.eq (ranges c0) "6-6");
+  check "context: only the + line" (Text.String.eq (ranges c0) "6-6");
   check "context: a context line is unchanged" (Bool.not (Scry.Diff.diffLineInRanges 5 c0.ranges));
   let c2 := Scry.Diff.diffSelect "src/ctx.c" 2 (Scry.Diff.parseDiff tc);
-  check "context 2: expanded either side" (String.eq (ranges c2) "4-8");
+  check "context 2: expanded either side" (Text.String.eq (ranges c2) "4-8");
 
   td ← Sys.FS.readFile "tests/fixtures/diff/delete.patch";
   let d0 := Scry.Diff.diffSelect "src/ctx.c" 0 (Scry.Diff.parseDiff td);
   check "delete: no new line is changed" (Nat.beq d0.changedLines 0);
   let d1 := Scry.Diff.diffSelect "src/ctx.c" 1 (Scry.Diff.parseDiff td);
-  check "delete context 1: both sides of the gap" (String.eq (ranges d1) "5-6");
+  check "delete context 1: both sides of the gap" (Text.String.eq (ranges d1) "5-6");
 
   tdc ← Sys.FS.readFile "tests/fixtures/diff/delete-context.patch";
   let dc0 := Scry.Diff.diffSelect "src/del.c" 0 (Scry.Diff.parseDiff tdc);
   check "delete with context: no + line, no change" (Nat.beq dc0.changedLines 0);
   let dc1 := Scry.Diff.diffSelect "src/del.c" 1 (Scry.Diff.parseDiff tdc);
   check "delete with context: the anchor is the last consumed line"
-    (String.eq (ranges dc1) "5-6");
+    (Text.String.eq (ranges dc1) "5-6");
 
   tr ← Sys.FS.readFile "tests/fixtures/diff/rename-only.patch";
   let r := Scry.Diff.diffSelect "src/new.c" 0 (Scry.Diff.parseDiff tr);
   check "rename: new path matched" r.matched;
   check "rename: old path recorded" (match r.renamedFrom with
-    | .some p => String.eq p "src/old.c"
+    | .some p => Text.String.eq p "src/old.c"
     | .none => .false);
   check "rename: no changed lines" (Nat.beq r.changedLines 0);
   check "rename: the old path also matches"
@@ -56,7 +56,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   let re := Scry.Diff.diffSelect "src/renamed.c" 0 (Scry.Diff.parseDiff tre);
   check "rename+edit: matched" re.matched;
   check "rename+edit: one hunk" (Nat.beq re.hunks 1);
-  check "rename+edit: line 13" (String.eq (ranges re) "13-13");
+  check "rename+edit: line 13" (Text.String.eq (ranges re) "13-13");
 
   tb ← Sys.FS.readFile "tests/fixtures/diff/binary.patch";
   let b := Scry.Diff.diffSelect "data.bin" 0 (Scry.Diff.parseDiff tb);
@@ -68,7 +68,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   tcr ← Sys.FS.readFile "tests/fixtures/diff/crlf.patch";
   let cr := Scry.Diff.diffSelect "src/crlf.c" 0 (Scry.Diff.parseDiff tcr);
   check "crlf: matched" cr.matched;
-  check "crlf: one added line at 3" (String.eq (ranges cr) "3-3");
+  check "crlf: one added line at 3" (Text.String.eq (ranges cr) "3-3");
 
   check "paths: a suffix matches from a subdirectory"
     (Scry.Diff.diffSelect "scry/src/a.c" 0 (Scry.Diff.parseDiff ta)).matched;

@@ -30,7 +30,7 @@ def bodyOf (db id : String) : Sys.EIO (Option Json) :=
   Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join (Scry.WorkflowCmd.wfParentDir db) (Sys.Path.join id "finding.json"))
 
 def lastState (j : Json) : String :=
-  match List.reverse (Json.getList j "history") with
+  match Text.List.reverse (Json.getList j "history") with
   | .nil => ""
   | .cons h _ => Json.getStr h "state"
 
@@ -70,7 +70,7 @@ def run : Sys.EIO Unit := do
       (match Scry.Workflow.wfFind st1 idB with | .some _ => .true | .none => .false));
   check "migrate: states survive"
     (match Scry.Workflow.wfFind st1 idB with
-      | .some r => String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
+      | .some r => Text.String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
       | .none => .false);
   check "migrate: history survives"
     (match Scry.Workflow.wfFind st1 idB with
@@ -79,7 +79,7 @@ def run : Sys.EIO Unit := do
   jA ← bodyOf quire idA;
   check "migrate: the body is written next to the store"
     (match jA with
-      | .some j => String.eq (Json.getStr j "source") "fixture.c"
+      | .some j => Text.String.eq (Json.getStr j "source") "fixture.c"
       | .none => .false);
 
   -- 2. triage through the Quire store: the row state is authoritative, the body gets
@@ -90,21 +90,21 @@ def run : Sys.EIO Unit := do
   check "triage: exit 0" (Nat.beq nTri 0);
   check "triage: the row state is confirmed"
     (match Scry.Workflow.wfFind st2 idA with
-      | .some r => String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
+      | .some r => Text.String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
       | .none => .false);
   check "triage: the body history ends at confirmed"
     (match Scry.Workflow.wfFind st2 idA with
       | .some r => Nat.beq (List.length r.history) 2
       | .none => .false);
   jA2 ← bodyOf quire idA;
-  check "triage: the body carries the new state" (String.eq (lastState (match jA2 with
+  check "triage: the body carries the new state" (Text.String.eq (lastState (match jA2 with
     | .some j => j | .none => Json.mkNull)) "confirmed");
   legacy ← Sys.FS.readFile json;
   match Scry.Workflow.wfStoreOfText legacy with
   | .error _ => check "triage: the JSON export is not the store" .false
   | .ok stJ => check "triage: the JSON store is untouched (still new)"
       (match Scry.Workflow.wfFind stJ idA with
-        | .some r => String.eq (Scry.Workflow.WfState.show r.state) "new"
+        | .some r => Text.String.eq (Scry.Workflow.WfState.show r.state) "new"
         | .none => .false);
 
   -- 3. export: the Quire store renders as scry-workflow-store/1.
@@ -119,7 +119,7 @@ def run : Sys.EIO Unit := do
     check "export: every record is present" (Nat.beq (List.length stX.findings) 2);
     check "export: the triage state is projected"
       (match Scry.Workflow.wfFind stX idA with
-        | .some r => String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
+        | .some r => Text.String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
         | .none => .false);
 
   -- 4. repair on open: a crash after the body write but before the row commit leaves
@@ -128,7 +128,7 @@ def run : Sys.EIO Unit := do
   st3 ← loadStore quire;
   check "repair: the row state still wins"
     (match Scry.Workflow.wfFind st3 idA with
-      | .some r => String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
+      | .some r => Text.String.eq (Scry.Workflow.WfState.show r.state) "confirmed"
       | .none => .false);
   check "repair: a synthetic entry is appended"
     (match Scry.Workflow.wfFind st3 idA with
@@ -142,7 +142,7 @@ def run : Sys.EIO Unit := do
     (match missing with | .error _ => .true | .ok _ => .false);
   check "missing body: the message names the body"
     (match missing with
-      | .error e => String.contains e idB
+      | .error e => Text.String.contains e idB
       | .ok _ => .false);
 
   Sys.FS.removeAll dir;

@@ -15,7 +15,7 @@ the generic ones (stage 7b).
 `Monad` (in the Prelude) doesn't extend `Applicative`: a class takes a superclass as an
 instance-implicit parameter (stage 30f), and there is no `extends`, so its `pure` is its
 own field and `do` notation is unchanged. This module is separate
-from the Prelude because the names `Functor`, `List.map` and the instances for
+from the Prelude because the names `Functor`, `Text.List.map` and the instances for
 `Option` are already used by programs that import only the Prelude.
 
 Besides the classes, the module gives `Option`, `Except` and `List` their `Monad` and
@@ -87,7 +87,7 @@ instance {E : Type} : Functor (Except E) where
 
 -- ## List (the monad of nondeterminism: `<*>` takes every combination)
 
--- (`List.map` is lib/Text.wiz's)
+-- (`Text.List.map` is lib/Text.wiz's)
 /-- Apply `f` to every element and concatenate the lists it returns:
 `Functor.List.flatMap [1, 2] (fun x => [x, x]) = [1, 1, 2, 2]`. -/
 def Functor.List.flatMap {A B : Type} : List A → (A → List B) → List B
@@ -97,6 +97,6 @@ def Functor.List.flatMap {A B : Type} : List A → (A → List B) → List B
 instance : Monad List where
   pure := fun a => [a]
   bind := Functor.List.flatMap
-/-- `List.map` as the functor map. -/
+/-- `Text.List.map` as the functor map. -/
 instance : Functor List where
-  map := List.map
+  map := Text.List.map

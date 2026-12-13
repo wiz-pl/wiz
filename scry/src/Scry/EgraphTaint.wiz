@@ -33,16 +33,16 @@ structure Scry.EgraphTaint.WgeAlert where
   arg : Nat
 
 def Scry.EgraphTaint.wgeAlertEq (a b : Scry.EgraphTaint.WgeAlert) : Bool :=
-  Bool.and (String.eq a.func b.func)
+  Bool.and (Text.String.eq a.func b.func)
     (Bool.and (Nat.beq a.sink b.sink)
-      (Bool.and (String.eq a.sinkName b.sinkName) (Nat.beq a.arg b.arg)))
+      (Bool.and (Text.String.eq a.sinkName b.sinkName) (Nat.beq a.arg b.arg)))
 
 def Scry.EgraphTaint.wgeMemAlert (a : Scry.EgraphTaint.WgeAlert) (xs : List Scry.EgraphTaint.WgeAlert) : Bool :=
-  List.any (fun b => Scry.EgraphTaint.wgeAlertEq a b) xs
+  Text.List.any (fun b => Scry.EgraphTaint.wgeAlertEq a b) xs
 
 /-- Every alert of one function, tagged with the function name. -/
 def Scry.EgraphTaint.wgeAlertsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) : List Scry.EgraphTaint.WgeAlert :=
-  List.map (fun f => Scry.EgraphTaint.WgeAlert.mk fn.name f.sink f.name f.arg)
+  Text.List.map (fun f => Scry.EgraphTaint.WgeAlert.mk fn.name f.sink f.name f.arg)
     (Scry.Taint.findingsInFunc fn spec)
 
 /-- Every alert of a program, in function order and then the engine's derivation order. -/
@@ -50,10 +50,10 @@ def Scry.EgraphTaint.wgeAlerts (p : Scry.Wil.Program) (spec : Scry.Taint.TaintSp
   Scry.concatMap (fun fn => Scry.EgraphTaint.wgeAlertsInFunc fn spec) p.funcs
 
 def Scry.EgraphTaint.wgeAlertsAdded (before after : List Scry.EgraphTaint.WgeAlert) : Nat :=
-  List.length (List.filter (fun a => Bool.not (Scry.EgraphTaint.wgeMemAlert a before)) after)
+  List.length (Text.List.filter (fun a => Bool.not (Scry.EgraphTaint.wgeMemAlert a before)) after)
 
 def Scry.EgraphTaint.wgeAlertsRemoved (before after : List Scry.EgraphTaint.WgeAlert) : Nat :=
-  List.length (List.filter (fun a => Bool.not (Scry.EgraphTaint.wgeMemAlert a after)) before)
+  List.length (Text.List.filter (fun a => Bool.not (Scry.EgraphTaint.wgeMemAlert a after)) before)
 
 structure Scry.EgraphTaint.WgeDiff where
   before : List Scry.EgraphTaint.WgeAlert

@@ -50,20 +50,20 @@ The shim is sequential (one parser, one tree, one file), so units are built in o
 
 /-- A path relative to `base`, unless it is absolute or `base` is empty. -/
 def Scry.ProjectIO.resolvePath (base p : String) : String :=
-  match String.isEmpty base with
+  match Text.String.isEmpty base with
   | .true => p
-  | .false => match String.startsWith p "/" with
+  | .false => match Text.String.startsWith p "/" with
     | .true => p
     | .false => Sys.Path.join base p
 
 /-- The directory containing `p` (`"."` when `p` has no slash). -/
 def Scry.ProjectIO.parentDir (p : String) : String :=
-  match String.splitOn p "/" with
+  match Text.String.splitOn p "/" with
   | .nil => "."
-  | .cons _ .nil => match String.startsWith p "/" with
+  | .cons _ .nil => match Text.String.startsWith p "/" with
     | .true => "/"
     | .false => "."
-  | parts => String.intercalate "/" (WordArray.List.dropLast parts)
+  | parts => Text.String.intercalate "/" (WordArray.List.dropLast parts)
 
 
 /-- Values of the include-directory flags in front of a compile command, resolved
@@ -82,22 +82,22 @@ partial def Scry.ProjectIO.includeDirsGo (base : String) : List String → List 
     | "-isystem" => takeNext
     | "-iquote" => takeNext
     | "-idirafter" => takeNext
-    | _ => match Bool.and (String.startsWith a "-I") (Nat.lt 2 (String.length a)) with
-      | .true => List.cons (Scry.ProjectIO.resolvePath base (String.drop 2 a))
+    | _ => match Bool.and (Text.String.startsWith a "-I") (Nat.lt 2 (Text.String.length a)) with
+      | .true => List.cons (Scry.ProjectIO.resolvePath base (Text.String.drop 2 a))
           (Scry.ProjectIO.includeDirsGo base rest)
       | .false => Scry.ProjectIO.includeDirsGo base rest
 
 /-- The search path for an original marker path: the compile directory, then each `-I`
 directory (in order). -/
 def Scry.ProjectIO.searchDirs (base : String) (flags : List String) : List String :=
-  List.append (match String.isEmpty base with
+  List.append (match Text.String.isEmpty base with
       | .true => (.nil : List String) | .false => [base])
     (Scry.ProjectIO.includeDirsGo base flags)
 
 /-- The first `dir/path` that exists, or `none`. An absolute `path` is checked as is. -/
 partial def Scry.ProjectIO.firstExisting (dirs : List String) (path : String) :
     Sys.EIO (Option String) :=
-  match String.startsWith path "/" with
+  match Text.String.startsWith path "/" with
   | .true => do
     there ← Sys.EIO.lift (Sys.FS.isFile path);
     Sys.EIO.pure (match there with | .true => .some path | .false => .none)
@@ -118,7 +118,7 @@ def Scry.ProjectIO.loadTextsFrom (dirs : List String) : List String → Sys.EIO 
   | .nil => Sys.EIO.pure .nil
   | .cons p rest => do
     rest' ← Scry.ProjectIO.loadTextsFrom dirs rest;
-    match String.startsWith p "<" with
+    match Text.String.startsWith p "<" with
     | .true => Sys.EIO.pure (List.cons (p, "") rest')
     | .false => do
       found ← Scry.ProjectIO.firstExisting dirs p;
@@ -144,9 +144,9 @@ partial def Scry.ProjectIO.stripLinesGo (paths : List String) :
     List.cons l2 (Scry.ProjectIO.stripLinesGo paths rest fs)
 
 def Scry.ProjectIO.stripSystem (pre : Scry.Preproc.Preprocessed) : Scry.Preproc.Preprocessed :=
-  let lines := Scry.ProjectIO.stripLinesGo pre.paths (String.splitOn pre.text "\n")
+  let lines := Scry.ProjectIO.stripLinesGo pre.paths (Text.String.splitOn pre.text "\n")
     pre.lineFile;
-  let text := String.intercalate "\n" lines;
+  let text := Text.String.intercalate "\n" lines;
   { pre with text := text, textMap := Scry.Preproc.ByteMap.ofString text }
 
 /-- Run the preprocessor on one source file: `cc -E -ffreestanding FLAGS FILE` in
@@ -209,7 +209,7 @@ parse, line-map and lower. Returns the unit and the cache counters after this TU
 def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bool)
     (cache : Scry.ProjectCache.CacheOpts) (stats0 : Scry.ProjectCache.CacheStats) (cmd : Scry.Project.CompileCommand) :
     Sys.EIO (Scry.Project.ProjectUnit × Scry.ProjectCache.CacheStats) := do
-  let cwd : Option String := match String.isEmpty cmd.directory with
+  let cwd : Option String := match Text.String.isEmpty cmd.directory with
     | .true => .none
     | .false => .some cmd.directory;
   raw ← Scry.ProjectIO.preprocess cc cwd cmd.flags cmd.file;
@@ -219,7 +219,7 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
   texts ← Scry.ProjectIO.loadTextsFrom
     (List.append [srcDir] (Scry.ProjectIO.searchDirs cmd.directory cmd.flags)) paths;
   let pre0 := Scry.Preproc.preprocess cmd.file raw texts;
-  let pre1 := { pre0 with paths := List.map Scry.Project.normalisePath pre0.paths };
+  let pre1 := { pre0 with paths := Text.List.map Scry.Project.normalisePath pre0.paths };
   let pre := match keepSystem with
     | .true => pre1
     | .false => Scry.ProjectIO.stripSystem pre1;
@@ -246,13 +246,13 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
   let store := pair.1;
   let errors := pair.2;
   match Bool.and (Nat.lt 0 errors) (Bool.not allowErrors) with
-  | .true => Sys.EIO.fail (cmd.file ++ ": " ++ Nat.repr errors
+  | .true => Sys.EIO.fail (cmd.file ++ ": " ++ Text.Nat.repr errors
       ++ " ERROR/MISSING node(s) in the preprocessed text (use --allow-errors)")
   | .false => do
     let cst := Scry.Lower.Cst.ofPreprocessed pre store;
     let dg := Scry.ProjectCache.cstFullDigest store;
     stats2 ← Scry.ProjectIO.saveIfMiss cache hit stats1 cache.dir key pd
-      (Nat.repr errors) dg (Scry.CstStore.render store);
+      (Text.Nat.repr errors) dg (Scry.CstStore.render store);
     let target := Scry.Project.normalisePath cmd.file;
     tuStats ← Scry.ProjectIO.lowerUnit allowErrors cache cst dg target errors pre stats2;
     Sys.EIO.pure (Scry.Project.ProjectUnit.mk target pre cst tuStats.1 errors store, tuStats.2)
@@ -297,9 +297,9 @@ structure Scry.ProjectIO.Walk where
 
 /-- Whether `p` is `root` or below it (both are real paths). -/
 def Scry.ProjectIO.underRoot (root p : String) : Bool :=
-  match String.eq root "/" with
-  | .true => String.startsWith p "/"
-  | .false => Bool.or (String.eq p root) (String.startsWith p (String.append root "/"))
+  match Text.String.eq root "/" with
+  | .true => Text.String.startsWith p "/"
+  | .false => Bool.or (Text.String.eq p root) (Text.String.startsWith p (String.append root "/"))
 
 /-- Walk `dir` for `*.c`, recursively. `root` is the real path of the directory the
 user named and `visited` the real directories already entered: a directory reached by
@@ -316,17 +316,17 @@ partial def Scry.ProjectIO.walkNames (root : String) (visited : List String) (di
     st ← Sys.FS.linkStat full;
     here ← match st.kind with
       | .symlink => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil (List.cons full .nil) 0)
-      | .dir => match String.startsWith name "." with
+      | .dir => match Text.String.startsWith name "." with
         | .true => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0)
         | .false => do
           real ← Sys.FS.realPath full;
           match Bool.and (Scry.ProjectIO.underRoot root real)
-              (Bool.not (List.any (String.eq real) visited)) with
+              (Bool.not (Text.List.any (Text.String.eq real) visited)) with
           | .true => Scry.ProjectIO.walkDir root (List.cons real visited) full
           | .false => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil (List.cons full .nil) 0)
-      | .file => match String.endsWith name ".c" with
+      | .file => match Text.String.endsWith name ".c" with
         | .true => Sys.EIO.pure (Scry.ProjectIO.Walk.mk (List.cons full .nil) .nil 0)
-        | .false => match String.endsWith name ".cs" with
+        | .false => match Text.String.endsWith name ".cs" with
           | .true => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 1)
           | .false => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0)
       | _ => Sys.EIO.pure (Scry.ProjectIO.Walk.mk .nil .nil 0);
@@ -361,15 +361,15 @@ partial def Scry.ProjectIO.countNames (root : String) (visited : List String)
     st ← Sys.FS.linkStat full;
     here ← match st.kind with
       | .symlink => Sys.EIO.pure 0
-      | .dir => match String.startsWith name "." with
+      | .dir => match Text.String.startsWith name "." with
         | .true => Sys.EIO.pure 0
         | .false => do
           real ← Sys.FS.realPath full;
           match Bool.and (Scry.ProjectIO.underRoot root real)
-              (Bool.not (List.any (String.eq real) visited)) with
+              (Bool.not (Text.List.any (Text.String.eq real) visited)) with
           | .true => Scry.ProjectIO.countDir root (List.cons real visited) full
           | .false => Sys.EIO.pure 0
-      | .file => match String.endsWith name ".cs" with
+      | .file => match Text.String.endsWith name ".cs" with
         | .true => Sys.EIO.pure 1
         | .false => Sys.EIO.pure 0
       | _ => Sys.EIO.pure 0;
@@ -402,12 +402,12 @@ partial def Scry.ProjectIO.reportSkippedLinks : List String → Sys.EIO Unit
 /-- Sort strings (insertion sort; a project's source list is small). -/
 def Scry.ProjectIO.insertString (x : String) : List String → List String
   | .nil => [x]
-  | .cons y rest => match String.lt x y with
+  | .cons y rest => match Text.String.lt x y with
     | .true => List.cons x (List.cons y rest)
     | .false => List.cons y (Scry.ProjectIO.insertString x rest)
 
 def Scry.ProjectIO.sortStrings (l : List String) : List String :=
-  List.foldl (fun acc x => Scry.ProjectIO.insertString x acc) .nil l
+  Text.List.foldl (fun acc x => Scry.ProjectIO.insertString x acc) .nil l
 
 /-- Normalise one compile-database entry against the database file's directory. A
 relative `directory` is relative to the database (some generators write it that way, not
@@ -415,7 +415,7 @@ just absolute paths); `file` is kept relative to that directory, because that is
 `cc -E` will see it (an absolute file is left absolute). -/
 def Scry.ProjectIO.normaliseCmd (compdbDir : String) (c : Scry.Project.CompileCommand) :
     Scry.Project.CompileCommand :=
-  let dir := match String.isEmpty c.directory with
+  let dir := match Text.String.isEmpty c.directory with
     | .true => compdbDir
     | .false => Scry.ProjectIO.resolvePath compdbDir c.directory;
   Scry.Project.CompileCommand.mk dir c.file c.flags
@@ -434,7 +434,7 @@ partial def Scry.ProjectIO.discover (dir : String) (compdb : Option String)
       | .ok ok => Sys.EIO.pure ok;
     match Scry.Project.parseCompdb text with
     | .error e => Sys.EIO.fail e
-    | .ok cmds => Sys.EIO.pure (List.map (fun c =>
+    | .ok cmds => Sys.EIO.pure (Text.List.map (fun c =>
         let c2 := Scry.ProjectIO.normaliseCmd (Scry.ProjectIO.parentDir f) c;
         Scry.Project.CompileCommand.mk c2.directory c2.file (List.append c2.flags extra)) cmds)
   | .none => do
@@ -449,13 +449,13 @@ partial def Scry.ProjectIO.discover (dir : String) (compdb : Option String)
       w ← Scry.ProjectIO.walkGo dir;
       Scry.ProjectIO.reportSkippedLinks w.links;
       let files := Scry.ProjectIO.sortStrings w.files;
-      Sys.EIO.pure (List.map (fun file =>
+      Sys.EIO.pure (Text.List.map (fun file =>
         Scry.Project.CompileCommand.mk "" file extra) files)
 
 /-- Drop a trailing slash from a project root (SARIF URI bases are concatenated). -/
 def Scry.ProjectIO.trimRoot (p : String) : String :=
-  match Bool.and (String.endsWith p "/") (Nat.lt 1 (String.length p)) with
-  | .true => String.take (Nat.sub (String.length p) 1) p
+  match Bool.and (Text.String.endsWith p "/") (Nat.lt 1 (Text.String.length p)) with
+  | .true => Text.String.take (Nat.sub (Text.String.length p) 1) p
   | .false => p
 
 /-- Build a whole project. `compdb` is `none` when the caller did not pass `--compdb`;
@@ -603,24 +603,24 @@ partial def Scry.ProjectIO.parseProjectArgs (target : Option String) (opts : Scr
     | "-include" => match rest with
       | .cons v r => Scry.ProjectIO.parseProjectArgs target (Scry.ProjectIO.addFlag opts "-include" v) r
       | .nil => .error "-include needs a file"
-    | _ => match Bool.and (String.startsWith a "--cache=") (Nat.lt 8 (String.length a)) with
+    | _ => match Bool.and (Text.String.startsWith a "--cache=") (Nat.lt 8 (Text.String.length a)) with
       | .true => Scry.ProjectIO.parseProjectArgs target
-          { opts with cache := { opts.cache with enabled := .true, dir := String.drop 8 a } } rest
-      | .false => match Bool.and (String.startsWith a "--cache-backend=") (Nat.lt 16 (String.length a)) with
-        | .true => match Scry.ProjectCache.CacheBackend.ofName (String.drop 16 a) with
+          { opts with cache := { opts.cache with enabled := .true, dir := Text.String.drop 8 a } } rest
+      | .false => match Bool.and (Text.String.startsWith a "--cache-backend=") (Nat.lt 16 (Text.String.length a)) with
+        | .true => match Scry.ProjectCache.CacheBackend.ofName (Text.String.drop 16 a) with
           | .some b => Scry.ProjectIO.parseProjectArgs target
               { opts with cache := { opts.cache with backend := b } } rest
           | .none => .error "--cache-backend needs json or quire"
-        | .false => match Bool.and (String.startsWith a "-I") (Nat.lt 2 (String.length a)) with
+        | .false => match Bool.and (Text.String.startsWith a "-I") (Nat.lt 2 (Text.String.length a)) with
           | .true => Scry.ProjectIO.parseProjectArgs target
               { opts with flags := List.append opts.flags [a] } rest
-          | .false => match Bool.and (String.startsWith a "-D") (Nat.lt 2 (String.length a)) with
+          | .false => match Bool.and (Text.String.startsWith a "-D") (Nat.lt 2 (Text.String.length a)) with
             | .true => Scry.ProjectIO.parseProjectArgs target
                 { opts with flags := List.append opts.flags [a] } rest
-            | .false => match Bool.and (String.startsWith a "-U") (Nat.lt 2 (String.length a)) with
+            | .false => match Bool.and (Text.String.startsWith a "-U") (Nat.lt 2 (Text.String.length a)) with
               | .true => Scry.ProjectIO.parseProjectArgs target
                   { opts with flags := List.append opts.flags [a] } rest
-              | .false => match String.startsWith a "-" with
+              | .false => match Text.String.startsWith a "-" with
                 | .true => .error ("unknown project option \"" ++ a ++ "\" (see scry help)")
                 | .false => match target with
                   | .none => Scry.ProjectIO.parseProjectArgs (.some a) opts rest
@@ -641,7 +641,7 @@ def Scry.ProjectIO.attempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A
 /-- The findings index's project id: a hash of the analysed translation-unit paths. An
 edit with the same paths keeps the id; the row fingerprint then turns it into a miss. -/
 def Scry.ProjectIO.projectIndexId (p : Scry.Project) : String :=
-  Scry.QuireFindings.fiIdOf (String.intercalate "\u{0}" (List.map (fun u => u.path) p.units))
+  Scry.QuireFindings.fiIdOf (Text.String.intercalate "\u{0}" (Text.List.map (fun u => u.path) p.units))
 
 /-- The exit status of a completed project report. `3` means nothing was analysed (no
 translation unit produced a function), so "no findings" is never confused with "did not
@@ -660,7 +660,7 @@ def Scry.ProjectIO.reportStatus (r : Scry.ProjectReport) (failOnFinding : Bool) 
 /-- Write the facts file, or print it when `out` is `-`. -/
 def Scry.ProjectIO.writeFacts (out : String) (p : Scry.Project) : Sys.EIO Unit := do
   let text := Scry.Project.renderProjectEdb p;
-  match String.eq out "-" with
+  match Text.String.eq out "-" with
   | .true => Sys.EIO.lift (IO.print text)
   | .false => Sys.FS.writeFile out text
 
@@ -677,10 +677,10 @@ def Scry.ProjectIO.emitSarif (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.Proje
   | .some out => do
     Sys.FS.writeFile out (Scry.renderProjectSarif r);
     Sys.EIO.lift (Sys.IO.ePrintln ("wrote project SARIF 2.1.0: " ++ out ++ " ("
-      ++ Nat.repr (List.length r.findings) ++ " finding(s), "
-      ++ Nat.repr (List.length r.boundaries) ++ " boundary, "
-      ++ Nat.repr (List.length r.memory) ++ " memory, "
-      ++ Nat.repr (List.length r.project.realPaths) ++ " artifact(s))"))
+      ++ Text.Nat.repr (List.length r.findings) ++ " finding(s), "
+      ++ Text.Nat.repr (List.length r.boundaries) ++ " boundary, "
+      ++ Text.Nat.repr (List.length r.memory) ++ " memory, "
+      ++ Text.Nat.repr (List.length r.project.realPaths) ++ " artifact(s))"))
   | .none => Sys.EIO.pure ()
 
 /-- The human/JSON/SARIF rendering of one `--taint` report. Returns the exit status. -/
@@ -703,7 +703,7 @@ def Scry.ProjectIO.emitSarifText (opts : Scry.ProjectIO.ProjectOpts) (text : Str
   | .some out => do
     Sys.FS.writeFile out text;
     Sys.EIO.lift (Sys.IO.ePrintln ("wrote project SARIF 2.1.0: " ++ out ++ " ("
-      ++ Nat.repr rows ++ " finding(s))"))
+      ++ Text.Nat.repr rows ++ " finding(s))"))
   | .none => Sys.EIO.pure ()
 
 /-- The built-project half of `scry project`: facts, query or taint. With a Quire cache
@@ -716,7 +716,7 @@ def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.Projec
   match built with
   | .error e => do
     Scry.ProjectIO.sayErr ("scry: " ++ e);
-    Sys.EIO.pure (match String.startsWith e "no C translation units" with
+    Sys.EIO.pure (match Text.String.startsWith e "no C translation units" with
       | .true => 3
       | .false => 2)
   | .ok r => do
@@ -809,7 +809,7 @@ def Scry.ProjectIO.runArgs (query : Bool) (args : List String) : Sys.EIO Nat := 
 /-- Run `scry project` (or `query` when `query` is true). `--help` prints that command's
 usage and exits 0, before the positional directory is parsed. -/
 def Scry.ProjectIO.run (query : Bool) (args : List String) : Sys.EIO Nat :=
-  match List.any (fun a => String.eq a "--help") args with
+  match Text.List.any (fun a => Text.String.eq a "--help") args with
   | .true => do
     Scry.ProjectIO.say (Scry.ProjectIO.usage query);
     Sys.EIO.pure 0

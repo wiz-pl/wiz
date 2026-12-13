@@ -96,20 +96,20 @@ def iStr (v : Nat) : Nat → Nat → Std.StrMap Nat → Nat → Nat → Nat
     | .false => iStr v i y m size (Nat.mod (acc * 31 + id) 1000000007)
 
 def run (mode : String) (n : Nat) : Nat :=
-  if String.eq mode "arr-u32" then a32Passes n 10 (a32Fill n WordArray.U32Array.empty) 0
-  else if String.eq mode "arr-boxed" then abPasses n 10 (abFill n Std.Array.empty) 0
-  else if String.eq mode "arr-nat" then anPasses n 10 (anFill n Std.Array.empty) 0
-  else if String.eq mode "map-u64" then
+  if Text.String.eq mode "arr-u32" then a32Passes n 10 (a32Fill n WordArray.U32Array.empty) 0
+  else if Text.String.eq mode "arr-boxed" then abPasses n 10 (abFill n Std.Array.empty) 0
+  else if Text.String.eq mode "arr-nat" then anPasses n 10 (anFill n Std.Array.empty) 0
+  else if Text.String.eq mode "map-u64" then
     let m := mU64Ins n n 1 WordMap.U64Map.empty;
     let f := mU64Find n m n 2 0;
     f + 1000000007 * WordMap.U64Map.size (mU64Erase n (Nat.div n 2) 3 m) * 0
-  else if String.eq mode "map-str" then mStrFind n (mStrIns n n 1 Std.StrMap.empty) n 2 0
-  else if String.eq mode "intern-tab" then iTab (Nat.div n 8 + 1) n 4 Intern.InternTable.empty 0
-  else if String.eq mode "intern-str" then iStr (Nat.div n 8 + 1) n 4 Std.StrMap.empty 0 0
+  else if Text.String.eq mode "map-str" then mStrFind n (mStrIns n n 1 Std.StrMap.empty) n 2 0
+  else if Text.String.eq mode "intern-tab" then iTab (Nat.div n 8 + 1) n 4 Intern.InternTable.empty 0
+  else if Text.String.eq mode "intern-str" then iStr (Nat.div n 8 + 1) n 4 Std.StrMap.empty 0 0
   else 0
 
 def argN : List String → Nat
-  | .cons _ (.cons s _) => match String.parseNat s with
+  | .cons _ (.cons s _) => match Text.String.parseNat s with
     | .some n => n
     | .none => 100000
   | _ => 100000

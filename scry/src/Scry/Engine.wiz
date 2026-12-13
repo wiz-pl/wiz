@@ -172,7 +172,7 @@ def Scry.Engine.Analysis.Sound {Ev : Type} (s : Scry.Engine.Sem Ev) (D : Type)
   (i : s.Ir) → (d : D) → (c c' : s.Conf) → gamma d c →
     s.step c = Scry.Engine.StepResult.next c' → gamma (transfer i d) c'
 
-/-- Membership with an explicit equality (findings are records, so no `BEq` search is
+/-- Membership with an explicit equality (findings are records, so no `Text.BEq` search is
 involved). -/
 def Scry.Engine.listMem {A : Type} (eq : A → A → Bool) (x : A) : List A → Bool
   | .nil => .false
@@ -231,7 +231,7 @@ message. -/
 def Scry.Engine.WilObsEq (a b : Scry.Engine.WilObservation) : Bool :=
   match a, b with
   | .returned x, .returned y => Scry.Wil.Val.beq x y
-  | .faulted x, .faulted y => String.eq x y
+  | .faulted x, .faulted y => Text.String.eq x y
   | _, _ => .false
 
 /-- The concrete initial configuration, as an `Option` because `Scry.Wil.entry` can fail (no
@@ -263,16 +263,16 @@ def Scry.Engine.Event.ofStmt : Scry.Wil.Stmt → Scry.Engine.Event
   | .free p _ => .free p.index
   | .call r (.direct name) args _ =>
     .call (match r with | .some v => .some v.index | .none => .none) name
-      (List.map (fun v => v.index) args)
+      (Text.List.map (fun v => v.index) args)
   | .call r (.indirect v) args _ =>
     .callIndirect (match r with | .some x => .some x.index | .none => .none) v.index
-      (List.map (fun a => a.index) args)
+      (Text.List.map (fun a => a.index) args)
   | _ => .other
 
 /-- Every statement of a function as an observed event, at its program point. -/
 def Scry.Engine.WilEventsOfFunc (fn : Scry.Wil.Func) : List (Scry.Engine.ObservedEvent Scry.Engine.Event) :=
   let g := Scry.Analysis.flatten fn;
-  List.concat (List.map (fun n =>
+  Text.List.concat (Text.List.map (fun n =>
     match Scry.Analysis.nodeStmt g n with
     | .none => .nil
     | .some s => .cons (Scry.Engine.ObservedEvent.mk fn.name n (Scry.Engine.Event.ofStmt s)) .nil)
@@ -280,7 +280,7 @@ def Scry.Engine.WilEventsOfFunc (fn : Scry.Wil.Func) : List (Scry.Engine.Observe
 
 /-- Every function's events, in function and point order. -/
 def Scry.Engine.WilEvents (t : Scry.Engine.WilTarget) : List (Scry.Engine.ObservedEvent Scry.Engine.Event) :=
-  List.concat (List.map Scry.Engine.WilEventsOfFunc t.prog.funcs)
+  Text.List.concat (Text.List.map Scry.Engine.WilEventsOfFunc t.prog.funcs)
 
 /-- **The default instantiation**: Wil with its concrete `Scry.Wil.step`/`Scry.Wil.run` semantics,
 its concrete observations, and the memory analyses' (`Scry.Engine.Event`) projection. Nothing

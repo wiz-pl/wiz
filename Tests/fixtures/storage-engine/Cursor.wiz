@@ -104,7 +104,7 @@ partial def advanceItems {a : Type} (p : Plan a) : List a → Advanced a
   | .nil => .done p
   | .cons x rest =>
     let p' := { p with state := State.items rest, cost := Scry.QuireCore.Cost.add p.cost Scry.QuireCore.Cost.key };
-    match List.all (fun q => q x) p.post with
+    match Text.List.all (fun q => q x) p.post with
     | .true => .more x p'
     | .false => advanceItems p' rest
 
@@ -115,7 +115,7 @@ partial def advanceEntries {a : Type} (p : Plan a) : List Scry.QuireCore.Entry �
   | .nil => .done p
   | .cons e rest =>
     let p0 := { p with state := State.entries rest, cost := Scry.QuireCore.Cost.add p.cost Scry.QuireCore.Cost.key };
-    match List.all (fun q => q e) p.pre with
+    match Text.List.all (fun q => q e) p.pre with
     | .false => advanceEntries p0 rest
     | .true =>
       let got : Option Scry.QuireStorage.Node × Scry.QuireCore.Cost := match p.needNode with
@@ -125,7 +125,7 @@ partial def advanceEntries {a : Type} (p : Plan a) : List Scry.QuireCore.Entry �
       match p.project e got.1 with
       | .none => advanceEntries p1 rest
       | .some x =>
-        match List.all (fun q => q x) p.post with
+        match Text.List.all (fun q => q x) p.post with
         | .true => .more x p1
         | .false => advanceEntries p1 rest
 
@@ -232,7 +232,7 @@ plan state. -/
 def Cursor.filterMap {a b : Type} (f : a → Option b) (1 c : Cursor a) : Cursor b :=
   match c with
   | .mk p =>
-    let keep : a → Bool := fun x => List.all (fun q => q x) p.post;
+    let keep : a → Bool := fun x => Text.List.all (fun q => q x) p.post;
     match p.state with
     | .items xs =>
       Cursor.mk (Plan.mk p.source
@@ -258,7 +258,7 @@ def Cursor.map {a b : Type} (f : a → b) (1 c : Cursor a) : Cursor b :=
 not use this). -/
 def Cursor.toList {a : Type} (1 c : Cursor a) : List a :=
   match c with
-  | .mk p => List.reverse (match Cursor.foldPlan p (fun acc x => List.cons x acc) [] with
+  | .mk p => Text.List.reverse (match Cursor.foldPlan p (fun acc x => List.cons x acc) [] with
       | (xs, _) => xs)
 
 -- ## Pushdown
@@ -311,7 +311,7 @@ def Cursor.followKeys {b : Type} (fetch : Word.U64 → Option Scry.QuireStorage.
     (1 c : Cursor Word.U64) : Cursor b :=
   match c with
   | .mk p =>
-    let keepKey : Word.U64 → Bool := fun k => List.all (fun q => q k) p.post;
+    let keepKey : Word.U64 → Bool := fun k => Text.List.all (fun q => q k) p.post;
     let preKey : Scry.QuireCore.Entry → Bool := fun e =>
       match p.project e Option.none with
       | .some k => keepKey k
@@ -371,11 +371,11 @@ def Bool.show : Bool → String
 
 /-- The plan, one line: source, range, filter counts, what it needs, what it spent. -/
 def Info.show (i : Info) : String :=
-  String.intercalate " "
+  Text.String.intercalate " "
     [ String.append "source=" (Scry.QuireCore.Source.show i.source)
     , String.append "range=" (Scry.QuireCore.KeyRange.show i.range)
-    , String.append "pre=" (Nat.repr i.preFilters)
-    , String.append "filters=" (Nat.repr i.filters)
+    , String.append "pre=" (Text.Nat.repr i.preFilters)
+    , String.append "filters=" (Text.Nat.repr i.filters)
     , String.append "needNode=" (Bool.show i.needNode)
     , String.append "indexOnly=" (Bool.show i.indexOnly)
     , String.append "projection=" (Scry.QuireCore.Projection.show i.projection)

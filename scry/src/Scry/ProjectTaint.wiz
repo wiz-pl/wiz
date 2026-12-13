@@ -65,7 +65,7 @@ them from an empty string. -/
 def Scry.Project.originOf (p : Scry.Project) (u : Scry.Project.ProjectUnit) (sp : Scry.Wil.Span) :
     Scry.Sarif.Origin :=
   let ft := p.spanFile u sp;
-  match String.isEmpty ft.2 with
+  match Text.String.isEmpty ft.2 with
   | .true => Scry.Sarif.Origin.mk ft.1 sp.line sp.col sp.line (Nat.add sp.col 1)
   | .false => Scry.TaintCmd.originOfSpan ft.1 ft.2 sp
 
@@ -74,7 +74,7 @@ and each span mapped through its own unit. -/
 partial def Scry.Project.originsOfGo (p : Scry.Project) (i : Nat) (funcs : List Scry.Wil.Func)
     (acc : Scry.Sarif.OriginMap) : Scry.Sarif.OriginMap :=
   match funcs with
-  | .nil => List.reverse acc
+  | .nil => Text.List.reverse acc
   | .cons f rest => match Scry.Project.nthOpt p.units (WordArray.List.getD p.funcTu i 0) with
     | .none => Scry.Project.originsOfGo p (Nat.succ i) rest acc
     | .some u =>
@@ -84,7 +84,7 @@ partial def Scry.Project.originsOfGo (p : Scry.Project) (i : Nat) (funcs : List 
         | .some sp => .some (Scry.Sarif.OriginEntry.mk f.name n (p.originOf u sp)))
         (Scry.schemaRange g.count);
       Scry.Project.originsOfGo p (Nat.succ i) rest
-        (List.append (List.reverse entries) acc)
+        (List.append (Text.List.reverse entries) acc)
 
 def Scry.Project.origins (p : Scry.Project) : Scry.Sarif.OriginMap :=
   Scry.Project.originsOfGo p 0 p.funcs .nil
@@ -100,10 +100,10 @@ def Scry.Project.boundaryOfFunc (p : Scry.Project) (u : Scry.Project.ProjectUnit
 partial def Scry.Project.boundariesGo (p : Scry.Project) (units : List Scry.Project.ProjectUnit)
     (acc : List Scry.TaintCmd.BoundaryFinding) : List Scry.TaintCmd.BoundaryFinding :=
   match units with
-  | .nil => List.reverse acc
+  | .nil => Text.List.reverse acc
   | .cons u rest =>
-    let ws := List.map (Scry.Project.boundaryOfFunc p u) u.tu.warnings;
-    Scry.Project.boundariesGo p rest (List.append (List.reverse ws) acc)
+    let ws := Text.List.map (Scry.Project.boundaryOfFunc p u) u.tu.warnings;
+    Scry.Project.boundariesGo p rest (List.append (Text.List.reverse ws) acc)
 
 def Scry.Project.boundaries (p : Scry.Project) : List Scry.TaintCmd.BoundaryFinding :=
   Scry.Project.boundariesGo p p.units .nil
@@ -116,7 +116,7 @@ def Scry.analyzeProjectModels (models : Scry.Models.ModelPack) (p : Scry.Project
     (pack : Scry.RulePack) (cache : Scry.ProjectCache.CacheStats) : Scry.ProjectReport :=
   let pr := Scry.Interproc.analyzeModels models p.program pack;
   let findings := Scry.Interproc.programFindings pr;
-  let checks := List.map (fun f => Scry.TaintCmd.findingChecked pr f) findings;
+  let checks := Text.List.map (fun f => Scry.TaintCmd.findingChecked pr f) findings;
   let origins := p.origins;
   let boundaries := p.boundaries;
   let memory := Scry.TaintCmd.memoryFindings origins pr.warnings;
@@ -144,25 +144,25 @@ def Scry.ProjectReport.checkedOf (r : Scry.ProjectReport) (i : Nat) : Bool :=
   | .none => .false
 
 def Scry.ProjectReport.checkedCount (r : Scry.ProjectReport) : Nat :=
-  List.length (List.filter (fun b => b) r.checks)
+  List.length (Text.List.filter (fun b => b) r.checks)
 
 /-- Counts for one file. -/
 def Scry.ProjectReport.fileOf (r : Scry.ProjectReport) (path : String) : Scry.ProjectFile :=
   let pairs := Scry.Lower.zipIdx r.findings 0;
-  let here := List.filter (fun p => String.eq (r.findingFile p.2) path) pairs;
-  let checkedHere := List.length (List.filter (fun p => r.checkedOf p.1) here);
+  let here := Text.List.filter (fun p => Text.String.eq (r.findingFile p.2) path) pairs;
+  let checkedHere := List.length (Text.List.filter (fun p => r.checkedOf p.1) here);
   Scry.ProjectFile.mk path (List.length here) checkedHere
-    (List.length (List.filter (fun b => String.eq (Scry.boundaryFile b) path) r.boundaries))
-    (List.length (List.filter (fun b => String.eq (Scry.boundaryFile b) path) r.memory))
+    (List.length (Text.List.filter (fun b => Text.String.eq (Scry.boundaryFile b) path) r.boundaries))
+    (List.length (Text.List.filter (fun b => Text.String.eq (Scry.boundaryFile b) path) r.memory))
 
 /-- Counts for every real project file, in project order. -/
 def Scry.ProjectReport.fileCounts (r : Scry.ProjectReport) : List Scry.ProjectFile :=
-  List.map (fun path => r.fileOf path) r.project.realPaths
+  Text.List.map (fun path => r.fileOf path) r.project.realPaths
 
 /-- The findings index's rows for a report (see `Scry.QuireFindings`). The line is the
 sink's origin line; the message and the evidence path stay in the report's JSON. -/
 def Scry.rowsOfReport (r : Scry.ProjectReport) : List Scry.QuireFindings.FindingsIndexRow :=
-  List.map (fun f =>
+  Text.List.map (fun f =>
     let o := Scry.Sarif.originAt r.origins f.func f.sink;
     let file := match o with
       | .some x => x.uri
@@ -185,16 +185,16 @@ def Scry.ProjectFile.json (f : Scry.ProjectFile) : Json :=
 
 def Scry.ProjectReport.findingJsonAt (r : Scry.ProjectReport) (path : String) : List Json :=
   let indexed := Scry.Lower.zipIdx r.findings 0;
-  List.map (fun p => Scry.TaintCmd.findingJson r.origins p.2 (r.checkedOf p.1))
-    (List.filter (fun p => String.eq (r.findingFile p.2) path) indexed)
+  Text.List.map (fun p => Scry.TaintCmd.findingJson r.origins p.2 (r.checkedOf p.1))
+    (Text.List.filter (fun p => Text.String.eq (r.findingFile p.2) path) indexed)
 
 def Scry.ProjectReport.boundaryJsonAt (r : Scry.ProjectReport) (path : String) : List Json :=
-  List.map Scry.TaintCmd.boundaryJson
-    (List.filter (fun b => String.eq (Scry.boundaryFile b) path) r.boundaries)
+  Text.List.map Scry.TaintCmd.boundaryJson
+    (Text.List.filter (fun b => Text.String.eq (Scry.boundaryFile b) path) r.boundaries)
 
 def Scry.ProjectReport.memoryJsonAt (r : Scry.ProjectReport) (path : String) : List Json :=
-  List.map Scry.TaintCmd.boundaryJson
-    (List.filter (fun b => String.eq (Scry.boundaryFile b) path) r.memory)
+  Text.List.map Scry.TaintCmd.boundaryJson
+    (Text.List.filter (fun b => Text.String.eq (Scry.boundaryFile b) path) r.memory)
 
 def Scry.ProjectReport.fileJson (r : Scry.ProjectReport) (path : String) : Json :=
   let c := r.fileOf path;
@@ -206,11 +206,11 @@ def Scry.ProjectReport.fileJson (r : Scry.ProjectReport) (path : String) : Json 
     , ("memory", Json.mkArr (r.memoryJsonAt path)) ]
 
 def Scry.ProjectReport.unresolvedJson (r : Scry.ProjectReport) : Json :=
-  Json.mkArr (List.map (fun p => Json.mkObj
+  Json.mkArr (Text.List.map (fun p => Json.mkObj
     [ ("caller", Json.ofNat p.1), ("callee", Json.mkStr p.2) ]) r.project.unresolved)
 
 def Scry.ProjectReport.dupsJson (r : Scry.ProjectReport) : Json :=
-  Json.mkArr (List.map (fun p => Json.mkObj
+  Json.mkArr (Text.List.map (fun p => Json.mkObj
     [ ("name", Json.mkStr p.1), ("definitions", Json.ofNat (List.length p.2)) ])
     r.project.dups)
 
@@ -236,12 +236,12 @@ def Scry.ProjectReport.json (r : Scry.ProjectReport) : Json :=
         , ("boundary", Json.ofNat (List.length r.boundaries))
         , ("memory", Json.ofNat (List.length r.memory)) ])
     , ("cache", Scry.ProjectCache.CacheStats.json r.cache)
-    , ("files", Json.mkArr (List.map r.fileJson p.realPaths))
+    , ("files", Json.mkArr (Text.List.map r.fileJson p.realPaths))
     , ("callgraph", Json.mkObj
         [ ("edges", Json.ofNat (List.length p.callGraph))
         , ("unresolved", r.unresolvedJson)
         , ("duplicates", r.dupsJson) ])
-    , ("skipped", Json.mkArr (List.map (fun x => Json.mkObj
+    , ("skipped", Json.mkArr (Text.List.map (fun x => Json.mkObj
         [ ("file", Json.mkStr x.1), ("reason", Json.mkStr x.2) ]) p.skipped)) ]
 
 def Scry.renderProjectJson (r : Scry.ProjectReport) : String :=
@@ -250,26 +250,26 @@ def Scry.renderProjectJson (r : Scry.ProjectReport) : String :=
 -- ## Human output
 
 def Scry.ProjectFile.line (f : Scry.ProjectFile) : String :=
-  "  " ++ f.path ++ ": " ++ Nat.repr f.findings ++ " finding(s), "
-    ++ Nat.repr f.checked ++ " checked, " ++ Nat.repr f.boundary ++ " boundary, "
-    ++ Nat.repr f.memory ++ " memory"
+  "  " ++ f.path ++ ": " ++ Text.Nat.repr f.findings ++ " finding(s), "
+    ++ Text.Nat.repr f.checked ++ " checked, " ++ Text.Nat.repr f.boundary ++ " boundary, "
+    ++ Text.Nat.repr f.memory ++ " memory"
 
 def Scry.ProjectReport.human (r : Scry.ProjectReport) : String :=
   let p := r.project;
   let header := p.summary;
-  let taint := "taint: " ++ Nat.repr (List.length r.findings) ++ " finding(s), "
-    ++ Nat.repr (r.checkedCount) ++ " checked, "
-    ++ Nat.repr (Nat.sub (List.length r.findings) r.checkedCount) ++ " unchecked, "
-    ++ Nat.repr (List.length r.boundaries) ++ " boundary, "
-    ++ Nat.repr (List.length r.memory) ++ " memory\n";
-  let files := String.join (List.map (fun f => f.line ++ "\n") r.fileCounts);
+  let taint := "taint: " ++ Text.Nat.repr (List.length r.findings) ++ " finding(s), "
+    ++ Text.Nat.repr (r.checkedCount) ++ " checked, "
+    ++ Text.Nat.repr (Nat.sub (List.length r.findings) r.checkedCount) ++ " unchecked, "
+    ++ Text.Nat.repr (List.length r.boundaries) ++ " boundary, "
+    ++ Text.Nat.repr (List.length r.memory) ++ " memory\n";
+  let files := Text.String.join (Text.List.map (fun f => f.line ++ "\n") r.fileCounts);
   let unresolved := match p.unresolved with
     | .nil => ""
-    | _ => String.join (List.map (fun u => "unresolved: " ++ u.2 ++ " in function #"
-        ++ Nat.repr u.1 ++ "\n") p.unresolved);
-  let dups := String.join (List.map (fun d => "duplicate: " ++ d.1 ++ " ("
-      ++ Nat.repr (List.length d.2) ++ " definitions; first is analysed)\n") p.dups);
-  let skipped := String.join (List.map (fun x => "skipped: " ++ x.1 ++ " (" ++ x.2 ++ ")\n")
+    | _ => Text.String.join (Text.List.map (fun u => "unresolved: " ++ u.2 ++ " in function #"
+        ++ Text.Nat.repr u.1 ++ "\n") p.unresolved);
+  let dups := Text.String.join (Text.List.map (fun d => "duplicate: " ++ d.1 ++ " ("
+      ++ Text.Nat.repr (List.length d.2) ++ " definitions; first is analysed)\n") p.dups);
+  let skipped := Text.String.join (Text.List.map (fun x => "skipped: " ++ x.1 ++ " (" ++ x.2 ++ ")\n")
     p.skipped);
   let cacheLine := match r.cache.enabled with
     | .true => Scry.ProjectCache.CacheStats.line r.cache ++ "\n"
@@ -293,13 +293,13 @@ def Scry.pct (n : Nat) : List Char :=
 `?`, control). The supported C slice is ASCII; a non-ASCII path would need UTF-8 bytes,
 which is a documented gap. -/
 def Scry.uriEscape (s : String) : String :=
-  String.ofChars (List.concat (List.map (fun c =>
+  Text.String.ofChars (Text.List.concat (Text.List.map (fun c =>
     let n := Char.code c;
     let keep := Bool.and (Nat.le 33 n) (Nat.lt n 127);
     let bad := Bool.or (Nat.beq n 37) (Bool.or (Nat.beq n 35) (Nat.beq n 63));
     match Bool.and keep (Bool.not bad) with
     | .true => [c]
-    | .false => Scry.pct n) (String.chars s)))
+    | .false => Scry.pct n) (Text.String.chars s)))
 
 /-- The artifact URI of a path, relative to the project root and percent-encoded. -/
 def Scry.Project.artifactUri (p : Scry.Project) (path : String) : String :=
@@ -308,7 +308,7 @@ def Scry.Project.artifactUri (p : Scry.Project) (path : String) : String :=
 /-- The 0-based index of `path` in a list (the SARIF `artifacts` index). -/
 partial def Scry.indexOfStringGo (path : String) (i : Nat) : List String → Option Nat
   | .nil => .none
-  | .cons x rest => match String.eq x path with
+  | .cons x rest => match Text.String.eq x path with
     | .true => .some i
     | .false => Scry.indexOfStringGo path (Nat.succ i) rest
 
@@ -402,21 +402,21 @@ def Scry.Project.boundaryResultJsonAt (p : Scry.Project) (b : Scry.TaintCmd.Boun
 `%SRCROOT%`), and every result's `artifactLocation` names its index. -/
 def Scry.ProjectReport.sarifJson (r : Scry.ProjectReport) : Json :=
   let p := r.project;
-  let artifacts := Json.mkArr (List.map (fun path =>
+  let artifacts := Json.mkArr (Text.List.map (fun path =>
     Json.mkObj [("location", Scry.Project.artifactLocationJson p path)])
     p.artifactPaths);
-  let rules := Json.mkArr (List.map (Scry.Sarif.ruleJson "c") r.pack.rules);
+  let rules := Json.mkArr (Text.List.map (Scry.Sarif.ruleJson "c") r.pack.rules);
   let driver := Json.mkObj
     [ ("name", Json.mkStr "scry")
     , ("version", Json.mkStr "0.1.0")
     , ("informationUri", Json.mkStr "https://github.com/wiz-pl/wiz")
     , ("rules", rules) ];
-  let findingResults := List.map (fun pair =>
+  let findingResults := Text.List.map (fun pair =>
     Scry.Project.resultJsonAt p r.origins r.pack pair.1 pair.2)
     (Scry.TaintCmd.zipFindings r.findings r.checks);
   let extra := List.append
-    (List.map (Scry.Project.boundaryResultJsonAt p) r.boundaries)
-    (List.map (Scry.Project.boundaryResultJsonAt p) r.memory);
+    (Text.List.map (Scry.Project.boundaryResultJsonAt p) r.boundaries)
+    (Text.List.map (Scry.Project.boundaryResultJsonAt p) r.memory);
   let run := Json.mkObj
     [ ("tool", Json.mkObj [("driver", driver)])
     , ("columnKind", Json.mkStr "utf16CodeUnits")

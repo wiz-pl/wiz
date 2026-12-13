@@ -150,11 +150,11 @@ def Scry.wgOpFromUn (op : Nat) : Option Scry.Wil.Op :=
 
 /-- The first stored e-node of a class with operator `op`. -/
 def Scry.wgFindNode (g : Scry.Egraph.EGraph) (op : Nat) (cls : Nat) : Option Scry.Egraph.ENode :=
-  List.find (fun n => Nat.beq n.op op) (Scry.Egraph.EGraph.nodesOf g cls)
+  Text.List.find (fun n => Nat.beq n.op op) (Scry.Egraph.EGraph.nodesOf g cls)
 
 /-- The operator of the first leaf in a class (a literal or register leaf). -/
 def Scry.wgLeafOp (g : Scry.Egraph.EGraph) (cls : Nat) : Option Nat :=
-  match List.find (fun n => List.isEmpty n.args) (Scry.Egraph.EGraph.nodesOf g cls) with
+  match Text.List.find (fun n => Text.List.isEmpty n.args) (Scry.Egraph.EGraph.nodesOf g cls) with
   | .some n => .some n.op
   | .none => .none
 
@@ -206,8 +206,8 @@ def Scry.wgShowClass (g : Scry.Egraph.EGraph) (cls : Nat) : String :=
   match Scry.wgConstOfClass g cls with
   | .some v => Scry.Wil.Val.show v
   | .none => match Scry.wgVarOfClass g cls with
-    | .some i => String.append "v" (Nat.repr i)
-    | .none => String.append "c" (Nat.repr (Scry.Egraph.EGraph.find g cls))
+    | .some i => String.append "v" (Text.Nat.repr i)
+    | .none => String.append "c" (Text.Nat.repr (Scry.Egraph.EGraph.find g cls))
 
 -- ## Building from Wil
 
@@ -481,15 +481,15 @@ def Scry.wgRenderRewrite (r : Scry.WgRewrite) : String :=
 def Scry.wgRenderReport (path : String) (b : Scry.WgBuild)
     (s : Scry.WgStats) : String :=
   let head := "egraph: " ++ path ++ "\n"
-    ++ "functions: " ++ Nat.repr b.funcs ++ "\n"
-    ++ "statements: " ++ Nat.repr b.stmts ++ "\n"
-    ++ "e-classes: " ++ Nat.repr (Scry.Egraph.EGraph.numClasses s.g) ++ "\n"
-    ++ "e-nodes: " ++ Nat.repr (Scry.Egraph.EGraph.numNodes s.g) ++ "\n"
-    ++ "rounds: " ++ Nat.repr s.rounds ++ "\n"
-    ++ "folds: " ++ Nat.repr s.folds ++ "\n"
-    ++ "rewrites: " ++ Nat.repr s.rewrites ++ "\n"
-    ++ "rule-rounds: " ++ Nat.repr s.ruleRounds ++ "\n"
+    ++ "functions: " ++ Text.Nat.repr b.funcs ++ "\n"
+    ++ "statements: " ++ Text.Nat.repr b.stmts ++ "\n"
+    ++ "e-classes: " ++ Text.Nat.repr (Scry.Egraph.EGraph.numClasses s.g) ++ "\n"
+    ++ "e-nodes: " ++ Text.Nat.repr (Scry.Egraph.EGraph.numNodes s.g) ++ "\n"
+    ++ "rounds: " ++ Text.Nat.repr s.rounds ++ "\n"
+    ++ "folds: " ++ Text.Nat.repr s.folds ++ "\n"
+    ++ "rewrites: " ++ Text.Nat.repr s.rewrites ++ "\n"
+    ++ "rule-rounds: " ++ Text.Nat.repr s.ruleRounds ++ "\n"
     ++ "stop: " ++ s.stop;
   match s.log with
   | .nil => head
-  | .cons _ _ => head ++ "\n" ++ String.intercalate "\n" (List.map Scry.wgRenderRewrite s.log)
+  | .cons _ _ => head ++ "\n" ++ Text.String.intercalate "\n" (Text.List.map Scry.wgRenderRewrite s.log)

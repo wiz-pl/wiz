@@ -51,8 +51,8 @@ inductive Data.Result.ResultQ (q : Qty) (A : Type) where
   | ok (%q a : A)
   | err (e : Data.Result.Error)
 
-/-- The constructor form, as `Repr` prints it (the `err` branch names the panic). -/
-instance : Repr Data.Result.Error := Repr.mk (fun e _ => match e with
+/-- The constructor form, as `Text.Repr` prints it (the `err` branch names the panic). -/
+instance : Text.Repr Data.Result.Error := Text.Repr.mk (fun e _ => match e with
   | .panic msg => String.append "(Error.panic " (String.append msg ")")
   | .overflow => "Error.overflow"
   | .outOfBounds => "Error.outOfBounds"
@@ -60,9 +60,9 @@ instance : Repr Data.Result.Error := Repr.mk (fun e _ => match e with
   | .divZero => "Error.divZero")
 
 /-- A result as `(Result.ok a)` / `(Result.err e)`, so `#eval` can print it. -/
-instance {A : Type} [Repr A] : Repr (Result A) := Repr.mk (fun r _ => match r with
-  | .ok a => String.append "(Result.ok " (String.append (Repr.reprPrec a 1) ")")
-  | .err e => String.append "(Result.err " (String.append (Repr.reprPrec e 1) ")"))
+instance {A : Type} [Text.Repr A] : Text.Repr (Result A) := Text.Repr.mk (fun r _ => match r with
+  | .ok a => String.append "(Result.ok " (String.append (Text.Repr.reprPrec a 1) ")")
+  | .err e => String.append "(Result.err " (String.append (Text.Repr.reprPrec e 1) ")"))
 
 /-- `Result ω` as a `Data.Result.ResultQ ω` (the identity: the two types are definitionally equal). -/
 def Data.Result.toResultQ {A : Type} (x : Result A) : Data.Result.ResultQ ω A := x

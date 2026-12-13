@@ -1,13 +1,13 @@
 import Tower.Cli
 import Deriving
 -- the pure parts of tower (stage 26e), also checked through the `tower` test group.
--- `#eval` prints through `Repr` (stage 21u), so the instances for `Option`, `List` and
+-- `#eval` prints through `Text.Repr` (stage 21u), so the instances for `Option`, `List` and
 -- `String` must be in scope; the tower library itself does not import them.
 #eval Tower.Install.latestTag (("refs/tags/v1.9.2", "") :> ("refs/tags/v1.10.0", "") :> ("refs/tags/x", "") :> ("refs/heads/v9", "") :> .nil)
 #eval Tower.Install.flakeRef "github:o/r" "abc"
 #eval Tower.Install.flakeRef "git+file:///r" "abc"
 #eval Tower.Install.flakeRef "git+file:///r?dir=x" "abc"
-#eval Tower.Install.peel (Tower.Install.lsRows (String.splitOn "c1\trefs/heads/main\nc2\trefs/tags/v1\nc3\trefs/tags/v1^{}\n" "\n"))
+#eval Tower.Install.peel (Tower.Install.lsRows (Text.String.splitOn "c1\trefs/heads/main\nc2\trefs/tags/v1\nc3\trefs/tags/v1^{}\n" "\n"))
 #eval Tower.Basic.tcName "agent/x y"
 #eval Tower.Basic.shQuote "it's"
 #eval Tower.Install.flagWords (("cflags", "-I/opt/gmp/include") :> ("cc", "gcc") :> .nil)

@@ -88,7 +88,7 @@ structure Scry.Taint.TaintSpec where
   /-- `(callee, argument index)` pairs. -/
   sinks : List (String × Nat)
 
-def Scry.Taint.stringIn (s : String) (l : List String) : Bool := List.any (String.eq s) l
+def Scry.Taint.stringIn (s : String) (l : List String) : Bool := Text.List.any (Text.String.eq s) l
 
 /-- A call's result, callee name and arguments, when it is a direct call. -/
 structure Scry.Taint.CallInfo where
@@ -112,44 +112,44 @@ def Scry.Taint.SpecBuilder.empty : Scry.Taint.SpecBuilder := Scry.Taint.SpecBuil
 def Scry.Taint.SpecBuilder.addSink (name : String) (rest : List String)
     (b : Scry.Taint.SpecBuilder) : Scry.Taint.SpecBuilder :=
   match rest with
-  | .cons idx _ => match String.parseNat (String.trim idx) with
+  | .cons idx _ => match Text.String.parseNat (Text.String.trim idx) with
     | .some n => Scry.Taint.SpecBuilder.mk b.sources b.sanitisers (.cons (name, n) b.sinks)
     | .none => b
   | .nil => b
 
 def Scry.Taint.SpecBuilder.addLine (line : String) (b : Scry.Taint.SpecBuilder) : Scry.Taint.SpecBuilder :=
-  let words := String.splitOn (String.trim line) " ";
+  let words := Text.String.splitOn (Text.String.trim line) " ";
   match words with
   | .cons kw (.cons name rest) =>
-    if String.eq kw "source" then
+    if Text.String.eq kw "source" then
       Scry.Taint.SpecBuilder.mk (.cons name b.sources) b.sanitisers b.sinks
-    else if String.eq kw "sanitise" then
+    else if Text.String.eq kw "sanitise" then
       Scry.Taint.SpecBuilder.mk b.sources (.cons name b.sanitisers) b.sinks
-    else if String.eq kw "sanitize" then
+    else if Text.String.eq kw "sanitize" then
       Scry.Taint.SpecBuilder.mk b.sources (.cons name b.sanitisers) b.sinks
-    else if String.eq kw "sink" then
+    else if Text.String.eq kw "sink" then
       Scry.Taint.SpecBuilder.addSink name rest b
     else b
   | _ => b
 
 /-- Parse the tiny line format into a spec. -/
 def Scry.Taint.parseTaintSpec (text : String) : Scry.Taint.TaintSpec :=
-  let b := List.foldl (fun acc line => Scry.Taint.SpecBuilder.addLine line acc) Scry.Taint.SpecBuilder.empty
-    (String.splitOn text "\n");
+  let b := Text.List.foldl (fun acc line => Scry.Taint.SpecBuilder.addLine line acc) Scry.Taint.SpecBuilder.empty
+    (Text.String.splitOn text "\n");
   Scry.Taint.TaintSpec.mk b.sources b.sanitisers b.sinks
 
 /-- Render a spec in the same line format (round-trips through `parseTaintSpec`). -/
 def Scry.Taint.TaintSpec.render (spec : Scry.Taint.TaintSpec) : String :=
-  let sources := List.map (fun s => String.append "source " s) spec.sources;
-  let sans := List.map (fun s => String.append "sanitise " s) spec.sanitisers;
-  let sinks := List.map (fun p => String.append "sink "
-    (String.append p.1 (String.append " " (Nat.repr p.2)))) spec.sinks;
-  String.intercalate "\n" (List.concat [sources, sans, sinks])
+  let sources := Text.List.map (fun s => String.append "source " s) spec.sources;
+  let sans := Text.List.map (fun s => String.append "sanitise " s) spec.sanitisers;
+  let sinks := Text.List.map (fun p => String.append "sink "
+    (String.append p.1 (String.append " " (Text.Nat.repr p.2)))) spec.sinks;
+  Text.String.intercalate "\n" (Text.List.concat [sources, sans, sinks])
 
 -- ## Spec facts over a Wil function
 
 def Scry.Taint.srcNodes (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) : List Nat :=
-  List.filter (fun n =>
+  Text.List.filter (fun n =>
     match Scry.Analysis.nodeStmt info.g n with
     | .none => .false
     | .some s => match Scry.Taint.stmtCall s with
@@ -162,7 +162,7 @@ def Scry.Taint.srcNodes (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSp
 /-- A sanitiser result definition is a kill; a sanitiser call without a result cannot
 carry a clean value, so it is not a kill point. -/
 def Scry.Taint.sanNodes (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) : List Nat :=
-  List.filter (fun n =>
+  Text.List.filter (fun n =>
     match Scry.Analysis.nodeStmt info.g n with
     | .none => .false
     | .some s => match Scry.Taint.stmtCall s with
@@ -186,7 +186,7 @@ def Scry.Taint.sinkFactsAt (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.Tain
       Scry.concatMap (fun p =>
         match p with
         | (name, idx) =>
-          if String.eq c.name name then
+          if Text.String.eq c.name name then
             if Nat.lt idx (List.length c.args) then .cons (Scry.Taint.SinkFact.mk n name idx) .nil
             else .nil
           else .nil)
@@ -201,20 +201,20 @@ def Scry.Taint.taintOps : Scry.LatOps Nat :=
   Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
 
 def Scry.Taint.taintSrcRule : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 (List.map Scry.Term.var [0]))
-    [Scry.Atom.pos 1 (List.map Scry.Term.var [0])]
+  Scry.Rule.mk (Scry.Head.tuple 4 (Text.List.map Scry.Term.var [0]))
+    [Scry.Atom.pos 1 (Text.List.map Scry.Term.var [0])]
 
 def Scry.Taint.taintFlowRule : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 4 (List.map Scry.Term.var [1]))
-    [ Scry.Atom.pos 4 (List.map Scry.Term.var [0])
-    , Scry.Atom.pos 0 (List.map Scry.Term.var [0, 1])
-    , Scry.Atom.neg 3 (List.map Scry.Term.var [1]) ]
+  Scry.Rule.mk (Scry.Head.tuple 4 (Text.List.map Scry.Term.var [1]))
+    [ Scry.Atom.pos 4 (Text.List.map Scry.Term.var [0])
+    , Scry.Atom.pos 0 (Text.List.map Scry.Term.var [0, 1])
+    , Scry.Atom.neg 3 (Text.List.map Scry.Term.var [1]) ]
 
 def Scry.Taint.taintAlertRule : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 5 (List.map Scry.Term.var [1, 2]))
-    [ Scry.Atom.pos 4 (List.map Scry.Term.var [0])
-    , Scry.Atom.pos 0 (List.map Scry.Term.var [0, 1])
-    , Scry.Atom.pos 2 (List.map Scry.Term.var [1, 2]) ]
+  Scry.Rule.mk (Scry.Head.tuple 5 (Text.List.map Scry.Term.var [1, 2]))
+    [ Scry.Atom.pos 4 (Text.List.map Scry.Term.var [0])
+    , Scry.Atom.pos 0 (Text.List.map Scry.Term.var [0, 1])
+    , Scry.Atom.pos 2 (Text.List.map Scry.Term.var [1, 2]) ]
 
 /-- Relations: `flow/2`, `src/1`, `sink/2`, `san/1`, `tainted/1`, `alert/2`. -/
 def Scry.Taint.taintProgram : Scry.Program Nat :=
@@ -227,16 +227,16 @@ def Scry.Taint.u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def Scry.Taint.addPairFacts (rel : Nat) (pairs : List (Nat × Nat)) (st : Scry.Eval.State Nat) :
     Scry.Eval.State Nat :=
-  List.foldr (fun p acc => Scry.Eval.State.addTuple acc rel [Scry.Taint.u p.1, Scry.Taint.u p.2]) st pairs
+  Text.List.foldr (fun p acc => Scry.Eval.State.addTuple acc rel [Scry.Taint.u p.1, Scry.Taint.u p.2]) st pairs
 
 def Scry.Taint.addNodeFacts (rel : Nat) (ns : List Nat) (st : Scry.Eval.State Nat) : Scry.Eval.State Nat :=
-  List.foldr (fun n acc => Scry.Eval.State.addTuple acc rel [Scry.Taint.u n]) st ns
+  Text.List.foldr (fun n acc => Scry.Eval.State.addTuple acc rel [Scry.Taint.u n]) st ns
 
 def Scry.Taint.taintInput (info : Scry.Analysis.FnInfo) (spec : Scry.Taint.TaintSpec) : Scry.Eval.State Nat :=
-  let flows := List.map (fun d => (d.from, d.to)) info.deps;
+  let flows := Text.List.map (fun d => (d.from, d.to)) info.deps;
   let srcs := Scry.Taint.srcNodes info spec;
   let sans := Scry.Taint.sanNodes info spec;
-  let sinks := List.map (fun f => (f.node, f.arg)) (Scry.Taint.sinkFacts info spec);
+  let sinks := Text.List.map (fun f => (f.node, f.arg)) (Scry.Taint.sinkFacts info spec);
   let st0 := Scry.Eval.State.empty;
   let st1 := Scry.Taint.addPairFacts 0 flows st0;
   let st2 := Scry.Taint.addNodeFacts 1 srcs st1;
@@ -261,7 +261,7 @@ def Scry.Taint.factNode {L : Type} (s : Scry.Eval.ProofStep L) : Nat := Scry.Tai
 /-- The premise id whose fact is in relation `rel`, if any. -/
 def Scry.Taint.premiseOfRel {L : Type} (st : Scry.Eval.State L) (step : Scry.Eval.ProofStep L)
     (rel : Nat) : Option Nat :=
-  List.find (fun id => match Scry.Eval.stepByIdA st.steps id with
+  Text.List.find (fun id => match Scry.Eval.stepByIdA st.steps id with
     | .none => .false
     | .some s => Nat.beq s.fact.rel rel) step.premises
 
@@ -284,7 +284,7 @@ def Scry.Taint.sinkNameAt (info : Scry.Analysis.FnInfo) (n : Nat) : String :=
 
 /-- One finding per alert tuple. The path is `source, …, reaching definition, sink`. -/
 def Scry.Taint.alertFindings (info : Scry.Analysis.FnInfo) (st : Scry.Eval.State Nat) : List Scry.Taint.Finding :=
-  List.map (fun row =>
+  Text.List.map (fun row =>
     let s := Scry.Taint.rowNat row 0;
     let arg := Scry.Taint.rowNat row 1;
     let path := match Scry.Eval.State.whyTuple st Scry.Taint.taintOps 5 row with
@@ -303,7 +303,7 @@ def Scry.Taint.insertFinding (f : Scry.Taint.Finding) (fs : List Scry.Taint.Find
     | .false => .cons x (Scry.Taint.insertFinding f xs)
 
 def Scry.Taint.sortFindings (fs : List Scry.Taint.Finding) : List Scry.Taint.Finding :=
-  List.foldr (fun f acc => Scry.Taint.insertFinding f acc) .nil fs
+  Text.List.foldr (fun f acc => Scry.Taint.insertFinding f acc) .nil fs
 
 def Scry.Taint.findingsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) : List Scry.Taint.Finding :=
   let info := Scry.Analysis.fnInfo fn;
@@ -319,5 +319,5 @@ def Scry.Taint.alertsInFunc (fn : Scry.Wil.Func) (spec : Scry.Taint.TaintSpec) :
   let info := Scry.Analysis.fnInfo fn;
   match Scry.Eval.eval Scry.Taint.taintProgram (Scry.Taint.taintInput info spec) with
   | .none => .nil
-  | .some st => List.map (fun row => (Scry.Taint.rowNat row 0, Scry.Taint.rowNat row 1))
+  | .some st => Text.List.map (fun row => (Scry.Taint.rowNat row 0, Scry.Taint.rowNat row 1))
       (Scry.Store.Db.tupleAt st.db 5).toList

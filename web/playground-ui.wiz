@@ -124,7 +124,7 @@ def loomLspCommands (text : String) : String := Web.Selfhost.commandsJson text
 
 /-- The engine's output lines (the final empty piece dropped), as JSON. -/
 def loomLspOutputLines (output : String) : String :=
-  Json.render (Json.mkArr (List.map Json.mkStr (Web.Selfhost.outputLines output)))
+  Json.render (Json.mkArr (Text.List.map Json.mkStr (Web.Selfhost.outputLines output)))
 
 /-- A `parse error N: …` line's code-point offset (`-1` when it is not one). -/
 def loomLspParseError (line : String) : String :=

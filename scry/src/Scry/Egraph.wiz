@@ -127,7 +127,7 @@ def Scry.Egraph.egMix (h x : Nat) : Nat :=
 /-- A hash of an e-node: the operator, then a tag and each child. Buckets in `etable`
 resolve collisions. -/
 def Scry.Egraph.ENode.hash (n : Scry.Egraph.ENode) : Nat :=
-  List.foldr (fun a h => Scry.Egraph.egMix h (Nat.add a 1))
+  Text.List.foldr (fun a h => Scry.Egraph.egMix h (Nat.add a 1))
     (Scry.Egraph.egMix n.op (List.length n.args)) n.args
 
 -- ## Terms and patterns
@@ -254,7 +254,7 @@ def Scry.Egraph.EGraph.find (g : Scry.Egraph.EGraph) (x : Nat) : Nat :=
 
 /-- Canonicalise the children of a node. -/
 def Scry.Egraph.ENode.canon (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) : Scry.Egraph.ENode :=
-  Scry.Egraph.ENode.mk n.op (List.map (fun a => Scry.Egraph.EGraph.find g a) n.args)
+  Scry.Egraph.ENode.mk n.op (Text.List.map (fun a => Scry.Egraph.EGraph.find g a) n.args)
 
 def Scry.Egraph.etableFindL (n : Scry.Egraph.ENode) : List (Scry.Egraph.ENode × Nat) → Option Nat
   | .nil => .none
@@ -269,7 +269,7 @@ def Scry.Egraph.EGraph.etableFind (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENod
 /-- The e-nodes of a class (looked up by any id of the class), newest first. -/
 def Scry.Egraph.EGraph.nodesOf (g : Scry.Egraph.EGraph) (cls : Nat) : List Scry.Egraph.ENode :=
   let c := Scry.Egraph.EGraph.find g cls;
-  List.foldr (fun p acc =>
+  Text.List.foldr (fun p acc =>
     if Nat.beq (Scry.Egraph.EGraph.find g p.1) c then .cons p.2 acc else acc)
     .nil g.nodes
 
@@ -389,7 +389,7 @@ def Scry.Egraph.EGraph.rebuild (g : Scry.Egraph.EGraph) : Scry.Egraph.EGraph :=
 
 /-- The class representatives (`find i = i`). -/
 def Scry.Egraph.EGraph.roots (g : Scry.Egraph.EGraph) : List Nat :=
-  List.filter (fun i => Nat.beq (Scry.Egraph.EGraph.find g i) i)
+  Text.List.filter (fun i => Nat.beq (Scry.Egraph.EGraph.find g i) i)
     (Scry.Egraph.egCountUp g.next 0)
 
 def Scry.Egraph.EGraph.numClasses (g : Scry.Egraph.EGraph) : Nat := List.length (Scry.Egraph.EGraph.roots g)
@@ -406,13 +406,13 @@ def Scry.Egraph.EGraph.classOf (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) 
 
 /-- Whether a stored node has canonical children. -/
 def Scry.Egraph.ENode.canonical (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) : Bool :=
-  List.foldr (fun a acc =>
+  Text.List.foldr (fun a acc =>
     if Nat.beq (Scry.Egraph.EGraph.find g a) a then acc else .false) .true n.args
 
 /-- The graph's canonical-form invariant: stored classes are roots, stored node children
 are roots, and the hash cons finds every stored node in its own class. -/
 def Scry.Egraph.EGraph.canonical (g : Scry.Egraph.EGraph) : Bool :=
-  List.foldr (fun p acc =>
+  Text.List.foldr (fun p acc =>
     if Nat.beq (Scry.Egraph.EGraph.find g p.1) p.1 then
       if Scry.Egraph.ENode.canonical g p.2 then
         match Scry.Egraph.EGraph.etableFind g p.2 with
@@ -554,7 +554,7 @@ def Scry.Egraph.EGraph.costCodes (g : Scry.Egraph.EGraph) (w : Nat → Nat) : Wo
 /-- A cost per class id as `Option Nat` (`none` when nothing finite reaches it). -/
 def Scry.Egraph.EGraph.costsOpt (g : Scry.Egraph.EGraph) (w : Nat → Nat) : List (Option Nat) :=
   let codes := Scry.Egraph.EGraph.costCodes g w;
-  List.map (fun i => Scry.Egraph.egCodeAt codes i) (Scry.Egraph.egCountUp g.next 0)
+  Text.List.map (fun i => Scry.Egraph.egCodeAt codes i) (Scry.Egraph.egCountUp g.next 0)
 
 /-- The cheapest extraction cost of `cls` in the `Option` view, if it has a finite
 term. Unlike the `Nat` view there is no `inf` sentinel, so a weight at or above `inf`
@@ -585,7 +585,7 @@ def Scry.Egraph.EGraph.cost (g : Scry.Egraph.EGraph) (w : Nat → Nat) (cls : Na
 /-- `1 + weight op + the children's costs`, with `inf` for a child with no finite cost.
 This is the reference cost of a node (the `Option` form is `ENode.costOpt`). -/
 def Scry.Egraph.ENode.cost (w : Nat → Nat) (costs : WordArray.U64Array) (n : Scry.Egraph.ENode) : Nat :=
-  List.foldr (fun a acc => Nat.add
+  Text.List.foldr (fun a acc => Nat.add
     (Word.UIntN.toNat (WordArray.U64Array.getD costs a (Word.U64.ofNat Scry.Egraph.EGraph.inf))) acc)
     (Nat.succ (w n.op)) n.args
 
@@ -675,7 +675,7 @@ def Scry.Egraph.zipPats : Scry.Egraph.Pats → List Nat → List (Scry.Egraph.Pa
 `cls`: one per candidate e-node with the same operator and arity. -/
 def Scry.Egraph.EGraph.expand (g : Scry.Egraph.EGraph) (op : Nat) (args : Scry.Egraph.Pats) (cls : Nat)
     (rest : List (Scry.Egraph.Pat × Nat)) : List (List (Scry.Egraph.Pat × Nat)) :=
-  List.foldr (fun n acc =>
+  Text.List.foldr (fun n acc =>
     if Nat.beq n.op op then
       if Nat.beq (List.length n.args) (Scry.Egraph.Pats.length args) then
         .cons (List.append (Scry.Egraph.zipPats args n.args) rest) acc
@@ -709,7 +709,7 @@ partial def Scry.Egraph.EGraph.matchBranches (g : Scry.Egraph.EGraph) :
         | .nil => Scry.Egraph.EGraph.matchBranches g branches
         | .cons _ _ =>
           Scry.Egraph.EGraph.matchBranches g
-            (List.append (List.map (fun wk => (wk, br.2)) ws) branches)
+            (List.append (Text.List.map (fun wk => (wk, br.2)) ws) branches)
 
 /-- Match a pattern at one class: every consistent binding. -/
 def Scry.Egraph.EGraph.matchPat (g : Scry.Egraph.EGraph) (p : Scry.Egraph.Pat) (cls : Nat) :
@@ -720,7 +720,7 @@ def Scry.Egraph.EGraph.matchPat (g : Scry.Egraph.EGraph) (p : Scry.Egraph.Pat) (
 /-- Match a pattern at every class of the graph: the class and the binding. -/
 def Scry.Egraph.EGraph.matches (g : Scry.Egraph.EGraph) (p : Scry.Egraph.Pat) : List (Nat × Scry.Egraph.Bindings) :=
   Scry.Egraph.egConcatMap (fun cls =>
-    List.map (fun b => (cls, b)) (Scry.Egraph.EGraph.matchPat g p cls))
+    Text.List.map (fun b => (cls, b)) (Scry.Egraph.EGraph.matchPat g p cls))
     (Scry.Egraph.EGraph.roots g)
 
 -- ## E-class analyses
@@ -923,7 +923,7 @@ roots recorded at union time, so this walks the historical union graph, not only
 current quotient. -/
 def Scry.Egraph.EGraph.stepNeighbours (g : Scry.Egraph.EGraph) (node : Nat) :
     List (Nat × Scry.Egraph.UnionStep) :=
-  List.foldr (fun s acc =>
+  Text.List.foldr (fun s acc =>
     if Nat.beq s.a node then .cons (s.b, s) acc
     else if Nat.beq s.b node then .cons (s.a, s) acc
     else acc) .nil g.log
@@ -940,10 +940,10 @@ partial def Scry.Egraph.EGraph.explainFrom (g : Scry.Egraph.EGraph) (target : Na
   | .nil => .none
   | .cons item rest =>
     if Nat.beq item.1 target then .some (List.revOnto item.2 .nil)
-    else if List.any (fun v => Nat.beq v item.1) visited then
+    else if Text.List.any (fun v => Nat.beq v item.1) visited then
       Scry.Egraph.EGraph.explainFrom g target visited rest
     else
-      let next := List.map (Scry.Egraph.egStepPair item.2)
+      let next := Text.List.map (Scry.Egraph.egStepPair item.2)
         (Scry.Egraph.EGraph.stepNeighbours g item.1);
       Scry.Egraph.EGraph.explainFrom g target (.cons item.1 visited)
         (List.append rest next)
@@ -963,12 +963,12 @@ def Scry.Egraph.EGraph.rewriteChain (g : Scry.Egraph.EGraph) (a b : Nat) :
 
 /-- The rule indices on a chain, in order. -/
 def Scry.Egraph.chainRules (chain : List Scry.Egraph.UnionStep) : List Nat :=
-  List.foldr (fun s acc => match s.reason with
+  Text.List.foldr (fun s acc => match s.reason with
     | .rewrite i => .cons i acc
     | _ => acc) .nil chain
 
 def Scry.Egraph.chainHasCongruence (chain : List Scry.Egraph.UnionStep) : Bool :=
-  List.any (fun s => Scry.Egraph.UnionReason.isCongruence s.reason) chain
+  Text.List.any (fun s => Scry.Egraph.UnionReason.isCongruence s.reason) chain
 
 -- ## Limits and stop reasons
 

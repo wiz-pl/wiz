@@ -149,7 +149,7 @@ def Web.Source.Span.Source.Span.ofLineColumn (i : Web.EditorModel.PositionIndex)
     let col0 := match Nat.beq column 0 with
       | .true => 0
       | .false => column - 1;
-    start + Web.Source.Span.Source.Span.utf16ColumnGo (String.chars text) col0 0 0
+    start + Web.Source.Span.Source.Span.utf16ColumnGo (Text.String.chars text) col0 0 0
 
 /-- A scry origin (1-based code-point lines/columns) as a UTF-16 span. A missing end
 (`endLine = 0`) is a one-unit caret at the start. -/
@@ -184,7 +184,7 @@ def Web.Source.Span.Source.Span.text (i : Web.EditorModel.PositionIndex) (s : We
 /-- The 1-based `LINE:COL` of an offset, for a route or a label. -/
 def Web.Source.Span.Source.Span.lineColumnText (i : Web.EditorModel.PositionIndex) (n : Nat) : String :=
   let p := Web.Source.Span.Source.Span.positionOf i n;
-  String.append (Nat.repr (p.1 + 1)) (String.append ":" (Nat.repr (p.2 + 1)))
+  String.append (Text.Nat.repr (p.1 + 1)) (String.append ":" (Text.Nat.repr (p.2 + 1)))
 
 /-- The 1-based `LINE:COL-LINE:COL` of a span. -/
 def Web.Source.Span.Source.Span.show (i : Web.EditorModel.PositionIndex) (s : Web.Source.Span.Source.Span) : String :=
@@ -193,15 +193,15 @@ def Web.Source.Span.Source.Span.show (i : Web.EditorModel.PositionIndex) (s : We
 
 /-- One `LINE:COL` part (1-based) as a pair. -/
 def Web.Source.Span.Source.Span.parseOne (part : String) : Option (Nat × Nat) :=
-  match String.splitOn part ":" with
-  | .cons l (.cons c .nil) => match String.parseNat l, String.parseNat c with
+  match Text.String.splitOn part ":" with
+  | .cons l (.cons c .nil) => match Text.String.parseNat l, Text.String.parseNat c with
     | .some ln, .some col => .some (ln, col)
     | _, _ => .none
   | _ => .none
 
 /-- A `L:C` or `L:C-L:C` fragment (1-based) as a span. A missing end is a caret. -/
 def Web.Source.Span.Source.Span.parse (i : Web.EditorModel.PositionIndex) (fragment : String) : Option Web.Source.Span.Source.Span :=
-  match String.splitOn fragment "-" with
+  match Text.String.splitOn fragment "-" with
   | .cons a .nil => match Web.Source.Span.Source.Span.parseOne a with
     | .some p => .some (Web.Source.Span.Source.Span.ofOrigin i p.1 p.2 0 0)
     | .none => .none

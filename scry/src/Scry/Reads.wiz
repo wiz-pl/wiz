@@ -51,7 +51,7 @@ coverage rows name the lambda/external gaps in the same `scry cs` report.
 
 /-- The last dotted component of a callee name (`A.B.M` and `?.M` both give `M`). -/
 def Scry.Reads.readMember (name : String) : String :=
-  match List.reverse (String.splitOn name ".") with
+  match Text.List.reverse (Text.String.splitOn name ".") with
   | .cons m _ => m
   | .nil => name
 
@@ -70,7 +70,7 @@ def Scry.Reads.readTerminals : List String :=
 
 /-- Whether `name` is one of the read terminals above. -/
 def Scry.Reads.isReadCall (name : String) : Bool :=
-  String.elem (Scry.Reads.readMember name) Scry.Reads.readTerminals
+  Text.String.elem (Scry.Reads.readMember name) Scry.Reads.readTerminals
 
 /-- One read call: its function, the program point of the call, and the callee as
 written (the latter is the evidence a reader checks against the lowering). -/
@@ -82,7 +82,7 @@ structure Scry.Reads.ReadSite where
 /-- The read sites of one function, in program order. -/
 def Scry.Reads.readSitesOfFunc (fn : Scry.Wil.Func) : List Scry.Reads.ReadSite :=
   let g := Scry.Analysis.flatten fn;
-  List.foldr (fun n acc =>
+  Text.List.foldr (fun n acc =>
     match Scry.Analysis.nodeStmt g n with
     | .some (.call _ (.direct name) _ _) =>
       match Scry.Reads.isReadCall name with
@@ -92,22 +92,22 @@ def Scry.Reads.readSitesOfFunc (fn : Scry.Wil.Func) : List Scry.Reads.ReadSite :
 
 /-- Every read site of a program, function by function in program order. -/
 def Scry.Reads.readSitesOf (p : Scry.Wil.Program) : List Scry.Reads.ReadSite :=
-  List.concat (List.map Scry.Reads.readSitesOfFunc p.funcs)
+  Text.List.concat (Text.List.map Scry.Reads.readSitesOfFunc p.funcs)
 
 /-- The read sites of `func`, in program order. -/
 def Scry.Reads.readSitesOfNamed (sites : List Scry.Reads.ReadSite) (func : String) :
     List Scry.Reads.ReadSite :=
-  List.filter (fun s => String.eq s.func func) sites
+  Text.List.filter (fun s => Text.String.eq s.func func) sites
 
 /-- One finding per function with at least two read sites: located at the last read,
 with every site in the evidence path. `rule` supplies the id, severity and message. -/
 def Scry.Reads.readFinding (rule : Scry.MemoryRule) (func : String) (sites : List Scry.Reads.ReadSite) :
     Scry.RuleFinding :=
-  let path := List.map (fun s => Scry.PathNode.mk s.func s.point 0 Scry.PathKind.sink) sites;
-  match List.reverse sites with
+  let path := Text.List.map (fun s => Scry.PathNode.mk s.func s.point 0 Scry.PathKind.sink) sites;
+  match Text.List.reverse sites with
   | .cons last _ =>
     Scry.RuleFinding.mk rule.id rule.severity
-      (rule.message ++ " (" ++ Nat.repr (List.length sites) ++ " reads)")
+      (rule.message ++ " (" ++ Text.Nat.repr (List.length sites) ++ " reads)")
       Scry.FindingKind.memory func last.point last.callee 0 path
   | .nil =>
     Scry.RuleFinding.mk rule.id rule.severity rule.message Scry.FindingKind.memory
@@ -122,7 +122,7 @@ def Scry.Reads.readCountFindings (pack : Scry.RulePack) (p : Scry.Wil.Program) :
   | .none => .nil
   | .some rule =>
     let sites := Scry.Reads.readSitesOf p;
-    List.foldr (fun fn acc =>
+    Text.List.foldr (fun fn acc =>
       let mine := Scry.Reads.readSitesOfNamed sites fn.name;
       match mine with
       | .cons _ (.cons _ _) => .cons (Scry.Reads.readFinding rule fn.name mine) acc
@@ -134,4 +134,4 @@ def Scry.Reads.readSiteLine (s : Scry.Reads.ReadSite) : String :=
 
 /-- The read sites as text, one `function callee` line each (`|`-joined for a test). -/
 def Scry.Reads.readSitesText (p : Scry.Wil.Program) : String :=
-  String.intercalate "|" (List.map Scry.Reads.readSiteLine (Scry.Reads.readSitesOf p))
+  Text.String.intercalate "|" (Text.List.map Scry.Reads.readSiteLine (Scry.Reads.readSitesOf p))

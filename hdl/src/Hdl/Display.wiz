@@ -396,11 +396,11 @@ def Hdl.Display.allEq (v : Nat) : List Nat → Bool
 def Hdl.Display.romGo : Nat → List Nat → Hdl.Display.RomT
   | .zero, es => Hdl.Display.RomT.leaf (Hdl.Core.nthD 0 es 0)
   | .succ k, es =>
-    match Hdl.Display.allEq (Hdl.Core.nthD 0 es 0) (List.take (Nat.pow 2 (Nat.succ k)) es) with
+    match Hdl.Display.allEq (Hdl.Core.nthD 0 es 0) (Text.List.take (Nat.pow 2 (Nat.succ k)) es) with
     | .true => Hdl.Display.RomT.leaf (Hdl.Core.nthD 0 es 0)
     | .false => Hdl.Display.RomT.node k
-        (Hdl.Display.romGo k (List.drop (Nat.pow 2 k) es))
-        (Hdl.Display.romGo k (List.take (Nat.pow 2 k) es))
+        (Hdl.Display.romGo k (Text.List.drop (Nat.pow 2 k) es))
+        (Hdl.Display.romGo k (Text.List.take (Nat.pow 2 k) es))
 
 /-- A memory of `2^k` entries: the list, then zeros. -/
 def Hdl.Display.romBuild (k : Nat) (es : List Nat) : Hdl.Display.RomT :=

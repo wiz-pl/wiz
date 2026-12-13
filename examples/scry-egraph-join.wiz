@@ -18,7 +18,7 @@ import Scry.EqPlan
 def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def iops : Scry.LatOps Scry.AiDomain.Interval :=
-  Scry.LatOps.mk Scry.AiDomain.Interval.ebot Scry.AiDomain.Interval.join (fun a b => BEq.beq a b)
+  Scry.LatOps.mk Scry.AiDomain.Interval.ebot Scry.AiDomain.Interval.join (fun a b => Text.BEq.beq a b)
 
 -- itv(c) = [3,3] for leaf(c, 3) and [9,9] for leaf(c, 9)
 def rLeaf3 : Scry.Rule Scry.AiDomain.Interval :=

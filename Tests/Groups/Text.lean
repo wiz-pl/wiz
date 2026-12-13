@@ -18,20 +18,20 @@ def textGroup : Group where
     -- copies of Text's functions use Text's
     { name := "Text imports together with Json, Deriving, Hoare, Hdl.Core and Functor", run := fun _ => do
         for m in ["Json", "Deriving", "Hoare", "Hdl.Core", "Functor"] do
-          okLibs s!"import Text\nimport {m}\n#term Nat.repr 120" ["\"120\""]
-          okLibs s!"import {m}\nimport Text\n#term String.eq \"ab\" \"ab\"" [".true"]
+          okLibs s!"import Text\nimport {m}\n#term Text.Nat.repr 120" ["\"120\""]
+          okLibs s!"import {m}\nimport Text\n#term Text.String.eq \"ab\" \"ab\"" [".true"]
         okLibs ("import Json\nimport Deriving\nimport Hoare\nimport Hdl.Core\nimport Functor\nimport Text\n" ++
-          "#eval List.reverse (.cons 1 (.cons 2 .nil))\n#term String.beq \"a\" \"b\"")
+          "#eval Text.List.reverse (.cons 1 (.cons 2 .nil))\n#term Text.String.beq \"a\" \"b\"")
           ["[2, 1]", ".false"] },
     { name := "split, join, trim, replace, prefixes, numbers (#eval)", run := fun _ =>
-        okLibs ("import Text\n#term String.splitOn \"a,b,,c\" \",\"\n#term String.splitOn \"a::b::\" \"::\"\n" ++
-          "#term String.splitOn \"abc\" \"\"\n#term String.intercalate \", \" (.cons \"a\" (.cons \"b\" .nil))\n" ++
-          "#term String.trim \"  hi there \\n\"\n#term String.replace \"it's\" \"'\" \"'\\\\''\"\n" ++
-          "#term String.stripPrefix \"refs/tags/v1\" \"refs/tags/\"\n#term String.stripSuffix \"v1^{}\" \"^{}\"\n" ++
-          "#term String.endsWith \"abc\" \"bc\"\n#term String.contains \"hello world\" \"o w\"\n" ++
-          "#term String.parseNat \"1203\"\n#term String.parseNat \"12a\"\n#term Nat.repr 1234567890123\n" ++
-          "#term String.lt \"abc\" \"abd\"\n#term String.dropEnd 3 \"abcdef\"\n" ++
-          "#term String.lookup \"b\" (.cons (\"a\", 1) (.cons (\"b\", 2) .nil))\n")
+        okLibs ("import Text\n#term Text.String.splitOn \"a,b,,c\" \",\"\n#term Text.String.splitOn \"a::b::\" \"::\"\n" ++
+          "#term Text.String.splitOn \"abc\" \"\"\n#term Text.String.intercalate \", \" (.cons \"a\" (.cons \"b\" .nil))\n" ++
+          "#term Text.String.trim \"  hi there \\n\"\n#term Text.String.replace \"it's\" \"'\" \"'\\\\''\"\n" ++
+          "#term Text.String.stripPrefix \"refs/tags/v1\" \"refs/tags/\"\n#term Text.String.stripSuffix \"v1^{}\" \"^{}\"\n" ++
+          "#term Text.String.endsWith \"abc\" \"bc\"\n#term Text.String.contains \"hello world\" \"o w\"\n" ++
+          "#term Text.String.parseNat \"1203\"\n#term Text.String.parseNat \"12a\"\n#term Text.Nat.repr 1234567890123\n" ++
+          "#term Text.String.lt \"abc\" \"abd\"\n#term Text.String.dropEnd 3 \"abcdef\"\n" ++
+          "#term Text.String.lookup \"b\" (.cons (\"a\", 1) (.cons (\"b\", 2) .nil))\n")
           [".cons \"a\" (.cons \"b\" (.cons \"\" (.cons \"c\" .nil)))", ".cons \"a\" (.cons \"b\" (.cons \"\" .nil))",
            ".cons \"abc\" .nil", "\"a, b\"", "\"hi there\"", "\"it'\\\\''s\"", ".some \"v1\"", ".some \"v1\"",
            ".true", ".true", ".some 1203", ".none", "\"1234567890123\"", ".true", "\"abc\"", ".some 2"] },
@@ -39,10 +39,10 @@ def textGroup : Group where
         -- 200000 characters split, joined and trimmed: quadratic code would not finish
         ioRun ("import IO\nimport Text\ndef build : Nat → List Char → List Char\n  | .zero, acc => acc\n" ++
           "  | .succ n, acc => build n (.cons (Char.mk 97) (.cons (Char.mk 44) acc))\n" ++
-          "def main : IO Unit := do\n  let s := String.ofChars (build 100000 .nil);\n" ++
-          "  let parts := String.splitOn s \",\";\n  IO.println (Nat.toString (List.length parts));\n" ++
-          "  IO.println (Nat.toString (String.length (String.intercalate \";\" parts)));\n" ++
-          "  IO.println (Nat.toString (String.length (String.trim (String.replace s \",\" \"  \"))))")
+          "def main : IO Unit := do\n  let s := Text.String.ofChars (build 100000 .nil);\n" ++
+          "  let parts := Text.String.splitOn s \",\";\n  IO.println (Nat.toString (List.length parts));\n" ++
+          "  IO.println (Nat.toString (Text.String.length (Text.String.intercalate \";\" parts)));\n" ++
+          "  IO.println (Nat.toString (Text.String.length (Text.String.trim (Text.String.replace s \",\" \"  \"))))")
           "100001\n200000\n299998\n" }
   ]
 

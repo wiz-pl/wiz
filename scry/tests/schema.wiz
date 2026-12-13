@@ -11,11 +11,11 @@ def demo : String := "{\"format\":\"scry-facts\",\"version\":1,\"language\":\"c\
   | .error e => "error: " ++ e
   | .ok f =>
     let s := Scry.statsOf f;
-    String.intercalate "," (List.map Nat.repr
+    Text.String.intercalate "," (Text.List.map Text.Nat.repr
       [s.files, s.nodes, s.edges, s.relations, s.tuples, s.roots, s.maxDepth, s.errors,
        List.length f.out.offsets, List.length f.out.targets,
        List.length f.incoming.offsets, List.length f.incoming.targets])
 
 #eval match Scry.Facts.ofText "{\"format\":\"scry-facts\",\"version\":1,\"nodes\":[{\"id\":1,\"kind\":\"x\",\"span\":[0,1]}],\"edges\":[]}" with
   | .error e => e
-  | .ok f => "accepted: " ++ Nat.repr (List.length f.nodes)
+  | .ok f => "accepted: " ++ Text.Nat.repr (List.length f.nodes)

@@ -52,7 +52,7 @@ def cmd (r : Except Args.Usage Args.Parsed) : String :=
 
 def pos (r : Except Args.Usage Args.Parsed) : String :=
   match r with
-  | .ok p => String.intercalate "," p.positionals
+  | .ok p => Text.String.intercalate "," p.positionals
   | .error u => "!" ++ Args.Usage.message u
 
 def msg (r : Except Args.Usage Args.Parsed) : String :=
@@ -62,12 +62,12 @@ def msg (r : Except Args.Usage Args.Parsed) : String :=
 
 def valueCount (r : Except Args.Usage Args.Parsed) (name : String) : String :=
   match r with
-  | .ok p => Nat.repr (List.length (List.filter (fun kv => String.eq kv.1 name) p.values))
+  | .ok p => Text.Nat.repr (List.length (Text.List.filter (fun kv => Text.String.eq kv.1 name) p.values))
   | .error u => "!" ++ Args.Usage.message u
 
 def switchCount (r : Except Args.Usage Args.Parsed) (name : String) : String :=
   match r with
-  | .ok p => Nat.repr (List.length (List.filter (fun s => String.eq s name) p.switches))
+  | .ok p => Text.Nat.repr (List.length (Text.List.filter (fun s => Text.String.eq s name) p.switches))
   | .error u => "!" ++ Args.Usage.message u
 
 -- long flags, both forms; a value may contain '='

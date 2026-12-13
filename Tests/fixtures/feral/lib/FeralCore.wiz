@@ -32,7 +32,7 @@ def USize : Type := U64
 def U64.lit (n : Nat) : U64 := U64.mk n
 def U64.toNat (x : U64) : Nat := x.val
 /-- The literal form, for `#eval` and the `resources` example. -/
-instance : Repr U64 := Repr.mk (fun u _ => String.append "(U64.lit " (String.append (Nat.repr u.val) ")"))
+instance : Text.Repr U64 := Text.Repr.mk (fun u _ => String.append "(U64.lit " (String.append (Text.Nat.repr u.val) ")"))
 def U64.checked (n : Nat) : Result U64 := match Nat.lt n U64.size with
   | .true => .ok (U64.mk n)
   | .false => .err .overflow
@@ -103,7 +103,7 @@ def Vec.getMut {0 ρ : Region} {A : Type} (i : U64) (1 v : Region.Uniq ρ (Vec A
   match Region.Mut.ofPLens v (Vec.indexMut i) with
   | .ok m => .some m
   | .err _ v => .none v
--- (`List.map` is lib/Text.wiz's, so that Feral code can import the sep-logic libraries)
+-- (`Text.List.map` is lib/Text.wiz's, so that Feral code can import the sep-logic libraries)
 def Vec.ofList {A : Type} (xs : List A) : Vec A := Vec.mk xs
 
 -- ## Control flow

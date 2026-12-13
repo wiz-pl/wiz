@@ -28,8 +28,8 @@ def allTrue : List Bool → Bool
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
-    (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
+  Bool.and (Text.BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
+    (Bool.and (Text.BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (Text.BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 def eqTriples : List (Nat × Nat × Nat) → List (Nat × Nat × Nat) → Bool
   | .nil, .nil => .true
@@ -48,7 +48,7 @@ def eqPairs : List (Nat × Nat) → List (Nat × Nat) → Bool
 def busAckS {ω dw : Nat} (r : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) : Bool :=
   Bool.or (Hdl.BusLaw.Bus.Law.bit r.ready) (Hdl.BusLaw.Bus.Law.bit r.rvalid)
 
-def eqNatList (xs ys : List Nat) : Bool := BEq.beq xs ys
+def eqNatList (xs ys : List Nat) : Bool := Text.BEq.beq xs ys
 
 -- A stall pattern: the bus answers one cycle in `period`.
 def stallReady (period k : Nat) : Nat :=
@@ -333,7 +333,7 @@ def rdCheck (base len size burst id period errBeat : Nat) : Bool :=
   let beats := collectRdBus z;
   let rs := collectR z;
   let ids := collectRId z;
-  let idsOk := BEq.beq ids (Hdl.Core.map (fun (_ : Nat) => id) (units (Hdl.Axi4.beats len)));
+  let idsOk := Text.BEq.beq ids (Hdl.Core.map (fun (_ : Nat) => id) (units (Hdl.Axi4.beats len)));
   Bool.and (eqTriples beats (rdExpBus base len size burst))
     (Bool.and (eqTriples rs (rdExpR base len size burst errBeat))
       (Bool.and idsOk
@@ -425,7 +425,7 @@ def ax4BundlesOk : Bool :=
     (ax4RoundTrip (Hdl.Axi4.SlaveOut.bundle 8 16 4) ax4SlaveOutV)
 
 def seqOk (burst base size len : Nat) (want : List Nat) : Bool :=
-  BEq.beq (Hdl.Axi4.beatSeq burst base size len) want
+  Text.BEq.beq (Hdl.Axi4.beatSeq burst base size len) want
 
 def addrModel : Bool :=
   Bool.and (seqOk Hdl.Axi4.incr 16 1 3 [16, 18, 20, 22])

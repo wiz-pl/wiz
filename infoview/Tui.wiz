@@ -43,10 +43,10 @@ structure Opts where
   width : Nat
 
 def Opts.empty : Opts := Opts.mk "" "" 0 0 "wiz" .false .false 0
-def Str.isEmpty (s : String) : Bool := Nat.beq (List.length (String.chars s)) 0
+def Str.isEmpty (s : String) : Bool := Nat.beq (List.length (Text.String.chars s)) 0
 -- `L:C`, 1-based, as a 0-based position
 def Opts.parsePos (s : String) : Nat × Nat :=
-  let l := Json.digits (String.chars s) 0 0 .nil;
+  let l := Json.digits (Text.String.chars s) 0 0 .nil;
   let c := Json.digits (Json.drop1 l.2.2.2) 0 0 .nil;
   (l.1 - 1, c.1 - 1)
 partial def Opts.parse (o : Opts) (i n : Nat) : IO Opts := match Nat.lt i n with
@@ -54,19 +54,19 @@ partial def Opts.parse (o : Opts) (i n : Nat) : IO Opts := match Nat.lt i n with
   | .true => do
     a ← Args.get i;
     b ← Args.get (i + 1);
-    match String.eq a "--file" with
+    match Text.String.eq a "--file" with
     | .true => Opts.parse (Opts.mk o.sock b o.line o.col o.wiz o.dump o.ansi o.width) (i + 2) n
-    | .false => match String.eq a "--at" with
+    | .false => match Text.String.eq a "--at" with
       | .true =>
         let p := Opts.parsePos b;
         Opts.parse (Opts.mk o.sock o.file p.1 p.2 o.wiz o.dump o.ansi o.width) (i + 2) n
-      | .false => match String.eq a "--wiz" with
+      | .false => match Text.String.eq a "--wiz" with
         | .true => Opts.parse (Opts.mk o.sock o.file o.line o.col b o.dump o.ansi o.width) (i + 2) n
-        | .false => match String.eq a "--width" with
-          | .true => Opts.parse (Opts.mk o.sock o.file o.line o.col o.wiz o.dump o.ansi (Json.digits (String.chars b) 0 0 .nil).1) (i + 2) n
-          | .false => match String.eq a "--dump" with
+        | .false => match Text.String.eq a "--width" with
+          | .true => Opts.parse (Opts.mk o.sock o.file o.line o.col o.wiz o.dump o.ansi (Json.digits (Text.String.chars b) 0 0 .nil).1) (i + 2) n
+          | .false => match Text.String.eq a "--dump" with
             | .true => Opts.parse (Opts.mk o.sock o.file o.line o.col o.wiz .true o.ansi o.width) (i + 1) n
-            | .false => match String.eq a "--ansi" with
+            | .false => match Text.String.eq a "--ansi" with
               | .true => Opts.parse (Opts.mk o.sock o.file o.line o.col o.wiz o.dump .true o.width) (i + 1) n
               | .false => Opts.parse (Opts.mk a o.file o.line o.col o.wiz o.dump o.ansi o.width) (i + 1) n
 
@@ -173,7 +173,7 @@ def Infoview.infoLines (r : Json) : List String :=
   | .some d => match Json.isNull d with
     | .true => .cons line1 .nil
     | .false => .cons line1 (.cons (String.append "defined at " (String.append (Json.getStr d "uri")
-        (String.append ":" (Nat.repr (Json.getNat (match Json.getPath d (.cons "range" (.cons "start" .nil)) with
+        (String.append ":" (Text.Nat.repr (Json.getNat (match Json.getPath d (.cons "range" (.cons "start" .nil)) with
           | .some p => p
           | .none => .null) "line" + 1))))) .nil)
   | .none => .cons line1 .nil
@@ -216,7 +216,7 @@ def St.onResponse (s : St) (j : Json) : IO St :=
           | .false => IO.pure s1
 
 def St.onMessage (s : St) (j : Json) : IO St := match Json.get j "method" with
-  | .some (.str m) => match String.eq m "wiz/infoview/cursor" with
+  | .some (.str m) => match Text.String.eq m "wiz/infoview/cursor" with
     | .true =>
       let p : Json := match Json.get j "params" with
         | .some p => p
@@ -228,7 +228,7 @@ def St.onMessage (s : St) (j : Json) : IO St := match Json.get j "method" with
         | .some (.str u) => u
         | _ => s.uri;
       St.refresh (St.setDoc s uri (Json.getNat pos "line") (Json.getNat pos "character") (Json.getNat p "session"))
-    | .false => match String.eq m "wiz/elaborated" with
+    | .false => match Text.String.eq m "wiz/elaborated" with
       | .true => St.refresh s
       | .false => IO.pure s
   | _ => match Json.get j "id" with
@@ -248,22 +248,22 @@ partial def St.drain (s : St) : IO St := match Infoview.Rpc.unframe s.buf with
 
 -- ## Drawing
 
-def Infoview.fit (w : Nat) (s : String) : List Char := (Infoview.takeWidth w (Infoview.safe (String.chars s) .nil)).1
+def Infoview.fit (w : Nat) (s : String) : List Char := (Infoview.takeWidth w (Infoview.safe (Text.String.chars s) .nil)).1
 def Infoview.basename : List Char → List Char → List Char
   | .nil, acc => Json.revOnto acc .nil
   | .cons c cs, acc => match Nat.beq (Char.code c) 47 with
     | .true => Infoview.basename cs .nil
     | .false => Infoview.basename cs (.cons c acc)
 def St.title (s : St) : String :=
-  let file := String.mk (Infoview.basename (String.chars s.uri) .nil);
-  String.append " wiz infoview  " (String.append file (String.append ":" (String.append (Nat.repr (s.line + 1))
-    (String.append ":" (String.append (Nat.repr (s.col + 1)) (String.append "  " s.status))))))
+  let file := String.mk (Infoview.basename (Text.String.chars s.uri) .nil);
+  String.append " wiz infoview  " (String.append file (String.append ":" (String.append (Text.Nat.repr (s.line + 1))
+    (String.append ":" (String.append (Text.Nat.repr (s.col + 1)) (String.append "  " s.status))))))
 def Infoview.drop {A : Type} : Nat → List A → List A
   | .zero, xs => xs
   | .succ n, .nil => .nil
   | .succ n, .cons _ xs => Infoview.drop n xs
 def Infoview.moveTo (row : Nat) (tail : List Char) : List Char :=
-  .cons Infoview.esc (.cons (Json.chr 91) (Json.natChars (row + 1) (List.append (String.chars ";1H") tail)))
+  .cons Infoview.esc (.cons (Json.chr 91) (Json.natChars (row + 1) (List.append (Text.String.chars ";1H") tail)))
 def Infoview.clearEol (tail : List Char) : List Char :=
   Infoview.sgr "" (.cons Infoview.esc (.cons (Json.chr 91) (.cons (Json.chr 75) tail)))
 -- the body rows, from `row`, `n` of them
@@ -386,7 +386,7 @@ partial def St.connect (s : St) : IO St := do
   | .true => do
     bits ← Sock.wait 0 500;
     ks ← St.keysIf bits;
-    match Json.charsEq (String.chars ks) (String.chars "q") with
+    match Json.charsEq (Text.String.chars ks) (Text.String.chars "q") with
     | .true => do Proc.exit 0; IO.pure s
     | .false => St.connect s
 
@@ -411,14 +411,14 @@ def St.onSocket (s : St) (bits : Nat) : IO St := match Infoview.bit bits 2 with
     text ← Sock.read s.fd;
     eof ← Sock.closed;
     match Nat.beq eof 1 with
-    | .false => St.drain (St.setConn s s.fd (List.append s.buf (String.chars text)) s.next s.pending)
+    | .false => St.drain (St.setConn s s.fd (List.append s.buf (Text.String.chars text)) s.next s.pending)
     | .true => St.lost s
 
 def St.onKeys (s : St) (bits : Nat) : IO (Option St) := match Infoview.bit bits 1 with
   | .false => IO.pure (.some s)
   | .true => do
     ks ← Term.readKeys;
-    St.keys s (Infoview.Key.decode (String.chars ks))
+    St.keys s (Infoview.Key.decode (Text.String.chars ks))
 
 -- One round: wait for input, handle it, draw.
 partial def St.loop (s : St) : IO Unit := do
@@ -452,7 +452,7 @@ def St.dumpRead (s : St) : IO (Option St) := do
   match Nat.beq eof 1 with
   | .true => IO.pure .none
   | .false => do
-    s1 ← St.drain (St.setConn s s.fd (List.append s.buf (String.chars text)) s.next s.pending);
+    s1 ← St.drain (St.setConn s s.fd (List.append s.buf (Text.String.chars text)) s.next s.pending);
     IO.pure (.some s1)
 partial def St.dumpLoop (s : St) (deadline : Nat) : IO Unit := do
   now ← Clock.ms;

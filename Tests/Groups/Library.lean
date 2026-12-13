@@ -23,7 +23,7 @@ import Deriving
 def toBytes : List Char → List Word.U8
   | .nil => .nil
   | .cons c cs => .cons (Word.U8.ofNat (Char.code c)) (toBytes cs)
-def b (s : String) : List Word.U8 := toBytes (String.chars s)
+def b (s : String) : List Word.U8 := toBytes (Text.String.chars s)
 #eval Sha.sha256Hex .nil
 #eval Sha.sha256Hex (b "abc")
 #eval Sha.sha256Hex (b "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")

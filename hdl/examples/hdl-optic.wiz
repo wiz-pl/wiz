@@ -31,5 +31,5 @@ def line_kept (s : Tx Hdl.Core.HwTy.El) (go : BitVec 1) : (Hdl.Optic.zoom Tx.lef
 -- the same Optic.lens drives synthesis: the netlist and the value simulation agree
 def go : Trace (BitVec 1) := Trace.once (BitVec.ofNat 1 1) (BitVec.ofNat 1 0)
 def out : List Nat × Bool := (Hdl.Core.map BitVec.toNat (Trace.take 12 (Hdl.Core.Circuit.trace txC go)),
-  BEq.beq (Hdl.Core.Circuit.runPacked txC (Hdl.Core.map BitVec.toNat (Trace.take 12 go))) (Hdl.Core.Circuit.simNet .true txC (Hdl.Core.map BitVec.toNat (Trace.take 12 go))))
+  Text.BEq.beq (Hdl.Core.Circuit.runPacked txC (Hdl.Core.map BitVec.toNat (Trace.take 12 go))) (Hdl.Core.Circuit.simNet .true txC (Hdl.Core.map BitVec.toNat (Trace.take 12 go))))
 #eval out

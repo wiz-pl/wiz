@@ -39,12 +39,12 @@ def Web.DocLive.initial : DocLive :=
 
 /-- The status line. -/
 def Web.DocLive.status (s : DocLive) : String :=
-  if String.eq s.state "open" then
-    String.append "connected" (match String.isEmpty s.server with
+  if Text.String.eq s.state "open" then
+    String.append "connected" (match Text.String.isEmpty s.server with
       | .true => "" | .false => String.append " · " s.server)
-  else if String.eq s.state "connecting" then "connecting…"
-  else if String.eq s.state "closed" then "disconnected"
-  else if String.eq s.state "failed" then "no server"
+  else if Text.String.eq s.state "connecting" then "connecting…"
+  else if Text.String.eq s.state "closed" then "disconnected"
+  else if Text.String.eq s.state "failed" then "no server"
   else s.state
 
 /-- A hover result as the panel shows it. A `wiz.hover/1` payload supplies its own
@@ -73,11 +73,11 @@ inductive Web.DocLive.DocLiveMsg where
 
 /-- The panel's view. -/
 def Web.DocLive.view (s : DocLive) : Web.Loom.VNode Web.DocLive.DocLiveMsg :=
-  let open := String.eq s.state "open";
+  let open := Text.String.eq s.state "open";
   let dot := Web.Loom.el "span" [Web.Loom.class (String.append "dot " s.state)] [];
   let status := Web.Loom.el "span" [Web.Loom.class "status"]
     [Web.Loom.text (Web.DocLive.status s),
-     (match String.isEmpty s.endpoint with
+     (match Text.String.isEmpty s.endpoint with
        | .true => Web.Loom.text ""
        | .false => Web.Loom.el "code" [] [Web.Loom.text s.endpoint])];
   let pin := match s.pinned with
@@ -85,7 +85,7 @@ def Web.DocLive.view (s : DocLive) : Web.Loom.VNode Web.DocLive.DocLiveMsg :=
     | .false => Web.Loom.text "";
   let head := Web.Loom.el "div" [Web.Loom.class "doc-live-head"]
     [dot, Web.Loom.el "span" [Web.Loom.class "title"] [Web.Loom.text "live docs"], status, pin];
-  let whereNode := match String.isEmpty s.position with
+  let whereNode := match Text.String.isEmpty s.position with
     | .true => Web.Loom.text ""
     | .false => Web.Loom.el "div" [Web.Loom.class "where"] [Web.Loom.text s.position];
   let body := if open then
@@ -93,23 +93,23 @@ def Web.DocLive.view (s : DocLive) : Web.Loom.VNode Web.DocLive.DocLiveMsg :=
         (match Json.parse s.goals with | .ok j => j | .error _ => Json.mkNull) s.goalsKind 0;
       let t := Web.Goals.termResultView Web.DocLive.DocLiveMsg.tag Web.DocLive.DocLiveMsg.span
         (match Json.parse s.term with | .ok j => j | .error _ => Json.mkNull) s.termKind 0;
-      let why := match String.isEmpty s.message with
+      let why := match Text.String.isEmpty s.message with
         | .true => Web.Loom.text ""
         | .false => Web.Loom.el "p" [Web.Loom.class "reason"] [Web.Loom.text s.message];
       let sections : List (Web.InfoPanel.Section Web.DocLive.DocLiveMsg) :=
         [ Web.InfoPanel.section "Type and documentation" (Web.DocLive.hoverView s)
         , Web.InfoPanel.section "Goals"
-            (match String.isEmpty s.goalsKind with
+            (match Text.String.isEmpty s.goalsKind with
               | .true => Web.InfoPanel.nothing "hover a signature"
               | .false => g.1)
         , Web.InfoPanel.section "Expected type"
-            (match String.isEmpty s.termKind with
+            (match Text.String.isEmpty s.termKind with
               | .true => Web.InfoPanel.nothing "hover a signature"
               | .false => t.1)
         , Web.InfoPanel.section "Diagnostics" (Web.Goals.diagnosticsView s.diagnostics) ];
       Web.Loom.seq [why, Web.InfoPanel.render sections]
     else
-      let why := match String.isEmpty s.message with
+      let why := match Text.String.isEmpty s.message with
         | .true => Web.Loom.text ""
         | .false => Web.Loom.el "p" [Web.Loom.class "reason"] [Web.Loom.text s.message];
       Web.Loom.seq [why, Web.Loom.el "p" [Web.Loom.class "hint"]
@@ -127,19 +127,19 @@ def Web.DocLive.view (s : DocLive) : Web.Loom.VNode Web.DocLive.DocLiveMsg :=
 
 /-- The page's effects. -/
 def Web.DocLive.effect (s : DocLive) (kind a b : String) : DocLive :=
-  if String.eq kind "state" then { s with state := a, endpoint := b }
-  else if String.eq kind "server" then { s with server := a }
-  else if String.eq kind "hover" then { s with hover := a }
-  else if String.eq kind "highlight" then { s with highlight := a }
-  else if String.eq kind "goals" then { s with goals := a, goalsKind := b }
-  else if String.eq kind "term" then { s with term := a, termKind := b }
-  else if String.eq kind "diagnostics" then { s with diagnostics := match Json.parse a with
+  if Text.String.eq kind "state" then { s with state := a, endpoint := b }
+  else if Text.String.eq kind "server" then { s with server := a }
+  else if Text.String.eq kind "hover" then { s with hover := a }
+  else if Text.String.eq kind "highlight" then { s with highlight := a }
+  else if Text.String.eq kind "goals" then { s with goals := a, goalsKind := b }
+  else if Text.String.eq kind "term" then { s with term := a, termKind := b }
+  else if Text.String.eq kind "diagnostics" then { s with diagnostics := match Json.parse a with
       | .ok j => Json.asList j
       | .error _ => [] }
-  else if String.eq kind "message" then { s with message := a }
-  else if String.eq kind "pinned" then { s with pinned := String.eq a "1" }
-  else if String.eq kind "position" then { s with position := a }
-  else if String.eq kind "ack" then { s with reconnect := .false }
+  else if Text.String.eq kind "message" then { s with message := a }
+  else if Text.String.eq kind "pinned" then { s with pinned := Text.String.eq a "1" }
+  else if Text.String.eq kind "position" then { s with position := a }
+  else if Text.String.eq kind "ack" then { s with reconnect := .false }
   else s
 
 /-- The panel's pending requests (a reconnect). -/

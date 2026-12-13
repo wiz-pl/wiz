@@ -147,7 +147,7 @@ def randomIns (n : Nat) : List (Hdl.Core.HwTy.El (Hdl.Mem.ReqW.code 6 32)) :=
 
 def agreeW (c : Hdl.Core.Circuit (Hdl.Mem.ReqW.code 6 32) (Hdl.Mem.Resp.code 32)) (n : Nat) : Bool :=
   let ins := randomIns n;
-  BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Mem.Resp.code 32)) (Hdl.Core.Circuit.run c ins))
+  Text.BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Mem.Resp.code 32)) (Hdl.Core.Circuit.run c ins))
     (Hdl.Core.Circuit.simNet .true c (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Mem.ReqW.code 6 32)) ins))
 
 def agree1 : Bool := agreeW (Hdl.Mem.ramWC1 2 6 4 32) 96
@@ -166,7 +166,7 @@ def randomReq (n : Nat) : List (Hdl.Core.HwTy.El (Hdl.Mem.Req.code 6 32)) :=
 
 def agreeP (c : Hdl.Core.Circuit (Hdl.Mem.Req.code 6 32) (Hdl.Mem.Resp.code 32)) (n : Nat) : Bool :=
   let ins := randomReq n;
-  BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Mem.Resp.code 32)) (Hdl.Core.Circuit.run c ins))
+  Text.BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Mem.Resp.code 32)) (Hdl.Core.Circuit.run c ins))
     (Hdl.Core.Circuit.simNet .true c (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Mem.Req.code 6 32)) ins))
 
 def agreeP1 : Bool := agreeP (Hdl.Mem.ramC1 2 6 4 32) 96

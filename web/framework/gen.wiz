@@ -110,7 +110,7 @@ def fields : List (String × Json) :=
   , Json.field "escape" (jstr (Web.Loom.toHtml escaping))
   , Json.field "guard" (jstr (Web.Loom.toHtml guarded))
   , Json.field "handlers" (Json.ofNat (List.length (Web.Loom.App.render app m0).handlers))
-  , Json.field "deterministic" (jbool (String.eq (Web.Loom.App.html app m0) (Web.Loom.App.html app m0)))
+  , Json.field "deterministic" (jbool (Text.String.eq (Web.Loom.App.html app m0) (Web.Loom.App.html app m0)))
   ]
 
 def main : IO Unit := do

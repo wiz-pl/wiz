@@ -98,7 +98,7 @@ structure Web.Source.Model.Source.Answer where
 
 /-- The answer has content to show. -/
 def Web.Source.Model.Source.Answer.shown (a : Web.Source.Model.Source.Answer) : Bool :=
-  String.eq a.status "ok"
+  Text.String.eq a.status "ok"
 
 /-- One effect request: its name and a `fileId@start-stop` (or another) payload. -/
 structure Web.Source.Model.Source.Request where
@@ -135,7 +135,7 @@ def Web.Source.Model.Source.firstFileWithFinding (findings : List Web.Source.Mod
     List Web.Source.Model.Source.File → Option String
   | .nil => .none
   | .cons f rest =>
-    match List.any (fun x => String.eq x.fileId f.id) findings with
+    match Text.List.any (fun x => Text.String.eq x.fileId f.id) findings with
     | .true => .some f.id
     | .false => Web.Source.Model.Source.firstFileWithFinding findings rest
 
@@ -156,11 +156,11 @@ def Web.Source.Model.Source.Page.loaded (s : Web.Source.Model.Source.Page) (mode
 
 /-- The file with `id`, if it is in the bundle. -/
 def Web.Source.Model.Source.Page.file (s : Web.Source.Model.Source.Page) (id : String) : Option Web.Source.Model.Source.File :=
-  List.find (fun f => String.eq f.id id) s.files
+  Text.List.find (fun f => Text.String.eq f.id id) s.files
 
 /-- The finding with `id`, if it is in the index. -/
 def Web.Source.Model.Source.Page.finding (s : Web.Source.Model.Source.Page) (id : String) : Option Web.Source.Model.Source.Finding :=
-  List.find (fun f => String.eq f.id id) s.findings
+  Text.List.find (fun f => Text.String.eq f.id id) s.findings
 
 /-- The open file. -/
 def Web.Source.Model.Source.Page.current (s : Web.Source.Model.Source.Page) : Option Web.Source.Model.Source.File :=
@@ -172,7 +172,7 @@ def Web.Source.Model.Source.Page.current (s : Web.Source.Model.Source.Page) : Op
 
 /-- The findings of one file, in the bundle's (semantic-id) order. -/
 def Web.Source.Model.Source.Page.findingsOf (s : Web.Source.Model.Source.Page) (fileId : String) : List Web.Source.Model.Source.Finding :=
-  List.filter (fun f => String.eq f.fileId fileId) s.findings
+  Text.List.filter (fun f => Text.String.eq f.fileId fileId) s.findings
 
 /-- The selected finding, when one is selected. -/
 def Web.Source.Model.Source.Page.selection (s : Web.Source.Model.Source.Page) : Option Web.Source.Model.Source.Finding :=
@@ -199,20 +199,20 @@ inductive Web.Source.Model.Source.Msg where
 /-- The request payload for a span in a file. -/
 def Web.Source.Model.Source.spanPayload (fileId : String) (span : Web.Source.Span.Source.Span) : String :=
   String.append fileId (String.append "@"
-    (String.append (Nat.repr span.start) (String.append "-" (Nat.repr span.stop))))
+    (String.append (Text.Nat.repr span.start) (String.append "-" (Text.Nat.repr span.stop))))
 
 /-- A one-unit span at a UTF-16 offset, as a request payload (the live host's pointer
 position). `none` when the offset is not a number. -/
 def Web.Source.Model.Source.spanAtPayload (fileId offset : String) : Option String :=
-  match String.parseNat offset with
+  match Text.String.parseNat offset with
   | .some n => .some (Web.Source.Model.Source.spanPayload fileId (Web.Source.Span.Source.Span.make n (n + 1)))
   | .none => .none
 
 /-- A request payload back into a file id and a span. -/
 def Web.Source.Model.Source.parsePayload (payload : String) : Option (String × Web.Source.Span.Source.Span) :=
-  match String.splitOn payload "@" with
-  | .cons file (.cons range _) => match String.splitOn range "-" with
-    | .cons a (.cons b _) => match String.parseNat a, String.parseNat b with
+  match Text.String.splitOn payload "@" with
+  | .cons file (.cons range _) => match Text.String.splitOn range "-" with
+    | .cons a (.cons b _) => match Text.String.parseNat a, Text.String.parseNat b with
       | .some start, .some stop => .some (file, Web.Source.Span.Source.Span.make start stop)
       | _, _ => .none
     | _ => .none
@@ -263,7 +263,7 @@ def Web.Source.Model.Source.Page.lspHover (s : Web.Source.Model.Source.Page) (pa
     let spanText := match Web.Source.Model.Source.Page.file s p.1 with
       | .some f => Web.Source.Span.Source.Span.show (Web.EditorModel.index f.text) p.2
       | .none => "";
-    let status := match String.trim raw with
+    let status := match Text.String.trim raw with
       | "null" => "none"
       | "" => "none"
       | _ => "ok";
@@ -275,7 +275,7 @@ reader has and a non-empty span. -/
 def Web.Source.Model.Source.firstLocatedRow : List Web.Source.Model.Source.FactRow → Option (String × Web.Source.Span.Source.Span)
   | .nil => .none
   | .cons r rest =>
-    match Bool.and (Bool.not (String.isEmpty r.fileId)) (Bool.not (Web.Source.Span.Source.Span.isEmpty r.span)) with
+    match Bool.and (Bool.not (Text.String.isEmpty r.fileId)) (Bool.not (Web.Source.Span.Source.Span.isEmpty r.span)) with
     | .true => .some (r.fileId, r.span)
     | .false => Web.Source.Model.Source.firstLocatedRow rest
 
@@ -305,7 +305,7 @@ def Web.Source.Model.Source.Page.requests (s : Web.Source.Model.Source.Page) : S
 /-- Clear the serviced request (`wiz_loom_effect "ack" kind`). -/
 def Web.Source.Model.Source.Page.ack (s : Web.Source.Model.Source.Page) (kind : String) : Web.Source.Model.Source.Page :=
   match s.request with
-  | .some r => match String.eq r.kind kind with
+  | .some r => match Text.String.eq r.kind kind with
     | .true => { s with request := .none }
     | .false => s
   | .none => s
@@ -314,9 +314,9 @@ def Web.Source.Model.Source.Page.ack (s : Web.Source.Model.Source.Page) (kind : 
 focuses its first located target and opens that file (a "jump to source"): the info
 panel keeps every target, so a target outside the bundle is still named. -/
 def Web.Source.Model.Source.Page.answer (s : Web.Source.Model.Source.Page) (a : Web.Source.Model.Source.Answer) : Web.Source.Model.Source.Page :=
-  match String.eq a.request "info" with
+  match Text.String.eq a.request "info" with
   | .true => { s with info := .some a, panel := "info", request := .none }
-  | .false => match String.eq a.request "definition" with
+  | .false => match Text.String.eq a.request "definition" with
     | .true =>
       let focus := Web.Source.Model.Source.firstLocatedRow a.rows;
       { s with info := .some a, panel := "info", hover := .none, request := .none,
@@ -340,14 +340,14 @@ focuses the range (a definition target, no request); `#/file/<fileId>` opens the
 Anything else is a one-line note, never a blank page. The page returns itself and the
 request it wants the host to service (if any). -/
 def Web.Source.Model.Source.Page.route (s : Web.Source.Model.Source.Page) (hash : String) : Web.Source.Model.Source.Page :=
-  let body := match String.stripPrefix hash "#" with
+  let body := match Text.String.stripPrefix hash "#" with
     | .some rest => rest
     | .none => hash;
-  match String.splitOn body "/" with
+  match Text.String.splitOn body "/" with
   | .cons "" (.cons "f" (.cons id _)) => Web.Source.Model.Source.Page.selectFinding s id
   | .cons "" (.cons "file" (.cons id _)) => Web.Source.Model.Source.Page.openFileIn s id
   | .cons "" (.cons "def" (.cons rest _)) =>
-    match String.splitOn rest "@" with
+    match Text.String.splitOn rest "@" with
     | .cons fileId (.cons frag _) => match Web.Source.Model.Source.Page.file s fileId with
       | .none => { s with note := String.append "no file " fileId }
       | .some f => match Web.Source.Span.Source.Span.parse (Web.EditorModel.index f.text) frag with
@@ -357,7 +357,7 @@ def Web.Source.Model.Source.Page.route (s : Web.Source.Model.Source.Page) (hash 
             hover := .none, info := .none, focus := .some span, note := "" }
     | _ => s
   | .cons "" (.cons "src" (.cons rest _)) =>
-    match String.splitOn rest "@" with
+    match Text.String.splitOn rest "@" with
     | .cons fileId (.cons frag _) => match Web.Source.Model.Source.Page.file s fileId with
       | .none => { s with note := String.append "no file " fileId }
       | .some f => match Web.Source.Span.Source.Span.parse (Web.EditorModel.index f.text) frag with
@@ -365,6 +365,6 @@ def Web.Source.Model.Source.Page.route (s : Web.Source.Model.Source.Page) (hash 
             note := String.append "bad span " frag }
         | .some span => Web.Source.Model.Source.Page.askHover s (Web.Source.Model.Source.spanPayload f.id span)
     | _ => s
-  | _ => match String.isEmpty body with
+  | _ => match Text.String.isEmpty body with
     | .true => s
     | .false => { s with note := String.append "unknown link #/" body }

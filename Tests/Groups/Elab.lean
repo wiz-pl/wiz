@@ -187,18 +187,18 @@ def group : Group where
           "def f (xs : List Nat) : Nat := match xs with\n  | pairPat x y => x + y\n  | _ => 0")
           "only constructors may be applied in patterns" },
     { name := "deriving DecidableEq: an enumeration and a single-constructor record", run := fun _ =>
-        okLibs ("import Deriving\ninductive Status where\n  | pending\n  | completed\n  deriving DecidableEq\n" ++
-          "#eval DecidableEq.decide Status.pending Status.pending\n" ++
-          "#eval DecidableEq.decide Status.pending Status.completed\n" ++
-          "structure Pt where\n  x : Nat\n  y : Bool\n  deriving DecidableEq\n" ++
-          "#eval DecidableEq.decide (Pt.mk 1 Bool.true) (Pt.mk 1 Bool.true)\n" ++
-          "#eval DecidableEq.decide (Pt.mk 1 Bool.true) (Pt.mk 2 Bool.true)\n" ++
-          "#eval DecidableEq.decide (Pt.mk 1 Bool.true) (Pt.mk 1 Bool.false)\n" ++
-          "inductive Box (A : Type) where\n  | mk (v : A)\n  deriving DecidableEq\n" ++
-          "#eval DecidableEq.decide (Box.mk 7) (Box.mk 7)\n" ++
-          "#eval DecidableEq.decide (Option.some 2) (Option.some 2)\n" ++
-          "#eval DecidableEq.decide (List.cons 1 List.nil) (List.cons 2 List.nil)\n" ++
-          "def cmp (a b : Status) : Bool := DecidableEq.decide a b")
+        okLibs ("import Deriving\ninductive Status where\n  | pending\n  | completed\n  deriving Text.DecidableEq\n" ++
+          "#eval Text.DecidableEq.decide Status.pending Status.pending\n" ++
+          "#eval Text.DecidableEq.decide Status.pending Status.completed\n" ++
+          "structure Pt where\n  x : Nat\n  y : Bool\n  deriving Text.DecidableEq\n" ++
+          "#eval Text.DecidableEq.decide (Pt.mk 1 Bool.true) (Pt.mk 1 Bool.true)\n" ++
+          "#eval Text.DecidableEq.decide (Pt.mk 1 Bool.true) (Pt.mk 2 Bool.true)\n" ++
+          "#eval Text.DecidableEq.decide (Pt.mk 1 Bool.true) (Pt.mk 1 Bool.false)\n" ++
+          "inductive Box (A : Type) where\n  | mk (v : A)\n  deriving Text.DecidableEq\n" ++
+          "#eval Text.DecidableEq.decide (Box.mk 7) (Box.mk 7)\n" ++
+          "#eval Text.DecidableEq.decide (Option.some 2) (Option.some 2)\n" ++
+          "#eval Text.DecidableEq.decide (List.cons 1 List.nil) (List.cons 2 List.nil)\n" ++
+          "def cmp (a b : Status) : Bool := Text.DecidableEq.decide a b")
           [ ".true", ".false", ".true", ".false", ".false", ".true", ".true", ".false"] },
     -- (a tuple literal in inference position) The kernel cannot infer the type of a pair,
     -- only check one against a `Σ`, and the projection (`(a, b).2`) infers its scrutinee:

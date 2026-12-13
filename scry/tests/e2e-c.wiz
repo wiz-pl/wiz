@@ -71,23 +71,23 @@ def parseJson (label text : String) : Sys.EIO Json :=
     Sys.EIO.pure Json.mkNull
 
 def firstLine (s : String) : String :=
-  match String.splitOn s "\n" with
+  match Text.String.splitOn s "\n" with
   | .cons l _ => l
   | .nil => ""
 
 def fileEntry (j : Json) (name : String) : Option Json :=
-  List.find (fun f => String.eq (jStr f ["file"]) name) (jList j ["files"])
+  Text.List.find (fun f => Text.String.eq (jStr f ["file"]) name) (jList j ["files"])
 
 def findingRules (j : Json) : List String :=
-  List.concat (List.map (fun f =>
-    List.map (fun x => jStr x ["rule"]) (jList f ["findings"])) (jList j ["files"]))
+  Text.List.concat (Text.List.map (fun f =>
+    Text.List.map (fun x => jStr x ["rule"]) (jList f ["findings"])) (jList j ["files"]))
 
 -- Every per-file `boundary` (or `memory`) entry of a project report, flattened: the
 -- top-level count must be the sum of the files' entries, and each entry must name its
 -- rule, its message and a source location. A bare count is not enough: this corpus is
 -- the taint contract, so its warnings are expected sites, not "whatever the tool emits".
 def warningEntries (j : Json) (field : String) : List Json :=
-  List.concat (List.map (fun f => jList f [field]) (jList j ["files"]))
+  Text.List.concat (Text.List.map (fun f => jList f [field]) (jList j ["files"]))
 
 def readText (p : String) : Sys.EIO (Except String String) := do
   ok ← Sys.EIO.lift (Sys.FS.exists p);
@@ -98,23 +98,23 @@ def readText (p : String) : Sys.EIO (Except String String) := do
     Sys.EIO.pure (.ok t)
 
 def isFindingResult (r : Json) : Bool :=
-  String.eq (jStr r ["ruleId"]) "scry/c/command-injection"
+  Text.String.eq (jStr r ["ruleId"]) "scry/c/command-injection"
 
 def checkSarifJson (label : String) (j : Json) : Sys.EIO Unit := do
   let run0 := nthJ (jList j ["runs"]) 0;
   let rs := jList run0 ["results"];
-  check (label ++ ": version 2.1.0") (String.eq (jStr j ["version"]) "2.1.0");
+  check (label ++ ": version 2.1.0") (Text.String.eq (jStr j ["version"]) "2.1.0");
   check (label ++ ": driver scry")
-    (String.eq (jStr run0 ["tool", "driver", "name"]) "scry");
+    (Text.String.eq (jStr run0 ["tool", "driver", "name"]) "scry");
   check (label ++ ": eight results") (Nat.beq (List.length rs) 8);
   check (label ++ ": two finding results")
-    (Nat.beq (List.length (List.filter isFindingResult rs)) 2);
+    (Nat.beq (List.length (Text.List.filter isFindingResult rs)) 2);
   check (label ++ ": six coverage results")
-    (Nat.beq (List.length (List.filter (fun r => Bool.not (isFindingResult r)) rs)) 6);
+    (Nat.beq (List.length (Text.List.filter (fun r => Bool.not (isFindingResult r)) rs)) 6);
   check (label ++ ": every result has a non-empty ruleId")
-    (List.all (fun r => Nat.lt 0 (String.length (jStr r ["ruleId"]))) rs);
+    (Text.List.all (fun r => Nat.lt 0 (Text.String.length (jStr r ["ruleId"]))) rs);
   check (label ++ ": every result has a physical location")
-    (List.all (fun r => Nat.lt 0 (String.length
+    (Text.List.all (fun r => Nat.lt 0 (Text.String.length
       (jStr (nthJ (jList r ["locations"]) 0) ["physicalLocation",
         "artifactLocation", "uri"]))) rs)
 
@@ -142,8 +142,8 @@ def main : IO Unit := Sys.EIO.toIO (do
     j0 ← parseJson "clean" r0.out;
     check "clean: exit 0" (Nat.beq r0.code 0);
     check "clean: schema scry-project-report/1"
-      (String.eq (jStr j0 ["schema"]) "scry-project-report/1");
-    check "clean: kind project" (String.eq (jStr j0 ["kind"]) "project");
+      (Text.String.eq (jStr j0 ["schema"]) "scry-project-report/1");
+    check "clean: kind project" (Text.String.eq (jStr j0 ["kind"]) "project");
     check "clean: one unit" (Nat.beq (jNat j0 ["units"]) 1);
     check "clean: two functions" (Nat.beq (jNat j0 ["functions"]) 2);
     check "clean: no findings" (Nat.beq (jNat j0 ["counts", "findings"]) 0);
@@ -171,22 +171,22 @@ def main : IO Unit := Sys.EIO.toIO (do
     -- (the source location is `boundary[].location` — `Scry.boundaryFields` writes
     -- `uri`/`startLine`/… there via `Scry.originJson`, not at the entry's top level)
     check "taint: every boundary entry is a located scry/lowering/boundary warning"
-      (List.all (fun b => Bool.and
-        (String.eq (jStr b ["rule"]) "scry/lowering/boundary")
-        (Bool.and (String.eq (jStr b ["severity"]) "warning")
-          (Bool.and (Nat.lt 0 (String.length (jStr b ["message"])))
-            (Bool.and (Nat.lt 0 (String.length (jStr b ["location", "uri"])))
+      (Text.List.all (fun b => Bool.and
+        (Text.String.eq (jStr b ["rule"]) "scry/lowering/boundary")
+        (Bool.and (Text.String.eq (jStr b ["severity"]) "warning")
+          (Bool.and (Nat.lt 0 (Text.String.length (jStr b ["message"])))
+            (Bool.and (Nat.lt 0 (Text.String.length (jStr b ["location", "uri"])))
               (Nat.lt 0 (jNat b ["location", "startLine"])))))) bnd);
     check "taint: every memory entry names a scry/memory rule and a message"
-      (List.all (fun b => Bool.and
-        (String.startsWith (jStr b ["rule"]) "scry/memory/")
-        (Nat.lt 0 (String.length (jStr b ["message"])))) mem);
+      (Text.List.all (fun b => Bool.and
+        (Text.String.startsWith (jStr b ["rule"]) "scry/memory/")
+        (Nat.lt 0 (Text.String.length (jStr b ["message"])))) mem);
     check "taint: no duplicate symbols" (Nat.beq (List.length (jList j1 ["callgraph", "duplicates"])) 0);
     check "taint: the unresolved callee is recorded"
-      (List.any (fun u => String.eq (jStr u ["callee"]) "maybe")
+      (Text.List.any (fun u => Text.String.eq (jStr u ["callee"]) "maybe")
         (jList j1 ["callgraph", "unresolved"]));
     check "taint: both findings are command-injection"
-      (String.eq (String.intercalate "," (findingRules j1)) "command-injection,command-injection");
+      (Text.String.eq (Text.String.intercalate "," (findingRules j1)) "command-injection,command-injection");
     -- the coverage view: each real file has its own counts, and the two sinks are in
     -- io.c and util.c while app.c (the source) has none.
     match fileEntry j1 "io.c" with
@@ -211,7 +211,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     r3 ← run ["project"];
     check "usage: no directory exits 2" (Nat.beq r3.code 2);
     check "usage: the error names the usage"
-      (String.startsWith (firstLine r3.err) "scry: usage: scry project");
+      (Text.String.startsWith (firstLine r3.err) "scry: usage: scry project");
     r4 ← run ["project", "corpus/project/does-not-exist"];
     check "IO: a missing directory exits 2" (Nat.beq r4.code 2);
     r5 ← run ["project", "corpus/project/none"];

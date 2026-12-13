@@ -442,7 +442,7 @@ def printAxiomsCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 2 with
 -- and `#term` prints the kernel term (a constructor value as its `con(…)` tree, a source
 -- numeral — a kernel literal — as its digits).
 -- the `Repr` class's method, `Repr.reprPrec`
-def reprMethod (gs : Globals) : Option String := match Globals.class gs "Repr" with
+def reprMethod (gs : Globals) : Option String := match Globals.class gs "Text.Repr" with
   | .some (.mk methods _) => match methods with
     | .nil => .none
     | .cons m _ => .some (String.append "Repr." m)
@@ -452,7 +452,7 @@ def reprMethod (gs : Globals) : Option String := match Globals.class gs "Repr" w
 -- instance of …`.
 def noReprMsg (ty : Val) : String :=
   String.append "failed to synthesize an instance of "
-    (show .nil 0 (.app (.const "Repr" .nil .nil .star .star) (quote 0 ty)))
+    (show .nil 0 (.app (.const "Text.Repr" .nil .nil .star .star) (quote 0 ty)))
 -- `Repr.reprPrec t 0`: the `Repr` wrapper, elaborated in its own run. The method's
 -- instance argument is inserted as a metavariable by `insertImplicits` (`Elab.wiz`'s
 -- `.inst` case: an `ES.pinst`), and `finishElab`/`resolveAll` solve it from the term's

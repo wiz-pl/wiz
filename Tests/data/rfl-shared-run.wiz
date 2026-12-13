@@ -51,8 +51,8 @@ structure Movement where
   amount : Int
 
 def Movement.mirror (m : Movement) : Movement := Movement.mk m.tx m.account m.unit (-(m.amount))
-def mirror (l : List Movement) : List Movement := List.map Movement.mirror l
-def forTx (l : List Movement) (t : Nat) : List Movement := List.filter (fun m => Nat.beq m.tx t) l
+def mirror (l : List Movement) : List Movement := Text.List.map Movement.mirror l
+def forTx (l : List Movement) (t : Nat) : List Movement := Text.List.filter (fun m => Nat.beq m.tx t) l
 
 -- The kernel as a state machine, cut down from a private model to what
 -- ACCOUNT-001's floor is about: each `Op` is one save, and `applyOp` returns `.none` when
@@ -149,7 +149,7 @@ def net (plan : List Posting) (a : Nat) : Int :=
 -- the net draw of a movement set on one account, `max 0 (-net)` (UVM §Holds)
 def draw (plan : List Posting) (a : Nat) : Int := Int.pos (-(net plan a))
 
-def accounts (plan : List Posting) : List Nat := uniq (List.map Posting.account plan)
+def accounts (plan : List Posting) : List Nat := uniq (Text.List.map Posting.account plan)
 
 def unitOf (c : Chart) (p : Posting) : Nat := AccountInfo.unit (c (Posting.account p))
 def planUnitSum (c : Chart) (plan : List Posting) (u : Nat) : Int :=
@@ -157,16 +157,16 @@ def planUnitSum (c : Chart) (plan : List Posting) (u : Nat) : Int :=
 
 -- every unit the set moves sums to zero (the check `DoubleEntryInterceptor` makes)
 def balancedB (c : Chart) (plan : List Posting) : Bool :=
-  List.all (fun u => Int.beq (planUnitSum c plan u) 0) (List.map (unitOf c) plan)
+  Text.List.all (fun u => Int.beq (planUnitSum c plan u) 0) (Text.List.map (unitOf c) plan)
 
 -- the movements a movement set posts for transaction `t`
 def post (c : Chart) (plan : List Posting) (t : Nat) : List Movement :=
-  List.map (fun p => Movement.mk t (Posting.account p) (unitOf c p) (Posting.amount p)) plan
+  Text.List.map (fun p => Movement.mk t (Posting.account p) (unitOf c p) (Posting.amount p)) plan
 
 -- one draw hold per Held account the set draws from
 def drawsOn (c : Chart) (plan : List Posting) (a : Nat) : Bool := Bool.and (isHeld c a) (Int.posB (draw plan a))
 def drawHolds (c : Chart) (plan : List Posting) (t : Nat) : List Hold :=
-  List.map (fun a => Hold.mk t a (draw plan a) .active) (List.filter (drawsOn c plan) (accounts plan))
+  Text.List.map (fun a => Hold.mk t a (draw plan a) .active) (Text.List.filter (drawsOn c plan) (accounts plan))
 
 -- closing transaction `t`'s active holds: capture (complete) or release (fail, expire)
 def statusAfter (c : Bool) (st st0 : HoldStatus) : HoldStatus := match c with
@@ -175,25 +175,25 @@ def statusAfter (c : Bool) (st st0 : HoldStatus) : HoldStatus := match c with
 def closeHold (t : Nat) (st : HoldStatus) (h : Hold) : Hold :=
   Hold.mk (Hold.tx h) (Hold.account h) (Hold.amount h)
     (statusAfter (Bool.and (Nat.beq (Hold.tx h) t) (HoldStatus.isActive (Hold.status h))) st (Hold.status h))
-def closeHolds (t : Nat) (st : HoldStatus) (hs : List Hold) : List Hold := List.map (closeHold t st) hs
+def closeHolds (t : Nat) (st : HoldStatus) (hs : List Hold) : List Hold := Text.List.map (closeHold t st) hs
 
 -- ## Guards
 
 -- ACCOUNT-001 at authorize, the funds gate: on every Held account the set touches,
 -- `draw ≤ available`
 def fundsOk (c : Chart) (s : State) (plan : List Posting) : Bool :=
-  List.all (fun a => Bool.or (Bool.not (isHeld c a)) (Int.nonnegB (available s a - draw plan a))) (accounts plan)
+  Text.List.all (fun a => Bool.or (Bool.not (isHeld c a)) (Int.nonnegB (available s a - draw plan a))) (accounts plan)
 
 -- UVM §Debits and credits: "Complete checks a debit again … with the transaction's own
 -- draw hold added back"
 def recheckOk (c : Chart) (s : State) (t : Nat) (plan : List Posting) : Bool :=
-  List.all (fun a => Bool.or (Bool.not (isHeld c a)) (Int.nonnegB (available s a + ownHold s t a - draw plan a)))
+  Text.List.all (fun a => Bool.or (Bool.not (isHeld c a)) (Int.nonnegB (available s a + ownHold s t a - draw plan a)))
     (accounts plan)
 
 -- UVM §Holds: "A reversal takes back only value the account still has available"
 def reverseOk (c : Chart) (s : State) (t : Nat) : Bool :=
-  List.all (fun a => Bool.or (Bool.not (isHeld c a)) (Int.nonnegB (available s a - txNet s t a)))
-    (uniq (List.map Movement.account (forTx (State.ledger s) t)))
+  Text.List.all (fun a => Bool.or (Bool.not (isHeld c a)) (Int.nonnegB (available s a - txNet s t a)))
+    (uniq (Text.List.map Movement.account (forTx (State.ledger s) t)))
 
 -- ## Operations
 

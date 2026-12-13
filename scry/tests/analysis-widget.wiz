@@ -62,21 +62,21 @@ def run : Sys.EIO Unit := do
   | .error e => check (String.append "analysis widget: the fixture parses: " e) .false
   | .ok want => do
     check "analysis widget: kind/mimeType match"
-      (Bool.and (String.eq (Json.getStr got "kind") (Json.getStr want "kind"))
-        (String.eq (Json.getStr got "mimeType") (Json.getStr want "mimeType")));
+      (Bool.and (Text.String.eq (Json.getStr got "kind") (Json.getStr want "kind"))
+        (Text.String.eq (Json.getStr got "mimeType") (Json.getStr want "mimeType")));
     check "analysis widget: title/summary match"
-      (Bool.and (String.eq (Json.getStr got "title") (Json.getStr want "title"))
-        (String.eq (Json.getStr got "summary") (Json.getStr want "summary")));
+      (Bool.and (Text.String.eq (Json.getStr got "title") (Json.getStr want "title"))
+        (Text.String.eq (Json.getStr got "summary") (Json.getStr want "summary")));
     check "analysis widget: the regenerated html matches the fixture"
-      (String.eq (Json.getStr got "html") (Json.getStr want "html"));
+      (Text.String.eq (Json.getStr got "html") (Json.getStr want "html"));
     let samePart : String → Bool := fun (k : String) => match Json.get got k, Json.get want k with
-      | .some a, .some b => String.eq (Json.render a) (Json.render b)
+      | .some a, .some b => Text.String.eq (Json.render a) (Json.render b)
       | _, _ => Bool.false;
     check "analysis widget: widgets match" (samePart "widgets");
     check "analysis widget: the scry extension matches" (samePart "scry");
     let html := Json.getStr got "html";
     check "analysis widget: the claim button is semantic"
-      (String.contains html "<button class=\"wiz-widget wiz-button\"");
+      (Text.String.contains html "<button class=\"wiz-widget wiz-button\"");
 
   Sys.EIO.lift (IO.println "analysis widget: all checks passed")
 

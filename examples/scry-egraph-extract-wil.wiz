@@ -71,13 +71,13 @@ def main : Nat :=
   + d s8.rewritten 12
   + d s8.rejected 11
   + d s8.skipped 10
-  + d (bit (String.eq s8.stop "fixpoint")) 9
+  + d (bit (Text.String.eq s8.stop "fixpoint")) 9
   + d (bit (isCst s8.program 2 5)) 8
   + d (bit (isVar s8.program 4 2)) 7
   + d (bit (isCst s8.program 7 10)) 6
-  + d (bit (String.eq s1.stop "fuel")) 5
+  + d (bit (Text.String.eq s1.stop "fuel")) 5
   + d s1.rewritten 4
   + d s0.rewritten 3
-  + d (bit (String.eq s0.stop "fuel")) 2
+  + d (bit (Text.String.eq s0.stop "fuel")) 2
   + d (bit (Nat.beq (runNat p) 10)) 1
   + d (bit (Nat.beq (runNat s8.program) 10)) 0

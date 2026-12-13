@@ -68,14 +68,14 @@ def WordArray.List.getD_snoc {A : Type} (x d : A) : (l : List A) →
 /-- `getD` at the pushed index in the reversed representation: pushing `x` conses it
 onto the stored (reversed) list, so its reading is `reverse l ++ [x]`. -/
 def WordArray.List.getD_push_rev {A : Type} (x d : A) (l : List A) :
-    WordArray.List.getD (List.reverse (List.cons x l)) (List.length l) d = x :=
+    WordArray.List.getD (Text.List.reverse (List.cons x l)) (List.length l) d = x :=
   Logic.Eq.trans
-    (Logic.Eq.congrArg (fun (i : Nat) => WordArray.List.getD (List.reverse (List.cons x l)) i d)
+    (Logic.Eq.congrArg (fun (i : Nat) => WordArray.List.getD (Text.List.reverse (List.cons x l)) i d)
       (Logic.Eq.symm (Data.ListLemmas.List.length_reverse l)))
     (Logic.Eq.trans
-      (Logic.Eq.congrArg (fun t => WordArray.List.getD t (List.length (List.reverse l)) d)
+      (Logic.Eq.congrArg (fun t => WordArray.List.getD t (List.length (Text.List.reverse l)) d)
         (Data.ListLemmas.List.reverse_cons x l))
-      (WordArray.List.getD_snoc x d (List.reverse l)))
+      (WordArray.List.getD_snoc x d (Text.List.reverse l)))
 def WordArray.List.length_setAt {A : Type} (y : A) : (l : List A) → (i : Nat) →
     List.length (WordArray.List.setAt l i y) = List.length l
   | .nil, _ => rfl
@@ -99,8 +99,8 @@ sealed inductive WordArray.U8Array where
 
 /-- The elements in order (the stored list is reversed). -/
 def WordArray.U8Array.toList : WordArray.U8Array → List Word.U8
-  | .mk l => List.reverse l
-def WordArray.U8Array.ofList (l : List Word.U8) : WordArray.U8Array := .mk (List.reverse l)
+  | .mk l => Text.List.reverse l
+def WordArray.U8Array.ofList (l : List Word.U8) : WordArray.U8Array := .mk (Text.List.reverse l)
 def WordArray.U8Array.empty : WordArray.U8Array := .mk .nil
 def WordArray.U8Array.size (a : WordArray.U8Array) : Nat := match a with
   | .mk l => List.length l
@@ -118,7 +118,7 @@ def WordArray.U8Array.pop (a : WordArray.U8Array) : WordArray.U8Array := match a
     | .nil => .mk .nil
     | .cons _ t => .mk t
 -- the elements `[start, start + n)`, cut at the end
-def WordArray.U8Array.slice (a : WordArray.U8Array) (start n : Nat) : WordArray.U8Array := WordArray.U8Array.ofList (List.take n (List.drop start a.toList))
+def WordArray.U8Array.slice (a : WordArray.U8Array) (start n : Nat) : WordArray.U8Array := WordArray.U8Array.ofList (Text.List.take n (Text.List.drop start a.toList))
 def WordArray.U8Array.append (a b : WordArray.U8Array) : WordArray.U8Array := WordArray.U8Array.ofList (List.append a.toList b.toList)
 /-- `toList` after `ofList` is the identity (two reversals). -/
 def WordArray.U8Array.toList_ofList (l : List Word.U8) : WordArray.U8Array.toList (WordArray.U8Array.ofList l) = l :=
@@ -170,9 +170,9 @@ def WordArray.U8Array.size_set (a : WordArray.U8Array) (i : Nat) (x : Word.U8) :
   match a with
   | .mk l =>
     Logic.Eq.trans
-      (Data.ListLemmas.List.length_reverse (WordArray.List.setAt (List.reverse l) i x))
+      (Data.ListLemmas.List.length_reverse (WordArray.List.setAt (Text.List.reverse l) i x))
       (Logic.Eq.trans
-        (WordArray.List.length_setAt x (List.reverse l) i)
+        (WordArray.List.length_setAt x (Text.List.reverse l) i)
         (Data.ListLemmas.List.length_reverse l))
 def WordArray.U8Array.getD_set (a : WordArray.U8Array) (i : Nat) (x d : Word.U8) :
     Nat.lt i (WordArray.U8Array.size a) = .true → WordArray.U8Array.getD (WordArray.U8Array.set a i x) i d = x :=
@@ -180,19 +180,19 @@ def WordArray.U8Array.getD_set (a : WordArray.U8Array) (i : Nat) (x d : Word.U8)
   | .mk l => fun h =>
     Logic.Eq.trans
       (Logic.Eq.congrArg (fun s => WordArray.List.getD s i d)
-        (WordArray.U8Array.toList_ofList (WordArray.List.setAt (List.reverse l) i x)))
-      (WordArray.List.getD_setAt x d (List.reverse l) i
+        (WordArray.U8Array.toList_ofList (WordArray.List.setAt (Text.List.reverse l) i x)))
+      (WordArray.List.getD_setAt x d (Text.List.reverse l) i
         (Logic.Eq.trans (Logic.Eq.congrArg (fun n => Nat.lt i n) (Data.ListLemmas.List.length_reverse l)) h))
 def WordArray.U8Array.size_append (a b : WordArray.U8Array) : WordArray.U8Array.size (WordArray.U8Array.append a b) = Nat.add (WordArray.U8Array.size a) (WordArray.U8Array.size b) :=
   match a with
   | .mk l => match b with
     | .mk m =>
       Logic.Eq.trans
-        (Data.ListLemmas.List.length_reverse (List.append (List.reverse l) (List.reverse m)))
+        (Data.ListLemmas.List.length_reverse (List.append (Text.List.reverse l) (Text.List.reverse m)))
         (Logic.Eq.trans
-          (WordArray.List.length_append (List.reverse l) (List.reverse m))
+          (WordArray.List.length_append (Text.List.reverse l) (Text.List.reverse m))
           (Logic.Eq.trans
-            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
+            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (Text.List.reverse m)))
               (Data.ListLemmas.List.length_reverse l))
             (Logic.Eq.congrArg (Nat.add (List.length l)) (Data.ListLemmas.List.length_reverse m))))
 def WordArray.U8Array.ofList_toList : (a : WordArray.U8Array) → WordArray.U8Array.ofList a.toList = a
@@ -205,8 +205,8 @@ sealed inductive WordArray.U32Array where
 
 /-- The elements in order (the stored list is reversed). -/
 def WordArray.U32Array.toList : WordArray.U32Array → List Word.U32
-  | .mk l => List.reverse l
-def WordArray.U32Array.ofList (l : List Word.U32) : WordArray.U32Array := .mk (List.reverse l)
+  | .mk l => Text.List.reverse l
+def WordArray.U32Array.ofList (l : List Word.U32) : WordArray.U32Array := .mk (Text.List.reverse l)
 def WordArray.U32Array.empty : WordArray.U32Array := .mk .nil
 def WordArray.U32Array.size (a : WordArray.U32Array) : Nat := match a with
   | .mk l => List.length l
@@ -224,7 +224,7 @@ def WordArray.U32Array.pop (a : WordArray.U32Array) : WordArray.U32Array := matc
     | .nil => .mk .nil
     | .cons _ t => .mk t
 -- the elements `[start, start + n)`, cut at the end
-def WordArray.U32Array.slice (a : WordArray.U32Array) (start n : Nat) : WordArray.U32Array := WordArray.U32Array.ofList (List.take n (List.drop start a.toList))
+def WordArray.U32Array.slice (a : WordArray.U32Array) (start n : Nat) : WordArray.U32Array := WordArray.U32Array.ofList (Text.List.take n (Text.List.drop start a.toList))
 def WordArray.U32Array.append (a b : WordArray.U32Array) : WordArray.U32Array := WordArray.U32Array.ofList (List.append a.toList b.toList)
 /-- `toList` after `ofList` is the identity (two reversals). -/
 def WordArray.U32Array.toList_ofList (l : List Word.U32) : WordArray.U32Array.toList (WordArray.U32Array.ofList l) = l :=
@@ -276,9 +276,9 @@ def WordArray.U32Array.size_set (a : WordArray.U32Array) (i : Nat) (x : Word.U32
   match a with
   | .mk l =>
     Logic.Eq.trans
-      (Data.ListLemmas.List.length_reverse (WordArray.List.setAt (List.reverse l) i x))
+      (Data.ListLemmas.List.length_reverse (WordArray.List.setAt (Text.List.reverse l) i x))
       (Logic.Eq.trans
-        (WordArray.List.length_setAt x (List.reverse l) i)
+        (WordArray.List.length_setAt x (Text.List.reverse l) i)
         (Data.ListLemmas.List.length_reverse l))
 def WordArray.U32Array.getD_set (a : WordArray.U32Array) (i : Nat) (x d : Word.U32) :
     Nat.lt i (WordArray.U32Array.size a) = .true → WordArray.U32Array.getD (WordArray.U32Array.set a i x) i d = x :=
@@ -286,19 +286,19 @@ def WordArray.U32Array.getD_set (a : WordArray.U32Array) (i : Nat) (x d : Word.U
   | .mk l => fun h =>
     Logic.Eq.trans
       (Logic.Eq.congrArg (fun s => WordArray.List.getD s i d)
-        (WordArray.U32Array.toList_ofList (WordArray.List.setAt (List.reverse l) i x)))
-      (WordArray.List.getD_setAt x d (List.reverse l) i
+        (WordArray.U32Array.toList_ofList (WordArray.List.setAt (Text.List.reverse l) i x)))
+      (WordArray.List.getD_setAt x d (Text.List.reverse l) i
         (Logic.Eq.trans (Logic.Eq.congrArg (fun n => Nat.lt i n) (Data.ListLemmas.List.length_reverse l)) h))
 def WordArray.U32Array.size_append (a b : WordArray.U32Array) : WordArray.U32Array.size (WordArray.U32Array.append a b) = Nat.add (WordArray.U32Array.size a) (WordArray.U32Array.size b) :=
   match a with
   | .mk l => match b with
     | .mk m =>
       Logic.Eq.trans
-        (Data.ListLemmas.List.length_reverse (List.append (List.reverse l) (List.reverse m)))
+        (Data.ListLemmas.List.length_reverse (List.append (Text.List.reverse l) (Text.List.reverse m)))
         (Logic.Eq.trans
-          (WordArray.List.length_append (List.reverse l) (List.reverse m))
+          (WordArray.List.length_append (Text.List.reverse l) (Text.List.reverse m))
           (Logic.Eq.trans
-            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
+            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (Text.List.reverse m)))
               (Data.ListLemmas.List.length_reverse l))
             (Logic.Eq.congrArg (Nat.add (List.length l)) (Data.ListLemmas.List.length_reverse m))))
 def WordArray.U32Array.ofList_toList : (a : WordArray.U32Array) → WordArray.U32Array.ofList a.toList = a
@@ -311,8 +311,8 @@ sealed inductive WordArray.U64Array where
 
 /-- The elements in order (the stored list is reversed). -/
 def WordArray.U64Array.toList : WordArray.U64Array → List Word.U64
-  | .mk l => List.reverse l
-def WordArray.U64Array.ofList (l : List Word.U64) : WordArray.U64Array := .mk (List.reverse l)
+  | .mk l => Text.List.reverse l
+def WordArray.U64Array.ofList (l : List Word.U64) : WordArray.U64Array := .mk (Text.List.reverse l)
 def WordArray.U64Array.empty : WordArray.U64Array := .mk .nil
 def WordArray.U64Array.size (a : WordArray.U64Array) : Nat := match a with
   | .mk l => List.length l
@@ -330,7 +330,7 @@ def WordArray.U64Array.pop (a : WordArray.U64Array) : WordArray.U64Array := matc
     | .nil => .mk .nil
     | .cons _ t => .mk t
 -- the elements `[start, start + n)`, cut at the end
-def WordArray.U64Array.slice (a : WordArray.U64Array) (start n : Nat) : WordArray.U64Array := WordArray.U64Array.ofList (List.take n (List.drop start a.toList))
+def WordArray.U64Array.slice (a : WordArray.U64Array) (start n : Nat) : WordArray.U64Array := WordArray.U64Array.ofList (Text.List.take n (Text.List.drop start a.toList))
 def WordArray.U64Array.append (a b : WordArray.U64Array) : WordArray.U64Array := WordArray.U64Array.ofList (List.append a.toList b.toList)
 /-- `toList` after `ofList` is the identity (two reversals). -/
 def WordArray.U64Array.toList_ofList (l : List Word.U64) : WordArray.U64Array.toList (WordArray.U64Array.ofList l) = l :=
@@ -382,9 +382,9 @@ def WordArray.U64Array.size_set (a : WordArray.U64Array) (i : Nat) (x : Word.U64
   match a with
   | .mk l =>
     Logic.Eq.trans
-      (Data.ListLemmas.List.length_reverse (WordArray.List.setAt (List.reverse l) i x))
+      (Data.ListLemmas.List.length_reverse (WordArray.List.setAt (Text.List.reverse l) i x))
       (Logic.Eq.trans
-        (WordArray.List.length_setAt x (List.reverse l) i)
+        (WordArray.List.length_setAt x (Text.List.reverse l) i)
         (Data.ListLemmas.List.length_reverse l))
 def WordArray.U64Array.getD_set (a : WordArray.U64Array) (i : Nat) (x d : Word.U64) :
     Nat.lt i (WordArray.U64Array.size a) = .true → WordArray.U64Array.getD (WordArray.U64Array.set a i x) i d = x :=
@@ -392,19 +392,19 @@ def WordArray.U64Array.getD_set (a : WordArray.U64Array) (i : Nat) (x d : Word.U
   | .mk l => fun h =>
     Logic.Eq.trans
       (Logic.Eq.congrArg (fun s => WordArray.List.getD s i d)
-        (WordArray.U64Array.toList_ofList (WordArray.List.setAt (List.reverse l) i x)))
-      (WordArray.List.getD_setAt x d (List.reverse l) i
+        (WordArray.U64Array.toList_ofList (WordArray.List.setAt (Text.List.reverse l) i x)))
+      (WordArray.List.getD_setAt x d (Text.List.reverse l) i
         (Logic.Eq.trans (Logic.Eq.congrArg (fun n => Nat.lt i n) (Data.ListLemmas.List.length_reverse l)) h))
 def WordArray.U64Array.size_append (a b : WordArray.U64Array) : WordArray.U64Array.size (WordArray.U64Array.append a b) = Nat.add (WordArray.U64Array.size a) (WordArray.U64Array.size b) :=
   match a with
   | .mk l => match b with
     | .mk m =>
       Logic.Eq.trans
-        (Data.ListLemmas.List.length_reverse (List.append (List.reverse l) (List.reverse m)))
+        (Data.ListLemmas.List.length_reverse (List.append (Text.List.reverse l) (Text.List.reverse m)))
         (Logic.Eq.trans
-          (WordArray.List.length_append (List.reverse l) (List.reverse m))
+          (WordArray.List.length_append (Text.List.reverse l) (Text.List.reverse m))
           (Logic.Eq.trans
-            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
+            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (Text.List.reverse m)))
               (Data.ListLemmas.List.length_reverse l))
             (Logic.Eq.congrArg (Nat.add (List.length l)) (Data.ListLemmas.List.length_reverse m))))
 def WordArray.U64Array.ofList_toList : (a : WordArray.U64Array) → WordArray.U64Array.ofList a.toList = a

@@ -85,7 +85,7 @@ def seplogicGroup : Group where
     { name := "swap and in-place list reversal are verified", run := fun _ =>
         okLibs ("import HoareExamples\n#check @HoareExamples.Prog.swap_spec\n#check @HoareExamples.Prog.reverse_spec")
           ["HoareExamples.Prog.swap_spec : (p : Nat) → (q : Nat) → (a : Nat) → (b : Nat) → ⦃p ↦ a ⋆ q ↦ b⦄ HoareExamples.Prog.swap p q ⦃_, p ↦ b ⋆ q ↦ a⦄",
-           "HoareExamples.Prog.reverse_spec : (L : List Nat) → (fuel : Nat) → (p : Nat) → Nat.lt (List.length Nat L) fuel = .true → ⦃HoareExamples.MList L p⦄ HoareExamples.Prog.reverse fuel p ⦃r, HoareExamples.MList (List.reverse Nat L) r⦄"] },
+           "HoareExamples.Prog.reverse_spec : (L : List Nat) → (fuel : Nat) → (p : Nat) → Nat.lt (List.length Nat L) fuel = .true → ⦃HoareExamples.MList L p⦄ HoareExamples.Prog.reverse fuel p ⦃r, HoareExamples.MList (Text.List.reverse Nat L) r⦄"] },
     { name := "a faulting program has no triple from a satisfiable precondition", run := fun _ =>
         failsLibs ("import Hoare\ndef bad : Hoare.Triple (@HProp.emp Nat) (@Hoare.Prog.fail Nat Unit) (fun (_ : Unit) => @HProp.emp Nat) :=\n" ++
           "  Hoare.Triple.ret () (fun (_ : Unit) => @HProp.emp Nat)") "mismatch" },

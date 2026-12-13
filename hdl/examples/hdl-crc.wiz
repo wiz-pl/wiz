@@ -17,8 +17,8 @@ def yes (b : Bool) : String := match b with
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
-    (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
+  Bool.and (Text.BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
+    (Bool.and (Text.BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (Text.BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 ------------------------------------------------------------------------------------
 -- The hardware step at values against the specification on numbers.

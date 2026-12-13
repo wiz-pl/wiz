@@ -129,7 +129,7 @@ def Web.EditorBridge.itemTitle (item : String) : String :=
 
 /-- Whether a key event is Ctrl/⌘-Space (`1` or `0`). -/
 def Web.EditorBridge.askKey (key code ctrl meta : String) : String :=
-  match Web.EditorModel.askKey key code (String.eq ctrl "1") (String.eq meta "1") with
+  match Web.EditorModel.askKey key code (Text.String.eq ctrl "1") (Text.String.eq meta "1") with
   | .true => "1"
   | .false => "0"
 

@@ -92,14 +92,14 @@ partial def Scry.Workflow.wfLineAtGo (want : Nat) (line : Nat) : List Char → S
     | .true =>
       match Nat.beq (Char.code c) 10 with
       | .true => ""
-      | .false => String.ofChars (List.cons c (Scry.Workflow.wfLineTakeGo cs))
+      | .false => Text.String.ofChars (List.cons c (Scry.Workflow.wfLineTakeGo cs))
     | .false =>
       match Nat.beq (Char.code c) 10 with
       | .true => Scry.Workflow.wfLineAtGo want (Nat.succ line) cs
       | .false => Scry.Workflow.wfLineAtGo want line cs
 
 def Scry.Workflow.wfLineAt (text : String) (line : Nat) : String :=
-  Scry.Workflow.wfLineAtGo line 1 (String.chars text)
+  Scry.Workflow.wfLineAtGo line 1 (Text.String.chars text)
 
 -- ## Triage state machine
 
@@ -296,15 +296,15 @@ def Scry.Workflow.wfScanCandidate : Scry.Workflow.WfCandidate :=
 -- ## Deriving the source and the plan (pure)
 
 def Scry.Workflow.wfIdentChar (c : Char) : Bool :=
-  Bool.or (Bool.or (Char.isDigit c)
+  Bool.or (Bool.or (Text.Char.isDigit c)
     (Bool.and (Nat.le 65 (Char.code c)) (Nat.le (Char.code c) 90)))
     (Bool.or (Bool.and (Nat.le 97 (Char.code c)) (Nat.le (Char.code c) 122))
-      (Bool.or (Char.eq c (Char.mk 95)) (Char.eq c (Char.mk 46))))
+      (Bool.or (Text.Char.eq c (Char.mk 95)) (Text.Char.eq c (Char.mk 46))))
 
 /-- The characters before the first `(`. -/
 partial def Scry.Workflow.wfBeforeParen : List Char → List Char
   | .nil => .nil
-  | .cons c cs => match Char.eq c (Char.mk 40) with
+  | .cons c cs => match Text.Char.eq c (Char.mk 40) with
     | .true => .nil
     | .false => List.cons c (Scry.Workflow.wfBeforeParen cs)
 
@@ -317,65 +317,65 @@ partial def Scry.Workflow.wfTakeIdent : List Char → List Char
 
 /-- The identifier tail of a character list (after skipping white space and a `=`). -/
 partial def Scry.Workflow.wfIdentTail (cs : List Char) : List Char :=
-  match List.reverse cs with
+  match Text.List.reverse cs with
   | .nil => .nil
-  | .cons c rest => match Char.isSpace c with
-    | .true => Scry.Workflow.wfIdentTail (List.reverse rest)
-    | .false => match Char.eq c (Char.mk 61) with
+  | .cons c rest => match Text.Char.isSpace c with
+    | .true => Scry.Workflow.wfIdentTail (Text.List.reverse rest)
+    | .false => match Text.Char.eq c (Char.mk 61) with
       | .true => .nil
       | .false => Scry.Workflow.wfTakeIdent (List.cons c rest)
 
 /-- The callee on a source/assignment line: `char *cmd = getenv(0);` -> `getenv`,
 `string host = Console.ReadLine();` -> `Console.ReadLine`. -/
 def Scry.Workflow.wfCalleeOfLine (line : String) : String :=
-  String.ofChars (List.reverse (Scry.Workflow.wfIdentTail (Scry.Workflow.wfBeforeParen (String.chars line))))
+  Text.String.ofChars (Text.List.reverse (Scry.Workflow.wfIdentTail (Scry.Workflow.wfBeforeParen (Text.String.chars line))))
 
 /-- The first double-quoted literal on a line, unescaped only for `\"`. `""` when the
 line has none (e.g. `getenv(0)`), which is itself a finding about the fixture. -/
 partial def Scry.Workflow.wfLiteralGo : List Char → Bool → List Char → String
   | .nil, _, _ => ""
-  | .cons c cs, .false, _ => match Char.eq c (Char.mk 34) with
+  | .cons c cs, .false, _ => match Text.Char.eq c (Char.mk 34) with
     | .true => Scry.Workflow.wfLiteralGo cs .true .nil
     | .false => Scry.Workflow.wfLiteralGo cs .false .nil
-  | .cons c cs, .true, acc => match Char.eq c (Char.mk 34) with
-    | .true => String.ofChars (List.reverse acc)
-    | .false => match Char.eq c (Char.mk 92) with
+  | .cons c cs, .true, acc => match Text.Char.eq c (Char.mk 34) with
+    | .true => Text.String.ofChars (Text.List.reverse acc)
+    | .false => match Text.Char.eq c (Char.mk 92) with
       | .true => match cs with
         | .cons d ds => Scry.Workflow.wfLiteralGo ds .true (List.cons d acc)
-        | .nil => String.ofChars (List.reverse acc)
+        | .nil => Text.String.ofChars (Text.List.reverse acc)
       | .false => Scry.Workflow.wfLiteralGo cs .true (List.cons c acc)
 
 def Scry.Workflow.wfFirstLiteral (line : String) : String :=
-  Scry.Workflow.wfLiteralGo (String.chars line) .false .nil
+  Scry.Workflow.wfLiteralGo (Text.String.chars line) .false .nil
 
 /-- The control channel a source callee needs. Conservative: an unrecognised callee is
 `unknown`, and the candidate is not rejected for it (it is only ranked lower). -/
 def Scry.Workflow.wfChannelOfCallee (callee : String) : String :=
-  match String.contains callee "GetEnvironmentVariable" with
+  match Text.String.contains callee "GetEnvironmentVariable" with
   | .true => "env"
-  | .false => match String.contains callee "getenv" with
+  | .false => match Text.String.contains callee "getenv" with
     | .true => "env"
-    | .false => match String.contains callee "GetCommandLineArgs" with
+    | .false => match Text.String.contains callee "GetCommandLineArgs" with
       | .true => "argv"
-      | .false => match String.contains callee "ReadLine" with
+      | .false => match Text.String.contains callee "ReadLine" with
         | .true => "stdin"
-        | .false => match String.contains callee "ReadToEnd" with
+        | .false => match Text.String.contains callee "ReadToEnd" with
           | .true => "stdin"
-          | .false => match String.contains callee "get_Query" with
+          | .false => match Text.String.contains callee "get_Query" with
             | .true => "http"
-            | .false => match String.contains callee "get_Form" with
+            | .false => match Text.String.contains callee "get_Form" with
               | .true => "http"
-              | .false => match String.contains callee "get_Headers" with
+              | .false => match Text.String.contains callee "get_Headers" with
                 | .true => "http"
-                | .false => match String.contains callee "get_Body" with
+                | .false => match Text.String.contains callee "get_Body" with
                   | .true => "http"
-                  | .false => match String.contains callee "fgets" with
+                  | .false => match Text.String.contains callee "fgets" with
                     | .true => "stdin"
-                    | .false => match String.contains callee "scanf" with
+                    | .false => match Text.String.contains callee "scanf" with
                       | .true => "stdin"
-                      | .false => match String.contains callee "argv" with
+                      | .false => match Text.String.contains callee "argv" with
                         | .true => "argv"
-                        | .false => match String.eq callee "read" with
+                        | .false => match Text.String.eq callee "read" with
                           | .true => "stdin"
                           | .false => "unknown"
 
@@ -387,21 +387,21 @@ def Scry.Workflow.wfPlanFor (id rule func callee : String) (arg : Nat)
   let marker := String.append "scry-poc-" id;
   let channel := match src with | .some s => s.channel | .none => "none";
   let envName := match src with
-    | .some s => match String.eq s.channel "env" with
-      | .true => match String.isEmpty s.detail with
+    | .some s => match Text.String.eq s.channel "env" with
+      | .true => match Text.String.isEmpty s.detail with
         | .true => "SCRY_INPUT"
         | .false => s.detail
       | .false => ""
     | .none => "";
-  let inputText := match String.eq channel "none" with
+  let inputText := match Text.String.eq channel "none" with
     | .true => ""
-    | .false => match String.eq rule "command-injection" with
+    | .false => match Text.String.eq rule "command-injection" with
       | .true => String.append "true; echo " marker
-      | .false => match String.eq rule "path-traversal" with
+      | .false => match Text.String.eq rule "path-traversal" with
         | .true => String.append "../../" marker
         | .false => marker;
   let srcText := match src with
-    | .some s => "source " ++ s.callee ++ " at " ++ s.function ++ ":" ++ Nat.repr s.line
+    | .some s => "source " ++ s.callee ++ " at " ++ s.function ++ ":" ++ Text.Nat.repr s.line
     | .none => "no source step";
   Scry.Workflow.WfPlan.mk channel envName inputText marker func callee arg
     (String.append "static.json path; " srcText)
@@ -426,7 +426,7 @@ def Scry.Workflow.wfRankInputOf (checked : Bool) (parseErrors boundaries pathLen
     duplicate
 
 def Scry.Workflow.wfSign (n : Nat) : String :=
-  String.append " (+" (String.append (Nat.repr n) ")")
+  String.append " (+" (String.append (Text.Nat.repr n) ")")
 
 /-- A 0..100 rank and the reasons, one line per factor (including the ones that scored
 0), so a triage decision can be audited and the test can assert it. -/
@@ -442,7 +442,7 @@ def Scry.Workflow.wfRank (i : Scry.Workflow.WfRankInput) : Nat × List String :=
   let errPen : Nat := Nat.mul i.parseErrors 15;
   let bndPen : Nat := Nat.mul i.boundaries 5;
   let detailPen : Nat := match i.channel with
-    | "env" => match String.isEmpty i.sourceDetail with | .true => 10 | .false => 0
+    | "env" => match Text.String.isEmpty i.sourceDetail with | .true => 10 | .false => 0
     | _ => 0;
   let dupPen : Nat := match i.duplicate with | .true => 100 | .false => 0;
   let raw : Nat := Nat.add base (Nat.add cert (Nat.add chan (Nat.add tier path)));
@@ -455,17 +455,17 @@ def Scry.Workflow.wfRank (i : Scry.Workflow.WfRankInput) : Nat × List String :=
         | .true => "checked" | .false => "unchecked")) (Scry.Workflow.wfSign cert)
     , String.append (String.append "channel " i.channel) (Scry.Workflow.wfSign chan)
     , String.append (String.append "tier " i.tier) (Scry.Workflow.wfSign tier)
-    , String.append (String.append "path " (Nat.repr i.pathLength)) (Scry.Workflow.wfSign path)
-    , String.append (String.append "parse errors " (Nat.repr i.parseErrors))
-        (String.append " (-" (String.append (Nat.repr errPen) ")"))
-    , String.append (String.append "boundary warnings " (Nat.repr i.boundaries))
-        (String.append " (-" (String.append (Nat.repr bndPen) ")"))
+    , String.append (String.append "path " (Text.Nat.repr i.pathLength)) (Scry.Workflow.wfSign path)
+    , String.append (String.append "parse errors " (Text.Nat.repr i.parseErrors))
+        (String.append " (-" (String.append (Text.Nat.repr errPen) ")"))
+    , String.append (String.append "boundary warnings " (Text.Nat.repr i.boundaries))
+        (String.append " (-" (String.append (Text.Nat.repr bndPen) ")"))
     , String.append "source detail "
-        (String.append (match String.isEmpty i.sourceDetail with
+        (String.append (match Text.String.isEmpty i.sourceDetail with
           | .true => "absent" | .false => i.sourceDetail)
-          (String.append " (-" (String.append (Nat.repr detailPen) ")")))
+          (String.append " (-" (String.append (Text.Nat.repr detailPen) ")")))
     , String.append "duplicate of a better candidate"
-        (String.append " (-" (String.append (Nat.repr dupPen) ")")) ])
+        (String.append " (-" (String.append (Text.Nat.repr dupPen) ")")) ])
 
 def Scry.Workflow.wfVerdict (rank : Nat) : String :=
   match Nat.le 60 rank with
@@ -542,7 +542,7 @@ def Scry.Workflow.wfCandidateJson (c : Scry.Workflow.WfCandidate) : Json :=
     , ("stage", Json.mkStr c.stage)
     , ("rank", Json.ofNat c.rank)
     , ("verdict", Json.mkStr c.verdict)
-    , ("reasons", Json.mkArr (List.map Json.mkStr c.reasons))
+    , ("reasons", Json.mkArr (Text.List.map Json.mkStr c.reasons))
     , ("source", match c.source with | .some s => Scry.Workflow.wfSourceJson s | .none => Json.mkNull)
     , ("plan", Scry.Workflow.wfPlanJson c.plan) ]
 
@@ -560,7 +560,7 @@ def Scry.Workflow.wfRecordJson (r : Scry.Workflow.WfRecord) : Json :=
     , ("key", Json.mkStr r.key)
     , ("lineHash", Json.mkStr r.lineHash)
     , ("state", Json.mkStr (Scry.Workflow.WfState.show r.state))
-    , ("history", Json.mkArr (List.map Scry.Workflow.wfHistoryJson r.history))
+    , ("history", Json.mkArr (Text.List.map Scry.Workflow.wfHistoryJson r.history))
     , ("source", Json.mkStr r.source)
     , ("rules", Scry.Workflow.wfOptStrJson r.rules)
     , ("allowErrors", Json.mkBool r.allowErrors)
@@ -584,20 +584,20 @@ def Scry.Workflow.wfEmptyStore : Scry.Workflow.WfStore := Scry.Workflow.WfStore.
 def Scry.Workflow.wfStoreJson (st : Scry.Workflow.WfStore) : Json :=
   Json.mkObj
     [ ("schema", Json.mkStr "scry-workflow-store/1")
-    , ("findings", Json.mkArr (List.map Scry.Workflow.wfRecordJson st.findings)) ]
+    , ("findings", Json.mkArr (Text.List.map Scry.Workflow.wfRecordJson st.findings)) ]
 
 def Scry.Workflow.wfStoreText (st : Scry.Workflow.WfStore) : String :=
   String.append (Json.render (Scry.Workflow.wfStoreJson st)) "\n"
 
 def Scry.Workflow.wfFind (st : Scry.Workflow.WfStore) (id : String) : Option Scry.Workflow.WfRecord :=
-  List.find (fun r => String.eq r.id id) st.findings
+  Text.List.find (fun r => Text.String.eq r.id id) st.findings
 
 /-- Replace the record with the same id, or append it. -/
 def Scry.Workflow.wfUpsert (st : Scry.Workflow.WfStore) (r : Scry.Workflow.WfRecord) : Scry.Workflow.WfStore :=
   match Scry.Workflow.wfFind st r.id with
   | .none => Scry.Workflow.WfStore.mk (List.append st.findings [r])
   | .some _ =>
-    Scry.Workflow.WfStore.mk (List.map (fun x => match String.eq x.id r.id with
+    Scry.Workflow.WfStore.mk (Text.List.map (fun x => match Text.String.eq x.id r.id with
       | .true => r
       | .false => x) st.findings)
 
@@ -627,7 +627,7 @@ def Scry.Workflow.wfHistoryOfJson (j : Json) : Scry.Workflow.WfHistory :=
     (Json.getStr j "by") (Json.getStr j "reason")
 
 def Scry.Workflow.wfStrsOfJson (j : Json) (k : String) : List String :=
-  List.map (fun x => match x with | .str s => s | _ => "") (Json.getList j k)
+  Text.List.map (fun x => match x with | .str s => s | _ => "") (Json.getList j k)
 
 def Scry.Workflow.wfSourceOfJson (j : Json) : Option Scry.Workflow.WfSource :=
   match Json.get j "callee" with
@@ -666,7 +666,7 @@ def Scry.Workflow.wfRecordOfJson (j : Json) : Option Scry.Workflow.WfRecord :=
     let state := match Scry.Workflow.WfState.parse (Json.getStr j "state") with
       | .some s => s
       | .none => (.new : Scry.Workflow.WfState);
-    let histories := List.map Scry.Workflow.wfHistoryOfJson (Json.getList j "history");
+    let histories := Text.List.map Scry.Workflow.wfHistoryOfJson (Json.getList j "history");
     .some (Scry.Workflow.WfRecord.mk id (Json.getStr j "key") (Json.getStr j "lineHash") state
       histories (Json.getStr j "source") (Scry.Workflow.wfGetOptStr j "rules")
       (match Json.get j "allowErrors" with | .some (.bool b) => b | _ => .false)
@@ -709,19 +709,19 @@ def Scry.Workflow.wfTriage (r : Scry.Workflow.WfRecord) (to : Scry.Workflow.WfSt
 
 /-- The first line of `s` (without its newline). -/
 def Scry.Workflow.wfFirstLine (s : String) : String :=
-  match String.splitOn s "\n" with
+  match Text.String.splitOn s "\n" with
   | .cons l _ => l
   | .nil => ""
 
 /-- Lines of `s` (no trailing empty line for a final newline). -/
 def Scry.Workflow.wfLines (s : String) : List String :=
-  String.splitOn s "\n"
+  Text.String.splitOn s "\n"
 
 def Scry.Workflow.wfInterestingLine (l : String) : Bool :=
-  Bool.or (String.contains l "AddressSanitizer")
-    (Bool.or (String.contains l "UndefinedBehaviorSanitizer")
-      (Bool.or (String.contains l "runtime error:")
-        (String.contains l "SUMMARY: ")))
+  Bool.or (Text.String.contains l "AddressSanitizer")
+    (Bool.or (Text.String.contains l "UndefinedBehaviorSanitizer")
+      (Bool.or (Text.String.contains l "runtime error:")
+        (Text.String.contains l "SUMMARY: ")))
 
 /-- First `n` elements, without a multi-argument pattern. -/
 partial def Scry.Workflow.wfTakeGo (n : Nat) : List String → List String
@@ -734,4 +734,4 @@ partial def Scry.Workflow.wfTakeGo (n : Nat) : List String → List String
 /-- The lines that carry a sanitizer or an error marker, in order, at most `n`. This is
 the dynamic "trace" the bundle keeps; it is a pointer to the log, not the whole log. -/
 def Scry.Workflow.wfInteresting (n : Nat) (s : String) : List String :=
-  Scry.Workflow.wfTakeGo n (List.filter Scry.Workflow.wfInterestingLine (Scry.Workflow.wfLines s))
+  Scry.Workflow.wfTakeGo n (Text.List.filter Scry.Workflow.wfInterestingLine (Scry.Workflow.wfLines s))

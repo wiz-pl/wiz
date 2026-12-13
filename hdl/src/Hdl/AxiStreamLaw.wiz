@@ -83,7 +83,7 @@ example supplies the payload sequence the generator actually accepted (its input
 circuit under test. -/
 def Hdl.AxiStreamLaw.AxiStream.Law.Order {ω dw : Nat} (expected : List Nat)
     (outs : List (Hdl.Core.HwTy.El (Hdl.AxiStream.Beat.code dw))) : Bool :=
-  BEq.beq (Hdl.AxiStreamLaw.AxiStream.Law.accepted outs) expected
+  Text.BEq.beq (Hdl.AxiStreamLaw.AxiStream.Law.accepted outs) expected
 
 ------------------------------------------------------------------------------------
 -- Kernel-checked lemmas

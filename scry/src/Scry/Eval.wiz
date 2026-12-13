@@ -297,7 +297,7 @@ def Scry.Eval.unifyTerms {L : Type} (ops : Scry.LatOps L) :
 an earlier atom. The fold keeps every bound column; the store picks the shortest index
 bucket (deterministically breaking ties by the fold's order). -/
 def Scry.Eval.boundArgs (vals : List (Nat × Word.U64)) (args : List Scry.Term) : List (Nat × Word.U64) :=
-  (List.foldl (fun (acc : Nat × List (Nat × Word.U64)) (t : Scry.Term) =>
+  (Text.List.foldl (fun (acc : Nat × List (Nat × Word.U64)) (t : Scry.Term) =>
     match t with
     | .lit v => (Nat.succ acc.1, .cons (acc.1, v) acc.2)
     | .var n => match Scry.Eval.envGet n vals with
@@ -374,7 +374,7 @@ def Scry.Eval.evalAtoms {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L
   | .nil, env => .cons (env, .nil) .nil
   | .cons a rest, env =>
     Scry.concatMap (fun m =>
-      List.map (fun m' => (m'.1, List.append m.2 m'.2)) (Scry.Eval.evalAtoms ops st rest m.1))
+      Text.List.map (fun m' => (m'.1, List.append m.2 m'.2)) (Scry.Eval.evalAtoms ops st rest m.1))
       (Scry.Eval.Atom.matches ops st a env)
 
 -- ## Delta matching
@@ -387,15 +387,15 @@ structure Scry.Eval.Delta (L : Type) where
 def Scry.Eval.Delta.empty {L : Type} : Scry.Eval.Delta L := Scry.Eval.Delta.mk .nil .nil
 
 def Scry.Eval.Delta.isEmpty {L : Type} (d : Scry.Eval.Delta L) : Bool :=
-  if List.isEmpty d.tuples then List.isEmpty d.lats else .false
+  if Text.List.isEmpty d.tuples then Text.List.isEmpty d.lats else .false
 
 /-- Does the delta contain a tuple of `rel`? A rule variant anchored on a relation with
 no delta facts cannot produce anything, so the round skips it. -/
 def Scry.Eval.deltaHasTuple {L : Type} (d : Scry.Eval.Delta L) (rel : Nat) : Bool :=
-  List.any (fun f => Nat.beq f.rel rel) d.tuples
+  Text.List.any (fun f => Nat.beq f.rel rel) d.tuples
 
 def Scry.Eval.deltaHasLat {L : Type} (d : Scry.Eval.Delta L) (rel : Nat) : Bool :=
-  List.any (fun e => Nat.beq e.1 rel) d.lats
+  Text.List.any (fun e => Nat.beq e.1 rel) d.lats
 
 def Scry.Eval.deltaHasRel {L : Type} (d : Scry.Eval.Delta L) (rel : Nat) : Bool :=
   if Scry.Eval.deltaHasTuple d rel then .true else Scry.Eval.deltaHasLat d rel
@@ -411,7 +411,7 @@ def Scry.Eval.latKeyMem (e : Nat × List Word.U64) : List (Nat × List Word.U64)
     else Scry.Eval.latKeyMem e rest
 
 def Scry.Eval.dedupLatKeys (ks : List (Nat × List Word.U64)) : List (Nat × List Word.U64) :=
-  let rev := (List.foldl (fun (acc : WordMap.U64Map (List (Nat × List Word.U64)) × List (Nat × List Word.U64))
+  let rev := (Text.List.foldl (fun (acc : WordMap.U64Map (List (Nat × List Word.U64)) × List (Nat × List Word.U64))
       (e : Nat × List Word.U64) =>
     let h := Scry.Store.rowHash (Word.U64.ofNat e.1) e.2;
     let bucket := WordMap.U64Map.findD acc.1 h .nil;
@@ -421,11 +421,11 @@ def Scry.Eval.dedupLatKeys (ks : List (Nat × List Word.U64)) : List (Nat × Lis
   List.revOnto rev []
 
 def Scry.Eval.deltaRows {L : Type} (d : Scry.Eval.Delta L) (rel : Nat) : List (List Word.U64) :=
-  List.foldr (fun f acc => if Nat.beq f.rel rel then .cons f.args acc else acc) .nil d.tuples
+  Text.List.foldr (fun f acc => if Nat.beq f.rel rel then .cons f.args acc else acc) .nil d.tuples
 
 def Scry.Eval.deltaLatEntries {L : Type} (st : Scry.Eval.State L) (d : Scry.Eval.Delta L) (rel : Nat) :
     List (List Word.U64 × L) :=
-  List.foldr (fun e acc =>
+  Text.List.foldr (fun e acc =>
     if Nat.beq e.1 rel then
       match Scry.Store.Db.findLat st.db rel e.2 with
       | .none => acc
@@ -446,7 +446,7 @@ def Scry.Eval.evalAtomsD {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State 
   | .nil, _, env => .cons (env, .nil) .nil
   | .cons a rest, i, env =>
     Scry.concatMap (fun m =>
-      List.map (fun m' => (m'.1, List.append m.2 m'.2))
+      Text.List.map (fun m' => (m'.1, List.append m.2 m'.2))
         (Scry.Eval.evalAtomsD ops st d anchor rest (Nat.succ i) m.1))
       (if Nat.beq i anchor then Scry.Eval.Atom.matchesDelta ops st d a env
        else Scry.Eval.Atom.matches ops st a env)
@@ -470,7 +470,7 @@ def Scry.Eval.applyMatches {L : Type} (p : Scry.Program L) (ri : Nat) (rule : Sc
   | .cons m ms, (.mk accSt accT accL) =>
     match rule.head with
     | .tuple rel args =>
-      let row := List.map (fun t => Scry.Eval.Term.eval m.1.vals t) args;
+      let row := Text.List.map (fun t => Scry.Eval.Term.eval m.1.vals t) args;
       match accSt.addDerivedTuple ri m.2 rel row with
       | (st', .true) =>
         Scry.Eval.applyMatches p ri rule ms
@@ -478,7 +478,7 @@ def Scry.Eval.applyMatches {L : Type} (p : Scry.Program L) (ri : Nat) (rule : Sc
       | (st', .false) =>
         Scry.Eval.applyMatches p ri rule ms (Scry.Eval.Round.mk st' accT accL)
     | .lat rel key val =>
-      let k := List.map (fun t => Scry.Eval.Term.eval m.1.vals t) key;
+      let k := Text.List.map (fun t => Scry.Eval.Term.eval m.1.vals t) key;
       let v := Scry.Eval.LExpr.eval p.ops p.funcs val m.1.lats;
       match accSt.addDerivedLat p.ops ri m.2 rel k v with
       | (st', .true) =>
@@ -522,7 +522,7 @@ def Scry.Eval.initialDeltaTuples {L : Type} (strat : List Nat) (s : Nat) :
   | .nil => .nil
   | .cons e rest =>
     if Scry.Eval.inStratum strat s e.1 then
-      List.append (List.map (fun row => Scry.Eval.PFact.mk e.1 row .none) e.2.toList)
+      List.append (Text.List.map (fun row => Scry.Eval.PFact.mk e.1 row .none) e.2.toList)
         (Scry.Eval.initialDeltaTuples strat s rest)
     else Scry.Eval.initialDeltaTuples strat s rest
 
@@ -531,7 +531,7 @@ def Scry.Eval.initialDeltaLats {L : Type} (strat : List Nat) (s : Nat) :
   | .nil => .nil
   | .cons e rest =>
     if Scry.Eval.inStratum strat s e.1 then
-      List.append (List.map (fun kv => (e.1, kv.1)) e.2.toList)
+      List.append (Text.List.map (fun kv => (e.1, kv.1)) e.2.toList)
         (Scry.Eval.initialDeltaLats strat s rest)
     else Scry.Eval.initialDeltaLats strat s rest
 
@@ -547,7 +547,7 @@ def Scry.Eval.evalNonRecursive {L : Type} (p : Scry.Program L) (strat : List Nat
   | .cons rule rest =>
     let st' :=
       if Scry.Eval.inStratum strat s rule.head.rel then
-        if List.isEmpty (Scry.Eval.Rule.positionsIn strat s rule) then
+        if Text.List.isEmpty (Scry.Eval.Rule.positionsIn strat s rule) then
           (Scry.Eval.applyMatches p i rule
             (Scry.Eval.evalAtoms p.ops st rule.body Scry.Eval.Env.empty) (Scry.Eval.Round.empty st)).st
         else st
@@ -563,7 +563,7 @@ def Scry.Eval.evalRound {L : Type} (p : Scry.Program L) (strat : List Nat) (s : 
   | .cons rule rest =>
     let acc' :=
       if Scry.Eval.inStratum strat s rule.head.rel then
-        List.foldr (fun pos r =>
+        Text.List.foldr (fun pos r =>
           match r with
           | .mk rst rt rl =>
             Scry.Eval.applyMatches p i rule
@@ -725,13 +725,13 @@ def Scry.Eval.Witness.size {L : Type} (w : Scry.Eval.Witness L) : Nat := Nat.suc
 
 /-- Whether the witness has a step with this id (the root or one of the expanded steps). -/
 def Scry.Eval.Witness.hasStep {L : Type} (w : Scry.Eval.Witness L) (id : Nat) : Bool :=
-  List.any (fun s => Nat.beq s.id id) (.cons w.root w.steps)
+  Text.List.any (fun s => Nat.beq s.id id) (.cons w.root w.steps)
 
 /-- Every premise of every step has a smaller id and is present in the witness, so the
 witness is acyclic and can be read as a tree (with sharing). -/
 def Scry.Eval.Witness.wellFormed {L : Type} (w : Scry.Eval.Witness L) : Bool :=
-  List.foldr (fun s acc =>
-    List.foldr (fun id acc' =>
+  Text.List.foldr (fun s acc =>
+    Text.List.foldr (fun id acc' =>
       if Nat.lt id s.id then (if w.hasStep id then acc' else .false) else .false)
       acc s.premises)
     .true (.cons w.root w.steps)

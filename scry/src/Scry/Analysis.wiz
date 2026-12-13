@@ -67,7 +67,7 @@ def Scry.Analysis.rangeFrom : Nat → Nat → List Nat
 /-- `0, 1, …, n-1`. -/
 def Scry.Analysis.range (n : Nat) : List Nat := Scry.Analysis.rangeFrom n 0
 
-def Scry.Analysis.memNat (x : Nat) (xs : List Nat) : Bool := List.any (Nat.beq x) xs
+def Scry.Analysis.memNat (x : Nat) (xs : List Nat) : Bool := Text.List.any (Nat.beq x) xs
 
 def Scry.Analysis.insertNat (x : Nat) (xs : List Nat) : List Nat :=
   match Scry.Analysis.memNat x xs with
@@ -75,7 +75,7 @@ def Scry.Analysis.insertNat (x : Nat) (xs : List Nat) : List Nat :=
   | .false => .cons x xs
 
 def Scry.Analysis.unionNat (xs ys : List Nat) : List Nat :=
-  List.foldr (fun x acc => Scry.Analysis.insertNat x acc) .nil (List.append xs ys)
+  Text.List.foldr (fun x acc => Scry.Analysis.insertNat x acc) .nil (List.append xs ys)
 
 def Scry.Analysis.interNat : List Nat → List Nat → List Nat
   | .nil, _ => .nil
@@ -84,12 +84,12 @@ def Scry.Analysis.interNat : List Nat → List Nat → List Nat
     | .false => Scry.Analysis.interNat xs ys
 
 def Scry.Analysis.diffNat (xs ys : List Nat) : List Nat :=
-  List.filter (fun x => Bool.not (Scry.Analysis.memNat x ys)) xs
+  Text.List.filter (fun x => Bool.not (Scry.Analysis.memNat x ys)) xs
 
 /-- Set equality: same members, ignoring order and multiplicity. -/
 def Scry.Analysis.setEq (xs ys : List Nat) : Bool :=
-  Bool.and (List.all (fun x => Scry.Analysis.memNat x ys) xs)
-           (List.all (fun y => Scry.Analysis.memNat y xs) ys)
+  Bool.and (Text.List.all (fun x => Scry.Analysis.memNat x ys) xs)
+           (Text.List.all (fun y => Scry.Analysis.memNat y xs) ys)
 
 def Scry.Analysis.concatLists {A B : Type} (f : A → List B) : List A → List B
   | .nil => .nil
@@ -101,12 +101,12 @@ def Scry.Analysis.nthD {A : Type} (d : A) : List A → Nat → A
   | .cons _ xs, .succ n => Scry.Analysis.nthD d xs n
 
 def Scry.Analysis.lookupSet (m : List (Nat × List Nat)) (n : Nat) : List Nat :=
-  match List.find (fun p => Nat.beq p.1 n) m with
+  match Text.List.find (fun p => Nat.beq p.1 n) m with
   | .none => .nil
   | .some p => p.2
 
 def Scry.Analysis.lookupNatD (d : Nat) (m : List (Nat × Nat)) (n : Nat) : Nat :=
-  match List.find (fun p => Nat.beq p.1 n) m with
+  match Text.List.find (fun p => Nat.beq p.1 n) m with
   | .none => d
   | .some p => p.2
 
@@ -176,7 +176,7 @@ def Scry.Analysis.blockMapsGo : Nat → List Scry.Wil.Block → List (Nat × Nat
       | .ret _ _ => List.nil
       | .unreachable _ => List.nil;
     let succs' := WordMap.U64Map.insert succs (Scry.Analysis.u64 i) targets;
-    let preds' := List.foldl (fun m t => Scry.Analysis.mapListPush m t i) preds targets;
+    let preds' := Text.List.foldl (fun m t => Scry.Analysis.mapListPush m t i) preds targets;
     Scry.Analysis.blockMapsGo (Nat.succ i) bs rest baseMap' blockMap' succs' preds'
   | _, _, _, baseMap, blockMap, succs, preds => (baseMap, blockMap, succs, preds)
 
@@ -212,7 +212,7 @@ def Scry.Analysis.pointMapsGo : List Scry.Wil.Block → List (Nat × Nat) → Wo
     let tm' := WordMap.U64Map.insert tm (Scry.Analysis.u64 tpoint) b.term;
     let targets := Scry.Analysis.termTargetBases baseMap b.term;
     let sc' := WordMap.U64Map.insert sc1 (Scry.Analysis.u64 tpoint) targets;
-    let pr' := List.foldl (fun m t => Scry.Analysis.mapListPush m t tpoint) pr1 targets;
+    let pr' := Text.List.foldl (fun m t => Scry.Analysis.mapListPush m t tpoint) pr1 targets;
     Scry.Analysis.pointMapsGo bs rest baseMap sm1 tm' sc' pr'
   | _, _, _, sm, tm, sc, pr => (sm, tm, sc, pr)
 
@@ -281,7 +281,7 @@ def Scry.Analysis.predsOf (g : Scry.Analysis.Fn) (n : Nat) : List Nat :=
   Scry.Analysis.mapListGet g.pointPreds n
 
 def Scry.Analysis.cfgEdges (g : Scry.Analysis.Fn) : List (Nat × Nat) :=
-  Scry.Analysis.concatLists (fun n => List.map (fun m => (n, m)) (Scry.Analysis.succs g n)) (Scry.Analysis.range g.count)
+  Scry.Analysis.concatLists (fun n => Text.List.map (fun m => (n, m)) (Scry.Analysis.succs g n)) (Scry.Analysis.range g.count)
 
 -- ## Definitions and uses
 
@@ -327,7 +327,7 @@ def Scry.Analysis.stmtUses : Scry.Wil.Stmt → List Nat
   | .store p v _ => .cons p.index (.cons v.index .nil)
   | .free p _ => .cons p.index .nil
   | .call _ callee args _ =>
-    let argUses := List.map (fun v => v.index) args;
+    let argUses := Text.List.map (fun v => v.index) args;
     match callee with
     | .direct _ => argUses
     | .indirect f => .cons f.index argUses
@@ -347,11 +347,11 @@ def Scry.Analysis.defsOf (g : Scry.Analysis.Fn) : List (Nat × Nat) :=
   Scry.Analysis.concatLists (fun n =>
     match Scry.Analysis.nodeStmt g n with
     | .none => .nil
-    | .some s => List.map (fun v => (n, v)) (Scry.Analysis.stmtDefs s))
+    | .some s => Text.List.map (fun v => (n, v)) (Scry.Analysis.stmtDefs s))
     (Scry.Analysis.range g.count)
 
 def Scry.Analysis.memDef (d : Nat × Nat) (ds : List (Nat × Nat)) : Bool :=
-  List.any (fun p => Bool.and (Nat.beq d.1 p.1) (Nat.beq d.2 p.2)) ds
+  Text.List.any (fun p => Bool.and (Nat.beq d.1 p.1) (Nat.beq d.2 p.2)) ds
 
 def Scry.Analysis.insertDef (d : Nat × Nat) (ds : List (Nat × Nat)) : List (Nat × Nat) :=
   match Scry.Analysis.memDef d ds with
@@ -362,14 +362,14 @@ def Scry.Analysis.insertDef (d : Nat × Nat) (ds : List (Nat × Nat)) : List (Na
 at entry, or an argument a call writes in place). The extra definitions are what makes
 interprocedural flow and per-argument sources/sanitisers fit the same def-use layer. -/
 def Scry.Analysis.defsOfWith (g : Scry.Analysis.Fn) (extra : List (Nat × Nat)) : List (Nat × Nat) :=
-  List.foldr (fun d acc => Scry.Analysis.insertDef d acc) (Scry.Analysis.defsOf g) extra
+  Text.List.foldr (fun d acc => Scry.Analysis.insertDef d acc) (Scry.Analysis.defsOf g) extra
 
 /-- Whether `(point, var)` is a definition. -/
 def Scry.Analysis.defHas (defs : List (Nat × Nat)) (n v : Nat) : Bool :=
   Scry.Analysis.memDef (n, v) defs
 
 def Scry.Analysis.defVarOf (defs : List (Nat × Nat)) (n : Nat) : Option Nat :=
-  match List.find (fun p => Nat.beq p.1 n) defs with
+  match Text.List.find (fun p => Nat.beq p.1 n) defs with
   | .none => .none
   | .some p => .some p.2
 
@@ -382,13 +382,13 @@ def Scry.Analysis.defsAt (g : Scry.Analysis.Fn) (n : Nat) : List Nat :=
 /-- The registers a point defines in the *given* definition list (statement definitions
 plus the extra ones). -/
 def Scry.Analysis.defsAtD (defs : List (Nat × Nat)) (n : Nat) : List Nat :=
-  List.map (fun p => p.2) (List.filter (fun p => Nat.beq p.1 n) defs)
+  Text.List.map (fun p => p.2) (Text.List.filter (fun p => Nat.beq p.1 n) defs)
 
 /-- The definitions a point kills: definitions of the registers it writes (including
 extra definitions at the point). -/
 def Scry.Analysis.killOf (defs : List (Nat × Nat)) (g : Scry.Analysis.Fn) (n : Nat) : List Nat :=
   let vs := Scry.Analysis.defsAtD defs n;
-  List.map (fun p => p.1) (List.filter (fun p => Scry.Analysis.memNat p.2 vs) defs)
+  Text.List.map (fun p => p.1) (Text.List.filter (fun p => Scry.Analysis.memNat p.2 vs) defs)
 
 /-- The definition a point generates, if it defines any register. -/
 def Scry.Analysis.genOfD (defs : List (Nat × Nat)) (n : Nat) : List Nat :=
@@ -397,10 +397,10 @@ def Scry.Analysis.genOfD (defs : List (Nat × Nat)) (n : Nat) : List Nat :=
   | _ => .cons n .nil
 
 def Scry.Analysis.mapSets (g : Scry.Analysis.Fn) (f : Nat → List Nat) : List (Nat × List Nat) :=
-  List.map (fun n => (n, f n)) (Scry.Analysis.range g.count)
+  Text.List.map (fun n => (n, f n)) (Scry.Analysis.range g.count)
 
 def Scry.Analysis.mapsSetEq (g : Scry.Analysis.Fn) (a b : List (Nat × List Nat)) : Bool :=
-  List.all (fun n => Scry.Analysis.setEq (Scry.Analysis.lookupSet a n) (Scry.Analysis.lookupSet b n)) (Scry.Analysis.range g.count)
+  Text.List.all (fun n => Scry.Analysis.setEq (Scry.Analysis.lookupSet a n) (Scry.Analysis.lookupSet b n)) (Scry.Analysis.range g.count)
 
 -- ## Reaching definitions
 
@@ -417,7 +417,7 @@ def Scry.Analysis.rdLoop (defs : List (Nat × Nat)) (g : Scry.Analysis.Fn) (fuel
       match Nat.beq n (Scry.Analysis.entryNode g) with
       | .true => .nil
       | .false =>
-        List.foldr (fun p acc => Scry.Analysis.unionNat (Scry.Analysis.lookupSet outs p) acc) .nil
+        Text.List.foldr (fun p acc => Scry.Analysis.unionNat (Scry.Analysis.lookupSet outs p) acc) .nil
           (Scry.Analysis.predsOf g n));
     match Scry.Analysis.mapsSetEq g ins ins' with
     | .true => ins'
@@ -432,7 +432,7 @@ def Scry.Analysis.rdIn (g : Scry.Analysis.Fn) (defs : List (Nat × Nat)) : List 
 
 def Scry.Analysis.interAll : List (List Nat) → List Nat
   | .nil => .nil
-  | .cons s rest => List.foldr (fun x acc => Scry.Analysis.interNat x acc) s rest
+  | .cons s rest => Text.List.foldr (fun x acc => Scry.Analysis.interNat x acc) s rest
 
 def Scry.Analysis.domLoop (g : Scry.Analysis.Fn) (fuel : Nat) (dom : List (Nat × List Nat)) :
     List (Nat × List Nat) :=
@@ -447,7 +447,7 @@ def Scry.Analysis.domLoop (g : Scry.Analysis.Fn) (fuel : Nat) (dom : List (Nat �
         match ps with
         | .nil => .cons n .nil
         | _ => Scry.Analysis.insertNat n
-            (Scry.Analysis.interAll (List.map (fun p => Scry.Analysis.lookupSet dom p) ps)));
+            (Scry.Analysis.interAll (Text.List.map (fun p => Scry.Analysis.lookupSet dom p) ps)));
     match Scry.Analysis.mapsSetEq g dom dom' with
     | .true => dom'
     | .false => Scry.Analysis.domLoop g k dom'
@@ -472,7 +472,7 @@ structure Scry.Analysis.DataDep where
   var : Nat
 
 def Scry.Analysis.memDep (d : Scry.Analysis.DataDep) (ds : List Scry.Analysis.DataDep) : Bool :=
-  List.any (fun e => Bool.and (Nat.beq d.from e.from) (Nat.beq d.to e.to)) ds
+  Text.List.any (fun e => Bool.and (Nat.beq d.from e.from) (Nat.beq d.to e.to)) ds
 
 def Scry.Analysis.insertDep (d : Scry.Analysis.DataDep) (ds : List Scry.Analysis.DataDep) : List Scry.Analysis.DataDep :=
   match Scry.Analysis.memDep d ds with
@@ -482,14 +482,14 @@ def Scry.Analysis.insertDep (d : Scry.Analysis.DataDep) (ds : List Scry.Analysis
 def Scry.Analysis.depsAt (defs : List (Nat × Nat)) (g : Scry.Analysis.Fn) (ins : List (Nat × List Nat))
     (u : Nat) : List Scry.Analysis.DataDep :=
   Scry.Analysis.concatLists (fun v =>
-    List.map (fun d => Scry.Analysis.DataDep.mk d u v)
-      (List.filter (fun d => Scry.Analysis.defHas defs d v) (Scry.Analysis.lookupSet ins u)))
+    Text.List.map (fun d => Scry.Analysis.DataDep.mk d u v)
+      (Text.List.filter (fun d => Scry.Analysis.defHas defs d v) (Scry.Analysis.lookupSet ins u)))
     (Scry.Analysis.usesAt g u)
 
 /-- Flow-dependence (def-use) edges, deduplicated. -/
 def Scry.Analysis.dataDeps (g : Scry.Analysis.Fn) (defs : List (Nat × Nat))
     (ins : List (Nat × List Nat)) : List Scry.Analysis.DataDep :=
-  List.foldr (fun d acc => Scry.Analysis.insertDep d acc) .nil
+  Text.List.foldr (fun d acc => Scry.Analysis.insertDep d acc) .nil
     (Scry.Analysis.concatLists (fun u => Scry.Analysis.depsAt defs g ins u) (Scry.Analysis.range g.count))
 
 -- ## A block-level reaching-definitions pass (the production path)
@@ -503,7 +503,7 @@ def Scry.Analysis.flowEmpty : WordMap.U64Map (List Nat) := WordMap.U64Map.empty
 def Scry.Analysis.flowUnionInto (dst src : WordMap.U64Map (List Nat)) : WordMap.U64Map (List Nat) :=
   WordMap.U64Map.foldl (fun acc k vs =>
     let old := WordMap.U64Map.findD acc k List.nil;
-    let merged := List.foldl (fun s v => Scry.Analysis.insertNat v s) old vs;
+    let merged := Text.List.foldl (fun s v => Scry.Analysis.insertNat v s) old vs;
     WordMap.U64Map.insert acc k merged) dst src
 
 /-- Set equality of two flow maps (one entry per register, sets of def points). -/
@@ -518,24 +518,24 @@ involved, so a collision cannot drop a real def-use edge. -/
 def Scry.Analysis.depAdd (m : WordMap.U64Map (List (Nat × Nat))) (d : Scry.Analysis.DataDep) :
     WordMap.U64Map (List (Nat × Nat)) :=
   let old := WordMap.U64Map.findD m (Scry.Analysis.u64 d.from) List.nil;
-  match List.any (fun p => Bool.and (Nat.beq p.1 d.to) (Nat.beq p.2 d.var)) old with
+  match Text.List.any (fun p => Bool.and (Nat.beq p.1 d.to) (Nat.beq p.2 d.var)) old with
   | .true => m
   | .false => WordMap.U64Map.insert m (Scry.Analysis.u64 d.from) (List.cons (d.to, d.var) old)
 
 /-- Every edge of the deduplicating map, as `Scry.Analysis.DataDep`s. -/
 def Scry.Analysis.depFlatten (m : WordMap.U64Map (List (Nat × Nat))) : List Scry.Analysis.DataDep :=
   WordMap.U64Map.foldl (fun acc from edges =>
-    List.foldl (fun acc2 e => List.cons (Scry.Analysis.DataDep.mk (Word.UIntN.toNat from) e.1 e.2) acc2)
+    Text.List.foldl (fun acc2 e => List.cons (Scry.Analysis.DataDep.mk (Word.UIntN.toNat from) e.1 e.2) acc2)
       acc edges) List.nil m
 
 /-- `(point, var)` extra definitions grouped by point (a tainted parameter at the
 entry, or an argument a source/sanitiser writes at a call). -/
 def Scry.Analysis.extraByPoint (defs : List (Nat × Nat)) : WordMap.U64Map (List Nat) :=
-  List.foldl (fun m d => Scry.Analysis.mapListPush m d.1 d.2) WordMap.U64Map.empty defs
+  Text.List.foldl (fun m d => Scry.Analysis.mapListPush m d.1 d.2) WordMap.U64Map.empty defs
 
 /-- Insert the definitions at `p` for the registers in `vs`. -/
 def Scry.Analysis.flowDefine (m : WordMap.U64Map (List Nat)) (vs : List Nat) (p : Nat) : WordMap.U64Map (List Nat) :=
-  List.foldl (fun a v => WordMap.U64Map.insert a (Scry.Analysis.u64 v) (List.cons p List.nil)) m vs
+  Text.List.foldl (fun a v => WordMap.U64Map.insert a (Scry.Analysis.u64 v) (List.cons p List.nil)) m vs
 
 /-- One block's transfer: starting from the reaching-definition map at the block entry,
 walk its statements (uses first, then the definition kills and adds `p`), then its
@@ -545,7 +545,7 @@ def Scry.Analysis.blockTransferGo : List Scry.Wil.Stmt → Nat → WordMap.U64Ma
   | .nil, _, mm, _, es => (mm, es)
   | .cons s rest, p, mm, ex, es =>
     let useEdges := Scry.Analysis.concatLists (fun v =>
-      List.map (fun d => Scry.Analysis.DataDep.mk d p v)
+      Text.List.map (fun d => Scry.Analysis.DataDep.mk d p v)
         (WordMap.U64Map.findD mm (Scry.Analysis.u64 v) List.nil)) (Scry.Analysis.stmtUses s);
     let m1 := Scry.Analysis.flowDefine mm (Scry.Analysis.stmtDefs s) p;
     let m2 := Scry.Analysis.flowDefine m1 (Scry.Analysis.mapListGet ex p) p;
@@ -556,7 +556,7 @@ def Scry.Analysis.blockTransfer (block : Scry.Wil.Block) (base : Nat) (m : WordM
   let (m1, es) := Scry.Analysis.blockTransferGo block.stmts base m extra List.nil;
   let tp := Nat.add base (List.length block.stmts);
   let termEdges := Scry.Analysis.concatLists (fun v =>
-    List.map (fun d => Scry.Analysis.DataDep.mk d tp v)
+    Text.List.map (fun d => Scry.Analysis.DataDep.mk d tp v)
       (WordMap.U64Map.findD m1 (Scry.Analysis.u64 v) List.nil)) (Scry.Analysis.termUses block.term);
   let m2 := Scry.Analysis.flowDefine m1 (Scry.Analysis.mapListGet extra tp) tp;
   (m2, List.append termEdges es)
@@ -575,21 +575,21 @@ partial def Scry.Analysis.flowBlocksGo (g : Scry.Analysis.Fn) (extra : WordMap.U
     let queued1 := WordMap.U64Map.erase queued (Scry.Analysis.u64 b);
     let inMap : WordMap.U64Map (List Nat) :=
       if Nat.beq b (g.fn.entry.index) then Scry.Analysis.flowEmpty
-      else List.foldl (fun acc p =>
+      else Text.List.foldl (fun acc p =>
           Scry.Analysis.flowUnionInto acc (WordMap.U64Map.findD outs (Scry.Analysis.u64 p) Scry.Analysis.flowEmpty))
         Scry.Analysis.flowEmpty (Scry.Analysis.mapListGet g.blockPreds b);
     let block := WordMap.U64Map.findD g.blockMap (Scry.Analysis.u64 b)
       (Scry.Wil.Block.mk List.nil (Scry.Wil.Term.unreachable Scry.Wil.noSpan));
     let base := WordMap.U64Map.findD g.baseMap (Scry.Analysis.u64 b) 0;
     let (out, newDeps) := Scry.Analysis.blockTransfer block base inMap extra;
-    let deps1 := List.foldl Scry.Analysis.depAdd deps newDeps;
+    let deps1 := Text.List.foldl Scry.Analysis.depAdd deps newDeps;
     let old := WordMap.U64Map.findD outs (Scry.Analysis.u64 b) Scry.Analysis.flowEmpty;
     match Scry.Analysis.flowMapEq out old with
     | .true => Scry.Analysis.flowBlocksGo g extra rest queued1 outs deps1
     | .false =>
       let outs1 := WordMap.U64Map.insert outs (Scry.Analysis.u64 b) out;
       let succs := Scry.Analysis.mapListGet g.blockSuccs b;
-      let (work2, queued2) := List.foldl (fun (acc : List Nat × WordMap.U64Map Unit) s =>
+      let (work2, queued2) := Text.List.foldl (fun (acc : List Nat × WordMap.U64Map Unit) s =>
           match WordMap.U64Map.contains acc.2 (Scry.Analysis.u64 s) with
           | .true => acc
           | .false => (List.cons s acc.1, WordMap.U64Map.insert acc.2 (Scry.Analysis.u64 s) ())) (rest, queued1) succs;
@@ -600,7 +600,7 @@ reaching-definition table is materialised). `extra` are the same caller-supplied
 definitions `Scry.Analysis.defsOfWith` takes. -/
 def Scry.Analysis.dataDepsFlow (g : Scry.Analysis.Fn) (extra : List (Nat × Nat)) : List Scry.Analysis.DataDep :=
   let blocks := Scry.Analysis.range (List.length g.fn.blocks);
-  let queued := List.foldl (fun m b => WordMap.U64Map.insert m (Scry.Analysis.u64 b) ()) WordMap.U64Map.empty blocks;
+  let queued := Text.List.foldl (fun m b => WordMap.U64Map.insert m (Scry.Analysis.u64 b) ()) WordMap.U64Map.empty blocks;
   let (ignored, deps) := Scry.Analysis.flowBlocksGo g (Scry.Analysis.extraByPoint extra) blocks queued
     WordMap.U64Map.empty WordMap.U64Map.empty;
   Scry.Analysis.depFlatten deps
@@ -621,7 +621,7 @@ structure Scry.Analysis.FnInfo where
 def Scry.Analysis.depKey (to var : Nat) : Word.U64 := Word.U64.ofNat (Nat.add (Nat.mul to 4294967296) var)
 
 def Scry.Analysis.depIdxOf (deps : List Scry.Analysis.DataDep) : WordMap.U64Map (List Nat) :=
-  List.foldl (fun m d => Scry.Analysis.mapListPush m (Word.UIntN.toNat (Scry.Analysis.depKey d.to d.var)) d.from)
+  Text.List.foldl (fun m d => Scry.Analysis.mapListPush m (Word.UIntN.toNat (Scry.Analysis.depKey d.to d.var)) d.from)
     WordMap.U64Map.empty deps
 
 def Scry.Analysis.fnInfoWith (fn : Scry.Wil.Func) (extraDefs : List (Nat × Nat)) : Scry.Analysis.FnInfo :=
@@ -650,13 +650,13 @@ def Scry.Analysis.fnInfoFlowWith (fn : Scry.Wil.Func) (extraDefs : List (Nat × 
   Scry.Analysis.fnInfoFlowWithG (Scry.Analysis.flatten fn) extraDefs
 
 def Scry.Analysis.flowPairs (info : Scry.Analysis.FnInfo) : List (Nat × Nat) :=
-  List.map (fun d => (d.from, d.to)) info.deps
+  Text.List.map (fun d => (d.from, d.to)) info.deps
 
 /-- The reaching definitions of register `v` at point `n`. -/
 def Scry.Analysis.rdForVar (defs : List (Nat × Nat)) (rd : List (Nat × List Nat))
     (n v : Nat) : List Nat :=
-  List.filter (fun d => Scry.Analysis.defHas defs d v) (Scry.Analysis.lookupSet rd n)
+  Text.List.filter (fun d => Scry.Analysis.defHas defs d v) (Scry.Analysis.lookupSet rd n)
 
 /-- Whether the PDG has a data edge from point `a` to point `b`. -/
 def Scry.Analysis.flowHas (info : Scry.Analysis.FnInfo) (a b : Nat) : Bool :=
-  List.any (fun d => Bool.and (Nat.beq d.from a) (Nat.beq d.to b)) info.deps
+  Text.List.any (fun d => Bool.and (Nat.beq d.from a) (Nat.beq d.to b)) info.deps

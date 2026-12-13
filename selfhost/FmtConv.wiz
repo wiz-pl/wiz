@@ -74,7 +74,7 @@ partial def convCats : List Cat → List Elab.Format
   | .nil => .nil
   | .cons (.mk name ls ts) rest =>
     List.append
-      (List.append (List.map (convLeading name) ls) (List.map (convTrailing name) ts))
+      (List.append (Text.List.map (convLeading name) ls) (Text.List.map (convTrailing name) ts))
       (convCats rest)
 
 /-! ### Syntax with spans -/

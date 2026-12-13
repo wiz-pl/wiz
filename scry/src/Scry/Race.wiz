@@ -80,7 +80,7 @@ partial def Scry.Race.raceLoop (g : Scry.Analysis.Fn) (fuel : Nat) (ins : List (
       | .true => .nil
       | .false => match Scry.Analysis.predsOf g n with
         | .nil => .nil
-        | preds => Scry.Analysis.interAll (List.map (fun p => Scry.Analysis.lookupSet outs p) preds));
+        | preds => Scry.Analysis.interAll (Text.List.map (fun p => Scry.Analysis.lookupSet outs p) preds));
     match Scry.Analysis.mapsSetEq g ins ins' with
     | .true => ins'
     | .false => Scry.Race.raceLoop g k ins'
@@ -125,9 +125,9 @@ structure Scry.Race.RaceFinding where
 def Scry.Race.RaceFinding.show (f : Scry.Race.RaceFinding) : String :=
   "data race in " ++ f.func ++ ": " ++
   (match f.writeA with | .true => "store" | .false => "load") ++
-  " at point " ++ Nat.repr f.pointA ++ " and " ++
+  " at point " ++ Text.Nat.repr f.pointA ++ " and " ++
   (match f.writeB with | .true => "store" | .false => "load") ++
-  " at point " ++ Nat.repr f.pointB ++ " on register " ++ Nat.repr f.key
+  " at point " ++ Text.Nat.repr f.pointB ++ " on register " ++ Text.Nat.repr f.key
 
 /-- Every unprotected conflicting pair of accesses in a function, in point order. -/
 def Scry.Race.raceConflicts (fn : Scry.Wil.Func) (ls : List (Nat × List Nat))
@@ -139,7 +139,7 @@ def Scry.Race.raceConflicts (fn : Scry.Wil.Func) (ls : List (Nat × List Nat))
       | .false => .nil
       | .true => match Bool.or a.write b.write with
         | .false => .nil
-        | .true => match List.isEmpty
+        | .true => match Text.List.isEmpty
             (Scry.Analysis.interNat (Scry.Analysis.lookupSet ls a.point) (Scry.Analysis.lookupSet ls b.point)) with
           | .false => .nil
           | .true => .cons (Scry.Race.RaceFinding.mk fn.name a.point b.point a.key
@@ -171,7 +171,7 @@ def Scry.Race.raceDirectTargets (p : Scry.Wil.Program) : List String :=
 
 def Scry.Race.countName (x : String) : List String → Nat
   | .nil => 0
-  | .cons y ys => match String.eq y x with
+  | .cons y ys => match Text.String.eq y x with
     | .true => Nat.succ (Scry.Race.countName x ys)
     | .false => Scry.Race.countName x ys
 
@@ -202,4 +202,4 @@ def Scry.Race.raceHas (p : Scry.Wil.Program) : Bool :=
   | .cons _ _ => .true
 
 def Scry.Race.raceReport (p : Scry.Wil.Program) : String :=
-  String.intercalate "\n" (List.map Scry.Race.RaceFinding.show (Scry.Race.raceFindings p))
+  Text.String.intercalate "\n" (Text.List.map Scry.Race.RaceFinding.show (Scry.Race.raceFindings p))

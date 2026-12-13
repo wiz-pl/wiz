@@ -11,7 +11,7 @@ import Web.Widget
 
 -- The callback a notebook author writes: Optic.set the value of the widget that fired.
 def onEvent (e : Web.Widget.Event) (ws : List Web.Widget.Widget) : List Web.Widget.Widget :=
-  List.map (fun w => match String.eq w.id e.widget with
+  Text.List.map (fun w => match Text.String.eq w.id e.widget with
     | .true => Web.Widget.setValue w e.value
     | .false => w) ws
 
@@ -44,8 +44,8 @@ def fields : List (String × Json) := [
   Json.field "editOld" (str (Web.Widget.html widgets)),
   Json.field "editNew" (str (Web.Widget.html edited)),
   Json.field "editPatches" (Web.Widget.patches widgets edited),
-  Json.field "deterministic" (jbool (String.eq (Web.Widget.display widgets) (Web.Widget.display widgets))),
-  Json.field "keys" (Json.mkArr (List.map (fun (w : Web.Widget.Widget) => str w.id) widgets))
+  Json.field "deterministic" (jbool (Text.String.eq (Web.Widget.display widgets) (Web.Widget.display widgets))),
+  Json.field "keys" (Json.mkArr (Text.List.map (fun (w : Web.Widget.Widget) => str w.id) widgets))
 ]
 
 def main : IO Unit := do

@@ -177,7 +177,7 @@ def Scry.Registry.analysisLabels : Scry.Registry.AnalysisTable → List String
 
 /-- Whether `sp` implements the pack's `check` name. -/
 def Scry.Registry.analysisHandles (sp : Scry.Registry.AnalysisSpec) (check : String) : Bool :=
-  List.any (fun c => String.eq c check) sp.checks
+  Text.List.any (fun c => Text.String.eq c check) sp.checks
 
 /-- Whether any row in `reg` implements `check`: the selection rule both the pipeline and
 the unknown-check test use. (The row itself is not returned: `Option AnalysisSpec` would
@@ -191,7 +191,7 @@ def Scry.Registry.implements (reg : Scry.Registry.AnalysisTable) (check : String
 
 /-- Whether the pack selects this analysis (by any of its checks). -/
 def Scry.Registry.specSelected (pack : Scry.RulePack) (sp : Scry.Registry.AnalysisSpec) : Bool :=
-  List.any (fun c => match pack.memoryRuleFor c with
+  Text.List.any (fun c => match pack.memoryRuleFor c with
     | .some _ => .true
     | .none => .false) sp.checks
 
@@ -235,24 +235,24 @@ def Scry.Registry.runAnalyses (reg : Scry.Registry.AnalysisTable) (models : Scry
 
 /-- The `check` names the pack's memory rules select, deduplicated in pack order. -/
 def Scry.Registry.ruleCheckNames (p : Scry.RulePack) : List String :=
-  List.foldl (fun acc c =>
-    match List.any (fun d => String.eq d c) acc with
+  Text.List.foldl (fun acc c =>
+    match Text.List.any (fun d => Text.String.eq d c) acc with
     | .true => acc
     | .false => List.append acc (List.cons c .nil)) .nil
-    (List.map (fun m => m.check) (Scry.RulePack.memoryRules p))
+    (Text.List.map (fun m => m.check) (Scry.RulePack.memoryRules p))
 
 /-- Check names a pack selects that no registry row implements: a **loud** skip. -/
 def Scry.Registry.unknownChecks (reg : Scry.Registry.AnalysisTable) (pack : Scry.RulePack) :
     List String :=
-  List.filter (fun c => Bool.not (Scry.Registry.implements reg c)) (Scry.Registry.ruleCheckNames pack)
+  Text.List.filter (fun c => Bool.not (Scry.Registry.implements reg c)) (Scry.Registry.ruleCheckNames pack)
 
 /-- `a, b, c` for diagnostics. -/
 def Scry.Registry.checksText (cs : List String) : String :=
-  String.intercalate ", " cs
+  Text.String.intercalate ", " cs
 
 /-- The checks of `sp` that no earlier row claimed. -/
 def Scry.Registry.freshChecks (claimed : List String) (sp : Scry.Registry.AnalysisSpec) : List String :=
-  List.filter (fun c => Bool.not (List.any (fun d => String.eq d c) claimed)) sp.checks
+  Text.List.filter (fun c => Bool.not (Text.List.any (fun d => Text.String.eq d c) claimed)) sp.checks
 
 /-- Walk the table, carrying the checks already claimed by earlier rows; a row with no
 fresh check can never be selected. The table is the first argument so the structural
@@ -296,10 +296,10 @@ def Scry.Registry.registryProblems (reg : Scry.Registry.AnalysisTable) (pack : S
     List String :=
   let r := Scry.Registry.checkRegistry reg pack;
   List.append
-    (List.map (fun c => "rule pack selects check `" ++ c
+    (Text.List.map (fun c => "rule pack selects check `" ++ c
       ++ "` but no analysis is registered for it (registered: "
       ++ Scry.Registry.checksText (Scry.Registry.registeredChecks reg) ++ ")") r.unknown)
-    (List.map (fun u => "analysis `" ++ u
+    (Text.List.map (fun u => "analysis `" ++ u
       ++ "` is registered but unreachable (no check of its own: empty, or every check "
       ++ "claimed by an earlier row)") r.unreachable)
 
@@ -308,6 +308,6 @@ def Scry.Registry.registryProblems (reg : Scry.Registry.AnalysisTable) (pack : S
 they report a pack/registry disagreement here instead of silently running fewer analyses.
 The CLI checks `Scry.Registry.registryProblems` before analysing and fails instead. -/
 def Scry.Registry.registryWarnings (pack : Scry.RulePack) : List Scry.RuleTaint.MemWarning :=
-  List.map (fun problem =>
+  Text.List.map (fun problem =>
     Scry.RuleTaint.memWarning Scry.RuleTaint.MemWarnKind.registry "<rules>" 0 problem)
     (Scry.Registry.registryProblems Scry.Registry.analyses pack)

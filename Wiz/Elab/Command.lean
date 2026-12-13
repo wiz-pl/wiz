@@ -2675,7 +2675,7 @@ partial def elabCommand (cmd : Syntax) : StateM (CommandState R) Unit := do
     let isProp := match (s.globals.find? T).map (fun d => (peelPis d.type).2) with
       | some (.sort l) => l.isZero
       | _ => false
-    if isProp && (C == "BEq" || C == "Repr") then
+    if isProp && (C == "Text.BEq" || C == "Text.Repr") then
       report .error info s!"cannot derive {C} for the inductive proposition {T}: \
 a proposition is not data (proofs are erased and all its proofs are definitionally equal)"
     else match s.derivers.lookup C with
@@ -4471,7 +4471,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     -- the term's type; otherwise the instance search's own message is reported.
     let reprStx : Syntax :=
       .node {} "term.app"
-        #[.node {} "term.ident" #[.ident {} "Repr.repr"], .node {} "null" #[cmd.getArg 1]]
+        #[.node {} "term.ident" #[.ident {} "Text.Repr.repr"], .node {} "null" #[cmd.getArg 1]]
     match r with
     | .error e => reportErr e
     | .ok t =>
@@ -4479,7 +4479,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
       let t := if t.hasHole then (Mark.infer { globals := s.globals, sortsOnly := true } t).1 else t
       let ctx : Ctx R := { globals := s.globals, proof := true }
       let reprR : Except (ElabError R) (Term R) :=
-        if s.globals.contains "Repr.repr" then
+        if s.globals.contains "Text.Repr.repr" then
           (runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
             let (t, _) ← Elab.infer {} reprStx
             solveSortConstraints

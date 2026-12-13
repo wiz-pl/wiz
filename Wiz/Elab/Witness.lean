@@ -104,8 +104,8 @@ partial def witness (ix : HeadIndex) (ctx : LocalCtx R) (ty : VTy R) (fuel : Nat
   | _ =>
     if names.isEmpty then return none
     -- `Inhabited.default`, when an instance resolves
-    if g.contains "Inhabited.default" && (← get).classes.any (·.name == "Inhabited") then
-      if let some t ← applyConst ix ctx ty "Inhabited.default" fuel then return some t
+    if g.contains "Text.Inhabited.default" && (← get).classes.any (·.name == "Text.Inhabited") then
+      if let some t ← applyConst ix ctx ty "Text.Inhabited.default" fuel then return some t
     -- constants whose type ends in one of the names: constructors first
     for n in names do
       for c in ix.getD n #[] do

@@ -4,12 +4,12 @@ import WordMap
 # Scry.Index
 
 The one string-keyed symbol index (`import Scry.Index`). Every layer that used to answer
-"which function/site/result/model is called `name`?" with `List.find` builds its lookup
+"which function/site/result/model is called `name`?" with `Text.List.find` builds its lookup
 once here and passes it down; the representation is private to this module.
 
 `Scry.Index.NameMap V` is a hash-bucketed map from `String` to `V`. The bucket key is an
 FNV-1a hash of the name and each bucket keeps the names it holds, so a collision only
-makes the bucket longer and equality is always decided by `String.eq` (the same shape
+makes the bucket longer and equality is always decided by `Text.String.eq` (the same shape
 `Scry.TupleRel`'s hash index uses). A compiled `WordMap.U64Map` is the native open-addressing
 table; the kernel/interpreter model is its sorted `PMap`, so a lookup is O(log n) there
 and expected O(1) in a `grail` build.
@@ -27,12 +27,12 @@ second representation.
 -/
 
 /-- FNV-1a over a string's code points, starting from the offset basis. A hash is only a
-bucket selector: `Scry.Index.NameMap` compares the stored names with `String.eq`, so a
+bucket selector: `Scry.Index.NameMap` compares the stored names with `Text.String.eq`, so a
 collision cannot change an answer. -/
 def Scry.Index.hashName (s : String) : Word.U64 :=
-  List.foldl (fun h c =>
+  Text.List.foldl (fun h c =>
     Word.UIntN.mul (Word.UIntN.xor h (Word.U64.ofNat (Char.code c))) (Word.U64.ofNat 1099511628211))
-    (Word.U64.ofNat 14695981039346656037) (String.chars s)
+    (Word.U64.ofNat 14695981039346656037) (Text.String.chars s)
 
 /-- A string-keyed map. The `buckets` field is private to this module's operations; the
 stored lists are the authoritative values. Insertion prepends to a bucket, so building
@@ -54,7 +54,7 @@ def Scry.Index.NameMap.insert {V : Type} (m : Scry.Index.NameMap V) (k : String)
 def Scry.Index.NameMap.find {V : Type} (m : Scry.Index.NameMap V) (k : String) : Option V :=
   match WordMap.U64Map.find m.buckets (Scry.Index.hashName k) with
   | .none => .none
-  | .some b => match List.find (fun p => String.eq p.1 k) b with
+  | .some b => match Text.List.find (fun p => Text.String.eq p.1 k) b with
     | .none => .none
     | .some p => .some p.2
 
@@ -62,7 +62,7 @@ def Scry.Index.NameMap.find {V : Type} (m : Scry.Index.NameMap V) (k : String) :
 def Scry.Index.NameMap.findAll {V : Type} (m : Scry.Index.NameMap V) (k : String) : List V :=
   match WordMap.U64Map.find m.buckets (Scry.Index.hashName k) with
   | .none => .nil
-  | .some b => List.map (fun p => p.2) (List.filter (fun p => String.eq p.1 k) b)
+  | .some b => Text.List.map (fun p => p.2) (Text.List.filter (fun p => Text.String.eq p.1 k) b)
 
 /-- Whether `k` has at least one entry. -/
 def Scry.Index.NameMap.contains {V : Type} (m : Scry.Index.NameMap V) (k : String) : Bool :=
@@ -71,9 +71,9 @@ def Scry.Index.NameMap.contains {V : Type} (m : Scry.Index.NameMap V) (k : Strin
   | .some _ => .true
 
 /-- Build from `(key, value)` entries. `foldr` gives each bucket the input order, so
-`find` and `findAll` agree with an equivalent `List.find`/`List.filter`. -/
+`find` and `findAll` agree with an equivalent `Text.List.find`/`Text.List.filter`. -/
 def Scry.Index.NameMap.fromList {V : Type} (xs : List (String × V)) : Scry.Index.NameMap V :=
-  List.foldr (fun p m => Scry.Index.NameMap.insert m p.1 p.2) Scry.Index.NameMap.empty xs
+  Text.List.foldr (fun p m => Scry.Index.NameMap.insert m p.1 p.2) Scry.Index.NameMap.empty xs
 
 /-- One project symbol, the shape `Scry.Project.Symbol` carries (kept here so the index
 does not depend on the IO project module). -/
@@ -92,8 +92,8 @@ structure Scry.Index.SymbolIndex where
 
 def Scry.Index.indexSymbols (syms : List Scry.Index.SymbolEntry) : Scry.Index.SymbolIndex :=
   Scry.Index.SymbolIndex.mk
-    (Scry.Index.NameMap.fromList (List.map (fun s => (s.name, s)) syms))
-    (Scry.Index.NameMap.fromList (List.map (fun s => (s.qualified, s)) syms))
+    (Scry.Index.NameMap.fromList (Text.List.map (fun s => (s.name, s)) syms))
+    (Scry.Index.NameMap.fromList (Text.List.map (fun s => (s.qualified, s)) syms))
 
 partial def Scry.Index.pathEntriesGo (i : Nat) : List String → List (String × Nat)
   | .nil => .nil

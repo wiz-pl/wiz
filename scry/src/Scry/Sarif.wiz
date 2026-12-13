@@ -84,7 +84,7 @@ structure Scry.Sarif.OriginEntry where
 def Scry.Sarif.OriginMap : Type := List Scry.Sarif.OriginEntry
 
 def Scry.Sarif.originAt (m : Scry.Sarif.OriginMap) (func : String) (point : Nat) : Option Scry.Sarif.Origin :=
-  match List.find (fun e => Bool.and (String.eq e.func func) (Nat.beq e.point point)) m with
+  match Text.List.find (fun e => Bool.and (Text.String.eq e.func func) (Nat.beq e.point point)) m with
   | .none => .none
   | .some e => .some e.origin
 
@@ -160,22 +160,22 @@ def Scry.Sarif.locationJson (m : Scry.Sarif.OriginMap) (func : String) (point : 
   | .none => Scry.Sarif.logicalLocationJson func point
 
 def Scry.Sarif.sinkListJson (r : Scry.TaintRule) : Json :=
-  Json.mkArr (List.map (fun s => match s.arg with
+  Json.mkArr (Text.List.map (fun s => match s.arg with
     | .one k => Json.mkObj
         [("name", Json.mkStr s.name), ("argument", Json.ofNat k)]
     | .any => Json.mkObj
         [("name", Json.mkStr s.name), ("argument", Json.mkStr "any")]) r.sinks)
 
 def Scry.Sarif.sourceListJson (r : Scry.TaintRule) : Json :=
-  Json.mkArr (List.map (fun p => Json.mkObj
+  Json.mkArr (Text.List.map (fun p => Json.mkObj
     [("name", Json.mkStr p.1), ("part", Json.mkStr (Scry.ArgRef.show p.2))]) r.sources)
 
 def Scry.Sarif.sanListJson (r : Scry.TaintRule) : Json :=
-  Json.mkArr (List.map (fun p => Json.mkObj
+  Json.mkArr (Text.List.map (fun p => Json.mkObj
     [("name", Json.mkStr p.1), ("part", Json.mkStr (Scry.ArgRef.show p.2))]) r.sanitisers)
 
 def Scry.Sarif.callListJson (r : Scry.ForbiddenRule) : Json :=
-  Json.mkArr (List.map (fun c => Json.mkStr c) r.calls)
+  Json.mkArr (Text.List.map (fun c => Json.mkStr c) r.calls)
 
 /-- A stable, **namespaced** SARIF rule id: `scry/<lang>/<pack rule id>`, where `lang` is
 the run's frontend (`c`, `cs`). The namespace keeps Scry's ids distinct from CodeQL's
@@ -215,7 +215,7 @@ def Scry.Sarif.ruleIndexFrom (rs : List Scry.PackRule) (id : String) (i : Nat) :
   match rs with
   | .nil => 0
   | .cons r rest =>
-    if String.eq (Scry.PackRule.id r) id then i else Scry.Sarif.ruleIndexFrom rest id (Nat.succ i)
+    if Text.String.eq (Scry.PackRule.id r) id then i else Scry.Sarif.ruleIndexFrom rest id (Nat.succ i)
 
 def Scry.Sarif.ruleIndexOf (pack : Scry.RulePack) (id : String) : Nat :=
   Scry.Sarif.ruleIndexFrom pack.rules id 0
@@ -418,10 +418,10 @@ no budget note: a partial run can never look complete to a consumer that checks 
 that flag, and the notes carry the reason. -/
 def Scry.Sarif.invocationJson (notes : List Scry.Budget.BudgetNote) : Json :=
   Json.mkObj
-    [ ("executionSuccessful", Json.mkBool (List.isEmpty notes))
-    , ("toolExecutionNotifications", Json.mkArr (List.map Scry.Sarif.notificationJson notes))
+    [ ("executionSuccessful", Json.mkBool (Text.List.isEmpty notes))
+    , ("toolExecutionNotifications", Json.mkArr (Text.List.map Scry.Sarif.notificationJson notes))
     , ("properties", Json.mkObj
-        [ ("truncated", Json.mkBool (Bool.not (List.isEmpty notes)))
+        [ ("truncated", Json.mkBool (Bool.not (Text.List.isEmpty notes)))
         , ("budgetNotes", Json.ofNat (List.length notes)) ]) ]
 
 /-- **The** SARIF log assembler: the tool driver with the pack's rule descriptors, an
@@ -430,7 +430,7 @@ written result objects, and the run-level budget notes. `lang` is the run's fron
 namespaces the driver's rule ids. `sarifLog` is the complete-run case. -/
 def Scry.Sarif.sarifLogWithNotes (lang : String) (tool : String) (pack : Scry.RulePack)
     (artifacts : List Json) (results : List Json) (notes : List Scry.Budget.BudgetNote) : Json :=
-  let rules := Json.mkArr (List.map (Scry.Sarif.ruleJson lang) pack.rules);
+  let rules := Json.mkArr (Text.List.map (Scry.Sarif.ruleJson lang) pack.rules);
   let driver := Json.mkObj [ ("name", Json.mkStr tool)
     , ("version", Json.mkStr "0.1.0")
     , ("informationUri", Json.mkStr "https://github.com/wiz-pl/wiz")
@@ -472,9 +472,9 @@ run-level notifications. Promoting here, rather than only in a second call path,
 an existing `renderSarifWithBaselines` caller honest: a truncated run cannot lose its
 notice just because the note was passed as a result. -/
 def Scry.Sarif.budgetNotesOfResults (results : List Json) : List Scry.Budget.BudgetNote :=
-  List.foldr (fun (j : Json) (acc : List Scry.Budget.BudgetNote) =>
+  Text.List.foldr (fun (j : Json) (acc : List Scry.Budget.BudgetNote) =>
     let id := Json.getStr j "ruleId";
-    match String.startsWith id "scry/budget/" with
+    match Text.String.startsWith id "scry/budget/" with
     | .true => List.cons (Scry.Budget.BudgetNote.mk id (Scry.Sarif.resultMessageText j)) acc
     | .false => acc) .nil results
 
@@ -482,7 +482,7 @@ def Scry.Sarif.budgetNotesOfResults (results : List Json) : List Scry.Budget.Bud
 it knows the primary line. -/
 def Scry.Sarif.sarifResultsWith (lang : String) (m : Scry.Sarif.OriginMap) (pack : Scry.RulePack)
     (findings : List Scry.Sarif.SarifFinding) (at : Scry.Sarif.LineTextAt) : List Json :=
-  List.map (fun r => Scry.Sarif.resultJsonFullLine lang m pack r.finding r.checked r.baseline
+  Text.List.map (fun r => Scry.Sarif.resultJsonFullLine lang m pack r.finding r.checked r.baseline
     (Scry.Sarif.findingLineText m at r.finding)) findings
 
 /-- **The** partial-run-aware log: findings, extra results, an optional line-text
@@ -513,12 +513,12 @@ def Scry.Sarif.sarifWithBaselinesNotes (lang : String) (tool : String) (m : Scry
 def Scry.Sarif.sarifWith (lang : String) (tool : String) (m : Scry.Sarif.OriginMap) (pack : Scry.RulePack)
     (findings : List (Scry.RuleFinding × Bool)) (extra : List Json) : Json :=
   Scry.Sarif.sarifWithBaselines lang tool m pack
-    (List.map (fun p => Scry.Sarif.SarifFinding.mk p.1 p.2 .none) findings) extra
+    (Text.List.map (fun p => Scry.Sarif.SarifFinding.mk p.1 p.2 .none) findings) extra
 
 /-- The SARIF log for these findings. `tool` names the driver ("scry"). -/
 def Scry.Sarif.sarif (lang : String) (tool : String) (m : Scry.Sarif.OriginMap) (pack : Scry.RulePack)
     (findings : List Scry.RuleFinding) : Json :=
-  Scry.Sarif.sarifWith lang tool m pack (List.map (fun f => (f, .false)) findings) .nil
+  Scry.Sarif.sarifWith lang tool m pack (Text.List.map (fun f => (f, .false)) findings) .nil
 
 /-- The SARIF JSON as text (compact; SARIF does not require pretty-printing). -/
 def Scry.Sarif.renderSarif (lang : String) (tool : String) (m : Scry.Sarif.OriginMap)
@@ -544,7 +544,7 @@ def Scry.Sarif.renderSarifPartialWith (lang : String) (tool : String) (m : Scry.
     (pack : Scry.RulePack) (findings : List (Scry.RuleFinding × Bool))
     (extra : List Json) (notes : List Scry.Budget.BudgetNote) : String :=
   Json.render (Scry.Sarif.sarifWithBaselinesNotes lang tool m pack
-    (List.map (fun p => Scry.Sarif.SarifFinding.mk p.1 p.2 .none) findings) extra notes)
+    (Text.List.map (fun p => Scry.Sarif.SarifFinding.mk p.1 p.2 .none) findings) extra notes)
 
 /-- `Scry.Sarif.renderSarifWithBaselines` with a line-text provider, for the exact GitHub
 `primaryLocationLineHash`. -/

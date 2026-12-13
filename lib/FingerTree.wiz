@@ -403,7 +403,7 @@ def FingerTree.Seq.popFront {A : Type} (s : FingerTree.Seq A) : Option (FingerTr
     | .node2 _ _ _ => .none
     | .node3 _ _ _ _ => .none
 /-- The sequence of a list. -/
-def FingerTree.Seq.ofList {A : Type} (l : List A) : FingerTree.Seq A := FingerTree.FT.ofList (List.map (fun a => FingerTree.Elem.base a) l)
+def FingerTree.Seq.ofList {A : Type} (l : List A) : FingerTree.Seq A := FingerTree.FT.ofList (Text.List.map (fun a => FingerTree.Elem.base a) l)
 
 /-- Catenate two trees at the same level: one deferred node (O(1)); `get` descends by
 the children's cached sizes. An empty operand is harmless (`cat` is transparent to
@@ -750,7 +750,7 @@ def FingerTree.Seq.toList_ofList {A : Type} : (l : List A) → FingerTree.Seq.to
   | .nil => rfl
   | .cons x xs =>
     Logic.Eq.trans
-      (FingerTree.FT.toList_pushFront (FingerTree.FT.ofList (List.map (fun a => FingerTree.Elem.base a) xs)) (.base x))
+      (FingerTree.FT.toList_pushFront (FingerTree.FT.ofList (Text.List.map (fun a => FingerTree.Elem.base a) xs)) (.base x))
       (Logic.Eq.congrArg (fun z => List.append (FingerTree.elemToList (.base x)) z) (FingerTree.Seq.toList_ofList xs))
 
 /-- **The catenation law.** `FingerTree.Seq.append` reads as the two readings concatenated: one

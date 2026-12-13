@@ -21,8 +21,8 @@ def yes (b : Bool) : String := match b with
 -- value simulation = netlist simulation (hash-consed and naive) = fast simulation
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
-    (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
+  Bool.and (Text.BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
+    (Bool.and (Text.BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (Text.BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 def allTrue : List Bool → Bool
   | .nil => .true
@@ -30,7 +30,7 @@ def allTrue : List Bool → Bool
 
 def units (n : Nat) : List Nat := Hdl.Core.upto n 0
 
-def eqNatList (xs ys : List Nat) : Bool := BEq.beq xs ys
+def eqNatList (xs ys : List Nat) : Bool := Text.BEq.beq xs ys
 
 def bitAt (m k : Nat) : Bool :=
   Nat.beq (Nat.mod (Nat.div m (Nat.pow 2 k)) 2) 1

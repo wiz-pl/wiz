@@ -268,7 +268,7 @@ def regionsGroup : Group where
           "def coprodPrism : Optic.PrismP (Optic.Coprod Nat Bool) (Optic.Coprod Nat Bool) Nat Nat :=\n" ++
           "  Optic.prism (fun c => match c with | .inl a => .inl a | .inr b => .inr (.inr b)) (fun a => .inl a)\n" ++
           "def showC : Optic.Coprod Nat Bool → String\n" ++
-          "  | .inl n => \"inl \" ++ Nat.repr n\n  | .inr b => match b with | .true => \"inr true\" | .false => \"inr false\"\n" ++
+          "  | .inl n => \"inl \" ++ Text.Nat.repr n\n  | .inr b => match b with | .true => \"inr true\" | .false => \"inr false\"\n" ++
           "def somePrismTest {0 ρ : Region} (1 r : Region.Uniq ρ (Optic.Coprod Nat Bool)) : Region.Result1 Nat (Region.Uniq ρ (Optic.Coprod Nat Bool)) :=\n" ++
           "  match Region.MutOpt.ofPrism r coprodPrism with\n" ++
           "  | .some m => let 1 (x, m) := Region.Mut.peek m; let 1 u := Region.Mut.release (Region.Mut.set m 9); .ok x u\n" ++
@@ -277,8 +277,8 @@ def regionsGroup : Group where
           "  Region.Uniq.borrow Region.static (Optic.Coprod.inl 5) (fun ρ h l r => somePrismTest r)\n" ++
           "def tNone : Result (Nat × Optic.Coprod Nat Bool) :=\n" ++
           "  Region.Uniq.borrow Region.static (Optic.Coprod.inr Bool.true) (fun ρ h l r => somePrismTest r)\n" ++
-          "#term match tSome with | .ok (n, c) => \"some \" ++ Nat.repr n ++ \" \" ++ showC c | .err e => \"err\"\n" ++
-          "#term match tNone with | .ok (n, c) => \"none \" ++ Nat.repr n ++ \" \" ++ showC c | .err e => \"err\"\n" ++
+          "#term match tSome with | .ok (n, c) => \"some \" ++ Text.Nat.repr n ++ \" \" ++ showC c | .err e => \"err\"\n" ++
+          "#term match tNone with | .ok (n, c) => \"none \" ++ Text.Nat.repr n ++ \" \" ++ showC c | .err e => \"err\"\n" ++
           "def fstP : Optic.LensP (Optic.Pair2 Nat Nat) (Optic.Pair2 Nat Nat) Nat Nat := Optic.LensP.ofLens Optic.Pair2.fstL\n" ++
           "def zoomP1 {0 ρ : Region} (1 p : Region.Uniq ρ (Optic.Pair2 Nat Nat)) : Region.Result1 Nat (Region.Uniq ρ (Optic.Pair2 Nat Nat)) :=\n" ++
           "  Region.Uniq.zoomP fstP p (fun ρ' h t x => let 1 (n, x) := Region.Uniq.peek x; .ok n (Region.Uniq.write x 9))\n" ++

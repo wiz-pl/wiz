@@ -35,4 +35,4 @@ def ins : List (Hdl.Core.HwTy.El Bit) :=
 
 #eval Hdl.Core.Netlist.simulate delayN (Hdl.Core.map (Hdl.Core.HwTy.leaves Bit) ins)
 #eval Hdl.Core.Circuit.runLeaves delayC ins
-#eval BEq.beq (Hdl.Core.Netlist.simulate delayN (Hdl.Core.map (Hdl.Core.HwTy.leaves Bit) ins)) (Hdl.Core.Circuit.runLeaves delayC ins)
+#eval Text.BEq.beq (Hdl.Core.Netlist.simulate delayN (Hdl.Core.map (Hdl.Core.HwTy.leaves Bit) ins)) (Hdl.Core.Circuit.runLeaves delayC ins)

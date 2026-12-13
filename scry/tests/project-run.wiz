@@ -36,7 +36,7 @@ def run : Sys.EIO Unit := do
   let rep := Scry.analyzeProject p pack built.2;
   let id := Scry.ProjectIO.projectIndexId p;
   let rows := Scry.QuireFindings.fiDedupe (Scry.rowsOfReport rep);
-  let keys := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
+  let keys := Text.List.map Scry.QuireFindings.FindingsIndexRow.key rows;
   idx ← Scry.ProjectCache.cacheFindings cache id (Scry.rowsOfReport rep);
   check "run: the first run commits a generation"
     (Nat.lt 0 (Word.UIntN.toNat idx.generation));
@@ -51,7 +51,7 @@ def run : Sys.EIO Unit := do
     (Bool.and (Nat.beq m.rows (List.length rows))
       (Word.UIntN.beq m.fingerprint (Scry.QuireFindings.fiPrint keys)));
   check "manifest: the input digest is the project's"
-    (String.eq m.inputDigest digest);
+    (Text.String.eq m.inputDigest digest);
 
   -- The snapshot read: the manifest names the store and generation; the row generation
   -- and all three projections come back exactly as the run wrote them.
@@ -61,22 +61,22 @@ def run : Sys.EIO Unit := do
   | .ok snap => do
     check "snapshot: the generation" (Word.UIntN.beq snap.manifest.generation m.generation);
     check "snapshot: JSON is the report's"
-      (String.eq snap.report (String.append (Json.render rep.json) "\n"));
+      (Text.String.eq snap.report (String.append (Json.render rep.json) "\n"));
     check "snapshot: human is the report's"
-      (String.eq snap.human (String.append (Scry.ProjectReport.human rep) "\n"));
+      (Text.String.eq snap.human (String.append (Scry.ProjectReport.human rep) "\n"));
     check "snapshot: SARIF is the report's"
-      (String.eq snap.sarif (String.append (Json.render rep.sarifJson) "\n"));
+      (Text.String.eq snap.sarif (String.append (Json.render rep.sarifJson) "\n"));
 
   -- A second run on the same rows is a hit and keeps the generation (no second commit).
   idx2 ← Scry.ProjectCache.cacheFindings cache id (Scry.rowsOfReport rep);
-  check "run: a warm row set is a hit" (String.eq idx2.reason "hit");
+  check "run: a warm row set is a hit" (Text.String.eq idx2.reason "hit");
   check "run: a hit keeps the generation" (Word.UIntN.beq idx2.generation idx.generation);
 
   -- A different project's input digest differs.
   otherBuilt ← build "corpus/project" Scry.ProjectCache.CacheOpts.none;
   let other := otherBuilt.1;
   check "digest: another project has another input digest"
-    (Bool.not (String.eq (Scry.AnalysisRun.runInputDigest other pack) digest));
+    (Bool.not (Text.String.eq (Scry.AnalysisRun.runInputDigest other pack) digest));
 
   -- `--from-run` is parsed (the command path is exercised by the CLI gate).
   match Scry.ProjectIO.parseProjectArgs .none (Scry.ProjectIO.ProjectOpts.default "")
@@ -84,16 +84,16 @@ def run : Sys.EIO Unit := do
   | .error _ => check "from-run: parses" .false
   | .ok pair => check "from-run: names the manifest"
       (match pair.2.fromRun with
-        | .some s => String.eq s "m.json"
+        | .some s => Text.String.eq s "m.json"
         | .none => .false);
 
   -- A manifest naming a generation the store never published is refused.
   text ← Sys.FS.readFile (Scry.AnalysisRun.runManifestPath cache id);
-  let badText := String.replace text
-    (String.append "\"generation\":" (Nat.repr (Word.UIntN.toNat m.generation)))
+  let badText := Text.String.replace text
+    (String.append "\"generation\":" (Text.Nat.repr (Word.UIntN.toNat m.generation)))
     (String.append "\"generation\":"
-      (Nat.repr (Nat.add 100 (Word.UIntN.toNat m.generation))));
-  match String.eq badText text with
+      (Text.Nat.repr (Nat.add 100 (Word.UIntN.toNat m.generation))));
+  match Text.String.eq badText text with
   | .true => check "manifest: the wrong generation is refused" .false
   | .false => do
     Sys.FS.writeFile (Sys.Path.join dir "bad.manifest.json") badText;

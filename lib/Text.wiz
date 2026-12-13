@@ -8,320 +8,320 @@ module, pure (so `#eval` runs them) and linear in the length of their input.
 **Cost model.** A `String` is `String.mk` around a `List Char`, in the kernel and at
 runtime alike (`builtin string` only changes how values print), so:
 
-* walking a string front to back, `String.chars`, `String.mk`, a prefix test, taking
+* walking a string front to back, `Text.String.chars`, `String.mk`, a prefix test, taking
   or dropping a prefix are cheap (proportional to what is walked);
 * `String.append a b` copies `a` (not `b`): appending in a loop from the left is
-  quadratic. Build from the right (`String.join`, `String.intercalate` do), or keep a
+  quadratic. Build from the right (`Text.String.join`, `Text.String.intercalate` do), or keep a
   reversed `List Char` and reverse it once;
-* the end of a string is far: `String.endsWith`, `String.dropEnd`, `String.trimRight`
+* the end of a string is far: `Text.String.endsWith`, `Text.String.dropEnd`, `Text.String.trimRight`
   reverse it once;
 * every call into C converts the list to a C string and back (linear each time).
 
 `Std.Str` is the native alternative when a program does a lot of indexing.
 
-It also owns the class family every library shares — `Inhabited`, `BEq`,
-`DecidableEq` and `Repr` — because `Text` is the lowest module above the Prelude
+It also owns the class family every library shares — `Text.Inhabited`, `Text.BEq`,
+`Text.DecidableEq` and `Text.Repr` — because `Text` is the lowest module above the Prelude
 (see the section below). `Deriving.wiz` owns their derivers; the order relations are in
 `lib/Class.wiz` and the key comparison in `lib/Compare.wiz`.
 
-Main definitions: list functions (`List.map`, `List.filter`, `List.foldr`,
-`List.find`, …), character tests (`Char.isSpace`, `Char.isDigit`), and strings:
-`String.splitOn`, `String.intercalate`, `String.trim`, `String.replace`,
-`String.parseNat`, `String.startsWith`, `Nat.repr`.
+Main definitions: list functions (`Text.List.map`, `Text.List.filter`, `Text.List.foldr`,
+`Text.List.find`, …), character tests (`Text.Char.isSpace`, `Text.Char.isDigit`), and strings:
+`Text.String.splitOn`, `Text.String.intercalate`, `Text.String.trim`, `Text.String.replace`,
+`Text.String.parseNat`, `Text.String.startsWith`, `Text.Nat.repr`.
 
 ```
 import Text
 
-#term String.splitOn "a,b,,c" ","                   -- ["a", "b", "", "c"]
-#term String.intercalate ", " ["x", "y", "z"]        -- "x, y, z"
-#term String.parseNat (String.trim "  42 ")          -- some 42
+#term Text.String.splitOn "a,b,,c" ","                   -- ["a", "b", "", "c"]
+#term Text.String.intercalate ", " ["x", "y", "z"]        -- "x, y, z"
+#term Text.String.parseNat (Text.String.trim "  42 ")          -- some 42
 ```
 -/
 
 -- ## Values, equality and showing
 --
--- These are the classes every library shares (`Inhabited`, `BEq`, `DecidableEq`,
--- `Repr`). They are here, not in `Deriving.wiz` (which imports this module, so it cannot
+-- These are the classes every library shares (`Text.Inhabited`, `Text.BEq`, `Text.DecidableEq`,
+-- `Text.Repr`). They are here, not in `Deriving.wiz` (which imports this module, so it cannot
 -- be used by it), and not in the Prelude (whose runtime surface is mirrored by the
 -- self-hosted prelude, which declares no classes): `Text` is the lowest module above the
 -- Prelude, so a library that imports this module — which is every library with `String`
 -- or `List` — can use them, and `Deriving.wiz` derives instances for classes it does not
 -- own.
 
-/-- Types with a chosen value, `Inhabited.default`. Derivable: the first constructor
+/-- Types with a chosen value, `Text.Inhabited.default`. Derivable: the first constructor
 without recursive or proof fields, at `default` values. -/
-class Inhabited.{u} (A : Type u) where
+class Text.Inhabited.{u} (A : Type u) where
   default : A
-/-- Boolean equality, `BEq.beq a b`. Derivable: the same constructor, and equal fields
+/-- Boolean equality, `Text.BEq.beq a b`. Derivable: the same constructor, and equal fields
 (proof fields are not compared). -/
-class BEq.{u} (A : Type u) where
+class Text.BEq.{u} (A : Type u) where
   beq : A → A → Bool
 /-- Showing values as Wiz source. `reprPrec a p` is `a` as Wiz source, in parentheses if
 it is an application and `p` is the precedence of an argument (1024). Derivable:
 `T.c a b` (in parentheses at argument position), `T.c` for a constant. -/
-class Repr.{u} (A : Type u) where
+class Text.Repr.{u} (A : Type u) where
   reprPrec : A → Nat → String
-/-- Equality as a `Bool`: `DecidableEq.decide a b` is `.true` when `a` and `b` are equal,
-as `BEq.beq` is. It is the comparison Lean's `DecidableEq` provides for `=`, by the name
+/-- Equality as a `Bool`: `Text.DecidableEq.decide a b` is `.true` when `a` and `b` are equal,
+as `Text.BEq.beq` is. It is the comparison Lean's `Text.DecidableEq` provides for `=`, by the name
 the machine models use; Wiz has no `Decidable` proof object to return, so `decide` is the
 `Bool` itself (what `if` and `&&` test). Derivable for an enumeration (every constructor
 is a constant) and for a single-constructor record (no recursive field); fields are
-compared with their own instances and proof fields are not compared, as in `BEq`. -/
-class DecidableEq.{u} (A : Type u) where
+compared with their own instances and proof fields are not compared, as in `Text.BEq`. -/
+class Text.DecidableEq.{u} (A : Type u) where
   decide : A → A → Bool
 
-/-- A value as Wiz source, at the top level (no parentheses): `Repr.repr (Option.some 1)`
+/-- A value as Wiz source, at the top level (no parentheses): `Text.Repr.repr (Option.some 1)`
 is `"Option.some 1"`. -/
-def Repr.repr.{u} {A : Type u} [Repr A] (a : A) : String := Repr.reprPrec a 0
+def Text.Repr.repr.{u} {A : Type u} [Text.Repr A] (a : A) : String := Text.Repr.reprPrec a 0
 /-- Put an application in parentheses when it is shown at argument position (`p` ≥ 1024). -/
-def Repr.addAppParen (s : String) (p : Nat) : String := match Nat.lt p 1024 with
+def Text.Repr.addAppParen (s : String) (p : Nat) : String := match Nat.lt p 1024 with
   | .true => s
   | .false => String.append "(" (String.append s ")")
 
 /-- Equality of lists, by an equality of elements. -/
-def List.beqBy {A : Type} (eq : A → A → Bool) : List A → List A → Bool
+def Text.List.beqBy {A : Type} (eq : A → A → Bool) : List A → List A → Bool
   | .nil, .nil => .true
-  | .cons a xs, .cons b ys => Bool.and (eq a b) (List.beqBy eq xs ys)
+  | .cons a xs, .cons b ys => Bool.and (eq a b) (Text.List.beqBy eq xs ys)
   | _, _ => .false
 
 -- ## Lists
 
-/-- `xs` reversed onto `acc`: `List.revApp [1, 2] [3]` is `[2, 1, 3]`. -/
-def List.revApp {A : Type} : List A → List A → List A
+/-- `xs` reversed onto `acc`: `Text.List.revApp [1, 2] [3]` is `[2, 1, 3]`. -/
+def Text.List.revApp {A : Type} : List A → List A → List A
   | .nil, acc => acc
-  | .cons x xs, acc => List.revApp xs (.cons x acc)
-/-- The list in reverse order (linear, through `List.revApp`). -/
-def List.reverse {A : Type} (l : List A) : List A := List.revApp l .nil
+  | .cons x xs, acc => Text.List.revApp xs (.cons x acc)
+/-- The list in reverse order (linear, through `Text.List.revApp`). -/
+def Text.List.reverse {A : Type} (l : List A) : List A := Text.List.revApp l .nil
 /-- Apply `f` to every element. -/
-def List.map {A B : Type} (f : A → B) : List A → List B
+def Text.List.map {A B : Type} (f : A → B) : List A → List B
   | .nil => .nil
-  | .cons x xs => .cons (f x) (List.map f xs)
+  | .cons x xs => .cons (f x) (Text.List.map f xs)
 /-- The elements that satisfy `p`, in order. -/
-def List.filter {A : Type} (p : A → Bool) : List A → List A
+def Text.List.filter {A : Type} (p : A → Bool) : List A → List A
   | .nil => .nil
   | .cons x xs => match p x with
-    | .true => .cons x (List.filter p xs)
-    | .false => List.filter p xs
-/-- Fold from the left: `List.foldl f b [x, y]` is `f (f b x) y`. -/
-def List.foldl {A B : Type} (f : B → A → B) : B → List A → B
+    | .true => .cons x (Text.List.filter p xs)
+    | .false => Text.List.filter p xs
+/-- Fold from the left: `Text.List.foldl f b [x, y]` is `f (f b x) y`. -/
+def Text.List.foldl {A B : Type} (f : B → A → B) : B → List A → B
   | b, .nil => b
-  | b, .cons x xs => List.foldl f (f b x) xs
-/-- Fold from the right: `List.foldr f b [x, y]` is `f x (f y b)`. -/
-def List.foldr {A B : Type} (f : A → B → B) (b : B) : List A → B
+  | b, .cons x xs => Text.List.foldl f (f b x) xs
+/-- Fold from the right: `Text.List.foldr f b [x, y]` is `f x (f y b)`. -/
+def Text.List.foldr {A B : Type} (f : A → B → B) (b : B) : List A → B
   | .nil => b
-  | .cons x xs => f x (List.foldr f b xs)
+  | .cons x xs => f x (Text.List.foldr f b xs)
 /-- Whether some element satisfies `p` (stops at the first). -/
-def List.any {A : Type} (p : A → Bool) : List A → Bool
+def Text.List.any {A : Type} (p : A → Bool) : List A → Bool
   | .nil => .false
   | .cons x xs => match p x with
     | .true => .true
-    | .false => List.any p xs
+    | .false => Text.List.any p xs
 /-- Whether every element satisfies `p` (stops at the first that doesn't). -/
-def List.all {A : Type} (p : A → Bool) : List A → Bool
+def Text.List.all {A : Type} (p : A → Bool) : List A → Bool
   | .nil => .true
   | .cons x xs => match p x with
-    | .true => List.all p xs
+    | .true => Text.List.all p xs
     | .false => .false
 /-- The first element that satisfies `p`, if any. -/
-def List.find {A : Type} (p : A → Bool) : List A → Option A
+def Text.List.find {A : Type} (p : A → Bool) : List A → Option A
   | .nil => .none
   | .cons x xs => match p x with
     | .true => .some x
-    | .false => List.find p xs
+    | .false => Text.List.find p xs
 /-- Whether the list is empty. -/
-def List.isEmpty {A : Type} : List A → Bool
+def Text.List.isEmpty {A : Type} : List A → Bool
   | .nil => .true
   | .cons _ _ => .false
 /-- The first element, if any. -/
-def List.head {A : Type} : List A → Option A
+def Text.List.head {A : Type} : List A → Option A
   | .nil => .none
   | .cons x _ => .some x
 /-- The first `n` elements (all of them if there are fewer). -/
-def List.take {A : Type} : Nat → List A → List A
+def Text.List.take {A : Type} : Nat → List A → List A
   | .zero, _ => .nil
   | .succ _, .nil => .nil
-  | .succ n, .cons x xs => .cons x (List.take n xs)
+  | .succ n, .cons x xs => .cons x (Text.List.take n xs)
 /-- Without the first `n` elements. -/
-def List.drop {A : Type} : Nat → List A → List A
+def Text.List.drop {A : Type} : Nat → List A → List A
   | .zero, xs => xs
   | .succ _, .nil => .nil
-  | .succ n, .cons _ xs => List.drop n xs
-/-- The lists one after the other: `List.concat [[1], [2, 3]]` is `[1, 2, 3]`. -/
-def List.concat {A : Type} : List (List A) → List A
+  | .succ n, .cons _ xs => Text.List.drop n xs
+/-- The lists one after the other: `Text.List.concat [[1], [2, 3]]` is `[1, 2, 3]`. -/
+def Text.List.concat {A : Type} : List (List A) → List A
   | .nil => .nil
-  | .cons x xs => List.append x (List.concat xs)
+  | .cons x xs => List.append x (Text.List.concat xs)
 
 -- ## Characters
 
 /-- A character is equal to another when their code points are. -/
-instance : BEq Char := BEq.mk (fun a b => Nat.beq (Char.code a) (Char.code b))
-/-- Equality of characters, by code point (the `BEq Char` instance). -/
-def Char.eq (a b : Char) : Bool := BEq.beq a b
+instance : Text.BEq Char := Text.BEq.mk (fun a b => Nat.beq (Char.code a) (Char.code b))
+/-- Equality of characters, by code point (the `Text.BEq Char` instance). -/
+def Text.Char.eq (a b : Char) : Bool := Text.BEq.beq a b
 /-- ASCII white space: space, tab, newline, carriage return, form feed, vertical tab. -/
-def Char.isSpace (c : Char) : Bool := match Nat.beq (Char.code c) 32 with
+def Text.Char.isSpace (c : Char) : Bool := match Nat.beq (Char.code c) 32 with
   | .true => .true
   | .false => Bool.and (Nat.le 9 (Char.code c)) (Nat.le (Char.code c) 13)
 /-- An ASCII decimal digit, `'0'` to `'9'`. -/
-def Char.isDigit (c : Char) : Bool := Bool.and (Nat.le 48 (Char.code c)) (Nat.le (Char.code c) 57)
+def Text.Char.isDigit (c : Char) : Bool := Bool.and (Nat.le 48 (Char.code c)) (Nat.le (Char.code c) 57)
 
 -- ## Character lists
 
-/-- Equality of character lists (the generic list equality, with `BEq Char`). -/
-def Chars.eq : List Char → List Char → Bool := List.beqBy BEq.beq
+/-- Equality of character lists (the generic list equality, with `Text.BEq Char`). -/
+def Text.Chars.eq : List Char → List Char → Bool := Text.List.beqBy Text.BEq.beq
 /-- `a < b`, lexicographically by code point (a proper prefix is smaller). -/
-def Chars.lt : List Char → List Char → Bool
+def Text.Chars.lt : List Char → List Char → Bool
   | .nil, .nil => .false
   | .nil, .cons _ _ => .true
   | .cons _ _, .nil => .false
   | .cons a as, .cons b bs => match Nat.lt (Char.code a) (Char.code b) with
     | .true => .true
-    | .false => match Char.eq a b with
-      | .true => Chars.lt as bs
+    | .false => match Text.Char.eq a b with
+      | .true => Text.Chars.lt as bs
       | .false => .false
-/-- `Chars.stripPrefix p s`: `s` without the prefix `p`, if it starts with it. -/
-def Chars.stripPrefix : List Char → List Char → Option (List Char)
+/-- `Text.Chars.stripPrefix p s`: `s` without the prefix `p`, if it starts with it. -/
+def Text.Chars.stripPrefix : List Char → List Char → Option (List Char)
   | .nil, s => .some s
   | .cons _ _, .nil => .none
-  | .cons p ps, .cons c cs => match Char.eq p c with
-    | .true => Chars.stripPrefix ps cs
+  | .cons p ps, .cons c cs => match Text.Char.eq p c with
+    | .true => Text.Chars.stripPrefix ps cs
     | .false => .none
 /-- Whether `p` is a prefix of `s`. -/
-def Chars.isPrefix (p s : List Char) : Bool := match Chars.stripPrefix p s with
+def Text.Chars.isPrefix (p s : List Char) : Bool := match Text.Chars.stripPrefix p s with
   | .some _ => .true
   | .none => .false
 /-- Whether `needle` occurs in the list. -/
-def Chars.contains (needle : List Char) : List Char → Bool
-  | .nil => Chars.isPrefix needle .nil
-  | .cons c cs => match Chars.isPrefix needle (.cons c cs) with
+def Text.Chars.contains (needle : List Char) : List Char → Bool
+  | .nil => Text.Chars.isPrefix needle .nil
+  | .cons c cs => match Text.Chars.isPrefix needle (.cons c cs) with
     | .true => .true
-    | .false => Chars.contains needle cs
-/-- Without the leading white space (`Char.isSpace`). -/
-def Chars.dropSpace : List Char → List Char
+    | .false => Text.Chars.contains needle cs
+/-- Without the leading white space (`Text.Char.isSpace`). -/
+def Text.Chars.dropSpace : List Char → List Char
   | .nil => .nil
-  | .cons c cs => match Char.isSpace c with
-    | .true => Chars.dropSpace cs
+  | .cons c cs => match Text.Char.isSpace c with
+    | .true => Text.Chars.dropSpace cs
     | .false => .cons c cs
 /-- The pieces between occurrences of `sep` (not empty); `cur` is the current piece,
-reversed. A helper for `Chars.splitOn`. -/
-partial def Chars.splitGo (sep : List Char) : List Char → List Char → List (List Char)
-  | .nil, cur => .cons (List.reverse cur) .nil
-  | .cons c cs, cur => match Chars.stripPrefix sep (.cons c cs) with
-    | .some rest => .cons (List.reverse cur) (Chars.splitGo sep rest .nil)
-    | .none => Chars.splitGo sep cs (.cons c cur)
+reversed. A helper for `Text.Chars.splitOn`. -/
+partial def Text.Chars.splitGo (sep : List Char) : List Char → List Char → List (List Char)
+  | .nil, cur => .cons (Text.List.reverse cur) .nil
+  | .cons c cs, cur => match Text.Chars.stripPrefix sep (.cons c cs) with
+    | .some rest => .cons (Text.List.reverse cur) (Text.Chars.splitGo sep rest .nil)
+    | .none => Text.Chars.splitGo sep cs (.cons c cur)
 /-- The pieces between the occurrences of `sep`; an empty `sep` gives the list alone. -/
-def Chars.splitOn (sep s : List Char) : List (List Char) := match sep with
+def Text.Chars.splitOn (sep s : List Char) : List (List Char) := match sep with
   | .nil => .cons s .nil
-  | .cons _ _ => Chars.splitGo sep s .nil
-/-- Every occurrence of `pat` (not empty) replaced by `rep`. A helper for `String.replace`. -/
-partial def Chars.replaceGo (pat rep : List Char) : List Char → List Char
+  | .cons _ _ => Text.Chars.splitGo sep s .nil
+/-- Every occurrence of `pat` (not empty) replaced by `rep`. A helper for `Text.String.replace`. -/
+partial def Text.Chars.replaceGo (pat rep : List Char) : List Char → List Char
   | .nil => .nil
-  | .cons c cs => match Chars.stripPrefix pat (.cons c cs) with
-    | .some rest => List.append rep (Chars.replaceGo pat rep rest)
-    | .none => .cons c (Chars.replaceGo pat rep cs)
-/-- `Chars.natGo n cs`: the digits `cs` read after `n` (`n * 10 + …`); `none` if some
-character is not a digit. A helper for `String.parseNat`. -/
-def Chars.natGo : Nat → List Char → Option Nat
+  | .cons c cs => match Text.Chars.stripPrefix pat (.cons c cs) with
+    | .some rest => List.append rep (Text.Chars.replaceGo pat rep rest)
+    | .none => .cons c (Text.Chars.replaceGo pat rep cs)
+/-- `Text.Chars.natGo n cs`: the digits `cs` read after `n` (`n * 10 + …`); `none` if some
+character is not a digit. A helper for `Text.String.parseNat`. -/
+def Text.Chars.natGo : Nat → List Char → Option Nat
   | n, .nil => .some n
-  | n, .cons c cs => match Char.isDigit c with
-    | .true => Chars.natGo (n * 10 + (Char.code c - 48)) cs
+  | n, .cons c cs => match Text.Char.isDigit c with
+    | .true => Text.Chars.natGo (n * 10 + (Char.code c - 48)) cs
     | .false => .none
 
 -- ## Strings
 
 /-- The characters of a string (free: a string is its list). -/
-def String.chars : String → List Char
+def Text.String.chars : String → List Char
   | .mk cs => cs
 /-- The string of a list of characters (free). -/
-def String.ofChars (cs : List Char) : String := .mk cs
+def Text.String.ofChars (cs : List Char) : String := .mk cs
 /-- The one-character string. -/
-def String.singleton (c : Char) : String := .mk (.cons c .nil)
+def Text.String.singleton (c : Char) : String := .mk (.cons c .nil)
 /-- The number of characters. -/
-def String.length (s : String) : Nat := List.length (String.chars s)
+def Text.String.length (s : String) : Nat := List.length (Text.String.chars s)
 /-- Whether the string is empty. -/
-def String.isEmpty (s : String) : Bool := List.isEmpty (String.chars s)
+def Text.String.isEmpty (s : String) : Bool := Text.List.isEmpty (Text.String.chars s)
 /-- Equality of strings (character-list equality). -/
-def String.eq (a b : String) : Bool := Chars.eq (String.chars a) (String.chars b)
-/-- Equality of strings, the same as `String.eq`, and the `BEq String` instance. -/
-def String.beq (a b : String) : Bool := String.eq a b
-/-- Strings are compared for equality by `String.eq`. -/
-instance : BEq String := BEq.mk String.beq
-/-- Strings are compared for equality by `String.eq`, as `DecidableEq`. -/
-instance : DecidableEq String := DecidableEq.mk String.beq
+def Text.String.eq (a b : String) : Bool := Text.Chars.eq (Text.String.chars a) (Text.String.chars b)
+/-- Equality of strings, the same as `Text.String.eq`, and the `Text.BEq String` instance. -/
+def Text.String.beq (a b : String) : Bool := Text.String.eq a b
+/-- Strings are compared for equality by `Text.String.eq`. -/
+instance : Text.BEq String := Text.BEq.mk Text.String.beq
+/-- Strings are compared for equality by `Text.String.eq`, as `Text.DecidableEq`. -/
+instance : Text.DecidableEq String := Text.DecidableEq.mk Text.String.beq
 /-- `a < b`, lexicographically by code point. -/
-def String.lt (a b : String) : Bool := Chars.lt (String.chars a) (String.chars b)
-/-- `String.startsWith s p`: whether `s` starts with `p`. -/
-def String.startsWith (s p : String) : Bool := Chars.isPrefix (String.chars p) (String.chars s)
-/-- `String.endsWith s p`: whether `s` ends with `p` (reverses both once). -/
-def String.endsWith (s p : String) : Bool :=
-  Chars.isPrefix (List.reverse (String.chars p)) (List.reverse (String.chars s))
-/-- `String.stripPrefix s p`: `s` without the prefix `p`, if it has it:
-`String.stripPrefix "wiz.c" "wiz"` is `some ".c"`. -/
-def String.stripPrefix (s p : String) : Option String :=
-  match Chars.stripPrefix (String.chars p) (String.chars s) with
+def Text.String.lt (a b : String) : Bool := Text.Chars.lt (Text.String.chars a) (Text.String.chars b)
+/-- `Text.String.startsWith s p`: whether `s` starts with `p`. -/
+def Text.String.startsWith (s p : String) : Bool := Text.Chars.isPrefix (Text.String.chars p) (Text.String.chars s)
+/-- `Text.String.endsWith s p`: whether `s` ends with `p` (reverses both once). -/
+def Text.String.endsWith (s p : String) : Bool :=
+  Text.Chars.isPrefix (Text.List.reverse (Text.String.chars p)) (Text.List.reverse (Text.String.chars s))
+/-- `Text.String.stripPrefix s p`: `s` without the prefix `p`, if it has it:
+`Text.String.stripPrefix "wiz.c" "wiz"` is `some ".c"`. -/
+def Text.String.stripPrefix (s p : String) : Option String :=
+  match Text.Chars.stripPrefix (Text.String.chars p) (Text.String.chars s) with
   | .some r => .some (.mk r)
   | .none => .none
-/-- `String.stripSuffix s p`: `s` without the suffix `p`, if it has it. -/
-def String.stripSuffix (s p : String) : Option String :=
-  match Chars.stripPrefix (List.reverse (String.chars p)) (List.reverse (String.chars s)) with
-  | .some r => .some (.mk (List.reverse r))
+/-- `Text.String.stripSuffix s p`: `s` without the suffix `p`, if it has it. -/
+def Text.String.stripSuffix (s p : String) : Option String :=
+  match Text.Chars.stripPrefix (Text.List.reverse (Text.String.chars p)) (Text.List.reverse (Text.String.chars s)) with
+  | .some r => .some (.mk (Text.List.reverse r))
   | .none => .none
-/-- `String.contains s needle`: whether `needle` occurs in `s`. -/
-def String.contains (s needle : String) : Bool := Chars.contains (String.chars needle) (String.chars s)
+/-- `Text.String.contains s needle`: whether `needle` occurs in `s`. -/
+def Text.String.contains (s needle : String) : Bool := Text.Chars.contains (Text.String.chars needle) (Text.String.chars s)
 /-- Whether the character occurs in the string. -/
-def String.containsChar (s : String) (c : Char) : Bool := List.any (Char.eq c) (String.chars s)
+def Text.String.containsChar (s : String) (c : Char) : Bool := Text.List.any (Text.Char.eq c) (Text.String.chars s)
 /-- The first `n` characters. -/
-def String.take (n : Nat) (s : String) : String := .mk (List.take n (String.chars s))
+def Text.String.take (n : Nat) (s : String) : String := .mk (Text.List.take n (Text.String.chars s))
 /-- Without the first `n` characters. -/
-def String.drop (n : Nat) (s : String) : String := .mk (List.drop n (String.chars s))
+def Text.String.drop (n : Nat) (s : String) : String := .mk (Text.List.drop n (Text.String.chars s))
 /-- Without the last `n` characters. -/
-def String.dropEnd (n : Nat) (s : String) : String :=
-  .mk (List.reverse (List.drop n (List.reverse (String.chars s))))
+def Text.String.dropEnd (n : Nat) (s : String) : String :=
+  .mk (Text.List.reverse (Text.List.drop n (Text.List.reverse (Text.String.chars s))))
 /-- The pieces between the occurrences of `sep`: `"a,b,,c"` split on `","` is
 `["a", "b", "", "c"]`; an empty `sep` gives `[s]`. -/
-def String.splitOn (s sep : String) : List String :=
-  List.map String.ofChars (Chars.splitOn (String.chars sep) (String.chars s))
+def Text.String.splitOn (s sep : String) : List String :=
+  Text.List.map Text.String.ofChars (Text.Chars.splitOn (Text.String.chars sep) (Text.String.chars s))
 /-- The strings one after the other (linear: built from the right). -/
-def String.join (ss : List String) : String := List.foldr String.append "" ss
-/-- `sep` before each string (a helper for `String.intercalate`). -/
-def String.intercalateGo (sep : String) : List String → String
+def Text.String.join (ss : List String) : String := Text.List.foldr String.append "" ss
+/-- `sep` before each string (a helper for `Text.String.intercalate`). -/
+def Text.String.intercalateGo (sep : String) : List String → String
   | .nil => ""
-  | .cons s rest => String.append sep (String.append s (String.intercalateGo sep rest))
-/-- The strings with `sep` between them: `String.intercalate ", " ["a", "b"]` is `"a, b"`. -/
-def String.intercalate (sep : String) : List String → String
+  | .cons s rest => String.append sep (String.append s (Text.String.intercalateGo sep rest))
+/-- The strings with `sep` between them: `Text.String.intercalate ", " ["a", "b"]` is `"a, b"`. -/
+def Text.String.intercalate (sep : String) : List String → String
   | .nil => ""
-  | .cons s rest => String.append s (String.intercalateGo sep rest)
+  | .cons s rest => String.append s (Text.String.intercalateGo sep rest)
 /-- Without white space (ASCII) at the start. -/
-def String.trimLeft (s : String) : String := .mk (Chars.dropSpace (String.chars s))
+def Text.String.trimLeft (s : String) : String := .mk (Text.Chars.dropSpace (Text.String.chars s))
 /-- Without white space (ASCII) at the end. -/
-def String.trimRight (s : String) : String := .mk (List.reverse (Chars.dropSpace (List.reverse (String.chars s))))
+def Text.String.trimRight (s : String) : String := .mk (Text.List.reverse (Text.Chars.dropSpace (Text.List.reverse (Text.String.chars s))))
 /-- Without white space (ASCII) at either end. -/
-def String.trim (s : String) : String := String.trimRight (String.trimLeft s)
-/-- `String.replace s pat rep`: every occurrence of `pat` replaced by `rep` (an empty `pat`
+def Text.String.trim (s : String) : String := Text.String.trimRight (Text.String.trimLeft s)
+/-- `Text.String.replace s pat rep`: every occurrence of `pat` replaced by `rep` (an empty `pat`
 changes nothing). -/
-def String.replace (s pat rep : String) : String := match String.chars pat with
+def Text.String.replace (s pat rep : String) : String := match Text.String.chars pat with
   | .nil => s
-  | .cons _ _ => .mk (Chars.replaceGo (String.chars pat) (String.chars rep) (String.chars s))
-/-- A decimal number (digits only, at least one): `String.parseNat "42"` is `some 42`,
-`String.parseNat "4x"` is `none`. -/
-def String.parseNat (s : String) : Option Nat := match String.chars s with
+  | .cons _ _ => .mk (Text.Chars.replaceGo (Text.String.chars pat) (Text.String.chars rep) (Text.String.chars s))
+/-- A decimal number (digits only, at least one): `Text.String.parseNat "42"` is `some 42`,
+`Text.String.parseNat "4x"` is `none`. -/
+def Text.String.parseNat (s : String) : Option Nat := match Text.String.chars s with
   | .nil => .none
-  | .cons c cs => Chars.natGo 0 (.cons c cs)
+  | .cons c cs => Text.Chars.natGo 0 (.cons c cs)
 /-- The value of key `k` in a list of pairs (the first one), if any. -/
-def String.lookup {A : Type} (k : String) : List (String × A) → Option A
+def Text.String.lookup {A : Type} (k : String) : List (String × A) → Option A
   | .nil => .none
-  | .cons p rest => match String.eq p.1 k with
+  | .cons p rest => match Text.String.eq p.1 k with
     | .true => .some p.2
-    | .false => String.lookup k rest
+    | .false => Text.String.lookup k rest
 /-- Whether `s` is in the list. -/
-def String.elem (s : String) (l : List String) : Bool := List.any (String.eq s) l
+def Text.String.elem (s : String) (l : List String) : Bool := Text.List.any (Text.String.eq s) l
 
 -- ## Numbers
 
 /-- The decimal digits of `n` in front of `tail` (`Nat.div`/`Nat.mod` run natively on
-numerals). A helper for `Nat.repr`. -/
-partial def Nat.reprGo (n : Nat) (tail : List Char) : List Char := match Nat.lt n 10 with
+numerals). A helper for `Text.Nat.repr`. -/
+partial def Text.Nat.reprGo (n : Nat) (tail : List Char) : List Char := match Nat.lt n 10 with
   | .true => .cons (Char.mk (48 + n)) tail
-  | .false => Nat.reprGo (Nat.div n 10) (.cons (Char.mk (48 + Nat.mod n 10)) tail)
-/-- `n` in decimal: `Nat.repr 42` is `"42"` (pure; `Nat.toString` is the same as a foreign
+  | .false => Text.Nat.reprGo (Nat.div n 10) (.cons (Char.mk (48 + Nat.mod n 10)) tail)
+/-- `n` in decimal: `Text.Nat.repr 42` is `"42"` (pure; `Nat.toString` is the same as a foreign
 function). -/
-def Nat.repr (n : Nat) : String := .mk (Nat.reprGo n .nil)
+def Text.Nat.repr (n : Nat) : String := .mk (Text.Nat.reprGo n .nil)

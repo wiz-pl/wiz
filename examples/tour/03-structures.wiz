@@ -4,7 +4,7 @@ import Deriving
 structure Point where
   x : Nat
   y : Nat
-  deriving Repr
+  deriving Text.Repr
 
 def origin : Point := ⟨0, 0⟩                -- `Point.mk 0 0`, from the expected type
 def p : Point := Point.mk (y := 4) (x := 3)  -- named arguments, in any order
@@ -12,7 +12,7 @@ def p : Point := Point.mk (y := 4) (x := 3)  -- named arguments, in any order
 
 -- update a copy, and take a structure apart with a pattern
 def shiftRight (q : Point) : Point := { q with x := q.x + 1 }
-#eval Repr.repr (shiftRight p)
+#eval Text.Repr.repr (shiftRight p)
 
 def manhattan (q : Point) : Nat :=
   let ⟨a, b⟩ := q

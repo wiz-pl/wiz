@@ -190,23 +190,23 @@ def Scry.schemaRange (n : Nat) : List Nat := Scry.schemaRangeFrom n .nil
 def Scry.bumpMax (n m : Nat) : Nat := Nat.max n m
 /-- The node with id `id`, if any. -/
 def Scry.findNode (nodes : List Scry.Node) (id : Scry.NodeId) : Option Scry.Node :=
-  List.find (fun n => Scry.NodeId.eq n.id id) nodes
+  Text.List.find (fun n => Scry.NodeId.eq n.id id) nodes
 /-- The relation with name `name`, if any. -/
 def Scry.findRelation (rels : List Scry.Relation) (name : String) : Option Scry.Relation :=
-  List.find (fun r => String.eq r.name name) rels
+  Text.List.find (fun r => Text.String.eq r.name name) rels
 
 -- ## Derived views
 
 /-- Add one occurrence of `key` to a count list, keeping first-appearance order. -/
 def Scry.bumpCount (key : String) : List Scry.Count → List Scry.Count
   | .nil => .cons (Scry.Count.mk key 1) .nil
-  | .cons c rest => match String.eq c.key key with
+  | .cons c rest => match Text.String.eq c.key key with
     | .true => .cons (Scry.Count.mk c.key (Nat.succ c.count)) rest
     | .false => .cons c (Scry.bumpCount key rest)
 
 /-- Count the keys, in first-appearance order. -/
 def Scry.countKeys (keys : List String) : List Scry.Count :=
-  List.foldl (fun acc k => Scry.bumpCount k acc) .nil keys
+  Text.List.foldl (fun acc k => Scry.bumpCount k acc) .nil keys
 
 /-- Counts of an index column, with the ids in first-appearance order: `.1[i]` is how
 often id `i` occurs, and `.2` lists each id that occurs, once, in the order it first
@@ -230,7 +230,7 @@ def Scry.histogramOfColumn (size : Nat) (col : WordArray.U32Array) : WordArray.U
 /-- A histogram as the stats' count list, in the order of `order` (the ids that occur). -/
 def Scry.countsOfHistogram (names : Nat → String) (hist : WordArray.U32Array × WordArray.U32Array) :
     List Scry.Count :=
-  List.reverse (WordArray.U32Array.foldl (fun acc v =>
+  Text.List.reverse (WordArray.U32Array.foldl (fun acc v =>
     let i := Word.UIntN.toNat v;
     List.cons (Scry.Count.mk (names i) (Word.UIntN.toNat (WordArray.U32Array.get hist.1 i))) acc)
     .nil hist.2)
@@ -281,29 +281,29 @@ def Scry.depthOf (nodes : List Scry.Node) : Nat → Scry.NodeId → Nat
 
 /-- The largest `depthOf` over the nodes (0 for an empty store). -/
 def Scry.maxDepthOf (nodes : List Scry.Node) (fuel : Nat) : Nat :=
-  List.foldl (fun m n => Scry.bumpMax m (Scry.depthOf nodes fuel n.id)) 0 nodes
+  Text.List.foldl (fun m n => Scry.bumpMax m (Scry.depthOf nodes fuel n.id)) 0 nodes
 
 /-- Nodes with no parent. -/
 def Scry.countRoots (nodes : List Scry.Node) : Nat :=
-  List.length (List.filter (fun n => match n.parent with
+  List.length (Text.List.filter (fun n => match n.parent with
     | .none => .true
     | .some _ => .false) nodes)
 
 /-- `ERROR` or `MISSING` nodes. -/
 def Scry.countErrors (nodes : List Scry.Node) : Nat :=
-  List.length (List.filter (fun n => Bool.or n.isError n.missing) nodes)
+  List.length (Text.List.filter (fun n => Bool.or n.isError n.missing) nodes)
 
 /-- The total number of relation tuples. -/
 def Scry.countTuples (rels : List Scry.Relation) : Nat :=
-  List.foldl (fun acc r => Nat.add acc (List.length r.tuples)) 0 rels
+  Text.List.foldl (fun acc r => Nat.add acc (List.length r.tuples)) 0 rels
 
 /-- The edges whose source is `i`, in edge order. -/
 def Scry.edgesFrom (edges : List Scry.Edge) (i : Nat) : List Scry.Edge :=
-  List.filter (fun e => Nat.beq e.src.n i) edges
+  Text.List.filter (fun e => Nat.beq e.src.n i) edges
 
 /-- The edges whose target is `i`, in edge order. -/
 def Scry.edgesInto (edges : List Scry.Edge) (i : Nat) : List Scry.Edge :=
-  List.filter (fun e => Nat.beq e.dst.n i) edges
+  Text.List.filter (fun e => Nat.beq e.dst.n i) edges
 
 /-- Prefix sums: `[c0, c1, …]` gives `[0, c0, c0+c1, …]` (`n + 1` entries). -/
 def Scry.offsetsOf : List Nat → Nat → List Nat
@@ -319,12 +319,12 @@ def Scry.adjRow (edges : List Scry.Edge) (bySource : Bool) (i : Nat) : List Scry
 /-- The CSR adjacency of `edges` over `n` nodes, grouping by source (`bySource`) or by
 target. The arcs of a node keep the edge order. -/
 def Scry.adjOf (n : Nat) (edges : List Scry.Edge) (bySource : Bool) : Scry.Adj :=
-  let rows := List.map (Scry.adjRow edges bySource) (Scry.schemaRange n);
-  let counts := List.map List.length rows;
-  let arcs := List.concat rows;
+  let rows := Text.List.map (Scry.adjRow edges bySource) (Scry.schemaRange n);
+  let counts := Text.List.map List.length rows;
+  let arcs := Text.List.concat rows;
   Scry.Adj.mk (Scry.offsetsOf counts 0)
-    (List.map (fun e => match bySource with | .true => e.dst | .false => e.src) arcs)
-    (List.map (fun e => e.label) arcs)
+    (Text.List.map (fun e => match bySource with | .true => e.dst | .false => e.src) arcs)
+    (Text.List.map (fun e => e.label) arcs)
 
 /-- Pair up an adjacency's targets and labels. -/
 def Scry.pairArcs : List Scry.NodeId → List String → List (Scry.NodeId × String)
@@ -333,10 +333,10 @@ def Scry.pairArcs : List Scry.NodeId → List String → List (Scry.NodeId × St
 
 /-- Node `i`'s arcs from a CSR adjacency: `(target, label)` in edge order. -/
 def Scry.arcsAt (a : Scry.Adj) (i : Nat) : List (Scry.NodeId × String) :=
-  match List.drop i a.offsets with
+  match Text.List.drop i a.offsets with
   | .cons lo (.cons hi _) =>
     let k := Nat.sub hi lo;
-    Scry.pairArcs (List.take k (List.drop lo a.targets)) (List.take k (List.drop lo a.labels))
+    Scry.pairArcs (Text.List.take k (Text.List.drop lo a.targets)) (Text.List.take k (Text.List.drop lo a.labels))
   | _ => .nil
 
 /-- The stats of a store. -/
@@ -345,5 +345,5 @@ def Scry.statsOf (f : Scry.Facts) : Scry.Stats :=
     (List.length f.relations) (Scry.countTuples f.relations)
     (Scry.countRoots f.nodes) (Scry.maxDepthOf f.nodes (Nat.succ (List.length f.nodes)))
     (Scry.countErrors f.nodes)
-    (Scry.countKeys (List.map (fun n => n.kind) f.nodes))
-    (Scry.countKeys (List.map (fun e => e.label) f.edges))
+    (Scry.countKeys (Text.List.map (fun n => n.kind) f.nodes))
+    (Scry.countKeys (Text.List.map (fun e => e.label) f.edges))

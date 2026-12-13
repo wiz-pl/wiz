@@ -111,7 +111,7 @@ def checkTypedWitness : IO Unit := do
     "  t ← Elab.elabTmOp s ty;\n" ++
     "  v ← Elab.evalTmOp ty t;\n" ++
     "  match v.expr with\n" ++
-    "  | .lit n => Elab.HostM.pure (Nat.repr n)\n" ++
+    "  | .lit n => Elab.HostM.pure (Text.Nat.repr n)\n" ++
     "  | .const n => Elab.HostM.pure n\n" ++
     "  | _ => Elab.HostM.pure \"opaque\"\n"
   let mods ← Module.loadClosure ["lib"] src
@@ -157,9 +157,9 @@ def checkTrampoline : IO Unit := do
   let src := "import Elab\n" ++
     "def inner (s : Elab.Stx) : Elab.HostMRes .nat := Elab.HostMRes.pure 7\n" ++
     "def middle (_ : Unit) : Elab.HostMRes .string :=\n" ++
-    "  @Elab.HostMRes.call .stx .nat .string inner Elab.StxF.missing (fun n => Elab.HostMRes.pure (Nat.repr (Nat.add n 1)))\n" ++
+    "  @Elab.HostMRes.call .stx .nat .string inner Elab.StxF.missing (fun n => Elab.HostMRes.pure (Text.Nat.repr (Nat.add n 1)))\n" ++
     "def top : Elab.HostM Nat :=\n" ++
-    "  @Elab.HostM.call Nat .unit .string middle () (fun s => Elab.HostM.pure (String.length s))\n"
+    "  @Elab.HostM.call Nat .unit .string middle () (fun s => Elab.HostM.pure (Text.String.length s))\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
     { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
@@ -435,7 +435,7 @@ def tacticGroup : Group where
         -- rewritten in separate passes (a rewrite restarts the pass).
         okLibs ("import Data.ListLemmas\n" ++
           "def l1 {A : Type} (xs ys : List A) :\n" ++
-          "    List.length (List.reverse (List.reverse (List.append xs (List.append ys List.nil)))) =\n" ++
+          "    List.length (Text.List.reverse (Text.List.reverse (List.append xs (List.append ys List.nil)))) =\n" ++
           "      Nat.add (List.length xs) (List.length ys) := by\n" ++
           "  simp\n" ++
           "  rfl\n" ++

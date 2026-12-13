@@ -63,7 +63,7 @@ def main : Nat :=
   + d s.rewritten 6
   + d s.rejected 5
   + d s.skipped 4
-  + d (bit (String.eq s.stop "fixpoint")) 3
+  + d (bit (Text.String.eq s.stop "fixpoint")) 3
   + d (bit (isVar (rewrittenRhsAt 2) 0)) 2
   + d (bit (isBin (rewrittenRhsAt 4) 0 1)) 1
   + d (bit (isBin (rhsAt 4) 0 1)) 0

@@ -94,15 +94,15 @@ def main : IO Unit := Sys.EIO.toIO (do
     "tests/fixtures/diff/unsafe-other.patch", "--sarif", "build/diff-unchanged.sarif"];
   check "sarif unchanged: exit 0" (Nat.beq n8 0);
   s1 ← Sys.FS.readFile "build/diff-unchanged.sarif";
-  check "sarif unchanged: the result is kept" (String.contains s1 "command-injection");
+  check "sarif unchanged: the result is kept" (Text.String.contains s1 "command-injection");
   check "sarif unchanged: baselineState unchanged"
-    (String.contains s1 "\"baselineState\":\"unchanged\"");
+    (Text.String.contains s1 "\"baselineState\":\"unchanged\"");
   check "sarif unchanged: partialFingerprints"
-    (String.contains s1 "\"partialFingerprints\":{\"scry/v1\":\"f_");
+    (Text.String.contains s1 "\"partialFingerprints\":{\"scry/v1\":\"f_");
 
   n9 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
     "tests/fixtures/diff/unsafe-sink.patch", "--sarif", "build/diff-new.sarif"];
   check "sarif new: exit 0 without --fail-on-finding" (Nat.beq n9 0);
   s2 ← Sys.FS.readFile "build/diff-new.sarif";
-  check "sarif new: baselineState new" (String.contains s2 "\"baselineState\":\"new\"")
+  check "sarif new: baselineState new" (Text.String.contains s2 "\"baselineState\":\"new\"")
 )

@@ -91,7 +91,7 @@ def Scry.eqConcatMap {A B : Type} (f : A → List B) : List A → List B
 
 /-- An empty graph for every sort the schema names. -/
 def Scry.Plan.sorts {L : Type} (p : Scry.Plan L) : Scry.EqSorts :=
-  Scry.EqSorts.mk (List.foldr (fun s acc => .cons (s, Scry.Egraph.EGraph.empty) acc)
+  Scry.EqSorts.mk (Text.List.foldr (fun s acc => .cons (s, Scry.Egraph.EGraph.empty) acc)
     .nil (Scry.EqCols.sorts p.eqs))
 
 -- ## Equality assertions
@@ -123,9 +123,9 @@ def Scry.eqPairRow (args : List Word.U64) (pr : Scry.EqPair) : List Word.U64 :=
 
 def Scry.Plan.rowsForSort {L : Type} (p : Scry.Plan L) (s : Nat)
     (facts : List (Scry.Eval.PFact L)) : List (List Word.U64) :=
-  List.foldr (fun f acc =>
-    List.append (List.map (Scry.eqPairRow f.args)
-      (List.filter (fun pr => Nat.beq pr.sort s) (Scry.Plan.pairsFor p f.rel))) acc)
+  Text.List.foldr (fun f acc =>
+    List.append (Text.List.map (Scry.eqPairRow f.args)
+      (Text.List.filter (fun pr => Nat.beq pr.sort s) (Scry.Plan.pairsFor p f.rel))) acc)
     .nil facts
 
 def Scry.planMergeGo {L : Type} (p : Scry.Plan L) (facts : List (Scry.Eval.PFact L)) :
@@ -238,8 +238,8 @@ def Scry.Plan.canonDb {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
 /-- Every tuple fact currently in the database (as a `PFact`). -/
 def Scry.Plan.dbFacts {L : Type} (p : Scry.Plan L) (db : Scry.Store.Db L) :
     List (Scry.Eval.PFact L) :=
-  List.foldr (fun e acc =>
-    List.append (List.map (fun row => Scry.Eval.PFact.mk e.1 row .none) e.2.toList) acc)
+  Text.List.foldr (fun e acc =>
+    List.append (Text.List.map (fun row => Scry.Eval.PFact.mk e.1 row .none) e.2.toList) acc)
     .nil db.tuples
 
 /-- The canonicalise step as a public operation: merge every equality row already in the
@@ -273,7 +273,7 @@ partial def Scry.Plan.canonLoop {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSor
     let c2 := Scry.Plan.canonDb p m2.1 r.st.db;
     let st2 := Scry.Eval.State.mk c2.db r.st.steps r.st.next r.st.stepIdx;
     let changed := Bool.or m.2 (Bool.or c.changed
-      (Bool.or m2.2 (Bool.or c2.changed (Bool.not (List.isEmpty r.newTuples)))));
+      (Bool.or m2.2 (Bool.or c2.changed (Bool.not (Text.List.isEmpty r.newTuples)))));
     if changed then Scry.Plan.canonLoop p m2.1 strat s st2 k else (st2, m2.1)
 
 /-- One stratum: merge and canonicalise the incoming facts, run the non-recursive rules,
@@ -299,7 +299,7 @@ partial def Scry.Plan.evalFrom {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSort
 /-- Every equality relation has at least two `eqsort` columns of one sort, is not a
 lattice relation, and exists in the schema. -/
 def Scry.Plan.eqRelsOk {L : Type} (p : Scry.Plan L) : Bool :=
-  List.foldr (fun rel acc =>
+  Text.List.foldr (fun rel acc =>
     if Nat.lt rel (List.length p.prog.arities) then
       if Scry.natMem rel p.prog.latRels then .false
       else
@@ -307,7 +307,7 @@ def Scry.Plan.eqRelsOk {L : Type} (p : Scry.Plan L) : Bool :=
         if Nat.le 2 (List.length cs) then
           (match cs with
            | .cons c rest =>
-             if List.foldr (fun x acc' =>
+             if Text.List.foldr (fun x acc' =>
                  if Nat.beq x.sort c.sort then acc' else (.false : Bool))
                  (.true : Bool) rest
              then acc else (.false : Bool)
@@ -404,7 +404,7 @@ partial def Scry.Plan.canonLoopAn {L : Type} (p : Scry.Plan L) (sorts : Scry.EqS
     let c3 := Scry.Plan.canonDb p rw.1 st1.db;
     let st2 := Scry.Eval.State.mk c3.db st1.steps st1.next st1.stepIdx;
     let changed := Bool.or m.2 (Bool.or c.changed (Bool.or m2.2 (Bool.or c2.changed
-      (Bool.or rw.2 (Bool.or c3.changed (Bool.not (List.isEmpty r.newTuples)))))));
+      (Bool.or rw.2 (Bool.or c3.changed (Bool.not (Text.List.isEmpty r.newTuples)))))));
     if changed then Scry.Plan.canonLoopAn p rw.1 strat s st2 k rewrites
     else (st2, rw.1)
 

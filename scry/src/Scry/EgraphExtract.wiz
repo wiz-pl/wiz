@@ -150,9 +150,9 @@ def Scry.EgraphExtract.wgeTermOfRhs : Scry.Wil.Rhs → Option Scry.EgraphExtract
 
 /-- A register's declaration: parameters first, then locals. -/
 def Scry.EgraphExtract.wgeFindVar (fn : Scry.Wil.Func) (i : Nat) : Option Scry.Wil.Var :=
-  match List.find (fun v => Nat.beq v.index i) fn.params with
+  match Text.List.find (fun v => Nat.beq v.index i) fn.params with
   | .some v => .some v
-  | .none => List.find (fun v => Nat.beq v.index i) fn.locals
+  | .none => Text.List.find (fun v => Nat.beq v.index i) fn.locals
 
 /-- Rebuild a `Scry.Wil.Rhs` from a term. Only one instruction is representable, and a
 register operand needs its declared type from the function. -/
@@ -188,7 +188,7 @@ def Scry.EgraphExtract.wgeRhsVars : Scry.Wil.Rhs → List Nat
   | .fnptr _ => .nil
   | .gepVar p i _ => .cons p.index (.cons i.index .nil)
 
-def Scry.EgraphExtract.wgeShowVar (v : Scry.Wil.Var) : String := String.append "v" (Nat.repr v.index)
+def Scry.EgraphExtract.wgeShowVar (v : Scry.Wil.Var) : String := String.append "v" (Text.Nat.repr v.index)
 
 def Scry.EgraphExtract.wgeShowRhs : Scry.Wil.Rhs → String
   | .use v => Scry.EgraphExtract.wgeShowVar v
@@ -200,15 +200,15 @@ def Scry.EgraphExtract.wgeShowRhs : Scry.Wil.Rhs → String
       (String.append " " (Scry.EgraphExtract.wgeShowVar a))
   | .load p => String.append "*" (Scry.EgraphExtract.wgeShowVar p)
   | .gep p off => String.append (Scry.EgraphExtract.wgeShowVar p)
-      (String.append "[" (String.append (Nat.repr off) "]"))
-  | .alloc cells => String.append "alloc(" (String.append (Nat.repr cells) ")")
+      (String.append "[" (String.append (Text.Nat.repr off) "]"))
+  | .alloc cells => String.append "alloc(" (String.append (Text.Nat.repr cells) ")")
   | .havoc _ => "havoc"
-  | .slot cells => String.append "slot(" (String.append (Nat.repr cells) ")")
+  | .slot cells => String.append "slot(" (String.append (Text.Nat.repr cells) ")")
   | .globalRef name => String.append "&" name
   | .fnptr name => String.append "&" name
   | .gepVar p i scale => String.append (Scry.EgraphExtract.wgeShowVar p)
       (String.append "[" (String.append (Scry.EgraphExtract.wgeShowVar i)
-        (String.append " * " (String.append (Nat.repr scale) "]"))))
+        (String.append " * " (String.append (Text.Nat.repr scale) "]"))))
 
 -- ## Definitions and the checks
 
@@ -225,23 +225,23 @@ def Scry.EgraphExtract.wgeDefsGo : Nat → List Scry.Wil.Stmt → List (Nat × N
 def Scry.EgraphExtract.wgeDefs (stmts : List Scry.Wil.Stmt) : List (Nat × Nat) := Scry.EgraphExtract.wgeDefsGo 0 stmts
 
 def Scry.EgraphExtract.wgeDefsBefore (defs : List (Nat × Nat)) (reg pos : Nat) : Nat :=
-  List.length (List.filter (fun p => Bool.and (Nat.beq p.1 reg) (Nat.lt p.2 pos)) defs)
+  List.length (Text.List.filter (fun p => Bool.and (Nat.beq p.1 reg) (Nat.lt p.2 pos)) defs)
 
 /-- A register is usable as a justification when it has exactly one source of value before
 this statement: a parameter that has not been assigned yet, or exactly one definition. -/
 def Scry.EgraphExtract.wgeVarOk (fn : Scry.Wil.Func) (defs : List (Nat × Nat)) (reg pos : Nat) : Bool :=
-  match List.find (fun v => Nat.beq v.index reg) fn.params with
+  match Text.List.find (fun v => Nat.beq v.index reg) fn.params with
   | .some _ => Nat.beq (Scry.EgraphExtract.wgeDefsBefore defs reg pos) 0
   | .none => Nat.beq (Scry.EgraphExtract.wgeDefsBefore defs reg pos) 1
 
 def Scry.EgraphExtract.wgeAllVarsOk (fn : Scry.Wil.Func) (defs : List (Nat × Nat)) (vars : List Nat)
     (pos : Nat) : Bool :=
-  List.all (fun v => Scry.EgraphExtract.wgeVarOk fn defs v pos) vars
+  Text.List.all (fun v => Scry.EgraphExtract.wgeVarOk fn defs v pos) vars
 
-def Scry.EgraphExtract.wgeMem (x : Nat) (xs : List Nat) : Bool := List.any (Nat.beq x) xs
+def Scry.EgraphExtract.wgeMem (x : Nat) (xs : List Nat) : Bool := Text.List.any (Nat.beq x) xs
 
 def Scry.EgraphExtract.wgeSubset (vars allowed : List Nat) : Bool :=
-  List.all (fun v => Scry.EgraphExtract.wgeMem v allowed) vars
+  Text.List.all (fun v => Scry.EgraphExtract.wgeMem v allowed) vars
 
 -- ## One statement and one function
 
@@ -429,7 +429,7 @@ def Scry.EgraphExtract.wgeRoundGo (fuel : Nat) :
 def Scry.EgraphExtract.wgeRound (fuel : Nat) (p : Scry.Wil.Program) : Scry.EgraphExtract.WgeAcc :=
   let r := Scry.EgraphExtract.wgeRoundGo fuel p.funcs
     (Scry.EgraphExtract.WgeAcc.mk (Scry.Wil.Program.mk .nil) 0 0 0 .nil);
-  Scry.EgraphExtract.WgeAcc.mk (Scry.Wil.Program.mk (List.reverse r.program.funcs))
+  Scry.EgraphExtract.WgeAcc.mk (Scry.Wil.Program.mk (Text.List.reverse r.program.funcs))
     r.rewritten r.rejected r.skipped r.log
 
 /-- The outermost loop: at most `fuel` rounds, each saturating a fresh per-function graph
@@ -457,7 +457,7 @@ def Scry.EgraphExtract.wgeRewriteProgram (fuel : Nat) (p : Scry.Wil.Program) : S
 -- ## Rendering
 
 def Scry.EgraphExtract.wgeRenderLine (r : Scry.EgraphExtract.WgeRewrite) : String :=
-  "extract: " ++ r.func ++ "#" ++ Nat.repr r.stmt ++ " " ++ r.rule
+  "extract: " ++ r.func ++ "#" ++ Text.Nat.repr r.stmt ++ " " ++ r.rule
     ++ ": " ++ r.from ++ " -> " ++ r.to
 
 /-- The deterministic `--rewrite` report. The first line names the input file, as in
@@ -465,11 +465,11 @@ def Scry.EgraphExtract.wgeRenderLine (r : Scry.EgraphExtract.WgeRewrite) : Strin
 are the last round's, so `skipped` describes the final graph state. -/
 def Scry.EgraphExtract.wgeRenderReport (path : String) (s : Scry.EgraphExtract.WgeStats) : String :=
   let head := "rewrite: " ++ path ++ "\n"
-    ++ "rewrite-rounds: " ++ Nat.repr s.rounds ++ "\n"
-    ++ "rewritten: " ++ Nat.repr s.rewritten ++ "\n"
-    ++ "rejected: " ++ Nat.repr s.rejected ++ "\n"
-    ++ "skipped: " ++ Nat.repr s.skipped ++ "\n"
+    ++ "rewrite-rounds: " ++ Text.Nat.repr s.rounds ++ "\n"
+    ++ "rewritten: " ++ Text.Nat.repr s.rewritten ++ "\n"
+    ++ "rejected: " ++ Text.Nat.repr s.rejected ++ "\n"
+    ++ "skipped: " ++ Text.Nat.repr s.skipped ++ "\n"
     ++ "rewrite-stop: " ++ s.stop;
   match s.log with
   | .nil => head
-  | .cons _ _ => head ++ "\n" ++ String.intercalate "\n" (List.map Scry.EgraphExtract.wgeRenderLine s.log)
+  | .cons _ _ => head ++ "\n" ++ Text.String.intercalate "\n" (Text.List.map Scry.EgraphExtract.wgeRenderLine s.log)

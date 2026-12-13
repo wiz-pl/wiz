@@ -18,7 +18,7 @@ def Rng.trace (m : Nat) : Nat → Nat → List Nat
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : List Nat) : Bool × List Nat :=
   let ω ys := Hdl.Core.Circuit.runPacked c xs;
-  (Bool.and (BEq.beq ys (Hdl.Core.Circuit.simNet .true c xs)) (BEq.beq ys (Hdl.Core.Circuit.simNet .false c xs)), List.cons (Hdl.Core.Netlist.size (Hdl.Core.Circuit.netlist "c" c)) ys)
+  (Bool.and (Text.BEq.beq ys (Hdl.Core.Circuit.simNet .true c xs)) (Text.BEq.beq ys (Hdl.Core.Circuit.simNet .false c xs)), List.cons (Hdl.Core.Netlist.size (Hdl.Core.Circuit.netlist "c" c)) ys)
 def v (name : String) {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) : String := Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist name c)
 def same {ω i o : Hdl.Core.HwTy} (a b : Hdl.Core.Circuit i o) : Bool := Hdl.Core.strEq (v "m" a) (v "m" b)
 

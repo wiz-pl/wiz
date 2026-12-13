@@ -38,13 +38,13 @@ def attempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A) :=
 /-- The export round-trip: same ids, states and history lengths. -/
 def storeSame (a b : Scry.Workflow.WfStore) : Bool :=
   Bool.and (Nat.beq (List.length a.findings) (List.length b.findings))
-    (List.all (fun r => match Scry.Workflow.wfFind b r.id with
+    (Text.List.all (fun r => match Scry.Workflow.wfFind b r.id with
       | .none => .false
       | .some q => Bool.and (Scry.WorkflowCmd.wqStateEq r.state q.state)
           (Nat.beq (List.length r.history) (List.length q.history))) a.findings)
 
 def findIn (st : Scry.Workflow.WfStore) (suffix : String) : Option Scry.Workflow.WfRecord :=
-  List.find (fun r => String.endsWith r.source suffix) st.findings
+  Text.List.find (fun r => Text.String.endsWith r.source suffix) st.findings
 
 def candOf (r : Scry.Workflow.WfRecord) : Scry.Workflow.WfCandidate :=
   match r.candidate with | .some c => c | .none => Scry.Workflow.wfScanCandidate
@@ -65,34 +65,34 @@ def strAt (j : Option Json) (path : List String) : String :=
 
 def evidenceHasPoc (bundle : Option Json) : Bool :=
   match bundle with
-  | .some j => List.any (fun e => Bool.and (String.eq (Json.getStr e "kind") "poc")
-      (String.eq (Json.getStr e "status") "observed")) (Json.getList j "evidenceItems")
+  | .some j => Text.List.any (fun e => Bool.and (Text.String.eq (Json.getStr e "kind") "poc")
+      (Text.String.eq (Json.getStr e "status") "observed")) (Json.getList j "evidenceItems")
   | .none => .false
 
 def scanCOk (st : Scry.Workflow.WfStore) : Bool :=
   match findIn st "cwe78-getenv.c" with
-  | .some r => Bool.and (String.eq (Scry.Workflow.WfState.show r.state) "new")
-      (String.eq (candOf r).stage "scan")
+  | .some r => Bool.and (Text.String.eq (Scry.Workflow.WfState.show r.state) "new")
+      (Text.String.eq (candOf r).stage "scan")
   | .none => .false
 
 def scanCsOk (st : Scry.Workflow.WfStore) : Bool :=
   match findIn st "cwe78-process-unsafe.cs" with
-  | .some r => String.eq (Json.getStr r.finding "rule") "command-injection"
+  | .some r => Text.String.eq (Json.getStr r.finding "rule") "command-injection"
   | .none => .false
 
 def refineCOk (st : Scry.Workflow.WfStore) : Bool :=
   match findIn st "cwe78-getenv.c" with
-  | .some r => Bool.and (String.eq (Scry.Workflow.WfState.show r.state) "triaged")
-      (Bool.and (String.eq (candOf r).verdict "pursue")
+  | .some r => Bool.and (Text.String.eq (Scry.Workflow.WfState.show r.state) "triaged")
+      (Bool.and (Text.String.eq (candOf r).verdict "pursue")
         (Bool.and (Nat.le 60 (candOf r).rank)
-          (Bool.and (String.eq (candOf r).plan.channel "env")
-            (String.eq (candOf r).plan.envName "SCRY_CMD"))))
+          (Bool.and (Text.String.eq (candOf r).plan.channel "env")
+            (Text.String.eq (candOf r).plan.envName "SCRY_CMD"))))
   | .none => .false
 
 def refineCsOk (st : Scry.Workflow.WfStore) : Bool :=
   match findIn st "cwe78-process-unsafe.cs" with
-  | .some r => Bool.and (String.eq (candOf r).plan.channel "stdin")
-      (String.eq (candOf r).verdict "pursue")
+  | .some r => Bool.and (Text.String.eq (candOf r).plan.channel "stdin")
+      (Text.String.eq (candOf r).verdict "pursue")
   | .none => .false
 
 def recordOf (st : Scry.Workflow.WfStore) (suffix : String) : Scry.Workflow.WfRecord :=
@@ -102,12 +102,12 @@ def recordOf (st : Scry.Workflow.WfStore) (suffix : String) : Scry.Workflow.WfRe
 
 def stageIs (st : Scry.Workflow.WfStore) (suffix expected : String) : Bool :=
   match findIn st suffix with
-  | .some r => String.eq (candOf r).stage expected
+  | .some r => Text.String.eq (candOf r).stage expected
   | .none => .false
 
 def stageOfCandidate (cj : Option Json) : Bool :=
   match cj with
-  | .some j => String.eq (Json.getStr j "stage") "refined"
+  | .some j => Text.String.eq (Json.getStr j "stage") "refined"
   | .none => .false
 
 /-- The repro -> poc -> verify half, run only when a C compiler was resolved. -/
@@ -117,9 +117,9 @@ def reproHalf (cRec : Scry.Workflow.WfRecord) (db cc : String) : Sys.EIO Unit :=
   st3 ← loadStore db;
   check "repro: exit 0" (Nat.beq n4 0);
   check "repro: derived from the candidate, not a template"
-    (String.eq (strAt dyn ["derivedFrom"]) "candidate.json");
+    (Text.String.eq (strAt dyn ["derivedFrom"]) "candidate.json");
   check "repro: harness is the plan's (env) harness"
-    (String.eq (strAt dyn ["harness", "source"]) "derived");
+    (Text.String.eq (strAt dyn ["harness", "source"]) "derived");
   check "repro: the plan's marker was observed at the sink"
     (flag dyn ["run", "markerObserved"]);
   check "repro: candidate.stage is poc" (stageIs st3 "cwe78-getenv.c" "poc");
@@ -128,12 +128,12 @@ def reproHalf (cRec : Scry.Workflow.WfRecord) (db cc : String) : Sys.EIO Unit :=
   st4 ← loadStore db;
   check "verify: exit 0 (PoC observed)" (Nat.beq n5 0);
   check "verify: verdict names the observed PoC"
-    (String.eq (strAt ver ["verdict"]) "finding-present-poc-observed");
+    (Text.String.eq (strAt ver ["verdict"]) "finding-present-poc-observed");
   check "verify: poc.markerObserved is true" (flag ver ["poc", "markerObserved"]);
   check "verify: candidate.stage is verified" (stageIs st4 "cwe78-getenv.c" "verified");
   bundle ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join cRec.artifacts "finding.json");
   check "bundle: candidate.stage is verified"
-    (String.eq (strAt bundle ["candidate", "stage"]) "verified");
+    (Text.String.eq (strAt bundle ["candidate", "stage"]) "verified");
   check "bundle: evidence has a poc item with the marker observed"
     (evidenceHasPoc bundle);
   Sys.EIO.pure ()
@@ -158,8 +158,8 @@ def runWorkflow : Sys.EIO Unit := do
   check "scan: no findings.json is written (it is the export)" (Bool.not jsonThere);
   body ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join (recordOf st1 "cwe78-getenv.c").artifacts "finding.json");
   check "scan: the row body carries the record fields"
-    (Bool.and (String.eq (strAt body ["source"]) "corpus/workflow/cwe78-getenv.c")
-      (Bool.and (String.eq (strAt body ["schema"]) "scry-workflow-finding/1")
+    (Bool.and (Text.String.eq (strAt body ["source"]) "corpus/workflow/cwe78-getenv.c")
+      (Bool.and (Text.String.eq (strAt body ["schema"]) "scry-workflow-finding/1")
         (match Json.asNat (jsonAt body ["firstSeen"]) with
           | .some n => Nat.lt 0 n
           | .none => .false)));
@@ -180,13 +180,13 @@ def runWorkflow : Sys.EIO Unit := do
   ver0 ← Scry.WorkflowCmd.wfReadJsonOpt (Sys.Path.join cRec.artifacts "verify/verify.json");
   check "verify static-only: exit 1 (the finding is still reported)" (Nat.beq n3b 1);
   check "verify static-only: verdict still-reported"
-    (String.eq (strAt ver0 ["verdict"]) "still-reported");
+    (Text.String.eq (strAt ver0 ["verdict"]) "still-reported");
   check "verify static-only: no dynamic run"
-    (String.eq (strAt ver0 ["dynamicAfter", "status"]) "not-run");
+    (Text.String.eq (strAt ver0 ["dynamicAfter", "status"]) "not-run");
   check "verify static-only: comparison.reproRan is false"
     (Bool.not (flag ver0 ["comparison", "reproRan"]));
   check "verify static-only: the claim is explicit"
-    (String.eq (strAt ver0 ["staticAfter", "claim"]) "reported by this run");
+    (Text.String.eq (strAt ver0 ["staticAfter", "claim"]) "reported by this run");
 
   -- 4. repro, when a real compiler is available. The plan's harness (env) and input are
   -- derived from candidate.json; the marker must be observed at the sink.

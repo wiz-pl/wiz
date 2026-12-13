@@ -60,21 +60,21 @@ def Scry.AnalysisFile.isAsciiAlnum (c : Char) : Bool :=
 /-- A declaration's name suffix: a path with every other character replaced by `_`.
 Two declarations with the same `dest` are a redefinition error, deliberately. -/
 def Scry.AnalysisFile.ingestSlug (s : String) : String :=
-  String.ofChars (List.map (fun c =>
+  Text.String.ofChars (Text.List.map (fun c =>
     match Scry.AnalysisFile.isAsciiAlnum c with
     | .true => c
-    | .false => Char.mk 95) (String.chars s))
+    | .false => Char.mk 95) (Text.String.chars s))
 
 /-- One string literal: the characters up to the closing quote, and the rest. -/
 partial def Scry.AnalysisFile.afUntilQuote : List Char → List Char → String × List Char
-  | .nil, acc => (String.ofChars (List.reverse acc), .nil)
+  | .nil, acc => (Text.String.ofChars (Text.List.reverse acc), .nil)
   | .cons c cs, acc =>
     match Nat.beq (Char.code c) 34 with
-    | .true => (String.ofChars (List.reverse acc), cs)
+    | .true => (Text.String.ofChars (Text.List.reverse acc), cs)
     | .false => match Nat.beq (Char.code c) 92 with
       | .true => match cs with
         | .cons d more => Scry.AnalysisFile.afUntilQuote more (List.cons d acc)
-        | .nil => (String.ofChars (List.reverse acc), .nil)
+        | .nil => (Text.String.ofChars (Text.List.reverse acc), .nil)
       | .false => Scry.AnalysisFile.afUntilQuote cs (List.cons c acc)
 
 /-- Read the string literals of a line. -/
@@ -91,20 +91,20 @@ partial def Scry.AnalysisFile.ingestLinesFrom (off lineNo : Nat) : List String �
   | .nil => .nil
   | .cons raw rest =>
     let here := off;
-    let next := Nat.add off (Nat.add (String.length raw) 1);
-    let trimmed := String.trim raw;
-    let found : List Scry.AnalysisFile.IngestLine := match String.stripPrefix trimmed "#ingest" with
+    let next := Nat.add off (Nat.add (Text.String.length raw) 1);
+    let trimmed := Text.String.trim raw;
+    let found : List Scry.AnalysisFile.IngestLine := match Text.String.stripPrefix trimmed "#ingest" with
       | .none => List.nil
-      | .some after => match Scry.AnalysisFile.quotedParts (String.chars after) with
+      | .some after => match Scry.AnalysisFile.quotedParts (Text.String.chars after) with
         | .cons root (.cons dest _) =>
           List.cons (Scry.AnalysisFile.IngestLine.mk lineNo here
-            (Nat.add here (String.length raw)) (Scry.AnalysisFile.IngestSpec.mk root dest)) .nil
+            (Nat.add here (Text.String.length raw)) (Scry.AnalysisFile.IngestSpec.mk root dest)) .nil
         | _ => List.nil;
     List.append found (Scry.AnalysisFile.ingestLinesFrom next (Nat.succ lineNo) rest)
 
 /-- The `#ingest` declarations of a file's text. -/
 def Scry.AnalysisFile.ingestLines (text : String) : List Scry.AnalysisFile.IngestLine :=
-  Scry.AnalysisFile.ingestLinesFrom 0 1 (String.splitOn text "\n")
+  Scry.AnalysisFile.ingestLinesFrom 0 1 (Text.String.splitOn text "\n")
 
 syntax (name := ingest) "#ingest" term "into" term : command
 
@@ -261,7 +261,7 @@ def Scry.AnalysisFile.fileDigestOfJson (j : Json) : Scry.AnalysisFile.FileDigest
 
 /-- A name↔id table as JSON: an array of `[name, id]` pairs. -/
 def Scry.AnalysisFile.tableJson (t : List (String × Nat)) : Json :=
-  Json.mkArr (List.map (fun p => Json.mkArr [Json.mkStr p.1, Json.ofNat p.2]) t)
+  Json.mkArr (Text.List.map (fun p => Json.mkArr [Json.mkStr p.1, Json.ofNat p.2]) t)
 
 /-- A name↔id table from JSON. -/
 def Scry.AnalysisFile.tableOfJson (j : Json) : List (String × Nat) :=
@@ -300,9 +300,9 @@ def Scry.AnalysisFile.callSiteOfJson (j : Json) : Scry.AnalysisFile.AfCallSite :
 /-- A graph Optic.view as JSON. -/
 def Scry.AnalysisFile.graphViewJson (v : Scry.AnalysisFile.GraphView) : Json :=
   Json.mkObj [
-    ("calls", Json.mkArr (List.map Scry.AnalysisFile.callSiteJson v.calls)),
-    ("callHeads", Json.mkArr (List.map Json.ofNat v.callHeads)),
-    ("errors", Json.mkArr (List.map Scry.AnalysisFile.callSiteJson v.errors)),
+    ("calls", Json.mkArr (Text.List.map Scry.AnalysisFile.callSiteJson v.calls)),
+    ("callHeads", Json.mkArr (Text.List.map Json.ofNat v.callHeads)),
+    ("errors", Json.mkArr (Text.List.map Scry.AnalysisFile.callSiteJson v.errors)),
     ("nodeCount", Json.ofNat v.nodeCount),
     ("edgeCount", Json.ofNat v.edgeCount),
     ("relationRows", Json.ofNat v.relationRows) ]
@@ -310,9 +310,9 @@ def Scry.AnalysisFile.graphViewJson (v : Scry.AnalysisFile.GraphView) : Json :=
 /-- A graph Optic.view from JSON. -/
 def Scry.AnalysisFile.graphViewOfJson (j : Json) : Scry.AnalysisFile.GraphView :=
   Scry.AnalysisFile.GraphView.mk
-    (List.map Scry.AnalysisFile.callSiteOfJson (Json.asList (Scry.AnalysisFile.jsonAt j "calls")))
+    (Text.List.map Scry.AnalysisFile.callSiteOfJson (Json.asList (Scry.AnalysisFile.jsonAt j "calls")))
     (Scry.AnalysisFile.filterMap (fun v => Json.asNat v) (Json.asList (Scry.AnalysisFile.jsonAt j "callHeads")))
-    (List.map Scry.AnalysisFile.callSiteOfJson (Json.asList (Scry.AnalysisFile.jsonAt j "errors")))
+    (Text.List.map Scry.AnalysisFile.callSiteOfJson (Json.asList (Scry.AnalysisFile.jsonAt j "errors")))
     (Scry.AnalysisFile.jsonNatD j "nodeCount" 0) (Scry.AnalysisFile.jsonNatD j "edgeCount" 0)
     (Scry.AnalysisFile.jsonNatD j "relationRows" 0)
 
@@ -324,7 +324,7 @@ def Scry.AnalysisFile.manifestJson (m : Scry.AnalysisFile.Manifest) : Json :=
     ("graph", Json.mkStr m.graph),
     ("gen", Json.ofNat m.gen),
     ("revision", Scry.AnalysisFile.revisionJson m.revision),
-    ("files", Json.mkArr (List.map Scry.AnalysisFile.fileDigestJson m.files)),
+    ("files", Json.mkArr (Text.List.map Scry.AnalysisFile.fileDigestJson m.files)),
     ("kinds", Scry.AnalysisFile.tableJson m.kinds),
     ("relations", Scry.AnalysisFile.tableJson m.relations),
     ("edgeLabels", Scry.AnalysisFile.tableJson m.edgeLabels),
@@ -346,7 +346,7 @@ def Scry.AnalysisFile.manifestOfText (text : String) : Except String Scry.Analys
         (Json.getStr j "schema") (Json.getStr j "source") (Json.getStr j "graph")
         (Scry.AnalysisFile.jsonNatD j "gen" 0)
         (Scry.AnalysisFile.revisionOfJson (Scry.AnalysisFile.jsonAt j "revision"))
-        (List.map Scry.AnalysisFile.fileDigestOfJson (Json.asList (Scry.AnalysisFile.jsonAt j "files")))
+        (Text.List.map Scry.AnalysisFile.fileDigestOfJson (Json.asList (Scry.AnalysisFile.jsonAt j "files")))
         (Scry.AnalysisFile.tableOfJson (Scry.AnalysisFile.jsonAt j "kinds"))
         (Scry.AnalysisFile.tableOfJson (Scry.AnalysisFile.jsonAt j "relations"))
         (Scry.AnalysisFile.tableOfJson (Scry.AnalysisFile.jsonAt j "edgeLabels"))
@@ -366,14 +366,14 @@ inductive Scry.AnalysisFile.RevisionVerdict where
 (the manifest was built from a git checkout, the source is now a plain tree, or vice
 versa); a clean git checkout and its dirty twin are different revisions. -/
 def Scry.AnalysisFile.revisionVerdict (m : Scry.AnalysisFile.Manifest) (current : Scry.AnalysisFile.Revision) : Scry.AnalysisFile.RevisionVerdict :=
-  match String.eq m.revision.kind "unset" with
+  match Text.String.eq m.revision.kind "unset" with
   | .true => .stale m.revision current "the graph has no revision manifest: run ingest"
-  | .false => match String.eq m.revision.kind current.kind with
+  | .false => match Text.String.eq m.revision.kind current.kind with
     | .false => .stale m.revision current "the manifest's revision kind differs from the source"
-    | .true => match String.eq m.revision.value current.value with
+    | .true => match Text.String.eq m.revision.value current.value with
       | .false => .stale m.revision current "the source tree differs from the ingested tree"
       | .true => match Bool.and (Scry.AnalysisFile.boolEq m.revision.dirty current.dirty)
-          (String.eq m.revision.dirtyHash current.dirtyHash) with
+          (Text.String.eq m.revision.dirtyHash current.dirtyHash) with
         | .true => .fresh
         | .false => .stale m.revision current "the git checkout's dirty state differs from the ingest"
 
@@ -406,12 +406,12 @@ is none, the store's first file (the node schema has no file column). -/
 def Scry.AnalysisFile.fileOfNode (f : Scry.Facts) (id : Scry.NodeId) : String :=
   match Scry.findRelation f.relations "file_of" with
   | .some r =>
-    match List.find (fun t => match t with
+    match Text.List.find (fun t => match t with
       | .cons a _ => Nat.beq a id.n
       | .nil => .false) r.tuples with
     | .some t => match t with
       | .cons _ (.cons fileNode _) => match Scry.findNode f.nodes (Scry.nodeId fileNode) with
-        | .some n => match String.stripPrefix n.kind "file:" with
+        | .some n => match Text.String.stripPrefix n.kind "file:" with
           | .some p => p
           | .none => n.kind
         | .none => ""
@@ -435,11 +435,11 @@ def Scry.AnalysisFile.siteOfNode (f : Scry.Facts) (n : Scry.Node) : Scry.Analysi
 error sites, and counts. -/
 def Scry.AnalysisFile.viewOfFacts (f : Scry.Facts) : Scry.AnalysisFile.GraphView :=
   Scry.AnalysisFile.GraphView.mk
-    (List.map (Scry.AnalysisFile.siteOfNode f) (List.filter (fun n => String.eq n.kind "call_expression") f.nodes))
+    (Text.List.map (Scry.AnalysisFile.siteOfNode f) (Text.List.filter (fun n => Text.String.eq n.kind "call_expression") f.nodes))
     (Scry.AnalysisFile.relationHeads f "call")
-    (List.map (Scry.AnalysisFile.siteOfNode f) (List.filter (fun n => n.isError) f.nodes))
+    (Text.List.map (Scry.AnalysisFile.siteOfNode f) (Text.List.filter (fun n => n.isError) f.nodes))
     (List.length f.nodes) (List.length f.edges)
-    (List.foldl (fun n r => Nat.add n (List.length r.tuples)) 0 f.relations)
+    (Text.List.foldl (fun n r => Nat.add n (List.length r.tuples)) 0 f.relations)
 
 -- ## Claims
 
@@ -463,56 +463,56 @@ structure Scry.AnalysisFile.ClaimResult where
 
 /-- The finding's message: node, what, span and file. -/
 def Scry.AnalysisFile.findingMessage (c : Scry.AnalysisFile.AfCallSite) (what : String) : String :=
-  let a := String.append "node " (String.append (Nat.repr c.node) " (");
-  let b := String.append a (String.append what (String.append ") at [" (Nat.repr c.start)));
-  let d := String.append b (String.append "," (String.append (Nat.repr c.stop) ") in "));
+  let a := String.append "node " (String.append (Text.Nat.repr c.node) " (");
+  let b := String.append a (String.append what (String.append ") at [" (Text.Nat.repr c.start)));
+  let d := String.append b (String.append "," (String.append (Text.Nat.repr c.stop) ") in "));
   String.append d c.file
 
 /-- The one finding for a site violating `claim`. -/
 def Scry.AnalysisFile.findingOfSite (claim : String) (c : Scry.AnalysisFile.AfCallSite) (what : String)
     : Scry.AnalysisFile.AnalysisFinding :=
-  Scry.AnalysisFile.AnalysisFinding.mk (String.append "a_" (Nat.repr c.node)) claim
+  Scry.AnalysisFile.AnalysisFinding.mk (String.append "a_" (Text.Nat.repr c.node)) claim
     (Scry.AnalysisFile.findingMessage c what) c.file c.node c.start c.stop
 
 /-- Whether `id` is in `ids`. -/
 def Scry.AnalysisFile.hasNat (id : Nat) (ids : List Nat) : Bool :=
-  List.any (fun x => Nat.beq x id) ids
+  Text.List.any (fun x => Nat.beq x id) ids
 
 /-- The claim "every `call_expression` site is the head of a `call` row". -/
 def Scry.AnalysisFile.claimCalls (v : Scry.AnalysisFile.GraphView) : Scry.AnalysisFile.ClaimResult :=
-  let missing := List.filter (fun c => Bool.not (Scry.AnalysisFile.hasNat c.node v.callHeads)) v.calls;
-  let status := match List.isEmpty v.calls with
+  let missing := Text.List.filter (fun c => Bool.not (Scry.AnalysisFile.hasNat c.node v.callHeads)) v.calls;
+  let status := match Text.List.isEmpty v.calls with
     | .true => "vacuous"
-    | .false => match List.isEmpty missing with
+    | .false => match Text.List.isEmpty missing with
       | .true => "proved"
       | .false => "refuted";
-  let summary := match List.isEmpty v.calls with
+  let summary := match Text.List.isEmpty v.calls with
     | .true => "no call_expression node: the claim has no subject"
-    | .false => String.append (Nat.repr (List.length missing))
-      (String.append " of " (String.append (Nat.repr (List.length v.calls))
+    | .false => String.append (Text.Nat.repr (List.length missing))
+      (String.append " of " (String.append (Text.Nat.repr (List.length v.calls))
         " call_expression node(s) are not in the call relation"));
   Scry.AnalysisFile.ClaimResult.mk "calls-recorded" status summary
-    (List.map (fun c => Scry.AnalysisFile.findingOfSite "calls-recorded" c "call_expression") missing)
+    (Text.List.map (fun c => Scry.AnalysisFile.findingOfSite "calls-recorded" c "call_expression") missing)
 
 /-- The claim "the graph has no `ERROR` node". -/
 def Scry.AnalysisFile.claimNoErrors (v : Scry.AnalysisFile.GraphView) : Scry.AnalysisFile.ClaimResult :=
   let status := match Nat.beq v.nodeCount 0 with
     | .true => "vacuous"
-    | .false => match List.isEmpty v.errors with
+    | .false => match Text.List.isEmpty v.errors with
       | .true => "proved"
       | .false => "refuted";
   Scry.AnalysisFile.ClaimResult.mk "no-error-nodes" status
-    (match List.isEmpty v.errors with
+    (match Text.List.isEmpty v.errors with
       | .true => String.append "no ERROR node in "
-          (String.append (Nat.repr v.nodeCount) " node(s)")
-      | .false => String.append (Nat.repr (List.length v.errors)) " ERROR node(s)")
-    (List.map (fun c => Scry.AnalysisFile.findingOfSite "no-error-nodes" c "ERROR") v.errors)
+          (String.append (Text.Nat.repr v.nodeCount) " node(s)")
+      | .false => String.append (Text.Nat.repr (List.length v.errors)) " ERROR node(s)")
+    (Text.List.map (fun c => Scry.AnalysisFile.findingOfSite "no-error-nodes" c "ERROR") v.errors)
 
 /-- The claim as text. -/
 def Scry.AnalysisFile.renderClaim (r : Scry.AnalysisFile.ClaimResult) : String :=
   String.append (String.append (String.append "claim " r.name)
     (String.append ": " (String.append r.status " — ")))
-    (String.append r.summary (List.foldl (fun acc x =>
+    (String.append r.summary (Text.List.foldl (fun acc x =>
       String.append acc (String.append (String.append "\n  " x.id)
         (String.append " " x.message))) "" r.findings))
 
@@ -521,15 +521,15 @@ def Scry.AnalysisFile.renderClaim (r : Scry.AnalysisFile.ClaimResult) : String :
 /-- Whether two site lists have the same node ids. -/
 def Scry.AnalysisFile.sameSites (xs ys : List Scry.AnalysisFile.AfCallSite) : Bool :=
   Bool.and (Nat.beq (List.length xs) (List.length ys))
-    (Bool.and (List.all (fun x => List.any (fun y => Nat.beq x.node y.node) ys) xs)
-      (List.all (fun y => List.any (fun x => Nat.beq x.node y.node) xs) ys))
+    (Bool.and (Text.List.all (fun x => Text.List.any (fun y => Nat.beq x.node y.node) ys) xs)
+      (Text.List.all (fun y => Text.List.any (fun x => Nat.beq x.node y.node) xs) ys))
 
 /-- Whether two views have the same call-site ids, call heads, error ids and counts. -/
 def Scry.AnalysisFile.sameView (a b : Scry.AnalysisFile.GraphView) : Bool :=
   Bool.and (Scry.AnalysisFile.sameSites a.calls b.calls)
     (Bool.and (Nat.beq (List.length a.callHeads) (List.length b.callHeads))
-      (Bool.and (List.all (fun x => Scry.AnalysisFile.hasNat x b.callHeads) a.callHeads)
-        (Bool.and (List.all (fun x => Scry.AnalysisFile.hasNat x a.callHeads) b.callHeads)
+      (Bool.and (Text.List.all (fun x => Scry.AnalysisFile.hasNat x b.callHeads) a.callHeads)
+        (Bool.and (Text.List.all (fun x => Scry.AnalysisFile.hasNat x a.callHeads) b.callHeads)
           (Bool.and (Scry.AnalysisFile.sameSites a.errors b.errors)
             (Bool.and (Nat.beq a.nodeCount b.nodeCount)
               (Bool.and (Nat.beq a.edgeCount b.edgeCount)
@@ -550,7 +550,7 @@ def Scry.AnalysisFile.claimJson (r : Scry.AnalysisFile.ClaimResult) : Json :=
   Json.mkObj [
     ("name", Json.mkStr r.name), ("status", Json.mkStr r.status),
     ("summary", Json.mkStr r.summary),
-    ("findings", Json.mkArr (List.map Scry.AnalysisFile.afFindingJson r.findings)) ]
+    ("findings", Json.mkArr (Text.List.map Scry.AnalysisFile.afFindingJson r.findings)) ]
 
 /-- The graph's shape as JSON. -/
 def Scry.AnalysisFile.graphJson (v : Scry.AnalysisFile.GraphView) : Json :=
@@ -564,8 +564,8 @@ def Scry.AnalysisFile.analysisWidgets (r : Scry.AnalysisFile.ClaimResult) (v : S
   let claimWidget := Web.Widget.buttonValue "claim" "click" r.status
     (String.append (String.append "claim " r.name) (String.append ": " r.status))
     "Scry.AnalysisFile.analysisNoop";
-  let findingWidgets := List.map (fun x =>
-    Web.Widget.buttonValue (String.append "finding-" x.id) "click" (Nat.repr x.node)
+  let findingWidgets := Text.List.map (fun x =>
+    Web.Widget.buttonValue (String.append "finding-" x.id) "click" (Text.Nat.repr x.node)
       x.message "Scry.AnalysisFile.analysisNoop") r.findings;
   let plot := Web.Widget.plot "paths" "click" (Json.render (Scry.AnalysisFile.claimJson r)) "Scry.AnalysisFile.analysisNoop";
   List.cons claimWidget (List.append findingWidgets (List.cons plot .nil))
@@ -575,7 +575,7 @@ def Scry.AnalysisFile.analysisExt (r : Scry.AnalysisFile.ClaimResult) (v : Scry.
   Json.mkObj [
     ("schema", Json.mkStr "scry.analysis/1"),
     ("claim", Scry.AnalysisFile.claimJson r),
-    ("findings", Json.mkArr (List.map Scry.AnalysisFile.afFindingJson r.findings)),
+    ("findings", Json.mkArr (Text.List.map Scry.AnalysisFile.afFindingJson r.findings)),
     ("graph", Scry.AnalysisFile.graphJson v) ]
 
 /-- The card's title: the claim and its verdict. -/
@@ -617,7 +617,7 @@ def Scry.AnalysisFile.addRelation (rels : List Scry.Relation) (name : String) (a
   match rels with
   | .nil => List.cons (Scry.Relation.mk (Scry.relId 0) name arity tuples) .nil
   | .cons r rest =>
-    match Bool.and (String.eq r.name name) (Nat.beq r.arity arity) with
+    match Bool.and (Text.String.eq r.name name) (Nat.beq r.arity arity) with
     | .true => List.cons (Scry.Relation.mk r.id r.name r.arity
         (List.append r.tuples tuples)) rest
     | .false => List.cons r (Scry.AnalysisFile.addRelation rest name arity tuples)
@@ -658,11 +658,11 @@ def Scry.AnalysisFile.mergeOne (acc : Scry.AnalysisFile.MergeAcc) (f : Scry.Fact
     (fun i e => Scry.Edge.mk (Scry.edgeId i)
       (Scry.nodeId (Nat.add e.src.n nodeOff)) (Scry.nodeId (Nat.add e.dst.n nodeOff))
       e.label) f.edges);
-  let rels := List.foldl (fun rs r =>
+  let rels := Text.List.foldl (fun rs r =>
       Scry.AnalysisFile.addRelation rs r.name r.arity
-        (List.map (fun t => List.map (fun v => Nat.add v nodeOff) t) r.tuples))
+        (Text.List.map (fun t => Text.List.map (fun v => Nat.add v nodeOff) t) r.tuples))
     acc.rels f.relations;
-  let fileOf := match List.isEmpty f.files with
+  let fileOf := match Text.List.isEmpty f.files with
     | .true => acc.fileOf
     | .false => List.append acc.fileOf (Scry.AnalysisFile.mapIdxFrom nodeOff
         (fun i _ => [i, fileNodeOff]) f.nodes);
@@ -673,16 +673,16 @@ def Scry.AnalysisFile.mergeOne (acc : Scry.AnalysisFile.MergeAcc) (f : Scry.Fact
 def Scry.AnalysisFile.mergeLanguage : List Scry.Facts → String
   | .nil => "c"
   | .cons f rest =>
-    let same := List.all (fun g => String.eq g.language f.language) rest;
+    let same := Text.List.all (fun g => Text.String.eq g.language f.language) rest;
     match same with
     | .true => f.language
     | .false => "mixed"
 
 /-- Merge fact stores into one graph. -/
 def Scry.AnalysisFile.mergeFacts (fs : List Scry.Facts) : Except String Scry.Facts :=
-  let acc := List.foldl Scry.AnalysisFile.mergeOne
+  let acc := Text.List.foldl Scry.AnalysisFile.mergeOne
     (Scry.AnalysisFile.MergeAcc.mk .nil .nil .nil .nil .nil 0 0) fs;
-  let rels := match List.isEmpty acc.fileOf with
+  let rels := match Text.List.isEmpty acc.fileOf with
     | .true => acc.rels
     | .false => Scry.AnalysisFile.addRelation acc.rels "file_of" 2 acc.fileOf;
   Scry.Facts.finishFacts "scry-facts" 1 (Scry.AnalysisFile.mergeLanguage fs) acc.files acc.nodes
@@ -714,15 +714,15 @@ def Scry.AnalysisFile.renderDiagnostic (d : Scry.AnalysisFile.IngestDiagnostic) 
   let pos := match Nat.beq d.line 0 with
     | .true => ""
     | .false => String.append ":" (String.append d.file
-        (String.append ":" (String.append (Nat.repr d.line)
-          (String.append ":" (Nat.repr d.column)))));
+        (String.append ":" (String.append (Text.Nat.repr d.line)
+          (String.append ":" (Text.Nat.repr d.column)))));
   String.append (String.append d.severity pos) (String.append ": " d.message)
 
 /-- The LSP severity number. -/
 def Scry.AnalysisFile.diagSeverity (s : String) : Nat :=
-  match String.eq s "error" with
+  match Text.String.eq s "error" with
   | .true => 1
-  | .false => match String.eq s "warning" with
+  | .false => match Text.String.eq s "warning" with
     | .true => 2
     | .false => 3
 
@@ -739,7 +739,7 @@ def Scry.AnalysisFile.diagJson (d : Scry.AnalysisFile.IngestDiagnostic) : Json :
 
 /-- A text rendering of diagnostics. -/
 def Scry.AnalysisFile.renderDiagnostics (ds : List Scry.AnalysisFile.IngestDiagnostic) : String :=
-  String.intercalate "\n" (List.map Scry.AnalysisFile.renderDiagnostic ds)
+  Text.String.intercalate "\n" (Text.List.map Scry.AnalysisFile.renderDiagnostic ds)
 
 /-- The `workspace/executeCommand` payload an `#ingest` code action asks the client to
 send. The server must advertise and handle this command; the current server does not. -/

@@ -11,15 +11,15 @@ in, one `start<TAB>stop<TAB>anchor<TAB>text` finding per line out.
 lint-set "fixture" "wiz-lint/1" [decl, spans]
 
 def isRawDecl (line : String) : Bool :=
-  match String.splitOn line "\t" with
+  match Text.String.splitOn line "\t" with
   | field :: rest =>
       match rest with
-      | name :: _ => if String.startsWith field "decl" then String.startsWith name "raw" else .false
+      | name :: _ => if Text.String.startsWith field "decl" then Text.String.startsWith name "raw" else .false
       | _ => .false
   | _ => .false
 
 def noRawName (view : String) : String :=
-  if List.any isRawDecl (String.splitOn view "\n") then
+  if Text.List.any isRawDecl (Text.String.splitOn view "\n") then
     "0\t0\traw\ta raw declaration"
   else ""
 

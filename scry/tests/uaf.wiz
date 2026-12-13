@@ -26,7 +26,7 @@ def opts (args : List String) : Sys.EIO Scry.TaintCmd.TaintOpts :=
   | .error e => Sys.EIO.fail e
 
 def pathHasKind (path : List Scry.PathNode) (k : String) : Bool :=
-  List.any (fun p => String.eq (Scry.PathKind.show p.kind) k) path
+  Text.List.any (fun p => Text.String.eq (Scry.PathKind.show p.kind) k) path
 
 def nthPath : List Scry.PathNode → Nat → Option Scry.PathNode
   | .nil, _ => .none
@@ -42,7 +42,7 @@ def firstFinding (rep : Scry.TaintCmd.TaintReport) : Option Scry.RuleFinding :=
 except the explicit unmodelled-external report (a call the model table does not know,
 such as the `strdup` in the strdup fixture, is *supposed* to warn). -/
 def ruleWarnings (rep : Scry.TaintCmd.TaintReport) : List Scry.TaintCmd.BoundaryFinding :=
-  List.filter (fun b => Bool.not (String.eq b.rule "scry/memory/unmodelled-external"))
+  Text.List.filter (fun b => Bool.not (Text.String.eq b.rule "scry/memory/unmodelled-external"))
     rep.memory
 
 def checkRule (label : String) (rep : Scry.TaintCmd.TaintReport) : Sys.EIO Unit := do
@@ -61,17 +61,17 @@ def checkUaf (label file freeFunc : String) (arg : Nat) : Sys.EIO Unit := do
   match firstFinding rep with
   | .none => check (label ++ ": finding exists") .false
   | .some f => do
-    check (label ++ ": rule") (String.eq f.rule "use-after-free");
-    check (label ++ ": kind") (String.eq (Scry.FindingKind.show f.kind) "memory");
-    check (label ++ ": severity") (String.eq (Scry.Severity.show f.severity) "error");
+    check (label ++ ": rule") (Text.String.eq f.rule "use-after-free");
+    check (label ++ ": kind") (Text.String.eq (Scry.FindingKind.show f.kind) "memory");
+    check (label ++ ": severity") (Text.String.eq (Scry.Severity.show f.severity) "error");
     check (label ++ ": path has alloc") (pathHasKind f.path "alloc");
     check (label ++ ": path has free") (pathHasKind f.path "free");
     check (label ++ ": path ends at sink") (pathHasKind f.path "sink");
     check (label ++ ": free is in " ++ freeFunc)
       (match nthPath f.path 1 with
-        | .some p => String.eq p.func freeFunc
+        | .some p => Text.String.eq p.func freeFunc
         | .none => .false);
-    check (label ++ ": argument " ++ Nat.repr arg) (Nat.beq f.arg arg)
+    check (label ++ ": argument " ++ Text.Nat.repr arg) (Nat.beq f.arg arg)
 
 def checkSafe (label file : String) : Sys.EIO Unit := do
   o ← opts [file, "--rules", "rules/uaf.scry"];

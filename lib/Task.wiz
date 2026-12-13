@@ -82,7 +82,7 @@ private def Task.thunks {0 A B : Type} (f : A → B) : List A → List (Unit →
   | .nil => .nil
   | .cons x xs => .cons (fun _ => f x) (Task.thunks f xs)
 
-/-- `List.map f xs`, one task per element. -/
+/-- `Text.List.map f xs`, one task per element. -/
 def Task.parMap {0 A B : Type} (f : A → B) (xs : List A) : List B := Task.par (Task.thunks f xs)
 
 -- ## The model's laws (proofs: the kernel computes with the model)
@@ -99,12 +99,12 @@ def Task.race_eq_left {0 A : Type} (f g : Unit → A) (0 h : f () = g ()) : Task
 def Task.race_eq_right {0 A : Type} (f g : Unit → A) (h : f () = g ()) : Task.race f g h = g () := h
 
 /-- `par` is every function applied to `()`. -/
-def Task.par_eq {0 A : Type} : (fs : List (Unit → A)) → Task.par fs = List.map (fun f => f ()) fs
+def Task.par_eq {0 A : Type} : (fs : List (Unit → A)) → Task.par fs = Text.List.map (fun f => f ()) fs
   | .nil => rfl
   | .cons f fs => Logic.Eq.congrArg (List.cons (f ())) (Task.par_eq fs)
 
-/-- `parMap` is `List.map`. -/
-def Task.parMap_eq {0 A B : Type} (f : A → B) : (xs : List A) → Task.parMap f xs = List.map f xs
+/-- `parMap` is `Text.List.map`. -/
+def Task.parMap_eq {0 A B : Type} (f : A → B) : (xs : List A) → Task.parMap f xs = Text.List.map f xs
   | .nil => rfl
   | .cons x xs => Logic.Eq.congrArg (List.cons (f x)) (Task.parMap_eq f xs)
 

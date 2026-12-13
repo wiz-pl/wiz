@@ -51,7 +51,7 @@ def Scry.Budget.progress (b : Scry.Budget.RunBudget) (s : String) : IO Unit :=
 
 /-- One stage line: `scry: [stage] name elapsed=NNNms detail`. `detail` may be empty. -/
 def Scry.Budget.stageLine (name : String) (elapsedMs : Nat) (detail : String) : String :=
-  "scry: [stage] " ++ name ++ " elapsed=" ++ Nat.repr elapsedMs ++ "ms"
+  "scry: [stage] " ++ name ++ " elapsed=" ++ Text.Nat.repr elapsedMs ++ "ms"
     ++ (match detail with
       | "" => ""
       | _ => " " ++ detail)
@@ -81,8 +81,8 @@ def Scry.Budget.tooManyNodes (b : Scry.Budget.RunBudget) (file : String) (nodes 
   | .none => .none
   | .some .zero => .none
   | .some limit => match Nat.lt limit nodes with
-    | .true => .some (file ++ ": " ++ Nat.repr nodes ++ " CST nodes exceeds --max-nodes "
-        ++ Nat.repr limit ++ "; refusing to lower (raise --max-nodes explicitly)")
+    | .true => .some (file ++ ": " ++ Text.Nat.repr nodes ++ " CST nodes exceeds --max-nodes "
+        ++ Text.Nat.repr limit ++ "; refusing to lower (raise --max-nodes explicitly)")
     | .false => .none
 
 /-- One `scry/budget/*` diagnostic as `(rule, message)`; the command appends these to
@@ -107,8 +107,8 @@ def Scry.Budget.terminationNote (t : Scry.Termination) : Option Scry.Budget.Budg
   | .fixpoint => .none
   | .rounds limit ran =>
     .some (Scry.Budget.BudgetNote.mk "scry/budget/max-rounds"
-      ("Datalog evaluation stopped after " ++ Nat.repr ran ++ " round(s) at --max-rounds "
-       ++ Nat.repr limit ++ ": the derived relations are a lower bound, so recall is"
+      ("Datalog evaluation stopped after " ++ Text.Nat.repr ran ++ " round(s) at --max-rounds "
+       ++ Text.Nat.repr limit ++ ": the derived relations are a lower bound, so recall is"
        ++ " reduced (a reported finding is still a real derivation)"))
 
 /-- The notes a fixpoint's termination earns (`[]` when complete). -/

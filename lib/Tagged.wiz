@@ -92,7 +92,7 @@ mutual
 the style and the tags around `t`. -/
 def Tagged.TT.flatten (t : Tagged.TT) (kind : String) (tags : List Nat) (st : Tagged.Flat) : Tagged.Flat := match t with
   | .text s => match st with
-    | .mk ps n is => .mk (.cons (.mk (String.chars s) kind tags) ps) n is
+    | .mk ps n is => .mk (.cons (.mk (Text.String.chars s) kind tags) ps) n is
   | .tag ref k x body => match st with
     | .mk ps n is => Tagged.TT.flatten body k (.cons n tags)
         (.mk ps (n + 1) (.cons (.mk ref k x (Tagged.parentOf tags)) is))
@@ -192,7 +192,7 @@ def Tagged.htmlEsc : List Char → List Char → List Char
             | .true => Json.lit "&#39;" rest
             | .false => .cons c rest
 /-- A string escaped for HTML, in front of `tail`. -/
-def Tagged.htmlText (s : String) (tail : List Char) : List Char := Tagged.htmlEsc (String.chars s) tail
+def Tagged.htmlText (s : String) (tail : List Char) : List Char := Tagged.htmlEsc (Text.String.chars s) tail
 
 /-- HTML being built: the output so far, reversed (in `acc`), and the index of the next tag
 (the numbering goes left to right). -/
@@ -202,7 +202,7 @@ inductive Tagged.Html where
 def Tagged.Html.add (s : List Char) : Tagged.Html → Tagged.Html
   | .mk acc n => .mk (Json.revOnto s acc) n
 /-- Adds a string to the output. -/
-def Tagged.Html.lit (s : String) (h : Tagged.Html) : Tagged.Html := Tagged.Html.add (String.chars s) h
+def Tagged.Html.lit (s : String) (h : Tagged.Html) : Tagged.Html := Tagged.Html.add (Text.String.chars s) h
 mutual
 /-- Tagged text as nested spans, `<span class="tt k-KIND" data-ref="R" data-idx="I"
 title="NAME">…</span>`; `data-idx` numbers the tags in order like the terminal view,
@@ -215,13 +215,13 @@ def Tagged.TT.html (sel : Nat) (t : Tagged.TT) (h : Tagged.Html) : Tagged.Html :
       let selCls : String := match Nat.beq sel (n + 1) with
         | .true => " sel"
         | .false => "";
-      let title : List Char := match Nat.beq (List.length (String.chars x)) 0 with
+      let title : List Char := match Nat.beq (List.length (Text.String.chars x)) 0 with
         | .true => .nil
-        | .false => List.append (String.chars " title=\"") (Tagged.htmlText x (String.chars "\""));
-      let opener := List.append (String.chars "<span class=\"tt k-") (Tagged.htmlText k
-        (List.append (String.chars selCls) (List.append (String.chars "\" data-ref=\"")
-          (Json.natChars ref (List.append (String.chars "\" data-idx=\"") (Json.natChars n
-            (.cons (Json.chr 34) (List.append title (String.chars ">")))))))));
+        | .false => List.append (Text.String.chars " title=\"") (Tagged.htmlText x (Text.String.chars "\""));
+      let opener := List.append (Text.String.chars "<span class=\"tt k-") (Tagged.htmlText k
+        (List.append (Text.String.chars selCls) (List.append (Text.String.chars "\" data-ref=\"")
+          (Json.natChars ref (List.append (Text.String.chars "\" data-idx=\"") (Json.natChars n
+            (.cons (Json.chr 34) (List.append title (Text.String.chars ">")))))))));
       Tagged.Html.lit "</span>" (Tagged.TT.html sel body (.mk (Json.revOnto opener acc) (n + 1)))
 /-- `Tagged.TT.html` on each element. -/
 def Tagged.TT.htmlAll (sel : Nat) (xs : Tagged.TTs) (h : Tagged.Html) : Tagged.Html := match xs with
@@ -244,7 +244,7 @@ def Tagged.TT.tags (t : Tagged.TT) : List Tagged.TagInfo := match Tagged.TT.flat
 /-- A string escaped for HTML. -/
 def Tagged.esc (s : String) : String := .mk (Tagged.htmlText s .nil)
 /-- Whether a string is empty. -/
-def Tagged.isEmpty (s : String) : Bool := Nat.beq (List.length (String.chars s)) 0
+def Tagged.isEmpty (s : String) : Bool := Nat.beq (List.length (Text.String.chars s)) 0
 
 -- ## What a subterm is, as HTML
 
@@ -269,7 +269,7 @@ def Tagged.infoHtml (r : Json) : String :=
           (String.append "\">" (String.append (Tagged.esc (Json.getStr d "uri")) "</a></div>")))
       | _ => match Json.getPath d (.cons "range" (.cons "start" (.cons "line" .nil))) with
         | .some (.int .false l) => String.append "<div class=\"def\">defined at " (String.append
-            (Tagged.esc (Json.getStr d "uri")) (String.append ":" (String.append (Nat.repr (l + 1)) "</div>")))
+            (Tagged.esc (Json.getStr d "uri")) (String.append ":" (String.append (Text.Nat.repr (l + 1)) "</div>")))
         | _ => ""
     | .none => "";
   String.append "<span class=\"kind\">" (String.append (Tagged.esc (Json.getStr r "kind"))
@@ -313,7 +313,7 @@ inductive Tagged.DocAct where
 /-- The declaration with this id, if it has been rendered. -/
 def Tagged.findDecl : List Tagged.DocDecl → String → Option Tagged.DocDecl
   | .nil, _ => .none
-  | .cons d ds, id => match String.eq (Tagged.DocDecl.id d) id with
+  | .cons d ds, id => match Text.String.eq (Tagged.DocDecl.id d) id with
     | .true => .some d
     | .false => Tagged.findDecl ds id
 
@@ -358,7 +358,7 @@ declaration that had the selection before. -/
 def Tagged.DocSt.select (s : Tagged.DocSt) (id : String) (sel : Nat) : Tagged.DocSt × List Tagged.DocAct := match s with
   | .mk ds cur _ =>
     let s1 : Tagged.DocSt := .mk ds id sel;
-    let old : List Tagged.DocAct := match String.eq cur id with
+    let old : List Tagged.DocAct := match Text.String.eq cur id with
       | .true => .nil
       | .false => match Tagged.findDecl ds cur with
         | .some d => .cons (Tagged.DocDecl.render d 0) .nil
@@ -375,7 +375,7 @@ def Tagged.splitAt (sep : Nat) : List Char → List Char → String × List Char
     | .true => (String.mk (Json.revOnto acc .nil), cs)
     | .false => Tagged.splitAt sep cs (.cons c acc)
 /-- The number at the start of a string (0 if none). -/
-def Tagged.nat (s : String) : Nat := (Json.digits (String.chars s) 0 0 .nil).1
+def Tagged.nat (s : String) : Nat := (Json.digits (Text.String.chars s) 0 0 .nil).1
 
 /-- One event of a documentation page, and the new state with what to do. The events
 (the kind, a newline, the arguments):
@@ -387,41 +387,41 @@ def Tagged.nat (s : String) : Nat := (Json.digits (String.chars s) 0 0 .nil).1
 * `key\nKEY`: the arrows move the selection (as in the infoview), anything else (Escape)
   clears it. -/
 def Tagged.DocPage.step (s : Tagged.DocSt) (ev : String) : Tagged.DocSt × List Tagged.DocAct :=
-  let p := Tagged.splitAt 10 (String.chars ev) .nil;
+  let p := Tagged.splitAt 10 (Text.String.chars ev) .nil;
   let kind := p.1;
   let q := Tagged.splitAt 32 p.2 .nil;
   let a := q.1;
   let idx := Tagged.nat (String.mk q.2);
   match s with
-  | .mk ds cur sel => match String.eq kind "decl" with
+  | .mk ds cur sel => match Text.String.eq kind "decl" with
     | .true => match Json.parse (String.mk p.2) with
       | .ok j =>
         let d := Tagged.DocDecl.ofJson j;
         let s1 : Tagged.DocSt := .mk (.cons d ds) cur sel;
         (s1, .cons (Tagged.DocDecl.render d 0) .nil)
       | .error _ => (s, .nil)
-    | .false => match String.eq kind "hover" with
+    | .false => match Text.String.eq kind "hover" with
       | .true => match Tagged.findDecl ds a with
         | .some d => (s, .cons (Tagged.DocDecl.infoAct d idx) .nil)
         | .none => (s, .nil)
-      | .false => match String.eq kind "leave" with
+      | .false => match Text.String.eq kind "leave" with
         | .true => (s, .cons (Tagged.DocSt.selInfo s) .nil)
-        | .false => match String.eq kind "click" with
+        | .false => match Text.String.eq kind "click" with
           | .true => match Tagged.findDecl ds a with
             | .some d => match Tagged.DocDecl.href d idx with
               | .some h => (s, .cons (.go h) .nil)
               | .none => Tagged.DocSt.select s a (idx + 1)
             | .none => (s, .nil)
-          | .false => match String.eq kind "key" with
+          | .false => match Text.String.eq kind "key" with
             | .true => match Tagged.findDecl ds cur with
               | .some (.mk _ _ tags _) =>
-                let nav : Tagged.Nav := match String.eq a "ArrowRight" with
+                let nav : Tagged.Nav := match Text.String.eq a "ArrowRight" with
                   | .true => Tagged.Nav.next
-                  | .false => match String.eq a "ArrowLeft" with
+                  | .false => match Text.String.eq a "ArrowLeft" with
                     | .true => Tagged.Nav.prev
-                    | .false => match String.eq a "ArrowUp" with
+                    | .false => match Text.String.eq a "ArrowUp" with
                       | .true => Tagged.Nav.out
-                      | .false => match String.eq a "ArrowDown" with
+                      | .false => match Text.String.eq a "ArrowDown" with
                         | .true => Tagged.Nav.into
                         | .false => Tagged.Nav.clear;
                 Tagged.DocSt.select s cur (Tagged.navigate tags sel nav)

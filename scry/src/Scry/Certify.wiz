@@ -36,23 +36,23 @@ structure Scry.Certify.Certificate where
   verified : Bool
 
 def Scry.Certify.edbFactsOf (d : Scry.Cert.Derivation Nat) : List (Scry.Eval.PFact Nat) :=
-  List.foldr (fun (n : Scry.Cert.ProofNode Nat) (acc : List (Scry.Eval.PFact Nat)) => match n.kind with
+  Text.List.foldr (fun (n : Scry.Cert.ProofNode Nat) (acc : List (Scry.Eval.PFact Nat)) => match n.kind with
     | .edb => List.cons n.fact acc
     | _ => acc) .nil d.nodes
 
 def Scry.Certify.renderAxioms (d : Scry.Cert.Derivation Nat) : List String :=
-  List.map (Scry.Cert.renderFact (fun n => Nat.repr n)) (Scry.Certify.edbFactsOf d)
+  Text.List.map (Scry.Cert.renderFact (fun n => Text.Nat.repr n)) (Scry.Certify.edbFactsOf d)
 
 /-- The interprocedural assumptions of a finding's path: a parameter seed and a
 callee-return seed are the two points where the intraprocedural proof rests on a call. -/
 def Scry.Certify.assumptionsOf (f : Scry.RuleFinding) : List String :=
-  List.foldr (fun p acc => match p.kind with
+  Text.List.foldr (fun p acc => match p.kind with
     | .param =>
       List.cons (String.append (String.append "parameter taint seeded in " p.func)
-        (String.append " at point " (Nat.repr p.point))) acc
+        (String.append " at point " (Text.Nat.repr p.point))) acc
     | .returnSeed =>
       List.cons (String.append (String.append "return taint seeded at the call in " p.func)
-        (String.append " point " (Nat.repr p.point))) acc
+        (String.append " point " (Text.Nat.repr p.point))) acc
     | _ => acc) .nil f.path
 
 /-- Certify one finding, if its function has an evaluated state and its alert fact has
@@ -84,7 +84,7 @@ def Scry.Certify.certifyFinding (pr : Scry.Interproc.ProgramResult) (f : Scry.Ru
 
 /-- Certify every finding of a program. -/
 def Scry.Certify.certifyAll (pr : Scry.Interproc.ProgramResult) : List Scry.Certify.Certificate :=
-  List.foldr (fun f acc =>
+  Text.List.foldr (fun f acc =>
     match Scry.Certify.certifyFinding pr f with
     | .some c => List.cons c acc
     | .none => acc) .nil (Scry.Interproc.programFindings pr)

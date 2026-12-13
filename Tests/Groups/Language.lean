@@ -593,10 +593,10 @@ def languageGroup : Group where
         let (s, _) := Query.elaborate {} src { init with termInfo := true }
         checkEq "(some (Od.s, Ev_Od .Ev → Ev_Od .Od))" (toString (Query.hoverAt s ((src.splitOn ".s .z")[0]!.length + 1))) },
     { name := "mutual types sharing a constructor name, compiled (C and LLVM)", run := fun _ => do
-        let src := "import IO\nimport Deriving\nmutual\ninductive Ev where\n  | z\n  | s (o : Od)\n  deriving Repr\ninductive Od where\n  | s (e : Ev)\nend\n" ++
+        let src := "import IO\nimport Deriving\nmutual\ninductive Ev where\n  | z\n  | s (o : Od)\n  deriving Text.Repr\ninductive Od where\n  | s (e : Ev)\nend\n" ++
           "mutual\ndef evN : Ev → Nat\n  | .z => 0\n  | .s o => Nat.succ (odN o)\ndef odN : Od → Nat\n  | Od.s e => Nat.succ (evN e)\nend\n" ++
           "def mk : Nat → Ev\n  | .zero => .z\n  | .succ n => .s (.s (mk n))\n" ++
-          "def main : IO Unit := do\n  IO.println (Nat.toString (evN (mk 5)));\n  IO.println (Repr.repr (mk 1));\n  IO.println (Repr.repr (Od.s Ev.z))\n"
+          "def main : IO Unit := do\n  IO.println (Nat.toString (evN (mk 5)));\n  IO.println (Text.Repr.repr (mk 1));\n  IO.println (Text.Repr.repr (Od.s Ev.z))\n"
         ioRun src "10\nEv.s (Od.s Ev.z)\nOd.s Ev.z\n"
         ioRun src "10\nEv.s (Od.s Ev.z)\nOd.s Ev.z\n" (llvm := true) },
     { name := "tactic keywords are not reserved", run := fun _ =>
@@ -826,7 +826,7 @@ def languageGroup : Group where
         -- `|>.` needs the dot: `|>` is still the operator
         failsLib "import Prelude\n#term 1 |>.x" "no field 'x'" },
     { name := "13t: `(· + 1)` is a lambda whose parameters come from the expected type", run := fun _ => do
-        okLib ("import Prelude\nimport Text\n#term List.length (List.map (· + 1) [1, 2, 3])\n" ++
+        okLib ("import Prelude\nimport Text\n#term List.length (Text.List.map (· + 1) [1, 2, 3])\n" ++
           "def inc : Nat → Nat := (1 + ·)\n#term inc 4\ndef mul : Nat → Nat → Nat := (· * ·)\n#term mul 3 4\n" ++
           "def twice : Nat → Nat := (· * 2)\n#term twice 5\ndef addN : Nat → Nat → Nat := (· + ·)\n#term addN 3 4\n" ++
           "#check ((· + 1) : Nat → Nat)")

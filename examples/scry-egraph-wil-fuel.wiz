@@ -40,8 +40,8 @@ def main : Nat :=
   let b5 := classOfVar s5.g 4;
   let c9a := classOfConst s1.g (.int 32 .true 9);
   let c9b := classOfConst s5.g (.int 32 .true 9);
-  bit (String.eq s1.stop "fuel") * 100000
-  + bit (String.eq s5.stop "fixpoint") * 10000
+  bit (Text.String.eq s1.stop "fuel") * 100000
+  + bit (Text.String.eq s5.stop "fixpoint") * 10000
   + bit (Scry.Egraph.EGraph.sameClass s1.g b1 c9a) * 1000
   + bit (Scry.Egraph.EGraph.sameClass s5.g b5 c9b) * 100
   + s1.rounds * 10

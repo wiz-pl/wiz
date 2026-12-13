@@ -37,7 +37,7 @@ partial def Scry.coverSubdirs (dir : String) : List String → Sys.EIO (List Str
     isD ← Sys.EIO.lift (Sys.FS.isDir p);
     tail ← Scry.coverSubdirs dir rest;
     match isD with
-    | .true => (match String.elem e ["node_modules", "bin", "obj", ".git"] with
+    | .true => (match Text.String.elem e ["node_modules", "bin", "obj", ".git"] with
       | .true => Sys.EIO.pure tail
       | .false => Sys.EIO.pure (List.cons p tail))
     | .false => Sys.EIO.pure tail
@@ -51,7 +51,7 @@ partial def Scry.coverFiles (dir : String) : List String → Sys.EIO (List Strin
     tail ← Scry.coverFiles dir rest;
     match isD with
     | .true => Sys.EIO.pure tail
-    | .false => (match String.endsWith p ".cs" with
+    | .false => (match Text.String.endsWith p ".cs" with
       | .true => Sys.EIO.pure (List.cons p tail)
       | .false => Sys.EIO.pure tail)
 
@@ -70,19 +70,19 @@ def Scry.coverFile (pack : Scry.RulePack) (p : String) : Sys.EIO Unit := do
   text ← Sys.FS.readFile p;
   st ← Scry.Native.parse "c_sharp" text;
   match Nat.beq (Scry.Native.errorCount st) 0 with
-  | .false => Sys.EIO.lift (IO.println ("PARSE\t" ++ p ++ "\t" ++ Nat.repr (Scry.Native.errorCount st)))
+  | .false => Sys.EIO.lift (IO.println ("PARSE\t" ++ p ++ "\t" ++ Text.Nat.repr (Scry.Native.errorCount st)))
   | .true => do
     store ← Sys.EIO.lift (Scry.Native.toCstStore p st);
     let cst := Scry.CsCst.Cs.ofStore text store;
     let l := Scry.CsLower.Cs.lowerCst p text cst;
     let fs := Scry.Interproc.programFindings (Scry.Interproc.analyze (Scry.CsLower.Cs.resolveCalls (Scry.Wil.program l.funcs)) pack);
-    Sys.EIO.lift (IO.println ("FILE\t" ++ p ++ "\t" ++ Nat.repr (List.length l.funcs) ++ "\t"
-      ++ Nat.repr (List.length l.warnings) ++ "\t" ++ Nat.repr (List.length fs)));
-    Sys.EIO.lift (IO.print (String.intercalate ""
-      (List.map (fun (w : Scry.Lower.Warning) => "WARN\t" ++ p ++ "\t" ++ w.message ++ "\n") l.warnings)));
-    Sys.EIO.lift (IO.print (String.intercalate ""
-      (List.map (fun (f : Scry.RuleFinding) => "FIND\t" ++ p ++ "\t" ++ f.rule ++ "\t" ++ f.func
-        ++ "\t" ++ f.name ++ "\t" ++ Nat.repr f.arg ++ "\n") fs)))
+    Sys.EIO.lift (IO.println ("FILE\t" ++ p ++ "\t" ++ Text.Nat.repr (List.length l.funcs) ++ "\t"
+      ++ Text.Nat.repr (List.length l.warnings) ++ "\t" ++ Text.Nat.repr (List.length fs)));
+    Sys.EIO.lift (IO.print (Text.String.intercalate ""
+      (Text.List.map (fun (w : Scry.Lower.Warning) => "WARN\t" ++ p ++ "\t" ++ w.message ++ "\n") l.warnings)));
+    Sys.EIO.lift (IO.print (Text.String.intercalate ""
+      (Text.List.map (fun (f : Scry.RuleFinding) => "FIND\t" ++ p ++ "\t" ++ f.rule ++ "\t" ++ f.func
+        ++ "\t" ++ f.name ++ "\t" ++ Text.Nat.repr f.arg ++ "\n") fs)))
 
 partial def Scry.coverAll (pack : Scry.RulePack) : List String → Sys.EIO Unit
   | .nil => Sys.EIO.pure ()

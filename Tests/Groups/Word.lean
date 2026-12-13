@@ -106,11 +106,11 @@ def wordGroup : Group where
           "def b1 := Data.WordBytes.Bytes.ofU8s (.cons (Word.U8.ofNat 0) (.cons (Word.U8.ofNat 255) .nil))\n" ++
           "def b2 := Data.WordBytes.Bytes.ofU8s (.cons (Word.U8.ofNat 1) (.cons (Word.U8.ofNat 2) (.cons (Word.U8.ofNat 3) (.cons (Word.U8.ofNat 4) (.cons (Word.U8.ofNat 5) .nil)))))\n" ++
           "def main : List Nat :=\n" ++
-          "  List.append (List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s b1))\n" ++
-          "    (List.append (List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s b2))\n" ++
-          "      (List.append (List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s (Data.WordBytes.Bytes.ofU8s .nil)))\n" ++
+          "  List.append (Text.List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s b1))\n" ++
+          "    (List.append (Text.List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s b2))\n" ++
+          "      (List.append (Text.List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s (Data.WordBytes.Bytes.ofU8s .nil)))\n" ++
           "        (List.append (.cons (Bytes.size b1) (.cons (Bytes.size b2) .nil))\n" ++
-          "          (List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s (Bytes.push b1 7))))))\n")
+          "          (Text.List.map Word.UIntN.toNat (Data.WordBytes.Bytes.toU8s (Bytes.push b1 7))))))\n")
           ".cons 0 (.cons 255 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 (.cons 2 (.cons 5 (.cons 0 (.cons 255 (.cons 7 .nil)))))))))))" },
     { name := "examples/words.wiz: the kernel's refl facts and both interpreters agree", run := fun _ => do
         -- The file's `refl` proofs are checked by elaboration (the kernel); `main` is the

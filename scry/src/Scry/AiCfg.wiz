@@ -48,7 +48,7 @@ inductive Scry.AiCfg.AExpr where
   | load (arr : Nat) (idx : Scry.AiCfg.AExpr) (len : Nat)
   | alloc (len : Scry.AiCfg.AExpr)
   | null
-  deriving BEq, Repr
+  deriving Text.BEq, Text.Repr
 
 /-- A guard. -/
 inductive Scry.AiCfg.ACond where
@@ -60,7 +60,7 @@ inductive Scry.AiCfg.ACond where
   | ne (x : Nat) (e : Scry.AiCfg.AExpr)
   | isNull (x : Nat)
   | notNull (x : Nat)
-  deriving BEq, Repr
+  deriving Text.BEq, Text.Repr
 
 /-- A statement. `store` is the write half of a memory access; it has no result, so its
 transfer leaves the environment unchanged. It exists so the S5 alarms can see a store
@@ -81,7 +81,7 @@ inductive Scry.AiCfg.AStmt where
   value"). -/
   | checkAssign (x : Nat) (e : Scry.AiCfg.AExpr)
   | skip
-  deriving BEq, Repr
+  deriving Text.BEq, Text.Repr
 
 -- ## Scry.AiDomain.Value-level operations
 
@@ -254,7 +254,7 @@ structure Scry.AiCfg.AEdge where
   src : Nat
   dst : Nat
   guard : Option Scry.AiCfg.ACond
-  deriving BEq, Repr
+  deriving Text.BEq, Text.Repr
 
 /-- A CFG: an entry block, the function's variables, each block's statement, and the
 edge list. Block ids are natural numbers; every edge's ends must have a statement. -/
@@ -275,7 +275,7 @@ def Scry.AiCfg.ACfg.stmt (cfg : Scry.AiCfg.ACfg) (p : Nat) : Scry.AiCfg.AStmt :=
 
 /-- The outgoing edges of a block. -/
 def Scry.AiCfg.ACfg.outEdges (cfg : Scry.AiCfg.ACfg) (p : Nat) : List Scry.AiCfg.AEdge :=
-  List.filter (fun e => Nat.beq e.src p) cfg.edges
+  Text.List.filter (fun e => Nat.beq e.src p) cfg.edges
 
 /-- Scry.AiDomain.Transfer along an edge: the source state, refined by the edge's guard. -/
 def Scry.AiCfg.AEdge.transfer (m : Scry.AiCfg.AiMach) (env : Scry.AiDomain.AiEnv) (e : Scry.AiCfg.AEdge) : Scry.AiDomain.AiEnv :=

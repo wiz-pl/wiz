@@ -181,7 +181,7 @@ def Scry.CsCmd.Cs.Walk.empty : Scry.CsCmd.Cs.Walk := Scry.CsCmd.Cs.Walk.mk .nil 
 /-- Add one excluded `.cs` file to a rule's row (or start the row). -/
 def Scry.CsCmd.Cs.bumpRule (rule ex : String) : List (String × Nat × String) → List (String × Nat × String)
   | .nil => .cons (rule, 1, ex) .nil
-  | .cons (r, n, e) rest => match String.eq r rule with
+  | .cons (r, n, e) rest => match Text.String.eq r rule with
     | .true => .cons (r, Nat.succ n, e) rest
     | .false => .cons (r, n, e) (Scry.CsCmd.Cs.bumpRule rule ex rest)
 
@@ -192,7 +192,7 @@ def Scry.CsCmd.Cs.Walk.addExcluded (w : Scry.CsCmd.Cs.Walk) (rule rel : String) 
 def Scry.CsCmd.Cs.bumpRuleN (rule ex : String) (n : Nat) :
     List (String × Nat × String) → List (String × Nat × String)
   | .nil => .cons (rule, n, ex) .nil
-  | .cons (r, k, e) rest => match String.eq r rule with
+  | .cons (r, k, e) rest => match Text.String.eq r rule with
     | .true => .cons (r, Nat.add k n, e) rest
     | .false => .cons (r, k, e) (Scry.CsCmd.Cs.bumpRuleN rule ex n rest)
 
@@ -214,7 +214,7 @@ def Scry.CsCmd.Cs.Walk.merge (a b : Scry.CsCmd.Cs.Walk) : Scry.CsCmd.Cs.Walk :=
   Scry.CsCmd.Cs.Walk.mk
     (List.append a.files b.files)
     (Nat.add a.excludedCount b.excludedCount)
-    (List.foldl (fun rows r => Scry.CsCmd.Cs.bumpRuleN r.1 r.2.2 r.2.1 rows)
+    (Text.List.foldl (fun rows r => Scry.CsCmd.Cs.bumpRuleN r.1 r.2.2 r.2.1 rows)
       a.excludedRules b.excludedRules)
     (List.append a.errors b.errors)
 
@@ -225,21 +225,21 @@ def Scry.CsCmd.Cs.baseNameGo : List String → String
   | .cons x .nil => x
   | .cons _ rest => Scry.CsCmd.Cs.baseNameGo rest
 
-def Scry.CsCmd.Cs.baseName (p : String) : String := Scry.CsCmd.Cs.baseNameGo (String.splitOn p "/")
+def Scry.CsCmd.Cs.baseName (p : String) : String := Scry.CsCmd.Cs.baseNameGo (Text.String.splitOn p "/")
 
 def Scry.CsCmd.Cs.parentDir (p : String) : String :=
-  match WordArray.List.dropLast (String.splitOn p "/") with
+  match WordArray.List.dropLast (Text.String.splitOn p "/") with
   | .nil => "."
-  | parts => String.intercalate "/" parts
+  | parts => Text.String.intercalate "/" parts
 
 /-- `p` without a trailing `/` (`/` itself is unchanged). -/
 def Scry.CsCmd.Cs.trimSlash (p : String) : String :=
-  match Bool.and (String.endsWith p "/") (Nat.lt 1 (String.length p)) with
-  | .true => String.take (Nat.sub (String.length p) 1) p
+  match Bool.and (Text.String.endsWith p "/") (Nat.lt 1 (Text.String.length p)) with
+  | .true => Text.String.take (Nat.sub (Text.String.length p) 1) p
   | .false => p
 
 def Scry.CsCmd.Cs.join (dir name : String) : String :=
-  match String.eq dir "." with
+  match Text.String.eq dir "." with
   | .true => name
   | .false => Sys.Path.join dir name
 
@@ -247,12 +247,12 @@ def Scry.CsCmd.Cs.join (dir name : String) : String :=
 is outside `root`. -/
 def Scry.CsCmd.Cs.relTo (root full : String) : String :=
   let r := Scry.CsCmd.Cs.trimSlash root;
-  match String.startsWith full (String.append r "/") with
-  | .true => String.drop (Nat.succ (String.length r)) full
+  match Text.String.startsWith full (String.append r "/") with
+  | .true => Text.String.drop (Nat.succ (Text.String.length r)) full
   | .false => full
 
 def Scry.CsCmd.Cs.isHiddenSegment (s : String) : Bool :=
-  Bool.and (String.startsWith s ".") (Bool.not (Bool.or (String.eq s ".") (String.eq s "..")))
+  Bool.and (Text.String.startsWith s ".") (Bool.not (Bool.or (Text.String.eq s ".") (Text.String.eq s "..")))
 
 /-- The exclusion rule for a path relative to the target root, or `none`. The first
 matching rule wins: `bin/`, `obj/`, `node_modules/`, a hidden directory, then the
@@ -260,11 +260,11 @@ generated basenames. -/
 partial def Scry.CsCmd.Cs.exclusionSegs : List String → Option String
   | .nil => .none
   | .cons s rest =>
-    match String.eq s "bin" with
+    match Text.String.eq s "bin" with
     | .true => .some "bin/"
-    | .false => match String.eq s "obj" with
+    | .false => match Text.String.eq s "obj" with
       | .true => .some "obj/"
-      | .false => match String.eq s "node_modules" with
+      | .false => match Text.String.eq s "node_modules" with
         | .true => .some "node_modules/"
         | .false => match Scry.CsCmd.Cs.isHiddenSegment s with
           | .true => .some "hidden directory"
@@ -273,13 +273,13 @@ partial def Scry.CsCmd.Cs.exclusionSegs : List String → Option String
 /-- The built-in rule list. It is deliberately not a `.gitignore` reader: a checked-in
 ignore file can name anything, and a first run must be explainable from the source. -/
 def Scry.CsCmd.Cs.exclusionOf (rel : String) : Option String :=
-  match Scry.CsCmd.Cs.exclusionSegs (String.splitOn rel "/") with
+  match Scry.CsCmd.Cs.exclusionSegs (Text.String.splitOn rel "/") with
   | .some r => .some r
   | .none =>
     let base := Scry.CsCmd.Cs.baseName rel;
-    match String.endsWith base ".Designer.cs" with
+    match Text.String.endsWith base ".Designer.cs" with
     | .true => .some "*.Designer.cs"
-    | .false => match String.endsWith base ".g.cs" with
+    | .false => match Text.String.endsWith base ".g.cs" with
       | .true => .some "*.g.cs"
       | .false => .none
 
@@ -297,7 +297,7 @@ partial def Scry.CsCmd.Cs.countNames (dir rel : String) : List String → Scry.C
   | .nil, acc => Sys.EIO.pure acc
   | .cons name rest, acc => do
     let full := Scry.CsCmd.Cs.join dir name;
-    let relC := match String.isEmpty rel with
+    let relC := match Text.String.isEmpty rel with
       | .true => name
       | .false => String.append rel (String.append "/" name);
     st ← Scry.CsCmd.Cs.attempt (Sys.FS.linkStat full);
@@ -307,7 +307,7 @@ partial def Scry.CsCmd.Cs.countNames (dir rel : String) : List String → Scry.C
       | .dir => do
         acc1 ← Scry.CsCmd.Cs.countDir full relC acc;
         Scry.CsCmd.Cs.countNames dir rel rest acc1
-      | .file => match String.endsWith name ".cs" with
+      | .file => match Text.String.endsWith name ".cs" with
         | .true => Scry.CsCmd.Cs.countNames dir rel rest
             (Scry.CsCmd.Cs.CountAcc.mk (Nat.succ acc.n)
               (match acc.first with
@@ -333,14 +333,14 @@ partial def Scry.CsCmd.Cs.walkNames (dir rel : String) : List String → Scry.Cs
   | .nil, acc => Sys.EIO.pure acc
   | .cons name rest, acc => do
     let full := Scry.CsCmd.Cs.join dir name;
-    let relC := match String.isEmpty rel with
+    let relC := match Text.String.isEmpty rel with
       | .true => name
       | .false => String.append rel (String.append "/" name);
     st ← Scry.CsCmd.Cs.attempt (Sys.FS.linkStat full);
     match st with
     | .error e => Scry.CsCmd.Cs.walkNames dir rel rest (acc.addError relC e)
     | .ok s => match s.kind with
-      | .symlink => match String.endsWith name ".cs" with
+      | .symlink => match Text.String.endsWith name ".cs" with
         | .true => Scry.CsCmd.Cs.walkNames dir rel rest
             (acc.addExcluded "symbolic link" relC)
         | .false => Scry.CsCmd.Cs.walkNames dir rel rest acc
@@ -354,7 +354,7 @@ partial def Scry.CsCmd.Cs.walkNames (dir rel : String) : List String → Scry.Cs
         | .none => do
           acc1 ← Scry.CsCmd.Cs.walkDir full relC acc;
           Scry.CsCmd.Cs.walkNames dir rel rest acc1
-      | .file => match String.endsWith name ".cs" with
+      | .file => match Text.String.endsWith name ".cs" with
         | .false => Scry.CsCmd.Cs.walkNames dir rel rest acc
         | .true => match Scry.CsCmd.Cs.exclusionOf relC with
           | .some rule => Scry.CsCmd.Cs.walkNames dir rel rest (acc.addExcluded rule relC)
@@ -364,13 +364,13 @@ partial def Scry.CsCmd.Cs.walkNames (dir rel : String) : List String → Scry.Cs
 partial def Scry.CsCmd.Cs.walkDir (dir rel : String) (acc : Scry.CsCmd.Cs.Walk) : Sys.EIO Scry.CsCmd.Cs.Walk := do
   names ← Scry.CsCmd.Cs.attempt (Sys.FS.listDir dir);
   match names with
-  | .error e => Sys.EIO.pure (acc.addError (match String.isEmpty rel with | .true => dir | .false => rel) e)
+  | .error e => Sys.EIO.pure (acc.addError (match Text.String.isEmpty rel with | .true => dir | .false => rel) e)
   | .ok ns => Scry.CsCmd.Cs.walkNames dir rel ns acc
 end
 
 /-- Reverse the accumulator lists into display order. -/
 def Scry.CsCmd.Cs.Walk.finish (w : Scry.CsCmd.Cs.Walk) : Scry.CsCmd.Cs.Walk :=
-  { w with files := List.reverse w.files, errors := List.reverse w.errors }
+  { w with files := Text.List.reverse w.files, errors := Text.List.reverse w.errors }
 
 def Scry.CsCmd.Cs.walkTree (dir : String) : Sys.EIO Scry.CsCmd.Cs.Walk := do
   w ← Scry.CsCmd.Cs.walkDir dir "" Scry.CsCmd.Cs.Walk.empty;
@@ -381,14 +381,14 @@ def Scry.CsCmd.Cs.walkTree (dir : String) : Sys.EIO Scry.CsCmd.Cs.Walk := do
 `Sys.FS.listDir`; the Lean tests, which cannot call `FS` externals, pass the listing in.
 `before` (`found + excludedCount`) and each rule's count are the same either way. -/
 def Scry.CsCmd.Cs.walkOfPaths (paths : List (String × String)) : Scry.CsCmd.Cs.Walk :=
-  List.foldl (fun w p => match Scry.CsCmd.Cs.exclusionOf p.1 with
+  Text.List.foldl (fun w p => match Scry.CsCmd.Cs.exclusionOf p.1 with
     | .some rule => w.addExcluded rule p.1
     | .none => w.addFile p.1 p.2) Scry.CsCmd.Cs.Walk.empty paths
 
 -- ## Project and solution discovery
 
 /-- The parts of `line` inside double quotes, in order (the odd-indexed fields of
-`String.splitOn line "\""`). -/
+`Text.String.splitOn line "\""`). -/
 partial def Scry.CsCmd.Cs.oddParts (i : Nat) : List String → List String
   | .nil => .nil
   | .cons x rest => match Nat.beq (Nat.mod i 2) 1 with
@@ -396,25 +396,25 @@ partial def Scry.CsCmd.Cs.oddParts (i : Nat) : List String → List String
     | .false => Scry.CsCmd.Cs.oddParts (Nat.succ i) rest
 
 def Scry.CsCmd.Cs.quotedParts (line : String) : List String :=
-  Scry.CsCmd.Cs.oddParts 0 (String.splitOn line "\"")
+  Scry.CsCmd.Cs.oddParts 0 (Text.String.splitOn line "\"")
 
-def Scry.CsCmd.Cs.slashes (p : String) : String := String.replace p "\\" "/"
+def Scry.CsCmd.Cs.slashes (p : String) : String := Text.String.replace p "\\" "/"
 
-def Scry.CsCmd.Cs.hasWildcard (p : String) : Bool := String.contains p "*"
+def Scry.CsCmd.Cs.hasWildcard (p : String) : Bool := Text.String.contains p "*"
 
 /-- The `<Compile Include="…">` items of a project file (empty for an SDK-style
 project, whose default items are the files beside it). -/
 def Scry.CsCmd.Cs.csprojIncludes (text : String) : List String :=
-  List.concat (List.map (fun line =>
-    match Bool.and (String.contains line "<Compile") (String.contains line "Include=") with
-    | .true => List.filter (fun v => String.endsWith v ".cs") (Scry.CsCmd.Cs.quotedParts line)
-    | .false => (.nil : List String)) (String.splitOn text "\n"))
+  Text.List.concat (Text.List.map (fun line =>
+    match Bool.and (Text.String.contains line "<Compile") (Text.String.contains line "Include=") with
+    | .true => Text.List.filter (fun v => Text.String.endsWith v ".cs") (Scry.CsCmd.Cs.quotedParts line)
+    | .false => (.nil : List String)) (Text.String.splitOn text "\n"))
 
 /-- The `.csproj` paths named by a solution (`.sln` and `.slnx` both quote them). -/
 def Scry.CsCmd.Cs.slnProjects (text : String) : List String :=
-  List.concat (List.map (fun line =>
-    List.filter (fun v => String.endsWith v ".csproj")
-      (List.map Scry.CsCmd.Cs.slashes (Scry.CsCmd.Cs.quotedParts line))) (String.splitOn text "\n"))
+  Text.List.concat (Text.List.map (fun line =>
+    Text.List.filter (fun v => Text.String.endsWith v ".csproj")
+      (Text.List.map Scry.CsCmd.Cs.slashes (Scry.CsCmd.Cs.quotedParts line))) (Text.String.splitOn text "\n"))
 
 mutual
 /-- The files of one project, relative to `root`. `projectFull` may be outside `root`
@@ -426,11 +426,11 @@ partial def Scry.CsCmd.Cs.projectFiles (root projectFull : String) : Sys.EIO Scr
   match text with
   | .error e => Sys.EIO.pure (Scry.CsCmd.Cs.Walk.empty.addError relDir e)
   | .ok body =>
-    let items := List.map (fun p => String.trim (Scry.CsCmd.Cs.slashes p))
+    let items := Text.List.map (fun p => Text.String.trim (Scry.CsCmd.Cs.slashes p))
       (Scry.CsCmd.Cs.csprojIncludes body);
     match items with
     | .nil => Scry.CsCmd.Cs.walkDir dir relDir Scry.CsCmd.Cs.Walk.empty
-    | _ => match List.any Scry.CsCmd.Cs.hasWildcard items with
+    | _ => match Text.List.any Scry.CsCmd.Cs.hasWildcard items with
       | .true => Scry.CsCmd.Cs.walkDir dir relDir Scry.CsCmd.Cs.Walk.empty
       | .false => Scry.CsCmd.Cs.includeItems root dir items Scry.CsCmd.Cs.Walk.empty
 
@@ -440,7 +440,7 @@ partial def Scry.CsCmd.Cs.includeItems (root dir : String) : List String → Scr
     Sys.EIO Scry.CsCmd.Cs.Walk
   | .nil, acc => Sys.EIO.pure acc
   | .cons item rest, acc => do
-    let full := match String.startsWith item "/" with
+    let full := match Text.String.startsWith item "/" with
       | .true => item
       | .false => Scry.CsCmd.Cs.join dir item;
     let rel := Scry.CsCmd.Cs.relTo root full;
@@ -471,7 +471,7 @@ partial def Scry.CsCmd.Cs.solutionProjects (root dir : String) : List String →
     Sys.EIO Scry.CsCmd.Cs.Walk
   | .nil, acc => Sys.EIO.pure acc
   | .cons p rest, acc => do
-    let full := match String.startsWith p "/" with
+    let full := match Text.String.startsWith p "/" with
       | .true => p
       | .false => Scry.CsCmd.Cs.join dir p;
     there ← Sys.EIO.lift (Sys.FS.isFile full);
@@ -504,18 +504,18 @@ def Scry.CsCmd.Cs.discover (path : String) : Sys.EIO Scry.CsCmd.Cs.Target := do
     | .true =>
       let base := Scry.CsCmd.Cs.baseName path;
       let root := Scry.CsCmd.Cs.parentDir path;
-      match String.endsWith base ".csproj" with
+      match Text.String.endsWith base ".csproj" with
       | .true => do
         w ← Scry.CsCmd.Cs.projectFiles root path;
         Sys.EIO.pure (Scry.CsCmd.Cs.Target.mk root "project" w)
-      | .false => match String.endsWith base ".sln", String.endsWith base ".slnx" with
+      | .false => match Text.String.endsWith base ".sln", Text.String.endsWith base ".slnx" with
         | .true, _ => do
           w ← Scry.CsCmd.Cs.solutionFiles path;
           Sys.EIO.pure (Scry.CsCmd.Cs.Target.mk root "solution" w)
         | _, .true => do
           w ← Scry.CsCmd.Cs.solutionFiles path;
           Sys.EIO.pure (Scry.CsCmd.Cs.Target.mk root "solution" w)
-        | _, _ => match String.endsWith base ".cs" with
+        | _, _ => match Text.String.endsWith base ".cs" with
           | .true => Sys.EIO.pure (Scry.CsCmd.Cs.Target.mk root "file"
               (Scry.CsCmd.Cs.Walk.empty.addFile base path))
           | .false => Sys.EIO.fail ("not a directory, .cs, .csproj, .sln or .slnx: " ++ path)
@@ -533,17 +533,17 @@ named it, so `a/../b` stays readable), and a trailing `/` on the directory is ig
 its path: a C# project can name a source above its own directory, and the bundle cannot
 make one up. -/
 def Scry.CsCmd.Cs.readerPath (root full : String) : String :=
-  match String.startsWith root "/" with
+  match Text.String.startsWith root "/" with
   | .false =>
     let r := Scry.CsCmd.Cs.trimSlash root;
-    let here := match String.eq r "/" with
+    let here := match Text.String.eq r "/" with
       | .true => root
       | .false => r;
-    match String.startsWith full (String.append here "/") with
-    | .true => String.drop (Nat.succ (String.length here)) full
+    match Text.String.startsWith full (String.append here "/") with
+    | .true => Text.String.drop (Nat.succ (Text.String.length here)) full
     | .false => full
   | .true =>
-    match String.startsWith full "/" with
+    match Text.String.startsWith full "/" with
     | .true => Scry.CsCmd.Cs.relTo (Scry.CsCmd.Cs.trimSlash root) full
     | .false => full
 
@@ -568,9 +568,9 @@ partial def Scry.CsCmd.Cs.unitOfByteGo (b : Nat) : List Char → Nat → Nat →
 not a character start but is a valid span end (a root can stop there). -/
 def Scry.CsCmd.Cs.unitOfByte (text : String) (b : Nat) : Option Nat :=
   match Nat.beq b (Scry.webUtf8Size text) with
-  | .true => .some (List.foldl (fun u c => Nat.add u (List.length (Web.EditorModel.unitsOf c)))
-      0 (String.chars text))
-  | .false => Scry.CsCmd.Cs.unitOfByteGo b (String.chars text) 0 0
+  | .true => .some (Text.List.foldl (fun u c => Nat.add u (List.length (Web.EditorModel.unitsOf c)))
+      0 (Text.String.chars text))
+  | .false => Scry.CsCmd.Cs.unitOfByteGo b (Text.String.chars text) 0 0
 
 -- ## The per-file unit table (`--bundle`)
 
@@ -650,7 +650,7 @@ def Scry.CsCmd.Cs.tableSpan (t : Scry.CsCmd.Cs.UnitTable) (sp : Scry.Span) : Opt
 character, prefix-first, and the byte length. -/
 def Scry.CsCmd.Cs.unitRowsGo : List Char → Nat → Nat → List (Nat × Nat × Nat) →
     List (Nat × Nat × Nat) × Nat
-  | .nil, bytes, _, out => (List.reverse out, bytes)
+  | .nil, bytes, _, out => (Text.List.reverse out, bytes)
   | .cons c rest, bytes, units, out =>
     let n := Scry.webUtf8Len (Char.code c);
     let step := match n with
@@ -663,12 +663,12 @@ def Scry.CsCmd.Cs.unitRowsGo : List Char → Nat → Nat → List (Nat × Nat ×
 /-- The unit table of `text` (one pass Optic.over its characters; the characters are kept so a
 title slice reads them, not their unit offsets). -/
 def Scry.CsCmd.Cs.unitTable (text : String) : Scry.CsCmd.Cs.UnitTable :=
-  let cs := String.chars text;
+  let cs := Text.String.chars text;
   let rows := Scry.CsCmd.Cs.unitRowsGo cs 0 0 (.nil : List (Nat × Nat × Nat));
   Scry.CsCmd.Cs.UnitTable.mk
-    (WordArray.U32Array.ofList (List.map (fun r => Word.U32.ofNat r.1) rows.1))
-    (WordArray.U32Array.ofList (List.map (fun r => Word.U32.ofNat r.2.1) rows.1))
-    (WordArray.U32Array.ofList (List.map (fun r => Word.U32.ofNat r.2.2) rows.1))
+    (WordArray.U32Array.ofList (Text.List.map (fun r => Word.U32.ofNat r.1) rows.1))
+    (WordArray.U32Array.ofList (Text.List.map (fun r => Word.U32.ofNat r.2.1) rows.1))
+    (WordArray.U32Array.ofList (Text.List.map (fun r => Word.U32.ofNat r.2.2) rows.1))
     rows.2 cs
 
 /-- The first character (in `[lo, hi)`) whose UTF-16 range reaches unit `u`, by binary
@@ -709,24 +709,24 @@ def Scry.CsCmd.Cs.sliceUnits (t : Scry.CsCmd.Cs.UnitTable) (from to : Nat) : Str
     let units := match Scry.CsCmd.Cs.unitRow t k with
       | .some r => r.2.1
       | .none => from;
-    Scry.CsCmd.Cs.sliceCharsFrom from to units (List.drop k t.chars)
+    Scry.CsCmd.Cs.sliceCharsFrom from to units (Text.List.drop k t.chars)
 
 /-- A node's title from the file's unit table and a reader span: its kind, plus its text
 when its kind holds a value, clipped at 40 units. The old title path rebuilt
 `Web.EditorModel.index text` (the whole file) per node; this reads the file's unit table
 instead, which `factsOf` builds once. -/
 def Scry.CsCmd.Cs.nodeTitleIn (t : Scry.CsCmd.Cs.UnitTable) (span : Web.Source.Span.Source.Span) (kind : String) : String :=
-  let valueKind : Bool := List.any (fun k => String.eq kind k)
+  let valueKind : Bool := Text.List.any (fun k => Text.String.eq kind k)
     ["identifier", "integer_literal", "real_literal", "string_literal",
      "verbatim_string_literal", "character_literal", "operator", "predefined_type"];
   match valueKind with
   | .false => kind
   | .true =>
     let text := Scry.CsCmd.Cs.sliceUnits t span.start span.stop;
-    let clipped := match Nat.le 40 (String.length text) with
-      | .true => String.append (String.take 40 text) "..."
+    let clipped := match Nat.le 40 (Text.String.length text) with
+      | .true => String.append (Text.String.take 40 text) "..."
       | .false => text;
-    match String.eq clipped "" with
+    match Text.String.eq clipped "" with
     | .true => kind
     | .false => kind ++ " " ++ clipped
 
@@ -789,22 +789,22 @@ parent before all its children, so a parent's entry is already built). -/
 partial def Scry.CsCmd.Cs.placesFrom (store : Scry.CstStore) (t : Scry.CsCmd.Cs.UnitTable)
     (n k : Nat) (acc : List (Option Scry.CsCmd.Cs.NodePlace)) : List (Option Scry.CsCmd.Cs.NodePlace) :=
   match Nat.sub n k with
-  | 0 => List.reverse acc
+  | 0 => Text.List.reverse acc
   | _ => Scry.CsCmd.Cs.placesFrom store t n (Nat.succ k)
       (List.cons (Scry.CsCmd.Cs.placeOf store t acc k) acc)
 
 /-- The number of placeable nodes at depth `≤ cut`. -/
 def Scry.CsCmd.Cs.depthCount (cut : Nat) (places : List (Option Scry.CsCmd.Cs.NodePlace)) : Nat :=
-  List.length (List.filter (fun p => match p with
+  List.length (Text.List.filter (fun p => match p with
     | .none => .false
     | .some pl => Nat.le pl.depth cut) places)
 
 /-- The distinct depths at which the places sit, lowest first, each once: the tree's
 height, not its node count, and the levels the cap chooses between. -/
 def Scry.CsCmd.Cs.depthsOf (places : List (Option Scry.CsCmd.Cs.NodePlace)) : List Nat :=
-  List.foldl (fun acc p => match p with
+  Text.List.foldl (fun acc p => match p with
     | .none => acc
-    | .some pl => match List.any (Nat.beq pl.depth) acc with
+    | .some pl => match Text.List.any (Nat.beq pl.depth) acc with
       | .true => acc
       | .false => List.append acc (List.cons pl.depth .nil)) .nil places
 
@@ -851,15 +851,15 @@ def Scry.CsCmd.Cs.astFactOfPlaced (store : Scry.CstStore) (t : Scry.CsCmd.Cs.Uni
     (base i : Nat) (pl : Scry.CsCmd.Cs.NodePlace) : Web.Source.Model.Source.FactRow :=
   let kind := Scry.CstStore.kindName store i;
   let parent := match pl.parent with
-    | .some p => String.append "n" (Nat.repr (Nat.add base p))
+    | .some p => String.append "n" (Text.Nat.repr (Nat.add base p))
     | .none => "";
-  Web.Source.Model.Source.FactRow.mk "ast" (String.append "n" (Nat.repr (Nat.add base i))) fileId pl.span
+  Web.Source.Model.Source.FactRow.mk "ast" (String.append "n" (Text.Nat.repr (Nat.add base i))) fileId pl.span
     [ ("kind", kind)
     , ("title", Scry.CsCmd.Cs.nodeTitleIn t pl.span kind)
     , ("parent", parent)
     , ("field", Scry.CstStore.fieldName store i)
-    , ("order", Nat.repr pl.slot)
-    , ("depth", Nat.repr pl.depth)
+    , ("order", Text.Nat.repr pl.slot)
+    , ("depth", Text.Nat.repr pl.depth)
     , ("named", match Scry.CstStore.namedOf store i with
         | .true => "named"
         | .false => "anonymous")
@@ -916,7 +916,7 @@ start a line earlier than the call and is not the same mark.
 `none` when the analysis did not record the sink as a path node; the caller then falls
 back to the sink program point's own origin. -/
 def Scry.CsCmd.Cs.sinkStepOf (f : Scry.RuleFinding) : Option Scry.PathNode :=
-  match List.find (fun p => Nat.beq p.point f.sink) (List.reverse f.path) with
+  match Text.List.find (fun p => Nat.beq p.point f.sink) (Text.List.reverse f.path) with
   | .some p => .some p
   | .none => .none
 
@@ -943,7 +943,7 @@ def Scry.CsCmd.Cs.findingIn (m : Scry.Sarif.OriginMap) (rel : String) (f : Scry.
   let file := match Scry.Sarif.originAt m f.func f.sink with
     | .some o => o.uri
     | .none => rel;
-  String.eq (Scry.Identity.normPath file) (Scry.Identity.normPath rel)
+  Text.String.eq (Scry.Identity.normPath file) (Scry.Identity.normPath rel)
 
 /-- The pairs `p.1` carries already have one member per `f` in order (`Scry.TaintCmd.zipFindings`
 walks both lists together); only the pair is a constructor with two fields, which this
@@ -953,11 +953,11 @@ def Scry.CsCmd.Cs.pairFinding (p : Scry.RuleFinding × Bool) : Scry.RuleFinding 
 def Scry.CsCmd.Cs.pairChecked (p : Scry.RuleFinding × Bool) : Bool := p.2
 
 /-- `raw`'s findings in `rel`, each with its `checked` flag: the analysis's pairs, kept
-only for the file they belong to. `List.filter` would drop the flags of the findings it
+only for the file they belong to. `Text.List.filter` would drop the flags of the findings it
 keeps; the flag is per finding, so the filter carries the pair. -/
 def Scry.CsCmd.Cs.zipFindingsIn (m : Scry.Sarif.OriginMap) (rel : String) (raw : List Scry.RuleFinding)
     (checks : List Bool) : List (Scry.RuleFinding × Bool) :=
-  List.filter (fun p => Scry.CsCmd.Cs.findingIn m rel (Scry.CsCmd.Cs.pairFinding p))
+  Text.List.filter (fun p => Scry.CsCmd.Cs.findingIn m rel (Scry.CsCmd.Cs.pairFinding p))
     (Scry.TaintCmd.zipFindings raw checks)
 
 /-- An empty `List Scry.Report.RejectedOrigin`, spelled as a name so the walk's tuple components
@@ -1007,7 +1007,7 @@ step gets). A step that has an origin but no character of this file gets a
 `Scry.Report.RejectedOrigin`, so the bundle says so instead of dropping it. -/
 def Scry.CsCmd.Cs.placedOf (text findId : String) (f : Scry.RuleFinding) (m : Scry.Sarif.OriginMap) :
     List Scry.Report.ReportStep × List Scry.Report.ReindexedOrigin × List Scry.Report.RejectedOrigin :=
-  let steps := List.map (Scry.ReportCmd.reportStepOf m) f.path;
+  let steps := Text.List.map (Scry.ReportCmd.reportStepOf m) f.path;
   let i := Web.EditorModel.index text;
   let placed := Scry.CsCmd.Cs.placedGo i findId steps 0;
   (steps, placed.2.1, placed.2.2)
@@ -1024,7 +1024,7 @@ def Scry.CsCmd.Cs.reportFileOf (r : Scry.CsCmd.Cs.FileResult) (raw : List Scry.R
   -- Only this file's findings: `raw` is the whole program's, and a file's JSON must not
   -- carry a finding whose sink is in another file's text.
   let pairs := Scry.CsCmd.Cs.zipFindingsIn m rel raw checks;
-  let pages := List.map (fun p =>
+  let pages := Text.List.map (fun p =>
     let f := p.1;
     let sink := Scry.CsCmd.Cs.findingSinkOf m rel f;
     let placed := Scry.CsCmd.Cs.placedOf r.text (Scry.Workflow.wfId "cs" f rel) f m;
@@ -1068,12 +1068,12 @@ partial def Scry.CsCmd.Cs.bundleModelsGo (raw : List Scry.RuleFinding) (checks :
 escaped by the reader's own rules — here the page is a plain listing, so a path's `<` is
 kept out by `Scry.CsCmd.htmlEsc`). -/
 def Scry.CsCmd.htmlEsc (s : String) : String :=
-  String.join (List.map (fun c =>
-    match Char.eq c (Char.mk 60), Char.eq c (Char.mk 62), Char.eq c (Char.mk 38) with
+  Text.String.join (Text.List.map (fun c =>
+    match Text.Char.eq c (Char.mk 60), Text.Char.eq c (Char.mk 62), Text.Char.eq c (Char.mk 38) with
     | .true, _, _ => "&lt;"
     | _, .true, _ => "&gt;"
     | _, _, .true => "&amp;"
-    | _, _, _ => String.mk [c]) (String.chars s))
+    | _, _, _ => String.mk [c]) (Text.String.chars s))
 
 /-- The report. `found` is the number of `.cs` files analysed; `before` is
 `found + walk.excludedCount`. -/
@@ -1122,7 +1122,7 @@ def Scry.CsCmd.Cs.bundleExtra (t : Scry.CsCmd.Cs.Target) (r : Scry.CsCmd.Cs.Repo
   , ("ast", Json.mkObj
       [ ("cap", Json.ofNat Scry.CsCmd.Cs.astFactCap)
       , ("trees", Json.ofNat filesWithAst)
-      , ("truncated", Json.mkArr (List.map (fun p => Json.mkObj
+      , ("truncated", Json.mkArr (Text.List.map (fun p => Json.mkObj
           [("path", Json.mkStr p.1), ("leftOut", Json.ofNat p.2)]) truncated))
       ])
   , ("counts", Json.mkObj
@@ -1142,22 +1142,22 @@ pointing at the reader: the same bundle served by `scry web`'s host (copy `web/`
 A path or a rule is escaped, so a source's markup never becomes the page's. -/
 def Scry.CsCmd.Cs.bundlePage (files : List Web.Source.Model.Source.File) (findings : List Web.Source.Model.Source.Finding) : String :=
   let row : Web.Source.Model.Source.File → String := fun f =>
-    "<li><code>" ++ Scry.CsCmd.htmlEsc f.path ++ "</code> — " ++ Nat.repr f.lines
+    "<li><code>" ++ Scry.CsCmd.htmlEsc f.path ++ "</code> — " ++ Text.Nat.repr f.lines
     ++ " lines, " ++ Scry.CsCmd.htmlEsc f.language ++ "</li>\n";
   let frow : Web.Source.Model.Source.Finding → String := fun f =>
     "<li><code>" ++ Scry.CsCmd.htmlEsc f.rule ++ "</code> at <code>" ++ Scry.CsCmd.htmlEsc f.path
-    ++ ":" ++ Nat.repr f.line ++ "</code></li>\n";
+    ++ ":" ++ Text.Nat.repr f.line ++ "</code></li>\n";
   let findingSection := match findings with
     | .nil => ""
-    | _ => "<h2>findings</h2>\n<ul>\n" ++ String.join (List.map frow findings) ++ "</ul>\n";
+    | _ => "<h2>findings</h2>\n<ul>\n" ++ Text.String.join (Text.List.map frow findings) ++ "</ul>\n";
   "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
   ++ "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
   ++ "<title>scry source</title></head><body><h1>scry source</h1>\n"
   ++ "<p>This is <code>scry cs --bundle</code>'s listing, not the reader: this command "
   ++ "writes the data the reader decodes, and the reader itself is "
-  ++ "<code>scry web</code>'s host. " ++ Nat.repr (List.length files) ++ " file(s), "
-  ++ Nat.repr (List.length findings) ++ " finding(s); the data is in <code>data/</code>.</p>\n"
-  ++ "<ul>\n" ++ String.join (List.map row files) ++ "</ul>\n" ++ findingSection
+  ++ "<code>scry web</code>'s host. " ++ Text.Nat.repr (List.length files) ++ " file(s), "
+  ++ Text.Nat.repr (List.length findings) ++ " finding(s); the data is in <code>data/</code>.</p>\n"
+  ++ "<ul>\n" ++ Text.String.join (Text.List.map row files) ++ "</ul>\n" ++ findingSection
   ++ "</body></html>\n"
 
 /-- `scry cs --bundle DIR`: write the reader's bundle for the analysed tree. The models
@@ -1173,7 +1173,7 @@ def Scry.CsCmd.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (
   let findings := Scry.webSortById models.2.1;
   let facts := models.2.2.1;
   let truncated := models.2.2.2;
-  let filesWithAst := List.length (List.filter (fun x => match x.store with
+  let filesWithAst := List.length (Text.List.filter (fun x => match x.store with
     | .some (.ok _) => .true
     | _ => .false) results);
   Scry.bundleWarnLarge files;
@@ -1219,13 +1219,13 @@ def Scry.CsCmd.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (
   match truncated with
   | .nil => Sys.EIO.pure ()
   | _ => Scry.CsCmd.Cs.sayErr ("note: the bundle's `ast` facts are capped at "
-      ++ Nat.repr Scry.CsCmd.Cs.astFactCap ++ " nodes per file; "
-      ++ Nat.repr (List.foldl (fun n p => Nat.add n p.2) 0 truncated)
+      ++ Text.Nat.repr Scry.CsCmd.Cs.astFactCap ++ " nodes per file; "
+      ++ Text.Nat.repr (Text.List.foldl (fun n p => Nat.add n p.2) 0 truncated)
       ++ " node(s) were left out (the manifest's `ast.truncated` names each file)");
   Sys.EIO.lift (IO.println ("wrote source bundle: " ++ out ++ " ("
-    ++ Nat.repr (List.length files) ++ " file(s), "
-    ++ Nat.repr (List.length findings) ++ " finding(s), "
-    ++ Nat.repr (List.length facts) ++ " fact(s); the reader's data/*.json, no timestamp)"))
+    ++ Text.Nat.repr (List.length files) ++ " file(s), "
+    ++ Text.Nat.repr (List.length findings) ++ " finding(s), "
+    ++ Text.Nat.repr (List.length facts) ++ " fact(s); the reader's data/*.json, no timestamp)"))
 
 
 /-- A warning's source location. Every file is lowered on its own, so `span.file` is
@@ -1233,26 +1233,26 @@ the one path the caller passed. -/
 def Scry.CsCmd.Cs.spanLoc (path : String) (sp : Scry.Wil.Span) : String :=
   match Nat.beq sp.line 0 with
   | .true => path
-  | .false => path ++ ":" ++ Nat.repr sp.line ++ ":" ++ Nat.repr sp.col
+  | .false => path ++ ":" ++ Text.Nat.repr sp.line ++ ":" ++ Text.Nat.repr sp.col
 
 /-- Normalise a lowering message into a stable coverage construct. The lowering's
 messages interpolate names and types; grouping them is what makes a first run's
 coverage readable ("what didn't you look at?", not "which identifier"). -/
 def Scry.CsCmd.Cs.constructOf (m : String) : String :=
-  match Bool.and (String.startsWith m "unknown name ") (String.contains m " not modelled") with
+  match Bool.and (Text.String.startsWith m "unknown name ") (Text.String.contains m " not modelled") with
   | .true => "unknown name not modelled: havoc"
-  | .false => match String.startsWith m "operator " with
+  | .false => match Text.String.startsWith m "operator " with
     | .true => "operator not modelled: havoc"
-    | .false => match String.startsWith m "call to " with
-      | .true => match String.contains m ": not a method of " with
+    | .false => match Text.String.startsWith m "call to " with
+      | .true => match Text.String.contains m ": not a method of " with
         | .true => "call to a delegate or unknown method"
         | .false => m
-      | .false => match Bool.and (String.startsWith m "assignment to ")
-          (String.endsWith m " not modelled") with
+      | .false => match Bool.and (Text.String.startsWith m "assignment to ")
+          (Text.String.endsWith m " not modelled") with
         | .true => "assignment target not modelled"
-        | .false => match String.startsWith m "field initialiser of " with
+        | .false => match Text.String.startsWith m "field initialiser of " with
           | .true => "field initialiser not modelled (starts as default)"
-          | .false => match String.startsWith m "property initialiser of " with
+          | .false => match Text.String.startsWith m "property initialiser of " with
             | .true => "property initialiser not modelled (starts as default)"
             | .false => m
 
@@ -1269,7 +1269,7 @@ def Scry.CsCmd.Cs.diagOfMem (m : Scry.Sarif.OriginMap) (w : Scry.RuleTaint.MemWa
 /-- One lowered file's result. A file that parses but produces no function is a
 warning row, not a silent zero. -/
 def Scry.CsCmd.Cs.resultOfLowered (path text : String) (l : Scry.CsLower.Cs.Lowered) : Scry.CsCmd.Cs.FileResult :=
-  let warnings := List.map (Scry.CsCmd.Cs.diagOfWarning path) l.warnings;
+  let warnings := Text.List.map (Scry.CsCmd.Cs.diagOfWarning path) l.warnings;
   let extra := match l.funcs with
     | .nil => [Scry.CsCmd.Cs.Diag.mk .warning "no functions lowered" path ""]
     | _ => [];
@@ -1296,8 +1296,8 @@ def Scry.CsCmd.Cs.errorKind (s : Scry.CstStore) (i : Nat) : String :=
 reader's UTF-16 text by the store's byte spans, which is the same source only under this
 condition; a mismatch is reported, never guessed at. -/
 def Scry.CsCmd.Cs.storeFits (cst : Scry.CstStore) (rel text : String) : Bool :=
-  Bool.and (String.eq (Scry.CstStore.pathName cst 0) rel)
-    (List.all (fun i => let sp := Scry.CstStore.spanOf cst i;
+  Bool.and (Text.String.eq (Scry.CstStore.pathName cst 0) rel)
+    (Text.List.all (fun i => let sp := Scry.CstStore.spanOf cst i;
         Bool.and (Nat.le sp.start sp.stop) (Nat.le sp.stop (Scry.webUtf8Size text)))
       (Scry.Analysis.range (Scry.CstStore.nodeCount cst)))
 
@@ -1322,7 +1322,7 @@ def Scry.CsCmd.Cs.keptStore (wantStore : Bool) (cst : Scry.CstStore) (rel text :
 
 def Scry.CsCmd.Cs.findCover (c : String) : List Scry.CsCmd.Cs.CoverRow → Option Nat
   | .nil => .none
-  | .cons r rest => match String.eq r.construct c with
+  | .cons r rest => match Text.String.eq r.construct c with
     | .true => .some r.count
     | .false => Scry.CsCmd.Cs.findCover c rest
 
@@ -1332,26 +1332,26 @@ point of the coverage section is to name every file that was not analysed. Warni
 aggregate, because one construct repeated in a file is one construct. -/
 def Scry.CsCmd.Cs.addDiag (d : Scry.CsCmd.Cs.Diag) : List Scry.CsCmd.Cs.CoverRow → List Scry.CsCmd.Cs.CoverRow
   | .nil => [Scry.CsCmd.Cs.CoverRow.mk d.level d.construct 1 d.location d.detail]
-  | .cons r rest => match d.level, String.eq r.construct d.construct with
+  | .cons r rest => match d.level, Text.String.eq r.construct d.construct with
     | .error, _ => List.cons r (Scry.CsCmd.Cs.addDiag d rest)
     | _, .true => List.cons { r with count := Nat.succ r.count } rest
     | _, .false => List.cons r (Scry.CsCmd.Cs.addDiag d rest)
 
 def Scry.CsCmd.Cs.coverageOf (results : List Scry.CsCmd.Cs.FileResult) : List Scry.CsCmd.Cs.CoverRow :=
-  List.foldl (fun rows r => List.foldl (fun rs d => Scry.CsCmd.Cs.addDiag d rs) rows r.diags)
+  Text.List.foldl (fun rows r => Text.List.foldl (fun rs d => Scry.CsCmd.Cs.addDiag d rs) rows r.diags)
     (.nil : List Scry.CsCmd.Cs.CoverRow) results
 
 /-- Aggregate a taint pass's diagnostics into the same rows (one row per construct,
 with its count and first example). -/
 def Scry.CsCmd.Cs.coverageOfDiags (diags : List Scry.CsCmd.Cs.Diag) : List Scry.CsCmd.Cs.CoverRow :=
-  List.foldl (fun rows d => Scry.CsCmd.Cs.addDiag d rows) (.nil : List Scry.CsCmd.Cs.CoverRow) diags
+  Text.List.foldl (fun rows d => Scry.CsCmd.Cs.addDiag d rows) (.nil : List Scry.CsCmd.Cs.CoverRow) diags
 
 def Scry.CsCmd.Cs.excludedRows (rules : List (String × Nat × String)) : List Scry.CsCmd.Cs.CoverRow :=
-  List.map (fun t => Scry.CsCmd.Cs.CoverRow.mk .note ("excluded: " ++ t.1) t.2.1 t.2.2 t.2.2)
+  Text.List.map (fun t => Scry.CsCmd.Cs.CoverRow.mk .note ("excluded: " ++ t.1) t.2.1 t.2.2 t.2.2)
     rules
 
 def Scry.CsCmd.Cs.errorRows (errors : List (String × String)) : List Scry.CsCmd.Cs.CoverRow :=
-  List.map (fun e => Scry.CsCmd.Cs.CoverRow.mk .error "walk error" 1 e.1 e.2) errors
+  Text.List.map (fun e => Scry.CsCmd.Cs.CoverRow.mk .error "walk error" 1 e.1 e.2) errors
 
 /-- Rows come out most severe first, then most frequent, then by name. -/
 def Scry.CsCmd.Cs.rowBefore (a b : Scry.CsCmd.Cs.CoverRow) : Bool :=
@@ -1363,7 +1363,7 @@ def Scry.CsCmd.Cs.rowBefore (a b : Scry.CsCmd.Cs.CoverRow) : Bool :=
       | .true => .true
       | .false => match Nat.lt a.count b.count with
         | .true => .false
-        | .false => String.lt a.construct b.construct
+        | .false => Text.String.lt a.construct b.construct
 
 def Scry.CsCmd.Cs.insertCover (r : Scry.CsCmd.Cs.CoverRow) : List Scry.CsCmd.Cs.CoverRow → List Scry.CsCmd.Cs.CoverRow
   | .nil => List.cons r .nil
@@ -1372,7 +1372,7 @@ def Scry.CsCmd.Cs.insertCover (r : Scry.CsCmd.Cs.CoverRow) : List Scry.CsCmd.Cs.
     | .false => List.cons x (Scry.CsCmd.Cs.insertCover r rest)
 
 def Scry.CsCmd.Cs.sortCover (rows : List Scry.CsCmd.Cs.CoverRow) : List Scry.CsCmd.Cs.CoverRow :=
-  List.foldl (fun acc r => Scry.CsCmd.Cs.insertCover r acc) .nil rows
+  Text.List.foldl (fun acc r => Scry.CsCmd.Cs.insertCover r acc) .nil rows
 
 def Scry.CsCmd.Cs.findingBefore (a b : Scry.CsCmd.Cs.FindingRow) : Bool :=
   match Nat.lt (Scry.CsCmd.Cs.levelRank b.severity) (Scry.CsCmd.Cs.levelRank a.severity) with
@@ -1383,7 +1383,7 @@ def Scry.CsCmd.Cs.findingBefore (a b : Scry.CsCmd.Cs.FindingRow) : Bool :=
       | .true => .true
       | .false => match Nat.lt a.count b.count with
         | .true => .false
-        | .false => String.lt a.rule b.rule
+        | .false => Text.String.lt a.rule b.rule
 
 def Scry.CsCmd.Cs.insertFinding (r : Scry.CsCmd.Cs.FindingRow) :
     List Scry.CsCmd.Cs.FindingRow → List Scry.CsCmd.Cs.FindingRow
@@ -1393,7 +1393,7 @@ def Scry.CsCmd.Cs.insertFinding (r : Scry.CsCmd.Cs.FindingRow) :
     | .false => List.cons x (Scry.CsCmd.Cs.insertFinding r rest)
 
 def Scry.CsCmd.Cs.sortFindings (rows : List Scry.CsCmd.Cs.FindingRow) : List Scry.CsCmd.Cs.FindingRow :=
-  List.foldl (fun acc r => Scry.CsCmd.Cs.insertFinding r acc) .nil rows
+  Text.List.foldl (fun acc r => Scry.CsCmd.Cs.insertFinding r acc) .nil rows
 
 def Scry.CsCmd.Cs.findingKey (f : Scry.RuleFinding) : String :=
   f.rule ++ "|" ++ Scry.Severity.show f.severity
@@ -1402,24 +1402,24 @@ def Scry.CsCmd.Cs.addFinding (m : Scry.Sarif.OriginMap) (f : Scry.RuleFinding) :
     List Scry.CsCmd.Cs.FindingRow → List Scry.CsCmd.Cs.FindingRow
   | .nil => [Scry.CsCmd.Cs.FindingRow.mk f.rule f.severity 1
       (Scry.TaintCmd.locationText m f.func f.sink)]
-  | .cons r rest => match String.eq (r.rule ++ "|" ++ Scry.Severity.show r.severity)
+  | .cons r rest => match Text.String.eq (r.rule ++ "|" ++ Scry.Severity.show r.severity)
       (Scry.CsCmd.Cs.findingKey f) with
     | .true => List.cons { r with count := Nat.succ r.count } rest
     | .false => List.cons r (Scry.CsCmd.Cs.addFinding m f rest)
 
 def Scry.CsCmd.Cs.findingRows (m : Scry.Sarif.OriginMap) (fs : List Scry.RuleFinding) :
     List Scry.CsCmd.Cs.FindingRow :=
-  Scry.CsCmd.Cs.sortFindings (List.foldl (fun rows f => Scry.CsCmd.Cs.addFinding m f rows)
+  Scry.CsCmd.Cs.sortFindings (Text.List.foldl (fun rows f => Scry.CsCmd.Cs.addFinding m f rows)
     (.nil : List Scry.CsCmd.Cs.FindingRow) fs)
 
 /-- The origin map of every lowered function, for finding locations. -/
 def Scry.CsCmd.Cs.originMapOf (results : List Scry.CsCmd.Cs.FileResult) : Scry.Sarif.OriginMap :=
-  List.concat (List.map (fun r =>
+  Text.List.concat (Text.List.map (fun r =>
     Scry.TaintCmd.originEntries r.path (Scry.TaintCmd.TextIndex.ofString r.text) r.funcs) results)
 
 
 def Scry.CsCmd.Cs.countIf {A : Type} (p : A → Bool) (xs : List A) : Nat :=
-  List.length (List.filter p xs)
+  List.length (Text.List.filter p xs)
 
 def Scry.CsCmd.Cs.reportOf (target kind : String) (w : Scry.CsCmd.Cs.Walk)
     (results : List Scry.CsCmd.Cs.FileResult) (rulesPath : Option String) (ruleCount : Nat)
@@ -1429,7 +1429,7 @@ def Scry.CsCmd.Cs.reportOf (target kind : String) (w : Scry.CsCmd.Cs.Walk)
   let lowered := Scry.CsCmd.Cs.countIf (fun r => Bool.and r.parseOk (match r.funcs with
     | .nil => .false | _ => .true)) results;
   let failed := Scry.CsCmd.Cs.countIf (fun r => Bool.not r.parseOk) results;
-  let funcs := List.foldl (fun n r => Nat.add n (List.length r.funcs)) 0 results;
+  let funcs := Text.List.foldl (fun n r => Nat.add n (List.length r.funcs)) 0 results;
   let coverage := Scry.CsCmd.Cs.sortCover (List.append extra
     (List.append (Scry.CsCmd.Cs.coverageOf results)
       (List.append (Scry.CsCmd.Cs.excludedRows w.excludedRules)
@@ -1440,17 +1440,17 @@ def Scry.CsCmd.Cs.reportOf (target kind : String) (w : Scry.CsCmd.Cs.Walk)
 -- ## Rendering
 
 def Scry.CsCmd.Cs.padRight (n : Nat) (s : String) : String :=
-  match Nat.le n (String.length s) with
+  match Nat.le n (Text.String.length s) with
   | .true => s
-  | .false => s ++ Scry.CsCst.Cs.spaces (Nat.sub n (String.length s))
+  | .false => s ++ Scry.CsCst.Cs.spaces (Nat.sub n (Text.String.length s))
 
-def Scry.CsCmd.Cs.showCount (n : Nat) : String := Nat.repr n
+def Scry.CsCmd.Cs.showCount (n : Nat) : String := Text.Nat.repr n
 
 def Scry.CsCmd.Cs.findingTotal (rows : List Scry.CsCmd.Cs.FindingRow) : Nat :=
-  List.foldl (fun n r => Nat.add n r.count) 0 rows
+  Text.List.foldl (fun n r => Nat.add n r.count) 0 rows
 
 def Scry.CsCmd.Cs.countSeverity (sev : Scry.Severity) (rows : List Scry.CsCmd.Cs.FindingRow) : Nat :=
-  List.foldl (fun n r => match r.severity, sev with
+  Text.List.foldl (fun n r => match r.severity, sev with
     | .error, .error => Nat.add n r.count
     | .warning, .warning => Nat.add n r.count
     | .note, .note => Nat.add n r.count
@@ -1458,7 +1458,7 @@ def Scry.CsCmd.Cs.countSeverity (sev : Scry.Severity) (rows : List Scry.CsCmd.Cs
 
 def Scry.CsCmd.Cs.renderRules (path : Option String) (count : Nat) : String :=
   match path with
-  | .some p => p ++ " (" ++ Nat.repr count ++ " rule(s))"
+  | .some p => p ++ " (" ++ Text.Nat.repr count ++ " rule(s))"
   | .none => "none (no rule pack found; pass --rules FILE)"
 
 def Scry.CsCmd.Cs.renderFindings (rows : List Scry.CsCmd.Cs.FindingRow) : List String :=
@@ -1466,9 +1466,9 @@ def Scry.CsCmd.Cs.renderFindings (rows : List Scry.CsCmd.Cs.FindingRow) : List S
   | .nil => ["  (none)"]
   | _ => List.cons
       ("  " ++ Scry.CsCmd.Cs.padRight 9 "SEVERITY" ++ Scry.CsCmd.Cs.padRight 7 "COUNT" ++ "RULE  EXAMPLE")
-      (List.map (fun r =>
+      (Text.List.map (fun r =>
         "  " ++ Scry.CsCmd.Cs.padRight 9 (Scry.Severity.show r.severity)
-          ++ Scry.CsCmd.Cs.padRight 7 (Nat.repr r.count)
+          ++ Scry.CsCmd.Cs.padRight 7 (Text.Nat.repr r.count)
           ++ r.rule ++ "  " ++ r.example) rows)
 
 def Scry.CsCmd.Cs.renderCoverage (rows : List Scry.CsCmd.Cs.CoverRow) : List String :=
@@ -1477,28 +1477,28 @@ def Scry.CsCmd.Cs.renderCoverage (rows : List Scry.CsCmd.Cs.CoverRow) : List Str
   | _ => List.cons
       ("  " ++ Scry.CsCmd.Cs.padRight 9 "SEVERITY" ++ Scry.CsCmd.Cs.padRight 7 "COUNT"
         ++ Scry.CsCmd.Cs.padRight 52 "CONSTRUCT" ++ " EXAMPLE")
-      (List.map (fun r =>
+      (Text.List.map (fun r =>
         "  " ++ Scry.CsCmd.Cs.padRight 9 (Scry.Severity.show r.level)
-          ++ Scry.CsCmd.Cs.padRight 7 (Nat.repr r.count)
+          ++ Scry.CsCmd.Cs.padRight 7 (Text.Nat.repr r.count)
           ++ Scry.CsCmd.Cs.padRight 52 r.construct ++ " " ++ r.example) rows)
 
 def Scry.CsCmd.Cs.render (r : Scry.CsCmd.Cs.Report) : String :=
-  String.intercalate "\n" (List.append
+  Text.String.intercalate "\n" (List.append
     ["scry cs " ++ r.target,
      "target: " ++ r.target ++ " (" ++ r.kind ++ ")",
-     "walk: " ++ Nat.repr r.before ++ " .cs file(s) before exclusions; "
-       ++ Nat.repr r.found ++ " kept, " ++ Nat.repr r.excluded ++ " excluded by rule",
-     "files: " ++ Nat.repr r.found ++ " found, " ++ Nat.repr r.parsed ++ " parsed, "
-       ++ Nat.repr r.lowered ++ " lowered, " ++ Nat.repr r.failed ++ " failed",
-     "functions: " ++ Nat.repr r.funcs ++ " lowered",
+     "walk: " ++ Text.Nat.repr r.before ++ " .cs file(s) before exclusions; "
+       ++ Text.Nat.repr r.found ++ " kept, " ++ Text.Nat.repr r.excluded ++ " excluded by rule",
+     "files: " ++ Text.Nat.repr r.found ++ " found, " ++ Text.Nat.repr r.parsed ++ " parsed, "
+       ++ Text.Nat.repr r.lowered ++ " lowered, " ++ Text.Nat.repr r.failed ++ " failed",
+     "functions: " ++ Text.Nat.repr r.funcs ++ " lowered",
      "rules: " ++ Scry.CsCmd.Cs.renderRules r.rulesPath r.ruleCount,
-     "findings: " ++ Nat.repr (Scry.CsCmd.Cs.findingTotal r.findings)
-       ++ " (error " ++ Nat.repr (Scry.CsCmd.Cs.countSeverity .error r.findings)
-       ++ ", warning " ++ Nat.repr (Scry.CsCmd.Cs.countSeverity .warning r.findings)
-       ++ ", note " ++ Nat.repr (Scry.CsCmd.Cs.countSeverity .note r.findings) ++ ")"]
+     "findings: " ++ Text.Nat.repr (Scry.CsCmd.Cs.findingTotal r.findings)
+       ++ " (error " ++ Text.Nat.repr (Scry.CsCmd.Cs.countSeverity .error r.findings)
+       ++ ", warning " ++ Text.Nat.repr (Scry.CsCmd.Cs.countSeverity .warning r.findings)
+       ++ ", note " ++ Text.Nat.repr (Scry.CsCmd.Cs.countSeverity .note r.findings) ++ ")"]
     (List.append (Scry.CsCmd.Cs.renderFindings r.findings)
       (List.append
-        ["coverage: " ++ Nat.repr (List.length r.coverage) ++ " row(s) — what was "
+        ["coverage: " ++ Text.Nat.repr (List.length r.coverage) ++ " row(s) — what was "
            ++ "skipped or warned about"]
         (Scry.CsCmd.Cs.renderCoverage r.coverage))))
 
@@ -1535,8 +1535,8 @@ def Scry.CsCmd.Cs.jsonOf (r : Scry.CsCmd.Cs.Report) (status : Nat) : Json :=
       ("error", Json.ofNat (Scry.CsCmd.Cs.countSeverity .error r.findings)),
       ("warning", Json.ofNat (Scry.CsCmd.Cs.countSeverity .warning r.findings)),
       ("note", Json.ofNat (Scry.CsCmd.Cs.countSeverity .note r.findings)),
-      ("byRule", Json.mkArr (List.map Scry.CsCmd.Cs.findingJson r.findings))]),
-    ("coverage", Json.mkArr (List.map Scry.CsCmd.Cs.coverageJson r.coverage)),
+      ("byRule", Json.mkArr (Text.List.map Scry.CsCmd.Cs.findingJson r.findings))]),
+    ("coverage", Json.mkArr (Text.List.map Scry.CsCmd.Cs.coverageJson r.coverage)),
     ("exit", Json.ofNat status)]
 
 -- ## Status and options
@@ -1547,8 +1547,8 @@ def Scry.CsCmd.Cs.atOrAbove (threshold sev : Scry.Severity) : Bool :=
 
 def Scry.CsCmd.Cs.gated (r : Scry.CsCmd.Cs.Report) (sev : Scry.Severity) : Bool :=
   Bool.or
-    (List.any (fun f => Scry.CsCmd.Cs.atOrAbove sev f.severity) r.findings)
-    (List.any (fun c => Scry.CsCmd.Cs.atOrAbove sev c.level) r.coverage)
+    (Text.List.any (fun f => Scry.CsCmd.Cs.atOrAbove sev f.severity) r.findings)
+    (Text.List.any (fun c => Scry.CsCmd.Cs.atOrAbove sev c.level) r.coverage)
 
 /-- The driver's outcome, before it becomes an exit status. `usage` is a flag/path
 problem; `report` is a completed run. -/
@@ -1635,19 +1635,19 @@ partial def Scry.CsCmd.Cs.parseArgsGo (target : Option String) (o : Scry.CsCmd.C
   | .cons a rest => match a with
     | "--json" => Scry.CsCmd.Cs.parseArgsGo target { o with json := .true } rest
     | "--timeout" => match rest with
-      | .cons v r => match String.parseNat v with
+      | .cons v r => match Text.String.parseNat v with
         | .some n => Scry.CsCmd.Cs.parseArgsGo target { o with timeoutSecs := .some n } r
         | .none => .error ("--timeout needs a number of seconds, not \"" ++ v ++ "\"\n"
             ++ Scry.CsCmd.Cs.usage)
       | .nil => .error ("--timeout needs a number of seconds\n" ++ Scry.CsCmd.Cs.usage)
     | "--max-nodes" => match rest with
-      | .cons v r => match String.parseNat v with
+      | .cons v r => match Text.String.parseNat v with
         | .some n => Scry.CsCmd.Cs.parseArgsGo target { o with maxNodes := .some n } r
         | .none => .error ("--max-nodes needs a node count, not \"" ++ v ++ "\"\n"
             ++ Scry.CsCmd.Cs.usage)
       | .nil => .error ("--max-nodes needs a node count\n" ++ Scry.CsCmd.Cs.usage)
     | "--max-rounds" => match rest with
-      | .cons v r => match String.parseNat v with
+      | .cons v r => match Text.String.parseNat v with
         | .some n => Scry.CsCmd.Cs.parseArgsGo target { o with maxRounds := .some n } r
         | .none => .error ("--max-rounds needs a round count, not \"" ++ v ++ "\"\n"
             ++ Scry.CsCmd.Cs.usage)
@@ -1673,7 +1673,7 @@ partial def Scry.CsCmd.Cs.parseArgsGo (target : Option String) (o : Scry.CsCmd.C
     | "--rules" => match rest with
       | .cons v r => Scry.CsCmd.Cs.parseArgsGo target { o with rules := .some v } r
       | .nil => .error ("--rules needs a FILE\n" ++ Scry.CsCmd.Cs.usage)
-    | _ => match String.startsWith a "-" with
+    | _ => match Text.String.startsWith a "-" with
       | .true => .error ("unknown option \"" ++ a ++ "\"\n" ++ Scry.CsCmd.Cs.usage)
       | .false => match target with
         | .some _ => .error ("scry cs takes one PATH\n" ++ Scry.CsCmd.Cs.usage)
@@ -1725,16 +1725,16 @@ def Scry.CsCmd.Cs.analyseFile (opts : Scry.CsCmd.Cs.Opts) (startMs : Nat) (rel f
         let loc := match Scry.CstStore.firstError cst with
           | .some i => let sp := Scry.CstStore.spanOf cst i;
             let pos := Scry.Preproc.posOf pre sp.start;
-            rel ++ ":" ++ Nat.repr pos.line ++ ":" ++ Nat.repr pos.col
+            rel ++ ":" ++ Text.Nat.repr pos.line ++ ":" ++ Text.Nat.repr pos.col
               ++ " (" ++ Scry.CsCmd.Cs.errorKind cst i ++ ")"
           | .none => rel;
         -- The recovery tree is not lowered as a result, but its boundary rows are the first
         -- thing the reader can say about the file: they go in as warnings beside the error.
-        let warnings := List.map (Scry.CsCmd.Cs.diagOfWarning rel) (lower ()).warnings;
+        let warnings := Text.List.map (Scry.CsCmd.Cs.diagOfWarning rel) (lower ()).warnings;
         Sys.EIO.pure (Scry.CsCmd.Cs.FileResult.mk rel .false errs .nil text
           (List.append
             [Scry.CsCmd.Cs.Diag.mk .error "parse failure" loc
-              (Nat.repr errs ++ " ERROR/MISSING node(s); the file was not lowered")]
+              (Text.Nat.repr errs ++ " ERROR/MISSING node(s); the file was not lowered")]
             warnings)
           kept)
 
@@ -1785,7 +1785,7 @@ def Scry.CsCmd.Cs.writeSarifOr (opts : Scry.CsCmd.Cs.Opts) (out : String)
     Sys.EIO.pure 2
   | .ok _ => do
     Scry.CsCmd.Cs.sayErr ("wrote SARIF 2.1.0: " ++ out ++ " ("
-      ++ Nat.repr (List.length analysis.raw) ++ " result(s))");
+      ++ Text.Nat.repr (List.length analysis.raw) ++ " result(s))");
     Sys.EIO.pure status
 
 /-- Write the source bundle, then the SARIF (or the status when there is no bundle). -/
@@ -1865,7 +1865,7 @@ def Scry.CsCmd.Cs.run (args : List String) : Sys.EIO Nat := do
               | .false => "")]
           [] [] [] (Scry.RulePack.mk .nil))
       | .ok (.some (path, p)) => do
-        let funcs := List.concat (List.map (fun r => r.funcs) results);
+        let funcs := Text.List.concat (Text.List.map (fun r => r.funcs) results);
         match funcs with
         | .nil => Scry.CsCmd.Cs.finish opts t results (Scry.CsCmd.Cs.Analysis.mk .nil (.some path) 0
             [Scry.CsCmd.Cs.Diag.mk .note "taint not run: no functions lowered" "(none)" ""]
@@ -1885,7 +1885,7 @@ def Scry.CsCmd.Cs.run (args : List String) : Sys.EIO Nat := do
           let roundNote := match opts.maxRounds with
             | .some n => match Nat.le n pr.pointsTo.rounds with
               | .true => [Scry.CsCmd.Cs.Diag.mk .warning "max-rounds reached"
-                  "(points-to)" ("the points-to Scry.AiFixpoint.fixpoint used its " ++ Nat.repr n
+                  "(points-to)" ("the points-to Scry.AiFixpoint.fixpoint used its " ++ Text.Nat.repr n
                     ++ "-round cap and did not converge; findings below it are partial")]
               | .false => []
             | .none => [];
@@ -1894,5 +1894,5 @@ def Scry.CsCmd.Cs.run (args : List String) : Sys.EIO Nat := do
           Scry.CsCmd.Cs.finish opts t results (Scry.CsCmd.Cs.Analysis.mk
             (Scry.CsCmd.Cs.findingRows m raw)
             (.some path) (List.length p.rules)
-            (List.append (List.map (Scry.CsCmd.Cs.diagOfMem m) pr.warnings) roundNote)
-            raw (List.map (fun _ => .false) raw) m p)
+            (List.append (Text.List.map (Scry.CsCmd.Cs.diagOfMem m) pr.warnings) roundNote)
+            raw (Text.List.map (fun _ => .false) raw) m p)
