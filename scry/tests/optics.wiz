@@ -106,7 +106,7 @@ def showTuples (ts : List (List Nat)) : String :=
     let s := Scry.CstStore.ofFacts f;
     "native " ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstOptics.CstStore.nodesF s)
       ++ "/" ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstOptics.CstStore.edgesF s)
-      ++ "/" ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstStore.relationsF s)
+      ++ "/" ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstOptics.CstStore.relationsF s)
 #eval "pt " ++ Text.Nat.repr (Scry.PointsTo.ptVarCount Scry.OpticsExamples.demoPt)
   ++ "/" ++ Text.Nat.repr (Scry.PointsTo.ptLocCount Scry.OpticsExamples.demoPt)
 
