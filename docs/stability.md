@@ -77,13 +77,13 @@ def package : Grail.Package := Grail.Package.new "hello"
   |> Grail.Package.dep "util" "https://example.org/util.git" "<rev>"   -- a git dependency
 ```
 
-The promise covers `Package.new`, `Package.lib`, `Package.exe`, `Package.tests`,
-`Package.check` and `Package.dep`, with these argument orders and meanings. It does not
+The promise covers `Grail.Package.new`, `Grail.Package.lib`, `Grail.Package.exe`, `Grail.Package.tests`,
+`Grail.Package.check` and `Grail.Package.dep`, with these argument orders and meanings. It does not
 cover:
 
 * the constructors and fields of `Package`, `Target`, `Command` and the other types;
-* command targets (`Package.command`, `Package.phony`, `Command.*`), `Package.set`,
-  `Package.selfhost`;
+* command targets (`Grail.Package.command`, `Grail.Package.phony`, `Command.*`), `Grail.Package.set`,
+  `Grail.Package.selfhost`;
 * the format of `grail.lock`. A change in 0.1.z would come with an automatic migration;
 * grail's command line and its output. The commands `grail build`, `grail run TARGET`
   and `grail test` are documented and are not expected to change, but they are not

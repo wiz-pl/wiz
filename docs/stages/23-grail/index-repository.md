@@ -48,10 +48,10 @@ def index : Grail.Index :=
     |> Grail.Index.package "hello"
 ```
 
-`grail index check` evaluates `Index.render index` and checks that its name and format
+`grail index check` evaluates `Grail.Index.render index` and checks that its name and format
 agree with `registry.sexpr`, that every listed package has an `index/NAME.sexpr`, and that
-every `index/NAME.sexpr` is listed. `Index.new` defaults to format 1; `Index.withFormat` and
-`Index.package` are the combinators (`lib/Grail.wiz`).
+every `index/NAME.sexpr` is listed. `Grail.Index.new` defaults to format 1; `Grail.Index.withFormat` and
+`Grail.Index.package` are the combinators (`lib/Grail.wiz`).
 
 ## The entry schema
 
