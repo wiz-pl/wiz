@@ -17,7 +17,7 @@ a small record of functions over the types Scry already uses; there is no second
 representation of a program or an analysis result, and nothing here mutates a store.
 
 The CST/facts half lives in `Scry.CstOptics` (in `scry/src`), because `Scry.Schema.Node`,
-`Scry.Facts` and `Scry.CstStore` are in the `scry` package's source root. This module is
+`Scry.Schema.Facts` and `Scry.CstStore` are in the `scry` package's source root. This module is
 in the library root so a `src/Scry` pass or rule can import it without depending on the
 CLI package. The split is deliberate: the core optics and the Wil analysis are usable by
 both, while only the CST-aware code pays for `Scry.CstStore`.

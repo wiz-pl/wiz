@@ -26,11 +26,11 @@ def spanStarts (xs : List Scry.Wil.Span) : String :=
   showNats (Text.List.map (fun sp => sp.start) xs)
 
 /-- Node kinds of a fact store, in traversal order. -/
-def kindList (f : Scry.Facts) : String :=
+def kindList (f : Scry.Schema.Facts) : String :=
   Text.String.intercalate "," (Scry.CstOptics.kinds f)
 
 /-- The node kinds at a path `Facts.nodeF id` then `nodeKind`. -/
-def focusedKinds (f : Scry.Facts) (id : Nat) : String :=
+def focusedKinds (f : Scry.Schema.Facts) (id : Nat) : String :=
   Text.String.intercalate "," (Scry.Optics.Fold.toList
     (Scry.Optics.Fold.mapGetter (Scry.CstOptics.Facts.nodeF (Scry.Schema.nodeId id)) Scry.Cst.nodeKind) f)
 
