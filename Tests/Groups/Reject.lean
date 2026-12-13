@@ -512,7 +512,7 @@ def group : Group where
         let cache ← corpusCache
         let some _ ← cliRun ["--cache", cache.toString, "-I", "hdl/src"] mem false | return
         let some out ← cliRun ["--strict-privacy", "-I", "hdl/src"] mem true | return
-        check (out.contains "Mem.ram1_write_read depends on the definition of UIntN (module Word), which is hidden outside its module")
+        check (out.contains "Mem.ram1_write_read depends on the definition of Word.UIntN (module Word), which is hidden outside its module")
           s!"the --strict-privacy message changed:\n{out}" },
     { name := "kernel mode --strict-privacy: the first-order forgery it was added for is now rejected without the flag", run := fun _ => do
         -- (13b, `docs/stages/13-language.md`: "this also rejects a forgery that some other
