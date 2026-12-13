@@ -3302,7 +3302,7 @@ def paramViews : List Syntax → List ParamView
       | .some x => x
       | .none => .missing;
     List.append (paramViewsGo (binderKindV b) t (binderNames b)) (paramViews bs)
--- the parameters of a type as the deriver names them (`Derive.paramVars`)
+-- the parameters of a type as the deriver names them (`Deriving.Derive.paramVars`)
 def paramViewNames : List ParamView → List String
   | .nil => .nil
   | .cons p ps => .cons (ParamView.name p) (paramViewNames ps)

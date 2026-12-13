@@ -109,10 +109,10 @@ deriving instance Repr for Shape             -- after the fact
 
 | #   | Where              | What                                             |
 |-----|--------------------|--------------------------------------------------|
-| 7.2 | `lib/Deriving.wiz` | `Derive.firstPlain`: the constructor `Inhabited` uses |
+| 7.2 | `lib/Deriving.wiz` | `Deriving.Derive.firstPlain`: the constructor `Inhabited` uses |
 
 Limitations: `BEq` derives for an indexed family too, by a *dependent* motive
-(`Derive.depMotive`): the recursor binds the indices, so each constructor's method
+(`Deriving.Derive.depMotive`): the recursor binds the indices, so each constructor's method
 matches the second value at that constructor's own index. An index that is an explicit
 constructor field is compared like any other field, so its type needs a `BEq` instance
 (a missing one is an ordinary instance-resolution error); an implicit index is not

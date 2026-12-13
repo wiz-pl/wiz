@@ -673,11 +673,11 @@ def unwrapSp (sp : Option SpT) (s : Syntax) (wrapped : String) : Option SpT := m
 -- (A11) the deriver table. `attribute [deriver C] f` records `f` as `C`'s deriver
 -- (`CommandState.derivers` in the host); `deriving C` runs the one the table names.
 -- (`strPrefix`, `p` a prefix of `s`, is defined with the macro rules above)
--- a deriver's name without the `Derive.` namespace (the derivers may be imported under
--- it): `Derive.deriveBEq` and `deriveBEq` are the same deriver
+-- a deriver's name without the module prefix: the table records the qualified
+-- `Deriving.deriveBEq`, and the built-in kinds are recognised by their leaf name
 def deriverBase (f : String) : String := match f with
-  | .mk cs => match strPrefix "Derive." f with
-    | .true => String.mk (dropL 7 cs)
+  | .mk cs => match strPrefix "Deriving." f with
+    | .true => String.mk (dropL 9 cs)
     | .false => f
 -- the deriver a name stands for: 1 `Inhabited`, 2 `BEq`, 3 `Repr`, 4 `DecidableEq`,
 -- 5 `Compare` (the names `lib/Deriving.wiz` gives its derivers), 0 a deriver this
@@ -853,8 +853,8 @@ def linkStep (gs : Globals) (stx : Syntax) : Option LinkR := match strEq (kindOf
 -- kernel check exactly like a hand-written instance (so no axioms, no new trust).
 --
 -- The table is keyed by the class **name**: `attribute [deriver C] f` stores a
--- `DeriverRef`, a built-in kind (`deriveInhabited`, `deriveBEq`, `deriveRepr`,
--- `deriveDecidableEq`, `deriveCompare` -- the names `lib/Deriving.wiz` gives them) or a
+-- `DeriverRef`, a built-in kind (`Deriving.deriveInhabited`, `Deriving.deriveBEq`, `Deriving.deriveRepr`,
+-- `Deriving.deriveDecidableEq`, `Deriving.deriveCompare` -- the names `lib/Deriving.wiz` gives them) or a
 -- user declaration, and the dispatcher uses that value, never the registered spelling.
 -- The five built-ins are pre-registered under the canonical class names, because the
 -- self-hosted prelude has no `import Deriving`. A declaration is recorded as `.user` and
@@ -890,7 +890,7 @@ def deriveShape (gs : Globals) (T : String) (np : Nat) (fixed : Option Tm) : Opt
       | .true => .none
 -- the parameters and instance arguments of a derived instance, as binders plus their
 -- names in order (a type parameter gets `[b✝i : C p]`, as lib/Deriving.wiz's
--- `Derive.instBinder`): the parameter itself is implicit, and an instance parameter is
+-- `Deriving.Derive.instBinder`): the parameter itself is implicit, and an instance parameter is
 -- kept as one. `i` numbers the instance binders so each name is fresh.
 inductive DBuild where
   | mk (bs : List Syntax) (names : List String) (i : Nat)
@@ -1064,14 +1064,14 @@ def firstPlainV : List CtorView → Option CtorView
 def defaultArgs (dv : String) : Nat → List Syntax
   | .zero => .nil
   | .succ k => .cons (identStx dv) (defaultArgs dv k)
--- the explicit fields (`Derive.explicitVars`: a field at an implicit binder is filled by
+-- the explicit fields (`Deriving.Derive.explicitVars`: a field at an implicit binder is filled by
 -- the elaborator)
 def explicitFieldsV : List FieldView → Nat
   | .nil => 0
   | .cons f fs => match FieldView.kind f with
     | .default => Nat.succ (explicitFieldsV fs)
     | _ => explicitFieldsV fs
--- the parameters as binders (`Derive.instBinder`/`instType`), from the syntax-valued view
+-- the parameters as binders (`Deriving.Derive.instBinder`/`instType`), from the syntax-valued view
 def deriveBinderV1 (C x : String) (k : BinderKind) (ty : Syntax) (i : Nat) : DBuild :=
   let main := match k with
     | .instImplicit => binderStx "[" "]" x ty

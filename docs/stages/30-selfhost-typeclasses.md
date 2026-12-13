@@ -180,7 +180,7 @@ global: no axiom, no new kernel rule, no change to the trust ledger.
   constructors, their fields, quantities, implicitness and recursion were already there.
   A derived instance is `{p₁ : P₁} → [C p₁] → … → C (T p₁ … pₙ)`: every parameter is an
   implicit binder, and a `Type`/`Type u` parameter gets an instance argument (as
-  `Derive.instBinder` in `lib/Deriving.wiz`).
+  `Deriving.Derive.instBinder` in `lib/Deriving.wiz`).
 * **What the derivers generate.** Each is a `def T.<kind>✝` by equations whose
   recursive calls the equation compiler turns into the recursor's induction hypotheses
   (`T.rec` in the Lean derivers), then an `instance … where <method> := @T.<kind>✝ …`.
@@ -191,7 +191,7 @@ global: no axiom, no new kernel rule, no change to the trust ledger.
   question `FieldView.proof` answers in the Lean reflection, evaluated here under dummy
   values for the binders the field type is over).
   * `Inhabited`: the first constructor without recursive or proof fields, applied to
-    `Inhabited.default` for each explicit field (`Derive.firstPlain`).
+    `Inhabited.default` for each explicit field (`Deriving.Derive.firstPlain`).
   * `BEq`: `Bool.and` of `BEq.beq` on the fields, or the helper for a recursive field;
     `Bool.false` for two different constructors.
   * `Repr`: `"T.c"`, then each data field through `Repr.reprPrec`/the helper at 1024, an
@@ -244,7 +244,7 @@ What a **user deriver** still needs: (1) a way to run Wiz code at elaboration ti
 interpreter over the kernel's terms, or compiling with `Backend.wiz` and loading the
 result), which is also what macros and tactics need; (2) quotations in terms and the
 `Syntax` constructors (`Syntax.mkApp`/`mkVar`/`mkStr`), since the elaborator's `SyntaxF`
-is not visible to a Wiz program; (3) the `Derive.*` toolkit of `lib/Deriving.wiz` and
+is not visible to a Wiz program; (3) the `Deriving.Derive.*` toolkit of `lib/Deriving.wiz` and
 the rest of the `Syntax` constructors (`mkApp`/`mkVar`/`mkStr`; `Syntax.mkNode`,
 `MacroM`, `Deriver` and `MacroM.getInductive` are in the embedded prelude); (4)
 `MacroM.getType` over the globals and a way to run the Wiz deriver that asks (the
