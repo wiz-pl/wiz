@@ -52,9 +52,9 @@ PROTO_RE = re.compile(r'^\s*(?:WIZ_API\s+)?'
                       r'(?P<ret>(?:(?:const|volatile|unsigned|signed|struct)\s+)*'
                       r'[A-Za-z_][A-Za-z0-9_]*(?:\s*\*)*)\s+'
                       r'(?P<sym>[A-Za-z_][A-Za-z0-9_]*)\s*\((?P<args>[^;{]*)\)\s*(?:;|\{)')
-SCALAR_ATOMS = {"Nat": "n", "UInt64": "u", "Float64": "f", "Bool": "b",
+SCALAR_ATOMS = {"Nat": "n", "IO.UInt64": "u", "IO.Float64": "f", "Bool": "b",
                 "Unit": "v", "String": "s"}
-BOXED_ATOMS = {"Bytes": "w", "Str": "w", "StrMap": "w", "NatObj": "w",
+BOXED_ATOMS = {"IO.Bytes": "w", "Std.Str": "w", "Std.StrMap": "w", "NatObj": "w",
                "StringObj": "w", "InternTable": "w", "Proto": "w", "Lock": "w",
                "Snapshot": "w", "U64": "w", "U32": "w", "U8": "w"}
 
@@ -154,6 +154,10 @@ def parse_foreign_types():
             for line in read(os.path.join(dirpath, fn)).splitlines():
                 m = re.match(r'\s*foreign_type\s+([A-Za-z_][A-Za-z0-9_.]*)', line)
                 if m:
+                    # (the declarations are qualified after the namespace migration:
+                    # `foreign_type Sys.Fd`; keep the basename too, so a file that
+                    # declares it unqualified still matches its own spelling)
+                    out.add(m.group(1))
                     out.add(m.group(1).split(".")[-1])
     return out
 
@@ -205,7 +209,7 @@ def atom_kind(a, foreign):
         return SCALAR_ATOMS[a]
     if a in foreign:
         return "p"
-    if a in BOXED_ATOMS or a.startswith(("List ", "Option ", "Array ", "U64Map ",
+    if a in BOXED_ATOMS or a.startswith(("List ", "Option ", "Std.Array ", "U64Map ",
                                          "MVar ", "Task ", "Chan ", "Owned ",
                                          "Pts ", "Loc ", "IntN ", "UIntN ")):
         return "w"
@@ -546,6 +550,11 @@ def check_c(decls, inject=None):
         if d.sym in seen:
             continue
         seen.add(d.sym)
+        if not re.match(r'^[A-Za-z_][A-Za-z0-9_]*$', d.sym):
+            # a host capability (`host.fs.close`) is not a C symbol: the host
+            # runtime injects it, so there is no prototype to compile here
+            skipped.append("%s (not a C symbol)" % d.sym)
+            continue
         args = c_args(d.kinds)
         ret = c_result(d.result)
         if args is None or ret is None:

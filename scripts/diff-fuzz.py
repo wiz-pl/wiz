@@ -106,7 +106,7 @@ def dfRscope {B : Type} (0 r : dfRg) (body : (0 r' : dfRg) \u2192 dfSh r' Nat \u
 """
 
 # `#eval`/`#run` print through `Repr` (stage 21u); the eval and IR batches import the
-# instances. The C batch and the cross programs print with `Nat.toString`, so they do
+# instances. The C batch and the cross programs print with `IO.Nat.toString`, so they do
 # not: the self-hosted compiler has no elaboration-time deriver (SH-2.1), and an
 # `import Deriving` there would take the cross gate through a construct it cannot run.
 REPR_PREAMBLE = "import Deriving\n" + PREAMBLE
@@ -347,7 +347,7 @@ def make_case(seed: int, index: int, choices: list[int] | None = None) -> Case:
     if shape == 11:
         k = lit(g)
         v = lit(g)
-        body = f"(fun (0 x : Nat) => {k}) (Array.size (Array.push Array.empty {v}))"
+        body = f"(fun (0 x : Nat) => {k}) (Std.Array.size (Std.Array.push Std.Array.empty {v}))"
         return pure_case(index, "erased-native", ch, body)
     if shape == 12:
         a = lit(g)
@@ -387,14 +387,14 @@ def make_case(seed: int, index: int, choices: list[int] | None = None) -> Case:
     v = lit(g)
     j = g.at(len(vals) + 1)
     d = lit(g)
-    arr = "Array.empty"
+    arr = "Std.Array.empty"
     for x in vals:
-        arr = f"(Array.push {arr} {x})"
+        arr = f"(Std.Array.push {arr} {x})"
     lst = "List.nil"
     for x in reversed(vals):
         lst = f"(List.cons {x} {lst})"
-    mut = (f"(let a0 : Array Nat := {arr}; let a1 : Array Nat := Array.set a0 {i} {v}; "
-           f"Nat.add (Array.getD a1 {j} {d}) (Array.size a1))")
+    mut = (f"(let a0 : Std.Array Nat := {arr}; let a1 : Std.Array Nat := Std.Array.set a0 {i} {v}; "
+           f"Nat.add (Std.Array.getD a1 {j} {d}) (Std.Array.size a1))")
     model = (f"(let l0 : List Nat := {lst}; let l1 : List Nat := dfSetAt l0 {i} {v}; "
              f"Nat.add (dfNthD l1 {j} {d}) (dfLenL l1))")
     mut_name = f"p{index}_mut"
@@ -421,7 +421,7 @@ def c_main(cases: list[Case]) -> str:
     flat = [name for c in cases for name in c.c_exprs]
     for i, name in enumerate(flat):
         sep = ";" if i + 1 < len(flat) else ""
-        lines.append(f"  IO.println (Nat.toString {name}){sep}")
+        lines.append(f"  IO.println (IO.Nat.toString {name}){sep}")
     return "\n".join(lines) + "\n"
 
 
@@ -827,7 +827,7 @@ def self_test(ctx: Ctx) -> int:
     # A native in a 0 position: correct erasure drops it, a bug runs it and panics.
     # Here it is *not* in a 0 position, which is the known-bad shape.  (Array has an
     # interpreter model now; UInt64 is still a compiled-only extern.)
-    bad = "UInt64.toNat (UInt64.add (UInt64.ofNat 1) (UInt64.ofNat 2))"
+    bad = "IO.UInt64.toNat (IO.UInt64.add (IO.UInt64.ofNat 1) (IO.UInt64.ofNat 2))"
     panic = Case(1, "bad-native", [], [f"def p1_out : Nat := {bad}"],
                  "p1_out", [f"def p1_out : Nat := {bad}"],
                  ["p1_out"], 1)
