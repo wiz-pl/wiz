@@ -201,7 +201,7 @@ def nullWarnings (name : String) : IO (List String) := do
   let (src, spill) ← fixture "null" name
   let body := fixtureDefs src spill ++
     s!"#eval match Scry.CsLower.Cs.frontend {wizStr (name ++ ".cs")} src spill with\n" ++
-    "  | .ok l => String.intercalate \"|\" (List.map (fun w => Scry.RuleTaint.MemWarnKind.ruleId w.kind) (Scry.CsNull.Cs.nullWarningsOf l))\n" ++
+    "  | .ok l => Text.String.intercalate \"|\" (Text.List.map (fun w => Scry.RuleTaint.MemWarnKind.ruleId w.kind) (Scry.CsNull.Cs.nullWarningsOf l))\n" ++
     "  | .err m => m\n"
   match ← runProbe nullImports body with
   | [m] =>
@@ -280,9 +280,9 @@ def taintFindings (name : String) : IO (List String) := do
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
-    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Nat.repr f.arg\n" ++
+    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Text.Nat.repr f.arg\n" ++
     "#eval List.length prog.funcs\n" ++
-    "#eval String.intercalate \"|\" (List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyze prog pack)))\n"
+    "#eval Text.String.intercalate \"|\" (Text.List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyze prog pack)))\n"
   match ← runProbe taintImports body with
   | [nf, fs] =>
     if nf == "0" then throw (IO.userError s!"{name}: the frontend produced no functions")
@@ -301,9 +301,9 @@ def taintFindingsEntry (name : String) : IO (List String) := do
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
-    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Nat.repr f.arg\n" ++
+    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Text.Nat.repr f.arg\n" ++
     "#eval List.length prog.funcs\n" ++
-    "#eval String.intercalate \"|\" (List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyzeC prog pack)))\n"
+    "#eval Text.String.intercalate \"|\" (Text.List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyzeC prog pack)))\n"
   match ← runProbe taintImports body with
   | [nf, fs] =>
     if nf == "0" then throw (IO.userError s!"{name}: the frontend produced no functions")
@@ -321,8 +321,8 @@ def taintUnmodelled (name : String) : IO (List String) := do
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
-    "def names (r : Scry.RuleTaint.FuncResult) : List String := List.map (fun nc => nc.1) (Scry.Interproc.unmodelledCallsOf prog r)\n" ++
-    "#eval String.intercalate \"|\" (List.concat (List.map names (Scry.Interproc.analyze prog pack).results))\n"
+    "def names (r : Scry.RuleTaint.FuncResult) : List String := Text.List.map (fun nc => nc.1) (Scry.Interproc.unmodelledCallsOf prog r)\n" ++
+    "#eval Text.String.intercalate \"|\" (Text.List.concat (Text.List.map names (Scry.Interproc.analyze prog pack).results))\n"
   match ← runProbe taintImports body with
   | [ns] =>
     let ns := unquote ns
@@ -338,7 +338,7 @@ def readSites (name : String) : IO (List String) := do
     fixtureDefs src spill ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def line (s : Scry.Reads.ReadSite) : String := s.func ++ \" \" ++ Scry.Reads.readMember s.callee\n" ++
-    "#eval String.intercalate \"|\" (List.map line (Scry.Reads.readSitesOf prog))\n"
+    "#eval Text.String.intercalate \"|\" (Text.List.map line (Scry.Reads.readSitesOf prog))\n"
   match ← runProbe readsImports body with
   | [m] =>
     let s := unquote m
@@ -354,9 +354,9 @@ def readFindings (name packPath : String) : IO (List String) := do
     fixtureDefs src spill ++
     s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
-    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ Nat.repr (List.length f.path)\n" ++
+    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ Text.Nat.repr (List.length f.path)\n" ++
     "#eval List.length prog.funcs\n" ++
-    "#eval String.intercalate \"|\" (List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyze prog pack)))\n"
+    "#eval Text.String.intercalate \"|\" (Text.List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyze prog pack)))\n"
   match ← runProbe readsImports body with
   | [nf, fs] =>
     if nf == "0" then throw (IO.userError s!"{name}: the frontend produced no functions")
@@ -420,12 +420,12 @@ def repoBody (files : List (String × String)) : IO String := do
   pure (defs ++
     s!"def repoPack : Scry.RulePack := Scry.Models.RulePack.withModels (Scry.parseRulePack {wizStr pack})\n" ++
     "def repoWalk : Scry.CsCmd.Cs.Walk := Scry.CsCmd.Cs.walkOfPaths repoPaths\n" ++
-    "def repoKept : List Scry.CsCmd.Cs.FileResult := List.filter (fun r => List.any (fun p => String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
-    "def repoFuncs : List Scry.Wil.Func := List.concat (List.map (fun r => r.funcs) repoKept)\n" ++
+    "def repoKept : List Scry.CsCmd.Cs.FileResult := Text.List.filter (fun r => Text.List.any (fun p => Text.String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
+    "def repoFuncs : List Scry.Wil.Func := Text.List.concat (Text.List.map (fun r => r.funcs) repoKept)\n" ++
     "def repoOrigins : Scry.Sarif.OriginMap := Scry.CsCmd.Cs.originMapOf repoKept\n" ++
     "def repoProgram : Scry.Interproc.ProgramResult := Scry.Interproc.analyzeC (Scry.CsLower.Cs.resolveCalls (Scry.Wil.program repoFuncs)) repoPack\n" ++
     "def repoFindings : List Scry.CsCmd.Cs.FindingRow := Scry.CsCmd.Cs.findingRows repoOrigins (Scry.Interproc.programFindings repoProgram)\n" ++
-    "def repoDiags : List Scry.CsCmd.Cs.CoverRow := Scry.CsCmd.Cs.coverageOfDiags (List.map (Scry.CsCmd.Cs.diagOfMem repoOrigins) repoProgram.warnings)\n" ++
+    "def repoDiags : List Scry.CsCmd.Cs.CoverRow := Scry.CsCmd.Cs.coverageOfDiags (Text.List.map (Scry.CsCmd.Cs.diagOfMem repoOrigins) repoProgram.warnings)\n" ++
     "def repoReport : Scry.CsCmd.Cs.Report := Scry.CsCmd.Cs.reportOf \"scry/corpus/csharp/repo\" \"directory\" repoWalk repoKept (.some \"scry/corpus/csharp/csharp.scry\") (List.length repoPack.rules) repoFindings repoDiags\n")
 
 def oneMessage (what body : String) : IO String := do
@@ -449,14 +449,14 @@ def repoCounts : IO Unit := do
   let files ← repoFiles
   let body ← repoBody files
   let m ← oneMessage "repo counts" (body ++
-    "#eval \"before=\" ++ Nat.repr repoReport.before ++ \" found=\" ++ Nat.repr repoReport.found ++ \" excluded=\" ++ Nat.repr repoReport.excluded ++ \" parsed=\" ++ Nat.repr repoReport.parsed ++ \" lowered=\" ++ Nat.repr repoReport.lowered ++ \" failed=\" ++ Nat.repr repoReport.failed\n")
+    "#eval \"before=\" ++ Text.Nat.repr repoReport.before ++ \" found=\" ++ Text.Nat.repr repoReport.found ++ \" excluded=\" ++ Text.Nat.repr repoReport.excluded ++ \" parsed=\" ++ Text.Nat.repr repoReport.parsed ++ \" lowered=\" ++ Text.Nat.repr repoReport.lowered ++ \" failed=\" ++ Text.Nat.repr repoReport.failed\n")
   checkEq "before=11 found=6 excluded=5 parsed=5 lowered=5 failed=1" m
 
 def repoCoverage : IO Unit := do
   let files ← repoFiles
   let body ← repoBody files
   let m ← oneMessage "repo coverage" (body ++
-    "#eval String.intercalate \"|\" (List.map (fun r => Scry.Severity.show r.level ++ \" \" ++ Nat.repr r.count ++ \" \" ++ r.construct) repoReport.coverage)\n")
+    "#eval Text.String.intercalate \"|\" (Text.List.map (fun r => Scry.Severity.show r.level ++ \" \" ++ Text.Nat.repr r.count ++ \" \" ++ r.construct) repoReport.coverage)\n")
   checkEq
     ("error 1 parse failure"
      ++ "|warning 1 lambda body not lowered: assigned to local twice but never invoked in this method, so its call site is unknown"
@@ -476,7 +476,7 @@ def repoFailureRows : IO Unit := do
   let files ← repoFiles
   let body ← repoBody files
   let m ← oneMessage "repo failure rows" (body ++
-    "#eval String.intercalate \"|\" (List.map (fun r => Scry.Severity.show r.level ++ \" \" ++ r.construct ++ \" \" ++ r.example) (List.filter (fun r => String.eq (Scry.Severity.show r.level) \"error\") repoReport.coverage))\n")
+    "#eval Text.String.intercalate \"|\" (Text.List.map (fun r => Scry.Severity.show r.level ++ \" \" ++ r.construct ++ \" \" ++ r.example) (Text.List.filter (fun r => Text.String.eq (Scry.Severity.show r.level) \"error\") repoReport.coverage))\n")
   checkEq "error parse failure src/Broken.cs" m
 
 def repoExitCodes : IO Unit := do
@@ -485,12 +485,12 @@ def repoExitCodes : IO Unit := do
   let ms ← runProbe csCmdImports (body ++
     "def repoEmpty : Scry.CsCmd.Cs.Report := Scry.CsCmd.Cs.reportOf \"empty\" \"directory\" (Scry.CsCmd.Cs.walkOfPaths []) [] .none 0 [] []\n" ++
     "def repoFailed : Scry.CsCmd.Cs.Report := Scry.CsCmd.Cs.reportOf \"failed\" \"directory\" (Scry.CsCmd.Cs.walkOfPaths [(\"x.cs\",\"x.cs\")]) [Scry.CsCmd.Cs.resultOfFront \"x.cs\" (.err \"no parse\")] .none 0 [] []\n" ++
-    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf .usage)\n" ++
-    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoEmpty (Option.none : Option Scry.Severity)))\n" ++
-    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoFailed (Option.some .error)))\n" ++
-    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.none : Option Scry.Severity)))\n" ++
-    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.some .error)))\n" ++
-    "#eval Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.some .warning)))\n" ++
+    "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf .usage)\n" ++
+    "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoEmpty (Option.none : Option Scry.Severity)))\n" ++
+    "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoFailed (Option.some .error)))\n" ++
+    "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.none : Option Scry.Severity)))\n" ++
+    "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.some .error)))\n" ++
+    "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.some .warning)))\n" ++
     "#eval match Scry.CsCmd.Cs.parseArgs [\"--bogus\"] with | .error _ => \"usage-error\" | .ok _ => \"accepted\"\n")
   checkEq ["2", "3", "3", "0", "1", "1", "usage-error"] (ms.map unquote)
 

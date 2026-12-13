@@ -48,7 +48,7 @@ def scryCertGroup : Group where
         interp "scry-derivation" "10001011" },
     { name := "transitive closure: check and the rendered certificate", run := fun _ =>
         probes "scry-derivation"
-          "#eval Scry.Cert.Derivation.check dcProg tcEdb tcDeriv\n#eval Nat.lt 0 (String.length (Scry.Cert.Derivation.render (fun n => Nat.repr n) tcDeriv))"
+          "#eval Scry.Cert.Derivation.check dcProg tcEdb tcDeriv\n#eval Nat.lt 0 (Text.String.length (Scry.Cert.Derivation.render (fun n => Text.Nat.repr n) tcDeriv))"
           [".true", ".true"] },
     { name := "a wrong premise, an out-of-range rule, a falsified fact: rejected", run := fun _ =>
         probes "scry-derivation"

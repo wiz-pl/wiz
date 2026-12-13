@@ -92,31 +92,31 @@ def group : Group where
       run := fun _ => evalTexts
         ("#ingest \"fixtures\" into \"graph.quire\"\n" ++
          "def src : String := \"import X\\n\\n#ingest \\\"fixtures\\\" into \\\"build/graph.quire\\\"\\n\"\n" ++
-         "#eval Nat.repr (List.length (Scry.AnalysisFile.ingestLines src))\n" ++
+         "#eval Text.Nat.repr (List.length (Scry.AnalysisFile.ingestLines src))\n" ++
          "#eval match Scry.AnalysisFile.ingestLines src with\n" ++
-         "  | .cons l _ => Nat.add l.line (Nat.add (String.length l.spec.root) (String.length l.spec.dest))\n" ++
+         "  | .cons l _ => Nat.add l.line (Nat.add (Text.String.length l.spec.root) (Text.String.length l.spec.dest))\n" ++
          "  | .nil => 0")
         ["\"1\"", "28"] },
     { name := "merge/view/claim: files, unioned relations, file_of, the refuted claim",
       run := fun _ => evalTexts (fixtures ++
-        "#eval Nat.repr (List.length merged.files)\n" ++
-        "#eval Nat.repr (List.length merged.nodes)\n" ++
-        "#eval Nat.repr (List.length (List.filter (fun r => String.eq r.name \"call\") merged.relations))\n" ++
+        "#eval Text.Nat.repr (List.length merged.files)\n" ++
+        "#eval Text.Nat.repr (List.length merged.nodes)\n" ++
+        "#eval Text.Nat.repr (List.length (Text.List.filter (fun r => Text.String.eq r.name \"call\") merged.relations))\n" ++
         "#eval match Scry.findRelation merged.relations \"file_of\" with\n" ++
         "  | .some r => Nat.beq (List.length r.tuples) 7\n" ++
         "  | .none => Bool.false\n" ++
-        "#eval Nat.repr (List.length graphView.calls)\n" ++
-        "#eval Nat.repr (List.length graphView.callHeads)\n" ++
-        "#eval String.eq claim.status \"refuted\"\n" ++
-        "#eval Nat.repr (List.length claim.findings)\n" ++
+        "#eval Text.Nat.repr (List.length graphView.calls)\n" ++
+        "#eval Text.Nat.repr (List.length graphView.callHeads)\n" ++
+        "#eval Text.String.eq claim.status \"refuted\"\n" ++
+        "#eval Text.Nat.repr (List.length claim.findings)\n" ++
         "#eval match claim.findings with\n" ++
-        "  | .cons x _ => String.eq x.file \"beta.c\"\n" ++
+        "  | .cons x _ => Text.String.eq x.file \"beta.c\"\n" ++
         "  | .nil => Bool.false\n" ++
         "#eval match claim.findings with\n" ++
         "  | .cons x _ => Nat.beq x.node 7\n" ++
         "  | .nil => Bool.false\n" ++
-        "#eval String.eq (Scry.AnalysisFile.claimNoErrors (Scry.AnalysisFile.viewOfFacts errStore)).status \"refuted\"\n" ++
-        "#eval Nat.repr (List.length (Scry.AnalysisFile.claimNoErrors (Scry.AnalysisFile.viewOfFacts errStore)).findings)")
+        "#eval Text.String.eq (Scry.AnalysisFile.claimNoErrors (Scry.AnalysisFile.viewOfFacts errStore)).status \"refuted\"\n" ++
+        "#eval Text.Nat.repr (List.length (Scry.AnalysisFile.claimNoErrors (Scry.AnalysisFile.viewOfFacts errStore)).findings)")
         ["\"2\"", "\"9\"", "\"1\"", ".true", "\"2\"", "\"1\"", ".true", "\"1\"",
          ".true", ".true", ".true", "\"1\""] },
     { name := "the revision manifest round-trips and the verdict is fresh/stale",
@@ -125,24 +125,24 @@ def group : Group where
         "  | .ok m => Nat.beq m.gen 3\n" ++
         "  | .error _ => Bool.false\n" ++
         "#eval match Scry.AnalysisFile.manifestOfText (Scry.AnalysisFile.manifestText mf) with\n" ++
-        "  | .ok m => String.eq m.revision.value \"t_abc\"\n" ++
+        "  | .ok m => Text.String.eq m.revision.value \"t_abc\"\n" ++
         "  | .error _ => Bool.false\n" ++
         "#eval match Scry.AnalysisFile.revisionVerdict mf rev with | .fresh => 1 | _ => 0\n" ++
         "#eval match Scry.AnalysisFile.revisionVerdict mf (Scry.AnalysisFile.Revision.mk \"tree\" \"fnv1a64\" \"t_other\" .false \"\") with | .stale _ _ _ => 1 | _ => 0\n" ++
         "#eval match Scry.AnalysisFile.revisionVerdict mf (Scry.AnalysisFile.Revision.mk \"git\" \"git-sha1\" \"deadbeef\" .false \"\") with | .stale _ _ _ => 1 | _ => 0\n" ++
         "#eval match Scry.AnalysisFile.revisionVerdict mf (Scry.AnalysisFile.Revision.mk \"tree\" \"fnv1a64\" \"t_abc\" .true \"d\") with | .stale _ _ _ => 1 | _ => 0\n" ++
         "#eval Scry.AnalysisFile.renderRevision rev\n" ++
-        "#eval String.contains (Scry.AnalysisFile.renderRevisionVerdict (Scry.AnalysisFile.RevisionVerdict.stale rev (Scry.AnalysisFile.Revision.mk \"tree\" \"fnv1a64\" \"t_other\" .false \"\") \"changed\")) \"t_other\"")
+        "#eval Text.String.contains (Scry.AnalysisFile.renderRevisionVerdict (Scry.AnalysisFile.RevisionVerdict.stale rev (Scry.AnalysisFile.Revision.mk \"tree\" \"fnv1a64\" \"t_other\" .false \"\") \"changed\")) \"t_other\"")
         [".true", ".true", "1", "1", "1", "1", "\"tree:fnv1a64:t_abc\"", ".true"] },
     { name := "diagnostics and the code action have the LSP shapes",
       run := fun _ => evalTexts
         ("def d : Scry.AnalysisFile.IngestDiagnostic := Scry.AnalysisFile.IngestDiagnostic.mk \"error\" \"bad store\" \"a.wiz\" 3 0 12\n" ++
          "#eval Scry.AnalysisFile.renderDiagnostic d\n" ++
          "#eval match Json.getPath (Scry.AnalysisFile.diagJson d) [\"severity\"] with\n" ++
-         "  | .some v => match Json.asNat v with | .some n => Nat.repr n | .none => \"x\"\n" ++
+         "  | .some v => match Json.asNat v with | .some n => Text.Nat.repr n | .none => \"x\"\n" ++
          "  | .none => \"x\"\n" ++
          "#eval match Json.getPath (Scry.AnalysisFile.diagJson d) [\"range\", \"start\", \"line\"] with\n" ++
-         "  | .some v => match Json.asNat v with | .some n => Nat.repr n | .none => \"x\"\n" ++
+         "  | .some v => match Json.asNat v with | .some n => Text.Nat.repr n | .none => \"x\"\n" ++
          "  | .none => \"x\"\n" ++
          "def ca : Json := Scry.AnalysisFile.ingestCodeActionJson \"file:///a.wiz\" \"fixtures\" \"graph.quire\" 10 40\n" ++
          "#eval Json.getStr ca \"kind\"\n" ++
@@ -154,7 +154,7 @@ def group : Group where
     { name := "the widget payload is a wiz.widget/1 bundle with the scry extension",
       run := fun _ => evalTexts (fixtures ++
         "def disp : String := Scry.AnalysisFile.analysisDisplay claim graphView\n" ++
-        "#eval String.startsWith disp \"WIZ_WIDGET:\"\n" ++
+        "#eval Text.String.startsWith disp \"WIZ_WIDGET:\"\n" ++
         "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => Json.getStr j \"schema\"\n" ++
         "  | .none => \"none\"\n" ++
@@ -170,14 +170,14 @@ def group : Group where
         "      | .none => \"\"\n" ++
         "    | .none => \"\"\n" ++
         "  | .none => \"\"\n" ++
-        "#eval Nat.repr (List.length (Web.Widget.widgetsOf disp))\n" ++
+        "#eval Text.Nat.repr (List.length (Web.Widget.widgetsOf disp))\n" ++
         "#eval match Web.Widget.parseDisplay disp with\n" ++
-        "  | .some j => String.contains (Json.getStr j \"html\") \"wiz-widget\"\n" ++
+        "  | .some j => Text.String.contains (Json.getStr j \"html\") \"wiz-widget\"\n" ++
         "  | .none => Bool.false\n" ++
         "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => match Json.get j \"scry\" with\n" ++
         "    | .some e => match Json.get e \"findings\" with\n" ++
-        "      | .some fs => Nat.repr (List.length (Json.asList fs))\n" ++
+        "      | .some fs => Text.Nat.repr (List.length (Json.asList fs))\n" ++
         "      | .none => \"0\"\n" ++
         "    | .none => \"0\"\n" ++
         "  | .none => \"0\"")

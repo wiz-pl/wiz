@@ -165,10 +165,10 @@ def rulePrelude : String := prelude ++
   "    (Nat.add (Nat.mul (firstPt p) 1000) (lastPt p))\n" ++
   "def ruleSev : List Scry.PackRule → String → String\n" ++
   "  | .nil, _ => \"\"\n" ++
-  "  | .cons r rest, id => if String.eq (Scry.PackRule.id r) id then Scry.Severity.show (Scry.PackRule.severity r) else ruleSev rest id\n" ++
+  "  | .cons r rest, id => if Text.String.eq (Scry.PackRule.id r) id then Scry.Severity.show (Scry.PackRule.severity r) else ruleSev rest id\n" ++
   "def ruleKind : List Scry.PackRule → String → String\n" ++
   "  | .nil, _ => \"\"\n" ++
-  "  | .cons r rest, id => if String.eq (Scry.PackRule.id r) id then Scry.FindingKind.show (Scry.PackRule.kind r) else ruleKind rest id\n" ++
+  "  | .cons r rest, id => if Text.String.eq (Scry.PackRule.id r) id then Scry.FindingKind.show (Scry.PackRule.kind r) else ruleKind rest id\n" ++
   "def totalSinks : List Scry.TaintRule → Nat\n" ++
   "  | .nil => 0\n" ++
   "  | .cons r rest => Nat.add (List.length r.sinks) (totalSinks rest)\n" ++
@@ -258,7 +258,7 @@ def group : Group where
       run := fun _ => evalNats
         ("#eval match Scry.Program.check Scry.Taint.taintProgram with\n" ++
          "  | .none => 999\n" ++
-         "  | .some st => List.foldr (fun x acc => Nat.add (Nat.mul x 10) acc) 0 st") [20] },
+         "  | .some st => Text.List.foldr (fun x acc => Nat.add (Nat.mul x 10) acc) 0 st") [20] },
     { name := "alert tuples are one per sink call and argument",
       run := fun _ => evalNats
         ("#eval match Scry.Taint.alertsInFunc Scry.branchFn Scry.demoSpec with\n" ++
@@ -319,11 +319,11 @@ def group : Group where
          "#eval Nat.add (Nat.mul (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.fprintfProgram Scry.demoRules))) 10) (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze (Scry.Wil.program [Scry.safeFormatFn]) Scry.demoRules)))") [1, 1, 10] },
     { name := "safe fixtures: no false positives across the sanitiser and format cases",
       run := fun _ => evalRuleNats
-        "#eval List.foldr (fun p acc => Nat.add (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze p Scry.demoRules))) acc) 0 Scry.safePrograms" [0] },
+        "#eval Text.List.foldr (fun p acc => Nat.add (List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze p Scry.demoRules))) acc) 0 Scry.safePrograms" [0] },
     { name := "forbidden rules: gets and strcpy are one-node findings with their rules",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.getsProgram Scry.demoRules) with | .cons f .nil => Nat.add (Nat.mul (List.length f.path) 100) (if String.eq f.rule \"gets-overflow\" then 1 else 0) | _ => 0") [101]
+          "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.getsProgram Scry.demoRules) with | .cons f .nil => Nat.add (Nat.mul (List.length f.path) 100) (if Text.String.eq f.rule \"gets-overflow\" then 1 else 0) | _ => 0") [101]
         evalRuleTexts (rulePrelude ++
           "#eval match Scry.Interproc.programFindings (Scry.Interproc.analyze Scry.strcpyProgram Scry.demoRules) with | .cons f _ => f.rule | .nil => \"\"") ["\"strcpy-overflow\""] },
     { name := "indirect calls stay unknown: no flow and the graph records them",
@@ -365,8 +365,8 @@ def group : Group where
         "#eval List.length prK.warnings\n" ++
         "#eval List.length prK.graph.indirect\n" ++
         "#eval match kf with\n" ++
-        "  | .cons f _ => Nat.add (if String.eq f.func \"knownSink\" then 10 else 0)\n" ++
-        "      (if String.eq (firstFn f.path) \"indirectKnown\" then 1 else 0)\n" ++
+        "  | .cons f _ => Nat.add (if Text.String.eq f.func \"knownSink\" then 10 else 0)\n" ++
+        "      (if Text.String.eq (firstFn f.path) \"indirectKnown\" then 1 else 0)\n" ++
         "  | .nil => 0") [1, 0, 1, 11] },
     { name := "memory: unresolved indirect calls are unknown and warned",
       run := fun _ => evalRuleNats
@@ -383,14 +383,14 @@ def group : Group where
         "#eval List.length prM.warnings\n" ++
         "#eval kindsCode mp\n" ++
         "#eval match mf with\n" ++
-        "  | .cons f _ => Nat.add (if String.eq f.func \"memReader\" then 10 else 0)\n" ++
-        "      (if String.eq (firstFn f.path) \"memWriter\" then 1 else 0)\n" ++
+        "  | .cons f _ => Nat.add (if Text.String.eq f.func \"memReader\" then 10 else 0)\n" ++
+        "      (if Text.String.eq (firstFn f.path) \"memWriter\" then 1 else 0)\n" ++
         "  | .nil => 0") [1, 0, 8201, 11] },
     { name := "points-to: location kinds of a field-sensitive object",
       run := fun _ => evalRuleTexts (rulePrelude ++
         "def ptF := Scry.PointsTo.pointsTo (Scry.Wil.program [Scry.fieldFn])\n" ++
         "#eval (Scry.PointsTo.locKindAt ptF 0) ++ \"/\" ++ (Scry.PointsTo.locKindAt ptF 1)\n" ++
-        "#eval Nat.repr (Nat.add (Nat.mul (Scry.PointsTo.ptLocCount ptF) 10)\n" ++
+        "#eval Text.Nat.repr (Nat.add (Nat.mul (Scry.PointsTo.ptLocCount ptF) 10)\n" ++
         "  (Scry.PointsTo.ptVarCount ptF))") ["\"heap/field\"", "\"23\""] },
     { name := "points-to: overlap is exact for constant offsets and wildcard for anyOff",
       run := fun _ => evalRuleNats
@@ -469,11 +469,11 @@ def group : Group where
           -- Wiz frontends treat `#eval` as the end of a declaration block.
           "def inv := headJ Json.mkNull (Json.getList (sarifRun sar) \"invocations\")\n" ++
           "def note := Scry.Budget.terminationNotes (Scry.Termination.rounds 2 2)\n" ++
-          "def sarT : Json := match Json.parse (Scry.Sarif.renderSarifPartialWith \"c\" \"scry\" originMap Scry.demoRules (List.map (fun f => (f, .true)) (Scry.Interproc.programFindings prI)) .nil note) with | .ok j => j | .error _ => Json.mkNull\n" ++
+          "def sarT : Json := match Json.parse (Scry.Sarif.renderSarifPartialWith \"c\" \"scry\" originMap Scry.demoRules (Text.List.map (fun f => (f, .true)) (Scry.Interproc.programFindings prI)) .nil note) with | .ok j => j | .error _ => Json.mkNull\n" ++
           "def invT := headJ Json.mkNull (Json.getList (sarifRun sarT) \"invocations\")\n" ++
           "#eval jLen (firstResult sar) \"codeFlows\"\n" ++
           "#eval match Json.getList (firstResult sar) \"codeFlows\" with | .cons cf _ => (match Json.getList cf \"threadFlows\" with | .cons tf _ => (if Nat.lt 0 (List.length (Json.getList tf \"locations\")) then 1 else 0) | .nil => 0) | .nil => 0\n" ++
-          "#eval match Json.get (firstResult sar) \"partialFingerprints\" with | .some fp => (match Json.get fp \"primaryLocationLineHash\" with | .some (.str s) => (if Nat.lt 0 (String.length s) then 1 else 0) | _ => 0) | .none => 0\n" ++
+          "#eval match Json.get (firstResult sar) \"partialFingerprints\" with | .some fp => (match Json.get fp \"primaryLocationLineHash\" with | .some (.str s) => (if Nat.lt 0 (Text.String.length s) then 1 else 0) | _ => 0) | .none => 0\n" ++
           "#eval match Json.get inv \"executionSuccessful\" with | .some (.bool b) => (if b then 1 else 0) | _ => 0\n" ++
           "#eval match Json.get invT \"executionSuccessful\" with | .some (.bool b) => (if b then 0 else 1) | _ => 0\n" ++
           "#eval List.length (Json.getList invT \"toolExecutionNotifications\")") [1, 4, 1, 1, 3, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1]
@@ -498,7 +498,7 @@ def group : Group where
          "#eval List.length (Scry.Nullness.nullDerefWarnings Scry.NullExamples.nullCall)\n" ++
          "#eval List.length (Scry.Nullness.nullDerefWarnings Scry.NullExamples.nullParam)\n" ++
          "#eval List.length (Scry.Nullness.nullDerefWarnings Scry.NullExamples.nullLiteral)\n" ++
-         "#eval if String.eq (Scry.RuleTaint.MemWarnKind.show Scry.RuleTaint.MemWarnKind.nullDereference) \"null-dereference\" then 1 else 0\n") [1, 0, 1, 0, 1, 1] },
+         "#eval if Text.String.eq (Scry.RuleTaint.MemWarnKind.show Scry.RuleTaint.MemWarnKind.nullDereference) \"null-dereference\" then 1 else 0\n") [1, 0, 1, 0, 1, 1] },
     { name := "nullness: a constant-false status guard makes the dereference unreachable",
       run := fun _ => evalRuleNats
         ("#eval List.length (Scry.Nullness.nullDerefWarnings Scry.NullExamples.nullStatus)\n" ++
@@ -508,7 +508,7 @@ def group : Group where
         evalRuleNats (rulePrelude ++
           "def prN : Scry.Interproc.ProgramResult := Scry.Interproc.analyzeWithNull Scry.NullExamples.nullAlloc Scry.demoRules\n" ++
           "#eval List.length (Scry.Interproc.programFindings prN)\n" ++
-          "#eval List.length (List.filter (fun w => String.eq (Scry.RuleTaint.MemWarnKind.show w.kind) \"null-dereference\") prN.warnings)\n") [0, 1] },
+          "#eval List.length (Text.List.filter (fun w => Text.String.eq (Scry.RuleTaint.MemWarnKind.show w.kind) \"null-dereference\") prN.warnings)\n") [0, 1] },
     { name := "path rule: opt-in pack, path sinks, the argv directive and the realpath sanitiser",
       run := fun _ => do
         let text ← IO.FS.readFile "scry/rules/path-traversal.scry"
@@ -541,7 +541,7 @@ def group : Group where
           "#eval match tu with\n" ++
           "  | .none => 999\n" ++
           "  | .some t => match Scry.Interproc.programFindings (Scry.Interproc.analyze (Scry.Wil.program t.funcs) Scry.demoRules) with\n" ++
-          "    | .cons f _ => if String.eq f.rule \"command-injection\" then 1 else 0\n" ++
+          "    | .cons f _ => if Text.String.eq f.rule \"command-injection\" then 1 else 0\n" ++
           "    | .nil => 0\n"
         checkEq ["0", "1", "1"] (← runProbe pipelineImports body) },
     { name := "e-graph report pass is read-only: the rewritable program is flagged, the clean one is neither rewritten nor flagged",
@@ -566,7 +566,7 @@ def group : Group where
         "#eval diffSoundCode (Scry.EgraphTaint.wgeTaintDiff Scry.taintReassign Scry.demoSpec 4)") [110001] },
     { name := "e-graph extract: no corpus program gains a taint alert",
       run := fun _ => evalEgraphNats
-        ("#eval List.length (List.filter (fun d => Bool.not (Scry.EgraphTaint.wgeTaintSound d))\n" ++
+        ("#eval List.length (Text.List.filter (fun d => Bool.not (Scry.EgraphTaint.wgeTaintSound d))\n" ++
          "  [ Scry.EgraphTaint.wgeTaintDiff Scry.taintDirect Scry.demoSpec 4\n" ++
          "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintRewrite Scry.demoSpec 4\n" ++
          "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintSanitised Scry.demoSpec 4\n" ++

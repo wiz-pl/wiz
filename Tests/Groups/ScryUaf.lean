@@ -52,7 +52,7 @@ def evalTexts (body : String) (expected : List String) : IO Unit := do
 
 def prelude : String :=
   "def pKinds (p : List Scry.PathNode) : String :=\n" ++
-  "  String.intercalate \",\" (List.map (fun n => Scry.PathKind.show n.kind) p)\n" ++
+  "  Text.String.intercalate \",\" (Text.List.map (fun n => Scry.PathKind.show n.kind) p)\n" ++
   "def nthF : List Scry.PathNode → Nat → String\n" ++
   "  | .nil, _ => \"\"\n" ++
   "  | .cons p _, .zero => p.func\n" ++

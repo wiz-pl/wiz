@@ -69,7 +69,7 @@ def concPrelude : String :=
   "  | .none => 999\n" ++
   "def census (prog : Scry.Wil.Program) : Nat :=\n" ++
   "  match Scry.Race.raceFindings prog with\n" ++
-  "  | .cons f _ => match Bool.and (String.eq f.func \"inc\") (Bool.and (Nat.beq f.pointA 0) (Bool.and (Nat.beq f.pointB 3) (Nat.beq f.key 0))) with\n" ++
+  "  | .cons f _ => match Bool.and (Text.String.eq f.func \"inc\") (Bool.and (Nat.beq f.pointA 0) (Bool.and (Nat.beq f.pointB 3) (Nat.beq f.key 0))) with\n" ++
   "    | .true => 1\n" ++
   "    | .false => 0\n" ++
   "  | .nil => 0\n"
@@ -124,13 +124,13 @@ def group : Group where
         "#eval match Scry.Wil.runFunction Scry.WilExamples.gepLoad 100 \"main\" [] with\n  | .ok v => Scry.Wil.Val.bitsAt 32 v\n  | _ => 0" [5] },
     { name := "memory: a load one past the end faults",
       run := fun _ => evalNats
-        "#eval match Scry.Wil.runFunction Scry.WilExamples.oobLoad 100 \"main\" [] with\n  | .fault m => match String.eq m \"load: out of bounds at 0+4\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
+        "#eval match Scry.Wil.runFunction Scry.WilExamples.oobLoad 100 \"main\" [] with\n  | .fault m => match Text.String.eq m \"load: out of bounds at 0+4\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
     { name := "memory: a load after free faults",
       run := fun _ => evalNats
-        "#eval match Scry.Wil.runFunction Scry.WilExamples.danglingLoad 100 \"main\" [] with\n  | .fault m => match String.eq m \"load: freed block 0\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
+        "#eval match Scry.Wil.runFunction Scry.WilExamples.danglingLoad 100 \"main\" [] with\n  | .fault m => match Text.String.eq m \"load: freed block 0\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
     { name := "an assume that is false faults",
       run := fun _ => evalNats
-        "#eval match Scry.Wil.runFunction Scry.WilExamples.assumeFalse 100 \"main\" [] with\n  | .fault m => match String.eq m \"infeasible: assumption is false\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
+        "#eval match Scry.Wil.runFunction Scry.WilExamples.assumeFalse 100 \"main\" [] with\n  | .fault m => match Text.String.eq m \"infeasible: assumption is false\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
     { name := "an infinite loop runs out of fuel (and only fuel stops it)",
       run := fun _ => evalNats
         "#eval match Scry.Wil.runFunction Scry.WilExamples.spin 20 \"main\" [] with\n  | .outOfFuel => 1\n  | _ => 0" [1] },
@@ -180,9 +180,9 @@ def group : Group where
          "#eval cval (Scry.Wil.crunFunction Scry.WilExamples.arith 100 Scry.Wil.schedFirst \"main\" [])\n" ++
          "#eval cval (Scry.Wil.crunFunction Scry.WilExamples.facLoop 1000 Scry.Wil.schedFirst \"fac\" [])\n" ++
          "#eval match (Scry.Wil.crunFunction Scry.WilExamples.danglingLoad 100 Scry.Wil.schedFirst \"main\" []).out with\n" ++
-         "  | .fault _ m => match String.eq m \"load: freed block 0\" with\n    | .true => 1\n    | .false => 0\n" ++
+         "  | .fault _ m => match Text.String.eq m \"load: freed block 0\" with\n    | .true => 1\n    | .false => 0\n" ++
          "  | _ => 0\n" ++
-         "#eval match List.all (fun i => Nat.beq i 0)\n" ++
+         "#eval match Text.List.all (fun i => Nat.beq i 0)\n" ++
          "    (Scry.Wil.crunFunction Scry.WilExamples.facLoop 1000 Scry.Wil.schedFirst \"fac\" []).trace with\n" ++
          "  | .true => 1\n  | .false => 0\n")
         [14, 120, 1, 1] },
@@ -190,7 +190,7 @@ def group : Group where
       run := fun _ => evalNatsConc
         (concPrelude ++
          "#eval match (Scry.Wil.crunFunction Scry.ConcurrencyExamples.localEscape 200 (Scry.Wil.schedScript []) \"main\" []).out with\n" ++
-         "  | .fault tid m => match Bool.and (Nat.beq tid 2) (String.eq m \"cross-thread access to a block local to thread 1\") with\n" ++
+         "  | .fault tid m => match Bool.and (Nat.beq tid 2) (Text.String.eq m \"cross-thread access to a block local to thread 1\") with\n" ++
          "    | .true => 1\n" ++
          "    | .false => 0\n" ++
          "  | _ => 0\n")

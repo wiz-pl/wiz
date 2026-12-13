@@ -59,16 +59,16 @@ def tuCommon : String :=
   "    | .nil => .none\n" ++
   "  | .none => .none\n" ++
   "def fnNamed (t : Scry.Lower.TU) (name : String) : Option Scry.Wil.Func :=\n" ++
-  "  List.find (fun f => String.eq f.name name) t.funcs\n" ++
+  "  Text.List.find (fun f => Text.String.eq f.name name) t.funcs\n" ++
   "def spansOf (f : Scry.Wil.Func) : List Scry.Wil.Span :=\n" ++
-  "  List.concat (List.map (fun b => List.append (List.map Scry.Wil.stmtOrigin b.stmts)\n" ++
+  "  Text.List.concat (Text.List.map (fun b => List.append (Text.List.map Scry.Wil.stmtOrigin b.stmts)\n" ++
   "    (.cons (Scry.Wil.termOrigin b.term) .nil)) f.blocks)\n" ++
   "def warnCount : Nat := match tu with\n" ++
   "  | .some t => List.length t.warnings\n" ++
   "  | .none => 999\n" ++
   "def havocCount : Nat := match tu with\n" ++
-  "  | .some t => List.length (List.concat (List.map (fun f =>\n" ++
-  "      List.concat (List.map (fun b => List.filter (fun s => match s with\n" ++
+  "  | .some t => List.length (Text.List.concat (Text.List.map (fun f =>\n" ++
+  "      Text.List.concat (Text.List.map (fun b => Text.List.filter (fun s => match s with\n" ++
   "        | .assign _ (.havoc _) _ => .true\n" ++
   "        | _ => .false) b.stmts) f.blocks)) t.funcs))\n" ++
   "  | .none => 0\n" ++
@@ -200,38 +200,38 @@ def group : Group where
           "#eval match tu with\n" ++
           "  | .some t => match fnNamed t \"main\", fnNamed t \"static:bump\" with\n" ++
           "    | .some m, .some b =>\n" ++
-          "      match List.all (fun sp => Bool.or (Nat.beq sp.file 0) (Nat.beq sp.file 3))\n" ++
+          "      match Text.List.all (fun sp => Bool.or (Nat.beq sp.file 0) (Nat.beq sp.file 3))\n" ++
           "        (List.append (spansOf m) (spansOf b)) with\n" ++
           "      | .true => 1 | .false => 0\n" ++
           "    | _, _ => 998\n" ++
           "  | .none => 999\n" ++
           "#eval match tu with\n" ++
           "  | .some t => match fnNamed t \"main\" with\n" ++
-          "    | .some f => match List.find (fun sp =>\n" ++
-          "        String.eq (Scry.Lower.spanText t.files sp) \"int a = TWICE(3);\") (spansOf f) with\n" ++
+          "    | .some f => match Text.List.find (fun sp =>\n" ++
+          "        Text.String.eq (Scry.Lower.spanText t.files sp) \"int a = TWICE(3);\") (spansOf f) with\n" ++
           "      | .some sp => Nat.add (Nat.mul sp.file 100) sp.line\n" ++
           "      | .none => 999\n" ++
           "    | .none => 998\n" ++
           "  | .none => 997\n" ++
           "#eval match tu with\n" ++
           "  | .some t => match fnNamed t \"main\" with\n" ++
-          "    | .some f => match List.find (fun sp =>\n" ++
-          "        String.eq (Scry.Lower.spanText t.files sp) \"int b = a + OFFSET;\") (spansOf f) with\n" ++
+          "    | .some f => match Text.List.find (fun sp =>\n" ++
+          "        Text.String.eq (Scry.Lower.spanText t.files sp) \"int b = a + OFFSET;\") (spansOf f) with\n" ++
           "      | .some sp => Nat.add (Nat.mul sp.file 100) sp.line\n" ++
           "      | .none => 999\n" ++
           "    | .none => 998\n" ++
           "  | .none => 997\n" ++
           "#eval match tu with\n" ++
           "  | .some t => match fnNamed t \"main\" with\n" ++
-          "    | .some f => match List.find (fun sp =>\n" ++
-          "        String.eq (Scry.Lower.spanText t.files sp) \"return bump(b);\") (spansOf f) with\n" ++
+          "    | .some f => match Text.List.find (fun sp =>\n" ++
+          "        Text.String.eq (Scry.Lower.spanText t.files sp) \"return bump(b);\") (spansOf f) with\n" ++
           "      | .some sp => Nat.add (Nat.mul sp.file 100) sp.line\n" ++
           "      | .none => 999\n" ++
           "    | .none => 998\n" ++
           "  | .none => 997\n" ++
           "#eval match tu with\n" ++
           "  | .some t => match fnNamed t \"static:bump\" with\n" ++
-          "    | .some f => match String.startsWith (Scry.Lower.spanText t.files f.origin)\n" ++
+          "    | .some f => match Text.String.startsWith (Scry.Lower.spanText t.files f.origin)\n" ++
           "        \"static int bump(int x) {\" with\n" ++
           "      | .true => Nat.add (Nat.mul f.origin.file 100) f.origin.line\n" ++
           "      | .false => 999\n" ++
@@ -239,8 +239,8 @@ def group : Group where
           "  | .none => 997\n" ++
           "#eval match tu with\n" ++
           "  | .some t => match fnNamed t \"main\" with\n" ++
-          "    | .some f => match List.any (fun sp =>\n" ++
-          "        String.contains (Scry.Lower.spanText t.files sp) \"((3)\") (spansOf f) with\n" ++
+          "    | .some f => match Text.List.any (fun sp =>\n" ++
+          "        Text.String.contains (Scry.Lower.spanText t.files sp) \"((3)\") (spansOf f) with\n" ++
           "      | .true => 0 | .false => 1\n" ++
           "    | .none => 998\n" ++
           "  | .none => 997\n"
@@ -266,8 +266,8 @@ def group : Group where
           "    Nat.beq (WordArray.List.getD lm.lineOrig 5 9) 2,\n" ++
           "    Nat.beq lm.systemMarkers 1,\n" ++
           "    Bool.and (Nat.beq sp.file 1) (Bool.and (Nat.beq sp.line 1) (Nat.beq sp.col 1)),\n" ++
-          "    Nat.beq (String.length (String.trim (Scry.Preproc.lineText lm.text lm.lineStart 0))) 0];\n" ++
-          "  List.length (List.filter (fun b => b) checks)\n"
+          "    Nat.beq (Text.String.length (Text.String.trim (Scry.Preproc.lineText lm.text lm.lineStart 0))) 0];\n" ++
+          "  List.length (Text.List.filter (fun b => b) checks)\n"
         let outs ← wizEvalPreproc i main inc cst body
         checkEq ["8"] outs },
     { name := "differential: a struct field access is a slot store/load, not havoc",
@@ -281,7 +281,7 @@ def group : Group where
            "  | .none => 999\n" ++
            "#eval match first with | .some f => List.length (Scry.Lower.cfgOf f) | .none => 999\n" ++
            "#eval match first with\n" ++
-           "  | .some f => List.length (List.filter (fun e => Nat.lt e.2 e.1) (Scry.Lower.cfgOf f))\n" ++
+           "  | .some f => List.length (Text.List.filter (fun e => Nat.lt e.2 e.1) (Scry.Lower.cfgOf f))\n" ++
            "  | .none => 999\n" ++
            "#eval match first with | .some f => List.length (Scry.Lower.reachable f) | .none => 999\n")
         checkEq ["1", "8", "1", "7"] outs },
@@ -291,8 +291,8 @@ def group : Group where
         let body :=
           "#eval match tu with\n" ++
           "  | .some t => match first with\n" ++
-          "    | .some f => match List.all (fun b =>\n" ++
-          "        Bool.and (List.all (fun s =>\n" ++
+          "    | .some f => match Text.List.all (fun b =>\n" ++
+          "        Bool.and (Text.List.all (fun s =>\n" ++
           "          Bool.and (Nat.lt 0 (Scry.Wil.stmtOrigin s).stop) (Nat.lt 0 (Scry.Wil.stmtOrigin s).node))\n" ++
           "          b.stmts)\n" ++
           "          (Bool.and (Nat.lt 0 (Scry.Wil.termOrigin b.term).stop)\n" ++
@@ -303,16 +303,16 @@ def group : Group where
           "  | .none => 999\n" ++
           "#eval match tu with\n" ++
           "  | .some t => match first with\n" ++
-          "    | .some f => match String.startsWith (Scry.Lower.spanText t.files f.origin) \"int main\" with\n" ++
+          "    | .some f => match Text.String.startsWith (Scry.Lower.spanText t.files f.origin) \"int main\" with\n" ++
           "      | .true => 1 | .false => 0\n" ++
           "    | .none => 999\n" ++
           "  | .none => 999\n" ++
           "#eval match tu with\n" ++
           "  | .some t => match first with\n" ++
-          "    | .some f => match List.any (fun b =>\n" ++
-          "        Bool.or (List.any (fun s =>\n" ++
-          "          String.startsWith (Scry.Lower.spanText t.files (Scry.Wil.stmtOrigin s)) \"return\") b.stmts)\n" ++
-          "          (String.startsWith (Scry.Lower.spanText t.files (Scry.Wil.termOrigin b.term)) \"return\"))\n" ++
+          "    | .some f => match Text.List.any (fun b =>\n" ++
+          "        Bool.or (Text.List.any (fun s =>\n" ++
+          "          Text.String.startsWith (Scry.Lower.spanText t.files (Scry.Wil.stmtOrigin s)) \"return\") b.stmts)\n" ++
+          "          (Text.String.startsWith (Scry.Lower.spanText t.files (Scry.Wil.termOrigin b.term)) \"return\"))\n" ++
           "        f.blocks with\n" ++
           "      | .true => 1 | .false => 0\n" ++
           "    | .none => 999\n" ++
@@ -334,7 +334,7 @@ def group : Group where
           "  | .none => 999\n" ++
           "#eval match tu with\n" ++
           "  | .some t => let e := Scry.Lower.edbOf t.funcs;\n" ++
-          "      match List.all (fun r => Nat.le (WordArray.List.getD r 2 0) (WordArray.List.getD r 3 0)) e.spans with\n" ++
+          "      match Text.List.all (fun r => Nat.le (WordArray.List.getD r 2 0) (WordArray.List.getD r 3 0)) e.spans with\n" ++
           "      | .true => 1 | .false => 0\n" ++
           "  | .none => 999\n"
         let outs ← wizEval "branch" src cst body
