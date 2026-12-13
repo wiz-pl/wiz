@@ -61,8 +61,8 @@ def readCells : IO (Array SCell) := do
 is no rotate primitive); `intCode` observes an `Int` by sign and magnitude. -/
 def semHelpers : String :=
   "def b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
-  "def rotl {ω w : Nat} (a : UIntN w) (k : Nat) : UIntN w :=\n" ++
-  "  UIntN.lor (UIntN.shiftLeft a k) (UIntN.shiftRight a (Nat.sub w k))\n" ++
+  "def rotl {ω w : Nat} (a : Word.UIntN w) (k : Nat) : Word.UIntN w :=\n" ++
+  "  Word.UIntN.lor (Word.UIntN.shiftLeft a k) (Word.UIntN.shiftRight a (Nat.sub w k))\n" ++
   "def intCode (a : Int) : Nat := Nat.add (Nat.mul (Int.natAbs a) 2) (b2n (Int.isNeg a))\n" ++
   "def halve : Nat → Float64 → Float64\n  | .zero, x => x\n  | .succ k, x => halve k (Float64.div x (Float64.ofNat 2))\n" ++
   "def double : Nat → Float64 → Float64\n  | .zero, x => x\n  | .succ k, x => double k (Float64.add x x)\n"

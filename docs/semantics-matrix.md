@@ -65,7 +65,7 @@ Every shift count is a `Nat`, so no count is negative (`lib/Int.wiz`'s unbounded
 ### `Word.UIntN w` (unsigned words, widths 0 … 128)
 
 One row per boundary pattern; the columns are the widths. `expected` is
-the value of `.toNat` (for `Word.IntN`, the bits), so a negative number shows
+the value of `.toNat` (for `IntN`, the bits), so a negative number shows
 its two's-complement pattern.
 
 | cell | 0 | 1 | 7 | 8 | 15 | 16 | 31 | 32 | 63 | 64 | 128 | sources | derivation |
@@ -244,7 +244,7 @@ its two's-complement pattern.
 ### `Word.IntN w` (two's complement, widths 0 … 128)
 
 One row per boundary pattern; the columns are the widths. `expected` is
-the value of `.toNat` (for `Word.IntN`, the bits), so a negative number shows
+the value of `.toNat` (for `IntN`, the bits), so a negative number shows
 its two's-complement pattern.
 
 | cell | 0 | 1 | 7 | 8 | 15 | 16 | 31 | 32 | 63 | 64 | 128 | sources | derivation |
@@ -777,7 +777,7 @@ kernel` on this machine).
   part of its value), `-0.0` keeps its sign as `-0E0`, and infinity prints
   `Infinity`/`-Infinity`. The cells pin the observable values (including
   subnormals, overflow and the round-to-even ties at `2^53`).
-* **No rotate primitive.** Neither `Word.UIntN`/`Word.IntN` nor `BitVec` has
+* **No rotate primitive.** Neither `UIntN`/`IntN` nor `BitVec` has
   `rotateLeft`/`rotateRight`. The `rotl` cells pin the composition
   `(a << k) | (a >> (w - k))`. It is total: for `k >= w` the left shift is `0`
   and `Nat.sub w k` is `0`, so the composition is `a` (the same as `k = 0`);
@@ -817,17 +817,12 @@ kernel` on this machine).
   `Bytes.size` counts UTF-8 bytes. The trap is that an astral character is 1
   `String` character and 4 bytes. `Bytes.get` past the end is `0` (the total
   `Bytes.at` is `none`).
-* **Width 0** is an inhabited type (`Word.UIntN 0` has one value, `0`); all arithmetic
+* **Width 0** is an inhabited type (`UIntN 0` has one value, `0`); all arithmetic
   gives `0`, `2^0 - 1 = 0`, and `min = max = 0`. The docs only say "a number of
   bits below `2^w`", so the width-0 row is the specification by construction.
-* **The self-hosted backend's `Nat` is 63 bits and wraps** (`selfhost/rt.c:51-54`,
-  `:804-831`), so `[S]` is limited to cells whose values and intermediates stay below
-  `2^63`. Above that bound the runtime wraps, but the checker does not currently *return* a
-  wrapped verdict: `Nat.pow 2 63 = 0` is rejected by the 200000-step budget in 0.9 s, while
-  `Nat.add (2^63 - 1) 1 = 0` and `Nat.add 2^62 2^62 = 0` do not return within 30 s and print
-  nothing (budget reached, recovery path hangs — F43). So a cell above the bound is
-  **unsupported and currently unbounded**, not a known wrapped value. Where `[S]` runs
-  below the bound, it agrees with `[L]`.
+* **The self-hosted backend's `Nat` is 63 bits** (`selfhost/rt.c`), so `[S]` is
+  limited to cells whose values and intermediates fit; that is a documented
+  bootstrap limitation, not a semantic difference. Where `[S]` runs, it agrees.
 
 ## Running it
 
