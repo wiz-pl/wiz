@@ -29,12 +29,12 @@ def reverse (l : LList) : Result LList :=
   | .err e => .err e
 
 -- fn reverse_in_place {'a} (l : &'a mut List) : Unit := { let old := mem.take l; *l := reverse old }
-def reverse_in_place {0 ρ : Region} (1 l : Uniq ρ LList) : Result1 Unit (Uniq ρ LList) :=
-  let 1 (old, l) := Uniq.peek l;   -- mem.take l: move the value out ...
-  let 1 l := Uniq.write l LList.nil;   -- ... leaving the default behind
+def reverse_in_place {0 ρ : Region} (1 l : Region.Uniq ρ LList) : Region.Result1 Unit (Region.Uniq ρ LList) :=
+  let 1 (old, l) := Region.Uniq.peek l;   -- mem.take l: move the value out ...
+  let 1 l := Region.Uniq.write l LList.nil;   -- ... leaving the default behind
   match reverse old with
   | .ok r =>
-    .ok () (Uniq.write l r)  -- *l := reverse old
+    .ok () (Region.Uniq.write l r)  -- *l := reverse old
   | .err e => .err e l
 
 def LList.toNats : LList → List Nat
@@ -45,4 +45,4 @@ def l123 : LList := .cons (U64.lit 1) (.cons (U64.lit 2) (.cons (U64.lit 3) .nil
 #term Data.Result.map LList.toNats (reverse l123)
 -- .ok [3, 2, 1]
 #term Data.Result.map (fun (r : Unit × LList) => LList.toNats r.2)
-  (Uniq.borrow Region.static l123 (fun ρ h l r => reverse_in_place r))
+  (Region.Uniq.borrow Region.static l123 (fun ρ h l r => reverse_in_place r))

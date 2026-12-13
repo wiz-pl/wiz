@@ -19,16 +19,16 @@ A manifest is ordinary Wiz:
 
 ```wiz
 import Grail
-def package : Package :=
-  Package.new "shapes"
-    |> Package.lib "shapes" "src"          -- check every module under src/
-    |> Package.exe "shapes" "src/Main.wiz" -- compile `main`
-    |> Package.tests "golden" "tests"      -- run the *.wiz golden tests under tests/
+def package : Grail.Package :=
+  Grail.Package.new "shapes"
+    |> Grail.Package.lib "shapes" "src"          -- check every module under src/
+    |> Grail.Package.exe "shapes" "src/Main.wiz" -- compile `main`
+    |> Grail.Package.tests "golden" "tests"      -- run the *.wiz golden tests under tests/
 ```
 
-`Package.lib`, `check`, `exe`, `tests`, `selfhost` and `command` add targets;
-`Command.new` and its builders describe an external build step
-(`lib/Grail.wiz`; `docs/stages/23-grail.md`, 23d and 23i). `Package.set` sets a
+`Grail.Package.lib`, `check`, `exe`, `tests`, `selfhost` and `command` add targets;
+`Grail.Command.new` and its builders describe an external build step
+(`lib/Grail.wiz`; `docs/stages/23-grail.md`, 23d and 23i). `Grail.Package.set` sets a
 `key value` pair.
 
 Machine-specific settings do not belong in the committed manifest: they go in an
@@ -60,7 +60,7 @@ source).
 
 The channel a release builds from, the snapshot layout, and the shims are described in
 [stage 26](stages/26-tower.md); the toolchain is also what a `grail.wiz` can *require*:
-`Package.toolchain ">=0.1 <0.3"` records the range a release was tested with, and the
+`Grail.Package.toolchain ">=0.1 <0.3"` records the range a release was tested with, and the
 resolver filters versions whose range excludes the running toolchain
 (`docs/stages/23-grail.md`, 23m).
 
@@ -68,25 +68,25 @@ resolver filters versions whose range excludes the running toolchain
 
 There are two kinds of dependency, and they stay separate on purpose:
 
-* `Package.dep NAME URL REV` names a **source**: a git URL and a revision.
+* `Grail.Package.dep NAME URL REV` names a **source**: a git URL and a revision.
   `grail update` pins it to a commit and the lock records the commit and a content hash
   (`docs/stages/23-grail.md`, 23h and 23m).
-* `Package.require NAME REQ` names a **registry package** and a version range, which
+* `Grail.Package.require NAME REQ` names a **registry package** and a version range, which
   the index resolves (23m).
 
 ```wiz
 import Grail
-def package : Package := Package.new "greet"
-  |> Package.version "1.2.0"                 -- this release's version
-  |> Package.toolchain ">=0.1 <0.3"          -- the Wiz it was tested with
-  |> Package.require "std" "^0.1"
-  |> Package.require "text" "~1.0.3"
-  |> Package.lib "greet" "src"
+def package : Grail.Package := Grail.Package.new "greet"
+  |> Grail.Package.version "1.2.0"                 -- this release's version
+  |> Grail.Package.toolchain ">=0.1 <0.3"          -- the Wiz it was tested with
+  |> Grail.Package.require "std" "^0.1"
+  |> Grail.Package.require "text" "~1.0.3"
+  |> Grail.Package.lib "greet" "src"
 ```
 
 The index is a git repository of text files, `index/NAME.sexpr`, with no server, API or
 token: a directory, a `file://` URL, or an `https://` git URL all work. It is chosen by
-`--index URL` or `Package.set "index" "URL"` (`grail.local.wiz` wins, as for toolchain
+`--index URL` or `Grail.Package.set "index" "URL"` (`grail.local.wiz` wins, as for toolchain
 settings). A URL index is cloned once into the cache; `grail update` fetches and resets
 it, and `--offline` reads the cached clone (`docs/stages/23-grail.md`, 23m).
 
@@ -124,7 +124,7 @@ This is Grail's store, not `wiz`'s elaboration cache: `grail cache verify` re-ha
 archives and the unpacked trees, while the toolchain/target identity check belongs to
 `wiz cache verify` on the elaboration cache ([building.md](building.md)).
 
-An override, for local co-development, is `Package.override NAME PATH` in
+An override, for local co-development, is `Grail.Package.override NAME PATH` in
 `grail.local.wiz`: the build takes `NAME` from `PATH` and prints `using override NAME
 from PATH`, the lock records it, and `--locked` refuses a lock that records one because
 it is machine-local (23m).
@@ -188,7 +188,7 @@ vendor/cache store, and the index checker (`grail index check`), not a hosted re
 ## The whole path, in a test
 
 `Tests/Groups/GrailE2E.lean` (`=grail-e2e`) runs this page's path in one temporary
-directory: `grail new` writes the packages, a local git repository is the `Package.dep`
+directory: `grail new` writes the packages, a local git repository is the `Grail.Package.dep`
 source, and a directory index holds the entry `grail publish` printed for an archive
 under the same directory. The first package locks, builds and vendors that archive; a
 second package then runs `grail update --locked`, `grail fetch --locked --offline` and

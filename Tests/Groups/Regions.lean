@@ -11,37 +11,37 @@ namespace Tests.Elab
 /-! ## Regions: borrow checking as typing (lib/Region.wiz, Feral RD12) -/
 
 def regionsPush : String :=
-  "def push1 {0 ρ : Region} (1 v : Uniq ρ (List Nat)) : Result1 Unit (Uniq ρ (List Nat)) :=\n  let 1 (xs, v) := Uniq.peek v;\n  .ok () (Uniq.write v (List.cons 1 xs))\n"
+  "def push1 {0 ρ : Region} (1 v : Region.Uniq ρ (List Nat)) : Region.Result1 Unit (Region.Uniq ρ (List Nat)) :=\n  let 1 (xs, v) := Region.Uniq.peek v;\n  .ok () (Region.Uniq.write v (List.cons 1 xs))\n"
 
 def regionsLongest : String :=
-  "def longest {0 ρa ρb : Region} (0 h : Outlives ρa ρb) (x : Shr ρa Nat) (y : Shr ρb Nat) : Result (Shr ρb Nat) :=\n" ++
-  "  match Nat.lt x.val y.val with\n  | .true => .ok y\n  | .false => .ok (Shr.weaken h x)\n"
+  "def longest {0 ρa ρb : Region} (0 h : Region.Outlives ρa ρb) (x : Region.Shr ρa Nat) (y : Region.Shr ρb Nat) : Result (Region.Shr ρb Nat) :=\n" ++
+  "  match Nat.lt x.val y.val with\n  | .true => .ok y\n  | .false => .ok (Region.Shr.weaken h x)\n"
 
 /-- `swap` through two `&mut`, called on two locals borrowed in nested scopes. -/
-def regionsSwap : String := r#"def swap {0 ρ₁ ρ₂ : Region} {A : Type} (1 x : Uniq ρ₁ A) (1 y : Uniq ρ₂ A) : Result1 Unit ((1 _ : Uniq ρ₁ A) × Uniq ρ₂ A) :=
-  let 1 (t, x) := Uniq.peek x;
-  let 1 (u, y) := Uniq.peek y;
-  .ok () (Uniq.write x u, Uniq.write y t)
+def regionsSwap : String := r#"def swap {0 ρ₁ ρ₂ : Region} {A : Type} (1 x : Region.Uniq ρ₁ A) (1 y : Region.Uniq ρ₂ A) : Region.Result1 Unit ((1 _ : Region.Uniq ρ₁ A) × Region.Uniq ρ₂ A) :=
+  let 1 (t, x) := Region.Uniq.peek x;
+  let 1 (u, y) := Region.Uniq.peek y;
+  .ok () (Region.Uniq.write x u, Region.Uniq.write y t)
 "#
 
 /-- A linked list through `&mut`: recursion on reborrows of the tails, and a cursor. -/
-def regionsList : String := r#"partial def incrAll {0 ρ : Region} (1 l : Uniq ρ (List Nat)) : Result1 Unit (Uniq ρ (List Nat)) :=
-  Uniq.reborrow l (fun ρ' h l r =>
-    let 1 (v, r) := Uniq.peek r;
+def regionsList : String := r#"partial def incrAll {0 ρ : Region} (1 l : Region.Uniq ρ (List Nat)) : Region.Result1 Unit (Region.Uniq ρ (List Nat)) :=
+  Region.Uniq.reborrow l (fun ρ' h l r =>
+    let 1 (v, r) := Region.Uniq.peek r;
     match v with
     | .nil => .ok () r
-    | .cons x tail => (match Uniq.borrow ρ' tail (fun ρt ht tail rt => incrAll rt) with
-      | .ok q => let (u, tail) := q; .ok () (Uniq.write r (List.cons (Nat.succ x) tail))
+    | .cons x tail => (match Region.Uniq.borrow ρ' tail (fun ρt ht tail rt => incrAll rt) with
+      | .ok q => let (u, tail) := q; .ok () (Region.Uniq.write r (List.cons (Nat.succ x) tail))
       | .err e => .err e r))
-partial def pushBack.loop {0 ρ : Region} (x : Nat) (1 cur : Mut ρ (List Nat) (List Nat)) : Mut ρ (List Nat) (List Nat) :=
-  let 1 (v, cur) := Mut.peek cur;
+partial def pushBack.loop {0 ρ : Region} (x : Nat) (1 cur : Region.Mut ρ (List Nat) (List Nat)) : Region.Mut ρ (List Nat) (List Nat) :=
+  let 1 (v, cur) := Region.Mut.peek cur;
   match v with
-  | .cons y next => pushBack.loop x (Mut.comp cur (fun (_ : List Nat) => (next, fun (n : List Nat) => List.cons y n)))
-  | .nil => Mut.set cur (List.cons x List.nil)
-def pushBack {0 ρ : Region} (1 l : Uniq ρ (List Nat)) (x : Nat) : Result1 Unit (Uniq ρ (List Nat)) :=
-  .ok () (Mut.release (pushBack.loop x (Mut.whole l)))
+  | .cons y next => pushBack.loop x (Region.Mut.comp cur (fun (_ : List Nat) => (next, fun (n : List Nat) => List.cons y n)))
+  | .nil => Region.Mut.set cur (List.cons x List.nil)
+def pushBack {0 ρ : Region} (1 l : Region.Uniq ρ (List Nat)) (x : Nat) : Region.Result1 Unit (Region.Uniq ρ (List Nat)) :=
+  .ok () (Region.Mut.release (pushBack.loop x (Region.Mut.whole l)))
 def listMain (xs : List Nat) : Result (List Nat) :=
-  match Uniq.borrow Region.static xs (fun ρ h xs r =>
+  match Region.Uniq.borrow Region.static xs (fun ρ h xs r =>
     match incrAll r with
     | .ok u r => pushBack r 7
     | .err e r => .err e r) with
@@ -52,17 +52,17 @@ def listMain (xs : List Nat) : Result (List Nat) :=
 /-- Returning one of two `&mut` borrows: `'a : 'b` is the evidence for `Mut.weaken`; the
 lender not returned rides along in the backward function (`Mut.alongside`). -/
 def regionsPick (bound : Bool := true) : String :=
-  let (hb, hx) := if bound then ("(0 h : Outlives ρa ρb) ", "Mut.weaken h (Mut.ofUniq x)") else ("", "Mut.ofUniq x")
-  s!"def pick \{0 ρa ρb : Region} {hb}(c : Bool) (1 x : Uniq ρa Nat) (1 y : Uniq ρb Nat) :
-    Borrowed (Mut ρb Nat ((1 _ : Uniq ρa Nat) × Uniq ρb Nat)) ((1 _ : Uniq ρa Nat) × Uniq ρb Nat) :=
+  let (hb, hx) := if bound then ("(0 h : Region.Outlives ρa ρb) ", "Region.Mut.weaken h (Region.Mut.ofUniq x)") else ("", "Region.Mut.ofUniq x")
+  s!"def pick \{0 ρa ρb : Region} {hb}(c : Bool) (1 x : Region.Uniq ρa Nat) (1 y : Region.Uniq ρb Nat) :
+    Region.Borrowed (Region.Mut ρb Nat ((1 _ : Region.Uniq ρa Nat) × Region.Uniq ρb Nat)) ((1 _ : Region.Uniq ρa Nat) × Region.Uniq ρb Nat) :=
   match c with
-  | .true => .ok (Mut.alongside ({hx}) y (fun (x : Uniq ρa Nat) (y : Uniq ρb Nat) => (x, y)))
-  | .false => .ok (Mut.alongside (Mut.ofUniq y) x (fun (y : Uniq ρb Nat) (x : Uniq ρa Nat) => (x, y)))
+  | .true => .ok (Region.Mut.alongside ({hx}) y (fun (x : Region.Uniq ρa Nat) (y : Region.Uniq ρb Nat) => (x, y)))
+  | .false => .ok (Region.Mut.alongside (Region.Mut.ofUniq y) x (fun (y : Region.Uniq ρb Nat) (x : Region.Uniq ρa Nat) => (x, y)))
 "
 
 def regionsSetPick : String :=
-  "def setPick {0 ρa ρb : Region} (0 h : Outlives ρa ρb) (c : Bool) (1 x : Uniq ρa Nat) (1 y : Uniq ρb Nat) : Result1 Unit ((1 _ : Uniq ρa Nat) × Uniq ρb Nat) :=\n" ++
-  "  match pick h c x y with\n  | .ok m => .ok () (Mut.finish (Mut.set m 10))\n  | .err e q => .err e q\n"
+  "def setPick {0 ρa ρb : Region} (0 h : Region.Outlives ρa ρb) (c : Bool) (1 x : Region.Uniq ρa Nat) (1 y : Region.Uniq ρb Nat) : Region.Result1 Unit ((1 _ : Region.Uniq ρa Nat) × Region.Uniq ρb Nat) :=\n" ++
+  "  match pick h c x y with\n  | .ok m => .ok () (Region.Mut.finish (Region.Mut.set m 10))\n  | .err e q => .err e q\n"
 
 /-- Two locals `a := 1` and `b := 2`, borrowed in nested scopes (`outer` first; the outer
 handle is threaded through the inner scope), and `body` on the borrows `ra`, `rb`
@@ -70,8 +70,8 @@ handle is threaded through the inner scope), and `body` on the borrows `ra`, `rb
 def regionsTwo (name outer body : String) : String :=
   let (o, i) := if outer == "a" then ("a", "b") else ("b", "a")
   s!"def {name} : Result (Nat × Nat) :=
-  match Uniq.borrow Region.static {if o == "a" then 1 else 2} (fun ρ{o} h{o} {o} r{o} =>
-    match Uniq.borrowIn ρ{o} {if i == "a" then 1 else 2} r{o} (fun ρ{i} h{i} {i} r{o} r{i} =>
+  match Region.Uniq.borrow Region.static {if o == "a" then 1 else 2} (fun ρ{o} h{o} {o} r{o} =>
+    match Region.Uniq.borrowIn ρ{o} {if i == "a" then 1 else 2} r{o} (fun ρ{i} h{i} {i} r{o} r{i} =>
       match {body} with
       | .ok u q => let 1 (ra, rb) := q; .ok () (r{o}, r{i})
       | .err e q => let 1 (ra, rb) := q; .err e (r{o}, r{i})) with
@@ -83,43 +83,43 @@ def regionsTwo (name outer body : String) : String :=
 
 /-- Shared reborrows, zooms and pair borrows: the `ResultH.mapHandle`/`ofResult` paths of
 `Uniq.share(In)`, `Uniq.zoom(In)` and `Uniq.both`. -/
-def regionsOptics : String := r#"def share1 {0 ρ : Region} (1 r : Uniq ρ (List Nat)) : Result1 Nat (Uniq ρ (List Nat)) :=
-  Uniq.share r (fun ρ' h x => .ok (List.length x.val))
-def shareIn1 {0 ρa ρb : Region} (1 r : Uniq ρb (List Nat)) (1 o : Uniq ρa Nat) :
-    Result1 Nat ((1 _ : Uniq ρa Nat) × Uniq ρb (List Nat)) :=
-  Uniq.shareIn r o (fun ρ' h o x => .ok (List.length x.val) o)
-def zoom1 {0 ρ : Region} (1 p : Uniq ρ (Optic.Pair2 Nat Nat)) : Result1 Nat (Uniq ρ (Optic.Pair2 Nat Nat)) :=
-  Uniq.zoom Optic.Pair2.fstL p (fun ρ' h t x => let 1 (n, x) := Uniq.peek x; .ok n (Uniq.write x 9))
-def both1 {0 ρ : Region} (1 p : Uniq ρ (Nat × Nat)) : Result1 Nat (Uniq ρ (Nat × Nat)) :=
-  Uniq.both p (fun ρ' h a b =>
-    let 1 (x, a) := Uniq.peek a;
-    let 1 (y, b) := Uniq.peek b;
+def regionsOptics : String := r#"def share1 {0 ρ : Region} (1 r : Region.Uniq ρ (List Nat)) : Region.Result1 Nat (Region.Uniq ρ (List Nat)) :=
+  Region.Uniq.share r (fun ρ' h x => .ok (List.length x.val))
+def shareIn1 {0 ρa ρb : Region} (1 r : Region.Uniq ρb (List Nat)) (1 o : Region.Uniq ρa Nat) :
+    Region.Result1 Nat ((1 _ : Region.Uniq ρa Nat) × Region.Uniq ρb (List Nat)) :=
+  Region.Uniq.shareIn r o (fun ρ' h o x => .ok (List.length x.val) o)
+def zoom1 {0 ρ : Region} (1 p : Region.Uniq ρ (Optic.Pair2 Nat Nat)) : Region.Result1 Nat (Region.Uniq ρ (Optic.Pair2 Nat Nat)) :=
+  Region.Uniq.zoom Optic.Pair2.fstL p (fun ρ' h t x => let 1 (n, x) := Region.Uniq.peek x; .ok n (Region.Uniq.write x 9))
+def both1 {0 ρ : Region} (1 p : Region.Uniq ρ (Nat × Nat)) : Region.Result1 Nat (Region.Uniq ρ (Nat × Nat)) :=
+  Region.Uniq.both p (fun ρ' h a b =>
+    let 1 (x, a) := Region.Uniq.peek a;
+    let 1 (y, b) := Region.Uniq.peek b;
     .ok (Nat.add x y) (a, b))
 def tShare : Result (Nat × List Nat) :=
-  Uniq.borrow Region.static (List.cons 1 (List.cons 2 List.nil)) (fun ρ h l r => share1 r)
+  Region.Uniq.borrow Region.static (List.cons 1 (List.cons 2 List.nil)) (fun ρ h l r => share1 r)
 def tShareIn : Result ((Nat × List Nat) × Nat) :=
-  Uniq.borrow Region.static 5 (fun ρa ha la ra =>
-    Uniq.borrowIn Region.static (List.cons 3 List.nil) ra (fun ρb hb lb ra rb =>
+  Region.Uniq.borrow Region.static 5 (fun ρa ha la ra =>
+    Region.Uniq.borrowIn Region.static (List.cons 3 List.nil) ra (fun ρb hb lb ra rb =>
       shareIn1 rb ra))
 def tZoom : Result (Nat × Optic.Pair2 Nat Nat) :=
-  Uniq.borrow Region.static (Optic.Pair2.mk 1 2) (fun ρ h l r => zoom1 r)
+  Region.Uniq.borrow Region.static (Optic.Pair2.mk 1 2) (fun ρ h l r => zoom1 r)
 def tBoth : Result (Nat × (Nat × Nat)) :=
-  Uniq.borrow Region.static (1, 2) (fun ρ h l r => both1 r)
+  Region.Uniq.borrow Region.static (1, 2) (fun ρ h l r => both1 r)
 "#
 
 /-- A returned borrow's spec as `final result` desugars it: one lender scope, the borrow
 consumed (`Mut.close`) inside it; `final(result)` is the quantified `fin`, and the lender
 comes back with `st.2 fin`. -/
 def regionsFinal : String :=
-  "def ret_self {0 ρ : Region} (1 v : Uniq ρ Nat) : Borrowed (Mut ρ Nat Nat) (Uniq ρ Nat) :=\n" ++
-  "  Borrowed.ok (Mut.whole v)\n" ++
+  "def ret_self {0 ρ : Region} (1 v : Region.Uniq ρ Nat) : Region.Borrowed (Region.Mut ρ Nat Nat) (Region.Uniq ρ Nat) :=\n" ++
+  "  Region.Borrowed.ok (Region.Mut.whole v)\n" ++
   "def ret_self.Spec (v : Nat) : Prop :=\n" ++
   "  (fin : Nat) → Data.Result.Holds (fun (r : (Nat × Nat)) => (r.1 = v) × (r.2 = fin)) (\n" ++
-  "    Uniq.borrow Region.static v (fun ρ1 h1 l1 v =>\n" ++
+  "    Region.Uniq.borrow Region.static v (fun ρ1 h1 l1 v =>\n" ++
   "      match ret_self v with\n" ++
   "      | .ok m =>\n" ++
-  "        let 1 (cur, m) := Mut.peek m;\n" ++
-  "        let 1 u := Mut.close m fin;\n" ++
+  "        let 1 (cur, m) := Region.Mut.peek m;\n" ++
+  "        let 1 u := Region.Mut.close m fin;\n" ++
   "        .ok cur u\n" ++
   "      | .err e u => .err e u))\n" ++
   "def ret_self.spec_holds (v : Nat) : ret_self.Spec v := fun fin => (rfl, rfl)\n"

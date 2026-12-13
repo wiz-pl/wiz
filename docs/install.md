@@ -177,15 +177,15 @@ already puts `.grail/` in the package's `.gitignore`.
 
 ### Dependencies
 
-A package can depend on another package from git with `Package.dep NAME URL REV`, or on
-a **registry** package by name and version range with `Package.require NAME REQ`:
+A package can depend on another package from git with `Grail.Package.dep NAME URL REV`, or on
+a **registry** package by name and version range with `Grail.Package.require NAME REQ`:
 
 ```wiz
 import Grail
-def package : Package := Package.new "app"
-  |> Package.set "index" "https://github.com/wiz-pl/fate-index"  -- or --index URL
-  |> Package.require "std" "^0.1"
-  |> Package.dep "helper" "https://example.org/helper.git" "v1"
+def package : Grail.Package := Grail.Package.new "app"
+  |> Grail.Package.set "index" "https://github.com/wiz-pl/fate-index"  -- or --index URL
+  |> Grail.Package.require "std" "^0.1"
+  |> Grail.Package.dep "helper" "https://example.org/helper.git" "v1"
 ```
 
 `grail update` resolves the requirements through the index and writes `grail.lock`;
@@ -231,7 +231,7 @@ history and review, not on a signature. Do not put the escape in CI.
 For a machine with no network at all, `grail vendor` copies the lock's registry archives
 into `vendor/` (content-addressed, with `vendor/index.sexpr`) without changing the lock;
 commit `vendor/` and use `grail fetch --locked --offline --vendor vendor` (or
-`Package.set "vendor" "vendor"`) and `grail build`. `grail cache path|list|verify`
+`Grail.Package.set "vendor" "vendor"`) and `grail build`. `grail cache path|list|verify`
 inspects the shared archive and package store. `grail cache verify` is an integrity
 scan of the download and package stores (it re-hashes every archive and checks every
 unpacked tree's stamp); it is not the elaboration cache's `wiz cache verify`, which is
@@ -240,7 +240,7 @@ one that asks which toolchain, rig and target wrote a manifest and refuses a for
 ([building.md](building.md)); `grail cache verify` has no toolchain of its own to ask
 about, it checks the archives and the unpacked trees.
 
-`Package.require` and `Package.dep` are deliberately different: `require` names a
+`Grail.Package.require` and `Grail.Package.dep` are deliberately different: `require` names a
 version range that the index resolves, `dep` names a git source (URL and revision) that
 `grail update` pins to a commit. A package may use both. The index itself is a static
 git repository (any URL; a directory also works), so there is no package server. See

@@ -161,11 +161,11 @@ def group : Group where
         checkEq "[]" (toString (errorsOf s src))
         checkEq "[.ok 5, .ok 8]" (toString (infosOf s))
         let l ← frontend (src.replace "\nferal\n" "\n#lower feral\n")
-        check ((infosOf l).any (has · "Result1 Unit (Uniq ρa U64)")) s!"{infosOf l}" },
+        check ((infosOf l).any (has · "Region.Result1 Unit (Region.Uniq ρa U64)")) s!"{infosOf l}" },
     { name := "linear mode (M4b-3c): returned borrows (Mut, Borrowed), an error exit releases live borrows, field borrows by Uniq.zoom", run := fun _ => do
         -- a returned borrow is a `Mut` in `Borrowed.ok`; `Borrowed.err` hands the lender back
         let w ← frontend (pre ++ "#lower feral\n  fn f {'a} (v : &'a mut Vec U64) (i : USize) : &'a mut U64 := &mut v[i]\nend\n")
-        check ((infosOf w).any (has · "Borrowed (Mut ρa U64 (Vec U64)) (Uniq ρa (Vec U64))")) s!"{infosOf w}"
+        check ((infosOf w).any (has · "Region.Borrowed (Region.Mut ρa U64 (Vec U64)) (Region.Uniq ρa (Vec U64))")) s!"{infosOf w}"
         -- two lenders; an overflow while the borrow lives: the error path releases it first
         let a := pre ++ "feral\n  fn pick {'a 'b} {'a : 'b} (c : Bool) (x : &'a mut U64) (y : &'b mut U64) : &'b mut U64 :=\n    if c then x else y\n" ++
           "  fn go (n : U64) : U64 × U64 := {\n    let mut a : U64 := n;\n    let mut b : U64 := 2;\n    *pick true (&mut a) (&mut b) += 10;\n    (a, b)\n  }\nend\n" ++
@@ -175,9 +175,9 @@ def group : Group where
         checkEq "[]" (toString (errorsOf s a))
         checkEq "[.ok (11, 2), .err .overflow]" (toString (infosOf s))
         let l ← frontend (a.replace "\nferal\n" "\n#lower feral\n")
-        check ((infosOf l).any (has · "Mut.alongside")) s!"{infosOf l}"
+        check ((infosOf l).any (has · "Region.Mut.alongside")) s!"{infosOf l}"
         -- (the borrow is finished twice: where it ends, and on the overflow's error path)
-        check ((infosOf l).any (fun i => (i.splitOn "let 1 (a_r0, b_r2) := Mut.finish v_9;").length == 3)) s!"{infosOf l}"
+        check ((infosOf l).any (fun i => (i.splitOn "let 1 (a_r0, b_r2) := Region.Mut.finish v_9;").length == 3)) s!"{infosOf l}"
         -- `f (&mut s.f)`: a zoom on a handle, on a borrowed local, and beside another handle (zoomIn)
         let z := pre ++ "feral\n  struct P where\n    a : U64\n    b : U64\n  fn bump2 (x : &mut U64) (y : &mut U64) : Unit := { *x += 1; *y += 2 }\n" ++
           "  fn g (p : &mut P) (q : &mut U64) : Unit := { bump2 (&mut p.a) q; *q += 1 }\n" ++
@@ -187,8 +187,8 @@ def group : Group where
         checkEq "[]" (toString (errorsOf t z))
         checkEq "[.ok 15]" (toString (infosOf t))
         let lz ← frontend (z.replace "\nferal\n" "\n#lower feral\n")
-        check ((infosOf lz).any (has · "Uniq.zoomIn (S := ")) s!"{infosOf lz}"
-        check ((infosOf lz).any (has · "Uniq.zoom (S := ")) s!"{infosOf lz}"
+        check ((infosOf lz).any (has · "Region.Uniq.zoomIn (S := ")) s!"{infosOf lz}"
+        check ((infosOf lz).any (has · "Region.Uniq.zoom (S := ")) s!"{infosOf lz}"
         -- two fields of one struct in one call: not yet (the `let` form, L11, does it)
         let e ← firstError (z.replace "bump2 (&mut p.a) q" "bump2 (&mut p.a) (&mut p.b)")
         check (has e "not supported yet: two fields of `p`") e },
@@ -209,7 +209,7 @@ def group : Group where
         checkEq "[]" (toString (errorsOf s a))
         checkEq "[.ok (8, .false), .ok (10, .true)]" (toString (infosOf s))
         let l ← frontend (a.replace "\nferal\n" "\n#lower feral\n")
-        check ((infosOf l).any (has · "Result1 ((Flow Unit) Bool) (Uniq ρa U64)")) s!"{infosOf l}" },
+        check ((infosOf l).any (has · "Region.Result1 ((Flow Unit) Bool) (Region.Uniq ρa U64)")) s!"{infosOf l}" },
     { name := "linear mode (M4b-3b): shared borrows and indexing beside live handles (Shr.borrowIn, Uniq.shareIn)", run := fun _ => do
         let a := pre ++ "feral\n  fn total {'a} (v : &'a Vec U64) : U64 := {\n    let mut s := 0;\n    for i in 0 .. v.len do {\n      s := s + v[i]\n    };\n    s\n  }\n  -- push the sum of a shared vector onto a mutable one, and read it back by index\n  fn push_total {'a 'b} (dst : &'a mut Vec U64) (src : &'b Vec U64) : U64 := {\n    let t := total src;\n    dst.push t;\n    dst[0]\n  }\n  fn go () : U64 := {\n    let mut d := Vec.new;\n    let mut s := Vec.new;\n    s.push 3;\n    s.push 4;\n    let r := push_total (&mut d) (&s);\n    r\n  }\nend\n#term Data.Result.map (fun (u : U64) => u.val) go\n"
         let s ← frontend a
@@ -220,7 +220,7 @@ def group : Group where
         checkEq "[]" (toString (errorsOf t b))
         checkEq "[.ok (2, 1)]" (toString (infosOf t))
         let l ← frontend (b.replace "\nferal\n" "\n#lower feral\n")
-        check ((infosOf l).any (has · "Uniq.shareIn (S := ")) s!"{infosOf l}" },
+        check ((infosOf l).any (has · "Region.Uniq.shareIn (S := ")) s!"{infosOf l}" },
     { name := "examples/resources.wiz: Feral's swap on heap cells, verified with the x-tactics through lib/HeapBorrow.wiz", run := fun _ => do
         let src ← IO.FS.readFile "examples/resources.wiz"
         let s ← frontend src
@@ -238,8 +238,8 @@ def group : Group where
         let s ← frontend (pre ++ "#lower feral\n" ++ fn ++ "  spec swap ensures (final x = old y) ensures (final y = old x)\nend\n")
         check ((infosOf s).any (has · ("def swap.Spec (x : U64) (y : U64) : Prop :=\n" ++
           "  Data.Result.Holds (fun (r : ((Unit × U64) × U64)) => (r.2 = y) × (r.1.2 = x)) (\n" ++
-          "    Uniq.borrow Region.static x (fun ρ1 h1 l1 x =>\n" ++
-          "      Uniq.borrowIn ρ1 y x (fun ρ2 h2 l2 x y =>  swap x y)))")))
+          "    Region.Uniq.borrow Region.static x (fun ρ1 h1 l1 x =>\n" ++
+          "      Region.Uniq.borrowIn ρ1 y x (fun ρ2 h2 l2 x y =>  swap x y)))")))
           s!"{infosOf s}"
         -- a true specification is proved, a false one is not (linear handles: the spec is
         -- stated on the arguments' values)
@@ -269,17 +269,17 @@ def group : Group where
         let out := infosOf l
         check (out.any (has · "def ret_self.Spec (v : U64) : Prop :=\n  (fin : U64) →")) s!"{out}"
         check (out.any (has · "Data.Result.Holds (fun (r : (U64 × U64)) => (r.1 = v) × (r.2 = fin))")) s!"{out}"
-        check (out.any (has · "Uniq.borrow Region.static v (fun ρ1 h1 l1 v =>")) s!"{out}"
-        check (out.any (has · "let 1 u := Mut.close m fin;")) s!"{out}"
+        check (out.any (has · "Region.Uniq.borrow Region.static v (fun ρ1 h1 l1 v =>")) s!"{out}"
+        check (out.any (has · "let 1 u := Region.Mut.close m fin;")) s!"{out}"
         -- the spec is provable, and the borrow is consumed inside the scope
         let ok := pre ++ "feral\n" ++ fn ++ "end\n" ++
           "def ret_self_ok (a : U64) : ret_self.Spec a := fun fin => (rfl, rfl)\n"
         checkEq "[]" (toString (errorsOf (← frontend ok) ok))
         -- and it runs: `*result` is old(v), the lender comes back with the chosen final value
         let run := ok ++
-          "#term Data.Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (Uniq.borrow Region.static (U64.lit 3) (fun ρ h l v =>\n" ++
+          "#term Data.Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (Region.Uniq.borrow Region.static (U64.lit 3) (fun ρ h l v =>\n" ++
           "  match ret_self v with\n" ++
-          "  | .ok m => let 1 (cur, m) := Mut.peek m; let 1 u := Mut.close m (U64.lit 9); .ok cur u\n" ++
+          "  | .ok m => let 1 (cur, m) := Region.Mut.peek m; let 1 u := Region.Mut.close m (U64.lit 9); .ok cur u\n" ++
           "  | .err e v => .err e v))\n"
         let r ← frontend run
         checkEq "[]" (toString (errorsOf r run))
@@ -340,9 +340,9 @@ def group : Group where
           "    let t := *x;\n    *x := *y;\n    *y := t\n  }\nend\n"
         let s ← frontend src
         checkEq "[]" (toString (errorsOf s src))
-        checkEq ("[def swap {0 ρa ρb : Region} (1 x : (Uniq ρa U64)) (1 y : (Uniq ρb U64)) : Result1 Unit ((1 _ : (Uniq ρa U64)) × (Uniq ρb U64)) :=\n" ++
-          "  let 1 (d_2, x) := Uniq.peek x;\n  let t := d_2;\n  let 1 (d_5, y) := Uniq.peek y;\n  let 1 x := Uniq.write x d_5;\n" ++
-          "  let 1 y := Uniq.write y t;\n  Result1.ok (()) (x, y)\n]") (toString (infosOf s)) },
+        checkEq ("[def swap {0 ρa ρb : Region} (1 x : (Region.Uniq ρa U64)) (1 y : (Region.Uniq ρb U64)) : Region.Result1 Unit ((1 _ : (Region.Uniq ρa U64)) × (Region.Uniq ρb U64)) :=\n" ++
+          "  let 1 (d_2, x) := Region.Uniq.peek x;\n  let t := d_2;\n  let 1 (d_5, y) := Region.Uniq.peek y;\n  let 1 x := Region.Uniq.write x d_5;\n" ++
+          "  let 1 y := Region.Uniq.write y t;\n  Region.Result1.ok (()) (x, y)\n]") (toString (infosOf s)) },
     { name := "errors point into the block: the line and column of the offending expression", run := fun _ => do
         let e ← firstError (pre ++ "feral\n  fn f (x : U64) : U64 := {\n    let y := x;\n    y := 3;\n    y\n  }\nend\n")
         check (e.startsWith "6:5: " && has e "E0384") e
@@ -396,7 +396,7 @@ def group : Group where
         checkEq "n : U64" (at_ "(n : U64)" 1)
         checkEq "x : U64" (at_ "push x" 5)
         checkEq "a : U64" (at_ "let mut a" 8)
-        starts "y : Uniq ρa U64" (at_ "(y :" 1)
+        starts "y : Region.Uniq ρa U64" (at_ "(y :" 1)
         -- a call, the function it names, an operator, a method call
         checkEq "double : U64 → Result U64" (at_ "double (v.len)" 1)
         checkEq "double (v.len) : U64" (at_ "double (v.len)" 7)
@@ -404,10 +404,10 @@ def group : Group where
         checkEq "double (v.len) + a : U64" (at_ ") + a" 1)
         -- a `&mut` argument (its handle) and a named borrow (this block is linear now:
         -- its `&mut`s, a `push` and `len` are inside the linear fragment)
-        starts "(&mut a) : Uniq ρ" (at_ "&mut a" 1)
-        starts "r : Uniq ρ" (at_ "let r" 4)
+        starts "(&mut a) : Region.Uniq ρ" (at_ "&mut a" 1)
+        starts "r : Region.Uniq ρ" (at_ "let r" 4)
         -- (a method call on a variable is one identifier: the receiver's handle shows)
-        starts "r.push : Uniq ρ" (at_ "r.push" 0) },
+        starts "r.push : Region.Uniq ρ" (at_ "r.push" 0) },
     { name := "positions inside a block: go to definition, errors at the sub-expression", run := fun _ => do
         let s ← frontendInfo posSrc
         -- `double` in `f` goes to `fn double`, not to the whole block
@@ -462,7 +462,7 @@ def group : Group where
         -- the duplicated handle fails on quantity 1 (the two are different obligations)
         for n in ["region_pack_shr", "region_pack_scope"] do
           let src ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/{n}.wiz"
-          check ((errorsOf (← frontend src) src).any (has · "RegionFree")) s!"{n} is not a RegionFree rejection"
+          check ((errorsOf (← frontend src) src).any (has · "Region.RegionFree")) s!"{n} is not a Region.RegionFree rejection"
         let d ← IO.FS.readFile "Tests/fixtures/feral/rejected/dup_handle.wiz"
         check ((errorsOf (← frontend d) d).any (has · "quantity")) "dup_handle is not a quantity rejection" }
   ]

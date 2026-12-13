@@ -12,15 +12,15 @@ def idf.Spec (a : U64) : Prop :=
 --   requires (Nat.lt x.val 100 = .true)
 --   ensures (final x.val = Nat.add old x.val step.val) ensures (result = final x)
 --   : U64 := { *x := *x + step; *x }
-def bump {0 ρ : Region} (1 x : Uniq ρ U64) (step : U64) : Result1 U64 (Uniq ρ U64) :=
-  let 1 (d, x) := Uniq.peek x;
+def bump {0 ρ : Region} (1 x : Region.Uniq ρ U64) (step : U64) : Region.Result1 U64 (Region.Uniq ρ U64) :=
+  let 1 (d, x) := Region.Uniq.peek x;
   (match U64.add d step with
-  | .ok s => let 1 x := Uniq.write x s; Result1.ok s x
+  | .ok s => let 1 x := Region.Uniq.write x s; Region.Result1.ok s x
   | .err e => .err e x)
 def bump.Spec (x : U64) (step : U64) : Prop :=
   (Nat.lt x.val 100 = .true) →
     Data.Result.Holds (fun (r : (U64 × U64)) => (r.2.val = Nat.add x.val step.val) × (r.1 = r.2))
-      (Uniq.borrow Region.static x (fun ρ1 h1 l1 x => bump x step))
+      (Region.Uniq.borrow Region.static x (fun ρ1 h1 l1 x => bump x step))
 
 def idf_ok (a : U64) : idf.Spec a := fun _ => rfl
 #check @bump.Spec
@@ -29,7 +29,7 @@ def idf_ok (a : U64) : idf.Spec a := fun _ => rfl
 -- .ok 7
 
 def run (n : Nat) : Result (Nat × Nat) :=
-  match Uniq.borrow Region.static (U64.mk n) (fun ρ h l r => bump r (U64.mk 2)) with
+  match Region.Uniq.borrow Region.static (U64.mk n) (fun ρ h l r => bump r (U64.mk 2)) with
   | .ok p => .ok (U64.toNat p.1, U64.toNat p.2)
   | .err e => .err e
 #term run 5

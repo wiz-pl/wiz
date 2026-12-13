@@ -28,7 +28,7 @@ def idf_ok (a : U64) : idf.Spec a := fun _ => rfl
 -- .ok 7
 
 def run (n : Nat) : Result (Nat × Nat) :=
-  match Uniq.borrow Region.static (U64.mk n) (fun ρ h l r => bump r (U64.mk 2)) with
+  match Region.Uniq.borrow Region.static (U64.mk n) (fun ρ h l r => bump r (U64.mk 2)) with
   | .ok p => .ok (U64.toNat p.1, U64.toNat p.2)
   | .err e => .err e
 #term run 5

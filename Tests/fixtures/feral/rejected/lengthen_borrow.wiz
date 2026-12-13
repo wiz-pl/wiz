@@ -1,6 +1,6 @@
 import FeralCore
 -- REJECTED (a borrow lengthened: a reborrow's region ρ is nested in σ, and a scope hands
--- out only `Outlives σ ρ`, so `Mut.weaken` can shorten a borrow, never lengthen it).
+-- out only `Region.Outlives σ ρ`, so `Region.Mut.weaken` can shorten a borrow, never lengthen it).
 -- check.sh expects a type error.
-def bad {0 σ : Region} (1 v : Uniq σ U64) : Result1 Unit (Uniq σ U64) :=
-  Uniq.reborrow v (fun ρ h v r => .ok () (Mut.finish (Mut.weaken h (Mut.ofUniq r))))
+def bad {0 σ : Region} (1 v : Region.Uniq σ U64) : Region.Result1 Unit (Region.Uniq σ U64) :=
+  Region.Uniq.reborrow v (fun ρ h v r => .ok () (Region.Mut.finish (Region.Mut.weaken h (Region.Mut.ofUniq r))))

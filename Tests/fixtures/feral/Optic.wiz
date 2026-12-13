@@ -30,7 +30,7 @@ def Optic.Lens.pair_putPut {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens S
 -- ## 3. `final(r)` specs (RD11: prophecy notation, desugared Optic.over the backward function)
 --
 -- `final(x)` in an `ensures` clause is the value of `x` when its borrow ends. For the
--- result `r : Mut ρ A S` of a function with lender `v`, `final(r)` is a fresh universally
+-- result `r : Region.Mut ρ A S` of a function with lender `v`, `final(r)` is a fresh universally
 -- quantified `fin : A`, and `final(v)` is `r.2 fin`. So
 --
 --   fn get_mut {'a} (v : &'a mut Vec U64) (i : USize) : &'a mut U64

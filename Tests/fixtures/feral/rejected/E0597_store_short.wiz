@@ -4,15 +4,15 @@ import FeralCore
 -- fn remember {'a 'b 'm} {'a : 'b} (slot : &'m mut Option (&'b U64)) (x : &'a U64) : Unit
 -- fn bad () : Unit := { let a := 3; let mut slot := .some (&a);
 --                       { let b := 5; remember (&mut slot) (&b) }; … }
--- `slot` holds references of a's region ρa; storing `&b : Shr ρb U64` needs
--- `Outlives ρb ρa`, and the only evidence in scope is the other way round.
-def remember {0 ρa ρb ρm : Region} (0 h : Outlives ρa ρb) (1 slot : Uniq ρm (Option (Shr ρb U64))) (x : Shr ρa U64) :
-    Result1 Unit (Uniq ρm (Option (Shr ρb U64))) :=
-  .ok () (Uniq.write slot (Option.some (Shr.weaken h x)))
+-- `slot` holds references of a's region ρa; storing `&b : Region.Shr ρb U64` needs
+-- `Region.Outlives ρb ρa`, and the only evidence in scope is the other way round.
+def remember {0 ρa ρb ρm : Region} (0 h : Region.Outlives ρa ρb) (1 slot : Region.Uniq ρm (Option (Region.Shr ρb U64))) (x : Region.Shr ρa U64) :
+    Region.Result1 Unit (Region.Uniq ρm (Option (Region.Shr ρb U64))) :=
+  .ok () (Region.Uniq.write slot (Option.some (Region.Shr.weaken h x)))
 def bad : Result Unit :=
-  Shr.borrow Region.static (U64.lit 3) (fun ρa ha a =>
+  Region.Shr.borrow Region.static (U64.lit 3) (fun ρa ha a =>
     let slot := Option.some a;
-    Shr.borrow ρa (U64.lit 5) (fun ρb hb b =>
-      match Uniq.borrow ρb slot (fun ρm hm slot rs => remember hb rs b) with
+    Region.Shr.borrow ρa (U64.lit 5) (fun ρb hb b =>
+      match Region.Uniq.borrow ρb slot (fun ρm hm slot rs => remember hb rs b) with
       | .ok q => .ok ()
       | .err e => .err e))

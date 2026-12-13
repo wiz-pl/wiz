@@ -2,8 +2,8 @@ import FeralCore
 import Feral
 -- REJECTED (Rust E0499: two mutable borrows live at once).
 -- expect: E0499 at 11
--- Inside r1's scope `v` is a `Lent` token (L20); the lowering of `&mut v` borrows the
--- token, and `r2.push` gets a `Uniq ρ2 (Lent ρ1 (Vec U64))` (hand-lowered: ../E0499_two_mut.wiz).
+-- Inside r1's scope `v` is a `Region.Lent` token (L20); the lowering of `&mut v` borrows the
+-- token, and `r2.push` gets a `Region.Uniq ρ2 (Region.Lent ρ1 (Vec U64))` (hand-lowered: ../E0499_two_mut.wiz).
 feral
   fn bad () : Vec U64 := {
     let mut v := Vec.new;
