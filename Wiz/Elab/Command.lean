@@ -4479,8 +4479,8 @@ a proposition is not data (proofs are erased and all its proofs are definitional
           -- the self-hosted frontend's `noReprMsg` (selfhost/Commands.wiz), from the
           -- term's inferred type: a Prelude-only `#eval 2` refuses in both toolchains
           let msg := match (Wiz.infer ctx t).toOption with
-            | some (ty, _) => s!"failed to synthesize an instance of (Repr {(quote s.globals 0 ty).pretty [] (some s.globals)})"
-            | none => "failed to synthesize an instance of Repr"
+            | some (ty, _) => s!"failed to synthesize an instance of (Text.Repr {(quote s.globals 0 ty).pretty [] (some s.globals)})"
+            | none => "failed to synthesize an instance of Text.Repr"
           .error { info := (cmd.getArg 1).info, msg := msg }
       -- (7b) `Bool` keeps its constructor readback (`.true`), the stable spelling, when
       -- the type *has* a `Repr` (so `#eval` is not refusing): the `=deriving` group's
@@ -4497,10 +4497,10 @@ a proposition is not data (proofs are erased and all its proofs are definitional
       | .error e =>
         -- (21u) the search's message can name the problem's metavariables; name the
         -- term's type instead, as the self-hosted frontend's `evalRepr` does, so both
-        -- toolchains print `(Repr T)`
+        -- toolchains print `(Text.Repr T)`
         let e := if e.msg.startsWith "failed to synthesize an instance of " then
             { e with msg := match (Wiz.infer ctx t).toOption with
-              | some (ty, _) => s!"failed to synthesize an instance of (Repr {(quote s.globals 0 ty).pretty [] (some s.globals)})"
+              | some (ty, _) => s!"failed to synthesize an instance of (Text.Repr {(quote s.globals 0 ty).pretty [] (some s.globals)})"
               | none => e.msg }
           else e
         reportErr e

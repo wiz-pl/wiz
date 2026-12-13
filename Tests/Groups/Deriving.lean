@@ -197,7 +197,7 @@ def derivingGroup : Group where
           ["[1, 2, 3]", "[]", "[\"a\", \"b\"]", "Option.some 1", ".a", "4", "[1, 2, 3]"]
         -- (21u) no `Repr NoRep`: `#eval` refuses at the term; the readback is `#term`'s
         failsDeriving "import Deriving\ninductive NoRep where\n  | a\n#eval NoRep.a"
-          "failed to synthesize an instance of (Repr NoRep)" }
+          "failed to synthesize an instance of (Text.Repr NoRep)" }
   ]
 
 builtin_initialize registerGroup derivingGroup

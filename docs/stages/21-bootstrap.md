@@ -539,7 +539,7 @@ There is still no `let (x, y) := …` (`Kernel.wiz` has no `split`, §7.1 of Cor
 
 `#eval t` prints the value through its `Repr` instance, as the Lean toolchain does
 (`Repr.reprPrec t 0`, so `#eval 2` prints `2`); a type with no `Repr` instance is a
-refusal (`failed to synthesize an instance of (Repr T)`) in both frontends, never the
+refusal (`failed to synthesize an instance of (Text.Repr T)`) in both frontends, never the
 term printer. `#term t` prints the kernel term — what `#eval` printed before: the
 evaluated value read back (`quote`) and `show`n, so a constructor value is its unary
 `con(…)` tree (a source numeral is a kernel literal, and reads back as its digits).
