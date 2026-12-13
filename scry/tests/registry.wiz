@@ -44,7 +44,7 @@ def one (sp : Scry.Registry.AnalysisSpec) : Scry.Registry.AnalysisTable := .cons
 
 def demoAnalysis : Scry.Registry.AnalysisSpec :=
   Scry.Registry.AnalysisSpec.mk ["demo-function-count"] "demo" Scry.Engine.Wil.concrete
-    (fun p => Scry.WilTarget.mk p "" .nil)
+    (fun p => Scry.Engine.WilTarget.mk p "" .nil)
     (fun _ _ => Scry.Registry.AnalysisOutput.mk
       [Scry.Rules.RuleFinding.mk "demo/fn" .note "the demo analysis ran" .memory "demo" 0 "" 0 .nil]
       .nil)
@@ -74,7 +74,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     (Nat.beq (List.length (Scry.Registry.unreachableAnalyses
       (Scry.Registry.AnalysisTable.append Scry.Registry.analyses
         (one (Scry.Registry.lifetimeAnalysis Scry.Engine.Wil.concrete
-          (fun p => Scry.WilTarget.mk p "" .nil)))))) 1);
+          (fun p => Scry.Engine.WilTarget.mk p "" .nil)))))) 1);
   check "the oob pack has no unknown check"
     (Text.List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses packOob));
   check "the uaf pack has no unknown check"
