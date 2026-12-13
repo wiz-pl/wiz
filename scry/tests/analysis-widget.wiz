@@ -3,7 +3,7 @@ import Sys
 import Json
 import Text
 import Scry.AnalysisFile
-import Scry.Schema.Facts
+import Scry.Facts
 
 -- P6: the scry analysis widget fixture is a producer payload, not a hand-maintained
 -- file. Regenerate the bundle from the same synthetic two-file graph the

@@ -3,7 +3,7 @@ import Json
 import Text
 import Scry.Native
 import Scry.CstStore
-import Scry.Schema.Facts
+import Scry.Facts
 import Scry.Parse
 import Scry.Query
 import Scry.Lower

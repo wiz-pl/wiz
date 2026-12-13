@@ -1,6 +1,6 @@
 import Scry.Optics
 import Scry.Schema
-import Scry.Schema.Facts
+import Scry.Facts
 import Scry.CstStore
 /-!
 # Scry.CstOptics: read-only accessors and traversals over the CST and facts

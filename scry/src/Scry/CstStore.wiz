@@ -4,7 +4,7 @@ import Functor
 import WordArray
 import Intern
 import IO
-import Scry.Schema.Facts
+import Scry.Facts
 /-!
 # Scry.CstStore: the native CST columns
 

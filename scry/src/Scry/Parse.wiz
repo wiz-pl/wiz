@@ -1,6 +1,6 @@
 import Sys
 import IO
-import Scry.Schema.Facts
+import Scry.Facts
 import Scry.CstStore
 import Scry.Native
 /-!

@@ -2,7 +2,7 @@ import Scry.Optics
 import Scry.Wil
 import Scry.Analysis
 import Scry.PointsTo
-import Scry.Schema.Facts
+import Scry.Facts
 import Scry.CstStore
 /-!
 # Optic fixtures

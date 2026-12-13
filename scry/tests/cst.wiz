@@ -1,6 +1,6 @@
 import Deriving
 -- test: check
-import Scry.Schema.Facts
+import Scry.Facts
 import Scry.NativeLink
 import Scry.CstStore
 import C.Schema

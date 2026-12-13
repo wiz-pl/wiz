@@ -1,4 +1,4 @@
-import Scry.Schema.Facts
+import Scry.Facts
 import Scry.CstOptics
 /-!
 # Scry.Query: a trivial query and `explain`

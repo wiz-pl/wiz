@@ -1,7 +1,7 @@
 import Json
 import Text
 import Web.Widget
-import Scry.Schema.Facts
+import Scry.Facts
 import Scry.Identity
 /-!
 # Scry.AnalysisFile: an analysis run as an ordinary Wiz file
