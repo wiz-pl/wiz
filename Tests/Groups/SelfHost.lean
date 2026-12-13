@@ -3147,7 +3147,7 @@ def selfHostGroup : Group where
           "instance : Text.Repr String := Text.Repr.mk (fun s _ => s)\n" ++
           "def f : Nat := 1\n#eval Nat.add f f\n#eval String.append \"a\" \"b\"\n" ++
           "#term Bool.true\nattribute [inline] f\ndef g : Nat := f\n")
-          ("instReprNat : (Text.Repr.{0} Nat)\ninstReprString : (Text.Repr.{0} String)\nf : Nat\n2\nab\n" ++
+          ("instTextReprNat : (Text.Repr.{0} Nat)\ninstTextReprString : (Text.Repr.{0} String)\nf : Nat\n2\nab\n" ++
            "con((#1, (tt, tt)))\ng : Nat\n")
         -- (no `Repr` class at all, and a class with no instance for the type: both are
         -- the instance search's wording, naming the term's type. The checker's own output

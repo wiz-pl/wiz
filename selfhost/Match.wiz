@@ -1049,12 +1049,13 @@ def identNamesOf (tyS : Syntax) : List String := match tyS with
   | .node _ ks => identNamesOfL ks
   | .ident n => .cons n .nil
   | _ => .nil
--- (the identifiers joined as written: the host capitalises each, which matters only for an
--- identifier that starts lower case — a class or a type name does not, and `String.codes` here
--- is an `Std.Array Nat`, so character surgery would be a detour for no name anyone writes)
+-- (the identifiers joined with the module separator removed, as the host does: it resolves
+-- each name and drops the dots, so `instance : Text.Repr Nat` is `instTextReprNat` there. The
+-- capitalisation the host also does matters only for an identifier that starts lower case,
+-- which a class or a type name does not)
 def joinIdents : List String → String → String
   | .nil, acc => acc
-  | .cons n ns, acc => joinIdents ns (String.append acc n)
+  | .cons n ns, acc => joinIdents ns (String.append acc (Text.String.replace n "." ""))
 def anonInstName (tyS : Syntax) : String :=
   String.append "inst" (joinIdents (identNamesOf tyS) "")
 
