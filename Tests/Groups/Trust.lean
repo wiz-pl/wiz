@@ -504,28 +504,28 @@ def trustGroup : Group where
         -- redefinition as a `def` fails), what each derivation depends on, and two pairs
         -- the relation must not derive.
         let ms ← messagesLib ("import Region\n#check Region\n#check Region.static\n" ++
-          "#check Outlives\n#check Outlives.refl\n#check Outlives.static\n#check Outlives.trans\n" ++
-          "def r1 (0 ρ : Region) : Outlives ρ ρ := Outlives.refl ρ\n" ++
-          "def r2 (0 ρ : Region) : Outlives Region.static ρ := Outlives.static ρ\n" ++
-          "def r3 (0 a b c : Region) (h1 : Outlives a b) (h2 : Outlives b c) : Outlives a c :=\n" ++
-          "  Outlives.trans a b c h1 h2\n" ++
-          "def r4 (0 ρ : Region) : Outlives Region.static ρ :=\n" ++
-          "  Outlives.trans Region.static Region.static ρ (Outlives.static Region.static) (Outlives.static ρ)\n" ++
+          "#check Region.Outlives\n#check Region.Outlives.refl\n#check Region.Outlives.static\n#check Region.Outlives.trans\n" ++
+          "def r1 (0 ρ : Region) : Region.Outlives ρ ρ := Region.Outlives.refl ρ\n" ++
+          "def r2 (0 ρ : Region) : Region.Outlives Region.static ρ := Region.Outlives.static ρ\n" ++
+          "def r3 (0 a b c : Region) (h1 : Region.Outlives a b) (h2 : Region.Outlives b c) : Region.Outlives a c :=\n" ++
+          "  Region.Outlives.trans a b c h1 h2\n" ++
+          "def r4 (0 ρ : Region) : Region.Outlives Region.static ρ :=\n" ++
+          "  Region.Outlives.trans Region.static Region.static ρ (Region.Outlives.static Region.static) (Region.Outlives.static ρ)\n" ++
           "#print axioms r1\n#print axioms r2\n#print axioms r3\n#print axioms r4\n")
         expectMsg ms "Region : Type"
         expectMsg ms "Region.static : Region"
-        expectMsg ms "Outlives : Region → Region → Prop"
-        expectMsg ms "Outlives.refl : (0 ρ : Region) → Outlives ρ ρ"
-        expectMsg ms "Outlives.static : (0 ρ : Region) → Outlives Region.static ρ"
-        expectMsg ms "Outlives.trans : (0 ρ₁ : Region) → (0 ρ₂ : Region) → (0 ρ₃ : Region) → Outlives ρ₁ ρ₂ → Outlives ρ₂ ρ₃ → Outlives ρ₁ ρ₃"
+        expectMsg ms "Region.Outlives : Region → Region → Prop"
+        expectMsg ms "Region.Outlives.refl : (0 ρ : Region) → Region.Outlives ρ ρ"
+        expectMsg ms "Region.Outlives.static : (0 ρ : Region) → Region.Outlives Region.static ρ"
+        expectMsg ms "Region.Outlives.trans : (0 ρ₁ : Region) → (0 ρ₂ : Region) → (0 ρ₃ : Region) → Region.Outlives ρ₁ ρ₂ → Region.Outlives ρ₂ ρ₃ → Region.Outlives ρ₁ ρ₃"
         -- The six ledger rows are `Region`, `Region.static` and the four `Outlives` ones, and
         -- `#print axioms` reports the axioms in a derivation's *type* as well as its value, so
         -- `r1 : (0 ρ : Region) → Outlives ρ ρ` depends on `Region` too. The assertion below is
         -- "no axiom outside the six", not "no type axiom": that is what the case pins.
-        let known := ["Region", "Region.static", "Outlives", "Outlives.refl",
-          "Outlives.static", "Outlives.trans"]
-        for (nm, needs) in [("r1", "Outlives.refl"), ("r2", "Outlives.static"),
-            ("r3", "Outlives.trans"), ("r4", "Outlives.trans")] do
+        let known := ["Region", "Region.static", "Region.Outlives", "Region.Outlives.refl",
+          "Region.Outlives.static", "Region.Outlives.trans"]
+        for (nm, needs) in [("r1", "Region.Outlives.refl"), ("r2", "Region.Outlives.static"),
+            ("r3", "Region.Outlives.trans"), ("r4", "Region.Outlives.trans")] do
           let ax := printAxiomsOf ms nm
           check (ax.contains needs) s!"{nm} does not depend on {needs}: {ax}"
           for a in ax do
@@ -535,9 +535,9 @@ def trustGroup : Group where
         -- module doc above says so); with it the import failed and the check saw 0 names.
         let s := runFrontend (R := ZeroOneMany) "import Region\n"
           { loader := ← diskLoader "import Region\n", trustedModule := Tests.libModule }
-        let names := s.globals.order.filter (fun n => n == "Outlives" || n.startsWith "Outlives.")
+        let names := s.globals.order.filter (fun n => n == "Region.Outlives" || n.startsWith "Region.Outlives.")
         checkEq 4 names.size
-        for n in (["Outlives", "Outlives.refl", "Outlives.static", "Outlives.trans"] : List Name) do
+        for n in (["Region.Outlives", "Region.Outlives.refl", "Region.Outlives.static", "Region.Outlives.trans"] : List Name) do
           check (names.contains n) s!"{n} is missing: {names}"
           let some d := s.globals.find? n | throw (IO.userError s!"{n} is missing")
           check (d.value.isNone && d.witness.isNone) s!"{n} is not an axiom"
@@ -546,9 +546,9 @@ def trustGroup : Group where
           check (d.value.isNone && d.witness.isNone) s!"{n} is not an axiom"
         -- non-derivable: a fresh region does not outlive `'static`, and transitivity
         -- needs both premises
-        failsLibs "import Region\ndef bad (0 ρ σ : Region) : Outlives ρ σ := Outlives.refl ρ\n" "type mismatch"
-        failsLibs "import Region\ndef bad (0 ρ : Region) : Outlives ρ Region.static := Outlives.static ρ\n" "type mismatch"
-        failsLibs "import Region\ndef bad (0 ρ σ : Region) : Outlives ρ σ := Outlives.trans\n" "type mismatch" },
+        failsLibs "import Region\ndef bad (0 ρ σ : Region) : Region.Outlives ρ σ := Region.Outlives.refl ρ\n" "type mismatch"
+        failsLibs "import Region\ndef bad (0 ρ : Region) : Region.Outlives ρ Region.static := Region.Outlives.static ρ\n" "type mismatch"
+        failsLibs "import Region\ndef bad (0 ρ σ : Region) : Region.Outlives ρ σ := Region.Outlives.trans\n" "type mismatch" },
     { name := "Std.Str.empty / Str.push: copying a shared text, in C and LLVM (ledger rows 334-335, 342-343)", run := fun _ => do
         -- The reason for `Str.push` says it grows in place when the text is unique and
         -- copies when shared. A wrong uniqueness check mutates a shared literal, which

@@ -6,7 +6,7 @@ open Wiz Tests
 /-- A dependency as a bare repository (no network): a package with a library, tagged
 `v1`; returns the bare repository and the work tree it was pushed from. -/
 def depRepo : IO (System.FilePath × System.FilePath) := do
-  let work ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.lib \"greet\" \"src\"\n"),
+  let work ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
                      ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 1\n")]
   let bare ← IO.FS.createTempDir
   let _ ← gitIn bare ["init", "--quiet", "--bare"]
@@ -19,7 +19,7 @@ def depRepo : IO (System.FilePath × System.FilePath) := do
 
 /-- A package that depends on `greet` at `rev`. -/
 def depPkg (url rev : String) : List (String × String) :=
-  [("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.dep \"greet\" \"{url}\" \"{rev}\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
+  [("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.dep \"greet\" \"{url}\" \"{rev}\"\n  |> Grail.Package.check \"app\" \"app.wiz\"\n"),
    ("app.wiz", "import Greet.Hello\n#term Greet.Hello.hello + 1\n")]
 
 def setGrailWiz (dir : System.FilePath) (url rev : String) : IO Unit :=
@@ -154,14 +154,14 @@ def grailDepsGroup : Group where
         IO.FS.writeFile (work / "src/Greet/Hello.wiz") "import Prelude\ndef hello : Nat := 2\n"
         let _ ← gitIn work ["commit", "--quiet", "-am", "later"]
         let _ ← gitIn work ["push", "--quiet", bare.toString, "HEAD:refs/heads/main"]
-        let midWork ← mkTree [("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"mid\"\n  |> Package.dep \"greet\" \"{bare}\" \"v1\"\n")]
+        let midWork ← mkTree [("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"mid\"\n  |> Grail.Package.dep \"greet\" \"{bare}\" \"v1\"\n")]
         let midBare ← IO.FS.createTempDir
         let _ ← gitIn midBare ["init", "--quiet", "--bare"]
         let _ ← gitIn midWork ["init", "--quiet"]
         let _ ← gitIn midWork ["add", "."]
         let _ ← gitIn midWork ["commit", "--quiet", "-m", "mid"]
         let _ ← gitIn midWork ["push", "--quiet", midBare.toString, "HEAD:refs/heads/main"]
-        let dir ← mkTree [("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.dep \"greet\" \"{bare}\" \"main\"\n  |> Package.dep \"mid\" \"{midBare}\" \"main\"\n")]
+        let dir ← mkTree [("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.dep \"greet\" \"{bare}\" \"main\"\n  |> Grail.Package.dep \"mid\" \"{midBare}\" \"main\"\n")]
         let tc : Toolchain := { cacheDir := some (← IO.FS.createTempDir) }
         match ← updateDeps dir tc with
         | .error e => check ((e.splitOn "two commits of greet").length > 1) e
@@ -208,7 +208,7 @@ def grailDepsGroup : Group where
         check (!(← (dir / ".grail/packages/greet").pathExists)) "something was unpacked"
         -- a requirement the lock does not satisfy
         checkEq sha lock.pkgs.head!.sha256
-        let stale := s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.require \"greet\" \"^2\"\n"
+        let stale := s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.require \"greet\" \"^2\"\n"
         IO.FS.writeFile (dir / "grail.wiz") stale
         let .ok (pkg2, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad manifest")
         match Grail.Registry.checkLocked lock pkg2 with
@@ -271,12 +271,12 @@ def grailDepsGroup : Group where
         checkEq 0 (← run ["update"])
         checkEq 0 (← run ["update", "--locked"])
         -- a manifest requirement the lock does not satisfy
-        let req2 := s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^2\"\n"
+        let req2 := s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^2\"\n"
         IO.FS.writeFile (dir / "grail.wiz") req2
         checkEq 1 (← run ["update", "--locked"])
         checkEq 1 (← run ["fetch", "--locked"])
         -- back to ^1: update repairs the lock
-        let req1 := s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n"
+        let req1 := s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n"
         IO.FS.writeFile (dir / "grail.wiz") req1
         checkEq 0 (← run ["update"])
         -- fetch: --offline refuses to download an archive that is not cached
@@ -290,7 +290,7 @@ def grailDepsGroup : Group where
         checkEq 0 (← run ["fetch", "--locked", "--offline"])
         check (← (dir / ".grail/packages/greet/src/Greet/Hello.wiz").pathExists) "not unpacked"
         -- a package with no dependencies and no lock: both succeed and do nothing
-        let empty ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"empty\"\n")]
+        let empty ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"empty\"\n")]
         let runEmpty (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", empty.toString, "--std", std.toString] ++ args)
         checkEq 0 (← runEmpty ["fetch", "--locked"])
@@ -307,7 +307,7 @@ def grailDepsGroup : Group where
           IO.FS.writeFile (idxWork / "index/greet.sexpr")
             s!"(index (package \"greet\" (version \"{v}\" (source \"file://{tar}\") (sha256 \"{sha}\") (toolchain \">=0.1.0\") (deps))))\n"
         let (tar1, sha1) ← tarballOf root "greet" "1.0.0"
-          [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.0.0\"\n  |> Package.lib \"greet\" \"src\"\n"),
+          [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.0.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
            ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 1\n")]
         writeGreet "1.0.0" tar1.toString sha1
         IO.FS.writeFile (idxWork / "registry.sexpr") "(registry (name \"test/fate-index\") (format 1))\n"
@@ -320,7 +320,7 @@ def grailDepsGroup : Group where
         -- a local git index is a URL: a plain path is a directory index
         let idxUrl := s!"file://{idxBare}"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idxUrl}\"\n  |> Package.require \"greet\" \"^1\"\n"),
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idxUrl}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n"),
           ("app.wiz", "import Greet.Hello\n#term Greet.Hello.hello + 1\n")]
         let tc : Toolchain := { cacheDir := some cache }
         let .ok (pkg, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad manifest")
@@ -339,7 +339,7 @@ def grailDepsGroup : Group where
         checkEq commit1 viaPath.indexCommit
         -- a new version upstream; an offline resolve reads the cached clone (commit1)
         let (tar2, sha2) ← tarballOf root "greet" "1.2.0"
-          [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.2.0\"\n  |> Package.lib \"greet\" \"src\"\n"),
+          [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.2.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
            ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 41\n")]
         writeGreet "1.2.0" tar2.toString sha2
         let _ ← gitIn idxWork ["commit", "--quiet", "-am", "v2"]
@@ -359,17 +359,17 @@ def grailDepsGroup : Group where
         IO.FS.createDirAll idx
         let cache := root / "cache"
         let (tar1, sha1) ← tarballOf root "greet" "1.0.0"
-          [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.0.0\"\n  |> Package.lib \"greet\" \"src\"\n"),
+          [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.0.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
            ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 1\n")]
         let (tar2, sha2) ← tarballOf root "greet" "1.2.0"
-          [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.2.0\"\n  |> Package.lib \"greet\" \"src\"\n"),
+          [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.2.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
            ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 41\n")]
         let writeIndex (yanked : Bool) : IO Unit :=
           IO.FS.writeFile (idx / "greet.sexpr")
             s!"(index (package \"greet\" (version \"1.0.0\" (source \"file://{tar1}\") (sha256 \"{sha1}\") (toolchain \">=0.1.0\") (deps)) (version \"1.2.0\" (source \"file://{tar2}\") (sha256 \"{sha2}\") (toolchain \">=0.1.0\") (deps)){if yanked then " (yanked \"1.2.0\" \"wrong tarball\")" else ""}))\n"
         writeIndex false
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
+          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n  |> Grail.Package.check \"app\" \"app.wiz\"\n"),
           ("app.wiz", "import Greet.Hello\n#term Greet.Hello.hello + 1\n")]
         let tc : Toolchain := { cacheDir := some cache }
         let .ok (pkg, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad manifest")
@@ -394,7 +394,7 @@ def grailDepsGroup : Group where
         let cache := root / "cache"
         let mkPkg (name version hello : String) : IO (System.FilePath × String) :=
           tarballOf root name version
-            [("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"{name}\"\n  |> Package.version \"{version}\"\n  |> Package.lib \"{name}\" \"src\"\n"),
+            [("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"{name}\"\n  |> Grail.Package.version \"{version}\"\n  |> Grail.Package.lib \"{name}\" \"src\"\n"),
              (s!"src/{name}/Hello.wiz", s!"import Prelude\ndef {name}Scry.AiDomain.Value : Nat := {hello}\n")]
         let (tarLeaf, shaLeaf) ← mkPkg "leaf" "1.0.0" "40"
         let (tarMid, shaMid) ← mkPkg "mid" "1.0.0" "41"
@@ -406,7 +406,7 @@ def grailDepsGroup : Group where
         IO.FS.writeFile (idx / "top.sexpr")
           s!"(index (package \"top\" (version \"1.0.0\" (source \"file://{tarTop}\") (sha256 \"{shaTop}\") (deps (dep \"mid\" \"^1\")))))\n"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"top\" \"^1\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"top\" \"^1\"\n  |> Grail.Package.check \"app\" \"app.wiz\"\n"),
           ("app.wiz", "import top.Hello\nimport mid.Hello\nimport leaf.Hello\n#term leaf.Hello.leafValue\n")]
         let tc : Toolchain := { cacheDir := some cache }
         let .ok (pkg, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad manifest")
@@ -470,7 +470,7 @@ def grailDepsGroup : Group where
     { name := "a deterministic archive and the publish entry", run := fun _ => do
         let root ← IO.FS.createTempDir
         let work ← mkTree [
-          ("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.0.0\"\n  |> Package.toolchain \">=0.1 <0.3\"\n  |> Package.require \"std\" \"^0.1\"\n  |> Package.lib \"greet\" \"src\"\n"),
+          ("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.0.0\"\n  |> Grail.Package.toolchain \">=0.1 <0.3\"\n  |> Grail.Package.require \"std\" \"^0.1\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
           ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 1\n")]
         let _ ← gitIn work ["init", "--quiet"]
         let _ ← gitIn work ["add", "."]
@@ -550,7 +550,7 @@ def grailDepsGroup : Group where
         let cache ← IO.FS.createTempDir
         let std ← IO.FS.realPath "lib"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{fixture}\"\n  |> Package.require \"greet\" \"^1\"\n"),
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{fixture}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n"),
           ("app.wiz", "import Greet.Hello\n#term greetValue\n")]
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
@@ -592,7 +592,7 @@ def grailDepsGroup : Group where
         let cache ← IO.FS.createTempDir
         let std ← IO.FS.realPath "lib"
         let manifest (req : String) : String :=
-          s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{fixture}\"\n  |> Package.require \"greet\" \"{req}\"\n"
+          s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{fixture}\"\n  |> Grail.Package.require \"greet\" \"{req}\"\n"
         let dir ← mkTree [("grail.wiz", manifest "^1")]
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
@@ -644,7 +644,7 @@ def grailDepsGroup : Group where
         let c2 ← gitIn work ["rev-parse", "HEAD"]
         let url := s!"file://{bare}"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{url}\"\n  |> Package.require \"greet\" \"*\"\n")]
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{url}\"\n  |> Grail.Package.require \"greet\" \"*\"\n")]
         let tc : Toolchain := { cacheDir := some (root / "cache") }
         let .ok (pkg, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad manifest")
         -- latest: 2.0.0 is yanked, so 1.2.0
@@ -659,7 +659,7 @@ def grailDepsGroup : Group where
         checkEq "2.0.0" pinned.pkgs.head!.version
         -- the project's `index-commit` setting is checked against the lock
         IO.FS.writeFile (dir / "grail.wiz")
-          s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{url}\"\n  |> Package.set \"index-commit\" \"{c1}\"\n  |> Package.require \"greet\" \"*\"\n"
+          s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{url}\"\n  |> Grail.Package.set \"index-commit\" \"{c1}\"\n  |> Grail.Package.require \"greet\" \"*\"\n"
         let .ok (pkgPinned, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad pinned manifest")
         match Grail.Registry.checkLocked latest pkgPinned with
         | .error e => check ((e.splitOn "pins").length > 1) e
@@ -749,7 +749,7 @@ def grailDepsGroup : Group where
         let cache ← IO.FS.createTempDir
         let std ← IO.FS.realPath "lib"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{fixture}\"\n  |> Package.require \"greet\" \"^1\"\n")]
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{fixture}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n")]
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
         checkEq 0 (← run ["update"])
@@ -782,10 +782,10 @@ def grailDepsGroup : Group where
         let std ← IO.FS.realPath "lib"
         let cache := root / "cache"
         let localPkg ← mkTree [
-          ("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.lib \"greet\" \"src\"\n"),
+          ("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
           ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 7\n")]
         IO.FS.writeFile (dir / "grail.local.wiz")
-          s!"import Grail\ndef settings : Settings := Settings.empty\n  |> Package.override \"greet\" \"{localPkg}\"\n"
+          s!"import Grail\ndef settings : Grail.Settings := Grail.Settings.empty\n  |> Grail.Package.override \"greet\" \"{localPkg}\"\n"
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
         checkEq 0 (← run ["update"])
@@ -865,7 +865,7 @@ def grailDepsGroup : Group where
         let _ ← gitIn work ["push", "--quiet", bare.toString, "HEAD:refs/heads/main"]
         let url := s!"file://{bare}"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{url}\"\n  |> Package.require \"greet\" \"^1\"\n")]
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{url}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n")]
         let cache := root / "cache"
         let tc : Toolchain := { cacheDir := some cache }
         let .ok (pkg, _) ← Grail.readConfig tc (← binId tc) "lib" dir | throw (IO.userError "bad manifest")
@@ -946,7 +946,7 @@ def grailDepsGroup : Group where
         let root ← IO.FS.createTempDir
         let (hostile, sha) ← buildArchive root "hostile"
           ["--transform=s|^pkg/a.txt$|pkg/../escaped.txt|"]
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"app\"\n")]
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n")]
         let cache ← IO.FS.createTempDir
         -- the hash is correct: the archive is exactly what the lock names, and the member
         -- check is what refuses it. The hash stays the gate; the content is still untrusted.

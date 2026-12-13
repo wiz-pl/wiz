@@ -5,13 +5,13 @@ import Dist.Checker
 
 The finite `N = 2` decision instance of two-phase commit (`import Dist.TwoPhaseFinite`):
 the coordinator phase, the two participants' phases, and the decision actions. The
-message-delivery and crash flags of the full `TwoPC` state are a refinement of this
+message-delivery and crash flags of the full `Dist.TwoPhase.TwoPC` state are a refinement of this
 decision projection: they can delay a decision, but every decision this model takes is
 a decision the full protocol can take (`decideCommit` still requires both participants
-prepared). The parameterized safety theorem is `TwoPC.safety`; this module is the small
+prepared). The parameterized safety theorem is `Dist.TwoPhase.TwoPC.safety`; this module is the small
 instance the checker runs, so `#eval` is cheap.
 
-The Boolean invariant checks the three clauses of `TwoPC.Inv` at participants `0` and
+The Boolean invariant checks the three clauses of `Dist.TwoPhase.TwoPC.Inv` at participants `0` and
 `1`: a participant commits only after the coordinator, the coordinator commits only
 after both prepared, and nobody commits while another aborts.
 -/
@@ -65,7 +65,7 @@ def Dist.TwoPhaseFinite.List.eqBy_complete {A : Type} (eq : A → A → Bool)
       (Dist.TwoPhaseFinite.List.eqBy_refl eq (fun (a : A) => he a a rfl) l)
 
 /-- A phase as text. -/
-def Dist.TwoPhaseFinite.Phase.show : Phase → String
+def Dist.TwoPhaseFinite.Phase.show : Dist.TwoPhase.Phase → String
   | .init => "init"
   | .prepared => "prepared"
   | .committed => "committed"
@@ -74,19 +74,19 @@ def Dist.TwoPhaseFinite.Phase.show : Phase → String
 /-- The decision projection of a two-phase-commit state: the coordinator and the
 participants. -/
 structure Dist.TwoPhaseFinite.TwoPC.Small (N : Nat) where
-  c : Phase
-  p : List Phase
+  c : Dist.TwoPhase.Phase
+  p : List Dist.TwoPhase.Phase
 
 /-- The participant at `i`; out of range is `init`. -/
-def Dist.TwoPhaseFinite.TwoPC.Small.getP {N : Nat} (s : Dist.TwoPhaseFinite.TwoPC.Small N) (i : Nat) : Phase :=
-  TwoPC.listGetDef .init s.p i
+def Dist.TwoPhaseFinite.TwoPC.Small.getP {N : Nat} (s : Dist.TwoPhaseFinite.TwoPC.Small N) (i : Nat) : Dist.TwoPhase.Phase :=
+  Dist.TwoPhase.TwoPC.listGetDef .init s.p i
 
 /-- Set a participant's phase. -/
-def Dist.TwoPhaseFinite.TwoPC.Small.setP {N : Nat} (s : Dist.TwoPhaseFinite.TwoPC.Small N) (i : Nat) (ph : Phase) : Dist.TwoPhaseFinite.TwoPC.Small N :=
-  { s with p := TwoPC.listSetAt .init i s.p ph }
+def Dist.TwoPhaseFinite.TwoPC.Small.setP {N : Nat} (s : Dist.TwoPhaseFinite.TwoPC.Small N) (i : Nat) (ph : Dist.TwoPhase.Phase) : Dist.TwoPhaseFinite.TwoPC.Small N :=
+  { s with p := Dist.TwoPhase.TwoPC.listSetAt .init i s.p ph }
 
 /-- Set the coordinator phase. -/
-def Dist.TwoPhaseFinite.TwoPC.Small.setC {N : Nat} (s : Dist.TwoPhaseFinite.TwoPC.Small N) (c : Phase) : Dist.TwoPhaseFinite.TwoPC.Small N :=
+def Dist.TwoPhaseFinite.TwoPC.Small.setC {N : Nat} (s : Dist.TwoPhaseFinite.TwoPC.Small N) (c : Dist.TwoPhase.Phase) : Dist.TwoPhaseFinite.TwoPC.Small N :=
   { s with c := c }
 
 /-- The actions of the decision projection. -/
@@ -101,7 +101,7 @@ inductive Dist.TwoPhaseFinite.TwoPC.SmallAct (N : Nat) where
 
 /-- Every participant prepared. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.allPrepared (N : Nat) (s : Dist.TwoPhaseFinite.TwoPC.Small N) : Bool :=
-  TwoPC.allN (fun (i : Nat) => Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .prepared) N
+  Dist.TwoPhase.TwoPC.allN (fun (i : Nat) => Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .prepared) N
 
 /-- The list is `[x]` when `b` is true and empty otherwise. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.singleIf {N : Nat} (b : Bool) (x : Dist.TwoPhaseFinite.TwoPC.Small N) : List (Dist.TwoPhaseFinite.TwoPC.Small N) :=
@@ -125,28 +125,28 @@ def Dist.TwoPhaseFinite.TwoPC.Small.nextAct (N : Nat) (a : Dist.TwoPhaseFinite.T
     List (Dist.TwoPhaseFinite.TwoPC.Small N) :=
   match a with
   | .cPrepare =>
-      Dist.TwoPhaseFinite.TwoPC.Small.singleIf (Phase.eq s.c .init) (Dist.TwoPhaseFinite.TwoPC.Small.setC s .prepared)
+      Dist.TwoPhaseFinite.TwoPC.Small.singleIf (Dist.TwoPhase.Phase.eq s.c .init) (Dist.TwoPhaseFinite.TwoPC.Small.setC s .prepared)
   | .respondYes i =>
       Dist.TwoPhaseFinite.TwoPC.Small.singleIf
-        (Bool.and (Nat.lt i N) (Bool.and (Phase.eq s.c .prepared) (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .init)))
+        (Bool.and (Nat.lt i N) (Bool.and (Dist.TwoPhase.Phase.eq s.c .prepared) (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .init)))
         (Dist.TwoPhaseFinite.TwoPC.Small.setP s i .prepared)
   | .respondNo i =>
       Dist.TwoPhaseFinite.TwoPC.Small.singleIf
-        (Bool.and (Nat.lt i N) (Bool.and (Phase.eq s.c .prepared) (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .init)))
+        (Bool.and (Nat.lt i N) (Bool.and (Dist.TwoPhase.Phase.eq s.c .prepared) (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .init)))
         (Dist.TwoPhaseFinite.TwoPC.Small.setP s i .aborted)
   | .decideCommit =>
       Dist.TwoPhaseFinite.TwoPC.Small.singleIf
-        (Bool.and (Phase.eq s.c .prepared) (Dist.TwoPhaseFinite.TwoPC.Small.allPrepared N s))
+        (Bool.and (Dist.TwoPhase.Phase.eq s.c .prepared) (Dist.TwoPhaseFinite.TwoPC.Small.allPrepared N s))
         (Dist.TwoPhaseFinite.TwoPC.Small.setC s .committed)
   | .decideAbort =>
-      Dist.TwoPhaseFinite.TwoPC.Small.singleIf (Phase.eq s.c .prepared) (Dist.TwoPhaseFinite.TwoPC.Small.setC s .aborted)
+      Dist.TwoPhaseFinite.TwoPC.Small.singleIf (Dist.TwoPhase.Phase.eq s.c .prepared) (Dist.TwoPhaseFinite.TwoPC.Small.setC s .aborted)
   | .commit i =>
       Dist.TwoPhaseFinite.TwoPC.Small.singleIf
-        (Bool.and (Nat.lt i N) (Bool.and (Phase.eq s.c .committed) (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .prepared)))
+        (Bool.and (Nat.lt i N) (Bool.and (Dist.TwoPhase.Phase.eq s.c .committed) (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .prepared)))
         (Dist.TwoPhaseFinite.TwoPC.Small.setP s i .committed)
   | .abort i =>
       Dist.TwoPhaseFinite.TwoPC.Small.singleIf
-        (Bool.and (Nat.lt i N) (Bool.and (Phase.eq s.c .aborted) (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .prepared)))
+        (Bool.and (Nat.lt i N) (Bool.and (Dist.TwoPhase.Phase.eq s.c .aborted) (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .prepared)))
         (Dist.TwoPhaseFinite.TwoPC.Small.setP s i .aborted)
 
 /-- All actions for `N = 2`. -/
@@ -164,27 +164,27 @@ def Dist.TwoPhaseFinite.TwoPC.Small.init2 : Dist.TwoPhaseFinite.TwoPC.Small 2 :=
 
 /-- Component-wise equality of small states. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.beq2 (s t : Dist.TwoPhaseFinite.TwoPC.Small 2) : Bool :=
-  Bool.and (Phase.eq s.c t.c) (Dist.TwoPhaseFinite.List.eqBy Phase.eq s.p t.p)
+  Bool.and (Dist.TwoPhase.Phase.eq s.c t.c) (Dist.TwoPhaseFinite.List.eqBy Dist.TwoPhase.Phase.eq s.p t.p)
 
 /-- Equality of small states from equal fields. -/
-def Dist.TwoPhaseFinite.TwoPC.Small.mk_congr (c c' : Phase) (p p' : List Phase) (hc : c = c') (hp : p = p') :
+def Dist.TwoPhaseFinite.TwoPC.Small.mk_congr (c c' : Dist.TwoPhase.Phase) (p p' : List Dist.TwoPhase.Phase) (hc : c = c') (hp : p = p') :
     @Dist.TwoPhaseFinite.TwoPC.Small.mk 2 c p = @Dist.TwoPhaseFinite.TwoPC.Small.mk 2 c' p' :=
-  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Phase) => @Dist.TwoPhaseFinite.TwoPC.Small.mk 2 z p) hc)
-    (Logic.Eq.congrArg (fun (z : List Phase) => @Dist.TwoPhaseFinite.TwoPC.Small.mk 2 c' z) hp)
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Dist.TwoPhase.Phase) => @Dist.TwoPhaseFinite.TwoPC.Small.mk 2 z p) hc)
+    (Logic.Eq.congrArg (fun (z : List Dist.TwoPhase.Phase) => @Dist.TwoPhaseFinite.TwoPC.Small.mk 2 c' z) hp)
 
 /-- `beq2` is sound. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.beq2_sound (s t : Dist.TwoPhaseFinite.TwoPC.Small 2) (h : Dist.TwoPhaseFinite.TwoPC.Small.beq2 s t = .true) : s = t :=
   Dist.TwoPhaseFinite.TwoPC.Small.mk_congr s.c t.c s.p t.p
-    (Phase.eq_sound s.c t.c (Trace.Bool.and_true_left (Phase.eq s.c t.c) (Dist.TwoPhaseFinite.List.eqBy Phase.eq s.p t.p) h))
-    (Dist.TwoPhaseFinite.List.eqBy_sound Phase.eq Phase.eq_sound s.p t.p
-      (Trace.Bool.and_true_right (Phase.eq s.c t.c) (Dist.TwoPhaseFinite.List.eqBy Phase.eq s.p t.p) h))
+    (Dist.TwoPhase.Phase.eq_sound s.c t.c (Trace.Bool.and_true_left (Dist.TwoPhase.Phase.eq s.c t.c) (Dist.TwoPhaseFinite.List.eqBy Dist.TwoPhase.Phase.eq s.p t.p) h))
+    (Dist.TwoPhaseFinite.List.eqBy_sound Dist.TwoPhase.Phase.eq Dist.TwoPhase.Phase.eq_sound s.p t.p
+      (Trace.Bool.and_true_right (Dist.TwoPhase.Phase.eq s.c t.c) (Dist.TwoPhaseFinite.List.eqBy Dist.TwoPhase.Phase.eq s.p t.p) h))
 
 /-- `beq2` is complete. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.beq2_complete (s t : Dist.TwoPhaseFinite.TwoPC.Small 2) (h : s = t) : Dist.TwoPhaseFinite.TwoPC.Small.beq2 s t = .true :=
   Logic.Eq.substProp (fun (z : Dist.TwoPhaseFinite.TwoPC.Small 2) => Dist.TwoPhaseFinite.TwoPC.Small.beq2 s z = .true) h
-    (Logic.Iff.mpr (Logic.Bool.and_eq_true (Phase.eq s.c s.c) (Dist.TwoPhaseFinite.List.eqBy Phase.eq s.p s.p))
-      (Logic.And.intro (Phase.eq_complete s.c s.c rfl)
-        (Dist.TwoPhaseFinite.List.eqBy_refl Phase.eq (fun (a : Phase) => Phase.eq_complete a a rfl) s.p)))
+    (Logic.Iff.mpr (Logic.Bool.and_eq_true (Dist.TwoPhase.Phase.eq s.c s.c) (Dist.TwoPhaseFinite.List.eqBy Dist.TwoPhase.Phase.eq s.p s.p))
+      (Logic.And.intro (Dist.TwoPhase.Phase.eq_complete s.c s.c rfl)
+        (Dist.TwoPhaseFinite.List.eqBy_refl Dist.TwoPhase.Phase.eq (fun (a : Dist.TwoPhase.Phase) => Dist.TwoPhase.Phase.eq_complete a a rfl) s.p)))
 
 /-- Boolean implication. -/
 def Dist.TwoPhaseFinite.Bool.imp (a b : Bool) : Bool := Bool.or (Bool.not a) b
@@ -200,21 +200,21 @@ def Dist.TwoPhaseFinite.Bool.imp_true (a b : Bool) (h : Dist.TwoPhaseFinite.Bool
 def Dist.TwoPhaseFinite.TwoPC.Small.invB2 (s : Dist.TwoPhaseFinite.TwoPC.Small 2) : Bool :=
   Bool.and
     (Bool.and
-      (Dist.TwoPhaseFinite.Bool.imp (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .committed) (Phase.eq s.c .committed))
-      (Dist.TwoPhaseFinite.Bool.imp (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .committed) (Phase.eq s.c .committed)))
+      (Dist.TwoPhaseFinite.Bool.imp (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .committed) (Dist.TwoPhase.Phase.eq s.c .committed))
+      (Dist.TwoPhaseFinite.Bool.imp (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .committed) (Dist.TwoPhase.Phase.eq s.c .committed)))
     (Bool.and
       (Bool.and
-        (Dist.TwoPhaseFinite.Bool.imp (Phase.eq s.c .committed)
-          (Bool.or (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .prepared) (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .committed)))
-        (Dist.TwoPhaseFinite.Bool.imp (Phase.eq s.c .committed)
-          (Bool.or (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .prepared) (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .committed))))
+        (Dist.TwoPhaseFinite.Bool.imp (Dist.TwoPhase.Phase.eq s.c .committed)
+          (Bool.or (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .prepared) (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .committed)))
+        (Dist.TwoPhaseFinite.Bool.imp (Dist.TwoPhase.Phase.eq s.c .committed)
+          (Bool.or (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .prepared) (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .committed))))
       (Bool.and
-        (Dist.TwoPhaseFinite.Bool.imp (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .committed) (Bool.not (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .aborted)))
+        (Dist.TwoPhaseFinite.Bool.imp (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .committed) (Bool.not (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .aborted)))
         (Bool.and
-          (Dist.TwoPhaseFinite.Bool.imp (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .committed) (Bool.not (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .aborted)))
+          (Dist.TwoPhaseFinite.Bool.imp (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .committed) (Bool.not (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .aborted)))
           (Bool.and
-            (Dist.TwoPhaseFinite.Bool.imp (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .committed) (Bool.not (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .aborted)))
-            (Dist.TwoPhaseFinite.Bool.imp (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .committed) (Bool.not (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .aborted)))))))
+            (Dist.TwoPhaseFinite.Bool.imp (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .committed) (Bool.not (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 0) .aborted)))
+            (Dist.TwoPhaseFinite.Bool.imp (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .committed) (Bool.not (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s 1) .aborted)))))))
 
 /-- The finite model the checker runs. -/
 def Dist.TwoPhaseFinite.TwoPC.Small.model2 : Checker.Model (Dist.TwoPhaseFinite.TwoPC.Small 2) :=
@@ -235,7 +235,7 @@ def Dist.TwoPhaseFinite.TwoPC.Small.brokenNextAct (N : Nat) (a : Dist.TwoPhaseFi
   match a with
   | .commit i =>
       Dist.TwoPhaseFinite.TwoPC.Small.singleIf
-        (Bool.and (Nat.lt i N) (Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .prepared))
+        (Bool.and (Nat.lt i N) (Dist.TwoPhase.Phase.eq (Dist.TwoPhaseFinite.TwoPC.Small.getP s i) .prepared))
         (Dist.TwoPhaseFinite.TwoPC.Small.setP s i .committed)
   | _ => Dist.TwoPhaseFinite.TwoPC.Small.nextAct N a s
 

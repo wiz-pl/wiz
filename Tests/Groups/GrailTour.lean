@@ -14,7 +14,7 @@ def tourCase (f : String) (limitSecs : Nat := 300) : Case :=
   { name := s!"examples/tour/{f}.wiz", run := fun _ => do
       let p := s!"examples/tour/{f}"
       let dir ← mkTree [
-        ("grail.wiz", "import Grail\ndef package : Package := Package.new \"tour\" |> Package.tests \"tour\" \"examples/tour\"\n"),
+        ("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"tour\" |> Grail.Package.tests \"tour\" \"examples/tour\"\n"),
         (p ++ ".wiz", ← IO.FS.readFile (p ++ ".wiz")),
         (p ++ ".expected", ← IO.FS.readFile (p ++ ".expected"))]
       let tc ← toolchain

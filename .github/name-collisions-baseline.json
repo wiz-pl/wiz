@@ -38,18 +38,6 @@
       "expires": "2027-05-01"
     },
     {
-      "module": "lib/Grail.wiz",
-      "name": "Step",
-      "modules": [
-        "lib/Grail.wiz",
-        "selfhost/Coinductive.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: lib/Grail.wiz (the tactic framework) and selfhost/Coinductive.wiz (the self-hosted frontend) are independent: neither imports the other and no scanned module imports both.",
-      "owner": "Grail (lib/Grail.wiz) and the self-hosted frontend (selfhost/Coinductive.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
       "module": "lib/Scope.wiz",
       "name": "Scope",
       "modules": [

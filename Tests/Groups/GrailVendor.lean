@@ -38,7 +38,7 @@ def grailVendorGroup : Group where
         let std ← IO.FS.realPath "lib"
         -- the manifest names vendor/ (so the offline fetch needs no flag)
         IO.FS.writeFile (dir / "grail.wiz")
-          s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.set \"vendor\" \"vendor\"\n  |> Package.require \"greet\" \"^1\"\n  |> Package.check \"app\" \"app.wiz\"\n"
+          s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.set \"vendor\" \"vendor\"\n  |> Grail.Package.require \"greet\" \"^1\"\n  |> Grail.Package.check \"app\" \"app.wiz\"\n"
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString,
             "--cache", cache.toString, "--index", idx.toString] ++ args)

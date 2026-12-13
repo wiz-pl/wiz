@@ -72,7 +72,7 @@ def twice (s : Shapes.Basic.Shape) : Nat :=
 "
 
 def pkgFiles : List (String × String) :=
-  [("grail.wiz", "import Grail\ndef package : Package := Package.new \"shapes\" |> Package.lib \"shapes\" \"src\"\n"),
+  [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"shapes\" |> Grail.Package.lib \"shapes\" \"src\"\n"),
    ("src/Shapes/Basic.wiz", basicSrc), ("src/Shapes/Use.wiz", useSrc)]
 
 /-- A doc comment with a tagged `wiz` fence and an untagged one, for the highlighting
@@ -96,7 +96,7 @@ def highlighted : Nat := 1
 "
 
 def hlPkgFiles : List (String × String) :=
-  [("grail.wiz", "import Grail\ndef package : Package := Package.new \"hl\" |> Package.lib \"hl\" \"src\"\n"),
+  [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"hl\" |> Grail.Package.lib \"hl\" \"src\"\n"),
    ("src/Highlight/A.wiz", hlSrc)]
 
 /-- A package for the reference manual: an implicit argument, a class with two
@@ -135,7 +135,7 @@ def quiet : Nat := 1
 "
 
 def refPkgFiles : List (String × String) :=
-  [("grail.wiz", "import Grail\ndef package : Package := Package.new \"ref\" |> Package.lib \"ref\" \"src\"\n"),
+  [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"ref\" |> Grail.Package.lib \"ref\" \"src\"\n"),
    ("src/Ref/A.wiz", refSrc), ("src/Ref/Empty.wiz", refEmpty)]
 
 /-- A module with one declaration of every command kind that declares a name: a `def`
@@ -276,7 +276,7 @@ export \"kinds_export\" Kinds.All.withBody
 "
 
 def kindsPkgFiles : List (String × String) :=
-  [("grail.wiz", "import Grail\ndef package : Package := Package.new \"kinds\" |> Package.lib \"kinds\" \"src\"\n"),
+  [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"kinds\" |> Grail.Package.lib \"kinds\" \"src\"\n"),
    ("src/Kinds/All.wiz", kindsSrc)]
 
 def elabBasic (cache : Option System.FilePath := none) : IO (CommandState ZeroOneMany) := do

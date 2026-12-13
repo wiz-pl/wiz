@@ -5,7 +5,7 @@ open Wiz Tests
 
 /-- A diamond: `B` and `C` import `A`, `D` imports both, and `app.wiz` imports `D`. -/
 def diamondFiles : List (String × String) :=
-  [("grail.wiz", "import Grail\ndef package : Package := Package.new \"diamond\"\n  |> Package.lib \"lib\" \"src\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
+  [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"diamond\"\n  |> Grail.Package.lib \"lib\" \"src\"\n  |> Grail.Package.check \"app\" \"app.wiz\"\n"),
    ("src/A.wiz", "import Prelude\ndef a : Nat := 1\n"),
    ("src/B.wiz", "import A\ndef b : Nat := A.a + 1\n"),
    ("src/C.wiz", "import A\ndef c : Nat := A.a + 2\n"),

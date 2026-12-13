@@ -4,7 +4,7 @@ namespace Tests.Grail
 open Wiz Tests
 
 def testPkg : List (String × String) :=
-  [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
+  [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"t\" |> Grail.Package.tests \"tests\" \"tests\"\n"),
    ("tests/two.wiz", "import Prelude\nimport Deriving\n#eval 1 + 1\n"),
    ("tests/sub/bad.wiz", "import Prelude\ndef b : Nat := true\n")]
 
@@ -90,7 +90,7 @@ def testRunnerGroup : Group where
     { name := "a failing test without a `-- test:` line says it was a check (icestick-cpu C8)", run := fun _ => do
         -- the program's expected output, but no `-- test: run`: it was compared with the
         -- (empty) messages of checking the file, and nothing said why
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"t\" |> Grail.Package.tests \"tests\" \"tests\"\n"),
           ("tests/hello.wiz", "import IO\ndef main : IO Unit := IO.println \"hi\"\n"),
           ("tests/hello.expected", "hi\n"),
           ("tests/two.wiz", "-- test: check\nimport Prelude\nimport Deriving\n#eval 1 + 1\n"),
@@ -105,7 +105,7 @@ def testRunnerGroup : Group where
         check (!two.ok) "two passed"
         check ((two.message.splitOn "-- test:").length == 1) two.message },
     { name := "-- test: skip reports a skip and needs no .expected", run := fun _ => do
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"t\" |> Grail.Package.tests \"tests\" \"tests\"\n"),
           ("tests/on-demand.wiz", "-- test: skip needs --trust-native\nimport Prelude\ndef x : Nat := 1\n")]
         let tc : Toolchain := { cacheDir := some (← IO.FS.createTempDir) }
         for update in [false, true] do
@@ -118,9 +118,9 @@ def testRunnerGroup : Group where
     { name := "a nested package under the tests root is not a test", run := fun _ => do
         -- examples/fate-index/sources/*: packages with their own grail.wiz (and a
         -- directory name with dots), whose modules import each other's packages
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"t\" |> Grail.Package.tests \"tests\" \"tests\"\n"),
           ("tests/one.wiz", "import Prelude\ndef x : Nat := 1\n"), ("tests/one.expected", ""),
-          ("tests/fixture/pkg-0.1.0/grail.wiz", "import Grail\ndef package : Package := Package.new \"p\" |> Package.lib \"p\" \"src\"\n"),
+          ("tests/fixture/pkg-0.1.0/grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"p\" |> Grail.Package.lib \"p\" \"src\"\n"),
           ("tests/fixture/pkg-0.1.0/src/P.wiz", "import Missing\ndef y : Nat := missing\n")]
         let tc : Toolchain := { cacheDir := some (← IO.FS.createTempDir) }
         let (res, _) ← runTests dir tc false
@@ -140,7 +140,7 @@ def testRunnerGroup : Group where
         checkEq 300000 (Grail.testLimitMs 300000 "-- test: run\n")
         -- under a 1 ms --test-timeout the undeclared test times out, the declared one passes
         let tc : Toolchain := { (← toolchain) with cacheDir := some (← IO.FS.createTempDir) }
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"t\" |> Grail.Package.tests \"tests\" \"tests\"\n"),
           ("tests/slow.wiz", "import Prelude\ndef n : Nat := 1\n"),
           ("tests/declared.wiz", "-- test: check timeout 600\nimport Prelude\ndef n : Nat := 1\n")]
         let (res, _) ← runTests dir tc (update := true) (testTimeoutMs := some 1)
@@ -183,7 +183,7 @@ def testRunnerGroup : Group where
         -- are different tests). `let x ← mkTree …` would run it once and hand both runs one
         -- shared `.grail/build`, which is what `obj tests/slow.wiz` failed on (#1663).
         let mkSlow : IO System.FilePath := mkTree
-          [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
+          [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"t\" |> Grail.Package.tests \"tests\" \"tests\"\n"),
           -- `run` + a 3 s sleep: the case must take longer than the 1 s limit, or the limit
           -- has nothing to kill and the flag's effect is invisible (the previous `check`
           -- fixture on a one-line file finished in milliseconds, so both runs passed and the
@@ -250,7 +250,7 @@ def testRunnerGroup : Group where
         let rc ← Grail.cliMain ["-C", dir2.toString, "--no-cache", "--test-timeout", "1", "test"] (some self)
         check (rc != 0) s!"a 1 s limit written before `test` must fail the case (rc {rc}): the leading options were dropped" },
     { name := "-- test: run compiles and runs main", run := fun _ => do
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"t\" |> Grail.Package.tests \"tests\" \"tests\"\n"),
           ("tests/hello.wiz", "-- test: run\nimport IO\ndef main : IO Unit := IO.println \"hi\"\n"),
           ("tests/hello.expected", "hi\n"),
           ("tests/value.wiz", "-- test: run\nimport Prelude\ndef main : Nat := 6 * 7\n"),
@@ -269,20 +269,20 @@ def testRunnerGroup : Group where
             check (!t.ok) s!"{file} passed: {t.message}"
             check ((t.message.splitOn needle).length > 1) s!"{file}: {t.message}"
         -- its program doesn't check (the run test's check job fails)
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"t\" |> Grail.Package.tests \"tests\" \"tests\"\n"),
           ("tests/broken.wiz", "-- test: run\nimport Prelude\ndef main : Nat := Nat.zero Nat.zero\n")]
         for update in [true, false] do
           let (res, _) ← runTests dir tc update
           failed res "tests/broken.wiz" "does not build"
           check (!(← (dir / "tests/broken.expected").pathExists)) "--update recorded the failure"
         -- a time limit
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"t\" |> Grail.Package.tests \"tests\" \"tests\"\n"),
           ("tests/slow.wiz", "import Prelude\ndef n : Nat := 1\n")]
         let (res, _) ← runTests dir tc (update := true) (testTimeoutMs := some 1)
         failed res "tests/slow.wiz" "timed out"
         check (!(← (dir / "tests/slow.expected").pathExists)) "--update recorded the time-out"
         -- a program that fails when it runs
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"t\" |> Grail.Package.tests \"tests\" \"tests\"\n"),
           ("tests/exit.wiz", "-- test: run\nimport Sys\ndef main : IO Unit := Sys.Process.exit 3\n")]
         let (res, _) ← runTests dir tc (update := true)
         if res.any fun t => (t.message.splitOn "gmp.h").length > 1 then

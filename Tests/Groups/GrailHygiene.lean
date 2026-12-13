@@ -23,8 +23,8 @@ partial def waitFor (f : System.FilePath) (ms : Nat) : IO String := do
 
 /-- A command that starts a grandchild (`sleep`), writes its pid, and waits. -/
 def slowFiles (secs : String) : List (String × String) :=
-  [("grail.wiz", "import Grail\ndef package : Package := Package.new \"s\"\n" ++
-     s!"  |> Package.command (Command.new \"slow\" (Tool.path \"sh\") |> Command.arg \"-c\" |> Command.arg \"sleep {secs} & echo $! > slow.pid; wait\")\n")]
+  [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"s\"\n" ++
+     s!"  |> Grail.Package.command (Grail.Command.new \"slow\" (Grail.Tool.path \"sh\") |> Grail.Command.arg \"-c\" |> Grail.Command.arg \"sleep {secs} & echo $! > slow.pid; wait\")\n")]
 
 /-- Start grail (this test driver, `--grail`) building `slow`, and kill it with `signal`
 once the job has started: the job's grandchild must go too. -/

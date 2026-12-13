@@ -45,7 +45,7 @@ def OpticDerive.mkArgs (s x : Syntax) (target : String) : List FieldView → Lis
   | .nil => .nil
   | .cons f fs => .cons (match String.beq (FieldView.name f) target with
       | .true => x
-      | .false => Derive.proj s (FieldView.name f)) (OpticDerive.mkArgs s x target fs)
+      | .false => Deriving.Derive.proj s (FieldView.name f)) (OpticDerive.mkArgs s x target fs)
 
 /-- `@S.fL Δ` -/
 def OpticDerive.lensRef (n : String) (delta : List Syntax) (f : String) : Syntax :=
@@ -86,7 +86,7 @@ def OpticDerive.lenses (n ctor : String) (delta : List Syntax) (ps : List ParamV
     let sv := Syntax.mkVar "s✝";
     let x := Syntax.mkIdent "x✝";
     let xv := Syntax.mkVar "x✝";
-    let get := Derive.proj sv fname;
+    let get := Deriving.Derive.proj sv fname;
     let mk := Syntax.mkApp (Syntax.mkVar ctor) (OpticDerive.mkArgs sv xv fname all);
     let ty := OpticDerive.pis ps `(term| Optic.Lens $tyS $t);
     let l := OpticDerive.lensRef n delta fname;
@@ -98,15 +98,15 @@ def OpticDerive.lenses (n ctor : String) (delta : List Syntax) (ps : List ParamV
 /-- `deriving Optic.Lens` for a structure: a Optic.lens per field, its laws, and the independence of
 every two distinct fields. -/
 def OpticDerive.deriveLens : Deriver := fun n => do
-  v ← Derive.lookup "Optic.Lens" n;
-  Derive.noIndices "Optic.Lens" v;
+  v ← Deriving.Derive.lookup "Optic.Lens" n;
+  Deriving.Derive.noIndices "Optic.Lens" v;
   match IndView.ctors v with
   | .cons c .nil => do
     let ps := IndView.params v;
-    let delta := Derive.paramVars ps;
+    let delta := Deriving.Derive.paramVars ps;
     let tyS := Syntax.mkApp (Syntax.mkVar n) delta;
     let fs := CtorView.fields c;
-    MacroM.pure (List.append (OpticDerive.lenses n (Derive.ctorName v c) delta ps tyS fs fs)
+    MacroM.pure (List.append (OpticDerive.lenses n (Deriving.Derive.ctorName v c) delta ps tyS fs fs)
       (OpticDerive.allIndeps n delta ps tyS fs))
   | _ => MacroM.throw (String.append "Optic.Lens: not a structure: " n)
 attribute [deriver Optic.Lens] OpticDerive.deriveLens

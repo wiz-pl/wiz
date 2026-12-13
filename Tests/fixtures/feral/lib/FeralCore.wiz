@@ -12,8 +12,8 @@ import Text
 
 -- ## Regions (RD12): lib/Region.wiz
 --
--- `Region`, `Outlives`, the handles `Shr`/`Uniq`/`Mut`/`MutOpt`/`Lent` (the region is part
--- of their type; `Uniq`, `Mut`, `MutOpt` are linear) and the borrow scopes live in the library.
+-- `Region`, `Region.Outlives`, the handles `Region.Shr`/`Region.Uniq`/`Region.Mut`/`Region.MutOpt`/`Region.Lent` (the region is part
+-- of their type; `Region.Uniq`, `Region.Mut`, `Region.MutOpt` are linear) and the borrow scopes live in the library.
 
 -- ## Machine integers (stand-in for RD9)
 
@@ -21,7 +21,7 @@ import Text
 structure U64 where
   val : Nat
 -- `U64` is a scope result type (a borrow's value), and it packages no region.
-instance : RegionFree U64 := RegionFree.mk ()
+instance : Region.RegionFree U64 := Region.RegionFree.mk ()
 def U64.size : Nat := 18446744073709551616
 def USize : Type := U64
 
@@ -59,17 +59,17 @@ def U64.midpoint (a b : U64) : U64 := U64.mk (Nat.add a.val (Nat.half (Nat.sub b
 
 structure Vec (A : Type) where
   items : List A
-instance {A : Type} [RegionFree A] : RegionFree (Vec A) := RegionFree.mk ()
+instance {A : Type} [Region.RegionFree A] : Region.RegionFree (Vec A) := Region.RegionFree.mk ()
 
 def Vec.new {A : Type} : Vec A := Vec.mk List.nil
-def Vec.len {0 ρ : Region} {A : Type} (v : Shr ρ (Vec A)) : U64 := U64.mk (List.length v.val.items)
+def Vec.len {0 ρ : Region} {A : Type} (v : Region.Shr ρ (Vec A)) : U64 := U64.mk (List.length v.val.items)
 def List.snoc {A : Type} : List A → A → List A
   | .nil, x => .cons x .nil
   | .cons y ys, x => .cons y (List.snoc ys x)
 -- `v.push(x)`: `&mut self` is handed back. (Natively: in place when unique.)
-def Vec.push {0 ρ : Region} {A : Type} (1 v : Uniq ρ (Vec A)) (x : A) : Result1 Unit (Uniq ρ (Vec A)) :=
-  let 1 (w, v) := Uniq.peek v;
-  .ok () (Uniq.write v (Vec.mk (List.snoc w.items x)))
+def Vec.push {0 ρ : Region} {A : Type} (1 v : Region.Uniq ρ (Vec A)) (x : A) : Region.Result1 Unit (Region.Uniq ρ (Vec A)) :=
+  let 1 (w, v) := Region.Uniq.peek v;
+  .ok () (Region.Uniq.write v (Vec.mk (List.snoc w.items x)))
 def List.getOpt {A : Type} : Nat → List A → Option A
   | _, .nil => .none
   | .zero, .cons x _ => .some x
@@ -96,8 +96,8 @@ def Vec.indexMut_lawful {A : Type} (i : U64) : Optic.PLens.Lawful (@Vec.indexMut
    fun v => Optic.Store.underR_pp Vec.mkL (Optic.List.atL i.val) (Vec.indexMut i) (fun x => rfl)
      (Optic.List.atL i.val v.items) (Optic.List.atL_pp i.val v.items))
 -- `v.get_mut(i)`: `Option<&mut A>`, a borrow of the element or the vector back
-def Vec.getMut {0 ρ : Region} {A : Type} (i : U64) (1 v : Uniq ρ (Vec A)) : MutOpt ρ A (Vec A) :=
-  match Mut.ofPLens v (Vec.indexMut i) with
+def Vec.getMut {0 ρ : Region} {A : Type} (i : U64) (1 v : Region.Uniq ρ (Vec A)) : Region.MutOpt ρ A (Vec A) :=
+  match Region.Mut.ofPLens v (Vec.indexMut i) with
   | .ok m => .some m
   | .err _ v => .none v
 -- (`List.map` is lib/Text.wiz's, so that Feral code can import the sep-logic libraries)
@@ -112,7 +112,7 @@ inductive Flow (B R : Type) where
   | brk (b : B)
   | ret (r : R)
 -- a scope whose body may `return` has result type `Flow B R` at the scope boundary
-instance {B R : Type} [RegionFree B] [RegionFree R] : RegionFree (Flow B R) := RegionFree.mk ()
+instance {B R : Type} [Region.RegionFree B] [Region.RegionFree R] : Region.RegionFree (Flow B R) := Region.RegionFree.mk ()
 
 -- ## Running lowered code from Wiz (RD16 helpers)
 
@@ -132,7 +132,7 @@ def U64.div (a b : U64) : Result U64 := match Nat.beq b.val 0 with
   | .true => .err .divZero
   | .false => .ok (U64.mk (Nat.div a.val b.val))
 -- `v.get_mut i` with the receiver first
-def Vec.get_mut {0 ρ : Region} {A : Type} (1 v : Uniq ρ (Vec A)) (i : U64) : MutOpt ρ A (Vec A) := Vec.getMut i v
+def Vec.get_mut {0 ρ : Region} {A : Type} (1 v : Region.Uniq ρ (Vec A)) (i : U64) : Region.MutOpt ρ A (Vec A) := Vec.getMut i v
 -- `o.ok_or e`: a Feral `Result T E` is `Except E T` (L2)
 def Option.ok_or {A E : Type} (o : Option A) (e : E) : Except E A := match o with
   | .some a => .ok a

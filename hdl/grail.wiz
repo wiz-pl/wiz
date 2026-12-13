@@ -17,8 +17,8 @@ import Grail
 --
 -- `scripts/gen-uart-temporal.py` regenerates the marked case analyses inside
 -- `examples/hdl-uart-temporal.wiz`.
-def package : Package := Package.new "hdl"
-  |> Package.version "0.1.0"
-  |> Package.toolchain ">=0.1.0 <0.3.0"
-  |> Package.lib "hdl" "src"
-  |> Package.tests "examples" "examples"
+def package : Grail.Package := Grail.Package.new "hdl"
+  |> Grail.Package.version "0.1.0"
+  |> Grail.Package.toolchain ">=0.1.0 <0.3.0"
+  |> Grail.Package.lib "hdl" "src"
+  |> Grail.Package.tests "examples" "examples"

@@ -53,14 +53,14 @@ def distProofsGroup : Group where
           [".true", ".false"] },
     { name := "the library checks, and the safety and checker theorems are axiom-free", run := fun _ =>
         okLibs ("import Dist.TwoPhaseFinite\n" ++
-          "#print axioms TwoPC.safety\n" ++
-          "#print axioms TwoPC.safetyDuring\n" ++
+          "#print axioms Dist.TwoPhase.TwoPC.safety\n" ++
+          "#print axioms Dist.TwoPhase.TwoPC.safetyDuring\n" ++
           "#print axioms Checker.Model.check_ok_spec\n" ++
           "#print axioms Checker.Model.check_bad_spec\n" ++
           "#print axioms Dist.TwoPhaseFinite.TwoPC.Small.twoPC2_checked\n")
           [
-            "'TwoPC.safety' does not depend on any axioms",
-            "'TwoPC.safetyDuring' does not depend on any axioms",
+            "'Dist.TwoPhase.TwoPC.safety' does not depend on any axioms",
+            "'Dist.TwoPhase.TwoPC.safetyDuring' does not depend on any axioms",
             "'Checker.Model.check_ok_spec' does not depend on any axioms",
             "'Checker.Model.check_bad_spec' does not depend on any axioms",
             "'Dist.TwoPhaseFinite.TwoPC.Small.twoPC2_checked' does not depend on any axioms"
@@ -85,10 +85,10 @@ def distProofsGroup : Group where
           ] },
     { name := "bounded traces: `safetyDuring` is axiom-free, and a bounded search is unknown", run := fun _ =>
         okLibs ("import Deriving\nimport Dist.TwoPhaseFinite\n" ++
-          "#print axioms TwoPC.safetyDuring\n" ++
+          "#print axioms Dist.TwoPhase.TwoPC.safetyDuring\n" ++
           "#eval Checker.Report.show Dist.TwoPhaseFinite.TwoPC.Small.show2 (Dist.TwoPhaseFinite.TwoPC.Small.model2.check 1)\n")
           [
-            "'TwoPC.safetyDuring' does not depend on any axioms",
+            "'Dist.TwoPhase.TwoPC.safetyDuring' does not depend on any axioms",
             "\"unknown: 1 visited states\""
           ] },
     { name := "the checker's soundness theorems are axiom-free", run := fun _ =>

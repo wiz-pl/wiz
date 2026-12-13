@@ -59,8 +59,8 @@ def Scry.CxMachine.cxIntBeqSound : (a b : Int) → Int.beq a b = .true → a = b
 
 /-- `Int.beq` is reflexive. -/
 def Scry.CxMachine.cxIntBeqRefl : (a : Int) → Int.beq a a = .true
-  | .ofNat n => TwoPC.natBeqRefl n
-  | .negSucc n => TwoPC.natBeqRefl n
+  | .ofNat n => Dist.TwoPhase.TwoPC.natBeqRefl n
+  | .negSucc n => Dist.TwoPhase.TwoPC.natBeqRefl n
 
 -- ## Boolean equality on states
 
@@ -197,7 +197,7 @@ def Scry.CxMachine.cxStateEq_refl (a : Scry.CxMachine.CxState) : Scry.CxMachine.
           (Logic.Iff.mpr (Logic.Bool.and_eq_true (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed a.closed)
               (Scry.CxMachine.cxOptIntEq a.seen a.seen))
             (Logic.And.intro
-              (Dist.TwoPhaseFinite.List.eqBy_refl Nat.beq (fun (n : Nat) => TwoPC.natBeqRefl n) a.closed)
+              (Dist.TwoPhaseFinite.List.eqBy_refl Nat.beq (fun (n : Nat) => Dist.TwoPhase.TwoPC.natBeqRefl n) a.closed)
               (Scry.CxMachine.cxOptIntEq_refl a.seen))))))
 
 /-- `Scry.CxMachine.cxStateEq` is complete. -/

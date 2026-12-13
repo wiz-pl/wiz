@@ -68,38 +68,38 @@ structure Leader (N : Nat) where
 
 /-- Whether process `i` has voted; out of range is `false`. -/
 def Leader.getVoted {N : Nat} (s : Leader N) (i : Nat) : Bool :=
-  TwoPC.listGetDef Bool.false s.voted i
+  Dist.TwoPhase.TwoPC.listGetDef Bool.false s.voted i
 /-- The candidate process `i` voted for; out of range is `0`. -/
-def Leader.getCand {N : Nat} (s : Leader N) (i : Nat) : Nat := TwoPC.listGetDef 0 s.cand i
+def Leader.getCand {N : Nat} (s : Leader N) (i : Nat) : Nat := Dist.TwoPhase.TwoPC.listGetDef 0 s.cand i
 /-- The role of process `i`; out of range is `follower`. -/
 def Leader.getRole {N : Nat} (s : Leader N) (i : Nat) : Leader.Role :=
-  TwoPC.listGetDef Leader.Role.follower s.roles i
+  Dist.TwoPhase.TwoPC.listGetDef Leader.Role.follower s.roles i
 
 /-- Set process `i`'s voted flag. -/
 def Leader.setVoted {N : Nat} (s : Leader N) (i : Nat) (b : Bool) : Leader N :=
-  {s with voted := TwoPC.listSetAt Bool.false i s.voted b}
+  {s with voted := Dist.TwoPhase.TwoPC.listSetAt Bool.false i s.voted b}
 /-- Set process `i`'s candidate. -/
 def Leader.setCand {N : Nat} (s : Leader N) (i : Nat) (c : Nat) : Leader N :=
-  {s with cand := TwoPC.listSetAt 0 i s.cand c}
+  {s with cand := Dist.TwoPhase.TwoPC.listSetAt 0 i s.cand c}
 /-- Set process `i`'s role. -/
 def Leader.setRole {N : Nat} (s : Leader N) (i : Nat) (r : Leader.Role) : Leader N :=
-  {s with roles := TwoPC.listSetAt Leader.Role.follower i s.roles r}
+  {s with roles := Dist.TwoPhase.TwoPC.listSetAt Leader.Role.follower i s.roles r}
 
 /-- Reading the voted flag just written. -/
 def Leader.getVoted_setVoted_same {N : Nat} (s : Leader N) (i : Nat) (b : Bool) : Leader.getVoted (Leader.setVoted s i b) i = b :=
-  TwoPC.getDefSetAtSame Bool.false i s.voted b
+  Dist.TwoPhase.TwoPC.getDefSetAtSame Bool.false i s.voted b
 
 /-- Reading another voted flag after a write. -/
 def Leader.getVoted_setVoted_ne {N : Nat} (s : Leader N) (i j : Nat) (b : Bool) (h : ¬ i = j) : Leader.getVoted (Leader.setVoted s i b) j = Leader.getVoted s j :=
-  TwoPC.getDefSetAtNe Bool.false i j s.voted b h
+  Dist.TwoPhase.TwoPC.getDefSetAtNe Bool.false i j s.voted b h
 
 /-- Reading the candidate just written. -/
 def Leader.getCand_setCand_same {N : Nat} (s : Leader N) (i : Nat) (c : Nat) : Leader.getCand (Leader.setCand s i c) i = c :=
-  TwoPC.getDefSetAtSame 0 i s.cand c
+  Dist.TwoPhase.TwoPC.getDefSetAtSame 0 i s.cand c
 
 /-- Reading another candidate after a write. -/
 def Leader.getCand_setCand_ne {N : Nat} (s : Leader N) (i j : Nat) (c : Nat) (h : ¬ i = j) : Leader.getCand (Leader.setCand s i c) j = Leader.getCand s j :=
-  TwoPC.getDefSetAtNe 0 i j s.cand c h
+  Dist.TwoPhase.TwoPC.getDefSetAtNe 0 i j s.cand c h
 
 /-- Setting one field does not change the others. -/
 def Leader.getVoted_setCand {N : Nat} (s : Leader N) (i j : Nat) (c : Nat) : Leader.getVoted (Leader.setCand s i c) j = Leader.getVoted s j :=
@@ -122,11 +122,11 @@ def Leader.getRole_setCand {N : Nat} (s : Leader N) (i j : Nat) (c : Nat) : Lead
 
 /-- Reading the role just written. -/
 def Leader.getRole_setRole_same {N : Nat} (s : Leader N) (i : Nat) (r : Leader.Role) : Leader.getRole (Leader.setRole s i r) i = r :=
-  TwoPC.getDefSetAtSame Leader.Role.follower i s.roles r
+  Dist.TwoPhase.TwoPC.getDefSetAtSame Leader.Role.follower i s.roles r
 
 /-- Reading another role after a write. -/
 def Leader.getRole_setRole_ne {N : Nat} (s : Leader N) (i j : Nat) (r : Leader.Role) (h : ¬ i = j) : Leader.getRole (Leader.setRole s i r) j = Leader.getRole s j :=
-  TwoPC.getDefSetAtNe Leader.Role.follower i j s.roles r h
+  Dist.TwoPhase.TwoPC.getDefSetAtNe Leader.Role.follower i j s.roles r h
 
 /-- Every process voted for `i`. -/
 def Leader.allFor {N : Nat} (s : Leader N) (i : Nat) : Prop :=
@@ -134,12 +134,12 @@ def Leader.allFor {N : Nat} (s : Leader N) (i : Nat) : Prop :=
 
 /-- Every process voted for `i`, as a Boolean check. -/
 def Leader.allForB {N : Nat} (s : Leader N) (i : Nat) : Bool :=
-  TwoPC.allN (fun (j : Nat) => Bool.and (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i)) N
+  Dist.TwoPhase.TwoPC.allN (fun (j : Nat) => Bool.and (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i)) N
 
 /-- `allForB` is sound. -/
 def Leader.allForB_sound {N : Nat} (s : Leader N) (i : Nat) (hb : Leader.allForB s i = .true) : Leader.allFor s i :=
   fun (j : Nat) (hj : Nat.lt j N = .true) =>
-    let hp := TwoPC.allN_spec (fun (k : Nat) =>
+    let hp := Dist.TwoPhase.TwoPC.allN_spec (fun (k : Nat) =>
       Bool.and (Leader.getVoted s k) (Nat.beq (Leader.getCand s k) i)) N hb j hj
     Logic.And.intro (Trace.Bool.and_true_left (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i) hp) (Nat.beq_eq (Leader.getCand s j) i (Trace.Bool.and_true_right (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i) hp))
 
@@ -218,7 +218,7 @@ not a leader, and no other role changed. -/
 def Leader.no_leader_after_campaign {N : Nat} (s : Leader N) (i : Nat) (hno : ¬ Leader.HasLeader s) : ¬ Leader.HasLeader (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) :=
   fun (hh : Leader.HasLeader (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate)) =>
     Logic.Ex.elim hh (fun (k : Nat) (hk : Nat.lt k N = .true ∧ Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) k = Leader.Role.leader) =>
-      Logic.Or.elim (TwoPC.natEqOrNe k i) (fun (e : k = i) =>
+      Logic.Or.elim (Dist.TwoPhase.TwoPC.natEqOrNe k i) (fun (e : k = i) =>
         let same : Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) i = Leader.Role.candidate := Leader.getRole_setRole_same (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate
         let rk' : Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) k = Leader.Role.candidate := Logic.Eq.substProp (fun (z : Nat) =>
           Leader.getRole (Leader.setRole (Leader.setCand (Leader.setVoted s i .true) i i) i .candidate) z = Leader.Role.candidate) (Logic.Eq.symm e) same
@@ -249,7 +249,7 @@ def Leader.no_leader_of_allFor_candidate {N : Nat} (s : Leader N) (i : Nat) (h :
 /-- After `elect i`, the invariant holds: the only leader is `i`, and `i` has every vote. -/
 def Leader.inv_after_elect {N : Nat} (s : Leader N) (i : Nat) (hall : Leader.allFor s i) (hno : ¬ Leader.HasLeader s) : Leader.Inv (Leader.setRole s i .leader) :=
   fun (k : Nat) (hk : Nat.lt k N = .true) (rk : Leader.getRole (Leader.setRole s i .leader) k = Leader.Role.leader) =>
-    Logic.Or.elim (TwoPC.natEqOrNe k i) (fun (e : k = i) =>
+    Logic.Or.elim (Dist.TwoPhase.TwoPC.natEqOrNe k i) (fun (e : k = i) =>
       Logic.Eq.substProp (fun (z : Nat) =>
         Leader.allFor (Leader.setRole s i .leader) z) (Logic.Eq.symm e) (fun (j : Nat) (hj : Nat.lt j N = .true) =>
           Logic.And.intro (Logic.Eq.trans (Logic.Eq.symm (Leader.getVoted_setRole s i j .leader)) (hall j hj).1) (Logic.Eq.trans (Logic.Eq.symm (Leader.getCand_setRole s i j .leader)) (hall j hj).2))) (fun (hne : ¬ k = i) =>

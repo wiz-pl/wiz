@@ -56,7 +56,7 @@ def signedGreetIndex (root : System.FilePath) (seq : Nat)
     IO (System.FilePath × System.FilePath × System.FilePath × String × String) := do
   IO.FS.createDirAll (root / "index")
   let (tar, sha) ← tarballOf root "greet" "1.0.0"
-    [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.0.0\"\n  |> Package.lib \"greet\" \"src\"\n"),
+    [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.0.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
      ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 1\n")]
   IO.FS.writeFile (root / "index" / "greet.sexpr")
     s!"(index (package \"greet\" (version \"1.0.0\" (source \"file://{tar}\") (sha256 \"{sha}\") (toolchain \">=0.1.0\") (deps))))\n"
@@ -82,7 +82,7 @@ def signedEntryIndex (root : System.FilePath) (seq : Nat) :
     IO (System.FilePath × System.FilePath × System.FilePath × String × String) := do
   IO.FS.createDirAll (root / "index")
   let (tar, sha) ← tarballOf root "greet" "1.2.0"
-    [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.2.0\"\n  |> Package.toolchain \">=0.1.0\"\n  |> Package.lib \"greet\" \"src\"\n"),
+    [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.2.0\"\n  |> Grail.Package.toolchain \">=0.1.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
      ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 1\n")]
   let tree := String.ofList (List.replicate 64 'c')
   let commit := String.ofList (List.replicate 40 'd')
@@ -198,7 +198,7 @@ def grailIndexGroup : Group where
         let std ← IO.FS.realPath "lib"
         let cache ← IO.FS.createTempDir
         let mkApp (spec : String) : IO System.FilePath := mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{spec}\"\n  |> Package.require \"hello\" \"^1\"\n"),
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{spec}\"\n  |> Grail.Package.require \"hello\" \"^1\"\n"),
           ("app.wiz", "import Hello.Main\n#eval helloValue\n")]
         let grailIn (dir : System.FilePath) (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
@@ -243,7 +243,7 @@ def grailIndexGroup : Group where
     { name := "publish records the archive's module names", run := fun _ => do
         let root ← IO.FS.createTempDir
         let files : List (String × String) :=
-          [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.0.0\"\n  |> Package.lib \"greet\" \"src\"\n"),
+          [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.0.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
            ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 1\n")]
         let work ← mkTree files
         let (tar, _) ← tarballOf root "greet" "1.0.0" files
@@ -260,7 +260,7 @@ def grailIndexGroup : Group where
         let std ← IO.FS.realPath "lib"
         let cache := root / "cache"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n")]
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n")]
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
         checkEq 0 (← run ["update", "--require-signature", "--allowed-signers", allowed.toString])
@@ -306,7 +306,7 @@ def grailIndexGroup : Group where
         | .ok _ => throw (IO.userError "verified a snapshot with no signature")
         IO.FS.removeFile (idx / "index" / "snapshot.sexpr")
         let dir2 ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app2\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n")]
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app2\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n")]
         let run2 (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir2.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
         checkEq 1 (← run2 ["update", "--require-signature", "--allowed-signers", allowed.toString])
@@ -321,7 +321,7 @@ def grailIndexGroup : Group where
         let std ← IO.FS.realPath "lib"
         let cache := root / "cache"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n")]
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n")]
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
         let updated := ["update", "--require-signature", "--allowed-signers", allowed.toString]
@@ -360,7 +360,7 @@ def grailIndexGroup : Group where
         let std ← IO.FS.realPath "lib"
         let cache := root / "cache"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n")]
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n")]
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
         let updated := ["update", "--require-signature", "--allowed-signers", allowed.toString]
@@ -394,7 +394,7 @@ def grailIndexGroup : Group where
         let std ← IO.FS.realPath "lib"
         let cache := root / "cache"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n")]
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n")]
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
         let updated := ["update", "--require-signature", "--allowed-signers", allowed.toString]
@@ -435,7 +435,7 @@ def grailIndexGroup : Group where
         let std ← IO.FS.realPath "lib"
         let cache := root / "cache"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"=1.2.0\"\n")]
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"=1.2.0\"\n")]
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
         let updated := ["update", "--require-signature", "--allowed-signers", allowed.toString]
@@ -465,7 +465,7 @@ def grailIndexGroup : Group where
         checkEq 1 (← run updated) },
     { name := "publish re-derives size, tree and commands from the archive (PK-1.2)", run := fun _ => do
         let root ← IO.FS.createTempDir
-        let manifest := "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.0.0\"\n  |> Package.lib \"greet\" \"src\"\n  |> Package.command (Command.new \"say\" (Tool.path \"sh\") |> Command.arg \"-c\" |> Command.arg \"echo hi\")\n"
+        let manifest := "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.0.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n  |> Grail.Package.command (Grail.Command.new \"say\" (Grail.Tool.path \"sh\") |> Grail.Command.arg \"-c\" |> Grail.Command.arg \"echo hi\")\n"
         let files : List (String × String) :=
           [("grail.wiz", manifest), ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 1\n")]
         let work ← mkTree files
@@ -530,7 +530,7 @@ def grailIndexGroup : Group where
           return
         let root ← IO.FS.createTempDir
         let files : List (String × String) :=
-          [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.0.0\"\n  |> Package.lib \"greet\" \"src\"\n"),
+          [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.0.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
            ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 1\n")]
         let work ← mkTree files
         let (tar, _sha) ← tarballOf root "greet" "1.0.0" files
@@ -606,7 +606,7 @@ def grailIndexGroup : Group where
         let std ← IO.FS.realPath "lib"
         let cache := root / "cache"
         let dir ← mkTree [
-          ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n")]
+          ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n")]
         let run (args : List String) : IO UInt32 :=
           Grail.cliMain (["-C", dir.toString, "--std", std.toString, "--cache", cache.toString] ++ args)
         checkEq 0 (← run ["update", "--require-signature", "--allowed-signers", allowed.toString])
@@ -621,7 +621,7 @@ def grailIndexGroup : Group where
         let evilRoot := root / "evil"
         IO.FS.createDirAll evilRoot
         let (evilTar, evilSha) ← tarballOf evilRoot "greet" "1.2.0"
-          [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.2.0\"\n  |> Package.toolchain \">=0.1.0\"\n  |> Package.lib \"greet\" \"src\"\n"),
+          [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.2.0\"\n  |> Grail.Package.toolchain \">=0.1.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
            ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 666\n")]
         let .ok evilTree ← Grail.Registry.unpackTreeHash evilTar
           | throw (IO.userError "could not hash the second archive")

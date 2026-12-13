@@ -3468,7 +3468,7 @@ def Hdl.Core.HdlDerive.fieldCode (r : String) (f : FieldView) : Syntax :=
 def Hdl.Core.HdlDerive.fieldPack (r : String) (s : Syntax) (f : FieldView) : Syntax :=
   let ω sp := Hdl.Core.HdlDerive.split (FieldView.type f);
   let ω nm := Syntax.mkStr (FieldView.name f);
-  let ω x := Derive.proj s (FieldView.name f);
+  let ω x := Deriving.Derive.proj s (FieldView.name f);
   match Hdl.Core.HdlDerive.isVar r sp.1 with
   | .true => `(term| Hdl.Core.Hw.tag $nm $x)
   | .false => let g := Hdl.Core.HdlDerive.suffixed ".pack" sp.1; `(term| Hdl.Core.Hw.tag $nm ($g $x))
@@ -3485,7 +3485,7 @@ def Hdl.Core.HdlDerive.fieldUnpack (r : String) (x : Syntax) (f : FieldView) : S
 -- fields (`Hdl.Core.Hw.snd` applied i times for field i was quadratic, and slow to elaborate and
 -- compile for wide bundles). `ω`: a plain let, not auto-shared (the body is a structure).
 /-- The `i`-th tail of the product the fields are unpacked from (the variable `x✝i`). -/
-def Hdl.Core.HdlDerive.tail (i : Nat) : Syntax := Derive.var "x✝" i
+def Hdl.Core.HdlDerive.tail (i : Nat) : Syntax := Deriving.Derive.var "x✝" i
 -- the fields, as arguments of the constructor
 /-- The fields of `x`, unpacked, as arguments of the constructor. -/
 def Hdl.Core.HdlDerive.unpackArgs (r : String) : Nat → List FieldView → List Syntax
@@ -3500,7 +3500,7 @@ def Hdl.Core.HdlDerive.unpackLets : Nat → List FieldView → Syntax → Syntax
   | i, .cons _ fs, b => match fs with
     | .nil => b
     | .cons _ _ =>
-      let y := Syntax.mkIdent (Derive.name "x✝" (Nat.succ i));
+      let y := Syntax.mkIdent (Deriving.Derive.name "x✝" (Nat.succ i));
       let x := Hdl.Core.HdlDerive.tail i;
       let rest := Hdl.Core.HdlDerive.unpackLets (Nat.succ i) fs b;
       `(term| let ω $y := Hdl.Core.Hw.snd $x; $rest)
@@ -3538,7 +3538,7 @@ def Hdl.Core.HdlDerive.implicitPis : List ParamView → Syntax → Syntax
 /-- The name of the `i`-th tail: `S.code` for 0, `S.code.tailᵢ` after. -/
 def Hdl.Core.HdlDerive.tailName (n : String) (i : Nat) : String := match i with
   | .zero => String.append n ".code"
-  | .succ _ => Derive.name (String.append n ".code.tail") i
+  | .succ _ => Deriving.Derive.name (String.append n ".code.tail") i
 -- the definitions of the tails from the `i`-th on, the last first
 /-- The definitions of the code's tails from the `i`-th on, the last first. -/
 def Hdl.Core.HdlDerive.codeDefs (n r : String) (ps : List ParamView) (delta : List Syntax) : Nat → List FieldView → List Syntax
@@ -3595,12 +3595,12 @@ structure Tx (r : Hdl.Core.HwTy → Type) where
   deriving Hdl.Core.Bundle
 ``` -/
 def Hdl.Core.deriveBundle : Deriver := fun n => do
-  v ← Derive.lookup "Hdl.Core.Bundle" n;
-  Derive.noIndices "Hdl.Core.Bundle" v;
+  v ← Deriving.Derive.lookup "Hdl.Core.Bundle" n;
+  Deriving.Derive.noIndices "Hdl.Core.Bundle" v;
   match IndView.ctors v with
   | .cons c .nil => do
     let ps := Hdl.Core.HdlDerive.init (IndView.params v);
-    let delta := Derive.paramVars ps;
+    let delta := Deriving.Derive.paramVars ps;
     let r := Hdl.Core.HdlDerive.lastName (IndView.params v);
     let rid := Syntax.mkIdent r;
     let rv := Syntax.mkVar r;
@@ -3620,8 +3620,8 @@ def Hdl.Core.deriveBundle : Deriver := fun n => do
     let packBody := Hdl.Core.HdlDerive.pack n r delta sv 0 fs;
     let packVal := Hdl.Core.HdlDerive.lams ps `(term| fun $s => $packBody);
     let unpackTy := Hdl.Core.HdlDerive.explicitPis ps `(term| {$rid : Hdl.Core.HwTy → Type} → [Hdl.Core.Hw $rv] → $rv $codeApp → $tyS);
-    let mk := Syntax.mkApp (Syntax.mkVar (Derive.ctorName v c)) (Hdl.Core.HdlDerive.unpackArgs r 0 fs);
-    let x0 := Syntax.mkIdent (Derive.name "x✝" 0);
+    let mk := Syntax.mkApp (Syntax.mkVar (Deriving.Derive.ctorName v c)) (Hdl.Core.HdlDerive.unpackArgs r 0 fs);
+    let x0 := Syntax.mkIdent (Deriving.Derive.name "x✝" 0);
     let unpackBody := Hdl.Core.HdlDerive.unpackLets 0 fs mk;
     let unpackVal := Hdl.Core.HdlDerive.lams ps `(term| fun $x0 => $unpackBody);
     let bundleN := Syntax.mkIdent (String.append n ".bundle");
@@ -3701,7 +3701,7 @@ def Hdl.Core.HdlDerive.num (k : Nat) : Syntax := Syntax.mkNode "term.num" (.cons
 /-- The constructor names of an inductive type, as variables. -/
 def Hdl.Core.HdlDerive.ctorVars (v : IndView) : List CtorView → List Syntax
   | .nil => .nil
-  | .cons c cs => .cons (Syntax.mkVar (Derive.ctorName v c)) (Hdl.Core.HdlDerive.ctorVars v cs)
+  | .cons c cs => .cons (Syntax.mkVar (Deriving.Derive.ctorName v c)) (Hdl.Core.HdlDerive.ctorVars v cs)
 /-- The syntax of a list literal of these terms. -/
 def Hdl.Core.HdlDerive.listOf : List Syntax → Syntax
   | .nil => Syntax.mkVar "List.nil"
@@ -3771,7 +3771,7 @@ def Hdl.Core.HdlDerive.enumPack (v : IndView) (n : String) : MacroM (List Syntax
 /-- `deriving Hdl.Core.BitPack` for a structure: its bundle's packed code. -/
 def Hdl.Core.HdlDerive.bundlePack (v : IndView) (n : String) (pre : List Syntax) : MacroM (List Syntax) :=
   let ps := Hdl.Core.HdlDerive.init (IndView.params v);
-  let delta := Derive.paramVars ps;
+  let delta := Deriving.Derive.paramVars ps;
   let tyF := Syntax.mkApp (Syntax.mkVar n) delta;
   let r := Syntax.mkIdent (Hdl.Core.HdlDerive.lastName (IndView.params v));
   let rv := Syntax.mkVar (Hdl.Core.HdlDerive.lastName (IndView.params v));
@@ -3869,7 +3869,7 @@ the `+ 0` keeps the shape `Hdl.BitPack.Bits.pack_field` proves, and the value is
 def Hdl.Core.HdlDerive.packFields : Nat → List FieldView → Syntax
   | _, .nil => `(term| 0)
   | i, .cons f fs =>
-    let a := Hdl.Core.HdlDerive.fieldToNat (FieldView.type f) (Derive.var "f✝" i);
+    let a := Hdl.Core.HdlDerive.fieldToNat (FieldView.type f) (Deriving.Derive.var "f✝" i);
     let b := Hdl.Core.HdlDerive.packFields (Nat.succ i) fs;
     let w := Hdl.Core.HdlDerive.natSum (Hdl.Core.HdlDerive.fieldWidths fs);
     `(term| Nat.add (Nat.shiftLeft $a $w) $b)
@@ -3892,7 +3892,7 @@ def Hdl.Core.HdlDerive.packMethods (wV payloadW : Syntax) : Nat → List CtorVie
   | _, .nil => .nil
   | i, .cons c cs =>
     let b := Hdl.Core.HdlDerive.packBody wV payloadW (Hdl.Core.HdlDerive.num i) (CtorView.fields c);
-    .cons (Derive.method (CtorView.fields c) b) (Hdl.Core.HdlDerive.packMethods wV payloadW (Nat.succ i) cs)
+    .cons (Deriving.Derive.method (CtorView.fields c) b) (Hdl.Core.HdlDerive.packMethods wV payloadW (Nat.succ i) cs)
 
 /-- A field from its bits: `BitVec.ofNat n k`, `Hdl.Core.BitVec.isTrue (BitVec.ofNat 1 k)`, or the
 field's own `F.unpack`. -/
@@ -3919,7 +3919,7 @@ def Hdl.Core.HdlDerive.unpackArgsN (payload pad : Syntax) : List FieldView → L
 
 /-- The constructor applied to its decoded fields. -/
 def Hdl.Core.HdlDerive.ctorApp (v : IndView) (c : CtorView) (args : List Syntax) : Syntax :=
-  Syntax.mkApp (Syntax.mkVar (Derive.ctorName v c)) args
+  Syntax.mkApp (Syntax.mkVar (Deriving.Derive.ctorName v c)) args
 
 /-- `T.unpack`'s if chain: `tag = 0` gives the first constructor, …, and an out-of-range
 tag decodes through the first constructor (as an enumeration's `ofNat` does). -/
@@ -3947,7 +3947,7 @@ unknown. -/
 def Hdl.Core.HdlDerive.checkIndFields (n : String) : List FieldView → MacroM Unit
   | .nil => MacroM.pure ()
   | .cons f fs =>
-    match Bool.or (FieldView.recursive f) (Bool.not (Derive.isData f)) with
+    match Bool.or (FieldView.recursive f) (Bool.not (Deriving.Derive.isData f)) with
     | .true => MacroM.throw (String.append "Hdl.Core.BitPack: a field of " (String.append n
         " is recursive, implicit or a proof (only data fields are packed)"))
     | .false => Hdl.Core.HdlDerive.checkIndFields n fs
@@ -4055,7 +4055,7 @@ is packable; a function, a proposition, a universe, or a prelude type with no `H
 not. This is the clear error for the obvious mistakes (a `Nat` field, a proof field, a
 recursive field), before the generated code fails to find `<T>.width`. -/
 def Hdl.Core.HdlDerive.checkFieldType (n : String) (f : FieldView) : MacroM Unit :=
-  match Bool.or (FieldView.recursive f) (Bool.not (Derive.isData f)) with
+  match Bool.or (FieldView.recursive f) (Bool.not (Deriving.Derive.isData f)) with
   | .true => MacroM.throw (String.append "Hdl.Core.BitPack: a field of " (String.append n
       " is recursive, implicit or a proof (only data fields are packed)"))
   | .false => let t := FieldView.type f;
@@ -4105,14 +4105,14 @@ def Hdl.Core.HdlDerive.fieldRange (t : Syntax) (x : Syntax) : Syntax :=
 /-- The fields' values as variables (`f✝0`, `f✝1`, …). -/
 def Hdl.Core.HdlDerive.fieldVars : Nat → List FieldView → List Syntax
   | _, .nil => .nil
-  | i, .cons _ fs => .cons (Derive.var "f✝" i) (Hdl.Core.HdlDerive.fieldVars (Nat.succ i) fs)
+  | i, .cons _ fs => .cons (Deriving.Derive.var "f✝" i) (Hdl.Core.HdlDerive.fieldVars (Nat.succ i) fs)
 
 /-- `packFields` is below `2^(sum of the widths)` (the bound `Hdl.BitPack.Bits.pack_field` needs
 for the fields below a given one). -/
 def Hdl.Core.HdlDerive.restBound (i : Nat) : List FieldView → Syntax
   | .nil => `(term| Word.pow_pos 0)
   | .cons f fs =>
-    let x := Derive.var "f✝" i;
+    let x := Deriving.Derive.var "f✝" i;
     let v := Hdl.Core.HdlDerive.fieldToNat (FieldView.type f) x;
     let w := Hdl.Core.HdlDerive.fieldWidth (FieldView.type f);
     let s := Hdl.Core.HdlDerive.natSum (Hdl.Core.HdlDerive.fieldWidths fs);
@@ -4126,7 +4126,7 @@ nested `Hdl.Core.BitPack.derived_field` with the nested type's own law. -/
 def Hdl.Core.HdlDerive.fieldProof (payload0 hpay payloadW allPacked cw : Syntax) (i : Nat) (f : FieldView)
     (tail : List FieldView) : Syntax :=
   let t := FieldView.type f;
-  let x := Derive.var "f✝" i;
+  let x := Deriving.Derive.var "f✝" i;
   let v := Hdl.Core.HdlDerive.fieldToNat t x;
   let w := Hdl.Core.HdlDerive.fieldWidth t;
   let s := Hdl.Core.HdlDerive.natSum (Hdl.Core.HdlDerive.fieldWidths tail);
@@ -4209,7 +4209,7 @@ def Hdl.Core.HdlDerive.lawOf (v : IndView) (tagV payV wV decodeV unpackV packV :
 /-- The `T.rec` methods of the round-trip law, one per constructor, with its index. -/
 def Hdl.Core.HdlDerive.lawMethods (f : Nat → CtorView → Syntax) : Nat → List CtorView → List Syntax
   | _, .nil => .nil
-  | i, .cons c cs => .cons (Derive.method (CtorView.fields c) (f i c))
+  | i, .cons c cs => .cons (Deriving.Derive.method (CtorView.fields c) (f i c))
       (Hdl.Core.HdlDerive.lawMethods f (Nat.succ i) cs)
 
 /-- `deriving Hdl.Core.BitPack` for a parameterless inductive with fields (Clash's layout). It
@@ -4260,7 +4260,7 @@ def Hdl.Core.HdlDerive.inductivePack (v : IndView) (n : String) : MacroM (List S
   let payvv := Syntax.mkVar "payload✝";
   let motive := `(term| fun _ => BitVec $wV);
   let packBody := (match IndView.isStructure v with
-    | .true => Derive.elim v motive (fun c => Hdl.Core.HdlDerive.packBody wV payV (Hdl.Core.HdlDerive.num 0) (CtorView.fields c)) xv
+    | .true => Deriving.Derive.elim v motive (fun c => Hdl.Core.HdlDerive.packBody wV payV (Hdl.Core.HdlDerive.num 0) (CtorView.fields c)) xv
     | .false => Syntax.mkApp (Syntax.mkVar (String.append n ".rec"))
       (List.append (.cons motive .nil)
         (List.append (Hdl.Core.HdlDerive.packMethods wV payV 0 cs) (.cons xv .nil))));
@@ -4311,7 +4311,7 @@ def Hdl.Core.HdlDerive.repCtorCode (r : String) : List FieldView → Syntax
 def Hdl.Core.HdlDerive.repCtorValue : Nat → List FieldView → Syntax
   | _, .nil => `(term| Hdl.Core.Hw.lit 0 0)
   | i, .cons f fs =>
-    let v := Derive.var "f✝" i;
+    let v := Deriving.Derive.var "f✝" i;
     let rest := Hdl.Core.HdlDerive.repCtorValue (Nat.succ i) fs;
     `(term| Hdl.Core.Hw.pair $v $rest)
 
@@ -4355,14 +4355,14 @@ def Hdl.Core.HdlDerive.repPackMethods (r n : String) (delta : List Syntax) : Nat
   | _, .nil => .nil
   | i, .cons c cs =>
     let b := Hdl.Core.HdlDerive.repPackBody r n delta (Hdl.Core.HdlDerive.num i) (CtorView.fields c);
-    .cons (Derive.method (CtorView.fields c) b) (Hdl.Core.HdlDerive.repPackMethods r n delta (Nat.succ i) cs)
+    .cons (Deriving.Derive.method (CtorView.fields c) b) (Hdl.Core.HdlDerive.repPackMethods r n delta (Nat.succ i) cs)
 
 /-- One constructor from the payload: its fields are `Hdl.Core.Hw.unpackBits` of its product's
 slice (`pad` bits up, since the fields sit at the top of the payload). -/
 def Hdl.Core.HdlDerive.repCtorDecode (v : IndView) (r n : String) (delta : List Syntax) (c : CtorView) (payload : Syntax) : Syntax :=
   let fs := CtorView.fields c;
   match fs with
-  | .nil => Syntax.mkVar (Derive.ctorName v c)
+  | .nil => Syntax.mkVar (Deriving.Derive.ctorName v c)
   | .cons _ _ =>
     let code := Hdl.Core.HdlDerive.repCtorCode r fs;
     let cw := Syntax.mkApp (Syntax.mkVar "Hdl.Core.HwTy.width") (.cons code .nil);
@@ -4390,7 +4390,7 @@ def Hdl.Core.HdlDerive.repUnpackChain (v : IndView) (r n : String) (delta : List
 def Hdl.Core.HdlDerive.checkRepFields (n r : String) : List FieldView → MacroM Unit
   | .nil => MacroM.pure ()
   | .cons f fs =>
-    match Bool.and (Hdl.Core.HdlDerive.isRepField r f) (Bool.and (Derive.isData f) (Bool.not (FieldView.recursive f))) with
+    match Bool.and (Hdl.Core.HdlDerive.isRepField r f) (Bool.and (Deriving.Derive.isData f) (Bool.not (FieldView.recursive f))) with
     | .true => Hdl.Core.HdlDerive.checkRepFields n r fs
     | .false => MacroM.throw (String.append "Hdl.Core.BitPack: a field of " (String.append n
         (String.append " is not a data field of the form r T (r is the representation parameter "
@@ -4411,7 +4411,7 @@ def Hdl.Core.HdlDerive.repInductivePack (v : IndView) (n : String) : MacroM (Lis
   let cs := IndView.ctors v;
   first ← Hdl.Core.HdlDerive.firstCtor n cs;
   let ps := Hdl.Core.HdlDerive.init (IndView.params v);
-  let delta := Derive.paramVars ps;
+  let delta := Deriving.Derive.paramVars ps;
   let r := Hdl.Core.HdlDerive.lastName (IndView.params v);
   Hdl.Core.HdlDerive.checkRepCtors n r cs;
   Hdl.Core.HdlDerive.checkTag n (List.length cs) (Hdl.Core.clog2 (List.length cs));
@@ -4488,8 +4488,8 @@ an inductive type with fields or a plain structure (no parameters; a tag plus th
 zero-padded to the widest constructor), a representation-parameterised inductive `T Δ r`
 whose fields are `r Tᵢ`, or a bundle. -/
 def Hdl.Core.deriveBitPack : Deriver := fun n => do
-  v ← Derive.lookup "Hdl.Core.BitPack" n;
-  Derive.noIndices "Hdl.Core.BitPack" v;
+  v ← Deriving.Derive.lookup "Hdl.Core.BitPack" n;
+  Deriving.Derive.noIndices "Hdl.Core.BitPack" v;
   Hdl.Core.HdlDerive.checkCtors n (IndView.ctors v);
   match IndView.params v, Hdl.Core.HdlDerive.allNullary (IndView.ctors v) with
   | .nil, .true => Hdl.Core.HdlDerive.enumPack v n

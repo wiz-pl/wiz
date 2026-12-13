@@ -8,10 +8,10 @@ open Wiz Tests
 /-- A package of commands: `upper` makes `build/up.txt` from `src/in.txt` (through a
 shell), `copy` copies it (an edge by path), `show` (phony) prints it. -/
 def cmdGrail (extra : String := "") : String :=
-  "import Grail\ndef package : Package := Package.new \"c\"\n" ++
-  "  |> Package.command (Command.new \"upper\" (Tool.path \"sh\") |> Command.arg \"-c\" |> Command.arg \"tr a-z A-Z < \\\"$1\\\"\" |> Command.arg \"sh\" |> Command.input \"src/in.txt\" |> Command.stdout \"build/up.txt\")\n" ++
-  "  |> Package.command (Command.new \"copy\" (Tool.path \"cp\") |> Command.input \"build/up.txt\" |> Command.output \"build/copy.txt\")\n" ++
-  "  |> Package.phony (Command.new \"show\" (Tool.path \"cat\") |> Command.input \"build/copy.txt\")\n" ++ extra
+  "import Grail\ndef package : Grail.Package := Grail.Package.new \"c\"\n" ++
+  "  |> Grail.Package.command (Grail.Command.new \"upper\" (Grail.Tool.path \"sh\") |> Grail.Command.arg \"-c\" |> Grail.Command.arg \"tr a-z A-Z < \\\"$1\\\"\" |> Grail.Command.arg \"sh\" |> Grail.Command.input \"src/in.txt\" |> Grail.Command.stdout \"build/up.txt\")\n" ++
+  "  |> Grail.Package.command (Grail.Command.new \"copy\" (Grail.Tool.path \"cp\") |> Grail.Command.input \"build/up.txt\" |> Grail.Command.output \"build/copy.txt\")\n" ++
+  "  |> Grail.Package.phony (Grail.Command.new \"show\" (Grail.Tool.path \"cat\") |> Grail.Command.input \"build/copy.txt\")\n" ++ extra
 
 def cmdFiles (extra : String := "") : List (String × String) :=
   [("grail.wiz", cmdGrail extra), ("src/in.txt", "hello\n")]
@@ -53,8 +53,8 @@ def grailCommandsGroup : Group where
         checkEq "HELLO\n" (← IO.FS.readFile (dir / "build/up.txt")) },
     { name := "the tool's identity and the command line are in the key", run := fun _ => do
         let script := "#!/bin/sh\necho one > \"$1\"\n"
-        let g (arg : String) := "import Grail\ndef package : Package := Package.new \"c\"\n" ++
-          s!"  |> Package.command (Command.new \"t\" (Tool.path \"./tool.sh\") |> Command.output \"out.txt\" |> Command.arg \"{arg}\")\n"
+        let g (arg : String) := "import Grail\ndef package : Grail.Package := Grail.Package.new \"c\"\n" ++
+          s!"  |> Grail.Package.command (Grail.Command.new \"t\" (Grail.Tool.path \"./tool.sh\") |> Grail.Command.output \"out.txt\" |> Grail.Command.arg \"{arg}\")\n"
         let dir ← mkTree [("grail.wiz", g "a"), ("tool.sh", script)]
         IO.setAccessRights (dir / "tool.sh") { user := { read := true, write := true, execution := true } }
         let tc ← cmdTc
@@ -70,7 +70,7 @@ def grailCommandsGroup : Group where
         let (s, _, _) ← buildLog dir tc
         checkEq 1 s.ran },
     { name := "outputs are checked: declared but not made, made but not declared, declared twice", run := fun _ => do
-        let liar := "  |> Package.command (Command.new \"liar\" (Tool.path \"sh\") |> Command.arg \"-c\" |> Command.arg \"touch \\\"$1\\\"x\" |> Command.arg \"sh\" |> Command.output \"build/l.txt\")\n"
+        let liar := "  |> Grail.Package.command (Grail.Command.new \"liar\" (Grail.Tool.path \"sh\") |> Grail.Command.arg \"-c\" |> Grail.Command.arg \"touch \\\"$1\\\"x\" |> Grail.Command.arg \"sh\" |> Grail.Command.output \"build/l.txt\")\n"
         let dir ← mkTree (cmdFiles liar)
         let (s, ok, log) ← buildLog dir (← cmdTc) ["liar"]
         check (!ok) "the build succeeded"
@@ -78,18 +78,18 @@ def grailCommandsGroup : Group where
         check (has log "the declared output build/l.txt was not made") log
         check (has log "build/l.txtx was made in the output directory but is not a declared output") log
         check (!(← (dir / "build/l.txtx").pathExists)) "the undeclared file was installed"
-        let twice := "  |> Package.command (Command.new \"again\" (Tool.path \"cp\") |> Command.input \"src/in.txt\" |> Command.output \"build/up.txt\")\n"
+        let twice := "  |> Grail.Package.command (Grail.Command.new \"again\" (Grail.Tool.path \"cp\") |> Grail.Command.input \"src/in.txt\" |> Grail.Command.output \"build/up.txt\")\n"
         let dir ← mkTree (cmdFiles twice)
         let (_, ok, log) ← buildLog dir (← cmdTc) ["copy"]
         check (!ok) "the build succeeded"
         check (has log "commands upper and again both declare the output build/up.txt") log
-        let missing := "  |> Package.command (Command.new \"m\" (Tool.path \"cp\") |> Command.input \"src/nope.txt\" |> Command.output \"o.txt\")\n"
+        let missing := "  |> Grail.Package.command (Grail.Command.new \"m\" (Grail.Tool.path \"cp\") |> Grail.Command.input \"src/nope.txt\" |> Grail.Command.output \"o.txt\")\n"
         let dir ← mkTree (cmdFiles missing)
         let (_, ok, log) ← buildLog dir (← cmdTc) ["m"]
         check (!ok) "the build succeeded"
         check (has log "the input src/nope.txt does not exist, and no target makes it") log },
     { name := "a failed command says how it ended, with the end of its log", run := fun _ => do
-        let bad := "  |> Package.command (Command.new \"bad\" (Tool.path \"sh\") |> Command.arg \"-c\" |> Command.arg \"echo working; echo oops >&2; kill -9 $$\")\n"
+        let bad := "  |> Grail.Package.command (Grail.Command.new \"bad\" (Grail.Tool.path \"sh\") |> Grail.Command.arg \"-c\" |> Grail.Command.arg \"echo working; echo oops >&2; kill -9 $$\")\n"
         let dir ← mkTree (cmdFiles bad)
         let (_, ok, log) ← buildLog dir (← cmdTc) ["bad"]
         check (!ok) "the build succeeded"
@@ -132,7 +132,7 @@ def grailCommandsGroup : Group where
         checkEq "mine\n" (← IO.FS.readFile (dir / "build/copy2.txt"))
         check (!(← (dir / "build/up.txt").pathExists)) "grail clean left an installed output" },
     { name := "grail run: a command's needs are built, its arguments appended, its exit code returned", run := fun _ => do
-        let ex := "  |> Package.command (Command.new \"exit\" (Tool.path \"sh\") |> Command.arg \"-c\" |> Command.arg \"test -f build/copy.txt && exit $1\" |> Command.arg \"sh\" |> Command.needs \"build/copy.txt\")\n"
+        let ex := "  |> Grail.Package.command (Grail.Command.new \"exit\" (Grail.Tool.path \"sh\") |> Grail.Command.arg \"-c\" |> Grail.Command.arg \"test -f build/copy.txt && exit $1\" |> Grail.Command.arg \"sh\" |> Grail.Command.needs \"build/copy.txt\")\n"
         let dir ← mkTree (cmdFiles ex)
         let tc ← cmdTc
         match ← Grail.readConfig tc (← binId tc) "lib" dir with
@@ -145,8 +145,8 @@ def grailCommandsGroup : Group where
           checkEq "[command upper]\n[command copy]\n" (← log.get) },
     { name := "an exe of the package as a command's tool", run := fun _ => do
         let tc : Toolchain := { (← toolchain) with cacheDir := some (← IO.FS.createTempDir) }
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"p\" |> Package.exe \"hello\" \"hello.wiz\"\n" ++
-                            "  |> Package.command (Command.new \"say\" (Tool.exe \"hello\") |> Command.stdout \"said.txt\")\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"p\" |> Grail.Package.exe \"hello\" \"hello.wiz\"\n" ++
+                            "  |> Grail.Package.command (Grail.Command.new \"say\" (Grail.Tool.exe \"hello\") |> Grail.Command.stdout \"said.txt\")\n"),
                           ("hello.wiz", "import IO\ndef main : IO Unit := IO.println \"hello from grail\"\n")]
         let (s, ok, log) ← buildLog dir tc ["say"]
         if !ok && (has log "obj") then
@@ -160,7 +160,7 @@ def grailCommandsGroup : Group where
         let (s, _, _) ← buildLog dir tc ["say"]
         checkEq 1 s.ran },
     { name := "an installed output keeps its executable bit", run := fun _ => do
-        let mk := "  |> Package.command (Command.new \"script\" (Tool.path \"sh\") |> Command.arg \"-c\" |> Command.arg \"printf '#!/bin/sh\\\\necho ran\\\\n' > \\\"$1\\\"; chmod +x \\\"$1\\\"; echo data > \\\"$2\\\"\" |> Command.arg \"sh\" |> Command.output \"bin/run.sh\" |> Command.output \"bin/data.txt\")\n"
+        let mk := "  |> Grail.Package.command (Grail.Command.new \"script\" (Grail.Tool.path \"sh\") |> Grail.Command.arg \"-c\" |> Grail.Command.arg \"printf '#!/bin/sh\\\\necho ran\\\\n' > \\\"$1\\\"; chmod +x \\\"$1\\\"; echo data > \\\"$2\\\"\" |> Grail.Command.arg \"sh\" |> Grail.Command.output \"bin/run.sh\" |> Grail.Command.output \"bin/data.txt\")\n"
         let dir ← mkTree (cmdFiles mk)
         let (_, ok, log) ← buildLog dir (← cmdTc) ["script"]
         check ok log
@@ -168,7 +168,7 @@ def grailCommandsGroup : Group where
         check (← Grail.isExecutable (dir / "bin/run.sh")) "the script is not executable"
         check (!(← Grail.isExecutable (dir / "bin/data.txt"))) "the data file is executable" },
     { name := "two targets with one name are refused", run := fun _ => do
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"p\" |> Package.lib \"x\" \"src\" |> Package.check \"x\" \"a.wiz\"\n")]
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"p\" |> Grail.Package.lib \"x\" \"src\" |> Grail.Package.check \"x\" \"a.wiz\"\n")]
         let tc ← cmdTc
         match ← Grail.readConfig tc (← binId tc) "lib" dir with
         | .ok _ => throw (IO.userError "accepted")

@@ -164,12 +164,12 @@ def registryTree : IO (System.FilePath × System.FilePath × String × Toolchain
   IO.FS.createDirAll idx
   let cache := root / "cache"
   let (tar, sha) ← tarballOf root "greet" "1.2.0"
-    [("grail.wiz", "import Grail\ndef package : Package := Package.new \"greet\"\n  |> Package.version \"1.2.0\"\n  |> Package.toolchain \">=0.1.0\"\n  |> Package.lib \"greet\" \"src\"\n"),
+    [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"greet\"\n  |> Grail.Package.version \"1.2.0\"\n  |> Grail.Package.toolchain \">=0.1.0\"\n  |> Grail.Package.lib \"greet\" \"src\"\n"),
      ("src/Greet/Hello.wiz", "import Prelude\ndef hello : Nat := 41\n")]
   IO.FS.writeFile (idx / "greet.sexpr")
     s!"(index (package \"greet\" (version \"1.2.0\" (source \"file://{tar}\") (sha256 \"{sha}\") (toolchain \">=0.1.0\") (deps))))\n"
   let dir ← mkTree [
-    ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
+    ("grail.wiz", s!"import Grail\ndef package : Grail.Package := Grail.Package.new \"app\"\n  |> Grail.Package.set \"index\" \"{idx}\"\n  |> Grail.Package.require \"greet\" \"^1\"\n  |> Grail.Package.check \"app\" \"app.wiz\"\n"),
     ("app.wiz", "import Greet.Hello\n#term Greet.Hello.hello + 1\n")]
   pure (root, dir, sha, { cacheDir := some cache })
 

@@ -60,8 +60,8 @@ def loadSetAt (dir : System.FilePath) (module : String) : IO (Except String Lint
 `lint.conf`, and the modules themselves. -/
 def pkgTree (sets : List (String × String)) (conf : String)
     (files : List (String × String)) : IO System.FilePath := do
-  let manifest := "import Grail\ndef package : Package := Package.new \"p\"\n  |> Package.lib \"p\" \"src\"\n" ++
-    String.join (sets.map fun (n, m) => s!"  |> Package.lintSet \"{n}\" \"{m}\"\n")
+  let manifest := "import Grail\ndef package : Grail.Package := Grail.Package.new \"p\"\n  |> Grail.Package.lib \"p\" \"src\"\n" ++
+    String.join (sets.map fun (n, m) => s!"  |> Grail.Package.lintSet \"{n}\" \"{m}\"\n")
   let dir ← IO.FS.createTempDir
   IO.FS.writeFile (dir / "grail.wiz") manifest
   IO.FS.writeFile (dir / "lint.conf") conf

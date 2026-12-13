@@ -1,4 +1,4 @@
 import Grail
-def package : Package := Package.new "std"
-  |> Package.version "0.1.0"
-  |> Package.lib "std" "src"
+def package : Grail.Package := Grail.Package.new "std"
+  |> Grail.Package.version "0.1.0"
+  |> Grail.Package.lib "std" "src"

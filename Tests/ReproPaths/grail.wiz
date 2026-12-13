@@ -2,8 +2,8 @@
 -- must write the same `main.c`, `main.ir`, `link.txt` and binaries in `.grail/`.
 import Grail
 
-def package : Package := Package.new "repro-paths"
-  |> Package.exe "pure" "pure.wiz"
-  |> Package.exe "io" "io.wiz"
-  |> Package.exe "text" "text.wiz"
-  |> Package.exe "ffi" "ffi.wiz"
+def package : Grail.Package := Grail.Package.new "repro-paths"
+  |> Grail.Package.exe "pure" "pure.wiz"
+  |> Grail.Package.exe "io" "io.wiz"
+  |> Grail.Package.exe "text" "text.wiz"
+  |> Grail.Package.exe "ffi" "ffi.wiz"

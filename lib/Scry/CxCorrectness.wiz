@@ -260,7 +260,7 @@ def Scry.CxCorrectness.cxTraceStateEq_sound (a b : Scry.CxCorrectness.CxTraceSta
 
 def Scry.CxCorrectness.cxTraceStateEq_refl (a : Scry.CxCorrectness.CxTraceState) : Scry.CxCorrectness.cxTraceStateEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (Scry.CxMachine.cxStateEq a.state a.state))
-    (Logic.And.intro (TwoPC.natBeqRefl a.index) (Scry.CxMachine.cxStateEq_refl a.state))
+    (Logic.And.intro (Dist.TwoPhase.TwoPC.natBeqRefl a.index) (Scry.CxMachine.cxStateEq_refl a.state))
 
 def Scry.CxCorrectness.cxTraceStateEq_complete (a b : Scry.CxCorrectness.CxTraceState) (h : a = b) : Scry.CxCorrectness.cxTraceStateEq a b = .true :=
   Logic.Eq.substProp (fun (z : Scry.CxCorrectness.CxTraceState) => Scry.CxCorrectness.cxTraceStateEq a z = .true) h
@@ -451,7 +451,7 @@ inductive Scry.CxCorrectness.HcPhase where
   | done
 
 /-- The observed phase map: a finite list of `(index, phase)` pairs. The Lean state's
-`ph : Nat → Phase` is a function; the corpus exports only the finite indices it names,
+`ph : Nat → Dist.TwoPhase.Phase` is a function; the corpus exports only the finite indices it names,
 which is the projection a schedule can check. -/
 structure Scry.CxCorrectness.HcState where
   posted : Int
@@ -589,7 +589,7 @@ def Scry.CxCorrectness.hcOptNatEq : Option Nat → Option Nat → Bool
 
 def Scry.CxCorrectness.hcOptNatEq_refl : (a : Option Nat) → Scry.CxCorrectness.hcOptNatEq a a = .true
   | .none => rfl
-  | .some a => TwoPC.natBeqRefl a
+  | .some a => Dist.TwoPhase.TwoPC.natBeqRefl a
 
 def Scry.CxCorrectness.hcOptNatEq_sound : (a b : Option Nat) → Scry.CxCorrectness.hcOptNatEq a b = .true → a = b
   | .none, .none, _ => rfl
@@ -615,7 +615,7 @@ def Scry.CxCorrectness.hcPairEq_sound (a b : Nat × Scry.CxCorrectness.HcPhase) 
 
 def Scry.CxCorrectness.hcPairEq_refl (a : Nat × Scry.CxCorrectness.HcPhase) : Scry.CxCorrectness.hcPairEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.1 a.1) (Scry.CxCorrectness.hcPhaseEq a.2 a.2))
-    (Logic.And.intro (TwoPC.natBeqRefl a.1) (Scry.CxCorrectness.hcPhaseEq_refl a.2))
+    (Logic.And.intro (Dist.TwoPhase.TwoPC.natBeqRefl a.1) (Scry.CxCorrectness.hcPhaseEq_refl a.2))
 
 def Scry.CxCorrectness.hcPairEq_complete (a b : Nat × Scry.CxCorrectness.HcPhase) (h : a = b) : Scry.CxCorrectness.hcPairEq a b = .true :=
   Logic.Eq.substProp.{0} (fun (z : Nat × Scry.CxCorrectness.HcPhase) => Scry.CxCorrectness.hcPairEq a z = .true) h (Scry.CxCorrectness.hcPairEq_refl a)
@@ -884,7 +884,7 @@ def Scry.CxCorrectness.hcTraceStateEq_sound (a b : Scry.CxCorrectness.HcTraceSta
 
 def Scry.CxCorrectness.hcTraceStateEq_refl (a : Scry.CxCorrectness.HcTraceState) : Scry.CxCorrectness.hcTraceStateEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (Scry.CxCorrectness.hcStateEq a.state a.state))
-    (Logic.And.intro (TwoPC.natBeqRefl a.index) (Scry.CxCorrectness.hcStateEq_refl a.state))
+    (Logic.And.intro (Dist.TwoPhase.TwoPC.natBeqRefl a.index) (Scry.CxCorrectness.hcStateEq_refl a.state))
 
 def Scry.CxCorrectness.hcTraceStateEq_complete (a b : Scry.CxCorrectness.HcTraceState) (h : a = b) : Scry.CxCorrectness.hcTraceStateEq a b = .true :=
   Logic.Eq.substProp (fun (z : Scry.CxCorrectness.HcTraceState) => Scry.CxCorrectness.hcTraceStateEq a z = .true) h (Scry.CxCorrectness.hcTraceStateEq_refl a)

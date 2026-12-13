@@ -1,6 +1,6 @@
 import Grail
 -- tower in Wiz (stage 26e): `grail build` makes .grail/bin/tower; `grail test` checks
 -- the pure parts (tests/*.wiz against their .expected).
-def package : Package := Package.new "tower"
-  |> Package.exe "tower" "Main.wiz"
-  |> Package.tests "tests" "tests"
+def package : Grail.Package := Grail.Package.new "tower"
+  |> Grail.Package.exe "tower" "Main.wiz"
+  |> Grail.Package.tests "tests" "tests"

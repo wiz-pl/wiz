@@ -22,26 +22,26 @@ def e2eGrail (dir cache : System.FilePath) (args : List String) : IO UInt32 := d
 
 /-- The manifest of a package that is only a library. -/
 def e2eLibManifest (name : String) : String :=
-  s!"import Grail\n\ndef package : Package :=\n" ++
-  s!"  Package.new \"{name}\"\n" ++
-  s!"    |> Package.version \"1.0.0\"\n" ++
-  s!"    |> Package.lib \"{name}-lib\" \"src\"\n"
+  s!"import Grail\n\ndef package : Grail.Package :=\n" ++
+  s!"  Grail.Package.new \"{name}\"\n" ++
+  s!"    |> Grail.Package.version \"1.0.0\"\n" ++
+  s!"    |> Grail.Package.lib \"{name}-lib\" \"src\"\n"
 
 /-- The manifest of `app`: a local git dependency (`base`) and a registry dependency
 (`shapes`), plus one command whose output is the artifact we run. -/
 def e2eAppManifest (index baseDir : String) : String :=
-  "import Grail\n\ndef package : Package :=\n" ++
-  "  Package.new \"app\"\n" ++
-  s!"    |> Package.set \"index\" \"{index}\"\n" ++
-  "    |> Package.set \"vendor\" \"vendor\"\n" ++
-  s!"    |> Package.dep \"base\" \"{baseDir}\" \"v1\"\n" ++
-  "    |> Package.require \"shapes\" \"^1\"\n" ++
-  "    |> Package.lib \"app-lib\" \"src\"\n" ++
-  "    |> Package.command (Command.new \"artifact\" (Tool.path \"sh\")\n" ++
-  "        |> Command.arg \"-c\"\n" ++
-  "        |> Command.arg \"test -f .grail/packages/base/src/Base/Hello.wiz && test -f .grail/packages/shapes/src/Shapes/Hello.wiz && printf '#!/bin/sh\\\\necho app-artifact\\\\n' > \\\"$1\\\" && chmod +x \\\"$1\\\"\"\n" ++
-  "        |> Command.arg \"sh\"\n" ++
-  "        |> Command.output \"build/artifact.sh\")\n"
+  "import Grail\n\ndef package : Grail.Package :=\n" ++
+  "  Grail.Package.new \"app\"\n" ++
+  s!"    |> Grail.Package.set \"index\" \"{index}\"\n" ++
+  "    |> Grail.Package.set \"vendor\" \"vendor\"\n" ++
+  s!"    |> Grail.Package.dep \"base\" \"{baseDir}\" \"v1\"\n" ++
+  "    |> Grail.Package.require \"shapes\" \"^1\"\n" ++
+  "    |> Grail.Package.lib \"app-lib\" \"src\"\n" ++
+  "    |> Grail.Package.command (Grail.Command.new \"artifact\" (Grail.Tool.path \"sh\")\n" ++
+  "        |> Grail.Command.arg \"-c\"\n" ++
+  "        |> Grail.Command.arg \"test -f .grail/packages/base/src/Base/Hello.wiz && test -f .grail/packages/shapes/src/Shapes/Hello.wiz && printf '#!/bin/sh\\\\necho app-artifact\\\\n' > \\\"$1\\\" && chmod +x \\\"$1\\\"\"\n" ++
+  "        |> Grail.Command.arg \"sh\"\n" ++
+  "        |> Grail.Command.output \"build/artifact.sh\")\n"
 
 def grailE2EGroup : Group where
   name := "grail-e2e"
@@ -155,7 +155,7 @@ def grailE2EGroup : Group where
 
         -- 7. A changed requirement makes the lock stale: --locked and the build refuse it.
         let stale := (e2eAppManifest idx.toString baseDir.toString).replace
-          "Package.require \"shapes\" \"^1\"" "Package.require \"shapes\" \"^2\""
+          "Grail.Package.require \"shapes\" \"^1\"" "Grail.Package.require \"shapes\" \"^2\""
         IO.FS.writeFile (appDir / "grail.wiz") stale
         match ← Grail.readConfig {} 7 "lib" appDir with
         | .error e => throw (IO.userError e)
@@ -212,11 +212,11 @@ def grailE2EGroup : Group where
         -- 10. The second package consumes the same archive with --locked and --offline.
         --     It has its own cache; its vendor directory is a copy of app's.
         IO.FS.writeFile (consumerDir / "grail.wiz")
-          ("import Grail\n\ndef package : Package :=\n  Package.new \"consumer\"\n" ++
-           s!"    |> Package.set \"index\" \"{idx}\"\n" ++
-           "    |> Package.set \"vendor\" \"vendor\"\n" ++
-           "    |> Package.require \"shapes\" \"^1\"\n" ++
-           "    |> Package.lib \"consumer-lib\" \"src\"\n")
+          ("import Grail\n\ndef package : Grail.Package :=\n  Grail.Package.new \"consumer\"\n" ++
+           s!"    |> Grail.Package.set \"index\" \"{idx}\"\n" ++
+           "    |> Grail.Package.set \"vendor\" \"vendor\"\n" ++
+           "    |> Grail.Package.require \"shapes\" \"^1\"\n" ++
+           "    |> Grail.Package.lib \"consumer-lib\" \"src\"\n")
         IO.FS.writeFile (consumerDir / "src/Main.wiz")
           "import Shapes.Hello\nimport IO\n\ndef main : IO Unit := do\n  IO.println (Nat.toString Shapes.Hello.shapesValue)\n"
         let ccache := root / "consumer-cache"

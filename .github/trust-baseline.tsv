@@ -328,10 +328,10 @@ Ref	_private.Ref._0.Ref.readRaw	axiom _private.Ref._0.Ref.readRaw	runtime/rt_con
 Ref	_private.Ref._0.Ref.readRaw	builtin extern:wiz_ref_read:ewew:w:io:: := _private.Ref._0.Ref.readRaw	runtime/rt_con.inc wiz_ref_read: takes an inc'd copy from the MVar and re-pairs it with the moved token; the API invariant keeps the value equal to the token index	Reuben Steenekamp	2027-05-01
 Ref	_private.Ref._0.Ref.writeRaw	axiom _private.Ref._0.Ref.writeRaw	runtime/rt_con.inc wiz_ref_write: drops the old value, puts w (marked shared), and returns the moved token	Reuben Steenekamp	2027-05-01
 Ref	_private.Ref._0.Ref.writeRaw	builtin extern:wiz_ref_write:ewwew:w:io:: := _private.Ref._0.Ref.writeRaw	runtime/rt_con.inc wiz_ref_write: drops the old value, puts w (marked shared), and returns the moved token	Reuben Steenekamp	2027-05-01
-Region	Outlives	axiom Outlives	outlives relation between regions; opaque, with only the evidence axioms in lib/Region.wiz	Reuben Steenekamp	2027-05-14
-Region	Outlives.refl	axiom Outlives.refl	every region outlives itself; evidence constructor (lib/Region.wiz)	Reuben Steenekamp	2027-05-14
-Region	Outlives.static	axiom Outlives.static	'static outlives every region; evidence constructor (lib/Region.wiz)	Reuben Steenekamp	2027-05-14
-Region	Outlives.trans	axiom Outlives.trans	transitivity of outlives; evidence constructor (lib/Region.wiz)	Reuben Steenekamp	2027-05-14
+Region	Region.Outlives	axiom Region.Outlives	outlives relation between regions; opaque, with only the evidence axioms in lib/Region.wiz	Reuben Steenekamp	2027-05-14
+Region	Region.Outlives.refl	axiom Region.Outlives.refl	every region outlives itself; evidence constructor (lib/Region.wiz)	Reuben Steenekamp	2027-05-14
+Region	Region.Outlives.static	axiom Region.Outlives.static	'static outlives every region; evidence constructor (lib/Region.wiz)	Reuben Steenekamp	2027-05-14
+Region	Region.Outlives.trans	axiom Region.Outlives.trans	transitivity of outlives; evidence constructor (lib/Region.wiz)	Reuben Steenekamp	2027-05-14
 Region	Region	axiom Region	erased lifetime token for Feral lowering (lib/Region.wiz); no runtime content	Reuben Steenekamp	2027-05-14
 Region	Region.static	axiom Region.static	'static region constant (lib/Region.wiz)	Reuben Steenekamp	2027-05-14
 Ring	Ring.Reify.bin	partial	compiled-only general recursion in the `Ring.Reify.go/bin` mutual block (reification over the syntax tree); opaque to the kernel, justified by an inhabited witness at 22f with no termination claim; remove by de-mutualising into structural recursion on the syntax tree	Reuben Steenekamp	2027-05-14

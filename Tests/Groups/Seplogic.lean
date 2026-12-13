@@ -130,10 +130,10 @@ def seplogicGroup : Group where
            "Option.some (1, [Option.some 1])", "Option.some (3, [])"] },
     { name := "xgo steps through values computed through private structures (Region's Uniq, as Feral lowers)", run := fun _ => do
         let src := "import HoareTactics\nimport Region\n" ++
-          "def incrU {0 ρ : Region} (1 r : Uniq ρ Nat) : Result1 Unit (Uniq ρ Nat) :=\n" ++
-          "  let 1 (v, r) := Uniq.peek r;\n  Result1.ok () (Uniq.write r (Nat.succ v))\n" ++
+          "def incrU {0 ρ : Region} (1 r : Region.Uniq ρ Nat) : Region.Result1 Unit (Region.Uniq ρ Nat) :=\n" ++
+          "  let 1 (v, r) := Region.Uniq.peek r;\n  Region.Result1.ok () (Region.Uniq.write r (Nat.succ v))\n" ++
           "def back (p : Nat) : Result (Unit × Nat) → Hoare.Prog Nat Unit\n  | .ok x => .set p x.2 (.ret ())\n  | .err e => .fail\n" ++
-          "def bumpCell (p : Nat) : Hoare.Prog Nat Unit :=\n  .get p (fun a => back p (Uniq.borrow Region.static a (fun ρ h l r => incrU r)))\n"
+          "def bumpCell (p : Nat) : Hoare.Prog Nat Unit :=\n  .get p (fun a => back p (Region.Uniq.borrow Region.static a (fun ρ h l r => incrU r)))\n"
         okLibs (src ++ "def bumpCell_spec (p a : Nat) : Hoare.Triple (p ↦ a) (bumpCell p) (fun _ => p ↦ Nat.succ a) := by xgo")
         failsLibs (src ++ "def bad (p a : Nat) : Hoare.Triple (p ↦ a) (bumpCell p) (fun _ => p ↦ a) := by xgo") "unsolved goals" },
     { name := "a wrong specification is not proved by the x-tactics", run := fun _ =>

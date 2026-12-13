@@ -5,7 +5,7 @@ open Wiz Tests
 
 /-- A package: a library with two modules, and a file that checks against it. -/
 def pkgFiles : List (String × String) :=
-  [("grail.wiz", "import Grail\ndef package : Package := Package.new \"demo\"\n  |> Package.lib \"mylib\" \"src\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
+  [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"demo\"\n  |> Grail.Package.lib \"mylib\" \"src\"\n  |> Grail.Package.check \"app\" \"app.wiz\"\n"),
    ("src/Demo/Two.wiz", "import Prelude\ndef two : Nat := 2\n"),
    ("src/Demo/Three.wiz", "import Prelude\ndef three : Nat := 3\n"),
    ("app.wiz", "import Demo.Two\n#term Demo.Two.two + Demo.Two.two\n")]
@@ -35,7 +35,7 @@ def withoutRegionStats (out : String) : String :=
 def linkCCase : Case :=
     { name := "an executable with link_c: a C edit reruns the link only", run := fun _ => do
         let tc : Toolchain := { (← toolchain) with cacheDir := some (← IO.FS.createTempDir) }
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"p\" |> Package.exe \"hi\" \"app/hi.wiz\"\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"p\" |> Grail.Package.exe \"hi\" \"app/hi.wiz\"\n"),
                           ("app/hi.wiz", "import IO\nlink_c \"hi.c\"\nextern \"hi_num\" hiNum : IO Nat\n" ++
                              "def main : IO Unit := do\n  n ← hiNum;\n  IO.println (Nat.toString n)\n"),
                           ("app/hi.c", "#include <stdint.h>\nuint64_t hi_num(void) { return 1; }\n")]
@@ -111,7 +111,7 @@ def grailLspCase : Case :=
         check (ds.any (· == "2")) s!"diagnostics: {ds}"
         check (!ds.any fun d => (d.splitOn "unknown module").length > 1) s!"diagnostics: {ds}"
         -- a broken grail.wiz: the server still starts, with the package directory as a root
-        IO.FS.writeFile (dir / "grail.wiz") "import Grail\ndef package : Package := 3\n"
+        IO.FS.writeFile (dir / "grail.wiz") "import Grail\ndef package : Grail.Package := 3\n"
         IO.FS.writeFile (dir / "Root.wiz") "import Prelude\ndef r : Nat := 5\n"
         IO.FS.writeFile (dir / "main.wiz") "import Root\n#term Root.r\n"
         let some ds ← grailLspDiagnostics dir "main.wiz" | return
@@ -123,7 +123,7 @@ def grailGroup : Group where
   parallel := true
   cases := [
     { name := "the build file is Wiz", run := fun _ => do
-        let dir ← mkTree (pkgFiles ++ [("grail.local.wiz", "import Grail\ndef settings : Settings := Settings.empty |> Settings.set \"cflags\" \"-I \\\"x\\\"\"\n")])
+        let dir ← mkTree (pkgFiles ++ [("grail.local.wiz", "import Grail\ndef settings : Grail.Settings := Grail.Settings.empty |> Grail.Settings.set \"cflags\" \"-I \\\"x\\\"\"\n")])
         let cache ← IO.FS.createTempDir
         match ← Grail.readConfig { cacheDir := some cache } (← binId { cacheDir := some cache }) "lib" dir with
         | .error e => throw (IO.userError e)
@@ -196,7 +196,7 @@ def grailGroup : Group where
         -- does not invent counters). The build files import Grail/Prelude, but the jobs
         -- import only this leaf module, so config reading cannot warm what they look up.
         let one : List (String × String) :=
-          [("grail.wiz", "import Grail\ndef package : Package := Package.new \"one\"\n  |> Package.lib \"mylib\" \"src\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
+          [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"one\"\n  |> Grail.Package.lib \"mylib\" \"src\"\n  |> Grail.Package.check \"app\" \"app.wiz\"\n"),
            ("src/Leaf.wiz", "-- a leaf module: no imports\n"),
            ("app.wiz", "import Leaf\n")]
         let statsCache ← IO.FS.createTempDir
@@ -268,7 +268,7 @@ def grailGroup : Group where
         if ← tmp.pathExists then checkEq 0 (← tmp.readDir).size },
     { name := "an executable: build (check, IR and C in one job), object, link", run := fun _ => do
         let tc : Toolchain := { (← toolchain) with cacheDir := some (← IO.FS.createTempDir) }
-        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"p\" |> Package.exe \"hello\" \"hello.wiz\"\n"),
+        let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Grail.Package := Grail.Package.new \"p\" |> Grail.Package.exe \"hello\" \"hello.wiz\"\n"),
                           ("hello.wiz", "import IO\ndef main : IO Unit := IO.println \"hello from grail\"\n")]
         let (s, ok) ← build dir tc
         if !ok then
