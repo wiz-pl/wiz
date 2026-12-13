@@ -194,7 +194,7 @@ import Deriving
 structure Point where
   x : Nat
   y : Nat
-  deriving Repr
+  deriving Text.Repr
 
 def origin : Point := ⟨0, 0⟩                -- `Point.mk 0 0`, from the expected type
 def p : Point := Point.mk (y := 4) (x := 3)  -- named arguments, in any order
@@ -202,7 +202,7 @@ def p : Point := Point.mk (y := 4) (x := 3)  -- named arguments, in any order
 
 -- update a copy, and take a structure apart with a pattern
 def shiftRight (q : Point) : Point := { q with x := q.x + 1 }
-#eval Repr.repr (shiftRight p)               -- "Point.mk 4 4"
+#eval Text.Repr.repr (shiftRight p)               -- "Point.mk 4 4"
 
 def manhattan (q : Point) : Nat :=
   let ⟨a, b⟩ := q
@@ -242,7 +242,7 @@ class Describe (A : Type) where
 instance : Describe Bool where
   describe := fun b => if b then "yes" else "no"
 instance : Describe Nat where
-  describe := fun n => Nat.repr n
+  describe := fun n => Text.Nat.repr n
 -- an instance that needs another instance
 instance {A : Type} [Describe A] : Describe (List A) where
   describe := fun xs => match xs with

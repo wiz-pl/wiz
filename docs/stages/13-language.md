@@ -1148,7 +1148,7 @@ def o : Out := Out.mk (In.mk 1 2) 3
 #eval o |>.n                              -- 3: the projection `o.n`
 #eval o |>.i.x                            -- 1: the same as `o.i.x`
 
-#eval List.length (List.map (· + 1) [1, 2, 3])   -- 3: `(· + 1)` is `fun x => x + 1`
+#eval List.length (Text.List.map (· + 1) [1, 2, 3])   -- 3: `(· + 1)` is `fun x => x + 1`
 def mul : Nat → Nat → Nat := (· * ·)             -- two holes, two parameters
 #eval mul 3 4                                    -- 12
 

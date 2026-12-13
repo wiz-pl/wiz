@@ -1809,7 +1809,7 @@ import Encoding
 def toBytes : List Char → List Word.U8
   | .nil => .nil
   | .cons c cs => .cons (Word.U8.ofNat (Char.code c)) (toBytes cs)
-def bytes (s : String) : List Word.U8 := toBytes (String.chars s)
+def bytes (s : String) : List Word.U8 := toBytes (Text.String.chars s)
 
 def hexOf (r : Except String (List Word.U8)) : String := match r with
   | .ok bs => Encoding.hexEncode bs

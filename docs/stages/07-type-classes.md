@@ -75,9 +75,9 @@ inductive Shape where
 inductive Tree (A : Type) where
   | leaf
   | node (l : Tree A) (x : A) (r : Tree A)
-  deriving Repr, BEq, Inhabited
-#eval Repr.repr (Tree.node .leaf 1 .leaf)    -- "Tree.node Tree.leaf 1 Tree.leaf"
-deriving instance Repr for Shape             -- after the fact
+  deriving Text.Repr, Text.BEq, Text.Inhabited
+#eval Text.Repr.repr (Tree.node .leaf 1 .leaf)    -- "Tree.node Tree.leaf 1 Tree.leaf"
+deriving instance Text.Repr for Shape             -- after the fact
 ```
 
 * **Command macros.** `attribute [macro command.k] f` with `f : CommandMacro :=
@@ -137,11 +137,11 @@ import Deriving
 structure Pos where
   n : Nat
   h : Nat.lt 0 n = Bool.true
-  deriving Repr, BEq
-#eval Repr.repr (Pos.mk 3 (refl Bool.true))   -- "Pos.mk 3 _"
+  deriving Text.Repr, Text.BEq
+#eval Text.Repr.repr (Pos.mk 3 (refl Bool.true))   -- "Pos.mk 3 _"
 inductive Box.{u} (A : Type u) where          -- Box : Type u → Type u (inferred)
   | mk (x : A)
-  deriving Repr, BEq, Inhabited
+  deriving Text.Repr, Text.BEq, Text.Inhabited
 ```
 
 * **Proof fields.** `FieldView` says whether a field is a **proof** (its type is a

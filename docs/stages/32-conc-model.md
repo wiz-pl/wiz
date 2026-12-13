@@ -52,7 +52,7 @@ def counter : Conc Nat Nat := do
   Conc.take d2;
   Conc.take c
 
-#eval Conc.Res.show Nat.repr (Conc.runRR 0 100 counter)
+#eval Conc.Res.show Text.Nat.repr (Conc.runRR 0 100 counter)
 ```
 
 The result has the outcome, the MVars, the script that was followed and a trace, one
@@ -122,8 +122,8 @@ def lostUpdate : Conc Nat Nat := do
   Conc.take d2;
   Conc.take c
 
-#eval Conc.Outcome.show Nat.repr (Conc.runRR 0 100 lostUpdate).outcome    -- "done 2"
-#eval Conc.Report.show Nat.repr
+#eval Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 100 lostUpdate).outcome    -- "done 2"
+#eval Conc.Report.show Text.Nat.repr
   (Conc.check (Conc.Cfg.mk 0 100 1000) lostUpdate (Conc.returns (fun v => Nat.beq v 2)))
   -- "failed on run 5: done 1", then the script [0, 0, 0, 0, 0, 1, 1, 1, 1, 0, …] and the trace
 ```
@@ -151,8 +151,8 @@ def lockOrder : Conc Nat Nat := do
   Conc.put a x;
   Conc.take d
 
-#eval Conc.Outcome.show Nat.repr (Conc.runRR 0 100 lockOrder).outcome     -- "done 0"
-#eval Conc.Report.show Nat.repr (Conc.findDeadlock (Conc.Cfg.mk 0 100 1000) lockOrder)
+#eval Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 100 lockOrder).outcome     -- "done 0"
+#eval Conc.Report.show Text.Nat.repr (Conc.findDeadlock (Conc.Cfg.mk 0 100 1000) lockOrder)
   -- "failed on run 19: deadlock (blocked: 0, 1)", script [0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1]
 ```
 
