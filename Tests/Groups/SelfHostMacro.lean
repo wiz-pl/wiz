@@ -171,20 +171,20 @@ def listLitPatternNestedMatch : String :=
   "def setSwitch (l : List String) (n : String) : List String := l\n" ++
   "\n" ++
   "def longStep (st : S) (a : String) : S :=\n" ++
-  "  let body := match String.stripPrefix a \"--\" with\n" ++
+  "  let body := match Text.String.stripPrefix a \"--\" with\n" ++
   "    | .some b => b\n" ++
-  "    | .none => a match String.splitOn body \"=\" with\n" ++
+  "    | .none => a match Text.String.splitOn body \"=\" with\n" ++
   "      | .nil => {st with error := .some a}\n" ++
-  "      | [name] => match String.isEmpty name with\n" ++
+  "      | [name] => match Text.String.isEmpty name with\n" ++
   "        | .true => {st with error := .some a}\n" ++
   "        | .false => match findLong .nil name with\n" ++
   "          | .none => {st with error := .some (\"--\" ++ name)}\n" ++
   "          | .some f => match f with\n" ++
   "            | .false => {st with parsed := setSwitch st.parsed name}\n" ++
   "            | .true => {st with parsed := setSwitch st.parsed name}\n" ++
-  "      | .cons name (.cons v more) => match String.isEmpty name with\n" ++
+  "      | .cons name (.cons v more) => match Text.String.isEmpty name with\n" ++
   "        | .true => {st with error := .some a}\n" ++
-  "        | .false => {st with parsed := setSwitch st.parsed (String.intercalate \"=\" (.cons v more))}\n"
+  "        | .false => {st with parsed := setSwitch st.parsed (Text.String.intercalate \"=\" (.cons v more))}\n"
 
 /-- Both frontends accept `src`; unlike `selfhostAgrees`, a self-hosted **parse** error
 (the frontend prefixes it `parse`) counts as a rejection. -/
