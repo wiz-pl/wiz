@@ -32,7 +32,7 @@ def kindList (f : Scry.Schema.Facts) : String :=
 /-- The node kinds at a path `Facts.nodeF id` then `nodeKind`. -/
 def focusedKinds (f : Scry.Schema.Facts) (id : Nat) : String :=
   Text.String.intercalate "," (Scry.Optics.Fold.toList
-    (Scry.Optics.Fold.mapGetter (Scry.CstOptics.Facts.nodeF (Scry.Schema.nodeId id)) Scry.Cst.nodeKind) f)
+    (Scry.Optics.Fold.mapGetter (Scry.CstOptics.Facts.nodeF (Scry.Schema.nodeId id)) Scry.CstOptics.Cst.nodeKind) f)
 
 /-- Tuples as `a-b,c-d`. -/
 def showTuples (ts : List (List Nat)) : String :=
@@ -104,8 +104,8 @@ def showTuples (ts : List (List Nat)) : String :=
   | .error e => "native: " ++ e
   | .ok f =>
     let s := Scry.CstStore.ofFacts f;
-    "native " ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstStore.nodesF s)
-      ++ "/" ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstStore.edgesF s)
+    "native " ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstOptics.CstStore.nodesF s)
+      ++ "/" ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstOptics.CstStore.edgesF s)
       ++ "/" ++ Text.Nat.repr (Scry.Optics.Fold.length Scry.CstStore.relationsF s)
 #eval "pt " ++ Text.Nat.repr (Scry.PointsTo.ptVarCount Scry.OpticsExamples.demoPt)
   ++ "/" ++ Text.Nat.repr (Scry.PointsTo.ptLocCount Scry.OpticsExamples.demoPt)
