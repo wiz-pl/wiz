@@ -12,27 +12,27 @@ output, and `tests/codegen.wiz` fails when it is out of date.
 
 What the generated module holds:
 
-* `C.Kind`: one constructor per **concrete named** node kind (`expression`,
+* `C.Schema.Kind`: one constructor per **concrete named** node kind (`expression`,
   `_declarator` and the other supertypes are not constructors: no node has them).
-  `C.Kind.sym` is the generated ordinal in `U16`, `C.Kind.idx` the same in `U32`; the
+  `C.Schema.Kind.sym` is the generated ordinal in `U16`, `C.Schema.Kind.idx` the same in `U32`; the
   tree-sitter shim will check them against `ts_language_symbol_name` at load time.
-  `C.Kind.ofName` / `C.Kind.ofIdx` are the way back, for the JSON loader and the
+  `C.Schema.Kind.ofName` / `C.Schema.Kind.ofIdx` are the way back, for the JSON loader and the
   native store's kind column.
-* `C.Field`: one constructor per field name, with `name`, `idx` and `ofName`; `end`
+* `C.Schema.Field`: one constructor per field name, with `name`, `idx` and `ofName`; `end`
   and other reserved words get a trailing `_` (the printed `name` is unchanged).
-* `C.Supertype`, with `name` and `subtypes`: the grammar's supertypes, expanded to
-  concrete `C.Kind`s (so a field typed `expression` becomes a list of node kinds).
-* `C.NodeId (k : C.Kind)`, `C.FieldId (f : C.Field)`, `C.AnyNode` and
-  `C.Edge src f dst`: typed ids. `C.NodeId`'s index is phantom (22e), so it erases to
+* `C.Schema.Supertype`, with `name` and `subtypes`: the grammar's supertypes, expanded to
+  concrete `C.Schema.Kind`s (so a field typed `expression` becomes a list of node kinds).
+* `C.Schema.NodeId (k : C.Schema.Kind)`, `C.Schema.FieldId (f : C.Schema.Field)`, `C.Schema.AnyNode` and
+  `C.Schema.Edge src f dst`: typed ids. `C.Schema.NodeId`'s index is phantom (22e), so it erases to
   the `U32` row index; the kind is checked at compile time, not at run time.
-* `C.FieldSpec` and `C.fields : C.Kind → List C.FieldSpec`: each field's cardinality
-  (`required`, `multiple`) and its **allowed concrete child kinds**. `C.allows k f c`
+* `C.Schema.FieldSpec` and `C.Schema.fields : C.Schema.Kind → List C.Schema.FieldSpec`: each field's cardinality
+  (`required`, `multiple`) and its **allowed concrete child kinds**. `C.Schema.allows k f c`
   is the runtime check for a typed traversal. Every accessor is partial in spirit:
   tree-sitter trees can hold `ERROR`/`MISSING` nodes anywhere (design §4.2's honest
   limit), so an accessor over a store returns `Option`.
 
 The module only depends on `Word`; it is pure, so the generator itself is testable
-without the shim. `C.Kind.sym` is an ordinal of the *file order* of `node-types.json`,
+without the shim. `C.Schema.Kind.sym` is an ordinal of the *file order* of `node-types.json`,
 not tree-sitter's symbol id: the grammar's generated `parser.c` assigns those, and the
 shim (S1, remaining) reports them so a load-time check can compare the two.
 -/
@@ -204,11 +204,11 @@ def Scry.Codegen.ident (s : String) : String :=
   | .true => t ++ "_"
   | .false => t
 
-/-- Field names that would collide with the generated `C.Field` accessors. -/
+/-- Field names that would collide with the generated `C.Schema.Field` accessors. -/
 def Scry.Codegen.fieldReserved : List String := ["name"]
 
 /-- The Wiz constructor name for a field: `Scry.Codegen.ident`, plus a trailing `_` for a name
-that collides with an accessor (`name` → `name_`, whose `C.Field.name` is "name"). -/
+that collides with an accessor (`name` → `name_`, whose `C.Schema.Field.name` is "name"). -/
 def Scry.Codegen.fieldIdent (s : String) : String :=
   let t := Scry.Codegen.ident s;
   match Text.String.elem s Scry.Codegen.fieldReserved with
@@ -247,39 +247,39 @@ def Scry.Codegen.listSrc (xs : List String) : String := Scry.Codegen.listSrcGo 4
 
 -- ## Rendering
 
-/-- `C.Kind`'s constructors. -/
+/-- `C.Schema.Kind`'s constructors. -/
 def Scry.Codegen.renderKindCtors (kinds : List String) : List String :=
   Text.List.map (fun k => "  | " ++ Scry.Codegen.ident k) kinds
 
-/-- `C.Kind.name`'s equations. -/
+/-- `C.Schema.Kind.name`'s equations. -/
 def Scry.Codegen.renderKindNames (kinds : List String) : List String :=
   Text.List.map (fun k => "  | ." ++ Scry.Codegen.ident k ++ " => \"" ++ k ++ "\"") kinds
 
-/-- `C.Kind.sym`'s equations. -/
+/-- `C.Schema.Kind.sym`'s equations. -/
 def Scry.Codegen.renderKindSyms (kinds : List String) : List String :=
   Scry.Codegen.indexed (fun i k => "  | ." ++ Scry.Codegen.ident k ++ " => U16.ofNat " ++ Text.Nat.repr i) kinds
 
-/-- `C.Kind.ofIdx`'s equations, as `(index, constructor)`. -/
+/-- `C.Schema.Kind.ofIdx`'s equations, as `(index, constructor)`. -/
 def Scry.Codegen.renderKindOfIdx (kinds : List String) : List String :=
   Scry.Codegen.indexed (fun i k => "  | " ++ Text.Nat.repr i ++ " => .some ." ++ Scry.Codegen.ident k) kinds
 
-/-- `C.Kind.ofName`'s equations. -/
+/-- `C.Schema.Kind.ofName`'s equations. -/
 def Scry.Codegen.renderKindOfName (kinds : List String) : List String :=
   Text.List.map (fun k => "  | \"" ++ k ++ "\" => .some ." ++ Scry.Codegen.ident k) kinds
 
-/-- `C.Field`'s constructors. -/
+/-- `C.Schema.Field`'s constructors. -/
 def Scry.Codegen.renderFieldCtors (fields : List String) : List String :=
   Text.List.map (fun f => "  | " ++ Scry.Codegen.fieldIdent f) fields
 
-/-- `C.Field.name`'s equations. -/
+/-- `C.Schema.Field.name`'s equations. -/
 def Scry.Codegen.renderFieldNames (fields : List String) : List String :=
   Text.List.map (fun f => "  | ." ++ Scry.Codegen.fieldIdent f ++ " => \"" ++ f ++ "\"") fields
 
-/-- `C.Field.idx`'s equations. -/
+/-- `C.Schema.Field.idx`'s equations. -/
 def Scry.Codegen.renderFieldIdxs (fields : List String) : List String :=
   Scry.Codegen.indexed (fun i f => "  | ." ++ Scry.Codegen.fieldIdent f ++ " => Word.U32.ofNat " ++ Text.Nat.repr i) fields
 
-/-- `C.Field.ofName`'s equations. -/
+/-- `C.Schema.Field.ofName`'s equations. -/
 def Scry.Codegen.renderIfChainGo (mk : String → String) : List String → List String
   | .nil => .nil
   | .cons n rest => List.append
@@ -292,15 +292,15 @@ available in Wiz, so `ofName` is an if chain. -/
 def Scry.Codegen.renderIfChain (mk : String → String) (names : List String) : List String :=
   List.append (Scry.Codegen.renderIfChainGo mk names) ["else .none"]
 
-/-- One `C.FieldSpec`: `.field`, `required`, `multiple`, allowed kinds. -/
+/-- One `C.Schema.FieldSpec`: `.field`, `required`, `multiple`, allowed kinds. -/
 def Scry.Codegen.renderFieldSpec (types : List Scry.Codegen.NtType) (kinds : List String)
     (f : Scry.Codegen.NtField) : String :=
   let ks := Scry.Codegen.expand types kinds f.types;
-  "      C.FieldSpec.mk C.Field." ++ Scry.Codegen.fieldIdent f.name ++ " "
+  "      C.Schema.FieldSpec.mk C.Schema.Field." ++ Scry.Codegen.fieldIdent f.name ++ " "
     ++ Scry.Codegen.boolSrc f.required ++ " " ++ Scry.Codegen.boolSrc f.multiple ++ " "
-    ++ Scry.Codegen.listSrc (Text.List.map (fun k => "C.Kind." ++ Scry.Codegen.ident k) ks)
+    ++ Scry.Codegen.listSrc (Text.List.map (fun k => "C.Schema.Kind." ++ Scry.Codegen.ident k) ks)
 
-/-- A kind's `C.fields` equation. -/
+/-- A kind's `C.Schema.fields` equation. -/
 def Scry.Codegen.renderKindFields (types : List Scry.Codegen.NtType) (kinds : List String)
     (t : Scry.Codegen.NtType) : List String :=
   match t.fields with
@@ -311,12 +311,12 @@ def Scry.Codegen.renderKindFields (types : List Scry.Codegen.NtType) (kinds : Li
         (Scry.Codegen.commaLines (Text.List.map (Scry.Codegen.renderFieldSpec types kinds) t.fields))
         ["    ]"])
 
-/-- A supertype's `C.Supertype.subtypes` equation. -/
+/-- A supertype's `C.Schema.Supertype.subtypes` equation. -/
 def Scry.Codegen.renderSupertypeSubs (types : List Scry.Codegen.NtType) (kinds : List String)
     (t : Scry.Codegen.NtType) : String :=
   let ks := Scry.Codegen.expand types kinds t.subtypes;
   "  | ." ++ Scry.Codegen.ident t.name ++ " => "
-    ++ Scry.Codegen.listSrc (Text.List.map (fun k => "C.Kind." ++ Scry.Codegen.ident k) ks)
+    ++ Scry.Codegen.listSrc (Text.List.map (fun k => "C.Schema.Kind." ++ Scry.Codegen.ident k) ks)
 
 /-- The whole generated module. -/
 def Scry.Codegen.generate (j : Json) : Except String String :=
@@ -335,128 +335,128 @@ def Scry.Codegen.generate (j : Json) : Except String String :=
       "(a real excerpt of tree-sitter-c, 132 named entries). **Do not edit**: rerun",
       "`grail run scry-schema -- grammars/tree-sitter-c/node-types.json`, or",
       "`grail build schema`. `tests/codegen.wiz` fails when this file is stale.", "",
-      "`C.Kind` has one constructor per concrete named node kind; `C.Kind.sym` is the",
-      "generated ordinal (`U16`) and `C.Kind.idx` the same in `U32`, so a kind can index",
+      "`C.Schema.Kind` has one constructor per concrete named node kind; `C.Schema.Kind.sym` is the",
+      "generated ordinal (`U16`) and `C.Schema.Kind.idx` the same in `U32`, so a kind can index",
       "the native store's column. The tree-sitter shim checks `sym` against"];
-    let docB := ["`ts_language_symbol_name` when it lands. `C.fields` gives each field's",
-      "cardinality and allowed **concrete** kinds (supertypes expanded); `C.allows` is",
-      "the runtime check. Typed ids (`C.NodeId k`, `C.FieldId f`, `C.Edge`) carry the",
+    let docB := ["`ts_language_symbol_name` when it lands. `C.Schema.fields` gives each field's",
+      "cardinality and allowed **concrete** kinds (supertypes expanded); `C.Schema.allows` is",
+      "the runtime check. Typed ids (`C.Schema.NodeId k`, `C.Schema.FieldId f`, `C.Schema.Edge`) carry the",
       "kind/field in the type only (phantom, 22e). Every tree may contain ERROR/MISSING",
       "nodes, so accessors over a store are `Option` (design §4.2).", "-/", "",
-      "import Word", "import Text", "", "inductive C.Kind where"];
+      "import Word", "import Text", "", "inductive C.Schema.Kind where"];
     let kindLines := Scry.Codegen.renderKindCtors kinds;
     let kindRest := List.append
       ["", "/-- The node kind's grammar name (`call_expression`, …). -/",
-       "def C.Kind.name : C.Kind → String"]
+       "def C.Schema.Kind.name : C.Schema.Kind → String"]
       (List.append (Scry.Codegen.renderKindNames kinds)
       (List.append
         ["", "/-- The generated symbol ordinal in 16 bits (checked against tree-sitter's",
-         "symbol id when the shim lands). -/", "def C.Kind.sym : C.Kind → U16"]
+         "symbol id when the shim lands). -/", "def C.Schema.Kind.sym : C.Schema.Kind → U16"]
       (List.append (Scry.Codegen.renderKindSyms kinds)
       (List.append
         ["", "/-- The generated symbol ordinal in 32 bits, to index a native kind column. -/",
-         "def C.Kind.idx (k : C.Kind) : U32 := Word.U32.ofNat (Word.UIntN.toNat (C.Kind.sym k))", "",
+         "def C.Schema.Kind.idx (k : C.Schema.Kind) : U32 := Word.U32.ofNat (Word.UIntN.toNat (C.Schema.Kind.sym k))", "",
          "/-- The kind with generated ordinal `i`, if any. -/",
-         "def C.Kind.ofIdx (i : Nat) : Option C.Kind := match i with"]
+         "def C.Schema.Kind.ofIdx (i : Nat) : Option C.Schema.Kind := match i with"]
       (List.append (Scry.Codegen.renderKindOfIdx kinds)
       (List.append
         ["  | _ => .none", "", "/-- The kind with generated ordinal `i`, if any. -/",
-         "def C.Kind.ofSym (i : U16) : Option C.Kind := C.Kind.ofIdx (Word.UIntN.toNat i)", "",
+         "def C.Schema.Kind.ofSym (i : U16) : Option C.Schema.Kind := C.Schema.Kind.ofIdx (Word.UIntN.toNat i)", "",
          "/-- The kind with generated ordinal `i`, if any. -/",
-         "def C.Kind.ofU32 (i : U32) : Option C.Kind := C.Kind.ofIdx (Word.UIntN.toNat i)", "",
+         "def C.Schema.Kind.ofU32 (i : U32) : Option C.Schema.Kind := C.Schema.Kind.ofIdx (Word.UIntN.toNat i)", "",
          "/-- The kind named `s`, if the grammar has it. -/",
-         "def C.Kind.ofName (s : String) : Option C.Kind :="]
-      (List.append (Scry.Codegen.renderIfChain (fun n => "C.Kind." ++ Scry.Codegen.ident n) kinds)
+         "def C.Schema.Kind.ofName (s : String) : Option C.Schema.Kind :="]
+      (List.append (Scry.Codegen.renderIfChain (fun n => "C.Schema.Kind." ++ Scry.Codegen.ident n) kinds)
       (List.append
         ["", "",
          "/-- Kind equality, by generated ordinal. -/",
-         "def C.Kind.beq (a b : C.Kind) : Bool :=",
-         "  Nat.beq (Word.UIntN.toNat (C.Kind.sym a)) (Word.UIntN.toNat (C.Kind.sym b))", "",
+         "def C.Schema.Kind.beq (a b : C.Schema.Kind) : Bool :=",
+         "  Nat.beq (Word.UIntN.toNat (C.Schema.Kind.sym a)) (Word.UIntN.toNat (C.Schema.Kind.sym b))", "",
          "/-- The number of generated node kinds. -/",
-         "def C.kindCount : Nat := " ++ Text.Nat.repr (List.length kinds)]
+         "def C.Schema.kindCount : Nat := " ++ Text.Nat.repr (List.length kinds)]
         .nil))))))));
     let fieldLines := List.append
-      ["", "inductive C.Field where"]
+      ["", "inductive C.Schema.Field where"]
       (List.append (Scry.Codegen.renderFieldCtors fieldNames)
       (List.append
         ["", "/-- The field's tree-sitter name (`declarator`, `body`, …). -/",
-         "def C.Field.name : C.Field → String"]
+         "def C.Schema.Field.name : C.Schema.Field → String"]
       (List.append (Scry.Codegen.renderFieldNames fieldNames)
       (List.append
         ["", "/-- The generated field ordinal (`U32`). -/",
-         "def C.Field.idx : C.Field → U32"]
+         "def C.Schema.Field.idx : C.Schema.Field → U32"]
       (List.append (Scry.Codegen.renderFieldIdxs fieldNames)
       (List.append
         ["", "/-- The field named `s`, if the grammar has it. -/",
-         "def C.Field.ofName (s : String) : Option C.Field :="]
-      (List.append (Scry.Codegen.renderIfChain (fun n => "C.Field." ++ Scry.Codegen.fieldIdent n) fieldNames)
+         "def C.Schema.Field.ofName (s : String) : Option C.Schema.Field :="]
+      (List.append (Scry.Codegen.renderIfChain (fun n => "C.Schema.Field." ++ Scry.Codegen.fieldIdent n) fieldNames)
       (List.append
         ["", "", "/-- The field with generated ordinal `i`, if any. -/",
-         "def C.Field.ofIdx (i : Nat) : Option C.Field := match i with"]
+         "def C.Schema.Field.ofIdx (i : Nat) : Option C.Schema.Field := match i with"]
       (List.append (Scry.Codegen.indexed (fun i f => "  | " ++ Text.Nat.repr i ++ " => .some ."
           ++ Scry.Codegen.fieldIdent f) fieldNames)
       (List.append
         ["  | _ => .none", "", "/-- The field with generated ordinal `i`, if any. -/",
-         "def C.Field.ofU32 (i : U32) : Option C.Field := C.Field.ofIdx (Word.UIntN.toNat i)", "",
+         "def C.Schema.Field.ofU32 (i : U32) : Option C.Schema.Field := C.Schema.Field.ofIdx (Word.UIntN.toNat i)", "",
          "/-- Field equality, by generated ordinal. -/",
-         "def C.Field.beq (a b : C.Field) : Bool :=",
-         "  Nat.beq (Word.UIntN.toNat (C.Field.idx a)) (Word.UIntN.toNat (C.Field.idx b))", "",
+         "def C.Schema.Field.beq (a b : C.Schema.Field) : Bool :=",
+         "  Nat.beq (Word.UIntN.toNat (C.Schema.Field.idx a)) (Word.UIntN.toNat (C.Schema.Field.idx b))", "",
          "/-- The number of generated fields. -/",
-         "def C.fieldCount : Nat := " ++ Text.Nat.repr (List.length fieldNames)]
+         "def C.Schema.fieldCount : Nat := " ++ Text.Nat.repr (List.length fieldNames)]
         .nil))))))))));
     let superLines := List.append
-      ["", "inductive C.Supertype where"]
+      ["", "inductive C.Schema.Supertype where"]
       (List.append (Scry.Codegen.renderKindCtors superNames)
       (List.append
         ["", "/-- The supertype's grammar name. -/",
-         "def C.Supertype.name : C.Supertype → String"]
+         "def C.Schema.Supertype.name : C.Schema.Supertype → String"]
       (List.append (Scry.Codegen.renderKindNames superNames)
       (List.append
         ["", "/-- Its concrete subtypes (transitively; supertypes are not node kinds). -/",
-         "def C.Supertype.subtypes : C.Supertype → List C.Kind"]
+         "def C.Schema.Supertype.subtypes : C.Schema.Supertype → List C.Schema.Kind"]
       (List.append (Text.List.map (Scry.Codegen.renderSupertypeSubs types kinds) supers)
       (List.append
         ["", "/-- The supertype named `s`, if the grammar has it. -/",
-         "def C.Supertype.ofName (s : String) : Option C.Supertype :="]
-      (List.append (Scry.Codegen.renderIfChain (fun n => "C.Supertype." ++ Scry.Codegen.ident n) superNames)
+         "def C.Schema.Supertype.ofName (s : String) : Option C.Schema.Supertype :="]
+      (List.append (Scry.Codegen.renderIfChain (fun n => "C.Schema.Supertype." ++ Scry.Codegen.ident n) superNames)
       (List.append
         ["", "", "/-- The supertype with generated ordinal `i`, if any. -/",
-         "def C.Supertype.ofIdx (i : Nat) : Option C.Supertype := match i with"]
+         "def C.Schema.Supertype.ofIdx (i : Nat) : Option C.Schema.Supertype := match i with"]
       (List.append (Scry.Codegen.indexed (fun i t => "  | " ++ Text.Nat.repr i ++ " => .some ."
           ++ Scry.Codegen.ident t.name) supers)
         ["  | _ => .none", "", "/-- The number of generated supertypes. -/",
-         "def C.supertypeCount : Nat := " ++ Text.Nat.repr (List.length supers)])))))))));
+         "def C.Schema.supertypeCount : Nat := " ++ Text.Nat.repr (List.length supers)])))))))));
     let typedLines :=
       ["", "/-- A typed node id: the row index, with the kind in the type only (22e). -/",
-       "structure C.NodeId (k : C.Kind) where", "  n : U32", "",
+       "structure C.Schema.NodeId (k : C.Schema.Kind) where", "  n : U32", "",
        "/-- A typed field id: the field label's ordinal, with the field in the type only. -/",
-       "structure C.FieldId (f : C.Field) where", "  n : U32", "",
+       "structure C.Schema.FieldId (f : C.Schema.Field) where", "  n : U32", "",
        "/-- A node whose kind is known only at run time (a Σ of kind and row). -/",
-       "structure C.AnyNode where", "  kind : C.Kind", "  id : U32", "",
+       "structure C.Schema.AnyNode where", "  kind : C.Schema.Kind", "  id : U32", "",
        "/-- A typed edge: source kind, field label, target kind. -/",
-       "structure C.Edge (src : C.Kind) (f : C.Field) (dst : C.Kind) where", "  id : U32", "",
+       "structure C.Schema.Edge (src : C.Schema.Kind) (f : C.Schema.Field) (dst : C.Schema.Kind) where", "  id : U32", "",
        "/-- One field of one kind: its label, cardinality and allowed concrete kinds. -/",
-       "structure C.FieldSpec where", "  field : C.Field", "  required : Bool",
-       "  multiple : Bool", "  kinds : List C.Kind"];
+       "structure C.Schema.FieldSpec where", "  field : C.Schema.Field", "  required : Bool",
+       "  multiple : Bool", "  kinds : List C.Schema.Kind"];
     let specLines := List.append
       ["", "/-- Every field of a kind, in `node-types.json` order. `ERROR`/`MISSING` may",
-       "appear where a spec does not allow: check with `C.allows`. -/",
-       "def C.fields : C.Kind → List C.FieldSpec"]
+       "appear where a spec does not allow: check with `C.Schema.allows`. -/",
+       "def C.Schema.fields : C.Schema.Kind → List C.Schema.FieldSpec"]
       (Scry.Codegen.codegenConcatMap (Scry.Codegen.renderKindFields types kinds) concrete);
     let tailLines :=
       ["", "/-- The first spec of `f` in `specs`, if any. -/",
-       "def C.findSpec (f : C.Field) : List C.FieldSpec → Option C.FieldSpec",
+       "def C.Schema.findSpec (f : C.Schema.Field) : List C.Schema.FieldSpec → Option C.Schema.FieldSpec",
        "  | .nil => .none",
-       "  | .cons s rest => match C.Field.beq s.field f with",
+       "  | .cons s rest => match C.Schema.Field.beq s.field f with",
        "    | .true => .some s",
-       "    | .false => C.findSpec f rest", "",
+       "    | .false => C.Schema.findSpec f rest", "",
        "/-- The spec of field `f` on kind `k`, if the grammar has one. -/",
-       "def C.fieldSpec (k : C.Kind) (f : C.Field) : Option C.FieldSpec :=",
-       "  C.findSpec f (C.fields k)", "",
+       "def C.Schema.fieldSpec (k : C.Schema.Kind) (f : C.Schema.Field) : Option C.Schema.FieldSpec :=",
+       "  C.Schema.findSpec f (C.Schema.fields k)", "",
        "/-- Whether kind `k` allows field `f` to hold a child of kind `c`. -/",
-       "def C.allows (k : C.Kind) (f : C.Field) (c : C.Kind) : Bool := match C.fieldSpec k f with",
+       "def C.Schema.allows (k : C.Schema.Kind) (f : C.Schema.Field) (c : C.Schema.Kind) : Bool := match C.Schema.fieldSpec k f with",
        "  | .none => .false",
-       "  | .some s => Text.List.any (fun x => C.Kind.beq x c) s.kinds"];
+       "  | .some s => Text.List.any (fun x => C.Schema.Kind.beq x c) s.kinds"];
     let chunks := [docA, docB, kindLines, kindRest, fieldLines, superLines, typedLines,
       specLines, tailLines];
     .ok (Scry.Codegen.joinLines (Text.List.concat chunks))
