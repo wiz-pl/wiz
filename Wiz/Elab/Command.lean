@@ -2598,6 +2598,8 @@ partial def elabCommand (cmd : Syntax) : StateM (CommandState R) Unit := do
       | .const "Nat" _ => some 'n'
       | .const "UInt64" _ => some 'u'
       | .const "Float64" _ => some 'f'
+      | .const "IO.UInt64" _ => some 'u'
+      | .const "IO.Float64" _ => some 'f'
       | .const "String" _ => some 's'
       | .const "Bool" _ => some 'b'
       | .const "IO.Bytes" _ | .const "Std.Array" _ | .const "Std.Str" _ | .const "Std.StrMap" _ => some 'w'
@@ -3557,7 +3559,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     | some src =>
       let tyOf (k : RVal.FKind) (st : CommandState R) : Term R := match k with
         | .k 'n' => .const "Nat" []
-        | .k 'f' => .const "Float64" []
+        | .k 'f' => .const "IO.Float64" []
         | .k 's' => .const "String" []
         | .k 'b' => .const "Bool" []
         | .k 'y' => .const "IO.Bytes" []
@@ -3605,7 +3607,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
           let fty ← match t with
             | .int "_Bool" => pure (some "Bool")
             | .int _ => pure (some "Nat")
-            | .float _ => pure (some "Float64")
+            | .float _ => pure (some "IO.Float64")
             | .ptr (.int "char") | .ptr (.const (.int "char")) => pure (some "String")
             | .array (.int c) (some _) | .array (.const (.int c)) (some _) =>
               pure (if c == "char" || c == "unsigned char" || c == "signed char" then some "IO.Bytes" else none)
