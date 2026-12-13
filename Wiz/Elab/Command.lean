@@ -3804,6 +3804,8 @@ a proposition is not data (proofs are erased and all its proofs are definitional
             | .const "Nat" _ => some (.k 'n')
             | .const "UInt64" _ => some (.k 'u')
             | .const "Float64" _ => some (.k 'f')
+            | .const "IO.UInt64" _ => some (.k 'u')
+            | .const "IO.Float64" _ => some (.k 'f')
             | .const "String" _ => some (.k 's')
             | .const "Bool" _ => some (.k 'b')
             -- a byte array `char f[N]`: its size comes from the header
