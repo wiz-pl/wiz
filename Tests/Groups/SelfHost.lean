@@ -2015,63 +2015,63 @@ def selfhostLevelErrors (decls : List (String × String)) : IO Unit := do
 prelude has none). A 0-field type, 1/2/3-field structures, a recursive polymorphic
 inductive and an after-the-fact instance. -/
 def selfhostDeriving : String :=
-  "import Prelude\nclass BEq (A : Type) where\n  beq : A → A → Bool\n" ++
-  "instance : BEq Nat := BEq.mk Nat.beq\n" ++
+  "import Prelude\nclass Text.BEq (A : Type) where\n  beq : A → A → Bool\n" ++
+  "instance : Text.BEq Nat := Text.BEq.mk Nat.beq\n" ++
   "def Bool.beqEq : Bool → Bool → Bool\n  | .true, .true => .true\n  | .false, .false => .true\n" ++
-  "  | _, _ => .false\ninstance : BEq Bool := BEq.mk Bool.beqEq\n" ++
-  "inductive Zero where\n  | z\n  deriving BEq\n" ++
-  "structure One where\n  a : Nat\n  deriving BEq\n" ++
-  "structure Two where\n  a : Nat\n  b : Bool\n  deriving BEq\n" ++
-  "structure Three where\n  a : Nat\n  b : Bool\n  c : Nat\n  deriving BEq\n" ++
-  "inductive Tree (A : Type) where\n  | leaf\n  | node (l : Tree A) (x : A) (r : Tree A)\n  deriving BEq\n" ++
+  "  | _, _ => .false\ninstance : Text.BEq Bool := Text.BEq.mk Bool.beqEq\n" ++
+  "inductive Zero where\n  | z\n  deriving Text.BEq\n" ++
+  "structure One where\n  a : Nat\n  deriving Text.BEq\n" ++
+  "structure Two where\n  a : Nat\n  b : Bool\n  deriving Text.BEq\n" ++
+  "structure Three where\n  a : Nat\n  b : Bool\n  c : Nat\n  deriving Text.BEq\n" ++
+  "inductive Tree (A : Type) where\n  | leaf\n  | node (l : Tree A) (x : A) (r : Tree A)\n  deriving Text.BEq\n" ++
   "structure Box (A : Type) where\n  val : A\n" ++
-  "deriving instance BEq for Box\n" ++
-  "class Repr (A : Type) where\n  reprPrec : A → Nat → String\n" ++
-  "instance : Repr Nat := Repr.mk (fun n p => \"n\")\n" ++
-  "instance : Repr Bool := Repr.mk (fun b p => \"b\")\n" ++
-  "structure R2 where\n  a : Nat\n  b : Bool\n  deriving Repr\n" ++
-  "inductive RT where\n  | leaf\n  | node (l : RT) (x : Nat)\n  deriving Repr\n" ++
+  "deriving instance Text.BEq for Box\n" ++
+  "class Text.Repr (A : Type) where\n  reprPrec : A → Nat → String\n" ++
+  "instance : Text.Repr Nat := Text.Repr.mk (fun n p => \"n\")\n" ++
+  "instance : Text.Repr Bool := Text.Repr.mk (fun b p => \"b\")\n" ++
+  "structure R2 where\n  a : Nat\n  b : Bool\n  deriving Text.Repr\n" ++
+  "inductive RT where\n  | leaf\n  | node (l : RT) (x : Nat)\n  deriving Text.Repr\n" ++
   "def t1 : Tree Nat := Tree.node Tree.leaf 1 Tree.leaf\n" ++
   "def t2 : Tree Nat := Tree.node (Tree.node Tree.leaf 2 Tree.leaf) 1 Tree.leaf\n" ++
-  "#reduce BEq.beq Zero.z Zero.z\n" ++
-  "#reduce BEq.beq (One.mk 1) (One.mk 1)\n" ++
-  "#reduce BEq.beq (One.mk 1) (One.mk 2)\n" ++
-  "#reduce BEq.beq (Two.mk 1 .true) (Two.mk 1 .true)\n" ++
-  "#reduce BEq.beq (Two.mk 1 .true) (Two.mk 1 .false)\n" ++
-  "#reduce BEq.beq (Three.mk 1 .true 2) (Three.mk 1 .true 2)\n" ++
-  "#reduce BEq.beq (Three.mk 1 .true 2) (Three.mk 1 .false 2)\n" ++
-  "#reduce BEq.beq t1 t1\n" ++
-  "#reduce BEq.beq t1 t2\n" ++
-  "#reduce BEq.beq (Box.mk 3) (Box.mk 3)\n" ++
-  "#reduce BEq.beq (Box.mk 3) (Box.mk 4)\n" ++
+  "#reduce Text.BEq.beq Zero.z Zero.z\n" ++
+  "#reduce Text.BEq.beq (One.mk 1) (One.mk 1)\n" ++
+  "#reduce Text.BEq.beq (One.mk 1) (One.mk 2)\n" ++
+  "#reduce Text.BEq.beq (Two.mk 1 .true) (Two.mk 1 .true)\n" ++
+  "#reduce Text.BEq.beq (Two.mk 1 .true) (Two.mk 1 .false)\n" ++
+  "#reduce Text.BEq.beq (Three.mk 1 .true 2) (Three.mk 1 .true 2)\n" ++
+  "#reduce Text.BEq.beq (Three.mk 1 .true 2) (Three.mk 1 .false 2)\n" ++
+  "#reduce Text.BEq.beq t1 t1\n" ++
+  "#reduce Text.BEq.beq t1 t2\n" ++
+  "#reduce Text.BEq.beq (Box.mk 3) (Box.mk 3)\n" ++
+  "#reduce Text.BEq.beq (Box.mk 3) (Box.mk 4)\n" ++
   -- (`String.length` is `lib/Text.wiz`, which cannot be imported here: this program
-  -- declares its own `Repr`; the checks match `String.mk` and use `List.length`, both
+  -- declares its own `Text.Repr`; the checks match `String.mk` and use `List.length`, both
   -- in `Prelude`)
-  "#reduce (match Repr.reprPrec (R2.mk 1 .true) 0 with | .mk cs => Nat.beq (List.length cs) 9)\n" ++
-  "#reduce (match Repr.reprPrec (R2.mk 1 .true) 1024 with | .mk cs => Nat.beq (List.length cs) 11)\n" ++
-  "#reduce (match Repr.reprPrec (RT.node RT.leaf 1) 0 with | .mk cs => Nat.beq (List.length cs) 17)\n"
+  "#reduce (match Text.Repr.reprPrec (R2.mk 1 .true) 0 with | .mk cs => Nat.beq (List.length cs) 9)\n" ++
+  "#reduce (match Text.Repr.reprPrec (R2.mk 1 .true) 1024 with | .mk cs => Nat.beq (List.length cs) 11)\n" ++
+  "#reduce (match Text.Repr.reprPrec (RT.node RT.leaf 1) 0 with | .mk cs => Nat.beq (List.length cs) 17)\n"
 
 def selfhostDerivingExpected : String :=
-  "BEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\ninstBEqNat : (BEq Nat)\nBool.beqEq : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEqBool : (BEq Bool)\nZero : U0\nOne : U0\nOne.a : (x0 : One) → Nat\nTwo : U0\nTwo.a : (x0 : Two) → Nat\nTwo.b : (x0 : Two) → Bool\nThree : U0\nThree.a : (x0 : Three) → Nat\nThree.b : (x0 : Three) → Bool\nThree.c : (x0 : Three) → Nat\nTree : (x0 : U0) → U0\nBox : (x0 : U0) → U0\nBox.val : (x0 :0 U0) → (x1 : (Box x0)) → x0\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\ninstReprNat : (Repr Nat)\ninstReprBool : (Repr Bool)\nR2 : U0\nR2.a : (x0 : R2) → Nat\nR2.b : (x0 : R2) → Bool\nRT : U0\nt1 : (Tree Nat)\nt2 : (Tree Nat)\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n"
+  "Text.BEq : (x0 : U0) → U0\nText.BEq.beq : (x0 :0 U0) → (x1 : (Text.BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\ninstTextBEqNat : (Text.BEq Nat)\nBool.beqEq : (x0 : Bool) → (x1 : Bool) → Bool\ninstTextBEqBool : (Text.BEq Bool)\nZero : U0\nOne : U0\nOne.a : (x0 : One) → Nat\nTwo : U0\nTwo.a : (x0 : Two) → Nat\nTwo.b : (x0 : Two) → Bool\nThree : U0\nThree.a : (x0 : Three) → Nat\nThree.b : (x0 : Three) → Bool\nThree.c : (x0 : Three) → Nat\nTree : (x0 : U0) → U0\nBox : (x0 : U0) → U0\nBox.val : (x0 :0 U0) → (x1 : (Box x0)) → x0\nText.Repr : (x0 : U0) → U0\nText.Repr.reprPrec : (x0 :0 U0) → (x1 : (Text.Repr x0)) → (x2 : x0) → (x3 : Nat) → String\ninstTextReprNat : (Text.Repr Nat)\ninstTextReprBool : (Text.Repr Bool)\nR2 : U0\nR2.a : (x0 : R2) → Nat\nR2.b : (x0 : R2) → Bool\nRT : U0\nt1 : (Tree Nat)\nt2 : (Tree Nat)\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n"
 
 /-- (A11) The five classes `lib/Deriving.wiz` gives derivers to, declared in the file:
 the self-hosted prelude has no classes, so a `deriving` case writes them out. -/
 def derivingSelfHeader : String :=
-  "class Inhabited (A : Type) where\n  default : A\n" ++
-  "class BEq (A : Type) where\n  beq : A → A → Bool\n" ++
-  "class Repr (A : Type) where\n  reprPrec : A → Nat → String\n" ++
-  "class DecidableEq (A : Type) where\n  decide : A → A → Bool\n" ++
+  "class Text.Inhabited (A : Type) where\n  default : A\n" ++
+  "class Text.BEq (A : Type) where\n  beq : A → A → Bool\n" ++
+  "class Text.Repr (A : Type) where\n  reprPrec : A → Nat → String\n" ++
+  "class Text.DecidableEq (A : Type) where\n  decide : A → A → Bool\n" ++
   "inductive Ordering where\n  | lt\n  | eq\n  | gt\n" ++
   "class Compare (K : Type) where\n  compare : K → K → Ordering\n" ++
-  "instance : Inhabited Nat := Inhabited.mk 0\n" ++
-  "instance : Inhabited Bool := Inhabited.mk .false\n" ++
+  "instance : Text.Inhabited Nat := Text.Inhabited.mk 0\n" ++
+  "instance : Text.Inhabited Bool := Text.Inhabited.mk .false\n" ++
   "def Bool.beqE : Bool → Bool → Bool\n  | .true, .true => .true\n  | .false, .false => .true\n" ++
   "  | _, _ => .false\n" ++
-  "instance : BEq Nat := BEq.mk Nat.beq\ninstance : BEq Bool := BEq.mk Bool.beqE\n" ++
-  "instance : DecidableEq Nat := DecidableEq.mk Nat.beq\n" ++
-  "instance : DecidableEq Bool := DecidableEq.mk Bool.beqE\n" ++
-  "instance : Repr Nat := Repr.mk (fun n p => \"n\")\n" ++
-  "instance : Repr Bool := Repr.mk (fun b p => \"b\")\n" ++
+  "instance : Text.BEq Nat := Text.BEq.mk Nat.beq\ninstance : Text.BEq Bool := Text.BEq.mk Bool.beqE\n" ++
+  "instance : Text.DecidableEq Nat := Text.DecidableEq.mk Nat.beq\n" ++
+  "instance : Text.DecidableEq Bool := Text.DecidableEq.mk Bool.beqE\n" ++
+  "instance : Text.Repr Nat := Text.Repr.mk (fun n p => \"n\")\n" ++
+  "instance : Text.Repr Bool := Text.Repr.mk (fun b p => \"b\")\n" ++
   "def Nat.compare (a b : Nat) : Ordering :=\n  if Nat.lt a b then Ordering.lt else (if Nat.beq a b then Ordering.eq else Ordering.gt)\n" ++
   "instance : Compare Nat := Compare.mk Nat.compare\n" ++
   "def Bool.cmp : Bool → Bool → Ordering\n  | .false, .true => Ordering.lt\n  | .true, .false => Ordering.gt\n" ++
@@ -2083,7 +2083,7 @@ an `inductive` and on a `structure`, `deriving instance C for T`, several classe
 several types in one instance, and a built-in re-registered for another class with
 `attribute [deriver …]`. Every result is reduced. -/
 def selfhostDerivingTable : String :=
-  -- (the header declares its own `Repr`, so no `import Text`, which declares one: the
+  -- (the header declares its own `Text.Repr`, so no `import Text`, which declares one: the
   -- three display checks match `String.mk` and `List.length` instead of `String.length`)
   "import Prelude\n" ++ derivingSelfHeader ++
   "def ordIs (o : Ordering) : Nat := match o with\n  | .lt => 1\n  | .eq => 2\n  | .gt => 3\n" ++
@@ -2127,10 +2127,10 @@ def selfhostDerivingTable : String :=
 -- prints them (`3`, `1`, `2`), not the pre-E-K successor trees; the table is otherwise
 -- the derived instance names and signatures.
 def selfhostDerivingTableExpected : String :=
-  "Inhabited : (x0 : U0) → U0\nInhabited.default : (x0 :0 U0) → (x1 : (Inhabited x0)) → x0\nBEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\nDecidableEq : (x0 : U0) → U0\nDecidableEq.decide : (x0 :0 U0) → (x1 : (DecidableEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nOrdering : U0\nCompare : (x0 : U0) → U0\nCompare.compare : (x0 :0 U0) → (x1 : (Compare x0)) → (x2 : x0) → (x3 : x0) → Ordering\ninstInhabitedNat : (Inhabited Nat)\ninstInhabitedBool : (Inhabited Bool)\nBool.beqE : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEqNat : (BEq Nat)\ninstBEqBool : (BEq Bool)\ninstDecidableEqNat : (DecidableEq Nat)\ninstDecidableEqBool : (DecidableEq Bool)\ninstReprNat : (Repr Nat)\ninstReprBool : (Repr Bool)\nNat.compare : (x0 : Nat) → (x1 : Nat) → Ordering\ninstCompareNat : (Compare Nat)\nBool.cmp : (x0 : Bool) → (x1 : Bool) → Ordering\ninstCompareBool : (Compare Bool)\nordIs : (x0 : Ordering) → Nat\nColor : U0\nPoint : U0\nPoint.x : (x0 : Point) → Nat\nPoint.y : (x0 : Point) → Bool\nTree : (x0 : U0) → U0\nBox : (x0 : U0) → U0\nBox.val : (x0 :0 U0) → (x1 : (Box x0)) → x0\nOne : U0\nOne.a : (x0 : One) → Nat\nTwo : U0\nTwo.a : (x0 : Two) → Nat\nTwo.b : (x0 : Two) → Nat\nEq2 : (x0 : U0) → U0\nEq2.decide : (x0 :0 U0) → (x1 : (Eq2 x0)) → (x2 : x0) → (x3 : x0) → Bool\ninstEq2Nat : (Eq2 Nat)\nSwatch : U0\nt1 : (Tree Nat)\nt2 : (Tree Nat)\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#0, (tt, tt)))\n3\n1\n2\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#0, (tt, tt)))\n1\n3\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\n1\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n"
+  "Text.Inhabited : (x0 : U0) → U0\nText.Inhabited.default : (x0 :0 U0) → (x1 : (Text.Inhabited x0)) → x0\nText.BEq : (x0 : U0) → U0\nText.BEq.beq : (x0 :0 U0) → (x1 : (Text.BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nText.Repr : (x0 : U0) → U0\nText.Repr.reprPrec : (x0 :0 U0) → (x1 : (Text.Repr x0)) → (x2 : x0) → (x3 : Nat) → String\nText.DecidableEq : (x0 : U0) → U0\nText.DecidableEq.decide : (x0 :0 U0) → (x1 : (Text.DecidableEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nOrdering : U0\nCompare : (x0 : U0) → U0\nCompare.compare : (x0 :0 U0) → (x1 : (Compare x0)) → (x2 : x0) → (x3 : x0) → Ordering\ninstTextInhabitedNat : (Text.Inhabited Nat)\ninstTextInhabitedBool : (Text.Inhabited Bool)\nBool.beqE : (x0 : Bool) → (x1 : Bool) → Bool\ninstTextBEqNat : (Text.BEq Nat)\ninstTextBEqBool : (Text.BEq Bool)\ninstTextDecidableEqNat : (Text.DecidableEq Nat)\ninstTextDecidableEqBool : (Text.DecidableEq Bool)\ninstTextReprNat : (Text.Repr Nat)\ninstTextReprBool : (Text.Repr Bool)\nNat.compare : (x0 : Nat) → (x1 : Nat) → Ordering\ninstCompareNat : (Compare Nat)\nBool.cmp : (x0 : Bool) → (x1 : Bool) → Ordering\ninstCompareBool : (Compare Bool)\nordIs : (x0 : Ordering) → Nat\nColor : U0\nPoint : U0\nPoint.x : (x0 : Point) → Nat\nPoint.y : (x0 : Point) → Bool\nTree : (x0 : U0) → U0\nBox : (x0 : U0) → U0\nBox.val : (x0 :0 U0) → (x1 : (Box x0)) → x0\nOne : U0\nOne.a : (x0 : One) → Nat\nTwo : U0\nTwo.a : (x0 : Two) → Nat\nTwo.b : (x0 : Two) → Nat\nEq2 : (x0 : U0) → U0\nEq2.decide : (x0 :0 U0) → (x1 : (Eq2 x0)) → (x2 : x0) → (x3 : x0) → Bool\ninstEq2Nat : (Eq2 Nat)\nSwatch : U0\nt1 : (Tree Nat)\nt2 : (Tree Nat)\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#0, (tt, tt)))\n3\n1\n2\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#0, (tt, tt)))\n1\n3\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\n1\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n"
 
 /-- (A11) The deriver table's errors: a class with no deriver, a type a deriver rejects
-(an indexed family, an all-recursive constructor, a recursive field for `DecidableEq`), a
+(an indexed family, an all-recursive constructor, a recursive field for `Text.DecidableEq`), a
 deriver registered with the wrong arity, a registered deriver this frontend cannot run,
 and `deriving` on a `mutual` block. -/
 def selfhostDerivingNeg : String :=
@@ -2138,34 +2138,34 @@ def selfhostDerivingNeg : String :=
   "class Size (A : Type) where\n  size : A → Nat\n" ++
   "deriving instance Size for Nat\n" ++
   "inductive Vec (A : Type) : Nat → Type where\n" ++
-  "  | vnil : Vec A Nat.zero\n  | vcons (x : A) (xs : Vec A Nat.zero) : Vec A Nat.zero\n  deriving BEq\n" ++
-  "inductive L where\n  | nil\n  | cons (n : Nat) (t : L)\n  deriving DecidableEq\n" ++
-  "inductive R where\n  | mk (r : R)\n  deriving Inhabited\n" ++
+  "  | vnil : Vec A Nat.zero\n  | vcons (x : A) (xs : Vec A Nat.zero) : Vec A Nat.zero\n  deriving Text.BEq\n" ++
+  "inductive L where\n  | nil\n  | cons (n : Nat) (t : L)\n  deriving Text.DecidableEq\n" ++
+  "inductive R where\n  | mk (r : R)\n  deriving Text.Inhabited\n" ++
   "def myD (x y : String) : String := x\nattribute [deriver Foo] myD\n" ++
   "class Bar (A : Type) where\n  bar : A → Nat\n" ++
   "def myDeriver (n : String) : String := n\nattribute [deriver Bar] myDeriver\n" ++
   "deriving instance Bar for Nat\n" ++
-  "mutual\ninductive A where\n  | a\ninductive B where\n  | b (x : A)\n  deriving BEq\nend\n"
+  "mutual\ninductive A where\n  | a\ninductive B where\n  | b (x : A)\n  deriving Text.BEq\nend\n"
 
 def selfhostDerivingNegExpected : String :=
-  "Inhabited : (x0 : U0) → U0\nInhabited.default : (x0 :0 U0) → (x1 : (Inhabited x0)) → x0\nBEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\nDecidableEq : (x0 : U0) → U0\nDecidableEq.decide : (x0 :0 U0) → (x1 : (DecidableEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nOrdering : U0\nCompare : (x0 : U0) → U0\nCompare.compare : (x0 :0 U0) → (x1 : (Compare x0)) → (x2 : x0) → (x3 : x0) → Ordering\ninstInhabitedNat : (Inhabited Nat)\ninstInhabitedBool : (Inhabited Bool)\nBool.beqE : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEqNat : (BEq Nat)\ninstBEqBool : (BEq Bool)\ninstDecidableEqNat : (DecidableEq Nat)\ninstDecidableEqBool : (DecidableEq Bool)\ninstReprNat : (Repr Nat)\ninstReprBool : (Repr Bool)\nNat.compare : (x0 : Nat) → (x1 : Nat) → Ordering\ninstCompareNat : (Compare Nat)\nBool.cmp : (x0 : Bool) → (x1 : Bool) → Ordering\ninstCompareBool : (Compare Bool)\nSize : (x0 : U0) → U0\nSize.size : (x0 :0 U0) → (x1 : (Size x0)) → (x2 : x0) → Nat\nerror: no deriver for Size (register one with `attribute [deriver Size] f`)\nerror: deriving BEq for Vec: indexed families are not supported\nerror: deriving DecidableEq for L: DecidableEq is derived for an enumeration or a single-constructor record only, and L\nerror: deriving Inhabited for R: every constructor of R is recursive or has a proof field\nmyD : (x0 : String) → (x1 : String) → String\nerror: myD is not a deriver: it takes 2 arguments, expected one (String → MacroM (List Syntax))\nBar : (x0 : U0) → U0\nBar.bar : (x0 :0 U0) → (x1 : (Bar x0)) → (x2 : x0) → Nat\nmyDeriver : (x0 : String) → String\nerror: deriving Bar for Nat: entry-unsupported: the deriver myDeriver is a user declaration; this frontend has no elaboration-time evaluator (SH-2.1), so it cannot run it (the built-in derivers are deriveInhabited, deriveBEq, deriveRepr, deriveDecidableEq and deriveCompare)\nerror: deriving BEq for B: a mutual inductive is not supported (the host derives for the joint family, an indexed family); derive each member's instances by hand\n"
+  "Text.Inhabited : (x0 : U0) → U0\nText.Inhabited.default : (x0 :0 U0) → (x1 : (Text.Inhabited x0)) → x0\nText.BEq : (x0 : U0) → U0\nText.BEq.beq : (x0 :0 U0) → (x1 : (Text.BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nText.Repr : (x0 : U0) → U0\nText.Repr.reprPrec : (x0 :0 U0) → (x1 : (Text.Repr x0)) → (x2 : x0) → (x3 : Nat) → String\nText.DecidableEq : (x0 : U0) → U0\nText.DecidableEq.decide : (x0 :0 U0) → (x1 : (Text.DecidableEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nOrdering : U0\nCompare : (x0 : U0) → U0\nCompare.compare : (x0 :0 U0) → (x1 : (Compare x0)) → (x2 : x0) → (x3 : x0) → Ordering\ninstTextInhabitedNat : (Text.Inhabited Nat)\ninstTextInhabitedBool : (Text.Inhabited Bool)\nBool.beqE : (x0 : Bool) → (x1 : Bool) → Bool\ninstTextBEqNat : (Text.BEq Nat)\ninstTextBEqBool : (Text.BEq Bool)\ninstTextDecidableEqNat : (Text.DecidableEq Nat)\ninstTextDecidableEqBool : (Text.DecidableEq Bool)\ninstTextReprNat : (Text.Repr Nat)\ninstTextReprBool : (Text.Repr Bool)\nNat.compare : (x0 : Nat) → (x1 : Nat) → Ordering\ninstCompareNat : (Compare Nat)\nBool.cmp : (x0 : Bool) → (x1 : Bool) → Ordering\ninstCompareBool : (Compare Bool)\nSize : (x0 : U0) → U0\nSize.size : (x0 :0 U0) → (x1 : (Size x0)) → (x2 : x0) → Nat\nerror: no deriver for Size (register one with `attribute [deriver Size] f`)\nerror: deriving Text.BEq for Vec: indexed families are not supported\nerror: deriving Text.DecidableEq for L: Text.DecidableEq is derived for an enumeration or a single-constructor record only, and L\nerror: deriving Text.Inhabited for R: every constructor of R is recursive or has a proof field\nmyD : (x0 : String) → (x1 : String) → String\nerror: myD is not a deriver: it takes 2 arguments, expected one (String → MacroM (List Syntax))\nBar : (x0 : U0) → U0\nBar.bar : (x0 :0 U0) → (x1 : (Bar x0)) → (x2 : x0) → Nat\nmyDeriver : (x0 : String) → String\nerror: deriving Bar for Nat: entry-unsupported: the deriver myDeriver is a user declaration; this frontend has no elaboration-time evaluator (SH-2.1), so it cannot run it (the built-in derivers are deriveInhabited, deriveBEq, deriveRepr, deriveDecidableEq and deriveCompare)\nerror: deriving Text.BEq for B: a mutual inductive is not supported (the host derives for the joint family, an indexed family); derive each member's instances by hand\n"
 
 /-- (A11, D1) A user declaration whose *name* is a built-in deriver's spelling. The
-registry stores the declaration (`DeriverRef.user`), so `deriving BEq` must refuse with
+registry stores the declaration (`DeriverRef.user`), so `deriving Text.BEq` must refuse with
 `entry-unsupported`; it must not run the frontend's built-in `deriveBEq` body. The second
 half is the note's `myBEq` case (a user declaration that is not a built-in spelling). -/
 def selfhostDeriverUser : String :=
   "import Prelude\n" ++ derivingSelfHeader ++
   "def deriveBEq (T : String) : String := \"user\"\n" ++
-  "attribute [deriver BEq] deriveBEq\n" ++
-  "structure Hijack where\n  a : Nat\n  deriving BEq\n" ++
+  "attribute [deriver Text.BEq] deriveBEq\n" ++
+  "structure Hijack where\n  a : Nat\n  deriving Text.BEq\n" ++
   "def myBEq (T : String) : String := \"user\"\n" ++
-  "attribute [deriver Repr] myBEq\n" ++
-  "structure Hijack2 where\n  a : Nat\n  deriving Repr\n"
+  "attribute [deriver Text.Repr] myBEq\n" ++
+  "structure Hijack2 where\n  a : Nat\n  deriving Text.Repr\n"
 
 /-- (A11, D1) The user-deriver refusal: a code, and no derived instance. -/
 def selfhostDeriverUserExpected : String :=
-  "error: deriving BEq for Hijack: entry-unsupported: the deriver deriveBEq is a user declaration"
+  "error: deriving Text.BEq for Hijack: entry-unsupported: the deriver deriveBEq is a user declaration"
 
 /-- (A11, D6) The self-hosted driver's `check` reports a refused derivation at the
 command's position, in the host's message shape. -/
@@ -2177,14 +2177,14 @@ def selfhostDerivingSpanExpected : String :=
 
 /-- (A11) `deriving` rejects what it cannot do, with the message naming the class and the
 type (the command's offset, as every command's, becomes `file:line:col` in the driver's
-diagnostics): a field with no `BEq` instance, and a class with no deriver. -/
+diagnostics): a field with no `Text.BEq` instance, and a class with no deriver. -/
 def selfhostDerivingBad : String :=
-  "import Prelude\nclass BEq (A : Type) where\n  beq : A → A → Bool\n" ++
-  "structure Bad where\n  f : Nat → Nat\n  deriving BEq\n" ++
+  "import Prelude\nclass Text.BEq (A : Type) where\n  beq : A → A → Bool\n" ++
+  "structure Bad where\n  f : Nat → Nat\n  deriving Text.BEq\n" ++
   "class Size (A : Type) where\n  size : A → Nat\nderiving instance Size for Nat\n"
 
 def selfhostDerivingBadExpected : String :=
-  "BEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nerror: failed to synthesize an instance of (BEq ((((((((((((((((((?m0 x✝0) x✝1) j✝) i✝) xs✝) ih✝) rest✝) ihs✝) _) j✝) i✝) xs✝) ih✝) rest✝) ihs✝) _) a✝0) b✝0))\nSize : (x0 : U0) → U0\nSize.size : (x0 :0 U0) → (x1 : (Size x0)) → (x2 : x0) → Nat\nerror: no deriver for Size (register one with `attribute [deriver Size] f`)\n"
+  "Text.BEq : (x0 : U0) → U0\nText.BEq.beq : (x0 :0 U0) → (x1 : (Text.BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nerror: failed to synthesize an instance of (Text.BEq ((((((((((((((((((?m0 x✝0) x✝1) j✝) i✝) xs✝) ih✝) rest✝) ihs✝) _) j✝) i✝) xs✝) ih✝) rest✝) ihs✝) _) a✝0) b✝0))\nSize : (x0 : U0) → U0\nSize.size : (x0 :0 U0) → (x1 : (Size x0)) → (x2 : x0) → Nat\nerror: no deriver for Size (register one with `attribute [deriver Size] f`)\n"
 
 /-- (#422) Programs whose `match` (or `if`) scrutinee is closed and costly: `fib k n` doubles
 `n` `k` times by recursion (2^k calls). The scrutinee is an argument (`IO.println`, `f`), a
@@ -2681,12 +2681,12 @@ def ekTimingDefs : String :=
 /-- The timing program: both verdicts and the two times in nanoseconds. -/
 def ekTimingMain : String := ekTimingDefs ++
   "def main : IO Unit := do\n" ++
-  "  t0 ← Clock.monotonic;\n" ++
+  "  t0 ← Sys.Clock.monotonic;\n" ++
   "  IO.println (prfOk litWork);\n" ++
-  "  t1 ← Clock.monotonic;\n" ++
+  "  t1 ← Sys.Clock.monotonic;\n" ++
   "  IO.println (prfOk unaryWork);\n" ++
-  "  t2 ← Clock.monotonic;\n" ++
-  "  IO.println (String.append (IO.Nat.toString (Duration.sub t1 t0).ns) (String.append \" \" (IO.Nat.toString (Duration.sub t2 t1).ns)))\n"
+  "  t2 ← Sys.Clock.monotonic;\n" ++
+  "  IO.println (String.append (IO.Nat.toString (Sys.Duration.sub t1 t0).ns) (String.append \" \" (IO.Nat.toString (Sys.Duration.sub t2 t1).ns)))\n"
 
 /-- (E-K) The timing program's output: the equation holds both ways, and the literal path
 is at least ten times faster than the unary one (the ratio, not the times, is the claim,
@@ -4133,16 +4133,16 @@ def selfHostGroup : Group where
           s!"the built-in Repr body ran for the user declaration myBEq:\n{out}" },
     { name := "(A11) deriving: the Lean host and the self-hosted frontend agree on every form", run := fun _ =>
         derivingAgrees derivingSelfHeader [
-          -- (pinned difference) indexed `BEq` is derived by the host (a dependent motive)
+          -- (pinned difference) indexed `Text.BEq` is derived by the host (a dependent motive)
           -- and still rejected by this frontend; the rejection stays pinned by
           -- `selfhostDerivingNeg`, and the host's derivation by `=deriving`.
-          ("inductive D1 where\n  | a\n  | b\n  | c\n  deriving BEq\n", true),
-          ("structure D2 where\n  x : Nat\n  deriving BEq\n", true),
-          ("structure D3 where\n  x : Nat\n  b : Bool\nderiving instance BEq, Repr for D3\n", true),
-          ("structure D4 where\n  x : Nat\nstructure D5 where\n  x : Bool\nderiving instance BEq for D4, D5\n", true),
-          ("inductive D6 where\n  | a\n  deriving Inhabited, BEq, Repr, DecidableEq\n", true),
-          ("inductive L where\n  | nil\n  | cons (n : Nat) (t : L)\n  deriving DecidableEq\n", false),
-          ("inductive R where\n  | mk (r : R)\n  deriving Inhabited\n", false),
+          ("inductive D1 where\n  | a\n  | b\n  | c\n  deriving Text.BEq\n", true),
+          ("structure D2 where\n  x : Nat\n  deriving Text.BEq\n", true),
+          ("structure D3 where\n  x : Nat\n  b : Bool\nderiving instance Text.BEq, Text.Repr for D3\n", true),
+          ("structure D4 where\n  x : Nat\nstructure D5 where\n  x : Bool\nderiving instance Text.BEq for D4, D5\n", true),
+          ("inductive D6 where\n  | a\n  deriving Text.Inhabited, Text.BEq, Text.Repr, Text.DecidableEq\n", true),
+          ("inductive L where\n  | nil\n  | cons (n : Nat) (t : L)\n  deriving Text.DecidableEq\n", false),
+          ("inductive R where\n  | mk (r : R)\n  deriving Text.Inhabited\n", false),
           ("class Sz (A : Type) where\n  size : A → Nat\nderiving instance Sz for Nat\n", false),
           ("def myD (x y : String) : String := x\nattribute [deriver Foo] myD\n", false)] },
     { name := "(A11) a rejected derivation is reported at the command's line and column (D6)", run := fun _ =>
