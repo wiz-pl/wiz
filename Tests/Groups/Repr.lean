@@ -168,15 +168,15 @@ def r3RoundTrips : String × Nat := Id.run do
 /-- (22k) A type with a native representation, sealed, with a private constructor, in a
 module of its own: `W` is a byte, compiled as its bits. -/
 def sealNat8 : String := "import Word
-sealed inductive W where
+sealed inductive Nat8.W where
   | private mk (toNat : Nat)
-extern \"wiz_word_of_bits\" W.ofBits : Word.NatObj → W
-extern \"wiz_word_to_bits\" W.toBits : W → Word.NatObj
-attribute [implemented_by W.ofBits W.toBits] W.mk
-def W.of (n : Nat) : W := .mk (Nat.mod n 256)
-def W.get : W → Nat
+extern \"wiz_word_of_bits\" Nat8.W.ofBits : Word.NatObj → Nat8.W
+extern \"wiz_word_to_bits\" Nat8.W.toBits : Nat8.W → Word.NatObj
+attribute [implemented_by Nat8.W.ofBits Nat8.W.toBits] Nat8.W.mk
+def Nat8.W.of (n : Nat) : Nat8.W := .mk (Nat.mod n 256)
+def Nat8.W.get : Nat8.W → Nat
   | .mk n => n
-def W.succ (a : W) : W := W.of (a.get + 1)
+def Nat8.W.succ (a : Nat8.W) : Nat8.W := Nat8.W.of (Nat8.W.get a + 1)
 "
 
 def sealLoader (m : Name) : Option String := if m == "Nat8" then some sealNat8 else none
@@ -198,7 +198,7 @@ elaborated program `import Nat8` plus a hand-made declaration `bad` (outside `W`
 `fragment`: the refusal expected (`none`: it compiles). -/
 def sealLayer3 (bad : Decl ZeroOneMany) (fragment : Option String) : IO Unit := do
   let loader ← preludeLoader
-  let src := "import Nat8\ndef ok : Nat := W.get (W.succ (W.of 7))\n"
+  let src := "import Nat8\ndef ok : Nat := Nat8.W.get (Nat8.W.succ (Nat8.W.of 7))\n"
   let s := runFrontend (R := ZeroOneMany) src { trustedModule := Tests.libModule, loader := fun m => sealLoader m <|> loader m }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
@@ -269,15 +269,15 @@ def reprGroup : Group where
         failsLib (hdr ++ "def bad : W 8 = V 8 := rfl\n") "not definitionally equal"
         failsLib "import Prelude\nsealed structure P where\n  x : Nat\n" "`sealed` applies to an `inductive` declaration"
         -- the seal can't be named
-        check (!(← sealErrors "import Nat8\ndef s : Type := W.seal✝\n").isEmpty) "W.seal✝ was named" },
+        check (!(← sealErrors "import Nat8\ndef s : Type := Nat8.W.seal✝\n").isEmpty) "Nat8.W.seal✝ was named" },
     { name := "22k: a native sealed type in its own module: its functions, generic code and lists of it, interpreted and compiled", run := fun _ =>
-        reprAll ("import Nat8\ndef keep {A : Type} (x : A) : A := x\ndef sum : List W → Nat\n  | .nil => 0\n  | .cons x xs => x.get + sum xs\n" ++
-          "def main : Nat := W.get (keep (W.succ (W.of 299))) + sum (.cons (W.of 1) (.cons (W.of 256) .nil))\n") "45" (extra := sealLoader) },
+        reprAll ("import Nat8\ndef keep {A : Type} (x : A) : A := x\ndef sum : List Nat8.W → Nat\n  | .nil => 0\n  | .cons x xs => Nat8.W.get x + sum xs\n" ++
+          "def main : Nat := Nat8.W.get (keep (Nat8.W.succ (Nat8.W.of 299))) + sum (.cons (Nat8.W.of 1) (.cons (Nat8.W.of 256) .nil))\n") "45" (extra := sealLoader) },
     { name := "22k: outside its module a native type is not built, taken apart or matched by a look-alike (R5, layer 1)", run := fun _ => do
-        sealFails "import Nat8\ndef big (n : Nat) : W := .mk (n + 300)\n" "private to module Nat8"
-        sealFails "import Nat8\ndef get (x : W) : Nat := match x with\n  | .mk n => n\n" "Nat8"
-        sealFails "import Nat8\ninductive Box (A : Type) where\n  | mk (n : Nat)\ndef toBox (x : W) : Box _ := x\n" "type mismatch"
-        sealFails "import Nat8\ndef d := W.desc\n" "private" },
+        sealFails "import Nat8\ndef big (n : Nat) : Nat8.W := .mk (n + 300)\n" "private to module Nat8"
+        sealFails "import Nat8\ndef get (x : Nat8.W) : Nat := match x with\n  | .mk n => n\n" "Nat8"
+        sealFails "import Nat8\ninductive Box (A : Type) where\n  | mk (n : Nat)\ndef toBox (x : Nat8.W) : Box _ := x\n" "type mismatch"
+        sealFails "import Nat8\ndef d := Nat8.W.desc\n" "private" },
     { name := "22k: the words are sealed: UIntN 8 is not IntN 8 or a look-alike, and out-of-range words can't be built (R5)", run := fun _ => do
         -- the R5 probe: `.mk (n + 300) : UIntN 8` built an out-of-range word, on which the
         -- kernel's definitions and the compiled natives disagreed; this case is its regression
@@ -297,11 +297,11 @@ def reprGroup : Group where
         sealFails ("import Word\nsealed inductive W where\n  | mk (toNat : Nat)\n" ++ natives) "needs a private constructor" },
     { name := "22k: erasure refuses a native value built outside its module, and the seal outside its type (layer 3)", run := fun _ => do
         -- a `W` built by `con` (the elaborator refuses `W.mk`; a kernel term need not)
-        sealLayer3 { name := "forged", type := .const "W" [], value := some (.con .tt) } (some nativeHomeMsg)
+        sealLayer3 { name := "forged", type := .const "Nat8.W" [], value := some (.con .tt) } (some nativeHomeMsg)
         -- the seal as a term outside a `μ`
-        sealLayer3 { name := "leak", type := .sort (.succ .zero), value := some (.const (sealName "W") []) } (some "has a native representation (it is a sealed type)")
+        sealLayer3 { name := "leak", type := .sort (.succ .zero), value := some (.const (sealName "Nat8.W") []) } (some "has a native representation (it is a sealed type)")
         -- and the module's own functions are fine
-        sealLayer3 { name := "fine", type := .const "Nat" [], value := some (.app (.const "W.get" []) (.app (.const "W.of" []) (.const "ok" []))) } none }
+        sealLayer3 { name := "fine", type := .const "Nat" [], value := some (.app (.const "Nat8.W.get" []) (.app (.const "Nat8.W.of" []) (.const "ok" []))) } none }
   ]
 
 builtin_initialize registerGroup reprGroup
