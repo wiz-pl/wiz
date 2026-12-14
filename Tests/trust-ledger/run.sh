@@ -102,7 +102,7 @@ has "0 legacy rows" clean
 run 1 new --check --tree "$root/Tests/trust-ledger/new/tree" \
   --ledger "$root/Tests/trust-ledger/new/ledger.tsv" --today "$today"
 has "new source of trust (1)" new
-has "axiom bad" new
+has "axiom A.bad" new
 
 # An inductive proposition (#252) is kernel-checked: no source, so an empty ledger is clean.
 run 0 ind-prop --check --tree "$root/Tests/trust-ledger/ind-prop/tree" \
@@ -114,7 +114,7 @@ has "trust ledger: OK (0 sources" ind-prop
 run 1 impl-partial --check --tree "$root/Tests/trust-ledger/impl-partial/tree" \
   --ledger "$root/Tests/trust-ledger/impl-partial/ledger.tsv" --today "$today"
 has "new source of trust (1)" impl-partial
-has "native pBase := pOther" impl-partial
+has "native A.pBase := A.pOther" impl-partial
 run 0 impl-partial-ok --check --tree "$root/Tests/trust-ledger/impl-partial/tree" \
   --ledger "$root/Tests/trust-ledger/impl-partial/ledger-ok.tsv" --today "$today"
 has "trust ledger: OK (2 sources" impl-partial-ok
@@ -138,7 +138,7 @@ has "expired on 2020-01-01" expired
 run 1 renamed --check --tree "$root/Tests/trust-ledger/renamed/tree" \
   --ledger "$root/Tests/trust-ledger/renamed/ledger.tsv" --today "$today"
 has "renamed declaration (1)" renamed
-has "renamedOld -> renamedNew" renamed
+has "A.renamedOld -> A.renamedNew" renamed
 
 # A pre-gate row (migration reason/owner): accepted, reported; --strict-legacy refuses it.
 run 0 legacy --check --tree "$root/Tests/trust-ledger/legacy/tree" \
