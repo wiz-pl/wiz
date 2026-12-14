@@ -1078,10 +1078,10 @@ current absolute name) and the model consulted it for the rows' lifetime. The la
 `Wiz/LegacyNamesData.lean`, `selfhost/LegacyNames.wiz`), the table, its generator and the
 cache digest that mixed it into the module keys were then deleted with the predicate
 argument `CommandState.legacy`. `scripts/check-names.py` remains the guard: with no
-baseline it reports every declaration outside its module prefix as unbaselined (the
-empty set is the new baseline, so a new bare name is a failure, not a row to add). The
-collision checker's `--module-prefix` reads the absent allowlist as empty, so collision
-groups are still validated under the total model.
+allowlist it reports every declaration outside its module prefix as a violation (so a
+new bare name is a failure, not a row to add). The collision checker's `--module-prefix`
+models the total prefixed model with no exemptions, so collision groups are still
+validated under it.
 
 Tests: `namespace` checks a module's `def f` is `M.f`, the `__root__` forms and the
 ambiguity errors; the `selfhost` group's `(13t)`/`(13v)` cases check the same resolution
