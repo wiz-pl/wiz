@@ -385,14 +385,14 @@ def trustGroup : Group where
         let own := Wiz.Module.fromFirstRoot roots cl
         check (own.contains "Prelude" && !own.contains "Mine") s!"trusted modules: {own}"
         let init : CommandState ZeroOneMany := { loader := fun m => (cl.get? m).map (·.2), trustedModule := own.contains }
-        let s := runFrontend (R := ZeroOneMany) "import Mine\ndef x : N := K 1 2\n#print axioms x\n" init
+        let s := runFrontend (R := ZeroOneMany) "import Mine\ndef x : Mine.N := Mine.K 1 2\n#print axioms x\n" init
         let warns := (s.messages.toList.filter (·.severity == .warning)).map (·.text)
         let infos := (s.messages.toList.filter (·.severity == .info)).map (·.text)
         check (s.messages.all (·.severity != .error)) s!"errors: {s.messages.toList.map (·.text)}"
         checkEq 4 warns.length
         check (warns.all (·.startsWith "module Mine: ")) s!"warnings: {warns}"
         checkEq 1 infos.length
-        for r in ["builtin nat.add := K", "builtin nat := N", "builtin nat.zero := N.zero", "builtin nat.succ := N.succ"] do
+        for r in ["builtin nat.add := Mine.K", "builtin nat := Mine.N", "builtin nat.zero := Mine.N.zero", "builtin nat.succ := Mine.N.succ"] do
           check (infos.any fun l => (l.splitOn r).length > 1) s!"{r} is not listed: {infos}"
         -- the module and the Prelude both register `nat`: an error at the import, also
         -- when the module's commands are replayed from the cache
@@ -456,8 +456,8 @@ def trustGroup : Group where
         -- the library's are listed too: words run natively, in a native representation
         okLib ("import Prelude\nimport Word\ndef idW (x : Word.UIntN 8) : Word.UIntN 8 := x\n#print axioms idW\n" ++
             "def w : Word.UIntN 8 := Word.UIntN.add (Word.UIntN.ofNat 8 3) (Word.UIntN.ofNat 8 4)\n#print axioms w\n")
-          ["'idW' depends on axioms: [native Word.UIntN := Word.UIntN.ofBits/UIntN.toBits, Word.UIntN.seal✝]" ++ note,
-           "'w' depends on axioms: [native Word.UIntN.ofNat := Word.UIntN.ofNatNative, native Word.UIntN := Word.UIntN.ofBits/UIntN.toBits, Word.UIntN.seal✝, " ++
+          ["'idW' depends on axioms: [native Word.UIntN := Word.UIntN.ofBits/Word.UIntN.toBits, Word.UIntN.seal✝]" ++ note,
+           "'w' depends on axioms: [native Word.UIntN.ofNat := Word.UIntN.ofNatNative, native Word.UIntN := Word.UIntN.ofBits/Word.UIntN.toBits, Word.UIntN.seal✝, " ++
              "native Word.UIntN.add := Word.UIntN.addNative, native Word.UIntN.toNat := Word.UIntN.toBits]" ++ note] },
     { name := "#print axioms follows a whole implemented_by chain (t1-review L2)", run := fun _ => do
         let note := "\n(native: an implementation that compiled code runs, trusted to agree with its definition)"
@@ -568,7 +568,7 @@ def trustGroup : Group where
         cRunIO src "\nA\n0\n"
         cRunIO src "\nA\n0\n" (llvm := true) },
     { name := "Word.UIntN.toNat + the word seals: bits at 0/1/7/8/63/64/65/127/128 in kernel, interpreters, C, LLVM", run := fun _ => do
-        -- The row is `native UIntN.toNat := UIntN.toBits`; its reason claims the word
+        -- The row is `native Word.UIntN.toNat := Word.UIntN.toBits`; its reason claims the word
         -- tests pin the IR, but not the value at width 0 or above 64. `toNat` must equal
         -- the bits the model stores at the scalar/raw-box/GMP boundaries.
         let expected := ".cons 0 (.cons 1 (.cons 5 (.cons 5 (.cons 4611686018427387905 " ++
