@@ -11,18 +11,18 @@ module's own path:
   * ``other-dotted``    ``BitPack.f`` in ``Hdl.Core``    -> ``Hdl.Core.BitPack.f``
   * ``principal``       (no rows: the name is the rule)  -> unchanged
 
-The rows come from ``legacy-names.tsv`` (generated), so the classes are not re-derived
-here. Rewrites are whole-word matches of the *full old name*, which is what keeps a batch
-scoped: a short name that another module also owns (``Settings`` in ``lib/Grail.wiz``) is
-never touched — the bug that broke the tower batch.
+The rows come from the ``--allowlist`` file (one generated table per migration
+batch, the same shape as the old ``legacy-names.tsv`` rows), so the classes are not
+re-derived here. Rewrites are whole-word matches of the *full old name*, which is what
+keeps a batch scoped: a short name that another module also owns (``Settings`` in
+``lib/Grail.wiz``) is never touched — the bug that broke the tower batch.
 
-    scripts/name-batch.py hdl/src/Hdl/Pipe.wiz            # report (default)
-    scripts/name-batch.py hdl/src/Hdl/Pipe.wiz --apply    # rewrite
-    scripts/name-batch.py FILE --roots hdl,Tests          # where to look for uses
+    scripts/name-batch.py hdl/src/Hdl/Pipe.wiz --allowlist rows.tsv            # report
+    scripts/name-batch.py hdl/src/Hdl/Pipe.wiz --allowlist rows.tsv --apply    # rewrite
+    scripts/name-batch.py FILE --roots hdl,Tests --allowlist rows.tsv          # where to use
 
-After ``--apply``: regenerate the allowlist (``gen-legacy-names.py --lean --selfhost
---update-digest``), ``check-names.py --quiet``, check the touched modules and run their
-group. A batch renames *declarations and uses*; it does not decide API questions.
+After ``--apply``: run ``check-names.py --quiet``, check the touched modules and run
+their group. A batch renames *declarations and uses*; it does not decide API questions.
 
 Two classes need more than ``--apply``:
 * **Lean drivers.** ``.lean`` test drivers embed Wiz programs but are not ``.wiz``
@@ -227,8 +227,7 @@ def main() -> int:
     ap.add_argument("--roots",
                     default="lib,scry,hdl,tower,web,selfhost,Tests,docs,examples,bench,infoview,scripts,tools")
     ap.add_argument("--allowlist", default=None,
-                    help="read rows from this file instead of legacy-names.tsv (the old table "
-                         "after the batch's own rows were regenerated away)")
+                    help="the migration row table (module, old name, class, file, line); required")
     ap.add_argument("--force-file", action="append", default=[],
                     help="rewrite this file even when it does not import the module (a .wiz "
                          "example naming the module's declarations through a re-export, or a "
@@ -242,7 +241,11 @@ def main() -> int:
     args = ap.parse_args()
 
     rows = []
-    allowlist = pathlib.Path(args.allowlist) if args.allowlist else ROOT / "legacy-names.tsv"
+    if not args.allowlist:
+        print("name-batch: --allowlist FILE is required (the legacy-names.tsv baseline was "
+              "removed by the migration)", file=sys.stderr)
+        return 2
+    allowlist = pathlib.Path(args.allowlist)
     for line in allowlist.read_text(encoding="utf-8").splitlines():
         if line.startswith("#") or not line.strip():
             continue

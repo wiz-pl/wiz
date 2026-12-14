@@ -7,8 +7,7 @@ regenerate and expensive to notice late (the broken row is usually in a
 different file, so review does not pair the two changes):
 
   * `scry/src/Scry/CsNull.wiz` without `.github/libdiff-corpus.txt`;
-  * 72 declarations without a `legacy-names.tsv` row;
-  * a regenerated `legacy-names.tsv` without `Wiz/LegacyNames.lean`'s digest;
+  * a declaration written outside its module's prefix;
   * a removed `deriveInhabited` with a stale
     `.github/name-collisions-baseline.json` entry;
   * a trust source without a ledger row (covered by the `trust_ledger` job,
@@ -22,11 +21,11 @@ check already:
 
   libdiff corpus  `scripts/check-libdiff-corpus.sh --quiet` walks lib/ and
                   scry/; its failure text is turned into one line per file.
-  legacy names    `scripts/check-names.py --quiet` compares every declaration
-                  with `legacy-names.tsv` and checks `Wiz/LegacyNames.lean`'s
-                  digest.  It is the same check the `docs_style` job runs
-                  later; this script only rewrites its summary into the
-                  companion-drift shape so the cause is obvious.
+  declarations    `scripts/check-names.py --quiet` requires every declaration
+                  to sit under its module prefix.  It is the same check the
+                  `docs_style` job runs later; this script only rewrites its
+                  summary into the companion-drift shape so the cause is
+                  obvious.
   name collisions `scripts/check-name-collisions.py --quiet` reports a
                   baseline entry whose group is gone (or has expired).
   repo subsets    `scripts/repo-subsets.py --check` compares the committed
@@ -62,10 +61,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CORPUS = ".github/libdiff-corpus.txt"
-OLD_NAMES = "legacy-names.tsv"
-LEGACY_MODULE = "Wiz/LegacyNames.lean"
-LEGACY_DATA = "Wiz/LegacyNamesData.lean"
-SELFHOST_DATA = "selfhost/LegacyNames.wiz"
 COLLISIONS = ".github/name-collisions-baseline.json"
 SUBSETS = ".github/repo-subsets.json"
 CSPILLS = "scry/corpus/csharp/**/*.cs (a sibling .cst each)"
@@ -116,38 +111,18 @@ def parse_corpus(output: str) -> list[str]:
     return drift
 
 
-def parse_legacy(stdout: str, stderr: str) -> list[str]:
-    """Companion lines for the row and digest problems `check-names` reports."""
-    drift: list[str] = []
-    missing = re.search(r",\s*(\d+)\s+without a row", stdout)
-    stale = re.search(r"baseline:\s*(\d+)\s+stale row", stderr)
-    digest = re.search(
-        rf"{re.escape(LEGACY_MODULE)} records ([0-9a-f]+|\(empty\)), but "
-        r"legacy-names\.tsv is ([0-9a-f]+);",
-        stderr,
-    )
-    if missing and int(missing.group(1)):
-        drift.append(
-            f"companion drift: {OLD_NAMES} rows do not match the declarations "
-            f"({missing.group(1)} missing); run scripts/gen-legacy-names.py"
-        )
-    if stale and int(stale.group(1)):
-        drift.append(
-            f"companion drift: {OLD_NAMES} has {stale.group(1)} stale row(s); "
-            "run scripts/gen-legacy-names.py"
-        )
-    if digest:
-        drift.append(
-            f"companion drift: {LEGACY_MODULE} digest {digest.group(1)} != "
-            f"{OLD_NAMES} {digest.group(2)}; run "
-            "scripts/gen-legacy-names.py --update-digest"
-        )
-    if not drift:
-        drift.append(
-            f"companion drift: {OLD_NAMES} does not match the declarations; run "
-            "scripts/check-names.py --quiet"
-        )
-    return drift
+def parse_name_check(stdout: str, stderr: str) -> list[str]:
+    """Companion lines for the declaration-prefix problems `check-names` reports."""
+    for line in (stdout + "\n" + stderr).splitlines():
+        if line.strip():
+            return [
+                f"companion drift: declarations outside their module prefixes: "
+                f"{line.strip()}"
+            ]
+    return [
+        "companion drift: declarations under their module prefixes; run "
+        "scripts/check-names.py --quiet"
+    ]
 
 
 def parse_collisions(output: str) -> list[str]:
@@ -188,9 +163,9 @@ def check_corpus() -> list[str]:
     return [] if proc.returncode == 0 else parse_corpus(proc.stdout + proc.stderr)
 
 
-def check_legacy() -> list[str]:
+def check_names() -> list[str]:
     proc = run("python3", "scripts/check-names.py", "--quiet")
-    return [] if proc.returncode == 0 else parse_legacy(proc.stdout, proc.stderr)
+    return [] if proc.returncode == 0 else parse_name_check(proc.stdout, proc.stderr)
 
 
 def check_collisions() -> list[str]:
@@ -280,25 +255,6 @@ def self_test() -> int:
         ("lib/Gone.wiz", "not on disk"),
     )
     expect(
-        "legacy rows",
-        parse_legacy(
-            "check-names: 1 file(s), 1 declaration(s), 1 baseline row(s), "
-            "0 outside the prefix (0 unbaselined), 72 without a row\n",
-            "",
-        ),
-        ("(72 missing)", "gen-legacy-names.py"),
-    )
-    expect(
-        "legacy digest",
-        parse_legacy(
-            "check-names: 1 file(s), 1 declaration(s), 1 baseline row(s), "
-            "0 outside the prefix (0 unbaselined), 0 without a row\n",
-            f"cache digest: {LEGACY_MODULE} records 1111, but legacy-names.tsv "
-            "is 2222; run scripts/gen-legacy-names.py --update-digest\n",
-        ),
-        (f"{LEGACY_MODULE} digest 1111 != {OLD_NAMES} 2222", "--update-digest"),
-    )
-    expect(
         "collisions stale",
         parse_collisions(
             "baseline: 1 stale entry:\n  'deriveInhabited' [lib/Derive.wiz] "
@@ -331,7 +287,7 @@ def self_test() -> int:
         for failure in failures:
             print(f"self-test FAIL: {failure}", file=sys.stderr)
         return 1
-    print("check-companion-lists self-test: ok (8 parser fixtures)")
+    print("check-companion-lists self-test: ok (6 parser fixtures)")
     return 0
 
 
@@ -352,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
 
     checks = (
         (CORPUS, check_corpus),
-        ("declarations under their module prefixes", check_legacy),
+        ("declarations under their module prefixes", check_names),
         (COLLISIONS, check_collisions),
         (CSPILLS, check_csharp_spills),
         (SUBSETS, check_subsets),
