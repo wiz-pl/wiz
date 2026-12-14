@@ -159,7 +159,6 @@ CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("docs-style", ("python3", "scripts/check-docs-style.py")),
     ("companion-lists", ("python3", "scripts/check-companion-lists.py")),
     ("repo-subsets", ("python3", "scripts/repo-subsets.py", "--check")),
-    ("legacy-names-digest", ("python3", "scripts/gen-legacy-names.py", "--update-digest")),
     ("repo-subsets-write", ("python3", "scripts/repo-subsets.py", "--write")),
 )
 

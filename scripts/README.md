@@ -64,8 +64,8 @@ a clean record; `warn` is what `.githooks/pre-push` calls. Records are keyed by
 **commit + check name**, so an amend or rebase (a new SHA) makes them stale and
 the hook asks for a fresh run.
 
-Registered today: `docs-style`, `companion-lists`, `repo-subsets`,
-`legacy-names-digest` and `repo-subsets-write`. The `CHECKS` table at the top of
+Registered today: `docs-style`, `companion-lists`, `repo-subsets` and
+`repo-subsets-write`. The `CHECKS` table at the top of
 the script is the one list, one line per check. `dirty` is the worktree at the
 start of the run; the record also keeps `dirty_after`, so an update script that
 writes a file shows as a clean start followed by a change (commit or discard its
@@ -144,8 +144,7 @@ reminder, never as a security or merge gate.
 | `GenSelfhost.lean` | writes the fixpoint inputs (`compiler.wiz`, `self.wiz`) into `$OUT` | `fixpoint.sh`, `bench/selfhost-build.sh` |
 | `GenSelfhostTables.lean` | the `genSelfhostTables` Lake target: regenerates `selfhost/Tables.wiz` from the grammar | `lakefile.lean` |
 | `gen-semantics-matrix.py` | regenerates `docs/semantics-matrix.md` and `Tests/Semantics/cells.tsv` from the stage rules | by hand (`docs/semantics-matrix.md`) |
-| `gen-legacy-names.py` | regenerates `legacy-names.tsv` (module, name, reason class, file, line) from the seven library/tool roots (`lib`, `scry/src`, `scry/gen`, `hdl/src`, `tower`, `web`, `selfhost`); `--self-test` (fixtures, no write), `--check` (the byte-level gate), `--print-digest`, `--update-digest` | by hand (namespace compatibility baseline) |
-| `wizdecls.py` | the one Wiz declaration scanner `check-names.py`, `gen-legacy-names.py` and `check-name-collisions.py` share (the comment/string blanker, the command parser, the namespace/section/mutual stack); `--self-test` | imported by those three |
+| `wizdecls.py` | the one Wiz declaration scanner `check-names.py` and `check-name-collisions.py` share (the comment/string blanker, the command parser, the namespace/section/mutual stack); `--self-test` | imported by those two |
 
 ## Wasm experiments
 
