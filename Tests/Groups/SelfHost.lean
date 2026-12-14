@@ -3426,10 +3426,10 @@ def selfHostGroup : Group where
             if n.isEmpty then none else some n
           else none
         let isProjection (l : String) : Bool := structs.any fun T => l.startsWith (T ++ ".")
-        -- (the frontend files' own `import Prelude`/`IO`/`Std`/`Sys` lines are stripped
-        -- with the rest of the imports; give the one module back what the composition
-        -- imports, or `Array`/`StrMap`/`IO` are unknown)
-        let some out ← selfhostOutputPeak ("import Prelude\nimport IO\nimport Std\nimport Sys\n" ++ body) 4096 | pure ()
+        -- (the frontend files' own `import Prelude`/`IO`/`Std`/`Sys`/`Text` lines are
+        -- stripped with the rest of the imports; give the one module back what the
+        -- composition imports, or `Array`/`StrMap`/`IO`/`Text` are unknown)
+        let some out ← selfhostOutputPeak ("import Prelude\nimport IO\nimport Std\nimport Sys\nimport Text\n" ++ body) 4096 | pure ()
         let lines := (out.splitOn "\n").filter (· != "")
         for l in lines do
           if l.startsWith "error" || l.startsWith "parse error" then throw (IO.userError l)
