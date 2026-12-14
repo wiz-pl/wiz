@@ -664,7 +664,7 @@ def builtinDerivers : Std.StrMap (Option DeriverRef) :=
     (Std.Str.ofString "Text.BEq") (.some (.builtinDeriver 2)))
     (Std.Str.ofString "Text.Repr") (.some (.builtinDeriver 3)))
     (Std.Str.ofString "Text.DecidableEq") (.some (.builtinDeriver 4)))
-    (Std.Str.ofString "Text.Compare") (.some (.builtinDeriver 5))
+    (Std.Str.ofString "Compare") (.some (.builtinDeriver 5))
 -- (D8 goals) what the language server keeps from a check: a body's expected type (a
 -- `term`), or a tactic state (a `goal`). Both are character offsets into the document's
 -- text; the driver (`selfhost/Cli.wiz`) answers the infoview's plain queries from them.
