@@ -169,10 +169,9 @@ def check_names() -> list[str]:
 
 
 def check_collisions() -> list[str]:
-    # The stage-3 model: a public declaration's global name is its module-prefixed name
-    # unless an allowlist row keeps the written one. On the current tree every
-    # declaration is either under its prefix or has a row, so the group set is the same;
-    # the model is what makes a stripped source check correctly.
+    # The module-prefix model: a public declaration's global name is its
+    # module-prefixed name. Every public declaration is now written under that prefix,
+    # so the model makes a stripped source check correctly.
     proc = run("python3", "scripts/check-name-collisions.py", "--quiet", "--module-prefix")
     return [] if proc.returncode == 0 else parse_collisions(proc.stdout + proc.stderr)
 

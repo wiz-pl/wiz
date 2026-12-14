@@ -123,15 +123,15 @@ CI: add these two lines to the `docs_style` job's run step in
   python3 scripts/check-name-collisions.py --self-test
   python3 scripts/check-name-collisions.py --quiet
 
-The baseline makes the `--quiet` run green today (13 entries); a stale or expired
+The baseline makes the `--quiet` run green today (2 entries); a stale or expired
 entry is still a failure.  A second, stricter job (recommended; no baseline, import
 graph only) is the truthful co-loadable check and is 0 today:
   python3 scripts/check-name-collisions.py --reachable --quiet
 
-The scanner is `scripts/wizdecls.py`, shared with `scripts/check-names.py` and
-`scripts/gen-legacy-names.py`.  Its policy here is the roots (deliberately
-narrower: lib, scry/src, hdl/src, selfhost) and the collision model above; the
-`global`/`migration`/`reachable` classes are this tool's own.
+The scanner is `scripts/wizdecls.py`, shared with `scripts/check-names.py`.
+Its policy here is the roots (deliberately narrower: lib, scry/src, hdl/src,
+selfhost) and the collision model above; the `global`/`migration`/`reachable`
+classes are this tool's own.
 """
 
 from __future__ import annotations
@@ -154,13 +154,12 @@ from wizdecls import Decl, Scan, collect  # noqa: E402  (see scripts/wizdecls.py
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-def absolute_name(decl: Decl, legacy: set[tuple[str, str]]) -> str:
-    """The declaration's *global* name under the stage-3 module prefix.
+def absolute_name(decl: Decl) -> str:
+    """The declaration's *global* name under the module prefix.
 
     An explicit `__root__` name keeps its written name. A public top-level declaration
     whose written name is already under the module path keeps it (`def Args.Flag` in
-    module `Args` is `Args.Flag`); a name with a stage-0 allowlist row keeps the written
-    name (the row is the exemption); every other name is prefixed with the module path.
+    module `Args` is `Args.Flag`); every other name is prefixed with the module path.
     A private/local declaration is module-local and never in the global scope.
     """
     if decl.explicit_root:
@@ -168,18 +167,16 @@ def absolute_name(decl: Decl, legacy: set[tuple[str, str]]) -> str:
     if decl.private or decl.local:
         return decl.bare
     written = decl.bare
-    if (decl.module, written) in legacy:
-        return written
     if written.startswith(decl.module + "."):
         return written
     return decl.module + "." + written
 
 
-def group_collisions(decls: list[Decl], legacy: set[tuple[str, str]] | None = None
+def group_collisions(decls: list[Decl], module_prefix: bool = False
                      ) -> dict[tuple[str, str], list[Decl]]:
     groups: dict[tuple[str, str], list[Decl]] = {}
     for decl in decls:
-        key = decl.key if legacy is None else (decl.scope, absolute_name(decl, legacy))
+        key = (decl.scope, absolute_name(decl)) if module_prefix else decl.key
         groups.setdefault(key, []).append(decl)
     return {key: found for key, found in groups.items() if len(found) > 1}
 
@@ -424,25 +421,6 @@ def print_group(
         )
 
 
-def load_legacy(path: Path) -> set[tuple[str, str]]:
-    """The `(module, name)` rows of the stage-0 allowlist (the names the prefix keeps).
-
-    A `module-stripped` row is a neutral-strip witness, not an exemption: its name is
-    the *old* name of a declaration now written bare, and the prefix produces it. It is
-    never a kept written name, so it is skipped here.
-    """
-    rows: set[tuple[str, str]] = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line or line.startswith("#"):
-            continue
-        fields = line.split("\t")
-        if len(fields) >= 3 and fields[2] == "module-stripped":
-            continue
-        if len(fields) >= 2:
-            rows.add((fields[0], fields[1]))
-    return rows
-
-
 def report(
     scan: Scan,
     roots: list[Path],
@@ -450,9 +428,9 @@ def report(
     reachable: bool,
     baseline_entries: list[BaselineEntry] | None,
     baseline_path: Path | None,
-    legacy: set[tuple[str, str]] | None = None,
+    module_prefix: bool = False,
 ) -> int:
-    collisions = group_collisions(scan.decls, legacy)
+    collisions = group_collisions(scan.decls, module_prefix)
     importers = importer_closures(import_edges(scan))
     co_groups = reachable_collisions(collisions, importers)
     co_keys = set(co_groups)
@@ -466,13 +444,13 @@ def report(
     stale: list[BaselineEntry] = []
     if not reachable and baseline_entries is not None:
         matched, stale = apply_baseline(collisions, scan, baseline_entries, REPO)
-        if legacy is not None:
-            # `--module-prefix` models stage 3: a declaration's global name is
-            # prefixed unless an allowlist row keeps the written one.  A group can
-            # therefore exist today (stage 0) and vanish under the model; the
-            # stage-0 `--quiet` run still requires its baseline entry and checks it,
-            # so only an entry that is stale in both models is stale here.
-            stage0 = group_collisions(scan.decls, None)
+        if module_prefix:
+            # `--module-prefix` models the module-prefixed names: a declaration's
+            # global name is prefixed.  A group can therefore exist today (stage 0)
+            # and vanish under the model; the stage-0 `--quiet` run still requires
+            # its baseline entry and checks it, so only an entry that is stale in
+            # both models is stale here.
+            stage0 = group_collisions(scan.decls, False)
             _, stage0_stale = apply_baseline(stage0, scan, baseline_entries, REPO)
             still_group = {entry.key for entry in stage0_stale}
             stale = [entry for entry in stale if entry.key in still_group]
@@ -746,27 +724,26 @@ def prefix_self_test() -> list[str]:
         return Decl(**fields)
 
     cases = [
-        ("a bare name", decl("f"), set(), "Thing.f"),
-        ("a bare name with an allowlist row", decl("f"), {("Thing", "f")}, "f"),
-        ("a name already under the prefix", decl("Thing.f"), set(), "Thing.f"),
-        ("a dotted name outside the prefix", decl("Other.f"), set(), "Thing.Other.f"),
-        ("a __root__ declaration", decl("f", rooted=True), set(), "f"),
-        ("a private name (module-local)", decl("f", private=True), set(), "f"),
-        ("a local name (module-local)", decl("f", local=True), set(), "f"),
+        ("a bare name", decl("f"), "Thing.f"),
+        ("a name already under the prefix", decl("Thing.f"), "Thing.f"),
+        ("a dotted name outside the prefix", decl("Other.f"), "Thing.Other.f"),
+        ("a __root__ declaration", decl("f", rooted=True), "f"),
+        ("a private name (module-local)", decl("f", private=True), "f"),
+        ("a local name (module-local)", decl("f", local=True), "f"),
     ]
-    for name, d, legacy, expected in cases:
-        got = absolute_name(d, legacy)
+    for name, d, expected in cases:
+        got = absolute_name(d)
         if got != expected:
             failures.append(f"prefix: {name}: expected {expected!r}, got {got!r}")
 
     # Two modules' bare `f`s are not a collision under the prefix; two root `f`s are.
     a = decl("f", module="A")
     b = decl("f", module="B")
-    if group_collisions([a, b], set()):
+    if group_collisions([a, b], module_prefix=True):
         failures.append("prefix: two module-prefixed names collided")
     ra = decl("f", module="A", rooted=True)
     rb = decl("f", module="B", rooted=True)
-    if len(group_collisions([ra, rb], set())) != 1:
+    if len(group_collisions([ra, rb], module_prefix=True)) != 1:
         failures.append("prefix: two __root__ names did not collide")
     return failures
 
@@ -872,14 +849,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--module-prefix",
         action="store_true",
-        help="model stage 3: a public declaration's global name is its module-prefixed "
-             "name unless a stage-0 allowlist row (--legacy) keeps the written name",
-    )
-    parser.add_argument(
-        "--legacy",
-        type=Path,
-        metavar="FILE",
-        help="the stage-0 allowlist for --module-prefix (default: legacy-names.tsv)",
+        help="model the module-prefixed global names",
     )
     args = parser.parse_args(argv)
 
@@ -899,20 +869,6 @@ def main(argv: list[str] | None = None) -> int:
         if not root.is_dir():
             print(f"check-name-collisions: --root {root} is not a directory", file=sys.stderr)
             return 2
-
-    legacy: set[tuple[str, str]] | None = None
-    if args.module_prefix:
-        legacy_path = (args.legacy or (repo / "legacy-names.tsv")).resolve()
-        if not legacy_path.is_file():
-            # The allowlist is deleted: the stage-3 model has no exemptions, so an
-            # absent default is the empty set.  An explicit --legacy that is missing
-            # is still a usage error.
-            if args.legacy is not None:
-                print(f"check-name-collisions: --legacy {legacy_path} is not a file", file=sys.stderr)
-                return 2
-            legacy = set()
-        else:
-            legacy = load_legacy(legacy_path)
 
     baseline_entries: list[BaselineEntry] | None = None
     baseline_path: Path | None = None
@@ -939,7 +895,8 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    return report(scan, roots, args.quiet, args.reachable, baseline_entries, baseline_path, legacy)
+    return report(scan, roots, args.quiet, args.reachable, baseline_entries,
+                  baseline_path, args.module_prefix)
 
 
 if __name__ == "__main__":

@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
-"""The Wiz declaration scanner shared by the three namespace scripts.
+"""The Wiz declaration scanner shared by the namespace scripts.
 
-`scripts/check-names.py`, `scripts/gen-legacy-names.py` and
-`scripts/check-name-collisions.py` each used to carry their own copy of a
-syntactic scanner: the comment/string blanker, the command parser and the
-namespace/section/mutual block stack.  Two of the copies were identical by AST
-and the third had drifted (it scanned the dev shell's `grail.local.wiz` as a
-module and dropped `is_dir` on its `--root` argument, among other differences),
-which is precisely the failure mode the generator and its checker cannot
-afford: a divergence between `gen-legacy-names.py` and `check-names.py` shows
-up as false drift in the `LegacyNames.lean` digest.
+`scripts/check-names.py` and `scripts/check-name-collisions.py` each used to
+carry their own copy of a syntactic scanner: the comment/string blanker, the
+command parser and the namespace/section/mutual block stack.  Two of the copies
+were identical by AST and the third had drifted (it scanned the dev shell's
+`grail.local.wiz` as a module and dropped `is_dir` on its `--root` argument,
+among other differences).
 
 This module owns *the scan*.  It does **not** own policy: each tool keeps its
 own roots, its own reason classes and its own filters at the call site, and
@@ -89,9 +86,8 @@ IMPORT_RE = re.compile(r"^import\b\s+(\S+)")
 
 # The driver's entry names: `main` is the program entry (`wiz run`/`build` look it up
 # unqualified in the target file, whose module is `""`) and `package` is a grail build
-# file's entry.  Neither is a module declaration the path prefix applies to, so the
-# allowlist must not ask them to migrate (they were `tower/Main.wiz`'s and
-# `tower/grail.wiz`'s last two rows).
+# file's entry.  Neither is a module declaration the path prefix applies to, so
+# the checker skips them.
 ENTRY_NAMES = ("main", "package")
 
 
@@ -148,15 +144,10 @@ class Decl:
 
     @property
     def future_name(self) -> str:
-        """The absolute name under the default module prefix, with no allowlist.
+        """The absolute name under the module prefix.
 
         An explicitly global name keeps its absolute name; every other name gets
-        the module prefix.  This is the definition `gen-legacy-names.py` and
-        `check-names.py` have always used, and their report text is built from
-        it.  The collisions copy spelled the same intent differently; the one
-        input it differs on is an escaped `__root__.x` inside a namespace, which
-        it never feeds here (it reports `future_name` for `migration` names
-        only, and those are never escaped or rooted).
+        the module prefix.  This is the definition `check-names.py` reports.
         """
         return self.full if self.explicit_root else self.module + "." + self.full
 
@@ -495,8 +486,8 @@ def script_targets(repo: Path) -> set[str]:
     Two forms, both read from the scripts that act on them (the invocation is the source
     of truth, no file list here): `build FILE … --no-main` (a JS page: module `""`, so no
     declaration gets the path prefix) and `cat "$ROOT/FILE"` (spliced into a generated
-    program — the same fragment rule as the module graph).  122 allowlist rows came
-    from these (`web/*-ui.wiz`, `web/Web.wiz`, `web/Playground.wiz`)."""
+    program — the same fragment rule as the module graph).  These are fragments,
+    not modules (`web/*-ui.wiz`, `web/Web.wiz`, `web/Playground.wiz`)."""
     out: set[str] = set()
     scripts = sorted(repo.glob("*/build*.sh")) + sorted(repo.glob("scripts/*.sh"))
     for sh in scripts:
@@ -545,12 +536,11 @@ def selfhost_fragments() -> set[str]:
     """The `selfhost/*.wiz` files that are *concatenated* into one program
     (the module graph `selfhost/Main.wiz` reaches), not modules compiled on their own.
 
-    The namespace allowlist's module is the file path; a fragment has no such module, so
-    scanning it invents allowlist rows that no migration batch can ever delete (26 came from
-    `selfhost/Inductive.wiz` alone, whose declarations are outside `namespace __root__`).
-    Derived from `Wiz/Selfhost.lean`, not listed. (The one standalone module under
-    `selfhost/`, `Cof.wiz`, is not in that list and stays scanned; its declarations are
-    inside `namespace __root__`, which the row path already leaves alone.)"""
+    A module's name is its file path; a fragment has no such module, so scanning it
+    invents declarations no module could own (`selfhost/Inductive.wiz` alone declares
+    outside `namespace __root__`).  Derived from `Wiz/Selfhost.lean`, not listed. (The
+    one standalone module under `selfhost/`, `Cof.wiz`, is not in that list and stays
+    scanned; its declarations are inside `namespace __root__`, which is exempt.)"""
     import selfhost_files  # same directory; reads Wiz/Selfhost.lean
     return set(selfhost_files.files("compilerFiles"))
 
@@ -639,8 +629,8 @@ def _require_tracked(repo: Path, skipped: list[tuple[Path, str]]) -> None:
 
     **A `grail.local.wiz` is exempt**: it is generated per checkout by `nix develop`
     (`.gitignore` drops every one of them) and is never in `HEAD`, so requiring it to be
-    tracked made `gen-legacy-names.py --update-digest` fail in any worktree that had run
-    the dev shell - a machine state reported as a repository defect. The self-test's
+    tracked would fail in any worktree that had run the dev shell - a machine state
+    reported as a repository defect. The self-test's
     fixture deliberately sits *outside* the default roots and keeps its name, so it is
     still caught by the `skip_names` override path rather than by this exemption.
     """
