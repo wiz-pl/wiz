@@ -552,6 +552,17 @@ def addDeclSorted (g : Globals R) (d : Decl R) : TCM (Globals R) := do
   privacyCheck g d kind
   pure g'
 
+/-- Remove a placeholder declaration from an environment while keeping `order` and
+`heights` consistent. Used by mutual blocks whose members include opaque axioms: the
+signature is declared first so later signatures can see it, then replaced in place by
+its inductive declaration. -/
+private def dropDecl (g : Globals R) (n : Name) : Globals R :=
+  let order := g.order.filter (· != n)
+  { g with decls := g.decls.erase n, order := order,
+           heights := Std.HashMap.ofList (order.toList.zipIdx),
+           instCache := g.instCache.erase n,
+           declModule := g.declModule.erase n }
+
 /-- Replace each const `n` by `f n`. -/
 partial def Term.renameConsts (f : Name → Name) (t : Term R) : Term R :=
   match t with
@@ -1917,28 +1928,76 @@ def builtinShapeError (g : Globals R) (key : Name) (d : Decl R) : Option String 
       else if !(key == "nat.beq" || key == "nat.blt") && !isN N r then some s!"its result must have type {N}"
       else none
 
-/-- Mutual inductive types (stage 13) as one family indexed by a tag type:
+/-- A helper for building synthetic syntax in `mutualInductive`. -/
+private def mutIdentTerm (info : SourceInfo) (n : Name) : Syntax :=
+  .node info "term.ident" #[.ident info n]
 
-    mutual inductive A … inductive B … end   ↦   inductive A_B.Tag | A | B
-                                                 inductive A_B : A_B.Tag → Type (all constructors)
-                                                 def A : Type := A_B A_B.Tag.A   (and B)
+private def mutNull (info : SourceInfo := {}) (args : Array Syntax := #[]) : Syntax :=
+  .node info "null" args
+
+private def mutApp (info : SourceInfo) (f : Syntax) (args : Array Syntax) : Syntax :=
+  if args.isEmpty then f else .node info "term.app" #[f, mutNull info args]
+
+private def mutBinder (info : SourceInfo) (implicit : Bool) (qty : Syntax)
+    (names : Array Syntax) (ty : Syntax) : Syntax :=
+  let kind : Name := if implicit then "binder.implicit" else "binder.explicit"
+  let qty := if qty.isNone then mutNull info else qty
+  .node info kind
+    #[.atom info (if implicit then "{" else "("), qty, mutNull info names,
+      mutNull info #[.atom info ":", ty], .atom info (if implicit then "}" else ")")]
+
+private def mutBinderType (b : Syntax) : Option Syntax :=
+  if b.isOfKind "binder.explicit" || b.isOfKind "binder.implicit" then
+    (b.getArg 3).args[1]?
+  else if b.isOfKind "binder.inst" then some (b.getArg 2)
+  else none
+
+private structure MutMember where
+  name : Name
+  tag : Name
+  idxBinders : Array (Syntax × Syntax × List Name)
+  result : Syntax
+
+/-- Mutual inductive types (stage 13) as one family indexed by an index type:
+
+    mutual inductive A … inductive B … end   ↦   inductive A_B.Index | A | B
+                                                 inductive A_B (params) : A_B.Index params → Type
+                                                 def A (params) (indices) := A_B params (.Index.A indices)
+                                                 (and B)
 
 Inside the constructors, `A` and `B` stand for their family members. Each constructor
 is named by its member, `A.c` (the family's tag for it is `A.c`, `ctorConst`), so two
 members may have constructors of the same name, and `.c` at an expected `A` is `A.c`
 (`dotCtor?`). Matching works on the family's constructors (at a concrete index).
-`deriving C` on a member derives `C` for the family. No parameters or indices yet. -/
+`deriving C` on a member derives `C` for the family.
+
+Parameters (shared by all members, as in the selfhost) and per-member indices are
+supported. The joint family's index is an auxiliary inductive `A_B.Index (params)` whose
+constructors carry each member's index telescope; member applications `A ps is` are
+translated to `A_B ps (.Index.A is)`. Parameters on a member constructor are the joint
+family's parameters; a recursive occurrence must use the parameter variables, as for
+a single inductive family. -/
 partial def mutualInductive (tables : ParserTables) (defs : Array Syntax) : Except String (List Syntax) := do
   let names := defs.map fun d => ((d.getArg 1).getId?).getD "_"
+  let first := defs[0]!
+  let paramBinders := (first.getArg 3).args
   for d in defs do
-    unless (d.getArg 2).args.isEmpty && (d.getArg 3).args.isEmpty do
-      throw "mutual inductive types may not have universe parameters or parameters (yet)"
-    -- (issue #252) a member may say `: Prop`; any other signature would be indices
-    let sig := d.getArg 4
-    unless sig.args.isEmpty || sig.args.any (·.isOfKind "term.prop") do
-      throw "mutual inductive types may not have indices (yet)"
+    unless (d.getArg 2).args.isEmpty do
+      throw "mutual inductive types may not have universe parameters (yet)"
+    let pb := d.getArg 3
+    unless pb.args.size == paramBinders.size &&
+        (pb.args.zip paramBinders).all fun (a, b) => a.toSExpr == b.toSExpr do
+      throw "mutual inductive types must share the same parameters"
+  let paramNames : Array Name := paramBinders.flatMap fun b =>
+    if b.isOfKind "binder.explicit" || b.isOfKind "binder.implicit" then
+      (b.getArg 2).args.map fun n => match n with | .ident _ x => x | _ => "_"
+    else if b.isOfKind "binder.inst" then
+      #[(((b.getArg 1).args[0]?).bind Syntax.getId?).getD "inst✝"]
+    else #[]
+  if paramNames.any (· == "_") then
+    throw "mutual inductive parameters must be named"
   -- (13t) in a namespace the members are `N.A`, `N.B`: one family `N.A_B` (the
-  -- namespace before the underscore, so that `N.A_B.Tag` parses as a name)
+  -- namespace before the underscore, so that `N.A_B.Index` parses as a name)
   let last (n : Name) : Name := (n.splitOn ".").getLast!
   let nsParts : List String :=
     match names[0]? with
@@ -1956,29 +2015,173 @@ partial def mutualInductive (tables : ParserTables) (defs : Array Syntax) : Exce
   let parse (text : String) : Except String Syntax := match parseCommand text.toList.toArray tables 0 with
     | .ok (stx, _) => pure stx
     | .error _ => throw s!"internal error: could not parse {text}"
+  let parseTerm (text : String) : Except String Syntax := parseCategory tables "term" text
+  let typeTerm ← match parseTerm "Type" with
+    | .ok t => pure t
+    | .error e => throw s!"internal error: {e}"
+  let propTerm ← match parseTerm "Prop" with
+    | .ok t => pure t
+    | .error e => throw s!"internal error: {e}"
   -- the tags name the members without dots (a private member is `_private.M._0.A`)
   let tagOf (n : Name) : Name := (Globals.privateBase n).replace "." "_"
-  let tagCmd ← parse s!"inductive {fam}.Tag where{String.join (names.toList.map (s!"\n  | " ++ tagOf ·))}"
-  let famFrame ← parse s!"inductive {fam} : {fam}.Tag → {if allProp then "Prop" else "Type"} where"
-  let substs ← names.mapM fun n => match parseCategory tables "term" s!"({fam} {fam}.Tag.{tagOf n})" with
-    | .ok t => pure (n, t)
-    | .error e => throw s!"internal error: {e}"
-  let rec subst (stx : Syntax) : Syntax := match stx with
-    | .node i "term.ident" #[.ident j n] => match substs.find? (·.1 == n) with
-      | some (_, t) => t
-      | none => .node i "term.ident" #[.ident j n]
-    | .node i k as => .node i k (as.map subst)
+  -- Peel a member signature into its index binders. `wb` binds in the member wrapper
+  -- lambda (preserving binder kind/quantity); `fb` is the explicit field binder of
+  -- the auxiliary index constructor; `names` are the bound variables in order.
+  let rec peelIndex (mi k : Nat) (t : Syntax) :
+      Array (Syntax × Syntax × List Name) × Syntax :=
+    if t.isOfKind "term.arrow" then
+      let ty := t.getArg 0
+      let nm := s!"__idx{mi}_{k}"
+      let id := Syntax.ident t.info nm
+      let wb := mutBinder t.info false (mutNull t.info) #[id] ty
+      let fb := mutBinder t.info false (mutNull t.info) #[id] ty
+      let (rest, res) := peelIndex mi (k + 1) (t.getArg 2)
+      (#[(wb, fb, [nm])] ++ rest, res)
+    else if t.isOfKind "term.depArrow" then
+      let b := t.getArg 0
+      let ty := (mutBinderType b).getD (.node t.info "term.hole" #[.atom t.info "_"])
+      let rawNames : Array Syntax :=
+        if b.isOfKind "binder.inst" then
+          let nm := (((b.getArg 1).args[0]?).bind Syntax.getId?).getD (s!"__idx{mi}_{k}")
+          #[Syntax.ident b.info nm]
+        else (b.getArg 2).args
+      let ns := rawNames.toList.mapIdx fun j n =>
+        match n with
+        | Syntax.ident _ x => x
+        | _ => s!"__idx{mi}_{k}_{j}"
+      let ids := ns.toArray.map fun nm => Syntax.ident b.info nm
+      let wb :=
+        if b.isOfKind "binder.inst" then
+          mutBinder b.info false (mutNull b.info) ids ty
+        else
+          mutBinder b.info (b.isOfKind "binder.implicit") (b.getArg 1) ids ty
+      let fb := mutBinder b.info false (mutNull b.info) ids ty
+      let (rest, res) := peelIndex mi (k + 1) (t.getArg 2)
+      (#[(wb, fb, ns)] ++ rest, res)
+    else (#[], t)
+  let members : Array MutMember := defs.mapIdx fun mi d =>
+    let name := ((d.getArg 1).getId?).getD "_"
+    let tag := tagOf name
+    let sig := (d.getArg 4).args[1]?
+    let (idx, res) := match sig with
+      | some t => peelIndex mi 0 t
+      | none => (#[], typeTerm)
+    { name, tag, idxBinders := idx, result := res }
+  let paramTerms := paramNames.map fun n => mutIdentTerm {} n
+  let paramNull := mutNull {} paramBinders
+  let sortTerm := if allProp then propTerm else typeTerm
+  -- Rewrite member type applications `A ps is` into `fam ps (.Index.A is)` and bare
+  -- nullary members `A` into `fam (.Index.A)`. Local variables (bare `ident` nodes in
+  -- binder names) are not touched; term references are `term.ident` nodes.
+  let rec rw (stx : Syntax) : Syntax :=
+    match stx with
+    | .node info "term.app" as =>
+      let head := as[0]?.getD Syntax.missing
+      let argArr := (as[1]?.getD Syntax.missing).args
+      let memberName? : Option Name :=
+        match head with
+        | .node _ "term.ident" hargs =>
+          match hargs[0]? with
+          | some (Syntax.ident _ n) => some n
+          | _ => none
+        | _ => none
+      match memberName?.bind (fun n => members.find? (fun m => m.name == n)) with
+      | some m =>
+        let args := argArr.map rw
+        let np := min paramNames.size args.size
+        let ps := args.extract 0 np
+        let is := args.extract np args.size
+        let tagApp := mutApp info (mutIdentTerm info (fam ++ ".Index." ++ m.tag)) is
+        mutApp info (mutIdentTerm info fam) (ps.push tagApp)
+      | none => .node info "term.app" #[rw head, mutNull {} (argArr.map rw)]
+    | .node info "term.ident" as =>
+      match as[0]? with
+      | some (Syntax.ident _ n) =>
+        match members.find? (fun m => m.name == n) with
+        | some m =>
+          if paramNames.isEmpty && m.idxBinders.isEmpty then
+            mutApp info (mutIdentTerm info fam)
+              #[mutIdentTerm info (fam ++ ".Index." ++ m.tag)]
+          else stx
+        | none => stx
+      | _ => stx
+    | .node info k as => .node info k (as.map rw)
     | s => s
-  -- each constructor is named by its member (`A.c`, `ctorConst`): two members may have
-  -- constructors of the same name
-  let ctors := (defs.zip substs).flatMap fun (d, (n, self)) => (d.getArg 6).args.map fun c =>
-    let c := subst c
-    let c := match c.getArg 2 with
-      | .ident i x => c.setArg 2 (.ident i (n ++ "." ++ x))
-      | _ => c
-    if (c.getArg 4).args.isEmpty then c.setArg 4 (.node {} "null" #[.atom {} ":", self]) else c
-  let famCmd := famFrame.setArg 6 (.node {} "null" ctors)
-  let typeDefs ← names.mapM fun n => parse s!"def {n} : {if allProp then "Prop" else "Type"} := {fam} {fam}.Tag.{tagOf n}"
+  let mkInductive (name : Name) (binders : Syntax) (sig? : Option Syntax)
+      (ctors : Array Syntax) : Syntax :=
+    let sig := match sig? with
+      | some t => mutNull {} #[.atom {} ":", t]
+      | none => mutNull {}
+    .node {} "command.inductive" #[
+      .atom {} "inductive",
+      .ident {} name,
+      mutNull {},
+      binders,
+      sig,
+      .atom {} "where",
+      mutNull {} ctors,
+      mutNull {}
+    ]
+  -- the auxiliary index type `fam.Index`
+  let idxTypeName : Name := fam ++ ".Index"
+  let idxTypeApp := mutApp {} (mutIdentTerm {} idxTypeName) paramTerms
+  let idxCommand :=
+    let ctors := members.map fun m =>
+      let fs := m.idxBinders.flatMap fun (_, fb, _) => #[fb]
+      .node {} "inductive.ctor" #[
+        .atom {} "|",
+        mutNull {},
+        .ident {} m.tag,
+        mutNull {} fs,
+        mutNull {}
+      ]
+    mkInductive idxTypeName paramNull (some typeTerm) ctors
+  -- the joint family `fam (params) : .Index params → Type where ...`
+  let famSig := .node {} "term.arrow" #[idxTypeApp, .atom {} "→", sortTerm]
+  let famCtors := (defs.zip members).flatMap fun (d, m) =>
+    (d.getArg 6).args.map fun c =>
+      let short := ((c.getArg 2).getId?).getD "_"
+      let binders := rw (c.getArg 3)
+      let result := match (c.getArg 4).args[1]? with
+        | some t => rw t
+        | none =>
+          let base := mutApp c.info (mutIdentTerm c.info m.name) paramTerms
+          rw base
+      let sig := mutNull c.info #[.atom c.info ":", result]
+      .node c.info "inductive.ctor" #[
+        c.getArg 0,
+        c.getArg 1,
+        .ident c.info (m.name ++ "." ++ short),
+        binders,
+        sig
+      ]
+  let famCommand := mkInductive fam paramNull (some famSig) famCtors
+  -- each member `A` is the wrapper `fun params indices => fam params (.Index.A indices)`
+  let typeDefs := (defs.zip members).map fun (d, m) =>
+    let tagName : Name := fam ++ ".Index." ++ m.tag
+    let idxVars := m.idxBinders.flatMap fun (_, _, ns) =>
+      ns.toArray.map fun n => mutIdentTerm {} n
+    let tagApp := mutApp {} (mutIdentTerm {} tagName) idxVars
+    let body := mutApp {} (mutIdentTerm {} fam) (paramTerms.push tagApp)
+    let body := if m.idxBinders.isEmpty then body else
+      .node {} "term.fun" #[
+        .atom {} "fun",
+        mutNull {} (m.idxBinders.map fun (wb, _, _) => wb),
+        .atom {} "=>",
+        body
+      ]
+    let typeSpec :=
+      let s := d.getArg 4
+      if s.args.isEmpty then mutNull {} #[.atom {} ":", sortTerm] else s
+    .node d.info "command.def" #[
+      .atom d.info "def",
+      .ident d.info m.name,
+      mutNull d.info,
+      .node d.info "null" paramBinders,
+      typeSpec,
+      .atom d.info ":=",
+      body
+    ]
   -- `deriving C` on a member: for the family (one instance `C (A_B t)` covers every
   -- member, and its methods recurse through all of them)
   let classes := defs.foldl (init := ([] : List Name)) fun acc d =>
@@ -1989,7 +2192,7 @@ partial def mutualInductive (tables : ParserTables) (defs : Array Syntax) : Exce
       | none => acc) acc
   let derivs ← if classes.isEmpty then pure [] else
     pure [← parse s!"deriving instance {", ".intercalate classes} for {fam}"]
-  pure ([tagCmd, famCmd] ++ typeDefs.toList ++ derivs)
+  pure ([idxCommand, famCommand] ++ typeDefs.toList ++ derivs)
 
 /-- (13b) Does a `structure` command say `private mk ::` after `where`? -/
 def structurePrivateMk (cmd : Syntax) : Bool :=
@@ -2019,22 +2222,36 @@ namespace HostRef
 structure LevelRef where
   level : Level
 
+/-- A host-issued opaque local context (binders, let-definitions and their metadata). -/
+structure CtxRef (R : Type) where
+  ctx : LocalCtx R
+  /-- identity of this persistent context snapshot (0 = closed, usable anywhere) -/
+  id : Nat
+  /-- identities of the ancestor contexts this snapshot extends (newest first) -/
+  ancestry : List Nat := []
+
 /-- A host-issued elaborated type: `Sort u` or a fully elaborated type term. -/
 structure TyRef (R : Type) where
   term : Term R
   sort? : Option Level := none
+  /-- the context this type belongs to (0 = closed) -/
+  ctxId : Nat := 0
 
 /-- A host-issued fully elaborated term, retaining its type and sort. -/
 structure TmRef (R : Type) where
   term : Term R
   ty : Term R
   sort? : Option Level := none
+  /-- the context this term belongs to (0 = closed) -/
+  ctxId : Nat := 0
 
 /-- A host-issued evaluated value. -/
 structure ValRef (R : Type) where
   term : Term R
   ty : Term R
   sort? : Option Level := none
+  /-- the context this value belongs to (0 = closed) -/
+  ctxId : Nat := 0
 
 /-- One fully elaborated core declaration emitted by command elaboration, together with
 the HostEnv base snapshot after declaring it (so `declareCore` commits one step at a
@@ -2056,19 +2273,22 @@ def requestArity : Nat → Nat
   | 4 => 2 -- lookup n k
   | 5 => 2 -- declareCore d k
   | 6 => 2 -- freshMeta hint k
-  | 7 => 4 -- unify ty a b k
+  | 7 => 5 -- unify ctx ty a b k
   | 8 => 2 -- option key k
   | 9 => 3 -- report sev msg k
-  | 10 => 3 -- elabTm stx ty k
-  | 11 => 3 -- evalTm ty t k
-  | 12 => 2 -- checkTm stx k
+  | 10 => 4 -- elabTm ctx stx ty k
+  | 11 => 4 -- evalTm ctx ty t k
+  | 12 => 3 -- checkTm ctx stx k
   | 13 => 5 -- call: r1 r2 f a k (the HostMRes form adds the result index: 6)
   | 14 => 1 -- freshLevel k
-  | 15 => 2 -- sortAt u k
-  | 16 => 3 -- tmType ty t k
-  | 17 => 3 -- valExpr ty v k
+  | 15 => 3 -- sortAt ctx u k
+  | 16 => 4 -- tmType ctx ty t k
+  | 17 => 4 -- valExpr ctx ty v k
   | 18 => 2 -- elabCommandStx stx k
   | 19 => 2 -- expandCommandStx stx k
+  | 20 => 1 -- emptyCtx k
+  | 21 => 5 -- bindCtx ctx name qty ty k
+  | 22 => 6 -- defineCtx ctx name qty ty val k
   | _ => 0
 
 def requestName : Nat → String
@@ -2092,6 +2312,9 @@ def requestName : Nat → String
   | 17 => "valExpr"
   | 18 => "elabCommandStx"
   | 19 => "expandCommandStx"
+  | 20 => "emptyCtx"
+  | 21 => "bindCtx"
+  | 22 => "defineCtx"
   | t => s!"request {t}"
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2133,7 +2356,13 @@ def decodeVal (v : RVal) : Except String (HostRef.ValRef R) :=
   | some t => .ok t
   | none => .error "expected an Elab.Val host reference"
 
+def encodeCtx (c : HostRef.CtxRef R) : RVal := RVal.mkHost "Elab.Ctx" c
 def encodeCoreDecl (d : HostRef.CoreDeclRef R) : RVal := RVal.mkHost "Elab.CoreDecl" d
+
+def decodeCtx (v : RVal) : Except String (HostRef.CtxRef R) :=
+  match RVal.asHost "Elab.Ctx" (HostRef.CtxRef R) v with
+  | some c => .ok c
+  | none => .error "expected an Elab.Ctx host reference"
 
 def decodeCoreDecl (v : RVal) : Except String (HostRef.CoreDeclRef R) :=
   match RVal.asHost "Elab.CoreDecl" (HostRef.CoreDeclRef R) v with
@@ -2155,71 +2384,133 @@ def runSt (h : HostEnv R) (x : ElabM R α) :
   | .error e => .error e
   | .ok (a, _sides, metaState) => .ok (a, { h with metaState := metaState })
 
-/-- Elaborate `stx`, returning the term, its fully elaborated type term and the updated
-HostM environment. -/
-def inferTerm (h : HostEnv R) (stx : Syntax) :
-    Except String (Term R × Term R × HostEnv R) := do
+/-- Whether a host reference's context identity is valid in `c` (0 = closed, any ctx;
+otherwise `c` itself or one of its ancestor contexts — an outer term or type remains
+valid in every extension of its context). -/
+def ctxValid (c : HostRef.CtxRef R) (ctxId : Nat) : Bool :=
+  ctxId == 0 || ctxId == c.id || c.ancestry.contains ctxId
+
+/-- Decode a binder quantity from the Wiz-side `Elab.Qty` value. A quantity variable is
+validated as a de Bruijn index of a `Qty`-typed context binder. Returns the constant rig
+value if the quantity is a literal, `none` for a symbolic quantity variable. -/
+def decodeQty (ctx : LocalCtx R) (v : RVal) : Except String (Option R) := do
+  let (t, fs) ← HostMFfi.tagOf "Elab.Qty" v
+  match t with
+  | 0 => if fs.isEmpty then pure (some (0 : R)) else throw s!"Elab.Qty.zero: {fs.size} fields, expected 0"
+  | 1 => if fs.isEmpty then pure (some (1 : R)) else throw s!"Elab.Qty.one: {fs.size} fields, expected 0"
+  | 2 =>
+    if !fs.isEmpty then throw s!"Elab.Qty.many: {fs.size} fields, expected 0"
+    match QRig.many? (R := R) with
+    | some r => pure (some r)
+    | none => throw "Elab.Qty.many: this rig has no unrestricted quantity"
+  | 3 =>
+    if fs.size != 1 then throw s!"Elab.Qty.var: {fs.size} fields, expected 1"
+    match fs[0]! with
+    | .nat ix =>
+      if ix ≥ ctx.lvl then
+        throw s!"Elab.Qty.var: de Bruijn index {ix} is out of scope (context length {ctx.lvl})"
+      let ty ← match ctx.types[ix]? with
+        | some ty => pure ty
+        | none => throw s!"Elab.Qty.var: no binder at de Bruijn index {ix}"
+      match whnf ty with
+      | .qty => pure none
+      | _ => throw s!"Elab.Qty.var: binder at de Bruijn index {ix} does not have type Qty"
+    | _ => throw "Elab.Qty.var: expected a Nat index"
+  | _ => throw s!"Elab.Qty: unknown constructor tag {t}"
+
+/-- Extend a `LocalCtx` with a binder and its declared quantity's elaboration metadata. -/
+def bindCtxQty (ctx : LocalCtx R) (x : Name) (ty : VTy R) (q : Option R) : LocalCtx R :=
+  let c := ctx.bind x ty
+  match q with
+  | some r =>
+    if r == 0 then { c with erasedLvls := ctx.lvl :: c.erasedLvls }
+    else if QRig.many? != some r then { c with linearLvls := ctx.lvl :: c.linearLvls }
+    else c
+  | none => c
+
+/-- Extend a `LocalCtx` with a let-binding and its declared quantity's metadata. -/
+def defineCtxQty (ctx : LocalCtx R) (x : Name) (ty : VTy R) (val : Val R) (q : Option R) : LocalCtx R :=
+  let c := ctx.define x ty val
+  match q with
+  | some r =>
+    if r != 0 && QRig.many? != some r then { c with linearLvls := ctx.lvl :: c.linearLvls }
+    else c
+  | none => c
+
+/-- Elaborate `stx` in context `c`, returning its fully elaborated type and typed term
+references and the updated HostM environment. -/
+def inferTerm (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
+    Except String (HostRef.TyRef R × HostRef.TmRef R × HostEnv R) := do
   let ((t, tyTerm), h') ← match runSt h do
-    let (t, vty) ← Elab.infer {} stx
+    let (t, vty) ← Elab.infer c.ctx stx
     solveSortConstraints
-    let t ← zonk 0 t
+    let t ← zonk c.ctx.lvl t
     ensureNoMVars t stx.info
     let g ← getGlobals
-    let tyTerm ← zonk 0 (quote g 0 (← forceMeta vty))
+    let tyTerm ← zonk c.ctx.lvl (quote g c.ctx.lvl (← forceMeta vty))
     ensureNoMVars tyTerm stx.info
     pure (t, tyTerm)
   with
   | .error e => throw s!"inferTm: {e.msg}"
   | .ok p => pure p
-  pure (t, tyTerm, h')
+  let ty : HostRef.TyRef R := { term := tyTerm, ctxId := c.id }
+  let tm : HostRef.TmRef R := { term := t, ty := tyTerm, ctxId := c.id }
+  pure (ty, tm, h')
 
-/-- Elaborate `stx` at a host type and return its fully elaborated term record and the
-updated HostM environment. Both the type and the term are closed (no metavariables). -/
-def elaborateAt (h : HostEnv R) (ty : HostRef.TyRef R) (stx : Syntax) :
+/-- Elaborate `stx` at a host type in context `c` and return its fully elaborated term
+record and the updated HostM environment. The term and type contain no metavariables;
+open variables of `c` are allowed. -/
+def elaborateAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) (stx : Syntax) :
     Except String (HostRef.TmRef R × HostEnv R) := do
+  unless ctxValid c ty.ctxId do
+    throw "elabTm: the type belongs to a different context"
   let (t, h') ← match runSt h do
     ensureNoMVars ty.term stx.info
-    let tyVal ← evalIn {} ty.term
-    let t ← Elab.check {} stx tyVal
+    let tyVal ← evalIn c.ctx ty.term
+    let t ← Elab.check c.ctx stx tyVal
     solveSortConstraints
-    let t ← zonk 0 t
+    let t ← zonk c.ctx.lvl t
     ensureNoMVars t stx.info
     pure t
   with
   | .error e => throw s!"elabTm: {e.msg}"
   | .ok p => pure p
-  pure ({ term := t, ty := ty.term, sort? := ty.sort? }, h')
+  pure ({ term := t, ty := ty.term, sort? := ty.sort?, ctxId := c.id }, h')
 
-/-- Evaluate a fully elaborated term (after checking it has the expected type) and
-return the updated HostM environment. -/
-def evaluateAt (h : HostEnv R) (ty : HostRef.TyRef R) (tm : HostRef.TmRef R) :
-    Except String (HostRef.ValRef R × HostEnv R) := do
+/-- Evaluate a fully elaborated term in its context (after checking it has the expected
+type) and return the updated HostM environment. -/
+def evaluateAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (tm : HostRef.TmRef R) : Except String (HostRef.ValRef R × HostEnv R) := do
+  unless ctxValid c ty.ctxId && ctxValid c tm.ctxId do
+    throw "evalTm: the type or term belongs to a different context"
   let (t, h') ← match runSt h do
     ensureNoMVars ty.term
     ensureNoMVars tm.ty
     ensureNoMVars tm.term
-    let tv ← evalIn {} ty.term
-    let aty ← evalIn {} tm.ty
-    Wiz.unify 0 tv aty
-    let t ← Elab.whnfTerm {} tm.term
+    let tv ← evalIn c.ctx ty.term
+    let aty ← evalIn c.ctx tm.ty
+    Wiz.unify c.ctx.lvl tv aty
+    let t ← Elab.whnfTerm c.ctx tm.term
     pure t
   with
   | .error e => throw s!"evalTm: {e.msg}"
   | .ok p => pure p
-  pure ({ term := t, ty := ty.term, sort? := ty.sort? }, h')
+  pure ({ term := t, ty := ty.term, sort? := ty.sort?, ctxId := c.id }, h')
 
-/-- Reflect an evaluated value on demand (the only place a deep `Expr` is built) and
-return the updated HostM environment. -/
-def valExprAt (h : HostEnv R) (ty : HostRef.TyRef R) (v : HostRef.ValRef R) :
-    Except String (RVal × HostEnv R) := do
+/-- Reflect an evaluated value on demand (the only place a deep `Expr` is built) in its
+context and return the updated HostM environment. -/
+def valExprAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (v : HostRef.ValRef R) : Except String (RVal × HostEnv R) := do
+  unless ctxValid c ty.ctxId && ctxValid c v.ctxId do
+    throw "valExpr: the type or value belongs to a different context"
   let (r, h') ← match runSt h do
     ensureNoMVars ty.term
     ensureNoMVars v.ty
     ensureNoMVars v.term
-    let tyVal ← evalIn {} ty.term
-    let vty ← evalIn {} v.ty
-    Wiz.unify 0 tyVal vty
-    let (r, _hs) ← (Elab.reflectT (Elab.RCtx.ofLocal {}) v.term (some tyVal)).run #[]
+    let tyVal ← evalIn c.ctx ty.term
+    let vty ← evalIn c.ctx v.ty
+    Wiz.unify c.ctx.lvl tyVal vty
+    let (r, _hs) ← (Elab.reflectT (Elab.RCtx.ofLocal c.ctx) v.term (some tyVal)).run #[]
     pure r
   with
   | .error e => throw s!"valExpr: {e.msg}"
@@ -2317,29 +2608,32 @@ partial def runGo (cb : HostCallbacks R)
         runGo cb { ctx with base := d.afterBase } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
       | 7 => do
-        let ty ← decodeTy fs[modeOff]!
-        let a ← decodeTm fs[modeOff + 1]!
-        let b ← decodeTm fs[modeOff + 2]!
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let a ← decodeTm fs[modeOff + 2]!
+        let b ← decodeTm fs[modeOff + 3]!
+        unless ctxValid c ty.ctxId && ctxValid c a.ctxId && ctxValid c b.ctxId do
+          .error "Elab.HostM.unify: a type or term belongs to a different context"
         let (eq, ctx') ← match runSt ctx do
           ensureNoMVars ty.term
           ensureNoMVars a.ty
           ensureNoMVars a.term
           ensureNoMVars b.ty
           ensureNoMVars b.term
-          let tv ← evalIn {} ty.term
-          let aty ← evalIn {} a.ty
-          let bty ← evalIn {} b.ty
-          Wiz.unify 0 tv aty
-          Wiz.unify 0 tv bty
-          let av ← evalIn {} a.term
-          let bv ← evalIn {} b.term
-          Wiz.unify 0 av bv
+          let tv ← evalIn c.ctx ty.term
+          let aty ← evalIn c.ctx a.ty
+          let bty ← evalIn c.ctx b.ty
+          Wiz.unify c.ctx.lvl tv aty
+          Wiz.unify c.ctx.lvl tv bty
+          let av ← evalIn c.ctx a.term
+          let bv ← evalIn c.ctx b.term
+          Wiz.unify c.ctx.lvl av bv
           pure true
         with
         | .error _ => pure (false, ctx)
         | .ok (r, ctx') => pure (r, ctx')
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 3]! (HostMFfi.encBool eq))
+          (apply code fs[modeOff + 4]! (HostMFfi.encBool eq))
       | 3 => do
         let stx ← HostMFfi.decodeStx fs[modeOff]!
         let sps := HostMFfi.encodeSpans (spansOf stx)
@@ -2369,25 +2663,26 @@ partial def runGo (cb : HostCallbacks R)
         runGo cb { ctx with messages := List.append ctx.messages (.cons (sev, msg) .nil) }
           code formats source mode frames (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
       | 10 => do
-        let stx ← HostMFfi.decodeStx fs[modeOff]!
-        let ty ← decodeTy fs[modeOff + 1]!
-        let (tm, ctx') ← elaborateAt ctx ty stx
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        let (tm, ctx') ← elaborateAt ctx c ty stx
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 2]! (encodeTm tm))
+          (apply code fs[modeOff + 3]! (encodeTm tm))
       | 11 => do
-        let ty ← decodeTy fs[modeOff]!
-        let t ← decodeTm fs[modeOff + 1]!
-        let (v, ctx') ← evaluateAt ctx ty t
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let t ← decodeTm fs[modeOff + 2]!
+        let (v, ctx') ← evaluateAt ctx c ty t
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 2]! (encodeVal v))
+          (apply code fs[modeOff + 3]! (encodeVal v))
       | 12 => do
-        let stx ← HostMFfi.decodeStx fs[modeOff]!
-        let (term, tyTerm, ctx') ← inferTerm ctx stx
-        let ty : HostRef.TyRef R := { term := tyTerm }
-        let tm : HostRef.TmRef R := { term := term, ty := tyTerm }
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        let (ty, tm, ctx') ← inferTerm ctx c stx
         let pair := Wiz.Elab.mkCon 0 [encodeTy ty, encodeTm tm]
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 1]! pair)
+          (apply code fs[modeOff + 2]! pair)
       | 13 =>
         -- the trampoline: run the callee `HostMRes` chain, then the caller's continuation
         let callee := apply code fs[callOff]! fs[callOff + 1]!
@@ -2399,34 +2694,40 @@ partial def runGo (cb : HostCallbacks R)
         runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff]! (encodeLevel lvl))
       | 15 => do
-        let u ← decodeLevel fs[modeOff]!
-        let ty : HostRef.TyRef R := { term := .sort u.level, sort? := some (.succ u.level) }
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let u ← decodeLevel fs[modeOff + 1]!
+        let ty : HostRef.TyRef R :=
+          { term := .sort u.level, sort? := some (.succ u.level), ctxId := c.id }
         runGo cb ctx code formats source mode frames
-          (apply code fs[modeOff + 1]! (encodeTy ty))
+          (apply code fs[modeOff + 2]! (encodeTy ty))
       | 16 => do
-        let ty ← decodeTy (R := R) fs[modeOff]!
-        let t ← decodeTm fs[modeOff + 1]!
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy (R := R) fs[modeOff + 1]!
+        let t ← decodeTm fs[modeOff + 2]!
+        unless ctxValid c ty.ctxId && ctxValid c t.ctxId do
+          .error "Elab.HostM.tmType: a type or term belongs to a different context"
         let (ok, ctx') ← match runSt ctx do
           ensureNoMVars ty.term
           ensureNoMVars t.ty
-          let tv ← evalIn {} ty.term
-          let tty ← evalIn {} t.ty
-          Wiz.unify 0 tv tty
+          let tv ← evalIn c.ctx ty.term
+          let tty ← evalIn c.ctx t.ty
+          Wiz.unify c.ctx.lvl tv tty
           pure true
         with
         | .error _ => pure (false, ctx)
         | .ok (r, ctx') => pure (r, ctx')
         unless ok do
           .error "Elab.HostM.tmType: the term does not have the requested type"
-        let ty' : HostRef.TyRef R := { term := t.ty, sort? := t.sort? }
+        let ty' : HostRef.TyRef R := { term := t.ty, sort? := t.sort?, ctxId := c.id }
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 2]! (encodeTy ty'))
+          (apply code fs[modeOff + 3]! (encodeTy ty'))
       | 17 => do
-        let ty ← decodeTy fs[modeOff]!
-        let v ← decodeVal fs[modeOff + 1]!
-        let (e, ctx') ← valExprAt ctx ty v
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let v ← decodeVal fs[modeOff + 2]!
+        let (e, ctx') ← valExprAt ctx c ty v
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 2]! e)
+          (apply code fs[modeOff + 3]! e)
       | 18 => do
         let stx ← HostMFfi.decodeStx fs[modeOff]!
         let (answer, ctx') ← cb.command ctx stx
@@ -2437,6 +2738,44 @@ partial def runGo (cb : HostCallbacks R)
         let (answer, ctx') ← cb.expand ctx stx
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 20 => do
+        let id := ctx.metaState.nextCtxId + 1
+        let metaState := { ctx.metaState with nextCtxId := id }
+        let c : HostRef.CtxRef R := { ctx := {}, id := id, ancestry := [] }
+        runGo cb { ctx with metaState := metaState } code formats source mode frames
+          (apply code fs[modeOff]! (encodeCtx c))
+      | 21 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        let q ← decodeQty c.ctx fs[modeOff + 2]!
+        let ty ← decodeTy fs[modeOff + 3]!
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.bindCtx: the type belongs to a different context"
+        let tyVal := eval ctx.base.globals c.ctx.env ty.term
+        let id := ctx.metaState.nextCtxId + 1
+        let metaState := { ctx.metaState with nextCtxId := id }
+        let c' : HostRef.CtxRef R :=
+          { ctx := bindCtxQty c.ctx name tyVal q, id := id, ancestry := c.id :: c.ancestry }
+        runGo cb { ctx with metaState := metaState } code formats source mode frames
+          (apply code fs[modeOff + 4]! (encodeCtx c'))
+      | 22 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        let q ← decodeQty c.ctx fs[modeOff + 2]!
+        let ty ← decodeTy fs[modeOff + 3]!
+        let val ← decodeTm fs[modeOff + 4]!
+        unless ctxValid c ty.ctxId && ctxValid c val.ctxId do
+          .error "Elab.HostM.defineCtx: the type or value belongs to a different context"
+        unless termClosed ty.term && termClosed val.term do
+          .error "Elab.HostM.defineCtx: open metavariables in a context entry"
+        let tyVal := eval ctx.base.globals c.ctx.env ty.term
+        let valVal := eval ctx.base.globals c.ctx.env val.term
+        let id := ctx.metaState.nextCtxId + 1
+        let metaState := { ctx.metaState with nextCtxId := id }
+        let c' : HostRef.CtxRef R :=
+          { ctx := defineCtxQty c.ctx name tyVal valVal q, id := id, ancestry := c.id :: c.ancestry }
+        runGo cb { ctx with metaState := metaState } code formats source mode frames
+          (apply code fs[modeOff + 5]! (encodeCtx c'))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
@@ -3587,6 +3926,78 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         for c in cmds do elabCommand c
         modify fun s => { s with mutualCtors := false }
       | .error e => report .error cmd.info e
+      return
+    -- A mutual block mixing opaque types (`axiom`) with `inductive` members (or a block
+    -- of opaque types): declare each member's signature as a temporary axiom first so
+    -- the other signatures/fields can mention it, then replace each inductive member's
+    -- placeholder with its real inductive declaration. This lets `Ty : Ctxt → Type` and
+    -- the inductive `Ctxt` mention one another.
+    if cmd.isOfKind "command.mutual" &&
+        defs.all (fun d => d.isOfKind "command.inductive" || d.isOfKind "command.axiom") &&
+        defs.any (·.isOfKind "command.axiom") then
+      let typeDefault ← match parseCategory s.tables "term" "Type" with
+        | .ok t => pure t
+        | .error e => report .error cmd.info s!"internal error: {e}"; return
+      let sigOf (d : Syntax) : Option Syntax :=
+        match (d.getArg 4).args[1]? with
+        | some t => some t
+        | none => if d.isOfKind "command.inductive" then some typeDefault else none
+      for d in defs do
+        let name := ((d.getArg 1).getId?).getD "_"
+        if s.globals.contains name then reportDup (d.getArg 1).info name; return
+        unless (d.getArg 2).args.isEmpty do
+          report .error d.info "mutual opaque/inductive declarations may not have universe parameters (yet)"
+          return
+        if (sigOf d).isNone then
+          report .error d.info "an axiom in a mutual block needs a type"
+          return
+      let mut g := s.globals
+      let mut pending : List Syntax := defs.toList
+      let mut lastErr : Option (SourceInfo × String) := none
+      let mut rounds := 0
+      while !pending.isEmpty && rounds ≤ defs.size do
+        rounds := rounds + 1
+        let mut rest : List Syntax := []
+        let mut progressed := false
+        for d in pending do
+          let name := ((d.getArg 1).getId?).getD "_"
+          let binders := (d.getArg 3).args
+          let typeStx := sigOf d
+          match runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros)
+              (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas)
+              (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes)
+              (instances := s.instances) g (elabDeclTerms binders typeStx none d.info) [] with
+          | (.ok (ty, _), _) =>
+            let decl : Decl R := { name, levelParams := [], type := ty, value := none,
+                                   typeWritten := typeStx.isSome }
+            match addDeclSorted g decl with
+            | .ok g' => g := g'; progressed := true
+            | .error e => reportKernel (d.getArg 1).info name e; return
+          | (.error e, _) =>
+            rest := rest ++ [d]
+            lastErr := some (e.info, e.msg)
+        pending := rest
+        if !progressed then break
+      unless pending.isEmpty do
+        match lastErr with
+        | some (info, msg) => report .error info msg
+        | none => report .error cmd.info "could not elaborate the mutual signatures"
+        return
+      for d in defs do
+        if d.isOfKind "command.inductive" then
+          let name := ((d.getArg 1).getId?).getD "_"
+          let before ← get
+          modify fun st => { st with globals := dropDecl g name }
+          elabCommand d
+          let after ← get
+          let fresh := after.messages.extract before.messages.size after.messages.size
+          if fresh.any (·.severity == .error) then
+            -- keep the reported error, but leave declarations as they were before this
+            -- member (no half-declared placeholder/inductive in the environment)
+            modify fun st => { st with globals := before.globals }
+            return
+          g := after.globals
+      modify fun st => { st with globals := g }
       return
     -- a plain `mutual` block is checked structurally (the first version: every member
     -- equation-style, first column); `partial` members are exempt, and any shape the

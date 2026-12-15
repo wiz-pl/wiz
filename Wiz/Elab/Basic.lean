@@ -136,6 +136,8 @@ structure MetaState (R : Type) where
   deferredGuesses : Array (DeferredGuess R) := #[]
   /-- counter for fresh host universe-level parameters (`freshLevel`) -/
   nextHostLevel : Nat := 0
+  /-- counter for host-issued opaque context identities -/
+  nextCtxId : Nat := 0
 
 /-! ## The info tree (for the language server)
 

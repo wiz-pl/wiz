@@ -577,6 +577,31 @@ def languageGroup : Group where
           "  | .lam b => Nat.succ (size b)\n  | .app f args => Nat.add (size f) (sizes args)\ndef sizes : Tms → Nat\n" ++
           "  | .nil => 0\n  | .cons t ts => Nat.add (size t) (sizes ts)\nend\n" ++
           "#term size (.app (.lam (.var 0)) (.cons (.var 1) (.cons (.var 2) .nil)))") ["4"] },
+    { name := "opaque types and an inductive declared in one mutual block", run := fun _ =>
+        okLib ("import Prelude\nmutual\ninductive A where\n  | a0\n  | a1 (b : B)\naxiom B : Type\nend\n" ++
+          "def f : A → Nat\n  | .a0 => 0\n  | .a1 _ => 1\n" ++
+          "def g (x : B) : Nat := f (.a1 x)\n#term f .a0") ["0"] },
+    { name := "opaque types only in a mutual block, in reverse dependency order", run := fun _ =>
+        okLib ("import Prelude\nmutual\naxiom Y (x : X) : Type\naxiom X : Type\nend\n" ++
+          "def id (x : X) : X := x") [] },
+    { name := "mutual inductive types with shared parameters", run := fun _ =>
+        okLib ("import Prelude\nmutual\ninductive Tree (A : Type) where\n  | leaf (a : A)\n  | node (kids : Forest A)\n" ++
+          "inductive Forest (A : Type) where\n  | nil\n  | cons (t : Tree A) (rest : Forest A)\nend\n" ++
+          "def t : Tree Nat := .node (.cons (.leaf .zero) (.cons (.leaf (.succ .zero)) .nil))\n" ++
+          "mutual\ndef treeSize : Tree Nat → Nat\n  | .leaf _ => 0\n  | .node k => forestSize k\n" ++
+          "def forestSize : Forest Nat → Nat\n  | .nil => 0\n  | .cons t r => Nat.succ (Nat.add (treeSize t) (forestSize r))\nend" ++
+          "#term treeSize t") ["2"] },
+    { name := "mutual inductive families with indices", run := fun _ =>
+        okLib ("import Prelude\nmutual\ninductive Even : Nat → Type where\n  | zero : Even 0\n" ++
+          "  | succ {n : Nat} (h : Odd n) : Even (Nat.succ n)\n" ++
+          "inductive Odd : Nat → Type where\n  | succ {n : Nat} (h : Even n) : Odd (Nat.succ n)\nend\n" ++
+          "def two : Even 2 := Even.succ (Odd.succ Even.zero)\n" ++
+          "mutual\ndef isEven {n : Nat} : Even n → Nat\n  | .zero => 0\n  | .succ h => Nat.succ (isOdd h)\n" ++
+          "def isOdd {n : Nat} : Odd n → Nat\n  | .succ h => isEven h\nend\n" ++
+          "#term isEven two") ["1"] },
+    { name := "mutual inductive types must share their parameters", run := fun _ =>
+        failsLib ("import Prelude\nmutual\ninductive Tree (A : Type) where\n  | leaf (a : A)\n" ++
+          "inductive Forest (B : Type) where\n  | nil\nend") "must share the same parameters" },
     { name := "the constructors of mutual types are named per type: Ev.s and Od.s", run := fun _ => do
         okLib ("import Prelude\nmutual\ninductive Ev where\n  | z\n  | s (o : Od)\ninductive Od where\n  | s (e : Ev)\nend\n#check Ev.z\n#check Od.s\n" ++
           "def two : Ev := .s (.s .z)\ndef three : Od := Od.s (Ev.s (.s Ev.z))\n" ++

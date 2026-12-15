@@ -105,10 +105,10 @@ compile a Wiz reader that elaborates and evaluates a term `Stx`, then run it thr
 the host interpreter with the environment snapshot. -/
 def checkTypedWitness : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (s : Elab.Stx) (ty : Elab.Ty) : Elab.HostM String := do\n" ++
-    "  t ← Elab.elabTmOp s ty;\n" ++
-    "  v ← Elab.evalTmOp ty t;\n" ++
-    "  e ← Elab.valExprOp ty v;\n" ++
+    "def reader (ctx : Elab.Ctx) (s : Elab.Stx) (ty : Elab.Ty ctx) : Elab.HostM String := do\n" ++
+    "  t ← Elab.elabTmOp ctx s ty;\n" ++
+    "  v ← Elab.evalTmOp ctx ty t;\n" ++
+    "  e ← Elab.valExprOp ctx ty v;\n" ++
     "  match e with\n" ++
     "  | .lit n => Elab.HostM.pure (Text.Nat.repr n)\n" ++
     "  | .const n => Elab.HostM.pure n\n" ++
@@ -129,12 +129,15 @@ def checkTypedWitness : IO Unit := do
   let tyNat : Wiz.HostRef.TyRef ZeroOneMany := { term := .const "Nat" [] }
   let tyBool : Wiz.HostRef.TyRef ZeroOneMany := { term := .const "Bool" [] }
   let tyString : Wiz.HostRef.TyRef ZeroOneMany := { term := .const "String" [] }
+  let ctx0 : Wiz.HostRef.CtxRef ZeroOneMany := { ctx := {}, id := 0 }
+  let ctxArg := Wiz.HostM.encodeCtx ctx0
   let runOne (stx : Syntax) (ty : Wiz.HostRef.TyRef ZeroOneMany) (want : String) : IO Unit := do
     let arg := Wiz.HostMFfi.encodeStx stx
     match Wiz.HostMFfi.checkStx arg with
     | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
     | .ok () => pure ()
     let f := Wiz.run code [] (.global "reader")
+    let f := Wiz.apply code f ctxArg
     let f := Wiz.apply code f arg
     let f := Wiz.apply code f (Wiz.HostM.encodeTy ty)
     match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
@@ -188,9 +191,10 @@ code, the `Tm`); `evalTm` on the pair's `t.1`/`t.2` gives the value. -/
 def checkInference : IO Unit := do
   let src := "import Elab\n" ++
     "def reader (s : Elab.Stx) : Elab.HostM Nat := do\n" ++
-    "  t ← Elab.checkTmOp s;\n" ++
-    "  v ← Elab.evalTmOp t.1 t.2;\n" ++
-    "  e ← Elab.valExprOp t.1 v;\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  t ← Elab.checkTmOp ctx s;\n" ++
+    "  v ← Elab.evalTmOp ctx t.1 t.2;\n" ++
+    "  e ← Elab.valExprOp ctx t.1 v;\n" ++
     "  match e with\n" ++
     "  | .lit n => Elab.HostM.pure n\n" ++
     "  | _ => Elab.HostM.pure 0\n"
@@ -230,15 +234,16 @@ the earlier request. -/
 def checkHostRefs : IO Unit := do
   let src := "import Elab\n" ++
     "def reader (s1 s2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
-    "  p ← Elab.checkTmOp s1;\n" ++
-    "  ty ← Elab.tmTypeOp p.1 p.2;\n" ++
-    "  t ← Elab.elabTmOp s2 ty;\n" ++
-    "  v ← Elab.evalTmOp ty t;\n" ++
-    "  e ← Elab.valExprOp ty v;\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  p ← Elab.checkTmOp ctx s1;\n" ++
+    "  ty ← Elab.tmTypeOp ctx p.1 p.2;\n" ++
+    "  t ← Elab.elabTmOp ctx s2 ty;\n" ++
+    "  v ← Elab.evalTmOp ctx ty t;\n" ++
+    "  e ← Elab.valExprOp ctx ty v;\n" ++
     "  u ← Elab.freshLevelOp;\n" ++
     "  u2 ← Elab.freshLevelOp;\n" ++
-    "  st1 ← Elab.sortAtOp u;\n" ++
-    "  st2 ← Elab.sortAtOp u2;\n" ++
+    "  st1 ← Elab.sortAtOp ctx u;\n" ++
+    "  st2 ← Elab.sortAtOp ctx u2;\n" ++
     "  match e with\n" ++
     "  | .lit n => Elab.HostM.pure n\n" ++
     "  | _ => Elab.HostM.pure 0\n"
@@ -328,15 +333,15 @@ and `unify` compares two elaborated terms at a host type definitionally (1 vs 1 
 1 vs 2 false). -/
 def checkQueries : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (ty : Elab.Ty) (cmd : Elab.Stx) (s1 s2 s3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (cmd : Elab.Stx) (s1 s2 s3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  d ← Elab.lookupOp \"Nat.add\";\n" ++
     "  Elab.elabCommand cmd;\n" ++
     "  e ← Elab.lookupOp \"Probe.x\";\n" ++
-    "  t1 ← Elab.elabTmOp s1 ty;\n" ++
-    "  t2 ← Elab.elabTmOp s2 ty;\n" ++
-    "  t3 ← Elab.elabTmOp s3 ty;\n" ++
-    "  u1 ← Elab.unifyOp ty t1 t2;\n" ++
-    "  u2 ← Elab.unifyOp ty t1 t3;\n" ++
+    "  t1 ← Elab.elabTmOp ctx s1 ty;\n" ++
+    "  t2 ← Elab.elabTmOp ctx s2 ty;\n" ++
+    "  t3 ← Elab.elabTmOp ctx s3 ty;\n" ++
+    "  u1 ← Elab.unifyOp ctx ty t1 t2;\n" ++
+    "  u2 ← Elab.unifyOp ctx ty t1 t3;\n" ++
     "  let v := (match d with\n" ++
     "    | .some _ => (match e with\n" ++
     "      | .some _ => (if u1 then (if u2 then 0 else 4) else 0)\n" ++
@@ -367,7 +372,10 @@ def checkQueries : IO Unit := do
   | .error e => throw (IO.userError s!"the command Stx FFI value is malformed: {e}")
   | .ok () => pure ()
   let tyNat : Wiz.HostRef.TyRef ZeroOneMany := { term := .const "Nat" [] }
+  let ctx0 : Wiz.HostRef.CtxRef ZeroOneMany := { ctx := {}, id := 0 }
+  let ctxArg := Wiz.HostM.encodeCtx ctx0
   let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f ctxArg
   let f := Wiz.apply code f (Wiz.HostM.encodeTy tyNat)
   let f := Wiz.apply code f cmdArg
   let f := Wiz.apply code f (stxOf "1")
@@ -380,6 +388,84 @@ def checkQueries : IO Unit := do
     | .nat 4 => pure ()
     | _ => throw (IO.userError s!"the query reader returned {v.tag?} (expected Nat 4)")
 
+
+
+
+/-- Opaque contexts and open terms: bind a variable in a context, elaborate a term
+referring to it, evaluate and reflect the open value. -/
+def checkOpenTerm : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (numStx varStx : Elab.Stx) : Elab.HostM String := do\n" ++
+    "  ctx0 ← Elab.emptyCtxOp;\n" ++
+    "  p ← Elab.checkTmOp ctx0 numStx;\n" ++
+    "  ctx1 ← Elab.bindCtxOp ctx0 \"n\" Elab.Qty.many p.1;\n" ++
+    "  q ← Elab.checkTmOp ctx1 numStx;\n" ++
+    "  t ← Elab.elabTmOp ctx1 varStx q.1;\n" ++
+    "  v ← Elab.evalTmOp ctx1 q.1 t;\n" ++
+    "  e ← Elab.valExprOp ctx1 q.1 v;\n" ++
+    "  match e with\n" ++
+    "  | .var i => Elab.HostM.pure (Text.Nat.repr i)\n" ++
+    "  | _ => Elab.HostM.pure \"not-var\"\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"open term source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let numArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "0"]])
+  let varArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "n"])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f numArg
+  let f := Wiz.apply code f varArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v.toString? with
+    | some s => checkEq "0" s
+    | none => throw (IO.userError s!"open-term reader returned a non-String (tag {v.tag?})")
+
+/-- Binder quantities cross the boundary; a quantity variable is a de Bruijn index of a
+`Qty`-typed binder and is validated by the host. -/
+def checkQty : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (qtyStx natStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx0 ← Elab.emptyCtxOp;\n" ++
+    "  pQ ← Elab.checkTmOp ctx0 qtyStx;\n" ++
+    "  ctx1 ← Elab.bindCtxOp ctx0 \"q\" Elab.Qty.many pQ.1;\n" ++
+    "  pN ← Elab.checkTmOp ctx1 natStx;\n" ++
+    "  ctx2 ← Elab.bindCtxOp ctx1 \"x\" (Elab.Qty.var 0) pN.1;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"qty source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile qty reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"qty reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let qtyArg := Wiz.HostMFfi.encodeStx (.node info "term.omega" #[.atom info "ω"])
+  let natArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "0"]])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f qtyArg
+  let f := Wiz.apply code f natArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"qty reader returned {v.tag?} (expected Nat 1)")
 
 /-- Core declarations from commands other than a single `def`: inductive, coinductive,
 mutual block, and a user command macro expanding to two declarations. Each command is
@@ -903,6 +989,8 @@ def tacticGroup : Group where
     { name := "(typed witness) host refs: tmType re-elaborates, freshLevel/sortAt answer", run := fun _ => checkHostRefs },
     { name := "(command state) spans, freshMeta, report and option cross the HostM boundary", run := fun _ => checkCommands },
     { name := "(command state) lookup, elabCommand and unify use the HostM env", run := fun _ => checkQueries },
+    { name := "(contexts) opaque contexts support open terms", run := fun _ => checkOpenTerm },
+    { name := "(contexts) binder quantities and de Bruijn quantity variables", run := fun _ => checkQty },
     { name := "(core decls) inductive, coinductive, mutual and command-macro expansion submit declarations", run := fun _ => checkCoreDecls }
   ]
 

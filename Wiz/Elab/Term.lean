@@ -700,11 +700,63 @@ def familyCtor? (g : Globals R) (n : Name) : Option Name := do
   let .const F _ := (Term.spine (res d.type)).1 | none
   if (ctorNames g F).contains n then some F else none
 
+/-- The constructor tag index of a fully applied mutual-family member wrapper. The
+wrapper `X` is `fun params indices => F params (.Index.X indices)`; strip its lambdas
+and read the head constructor constant of the final index argument. Returns the index
+type and the constructor's position. -/
+private def memberTagIndex? (g : Globals R) (X F : Name) : Option (Name × Nat) := do
+  let d ← g.find? X
+  let v ← d.value
+  let rec strip : Term R → Term R
+    | .lam _ b => strip b
+    | t => t
+  let (h, args) := Term.spine (strip v)
+  let .const f _ := h | none
+  guard (f == F)
+  let some idxTerm := args.getLast? | none
+  let .const tagName _ := (Term.spine idxTerm).1 | none
+  let idxTy := F ++ ".Index"
+  let tags := ctorNames g idxTy
+  let full := tags.map (ctorConst idxTy)
+  let i := match full.idxOf? tagName with
+    | some i => some i
+    | none => tags.idxOf? (ctorShort tagName)
+  pure (idxTy, ← i)
+
+/-- The constructor tag index of a `Val.con` value of a non-recursive index inductive
+(its payload begins with the tag). -/
+private def valConTagIndex? (v : Val R) : Option Nat :=
+  match whnf v with
+  | .con x => match whnf x with
+    | .pair a _ => match whnf a with
+      | .tag _ i => some i
+      | _ => none
+    | _ => none
+  | _ => none
+
 /-- Is the qualified tag `X.c` of a `mutual` block's family (`ctorConst`) a constructor
-of the type `ty`, that is, is `ty` the member `X := F F.Tag.X`? -/
+of the type `ty`, that is, is `ty` the member `X := F …… (.Index.X …)`? -/
 def memberTag (g : Globals R) (tys : Array (VTy R)) (ty : VTy R) (t : Name) : Bool :=
   let X := (t.dropEnd ((ctorShort t).length + 1)).toString
-  t.contains '.' && (g.find? X).isSome && convTy g tys ty (eval g [] (.const X []))
+  if !t.contains '.' || !(g.find? X).isSome then false
+  else if convTy g tys ty (eval g [] (.const X [])) then true
+  else
+    -- parameterized/indexed mutual families: compare the member wrapper's tag index
+    -- with the family value's index argument (the hint carries the parameters and the
+    -- single packed/raw index argument emitted by `mutualInductive`).
+    match whnf ty with
+    | .mu _ _ _ _ _ (some (F, _, hArgs)) _ =>
+      let nΔ := match g.find? (F ++ ".desc") with
+        | some descD =>
+          let rec count : Term R → Nat
+            | .pi _ _ _ _ b _ => count b + 1
+            | _ => 0
+          count descD.type
+        | none => 0
+      match (hArgs.drop nΔ).head?, memberTagIndex? g X F with
+      | some iv, some (_, want) => valConTagIndex? iv == some want
+      | _, _ => false
+    | _ => false
 
 /-- The constructor that `.c` names at the expected type `expected`, a data type whose
 `μ` has the nominal hint `T`: `T.c`; at a member of a `mutual` block (whose family `T`

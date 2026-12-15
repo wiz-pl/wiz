@@ -36,8 +36,10 @@ when their requests get a consumer).
                   10 elabTm | 11 evalTm | 12 checkTm | 13 call
                   14 freshLevel | 15 sortAt | 16 tmType | 17 valExpr
                   18 elabCommandStx | 19 expandCommandStx
+                  20 emptyCtx | 21 bindCtx | 22 defineCtx
+    Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`,
-               `Elab.Ty`, `Elab.Tm`, `Elab.Val`, `Elab.CoreDecl`
+               `Elab.Ctx`, `Elab.Ty`, `Elab.Tm`, `Elab.Val`, `Elab.CoreDecl`
 -/
 
 namespace Wiz.HostMFfi
