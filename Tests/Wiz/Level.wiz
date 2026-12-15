@@ -1,0 +1,63 @@
+import Test
+
+-- Exercise 4.1–4.2 (and 1.7 for imax), migrated from Tests/Groups/Level.lean.
+-- The kernel-internal Level.equiv check stays in Lean.
+set_option test.runner true
+
+test "universe polymorphic identity"
+    impl both expect (Test.expectOutput "id (Type 1) Type : Type 1\nid (Type 1) Type : Type 1")
+  def id.{u} {A : Sort u} (x : A) : A := x
+  #check id Type
+  #check id.{3} Type
+end
+
+test "explicit level too small"
+    impl both expect (Test.expectFailureText "universe level mismatch")
+  def id.{u} {A : Sort u} (x : A) : A := x
+  #check id.{2} Type
+end
+
+test "Prop is impredicative"
+    impl both expect (Test.expectOutput "True : Prop")
+  def True : Prop := (P : Prop) → P → P
+  def trivial : True := fun P p => p
+  #check True
+end
+
+test "Π into Type is not impredicative"
+    impl both expect (Test.expectFailureText "type mismatch")
+  def T : Type := (A : Type) → A
+end
+
+test "levels in types"
+    impl both expect (Test.expectOutput "Pred : Type 1 → Type 2")
+  def Pred.{u} (A : Type u) : Type (u+1) := A → Type u
+  #check Pred.{1}
+end
+
+test "level metavariables solved by unification" impl both expect (Test.expectSuccess)
+  def id.{u} {A : Sort u} (x : A) : A := x
+  def t (A : Type 3) (a : A) : A := id a
+end
+
+test "unknown level parameter"
+    impl both expect (Test.expectFailureText "unknown universe level 'u'")
+  def f (A : Type u) : Type u := A
+end
+
+test "wrong number of explicit levels"
+    impl both expect (Test.expectFailureText "universe parameters")
+  def id.{u} {A : Sort u} (x : A) : A := x
+  def t := id.{0, 1}
+end
+
+test "level mismatch"
+    impl both expect (Test.expectFailureText "mismatch")
+  def bad.{u} (A : Type u) : Type := A
+end
+
+test "unsolved universe level"
+    impl both expect (Test.expectFailureText "universe level")
+  def id.{u} {A : Sort u} (x : A) : A := x
+  def t := @id
+end
