@@ -864,6 +864,71 @@ def checkLookupInductive : IO Unit := do
     | .nat 3 => pure ()
     | _ => throw (IO.userError s!"lookupInductive reader returned {v.tag?} (expected Nat 3)")
 
+/-- `tyExpr` reflects an elaborated type into the shallow `Expr` view. -/
+def checkTyExpr : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (tyStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  ty ← Elab.checkTypeOp ctx tyStx;\n" ++
+    "  e ← Elab.tyExprOp ctx ty;\n" ++
+    "  match e with\n" ++
+    "  | .const n => if Expr.nameEq n \"Nat\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "  | _ => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"tyExpr source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let tyArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Nat"])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f tyArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"tyExpr reader returned {v.tag?} (expected Nat 1)")
+
+/-- `lookupTypeSyntax` returns a declaration's type as surface syntax, not just a
+printed string. -/
+def checkLookupTypeSyntax : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.typed : Nat := 7\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  v ← Elab.lookupTypeSyntaxOp \"Probe.typed\";\n" ++
+    "  match v with\n" ++
+    "  | .some stx => match stx with\n" ++
+    "    | .node k _ => if Expr.nameEq k \"term.ident\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "    | _ => Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"lookupTypeSyntax source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"lookupTypeSyntax reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1335,7 +1400,9 @@ def tacticGroup : Group where
     { name := "(contexts) a closed context rejects a type with a rigid universe variable", run := fun _ => checkLevelScope },
     { name := "(core decls) Wiz-built declareDef/declareAxiom become visible declarations", run := fun _ => checkCoreBuilders },
     { name := "(typed witness) tmExpr reflects an elaborated term without evaluating it", run := fun _ => checkTmExpr },
-    { name := "(structured view) lookupInductive exposes an inductive's name and constructors", run := fun _ => checkLookupInductive }
+    { name := "(structured view) lookupInductive exposes an inductive's name and constructors", run := fun _ => checkLookupInductive },
+    { name := "(typed witness) tyExpr reflects an elaborated type", run := fun _ => checkTyExpr },
+    { name := "(structured view) lookupTypeSyntax returns a declaration's type syntax", run := fun _ => checkLookupTypeSyntax }
   ]
 
 builtin_initialize registerGroup tacticGroup

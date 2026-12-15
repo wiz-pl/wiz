@@ -2318,6 +2318,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 28 => some ("declareDef", 5)
   | 29 => some ("tmExpr", 4)
   | 30 => some ("lookupInductive", 2)
+  | 31 => some ("tyExpr", 3)
+  | 32 => some ("lookupTypeSyntax", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2660,6 +2662,21 @@ def tmExprAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     pure r
   with
   | .error e => throw s!"tmExpr: {e.msg}"
+  | .ok p => pure p
+  pure (r, h')
+
+/-- Reflect an elaborated type into the shallow `Expr` view in its context. -/
+def tyExprAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) :
+    Except String (RVal × HostEnv R) := do
+  unless ctxValid c ty.ctxId do
+    throw "tyExpr: the type belongs to a different context"
+  unless tyClosedIn c.levels ty do
+    throw "tyExpr: open metavariables or universe variables outside the context"
+  let (r, h') ← match runSt h c do
+    let (r, _hs) ← (Elab.reflectT (Elab.RCtx.ofLocal c.ctx) ty.term none).run #[]
+    pure r
+  with
+  | .error e => throw s!"tyExpr: {e.msg}"
   | .ok p => pure p
   pure (r, h')
 
@@ -3023,6 +3040,19 @@ partial def runGo (cb : HostCallbacks R)
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := match Elab.inductiveView ctx.base.globals n with
           | some v => Wiz.Elab.mkCon 1 [v]
+          | none => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 31 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let (e, ctx') ← tyExprAt ctx c ty
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! e)
+      | 32 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match Elab.declTypeSyntax ctx.base.globals n with
+          | some s => Wiz.Elab.mkCon 1 [s]
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
