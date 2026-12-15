@@ -2268,6 +2268,12 @@ structure CoreDeclRef (R : Type) where
   decl : Decl R
   afterBase : CommandEnv R
 
+/-- The remaining core declarations of one concrete command, in dependency order. The
+stream is a persistent value: each `nextCoreDecl` request returns the head and a fresh
+tail reference. -/
+structure CoreDeclStreamRef (R : Type) where
+  decls : List (CoreDeclRef R)
+
 end HostRef
 
 namespace HostM
@@ -2300,6 +2306,7 @@ def requestArity : Nat → Nat
   | 23 => 4 -- weakenTy ctx from ty k
   | 24 => 6 -- weakenTm ctx from ty ty' t k
   | 25 => 6 -- weakenVal ctx from ty ty' v k
+  | 26 => 2 -- nextCoreDecl stream k
   | _ => 0
 
 def requestName : Nat → String
@@ -2329,6 +2336,7 @@ def requestName : Nat → String
   | 23 => "weakenTy"
   | 24 => "weakenTm"
   | 25 => "weakenVal"
+  | 26 => "nextCoreDecl"
   | t => s!"request {t}"
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2372,6 +2380,8 @@ def decodeVal (v : RVal) : Except String (HostRef.ValRef R) :=
 
 def encodeCtx (c : HostRef.CtxRef R) : RVal := RVal.mkHost "Elab.Ctx" c
 def encodeCoreDecl (d : HostRef.CoreDeclRef R) : RVal := RVal.mkHost "Elab.CoreDecl" d
+def encodeCoreDeclStream (s : HostRef.CoreDeclStreamRef R) : RVal :=
+  RVal.mkHost "Elab.CoreDeclStream" s
 
 def decodeCtx (v : RVal) : Except String (HostRef.CtxRef R) :=
   match RVal.asHost "Elab.Ctx" (HostRef.CtxRef R) v with
@@ -2382,6 +2392,11 @@ def decodeCoreDecl (v : RVal) : Except String (HostRef.CoreDeclRef R) :=
   match RVal.asHost "Elab.CoreDecl" (HostRef.CoreDeclRef R) v with
   | some d => .ok d
   | none => .error "expected an Elab.CoreDecl host reference"
+
+def decodeCoreDeclStream (v : RVal) : Except String (HostRef.CoreDeclStreamRef R) :=
+  match RVal.asHost "Elab.CoreDeclStream" (HostRef.CoreDeclStreamRef R) v with
+  | some s => .ok s
+  | none => .error "expected an Elab.CoreDeclStream host reference"
 
 /-- Run an `ElabM` action with the HostM environment's base registrations and
 continuation-local metavariable state. The updated HostM environment (including any
@@ -2808,6 +2823,15 @@ partial def runGo (cb : HostCallbacks R)
         let stx ← HostMFfi.decodeStx fs[modeOff]!
         let (answer, ctx') ← cb.expand ctx stx
         runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 26 => do
+        let s ← decodeCoreDeclStream fs[modeOff]!
+        let answer := match s.decls with
+          | [] => Wiz.Elab.mkCon 0 []
+          | d :: rest =>
+            Wiz.Elab.mkCon 1
+              [encodeCoreDecl d, encodeCoreDeclStream ({ decls := rest } : HostRef.CoreDeclStreamRef R)]
+        runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
       | 20 => do
         let id := ctx.metaState.nextCtxId + 1
@@ -6002,16 +6026,12 @@ point of one command inside a HostM run. -/
 def commandStateOfEnv (e : CommandEnv R) : CommandState R :=
   { toCommandEnv := e }
 
-/-- Encode a Wiz `List` of opaque host references as runtime constructor values. -/
-def encodeCoreDeclList : List RVal → RVal
-  | [] => .obj 0 #[]
-  | x :: xs => .obj 1 #[x, encodeCoreDeclList xs]
-
 /-- The host implementation of `ElabCommandStx`: run the existing command elaborator on
 a snapshot of the HostM base environment, collect the newly added core declarations in
 dependency order, and package each with the incremental base snapshot that declaring it
-produces. Messages from the command are appended to the HostM environment. If the
-command adds no declarations, its final environment is committed immediately. -/
+produces as a `CoreDeclStream`. Messages from the command are appended to the HostM
+environment. If the command adds no declarations, its final environment is committed
+immediately. -/
 def elabCommandStxAt (h : HostM.HostEnv R) (cmd : Syntax) :
     Except String (RVal × HostM.HostEnv R) := do
   let cmd := prefixDeclName h.base.globals.namespacePrefix cmd
@@ -6032,7 +6052,8 @@ def elabCommandStxAt (h : HostM.HostEnv R) (cmd : Syntax) :
       | _ => (d, { h.base with globals := g' }) :: steps rest g'
   let baseDecls := steps newDecls h.base.globals
   let coreDecls := baseDecls.map fun (d, after) =>
-    HostM.encodeCoreDecl ({ decl := d, afterBase := after } : HostRef.CoreDeclRef R)
+    ({ decl := d, afterBase := after } : HostRef.CoreDeclRef R)
+  let stream : HostRef.CoreDeclStreamRef R := { decls := coreDecls }
   let sevName : Severity → String
     | .info => "info"
     | .warning => "warning"
@@ -6041,7 +6062,7 @@ def elabCommandStxAt (h : HostM.HostEnv R) (cmd : Syntax) :
   let h' := { h with
     base := if newDecls.isEmpty then s.toCommandEnv else h.base
     messages := h.messages ++ msgs }
-  pure (encodeCoreDeclList coreDecls, h')
+  pure (HostM.encodeCoreDeclStream stream, h')
 
 namespace HostM
 

@@ -218,6 +218,16 @@ definition, inductive, coinductive or mutual block). Opaque host reference: Wiz 
 hold and pass it to `declareCore`, which checks/commits it as one declaration step. -/
 axiom Elab.CoreDecl : Type
 
+/-- The remaining core declarations of one concrete command, as an opaque stream: each
+`nextCoreDecl` step returns the next declaration and the rest of the stream, so the
+command loop can declare and inspect one kernel declaration at a time. -/
+axiom Elab.CoreDeclStream : Type
+
+/-- One step of a `CoreDeclStream`: finished, or the next declaration and the rest. -/
+inductive Elab.NextCoreDecl where
+  | done
+  | more (decl : Elab.CoreDecl) (rest : Elab.CoreDeclStream)
+
 /-- The result of one command macro-expansion step. `concrete` means no macro applies
 and the syntax is ready for core elaboration; `expanded` carries the commands the macro
 produced, to be processed lazily before continuing the tail. -/
@@ -251,7 +261,8 @@ inductive Elab.Res where
   | stxList
   | expr
   | coreDecl
-  | coreDecls
+  | coreDeclStream
+  | nextCoreDecl
   | commandExpansion
   | ctx
 
@@ -274,7 +285,8 @@ def Elab.ElRes : Elab.Res → Type
   | .stxList => Elab.StxList
   | .expr => Expr
   | .coreDecl => Elab.CoreDecl
-  | .coreDecls => List Elab.CoreDecl
+  | .coreDeclStream => Elab.CoreDeclStream
+  | .nextCoreDecl => Elab.NextCoreDecl
   | .commandExpansion => Elab.CommandExpansion
   | .ctx => Elab.Ctx
 
@@ -306,7 +318,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | tmType {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
   | valExpr {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (v : Elab.Val ty) (k : Expr → Elab.HostMRes r) : Elab.HostMRes r
   | elabCommandStx {r : Elab.Res} (stx : Elab.Stx)
-      (k : List Elab.CoreDecl → Elab.HostMRes r) : Elab.HostMRes r
+      (k : Elab.CoreDeclStream → Elab.HostMRes r) : Elab.HostMRes r
   | expandCommandStx {r : Elab.Res} (stx : Elab.Stx)
       (k : Elab.CommandExpansion → Elab.HostMRes r) : Elab.HostMRes r
   | emptyCtx {r : Elab.Res} (k : Elab.Ctx → Elab.HostMRes r) : Elab.HostMRes r
@@ -320,6 +332,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Elab.Tm ty' → Elab.HostMRes r) : Elab.HostMRes r
   | weakenVal {r : Elab.Res} (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (v : Elab.Val ty)
       (k : Elab.Val ty' → Elab.HostMRes r) : Elab.HostMRes r
+  | nextCoreDecl {r : Elab.Res} (s : Elab.CoreDeclStream)
+      (k : Elab.NextCoreDecl → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -342,6 +356,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .tmType ctx ty t k => .tmType ctx ty t (fun ty' => Elab.HostMRes.bind (k ty') f)
   | .valExpr ctx ty v k => .valExpr ctx ty v (fun e => Elab.HostMRes.bind (k e) f)
   | .elabCommandStx stx k => .elabCommandStx stx (fun ds => Elab.HostMRes.bind (k ds) f)
+  | .nextCoreDecl s k => .nextCoreDecl s (fun n => Elab.HostMRes.bind (k n) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -396,9 +411,9 @@ inductive Elab.HostM (A : Type) where
   /-- The reflected value of an evaluated value (on demand; no deep value is built
   until this query asks for it). -/
   | valExpr (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (v : Elab.Val ty) (k : Expr → Elab.HostM A)
-  /-- Elaborate one concrete command syntax into its core declarations, in dependency
-  order. -/
-  | elabCommandStx (stx : Elab.Stx) (k : List Elab.CoreDecl → Elab.HostM A)
+  /-- Elaborate one concrete command syntax into a stream of its core declarations,
+  in dependency order. -/
+  | elabCommandStx (stx : Elab.Stx) (k : Elab.CoreDeclStream → Elab.HostM A)
   /-- One step of command macro expansion: concrete syntax, or expanded commands. -/
   | expandCommandStx (stx : Elab.Stx) (k : Elab.CommandExpansion → Elab.HostM A)
   /-- A fresh empty local context. -/
@@ -416,6 +431,8 @@ inductive Elab.HostM (A : Type) where
   /-- Lift an evaluated value to an extension `ctx`, at the lifted type `ty'`. -/
   | weakenVal (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (v : Elab.Val ty)
       (k : Elab.Val ty' → Elab.HostM A)
+  /-- Pull the next core declaration from a command's stream. -/
+  | nextCoreDecl (s : Elab.CoreDeclStream) (k : Elab.NextCoreDecl → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -437,6 +454,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .tmType ctx ty t k => .tmType ctx ty t (fun ty' => Elab.HostM.bind (k ty') f)
   | .valExpr ctx ty v k => .valExpr ctx ty v (fun e => Elab.HostM.bind (k e) f)
   | .elabCommandStx stx k => .elabCommandStx stx (fun ds => Elab.HostM.bind (k ds) f)
+  | .nextCoreDecl s k => .nextCoreDecl s (fun n => Elab.HostM.bind (k n) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -462,7 +480,8 @@ structure Elab.Host (M : Type → Type) where
   spans : Elab.Stx → M (List Elab.Span)
   lookup : String → M (Option Elab.Decl)
   declareCore : Elab.CoreDecl → M Unit
-  elabCommandStx : Elab.Stx → M (List Elab.CoreDecl)
+  elabCommandStx : Elab.Stx → M Elab.CoreDeclStream
+  nextCoreDecl : Elab.CoreDeclStream → M Elab.NextCoreDecl
   expandCommandStx : Elab.Stx → M Elab.CommandExpansion
   emptyCtx : M Elab.Ctx
   bindCtx : (ctx : Elab.Ctx) → String → Elab.Qty → Elab.Ty ctx → M Elab.Ctx
@@ -479,6 +498,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun n => .lookup n (fun d => .pure d))
     (fun d => .declareCore d (fun _ => .pure ()))
     (fun stx => .elabCommandStx stx (fun ds => .pure ds))
+    (fun s => .nextCoreDecl s (fun n => .pure n))
     (fun stx => .expandCommandStx stx (fun e => .pure e))
     (.emptyCtx (fun c => .pure c))
     (fun ctx name qty ty => .bindCtx ctx name qty ty (fun c => .pure c))
@@ -546,6 +566,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .tmType ctx ty t k => .tmType ctx ty t (fun ty' => Elab.hostMOfRes (k ty'))
   | .valExpr ctx ty v k => .valExpr ctx ty v (fun e => Elab.hostMOfRes (k e))
   | .elabCommandStx stx k => .elabCommandStx stx (fun ds => Elab.hostMOfRes (k ds))
+  | .nextCoreDecl s k => .nextCoreDecl s (fun n => Elab.hostMOfRes (k n))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -578,6 +599,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .tmType _ _ _ _ => .none
   | .valExpr _ _ _ _ => .none
   | .elabCommandStx _ _ => .none
+  | .nextCoreDecl _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -676,22 +698,29 @@ def Elab.declareCoreOp (d : Elab.CoreDecl) : Elab.HostM Unit :=
   .declareCore d (fun u => .pure u)
 
 /-- `elabCommandStx` as a `HostM` value: elaborate one concrete command syntax into
-its core declarations, in dependency order. -/
-def Elab.elabCommandStx (stx : Elab.Stx) : Elab.HostM (List Elab.CoreDecl) :=
+its core declaration stream, in dependency order. -/
+def Elab.elabCommandStx (stx : Elab.Stx) : Elab.HostM Elab.CoreDeclStream :=
   .elabCommandStx stx (fun ds => .pure ds)
+
+/-- Pull the next core declaration from a stream. -/
+def Elab.nextCoreDeclOp (s : Elab.CoreDeclStream) : Elab.HostM Elab.NextCoreDecl :=
+  .nextCoreDecl s (fun n => .pure n)
 
 /-- `expandCommandStx` as a `HostM` value: one step of command macro expansion. -/
 def Elab.expandCommandStx (stx : Elab.Stx) : Elab.HostM Elab.CommandExpansion :=
   .expandCommandStx stx (fun e => .pure e)
 
-/-- Submit all core declarations in order through the `declareCore` primitive. -/
-partial def Elab.declareCores : List Elab.CoreDecl → Elab.HostM Unit
-  | .nil => .pure ()
-  | .cons d rest => .declareCore d (fun _ => Elab.declareCores rest)
+/-- Submit every remaining core declaration of a stream in order through the
+`declareCore` primitive, pulling one declaration per request. -/
+partial def Elab.declareCores (s : Elab.CoreDeclStream) : Elab.HostM Unit :=
+  .nextCoreDecl s (fun n =>
+    match n with
+    | .done => .pure ()
+    | .more d rest => .declareCore d (fun _ => Elab.declareCores rest))
 
 /-- Process a queue of command syntaxes lazily: macro-expand only the head until it is
-concrete, elaborate that command into its core declarations, submit them one at a time
-through `declareCore`, then continue with the tail. -/
+concrete, elaborate that command into its core declaration stream, submit them one at a
+time through `declareCore`, then continue with the tail. -/
 partial def Elab.elabCommands : List Elab.Stx → Elab.HostM Unit
   | .nil => .pure ()
   | .cons stx rest =>
