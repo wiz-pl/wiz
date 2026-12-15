@@ -134,6 +134,8 @@ structure MetaState (R : Type) where
   instWaiters : Std.HashMap Nat (Array Nat) := {}
   instReadyQ : Array Nat := #[]
   deferredGuesses : Array (DeferredGuess R) := #[]
+  /-- counter for fresh host universe-level parameters (`freshLevel`) -/
+  nextHostLevel : Nat := 0
 
 /-! ## The info tree (for the language server)
 
@@ -381,8 +383,11 @@ structure ElabState (R : Type) where
   command's globals before the definition that uses them -/
   sideDecls : Array (Decl R) := #[]
 
-def ElabState.metaState (s : ElabState R) : MetaState R :=
-  { metas := s.metas
+/-- Copy the elaborator state's metavariables/constraints into a `MetaState`, keeping
+the host-side counters already in `m`. -/
+def MetaState.withElabState (m : MetaState R) (s : ElabState R) : MetaState R :=
+  { m with
+    metas := s.metas
     levelMetas := s.levelMetas
     sortConstraints := s.sortConstraints
     typeConstraints := s.typeConstraints

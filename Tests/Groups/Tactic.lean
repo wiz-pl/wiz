@@ -319,7 +319,7 @@ def checkCommands : IO Unit := do
     match hs.messages with
     | [("info", msg)] => checkEq "hello" msg
     | _ => throw (IO.userError "expected exactly one info message")
-    checkEq 2 hs.next
+    checkEq 2 hs.metaState.metas.size
 
 
 /-- The remaining command-level requests: `lookup` finds a kernel definition, command

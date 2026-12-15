@@ -1718,7 +1718,7 @@ def runElabS (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
         tactics, termElabs, simpLemmas, matchPats, compileCode, inferComplete, classes,
         instances, termInfo, smt, smtDecl }
   match x.run init with
-  | .ok (a, st) => (.ok (a, st.sideDecls, st.metaState), finishInfos st)
+  | .ok (a, st) => (.ok (a, st.sideDecls, metaState.withElabState st), finishInfos st)
   | .error e => (.error e, (e.state?.map finishInfos).getD #[])
 
 /-- Run the elaborator; also returns the info tree it recorded (even after an error). -/
@@ -2105,10 +2105,6 @@ structure HostEnv (R : Type) where
   base : CommandEnv R := {}
   /-- continuation-local metavariable state -/
   metaState : MetaState R := {}
-  /-- the `freshMeta` counter -/
-  next : Nat := 0
-  /-- the `freshLevel` counter -/
-  nextLevel : Nat := 0
   /-- the messages `report`/command elaboration produced, in order (`severity`, text) -/
   messages : List (String × String) := []
 
@@ -2349,8 +2345,12 @@ partial def runGo (cb : HostCallbacks R)
         let sps := HostMFfi.encodeSpans (spansOf stx)
         runGo cb ctx code formats source mode frames (apply code fs[modeOff + 1]! sps)
       | 6 => do
-        let n := ctx.next
-        runGo cb { ctx with next := Nat.succ n } code formats source mode frames
+        let hint ← HostMFfi.decodeString fs[modeOff]!
+        let n := ctx.metaState.metas.size
+        let metaState :=
+          { ctx.metaState with
+            metas := ctx.metaState.metas.push ({ desc := hint } : MetaEntry R) }
+        runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff + 1]! (.nat n))
       | 8 => do
         let key ← HostMFfi.decodeString fs[modeOff]!
@@ -2393,9 +2393,10 @@ partial def runGo (cb : HostCallbacks R)
         let callee := apply code fs[callOff]! fs[callOff + 1]!
         runGo cb ctx code formats source 1 (Frame.mk fs[callOff + 2]! mode :: frames) callee
       | 14 => do
-        let n := ctx.nextLevel
+        let n := ctx.metaState.nextHostLevel
         let lvl : HostRef.LevelRef := { level := .param s!"__hostLevel{n}" }
-        runGo cb { ctx with nextLevel := Nat.succ n } code formats source mode frames
+        let metaState := { ctx.metaState with nextHostLevel := Nat.succ n }
+        runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff]! (encodeLevel lvl))
       | 15 => do
         let u ← decodeLevel fs[modeOff]!
