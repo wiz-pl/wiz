@@ -1,0 +1,186 @@
+import Test
+import Deriving
+import Dist.Refine
+import Dist.Fairness
+import Dist.Leader
+import Dist.Bridge
+import Dist.TwoPhaseFinite
+import Scry.CxMachine
+import Scry.CxCorrectness
+
+-- Distributed P0 (`wiz-notes/distributed-proofs.md` §11), migrated from
+-- Tests/Groups/DistProofs.lean: the generic temporal/LTS core, the finite checker
+-- with proved soundness, and two-phase-commit safety for all N.
+set_option test.runner true
+
+test "P1: refinement, fairness, leader safety/liveness and the bridge are axiom-free"
+    impl both expect (Test.expectOutput "'Dist.Refine.Refines.safety' does not depend on any axioms\n'Dist.Refine.Refines.safetyInv' does not depend on any axioms\n'Dist.Refine.Refines.comp' does not depend on any axioms\n'Dist.Refine.Refines.liveness_fails' does not depend on any axioms\n'Dist.Fairness.LTS.fairRank' does not depend on any axioms\n'Dist.Leader.safety' does not depend on any axioms\n'Dist.Leader.safety_unique' does not depend on any axioms\n'Dist.Leader.Elect2.live' does not depend on any axioms\n'Dist.Leader.Elect2.idleNoLeader' does not depend on any axioms\n'Dist.Leader.Elect2.idleNotFair' does not depend on any axioms\n'Dist.Bridge.SpecModel.safety' does not depend on any axioms")
+  #print axioms Dist.Refine.Refines.safety
+  #print axioms Dist.Refine.Refines.safetyInv
+  #print axioms Dist.Refine.Refines.comp
+  #print axioms Dist.Refine.Refines.liveness_fails
+  #print axioms Dist.Fairness.LTS.fairRank
+  #print axioms Dist.Leader.safety
+  #print axioms Dist.Leader.safety_unique
+  #print axioms Dist.Leader.Elect2.live
+  #print axioms Dist.Leader.Elect2.idleNoLeader
+  #print axioms Dist.Leader.Elect2.idleNotFair
+  #print axioms Dist.Bridge.SpecModel.safety
+end
+
+test "P1: the fair advance chooses a leader"
+    impl both expect (Test.expectOutput ".true\n.false")
+  #eval Dist.Leader.Elect2.leaderB (Dist.Leader.Elect2.advance Dist.Leader.Elect2.init)
+  #eval Dist.Leader.Elect2.leaderB Dist.Leader.Elect2.init
+end
+
+test "the library checks, and the safety and checker theorems are axiom-free"
+    impl both expect (Test.expectOutput "'Dist.TwoPhase.TwoPC.safety' does not depend on any axioms\n'Dist.TwoPhase.TwoPC.safetyDuring' does not depend on any axioms\n'Dist.Checker.Model.check_ok_spec' does not depend on any axioms\n'Dist.Checker.Model.check_bad_spec' does not depend on any axioms\n'Dist.TwoPhaseFinite.TwoPC.Small.twoPC2_checked' does not depend on any axioms")
+  #print axioms Dist.TwoPhase.TwoPC.safety
+  #print axioms Dist.TwoPhase.TwoPC.safetyDuring
+  #print axioms Dist.Checker.Model.check_ok_spec
+  #print axioms Dist.Checker.Model.check_bad_spec
+  #print axioms Dist.TwoPhaseFinite.TwoPC.Small.twoPC2_checked
+end
+
+test "positive: the N=2 instance is ok, and the finite safety theorem applies"
+    impl both expect (Test.expectOutput "\"ok: 45 visited states\"\n'Dist.TwoPhaseFinite.TwoPC.Small.check2_ok' does not depend on any axioms\n'Dist.TwoPhaseFinite.TwoPC.Small.twoPC2_checked' does not depend on any axioms")
+  #eval Dist.Checker.Report.show Dist.TwoPhaseFinite.TwoPC.Small.show2 Dist.TwoPhaseFinite.TwoPC.Small.check2
+  #print axioms Dist.TwoPhaseFinite.TwoPC.Small.check2_ok
+  #print axioms Dist.TwoPhaseFinite.TwoPC.Small.twoPC2_checked
+end
+
+test "counterexample: a participant commits before the coordinator, with a concrete path"
+    impl both expect (Test.expectOutput "\"bad: c=prepared p0=committed p1=init -> c=prepared p0=prepared p1=init -> c=prepared p0=init p1=init -> c=init p0=init p1=init\"\n'Dist.TwoPhaseFinite.TwoPC.Small.broken_violation' does not depend on any axioms")
+  #eval Dist.Checker.Report.show Dist.TwoPhaseFinite.TwoPC.Small.show2 Dist.TwoPhaseFinite.TwoPC.Small.brokenCheck
+  #print axioms Dist.TwoPhaseFinite.TwoPC.Small.broken_violation
+end
+
+test "bounded traces: `safetyDuring` is axiom-free, and a bounded search is unknown"
+    impl both expect (Test.expectOutput "'Dist.TwoPhase.TwoPC.safetyDuring' does not depend on any axioms\n\"unknown: 1 visited states\"")
+  #print axioms Dist.TwoPhase.TwoPC.safetyDuring
+  #eval Dist.Checker.Report.show Dist.TwoPhaseFinite.TwoPC.Small.show2 (Dist.TwoPhaseFinite.TwoPC.Small.model2.check 1)
+end
+
+test "the checker's soundness theorems are axiom-free"
+    impl both expect (Test.expectOutput "'Dist.Checker.Model.check_ok_spec' does not depend on any axioms\n'Dist.Checker.Model.check_bad_spec' does not depend on any axioms")
+  #print axioms Dist.Checker.Model.check_ok_spec
+  #print axioms Dist.Checker.Model.check_bad_spec
+end
+
+test "the list equality completeness lemma is axiom-free"
+    impl both expect (Test.expectOutput "'Dist.TwoPhaseFinite.List.eqBy_complete' does not depend on any axioms")
+  #print axioms Dist.TwoPhaseFinite.List.eqBy_complete
+end
+
+test "settlement machine: the safe order is ok and the code order prints a bad path"
+    impl both expect (Test.expectOutput "'Scry.CxMachine.cxStateEq_sound' does not depend on any axioms\n'Scry.CxMachine.cxStateEq_complete' does not depend on any axioms\n'Scry.CxMachine.cxSpecSafe' does not depend on any axioms\n\"ok: 114 visited states\"\n'Dist.Checker.Model.check_ok_spec' does not depend on any axioms")
+  def showInt (a : Int) : String := match a with | .ofNat n => Text.Nat.repr n | .negSucc n => String.append "-" (Text.Nat.repr (Nat.succ n))
+  def showS (s : Scry.CxMachine.CxState) : String := "earned=" ++ showInt s.earned ++ " pays=" ++ Text.Nat.repr (List.length s.pays) ++ " closed=" ++ Text.Nat.repr (List.length s.closed)
+  #print axioms Scry.CxMachine.cxStateEq_sound
+  #print axioms Scry.CxMachine.cxStateEq_complete
+  #print axioms Scry.CxMachine.cxSpecSafe
+  #eval Dist.Checker.Report.show showS Scry.CxMachine.cxSpecCheck
+  #print axioms Dist.Checker.Model.check_ok_spec
+end
+
+test "settlement machine: the code order reaches the forbidden state with a concrete path"
+    impl both expect (Test.expectOutput "\"bad: earned=1 pays=2 closed=2 -> earned=1 pays=1 closed=1 -> earned=1 pays=1 closed=1 -> earned=1 pays=1 closed=1 -> earned=1 pays=0 closed=0 -> earned=1 pays=0 closed=0\"\n'Dist.Checker.Model.check_bad_spec' does not depend on any axioms")
+  def showInt (a : Int) : String := match a with | .ofNat n => Text.Nat.repr n | .negSucc n => String.append "-" (Text.Nat.repr (Nat.succ n))
+  def showS (s : Scry.CxMachine.CxState) : String := "earned=" ++ showInt s.earned ++ " pays=" ++ Text.Nat.repr (List.length s.pays) ++ " closed=" ++ Text.Nat.repr (List.length s.closed)
+  #eval Dist.Checker.Report.show showS Scry.CxMachine.cxCodeCheck
+  #print axioms Dist.Checker.Model.check_bad_spec
+end
+
+test "settlement schedule: ingest, transcription and the bounded differential"
+    impl both expect (Test.expectOutput ".true\n.true\n.true\n.true\n.true\n.true\n.true\n.true\n.true\n.true\n.true")
+  def scheduleText : String := "{\"schedules\":[{\"name\":\"synthetic-settlement\",\"model\":\"synthetic\",\"events\":[\n{\"actor\":\"cycle\",\"steps\":[{\"op\":\"earn\",\"amount\":1},{\"op\":\"readNet\"},{\"op\":\"settle\",\"day\":0}],\"point\":null,\"state\":{\"earned\":1,\"paid\":0,\"inFlight\":1,\"posted\":1,\"payments\":[{\"amount\":1,\"status\":\"inFlight\"}],\"closed\":[0],\"seen\":null}},\n{\"actor\":\"cycle\",\"steps\":[{\"op\":\"readNet\"}],\"point\":null,\"state\":{\"earned\":1,\"paid\":0,\"inFlight\":1,\"posted\":1,\"payments\":[{\"amount\":1,\"status\":\"inFlight\"}],\"closed\":[0],\"seen\":1}},\n{\"actor\":\"rail\",\"steps\":[{\"op\":\"complete\",\"index\":0}],\"point\":\"cycle.on-its-way-read\",\"state\":{\"earned\":1,\"paid\":1,\"inFlight\":0,\"posted\":0,\"payments\":[{\"amount\":1,\"status\":\"done\"}],\"closed\":[0],\"seen\":1}},\n{\"actor\":\"cycle\",\"steps\":[{\"op\":\"settle\",\"day\":1}],\"point\":null,\"state\":{\"earned\":1,\"paid\":1,\"inFlight\":0,\"posted\":0,\"payments\":[{\"amount\":1,\"status\":\"done\"}],\"closed\":[0,1],\"seen\":null}}\n]}]}"
+  def sched := Scry.CxCorrectness.cxIngestSettlement scheduleText
+  def schedName : String := match sched with | .some s => s.name | .none => ""
+  def schedEvents : Nat := match sched with | .some s => List.length s.events | .none => 0
+  def transOk (s : Scry.CxCorrectness.CxSchedule) : Bool := match Scry.CxCorrectness.cxCheckSchedule (Scry.CxMachine.cxStep .true) s with | .none => .true | .some _ => .false
+  def transcription : Bool := match sched with | .some s => transOk s | .none => .false
+  def specOk : Bool := match sched with | .some s => (match Scry.CxCorrectness.cxSpecTraceCheck s with | .ok 7 => .true | _ => .false) | .none => .false
+  def codeBad : Bool := match sched with | .some s => (match Scry.CxCorrectness.cxCodeTraceCheck s with | .bad _ => .true | _ => .false) | .none => .false
+  def diverges : Bool := match sched with | .some s => Scry.CxCorrectness.cxDivergence (Scry.CxCorrectness.cxSpecTraceCheck s) (Scry.CxCorrectness.cxCodeTraceCheck s) | .none => .false
+  def jsonOk : Bool := match sched with | .some s => Text.String.contains (Scry.CxCorrectness.cxDifferentialJson s (Scry.CxCorrectness.cxCheckSchedule (Scry.CxMachine.cxStep .true) s) (Scry.CxCorrectness.cxSpecTraceCheck s) (Scry.CxCorrectness.cxCodeTraceCheck s)) "scry-correctness/1" | .none => .false
+  def invSpecVerdict (s : Scry.CxCorrectness.CxSchedule) : String := Scry.CxCorrectness.cxInvVerdict (Scry.CxMachine.cxStep .true) (Scry.CxCorrectness.cxScheduleOps s) Scry.CxCorrectness.cxSettlementInv
+  def invCodeVerdict (s : Scry.CxCorrectness.CxSchedule) : String := Scry.CxCorrectness.cxInvVerdict (Scry.CxMachine.cxStep .false) (Scry.CxCorrectness.cxScheduleOps s) Scry.CxCorrectness.cxSettlementInv
+  def weakSpecVerdict (s : Scry.CxCorrectness.CxSchedule) : String := Scry.CxCorrectness.cxInvVerdict (Scry.CxMachine.cxStep .true) (Scry.CxCorrectness.cxScheduleOps s) Scry.CxCorrectness.cxWeakInv
+  def weakCodeVerdict (s : Scry.CxCorrectness.CxSchedule) : String := Scry.CxCorrectness.cxInvVerdict (Scry.CxMachine.cxStep .false) (Scry.CxCorrectness.cxScheduleOps s) Scry.CxCorrectness.cxWeakInv
+  def invSpec : Bool := match sched with | .some s => Text.String.eq (invSpecVerdict s) "ok" | .none => .false
+  def invCode : Bool := match sched with | .some s => Text.String.eq (invCodeVerdict s) "forbidden state" | .none => .false
+  def weakSpec : Bool := match sched with | .some s => Text.String.eq (weakSpecVerdict s) "ok" | .none => .false
+  def weakCode : Bool := match sched with | .some s => Text.String.eq (weakCodeVerdict s) "forbidden state" | .none => .false
+  #eval Text.String.eq schedName "synthetic-settlement"
+  #eval Nat.beq schedEvents 4
+  #eval transcription
+  #eval specOk
+  #eval codeBad
+  #eval diverges
+  #eval jsonOk
+  #eval invSpec
+  #eval invCode
+  #eval weakSpec
+  #eval weakCode
+end
+
+test "reservation schedule: ingest, transcription and the bounded differential"
+    impl both expect (Test.expectOutput ".true\n.true\n.true\n.true\n.true\n.true\n.true\n.true\n.true")
+  def reservationText : String := "{\"name\":\"synthetic-reservation\",\"model\":\"synthetic\",\"events\":[\n{\"actor\":\"authorize\",\"steps\":[{\"op\":\"enter\",\"index\":0},{\"op\":\"readFirst\",\"index\":0},{\"op\":\"readSecond\",\"index\":0},{\"op\":\"admit\",\"index\":0}],\"point\":null,\"state\":{\"posted\":0,\"incoming\":6,\"used\":6,\"lock\":null,\"phases\":[{\"index\":0,\"phase\":\"onItsWay\"},{\"index\":1,\"phase\":\"idle\"}]}},\n{\"actor\":\"authorize\",\"steps\":[{\"op\":\"enter\",\"index\":1},{\"op\":\"readFirst\",\"index\":1}],\"point\":null,\"state\":{\"posted\":0,\"incoming\":6,\"used\":6,\"lock\":1,\"phases\":[{\"index\":0,\"phase\":\"onItsWay\"},{\"index\":1,\"phase\":\"gotFirst:6\"}]}},\n{\"actor\":\"completion\",\"steps\":[{\"op\":\"land\",\"index\":0}],\"point\":\"reservation.gate\",\"state\":{\"posted\":6,\"incoming\":0,\"used\":6,\"lock\":1,\"phases\":[{\"index\":0,\"phase\":\"done\"},{\"index\":1,\"phase\":\"gotFirst:6\"}]}},\n{\"actor\":\"authorize\",\"steps\":[{\"op\":\"readSecond\",\"index\":1},{\"op\":\"admit\",\"index\":1}],\"point\":null,\"state\":{\"posted\":6,\"incoming\":0,\"used\":6,\"lock\":null,\"phases\":[{\"index\":0,\"phase\":\"done\"},{\"index\":1,\"phase\":\"done\"}]}}\n]}"
+  def rSched := Scry.CxCorrectness.hcIngestReservation reservationText
+  def rName : String := match rSched with | .some s => s.name | .none => ""
+  def rEvents : Nat := match rSched with | .some s => List.length s.events | .none => 0
+  def rTrans (s : Scry.CxCorrectness.HcSchedule) : Bool := match Scry.CxCorrectness.hcCheckSchedule (Scry.CxCorrectness.hcStep .holdsFirst 10 (fun _ => 6)) s with | .none => .true | .some _ => .false
+  def rTranscription : Bool := match rSched with | .some s => rTrans s | .none => .false
+  def rSpec (s : Scry.CxCorrectness.HcSchedule) : Bool := match Scry.CxCorrectness.hcSpecTraceCheckAt 10 (fun _ => 6) s with | .ok 10 => .true | _ => .false
+  def rSpecOk : Bool := match rSched with | .some s => rSpec s | .none => .false
+  def rCode (s : Scry.CxCorrectness.HcSchedule) : Bool := match Scry.CxCorrectness.hcCodeTraceCheckAt 10 (fun _ => 6) s with | .bad _ => .true | _ => .false
+  def rCodeBad : Bool := match rSched with | .some s => rCode s | .none => .false
+  def rDiv (s : Scry.CxCorrectness.HcSchedule) : Bool := Scry.CxCorrectness.hcDivergence (Scry.CxCorrectness.hcSpecTraceCheckAt 10 (fun _ => 6) s) (Scry.CxCorrectness.hcCodeTraceCheckAt 10 (fun _ => 6) s)
+  def rDiverges : Bool := match rSched with | .some s => rDiv s | .none => .false
+  def rInvSpec (s : Scry.CxCorrectness.HcSchedule) : Bool := Text.String.eq (Scry.CxCorrectness.hcInvVerdictAt 10 (Scry.CxCorrectness.hcStep .holdsFirst 10 (fun _ => 6)) (Scry.CxCorrectness.hcScheduleOps s)) "ok"
+  def rInvSpecOk : Bool := match rSched with | .some s => rInvSpec s | .none => .false
+  def rInvCode (s : Scry.CxCorrectness.HcSchedule) : Bool := Text.String.eq (Scry.CxCorrectness.hcInvVerdictAt 10 (Scry.CxCorrectness.hcStep .postedFirst 10 (fun _ => 6)) (Scry.CxCorrectness.hcScheduleOps s)) "forbidden state"
+  def rInvCodeBad : Bool := match rSched with | .some s => rInvCode s | .none => .false
+  def rJson (s : Scry.CxCorrectness.HcSchedule) : Bool := Text.String.contains (Scry.CxCorrectness.hcDifferentialJson s (Scry.CxCorrectness.hcCheckSchedule (Scry.CxCorrectness.hcStep .holdsFirst 10 (fun _ => 6)) s) (Scry.CxCorrectness.hcSpecTraceCheckAt 10 (fun _ => 6) s) (Scry.CxCorrectness.hcCodeTraceCheckAt 10 (fun _ => 6) s)) "scry-correctness/1"
+  def rJsonOk : Bool := match rSched with | .some s => rJson s | .none => .false
+  #eval Text.String.eq rName "synthetic-reservation"
+  #eval Nat.beq rEvents 4
+  #eval rTranscription
+  #eval rSpecOk
+  #eval rCodeBad
+  #eval rDiverges
+  #eval rInvSpecOk
+  #eval rInvCodeBad
+  #eval rJsonOk
+end
+
+test "corpus-wide: every case in a schedule file is ingested and its event states checked"
+    impl both expect (Test.expectOutput ".true\n.true\n.true\n.true\n.true\n.true\n.true\n.true")
+  def suiteText : String := "{\"schedules\":[{\"name\":\"synthetic-settlement\",\"model\":\"synthetic\",\"events\":[{\"actor\":\"cycle\",\"steps\":[{\"op\":\"earn\",\"amount\":1},{\"op\":\"readNet\"},{\"op\":\"settle\",\"day\":0}],\"point\":null,\"state\":{\"earned\":1,\"paid\":0,\"inFlight\":1,\"posted\":1,\"payments\":[{\"amount\":1,\"status\":\"inFlight\"}],\"closed\":[0],\"seen\":null}},{\"actor\":\"cycle\",\"steps\":[{\"op\":\"readNet\"}],\"point\":null,\"state\":{\"earned\":1,\"paid\":0,\"inFlight\":1,\"posted\":1,\"payments\":[{\"amount\":1,\"status\":\"inFlight\"}],\"closed\":[0],\"seen\":1}},{\"actor\":\"rail\",\"steps\":[{\"op\":\"complete\",\"index\":0}],\"point\":\"cycle.on-its-way-read\",\"state\":{\"earned\":1,\"paid\":1,\"inFlight\":0,\"posted\":0,\"payments\":[{\"amount\":1,\"status\":\"done\"}],\"closed\":[0],\"seen\":1}},{\"actor\":\"cycle\",\"steps\":[{\"op\":\"settle\",\"day\":1}],\"point\":null,\"state\":{\"earned\":1,\"paid\":1,\"inFlight\":0,\"posted\":0,\"payments\":[{\"amount\":1,\"status\":\"done\"}],\"closed\":[0,1],\"seen\":null}}]},{\"name\":\"synthetic-settlement-b\",\"model\":\"synthetic\",\"events\":[{\"actor\":\"cycle\",\"steps\":[{\"op\":\"earn\",\"amount\":1},{\"op\":\"readNet\"},{\"op\":\"settle\",\"day\":0}],\"point\":null,\"state\":{\"earned\":1,\"paid\":0,\"inFlight\":1,\"posted\":1,\"payments\":[{\"amount\":1,\"status\":\"inFlight\"}],\"closed\":[0],\"seen\":null}},{\"actor\":\"rail\",\"steps\":[{\"op\":\"complete\",\"index\":0}],\"point\":null,\"state\":{\"earned\":1,\"paid\":1,\"inFlight\":0,\"posted\":0,\"payments\":[{\"amount\":1,\"status\":\"done\"}],\"closed\":[0],\"seen\":null}},{\"actor\":\"cycle\",\"steps\":[{\"op\":\"readNet\"},{\"op\":\"settle\",\"day\":1}],\"point\":null,\"state\":{\"earned\":1,\"paid\":1,\"inFlight\":0,\"posted\":0,\"payments\":[{\"amount\":1,\"status\":\"done\"}],\"closed\":[0,1],\"seen\":null}}]}],\"holdingCap\":[{\"name\":\"synthetic-reservation\",\"model\":\"synthetic\",\"events\":[{\"actor\":\"authorize\",\"steps\":[{\"op\":\"enter\",\"index\":0},{\"op\":\"readFirst\",\"index\":0},{\"op\":\"readSecond\",\"index\":0},{\"op\":\"admit\",\"index\":0}],\"point\":null,\"state\":{\"posted\":0,\"incoming\":60000,\"used\":60000,\"lock\":null,\"phases\":[{\"index\":0,\"phase\":\"onItsWay\"},{\"index\":1,\"phase\":\"idle\"}]}},{\"actor\":\"authorize\",\"steps\":[{\"op\":\"enter\",\"index\":1},{\"op\":\"readFirst\",\"index\":1}],\"point\":null,\"state\":{\"posted\":0,\"incoming\":60000,\"used\":60000,\"lock\":1,\"phases\":[{\"index\":0,\"phase\":\"onItsWay\"},{\"index\":1,\"phase\":\"gotFirst:60000\"}]}},{\"actor\":\"completion\",\"steps\":[{\"op\":\"land\",\"index\":0}],\"point\":\"reservation.gate\",\"state\":{\"posted\":60000,\"incoming\":0,\"used\":60000,\"lock\":1,\"phases\":[{\"index\":0,\"phase\":\"done\"},{\"index\":1,\"phase\":\"gotFirst:60000\"}]}},{\"actor\":\"authorize\",\"steps\":[{\"op\":\"readSecond\",\"index\":1},{\"op\":\"admit\",\"index\":1}],\"point\":null,\"state\":{\"posted\":60000,\"incoming\":0,\"used\":60000,\"lock\":null,\"phases\":[{\"index\":0,\"phase\":\"done\"},{\"index\":1,\"phase\":\"done\"}]}}]},{\"name\":\"synthetic-reservation-b\",\"model\":\"synthetic\",\"events\":[{\"actor\":\"authorize\",\"steps\":[{\"op\":\"enter\",\"index\":0},{\"op\":\"readFirst\",\"index\":0}],\"point\":null,\"state\":{\"posted\":0,\"incoming\":0,\"used\":0,\"lock\":0,\"phases\":[{\"index\":0,\"phase\":\"gotFirst:0\"}]}},{\"actor\":\"authorize\",\"steps\":[{\"op\":\"readSecond\",\"index\":0},{\"op\":\"admit\",\"index\":0}],\"point\":null,\"state\":{\"posted\":0,\"incoming\":60000,\"used\":60000,\"lock\":null,\"phases\":[{\"index\":0,\"phase\":\"onItsWay\"}]}},{\"actor\":\"completion\",\"steps\":[{\"op\":\"land\",\"index\":0}],\"point\":null,\"state\":{\"posted\":60000,\"incoming\":0,\"used\":60000,\"lock\":null,\"phases\":[{\"index\":0,\"phase\":\"done\"}]}}]}]}"
+  def allBadText : String := "{\"schedules\":[{\"name\":\"synthetic-settlement\",\"model\":\"synthetic\",\"events\":[{\"actor\":\"cycle\",\"steps\":[{\"op\":\"earn\",\"amount\":1},{\"op\":\"readNet\"},{\"op\":\"settle\",\"day\":0}],\"point\":null,\"state\":{\"earned\":1,\"paid\":0,\"inFlight\":1,\"posted\":1,\"payments\":[{\"amount\":1,\"status\":\"inFlight\"}],\"closed\":[0],\"seen\":null}},{\"actor\":\"cycle\",\"steps\":[{\"op\":\"readNet\"}],\"point\":null,\"state\":{\"earned\":1,\"paid\":0,\"inFlight\":1,\"posted\":1,\"payments\":[{\"amount\":1,\"status\":\"inFlight\"}],\"closed\":[0],\"seen\":1}},{\"actor\":\"rail\",\"steps\":[{\"op\":\"complete\",\"index\":0}],\"point\":\"cycle.on-its-way-read\",\"state\":{\"earned\":1,\"paid\":1,\"inFlight\":0,\"posted\":0,\"payments\":[{\"amount\":1,\"status\":\"done\"}],\"closed\":[0],\"seen\":1}},{\"actor\":\"cycle\",\"steps\":[{\"op\":\"settle\",\"day\":1}],\"point\":null,\"state\":{\"earned\":1,\"paid\":1,\"inFlight\":0,\"posted\":0,\"payments\":[{\"amount\":1,\"status\":\"done\"}],\"closed\":[0,1],\"seen\":null}}]}],\"holdingCap\":[{\"name\":\"synthetic-reservation\",\"model\":\"synthetic\",\"events\":[{\"actor\":\"authorize\",\"steps\":[{\"op\":\"enter\",\"index\":0},{\"op\":\"readFirst\",\"index\":0},{\"op\":\"readSecond\",\"index\":0},{\"op\":\"admit\",\"index\":0}],\"point\":null,\"state\":{\"posted\":0,\"incoming\":60000,\"used\":60000,\"lock\":null,\"phases\":[{\"index\":0,\"phase\":\"onItsWay\"},{\"index\":1,\"phase\":\"idle\"}]}},{\"actor\":\"authorize\",\"steps\":[{\"op\":\"enter\",\"index\":1},{\"op\":\"readFirst\",\"index\":1}],\"point\":null,\"state\":{\"posted\":0,\"incoming\":60000,\"used\":60000,\"lock\":1,\"phases\":[{\"index\":0,\"phase\":\"onItsWay\"},{\"index\":1,\"phase\":\"gotFirst:60000\"}]}},{\"actor\":\"completion\",\"steps\":[{\"op\":\"land\",\"index\":0}],\"point\":\"reservation.gate\",\"state\":{\"posted\":60000,\"incoming\":0,\"used\":60000,\"lock\":1,\"phases\":[{\"index\":0,\"phase\":\"done\"},{\"index\":1,\"phase\":\"gotFirst:60000\"}]}},{\"actor\":\"authorize\",\"steps\":[{\"op\":\"readSecond\",\"index\":1},{\"op\":\"admit\",\"index\":1}],\"point\":null,\"state\":{\"posted\":60000,\"incoming\":0,\"used\":60000,\"lock\":null,\"phases\":[{\"index\":0,\"phase\":\"done\"},{\"index\":1,\"phase\":\"done\"}]}}]}]}"
+  def negText : String := "{\"name\":\"synthetic-settlement\",\"model\":\"synthetic\",\"events\":[{\"actor\":\"cycle\",\"steps\":[{\"op\":\"earn\",\"amount\":1},{\"op\":\"readNet\"},{\"op\":\"settle\",\"day\":0}],\"point\":null,\"state\":{\"earned\":2,\"paid\":0,\"inFlight\":1,\"posted\":1,\"payments\":[{\"amount\":1,\"status\":\"inFlight\"}],\"closed\":[0],\"seen\":null}},{\"actor\":\"cycle\",\"steps\":[{\"op\":\"readNet\"}],\"point\":null,\"state\":{\"earned\":1,\"paid\":0,\"inFlight\":1,\"posted\":1,\"payments\":[{\"amount\":1,\"status\":\"inFlight\"}],\"closed\":[0],\"seen\":1}},{\"actor\":\"rail\",\"steps\":[{\"op\":\"complete\",\"index\":0}],\"point\":\"cycle.on-its-way-read\",\"state\":{\"earned\":1,\"paid\":1,\"inFlight\":0,\"posted\":0,\"payments\":[{\"amount\":1,\"status\":\"done\"}],\"closed\":[0],\"seen\":1}},{\"actor\":\"cycle\",\"steps\":[{\"op\":\"settle\",\"day\":1}],\"point\":null,\"state\":{\"earned\":1,\"paid\":1,\"inFlight\":0,\"posted\":0,\"payments\":[{\"amount\":1,\"status\":\"done\"}],\"closed\":[0,1],\"seen\":null}}]}"
+  def cases := Scry.CxCorrectness.cxIngestCases suiteText
+  def nCases : Nat := match cases with | .some cs => List.length cs | .none => 0
+  def caseNames : String := match cases with | .some cs => Text.String.intercalate "," (Text.List.map Scry.CxCorrectness.cxCaseName cs) | .none => ""
+  def namesOk : Bool := Text.String.eq caseNames "synthetic-settlement,synthetic-settlement-b,synthetic-reservation,synthetic-reservation-b"
+  def transOk : Bool := match cases with | .some cs => Text.List.all (fun (c : Scry.CxCorrectness.CxCase) => match Scry.CxCorrectness.cxCaseTranscription c with | .none => .true | .some _ => .false) cs | .none => .false
+  def divCount : Nat := match cases with | .some cs => List.length (Text.List.filter (fun (c : Scry.CxCorrectness.CxCase) => (Scry.CxCorrectness.cxCaseReport c .true).diverges) cs) | .none => 0
+  def batchStatus : Nat := match cases with | .some cs => Scry.CxCorrectness.cxBatchStatus (Scry.CxCorrectness.cxBatchOf (Text.List.map (fun (c : Scry.CxCorrectness.CxCase) => Scry.CxCorrectness.cxCaseReport c .true) cs)) | .none => 9
+  def jsonAll : Bool := match cases with | .some cs => Text.List.all (fun (c : Scry.CxCorrectness.CxCase) => Text.String.contains (Scry.CxCorrectness.cxCaseReport c .true).text "scry-correctness/1") cs | .none => .false
+  def allBad := Scry.CxCorrectness.cxIngestCases allBadText
+  def allBadStatus : Nat := match allBad with | .some cs => Scry.CxCorrectness.cxBatchStatus (Scry.CxCorrectness.cxBatchOf (Text.List.map (fun (c : Scry.CxCorrectness.CxCase) => Scry.CxCorrectness.cxCaseReport c .true) cs)) | .none => 9
+  def negSchedule := Scry.CxCorrectness.cxIngestSettlement negText
+  def negMsg : String := match negSchedule with | .some s => (match Scry.CxCorrectness.cxCheckSchedule (Scry.CxMachine.cxStep .true) s with | .some m => m | .none => "") | .none => ""
+  def negOk : Bool := Text.String.contains negMsg "cycle"
+  #eval Nat.beq nCases 4
+  #eval namesOk
+  #eval transOk
+  #eval Nat.beq divCount 2
+  #eval Nat.beq batchStatus 1
+  #eval jsonAll
+  #eval Nat.beq allBadStatus 0
+  #eval negOk
+end
+
