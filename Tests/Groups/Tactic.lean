@@ -1112,6 +1112,50 @@ def checkLookupBuiltin : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"lookupBuiltin reader returned {v.tag?} (expected Nat 1)")
 
+/-- Simple closed `def`/`axiom` commands are elaborated in Wiz through the core
+primitives; the test runs with host command callbacks unavailable. -/
+def checkWizSimpleCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (defCmd axCmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand defCmd;\n" ++
+    "  Elab.elabCommand axCmd;\n" ++
+    "  d ← Elab.lookupOp \"Probe.simple\";\n" ++
+    "  a ← Elab.lookupOp \"Probe.simpleAx\";\n" ++
+    "  let n := (match d with | .some _ => 1 | .none => 0);\n" ++
+    "  let n := Nat.add n (match a with | .some _ => 1 | .none => 0);\n" ++
+    "  Elab.HostM.pure n\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz simple command source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    match parseCommand text.toList.toArray st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let defArg ← parse "def Probe.simple : Nat := 42"
+  let axArg ← parse "axiom Probe.simpleAx : Nat"
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f defArg
+  let f := Wiz.apply code f axArg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 2 => pure ()
+    | _ => throw (IO.userError s!"wiz simple command reader returned {v.tag?} (expected Nat 2)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1590,7 +1634,8 @@ def tacticGroup : Group where
     { name := "(structured view) lookupValueSyntax returns a definition body and none for an axiom", run := fun _ => checkLookupValueSyntax },
     { name := "(contexts) ctxBinders exposes binder names, quantities and type syntax", run := fun _ => checkCtxBinders },
     { name := "(structured view) lookup Decl reports universe level parameters", run := fun _ => checkDeclLevelParams },
-    { name := "(command state) lookupBuiltin exposes the builtin registry", run := fun _ => checkLookupBuiltin }
+    { name := "(command state) lookupBuiltin exposes the builtin registry", run := fun _ => checkLookupBuiltin },
+    { name := "(core decls) Wiz elaborates simple def and axiom commands without host callbacks", run := fun _ => checkWizSimpleCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup

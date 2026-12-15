@@ -166,6 +166,62 @@ def Elab.Stx.nth (xs : List Elab.Stx) (i : Nat) : Elab.Stx := match xs with
 /-- The `i`th child of a node, or `missing`. -/
 def Elab.Stx.arg (s : Elab.Stx) (i : Nat) : Elab.Stx := Elab.Stx.nth (Elab.Stx.args s) i
 
+def Elab.Stx.isMissing : Elab.Stx → Bool
+  | .missing => .true
+  | _ => .false
+
+def Elab.Stx.noArgs : Elab.Stx → Bool
+  | .missing => .true
+  | .node _ _ _ .nil => .true
+  | _ => .false
+
+def Elab.Stx.isOfKind (s : Elab.Stx) (k : String) : Bool :=
+  match s with
+  | .node _ _ k' _ => Text.String.eq k k'
+  | _ => .false
+
+def Elab.Stx.identNameOpt : Elab.Stx → Option String
+  | .ident _ _ v => .some v
+  | .node _ _ _ (.cons (.ident _ _ v) _) => .some v
+  | _ => .none
+
+/-- A simple closed `def`/`axiom` command without binders, universe parameters or macro
+expansion: enough to elaborate core declarations from Wiz code. -/
+structure Elab.SimpleDecl where
+  name : String
+  isDef : Bool
+  tyStx : Elab.Stx
+  valStx : Option Elab.Stx
+
+def Elab.SimpleDecl.ofStx (cmd : Elab.Stx) : Option Elab.SimpleDecl :=
+  let isDef := Elab.Stx.isOfKind cmd "command.def";
+  let isAxiom := Elab.Stx.isOfKind cmd "command.axiom";
+  let nameOpt := Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1);
+  let univ := Elab.Stx.arg cmd 2;
+  let binders := Elab.Stx.arg cmd 3;
+  let ts := Elab.Stx.arg cmd 4;
+  let tyStx := Elab.Stx.arg ts 1;
+  if isDef then
+    match nameOpt with
+    | .none => .none
+    | .some name =>
+      if !(Elab.Stx.noArgs univ) then .none
+      else if !(Elab.Stx.noArgs binders) then .none
+      else if Elab.Stx.isMissing tyStx then .none
+      else
+        let v := Elab.Stx.arg cmd 6;
+        if Elab.Stx.isMissing v then .none
+        else .some (Elab.SimpleDecl.mk name .true tyStx (.some v))
+  else if isAxiom then
+    match nameOpt with
+    | .none => .none
+    | .some name =>
+      if !(Elab.Stx.noArgs univ) then .none
+      else if !(Elab.Stx.noArgs binders) then .none
+      else if Elab.Stx.isMissing tyStx then .none
+      else .some (Elab.SimpleDecl.mk name .false tyStx .none)
+  else .none
+
 /-! ## The typed witness
 
 The witness for the generic `elab`/`eval` interface. Types are opaque host objects
@@ -906,6 +962,22 @@ def Elab.nextCoreDeclOp (s : Elab.CoreDeclStream) : Elab.HostM Elab.NextCoreDecl
 def Elab.expandCommandStx (stx : Elab.Stx) : Elab.HostM Elab.CommandExpansion :=
   .expandCommandStx stx (fun e => .pure e)
 
+/-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom` with no
+binders or universe parameters) using the core primitives; returns `false` when the
+command has a shape the Wiz path does not handle. -/
+def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
+  match Elab.SimpleDecl.ofStx cmd with
+  | .none => .pure .false
+  | .some d =>
+    Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+      Elab.HostM.bind (Elab.checkTypeOp ctx d.tyStx) (fun ty =>
+        match d.valStx with
+        | .some vs =>
+          Elab.HostM.bind (Elab.elabTmOp ctx vs ty) (fun tm =>
+            Elab.HostM.bind (Elab.declareDefOp ctx d.name ty tm) (fun _ => .pure .true))
+        | .none =>
+          Elab.HostM.bind (Elab.declareAxiomOp ctx d.name ty) (fun _ => .pure .true)))
+
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/
 partial def Elab.declareCores (s : Elab.CoreDeclStream) : Elab.HostM Unit :=
@@ -930,7 +1002,10 @@ partial def Elab.elabCommands : List Elab.Stx → Elab.HostM Unit
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. -/
 def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
-  Elab.elabCommands (.cons stx .nil)
+  Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+    match handled with
+    | .true => .pure ()
+    | .false => Elab.elabCommands (.cons stx .nil))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=
