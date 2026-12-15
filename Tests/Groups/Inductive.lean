@@ -40,7 +40,7 @@ def propIndGroup : Group where
     { name := "a non-positive occurrence in a proposition is rejected", run := fun _ =>
         fails (propIndPrelude ++ "inductive BadP : Prop where\n  | mk (f : BadP → Nat)") "may only occur" },
     { name := "BEq and Repr are not derived for a proposition", run := fun _ =>
-        fails "inductive RP : Prop where\n  | mk\n  deriving BEq" "cannot derive BEq" },
+        fails "inductive RP : Prop where\n  | mk\n  deriving Text.BEq" "cannot derive Text.BEq" },
     { name := "AndP: a one-constructor proposition with proof fields", run := fun _ =>
         ok propIndPrelude [] },
     { name := "mutual inductive propositions", run := fun _ =>
