@@ -305,7 +305,7 @@ def usesInferred (n : Nat) : Nat := inferred n
           pure ((s.messages.filter (·.severity == .error)).map (·.render src) |>.toList,
                 (s.messages.filter (·.severity != .error)).map (·.text) |>.toList)
         -- the registration is legal in its own module, and the term elaborates there
-        let (e1, i1) ← run "import Loc\n#eval inside"
+        let (e1, i1) ← run "import Loc\n#eval Loc.inside"
         unless e1.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate e1}")
         checkEq (repr i1).pretty (repr ["0"]).pretty
         -- an importer keeps the syntax (`syntax` is not local) but not the registration

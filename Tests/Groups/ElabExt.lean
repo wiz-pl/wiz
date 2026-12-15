@@ -97,12 +97,12 @@ def elabExtGroup : Group where
           "register_attribute tag\n" ++
           "register_option mine : Bool := false\n" ++
           "def foo : Nat := 1\n" ++
-          "attribute [tag] foo\n" ++
-          "local attribute [tag] foo\n" ++
+          "attribute [tag] Loc.foo\n" ++
+          "local attribute [tag] Loc.foo\n" ++
           "local register_attribute ltag\n" ++
           "local register_option lopt : Nat := 0\n" ++
           "def bar : Nat := 2\n" ++
-          "attribute [ltag] bar\n" ++
+          "attribute [ltag] Loc.bar\n" ++
           "local set_option mine true\n" ++
           "local set_option pp.notation false\n"
         let s ← runExtWith [("Loc", loc)] "import Loc\ndef x : Nat := 3"
@@ -114,7 +114,7 @@ def elabExtGroup : Group where
         check (s.optValue? "mine" == some (.bool false)) "the module's option value escaped"
         check s.globals.pp.useNotation "the module's pp.notation escaped"
         checkEq 1 s.attrUses.length
-        check (s.attrUses.head? == some ("tag", "foo", #[])) "the wrong attribute applications survived" },
+        check (s.attrUses.head? == some ("tag", "Loc.foo", #[])) "the wrong attribute applications survived" },
     { name := "the cache replays attributes and options", run := fun _ => do
         let lib ← preludeLoader
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := lib }
@@ -134,7 +134,7 @@ def elabExtGroup : Group where
           check (st.globals.contains "g") s!"{how}: the cached definition is missing"
         -- through an import too: a module's registrations and options are replayed
         let m := "import Prelude\nregister_attribute tag\nregister_option mine : Bool := false\n" ++
-          "set_option mine true\ndef f : Nat := 1\nattribute [tag] f\n"
+          "set_option mine true\ndef f : Nat := 1\nattribute [tag] M.f\n"
         let main := "import M\ndef g : Nat := 2\n"
         let initM : CommandState ZeroOneMany :=
           { trustedModule := Tests.libModule, loader := fun n => (if n == "M" then some m else lib n) }
@@ -144,7 +144,7 @@ def elabExtGroup : Group where
         checkEq 0 h3
         check (h4 > 0) "nothing came from the cache through the import"
         for (how, st) in [("cold import", cold), ("warm import", warm)] do
-          check (st.attrUses.contains ("tag", "f", #[])) s!"{how}: the imported attribute application was lost"
+          check (st.attrUses.contains ("tag", "M.f", #[])) s!"{how}: the imported attribute application was lost"
           -- an imported module's options are its own: the registration survives, the value does not
           check (st.optDecl? "mine").isSome s!"{how}: the imported option registration was lost"
           check (st.optValue? "mine" == some (.bool false)) s!"{how}: the imported option value leaked"
