@@ -1320,6 +1320,39 @@ def checkElabTmOpt : IO Unit := do
         throw (IO.userError "elabTmOpt left metavariables after a failed elaboration")
     | _ => throw (IO.userError s!"elabTmOpt reader returned {v.tag?} (expected Nat 1)")
 
+/-- `tyLevel` returns the concrete universe level of a type (`Nat : Type 0` is level 1). -/
+def checkTyLevel : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (tyStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  ty ← Elab.checkTypeOp ctx tyStx;\n" ++
+    "  l ← Elab.tyLevelOp ctx ty;\n" ++
+    "  match l with\n" ++
+    "  | .some n => if Nat.beq n 1 then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"tyLevel source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let tyArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Nat"])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f tyArg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"tyLevel reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1803,7 +1836,8 @@ def tacticGroup : Group where
     { name := "(core decls) Wiz simple def commands handle universe parameters", run := fun _ => checkWizUniverseCommand },
     { name := "(core decls) Wiz simple def and axiom commands handle term binders", run := fun _ => checkWizBinderCommand },
     { name := "(command state) Wiz handles set_option commands without host callbacks", run := fun _ => checkWizSetOption },
-    { name := "(typed witness) elabTmOpt returns none and rolls back on failure", run := fun _ => checkElabTmOpt }
+    { name := "(typed witness) elabTmOpt returns none and rolls back on failure", run := fun _ => checkElabTmOpt },
+    { name := "(typed witness) tyLevel returns the concrete universe level of a type", run := fun _ => checkTyLevel }
   ]
 
 builtin_initialize registerGroup tacticGroup

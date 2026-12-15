@@ -2336,6 +2336,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 36 => some ("lookupBuiltin", 2)
   | 37 => some ("setOption", 3)
   | 38 => some ("elabTmOpt", 4)
+  | 39 => some ("tyLevel", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2680,6 +2681,21 @@ def tmExprAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
   | .error e => throw s!"tmExpr: {e.msg}"
   | .ok p => pure p
   pure (r, h')
+
+/-- The concrete closed universe level of a type, if it has one. -/
+def tyLevelAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) :
+    Except String (Option Nat) := do
+  unless ctxValid c ty.ctxId do
+    throw "tyLevel: the type belongs to a different context"
+  unless tyClosedIn c.levels ty do
+    throw "tyLevel: open metavariables or universe variables outside the context"
+  let lvl? := match ty.sort? with
+    | some l => some l
+    | none =>
+      let tys := c.ctx.types.reverse.toArray
+      let v := eval h.base.globals c.ctx.env ty.term
+      typeSort? h.base.globals tys v
+  pure (lvl?.bind Level.toNat?)
 
 /-- Reflect an elaborated type into the shallow `Expr` view in its context. -/
 def tyExprAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) :
@@ -3182,6 +3198,15 @@ partial def runGo (cb : HostCallbacks R)
         | .error _ =>
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 39 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let lvl? ← tyLevelAt ctx c ty
+        let answer := match lvl? with
+          | some n => Wiz.Elab.mkCon 1 [.nat n]
+          | none => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 2]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
