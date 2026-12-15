@@ -929,6 +929,41 @@ def checkLookupTypeSyntax : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"lookupTypeSyntax reader returned {v.tag?} (expected Nat 1)")
 
+/-- A named level variable added to a context is available to type elaboration:
+`checkType` accepts `Type u` only when `u` is declared in the context. -/
+def checkNamedLevel : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (tyStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  fl ← Elab.namedLevelOp ctx \"u\";\n" ++
+    "  ty ← Elab.checkTypeOp fl.ctx tyStx;\n" ++
+    "  st ← Elab.sortAtOp fl.ctx fl.level;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"namedLevel source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let tyStx ← match parseCategory st.tables "term" "Type u" with
+    | .error e => throw (IO.userError s!"cannot parse `Type u`: {e}")
+    | .ok stx => pure stx
+  let tyArg := Wiz.HostMFfi.encodeStx tyStx
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f tyArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"namedLevel reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1402,7 +1437,8 @@ def tacticGroup : Group where
     { name := "(typed witness) tmExpr reflects an elaborated term without evaluating it", run := fun _ => checkTmExpr },
     { name := "(structured view) lookupInductive exposes an inductive's name and constructors", run := fun _ => checkLookupInductive },
     { name := "(typed witness) tyExpr reflects an elaborated type", run := fun _ => checkTyExpr },
-    { name := "(structured view) lookupTypeSyntax returns a declaration's type syntax", run := fun _ => checkLookupTypeSyntax }
+    { name := "(structured view) lookupTypeSyntax returns a declaration's type syntax", run := fun _ => checkLookupTypeSyntax },
+    { name := "(contexts) namedLevel puts a named universe level in scope for checkType", run := fun _ => checkNamedLevel }
   ]
 
 builtin_initialize registerGroup tacticGroup

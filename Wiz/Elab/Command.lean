@@ -2320,6 +2320,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 30 => some ("lookupInductive", 2)
   | 31 => some ("tyExpr", 3)
   | 32 => some ("lookupTypeSyntax", 2)
+  | 33 => some ("namedLevel", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3056,6 +3057,22 @@ partial def runGo (cb : HostCallbacks R)
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 33 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        if name.isEmpty then
+          .error "Elab.HostM.namedLevel: empty universe level name"
+        else if c.levels.contains name then
+          .error s!"Elab.HostM.namedLevel: universe level '{name}' is already in the context"
+        else
+          let id := ctx.metaState.nextCtxId + 1
+          let metaState := { ctx.metaState with nextCtxId := id }
+          let c' : HostRef.CtxRef R :=
+            { c with id := id, ancestors := c.id :: c.ancestors, levels := c.levels ++ [name] }
+          let lvl : HostRef.LevelRef := { level := .param name, ctxId := id }
+          let fl := HostMFfi.mkStruct [encodeCtx c', encodeLevel lvl]
+          runGo cb { ctx with metaState := metaState } code formats source mode frames
+            (apply code fs[modeOff + 2]! fl)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
