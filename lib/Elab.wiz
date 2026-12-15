@@ -439,6 +439,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | lookupValueSyntax {r : Elab.Res} (n : String) (k : Option Syntax → Elab.HostMRes r) : Elab.HostMRes r
   | ctxBinders {r : Elab.Res} (ctx : Elab.Ctx) (k : List Elab.Binder → Elab.HostMRes r) : Elab.HostMRes r
   | lookupBuiltin {r : Elab.Res} (key : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | setOption {r : Elab.Res} (key value : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -472,6 +473,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .lookupValueSyntax n k => .lookupValueSyntax n (fun s => Elab.HostMRes.bind (k s) f)
   | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.HostMRes.bind (k bs) f)
   | .lookupBuiltin key k => .lookupBuiltin key (fun v => Elab.HostMRes.bind (k v) f)
+  | .setOption key value k => .setOption key value (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -569,6 +571,8 @@ inductive Elab.HostM (A : Type) where
   | ctxBinders (ctx : Elab.Ctx) (k : List Elab.Binder → Elab.HostM A)
   /-- The declaration registered under builtin `key`, if any. -/
   | lookupBuiltin (key : String) (k : Option String → Elab.HostM A)
+  /-- Set the option `key` to the already-rendered text `value`. -/
+  | setOption (key value : String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -601,6 +605,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .lookupValueSyntax n k => .lookupValueSyntax n (fun s => Elab.HostM.bind (k s) f)
   | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.HostM.bind (k bs) f)
   | .lookupBuiltin key k => .lookupBuiltin key (fun v => Elab.HostM.bind (k v) f)
+  | .setOption key value k => .setOption key value (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -656,6 +661,7 @@ structure Elab.Host (M : Type → Type) where
   lookupValueSyntax : String → M (Option Syntax)
   ctxBinders : (ctx : Elab.Ctx) → M (List Elab.Binder)
   lookupBuiltin : String → M (Option String)
+  setOption : String → String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -694,6 +700,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun n => .lookupValueSyntax n (fun s => .pure s))
     (fun ctx => .ctxBinders ctx (fun bs => .pure bs))
     (fun key => .lookupBuiltin key (fun v => .pure v))
+    (fun key value => .setOption key value (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -764,6 +771,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .lookupValueSyntax n k => .lookupValueSyntax n (fun s => Elab.hostMOfRes (k s))
   | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.hostMOfRes (k bs))
   | .lookupBuiltin key k => .lookupBuiltin key (fun v => Elab.hostMOfRes (k v))
+  | .setOption key value k => .setOption key value (fun u => Elab.hostMOfRes (k u))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -807,6 +815,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .lookupValueSyntax _ _ => .none
   | .ctxBinders _ _ => .none
   | .lookupBuiltin _ _ => .none
+  | .setOption _ _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -962,6 +971,10 @@ def Elab.ctxBindersOp (ctx : Elab.Ctx) : Elab.HostM (List Elab.Binder) :=
 def Elab.lookupBuiltinOp (key : String) : Elab.HostM (Option String) :=
   .lookupBuiltin key (fun v => .pure v)
 
+/-- `setOption` as a `HostM` value: set option `key` to the rendered text `value`. -/
+def Elab.setOptionOp (key value : String) : Elab.HostM Unit :=
+  .setOption key value (fun _ => .pure ())
+
 /-- `declareCore` as a `HostM` value: commit one fully elaborated core declaration. -/
 def Elab.declareCoreOp (d : Elab.CoreDecl) : Elab.HostM Unit :=
   .declareCore d (fun u => .pure u)
@@ -983,6 +996,24 @@ partial def Elab.withLevels (ctx : Elab.Ctx) : List String → Elab.HostM Elab.C
   | .nil => .pure ctx
   | .cons n rest =>
     Elab.HostM.bind (Elab.namedLevelOp ctx n) (fun fl => Elab.withLevels fl.ctx rest)
+
+def Elab.Stx.scalarTextOpt (s : Elab.Stx) : Option String :=
+  match s with
+  | .atom _ _ v => .some v
+  | .ident _ _ v => .some v
+  | .node _ _ "num" (.cons (.atom _ _ v) _) => .some v
+  | _ => .none
+
+/-- Elaborate a simple `set_option key value` command with scalar knowledge; returns
+`false` when the shape/value is not handled by the Wiz path. -/
+def Elab.elabSimpleSetOption (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.setOption") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some key => match Elab.Stx.scalarTextOpt (Elab.Stx.arg cmd 2) with
+      | .none => .pure .false
+      | .some value =>
+        Elab.HostM.bind (Elab.setOptionOp key value) (fun _ => .pure .true)
 
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
@@ -1036,10 +1067,14 @@ partial def Elab.elabCommands : List Elab.Stx → Elab.HostM Unit
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. -/
 def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
-  Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+  Elab.HostM.bind (Elab.elabSimpleSetOption stx) (fun handled =>
     match handled with
     | .true => .pure ()
-    | .false => Elab.elabCommands (.cons stx .nil))
+    | .false =>
+      Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+        match handled with
+        | .true => .pure ()
+        | .false => Elab.elabCommands (.cons stx .nil)))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

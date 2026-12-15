@@ -2334,6 +2334,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 34 => some ("lookupValueSyntax", 2)
   | 35 => some ("ctxBinders", 2)
   | 36 => some ("lookupBuiltin", 2)
+  | 37 => some ("setOption", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2761,6 +2762,28 @@ def ctxBindersAt (g : Globals R) (c : HostRef.CtxRef R) : Except String RVal := 
       Elab.encodeSyntax tySyn])
   pure (Elab.encodeList views)
 
+/-- Set an option in the persistent HostM environment, applying its registry action. -/
+def setOptionAt (h : HostEnv R) (key value : String) : Except String (HostEnv R) := do
+  match h.base.optDecl? key with
+  | none => throw s!"setOption: unknown option '{key}'"
+  | some d =>
+    match parseOptText d.kind value with
+    | none => throw s!"setOption: option '{key}' {d.kind.expects}, not '{value}'"
+    | some v =>
+      match d.validate v with
+      | .error e => throw s!"setOption: option '{key}' {e}"
+      | .ok () =>
+        let base := { h.base with optValues := h.base.optValues.insert d.name v }
+        let base := match d.action, v with
+          | .ppNotation, .bool b =>
+            { base with globals := { base.globals with pp := { base.globals.pp with useNotation := b } } }
+          | .ppAll, .bool b =>
+            { base with globals := { base.globals with pp := { base.globals.pp with useNotation := !b } } }
+          | .elabTrace, .bool b =>
+            { base with globals := { base.globals with traceElab := b } }
+          | _, _ => base
+        pure { h with base }
+
 /-- Add a Wiz-constructed closed core declaration (`declareAxiom`/`declareDef`) to the
 HostM environment's persistent command environment. The declaration's term context must
 have no local binders; its `levels` become the declaration's universe parameters. -/
@@ -3141,6 +3164,12 @@ partial def runGo (cb : HostCallbacks R)
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 37 => do
+        let key ← HostMFfi.decodeString fs[modeOff]!
+        let value ← HostMFfi.decodeString fs[modeOff + 1]!
+        let ctx' ← setOptionAt ctx key value
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
