@@ -1325,7 +1325,7 @@ def serverGroup : Group where
         let src' := applyEdit src e
         check ((src'.splitOn "double").length == 1) s!"renamed:\n{src'}"
         checkEq ([] : List String) (← codes (src'.replace "import Lib\n" "" |>.replace "(Lib.helper 2)" "2"))
-        let (_, out) ← LSP.handle srv' (req s!"\{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"textDocument/rename\",\"params\":\{\"textDocument\":\{\"uri\":\"file:///t.wiz\"},\"position\":{posJson src (offAfter src "(Lib.helper" (-2))},\"newName\":\"aid\"}}")
+        let (_, out) ← LSP.handle srv' (req s!"\{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"textDocument/rename\",\"params\":\{\"textDocument\":\{\"uri\":\"file:///t.wiz\"},\"position\":{posJson src (offAfter src "(Lib.helper" (-2))},\"newName\":\"Lib.aid\"}}")
         check (has out[0]! "file:///pkg/Lib.wiz") s!"rename in Lib: {out[0]!.compress}"
         -- a local
         let (_, out) ← LSP.handle srv (req s!"\{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"textDocument/rename\",\"params\":\{\"textDocument\":\{\"uri\":\"file:///t.wiz\"},\"position\":{posJson src (offAfter src "Nat.add n" (-1))},\"newName\":\"m\"}}")
