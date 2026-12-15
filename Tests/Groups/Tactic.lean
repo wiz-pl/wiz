@@ -412,7 +412,10 @@ def checkOpenTerm : IO Unit := do
     "  ty2 ← Elab.weakenTyOp ctx2 ctx1 ty1;\n" ++
     "  t2 ← Elab.weakenTmOp ctx2 ctx1 ty1 ty2 t;\n" ++
     "  v2 ← Elab.weakenValOp ctx2 ctx1 ty1 ty2 v;\n" ++
-    "  e ← Elab.valExprOp ctx2 ty2 v2;\n" ++
+    "  ctx3 ← Elab.defineCtxOp ctx2 \"k\" Elab.Qty.one ty2 t2;\n" ++
+    "  ty3 ← Elab.weakenTyOp ctx3 ctx2 ty2;\n" ++
+    "  v3 ← Elab.weakenValOp ctx3 ctx2 ty2 ty3 v2;\n" ++
+    "  e ← Elab.valExprOp ctx3 ty3 v3;\n" ++
     "  match e with\n" ++
     "  | .var i => Elab.HostM.pure (Text.Nat.repr i)\n" ++
     "  | _ => Elab.HostM.pure \"not-var\"\n"
@@ -438,8 +441,41 @@ def checkOpenTerm : IO Unit := do
       (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMIn: {e}")
   | .ok (v, _) => match v.toString? with
-    | some s => checkEq "1" s
+    | some s => checkEq "2" s
     | none => throw (IO.userError s!"open-term reader returned a non-String (tag {v.tag?})")
+
+/-- Weakening rejects a target that is not an extension of the source context. -/
+def checkWeakenRejects : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (numStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx0 ← Elab.emptyCtxOp;\n" ++
+    "  p ← Elab.checkTmOp ctx0 numStx;\n" ++
+    "  ctx1 ← Elab.bindCtxOp ctx0 \"n\" Elab.Qty.many p.1;\n" ++
+    "  ty1 ← Elab.weakenTyOp ctx1 ctx0 p.1;\n" ++
+    "  ty0 ← Elab.weakenTyOp ctx0 ctx1 ty1;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"weaken reject source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let numArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "0"]])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f numArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e =>
+    unless e.contains "does not extend" do
+      throw (IO.userError s!"unexpected weaken error: {e}")
+  | .ok _ => throw (IO.userError "weakenTy accepted a non-extension target")
 
 /-- Binder quantities cross the boundary; a quantity variable is a de Bruijn index of a
 `Qty`-typed binder and is validated by the host. -/
@@ -1000,6 +1036,7 @@ def tacticGroup : Group where
     { name := "(command state) spans, freshMeta, report and option cross the HostM boundary", run := fun _ => checkCommands },
     { name := "(command state) lookup, elabCommand and unify use the HostM env", run := fun _ => checkQueries },
     { name := "(contexts) opaque contexts support open terms", run := fun _ => checkOpenTerm },
+    { name := "(contexts) weakening rejects a non-extension target", run := fun _ => checkWeakenRejects },
     { name := "(contexts) binder quantities and de Bruijn quantity variables", run := fun _ => checkQty },
     { name := "(core decls) inductive, coinductive, mutual and command-macro expansion submit declarations", run := fun _ => checkCoreDecls }
   ]

@@ -2839,15 +2839,23 @@ partial def runGo (cb : HostCallbacks R)
         let val ← decodeTm fs[modeOff + 4]!
         unless ctxValid c ty.ctxId && ctxValid c val.ctxId do
           .error "Elab.HostM.defineCtx: the type or value belongs to a different context"
-        unless termClosed ty.term && termClosed val.term do
+        unless termClosed ty.term && termClosed val.ty && termClosed val.term do
           .error "Elab.HostM.defineCtx: open metavariables in a context entry"
-        let tyVal := eval ctx.base.globals c.ctx.env ty.term
-        let valVal := eval ctx.base.globals c.ctx.env val.term
         let id := ctx.metaState.nextCtxId + 1
-        let metaState := { ctx.metaState with nextCtxId := id }
+        let (tyVal, valVal, ctx') ← match runSt ctx do
+            let tv ← evalIn c.ctx ty.term
+            let vty ← evalIn c.ctx val.ty
+            Wiz.unify c.ctx.lvl tv vty
+            let vv ← evalIn c.ctx val.term
+            pure (tv, vv)
+          with
+          | .error e => throw s!"Elab.HostM.defineCtx: {e.msg}"
+          | .ok ((tv, vv), h') =>
+            let metaState := { h'.metaState with nextCtxId := id }
+            pure (tv, vv, { h' with metaState := metaState })
         let c' : HostRef.CtxRef R :=
           { ctx := defineCtxQty c.ctx name tyVal valVal q, id := id, ancestors := c.id :: c.ancestors }
-        runGo cb { ctx with metaState := metaState } code formats source mode frames
+        runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 5]! (encodeCtx c'))
       | 23 => do
         let target ← decodeCtx (R := R) fs[modeOff]!
