@@ -39,7 +39,7 @@ when their requests get a consumer).
                   19 emptyCtx | 20 bindCtx | 21 defineCtx
                   22 weakenTy | 23 weakenTm | 24 weakenVal
                   25 nextCoreDecl | 26 checkType | 27 declareAxiom | 28 declareDef
-                  29 tmExpr
+                  29 tmExpr | 30 lookupInductive
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

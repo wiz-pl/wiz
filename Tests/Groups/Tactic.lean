@@ -828,6 +828,42 @@ def checkTmExpr : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"tmExpr reader returned {v.tag?} (expected Nat 1)")
 
+/-- `lookupInductive` exposes the structured `IndView` of an inductive declaration
+(its name and constructors) to Wiz code. -/
+def checkLookupInductive : IO Unit := do
+  let src := "import Elab\n" ++
+    "inductive Probe.Color where\n" ++
+    "  | red\n" ++
+    "  | green\n" ++
+    "  | blue\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  v ← Elab.lookupInductiveOp \"Probe.Color\";\n" ++
+    "  match v with\n" ++
+    "  | .some iv =>\n" ++
+    "    if Expr.nameEq (IndView.name iv) \"Probe.Color\"\n" ++
+    "    then Elab.HostM.pure (List.length (IndView.ctors iv))\n" ++
+    "    else Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"lookupInductive source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 3 => pure ()
+    | _ => throw (IO.userError s!"lookupInductive reader returned {v.tag?} (expected Nat 3)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1298,7 +1334,8 @@ def tacticGroup : Group where
     { name := "(typed witness) checkType elaborates a type syntax into a Ty ctx", run := fun _ => checkTypeElab },
     { name := "(contexts) a closed context rejects a type with a rigid universe variable", run := fun _ => checkLevelScope },
     { name := "(core decls) Wiz-built declareDef/declareAxiom become visible declarations", run := fun _ => checkCoreBuilders },
-    { name := "(typed witness) tmExpr reflects an elaborated term without evaluating it", run := fun _ => checkTmExpr }
+    { name := "(typed witness) tmExpr reflects an elaborated term without evaluating it", run := fun _ => checkTmExpr },
+    { name := "(structured view) lookupInductive exposes an inductive's name and constructors", run := fun _ => checkLookupInductive }
   ]
 
 builtin_initialize registerGroup tacticGroup
