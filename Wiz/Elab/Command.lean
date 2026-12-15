@@ -2707,12 +2707,13 @@ def declKind (d : Decl R) : String :=
   if d.value.isSome then "def" else if d.witness.isSome then "partial" else "axiom"
 
 /-- One `Elab.Decl` (a structure: `mkStruct`) as the `lookup` answer's payload. -/
-def encodeDecl (name kind : String) (ty : Option String) : RVal :=
+def encodeDecl (name kind : String) (ty : Option String) (levelParams : List String) : RVal :=
   let tyR := match ty with
     | some s => .obj 1 #[Wiz.Elab.encodeString s]
     | none => .obj 0 #[]
   Wiz.Elab.mkCon 1
-    [HostMFfi.mkStruct [Wiz.Elab.encodeString name, Wiz.Elab.encodeString kind, tyR]]
+    [HostMFfi.mkStruct [Wiz.Elab.encodeString name, Wiz.Elab.encodeString kind, tyR,
+      Elab.encodeList (levelParams.map Wiz.Elab.encodeString)]]
 
 /-- A `Elab.Severity`'s name, as the `report` message's severity. -/
 def severityName : RVal → Except String String
@@ -2825,7 +2826,7 @@ partial def runGo (cb : HostCallbacks R)
         let answer := match ctx.base.globals.find? n with
           | some d =>
             let ty := d.type.pretty [] (some ctx.base.globals)
-            encodeDecl d.name (declKind d) (some ty)
+            encodeDecl d.name (declKind d) (some ty) d.levelParams
           | none => .obj 0 #[]
         runGo cb ctx code formats source mode frames (apply code fs[modeOff + 1]! answer)
       | 4 => do
@@ -3210,7 +3211,8 @@ def encodeTestOutput (source : String) (globals : Globals R) (msgs : Array Msg)
       encodeTestString m.code, encodeTestString (m.render source)]
   let declVal (d : Decl R) : RVal :=
     let tyR := Wiz.Elab.mkCon 1 [encodeTestString (d.type.pretty [] (some globals))]
-    HostMFfi.mkStruct [encodeTestString d.name, encodeTestString (HostM.declKind d), tyR]
+    HostMFfi.mkStruct [encodeTestString d.name, encodeTestString (HostM.declKind d), tyR,
+      Elab.encodeList (d.levelParams.map encodeTestString)]
   let decls := added.toList.filterMap fun n => (globals.find? n).map declVal
   Wiz.Elab.mkCon 0 [encodeTestList (msgs.toList.map msgVal), encodeTestList decls]
 

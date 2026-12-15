@@ -1055,6 +1055,35 @@ def checkCtxBinders : IO Unit := do
     | .nat 2 => pure ()
     | _ => throw (IO.userError s!"ctxBinders reader returned {v.tag?} (expected Nat 2)")
 
+/-- Structured declaration lookup carries the declaration's universe level parameters. -/
+def checkDeclLevelParams : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.poly.{u} (A : Type u) : Type u := A\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  d ← Elab.lookupOp \"Probe.poly\";\n" ++
+    "  match d with\n" ++
+    "  | .some x => Elab.HostM.pure (List.length x.levelParams)\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"decl level params source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"decl level params reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1531,7 +1560,8 @@ def tacticGroup : Group where
     { name := "(structured view) lookupTypeSyntax returns a declaration's type syntax", run := fun _ => checkLookupTypeSyntax },
     { name := "(contexts) namedLevel puts a named universe level in scope for checkType", run := fun _ => checkNamedLevel },
     { name := "(structured view) lookupValueSyntax returns a definition body and none for an axiom", run := fun _ => checkLookupValueSyntax },
-    { name := "(contexts) ctxBinders exposes binder names, quantities and type syntax", run := fun _ => checkCtxBinders }
+    { name := "(contexts) ctxBinders exposes binder names, quantities and type syntax", run := fun _ => checkCtxBinders },
+    { name := "(structured view) lookup Decl reports universe level parameters", run := fun _ => checkDeclLevelParams }
   ]
 
 builtin_initialize registerGroup tacticGroup

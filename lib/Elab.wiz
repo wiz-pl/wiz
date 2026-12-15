@@ -58,6 +58,8 @@ structure Elab.Decl where
   kind : String
   /-- its type, printed by the host, when the consumer asked for it -/
   type : Option String
+  /-- its universe level parameters -/
+  levelParams : List String
 
 /-- The parser combinator language, as data. The constructors and their order match the
 Lean `ParserDescr` (`Wiz/Parser/Descr.lean`), so the host's encoder is a direct walk.
