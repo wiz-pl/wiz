@@ -958,16 +958,16 @@ def serverGroup : Group where
         let srv ← server
         let srv := { srv with libs := srv.libs.insert "Extra.Things" ("lib/Extra/Things.wiz", extra) }
         -- a misspelt module
-        let src := "import Prelude\nimport Extra.Thing\ndef y : Nat := extraThing\n"
+        let src := "import Prelude\nimport Extra.Thing\ndef y : Nat := Extra.Things.extraThing\n"
         let (srv1, out) ← openDoc src (srv? := some srv)
         check (has out[0]! "\"code\":\"unknown-module\"") s!"diagnostic: {out[0]!.compress}"
         let (_, as) ← codeActions srv1 src (offAfter src "Extra.Th")
         let some a := titled as "Did you mean 'Extra.Things'?" | throw (IO.userError s!"actions: {as.map (·.compress)}")
         let src' := applyEdit src (LSP.get? a ["edit"]).get!
-        checkEq "import Prelude\nimport Extra.Things\ndef y : Nat := extraThing\n" src'
+        checkEq "import Prelude\nimport Extra.Things\ndef y : Nat := Extra.Things.extraThing\n" src'
         checkEq ([] : List String) (← codes src' (srv? := some srv))
         -- a name another module declares (also a constructor `T.c` of a type it declares)
-        for (use, needle) in [("extraThing", "extraThing"), ("Shade.dark", "Shade.dark")] do
+        for (use, needle) in [("Extra.Things.extraThing", "Extra.Things.extraThing"), ("Extra.Things.Shade.dark", "Extra.Things.Shade.dark")] do
           let src := s!"import Prelude\ndef y := {use}\n"
           let (srv1, _) ← openDoc src (srv? := some srv)
           let (_, as) ← codeActions srv1 src (offAfter src needle (-1))
