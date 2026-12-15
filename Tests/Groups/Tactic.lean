@@ -291,8 +291,14 @@ def checkCommands : IO Unit := do
     "  Elab.reportOp .info \"hello\";\n" ++
     "  sps ← Elab.spansOp s;\n" ++
     "  o ← Elab.optionOp \"pp.notation\";\n" ++
+    "  t ← Elab.optionOp \"trace.elab\";\n" ++
+    "  u ← Elab.optionOp \"no.such.option\";\n" ++
     "  match o with\n" ++
-    "  | .some v => Elab.HostM.pure (Text.Nat.repr (Nat.add (Nat.add a b) (List.length sps)))\n" ++
+    "  | .some ov => match t with\n" ++
+    "    | .some tv => match u with\n" ++
+    "      | .none => Elab.HostM.pure (String.append ov (String.append tv (Text.Nat.repr (Nat.add (Nat.add a b) (List.length sps)))) )\n" ++
+    "      | .some _ => Elab.HostM.pure \"bad-unknown\"\n" ++
+    "    | .none => Elab.HostM.pure \"bad-trace\"\n" ++
     "  | .none => Elab.HostM.pure \"none\"\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -319,7 +325,7 @@ def checkCommands : IO Unit := do
   | .error e => throw (IO.userError s!"runHostMIn: {e}")
   | .ok (v, hs) =>
     match v.toString? with
-    | some s => checkEq "4" s
+    | some s => checkEq "truefalse4" s
     | none => throw (IO.userError s!"the reader returned a non-String (tag {v.tag?})")
     match hs.messages with
     | [("info", msg)] => checkEq "hello" msg

@@ -415,8 +415,12 @@ def CommandState.attrDecl? (s : CommandState R) (n : Name) : Option AttributeDec
   s.attrDecls.find? (·.name == n)
 
 /-- The registry entry for an option, if `n` is registered. -/
-def CommandState.optDecl? (s : CommandState R) (n : Name) : Option OptDecl :=
+def CommandEnv.optDecl? (s : CommandEnv R) (n : Name) : Option OptDecl :=
   s.optDecls.find? (·.name == n)
+
+/-- The registry entry for an option, if `n` is registered. -/
+def CommandState.optDecl? (s : CommandState R) (n : Name) : Option OptDecl :=
+  s.toCommandEnv.optDecl? n
 
 /-- Parse a command-line option value by its declared kind. `String` and `Name` take the
 text as written; `Bool`/`Nat` must be the literal (`true`, `false`, digits). -/
@@ -430,14 +434,18 @@ def parseOptText (kind : OptKind) (text : String) : Option OptValue :=
   | .string => some (.str text)
   | .name => some (.name text)
 
-def CommandState.optValue? (s : CommandState R) (n : Name) : Option OptValue :=
-  -- a `--set-option` value wins over the file's `set_option` and the default
+/-- The current value of an option in a persistent environment: a `--set-option` value
+wins over the file's `set_option`, which wins over the option's declared default. -/
+def CommandEnv.optValue? (s : CommandEnv R) (n : Name) : Option OptValue :=
   match s.cliOptions.find? (fun kv => kv.1 == n) with
   | some (_, text) => (s.optDecl? n).bind fun d => parseOptText d.kind text
   | none =>
     match s.optValues.get? n with
     | some v => some v
     | none => (s.optDecl? n).map (·.default)
+
+def CommandState.optValue? (s : CommandState R) (n : Name) : Option OptValue :=
+  s.toCommandEnv.optValue? n
 
 /-- (test) The per-file summary line for `test.runner`, appended once by the driver
 that checked the target: a suite that ran no cases and a suite that silently lost them
@@ -2227,8 +2235,6 @@ structure CtxRef (R : Type) where
   ctx : LocalCtx R
   /-- identity of this persistent context snapshot (0 = closed, usable anywhere) -/
   id : Nat
-  /-- identities of the ancestor contexts this snapshot extends (newest first) -/
-  ancestry : List Nat := []
 
 /-- A host-issued elaborated type: `Sort u` or a fully elaborated type term. -/
 structure TyRef (R : Type) where
@@ -2384,11 +2390,9 @@ def runSt (h : HostEnv R) (x : ElabM R α) :
   | .error e => .error e
   | .ok (a, _sides, metaState) => .ok (a, { h with metaState := metaState })
 
-/-- Whether a host reference's context identity is valid in `c` (0 = closed, any ctx;
-otherwise `c` itself or one of its ancestor contexts — an outer term or type remains
-valid in every extension of its context). -/
-def ctxValid (c : HostRef.CtxRef R) (ctxId : Nat) : Bool :=
-  ctxId == 0 || ctxId == c.id || c.ancestry.contains ctxId
+/-- Whether a host reference's context identity is valid in `c` (0 = closed, usable in
+any context). -/
+def ctxValid (c : HostRef.CtxRef R) (ctxId : Nat) : Bool := ctxId == 0 || ctxId == c.id
 
 /-- Decode a binder quantity from the Wiz-side `Elab.Qty` value. A quantity variable is
 validated as a de Bruijn index of a `Qty`-typed context binder. Returns the constant rig
@@ -2598,7 +2602,9 @@ partial def runGo (cb : HostCallbacks R)
       | 4 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := match ctx.base.globals.find? n with
-          | some d => encodeDecl d.name (declKind d) none
+          | some d =>
+            let ty := d.type.pretty [] (some ctx.base.globals)
+            encodeDecl d.name (declKind d) (some ty)
           | none => .obj 0 #[]
         runGo cb ctx code formats source mode frames (apply code fs[modeOff + 1]! answer)
       | 5 => do
@@ -2648,14 +2654,9 @@ partial def runGo (cb : HostCallbacks R)
           (apply code fs[modeOff + 1]! (.nat n))
       | 8 => do
         let key ← HostMFfi.decodeString fs[modeOff]!
-        let val := match key with
-          | "pp.notation" =>
-            if ctx.base.globals.pp.useNotation then .obj 1 #[Wiz.Elab.encodeString "true"]
-            else .obj 1 #[Wiz.Elab.encodeString "false"]
-          | "pp.all" =>
-            if ctx.base.globals.pp.useNotation then .obj 1 #[Wiz.Elab.encodeString "false"]
-            else .obj 1 #[Wiz.Elab.encodeString "true"]
-          | _ => .obj 0 #[]
+        let val := match ctx.base.optValue? key with
+          | some v => .obj 1 #[Wiz.Elab.encodeString v.asString]
+          | none => .obj 0 #[]
         runGo cb ctx code formats source mode frames (apply code fs[modeOff + 1]! val)
       | 9 => do
         let sev ← severityName fs[modeOff]!
@@ -2741,7 +2742,7 @@ partial def runGo (cb : HostCallbacks R)
       | 20 => do
         let id := ctx.metaState.nextCtxId + 1
         let metaState := { ctx.metaState with nextCtxId := id }
-        let c : HostRef.CtxRef R := { ctx := {}, id := id, ancestry := [] }
+        let c : HostRef.CtxRef R := { ctx := {}, id := id }
         runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff]! (encodeCtx c))
       | 21 => do
@@ -2751,11 +2752,12 @@ partial def runGo (cb : HostCallbacks R)
         let ty ← decodeTy fs[modeOff + 3]!
         unless ctxValid c ty.ctxId do
           .error "Elab.HostM.bindCtx: the type belongs to a different context"
+        unless termClosed ty.term do
+          .error "Elab.HostM.bindCtx: open metavariables in a context entry"
         let tyVal := eval ctx.base.globals c.ctx.env ty.term
         let id := ctx.metaState.nextCtxId + 1
         let metaState := { ctx.metaState with nextCtxId := id }
-        let c' : HostRef.CtxRef R :=
-          { ctx := bindCtxQty c.ctx name tyVal q, id := id, ancestry := c.id :: c.ancestry }
+        let c' : HostRef.CtxRef R := { ctx := bindCtxQty c.ctx name tyVal q, id := id }
         runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff + 4]! (encodeCtx c'))
       | 22 => do
@@ -2772,8 +2774,7 @@ partial def runGo (cb : HostCallbacks R)
         let valVal := eval ctx.base.globals c.ctx.env val.term
         let id := ctx.metaState.nextCtxId + 1
         let metaState := { ctx.metaState with nextCtxId := id }
-        let c' : HostRef.CtxRef R :=
-          { ctx := defineCtxQty c.ctx name tyVal valVal q, id := id, ancestry := c.id :: c.ancestry }
+        let c' : HostRef.CtxRef R := { ctx := defineCtxQty c.ctx name tyVal valVal q, id := id }
         runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff + 5]! (encodeCtx c'))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"

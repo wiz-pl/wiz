@@ -118,6 +118,14 @@ def OptValue.asBool? : OptValue → Option Bool
   | .bool b => some b
   | _ => none
 
+/-- The option value as the interface's text form. -/
+def OptValue.asString : OptValue → String
+  | .bool true => "true"
+  | .bool false => "false"
+  | .nat n => toString n
+  | .str s => s
+  | .name n => n
+
 /-- What an option does besides storing its value. `ppNotation` and `ppAll` are the
 migrated printing options; they both set `Globals.pp.useNotation` (the latter inverted,
 as before). -/
