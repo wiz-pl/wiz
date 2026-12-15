@@ -964,6 +964,45 @@ def checkNamedLevel : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"namedLevel reader returned {v.tag?} (expected Nat 1)")
 
+/-- `lookupValueSyntax` returns a definition's body as surface syntax and `none` for
+an axiom. -/
+def checkLookupValueSyntax : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.typed : Nat := 7\n" ++
+    "axiom Probe.axm : Nat\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  v ← Elab.lookupValueSyntaxOp \"Probe.typed\";\n" ++
+    "  a ← Elab.lookupValueSyntaxOp \"Probe.axm\";\n" ++
+    "  match v with\n" ++
+    "  | .some stx => match stx with\n" ++
+    "    | .node k _ =>\n" ++
+    "      if Expr.nameEq k \"term.num\"\n" ++
+    "      then match a with\n" ++
+    "        | .none => Elab.HostM.pure 1\n" ++
+    "        | .some _ => Elab.HostM.pure 0\n" ++
+    "      else Elab.HostM.pure 0\n" ++
+    "    | _ => Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"lookupValueSyntax source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"lookupValueSyntax reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1438,7 +1477,8 @@ def tacticGroup : Group where
     { name := "(structured view) lookupInductive exposes an inductive's name and constructors", run := fun _ => checkLookupInductive },
     { name := "(typed witness) tyExpr reflects an elaborated type", run := fun _ => checkTyExpr },
     { name := "(structured view) lookupTypeSyntax returns a declaration's type syntax", run := fun _ => checkLookupTypeSyntax },
-    { name := "(contexts) namedLevel puts a named universe level in scope for checkType", run := fun _ => checkNamedLevel }
+    { name := "(contexts) namedLevel puts a named universe level in scope for checkType", run := fun _ => checkNamedLevel },
+    { name := "(structured view) lookupValueSyntax returns a definition body and none for an axiom", run := fun _ => checkLookupValueSyntax }
   ]
 
 builtin_initialize registerGroup tacticGroup

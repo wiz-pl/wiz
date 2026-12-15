@@ -2321,6 +2321,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 31 => some ("tyExpr", 3)
   | 32 => some ("lookupTypeSyntax", 2)
   | 33 => some ("namedLevel", 3)
+  | 34 => some ("lookupValueSyntax", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3073,6 +3074,13 @@ partial def runGo (cb : HostCallbacks R)
           let fl := HostMFfi.mkStruct [encodeCtx c', encodeLevel lvl]
           runGo cb { ctx with metaState := metaState } code formats source mode frames
             (apply code fs[modeOff + 2]! fl)
+      | 34 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match Elab.declValueSyntax ctx.base.globals n with
+          | some s => Wiz.Elab.mkCon 1 [s]
+          | none => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

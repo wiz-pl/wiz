@@ -134,6 +134,10 @@ def inductiveView (g : Globals R) (T : Name) : Option RVal := do
 def declTypeSyntax (g : Globals R) (n : Name) : Option RVal :=
   (g.find? n).map fun d => encodeSyntax (termSyntax [] d.type)
 
+/-- The value of the declaration `n`, as syntax (`none` for an axiom/inductive/…). -/
+def declValueSyntax (g : Globals R) (n : Name) : Option RVal :=
+  (g.find? n).bind fun d => d.value.map fun v => encodeSyntax (termSyntax [] v)
+
 /-- What macros may ask about, for the globals `g`. -/
 def macroEnv (g : Globals R) : MacroEnv where
   inductive? := inductiveView g
