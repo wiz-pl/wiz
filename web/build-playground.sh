@@ -57,6 +57,17 @@ if ! command -v emcc >/dev/null; then
   exec nix shell nixpkgs#emscripten -c "$0" "$@"
 fi
 WIZ=${WIZ:-$ROOT/.lake/build/bin/wiz}
+
+# Derive the emcc export list from the Wiz `export` declarations: they are the
+# runtime entry points the host calls, and a hand copy drifts (the playground UI
+# once dropped the 14 `wiz_loom_lsp_*` exports). The runtime/ownership helpers
+# are not Wiz exports, so list them separately.
+EXPORTS=$(
+  sed -n 's/^export "\([^"]*\)".*/_\1/p' "$ROOT/web/Playground.wiz" |
+    tr '\n' ','
+)
+EXPORTS="${EXPORTS%,}"
+RUNTIME_EXPORTS="_free"
 # (after the compiler's own -O2, so emcc's last -O wins)
 # `-sMEMORY64` is a code-generation flag: emcc must see it when it compiles
 # each unit (the module build makes one object per module), not only at the link.
@@ -110,7 +121,7 @@ EMBED="$EMBED --embed-file $ROOT/web/PlaygroundDefaults.wiz@/web/PlaygroundDefau
 (cd "$ROOT" && "$WIZ" --cc emcc --cflags "$CFLAGS" --gmp "$OUT/gmp/mini-gmp.c" \
   --ldflags "-sMEMORY64=1 -sSTACK_SIZE=67108864 --no-entry \
 -sALLOW_MEMORY_GROWTH -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,node \
--sEXPORTED_FUNCTIONS=_wiz_playground_eval,_wiz_playground_check,_wiz_playground_exit,_free \
+-sEXPORTED_FUNCTIONS=$EXPORTS,$RUNTIME_EXPORTS \
 -sEXPORTED_RUNTIME_METHODS=stringToNewUTF8,UTF8ToString \
 -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=\$stringToNewUTF8,\$UTF8ToString $EMBED" \
   build web/Playground.wiz -I "$ROOT" -o "$OUT/wiz-playground.mjs" --no-main)

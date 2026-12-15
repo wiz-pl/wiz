@@ -51,6 +51,17 @@ if ! command -v emcc >/dev/null; then
   exec nix shell nixpkgs#emscripten -c "$0" "$@"
 fi
 WIZ=${WIZ:-$ROOT/.lake/build/bin/wiz}
+
+# Derive the emcc export list from the Wiz `export` declarations: they are the
+# runtime entry points the host calls, and a hand copy drifts (the playground UI
+# once dropped the 14 `wiz_loom_lsp_*` exports). The runtime/ownership helpers
+# are not Wiz exports, so list them separately.
+EXPORTS=$(
+  sed -n 's/^export "\([^"]*\)".*/_\1/p' "$ROOT/web/Web.wiz" |
+    tr '\n' ','
+)
+EXPORTS="${EXPORTS%,}"
+RUNTIME_EXPORTS="_wiz_release,_free"
 # (after the compiler's own -O2, so emcc's last -O wins)
 # `-ffile-prefix-map`: the module is built in a checkout and written to an output
 # directory whose absolute paths would otherwise be recorded in the Wasm (the release
@@ -78,7 +89,7 @@ fi
 (cd "$ROOT" && "$WIZ" --cc emcc --cflags "$CFLAGS" --gmp "$OUT/gmp/mini-gmp.c" \
   --ldflags "-sMEMORY64=1 -sSTACK_SIZE=33554432 --no-entry \
 -sALLOW_MEMORY_GROWTH -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,node \
--sEXPORTED_FUNCTIONS=_wiz_web_init,_wiz_web_step,_wiz_doc_init,_wiz_doc_step,_wiz_release,_free \
+-sEXPORTED_FUNCTIONS=$EXPORTS,$RUNTIME_EXPORTS \
 -sEXPORTED_RUNTIME_METHODS=stringToNewUTF8 \
 -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=\$stringToNewUTF8,\$UTF8ToString" \
   build web/Web.wiz -o "$OUT/wiz-infoview.mjs" --no-main)

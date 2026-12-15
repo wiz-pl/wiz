@@ -31,6 +31,17 @@ if ! command -v emcc >/dev/null; then
   exec nix shell --inputs-from "$ROOT" nixpkgs#emscripten -c "$0" "$@"
 fi
 WIZ=${WIZ:-$ROOT/.lake/build/bin/wiz}
+
+# Derive the emcc export list from the Wiz `export` declarations: they are the
+# runtime entry points the host calls, and a hand copy drifts (the playground UI
+# once dropped the 14 `wiz_loom_lsp_*` exports). The runtime/ownership helpers
+# are not Wiz exports, so list them separately.
+EXPORTS=$(
+  sed -n 's/^export "\([^"]*\)".*/_\1/p' "$ROOT/web/infoview-ui.wiz" |
+    tr '\n' ','
+)
+EXPORTS="${EXPORTS%,}"
+RUNTIME_EXPORTS="_wiz_step,_wiz_retain,_wiz_release,_free"
 if [ ! -f "$OUT/gmp/mini-gmp.c" ]; then
   mkdir -p "$OUT/gmp"
   SRC=${GMPSRC:-$(nix build --inputs-from "$ROOT" --no-link --print-out-paths nixpkgs#gmp.src)}
@@ -41,7 +52,7 @@ fi
   --gmp "$OUT/gmp/mini-gmp.c" \
   --ldflags "-sMEMORY64=1 -sSTACK_SIZE=67108864 --no-entry \
 -sALLOW_MEMORY_GROWTH -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,node \
--sEXPORTED_FUNCTIONS=_wiz_loom_init,_wiz_loom_html,_wiz_loom_step,_wiz_step,_wiz_loom_effect,_wiz_loom_requests,_wiz_loom_consume,_wiz_loom_editor_index,_wiz_loom_editor_segments,_wiz_loom_editor_segments_index,_wiz_loom_editor_items,_wiz_loom_editor_popup,_wiz_loom_editor_move,_wiz_loom_editor_key,_wiz_loom_editor_accept,_wiz_loom_editor_trigger,_wiz_loom_editor_position,_wiz_loom_editor_position_index,_wiz_loom_editor_offset,_wiz_loom_editor_offset_index,_wiz_loom_editor_utf16,_wiz_loom_editor_editor_offset,_wiz_loom_editor_line_end,_wiz_loom_editor_line_end_index,_wiz_loom_editor_indent,_wiz_loom_editor_item_title,_wiz_loom_editor_ask_key,_wiz_loom_editor_span,_wiz_loom_editor_range_text,_wiz_loom_hover_target,_wiz_retain,_wiz_release,_free \
+-sEXPORTED_FUNCTIONS=$EXPORTS,$RUNTIME_EXPORTS \
 -sEXPORTED_RUNTIME_METHODS=stringToNewUTF8,UTF8ToString \
 -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=\$stringToNewUTF8,\$UTF8ToString" \
   build web/infoview-ui.wiz -o "$OUT/wiz-infoview-ui.mjs" --no-main)

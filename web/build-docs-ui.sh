@@ -26,6 +26,17 @@ if ! command -v emcc >/dev/null; then
   exec nix shell --inputs-from "$ROOT" nixpkgs#emscripten -c "$0" "$@"
 fi
 WIZ=${WIZ:-$ROOT/.lake/build/bin/wiz}
+
+# Derive the emcc export list from the Wiz `export` declarations: they are the
+# runtime entry points the host calls, and a hand copy drifts (the playground UI
+# once dropped the 14 `wiz_loom_lsp_*` exports). The runtime/ownership helpers
+# are not Wiz exports, so list them separately.
+EXPORTS=$(
+  sed -n 's/^export "\([^"]*\)".*/_\1/p' "$ROOT/web/docs-ui.wiz" |
+    tr '\n' ','
+)
+EXPORTS="${EXPORTS%,}"
+RUNTIME_EXPORTS="_wiz_step,_wiz_retain,_free"
 if [ ! -f "$OUT/gmp/mini-gmp.c" ]; then
   mkdir -p "$OUT/gmp"
   SRC=${GMPSRC:-$(nix build --inputs-from "$ROOT" --no-link --print-out-paths nixpkgs#gmp.src)}
@@ -36,7 +47,7 @@ fi
   --gmp "$OUT/gmp/mini-gmp.c" \
   --ldflags "-sMEMORY64=1 -sSTACK_SIZE=33554432 --no-entry \
 -sALLOW_MEMORY_GROWTH -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,node \
--sEXPORTED_FUNCTIONS=_wiz_loom_init,_wiz_loom_html,_wiz_loom_step,_wiz_step,_wiz_loom_effect,_wiz_retain,_free \
+-sEXPORTED_FUNCTIONS=$EXPORTS,$RUNTIME_EXPORTS \
 -sEXPORTED_RUNTIME_METHODS=stringToNewUTF8 \
 -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=\$stringToNewUTF8,\$UTF8ToString" \
   build web/docs-ui.wiz -o "$OUT/wiz-docs-ui.mjs" --no-main)
