@@ -232,7 +232,7 @@ def checkCommands : IO Unit := do
     "  sps ← Elab.spansOp s;\n" ++
     "  o ← Elab.optionOp \"pp.notation\";\n" ++
     "  match o with\n" ++
-    "  | .some v => Elab.HostM.pure (Nat.repr (Nat.add (Nat.add a b) (List.length sps)))\n" ++
+    "  | .some v => Elab.HostM.pure (Text.Nat.repr (Nat.add (Nat.add a b) (List.length sps)))\n" ++
     "  | .none => Elab.HostM.pure \"none\"\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
