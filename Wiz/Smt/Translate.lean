@@ -137,9 +137,9 @@ def sealedPrivate (g : Globals R) (T : Name) : Bool :=
 /-- The sort of a type, if it is one of the fragment's. -/
 partial def sortOf (g : Globals R) (A : Val R) : Option SSort :=
   match A with
-  | .neutral (.global "UIntN" _) sp =>
+  | .neutral (.global "Word.UIntN" _) sp =>
     -- (outside lib/Word.wiz a sealed type with private constructors is opaque)
-    if !fromLib g "UIntN" then none else
+    if !fromLib g "Word.UIntN" then none else
     match spineArgs sp with
     | some [w] => match wh w with
       | .natLit (n + 1) => some (.bv (n + 1))
@@ -153,7 +153,7 @@ partial def sortOf (g : Globals R) (A : Val R) : Option SSort :=
     | "Nat", [] => some .nat
     | "Bool", [] => some .bool
     | "Int", [] => some .int
-    | "UIntN", args =>
+    | "Word.UIntN", args =>
       -- (the width is the type's one parameter; a sealed type's hint may carry more)
       match args.filterMap (fun a => match wh a with | .natLit n => some n | _ => none) with
       | [n + 1] => some (.bv (n + 1))
@@ -169,8 +169,8 @@ that assumption would hide. -/
 def sortOfChecked (g : Globals R) (A : Val R) : TM R (Option SSort) := do
   match sortOf g A with
   | some s@(.bv _) =>
-    unless sealedPrivate g "UIntN" do
-      throw "smt: UIntN is not sealed with a private constructor; its range invariant \
+    unless sealedPrivate g "Word.UIntN" do
+      throw "smt: Word.UIntN is not sealed with a private constructor; its range invariant \
         `toNat < 2^w` would be assumed, not checked, so it is not translated as a bit \
         vector"
     return some s
