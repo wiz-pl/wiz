@@ -1,0 +1,58 @@
+import Test
+
+-- Exercise 4.9 (and 4.3–4.8): structural types, migrated from Tests/Groups/Struct.lean.
+set_option test.runner true
+
+test "pairs and projections"
+    impl both expect (Test.expectOutput "swap : {A : Type} → {B : Type} → A × B → B × A")
+  def swap {A B : Type} (p : A × B) : B × A := (p.2, p.1)
+  #check swap
+end
+
+test "tuples nest to the right" impl both expect (Test.expectOutput "fun A a => a")
+  def t (A : Type) (a : A) : A × A × A := (a, a, a)
+  #reduce fun (A : Type) (a : A) => (t A a).2.1
+end
+
+test "dependent pair" impl both expect (Test.expectSuccess)
+  def T : Type 1 := (A : Type) × (A → A)
+  def idT : T := (Unit, fun x => x)
+end
+
+test "field access by name" impl both expect (Test.expectOutput "fun p => p.2.1")
+  def Point : Type := (x : Unit) × (y : Unit) × Unit
+  def getY (p : Point) : Unit := p.y
+  #reduce fun (p : Point) => p.y
+end
+
+test "unknown field" impl both expect (Test.expectFailureText "no field 'z'")
+  def P : Type := (x : Unit) × Unit
+  def g (p : P) : Unit := p.z
+end
+
+test "unit value and η" impl both expect (Test.expectSuccess)
+  def u : Unit := ()
+  def eta (x : Unit) (P : Unit → Type) (h : P ()) : P x := h
+end
+
+test "linear swap with let-pattern" impl both expect (Test.expectSuccess)
+  def swap {A B : Type} (1 p : (1 x : A) × B) : (1 y : B) × A :=
+    let 1 (x, y) := p
+    (y, x)
+end
+
+test "linear pair used twice is rejected"
+    impl both expect (Test.expectFailureText "quantity")
+  def swap {A B : Type} (1 p : (1 x : A) × B) : (1 y : B) × A := (p.2, p.1)
+end
+
+test "ex falso" impl both expect (Test.expectSuccess)
+  def efq {A : Type} (e : Empty) : A := absurd e
+  def efq' {P : Prop} (e : False) : P := absurd e
+end
+
+test "True is a proposition"
+    impl both expect (Test.expectOutput "True : Prop\nUnit : Type")
+  #check True
+  #check Unit
+end

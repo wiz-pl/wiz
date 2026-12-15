@@ -1,0 +1,77 @@
+import Test
+
+-- Exercise 4.15 (quantity polymorphism), migrated from Tests/Groups/Qty.lean.
+set_option test.runner true
+
+test "application at any quantity" impl both expect (Test.expectSuccess)
+  def app {A B : Type} {q : Qty} (f : (%q x : A) → B) (%q a : A) : B := f a
+end
+
+test "#check shows the quantity variable"
+    impl both expect (Test.expectOutput "app : {A : Type} → {B : Type} → {q : Qty} → ((%q x : A) → B) → (%q a : A) → B")
+  def app {A B : Type} {q : Qty} (f : (%q x : A) → B) (%q a : A) : B := f a
+  #check app
+end
+
+test "the quantity is inferred from a linear function"
+    impl both expect (Test.expectSuccess)
+  def app {A B : Type} {q : Qty} (f : (%q x : A) → B) (%q a : A) : B := f a
+  def lid (1 x : Unit) : Unit := x
+  def t (1 u : Unit) : Unit := app lid u
+end
+
+test "... and checked: passing an ω variable linearly is fine, using it twice is not"
+    impl both expect (Test.expectFailureText "quantity")
+  def app {A B : Type} {q : Qty} (f : (%q x : A) → B) (%q a : A) : B := f a
+  def lid (1 x : Unit) : Unit := x
+  def t (1 u : Unit) : Unit × Unit := (app lid u, u)
+end
+
+test "duplicating a %q variable fails (q could be 1)"
+    impl both expect (Test.expectFailureText "quantity")
+  def dup {A : Type} {q : Qty} (%q x : A) : A × A := (x, x)
+end
+
+test "dropping a %q variable fails (q could be 1)"
+    impl both expect (Test.expectFailureText "quantity")
+  def drop {A : Type} {q : Qty} (%q x : A) : Unit := ()
+end
+
+test "even the identity fails: q could be 0"
+    impl both expect (Test.expectFailureText "quantity")
+  def keep {A : Type} {q : Qty} (%q x : A) : A := x
+end
+
+test "products of quantity variables" impl both expect (Test.expectSuccess)
+  def twice {A B : Type} {q r : Qty} (f : (%q x : A) → B) (g : (%r y : B) → B) (%(r) a : B) : B := g a
+end
+
+test "quantity literals as terms" impl both expect (Test.expectSuccess)
+  def one : Qty := 1
+  def many : Qty := ω
+  def f {A : Type} (%one x : A) : A := x
+end
+
+test "F6: types whose quantities differ only by a variable are not unequal (arrow)"
+    impl both expect (Test.expectFailureText "mismatch")
+  inductive N where
+    | z
+    | s (n : N)
+  def flip {q : Qty} (e : ((%q x : N) → N) = ((1 x : N) → N)) : False := e
+end
+
+test "F6: types whose quantities differ only by a variable are not unequal (pi)"
+    impl both expect (Test.expectFailureText "mismatch")
+  def bad (q : Qty) (e : ((%q x : Unit) → Unit) = ((1 x : Unit) → Unit)) : False := e
+end
+
+test "F6: types whose quantities differ only by a variable are not unequal (sigma)"
+    impl both expect (Test.expectFailureText "mismatch")
+  def bad (q : Qty) (e : ((%q x : Unit) × Unit) = ((1 x : Unit) × Unit)) : False := e
+end
+
+test "F6: types with two different literal quantities are unequal"
+    impl both expect (Test.expectSuccess)
+  def apart (e : ((0 x : Unit) → Unit) = ((1 x : Unit) → Unit)) : False := e
+  def apart2 (e : ((ω x : Unit) × Unit) = ((1 x : Unit) × Unit)) : False := e
+end
