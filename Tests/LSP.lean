@@ -159,10 +159,10 @@ def group : Group where
         checkEq s₁.globals.order.size s₂.globals.order.size
         -- the loader is the file's own after a hit: a module the first loader didn't have
         let loader (m : Name) := if m == "Prelude" then some pre else if m == "Extra" then some "import Prelude\ndef extra : Nat := 3\n" else none
-        let s₃ := runFrontend (R := ZeroOneMany) "import Prelude\nimport Extra\ndef y : Nat := extra\n" { loader, trustedModule := Tests.libModule }
+        let s₃ := runFrontend (R := ZeroOneMany) "import Prelude\nimport Extra\ndef y : Nat := Extra.extra\n" { loader, trustedModule := Tests.libModule }
         checkEq ([] : List String) (msgs s₃)
         -- another Prelude text, other settings: other entries
-        let s₄ := runFrontend (R := ZeroOneMany) "import Prelude\ndef y : Nat := preExtra\n"
+        let s₄ := runFrontend (R := ZeroOneMany) "import Prelude\ndef y : Nat := Prelude.preExtra\n"
           { trustedModule := Tests.libModule, loader := fun m => if m == "Prelude" then some (pre ++ "\ndef preExtra : Nat := 0\n") else none }
         checkEq ([] : List String) (msgs s₄)
         let k₁ ← size
@@ -311,7 +311,7 @@ def group : Group where
         -- an `include_str` in an imported module resolves against that module's file
         let libs := (← server).libs.insert "Extra" (s!"{dir}/Extra.wiz", "import Prelude\ndef data : String := include_str \"data.txt\"\n")
         let srv : LSP.Server := { srv with libs }
-        let (_, out) ← openAt srv (uriIn dir) "import Prelude\nimport Extra\n#term data\n"
+        let (_, out) ← openAt srv (uriIn dir) "import Prelude\nimport Extra\n#term Extra.data\n"
         checkEq ([] : List String) (errorsIn out)
         checkEq ["\"bye\\n\""] (infosIn out) }
   ]
