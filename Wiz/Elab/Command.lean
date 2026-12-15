@@ -2235,6 +2235,8 @@ structure CtxRef (R : Type) where
   ctx : LocalCtx R
   /-- identity of this persistent context snapshot (0 = closed, usable anywhere) -/
   id : Nat
+  /-- ids of the context snapshots this one extends (newest first) -/
+  ancestors : List Nat := []
 
 /-- A host-issued elaborated type: `Sort u` or a fully elaborated type term. -/
 structure TyRef (R : Type) where
@@ -2295,6 +2297,9 @@ def requestArity : Nat → Nat
   | 20 => 1 -- emptyCtx k
   | 21 => 5 -- bindCtx ctx name qty ty k
   | 22 => 6 -- defineCtx ctx name qty ty val k
+  | 23 => 4 -- weakenTy ctx from ty k
+  | 24 => 6 -- weakenTm ctx from ty ty' t k
+  | 25 => 6 -- weakenVal ctx from ty ty' v k
   | _ => 0
 
 def requestName : Nat → String
@@ -2321,6 +2326,9 @@ def requestName : Nat → String
   | 20 => "emptyCtx"
   | 21 => "bindCtx"
   | 22 => "defineCtx"
+  | 23 => "weakenTy"
+  | 24 => "weakenTm"
+  | 25 => "weakenVal"
   | t => s!"request {t}"
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2441,6 +2449,71 @@ def defineCtxQty (ctx : LocalCtx R) (x : Name) (ty : VTy R) (val : Val R) (q : O
     else c
   | none => c
 
+/-- A fully elaborated term: no term/level metavariables and no sort holes. -/
+def termClosed (t : Term R) : Bool := t.mvars.isEmpty && !t.hasLevelMVar && !t.hasHole
+
+/-- Whether `ctx` is `src` or an extension of it (a descendant snapshot). -/
+def ctxExtends (ctx src : HostRef.CtxRef R) : Bool :=
+  src.ctx.lvl ≤ ctx.ctx.lvl &&
+    (ctx.id == src.id || (src.id == 0 && src.ctx.lvl == 0) || ctx.ancestors.contains src.id)
+
+def weakenTyAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R) :
+    Except String (HostRef.TyRef R × HostEnv R) := do
+  unless ctxExtends c src do
+    throw "weakenTy: the target context does not extend the source context"
+  unless ctxValid src ty.ctxId do
+    throw "weakenTy: the type belongs to a different context"
+  unless termClosed ty.term do
+    throw "weakenTy: open metavariables in a type"
+  let n := c.ctx.lvl - src.ctx.lvl
+  pure ({ term := ty.term.lift n, sort? := ty.sort?, ctxId := c.id }, h)
+
+def weakenTmAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (ty' : HostRef.TyRef R) (t : HostRef.TmRef R) : Except String (HostRef.TmRef R × HostEnv R) := do
+  unless ctxExtends c src do
+    throw "weakenTm: the target context does not extend the source context"
+  unless ctxValid src ty.ctxId && ctxValid src t.ctxId && ctxValid c ty'.ctxId do
+    throw "weakenTm: the type or term belongs to a different context"
+  unless termClosed ty.term && termClosed ty'.term && termClosed t.ty && termClosed t.term do
+    throw "weakenTm: open metavariables in the term or type"
+  let n := c.ctx.lvl - src.ctx.lvl
+  let term := t.term.lift n
+  let h' ← match runSt h do
+      let tv ← evalIn src.ctx ty.term
+      let aty ← evalIn src.ctx t.ty
+      Wiz.unify src.ctx.lvl tv aty
+      let tv' ← evalIn c.ctx ty'.term
+      let lty ← evalIn c.ctx (ty.term.lift n)
+      Wiz.unify c.ctx.lvl tv' lty
+      pure ()
+    with
+    | .error e => throw s!"weakenTm: {e.msg}"
+    | .ok p => pure p.2
+  pure ({ term := term, ty := ty'.term, sort? := ty'.sort?, ctxId := c.id }, h')
+
+def weakenValAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (ty' : HostRef.TyRef R) (v : HostRef.ValRef R) : Except String (HostRef.ValRef R × HostEnv R) := do
+  unless ctxExtends c src do
+    throw "weakenVal: the target context does not extend the source context"
+  unless ctxValid src ty.ctxId && ctxValid src v.ctxId && ctxValid c ty'.ctxId do
+    throw "weakenVal: the type or value belongs to a different context"
+  unless termClosed ty.term && termClosed ty'.term && termClosed v.ty && termClosed v.term do
+    throw "weakenVal: open metavariables in the value or type"
+  let n := c.ctx.lvl - src.ctx.lvl
+  let term := v.term.lift n
+  let h' ← match runSt h do
+      let tv ← evalIn src.ctx ty.term
+      let vty ← evalIn src.ctx v.ty
+      Wiz.unify src.ctx.lvl tv vty
+      let tv' ← evalIn c.ctx ty'.term
+      let lty ← evalIn c.ctx (ty.term.lift n)
+      Wiz.unify c.ctx.lvl tv' lty
+      pure ()
+    with
+    | .error e => throw s!"weakenVal: {e.msg}"
+    | .ok p => pure p.2
+  pure ({ term := term, ty := ty'.term, sort? := ty'.sort?, ctxId := c.id }, h')
+
 /-- Elaborate `stx` in context `c`, returning its fully elaborated type and typed term
 references and the updated HostM environment. -/
 def inferTerm (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
@@ -2556,9 +2629,6 @@ def severityName : RVal → Except String String
   | .obj 1 fs => if fs.isEmpty then .ok "warning" else .error "Elab.Severity.warning: malformed"
   | .obj 2 fs => if fs.isEmpty then .ok "error" else .error "Elab.Severity.error: malformed"
   | _ => .error "Elab.Severity: malformed"
-
-/-- A fully elaborated term: no term/level metavariables and no sort holes. -/
-def termClosed (t : Term R) : Bool := t.mvars.isEmpty && !t.hasLevelMVar && !t.hasHole
 
 /-- A core declaration with no open metavariables in its type, value, implementation or
 witness. `declareCore` refuses anything else, so declarations never carry open holes. -/
@@ -2757,7 +2827,8 @@ partial def runGo (cb : HostCallbacks R)
         let tyVal := eval ctx.base.globals c.ctx.env ty.term
         let id := ctx.metaState.nextCtxId + 1
         let metaState := { ctx.metaState with nextCtxId := id }
-        let c' : HostRef.CtxRef R := { ctx := bindCtxQty c.ctx name tyVal q, id := id }
+        let c' : HostRef.CtxRef R :=
+          { ctx := bindCtxQty c.ctx name tyVal q, id := id, ancestors := c.id :: c.ancestors }
         runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff + 4]! (encodeCtx c'))
       | 22 => do
@@ -2774,9 +2845,35 @@ partial def runGo (cb : HostCallbacks R)
         let valVal := eval ctx.base.globals c.ctx.env val.term
         let id := ctx.metaState.nextCtxId + 1
         let metaState := { ctx.metaState with nextCtxId := id }
-        let c' : HostRef.CtxRef R := { ctx := defineCtxQty c.ctx name tyVal valVal q, id := id }
+        let c' : HostRef.CtxRef R :=
+          { ctx := defineCtxQty c.ctx name tyVal valVal q, id := id, ancestors := c.id :: c.ancestors }
         runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff + 5]! (encodeCtx c'))
+      | 23 => do
+        let target ← decodeCtx (R := R) fs[modeOff]!
+        let src ← decodeCtx (R := R) fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        let (ty', ctx') ← weakenTyAt ctx target src ty
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! (encodeTy ty'))
+      | 24 => do
+        let target ← decodeCtx (R := R) fs[modeOff]!
+        let src ← decodeCtx (R := R) fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        let ty' ← decodeTy fs[modeOff + 3]!
+        let t ← decodeTm fs[modeOff + 4]!
+        let (t', ctx') ← weakenTmAt ctx target src ty ty' t
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 5]! (encodeTm t'))
+      | 25 => do
+        let target ← decodeCtx (R := R) fs[modeOff]!
+        let src ← decodeCtx (R := R) fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        let ty' ← decodeTy fs[modeOff + 3]!
+        let v ← decodeVal fs[modeOff + 4]!
+        let (v', ctx') ← weakenValAt ctx target src ty ty' v
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 5]! (encodeVal v'))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

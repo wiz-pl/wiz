@@ -314,6 +314,12 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Elab.Ctx → Elab.HostMRes r) : Elab.HostMRes r
   | defineCtx {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (qty : Elab.Qty) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
       (k : Elab.Ctx → Elab.HostMRes r) : Elab.HostMRes r
+  | weakenTy {r : Elab.Res} (ctx from : Elab.Ctx) (ty : Elab.Ty from)
+      (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
+  | weakenTm {r : Elab.Res} (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (t : Elab.Tm ty)
+      (k : Elab.Tm ty' → Elab.HostMRes r) : Elab.HostMRes r
+  | weakenVal {r : Elab.Res} (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (v : Elab.Val ty)
+      (k : Elab.Val ty' → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -340,6 +346,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
+  | .weakenTy c from ty k => .weakenTy c from ty (fun t => Elab.HostMRes.bind (k t) f)
+  | .weakenTm c from ty ty' t k => .weakenTm c from ty ty' t (fun t' => Elab.HostMRes.bind (k t') f)
+  | .weakenVal c from ty ty' v k => .weakenVal c from ty ty' v (fun v' => Elab.HostMRes.bind (k v') f)
   | .call fn arg k => .call fn arg (fun b => Elab.HostMRes.bind (k b) f)
 
 /-- One request in the free monad: the upper layer builds one of these and the host
@@ -399,6 +408,14 @@ inductive Elab.HostM (A : Type) where
   /-- Extend a context with a let-bound variable `name : ty := val`. -/
   | defineCtx (ctx : Elab.Ctx) (name : String) (qty : Elab.Qty) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
       (k : Elab.Ctx → Elab.HostM A)
+  /-- Lift a type from `from` to an extension `ctx` (shifting its de Bruijn variables). -/
+  | weakenTy (ctx from : Elab.Ctx) (ty : Elab.Ty from) (k : Elab.Ty ctx → Elab.HostM A)
+  /-- Lift a term to an extension `ctx`, at the lifted type `ty'`. -/
+  | weakenTm (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (t : Elab.Tm ty)
+      (k : Elab.Tm ty' → Elab.HostM A)
+  /-- Lift an evaluated value to an extension `ctx`, at the lifted type `ty'`. -/
+  | weakenVal (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (v : Elab.Val ty)
+      (k : Elab.Val ty' → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -424,6 +441,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
+  | .weakenTy c from ty k => .weakenTy c from ty (fun t => Elab.HostM.bind (k t) f)
+  | .weakenTm c from ty ty' t k => .weakenTm c from ty ty' t (fun t' => Elab.HostM.bind (k t') f)
+  | .weakenVal c from ty ty' v k => .weakenVal c from ty ty' v (fun v' => Elab.HostM.bind (k v') f)
   | .call fn arg k => .call fn arg (fun b => Elab.HostM.bind (k b) f)
 
 instance : Monad Elab.HostM where
@@ -530,6 +550,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.hostMOfRes (k c'))
+  | .weakenTy c from ty k => .weakenTy c from ty (fun t => Elab.hostMOfRes (k t))
+  | .weakenTm c from ty ty' t k => .weakenTm c from ty ty' t (fun t' => Elab.hostMOfRes (k t'))
+  | .weakenVal c from ty ty' v k => .weakenVal c from ty ty' v (fun v' => Elab.hostMOfRes (k v'))
   | .call fn arg k => .call fn arg (fun b => Elab.hostMOfRes (k b))
 
 /-- Interpret the requests against `impl`. `none`: the chain ended in a request this
@@ -559,6 +582,9 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
   | .defineCtx _ _ _ _ _ _ => .none
+  | .weakenTy _ _ _ _ => .none
+  | .weakenTm _ _ _ _ _ _ => .none
+  | .weakenVal _ _ _ _ _ _ => .none
   | .call fn arg k =>
     match Elab.runWith impl msgs next (Elab.hostMOfRes (fn arg)) with
     | .some rr => Elab.runWith impl (Elab.Ran.messages rr) (Elab.Ran.next rr) (k (Elab.Ran.value rr))
@@ -594,6 +620,20 @@ def Elab.bindCtxOp (ctx : Elab.Ctx) (name : String) (qty : Elab.Qty) (ty : Elab.
 def Elab.defineCtxOp (ctx : Elab.Ctx) (name : String) (qty : Elab.Qty) (ty : Elab.Ty ctx) (val : Elab.Tm ty) :
     Elab.HostM Elab.Ctx :=
   .defineCtx ctx name qty ty val (fun c => .pure c)
+
+/-- Lift a type from `from` to an extension `ctx`. -/
+def Elab.weakenTyOp (ctx from : Elab.Ctx) (ty : Elab.Ty from) : Elab.HostM (Elab.Ty ctx) :=
+  .weakenTy ctx from ty (fun t => .pure t)
+
+/-- Lift a term to an extension `ctx` at the lifted type `ty'`. -/
+def Elab.weakenTmOp (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (t : Elab.Tm ty) :
+    Elab.HostM (Elab.Tm ty') :=
+  .weakenTm ctx from ty ty' t (fun t' => .pure t')
+
+/-- Lift an evaluated value to an extension `ctx` at the lifted type `ty'`. -/
+def Elab.weakenValOp (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (v : Elab.Val ty) :
+    Elab.HostM (Elab.Val ty') :=
+  .weakenVal ctx from ty ty' v (fun v' => .pure v')
 
 /-- `freshLevel` as a `HostM` value: a fresh universe level variable. -/
 def Elab.freshLevelOp : Elab.HostM Elab.Level :=

@@ -405,10 +405,14 @@ def checkOpenTerm : IO Unit := do
     "  ctx0 ← Elab.emptyCtxOp;\n" ++
     "  p ← Elab.checkTmOp ctx0 numStx;\n" ++
     "  ctx1 ← Elab.bindCtxOp ctx0 \"n\" Elab.Qty.many p.1;\n" ++
-    "  q ← Elab.checkTmOp ctx1 numStx;\n" ++
-    "  t ← Elab.elabTmOp ctx1 varStx q.1;\n" ++
-    "  v ← Elab.evalTmOp ctx1 q.1 t;\n" ++
-    "  e ← Elab.valExprOp ctx1 q.1 v;\n" ++
+    "  ty1 ← Elab.weakenTyOp ctx1 ctx0 p.1;\n" ++
+    "  t ← Elab.elabTmOp ctx1 varStx ty1;\n" ++
+    "  v ← Elab.evalTmOp ctx1 ty1 t;\n" ++
+    "  ctx2 ← Elab.bindCtxOp ctx1 \"m\" Elab.Qty.many ty1;\n" ++
+    "  ty2 ← Elab.weakenTyOp ctx2 ctx1 ty1;\n" ++
+    "  t2 ← Elab.weakenTmOp ctx2 ctx1 ty1 ty2 t;\n" ++
+    "  v2 ← Elab.weakenValOp ctx2 ctx1 ty1 ty2 v;\n" ++
+    "  e ← Elab.valExprOp ctx2 ty2 v2;\n" ++
     "  match e with\n" ++
     "  | .var i => Elab.HostM.pure (Text.Nat.repr i)\n" ++
     "  | _ => Elab.HostM.pure \"not-var\"\n"
@@ -434,7 +438,7 @@ def checkOpenTerm : IO Unit := do
       (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMIn: {e}")
   | .ok (v, _) => match v.toString? with
-    | some s => checkEq "0" s
+    | some s => checkEq "1" s
     | none => throw (IO.userError s!"open-term reader returned a non-String (tag {v.tag?})")
 
 /-- Binder quantities cross the boundary; a quantity variable is a de Bruijn index of a
