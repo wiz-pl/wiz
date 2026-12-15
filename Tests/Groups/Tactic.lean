@@ -1401,6 +1401,39 @@ def checkTypeTmOpt : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"type/tm opt reader returned {v.tag?} (expected Nat 1)")
 
+/-- `lookupMacroRules` exposes the syntax-rule macro registry for a syntax kind. -/
+def checkLookupMacroRules : IO Unit := do
+  let src := "import Elab\n" ++
+    "syntax (name := probe) \"probeMacro!\" : term\n" ++
+    "macro_rules\n" ++
+    "  | `(term| probeMacro!) => `(term| 42)\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  rs ← Elab.lookupMacroRulesOp \"term.probe\";\n" ++
+    "  match rs with\n" ++
+    "  | .cons _ rest => match rest with\n" ++
+    "    | .nil => Elab.HostM.pure 1\n" ++
+    "    | .cons _ _ => Elab.HostM.pure 2\n" ++
+    "  | .nil => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"lookupMacroRules source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"lookupMacroRules reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1886,7 +1919,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles set_option commands without host callbacks", run := fun _ => checkWizSetOption },
     { name := "(typed witness) elabTmOpt returns none and rolls back on failure", run := fun _ => checkElabTmOpt },
     { name := "(typed witness) tyLevel returns the concrete universe level of a type", run := fun _ => checkTyLevel },
-    { name := "(typed witness) checkTypeOpt and checkTmOpt return none transactionally on failure", run := fun _ => checkTypeTmOpt }
+    { name := "(typed witness) checkTypeOpt and checkTmOpt return none transactionally on failure", run := fun _ => checkTypeTmOpt },
+    { name := "(structured view) lookupMacroRules exposes syntax-rule macros for a kind", run := fun _ => checkLookupMacroRules }
   ]
 
 builtin_initialize registerGroup tacticGroup

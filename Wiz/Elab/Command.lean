@@ -2339,6 +2339,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 39 => some ("tyLevel", 3)
   | 40 => some ("checkTypeOpt", 3)
   | 41 => some ("checkTmOpt", 3)
+  | 42 => some ("lookupMacroRules", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2780,6 +2781,15 @@ def ctxBindersAt (g : Globals R) (c : HostRef.CtxRef R) : Except String RVal := 
       Wiz.Elab.encodeString name, encodeQtyRef qty, HostMFfi.encBool isLet,
       Elab.encodeSyntax tySyn])
   pure (Elab.encodeList views)
+
+/-- One syntax-rule macro as the Wiz `Elab.MacroView` structure. -/
+def encodeMacroView (r : MacroRule) : RVal :=
+  HostMFfi.mkStruct [
+    Wiz.Elab.encodeString r.kind,
+    Elab.encodeSyntax r.pattern,
+    Elab.encodeSyntax r.template,
+    Elab.encodeList (r.vars.map Wiz.Elab.encodeString)
+  ]
 
 /-- Set an option in the persistent HostM environment, applying its registry action. -/
 def setOptionAt (h : HostEnv R) (key value : String) : Except String (HostEnv R) := do
@@ -3230,6 +3240,12 @@ partial def runGo (cb : HostCallbacks R)
         | .error _ =>
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+      | 42 => do
+        let kind ← HostMFfi.decodeString fs[modeOff]!
+        let rules := ctx.base.macros.filter fun r => r.kind == kind
+        let answer := Elab.encodeList (rules.map encodeMacroView)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

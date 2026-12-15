@@ -295,6 +295,13 @@ structure Elab.Binder where
   isLet : Bool
   ty : Syntax
 
+/-- One syntax-rule macro in scope, as `lookupMacroRules` reports it. -/
+structure Elab.MacroView where
+  kind : String
+  pattern : Syntax
+  template : Syntax
+  vars : List String
+
 /-- An opaque type in the local context `ctx`: a universe `Sort u` or a fully elaborated
 type term valid in that context (its local variables are de Bruijn indices of `ctx`;
 global constants are a separate host term arm). -/
@@ -447,6 +454,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Option (Elab.Ty ctx) → Elab.HostMRes r) : Elab.HostMRes r
   | checkTmOpt {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Option (Elab.TmAny ctx) → Elab.HostMRes r) : Elab.HostMRes r
+  | lookupMacroRules {r : Elab.Res} (kind : String) (k : List Elab.MacroView → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -485,6 +493,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .tyLevel ctx ty k => .tyLevel ctx ty (fun n => Elab.HostMRes.bind (k n) f)
   | .checkTypeOpt ctx stx k => .checkTypeOpt ctx stx (fun o => Elab.HostMRes.bind (k o) f)
   | .checkTmOpt ctx stx k => .checkTmOpt ctx stx (fun o => Elab.HostMRes.bind (k o) f)
+  | .lookupMacroRules kind k => .lookupMacroRules kind (fun rs => Elab.HostMRes.bind (k rs) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -593,6 +602,8 @@ inductive Elab.HostM (A : Type) where
   | checkTypeOpt (ctx : Elab.Ctx) (stx : Elab.Stx) (k : Option (Elab.Ty ctx) → Elab.HostM A)
   /-- Infer a term's type; return `none` with rollback on failure. -/
   | checkTmOpt (ctx : Elab.Ctx) (stx : Elab.Stx) (k : Option (Elab.TmAny ctx) → Elab.HostM A)
+  /-- Syntax-rule macros for syntax kind `kind`, latest first. -/
+  | lookupMacroRules (kind : String) (k : List Elab.MacroView → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -630,6 +641,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .tyLevel ctx ty k => .tyLevel ctx ty (fun n => Elab.HostM.bind (k n) f)
   | .checkTypeOpt ctx stx k => .checkTypeOpt ctx stx (fun o => Elab.HostM.bind (k o) f)
   | .checkTmOpt ctx stx k => .checkTmOpt ctx stx (fun o => Elab.HostM.bind (k o) f)
+  | .lookupMacroRules kind k => .lookupMacroRules kind (fun rs => Elab.HostM.bind (k rs) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -690,6 +702,7 @@ structure Elab.Host (M : Type → Type) where
   tyLevel : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Nat)
   checkTypeOpt : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.Ty ctx))
   checkTmOpt : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.TmAny ctx))
+  lookupMacroRules : String → M (List Elab.MacroView)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -733,6 +746,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx ty => .tyLevel ctx ty (fun n => .pure n))
     (fun ctx stx => .checkTypeOpt ctx stx (fun o => .pure o))
     (fun ctx stx => .checkTmOpt ctx stx (fun o => .pure o))
+    (fun kind => .lookupMacroRules kind (fun rs => .pure rs))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -808,6 +822,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .tyLevel ctx ty k => .tyLevel ctx ty (fun n => Elab.hostMOfRes (k n))
   | .checkTypeOpt ctx stx k => .checkTypeOpt ctx stx (fun o => Elab.hostMOfRes (k o))
   | .checkTmOpt ctx stx k => .checkTmOpt ctx stx (fun o => Elab.hostMOfRes (k o))
+  | .lookupMacroRules kind k => .lookupMacroRules kind (fun rs => Elab.hostMOfRes (k rs))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -856,6 +871,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .tyLevel _ _ _ => .none
   | .checkTypeOpt _ _ _ => .none
   | .checkTmOpt _ _ _ => .none
+  | .lookupMacroRules _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -964,6 +980,10 @@ def Elab.checkTypeOptOp (ctx : Elab.Ctx) (stx : Elab.Stx) : Elab.HostM (Option (
 /-- `checkTmOpt` as a `HostM` value: transactional inference. -/
 def Elab.checkTmOptOp (ctx : Elab.Ctx) (stx : Elab.Stx) : Elab.HostM (Option (Elab.TmAny ctx)) :=
   .checkTmOpt ctx stx (fun o => .pure o)
+
+/-- `lookupMacroRules` as a `HostM` value: syntax-rule macros for a syntax kind. -/
+def Elab.lookupMacroRulesOp (kind : String) : Elab.HostM (List Elab.MacroView) :=
+  .lookupMacroRules kind (fun rs => .pure rs)
 
 /-- `tmExpr` as a `HostM` value: reflect an elaborated term into the shallow `Expr` view. -/
 def Elab.tmExprOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM Expr :=
