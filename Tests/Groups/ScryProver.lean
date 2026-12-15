@@ -10,7 +10,7 @@ honest slice of "prove, don't just report":
 * **a universal claim, proved.** `no Console.ReadLine result reaches Process.Start` in
   the sanitised C# twin `cwe78-process-safe.cs`. The proof is an invariant over
   `(point, register)` facts; `Scry.check` verifies it from the EDB without running the
-  analysis and without calling `Scry.prove`.
+  analysis and without calling `Scry.Prover.prove`.
 * **the same claim refuted on the unsafe twin.** The prover's closure reaches the sink,
   and the checker's alert obligation refutes it with a provenance path.
 * **memory is covered.** A store/load pair is proved when the load is sanitised and
@@ -78,7 +78,7 @@ def packText : IO String := IO.FS.readFile "scry/corpus/csharp/csharp.scry"
 
 /-- The pack and the two fixtures, as a probe prefix. -/
 def bothFixtures (pack sSrc sSpill uSrc uSpill : String) : String :=
-  s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
+  s!"def pack : Scry.Rules.RulePack := Scry.Rules.parseRulePack {wizStr pack}\n" ++
   fixtureBody "safe" "cwe78-process-safe" sSrc sSpill ++
   fixtureBody "unsafe" "cwe78-process-unsafe" uSrc uSpill
 
@@ -89,19 +89,19 @@ def group : Group where
   cases := [
     { name := "the tiny examples: safe proves, unsafe is refuted with a path, wrong invariants are refused",
       run := fun _ => evalTexts
-        ("#eval Text.String.eq (Scry.Prover.Verdict.show Scry.proverSafeVerdict) \"proved\"\n" ++
-         "#eval Text.String.eq Scry.proverSafeInvariant \"{(0,0)}\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverUnsafeVerdict) \"alert rule fires at sink 2 argument 0\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverUnsafeVerdict) \"path src(0,0) -> flow(0,1,0) -> flow(1,2,1) -> sink(2,0,1)\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverEmptyVerdict) \"rule 0 derives tainted (0,0)\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverEmptyVerdict) \"refused\"\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverSafeVerdict\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverUnsafeVerdict\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverEmptyVerdict\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverCrossVerdict\n" ++
-         "#eval Scry.Prover.Verdict.isOk (Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.proverSafe (Scry.Prover.Claim.noFlow \"hand\" [(0,0)] []))\n" ++
-         "#eval Scry.Prover.Verdict.isOk (Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.proverSafe (Scry.Prover.Claim.noFlow \"hand-wrong\" [(1,1)] []))\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverUnsafeCoverVerdict) \"refuted\"\n")
+        ("#eval Text.String.eq (Scry.Prover.Verdict.show Scry.ProverExamples.proverSafeVerdict) \"proved\"\n" ++
+         "#eval Text.String.eq Scry.ProverExamples.proverSafeInvariant \"{(0,0)}\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverUnsafeVerdict) \"alert rule fires at sink 2 argument 0\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverUnsafeVerdict) \"path src(0,0) -> flow(0,1,0) -> flow(1,2,1) -> sink(2,0,1)\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverEmptyVerdict) \"rule 0 derives tainted (0,0)\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverEmptyVerdict) \"refused\"\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverSafeVerdict\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverUnsafeVerdict\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverEmptyVerdict\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverCrossVerdict\n" ++
+         "#eval Scry.Prover.Verdict.isOk (Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSafe (Scry.Prover.Claim.noFlow \"hand\" [(0,0)] []))\n" ++
+         "#eval Scry.Prover.Verdict.isOk (Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverSafe (Scry.Prover.Claim.noFlow \"hand-wrong\" [(1,1)] []))\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverUnsafeCoverVerdict) \"refuted\"\n")
         [".true", ".true", ".true", ".true", ".true", ".true", ".true", ".false", ".false", ".false", ".true", ".false", ".true"] },
     { name := "the script proves the safe twin; the unsafe twin is refuted at the alert obligation",
       run := fun _ => do
@@ -125,7 +125,7 @@ def group : Group where
         let pack ← packText
         let (src, spill) ← fixture "cwe78-process-safe"
         evalTexts
-          (s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
+          (s!"def pack : Scry.Rules.RulePack := Scry.Rules.parseRulePack {wizStr pack}\n" ++
            fixtureBody "safe" "cwe78-process-safe" src spill ++
            "def full : Scry.Prover.Verdict := Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram safeEdb\n" ++
            "def noSeeds (c : Scry.Prover.Claim) : Scry.Prover.Claim :=\n" ++
@@ -159,26 +159,26 @@ def group : Group where
           [".false", ".false"] },
     { name := "memory is covered: the store/load witness names both edges; the safe load proves",
       run := fun _ => evalTexts
-        ("#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverMemoryUnsafeVerdict) \"refuted\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverMemoryUnsafeVerdict) \"store(7,1,0)\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverMemoryUnsafeVerdict) \"load(7,2,0)\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverMemoryUnsafeVerdict) \"sink(4,0,0)\"\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverMemorySafeVerdict\n" ++
-         "#eval Text.String.eq Scry.proverMemorySafeInvariant \"{(0,0)}\"\n" ++
-         "#eval Text.String.eq Scry.proverMemorySafeLocations \"{7}\"\n" ++
-         "def noM : Scry.Prover.Verdict := Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.proverMemorySafe\n" ++
+        ("#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverMemoryUnsafeVerdict) \"refuted\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverMemoryUnsafeVerdict) \"store(7,1,0)\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverMemoryUnsafeVerdict) \"load(7,2,0)\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverMemoryUnsafeVerdict) \"sink(4,0,0)\"\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverMemorySafeVerdict\n" ++
+         "#eval Text.String.eq Scry.ProverExamples.proverMemorySafeInvariant \"{(0,0)}\"\n" ++
+         "#eval Text.String.eq Scry.ProverExamples.proverMemorySafeLocations \"{7}\"\n" ++
+         "def noM : Scry.Prover.Verdict := Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverMemorySafe\n" ++
          "  (Scry.Prover.Claim.noFlow \"no-m\" [(0,0)] [])\n" ++
          "#eval Text.String.contains (Scry.Prover.Verdict.show noM) \"mtainted 7\"\n" ++
-         "def noLoad : Scry.Prover.Verdict := Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.proverMemoryUnsafe\n" ++
+         "def noLoad : Scry.Prover.Verdict := Scry.Prover.check Scry.RuleTaint.ruleTaintProgram Scry.ProverExamples.proverMemoryUnsafe\n" ++
          "  (Scry.Prover.Claim.noFlow \"no-load\" [(0,0)] [7])\n" ++
          "#eval Text.String.contains (Scry.Prover.Verdict.show noLoad) \"tainted (2,0)\"\n" ++
          "#eval Scry.Prover.Verdict.isOk noLoad\n")
         [".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".false"] },
     { name := "vacuity: a claim with no source or no sink is vacuous, not proved",
       run := fun _ => evalTexts
-        ("#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverVacuousVerdict) \"vacuous\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverVacuousVerdict) \"source set is empty\"\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverVacuousVerdict\n" ++
+        ("#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverVacuousVerdict) \"vacuous\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverVacuousVerdict) \"source set is empty\"\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverVacuousVerdict\n" ++
          "def srcOnly : Scry.Eval.State Nat :=\n" ++
          "  Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtSrc [Word.U64.ofNat 0, Word.U64.ofNat 0]\n" ++
          "def noSink : Scry.Prover.Verdict := Scry.Prover.prove Scry.RuleTaint.ruleTaintProgram srcOnly\n" ++
@@ -187,35 +187,35 @@ def group : Group where
         [".true", ".true", ".false", ".true", ".false"] },
     { name := "a claim selects its sources; constantOrBound allows parameter flows",
       run := fun _ => evalTexts
-        ("#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverSelectAllVerdict) \"refuted\"\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverSelectSrcVerdict\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverConstantOrBoundVerdict\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverConstantOrBoundVerdict) \"constant or parameter-bound\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverConstantOrBoundUnsafeVerdict) \"refuted\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverConstantOrBoundUnsafeVerdict) \"src(0,0)\"\n")
+        ("#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverSelectAllVerdict) \"refuted\"\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverSelectSrcVerdict\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverConstantOrBoundVerdict\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverConstantOrBoundVerdict) \"constant or parameter-bound\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverConstantOrBoundUnsafeVerdict) \"refuted\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverConstantOrBoundUnsafeVerdict) \"src(0,0)\"\n")
         [".true", ".true", ".true", ".true", ".true", ".true"] },
     { name := "the verdict is tagged: a bad script is script-failed, not none",
       run := fun _ => evalTexts
-        ("#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverScriptFailVerdict) \"script-failed\"\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverScriptFailVerdict\n")
+        ("#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverScriptFailVerdict) \"script-failed\"\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverScriptFailVerdict\n")
         [".true", ".false"] },
     { name := "the cut: a guarded write proves; an unordered, weak, unknown-capacity or unguarded write is refuted",
       run := fun _ => evalTexts
-        ("#eval Scry.Prover.Verdict.isOk Scry.proverCutSafeVerdict\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverCutSafeVerdict) \"proved (every write is preceded by a check)\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverCutUnorderedVerdict) \"does not dominate\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverCutUnorderedVerdict) \"guard(0,3,32,1)\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverCutUnorderedVerdict) \"use(1,3,7,32,2,0)\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverCutWeakVerdict) \"allows register 3 up to 64\"\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverCutConstOkVerdict\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverCutConstBadVerdict) \"constant 64\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverCutUnknownCapVerdict) \"no statically known capacity\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverCutPhantomVerdict) \"no guard fact\"\n" ++
-         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.proverCutVacuousVerdict) \"write set is empty\"\n" ++
-         "#eval Scry.Prover.Verdict.isOk Scry.proverCutUnorderedVerdict\n" ++
+        ("#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverCutSafeVerdict\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverCutSafeVerdict) \"proved (every write is preceded by a check)\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverCutUnorderedVerdict) \"does not dominate\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverCutUnorderedVerdict) \"guard(0,3,32,1)\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverCutUnorderedVerdict) \"use(1,3,7,32,2,0)\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverCutWeakVerdict) \"allows register 3 up to 64\"\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverCutConstOkVerdict\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverCutConstBadVerdict) \"constant 64\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverCutUnknownCapVerdict) \"no statically known capacity\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverCutPhantomVerdict) \"no guard fact\"\n" ++
+         "#eval Text.String.contains (Scry.Prover.Verdict.show Scry.ProverExamples.proverCutVacuousVerdict) \"write set is empty\"\n" ++
+         "#eval Scry.Prover.Verdict.isOk Scry.ProverExamples.proverCutUnorderedVerdict\n" ++
          "#eval Text.String.eq (Scry.Prover.Property.show Scry.Prover.Property.cut) \"cut (every write is preceded by a check)\"\n" ++
-         "#eval Nat.beq (List.length Scry.guardFnRows) 1\n" ++
-         "#eval match Scry.guardFnRows with\n" ++
+         "#eval Nat.beq (List.length Scry.ProverExamples.guardFnRows) 1\n" ++
+         "#eval match Scry.ProverExamples.guardFnRows with\n" ++
          "  | .cons r _ => Bool.and (Nat.beq (WordArray.List.getD r 1 99) 0) (Nat.beq (WordArray.List.getD r 2 99) 16)\n" ++
          "  | .nil => Bool.false\n")
         [".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".false", ".true", ".true", ".true"] }

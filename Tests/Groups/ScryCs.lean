@@ -6,7 +6,7 @@ import Tests.Elab
 # The `.cs` pipeline: C/C# parity and the real budget fields
 
 `scry taint FILE.cs` and `scry taint FILE.c` run one analysis tail
-(`Scry.analyzeLowered`). This group pins that:
+(`Scry.TaintCmd.analyzeLowered`). This group pins that:
 
 * on two equivalent fixtures (the checked-in C `tests/fixtures/taint-unsafe.c` and
   `corpus/csharp/parity/taint-unsafe.cs`, whose sink is on the same line and column),

@@ -51,19 +51,19 @@ def evalTexts (body : String) (expected : List String) : IO Unit := do
   checkEq expected (← runProbe body)
 
 def prelude : String :=
-  "def pKinds (p : List Scry.PathNode) : String :=\n" ++
-  "  Text.String.intercalate \",\" (Text.List.map (fun n => Scry.PathKind.show n.kind) p)\n" ++
-  "def nthF : List Scry.PathNode → Nat → String\n" ++
+  "def pKinds (p : List Scry.Rules.PathNode) : String :=\n" ++
+  "  Text.String.intercalate \",\" (Text.List.map (fun n => Scry.Rules.PathKind.show n.kind) p)\n" ++
+  "def nthF : List Scry.Rules.PathNode → Nat → String\n" ++
   "  | .nil, _ => \"\"\n" ++
   "  | .cons p _, .zero => p.func\n" ++
   "  | .cons _ ps, .succ k => nthF ps k\n" ++
-  "def findings (prog : Scry.Wil.Program) : List Scry.RuleFinding :=\n" ++
+  "def findings (prog : Scry.Wil.Program) : List Scry.Rules.RuleFinding :=\n" ++
   "  Scry.Interproc.programFindings (Scry.Interproc.analyze prog Scry.UafExamples.uafRules)\n" ++
   "def count (prog : Scry.Wil.Program) : Nat := List.length (findings prog)\n" ++
-  "def firstPath (prog : Scry.Wil.Program) : List Scry.PathNode :=\n" ++
+  "def firstPath (prog : Scry.Wil.Program) : List Scry.Rules.PathNode :=\n" ++
   "  match findings prog with | .cons f _ => f.path | .nil => []\n" ++
   "def demoCount (prog : Scry.Wil.Program) : Nat :=\n" ++
-  "  List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze prog Scry.demoRules))\n"
+  "  List.length (Scry.Interproc.programFindings (Scry.Interproc.analyze prog Scry.RuleExamples.demoRules))\n"
 
 /-- The `#eval`s of `body` are `expected`, in order. -/
 def evalNats (body : String) (expected : List Nat) : IO Unit := do
@@ -80,11 +80,11 @@ def group : Group :=
     cases := [
       { name := "pack: one memory rule, check use-after-free"
         run := fun _ => evalStrings
-          ("#eval match Scry.RulePack.memoryRuleFor Scry.UafExamples.uafRules \"use-after-free\" with\n" ++
+          ("#eval match Scry.Rules.RulePack.memoryRuleFor Scry.UafExamples.uafRules \"use-after-free\" with\n" ++
            "  | .some r => r.check\n" ++
            "  | .none => \"missing\"\n" ++
-           "#eval match Scry.RulePack.memoryRuleFor Scry.UafExamples.uafRules \"use-after-free\" with\n" ++
-           "  | .some r => Scry.FindingKind.show (Scry.PackRule.kind (.memory r))\n" ++
+           "#eval match Scry.Rules.RulePack.memoryRuleFor Scry.UafExamples.uafRules \"use-after-free\" with\n" ++
+           "  | .some r => Scry.Rules.FindingKind.show (Scry.Rules.PackRule.kind (.memory r))\n" ++
            "  | .none => \"missing\"\n")
           [ "\"use-after-free\"", "\"memory\"" ] },
       { name := "dangling load: one finding, alloc -> free -> sink"
@@ -109,7 +109,7 @@ def group : Group :=
           [ "1", "\"release\"" ] },
       { name := "default pack has no memory rule (opt-in)"
         run := fun _ => evalNats
-          ("#eval List.length (Scry.RulePack.memoryRules Scry.demoRules)\n" ++
+          ("#eval List.length (Scry.Rules.RulePack.memoryRules Scry.RuleExamples.demoRules)\n" ++
            "#eval demoCount Scry.UafExamples.uafDangling\n")
           [0, 0] }
     ] }

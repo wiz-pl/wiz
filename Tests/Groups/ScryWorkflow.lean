@@ -34,12 +34,12 @@ def evalNats (body : String) (expected : List Nat) : IO Unit := do
 
 /-- The shared fixture: one taint finding with a source -> flow -> sink path. -/
 def prelude : String :=
-  "def mkFind (rule : String) : Scry.RuleFinding :=\n" ++
-  "  Scry.RuleFinding.mk rule Scry.Severity.error \"m\" Scry.FindingKind.taint \"main\" 3 \"system\" 0\n" ++
-  "    [Scry.PathNode.mk \"main\" 1 0 Scry.PathKind.source,\n" ++
-  "     Scry.PathNode.mk \"main\" 2 0 Scry.PathKind.flow,\n" ++
-  "     Scry.PathNode.mk \"main\" 3 0 Scry.PathKind.sink]\n" ++
-  "def f : Scry.RuleFinding := mkFind \"command-injection\"\n"
+  "def mkFind (rule : String) : Scry.Rules.RuleFinding :=\n" ++
+  "  Scry.Rules.RuleFinding.mk rule Scry.Rules.Severity.error \"m\" Scry.Rules.FindingKind.taint \"main\" 3 \"system\" 0\n" ++
+  "    [Scry.Rules.PathNode.mk \"main\" 1 0 Scry.Rules.PathKind.source,\n" ++
+  "     Scry.Rules.PathNode.mk \"main\" 2 0 Scry.Rules.PathKind.flow,\n" ++
+  "     Scry.Rules.PathNode.mk \"main\" 3 0 Scry.Rules.PathKind.sink]\n" ++
+  "def f : Scry.Rules.RuleFinding := mkFind \"command-injection\"\n"
 
 def group : Group where
   name := "scry-workflow"

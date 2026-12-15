@@ -278,9 +278,9 @@ def taintFindings (name : String) : IO (List String) := do
   let pack ← IO.FS.readFile "scry/corpus/csharp/csharp.scry"
   let body :=
     fixtureDefs src spill ++
-    s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
+    s!"def pack : Scry.Rules.RulePack := Scry.Rules.parseRulePack {wizStr pack}\n" ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
-    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Text.Nat.repr f.arg\n" ++
+    "def line (f : Scry.Rules.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Text.Nat.repr f.arg\n" ++
     "#eval List.length prog.funcs\n" ++
     "#eval Text.String.intercalate \"|\" (Text.List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyze prog pack)))\n"
   match ← runProbe taintImports body with
@@ -292,16 +292,16 @@ def taintFindings (name : String) : IO (List String) := do
 
 
 /-- The findings of the C# rule pack on a taint fixture under the **entry policy** the
-`scry cs` driver uses (`Scry.analyzeC`): a public method with no caller in the unit is
+`scry cs` driver uses (`Scry.Interproc.analyzeC`): a public method with no caller in the unit is
 reachable from outside, so its parameters are sources. -/
 def taintFindingsEntry (name : String) : IO (List String) := do
   let (src, spill) ← fixture "taint" name
   let pack ← IO.FS.readFile "scry/corpus/csharp/csharp.scry"
   let body :=
     fixtureDefs src spill ++
-    s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
+    s!"def pack : Scry.Rules.RulePack := Scry.Rules.parseRulePack {wizStr pack}\n" ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
-    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Text.Nat.repr f.arg\n" ++
+    "def line (f : Scry.Rules.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ f.name ++ \" arg \" ++ Text.Nat.repr f.arg\n" ++
     "#eval List.length prog.funcs\n" ++
     "#eval Text.String.intercalate \"|\" (Text.List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyzeC prog pack)))\n"
   match ← runProbe taintImports body with
@@ -319,7 +319,7 @@ def taintUnmodelled (name : String) : IO (List String) := do
   let pack ← IO.FS.readFile "scry/corpus/csharp/csharp.scry"
   let body :=
     fixtureDefs src spill ++
-    s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
+    s!"def pack : Scry.Rules.RulePack := Scry.Rules.parseRulePack {wizStr pack}\n" ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
     "def names (r : Scry.RuleTaint.FuncResult) : List String := Text.List.map (fun nc => nc.1) (Scry.Interproc.unmodelledCallsOf prog r)\n" ++
     "#eval Text.String.intercalate \"|\" (Text.List.concat (Text.List.map names (Scry.Interproc.analyze prog pack).results))\n"
@@ -352,9 +352,9 @@ def readFindings (name packPath : String) : IO (List String) := do
   let pack ← IO.FS.readFile packPath
   let body :=
     fixtureDefs src spill ++
-    s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
+    s!"def pack : Scry.Rules.RulePack := Scry.Rules.parseRulePack {wizStr pack}\n" ++
     s!"def prog : Scry.Wil.Program := Scry.CsLower.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
-    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ Text.Nat.repr (List.length f.path)\n" ++
+    "def line (f : Scry.Rules.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ Text.Nat.repr (List.length f.path)\n" ++
     "#eval List.length prog.funcs\n" ++
     "#eval Text.String.intercalate \"|\" (Text.List.map line (Scry.Interproc.programFindings (Scry.Interproc.analyze prog pack)))\n"
   match ← runProbe readsImports body with
@@ -418,7 +418,7 @@ def repoBody (files : List (String × String)) : IO String := do
   let defs ← repoDefs files
   let pack ← IO.FS.readFile "scry/corpus/csharp/csharp.scry"
   pure (defs ++
-    s!"def repoPack : Scry.RulePack := Scry.Models.RulePack.withModels (Scry.parseRulePack {wizStr pack})\n" ++
+    s!"def repoPack : Scry.Rules.RulePack := Scry.Models.RulePack.withModels (Scry.Rules.parseRulePack {wizStr pack})\n" ++
     "def repoWalk : Scry.CsCmd.Cs.Walk := Scry.CsCmd.Cs.walkOfPaths repoPaths\n" ++
     "def repoKept : List Scry.CsCmd.Cs.FileResult := Text.List.filter (fun r => Text.List.any (fun p => Text.String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
     "def repoFuncs : List Scry.Wil.Func := Text.List.concat (Text.List.map (fun r => r.funcs) repoKept)\n" ++
@@ -456,7 +456,7 @@ def repoCoverage : IO Unit := do
   let files ← repoFiles
   let body ← repoBody files
   let m ← oneMessage "repo coverage" (body ++
-    "#eval Text.String.intercalate \"|\" (Text.List.map (fun r => Scry.Severity.show r.level ++ \" \" ++ Text.Nat.repr r.count ++ \" \" ++ r.construct) repoReport.coverage)\n")
+    "#eval Text.String.intercalate \"|\" (Text.List.map (fun r => Scry.Rules.Severity.show r.level ++ \" \" ++ Text.Nat.repr r.count ++ \" \" ++ r.construct) repoReport.coverage)\n")
   checkEq
     ("error 1 parse failure"
      ++ "|warning 1 lambda body not lowered: assigned to local twice but never invoked in this method, so its call site is unknown"
@@ -476,7 +476,7 @@ def repoFailureRows : IO Unit := do
   let files ← repoFiles
   let body ← repoBody files
   let m ← oneMessage "repo failure rows" (body ++
-    "#eval Text.String.intercalate \"|\" (Text.List.map (fun r => Scry.Severity.show r.level ++ \" \" ++ r.construct ++ \" \" ++ r.example) (Text.List.filter (fun r => Text.String.eq (Scry.Severity.show r.level) \"error\") repoReport.coverage))\n")
+    "#eval Text.String.intercalate \"|\" (Text.List.map (fun r => Scry.Rules.Severity.show r.level ++ \" \" ++ r.construct ++ \" \" ++ r.example) (Text.List.filter (fun r => Text.String.eq (Scry.Rules.Severity.show r.level) \"error\") repoReport.coverage))\n")
   checkEq "error parse failure src/Broken.cs" m
 
 def repoExitCodes : IO Unit := do
@@ -486,9 +486,9 @@ def repoExitCodes : IO Unit := do
     "def repoEmpty : Scry.CsCmd.Cs.Report := Scry.CsCmd.Cs.reportOf \"empty\" \"directory\" (Scry.CsCmd.Cs.walkOfPaths []) [] .none 0 [] []\n" ++
     "def repoFailed : Scry.CsCmd.Cs.Report := Scry.CsCmd.Cs.reportOf \"failed\" \"directory\" (Scry.CsCmd.Cs.walkOfPaths [(\"x.cs\",\"x.cs\")]) [Scry.CsCmd.Cs.resultOfFront \"x.cs\" (.err \"no parse\")] .none 0 [] []\n" ++
     "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf .usage)\n" ++
-    "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoEmpty (Option.none : Option Scry.Severity)))\n" ++
+    "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoEmpty (Option.none : Option Scry.Rules.Severity)))\n" ++
     "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoFailed (Option.some .error)))\n" ++
-    "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.none : Option Scry.Severity)))\n" ++
+    "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.none : Option Scry.Rules.Severity)))\n" ++
     "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.some .error)))\n" ++
     "#eval Text.Nat.repr (Scry.CsCmd.Cs.statusOf (.report repoReport (Option.some .warning)))\n" ++
     "#eval match Scry.CsCmd.Cs.parseArgs [\"--bogus\"] with | .error _ => \"usage-error\" | .ok _ => \"accepted\"\n")
@@ -746,11 +746,11 @@ def group : Group where
       run := fun _ => do
         let pack ← IO.FS.readFile "scry/rules/save-presence.scry"
         let body :=
-          s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
-          "#eval Nat.beq (List.length (Scry.RulePack.forbiddenRules pack)) 1\n" ++
-          "#eval Scry.nameMatches \"*SaveChangesAsync\" \"DbContext.SaveChangesAsync\"\n" ++
-          "#eval Scry.nameMatches \"*SaveChangesAsync\" \"SaveChangesAsync\"\n" ++
-          "#eval Scry.nameMatches \"*SaveChangesAsync\" \"SaveChanges\"\n"
+          s!"def pack : Scry.Rules.RulePack := Scry.Rules.parseRulePack {wizStr pack}\n" ++
+          "#eval Nat.beq (List.length (Scry.Rules.RulePack.forbiddenRules pack)) 1\n" ++
+          "#eval Scry.Rules.nameMatches \"*SaveChangesAsync\" \"DbContext.SaveChangesAsync\"\n" ++
+          "#eval Scry.Rules.nameMatches \"*SaveChangesAsync\" \"SaveChangesAsync\"\n" ++
+          "#eval Scry.Rules.nameMatches \"*SaveChangesAsync\" \"SaveChanges\"\n"
         checkEq [".true", ".true", ".true", ".false"] (← runProbe readsImports body) }
   ]
 

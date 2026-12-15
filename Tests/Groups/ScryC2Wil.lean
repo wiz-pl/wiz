@@ -10,7 +10,7 @@ build. For every differential case the test
 
 1. compiles the `.c` with the suite's `cc` and runs it (its exit status is the value of
    `main`), and
-2. lowers the checked-in CST with `Scry.lowerTU`, runs `Wil.runFunction` on the result,
+2. lowers the checked-in CST with `Scry.Lower.lowerTU`, runs `Wil.runFunction` on the result,
    and compares.
 
 `havoc.c` used to be the boundary case (a struct field access was havoc + warning). Since
@@ -90,7 +90,7 @@ def prelude (name src cst : String) : String :=
   "  | .error _ => .none\n" ++
   tuCommon.replace "UNIT.c" (name ++ ".c")
 
-/-- The Wiz prelude of the preprocessed fixture: `main.i` through `Scry.preprocess` with
+/-- The Wiz prelude of the preprocessed fixture: `main.i` through `Scry.Preproc.preprocess` with
 the two original files, so the CST's spans are mapped to `main.c`/`inc.h`, then the
 usual definitions. -/
 def preprocPrelude (i main inc cst : String) : String :=

@@ -6,7 +6,7 @@ set_option compiler.extract_closed false
 # scry-project: the project findings index on Quire and JSON
 
 `Scry.ProjectIO` computes a project's findings a second time from scratch even when only
-the report's JSON is wanted. `Scry.cacheFindings` (`scry/src/Scry/ProjectCache.wiz`,
+the report's JSON is wanted. `Scry.ProjectCache.cacheFindings` (`scry/src/Scry/ProjectCache.wiz`,
 backed by `lib/Scry/QuireFindings.wiz`) stores the findings **index** — one 32-byte Quire
 record per finding, or the same rows as a JSON document — and reads it back on a warm
 run. This case runs the real driver over `scry/corpus/project/taint` and asserts:
