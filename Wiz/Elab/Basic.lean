@@ -118,6 +118,23 @@ structure PendingInst (R : Type) where
   ty : VTy R
   blockers : Array Nat := #[]
 
+/-- The persistent metavariable state of the elaborator. It lives in the HostM
+environment (`HostEnv.metaState`) beside a snapshot of `CommandEnv`, not in
+`CommandState`: a `HostM` continuation sees the same holes, level holes, pending
+constraints and instance worklist across requests, while elaborated terms and open holes
+do not linger in command state or declarations when the HostM run ends. -/
+structure MetaState (R : Type) where
+  metas : Array (MetaEntry R) := #[]
+  levelMetas : Array (Option Level) := #[]
+  sortConstraints : Array (LocalCtx R × Term R × Level) := #[]
+  typeConstraints : Array (LocalCtx R × Term R × VTy R) := #[]
+  levelMetaInfo : Array (SourceInfo × String) := #[]
+  pendingInsts : Std.TreeMap Nat (PendingInst R) := {}
+  nextInst : Nat := 0
+  instWaiters : Std.HashMap Nat (Array Nat) := {}
+  instReadyQ : Array Nat := #[]
+  deferredGuesses : Array (DeferredGuess R) := #[]
+
 /-! ## The info tree (for the language server)
 
 The elaborator records what it learns about the source as it goes: identifiers and
@@ -362,6 +379,31 @@ structure ElabState (R : Type) where
   /-- (28) axioms a tactic added: already in `globals`, and added to the
   command's globals before the definition that uses them -/
   sideDecls : Array (Decl R) := #[]
+
+def ElabState.metaState (s : ElabState R) : MetaState R :=
+  { metas := s.metas
+    levelMetas := s.levelMetas
+    sortConstraints := s.sortConstraints
+    typeConstraints := s.typeConstraints
+    levelMetaInfo := s.levelMetaInfo
+    pendingInsts := s.pendingInsts
+    nextInst := s.nextInst
+    instWaiters := s.instWaiters
+    instReadyQ := s.instReadyQ
+    deferredGuesses := s.deferredGuesses }
+
+def MetaState.instElabState (m : MetaState R) (s : ElabState R) : ElabState R :=
+  { s with
+    metas := m.metas
+    levelMetas := m.levelMetas
+    sortConstraints := m.sortConstraints
+    typeConstraints := m.typeConstraints
+    levelMetaInfo := m.levelMetaInfo
+    pendingInsts := m.pendingInsts
+    nextInst := m.nextInst
+    instWaiters := m.instWaiters
+    instReadyQ := m.instReadyQ
+    deferredGuesses := m.deferredGuesses }
 
 structure ElabError (R : Type) where
   info : SourceInfo

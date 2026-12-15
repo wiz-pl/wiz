@@ -22,7 +22,7 @@ interpreter boundary, and a request is the shape both sides already know (`Tac`,
 `HostM` is deliberately small and is driven by its first real consumer, `lib/Fmt.wiz`:
 `formats` (the parser table, as printing rules), `source` (the text being formatted)
 and `report` (why a command was refused). The command-level requests (`lookup`,
-`declare`, `freshMeta`, `unify`) are the next consumer's contract — the command loop —
+`declareCore`, `freshMeta`, `unify`) are the next consumer's contract — the command loop —
 and the host answers them only when that consumer exists.
 
 Names are top-level and dotted (`Elab.Span`), like `lib/Args.wiz`: a `namespace` block
@@ -164,70 +164,52 @@ def Elab.Stx.nth (xs : List Elab.Stx) (i : Nat) : Elab.Stx := match xs with
 /-- The `i`th child of a node, or `missing`. -/
 def Elab.Stx.arg (s : Elab.Stx) (i : Nat) : Elab.Stx := Elab.Stx.nth (Elab.Stx.args s) i
 
-/-! ## The typed witness (prototype)
+/-! ## The typed witness
 
-The witness for the generic `elab`/`eval` interface. A `Ty` code is the Wiz-side type;
-`El` is its Wiz denotation; `Tm A`/`Val A` are opaque typed handles whose **private
-constructor** only the `Elab` module (and the host, which constructs the runtime value)
-can use. `Cert` is an abstract token with no Wiz constructor: Wiz code can hold it and
-pass it back, but cannot forge a `Tm A`. The host issues the token after its kernel
-checked the term against `denote A`; the token is the runtime witness (the future
-version adds a host-side id table so `eval` rejects a forged id as well).
+The witness for the generic `elab`/`eval` interface. Types are opaque host objects
+(`Elab.Ty`) with no type-code enumeration on the Wiz side: a type is either a universe
+level (`Sort u`) or a fully elaborated type term; the host decides which. `Elab.Tm`
+and `Elab.Val` are indexed by `Elab.Ty` and are opaque host references: Wiz code can
+hold and pass them but cannot inspect or forge them; the host's GC/RC manages their
+lifetime. The host's `elabTm` is the only producer of a `Tm`, and its metadata keeps
+enough of the elaborated term (term, type, sort) to answer the type/value queries
+without re-elaborating.
 
-`El`'s `host` case is an abstract host type: a Wiz-side code can name it, but only the
-host knows its structure. A `Reflect` instance/deriver will build `Ty` codes for the
-upper layers' types; the first slice has the base types and a non-dependent function.
+`Elab.Level` is an opaque universe-level variable/reference; `freshLevel` returns a
+fresh level and `sortAt` forms the type `Sort u` from it. The host checks every use.
 -/
 
-/-- A reflected type code. -/
-inductive Elab.Ty where
-  | nat
-  | bool
-  | string
-  | unit
-  | pi (a b : Elab.Ty)
-  /-- a host type, opaque to the Wiz side -/
-  | host (name : String)
+/-- An opaque universe level. -/
+axiom Elab.Level : Type
 
-/-- A host type the Wiz side does not look inside. -/
-axiom Elab.HostTy : Type
+/-- An opaque type: a universe `Sort u` or a fully elaborated type term. -/
+axiom Elab.Ty : Type
 
-/-- The Wiz-side denotation of a type code. -/
-def Elab.El : Elab.Ty → Type
-  | .nat => Nat
-  | .bool => Bool
-  | .string => String
-  | .unit => Unit
-  | .pi a b => Elab.El a → Elab.El b
-  | .host _ => Elab.HostTy
+/-- A fully elaborated term at the type `ty`. -/
+axiom Elab.Tm (ty : Elab.Ty) : Type
 
-/-- A checked term at code `A`. The constructor is private to this module; other Wiz
-code can hold and pass a `Tm A` but cannot build one, and `Tm A`/`Tm B` are distinct
-types for distinct `A`/`B`. The witness is the **type index**, erased at runtime: no
-runtime certificate is needed. The host's `elabTm` is the only producer. -/
-inductive Elab.Tm (A : Elab.Ty) where
-  | private mk (expr : Expr)
+/-- An evaluated value of the type `ty`. -/
+axiom Elab.Val (ty : Elab.Ty) : Type
 
-/-- An evaluated value at code `A`; the host builds it in `evalTm`. -/
-inductive Elab.Val (A : Elab.Ty) where
-  | private mk (expr : Expr)
+/-- A fully elaborated core declaration (the result of command elaboration for a
+definition, inductive, coinductive or mutual block). Opaque host reference: Wiz code can
+hold and pass it to `declareCore`, which checks/commits it as one declaration step. -/
+axiom Elab.CoreDecl : Type
 
-def Elab.Tm.expr {A : Elab.Ty} : Elab.Tm A → Expr
-  | .mk e => e
+/-- The result of one command macro-expansion step. `concrete` means no macro applies
+and the syntax is ready for core elaboration; `expanded` carries the commands the macro
+produced, to be processed lazily before continuing the tail. -/
+inductive Elab.CommandExpansion where
+  | concrete
+  | expanded (cmds : List Elab.Stx)
 
-def Elab.Val.expr {A : Elab.Ty} : Elab.Val A → Expr
-  | .mk e => e
-
-/-- A term whose code is only known at runtime (inference/heterogeneous storage). -/
+/-- A term whose type is only known at runtime (inference/heterogeneous storage). -/
 def Elab.TmAny : Type := (ty : Elab.Ty) × Elab.Tm ty
 
-/-- A value whose code is only known at runtime. -/
+/-- A value whose type is only known at runtime. -/
 def Elab.ValAny : Type := (ty : Elab.Ty) × Elab.Val ty
 
-/-- The small result codes the callee chains (`HostMRes`) use. The code is an index of
-`HostMRes`, so the kernel's index-universe rule is satisfied (the index type `Res` is in
-`Type`, unlike a `Type` index); `ElRes` is the denotation. This is the `StxF`/`Tm` pattern:
-the result code may change across a `call` while the inductive's parameters stay fixed. -/
+/-- The small result codes the callee chains (`HostMRes`) use. -/
 inductive Elab.Res where
   | unit
   | nat
@@ -237,12 +219,17 @@ inductive Elab.Res where
   | spans
   | optDecl
   | optString
+  | level
+  | ty
   | tm (ty : Elab.Ty)
   | val (ty : Elab.Ty)
   | tmAny
   | stx
   | stxList
   | expr
+  | coreDecl
+  | coreDecls
+  | commandExpansion
 
 /-- The Wiz type a result code denotes. -/
 def Elab.ElRes : Elab.Res → Type
@@ -254,24 +241,17 @@ def Elab.ElRes : Elab.Res → Type
   | .spans => List Elab.Span
   | .optDecl => Option Elab.Decl
   | .optString => Option String
+  | .level => Elab.Level
+  | .ty => Elab.Ty
   | .tm ty => Elab.Tm ty
   | .val ty => Elab.Val ty
   | .tmAny => Elab.TmAny
   | .stx => Elab.Stx
   | .stxList => Elab.StxList
   | .expr => Expr
-
-/-- The code former: a Wiz type's `Ty` code. A deriver for inductives and instances for
-the base types/functions is the next slice; the class is the extension point. -/
-class Elab.Reflect (α : Type) where
-  code : Elab.Ty
-
-instance : Elab.Reflect Nat := Elab.Reflect.mk .nat
-instance : Elab.Reflect Bool := Elab.Reflect.mk .bool
-instance : Elab.Reflect String := Elab.Reflect.mk .string
-instance : Elab.Reflect Unit := Elab.Reflect.mk .unit
-instance {α β : Type} [Elab.Reflect α] [Elab.Reflect β] : Elab.Reflect (α → β) :=
-  Elab.Reflect.mk (.pi Elab.Reflect.code Elab.Reflect.code)
+  | .coreDecl => Elab.CoreDecl
+  | .coreDecls => List Elab.CoreDecl
+  | .commandExpansion => Elab.CommandExpansion
 
 /-! ## The requests -/
 
@@ -286,9 +266,9 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | source {r : Elab.Res} (k : String → Elab.HostMRes r) : Elab.HostMRes r
   | spans {r : Elab.Res} (stx : Elab.Stx) (k : List Elab.Span → Elab.HostMRes r) : Elab.HostMRes r
   | lookup {r : Elab.Res} (n : String) (k : Option Elab.Decl → Elab.HostMRes r) : Elab.HostMRes r
-  | declare {r : Elab.Res} (d : Elab.Decl) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | declareCore {r : Elab.Res} (d : Elab.CoreDecl) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | freshMeta {r : Elab.Res} (hint : String) (k : Nat → Elab.HostMRes r) : Elab.HostMRes r
-  | unify {r : Elab.Res} (a b : Nat) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
+  | unify {r : Elab.Res} (ty : Elab.Ty) (a b : Elab.Tm ty) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
   | option {r : Elab.Res} (key : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | report {r : Elab.Res} (sev : Elab.Severity) (msg : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | elabTm {r : Elab.Res} (stx : Elab.Stx) (ty : Elab.Ty) (k : Elab.Tm ty → Elab.HostMRes r) : Elab.HostMRes r
@@ -296,6 +276,14 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | checkTm {r : Elab.Res} (stx : Elab.Stx) (k : Elab.TmAny → Elab.HostMRes r) : Elab.HostMRes r
   | call {r1 r2 r : Elab.Res} (f : Elab.ElRes r1 → Elab.HostMRes r2) (a : Elab.ElRes r1)
       (k : Elab.ElRes r2 → Elab.HostMRes r) : Elab.HostMRes r
+  | freshLevel {r : Elab.Res} (k : Elab.Level → Elab.HostMRes r) : Elab.HostMRes r
+  | sortAt {r : Elab.Res} (u : Elab.Level) (k : Elab.Ty → Elab.HostMRes r) : Elab.HostMRes r
+  | tmType {r : Elab.Res} (ty : Elab.Ty) (t : Elab.Tm ty) (k : Elab.Ty → Elab.HostMRes r) : Elab.HostMRes r
+  | valExpr {r : Elab.Res} (ty : Elab.Ty) (v : Elab.Val ty) (k : Expr → Elab.HostMRes r) : Elab.HostMRes r
+  | elabCommandStx {r : Elab.Res} (stx : Elab.Stx)
+      (k : List Elab.CoreDecl → Elab.HostMRes r) : Elab.HostMRes r
+  | expandCommandStx {r : Elab.Res} (stx : Elab.Stx)
+      (k : Elab.CommandExpansion → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -305,14 +293,20 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .source k => .source (fun s => Elab.HostMRes.bind (k s) f)
   | .spans stx k => .spans stx (fun sp => Elab.HostMRes.bind (k sp) f)
   | .lookup n k => .lookup n (fun d => Elab.HostMRes.bind (k d) f)
-  | .declare d k => .declare d (fun u => Elab.HostMRes.bind (k u) f)
+  | .declareCore d k => .declareCore d (fun u => Elab.HostMRes.bind (k u) f)
   | .freshMeta h k => .freshMeta h (fun n => Elab.HostMRes.bind (k n) f)
-  | .unify a b k => .unify a b (fun r => Elab.HostMRes.bind (k r) f)
+  | .freshLevel k => .freshLevel (fun l => Elab.HostMRes.bind (k l) f)
+  | .unify ty a b k => .unify ty a b (fun r => Elab.HostMRes.bind (k r) f)
   | .option key k => .option key (fun v => Elab.HostMRes.bind (k v) f)
   | .report sev msg k => .report sev msg (fun u => Elab.HostMRes.bind (k u) f)
+  | .sortAt u k => .sortAt u (fun ty => Elab.HostMRes.bind (k ty) f)
   | .elabTm stx ty k => .elabTm stx ty (fun t => Elab.HostMRes.bind (k t) f)
   | .evalTm ty t k => .evalTm ty t (fun v => Elab.HostMRes.bind (k v) f)
   | .checkTm stx k => .checkTm stx (fun t => Elab.HostMRes.bind (k t) f)
+  | .tmType ty t k => .tmType ty t (fun ty' => Elab.HostMRes.bind (k ty') f)
+  | .valExpr ty v k => .valExpr ty v (fun e => Elab.HostMRes.bind (k e) f)
+  | .elabCommandStx stx k => .elabCommandStx stx (fun ds => Elab.HostMRes.bind (k ds) f)
+  | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .call fn arg k => .call fn arg (fun b => Elab.HostMRes.bind (k b) f)
 
 /-- One request in the free monad: the upper layer builds one of these and the host
@@ -328,22 +322,22 @@ inductive Elab.HostM (A : Type) where
   | spans (stx : Elab.Stx) (k : List Elab.Span → Elab.HostM A)
   /-- The declaration `n`, if it is in scope. -/
   | lookup (n : String) (k : Option Elab.Decl → Elab.HostM A)
-  /-- Insert a declaration (the command loop's effect; a formatter never calls it). -/
-  | declare (d : Elab.Decl) (k : Unit → Elab.HostM A)
+  /-- Commit one fully elaborated core declaration (the command loop's effect; a
+  formatter never calls it). -/
+  | declareCore (d : Elab.CoreDecl) (k : Unit → Elab.HostM A)
   /-- A fresh metavariable/number, for generated names. -/
   | freshMeta (hint : String) (k : Nat → Elab.HostM A)
-  /-- Are the two reflected terms definitionally equal (unifying metavariables)? -/
-  | unify (a b : Nat) (k : Bool → Elab.HostM A)
+  /-- Are the two elaborated terms definitionally equal (unifying metavariables)? -/
+  | unify (ty : Elab.Ty) (a b : Elab.Tm ty) (k : Bool → Elab.HostM A)
   /-- The value of an option (`pp.notation`, `width`, …). -/
   | option (key : String) (k : Option String → Elab.HostM A)
   /-- Report a message at the current command. -/
   | report (sev : Elab.Severity) (msg : String) (k : Unit → Elab.HostM A)
-  /-- Elaborate `stx` at code `ty`; the host checks against `El ty` and returns a
-  certified `Tm ty`. -/
+  /-- Elaborate `stx` at type `ty` and return the certified fully elaborated term. -/
   | elabTm (stx : Elab.Stx) (ty : Elab.Ty) (k : Elab.Tm ty → Elab.HostM A)
   /-- Evaluate a typed term; the host validates the type index. -/
   | evalTm (ty : Elab.Ty) (t : Elab.Tm ty) (k : Elab.Val ty → Elab.HostM A)
-  /-- Infer a term's code, then return it with the dependent pair. -/
+  /-- Infer a term's type, then return it with the dependent pair. -/
   | checkTm (stx : Elab.Stx) (k : Elab.TmAny → Elab.HostM A)
   /-- Apply a Wiz function to a typed callee chain and continue the upper layer with its
   result code. The callee is a `HostMRes` (small index) chain, so its result may have a
@@ -351,6 +345,20 @@ inductive Elab.HostM (A : Type) where
   host runs the callee on a frame stack (the trampoline). -/
   | call {r1 r2 : Elab.Res} (f : Elab.ElRes r1 → Elab.HostMRes r2) (a : Elab.ElRes r1)
       (k : Elab.ElRes r2 → Elab.HostM A) : Elab.HostM A
+  /-- A fresh universe level variable. -/
+  | freshLevel (k : Elab.Level → Elab.HostM A)
+  /-- The type `Sort u` at a universe level. -/
+  | sortAt (u : Elab.Level) (k : Elab.Ty → Elab.HostM A)
+  /-- The fully elaborated type of a term, cheaply from its retained metadata. -/
+  | tmType (ty : Elab.Ty) (t : Elab.Tm ty) (k : Elab.Ty → Elab.HostM A)
+  /-- The reflected value of an evaluated value (on demand; no deep value is built
+  until this query asks for it). -/
+  | valExpr (ty : Elab.Ty) (v : Elab.Val ty) (k : Expr → Elab.HostM A)
+  /-- Elaborate one concrete command syntax into its core declarations, in dependency
+  order. -/
+  | elabCommandStx (stx : Elab.Stx) (k : List Elab.CoreDecl → Elab.HostM A)
+  /-- One step of command macro expansion: concrete syntax, or expanded commands. -/
+  | expandCommandStx (stx : Elab.Stx) (k : Elab.CommandExpansion → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -359,14 +367,20 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .source k => .source (fun s => Elab.HostM.bind (k s) f)
   | .spans stx k => .spans stx (fun sp => Elab.HostM.bind (k sp) f)
   | .lookup n k => .lookup n (fun d => Elab.HostM.bind (k d) f)
-  | .declare d k => .declare d (fun u => Elab.HostM.bind (k u) f)
+  | .declareCore d k => .declareCore d (fun u => Elab.HostM.bind (k u) f)
   | .freshMeta h k => .freshMeta h (fun n => Elab.HostM.bind (k n) f)
-  | .unify a b k => .unify a b (fun r => Elab.HostM.bind (k r) f)
+  | .freshLevel k => .freshLevel (fun l => Elab.HostM.bind (k l) f)
+  | .unify ty a b k => .unify ty a b (fun r => Elab.HostM.bind (k r) f)
   | .option key k => .option key (fun v => Elab.HostM.bind (k v) f)
   | .report sev msg k => .report sev msg (fun u => Elab.HostM.bind (k u) f)
+  | .sortAt u k => .sortAt u (fun ty => Elab.HostM.bind (k ty) f)
   | .elabTm stx ty k => .elabTm stx ty (fun t => Elab.HostM.bind (k t) f)
   | .evalTm ty t k => .evalTm ty t (fun v => Elab.HostM.bind (k v) f)
   | .checkTm stx k => .checkTm stx (fun t => Elab.HostM.bind (k t) f)
+  | .tmType ty t k => .tmType ty t (fun ty' => Elab.HostM.bind (k ty') f)
+  | .valExpr ty v k => .valExpr ty v (fun e => Elab.HostM.bind (k e) f)
+  | .elabCommandStx stx k => .elabCommandStx stx (fun ds => Elab.HostM.bind (k ds) f)
+  | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .call fn arg k => .call fn arg (fun b => Elab.HostM.bind (k b) f)
 
 instance : Monad Elab.HostM where
@@ -384,9 +398,10 @@ structure Elab.Host (M : Type → Type) where
   source : M String
   spans : Elab.Stx → M (List Elab.Span)
   lookup : String → M (Option Elab.Decl)
-  declare : Elab.Decl → M Unit
+  declareCore : Elab.CoreDecl → M Unit
+  elabCommandStx : Elab.Stx → M (List Elab.CoreDecl)
+  expandCommandStx : Elab.Stx → M Elab.CommandExpansion
   freshMeta : String → M Nat
-  unify : Nat → Nat → M Bool
   option : String → M (Option String)
   report : Elab.Severity → String → M Unit
 
@@ -396,9 +411,10 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (.source (fun s => .pure s))
     (fun stx => .spans stx (fun sp => .pure sp))
     (fun n => .lookup n (fun d => .pure d))
-    (fun d => .declare d (fun _ => .pure ()))
+    (fun d => .declareCore d (fun _ => .pure ()))
+    (fun stx => .elabCommandStx stx (fun ds => .pure ds))
+    (fun stx => .expandCommandStx stx (fun e => .pure e))
     (fun h => .freshMeta h (fun n => .pure n))
-    (fun a b => .unify a b (fun r => .pure r))
     (fun k => .option k (fun v => .pure v))
     (fun sev msg => .report sev msg (fun _ => .pure ()))
 
@@ -409,7 +425,7 @@ def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx
 
 `run` is the selfhost's answer to the requests (and the formatter's test harness): it
 threads the data an implementation has. The command-level requests have honest pure
-meanings here — `declare` changes nothing because this implementation has no
+meanings here — `declareCore` changes nothing because this implementation has no
 environment, `freshMeta` counts, `unify` is `false` (it has no kernel), `report`
 accumulates. The Lean host answers them from its elaborator instead; an implementation
 that cannot answer a request must fail, never invent one. A failed interpretation is
@@ -448,14 +464,20 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .source k => .source (fun s => Elab.hostMOfRes (k s))
   | .spans stx k => .spans stx (fun sp => Elab.hostMOfRes (k sp))
   | .lookup n k => .lookup n (fun d => Elab.hostMOfRes (k d))
-  | .declare d k => .declare d (fun u => Elab.hostMOfRes (k u))
+  | .declareCore d k => .declareCore d (fun u => Elab.hostMOfRes (k u))
   | .freshMeta h k => .freshMeta h (fun n => Elab.hostMOfRes (k n))
-  | .unify a b k => .unify a b (fun r => Elab.hostMOfRes (k r))
+  | .freshLevel k => .freshLevel (fun l => Elab.hostMOfRes (k l))
+  | .unify ty a b k => .unify ty a b (fun r => Elab.hostMOfRes (k r))
   | .option key k => .option key (fun v => Elab.hostMOfRes (k v))
   | .report sev msg k => .report sev msg (fun u => Elab.hostMOfRes (k u))
+  | .sortAt u k => .sortAt u (fun ty => Elab.hostMOfRes (k ty))
   | .elabTm stx ty k => .elabTm stx ty (fun t => Elab.hostMOfRes (k t))
   | .evalTm ty t k => .evalTm ty t (fun v => Elab.hostMOfRes (k v))
   | .checkTm stx k => .checkTm stx (fun t => Elab.hostMOfRes (k t))
+  | .tmType ty t k => .tmType ty t (fun ty' => Elab.hostMOfRes (k ty'))
+  | .valExpr ty v k => .valExpr ty v (fun e => Elab.hostMOfRes (k e))
+  | .elabCommandStx stx k => .elabCommandStx stx (fun ds => Elab.hostMOfRes (k ds))
+  | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .call fn arg k => .call fn arg (fun b => Elab.hostMOfRes (k b))
 
 /-- Interpret the requests against `impl`. `none`: the chain ended in a request this
@@ -468,14 +490,20 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .source k => Elab.runWith impl msgs next (k impl.source)
   | .spans stx k => Elab.runWith impl msgs next (k (impl.spans stx))
   | .lookup n k => Elab.runWith impl msgs next (k (impl.lookup n))
-  | .declare _ k => Elab.runWith impl msgs next (k ())
+  | .declareCore _ k => Elab.runWith impl msgs next (k ())
   | .freshMeta _ k => Elab.runWith impl msgs (Nat.succ next) (k next)
-  | .unify _ _ k => Elab.runWith impl msgs next (k Bool.false)
+  | .freshLevel _ => .none
+  | .unify _ _ _ _ => .none
   | .option key k => Elab.runWith impl msgs next (k (impl.option key))
   | .report _ msg k => Elab.runWith impl (.cons msg msgs) next (k ())
+  | .sortAt _ _ => .none
   | .elabTm _ _ _ => .none
   | .evalTm _ _ _ => .none
   | .checkTm _ _ => .none
+  | .tmType _ _ _ => .none
+  | .valExpr _ _ _ => .none
+  | .elabCommandStx _ _ => .none
+  | .expandCommandStx _ _ => .none
   | .call fn arg k =>
     match Elab.runWith impl msgs next (Elab.hostMOfRes (fn arg)) with
     | .some rr => Elab.runWith impl (Elab.Ran.messages rr) (Elab.Ran.next rr) (k (Elab.Ran.value rr))
@@ -486,7 +514,7 @@ def Elab.run {A : Type} (impl : Elab.Impl) (m : Elab.HostM A) : Option (Elab.Ran
   Elab.runWith impl .nil impl.next m
 
 /-- `elabTm` as a `HostM` value, so an upper layer can use `←` (the request's continuation
-is `pure`). The host checks the syntax at the code and returns the certified witness. -/
+is `pure`). The host checks the syntax at the type and returns the certified term. -/
 def Elab.elabTmOp (stx : Elab.Stx) (ty : Elab.Ty) : Elab.HostM (Elab.Tm ty) :=
   .elabTm stx ty (fun t => .pure t)
 
@@ -494,9 +522,25 @@ def Elab.elabTmOp (stx : Elab.Stx) (ty : Elab.Ty) : Elab.HostM (Elab.Tm ty) :=
 def Elab.evalTmOp (ty : Elab.Ty) (t : Elab.Tm ty) : Elab.HostM (Elab.Val ty) :=
   .evalTm ty t (fun v => .pure v)
 
-/-- `checkTm` as a `HostM` value: infer the term's code and return the dependent pair. -/
+/-- `checkTm` as a `HostM` value: infer the term's type and return the dependent pair. -/
 def Elab.checkTmOp (stx : Elab.Stx) : Elab.HostM Elab.TmAny :=
   .checkTm stx (fun t => .pure t)
+
+/-- `freshLevel` as a `HostM` value: a fresh universe level variable. -/
+def Elab.freshLevelOp : Elab.HostM Elab.Level :=
+  .freshLevel (fun l => .pure l)
+
+/-- `sortAt u` as a `HostM` value: the type `Sort u`. -/
+def Elab.sortAtOp (u : Elab.Level) : Elab.HostM Elab.Ty :=
+  .sortAt u (fun ty => .pure ty)
+
+/-- `tmType` as a `HostM` value: the fully elaborated type retained by a term. -/
+def Elab.tmTypeOp (ty : Elab.Ty) (t : Elab.Tm ty) : Elab.HostM Elab.Ty :=
+  .tmType ty t (fun ty' => .pure ty')
+
+/-- `valExpr` as a `HostM` value: reflect an evaluated value on demand. -/
+def Elab.valExprOp (ty : Elab.Ty) (v : Elab.Val ty) : Elab.HostM Expr :=
+  .valExpr ty v (fun e => .pure e)
 
 /-- `freshMeta` as a `HostM` value (the next fresh number). -/
 def Elab.freshMetaOp (hint : String) : Elab.HostM Nat :=
@@ -518,10 +562,42 @@ def Elab.reportOp (sev : Elab.Severity) (msg : String) : Elab.HostM Unit :=
 def Elab.lookupOp (n : String) : Elab.HostM (Option Elab.Decl) :=
   .lookup n (fun d => .pure d)
 
-/-- `declare` as a `HostM` value. -/
-def Elab.declareOp (d : Elab.Decl) : Elab.HostM Unit :=
-  .declare d (fun u => .pure u)
+/-- `declareCore` as a `HostM` value: commit one fully elaborated core declaration. -/
+def Elab.declareCoreOp (d : Elab.CoreDecl) : Elab.HostM Unit :=
+  .declareCore d (fun u => .pure u)
 
-/-- `unify` as a `HostM` value: are the two `Tm` handles definitionally equal? -/
-def Elab.unifyOp (a b : Nat) : Elab.HostM Bool :=
-  .unify a b (fun r => .pure r)
+/-- `elabCommandStx` as a `HostM` value: elaborate one concrete command syntax into
+its core declarations, in dependency order. -/
+def Elab.elabCommandStx (stx : Elab.Stx) : Elab.HostM (List Elab.CoreDecl) :=
+  .elabCommandStx stx (fun ds => .pure ds)
+
+/-- `expandCommandStx` as a `HostM` value: one step of command macro expansion. -/
+def Elab.expandCommandStx (stx : Elab.Stx) : Elab.HostM Elab.CommandExpansion :=
+  .expandCommandStx stx (fun e => .pure e)
+
+/-- Submit all core declarations in order through the `declareCore` primitive. -/
+partial def Elab.declareCores : List Elab.CoreDecl → Elab.HostM Unit
+  | .nil => .pure ()
+  | .cons d rest => .declareCore d (fun _ => Elab.declareCores rest)
+
+/-- Process a queue of command syntaxes lazily: macro-expand only the head until it is
+concrete, elaborate that command into its core declarations, submit them one at a time
+through `declareCore`, then continue with the tail. -/
+partial def Elab.elabCommands : List Elab.Stx → Elab.HostM Unit
+  | .nil => .pure ()
+  | .cons stx rest =>
+    .expandCommandStx stx (fun exp =>
+      match exp with
+      | .concrete =>
+        .elabCommandStx stx (fun ds =>
+          Elab.HostM.bind (Elab.declareCores ds) (fun _ => Elab.elabCommands rest))
+      | .expanded cmds => Elab.elabCommands (List.append cmds rest))
+
+/-- Elaborate one command from its syntax and submit all its core declarations (a def,
+inductive/coinductive block, etc.) through the core declaration primitive. -/
+def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
+  Elab.elabCommands (.cons stx .nil)
+
+/-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
+def Elab.unifyOp (ty : Elab.Ty) (a b : Elab.Tm ty) : Elab.HostM Bool :=
+  .unify ty a b (fun r => .pure r)

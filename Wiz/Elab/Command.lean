@@ -184,15 +184,15 @@ def isCtorShapedStx : Syntax → Bool
     k == "term.tuple" || k == "term.num" || k == "term.str" || k == "term.anon"
   | _ => false
 
-structure CommandState (R : Type) where
+/-- The persistent environment: declarations, parser tables, registrations, options and
+ elaboration metadata. It is an immutable value; a command produces a new `CommandEnv`
+ that shares its unchanged structure. Transient per-command state lives in
+ `CommandState`. -/
+structure CommandEnv (R : Type) where
   globals : Globals R := {}
   tables : ParserTables := Builtin.tables
-  messages : Array Msg := #[]
   /-- coinductive types and their observations (name, recursive?) -/
   coinductives : List (Name × List (Name × Bool)) := []
-  /-- library sources by module name (supplied by the caller: the frontend is pure) -/
-  loader : Name → Option String := fun _ => none
-  imported : List Name := []
   /-- `builtin key := name` registrations -/
   builtins : List (Name × Name) := []
   /-- `attribute [macro k] f` registrations, latest first -/
@@ -246,12 +246,99 @@ structure CommandState (R : Type) where
   /-- (9f) the C files to compile and link with the program, and the libraries (`link_lib`) -/
   linkC : Array String := #[]
   linkLibs : Array String := #[]
+  /-- record the expected type of every checked term (the language server turns it on) -/
+  termInfo : Bool := false
+  declSites : Std.HashMap Name (SourceInfo × String) := {}
+  /-- (11s) what each declaration is and its doc comment (`/-- … -/`), for `wiz doc` and
+  hovers: filled by the frontend (`runFrontend.step`), replayed by the cache -/
+  declDocs : Std.HashMap Name DeclDoc := {}
+  /-- the module being elaborated (`""` for the main file) -/
+  module : String := ""
+  /-- (13t) the `namespace`s opened in this file, innermost first, with where each was
+  declared (for a missing `end` at the end of the file), and the `open`s and aliases the
+  block started with (`open` is block-scoped: `end` restores them) -/
+  nsStack : List (Name × SourceInfo × List Name × List (Name × Name)) := []
+  /-- the modules whose `builtin` registrations are trusted: the toolchain's library
+  (`lib/`). The main file never is, nor a module from a `-I` directory. -/
+  trustedModule : String → Bool := fun _ => false
+  /-- (27a) `--trust-native`: `native_refl` may decide a closed equation by running it
+  (off by default: it trusts the compiler, see `Native.lean`) -/
+  trustNative : Bool := false
+  /-- (27a) `--native-fuel N`: the interpreter steps `native_refl` may take -/
+  nativeFuel : Nat := NativeRun.defaultFuel
+  /-- (28) solvers: `--sat-solver`, `--solver-timeout`, the answer cache -/
+  smt : Smt.Config := {}
+  /-- macro rules, latest first -/
+  macros : List MacroRule := []
+  /-- (11q) where each syntax kind and syntax category was declared (the command's range,
+  and module), for go to definition on syntax -/
+  kindSites : Std.HashMap Name (SourceInfo × String) := {}
+  catSites : Std.HashMap Name (SourceInfo × String) := {}
+  nextScope : Nat := 1000000
+  /-- inside the commands a `mutual` block of inductive types expands to: its family's
+  constructors are named by their members (`A.c`, `ctorConst`) -/
+  mutualCtors : Bool := false
+  /-- (13m) what `local` commands of the module being elaborated added, latest first: node
+  kinds and syntax categories, and macro rules and `attribute [macro]` registrations
+  (numbered from the oldest). They are dropped when the module's import ends
+  (`CommandState.endModule`). -/
+  localKinds : List Name := []
+  localCats : List Name := []
+  localRules : List Nat := []
+  localProcs : List Nat := []
+  /-- (11w) `local instance`s: their positions in `instances` (numbered from the oldest) -/
+  localInsts : List Nat := []
+  /-- (6h S2) `local attribute [simp]` registrations: their positions in `simpLemmas`
+  (numbered from the oldest) -/
+  localSimps : List Nat := []
+  /-- `local attribute [term_elab k] f` registrations: their positions in `termElabs`. Lean's
+  registry is a `ScopedEnvExtension`, so a term elaborator registered `local` is visible only
+  in its own module; without this the attribute was refused outright. -/
+  localTermElabs : List Nat := []
+  /-- `local attribute [tactic k] f` registrations: their positions in `tactics` (the same
+  scoped behaviour, for the sibling registry). -/
+  localTactics : List Nat := []
+  /-- the attribute registry, latest first: the built-in names and user no-ops
+  (`register_attribute`). `[inline]` and every no-op application are looked up here. -/
+  attrDecls : List AttributeDecl := builtinAttributes
+  /-- the option registry, latest first (`pp.notation`, `pp.all`, and user no-ops from
+  `register_option`). -/
+  optDecls : List OptDecl := builtinOptions
+  /-- the options explicitly set in this module; an option not here has its declared
+  default (`CommandState.optValue?`). A module's options end with its import. -/
+  optValues : Std.HashMap Name OptValue := {}
+  /-- `--set-option NAME=VALUE` from the command line, as written: read by
+  `optValue?` against the option's declared kind, so the CLI never guesses a type
+  before the module that registers the option is loaded. The CLI wins over a file's
+  `set_option`; a value that does not parse is reported at the `register_option`. -/
+  cliOptions : List (Name × String) := []
+  /-- no-op attribute applications `(attribute, target, arguments)`, latest first -/
+  attrUses : List (Name × Name × Array String) := []
+  /-- (local) the positions of no-op applications that end with the module -/
+  localAttrUses : List Nat := []
+  /-- (local) the positions of attributes registered by `local register_attribute` -/
+  localAttrDecls : List Nat := []
+  /-- (local) the positions of options registered by `local register_option` -/
+  localOptDecls : List Nat := []
+  /-- (11r) unexpanders declared with `app_unexpander c` and `attribute [app_unexpander c] f`,
+  latest first, and which of them are `local` (numbered from the oldest) -/
+  ppUser : List UnexpanderEntry := []
+  localPP : List Nat := []
+  /-- (11r) the atoms of `syntax`/`notation` rules as declared, whitespace included, by
+  node kind: they decide the spacing of printed notation -/
+  rawAtoms : Std.HashMap Name (Array String) := {}
+
+/-- The command loop state: the persistent environment (inherited fields are accessed and
+ updated directly, e.g. `s.globals`) plus the transient session data. -/
+structure CommandState (R : Type) extends CommandEnv R where
+  messages : Array Msg := #[]
+  /-- library sources by module name (supplied by the caller: the frontend is pure) -/
+  loader : Name → Option String := fun _ => none
+  imported : List Name := []
   /-- for the language server (stage 11): the info tree of this file (identifiers, expected
   types, tactic states, …), and where each global was declared (its command's range, and
   module; `""` is the main file) -/
   infos : Array (Info R) := #[]
-  /-- record the expected type of every checked term (the language server turns it on) -/
-  termInfo : Bool := false
   /-- (lint) run `Wiz.Lint` after each command of the target. Off by default: `wiz lint`
   turns it on; `wiz check`, `wiz build` and the language server do not. -/
   lintEnabled : Bool := false
@@ -286,36 +373,6 @@ structure CommandState (R : Type) where
   /-- (lint P1) what a package lint module's `lint-set`/`lint` commands declared; the
   loader reads it once, and a target elaboration never carries it -/
   lintSetDecl : LintSetDecl := {}
-  declSites : Std.HashMap Name (SourceInfo × String) := {}
-  /-- (11s) what each declaration is and its doc comment (`/-- … -/`), for `wiz doc` and
-  hovers: filled by the frontend (`runFrontend.step`), replayed by the cache -/
-  declDocs : Std.HashMap Name DeclDoc := {}
-  /-- the module being elaborated (`""` for the main file) -/
-  module : String := ""
-  /-- (13t) the `namespace`s opened in this file, innermost first, with where each was
-  declared (for a missing `end` at the end of the file), and the `open`s and aliases the
-  block started with (`open` is block-scoped: `end` restores them) -/
-  nsStack : List (Name × SourceInfo × List Name × List (Name × Name)) := []
-  /-- the modules whose `builtin` registrations are trusted: the toolchain's library
-  (`lib/`). The main file never is, nor a module from a `-I` directory. -/
-  trustedModule : String → Bool := fun _ => false
-  /-- (27a) `--trust-native`: `native_refl` may decide a closed equation by running it
-  (off by default: it trusts the compiler, see `Native.lean`) -/
-  trustNative : Bool := false
-  /-- (27a) `--native-fuel N`: the interpreter steps `native_refl` may take -/
-  nativeFuel : Nat := NativeRun.defaultFuel
-  /-- (28) solvers: `--sat-solver`, `--solver-timeout`, the answer cache -/
-  smt : Smt.Config := {}
-  /-- macro rules, latest first -/
-  macros : List MacroRule := []
-  /-- (11q) where each syntax kind and syntax category was declared (the command's range,
-  and module), for go to definition on syntax -/
-  kindSites : Std.HashMap Name (SourceInfo × String) := {}
-  catSites : Std.HashMap Name (SourceInfo × String) := {}
-  nextScope : Nat := 1000000
-  /-- inside the commands a `mutual` block of inductive types expands to: its family's
-  constructors are named by their members (`A.c`, `ctorConst`) -/
-  mutualCtors : Bool := false
   /-- (`runFrontend`) the modules already checked in isolation, with their errors
   (`none` while one is being checked: an import cycle) -/
   checked : Std.HashMap Name (Option (Array Msg)) := {}
@@ -327,57 +384,8 @@ structure CommandState (R : Type) where
   own state starts `false`; `endModule` restores the importer's value, so importing a
   module does not close the importer's header. -/
   headerDone : Bool := false
-  /-- (13m) what `local` commands of the module being elaborated added, latest first: node
-  kinds and syntax categories, and macro rules and `attribute [macro]` registrations
-  (numbered from the oldest). They are dropped when the module's import ends
-  (`CommandState.endModule`). -/
-  localKinds : List Name := []
-  localCats : List Name := []
-  localRules : List Nat := []
-  localProcs : List Nat := []
-  /-- (11w) `local instance`s: their positions in `instances` (numbered from the oldest) -/
-  localInsts : List Nat := []
-  /-- (6h S2) `local attribute [simp]` registrations: their positions in `simpLemmas`
-  (numbered from the oldest) -/
-  localSimps : List Nat := []
-  /-- `local attribute [term_elab k] f` registrations: their positions in `termElabs`. Lean's
-  registry is a `ScopedEnvExtension`, so a term elaborator registered `local` is visible only
-  in its own module; without this the attribute was refused outright. -/
-  localTermElabs : List Nat := []
-  /-- `local attribute [tactic k] f` registrations: their positions in `tactics` (the same
-  scoped behaviour, for the sibling registry). -/
-  localTactics : List Nat := []
 
-  /-- the attribute registry, latest first: the built-in names and user no-ops
-  (`register_attribute`). `[inline]` and every no-op application are looked up here. -/
-  attrDecls : List AttributeDecl := builtinAttributes
-  /-- the option registry, latest first (`pp.notation`, `pp.all`, and user no-ops from
-  `register_option`). -/
-  optDecls : List OptDecl := builtinOptions
-  /-- the options explicitly set in this module; an option not here has its declared
-  default (`CommandState.optValue?`). A module's options end with its import. -/
-  optValues : Std.HashMap Name OptValue := {}
-  /-- `--set-option NAME=VALUE` from the command line, as written: read by
-  `optValue?` against the option's declared kind, so the CLI never guesses a type
-  before the module that registers the option is loaded. The CLI wins over a file's
-  `set_option`; a value that does not parse is reported at the `register_option`. -/
-  cliOptions : List (Name × String) := []
-  /-- no-op attribute applications `(attribute, target, arguments)`, latest first -/
-  attrUses : List (Name × Name × Array String) := []
-  /-- (local) the positions of no-op applications that end with the module -/
-  localAttrUses : List Nat := []
-  /-- (local) the positions of attributes registered by `local register_attribute` -/
-  localAttrDecls : List Nat := []
-  /-- (local) the positions of options registered by `local register_option` -/
-  localOptDecls : List Nat := []
-
-  /-- (11r) unexpanders declared with `app_unexpander c` and `attribute [app_unexpander c] f`,
-  latest first, and which of them are `local` (numbered from the oldest) -/
-  ppUser : List UnexpanderEntry := []
-  localPP : List Nat := []
-  /-- (11r) the atoms of `syntax`/`notation` rules as declared, whitespace included, by
-  node kind: they decide the spacing of printed notation -/
-  rawAtoms : Std.HashMap Name (Array String) := {}
+instance (R : Type) : Coe (CommandState R) (CommandEnv R) := ⟨CommandState.toCommandEnv⟩
 
 /-- Run a kernel entry on a declaration, with the proof markers the kernel requires
 (`Mark`) **when it asks for them**. The marking pass is a typed traversal of the whole
@@ -1689,8 +1697,8 @@ def runElabS (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
     (matchPats : List (Name × List Name × Syntax) := [])
     (metaCode : Thunk (Except String Code) := Thunk.pure (.ok {}))
     (classes : List ClassInfo := []) (instances : Array InstanceInfo := #[]) (termInfo : Bool := false)
-    (smt : Smt.Config := {}) (smtDecl : Name := "") :
-    Except (ElabError R) (α × Array (Decl R)) × Array (Info R) :=
+    (smt : Smt.Config := {}) (smtDecl : Name := "") (metaState : MetaState R := {}) :
+    Except (ElabError R) (α × Array (Decl R) × MetaState R) × Array (Info R) :=
   -- macros and tactics run against the globals as they are when this command starts
   let compileCode (roots : List Name) := match metaCode.get with
     | .ok c => if roots.all c.contains then .ok c
@@ -1703,9 +1711,13 @@ def runElabS (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
   -- (mandatory sorts: an elaboration-time type, where a sort may still be a hole)
   let kernelInfer (ctx : Ctx R) (t : Term R) := (Wiz.infer { ctx with proof := true, globals := { ctx.globals with sortHolesOk := true } } t).map (·.1) |>.mapError toString
   -- (13b) structures with a constructor private to another module don't unfold here
-  match x.run { globals := g.elabView, levelParams, macros, builtins, procMacros, runProcMacro, tactics, termElabs, simpLemmas, matchPats, compileCode,
-                kernelInfer, classes, instances, termInfo, smt, smtDecl } with
-  | .ok (a, st) => (.ok (a, st.sideDecls), finishInfos st)
+  let init : ElabState R :=
+    metaState.instElabState
+      { globals := g.elabView, levelParams, macros, builtins, procMacros, runProcMacro,
+        tactics, termElabs, simpLemmas, matchPats, compileCode, kernelInfer, classes,
+        instances, termInfo, smt, smtDecl }
+  match x.run init with
+  | .ok (a, st) => (.ok (a, st.sideDecls, st.metaState), finishInfos st)
   | .error e => (.error e, (e.state?.map finishInfos).getD #[])
 
 /-- Run the elaborator; also returns the info tree it recorded (even after an error). -/
@@ -1720,7 +1732,7 @@ def runElabH (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
     Except (ElabError R) α × Array (Info R) :=
   -- (one body: `runElabS` without solver settings, so no tactic adds a declaration)
   match runElabS g x levelParams macros builtins procMacros tactics termElabs simpLemmas matchPats metaCode classes instances termInfo with
-  | (.ok (a, _), infos) => (.ok a, infos)
+  | (.ok (a, _, _), infos) => (.ok a, infos)
   | (.error e, infos) => (.error e, infos)
 
 def runElab (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
@@ -2000,6 +2012,38 @@ def withTraces (r : Except (ElabError R) α × Array (Info R)) : StateM (Command
     | i => modify fun s => { s with infos := s.infos.push i }
   pure r.1
 
+namespace HostRef
+
+/-- A host-issued universe level variable. -/
+structure LevelRef where
+  level : Level
+
+/-- A host-issued elaborated type: `Sort u` or a fully elaborated type term. -/
+structure TyRef (R : Type) where
+  term : Term R
+  sort? : Option Level := none
+
+/-- A host-issued fully elaborated term, retaining its type and sort. -/
+structure TmRef (R : Type) where
+  term : Term R
+  ty : Term R
+  sort? : Option Level := none
+
+/-- A host-issued evaluated value. -/
+structure ValRef (R : Type) where
+  term : Term R
+  ty : Term R
+  sort? : Option Level := none
+
+/-- One fully elaborated core declaration emitted by command elaboration, together with
+the HostEnv base snapshot after declaring it (so `declareCore` commits one step at a
+time). Its terms are closed. -/
+structure CoreDeclRef (R : Type) where
+  decl : Decl R
+  afterBase : CommandEnv R
+
+end HostRef
+
 namespace HostM
 
 /-- The number of fields each `HostM` request constructor carries. -/
@@ -2009,15 +2053,21 @@ def requestArity : Nat → Nat
   | 2 => 1 -- source k
   | 3 => 2 -- spans stx k
   | 4 => 2 -- lookup n k
-  | 5 => 2 -- declare d k
+  | 5 => 2 -- declareCore d k
   | 6 => 2 -- freshMeta hint k
-  | 7 => 3 -- unify a b k
+  | 7 => 4 -- unify ty a b k
   | 8 => 2 -- option key k
   | 9 => 3 -- report sev msg k
   | 10 => 3 -- elabTm stx ty k
   | 11 => 3 -- evalTm ty t k
   | 12 => 2 -- checkTm stx k
   | 13 => 5 -- call: r1 r2 f a k (the HostMRes form adds the result index: 6)
+  | 14 => 1 -- freshLevel k
+  | 15 => 2 -- sortAt u k
+  | 16 => 3 -- tmType ty t k
+  | 17 => 3 -- valExpr ty v k
+  | 18 => 2 -- elabCommandStx stx k
+  | 19 => 2 -- expandCommandStx stx k
   | _ => 0
 
 def requestName : Nat → String
@@ -2026,7 +2076,7 @@ def requestName : Nat → String
   | 2 => "source"
   | 3 => "spans"
   | 4 => "lookup"
-  | 5 => "declare"
+  | 5 => "declareCore"
   | 6 => "freshMeta"
   | 7 => "unify"
   | 8 => "option"
@@ -2035,104 +2085,149 @@ def requestName : Nat → String
   | 11 => "evalTm"
   | 12 => "checkTm"
   | 13 => "call"
+  | 14 => "freshLevel"
+  | 15 => "sortAt"
+  | 16 => "tmType"
+  | 17 => "valExpr"
+  | 18 => "elabCommandStx"
+  | 19 => "expandCommandStx"
   | t => s!"request {t}"
 
-/-- The host's state across one `runHostMIn`: the elaborator state the typed witness
-answers from, and the opaque-term handles `reflect`/`reify` share (so a `Tm`/`Val` the
-host built can be read back by the same run). -/
-structure HostCtx (R : Type) where
-  st : CommandState R := {}
-  handles : Array (Term R × Nat) := #[]
+/-- The HostM environment: a persistent snapshot of the command/kernel environment
+(`base`) plus the continuation-local state of one `HostM` run (metavariables, request
+counters, reported messages and staged declarations). It is deliberately separate from
+`CommandState`: terms and metavariables elaborated in HostM live here and disappear
+when the run ends unless a declaration stores them; open metavariables never enter a
+declaration. -/
+structure HostEnv (R : Type) where
+  /-- persistent command/kernel environment snapshot (never mutated by HostM) -/
+  base : CommandEnv R := {}
+  /-- continuation-local metavariable state -/
+  metaState : MetaState R := {}
   /-- the `freshMeta` counter -/
   next : Nat := 0
-  /-- the messages `report` produced, in order (`severity`, text) -/
+  /-- the `freshLevel` counter -/
+  nextLevel : Nat := 0
+  /-- the messages `report`/command elaboration produced, in order (`severity`, text) -/
   messages : List (String × String) := []
-  /-- the declarations `declare` staged (`name`, `kind`, `type`), newest first; a
-  `lookup` sees these before the kernel's -/
-  declared : List (String × String × Option String) := []
 
-/-- The head name of a type, when it has one (`Nat`, `Bool`, `String`, …): the same
-inspection `#eval` uses for `Bool`'s constructor readback. -/
-def hintOf (ty : VTy R) : Option Name :=
-  match whnf ty with
-  | .mu _ _ _ _ _ (some (T, _, _)) _ => some T
-  | .nu _ _ _ _ _ (some (T, _, _)) => some T
-  | _ => none
+def encodeLevel (l : HostRef.LevelRef) : RVal := RVal.mkHost "Elab.Level" l
+def encodeTy (t : HostRef.TyRef R) : RVal := RVal.mkHost "Elab.Ty" t
+def encodeTm (t : HostRef.TmRef R) : RVal := RVal.mkHost "Elab.Tm" t
+def encodeVal (v : HostRef.ValRef R) : RVal := RVal.mkHost "Elab.Val" v
 
-/-- The three base codes the first typed-witness slice wires, and the kernel type name
-`Elab.El` denotes for each. -/
-def baseHint (tag : Nat) : Except String Name :=
-  match tag with
-  | 0 => .ok "Nat"
-  | 1 => .ok "Bool"
-  | 2 => .ok "String"
-  | _ => .error "the typed witness wires nat, bool and string (the decoder refused this code)"
+def decodeLevel (v : RVal) : Except String HostRef.LevelRef :=
+  match RVal.asHost "Elab.Level" HostRef.LevelRef v with
+  | some l => .ok l
+  | none => .error "expected an Elab.Level host reference"
 
-/-- Run an `ElabM` action with the state's registrations, as the `#eval` command does. -/
-def runSt (st : CommandState R) (x : ElabM R α) :
-    Except (ElabError R) α :=
-  (runElabH (macros := st.macros) (builtins := st.builtins) (procMacros := st.procMacros)
-    (tactics := st.tactics) (termElabs := st.termElabs) (simpLemmas := st.simpLemmas)
-    (matchPats := st.matchPats) (metaCode := st.metaCode) (classes := st.classes)
-    (instances := st.instances) (termInfo := st.termInfo) st.globals x).1
+def decodeTy (v : RVal) : Except String (HostRef.TyRef R) :=
+  match RVal.asHost "Elab.Ty" (HostRef.TyRef R) v with
+  | some t => .ok t
+  | none => .error "expected an Elab.Ty host reference"
 
-/-- The code of a base type name, the inverse of `baseHint`. -/
-def baseCode (h : Name) : Except String Nat :=
-  if h == "Nat" then .ok 0 else if h == "Bool" then .ok 1 else if h == "String" then .ok 2
-  else .error s!"the typed witness wires nat, bool and string, not {h}"
+def decodeTm (v : RVal) : Except String (HostRef.TmRef R) :=
+  match RVal.asHost "Elab.Tm" (HostRef.TmRef R) v with
+  | some t => .ok t
+  | none => .error "expected an Elab.Tm host reference"
 
-/-- Infer `stx`, take the inferred type's head as the base code, and reflect the term.
-This is the shared core of `elabTm` (check the code) and `checkTm` (return the code). -/
-def inferBase (st : CommandState R) (stx : Syntax) :
-    Except String (Nat × RVal × Array (Term R × Nat)) := do
-  let (h, t) ← match runSt st do
+def decodeVal (v : RVal) : Except String (HostRef.ValRef R) :=
+  match RVal.asHost "Elab.Val" (HostRef.ValRef R) v with
+  | some t => .ok t
+  | none => .error "expected an Elab.Val host reference"
+
+def encodeCoreDecl (d : HostRef.CoreDeclRef R) : RVal := RVal.mkHost "Elab.CoreDecl" d
+
+def decodeCoreDecl (v : RVal) : Except String (HostRef.CoreDeclRef R) :=
+  match RVal.asHost "Elab.CoreDecl" (HostRef.CoreDeclRef R) v with
+  | some d => .ok d
+  | none => .error "expected an Elab.CoreDecl host reference"
+
+/-- Run an `ElabM` action with the HostM environment's base registrations and
+continuation-local metavariable state. The updated HostM environment (including any
+holes and level holes the action made) is returned to the caller/continuation. -/
+def runSt (h : HostEnv R) (x : ElabM R α) :
+    Except (ElabError R) (α × HostEnv R) :=
+  match (runElabS h.base.globals x
+    (macros := h.base.macros) (builtins := h.base.builtins)
+    (procMacros := h.base.procMacros) (tactics := h.base.tactics)
+    (termElabs := h.base.termElabs) (simpLemmas := h.base.simpLemmas)
+    (matchPats := h.base.matchPats) (metaCode := h.base.metaCode)
+    (classes := h.base.classes) (instances := h.base.instances)
+    (termInfo := h.base.termInfo) (metaState := h.metaState)).1 with
+  | .error e => .error e
+  | .ok (a, _sides, metaState) => .ok (a, { h with metaState := metaState })
+
+/-- Elaborate `stx`, returning the term, its fully elaborated type term and the updated
+HostM environment. -/
+def inferTerm (h : HostEnv R) (stx : Syntax) :
+    Except String (Term R × Term R × HostEnv R) := do
+  let ((t, tyTerm), h') ← match runSt h do
     let (t, vty) ← Elab.infer {} stx
     solveSortConstraints
     let t ← zonk 0 t
     ensureNoMVars t stx.info
-    match hintOf vty with
-    | some h => pure (h, t)
-    | none => throwAt stx.info "the term's type has no head name"
+    let g ← getGlobals
+    let tyTerm ← zonk 0 (quote g 0 (← forceMeta vty))
+    ensureNoMVars tyTerm stx.info
+    pure (t, tyTerm)
   with
   | .error e => throw s!"inferTm: {e.msg}"
   | .ok p => pure p
-  let tag ← baseCode h
-  let (expr, hs) := (Elab.reflect t 0).run #[]
-  pure (tag, expr, hs)
+  pure (t, tyTerm, h')
 
-/-- Elaborate `stx` at a base code: infer, check the inferred type's head against the
-code, and reflect the term as the Wiz `Expr` (returning the updated handles). -/
-def elaborateBase (st : CommandState R) (tag : Nat) (stx : Syntax) :
-    Except String (RVal × Array (Term R × Nat)) := do
-  let want ← baseHint tag
-  let (got, expr, hs) ← inferBase st stx
-  if got == tag then pure (expr, hs)
-  else do
-    let gotName ← baseHint got
-    throw s!"elabTm: expected {want}, the term has type head {gotName}"
+/-- Elaborate `stx` at a host type and return its fully elaborated term record and the
+updated HostM environment. Both the type and the term are closed (no metavariables). -/
+def elaborateAt (h : HostEnv R) (ty : HostRef.TyRef R) (stx : Syntax) :
+    Except String (HostRef.TmRef R × HostEnv R) := do
+  let (t, h') ← match runSt h do
+    ensureNoMVars ty.term stx.info
+    let tyVal ← evalIn {} ty.term
+    let t ← Elab.check {} stx tyVal
+    solveSortConstraints
+    let t ← zonk 0 t
+    ensureNoMVars t stx.info
+    pure t
+  with
+  | .error e => throw s!"elabTm: {e.msg}"
+  | .ok p => pure p
+  pure ({ term := t, ty := ty.term, sort? := ty.sort? }, h')
 
-/-- Evaluate a `Tm` reflected at a base code: reify it, check the type index, whnf it
-and reflect the normal form. The handles are the run's (the `Tm` was built by it). -/
-def evalBase (ctx : HostCtx R) (tag : Nat) (exprR : RVal) :
-    Except String (RVal × Array (Term R × Nat)) := do
-  let want ← baseHint tag
-  let (expr, hs) ← match runSt ctx.st do
-    let t ← Elab.reify ctx.handles exprR 0
-    match Wiz.infer { globals := ctx.st.globals, proof := true } t with
-    | .error e => throwAt {} s!"evalTm: the kernel type check failed: {e}"
-    | .ok (vty, _) =>
-      match hintOf vty with
-      | some h => if h == want then pure () else throwAt {} s!"evalTm: the term has type head {h}, not {want} (code {tag})"
-      | none => throwAt {} s!"evalTm: the term's type has no head name, not {want}"
-      -- the type-directed reflect: constructor values are encoded by name (the plain
-      -- `reflect` marks data opaque), so a Bool reads back as `Expr.const "Bool.true"`
-      let t ← Elab.whnfTerm {} t
-      let (r, hs) ← (Elab.reflectT (Elab.RCtx.ofLocal {}) t (some vty)).run ctx.handles
-      pure (r, hs)
+/-- Evaluate a fully elaborated term (after checking it has the expected type) and
+return the updated HostM environment. -/
+def evaluateAt (h : HostEnv R) (ty : HostRef.TyRef R) (tm : HostRef.TmRef R) :
+    Except String (HostRef.ValRef R × HostEnv R) := do
+  let (t, h') ← match runSt h do
+    ensureNoMVars ty.term
+    ensureNoMVars tm.ty
+    ensureNoMVars tm.term
+    let tv ← evalIn {} ty.term
+    let aty ← evalIn {} tm.ty
+    Wiz.unify 0 tv aty
+    let t ← Elab.whnfTerm {} tm.term
+    pure t
   with
   | .error e => throw s!"evalTm: {e.msg}"
   | .ok p => pure p
-  pure (expr, hs)
+  pure ({ term := t, ty := ty.term, sort? := ty.sort? }, h')
+
+/-- Reflect an evaluated value on demand (the only place a deep `Expr` is built) and
+return the updated HostM environment. -/
+def valExprAt (h : HostEnv R) (ty : HostRef.TyRef R) (v : HostRef.ValRef R) :
+    Except String (RVal × HostEnv R) := do
+  let (r, h') ← match runSt h do
+    ensureNoMVars ty.term
+    ensureNoMVars v.ty
+    ensureNoMVars v.term
+    let tyVal ← evalIn {} ty.term
+    let vty ← evalIn {} v.ty
+    Wiz.unify 0 tyVal vty
+    let (r, _hs) ← (Elab.reflectT (Elab.RCtx.ofLocal {}) v.term (some tyVal)).run #[]
+    pure r
+  with
+  | .error e => throw s!"valExpr: {e.msg}"
+  | .ok p => pure p
+  pure (r, h')
 
 /-- One continuation frame: the caller's continuation and the chain kind it returns to
 (0 = `HostM`, 1 = `HostMRes`). The `call` request pushes a frame and switches to the
@@ -2170,12 +2265,29 @@ def severityName : RVal → Except String String
   | .obj 2 fs => if fs.isEmpty then .ok "error" else .error "Elab.Severity.error: malformed"
   | _ => .error "Elab.Severity: malformed"
 
+/-- A fully elaborated term: no term/level metavariables and no sort holes. -/
+def termClosed (t : Term R) : Bool := t.mvars.isEmpty && !t.hasLevelMVar && !t.hasHole
+
+/-- A core declaration with no open metavariables in its type, value, implementation or
+witness. `declareCore` refuses anything else, so declarations never carry open holes. -/
+def declClosed (d : Decl R) : Bool :=
+  termClosed d.type && d.value.all termClosed && d.impl.all termClosed && d.witness.all termClosed
+
+/-- The Lean host callbacks for command elaboration, supplied by the public runner
+after `elabCommand` is defined. -/
+structure HostCallbacks (R : Type) where
+  /-- elaborate one concrete command syntax into its core declarations -/
+  command : HostEnv R → Syntax → Except String (RVal × HostEnv R)
+  /-- one step of command macro/expansion: `.concrete` or `.expanded` syntaxes -/
+  expand : HostEnv R → Syntax → Except String (RVal × HostEnv R)
+
 /-- The work loop. `mode` is the current chain's kind (0 = `HostM`, 1 = `HostMRes`); the
 requests are the same tags in both, and a `call` always switches to the callee's
 `HostMRes` (mode 1). `formats`/`source`, the typed witness and the command-level state
 requests are shared. -/
-partial def runGo (ctx : HostCtx R) (code : Code) (formats source : RVal) (mode : Nat)
-    (frames : List Frame) (v : RVal) : Except String (RVal × HostCtx R) :=
+partial def runGo (cb : HostCallbacks R)
+    (ctx : HostEnv R) (code : Code) (formats source : RVal) (mode : Nat)
+    (frames : List Frame) (v : RVal) : Except String (RVal × HostEnv R) :=
   match v with
   | .obj t fs =>
     let base := requestArity t
@@ -2192,106 +2304,175 @@ partial def runGo (ctx : HostCtx R) (code : Code) (formats source : RVal) (mode 
         -- the chain returned: pop the caller's continuation (or finish)
         match frames with
         | [] => .ok (fs[modeOff]!, ctx)
-        | fr :: rest => runGo ctx code formats source fr.mode rest (apply code fr.k fs[modeOff]!)
-      | 1 => runGo ctx code formats source mode frames (apply code fs[modeOff]! formats)
-      | 2 => runGo ctx code formats source mode frames (apply code fs[modeOff]! source)
+        | fr :: rest => runGo cb ctx code formats source fr.mode rest (apply code fr.k fs[modeOff]!)
+      | 1 => runGo cb ctx code formats source mode frames (apply code fs[modeOff]! formats)
+      | 2 => runGo cb ctx code formats source mode frames (apply code fs[modeOff]! source)
       | 4 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
-        let found := match ctx.declared.find? (fun (m, _, _) => m == n) with
-          | some (m, k, ty) => some (m, k, ty)
-          | none => match ctx.st.globals.find? n with
-            | some d => some (d.name, declKind d, none)
-            | none => none
-        let answer := match found with
-          | some (m, k, ty) => encodeDecl m k ty
+        let answer := match ctx.base.globals.find? n with
+          | some d => encodeDecl d.name (declKind d) none
           | none => .obj 0 #[]
-        runGo ctx code formats source mode frames (apply code fs[modeOff + 1]! answer)
+        runGo cb ctx code formats source mode frames (apply code fs[modeOff + 1]! answer)
       | 5 => do
-        let d ← HostMFfi.decodeDecl fs[modeOff]!
-        runGo { ctx with declared := .cons d ctx.declared } code formats source mode frames
+        let d ← decodeCoreDecl fs[modeOff]!
+        unless declClosed d.decl do
+          .error "Elab.HostM.declareCore: the core declaration has open metavariables"
+        runGo cb { ctx with base := d.afterBase } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
       | 7 => do
-        let a ← HostMFfi.checkNat fs[modeOff]!
-        let b ← HostMFfi.checkNat fs[modeOff + 1]!
-        let eq ← match runSt ctx.st do
-          let ta ← Elab.reify ctx.handles (.obj 7 #[.nat a]) 0
-          let tb ← Elab.reify ctx.handles (.obj 7 #[.nat b]) 0
-          Wiz.unify 0 (← Wiz.evalIn {} ta) (← Wiz.evalIn {} tb)
+        let ty ← decodeTy fs[modeOff]!
+        let a ← decodeTm fs[modeOff + 1]!
+        let b ← decodeTm fs[modeOff + 2]!
+        let (eq, ctx') ← match runSt ctx do
+          ensureNoMVars ty.term
+          ensureNoMVars a.ty
+          ensureNoMVars a.term
+          ensureNoMVars b.ty
+          ensureNoMVars b.term
+          let tv ← evalIn {} ty.term
+          let aty ← evalIn {} a.ty
+          let bty ← evalIn {} b.ty
+          Wiz.unify 0 tv aty
+          Wiz.unify 0 tv bty
+          let av ← evalIn {} a.term
+          let bv ← evalIn {} b.term
+          Wiz.unify 0 av bv
           pure true
         with
-        | .error _ => pure false
-        | .ok r => pure r
-        runGo ctx code formats source mode frames (apply code fs[modeOff + 2]! (HostMFfi.encBool eq))
+        | .error _ => pure (false, ctx)
+        | .ok (r, ctx') => pure (r, ctx')
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! (HostMFfi.encBool eq))
       | 3 => do
         let stx ← HostMFfi.decodeStx fs[modeOff]!
         let sps := HostMFfi.encodeSpans (spansOf stx)
-        runGo ctx code formats source mode frames (apply code fs[modeOff + 1]! sps)
+        runGo cb ctx code formats source mode frames (apply code fs[modeOff + 1]! sps)
       | 6 => do
         let n := ctx.next
-        runGo { ctx with next := Nat.succ n } code formats source mode frames
+        runGo cb { ctx with next := Nat.succ n } code formats source mode frames
           (apply code fs[modeOff + 1]! (.nat n))
       | 8 => do
         let key ← HostMFfi.decodeString fs[modeOff]!
         let val := match key with
           | "pp.notation" =>
-            if ctx.st.globals.pp.useNotation then .obj 1 #[Wiz.Elab.encodeString "true"]
+            if ctx.base.globals.pp.useNotation then .obj 1 #[Wiz.Elab.encodeString "true"]
             else .obj 1 #[Wiz.Elab.encodeString "false"]
           | "pp.all" =>
-            if ctx.st.globals.pp.useNotation then .obj 1 #[Wiz.Elab.encodeString "false"]
+            if ctx.base.globals.pp.useNotation then .obj 1 #[Wiz.Elab.encodeString "false"]
             else .obj 1 #[Wiz.Elab.encodeString "true"]
           | _ => .obj 0 #[]
-        runGo ctx code formats source mode frames (apply code fs[modeOff + 1]! val)
+        runGo cb ctx code formats source mode frames (apply code fs[modeOff + 1]! val)
       | 9 => do
         let sev ← severityName fs[modeOff]!
         let msg ← HostMFfi.decodeString fs[modeOff + 1]!
-        runGo { ctx with messages := List.append ctx.messages (.cons (sev, msg) .nil) }
+        runGo cb { ctx with messages := List.append ctx.messages (.cons (sev, msg) .nil) }
           code formats source mode frames (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
       | 10 => do
         let stx ← HostMFfi.decodeStx fs[modeOff]!
-        let tag ← HostMFfi.decodeTy fs[modeOff + 1]!
-        let (expr, hs) ← elaborateBase ctx.st tag stx
-        let tm := Wiz.Elab.mkCon 0 [expr]
-        runGo { ctx with handles := hs } code formats source mode frames
-          (apply code fs[modeOff + 2]! tm)
+        let ty ← decodeTy fs[modeOff + 1]!
+        let (tm, ctx') ← elaborateAt ctx ty stx
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeTm tm))
       | 11 => do
-        let tag ← HostMFfi.decodeTy fs[modeOff]!
-        let exprR ← HostMFfi.decodeTmExpr fs[modeOff + 1]!
-        let (expr, hs) ← evalBase ctx tag exprR
-        let val := Wiz.Elab.mkCon 0 [expr]
-        runGo { ctx with handles := hs } code formats source mode frames
-          (apply code fs[modeOff + 2]! val)
+        let ty ← decodeTy fs[modeOff]!
+        let t ← decodeTm fs[modeOff + 1]!
+        let (v, ctx') ← evaluateAt ctx ty t
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeVal v))
       | 12 => do
         let stx ← HostMFfi.decodeStx fs[modeOff]!
-        let (tag, expr, hs) ← inferBase ctx.st stx
-        -- the dependent pair `(ty : Ty) × Tm ty`: the `Ty` code, then the `Tm`
-        let pair := Wiz.Elab.mkCon 0
-          [HostMFfi.encodeBaseTy tag, Wiz.Elab.mkCon 0 [expr]]
-        runGo { ctx with handles := hs } code formats source mode frames
+        let (term, tyTerm, ctx') ← inferTerm ctx stx
+        let ty : HostRef.TyRef R := { term := tyTerm }
+        let tm : HostRef.TmRef R := { term := term, ty := tyTerm }
+        let pair := Wiz.Elab.mkCon 0 [encodeTy ty, encodeTm tm]
+        runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 1]! pair)
       | 13 =>
         -- the trampoline: run the callee `HostMRes` chain, then the caller's continuation
         let callee := apply code fs[callOff]! fs[callOff + 1]!
-        runGo ctx code formats source 1 (Frame.mk fs[callOff + 2]! mode :: frames) callee
+        runGo cb ctx code formats source 1 (Frame.mk fs[callOff + 2]! mode :: frames) callee
+      | 14 => do
+        let n := ctx.nextLevel
+        let lvl : HostRef.LevelRef := { level := .param s!"__hostLevel{n}" }
+        runGo cb { ctx with nextLevel := Nat.succ n } code formats source mode frames
+          (apply code fs[modeOff]! (encodeLevel lvl))
+      | 15 => do
+        let u ← decodeLevel fs[modeOff]!
+        let ty : HostRef.TyRef R := { term := .sort u.level, sort? := some (.succ u.level) }
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! (encodeTy ty))
+      | 16 => do
+        let ty ← decodeTy (R := R) fs[modeOff]!
+        let t ← decodeTm fs[modeOff + 1]!
+        let (ok, ctx') ← match runSt ctx do
+          ensureNoMVars ty.term
+          ensureNoMVars t.ty
+          let tv ← evalIn {} ty.term
+          let tty ← evalIn {} t.ty
+          Wiz.unify 0 tv tty
+          pure true
+        with
+        | .error _ => pure (false, ctx)
+        | .ok (r, ctx') => pure (r, ctx')
+        unless ok do
+          .error "Elab.HostM.tmType: the term does not have the requested type"
+        let ty' : HostRef.TyRef R := { term := t.ty, sort? := t.sort? }
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeTy ty'))
+      | 17 => do
+        let ty ← decodeTy fs[modeOff]!
+        let v ← decodeVal fs[modeOff + 1]!
+        let (e, ctx') ← valExprAt ctx ty v
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! e)
+      | 18 => do
+        let stx ← HostMFfi.decodeStx fs[modeOff]!
+        let (answer, ctx') ← cb.command ctx stx
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 19 => do
+        let stx ← HostMFfi.decodeStx fs[modeOff]!
+        let (answer, ctx') ← cb.expand ctx stx
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
 
-/-- Interpret a `HostM` value from `ctx` on the work loop (mode 0). -/
-def runHostMIn (ctx : HostCtx R) (code : Code) (formats source : RVal) (v : RVal) :
-    Except String (RVal × HostCtx R) :=
-  runGo ctx code formats source 0 [] v
+/-- The work-loop entry with explicit command callbacks. -/
+def runHostMInWith (cb : HostCallbacks R) (ctx : HostEnv R)
+    (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostEnv R) :=
+  runGo cb ctx code formats source 0 [] v
 
 /-- Interpret a `HostMRes` value on the work loop (mode 1); the callee entry. -/
-def runHostMRes (ctx : HostCtx R) (code : Code) (formats source : RVal) (v : RVal) :
-    Except String (RVal × HostCtx R) :=
-  runGo ctx code formats source 1 [] v
+def runHostMResWith (cb : HostCallbacks R) (ctx : HostEnv R)
+    (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostEnv R) :=
+  runGo cb ctx code formats source 1 [] v
+
+/-- The runner for a context that does not supply command elaboration (the test DSL's
+expectation handlers): typed command requests fail with named errors. -/
+def unavailableCallbacks (R : Type) : HostCallbacks R :=
+  { command := fun _ _ => .error "Elab.HostM.elabCommandStx is unavailable in this host context"
+    expand := fun _ _ => .error "Elab.HostM.expandCommandStx is unavailable in this host context" }
+
+/-- Interpret a `HostM` value from `ctx` on the work loop (mode 0). -/
+def runHostMInForTest (ctx : HostEnv R) (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostEnv R) :=
+  runHostMInWith (unavailableCallbacks R) ctx code formats source v
+
+/-- Interpret a `HostMRes` value on the work loop (mode 1); the callee entry. -/
+def runHostMResForTest (ctx : HostEnv R) (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostEnv R) :=
+  runHostMResWith (unavailableCallbacks R) ctx code formats source v
 
 /-- Interpret a `HostM` value with no elaborator state: the formatter's requests
 (`formats`/`source`) and `pure`. A typed request in this mode says it needs the host
 state rather than inventing one. -/
 def runHostM (R : Type) [QRig R] [DecidableEq R] [ToString R] [QuantitySyntax R]
     (code : Code) (formats source : RVal) (v : RVal) : Except String RVal :=
-  match runHostMIn (R := R) ({} : HostCtx R) code formats source v with
+  match runHostMInWith (unavailableCallbacks R) ({} : HostEnv R) code formats source v with
   | .error e => .error e
   | .ok (r, _) => .ok r
 
@@ -2386,7 +2567,7 @@ def runTestHandler (s : CommandState R) (handlerStx : Syntax) (output : RVal) :
     | .ok (code, e, []) =>
       let fn := run code [] e
       let hostM := apply code fn output
-      match HostM.runHostMIn { st := s } code (Wiz.Elab.mkCon 0 [])
+      match HostM.runHostMInForTest (R := R) { base := s.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
           (HostMFfi.encodeSource s.source) hostM with
       | .error e => .error e
       | .ok (res, _) => decodeTestResult res
@@ -3341,7 +3522,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
                 report .warning nr.info s!"{name} is accepted on the strength of native evaluation (--trust-native, {v.steps} steps), not checked by the kernel: its proof is the axiom {ax}, which `#print axioms` lists for everything that uses {name}"
         | _ => report .error nr.info "native_refl proves an equation `a = b`; this type is not one"
     else match runElabS (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) (smt := { s.smt with trustNative := s.trustNative, nativeFuel := s.nativeFuel }) (smtDecl := name) s.globals (elabDeclTerms binders typeStx valStx cmd.info (declName? := some (name, (cmd.getArg 1).info, declInsertAt cmd))) levelParams with
-      | (.ok ((ty, val), sides), hv) =>
+      | (.ok ((ty, val), sides, _), hv) =>
         addInfos hv
         if sides.isEmpty then addDeclChecked name levelParams ty val (typeWritten := typeStx.isSome)
         else
@@ -5195,5 +5376,173 @@ a proposition is not data (proofs are erased and all its proofs are definitional
             | .error e => (#[], .error e)
           elabExpansion s!"macro {f}" r cmd.info
         | none => report .error cmd.info s!"the command syntax {k} has no meaning: no `macro_rules` (or `attribute [macro {k}] f`) for it is in scope (if one is defined above, it was rejected: see its error)"
+
+
+/-- Compile the Wiz implementation of a command macro / procedural macro (as the
+command elaborator's own helper does). -/
+def commandMetaCodeFor (env : CommandEnv R) (f : Name) (runner : Name := "CommandMacro.run") :
+    Except String Code :=
+  match env.metaCode.get with
+  | .ok c => if c.contains f && c.contains runner then .ok c
+    else (compileReachable env.globals env.builtins [f, runner] (externImpls := false)).mapError
+      (s!"cannot compile {f}: {·}")
+  | .error e => .error e
+
+/-- Encode a list of syntax trees as the `Elab.Stx` runtime list (nil tag 0, cons tag 1). -/
+def encodeStxList : List Syntax → RVal
+  | [] => .obj 0 #[]
+  | x :: xs => .obj 1 #[HostMFfi.encodeStx x, encodeStxList xs]
+
+/-- Encode a `CommandExpansion`: `concrete` is tag 0, `expanded` is tag 1 with a list. -/
+def encodeCommandExpansion : Option (List Syntax) → RVal
+  | none => .obj 0 #[]
+  | some cmds => .obj 1 #[encodeStxList cmds]
+
+/-- Parse the source a command macro produced, positioning each parsed command at the
+macro's marked spans and reporting any parse error as a HostM message. -/
+def parseMacroSource (cmd : Syntax) (info : SourceInfo) (spans : Array Elab.MarkSpan)
+    (who text : String) (tables : ParserTables) : List Syntax × List (String × String) :=
+  let chars := text.toList.toArray
+  let rec go (fuel pos : Nat) (acc : List Syntax) (msgs : List (String × String)) :
+      List Syntax × List (String × String) :=
+    match fuel with
+    | 0 => (acc.reverse, msgs.reverse)
+    | n + 1 =>
+      if skipWs chars pos >= chars.size then (acc.reverse, msgs.reverse)
+      else match parseCommand chars tables pos with
+      | .ok (stx, stop) =>
+        let stx := Elab.locateMarked cmd info spans stx
+        go n stop (stx :: acc) msgs
+      | .error e =>
+        (acc.reverse, msgs.reverse ++
+          [("error", s!"{who}: the generated source does not parse: {e.render text}\n{text}")])
+  go (chars.size + 1) 0 [] []
+
+/-- Interpret a command macro's output pseudo-commands: diagnostics become HostM
+messages, `macro.source` is parsed into commands, and ordinary commands are returned in
+order for the lazy work loop. -/
+def expandMacroCmds (cmd : Syntax) (who : String) (h : HostM.HostEnv R)
+    (cmds : Array Syntax) : HostM.HostEnv R × List Syntax :=
+  let rec go (cs : List Syntax) (h : HostM.HostEnv R) (acc : List Syntax) :
+      HostM.HostEnv R × List Syntax :=
+    match cs with
+    | [] => (h, acc)
+    | c :: rest =>
+      let info := Elab.pathInfo cmd (c.getArg 0)
+      let (text, spans) := Elab.stripMarks (Elab.atomText (c.getArg 1))
+      match c.kind with
+      | "macro.error" => go rest { h with messages := h.messages ++ [("error", text)] } acc
+      | "macro.info" => go rest { h with messages := h.messages ++ [("info", text)] } acc
+      | "macro.source" =>
+        let (parsed, msgs) := parseMacroSource cmd info spans who text h.base.tables
+        go rest { h with messages := h.messages ++ msgs } (acc ++ parsed)
+      | _ => go rest h (acc ++ [c])
+  go cmds.toList h []
+
+/-- One lazy command-expansion step: try syntax macro rules, command macros, then
+procedural macros. `none` means the syntax is concrete and ready for core elaboration;
+`some cmds` means the macro expanded to those commands (possibly empty for a diagnostic
+or no-op macro). -/
+def expandCommandStxAt (h : HostM.HostEnv R) (cmd : Syntax) :
+    Except String (RVal × HostM.HostEnv R) := do
+  match Elab.expandMacroRule? h.base.macros cmd h.base.nextScope with
+  | some (cmd', _rule) =>
+    let h' := { h with base := { h.base with nextScope := h.base.nextScope + 1 } }
+    pure (encodeCommandExpansion (some [cmd']), h')
+  | none =>
+    match h.base.cmdMacros.lookup cmd.kind with
+    | some f =>
+      let code ← commandMetaCodeFor h.base f
+      let (traces, r) := Elab.runCommandMacro code f cmd h.base.nextScope (macroEnv h.base.globals)
+      let h1 := { h with messages := h.messages ++ traces.toList.map fun t => ("info", t) }
+      match r with
+      | .error e =>
+        pure (encodeCommandExpansion (some []),
+          { h1 with messages := h1.messages ++ [("error", s!"macro {f}: {e}")] })
+      | .ok (cmds, next) =>
+        let h2 := { h1 with base := { h1.base with nextScope := next } }
+        let (h3, out) := expandMacroCmds cmd s!"macro {f}" h2 cmds
+        pure (encodeCommandExpansion (some out), h3)
+    | none =>
+      match h.base.procMacros.lookup cmd.kind with
+      | some f =>
+        let code ← commandMetaCodeFor h.base f "Macro.run"
+        let (traces, r) := Elab.runProcMacro code f cmd h.base.nextScope (macroEnv h.base.globals)
+        let h1 := { h with messages := h.messages ++ traces.toList.map fun t => ("info", t) }
+        match r with
+        | .error e =>
+          pure (encodeCommandExpansion (some []),
+            { h1 with messages := h1.messages ++ [("error", s!"macro {f}: {e}")] })
+        | .ok (out, next) =>
+          let h2 := { h1 with base := { h1.base with nextScope := next } }
+          pure (encodeCommandExpansion (some [out]), h2)
+      | none => pure (encodeCommandExpansion none, h)
+
+/-- A `CommandEnv` as a fresh `CommandState` with default session fields: the starting
+point of one command inside a HostM run. -/
+def commandStateOfEnv (e : CommandEnv R) : CommandState R :=
+  { toCommandEnv := e }
+
+/-- Encode a Wiz `List` of opaque host references as runtime constructor values. -/
+def encodeCoreDeclList : List RVal → RVal
+  | [] => .obj 0 #[]
+  | x :: xs => .obj 1 #[x, encodeCoreDeclList xs]
+
+/-- The host implementation of `ElabCommandStx`: run the existing command elaborator on
+a snapshot of the HostM base environment, collect the newly added core declarations in
+dependency order, and package each with the incremental base snapshot that declaring it
+produces. Messages from the command are appended to the HostM environment. If the
+command adds no declarations, its final environment is committed immediately. -/
+def elabCommandStxAt (h : HostM.HostEnv R) (cmd : Syntax) :
+    Except String (RVal × HostM.HostEnv R) := do
+  let cmd := prefixDeclName h.base.globals.namespacePrefix cmd
+  let start : CommandState R := commandStateOfEnv h.base
+  let s : CommandState R := (elabCommand cmd).run start |>.2
+  let added := s.globals.order.filter fun n => !h.base.globals.contains n
+  let newDecls := (added.filterMap fun n => s.globals.find? n).toList
+  for d in newDecls do
+    unless HostM.declClosed d do
+      throw s!"elabCommand: declaration {d.name} has open metavariables"
+  let rec steps (ds : List (Decl R)) (g : Globals R) : List (Decl R × CommandEnv R) :=
+    match ds with
+    | [] => []
+    | d :: rest =>
+      let g' := g.insert d
+      match rest with
+      | [] => [(d, s.toCommandEnv)]
+      | _ => (d, { h.base with globals := g' }) :: steps rest g'
+  let baseDecls := steps newDecls h.base.globals
+  let coreDecls := baseDecls.map fun (d, after) =>
+    HostM.encodeCoreDecl ({ decl := d, afterBase := after } : HostRef.CoreDeclRef R)
+  let sevName : Severity → String
+    | .info => "info"
+    | .warning => "warning"
+    | .error => "error"
+  let msgs := s.messages.toList.map fun m => (sevName m.severity, m.text)
+  let h' := { h with
+    base := if newDecls.isEmpty then s.toCommandEnv else h.base
+    messages := h.messages ++ msgs }
+  pure (encodeCoreDeclList coreDecls, h')
+
+namespace HostM
+
+/-- The public runner: answers every HostM request, including command syntax elaboration
+through the existing host command elaborator. -/
+def runHostMInCallbacks (R : Type) [QRig R] [DecidableEq R] [ToString R] [QuantitySyntax R] : HostCallbacks R :=
+  { command := fun h cmd => elabCommandStxAt h cmd
+    expand := fun h cmd => expandCommandStxAt h cmd }
+
+/-- The public runner: answers every HostM request, including lazy command syntax
+expansion/macro expansion and core declaration elaboration. -/
+def runHostMIn (ctx : HostEnv R) (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostEnv R) :=
+  runHostMInWith (runHostMInCallbacks R) ctx code formats source v
+
+/-- Interpret a `HostMRes` value on the work loop (mode 1) with command elaboration. -/
+def runHostMRes (ctx : HostEnv R) (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostEnv R) :=
+  runHostMResWith (runHostMInCallbacks R) ctx code formats source v
+
+end HostM
 
 end Wiz

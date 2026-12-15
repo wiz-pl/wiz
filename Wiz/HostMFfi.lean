@@ -31,12 +31,12 @@ when their requests get a consumer).
     Elab.Format:  structure: kind | cat | leading | prec | lhsPrec | descr | raw
     Elab.StxF:   0 missing | 1 atom | 2 ident | 3 node | 4 nil | 5 cons
       (`Stx := StxF true`, `StxList := StxF false`; one indexed family, flat tags)
-    Elab.HostM:   0 pure | 1 formats | 2 source | 3 spans | 4 lookup | 5 declare
+    Elab.HostM:   0 pure | 1 formats | 2 source | 3 spans | 4 lookup | 5 declareCore
                   6 freshMeta | 7 unify | 8 option | 9 report
-                  10 elabTm | 11 evalTm | 12 checkTm
-    Elab.Ty:     0 nat | 1 bool | 2 string | 3 unit | 4 pi (2 fields) | 5 host (1)
-    Elab.Tm/Val: one constructor `mk`, tag 0, one field: the reflected `Expr` RVal
-                 (the `reflect`/`reify` encoding in `Wiz/Elab/Tactic.lean`)
+                  10 elabTm | 11 evalTm | 12 checkTm | 13 call
+                  14 freshLevel | 15 sortAt | 16 tmType | 17 valExpr | 18 elabCommandStx
+    Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`,
+               `Elab.Ty`, `Elab.Tm`, `Elab.Val`, `Elab.CoreDecl`
 -/
 
 namespace Wiz.HostMFfi
@@ -185,12 +185,6 @@ end
 /-- The `source` answer. -/
 def encodeSource (s : String) : RVal := encodeString s
 
-/-- A base type code, for the typed-witness first slice (`Elab.Ty.nat/.bool/.string`). -/
-def encodeBaseTy : Nat → RVal
-  | 0 => mkCon 0 []
-  | 1 => mkCon 1 []
-  | _ => mkCon 2 []
-
 /-- One `Elab.Span` (a Wiz structure: a Sigma chain of `start`/`stop`). -/
 def encodeSpan (s : SourceInfo) : RVal := mkStruct [.nat s.start, .nat s.stop]
 
@@ -199,9 +193,10 @@ def encodeSpans (ss : List SourceInfo) : RVal := encList (ss.map encodeSpan)
 
 /-! ## Decoders (the Wiz → host direction)
 
-`elabTm`/`evalTm` take `Elab.Stx`/`Elab.Ty`/`Elab.Tm` values built by Wiz code, so the
-host must read them. These are the inverse of the encoders above, checked field by field
-(the same tags and field counts); a malformed value is a named error, not a wrong term.
+`Elab.Stx` is decoded from the deep syntax encoding; the typed-witness values are opaque
+host references (`RVal.host`) and need no tag decoder. The syntax decoder is the inverse
+of the encoder above, checked field by field (the same tags and field counts); a malformed
+value is a named error, not a wrong term.
 -/
 
 def decodeString (v : RVal) : Except String String :=
@@ -250,52 +245,6 @@ partial def decodeStxListGo : RVal → Array Syntax → Except String (Array Syn
 end
 
 def decodeStxList (v : RVal) : Except String (Array Syntax) := decodeStxListGo v #[]
-
-/-- Decode a `Elab.Ty` to the tag of a base code (nat/bool/string); the other codes are
-not wired in the first witness slice (unit/pi/host), and saying so is the contract. -/
-def decodeTy (v : RVal) : Except String Nat := do
-  let (t, fs) ← tagOf "Elab.Ty" v
-  match t with
-  | 0 => if fs.isEmpty then pure 0 else .error s!"Elab.Ty.nat: {fs.size} fields, expected 0"
-  | 1 => if fs.isEmpty then pure 1 else .error s!"Elab.Ty.bool: {fs.size} fields, expected 0"
-  | 2 => if fs.isEmpty then pure 2 else .error s!"Elab.Ty.string: {fs.size} fields, expected 0"
-  | 3 => .error "Elab.HostM: the typed witness wires nat, bool and string; unit is not wired"
-  | 4 => .error "Elab.HostM: the typed witness wires nat, bool and string; pi is not wired"
-  | 5 => .error "Elab.HostM: the typed witness wires nat, bool and string; host is not wired"
-  | _ => .error s!"Elab.Ty: unknown constructor tag {t}"
-
-/-- An `Elab.Decl` (a Wiz structure: a pair chain ending in the erased tail). -/
-def decodeDecl (v : RVal) : Except String (String × String × Option String) := do
-  let field (name : String) (v : RVal) : Except String (RVal × RVal) :=
-    match v with
-    | .obj 0 fs => if fs.size == 2 then pure (fs[0]!, fs[1]!)
-      else .error s!"Elab.Decl.{name}: {fs.size} fields, expected a pair"
-    | _ => .error s!"Elab.Decl.{name}: malformed structure (not a pair)"
-  let (name, rest) ← field "name" v
-  let (kind, rest) ← field "kind" rest
-  -- the chain's last component is the singleton tail (a `Unit` or the marker tail), not
-  -- a field: its runtime representation is not part of the `Decl` contract
-  let (ty, _tail) ← field "type" rest
-  let name ← decodeString name
-  let kind ← decodeString kind
-  let ty ← match ty with
-    | .obj 0 fs =>
-      if fs.isEmpty then pure none
-      else .error s!"Elab.Decl.type.none: {fs.size} fields, expected 0"
-    | .obj 1 fs =>
-      if fs.size == 1 then do
-        let s ← decodeString fs[0]!
-        pure (some s)
-      else .error s!"Elab.Decl.type.some: {fs.size} fields, expected 1"
-    | _ => .error "Elab.Decl.type: malformed Option"
-  pure (name, kind, ty)
-
-/-- The reflected `Expr` field of an `Elab.Tm`/`Elab.Val` (one constructor `mk`, tag 0). -/
-def decodeTmExpr (v : RVal) : Except String RVal := do
-  let (t, fs) ← tagOf "Elab.Tm" v
-  if t != 0 then .error s!"Elab.Tm: constructor tag {t}, expected 0 (mk)"
-  else if fs.size != 1 then .error s!"Elab.Tm.mk: {fs.size} fields, expected 1"
-  else pure fs[0]!
 
 /-! ## Validators (the runtime check) -/
 

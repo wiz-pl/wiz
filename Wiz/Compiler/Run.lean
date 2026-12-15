@@ -35,6 +35,21 @@ cache uses) so `runPrim` can name the function instead of "an impossible case". 
 
 initialize globalStackRef : IO.Ref (List Name) ← IO.mkRef []
 
+private unsafe def packHostImpl (tag : String) {α : Type} (a : α) : NonScalar :=
+  unsafeCast (tag, (unsafeCast a : NonScalar))
+
+/-- Pack a host value with a type tag (an opaque host reference, no handle table). -/
+@[implemented_by packHostImpl]
+opaque packHost (tag : String) {α : Type} (a : α) : NonScalar
+
+private unsafe def unpackHostImpl (α : Type) (tag : String) (o : NonScalar) : Option α :=
+  let (t, v) : String × NonScalar := unsafeCast o
+  if t == tag then some (unsafeCast v) else none
+
+/-- Read a host value when its tag matches. -/
+@[implemented_by unpackHostImpl]
+opaque unpackHost (α : Type) (tag : String) (o : NonScalar) : Option α
+
 private unsafe def recordGlobalImpl (n : Name) : Name := unsafeBaseIO do
   let s ← globalStackRef.get
   -- the diagnostic stack keeps the upper layers' names; `String.eq`'s recursive
@@ -96,9 +111,27 @@ inductive RVal where
   panicking and continuing with a default value) so `#eval` reports it and readback
   never prints a value built from `◾` in its place. -/
   | stuck (reason : String)
-  deriving Inhabited
+  /-- an opaque host value: a Lean value tagged by its host type. Wiz code can hold,
+  pass and return it, but cannot inspect or forge it; the Lean runtime manages its
+  lifetime, so no host handle table is needed. -/
+  | host (ty : String) (value : NonScalar)
+
+instance : Inhabited RVal := ⟨.erased⟩
 
 namespace RVal
+
+/-- An opaque host value of type `α`, tagged `ty`. -/
+def mkHost {α : Type} (ty : String) (a : α) : RVal :=
+  .host ty (packHost ty a)
+
+/-- Read an opaque host value of type `α` and tag `ty`; `none` for any other value. -/
+def asHost (ty : String) (α : Type) : RVal → Option α
+  | .host t v => if t == ty then unpackHost α ty v else none
+  | _ => none
+
+def isHost (ty : String) : RVal → Bool
+  | .host t _ => t == ty
+  | _ => false
 
 def arity : PapOp → Nat
   | .delimRec => 6
@@ -126,6 +159,7 @@ def describe : RVal → String
   | .native op _ => s!"the native operation `{op}`"
   | .coit .. | .scofix .. => "a codata value"
   | .stuck m => m
+  | .host t _ => s!"opaque host value `{t}`"
 
 def field (v : RVal) (i : Nat) : RVal :=
   match v with
@@ -513,6 +547,7 @@ def RVal.kindName : RVal → String
   | .coit .. => "coit"
   | .scofix .. => "scofix"
   | .stuck m => s!"stuck ({m})"
+  | .host t _ => s!"host ({t})"
 
 mutual
 

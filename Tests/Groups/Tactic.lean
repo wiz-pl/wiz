@@ -100,17 +100,16 @@ attribute [tactic tactic.dump] dumpTac
 "
 
 
-/-- The typed witness (`elabTm`/`evalTm`) on the three base codes: compile a Wiz reader
-that elaborates and evaluates a term `Stx`, then run it through the host interpreter with
-the elaborator state. `reader` returns the reflected result's shape: a `Nat` literal's
-number, a `Bool` constructor's name, or `opaque` for a string literal (the Wiz `Expr`
-has no string constructor; the handle is what the first slice hands back). -/
+/-- The typed witness (`elabTm`/`evalTm`) on host-issued type references:
+compile a Wiz reader that elaborates and evaluates a term `Stx`, then run it through
+the host interpreter with the environment snapshot. -/
 def checkTypedWitness : IO Unit := do
   let src := "import Elab\n" ++
     "def reader (s : Elab.Stx) (ty : Elab.Ty) : Elab.HostM String := do\n" ++
     "  t ← Elab.elabTmOp s ty;\n" ++
     "  v ← Elab.evalTmOp ty t;\n" ++
-    "  match v.expr with\n" ++
+    "  e ← Elab.valExprOp ty v;\n" ++
+    "  match e with\n" ++
     "  | .lit n => Elab.HostM.pure (Text.Nat.repr n)\n" ++
     "  | .const n => Elab.HostM.pure n\n" ++
     "  | _ => Elab.HostM.pure \"opaque\"\n"
@@ -127,26 +126,29 @@ def checkTypedWitness : IO Unit := do
         throw (IO.userError s!"reader has unerasable declarations: {failed}")
       pure code
   let info : SourceInfo := { start := 0, stop := 2 }
-  let runOne (stx : Syntax) (ty : Nat) (want : String) : IO Unit := do
+  let tyNat : Wiz.HostRef.TyRef ZeroOneMany := { term := .const "Nat" [] }
+  let tyBool : Wiz.HostRef.TyRef ZeroOneMany := { term := .const "Bool" [] }
+  let tyString : Wiz.HostRef.TyRef ZeroOneMany := { term := .const "String" [] }
+  let runOne (stx : Syntax) (ty : Wiz.HostRef.TyRef ZeroOneMany) (want : String) : IO Unit := do
     let arg := Wiz.HostMFfi.encodeStx stx
     match Wiz.HostMFfi.checkStx arg with
     | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
     | .ok () => pure ()
     let f := Wiz.run code [] (.global "reader")
     let f := Wiz.apply code f arg
-    let f := Wiz.apply code f (Wiz.HostMFfi.encodeBaseTy ty)
-    match Wiz.HostM.runHostMIn { st := st } code (Wiz.Elab.mkCon 0 [])
+    let f := Wiz.apply code f (Wiz.HostM.encodeTy ty)
+    match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
         (Wiz.HostMFfi.encodeSource "") f with
     | .error e => throw (IO.userError s!"runHostMIn: {e}")
     | .ok (v, _) => match v.toString? with
       | some s => checkEq want s
       | none => throw (IO.userError s!"the reader returned a non-String (tag {v.tag?})")
   -- nat: the elaborated `natLit` reflects to `Expr.lit`; evalTm reifies, whnfs, reflects
-  runOne (.node info "term.num" #[.node info "num" #[.atom info "42"]]) 0 "42"
+  runOne (.node info "term.num" #[.node info "num" #[.atom info "42"]]) tyNat "42"
   -- bool: the type-directed reflect (`reflectT`) encodes the constructor by name
-  runOne (.node info "term.ident" #[.ident info "Bool.true"]) 1 "Bool.true"
+  runOne (.node info "term.ident" #[.ident info "Bool.true"]) tyBool "Bool.true"
   -- string: the literal has no `Expr` constructor, so the value is an opaque handle
-  runOne (.node info "term.str" #[.node info "str" #[.atom info "hi"]]) 2 "opaque"
+  runOne (.node info "term.str" #[.node info "str" #[.atom info "hi"]]) tyString "opaque"
 
 
 /-- The hybrid trampoline: a `HostM` caller `call`s a `HostMRes` callee and the callee
@@ -173,7 +175,7 @@ def checkTrampoline : IO Unit := do
         throw (IO.userError s!"top has unerasable declarations: {failed}")
       pure code
   let f := Wiz.run code [] (.global "top")
-  match Wiz.HostM.runHostMIn { st := st } code (Wiz.Elab.mkCon 0 [])
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
       (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMIn: {e}")
   | .ok (v, _) => match v with
@@ -188,7 +190,8 @@ def checkInference : IO Unit := do
     "def reader (s : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  t ← Elab.checkTmOp s;\n" ++
     "  v ← Elab.evalTmOp t.1 t.2;\n" ++
-    "  match v.expr with\n" ++
+    "  e ← Elab.valExprOp t.1 v;\n" ++
+    "  match e with\n" ++
     "  | .lit n => Elab.HostM.pure n\n" ++
     "  | _ => Elab.HostM.pure 0\n"
   let mods ← Module.loadClosure ["lib"] src
@@ -211,13 +214,65 @@ def checkInference : IO Unit := do
   | .ok () => pure ()
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f arg
-  match Wiz.HostM.runHostMIn { st := st } code (Wiz.Elab.mkCon 0 [])
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
       (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMIn: {e}")
   | .ok (v, _) => match v with
     | .nat 42 => pure ()
     | _ => throw (IO.userError s!"checkTm returned {v.tag?} (expected Nat 42)")
 
+
+/-- Opaque host references and retained metadata: infer a list length (creating and
+solving an implicit metavariable), ask `tmType` for its type reference, elaborate a second
+numeral at that reference, evaluate and read it back; also obtain two fresh universe
+levels and their `Sort` types. The returned env must retain the metavariables made by
+the earlier request. -/
+def checkHostRefs : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (s1 s2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  p ← Elab.checkTmOp s1;\n" ++
+    "  ty ← Elab.tmTypeOp p.1 p.2;\n" ++
+    "  t ← Elab.elabTmOp s2 ty;\n" ++
+    "  v ← Elab.evalTmOp ty t;\n" ++
+    "  e ← Elab.valExprOp ty v;\n" ++
+    "  u ← Elab.freshLevelOp;\n" ++
+    "  u2 ← Elab.freshLevelOp;\n" ++
+    "  st1 ← Elab.sortAtOp u;\n" ++
+    "  st2 ← Elab.sortAtOp u2;\n" ++
+    "  match e with\n" ++
+    "  | .lit n => Elab.HostM.pure n\n" ++
+    "  | _ => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"host refs source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let num (n : String) : Syntax := .node info "term.num" #[.node info "num" #[.atom info n]]
+  let ident (n : String) : Syntax := .node info "term.ident" #[.ident info n]
+  let app (f : Syntax) (args : Array Syntax) : Syntax :=
+    .node info "term.app" #[f, .node info "null" args]
+  -- `List.length (List.cons 42 List.nil)`: inferring it creates and solves the implicit
+  -- element-type metavariable, so the updated env must carry metavariable state.
+  let withMeta := app (ident "List.length") #[app (ident "List.cons") #[num "42", ident "List.nil"]]
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f (Wiz.HostMFfi.encodeStx withMeta)
+  let f := Wiz.apply code f (Wiz.HostMFfi.encodeStx (num "42"))
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 42 =>
+      unless hs.metaState.metas.size > 0 do
+        throw (IO.userError "the HostM continuation did not preserve metavariable state")
+    | _ => throw (IO.userError s!"host refs reader returned {v.tag?} (expected Nat 42)")
 
 /-- The command-level state requests: `spans` (the term's ranges), `freshMeta` (0, 1),
 `report` (`info` "hello") and `option` (`pp.notation`); the reader returns the sum of the
@@ -254,7 +309,7 @@ def checkCommands : IO Unit := do
   | .ok () => pure ()
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f arg
-  match Wiz.HostM.runHostMIn { st := st } code (Wiz.Elab.mkCon 0 [])
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
       (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMIn: {e}")
   | .ok (v, hs) =>
@@ -267,20 +322,24 @@ def checkCommands : IO Unit := do
     checkEq 2 hs.next
 
 
-/-- The remaining command-level requests: `lookup` finds a kernel definition, `declare`
-stages one that `lookup` then sees, and `unify` compares two `Tm` handles definitionally
-(1 vs 1 true, 1 vs 2 false). The handles are seeded by the case (a `Tm` is the run's). -/
+/-- The remaining command-level requests: `lookup` finds a kernel definition, command
+elaboration submits core declarations through `declareCore` that `lookup` then sees,
+and `unify` compares two elaborated terms at a host type definitionally (1 vs 1 true,
+1 vs 2 false). -/
 def checkQueries : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (s : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (ty : Elab.Ty) (cmd : Elab.Stx) (s1 s2 s3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  d ← Elab.lookupOp \"Nat.add\";\n" ++
-    "  Elab.declareOp (Elab.Decl.mk \"Probe.x\" \"def\" .none);\n" ++
+    "  Elab.elabCommand cmd;\n" ++
     "  e ← Elab.lookupOp \"Probe.x\";\n" ++
-    "  t ← Elab.unifyOp 0 1;\n" ++
-    "  u ← Elab.unifyOp 0 2;\n" ++
+    "  t1 ← Elab.elabTmOp s1 ty;\n" ++
+    "  t2 ← Elab.elabTmOp s2 ty;\n" ++
+    "  t3 ← Elab.elabTmOp s3 ty;\n" ++
+    "  u1 ← Elab.unifyOp ty t1 t2;\n" ++
+    "  u2 ← Elab.unifyOp ty t1 t3;\n" ++
     "  let v := (match d with\n" ++
     "    | .some _ => (match e with\n" ++
-    "      | .some _ => (if t then (if u then 0 else 4) else 0)\n" ++
+    "      | .some _ => (if u1 then (if u2 then 0 else 4) else 0)\n" ++
     "      | .none => 0)\n" ++
     "    | .none => 0);\n" ++
     "  Elab.HostM.pure v\n"
@@ -296,11 +355,25 @@ def checkQueries : IO Unit := do
       unless failed.isEmpty do
         throw (IO.userError s!"reader has unerasable declarations: {failed}")
       pure code
-  let handles : Array (Term ZeroOneMany × Nat) :=
-    #[(Term.natLit 1, 0), (Term.natLit 1, 0), (Term.natLit 2, 0)]
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let stxOf (n : String) : Wiz.RVal :=
+    Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info n]])
+  let cmdText := "def Probe.x : Nat := 41"
+  let cmd ← match parseCommand cmdText.toList.toArray st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse Probe.x command: {e.render cmdText}")
+    | .ok (cmd, _) => pure cmd
+  let cmdArg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx cmdArg with
+  | .error e => throw (IO.userError s!"the command Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let tyNat : Wiz.HostRef.TyRef ZeroOneMany := { term := .const "Nat" [] }
   let f := Wiz.run code [] (.global "reader")
-  let f := Wiz.apply code f (Wiz.Elab.mkCon 0 [])
-  match Wiz.HostM.runHostMIn { st := st, handles := handles } code (Wiz.Elab.mkCon 0 [])
+  let f := Wiz.apply code f (Wiz.HostM.encodeTy tyNat)
+  let f := Wiz.apply code f cmdArg
+  let f := Wiz.apply code f (stxOf "1")
+  let f := Wiz.apply code f (stxOf "1")
+  let f := Wiz.apply code f (stxOf "2")
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
       (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMIn: {e}")
   | .ok (v, _) => match v with
@@ -765,6 +838,7 @@ def tacticGroup : Group where
     { name := "(typed witness) elabTm/evalTm: nat, bool and string literals cross the HostM boundary", run := fun _ => checkTypedWitness },
     { name := "(trampoline) call: a HostM caller and nested HostMRes callees change the result code", run := fun _ => checkTrampoline },
     { name := "(typed witness) checkTm: inference returns the dependent pair and evalTm consumes it", run := fun _ => checkInference },
+    { name := "(typed witness) host refs: tmType re-elaborates, freshLevel/sortAt answer", run := fun _ => checkHostRefs },
     { name := "(command state) spans, freshMeta, report and option cross the HostM boundary", run := fun _ => checkCommands },
     { name := "(command state) lookup, declare and unify answer from the kernel", run := fun _ => checkQueries }
   ]
