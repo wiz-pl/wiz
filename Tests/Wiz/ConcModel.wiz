@@ -1,0 +1,151 @@
+import Test
+import Conc
+import Deriving
+
+-- `lib/Conc.wiz` (stage 32, docs/stages/32-conc-model.md): the `Conc` effect over
+-- `Eff1`, the pure scheduler, the stateless model checker, and the round-robin
+-- proofs. Migrated from Tests/Groups/ConcModel.lean.
+set_option test.runner true
+
+test "the library checks, and the scheduler, the checker and the proofs use no axiom"
+    impl both expect (Test.expectOutput "'Conc.run' does not depend on any axioms\n'Conc.check' does not depend on any axioms\n'Conc.pick_rr_progress' does not depend on any axioms\n'Conc.pick_ready' does not depend on any axioms")
+  #print axioms Conc.run
+  #print axioms Conc.check
+  #print axioms Conc.pick_rr_progress
+  #print axioms Conc.pick_ready
+end
+
+test "a correct counter: round-robin returns 2, and so does every interleaving (no deadlock either)"
+    impl both expect (Test.expectOutput "\"done 2\"\n\"ok: 39 runs, every interleaving\"\n\"ok: 39 runs, every interleaving\"")
+  def worker (c : Conc.MVar) : Conc Nat Unit := do
+    v ← Conc.take c;
+    Conc.put c (Nat.succ v)
+  def counter : Conc Nat Nat := do
+    c ← Conc.newMVarWith 0;
+    d1 ← Conc.newMVar;
+    d2 ← Conc.newMVar;
+    Conc.fork (do worker c; Conc.put d1 0);
+    Conc.fork (do worker c; Conc.put d2 0);
+    Conc.take d1;
+    Conc.take d2;
+    Conc.take c
+  #eval Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 100 counter).outcome
+  #eval Conc.Report.show Text.Nat.repr (Conc.check (Conc.Cfg.mk 0 100 1000) counter (Conc.returns (fun v => Nat.beq v 2)))
+  #eval Conc.Report.show Text.Nat.repr (Conc.findDeadlock (Conc.Cfg.mk 0 100 1000) counter)
+end
+
+test "a lost update: round-robin returns 2, the checker finds a run that returns 1, and its script replays it"
+    impl both expect (Test.expectOutput "\"done 2\"\n\"failed on run 5: done 1\\nscript [0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\\n0: newMVar m0\\n0: put m0 0\\n0: newMVar m1\\n0: newMVar m2\\n0: fork 1\\n0: fork 2\\n2: yield\\n2: yield\\n2: yield\\n1: take m0 = 0\\n2: yield\\n1: put m0 0\\n2: take m0 = 0\\n2: put m0 0\\n1: take m0 = 0\\n1: put m0 1\\n2: take m0 = 1\\n1: put m1 0\\n1: exit\\n0: take m1 = 0\\n2: put m0 1\\n2: put m2 0\\n2: exit\\n0: take m2 = 0\\n0: take m0 = 1\\n0: return 1\"\n\"done 1\"")
+  def incr (c : Conc.MVar) : Conc Nat Unit := do
+    v ← Conc.read c;
+    Conc.take c;
+    Conc.put c (Nat.succ v)
+  def pause : Nat → Conc Nat Unit
+    | .zero => Conc.ret ()
+    | .succ n => Conc.andThen Conc.yield (pause n)
+  def lostUpdate : Conc Nat Nat := do
+    c ← Conc.newMVarWith 0;
+    d1 ← Conc.newMVar;
+    d2 ← Conc.newMVar;
+    Conc.fork (do incr c; Conc.put d1 0);
+    Conc.fork (do pause 4; incr c; Conc.put d2 0);
+    Conc.take d1;
+    Conc.take d2;
+    Conc.take c
+  #eval Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 100 lostUpdate).outcome
+  #eval Conc.Report.show Text.Nat.repr (Conc.check (Conc.Cfg.mk 0 100 1000) lostUpdate (Conc.returns (fun v => Nat.beq v 2)))
+  #eval Conc.Outcome.show Text.Nat.repr (Conc.run 0 100 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 1 (.cons 1 .nil))))))))) lostUpdate).outcome
+end
+
+test "a deadlock (lock-order inversion): round-robin finishes, findDeadlock finds the cycle, and its script replays it"
+    impl both expect (Test.expectOutput "\"done 0\"\n\"failed on run 19: deadlock (blocked: 0, 1)\\nscript [0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1]\\n0: newMVar m0\\n0: put m0 0\\n0: newMVar m1\\n0: put m1 0\\n0: newMVar m2\\n0: fork 1\\n0: take m0 = 0\\n1: yield\\n1: yield\\n1: yield\\n1: take m1 = 0\"\n\"deadlock (blocked: 0, 1)\"")
+  def pause : Nat → Conc Nat Unit
+    | .zero => Conc.ret ()
+    | .succ n => Conc.andThen Conc.yield (pause n)
+  def lockOrder : Conc Nat Nat := do
+    a ← Conc.newMVarWith 0;
+    b ← Conc.newMVarWith 0;
+    d ← Conc.newMVar;
+    Conc.fork (do pause 3; x ← Conc.take b; y ← Conc.take a; Conc.put a y; Conc.put b x; Conc.put d 0);
+    x ← Conc.take a;
+    y ← Conc.take b;
+    Conc.put b y;
+    Conc.put a x;
+    Conc.take d
+  #eval Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 100 lockOrder).outcome
+  #eval Conc.Report.show Text.Nat.repr (Conc.findDeadlock (Conc.Cfg.mk 0 100 1000) lockOrder)
+  #eval Conc.Outcome.show Text.Nat.repr (Conc.run 0 100 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 0 (.cons 1 (.cons 1 (.cons 1 .nil))))))))))) lockOrder).outcome
+end
+
+test "round-robin interleaves yields; the step bound and the run bound make a report bounded"
+    impl both expect (Test.expectOutput "\"done 0\\nscript [0, 0, 0, 0, 0, 0, 0, 0]\\n0: fork 1\\n1: yield\\n0: fork 2\\n1: yield\\n1: exit\\n2: yield\\n0: yield\\n2: yield\\n2: exit\\n0: yield\\n0: return 0\"\n\"out of fuel\"\n\"ok: 33 runs, bounded\"\n\"ok: 50 runs, bounded\"\n\"ok: 103 runs, every interleaving\"")
+  def spin : Nat → Conc Nat Unit
+    | .zero => Conc.ret ()
+    | .succ n => Conc.andThen Conc.yield (spin n)
+  def three : Conc Nat Nat := do
+    Conc.fork (spin 2);
+    Conc.fork (spin 2);
+    spin 2;
+    Conc.ret 0
+  #eval Conc.Res.show Text.Nat.repr (Conc.runRR 0 100 three)
+  #eval Conc.Outcome.show Text.Nat.repr (Conc.runRR 0 5 three).outcome
+  #eval Conc.Report.show Text.Nat.repr (Conc.check (Conc.Cfg.mk 0 5 1000) three (Conc.returns (fun v => .true)))
+  #eval Conc.Report.show Text.Nat.repr (Conc.check (Conc.Cfg.mk 0 100 50) three (Conc.returns (fun v => .true)))
+  #eval Conc.Report.show Text.Nat.repr (Conc.check (Conc.Cfg.mk 0 100 1000) three (Conc.returns (fun v => .true)))
+end
+
+test "main returning ends the run (a blocked child is killed); main blocked on its own MVar is a deadlock"
+    impl both expect (Test.expectOutput "\"done 5\\nscript [0, 0]\\n0: newMVar m0\\n0: fork 1\\n0: return 5\"\n\"deadlock (blocked: 0)\\nscript [0]\\n0: newMVar m0\"")
+  def orphan : Conc Nat Nat := do
+    m ← Conc.newMVar;
+    Conc.fork (do v ← Conc.take m; Conc.put m v);
+    Conc.ret 5
+  #eval Conc.Res.show Text.Nat.repr (Conc.runRR 0 100 orphan)
+  def selfLock : Conc Nat Nat := do
+    m ← Conc.newMVar;
+    Conc.take m
+  #eval Conc.Res.show Text.Nat.repr (Conc.runRR 0 100 selfLock)
+end
+
+test "a thread keeps a linear token across yields (one-shot continuations)"
+    impl both expect (Test.expectOutput "\"done 7\\nscript [0, 0, 0, 0, 0, 0]\\n0: newMVar m0\\n0: fork 1\\n1: yield\\n1: yield\\n1: put m0 7\\n1: exit\\n0: take m0 = 7\\n0: return 7\"")
+  inductive Tok where
+    | mk
+  def Tok.free (1 t : Tok) : Conc Nat Unit := match t with
+    | .mk => Conc.ret ()
+  def holder (1 t : Tok) : Conc Nat Unit :=
+    Monad1.bind1 Conc.yield (fun _ => Monad1.bind1 Conc.yield (fun _ => Tok.free t))
+  def holdMain : Conc Nat Nat := do
+    d ← Conc.newMVar;
+    Conc.fork (Conc.andThen (holder Tok.mk) (Conc.put d 7));
+    Conc.take d
+  #eval Conc.Res.show Text.Nat.repr (Conc.runRR 0 100 holdMain)
+end
+
+test "the proofs: picks by rfl, round-robin progress and pick-readiness applied"
+    impl both expect (Test.expectOutput "Conc.pick_rr_progress : (ready : Nat → Bool) → (u : Nat) → ready u = .true → (q : List Nat) → u ∈ q → Conc.RRStep u q (Conc.pick ready q 0)\nConc.pick_ready : (ready : Nat → Bool) → (q : List Nat) → (c : Nat) → Conc.Picked ready (Conc.pick ready q c)")
+  def pickEx : Conc.pick (fun t => Nat.beq t 2) (.cons 1 (.cons 2 (.cons 3 .nil))) 0 = .some (2, .cons 1 (.cons 3 .nil)) := rfl
+  def pickEx2 : Conc.pick (fun t => Nat.beq (Nat.mod t 2) 1) (.cons 1 (.cons 2 (.cons 3 .nil))) 1 = .some (3, .cons 1 (.cons 2 .nil)) := rfl
+  def fairEx (q : List Nat) (h : 4 ∈ q) : Conc.RRStep 4 q (Conc.pick (fun t => Nat.beq t 4) q 0) :=
+    Conc.pick_rr_progress (fun t => Nat.beq t 4) 4 rfl q h
+  def readyEx (q : List Nat) (c : Nat) : Conc.Picked (fun t => Nat.lt t 3) (Conc.pick (fun t => Nat.lt t 3) q c) :=
+    Conc.pick_ready (fun t => Nat.lt t 3) q c
+  #check Conc.pick_rr_progress
+  #check Conc.pick_ready
+end
+
+test "linearity: a token used twice, or a suspended thread dropped, is a quantity error"
+    impl both expect (Test.expectFailureText "used ω")
+  inductive Tok where
+    | mk
+  def Tok.free (1 t : Tok) : Conc Nat Unit := match t with
+    | .mk => Conc.ret ()
+  def twice (1 t : Tok) : Conc Nat Unit :=
+    Monad1.bind1 (Tok.free t) (fun _ => Tok.free t)
+end
+
+test "linearity: a token used twice, or a suspended thread dropped, is a quantity error (dropped suspended thread)"
+    impl both expect (Test.expectFailureText "used 0")
+  def dropK {V : Type} (1 k : Conc.Thread V) : Unit := ()
+end
+
