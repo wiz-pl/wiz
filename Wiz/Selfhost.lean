@@ -425,7 +425,7 @@ def compilerSources (root : System.FilePath := ".") : IO (Array String) := do
 
 /-- Generated selfhost sources that the module graph does not reach and no selfhost code
 reads. The unlisted-source check skips these and asserts each still exists, so the list
-cannot rot; it is empty now that the namespace allowlist is gone. -/
+cannot rot; it is empty. -/
 def selfhostDeadSources : List String := []
 
 /-- The toolchain's identity, from the compiler's module-graph sources

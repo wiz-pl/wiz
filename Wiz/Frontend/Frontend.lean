@@ -253,8 +253,7 @@ cost is instance arguments in the frontend loop; the measurement is in
 `docs/building.md`, "The Lean build". -/
 @[nospecialize] partial def runFrontend (input : String) (s : CommandState R := {}) : CommandState R :=
   -- (13t stage 3) the naming model lives in the state: `atModuleStart` prefixes a named
-  -- module's declarations with its path, and `legacy` (default: the stage-0 allowlist)
-  -- keeps a row's old absolute name. Every path uses the same model.
+  -- module's declarations with its path. Every path uses the same model.
   let out := (go input s input.toList.toArray 0 s).checkUnclosedNamespaces
   -- (test) one summary line for a target that ran `test.runner` cases (the cache path
   -- appends it in `Cache.elaborateWith`, which does not go through here)

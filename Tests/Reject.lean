@@ -46,7 +46,7 @@ def stateFor (extra : List (Name × String) := []) : IO (CommandState ZeroOneMan
 
 /-- A cache the group's cases share **within one test process**: the first one elaborates
 the library, the rest deserialize it. It is a fresh directory per process, not a fixed
-`/tmp` path: the cache key covers the sources and the allowlist digest, not the frontend
+`/tmp` path: the cache key covers the sources and the toolchain, not the frontend
 code, so a fixed path replays entries elaborated by an older `wiz` binary — that made
 `=reject#97` report a stale `unknown identifier` for a fixture the same command accepts by
 hand. -/

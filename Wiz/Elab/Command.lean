@@ -2278,8 +2278,6 @@ partial def prefixDeclName (p : Name) (cmd : Syntax) : Syntax :=
     else if (n.splitOn rootEscape).length > 1 then n
     -- A written name already under this module's prefix is the prefixed name: `def
     -- Args.Flag` in module `Args` must stay `Args.Flag`, not become `Args.Args.Flag`.
-    -- This is what the `module-prefixed` allowlist rows had to say one name at a time;
-    -- the rule replaces the class, and a batch deletes its rows without touching source.
     else if n.startsWith (p ++ ".") then n
     -- the driver's entry names stay bare: `main` is the program entry (looked up
     -- unqualified in the target file) and `package` is a grail build file's entry; no

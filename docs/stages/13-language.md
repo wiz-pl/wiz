@@ -1072,16 +1072,14 @@ and no compatibility mode — a declaration is either written under its module's
 (and stays) or gets the prefix, with the `__root__.`/`namespace __root__` escape for the
 Prelude, the self-hosted tree and the Feral stand-ins.
 
-The migration used a generated `legacy-names.tsv` (one row per declaration that kept its
-current absolute name) and the model consulted it for the rows' lifetime. The last batch
-(IO.Bytes) emptied it; the allowlist modules (`Wiz/LegacyNames.lean`,
-`Wiz/LegacyNamesData.lean`, `selfhost/LegacyNames.wiz`), the table, its generator and the
-cache digest that mixed it into the module keys were then deleted with the predicate
-argument `CommandState.legacy`. `scripts/check-names.py` remains the guard: with no
-allowlist it reports every declaration outside its module prefix as a violation (so a
-new bare name is a failure, not a row to add). The collision checker's `--module-prefix`
-models the total prefixed model with no exemptions, so collision groups are still
-validated under it.
+The migration used a generated allowlist table (one row per declaration that kept its
+current absolute name), and the model consulted it for the rows' lifetime. The last
+batch (IO.Bytes) emptied it; the allowlist table, its generator, the runtime and cache
+support and the predicate argument were then deleted. `scripts/check-names.py` remains
+the guard: with no allowlist it reports every declaration outside its module prefix as
+a violation (so a new bare name is a failure, not a row to add). The collision checker's
+`--module-prefix` models the total model with no exemptions, so collision groups are
+still validated under it.
 
 Tests: `namespace` checks a module's `def f` is `M.f`, the `__root__` forms and the
 ambiguity errors; the `selfhost` group's `(13t)`/`(13v)` cases check the same resolution

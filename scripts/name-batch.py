@@ -11,8 +11,8 @@ module's own path:
   * ``other-dotted``    ``BitPack.f`` in ``Hdl.Core``    -> ``Hdl.Core.BitPack.f``
   * ``principal``       (no rows: the name is the rule)  -> unchanged
 
-The rows come from the ``--allowlist`` file (one generated table per migration
-batch, the same shape as the old ``legacy-names.tsv`` rows), so the classes are not
+The rows come from the ``--allowlist`` file (a generated table, one row per
+declaration: module, old name, class, file, line), so the classes are not
 re-derived here. Rewrites are whole-word matches of the *full old name*, which is what
 keeps a batch scoped: a short name that another module also owns (``Settings`` in
 ``lib/Grail.wiz``) is never touched — the bug that broke the tower batch.
@@ -242,8 +242,7 @@ def main() -> int:
 
     rows = []
     if not args.allowlist:
-        print("name-batch: --allowlist FILE is required (the legacy-names.tsv baseline was "
-              "removed by the migration)", file=sys.stderr)
+        print("name-batch: --allowlist FILE is required", file=sys.stderr)
         return 2
     allowlist = pathlib.Path(args.allowlist)
     for line in allowlist.read_text(encoding="utf-8").splitlines():
@@ -305,7 +304,7 @@ def main() -> int:
     scoped: set[str] = {args.file} | {rel for rel in imports_of if impl[rel] in seen}
 
     roots = [ROOT / r for r in args.roots.split(",") if (ROOT / r).exists()]
-    generated = {"selfhost/LegacyNames.wiz", "Wiz/LegacyNamesData.lean", "legacy-names.tsv"}
+    generated: set[str] = set()
     files = [p for p in (p for root in roots for p in root.rglob("*")
                          if p.suffix in (".wiz", ".lean", ".md")
                          and ".lake" not in p.parts and ".git" not in p.parts)

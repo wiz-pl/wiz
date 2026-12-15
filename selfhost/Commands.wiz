@@ -928,7 +928,7 @@ def lastDotSeg (n : String) : String :=
   | .cons x rest => lastDotSegGo x rest
 
 /-- The host's rule for a written declaration name under a module prefix
-(`Wiz/Elab/Command.lean`'s `prefixed`, without the retiring stage-0 allowlist): a name
+(`Wiz/Elab/Command.lean`'s `prefixed`): a name
 already under the prefix keeps it (the library's `Logic.Not` in module `Logic`), the
 entry names `main`/`package` stay bare, and a module's principal name (`Logic` in module
 `Logic`, or the leaf of `A.M` in module `A.M`) is the name. Any other name is prefixed. -/

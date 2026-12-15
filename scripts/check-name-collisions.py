@@ -446,10 +446,10 @@ def report(
         matched, stale = apply_baseline(collisions, scan, baseline_entries, REPO)
         if module_prefix:
             # `--module-prefix` models the module-prefixed names: a declaration's
-            # global name is prefixed.  A group can therefore exist today (stage 0)
-            # and vanish under the model; the stage-0 `--quiet` run still requires
-            # its baseline entry and checks it, so only an entry that is stale in
-            # both models is stale here.
+            # global name is prefixed.  A group can therefore exist without the
+            # prefix and vanish under the model; the un-prefixed `--quiet` run still
+            # requires its baseline entry and checks it, so only an entry that is
+            # stale in both models is stale here.
             stage0 = group_collisions(scan.decls, False)
             _, stage0_stale = apply_baseline(stage0, scan, baseline_entries, REPO)
             still_group = {entry.key for entry in stage0_stale}
