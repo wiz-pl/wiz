@@ -2314,6 +2314,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 24 => some ("weakenVal", 6)
   | 25 => some ("nextCoreDecl", 2)
   | 26 => some ("checkType", 3)
+  | 27 => some ("declareAxiom", 4)
+  | 28 => some ("declareDef", 5)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2673,6 +2675,31 @@ witness. `declareCore` refuses anything else, so declarations never carry open h
 def declClosed (d : Decl R) : Bool :=
   termClosed d.type && d.value.all termClosed && d.impl.all termClosed && d.witness.all termClosed
 
+/-- Add a Wiz-constructed closed core declaration (`declareAxiom`/`declareDef`) to the
+HostM environment's persistent command environment. The declaration's term context must
+have no local binders; its `levels` become the declaration's universe parameters. -/
+def declareClosed (h : HostEnv R) (c : HostRef.CtxRef R) (name : String)
+    (ty : HostRef.TyRef R) (val? : Option (HostRef.TmRef R)) (what : String) :
+    Except String (HostEnv R) := do
+  unless c.ctx.lvl == 0 do
+    throw s!"{what}: the context has local variables; a core declaration must be closed"
+  unless ctxValid c ty.ctxId do
+    throw s!"{what}: the type belongs to a different context"
+  unless tyClosedIn c.levels ty do
+    throw s!"{what}: open metavariables or universe variables outside the context"
+  let valTerm ← match val? with
+    | some val =>
+      unless ctxValid c val.ctxId do
+        throw s!"{what}: the value belongs to a different context"
+      unless tmClosedIn c.levels val do
+        throw s!"{what}: open metavariables or universe variables outside the context"
+      pure (some val.term)
+    | none => pure none
+  let d : Decl R := { name, levelParams := c.levels, type := ty.term, value := valTerm }
+  match addDeclSorted h.base.globals d with
+  | .error e => throw s!"{what}: {kernelRejected name e}"
+  | .ok g' => pure { h with base := { h.base with globals := g' } }
+
 /-- The Lean host callbacks for command elaboration, supplied by the public runner
 after `elabCommand` is defined. -/
 structure HostCallbacks (R : Type) where
@@ -2949,6 +2976,21 @@ partial def runGo (cb : HostCallbacks R)
         let (ty, ctx') ← checkTypeAt ctx c stx
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeTy ty))
+      | 27 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        let ctx' ← declareClosed ctx c name ty none "declareAxiom"
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 28 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        let val ← decodeTm fs[modeOff + 3]!
+        let ctx' ← declareClosed ctx c name ty (some val) "declareDef"
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 4]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

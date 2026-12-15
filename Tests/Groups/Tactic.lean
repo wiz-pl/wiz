@@ -741,6 +741,56 @@ def checkTypeElab : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"checkType reader returned {v.tag?} (expected Nat 1)")
 
+/-- A Wiz layer can build and commit closed core declarations: elaborate a type and
+value, `declareDef`/`declareAxiom`, then see both through `lookup` and use the new
+definition in later elaboration. -/
+def checkCoreBuilders : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (tyStx tmStx xStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  ty ← Elab.checkTypeOp ctx tyStx;\n" ++
+    "  val ← Elab.elabTmOp ctx tmStx ty;\n" ++
+    "  Elab.declareDefOp ctx \"Probe.built\" ty val;\n" ++
+    "  Elab.declareAxiomOp ctx \"Probe.ax\" ty;\n" ++
+    "  x ← Elab.elabTmOp ctx xStx ty;\n" ++
+    "  v ← Elab.evalTmOp ctx ty x;\n" ++
+    "  e ← Elab.valExprOp ctx ty v;\n" ++
+    "  d1 ← Elab.lookupOp \"Probe.built\";\n" ++
+    "  d2 ← Elab.lookupOp \"Probe.ax\";\n" ++
+    "  match e with\n" ++
+    "  | .lit n => match d1 with\n" ++
+    "    | .some _ => match d2 with\n" ++
+    "      | .some _ => Elab.HostM.pure n\n" ++
+    "      | .none => Elab.HostM.pure 0\n" ++
+    "    | .none => Elab.HostM.pure 0\n" ++
+    "  | _ => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"core builders source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let tyArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Nat"])
+  let tmArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "41"]])
+  let xArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Probe.built"])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f tyArg
+  let f := Wiz.apply code f tmArg
+  let f := Wiz.apply code f xArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 41 => pure ()
+    | _ => throw (IO.userError s!"core builders reader returned {v.tag?} (expected Nat 41)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1209,7 +1259,8 @@ def tacticGroup : Group where
     { name := "(core decls) the core declaration stream yields and commits one declaration at a time", run := fun _ => checkLazyCoreDecls },
     { name := "(command state) a declaration-free command still updates the persistent HostM env", run := fun _ => checkCommandEnv },
     { name := "(typed witness) checkType elaborates a type syntax into a Ty ctx", run := fun _ => checkTypeElab },
-    { name := "(contexts) a closed context rejects a type with a rigid universe variable", run := fun _ => checkLevelScope }
+    { name := "(contexts) a closed context rejects a type with a rigid universe variable", run := fun _ => checkLevelScope },
+    { name := "(core decls) Wiz-built declareDef/declareAxiom become visible declarations", run := fun _ => checkCoreBuilders }
   ]
 
 builtin_initialize registerGroup tacticGroup
