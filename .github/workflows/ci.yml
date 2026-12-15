@@ -1318,7 +1318,7 @@ jobs:
         run: |
           wiz='${{ steps.nix.outputs.wiz }}/bin/wiz'
           "$wiz" build tools/test-runner.wiz -o "$RUNNER_TEMP/wiz-test"
-          "$RUNNER_TEMP/wiz-test" --impl lean --lean "$wiz" Tests/Wiz
+          "$RUNNER_TEMP/wiz-test" --impl lean --lean "$wiz" --include scry/src,hdl/src Tests/Wiz
 
   # The Wiz subset's job: the self-hosted compiler and the Wasm page modules, built
   # from the Lean host. It needs `lean` and runs before the test shards, `web` and

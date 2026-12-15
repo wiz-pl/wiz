@@ -11,7 +11,7 @@
         "AGENTS.md",
         ".github/**"
       ],
-      "sha256": "bb59fd8b45c6696e921fc7c94fae73684a59ead237cf4ab126ed875b2eb0f078"
+      "sha256": "5ba03f6dd1466769413f7776347df1b377a69bbffc9a09fd02e5e0bc85935142"
     },
     "lean": {
       "files": 168,
@@ -47,12 +47,12 @@
       "sha256": "967f201133045d0d572916a2faa0a93416c0cfcf55f87a4fbd054d9a695f6f78"
     },
     "tests": {
-      "files": 565,
+      "files": 566,
       "paths": [
         "Tests/**",
         "web/**"
       ],
-      "sha256": "18531c468af197eb2c6ab4b70030775ecfe79d5f81b5a61f1723e7ce9db92c20"
+      "sha256": "48a1da333dac5bce72652afcb71157822cb8448e752e701c7eecb0b736ecb5be"
     },
     "wizlib": {
       "files": 116,

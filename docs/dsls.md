@@ -97,8 +97,9 @@ The option can be set from the command line, without editing the file:
 option's declared kind and wins over the file's `set_option`, so a mistyped value is
 reported at the `register_option`). `tools/test-runner.wiz` is the out-of-process
 runner: it walks a directory for `*.wiz` files importing `Test`, sets the option per
-file, runs the host (or the self-hosted compiler with `--wiz PATH`), applies
-`--timeout SECS`, and reports one line per file plus `--jsonl` records per case. It
+file, runs the host (or the self-hosted compiler with `--wiz PATH`), adds `-I DIR` for
+each comma-separated root in `--include DIRS`, applies `--timeout SECS`, and reports
+one line per file plus `--jsonl` records per case. It
 exits 1 on a failed case, a timeout, or a file that ran no cases. Build it with
 `wiz build tools/test-runner.wiz -o .lake/build/bin/wiz-test`.
 

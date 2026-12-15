@@ -1,0 +1,61 @@
+import Test
+import Deriving
+import Scry.AiExamples
+
+-- S5: the abstract-interpretation core (`scry/src/Scry/Ai*.wiz`), migrated from
+-- Tests/Groups/ScryAi.lean. The hand-built CFGs in `Scry.AiExamples` exercise the
+-- parts that do not need Wil.
+set_option test.runner true
+
+test "widening: the loop reaches a post-fixpoint; one narrowing pass lets the checker accept"
+    impl both expect (Test.expectOutput ".true\n.false\nOption.some 999\n.true")
+  #eval Scry.AiDomain.Interval.isTop (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInv 1 0).itv
+  #eval Scry.AiFixpoint.accepts Scry.AiExamples.AiEx.m16 Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInv
+  #eval Scry.AiDomain.Interval.hiOpt (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInvNarrow 2 0).itv
+  #eval Scry.AiFixpoint.accepts Scry.AiExamples.AiEx.m16 Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInvNarrow
+end
+
+test "constant/interval proof: z := x * y with x = 2, y = 3 gives z = 6 and no alarm"
+    impl both expect (Test.expectOutput ".true\nOption.some 6")
+  #eval Scry.AiFixpoint.accepts Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constInv
+  #eval Scry.AiDomain.Interval.hiOpt (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constInv 3 2).itv
+end
+
+test "nullness: a null dereference alarms, a safe array load does not"
+    impl both expect (Test.expectOutput ".true\n1\n.true")
+  #eval Scry.AiFixpoint.Alarm.has (Scry.AiFixpoint.Alarm.nullDeref 1) (Scry.AiFixpoint.checkCert Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.nullCfg Scry.AiExamples.AiEx.nullInv)
+  #eval Scry.AiFixpoint.alarmCount (Scry.AiFixpoint.checkCert Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.nullCfg Scry.AiExamples.AiEx.nullInv)
+  #eval Scry.AiFixpoint.accepts Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.safeArrayCfg Scry.AiExamples.AiEx.safeArrayInv
+end
+
+test "out of bounds: p[8] on a fresh array of length 4 alarms"
+    impl both expect (Test.expectOutput ".true")
+  #eval Scry.AiFixpoint.Alarm.has (Scry.AiFixpoint.Alarm.outOfBounds 1 8 4) (Scry.AiFixpoint.checkCert Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.oobCfg Scry.AiExamples.AiEx.oobInv)
+end
+
+test "overflow: x + 1 with x unknown at 8 bits alarms"
+    impl both expect (Test.expectOutput ".true")
+  #eval Scry.AiFixpoint.Alarm.has (Scry.AiFixpoint.Alarm.overflow 0 "add") (Scry.AiFixpoint.checkCert Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.ovfCfg Scry.AiExamples.AiEx.ovfInv)
+end
+
+test "an unsound post-fixpoint is rejected (unsoundEdge 2 3)"
+    impl both expect (Test.expectOutput ".false\n.true")
+  #eval Scry.AiFixpoint.accepts Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constBadInv
+  #eval Scry.AiFixpoint.Alarm.has (Scry.AiFixpoint.Alarm.unsoundEdge 2 3) (Scry.AiFixpoint.checkCert Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constBadInv)
+end
+
+test "lattice: join, contains, widen and narrow"
+    impl both expect (Test.expectOutput ".true\n.true\n.true\nOption.some 7")
+  #eval Scry.AiDomain.Interval.le (Scry.AiDomain.Interval.join (Scry.AiDomain.Interval.range 0 2) (Scry.AiDomain.Interval.range 5 7)) (Scry.AiDomain.Interval.range 0 7)
+  #eval Scry.AiDomain.Interval.contains (Scry.AiDomain.Interval.join (Scry.AiDomain.Interval.range 0 2) (Scry.AiDomain.Interval.range 5 7)) 6
+  #eval Scry.AiDomain.Interval.isTop (Scry.AiDomain.Interval.widen (Scry.AiDomain.Interval.range 0 2) (Scry.AiDomain.Interval.range 0 3))
+  #eval Scry.AiDomain.Interval.hiOpt (Scry.AiDomain.Interval.narrow (Scry.AiDomain.Interval.range 0 9) (Scry.AiDomain.Interval.range 0 7))
+end
+
+test "widths: wrap-around and underflow become Top, a safe sum stays exact"
+    impl both expect (Test.expectOutput ".true\nOption.some 5\n.true")
+  #eval Scry.AiDomain.Interval.isTop (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.lit 250) (Scry.AiCfg.AExpr.lit 10))).itv
+  #eval Scry.AiDomain.Interval.hiOpt (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.lit 2) (Scry.AiCfg.AExpr.lit 3))).itv
+  #eval Scry.AiDomain.Interval.isTop (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.sub (Scry.AiCfg.AExpr.lit 5) (Scry.AiCfg.AExpr.lit 9))).itv
+end
+
