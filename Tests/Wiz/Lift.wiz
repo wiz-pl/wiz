@@ -1,0 +1,133 @@
+import Test
+
+-- Q4: description fields live exactly in `Sort (l+1)`; the elaborator lifts smaller
+-- ones with `ULift`, invisibly (`Elab/Inductive.lean`, CoreSpec §4.1, §9.1). Migrated
+-- from Tests/Groups/Lift.lean.
+set_option test.runner true
+
+test "a proof field is lifted invisibly: constructor, pattern, printing"
+    impl both expect (Test.expectOutput "3\nPos.mk : (n : Nat) → n = n → Pos\n.mk 3 ()\n3")
+  inductive Pos where
+    | mk (n : Nat) (h : n = n)
+  def Pos.val (p : Pos) : Nat := match p with
+    | .mk n _ => n
+  inductive Prod2.{u, v} (A : Type u) (B : Type v) : Type (max u v) where
+    | mk (a : A) (b : B)
+  def Prod2.snd.{u, v} {A : Type u} {B : Type v} (p : Prod2 A B) : B := match p with
+    | .mk _ b => b
+  inductive T3 : Type 1 where
+    | leaf
+    | node (f : Nat → T3)
+  def depth : T3 → Nat
+    | .leaf => 0
+    | .node f => Nat.succ (depth (f 0))
+  #term Pos.val (Pos.mk 3 rfl)
+  #check Pos.mk
+  #reduce Pos.mk 3 rfl
+  #reduce Pos.val (Pos.mk 3 rfl)
+end
+
+test "the fields of Prod.{u,v} and the tag of a polymorphic type are lifted invisibly"
+    impl both expect (Test.expectOutput "Prod2.mk : {A : Type ?u0} → {B : Type ?u1} → A → B → Prod2 A B\n.true\n.mk 1 .false\nProd2.casesOn : {A : Type ?u0} → {B : Type ?u1} → (0 motive : Prod2 A B → Sort ?u2) → ((a : A) → (b : B) → motive (.mk a b)) → (x : Prod2 A B) → motive x\nDesc.arg ω (ULift Enum [mk]) (fun t => ecase t [Desc.arg ω (ULift Nat) (fun a => Desc.arg ω (ULift Bool) (fun b => Desc.ret ()))])")
+  inductive Pos where
+    | mk (n : Nat) (h : n = n)
+  def Pos.val (p : Pos) : Nat := match p with
+    | .mk n _ => n
+  inductive Prod2.{u, v} (A : Type u) (B : Type v) : Type (max u v) where
+    | mk (a : A) (b : B)
+  def Prod2.snd.{u, v} {A : Type u} {B : Type v} (p : Prod2 A B) : B := match p with
+    | .mk _ b => b
+  inductive T3 : Type 1 where
+    | leaf
+    | node (f : Nat → T3)
+  def depth : T3 → Nat
+    | .leaf => 0
+    | .node f => Nat.succ (depth (f 0))
+  #check Prod2.mk
+  #term Prod2.snd (Prod2.mk 1 Bool.true)
+  #reduce Prod2.mk 1 Bool.false
+  #check Prod2.casesOn
+  #reduce Prod2.desc Nat Bool
+end
+
+test "an infinitary field over a smaller domain, in a type in Type 1 (structural recursion through it)"
+    impl both expect (Test.expectOutput "2\n1")
+  inductive Pos where
+    | mk (n : Nat) (h : n = n)
+  def Pos.val (p : Pos) : Nat := match p with
+    | .mk n _ => n
+  inductive Prod2.{u, v} (A : Type u) (B : Type v) : Type (max u v) where
+    | mk (a : A) (b : B)
+  def Prod2.snd.{u, v} {A : Type u} {B : Type v} (p : Prod2 A B) : B := match p with
+    | .mk _ b => b
+  inductive T3 : Type 1 where
+    | leaf
+    | node (f : Nat → T3)
+  def depth : T3 → Nat
+    | .leaf => 0
+    | .node f => Nat.succ (depth (f 0))
+  #term depth (T3.node (fun _ => T3.node (fun _ => T3.leaf)))
+  inductive Tr : Type 1 where
+    | leaf
+    | node (T : Type) (f : T → Tr)
+  def Tr.size (t : Tr) : Nat := match t with
+    | .leaf => 0
+    | .node _ _ => 1
+  #term Tr.size (Tr.node Nat (fun _ => Tr.leaf))
+end
+
+test "a lifted proof field in a coinductive type"
+    impl both expect (Test.expectOutput "0\nS.ok : S → True")
+  coinductive S where
+    hd : Nat
+    ok : True
+    tl : S
+  def zs : S
+    | .hd => 0
+    | .ok => ()
+    | .tl => zs
+  #term S.hd (S.tl zs)
+  #check S.ok
+end
+
+def irSame (o : Test.Output) : Elab.HostM Test.Result :=
+  match Test.messagesOf o with
+  | .cons a (.cons b (.cons c (.cons d .nil))) =>
+    let a := Test.messageText a;
+    let b := Test.messageText b;
+    let c := Test.messageText c;
+    let d := Test.messageText d;
+    if Text.String.eq (Text.String.replace b "unbox0" "unbox") a
+       && Text.String.eq (Text.String.replace d "Pos0" "Pos") c
+    then Elab.HostM.pure .passed
+    else Elab.HostM.pure (.failed "the #ir of a lifted type differs from the unlifted one")
+  | _ => Elab.HostM.pure (.failed "expected four #ir messages")
+
+test "lifting is erased: the #ir of a lifted type is the unlifted one's"
+    impl both expect (irSame)
+  inductive Box.{u} (A : Type u) : Type u where
+    | box (a : A)
+  def unbox.{u} {A : Type u} (b : Box A) : A := match b with
+    | .box a => a
+  inductive Box0 (A : Type) : Type where
+    | box (a : A)
+  def unbox0 {A : Type} (b : Box0 A) : A := match b with
+    | .box a => a
+  #ir unbox
+  #ir unbox0
+  inductive Pos where
+    | mk (n : Nat) (h : n = n)
+  inductive Pos0 where
+    | mk (n : Nat)
+  def Pos.val (p : Pos) : Nat := match p with
+    | .mk n _ => n
+  def Pos0.val (p : Pos0) : Nat := match p with
+    | .mk n => n
+  #ir Pos.val
+  #ir Pos0.val
+end
+
+test "the surface Desc.arg takes a field only in exactly its universe"
+    impl both expect (Test.expectFailureText "type mismatch")
+  def D : Desc Unit := Desc.arg 1 True (fun _ => Desc.ret ())
+end
