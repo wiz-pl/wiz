@@ -26,8 +26,8 @@ Run them from the repository root with the built host:
 
 The out-of-process runner (`tools/test-runner.wiz`, built with `wiz build`) walks a
 directory for `*.wiz` files importing `Test`, sets `test.runner=true` per file for the
-host, applies a `timeout`, and reports one line per file plus `--jsonl` records per
-case:
+host, passes `-I DIR` for each comma-separated root in `--include DIRS`, applies a
+`timeout`, and reports one line per file plus `--jsonl` records per case:
 
     .lake/build/bin/wiz build tools/test-runner.wiz -o .lake/build/bin/wiz-test
     .lake/build/bin/wiz-test --lean .lake/build/bin/wiz --impl lean \
