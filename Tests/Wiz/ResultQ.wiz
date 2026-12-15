@@ -1,0 +1,121 @@
+import Test
+import Data.Result
+import Region
+
+-- lib/Data/Result.wiz, lib/Region.wiz (quantity-polymorphic results), migrated from
+-- Tests/Groups/ResultQ.lean. The compiled C run case remains in Lean.
+set_option test.runner true
+
+test "Data.Result.ResultQ ω is Result and Region.ResultH 1 is Region.Result1, definitionally both ways"
+    impl both expect (Test.expectOutput ".ok 5\n.ok 5\n.ok 5\n.err .overflow")
+  def toR (x : Data.Result.ResultQ ω Nat) : Result Nat := x
+  def fromR (x : Result Nat) : Data.Result.ResultQ ω Nat := x
+  def eqR (A : Type) : Data.Result.ResultQ ω A = Result A := refl (Result A)
+  def eqRb (A : Type) : Result A = Data.Result.ResultQ ω A := refl (Data.Result.ResultQ ω A)
+  def eqH (B H : Type) : Region.ResultH 1 B H = Region.Result1 B H := refl (Region.Result1 B H)
+  def eqHb (B H : Type) : Region.Result1 B H = Region.ResultH 1 B H := refl (Region.ResultH 1 B H)
+  def throughR (x : Result Nat) : Result Nat := Data.Result.ResultQ.toResult (Data.Result.toResultQ x)
+  def throughMap (x : Result Nat) : Result Nat := Data.Result.ResultQ.toResult (Data.Result.ResultQ.map (fun (ω n : Nat) => n) (Data.Result.toResultQ x))
+  def throughBind (x : Result Nat) : Result Nat := Data.Result.ResultQ.toResult (Data.Result.ResultQ.bind (Data.Result.toResultQ x) (fun (ω n : Nat) => .ok n))
+  #reduce throughR (.ok 5)
+  #reduce throughMap (.ok 5)
+  #reduce throughBind (.ok 5)
+  #reduce throughR (.err .overflow)
+end
+
+test "construction and elimination at q = ω, 1, 0"
+    impl both expect (Test.expectOutput "21\n7\n40")
+  def w : Data.Result.ResultQ ω Nat := Data.Result.ResultQ.map Nat.succ (.ok 20)
+  def wElim : Nat := Data.Result.ResultQ.elim (fun n => n) (fun _ => 0) w
+  def z : Data.Result.ResultQ 0 Nat := .ok 99
+  def zElim : Nat := match z with | .ok _ => 7 | .err _ => 0
+  def o : Data.Result.ResultQ 1 Nat := Data.Result.ResultQ.bind (.ok 40) (fun (1 n : Nat) => .ok n)
+  def oMap : Data.Result.ResultQ 1 Nat := Data.Result.ResultQ.map (fun (1 n : Nat) => n) o
+  def oElim : Nat := Data.Result.ResultQ.elim (fun (1 n : Nat) => n) (fun _ => 0) oMap
+  #reduce wElim
+  #reduce zElim
+  #reduce oElim
+end
+
+test "Region.ResultH: q = ω and a linear q = 1 threaded and converted to Region.Result1"
+    impl both expect (Test.expectOutput "4\n0")
+  def hW : Region.ResultH ω Nat Nat := Region.ResultH.map Nat.succ (.ok 1 2)
+  #reduce match hW with | .ok n h => Nat.add n h | .err _ h => h
+  inductive Tok where | mk
+  def endTok (1 t : Tok) : Nat := match t with | .mk => 0
+  def linOk (1 t : Tok) : Region.ResultH 1 Nat Tok := .ok 42 t
+  def linBind (1 t : Tok) : Region.ResultH 1 Nat Tok :=
+    Region.ResultH.bind (linOk t) (fun n (1 u : Tok) => .ok (Nat.add n 1) u)
+  def asR1 (1 t : Tok) : Region.Result1 Nat Tok := linBind t
+  def rt1 (1 x : Region.Result1 Nat Tok) : Region.Result1 Nat Tok := Region.ResultH.toResult1 (Region.Result1.toResultH x)
+  def linElim (1 t : Tok) : Nat :=
+    Region.ResultH.elim (fun n (1 u : Tok) => endTok u) (fun _ (1 u : Tok) => endTok u) (linBind t)
+  #reduce linElim (.mk)
+end
+
+test "a q = 0 success value cannot be used at quantity 1"
+    impl both expect (Test.expectFailureText "quantity")
+  def bad0 (x : Data.Result.ResultQ 0 Nat) : Nat := match x with | .ok a => a | .err _ => 0
+end
+
+test "a q = 1 success value cannot be duplicated"
+    impl both expect (Test.expectFailureText "quantity")
+  def bad1 (x : Data.Result.ResultQ 1 Nat) : Nat × Nat :=
+    match x with | .ok a => (a, a) | .err _ => (0, 0)
+end
+
+test "a Region.ResultH 1 handle cannot be duplicated"
+    impl both expect (Test.expectFailureText "quantity")
+  inductive Tok where | mk
+  def endTok (1 t : Tok) : Nat := match t with | .mk => 0
+  def bad (1 t : Tok) : Nat × Nat :=
+    match (.ok 1 t : Region.ResultH 1 Nat Tok) with
+    | .ok _ u => (endTok u, endTok u)
+    | .err _ u => (endTok u, endTok u)
+end
+
+test "Region.ResultH.mapHandle/ofResult transform a handle on both branches; Result is the ω instance of Data.Result.ResultQ"
+    impl both expect (Test.expectOutput "4\n6\n4\n6\n.ok 5\n.err .overflow\n.ok 4\n9\n0")
+  inductive Tok where | mk (n : Nat)
+  def Tok.use (1 t : Tok) : Nat := match t with | .mk n => n
+  def bump (1 t : Tok) : Tok := match t with | .mk n => .mk (Nat.succ n)
+  def w : Region.ResultH ω Nat Nat := Region.ResultH.mapHandle (fun (ω n : Nat) => Nat.add n 1) (.ok 1 2)
+  def wN : Nat := Region.ResultH.elim (fun n (ω h : Nat) => Nat.add n h) (fun _ h => h) w
+  def l (1 t : Tok) : Region.ResultH 1 Nat Tok := Region.ResultH.mapHandle (fun (1 u : Tok) => bump u) (.ok 7 t)
+  def lN (1 t : Tok) : Nat :=
+    Region.ResultH.elim (fun n (1 u : Tok) => Tok.use u) (fun _ (1 u : Tok) => Tok.use u) (l t)
+  def s (1 t : Tok) : Region.ResultH 1 Nat Tok := Region.ResultH.ofResult t (.ok 3)
+  def sN (1 t : Tok) : Nat :=
+    Region.ResultH.elim (fun n (1 u : Tok) => Tok.use u) (fun _ (1 u : Tok) => Tok.use u) (s t)
+  def e (1 t : Tok) : Region.ResultH 1 Nat Tok := Region.ResultH.ofResult t (.err .overflow)
+  def eN (1 t : Tok) : Nat :=
+    Region.ResultH.elim (fun n (1 u : Tok) => Tok.use u) (fun _ (1 u : Tok) => Tok.use u) (e t)
+  def sameBind (x : Result Nat) (f : Nat → Result Nat) : Data.Result.bind x f = Data.Result.ResultQ.bind x f :=
+    refl (Data.Result.bind x f)
+  def b (x : Result Nat) : Result Nat := Data.Result.bind x (fun n => .ok (Nat.succ n))
+  def m (x : Result Nat) : Result Nat := Data.Result.map Nat.succ x
+  def el (x : Result Nat) : Nat := Data.Result.elim (fun n => n) (fun _ => 0) x
+  #reduce wN
+  #reduce lN (.mk 5)
+  #reduce sN (.mk 4)
+  #reduce eN (.mk 6)
+  #reduce b (.ok 4)
+  #reduce b (.err .overflow)
+  #reduce m (.ok 3)
+  #reduce el (.ok 9)
+  #reduce el (.err .divZero)
+end
+
+test "a linear handle cannot be duplicated through Region.ResultH.ofResult"
+    impl both expect (Test.expectFailureText "quantity")
+  inductive Tok where | mk
+  def bad (1 t : Tok) : Region.ResultH 1 Nat Tok × Region.ResultH 1 Nat Tok :=
+    (Region.ResultH.ofResult t (.ok 1), Region.ResultH.ofResult t (.ok 2))
+end
+
+test "a mapHandle function cannot return a linear handle twice"
+    impl both expect (Test.expectFailureText "quantity")
+  inductive Tok where | mk
+  def bad (1 t : Tok) : Region.ResultH 1 Nat (Tok × Tok) :=
+    Region.ResultH.mapHandle (fun (1 u : Tok) => (u, u)) (.ok 1 t)
+end
