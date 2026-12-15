@@ -2316,6 +2316,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 26 => some ("checkType", 3)
   | 27 => some ("declareAxiom", 4)
   | 28 => some ("declareDef", 5)
+  | 29 => some ("tmExpr", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2639,6 +2640,25 @@ def valExprAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     pure r
   with
   | .error e => throw s!"valExpr: {e.msg}"
+  | .ok p => pure p
+  pure (r, h')
+
+/-- Reflect an elaborated term into the shallow `Expr` view (without evaluating it), in
+its context and return the updated HostM environment. -/
+def tmExprAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (t : HostRef.TmRef R) : Except String (RVal × HostEnv R) := do
+  unless ctxValid c ty.ctxId && ctxValid c t.ctxId do
+    throw "tmExpr: the type or term belongs to a different context"
+  unless tyClosedIn c.levels ty && tmClosedIn c.levels t do
+    throw "tmExpr: open metavariables or universe variables outside the context"
+  let (r, h') ← match runSt h c do
+    let tyVal ← evalIn c.ctx ty.term
+    let tty ← evalIn c.ctx t.ty
+    Wiz.unify c.ctx.lvl tyVal tty
+    let (r, _hs) ← (Elab.reflectT (Elab.RCtx.ofLocal c.ctx) t.term (some tyVal)).run #[]
+    pure r
+  with
+  | .error e => throw s!"tmExpr: {e.msg}"
   | .ok p => pure p
   pure (r, h')
 
@@ -2991,6 +3011,13 @@ partial def runGo (cb : HostCallbacks R)
         let ctx' ← declareClosed ctx c name ty (some val) "declareDef"
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 4]! (Wiz.Elab.mkCon 0 []))
+      | 29 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let t ← decodeTm fs[modeOff + 2]!
+        let (e, ctx') ← tmExprAt ctx c ty t
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! e)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
