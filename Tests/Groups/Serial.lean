@@ -15,7 +15,7 @@ def serialRun (body : List String) (expected : String) (defs : String := "") : I
   linkRun [("main.wiz", src)] expected
   linkRun [("main.wiz", src)] expected (llvm := true)
 
-def serialTryAll : String := r#"def tryAll (t : Fd) : List Serial.SerialConfig → Sys.EIO String
+def serialTryAll : String := r#"def tryAll (t : Sys.Fd) : List Serial.SerialConfig → Sys.EIO String
   | .nil => Sys.EIO.pure ""
   | .cons c cs => do
     Serial.configure t c;

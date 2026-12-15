@@ -156,7 +156,7 @@ def readdirShim : String :=
   "static struct dirent *wiz_readdir(DIR *d) {\n" ++
   "  if (!wiz_real_readdir) wiz_real_readdir = (struct dirent *(*)(DIR *))dlsym(RTLD_NEXT, \"readdir\");\n" ++
   "  if (wiz_fail_after >= 0) {\n" ++
-  "    if (wiz_fail_after == 0) { wiz_fail_after = -1; errno = Sys.EIO; return 0; }\n" ++
+  "    if (wiz_fail_after == 0) { wiz_fail_after = -1; errno = EIO; return 0; }\n" ++
   "    wiz_fail_after--;\n  }\n" ++
   "  return wiz_real_readdir ? wiz_real_readdir(d) : 0;\n}\n" ++
   "struct dirent *readdir(DIR *d) { return wiz_readdir(d); }\n" ++
