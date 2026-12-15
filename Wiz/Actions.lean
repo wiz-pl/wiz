@@ -130,9 +130,9 @@ def declares (src : String) (x : Name) : Bool :=
       if n.isEmpty then none else some n
     | _ => none
   declared.contains x ||
-    match x.splitOn "." with
-    | _ :: _ :: _ => declared.contains (".".intercalate (x.splitOn ".").dropLast)
-    | _ => false
+  let parts := x.splitOn "."
+  (List.range parts.length).any fun k =>
+    k ≥ 1 && declared.contains (".".intercalate (parts.take k))
 
 /-- Where an `import` line goes: after the last one at the top of the file (or at its start). -/
 def importAt (text : String) : Nat := Id.run do
@@ -313,7 +313,12 @@ def misspelt (s : CommandState R) (text : String) (modules : List (Name × Strin
 
 /-- The modules (not imported yet, and not this file) that declare the unknown name `x`. -/
 def importsFor (s : CommandState R) (text : String) (modules : List (Name × String)) (x : Name) : List Name :=
-  ((modules.filter fun (n, src) => !s.imported.contains n && n != s.module && src != text && declares src x).map (·.1)).mergeSort (· ≤ ·)
+  let declaresFor (n : Name) (src : String) : Bool :=
+    -- a qualified unknown name can name the module's own declaration (its module path is
+    -- the prefix; the declaration is written unqualified in the module's source)
+    let rel := if x.startsWith (n ++ ".") then (x.drop (n.length + 1)).toString else x
+    declares src rel || declares src x
+  ((modules.filter fun (n, src) => !s.imported.contains n && n != s.module && src != text && declaresFor n src).map (·.1)).mergeSort (· ≤ ·)
     |>.take 3
 
 /-- An `Nat` field of an `Info.fix`'s data. -/

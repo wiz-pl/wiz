@@ -162,11 +162,12 @@ def rangesIn (s : CommandState R) (text : String) (t : Target) : Array SourceInf
   let mut out : Array SourceInfo := #[]
   match t with
   | .global n =>
-    if let some (cmd, "") := s.declSites.get? n then
-      -- (#434) the identifier that declares it; else the name's first occurrence
-      let ids := declIdentsAt s.tables text cmd
-      let site := ((ids.find? (·.2 == n)) <|> (ids.find? (declares ·.2 n))).map (·.1)
-      if let some r := site <|> nameInDecl text cmd n then out := out.push r
+    if let some (cmd, m) := s.declSites.get? n then
+      if m == s.module then
+        -- (#434) the identifier that declares it; else the name's first occurrence
+        let ids := declIdentsAt s.tables text cmd
+        let site := ((ids.find? (·.2 == n)) <|> (ids.find? (declares ·.2 n))).map (·.1)
+        if let some r := site <|> nameInDecl text cmd n then out := out.push r
     for i in s.infos do
       if let .ident r m false .. := i then
         if m == n && !r.synthetic && r.stop > r.start then out := out.push r

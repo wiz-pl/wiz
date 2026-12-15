@@ -242,12 +242,14 @@ set_option maxHeartbeats 800000 in
 /-- Elaborate a text (incrementally, reusing `eng`) with the libraries available to
 `import`. `includes` is the `include_str` table for `text` (see `includeTable`). -/
 def elabText (srv : Server) (eng : Query.Engine ZeroOneMany)
-    (includes : Option (String → String → Except String String)) (text : String) : St × Query.Engine ZeroOneMany :=
+    (includes : Option (String → String → Except String String)) (text : String) (module : Name := "") : St × Query.Engine ZeroOneMany :=
   let libs := srv.libs
   let trusted := srv.trusted
   let init : St := { loader := fun m => (libs.get? m).map (·.2), termInfo := true, includes := includes,
-                     trustedModule := trusted.contains, trustNative := srv.trustNative, nativeFuel := srv.nativeFuel, smt := srv.smt }
-  let key₀ := hash (libs.toList.map (·.2.2) |>.toString)
+                     trustedModule := trusted.contains, trustNative := srv.trustNative, nativeFuel := srv.nativeFuel, smt := srv.smt,
+                     module := module }
+  let init := { init with globals := { init.globals with namespacePrefix := module } }
+  let key₀ := mixHash (hash (libs.toList.map (·.2.2) |>.toString)) (hash module)
   Query.elaborate eng text init key₀
 
 set_option maxHeartbeats 800000 in
@@ -793,8 +795,8 @@ def packageModules (srv : Server) : IO (Server × Array (String × String × St)
     let includes ← includeTable srv (some (System.FilePath.mk path)) src (workspace := false)
     let h := mixHash (hash src) (Module.includesKey (includes.getD fun _ rel => .error s!"include_str: no file {rel}") m src)
     let st := match srv.modules.get? m with
-      | some (h', st) => if h' == h then st else (elabText srv {} includes src).1
-      | none => (elabText srv {} includes src).1
+      | some (h', st) => if h' == h then st else (elabText srv {} includes src m).1
+      | none => (elabText srv {} includes src m).1
     srv := { srv with modules := srv.modules.insert m (h, st) }
     out := out.push (uri, src, st)
   pure (srv, out)
