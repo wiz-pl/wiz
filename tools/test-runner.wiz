@@ -17,10 +17,10 @@ wiz-test --impl both --wiz .lake/build/bin/selfhost-compiler tests/
 
 The host is `--lean PATH` (default `$WIZ_LEAN`, then `wiz` on `PATH`); the self-hosted
 compiler is `--wiz PATH` (default `$WIZ_SELFHOST`). The runner sets
-`test.runner=true` for the host with `--set-option`, so a test file does not have to
-carry the option; the self-hosted CLI has no `--set-option` yet, so a `wiz` run needs
-the file to set it (and the self-hosted frontend cannot load the DSL yet: the run
-reports its error, it does not pass silently).
+`test.runner=true` for both checkers with `--set-option`, so a test file does not have to
+carry the option. The self-hosted frontend has the option registry and `set_option` but
+not the test command handlers yet: a `wiz` run reports its error, it does not pass
+silently.
 
 A directory is walked for `*.wiz` files that mention `import Test`; a file argument is
 run as given. Exit status: 0 when every case passed or was skipped, 1 when a case
@@ -145,7 +145,7 @@ def argvFor (impl file includes : String) : List String :=
   let inc := includeArgs includes;
   match impl with
   | "lean" => ["check"] ++ inc ++ ["--set-option", "test.runner=true", file]
-  | _ => ["check", "--plain"] ++ inc ++ [file]
+  | _ => ["check", "--plain", "--set-option", "test.runner=true"] ++ inc ++ [file]
 
 def exitCode : Sys.ExitStatus → Nat
   | .exited n => n

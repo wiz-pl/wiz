@@ -103,10 +103,11 @@ one line per file plus `--jsonl` records per case. It
 exits 1 on a failed case, a timeout, or a file that ran no cases. Build it with
 `wiz build tools/test-runner.wiz -o .lake/build/bin/wiz-test`.
 
-The Lean host implements the runner. The self-hosted frontend does not load the module
-yet: its command loop has no `register_option`, `set_option` registry or `_test_begin`
-handler (the syntax rules and `macro_rules` are forms it already supports). A host run
-skips `impl wiz` cases with the `test skipped:` line, so the gap is visible, not silent.
+The Lean host implements the runner. The self-hosted frontend has `register_option`,
+`set_option` and `--set-option`, but its command loop has no `_test_begin`/`_expect`
+handler yet (the syntax rules and `macro_rules` are forms it already supports). A host
+run skips `impl wiz` cases with the `test skipped:` line, so the gap is visible, not
+silent.
 
 ## Symbols and precedence
 

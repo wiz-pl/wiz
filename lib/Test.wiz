@@ -74,9 +74,9 @@ The module imports `Deriving`, so `#eval` in a body has the standard `Text.Repr`
 
 The surface is written as ordinary syntax rules and `macro_rules`, the forms both
 frontends implement. Running the bodies is the Lean host's first cut: the self-hosted
-frontend's command loop (`selfhost/Commands.wiz`) has no `register_option`, no
-`test.runner` option and no `_test_begin`/`_expect` handler yet, so it cannot
-load this module; the pieces it needs are listed in `docs/dsls.md`.
+frontend (`selfhost/Commands.wiz`) has the option registry and `set_option` now, but no
+`_test_begin`/`_expect` command handler yet, so it cannot run this module's cases; the
+pieces it needs are listed in `docs/dsls.md`.
 -/
 
 -- Print the result of every registered test while the file is checked.

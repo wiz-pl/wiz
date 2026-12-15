@@ -36,5 +36,5 @@ host, passes `-I DIR` for each comma-separated root in `--include DIRS`, applies
 
 `--impl wiz|both` runs the self-hosted compiler (`--wiz PATH`); it reports the DSL's
 current selfhost gap as an error, not a pass. The `impl wiz` case under `passing.wiz`
-is skipped by the Lean host and says so; the self-hosted compiler does not run the
-test DSL yet (`docs/dsls.md`).
+is skipped by the Lean host and says so; the self-hosted compiler has the option
+registry but not the test command handlers yet (`docs/dsls.md`).
