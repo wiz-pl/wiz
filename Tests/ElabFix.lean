@@ -101,16 +101,16 @@ def failsPriv (priv input fragment : String) : IO Unit := do
 /-- A module with private names: a definition, a structure with a private constructor
 (and a smart constructor), a private structure. -/
 def privMod : String :=
-  "import Prelude\nprivate def secret : Nat := 42\ndef reveal : Nat := secret\n" ++
+  "import Prelude\nnamespace __root__\nprivate def secret : Nat := 42\ndef reveal : Nat := secret\n" ++
   "structure Pos (A : Type) where\n  private mk ::\n  val : A\n" ++
   "def Pos.one : Pos Nat := Pos.mk 1\ndef Pos.dbl (p : Pos Nat) : Pos Nat := Pos.mk (Nat.add p.val p.val)\n" ++
   "def Pos.pair (p : Pos Nat) : Nat × Nat := (p.val, p.1)\n" ++
-  "private structure Hidden where\n  x : Nat\n"
+  "private structure Hidden where\n  x : Nat\nend\n"
 
 /-- (13b) A module with a private constructor of an inductive, private observations of a
 coinductive, a private field of a structure, and a private inductive type. -/
 def privMod2 : String :=
-  "import Prelude\ninductive Tok where\n  | num (n : Nat)\n  | private secret (n : Nat)\n" ++
+  "import Prelude\nnamespace __root__\ninductive Tok where\n  | num (n : Nat)\n  | private secret (n : Nat)\n" ++
   "def Tok.hide (n : Nat) : Tok := Tok.secret n\n" ++
   "def Tok.value (t : Tok) : Nat := match t with\n  | .num n => n\n  | .secret n => Nat.add n 100\n" ++
   "coinductive Sig (A : Type) where\n  private head : A\n  private tail : Sig A\n  name : Nat\n" ++
@@ -120,7 +120,7 @@ def privMod2 : String :=
   "structure Acct where\n  owner : Nat\n  private bal : Nat\n" ++
   "def Acct.balance (a : Acct) : Nat := a.bal\n" ++
   "private inductive Color where\n  | red\n  | blue\n" ++
-  "def fav : Color := .red\n"
+  "def fav : Color := .red\nend\n"
 
 /-- A `Type 1` inductive with a function field over a `Type` (stored lifted, as
 `fun h => k (down h)`), and an abstract channel type indexed by it (lib/Session.wiz's
@@ -281,7 +281,7 @@ def group : Group where
         -- wiz-notes/soundness-probes/opaque-proof-irrelevance: `P.mk 4 (lt_s 4)` and
         -- `P.mk 4 rfl` are equal in PM, and the kernel (which sees `P`) agrees; outside PM
         -- `P` is opaque, and its values used to be compared field by field, proofs included
-        let pm := "import Prelude\ndef lt_s : (n : Nat) → Nat.lt n (Nat.succ n) = .true\n  | .zero => rfl\n  | .succ n => lt_s n\ninductive P where\n  | private mk (x : Nat) (0 h : Nat.lt x 5 = .true)\ndef P.a : P := .mk 4 (lt_s 4)\ndef P.b : P := .mk 4 rfl\ndef P.c (n : Nat) (h : Nat.lt n 5 = .true) : P := .mk n h\ndef P.d (n : Nat) (h : Nat.lt n 5 = .true) : P := .mk n (transp (fun t _ => Nat.lt n 5 = t) (refl (Nat.lt n 5)) h)\ndef inside : P.a = P.b := rfl\ndef insideSym (n : Nat) (h : Nat.lt n 5 = .true) : P.c n h = P.d n h := rfl\n"
+        let pm := "import Prelude\nnamespace __root__\ndef lt_s : (n : Nat) → Nat.lt n (Nat.succ n) = .true\n  | .zero => rfl\n  | .succ n => lt_s n\ninductive P where\n  | private mk (x : Nat) (0 h : Nat.lt x 5 = .true)\ndef P.a : P := .mk 4 (lt_s 4)\ndef P.b : P := .mk 4 rfl\ndef P.c (n : Nat) (h : Nat.lt n 5 = .true) : P := .mk n h\ndef P.d (n : Nat) (h : Nat.lt n 5 = .true) : P := .mk n (transp (fun t _ => Nat.lt n 5 = t) (refl (Nat.lt n 5)) h)\ndef inside : P.a = P.b := rfl\ndef insideSym (n : Nat) (h : Nat.lt n 5 = .true) : P.c n h = P.d n h := rfl\nend\n"
         okPriv "" pm
         let sig := "(n : Nat) (h : Nat.lt n 5 = .true)"
         okPriv pm "import Priv\ndef outside : P.a = P.b := rfl\n"
@@ -807,7 +807,7 @@ def group : Group where
         -- for the clash: Deriving's later commands, replayed from its own isolated run,
         -- once ran without it, and the macro interpreter panicked
         let lib ← libLoader
-        let dup := "import Prelude\ndef Text.List.map {A B : Type} (f : A → B) : List A → List B\n" ++
+        let dup := "import Prelude\ndef __root__.Text.List.map {A B : Type} (f : A → B) : List A → List B\n" ++
           "  | .nil => .nil\n  | .cons x xs => .cons (f x) (Text.List.map f xs)\n"
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := fun m => if m == "DupMap" then some dup else lib m }
         for src in ["import DupMap\nimport Deriving\n", "import DupMap\nimport Hdl.Core\ndef x : Nat := 1\n"] do
@@ -822,21 +822,22 @@ def group : Group where
         -- frontend) the module that reaches the clash is dropped, or re-checked
         let lib ← libLoader
         let mods : List (Name × String) := [
-          ("BadMap", "import Prelude\ndef Text.List.map {A B : Type} (f : A → B) (xs : List A) : List B := .nil\n"),
+          ("BadMap", "import Prelude\ndef __root__.Text.List.map {A B : Type} (f : A → B) (xs : List A) : List B := .nil\n"),
           ("M", "import Prelude\nimport Text\ndef lem (x : Nat) : Text.List.map (fun (y : Nat) => y) (List.cons x List.nil) = List.cons x List.nil := rfl\n"),
-          ("N", "import M\ndef lem2 (x : Nat) : Text.List.map (fun (y : Nat) => y) (List.cons x List.nil) = List.cons x List.nil := lem x\n")]
+          ("N", "import M\ndef lem2 (x : Nat) : Text.List.map (fun (y : Nat) => y) (List.cons x List.nil) = List.cons x List.nil := M.lem x\n")]
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := fun m => (mods.lookup m).orElse fun _ => lib m }
         let cache ← IO.FS.createTempDir
         let bad := "def bad : (List.nil : List Nat) = List.cons 0 List.nil := "
-        for src in ["import BadMap\nimport M\n" ++ bad ++ "lem 0\n", "import BadMap\nimport N\n" ++ bad ++ "lem2 0\n",
-                    "import N\nimport BadMap\n" ++ bad ++ "lem2 0\n", "import M\nimport BadMap\n" ++ bad ++ "lem 0\n"] do
+        for src in ["import BadMap\nimport M\n" ++ bad ++ "M.lem 0\n", "import BadMap\nimport N\n" ++ bad ++ "N.lem2 0\n",
+                    "import N\nimport BadMap\n" ++ bad ++ "N.lem2 0\n", "import M\nimport BadMap\n" ++ bad ++ "M.lem 0\n"] do
           let cold := (← Cache.elaborateCached (some cache) [] src init 0).1
           let warm := (← Cache.elaborateCached (some cache) [] src init 0).1
           for (how, st) in [("cold cache", cold), ("warm cache", warm), ("no cache", ← Cache.elaborateUncached src init),
                             ("runFrontend", runFrontend src init)] do
             check (st.messages.any fun m => m.severity == .error && (m.text.splitOn "is declared by both").length > 1)
-              s!"{how}: no clash reported for\n{src}"
-            check (!st.globals.contains "bad") s!"{how}: [] = [0] was accepted for\n{src}"
+              s!"{how}: no clash reported for\n{src}\n{st.messages.toList.map (·.text)}"
+            check (!st.globals.contains "bad")
+              s!"{how}: [] = [0] was accepted for\n{src}\n{st.messages.toList.map (·.text)}"
         IO.FS.removeDirAll cache },
     { name := "a module kept from an isolated run is kept per pp.notation setting, and the other Globals options (isokey-settings)", run := fun _ => do
         -- the first run keeps Prelude's isolated state (with notation on); the second, with
