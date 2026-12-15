@@ -2,11 +2,11 @@ import Prelude
 import Data.Result
 
 def discarded : Nat :=
-  let _result := (Data.Result.Result.ok 1 : Data.Result.Result Nat)
+  let _result := (Result.ok 1 : Result Nat)
   0
 
 def discardedOption : Nat :=
   let _option := (Option.some 1 : Option Nat)
   0
 
-def propagated : Data.Result.Result Nat := do Data.Result.Result.ok 1; Data.Result.Result.ok 2
+def propagated : Result Nat := do Result.ok 1; Result.ok 2

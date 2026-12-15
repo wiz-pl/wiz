@@ -138,9 +138,9 @@ def inductiveGroup : Group where
           "#eval Text.DecidableEq.decide Status.pending Status.completed\n" ++
           "#eval Text.DecidableEq.decide (Pt.mk 2 Bool.true) (Pt.mk 2 Bool.true)\n" ++
           "#eval Text.DecidableEq.decide (Pt.mk 2 Bool.true) (Pt.mk 2 Bool.false)\n" ++
-          "#check @instDecidableEqStatus")
+          "#check @instTextDecidableEqStatus")
           [".true", ".false", ".true", ".false",
-           "instDecidableEqStatus : Text.DecidableEq Status"] },
+           "instTextDecidableEqStatus : Text.DecidableEq Status"] },
     { name := "deriving DecidableEq is rejected for a recursive field or more than one constructor", run := fun _ => do
         failsLibs ("import Deriving\ninductive Chain where\n  | mk (next : Chain)\n  deriving Text.DecidableEq")
           "Text.DecidableEq is derived for an enumeration or a single-constructor record only"

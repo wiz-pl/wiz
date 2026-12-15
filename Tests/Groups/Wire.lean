@@ -44,8 +44,8 @@ def wireGroup : Group where
           [r#""811c9dc5""#, r#""c7574f58""#, r#""04ec678c""#, r#""0dc601d0""#] },
     { name := "adopt hash: class attributes are part of the hash", run := fun _ =>
         okLoom (wirePrelude ++
-          "#eval String.eq (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Web.Wire.ssrHash \"<div class=\\\"b\\\">x</div>\")\n" ++
-          "#eval String.eq (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\")")
+          "#eval Text.String.eq (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Web.Wire.ssrHash \"<div class=\\\"b\\\">x</div>\")\n" ++
+          "#eval Text.String.eq (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\")")
           [".false", ".true"] },
     { name := "patch ops: every Web.Loom.Patch constructor has an op, and the JSON says it", run := fun _ =>
         okLoom ("import Deriving\nimport Json\nimport Web.Loom\n" ++
