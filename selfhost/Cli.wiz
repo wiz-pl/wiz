@@ -1300,7 +1300,7 @@ def joinWithEq : List String → String
   | .cons x .nil => x
   | .cons x rest => String.append x (String.append "=" (joinWithEq rest))
 /-- `NAME=VALUE`: the name before the first `=`, the value (which may contain `=`) after. -/
-def splitSetOption (s : String) : Option (String × String) := match s.splitOn "=" with
+def splitSetOption (s : String) : Option (String × String) := match Text.String.splitOn s "=" with
   | .cons n parts => match strEq n "" with
     | .true => .none
     | .false => .some (n, joinWithEq parts)
