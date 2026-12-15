@@ -603,11 +603,11 @@ def solveSortConstraints : ElabM R Unit := do
                           names := ctx.names.reverse.toArray,
                           qtys := (ctx.names.map fun _ => QPoly.const QuantitySyntax.explicitDefault).reverse.toArray,
                           types := ctx.types.reverse.toArray, lvl := ctx.lvl, proof := true }
-    match Wiz.infer kctx t with
-    | .ok (ty, _) => return some ty
+    match inferTermType kctx t with
+    | .ok ty => return some ty
     | .error _ =>
-      match Wiz.infer { kctx with types := (← zonkedTypes ctx) } t with
-      | .ok (ty, _) => return some ty
+      match inferTermType { kctx with types := (← zonkedTypes ctx) } t with
+      | .ok ty => return some ty
       | .error _ => return none
   let solvedLevels : ElabM R Nat := do
     return (← get).levelMetas.foldl (fun n l => if l.isSome then n + 1 else n) 0
@@ -1709,7 +1709,8 @@ def runElabS (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
     | .error e => (#[], .error e)
   -- (the elaborator's terms carry no proof markers yet: `proof`)
   -- (mandatory sorts: an elaboration-time type, where a sort may still be a hole)
-  let kernelInfer (ctx : Ctx R) (t : Term R) := (Wiz.infer { ctx with proof := true, globals := { ctx.globals with sortHolesOk := true } } t).map (·.1) |>.mapError toString
+  let kernelInfer (ctx : Ctx R) (t : Term R) :=
+    inferTermType { ctx with proof := true, globals := { ctx.globals with sortHolesOk := true } } t
   -- (13b) structures with a constructor private to another module don't unfold here
   let init : ElabState R :=
     metaState.instElabState
@@ -2557,7 +2558,7 @@ def runTestHandler (s : CommandState R) (handlerStx : Syntax) (output : RVal) :
     let t := if t.hasHole then (Mark.infer { globals := s.globals, sortsOnly := true } t).1 else t
     let ctx : Ctx R := { globals := s.globals, proof := true }
     let compiled : TCM (Code × ETerm × List (Name × String)) := do
-      let (ty, _) ← Wiz.infer ctx t
+      let ty ← (inferTermType ctx t).mapError TypeError.other
       let e ← eraseTop ctx t ty
       let (code, failed) ← compileReachableE s.globals s.builtins (e.globals.toList) (externImpls := false)
       pure (code, e, failed)
@@ -4995,7 +4996,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
       let t := if t.hasHole then (Mark.infer { globals := s.globals, sortsOnly := true } t).1 else t
       let ctx : Ctx R := { globals := s.globals, proof := true }
       let result := do
-        let (ty, _) ← Wiz.infer ctx t
+        let ty ← (inferTermType ctx t).mapError TypeError.other
         let e ← eraseTop ctx t ty
         let (code, failed) ← compileReachableE s.globals s.builtins (e.globals.toList) (externImpls := false)
         pure (ty, e, code, failed)
@@ -5041,8 +5042,8 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         else
           -- the self-hosted frontend's `noReprMsg` (selfhost/Commands.wiz), from the
           -- term's inferred type: a Prelude-only `#eval 2` refuses in both toolchains
-          let msg := match (Wiz.infer ctx t).toOption with
-            | some (ty, _) => s!"failed to synthesize an instance of (Text.Repr {(quote s.globals 0 ty).pretty [] (some s.globals)})"
+          let msg := match (inferTermType ctx t).toOption with
+            | some ty => s!"failed to synthesize an instance of (Text.Repr {(quote s.globals 0 ty).pretty [] (some s.globals)})"
             | none => "failed to synthesize an instance of Text.Repr"
           .error { info := (cmd.getArg 1).info, msg := msg }
       -- (7b) `Bool` keeps its constructor readback (`.true`), the stable spelling, when
@@ -5053,8 +5054,8 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         | .mu _ _ _ _ _ (some (T, _, _)) _ => some T
         | .nu _ _ _ _ _ (some (T, _, _)) => some T
         | _ => none
-      let keepReadback : Bool := match (Wiz.infer ctx t).toOption with
-        | some (ty, _) => hintOf ty == some "Bool"
+      let keepReadback : Bool := match (inferTermType ctx t).toOption with
+        | some ty => hintOf ty == some "Bool"
         | none => false
       match reprR with
       | .error e =>
@@ -5062,15 +5063,15 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         -- term's type instead, as the self-hosted frontend's `evalRepr` does, so both
         -- toolchains print `(Text.Repr T)`
         let e := if e.msg.startsWith "failed to synthesize an instance of " then
-            { e with msg := match (Wiz.infer ctx t).toOption with
-              | some (ty, _) => s!"failed to synthesize an instance of (Text.Repr {(quote s.globals 0 ty).pretty [] (some s.globals)})"
+            { e with msg := match (inferTermType ctx t).toOption with
+              | some ty => s!"failed to synthesize an instance of (Text.Repr {(quote s.globals 0 ty).pretty [] (some s.globals)})"
               | none => e.msg }
           else e
         reportErr e
       | .ok rt =>
         if keepReadback then
           let result := do
-            let (ty, _) ← Wiz.infer ctx t
+            let ty ← (inferTermType ctx t).mapError TypeError.other
             let e ← eraseTop ctx t ty
             let (code, failed) ← compileReachableE s.globals s.builtins (e.globals.toList) (externImpls := false)
             pure (ty, e, code, failed)
@@ -5085,7 +5086,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         else
           let rt := if rt.hasHole then (Mark.infer { globals := s.globals, sortsOnly := true } rt).1 else rt
           let result := do
-            let (ty, _) ← Wiz.infer ctx rt
+            let ty ← (inferTermType ctx rt).mapError TypeError.other
             let e ← eraseTop ctx rt ty
             let (code, failed) ← compileReachableE s.globals s.builtins (e.globals.toList) (externImpls := false)
             pure (ty, e, code, failed)
@@ -5120,7 +5121,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         let ctx : Ctx R := { globals := s.globals, proof := true }
         let term := Term.app (.const "Plot.widget" []) t
         let result := do
-          let (ty, _) ← Wiz.infer ctx term
+          let ty ← (inferTermType ctx term).mapError TypeError.other
           let e ← eraseTop ctx term ty
           let (code, failed) ← compileReachableE s.globals s.builtins (e.globals.toList) (externImpls := false)
           pure (ty, e, code, failed)
@@ -5149,7 +5150,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
       let t := if t.hasHole then (Mark.infer { globals := s.globals, sortsOnly := true } t).1 else t
       let ctx : Ctx R := { globals := s.globals, proof := true }
       let result : Except String (VTy R × RVal) := do
-        let (ty, _) ← (Wiz.infer ctx t).mapError toString
+        let ty ← inferTermType ctx t
         let e ← (eraseTop ctx t ty).mapError toString
         let code ← (compileReachable s.globals s.builtins e.globals.toList (externImpls := false)).mapError toString
         let decls ← IR.lowerProgram code e

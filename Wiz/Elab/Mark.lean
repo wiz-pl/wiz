@@ -422,6 +422,15 @@ end
 
 end Mark
 
+/-- Infer the type of a complete elaborated term using the elaborator's own typed
+traversal, without invoking the kernel's checker. This is the elaborator's view of its
+own finished terms (used by tactics, sort constraints and HostM elaboration); `none`
+becomes a named error. -/
+def inferTermType (ctx : Ctx R) (t : Term R) : Except String (VTy R) :=
+  match (Mark.infer ctx t).2 with
+  | some ty => .ok ty
+  | none => .error s!"cannot infer the type of {ctx.showTerm t}"
+
 /-- (Mandatory sorts) A declaration with every hole in its `Π`/`Σ`/`ULift` sorts filled
 (the sorts pass, `Ctx.sortsOnly`): in the type, the value, the implementation and the
 witness. A declaration without holes is returned as it is.
