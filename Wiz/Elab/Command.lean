@@ -2335,6 +2335,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 35 => some ("ctxBinders", 2)
   | 36 => some ("lookupBuiltin", 2)
   | 37 => some ("setOption", 3)
+  | 38 => some ("elabTmOpt", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3170,6 +3171,17 @@ partial def runGo (cb : HostCallbacks R)
         let ctx' ← setOptionAt ctx key value
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+      | 38 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        match elaborateAt ctx c ty stx with
+        | .ok (tm, ctx') =>
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 1 [encodeTm tm]))
+        | .error _ =>
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

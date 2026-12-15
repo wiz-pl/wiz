@@ -1278,6 +1278,48 @@ def checkWizSetOption : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"wiz set_option reader returned {v.tag?} (expected Nat 1)")
 
+/-- `elabTmOpt` returns `some` on success and rolls back to `none` on failure. -/
+def checkElabTmOpt : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (tyStx goodStx badStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  ty ← Elab.checkTypeOp ctx tyStx;\n" ++
+    "  g ← Elab.elabTmOptOp ctx goodStx ty;\n" ++
+    "  b ← Elab.elabTmOptOp ctx badStx ty;\n" ++
+    "  match g with\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 1\n" ++
+    "    | .some _ => Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"elabTmOpt source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let tyArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Nat"])
+  let goodArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "42"]])
+  let badArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Bool.true"])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f tyArg
+  let f := Wiz.apply code f goodArg
+  let f := Wiz.apply code f badArg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.metaState.metas.size == 0 do
+        throw (IO.userError "elabTmOpt left metavariables after a failed elaboration")
+    | _ => throw (IO.userError s!"elabTmOpt reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1760,7 +1802,8 @@ def tacticGroup : Group where
     { name := "(core decls) Wiz elaborates simple def and axiom commands without host callbacks", run := fun _ => checkWizSimpleCommand },
     { name := "(core decls) Wiz simple def commands handle universe parameters", run := fun _ => checkWizUniverseCommand },
     { name := "(core decls) Wiz simple def and axiom commands handle term binders", run := fun _ => checkWizBinderCommand },
-    { name := "(command state) Wiz handles set_option commands without host callbacks", run := fun _ => checkWizSetOption }
+    { name := "(command state) Wiz handles set_option commands without host callbacks", run := fun _ => checkWizSetOption },
+    { name := "(typed witness) elabTmOpt returns none and rolls back on failure", run := fun _ => checkElabTmOpt }
   ]
 
 builtin_initialize registerGroup tacticGroup

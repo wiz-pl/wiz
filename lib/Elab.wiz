@@ -440,6 +440,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | ctxBinders {r : Elab.Res} (ctx : Elab.Ctx) (k : List Elab.Binder → Elab.HostMRes r) : Elab.HostMRes r
   | lookupBuiltin {r : Elab.Res} (key : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | setOption {r : Elab.Res} (key value : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | elabTmOpt {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
+      (k : Option (Elab.Tm ty) → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -474,6 +476,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.HostMRes.bind (k bs) f)
   | .lookupBuiltin key k => .lookupBuiltin key (fun v => Elab.HostMRes.bind (k v) f)
   | .setOption key value k => .setOption key value (fun u => Elab.HostMRes.bind (k u) f)
+  | .elabTmOpt ctx stx ty k => .elabTmOpt ctx stx ty (fun o => Elab.HostMRes.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -573,6 +576,9 @@ inductive Elab.HostM (A : Type) where
   | lookupBuiltin (key : String) (k : Option String → Elab.HostM A)
   /-- Set the option `key` to the already-rendered text `value`. -/
   | setOption (key value : String) (k : Unit → Elab.HostM A)
+  /-- Elaborate `stx` at type `ty`; on failure roll back HostM state and return `none`. -/
+  | elabTmOpt (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
+      (k : Option (Elab.Tm ty) → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -606,6 +612,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.HostM.bind (k bs) f)
   | .lookupBuiltin key k => .lookupBuiltin key (fun v => Elab.HostM.bind (k v) f)
   | .setOption key value k => .setOption key value (fun u => Elab.HostM.bind (k u) f)
+  | .elabTmOpt ctx stx ty k => .elabTmOpt ctx stx ty (fun o => Elab.HostM.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -662,6 +669,7 @@ structure Elab.Host (M : Type → Type) where
   ctxBinders : (ctx : Elab.Ctx) → M (List Elab.Binder)
   lookupBuiltin : String → M (Option String)
   setOption : String → String → M Unit
+  elabTmOpt : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Option (Elab.Tm ty))
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -701,6 +709,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx => .ctxBinders ctx (fun bs => .pure bs))
     (fun key => .lookupBuiltin key (fun v => .pure v))
     (fun key value => .setOption key value (fun _ => .pure ()))
+    (fun ctx stx ty => .elabTmOpt ctx stx ty (fun o => .pure o))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -772,6 +781,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.hostMOfRes (k bs))
   | .lookupBuiltin key k => .lookupBuiltin key (fun v => Elab.hostMOfRes (k v))
   | .setOption key value k => .setOption key value (fun u => Elab.hostMOfRes (k u))
+  | .elabTmOpt ctx stx ty k => .elabTmOpt ctx stx ty (fun o => Elab.hostMOfRes (k o))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -816,6 +826,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .ctxBinders _ _ => .none
   | .lookupBuiltin _ _ => .none
   | .setOption _ _ _ => .none
+  | .elabTmOpt _ _ _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -835,6 +846,11 @@ def Elab.run {A : Type} (impl : Elab.Impl) (m : Elab.HostM A) : Option (Elab.Ran
 /-- `elabTm` as a `HostM` value: elaborate `stx` in context `ctx` at type `ty`. -/
 def Elab.elabTmOp (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx) : Elab.HostM (Elab.Tm ty) :=
   .elabTm ctx stx ty (fun t => .pure t)
+
+/-- `elabTmOpt` as a `HostM` value: elaborate or fail transactionally with `none`. -/
+def Elab.elabTmOptOp (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx) :
+    Elab.HostM (Option (Elab.Tm ty)) :=
+  .elabTmOpt ctx stx ty (fun o => .pure o)
 
 /-- `evalTm` as a `HostM` value; the host validates the type index and context and evaluates. -/
 def Elab.evalTmOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM (Elab.Val ty) :=
