@@ -2232,6 +2232,14 @@ structure LevelRef where
   /-- the context declaring the level's rigid universe variables (exact context) -/
   ctxId : Nat := 0
 
+/-- The Wiz-visible quantity of a context binder. -/
+inductive QtyRef where
+  | zero
+  | one
+  | many
+  | var (ix : Nat)
+  deriving Repr, Inhabited
+
 /-- A host-issued opaque local context (binders, let-definitions and their metadata, plus
 the rigid universe level variables declared in the context). -/
 structure CtxRef (R : Type) where
@@ -2242,6 +2250,8 @@ structure CtxRef (R : Type) where
   ancestors : List Nat := []
   /-- rigid universe level variables in scope in this context -/
   levels : List Name := []
+  /-- Wiz quantities of the binders, innermost first (aligned with `ctx.names`) -/
+  qtys : List QtyRef := []
 
 /-- A host-issued elaborated type: `Sort u` or a fully elaborated type term. -/
 structure TyRef (R : Type) where
@@ -2322,6 +2332,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 32 => some ("lookupTypeSyntax", 2)
   | 33 => some ("namedLevel", 3)
   | 34 => some ("lookupValueSyntax", 2)
+  | 35 => some ("ctxBinders", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2403,17 +2414,17 @@ any context). -/
 def ctxValid (c : HostRef.CtxRef R) (ctxId : Nat) : Bool := ctxId == 0 || ctxId == c.id
 
 /-- Decode a binder quantity from the Wiz-side `Elab.Qty` value. A quantity variable is
-validated as a de Bruijn index of a `Qty`-typed context binder. Returns the constant rig
-value if the quantity is a literal, `none` for a symbolic quantity variable. -/
-def decodeQty (ctx : LocalCtx R) (v : RVal) : Except String (Option R) := do
+validated as a de Bruijn index of a `Qty`-typed context binder. Returns the Wiz-visible
+quantity and the constant rig value if the quantity is a literal (`none` for symbolic). -/
+def decodeQty (ctx : LocalCtx R) (v : RVal) : Except String (HostRef.QtyRef × Option R) := do
   let (t, fs) ← HostMFfi.tagOf "Elab.Qty" v
   match t with
-  | 0 => if fs.isEmpty then pure (some (0 : R)) else throw s!"Elab.Qty.zero: {fs.size} fields, expected 0"
-  | 1 => if fs.isEmpty then pure (some (1 : R)) else throw s!"Elab.Qty.one: {fs.size} fields, expected 0"
+  | 0 => if fs.isEmpty then pure (.zero, some (0 : R)) else throw s!"Elab.Qty.zero: {fs.size} fields, expected 0"
+  | 1 => if fs.isEmpty then pure (.one, some (1 : R)) else throw s!"Elab.Qty.one: {fs.size} fields, expected 0"
   | 2 =>
     if !fs.isEmpty then throw s!"Elab.Qty.many: {fs.size} fields, expected 0"
     match QRig.many? (R := R) with
-    | some r => pure (some r)
+    | some r => pure (.many, some r)
     | none => throw "Elab.Qty.many: this rig has no unrestricted quantity"
   | 3 =>
     if fs.size != 1 then throw s!"Elab.Qty.var: {fs.size} fields, expected 1"
@@ -2425,7 +2436,7 @@ def decodeQty (ctx : LocalCtx R) (v : RVal) : Except String (Option R) := do
         | some ty => pure ty
         | none => throw s!"Elab.Qty.var: no binder at de Bruijn index {ix}"
       match whnf ty with
-      | .qty => pure none
+      | .qty => pure (.var ix, none)
       | _ => throw s!"Elab.Qty.var: binder at de Bruijn index {ix} does not have type Qty"
     | _ => throw "Elab.Qty.var: expected a Nat index"
   | _ => throw s!"Elab.Qty: unknown constructor tag {t}"
@@ -2715,6 +2726,39 @@ witness. `declareCore` refuses anything else, so declarations never carry open h
 def declClosed (d : Decl R) : Bool :=
   termClosed d.type && d.value.all termClosed && d.impl.all termClosed && d.witness.all termClosed
 
+/-- Encode a `HostRef.QtyRef` as the Wiz `Elab.Qty` constructor value. -/
+def encodeQtyRef : HostRef.QtyRef → RVal
+  | .zero => Wiz.Elab.mkCon 0 []
+  | .one => Wiz.Elab.mkCon 1 []
+  | .many => Wiz.Elab.mkCon 2 []
+  | .var ix => Wiz.Elab.mkCon 3 [.nat ix]
+
+/-- The binders of a context, outermost first, as `Elab.Binder` structure values. Each
+type is quoted and printed in the scope of the binders outside it. -/
+def ctxBindersAt (g : Globals R) (c : HostRef.CtxRef R) : Except String RVal := do
+  let n := c.ctx.lvl
+  let idxs := (List.range n).map fun j => n - 1 - j
+  let views ← idxs.mapM fun i => do
+    let name ← match c.ctx.names[i]? with
+      | some x => pure x
+      | none => throw "ctxBinders: no binder name at this level"
+    let tyVal ← match c.ctx.types[i]? with
+      | some t => pure t
+      | none => throw "ctxBinders: no binder type at this level"
+    let isLet := match c.ctx.bound[i]? with
+      | some b => !b
+      | none => false
+    let lvl := n - 1 - i
+    let names := c.ctx.names.drop (i + 1)
+    let tySyn := Elab.termSyntax names (quote g lvl tyVal)
+    let qty := match c.qtys[i]? with
+      | some q => q
+      | none => .many
+    pure (HostMFfi.mkStruct [
+      Wiz.Elab.encodeString name, encodeQtyRef qty, HostMFfi.encBool isLet,
+      Elab.encodeSyntax tySyn])
+  pure (Elab.encodeList views)
+
 /-- Add a Wiz-constructed closed core declaration (`declareAxiom`/`declareDef`) to the
 HostM environment's persistent command environment. The declaration's term context must
 have no local binders; its `levels` become the declaration's universe parameters. -/
@@ -2946,7 +2990,7 @@ partial def runGo (cb : HostCallbacks R)
       | 20 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
-        let q ← decodeQty c.ctx fs[modeOff + 2]!
+        let (qView, q) ← decodeQty c.ctx fs[modeOff + 2]!
         let ty ← decodeTy fs[modeOff + 3]!
         unless ctxValid c ty.ctxId do
           .error "Elab.HostM.bindCtx: the type belongs to a different context"
@@ -2956,13 +3000,14 @@ partial def runGo (cb : HostCallbacks R)
         let id := ctx.metaState.nextCtxId + 1
         let metaState := { ctx.metaState with nextCtxId := id }
         let c' : HostRef.CtxRef R :=
-          { ctx := bindCtxQty c.ctx name tyVal q, id := id, ancestors := c.id :: c.ancestors, levels := c.levels }
+          { ctx := bindCtxQty c.ctx name tyVal q, id := id, ancestors := c.id :: c.ancestors,
+            levels := c.levels, qtys := qView :: c.qtys }
         runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff + 4]! (encodeCtx c'))
       | 21 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
-        let q ← decodeQty c.ctx fs[modeOff + 2]!
+        let (qView, q) ← decodeQty c.ctx fs[modeOff + 2]!
         let ty ← decodeTy fs[modeOff + 3]!
         let val ← decodeTm fs[modeOff + 4]!
         unless ctxValid c ty.ctxId && ctxValid c val.ctxId do
@@ -2982,7 +3027,8 @@ partial def runGo (cb : HostCallbacks R)
             let metaState := { h'.metaState with nextCtxId := id }
             pure (tv, vv, { h' with metaState := metaState })
         let c' : HostRef.CtxRef R :=
-          { ctx := defineCtxQty c.ctx name tyVal valVal q, id := id, ancestors := c.id :: c.ancestors, levels := c.levels }
+          { ctx := defineCtxQty c.ctx name tyVal valVal q, id := id, ancestors := c.id :: c.ancestors,
+            levels := c.levels, qtys := qView :: c.qtys }
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 5]! (encodeCtx c'))
       | 22 => do
@@ -3079,6 +3125,11 @@ partial def runGo (cb : HostCallbacks R)
         let answer := match Elab.declValueSyntax ctx.base.globals n with
           | some s => Wiz.Elab.mkCon 1 [s]
           | none => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 35 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let answer ← ctxBindersAt ctx.base.globals c
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"

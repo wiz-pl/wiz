@@ -211,6 +211,15 @@ structure Elab.FreshLevel where
   ctx : Elab.Ctx
   level : Elab.Level ctx
 
+/-- One binder in an opaque context, as `ctxBinders` reports it: its source name, the
+quantity it was bound at, whether it is a let-binding, and its type as surface syntax in
+the scope of the binders outside it. -/
+structure Elab.Binder where
+  name : String
+  qty : Elab.Qty
+  isLet : Bool
+  ty : Syntax
+
 /-- An opaque type in the local context `ctx`: a universe `Sort u` or a fully elaborated
 type term valid in that context (its local variables are de Bruijn indices of `ctx`;
 global constants are a separate host term arm). -/
@@ -353,6 +362,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | lookupTypeSyntax {r : Elab.Res} (n : String) (k : Option Syntax → Elab.HostMRes r) : Elab.HostMRes r
   | namedLevel {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (k : Elab.FreshLevel → Elab.HostMRes r) : Elab.HostMRes r
   | lookupValueSyntax {r : Elab.Res} (n : String) (k : Option Syntax → Elab.HostMRes r) : Elab.HostMRes r
+  | ctxBinders {r : Elab.Res} (ctx : Elab.Ctx) (k : List Elab.Binder → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -384,6 +394,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .lookupTypeSyntax n k => .lookupTypeSyntax n (fun s => Elab.HostMRes.bind (k s) f)
   | .namedLevel ctx name k => .namedLevel ctx name (fun fl => Elab.HostMRes.bind (k fl) f)
   | .lookupValueSyntax n k => .lookupValueSyntax n (fun s => Elab.HostMRes.bind (k s) f)
+  | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.HostMRes.bind (k bs) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -477,6 +488,8 @@ inductive Elab.HostM (A : Type) where
   | namedLevel (ctx : Elab.Ctx) (name : String) (k : Elab.FreshLevel → Elab.HostM A)
   /-- The value of declaration `n`, as surface syntax; `none` for non-definitions. -/
   | lookupValueSyntax (n : String) (k : Option Syntax → Elab.HostM A)
+  /-- The binders of `ctx`, outermost first, with their quantities and type syntax. -/
+  | ctxBinders (ctx : Elab.Ctx) (k : List Elab.Binder → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -507,6 +520,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .lookupTypeSyntax n k => .lookupTypeSyntax n (fun s => Elab.HostM.bind (k s) f)
   | .namedLevel ctx name k => .namedLevel ctx name (fun fl => Elab.HostM.bind (k fl) f)
   | .lookupValueSyntax n k => .lookupValueSyntax n (fun s => Elab.HostM.bind (k s) f)
+  | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.HostM.bind (k bs) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -560,6 +574,7 @@ structure Elab.Host (M : Type → Type) where
   lookupTypeSyntax : String → M (Option Syntax)
   namedLevel : (ctx : Elab.Ctx) → String → M Elab.FreshLevel
   lookupValueSyntax : String → M (Option Syntax)
+  ctxBinders : (ctx : Elab.Ctx) → M (List Elab.Binder)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -596,6 +611,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun n => .lookupTypeSyntax n (fun s => .pure s))
     (fun ctx name => .namedLevel ctx name (fun fl => .pure fl))
     (fun n => .lookupValueSyntax n (fun s => .pure s))
+    (fun ctx => .ctxBinders ctx (fun bs => .pure bs))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -664,6 +680,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .lookupTypeSyntax n k => .lookupTypeSyntax n (fun s => Elab.hostMOfRes (k s))
   | .namedLevel ctx name k => .namedLevel ctx name (fun fl => Elab.hostMOfRes (k fl))
   | .lookupValueSyntax n k => .lookupValueSyntax n (fun s => Elab.hostMOfRes (k s))
+  | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.hostMOfRes (k bs))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -705,6 +722,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .lookupTypeSyntax _ _ => .none
   | .namedLevel _ _ _ => .none
   | .lookupValueSyntax _ _ => .none
+  | .ctxBinders _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -851,6 +869,10 @@ def Elab.lookupTypeSyntaxOp (n : String) : Elab.HostM (Option Syntax) :=
 /-- `lookupValueSyntax` as a `HostM` value: the value of declaration `n`, as syntax. -/
 def Elab.lookupValueSyntaxOp (n : String) : Elab.HostM (Option Syntax) :=
   .lookupValueSyntax n (fun s => .pure s)
+
+/-- `ctxBinders` as a `HostM` value: the binders of `ctx`, outermost first. -/
+def Elab.ctxBindersOp (ctx : Elab.Ctx) : Elab.HostM (List Elab.Binder) :=
+  .ctxBinders ctx (fun bs => .pure bs)
 
 /-- `declareCore` as a `HostM` value: commit one fully elaborated core declaration. -/
 def Elab.declareCoreOp (d : Elab.CoreDecl) : Elab.HostM Unit :=

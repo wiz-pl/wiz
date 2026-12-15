@@ -1003,6 +1003,58 @@ def checkLookupValueSyntax : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"lookupValueSyntax reader returned {v.tag?} (expected Nat 1)")
 
+/-- `ctxBinders` exposes context binders outermost first, with names, quantities, and
+type syntax. -/
+def checkCtxBinders : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (numStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx0 ← Elab.emptyCtxOp;\n" ++
+    "  p ← Elab.checkTmOp ctx0 numStx;\n" ++
+    "  ctx1 ← Elab.bindCtxOp ctx0 \"q\" Elab.Qty.many p.1;\n" ++
+    "  ty1 ← Elab.weakenTyOp ctx1 ctx0 p.1;\n" ++
+    "  ctx2 ← Elab.bindCtxOp ctx1 \"x\" Elab.Qty.one ty1;\n" ++
+    "  bs ← Elab.ctxBindersOp ctx2;\n" ++
+    "  match bs with\n" ++
+    "  | .cons b1 rest =>\n" ++
+    "    match rest with\n" ++
+    "    | .cons b2 _ =>\n" ++
+    "      if Expr.nameEq b1.name \"q\"\n" ++
+    "      then if Expr.nameEq b2.name \"x\"\n" ++
+    "        then match b1.ty with\n" ++
+    "          | .node k _ =>\n" ++
+    "            if Expr.nameEq k \"term.ident\"\n" ++
+    "            then match b2.qty with\n" ++
+    "              | Elab.Qty.one => Elab.HostM.pure (List.length bs)\n" ++
+    "              | _ => Elab.HostM.pure 0\n" ++
+    "            else Elab.HostM.pure 0\n" ++
+    "          | _ => Elab.HostM.pure 0\n" ++
+    "        else Elab.HostM.pure 0\n" ++
+    "      else Elab.HostM.pure 0\n" ++
+    "    | _ => Elab.HostM.pure 0\n" ++
+    "  | .nil => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"ctxBinders source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let numArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "0"]])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f numArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 2 => pure ()
+    | _ => throw (IO.userError s!"ctxBinders reader returned {v.tag?} (expected Nat 2)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1478,7 +1530,8 @@ def tacticGroup : Group where
     { name := "(typed witness) tyExpr reflects an elaborated type", run := fun _ => checkTyExpr },
     { name := "(structured view) lookupTypeSyntax returns a declaration's type syntax", run := fun _ => checkLookupTypeSyntax },
     { name := "(contexts) namedLevel puts a named universe level in scope for checkType", run := fun _ => checkNamedLevel },
-    { name := "(structured view) lookupValueSyntax returns a definition body and none for an axiom", run := fun _ => checkLookupValueSyntax }
+    { name := "(structured view) lookupValueSyntax returns a definition body and none for an axiom", run := fun _ => checkLookupValueSyntax },
+    { name := "(contexts) ctxBinders exposes binder names, quantities and type syntax", run := fun _ => checkCtxBinders }
   ]
 
 builtin_initialize registerGroup tacticGroup
