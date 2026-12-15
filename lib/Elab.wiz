@@ -185,11 +185,25 @@ def Elab.Stx.identNameOpt : Elab.Stx → Option String
   | .node _ _ _ (.cons (.ident _ _ v) _) => .some v
   | _ => .none
 
-/-- A simple closed `def`/`axiom` command without binders, universe parameters or macro
-expansion: enough to elaborate core declarations from Wiz code. -/
+partial def Elab.StxList.identNames : Elab.StxList → List String
+  | .nil => .nil
+  | .cons x xs =>
+    match x with
+    | .ident _ _ v => .cons v (Elab.StxList.identNames xs)
+    | .node _ _ _ as => List.append (Elab.StxList.identNames as) (Elab.StxList.identNames xs)
+    | _ => Elab.StxList.identNames xs
+
+def Elab.Stx.identNamesList (s : Elab.Stx) : List String :=
+  match s with
+  | .node _ _ _ as => Elab.StxList.identNames as
+  | _ => .nil
+
+/-- A simple closed `def`/`axiom` command without term binders or macro expansion:
+enough to elaborate core declarations from Wiz code. -/
 structure Elab.SimpleDecl where
   name : String
   isDef : Bool
+  levels : List String
   tyStx : Elab.Stx
   valStx : Option Elab.Stx
 
@@ -201,25 +215,25 @@ def Elab.SimpleDecl.ofStx (cmd : Elab.Stx) : Option Elab.SimpleDecl :=
   let binders := Elab.Stx.arg cmd 3;
   let ts := Elab.Stx.arg cmd 4;
   let tyStx := Elab.Stx.arg ts 1;
+  let levels := if Elab.Stx.noArgs univ then .nil
+    else Elab.Stx.identNamesList (Elab.Stx.arg univ 1);
   if isDef then
     match nameOpt with
     | .none => .none
     | .some name =>
-      if !(Elab.Stx.noArgs univ) then .none
-      else if !(Elab.Stx.noArgs binders) then .none
+      if !(Elab.Stx.noArgs binders) then .none
       else if Elab.Stx.isMissing tyStx then .none
       else
         let v := Elab.Stx.arg cmd 6;
         if Elab.Stx.isMissing v then .none
-        else .some (Elab.SimpleDecl.mk name .true tyStx (.some v))
+        else .some (Elab.SimpleDecl.mk name .true levels tyStx (.some v))
   else if isAxiom then
     match nameOpt with
     | .none => .none
     | .some name =>
-      if !(Elab.Stx.noArgs univ) then .none
-      else if !(Elab.Stx.noArgs binders) then .none
+      if !(Elab.Stx.noArgs binders) then .none
       else if Elab.Stx.isMissing tyStx then .none
-      else .some (Elab.SimpleDecl.mk name .false tyStx .none)
+      else .some (Elab.SimpleDecl.mk name .false levels tyStx .none)
   else .none
 
 /-! ## The typed witness
@@ -962,21 +976,27 @@ def Elab.nextCoreDeclOp (s : Elab.CoreDeclStream) : Elab.HostM Elab.NextCoreDecl
 def Elab.expandCommandStx (stx : Elab.Stx) : Elab.HostM Elab.CommandExpansion :=
   .expandCommandStx stx (fun e => .pure e)
 
-/-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom` with no
-binders or universe parameters) using the core primitives; returns `false` when the
+partial def Elab.withLevels (ctx : Elab.Ctx) : List String → Elab.HostM Elab.Ctx
+  | .nil => .pure ctx
+  | .cons n rest =>
+    Elab.HostM.bind (Elab.namedLevelOp ctx n) (fun fl => Elab.withLevels fl.ctx rest)
+
+/-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom` with universe
+parameters but no term binders) using the core primitives; returns `false` when the
 command has a shape the Wiz path does not handle. -/
 def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
   match Elab.SimpleDecl.ofStx cmd with
   | .none => .pure .false
   | .some d =>
-    Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
-      Elab.HostM.bind (Elab.checkTypeOp ctx d.tyStx) (fun ty =>
-        match d.valStx with
-        | .some vs =>
-          Elab.HostM.bind (Elab.elabTmOp ctx vs ty) (fun tm =>
-            Elab.HostM.bind (Elab.declareDefOp ctx d.name ty tm) (fun _ => .pure .true))
-        | .none =>
-          Elab.HostM.bind (Elab.declareAxiomOp ctx d.name ty) (fun _ => .pure .true)))
+    Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+      Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
+        Elab.HostM.bind (Elab.checkTypeOp ctx d.tyStx) (fun ty =>
+          match d.valStx with
+          | .some vs =>
+            Elab.HostM.bind (Elab.elabTmOp ctx vs ty) (fun tm =>
+              Elab.HostM.bind (Elab.declareDefOp ctx d.name ty tm) (fun _ => .pure .true))
+          | .none =>
+            Elab.HostM.bind (Elab.declareAxiomOp ctx d.name ty) (fun _ => .pure .true))))
 
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/

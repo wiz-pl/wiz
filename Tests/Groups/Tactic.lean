@@ -1156,6 +1156,45 @@ def checkWizSimpleCommand : IO Unit := do
     | .nat 2 => pure ()
     | _ => throw (IO.userError s!"wiz simple command reader returned {v.tag?} (expected Nat 2)")
 
+/-- The Wiz simple-command path handles universe parameters by extending the context with
+named levels before type/value elaboration. -/
+def checkWizUniverseCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  d ← Elab.lookupOp \"Probe.idType\";\n" ++
+    "  match d with\n" ++
+    "  | .some x => Elab.HostM.pure (List.length x.levelParams)\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz universe command source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "def Probe.idType.{u} : Type u → Type u := fun A => A"
+  let cmd ← match parseCommand text.toList.toArray st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f arg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"wiz universe command reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1635,7 +1674,8 @@ def tacticGroup : Group where
     { name := "(contexts) ctxBinders exposes binder names, quantities and type syntax", run := fun _ => checkCtxBinders },
     { name := "(structured view) lookup Decl reports universe level parameters", run := fun _ => checkDeclLevelParams },
     { name := "(command state) lookupBuiltin exposes the builtin registry", run := fun _ => checkLookupBuiltin },
-    { name := "(core decls) Wiz elaborates simple def and axiom commands without host callbacks", run := fun _ => checkWizSimpleCommand }
+    { name := "(core decls) Wiz elaborates simple def and axiom commands without host callbacks", run := fun _ => checkWizSimpleCommand },
+    { name := "(core decls) Wiz simple def commands handle universe parameters", run := fun _ => checkWizUniverseCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup
