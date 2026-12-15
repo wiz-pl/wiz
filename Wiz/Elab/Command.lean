@@ -593,9 +593,9 @@ def solveSortConstraints : ElabM R Unit := do
     if e.desc == "a size" && e.solution.isNone then
       let sol : Term R := (List.range e.arity).foldl (fun t _ => .lam "_" t) .szInf
       solveMeta m (eval (← getGlobals) [] sol)
-  -- the solution's type, if it is complete and the kernel can infer it (in the context of
-  -- the hole, with the variables' types as they are now: a binder's type may have been a
-  -- hole when it was bound)
+  -- the solution's type, if it is complete and the elaborator's typed traversal can infer
+  -- it (in the context of the hole, with the variables' types as they are now: a binder's
+  -- type may have been a hole when it was bound)
   let typeOf (ctx : LocalCtx R) (t : Term R) : ElabM R (Option (VTy R)) := do
     let t ← zonk ctx.lvl t
     if !t.mvars.isEmpty then return none
@@ -1709,13 +1709,13 @@ def runElabS (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
     | .error e => (#[], .error e)
   -- (the elaborator's terms carry no proof markers yet: `proof`)
   -- (mandatory sorts: an elaboration-time type, where a sort may still be a hole)
-  let kernelInfer (ctx : Ctx R) (t : Term R) :=
+  let inferComplete (ctx : Ctx R) (t : Term R) :=
     inferTermType { ctx with proof := true, globals := { ctx.globals with sortHolesOk := true } } t
   -- (13b) structures with a constructor private to another module don't unfold here
   let init : ElabState R :=
     metaState.instElabState
       { globals := g.elabView, levelParams, macros, builtins, procMacros, runProcMacro,
-        tactics, termElabs, simpLemmas, matchPats, compileCode, kernelInfer, classes,
+        tactics, termElabs, simpLemmas, matchPats, compileCode, inferComplete, classes,
         instances, termInfo, smt, smtDecl }
   match x.run init with
   | .ok (a, st) => (.ok (a, st.sideDecls, st.metaState), finishInfos st)

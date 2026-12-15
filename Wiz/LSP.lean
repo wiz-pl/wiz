@@ -604,13 +604,14 @@ def infoItems (srv : Server) (uri : String) (doc : Doc) (off : Nat) :
         items := items.push ("message", m.info, sev, some m.text, none, Json.null)
   pure items
 
-/-- The type of a subterm, from the kernel, if every variable in scope has a known type. -/
+/-- The type of a subterm, from the elaborator's typed traversal, if every variable in
+scope has a known type. -/
 def subtermType (g : Globals ZeroOneMany) (sub : Subterm ZeroOneMany) : Option (Term ZeroOneMany) := do
   let tys ← sub.types.reverse.mapM id
   let ctx := (sub.names.reverse.zip tys).foldl (fun (ctx : Ctx ZeroOneMany) (x, ty) =>
     ctx.bind x (QPoly.const QuantitySyntax.explicitDefault) (Wiz.eval g ctx.env ty)) { globals := { g with sortHolesOk := true }, erased := true, proof := true }
-  match Wiz.infer ctx sub.term with
-  | .ok (ty, _) => some (quote g ctx.lvl ty)
+  match inferTermType ctx sub.term with
+  | .ok ty => some (quote g ctx.lvl ty)
   | .error _ => none
 
 /-! ## One-shot requests (#435): the type at a position, a declaration's core term

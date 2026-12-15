@@ -922,7 +922,7 @@ def prepareIn (g : Globals R) (ctx : LocalCtx R) (h : Term R) :
   let (body, happ, pairs) ← match r? with
     | some p => pure p
     | none => do
-      let hty ← match (← get).kernelInfer (localKernelCtx g ctx) h with
+      let hty ← match (← get).inferComplete (localKernelCtx g ctx) h with
         | .ok ty => pure ty
         | .error e => throwAt ctx.info s!"simp: {e}" ErrorCode.tacticFailed
       let htyT ← zonk ctx.lvl (quote g ctx.lvl hty)

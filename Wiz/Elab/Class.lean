@@ -145,7 +145,7 @@ def instArgsWellTyped (ctx : LocalCtx R) (args : Array (Term R × VTy R)) : Elab
                         names := ctx.names.reverse.toArray,
                         qtys := (ctx.names.map fun _ => QPoly.const QuantitySyntax.explicitDefault).reverse.toArray,
                         types := tys, lvl := ctx.lvl }
-  let infer := (← get).kernelInfer
+  let infer := (← get).inferComplete
   for (t, A) in checks do
     match infer kctx t with
     | .ok ty => unless convTy g tys (eval g ctx.env A) ty do

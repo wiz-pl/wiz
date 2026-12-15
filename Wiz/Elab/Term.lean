@@ -4598,10 +4598,10 @@ partial def runTac (code : Code) (info : SourceInfo) (st : TacState R) (v : RVal
       else pure h
     -- (the variables' types with the holes solved since they were bound, as the kernel
     -- takes a hole as rigid: `U : UnitCounit F G` with `F`'s categories holes then)
-    let hty ← match (← get).kernelInfer (gl.kernelCtx g) h with
+    let hty ← match (← get).inferComplete (gl.kernelCtx g) h with
       | .ok ty => pure ty
       | .error e =>
-        match (← get).kernelInfer { gl.kernelCtx g with types := (← zonkedTypes gl.ctx) } h with
+        match (← get).inferComplete { gl.kernelCtx g with types := (← zonkedTypes gl.ctx) } h with
         | .ok ty => pure ty
         | .error _ => throwAt info s!"rewrite: {e}" ErrorCode.tacticFailed
     let (A, a, b) ← match ← force hty with
@@ -4740,7 +4740,7 @@ partial def runTac (code : Code) (info : SourceInfo) (st : TacState R) (v : RVal
     let t ← zonk lvl (← reify st.handles (fld 1) lvl)
     let mut st := st
     if t.mvars.isEmpty then
-      match (← get).kernelInfer (gl.kernelCtx g) t with
+      match (← get).inferComplete (gl.kernelCtx g) t with
       | .ok ty => unifyAt gl.ctx .missing gl.ty ty
       | .error e => throwAt info s!"assign: {e}" ErrorCode.tacticFailed
     else
@@ -4779,7 +4779,7 @@ partial def runTac (code : Code) (info : SourceInfo) (st : TacState R) (v : RVal
   if tag == TacTag.inferType then
     let t ← zonk lvl (← reify st.handles (fld 1) lvl)
     unless t.mvars.isEmpty do throwAt info "inferType: the term has holes"
-    let ty ← match (← get).kernelInfer (gl.kernelCtx g) t with
+    let ty ← match (← get).inferComplete (gl.kernelCtx g) t with
       | .ok ty => pure ty
       | .error e => throwAt info s!"inferType: {e}"
     let (r, st) ← refl st gl (quote g lvl ty)
@@ -4837,7 +4837,7 @@ partial def elabTermElabOne (ctx : LocalCtx R) (f : Name) (stx : Syntax) (expect
     unless t.mvars.isEmpty do
       throwAt ctx.info s!"term_elab {f}: assign: the assigned term still has holes" ErrorCode.tacticFailed
     let kctx := { gl.kernelCtx (← getGlobals) with types := (← zonkedTypes gl.ctx) }
-    match (← get).kernelInfer kctx t with
+    match (← get).inferComplete kctx t with
     | .ok ty => unifyAt gl.ctx stx gl.ty ty
     | .error e => throwAt ctx.info s!"term_elab {f}: assign: {e}" ErrorCode.tacticFailed
   pure (some m)
@@ -4901,7 +4901,7 @@ partial def elabBy (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) : ElabM 
     -- (the context's types with their holes solved: they may have been holes when the
     -- goal was made, and the kernel takes a hole as rigid)
     let kctx := { gl.kernelCtx (← getGlobals) with types := (← zonkedTypes gl.ctx) }
-    match (← get).kernelInfer kctx t with
+    match (← get).inferComplete kctx t with
     | .ok ty => unifyAt gl.ctx stx gl.ty ty
     | .error e => throwAt ctx.info s!"assign: {e}" ErrorCode.tacticFailed
   pure m

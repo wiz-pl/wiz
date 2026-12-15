@@ -34,7 +34,8 @@ when their requests get a consumer).
     Elab.HostM:   0 pure | 1 formats | 2 source | 3 spans | 4 lookup | 5 declareCore
                   6 freshMeta | 7 unify | 8 option | 9 report
                   10 elabTm | 11 evalTm | 12 checkTm | 13 call
-                  14 freshLevel | 15 sortAt | 16 tmType | 17 valExpr | 18 elabCommandStx
+                  14 freshLevel | 15 sortAt | 16 tmType | 17 valExpr
+                  18 elabCommandStx | 19 expandCommandStx
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`,
                `Elab.Ty`, `Elab.Tm`, `Elab.Val`, `Elab.CoreDecl`
 -/

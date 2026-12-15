@@ -380,6 +380,68 @@ def checkQueries : IO Unit := do
     | .nat 4 => pure ()
     | _ => throw (IO.userError s!"the query reader returned {v.tag?} (expected Nat 4)")
 
+
+/-- Core declarations from commands other than a single `def`: inductive, coinductive,
+mutual block, and a user command macro expanding to two declarations. Each command is
+elaborated lazily through `elabCommand`/`declareCore`, then all names are looked up. -/
+def checkCoreDecls : IO Unit := do
+  let src := "import Elab\n" ++
+    "syntax (name := paircmd) \"paircmd\" : command\n" ++
+    "def pairM : CommandMacro := fun _ =>\n" ++
+    "  MacroM.pure (.cons `(command| def Probe.a : Nat := 1)\n" ++
+    "              (.cons `(command| def Probe.b : Nat := 2) .nil))\n" ++
+    "attribute [macro command.paircmd] pairM\n" ++
+    "def reader (cInd cCo cMut cPair : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cInd;\n" ++
+    "  Elab.elabCommand cCo;\n" ++
+    "  Elab.elabCommand cMut;\n" ++
+    "  Elab.elabCommand cPair;\n" ++
+    "  i ← Elab.lookupOp \"Probe.Ind\";\n" ++
+    "  co ← Elab.lookupOp \"Probe.Co\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.f\";\n" ++
+    "  a ← Elab.lookupOp \"Probe.a\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.b\";\n" ++
+    "  let n := (match i with | .some _ => 1 | .none => 0);\n" ++
+    "  let n := Nat.add n (match co with | .some _ => 1 | .none => 0);\n" ++
+    "  let n := Nat.add n (match f with | .some _ => 1 | .none => 0);\n" ++
+    "  let n := Nat.add n (match a with | .some _ => 1 | .none => 0);\n" ++
+    "  let n := Nat.add n (match b with | .some _ => 1 | .none => 0);\n" ++
+    "  Elab.HostM.pure n\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"core decls source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let args ← [
+    "inductive Probe.Ind where\n  | mk (n : Nat)",
+    "coinductive Probe.Co where\n  obs : Nat",
+    "mutual\ndef Probe.f : Nat := 1\ndef Probe.g : Nat := 2\nend",
+    "paircmd"
+  ].mapM parse
+  let f := Wiz.run code [] (.global "reader")
+  let f := args.foldl (fun f a => Wiz.apply code f a) f
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 5 => pure ()
+    | _ => throw (IO.userError s!"core decls reader returned {v.tag?} (expected Nat 5)")
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -840,7 +902,8 @@ def tacticGroup : Group where
     { name := "(typed witness) checkTm: inference returns the dependent pair and evalTm consumes it", run := fun _ => checkInference },
     { name := "(typed witness) host refs: tmType re-elaborates, freshLevel/sortAt answer", run := fun _ => checkHostRefs },
     { name := "(command state) spans, freshMeta, report and option cross the HostM boundary", run := fun _ => checkCommands },
-    { name := "(command state) lookup, declare and unify answer from the kernel", run := fun _ => checkQueries }
+    { name := "(command state) lookup, elabCommand and unify use the HostM env", run := fun _ => checkQueries },
+    { name := "(core decls) inductive, coinductive, mutual and command-macro expansion submit declarations", run := fun _ => checkCoreDecls }
   ]
 
 builtin_initialize registerGroup tacticGroup

@@ -347,8 +347,9 @@ structure ElabState (R : Type) where
   (`checkGuessTypes`) names the free variables with them, and with `binderNames` under the
   binders it went under. Messages only: nothing else reads it -/
   unifyCtxNames : List Name := []
-  /-- the kernel's type inference, for complete terms (supplied by the command elaborator) -/
-  kernelInfer : Ctx R → Term R → Except String (VTy R) := fun _ _ => .error "no kernel here"
+  /-- type inference for complete elaborated terms (supplied by the command elaborator;
+  its typed traversal, not the kernel checker) -/
+  inferComplete : Ctx R → Term R → Except String (VTy R) := fun _ _ => .error "no complete-term inference here"
   /-- set when unification meets an unsolved (term or level) metavariable. A failure that
   never met one is final: no other order of unfolding can succeed (see `unifyGlued`).
   Unification's own backtracking keeps it (`keepLearnt`). -/
