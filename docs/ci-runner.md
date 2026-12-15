@@ -47,6 +47,7 @@ self-hosted runner executes that pull request's code on the machine. So:
 | `trust ledger` | wizlib (it walks `lib/`) | `code` |
 | `STC metatheory` | `STC.lean`, `STC/` | `stc` or `code` |
 | `tests` | tests (the shard matrix) | `shards` is not empty; needs `lean` and `wiz` |
+| `wiz test DSL` | tests (`Tests/Wiz/*.wiz`, `lib/Test.wiz`) | `code`; builds the runner with the host `wiz` and runs `Tests/Wiz` |
 | `web` | web (browser-free tests) | `web`; needs `wiz`'s page modules |
 | `docs`, `docs check` | docs (the published site, and its check) | `code` && `web`, on every event but the schedule |
 | `deploy docs to Pages` | docs | a push to `master`, after `docs` and `docs check` pass |

@@ -115,6 +115,7 @@ defaults:
 #   trust ledger            | wizlib (walks lib/)            | code
 #   STC metatheory          | STC.lean, STC/                 | stc || code
 #   tests                   | tests (the shard matrix)       | shards != []
+#   wiz_tests               | tests (Tests/Wiz/*.wiz)        | code
 #   web                     | web (browser-free tests)       | web
 #   docs, docs check        | docs (the published site)      | code && web, not schedule
 #   deploy docs to Pages    | docs                           | a push to master
@@ -1281,6 +1282,44 @@ jobs:
           # always uploaded (the `CI result` job sums them up), but kept briefly
           retention-days: 3
 
+  # The Wiz test DSL (`Tests/Wiz/*.wiz`, `lib/Test.wiz`, `tools/test-runner.wiz`):
+  # the tests moved above the host boundary are normal `.wiz` files, run through the
+  # host `wiz` by the out-of-process runner. Build the runner with the lean job's
+  # compiler (or build `.#wiz` on a fork), then let it walk `Tests/Wiz`.
+  wiz_tests:
+    name: wiz test DSL
+    needs: [changes, lean]
+    if: >-
+      !cancelled() && github.event_name != 'schedule' &&
+      needs.changes.outputs.code == 'true' && needs.lean.result == 'success'
+    runs-on: ubuntu-latest
+    # 45 min: build the 265-line runner with the host compiler, then the Wiz test files
+    # (Wiz elaboration is slower under the interpreter than the Lean test groups)
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: ./.github/actions/setup
+        with:
+          cachix-name: ${{ env.CACHIX_NAME }}
+          cachix-token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && secrets.CACHIX_AUTH_TOKEN || '' }}
+          cachix-pr-name: ${{ github.event_name == 'pull_request' && env.CACHIX_PR_NAME || '' }}
+          cachix-pr-token: ${{ github.event_name == 'pull_request' && secrets.CACHIX_PR_AUTH_TOKEN || '' }}
+          lean: false
+      - name: nix build (the host wiz)
+        id: nix
+        run: |
+          wiz='${{ needs.lean.outputs.wiz }}'
+          if [ -z "$wiz" ] || ! nix build --no-link "$wiz"; then
+            wiz=$(nix build .#wiz --no-link --print-out-paths)
+          fi
+          echo "wiz=$wiz" >> "$GITHUB_OUTPUT"
+          du -sh "$wiz"
+      - name: Build the Wiz test runner and run Tests/Wiz
+        run: |
+          wiz='${{ steps.nix.outputs.wiz }}/bin/wiz'
+          "$wiz" build tools/test-runner.wiz -o "$RUNNER_TEMP/wiz-test"
+          "$RUNNER_TEMP/wiz-test" --impl lean --lean "$wiz" Tests/Wiz
+
   # The Wiz subset's job: the self-hosted compiler and the Wasm page modules, built
   # from the Lean host. It needs `lean` and runs before the test shards, `web` and
   # `docs`; nothing in `lean` builds a Wiz program.
@@ -1780,7 +1819,7 @@ jobs:
     # whenever `code` did (it carries the matrix), `wiz` whenever `code` did (the
     # self-hosted compiler and the Wasm modules), and `tests` whenever `shards` is not
     # empty.
-    needs: [changes, docs_style, name_collisions_reachable, docs_examples, source-tarball, attest, lean, wiz, trust_ledger, stc, tests, web, docs, docs_check, packages, runtime]
+    needs: [changes, docs_style, name_collisions_reachable, docs_examples, source-tarball, attest, lean, wiz, trust_ledger, stc, tests, wiz_tests, web, docs, docs_check, packages, runtime]
     if: always() && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # 10 min: download the logs, the summary, the skip lint and the balance check
@@ -1945,6 +1984,7 @@ jobs:
           check "trust ledger" "${{ needs.trust_ledger.result }}" "$code"
           check "STC metatheory" "${{ needs.stc.result }}" "$want_stc"
           check tests "${{ needs.tests.result }}" "$want_tests"
+          check "wiz test DSL" "${{ needs.wiz_tests.result }}" "$code"
           # a change to web/** must build the playground and pass its Node tests; the
           # job is skipped (and that is fine) only when the filter does not want it
           check web "${{ needs.web.result }}" "$web"

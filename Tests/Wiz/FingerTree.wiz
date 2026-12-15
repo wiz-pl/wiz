@@ -1,0 +1,109 @@
+import Test
+import FingerTree
+
+-- `lib/FingerTree.wiz`: the level-indexed finger tree, the `Monoid`/`Measure`
+-- interface, the size and measure laws, and the deque laws; the last case pins the
+-- kernel restriction that forced the level index (the textbook non-uniform tree is
+-- rejected). Migrated from Tests/Groups/FingerTree.lean.
+set_option test.runner true
+
+test "the tree checks: push, pushFront, append, get and ofList read back"
+    impl both expect (Test.expectOutput ".cons 1 (.cons 2 (.cons 3 .nil))\n3\n.some 2\n.none\n.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))\n.cons 0 (.cons 1 (.cons 2 (.cons 3 .nil)))\n.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))")
+  def q : FingerTree.Seq Nat := FingerTree.Seq.push (FingerTree.Seq.push (FingerTree.Seq.push FingerTree.Seq.empty 1) 2) 3
+  #term FingerTree.Seq.toList q
+  #term FingerTree.Seq.size q
+  #term FingerTree.Seq.get q 1
+  #term FingerTree.Seq.get q 9
+  #term FingerTree.Seq.toList (FingerTree.Seq.ofList [1, 2, 3, 4, 5])
+  #term FingerTree.Seq.toList (FingerTree.Seq.pushFront q 0)
+  #term FingerTree.Seq.toList (FingerTree.Seq.append q (FingerTree.Seq.ofList [4, 5]))
+end
+
+test "the size and measure laws, over Nat and over a non-commutative monoid"
+    impl both expect (Test.expectOutput "6\n.cons 1 (.cons 2 (.cons 3 .nil))\n.true")
+  def natLaw : FingerTree.Monoid.Lawful (FingerTree.Monoid.mk 0 Nat.add) :=
+    (Nat.add_assoc, (fun a => rfl, Nat.add_zero))
+  instance : FingerTree.Measure Nat Nat := FingerTree.Measure.mk (fun n => n)
+  instance : FingerTree.Monoid (List Nat) := FingerTree.Monoid.mk List.nil List.append
+  def listLaw : FingerTree.Monoid.Lawful (FingerTree.Monoid.mk List.nil List.append) :=
+    (Data.ListLemmas.List.append_assoc (A := Nat), (fun a => rfl, Data.ListLemmas.List.append_nil))
+  instance : FingerTree.Measure Nat (List Nat) := FingerTree.Measure.mk (fun n => List.cons n List.nil)
+  def q : FingerTree.Seq Nat := FingerTree.Seq.ofList [1, 2, 3]
+  def sizeLaw : FingerTree.Seq.size q = List.length (FingerTree.Seq.toList q) := FingerTree.FT.size_eq q
+  def measureLaw : (FingerTree.Seq.measure q : Nat) = (FingerTree.listMeasure (FingerTree.Seq.toList q) : Nat) :=
+    FingerTree.FT.measure_eq natLaw q
+  def listMeasureLaw : (FingerTree.Seq.measure q : List Nat) = (FingerTree.listMeasure (FingerTree.Seq.toList q) : List Nat) :=
+    FingerTree.FT.measure_eq listLaw q
+  def mq : Nat := FingerTree.Seq.measure q
+  def lq : List Nat := FingerTree.Seq.measure q
+  #term mq
+  #term lq
+  #term Nat.beq (FingerTree.Seq.size q) 3
+end
+
+test "the deque laws: push, pushFront, catenate, pop, popFront"
+    impl both expect (Test.expectOutput ".some (.cons 1 (.cons 2 .nil), 3)\n.some (.cons 2 (.cons 3 .nil), 1)")
+  def q : FingerTree.Seq Nat := FingerTree.Seq.ofList [1, 2, 3]
+  def r : FingerTree.Seq Nat := FingerTree.Seq.ofList [4, 5]
+  def pushLaw : FingerTree.Seq.toList (FingerTree.Seq.push q 4) = List.append (FingerTree.Seq.toList q) [4] :=
+    FingerTree.FT.toList_push q (.base 4)
+  def pushFrontLaw : FingerTree.Seq.toList (FingerTree.Seq.pushFront q 0) = List.append [0] (FingerTree.Seq.toList q) :=
+    FingerTree.FT.toList_pushFront q (.base 0)
+  def appendLaw : FingerTree.Seq.toList (FingerTree.Seq.append q r) =
+      List.append (FingerTree.Seq.toList q) (FingerTree.Seq.toList r) := FingerTree.Seq.toList_append q r
+  def ofListLaw : FingerTree.Seq.toList q = [1, 2, 3] :=
+    FingerTree.Seq.toList_ofList (A := Nat) [1, 2, 3]
+  def appendSizeLaw : FingerTree.Seq.size (FingerTree.Seq.append q r) =
+      Nat.add (FingerTree.Seq.size q) (FingerTree.Seq.size r) := FingerTree.Seq.size_append q r
+  def popQ : Option (List Nat × Nat) :=
+    match FingerTree.Seq.pop q with
+    | .some (t, x) => .some (FingerTree.Seq.toList t, x)
+    | .none => .none
+  def popFrontQ : Option (List Nat × Nat) :=
+    match FingerTree.Seq.popFront q with
+    | .some (t, x) => .some (FingerTree.Seq.toList t, x)
+    | .none => .none
+  #term popQ
+  #term popFrontQ
+end
+
+test "ten elements across the levels: four pops and popFronts rebuild the middle"
+    impl both expect (Test.expectOutput ".some (.cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))), 6)\n.some (.cons 4 (.cons 5 (.cons 6 (.cons 7 (.cons 8 (.cons 9 .nil))))), 3)\n.some 9\n.none\n10\n.cons 100 (.cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 (.cons 6 (.cons 7 (.cons 8 (.cons 9 .nil))))))))))")
+  def q5 : FingerTree.Seq Nat := FingerTree.Seq.ofList [0, 1, 2, 3, 4]
+  def q : FingerTree.Seq Nat := FingerTree.Seq.push (FingerTree.Seq.push (FingerTree.Seq.push (FingerTree.Seq.push (FingerTree.Seq.push q5 5) 6) 7) 8) 9
+  def popN : Nat → FingerTree.Seq Nat → Option (FingerTree.Seq Nat × Nat)
+    | .zero, _ => .none
+    | .succ k, s => match FingerTree.Seq.pop s with
+      | .none => .none
+      | .some (t, x) => match k with
+        | .zero => .some (t, x)
+        | .succ _ => popN k t
+  def popFrontN : Nat → FingerTree.Seq Nat → Option (FingerTree.Seq Nat × Nat)
+    | .zero, _ => .none
+    | .succ k, s => match FingerTree.Seq.popFront s with
+      | .none => .none
+      | .some (t, x) => match k with
+        | .zero => .some (t, x)
+        | .succ _ => popFrontN k t
+  def pop4List : Option (List Nat × Nat) :=
+    match popN 4 q with
+    | .some (t, x) => .some (FingerTree.Seq.toList t, x)
+    | .none => .none
+  def front4List : Option (List Nat × Nat) :=
+    match popFrontN 4 q with
+    | .some (t, x) => .some (FingerTree.Seq.toList t, x)
+    | .none => .none
+  #term pop4List
+  #term front4List
+  #term FingerTree.Seq.get q 9
+  #term FingerTree.Seq.get q 10
+  #term FingerTree.Seq.size q
+  #term FingerTree.Seq.toList (FingerTree.Seq.pushFront q 100)
+end
+
+test "the textbook non-uniform tree is what the kernel rejects (the design note)"
+    impl both expect (Test.expectFailureText "must use the same parameters")
+  inductive NonUniform (A : Type) where
+    | empty
+    | deep (middle : NonUniform (List A))
+end
