@@ -1084,6 +1084,34 @@ def checkDeclLevelParams : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"decl level params reader returned {v.tag?} (expected Nat 1)")
 
+/-- `lookupBuiltin` exposes the builtin registry (`nat` maps to `Nat`). -/
+def checkLookupBuiltin : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  b ← Elab.lookupBuiltinOp \"nat\";\n" ++
+    "  match b with\n" ++
+    "  | .some n => if Expr.nameEq n \"Nat\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"lookupBuiltin source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"lookupBuiltin reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1561,7 +1589,8 @@ def tacticGroup : Group where
     { name := "(contexts) namedLevel puts a named universe level in scope for checkType", run := fun _ => checkNamedLevel },
     { name := "(structured view) lookupValueSyntax returns a definition body and none for an axiom", run := fun _ => checkLookupValueSyntax },
     { name := "(contexts) ctxBinders exposes binder names, quantities and type syntax", run := fun _ => checkCtxBinders },
-    { name := "(structured view) lookup Decl reports universe level parameters", run := fun _ => checkDeclLevelParams }
+    { name := "(structured view) lookup Decl reports universe level parameters", run := fun _ => checkDeclLevelParams },
+    { name := "(command state) lookupBuiltin exposes the builtin registry", run := fun _ => checkLookupBuiltin }
   ]
 
 builtin_initialize registerGroup tacticGroup

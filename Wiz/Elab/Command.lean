@@ -2333,6 +2333,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 33 => some ("namedLevel", 3)
   | 34 => some ("lookupValueSyntax", 2)
   | 35 => some ("ctxBinders", 2)
+  | 36 => some ("lookupBuiltin", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3131,6 +3132,13 @@ partial def runGo (cb : HostCallbacks R)
       | 35 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let answer ← ctxBindersAt ctx.base.globals c
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 36 => do
+        let key ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match ctx.base.globals.builtinOf? key with
+          | some n => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString n]
+          | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
