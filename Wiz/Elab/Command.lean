@@ -2337,6 +2337,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 37 => some ("setOption", 3)
   | 38 => some ("elabTmOpt", 4)
   | 39 => some ("tyLevel", 3)
+  | 40 => some ("checkTypeOpt", 3)
+  | 41 => some ("checkTmOpt", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3207,6 +3209,27 @@ partial def runGo (cb : HostCallbacks R)
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! answer)
+      | 40 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        match checkTypeAt ctx c stx with
+        | .ok (ty, ctx') =>
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [encodeTy ty]))
+        | .error _ =>
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+      | 41 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        match inferTerm ctx c stx with
+        | .ok (ty, tm, ctx') =>
+          let pair := Wiz.Elab.mkCon 0 [encodeTy ty, encodeTm tm]
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [pair]))
+        | .error _ =>
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

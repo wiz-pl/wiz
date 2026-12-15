@@ -443,6 +443,10 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | elabTmOpt {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
       (k : Option (Elab.Tm ty) → Elab.HostMRes r) : Elab.HostMRes r
   | tyLevel {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Option Nat → Elab.HostMRes r) : Elab.HostMRes r
+  | checkTypeOpt {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
+      (k : Option (Elab.Ty ctx) → Elab.HostMRes r) : Elab.HostMRes r
+  | checkTmOpt {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
+      (k : Option (Elab.TmAny ctx) → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -479,6 +483,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .setOption key value k => .setOption key value (fun u => Elab.HostMRes.bind (k u) f)
   | .elabTmOpt ctx stx ty k => .elabTmOpt ctx stx ty (fun o => Elab.HostMRes.bind (k o) f)
   | .tyLevel ctx ty k => .tyLevel ctx ty (fun n => Elab.HostMRes.bind (k n) f)
+  | .checkTypeOpt ctx stx k => .checkTypeOpt ctx stx (fun o => Elab.HostMRes.bind (k o) f)
+  | .checkTmOpt ctx stx k => .checkTmOpt ctx stx (fun o => Elab.HostMRes.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -583,6 +589,10 @@ inductive Elab.HostM (A : Type) where
       (k : Option (Elab.Tm ty) → Elab.HostM A)
   /-- The concrete universe level of `ty`, if it is a closed numeral. -/
   | tyLevel (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Option Nat → Elab.HostM A)
+  /-- Elaborate a type syntax; return `none` with rollback on failure. -/
+  | checkTypeOpt (ctx : Elab.Ctx) (stx : Elab.Stx) (k : Option (Elab.Ty ctx) → Elab.HostM A)
+  /-- Infer a term's type; return `none` with rollback on failure. -/
+  | checkTmOpt (ctx : Elab.Ctx) (stx : Elab.Stx) (k : Option (Elab.TmAny ctx) → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -618,6 +628,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .setOption key value k => .setOption key value (fun u => Elab.HostM.bind (k u) f)
   | .elabTmOpt ctx stx ty k => .elabTmOpt ctx stx ty (fun o => Elab.HostM.bind (k o) f)
   | .tyLevel ctx ty k => .tyLevel ctx ty (fun n => Elab.HostM.bind (k n) f)
+  | .checkTypeOpt ctx stx k => .checkTypeOpt ctx stx (fun o => Elab.HostM.bind (k o) f)
+  | .checkTmOpt ctx stx k => .checkTmOpt ctx stx (fun o => Elab.HostM.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -676,6 +688,8 @@ structure Elab.Host (M : Type → Type) where
   setOption : String → String → M Unit
   elabTmOpt : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Option (Elab.Tm ty))
   tyLevel : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Nat)
+  checkTypeOpt : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.Ty ctx))
+  checkTmOpt : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.TmAny ctx))
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -717,6 +731,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun key value => .setOption key value (fun _ => .pure ()))
     (fun ctx stx ty => .elabTmOpt ctx stx ty (fun o => .pure o))
     (fun ctx ty => .tyLevel ctx ty (fun n => .pure n))
+    (fun ctx stx => .checkTypeOpt ctx stx (fun o => .pure o))
+    (fun ctx stx => .checkTmOpt ctx stx (fun o => .pure o))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -790,6 +806,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .setOption key value k => .setOption key value (fun u => Elab.hostMOfRes (k u))
   | .elabTmOpt ctx stx ty k => .elabTmOpt ctx stx ty (fun o => Elab.hostMOfRes (k o))
   | .tyLevel ctx ty k => .tyLevel ctx ty (fun n => Elab.hostMOfRes (k n))
+  | .checkTypeOpt ctx stx k => .checkTypeOpt ctx stx (fun o => Elab.hostMOfRes (k o))
+  | .checkTmOpt ctx stx k => .checkTmOpt ctx stx (fun o => Elab.hostMOfRes (k o))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -836,6 +854,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .setOption _ _ _ => .none
   | .elabTmOpt _ _ _ _ => .none
   | .tyLevel _ _ _ => .none
+  | .checkTypeOpt _ _ _ => .none
+  | .checkTmOpt _ _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -936,6 +956,14 @@ def Elab.valExprOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (v : Elab.Val ty) : Elab.
 /-- `tyLevel` as a `HostM` value: the concrete universe level of `ty`, if known. -/
 def Elab.tyLevelOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM (Option Nat) :=
   .tyLevel ctx ty (fun n => .pure n)
+
+/-- `checkTypeOpt` as a `HostM` value: transactional type elaboration. -/
+def Elab.checkTypeOptOp (ctx : Elab.Ctx) (stx : Elab.Stx) : Elab.HostM (Option (Elab.Ty ctx)) :=
+  .checkTypeOpt ctx stx (fun o => .pure o)
+
+/-- `checkTmOpt` as a `HostM` value: transactional inference. -/
+def Elab.checkTmOptOp (ctx : Elab.Ctx) (stx : Elab.Stx) : Elab.HostM (Option (Elab.TmAny ctx)) :=
+  .checkTmOpt ctx stx (fun o => .pure o)
 
 /-- `tmExpr` as a `HostM` value: reflect an elaborated term into the shallow `Expr` view. -/
 def Elab.tmExprOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM Expr :=

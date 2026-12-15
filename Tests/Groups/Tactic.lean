@@ -1353,6 +1353,54 @@ def checkTyLevel : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"tyLevel reader returned {v.tag?} (expected Nat 1)")
 
+/-- `checkTypeOpt` and `checkTmOpt` return `none` transactionally on failed
+elaboration and `some` on success. -/
+def checkTypeTmOpt : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (tyStx tmStx badTyStx badTmStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  a ← Elab.checkTypeOptOp ctx tyStx;\n" ++
+    "  b ← Elab.checkTypeOptOp ctx badTyStx;\n" ++
+    "  c ← Elab.checkTmOptOp ctx tmStx;\n" ++
+    "  d ← Elab.checkTmOptOp ctx badTmStx;\n" ++
+    "  match a with\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => match c with\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 1\n" ++
+    "        | .some _ => Elab.HostM.pure 0\n" ++
+    "      | .none => Elab.HostM.pure 0\n" ++
+    "    | .some _ => Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"type/tm opt source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let tyArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Nat"])
+  let tmArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "42"]])
+  let badTyArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "42"]])
+  let badTmArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "NoSuch.thing"])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f tyArg
+  let f := Wiz.apply code f tmArg
+  let f := Wiz.apply code f badTyArg
+  let f := Wiz.apply code f badTmArg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"type/tm opt reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1837,7 +1885,8 @@ def tacticGroup : Group where
     { name := "(core decls) Wiz simple def and axiom commands handle term binders", run := fun _ => checkWizBinderCommand },
     { name := "(command state) Wiz handles set_option commands without host callbacks", run := fun _ => checkWizSetOption },
     { name := "(typed witness) elabTmOpt returns none and rolls back on failure", run := fun _ => checkElabTmOpt },
-    { name := "(typed witness) tyLevel returns the concrete universe level of a type", run := fun _ => checkTyLevel }
+    { name := "(typed witness) tyLevel returns the concrete universe level of a type", run := fun _ => checkTyLevel },
+    { name := "(typed witness) checkTypeOpt and checkTmOpt return none transactionally on failure", run := fun _ => checkTypeTmOpt }
   ]
 
 builtin_initialize registerGroup tacticGroup
