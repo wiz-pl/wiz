@@ -2204,7 +2204,7 @@ The S4 rule pack and interprocedural slice are separate modules:
 
 * `import Scry.Rules` — named rules with an id, severity and message, sources/sinks/
   sanitisers **per argument** (`source read arg 1`, `sanitise sanitize arg 0`), a textual
-  `.scry` block format (`Scry.parseRulePack`) and `*` function-name matching. A sink is
+  `.scry` block format (`Scry.Rules.parseRulePack`) and `*` function-name matching. A sink is
   `sink NAME arg K` or `sink NAME args`; the latter checks every argument of a variadic
   call (`execl`), while the finding still names the concrete tainted index.
   `scry/src/Scry/rules/default.scry` is the demo pack as a real spec file.
