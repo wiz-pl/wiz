@@ -2226,17 +2226,22 @@ def withTraces (r : Except (ElabError R) α × Array (Info R)) : StateM (Command
 
 namespace HostRef
 
-/-- A host-issued universe level variable. -/
+/-- A host-issued universe level, scoped to the context declaring its rigid variables. -/
 structure LevelRef where
   level : Level
+  /-- the context declaring the level's rigid universe variables (exact context) -/
+  ctxId : Nat := 0
 
-/-- A host-issued opaque local context (binders, let-definitions and their metadata). -/
+/-- A host-issued opaque local context (binders, let-definitions and their metadata, plus
+the rigid universe level variables declared in the context). -/
 structure CtxRef (R : Type) where
   ctx : LocalCtx R
   /-- identity of this persistent context snapshot (0 = closed, usable anywhere) -/
   id : Nat
   /-- ids of the context snapshots this one extends (newest first) -/
   ancestors : List Nat := []
+  /-- rigid universe level variables in scope in this context -/
+  levels : List Name := []
 
 /-- A host-issued elaborated type: `Sort u` or a fully elaborated type term. -/
 structure TyRef (R : Type) where
@@ -2295,7 +2300,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 10 => some ("evalTm", 4)
   | 11 => some ("checkTm", 3)
   | 12 => some ("call", 5)
-  | 13 => some ("freshLevel", 1)
+  | 13 => some ("freshLevel", 2)
   | 14 => some ("sortAt", 3)
   | 15 => some ("tmType", 4)
   | 16 => some ("valExpr", 4)
@@ -2308,6 +2313,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 23 => some ("weakenTm", 6)
   | 24 => some ("weakenVal", 6)
   | 25 => some ("nextCoreDecl", 2)
+  | 26 => some ("checkType", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2372,9 +2378,9 @@ def decodeCoreDeclStream (v : RVal) : Except String (HostRef.CoreDeclStreamRef R
 /-- Run an `ElabM` action with the HostM environment's base registrations and
 continuation-local metavariable state. The updated HostM environment (including any
 holes and level holes the action made) is returned to the caller/continuation. -/
-def runSt (h : HostEnv R) (x : ElabM R α) :
+def runSt (h : HostEnv R) (c : HostRef.CtxRef R) (x : ElabM R α) :
     Except (ElabError R) (α × HostEnv R) :=
-  match (runElabS h.base.globals x
+  match (runElabS h.base.globals x (levelParams := c.levels)
     (macros := h.base.macros) (builtins := h.base.builtins)
     (procMacros := h.base.procMacros) (tactics := h.base.tactics)
     (termElabs := h.base.termElabs) (simpLemmas := h.base.simpLemmas)
@@ -2438,10 +2444,35 @@ def defineCtxQty (ctx : LocalCtx R) (x : Name) (ty : VTy R) (val : Val R) (q : O
 /-- A fully elaborated term: no term/level metavariables and no sort holes. -/
 def termClosed (t : Term R) : Bool := t.mvars.isEmpty && !t.hasLevelMVar && !t.hasHole
 
+/-- A level whose rigid universe variables are all in `ps`, with no unsolved/hole level. -/
+def levelClosedIn (ps : List Name) (l : Level) : Bool :=
+  !l.hasMVar && !l.hasHole && l.params.all ps.contains
+
+/-- A closed term whose rigid universe variables are all in `ps`. -/
+def termClosedIn (ps : List Name) (t : Term R) : Bool :=
+  termClosed t && t.levelParamsUsed.all ps.contains
+
+/-- A reflected type is closed in metavariables and uses only `ps`'s universe levels. -/
+def tyClosedIn (ps : List Name) (ty : HostRef.TyRef R) : Bool :=
+  termClosedIn ps ty.term && ty.sort?.all (levelClosedIn ps)
+
+def tmClosedIn (ps : List Name) (t : HostRef.TmRef R) : Bool :=
+  termClosedIn ps t.term && termClosedIn ps t.ty && t.sort?.all (levelClosedIn ps)
+
+def valClosedIn (ps : List Name) (v : HostRef.ValRef R) : Bool :=
+  termClosedIn ps v.term && termClosedIn ps v.ty && v.sort?.all (levelClosedIn ps)
+
+/-- A closed level normalised to the concrete numeral it denotes. -/
+def concreteLevel (l : Level) : Level :=
+  match l.toNat? with
+  | some n => Level.ofNat n
+  | none => l
+
 /-- Whether `ctx` is `src` or an extension of it (a descendant snapshot). -/
 def ctxExtends (ctx src : HostRef.CtxRef R) : Bool :=
-  src.ctx.lvl ≤ ctx.ctx.lvl &&
-    (ctx.id == src.id || (src.id == 0 && src.ctx.lvl == 0) || ctx.ancestors.contains src.id)
+  src.ctx.lvl ≤ ctx.ctx.lvl && src.levels.all ctx.levels.contains &&
+    (ctx.id == src.id || (src.id == 0 && src.ctx.lvl == 0 && src.levels.isEmpty) ||
+      ctx.ancestors.contains src.id)
 
 def weakenTyAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R) :
     Except String (HostRef.TyRef R × HostEnv R) := do
@@ -2449,10 +2480,10 @@ def weakenTyAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     throw "weakenTy: the target context does not extend the source context"
   unless ctxValid src ty.ctxId do
     throw "weakenTy: the type belongs to a different context"
-  unless termClosed ty.term do
-    throw "weakenTy: open metavariables in a type"
+  unless tyClosedIn c.levels ty do
+    throw "weakenTy: open metavariables or universe variables outside the context"
   let n := c.ctx.lvl - src.ctx.lvl
-  pure ({ term := ty.term.lift n, sort? := ty.sort?, ctxId := c.id }, h)
+  pure ({ term := ty.term.lift n, sort? := ty.sort?.map concreteLevel, ctxId := c.id }, h)
 
 def weakenTmAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     (ty' : HostRef.TyRef R) (t : HostRef.TmRef R) : Except String (HostRef.TmRef R × HostEnv R) := do
@@ -2460,11 +2491,11 @@ def weakenTmAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     throw "weakenTm: the target context does not extend the source context"
   unless ctxValid src ty.ctxId && ctxValid src t.ctxId && ctxValid c ty'.ctxId do
     throw "weakenTm: the type or term belongs to a different context"
-  unless termClosed ty.term && termClosed ty'.term && termClosed t.ty && termClosed t.term do
-    throw "weakenTm: open metavariables in the term or type"
+  unless tyClosedIn c.levels ty && tyClosedIn c.levels ty' && tmClosedIn c.levels t do
+    throw "weakenTm: open metavariables or universe variables outside the context"
   let n := c.ctx.lvl - src.ctx.lvl
   let term := t.term.lift n
-  let h' ← match runSt h do
+  let h' ← match runSt h c do
       let tv ← evalIn src.ctx ty.term
       let aty ← evalIn src.ctx t.ty
       Wiz.unify src.ctx.lvl tv aty
@@ -2475,7 +2506,7 @@ def weakenTmAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     with
     | .error e => throw s!"weakenTm: {e.msg}"
     | .ok p => pure p.2
-  pure ({ term := term, ty := ty'.term, sort? := ty'.sort?, ctxId := c.id }, h')
+  pure ({ term := term, ty := ty'.term, sort? := ty'.sort?.map concreteLevel, ctxId := c.id }, h')
 
 def weakenValAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     (ty' : HostRef.TyRef R) (v : HostRef.ValRef R) : Except String (HostRef.ValRef R × HostEnv R) := do
@@ -2483,11 +2514,11 @@ def weakenValAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R
     throw "weakenVal: the target context does not extend the source context"
   unless ctxValid src ty.ctxId && ctxValid src v.ctxId && ctxValid c ty'.ctxId do
     throw "weakenVal: the type or value belongs to a different context"
-  unless termClosed ty.term && termClosed ty'.term && termClosed v.ty && termClosed v.term do
-    throw "weakenVal: open metavariables in the value or type"
+  unless tyClosedIn c.levels ty && tyClosedIn c.levels ty' && valClosedIn c.levels v do
+    throw "weakenVal: open metavariables or universe variables outside the context"
   let n := c.ctx.lvl - src.ctx.lvl
   let term := v.term.lift n
-  let h' ← match runSt h do
+  let h' ← match runSt h c do
       let tv ← evalIn src.ctx ty.term
       let vty ← evalIn src.ctx v.ty
       Wiz.unify src.ctx.lvl tv vty
@@ -2498,26 +2529,50 @@ def weakenValAt (h : HostEnv R) (c src : HostRef.CtxRef R) (ty : HostRef.TyRef R
     with
     | .error e => throw s!"weakenVal: {e.msg}"
     | .ok p => pure p.2
-  pure ({ term := term, ty := ty'.term, sort? := ty'.sort?, ctxId := c.id }, h')
+  pure ({ term := term, ty := ty'.term, sort? := ty'.sort?.map concreteLevel, ctxId := c.id }, h')
+
+/-- Elaborate a type syntax in context `c` and return its host type reference and the
+updated HostM environment. -/
+def checkTypeAt (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
+    Except String (HostRef.TyRef R × HostEnv R) := do
+  let ((ty, l), h') ← match runSt h c do
+    let (ty, l) ← Elab.checkType c.ctx stx
+    solveSortConstraints
+    let ty ← zonk c.ctx.lvl ty
+    ensureNoMVars ty stx.info
+    let l ← instLevel l
+    pure (ty, l)
+  with
+  | .error e => throw s!"checkType: {e.msg}"
+  | .ok p => pure p
+  let tyRef : HostRef.TyRef R := { term := ty, sort? := some (concreteLevel l), ctxId := c.id }
+  unless tyClosedIn c.levels tyRef do
+    throw "checkType: open metavariables or universe variables outside the context"
+  pure (tyRef, h')
 
 /-- Elaborate `stx` in context `c`, returning its fully elaborated type and typed term
 references and the updated HostM environment. -/
 def inferTerm (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
     Except String (HostRef.TyRef R × HostRef.TmRef R × HostEnv R) := do
-  let ((t, tyTerm), h') ← match runSt h do
+  let ((t, tyTerm, tySort?), h') ← match runSt h c do
     let (t, vty) ← Elab.infer c.ctx stx
     solveSortConstraints
     let t ← zonk c.ctx.lvl t
     ensureNoMVars t stx.info
     let g ← getGlobals
-    let tyTerm ← zonk c.ctx.lvl (quote g c.ctx.lvl (← forceMeta vty))
+    let vty ← forceMeta vty
+    let tyTerm ← zonk c.ctx.lvl (quote g c.ctx.lvl vty)
     ensureNoMVars tyTerm stx.info
-    pure (t, tyTerm)
+    let tySort? := typeSort? g c.ctx.types.reverse.toArray vty
+    pure (t, tyTerm, tySort?)
   with
   | .error e => throw s!"inferTm: {e.msg}"
   | .ok p => pure p
-  let ty : HostRef.TyRef R := { term := tyTerm, ctxId := c.id }
-  let tm : HostRef.TmRef R := { term := t, ty := tyTerm, ctxId := c.id }
+  let sort? := tySort?.map concreteLevel
+  let ty : HostRef.TyRef R := { term := tyTerm, sort?, ctxId := c.id }
+  let tm : HostRef.TmRef R := { term := t, ty := tyTerm, sort?, ctxId := c.id }
+  unless tyClosedIn c.levels ty && tmClosedIn c.levels tm do
+    throw "inferTm: open metavariables or universe variables outside the context"
   pure (ty, tm, h')
 
 /-- Elaborate `stx` at a host type in context `c` and return its fully elaborated term
@@ -2527,8 +2582,9 @@ def elaborateAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) (s
     Except String (HostRef.TmRef R × HostEnv R) := do
   unless ctxValid c ty.ctxId do
     throw "elabTm: the type belongs to a different context"
-  let (t, h') ← match runSt h do
-    ensureNoMVars ty.term stx.info
+  unless tyClosedIn c.levels ty do
+    throw "elabTm: open metavariables or universe variables outside the context"
+  let (t, h') ← match runSt h c do
     let tyVal ← evalIn c.ctx ty.term
     let t ← Elab.check c.ctx stx tyVal
     solveSortConstraints
@@ -2538,7 +2594,10 @@ def elaborateAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) (s
   with
   | .error e => throw s!"elabTm: {e.msg}"
   | .ok p => pure p
-  pure ({ term := t, ty := ty.term, sort? := ty.sort?, ctxId := c.id }, h')
+  let tm : HostRef.TmRef R := { term := t, ty := ty.term, sort? := ty.sort?.map concreteLevel, ctxId := c.id }
+  unless tmClosedIn c.levels tm do
+    throw "elabTm: open metavariables or universe variables outside the context"
+  pure (tm, h')
 
 /-- Evaluate a fully elaborated term in its context (after checking it has the expected
 type) and return the updated HostM environment. -/
@@ -2546,10 +2605,9 @@ def evaluateAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     (tm : HostRef.TmRef R) : Except String (HostRef.ValRef R × HostEnv R) := do
   unless ctxValid c ty.ctxId && ctxValid c tm.ctxId do
     throw "evalTm: the type or term belongs to a different context"
-  let (t, h') ← match runSt h do
-    ensureNoMVars ty.term
-    ensureNoMVars tm.ty
-    ensureNoMVars tm.term
+  unless tyClosedIn c.levels ty && tmClosedIn c.levels tm do
+    throw "evalTm: open metavariables or universe variables outside the context"
+  let (t, h') ← match runSt h c do
     let tv ← evalIn c.ctx ty.term
     let aty ← evalIn c.ctx tm.ty
     Wiz.unify c.ctx.lvl tv aty
@@ -2558,7 +2616,10 @@ def evaluateAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
   with
   | .error e => throw s!"evalTm: {e.msg}"
   | .ok p => pure p
-  pure ({ term := t, ty := ty.term, sort? := ty.sort?, ctxId := c.id }, h')
+  let v : HostRef.ValRef R := { term := t, ty := ty.term, sort? := ty.sort?.map concreteLevel, ctxId := c.id }
+  unless valClosedIn c.levels v do
+    throw "evalTm: open metavariables or universe variables outside the context"
+  pure (v, h')
 
 /-- Reflect an evaluated value on demand (the only place a deep `Expr` is built) in its
 context and return the updated HostM environment. -/
@@ -2566,10 +2627,9 @@ def valExprAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     (v : HostRef.ValRef R) : Except String (RVal × HostEnv R) := do
   unless ctxValid c ty.ctxId && ctxValid c v.ctxId do
     throw "valExpr: the type or value belongs to a different context"
-  let (r, h') ← match runSt h do
-    ensureNoMVars ty.term
-    ensureNoMVars v.ty
-    ensureNoMVars v.term
+  unless tyClosedIn c.levels ty && valClosedIn c.levels v do
+    throw "valExpr: open metavariables or universe variables outside the context"
+  let (r, h') ← match runSt h c do
     let tyVal ← evalIn c.ctx ty.term
     let vty ← evalIn c.ctx v.ty
     Wiz.unify c.ctx.lvl tyVal vty
@@ -2670,7 +2730,9 @@ partial def runGo (cb : HostCallbacks R)
         let b ← decodeTm fs[modeOff + 3]!
         unless ctxValid c ty.ctxId && ctxValid c a.ctxId && ctxValid c b.ctxId do
           .error "Elab.HostM.unify: a type or term belongs to a different context"
-        let (eq, ctx') ← match runSt ctx do
+        unless tyClosedIn c.levels ty && tmClosedIn c.levels a && tmClosedIn c.levels b do
+          .error "Elab.HostM.unify: open metavariables or universe variables outside the context"
+        let (eq, ctx') ← match runSt ctx c do
           ensureNoMVars ty.term
           ensureNoMVars a.ty
           ensureNoMVars a.term
@@ -2735,16 +2797,26 @@ partial def runGo (cb : HostCallbacks R)
         let callee := apply code fs[callOff]! fs[callOff + 1]!
         runGo cb ctx code formats source 1 (Frame.mk fs[callOff + 2]! mode :: frames) callee
       | 13 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
         let n := ctx.metaState.nextHostLevel
-        let lvl : HostRef.LevelRef := { level := .param s!"__hostLevel{n}" }
-        let metaState := { ctx.metaState with nextHostLevel := Nat.succ n }
+        let name := s!"__hostLevel{n}"
+        let id := ctx.metaState.nextCtxId + 1
+        let metaState := { ctx.metaState with nextHostLevel := Nat.succ n, nextCtxId := id }
+        let c' : HostRef.CtxRef R :=
+          { c with id := id, ancestors := c.id :: c.ancestors, levels := c.levels ++ [name] }
+        let lvl : HostRef.LevelRef := { level := .param name, ctxId := id }
+        let fl := HostMFfi.mkStruct [encodeCtx c', encodeLevel lvl]
         runGo cb { ctx with metaState := metaState } code formats source mode frames
-          (apply code fs[modeOff]! (encodeLevel lvl))
+          (apply code fs[modeOff + 1]! fl)
       | 14 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let u ← decodeLevel fs[modeOff + 1]!
+        unless u.ctxId == c.id do
+          .error "Elab.HostM.sortAt: the level belongs to a different context"
+        unless levelClosedIn c.levels u.level do
+          .error "Elab.HostM.sortAt: the level has open metavariables or universe variables outside the context"
         let ty : HostRef.TyRef R :=
-          { term := .sort u.level, sort? := some (.succ u.level), ctxId := c.id }
+          { term := .sort u.level, sort? := some (concreteLevel (.succ u.level)), ctxId := c.id }
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeTy ty))
       | 15 => do
@@ -2753,7 +2825,9 @@ partial def runGo (cb : HostCallbacks R)
         let t ← decodeTm fs[modeOff + 2]!
         unless ctxValid c ty.ctxId && ctxValid c t.ctxId do
           .error "Elab.HostM.tmType: a type or term belongs to a different context"
-        let (ok, ctx') ← match runSt ctx do
+        unless tyClosedIn c.levels ty && tmClosedIn c.levels t do
+          .error "Elab.HostM.tmType: open metavariables or universe variables outside the context"
+        let (ok, ctx') ← match runSt ctx c do
           ensureNoMVars ty.term
           ensureNoMVars t.ty
           let tv ← evalIn c.ctx ty.term
@@ -2765,7 +2839,9 @@ partial def runGo (cb : HostCallbacks R)
         | .ok (r, ctx') => pure (r, ctx')
         unless ok do
           .error "Elab.HostM.tmType: the term does not have the requested type"
-        let ty' : HostRef.TyRef R := { term := t.ty, sort? := t.sort?, ctxId := c.id }
+        let ty' : HostRef.TyRef R := { term := t.ty, sort? := t.sort?.map concreteLevel, ctxId := c.id }
+        unless tyClosedIn c.levels ty' do
+          .error "Elab.HostM.tmType: the term's type has universe variables outside the context"
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (encodeTy ty'))
       | 16 => do
@@ -2807,13 +2883,13 @@ partial def runGo (cb : HostCallbacks R)
         let ty ← decodeTy fs[modeOff + 3]!
         unless ctxValid c ty.ctxId do
           .error "Elab.HostM.bindCtx: the type belongs to a different context"
-        unless termClosed ty.term do
-          .error "Elab.HostM.bindCtx: open metavariables in a context entry"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.bindCtx: open metavariables or universe variables outside the context"
         let tyVal := eval ctx.base.globals c.ctx.env ty.term
         let id := ctx.metaState.nextCtxId + 1
         let metaState := { ctx.metaState with nextCtxId := id }
         let c' : HostRef.CtxRef R :=
-          { ctx := bindCtxQty c.ctx name tyVal q, id := id, ancestors := c.id :: c.ancestors }
+          { ctx := bindCtxQty c.ctx name tyVal q, id := id, ancestors := c.id :: c.ancestors, levels := c.levels }
         runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff + 4]! (encodeCtx c'))
       | 21 => do
@@ -2824,10 +2900,10 @@ partial def runGo (cb : HostCallbacks R)
         let val ← decodeTm fs[modeOff + 4]!
         unless ctxValid c ty.ctxId && ctxValid c val.ctxId do
           .error "Elab.HostM.defineCtx: the type or value belongs to a different context"
-        unless termClosed ty.term && termClosed val.ty && termClosed val.term do
-          .error "Elab.HostM.defineCtx: open metavariables in a context entry"
+        unless tyClosedIn c.levels ty && tmClosedIn c.levels val do
+          .error "Elab.HostM.defineCtx: open metavariables or universe variables outside the context"
         let id := ctx.metaState.nextCtxId + 1
-        let (tyVal, valVal, ctx') ← match runSt ctx do
+        let (tyVal, valVal, ctx') ← match runSt ctx c do
             let tv ← evalIn c.ctx ty.term
             let vty ← evalIn c.ctx val.ty
             Wiz.unify c.ctx.lvl tv vty
@@ -2839,7 +2915,7 @@ partial def runGo (cb : HostCallbacks R)
             let metaState := { h'.metaState with nextCtxId := id }
             pure (tv, vv, { h' with metaState := metaState })
         let c' : HostRef.CtxRef R :=
-          { ctx := defineCtxQty c.ctx name tyVal valVal q, id := id, ancestors := c.id :: c.ancestors }
+          { ctx := defineCtxQty c.ctx name tyVal valVal q, id := id, ancestors := c.id :: c.ancestors, levels := c.levels }
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 5]! (encodeCtx c'))
       | 22 => do
@@ -2867,6 +2943,12 @@ partial def runGo (cb : HostCallbacks R)
         let (v', ctx') ← weakenValAt ctx target src ty ty' v
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 5]! (encodeVal v'))
+      | 26 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        let (ty, ctx') ← checkTypeAt ctx c stx
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeTy ty))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

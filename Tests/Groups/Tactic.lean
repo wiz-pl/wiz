@@ -228,9 +228,9 @@ def checkInference : IO Unit := do
 
 /-- Opaque host references and retained metadata: infer a list length (creating and
 solving an implicit metavariable), ask `tmType` for its type reference, elaborate a second
-numeral at that reference, evaluate and read it back; also obtain two fresh universe
-levels and their `Sort` types. The returned env must retain the metavariables made by
-the earlier request. -/
+numeral at that reference, evaluate and read it back; also extend the context with two
+fresh universe-level variables and make their `Sort` types. The returned env must retain
+the metavariables made by the earlier request. -/
 def checkHostRefs : IO Unit := do
   let src := "import Elab\n" ++
     "def reader (s1 s2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
@@ -240,10 +240,10 @@ def checkHostRefs : IO Unit := do
     "  t ← Elab.elabTmOp ctx s2 ty;\n" ++
     "  v ← Elab.evalTmOp ctx ty t;\n" ++
     "  e ← Elab.valExprOp ctx ty v;\n" ++
-    "  u ← Elab.freshLevelOp;\n" ++
-    "  u2 ← Elab.freshLevelOp;\n" ++
-    "  st1 ← Elab.sortAtOp ctx u;\n" ++
-    "  st2 ← Elab.sortAtOp ctx u2;\n" ++
+    "  fl ← Elab.freshLevelOp ctx;\n" ++
+    "  fl2 ← Elab.freshLevelOp ctx;\n" ++
+    "  st1 ← Elab.sortAtOp fl.ctx fl.level;\n" ++
+    "  st2 ← Elab.sortAtOp fl2.ctx fl2.level;\n" ++
     "  match e with\n" ++
     "  | .lit n => Elab.HostM.pure n\n" ++
     "  | _ => Elab.HostM.pure 0\n"
@@ -278,6 +278,42 @@ def checkHostRefs : IO Unit := do
       unless hs.metaState.metas.size > 0 do
         throw (IO.userError "the HostM continuation did not preserve metavariable state")
     | _ => throw (IO.userError s!"host refs reader returned {v.tag?} (expected Nat 42)")
+
+/-- A closed context has no rigid universe variables, so a host reference carrying one is
+rejected at the boundary. -/
+def checkLevelScope : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (s : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  t ← Elab.elabTmOp ctx s ty;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"level scope source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let stxArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "0"]])
+  let ctxArg := Wiz.HostM.encodeCtx ({ ctx := {}, id := 0 } : Wiz.HostRef.CtxRef ZeroOneMany)
+  let tyArg := Wiz.HostM.encodeTy
+    ({ term := .sort (.param "u"), sort? := some (.succ (.param "u")), ctxId := 0 } :
+      Wiz.HostRef.TyRef ZeroOneMany)
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f ctxArg
+  let f := Wiz.apply code f tyArg
+  let f := Wiz.apply code f stxArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e =>
+    unless e.contains "universe variables outside the context" do
+      throw (IO.userError s!"unexpected level-scope error: {e}")
+  | .ok _ => throw (IO.userError "a closed context accepted a type with a rigid universe variable")
 
 /-- The command-level state requests: `spans` (the term's ranges), `freshMeta` (0, 1),
 `report` (`info` "hello") and `option` (`pp.notation`); the reader returns the sum of the
@@ -669,6 +705,41 @@ def checkCommandEnv : IO Unit := do
   | .ok (v, _) => match v with
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"command env reader returned {v.tag?} (expected Nat 1)")
+
+/-- Type elaboration crosses the HostM boundary: a type syntax becomes a `Ty ctx`
+reference that can be used by term elaboration and evaluation. -/
+def checkTypeElab : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (tyStx tmStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  ty ← Elab.checkTypeOp ctx tyStx;\n" ++
+    "  t ← Elab.elabTmOp ctx tmStx ty;\n" ++
+    "  v ← Elab.evalTmOp ctx ty t;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"checkType source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let tyArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Nat"])
+  let tmArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "7"]])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f tyArg
+  let f := Wiz.apply code f tmArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"checkType reader returned {v.tag?} (expected Nat 1)")
 
 def tacticGroup : Group where
   name := "tactics"
@@ -1136,7 +1207,9 @@ def tacticGroup : Group where
     { name := "(contexts) binder quantities and de Bruijn quantity variables", run := fun _ => checkQty },
     { name := "(core decls) inductive, coinductive, mutual and command-macro expansion submit declarations", run := fun _ => checkCoreDecls },
     { name := "(core decls) the core declaration stream yields and commits one declaration at a time", run := fun _ => checkLazyCoreDecls },
-    { name := "(command state) a declaration-free command still updates the persistent HostM env", run := fun _ => checkCommandEnv }
+    { name := "(command state) a declaration-free command still updates the persistent HostM env", run := fun _ => checkCommandEnv },
+    { name := "(typed witness) checkType elaborates a type syntax into a Ty ctx", run := fun _ => checkTypeElab },
+    { name := "(contexts) a closed context rejects a type with a rigid universe variable", run := fun _ => checkLevelScope }
   ]
 
 builtin_initialize registerGroup tacticGroup

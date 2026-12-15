@@ -175,12 +175,12 @@ lifetime. The host's `elabTm` is the only producer of a `Tm`, and its metadata k
 enough of the elaborated term (term, type, sort) to answer the type/value queries
 without re-elaborating.
 
-`Elab.Level` is an opaque universe-level variable/reference; `freshLevel` returns a
-fresh level and `sortAt` forms the type `Sort u` from it. The host checks every use.
+`Elab.Level ctx` is an opaque universe level scoped to `ctx`: its rigid universe
+variables must be declared in that context (`freshLevel` extends a context with a fresh
+one and returns the level in the extended context). `sortAt ctx u` forms the type
+`Sort u`. The host checks every use, and an empty context has no rigid universe variables,
+so terms/types in it are closed in levels too.
 -/
-
-/-- An opaque universe level. -/
-axiom Elab.Level : Type
 
 /-- The quantity of a context binder: `zero` (0), `one` (1), `many` (ω), or a
 quantity variable addressed by its de Bruijn index in the current context (0 is the
@@ -201,6 +201,15 @@ operations. Local variables are de Bruijn indices in the context; the binder `na
 passed to context operations is only source metadata for resolving identifiers. Global
 constants live separately in the host term language (not as context entries). -/
 axiom Elab.Ctx : Type
+
+/-- An opaque universe level scoped to `ctx`: any rigid universe variable it mentions is
+declared in that context. -/
+axiom Elab.Level (ctx : Elab.Ctx) : Type
+
+/-- The new context and fresh universe level returned by `freshLevel`. -/
+structure Elab.FreshLevel where
+  ctx : Elab.Ctx
+  level : Elab.Level ctx
 
 /-- An opaque type in the local context `ctx`: a universe `Sort u` or a fully elaborated
 type term valid in that context (its local variables are de Bruijn indices of `ctx`;
@@ -251,7 +260,7 @@ inductive Elab.Res where
   | formats
   | optDecl
   | optString
-  | level
+  | level (ctx : Elab.Ctx)
   | ty (ctx : Elab.Ctx)
   | tm (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
   | val (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
@@ -274,7 +283,7 @@ def Elab.ElRes : Elab.Res → Type
   | .formats => List Elab.Format
   | .optDecl => Option Elab.Decl
   | .optString => Option String
-  | .level => Elab.Level
+  | .level ctx => Elab.Level ctx
   | .ty ctx => Elab.Ty ctx
   | .tm ctx ty => Elab.Tm ty
   | .val ctx ty => Elab.Val ty
@@ -310,8 +319,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | checkTm {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (k : Elab.TmAny ctx → Elab.HostMRes r) : Elab.HostMRes r
   | call {r1 r2 r : Elab.Res} (f : Elab.ElRes r1 → Elab.HostMRes r2) (a : Elab.ElRes r1)
       (k : Elab.ElRes r2 → Elab.HostMRes r) : Elab.HostMRes r
-  | freshLevel {r : Elab.Res} (k : Elab.Level → Elab.HostMRes r) : Elab.HostMRes r
-  | sortAt {r : Elab.Res} (ctx : Elab.Ctx) (u : Elab.Level) (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
+  | freshLevel {r : Elab.Res} (ctx : Elab.Ctx) (k : Elab.FreshLevel → Elab.HostMRes r) : Elab.HostMRes r
+  | sortAt {r : Elab.Res} (ctx : Elab.Ctx) (u : Elab.Level ctx) (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
   | tmType {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
   | valExpr {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (v : Elab.Val ty) (k : Expr → Elab.HostMRes r) : Elab.HostMRes r
   | elabCommandStx {r : Elab.Res} (stx : Elab.Stx)
@@ -331,6 +340,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Elab.Val ty' → Elab.HostMRes r) : Elab.HostMRes r
   | nextCoreDecl {r : Elab.Res} (s : Elab.CoreDeclStream)
       (k : Elab.NextCoreDecl → Elab.HostMRes r) : Elab.HostMRes r
+  | checkType {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
+      (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -341,7 +352,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .lookup n k => .lookup n (fun d => Elab.HostMRes.bind (k d) f)
   | .declareCore d k => .declareCore d (fun u => Elab.HostMRes.bind (k u) f)
   | .freshMeta h k => .freshMeta h (fun n => Elab.HostMRes.bind (k n) f)
-  | .freshLevel k => .freshLevel (fun l => Elab.HostMRes.bind (k l) f)
+  | .freshLevel ctx k => .freshLevel ctx (fun fl => Elab.HostMRes.bind (k fl) f)
   | .unify ctx ty a b k => .unify ctx ty a b (fun r => Elab.HostMRes.bind (k r) f)
   | .option key k => .option key (fun v => Elab.HostMRes.bind (k v) f)
   | .report sev msg k => .report sev msg (fun u => Elab.HostMRes.bind (k u) f)
@@ -353,6 +364,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .valExpr ctx ty v k => .valExpr ctx ty v (fun e => Elab.HostMRes.bind (k e) f)
   | .elabCommandStx stx k => .elabCommandStx stx (fun ds => Elab.HostMRes.bind (k ds) f)
   | .nextCoreDecl s k => .nextCoreDecl s (fun n => Elab.HostMRes.bind (k n) f)
+  | .checkType ctx stx k => .checkType ctx stx (fun ty => Elab.HostMRes.bind (k ty) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -396,10 +408,10 @@ inductive Elab.HostM (A : Type) where
   host runs the callee on a frame stack (the trampoline). -/
   | call {r1 r2 : Elab.Res} (f : Elab.ElRes r1 → Elab.HostMRes r2) (a : Elab.ElRes r1)
       (k : Elab.ElRes r2 → Elab.HostM A) : Elab.HostM A
-  /-- A fresh universe level variable. -/
-  | freshLevel (k : Elab.Level → Elab.HostM A)
-  /-- The type `Sort u` at a universe level. -/
-  | sortAt (ctx : Elab.Ctx) (u : Elab.Level) (k : Elab.Ty ctx → Elab.HostM A)
+  /-- Extend the context with a fresh rigid universe level variable. -/
+  | freshLevel (ctx : Elab.Ctx) (k : Elab.FreshLevel → Elab.HostM A)
+  /-- The type `Sort u` at a universe level in `ctx`. -/
+  | sortAt (ctx : Elab.Ctx) (u : Elab.Level ctx) (k : Elab.Ty ctx → Elab.HostM A)
   /-- The fully elaborated type of a term, cheaply from its retained metadata. -/
   | tmType (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Ty ctx → Elab.HostM A)
   /-- The reflected value of an evaluated value (on demand; no deep value is built
@@ -427,6 +439,8 @@ inductive Elab.HostM (A : Type) where
       (k : Elab.Val ty' → Elab.HostM A)
   /-- Pull the next core declaration from a command's stream. -/
   | nextCoreDecl (s : Elab.CoreDeclStream) (k : Elab.NextCoreDecl → Elab.HostM A)
+  /-- Elaborate a type syntax in `ctx` to a host type reference. -/
+  | checkType (ctx : Elab.Ctx) (stx : Elab.Stx) (k : Elab.Ty ctx → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -436,7 +450,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .lookup n k => .lookup n (fun d => Elab.HostM.bind (k d) f)
   | .declareCore d k => .declareCore d (fun u => Elab.HostM.bind (k u) f)
   | .freshMeta h k => .freshMeta h (fun n => Elab.HostM.bind (k n) f)
-  | .freshLevel k => .freshLevel (fun l => Elab.HostM.bind (k l) f)
+  | .freshLevel ctx k => .freshLevel ctx (fun fl => Elab.HostM.bind (k fl) f)
   | .unify ctx ty a b k => .unify ctx ty a b (fun r => Elab.HostM.bind (k r) f)
   | .option key k => .option key (fun v => Elab.HostM.bind (k v) f)
   | .report sev msg k => .report sev msg (fun u => Elab.HostM.bind (k u) f)
@@ -448,6 +462,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .valExpr ctx ty v k => .valExpr ctx ty v (fun e => Elab.HostM.bind (k e) f)
   | .elabCommandStx stx k => .elabCommandStx stx (fun ds => Elab.HostM.bind (k ds) f)
   | .nextCoreDecl s k => .nextCoreDecl s (fun n => Elab.HostM.bind (k n) f)
+  | .checkType ctx stx k => .checkType ctx stx (fun ty => Elab.HostM.bind (k ty) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -475,6 +490,7 @@ structure Elab.Host (M : Type → Type) where
   elabCommandStx : Elab.Stx → M Elab.CoreDeclStream
   nextCoreDecl : Elab.CoreDeclStream → M Elab.NextCoreDecl
   expandCommandStx : Elab.Stx → M Elab.CommandExpansion
+  checkType : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.Ty ctx)
   emptyCtx : M Elab.Ctx
   bindCtx : (ctx : Elab.Ctx) → String → Elab.Qty → Elab.Ty ctx → M Elab.Ctx
   defineCtx : (ctx : Elab.Ctx) → String → Elab.Qty → (ty : Elab.Ty ctx) → Elab.Tm ty → M Elab.Ctx
@@ -485,8 +501,8 @@ structure Elab.Host (M : Type → Type) where
   elabTm : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Elab.Tm ty)
   evalTm : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Val ty)
   checkTm : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.TmAny ctx)
-  freshLevel : M Elab.Level
-  sortAt : (ctx : Elab.Ctx) → Elab.Level → M (Elab.Ty ctx)
+  freshLevel : (ctx : Elab.Ctx) → M Elab.FreshLevel
+  sortAt : (ctx : Elab.Ctx) → Elab.Level ctx → M (Elab.Ty ctx)
   tmType : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Ty ctx)
   valExpr : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Val ty → M Expr
   freshMeta : String → M Nat
@@ -502,6 +518,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun stx => .elabCommandStx stx (fun ds => .pure ds))
     (fun s => .nextCoreDecl s (fun n => .pure n))
     (fun stx => .expandCommandStx stx (fun e => .pure e))
+    (fun ctx stx => .checkType ctx stx (fun ty => .pure ty))
     (.emptyCtx (fun c => .pure c))
     (fun ctx name qty ty => .bindCtx ctx name qty ty (fun c => .pure c))
     (fun ctx name qty ty val => .defineCtx ctx name qty ty val (fun c => .pure c))
@@ -512,7 +529,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx stx ty => .elabTm ctx stx ty (fun t => .pure t))
     (fun ctx ty t => .evalTm ctx ty t (fun v => .pure v))
     (fun ctx stx => .checkTm ctx stx (fun t => .pure t))
-    (.freshLevel (fun l => .pure l))
+    (fun ctx => .freshLevel ctx (fun fl => .pure fl))
     (fun ctx u => .sortAt ctx u (fun ty => .pure ty))
     (fun ctx ty t => .tmType ctx ty t (fun ty' => .pure ty'))
     (fun ctx ty v => .valExpr ctx ty v (fun e => .pure e))
@@ -566,7 +583,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .lookup n k => .lookup n (fun d => Elab.hostMOfRes (k d))
   | .declareCore d k => .declareCore d (fun u => Elab.hostMOfRes (k u))
   | .freshMeta h k => .freshMeta h (fun n => Elab.hostMOfRes (k n))
-  | .freshLevel k => .freshLevel (fun l => Elab.hostMOfRes (k l))
+  | .freshLevel ctx k => .freshLevel ctx (fun fl => Elab.hostMOfRes (k fl))
   | .unify ctx ty a b k => .unify ctx ty a b (fun r => Elab.hostMOfRes (k r))
   | .option key k => .option key (fun v => Elab.hostMOfRes (k v))
   | .report sev msg k => .report sev msg (fun u => Elab.hostMOfRes (k u))
@@ -578,6 +595,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .valExpr ctx ty v k => .valExpr ctx ty v (fun e => Elab.hostMOfRes (k e))
   | .elabCommandStx stx k => .elabCommandStx stx (fun ds => Elab.hostMOfRes (k ds))
   | .nextCoreDecl s k => .nextCoreDecl s (fun n => Elab.hostMOfRes (k n))
+  | .checkType ctx stx k => .checkType ctx stx (fun ty => Elab.hostMOfRes (k ty))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -598,7 +616,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .lookup n k => Elab.runWith impl msgs next (k (impl.lookup n))
   | .declareCore _ k => Elab.runWith impl msgs next (k ())
   | .freshMeta _ k => Elab.runWith impl msgs (Nat.succ next) (k next)
-  | .freshLevel _ => .none
+  | .freshLevel _ _ => .none
   | .unify _ _ _ _ _ => .none
   | .option key k => Elab.runWith impl msgs next (k (impl.option key))
   | .report _ msg k => Elab.runWith impl (.cons msg msgs) next (k ())
@@ -610,6 +628,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .valExpr _ _ _ _ => .none
   | .elabCommandStx _ _ => .none
   | .nextCoreDecl _ _ => .none
+  | .checkType _ _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -667,13 +686,18 @@ def Elab.weakenValOp (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ct
     Elab.HostM (Elab.Val ty') :=
   .weakenVal ctx from ty ty' v (fun v' => .pure v')
 
-/-- `freshLevel` as a `HostM` value: a fresh universe level variable. -/
-def Elab.freshLevelOp : Elab.HostM Elab.Level :=
-  .freshLevel (fun l => .pure l)
+/-- `freshLevel` as a `HostM` value: extend `ctx` with a fresh rigid universe level
+variable, returning the extended context and the level in it. -/
+def Elab.freshLevelOp (ctx : Elab.Ctx) : Elab.HostM Elab.FreshLevel :=
+  .freshLevel ctx (fun fl => .pure fl)
 
 /-- `sortAt u` as a `HostM` value: the type `Sort u`. -/
-def Elab.sortAtOp (ctx : Elab.Ctx) (u : Elab.Level) : Elab.HostM (Elab.Ty ctx) :=
+def Elab.sortAtOp (ctx : Elab.Ctx) (u : Elab.Level ctx) : Elab.HostM (Elab.Ty ctx) :=
   .sortAt ctx u (fun ty => .pure ty)
+
+/-- Elaborate a type syntax in `ctx` to a host type reference. -/
+def Elab.checkTypeOp (ctx : Elab.Ctx) (stx : Elab.Stx) : Elab.HostM (Elab.Ty ctx) :=
+  .checkType ctx stx (fun ty => .pure ty)
 
 /-- `tmType` as a `HostM` value: the fully elaborated type retained by a term. -/
 def Elab.tmTypeOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM (Elab.Ty ctx) :=
