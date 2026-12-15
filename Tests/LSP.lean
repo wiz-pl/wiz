@@ -1296,7 +1296,7 @@ def serverGroup : Group where
     { name := "references, document highlights and rename, across the package's modules (11y)", run := fun _ => do
         let lib := "import Prelude\ndef helper (n : Nat) : Nat := Nat.succ n\ndef useHelper : Nat := helper 1\n"
         let src := "import Prelude\nimport Lib\ndef double (n : Nat) : Nat := Nat.add n n\ndef four : Nat := double 2\n" ++
-          "def eight : Nat := double (double (helper 2))\n"
+          "def eight : Nat := double (double (Lib.helper 2))\n"
         let srv0 ← server
         let srv0 := { srv0 with libs := srv0.libs.insert "Lib" ("/pkg/Lib.wiz", lib) }
         let (srv, _) ← LSP.handle srv0 (req "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{}}")
@@ -1309,7 +1309,7 @@ def serverGroup : Group where
         let (srv, r) ← ask srv "textDocument/references" src (offAfter src "four : Nat := dou")
         checkEq [("file:///t.wiz", 2, 4), ("file:///t.wiz", 3, 18), ("file:///t.wiz", 4, 19), ("file:///t.wiz", 4, 27)] (locs r)
         -- a global of a package module: there too
-        let (srv, r) ← ask srv "textDocument/references" src (offAfter src "(helper" (-2))
+        let (srv, r) ← ask srv "textDocument/references" src (offAfter src "(Lib.helper" (-2))
         let sorted := (locs r).toArray.qsort fun a b => a.1 < b.1 || (a.1 == b.1 && (a.2.1 < b.2.1 || (a.2.1 == b.2.1 && a.2.2 < b.2.2)))
         checkEq [("file:///pkg/Lib.wiz", 1, 4), ("file:///pkg/Lib.wiz", 2, 23), ("file:///t.wiz", 4, 35)] sorted.toList
         -- a local: the binder and its uses
@@ -1324,8 +1324,8 @@ def serverGroup : Group where
         let some e := LSP.get? out[0]! ["result"] | throw (IO.userError s!"{out[0]!.compress}")
         let src' := applyEdit src e
         check ((src'.splitOn "double").length == 1) s!"renamed:\n{src'}"
-        checkEq ([] : List String) (← codes (src'.replace "import Lib\n" "" |>.replace "(helper 2)" "2"))
-        let (_, out) ← LSP.handle srv' (req s!"\{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"textDocument/rename\",\"params\":\{\"textDocument\":\{\"uri\":\"file:///t.wiz\"},\"position\":{posJson src (offAfter src "(helper" (-2))},\"newName\":\"aid\"}}")
+        checkEq ([] : List String) (← codes (src'.replace "import Lib\n" "" |>.replace "(Lib.helper 2)" "2"))
+        let (_, out) ← LSP.handle srv' (req s!"\{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"textDocument/rename\",\"params\":\{\"textDocument\":\{\"uri\":\"file:///t.wiz\"},\"position\":{posJson src (offAfter src "(Lib.helper" (-2))},\"newName\":\"aid\"}}")
         check (has out[0]! "file:///pkg/Lib.wiz") s!"rename in Lib: {out[0]!.compress}"
         -- a local
         let (_, out) ← LSP.handle srv (req s!"\{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"textDocument/rename\",\"params\":\{\"textDocument\":\{\"uri\":\"file:///t.wiz\"},\"position\":{posJson src (offAfter src "Nat.add n" (-1))},\"newName\":\"m\"}}")
