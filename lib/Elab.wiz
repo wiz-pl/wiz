@@ -166,6 +166,10 @@ def Elab.Stx.nth (xs : List Elab.Stx) (i : Nat) : Elab.Stx := match xs with
 /-- The `i`th child of a node, or `missing`. -/
 def Elab.Stx.arg (s : Elab.Stx) (i : Nat) : Elab.Stx := Elab.Stx.nth (Elab.Stx.args s) i
 
+/-- Build a syntax node of `kind` with `args` (zero source range). -/
+def Elab.Stx.mkNode (kind : String) (args : List Elab.Stx) : Elab.Stx :=
+  .node 0 0 kind (Elab.StxList.ofList args)
+
 def Elab.Stx.isMissing : Elab.Stx → Bool
   | .missing => .true
   | _ => .false
@@ -204,6 +208,7 @@ structure Elab.SimpleDecl where
   name : String
   isDef : Bool
   levels : List String
+  binders : Elab.Stx
   tyStx : Elab.Stx
   valStx : Option Elab.Stx
 
@@ -221,19 +226,17 @@ def Elab.SimpleDecl.ofStx (cmd : Elab.Stx) : Option Elab.SimpleDecl :=
     match nameOpt with
     | .none => .none
     | .some name =>
-      if !(Elab.Stx.noArgs binders) then .none
-      else if Elab.Stx.isMissing tyStx then .none
+      if Elab.Stx.isMissing tyStx then .none
       else
         let v := Elab.Stx.arg cmd 6;
         if Elab.Stx.isMissing v then .none
-        else .some (Elab.SimpleDecl.mk name .true levels tyStx (.some v))
+        else .some (Elab.SimpleDecl.mk name .true levels binders tyStx (.some v))
   else if isAxiom then
     match nameOpt with
     | .none => .none
     | .some name =>
-      if !(Elab.Stx.noArgs binders) then .none
-      else if Elab.Stx.isMissing tyStx then .none
-      else .some (Elab.SimpleDecl.mk name .false levels tyStx .none)
+      if Elab.Stx.isMissing tyStx then .none
+      else .some (Elab.SimpleDecl.mk name .false levels binders tyStx .none)
   else .none
 
 /-! ## The typed witness
@@ -981,19 +984,30 @@ partial def Elab.withLevels (ctx : Elab.Ctx) : List String → Elab.HostM Elab.C
   | .cons n rest =>
     Elab.HostM.bind (Elab.namedLevelOp ctx n) (fun fl => Elab.withLevels fl.ctx rest)
 
-/-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom` with universe
-parameters but no term binders) using the core primitives; returns `false` when the
-command has a shape the Wiz path does not handle. -/
+/-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
+binders and universe parameters) using the core primitives; returns `false` when the
+command has a shape the Wiz path does not handle. The binders are wrapped into the type
+as a `forall` and, for a `def`, into the value as a `fun`, then the resulting closed
+syntax is elaborated by `checkType`/`elabTm`. -/
 def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
   match Elab.SimpleDecl.ofStx cmd with
   | .none => .pure .false
   | .some d =>
+    let hasBinders := !(Elab.Stx.noArgs d.binders);
+    let typeStx := if hasBinders
+      then Elab.Stx.mkNode "term.forall"
+        [.atom 0 0 "forall", d.binders, .atom 0 0 ",", d.tyStx]
+      else d.tyStx;
     Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
       Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
-        Elab.HostM.bind (Elab.checkTypeOp ctx d.tyStx) (fun ty =>
+        Elab.HostM.bind (Elab.checkTypeOp ctx typeStx) (fun ty =>
           match d.valStx with
           | .some vs =>
-            Elab.HostM.bind (Elab.elabTmOp ctx vs ty) (fun tm =>
+            let valStx := if hasBinders
+              then Elab.Stx.mkNode "term.fun"
+                [.atom 0 0 "fun", d.binders, .atom 0 0 "=>", vs]
+              else vs;
+            Elab.HostM.bind (Elab.elabTmOp ctx valStx ty) (fun tm =>
               Elab.HostM.bind (Elab.declareDefOp ctx d.name ty tm) (fun _ => .pure .true))
           | .none =>
             Elab.HostM.bind (Elab.declareAxiomOp ctx d.name ty) (fun _ => .pure .true))))
