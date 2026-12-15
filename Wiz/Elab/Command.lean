@@ -2278,66 +2278,38 @@ end HostRef
 
 namespace HostM
 
-/-- The number of fields each `HostM` request constructor carries. -/
-def requestArity : Nat → Nat
-  | 0 => 1 -- pure a
-  | 1 => 1 -- formats k
-  | 2 => 1 -- source k
-  | 3 => 2 -- spans stx k
-  | 4 => 2 -- lookup n k
-  | 5 => 2 -- declareCore d k
-  | 6 => 2 -- freshMeta hint k
-  | 7 => 5 -- unify ctx ty a b k
-  | 8 => 2 -- option key k
-  | 9 => 3 -- report sev msg k
-  | 10 => 4 -- elabTm ctx stx ty k
-  | 11 => 4 -- evalTm ctx ty t k
-  | 12 => 3 -- checkTm ctx stx k
-  | 13 => 5 -- call: r1 r2 f a k (the HostMRes form adds the result index: 6)
-  | 14 => 1 -- freshLevel k
-  | 15 => 3 -- sortAt ctx u k
-  | 16 => 4 -- tmType ctx ty t k
-  | 17 => 4 -- valExpr ctx ty v k
-  | 18 => 2 -- elabCommandStx stx k
-  | 19 => 2 -- expandCommandStx stx k
-  | 20 => 1 -- emptyCtx k
-  | 21 => 5 -- bindCtx ctx name qty ty k
-  | 22 => 6 -- defineCtx ctx name qty ty val k
-  | 23 => 4 -- weakenTy ctx from ty k
-  | 24 => 6 -- weakenTm ctx from ty ty' t k
-  | 25 => 6 -- weakenVal ctx from ty ty' v k
-  | 26 => 2 -- nextCoreDecl stream k
-  | _ => 0
-
-def requestName : Nat → String
-  | 0 => "pure"
-  | 1 => "formats"
-  | 2 => "source"
-  | 3 => "spans"
-  | 4 => "lookup"
-  | 5 => "declareCore"
-  | 6 => "freshMeta"
-  | 7 => "unify"
-  | 8 => "option"
-  | 9 => "report"
-  | 10 => "elabTm"
-  | 11 => "evalTm"
-  | 12 => "checkTm"
-  | 13 => "call"
-  | 14 => "freshLevel"
-  | 15 => "sortAt"
-  | 16 => "tmType"
-  | 17 => "valExpr"
-  | 18 => "elabCommandStx"
-  | 19 => "expandCommandStx"
-  | 20 => "emptyCtx"
-  | 21 => "bindCtx"
-  | 22 => "defineCtx"
-  | 23 => "weakenTy"
-  | 24 => "weakenTm"
-  | 25 => "weakenVal"
-  | 26 => "nextCoreDecl"
-  | t => s!"request {t}"
+/-- The name and number of fields of each `HostM` request constructor (before the
+`HostMRes` result-index field). One table so the diagnostic name and the arity cannot
+drift apart. -/
+def requestInfo : Nat → Option (String × Nat)
+  | 0 => some ("pure", 1)
+  | 1 => some ("formats", 1)
+  | 2 => some ("source", 1)
+  | 3 => some ("spans", 2)
+  | 4 => some ("lookup", 2)
+  | 5 => some ("declareCore", 2)
+  | 6 => some ("freshMeta", 2)
+  | 7 => some ("unify", 5)
+  | 8 => some ("option", 2)
+  | 9 => some ("report", 3)
+  | 10 => some ("elabTm", 4)
+  | 11 => some ("evalTm", 4)
+  | 12 => some ("checkTm", 3)
+  | 13 => some ("call", 5)
+  | 14 => some ("freshLevel", 1)
+  | 15 => some ("sortAt", 3)
+  | 16 => some ("tmType", 4)
+  | 17 => some ("valExpr", 4)
+  | 18 => some ("elabCommandStx", 2)
+  | 19 => some ("expandCommandStx", 2)
+  | 20 => some ("emptyCtx", 1)
+  | 21 => some ("bindCtx", 5)
+  | 22 => some ("defineCtx", 6)
+  | 23 => some ("weakenTy", 4)
+  | 24 => some ("weakenTm", 6)
+  | 25 => some ("weakenVal", 6)
+  | 26 => some ("nextCoreDecl", 2)
+  | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
 (`base`) plus the continuation-local state of one `HostM` run (metavariables, request
@@ -2667,7 +2639,9 @@ partial def runGo (cb : HostCallbacks R)
     (frames : List Frame) (v : RVal) : Except String (RVal × HostEnv R) :=
   match v with
   | .obj t fs =>
-    let base := requestArity t
+    let info := requestInfo t
+    let base := match info with | some (_, n) => n | none => 0
+    let name := match info with | some (n, _) => n | none => s!"request {t}"
     -- a `HostMRes` constructor carries the result index as field 0 (the `HostM`
     -- parameter is erased); its `call` carries `r1 r2 r` before `f a k`.
     let modeOff := if mode == 1 then 1 else 0
@@ -2675,7 +2649,7 @@ partial def runGo (cb : HostCallbacks R)
     let arity := base + modeOff
     if base == 0 then .error s!"Elab.HostM: unknown request tag {t}"
     else if fs.size != arity then
-      .error s!"Elab.HostM.{requestName t}: {fs.size} fields, expected {arity}"
+      .error s!"Elab.HostM.{name}: {fs.size} fields, expected {arity}"
     else match t with
       | 0 =>
         -- the chain returned: pop the caller's continuation (or finish)

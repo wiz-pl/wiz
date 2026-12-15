@@ -486,6 +486,17 @@ structure Elab.Host (M : Type → Type) where
   emptyCtx : M Elab.Ctx
   bindCtx : (ctx : Elab.Ctx) → String → Elab.Qty → Elab.Ty ctx → M Elab.Ctx
   defineCtx : (ctx : Elab.Ctx) → String → Elab.Qty → (ty : Elab.Ty ctx) → Elab.Tm ty → M Elab.Ctx
+  weakenTy : (ctx from : Elab.Ctx) → (ty : Elab.Ty from) → M (Elab.Ty ctx)
+  weakenTm : (ctx from : Elab.Ctx) → (ty : Elab.Ty from) → (ty' : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Tm ty')
+  weakenVal : (ctx from : Elab.Ctx) → (ty : Elab.Ty from) → (ty' : Elab.Ty ctx) → Elab.Val ty → M (Elab.Val ty')
+  unify : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → Elab.Tm ty → M Bool
+  elabTm : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Elab.Tm ty)
+  evalTm : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Val ty)
+  checkTm : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.TmAny ctx)
+  freshLevel : M Elab.Level
+  sortAt : (ctx : Elab.Ctx) → Elab.Level → M (Elab.Ty ctx)
+  tmType : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Ty ctx)
+  valExpr : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Val ty → M Expr
   freshMeta : String → M Nat
   option : String → M (Option String)
   report : Elab.Severity → String → M Unit
@@ -503,6 +514,17 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (.emptyCtx (fun c => .pure c))
     (fun ctx name qty ty => .bindCtx ctx name qty ty (fun c => .pure c))
     (fun ctx name qty ty val => .defineCtx ctx name qty ty val (fun c => .pure c))
+    (fun ctx from ty => .weakenTy ctx from ty (fun t => .pure t))
+    (fun ctx from ty ty' t => .weakenTm ctx from ty ty' t (fun t' => .pure t'))
+    (fun ctx from ty ty' v => .weakenVal ctx from ty ty' v (fun v' => .pure v'))
+    (fun ctx ty a b => .unify ctx ty a b (fun r => .pure r))
+    (fun ctx stx ty => .elabTm ctx stx ty (fun t => .pure t))
+    (fun ctx ty t => .evalTm ctx ty t (fun v => .pure v))
+    (fun ctx stx => .checkTm ctx stx (fun t => .pure t))
+    (.freshLevel (fun l => .pure l))
+    (fun ctx u => .sortAt ctx u (fun ty => .pure ty))
+    (fun ctx ty t => .tmType ctx ty t (fun ty' => .pure ty'))
+    (fun ctx ty v => .valExpr ctx ty v (fun e => .pure e))
     (fun h => .freshMeta h (fun n => .pure n))
     (fun k => .option k (fun v => .pure v))
     (fun sev msg => .report sev msg (fun _ => .pure ()))
