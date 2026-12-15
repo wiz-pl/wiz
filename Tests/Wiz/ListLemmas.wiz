@@ -1,0 +1,116 @@
+import Test
+import Data.ListLemmas
+import Logic
+import Json
+import Vec
+import Functor
+
+-- `lib/Data/ListLemmas.wiz` (issue #255): the list lemma set, membership with `∈` and
+-- `∀ x ∈ l`, and the Boolean algebra of `lib/Logic.wiz`. Migrated from
+-- Tests/Groups/ListLemmas.lean.
+set_option test.runner true
+
+test "the library checks, also next to Json, Vec and Functor"
+    impl both expect (Test.expectOutput "\"42\"")
+  #term Text.Nat.repr 42
+end
+
+test "membership, the binder notation and evals (#check/#eval)"
+    impl both expect (Test.expectOutput "Data.ListLemmas.List.map_map : {A : Type} → {B : Type} → {C : Type} → (g : B → C) → (f : A → B) → (l : List A) → Text.List.map B C g (Text.List.map A B f l) = Text.List.map A C (fun x => g (f x)) l\nData.ListLemmas.List.mem_append : {A : Type} → (x : A) → (l : List A) → (m : List A) → (x ∈ List.append A l m ↔ x ∈ l ∨ x ∈ m)\nData.ListLemmas.List.all_eq_true : {A : Type} → (p : A → Bool) → (l : List A) → (Text.List.all A p l = .true ↔ (x : A) → x ∈ l → p x = .true)\nfun x l => (y : Nat) → y ∈ l → x ∈ l : Nat → List Nat → Prop\n.cons 2 (.cons 3 (.cons 4 .nil))\n.cons 1 (.cons 2 .nil)\n.cons 3 (.cons 2 (.cons 1 .nil))\n.true\n.false\n.true\n.false\nLogic.Bool.and_eq_true : (a : Bool) → (b : Bool) → (Bool.and a b = .true ↔ a = .true ∧ b = .true)")
+  #check Data.ListLemmas.List.map_map
+  #check Data.ListLemmas.List.mem_append
+  #check Data.ListLemmas.List.all_eq_true
+  #check (fun (x : Nat) (l : List Nat) => ∀ y ∈ l, x ∈ l)
+  #term Text.List.map Nat.succ [1, 2, 3]
+  #term Text.List.filter (fun x => Nat.lt x 3) [1, 2, 3]
+  #term Text.List.reverse [1, 2, 3]
+  #term Text.List.any (fun x => Nat.beq x 2) [1, 2, 3]
+  #term Text.List.all (fun x => Nat.beq x 2) [1, 2, 3]
+  #term Bool.not (Bool.and .true .false)
+  #term Bool.or (Bool.not .true) .false
+  #check Logic.Bool.and_eq_true
+end
+
+test "map fusion, append and length in proofs"
+    impl both expect (Test.expectSuccess)
+  def fusion {A B C : Type} (f : B → C) (g : A → B) (l : List A) :
+      Text.List.map f (Text.List.map g l) = Text.List.map (fun x => f (g x)) l :=
+    Data.ListLemmas.List.map_map f g l
+  def fusionTwice {A B C D : Type} (f : C → D) (g : B → C) (h : A → B) (l : List A) :
+      Text.List.map f (Text.List.map g (Text.List.map h l)) = Text.List.map (fun x => f (g (h x))) l :=
+    Logic.Eq.trans (Data.ListLemmas.List.map_map f g (Text.List.map h l))
+      (Data.ListLemmas.List.map_map (fun x => f (g x)) h l)
+  def appendAssoc {A : Type} (l m n : List A) :
+      List.append (List.append l m) n = List.append l (List.append m n) :=
+    Data.ListLemmas.List.append_assoc l m n
+  def appendNil {A : Type} (l : List A) : List.append l List.nil = l :=
+    Data.ListLemmas.List.append_nil l
+  def mapAppend {A B : Type} (f : A → B) (l m : List A) :
+      Text.List.map f (List.append l m) = List.append (Text.List.map f l) (Text.List.map f m) :=
+    Data.ListLemmas.List.map_append f l m
+  def lengthReverse {A : Type} (l : List A) : List.length (Text.List.reverse l) = List.length l :=
+    Data.ListLemmas.List.length_reverse l
+end
+
+test "filter is sound and complete"
+    impl both expect (Test.expectSuccess)
+  def filteredSound {A : Type} (p : A → Bool) (x : A) (l : List A)
+      (h : x ∈ Text.List.filter p l) : p x = .true :=
+    (Data.ListLemmas.List.filter_sound p x l h).2
+  def filteredIn {A : Type} (p : A → Bool) (x : A) (l : List A)
+      (h : x ∈ Text.List.filter p l) : x ∈ l :=
+    (Data.ListLemmas.List.filter_sound p x l h).1
+  def filteredBack {A : Type} (p : A → Bool) (x : A) (l : List A)
+      (hx : x ∈ l) (hp : p x = .true) : x ∈ Text.List.filter p l :=
+    Data.ListLemmas.List.filter_complete p x l hx hp
+  def filteredAll {A : Type} (p : A → Bool) (l : List A)
+      (h : Text.List.all p (Text.List.filter p l) = .true) : ∀ x ∈ Text.List.filter p l, p x = .true :=
+    (Data.ListLemmas.List.all_eq_true p (Text.List.filter p l)).1 h
+end
+
+test "any/all, append and the Boolean bridge"
+    impl both expect (Test.expectSuccess)
+  def anyWitness {A : Type} (p : A → Bool) (l : List A)
+      (h : Text.List.any p l = .true) : ∃ x, x ∈ l ∧ p x = .true :=
+    (Data.ListLemmas.List.any_eq_true p l).1 h
+  def allHolds {A : Type} (p : A → Bool) (l : List A)
+      (h : Text.List.all p l = .true) : ∀ x ∈ l, p x = .true :=
+    (Data.ListLemmas.List.all_eq_true p l).1 h
+  def anyAppend {A : Type} (p : A → Bool) (l m : List A)
+      (h : Text.List.any p (List.append l m) = .true) :
+      Text.List.any p l = .true ∨ Text.List.any p m = .true :=
+    (Logic.Bool.or_eq_true (Text.List.any p l) (Text.List.any p m)).1
+      (@Logic.Eq.mp' Bool (Text.List.any p (List.append l m))
+        (Bool.or (Text.List.any p l) (Text.List.any p m)) (fun t => t = .true)
+        (Data.ListLemmas.List.any_append p l m) h)
+  def allAppend {A : Type} (p : A → Bool) (l m : List A)
+      (h : Text.List.all p (List.append l m) = .true) :
+      Text.List.all p l = .true ∧ Text.List.all p m = .true :=
+    (Logic.Bool.and_eq_true (Text.List.all p l) (Text.List.all p m)).1
+      (@Logic.Eq.mp' Bool (Text.List.all p (List.append l m))
+        (Bool.and (Text.List.all p l) (Text.List.all p m)) (fun t => t = .true)
+        (Data.ListLemmas.List.all_append p l m) h)
+end
+
+test "reverse, membership and the Boolean laws"
+    impl both expect (Test.expectSuccess)
+  def reverseAppend {A : Type} (l m : List A) :
+      Text.List.reverse (List.append l m) = List.append (Text.List.reverse m) (Text.List.reverse l) :=
+    Data.ListLemmas.List.reverse_append l m
+  def reverseReverse {A : Type} (l : List A) : Text.List.reverse (Text.List.reverse l) = l :=
+    Data.ListLemmas.List.reverse_reverse l
+  def memReverse {A : Type} (x : A) (l : List A) : (x ∈ Text.List.reverse l) ↔ x ∈ l :=
+    Data.ListLemmas.List.mem_reverse x l
+  def memAppend {A : Type} (x : A) (l m : List A) :
+      (x ∈ List.append l m) ↔ (x ∈ l ∨ x ∈ m) :=
+    Data.ListLemmas.List.mem_append x l m
+  def deMorgan (a b : Bool) :
+      Bool.not (Bool.and a b) = Bool.or (Bool.not a) (Bool.not b) :=
+    Logic.Bool.not_and a b
+  def andBridge (a b : Bool) (h : Bool.and a b = .true) : a = .true :=
+    ((Logic.Bool.and_eq_true a b).1 h).1
+  def absorption (a b : Bool) : Bool.and a (Bool.or a b) = a :=
+    Logic.Bool.and_absorb a b
+  def notBridge (a : Bool) : (Bool.not a = .true) ↔ a = .false :=
+    Logic.Bool.not_eq_true a
+end
