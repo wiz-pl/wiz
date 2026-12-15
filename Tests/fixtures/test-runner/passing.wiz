@@ -9,28 +9,31 @@ import Test
 -- Check it with `wiz check Tests/fixtures/test-runner/passing.wiz` (exit 0).
 set_option test.runner true
 
-test "a definition and its #check" impl lean expect success timeout 100s
+test "a definition and its #check" impl lean timeout 100s expect (Test.expectSuccess)
   def twice (n : Nat) : Nat := n + n
   #check twice
   -- `test` is not reserved: the block rule lives in a declared category.
   def test : Nat := twice 1
   #check test end
 
-test "an output expectation" impl both expecting output "42"
+test "an output expectation" impl both expecting (Test.expectOutput "42")
   #eval 40 + 2 end
 
 -- For the other implementation: the Lean host skips it (with a line); the same file,
 -- checked by the self-hosted compiler once its frontend knows the DSL, is where it
 -- would run.
-test "a wiz-only case" impl wiz expect success
+test "a wiz-only case" impl wiz expect (Test.expectSuccess)
   #check 1 end
 
+test "a failure with the expected message" impl both expect (Test.expectFailureText "unknown identifier 'missing'")
+  #eval missing end
+
 -- `#expect` names the printed output of the command that follows it (any command).
-#expect "42" #eval 40 + 2
+#expect (Test.expectOutput "42") #eval 40 + 2
 
 -- The same mechanism with the command first (the note's original shape).
-#eval_expecting #eval 40 + 2 => "42"
+#eval_expecting #eval 40 + 2 => (Test.expectOutput "42")
 
 -- A `String` prints through its `Text.Repr` instance, so the expected text is the quoted
 -- form (`#eval "as" ++ "df"` prints `"asdf"`).
-#expect "\"asdf\"" #eval "as" ++ "df"
+#expect (Test.expectOutput "\"asdf\"") #eval "as" ++ "df"

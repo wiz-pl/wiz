@@ -854,7 +854,7 @@ def formatCommandWiz (w : WizFmt) (tables : Std.HashMap Name PPFormat) (src : Ar
   let f := Wiz.run w.code [] (.global "Fmt.driver")
   let f := Wiz.apply w.code f stx
   let f := Wiz.apply w.code f (.nat width)
-  let out ← Wiz.HostM.runHostM w.code formats source f
+  let out ← Wiz.HostM.runHostM Wiz.ZeroOneMany w.code formats source f
   match Wiz.HostM.decodeOptionString out with
   | .ok (some text) => pure text
   | .ok none => throw "the Wiz formatter refused this command"

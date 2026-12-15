@@ -4,7 +4,7 @@ import Test
 -- (`wiz check --set-option test.runner=true`), so this fixture does not carry it:
 -- without the flag the cases are ordinary code (no runner output, exit 0); with it
 -- they run and print the result lines.
-test "forced: a #check body" impl lean expect success
+test "forced: a #check body" impl lean expect (Test.expectSuccess)
   #check 1 end
 
-#expect "42" #eval 40 + 2
+#expect (Test.expectOutput "42") #eval 40 + 2

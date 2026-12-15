@@ -6,13 +6,14 @@ A test file is a normal Wiz file: `import Test`, `set_option test.runner true`, 
 one stable line per case plus a summary; a failed case is an error (`test-failure`,
 exit 1).
 
-* `passing.wiz` — two block cases (a `#check` body, an output expectation), one
+* `passing.wiz` — three block cases (a `#check` body with `Test.expectSuccess`, an
+  output handler `Test.expectOutput`, and a `Test.expectFailureText` handler), one
   `impl wiz` case the host skips, and three expectation cases (`#expect`, the
   `#eval_expecting` alias with the command first, and a `String` output whose `Repr` is
-  quoted); exit 0, summary `5 passed, 0 failed, 1 skipped`.
-* `mixed.wiz` — one passing block case, one whose `expect failure` holds no error, one
-  passing `#expect` and one failing `#expect`; exit 1, summary
-  `2 passed, 2 failed, 0 skipped`.
+  quoted); exit 0, summary `6 passed, 0 failed, 1 skipped`.
+* `mixed.wiz` — one passing block case, one whose `Test.expectFailure` holds no error,
+  one whose `Test.expectFailureText` names the wrong message, one passing `#expect` and
+  one failing `#expect`; exit 1, summary `2 passed, 3 failed, 0 skipped`.
 * `forced.wiz` — no `set_option` line: the runner sets it with
   `--set-option test.runner=true`; two passing cases with the flag, no runner output
   without it.

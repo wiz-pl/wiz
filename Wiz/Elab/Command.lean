@@ -8,6 +8,7 @@ import Wiz.FFI.CParse
 import Wiz.FFI.CGlue
 import Wiz.Compiler.C
 import Wiz.Elab.ProcMacro
+import Wiz.HostMFfi
 import Wiz.Elab.Reflect
 import Wiz.Frontend.Parse
 import Wiz.Elab.Witness
@@ -85,10 +86,6 @@ the command that owns them, and an error in a test file is the file's error. -/
 structure TestOpts where
   /-- `lean`, `wiz`, `both`; empty is `both` -/
   impls : List String := []
-  /-- `success`, `failure` or `output` -/
-  expect : String := "success"
-  /-- the payload of `expect output` -/
-  output : Option String := none
   /-- seconds, for an out-of-process driver; the in-process check is bounded by the
   checker itself -/
   timeout : Option Nat := none
@@ -105,16 +102,6 @@ def parseTestOpts (opts : Array Syntax) : TestOpts :=
     | "test_opt.optImpl" => match (opt.getArg 1).getId? with
       | some n => { o with impls := o.impls ++ [n] }
       | none => bad opt.info "impl needs an implementation (lean, wiz or both)" o
-    | "test_opt.optExpect" | "test_opt.optExpecting" => match (opt.getArg 1).getId? with
-      | some n =>
-        if ["success", "failure"].contains n then
-          { o with expect := n }
-        else bad opt.info s!"unknown expectation '{n}' (use success, failure or `expect output \"text\"`)" o
-      | none => bad opt.info "expect needs success, failure or output" o
-    | "test_opt.optExpectOutput" | "test_opt.optExpectingOutput" =>
-      match (opt.getArg 2).getStr? with
-      | some v => { o with expect := "output", output := some v }
-      | none => bad opt.info "expect output needs a string literal" o
     | "test_opt.optTimeout" => match (opt.getArg 1).getNat? with
       | some n => { o with timeout := some n }
       | none => bad opt.info "timeout needs a number of seconds" o
@@ -283,6 +270,10 @@ structure CommandState (R : Type) where
   testFailed : Nat := 0
   /-- (test) the cases skipped because they are for the other implementation -/
   testSkipped : Nat := 0
+  /-- (test) the source text being elaborated, so a test expectation can render an
+  error with its position (`Msg.render`); the frontend sets it per file, and it is not
+  part of the cache effect -/
+  source : String := ""
   /-- (lint) direct imports that contribute an effect (instance, syntax, notation,
   builtin, attribute, export, FFI/link code), so `W302` never reports them -/
   lintEffectful : Std.HashSet Name := {}
@@ -2008,6 +1999,397 @@ def withTraces (r : Except (ElabError R) α × Array (Info R)) : StateM (Command
     | .warning .. => pure ()
     | i => modify fun s => { s with infos := s.infos.push i }
   pure r.1
+
+namespace HostM
+
+/-- The number of fields each `HostM` request constructor carries. -/
+def requestArity : Nat → Nat
+  | 0 => 1 -- pure a
+  | 1 => 1 -- formats k
+  | 2 => 1 -- source k
+  | 3 => 2 -- spans stx k
+  | 4 => 2 -- lookup n k
+  | 5 => 2 -- declare d k
+  | 6 => 2 -- freshMeta hint k
+  | 7 => 3 -- unify a b k
+  | 8 => 2 -- option key k
+  | 9 => 3 -- report sev msg k
+  | 10 => 3 -- elabTm stx ty k
+  | 11 => 3 -- evalTm ty t k
+  | 12 => 2 -- checkTm stx k
+  | 13 => 5 -- call: r1 r2 f a k (the HostMRes form adds the result index: 6)
+  | _ => 0
+
+def requestName : Nat → String
+  | 0 => "pure"
+  | 1 => "formats"
+  | 2 => "source"
+  | 3 => "spans"
+  | 4 => "lookup"
+  | 5 => "declare"
+  | 6 => "freshMeta"
+  | 7 => "unify"
+  | 8 => "option"
+  | 9 => "report"
+  | 10 => "elabTm"
+  | 11 => "evalTm"
+  | 12 => "checkTm"
+  | 13 => "call"
+  | t => s!"request {t}"
+
+/-- The host's state across one `runHostMIn`: the elaborator state the typed witness
+answers from, and the opaque-term handles `reflect`/`reify` share (so a `Tm`/`Val` the
+host built can be read back by the same run). -/
+structure HostCtx (R : Type) where
+  st : CommandState R := {}
+  handles : Array (Term R × Nat) := #[]
+  /-- the `freshMeta` counter -/
+  next : Nat := 0
+  /-- the messages `report` produced, in order (`severity`, text) -/
+  messages : List (String × String) := []
+  /-- the declarations `declare` staged (`name`, `kind`, `type`), newest first; a
+  `lookup` sees these before the kernel's -/
+  declared : List (String × String × Option String) := []
+
+/-- The head name of a type, when it has one (`Nat`, `Bool`, `String`, …): the same
+inspection `#eval` uses for `Bool`'s constructor readback. -/
+def hintOf (ty : VTy R) : Option Name :=
+  match whnf ty with
+  | .mu _ _ _ _ _ (some (T, _, _)) _ => some T
+  | .nu _ _ _ _ _ (some (T, _, _)) => some T
+  | _ => none
+
+/-- The three base codes the first typed-witness slice wires, and the kernel type name
+`Elab.El` denotes for each. -/
+def baseHint (tag : Nat) : Except String Name :=
+  match tag with
+  | 0 => .ok "Nat"
+  | 1 => .ok "Bool"
+  | 2 => .ok "String"
+  | _ => .error "the typed witness wires nat, bool and string (the decoder refused this code)"
+
+/-- Run an `ElabM` action with the state's registrations, as the `#eval` command does. -/
+def runSt (st : CommandState R) (x : ElabM R α) :
+    Except (ElabError R) α :=
+  (runElabH (macros := st.macros) (builtins := st.builtins) (procMacros := st.procMacros)
+    (tactics := st.tactics) (termElabs := st.termElabs) (simpLemmas := st.simpLemmas)
+    (matchPats := st.matchPats) (metaCode := st.metaCode) (classes := st.classes)
+    (instances := st.instances) (termInfo := st.termInfo) st.globals x).1
+
+/-- The code of a base type name, the inverse of `baseHint`. -/
+def baseCode (h : Name) : Except String Nat :=
+  if h == "Nat" then .ok 0 else if h == "Bool" then .ok 1 else if h == "String" then .ok 2
+  else .error s!"the typed witness wires nat, bool and string, not {h}"
+
+/-- Infer `stx`, take the inferred type's head as the base code, and reflect the term.
+This is the shared core of `elabTm` (check the code) and `checkTm` (return the code). -/
+def inferBase (st : CommandState R) (stx : Syntax) :
+    Except String (Nat × RVal × Array (Term R × Nat)) := do
+  let (h, t) ← match runSt st do
+    let (t, vty) ← Elab.infer {} stx
+    solveSortConstraints
+    let t ← zonk 0 t
+    ensureNoMVars t stx.info
+    match hintOf vty with
+    | some h => pure (h, t)
+    | none => throwAt stx.info "the term's type has no head name"
+  with
+  | .error e => throw s!"inferTm: {e.msg}"
+  | .ok p => pure p
+  let tag ← baseCode h
+  let (expr, hs) := (Elab.reflect t 0).run #[]
+  pure (tag, expr, hs)
+
+/-- Elaborate `stx` at a base code: infer, check the inferred type's head against the
+code, and reflect the term as the Wiz `Expr` (returning the updated handles). -/
+def elaborateBase (st : CommandState R) (tag : Nat) (stx : Syntax) :
+    Except String (RVal × Array (Term R × Nat)) := do
+  let want ← baseHint tag
+  let (got, expr, hs) ← inferBase st stx
+  if got == tag then pure (expr, hs)
+  else do
+    let gotName ← baseHint got
+    throw s!"elabTm: expected {want}, the term has type head {gotName}"
+
+/-- Evaluate a `Tm` reflected at a base code: reify it, check the type index, whnf it
+and reflect the normal form. The handles are the run's (the `Tm` was built by it). -/
+def evalBase (ctx : HostCtx R) (tag : Nat) (exprR : RVal) :
+    Except String (RVal × Array (Term R × Nat)) := do
+  let want ← baseHint tag
+  let (expr, hs) ← match runSt ctx.st do
+    let t ← Elab.reify ctx.handles exprR 0
+    match Wiz.infer { globals := ctx.st.globals, proof := true } t with
+    | .error e => throwAt {} s!"evalTm: the kernel type check failed: {e}"
+    | .ok (vty, _) =>
+      match hintOf vty with
+      | some h => if h == want then pure () else throwAt {} s!"evalTm: the term has type head {h}, not {want} (code {tag})"
+      | none => throwAt {} s!"evalTm: the term's type has no head name, not {want}"
+      -- the type-directed reflect: constructor values are encoded by name (the plain
+      -- `reflect` marks data opaque), so a Bool reads back as `Expr.const "Bool.true"`
+      let t ← Elab.whnfTerm {} t
+      let (r, hs) ← (Elab.reflectT (Elab.RCtx.ofLocal {}) t (some vty)).run ctx.handles
+      pure (r, hs)
+  with
+  | .error e => throw s!"evalTm: {e.msg}"
+  | .ok p => pure p
+  pure (expr, hs)
+
+/-- One continuation frame: the caller's continuation and the chain kind it returns to
+(0 = `HostM`, 1 = `HostMRes`). The `call` request pushes a frame and switches to the
+callee's `HostMRes` chain; `pure` pops a frame and applies the continuation. -/
+structure Frame where
+  k : RVal
+  mode : Nat
+
+/-- A kernel declaration's kind, as the upper layer sees it: a value is a `def` (or a
+`partial def`, which has a witness instead), and a constant with neither is an axiom at
+the kernel level (the inductive types' constants are among these). -/
+def declKind (d : Decl R) : String :=
+  if d.value.isSome then "def" else if d.witness.isSome then "partial" else "axiom"
+
+/-- One `Elab.Decl` (a structure: `mkStruct`) as the `lookup` answer's payload. -/
+def encodeDecl (name kind : String) (ty : Option String) : RVal :=
+  let tyR := match ty with
+    | some s => .obj 1 #[Wiz.Elab.encodeString s]
+    | none => .obj 0 #[]
+  Wiz.Elab.mkCon 1
+    [HostMFfi.mkStruct [Wiz.Elab.encodeString name, Wiz.Elab.encodeString kind, tyR]]
+
+/-- The `spans` answer: every leaf and node range of the syntax tree, pre-order. -/
+partial def spansOf : Syntax → List SourceInfo
+  | .missing => []
+  | .atom i _ => [i]
+  | .ident i _ => [i]
+  | .node i _ args =>
+    i :: args.toList.foldr (fun c acc => List.append (spansOf c) acc) []
+
+/-- A `Elab.Severity`'s name, as the `report` message's severity. -/
+def severityName : RVal → Except String String
+  | .obj 0 fs => if fs.isEmpty then .ok "info" else .error "Elab.Severity.info: malformed"
+  | .obj 1 fs => if fs.isEmpty then .ok "warning" else .error "Elab.Severity.warning: malformed"
+  | .obj 2 fs => if fs.isEmpty then .ok "error" else .error "Elab.Severity.error: malformed"
+  | _ => .error "Elab.Severity: malformed"
+
+/-- The work loop. `mode` is the current chain's kind (0 = `HostM`, 1 = `HostMRes`); the
+requests are the same tags in both, and a `call` always switches to the callee's
+`HostMRes` (mode 1). `formats`/`source`, the typed witness and the command-level state
+requests are shared. -/
+partial def runGo (ctx : HostCtx R) (code : Code) (formats source : RVal) (mode : Nat)
+    (frames : List Frame) (v : RVal) : Except String (RVal × HostCtx R) :=
+  match v with
+  | .obj t fs =>
+    let base := requestArity t
+    -- a `HostMRes` constructor carries the result index as field 0 (the `HostM`
+    -- parameter is erased); its `call` carries `r1 r2 r` before `f a k`.
+    let modeOff := if mode == 1 then 1 else 0
+    let callOff := if mode == 1 then 3 else 2
+    let arity := base + modeOff
+    if base == 0 then .error s!"Elab.HostM: unknown request tag {t}"
+    else if fs.size != arity then
+      .error s!"Elab.HostM.{requestName t}: {fs.size} fields, expected {arity}"
+    else match t with
+      | 0 =>
+        -- the chain returned: pop the caller's continuation (or finish)
+        match frames with
+        | [] => .ok (fs[modeOff]!, ctx)
+        | fr :: rest => runGo ctx code formats source fr.mode rest (apply code fr.k fs[modeOff]!)
+      | 1 => runGo ctx code formats source mode frames (apply code fs[modeOff]! formats)
+      | 2 => runGo ctx code formats source mode frames (apply code fs[modeOff]! source)
+      | 4 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let found := match ctx.declared.find? (fun (m, _, _) => m == n) with
+          | some (m, k, ty) => some (m, k, ty)
+          | none => match ctx.st.globals.find? n with
+            | some d => some (d.name, declKind d, none)
+            | none => none
+        let answer := match found with
+          | some (m, k, ty) => encodeDecl m k ty
+          | none => .obj 0 #[]
+        runGo ctx code formats source mode frames (apply code fs[modeOff + 1]! answer)
+      | 5 => do
+        let d ← HostMFfi.decodeDecl fs[modeOff]!
+        runGo { ctx with declared := .cons d ctx.declared } code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 7 => do
+        let a ← HostMFfi.checkNat fs[modeOff]!
+        let b ← HostMFfi.checkNat fs[modeOff + 1]!
+        let eq ← match runSt ctx.st do
+          let ta ← Elab.reify ctx.handles (.obj 7 #[.nat a]) 0
+          let tb ← Elab.reify ctx.handles (.obj 7 #[.nat b]) 0
+          Wiz.unify 0 (← Wiz.evalIn {} ta) (← Wiz.evalIn {} tb)
+          pure true
+        with
+        | .error _ => pure false
+        | .ok r => pure r
+        runGo ctx code formats source mode frames (apply code fs[modeOff + 2]! (HostMFfi.encBool eq))
+      | 3 => do
+        let stx ← HostMFfi.decodeStx fs[modeOff]!
+        let sps := HostMFfi.encodeSpans (spansOf stx)
+        runGo ctx code formats source mode frames (apply code fs[modeOff + 1]! sps)
+      | 6 => do
+        let n := ctx.next
+        runGo { ctx with next := Nat.succ n } code formats source mode frames
+          (apply code fs[modeOff + 1]! (.nat n))
+      | 8 => do
+        let key ← HostMFfi.decodeString fs[modeOff]!
+        let val := match key with
+          | "pp.notation" =>
+            if ctx.st.globals.pp.useNotation then .obj 1 #[Wiz.Elab.encodeString "true"]
+            else .obj 1 #[Wiz.Elab.encodeString "false"]
+          | "pp.all" =>
+            if ctx.st.globals.pp.useNotation then .obj 1 #[Wiz.Elab.encodeString "false"]
+            else .obj 1 #[Wiz.Elab.encodeString "true"]
+          | _ => .obj 0 #[]
+        runGo ctx code formats source mode frames (apply code fs[modeOff + 1]! val)
+      | 9 => do
+        let sev ← severityName fs[modeOff]!
+        let msg ← HostMFfi.decodeString fs[modeOff + 1]!
+        runGo { ctx with messages := List.append ctx.messages (.cons (sev, msg) .nil) }
+          code formats source mode frames (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+      | 10 => do
+        let stx ← HostMFfi.decodeStx fs[modeOff]!
+        let tag ← HostMFfi.decodeTy fs[modeOff + 1]!
+        let (expr, hs) ← elaborateBase ctx.st tag stx
+        let tm := Wiz.Elab.mkCon 0 [expr]
+        runGo { ctx with handles := hs } code formats source mode frames
+          (apply code fs[modeOff + 2]! tm)
+      | 11 => do
+        let tag ← HostMFfi.decodeTy fs[modeOff]!
+        let exprR ← HostMFfi.decodeTmExpr fs[modeOff + 1]!
+        let (expr, hs) ← evalBase ctx tag exprR
+        let val := Wiz.Elab.mkCon 0 [expr]
+        runGo { ctx with handles := hs } code formats source mode frames
+          (apply code fs[modeOff + 2]! val)
+      | 12 => do
+        let stx ← HostMFfi.decodeStx fs[modeOff]!
+        let (tag, expr, hs) ← inferBase ctx.st stx
+        -- the dependent pair `(ty : Ty) × Tm ty`: the `Ty` code, then the `Tm`
+        let pair := Wiz.Elab.mkCon 0
+          [HostMFfi.encodeBaseTy tag, Wiz.Elab.mkCon 0 [expr]]
+        runGo { ctx with handles := hs } code formats source mode frames
+          (apply code fs[modeOff + 1]! pair)
+      | 13 =>
+        -- the trampoline: run the callee `HostMRes` chain, then the caller's continuation
+        let callee := apply code fs[callOff]! fs[callOff + 1]!
+        runGo ctx code formats source 1 (Frame.mk fs[callOff + 2]! mode :: frames) callee
+      | _ => .error s!"Elab.HostM: unknown request tag {t}"
+  | .stuck m => .error s!"Elab.HostM: {m}"
+  | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
+
+/-- Interpret a `HostM` value from `ctx` on the work loop (mode 0). -/
+def runHostMIn (ctx : HostCtx R) (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostCtx R) :=
+  runGo ctx code formats source 0 [] v
+
+/-- Interpret a `HostMRes` value on the work loop (mode 1); the callee entry. -/
+def runHostMRes (ctx : HostCtx R) (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostCtx R) :=
+  runGo ctx code formats source 1 [] v
+
+/-- Interpret a `HostM` value with no elaborator state: the formatter's requests
+(`formats`/`source`) and `pure`. A typed request in this mode says it needs the host
+state rather than inventing one. -/
+def runHostM (R : Type) [QRig R] [DecidableEq R] [ToString R] [QuantitySyntax R]
+    (code : Code) (formats source : RVal) (v : RVal) : Except String RVal :=
+  match runHostMIn (R := R) ({} : HostCtx R) code formats source v with
+  | .error e => .error e
+  | .ok (r, _) => .ok r
+
+/-- The checked `Option String` a formatter returns. -/
+def decodeOptionString (v : RVal) : Except String (Option String) :=
+  match v with
+  | .obj 0 fs =>
+    if fs.isEmpty then .ok none
+    else .error s!"Elab.HostM result: Option.none has {fs.size} fields"
+  | .obj 1 fs =>
+    if fs.size != 1 then .error s!"Elab.HostM result: Option.some has {fs.size} fields"
+    else do
+      Wiz.HostMFfi.checkString fs[0]!
+      match fs[0]!.toString? with
+      | some s => .ok (some s)
+      | none => .error "Elab.HostM result: Option.some does not hold a String"
+  | _ => .error "Elab.HostM result: not an Option"
+
+end HostM
+
+/-- Encode a Wiz `String` as the interpreter's runtime value. -/
+def encodeTestString (s : String) : RVal := Wiz.Elab.encodeString s
+
+/-- Encode a `List` as the interpreter's runtime value (nil tag 0, cons tag 1). -/
+private def encodeTestList (xs : List RVal) : RVal :=
+  xs.foldr (fun x tail => Wiz.RVal.obj 1 #[x, tail]) (Wiz.RVal.obj 0 #[])
+
+/-- The output of a test body, as the `Test.Output` value its expectation receives:
+the messages (with `Elab.Severity`) and the `Elab.Decl`s it added. -/
+def encodeTestOutput (source : String) (globals : Globals R) (msgs : Array Msg)
+    (added : Array Name) : RVal :=
+  let sevVal : Severity → RVal
+    | .info => Wiz.Elab.mkCon 0 []
+    | .warning => Wiz.Elab.mkCon 1 []
+    | .error => Wiz.Elab.mkCon 2 []
+  let msgVal (m : Msg) : RVal :=
+    Wiz.Elab.mkCon 0 [sevVal m.severity, encodeTestString m.text,
+      encodeTestString m.code, encodeTestString (m.render source)]
+  let declVal (d : Decl R) : RVal :=
+    let tyR := Wiz.Elab.mkCon 1 [encodeTestString (d.type.pretty [] (some globals))]
+    HostMFfi.mkStruct [encodeTestString d.name, encodeTestString (HostM.declKind d), tyR]
+  let decls := added.toList.filterMap fun n => (globals.find? n).map declVal
+  Wiz.Elab.mkCon 0 [encodeTestList (msgs.toList.map msgVal), encodeTestList decls]
+
+/-- Decode a `Test.Result` value: `(verdict, detail)` — `passed`, `failed` or `skipped`. -/
+def decodeTestResult (v : RVal) : Except String (String × String) :=
+  match v with
+  | .obj 0 fs =>
+    if fs.isEmpty then .ok ("passed", "") else .error "Test.Result.passed: malformed"
+  | .obj 1 fs =>
+    if fs.size != 1 then .error "Test.Result.failed: malformed"
+    else do
+      let d ← HostMFfi.decodeString fs[0]!
+      pure ("failed", d)
+  | .obj 2 fs =>
+    if fs.size != 1 then .error "Test.Result.skipped: malformed"
+    else do
+      let d ← HostMFfi.decodeString fs[0]!
+      pure ("skipped", d)
+  | .stuck m => .ok ("failed", s!"the test handler did not finish: {m}")
+  | _ => .error "test handler returned a malformed Test.Result"
+
+/-- Elaborate the expectation term (a `Test.Output → Elab.HostM Test.Result`
+function), erase and run it, apply it to the captured output, and interpret the
+resulting `Elab.HostM` action with the existing host query interface. The term is
+elaborated in the environment after the test body, so it can name declarations the
+body made. -/
+def runTestHandler (s : CommandState R) (handlerStx : Syntax) (output : RVal) :
+    Except String (String × String) :=
+  let elaborated := (runElabH (macros := s.macros) (builtins := s.builtins)
+    (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs)
+    (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode)
+    (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
+      let (t, _) ← Elab.infer {} handlerStx
+      solveSortConstraints
+      let t ← zonk 0 t
+      ensureNoMVars t handlerStx.info
+      pure t).1
+  match elaborated with
+  | .error e => .error e.msg
+  | .ok t =>
+    let t := if t.hasHole then (Mark.infer { globals := s.globals, sortsOnly := true } t).1 else t
+    let ctx : Ctx R := { globals := s.globals, proof := true }
+    let compiled : TCM (Code × ETerm × List (Name × String)) := do
+      let (ty, _) ← Wiz.infer ctx t
+      let e ← eraseTop ctx t ty
+      let (code, failed) ← compileReachableE s.globals s.builtins (e.globals.toList) (externImpls := false)
+      pure (code, e, failed)
+    match compiled with
+    | .error err => .error s!"cannot run the test handler: {err}"
+    | .ok (_, _, (n, err) :: _) => .error s!"cannot erase {n}: {err}"
+    | .ok (code, e, []) =>
+      let fn := run code [] e
+      let hostM := apply code fn output
+      match HostM.runHostMIn { st := s } code (Wiz.Elab.mkCon 0 [])
+          (HostMFfi.encodeSource s.source) hostM with
+      | .error e => .error e
+      | .ok (res, _) => decodeTestResult res
 
 /-- (11r) Normalise syntax for an unexpander: no positions, no parentheses (the
 formatter puts them where precedence needs them), and the variables of a `notation`
@@ -4611,17 +4993,18 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         report .info cmd.info ("\n".intercalate (mine.toList.map (·.toString)))
       | .error err => report .error cmd.info s!"#ir: {err}"
   | "command.testBegin" =>
-    -- (test DSL, `lib/Test.wiz`) `test "desc" <opts> <body> end` is quoted by the
-    -- module's `macro_rules` into `_test_begin "desc" <opts> <body>`: the body is a
-    -- `test_body` syntax tree of commands, so it is checked here, not at the line that
-    -- wrote it. With `test.runner` off the body is ordinary code of this file; with it
-    -- on the body is run in a captured scope, compared with the expectation, and only
-    -- the result line is kept (the declarations it made do not leak).
+    -- (test DSL, `lib/Test.wiz`) `test "desc" <opts> expect (<handler>) <body> end`
+    -- is quoted by the module's `macro_rules` into `_test_begin`: the body is a
+    -- `test_body` syntax tree of commands, checked here, not at the line that wrote it.
+    -- With `test.runner` off the body is ordinary code of this file; with it on the body
+    -- runs in a captured scope, its output (messages and new declarations) is bound to
+    -- the handler term, and only the result line is kept (the declarations do not leak).
     let descStx := cmd.getArg 1
     let desc? := (descStx.getArg 0).getStr?
     let desc := desc?.getD ""
     let o := parseTestOpts ((cmd.getArg 2).getArg 0).args
-    let body := ((cmd.getArg 3).getArg 0).args
+    let handlerStx := (cmd.getArg 3).getArg 2
+    let body := ((cmd.getArg 4).getArg 0).args
     for (info, text) in o.errors do reportC info s!"test: {text}" ErrorCode.testFailure
     let badImpl := o.implNames.filter fun i => !["lean", "wiz", "both"].contains i
     for i in badImpl do
@@ -4646,71 +5029,61 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     else
       let saved ← get
       let n0 := saved.messages.size
+      let d0 := saved.globals.order.size
       runBody
       let after ← get
       let msgs : Array Msg := after.messages.extract n0 after.messages.size
-      let errors := msgs.filter (fun m => m.severity == .error)
-      -- what the body printed: the text of every message, one per line (`#eval`'s value,
-      -- `#check`'s type, a declaration's error, …)
-      let outputText := "\n".intercalate (msgs.toList.map (fun m => m.text))
-      let (ok, detail) := match o.expect with
-        | "failure" => if errors.isEmpty then (false, "expected failure, got no error") else (true, "")
-        | "output" =>
-          let want := o.output.getD ""
-          if outputText == want then (true, "") else (false, s!"expected output \"{want}\", got \"{outputText}\"")
-        | _ =>
-          if errors.isEmpty then (true, "")
-          else
-            let first := match errors.toList with
-              | [] => ""
-              | e :: _ => e.text
-            (false, s!"expected success, got {errors.size} error(s): {first}")
-      let line := testLine (if ok then "passed" else "failed") desc o.implText detail
-      let msg : Msg := if ok then { info := descStx.info, severity := .info, text := line }
-        else { info := descStx.info, severity := .error, text := line, code := ErrorCode.testFailure }
+      let added : Array Name := after.globals.order.extract d0 after.globals.order.size
+      let output := encodeTestOutput saved.source after.globals msgs added
+      let (verdict, detail) := match runTestHandler after handlerStx output with
+        | .error e => ("failed", s!"the test handler failed: {e}")
+        | .ok (v, d) => (v, d)
+      let line := testLine verdict desc o.implText detail
+      let msg : Msg := match verdict with
+        | "failed" => { info := descStx.info, severity := .error, text := line, code := ErrorCode.testFailure }
+        | _ => { info := descStx.info, severity := .info, text := line }
       modify fun _ => { saved with
         messages := saved.messages.push msg,
-        testPassed := saved.testPassed + (if ok then 1 else 0),
-        testFailed := saved.testFailed + (if ok then 0 else 1) }
+        testPassed := saved.testPassed + (if verdict == "passed" then 1 else 0),
+        testFailed := saved.testFailed + (if verdict == "failed" then 1 else 0),
+        testSkipped := saved.testSkipped + (if verdict == "skipped" then 1 else 0) }
   | "command.expectRun" =>
-    -- `#expect "text"` before any command (`lib/Test.wiz`; `#eval_expecting <cmd> =>
-    -- "text"` expands to the same node): the command's printed messages are captured
-    -- and compared with the string. Off, the command is ordinary code; on, it runs in a
-    -- captured scope and only the result line is kept.
-    let expectedStx := cmd.getArg 1
+    -- `#expect (<handler>) <command>` (and `#eval_expecting <command> => <handler>`):
+    -- the command runs in a captured scope, its output is bound to the handler, and
+    -- only the result line is kept.
+    let handlerStx := cmd.getArg 1
     let inner := cmd.getArg 2
-    let expected? := (expectedStx.getArg 0).getStr?
     let runnerOn := ((← get).optValue? "test.runner").bind OptValue.asBool? |>.getD false
-    match expected? with
-    | none =>
-      reportC expectedStx.info "#expect: the expected text must be a string literal" ErrorCode.testFailure
-    | some expected =>
-      -- the inner command is a command of this file: a declaration in it takes the
-      -- namespace prefix like a written one (the frontend's `step` does the same for
-      -- the commands it reads)
-      let runInner : StateM (CommandState R) Unit := do
-        let st ← get
-        elabCommand (prefixDeclName st.globals.namespacePrefix inner)
-      if !runnerOn then
-        runInner
-      else
-        let saved ← get
-        let n0 := saved.messages.size
-        runInner
-        let after ← get
-        let msgs : Array Msg := after.messages.extract n0 after.messages.size
-        let actual := "\n".intercalate (msgs.toList.map (fun m => m.text))
-        let ok := actual == expected
-        -- `reprStr`: a text with quotes or newlines stays unambiguous in the line
-        let what := s!"#expect {reprStr expected} {inner.reprint}"
-        let line := if ok then s!"test passed: {what}"
-          else s!"test failed: {what}: expected {reprStr expected}, got {reprStr actual}"
-        let msg : Msg := if ok then { info := inner.info, severity := .info, text := line }
-          else { info := inner.info, severity := .error, text := line, code := ErrorCode.testFailure }
-        modify fun _ => { saved with
-          messages := saved.messages.push msg,
-          testPassed := saved.testPassed + (if ok then 1 else 0),
-          testFailed := saved.testFailed + (if ok then 0 else 1) }
+    let runInner : StateM (CommandState R) Unit := do
+      let st ← get
+      elabCommand (prefixDeclName st.globals.namespacePrefix inner)
+    if !runnerOn then
+      runInner
+    else
+      let saved ← get
+      let n0 := saved.messages.size
+      let d0 := saved.globals.order.size
+      runInner
+      let after ← get
+      let msgs : Array Msg := after.messages.extract n0 after.messages.size
+      let added : Array Name := after.globals.order.extract d0 after.globals.order.size
+      let output := encodeTestOutput saved.source after.globals msgs added
+      let (verdict, detail) := match runTestHandler after handlerStx output with
+        | .error e => ("failed", s!"the test handler failed: {e}")
+        | .ok (v, d) => (v, d)
+      let what := s!"#expect {handlerStx.reprint} {inner.reprint}"
+      let line := match verdict with
+        | "passed" => s!"test passed: {what}"
+        | "skipped" => s!"test skipped: {what}"
+        | _ => s!"test failed: {what}: {detail}"
+      let msg : Msg := match verdict with
+        | "failed" => { info := inner.info, severity := .error, text := line, code := ErrorCode.testFailure }
+        | _ => { info := inner.info, severity := .info, text := line }
+      modify fun _ => { saved with
+        messages := saved.messages.push msg,
+        testPassed := saved.testPassed + (if verdict == "passed" then 1 else 0),
+        testFailed := saved.testFailed + (if verdict == "failed" then 1 else 0),
+        testSkipped := saved.testSkipped + (if verdict == "skipped" then 1 else 0) }
   | "command.syntax" | "command.declareSyntaxCat" =>
     match updateTables s.tables cmd with
     | .ok tables =>

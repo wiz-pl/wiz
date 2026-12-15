@@ -11,7 +11,7 @@
         "AGENTS.md",
         ".github/**"
       ],
-      "sha256": "0f84449fac3a1ca10ad651974597c1877c722c2d6eaaf280b720d80adcbe0dd5"
+      "sha256": "9992a79919d83eb764c9ea123daaba70fec339e52b2efbc58f4d17dced892620"
     },
     "lean": {
       "files": 168,
@@ -27,7 +27,7 @@
         "lake-manifest.json",
         "lean-toolchain"
       ],
-      "sha256": "8657c83f92f78b2e9e65d9ab4026f14c822246df53b7ed3c9988bdd89f9da6f8"
+      "sha256": "cf56ff16606dfee23deb20ddc979db56a73b54d9c009ce954fcc8cf80a7f85d5"
     },
     "packages": {
       "files": 995,
@@ -47,19 +47,19 @@
       "sha256": "967f201133045d0d572916a2faa0a93416c0cfcf55f87a4fbd054d9a695f6f78"
     },
     "tests": {
-      "files": 557,
+      "files": 558,
       "paths": [
         "Tests/**",
         "web/**"
       ],
-      "sha256": "2ee2dd6c67254eb6e1c6281847b08d43dfb7155997a0ef2547b15f0b744dd969"
+      "sha256": "efc5f646e89c127aef49688285cb4c96a4115ad1452466fdc3581a496301c7de"
     },
     "wizlib": {
       "files": 116,
       "paths": [
         "lib/**"
       ],
-      "sha256": "d8da9fe5e65c402a57c1dfd6c9ed6e41bd5231a6cabb587454cfff3f39cb263e"
+      "sha256": "66436e8caa24e3fda8f505d56900f353c878463d78960f8bff92d59e3261a912"
     }
   }
 }

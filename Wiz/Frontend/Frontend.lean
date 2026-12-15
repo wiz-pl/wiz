@@ -270,6 +270,7 @@ where
     (go' input base chars pos s {}).1
   @[nospecialize] go' (input : String) (base : CommandState R) (chars : Array Char) (pos : Nat) (s : CommandState R)
       (memo : Std.HashMap Name (CommandState R)) : CommandState R × Std.HashMap Name (CommandState R) :=
+    let s := { s with source := input }
     if skipWs chars pos ≥ chars.size then (s, memo) else
     match parseCommand chars s.tables pos with
     | .ok (cmd, stop) =>

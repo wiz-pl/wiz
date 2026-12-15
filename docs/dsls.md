@@ -19,7 +19,7 @@ conventions a new one follows. Details are in the stage sections cited.
 | Feral (Rust-like) | `Feral` | `feral … end`, `#lower feral … end`, `#unchecked feral … end` | its own grammar (keyword scope `feral_kw`) | 22j |
 | HDL | `Hdl.Core` | import | `Hdl.Core`: none (combinators `Hw.add`, `Hw.mux`, `Circuit.mk` …); `Hdl.Pipe`: `\|>>` `***` `&>` | libraries.md, H14 |
 | optics | `Optic` | import | none (the target of Feral's lowering) | libraries.md |
-| tests | `Test` | `test … end`, `#expect "text"` | none (a block command; no word is reserved) | this page, "The test DSL" |
+| tests | `Test` | `test … expect (handler) … end`, `#expect (handler) <command>` | none (a block command; no word is reserved) | this page, "The test DSL" |
 
 **Entering a DSL.** `open` (13t) scopes names, not notation: a library's notation is on
 from its `import` to the end of the file, whether or not a namespace is open. A language
@@ -36,31 +36,38 @@ block's entry word (`feral`) is the one word it reserves everywhere.
 import Test
 set_option test.runner true
 
-test "a definition and its #check" impl lean expect success timeout 100s
+test "a definition and its #check" impl lean timeout 100s expect (Test.expectSuccess)
   def twice (n : Nat) : Nat := n + n
   #check twice
 end
 
-#expect "42"
+#expect (Test.expectOutput "42")
 #eval 40 + 2
 ```
 
 `test` is a command syntax rule with a `command*` body (the shape of `command.mutual`,
 `Wiz/Parser/Builtin.lean`), and a `macro_rules` rule quotes the body into the
-registration command `_test_begin`. `#expect "text"` names the printed output of the
-command that follows it — any command (`#eval`, `#check`, `#reduce`, a `def`, …); its
-rule takes that command as its second item, so the two lines are one registration
-command `_expect` and the command is quoted, not elaborated at the `#expect` line.
-`#eval_expecting <command> => "text"` is the same with the command first (kept as an
-alias). The body is **not** elaborated where it was written. With
-`set_option test.runner true` the frontend elaborates each body in a captured scope,
-compares it with the expectation (`success`, `failure`, `expect output "text"`), and
-prints one stable line per case plus a summary:
+registration command `_test_begin`. The primitive captures the body's messages
+(severity, text, code, rendered form) and the declarations it added into a
+`Test.Output`, and calls the expectation term — a Wiz function
+`Test.Output → Elab.HostM Test.Result`, written with the combinators in `lib/Test.wiz`
+(`Test.expectSuccess`, `Test.expectFailure`, `Test.expectFailureText "fragment"`,
+`Test.expectOutput "text"`) or as a lambda. The handler is elaborated in the full
+environment after the block, so it can name the block's declarations; further
+environment inspection uses the existing `Elab.HostM` query interface (`lookup`,
+`option`, …), not a represented environment value. The body is **not** elaborated
+where it was written. With `set_option test.runner true` the frontend runs each body in
+a captured scope, applies its expectation, and prints one stable line per case plus a
+summary:
 
     test passed: "a passing case" (impl both)
     test failed: "a failing expectation" (impl both): expected failure, got no error
     test skipped: "a wiz case" (impl wiz)
     test summary: 2 passed, 1 failed, 0 skipped
+
+`#expect (<handler>)` is the same primitive for the single command that follows it —
+any command (`#eval`, `#check`, `#reduce`, a `def`, …). `#eval_expecting <command> =>
+(<handler>)` is the same with the command first.
 
 A failed case is an error (`test-failure`, exit 1). With the option off the body is
 ordinary code of the file, so a test file is still a normal `.wiz` file.
@@ -74,11 +81,12 @@ No word is reserved by the import: the block rule is a `test_block` category wra
 a thin `command` rule, and a declared category's words are `nonReserved` (only `term`
 and `command` reserve), so `test` stays an ordinary identifier (`def test : Nat := 1`
 works) and the option words (`impl`, `expect`, `expecting`, `timeout`) are ordinary
-identifiers too. `#expect "42"` needs no separator because the command is last. The alias `#eval_expecting <command> =>
-"text"` does: the command's last term is greedy (`2 "42"` is an application), so a bare
-string would be read as its argument. `#eval` prints a `String` through its `Repr`
-instance, quoted: `#eval "as" ++ "df"` prints `"asdf"`, so that expectation is written
-`#expect "\"asdf\""`.
+identifiers too. `#expect (Test.expectOutput "42")` takes the command as its second
+item, so the two lines are one command. `#eval_expecting` needs the `=>` before the
+handler because the command's last term is greedy (`2 "42"` is an application).
+`#eval` prints a `String` through its `Repr` instance, quoted: `#eval "as" ++ "df"`
+prints `"asdf"`, so that expectation is written
+`#expect (Test.expectOutput "\"asdf\"")`.
 
 `wiz fmt` does not know the block is one (a user rule), so it joins the closing `end` to
 the last body command (`#check twice end`). That re-parses the same way; the fixtures are

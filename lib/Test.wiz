@@ -1,4 +1,6 @@
 import Prelude
+import Text
+import Elab
 import Deriving
 /-!
 # Test
@@ -12,24 +14,41 @@ import Test
 
 set_option test.runner true
 
-test "a definition and its #check" impl lean expect success
+test "a definition and its #check" impl lean expect (Test.expectSuccess)
   def twice (n : Nat) : Nat := n + n
   #check twice
 end
 
-#expect "42"
+#expect (Test.expectOutput "42")
 #eval 40 + 2
 ```
 
-`test` is a command syntax rule with a `command*` body — the shape of `command.mutual`
-(`Wiz/Parser/Builtin.lean`): the body parses at precedence 1, so its `end` is the
-block's, not a command. `macro_rules` rewrites the line to the registration command
-`_test_begin`, keeping the body as a `test_body` syntax tree; the body is **quoted**, not
-elaborated where it was written. The frontend then runs each registered case when
-`set_option test.runner true` is in scope, and prints one stable line per case:
+The runner captures a block's output as a `Test.Output` value — its messages,
+including errors, warnings and `#check`/`#eval` lines, and the `Elab.Decl`s it made —
+and binds it to the expectation term after `expect`. That term is a Wiz function
+`Test.Output → Elab.HostM Test.Result`, written with the combinators below or as a
+lambda `(fun (out : Test.Output) => …)`. It is elaborated in the environment after the
+block, so it can also name the block's declarations; environment queries stay behind
+the existing `Elab.HostM` interface (`Elab.lookupOp`, `Elab.optionOp`, …), and the block's
+declarations do not leak into the file after the case. The helpers here implement the
+expectations:
+
+* `Test.expectSuccess` — no error in the body;
+* `Test.expectFailure` — at least one error;
+* `Test.expectFailureText "fragment"` — exactly one error, whose rendered message (with
+  position, as `wiz check` prints it) contains `fragment`;
+* `Test.expectOutput "text"` — the body's printed messages, one line each, equal `text`.
+
+`test` is a command syntax rule with a `command*` body — the shape of
+`command.mutual` (`Wiz/Parser/Builtin.lean`): the body parses at precedence 1, so its
+`end` is the block's, not a command. `macro_rules` rewrites the line to the
+registration command `_test_begin`, keeping the body as a `test_body` syntax tree; the
+body is **quoted**, not elaborated where it was written. The frontend then runs each
+registered case when `set_option test.runner true` is in scope, and prints one stable
+line per case:
 
     test passed: "desc" (impl both)
-    test failed: "desc" (impl both): expected success, got 1 error: <the first error>
+    test failed: "desc" (impl both): expected success, got 1 error(s): <the first error>
     test skipped: "desc" (impl wiz)
 
 The implementation is the one doing the check: the Lean-hosted `wiz` is `lean`, the
@@ -37,26 +56,18 @@ self-hosted compiler is `wiz`; a case whose `impl` includes the checker runs, on
 the other implementation is skipped (and says so). `impl both` is therefore covered by
 checking the same file with both toolchains; there is no second executor.
 
-An expectation is one of:
-
-* `expect success` — the body must elaborate without an error;
-* `expect failure` — the body must report at least one error;
-* `expect output "text"` — the body's printed messages, one line each, must be `text`.
-
 `timeout N s` is recorded for an out-of-process driver; the in-process check is bounded
 by the checker itself.
 
-`#expect "text"` names the expected output of the command that follows it:
+`#expect <handler>` names the expectation of the command that follows it. The handler
+has the same `Test.Output → Test.Result` type; `Test.expectOutput` is the common one:
 
 ```
-#expect "42"
+#expect (Test.expectOutput "42")
 #eval 40 + 2
 ```
 
-It captures what that command printed (`#eval`'s value, `#check`'s type, …) and compares
-it with the string, so it works for any command, not only `#eval`. (`#eval_expecting
-<command> => "text"` is the same thing with the command first, kept as an alias; the
-`=>` is needed because the inner term is greedy.)
+(`#eval_expecting <command> => <handler>` is the same with the command first.)
 
 The module imports `Deriving`, so `#eval` in a body has the standard `Text.Repr` instances
 (`Text.Repr Nat`, `Text.Repr String`, …); a body without `#eval` does not need them.
@@ -64,12 +75,113 @@ The module imports `Deriving`, so `#eval` in a body has the standard `Text.Repr`
 The surface is written as ordinary syntax rules and `macro_rules`, the forms both
 frontends implement. Running the bodies is the Lean host's first cut: the self-hosted
 frontend's command loop (`selfhost/Commands.wiz`) has no `register_option`, no
-`test.runner` option and no `_test_begin`/`_eval_expecting` handler yet, so it cannot
+`test.runner` option and no `_test_begin`/`_expect` handler yet, so it cannot
 load this module; the pieces it needs are listed in `docs/dsls.md`.
 -/
 
 -- Print the result of every registered test while the file is checked.
 register_option test.runner : Bool := false
+
+-- ## The output structure and test results
+
+/-- A message produced while elaborating a test body: its severity, text, code and
+rendered form (with `line:col:`). -/
+inductive Test.Message where
+  | mk (severity : Elab.Severity) (text : String) (code : String) (rendered : String)
+
+/-- What a test body produced: every message and the declarations it added. The
+environment itself stays behind the existing `Elab.HostM` queries (`lookup`, `option`, …);
+an expectation that needs more than these declarations can `do` in `Elab.HostM`. -/
+inductive Test.Output where
+  | mk (messages : List Test.Message) (decls : List Elab.Decl)
+
+/-- The result an expectation returns. -/
+inductive Test.Result where
+  | passed
+  | failed (detail : String)
+  | skipped (detail : String)
+
+def Test.messageSeverity (m : Test.Message) : Elab.Severity := match m with
+  | .mk severity _ _ _ => severity
+
+def Test.messageText (m : Test.Message) : String := match m with
+  | .mk _ text _ _ => text
+
+def Test.messageRendered (m : Test.Message) : String := match m with
+  | .mk _ _ _ rendered => rendered
+
+def Test.isError (m : Test.Message) : Bool :=
+  match Test.messageSeverity m with
+  | .error => .true
+  | _ => .false
+
+def Test.messagesOf (o : Test.Output) : List Test.Message := match o with
+  | .mk messages _ => messages
+
+def Test.declsOf (o : Test.Output) : List Elab.Decl := match o with
+  | .mk _ decls => decls
+
+def Test.errorMessages (o : Test.Output) : List Test.Message :=
+  Text.List.filter Test.isError (Test.messagesOf o)
+
+def Test.outputText (o : Test.Output) : String :=
+  Text.String.intercalate "\n" (Text.List.map Test.messageText (Test.messagesOf o))
+
+def Test.firstErrorText (o : Test.Output) : String :=
+  match Test.errorMessages o with
+  | .nil => ""
+  | .cons m _ => Test.messageText m
+
+def Test.successResult (o : Test.Output) : Test.Result :=
+  match Test.errorMessages o with
+  | .nil => .passed
+  | .cons _ _ =>
+    .failed (String.append "expected success, got "
+      (String.append (Text.Nat.repr (List.length (Test.errorMessages o)))
+        (String.append " error(s): " (Test.firstErrorText o))))
+
+def Test.failureResult (o : Test.Output) : Test.Result :=
+  match Test.errorMessages o with
+  | .nil => .failed "expected failure, got no error"
+  | .cons _ _ => .passed
+
+def Test.failureTextResult (fragment : String) (o : Test.Output) : Test.Result :=
+  match Test.errorMessages o with
+  | .nil => .failed "expected failure, got no error"
+  | .cons m rest => match rest with
+    | .nil =>
+      if Text.String.contains (Test.messageRendered m) fragment then .passed
+      else .failed (String.append "expected the error to mention \""
+        (String.append fragment (String.append "\", got \""
+          (String.append (Test.messageRendered m) "\""))))
+    | .cons _ _ =>
+      .failed (String.append "expected one error mentioning \""
+        (String.append fragment (String.append "\", got "
+          (String.append (Text.Nat.repr (List.length (Test.errorMessages o))) " error(s)"))))
+
+def Test.outputResult (expected : String) (o : Test.Output) : Test.Result :=
+  let actual := Test.outputText o;
+  if Text.String.eq actual expected then .passed
+  else .failed (String.append "expected output \"" (String.append expected
+    (String.append "\", got \"" (String.append actual "\""))))
+
+/-- No error in the body. -/
+def Test.expectSuccess (o : Test.Output) : Elab.HostM Test.Result :=
+  Elab.HostM.pure (Test.successResult o)
+
+/-- At least one error in the body. -/
+def Test.expectFailure (o : Test.Output) : Elab.HostM Test.Result :=
+  Elab.HostM.pure (Test.failureResult o)
+
+/-- Exactly one error, whose rendered message contains `fragment`. -/
+def Test.expectFailureText (fragment : String) (o : Test.Output) : Elab.HostM Test.Result :=
+  Elab.HostM.pure (Test.failureTextResult fragment o)
+
+/-- The body's printed messages, one line each, equal `expected`. -/
+def Test.expectOutput (expected : String) (o : Test.Output) : Elab.HostM Test.Result :=
+  Elab.HostM.pure (Test.outputResult expected o)
+
+-- ## Syntax
 
 -- The description and the expected text: a declared category (not the built-in `str`
 -- or `stx` item) so a macro rule can bind an arbitrary string with `$x` — `stx` has no
@@ -77,22 +189,21 @@ register_option test.runner : Bool := false
 declare_syntax_cat test_desc
 syntax (name := descStr) str : test_desc
 
--- One option of a `test` line: `impl lean|wiz|both`, `expect success|failure`,
--- `expect output "text"` (`expecting` is a synonym of `expect`), and `timeout N s`. The
--- words are not reserved: this is not the `term`/`command` category, so they stay
--- ordinary identifiers elsewhere.
+-- Options: `impl lean|wiz|both` and `timeout N s`. The expectation is a term, below.
+-- The words are not reserved (this is not the `term`/`command` category).
 declare_syntax_cat test_opt
 syntax (name := optImpl) "impl" ident : test_opt
-syntax (name := optExpect) "expect" ident : test_opt
-syntax (name := optExpecting) "expecting" ident : test_opt
-syntax (name := optExpectOutput) "expect" "output" str : test_opt
-syntax (name := optExpectingOutput) "expecting" "output" str : test_opt
 syntax (name := optTimeout) "timeout" num "s" : test_opt
 
 -- The options as one node: a `*` list is a single `null` child of the wrapping node, so
 -- a macro rule binds the whole list with one annotated pattern variable.
 declare_syntax_cat test_opts
 syntax test_opt* : test_opts
+
+-- The expectation term: a Wiz function `Test.Output → Test.Result`.
+declare_syntax_cat test_expect
+syntax (name := expectTerm) "expect" "(" term ")" : test_expect
+syntax (name := expectingTerm) "expecting" "(" term ")" : test_expect
 
 -- The body: commands at precedence 1, so a command at precedence 0 (the block's `end`)
 -- is not one of them. This is `command.mutual`'s shape (`Wiz/Parser/Builtin.lean`).
@@ -105,45 +216,35 @@ syntax command:1* : test_body
 -- the only one that reserves), so `test` stays an ordinary identifier in declarations,
 -- terms and other commands (`def test : Nat := 1` works).
 declare_syntax_cat test_block
-syntax (name := testBlockCat) "test" test_desc test_opts test_body "end" : test_block
+syntax (name := testBlockCat) "test" test_desc test_opts test_expect test_body "end" : test_block
 syntax (name := testBlock) test_block : command
 
 -- The registration command the macro produces. The body is syntax data (`test_body`);
 -- the frontend elaborates it under the rules of `test.runner` (in place when the option
--- is off, in a captured scope when it is on). It is declared before the macro rule so
--- that the template's `_test_begin` parses as this command.
-syntax (name := testBegin) "_test_begin" test_desc test_opts test_body : command
+-- is off, in a captured scope when it is on), binds its output to the expectation term,
+-- and keeps only the result line.
+syntax (name := testBegin) "_test_begin" test_desc test_opts test_expect test_body : command
 
--- The pattern variables at the two wrapper categories are annotated (`$body:test_body`)
--- because a plain `$x` there is read by the inner category's own antiquotation, which
--- would swallow the next variable too; the annotation consumes more input, so it wins.
+-- The pattern variables at the wrapper categories are annotated because a plain `$x`
+-- there is read by the inner category's own antiquotation, which would swallow the next
+-- variable too; the annotation consumes more input, so it wins.
 macro_rules
-  | `(command| test $desc $opts:test_opts $body:test_body end) =>
-    `(command| _test_begin $desc $opts:test_opts $body:test_body)
+  | `(command| test $desc $opts:test_opts $e:test_expect $body:test_body end) =>
+    `(command| _test_begin $desc $opts:test_opts $e:test_expect $body:test_body)
 
--- `#expect "text"`: the printed output of the command that follows it is compared
--- with the string. Any command can follow (`#eval`, `#check`, `#reduce`, a `def`, …):
---
---     #expect "42"
---     #eval 40 + 2
---
--- The command is this rule's second item, so the two lines parse as one registration
--- command (`_expect "42" (#eval …)`) and the macro quotes the command rather than
--- elaborating it at the `#expect` line. With `test.runner` off it is transparent: the
--- command is elaborated normally.
-syntax (name := expectCmd) "#expect" test_desc command:1 : command
+-- `#expect <handler>`: the handler is compared against the output of the command that
+-- follows it. Any command can follow (`#eval`, `#check`, `#reduce`, a `def`, …); the
+-- command is this rule's second item, so the two lines parse as one command.
+syntax (name := expectCmd) "#expect" term:max command:1 : command
 
--- The same mechanism with the command first, as in the note's original example:
--- `#eval_expecting <command> => "text"`. The `=>` is required here because the inner
--- command's last term is greedy (`2 "42"` is an application), so a bare string would be
--- read as its argument.
-syntax (name := evalExpecting) "#eval_expecting" command:1 "=>" test_desc : command
+-- The same with the command first: `#eval_expecting <command> => <handler>`.
+syntax (name := evalExpecting) "#eval_expecting" command:1 "=>" term:max : command
 
 -- The registration command both forms expand to.
-syntax (name := expectRun) "_expect" test_desc command:1 : command
+syntax (name := expectRun) "_test_one" term:max command:1 : command
 
 macro_rules
-  | `(command| #expect $expected $c) => `(command| _expect $expected $c)
+  | `(command| #expect $h:term $c:command) => `(command| _test_one $h $c)
 
 macro_rules
-  | `(command| #eval_expecting $c => $expected) => `(command| _expect $expected $c)
+  | `(command| #eval_expecting $c:command => $h:term) => `(command| _test_one $h $c)
