@@ -1,0 +1,73 @@
+import Test
+import Sha
+import Encoding
+import Wf
+import Deriving
+
+-- `lib/Sha.wiz`, `lib/Encoding.wiz` and `lib/Wf.wiz` (pure), migrated from
+-- Tests/Groups/Library.lean. The SHA-256 cases are the FIPS 180-4 vectors; the
+-- encodings are checked in both directions, and every invalid input is an error.
+set_option test.runner true
+
+test "sha256: the empty message, \"abc\", the 448-bit message, 64 bytes (FIPS 180-4)"
+    impl both expect (Test.expectOutput "\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"\n\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"\n\"248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1\"\n\"d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592\"\n\"ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb\"\n32")
+  def toBytes : List Char → List Word.U8
+    | .nil => .nil
+    | .cons c cs => .cons (Word.U8.ofNat (Char.code c)) (toBytes cs)
+  def b (s : String) : List Word.U8 := toBytes (Text.String.chars s)
+  #eval Sha.sha256Hex .nil
+  #eval Sha.sha256Hex (b "abc")
+  #eval Sha.sha256Hex (b "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+  #eval Sha.sha256Hex (b "The quick brown fox jumps over the lazy dog")
+  #eval Sha.sha256Hex (b "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+  #eval List.length (Sha.sha256 (b "abc"))
+end
+
+test "encoding: hex and base64 both ways; every invalid input is an error"
+    impl both expect (Test.expectOutput "\"\"\n\"deadbeef\"\n\"deadbeef\"\n\"\"\n\"hex: odd number of digits\"\n\"hex: not a hex digit\"\n\"\"\n\"Zg==\"\n\"Zm8=\"\n\"Zm9v\"\n\"Zm9vYmFy\"\n\"+/8=\"\n\"666f6f626172\"\n\"66\"\n\"666f\"\n\"000000\"\n\"\"\n\"base64: length is not a multiple of 4\"\n\"base64: data after padding\"\n\"base64: misplaced padding\"\n\"base64: invalid character\"\n\"base64: misplaced padding\"")
+  def showDec (r : Except String (List Word.U8)) : String := match r with
+    | .ok bs => Encoding.hexEncode bs
+    | .error e => e
+  #eval Encoding.hexEncode .nil
+  #eval Encoding.hexEncode (.cons 0xDE (.cons 0xAD (.cons 0xBE (.cons 0xEF .nil))))
+  #eval showDec (Encoding.hexDecode "DeAdBeEf")
+  #eval showDec (Encoding.hexDecode "")
+  #eval showDec (Encoding.hexDecode "D")
+  #eval showDec (Encoding.hexDecode "Dz")
+  #eval Encoding.base64Encode .nil
+  #eval Encoding.base64Encode (.cons 0x66 .nil)
+  #eval Encoding.base64Encode (.cons 0x66 (.cons 0x6F .nil))
+  #eval Encoding.base64Encode (.cons 0x66 (.cons 0x6F (.cons 0x6F .nil)))
+  #eval Encoding.base64Encode (.cons 0x66 (.cons 0x6F (.cons 0x6F (.cons 0x62 (.cons 0x61 (.cons 0x72 .nil))))))
+  #eval Encoding.base64Encode (.cons 0xFB (.cons 0xFF .nil))
+  #eval showDec (Encoding.base64Decode "Zm9vYmFy")
+  #eval showDec (Encoding.base64Decode "Zg==")
+  #eval showDec (Encoding.base64Decode "Zm8=")
+  #eval showDec (Encoding.base64Decode "AAAA")
+  #eval showDec (Encoding.base64Decode "")
+  #eval showDec (Encoding.base64Decode "Zg")
+  #eval showDec (Encoding.base64Decode "Zg==Zg==")
+  #eval showDec (Encoding.base64Decode "Z===")
+  #eval showDec (Encoding.base64Decode "Zm9v!")
+  #eval showDec (Encoding.base64Decode "====")
+end
+
+test "wf: strong recursion (course-of-values) on Nat, no fuel (Wf)"
+    impl both expect (Test.expectOutput "21\n0")
+  def sumTo (n : Nat) : Nat :=
+    Nat.strongRec (C := fun _ => Nat)
+      (fun (n : Nat) (rec : (m : Nat) → Nat.Lt m n → Nat) =>
+        match h : Nat.lt 0 n with
+        | .true => Nat.add n (rec (Nat.pred n) (Nat.lt_pred n h))
+        | .false => 0)
+      n
+  #eval sumTo 6
+  #eval sumTo 0
+end
+
+test "wf: division by strong recursion on the measure, no fuel (Wf)"
+    impl both expect (Test.expectOutput "3\n3")
+  #eval Nat.divWf 7 2
+  #eval Nat.divWf 10 3
+end
+
