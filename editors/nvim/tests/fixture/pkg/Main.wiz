@@ -1,2 +1,2 @@
 import Fix.Two
-#term two + two
+#term Fix.Two.two + Fix.Two.two
