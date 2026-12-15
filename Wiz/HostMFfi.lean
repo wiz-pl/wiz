@@ -31,14 +31,14 @@ when their requests get a consumer).
     Elab.Format:  structure: kind | cat | leading | prec | lhsPrec | descr | raw
     Elab.StxF:   0 missing | 1 atom | 2 ident | 3 node | 4 nil | 5 cons
       (`Stx := StxF true`, `StxList := StxF false`; one indexed family, flat tags)
-    Elab.HostM:   0 pure | 1 formats | 2 source | 3 spans | 4 lookup | 5 declareCore
-                  6 freshMeta | 7 unify | 8 option | 9 report
-                  10 elabTm | 11 evalTm | 12 checkTm | 13 call
-                  14 freshLevel | 15 sortAt | 16 tmType | 17 valExpr
-                  18 elabCommandStx | 19 expandCommandStx
-                  26 nextCoreDecl
-                  20 emptyCtx | 21 bindCtx | 22 defineCtx
-                  23 weakenTy | 24 weakenTm | 25 weakenVal
+    Elab.HostM:   0 pure | 1 formats | 2 source | 3 lookup | 4 declareCore
+                  5 freshMeta | 6 unify | 7 option | 8 report
+                  9 elabTm | 10 evalTm | 11 checkTm | 12 call
+                  13 freshLevel | 14 sortAt | 15 tmType | 16 valExpr
+                  17 elabCommandStx | 18 expandCommandStx
+                  19 emptyCtx | 20 bindCtx | 21 defineCtx
+                  22 weakenTy | 23 weakenTm | 24 weakenVal
+                  25 nextCoreDecl
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`,
                `Elab.Ctx`, `Elab.Ty`, `Elab.Tm`, `Elab.Val`, `Elab.CoreDecl`,
@@ -190,12 +190,6 @@ end
 
 /-- The `source` answer. -/
 def encodeSource (s : String) : RVal := encodeString s
-
-/-- One `Elab.Span` (a Wiz structure: a Sigma chain of `start`/`stop`). -/
-def encodeSpan (s : SourceInfo) : RVal := mkStruct [.nat s.start, .nat s.stop]
-
-/-- A `List Elab.Span`, the `spans` answer. -/
-def encodeSpans (ss : List SourceInfo) : RVal := encList (ss.map encodeSpan)
 
 /-! ## Decoders (the Wiz → host direction)
 

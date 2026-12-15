@@ -249,7 +249,6 @@ inductive Elab.Res where
   | bool
   | string
   | formats
-  | spans
   | optDecl
   | optString
   | level
@@ -273,7 +272,6 @@ def Elab.ElRes : Elab.Res → Type
   | .bool => Bool
   | .string => String
   | .formats => List Elab.Format
-  | .spans => List Elab.Span
   | .optDecl => Option Elab.Decl
   | .optString => Option String
   | .level => Elab.Level
@@ -301,7 +299,6 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | pure {r : Elab.Res} (a : Elab.ElRes r) : Elab.HostMRes r
   | formats {r : Elab.Res} (k : List Elab.Format → Elab.HostMRes r) : Elab.HostMRes r
   | source {r : Elab.Res} (k : String → Elab.HostMRes r) : Elab.HostMRes r
-  | spans {r : Elab.Res} (stx : Elab.Stx) (k : List Elab.Span → Elab.HostMRes r) : Elab.HostMRes r
   | lookup {r : Elab.Res} (n : String) (k : Option Elab.Decl → Elab.HostMRes r) : Elab.HostMRes r
   | declareCore {r : Elab.Res} (d : Elab.CoreDecl) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | freshMeta {r : Elab.Res} (hint : String) (k : Nat → Elab.HostMRes r) : Elab.HostMRes r
@@ -341,7 +338,6 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .pure a => f a
   | .formats k => .formats (fun fs => Elab.HostMRes.bind (k fs) f)
   | .source k => .source (fun s => Elab.HostMRes.bind (k s) f)
-  | .spans stx k => .spans stx (fun sp => Elab.HostMRes.bind (k sp) f)
   | .lookup n k => .lookup n (fun d => Elab.HostMRes.bind (k d) f)
   | .declareCore d k => .declareCore d (fun u => Elab.HostMRes.bind (k u) f)
   | .freshMeta h k => .freshMeta h (fun n => Elab.HostMRes.bind (k n) f)
@@ -375,8 +371,6 @@ inductive Elab.HostM (A : Type) where
   | formats (k : List Elab.Format → Elab.HostM A)
   /-- The text being checked/formatted. -/
   | source (k : String → Elab.HostM A)
-  /-- The leaf and node ranges of a syntax tree, in source order (pre-order). -/
-  | spans (stx : Elab.Stx) (k : List Elab.Span → Elab.HostM A)
   /-- The declaration `n`, if it is in scope. -/
   | lookup (n : String) (k : Option Elab.Decl → Elab.HostM A)
   /-- Commit one fully elaborated core declaration (the command loop's effect; a
@@ -439,7 +433,6 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .pure a => f a
   | .formats k => .formats (fun fs => Elab.HostM.bind (k fs) f)
   | .source k => .source (fun s => Elab.HostM.bind (k s) f)
-  | .spans stx k => .spans stx (fun sp => Elab.HostM.bind (k sp) f)
   | .lookup n k => .lookup n (fun d => Elab.HostM.bind (k d) f)
   | .declareCore d k => .declareCore d (fun u => Elab.HostM.bind (k u) f)
   | .freshMeta h k => .freshMeta h (fun n => Elab.HostM.bind (k n) f)
@@ -477,7 +470,6 @@ interprets a layer. -/
 structure Elab.Host (M : Type → Type) where
   formats : M (List Elab.Format)
   source : M String
-  spans : Elab.Stx → M (List Elab.Span)
   lookup : String → M (Option Elab.Decl)
   declareCore : Elab.CoreDecl → M Unit
   elabCommandStx : Elab.Stx → M Elab.CoreDeclStream
@@ -505,7 +497,6 @@ structure Elab.Host (M : Type → Type) where
 def Elab.hostM : Elab.Host Elab.HostM :=
   Elab.Host.mk (.formats (fun fs => .pure fs))
     (.source (fun s => .pure s))
-    (fun stx => .spans stx (fun sp => .pure sp))
     (fun n => .lookup n (fun d => .pure d))
     (fun d => .declareCore d (fun _ => .pure ()))
     (fun stx => .elabCommandStx stx (fun ds => .pure ds))
@@ -543,16 +534,15 @@ that cannot answer a request must fail, never invent one. A failed interpretatio
 `none` (the partial definition's default), not a wrong value.
 
 The selfhost can construct an `Impl` from its frontend tables and its parser's ranges;
-until the parser records ranges, its `spans` field is a function returning `[]`, and a
+until the parser records ranges, the formatter computes spans in Wiz from the syntax tree, and a
 formatter that needs a range refuses the command rather than guessing one.
 -/
 
-/-- What a Wiz-side implementation has: the parser tables, the text, the spans, the
-options, and the environment it can answer for. -/
+/-- What a Wiz-side implementation has: the parser tables, the text, the options,
+and the environment it can answer for. -/
 structure Elab.Impl where
   formats : List Elab.Format
   source : String
-  spans : Elab.Stx → List Elab.Span
   lookup : String → Option Elab.Decl
   option : String → Option String
   /-- the number `freshMeta` returns next -/
@@ -573,7 +563,6 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .pure a => .pure a
   | .formats k => .formats (fun fs => Elab.hostMOfRes (k fs))
   | .source k => .source (fun s => Elab.hostMOfRes (k s))
-  | .spans stx k => .spans stx (fun sp => Elab.hostMOfRes (k sp))
   | .lookup n k => .lookup n (fun d => Elab.hostMOfRes (k d))
   | .declareCore d k => .declareCore d (fun u => Elab.hostMOfRes (k u))
   | .freshMeta h k => .freshMeta h (fun n => Elab.hostMOfRes (k n))
@@ -606,7 +595,6 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .pure a => .some (Elab.Ran.mk a msgs next)
   | .formats k => Elab.runWith impl msgs next (k impl.formats)
   | .source k => Elab.runWith impl msgs next (k impl.source)
-  | .spans stx k => Elab.runWith impl msgs next (k (impl.spans stx))
   | .lookup n k => Elab.runWith impl msgs next (k (impl.lookup n))
   | .declareCore _ k => Elab.runWith impl msgs next (k ())
   | .freshMeta _ k => Elab.runWith impl msgs (Nat.succ next) (k next)
@@ -699,9 +687,24 @@ def Elab.valExprOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (v : Elab.Val ty) : Elab.
 def Elab.freshMetaOp (hint : String) : Elab.HostM Nat :=
   .freshMeta hint (fun n => .pure n)
 
+/-- The leaf and node ranges of a syntax tree, pre-order (pure Wiz, not a HostM
+request). -/
+mutual
+partial def Elab.spansOfArgs : Elab.StxList → List Elab.Span
+  | .nil => .nil
+  | .cons x xs => List.append (Elab.spansOf x) (Elab.spansOfArgs xs)
+
+partial def Elab.spansOf (stx : Elab.Stx) : List Elab.Span :=
+  match stx with
+  | .missing => .nil
+  | .atom s t _ => .cons (Elab.Span.mk s t) .nil
+  | .ident s t _ => .cons (Elab.Span.mk s t) .nil
+  | .node s t _ args => .cons (Elab.Span.mk s t) (Elab.spansOfArgs args)
+end
+
 /-- `spans` as a `HostM` value: the leaf and node ranges of `stx`, pre-order. -/
 def Elab.spansOp (stx : Elab.Stx) : Elab.HostM (List Elab.Span) :=
-  .spans stx (fun sps => .pure sps)
+  .pure (Elab.spansOf stx)
 
 /-- `option` as a `HostM` value. -/
 def Elab.optionOp (key : String) : Elab.HostM (Option String) :=
