@@ -2397,6 +2397,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 72 => some ("applyNoopAttribute", 3)
   | 73 => some ("runTermText", 4)
   | 74 => some ("runTermString", 4)
+  | 75 => some ("setOptionResult", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3268,6 +3269,31 @@ def setOptionAt (h : HostEnv R) (key value : String) : Except String (HostEnv R)
           | _, _ => base
         pure { h with base }
 
+/-- Set an option, returning a user-facing error message on failure (host command
+text) instead of aborting the HostM run. -/
+def setOptionTryAt (h : HostEnv R) (key value : String) : Option String × HostEnv R :=
+  match h.base.optDecl? key with
+  | none =>
+    let names := ", ".intercalate (h.base.optDecls.map (·.name))
+    (some s!"unknown option '{key}' (registered: {names})", h)
+  | some d =>
+    match parseOptText d.kind value with
+    | none => (some s!"option '{key}' {d.kind.expects}", h)
+    | some v =>
+      match d.validate v with
+      | .error e => (some s!"option '{key}' {e}", h)
+      | .ok () =>
+        let base := { h.base with optValues := h.base.optValues.insert d.name v }
+        let base := match d.action, v with
+          | .ppNotation, .bool b =>
+            { base with globals := { base.globals with pp := { base.globals.pp with useNotation := b } } }
+          | .ppAll, .bool b =>
+            { base with globals := { base.globals with pp := { base.globals.pp with useNotation := !b } } }
+          | .elabTrace, .bool b =>
+            { base with globals := { base.globals with traceElab := b } }
+          | _, _ => base
+        (none, { h with base })
+
 /-- Add a Wiz-constructed closed core declaration (`declareAxiom`/`declareDef`) to the
 HostM environment's persistent command environment. The declaration's term context must
 have no local binders; its `levels` become the declaration's universe parameters. -/
@@ -4016,6 +4042,12 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString s!"cannot run this: {msg}"]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 3]! answer)
+      | 75 => do
+        let key ← HostMFfi.decodeString fs[modeOff]!
+        let value ← HostMFfi.decodeString fs[modeOff + 1]!
+        let (err?, ctx') := setOptionTryAt ctx key value
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeOptString err?))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
