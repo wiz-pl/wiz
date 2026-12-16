@@ -2293,6 +2293,14 @@ structure ValRef (R : Type) where
   /-- the context this value belongs to (0 = closed) -/
   ctxId : Nat := 0
 
+/-- A host-issued typed hole: a metavariable `meta` in context `ctxId` at type `ty`. -/
+structure HoleRef (R : Type) where
+  index : Nat
+  /-- the context this hole belongs to -/
+  ctxId : Nat := 0
+  /-- the hole's type in that context -/
+  ty : TyRef R
+
 /-- One fully elaborated core declaration emitted by command elaboration, together with
 the HostEnv base snapshot after declaring it (so `declareCore` commits one step at a
 time). Its terms are closed. -/
@@ -2369,6 +2377,9 @@ def requestInfo : Nat → Option (String × Nat)
   | 52 => some ("lookupInstances", 1)
   | 53 => some ("tmWhnf", 4)
   | 54 => some ("lookupSimpLemmas", 1)
+  | 55 => some ("freshHole", 4)
+  | 56 => some ("solveHole", 5)
+  | 57 => some ("instantiateHole", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2389,6 +2400,7 @@ def encodeLevel (l : HostRef.LevelRef) : RVal := RVal.mkHost "Elab.Level" l
 def encodeTy (t : HostRef.TyRef R) : RVal := RVal.mkHost "Elab.Ty" t
 def encodeTm (t : HostRef.TmRef R) : RVal := RVal.mkHost "Elab.Tm" t
 def encodeVal (v : HostRef.ValRef R) : RVal := RVal.mkHost "Elab.Val" v
+def encodeHole (h : HostRef.HoleRef R) : RVal := RVal.mkHost "Elab.Hole" h
 
 def decodeLevel (v : RVal) : Except String HostRef.LevelRef :=
   match RVal.asHost "Elab.Level" HostRef.LevelRef v with
@@ -2409,6 +2421,11 @@ def decodeVal (v : RVal) : Except String (HostRef.ValRef R) :=
   match RVal.asHost "Elab.Val" (HostRef.ValRef R) v with
   | some t => .ok t
   | none => .error "expected an Elab.Val host reference"
+
+def decodeHole (v : RVal) : Except String (HostRef.HoleRef R) :=
+  match RVal.asHost "Elab.Hole" (HostRef.HoleRef R) v with
+  | some h => .ok h
+  | none => .error "expected an Elab.Hole host reference"
 
 def encodeCtx (c : HostRef.CtxRef R) : RVal := RVal.mkHost "Elab.Ctx" c
 def encodeCoreDecl (d : HostRef.CoreDeclRef R) : RVal := RVal.mkHost "Elab.CoreDecl" d
@@ -2830,6 +2847,81 @@ def ctxBindersAt (g : Globals R) (c : HostRef.CtxRef R) : Except String RVal := 
       Wiz.Elab.encodeString name, encodeQtyRef qty, HostMFfi.encBool isLet,
       Elab.encodeSyntax tySyn])
   pure (Elab.encodeList views)
+
+/-- Allocate a fresh typed hole in context `c`. -/
+def freshHoleAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) (hint : String) :
+    Except String (HostRef.HoleRef R × HostEnv R) := do
+  unless ctxValid c ty.ctxId do
+    throw "freshHole: the type belongs to a different context"
+  unless tyClosedIn c.levels ty do
+    throw "freshHole: open metavariables or universe variables outside the context"
+  let (m, h') ← match runSt h c do
+    let vty ← evalIn c.ctx ty.term
+    let before := (← get).metas.size
+    let _ ← freshMeta c.ctx hint (some vty)
+    let after := (← get).metas.size
+    unless after == before + 1 do
+      throwAt {} "freshHole: the host did not allocate a metavariable"
+    pure before
+  with
+  | .error e => throw s!"freshHole: {e.msg}"
+  | .ok p => pure p
+  pure ({ index := m, ctxId := c.id, ty := ty }, h')
+
+/-- Solve a typed hole with a closed term of its type; returns `false` (leaving the
+environment unchanged) when the term does not fit or the hole is already solved. -/
+def solveHoleAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (hole : HostRef.HoleRef R) (t : HostRef.TmRef R) : Except String (Bool × HostEnv R) := do
+  unless ctxValid c ty.ctxId && ctxValid c t.ctxId && hole.ctxId == c.id do
+    throw "solveHole: the type, term or hole belongs to a different context"
+  unless tyClosedIn c.levels ty && tmClosedIn c.levels t do
+    throw "solveHole: open metavariables or universe variables outside the context"
+  let some entry := h.metaState.metas[hole.index]? | throw "solveHole: unknown hole"
+  if entry.solution.isSome then
+    return (false, h)
+  match runSt h c do
+    let entry ← lookupMeta hole.index
+    let some (ctx0, vty) := entry.type? | throwAt {} "solveHole: the hole has no recorded type"
+    unless ctx0.lvl == c.ctx.lvl do
+      throwAt {} "solveHole: the hole's recorded context does not match"
+    let tv ← evalIn c.ctx ty.term
+    let tty ← evalIn c.ctx t.ty
+    Wiz.unify c.ctx.lvl tv tty
+    Wiz.unify c.ctx.lvl tv vty
+    let rhs ← evalIn c.ctx t.term
+    let (_, args) := Term.spine (metaApp c.ctx hole.index)
+    let g ← getGlobals
+    let sp := args.toArray.map fun a => Elim.app (eval g c.ctx.env a)
+    solve c.ctx.lvl hole.index sp rhs
+    pure true
+  with
+  | .error _ => pure (false, h)
+  | .ok (r, h') => pure (r, h')
+
+/-- Read a solved hole back as an elaborated term in its context. -/
+def instantiateHoleAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (hole : HostRef.HoleRef R) : Except String (Option (HostRef.TmRef R) × HostEnv R) := do
+  unless ctxValid c ty.ctxId && hole.ctxId == c.id do
+    throw "instantiateHole: the type or hole belongs to a different context"
+  unless tyClosedIn c.levels ty do
+    throw "instantiateHole: open metavariables or universe variables outside the context"
+  let some entry := h.metaState.metas[hole.index]? | throw "instantiateHole: unknown hole"
+  if entry.solution.isNone then
+    return (none, h)
+  match runSt h c do
+    let v ← evalIn c.ctx (metaApp c.ctx hole.index)
+    let g ← getGlobals
+    let t ← zonk c.ctx.lvl (quote g c.ctx.lvl v)
+    ensureNoMVars t
+    pure t
+  with
+  | .error e => throw s!"instantiateHole: {e.msg}"
+  | .ok (t, h') =>
+    let tm : HostRef.TmRef R :=
+      { term := t, ty := ty.term, sort? := ty.sort?.map concreteLevel, ctxId := c.id }
+    unless tmClosedIn c.levels tm do
+      throw "instantiateHole: open metavariables or universe variables outside the context"
+    pure (some tm, h')
 
 /-- One `[simp]` lemma as the `Elab.SimpLemmaView` structure. -/
 def encodeSimpLemmaView (l : SimpLemma) : RVal :=
@@ -3458,6 +3550,31 @@ partial def runGo (cb : HostCallbacks R)
         let answer := Elab.encodeList (ctx.base.simpLemmas.map encodeSimpLemmaView)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! answer)
+      | 55 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let hint ← HostMFfi.decodeString fs[modeOff + 2]!
+        let (hole, ctx') ← freshHoleAt ctx c ty hint
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! (encodeHole hole))
+      | 56 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let hole ← decodeHole fs[modeOff + 2]!
+        let t ← decodeTm fs[modeOff + 3]!
+        let (ok, ctx') ← solveHoleAt ctx c ty hole t
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 4]! (HostMFfi.encBool ok))
+      | 57 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let hole ← decodeHole fs[modeOff + 2]!
+        let (res, ctx') ← instantiateHoleAt ctx c ty hole
+        let answer := match res with
+          | some tm => Wiz.Elab.mkCon 1 [encodeTm tm]
+          | none => Wiz.Elab.mkCon 0 []
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

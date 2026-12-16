@@ -1744,6 +1744,56 @@ def checkLookupSimpLemmas : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"lookupSimpLemmas reader returned {v.tag?} (expected Nat 1)")
 
+/-- Typed holes: `freshHole` allocates an unsolved hole, `solveHole` assigns a term
+(transactionally; solving twice returns `false`), and `instantiateHole` reads the solved
+term back (in an open context, with the binder abstracted correctly). -/
+def checkTypedHoles : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (numStx varStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx0 ← Elab.emptyCtxOp;\n" ++
+    "  p ← Elab.checkTmOp ctx0 numStx;\n" ++
+    "  ctx1 ← Elab.bindCtxOp ctx0 \"n\" Elab.Qty.many p.1;\n" ++
+    "  ty1 ← Elab.weakenTyOp ctx1 ctx0 p.1;\n" ++
+    "  h ← Elab.freshHoleOp ctx1 ty1 \"probe\";\n" ++
+    "  before ← Elab.instantiateHoleOp ctx1 ty1 h;\n" ++
+    "  t ← Elab.elabTmOp ctx1 varStx ty1;\n" ++
+    "  ok ← Elab.solveHoleOp ctx1 ty1 h t;\n" ++
+    "  again ← Elab.solveHoleOp ctx1 ty1 h t;\n" ++
+    "  after ← Elab.instantiateHoleOp ctx1 ty1 h;\n" ++
+    "  match before with\n" ++
+    "  | .some _ => Elab.HostM.pure 0\n" ++
+    "  | .none => if ok then (if again then Elab.HostM.pure 0 else (match after with\n" ++
+    "      | .none => Elab.HostM.pure 0\n" ++
+    "      | .some t' => do\n" ++
+    "        e ← Elab.tmExprOp ctx1 ty1 t';\n" ++
+    "        match e with\n" ++
+    "        | .var i => Elab.HostM.pure (Nat.succ i)\n" ++
+    "        | _ => Elab.HostM.pure 0)) else Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"typed holes source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let numArg := Wiz.HostMFfi.encodeStx (.node info "term.num" #[.node info "num" #[.atom info "0"]])
+  let varArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "n"])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f numArg
+  let f := Wiz.apply code f varArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"typed holes reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2238,7 +2288,8 @@ def tacticGroup : Group where
     { name := "(core decls) Wiz handles namespace, end and open commands without host callbacks", run := fun _ => checkWizNamespaceCommands },
     { name := "(structured view) lookupClasses and lookupInstances expose the class registries", run := fun _ => checkLookupClassesInstances },
     { name := "(typed witness) tmWhnf reduces an elaborated term to weak head normal form", run := fun _ => checkTmWhnf },
-    { name := "(structured view) lookupSimpLemmas exposes registered simp lemmas", run := fun _ => checkLookupSimpLemmas }
+    { name := "(structured view) lookupSimpLemmas exposes registered simp lemmas", run := fun _ => checkLookupSimpLemmas },
+    { name := "(typed witness) typed holes can be created, solved and instantiated", run := fun _ => checkTypedHoles }
   ]
 
 builtin_initialize registerGroup tacticGroup

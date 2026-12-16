@@ -349,6 +349,9 @@ axiom Elab.Tm {ctx : Elab.Ctx} (ty : Elab.Ty ctx) : Type
 /-- An evaluated value of type `ty`, indexed by its local context. -/
 axiom Elab.Val {ctx : Elab.Ctx} (ty : Elab.Ty ctx) : Type
 
+/-- A typed metavariable/hole in `ctx` at type `ty`. -/
+axiom Elab.Hole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Type
+
 /-- A fully elaborated core declaration (the result of command elaboration for a
 definition, inductive, coinductive or mutual block). Opaque host reference: Wiz code can
 hold and pass it to `declareCore`, which checks/commits it as one declaration step. -/
@@ -504,6 +507,12 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | tmWhnf {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
       (k : Elab.Tm ty → Elab.HostMRes r) : Elab.HostMRes r
   | lookupSimpLemmas {r : Elab.Res} (k : List Elab.SimpLemmaView → Elab.HostMRes r) : Elab.HostMRes r
+  | freshHole {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String)
+      (k : Elab.Hole ctx ty → Elab.HostMRes r) : Elab.HostMRes r
+  | solveHole {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty) (t : Elab.Tm ty)
+      (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
+  | instantiateHole {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty)
+      (k : Option (Elab.Tm ty) → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -555,6 +564,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .lookupInstances k => .lookupInstances (fun is => Elab.HostMRes.bind (k is) f)
   | .tmWhnf ctx ty t k => .tmWhnf ctx ty t (fun t' => Elab.HostMRes.bind (k t') f)
   | .lookupSimpLemmas k => .lookupSimpLemmas (fun ls => Elab.HostMRes.bind (k ls) f)
+  | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.HostMRes.bind (k h) f)
+  | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.HostMRes.bind (k r) f)
+  | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.HostMRes.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -689,6 +701,14 @@ inductive Elab.HostM (A : Type) where
   | tmWhnf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Tm ty → Elab.HostM A)
   /-- Registered `[simp]` lemmas, latest first. -/
   | lookupSimpLemmas (k : List Elab.SimpLemmaView → Elab.HostM A)
+  /-- Allocate a fresh typed hole in `ctx`. -/
+  | freshHole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) (k : Elab.Hole ctx ty → Elab.HostM A)
+  /-- Assign a hole to an elaborated term (transactional `false` on failure). -/
+  | solveHole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty) (t : Elab.Tm ty)
+      (k : Bool → Elab.HostM A)
+  /-- Read a solved hole back as a fully elaborated term. -/
+  | instantiateHole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty)
+      (k : Option (Elab.Tm ty) → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -739,6 +759,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .lookupInstances k => .lookupInstances (fun is => Elab.HostM.bind (k is) f)
   | .tmWhnf ctx ty t k => .tmWhnf ctx ty t (fun t' => Elab.HostM.bind (k t') f)
   | .lookupSimpLemmas k => .lookupSimpLemmas (fun ls => Elab.HostM.bind (k ls) f)
+  | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.HostM.bind (k h) f)
+  | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.HostM.bind (k r) f)
+  | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.HostM.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -812,6 +835,9 @@ structure Elab.Host (M : Type → Type) where
   lookupInstances : M (List Elab.InstanceView)
   tmWhnf : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Tm ty)
   lookupSimpLemmas : M (List Elab.SimpLemmaView)
+  freshHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → String → M (Elab.Hole ctx ty)
+  solveHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → Elab.Tm ty → M Bool
+  instantiateHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → M (Option (Elab.Tm ty))
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -868,6 +894,9 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (.lookupInstances (fun is => .pure is))
     (fun ctx ty t => .tmWhnf ctx ty t (fun t' => .pure t'))
     (.lookupSimpLemmas (fun ls => .pure ls))
+    (fun ctx ty hint => .freshHole ctx ty hint (fun h => .pure h))
+    (fun ctx ty h t => .solveHole ctx ty h t (fun r => .pure r))
+    (fun ctx ty h => .instantiateHole ctx ty h (fun o => .pure o))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -956,6 +985,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .lookupInstances k => .lookupInstances (fun is => Elab.hostMOfRes (k is))
   | .tmWhnf ctx ty t k => .tmWhnf ctx ty t (fun t' => Elab.hostMOfRes (k t'))
   | .lookupSimpLemmas k => .lookupSimpLemmas (fun ls => Elab.hostMOfRes (k ls))
+  | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
+  | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
+  | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -1017,6 +1049,9 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .lookupInstances _ => .none
   | .tmWhnf _ _ _ _ => .none
   | .lookupSimpLemmas _ => .none
+  | .freshHole _ _ _ _ => .none
+  | .solveHole _ _ _ _ _ => .none
+  | .instantiateHole _ _ _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -1173,6 +1208,20 @@ def Elab.lookupHandlersOp (reg : Elab.Registry) : Elab.HostM (List Elab.Handler)
 /-- `lookupSimpLemmas` as a `HostM` value: registered `[simp]` lemmas. -/
 def Elab.lookupSimpLemmasOp : Elab.HostM (List Elab.SimpLemmaView) :=
   .lookupSimpLemmas (fun ls => .pure ls)
+
+/-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
+def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
+  .freshHole ctx ty hint (fun h => .pure h)
+
+/-- `solveHole` as a `HostM` value: assign a hole to a term. -/
+def Elab.solveHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty) (t : Elab.Tm ty) :
+    Elab.HostM Bool :=
+  .solveHole ctx ty h t (fun r => .pure r)
+
+/-- `instantiateHole` as a `HostM` value: read a solved hole back as a term. -/
+def Elab.instantiateHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty) :
+    Elab.HostM (Option (Elab.Tm ty)) :=
+  .instantiateHole ctx ty h (fun o => .pure o)
 
 /-- `tmWhnf` as a `HostM` value: reduce an elaborated term to weak head normal form. -/
 def Elab.tmWhnfOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM (Elab.Tm ty) :=
