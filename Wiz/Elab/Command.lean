@@ -2514,6 +2514,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 103 => some ("lookupDeclTyAtLevels", 3)
   | 104 => some ("typeShape", 3)
   | 105 => some ("installImplementation", 3)
+  | 106 => some ("markPrivateDecls", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4613,6 +4614,35 @@ partial def runGo (cb : HostCallbacks R)
               | .error e => (some s!"{e}", ctx)
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeOptString err?))
+      | 106 => do
+        let ns ← decodeStringListVal fs[modeOff]!
+        let present := ns.filter fun n => (ctx.base.globals.find? n).isSome
+        let base := if ctx.base.module.isEmpty then
+          let privs := present.foldl (fun m n => m.insert n ctx.base.module) ctx.base.globals.privates
+          { ctx.base with globals := { ctx.base.globals with privates := privs } }
+        else
+          let f (n : Name) : Name :=
+            if present.contains n then Globals.privateName ctx.base.module n else n
+          let renamed := present.map f
+          let rn (t : Term R) := t.renameConsts f
+          let g := ctx.base.globals
+          let decls := present.foldl (fun m n => match m[n]? with
+            | some d => (m.erase n).insert (f n) { d with name := f n, type := rn d.type,
+                                                           value := d.value.map rn,
+                                                           impl := d.impl.map rn,
+                                                           witness := d.witness.map rn }
+            | none => m) g.decls
+          let order := g.order.map f
+          let heights := Std.HashMap.ofList (order.toList.zipIdx)
+          let rb (bs : List (Name × Name)) := bs.map fun (k, n) => (k, f n)
+          let instCache := present.foldl (fun c n => match decls[f n]? with
+            | some d => { g with instCache := c.erase n }.cacheInst d
+            | none => c.erase n) g.instCache
+          let g' := { g with decls, order, heights, instCache, assumed := rb g.assumed }.setBuiltins (rb g.builtins)
+          let privs := renamed.foldl (fun m n => m.insert n ctx.base.module) g'.privates
+          { ctx.base with builtins := rb ctx.base.builtins, globals := { g' with privates := privs } }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

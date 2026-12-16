@@ -643,6 +643,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Elab.TypeShape → Elab.HostMRes r) : Elab.HostMRes r
   | installImplementation {r : Elab.Res} (f impl : String)
       (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | markPrivateDecls {r : Elab.Res} (names : List String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -755,6 +756,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .typeShape ctx ty k => .typeShape ctx ty (fun sh => Elab.HostMRes.bind (k sh) f)
   | .installImplementation fn impl k =>
     .installImplementation fn impl (fun e => Elab.HostMRes.bind (k e) f)
+  | .markPrivateDecls names k =>
+    .markPrivateDecls names (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1005,6 +1008,8 @@ inductive Elab.HostM (A : Type) where
   | typeShape (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Elab.TypeShape → Elab.HostM A)
   /-- Install `impl` as the compiled implementation of `f`. -/
   | installImplementation (f impl : String) (k : Option String → Elab.HostM A)
+  /-- Mark the existing declarations in `names` private to the current module. -/
+  | markPrivateDecls (names : List String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1116,6 +1121,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .typeShape ctx ty k => .typeShape ctx ty (fun sh => Elab.HostM.bind (k sh) f)
   | .installImplementation fn impl k =>
     .installImplementation fn impl (fun e => Elab.HostM.bind (k e) f)
+  | .markPrivateDecls names k =>
+    .markPrivateDecls names (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1240,6 +1247,7 @@ structure Elab.Host (M : Type → Type) where
   lookupDeclTyAtLevels : (n : String) → (ctx : Elab.Ctx) → M (Option (Elab.Ty ctx))
   typeShape : (ctx : Elab.Ctx) → Elab.Ty ctx → M Elab.TypeShape
   installImplementation : String → String → M (Option String)
+  markPrivateDecls : List String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1348,6 +1356,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun n ctx => .lookupDeclTyAtLevels n ctx (fun o => .pure o))
     (fun ctx ty => .typeShape ctx ty (fun sh => .pure sh))
     (fun f impl => .installImplementation f impl (fun e => .pure e))
+    (fun names => .markPrivateDecls names (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1496,6 +1505,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .typeShape ctx ty k => .typeShape ctx ty (fun sh => Elab.hostMOfRes (k sh))
   | .installImplementation fn impl k =>
     .installImplementation fn impl (fun e => Elab.hostMOfRes (k e))
+  | .markPrivateDecls names k =>
+    .markPrivateDecls names (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1617,6 +1628,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .lookupDeclTyAtLevels _ _ _ => .none
   | .typeShape _ _ _ => .none
   | .installImplementation _ _ _ => .none
+  | .markPrivateDecls _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1991,6 +2003,10 @@ def Elab.typeShapeOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM Elab.TypeS
 /-- `installImplementation` as a `HostM` value (none on success, some message on error). -/
 def Elab.installImplementationOp (f impl : String) : Elab.HostM (Option String) :=
   .installImplementation f impl (fun e => .pure e)
+
+/-- `markPrivateDecls` as a `HostM` value. -/
+def Elab.markPrivateDeclsOp (names : List String) : Elab.HostM Unit :=
+  .markPrivateDecls names (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -3434,6 +3450,31 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
                 | .none =>
                   Elab.HostM.bind (Elab.declareAxiomOp ctx fullName ty) (fun _ => .pure .true)))))
 
+/-- Elaborate a `private` wrapper around a simple `def`/`axiom` in Wiz: after the
+declaration is added, mark it private to the current module (renaming it in a module).
+Other inner commands fall back to the host. -/
+def Elab.elabSimplePrivate (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
+  else
+    let inner := Elab.Stx.arg cmd 1;
+    if !(Bool.or (Elab.Stx.isOfKind inner "command.def") (Elab.Stx.isOfKind inner "command.axiom")) then .pure .false
+    else match Elab.SimpleDecl.ofStx inner with
+      | .none => .pure .false
+      | .some d =>
+        Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
+          Elab.HostM.bind (Elab.lookupOp fullName) (fun before =>
+            match before with
+            | .some _ => .pure .false
+            | .none =>
+              Elab.HostM.bind (Elab.elabSimpleCommand inner) (fun handled =>
+                if !handled then .pure .false
+                else Elab.HostM.bind (Elab.lookupOp fullName) (fun after =>
+                  match after with
+                  | .some _ =>
+                    Elab.HostM.bind (Elab.markPrivateDeclsOp (.cons fullName .nil))
+                      (fun _ => .pure .true)
+                  | .none => .pure .true))))
+
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/
 partial def Elab.declareCores (s : Elab.CoreDeclStream) : Elab.HostM Unit :=
@@ -3494,7 +3535,11 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                     match handled with
                                     | .true => .pure ()
                                     | .false =>
-                                      Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
+                                      Elab.HostM.bind (Elab.elabSimplePrivate stx) (fun handled =>
+                                        match handled with
+                                        | .true => .pure ()
+                                        | .false =>
+                                          Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
                                         match handled with
                                         | .true => .pure ()
                                         | .false =>
@@ -3545,7 +3590,7 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                   Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))
+                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=
