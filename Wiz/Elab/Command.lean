@@ -2383,6 +2383,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 58 => some ("prettyTy", 4)
   | 59 => some ("prettyTm", 4)
   | 60 => some ("tmNf", 4)
+  | 61 => some ("lookupAxioms", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3690,6 +3691,12 @@ partial def runGo (cb : HostCallbacks R)
         let (n, ctx') ← tmNfAt ctx c ty t
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (encodeTm n))
+      | 61 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let as := ctx.base.globals.axiomsOf n
+        let answer := Elab.encodeList (as.map Wiz.Elab.encodeString)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

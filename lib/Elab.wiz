@@ -523,6 +523,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : String → Elab.HostMRes r) : Elab.HostMRes r
   | tmNf {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
       (k : Elab.Tm ty → Elab.HostMRes r) : Elab.HostMRes r
+  | lookupAxioms {r : Elab.Res} (n : String) (k : List String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -580,6 +581,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .prettyTy ctx ty keepFrom k => .prettyTy ctx ty keepFrom (fun s => Elab.HostMRes.bind (k s) f)
   | .prettyTm ctx ty t k => .prettyTm ctx ty t (fun s => Elab.HostMRes.bind (k s) f)
   | .tmNf ctx ty t k => .tmNf ctx ty t (fun t' => Elab.HostMRes.bind (k t') f)
+  | .lookupAxioms n k => .lookupAxioms n (fun as => Elab.HostMRes.bind (k as) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -728,6 +730,8 @@ inductive Elab.HostM (A : Type) where
   | prettyTm (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : String → Elab.HostM A)
   /-- Normalize an elaborated term to full normal form. -/
   | tmNf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Tm ty → Elab.HostM A)
+  /-- The axioms a declaration depends on. -/
+  | lookupAxioms (n : String) (k : List String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -784,6 +788,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .prettyTy ctx ty keepFrom k => .prettyTy ctx ty keepFrom (fun s => Elab.HostM.bind (k s) f)
   | .prettyTm ctx ty t k => .prettyTm ctx ty t (fun s => Elab.HostM.bind (k s) f)
   | .tmNf ctx ty t k => .tmNf ctx ty t (fun t' => Elab.HostM.bind (k t') f)
+  | .lookupAxioms n k => .lookupAxioms n (fun as => Elab.HostM.bind (k as) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -857,6 +862,7 @@ structure Elab.Host (M : Type → Type) where
   lookupInstances : M (List Elab.InstanceView)
   tmWhnf : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Tm ty)
   lookupSimpLemmas : M (List Elab.SimpLemmaView)
+  lookupAxioms : String → M (List String)
   freshHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → String → M (Elab.Hole ctx ty)
   solveHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → Elab.Tm ty → M Bool
   instantiateHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → M (Option (Elab.Tm ty))
@@ -919,6 +925,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (.lookupInstances (fun is => .pure is))
     (fun ctx ty t => .tmWhnf ctx ty t (fun t' => .pure t'))
     (.lookupSimpLemmas (fun ls => .pure ls))
+    (fun n => .lookupAxioms n (fun as => .pure as))
     (fun ctx ty hint => .freshHole ctx ty hint (fun h => .pure h))
     (fun ctx ty h t => .solveHole ctx ty h t (fun r => .pure r))
     (fun ctx ty h => .instantiateHole ctx ty h (fun o => .pure o))
@@ -1013,6 +1020,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .lookupInstances k => .lookupInstances (fun is => Elab.hostMOfRes (k is))
   | .tmWhnf ctx ty t k => .tmWhnf ctx ty t (fun t' => Elab.hostMOfRes (k t'))
   | .lookupSimpLemmas k => .lookupSimpLemmas (fun ls => Elab.hostMOfRes (k ls))
+  | .lookupAxioms n k => .lookupAxioms n (fun as => Elab.hostMOfRes (k as))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1080,6 +1088,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .lookupInstances _ => .none
   | .tmWhnf _ _ _ _ => .none
   | .lookupSimpLemmas _ => .none
+  | .lookupAxioms _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1242,6 +1251,10 @@ def Elab.lookupHandlersOp (reg : Elab.Registry) : Elab.HostM (List Elab.Handler)
 /-- `lookupSimpLemmas` as a `HostM` value: registered `[simp]` lemmas. -/
 def Elab.lookupSimpLemmasOp : Elab.HostM (List Elab.SimpLemmaView) :=
   .lookupSimpLemmas (fun ls => .pure ls)
+
+/-- `lookupAxioms` as a `HostM` value: the axioms a declaration depends on. -/
+def Elab.lookupAxiomsOp (n : String) : Elab.HostM (List String) :=
+  .lookupAxioms n (fun as => .pure as)
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -1452,6 +1465,43 @@ def Elab.elabSimpleReduce (cmd : Elab.Stx) : Elab.HostM Bool :=
             Elab.HostM.bind (Elab.prettyTmOp ctx p.1 n) (fun s =>
               Elab.HostM.bind (Elab.reportOp .info s) (fun _ => .pure .true)))))
 
+/-- The message `#print axioms` reports for resolved declaration `n` with axioms `as`. -/
+def Elab.printAxiomsMessage (n : String) (as : List String) : String :=
+  match as with
+  | .nil => String.append "'" (String.append n "' does not depend on any axioms")
+  | _ =>
+    let note := if Text.List.any (fun a => Text.String.startsWith a "native ") as
+      then "\n(native: an implementation that compiled code runs, trusted to agree with its definition)"
+      else "";
+    let note := String.append note (if Text.List.any (fun a => Text.String.endsWith a ".native✝") as
+      then "\n(.native✝: a closed proposition decided by running it (native_refl, --trust-native, sat_decide_native): trusted are erasure, the interpreter and the native implementations listed)"
+      else "");
+    let note := String.append note (if Text.List.any
+        (fun a => Nat.lt 1 (List.length (Text.String.splitOn a ".smt✝"))) as
+      then "\n(.smt✝N⟨solver⟩: a goal closed by an SMT solver (the smt tactic, --trust-smt): trusted are the solver named in the axiom, Wiz's translation to SMT-LIB (Wiz/Smt/Translate.lean) and the answer cache)"
+      else "");
+    String.append "'" (String.append n (String.append "' depends on axioms: ["
+      (String.append (Text.String.intercalate ", " as) (String.append "]" note))))
+
+/-- Elaborate a simple `#print axioms n` command in Wiz. Returns `false` (host fallback)
+when the name cannot be resolved or does not exist, so the host reports the error. -/
+def Elab.elabSimplePrintAxioms (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.printAxioms") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 2) with
+    | .none => .pure .false
+    | .some raw =>
+      Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+        match resolved with
+        | .none => .pure .false
+        | .some n =>
+          Elab.HostM.bind (Elab.lookupOp n) (fun dOpt =>
+            match dOpt with
+            | .none => .pure .false
+            | .some _ =>
+              Elab.HostM.bind (Elab.lookupAxiomsOp n) (fun as =>
+                Elab.HostM.bind (Elab.reportOp .info (Elab.printAxiomsMessage n as))
+                  (fun _ => .pure .true))))
+
 /-- The `#check` keep-from index for a term: a constant declaration whose type was
 written keeps the names of its Π binders after its value's leading lambdas. -/
 def Elab.checkKeepFrom (e : Expr) : Elab.HostM (Option Nat) :=
@@ -1551,10 +1601,14 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                 match handled with
                 | .true => .pure ()
                 | .false =>
-                  Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                  Elab.HostM.bind (Elab.elabSimplePrintAxioms stx) (fun handled =>
                     match handled with
                     | .true => .pure ()
-                    | .false => Elab.elabCommands (.cons stx .nil))))))
+                    | .false =>
+                      Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                        match handled with
+                        | .true => .pure ()
+                        | .false => Elab.elabCommands (.cons stx .nil)))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=
