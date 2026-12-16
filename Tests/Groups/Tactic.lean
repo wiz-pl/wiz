@@ -2184,6 +2184,56 @@ def checkLookupDeclTerms : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"lookupDeclTerms reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz elaborates `builtin key := name`, resolves the name, reports duplicate errors,
+and exposes the registered builtin through `lookupBuiltin`. -/
+def checkWizBuiltinCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "inductive Probe.MyChar where\n" ++
+    "  | mk\n" ++
+    "def reader (b1 b2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand b1;\n" ++
+    "  Elab.elabCommand b2;\n" ++
+    "  v ← Elab.lookupBuiltinOp \"char\";\n" ++
+    "  match v with\n" ++
+    "  | .none => Elab.HostM.pure 0\n" ++
+    "  | .some n => if Expr.nameEq n \"Probe.MyChar\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz builtin source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let b1 ← parse "builtin char := Probe.MyChar"
+  let b2 ← parse "builtin char := Probe.MyChar"
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f b1
+  let f := Wiz.apply code f b2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", msg)] => checkEq "builtin char is already registered (as Probe.MyChar); a builtin can be registered only once" msg
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz builtin reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2687,7 +2737,8 @@ def tacticGroup : Group where
     { name := "(core decls) Wiz-declared definitions keep typeWritten for #check keepFrom", run := fun _ => checkWizDeclareDefMetadata },
     { name := "(command state) Wiz handles register_attribute and register_option", run := fun _ => checkWizRegisterCommands },
     { name := "(core decls) Wiz simple defs without a written type infer the type", run := fun _ => checkWizInferredDefs },
-    { name := "(structured view) lookupDeclTerms exposes declaration type and value refs", run := fun _ => checkLookupDeclTerms }
+    { name := "(structured view) lookupDeclTerms exposes declaration type and value refs", run := fun _ => checkLookupDeclTerms },
+    { name := "(command state) Wiz handles builtin registration via registerBuiltin", run := fun _ => checkWizBuiltinCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup

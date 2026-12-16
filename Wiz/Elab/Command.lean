@@ -2387,6 +2387,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 62 => some ("registerAttribute", 2)
   | 63 => some ("registerOption", 4)
   | 64 => some ("lookupDeclTerms", 2)
+  | 65 => some ("registerBuiltin", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3076,6 +3077,45 @@ def registerOptionAt (h : HostEnv R) (name kindName valueText : String) :
           | some _ => pure (none, added)
           | none => pure (some s!"--set-option {name}={text}: {kind.expects}", h)
         | none => pure (none, added)
+
+/-- Register a builtin key to declaration `name`; returns an error message if invalid and
+appends a trust warning to the environment when the registration is unchecked. -/
+def registerBuiltinAt (h : HostEnv R) (key name : String) :
+    Except String (Option String × HostEnv R) := do
+  let known : List Name := ["nat", "nat.zero", "nat.succ", "nat.pred", "nat.add", "nat.sub",
+    "nat.mul", "nat.beq", "nat.blt", "string", "memo", "int", "nat.div", "nat.mod",
+    "nat.pow", "nat.land", "nat.lor", "nat.xor", "nat.shiftLeft", "nat.shiftRight",
+    "nat.log2", "unit", "empty", "qty", "size", "char", "list"]
+  let formerSpellings : List Name := ["unit", "empty", "qty", "size"]
+  let spellings : List Name := formerSpellings ++ ["char", "list"]
+  if !known.contains key then
+    pure (some s!"unknown builtin {key}; known: {known}", h)
+  else if let some m := h.base.globals.builtinOf? key then
+    pure (some s!"builtin {key} is already registered (as {m}); a builtin can be registered only once", h)
+  else if let some (k, _) := h.base.globals.builtins.find? fun (k, m) => m == name && known.contains k then
+    pure (some s!"{name} is already registered as builtin {k}", h)
+  else if formerSpellings.contains key then
+    let g := h.base.globals.addBuiltin key name
+    let base := { h.base with builtins := (key, name) :: h.base.builtins }
+    let base := { base with globals := g }
+    pure (none, { h with base := base })
+  else match h.base.globals.find? name with
+  | none => pure (some s!"unknown declaration '{name}'", h)
+  | some d =>
+    match builtinShapeError h.base.globals key d with
+    | some e => pure (some s!"builtin {key} := {name}: {e}", h)
+    | none =>
+      let trusted := h.base.trustedModule h.base.module || key == "int" || spellings.contains key
+      let g := h.base.globals.addBuiltin key name
+      let g := { g with assumed := if trusted then h.base.globals.assumed
+                                     else (key, name) :: h.base.globals.assumed }
+      let base := { h.base with builtins := (key, name) :: h.base.builtins }
+      let base := { base with globals := g }
+      let h' := { h with base }
+      if trusted then pure (none, h')
+      else
+        let warning := s!"builtin {key} := {name} is not checked: it is an axiom of every declaration that depends on {name} (see `#print axioms`)"
+        pure (none, { h' with messages := List.append h'.messages [("warning", warning)] })
 
 /-- One `[simp]` lemma as the `Elab.SimpLemmaView` structure. -/
 def encodeSimpLemmaView (l : SimpLemma) : RVal :=
@@ -3791,6 +3831,12 @@ partial def runGo (cb : HostCallbacks R)
           let answer := Wiz.Elab.mkCon 1 [encodeDeclTermsStruct c ty val?]
           runGo cb ctx' code formats source mode frames
             (apply code fs[modeOff + 1]! answer)
+      | 65 => do
+        let key ← HostMFfi.decodeString fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        let (err?, ctx') ← registerBuiltinAt ctx key name
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeOptString err?))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

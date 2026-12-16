@@ -532,6 +532,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | registerAttribute {r : Elab.Res} (name : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | registerOption {r : Elab.Res} (name kind value : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | lookupDeclTerms {r : Elab.Res} (n : String) (k : Option Elab.DeclTerms → Elab.HostMRes r) : Elab.HostMRes r
+  | registerBuiltin {r : Elab.Res} (key name : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -593,6 +594,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .registerAttribute name k => .registerAttribute name (fun e => Elab.HostMRes.bind (k e) f)
   | .registerOption name kind value k => .registerOption name kind value (fun e => Elab.HostMRes.bind (k e) f)
   | .lookupDeclTerms n k => .lookupDeclTerms n (fun o => Elab.HostMRes.bind (k o) f)
+  | .registerBuiltin key name k => .registerBuiltin key name (fun e => Elab.HostMRes.bind (k e) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -749,6 +751,8 @@ inductive Elab.HostM (A : Type) where
   | registerOption (name kind value : String) (k : Option String → Elab.HostM A)
   /-- The elaborated type and optional value of declaration `n` in its level context. -/
   | lookupDeclTerms (n : String) (k : Option Elab.DeclTerms → Elab.HostM A)
+  /-- Register a builtin key to declaration `name`; returns an error message if invalid. -/
+  | registerBuiltin (key name : String) (k : Option String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -809,6 +813,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .registerAttribute name k => .registerAttribute name (fun e => Elab.HostM.bind (k e) f)
   | .registerOption name kind value k => .registerOption name kind value (fun e => Elab.HostM.bind (k e) f)
   | .lookupDeclTerms n k => .lookupDeclTerms n (fun o => Elab.HostM.bind (k o) f)
+  | .registerBuiltin key name k => .registerBuiltin key name (fun e => Elab.HostM.bind (k e) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -886,6 +891,7 @@ structure Elab.Host (M : Type → Type) where
   registerAttribute : String → M (Option String)
   registerOption : String → String → String → M (Option String)
   lookupDeclTerms : String → M (Option Elab.DeclTerms)
+  registerBuiltin : String → String → M (Option String)
   freshHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → String → M (Elab.Hole ctx ty)
   solveHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → Elab.Tm ty → M Bool
   instantiateHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → M (Option (Elab.Tm ty))
@@ -952,6 +958,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun name => .registerAttribute name (fun e => .pure e))
     (fun name kind value => .registerOption name kind value (fun e => .pure e))
     (fun n => .lookupDeclTerms n (fun o => .pure o))
+    (fun key name => .registerBuiltin key name (fun e => .pure e))
     (fun ctx ty hint => .freshHole ctx ty hint (fun h => .pure h))
     (fun ctx ty h t => .solveHole ctx ty h t (fun r => .pure r))
     (fun ctx ty h => .instantiateHole ctx ty h (fun o => .pure o))
@@ -1051,6 +1058,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .registerOption name kind value k => .registerOption name kind value (fun e => Elab.hostMOfRes (k e))
   | .registerOption name kind value k => .registerOption name kind value (fun e => Elab.hostMOfRes (k e))
   | .lookupDeclTerms n k => .lookupDeclTerms n (fun o => Elab.hostMOfRes (k o))
+  | .lookupDeclTerms n k => .lookupDeclTerms n (fun o => Elab.hostMOfRes (k o))
+  | .registerBuiltin key name k => .registerBuiltin key name (fun e => Elab.hostMOfRes (k e))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1122,6 +1131,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .registerAttribute _ _ => .none
   | .registerOption _ _ _ _ => .none
   | .lookupDeclTerms _ _ => .none
+  | .lookupDeclTerms _ _ => .none
+  | .registerBuiltin _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1311,6 +1322,10 @@ def Elab.registerOptionOp (name kind value : String) : Elab.HostM (Option String
 /-- `lookupDeclTerms` as a `HostM` value: a declaration's type/value in its level context. -/
 def Elab.lookupDeclTermsOp (n : String) : Elab.HostM (Option Elab.DeclTerms) :=
   .lookupDeclTerms n (fun o => .pure o)
+
+/-- `registerBuiltin` as a `HostM` value: register a builtin key. -/
+def Elab.registerBuiltinOp (key name : String) : Elab.HostM (Option String) :=
+  .registerBuiltin key name (fun e => .pure e)
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -1542,6 +1557,26 @@ def Elab.printAxiomsMessage (n : String) (as : List String) : String :=
     String.append "'" (String.append n (String.append "' depends on axioms: ["
       (String.append (Text.String.intercalate ", " as) (String.append "]" note))))
 
+/-- Elaborate a simple `builtin key := name` command in Wiz, reporting errors and
+letting the host registry mutation append any trust warning. -/
+def Elab.elabSimpleBuiltin (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.builtin") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some key =>
+      match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
+      | .none => .pure .false
+      | .some n0 =>
+        Elab.HostM.bind (Elab.resolveNameOp n0) (fun resolved =>
+          let n := match resolved with
+            | .some x => x
+            | .none => n0;
+          Elab.HostM.bind (Elab.registerBuiltinOp key n) (fun err =>
+            match err with
+            | .none => .pure .true
+            | .some msg =>
+              Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)))
+
 /-- Elaborate a simple `#print axioms n` command in Wiz. Returns `false` (host fallback)
 when the name cannot be resolved or does not exist, so the host reports the error. -/
 def Elab.elabSimplePrintAxioms (cmd : Elab.Stx) : Elab.HostM Bool :=
@@ -1710,10 +1745,14 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                         match handled with
                         | .true => .pure ()
                         | .false =>
-                          Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                          Elab.HostM.bind (Elab.elabSimpleBuiltin stx) (fun handled =>
                             match handled with
                             | .true => .pure ()
-                            | .false => Elab.elabCommands (.cons stx .nil))))))))
+                            | .false =>
+                              Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                match handled with
+                                | .true => .pure ()
+                                | .false => Elab.elabCommands (.cons stx .nil)))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=
