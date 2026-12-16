@@ -2532,6 +2532,10 @@ def requestInfo : Nat → Option (String × Nat)
   | 121 => some ("installLocalMacroRuleVars", 6)
   | 122 => some ("sealNames", 2)
   | 123 => some ("markPrivateOnly", 2)
+  | 124 => some ("tyWhnf", 3)
+  | 125 => some ("ctorErasedShape", 2)
+  | 126 => some ("privateOwner", 2)
+  | 127 => some ("moduleName", 1)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4708,6 +4712,7 @@ partial def runGo (cb : HostCallbacks R)
           | .unit _ => Wiz.Elab.mkCon 0 []
           | .var _ => Wiz.Elab.mkCon 1 []
           | .pi .. => Wiz.Elab.mkCon 2 []
+          | .mu _ _ _ _ _ (some (T, _, _)) _ => Wiz.Elab.mkCon 5 [Wiz.Elab.encodeString T]
           | _ => match head with
             | .var _ => Wiz.Elab.mkCon 1 []
             | .const n _ => Wiz.Elab.mkCon 3 [Wiz.Elab.encodeString n, .nat args.length]
@@ -4926,6 +4931,56 @@ partial def runGo (cb : HostCallbacks R)
         let base := { ctx.base with globals := { g with privates := privs } }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 124 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.tyWhnf: the type belongs to a different context"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.tyWhnf: open metavariables or universe variables outside the context"
+        let (t, ctx') ← match runSt ctx c do
+            let t ← Elab.whnfTerm c.ctx ty.term
+            ensureNoMVars t
+            pure t
+          with
+          | .error e => throw s!"Elab.HostM.tyWhnf: {e.msg}"
+          | .ok p => pure p
+        let ty' : HostRef.TyRef R :=
+          { term := t, sort? := ty.sort?.map concreteLevel, ctxId := c.id }
+        unless tyClosedIn c.levels ty' do
+          .error "Elab.HostM.tyWhnf: open metavariables or universe variables outside the context"
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeTy ty'))
+      | 125 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match ctx.base.globals.find? n with
+          | none => Wiz.Elab.mkCon 0 []
+          | some d =>
+            let shape? : Option (Nat × Nat × Nat × Nat × Nat) := do
+              let .ok e := eraseDecl ctx.base.globals d | none
+              let rec peel : ETerm → Nat × ETerm
+                | .lam _ b => let (k, b) := peel b; (k + 1, b)
+                | t => (0, t)
+              let (k, .obj t fs) := peel e | none
+              let live := (List.range fs.size).filter fun j => !(fs[j]! matches .erased)
+              let [r] := live | none
+              let .var j := fs[r]! | none
+              pure (t, fs.size, r, k, k - 1 - j)
+            match shape? with
+            | none => Wiz.Elab.mkCon 0 []
+            | some (tag, nfields, r, mkArity, p) =>
+              Wiz.Elab.mkCon 1 [HostMFfi.mkStruct
+                [.nat tag, .nat nfields, .nat r, .nat mkArity, .nat p]]
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 126 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let owner := ctx.base.globals.privates.get? n
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! (encodeOptString owner))
+      | 127 => do
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff]! (Wiz.Elab.encodeString ctx.base.module))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

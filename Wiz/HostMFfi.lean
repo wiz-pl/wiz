@@ -74,6 +74,7 @@ when their requests get a consumer).
                   118 installLocalSyntaxCat | 119 installLocalSyntaxRule
                   120 installLocalMacroRule | 121 installLocalMacroRuleVars
                   122 sealNames | 123 markPrivateOnly
+                  124 tyWhnf | 125 ctorErasedShape | 126 privateOwner | 127 moduleName
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

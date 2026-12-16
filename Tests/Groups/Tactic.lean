@@ -4148,6 +4148,101 @@ def checkWizPrivateSideCommands : IO Unit := do
       checkEq (base.localRules.length + 1) hs.base.localRules.length
     | _ => throw (IO.userError s!"wiz private side reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles the native-representation form of `implemented_by`, including
+constructor-shape/target queries, validation, and builtin registration. -/
+def checkWizNativeImplementedBy : IO Unit := do
+  let src := "import Elab\n" ++
+    "sealed inductive Probe.Sealed where\n  | private mk (toNat : Nat)\n" ++
+    "extern \"wiz_probe_impl\" Probe.impl : Nat → Probe.Sealed\n" ++
+    "extern \"wiz_probe_get\" Probe.get : Probe.Sealed → Nat\n" ++
+    "extern \"wiz_probe_bad_impl\" Probe.badImpl : Bool → Probe.Sealed\n" ++
+    "extern \"wiz_probe_bad_get\" Probe.badGet : Nat → Nat\n" ++
+    "inductive Probe.Plain where\n  | private mk (n : Nat)\n" ++
+    "extern \"wiz_probe_plain_impl\" Probe.plainImpl : Nat → Probe.Plain\n" ++
+    "extern \"wiz_probe_plain_get\" Probe.plainGet : Probe.Plain → Nat\n" ++
+    "sealed inductive Probe.Open where\n  | mk (n : Nat)\n" ++
+    "extern \"wiz_probe_open_impl\" Probe.openImpl : Nat → Probe.Open\n" ++
+    "extern \"wiz_probe_open_get\" Probe.openGet : Probe.Open → Nat\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 c9 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.elabCommand c8;\n" ++
+    "  Elab.elabCommand c9;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz native implemented_by source errors:\n{"\n".intercalate errs.toList}")
+  let refSrc := src ++ "attribute [implemented_by Probe.impl Probe.get] Probe.Sealed.mk\n"
+  let refSt := runFrontend (R := ZeroOneMany) refSrc
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let refErrs := (refSt.messages.filter (·.severity == .error)).map (·.render refSrc)
+  unless refErrs.isEmpty do
+    throw (IO.userError s!"host native implemented_by reference errors:\n{"\n".intercalate refErrs.toList}")
+  let refKeys := refSt.globals.builtins.filter fun (k, _) => k.startsWith "repr:Probe.Sealed:"
+  let expectedKey ← match refKeys with
+    | [(k, _)] => pure k
+    | _ => throw (IO.userError s!"expected one native representation key, got {repr refKeys}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "attribute [implemented_by Probe.impl Probe.get] Probe.missingF",
+    "attribute [implemented_by Probe.impl Probe.missingGet] Probe.Sealed.mk",
+    "attribute [implemented_by Probe.impl Probe.get] Probe.get",
+    "attribute [implemented_by Probe.badImpl Probe.get] Probe.Sealed.mk",
+    "attribute [implemented_by Probe.impl Probe.badGet] Probe.Sealed.mk",
+    "attribute [implemented_by Probe.plainImpl Probe.plainGet] Probe.Plain.mk",
+    "attribute [implemented_by Probe.openImpl Probe.openGet] Probe.Open.mk",
+    "attribute [implemented_by Probe.impl Probe.get] Probe.Sealed.mk",
+    "attribute [implemented_by Probe.impl Probe.get] Probe.Sealed.mk"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4),
+         ("error", m5), ("error", m6), ("error", m7), ("error", m8)] =>
+        checkEq "unknown declaration 'Probe.missingF'" m1
+        checkEq "unknown declaration 'Probe.missingGet'" m2
+        checkEq "Probe.get is not a constructor with exactly one runtime field" m3
+        check ((m4.splitOn "can't implement Probe.Sealed.mk: its type").length > 1) m4
+        check ((m4.splitOn "is not Probe.Sealed.mk's type").length > 1) m4
+        checkEq "Probe.badGet must take a value of Probe.Sealed as its last argument" m5
+        checkEq "a native representation needs `sealed inductive Probe.Plain`: a look-alike of an unsealed type is the same type" m6
+        checkEq "a native representation needs a private constructor (`| private mk …`): Probe.Open's module keeps the invariant its natives rely on" m7
+        checkEq "Probe.Sealed.mk is not a constructor with exactly one runtime field" m8
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.builtins.contains (expectedKey, "Probe.Sealed.mk")) s!"native repr key missing: {expectedKey}"
+      check (hs.base.globals.builtinOf? expectedKey == some "Probe.Sealed.mk") "globals native repr key missing"
+    | _ => throw (IO.userError s!"wiz native implemented_by reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4684,7 +4779,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles local syntax/notation commands", run := fun _ => checkWizLocalSyntaxCommands },
     { name := "(command state) Wiz handles sealed inductive commands", run := fun _ => checkWizSealedCommand },
     { name := "(command state) Wiz handles private foreign_type and namespace qualification", run := fun _ => checkWizPrivateForeignType },
-    { name := "(command state) Wiz handles private side commands", run := fun _ => checkWizPrivateSideCommands }
+    { name := "(command state) Wiz handles private side commands", run := fun _ => checkWizPrivateSideCommands },
+    { name := "(command state) Wiz handles native implemented_by representations", run := fun _ => checkWizNativeImplementedBy }
   ]
 
 builtin_initialize registerGroup tacticGroup

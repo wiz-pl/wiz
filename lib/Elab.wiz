@@ -437,6 +437,7 @@ inductive Elab.TyHead where
   | pi
   | const (name : String) (nArgs : Nat)
   | other
+  | mu (name : String)
 
 /-- A syntax category's existence and optional keyword scope. -/
 inductive Elab.CatView where
@@ -458,6 +459,19 @@ inductive Elab.NotItem where
 structure Elab.SealNames where
   name : String
   key : String
+
+/-- The inductive type at the end of a Π telescope (if any) and its binder count. -/
+structure Elab.MuTarget where
+  name : Option String
+  arity : Nat
+
+/-- The erased runtime shape of a constructor (one live field). -/
+structure Elab.CtorShape where
+  tag : Nat
+  nfields : Nat
+  r : Nat
+  mkArity : Nat
+  p : Nat
 
 /-- A fully elaborated core declaration (the result of command elaboration for a
 definition, inductive, coinductive or mutual block). Opaque host reference: Wiz code can
@@ -722,6 +736,11 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (start stop : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | sealNames {r : Elab.Res} (typeName : String) (k : Elab.SealNames → Elab.HostMRes r) : Elab.HostMRes r
   | markPrivateOnly {r : Elab.Res} (names : List String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | tyWhnf {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+      (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
+  | ctorErasedShape {r : Elab.Res} (n : String) (k : Option Elab.CtorShape → Elab.HostMRes r) : Elab.HostMRes r
+  | privateOwner {r : Elab.Res} (n : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | moduleName {r : Elab.Res} (k : String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -868,6 +887,10 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .sealNames ty k => .sealNames ty (fun sn => Elab.HostMRes.bind (k sn) f)
   | .markPrivateOnly names k =>
     .markPrivateOnly names (fun u => Elab.HostMRes.bind (k u) f)
+  | .tyWhnf ctx ty k => .tyWhnf ctx ty (fun t => Elab.HostMRes.bind (k t) f)
+  | .ctorErasedShape n k => .ctorErasedShape n (fun o => Elab.HostMRes.bind (k o) f)
+  | .privateOwner n k => .privateOwner n (fun o => Elab.HostMRes.bind (k o) f)
+  | .moduleName k => .moduleName (fun m => Elab.HostMRes.bind (k m) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1161,6 +1184,14 @@ inductive Elab.HostM (A : Type) where
   | sealNames (typeName : String) (k : Elab.SealNames → Elab.HostM A)
   /-- Mark existing declarations private without renaming them. -/
   | markPrivateOnly (names : List String) (k : Unit → Elab.HostM A)
+  /-- Weak-head normalize a type in its context. -/
+  | tyWhnf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Elab.Ty ctx → Elab.HostM A)
+  /-- The erased runtime shape of the constructor `n`, if it has one live field. -/
+  | ctorErasedShape (n : String) (k : Option Elab.CtorShape → Elab.HostM A)
+  /-- The module that owns private declaration `n`, if it is private. -/
+  | privateOwner (n : String) (k : Option String → Elab.HostM A)
+  /-- The current module name (empty for the main file). -/
+  | moduleName (k : String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1306,6 +1337,10 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .sealNames ty k => .sealNames ty (fun sn => Elab.HostM.bind (k sn) f)
   | .markPrivateOnly names k =>
     .markPrivateOnly names (fun u => Elab.HostM.bind (k u) f)
+  | .tyWhnf ctx ty k => .tyWhnf ctx ty (fun t => Elab.HostM.bind (k t) f)
+  | .ctorErasedShape n k => .ctorErasedShape n (fun o => Elab.HostM.bind (k o) f)
+  | .privateOwner n k => .privateOwner n (fun o => Elab.HostM.bind (k o) f)
+  | .moduleName k => .moduleName (fun m => Elab.HostM.bind (k m) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1448,6 +1483,10 @@ structure Elab.Host (M : Type → Type) where
   installLocalMacroRuleVars : Elab.Stx → Elab.Stx → List String → Nat → Nat → M Unit
   sealNames : String → M Elab.SealNames
   markPrivateOnly : List String → M Unit
+  tyWhnf : (ctx : Elab.Ctx) → Elab.Ty ctx → M (Elab.Ty ctx)
+  ctorErasedShape : String → M (Option Elab.CtorShape)
+  privateOwner : String → M (Option String)
+  moduleName : M String
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1578,6 +1617,10 @@ def Elab.hostM : Elab.Host Elab.HostM :=
       .installLocalMacroRuleVars pattern template vars start stop (fun _ => .pure ()))
     (fun ty => .sealNames ty (fun sn => .pure sn))
     (fun names => .markPrivateOnly names (fun _ => .pure ()))
+    (fun ctx ty => .tyWhnf ctx ty (fun t => .pure t))
+    (fun n => .ctorErasedShape n (fun o => .pure o))
+    (fun n => .privateOwner n (fun o => .pure o))
+    (Elab.HostM.moduleName (fun m => .pure m))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1760,6 +1803,10 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .sealNames ty k => .sealNames ty (fun sn => Elab.hostMOfRes (k sn))
   | .markPrivateOnly names k =>
     .markPrivateOnly names (fun u => Elab.hostMOfRes (k u))
+  | .tyWhnf ctx ty k => .tyWhnf ctx ty (fun t => Elab.hostMOfRes (k t))
+  | .ctorErasedShape n k => .ctorErasedShape n (fun o => Elab.hostMOfRes (k o))
+  | .privateOwner n k => .privateOwner n (fun o => Elab.hostMOfRes (k o))
+  | .moduleName k => .moduleName (fun m => Elab.hostMOfRes (k m))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1899,6 +1946,10 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .installLocalMacroRuleVars _ _ _ _ _ _ => .none
   | .sealNames _ _ => .none
   | .markPrivateOnly _ _ => .none
+  | .tyWhnf _ _ _ => .none
+  | .ctorErasedShape _ _ => .none
+  | .privateOwner _ _ => .none
+  | .moduleName _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2354,6 +2405,22 @@ def Elab.sealNamesOp (typeName : String) : Elab.HostM Elab.SealNames :=
 /-- `markPrivateOnly` as a `HostM` value. -/
 def Elab.markPrivateOnlyOp (names : List String) : Elab.HostM Unit :=
   .markPrivateOnly names (fun _ => .pure ())
+
+/-- `tyWhnf` as a `HostM` value. -/
+def Elab.tyWhnfOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM (Elab.Ty ctx) :=
+  .tyWhnf ctx ty (fun t => .pure t)
+
+/-- `ctorErasedShape` as a `HostM` value. -/
+def Elab.ctorErasedShapeOp (n : String) : Elab.HostM (Option Elab.CtorShape) :=
+  .ctorErasedShape n (fun o => .pure o)
+
+/-- `privateOwner` as a `HostM` value. -/
+def Elab.privateOwnerOp (n : String) : Elab.HostM (Option String) :=
+  .privateOwner n (fun o => .pure o)
+
+/-- `moduleName` as a `HostM` value. -/
+def Elab.moduleNameOp : Elab.HostM String :=
+  .moduleName (fun m => .pure m)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -2907,11 +2974,156 @@ def Elab.elabSimpleAttrSimpAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool 
                             Elab.HostM.bind (Elab.registerSimpLemmaOp n prio .false "apply" local)
                               (fun _ => .pure .true))))))))
 
-/-- Elaborate `attribute [implemented_by g] f` in Wiz: normal implementation only;
-the native-representation form (a second name) falls back to the host. -/
+/-- Follow a Π telescope to the inductive type at its end, with the number of binders. -/
+partial def Elab.muTargetOf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (fuel : Nat) :
+    Elab.HostM Elab.MuTarget :=
+  match fuel with
+  | .zero => .pure (Elab.MuTarget.mk .none 0)
+  | .succ f =>
+    Elab.HostM.bind (Elab.tyWhnfOp ctx ty) (fun w =>
+      Elab.HostM.bind (Elab.tyHeadOp ctx w) (fun head =>
+        match head with
+        | .pi =>
+          Elab.HostM.bind (Elab.tyPiViewOp ctx w) (fun pvOpt =>
+            match pvOpt with
+            | .some pv =>
+              Elab.HostM.bind (Elab.muTargetOf pv.next pv.cod f) (fun t =>
+                .pure (Elab.MuTarget.mk t.name (t.arity + 1)))
+            | .none => .pure (Elab.MuTarget.mk .none 0))
+        | .mu T => .pure (Elab.MuTarget.mk (.some T) 0)
+        | _ => .pure (Elab.MuTarget.mk .none 0)))
+
+partial def Elab.lastDomMu (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM (Option String) :=
+  Elab.HostM.bind (Elab.tyWhnfOp ctx ty) (fun w =>
+    Elab.HostM.bind (Elab.tyHeadOp ctx w) (fun head =>
+      match head with
+      | .pi =>
+        Elab.HostM.bind (Elab.tyPiViewOp ctx w) (fun pvOpt =>
+          match pvOpt with
+          | .some pv =>
+            Elab.HostM.bind (Elab.tyWhnfOp pv.next pv.cod) (fun codW =>
+              Elab.HostM.bind (Elab.tyHeadOp pv.next codW) (fun codHead =>
+                match codHead with
+                | .pi => Elab.lastDomMu pv.next pv.cod
+                | _ =>
+                  Elab.HostM.bind (Elab.tyWhnfOp pv.base pv.dom) (fun domW =>
+                    Elab.HostM.bind (Elab.tyHeadOp pv.base domW) (fun domHead =>
+                      match domHead with
+                      | .mu T => .pure (.some T)
+                      | _ => .pure .none))))
+          | .none => .pure .none)
+      | _ => .pure .none))
+
+/-- The native-representation builtin key `repr:T:mk:get:tag:nfields:r:mkArity:p:getArity`. -/
+def Elab.reprKey (T impl get : String) (tag nfields r mkArity p getArity : Nat) : String :=
+  Text.String.intercalate ":" (.cons "repr" (.cons T (.cons impl (.cons get
+    (.cons (Text.Nat.repr tag) (.cons (Text.Nat.repr nfields) (.cons (Text.Nat.repr r)
+      (.cons (Text.Nat.repr mkArity) (.cons (Text.Nat.repr p) (.cons (Text.Nat.repr getArity) .nil))))))))))
+
+/-- Elaborate `attribute [implemented_by g get] f`, including native representations. -/
+def Elab.nativeImplementedByAs (df di : Elab.Decl) (get f impl : String) : Elab.HostM Bool :=
+  Elab.HostM.bind (Elab.lookupOp get) (fun dgOpt =>
+    match dgOpt with
+    | .none =>
+      Elab.reportErrorHandled
+        (String.append "unknown declaration '" (String.append get "'"))
+    | .some dg =>
+      Elab.HostM.bind (Elab.lookupDeclTermsOp f) (fun dtfOpt =>
+        match dtfOpt with
+        | .none =>
+          Elab.reportErrorHandled
+            (String.append "unknown declaration '" (String.append f "'"))
+        | .some dtf =>
+          Elab.HostM.bind (Elab.muTargetOf dtf.ctx dtf.ty 1000) (fun target =>
+            Elab.HostM.bind (Elab.ctorErasedShapeOp f) (fun shapeOpt =>
+              match target.name with
+              | .none =>
+                Elab.reportErrorHandled
+                  (String.append f " is not a constructor with exactly one runtime field")
+              | .some targetName =>
+                match shapeOpt with
+                | .none =>
+                  Elab.reportErrorHandled
+                    (String.append f " is not a constructor with exactly one runtime field")
+                | .some shape =>
+                  if !(Bool.and (Nat.beq di.levelParams.length df.levelParams.length)
+                      (Nat.beq dg.levelParams.length df.levelParams.length)) then
+                    Elab.reportErrorHandled
+                      (String.append impl (String.append " and " (String.append get
+                        (String.append " must have " (String.append f "'s universe parameters")))))
+                  else
+                    Elab.HostM.bind (Elab.lookupDeclTyAtLevelsOp impl dtf.ctx) (fun tyIOpt =>
+                      match tyIOpt with
+                      | .none =>
+                        Elab.reportErrorHandled
+                          (String.append "unknown declaration '" (String.append impl "'"))
+                      | .some tyI =>
+                        Elab.HostM.bind (Elab.unifyTyOp dtf.ctx dtf.ty tyI) (fun eq =>
+                          if !eq then
+                            Elab.HostM.bind (Elab.prettyTyOp dtf.ctx tyI) (fun tyIPretty =>
+                              let fTy := match df.type with
+                                | .some s => s
+                                | .none => "";
+                              Elab.reportErrorHandled
+                                (String.append impl (String.append " can't implement "
+                                  (String.append f (String.append ": its type "
+                                    (String.append tyIPretty (String.append " is not "
+                                      (String.append f (String.append "'s type " fTy)))))))))
+                          else
+                            Elab.HostM.bind (Elab.lookupDeclTermsOp get) (fun dtgOpt =>
+                              match dtgOpt with
+                              | .none =>
+                                Elab.reportErrorHandled
+                                  (String.append "unknown declaration '" (String.append get "'"))
+                              | .some dtg =>
+                                Elab.HostM.bind (Elab.lastDomMu dtg.ctx dtg.ty) (fun lastOpt =>
+                                  let lastOk := match lastOpt with
+                                    | .some n => Text.String.eq n targetName
+                                    | .none => Bool.false;
+                                  if !lastOk then
+                                    Elab.reportErrorHandled
+                                      (String.append get (String.append " must take a value of "
+                                        (String.append targetName " as its last argument")))
+                                  else
+                                    Elab.HostM.bind Elab.builtinKeysOp (fun keys =>
+                                      let hasRepr := Text.List.any (fun k =>
+                                        Text.String.startsWith k
+                                          (String.append "repr:" (String.append targetName ":"))) keys;
+                                      if hasRepr then
+                                        Elab.reportErrorHandled
+                                          (String.append targetName " already has a native representation")
+                                      else
+                                        let hasSeal := Text.List.any (fun k =>
+                                          Text.String.eq k (String.append "seal:" targetName)) keys;
+                                        if !hasSeal then
+                                          Elab.reportErrorHandled
+                                            (String.append "a native representation needs `sealed inductive "
+                                              (String.append targetName "`: a look-alike of an unsealed type is the same type"))
+                                        else
+                                          Elab.HostM.bind Elab.moduleNameOp (fun modName =>
+                                            Elab.HostM.bind (Elab.privateOwnerOp f) (fun ownerOpt =>
+                                              let privateOk := match ownerOpt with
+                                                | .some m => Text.String.eq m modName
+                                                | .none => Bool.false;
+                                              if !privateOk then
+                                                let seg := match Elab.lastNameSegmentOpt (Text.String.splitOn f ".") with
+                                                  | .some n => n
+                                                  | .none => f;
+                                                Elab.reportErrorHandled
+                                                  (String.append "a native representation needs a private constructor (`| private "
+                                                    (String.append seg (String.append " …`): "
+                                                      (String.append targetName "'s module keeps the invariant its natives rely on"))))
+                                              else
+                                                Elab.HostM.bind (Elab.muTargetOf dtg.ctx dtg.ty 1000) (fun gt =>
+                                                  Elab.HostM.bind
+                                                    (Elab.addBuiltinEntryOp
+                                                      (Elab.reprKey targetName impl get shape.tag
+                                                        shape.nfields shape.r shape.mkArity shape.p gt.arity) f)
+                                                    (fun _ => .pure .true)))))))))))))
+
+/-- Elaborate `attribute [implemented_by g] f` and `attribute [implemented_by g get] f`. -/
 def Elab.elabSimpleAttrImplementedByAs (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.attrImplementedBy") then .pure .false
-  else if !(Elab.Stx.noArgs (Elab.Stx.arg cmd 4)) then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
     | .none => .pure .false
     | .some impl =>
@@ -2930,60 +3142,68 @@ def Elab.elabSimpleAttrImplementedByAs (cmd : Elab.Stx) : Elab.HostM Bool :=
                 Elab.reportErrorHandled
                   (String.append "unknown declaration '" (String.append impl "'"))
               | .some di =>
-                Elab.HostM.bind (Elab.builtinKeysOfOp f) (fun keys =>
-                  let conflict := Text.List.any (fun k =>
-                    Bool.and (Bool.not (Text.String.eq k "inline"))
-                      (Bool.not (Text.String.startsWith k "export:"))) keys;
-                  if conflict then
-                    Elab.reportErrorHandled
-                      (String.append f " is a builtin or foreign function: it already has an implementation")
-                  else if Text.String.eq f impl then
-                    Elab.reportErrorHandled
-                      (String.append f " can't be implemented by itself")
-                  else
-                    Elab.HostM.bind (Elab.lookupDeclTermsOp f) (fun dtfOpt =>
-                      match dtfOpt with
-                      | .none =>
-                        Elab.reportErrorHandled
-                          (String.append "unknown declaration '" (String.append f "'"))
-                      | .some dtf =>
-                        Elab.HostM.bind (Elab.typeShapeOp dtf.ctx dtf.ty) (fun shape =>
-                          if Bool.and shape.contentless (Bool.not shape.prop) then
-                            Elab.reportErrorHandled
-                              (String.append f "'s result has no runtime content (Unit, a type, …): its implementation could only matter through an effect, which compiled code may drop; return IO or data instead")
-                          else if !(Nat.beq df.levelParams.length di.levelParams.length) then
-                            Elab.reportErrorHandled
-                              (String.append impl (String.append " has "
-                                (String.append (Text.Nat.repr di.levelParams.length)
-                                  (String.append " universe parameters, " (String.append f
-                                    (String.append " has " (String.append (Text.Nat.repr df.levelParams.length) "")))))))
-                          else
-                            Elab.HostM.bind (Elab.lookupDeclTyAtLevelsOp impl dtf.ctx) (fun tyIOpt =>
-                              match tyIOpt with
-                              | .none =>
-                                Elab.reportErrorHandled
-                                  (String.append "unknown declaration '" (String.append impl "'"))
-                              | .some tyI =>
-                                Elab.HostM.bind (Elab.unifyTyOp dtf.ctx dtf.ty tyI) (fun eq =>
-                                  if !eq then
-                                    Elab.HostM.bind (Elab.prettyTyOp dtf.ctx tyI) (fun tyIPretty =>
-                                      let fTy := match df.type with
-                                        | .some s => s
-                                        | .none => "";
-                                      Elab.reportErrorHandled
-                                        (String.append impl (String.append " can't implement "
-                                          (String.append f (String.append ": its type "
-                                            (String.append tyIPretty (String.append " is not "
-                                              (String.append f (String.append "'s type " fTy)))))))))
-                                  else
-                                    Elab.HostM.bind (Elab.installImplementationOp f impl) (fun errOpt =>
-                                      match errOpt with
-                                      | .none => .pure .true
-                                      | .some msg =>
+                let getItems := Elab.Stx.args (Elab.Stx.arg cmd 4);
+                match getItems with
+                | .cons getStx _ =>
+                  let get := match Elab.Stx.identNameOpt getStx with
+                    | .some n => n
+                    | .none => "_";
+                  Elab.nativeImplementedByAs df di get f impl
+                | .nil =>
+                  Elab.HostM.bind (Elab.builtinKeysOfOp f) (fun keys =>
+                    let conflict := Text.List.any (fun k =>
+                      Bool.and (Bool.not (Text.String.eq k "inline"))
+                        (Bool.not (Text.String.startsWith k "export:"))) keys;
+                    if conflict then
+                      Elab.reportErrorHandled
+                        (String.append f " is a builtin or foreign function: it already has an implementation")
+                    else if Text.String.eq f impl then
+                      Elab.reportErrorHandled
+                        (String.append f " can't be implemented by itself")
+                    else
+                      Elab.HostM.bind (Elab.lookupDeclTermsOp f) (fun dtfOpt =>
+                        match dtfOpt with
+                        | .none =>
+                          Elab.reportErrorHandled
+                            (String.append "unknown declaration '" (String.append f "'"))
+                        | .some dtf =>
+                          Elab.HostM.bind (Elab.typeShapeOp dtf.ctx dtf.ty) (fun shape =>
+                            if Bool.and shape.contentless (Bool.not shape.prop) then
+                              Elab.reportErrorHandled
+                                (String.append f "'s result has no runtime content (Unit, a type, …): its implementation could only matter through an effect, which compiled code may drop; return IO or data instead")
+                            else if !(Nat.beq df.levelParams.length di.levelParams.length) then
+                              Elab.reportErrorHandled
+                                (String.append impl (String.append " has "
+                                  (String.append (Text.Nat.repr di.levelParams.length)
+                                    (String.append " universe parameters, " (String.append f
+                                      (String.append " has " (String.append (Text.Nat.repr df.levelParams.length) "")))))))
+                            else
+                              Elab.HostM.bind (Elab.lookupDeclTyAtLevelsOp impl dtf.ctx) (fun tyIOpt =>
+                                match tyIOpt with
+                                | .none =>
+                                  Elab.reportErrorHandled
+                                    (String.append "unknown declaration '" (String.append impl "'"))
+                                | .some tyI =>
+                                  Elab.HostM.bind (Elab.unifyTyOp dtf.ctx dtf.ty tyI) (fun eq =>
+                                    if !eq then
+                                      Elab.HostM.bind (Elab.prettyTyOp dtf.ctx tyI) (fun tyIPretty =>
+                                        let fTy := match df.type with
+                                          | .some s => s
+                                          | .none => "";
                                         Elab.reportErrorHandled
-                                          (String.append "kernel rejected " (String.append impl
-                                            (String.append " as the implementation of " (String.append f
-                                              (String.append ": " msg)))))))))))))
+                                          (String.append impl (String.append " can't implement "
+                                            (String.append f (String.append ": its type "
+                                              (String.append tyIPretty (String.append " is not "
+                                                (String.append f (String.append "'s type " fTy)))))))))
+                                    else
+                                      Elab.HostM.bind (Elab.installImplementationOp f impl) (fun errOpt =>
+                                        match errOpt with
+                                        | .none => .pure .true
+                                        | .some msg =>
+                                          Elab.reportErrorHandled
+                                            (String.append "kernel rejected " (String.append impl
+                                              (String.append " as the implementation of " (String.append f
+                                                (String.append ": " msg)))))))))))))
 
 /-- Elaborate a generic `attribute [name args] target` command in Wiz for no-op,
 `inline` and `term_elab` attributes, plus `match_pattern`, `default_instance` and
@@ -3818,6 +4038,7 @@ def Elab.externBaseKind (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM (Option
                   if Text.String.eq d.kind "def" then .pure (.some "w") else .pure .none
                 | .none => .pure .none)))
     | .pi => .pure .none
+    | .mu _ => .pure .none
     | .other => .pure .none)
 
 def Elab.externKindFallback (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (native : Bool) : Elab.HostM (Option String) :=
