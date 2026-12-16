@@ -2382,6 +2382,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 57 => some ("instantiateHole", 4)
   | 58 => some ("prettyTy", 3)
   | 59 => some ("prettyTm", 4)
+  | 60 => some ("tmNf", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2955,6 +2956,39 @@ def prettyTmAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
   with
   | .error e => throw s!"prettyTm: {e.msg}"
   | .ok p => pure p
+
+/-- Normalize an elaborated term in its context to full normal form (the term's
+proofs marked, every definition unfolded, under binders too). -/
+def tmNfAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (t : HostRef.TmRef R) : Except String (HostRef.TmRef R × HostEnv R) := do
+  unless ctxValid c ty.ctxId && ctxValid c t.ctxId do
+    throw "tmNf: the type or term belongs to a different context"
+  unless tyClosedIn c.levels ty && tmClosedIn c.levels t do
+    throw "tmNf: open metavariables or universe variables outside the context"
+  let (n, h') ← match runSt h c do
+    let tv ← evalIn c.ctx ty.term
+    let tty ← evalIn c.ctx t.ty
+    Wiz.unify c.ctx.lvl tv tty
+    ensureNoMVars t.term
+    let g ← getGlobals
+    let kctx : Ctx R :=
+      { globals := g, env := c.ctx.env,
+        names := c.ctx.names.reverse.toArray,
+        qtys := (c.ctx.names.map fun _ => QPoly.const QuantitySyntax.explicitDefault).reverse.toArray,
+        types := c.ctx.types.reverse.toArray, lvl := c.ctx.lvl, erased := true }
+    let marked := (Mark.infer kctx t.term).1
+    let g' := { g with eager := true, quoteEqs := false }
+    let n := quote g' c.ctx.lvl (eval g' c.ctx.env marked)
+    ensureNoMVars n
+    pure n
+  with
+  | .error e => throw s!"tmNf: {e.msg}"
+  | .ok p => pure p
+  let tm : HostRef.TmRef R :=
+    { term := n, ty := ty.term, sort? := ty.sort?.map concreteLevel, ctxId := c.id }
+  unless tmClosedIn c.levels tm do
+    throw "tmNf: open metavariables or universe variables outside the context"
+  pure (tm, h')
 
 /-- One `[simp]` lemma as the `Elab.SimpLemmaView` structure. -/
 def encodeSimpLemmaView (l : SimpLemma) : RVal :=
@@ -3621,6 +3655,13 @@ partial def runGo (cb : HostCallbacks R)
         let (s, ctx') ← prettyTmAt ctx c ty t
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.encodeString s))
+      | 60 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let t ← decodeTm fs[modeOff + 2]!
+        let (n, ctx') ← tmNfAt ctx c ty t
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! (encodeTm n))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

@@ -48,7 +48,7 @@ when their requests get a consumer).
                   49 namespaceExit | 50 openNamespace
                   51 lookupClasses | 52 lookupInstances | 53 tmWhnf
                   54 lookupSimpLemmas | 55 freshHole | 56 solveHole
-                  57 instantiateHole | 58 prettyTy | 59 prettyTm
+                  57 instantiateHole | 58 prettyTy | 59 prettyTm | 60 tmNf
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

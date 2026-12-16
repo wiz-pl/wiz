@@ -516,6 +516,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | prettyTy {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : String → Elab.HostMRes r) : Elab.HostMRes r
   | prettyTm {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
       (k : String → Elab.HostMRes r) : Elab.HostMRes r
+  | tmNf {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+      (k : Elab.Tm ty → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -572,6 +574,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.HostMRes.bind (k o) f)
   | .prettyTy ctx ty k => .prettyTy ctx ty (fun s => Elab.HostMRes.bind (k s) f)
   | .prettyTm ctx ty t k => .prettyTm ctx ty t (fun s => Elab.HostMRes.bind (k s) f)
+  | .tmNf ctx ty t k => .tmNf ctx ty t (fun t' => Elab.HostMRes.bind (k t') f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -718,6 +721,8 @@ inductive Elab.HostM (A : Type) where
   | prettyTy (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : String → Elab.HostM A)
   /-- Pretty-print a term in `ctx` (surface syntax). -/
   | prettyTm (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : String → Elab.HostM A)
+  /-- Normalize an elaborated term to full normal form. -/
+  | tmNf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Tm ty → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -773,6 +778,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.HostM.bind (k o) f)
   | .prettyTy ctx ty k => .prettyTy ctx ty (fun s => Elab.HostM.bind (k s) f)
   | .prettyTm ctx ty t k => .prettyTm ctx ty t (fun s => Elab.HostM.bind (k s) f)
+  | .tmNf ctx ty t k => .tmNf ctx ty t (fun t' => Elab.HostM.bind (k t') f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -851,6 +857,7 @@ structure Elab.Host (M : Type → Type) where
   instantiateHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → M (Option (Elab.Tm ty))
   prettyTy : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M String
   prettyTm : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M String
+  tmNf : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Tm ty)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -912,6 +919,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx ty h => .instantiateHole ctx ty h (fun o => .pure o))
     (fun ctx ty => .prettyTy ctx ty (fun s => .pure s))
     (fun ctx ty t => .prettyTm ctx ty t (fun s => .pure s))
+    (fun ctx ty t => .tmNf ctx ty t (fun t' => .pure t'))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1005,6 +1013,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
   | .prettyTy ctx ty k => .prettyTy ctx ty (fun s => Elab.hostMOfRes (k s))
   | .prettyTm ctx ty t k => .prettyTm ctx ty t (fun s => Elab.hostMOfRes (k s))
+  | .tmNf ctx ty t k => .tmNf ctx ty t (fun t' => Elab.hostMOfRes (k t'))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -1071,6 +1080,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .instantiateHole _ _ _ _ => .none
   | .prettyTy _ _ _ => .none
   | .prettyTm _ _ _ _ => .none
+  | .tmNf _ _ _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -1250,6 +1260,10 @@ def Elab.prettyTyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM String :=
 def Elab.prettyTmOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM String :=
   .prettyTm ctx ty t (fun s => .pure s)
 
+/-- `tmNf` as a `HostM` value: normalize a term to full normal form. -/
+def Elab.tmNfOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM (Elab.Tm ty) :=
+  .tmNf ctx ty t (fun t' => .pure t')
+
 /-- `tmWhnf` as a `HostM` value: reduce an elaborated term to weak head normal form. -/
 def Elab.tmWhnfOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM (Elab.Tm ty) :=
   .tmWhnf ctx ty t (fun t' => .pure t')
@@ -1412,6 +1426,21 @@ def Elab.elabSimpleSetOption (cmd : Elab.Stx) : Elab.HostM Bool :=
       | .some value =>
         Elab.HostM.bind (Elab.setOptionOp key value) (fun _ => .pure .true)
 
+/-- Elaborate a simple `#reduce` command in Wiz: infer the term, normalize it and
+report the printed normal form. Returns `false` (falling back to the host) when the term
+does not elaborate, so the host reports the error. -/
+def Elab.elabSimpleReduce (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.reduce") then .pure .false
+  else
+    Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+      Elab.HostM.bind (Elab.checkTmOptOp ctx (Elab.Stx.arg cmd 1)) (fun o =>
+        match o with
+        | .none => .pure .false
+        | .some p =>
+          Elab.HostM.bind (Elab.tmNfOp ctx p.1 p.2) (fun n =>
+            Elab.HostM.bind (Elab.prettyTmOp ctx p.1 n) (fun s =>
+              Elab.HostM.bind (Elab.reportOp .info s) (fun _ => .pure .true)))))
+
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
 command has a shape the Wiz path does not handle. The binders are wrapped into the type
@@ -1473,10 +1502,14 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
         match handled with
         | .true => .pure ()
         | .false =>
-          Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+          Elab.HostM.bind (Elab.elabSimpleReduce stx) (fun handled =>
             match handled with
             | .true => .pure ()
-            | .false => Elab.elabCommands (.cons stx .nil))))
+            | .false =>
+              Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                match handled with
+                | .true => .pure ()
+                | .false => Elab.elabCommands (.cons stx .nil)))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

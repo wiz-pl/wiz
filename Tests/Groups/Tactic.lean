@@ -1831,6 +1831,47 @@ def checkPretty : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"pretty reader returned {v.tag?} (expected Nat 1)")
 
+/-- `tmNf` normalizes under binders, and Wiz elaborates `#reduce` using it without
+host command fallback. -/
+def checkTmNfAndReduce : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"reduce command source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "#reduce Nat.add 1 2"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f cmd
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("info", msg)] => checkEq "3" msg
+      | _ => throw (IO.userError s!"unexpected #reduce messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"reduce reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2327,7 +2368,8 @@ def tacticGroup : Group where
     { name := "(typed witness) tmWhnf reduces an elaborated term to weak head normal form", run := fun _ => checkTmWhnf },
     { name := "(structured view) lookupSimpLemmas exposes registered simp lemmas", run := fun _ => checkLookupSimpLemmas },
     { name := "(typed witness) typed holes can be created, solved and instantiated", run := fun _ => checkTypedHoles },
-    { name := "(typed witness) prettyTy and prettyTm render elaborated types and terms", run := fun _ => checkPretty }
+    { name := "(typed witness) prettyTy and prettyTm render elaborated types and terms", run := fun _ => checkPretty },
+    { name := "(typed witness) tmNf normalizes under binders and Wiz handles #reduce", run := fun _ => checkTmNfAndReduce }
   ]
 
 builtin_initialize registerGroup tacticGroup
