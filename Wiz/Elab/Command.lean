@@ -3153,7 +3153,10 @@ def declareClosed (h : HostEnv R) (c : HostRef.CtxRef R) (name : String)
         throw s!"{what}: open metavariables or universe variables outside the context"
       pure (some val.term)
     | none => pure none
-  let d : Decl R := { name, levelParams := c.levels, type := ty.term, value := valTerm }
+  -- Wiz's `declareAxiom`/`declareDef` are built after elaborating the written type,
+  -- so the declaration's type is written (as in the host command elaborator).
+  let d : Decl R := { name, levelParams := c.levels, type := ty.term, value := valTerm,
+                      typeWritten := true }
   match addDeclSorted h.base.globals d with
   | .error e => throw s!"{what}: {kernelRejected name e}"
   | .ok g' => pure { h with base := { h.base with globals := g' } }
