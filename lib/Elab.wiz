@@ -741,6 +741,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | ctorErasedShape {r : Elab.Res} (n : String) (k : Option Elab.CtorShape → Elab.HostMRes r) : Elab.HostMRes r
   | privateOwner {r : Elab.Res} (n : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | moduleName {r : Elab.Res} (k : String → Elab.HostMRes r) : Elab.HostMRes r
+  | installInstance {r : Elab.Res} (name cls : String) (priority : Nat)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -891,6 +893,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .ctorErasedShape n k => .ctorErasedShape n (fun o => Elab.HostMRes.bind (k o) f)
   | .privateOwner n k => .privateOwner n (fun o => Elab.HostMRes.bind (k o) f)
   | .moduleName k => .moduleName (fun m => Elab.HostMRes.bind (k m) f)
+  | .installInstance name cls priority k =>
+    .installInstance name cls priority (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1192,6 +1196,8 @@ inductive Elab.HostM (A : Type) where
   | privateOwner (n : String) (k : Option String → Elab.HostM A)
   /-- The current module name (empty for the main file). -/
   | moduleName (k : String → Elab.HostM A)
+  /-- Record an instance of class `cls` with the given priority. -/
+  | installInstance (name cls : String) (priority : Nat) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1341,6 +1347,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .ctorErasedShape n k => .ctorErasedShape n (fun o => Elab.HostM.bind (k o) f)
   | .privateOwner n k => .privateOwner n (fun o => Elab.HostM.bind (k o) f)
   | .moduleName k => .moduleName (fun m => Elab.HostM.bind (k m) f)
+  | .installInstance name cls priority k =>
+    .installInstance name cls priority (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1487,6 +1495,7 @@ structure Elab.Host (M : Type → Type) where
   ctorErasedShape : String → M (Option Elab.CtorShape)
   privateOwner : String → M (Option String)
   moduleName : M String
+  installInstance : String → String → Nat → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1621,6 +1630,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun n => .ctorErasedShape n (fun o => .pure o))
     (fun n => .privateOwner n (fun o => .pure o))
     (Elab.HostM.moduleName (fun m => .pure m))
+    (fun name cls priority => .installInstance name cls priority (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1807,6 +1817,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .ctorErasedShape n k => .ctorErasedShape n (fun o => Elab.hostMOfRes (k o))
   | .privateOwner n k => .privateOwner n (fun o => Elab.hostMOfRes (k o))
   | .moduleName k => .moduleName (fun m => Elab.hostMOfRes (k m))
+  | .installInstance name cls priority k =>
+    .installInstance name cls priority (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1950,6 +1962,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .ctorErasedShape _ _ => .none
   | .privateOwner _ _ => .none
   | .moduleName _ => .none
+  | .installInstance _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2421,6 +2434,10 @@ def Elab.privateOwnerOp (n : String) : Elab.HostM (Option String) :=
 /-- `moduleName` as a `HostM` value. -/
 def Elab.moduleNameOp : Elab.HostM String :=
   .moduleName (fun m => .pure m)
+
+/-- `installInstance` as a `HostM` value. -/
+def Elab.installInstanceOp (name cls : String) (priority : Nat) : Elab.HostM Unit :=
+  .installInstance name cls priority (fun _ => .pure ())
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -4812,6 +4829,267 @@ def Elab.elabSimpleSealed (cmd : Elab.Stx) : Elab.HostM Bool :=
                             (fun _ => Elab.HostM.bind (Elab.elabCommands (.cons inner .nil))
                               (fun _ => .pure .true)))))))))
 
+/-- Capitalize the first ASCII lowercase letter of a name. -/
+def Elab.capitalizeAscii (s : String) : String :=
+  match Text.String.chars s with
+  | .nil => s
+  | .cons c rest =>
+    let code := Char.code c;
+    let c' := if Bool.and (Nat.le 97 code) (Nat.le code 122)
+      then Char.mk (Nat.sub code 32) else c;
+    Text.String.ofChars (.cons c' rest)
+
+/-- Drop macro-scope suffixes (`✝`) from an identifier. -/
+def Elab.stripScopeName (n : String) : String :=
+  match Text.String.splitOn n "✝" with
+  | .nil => n
+  | .cons x _ => x
+
+mutual
+partial def Elab.stxIdents (s : Elab.Stx) : List String :=
+  match s with
+  | .ident _ _ n => .cons n .nil
+  | .node _ _ _ _ => Elab.stxArgsIdents (Elab.Stx.args s)
+  | _ => .nil
+
+partial def Elab.stxArgsIdents (xs : List Elab.Stx) : List String :=
+  match xs with
+  | .nil => .nil
+  | .cons x rest => List.append (Elab.stxIdents x) (Elab.stxArgsIdents rest)
+end
+
+/-- The conclusion of a Π-type syntax. -/
+partial def Elab.conclStx (s : Elab.Stx) : Elab.Stx :=
+  if Elab.Stx.isOfKind s "term.depArrow" then Elab.conclStx (Elab.Stx.arg s 2)
+  else s
+
+/-- The head identifier of an application/identifier/parenthesized type. -/
+partial def Elab.headIdentName (s : Elab.Stx) : Option String :=
+  match Elab.Stx.kind s with
+  | "term.ident" => Elab.Stx.identNameOpt (Elab.Stx.arg s 0)
+  | "term.app" => Elab.headIdentName (Elab.Stx.arg s 0)
+  | "term.paren" => Elab.headIdentName (Elab.Stx.arg s 1)
+  | _ => .none
+
+mutual
+partial def Elab.stxLevelNamesAppend (s : Elab.Stx) (rest : List String) : List String :=
+  match s with
+  | .node _ _ _ _ =>
+    if Text.String.eq (Elab.Stx.kind s) "level.param" then
+      match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
+      | .some n => .cons n rest
+      | .none => rest
+    else Elab.stxArgsLevelNamesAppend (Elab.Stx.args s) rest
+  | _ => rest
+
+partial def Elab.stxArgsLevelNamesAppend (xs : List Elab.Stx) (rest : List String) : List String :=
+  match xs with
+  | .nil => rest
+  | .cons x rest' => Elab.stxLevelNamesAppend x (Elab.stxArgsLevelNamesAppend rest' rest)
+end
+
+def Elab.dedupStrings (xs : List String) : List String :=
+  Text.List.foldl (fun acc n =>
+    if Text.List.any (fun y => Text.String.eq y n) acc then acc else List.append acc (.cons n .nil))
+    .nil xs
+
+partial def Elab.resolveIdents (ns : List String) : Elab.HostM (List String) :=
+  match ns with
+  | .nil => .pure .nil
+  | .cons n rest =>
+    let clean := Elab.stripScopeName n;
+    Elab.HostM.bind (Elab.resolveNameOp clean) (fun r =>
+      Elab.HostM.bind (Elab.resolveIdents rest) (fun rs =>
+        let x := match r with
+          | .some v => v
+          | .none => clean;
+        .pure (.cons x rs)))
+
+partial def Elab.instanceFreshGo (base : String) (i : Nat) : Elab.HostM String :=
+  if Nat.le 1000 i then .pure base
+  else
+    let cand := String.append base (String.append "_" (Text.Nat.repr i));
+    Elab.HostM.bind (Elab.lookupOp cand) (fun o =>
+      match o with
+      | .none => .pure cand
+      | .some _ => Elab.instanceFreshGo base (Nat.succ i))
+
+def Elab.freshInstanceName (base : String) : Elab.HostM String :=
+  Elab.HostM.bind (Elab.lookupOp base) (fun o =>
+    match o with
+    | .none => .pure base
+    | .some _ => Elab.instanceFreshGo base 0)
+
+def Elab.instanceBaseName (typeStx : Elab.Stx) : Elab.HostM String :=
+  Elab.HostM.bind (Elab.resolveIdents (Elab.stxIdents (Elab.conclStx typeStx))) (fun ns =>
+    let parts := Text.List.map
+      (fun n => Elab.capitalizeAscii (Text.String.replace n "." "")) ns;
+    .pure (String.append "inst" (Text.String.join parts)))
+
+def Elab.instanceName (given : Option String) (typeStx : Elab.Stx) :
+    Elab.HostM (Option String) :=
+  match given with
+  | .some n => Elab.HostM.bind (Elab.qualifyDeclName n) (fun q => .pure (.some q))
+  | .none =>
+    Elab.HostM.bind (Elab.instanceBaseName typeStx) (fun base =>
+      Elab.HostM.bind (Elab.qualifyDeclName base) (fun q =>
+        Elab.HostM.bind (Elab.freshInstanceName q) (fun name =>
+          .pure (.some name))))
+
+partial def Elab.instanceGivenPairs (xs : List Elab.Stx) :
+    Option (List (String × Elab.Stx)) :=
+  match xs with
+  | .nil => .some .nil
+  | .cons f rest =>
+    let nm := match Elab.Stx.identNameOpt (Elab.Stx.arg f 0) with
+      | .some n => n
+      | .none => "_";
+    let v := Elab.Stx.arg f 2;
+    match Elab.instanceGivenPairs rest with
+    | .none => .none
+    | .some rs => .some (.cons (nm, v) rs)
+
+partial def Elab.instanceCountName (n : String) (ps : List (String × Elab.Stx)) : Nat :=
+  match ps with
+  | .nil => 0
+  | .cons p rest =>
+    let k := if Text.String.eq p.1 n then 1 else 0;
+    Nat.add k (Elab.instanceCountName n rest)
+
+def Elab.instanceGivenEntryValid (fields : List String)
+    (given : List (String × Elab.Stx)) (p : String × Elab.Stx) : Bool :=
+  Bool.and (Text.List.any (fun f => Text.String.eq f p.1) fields)
+    (Nat.beq (Elab.instanceCountName p.1 given) 1)
+
+def Elab.instanceCheckGiven (fields : List String) (given : List (String × Elab.Stx)) : Bool :=
+  Bool.and (Text.List.all (Elab.instanceGivenEntryValid fields given) given)
+    (Text.List.all (fun f => Nat.beq (Elab.instanceCountName f given) 1) fields)
+
+partial def Elab.instanceWhereArgs (fields : List String) (given : List (String × Elab.Stx)) :
+    Option (List Elab.Stx) :=
+  match fields with
+  | .nil => .some .nil
+  | .cons f rest =>
+    match Text.List.find (fun p => Text.String.eq p.1 f) given with
+    | .none => .none
+    | .some p =>
+      match Elab.instanceWhereArgs rest given with
+      | .none => .none
+      | .some vs =>
+        let w := Elab.Stx.mkNode "term.paren" [.atom 0 0 "(", p.2, .atom 0 0 ")"];
+        .some (.cons w vs)
+
+def Elab.instanceWhereValue (typeStx body : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
+  match Elab.headIdentName typeStx with
+  | .none => .pure .none
+  | .some raw =>
+    Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+      let C := match resolved with
+        | .some x => x
+        | .none => raw;
+      Elab.HostM.bind Elab.lookupClassesOp (fun classes =>
+        match Text.List.find (fun c => Text.String.eq c.name C) classes with
+        | .none => .pure .none
+        | .some info =>
+          match Elab.instanceGivenPairs (Elab.Stx.args body) with
+          | .none => .pure .none
+          | .some given =>
+            if !(Elab.instanceCheckGiven info.fields given) then .pure .none
+            else match Elab.instanceWhereArgs info.fields given with
+              | .none => .pure .none
+              | .some args =>
+                let head := Elab.Stx.mkNode "term.ident"
+                  [.ident 0 0 (String.append C ".mk")];
+                let val := match args with
+                  | .nil => head
+                  | .cons _ _ => Elab.Stx.mkNode "term.app"
+                    [head, Elab.Stx.mkNode "null" args];
+                .pure (.some val)))
+
+partial def Elab.classHeadOf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (fuel : Nat) :
+    Elab.HostM (Option String) :=
+  match fuel with
+  | .zero => .pure .none
+  | .succ f =>
+    Elab.HostM.bind (Elab.tyPiViewOp ctx ty) (fun pvOpt =>
+      match pvOpt with
+      | .some pv => Elab.classHeadOf pv.next pv.cod f
+      | .none =>
+        Elab.HostM.bind (Elab.tyHeadOp ctx ty) (fun head =>
+          match head with
+          | .const n _ => .pure (.some n)
+          | _ => .pure .none))
+
+/-- The value syntax of an `instance` command: explicit `:= v` or a `where` clause. -/
+def Elab.instanceValueStx (isWhere : Bool) (typeStx body : Elab.Stx) :
+    Elab.HostM (Option Elab.Stx) :=
+  if isWhere then Elab.instanceWhereValue typeStx body
+  else if Elab.Stx.isMissing body then .pure .none
+  else .pure (.some body)
+
+/-- Elaborate `instance` commands in Wiz when the type is a class application and the
+value is either explicit or a well-formed `where` field list. Falls back to the host
+for malformed shapes, duplicate names, or non-class types. -/
+def Elab.elabSimpleInstance (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.instance") then .pure .false
+  else
+    let priority := Elab.Stx.optNatOr (Elab.Stx.arg (Elab.Stx.arg cmd 1) 3) 1000;
+    let given := Elab.Stx.identNameOpt (Elab.Stx.arg cmd 2);
+    let bindersNode := Elab.Stx.arg cmd 3;
+    let typeStx := Elab.Stx.arg cmd 5;
+    let isWhere := match Elab.Stx.arg cmd 6 with
+      | .atom _ _ v => Text.String.eq v "where"
+      | _ => Bool.false;
+    let body := Elab.Stx.arg cmd 7;
+    let hasBinders := !(Elab.Stx.noArgs bindersNode);
+    Elab.HostM.bind (Elab.instanceValueStx isWhere typeStx body) (fun valOpt =>
+      match valOpt with
+      | .none => .pure .false
+      | .some valRaw =>
+        Elab.HostM.bind (Elab.instanceName given typeStx) (fun nameOpt =>
+          match nameOpt with
+          | .none => .pure .false
+          | .some name =>
+            Elab.HostM.bind (Elab.lookupOp name) (fun existing =>
+              match existing with
+              | .some _ => .pure .false
+              | .none =>
+                let levels := Elab.dedupStrings
+                  (Elab.stxLevelNamesAppend bindersNode
+                    (Elab.stxLevelNamesAppend typeStx .nil));
+                Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                  Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctx =>
+                    let typeStxFull := if hasBinders
+                      then Elab.Stx.mkNode "term.forall"
+                        [.atom 0 0 "forall", bindersNode, .atom 0 0 ",", typeStx]
+                      else typeStx;
+                    Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStxFull) (fun tr =>
+                      match tr with
+                      | .error _ => .pure .false
+                      | .ok ty =>
+                        Elab.HostM.bind (Elab.classHeadOf ctx ty 10000) (fun headOpt =>
+                          match headOpt with
+                          | .none => .pure .false
+                          | .some cls =>
+                            Elab.HostM.bind Elab.lookupClassesOp (fun classes =>
+                              if !(Text.List.any
+                                  (fun c => Text.String.eq c.name cls) classes) then
+                                .pure .false
+                              else
+                                let valStxFull := if hasBinders
+                                  then Elab.Stx.mkNode "term.fun"
+                                    [.atom 0 0 "fun", bindersNode, .atom 0 0 "=>", valRaw]
+                                  else valRaw;
+                                Elab.HostM.bind (Elab.elabTmResultOp ctx valStxFull ty) (fun vr =>
+                                  match vr with
+                                  | .error _ => .pure .false
+                                  | .ok tm =>
+                                    Elab.HostM.bind
+                                      (Elab.declareDefOp ctx name ty tm) (fun _ =>
+                                      Elab.HostM.bind
+                                        (Elab.installInstanceOp name cls priority)
+                                        (fun _ => .pure .true)))))))))))
+
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. -/
 def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
@@ -4927,10 +5205,14 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                 match handled with
                                                                 | .true => .pure ()
                                                                 | .false =>
-                                                                  Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                                                  Elab.HostM.bind (Elab.elabSimpleInstance stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))
+                                                                    | .false =>
+                                                                      Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                                                        match handled with
+                                                                        | .true => .pure ()
+                                                                        | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

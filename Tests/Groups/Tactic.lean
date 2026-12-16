@@ -4243,6 +4243,77 @@ def checkWizNativeImplementedBy : IO Unit := do
       check (hs.base.globals.builtinOf? expectedKey == some "Probe.Sealed.mk") "globals native repr key missing"
     | _ => throw (IO.userError s!"wiz native implemented_by reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `instance` commands: named and anonymous instances, priorities,
+binders, universe-parameter inference, and `where` field construction/order. -/
+def checkWizInstanceCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "class Probe.C (A : Type) where\n  val : Nat\n" ++
+    "class Probe.Pair (A B : Type) where\n  fst : A\n  snd : B\n" ++
+    "class Probe.Box.{u} (A : Type u) where\n  val : Nat\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz instance source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "instance Probe.natC : Probe.C Nat where\n  val := 7",
+    "instance (priority := 500) Probe.boolC : Probe.C Bool := Probe.C.mk 3",
+    "instance Probe.pairRev : Probe.Pair Nat Bool where\n  snd := Bool.true\n  fst := 1",
+    "instance Probe.listC {A : Type} : Probe.C (List A) where\n  val := 0",
+    "instance : Probe.C Unit := Probe.C.mk 4",
+    "instance Probe.boxPoly {A : Type u} : Probe.Box A where\n  val := 5"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      for n in ["Probe.natC", "Probe.boolC", "Probe.pairRev", "Probe.listC",
+          "instProbeCUnit", "Probe.boxPoly"] do
+        unless hs.base.globals.contains n do
+          throw (IO.userError s!"missing instance declaration {n}")
+      let inst (n : String) : Option InstanceInfo :=
+        hs.base.instances.find? (·.name == n)
+      checkEq (some ("Probe.C", 1000)) ((inst "Probe.natC").map fun i => (i.cls, i.priority))
+      checkEq (some ("Probe.C", 500)) ((inst "Probe.boolC").map fun i => (i.cls, i.priority))
+      checkEq (some ("Probe.Pair", 1000)) ((inst "Probe.pairRev").map fun i => (i.cls, i.priority))
+      checkEq (some ("Probe.C", 1000)) ((inst "Probe.listC").map fun i => (i.cls, i.priority))
+      checkEq (some ("Probe.C", 1000)) ((inst "instProbeCUnit").map fun i => (i.cls, i.priority))
+      checkEq (some ("Probe.Box", 1000)) ((inst "Probe.boxPoly").map fun i => (i.cls, i.priority))
+      checkEq (some 1) ((hs.base.globals.find? "Probe.boxPoly").map (·.levelParams.length))
+    | _ => throw (IO.userError s!"wiz instance reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4780,7 +4851,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles sealed inductive commands", run := fun _ => checkWizSealedCommand },
     { name := "(command state) Wiz handles private foreign_type and namespace qualification", run := fun _ => checkWizPrivateForeignType },
     { name := "(command state) Wiz handles private side commands", run := fun _ => checkWizPrivateSideCommands },
-    { name := "(command state) Wiz handles native implemented_by representations", run := fun _ => checkWizNativeImplementedBy }
+    { name := "(command state) Wiz handles native implemented_by representations", run := fun _ => checkWizNativeImplementedBy },
+    { name := "(command state) Wiz handles instance commands", run := fun _ => checkWizInstanceCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup

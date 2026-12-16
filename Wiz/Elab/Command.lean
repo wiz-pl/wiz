@@ -2536,6 +2536,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 125 => some ("ctorErasedShape", 2)
   | 126 => some ("privateOwner", 2)
   | 127 => some ("moduleName", 1)
+  | 128 => some ("installInstance", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4981,6 +4982,14 @@ partial def runGo (cb : HostCallbacks R)
       | 127 => do
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! (Wiz.Elab.encodeString ctx.base.module))
+      | 128 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let cls ← HostMFfi.decodeString fs[modeOff + 1]!
+        let priority ← HostMFfi.checkNat fs[modeOff + 2]!
+        let base := { ctx.base with
+          instances := ctx.base.instances.push { name := name, cls := cls, priority := priority } }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
