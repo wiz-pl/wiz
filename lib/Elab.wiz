@@ -230,11 +230,9 @@ def Elab.SimpleDecl.ofStx (cmd : Elab.Stx) : Option Elab.SimpleDecl :=
     match nameOpt with
     | .none => .none
     | .some name =>
-      if Elab.Stx.isMissing tyStx then .none
-      else
-        let v := Elab.Stx.arg cmd 6;
-        if Elab.Stx.isMissing v then .none
-        else .some (Elab.SimpleDecl.mk name .true levels binders tyStx (.some v))
+      let v := Elab.Stx.arg cmd 6;
+      if Elab.Stx.isMissing v then .none
+      else .some (Elab.SimpleDecl.mk name .true levels binders tyStx (.some v))
   else if isAxiom then
     match nameOpt with
     | .none => .none
@@ -479,7 +477,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | declareAxiom {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | declareDef {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
-      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+      (typeWritten : Bool) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | tmExpr {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
       (k : Expr → Elab.HostMRes r) : Elab.HostMRes r
   | lookupInductive {r : Elab.Res} (n : String) (k : Option IndView → Elab.HostMRes r) : Elab.HostMRes r
@@ -550,7 +548,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .nextCoreDecl s k => .nextCoreDecl s (fun n => Elab.HostMRes.bind (k n) f)
   | .checkType ctx stx k => .checkType ctx stx (fun ty => Elab.HostMRes.bind (k ty) f)
   | .declareAxiom ctx name ty k => .declareAxiom ctx name ty (fun u => Elab.HostMRes.bind (k u) f)
-  | .declareDef ctx name ty val k => .declareDef ctx name ty val (fun u => Elab.HostMRes.bind (k u) f)
+  | .declareDef ctx name ty val tw k => .declareDef ctx name ty val tw (fun u => Elab.HostMRes.bind (k u) f)
   | .tmExpr ctx ty t k => .tmExpr ctx ty t (fun e => Elab.HostMRes.bind (k e) f)
   | .lookupInductive n k => .lookupInductive n (fun v => Elab.HostMRes.bind (k v) f)
   | .tyExpr ctx ty k => .tyExpr ctx ty (fun e => Elab.HostMRes.bind (k e) f)
@@ -666,7 +664,7 @@ inductive Elab.HostM (A : Type) where
   | declareAxiom (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (k : Unit → Elab.HostM A)
   /-- Add a closed definition `name : ty := val` (in a context with no term binders). -/
   | declareDef (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
-      (k : Unit → Elab.HostM A)
+      (typeWritten : Bool) (k : Unit → Elab.HostM A)
   /-- Reflect an elaborated term into the shallow `Expr` view (without evaluating it). -/
   | tmExpr (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Expr → Elab.HostM A)
   /-- The inductive/structure view of the declaration `n`, if it is one. -/
@@ -763,7 +761,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .nextCoreDecl s k => .nextCoreDecl s (fun n => Elab.HostM.bind (k n) f)
   | .checkType ctx stx k => .checkType ctx stx (fun ty => Elab.HostM.bind (k ty) f)
   | .declareAxiom ctx name ty k => .declareAxiom ctx name ty (fun u => Elab.HostM.bind (k u) f)
-  | .declareDef ctx name ty val k => .declareDef ctx name ty val (fun u => Elab.HostM.bind (k u) f)
+  | .declareDef ctx name ty val tw k => .declareDef ctx name ty val tw (fun u => Elab.HostM.bind (k u) f)
   | .tmExpr ctx ty t k => .tmExpr ctx ty t (fun e => Elab.HostM.bind (k e) f)
   | .lookupInductive n k => .lookupInductive n (fun v => Elab.HostM.bind (k v) f)
   | .tyExpr ctx ty k => .tyExpr ctx ty (fun e => Elab.HostM.bind (k e) f)
@@ -845,7 +843,7 @@ structure Elab.Host (M : Type → Type) where
   option : String → M (Option String)
   report : Elab.Severity → String → M Unit
   declareAxiom : (ctx : Elab.Ctx) → String → Elab.Ty ctx → M Unit
-  declareDef : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty → M Unit
+  declareDef : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty → Bool → M Unit
   tmExpr : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M Expr
   lookupInductive : String → M (Option IndView)
   tyExpr : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M Expr
@@ -910,7 +908,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun k => .option k (fun v => .pure v))
     (fun sev msg => .report sev msg (fun _ => .pure ()))
     (fun ctx name ty => .declareAxiom ctx name ty (fun _ => .pure ()))
-    (fun ctx name ty val => .declareDef ctx name ty val (fun _ => .pure ()))
+    (fun ctx name ty val tw => .declareDef ctx name ty val tw (fun _ => .pure ()))
     (fun ctx ty t => .tmExpr ctx ty t (fun e => .pure e))
     (fun n => .lookupInductive n (fun v => .pure v))
     (fun ctx ty => .tyExpr ctx ty (fun e => .pure e))
@@ -1007,7 +1005,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .nextCoreDecl s k => .nextCoreDecl s (fun n => Elab.hostMOfRes (k n))
   | .checkType ctx stx k => .checkType ctx stx (fun ty => Elab.hostMOfRes (k ty))
   | .declareAxiom ctx name ty k => .declareAxiom ctx name ty (fun u => Elab.hostMOfRes (k u))
-  | .declareDef ctx name ty val k => .declareDef ctx name ty val (fun u => Elab.hostMOfRes (k u))
+  | .declareDef ctx name ty val tw k => .declareDef ctx name ty val tw (fun u => Elab.hostMOfRes (k u))
   | .tmExpr ctx ty t k => .tmExpr ctx ty t (fun e => Elab.hostMOfRes (k e))
   | .lookupInductive n k => .lookupInductive n (fun v => Elab.hostMOfRes (k v))
   | .tyExpr ctx ty k => .tyExpr ctx ty (fun e => Elab.hostMOfRes (k e))
@@ -1077,7 +1075,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .nextCoreDecl _ _ => .none
   | .checkType _ _ _ => .none
   | .declareAxiom _ _ _ k => Elab.runWith impl msgs next (k ())
-  | .declareDef _ _ _ _ k => Elab.runWith impl msgs next (k ())
+  | .declareDef _ _ _ _ _ k => Elab.runWith impl msgs next (k ())
   | .tmExpr _ _ _ _ => .none
   | .lookupInductive _ _ => .none
   | .tyExpr _ _ _ => .none
@@ -1197,10 +1195,21 @@ def Elab.checkTypeOp (ctx : Elab.Ctx) (stx : Elab.Stx) : Elab.HostM (Elab.Ty ctx
 def Elab.declareAxiomOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) : Elab.HostM Unit :=
   .declareAxiom ctx name ty (fun _ => .pure ())
 
-/-- `declareDef` as a `HostM` value: add a closed definition declaration. -/
+/-- `declareDef` as a `HostM` value: add a closed definition declaration with an
+explicit `typeWritten` flag. -/
+def Elab.declareDefMetaOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
+    (typeWritten : Bool) : Elab.HostM Unit :=
+  .declareDef ctx name ty val typeWritten (fun _ => .pure ())
+
+/-- `declareDef` as a `HostM` value: add a closed definition declaration (written type). -/
 def Elab.declareDefOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty) :
     Elab.HostM Unit :=
-  .declareDef ctx name ty val (fun _ => .pure ())
+  Elab.declareDefMetaOp ctx name ty val .true
+
+/-- `declareDef` with an inferred type. -/
+def Elab.declareDefInferredOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty) :
+    Elab.HostM Unit :=
+  Elab.declareDefMetaOp ctx name ty val .false
 
 /-- `tmType` as a `HostM` value: the fully elaborated type retained by a term. -/
 def Elab.tmTypeOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM (Elab.Ty ctx) :=
@@ -1600,24 +1609,37 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
   | .none => .pure .false
   | .some d =>
     let hasBinders := !(Elab.Stx.noArgs d.binders);
-    let typeStx := if hasBinders
-      then Elab.Stx.mkNode "term.forall"
-        [.atom 0 0 "forall", d.binders, .atom 0 0 ",", d.tyStx]
-      else d.tyStx;
+    let valStxOpt : Option Elab.Stx := match d.valStx with
+      | .some vs => if hasBinders
+          then .some (Elab.Stx.mkNode "term.fun"
+            [.atom 0 0 "fun", d.binders, .atom 0 0 "=>", vs])
+          else .some vs
+      | .none => .none;
     Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
       Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
         Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
-          Elab.HostM.bind (Elab.checkTypeOp ctx typeStx) (fun ty =>
-            match d.valStx with
-            | .some vs =>
-              let valStx := if hasBinders
-                then Elab.Stx.mkNode "term.fun"
-                  [.atom 0 0 "fun", d.binders, .atom 0 0 "=>", vs]
-                else vs;
-              Elab.HostM.bind (Elab.elabTmOp ctx valStx ty) (fun tm =>
-                Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm) (fun _ => .pure .true))
-            | .none =>
-              Elab.HostM.bind (Elab.declareAxiomOp ctx fullName ty) (fun _ => .pure .true)))))
+          if Elab.Stx.isMissing d.tyStx then
+            match valStxOpt with
+            | .none => .pure .false
+            | .some valStx =>
+              Elab.HostM.bind (Elab.checkTmOptOp ctx valStx) (fun o =>
+                match o with
+                | .none => .pure .false
+                | .some p =>
+                  Elab.HostM.bind (Elab.declareDefInferredOp ctx fullName p.1 p.2)
+                    (fun _ => .pure .true))
+          else
+            let typeStx := if hasBinders
+              then Elab.Stx.mkNode "term.forall"
+                [.atom 0 0 "forall", d.binders, .atom 0 0 ",", d.tyStx]
+              else d.tyStx;
+            Elab.HostM.bind (Elab.checkTypeOp ctx typeStx) (fun ty =>
+              match valStxOpt with
+              | .some valStx =>
+                Elab.HostM.bind (Elab.elabTmOp ctx valStx ty) (fun tm =>
+                  Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm) (fun _ => .pure .true))
+              | .none =>
+                Elab.HostM.bind (Elab.declareAxiomOp ctx fullName ty) (fun _ => .pure .true)))))
 
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/

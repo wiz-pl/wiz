@@ -2350,7 +2350,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 25 => some ("nextCoreDecl", 2)
   | 26 => some ("checkType", 3)
   | 27 => some ("declareAxiom", 4)
-  | 28 => some ("declareDef", 5)
+  | 28 => some ("declareDef", 6)
   | 29 => some ("tmExpr", 4)
   | 30 => some ("lookupInductive", 2)
   | 31 => some ("tyExpr", 3)
@@ -2444,6 +2444,13 @@ def decodeOptNat (v : RVal) : Except String (Option Nat) :=
     | .nat n => .ok (some n)
     | _ => .error "Option.some: expected a Nat"
   | _ => .error "expected an Option Nat"
+
+/-- Decode a Wiz `Bool` request argument. -/
+def decodeBoolArg (v : RVal) : Except String Bool :=
+  match v with
+  | .obj 0 fs => if fs.isEmpty then .ok false else .error "Bool.false has fields"
+  | .obj 1 fs => if fs.isEmpty then .ok true else .error "Bool.true has fields"
+  | _ => .error "expected a Bool"
 
 def encodeCtx (c : HostRef.CtxRef R) : RVal := RVal.mkHost "Elab.Ctx" c
 def encodeCoreDecl (d : HostRef.CoreDeclRef R) : RVal := RVal.mkHost "Elab.CoreDecl" d
@@ -3181,7 +3188,7 @@ def setOptionAt (h : HostEnv R) (key value : String) : Except String (HostEnv R)
 HostM environment's persistent command environment. The declaration's term context must
 have no local binders; its `levels` become the declaration's universe parameters. -/
 def declareClosed (h : HostEnv R) (c : HostRef.CtxRef R) (name : String)
-    (ty : HostRef.TyRef R) (val? : Option (HostRef.TmRef R)) (what : String) :
+    (ty : HostRef.TyRef R) (val? : Option (HostRef.TmRef R)) (typeWritten : Bool) (what : String) :
     Except String (HostEnv R) := do
   unless c.ctx.lvl == 0 do
     throw s!"{what}: the context has local variables; a core declaration must be closed"
@@ -3197,10 +3204,8 @@ def declareClosed (h : HostEnv R) (c : HostRef.CtxRef R) (name : String)
         throw s!"{what}: open metavariables or universe variables outside the context"
       pure (some val.term)
     | none => pure none
-  -- Wiz's `declareAxiom`/`declareDef` are built after elaborating the written type,
-  -- so the declaration's type is written (as in the host command elaborator).
   let d : Decl R := { name, levelParams := c.levels, type := ty.term, value := valTerm,
-                      typeWritten := true }
+                      typeWritten := typeWritten }
   match addDeclSorted h.base.globals d with
   | .error e => throw s!"{what}: {kernelRejected name e}"
   | .ok g' => pure { h with base := { h.base with globals := g' } }
@@ -3488,7 +3493,7 @@ partial def runGo (cb : HostCallbacks R)
         let c ← decodeCtx (R := R) fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
-        let ctx' ← declareClosed ctx c name ty none "declareAxiom"
+        let ctx' ← declareClosed ctx c name ty none true "declareAxiom"
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
       | 28 => do
@@ -3496,9 +3501,10 @@ partial def runGo (cb : HostCallbacks R)
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
         let val ← decodeTm fs[modeOff + 3]!
-        let ctx' ← declareClosed ctx c name ty (some val) "declareDef"
+        let typeWritten ← decodeBoolArg fs[modeOff + 4]!
+        let ctx' ← declareClosed ctx c name ty (some val) typeWritten "declareDef"
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 4]! (Wiz.Elab.mkCon 0 []))
+          (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
       | 29 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!

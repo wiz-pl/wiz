@@ -2084,6 +2084,59 @@ def checkWizRegisterCommands : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz register reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz elaborates simple definitions without a written type (inferring the type and
+marking `typeWritten := false`), including parameter binders. -/
+def checkWizInferredDefs : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (d1 d2 c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand d1;\n" ++
+    "  Elab.elabCommand d2;\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz inferred defs source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let d1 ← parse "def Probe.u (x : Nat) := x"
+  let d2 ← parse "def Probe.c := 5"
+  let c1 ← parse "#check Probe.u"
+  let c2 ← parse "#check Probe.c"
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f d1
+  let f := Wiz.apply code f d2
+  let f := Wiz.apply code f c1
+  let f := Wiz.apply code f c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("info", m1), ("info", m2)] =>
+        checkEq "Probe.u : Nat → Nat" m1
+        checkEq "Probe.c : Nat" m2
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz inferred defs reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2585,7 +2638,8 @@ def tacticGroup : Group where
     { name := "(typed witness) Wiz handles #check with pretty keepFrom metadata", run := fun _ => checkWizCheckCommand },
     { name := "(structured view) Wiz handles #print axioms via lookupAxioms", run := fun _ => checkWizPrintAxiomsCommand },
     { name := "(core decls) Wiz-declared definitions keep typeWritten for #check keepFrom", run := fun _ => checkWizDeclareDefMetadata },
-    { name := "(command state) Wiz handles register_attribute and register_option", run := fun _ => checkWizRegisterCommands }
+    { name := "(command state) Wiz handles register_attribute and register_option", run := fun _ => checkWizRegisterCommands },
+    { name := "(core decls) Wiz simple defs without a written type infer the type", run := fun _ => checkWizInferredDefs }
   ]
 
 builtin_initialize registerGroup tacticGroup
