@@ -387,6 +387,92 @@ structure CommandState (R : Type) extends CommandEnv R where
 
 instance (R : Type) : Coe (CommandState R) (CommandEnv R) := ⟨CommandState.toCommandEnv⟩
 
+/-- (11r) Normalise syntax for an unexpander: no positions, no parentheses (the
+formatter puts them where precedence needs them), and the variables of a `notation`
+(`vars`, plain identifiers in its template) as antiquotations. -/
+partial def ppNormalize (vars : List Name) : Syntax → Syntax
+  | .node _ "term.paren" #[_, t, _] => ppNormalize vars t
+  | .node _ "term.ident" #[.ident _ n] =>
+    if vars.contains n then .node {} "antiquot" #[.atom {} "$", .ident {} n]
+    else .node {} "term.ident" #[.ident {} n]
+  | .node _ k as => .node {} k (as.map (ppNormalize vars))
+  | .atom _ v => .atom {} v
+  | .ident _ n => .ident {} n
+  | .missing => .missing
+
+/-- (11r) The atoms of a `syntax` rule's items as written (`stx.atom`), in order. -/
+partial def stxAtoms : Syntax → Array String
+  | .node _ "stx.atom" as => ((as[0]?.bind Syntax.getStr?)).toArray
+  | .node _ _ as => as.foldl (· ++ stxAtoms ·) #[]
+  | _ => #[]
+
+/-- The antiquotations of syntax. -/
+partial def antiquotVars : Syntax → List Name
+  | .node _ "antiquot" as => match as[1]? with
+    | some (Syntax.ident _ x) => [x]
+    | _ => []
+  | .node _ _ as => as.toList.flatMap antiquotVars
+  | _ => []
+
+/-- (11r) An application pattern for `head`: `c $x₁ … $xₙ` as syntax, its head, and `n`. -/
+def ppAppPattern? (pat : Syntax) : Option (Option Name × Nat) :=
+  match pat with
+  | .node _ "term.app" #[f, .node _ "null" args] => match f with
+    | .node _ "term.ident" #[.ident _ c] => some (some c, args.size)
+    | .node _ "antiquot" _ => some (none, args.size)
+    | _ => none
+  | .node _ "term.ident" #[.ident _ c] => some (some c, 0)
+  | .node _ "antiquot" _ => some (none, 0)
+  | _ => none
+
+/-- (11r) A macro rule read backwards, when its template is a constant applied to
+arguments (`notation:65 a " + " b => Add.add a b`, `- $x => Neg.neg $x`) and every
+variable of its pattern occurs in the template: an unexpander for that constant, from
+the template back to the pattern (Lean makes these for `notation`). -/
+def invertMacroRule? (r : MacroRule) : Option UnexpanderEntry := do
+  let tmpl := ppNormalize r.vars r.template
+  let (some c, arity) ← ppAppPattern? tmpl | none
+  let pat := ppNormalize r.vars r.pattern
+  unless pat.isOfKind r.kind && r.kind.startsWith "term." do none
+  let tv := antiquotVars tmpl
+  unless (antiquotVars pat).all tv.contains do none
+  pure { head := c, arity, how := .rule tmpl pat }
+
+/-- (11r) Make the pretty printer's table (`Globals.pp`) from the macro rules, the declared
+unexpanders and the grammar; the `pp.notation` option stays as it is. Procedural
+unexpanders run in the interpreter, on code compiled once, on first use. -/
+def CommandState.refreshPP (s : CommandState R) : CommandState R :=
+  let fromMacros := s.macros.reverse.filterMap invertMacroRule?
+  let entries := fromMacros ++ s.ppUser.reverse
+  let unexpanders := entries.foldl (init := ({} : Std.HashMap Name (List UnexpanderEntry))) fun m e =>
+    m.insert e.head (e :: m.getD e.head [])
+  let formats := s.tables.cats.fold (init := ({} : Std.HashMap Name PPFormat)) fun m c cat =>
+    let m := cat.leading.foldl (init := m) fun m lp =>
+      if lp.kind == "antiquot" || lp.kind.startsWith "quote." then m else
+      m.insert lp.kind { cat := c, leading := true, prec := lp.prec, p := lp.p, raw := s.rawAtoms.getD lp.kind #[] }
+    cat.trailing.foldl (init := m) fun m tp =>
+      m.insert tp.kind { cat := c, leading := false, prec := tp.prec, lhsPrec := tp.lhsPrec, p := tp.p,
+                         raw := s.rawAtoms.getD tp.kind #[] }
+  let fns := s.ppUser.filterMap fun e => match e.how with
+    | .fn f => some f
+    | _ => none
+  let g := s.globals
+  let builtins := s.builtins
+  let code : Thunk (Except String Code) := Thunk.mk fun _ =>
+    (compileReachable g builtins ("Macro.run" :: fns) (externImpls := false)).mapError toString
+  let run (f : Name) (stx : Syntax) : Option Syntax := match code.get with
+    | .ok c => match (Elab.runProcMacro c f stx 0).2 with
+      | .ok (out, _) => some out
+      | .error _ => none
+    | .error _ => none
+  let run := if fns.isEmpty then fun _ _ => none else run
+  { s with globals := { s.globals with pp := { s.globals.pp with unexpanders, formats, run } } }
+
+
+/-- Refresh the pretty-printer tables of a `CommandEnv` after a PP registry change. -/
+def CommandEnv.refreshPP (e : CommandEnv R) : CommandEnv R :=
+  (CommandState.refreshPP ({ toCommandEnv := e } : CommandState R)).toCommandEnv
+
 /-- Run a kernel entry on a declaration, with the proof markers the kernel requires
 (`Mark`) **when it asks for them**. The marking pass is a typed traversal of the whole
 term, about as much work as the kernel's own check, and most declarations need at most a
@@ -2416,6 +2502,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 91 => some ("ffiCallSig", 3)
   | 92 => some ("builtinKeys", 1)
   | 93 => some ("addBuiltinEntry", 3)
+  | 94 => some ("installUnexpanderRule", 6)
+  | 95 => some ("installUnexpanderFn", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4336,6 +4424,32 @@ partial def runGo (cb : HostCallbacks R)
         let base := { ctx.base with builtins := (key, name) :: ctx.base.builtins }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+      | 94 => do
+        let head ← HostMFfi.decodeString fs[modeOff]!
+        let arity ← match fs[modeOff + 1]! with
+          | .nat n => pure n
+          | _ => .error "installUnexpanderRule: expected a Nat arity"
+        let pat ← HostMFfi.decodeStx fs[modeOff + 2]!
+        let tmpl ← HostMFfi.decodeStx fs[modeOff + 3]!
+        let isLocal ← decodeBoolArg fs[modeOff + 4]!
+        let idx := ctx.base.ppUser.length
+        let locs := if isLocal then idx :: ctx.base.localPP else ctx.base.localPP
+        let entry : UnexpanderEntry := { head := head, arity := arity, how := .rule pat tmpl }
+        let base := { ctx.base with
+          ppUser := entry :: ctx.base.ppUser, localPP := locs }
+        runGo cb { ctx with base := base.refreshPP } code formats source mode frames
+          (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
+      | 95 => do
+        let head ← HostMFfi.decodeString fs[modeOff]!
+        let fn ← HostMFfi.decodeString fs[modeOff + 1]!
+        let isLocal ← decodeBoolArg fs[modeOff + 2]!
+        let idx := ctx.base.ppUser.length
+        let locs := if isLocal then idx :: ctx.base.localPP else ctx.base.localPP
+        let entry : UnexpanderEntry := { head := head, arity := 0, how := .fn fn }
+        let base := { ctx.base with
+          ppUser := entry :: ctx.base.ppUser, localPP := locs }
+        runGo cb { ctx with base := base.refreshPP } code formats source mode frames
+          (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
@@ -4477,87 +4591,6 @@ def runTestHandler (s : CommandState R) (handlerStx : Syntax) (output : RVal) :
           (HostMFfi.encodeSource s.source) hostM with
       | .error e => .error e
       | .ok (res, _) => decodeTestResult res
-
-/-- (11r) Normalise syntax for an unexpander: no positions, no parentheses (the
-formatter puts them where precedence needs them), and the variables of a `notation`
-(`vars`, plain identifiers in its template) as antiquotations. -/
-partial def ppNormalize (vars : List Name) : Syntax → Syntax
-  | .node _ "term.paren" #[_, t, _] => ppNormalize vars t
-  | .node _ "term.ident" #[.ident _ n] =>
-    if vars.contains n then .node {} "antiquot" #[.atom {} "$", .ident {} n]
-    else .node {} "term.ident" #[.ident {} n]
-  | .node _ k as => .node {} k (as.map (ppNormalize vars))
-  | .atom _ v => .atom {} v
-  | .ident _ n => .ident {} n
-  | .missing => .missing
-
-/-- (11r) The atoms of a `syntax` rule's items as written (`stx.atom`), in order. -/
-partial def stxAtoms : Syntax → Array String
-  | .node _ "stx.atom" as => ((as[0]?.bind Syntax.getStr?)).toArray
-  | .node _ _ as => as.foldl (· ++ stxAtoms ·) #[]
-  | _ => #[]
-
-/-- The antiquotations of syntax. -/
-partial def antiquotVars : Syntax → List Name
-  | .node _ "antiquot" as => match as[1]? with
-    | some (Syntax.ident _ x) => [x]
-    | _ => []
-  | .node _ _ as => as.toList.flatMap antiquotVars
-  | _ => []
-
-/-- (11r) An application pattern for `head`: `c $x₁ … $xₙ` as syntax, its head, and `n`. -/
-def ppAppPattern? (pat : Syntax) : Option (Option Name × Nat) :=
-  match pat with
-  | .node _ "term.app" #[f, .node _ "null" args] => match f with
-    | .node _ "term.ident" #[.ident _ c] => some (some c, args.size)
-    | .node _ "antiquot" _ => some (none, args.size)
-    | _ => none
-  | .node _ "term.ident" #[.ident _ c] => some (some c, 0)
-  | .node _ "antiquot" _ => some (none, 0)
-  | _ => none
-
-/-- (11r) A macro rule read backwards, when its template is a constant applied to
-arguments (`notation:65 a " + " b => Add.add a b`, `- $x => Neg.neg $x`) and every
-variable of its pattern occurs in the template: an unexpander for that constant, from
-the template back to the pattern (Lean makes these for `notation`). -/
-def invertMacroRule? (r : MacroRule) : Option UnexpanderEntry := do
-  let tmpl := ppNormalize r.vars r.template
-  let (some c, arity) ← ppAppPattern? tmpl | none
-  let pat := ppNormalize r.vars r.pattern
-  unless pat.isOfKind r.kind && r.kind.startsWith "term." do none
-  let tv := antiquotVars tmpl
-  unless (antiquotVars pat).all tv.contains do none
-  pure { head := c, arity, how := .rule tmpl pat }
-
-/-- (11r) Make the pretty printer's table (`Globals.pp`) from the macro rules, the declared
-unexpanders and the grammar; the `pp.notation` option stays as it is. Procedural
-unexpanders run in the interpreter, on code compiled once, on first use. -/
-def CommandState.refreshPP (s : CommandState R) : CommandState R :=
-  let fromMacros := s.macros.reverse.filterMap invertMacroRule?
-  let entries := fromMacros ++ s.ppUser.reverse
-  let unexpanders := entries.foldl (init := ({} : Std.HashMap Name (List UnexpanderEntry))) fun m e =>
-    m.insert e.head (e :: m.getD e.head [])
-  let formats := s.tables.cats.fold (init := ({} : Std.HashMap Name PPFormat)) fun m c cat =>
-    let m := cat.leading.foldl (init := m) fun m lp =>
-      if lp.kind == "antiquot" || lp.kind.startsWith "quote." then m else
-      m.insert lp.kind { cat := c, leading := true, prec := lp.prec, p := lp.p, raw := s.rawAtoms.getD lp.kind #[] }
-    cat.trailing.foldl (init := m) fun m tp =>
-      m.insert tp.kind { cat := c, leading := false, prec := tp.prec, lhsPrec := tp.lhsPrec, p := tp.p,
-                         raw := s.rawAtoms.getD tp.kind #[] }
-  let fns := s.ppUser.filterMap fun e => match e.how with
-    | .fn f => some f
-    | _ => none
-  let g := s.globals
-  let builtins := s.builtins
-  let code : Thunk (Except String Code) := Thunk.mk fun _ =>
-    (compileReachable g builtins ("Macro.run" :: fns) (externImpls := false)).mapError toString
-  let run (f : Name) (stx : Syntax) : Option Syntax := match code.get with
-    | .ok c => match (Elab.runProcMacro c f stx 0).2 with
-      | .ok (out, _) => some out
-      | .error _ => none
-    | .error _ => none
-  let run := if fns.isEmpty then fun _ _ => none else run
-  { s with globals := { s.globals with pp := { s.globals.pp with unexpanders, formats, run } } }
 
 /-- (13m) The end of an imported module: `inner` is the state after it, `outer` the
 importer's before the `import`. The module's `local` notation is dropped: its parsers

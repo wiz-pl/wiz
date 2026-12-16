@@ -159,6 +159,12 @@ inductive Elab.StxF : Bool → Type where
 def Elab.Stx : Type := Elab.StxF .true
 def Elab.StxList : Type := Elab.StxF .false
 
+/-- One validated `app_unexpander` rule: arity, normalized pattern and template. -/
+structure Elab.UnexpanderRule where
+  arity : Nat
+  pat : Elab.Stx
+  tmpl : Elab.Stx
+
 /-- The children, as a `List` an upper layer can walk. -/
 def Elab.StxList.toList : Elab.StxList → List Elab.Stx
   | .nil => .nil
@@ -604,6 +610,10 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Option Elab.FfiSig → Elab.HostMRes r) : Elab.HostMRes r
   | builtinKeys {r : Elab.Res} (k : List String → Elab.HostMRes r) : Elab.HostMRes r
   | addBuiltinEntry {r : Elab.Res} (key name : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | installUnexpanderRule {r : Elab.Res} (head : String) (arity : Nat) (pat tmpl : Elab.Stx)
+      (local : Bool) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | installUnexpanderFn {r : Elab.Res} (head fn : String) (local : Bool)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -697,6 +707,10 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .ffiCallSig ctx ty k => .ffiCallSig ctx ty (fun o => Elab.HostMRes.bind (k o) f)
   | .builtinKeys k => .builtinKeys (fun ks => Elab.HostMRes.bind (k ks) f)
   | .addBuiltinEntry key name k => .addBuiltinEntry key name (fun u => Elab.HostMRes.bind (k u) f)
+  | .installUnexpanderRule head arity pat tmpl local k =>
+    .installUnexpanderRule head arity pat tmpl local (fun u => Elab.HostMRes.bind (k u) f)
+  | .installUnexpanderFn head fn local k =>
+    .installUnexpanderFn head fn local (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -919,6 +933,11 @@ inductive Elab.HostM (A : Type) where
   | builtinKeys (k : List String → Elab.HostM A)
   /-- Prepend a builtin entry `(key, name)` without touching the kernel globals. -/
   | addBuiltinEntry (key name : String) (k : Unit → Elab.HostM A)
+  /-- Install one `app_unexpander` rule entry. -/
+  | installUnexpanderRule (head : String) (arity : Nat) (pat tmpl : Elab.Stx) (local : Bool)
+      (k : Unit → Elab.HostM A)
+  /-- Install one procedural `attribute [app_unexpander]` entry. -/
+  | installUnexpanderFn (head fn : String) (local : Bool) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1011,6 +1030,10 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .ffiCallSig ctx ty k => .ffiCallSig ctx ty (fun o => Elab.HostM.bind (k o) f)
   | .builtinKeys k => .builtinKeys (fun ks => Elab.HostM.bind (k ks) f)
   | .addBuiltinEntry key name k => .addBuiltinEntry key name (fun u => Elab.HostM.bind (k u) f)
+  | .installUnexpanderRule head arity pat tmpl local k =>
+    .installUnexpanderRule head arity pat tmpl local (fun u => Elab.HostM.bind (k u) f)
+  | .installUnexpanderFn head fn local k =>
+    .installUnexpanderFn head fn local (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1123,6 +1146,8 @@ structure Elab.Host (M : Type → Type) where
   ffiCallSig : (ctx : Elab.Ctx) → Elab.Ty ctx → M (Option Elab.FfiSig)
   builtinKeys : M (List String)
   addBuiltinEntry : String → String → M Unit
+  installUnexpanderRule : String → Nat → Elab.Stx → Elab.Stx → Bool → M Unit
+  installUnexpanderFn : String → String → Bool → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1218,6 +1243,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx ty => .ffiCallSig ctx ty (fun o => .pure o))
     (.builtinKeys (fun ks => .pure ks))
     (fun key name => .addBuiltinEntry key name (fun _ => .pure ()))
+    (fun head arity pat tmpl local => .installUnexpanderRule head arity pat tmpl local (fun _ => .pure ()))
+    (fun head fn local => .installUnexpanderFn head fn local (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1347,6 +1374,10 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .ffiCallSig ctx ty k => .ffiCallSig ctx ty (fun o => Elab.hostMOfRes (k o))
   | .builtinKeys k => .builtinKeys (fun ks => Elab.hostMOfRes (k ks))
   | .addBuiltinEntry key name k => .addBuiltinEntry key name (fun u => Elab.hostMOfRes (k u))
+  | .installUnexpanderRule head arity pat tmpl local k =>
+    .installUnexpanderRule head arity pat tmpl local (fun u => Elab.hostMOfRes (k u))
+  | .installUnexpanderFn head fn local k =>
+    .installUnexpanderFn head fn local (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1456,6 +1487,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .ffiCallSig _ _ _ => .none
   | .builtinKeys _ => .none
   | .addBuiltinEntry _ _ _ => .none
+  | .installUnexpanderRule _ _ _ _ _ _ => .none
+  | .installUnexpanderFn _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1778,6 +1811,15 @@ def Elab.builtinKeysOp : Elab.HostM (List String) :=
 /-- `addBuiltinEntry` as a `HostM` value. -/
 def Elab.addBuiltinEntryOp (key name : String) : Elab.HostM Unit :=
   .addBuiltinEntry key name (fun _ => .pure ())
+
+/-- `installUnexpanderRule` as a `HostM` value. -/
+def Elab.installUnexpanderRuleOp (head : String) (arity : Nat) (pat tmpl : Elab.Stx)
+    (local : Bool) : Elab.HostM Unit :=
+  .installUnexpanderRule head arity pat tmpl local (fun _ => .pure ())
+
+/-- `installUnexpanderFn` as a `HostM` value. -/
+def Elab.installUnexpanderFnOp (head fn : String) (local : Bool) : Elab.HostM Unit :=
+  .installUnexpanderFn head fn local (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -2137,11 +2179,120 @@ def Elab.Stx.optNatOr (s : Elab.Stx) (default : Nat) : Nat :=
     | .some n => n
     | .none => default
 
+/-- Normalize syntax for an unexpander: strip positions and parentheses. -/
+partial def Elab.Stx.normalizePP (s : Elab.Stx) : Elab.Stx :=
+  if Elab.Stx.isOfKind s "term.paren" then
+    Elab.Stx.normalizePP (Elab.Stx.arg s 1)
+  else match s with
+    | .node _ _ k _ =>
+      Elab.Stx.mkNode k (Text.List.map Elab.Stx.normalizePP (Elab.Stx.args s))
+    | .atom _ _ v => .atom 0 0 v
+    | .ident _ _ v => .ident 0 0 v
+    | .missing => .missing
+
+/-- The explicit argument count of an unexpander pattern `$_ $x …` (or `$_`). -/
+def Elab.Stx.appPatternArity (pat : Elab.Stx) : Option Nat :=
+  if Elab.Stx.isOfKind pat "term.app" then
+    let f := Elab.Stx.arg pat 0;
+    let args := Elab.Stx.arg pat 1;
+    if !(Elab.Stx.isOfKind args "null") then .none
+    else if Elab.Stx.isOfKind f "term.ident" then
+      match Elab.Stx.identNameOpt f with
+      | .some _ => .some (List.length (Elab.Stx.args args))
+      | .none => .none
+    else if Elab.Stx.isOfKind f "antiquot" then .some (List.length (Elab.Stx.args args))
+    else .none
+  else if Elab.Stx.isOfKind pat "term.ident" then
+    match Elab.Stx.identNameOpt pat with
+    | .some _ => .some 0
+    | .none => .none
+  else if Elab.Stx.isOfKind pat "antiquot" then .some 0
+  else .none
+
+/-- Validate and collect the alternatives of an `app_unexpander` declaration. -/
+partial def Elab.collectUnexpanderRules (head : String) (alts : List Elab.Stx) :
+    Elab.Result (List Elab.UnexpanderRule) :=
+  match alts with
+  | .nil => .ok .nil
+  | .cons alt rest =>
+    let lhs := Elab.Stx.arg (Elab.Stx.arg alt 1) 0;
+    let rhs := Elab.Stx.arg alt 3;
+    if !(Bool.and (Elab.Stx.isOfKind lhs "quote.term")
+        (Elab.Stx.isOfKind rhs "quote.term")) then
+      .error "an unexpander rule is `| `(term| pattern) => `(term| notation)`"
+    else
+      let pat := Elab.Stx.normalizePP (Elab.Stx.arg lhs 3);
+      match Elab.Stx.appPatternArity pat with
+      | .none => .error "an unexpander's pattern is an application `$_ $x …` (or `$_`)"
+      | .some arity =>
+        let pat2 := if Elab.Stx.isOfKind pat "term.app" then
+            Elab.Stx.mkNode "term.app"
+              [Elab.Stx.mkNode "term.ident" [.ident 0 0 head], Elab.Stx.arg pat 1]
+          else Elab.Stx.mkNode "term.ident" [.ident 0 0 head];
+        let tmpl := Elab.Stx.normalizePP (Elab.Stx.arg rhs 3);
+        match Elab.collectUnexpanderRules head rest with
+        | .error e => .error e
+        | .ok rs => .ok (.cons (Elab.UnexpanderRule.mk arity pat2 tmpl) rs)
+
+/-- Install collected unexpander rules in reverse so the first alternative is tried first. -/
+partial def Elab.installUnexpanderRules (head : String) (rules : List Elab.UnexpanderRule)
+    (local : Bool) : Elab.HostM Unit :=
+  match rules with
+  | .nil => .pure ()
+  | .cons r rest =>
+    Elab.HostM.bind (Elab.installUnexpanderRules head rest local) (fun _ =>
+      Elab.HostM.bind (Elab.installUnexpanderRuleOp head r.arity r.pat r.tmpl local)
+        (fun _ => .pure ()))
+
+/-- Elaborate `app_unexpander` and `attribute [app_unexpander c] f` in Wiz. -/
+def Elab.elabSimpleUnexpanderAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
+  if Elab.Stx.isOfKind cmd "command.appUnexpander" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some raw =>
+      Elab.HostM.bind (Elab.resolveNameOp raw) (fun res =>
+        let head := match res with
+          | .some x => x
+          | .none => raw;
+        match Elab.collectUnexpanderRules head (Elab.Stx.args (Elab.Stx.arg cmd 2)) with
+        | .error msg => Elab.reportErrorHandled msg
+        | .ok rules =>
+          Elab.HostM.bind (Elab.installUnexpanderRules head rules local)
+            (fun _ => .pure .true))
+  else if Elab.Stx.isOfKind cmd "command.attrUnexpander" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
+    | .none => .pure .false
+    | .some c0 =>
+      match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
+      | .none => .pure .false
+      | .some f =>
+        Elab.HostM.bind (Elab.resolveNameOp c0) (fun res =>
+          let c := match res with
+            | .some x => x
+            | .none => c0;
+          Elab.HostM.bind (Elab.checkHandlerType f "Macro") (fun err =>
+            match err with
+            | .some msg =>
+              Elab.reportErrorHandled
+                (String.append f (String.append " is not an unexpander (a `Syntax → MacroM Syntax`): " msg))
+            | .none =>
+              Elab.HostM.bind (Elab.lookupOp c) (fun dOpt =>
+                match dOpt with
+                | .none => Elab.reportErrorHandled (String.append "unknown constant " c)
+                | .some _ =>
+                  Elab.HostM.bind (Elab.installUnexpanderFnOp c f local)
+                    (fun _ => .pure .true))))
+  else .pure .false
+
 /-- Elaborate a generic `attribute [name args] target` command in Wiz for no-op,
 `inline` and `term_elab` attributes, plus `match_pattern`, `default_instance` and
 `binop`; other attributes/shapes fall back to the host. -/
 def Elab.elabSimpleAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
-  if Elab.Stx.isOfKind cmd "command.attrHint" then
+  if Elab.Stx.isOfKind cmd "command.appUnexpander" then
+    Elab.elabSimpleUnexpanderAs cmd local
+  else if Elab.Stx.isOfKind cmd "command.attrUnexpander" then
+    Elab.elabSimpleUnexpanderAs cmd local
+  else if Elab.Stx.isOfKind cmd "command.attrHint" then
     match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
     | .none => .pure .false
     | .some raw =>
@@ -2445,6 +2596,10 @@ def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
     else if Elab.Stx.isOfKind inner "command.attrHint" then
       Elab.elabSimpleAttributeAs inner .true
     else if Elab.Stx.isOfKind inner "command.attrHintKind" then
+      Elab.elabSimpleAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.appUnexpander" then
+      Elab.elabSimpleAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrUnexpander" then
       Elab.elabSimpleAttributeAs inner .true
     else if Elab.Stx.isOfKind inner "command.registerAttribute" then
       match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
