@@ -1942,11 +1942,14 @@ def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
                 Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
     else .pure .false
 
-/-- Build `Text.Repr.repr <arg>` syntax around an argument syntax. -/
-def Elab.reprSyntax (arg : Elab.Stx) : Elab.Stx :=
+/-- Build `name <arg>` application syntax around an argument syntax. -/
+def Elab.appSyntax (name : String) (arg : Elab.Stx) : Elab.Stx :=
   Elab.Stx.mkNode "term.app"
-    [Elab.Stx.mkNode "term.ident" [.ident 0 0 "Text.Repr.repr"],
+    [Elab.Stx.mkNode "term.ident" [.ident 0 0 name],
      Elab.Stx.mkNode "null" [arg]]
+
+/-- Build `Text.Repr.repr <arg>` syntax around an argument syntax. -/
+def Elab.reprSyntax (arg : Elab.Stx) : Elab.Stx := Elab.appSyntax "Text.Repr.repr" arg
 
 /-- Elaborate a simple `#eval` command in Wiz: infer the term, resolve/elaborate its
 `Text.Repr` instance, run it (or read back Bool), and report the string. -/
@@ -2088,6 +2091,37 @@ def Elab.elabSimpleCheck (cmd : Elab.Stx) : Elab.HostM Bool :=
                       (String.append ts (String.append " : " tys)))
                     (fun _ => .pure .true)))))))
 
+/-- Elaborate a simple `#plot` command in Wiz: infer the term, check `Plot.widget`,
+elaborate its application, run it, and report the widget string. -/
+def Elab.elabSimplePlot (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.plot") then .pure .false
+  else
+    Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+      Elab.HostM.bind (Elab.checkTmResultOp ctx (Elab.Stx.arg cmd 1)) (fun tr =>
+        match tr with
+        | .error msg =>
+          Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+        | .ok _ =>
+          Elab.HostM.bind (Elab.lookupOp "Plot.widget") (fun w =>
+            match w with
+            | .none =>
+              Elab.HostM.bind (Elab.reportOp .error
+                "#plot: import Plot first (the widget renderer is Plot.widget)")
+                (fun _ => .pure .true)
+            | .some _ =>
+              Elab.HostM.bind (Elab.checkTmResultOp ctx
+                  (Elab.appSyntax "Plot.widget" (Elab.Stx.arg cmd 1))) (fun rr =>
+                match rr with
+                | .error msg =>
+                  Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                | .ok rp =>
+                  Elab.HostM.bind (Elab.runTermStringOp ctx rp.1 rp.2) (fun sr =>
+                    match sr with
+                    | .ok text =>
+                      Elab.HostM.bind (Elab.reportOp .info text) (fun _ => .pure .true)
+                    | .error msg =>
+                      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))))))
+
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
 command has a shape the Wiz path does not handle. The binders are wrapped into the type
@@ -2220,10 +2254,14 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                         match handled with
                                                         | .true => .pure ()
                                                         | .false =>
-                                                          Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                                          Elab.HostM.bind (Elab.elabSimplePlot stx) (fun handled =>
                                                             match handled with
                                                             | .true => .pure ()
-                                                            | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))
+                                                            | .false =>
+                                                              Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                                                match handled with
+                                                                | .true => .pure ()
+                                                                | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

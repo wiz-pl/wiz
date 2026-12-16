@@ -2752,6 +2752,48 @@ def checkWizIrCommand : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz ir reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `#plot` via `Plot.widget` lookup, application elaboration, and
+`runTermString`, reporting the widget string. -/
+def checkWizPlotCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Plot.widget (x : Nat) : String := \"WIZ_WIDGET: ok\"\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz plot source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "#plot 1"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f cmd
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("info", msg)] => checkEq "WIZ_WIDGET: ok" msg
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz plot reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3267,7 +3309,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports set_option errors via setOptionResult", run := fun _ => checkWizSetOptionErrors },
     { name := "(command state) Wiz handles local attribute applications", run := fun _ => checkWizLocalAttribute },
     { name := "(typed witness) Wiz handles #run via runTermIrText", run := fun _ => checkWizRunCommand },
-    { name := "(typed witness) Wiz handles #ir via declIrText", run := fun _ => checkWizIrCommand }
+    { name := "(typed witness) Wiz handles #ir via declIrText", run := fun _ => checkWizIrCommand },
+    { name := "(typed witness) Wiz handles #plot via Plot.widget runTermString", run := fun _ => checkWizPlotCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup
