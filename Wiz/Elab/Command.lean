@@ -2537,6 +2537,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 126 => some ("privateOwner", 2)
   | 127 => some ("moduleName", 1)
   | 128 => some ("installInstance", 4)
+  | 129 => some ("recordLocalInstance", 1)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4990,6 +4991,13 @@ partial def runGo (cb : HostCallbacks R)
           instances := ctx.base.instances.push { name := name, cls := cls, priority := priority } }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 129 => do
+        unless !ctx.base.instances.isEmpty do
+          .error "Elab.HostM.recordLocalInstance: no instance has been installed"
+        let base := { ctx.base with
+          localInsts := (ctx.base.instances.size - 1) :: ctx.base.localInsts }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

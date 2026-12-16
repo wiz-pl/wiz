@@ -743,6 +743,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | moduleName {r : Elab.Res} (k : String → Elab.HostMRes r) : Elab.HostMRes r
   | installInstance {r : Elab.Res} (name cls : String) (priority : Nat)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | recordLocalInstance {r : Elab.Res} (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -895,6 +896,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .moduleName k => .moduleName (fun m => Elab.HostMRes.bind (k m) f)
   | .installInstance name cls priority k =>
     .installInstance name cls priority (fun u => Elab.HostMRes.bind (k u) f)
+  | .recordLocalInstance k =>
+    .recordLocalInstance (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1198,6 +1201,8 @@ inductive Elab.HostM (A : Type) where
   | moduleName (k : String → Elab.HostM A)
   /-- Record an instance of class `cls` with the given priority. -/
   | installInstance (name cls : String) (priority : Nat) (k : Unit → Elab.HostM A)
+  /-- Record the most recently installed instance as local to the current module. -/
+  | recordLocalInstance (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1349,6 +1354,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .moduleName k => .moduleName (fun m => Elab.HostM.bind (k m) f)
   | .installInstance name cls priority k =>
     .installInstance name cls priority (fun u => Elab.HostM.bind (k u) f)
+  | .recordLocalInstance k =>
+    .recordLocalInstance (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1496,6 +1503,7 @@ structure Elab.Host (M : Type → Type) where
   privateOwner : String → M (Option String)
   moduleName : M String
   installInstance : String → String → Nat → M Unit
+  recordLocalInstance : M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1631,6 +1639,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun n => .privateOwner n (fun o => .pure o))
     (Elab.HostM.moduleName (fun m => .pure m))
     (fun name cls priority => .installInstance name cls priority (fun _ => .pure ()))
+    (Elab.HostM.recordLocalInstance (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1819,6 +1828,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .moduleName k => .moduleName (fun m => Elab.hostMOfRes (k m))
   | .installInstance name cls priority k =>
     .installInstance name cls priority (fun u => Elab.hostMOfRes (k u))
+  | .recordLocalInstance k =>
+    .recordLocalInstance (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1963,6 +1974,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .privateOwner _ _ => .none
   | .moduleName _ => .none
   | .installInstance _ _ _ _ => .none
+  | .recordLocalInstance _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2438,6 +2450,10 @@ def Elab.moduleNameOp : Elab.HostM String :=
 /-- `installInstance` as a `HostM` value. -/
 def Elab.installInstanceOp (name cls : String) (priority : Nat) : Elab.HostM Unit :=
   .installInstance name cls priority (fun _ => .pure ())
+
+/-- `recordLocalInstance` as a `HostM` value. -/
+def Elab.recordLocalInstanceOp : Elab.HostM Unit :=
+  .recordLocalInstance (fun _ => .pure ())
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -5027,12 +5043,9 @@ def Elab.instanceValueStx (isWhere : Bool) (typeStx body : Elab.Stx) :
   else if Elab.Stx.isMissing body then .pure .none
   else .pure (.some body)
 
-/-- Elaborate `instance` commands in Wiz when the type is a class application and the
-value is either explicit or a well-formed `where` field list. Falls back to the host
-for malformed shapes, duplicate names, or non-class types. -/
-def Elab.elabSimpleInstance (cmd : Elab.Stx) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind cmd "command.instance") then .pure .false
-  else
+/-- Elaborate one concrete `instance` command, optionally marking it private or local. -/
+def Elab.elabSimpleInstanceCore (cmd : Elab.Stx) (markPrivate localInst : Bool) :
+    Elab.HostM Bool :=
     let priority := Elab.Stx.optNatOr (Elab.Stx.arg (Elab.Stx.arg cmd 1) 3) 1000;
     let given := Elab.Stx.identNameOpt (Elab.Stx.arg cmd 2);
     let bindersNode := Elab.Stx.arg cmd 3;
@@ -5088,7 +5101,34 @@ def Elab.elabSimpleInstance (cmd : Elab.Stx) : Elab.HostM Bool :=
                                       (Elab.declareDefOp ctx name ty tm) (fun _ =>
                                       Elab.HostM.bind
                                         (Elab.installInstanceOp name cls priority)
-                                        (fun _ => .pure .true)))))))))))
+                                        (fun _ =>
+                                          if markPrivate then
+                                            Elab.HostM.bind
+                                              (Elab.markPrivateOnlyOp (.cons name .nil))
+                                              (fun _ => .pure .true)
+                                          else if localInst then
+                                            Elab.HostM.bind Elab.recordLocalInstanceOp
+                                              (fun _ => .pure .true)
+                                          else .pure .true)))))))))))
+
+/-- Elaborate `instance` commands (including `private`/`local` wrappers) in Wiz when
+the type is a class application and the value is explicit or a well-formed `where`
+field list. Falls back to the host for malformed shapes, duplicate names, or non-class
+types. -/
+def Elab.elabSimpleInstance (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if Elab.Stx.isOfKind cmd "command.instance" then
+    Elab.elabSimpleInstanceCore cmd .false .false
+  else if Elab.Stx.isOfKind cmd "command.private" then
+    let inner := Elab.Stx.arg cmd 1;
+    if Elab.Stx.isOfKind inner "command.instance" then
+      Elab.elabSimpleInstanceCore inner .true .false
+    else .pure .false
+  else if Elab.Stx.isOfKind cmd "command.local" then
+    let inner := Elab.Stx.arg cmd 1;
+    if Elab.Stx.isOfKind inner "command.instance" then
+      Elab.elabSimpleInstanceCore inner .false .true
+    else .pure .false
+  else .pure .false
 
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. -/

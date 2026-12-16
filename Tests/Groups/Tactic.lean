@@ -4314,6 +4314,71 @@ def checkWizInstanceCommands : IO Unit := do
       checkEq (some 1) ((hs.base.globals.find? "Probe.boxPoly").map (·.levelParams.length))
     | _ => throw (IO.userError s!"wiz instance reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `private instance` (marking the declaration private without renaming)
+and `local instance` (recording the new instance index in `localInsts`). -/
+def checkWizInstanceWrappers : IO Unit := do
+  let src := "import Elab\n" ++
+    "class Probe.C (A : Type) where\n  val : Nat\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz instance wrapper source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "private instance Probe.privC : Probe.C Nat where\n  val := 2",
+    "local instance Probe.locC : Probe.C Bool := Probe.C.mk 3"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let e := st.toCommandEnv
+  let base := { e with module := "InstWrap", globals := { e.globals with module := "InstWrap" } }
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.globals.contains "Probe.privC") "private instance not declared"
+      check (hs.base.globals.contains "Probe.locC") "local instance not declared"
+      check (hs.base.globals.privates.get? "Probe.privC" == some "InstWrap")
+        "private instance not marked private"
+      match hs.base.globals.privates.get? "Probe.locC" with
+      | none => pure ()
+      | some _ => throw (IO.userError "local instance unexpectedly marked private")
+      check (hs.base.instances.any fun i =>
+        i.name == "Probe.privC" && i.cls == "Probe.C" && i.priority == 1000)
+        "private instance not registered"
+      check (hs.base.instances.any fun i =>
+        i.name == "Probe.locC" && i.cls == "Probe.C" && i.priority == 1000)
+        "local instance not registered"
+      match hs.base.localInsts with
+      | idx :: _ => checkEq (base.instances.size + 1) idx
+      | [] => throw (IO.userError "local instance index not recorded")
+    | _ => throw (IO.userError s!"wiz instance wrapper reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4852,7 +4917,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles private foreign_type and namespace qualification", run := fun _ => checkWizPrivateForeignType },
     { name := "(command state) Wiz handles private side commands", run := fun _ => checkWizPrivateSideCommands },
     { name := "(command state) Wiz handles native implemented_by representations", run := fun _ => checkWizNativeImplementedBy },
-    { name := "(command state) Wiz handles instance commands", run := fun _ => checkWizInstanceCommands }
+    { name := "(command state) Wiz handles instance commands", run := fun _ => checkWizInstanceCommands },
+    { name := "(command state) Wiz handles private and local instance wrappers", run := fun _ => checkWizInstanceWrappers }
   ]
 
 builtin_initialize registerGroup tacticGroup
