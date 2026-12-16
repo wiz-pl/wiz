@@ -2519,6 +2519,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 108 => some ("tyHead", 3)
   | 109 => some ("tyTypeArg", 4)
   | 110 => some ("lookupForeignType", 2)
+  | 111 => some ("installMacroRule", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4724,6 +4725,16 @@ partial def runGo (cb : HostCallbacks R)
         let fin := (ctx.base.foreignTypes.find? (·.1 == n)).map (·.2)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! (encodeOptString fin))
+      | 111 => do
+        let pat ← HostMFfi.decodeStx fs[modeOff]!
+        let tmpl ← HostMFfi.decodeStx fs[modeOff + 1]!
+        let rule : MacroRule :=
+          { kind := pat.kind, pattern := pat, template := tmpl,
+            site := pat.info, module := ctx.base.module }
+        let base := { ctx.base with macros := rule :: ctx.base.macros }
+        let base := base.refreshPP
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

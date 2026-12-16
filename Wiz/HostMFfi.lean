@@ -68,6 +68,7 @@ when their requests get a consumer).
                   103 lookupDeclTyAtLevels | 104 typeShape | 105 installImplementation
                   106 markPrivateDecls
                   107 tyPiView | 108 tyHead | 109 tyTypeArg | 110 lookupForeignType
+                  111 installMacroRule
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

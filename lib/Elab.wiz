@@ -679,6 +679,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | tyTypeArg {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (index : Nat)
       (k : Option (Elab.Ty ctx) → Elab.HostMRes r) : Elab.HostMRes r
   | lookupForeignType {r : Elab.Res} (n : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | installMacroRule {r : Elab.Res} (pattern template : Elab.Stx)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -797,6 +799,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .tyHead ctx ty k => .tyHead ctx ty (fun h => Elab.HostMRes.bind (k h) f)
   | .tyTypeArg ctx ty i k => .tyTypeArg ctx ty i (fun o => Elab.HostMRes.bind (k o) f)
   | .lookupForeignType n k => .lookupForeignType n (fun o => Elab.HostMRes.bind (k o) f)
+  | .installMacroRule pattern template k =>
+    .installMacroRule pattern template (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1058,6 +1062,8 @@ inductive Elab.HostM (A : Type) where
       (k : Option (Elab.Ty ctx) → Elab.HostM A)
   /-- The finalizer registered for a foreign pointer type, if it is one. -/
   | lookupForeignType (n : String) (k : Option String → Elab.HostM A)
+  /-- Install one syntax-rule macro `(pattern, template)`. -/
+  | installMacroRule (pattern template : Elab.Stx) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1175,6 +1181,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .tyHead ctx ty k => .tyHead ctx ty (fun h => Elab.HostM.bind (k h) f)
   | .tyTypeArg ctx ty i k => .tyTypeArg ctx ty i (fun o => Elab.HostM.bind (k o) f)
   | .lookupForeignType n k => .lookupForeignType n (fun o => Elab.HostM.bind (k o) f)
+  | .installMacroRule pattern template k =>
+    .installMacroRule pattern template (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1304,6 +1312,7 @@ structure Elab.Host (M : Type → Type) where
   tyHead : (ctx : Elab.Ctx) → Elab.Ty ctx → M Elab.TyHead
   tyTypeArg : (ctx : Elab.Ctx) → Elab.Ty ctx → Nat → M (Option (Elab.Ty ctx))
   lookupForeignType : String → M (Option String)
+  installMacroRule : Elab.Stx → Elab.Stx → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1417,6 +1426,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx ty => .tyHead ctx ty (fun h => .pure h))
     (fun ctx ty i => .tyTypeArg ctx ty i (fun o => .pure o))
     (fun n => .lookupForeignType n (fun o => .pure o))
+    (fun pattern template => .installMacroRule pattern template (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1571,6 +1581,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .tyHead ctx ty k => .tyHead ctx ty (fun h => Elab.hostMOfRes (k h))
   | .tyTypeArg ctx ty i k => .tyTypeArg ctx ty i (fun o => Elab.hostMOfRes (k o))
   | .lookupForeignType n k => .lookupForeignType n (fun o => Elab.hostMOfRes (k o))
+  | .installMacroRule pattern template k =>
+    .installMacroRule pattern template (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1697,6 +1709,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .tyHead _ _ _ => .none
   | .tyTypeArg _ _ _ _ => .none
   | .lookupForeignType _ _ => .none
+  | .installMacroRule _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2092,6 +2105,10 @@ def Elab.tyTypeArgOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (index : Nat) :
 /-- `lookupForeignType` as a `HostM` value. -/
 def Elab.lookupForeignTypeOp (n : String) : Elab.HostM (Option String) :=
   .lookupForeignType n (fun o => .pure o)
+
+/-- `installMacroRule` as a `HostM` value. -/
+def Elab.installMacroRuleOp (pattern template : Elab.Stx) : Elab.HostM Unit :=
+  .installMacroRule pattern template (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -3746,6 +3763,26 @@ def Elab.elabSimpleExtern (cmd : Elab.Stx) : Elab.HostM Bool :=
                           Elab.externFinish ctx0 ty0 name cname header native params
                             .false tail))))))
 
+partial def Elab.installMacroRules (alts : List Elab.Stx) : Elab.HostM Bool :=
+  match alts with
+  | .nil => .pure .true
+  | .cons alt rest =>
+    let lhs := Elab.Stx.arg (Elab.Stx.arg alt 1) 0;
+    let rhs := Elab.Stx.arg alt 3;
+    if Bool.and (Text.String.startsWith (Elab.Stx.kind lhs) "quote.")
+        (Text.String.startsWith (Elab.Stx.kind rhs) "quote.") then
+      let pattern := Elab.Stx.arg lhs 3;
+      let tmpl := Elab.Stx.arg rhs 3;
+      Elab.HostM.bind (Elab.installMacroRuleOp pattern tmpl)
+        (fun _ => Elab.installMacroRules rest)
+    else
+      Elab.reportErrorHandled "a macro rule is `| `(cat| pattern) => `(cat| template)`"
+
+/-- Elaborate `macro_rules` commands in Wiz. -/
+def Elab.elabSimpleMacroRules (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.macroRules") then .pure .false
+  else Elab.installMacroRules (Elab.Stx.args (Elab.Stx.arg cmd 1))
+
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/
 partial def Elab.declareCores (s : Elab.CoreDeclStream) : Elab.HostM Unit :=
@@ -3814,7 +3851,11 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                             match handled with
                                             | .true => .pure ()
                                             | .false =>
-                                              Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
+                                              Elab.HostM.bind (Elab.elabSimpleMacroRules stx) (fun handled =>
+                                                match handled with
+                                                | .true => .pure ()
+                                                | .false =>
+                                                  Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
                                         match handled with
                                         | .true => .pure ()
                                         | .false =>
@@ -3865,7 +3906,7 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                   Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))
+                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

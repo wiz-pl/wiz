@@ -3727,6 +3727,62 @@ def checkWizExternCommand : IO Unit := do
       check (!hs.base.globals.contains "Probe.c_cb2") "failed extern declared Probe.c_cb2"
     | _ => throw (IO.userError s!"wiz extern reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `macro_rules` commands via the installMacroRule primitive,
+validating quote patterns/templates and reporting malformed rules. -/
+def checkWizMacroRules : IO Unit := do
+  let src := "import Elab\n" ++
+    "syntax (name := probe) \"probeMacro!\" : term\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz macro_rules source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "macro_rules\n  | `(term| probeMacro!) => `(term| 42)",
+    "macro_rules\n  | 5 => 6"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1)] =>
+        checkEq "a macro rule is `| `(cat| pattern) => `(cat| template)`" m1
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      checkEq (base.macros.length + 1) hs.base.macros.length
+      match hs.base.macros with
+      | r :: _ =>
+        check (r.kind == "term.probe") s!"macro rule kind wrong: {r.kind}"
+        check (r.pattern.kind == "term.probe") "macro rule pattern wrong"
+      | [] => throw (IO.userError "macro rule not installed")
+    | _ => throw (IO.userError s!"wiz macro_rules reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4256,7 +4312,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles lint-set and lint commands", run := fun _ => checkWizLintCommands },
     { name := "(command state) Wiz handles implemented_by attributes", run := fun _ => checkWizImplementedBy },
     { name := "(command state) Wiz handles private simple declarations", run := fun _ => checkWizPrivateCommand },
-    { name := "(command state) Wiz handles extern commands", run := fun _ => checkWizExternCommand }
+    { name := "(command state) Wiz handles extern commands", run := fun _ => checkWizExternCommand },
+    { name := "(command state) Wiz handles macro_rules commands", run := fun _ => checkWizMacroRules }
   ]
 
 builtin_initialize registerGroup tacticGroup
