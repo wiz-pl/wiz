@@ -2411,6 +2411,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 86 => some ("installMatchPattern", 2)
   | 87 => some ("markDefaultInstance", 3)
   | 88 => some ("markBinop", 2)
+  | 89 => some ("isConstructor", 2)
+  | 90 => some ("registerSimpLemma", 6)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4238,6 +4240,27 @@ partial def runGo (cb : HostCallbacks R)
         runGo cb { ctx with base := { ctx.base with classes := classes } }
           code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 89 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let answer := HostMFfi.encBool ((ctorInfo? ctx.base.globals n).isSome)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 90 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let prio ← match fs[modeOff + 1]! with
+          | .nat n => pure n
+          | _ => .error "registerSimpLemma: expected a Nat priority"
+        let hint ← decodeBoolArg fs[modeOff + 2]!
+        let kind ← HostMFfi.decodeString fs[modeOff + 3]!
+        let isLocal ← decodeBoolArg fs[modeOff + 4]!
+        let idx := ctx.base.simpLemmas.length
+        let locs := if isLocal then idx :: ctx.base.localSimps else ctx.base.localSimps
+        let lemma : SimpLemma :=
+          { name := name, priority := prio, rtl := false, hint := hint, kind := kind }
+        let base := { ctx.base with
+          simpLemmas := lemma :: ctx.base.simpLemmas, localSimps := locs }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

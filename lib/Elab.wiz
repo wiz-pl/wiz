@@ -590,6 +590,9 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | installMatchPattern {r : Elab.Res} (n : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | markDefaultInstance {r : Elab.Res} (name : String) (prio : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | markBinop {r : Elab.Res} (cname : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | isConstructor {r : Elab.Res} (n : String) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
+  | registerSimpLemma {r : Elab.Res} (name : String) (prio : Nat) (hint : Bool) (kind : String)
+      (local : Bool) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -677,6 +680,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .markDefaultInstance name prio k =>
     .markDefaultInstance name prio (fun u => Elab.HostMRes.bind (k u) f)
   | .markBinop cname k => .markBinop cname (fun u => Elab.HostMRes.bind (k u) f)
+  | .isConstructor n k => .isConstructor n (fun b => Elab.HostMRes.bind (k b) f)
+  | .registerSimpLemma name prio hint kind local k =>
+    .registerSimpLemma name prio hint kind local (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -888,6 +894,11 @@ inductive Elab.HostM (A : Type) where
   | markDefaultInstance (name : String) (prio : Nat) (k : Unit → Elab.HostM A)
   /-- Mark class `cname` as a `binop` class. -/
   | markBinop (cname : String) (k : Unit → Elab.HostM A)
+  /-- Whether declaration `n` is a constructor of an inductive type. -/
+  | isConstructor (n : String) (k : Bool → Elab.HostM A)
+  /-- Register a `[simp]`/`[hint]` lemma entry. -/
+  | registerSimpLemma (name : String) (prio : Nat) (hint : Bool) (kind : String) (local : Bool)
+      (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -974,6 +985,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .markDefaultInstance name prio k =>
     .markDefaultInstance name prio (fun u => Elab.HostM.bind (k u) f)
   | .markBinop cname k => .markBinop cname (fun u => Elab.HostM.bind (k u) f)
+  | .isConstructor n k => .isConstructor n (fun b => Elab.HostM.bind (k b) f)
+  | .registerSimpLemma name prio hint kind local k =>
+    .registerSimpLemma name prio hint kind local (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1081,6 +1095,8 @@ structure Elab.Host (M : Type → Type) where
   installMatchPattern : String → M Unit
   markDefaultInstance : String → Nat → M Unit
   markBinop : String → M Unit
+  isConstructor : String → M Bool
+  registerSimpLemma : String → Nat → Bool → String → Bool → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1171,6 +1187,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun n => .installMatchPattern n (fun _ => .pure ()))
     (fun name prio => .markDefaultInstance name prio (fun _ => .pure ()))
     (fun cname => .markBinop cname (fun _ => .pure ()))
+    (fun n => .isConstructor n (fun b => .pure b))
+    (fun name prio hint kind local => .registerSimpLemma name prio hint kind local (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1294,6 +1312,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .markDefaultInstance name prio k =>
     .markDefaultInstance name prio (fun u => Elab.hostMOfRes (k u))
   | .markBinop cname k => .markBinop cname (fun u => Elab.hostMOfRes (k u))
+  | .isConstructor n k => .isConstructor n (fun b => Elab.hostMOfRes (k b))
+  | .registerSimpLemma name prio hint kind local k =>
+    .registerSimpLemma name prio hint kind local (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1398,6 +1419,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .installMatchPattern _ _ => .none
   | .markDefaultInstance _ _ _ => .none
   | .markBinop _ _ => .none
+  | .isConstructor _ _ => .none
+  | .registerSimpLemma _ _ _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1699,6 +1722,15 @@ def Elab.markDefaultInstanceOp (name : String) (prio : Nat) : Elab.HostM Unit :=
 /-- `markBinop` as a `HostM` value. -/
 def Elab.markBinopOp (cname : String) : Elab.HostM Unit :=
   .markBinop cname (fun _ => .pure ())
+
+/-- `isConstructor` as a `HostM` value. -/
+def Elab.isConstructorOp (n : String) : Elab.HostM Bool :=
+  .isConstructor n (fun b => .pure b)
+
+/-- `registerSimpLemma` as a `HostM` value. -/
+def Elab.registerSimpLemmaOp (name : String) (prio : Nat) (hint : Bool) (kind : String)
+    (local : Bool) : Elab.HostM Unit :=
+  .registerSimpLemma name prio hint kind local (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -2062,7 +2094,87 @@ def Elab.Stx.optNatOr (s : Elab.Stx) (default : Nat) : Nat :=
 `inline` and `term_elab` attributes, plus `match_pattern`, `default_instance` and
 `binop`; other attributes/shapes fall back to the host. -/
 def Elab.elabSimpleAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
-  if Elab.Stx.isOfKind cmd "command.attrMatchPattern" then
+  if Elab.Stx.isOfKind cmd "command.attrHint" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
+    | .none => .pure .false
+    | .some raw =>
+      let prio := Elab.Stx.optNatOr (Elab.Stx.arg cmd 3) 1000;
+      Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+        let n := match resolved with
+          | .some x => x
+          | .none => raw;
+        Elab.HostM.bind (Elab.lookupOp n) (fun dOpt =>
+          match dOpt with
+          | .none =>
+            Elab.reportErrorHandled
+              (String.append "unknown declaration '" (String.append n "'"))
+          | .some d =>
+            Elab.HostM.bind (Elab.isConstructorOp n) (fun isCtor =>
+              if isCtor then
+                Elab.reportErrorHandled
+                  (String.append "'" (String.append n
+                    "' is a constructor, not a theorem: a hint must have a proof"))
+              else if Text.String.eq d.kind "axiom" then
+                Elab.reportErrorHandled
+                  (String.append "'" (String.append n
+                    "' has no definition: a hint must be a theorem, not an axiom"))
+              else
+                Elab.HostM.bind Elab.lookupSimpLemmasOp (fun lemmas =>
+                  if Text.List.any (fun e => Bool.and e.hint (Text.String.eq e.name n)) lemmas then
+                    Elab.HostM.bind (Elab.reportOp .warning
+                      (String.append "duplicate `[hint]` registration for '"
+                        (String.append n "': it is already in the hint set (kept once, at its first priority)")))
+                      (fun _ => .pure .true)
+                  else
+                    Elab.HostM.bind
+                      (Elab.registerSimpLemmaOp n prio .true "apply" local)
+                      (fun _ => .pure .true)))))
+  else if Elab.Stx.isOfKind cmd "command.attrHintKind" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
+    | .none => .pure .false
+    | .some raw =>
+      let kind := match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
+        | .some k => k
+        | .none => "apply";
+      let validKind := Bool.or (Text.String.eq kind "apply")
+        (Bool.or (Text.String.eq kind "intro") (Text.String.eq kind "elim"));
+      Elab.HostM.bind
+        (if validKind then .pure ()
+         else Elab.reportOp .error
+           (String.append "'" (String.append kind
+             "' is not a hint kind: use `apply`, `intro` or `elim`")))
+        (fun _ =>
+          Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+            let n := match resolved with
+              | .some x => x
+              | .none => raw;
+            Elab.HostM.bind (Elab.lookupOp n) (fun dOpt =>
+              match dOpt with
+              | .none =>
+                Elab.reportErrorHandled
+                  (String.append "unknown declaration '" (String.append n "'"))
+              | .some d =>
+                Elab.HostM.bind (Elab.isConstructorOp n) (fun isCtor =>
+                  if isCtor then
+                    Elab.reportErrorHandled
+                      (String.append "'" (String.append n
+                        "' is a constructor, not a theorem: a hint must have a proof"))
+                  else if Text.String.eq d.kind "axiom" then
+                    Elab.reportErrorHandled
+                      (String.append "'" (String.append n
+                        "' has no definition: a hint must be a theorem, not an axiom"))
+                  else
+                    Elab.HostM.bind Elab.lookupSimpLemmasOp (fun lemmas =>
+                      if Text.List.any (fun e => Bool.and e.hint (Text.String.eq e.name n)) lemmas then
+                        Elab.HostM.bind (Elab.reportOp .warning
+                          (String.append "duplicate `[hint]` registration for '"
+                            (String.append n "': it is already in the hint set (kept once, at its first priority)")))
+                          (fun _ => .pure .true)
+                      else
+                        Elab.HostM.bind
+                          (Elab.registerSimpLemmaOp n 1000 .true kind local)
+                          (fun _ => .pure .true))))))
+  else if Elab.Stx.isOfKind cmd "command.attrMatchPattern" then
     match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 4) with
     | .none => .pure .false
     | .some n =>
@@ -2283,6 +2395,10 @@ def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
       Elab.elabSimpleHandlerAttributeAs inner .true
     else if Elab.Stx.isOfKind inner "command.attrTactic" then
       Elab.elabSimpleHandlerAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrHint" then
+      Elab.elabSimpleAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrHintKind" then
+      Elab.elabSimpleAttributeAs inner .true
     else if Elab.Stx.isOfKind inner "command.registerAttribute" then
       match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
       | .none => .pure .false
