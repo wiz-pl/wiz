@@ -2402,6 +2402,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 77 => some ("declIrText", 2)
   | 78 => some ("linkCFile", 2)
   | 79 => some ("linkLibrary", 2)
+  | 80 => some ("checkHasType", 3)
+  | 81 => some ("registerHandler", 5)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4121,6 +4123,51 @@ partial def runGo (cb : HostCallbacks R)
           else { ctx with base := { ctx.base with linkLibs := ctx.base.linkLibs.push lib } }
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 80 => do
+        let stx ← HostMFfi.decodeStx fs[modeOff]!
+        let tyName ← HostMFfi.decodeString fs[modeOff + 1]!
+        let c : HostRef.CtxRef R := { ctx := {}, id := 0 }
+        let answer : Option String := match runSt ctx c do
+          let (_, ty) ← Elab.infer c.ctx stx
+          let expected ← evalIn c.ctx (.const tyName [])
+          unifyAt c.ctx stx expected ty
+          pure ()
+        with
+        | .ok _ => none
+        | .error e => some e.msg
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeOptString answer))
+      | 81 => do
+        let (tag, rfs) ← HostMFfi.tagOf "Elab.Registry" fs[modeOff]!
+        unless rfs.isEmpty do
+          .error s!"Elab.Registry: constructor {tag} has {rfs.size} fields, expected 0"
+        let kind ← HostMFfi.decodeString fs[modeOff + 1]!
+        let fn ← HostMFfi.decodeString fs[modeOff + 2]!
+        let isLocal ← decodeBoolArg fs[modeOff + 3]!
+        let base := ctx.base
+        let base' ← match tag with
+          | 0 =>
+            let idx := base.procMacros.length
+            let locs := if isLocal then idx :: base.localProcs else base.localProcs
+            pure { base with procMacros := (kind, fn) :: base.procMacros, localProcs := locs }
+          | 1 => pure { base with cmdMacros := (kind, fn) :: base.cmdMacros }
+          | 2 => pure { base with derivers := (kind, fn) :: base.derivers }
+          | 3 =>
+            let idx := base.tactics.length
+            let locs := if isLocal then idx :: base.localTactics else base.localTactics
+            pure { base with tactics := (kind, fn) :: base.tactics, localTactics := locs }
+          | 4 =>
+            let idx := base.termElabs.length
+            let locs := if isLocal then idx :: base.localTermElabs else base.localTermElabs
+            pure { base with termElabs := (kind, fn) :: base.termElabs, localTermElabs := locs }
+          | _ => .error s!"Elab.Registry: unknown constructor tag {tag}"
+        let more := base'.termElabs.map (·.2) ++
+          (if base'.cmdMacros.isEmpty && base'.derivers.isEmpty then []
+           else "CommandMacro.run" :: (base'.cmdMacros ++ base'.derivers).map (·.2))
+        let metaCode := mkMetaCode base'.globals base'.builtins base'.procMacros base'.tactics more
+        let base2 := { base' with metaCode := metaCode }
+        runGo cb { ctx with base := base2 } code formats source mode frames
+          (apply code fs[modeOff + 4]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

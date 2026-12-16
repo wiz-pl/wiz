@@ -572,6 +572,10 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | declIrText {r : Elab.Res} (n : String) (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
   | linkCFile {r : Elab.Res} (rel : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | linkLibrary {r : Elab.Res} (lib : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | checkHasType {r : Elab.Res} (stx : Elab.Stx) (tyName : String)
+      (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | registerHandler {r : Elab.Res} (reg : Elab.Registry) (kind fn : String) (local : Bool)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -648,6 +652,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .declIrText n k => .declIrText n (fun r => Elab.HostMRes.bind (k r) f)
   | .linkCFile rel k => .linkCFile rel (fun r => Elab.HostMRes.bind (k r) f)
   | .linkLibrary lib k => .linkLibrary lib (fun u => Elab.HostMRes.bind (k u) f)
+  | .checkHasType stx tyName k => .checkHasType stx tyName (fun e => Elab.HostMRes.bind (k e) f)
+  | .registerHandler reg kind fn local k =>
+    .registerHandler reg kind fn local (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -839,6 +846,11 @@ inductive Elab.HostM (A : Type) where
   | linkCFile (rel : String) (k : Option String → Elab.HostM A)
   /-- Record a `link_lib` library for the program (deduplicated). -/
   | linkLibrary (lib : String) (k : Unit → Elab.HostM A)
+  /-- Infer `stx` and check that it has the named global type, returning an error text. -/
+  | checkHasType (stx : Elab.Stx) (tyName : String) (k : Option String → Elab.HostM A)
+  /-- Record a Wiz handler `(kind, fn)` in `reg` (deduplicated registries use prepend). -/
+  | registerHandler (reg : Elab.Registry) (kind fn : String) (local : Bool)
+      (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -914,6 +926,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .declIrText n k => .declIrText n (fun r => Elab.HostM.bind (k r) f)
   | .linkCFile rel k => .linkCFile rel (fun r => Elab.HostM.bind (k r) f)
   | .linkLibrary lib k => .linkLibrary lib (fun u => Elab.HostM.bind (k u) f)
+  | .checkHasType stx tyName k => .checkHasType stx tyName (fun e => Elab.HostM.bind (k e) f)
+  | .registerHandler reg kind fn local k =>
+    .registerHandler reg kind fn local (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1012,6 +1027,8 @@ structure Elab.Host (M : Type → Type) where
   tmNf : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Tm ty)
   linkCFile : String → M (Option String)
   linkLibrary : String → M Unit
+  checkHasType : Elab.Stx → String → M (Option String)
+  registerHandler : Elab.Registry → String → String → Bool → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1093,6 +1110,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx ty t => .tmNf ctx ty t (fun t' => .pure t'))
     (fun rel => .linkCFile rel (fun r => .pure r))
     (fun lib => .linkLibrary lib (fun _ => .pure ()))
+    (fun stx tyName => .checkHasType stx tyName (fun e => .pure e))
+    (fun reg kind fn local => .registerHandler reg kind fn local (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1205,6 +1224,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .declIrText n k => .declIrText n (fun r => Elab.hostMOfRes (k r))
   | .linkCFile rel k => .linkCFile rel (fun r => Elab.hostMOfRes (k r))
   | .linkLibrary lib k => .linkLibrary lib (fun u => Elab.hostMOfRes (k u))
+  | .checkHasType stx tyName k => .checkHasType stx tyName (fun e => Elab.hostMOfRes (k e))
+  | .registerHandler reg kind fn local k =>
+    .registerHandler reg kind fn local (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1300,6 +1322,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .declIrText _ _ => .none
   | .linkCFile _ _ => .none
   | .linkLibrary _ _ => .none
+  | .checkHasType _ _ _ => .none
+  | .registerHandler _ _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1564,6 +1588,15 @@ def Elab.linkCFileOp (rel : String) : Elab.HostM (Option String) :=
 /-- `linkLibrary` as a `HostM` value: record a `link_lib` library. -/
 def Elab.linkLibraryOp (lib : String) : Elab.HostM Unit :=
   .linkLibrary lib (fun _ => .pure ())
+
+/-- `checkHasType` as a `HostM` value. -/
+def Elab.checkHasTypeOp (stx : Elab.Stx) (tyName : String) : Elab.HostM (Option String) :=
+  .checkHasType stx tyName (fun e => .pure e)
+
+/-- `registerHandler` as a `HostM` value. -/
+def Elab.registerHandlerOp (reg : Elab.Registry) (kind fn : String) (local : Bool) :
+    Elab.HostM Unit :=
+  .registerHandler reg kind fn local (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -1932,6 +1965,83 @@ def Elab.elabSimpleAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool
 def Elab.elabSimpleAttribute (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleAttributeAs cmd .false
 
+/-- Build the term-identifier syntax around an ident token. -/
+def Elab.identTermSyntax (s : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "term.ident" [s]
+
+/-- Check in Wiz that the term identifier `f` has the named global type. -/
+def Elab.checkHandlerType (f : String) (tyName : String) : Elab.HostM (Option String) :=
+  Elab.checkHasTypeOp (Elab.identTermSyntax (.ident 0 0 f)) tyName
+
+/-- Register a `[macro]` handler, mirroring the host's command-macro fallback. -/
+def Elab.elabRegisterMacroHandler (k f : String) (local : Bool) : Elab.HostM Bool :=
+  let asProc : Elab.HostM Bool :=
+    Elab.HostM.bind (Elab.checkHandlerType f "Macro") (fun err =>
+      match err with
+      | .none =>
+        Elab.HostM.bind (Elab.registerHandlerOp .procMacro k f local) (fun _ => .pure .true)
+      | .some msg =>
+        Elab.HostM.bind (Elab.reportOp .error
+            (String.append f (String.append " is not a macro: " msg)))
+          (fun _ => .pure .true));
+  if Text.String.startsWith k "command." then
+    Elab.HostM.bind (Elab.lookupOp "CommandMacro") (fun cm =>
+      match cm with
+      | .some _ =>
+        Elab.HostM.bind (Elab.checkHandlerType f "CommandMacro") (fun err =>
+          match err with
+          | .none =>
+            Elab.HostM.bind (Elab.registerHandlerOp .commandMacro k f local)
+              (fun _ => .pure .true)
+          | .some _ => asProc)
+      | .none => asProc)
+  else asProc
+
+/-- Elaborate simple `attribute [macro]`, `[tactic]` and `[deriver]` commands in Wiz.
+Returns `false` when the command shape is not one of these. -/
+def Elab.elabSimpleHandlerAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
+  if Elab.Stx.isOfKind cmd "command.attrMacro" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
+    | .none => .pure .false
+    | .some k =>
+      match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
+      | .none => .pure .false
+      | .some f => Elab.elabRegisterMacroHandler k f local
+  else if Elab.Stx.isOfKind cmd "command.attrTactic" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
+    | .none => .pure .false
+    | .some k =>
+      match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
+      | .none => .pure .false
+      | .some f =>
+        Elab.HostM.bind (Elab.checkHandlerType f "Tactic") (fun err =>
+          match err with
+          | .none =>
+            Elab.HostM.bind (Elab.registerHandlerOp .tactic k f local) (fun _ => .pure .true)
+          | .some msg =>
+            Elab.HostM.bind (Elab.reportOp .error
+                (String.append f (String.append " is not a tactic: " msg)))
+              (fun _ => .pure .true))
+  else if Elab.Stx.isOfKind cmd "command.attrDeriver" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
+    | .none => .pure .false
+    | .some c =>
+      match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
+      | .none => .pure .false
+      | .some f =>
+        Elab.HostM.bind (Elab.checkHandlerType f "Deriver") (fun err =>
+          match err with
+          | .none =>
+            Elab.HostM.bind (Elab.registerHandlerOp .deriver c f local) (fun _ => .pure .true)
+          | .some msg =>
+            Elab.HostM.bind (Elab.reportOp .error
+                (String.append f (String.append " is not a deriver: " msg)))
+              (fun _ => .pure .true))
+  else .pure .false
+
+def Elab.elabSimpleHandlerAttribute (cmd : Elab.Stx) : Elab.HostM Bool :=
+  Elab.elabSimpleHandlerAttributeAs cmd .false
+
 /-- Elaborate a simple `local` wrapper around `set_option`, `register_attribute`,
 or `register_option` in Wiz (recording local registration positions). -/
 def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
@@ -1942,6 +2052,10 @@ def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
       Elab.elabSimpleSetOption inner
     else if Elab.Stx.isOfKind inner "command.attr" then
       Elab.elabSimpleAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrMacro" then
+      Elab.elabSimpleHandlerAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrTactic" then
+      Elab.elabSimpleHandlerAttributeAs inner .true
     else if Elab.Stx.isOfKind inner "command.registerAttribute" then
       match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
       | .none => .pure .false
@@ -2298,7 +2412,11 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                         match handled with
                                         | .true => .pure ()
                                         | .false =>
-                                          Elab.HostM.bind (Elab.elabSimpleTerm stx) (fun handled =>
+                                          Elab.HostM.bind (Elab.elabSimpleHandlerAttribute stx) (fun handled =>
+                                            match handled with
+                                            | .true => .pure ()
+                                            | .false =>
+                                              Elab.HostM.bind (Elab.elabSimpleTerm stx) (fun handled =>
                                             match handled with
                                             | .true => .pure ()
                                             | .false =>
@@ -2325,7 +2443,7 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                   Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))
+                                                                    | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

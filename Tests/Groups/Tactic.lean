@@ -2852,6 +2852,90 @@ def checkWizLinkCommands : IO Unit := do
       checkEq #["m"] hs.base.linkLibs
     | _ => throw (IO.userError s!"wiz link reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `[macro]`, `[tactic]` and `[deriver]` handler registration via
+`checkHasType` and `registerHandler`, including `local` macro/tactic wrappers. -/
+def checkWizHandlerAttributes : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.mac : Macro := ListLit.expand\n" ++
+    "def Probe.cmd : CommandMacro := fun _ => MacroM.throw \"cmd\"\n" ++
+    "def Probe.tac : Tactic := Tactic.exact\n" ++
+    "def Probe.der : Deriver := fun _ => MacroM.throw \"der\"\n" ++
+    "def Probe.bad : Nat := 0\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 c9 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.elabCommand c8;\n" ++
+    "  Elab.elabCommand c9;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz handler attr source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "attribute [macro term.p1] Probe.mac",
+    "attribute [macro command.p2] Probe.cmd",
+    "attribute [tactic tactic.p3] Probe.tac",
+    "attribute [deriver Probe.D] Probe.der",
+    "attribute [macro term.bad] Probe.bad",
+    "attribute [tactic tactic.bad] Probe.bad",
+    "attribute [deriver Probe.E] Probe.bad",
+    "local attribute [macro term.lm] Probe.mac",
+    "local attribute [tactic tactic.lt] Probe.tac"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        unless m1.startsWith "Probe.bad is not a macro:" do
+          throw (IO.userError s!"unexpected macro error: {m1}")
+        unless m2.startsWith "Probe.bad is not a tactic:" do
+          throw (IO.userError s!"unexpected tactic error: {m2}")
+        unless m3.startsWith "Probe.bad is not a deriver:" do
+          throw (IO.userError s!"unexpected deriver error: {m3}")
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.procMacros.contains ("term.p1", "Probe.mac")) "missing proc macro"
+      check (hs.base.procMacros.contains ("term.lm", "Probe.mac")) "missing local proc macro"
+      check (hs.base.cmdMacros.contains ("command.p2", "Probe.cmd")) "missing command macro"
+      check (hs.base.tactics.contains ("tactic.p3", "Probe.tac")) "missing tactic"
+      check (hs.base.tactics.contains ("tactic.lt", "Probe.tac")) "missing local tactic"
+      check (hs.base.derivers.contains ("Probe.D", "Probe.der")) "missing deriver"
+      check (!hs.base.procMacros.any fun (k, _) => k == "term.bad") "bad macro registered"
+      check (!hs.base.tactics.any fun (k, _) => k == "tactic.bad") "bad tactic registered"
+      check (!hs.base.derivers.any fun (k, _) => k == "Probe.E") "bad deriver registered"
+      checkEq (base.localProcs.length + 1) hs.base.localProcs.length
+      checkEq (base.localTactics.length + 1) hs.base.localTactics.length
+    | _ => throw (IO.userError s!"wiz handler attr reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3369,7 +3453,8 @@ def tacticGroup : Group where
     { name := "(typed witness) Wiz handles #run via runTermIrText", run := fun _ => checkWizRunCommand },
     { name := "(typed witness) Wiz handles #ir via declIrText", run := fun _ => checkWizIrCommand },
     { name := "(typed witness) Wiz handles #plot via Plot.widget runTermString", run := fun _ => checkWizPlotCommand },
-    { name := "(command state) Wiz handles link_c and link_lib", run := fun _ => checkWizLinkCommands }
+    { name := "(command state) Wiz handles link_c and link_lib", run := fun _ => checkWizLinkCommands },
+    { name := "(command state) Wiz handles [macro]/[tactic]/[deriver] handler attributes", run := fun _ => checkWizHandlerAttributes }
   ]
 
 builtin_initialize registerGroup tacticGroup
