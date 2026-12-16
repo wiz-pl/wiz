@@ -4471,6 +4471,55 @@ def checkWizImportAndSealedErrors : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz import/sealed reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `private sealed inductive` by marking every declaration produced by the
+sealed command (seal axiom, type, constructors, recursors) private in the module. -/
+def checkWizPrivateSealed : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private sealed source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "private sealed inductive Probe.Sealed where\n  | mk : Probe.Sealed"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f arg
+  let e := st.toCommandEnv
+  let base := { e with module := "PrivSeal", globals := { e.globals with module := "PrivSeal" } }
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.globals.contains "Probe.Sealed") "sealed type missing"
+      check (hs.base.globals.contains "Probe.Sealed.mk") "sealed constructor missing"
+      let sealDecl := "Probe.Sealed.seal✝"
+      check (hs.base.builtins.contains ("seal:Probe.Sealed", sealDecl)) "seal builtin missing"
+      checkEq (some "PrivSeal") hs.base.globals.privates["Probe.Sealed"]?
+      checkEq (some "PrivSeal") hs.base.globals.privates["Probe.Sealed.mk"]?
+      checkEq (some "PrivSeal") hs.base.globals.privates[sealDecl]?
+    | _ => throw (IO.userError s!"wiz private sealed reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5012,7 +5061,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles instance commands", run := fun _ => checkWizInstanceCommands },
     { name := "(command state) Wiz handles private and local instance wrappers", run := fun _ => checkWizInstanceWrappers },
     { name := "(command state) Wiz handles private extern declarations", run := fun _ => checkWizPrivateExtern },
-    { name := "(command state) Wiz rejects stray imports and non-inductive sealed", run := fun _ => checkWizImportAndSealedErrors }
+    { name := "(command state) Wiz rejects stray imports and non-inductive sealed", run := fun _ => checkWizImportAndSealedErrors },
+    { name := "(command state) Wiz handles private sealed inductive", run := fun _ => checkWizPrivateSealed }
   ]
 
 builtin_initialize registerGroup tacticGroup

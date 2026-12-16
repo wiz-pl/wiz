@@ -2538,6 +2538,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 127 => some ("moduleName", 1)
   | 128 => some ("installInstance", 4)
   | 129 => some ("recordLocalInstance", 1)
+  | 130 => some ("declNames", 1)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4998,6 +4999,11 @@ partial def runGo (cb : HostCallbacks R)
           localInsts := (ctx.base.instances.size - 1) :: ctx.base.localInsts }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff]! (Wiz.Elab.mkCon 0 []))
+      | 130 => do
+        let answer := Elab.encodeList
+          (ctx.base.globals.order.toList.map Wiz.Elab.encodeString)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

@@ -744,6 +744,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | installInstance {r : Elab.Res} (name cls : String) (priority : Nat)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | recordLocalInstance {r : Elab.Res} (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | declNames {r : Elab.Res} (k : List String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -898,6 +899,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
     .installInstance name cls priority (fun u => Elab.HostMRes.bind (k u) f)
   | .recordLocalInstance k =>
     .recordLocalInstance (fun u => Elab.HostMRes.bind (k u) f)
+  | .declNames k => .declNames (fun ns => Elab.HostMRes.bind (k ns) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1203,6 +1205,8 @@ inductive Elab.HostM (A : Type) where
   | installInstance (name cls : String) (priority : Nat) (k : Unit → Elab.HostM A)
   /-- Record the most recently installed instance as local to the current module. -/
   | recordLocalInstance (k : Unit → Elab.HostM A)
+  /-- All declaration names in the current environment, in declaration order. -/
+  | declNames (k : List String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1356,6 +1360,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
     .installInstance name cls priority (fun u => Elab.HostM.bind (k u) f)
   | .recordLocalInstance k =>
     .recordLocalInstance (fun u => Elab.HostM.bind (k u) f)
+  | .declNames k => .declNames (fun ns => Elab.HostM.bind (k ns) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1504,6 +1509,7 @@ structure Elab.Host (M : Type → Type) where
   moduleName : M String
   installInstance : String → String → Nat → M Unit
   recordLocalInstance : M Unit
+  declNames : M (List String)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1640,6 +1646,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (Elab.HostM.moduleName (fun m => .pure m))
     (fun name cls priority => .installInstance name cls priority (fun _ => .pure ()))
     (Elab.HostM.recordLocalInstance (fun _ => .pure ()))
+    (.declNames (fun ns => .pure ns))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1830,6 +1837,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
     .installInstance name cls priority (fun u => Elab.hostMOfRes (k u))
   | .recordLocalInstance k =>
     .recordLocalInstance (fun u => Elab.hostMOfRes (k u))
+  | .declNames k => .declNames (fun ns => Elab.hostMOfRes (k ns))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1975,6 +1983,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .moduleName _ => .none
   | .installInstance _ _ _ _ => .none
   | .recordLocalInstance _ => .none
+  | .declNames _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2454,6 +2463,10 @@ def Elab.installInstanceOp (name cls : String) (priority : Nat) : Elab.HostM Uni
 /-- `recordLocalInstance` as a `HostM` value. -/
 def Elab.recordLocalInstanceOp : Elab.HostM Unit :=
   .recordLocalInstance (fun _ => .pure ())
+
+/-- `declNames` as a `HostM` value. -/
+def Elab.declNamesOp : Elab.HostM (List String) :=
+  .declNames (fun ns => .pure ns)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -4837,33 +4850,53 @@ partial def Elab.elabCommands : List Elab.Stx → Elab.HostM Unit
 
 /-- Elaborate a `sealed inductive` wrapper in Wiz: declare the private seal axiom,
 register its builtin key, and elaborate the inner inductive command. -/
+def Elab.stringListContains (n : String) (xs : List String) : Bool :=
+  Text.List.any (fun x => Text.String.eq x n) xs
+
+/-- Names in `after` that were not in `before`, preserving `after` order. -/
+def Elab.newNames (before after : List String) : List String :=
+  Text.List.foldl (fun acc n =>
+    if Elab.stringListContains n before then acc else List.append acc (.cons n .nil))
+    .nil after
+
+def Elab.elabSimpleSealedBody (inner : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind inner "command.inductive") then
+    if Bool.or (Elab.Stx.isOfKind inner "command.import")
+        (Elab.Stx.isOfKind inner "command.openImport") then .pure .false
+    else Elab.reportErrorHandled "`sealed` applies to an `inductive` declaration"
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
+    | .none => .pure .false
+    | .some raw =>
+      Elab.HostM.bind (Elab.qualifyDeclName raw) (fun T =>
+        Elab.HostM.bind (Elab.lookupOp T) (fun existing =>
+          match existing with
+          | .some _ => .pure .false
+          | .none =>
+            Elab.HostM.bind (Elab.sealNamesOp T) (fun sn =>
+              Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+                Elab.HostM.bind (Elab.sortLitOp ctx 1) (fun ty =>
+                  Elab.HostM.bind (Elab.declareAxiomResultOp ctx sn.name ty) (fun err =>
+                    match err with
+                    | .some msg => Elab.reportErrorHandled msg
+                    | .none =>
+                      Elab.HostM.bind (Elab.addBuiltinEntryOp sn.key sn.name) (fun _ =>
+                        Elab.HostM.bind (Elab.markPrivateOnlyOp (.cons sn.name .nil))
+                          (fun _ => Elab.HostM.bind (Elab.elabCommands (.cons inner .nil))
+                            (fun _ => .pure .true)))))))))
+
 def Elab.elabSimpleSealed (cmd : Elab.Stx) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind cmd "command.sealed") then .pure .false
+  let isPrivate := Elab.Stx.isOfKind cmd "command.private";
+  let outer := if isPrivate then Elab.Stx.arg cmd 1 else cmd;
+  if !(Elab.Stx.isOfKind outer "command.sealed") then .pure .false
   else
-    let inner := Elab.Stx.arg cmd 1;
-    if !(Elab.Stx.isOfKind inner "command.inductive") then
-      if Bool.or (Elab.Stx.isOfKind inner "command.import")
-          (Elab.Stx.isOfKind inner "command.openImport") then .pure .false
-      else Elab.reportErrorHandled "`sealed` applies to an `inductive` declaration"
-    else match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
-      | .none => .pure .false
-      | .some raw =>
-        Elab.HostM.bind (Elab.qualifyDeclName raw) (fun T =>
-          Elab.HostM.bind (Elab.lookupOp T) (fun existing =>
-            match existing with
-            | .some _ => .pure .false
-            | .none =>
-              Elab.HostM.bind (Elab.sealNamesOp T) (fun sn =>
-                Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
-                  Elab.HostM.bind (Elab.sortLitOp ctx 1) (fun ty =>
-                    Elab.HostM.bind (Elab.declareAxiomResultOp ctx sn.name ty) (fun err =>
-                      match err with
-                      | .some msg => Elab.reportErrorHandled msg
-                      | .none =>
-                        Elab.HostM.bind (Elab.addBuiltinEntryOp sn.key sn.name) (fun _ =>
-                          Elab.HostM.bind (Elab.markPrivateOnlyOp (.cons sn.name .nil))
-                            (fun _ => Elab.HostM.bind (Elab.elabCommands (.cons inner .nil))
-                              (fun _ => .pure .true)))))))))
+    let inner := Elab.Stx.arg outer 1;
+    if !isPrivate then Elab.elabSimpleSealedBody inner
+    else Elab.HostM.bind Elab.declNamesOp (fun before =>
+      Elab.HostM.bind (Elab.elabSimpleSealedBody inner) (fun handled =>
+        if !handled then .pure .false
+        else Elab.HostM.bind Elab.declNamesOp (fun after =>
+          Elab.HostM.bind (Elab.markPrivateOnlyOp (Elab.newNames before after))
+            (fun _ => .pure .true))))
 
 /-- Capitalize the first ASCII lowercase letter of a name. -/
 def Elab.capitalizeAscii (s : String) : String :=
