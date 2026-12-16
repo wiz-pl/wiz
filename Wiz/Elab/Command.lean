@@ -2380,6 +2380,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 55 => some ("freshHole", 4)
   | 56 => some ("solveHole", 5)
   | 57 => some ("instantiateHole", 4)
+  | 58 => some ("prettyTy", 3)
+  | 59 => some ("prettyTm", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2922,6 +2924,37 @@ def instantiateHoleAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef
     unless tmClosedIn c.levels tm do
       throw "instantiateHole: open metavariables or universe variables outside the context"
     pure (some tm, h')
+
+/-- Pretty-print a type in its context. -/
+def prettyTyAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) :
+    Except String (String × HostEnv R) := do
+  unless ctxValid c ty.ctxId do
+    throw "prettyTy: the type belongs to a different context"
+  unless tyClosedIn c.levels ty do
+    throw "prettyTy: open metavariables or universe variables outside the context"
+  match runSt h c do
+    let g ← getGlobals
+    pure (ty.term.pretty c.ctx.names (some g))
+  with
+  | .error e => throw s!"prettyTy: {e.msg}"
+  | .ok p => pure p
+
+/-- Pretty-print a term in its context. -/
+def prettyTmAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (t : HostRef.TmRef R) : Except String (String × HostEnv R) := do
+  unless ctxValid c ty.ctxId && ctxValid c t.ctxId do
+    throw "prettyTm: the type or term belongs to a different context"
+  unless tyClosedIn c.levels ty && tmClosedIn c.levels t do
+    throw "prettyTm: open metavariables or universe variables outside the context"
+  match runSt h c do
+    let tv ← evalIn c.ctx ty.term
+    let tty ← evalIn c.ctx t.ty
+    Wiz.unify c.ctx.lvl tv tty
+    let g ← getGlobals
+    pure (t.term.pretty c.ctx.names (some g))
+  with
+  | .error e => throw s!"prettyTm: {e.msg}"
+  | .ok p => pure p
 
 /-- One `[simp]` lemma as the `Elab.SimpLemmaView` structure. -/
 def encodeSimpLemmaView (l : SimpLemma) : RVal :=
@@ -3575,6 +3608,19 @@ partial def runGo (cb : HostCallbacks R)
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! answer)
+      | 58 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let (s, ctx') ← prettyTyAt ctx c ty
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (Wiz.Elab.encodeString s))
+      | 59 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let t ← decodeTm fs[modeOff + 2]!
+        let (s, ctx') ← prettyTmAt ctx c ty t
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! (Wiz.Elab.encodeString s))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

@@ -1794,6 +1794,43 @@ def checkTypedHoles : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"typed holes reader returned {v.tag?} (expected Nat 1)")
 
+/-- `prettyTy` and `prettyTm` render elaborated types/terms as surface syntax. -/
+def checkPretty : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (stx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  o ← Elab.checkTmOptOp ctx stx;\n" ++
+    "  match o with\n" ++
+    "  | .none => Elab.HostM.pure 0\n" ++
+    "  | .some p => do\n" ++
+    "    s ← Elab.prettyTmOp ctx p.1 p.2;\n" ++
+    "    t ← Elab.prettyTyOp ctx p.1;\n" ++
+    "    if Text.String.eq s \"Bool.true\" then\n" ++
+    "      if Text.String.eq t \"Bool\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "    else Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"pretty source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let stxArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Bool.true"])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f stxArg
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"pretty reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2289,7 +2326,8 @@ def tacticGroup : Group where
     { name := "(structured view) lookupClasses and lookupInstances expose the class registries", run := fun _ => checkLookupClassesInstances },
     { name := "(typed witness) tmWhnf reduces an elaborated term to weak head normal form", run := fun _ => checkTmWhnf },
     { name := "(structured view) lookupSimpLemmas exposes registered simp lemmas", run := fun _ => checkLookupSimpLemmas },
-    { name := "(typed witness) typed holes can be created, solved and instantiated", run := fun _ => checkTypedHoles }
+    { name := "(typed witness) typed holes can be created, solved and instantiated", run := fun _ => checkTypedHoles },
+    { name := "(typed witness) prettyTy and prettyTm render elaborated types and terms", run := fun _ => checkPretty }
   ]
 
 builtin_initialize registerGroup tacticGroup

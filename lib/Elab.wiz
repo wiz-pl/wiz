@@ -513,6 +513,9 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
   | instantiateHole {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty)
       (k : Option (Elab.Tm ty) → Elab.HostMRes r) : Elab.HostMRes r
+  | prettyTy {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : String → Elab.HostMRes r) : Elab.HostMRes r
+  | prettyTm {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+      (k : String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -567,6 +570,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.HostMRes.bind (k h) f)
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.HostMRes.bind (k r) f)
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.HostMRes.bind (k o) f)
+  | .prettyTy ctx ty k => .prettyTy ctx ty (fun s => Elab.HostMRes.bind (k s) f)
+  | .prettyTm ctx ty t k => .prettyTm ctx ty t (fun s => Elab.HostMRes.bind (k s) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -709,6 +714,10 @@ inductive Elab.HostM (A : Type) where
   /-- Read a solved hole back as a fully elaborated term. -/
   | instantiateHole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty)
       (k : Option (Elab.Tm ty) → Elab.HostM A)
+  /-- Pretty-print a type in `ctx` (surface syntax). -/
+  | prettyTy (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : String → Elab.HostM A)
+  /-- Pretty-print a term in `ctx` (surface syntax). -/
+  | prettyTm (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -762,6 +771,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.HostM.bind (k h) f)
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.HostM.bind (k r) f)
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.HostM.bind (k o) f)
+  | .prettyTy ctx ty k => .prettyTy ctx ty (fun s => Elab.HostM.bind (k s) f)
+  | .prettyTm ctx ty t k => .prettyTm ctx ty t (fun s => Elab.HostM.bind (k s) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -838,6 +849,8 @@ structure Elab.Host (M : Type → Type) where
   freshHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → String → M (Elab.Hole ctx ty)
   solveHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → Elab.Tm ty → M Bool
   instantiateHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → M (Option (Elab.Tm ty))
+  prettyTy : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M String
+  prettyTm : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M String
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -897,6 +910,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx ty hint => .freshHole ctx ty hint (fun h => .pure h))
     (fun ctx ty h t => .solveHole ctx ty h t (fun r => .pure r))
     (fun ctx ty h => .instantiateHole ctx ty h (fun o => .pure o))
+    (fun ctx ty => .prettyTy ctx ty (fun s => .pure s))
+    (fun ctx ty t => .prettyTm ctx ty t (fun s => .pure s))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -988,6 +1003,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
+  | .prettyTy ctx ty k => .prettyTy ctx ty (fun s => Elab.hostMOfRes (k s))
+  | .prettyTm ctx ty t k => .prettyTm ctx ty t (fun s => Elab.hostMOfRes (k s))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -1052,6 +1069,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
+  | .prettyTy _ _ _ => .none
+  | .prettyTm _ _ _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -1222,6 +1241,14 @@ def Elab.solveHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty) 
 def Elab.instantiateHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty) :
     Elab.HostM (Option (Elab.Tm ty)) :=
   .instantiateHole ctx ty h (fun o => .pure o)
+
+/-- `prettyTy` as a `HostM` value: pretty-print a type in `ctx`. -/
+def Elab.prettyTyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM String :=
+  .prettyTy ctx ty (fun s => .pure s)
+
+/-- `prettyTm` as a `HostM` value: pretty-print a term in `ctx`. -/
+def Elab.prettyTmOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM String :=
+  .prettyTm ctx ty t (fun s => .pure s)
 
 /-- `tmWhnf` as a `HostM` value: reduce an elaborated term to weak head normal form. -/
 def Elab.tmWhnfOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM (Elab.Tm ty) :=
