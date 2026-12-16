@@ -2626,6 +2626,51 @@ def checkWizSetOptionErrors : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz set_option errors reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `local register_attribute` followed by `local attribute [tag] f`
+through local-aware no-op attribute application. -/
+def checkWizLocalAttribute : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.f : Nat := 5\n" ++
+    "def reader (r1 c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand r1;\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz local attr source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let r1 ← parse "local register_attribute Probe.tag"
+  let c1 ← parse "local attribute [Probe.tag] Probe.f"
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f r1
+  let f := Wiz.apply code f c1
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz local attr reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3138,7 +3183,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles no-op attribute applications", run := fun _ => checkWizAttributeCommand },
     { name := "(typed witness) Wiz handles #term via runTermText", run := fun _ => checkWizTermCommand },
     { name := "(typed witness) Wiz handles #eval via runTermString", run := fun _ => checkWizEvalCommand },
-    { name := "(command state) Wiz reports set_option errors via setOptionResult", run := fun _ => checkWizSetOptionErrors }
+    { name := "(command state) Wiz reports set_option errors via setOptionResult", run := fun _ => checkWizSetOptionErrors },
+    { name := "(command state) Wiz handles local attribute applications", run := fun _ => checkWizLocalAttribute }
   ]
 
 builtin_initialize registerGroup tacticGroup

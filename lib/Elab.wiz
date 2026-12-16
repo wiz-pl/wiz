@@ -560,7 +560,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Elab.Result (Elab.TmAny ctx) → Elab.HostMRes r) : Elab.HostMRes r
   | resolveNameResult {r : Elab.Res} (n : String) (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
   | lookupAttribute {r : Elab.Res} (name : String) (k : Option Elab.AttrView → Elab.HostMRes r) : Elab.HostMRes r
-  | applyNoopAttribute {r : Elab.Res} (name target : String)
+  | applyNoopAttribute {r : Elab.Res} (name target : String) (local : Bool)
       (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | runTermText {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
       (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
@@ -635,7 +635,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .checkTmResult ctx stx k => .checkTmResult ctx stx (fun r => Elab.HostMRes.bind (k r) f)
   | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.HostMRes.bind (k r) f)
   | .lookupAttribute name k => .lookupAttribute name (fun o => Elab.HostMRes.bind (k o) f)
-  | .applyNoopAttribute name target k => .applyNoopAttribute name target (fun e => Elab.HostMRes.bind (k e) f)
+  | .applyNoopAttribute name target local k => .applyNoopAttribute name target local (fun e => Elab.HostMRes.bind (k e) f)
   | .runTermText ctx ty t k => .runTermText ctx ty t (fun r => Elab.HostMRes.bind (k r) f)
   | .runTermString ctx ty t k => .runTermString ctx ty t (fun r => Elab.HostMRes.bind (k r) f)
   | .setOptionResult key value k => .setOptionResult key value (fun e => Elab.HostMRes.bind (k e) f)
@@ -812,7 +812,7 @@ inductive Elab.HostM (A : Type) where
   /-- Registered attribute declaration `name`, if any. -/
   | lookupAttribute (name : String) (k : Option Elab.AttrView → Elab.HostM A)
   /-- Record a no-op attribute application to a declaration; returns error text on failure. -/
-  | applyNoopAttribute (name target : String) (k : Option String → Elab.HostM A)
+  | applyNoopAttribute (name target : String) (local : Bool) (k : Option String → Elab.HostM A)
   /-- Erase, compile, run and read back a closed term as its normal-form text. -/
   | runTermText (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
       (k : Elab.Result String → Elab.HostM A)
@@ -888,7 +888,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .checkTmResult ctx stx k => .checkTmResult ctx stx (fun r => Elab.HostM.bind (k r) f)
   | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.HostM.bind (k r) f)
   | .lookupAttribute name k => .lookupAttribute name (fun o => Elab.HostM.bind (k o) f)
-  | .applyNoopAttribute name target k => .applyNoopAttribute name target (fun e => Elab.HostM.bind (k e) f)
+  | .applyNoopAttribute name target local k => .applyNoopAttribute name target local (fun e => Elab.HostM.bind (k e) f)
   | .runTermText ctx ty t k => .runTermText ctx ty t (fun r => Elab.HostM.bind (k r) f)
   | .runTermString ctx ty t k => .runTermString ctx ty t (fun r => Elab.HostM.bind (k r) f)
   | .setOptionResult key value k => .setOptionResult key value (fun e => Elab.HostM.bind (k e) f)
@@ -976,7 +976,7 @@ structure Elab.Host (M : Type → Type) where
   checkTmResult : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.Result (Elab.TmAny ctx))
   resolveNameResult : String → M (Elab.Result String)
   lookupAttribute : String → M (Option Elab.AttrView)
-  applyNoopAttribute : String → String → M (Option String)
+  applyNoopAttribute : String → String → Bool → M (Option String)
   runTermText : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Result String)
   runTermString : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Result String)
   setOptionResult : String → String → M (Option String)
@@ -1053,7 +1053,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx stx => .checkTmResult ctx stx (fun r => .pure r))
     (fun n => .resolveNameResult n (fun r => .pure r))
     (fun name => .lookupAttribute name (fun o => .pure o))
-    (fun name target => .applyNoopAttribute name target (fun e => .pure e))
+    (fun name target local => .applyNoopAttribute name target local (fun e => .pure e))
     (fun ctx ty t => .runTermText ctx ty t (fun r => .pure r))
     (fun ctx ty t => .runTermString ctx ty t (fun r => .pure r))
     (fun key value => .setOptionResult key value (fun e => .pure e))
@@ -1163,8 +1163,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.hostMOfRes (k r))
   | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.hostMOfRes (k r))
   | .lookupAttribute name k => .lookupAttribute name (fun o => Elab.hostMOfRes (k o))
-  | .applyNoopAttribute name target k => .applyNoopAttribute name target (fun e => Elab.hostMOfRes (k e))
-  | .applyNoopAttribute name target k => .applyNoopAttribute name target (fun e => Elab.hostMOfRes (k e))
+  | .applyNoopAttribute name target local k => .applyNoopAttribute name target local (fun e => Elab.hostMOfRes (k e))
   | .runTermText ctx ty t k => .runTermText ctx ty t (fun r => Elab.hostMOfRes (k r))
   | .runTermText ctx ty t k => .runTermText ctx ty t (fun r => Elab.hostMOfRes (k r))
   | .runTermString ctx ty t k => .runTermString ctx ty t (fun r => Elab.hostMOfRes (k r))
@@ -1253,8 +1252,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .resolveNameResult _ _ => .none
   | .resolveNameResult _ _ => .none
   | .lookupAttribute _ _ => .none
-  | .applyNoopAttribute _ _ _ => .none
-  | .applyNoopAttribute _ _ _ => .none
+  | .applyNoopAttribute _ _ _ _ => .none
   | .runTermText _ _ _ _ => .none
   | .runTermText _ _ _ _ => .none
   | .runTermString _ _ _ _ => .none
@@ -1488,8 +1486,11 @@ def Elab.lookupAttributeOp (name : String) : Elab.HostM (Option Elab.AttrView) :
   .lookupAttribute name (fun o => .pure o)
 
 /-- `applyNoopAttribute` as a `HostM` value. -/
+def Elab.applyNoopAttributeAsOp (name target : String) (local : Bool) : Elab.HostM (Option String) :=
+  .applyNoopAttribute name target local (fun e => .pure e)
+
 def Elab.applyNoopAttributeOp (name target : String) : Elab.HostM (Option String) :=
-  .applyNoopAttribute name target (fun e => .pure e)
+  Elab.applyNoopAttributeAsOp name target .false
 
 /-- `runTermText` as a `HostM` value. -/
 def Elab.runTermTextOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) :
@@ -1839,6 +1840,39 @@ def Elab.elabSimpleRegister (cmd : Elab.Stx) : Elab.HostM Bool :=
               Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
   else .pure .false
 
+/-- Elaborate a simple `attribute [tag] target` command for a no-op flag attribute in
+Wiz; other attributes/shapes fall back to the host. -/
+def Elab.elabSimpleAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.attr") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 2) with
+    | .none => .pure .false
+    | .some attr =>
+      match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
+      | .none => .pure .false
+      | .some target =>
+        Elab.HostM.bind (Elab.lookupAttributeOp attr) (fun o =>
+          match o with
+          | .none => .pure .false
+          | .some v =>
+            if v.noop then
+              match v.payload with
+              | .flag =>
+                if Elab.Stx.noArgs (Elab.Stx.arg cmd 3) then
+                  Elab.HostM.bind (Elab.applyNoopAttributeAsOp attr target local) (fun err =>
+                    match err with
+                    | .none => .pure .true
+                    | .some msg =>
+                      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
+                else
+                  Elab.HostM.bind (Elab.reportOp .error
+                    (String.append "attribute '[" (String.append attr "]' takes no arguments")))
+                    (fun _ => .pure .true)
+              | _ => .pure .false
+            else .pure .false)
+
+def Elab.elabSimpleAttribute (cmd : Elab.Stx) : Elab.HostM Bool :=
+  Elab.elabSimpleAttributeAs cmd .false
+
 /-- Elaborate a simple `local` wrapper around `set_option`, `register_attribute`,
 or `register_option` in Wiz (recording local registration positions). -/
 def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
@@ -1847,6 +1881,8 @@ def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
     let inner := Elab.Stx.arg cmd 1;
     if Elab.Stx.isOfKind inner "command.setOption" then
       Elab.elabSimpleSetOption inner
+    else if Elab.Stx.isOfKind inner "command.attr" then
+      Elab.elabSimpleAttributeAs inner .true
     else if Elab.Stx.isOfKind inner "command.registerAttribute" then
       match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
       | .none => .pure .false
@@ -1872,36 +1908,6 @@ def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
               | .some msg =>
                 Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
     else .pure .false
-
-/-- Elaborate a simple `attribute [tag] target` command for a no-op flag attribute in
-Wiz; other attributes/shapes fall back to the host. -/
-def Elab.elabSimpleAttribute (cmd : Elab.Stx) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind cmd "command.attr") then .pure .false
-  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 2) with
-    | .none => .pure .false
-    | .some attr =>
-      match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
-      | .none => .pure .false
-      | .some target =>
-        Elab.HostM.bind (Elab.lookupAttributeOp attr) (fun o =>
-          match o with
-          | .none => .pure .false
-          | .some v =>
-            if v.noop then
-              match v.payload with
-              | .flag =>
-                if Elab.Stx.noArgs (Elab.Stx.arg cmd 3) then
-                  Elab.HostM.bind (Elab.applyNoopAttributeOp attr target) (fun err =>
-                    match err with
-                    | .none => .pure .true
-                    | .some msg =>
-                      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
-                else
-                  Elab.HostM.bind (Elab.reportOp .error
-                    (String.append "attribute '[" (String.append attr "]' takes no arguments")))
-                    (fun _ => .pure .true)
-              | _ => .pure .false
-            else .pure .false)
 
 /-- Build `Text.Repr.repr <arg>` syntax around an argument syntax. -/
 def Elab.reprSyntax (arg : Elab.Stx) : Elab.Stx :=

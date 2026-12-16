@@ -2394,7 +2394,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 69 => some ("checkTmResult", 3)
   | 70 => some ("resolveNameResult", 2)
   | 71 => some ("lookupAttribute", 2)
-  | 72 => some ("applyNoopAttribute", 3)
+  | 72 => some ("applyNoopAttribute", 4)
   | 73 => some ("runTermText", 4)
   | 74 => some ("runTermString", 4)
   | 75 => some ("setOptionResult", 3)
@@ -3962,14 +3962,18 @@ partial def runGo (cb : HostCallbacks R)
       | 72 => do
         let attr ← HostMFfi.decodeString fs[modeOff]!
         let target ← HostMFfi.decodeString fs[modeOff + 1]!
+        let isLocal ← decodeBoolArg fs[modeOff + 2]!
         let f := ctx.base.globals.resolve target
         let (err?, ctx') := match ctx.base.globals.find? f with
           | none => (some s!"unknown declaration '{f}'", ctx)
           | some _ =>
+            let idx := ctx.base.attrUses.length
+            let locs := if isLocal then idx :: ctx.base.localAttrUses else ctx.base.localAttrUses
             let base := { ctx.base with attrUses := (attr, f, #[]) :: ctx.base.attrUses }
+            let base := { base with localAttrUses := locs }
             (none, { ctx with base })
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 2]! (encodeOptString err?))
+          (apply code fs[modeOff + 3]! (encodeOptString err?))
       | 73 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
