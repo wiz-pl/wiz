@@ -2384,8 +2384,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 59 => some ("prettyTm", 4)
   | 60 => some ("tmNf", 4)
   | 61 => some ("lookupAxioms", 2)
-  | 62 => some ("registerAttribute", 2)
-  | 63 => some ("registerOption", 4)
+  | 62 => some ("registerAttribute", 3)
+  | 63 => some ("registerOption", 5)
   | 64 => some ("lookupDeclTerms", 2)
   | 65 => some ("registerBuiltin", 3)
   | 66 => some ("eraseDeclText", 2)
@@ -3047,19 +3047,23 @@ def tmNfAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
 
 /-- Register a user no-op attribute; returns an error message if the name is missing or
 already registered. -/
-def registerAttributeAt (h : HostEnv R) (name : String) :
+def registerAttributeAt (h : HostEnv R) (name : String) (isLocal : Bool) :
     Except String (Option String × HostEnv R) := do
   if name == "_" || name.isEmpty then
     pure (some "register_attribute needs a name", h)
   else if let some d := h.base.attrDecls.find? (·.name == name) then
     pure (some s!"attribute '{d.name}' is already registered", h)
   else
+    let idx := h.base.attrDecls.length
     let decl : AttributeDecl := { name := name, payload := .flag, action := .noop }
-    pure (none, { h with base := { h.base with attrDecls := decl :: h.base.attrDecls } })
+    let locs := if isLocal then idx :: h.base.localAttrDecls else h.base.localAttrDecls
+    let base := { h.base with attrDecls := decl :: h.base.attrDecls }
+    let base := { base with localAttrDecls := locs }
+    pure (none, { h with base := base })
 
 /-- Register a typed user option from its raw kind and value text; returns an error
 message if the kind/value is invalid or the option is already registered. -/
-def registerOptionAt (h : HostEnv R) (name kindName valueText : String) :
+def registerOptionAt (h : HostEnv R) (name kindName valueText : String) (isLocal : Bool) :
     Except String (Option String × HostEnv R) := do
   let kind? : Option OptKind := match kindName with
     | "Bool" => some .boolean
@@ -3078,8 +3082,11 @@ def registerOptionAt (h : HostEnv R) (name kindName valueText : String) :
       else if let some d := h.base.optDecl? name then
         pure (some s!"option '{d.name}' is already registered", h)
       else
-        let added : HostEnv R :=
-          { h with base := { h.base with optDecls := { name := name, kind := kind, default := v } :: h.base.optDecls } }
+        let idx := h.base.optDecls.length
+        let locs := if isLocal then idx :: h.base.localOptDecls else h.base.localOptDecls
+        let base := { h.base with optDecls := { name := name, kind := kind, default := v } :: h.base.optDecls }
+        let base := { base with localOptDecls := locs }
+        let added : HostEnv R := { h with base := base }
         match h.base.cliOptions.find? (fun kv => kv.1 == name) with
         | some (_, text) =>
           match parseOptText kind text with
@@ -3810,16 +3817,18 @@ partial def runGo (cb : HostCallbacks R)
           (apply code fs[modeOff + 1]! answer)
       | 62 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
-        let (err?, ctx') ← registerAttributeAt ctx name
+        let isLocal ← decodeBoolArg fs[modeOff + 1]!
+        let (err?, ctx') ← registerAttributeAt ctx name isLocal
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 1]! (encodeOptString err?))
+          (apply code fs[modeOff + 2]! (encodeOptString err?))
       | 63 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let kind ← HostMFfi.decodeString fs[modeOff + 1]!
         let value ← HostMFfi.decodeString fs[modeOff + 2]!
-        let (err?, ctx') ← registerOptionAt ctx name kind value
+        let isLocal ← decodeBoolArg fs[modeOff + 3]!
+        let (err?, ctx') ← registerOptionAt ctx name kind value isLocal
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 3]! (encodeOptString err?))
+          (apply code fs[modeOff + 4]! (encodeOptString err?))
       | 64 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         match ctx.base.globals.find? n with
