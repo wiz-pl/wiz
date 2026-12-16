@@ -53,6 +53,7 @@ when their requests get a consumer).
                   64 lookupDeclTerms | 65 registerBuiltin | 66 eraseDeclText
                   67 checkTypeResult | 68 elabTmResult | 69 checkTmResult
                   70 resolveNameResult | 71 lookupAttribute | 72 applyNoopAttribute
+                  73 runTermText
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`
