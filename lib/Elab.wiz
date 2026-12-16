@@ -454,6 +454,11 @@ inductive Elab.NotItem where
   | tok (s : String)
   | arg (name : String) (prec : Option Nat)
 
+/-- The kernel name and builtin key used for a sealed type's seal. -/
+structure Elab.SealNames where
+  name : String
+  key : String
+
 /-- A fully elaborated core declaration (the result of command elaboration for a
 definition, inductive, coinductive or mutual block). Opaque host reference: Wiz code can
 hold and pass it to `declareCore`, which checks/commits it as one declaration step. -/
@@ -715,6 +720,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | installLocalMacroRuleVars {r : Elab.Res} (pattern template : Elab.Stx) (vars : List String)
       (start stop : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | sealNames {r : Elab.Res} (typeName : String) (k : Elab.SealNames → Elab.HostMRes r) : Elab.HostMRes r
+  | markPrivateOnly {r : Elab.Res} (names : List String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -858,6 +865,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .installLocalMacroRuleVars pattern template vars start stop k =>
     .installLocalMacroRuleVars pattern template vars start stop
       (fun u => Elab.HostMRes.bind (k u) f)
+  | .sealNames ty k => .sealNames ty (fun sn => Elab.HostMRes.bind (k sn) f)
+  | .markPrivateOnly names k =>
+    .markPrivateOnly names (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1147,6 +1157,10 @@ inductive Elab.HostM (A : Type) where
   /-- Like `installMacroRuleVars`, recording the rule position in `localRules`. -/
   | installLocalMacroRuleVars (pattern template : Elab.Stx) (vars : List String) (start stop : Nat)
       (k : Unit → Elab.HostM A)
+  /-- The seal name/key of `T` (the host's deterministic naming scheme). -/
+  | sealNames (typeName : String) (k : Elab.SealNames → Elab.HostM A)
+  /-- Mark existing declarations private without renaming them. -/
+  | markPrivateOnly (names : List String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1289,6 +1303,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .installLocalMacroRuleVars pattern template vars start stop k =>
     .installLocalMacroRuleVars pattern template vars start stop
       (fun u => Elab.HostM.bind (k u) f)
+  | .sealNames ty k => .sealNames ty (fun sn => Elab.HostM.bind (k sn) f)
+  | .markPrivateOnly names k =>
+    .markPrivateOnly names (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1429,6 +1446,8 @@ structure Elab.Host (M : Type → Type) where
   installLocalSyntaxRule : String → String → Bool → Nat → Nat → Nat → Elab.PD → List String → Nat → Nat → M Unit
   installLocalMacroRule : Elab.Stx → Elab.Stx → M Unit
   installLocalMacroRuleVars : Elab.Stx → Elab.Stx → List String → Nat → Nat → M Unit
+  sealNames : String → M Elab.SealNames
+  markPrivateOnly : List String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1557,6 +1576,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun pattern template => .installLocalMacroRule pattern template (fun _ => .pure ()))
     (fun pattern template vars start stop =>
       .installLocalMacroRuleVars pattern template vars start stop (fun _ => .pure ()))
+    (fun ty => .sealNames ty (fun sn => .pure sn))
+    (fun names => .markPrivateOnly names (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1736,6 +1757,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .installLocalMacroRuleVars pattern template vars start stop k =>
     .installLocalMacroRuleVars pattern template vars start stop
       (fun u => Elab.hostMOfRes (k u))
+  | .sealNames ty k => .sealNames ty (fun sn => Elab.hostMOfRes (k sn))
+  | .markPrivateOnly names k =>
+    .markPrivateOnly names (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1873,6 +1897,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .installLocalSyntaxRule _ _ _ _ _ _ _ _ _ _ _ => .none
   | .installLocalMacroRule _ _ _ => .none
   | .installLocalMacroRuleVars _ _ _ _ _ _ => .none
+  | .sealNames _ _ => .none
+  | .markPrivateOnly _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2319,6 +2345,15 @@ def Elab.installLocalMacroRuleOp (pattern template : Elab.Stx) : Elab.HostM Unit
 def Elab.installLocalMacroRuleVarsOp (pattern template : Elab.Stx) (vars : List String)
     (start stop : Nat) : Elab.HostM Unit :=
   .installLocalMacroRuleVars pattern template vars start stop (fun _ => .pure ())
+
+
+/-- `sealNames` as a `HostM` value. -/
+def Elab.sealNamesOp (typeName : String) : Elab.HostM Elab.SealNames :=
+  .sealNames typeName (fun sn => .pure sn)
+
+/-- `markPrivateOnly` as a `HostM` value. -/
+def Elab.markPrivateOnlyOp (names : List String) : Elab.HostM Unit :=
+  .markPrivateOnly names (fun _ => .pure ())
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -4479,6 +4514,33 @@ partial def Elab.elabCommands : List Elab.Stx → Elab.HostM Unit
           Elab.HostM.bind (Elab.declareCores ds) (fun _ => Elab.elabCommands rest))
       | .expanded cmds => Elab.elabCommands (List.append cmds rest))
 
+/-- Elaborate a `sealed inductive` wrapper in Wiz: declare the private seal axiom,
+register its builtin key, and elaborate the inner inductive command. -/
+def Elab.elabSimpleSealed (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.sealed") then .pure .false
+  else
+    let inner := Elab.Stx.arg cmd 1;
+    if !(Elab.Stx.isOfKind inner "command.inductive") then .pure .false
+    else match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
+      | .none => .pure .false
+      | .some raw =>
+        Elab.HostM.bind (Elab.qualifyDeclName raw) (fun T =>
+          Elab.HostM.bind (Elab.lookupOp T) (fun existing =>
+            match existing with
+            | .some _ => .pure .false
+            | .none =>
+              Elab.HostM.bind (Elab.sealNamesOp T) (fun sn =>
+                Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+                  Elab.HostM.bind (Elab.sortLitOp ctx 1) (fun ty =>
+                    Elab.HostM.bind (Elab.declareAxiomResultOp ctx sn.name ty) (fun err =>
+                      match err with
+                      | .some msg => Elab.reportErrorHandled msg
+                      | .none =>
+                        Elab.HostM.bind (Elab.addBuiltinEntryOp sn.key sn.name) (fun _ =>
+                          Elab.HostM.bind (Elab.markPrivateOnlyOp (.cons sn.name .nil))
+                            (fun _ => Elab.HostM.bind (Elab.elabCommands (.cons inner .nil))
+                              (fun _ => .pure .true)))))))))
+
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. -/
 def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
@@ -4542,7 +4604,11 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                             match handled with
                                                             | .true => .pure ()
                                                             | .false =>
-                                                              Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
+                                                              Elab.HostM.bind (Elab.elabSimpleSealed stx) (fun handled =>
+                                                                match handled with
+                                                                | .true => .pure ()
+                                                                | .false =>
+                                                                  Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
                                         match handled with
                                         | .true => .pure ()
                                         | .false =>
@@ -4593,7 +4659,7 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                   Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))
+                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

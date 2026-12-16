@@ -2530,6 +2530,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 119 => some ("installLocalSyntaxRule", 11)
   | 120 => some ("installLocalMacroRule", 3)
   | 121 => some ("installLocalMacroRuleVars", 6)
+  | 122 => some ("sealNames", 2)
+  | 123 => some ("markPrivateOnly", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4911,6 +4913,19 @@ partial def runGo (cb : HostCallbacks R)
         let base := base.refreshPP
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
+      | 122 => do
+        let ty ← HostMFfi.decodeString fs[modeOff]!
+        let sn := HostMFfi.mkStruct
+          [Wiz.Elab.encodeString (sealName ty), Wiz.Elab.encodeString (sealKey ty)]
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! sn)
+      | 123 => do
+        let names ← decodeStringListVal fs[modeOff]!
+        let g := ctx.base.globals
+        let privs := names.foldl (fun m n => m.insert n ctx.base.module) g.privates
+        let base := { ctx.base with globals := { g with privates := privs } }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

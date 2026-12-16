@@ -3985,6 +3985,54 @@ def checkWizLocalSyntaxCommands : IO Unit := do
       checkEq (base.localRules.length + 3) hs.base.localRules.length
     | _ => throw (IO.userError s!"wiz local syntax reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `sealed inductive` by declaring and registering the private seal axiom
+via seal-name/key queries and `markPrivateOnly`, then elaborating the inner inductive. -/
+def checkWizSealedCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz sealed source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "sealed inductive Probe.Sealed where\n  | mk : Probe.Sealed"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f arg
+  let e := st.toCommandEnv
+  let base := { e with module := "SealMod", globals := { e.globals with module := "SealMod" } }
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      let sealDecl := "Probe.Sealed.seal✝"
+      check (hs.base.globals.contains "Probe.Sealed") "sealed type missing"
+      check (hs.base.globals.contains sealDecl) "seal declaration missing"
+      check (hs.base.builtins.contains ("seal:Probe.Sealed", sealDecl)) "seal builtin missing"
+      check (hs.base.globals.builtinOf? "seal:Probe.Sealed" == some sealDecl) "globals seal builtin missing"
+      checkEq (some "SealMod") hs.base.globals.privates[sealDecl]?
+    | _ => throw (IO.userError s!"wiz sealed reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4518,7 +4566,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles macro_rules commands", run := fun _ => checkWizMacroRules },
     { name := "(command state) Wiz handles declare_syntax_cat and syntax commands", run := fun _ => checkWizSyntaxCommands },
     { name := "(command state) Wiz handles notation and infix commands", run := fun _ => checkWizNotationCommands },
-    { name := "(command state) Wiz handles local syntax/notation commands", run := fun _ => checkWizLocalSyntaxCommands }
+    { name := "(command state) Wiz handles local syntax/notation commands", run := fun _ => checkWizLocalSyntaxCommands },
+    { name := "(command state) Wiz handles sealed inductive commands", run := fun _ => checkWizSealedCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup
