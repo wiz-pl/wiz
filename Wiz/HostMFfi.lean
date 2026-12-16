@@ -50,7 +50,7 @@ when their requests get a consumer).
                   54 lookupSimpLemmas | 55 freshHole | 56 solveHole
                   57 instantiateHole | 58 prettyTy | 59 prettyTm | 60 tmNf
                   61 lookupAxioms | 62 registerAttribute | 63 registerOption
-                  64 lookupDeclTerms | 65 registerBuiltin
+                  64 lookupDeclTerms | 65 registerBuiltin | 66 eraseDeclText
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

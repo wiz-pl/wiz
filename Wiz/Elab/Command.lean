@@ -2388,6 +2388,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 63 => some ("registerOption", 4)
   | 64 => some ("lookupDeclTerms", 2)
   | 65 => some ("registerBuiltin", 3)
+  | 66 => some ("eraseDeclText", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3837,6 +3838,16 @@ partial def runGo (cb : HostCallbacks R)
         let (err?, ctx') ← registerBuiltinAt ctx key name
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeOptString err?))
+      | 66 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match ctx.base.globals.find? n with
+          | none => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString s!"unknown declaration '{n}'"]
+          | some d =>
+            match eraseDecl ctx.base.globals d with
+            | .ok e => Wiz.Elab.mkCon 0 [Wiz.Elab.encodeString (toString e)]
+            | .error err => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString s!"cannot erase {n}: {err}"]
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
