@@ -316,6 +316,20 @@ structure Elab.Handler where
   kind : String
   fn : String
 
+/-- A registered type class, as `lookupClasses` reports it. -/
+structure Elab.ClassView where
+  name : String
+  outParams : List Bool
+  fields : List String
+  binop : Bool
+
+/-- A registered type-class instance, as `lookupInstances` reports it. -/
+structure Elab.InstanceView where
+  name : String
+  cls : String
+  priority : Nat
+  isDefault : Bool
+
 /-- An opaque type in the local context `ctx`: a universe `Sort u` or a fully elaborated
 type term valid in that context (its local variables are de Bruijn indices of `ctx`;
 global constants are a separate host term arm). -/
@@ -477,6 +491,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | namespaceEnter {r : Elab.Res} (name : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | namespaceExit {r : Elab.Res} (given : Option String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | openNamespace {r : Elab.Res} (name : String) (alias : Option String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | lookupClasses {r : Elab.Res} (k : List Elab.ClassView → Elab.HostMRes r) : Elab.HostMRes r
+  | lookupInstances {r : Elab.Res} (k : List Elab.InstanceView → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -524,6 +540,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .namespaceEnter name k => .namespaceEnter name (fun u => Elab.HostMRes.bind (k u) f)
   | .namespaceExit given k => .namespaceExit given (fun e => Elab.HostMRes.bind (k e) f)
   | .openNamespace name alias k => .openNamespace name alias (fun e => Elab.HostMRes.bind (k e) f)
+  | .lookupClasses k => .lookupClasses (fun cs => Elab.HostMRes.bind (k cs) f)
+  | .lookupInstances k => .lookupInstances (fun is => Elab.HostMRes.bind (k is) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -650,6 +668,10 @@ inductive Elab.HostM (A : Type) where
   | namespaceExit (given : Option String) (k : Option String → Elab.HostM A)
   /-- Open/alias a namespace; returns an error message on failure. -/
   | openNamespace (name : String) (alias : Option String) (k : Option String → Elab.HostM A)
+  /-- Registered type classes. -/
+  | lookupClasses (k : List Elab.ClassView → Elab.HostM A)
+  /-- Registered type-class instances. -/
+  | lookupInstances (k : List Elab.InstanceView → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -696,6 +718,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .namespaceEnter name k => .namespaceEnter name (fun u => Elab.HostM.bind (k u) f)
   | .namespaceExit given k => .namespaceExit given (fun e => Elab.HostM.bind (k e) f)
   | .openNamespace name alias k => .openNamespace name alias (fun e => Elab.HostM.bind (k e) f)
+  | .lookupClasses k => .lookupClasses (fun cs => Elab.HostM.bind (k cs) f)
+  | .lookupInstances k => .lookupInstances (fun is => Elab.HostM.bind (k is) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -765,6 +789,8 @@ structure Elab.Host (M : Type → Type) where
   namespaceEnter : String → M Unit
   namespaceExit : Option String → M (Option String)
   openNamespace : String → Option String → M (Option String)
+  lookupClasses : M (List Elab.ClassView)
+  lookupInstances : M (List Elab.InstanceView)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -817,6 +843,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun name => .namespaceEnter name (fun _ => .pure ()))
     (fun given => .namespaceExit given (fun e => .pure e))
     (fun name alias => .openNamespace name alias (fun e => .pure e))
+    (.lookupClasses (fun cs => .pure cs))
+    (.lookupInstances (fun is => .pure is))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -901,6 +929,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .namespaceEnter name k => .namespaceEnter name (fun u => Elab.hostMOfRes (k u))
   | .namespaceExit given k => .namespaceExit given (fun e => Elab.hostMOfRes (k e))
   | .openNamespace name alias k => .openNamespace name alias (fun e => Elab.hostMOfRes (k e))
+  | .lookupClasses k => .lookupClasses (fun cs => Elab.hostMOfRes (k cs))
+  | .lookupInstances k => .lookupInstances (fun is => Elab.hostMOfRes (k is))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -958,6 +988,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .namespaceEnter _ _ => .none
   | .namespaceExit _ _ => .none
   | .openNamespace _ _ _ => .none
+  | .lookupClasses _ => .none
+  | .lookupInstances _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -1090,6 +1122,14 @@ def Elab.namespaceExitOp (given : Option String) : Elab.HostM (Option String) :=
 /-- `openNamespace` as a `HostM` value: open/alias a namespace. -/
 def Elab.openNamespaceOp (name : String) (alias : Option String) : Elab.HostM (Option String) :=
   .openNamespace name alias (fun e => .pure e)
+
+/-- `lookupClasses` as a `HostM` value: registered type classes. -/
+def Elab.lookupClassesOp : Elab.HostM (List Elab.ClassView) :=
+  .lookupClasses (fun cs => .pure cs)
+
+/-- `lookupInstances` as a `HostM` value: registered type-class instances. -/
+def Elab.lookupInstancesOp : Elab.HostM (List Elab.InstanceView) :=
+  .lookupInstances (fun is => .pure is)
 
 /-- `unifyTy` as a `HostM` value: definitional equality of two types in `ctx`. -/
 def Elab.unifyTyOp (ctx : Elab.Ctx) (a b : Elab.Ty ctx) : Elab.HostM Bool :=

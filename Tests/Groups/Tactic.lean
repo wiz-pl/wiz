@@ -1626,6 +1626,45 @@ def checkWizNamespaceCommands : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"wiz namespace command reader returned {v.tag?} (expected Nat 1)")
 
+/-- `lookupClasses` and `lookupInstances` expose the class/instance registries. -/
+def checkLookupClassesInstances : IO Unit := do
+  let src := "import Elab\n" ++
+    "class ProbeC (α : Type) where\n" ++
+    "  val : α\n" ++
+    "instance : ProbeC Nat where\n" ++
+    "  val := 7\n" ++
+    "def hasClass (name : String) : List Elab.ClassView → Bool\n" ++
+    "  | .nil => .false\n" ++
+    "  | .cons c rest => if Expr.nameEq c.name name then .true else hasClass name rest\n" ++
+    "def hasInst (cls : String) : List Elab.InstanceView → Bool\n" ++
+    "  | .nil => .false\n" ++
+    "  | .cons i rest => if Expr.nameEq i.cls cls then .true else hasInst cls rest\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  cs ← Elab.lookupClassesOp;\n" ++
+    "  is ← Elab.lookupInstancesOp;\n" ++
+    "  if hasClass \"ProbeC\" cs\n" ++
+    "  then if hasInst \"ProbeC\" is then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "  else Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"lookupClasses/Instances source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"lookupClasses/Instances reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2117,7 +2156,8 @@ def tacticGroup : Group where
     { name := "(contexts) ctxLevels reports rigid universe level variables", run := fun _ => checkCtxLevels },
     { name := "(structured view) lookupHandlers exposes registered Wiz-function handlers", run := fun _ => checkLookupHandlers },
     { name := "(command state) namespacePrefix and resolveName expose name resolution", run := fun _ => checkNamespaceResolve },
-    { name := "(core decls) Wiz handles namespace, end and open commands without host callbacks", run := fun _ => checkWizNamespaceCommands }
+    { name := "(core decls) Wiz handles namespace, end and open commands without host callbacks", run := fun _ => checkWizNamespaceCommands },
+    { name := "(structured view) lookupClasses and lookupInstances expose the class registries", run := fun _ => checkLookupClassesInstances }
   ]
 
 builtin_initialize registerGroup tacticGroup

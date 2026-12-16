@@ -2365,6 +2365,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 48 => some ("namespaceEnter", 2)
   | 49 => some ("namespaceExit", 2)
   | 50 => some ("openNamespace", 3)
+  | 51 => some ("lookupClasses", 1)
+  | 52 => some ("lookupInstances", 1)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2806,6 +2808,24 @@ def ctxBindersAt (g : Globals R) (c : HostRef.CtxRef R) : Except String RVal := 
       Wiz.Elab.encodeString name, encodeQtyRef qty, HostMFfi.encBool isLet,
       Elab.encodeSyntax tySyn])
   pure (Elab.encodeList views)
+
+/-- One type class as the `Elab.ClassView` structure. -/
+def encodeClassView (c : ClassInfo) : RVal :=
+  HostMFfi.mkStruct [
+    Wiz.Elab.encodeString c.name,
+    Elab.encodeList (c.outParams.map HostMFfi.encBool),
+    Elab.encodeList (c.fields.map Wiz.Elab.encodeString),
+    HostMFfi.encBool c.binop
+  ]
+
+/-- One type-class instance as the `Elab.InstanceView` structure. -/
+def encodeInstanceView (i : InstanceInfo) : RVal :=
+  HostMFfi.mkStruct [
+    Wiz.Elab.encodeString i.name,
+    Wiz.Elab.encodeString i.cls,
+    .nat i.priority,
+    HostMFfi.encBool i.isDefault
+  ]
 
 /-- One Wiz-function handler as the `Elab.Handler` structure. -/
 def encodeHandler (p : Name × Name) : RVal :=
@@ -3387,6 +3407,14 @@ partial def runGo (cb : HostCallbacks R)
         let (err, ctx') := openNamespaceAt ctx name alias?
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeOptString err))
+      | 51 => do
+        let answer := Elab.encodeList (ctx.base.classes.map encodeClassView)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff]! answer)
+      | 52 => do
+        let answer := Elab.encodeList (ctx.base.instances.toList.map encodeInstanceView)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
