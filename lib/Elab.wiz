@@ -4779,6 +4779,23 @@ def Elab.elabSimplePrivate (cmd : Elab.Stx) : Elab.HostM Bool :=
       Elab.elabSimpleRegister inner
     else if Elab.Stx.isOfKind inner "command.local" then
       Elab.elabSimpleLocal inner
+    else if Elab.Stx.isOfKind inner "command.extern" then
+      match Elab.Stx.identNameOpt (Elab.Stx.arg inner 3) with
+      | .none => .pure .false
+      | .some rawName =>
+        Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+          Elab.HostM.bind (Elab.lookupOp fullName) (fun before =>
+            match before with
+            | .some _ => .pure .false
+            | .none =>
+              Elab.HostM.bind (Elab.elabSimpleExtern inner) (fun handled =>
+                if !handled then .pure .false
+                else Elab.HostM.bind (Elab.lookupOp fullName) (fun after =>
+                  match after with
+                  | .some _ =>
+                    Elab.HostM.bind (Elab.markPrivateDeclsOp (.cons fullName .nil))
+                      (fun _ => .pure .true)
+                  | .none => .pure .true))))
     else if !(Bool.or (Elab.Stx.isOfKind inner "command.def") (Elab.Stx.isOfKind inner "command.axiom")) then .pure .false
     else match Elab.SimpleDecl.ofStx inner with
       | .none => .pure .false
