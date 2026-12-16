@@ -88,6 +88,11 @@ inductive Elab.EqShape where
   | conditional
   | equation (sameSides : Bool) (looping : Bool)
 
+/-- Runtime-shape classification of a type after peeling its Π binders. -/
+structure Elab.TypeShape where
+  contentless : Bool
+  prop : Bool
+
 /-- A declaration as the environment exposes it to an upper layer. -/
 structure Elab.Decl where
   /-- the resolved kernel name -/
@@ -632,6 +637,12 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | installLintRule {r : Elab.Res} (code name cat sev scope runner : String) (caps : List String)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | lookupDeclTyAtLevels {r : Elab.Res} (n : String) (ctx : Elab.Ctx)
+      (k : Option (Elab.Ty ctx) → Elab.HostMRes r) : Elab.HostMRes r
+  | typeShape {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+      (k : Elab.TypeShape → Elab.HostMRes r) : Elab.HostMRes r
+  | installImplementation {r : Elab.Res} (f impl : String)
+      (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -739,6 +750,11 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
     .installLintSetHeader name abi caps (fun u => Elab.HostMRes.bind (k u) f)
   | .installLintRule code name cat sev scope runner caps k =>
     .installLintRule code name cat sev scope runner caps (fun u => Elab.HostMRes.bind (k u) f)
+  | .lookupDeclTyAtLevels n ctx k =>
+    .lookupDeclTyAtLevels n ctx (fun o => Elab.HostMRes.bind (k o) f)
+  | .typeShape ctx ty k => .typeShape ctx ty (fun sh => Elab.HostMRes.bind (k sh) f)
+  | .installImplementation fn impl k =>
+    .installImplementation fn impl (fun e => Elab.HostMRes.bind (k e) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -982,6 +998,13 @@ inductive Elab.HostM (A : Type) where
   /-- Append one lint rule with validated capability keys. -/
   | installLintRule (code name cat sev scope runner : String) (caps : List String)
       (k : Unit → Elab.HostM A)
+  /-- Open declaration `n` at the universe levels of `ctx`, if the counts agree. -/
+  | lookupDeclTyAtLevels (n : String) (ctx : Elab.Ctx)
+      (k : Option (Elab.Ty ctx) → Elab.HostM A)
+  /-- Runtime-shape flags of `ty` after peeling its Π binders. -/
+  | typeShape (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Elab.TypeShape → Elab.HostM A)
+  /-- Install `impl` as the compiled implementation of `f`. -/
+  | installImplementation (f impl : String) (k : Option String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1088,6 +1111,11 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
     .installLintSetHeader name abi caps (fun u => Elab.HostM.bind (k u) f)
   | .installLintRule code name cat sev scope runner caps k =>
     .installLintRule code name cat sev scope runner caps (fun u => Elab.HostM.bind (k u) f)
+  | .lookupDeclTyAtLevels n ctx k =>
+    .lookupDeclTyAtLevels n ctx (fun o => Elab.HostM.bind (k o) f)
+  | .typeShape ctx ty k => .typeShape ctx ty (fun sh => Elab.HostM.bind (k sh) f)
+  | .installImplementation fn impl k =>
+    .installImplementation fn impl (fun e => Elab.HostM.bind (k e) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1209,6 +1237,9 @@ structure Elab.Host (M : Type → Type) where
   lintKeyValid : String → String → M Bool
   installLintSetHeader : String → String → List String → M Unit
   installLintRule : String → String → String → String → String → String → List String → M Unit
+  lookupDeclTyAtLevels : (n : String) → (ctx : Elab.Ctx) → M (Option (Elab.Ty ctx))
+  typeShape : (ctx : Elab.Ctx) → Elab.Ty ctx → M Elab.TypeShape
+  installImplementation : String → String → M (Option String)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1314,6 +1345,9 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun name abi caps => .installLintSetHeader name abi caps (fun _ => .pure ()))
     (fun code name cat sev scope runner caps =>
       .installLintRule code name cat sev scope runner caps (fun _ => .pure ()))
+    (fun n ctx => .lookupDeclTyAtLevels n ctx (fun o => .pure o))
+    (fun ctx ty => .typeShape ctx ty (fun sh => .pure sh))
+    (fun f impl => .installImplementation f impl (fun e => .pure e))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1457,6 +1491,11 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
     .installLintSetHeader name abi caps (fun u => Elab.hostMOfRes (k u))
   | .installLintRule code name cat sev scope runner caps k =>
     .installLintRule code name cat sev scope runner caps (fun u => Elab.hostMOfRes (k u))
+  | .lookupDeclTyAtLevels n ctx k =>
+    .lookupDeclTyAtLevels n ctx (fun o => Elab.hostMOfRes (k o))
+  | .typeShape ctx ty k => .typeShape ctx ty (fun sh => Elab.hostMOfRes (k sh))
+  | .installImplementation fn impl k =>
+    .installImplementation fn impl (fun e => Elab.hostMOfRes (k e))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1575,6 +1614,9 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .lintKeyValid _ _ _ => .none
   | .installLintSetHeader _ _ _ _ => .none
   | .installLintRule _ _ _ _ _ _ _ _ => .none
+  | .lookupDeclTyAtLevels _ _ _ => .none
+  | .typeShape _ _ _ => .none
+  | .installImplementation _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1936,6 +1978,19 @@ def Elab.installLintSetHeaderOp (name abi : String) (caps : List String) : Elab.
 def Elab.installLintRuleOp (code name cat sev scope runner : String) (caps : List String) :
     Elab.HostM Unit :=
   .installLintRule code name cat sev scope runner caps (fun _ => .pure ())
+
+/-- `lookupDeclTyAtLevels` as a `HostM` value: type of `n` instantiated at `ctx`'s levels. -/
+def Elab.lookupDeclTyAtLevelsOp (n : String) (ctx : Elab.Ctx) :
+    Elab.HostM (Option (Elab.Ty ctx)) :=
+  .lookupDeclTyAtLevels n ctx (fun o => .pure o)
+
+/-- `typeShape` as a `HostM` value. -/
+def Elab.typeShapeOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM Elab.TypeShape :=
+  .typeShape ctx ty (fun sh => .pure sh)
+
+/-- `installImplementation` as a `HostM` value (none on success, some message on error). -/
+def Elab.installImplementationOp (f impl : String) : Elab.HostM (Option String) :=
+  .installImplementation f impl (fun e => .pure e)
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -2469,6 +2524,84 @@ def Elab.elabSimpleAttrSimpAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool 
                             Elab.HostM.bind (Elab.registerSimpLemmaOp n prio .false "apply" local)
                               (fun _ => .pure .true))))))))
 
+/-- Elaborate `attribute [implemented_by g] f` in Wiz: normal implementation only;
+the native-representation form (a second name) falls back to the host. -/
+def Elab.elabSimpleAttrImplementedByAs (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.attrImplementedBy") then .pure .false
+  else if !(Elab.Stx.noArgs (Elab.Stx.arg cmd 4)) then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
+    | .none => .pure .false
+    | .some impl =>
+      match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 6) with
+      | .none => .pure .false
+      | .some f =>
+        Elab.HostM.bind (Elab.lookupOp f) (fun dfOpt =>
+          match dfOpt with
+          | .none =>
+            Elab.reportErrorHandled
+              (String.append "unknown declaration '" (String.append f "'"))
+          | .some df =>
+            Elab.HostM.bind (Elab.lookupOp impl) (fun diOpt =>
+              match diOpt with
+              | .none =>
+                Elab.reportErrorHandled
+                  (String.append "unknown declaration '" (String.append impl "'"))
+              | .some di =>
+                Elab.HostM.bind (Elab.builtinKeysOfOp f) (fun keys =>
+                  let conflict := Text.List.any (fun k =>
+                    Bool.and (Bool.not (Text.String.eq k "inline"))
+                      (Bool.not (Text.String.startsWith k "export:"))) keys;
+                  if conflict then
+                    Elab.reportErrorHandled
+                      (String.append f " is a builtin or foreign function: it already has an implementation")
+                  else if Text.String.eq f impl then
+                    Elab.reportErrorHandled
+                      (String.append f " can't be implemented by itself")
+                  else
+                    Elab.HostM.bind (Elab.lookupDeclTermsOp f) (fun dtfOpt =>
+                      match dtfOpt with
+                      | .none =>
+                        Elab.reportErrorHandled
+                          (String.append "unknown declaration '" (String.append f "'"))
+                      | .some dtf =>
+                        Elab.HostM.bind (Elab.typeShapeOp dtf.ctx dtf.ty) (fun shape =>
+                          if Bool.and shape.contentless (Bool.not shape.prop) then
+                            Elab.reportErrorHandled
+                              (String.append f "'s result has no runtime content (Unit, a type, …): its implementation could only matter through an effect, which compiled code may drop; return IO or data instead")
+                          else if !(Nat.beq df.levelParams.length di.levelParams.length) then
+                            Elab.reportErrorHandled
+                              (String.append impl (String.append " has "
+                                (String.append (Text.Nat.repr di.levelParams.length)
+                                  (String.append " universe parameters, " (String.append f
+                                    (String.append " has " (String.append (Text.Nat.repr df.levelParams.length) "")))))))
+                          else
+                            Elab.HostM.bind (Elab.lookupDeclTyAtLevelsOp impl dtf.ctx) (fun tyIOpt =>
+                              match tyIOpt with
+                              | .none =>
+                                Elab.reportErrorHandled
+                                  (String.append "unknown declaration '" (String.append impl "'"))
+                              | .some tyI =>
+                                Elab.HostM.bind (Elab.unifyTyOp dtf.ctx dtf.ty tyI) (fun eq =>
+                                  if !eq then
+                                    Elab.HostM.bind (Elab.prettyTyOp dtf.ctx tyI) (fun tyIPretty =>
+                                      let fTy := match df.type with
+                                        | .some s => s
+                                        | .none => "";
+                                      Elab.reportErrorHandled
+                                        (String.append impl (String.append " can't implement "
+                                          (String.append f (String.append ": its type "
+                                            (String.append tyIPretty (String.append " is not "
+                                              (String.append f (String.append "'s type " fTy)))))))))
+                                  else
+                                    Elab.HostM.bind (Elab.installImplementationOp f impl) (fun errOpt =>
+                                      match errOpt with
+                                      | .none => .pure .true
+                                      | .some msg =>
+                                        Elab.reportErrorHandled
+                                          (String.append "kernel rejected " (String.append impl
+                                            (String.append " as the implementation of " (String.append f
+                                              (String.append ": " msg)))))))))))))
+
 /-- Elaborate a generic `attribute [name args] target` command in Wiz for no-op,
 `inline` and `term_elab` attributes, plus `match_pattern`, `default_instance` and
 `binop`; other attributes/shapes fall back to the host. -/
@@ -2479,6 +2612,8 @@ def Elab.elabSimpleAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool
     Elab.elabSimpleUnexpanderAs cmd local
   else if Elab.Stx.isOfKind cmd "command.attrSimp" then
     Elab.elabSimpleAttrSimpAs cmd local
+  else if Elab.Stx.isOfKind cmd "command.attrImplementedBy" then
+    Elab.elabSimpleAttrImplementedByAs cmd
   else if Elab.Stx.isOfKind cmd "command.attrHint" then
     match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
     | .none => .pure .false

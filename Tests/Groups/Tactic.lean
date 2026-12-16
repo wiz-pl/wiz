@@ -3515,6 +3515,87 @@ def checkWizLintCommands : IO Unit := do
         r.code == "W504" && r.runner == "Probe.missing") "W504 wrong"
     | _ => throw (IO.userError s!"wiz lint reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `attribute [implemented_by g] f` via declaration type queries,
+runtime shape checks, and the kernel implementation installation primitive. -/
+def checkWizImplementedBy : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.model (n : Nat) : Nat := n\n" ++
+    "def Probe.impl (n : Nat) : Nat := n\n" ++
+    "def Probe.wrong (b : Bool) : Nat := 0\n" ++
+    "def Probe.u (n : Nat) : Unit := ()\n" ++
+    "def Probe.uImpl (n : Nat) : Unit := ()\n" ++
+    "def Probe.id1.{u} {A : Type u} (x : A) : A := x\n" ++
+    "def Probe.id2 {A : Type} (x : A) : A := x\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.elabCommand c8;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz implemented_by source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "attribute [implemented_by Probe.impl] Probe.model",
+    "attribute [implemented_by Probe.missing] Probe.model",
+    "attribute [implemented_by Probe.impl] Probe.missingf",
+    "attribute [implemented_by Probe.model] Probe.model",
+    "attribute [implemented_by Probe.impl] Nat.add",
+    "attribute [implemented_by Probe.uImpl] Probe.u",
+    "attribute [implemented_by Probe.id2] Probe.id1",
+    "attribute [implemented_by Probe.wrong] Probe.model"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4),
+         ("error", m5), ("error", m6), ("error", m7)] =>
+        checkEq "unknown declaration 'Probe.missing'" m1
+        checkEq "unknown declaration 'Probe.missingf'" m2
+        checkEq "Probe.model can't be implemented by itself" m3
+        checkEq "Nat.add is a builtin or foreign function: it already has an implementation" m4
+        checkEq "Probe.u's result has no runtime content (Unit, a type, …): its implementation could only matter through an effect, which compiled code may drop; return IO or data instead" m5
+        checkEq "Probe.id2 has 0 universe parameters, Probe.id1 has 1" m6
+        checkEq "Probe.wrong can't implement Probe.model: its type Bool → Nat is not Probe.model's type Nat → Nat" m7
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      match hs.base.globals.find? "Probe.model" with
+      | some d =>
+        check (match d.impl with
+          | some (.const n []) => n == "Probe.impl"
+          | _ => false) "Probe.model implementation missing or wrong"
+      | none => throw (IO.userError "Probe.model is not declared")
+    | _ => throw (IO.userError s!"wiz implemented_by reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4041,7 +4122,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles app_unexpander commands", run := fun _ => checkWizUnexpanders },
     { name := "(command state) Wiz handles foreign_type commands", run := fun _ => checkWizForeignType },
     { name := "(command state) Wiz handles simp attributes", run := fun _ => checkWizSimpAttributes },
-    { name := "(command state) Wiz handles lint-set and lint commands", run := fun _ => checkWizLintCommands }
+    { name := "(command state) Wiz handles lint-set and lint commands", run := fun _ => checkWizLintCommands },
+    { name := "(command state) Wiz handles implemented_by attributes", run := fun _ => checkWizImplementedBy }
   ]
 
 builtin_initialize registerGroup tacticGroup

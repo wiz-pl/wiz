@@ -2511,6 +2511,9 @@ def requestInfo : Nat → Option (String × Nat)
   | 100 => some ("lintKeyValid", 3)
   | 101 => some ("installLintSetHeader", 4)
   | 102 => some ("installLintRule", 8)
+  | 103 => some ("lookupDeclTyAtLevels", 3)
+  | 104 => some ("typeShape", 3)
+  | 105 => some ("installImplementation", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4563,6 +4566,53 @@ partial def runGo (cb : HostCallbacks R)
             rules := ctx.base.lintSetDecl.rules.push rule } }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 7]! (Wiz.Elab.mkCon 0 []))
+      | 103 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let c ← decodeCtx (R := R) fs[modeOff + 1]!
+        match ctx.base.globals.find? n with
+        | none =>
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+        | some d =>
+          if d.levelParams.length != c.levels.length then
+            .error s!"Elab.HostM.lookupDeclTyAtLevels: {n} has {d.levelParams.length} universe parameters, the context has {c.levels.length}"
+          else
+            let us := c.levels.map Level.param
+            let ty : HostRef.TyRef R :=
+              { term := d.type.instLevels d.levelParams us, sort? := none, ctxId := c.id }
+            unless tyClosedIn c.levels ty do
+              .error "Elab.HostM.lookupDeclTyAtLevels: open metavariables or universe variables outside the context"
+            runGo cb ctx code formats source mode frames
+              (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [encodeTy ty]))
+      | 104 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.typeShape: the type belongs to a different context"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.typeShape: open metavariables or universe variables outside the context"
+        let v := eval ctx.base.globals c.ctx.env ty.term
+        let contentless := resultContentless ctx.base.globals v
+        let prop := resultProp ctx.base.globals v
+        let answer := HostMFfi.mkStruct [HostMFfi.encBool contentless, HostMFfi.encBool prop]
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 2]! answer)
+      | 105 => do
+        let f ← HostMFfi.decodeString fs[modeOff]!
+        let impl ← HostMFfi.decodeString fs[modeOff + 1]!
+        let (err?, ctx') := match ctx.base.globals.find? f with
+          | none => (some s!"unknown declaration '{f}'", ctx)
+          | some df =>
+            match ctx.base.globals.find? impl with
+            | none => (some s!"unknown declaration '{impl}'", ctx)
+            | some _ =>
+              let us := df.levelParams.map Level.param
+              match setImpl ctx.base.globals f (.const impl us) with
+              | .ok g' =>
+                (none, { ctx with base := { ctx.base with globals := g' } })
+              | .error e => (some s!"{e}", ctx)
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeOptString err?))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
