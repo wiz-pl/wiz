@@ -3159,6 +3159,73 @@ def checkWizHintAttributes : IO Unit := do
       checkEq (base.localSimps.length + 1) hs.base.localSimps.length
     | _ => throw (IO.userError s!"wiz hint attr reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `export` via FFI signature, builtin-key, and builtin-entry primitives. -/
+def checkWizExportCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.add (a b : Nat) : Nat := Nat.add a b\n" ++
+    "def Probe.badFfi : Type := Nat\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz export source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "export \"wiz_probe_add\" Probe.add",
+    "export \"wiz_probe_add\" Probe.add",
+    "export \"bad-name\" Probe.add",
+    "export \"wiz_probe_ty\" Probe.add : Nat",
+    "export \"wiz_probe_badffi\" Probe.badFfi",
+    "export \"wiz_probe_missing\" Probe.nope",
+    "export \"wiz_probe_add2\" Probe.add : Nat → Nat → Nat"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4), ("error", m5)] =>
+        checkEq "wiz_probe_add is exported already" m1
+        checkEq "bad-name is not a C identifier" m2
+        unless m3.startsWith "Probe.add has type " && m3.endsWith ", not Nat" do
+          throw (IO.userError s!"unexpected type-mismatch message: {m3}")
+        checkEq "an exported function's arguments must be Nat, UInt64, Float64, String, Bool, a foreign pointer or a Wiz data type, and its result one of those (not a foreign pointer) or Unit, maybe in IO" m4
+        checkEq "unknown declaration 'Probe.nope'" m5
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.builtins.contains ("export:wiz_probe_add:nn:n:pure", "Probe.add")) "first export missing"
+      check (hs.base.builtins.contains ("export:wiz_probe_add2:nn:n:pure", "Probe.add")) "typed export missing"
+    | _ => throw (IO.userError s!"wiz export reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3680,7 +3747,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles [macro]/[tactic]/[deriver] handler attributes", run := fun _ => checkWizHandlerAttributes },
     { name := "(command state) Wiz handles generic [inline] and [term_elab] attributes", run := fun _ => checkWizGenericAttributes },
     { name := "(command state) Wiz handles match_pattern/default_instance/binop attributes", run := fun _ => checkWizRegistryAttributes },
-    { name := "(command state) Wiz handles [hint] and [hint kind] attributes", run := fun _ => checkWizHintAttributes }
+    { name := "(command state) Wiz handles [hint] and [hint kind] attributes", run := fun _ => checkWizHintAttributes },
+    { name := "(command state) Wiz handles export commands", run := fun _ => checkWizExportCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup

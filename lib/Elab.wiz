@@ -75,6 +75,13 @@ structure Elab.AttrView where
   payload : Elab.AttrPayload
   action : Elab.AttrAction
 
+/-- The C marshalling signature of an exported/foreign function: the parameter kind
+letters, the result kind letter, and whether the result is in `IO`. -/
+structure Elab.FfiSig where
+  params : String
+  result : String
+  io : Bool
+
 /-- A declaration as the environment exposes it to an upper layer. -/
 structure Elab.Decl where
   /-- the resolved kernel name -/
@@ -593,6 +600,10 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | isConstructor {r : Elab.Res} (n : String) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
   | registerSimpLemma {r : Elab.Res} (name : String) (prio : Nat) (hint : Bool) (kind : String)
       (local : Bool) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | ffiCallSig {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+      (k : Option Elab.FfiSig → Elab.HostMRes r) : Elab.HostMRes r
+  | builtinKeys {r : Elab.Res} (k : List String → Elab.HostMRes r) : Elab.HostMRes r
+  | addBuiltinEntry {r : Elab.Res} (key name : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -683,6 +694,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .isConstructor n k => .isConstructor n (fun b => Elab.HostMRes.bind (k b) f)
   | .registerSimpLemma name prio hint kind local k =>
     .registerSimpLemma name prio hint kind local (fun u => Elab.HostMRes.bind (k u) f)
+  | .ffiCallSig ctx ty k => .ffiCallSig ctx ty (fun o => Elab.HostMRes.bind (k o) f)
+  | .builtinKeys k => .builtinKeys (fun ks => Elab.HostMRes.bind (k ks) f)
+  | .addBuiltinEntry key name k => .addBuiltinEntry key name (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -899,6 +913,12 @@ inductive Elab.HostM (A : Type) where
   /-- Register a `[simp]`/`[hint]` lemma entry. -/
   | registerSimpLemma (name : String) (prio : Nat) (hint : Bool) (kind : String) (local : Bool)
       (k : Unit → Elab.HostM A)
+  /-- The C marshalling signature of a type, if it can be exported. -/
+  | ffiCallSig (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Option Elab.FfiSig → Elab.HostM A)
+  /-- All builtin keys currently registered. -/
+  | builtinKeys (k : List String → Elab.HostM A)
+  /-- Prepend a builtin entry `(key, name)` without touching the kernel globals. -/
+  | addBuiltinEntry (key name : String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -988,6 +1008,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .isConstructor n k => .isConstructor n (fun b => Elab.HostM.bind (k b) f)
   | .registerSimpLemma name prio hint kind local k =>
     .registerSimpLemma name prio hint kind local (fun u => Elab.HostM.bind (k u) f)
+  | .ffiCallSig ctx ty k => .ffiCallSig ctx ty (fun o => Elab.HostM.bind (k o) f)
+  | .builtinKeys k => .builtinKeys (fun ks => Elab.HostM.bind (k ks) f)
+  | .addBuiltinEntry key name k => .addBuiltinEntry key name (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1097,6 +1120,9 @@ structure Elab.Host (M : Type → Type) where
   markBinop : String → M Unit
   isConstructor : String → M Bool
   registerSimpLemma : String → Nat → Bool → String → Bool → M Unit
+  ffiCallSig : (ctx : Elab.Ctx) → Elab.Ty ctx → M (Option Elab.FfiSig)
+  builtinKeys : M (List String)
+  addBuiltinEntry : String → String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1189,6 +1215,9 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun cname => .markBinop cname (fun _ => .pure ()))
     (fun n => .isConstructor n (fun b => .pure b))
     (fun name prio hint kind local => .registerSimpLemma name prio hint kind local (fun _ => .pure ()))
+    (fun ctx ty => .ffiCallSig ctx ty (fun o => .pure o))
+    (.builtinKeys (fun ks => .pure ks))
+    (fun key name => .addBuiltinEntry key name (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1315,6 +1344,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .isConstructor n k => .isConstructor n (fun b => Elab.hostMOfRes (k b))
   | .registerSimpLemma name prio hint kind local k =>
     .registerSimpLemma name prio hint kind local (fun u => Elab.hostMOfRes (k u))
+  | .ffiCallSig ctx ty k => .ffiCallSig ctx ty (fun o => Elab.hostMOfRes (k o))
+  | .builtinKeys k => .builtinKeys (fun ks => Elab.hostMOfRes (k ks))
+  | .addBuiltinEntry key name k => .addBuiltinEntry key name (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1421,6 +1453,9 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .markBinop _ _ => .none
   | .isConstructor _ _ => .none
   | .registerSimpLemma _ _ _ _ _ _ => .none
+  | .ffiCallSig _ _ _ => .none
+  | .builtinKeys _ => .none
+  | .addBuiltinEntry _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1731,6 +1766,18 @@ def Elab.isConstructorOp (n : String) : Elab.HostM Bool :=
 def Elab.registerSimpLemmaOp (name : String) (prio : Nat) (hint : Bool) (kind : String)
     (local : Bool) : Elab.HostM Unit :=
   .registerSimpLemma name prio hint kind local (fun _ => .pure ())
+
+/-- `ffiCallSig` as a `HostM` value. -/
+def Elab.ffiCallSigOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM (Option Elab.FfiSig) :=
+  .ffiCallSig ctx ty (fun o => .pure o)
+
+/-- `builtinKeys` as a `HostM` value. -/
+def Elab.builtinKeysOp : Elab.HostM (List String) :=
+  .builtinKeys (fun ks => .pure ks)
+
+/-- `addBuiltinEntry` as a `HostM` value. -/
+def Elab.addBuiltinEntryOp (key name : String) : Elab.HostM Unit :=
+  .addBuiltinEntry key name (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -2639,6 +2686,107 @@ def Elab.elabSimpleLink (cmd : Elab.Stx) : Elab.HostM Bool :=
             (fun _ => .pure .true))
   else .pure .false
 
+/-- ASCII letter, for `Elab.isCIdent`. -/
+def Elab.isCAlpha (c : Char) : Bool :=
+  let n := Char.code c;
+  Bool.or (Bool.and (Nat.le 65 n) (Nat.le n 90))
+    (Bool.and (Nat.le 97 n) (Nat.le n 122))
+
+/-- Is `s` a C identifier (ASCII letters/digits/underscore, not starting with a digit)? -/
+def Elab.isCIdent (s : String) : Bool :=
+  match Text.String.chars s with
+  | .nil => .false
+  | .cons c cs =>
+    let start := Bool.or (Text.Char.eq c (Char.mk 95)) (Elab.isCAlpha c);
+    if !start then .false
+    else Text.List.all (fun d =>
+      Bool.or (Text.Char.eq d (Char.mk 95))
+        (Bool.or (Elab.isCAlpha d) (Text.Char.isDigit d))) cs
+
+/-- Elaborate a simple `export "cname" f (: T)` command in Wiz: resolve the
+declaration, elaborate/check the optional type, validate the C identifier and
+duplicate symbol, compute the FFI signature, and register the export key. -/
+def Elab.elabSimpleExport (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.export") then .pure .false
+  else match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some cname =>
+      match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 2) with
+      | .none => .pure .false
+      | .some raw =>
+        Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+          let f := match resolved with
+            | .some x => x
+            | .none => raw;
+          Elab.HostM.bind (Elab.lookupOp f) (fun declOpt =>
+            match declOpt with
+            | .none =>
+              Elab.reportErrorHandled
+                (String.append "unknown declaration '" (String.append f "'"))
+            | .some d =>
+              let opt := Elab.Stx.arg cmd 3;
+              let hasTy := !(Elab.Stx.noArgs opt);
+              let pre : Elab.HostM (Option String) :=
+                if hasTy then
+                  Elab.HostM.bind Elab.emptyCtxOp (fun ec =>
+                    Elab.HostM.bind (Elab.checkTypeResultOp ec (Elab.Stx.arg opt 1)) (fun r =>
+                      match r with
+                      | .ok _ => .pure .none
+                      | .error msg => .pure (.some msg)))
+                else .pure .none;
+              Elab.HostM.bind pre (fun preErr =>
+                match preErr with
+                | .some msg => Elab.reportErrorHandled msg
+                | .none =>
+                  if !(Text.List.isEmpty d.levelParams) then
+                    Elab.reportErrorHandled
+                      (String.append f " has universe parameters: only closed functions can be exported")
+                  else
+                    Elab.HostM.bind (Elab.lookupDeclTermsOp f) (fun dtOpt =>
+                      match dtOpt with
+                      | .none =>
+                        Elab.reportErrorHandled
+                          (String.append "unknown declaration '" (String.append f "'"))
+                      | .some dt =>
+                        let tyCheck : Elab.HostM (Elab.Result (Elab.Ty dt.ctx)) :=
+                          if hasTy then Elab.checkTypeResultOp dt.ctx (Elab.Stx.arg opt 1)
+                          else .pure (.ok dt.ty);
+                        Elab.HostM.bind tyCheck (fun tyr =>
+                          match tyr with
+                          | .error msg => Elab.reportErrorHandled msg
+                          | .ok ty =>
+                            Elab.HostM.bind (Elab.unifyTyOp dt.ctx dt.ty ty) (fun eq =>
+                              if !eq then
+                                Elab.HostM.bind (Elab.prettyTyOp dt.ctx dt.ty) (fun s1 =>
+                                  Elab.HostM.bind (Elab.prettyTyOp dt.ctx ty) (fun s2 =>
+                                    Elab.reportErrorHandled
+                                      (String.append f (String.append " has type "
+                                        (String.append s1 (String.append ", not " s2))))))
+                              else if !(Elab.isCIdent cname) then
+                                Elab.reportErrorHandled
+                                  (String.append cname " is not a C identifier")
+                              else
+                                Elab.HostM.bind Elab.builtinKeysOp (fun keys =>
+                                  let taken := Text.List.any (fun k => Text.String.startsWith k
+                                    (String.append "export:" (String.append cname ":"))) keys;
+                                  if taken then
+                                    Elab.reportErrorHandled
+                                      (String.append cname " is exported already")
+                                  else
+                                    Elab.HostM.bind (Elab.ffiCallSigOp dt.ctx ty) (fun sigOpt =>
+                                      match sigOpt with
+                                      | .none =>
+                                        Elab.reportErrorHandled
+                                          "an exported function's arguments must be Nat, UInt64, Float64, String, Bool, a foreign pointer or a Wiz data type, and its result one of those (not a foreign pointer) or Unit, maybe in IO"
+                                      | .some sig =>
+                                        let key := String.append "export:"
+                                          (String.append cname (String.append ":"
+                                            (String.append sig.params (String.append ":"
+                                              (String.append sig.result (String.append ":"
+                                                (if sig.io then "io" else "pure")))))));
+                                        Elab.HostM.bind (Elab.addBuiltinEntryOp key f)
+                                          (fun _ => .pure .true)))))))))
+
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
 command has a shape the Wiz path does not handle. The binders are wrapped into the type
@@ -2755,7 +2903,11 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                         match handled with
                                         | .true => .pure ()
                                         | .false =>
-                                          Elab.HostM.bind (Elab.elabSimpleHandlerAttribute stx) (fun handled =>
+                                          Elab.HostM.bind (Elab.elabSimpleExport stx) (fun handled =>
+                                            match handled with
+                                            | .true => .pure ()
+                                            | .false =>
+                                              Elab.HostM.bind (Elab.elabSimpleHandlerAttribute stx) (fun handled =>
                                             match handled with
                                             | .true => .pure ()
                                             | .false =>
@@ -2786,7 +2938,7 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                   Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))
+                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

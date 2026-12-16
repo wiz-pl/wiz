@@ -2413,6 +2413,9 @@ def requestInfo : Nat → Option (String × Nat)
   | 88 => some ("markBinop", 2)
   | 89 => some ("isConstructor", 2)
   | 90 => some ("registerSimpLemma", 6)
+  | 91 => some ("ffiCallSig", 3)
+  | 92 => some ("builtinKeys", 1)
+  | 93 => some ("addBuiltinEntry", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3152,6 +3155,55 @@ def registerBuiltinAt (h : HostEnv R) (key name : String) :
       else
         let warning := s!"builtin {key} := {name} is not checked: it is an axiom of every declaration that depends on {name} (see `#print axioms`)"
         pure (none, { h' with messages := List.append h'.messages [("warning", warning)] })
+
+/-- How a foreign function's parameter or result is marshalled (stage 9a, `ExternSig`). -/
+def ffiKindOf (g : Globals R) (foreignTypes : List (Name × String)) (t : Term R) : Option Char :=
+  match t with
+  | .unit _ => some 'v'
+  | .var _ => some 'w'
+  | t => match (Term.spine t).1 with
+    | .const "Nat" _ => some 'n'
+    | .const "UInt64" _ => some 'u'
+    | .const "Float64" _ => some 'f'
+    | .const "IO.UInt64" _ => some 'u'
+    | .const "IO.Float64" _ => some 'f'
+    | .const "String" _ => some 's'
+    | .const "Bool" _ => some 'b'
+    | .const "IO.Bytes" _ | .const "Std.Array" _ | .const "Std.Str" _ | .const "Std.StrMap" _ => some 'w'
+    | .var _ => some 'w'
+    | .const n _ =>
+      if foreignTypes.any (·.1 == n) then some 'p'
+      else if (g.find? n).any (·.value.isSome) then some 'w' else none
+    | _ => none
+
+/-- (9g) A function that C calls: Wiz values come in (`n u f s b p w`) and go out
+(`n u f s b v w`); none erased, none a callback. -/
+def ffiCallSigOf (g : Globals R) (foreignTypes : List (Name × String)) (ty : Term R) :
+    Option RVal.CallbackSig := do
+  let rec params : Term R → List (Term R × Term R) × Term R
+    | .pi _ _ q A B _ => let (ps, r) := params B; ((q, A) :: ps, r)
+    | t => ([], t)
+  let ioOf (res : Term R) : Bool × Term R := match Term.spine res with
+    | (.const "IO" _, [A]) => (true, A)
+    | _ => (false, res)
+  let (ps, res) := params ty
+  let (io, res) := ioOf res
+  let ks ← ps.mapM fun (q, A) => if q == .qlit 0 then none else
+    match ffiKindOf g foreignTypes A with
+    | some 'v' => none
+    | k => k
+  let rk ← match ffiKindOf g foreignTypes res with
+    | some 'p' => none
+    | k => k
+  pure { params := ks, result := rk, io }
+
+/-- The `Elab.FfiSig` structure: marshalling kind letters, result, and IO flag. -/
+def encodeFfiSig (c : RVal.CallbackSig) : RVal :=
+  HostMFfi.mkStruct [
+    Wiz.Elab.encodeString (String.ofList c.params),
+    Wiz.Elab.encodeString c.result.toString,
+    HostMFfi.encBool c.io
+  ]
 
 /-- The `Elab.AttrPayload` mirror for an attribute declaration. -/
 def encodeAttrPayload : AttrPayload → RVal
@@ -4261,6 +4313,29 @@ partial def runGo (cb : HostCallbacks R)
           simpLemmas := lemma :: ctx.base.simpLemmas, localSimps := locs }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
+      | 91 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.ffiCallSig: the type belongs to a different context"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.ffiCallSig: open metavariables or universe variables outside the context"
+        let answer := match ffiCallSigOf ctx.base.globals ctx.base.foreignTypes ty.term with
+          | none => Wiz.Elab.mkCon 0 []
+          | some sig => Wiz.Elab.mkCon 1 [encodeFfiSig sig]
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 2]! answer)
+      | 92 => do
+        let answer := Elab.encodeList
+          (ctx.base.builtins.map fun (k, _) => Wiz.Elab.encodeString k)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff]! answer)
+      | 93 => do
+        let key ← HostMFfi.decodeString fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        let base := { ctx.base with builtins := (key, name) :: ctx.base.builtins }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
@@ -4964,46 +5039,8 @@ partial def elabCommand (cmd : Syntax) : StateM (CommandState R) Unit := do
   let finOf (t : Term R) : String := match (Term.spine t).1 with
     | .const n _ => ((s.foreignTypes.find? (·.1 == n)).map (·.2)).getD ""
     | _ => ""
-  -- how a foreign function's parameter or result is marshalled (stage 9a, `ExternSig`)
-  let ffiKind (t : Term R) : Option Char := match t with
-    | .unit _ => some 'v'
-    -- a type variable: any Wiz value, passed as it is
-    | .var _ => some 'w'
-    | t => match (Term.spine t).1 with
-      | .const "Nat" _ => some 'n'
-      | .const "UInt64" _ => some 'u'
-      | .const "Float64" _ => some 'f'
-      | .const "IO.UInt64" _ => some 'u'
-      | .const "IO.Float64" _ => some 'f'
-      | .const "String" _ => some 's'
-      | .const "Bool" _ => some 'b'
-      | .const "IO.Bytes" _ | .const "Std.Array" _ | .const "Std.Str" _ | .const "Std.StrMap" _ => some 'w'
-      | .var _ => some 'w'
-      | .const n _ =>
-        if s.foreignTypes.any (·.1 == n) then some 'p'
-        -- a Wiz data type (`UIntN w`): the value as it is, for runtime natives
-        else if (s.globals.find? n).any (·.value.isSome) then some 'w' else none
-      | _ => none
-  -- the parameters and result of a function type, and whether the result is in `IO`
-  let rec ffiParams : Term R → List (Term R × Term R) × Term R
-    | .pi _ _ q A B _ => let (ps, r) := ffiParams B; ((q, A) :: ps, r)
-    | t => ([], t)
-  let ffiIO (res : Term R) : Bool × Term R := match Term.spine res with
-    | (.const "IO" _, [A]) => (true, A)
-    | _ => (false, res)
-  -- (9g) a function that C calls: Wiz values come in (`n u f s b p w`) and go out
-  -- (`n u f s b v w`); none erased, none a callback
-  let ffiCallSig (ty : Term R) : Option RVal.CallbackSig := do
-    let (ps, res) := ffiParams ty
-    let (io, res) := ffiIO res
-    let ks ← ps.mapM fun (q, A) => if q == .qlit 0 then none else
-      match ffiKind A with
-      | some 'v' => none
-      | k => k
-    let rk ← match ffiKind res with
-      | some 'p' => none
-      | k => k
-    pure { params := ks, result := rk, io }
+  let ffiCallSig (ty : Term R) : Option RVal.CallbackSig :=
+    HostM.ffiCallSigOf s.globals s.foreignTypes ty
   -- (9i) the C struct a Wiz structure stands for (`c_struct`), as a marshalling kind
   let structKind? (n : Name) : Option RVal.FKind :=
     (s.builtins.find? fun (k, x) => x == n && k.startsWith "cstruct:").bind fun (k, _) =>

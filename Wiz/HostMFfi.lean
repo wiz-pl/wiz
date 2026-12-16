@@ -60,6 +60,7 @@ when their requests get a consumer).
                   85 lookupMatchPattern | 86 installMatchPattern
                   87 markDefaultInstance | 88 markBinop
                   89 isConstructor | 90 registerSimpLemma
+                  91 ffiCallSig | 92 builtinKeys | 93 addBuiltinEntry
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`
