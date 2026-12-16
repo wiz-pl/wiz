@@ -4796,6 +4796,56 @@ def checkWizWrapperImportRejection : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz wrapper import reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz rejects unsupported commands inside `local` with the host's message. -/
+def checkWizLocalInvalidCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz local invalid source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "local inductive Probe.X where\n  | x",
+    "local def Probe.f : Nat := 1"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2)] =>
+        let expected := "only `syntax`, `declare_syntax_cat`, `notation`, `infixl`/`infixr`/`infix`, `macro_rules`, `attribute [macro …]`/`[simp]`/`[hint]`/a no-op attribute, `register_attribute`/`register_option`, `set_option`, `instance` and unexpanders can be `local`"
+        checkEq expected m1
+        checkEq expected m2
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz local invalid reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5343,7 +5393,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles private pattern and partial definitions", run := fun _ => checkWizPrivateLegacyCommands },
     { name := "(command state) Wiz handles namespaced private inductive", run := fun _ => checkWizNamespacedPrivateType },
     { name := "(command state) Wiz handles private class, coinductive and local instance", run := fun _ => checkWizPrivateClassCoinductiveAndLocalInstance },
-    { name := "(command state) Wiz rejects imports inside private/local/sealed", run := fun _ => checkWizWrapperImportRejection }
+    { name := "(command state) Wiz rejects imports inside private/local/sealed", run := fun _ => checkWizWrapperImportRejection },
+    { name := "(command state) Wiz rejects unsupported commands inside local", run := fun _ => checkWizLocalInvalidCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup
