@@ -1434,6 +1434,74 @@ def checkLookupMacroRules : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"lookupMacroRules reader returned {v.tag?} (expected Nat 1)")
 
+/-- `unifyTy` checks definitional equality of two elaborated types. -/
+def checkUnifyTy : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (ty1Stx ty2Stx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  a ← Elab.checkTypeOp ctx ty1Stx;\n" ++
+    "  b ← Elab.checkTypeOp ctx ty2Stx;\n" ++
+    "  e1 ← Elab.unifyTyOp ctx a a;\n" ++
+    "  e2 ← Elab.unifyTyOp ctx a b;\n" ++
+    "  if e1 then if e2 then Elab.HostM.pure 0 else Elab.HostM.pure 1 else Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"unifyTy source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let natArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Nat"])
+  let boolArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Bool"])
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f natArg
+  let f := Wiz.apply code f boolArg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"unifyTy reader returned {v.tag?} (expected Nat 1)")
+
+/-- `ctxLevels` reports rigid universe level variables declared in a context. -/
+def checkCtxLevels : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  l0 ← Elab.ctxLevelsOp ctx;\n" ++
+    "  fl ← Elab.namedLevelOp ctx \"u\";\n" ++
+    "  l1 ← Elab.ctxLevelsOp fl.ctx;\n" ++
+    "  match l0 with\n" ++
+    "  | .nil => match l1 with\n" ++
+    "    | .cons n .nil => if Expr.nameEq n \"u\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "    | _ => Elab.HostM.pure 0\n" ++
+    "  | .cons _ _ => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"ctxLevels source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"ctxLevels reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -1920,7 +1988,9 @@ def tacticGroup : Group where
     { name := "(typed witness) elabTmOpt returns none and rolls back on failure", run := fun _ => checkElabTmOpt },
     { name := "(typed witness) tyLevel returns the concrete universe level of a type", run := fun _ => checkTyLevel },
     { name := "(typed witness) checkTypeOpt and checkTmOpt return none transactionally on failure", run := fun _ => checkTypeTmOpt },
-    { name := "(structured view) lookupMacroRules exposes syntax-rule macros for a kind", run := fun _ => checkLookupMacroRules }
+    { name := "(structured view) lookupMacroRules exposes syntax-rule macros for a kind", run := fun _ => checkLookupMacroRules },
+    { name := "(typed witness) unifyTy compares types for definitional equality", run := fun _ => checkUnifyTy },
+    { name := "(contexts) ctxLevels reports rigid universe level variables", run := fun _ => checkCtxLevels }
   ]
 
 builtin_initialize registerGroup tacticGroup

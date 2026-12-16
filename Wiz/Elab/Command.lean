@@ -2340,6 +2340,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 40 => some ("checkTypeOpt", 3)
   | 41 => some ("checkTmOpt", 3)
   | 42 => some ("lookupMacroRules", 2)
+  | 43 => some ("unifyTy", 4)
+  | 44 => some ("ctxLevels", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3244,6 +3246,24 @@ partial def runGo (cb : HostCallbacks R)
         let kind ← HostMFfi.decodeString fs[modeOff]!
         let rules := ctx.base.macros.filter fun r => r.kind == kind
         let answer := Elab.encodeList (rules.map encodeMacroView)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 43 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let a ← decodeTy fs[modeOff + 1]!
+        let b ← decodeTy fs[modeOff + 2]!
+        unless ctxValid c a.ctxId && ctxValid c b.ctxId do
+          .error "Elab.HostM.unifyTy: a type belongs to a different context"
+        unless tyClosedIn c.levels a && tyClosedIn c.levels b do
+          .error "Elab.HostM.unifyTy: open metavariables or universe variables outside the context"
+        let eq := convTy ctx.base.globals c.ctx.types.reverse.toArray
+          (eval ctx.base.globals c.ctx.env a.term)
+          (eval ctx.base.globals c.ctx.env b.term)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 3]! (HostMFfi.encBool eq))
+      | 44 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let answer := Elab.encodeList (c.levels.map Wiz.Elab.encodeString)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
