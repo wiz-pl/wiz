@@ -4576,6 +4576,62 @@ def checkWizPrivateTypeCommands : IO Unit := do
       checkEq (some "PrivType") hs.base.globals.privates[pt]?
     | _ => throw (IO.userError s!"wiz private type reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `private` wrappers around pattern definitions and partial definitions
+by elaborating the legacy command and renaming the added declarations private. -/
+def checkWizPrivateLegacyCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private legacy source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "private def Probe.id (n : Nat) : Nat\n  | n => n",
+    "private partial def Probe.loop (n : Nat) : Nat := Probe.loop n"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let e := st.toCommandEnv
+  let base := { e with module := "PrivLegacy", globals := { e.globals with module := "PrivLegacy" } }
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      let idName := "_private.PrivLegacy._0.Probe.id"
+      let loopName := "_private.PrivLegacy._0.Probe.loop"
+      check (hs.base.globals.contains idName) "private defEqns not renamed"
+      check (hs.base.globals.contains loopName) "private partial def not renamed"
+      check (!hs.base.globals.contains "Probe.id") "public defEqns name leaked"
+      check (!hs.base.globals.contains "Probe.loop") "public partial name leaked"
+      checkEq (some "PrivLegacy") hs.base.globals.privates[idName]?
+      checkEq (some "PrivLegacy") hs.base.globals.privates[loopName]?
+    | _ => throw (IO.userError s!"wiz private legacy reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5119,7 +5175,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles private extern declarations", run := fun _ => checkWizPrivateExtern },
     { name := "(command state) Wiz rejects stray imports and non-inductive sealed", run := fun _ => checkWizImportAndSealedErrors },
     { name := "(command state) Wiz handles private sealed inductive", run := fun _ => checkWizPrivateSealed },
-    { name := "(command state) Wiz handles private inductive and structure", run := fun _ => checkWizPrivateTypeCommands }
+    { name := "(command state) Wiz handles private inductive and structure", run := fun _ => checkWizPrivateTypeCommands },
+    { name := "(command state) Wiz handles private pattern and partial definitions", run := fun _ => checkWizPrivateLegacyCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup

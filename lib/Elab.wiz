@@ -5273,6 +5273,46 @@ def Elab.elabSimplePrivateType (cmd : Elab.Stx) : Elab.HostM Bool :=
                 Elab.HostM.bind (Elab.markPrivateOnlyOp (Elab.newNames before after))
                   (fun _ => .pure .true))))))
 
+/-- How a legacy command wrapped in `private` is made private: `some true` means rename
+the added declarations to private kernel names after elaboration (`defEqns`, `partial`
+definitions, non-inductive `mutual` blocks), `some false` means only record them private
+without renaming (mixed blocks, `glue`, `deriving`). -/
+def Elab.privateLegacyPlan (inner : Elab.Stx) : Option Bool :=
+  if Elab.Stx.isOfKind inner "command.partial" then
+    let body := Elab.Stx.arg inner 2;
+    if Bool.or (Elab.Stx.isOfKind body "command.def")
+        (Elab.Stx.isOfKind body "command.defEqns") then .some .true
+    else .none
+  else if Elab.Stx.isOfKind inner "command.defEqns" then .some .true
+  else if Elab.Stx.isOfKind inner "command.mutual" then
+    let members := Elab.Stx.args (Elab.Stx.arg inner 1);
+    let allNonInductive := Text.List.all
+      (fun m => Bool.not (Elab.Stx.isOfKind m "command.inductive")) members;
+    .some allNonInductive
+  else if Bool.or (Elab.Stx.isOfKind inner "command.glue")
+      (Elab.Stx.isOfKind inner "command.deriving") then .some .false
+  else .none
+
+/-- Handle `private` wrappers around legacy commands (pattern definitions, partial,
+mutual blocks, glue, deriving) by elaborating the inner command and then either
+renaming the added declarations private or recording them private. -/
+def Elab.elabSimplePrivateLegacy (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
+  else
+    let inner := Elab.Stx.arg cmd 1;
+    match Elab.privateLegacyPlan inner with
+    | .none => .pure .false
+    | .some shouldRename =>
+      Elab.HostM.bind Elab.declNamesOp (fun before =>
+        Elab.HostM.bind (Elab.elabCommands (.cons inner .nil)) (fun _ =>
+          Elab.HostM.bind Elab.declNamesOp (fun after =>
+            let added := Elab.newNames before after;
+            if Text.List.isEmpty added then .pure .true
+            else Elab.HostM.bind
+              (if shouldRename then Elab.markPrivateDeclsOp added
+               else Elab.markPrivateOnlyOp added)
+              (fun _ => .pure .true))))
+
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. -/
 def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
@@ -5396,14 +5436,18 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                         match handled with
                                                                         | .true => .pure ()
                                                                         | .false =>
-                                                                          Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                                                          Elab.HostM.bind (Elab.elabSimplePrivateLegacy stx) (fun handled =>
                                                                             match handled with
                                                                             | .true => .pure ()
                                                                             | .false =>
-                                                                              Elab.HostM.bind (Elab.elabSimpleImportRejected stx) (fun handled =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                                 match handled with
                                                                                 | .true => .pure ()
-                                                                                | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))
+                                                                                | .false =>
+                                                                                  Elab.HostM.bind (Elab.elabSimpleImportRejected stx) (fun handled =>
+                                                                                    match handled with
+                                                                                    | .true => .pure ()
+                                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=
