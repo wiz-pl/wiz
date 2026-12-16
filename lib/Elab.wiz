@@ -4744,6 +4744,7 @@ def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
     else if Bool.or (Elab.Stx.isOfKind inner "command.notation")
         (Elab.Stx.isOfKind inner "command.infix") then
       Elab.elabSimpleNotationAs inner .true
+    else if Elab.Stx.isOfKind inner "command.instance" then .pure .false
     else Elab.reportErrorHandled "only `syntax`, `declare_syntax_cat`, `notation`, `infixl`/`infixr`/`infix`, `macro_rules`, `attribute [macro …]`/`[simp]`/`[hint]`/a no-op attribute, `register_attribute`/`register_option`, `set_option`, `instance` and unexpanders can be `local`"
 
 /-- Build `name <arg>` application syntax around an argument syntax. -/
