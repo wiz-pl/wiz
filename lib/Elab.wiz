@@ -5155,14 +5155,14 @@ def Elab.elabSimpleInstanceCore (cmd : Elab.Stx) (markPrivate localInst : Bool) 
                                       Elab.HostM.bind
                                         (Elab.installInstanceOp name cls priority)
                                         (fun _ =>
-                                          if markPrivate then
-                                            Elab.HostM.bind
-                                              (Elab.markPrivateOnlyOp (.cons name .nil))
-                                              (fun _ => .pure .true)
-                                          else if localInst then
-                                            Elab.HostM.bind Elab.recordLocalInstanceOp
-                                              (fun _ => .pure .true)
-                                          else .pure .true)))))))))))
+                                          Elab.HostM.bind
+                                            (if localInst then Elab.recordLocalInstanceOp else .pure ())
+                                            (fun _ =>
+                                              if markPrivate then
+                                                Elab.HostM.bind
+                                                  (Elab.markPrivateOnlyOp (.cons name .nil))
+                                                  (fun _ => .pure .true)
+                                              else .pure .true))))))))))))
 
 /-- Elaborate `instance` commands (including `private`/`local` wrappers) in Wiz when
 the type is a class application and the value is explicit or a well-formed `where`
@@ -5175,6 +5175,11 @@ def Elab.elabSimpleInstance (cmd : Elab.Stx) : Elab.HostM Bool :=
     let inner := Elab.Stx.arg cmd 1;
     if Elab.Stx.isOfKind inner "command.instance" then
       Elab.elabSimpleInstanceCore inner .true .false
+    else if Elab.Stx.isOfKind inner "command.local" then
+      let inner2 := Elab.Stx.arg inner 1;
+      if Elab.Stx.isOfKind inner2 "command.instance" then
+        Elab.elabSimpleInstanceCore inner2 .true .true
+      else .pure .false
     else .pure .false
   else if Elab.Stx.isOfKind cmd "command.local" then
     let inner := Elab.Stx.arg cmd 1;

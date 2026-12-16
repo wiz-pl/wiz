@@ -4679,6 +4679,73 @@ def checkWizNamespacedPrivateType : IO Unit := do
       checkEq (some "PrivNS") hs.base.globals.privates[kernel]?
     | _ => throw (IO.userError s!"wiz namespaced private type reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `private class`, `private coinductive`, and `private local instance`
+(simultaneously marking the instance declaration private and recording its local slot). -/
+def checkWizPrivateClassCoinductiveAndLocalInstance : IO Unit := do
+  let src := "import Elab\n" ++
+    "class Probe.C (A : Type) where\n  val : Nat\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private mix source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "private class Probe.D (A : Type) where\n  val : Nat",
+    "private coinductive Probe.Sig where\n  head : Nat",
+    "private local instance Probe.mixC : Probe.C Nat where\n  val := 1"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let e := st.toCommandEnv
+  let base := { e with module := "PrivMix", globals := { e.globals with module := "PrivMix" } }
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      let clsName := "_private.PrivMix._0.Probe.D"
+      let coindName := "_private.PrivMix._0.Probe.Sig"
+      check (hs.base.globals.contains clsName) "private class missing"
+      check (hs.base.globals.contains coindName) "private coinductive missing"
+      check (!hs.base.globals.contains "Probe.D") "public private class name leaked"
+      check (!hs.base.globals.contains "Probe.Sig") "public private coinductive name leaked"
+      checkEq (some "PrivMix") hs.base.globals.privates[clsName]?
+      checkEq (some "PrivMix") hs.base.globals.privates[coindName]?
+      check (hs.base.globals.contains "Probe.mixC") "private local instance missing"
+      checkEq (some "PrivMix") hs.base.globals.privates["Probe.mixC"]?
+      check (hs.base.instances.any fun i =>
+        i.name == "Probe.mixC" && i.cls == "Probe.C" && i.priority == 1000)
+        "private local instance not registered"
+      match hs.base.localInsts with
+      | idx :: _ => checkEq base.instances.size idx
+      | [] => throw (IO.userError "private local instance index not recorded")
+    | _ => throw (IO.userError s!"wiz private mix reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5224,7 +5291,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles private sealed inductive", run := fun _ => checkWizPrivateSealed },
     { name := "(command state) Wiz handles private inductive and structure", run := fun _ => checkWizPrivateTypeCommands },
     { name := "(command state) Wiz handles private pattern and partial definitions", run := fun _ => checkWizPrivateLegacyCommands },
-    { name := "(command state) Wiz handles namespaced private inductive", run := fun _ => checkWizNamespacedPrivateType }
+    { name := "(command state) Wiz handles namespaced private inductive", run := fun _ => checkWizNamespacedPrivateType },
+    { name := "(command state) Wiz handles private class, coinductive and local instance", run := fun _ => checkWizPrivateClassCoinductiveAndLocalInstance }
   ]
 
 builtin_initialize registerGroup tacticGroup
