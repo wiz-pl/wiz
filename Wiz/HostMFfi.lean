@@ -44,7 +44,8 @@ when their requests get a consumer).
                   36 lookupBuiltin | 37 setOption | 38 elabTmOpt | 39 tyLevel
                   40 checkTypeOpt | 41 checkTmOpt | 42 lookupMacroRules
                   43 unifyTy | 44 ctxLevels | 45 lookupHandlers
-                  46 namespacePrefix | 47 resolveName
+                  46 namespacePrefix | 47 resolveName | 48 namespaceEnter
+                  49 namespaceExit | 50 openNamespace
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`
@@ -210,6 +211,18 @@ def decodeString (v : RVal) : Except String String :=
   match v.toString? with
   | some s => .ok s
   | none => .error "expected a String"
+
+def decodeOptString (v : RVal) : Except String (Option String) :=
+  match v with
+  | .obj 0 fs =>
+    if fs.isEmpty then .ok none
+    else .error s!"Option.none has {fs.size} fields, expected 0"
+  | .obj 1 fs =>
+    if fs.size != 1 then .error s!"Option.some has {fs.size} fields, expected 1"
+    else match decodeString fs[0]! with
+      | .ok s => .ok (some s)
+      | .error e => .error s!"Option.some: {e}"
+  | _ => .error "expected an Option String"
 
 mutual
 partial def decodeStx (v : RVal) : Except String Syntax := do

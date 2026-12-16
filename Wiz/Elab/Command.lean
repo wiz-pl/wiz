@@ -2224,6 +2224,23 @@ def withTraces (r : Except (ElabError R) α × Array (Info R)) : StateM (Command
     | i => modify fun s => { s with infos := s.infos.push i }
   pure r.1
 
+/-- (13t/13v) `__root__` (Lean's `_root_`): the leading segment that resets the
+namespace prefix to the empty one. `__root__` on its own is the root namespace
+(`namespace __root__`); `__root__.Shared` is the root-level namespace `Shared`. -/
+def rootEscape : Name := "__root__"
+
+/-- (13v) Where a written namespace name opens, relative to `p`: `__root__` and
+`__root__.X` are absolute, anything else is `p`-relative. -/
+def namespaceTarget (p : Name) (n : Name) : Name :=
+  if n == rootEscape then ""
+  else if n.startsWith (rootEscape ++ ".") then (n.drop (rootEscape.length + 1)).toString
+  else if p.isEmpty then n else p ++ "." ++ n
+
+/-- (13v) A declaration name written with the `__root__.` escape: the true-global
+name it declares (`__root__.f` is `f`). Other names are unchanged. -/
+def stripRootEscape (n : Name) : Name :=
+  if n.startsWith (rootEscape ++ ".") then (n.drop (rootEscape.length + 1)).toString else n
+
 namespace HostRef
 
 /-- A host-issued universe level, scoped to the context declaring its rigid variables. -/
@@ -2345,6 +2362,9 @@ def requestInfo : Nat → Option (String × Nat)
   | 45 => some ("lookupHandlers", 2)
   | 46 => some ("namespacePrefix", 1)
   | 47 => some ("resolveName", 2)
+  | 48 => some ("namespaceEnter", 2)
+  | 49 => some ("namespaceExit", 2)
+  | 50 => some ("openNamespace", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2799,6 +2819,59 @@ def encodeMacroView (r : MacroRule) : RVal :=
     Elab.encodeSyntax r.template,
     Elab.encodeList (r.vars.map Wiz.Elab.encodeString)
   ]
+
+def encodeOptString : Option String → RVal
+  | none => Wiz.Elab.mkCon 0 []
+  | some s => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString s]
+
+/-- Enter a namespace, pushing the enclosing namespace/opens onto the namespace stack. -/
+def namespaceEnterAt (h : HostEnv R) (name : String) : HostEnv R :=
+  let full := namespaceTarget h.base.globals.namespacePrefix name
+  { h with base := { h.base with
+      nsStack := (full, {}, h.base.globals.opens, h.base.globals.aliases) :: h.base.nsStack,
+      globals := { h.base.globals with namespacePrefix := full } } }
+
+/-- Close the innermost namespace; returns an error message on failure. -/
+def namespaceExitAt (h : HostEnv R) (want : Option String) : Option String × HostEnv R :=
+  match h.base.nsStack with
+  | [] => (some "`end` without an open `namespace`", h)
+  | (full, _, savedOpens, savedAliases) :: rest =>
+    let short := if full.isEmpty then rootEscape else (full.splitOn ".").getLast!
+    let closes (g : String) : Bool := g == short || g == full || (full.isEmpty && g == rootEscape)
+    match want with
+    | some g => if !closes g then
+        (some s!"`end {g}` does not close the namespace `{full}` (write `end` or `end {short}`)", h)
+      else
+        let outerNs := match rest with
+          | (p, _, _, _) :: _ => p
+          | [] => h.base.module
+        let g1 := { h.base.globals with namespacePrefix := outerNs, opens := savedOpens, aliases := savedAliases }
+        (none, { h with base := { h.base with nsStack := rest, globals := g1 } })
+    | none =>
+      let outerNs := match rest with
+        | (p, _, _, _) :: _ => p
+        | [] => h.base.module
+      let g1 := { h.base.globals with namespacePrefix := outerNs, opens := savedOpens, aliases := savedAliases }
+      (none, { h with base := { h.base with nsStack := rest, globals := g1 } })
+
+/-- Open or alias a namespace; returns an error message on failure. -/
+def openNamespaceAt (h : HostEnv R) (name0 : String) (alias? : Option String) :
+    Option String × HostEnv R :=
+  let n := stripRootEscape name0
+  if n.isEmpty then (none, h)
+  else
+    let privPrefix := if h.base.module.isEmpty then "" else "_private." ++ h.base.module ++ "._0."
+    let declares := h.base.globals.order.any fun d =>
+      d.startsWith (n ++ ".") || (privPrefix != "" && d.startsWith (privPrefix ++ n ++ "."))
+    if !declares then
+      (some s!"unknown namespace '{n}': there is no declaration `{n}.…`", h)
+    else match alias? with
+      | some a =>
+        (none, { h with base := { h.base with
+          globals := { h.base.globals with aliases := (a, n) :: h.base.globals.aliases } } })
+      | none =>
+        (none, { h with base := { h.base with
+          globals := { h.base.globals with opens := h.base.globals.opens ++ [n] } } })
 
 /-- Set an option in the persistent HostM environment, applying its registry action. -/
 def setOptionAt (h : HostEnv R) (key value : String) : Except String (HostEnv R) := do
@@ -3298,6 +3371,22 @@ partial def runGo (cb : HostCallbacks R)
           | .error _ => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 48 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let ctx' := namespaceEnterAt ctx name
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 49 => do
+        let given ← HostMFfi.decodeOptString fs[modeOff]!
+        let (err, ctx') := namespaceExitAt ctx given
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 1]! (encodeOptString err))
+      | 50 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let alias? ← HostMFfi.decodeOptString fs[modeOff + 1]!
+        let (err, ctx') := openNamespaceAt ctx name alias?
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeOptString err))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
@@ -3654,23 +3743,6 @@ where
           (acc.1.push a', msgs)
         (.node info k args', msgs)
       | stx => (stx, msgs)
-
-/-- (13t/13v) `__root__` (Lean's `_root_`): the leading segment that resets the
-namespace prefix to the empty one. `__root__` on its own is the root namespace
-(`namespace __root__`); `__root__.Shared` is the root-level namespace `Shared`. -/
-def rootEscape : Name := "__root__"
-
-/-- (13v) Where a written namespace name opens, relative to `p`: `__root__` and
-`__root__.X` are absolute, anything else is `p`-relative. -/
-def namespaceTarget (p : Name) (n : Name) : Name :=
-  if n == rootEscape then ""
-  else if n.startsWith (rootEscape ++ ".") then (n.drop (rootEscape.length + 1)).toString
-  else if p.isEmpty then n else p ++ "." ++ n
-
-/-- (13v) A declaration name written with the `__root__.` escape: the true-global
-name it declares (`__root__.f` is `f`). Other names are unchanged. -/
-def stripRootEscape (n : Name) : Name :=
-  if n.startsWith (rootEscape ++ ".") then (n.drop (rootEscape.length + 1)).toString else n
 
 /-- (13v) The declaration name a command writes in its name position (the first one for
 `mutual`, whose members are checked when each is elaborated). -/

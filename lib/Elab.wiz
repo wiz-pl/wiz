@@ -474,6 +474,9 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | lookupHandlers {r : Elab.Res} (reg : Elab.Registry) (k : List Elab.Handler → Elab.HostMRes r) : Elab.HostMRes r
   | namespacePrefix {r : Elab.Res} (k : String → Elab.HostMRes r) : Elab.HostMRes r
   | resolveName {r : Elab.Res} (n : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | namespaceEnter {r : Elab.Res} (name : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | namespaceExit {r : Elab.Res} (given : Option String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | openNamespace {r : Elab.Res} (name : String) (alias : Option String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -518,6 +521,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .lookupHandlers reg k => .lookupHandlers reg (fun hs => Elab.HostMRes.bind (k hs) f)
   | .namespacePrefix k => .namespacePrefix (fun ns => Elab.HostMRes.bind (k ns) f)
   | .resolveName n k => .resolveName n (fun r => Elab.HostMRes.bind (k r) f)
+  | .namespaceEnter name k => .namespaceEnter name (fun u => Elab.HostMRes.bind (k u) f)
+  | .namespaceExit given k => .namespaceExit given (fun e => Elab.HostMRes.bind (k e) f)
+  | .openNamespace name alias k => .openNamespace name alias (fun e => Elab.HostMRes.bind (k e) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -638,6 +644,12 @@ inductive Elab.HostM (A : Type) where
   | namespacePrefix (k : String → Elab.HostM A)
   /-- Resolve a (possibly unqualified/aliased) name in the current namespace/opens. -/
   | resolveName (n : String) (k : Option String → Elab.HostM A)
+  /-- Enter a namespace, pushing the previous environment onto the namespace stack. -/
+  | namespaceEnter (name : String) (k : Unit → Elab.HostM A)
+  /-- Close the innermost namespace; returns an error message on failure. -/
+  | namespaceExit (given : Option String) (k : Option String → Elab.HostM A)
+  /-- Open/alias a namespace; returns an error message on failure. -/
+  | openNamespace (name : String) (alias : Option String) (k : Option String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -681,6 +693,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .lookupHandlers reg k => .lookupHandlers reg (fun hs => Elab.HostM.bind (k hs) f)
   | .namespacePrefix k => .namespacePrefix (fun ns => Elab.HostM.bind (k ns) f)
   | .resolveName n k => .resolveName n (fun r => Elab.HostM.bind (k r) f)
+  | .namespaceEnter name k => .namespaceEnter name (fun u => Elab.HostM.bind (k u) f)
+  | .namespaceExit given k => .namespaceExit given (fun e => Elab.HostM.bind (k e) f)
+  | .openNamespace name alias k => .openNamespace name alias (fun e => Elab.HostM.bind (k e) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -747,6 +762,9 @@ structure Elab.Host (M : Type → Type) where
   lookupHandlers : Elab.Registry → M (List Elab.Handler)
   namespacePrefix : M String
   resolveName : String → M (Option String)
+  namespaceEnter : String → M Unit
+  namespaceExit : Option String → M (Option String)
+  openNamespace : String → Option String → M (Option String)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -796,6 +814,9 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun reg => .lookupHandlers reg (fun hs => .pure hs))
     (.namespacePrefix (fun ns => .pure ns))
     (fun n => .resolveName n (fun r => .pure r))
+    (fun name => .namespaceEnter name (fun _ => .pure ()))
+    (fun given => .namespaceExit given (fun e => .pure e))
+    (fun name alias => .openNamespace name alias (fun e => .pure e))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -877,6 +898,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .lookupHandlers reg k => .lookupHandlers reg (fun hs => Elab.hostMOfRes (k hs))
   | .namespacePrefix k => .namespacePrefix (fun ns => Elab.hostMOfRes (k ns))
   | .resolveName n k => .resolveName n (fun r => Elab.hostMOfRes (k r))
+  | .namespaceEnter name k => .namespaceEnter name (fun u => Elab.hostMOfRes (k u))
+  | .namespaceExit given k => .namespaceExit given (fun e => Elab.hostMOfRes (k e))
+  | .openNamespace name alias k => .openNamespace name alias (fun e => Elab.hostMOfRes (k e))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -931,6 +955,9 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .lookupHandlers _ _ => .none
   | .namespacePrefix _ => .none
   | .resolveName _ _ => .none
+  | .namespaceEnter _ _ => .none
+  | .namespaceExit _ _ => .none
+  | .openNamespace _ _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -1052,6 +1079,18 @@ def Elab.namespacePrefixOp : Elab.HostM String :=
 def Elab.resolveNameOp (n : String) : Elab.HostM (Option String) :=
   .resolveName n (fun r => .pure r)
 
+/-- `namespaceEnter` as a `HostM` value: enter a namespace. -/
+def Elab.namespaceEnterOp (name : String) : Elab.HostM Unit :=
+  .namespaceEnter name (fun _ => .pure ())
+
+/-- `namespaceExit` as a `HostM` value: close the innermost namespace. -/
+def Elab.namespaceExitOp (given : Option String) : Elab.HostM (Option String) :=
+  .namespaceExit given (fun e => .pure e)
+
+/-- `openNamespace` as a `HostM` value: open/alias a namespace. -/
+def Elab.openNamespaceOp (name : String) (alias : Option String) : Elab.HostM (Option String) :=
+  .openNamespace name alias (fun e => .pure e)
+
 /-- `unifyTy` as a `HostM` value: definitional equality of two types in `ctx`. -/
 def Elab.unifyTyOp (ctx : Elab.Ctx) (a b : Elab.Ty ctx) : Elab.HostM Bool :=
   .unifyTy ctx a b (fun r => .pure r)
@@ -1153,6 +1192,42 @@ partial def Elab.withLevels (ctx : Elab.Ctx) : List String → Elab.HostM Elab.C
   | .cons n rest =>
     Elab.HostM.bind (Elab.namedLevelOp ctx n) (fun fl => Elab.withLevels fl.ctx rest)
 
+/-- Prefix a declaration name by the current namespace (handling the `__root__.` escape). -/
+def Elab.qualifyDeclName (name : String) : Elab.HostM String :=
+  Elab.HostM.bind Elab.namespacePrefixOp (fun p =>
+    if Text.String.eq name "__root__" then .pure name
+    else if Text.String.startsWith name "__root__." then
+      .pure (Text.String.drop 9 name)
+    else if Text.String.contains name "__root__" then .pure name
+    else if Text.String.isEmpty p then .pure name
+    else .pure (String.append p (String.append "." name)))
+
+/-- Elaborate simple `namespace`, `end` and scalar `open` commands. -/
+def Elab.elabSimpleNamespace (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if Elab.Stx.isOfKind cmd "command.namespace" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some name =>
+      Elab.HostM.bind (Elab.namespaceEnterOp name) (fun _ => .pure .true)
+  else if Elab.Stx.isOfKind cmd "command.end" then
+    let given := Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1);
+    Elab.HostM.bind (Elab.namespaceExitOp given) (fun err =>
+      match err with
+      | .none => .pure .true
+      | .some msg => Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
+  else if Elab.Stx.isOfKind cmd "command.open" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some name =>
+      let alias : Option String := match Elab.Stx.identNamesList (Elab.Stx.arg cmd 2) with
+        | .nil => .none
+        | .cons a _ => .some a;
+      Elab.HostM.bind (Elab.openNamespaceOp name alias) (fun err =>
+        match err with
+        | .none => .pure .true
+        | .some msg => Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
+  else .pure .false
+
 def Elab.Stx.scalarTextOpt (s : Elab.Stx) : Option String :=
   match s with
   | .atom _ _ v => .some v
@@ -1187,17 +1262,18 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
       else d.tyStx;
     Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
       Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
-        Elab.HostM.bind (Elab.checkTypeOp ctx typeStx) (fun ty =>
-          match d.valStx with
-          | .some vs =>
-            let valStx := if hasBinders
-              then Elab.Stx.mkNode "term.fun"
-                [.atom 0 0 "fun", d.binders, .atom 0 0 "=>", vs]
-              else vs;
-            Elab.HostM.bind (Elab.elabTmOp ctx valStx ty) (fun tm =>
-              Elab.HostM.bind (Elab.declareDefOp ctx d.name ty tm) (fun _ => .pure .true))
-          | .none =>
-            Elab.HostM.bind (Elab.declareAxiomOp ctx d.name ty) (fun _ => .pure .true))))
+        Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
+          Elab.HostM.bind (Elab.checkTypeOp ctx typeStx) (fun ty =>
+            match d.valStx with
+            | .some vs =>
+              let valStx := if hasBinders
+                then Elab.Stx.mkNode "term.fun"
+                  [.atom 0 0 "fun", d.binders, .atom 0 0 "=>", vs]
+                else vs;
+              Elab.HostM.bind (Elab.elabTmOp ctx valStx ty) (fun tm =>
+                Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm) (fun _ => .pure .true))
+            | .none =>
+              Elab.HostM.bind (Elab.declareAxiomOp ctx fullName ty) (fun _ => .pure .true)))))
 
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/
@@ -1227,10 +1303,14 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
     match handled with
     | .true => .pure ()
     | .false =>
-      Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+      Elab.HostM.bind (Elab.elabSimpleNamespace stx) (fun handled =>
         match handled with
         | .true => .pure ()
-        | .false => Elab.elabCommands (.cons stx .nil)))
+        | .false =>
+          Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+            match handled with
+            | .true => .pure ()
+            | .false => Elab.elabCommands (.cons stx .nil))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=
