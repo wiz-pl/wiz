@@ -1246,7 +1246,14 @@ partial def Elab.withLevels (ctx : Elab.Ctx) : List String → Elab.HostM Elab.C
   | .cons n rest =>
     Elab.HostM.bind (Elab.namedLevelOp ctx n) (fun fl => Elab.withLevels fl.ctx rest)
 
-/-- Prefix a declaration name by the current namespace (handling the `__root__.` escape). -/
+partial def Elab.lastNameSegmentOpt : List String → Option String
+  | .nil => .none
+  | .cons x .nil => .some x
+  | .cons _ rest => Elab.lastNameSegmentOpt rest
+
+/-- Prefix a declaration name by the current namespace, matching the host's naming rules:
+`__root__` escapes, already-prefixed names, `main`/`package`, and a principal name equal
+to the namespace or its last segment stay unchanged. -/
 def Elab.qualifyDeclName (name : String) : Elab.HostM String :=
   Elab.HostM.bind Elab.namespacePrefixOp (fun p =>
     if Text.String.eq name "__root__" then .pure name
@@ -1254,7 +1261,15 @@ def Elab.qualifyDeclName (name : String) : Elab.HostM String :=
       .pure (Text.String.drop 9 name)
     else if Text.String.contains name "__root__" then .pure name
     else if Text.String.isEmpty p then .pure name
-    else .pure (String.append p (String.append "." name)))
+    else if Text.String.startsWith name (String.append p ".") then .pure name
+    else if Text.String.eq name "main" then .pure name
+    else if Text.String.eq name "package" then .pure name
+    else if Text.String.eq name p then .pure name
+    else match Elab.lastNameSegmentOpt (Text.String.splitOn p ".") with
+      | .some last =>
+        if Text.String.eq name last then .pure name
+        else .pure (String.append p (String.append "." name))
+      | .none => .pure (String.append p (String.append "." name)))
 
 /-- Elaborate simple `namespace`, `end` and scalar `open` commands. -/
 def Elab.elabSimpleNamespace (cmd : Elab.Stx) : Elab.HostM Bool :=

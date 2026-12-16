@@ -1575,17 +1575,21 @@ the current namespace and opened namespaces resolve while elaborating values. -/
 def checkWizNamespaceCommands : IO Unit := do
   let src := "import Elab\n" ++
     "def Probe.z : Nat := 7\n" ++
-    "def reader (nsCmd defCmd endCmd openCmd openDefCmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (nsCmd defCmd prefixedCmd endCmd openCmd openDefCmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand nsCmd;\n" ++
     "  Elab.elabCommand defCmd;\n" ++
+    "  Elab.elabCommand prefixedCmd;\n" ++
     "  Elab.elabCommand endCmd;\n" ++
     "  d1 ← Elab.lookupOp \"Probe.y\";\n" ++
+    "  dq ← Elab.lookupOp \"Probe.q\";\n" ++
     "  Elab.elabCommand openCmd;\n" ++
     "  Elab.elabCommand openDefCmd;\n" ++
     "  d2 ← Elab.lookupOp \"w\";\n" ++
     "  match d1 with\n" ++
-    "  | .some _ => match d2 with\n" ++
-    "    | .some _ => Elab.HostM.pure 1\n" ++
+    "  | .some _ => match dq with\n" ++
+    "    | .some _ => match d2 with\n" ++
+    "      | .some _ => Elab.HostM.pure 1\n" ++
+    "      | .none => Elab.HostM.pure 0\n" ++
     "    | .none => Elab.HostM.pure 0\n" ++
     "  | .none => Elab.HostM.pure 0\n"
   let mods ← Module.loadClosure ["lib"] src
@@ -1610,12 +1614,14 @@ def checkWizNamespaceCommands : IO Unit := do
       | .ok () => pure arg
   let nsArg ← parse "namespace Probe"
   let defArg ← parse "def y : Nat := 5"
+  let prefixedArg ← parse "def Probe.q : Nat := 8"
   let endArg ← parse "end Probe"
   let openArg ← parse "open Probe"
   let openDefArg ← parse "def w : Nat := z"
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f nsArg
   let f := Wiz.apply code f defArg
+  let f := Wiz.apply code f prefixedArg
   let f := Wiz.apply code f endArg
   let f := Wiz.apply code f openArg
   let f := Wiz.apply code f openDefArg
