@@ -2342,6 +2342,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 42 => some ("lookupMacroRules", 2)
   | 43 => some ("unifyTy", 4)
   | 44 => some ("ctxLevels", 2)
+  | 45 => some ("lookupHandlers", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2783,6 +2784,10 @@ def ctxBindersAt (g : Globals R) (c : HostRef.CtxRef R) : Except String RVal := 
       Wiz.Elab.encodeString name, encodeQtyRef qty, HostMFfi.encBool isLet,
       Elab.encodeSyntax tySyn])
   pure (Elab.encodeList views)
+
+/-- One Wiz-function handler as the `Elab.Handler` structure. -/
+def encodeHandler (p : Name × Name) : RVal :=
+  HostMFfi.mkStruct [Wiz.Elab.encodeString p.1, Wiz.Elab.encodeString p.2]
 
 /-- One syntax-rule macro as the Wiz `Elab.MacroView` structure. -/
 def encodeMacroView (r : MacroRule) : RVal :=
@@ -3264,6 +3269,20 @@ partial def runGo (cb : HostCallbacks R)
       | 44 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let answer := Elab.encodeList (c.levels.map Wiz.Elab.encodeString)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 45 => do
+        let (tag, rfs) ← HostMFfi.tagOf "Elab.Registry" fs[modeOff]!
+        unless rfs.isEmpty do
+          .error s!"Elab.Registry: constructor {tag} has {rfs.size} fields, expected 0"
+        let pairs ← match tag with
+          | 0 => pure ctx.base.procMacros
+          | 1 => pure ctx.base.cmdMacros
+          | 2 => pure ctx.base.derivers
+          | 3 => pure ctx.base.tactics
+          | 4 => pure ctx.base.termElabs
+          | _ => .error s!"Elab.Registry: unknown constructor tag {tag}"
+        let answer := Elab.encodeList (pairs.map encodeHandler)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
