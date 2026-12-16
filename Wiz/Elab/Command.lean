@@ -2389,6 +2389,9 @@ def requestInfo : Nat → Option (String × Nat)
   | 64 => some ("lookupDeclTerms", 2)
   | 65 => some ("registerBuiltin", 3)
   | 66 => some ("eraseDeclText", 2)
+  | 67 => some ("checkTypeResult", 3)
+  | 68 => some ("elabTmResult", 4)
+  | 69 => some ("checkTmResult", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2454,6 +2457,10 @@ def decodeBoolArg (v : RVal) : Except String Bool :=
   | .obj 0 fs => if fs.isEmpty then .ok false else .error "Bool.false has fields"
   | .obj 1 fs => if fs.isEmpty then .ok true else .error "Bool.true has fields"
   | _ => .error "expected a Bool"
+
+/-- Drop a request-name prefix from an internal error message. -/
+def stripErrorPrefix (pre s : String) : String :=
+  if s.startsWith pre then (s.drop pre.length).toString else s
 
 def encodeCtx (c : HostRef.CtxRef R) : RVal := RVal.mkHost "Elab.Ctx" c
 def encodeCoreDecl (d : HostRef.CoreDeclRef R) : RVal := RVal.mkHost "Elab.CoreDecl" d
@@ -3848,6 +3855,41 @@ partial def runGo (cb : HostCallbacks R)
             | .error err => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString s!"cannot erase {n}: {err}"]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 67 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        match checkTypeAt ctx c stx with
+        | .ok (ty, ctx') =>
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 [encodeTy ty]))
+        | .error e =>
+          let msg := stripErrorPrefix "checkType: " e
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]))
+      | 68 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        match elaborateAt ctx c ty stx with
+        | .ok (tm, ctx') =>
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 [encodeTm tm]))
+        | .error e =>
+          let msg := stripErrorPrefix "elabTm: " e
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]))
+      | 69 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        match inferTerm ctx c stx with
+        | .ok (ty, tm, ctx') =>
+          let pair := Wiz.Elab.mkCon 0 [encodeTy ty, encodeTm tm]
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 [pair]))
+        | .error e =>
+          let msg := stripErrorPrefix "inferTm: " e
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

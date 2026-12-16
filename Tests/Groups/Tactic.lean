@@ -2275,6 +2275,61 @@ def checkWizEraseCommand : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz erase reader returned {v.tag?} (expected Nat 1)")
 
+/-- Result-returning elaboration primitives let Wiz simple commands report errors
+themselves and continue instead of aborting or falling back to the host. -/
+def checkWizElabResult : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (d1 c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand d1;\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz elab result source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let d1 ← parse "def Probe.bad : Nat := Bool.true"
+  let c1 ← parse "#check definitelyNoSuchName"
+  let c2 ← parse "#check Bool.true"
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f d1
+  let f := Wiz.apply code f c1
+  let f := Wiz.apply code f c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", e1), ("error", e2), ("info", info)] =>
+        unless e1.contains "type mismatch" do
+          throw (IO.userError s!"unexpected elab error: {e1}")
+        unless e1.contains "expected: Nat" do
+          throw (IO.userError s!"unexpected elab error: {e1}")
+        unless e2.contains "unknown identifier" do
+          throw (IO.userError s!"unexpected check error: {e2}")
+        checkEq "Bool.true : Bool" info
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz elab result reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2780,7 +2835,8 @@ def tacticGroup : Group where
     { name := "(core decls) Wiz simple defs without a written type infer the type", run := fun _ => checkWizInferredDefs },
     { name := "(structured view) lookupDeclTerms exposes declaration type and value refs", run := fun _ => checkLookupDeclTerms },
     { name := "(command state) Wiz handles builtin registration via registerBuiltin", run := fun _ => checkWizBuiltinCommand },
-    { name := "(command state) Wiz handles #erase via eraseDeclText", run := fun _ => checkWizEraseCommand }
+    { name := "(command state) Wiz handles #erase via eraseDeclText", run := fun _ => checkWizEraseCommand },
+    { name := "(typed witness) Wiz simple commands report elaboration errors themselves", run := fun _ => checkWizElabResult }
   ]
 
 builtin_initialize registerGroup tacticGroup
