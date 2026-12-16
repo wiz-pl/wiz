@@ -3776,30 +3776,6 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
 /-- Elaborate a `private` wrapper around a simple `def`/`axiom` in Wiz: after the
 declaration is added, mark it private to the current module (renaming it in a module).
 Other inner commands fall back to the host. -/
-def Elab.elabSimplePrivate (cmd : Elab.Stx) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
-  else
-    let inner := Elab.Stx.arg cmd 1;
-    if Elab.Stx.isOfKind inner "command.foreignType" then
-      Elab.elabSimpleForeignTypeAs inner .true
-    else if !(Bool.or (Elab.Stx.isOfKind inner "command.def") (Elab.Stx.isOfKind inner "command.axiom")) then .pure .false
-    else match Elab.SimpleDecl.ofStx inner with
-      | .none => .pure .false
-      | .some d =>
-        Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
-          Elab.HostM.bind (Elab.lookupOp fullName) (fun before =>
-            match before with
-            | .some _ => .pure .false
-            | .none =>
-              Elab.HostM.bind (Elab.elabSimpleCommand inner) (fun handled =>
-                if !handled then .pure .false
-                else Elab.HostM.bind (Elab.lookupOp fullName) (fun after =>
-                  match after with
-                  | .some _ =>
-                    Elab.HostM.bind (Elab.markPrivateDeclsOp (.cons fullName .nil))
-                      (fun _ => .pure .true)
-                  | .none => .pure .true))))
-
 def Elab.externTypeError : String :=
   "a foreign function's arguments and result must be Nat, UInt64, Float64, String, Bool, Unit, a c_struct, a Wiz data type or a function of those (a callback; the result may be in IO)"
 
@@ -4501,6 +4477,71 @@ def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
     else .pure .false
 
 /-- Build `name <arg>` application syntax around an argument syntax. -/
+
+def Elab.elabSimplePrivate (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
+  else
+    let inner := Elab.Stx.arg cmd 1;
+    if Elab.Stx.isOfKind inner "command.foreignType" then
+      Elab.elabSimpleForeignTypeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attr" then
+      Elab.elabSimpleAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrSimp" then
+      Elab.elabSimpleAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrHint" then
+      Elab.elabSimpleAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrHintKind" then
+      Elab.elabSimpleAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrTactic" then
+      Elab.elabSimpleHandlerAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrMacro" then
+      Elab.elabSimpleHandlerAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrDeriver" then
+      Elab.elabSimpleHandlerAttribute inner
+    else if Elab.Stx.isOfKind inner "command.appUnexpander" then
+      Elab.elabSimpleAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrUnexpander" then
+      Elab.elabSimpleAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrMatchPattern" then
+      Elab.elabSimpleAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrDefaultInstance" then
+      Elab.elabSimpleAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrBinop" then
+      Elab.elabSimpleAttribute inner
+    else if Elab.Stx.isOfKind inner "command.declareSyntaxCat" then
+      Elab.elabSimpleDeclareSyntaxCat inner
+    else if Elab.Stx.isOfKind inner "command.syntax" then
+      Elab.elabSimpleSyntax inner
+    else if Elab.Stx.isOfKind inner "command.macroRules" then
+      Elab.elabSimpleMacroRules inner
+    else if Bool.or (Elab.Stx.isOfKind inner "command.notation")
+        (Elab.Stx.isOfKind inner "command.infix") then
+      Elab.elabSimpleNotation inner
+    else if Elab.Stx.isOfKind inner "command.setOption" then
+      Elab.elabSimpleSetOption inner
+    else if Elab.Stx.isOfKind inner "command.registerAttribute" then
+      Elab.elabSimpleRegister inner
+    else if Elab.Stx.isOfKind inner "command.registerOption" then
+      Elab.elabSimpleRegister inner
+    else if Elab.Stx.isOfKind inner "command.local" then
+      Elab.elabSimpleLocal inner
+    else if !(Bool.or (Elab.Stx.isOfKind inner "command.def") (Elab.Stx.isOfKind inner "command.axiom")) then .pure .false
+    else match Elab.SimpleDecl.ofStx inner with
+      | .none => .pure .false
+      | .some d =>
+        Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
+          Elab.HostM.bind (Elab.lookupOp fullName) (fun before =>
+            match before with
+            | .some _ => .pure .false
+            | .none =>
+              Elab.HostM.bind (Elab.elabSimpleCommand inner) (fun handled =>
+                if !handled then .pure .false
+                else Elab.HostM.bind (Elab.lookupOp fullName) (fun after =>
+                  match after with
+                  | .some _ =>
+                    Elab.HostM.bind (Elab.markPrivateDeclsOp (.cons fullName .nil))
+                      (fun _ => .pure .true)
+                  | .none => .pure .true))))
 
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/

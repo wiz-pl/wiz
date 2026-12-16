@@ -4085,6 +4085,69 @@ def checkWizPrivateForeignType : IO Unit := do
       check (hs.base.globals.privates["NS.LocalPtr"]? == none) "public foreign type marked private"
     | _ => throw (IO.userError s!"wiz private foreign_type reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `private` wrappers around non-declaration side commands (attributes,
+syntax, notation, macro_rules, local) by running the corresponding simple handlers. -/
+def checkWizPrivateSideCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.id (n : Nat) : Nat := n\n" ++
+    "def Probe.thm (n : Nat) : Probe.id n = n := rfl\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private side source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "private attribute [simp] Probe.thm",
+    "private declare_syntax_cat PrivCat",
+    "private syntax (name := privKw) \"privKw\" term : term",
+    "private notation \"privNot\" x:0 => Probe.id x",
+    "private macro_rules\n  | `(term| 1) => `(term| 2)",
+    "private local macro_rules\n  | `(term| 3) => `(term| 4)"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.simpLemmas.any fun e => e.name == "Probe.thm") "private simp attr missing"
+      check (hs.base.tables.cats.contains "PrivCat") "private syntax category missing"
+      check (hs.base.tables.kinds.contains "term.privKw") "private syntax kind missing"
+      check (hs.base.tables.kinds.contains "term.privNot") "private notation kind missing"
+      checkEq (base.macros.length + 3) hs.base.macros.length
+      checkEq (base.localRules.length + 1) hs.base.localRules.length
+    | _ => throw (IO.userError s!"wiz private side reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4620,7 +4683,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles notation and infix commands", run := fun _ => checkWizNotationCommands },
     { name := "(command state) Wiz handles local syntax/notation commands", run := fun _ => checkWizLocalSyntaxCommands },
     { name := "(command state) Wiz handles sealed inductive commands", run := fun _ => checkWizSealedCommand },
-    { name := "(command state) Wiz handles private foreign_type and namespace qualification", run := fun _ => checkWizPrivateForeignType }
+    { name := "(command state) Wiz handles private foreign_type and namespace qualification", run := fun _ => checkWizPrivateForeignType },
+    { name := "(command state) Wiz handles private side commands", run := fun _ => checkWizPrivateSideCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup
