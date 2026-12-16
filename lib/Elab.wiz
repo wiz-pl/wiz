@@ -354,6 +354,13 @@ axiom Elab.Val {ctx : Elab.Ctx} (ty : Elab.Ty ctx) : Type
 /-- A typed metavariable/hole in `ctx` at type `ty`. -/
 axiom Elab.Hole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Type
 
+/-- The elaborated type and optional value of a declaration, in a fresh context
+carrying the declaration's universe level parameters. -/
+structure Elab.DeclTerms where
+  ctx : Elab.Ctx
+  ty : Elab.Ty ctx
+  value : Option (Elab.Tm ty)
+
 /-- A fully elaborated core declaration (the result of command elaboration for a
 definition, inductive, coinductive or mutual block). Opaque host reference: Wiz code can
 hold and pass it to `declareCore`, which checks/commits it as one declaration step. -/
@@ -524,6 +531,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | lookupAxioms {r : Elab.Res} (n : String) (k : List String → Elab.HostMRes r) : Elab.HostMRes r
   | registerAttribute {r : Elab.Res} (name : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | registerOption {r : Elab.Res} (name kind value : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | lookupDeclTerms {r : Elab.Res} (n : String) (k : Option Elab.DeclTerms → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -584,6 +592,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .lookupAxioms n k => .lookupAxioms n (fun as => Elab.HostMRes.bind (k as) f)
   | .registerAttribute name k => .registerAttribute name (fun e => Elab.HostMRes.bind (k e) f)
   | .registerOption name kind value k => .registerOption name kind value (fun e => Elab.HostMRes.bind (k e) f)
+  | .lookupDeclTerms n k => .lookupDeclTerms n (fun o => Elab.HostMRes.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -738,6 +747,8 @@ inductive Elab.HostM (A : Type) where
   | registerAttribute (name : String) (k : Option String → Elab.HostM A)
   /-- Register a typed user option; returns an error message if invalid/duplicate. -/
   | registerOption (name kind value : String) (k : Option String → Elab.HostM A)
+  /-- The elaborated type and optional value of declaration `n` in its level context. -/
+  | lookupDeclTerms (n : String) (k : Option Elab.DeclTerms → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -797,6 +808,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .lookupAxioms n k => .lookupAxioms n (fun as => Elab.HostM.bind (k as) f)
   | .registerAttribute name k => .registerAttribute name (fun e => Elab.HostM.bind (k e) f)
   | .registerOption name kind value k => .registerOption name kind value (fun e => Elab.HostM.bind (k e) f)
+  | .lookupDeclTerms n k => .lookupDeclTerms n (fun o => Elab.HostM.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -873,6 +885,7 @@ structure Elab.Host (M : Type → Type) where
   lookupAxioms : String → M (List String)
   registerAttribute : String → M (Option String)
   registerOption : String → String → String → M (Option String)
+  lookupDeclTerms : String → M (Option Elab.DeclTerms)
   freshHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → String → M (Elab.Hole ctx ty)
   solveHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → Elab.Tm ty → M Bool
   instantiateHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → M (Option (Elab.Tm ty))
@@ -938,6 +951,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun n => .lookupAxioms n (fun as => .pure as))
     (fun name => .registerAttribute name (fun e => .pure e))
     (fun name kind value => .registerOption name kind value (fun e => .pure e))
+    (fun n => .lookupDeclTerms n (fun o => .pure o))
     (fun ctx ty hint => .freshHole ctx ty hint (fun h => .pure h))
     (fun ctx ty h t => .solveHole ctx ty h t (fun r => .pure r))
     (fun ctx ty h => .instantiateHole ctx ty h (fun o => .pure o))
@@ -1035,6 +1049,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .lookupAxioms n k => .lookupAxioms n (fun as => Elab.hostMOfRes (k as))
   | .registerAttribute name k => .registerAttribute name (fun e => Elab.hostMOfRes (k e))
   | .registerOption name kind value k => .registerOption name kind value (fun e => Elab.hostMOfRes (k e))
+  | .registerOption name kind value k => .registerOption name kind value (fun e => Elab.hostMOfRes (k e))
+  | .lookupDeclTerms n k => .lookupDeclTerms n (fun o => Elab.hostMOfRes (k o))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1105,6 +1121,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .lookupAxioms _ _ => .none
   | .registerAttribute _ _ => .none
   | .registerOption _ _ _ _ => .none
+  | .lookupDeclTerms _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1290,6 +1307,10 @@ def Elab.registerAttributeOp (name : String) : Elab.HostM (Option String) :=
 /-- `registerOption` as a `HostM` value: register a typed user option. -/
 def Elab.registerOptionOp (name kind value : String) : Elab.HostM (Option String) :=
   .registerOption name kind value (fun e => .pure e)
+
+/-- `lookupDeclTerms` as a `HostM` value: a declaration's type/value in its level context. -/
+def Elab.lookupDeclTermsOp (n : String) : Elab.HostM (Option Elab.DeclTerms) :=
+  .lookupDeclTerms n (fun o => .pure o)
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=

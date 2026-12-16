@@ -2386,6 +2386,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 61 => some ("lookupAxioms", 2)
   | 62 => some ("registerAttribute", 2)
   | 63 => some ("registerOption", 4)
+  | 64 => some ("lookupDeclTerms", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2841,6 +2842,14 @@ def encodeDecl (name kind : String) (ty : Option String) (levelParams : List Str
     [HostMFfi.mkStruct [Wiz.Elab.encodeString name, Wiz.Elab.encodeString kind, tyR,
       Elab.encodeList (levelParams.map Wiz.Elab.encodeString),
       HostMFfi.encBool typeWritten, lamR]]
+
+/-- The `Elab.DeclTerms` structure: context, type and optional value. -/
+def encodeDeclTermsStruct (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (val? : Option (HostRef.TmRef R)) : RVal :=
+  let valR := match val? with
+    | some tm => Wiz.Elab.mkCon 1 [encodeTm tm]
+    | none => Wiz.Elab.mkCon 0 []
+  HostMFfi.mkStruct [encodeCtx c, encodeTy ty, valR]
 
 /-- A `Elab.Severity`'s name, as the `report` message's severity. -/
 def severityName : RVal → Except String String
@@ -3762,6 +3771,26 @@ partial def runGo (cb : HostCallbacks R)
         let (err?, ctx') ← registerOptionAt ctx name kind value
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (encodeOptString err?))
+      | 64 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        match ctx.base.globals.find? n with
+        | none =>
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+        | some d =>
+          let id := ctx.metaState.nextCtxId + 1
+          let c : HostRef.CtxRef R := { ctx := {}, id := id, levels := d.levelParams }
+          let ty : HostRef.TyRef R := { term := d.type, sort? := none, ctxId := id }
+          let val? : Option (HostRef.TmRef R) := d.value.map fun v =>
+            { term := v, ty := d.type, sort? := none, ctxId := id }
+          unless tyClosedIn c.levels ty do
+            .error "Elab.HostM.lookupDeclTerms: the declaration's type has open metavariables or universe variables outside its levels"
+          unless val?.all (tmClosedIn c.levels) do
+            .error "Elab.HostM.lookupDeclTerms: the declaration's value has open metavariables or universe variables outside its levels"
+          let ctx' := { ctx with metaState := { ctx.metaState with nextCtxId := id } }
+          let answer := Wiz.Elab.mkCon 1 [encodeDeclTermsStruct c ty val?]
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

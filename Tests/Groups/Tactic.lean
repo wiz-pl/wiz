@@ -2137,6 +2137,53 @@ def checkWizInferredDefs : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz inferred defs reader returned {v.tag?} (expected Nat 1)")
 
+/-- `lookupDeclTerms` exposes a declaration's type and optional value as opaque typed
+references in a context carrying its level parameters. -/
+def checkLookupDeclTerms : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.f : Nat := 5\n" ++
+    "axiom Probe.ax : Nat\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  o ← Elab.lookupDeclTermsOp \"Probe.f\";\n" ++
+    "  match o with\n" ++
+    "  | .none => Elab.HostM.pure 0\n" ++
+    "  | .some d => match d.value with\n" ++
+    "    | .none => Elab.HostM.pure 0\n" ++
+    "    | .some tm => do\n" ++
+    "      s ← Elab.prettyTyOp d.ctx d.ty;\n" ++
+    "      e ← Elab.tmExprOp d.ctx d.ty tm;\n" ++
+    "      if Text.String.eq s \"Nat\" then\n" ++
+    "        (match e with\n" ++
+    "        | .lit n => if Nat.beq n 5 then do\n" ++
+    "            a ← Elab.lookupDeclTermsOp \"Probe.ax\";\n" ++
+    "            (match a with\n" ++
+    "            | .none => Elab.HostM.pure 0\n" ++
+    "            | .some ax => match ax.value with\n" ++
+    "              | .none => Elab.HostM.pure 1\n" ++
+    "              | .some _ => Elab.HostM.pure 0)\n" ++
+    "          else Elab.HostM.pure 0\n" ++
+    "        | _ => Elab.HostM.pure 0)\n" ++
+    "      else Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"lookupDeclTerms source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code (Wiz.Elab.mkCon 0 [])
+      (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"lookupDeclTerms reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2639,7 +2686,8 @@ def tacticGroup : Group where
     { name := "(structured view) Wiz handles #print axioms via lookupAxioms", run := fun _ => checkWizPrintAxiomsCommand },
     { name := "(core decls) Wiz-declared definitions keep typeWritten for #check keepFrom", run := fun _ => checkWizDeclareDefMetadata },
     { name := "(command state) Wiz handles register_attribute and register_option", run := fun _ => checkWizRegisterCommands },
-    { name := "(core decls) Wiz simple defs without a written type infer the type", run := fun _ => checkWizInferredDefs }
+    { name := "(core decls) Wiz simple defs without a written type infer the type", run := fun _ => checkWizInferredDefs },
+    { name := "(structured view) lookupDeclTerms exposes declaration type and value refs", run := fun _ => checkLookupDeclTerms }
   ]
 
 builtin_initialize registerGroup tacticGroup
