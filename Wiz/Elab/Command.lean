@@ -2407,6 +2407,10 @@ def requestInfo : Nat → Option (String × Nat)
   | 82 => some ("builtinKeysOf", 2)
   | 83 => some ("installInline", 2)
   | 84 => some ("hasSyntaxKind", 2)
+  | 85 => some ("lookupMatchPattern", 2)
+  | 86 => some ("installMatchPattern", 2)
+  | 87 => some ("markDefaultInstance", 3)
+  | 88 => some ("markBinop", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4196,6 +4200,44 @@ partial def runGo (cb : HostCallbacks R)
         let answer := HostMFfi.encBool (ctx.base.tables.kinds.contains kind)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 85 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match ctx.base.matchPatDefs.find? (·.1 == n) with
+          | none => Wiz.Elab.mkCon 0 []
+          | some _ =>
+            Wiz.Elab.mkCon 1
+              [HostMFfi.encBool (ctx.base.matchPats.any (·.1 == n))]
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 86 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let ctx' ← match ctx.base.matchPatDefs.find? (·.1 == n) with
+          | none => .error s!"installMatchPattern: '{n}' is not a candidate"
+          | some mp =>
+            pure { ctx with base := { ctx.base with
+              matchPats := mp :: ctx.base.matchPats } }
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 87 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let prio ← match fs[modeOff + 1]! with
+          | .nat n => pure n
+          | _ => .error "markDefaultInstance: expected a Nat priority"
+        match ctx.base.instances.findIdx? (fun j => j.name == name && !j.isDefault) with
+        | none => .error s!"markDefaultInstance: '{name}' is not an instance"
+        | some idx =>
+          let j := ctx.base.instances[idx]!
+          let instances := ctx.base.instances.push { j with priority := prio, isDefault := true }
+          let ctx' := { ctx with base := { ctx.base with instances := instances } }
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+      | 88 => do
+        let cname ← HostMFfi.decodeString fs[modeOff]!
+        let classes := ctx.base.classes.map fun c =>
+          if c.name == cname then { c with binop := true } else c
+        runGo cb { ctx with base := { ctx.base with classes := classes } }
+          code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

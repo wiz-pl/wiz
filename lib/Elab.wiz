@@ -586,6 +586,10 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | builtinKeysOf {r : Elab.Res} (n : String) (k : List String → Elab.HostMRes r) : Elab.HostMRes r
   | installInline {r : Elab.Res} (n : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | hasSyntaxKind {r : Elab.Res} (kind : String) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
+  | lookupMatchPattern {r : Elab.Res} (n : String) (k : Option Bool → Elab.HostMRes r) : Elab.HostMRes r
+  | installMatchPattern {r : Elab.Res} (n : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | markDefaultInstance {r : Elab.Res} (name : String) (prio : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | markBinop {r : Elab.Res} (cname : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -668,6 +672,11 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .builtinKeysOf n k => .builtinKeysOf n (fun ks => Elab.HostMRes.bind (k ks) f)
   | .installInline n k => .installInline n (fun u => Elab.HostMRes.bind (k u) f)
   | .hasSyntaxKind kind k => .hasSyntaxKind kind (fun b => Elab.HostMRes.bind (k b) f)
+  | .lookupMatchPattern n k => .lookupMatchPattern n (fun o => Elab.HostMRes.bind (k o) f)
+  | .installMatchPattern n k => .installMatchPattern n (fun u => Elab.HostMRes.bind (k u) f)
+  | .markDefaultInstance name prio k =>
+    .markDefaultInstance name prio (fun u => Elab.HostMRes.bind (k u) f)
+  | .markBinop cname k => .markBinop cname (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -870,6 +879,15 @@ inductive Elab.HostM (A : Type) where
   | installInline (n : String) (k : Unit → Elab.HostM A)
   /-- Whether a syntax kind `kind` is declared in the parser tables. -/
   | hasSyntaxKind (kind : String) (k : Bool → Elab.HostM A)
+  /-- Match-pattern registration state for `n`: `none` no candidate, `some true`
+  already registered, `some false` candidate unregistered. -/
+  | lookupMatchPattern (n : String) (k : Option Bool → Elab.HostM A)
+  /-- Register candidate `n` in the match-pattern list. -/
+  | installMatchPattern (n : String) (k : Unit → Elab.HostM A)
+  /-- Add a default-instance entry for `name` at priority `prio`. -/
+  | markDefaultInstance (name : String) (prio : Nat) (k : Unit → Elab.HostM A)
+  /-- Mark class `cname` as a `binop` class. -/
+  | markBinop (cname : String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -951,6 +969,11 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .builtinKeysOf n k => .builtinKeysOf n (fun ks => Elab.HostM.bind (k ks) f)
   | .installInline n k => .installInline n (fun u => Elab.HostM.bind (k u) f)
   | .hasSyntaxKind kind k => .hasSyntaxKind kind (fun b => Elab.HostM.bind (k b) f)
+  | .lookupMatchPattern n k => .lookupMatchPattern n (fun o => Elab.HostM.bind (k o) f)
+  | .installMatchPattern n k => .installMatchPattern n (fun u => Elab.HostM.bind (k u) f)
+  | .markDefaultInstance name prio k =>
+    .markDefaultInstance name prio (fun u => Elab.HostM.bind (k u) f)
+  | .markBinop cname k => .markBinop cname (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1054,6 +1077,10 @@ structure Elab.Host (M : Type → Type) where
   builtinKeysOf : String → M (List String)
   installInline : String → M Unit
   hasSyntaxKind : String → M Bool
+  lookupMatchPattern : String → M (Option Bool)
+  installMatchPattern : String → M Unit
+  markDefaultInstance : String → Nat → M Unit
+  markBinop : String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1140,6 +1167,10 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun n => .builtinKeysOf n (fun ks => .pure ks))
     (fun n => .installInline n (fun _ => .pure ()))
     (fun kind => .hasSyntaxKind kind (fun b => .pure b))
+    (fun n => .lookupMatchPattern n (fun o => .pure o))
+    (fun n => .installMatchPattern n (fun _ => .pure ()))
+    (fun name prio => .markDefaultInstance name prio (fun _ => .pure ()))
+    (fun cname => .markBinop cname (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1258,6 +1289,11 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .builtinKeysOf n k => .builtinKeysOf n (fun ks => Elab.hostMOfRes (k ks))
   | .installInline n k => .installInline n (fun u => Elab.hostMOfRes (k u))
   | .hasSyntaxKind kind k => .hasSyntaxKind kind (fun b => Elab.hostMOfRes (k b))
+  | .lookupMatchPattern n k => .lookupMatchPattern n (fun o => Elab.hostMOfRes (k o))
+  | .installMatchPattern n k => .installMatchPattern n (fun u => Elab.hostMOfRes (k u))
+  | .markDefaultInstance name prio k =>
+    .markDefaultInstance name prio (fun u => Elab.hostMOfRes (k u))
+  | .markBinop cname k => .markBinop cname (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1358,6 +1394,10 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .builtinKeysOf _ _ => .none
   | .installInline _ _ => .none
   | .hasSyntaxKind _ _ => .none
+  | .lookupMatchPattern _ _ => .none
+  | .installMatchPattern _ _ => .none
+  | .markDefaultInstance _ _ _ => .none
+  | .markBinop _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1643,6 +1683,22 @@ def Elab.installInlineOp (n : String) : Elab.HostM Unit :=
 /-- `hasSyntaxKind` as a `HostM` value. -/
 def Elab.hasSyntaxKindOp (kind : String) : Elab.HostM Bool :=
   .hasSyntaxKind kind (fun b => .pure b)
+
+/-- `lookupMatchPattern` as a `HostM` value. -/
+def Elab.lookupMatchPatternOp (n : String) : Elab.HostM (Option Bool) :=
+  .lookupMatchPattern n (fun o => .pure o)
+
+/-- `installMatchPattern` as a `HostM` value. -/
+def Elab.installMatchPatternOp (n : String) : Elab.HostM Unit :=
+  .installMatchPattern n (fun _ => .pure ())
+
+/-- `markDefaultInstance` as a `HostM` value. -/
+def Elab.markDefaultInstanceOp (name : String) (prio : Nat) : Elab.HostM Unit :=
+  .markDefaultInstance name prio (fun _ => .pure ())
+
+/-- `markBinop` as a `HostM` value. -/
+def Elab.markBinopOp (cname : String) : Elab.HostM Unit :=
+  .markBinop cname (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -1990,10 +2046,70 @@ def Elab.checkHandlerType (f : String) (tyName : String) : Elab.HostM (Option St
 def Elab.reportErrorHandled (msg : String) : Elab.HostM Bool :=
   Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
 
+/-- Unwrap the parser's `null` wrapper around an optional item. -/
+def Elab.Stx.unwrapNull (s : Elab.Stx) : Elab.Stx :=
+  if Elab.Stx.isOfKind s "null" then Elab.Stx.arg s 0 else s
+
+/-- Parse an optional numeral argument, falling back to `default` when absent/invalid. -/
+def Elab.Stx.optNatOr (s : Elab.Stx) (default : Nat) : Nat :=
+  match Elab.Stx.textValueOpt (Elab.Stx.unwrapNull s) with
+  | .none => default
+  | .some t => match Text.String.parseNat t with
+    | .some n => n
+    | .none => default
+
 /-- Elaborate a generic `attribute [name args] target` command in Wiz for no-op,
-`inline` and `term_elab` attributes; other attributes/shapes fall back to the host. -/
+`inline` and `term_elab` attributes, plus `match_pattern`, `default_instance` and
+`binop`; other attributes/shapes fall back to the host. -/
 def Elab.elabSimpleAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind cmd "command.attr") then .pure .false
+  if Elab.Stx.isOfKind cmd "command.attrMatchPattern" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 4) with
+    | .none => .pure .false
+    | .some n =>
+      Elab.HostM.bind (Elab.lookupMatchPatternOp n) (fun st =>
+        match st with
+        | .none =>
+          Elab.reportErrorHandled
+            (String.append "'" (String.append n
+              "' cannot be used as a pattern: its body is not a constructor application"))
+        | .some .true =>
+          Elab.HostM.bind (Elab.reportOp .warning
+            (String.append "duplicate `[match_pattern]` registration for '"
+              (String.append n "'"))) (fun _ => .pure .true)
+        | .some .false =>
+          Elab.HostM.bind (Elab.installMatchPatternOp n) (fun _ => .pure .true))
+  else if Elab.Stx.isOfKind cmd "command.attrDefaultInstance" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
+    | .none => .pure .false
+    | .some raw =>
+      let prio := Elab.Stx.optNatOr (Elab.Stx.arg cmd 3) 1000;
+      Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+        let i := match resolved with
+          | .some x => x
+          | .none => raw;
+        Elab.HostM.bind Elab.lookupInstancesOp (fun insts =>
+          if Text.List.any (fun j => Bool.and (Text.String.eq j.name i)
+              (Bool.not j.isDefault)) insts then
+            Elab.HostM.bind (Elab.markDefaultInstanceOp i prio) (fun _ => .pure .true)
+          else
+            Elab.reportErrorHandled (String.append i " is not an instance")))
+  else if Elab.Stx.isOfKind cmd "command.attrBinop" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 4) with
+    | .none => .pure .false
+    | .some raw =>
+      Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+        let f := match resolved with
+          | .some x => x
+          | .none => raw;
+        Elab.HostM.bind Elab.lookupClassesOp (fun cs =>
+          match Text.List.find (fun c => Text.List.any
+              (fun x => Text.String.eq (String.append c.name (String.append "." x)) f)
+              c.fields) cs with
+          | .none => Elab.reportErrorHandled
+              (String.append f " is not a method of a class")
+          | .some c =>
+            Elab.HostM.bind (Elab.markBinopOp c.name) (fun _ => .pure .true)))
+  else if !(Elab.Stx.isOfKind cmd "command.attr") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 2) with
     | .none => .pure .false
     | .some attr =>

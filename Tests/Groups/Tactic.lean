@@ -3018,6 +3018,77 @@ def checkWizGenericAttributes : IO Unit := do
       checkEq (base.localTermElabs.length + 1) hs.base.localTermElabs.length
     | _ => throw (IO.userError s!"wiz generic attr reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `match_pattern`, `default_instance`, and `binop` attributes using
+the match-pattern, instance, and class registries. -/
+def checkWizRegistryAttributes : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.pairPat (a b : Nat) : Nat := Nat.add a b\n" ++
+    "def Probe.nonPat (n : Nat) : Nat → Nat := fun x => x\n" ++
+    "instance Probe.instInh : Text.Inhabited Nat := Text.Inhabited.mk 7\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.elabCommand c8;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz registry attr source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "attribute [match_pattern] Probe.pairPat",
+    "attribute [match_pattern] Probe.pairPat",
+    "attribute [match_pattern] Probe.nonPat",
+    "attribute [default_instance] Probe.instInh",
+    "attribute [default_instance 500] Probe.instInh",
+    "attribute [default_instance] Probe.missing",
+    "attribute [binop] Text.Inhabited.default",
+    "attribute [binop] Nat.add"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("warning", m1), ("error", m2), ("error", m3), ("error", m4)] =>
+        checkEq "duplicate `[match_pattern]` registration for 'Probe.pairPat'" m1
+        checkEq "'Probe.nonPat' cannot be used as a pattern: its body is not a constructor application" m2
+        checkEq "Probe.missing is not an instance" m3
+        checkEq "Nat.add is not a method of a class" m4
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.matchPats.any fun (n, _, _) => n == "Probe.pairPat") "match_pattern not installed"
+      check (hs.base.instances.any fun j =>
+        j.name == "Probe.instInh" && j.isDefault && j.priority == 500) "default instance missing"
+      check (hs.base.classes.any fun c => c.name == "Text.Inhabited" && c.binop) "binop class not marked"
+    | _ => throw (IO.userError s!"wiz registry attr reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3537,7 +3608,8 @@ def tacticGroup : Group where
     { name := "(typed witness) Wiz handles #plot via Plot.widget runTermString", run := fun _ => checkWizPlotCommand },
     { name := "(command state) Wiz handles link_c and link_lib", run := fun _ => checkWizLinkCommands },
     { name := "(command state) Wiz handles [macro]/[tactic]/[deriver] handler attributes", run := fun _ => checkWizHandlerAttributes },
-    { name := "(command state) Wiz handles generic [inline] and [term_elab] attributes", run := fun _ => checkWizGenericAttributes }
+    { name := "(command state) Wiz handles generic [inline] and [term_elab] attributes", run := fun _ => checkWizGenericAttributes },
+    { name := "(command state) Wiz handles match_pattern/default_instance/binop attributes", run := fun _ => checkWizRegistryAttributes }
   ]
 
 builtin_initialize registerGroup tacticGroup
