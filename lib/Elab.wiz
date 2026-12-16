@@ -410,6 +410,34 @@ structure Elab.DeclTerms where
   ty : Elab.Ty ctx
   value : Option (Elab.Tm ty)
 
+/-- One Π-telescope step: the domain in the base context, the binder erased flag,
+and the codomain in the context extended with that binder. -/
+structure Elab.PiView where
+  base : Elab.Ctx
+  dom : Elab.Ty base
+  name : String
+  erased : Bool
+  next : Elab.Ctx
+  cod : Elab.Ty next
+
+/-- A type together with the context it belongs to. -/
+structure Elab.TyAt where
+  ctx : Elab.Ctx
+  ty : Elab.Ty ctx
+
+/-- The accumulated `extern` parameters and the final result type. -/
+structure Elab.ExternState where
+  params : List (String × Bool)
+  tail : Elab.TyAt
+
+/-- The head shape of a type term. -/
+inductive Elab.TyHead where
+  | unit
+  | var
+  | pi
+  | const (name : String) (nArgs : Nat)
+  | other
+
 /-- A fully elaborated core declaration (the result of command elaboration for a
 definition, inductive, coinductive or mutual block). Opaque host reference: Wiz code can
 hold and pass it to `declareCore`, which checks/commits it as one declaration step. -/
@@ -644,6 +672,13 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | installImplementation {r : Elab.Res} (f impl : String)
       (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | markPrivateDecls {r : Elab.Res} (names : List String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | tyPiView {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+      (k : Option Elab.PiView → Elab.HostMRes r) : Elab.HostMRes r
+  | tyHead {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+      (k : Elab.TyHead → Elab.HostMRes r) : Elab.HostMRes r
+  | tyTypeArg {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (index : Nat)
+      (k : Option (Elab.Ty ctx) → Elab.HostMRes r) : Elab.HostMRes r
+  | lookupForeignType {r : Elab.Res} (n : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -758,6 +793,10 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
     .installImplementation fn impl (fun e => Elab.HostMRes.bind (k e) f)
   | .markPrivateDecls names k =>
     .markPrivateDecls names (fun u => Elab.HostMRes.bind (k u) f)
+  | .tyPiView ctx ty k => .tyPiView ctx ty (fun o => Elab.HostMRes.bind (k o) f)
+  | .tyHead ctx ty k => .tyHead ctx ty (fun h => Elab.HostMRes.bind (k h) f)
+  | .tyTypeArg ctx ty i k => .tyTypeArg ctx ty i (fun o => Elab.HostMRes.bind (k o) f)
+  | .lookupForeignType n k => .lookupForeignType n (fun o => Elab.HostMRes.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1010,6 +1049,15 @@ inductive Elab.HostM (A : Type) where
   | installImplementation (f impl : String) (k : Option String → Elab.HostM A)
   /-- Mark the existing declarations in `names` private to the current module. -/
   | markPrivateDecls (names : List String) (k : Unit → Elab.HostM A)
+  /-- Peel one Π binder from a type. -/
+  | tyPiView (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Option Elab.PiView → Elab.HostM A)
+  /-- The head shape of a type. -/
+  | tyHead (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Elab.TyHead → Elab.HostM A)
+  /-- The `index`th argument of a type constructor application, as a type. -/
+  | tyTypeArg (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (index : Nat)
+      (k : Option (Elab.Ty ctx) → Elab.HostM A)
+  /-- The finalizer registered for a foreign pointer type, if it is one. -/
+  | lookupForeignType (n : String) (k : Option String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1123,6 +1171,10 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
     .installImplementation fn impl (fun e => Elab.HostM.bind (k e) f)
   | .markPrivateDecls names k =>
     .markPrivateDecls names (fun u => Elab.HostM.bind (k u) f)
+  | .tyPiView ctx ty k => .tyPiView ctx ty (fun o => Elab.HostM.bind (k o) f)
+  | .tyHead ctx ty k => .tyHead ctx ty (fun h => Elab.HostM.bind (k h) f)
+  | .tyTypeArg ctx ty i k => .tyTypeArg ctx ty i (fun o => Elab.HostM.bind (k o) f)
+  | .lookupForeignType n k => .lookupForeignType n (fun o => Elab.HostM.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1248,6 +1300,10 @@ structure Elab.Host (M : Type → Type) where
   typeShape : (ctx : Elab.Ctx) → Elab.Ty ctx → M Elab.TypeShape
   installImplementation : String → String → M (Option String)
   markPrivateDecls : List String → M Unit
+  tyPiView : (ctx : Elab.Ctx) → Elab.Ty ctx → M (Option Elab.PiView)
+  tyHead : (ctx : Elab.Ctx) → Elab.Ty ctx → M Elab.TyHead
+  tyTypeArg : (ctx : Elab.Ctx) → Elab.Ty ctx → Nat → M (Option (Elab.Ty ctx))
+  lookupForeignType : String → M (Option String)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1357,6 +1413,10 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx ty => .typeShape ctx ty (fun sh => .pure sh))
     (fun f impl => .installImplementation f impl (fun e => .pure e))
     (fun names => .markPrivateDecls names (fun _ => .pure ()))
+    (fun ctx ty => .tyPiView ctx ty (fun o => .pure o))
+    (fun ctx ty => .tyHead ctx ty (fun h => .pure h))
+    (fun ctx ty i => .tyTypeArg ctx ty i (fun o => .pure o))
+    (fun n => .lookupForeignType n (fun o => .pure o))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1507,6 +1567,10 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
     .installImplementation fn impl (fun e => Elab.hostMOfRes (k e))
   | .markPrivateDecls names k =>
     .markPrivateDecls names (fun u => Elab.hostMOfRes (k u))
+  | .tyPiView ctx ty k => .tyPiView ctx ty (fun o => Elab.hostMOfRes (k o))
+  | .tyHead ctx ty k => .tyHead ctx ty (fun h => Elab.hostMOfRes (k h))
+  | .tyTypeArg ctx ty i k => .tyTypeArg ctx ty i (fun o => Elab.hostMOfRes (k o))
+  | .lookupForeignType n k => .lookupForeignType n (fun o => Elab.hostMOfRes (k o))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1629,6 +1693,10 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .typeShape _ _ _ => .none
   | .installImplementation _ _ _ => .none
   | .markPrivateDecls _ _ => .none
+  | .tyPiView _ _ _ => .none
+  | .tyHead _ _ _ => .none
+  | .tyTypeArg _ _ _ _ => .none
+  | .lookupForeignType _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2007,6 +2075,23 @@ def Elab.installImplementationOp (f impl : String) : Elab.HostM (Option String) 
 /-- `markPrivateDecls` as a `HostM` value. -/
 def Elab.markPrivateDeclsOp (names : List String) : Elab.HostM Unit :=
   .markPrivateDecls names (fun _ => .pure ())
+
+/-- `tyPiView` as a `HostM` value. -/
+def Elab.tyPiViewOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM (Option Elab.PiView) :=
+  .tyPiView ctx ty (fun o => .pure o)
+
+/-- `tyHead` as a `HostM` value. -/
+def Elab.tyHeadOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM Elab.TyHead :=
+  .tyHead ctx ty (fun h => .pure h)
+
+/-- `tyTypeArg` as a `HostM` value. -/
+def Elab.tyTypeArgOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (index : Nat) :
+    Elab.HostM (Option (Elab.Ty ctx)) :=
+  .tyTypeArg ctx ty index (fun o => .pure o)
+
+/-- `lookupForeignType` as a `HostM` value. -/
+def Elab.lookupForeignTypeOp (n : String) : Elab.HostM (Option String) :=
+  .lookupForeignType n (fun o => .pure o)
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -3475,6 +3560,192 @@ def Elab.elabSimplePrivate (cmd : Elab.Stx) : Elab.HostM Bool :=
                       (fun _ => .pure .true)
                   | .none => .pure .true))))
 
+def Elab.externTypeError : String :=
+  "a foreign function's arguments and result must be Nat, UInt64, Float64, String, Bool, Unit, a c_struct, a Wiz data type or a function of those (a callback; the result may be in IO)"
+
+def Elab.ffiSigKey (owned : Bool) (sig : Elab.FfiSig) : String :=
+  String.append (if owned then "K[" else "k[")
+    (String.append sig.params (String.append "/"
+      (String.append (if sig.io then "!" else "")
+        (String.append sig.result "]"))))
+
+/-- Classify a type term as an FFI marshalling kind token (letters, cstruct
+`<…>` key, or callback key), without the `wiz_` fallback. -/
+def Elab.externBaseKind (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM (Option String) :=
+  Elab.HostM.bind (Elab.tyHeadOp ctx ty) (fun head =>
+    match head with
+    | .unit => .pure (.some "v")
+    | .var => .pure (.some "w")
+    | .const n _ =>
+      if Text.String.eq n "Nat" then .pure (.some "n")
+      else if Text.String.eq n "UInt64" then .pure (.some "u")
+      else if Text.String.eq n "Float64" then .pure (.some "f")
+      else if Text.String.eq n "IO.UInt64" then .pure (.some "u")
+      else if Text.String.eq n "IO.Float64" then .pure (.some "f")
+      else if Text.String.eq n "String" then .pure (.some "s")
+      else if Text.String.eq n "Bool" then .pure (.some "b")
+      else if Text.String.eq n "IO.Bytes" then .pure (.some "w")
+      else if Text.String.eq n "Std.Array" then .pure (.some "w")
+      else if Text.String.eq n "Std.Str" then .pure (.some "w")
+      else if Text.String.eq n "Std.StrMap" then .pure (.some "w")
+      else Elab.HostM.bind (Elab.lookupForeignTypeOp n) (fun finOpt =>
+        match finOpt with
+        | .some _ => .pure (.some "p")
+        | .none =>
+          Elab.HostM.bind (Elab.builtinKeysOfOp n) (fun keys =>
+            match Text.List.find (fun k => Text.String.startsWith k "cstruct:") keys with
+            | .some k => .pure (.some (Text.String.drop 8 k))
+            | .none =>
+              Elab.HostM.bind (Elab.lookupOp n) (fun dOpt =>
+                match dOpt with
+                | .some d =>
+                  if Text.String.eq d.kind "def" then .pure (.some "w") else .pure .none
+                | .none => .pure .none)))
+    | .pi => .pure .none
+    | .other => .pure .none)
+
+def Elab.externKindFallback (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (native : Bool) : Elab.HostM (Option String) :=
+  Elab.HostM.bind (Elab.externBaseKind ctx ty) (fun o =>
+    match o with
+    | .some k => .pure (.some k)
+    | .none => if native then .pure (.some "w") else .pure .none)
+
+def Elab.externParamKind (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (erased : Bool) (native : Bool) : Elab.HostM (Option (String × Bool)) :=
+  if erased then .pure (.some ("e", .false))
+  else if !native then
+    Elab.HostM.bind (Elab.tyHeadOp ctx ty) (fun head =>
+      match head with
+      | .pi =>
+        Elab.HostM.bind (Elab.ffiCallSigOp ctx ty) (fun sigOpt =>
+          match sigOpt with
+          | .some sig => .pure (.some (Elab.ffiSigKey .false sig, sig.io))
+          | .none => .pure .none)
+      | .const n nargs =>
+        if Bool.and (Text.String.eq n "IO.Callback") (Nat.beq nargs 1) then
+          Elab.HostM.bind (Elab.tyTypeArgOp ctx ty 0) (fun argOpt =>
+            match argOpt with
+            | .some elem =>
+              Elab.HostM.bind (Elab.ffiCallSigOp ctx elem) (fun sigOpt =>
+                match sigOpt with
+                | .some sig => .pure (.some (Elab.ffiSigKey .true sig, sig.io))
+                | .none => .pure .none)
+            | .none => .pure .none)
+        else
+          Elab.HostM.bind (Elab.externBaseKind ctx ty) (fun o =>
+            match o with
+            | .some k => .pure (.some (k, .false))
+            | .none => .pure .none)
+      | _ =>
+        Elab.HostM.bind (Elab.externBaseKind ctx ty) (fun o =>
+          match o with
+          | .some k => .pure (.some (k, .false))
+          | .none => .pure .none))
+  else
+    Elab.HostM.bind (Elab.externKindFallback ctx ty .true) (fun o =>
+      match o with
+      | .some k => .pure (.some (k, .false))
+      | .none => .pure .none)
+
+partial def Elab.externParams (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (native : Bool) (acc : List (String × Bool)) : Elab.HostM (Option Elab.ExternState) :=
+  .tyPiView ctx ty (fun pvOpt =>
+    match pvOpt with
+    | .none => .pure (.some (Elab.ExternState.mk acc (Elab.TyAt.mk ctx ty)))
+    | .some pv =>
+      Elab.HostM.bind (Elab.externParamKind pv.base pv.dom pv.erased native) (fun kOpt =>
+        match kOpt with
+        | .none => .pure .none
+        | .some kb => Elab.externParams pv.next pv.cod native (.cons kb acc)))
+
+def Elab.externFinish (ctx0 : Elab.Ctx) (ty0 : Elab.Ty ctx0) (name cname header : String) (native : Bool) (params : List (String × Bool)) (io : Bool) (tail : Elab.TyAt) : Elab.HostM Bool :=
+  Elab.HostM.bind (Elab.externKindFallback tail.ctx tail.ty native) (fun rkOpt =>
+    match rkOpt with
+    | .none => Elab.reportErrorHandled Elab.externTypeError
+    | .some rk =>
+      let cbBad := Text.List.any (fun p => p.2) params;
+      if Bool.and (Bool.not io) cbBad then
+        Elab.reportErrorHandled
+          "a foreign function that takes a callback in IO must be in IO itself"
+      else
+        Elab.HostM.bind (Elab.typeShapeOp ctx0 ty0) (fun shape =>
+          if shape.contentless then
+            Elab.reportErrorHandled
+              "a foreign function's result must carry something at run time: this one returns Unit, a proposition, a type or another value with no runtime content (outside IO), so compiled code may drop the call. A pure extern returns data; an effect belongs in IO (`… → IO Unit`)"
+          else
+            Elab.HostM.bind (Elab.tyHeadOp tail.ctx tail.ty) (fun resHead =>
+              let finM : Elab.HostM String := match resHead with
+                | .const n _ =>
+                  Elab.HostM.bind (Elab.lookupForeignTypeOp n) (fun finOpt =>
+                    match finOpt with
+                    | .some fin => .pure fin
+                    | .none => .pure "")
+                | _ => .pure "";
+              Elab.HostM.bind finM (fun fin =>
+                let paramTokens := Text.List.map (fun p => p.1) params;
+                let paramsKey := Text.String.join paramTokens;
+                let ioKey := if io then "io" else "pure";
+                let key := String.append "extern:" (String.append cname
+                  (String.append ":" (String.append paramsKey
+                    (String.append ":" (String.append rk
+                      (String.append ":" (String.append ioKey
+                        (String.append ":" (String.append header
+                          (String.append ":" fin))))))))));
+                Elab.HostM.bind (Elab.declareAxiomResultOp ctx0 name ty0) (fun errOpt =>
+                  match errOpt with
+                  | .some msg => Elab.reportErrorHandled msg
+                  | .none =>
+                    Elab.HostM.bind (Elab.addBuiltinEntryOp key name)
+                      (fun _ => .pure .true))))))
+
+/-- Elaborate an `extern "cname" ... name : ty` command in Wiz. -/
+def Elab.elabSimpleExtern (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.extern") then .pure .false
+  else
+    let cname := match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 1) with
+      | .some s => s
+      | .none => "_";
+    let header := if Elab.Stx.noArgs (Elab.Stx.arg cmd 2) then ""
+      else match Elab.Stx.textValueOpt (Elab.Stx.arg (Elab.Stx.arg cmd 2) 3) with
+        | .some s => s
+        | .none => "";
+    match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
+    | .none => .pure .false
+    | .some rawName =>
+      Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun name =>
+        Elab.HostM.bind (Elab.lookupOp name) (fun existing =>
+          match existing with
+          | .some _ => .pure .false
+          | .none =>
+            Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+              Elab.HostM.bind (Elab.checkTypeResultOp ctx0 (Elab.Stx.arg cmd 5)) (fun tr =>
+                match tr with
+                | .error msg => Elab.reportErrorHandled msg
+                | .ok ty0 =>
+                  let native := Text.String.startsWith cname "wiz_";
+                  Elab.HostM.bind (Elab.externParams ctx0 ty0 native .nil) (fun paramsOpt =>
+                    match paramsOpt with
+                    | .none => Elab.reportErrorHandled Elab.externTypeError
+                    | .some st =>
+                      let params := Text.List.reverse st.params;
+                      let tail := st.tail;
+                      Elab.HostM.bind (Elab.tyHeadOp tail.ctx tail.ty) (fun head =>
+                        match head with
+                        | .const n nargs =>
+                          if Bool.and (Text.String.eq n "IO") (Nat.beq nargs 1) then
+                            Elab.HostM.bind (Elab.tyTypeArgOp tail.ctx tail.ty 0) (fun argOpt =>
+                              match argOpt with
+                              | .some res =>
+                                Elab.externFinish ctx0 ty0 name cname header native params
+                                  .true (Elab.TyAt.mk tail.ctx res)
+                              | .none =>
+                                Elab.externFinish ctx0 ty0 name cname header native params
+                                  .false tail)
+                          else
+                            Elab.externFinish ctx0 ty0 name cname header native params
+                              .false tail
+                        | _ =>
+                          Elab.externFinish ctx0 ty0 name cname header native params
+                            .false tail))))))
+
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/
 partial def Elab.declareCores (s : Elab.CoreDeclStream) : Elab.HostM Unit :=
@@ -3539,7 +3810,11 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                         match handled with
                                         | .true => .pure ()
                                         | .false =>
-                                          Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
+                                          Elab.HostM.bind (Elab.elabSimpleExtern stx) (fun handled =>
+                                            match handled with
+                                            | .true => .pure ()
+                                            | .false =>
+                                              Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
                                         match handled with
                                         | .true => .pure ()
                                         | .false =>
@@ -3590,7 +3865,7 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                   Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))
+                                                                    | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

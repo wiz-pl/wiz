@@ -2515,6 +2515,10 @@ def requestInfo : Nat → Option (String × Nat)
   | 104 => some ("typeShape", 3)
   | 105 => some ("installImplementation", 3)
   | 106 => some ("markPrivateDecls", 2)
+  | 107 => some ("tyPiView", 3)
+  | 108 => some ("tyHead", 3)
+  | 109 => some ("tyTypeArg", 4)
+  | 110 => some ("lookupForeignType", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4445,7 +4449,8 @@ partial def runGo (cb : HostCallbacks R)
       | 93 => do
         let key ← HostMFfi.decodeString fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
-        let base := { ctx.base with builtins := (key, name) :: ctx.base.builtins }
+        let g := ctx.base.globals.addBuiltin key name
+        let base := { ctx.base with builtins := (key, name) :: ctx.base.builtins, globals := g }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
       | 94 => do
@@ -4643,6 +4648,82 @@ partial def runGo (cb : HostCallbacks R)
           { ctx.base with builtins := rb ctx.base.builtins, globals := { g' with privates := privs } }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 107 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.tyPiView: the type belongs to a different context"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.tyPiView: open metavariables or universe variables outside the context"
+        match ty.term with
+        | .pi x _bi q A B _ =>
+          let tyVal := eval ctx.base.globals c.ctx.env A
+          let qOpt : Option R := match q with
+            | .qlit r => some r
+            | _ => none
+          let qView : HostRef.QtyRef := match q with
+            | .qlit r => if r == 0 then .zero else if r == 1 then .one else .many
+            | .var i => .var i
+            | _ => .many
+          let erased := match q with
+            | .qlit r => r == 0
+            | _ => false
+          let id := ctx.metaState.nextCtxId + 1
+          let metaState := { ctx.metaState with nextCtxId := id }
+          let c' : HostRef.CtxRef R :=
+            { ctx := bindCtxQty c.ctx x tyVal qOpt, id := id, ancestors := c.id :: c.ancestors,
+              levels := c.levels, qtys := qView :: c.qtys }
+          let dom : HostRef.TyRef R := { term := A, sort? := none, ctxId := c.id }
+          let cod : HostRef.TyRef R := { term := B, sort? := none, ctxId := id }
+          let view := HostMFfi.mkStruct
+            [encodeCtx c, encodeTy dom, Wiz.Elab.encodeString x,
+             HostMFfi.encBool erased, encodeCtx c', encodeTy cod]
+          runGo cb { ctx with metaState := metaState } code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [view]))
+        | _ =>
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+      | 108 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.tyHead: the type belongs to a different context"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.tyHead: open metavariables or universe variables outside the context"
+        let (head, args) := Term.spine ty.term
+        let answer := match ty.term with
+          | .unit _ => Wiz.Elab.mkCon 0 []
+          | .var _ => Wiz.Elab.mkCon 1 []
+          | .pi .. => Wiz.Elab.mkCon 2 []
+          | _ => match head with
+            | .var _ => Wiz.Elab.mkCon 1 []
+            | .const n _ => Wiz.Elab.mkCon 3 [Wiz.Elab.encodeString n, .nat args.length]
+            | _ => Wiz.Elab.mkCon 4 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 2]! answer)
+      | 109 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
+        let i ← match fs[modeOff + 2]! with
+          | .nat n => pure n
+          | _ => .error "tyTypeArg: expected a Nat index"
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.tyTypeArg: the type belongs to a different context"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.tyTypeArg: open metavariables or universe variables outside the context"
+        let (_, args) := Term.spine ty.term
+        let answer := match args[i]? with
+          | some a =>
+            let argTy : HostRef.TyRef R := { term := a, sort? := none, ctxId := c.id }
+            Wiz.Elab.mkCon 1 [encodeTy argTy]
+          | none => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 3]! answer)
+      | 110 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let fin := (ctx.base.foreignTypes.find? (·.1 == n)).map (·.2)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! (encodeOptString fin))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

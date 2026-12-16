@@ -3652,6 +3652,81 @@ def checkWizPrivateCommand : IO Unit := do
       checkEq (some "PrivTest") hs.base.globals.privates[hiddenAx]?
     | _ => throw (IO.userError s!"wiz private reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `extern` commands via type-shape queries: Pi peeling, FFI kind
+classification, foreign finalizer lookup, callbacks, and builtin-key registration. -/
+def checkWizExternCommand : IO Unit := do
+  let src := "import Elab\nimport IO\n" ++
+    "axiom Probe.Handle : Type\n" ++
+    "def Probe.Thing (n : Nat) : Nat := n\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz extern source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "extern \"c_add\" Probe.c_add : Nat → Nat → Nat",
+    "extern \"c_log\" (header := \"log.h\") Probe.c_log : String → IO Unit",
+    "extern \"h_open\" Probe.h_open : Nat → Probe.Handle",
+    "extern \"c_cb\" Probe.c_cb : (Nat → Nat) → Nat",
+    "extern \"c_cb2\" Probe.c_cb2 : (Nat → IO Nat) → Nat",
+    "extern \"c_id\" Probe.c_id : {A : Type} → A → A",
+    "extern \"c_unit\" Probe.c_unit : Nat → Unit"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let e := st.toCommandEnv
+  let base := { e with foreignTypes := ("Probe.Handle", "close_handle") :: e.foreignTypes }
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2)] =>
+        checkEq "a foreign function that takes a callback in IO must be in IO itself" m1
+        checkEq "a foreign function's result must carry something at run time: this one returns Unit, a proposition, a type or another value with no runtime content (outside IO), so compiled code may drop the call. A pure extern returns data; an effect belongs in IO (`… → IO Unit`)" m2
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      let keys : List (String × String) := [
+        ("extern:c_add:nn:n:pure::", "Probe.c_add"),
+        ("extern:c_log:s:v:io:log.h:", "Probe.c_log"),
+        ("extern:h_open:n:p:pure::close_handle", "Probe.h_open"),
+        ("extern:c_cb:k[n/n]:n:pure::", "Probe.c_cb"),
+        ("extern:c_id:ew:w:pure::", "Probe.c_id")]
+      for (key, name) in keys do
+        check (hs.base.builtins.contains (key, name)) s!"extern key missing: {key} -> {name}"
+        check (hs.base.globals.builtinOf? key == some name) s!"globals extern key missing: {key}"
+        check (hs.base.globals.contains name) s!"extern declaration missing: {name}"
+      check (!hs.base.globals.contains "Probe.c_unit") "failed extern declared Probe.c_unit"
+      check (!hs.base.globals.contains "Probe.c_cb2") "failed extern declared Probe.c_cb2"
+    | _ => throw (IO.userError s!"wiz extern reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4180,7 +4255,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles simp attributes", run := fun _ => checkWizSimpAttributes },
     { name := "(command state) Wiz handles lint-set and lint commands", run := fun _ => checkWizLintCommands },
     { name := "(command state) Wiz handles implemented_by attributes", run := fun _ => checkWizImplementedBy },
-    { name := "(command state) Wiz handles private simple declarations", run := fun _ => checkWizPrivateCommand }
+    { name := "(command state) Wiz handles private simple declarations", run := fun _ => checkWizPrivateCommand },
+    { name := "(command state) Wiz handles extern commands", run := fun _ => checkWizExternCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup
