@@ -472,6 +472,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | unifyTy {r : Elab.Res} (ctx : Elab.Ctx) (a b : Elab.Ty ctx) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
   | ctxLevels {r : Elab.Res} (ctx : Elab.Ctx) (k : List String → Elab.HostMRes r) : Elab.HostMRes r
   | lookupHandlers {r : Elab.Res} (reg : Elab.Registry) (k : List Elab.Handler → Elab.HostMRes r) : Elab.HostMRes r
+  | namespacePrefix {r : Elab.Res} (k : String → Elab.HostMRes r) : Elab.HostMRes r
+  | resolveName {r : Elab.Res} (n : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -514,6 +516,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .unifyTy ctx a b k => .unifyTy ctx a b (fun r => Elab.HostMRes.bind (k r) f)
   | .ctxLevels ctx k => .ctxLevels ctx (fun ls => Elab.HostMRes.bind (k ls) f)
   | .lookupHandlers reg k => .lookupHandlers reg (fun hs => Elab.HostMRes.bind (k hs) f)
+  | .namespacePrefix k => .namespacePrefix (fun ns => Elab.HostMRes.bind (k ns) f)
+  | .resolveName n k => .resolveName n (fun r => Elab.HostMRes.bind (k r) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -630,6 +634,10 @@ inductive Elab.HostM (A : Type) where
   | ctxLevels (ctx : Elab.Ctx) (k : List String → Elab.HostM A)
   /-- The handlers of a Wiz-function registry, latest first. -/
   | lookupHandlers (reg : Elab.Registry) (k : List Elab.Handler → Elab.HostM A)
+  /-- The current namespace prefix. -/
+  | namespacePrefix (k : String → Elab.HostM A)
+  /-- Resolve a (possibly unqualified/aliased) name in the current namespace/opens. -/
+  | resolveName (n : String) (k : Option String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -671,6 +679,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .unifyTy ctx a b k => .unifyTy ctx a b (fun r => Elab.HostM.bind (k r) f)
   | .ctxLevels ctx k => .ctxLevels ctx (fun ls => Elab.HostM.bind (k ls) f)
   | .lookupHandlers reg k => .lookupHandlers reg (fun hs => Elab.HostM.bind (k hs) f)
+  | .namespacePrefix k => .namespacePrefix (fun ns => Elab.HostM.bind (k ns) f)
+  | .resolveName n k => .resolveName n (fun r => Elab.HostM.bind (k r) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -735,6 +745,8 @@ structure Elab.Host (M : Type → Type) where
   unifyTy : (ctx : Elab.Ctx) → Elab.Ty ctx → Elab.Ty ctx → M Bool
   ctxLevels : (ctx : Elab.Ctx) → M (List String)
   lookupHandlers : Elab.Registry → M (List Elab.Handler)
+  namespacePrefix : M String
+  resolveName : String → M (Option String)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -782,6 +794,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx a b => .unifyTy ctx a b (fun r => .pure r))
     (fun ctx => .ctxLevels ctx (fun ls => .pure ls))
     (fun reg => .lookupHandlers reg (fun hs => .pure hs))
+    (.namespacePrefix (fun ns => .pure ns))
+    (fun n => .resolveName n (fun r => .pure r))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -861,6 +875,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .unifyTy ctx a b k => .unifyTy ctx a b (fun r => Elab.hostMOfRes (k r))
   | .ctxLevels ctx k => .ctxLevels ctx (fun ls => Elab.hostMOfRes (k ls))
   | .lookupHandlers reg k => .lookupHandlers reg (fun hs => Elab.hostMOfRes (k hs))
+  | .namespacePrefix k => .namespacePrefix (fun ns => Elab.hostMOfRes (k ns))
+  | .resolveName n k => .resolveName n (fun r => Elab.hostMOfRes (k r))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -913,6 +929,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .unifyTy _ _ _ _ => .none
   | .ctxLevels _ _ => .none
   | .lookupHandlers _ _ => .none
+  | .namespacePrefix _ => .none
+  | .resolveName _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -1025,6 +1043,14 @@ def Elab.checkTmOptOp (ctx : Elab.Ctx) (stx : Elab.Stx) : Elab.HostM (Option (El
 /-- `lookupMacroRules` as a `HostM` value: syntax-rule macros for a syntax kind. -/
 def Elab.lookupMacroRulesOp (kind : String) : Elab.HostM (List Elab.MacroView) :=
   .lookupMacroRules kind (fun rs => .pure rs)
+
+/-- `namespacePrefix` as a `HostM` value: the current namespace prefix. -/
+def Elab.namespacePrefixOp : Elab.HostM String :=
+  .namespacePrefix (fun ns => .pure ns)
+
+/-- `resolveName` as a `HostM` value: resolve a name in the current namespace/opens. -/
+def Elab.resolveNameOp (n : String) : Elab.HostM (Option String) :=
+  .resolveName n (fun r => .pure r)
 
 /-- `unifyTy` as a `HostM` value: definitional equality of two types in `ctx`. -/
 def Elab.unifyTyOp (ctx : Elab.Ctx) (a b : Elab.Ty ctx) : Elab.HostM Bool :=

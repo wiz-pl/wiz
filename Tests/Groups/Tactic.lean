@@ -1533,6 +1533,43 @@ def checkLookupHandlers : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"lookupHandlers reader returned {v.tag?} (expected Nat 1)")
 
+/-- `namespacePrefix` and `resolveName` expose current namespace resolution. -/
+def checkNamespaceResolve : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.x : Nat := 1\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  p ← Elab.namespacePrefixOp;\n" ++
+    "  r ← Elab.resolveNameOp \"Probe.x\";\n" ++
+    "  b ← Elab.resolveNameOp \"__root__\";\n" ++
+    "  if Expr.nameEq p \"\"\n" ++
+    "  then match r with\n" ++
+    "    | .some n => if Expr.nameEq n \"Probe.x\"\n" ++
+    "      then match b with\n" ++
+    "        | .none => Elab.HostM.pure 1\n" ++
+    "        | .some _ => Elab.HostM.pure 0\n" ++
+    "      else Elab.HostM.pure 0\n" ++
+    "    | .none => Elab.HostM.pure 0\n" ++
+    "  else Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"namespace resolve source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"namespace resolve reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2022,7 +2059,8 @@ def tacticGroup : Group where
     { name := "(structured view) lookupMacroRules exposes syntax-rule macros for a kind", run := fun _ => checkLookupMacroRules },
     { name := "(typed witness) unifyTy compares types for definitional equality", run := fun _ => checkUnifyTy },
     { name := "(contexts) ctxLevels reports rigid universe level variables", run := fun _ => checkCtxLevels },
-    { name := "(structured view) lookupHandlers exposes registered Wiz-function handlers", run := fun _ => checkLookupHandlers }
+    { name := "(structured view) lookupHandlers exposes registered Wiz-function handlers", run := fun _ => checkLookupHandlers },
+    { name := "(command state) namespacePrefix and resolveName expose name resolution", run := fun _ => checkNamespaceResolve }
   ]
 
 builtin_initialize registerGroup tacticGroup

@@ -2343,6 +2343,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 43 => some ("unifyTy", 4)
   | 44 => some ("ctxLevels", 2)
   | 45 => some ("lookupHandlers", 2)
+  | 46 => some ("namespacePrefix", 1)
+  | 47 => some ("resolveName", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3283,6 +3285,17 @@ partial def runGo (cb : HostCallbacks R)
           | 4 => pure ctx.base.termElabs
           | _ => .error s!"Elab.Registry: unknown constructor tag {tag}"
         let answer := Elab.encodeList (pairs.map encodeHandler)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 46 => do
+        let answer := Wiz.Elab.encodeString ctx.base.globals.namespacePrefix
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff]! answer)
+      | 47 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match ctx.base.globals.resolveName n with
+          | .ok r => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString r]
+          | .error _ => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
