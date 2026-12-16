@@ -5191,6 +5191,88 @@ def Elab.elabSimpleImportRejected (cmd : Elab.Stx) : Elab.HostM Bool :=
     Elab.reportErrorHandled "`import` is only allowed at the top level of a file, before every other command (a command macro cannot produce one)"
   else .pure .false
 
+partial def Elab.renameStxIdents (f : String → Option String) (s : Elab.Stx) : Elab.Stx :=
+  match s with
+  | .ident a b n =>
+    match f n with
+    | .some n' => .ident a b n'
+    | .none => s
+  | .node a b k as =>
+    .node a b k (Elab.StxList.ofList
+      (Text.List.map (Elab.renameStxIdents f) (Elab.StxList.toList as)))
+  | _ => s
+
+def Elab.privateTypeKernelName (module T : String) : String :=
+  String.append "_private." (String.append module (String.append "._0." T))
+
+def Elab.privateTypeRenameOne (module T n : String) : Option String :=
+  let kernel := Elab.privateTypeKernelName module T;
+  if Text.String.eq n T then .some kernel
+  else match Text.String.stripPrefix n (String.append T ".") with
+    | .some suffix => .some (String.append kernel (String.append "." suffix))
+    | .none => .none
+
+partial def Elab.privateTypeRenameAll (module : String) (Ts : List String) (n : String) :
+    Option String :=
+  match Ts with
+  | .nil => .none
+  | .cons T rest =>
+    match Elab.privateTypeRenameOne module T n with
+    | .some r => .some r
+    | .none => Elab.privateTypeRenameAll module rest n
+
+def Elab.isTypeCommandStx (s : Elab.Stx) : Bool :=
+  Bool.or (Elab.Stx.isOfKind s "command.inductive")
+    (Bool.or (Elab.Stx.isOfKind s "command.structure")
+      (Bool.or (Elab.Stx.isOfKind s "command.class")
+        (Elab.Stx.isOfKind s "command.coinductive")))
+
+partial def Elab.typeCommandNamesList (xs : List Elab.Stx) (acc : List String) :
+    Option (List String) :=
+  match xs with
+  | .nil => .some acc
+  | .cons x rest =>
+    if Elab.Stx.isOfKind x "command.inductive" then
+      match Elab.Stx.identNameOpt (Elab.Stx.arg x 1) with
+      | .some n => Elab.typeCommandNamesList rest (List.append acc (.cons n .nil))
+      | .none => .none
+    else .none
+
+def Elab.typeCommandNames (inner : Elab.Stx) : Option (List String) :=
+  if Elab.Stx.isOfKind inner "command.mutual" then
+    match Elab.typeCommandNamesList (Elab.Stx.args (Elab.Stx.arg inner 1)) .nil with
+    | .none => .none
+    | .some ns => match ns with
+      | .nil => .none
+      | .cons _ _ => .some ns
+  else if Elab.isTypeCommandStx inner then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
+    | .none => .none
+    | .some n => .some (.cons n .nil)
+  else .none
+
+/-- Handle `private inductive`/`structure`/`class`/`coinductive` (and mutual inductive
+blocks) in Wiz when the namespace prefix is empty: in a module, rewrite the type names
+to their private kernel names before the legacy elaborator runs, then record all added
+declarations private. Falls back to the host for namespaced shapes. -/
+def Elab.elabSimplePrivateType (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
+  else
+    let inner := Elab.Stx.arg cmd 1;
+    match Elab.typeCommandNames inner with
+    | .none => .pure .false
+    | .some names =>
+      Elab.HostM.bind Elab.namespacePrefixOp (fun nsPrefix =>
+        if !(Text.String.isEmpty nsPrefix) then .pure .false
+        else Elab.HostM.bind Elab.moduleNameOp (fun modName =>
+          Elab.HostM.bind Elab.declNamesOp (fun before =>
+            let rewritten := if Text.String.isEmpty modName then inner
+              else Elab.renameStxIdents (Elab.privateTypeRenameAll modName names) inner;
+            Elab.HostM.bind (Elab.elabCommands (.cons rewritten .nil)) (fun _ =>
+              Elab.HostM.bind Elab.declNamesOp (fun after =>
+                Elab.HostM.bind (Elab.markPrivateOnlyOp (Elab.newNames before after))
+                  (fun _ => .pure .true))))))
+
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. -/
 def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
@@ -5310,14 +5392,18 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                     match handled with
                                                                     | .true => .pure ()
                                                                     | .false =>
-                                                                      Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                                                      Elab.HostM.bind (Elab.elabSimplePrivateType stx) (fun handled =>
                                                                         match handled with
                                                                         | .true => .pure ()
                                                                         | .false =>
-                                                                          Elab.HostM.bind (Elab.elabSimpleImportRejected stx) (fun handled =>
+                                                                          Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                             match handled with
                                                                             | .true => .pure ()
-                                                                            | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))
+                                                                            | .false =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleImportRejected stx) (fun handled =>
+                                                                                match handled with
+                                                                                | .true => .pure ()
+                                                                                | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=
