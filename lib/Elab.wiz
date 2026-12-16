@@ -707,6 +707,14 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | syntaxPrecedence {r : Elab.Res} (name : String) (k : Option Nat → Elab.HostMRes r) : Elab.HostMRes r
   | installMacroRuleVars {r : Elab.Res} (pattern template : Elab.Stx) (vars : List String)
       (start stop : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | installLocalSyntaxCat {r : Elab.Res} (name : String) (scope : Option String) (start stop : Nat)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | installLocalSyntaxRule {r : Elab.Res} (cat kind : String) (leading : Bool) (prec lhsPrec priority : Nat)
+      (descr : Elab.PD) (raw : List String) (start stop : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | installLocalMacroRule {r : Elab.Res} (pattern template : Elab.Stx)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | installLocalMacroRuleVars {r : Elab.Res} (pattern template : Elab.Stx) (vars : List String)
+      (start stop : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -839,6 +847,16 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
     .syntaxPrecedence name (fun o => Elab.HostMRes.bind (k o) f)
   | .installMacroRuleVars pattern template vars start stop k =>
     .installMacroRuleVars pattern template vars start stop
+      (fun u => Elab.HostMRes.bind (k u) f)
+  | .installLocalSyntaxCat name scope start stop k =>
+    .installLocalSyntaxCat name scope start stop (fun u => Elab.HostMRes.bind (k u) f)
+  | .installLocalSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop k =>
+    .installLocalSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop
+      (fun u => Elab.HostMRes.bind (k u) f)
+  | .installLocalMacroRule pattern template k =>
+    .installLocalMacroRule pattern template (fun u => Elab.HostMRes.bind (k u) f)
+  | .installLocalMacroRuleVars pattern template vars start stop k =>
+    .installLocalMacroRuleVars pattern template vars start stop
       (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
@@ -1118,6 +1136,17 @@ inductive Elab.HostM (A : Type) where
   /-- Install a syntax-rule macro with bound pattern variables and a source range. -/
   | installMacroRuleVars (pattern template : Elab.Stx) (vars : List String) (start stop : Nat)
       (k : Unit → Elab.HostM A)
+  /-- Like `installSyntaxCat`, recording a new category in `localCats`. -/
+  | installLocalSyntaxCat (name : String) (scope : Option String) (start stop : Nat)
+      (k : Unit → Elab.HostM A)
+  /-- Like `installSyntaxRule`, recording a new kind in `localKinds`. -/
+  | installLocalSyntaxRule (cat kind : String) (leading : Bool) (prec lhsPrec priority : Nat)
+      (descr : Elab.PD) (raw : List String) (start stop : Nat) (k : Unit → Elab.HostM A)
+  /-- Like `installMacroRule`, recording the rule position in `localRules`. -/
+  | installLocalMacroRule (pattern template : Elab.Stx) (k : Unit → Elab.HostM A)
+  /-- Like `installMacroRuleVars`, recording the rule position in `localRules`. -/
+  | installLocalMacroRuleVars (pattern template : Elab.Stx) (vars : List String) (start stop : Nat)
+      (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1249,6 +1278,16 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
     .syntaxPrecedence name (fun o => Elab.HostM.bind (k o) f)
   | .installMacroRuleVars pattern template vars start stop k =>
     .installMacroRuleVars pattern template vars start stop
+      (fun u => Elab.HostM.bind (k u) f)
+  | .installLocalSyntaxCat name scope start stop k =>
+    .installLocalSyntaxCat name scope start stop (fun u => Elab.HostM.bind (k u) f)
+  | .installLocalSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop k =>
+    .installLocalSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop
+      (fun u => Elab.HostM.bind (k u) f)
+  | .installLocalMacroRule pattern template k =>
+    .installLocalMacroRule pattern template (fun u => Elab.HostM.bind (k u) f)
+  | .installLocalMacroRuleVars pattern template vars start stop k =>
+    .installLocalMacroRuleVars pattern template vars start stop
       (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
@@ -1386,6 +1425,10 @@ structure Elab.Host (M : Type → Type) where
   syntaxProtected : String → String → M Elab.ProtectedView
   syntaxPrecedence : String → M (Option Nat)
   installMacroRuleVars : Elab.Stx → Elab.Stx → List String → Nat → Nat → M Unit
+  installLocalSyntaxCat : String → Option String → Nat → Nat → M Unit
+  installLocalSyntaxRule : String → String → Bool → Nat → Nat → Nat → Elab.PD → List String → Nat → Nat → M Unit
+  installLocalMacroRule : Elab.Stx → Elab.Stx → M Unit
+  installLocalMacroRuleVars : Elab.Stx → Elab.Stx → List String → Nat → Nat → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1508,6 +1551,12 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun name => .syntaxPrecedence name (fun o => .pure o))
     (fun pattern template vars start stop =>
       .installMacroRuleVars pattern template vars start stop (fun _ => .pure ()))
+    (fun name scope start stop => .installLocalSyntaxCat name scope start stop (fun _ => .pure ()))
+    (fun cat kind leading prec lhsPrec priority descr raw start stop =>
+      .installLocalSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop (fun _ => .pure ()))
+    (fun pattern template => .installLocalMacroRule pattern template (fun _ => .pure ()))
+    (fun pattern template vars start stop =>
+      .installLocalMacroRuleVars pattern template vars start stop (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1677,6 +1726,16 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .installMacroRuleVars pattern template vars start stop k =>
     .installMacroRuleVars pattern template vars start stop
       (fun u => Elab.hostMOfRes (k u))
+  | .installLocalSyntaxCat name scope start stop k =>
+    .installLocalSyntaxCat name scope start stop (fun u => Elab.hostMOfRes (k u))
+  | .installLocalSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop k =>
+    .installLocalSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop
+      (fun u => Elab.hostMOfRes (k u))
+  | .installLocalMacroRule pattern template k =>
+    .installLocalMacroRule pattern template (fun u => Elab.hostMOfRes (k u))
+  | .installLocalMacroRuleVars pattern template vars start stop k =>
+    .installLocalMacroRuleVars pattern template vars start stop
+      (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1810,6 +1869,10 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .syntaxProtected _ _ _ => .none
   | .syntaxPrecedence _ _ => .none
   | .installMacroRuleVars _ _ _ _ _ _ => .none
+  | .installLocalSyntaxCat _ _ _ _ _ => .none
+  | .installLocalSyntaxRule _ _ _ _ _ _ _ _ _ _ _ => .none
+  | .installLocalMacroRule _ _ _ => .none
+  | .installLocalMacroRuleVars _ _ _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2236,6 +2299,46 @@ def Elab.syntaxPrecedenceOp (name : String) : Elab.HostM (Option Nat) :=
 def Elab.installMacroRuleVarsOp (pattern template : Elab.Stx) (vars : List String)
     (start stop : Nat) : Elab.HostM Unit :=
   .installMacroRuleVars pattern template vars start stop (fun _ => .pure ())
+
+
+/-- `installLocalSyntaxCat` as a `HostM` value. -/
+def Elab.installLocalSyntaxCatOp (name : String) (scope : Option String) (start stop : Nat) :
+    Elab.HostM Unit :=
+  .installLocalSyntaxCat name scope start stop (fun _ => .pure ())
+
+/-- `installLocalSyntaxRule` as a `HostM` value. -/
+def Elab.installLocalSyntaxRuleOp (cat kind : String) (leading : Bool) (prec lhsPrec priority : Nat)
+    (descr : Elab.PD) (raw : List String) (start stop : Nat) : Elab.HostM Unit :=
+  .installLocalSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop (fun _ => .pure ())
+
+/-- `installLocalMacroRule` as a `HostM` value. -/
+def Elab.installLocalMacroRuleOp (pattern template : Elab.Stx) : Elab.HostM Unit :=
+  .installLocalMacroRule pattern template (fun _ => .pure ())
+
+/-- `installLocalMacroRuleVars` as a `HostM` value. -/
+def Elab.installLocalMacroRuleVarsOp (pattern template : Elab.Stx) (vars : List String)
+    (start stop : Nat) : Elab.HostM Unit :=
+  .installLocalMacroRuleVars pattern template vars start stop (fun _ => .pure ())
+
+def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
+    (start stop : Nat) : Elab.HostM Unit :=
+  if local then Elab.installLocalSyntaxCatOp name scope start stop
+  else Elab.installSyntaxCatOp name scope start stop
+
+def Elab.installSyntaxRuleChoice (local : Bool) (cat kind : String) (leading : Bool)
+    (prec lhsPrec priority : Nat) (descr : Elab.PD) (raw : List String) (start stop : Nat) :
+    Elab.HostM Unit :=
+  if local then Elab.installLocalSyntaxRuleOp cat kind leading prec lhsPrec priority descr raw start stop
+  else Elab.installSyntaxRuleOp cat kind leading prec lhsPrec priority descr raw start stop
+
+def Elab.installMacroRuleChoice (local : Bool) (pattern template : Elab.Stx) : Elab.HostM Unit :=
+  if local then Elab.installLocalMacroRuleOp pattern template
+  else Elab.installMacroRuleOp pattern template
+
+def Elab.installMacroRuleVarsChoice (local : Bool) (pattern template : Elab.Stx)
+    (vars : List String) (start stop : Nat) : Elab.HostM Unit :=
+  if local then Elab.installLocalMacroRuleVarsOp pattern template vars start stop
+  else Elab.installMacroRuleVarsOp pattern template vars start stop
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -3146,57 +3249,6 @@ def Elab.elabSimpleHandlerAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.Hos
 def Elab.elabSimpleHandlerAttribute (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleHandlerAttributeAs cmd .false
 
-/-- Elaborate a simple `local` wrapper around `set_option`, `register_attribute`,
-or `register_option` in Wiz (recording local registration positions). -/
-def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind cmd "command.local") then .pure .false
-  else
-    let inner := Elab.Stx.arg cmd 1;
-    if Elab.Stx.isOfKind inner "command.setOption" then
-      Elab.elabSimpleSetOption inner
-    else if Elab.Stx.isOfKind inner "command.attr" then
-      Elab.elabSimpleAttributeAs inner .true
-    else if Elab.Stx.isOfKind inner "command.attrMacro" then
-      Elab.elabSimpleHandlerAttributeAs inner .true
-    else if Elab.Stx.isOfKind inner "command.attrTactic" then
-      Elab.elabSimpleHandlerAttributeAs inner .true
-    else if Elab.Stx.isOfKind inner "command.attrSimp" then
-      Elab.elabSimpleAttributeAs inner .true
-    else if Elab.Stx.isOfKind inner "command.attrHint" then
-      Elab.elabSimpleAttributeAs inner .true
-    else if Elab.Stx.isOfKind inner "command.attrHintKind" then
-      Elab.elabSimpleAttributeAs inner .true
-    else if Elab.Stx.isOfKind inner "command.appUnexpander" then
-      Elab.elabSimpleAttributeAs inner .true
-    else if Elab.Stx.isOfKind inner "command.attrUnexpander" then
-      Elab.elabSimpleAttributeAs inner .true
-    else if Elab.Stx.isOfKind inner "command.registerAttribute" then
-      match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
-      | .none => .pure .false
-      | .some name =>
-        Elab.HostM.bind (Elab.registerAttributeAsOp name .true) (fun err =>
-          match err with
-          | .none => .pure .true
-          | .some msg =>
-            Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
-    else if Elab.Stx.isOfKind inner "command.registerOption" then
-      match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
-      | .none => .pure .false
-      | .some name =>
-        match Elab.Stx.identNameOpt (Elab.Stx.arg inner 3) with
-        | .none => .pure .false
-        | .some kind =>
-          match Elab.Stx.textValueOpt (Elab.Stx.arg inner 5) with
-          | .none => .pure .false
-          | .some value =>
-            Elab.HostM.bind (Elab.registerOptionAsOp name kind value .true) (fun err =>
-              match err with
-              | .none => .pure .true
-              | .some msg =>
-                Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
-    else .pure .false
-
-/-- Build `name <arg>` application syntax around an argument syntax. -/
 def Elab.appSyntax (name : String) (arg : Elab.Stx) : Elab.Stx :=
   Elab.Stx.mkNode "term.app"
     [Elab.Stx.mkNode "term.ident" [.ident 0 0 name],
@@ -3890,7 +3942,7 @@ def Elab.elabSimpleExtern (cmd : Elab.Stx) : Elab.HostM Bool :=
                           Elab.externFinish ctx0 ty0 name cname header native params
                             .false tail))))))
 
-partial def Elab.installMacroRules (alts : List Elab.Stx) : Elab.HostM Bool :=
+partial def Elab.installMacroRules (alts : List Elab.Stx) (local : Bool) : Elab.HostM Bool :=
   match alts with
   | .nil => .pure .true
   | .cons alt rest =>
@@ -3900,15 +3952,18 @@ partial def Elab.installMacroRules (alts : List Elab.Stx) : Elab.HostM Bool :=
         (Text.String.startsWith (Elab.Stx.kind rhs) "quote.") then
       let pattern := Elab.Stx.arg lhs 3;
       let tmpl := Elab.Stx.arg rhs 3;
-      Elab.HostM.bind (Elab.installMacroRuleOp pattern tmpl)
-        (fun _ => Elab.installMacroRules rest)
+      Elab.HostM.bind (Elab.installMacroRuleChoice local pattern tmpl)
+        (fun _ => Elab.installMacroRules rest local)
     else
       Elab.reportErrorHandled "a macro rule is `| `(cat| pattern) => `(cat| template)`"
 
 /-- Elaborate `macro_rules` commands in Wiz. -/
-def Elab.elabSimpleMacroRules (cmd : Elab.Stx) : Elab.HostM Bool :=
+def Elab.elabSimpleMacroRulesAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.macroRules") then .pure .false
-  else Elab.installMacroRules (Elab.Stx.args (Elab.Stx.arg cmd 1))
+  else Elab.installMacroRules (Elab.Stx.args (Elab.Stx.arg cmd 1)) local
+
+def Elab.elabSimpleMacroRules (cmd : Elab.Stx) : Elab.HostM Bool :=
+  Elab.elabSimpleMacroRulesAs cmd .false
 
 /-- The source spelling atoms of a syntax rule's items. -/
 partial def Elab.stxAtoms (s : Elab.Stx) : List String :=
@@ -4063,7 +4118,7 @@ partial def Elab.freshSyntaxKind (base : String) (i : Nat) : Elab.HostM String :
     if exists then Elab.freshSyntaxKind base (i + 1) else .pure cand)
 
 /-- Elaborate `declare_syntax_cat` in Wiz. -/
-def Elab.elabSimpleDeclareSyntaxCat (cmd : Elab.Stx) : Elab.HostM Bool :=
+def Elab.elabSimpleDeclareSyntaxCatAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.declareSyntaxCat") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
     | .none => .pure .false
@@ -4083,7 +4138,7 @@ def Elab.elabSimpleDeclareSyntaxCat (cmd : Elab.Stx) : Elab.HostM Bool :=
                 " is already declared, without a keyword scope"))
           | .none =>
             Elab.HostM.bind
-              (Elab.installSyntaxCatOp name .none (Elab.Stx.start cmd) (Elab.Stx.stop cmd))
+              (Elab.installSyntaxCatChoice local name .none (Elab.Stx.start cmd) (Elab.Stx.stop cmd))
               (fun _ => .pure .true)
         | .scoped old =>
           match scopeOpt with
@@ -4095,11 +4150,14 @@ def Elab.elabSimpleDeclareSyntaxCat (cmd : Elab.Stx) : Elab.HostM Bool :=
           | .none => .pure .true
         | .absent =>
           Elab.HostM.bind
-            (Elab.installSyntaxCatOp name scopeOpt (Elab.Stx.start cmd) (Elab.Stx.stop cmd))
+            (Elab.installSyntaxCatChoice local name scopeOpt (Elab.Stx.start cmd) (Elab.Stx.stop cmd))
             (fun _ => .pure .true))
 
+def Elab.elabSimpleDeclareSyntaxCat (cmd : Elab.Stx) : Elab.HostM Bool :=
+  Elab.elabSimpleDeclareSyntaxCatAs cmd .false
+
 /-- Elaborate `syntax` rules in Wiz. -/
-def Elab.elabSimpleSyntax (cmd : Elab.Stx) : Elab.HostM Bool :=
+def Elab.elabSimpleSyntaxAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.syntax") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 6) with
     | .none => .pure .false
@@ -4185,9 +4243,12 @@ def Elab.elabSimpleSyntax (cmd : Elab.Stx) : Elab.HostM Bool :=
                                 else Elab.Stx.optNatOr (Elab.Stx.arg (Elab.Stx.arg cmd 3) 3) 0;
                               let raw := Elab.stxAtoms (Elab.Stx.arg cmd 4);
                               Elab.HostM.bind
-                                (Elab.installSyntaxRuleOp cat kind (Bool.not isTrailing) prec lhsPrec priority
+                                (Elab.installSyntaxRuleChoice local cat kind (Bool.not isTrailing) prec lhsPrec priority
                                   p raw (Elab.Stx.start cmd) (Elab.Stx.stop cmd))
                                 (fun _ => .pure .true)))))))
+
+def Elab.elabSimpleSyntax (cmd : Elab.Stx) : Elab.HostM Bool :=
+  Elab.elabSimpleSyntaxAs cmd .false
 
 def Elab.notItemDescr (it : Elab.NotItem) : Elab.PD :=
   match it with
@@ -4260,19 +4321,19 @@ partial def Elab.collectNotItems (xs : List Elab.Stx) :
           | .ok items => .pure (.ok (.cons item items))))
 
 def Elab.installNotation (trailing : Bool) (prec lhsPrec : Nat) (items : List Elab.NotItem)
-    (p : Elab.PD) (template : Elab.Stx) (start stop : Nat) : Elab.HostM Bool :=
+    (p : Elab.PD) (template : Elab.Stx) (start stop : Nat) (local : Bool) : Elab.HostM Bool :=
   Elab.HostM.bind (Elab.syntaxKindFor "term" p) (fun kind =>
     let pattern := Elab.Stx.mkNode kind (Elab.notItemsPat items);
     let raw := Elab.notItemsRaw items;
     let vars := Elab.notItemsVars items;
     Elab.HostM.bind
-      (Elab.installSyntaxRuleOp "term" kind (Bool.not trailing) prec lhsPrec 0 p raw start stop)
+      (Elab.installSyntaxRuleChoice local "term" kind (Bool.not trailing) prec lhsPrec 0 p raw start stop)
       (fun _ =>
-        Elab.HostM.bind (Elab.installMacroRuleVarsOp pattern template vars start stop)
+        Elab.HostM.bind (Elab.installMacroRuleVarsChoice local pattern template vars start stop)
           (fun _ => .pure .true)))
 
 /-- Elaborate `notation` and `infixl`/`infixr`/`infix` commands in Wiz. -/
-def Elab.elabSimpleNotation (cmd : Elab.Stx) : Elab.HostM Bool :=
+def Elab.elabSimpleNotationAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
   if Elab.Stx.isOfKind cmd "command.infix" then
     match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 0),
           Elab.Stx.textValueOpt (Elab.Stx.arg cmd 3) with
@@ -4291,7 +4352,7 @@ def Elab.elabSimpleNotation (cmd : Elab.Stx) : Elab.HostM Bool :=
           Elab.Stx.mkNode "term.ident" [.ident 0 0 "a"],
           Elab.Stx.mkNode "term.ident" [.ident 0 0 "b"]]];
       Elab.installNotation .true p lp items pdesc template
-        (Elab.Stx.start cmd) (Elab.Stx.stop cmd)
+        (Elab.Stx.start cmd) (Elab.Stx.stop cmd) local
     | .some _, .none => Elab.reportErrorHandled "infix needs an operator string"
     | _, _ => .pure .false
   else if Elab.Stx.isOfKind cmd "command.notation" then
@@ -4330,8 +4391,72 @@ def Elab.elabSimpleNotation (cmd : Elab.Stx) : Elab.HostM Bool :=
               let pdesc := Elab.pdSeqOfList (Elab.notItemsDescr restItems);
               let template := Elab.Stx.arg cmd 4;
               Elab.installNotation trailing prec lhsPrec items pdesc template
-                (Elab.Stx.start cmd) (Elab.Stx.stop cmd)))
+                (Elab.Stx.start cmd) (Elab.Stx.stop cmd) local))
   else .pure .false
+
+def Elab.elabSimpleNotation (cmd : Elab.Stx) : Elab.HostM Bool :=
+  Elab.elabSimpleNotationAs cmd .false
+
+/-- Elaborate a simple `local` wrapper around `set_option`, `register_attribute`,
+or `register_option` in Wiz (recording local registration positions). -/
+def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.local") then .pure .false
+  else
+    let inner := Elab.Stx.arg cmd 1;
+    if Elab.Stx.isOfKind inner "command.setOption" then
+      Elab.elabSimpleSetOption inner
+    else if Elab.Stx.isOfKind inner "command.attr" then
+      Elab.elabSimpleAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrMacro" then
+      Elab.elabSimpleHandlerAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrTactic" then
+      Elab.elabSimpleHandlerAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrSimp" then
+      Elab.elabSimpleAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrHint" then
+      Elab.elabSimpleAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrHintKind" then
+      Elab.elabSimpleAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.appUnexpander" then
+      Elab.elabSimpleAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrUnexpander" then
+      Elab.elabSimpleAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.registerAttribute" then
+      match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
+      | .none => .pure .false
+      | .some name =>
+        Elab.HostM.bind (Elab.registerAttributeAsOp name .true) (fun err =>
+          match err with
+          | .none => .pure .true
+          | .some msg =>
+            Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
+    else if Elab.Stx.isOfKind inner "command.registerOption" then
+      match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
+      | .none => .pure .false
+      | .some name =>
+        match Elab.Stx.identNameOpt (Elab.Stx.arg inner 3) with
+        | .none => .pure .false
+        | .some kind =>
+          match Elab.Stx.textValueOpt (Elab.Stx.arg inner 5) with
+          | .none => .pure .false
+          | .some value =>
+            Elab.HostM.bind (Elab.registerOptionAsOp name kind value .true) (fun err =>
+              match err with
+              | .none => .pure .true
+              | .some msg =>
+                Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
+    else if Elab.Stx.isOfKind inner "command.declareSyntaxCat" then
+      Elab.elabSimpleDeclareSyntaxCatAs inner .true
+    else if Elab.Stx.isOfKind inner "command.syntax" then
+      Elab.elabSimpleSyntaxAs inner .true
+    else if Elab.Stx.isOfKind inner "command.macroRules" then
+      Elab.elabSimpleMacroRulesAs inner .true
+    else if Bool.or (Elab.Stx.isOfKind inner "command.notation")
+        (Elab.Stx.isOfKind inner "command.infix") then
+      Elab.elabSimpleNotationAs inner .true
+    else .pure .false
+
+/-- Build `name <arg>` application syntax around an argument syntax. -/
 
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/

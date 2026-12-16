@@ -2526,6 +2526,10 @@ def requestInfo : Nat → Option (String × Nat)
   | 115 => some ("syntaxProtected", 3)
   | 116 => some ("syntaxPrecedence", 2)
   | 117 => some ("installMacroRuleVars", 6)
+  | 118 => some ("installLocalSyntaxCat", 5)
+  | 119 => some ("installLocalSyntaxRule", 11)
+  | 120 => some ("installLocalMacroRule", 3)
+  | 121 => some ("installLocalMacroRuleVars", 6)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4827,6 +4831,83 @@ partial def runGo (cb : HostCallbacks R)
           { kind := pat.kind, pattern := pat, template := tmpl, vars := vars,
             site := info, module := ctx.base.module }
         let base := { ctx.base with macros := rule :: ctx.base.macros }
+        let base := base.refreshPP
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
+      | 118 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let scopeOpt ← HostMFfi.decodeOptString fs[modeOff + 1]!
+        let start ← HostMFfi.checkNat fs[modeOff + 2]!
+        let stop ← HostMFfi.checkNat fs[modeOff + 3]!
+        let old := ctx.base.tables
+        let t0 := Builtin.addMetaParsers (old.declareCategory name) name
+        let t := match scopeOpt with
+          | some sc => t0.setScope name sc
+          | none => t0
+        let info : SourceInfo := { start, stop }
+        let isNew := !old.cats.contains name
+        let catSites := if isNew then ctx.base.catSites.insert name (info, ctx.base.module)
+          else ctx.base.catSites
+        let localCats := if isNew then name :: ctx.base.localCats else ctx.base.localCats
+        let base := { ctx.base with tables := t, catSites := catSites, localCats := localCats }
+        let base := base.refreshPP
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 4]! (Wiz.Elab.mkCon 0 []))
+      | 119 => do
+        let cat ← HostMFfi.decodeString fs[modeOff]!
+        let kind ← HostMFfi.decodeString fs[modeOff + 1]!
+        let leading ← decodeBoolArg fs[modeOff + 2]!
+        let prec ← HostMFfi.checkNat fs[modeOff + 3]!
+        let lhsPrec ← HostMFfi.checkNat fs[modeOff + 4]!
+        let priority ← HostMFfi.checkNat fs[modeOff + 5]!
+        let pd ← HostMFfi.decodePD fs[modeOff + 6]!
+        let rawKeys ← decodeStringListVal fs[modeOff + 7]!
+        let start ← HostMFfi.checkNat fs[modeOff + 8]!
+        let stop ← HostMFfi.checkNat fs[modeOff + 9]!
+        let old := ctx.base.tables
+        let t := if leading then
+            old.addLeading cat { kind := kind, prec := prec, priority := priority, p := pd }
+          else
+            old.addTrailing cat
+              { kind := kind, prec := prec, lhsPrec := lhsPrec, priority := priority, p := pd }
+        let raw := rawKeys.toArray
+        let rawAtoms := if old.kinds.contains kind || raw.isEmpty then ctx.base.rawAtoms
+          else ctx.base.rawAtoms.insert kind raw
+        let info : SourceInfo := { start, stop }
+        let isNew := !old.kinds.contains kind
+        let kindSites := if isNew then ctx.base.kindSites.insert kind (info, ctx.base.module)
+          else ctx.base.kindSites
+        let localKinds := if isNew then kind :: ctx.base.localKinds else ctx.base.localKinds
+        let base := { ctx.base with tables := t, rawAtoms := rawAtoms,
+                                      kindSites := kindSites, localKinds := localKinds }
+        let base := base.refreshPP
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 10]! (Wiz.Elab.mkCon 0 []))
+      | 120 => do
+        let pat ← HostMFfi.decodeStx fs[modeOff]!
+        let tmpl ← HostMFfi.decodeStx fs[modeOff + 1]!
+        let idx := ctx.base.macros.length
+        let rule : MacroRule :=
+          { kind := pat.kind, pattern := pat, template := tmpl,
+            site := pat.info, module := ctx.base.module }
+        let base := { ctx.base with macros := rule :: ctx.base.macros,
+                                      localRules := idx :: ctx.base.localRules }
+        let base := base.refreshPP
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+      | 121 => do
+        let pat ← HostMFfi.decodeStx fs[modeOff]!
+        let tmpl ← HostMFfi.decodeStx fs[modeOff + 1]!
+        let vars ← decodeStringListVal fs[modeOff + 2]!
+        let start ← HostMFfi.checkNat fs[modeOff + 3]!
+        let stop ← HostMFfi.checkNat fs[modeOff + 4]!
+        let info : SourceInfo := { start, stop }
+        let idx := ctx.base.macros.length
+        let rule : MacroRule :=
+          { kind := pat.kind, pattern := pat, template := tmpl, vars := vars,
+            site := info, module := ctx.base.module }
+        let base := { ctx.base with macros := rule :: ctx.base.macros,
+                                      localRules := idx :: ctx.base.localRules }
         let base := base.refreshPP
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
