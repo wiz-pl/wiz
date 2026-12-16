@@ -2507,6 +2507,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 96 => some ("sortLit", 3)
   | 97 => some ("declareAxiomResult", 4)
   | 98 => some ("installForeignType", 4)
+  | 99 => some ("typeEqShape", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4483,6 +4484,24 @@ partial def runGo (cb : HostCallbacks R)
           foreignTypes := (name, fin) :: ctx.base.foreignTypes }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 99 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.typeEqShape: the type belongs to a different context"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.typeEqShape: open metavariables or universe variables outside the context"
+        let (binders, body) := peelPis ty.term
+        let conditional := binders.any fun (x, _, _, _) => x == "_"
+        let answer := match body with
+          | .eq _ lhs rhs =>
+            if conditional then Wiz.Elab.mkCon 1 []
+            else Wiz.Elab.mkCon 2
+              [HostMFfi.encBool (lhs == rhs),
+               HostMFfi.encBool ((subtermsPre rhs).any (· == lhs))]
+          | _ => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 2]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

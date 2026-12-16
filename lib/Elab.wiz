@@ -82,6 +82,12 @@ structure Elab.FfiSig where
   result : String
   io : Bool
 
+/-- Structural shape of a type after peeling its Π binders, for simp registration. -/
+inductive Elab.EqShape where
+  | notEquation
+  | conditional
+  | equation (sameSides : Bool) (looping : Bool)
+
 /-- A declaration as the environment exposes it to an upper layer. -/
 structure Elab.Decl where
   /-- the resolved kernel name -/
@@ -619,6 +625,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | installForeignType {r : Elab.Res} (name fin ctype : String)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | typeEqShape {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+      (k : Elab.EqShape → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -720,6 +728,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .declareAxiomResult ctx name ty k => .declareAxiomResult ctx name ty (fun e => Elab.HostMRes.bind (k e) f)
   | .installForeignType name fin ctype k =>
     .installForeignType name fin ctype (fun u => Elab.HostMRes.bind (k u) f)
+  | .typeEqShape ctx ty k => .typeEqShape ctx ty (fun sh => Elab.HostMRes.bind (k sh) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -954,6 +963,8 @@ inductive Elab.HostM (A : Type) where
       (k : Option String → Elab.HostM A)
   /-- Record a foreign pointer type (`foreign_type`) with finalizer and optional ctype. -/
   | installForeignType (name fin ctype : String) (k : Unit → Elab.HostM A)
+  /-- Structural equation shape of `ty` after peeling Π binders. -/
+  | typeEqShape (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Elab.EqShape → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1054,6 +1065,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .declareAxiomResult ctx name ty k => .declareAxiomResult ctx name ty (fun e => Elab.HostM.bind (k e) f)
   | .installForeignType name fin ctype k =>
     .installForeignType name fin ctype (fun u => Elab.HostM.bind (k u) f)
+  | .typeEqShape ctx ty k => .typeEqShape ctx ty (fun sh => Elab.HostM.bind (k sh) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1171,6 +1183,7 @@ structure Elab.Host (M : Type → Type) where
   sortLit : (ctx : Elab.Ctx) → Nat → M (Elab.Ty ctx)
   declareAxiomResult : (ctx : Elab.Ctx) → String → Elab.Ty ctx → M (Option String)
   installForeignType : String → String → String → M Unit
+  typeEqShape : (ctx : Elab.Ctx) → Elab.Ty ctx → M Elab.EqShape
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1271,6 +1284,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx n => .sortLit ctx n (fun ty => .pure ty))
     (fun ctx name ty => .declareAxiomResult ctx name ty (fun e => .pure e))
     (fun name fin ctype => .installForeignType name fin ctype (fun _ => .pure ()))
+    (fun ctx ty => .typeEqShape ctx ty (fun sh => .pure sh))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1408,6 +1422,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .declareAxiomResult ctx name ty k => .declareAxiomResult ctx name ty (fun e => Elab.hostMOfRes (k e))
   | .installForeignType name fin ctype k =>
     .installForeignType name fin ctype (fun u => Elab.hostMOfRes (k u))
+  | .typeEqShape ctx ty k => .typeEqShape ctx ty (fun sh => Elab.hostMOfRes (k sh))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1522,6 +1537,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .sortLit _ _ _ => .none
   | .declareAxiomResult _ _ _ _ => .none
   | .installForeignType _ _ _ _ => .none
+  | .typeEqShape _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1866,6 +1882,10 @@ def Elab.declareAxiomResultOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx
 /-- `installForeignType` as a `HostM` value. -/
 def Elab.installForeignTypeOp (name fin ctype : String) : Elab.HostM Unit :=
   .installForeignType name fin ctype (fun _ => .pure ())
+
+/-- `typeEqShape` as a `HostM` value. -/
+def Elab.typeEqShapeOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM Elab.EqShape :=
+  .typeEqShape ctx ty (fun sh => .pure sh)
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -2330,6 +2350,75 @@ def Elab.elabSimpleUnexpanderAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Boo
                     (fun _ => .pure .true))))
   else .pure .false
 
+/-- Report a warning when `cond` is true. -/
+def Elab.warnIf (cond : Bool) (msg : String) : Elab.HostM Unit :=
+  if cond then Elab.reportOp .warning msg else .pure ()
+
+/-- Elaborate `attribute [simp] f` / `[simp prio] f` in Wiz. -/
+def Elab.elabSimpleAttrSimpAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.attrSimp") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
+    | .none => .pure .false
+    | .some raw =>
+      let prio := Elab.Stx.optNatOr (Elab.Stx.arg cmd 3) 1000;
+      Elab.HostM.bind (Elab.resolveNameOp raw) (fun res =>
+        let n := match res with
+          | .some x => x
+          | .none => raw;
+        Elab.HostM.bind (Elab.lookupOp n) (fun declOpt =>
+          match declOpt with
+          | .none =>
+            Elab.reportErrorHandled
+              (String.append "unknown declaration '" (String.append n "'"))
+          | .some d =>
+            Elab.HostM.bind (Elab.isConstructorOp n) (fun isCtor =>
+              if isCtor then
+                Elab.reportErrorHandled
+                  (String.append "'" (String.append n
+                    "' is a constructor, not an equation: a simp lemma must be an equation after its binders"))
+              else if Text.String.eq d.kind "axiom" then
+                Elab.reportErrorHandled
+                  (String.append "'" (String.append n
+                    "' has no definition: a simp lemma must be a theorem, not an axiom"))
+              else
+                Elab.HostM.bind (Elab.lookupDeclTermsOp n) (fun dtOpt =>
+                  match dtOpt with
+                  | .none =>
+                    Elab.reportErrorHandled
+                      (String.append "unknown declaration '" (String.append n "'"))
+                  | .some dt =>
+                    Elab.HostM.bind (Elab.typeEqShapeOp dt.ctx dt.ty) (fun shape =>
+                      match shape with
+                      | .notEquation =>
+                        Elab.reportErrorHandled
+                          (String.append "'" (String.append n
+                            "' is not an equation: a simp lemma must have the form `∀ x₁ … xₙ, lhs = rhs`"))
+                      | .conditional =>
+                        Elab.reportErrorHandled
+                          (String.append "'" (String.append n
+                            "' is a conditional simp lemma (it has a premise before the equation); dischargers are S3, so it cannot be registered yet"))
+                      | .equation sameSides looping =>
+                        Elab.HostM.bind Elab.lookupSimpLemmasOp (fun lemmas =>
+                          if Text.List.any (fun e => Bool.and (Bool.not e.hint)
+                              (Text.String.eq e.name n)) lemmas then
+                            Elab.HostM.bind (Elab.reportOp .warning
+                              (String.append "duplicate `[simp]` registration for '"
+                                (String.append n "': it is already in the simp set (kept once, at its first priority)")))
+                              (fun _ => .pure .true)
+                          else
+                            Elab.HostM.bind
+                              (if sameSides then
+                                Elab.reportOp .warning
+                                  (String.append "`[simp]` lemma '" (String.append n
+                                    "' does not simplify: its two sides are the same"))
+                               else if looping then
+                                Elab.reportOp .warning
+                                  (String.append "possibly looping simp theorem '" (String.append n
+                                    "': its right side contains its left side as a proper subterm"))
+                               else .pure ()) (fun _ =>
+                            Elab.HostM.bind (Elab.registerSimpLemmaOp n prio .false "apply" local)
+                              (fun _ => .pure .true))))))))
+
 /-- Elaborate a generic `attribute [name args] target` command in Wiz for no-op,
 `inline` and `term_elab` attributes, plus `match_pattern`, `default_instance` and
 `binop`; other attributes/shapes fall back to the host. -/
@@ -2338,6 +2427,8 @@ def Elab.elabSimpleAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool
     Elab.elabSimpleUnexpanderAs cmd local
   else if Elab.Stx.isOfKind cmd "command.attrUnexpander" then
     Elab.elabSimpleUnexpanderAs cmd local
+  else if Elab.Stx.isOfKind cmd "command.attrSimp" then
+    Elab.elabSimpleAttrSimpAs cmd local
   else if Elab.Stx.isOfKind cmd "command.attrHint" then
     match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
     | .none => .pure .false
@@ -2639,6 +2730,8 @@ def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
       Elab.elabSimpleHandlerAttributeAs inner .true
     else if Elab.Stx.isOfKind inner "command.attrTactic" then
       Elab.elabSimpleHandlerAttributeAs inner .true
+    else if Elab.Stx.isOfKind inner "command.attrSimp" then
+      Elab.elabSimpleAttributeAs inner .true
     else if Elab.Stx.isOfKind inner "command.attrHint" then
       Elab.elabSimpleAttributeAs inner .true
     else if Elab.Stx.isOfKind inner "command.attrHintKind" then

@@ -3356,6 +3356,90 @@ def checkWizForeignType : IO Unit := do
       check (hs.base.globals.builtinOf? "ctype:T" == some "Probe.Cty") "globals ctype missing"
     | _ => throw (IO.userError s!"wiz foreign_type reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `attribute [simp]` via equation shape classification, simp
+registry checks, warnings, and registration. -/
+def checkWizSimpAttributes : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.f (n : Nat) : Nat := n\n" ++
+    "def Probe.good (n : Nat) : Probe.f n = n := rfl\n" ++
+    "def Probe.same (n : Nat) : n = n := rfl\n" ++
+    "def Probe.loop (n : Nat) : Probe.f n = Probe.f (Probe.f n) := rfl\n" ++
+    "def Probe.cond (n : Nat) : n = 0 → Probe.f n = Probe.f n := fun _ => rfl\n" ++
+    "def Probe.good2 (n : Nat) : Probe.f n = n := rfl\n" ++
+    "axiom Probe.ax : Nat\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 c9 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.elabCommand c8;\n" ++
+    "  Elab.elabCommand c9;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz simp attr source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "attribute [simp] Probe.good",
+    "attribute [simp] Probe.good",
+    "attribute [simp] Probe.same",
+    "attribute [simp] Probe.loop",
+    "attribute [simp] Probe.cond",
+    "attribute [simp] Probe.ax",
+    "attribute [simp] Nat.succ",
+    "attribute [simp] nope",
+    "local attribute [simp 500] Probe.good2"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("warning", m1), ("warning", m2), ("warning", m3),
+         ("error", m4), ("error", m5), ("error", m6), ("error", m7)] =>
+        checkEq "duplicate `[simp]` registration for 'Probe.good': it is already in the simp set (kept once, at its first priority)" m1
+        checkEq "`[simp]` lemma 'Probe.same' does not simplify: its two sides are the same" m2
+        checkEq "possibly looping simp theorem 'Probe.loop': its right side contains its left side as a proper subterm" m3
+        checkEq "'Probe.cond' is a conditional simp lemma (it has a premise before the equation); dischargers are S3, so it cannot be registered yet" m4
+        checkEq "'Probe.ax' has no definition: a simp lemma must be a theorem, not an axiom" m5
+        checkEq "'Nat.succ' is a constructor, not an equation: a simp lemma must be an equation after its binders" m6
+        checkEq "unknown declaration 'nope'" m7
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.simpLemmas.any fun e =>
+        !e.hint && e.name == "Probe.good" && e.priority == 1000) "simp good missing"
+      check (hs.base.simpLemmas.any fun e => !e.hint && e.name == "Probe.same") "simp same missing"
+      check (hs.base.simpLemmas.any fun e => !e.hint && e.name == "Probe.loop") "simp loop missing"
+      check (hs.base.simpLemmas.any fun e =>
+        !e.hint && e.name == "Probe.good2" && e.priority == 500) "local simp missing"
+      checkEq (base.localSimps.length + 1) hs.base.localSimps.length
+    | _ => throw (IO.userError s!"wiz simp attr reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3880,7 +3964,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles [hint] and [hint kind] attributes", run := fun _ => checkWizHintAttributes },
     { name := "(command state) Wiz handles export commands", run := fun _ => checkWizExportCommand },
     { name := "(command state) Wiz handles app_unexpander commands", run := fun _ => checkWizUnexpanders },
-    { name := "(command state) Wiz handles foreign_type commands", run := fun _ => checkWizForeignType }
+    { name := "(command state) Wiz handles foreign_type commands", run := fun _ => checkWizForeignType },
+    { name := "(command state) Wiz handles simp attributes", run := fun _ => checkWizSimpAttributes }
   ]
 
 builtin_initialize registerGroup tacticGroup
