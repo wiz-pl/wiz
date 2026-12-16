@@ -570,6 +570,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | runTermIrText {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
       (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
   | declIrText {r : Elab.Res} (n : String) (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
+  | linkCFile {r : Elab.Res} (rel : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | linkLibrary {r : Elab.Res} (lib : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -644,6 +646,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .setOptionResult key value k => .setOptionResult key value (fun e => Elab.HostMRes.bind (k e) f)
   | .runTermIrText ctx ty t k => .runTermIrText ctx ty t (fun r => Elab.HostMRes.bind (k r) f)
   | .declIrText n k => .declIrText n (fun r => Elab.HostMRes.bind (k r) f)
+  | .linkCFile rel k => .linkCFile rel (fun r => Elab.HostMRes.bind (k r) f)
+  | .linkLibrary lib k => .linkLibrary lib (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -831,6 +835,10 @@ inductive Elab.HostM (A : Type) where
       (k : Elab.Result String → Elab.HostM A)
   /-- Lower declaration `n` to IR, optimize, and return its printed declarations. -/
   | declIrText (n : String) (k : Elab.Result String → Elab.HostM A)
+  /-- Resolve a `link_c` path against the current module and record it; `none` if missing. -/
+  | linkCFile (rel : String) (k : Option String → Elab.HostM A)
+  /-- Record a `link_lib` library for the program (deduplicated). -/
+  | linkLibrary (lib : String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -904,6 +912,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .setOptionResult key value k => .setOptionResult key value (fun e => Elab.HostM.bind (k e) f)
   | .runTermIrText ctx ty t k => .runTermIrText ctx ty t (fun r => Elab.HostM.bind (k r) f)
   | .declIrText n k => .declIrText n (fun r => Elab.HostM.bind (k r) f)
+  | .linkCFile rel k => .linkCFile rel (fun r => Elab.HostM.bind (k r) f)
+  | .linkLibrary lib k => .linkLibrary lib (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1000,6 +1010,8 @@ structure Elab.Host (M : Type → Type) where
   prettyTy : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Option Nat → M String
   prettyTm : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M String
   tmNf : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Tm ty)
+  linkCFile : String → M (Option String)
+  linkLibrary : String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1079,6 +1091,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx ty keepFrom => .prettyTy ctx ty keepFrom (fun s => .pure s))
     (fun ctx ty t => .prettyTm ctx ty t (fun s => .pure s))
     (fun ctx ty t => .tmNf ctx ty t (fun t' => .pure t'))
+    (fun rel => .linkCFile rel (fun r => .pure r))
+    (fun lib => .linkLibrary lib (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1189,6 +1203,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .runTermIrText ctx ty t k => .runTermIrText ctx ty t (fun r => Elab.hostMOfRes (k r))
   | .runTermIrText ctx ty t k => .runTermIrText ctx ty t (fun r => Elab.hostMOfRes (k r))
   | .declIrText n k => .declIrText n (fun r => Elab.hostMOfRes (k r))
+  | .linkCFile rel k => .linkCFile rel (fun r => Elab.hostMOfRes (k r))
+  | .linkLibrary lib k => .linkLibrary lib (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1282,6 +1298,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .runTermIrText _ _ _ _ => .none
   | .runTermIrText _ _ _ _ => .none
   | .declIrText _ _ => .none
+  | .linkCFile _ _ => .none
+  | .linkLibrary _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1538,6 +1556,14 @@ def Elab.runTermIrTextOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) :
 /-- `declIrText` as a `HostM` value. -/
 def Elab.declIrTextOp (n : String) : Elab.HostM (Elab.Result String) :=
   .declIrText n (fun r => .pure r)
+
+/-- `linkCFile` as a `HostM` value: resolve and record a `link_c` source path. -/
+def Elab.linkCFileOp (rel : String) : Elab.HostM (Option String) :=
+  .linkCFile rel (fun r => .pure r)
+
+/-- `linkLibrary` as a `HostM` value: record a `link_lib` library. -/
+def Elab.linkLibraryOp (lib : String) : Elab.HostM Unit :=
+  .linkLibrary lib (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -2122,6 +2148,40 @@ def Elab.elabSimplePlot (cmd : Elab.Stx) : Elab.HostM Bool :=
                     | .error msg =>
                       Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))))))
 
+/-- A `link_lib` name is nonempty, does not start with `-`, and has no whitespace. -/
+def Elab.validLinkLibrary (lib : String) : Bool :=
+  if Text.String.eq lib "" then .false
+  else if Text.String.startsWith lib "-" then .false
+  else if Text.List.any Text.Char.isSpace (Text.String.chars lib) then .false
+  else .true
+
+/-- Elaborate simple `link_c` and `link_lib` commands in Wiz: validate the library
+name, resolve/record the C source, and report missing files. -/
+def Elab.elabSimpleLink (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if Elab.Stx.isOfKind cmd "command.linkLib" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some lib =>
+      if Elab.validLinkLibrary lib then
+        Elab.HostM.bind (Elab.linkLibraryOp lib) (fun _ => .pure .true)
+      else
+        Elab.HostM.bind (Elab.reportOp .error
+          "link_lib: give the library's name, as in link_lib \"m\" for -lm")
+          (fun _ => .pure .true)
+  else if Elab.Stx.isOfKind cmd "command.linkC" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some rel =>
+      Elab.HostM.bind (Elab.linkCFileOp rel) (fun resolved =>
+        match resolved with
+        | .some _ => .pure .true
+        | .none =>
+          Elab.HostM.bind (Elab.reportOp .error
+            (String.append "link_c: no file " (String.append rel
+              " (paths are relative to the .wiz file)")))
+            (fun _ => .pure .true))
+  else .pure .false
+
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
 command has a shape the Wiz path does not handle. The binders are wrapped into the type
@@ -2258,10 +2318,14 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                             match handled with
                                                             | .true => .pure ()
                                                             | .false =>
-                                                              Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                                              Elab.HostM.bind (Elab.elabSimpleLink stx) (fun handled =>
                                                                 match handled with
                                                                 | .true => .pure ()
-                                                                | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))
+                                                                | .false =>
+                                                                  Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                                                    match handled with
+                                                                    | .true => .pure ()
+                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

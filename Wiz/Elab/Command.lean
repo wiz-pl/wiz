@@ -2400,6 +2400,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 75 => some ("setOptionResult", 3)
   | 76 => some ("runTermIrText", 4)
   | 77 => some ("declIrText", 2)
+  | 78 => some ("linkCFile", 2)
+  | 79 => some ("linkLibrary", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4101,6 +4103,24 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 78 => do
+        let rel ← HostMFfi.decodeString fs[modeOff]!
+        let resolved := match ctx.base.cSources with
+          | none => some rel
+          | some resolve => resolve ctx.base.module rel
+        let ctx' := match resolved with
+          | none => ctx
+          | some path =>
+            if ctx.base.linkC.contains path then ctx
+            else { ctx with base := { ctx.base with linkC := ctx.base.linkC.push path } }
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 1]! (encodeOptString resolved))
+      | 79 => do
+        let lib ← HostMFfi.decodeString fs[modeOff]!
+        let ctx' := if ctx.base.linkLibs.contains lib then ctx
+          else { ctx with base := { ctx.base with linkLibs := ctx.base.linkLibs.push lib } }
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

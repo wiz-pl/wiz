@@ -2794,6 +2794,64 @@ def checkWizPlotCommand : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz plot reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `link_c`/`link_lib` via link path resolution and link-state primitives. -/
+def checkWizLinkCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz link source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "link_c \"ok.c\""
+  let c2 ← parse "link_c \"missing.c\""
+  let c3 ← parse "link_lib \"m\""
+  let c4 ← parse "link_lib \"bad lib\""
+  let c5 ← parse "link_c \"ok.c\""
+  let c6 ← parse "link_lib \"m\""
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6] do
+    f := Wiz.apply code f c
+  let base := { st.toCommandEnv with
+    cSources := some (fun _ rel => if rel == "ok.c" then some "/tmp/ok.c" else none) }
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2)] =>
+        checkEq "link_c: no file missing.c (paths are relative to the .wiz file)" m1
+        checkEq "link_lib: give the library's name, as in link_lib \"m\" for -lm" m2
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      checkEq #["/tmp/ok.c"] hs.base.linkC
+      checkEq #["m"] hs.base.linkLibs
+    | _ => throw (IO.userError s!"wiz link reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3310,7 +3368,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles local attribute applications", run := fun _ => checkWizLocalAttribute },
     { name := "(typed witness) Wiz handles #run via runTermIrText", run := fun _ => checkWizRunCommand },
     { name := "(typed witness) Wiz handles #ir via declIrText", run := fun _ => checkWizIrCommand },
-    { name := "(typed witness) Wiz handles #plot via Plot.widget runTermString", run := fun _ => checkWizPlotCommand }
+    { name := "(typed witness) Wiz handles #plot via Plot.widget runTermString", run := fun _ => checkWizPlotCommand },
+    { name := "(command state) Wiz handles link_c and link_lib", run := fun _ => checkWizLinkCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup
