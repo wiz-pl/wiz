@@ -1665,6 +1665,48 @@ def checkLookupClassesInstances : IO Unit := do
     | .nat 1 => pure ()
     | _ => throw (IO.userError s!"lookupClasses/Instances reader returned {v.tag?} (expected Nat 1)")
 
+/-- `tmWhnf` reduces an elaborated term to weak head normal form. -/
+def checkTmWhnf : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (tyStx tmStx : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  ctx ← Elab.emptyCtxOp;\n" ++
+    "  ty ← Elab.checkTypeOp ctx tyStx;\n" ++
+    "  t ← Elab.elabTmOp ctx tmStx ty;\n" ++
+    "  w ← Elab.tmWhnfOp ctx ty t;\n" ++
+    "  e ← Elab.tmExprOp ctx ty w;\n" ++
+    "  match e with\n" ++
+    "  | .lit n => Elab.HostM.pure n\n" ++
+    "  | _ => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"tmWhnf source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let tyArg := Wiz.HostMFfi.encodeStx (.node info "term.ident" #[.ident info "Nat"])
+  let ident (n : String) : Syntax := .node info "term.ident" #[.ident info n]
+  let num (n : String) : Syntax := .node info "term.num" #[.node info "num" #[.atom info n]]
+  let tmStx : Syntax := .node info "term.app" #[
+    .node info "term.app" #[ident "Nat.add", .node info "null" #[num "1"]],
+    .node info "null" #[num "2"]]
+  let tmArg := Wiz.HostMFfi.encodeStx tmStx
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f tyArg
+  let f := Wiz.apply code f tmArg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 3 => pure ()
+    | _ => throw (IO.userError s!"tmWhnf reader returned {v.tag?} (expected Nat 3)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2157,7 +2199,8 @@ def tacticGroup : Group where
     { name := "(structured view) lookupHandlers exposes registered Wiz-function handlers", run := fun _ => checkLookupHandlers },
     { name := "(command state) namespacePrefix and resolveName expose name resolution", run := fun _ => checkNamespaceResolve },
     { name := "(core decls) Wiz handles namespace, end and open commands without host callbacks", run := fun _ => checkWizNamespaceCommands },
-    { name := "(structured view) lookupClasses and lookupInstances expose the class registries", run := fun _ => checkLookupClassesInstances }
+    { name := "(structured view) lookupClasses and lookupInstances expose the class registries", run := fun _ => checkLookupClassesInstances },
+    { name := "(typed witness) tmWhnf reduces an elaborated term to weak head normal form", run := fun _ => checkTmWhnf }
   ]
 
 builtin_initialize registerGroup tacticGroup

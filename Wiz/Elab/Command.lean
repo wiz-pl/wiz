@@ -2367,6 +2367,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 50 => some ("openNamespace", 3)
   | 51 => some ("lookupClasses", 1)
   | 52 => some ("lookupInstances", 1)
+  | 53 => some ("tmWhnf", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2726,6 +2727,26 @@ def tyLevelAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) :
       let v := eval h.base.globals c.ctx.env ty.term
       typeSort? h.base.globals tys v
   pure (lvl?.bind Level.toNat?)
+
+/-- Reduce an elaborated term in its context to weak head normal form. -/
+def tmWhnfAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (t : HostRef.TmRef R) : Except String (HostRef.TmRef R × HostEnv R) := do
+  unless ctxValid c ty.ctxId && ctxValid c t.ctxId do
+    throw "tmWhnf: the type or term belongs to a different context"
+  unless tyClosedIn c.levels ty && tmClosedIn c.levels t do
+    throw "tmWhnf: open metavariables or universe variables outside the context"
+  let (t', h') ← match runSt h c do
+    let t' ← Elab.whnfTerm c.ctx t.term
+    ensureNoMVars t'
+    pure t'
+  with
+  | .error e => throw s!"tmWhnf: {e.msg}"
+  | .ok p => pure p
+  let tm : HostRef.TmRef R :=
+    { term := t', ty := ty.term, sort? := ty.sort?.map concreteLevel, ctxId := c.id }
+  unless tmClosedIn c.levels tm do
+    throw "tmWhnf: open metavariables or universe variables outside the context"
+  pure (tm, h')
 
 /-- Reflect an elaborated type into the shallow `Expr` view in its context. -/
 def tyExprAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) :
@@ -3415,6 +3436,13 @@ partial def runGo (cb : HostCallbacks R)
         let answer := Elab.encodeList (ctx.base.instances.toList.map encodeInstanceView)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! answer)
+      | 53 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty ← decodeTy fs[modeOff + 1]!
+        let t ← decodeTm fs[modeOff + 2]!
+        let (t', ctx') ← tmWhnfAt ctx c ty t
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! (encodeTm t'))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

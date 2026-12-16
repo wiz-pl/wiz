@@ -46,7 +46,7 @@ when their requests get a consumer).
                   43 unifyTy | 44 ctxLevels | 45 lookupHandlers
                   46 namespacePrefix | 47 resolveName | 48 namespaceEnter
                   49 namespaceExit | 50 openNamespace
-                  51 lookupClasses | 52 lookupInstances
+                  51 lookupClasses | 52 lookupInstances | 53 tmWhnf
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

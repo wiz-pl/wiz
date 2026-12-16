@@ -493,6 +493,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | openNamespace {r : Elab.Res} (name : String) (alias : Option String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | lookupClasses {r : Elab.Res} (k : List Elab.ClassView → Elab.HostMRes r) : Elab.HostMRes r
   | lookupInstances {r : Elab.Res} (k : List Elab.InstanceView → Elab.HostMRes r) : Elab.HostMRes r
+  | tmWhnf {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+      (k : Elab.Tm ty → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -542,6 +544,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .openNamespace name alias k => .openNamespace name alias (fun e => Elab.HostMRes.bind (k e) f)
   | .lookupClasses k => .lookupClasses (fun cs => Elab.HostMRes.bind (k cs) f)
   | .lookupInstances k => .lookupInstances (fun is => Elab.HostMRes.bind (k is) f)
+  | .tmWhnf ctx ty t k => .tmWhnf ctx ty t (fun t' => Elab.HostMRes.bind (k t') f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -672,6 +675,8 @@ inductive Elab.HostM (A : Type) where
   | lookupClasses (k : List Elab.ClassView → Elab.HostM A)
   /-- Registered type-class instances. -/
   | lookupInstances (k : List Elab.InstanceView → Elab.HostM A)
+  /-- Reduce an elaborated term to weak head normal form. -/
+  | tmWhnf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Tm ty → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -720,6 +725,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .openNamespace name alias k => .openNamespace name alias (fun e => Elab.HostM.bind (k e) f)
   | .lookupClasses k => .lookupClasses (fun cs => Elab.HostM.bind (k cs) f)
   | .lookupInstances k => .lookupInstances (fun is => Elab.HostM.bind (k is) f)
+  | .tmWhnf ctx ty t k => .tmWhnf ctx ty t (fun t' => Elab.HostM.bind (k t') f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -791,6 +797,7 @@ structure Elab.Host (M : Type → Type) where
   openNamespace : String → Option String → M (Option String)
   lookupClasses : M (List Elab.ClassView)
   lookupInstances : M (List Elab.InstanceView)
+  tmWhnf : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Tm ty)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -845,6 +852,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun name alias => .openNamespace name alias (fun e => .pure e))
     (.lookupClasses (fun cs => .pure cs))
     (.lookupInstances (fun is => .pure is))
+    (fun ctx ty t => .tmWhnf ctx ty t (fun t' => .pure t'))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -931,6 +939,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .openNamespace name alias k => .openNamespace name alias (fun e => Elab.hostMOfRes (k e))
   | .lookupClasses k => .lookupClasses (fun cs => Elab.hostMOfRes (k cs))
   | .lookupInstances k => .lookupInstances (fun is => Elab.hostMOfRes (k is))
+  | .tmWhnf ctx ty t k => .tmWhnf ctx ty t (fun t' => Elab.hostMOfRes (k t'))
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.hostMOfRes (k e))
   | .emptyCtx k => .emptyCtx (fun c => Elab.hostMOfRes (k c))
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.hostMOfRes (k c'))
@@ -990,6 +999,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .openNamespace _ _ _ => .none
   | .lookupClasses _ => .none
   | .lookupInstances _ => .none
+  | .tmWhnf _ _ _ _ => .none
   | .expandCommandStx _ _ => .none
   | .emptyCtx _ => .none
   | .bindCtx _ _ _ _ _ => .none
@@ -1142,6 +1152,10 @@ def Elab.ctxLevelsOp (ctx : Elab.Ctx) : Elab.HostM (List String) :=
 /-- `lookupHandlers` as a `HostM` value: Wiz-function handlers of a registry. -/
 def Elab.lookupHandlersOp (reg : Elab.Registry) : Elab.HostM (List Elab.Handler) :=
   .lookupHandlers reg (fun hs => .pure hs)
+
+/-- `tmWhnf` as a `HostM` value: reduce an elaborated term to weak head normal form. -/
+def Elab.tmWhnfOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM (Elab.Tm ty) :=
+  .tmWhnf ctx ty t (fun t' => .pure t')
 
 /-- `tmExpr` as a `HostM` value: reflect an elaborated term into the shallow `Expr` view. -/
 def Elab.tmExprOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM Expr :=
