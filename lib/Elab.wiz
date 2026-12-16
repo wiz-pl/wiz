@@ -4690,7 +4690,10 @@ def Elab.elabSimpleLocal (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.local") then .pure .false
   else
     let inner := Elab.Stx.arg cmd 1;
-    if Elab.Stx.isOfKind inner "command.setOption" then
+    if Bool.or (Elab.Stx.isOfKind inner "command.import")
+        (Elab.Stx.isOfKind inner "command.openImport") then
+      Elab.reportErrorHandled "`import` is not allowed inside `local`: imports go to the top level of a file, before every other command"
+    else if Elab.Stx.isOfKind inner "command.setOption" then
       Elab.elabSimpleSetOption inner
     else if Elab.Stx.isOfKind inner "command.attr" then
       Elab.elabSimpleAttributeAs inner .true
@@ -4749,7 +4752,10 @@ def Elab.elabSimplePrivate (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
   else
     let inner := Elab.Stx.arg cmd 1;
-    if Elab.Stx.isOfKind inner "command.foreignType" then
+    if Bool.or (Elab.Stx.isOfKind inner "command.import")
+        (Elab.Stx.isOfKind inner "command.openImport") then
+      Elab.reportErrorHandled "`import` is not allowed inside `private`: imports go to the top level of a file, before every other command"
+    else if Elab.Stx.isOfKind inner "command.foreignType" then
       Elab.elabSimpleForeignTypeAs inner .true
     else if Elab.Stx.isOfKind inner "command.attr" then
       Elab.elabSimpleAttribute inner
@@ -4862,7 +4868,8 @@ def Elab.newNames (before after : List String) : List String :=
 def Elab.elabSimpleSealedBody (inner : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind inner "command.inductive") then
     if Bool.or (Elab.Stx.isOfKind inner "command.import")
-        (Elab.Stx.isOfKind inner "command.openImport") then .pure .false
+        (Elab.Stx.isOfKind inner "command.openImport") then
+      Elab.reportErrorHandled "`import` is not allowed inside `sealed`: imports go to the top level of a file, before every other command"
     else Elab.reportErrorHandled "`sealed` applies to an `inductive` declaration"
   else match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
     | .none => .pure .false
