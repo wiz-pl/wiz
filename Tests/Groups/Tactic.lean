@@ -1713,6 +1713,37 @@ def checkTmWhnf : IO Unit := do
     | .nat 3 => pure ()
     | _ => throw (IO.userError s!"tmWhnf reader returned {v.tag?} (expected Nat 3)")
 
+/-- `lookupSimpLemmas` exposes registered `[simp]` lemmas. -/
+def checkLookupSimpLemmas : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.simpL : 1 + 0 = 1 := rfl\n" ++
+    "attribute [simp] Probe.simpL\n" ++
+    "def hasSimp (name : String) : List Elab.SimpLemmaView → Bool\n" ++
+    "  | .nil => .false\n" ++
+    "  | .cons l rest => if Expr.nameEq l.name name then .true else hasSimp name rest\n" ++
+    "def reader : Elab.HostM Nat := do\n" ++
+    "  ls ← Elab.lookupSimpLemmasOp;\n" ++
+    "  if hasSimp \"Probe.simpL\" ls then Elab.HostM.pure 1 else Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"lookupSimpLemmas source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let f := Wiz.run code [] (.global "reader")
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, _) => match v with
+    | .nat 1 => pure ()
+    | _ => throw (IO.userError s!"lookupSimpLemmas reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2206,7 +2237,8 @@ def tacticGroup : Group where
     { name := "(command state) namespacePrefix and resolveName expose name resolution", run := fun _ => checkNamespaceResolve },
     { name := "(core decls) Wiz handles namespace, end and open commands without host callbacks", run := fun _ => checkWizNamespaceCommands },
     { name := "(structured view) lookupClasses and lookupInstances expose the class registries", run := fun _ => checkLookupClassesInstances },
-    { name := "(typed witness) tmWhnf reduces an elaborated term to weak head normal form", run := fun _ => checkTmWhnf }
+    { name := "(typed witness) tmWhnf reduces an elaborated term to weak head normal form", run := fun _ => checkTmWhnf },
+    { name := "(structured view) lookupSimpLemmas exposes registered simp lemmas", run := fun _ => checkLookupSimpLemmas }
   ]
 
 builtin_initialize registerGroup tacticGroup

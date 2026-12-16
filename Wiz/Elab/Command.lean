@@ -2368,6 +2368,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 51 => some ("lookupClasses", 1)
   | 52 => some ("lookupInstances", 1)
   | 53 => some ("tmWhnf", 4)
+  | 54 => some ("lookupSimpLemmas", 1)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2829,6 +2830,16 @@ def ctxBindersAt (g : Globals R) (c : HostRef.CtxRef R) : Except String RVal := 
       Wiz.Elab.encodeString name, encodeQtyRef qty, HostMFfi.encBool isLet,
       Elab.encodeSyntax tySyn])
   pure (Elab.encodeList views)
+
+/-- One `[simp]` lemma as the `Elab.SimpLemmaView` structure. -/
+def encodeSimpLemmaView (l : SimpLemma) : RVal :=
+  HostMFfi.mkStruct [
+    Wiz.Elab.encodeString l.name,
+    .nat l.priority,
+    HostMFfi.encBool l.rtl,
+    HostMFfi.encBool l.hint,
+    Wiz.Elab.encodeString l.kind
+  ]
 
 /-- One type class as the `Elab.ClassView` structure. -/
 def encodeClassView (c : ClassInfo) : RVal :=
@@ -3443,6 +3454,10 @@ partial def runGo (cb : HostCallbacks R)
         let (t', ctx') ← tmWhnfAt ctx c ty t
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (encodeTm t'))
+      | 54 => do
+        let answer := Elab.encodeList (ctx.base.simpLemmas.map encodeSimpLemmaView)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
