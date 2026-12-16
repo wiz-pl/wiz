@@ -2936,6 +2936,88 @@ def checkWizHandlerAttributes : IO Unit := do
       checkEq (base.localTactics.length + 1) hs.base.localTactics.length
     | _ => throw (IO.userError s!"wiz handler attr reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles generic `[inline]` and `[term_elab k]` attributes via the attribute
+action view, `builtinKeysOf`, `installInline`, `hasSyntaxKind`, and `registerHandler`. -/
+def checkWizGenericAttributes : IO Unit := do
+  let src := "import Elab\n" ++
+    "syntax (name := probeTau) \"tau!\" : term\n" ++
+    "def Probe.f (n : Nat) : Nat := n\n" ++
+    "axiom Probe.ax : Nat\n" ++
+    "def Probe.tau : TermElab := fun stx => do\n" ++
+    "  g ← TacticM.mainGoal;\n" ++
+    "  TacticM.assign g (Expr.const \"Nat.zero\")\n" ++
+    "def Probe.bad : Nat := 0\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 c9 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.elabCommand c8;\n" ++
+    "  Elab.elabCommand c9;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz generic attr source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "attribute [inline] Probe.f",
+    "attribute [inline] Probe.f",
+    "attribute [inline] nope",
+    "attribute [inline] Probe.ax",
+    "attribute [term_elab term.nope] Probe.bad",
+    "attribute [term_elab term.probeTau] Probe.bad",
+    "attribute [term_elab term.probeTau] Probe.tau",
+    "local attribute [term_elab term.probeTau] Probe.tau",
+    "local attribute [inline] Probe.f"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4),
+         ("error", m5), ("error", m6)] =>
+        checkEq "Probe.f is a builtin, foreign or inline function already" m1
+        checkEq "unknown declaration 'nope'" m2
+        checkEq "Probe.ax has no definition to inline" m3
+        unless m4.contains "unknown syntax kind 'term.nope'" do
+          throw (IO.userError s!"unexpected syntax-kind error: {m4}")
+        unless m5.startsWith "Probe.bad is not a term elaborator:" do
+          throw (IO.userError s!"unexpected term-elab error: {m5}")
+        unless m6.startsWith "only a no-op attribute can be `local`; 'inline'" do
+          throw (IO.userError s!"unexpected local error: {m6}")
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.builtins.contains ("inline", "Probe.f")) "inline not recorded"
+      check (hs.base.termElabs.contains ("term.probeTau", "Probe.tau")) "term_elab not recorded"
+      checkEq (base.localTermElabs.length + 1) hs.base.localTermElabs.length
+    | _ => throw (IO.userError s!"wiz generic attr reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3454,7 +3536,8 @@ def tacticGroup : Group where
     { name := "(typed witness) Wiz handles #ir via declIrText", run := fun _ => checkWizIrCommand },
     { name := "(typed witness) Wiz handles #plot via Plot.widget runTermString", run := fun _ => checkWizPlotCommand },
     { name := "(command state) Wiz handles link_c and link_lib", run := fun _ => checkWizLinkCommands },
-    { name := "(command state) Wiz handles [macro]/[tactic]/[deriver] handler attributes", run := fun _ => checkWizHandlerAttributes }
+    { name := "(command state) Wiz handles [macro]/[tactic]/[deriver] handler attributes", run := fun _ => checkWizHandlerAttributes },
+    { name := "(command state) Wiz handles generic [inline] and [term_elab] attributes", run := fun _ => checkWizGenericAttributes }
   ]
 
 builtin_initialize registerGroup tacticGroup

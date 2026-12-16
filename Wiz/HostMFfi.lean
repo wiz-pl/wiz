@@ -56,6 +56,7 @@ when their requests get a consumer).
                   73 runTermText | 74 runTermString | 75 setOptionResult
                   76 runTermIrText | 77 declIrText | 78 linkCFile | 79 linkLibrary
                   80 checkHasType | 81 registerHandler
+                  82 builtinKeysOf | 83 installInline | 84 hasSyntaxKind
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

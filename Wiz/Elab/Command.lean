@@ -2404,6 +2404,9 @@ def requestInfo : Nat → Option (String × Nat)
   | 79 => some ("linkLibrary", 2)
   | 80 => some ("checkHasType", 3)
   | 81 => some ("registerHandler", 5)
+  | 82 => some ("builtinKeysOf", 2)
+  | 83 => some ("installInline", 2)
+  | 84 => some ("hasSyntaxKind", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3151,12 +3154,19 @@ def encodeAttrPayload : AttrPayload → RVal
   | .nameOptName => Wiz.Elab.mkCon 2 []
   | .nameOptNat => Wiz.Elab.mkCon 3 []
 
+/-- The `Elab.AttrAction` mirror for an attribute declaration. -/
+def encodeAttrAction : AttrAction → RVal
+  | .noop => Wiz.Elab.mkCon 0 []
+  | .inline => Wiz.Elab.mkCon 1 []
+  | .termElab => Wiz.Elab.mkCon 2 []
+  | _ => Wiz.Elab.mkCon 3 []
+
 /-- One attribute declaration as the `Elab.AttrView` structure. -/
 def encodeAttrView (d : AttributeDecl) : RVal :=
   HostMFfi.mkStruct [
     Wiz.Elab.encodeString d.name,
     encodeAttrPayload d.payload,
-    HostMFfi.encBool (d.action == .noop)
+    encodeAttrAction d.action
   ]
 
 /-- One `[simp]` lemma as the `Elab.SimpLemmaView` structure. -/
@@ -4168,6 +4178,24 @@ partial def runGo (cb : HostCallbacks R)
         let base2 := { base' with metaCode := metaCode }
         runGo cb { ctx with base := base2 } code formats source mode frames
           (apply code fs[modeOff + 4]! (Wiz.Elab.mkCon 0 []))
+      | 82 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let keys := (ctx.base.builtins.filter fun (_, x) => x == n).map (·.1)
+        let answer := Elab.encodeList (keys.map Wiz.Elab.encodeString)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 83 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let g := ctx.base.globals.addBuiltinBack inlineKey n
+        let base := { ctx.base with
+          builtins := ctx.base.builtins ++ [(inlineKey, n)], globals := g }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 84 => do
+        let kind ← HostMFfi.decodeString fs[modeOff]!
+        let answer := HostMFfi.encBool (ctx.base.tables.kinds.contains kind)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

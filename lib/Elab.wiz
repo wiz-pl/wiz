@@ -62,11 +62,18 @@ inductive Elab.AttrPayload where
   | nameOptName
   | nameOptNat
 
+/-- The action an attribute declaration performs, as `lookupAttribute` reports it. -/
+inductive Elab.AttrAction where
+  | noop
+  | inline
+  | termElab
+  | other
+
 /-- A registered attribute declaration, as `lookupAttribute` reports it. -/
 structure Elab.AttrView where
   name : String
   payload : Elab.AttrPayload
-  noop : Bool
+  action : Elab.AttrAction
 
 /-- A declaration as the environment exposes it to an upper layer. -/
 structure Elab.Decl where
@@ -576,6 +583,9 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | registerHandler {r : Elab.Res} (reg : Elab.Registry) (kind fn : String) (local : Bool)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | builtinKeysOf {r : Elab.Res} (n : String) (k : List String → Elab.HostMRes r) : Elab.HostMRes r
+  | installInline {r : Elab.Res} (n : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | hasSyntaxKind {r : Elab.Res} (kind : String) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -655,6 +665,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .checkHasType stx tyName k => .checkHasType stx tyName (fun e => Elab.HostMRes.bind (k e) f)
   | .registerHandler reg kind fn local k =>
     .registerHandler reg kind fn local (fun u => Elab.HostMRes.bind (k u) f)
+  | .builtinKeysOf n k => .builtinKeysOf n (fun ks => Elab.HostMRes.bind (k ks) f)
+  | .installInline n k => .installInline n (fun u => Elab.HostMRes.bind (k u) f)
+  | .hasSyntaxKind kind k => .hasSyntaxKind kind (fun b => Elab.HostMRes.bind (k b) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -851,6 +864,12 @@ inductive Elab.HostM (A : Type) where
   /-- Record a Wiz handler `(kind, fn)` in `reg` (deduplicated registries use prepend). -/
   | registerHandler (reg : Elab.Registry) (kind fn : String) (local : Bool)
       (k : Unit → Elab.HostM A)
+  /-- All builtin keys registered to declaration `n`. -/
+  | builtinKeysOf (n : String) (k : List String → Elab.HostM A)
+  /-- Record declaration `n` as an `[inline]` function. -/
+  | installInline (n : String) (k : Unit → Elab.HostM A)
+  /-- Whether a syntax kind `kind` is declared in the parser tables. -/
+  | hasSyntaxKind (kind : String) (k : Bool → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -929,6 +948,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .checkHasType stx tyName k => .checkHasType stx tyName (fun e => Elab.HostM.bind (k e) f)
   | .registerHandler reg kind fn local k =>
     .registerHandler reg kind fn local (fun u => Elab.HostM.bind (k u) f)
+  | .builtinKeysOf n k => .builtinKeysOf n (fun ks => Elab.HostM.bind (k ks) f)
+  | .installInline n k => .installInline n (fun u => Elab.HostM.bind (k u) f)
+  | .hasSyntaxKind kind k => .hasSyntaxKind kind (fun b => Elab.HostM.bind (k b) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1029,6 +1051,9 @@ structure Elab.Host (M : Type → Type) where
   linkLibrary : String → M Unit
   checkHasType : Elab.Stx → String → M (Option String)
   registerHandler : Elab.Registry → String → String → Bool → M Unit
+  builtinKeysOf : String → M (List String)
+  installInline : String → M Unit
+  hasSyntaxKind : String → M Bool
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1112,6 +1137,9 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun lib => .linkLibrary lib (fun _ => .pure ()))
     (fun stx tyName => .checkHasType stx tyName (fun e => .pure e))
     (fun reg kind fn local => .registerHandler reg kind fn local (fun _ => .pure ()))
+    (fun n => .builtinKeysOf n (fun ks => .pure ks))
+    (fun n => .installInline n (fun _ => .pure ()))
+    (fun kind => .hasSyntaxKind kind (fun b => .pure b))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1227,6 +1255,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .checkHasType stx tyName k => .checkHasType stx tyName (fun e => Elab.hostMOfRes (k e))
   | .registerHandler reg kind fn local k =>
     .registerHandler reg kind fn local (fun u => Elab.hostMOfRes (k u))
+  | .builtinKeysOf n k => .builtinKeysOf n (fun ks => Elab.hostMOfRes (k ks))
+  | .installInline n k => .installInline n (fun u => Elab.hostMOfRes (k u))
+  | .hasSyntaxKind kind k => .hasSyntaxKind kind (fun b => Elab.hostMOfRes (k b))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1324,6 +1355,9 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .linkLibrary _ _ => .none
   | .checkHasType _ _ _ => .none
   | .registerHandler _ _ _ _ _ => .none
+  | .builtinKeysOf _ _ => .none
+  | .installInline _ _ => .none
+  | .hasSyntaxKind _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1597,6 +1631,18 @@ def Elab.checkHasTypeOp (stx : Elab.Stx) (tyName : String) : Elab.HostM (Option 
 def Elab.registerHandlerOp (reg : Elab.Registry) (kind fn : String) (local : Bool) :
     Elab.HostM Unit :=
   .registerHandler reg kind fn local (fun _ => .pure ())
+
+/-- `builtinKeysOf` as a `HostM` value. -/
+def Elab.builtinKeysOfOp (n : String) : Elab.HostM (List String) :=
+  .builtinKeysOf n (fun ks => .pure ks)
+
+/-- `installInline` as a `HostM` value. -/
+def Elab.installInlineOp (n : String) : Elab.HostM Unit :=
+  .installInline n (fun _ => .pure ())
+
+/-- `hasSyntaxKind` as a `HostM` value. -/
+def Elab.hasSyntaxKindOp (kind : String) : Elab.HostM Bool :=
+  .hasSyntaxKind kind (fun b => .pure b)
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -1932,8 +1978,20 @@ def Elab.elabSimpleRegister (cmd : Elab.Stx) : Elab.HostM Bool :=
               Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
   else .pure .false
 
-/-- Elaborate a simple `attribute [tag] target` command for a no-op flag attribute in
-Wiz; other attributes/shapes fall back to the host. -/
+/-- Build the term-identifier syntax around an ident token. -/
+def Elab.identTermSyntax (s : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "term.ident" [s]
+
+/-- Check in Wiz that the term identifier `f` has the named global type. -/
+def Elab.checkHandlerType (f : String) (tyName : String) : Elab.HostM (Option String) :=
+  Elab.checkHasTypeOp (Elab.identTermSyntax (.ident 0 0 f)) tyName
+
+/-- Report an error and report the command handled. -/
+def Elab.reportErrorHandled (msg : String) : Elab.HostM Bool :=
+  Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+
+/-- Elaborate a generic `attribute [name args] target` command in Wiz for no-op,
+`inline` and `term_elab` attributes; other attributes/shapes fall back to the host. -/
 def Elab.elabSimpleAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.attr") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 2) with
@@ -1946,32 +2004,85 @@ def Elab.elabSimpleAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool
           match o with
           | .none => .pure .false
           | .some v =>
-            if v.noop then
+            match v.action with
+            | .noop =>
               match v.payload with
               | .flag =>
                 if Elab.Stx.noArgs (Elab.Stx.arg cmd 3) then
                   Elab.HostM.bind (Elab.applyNoopAttributeAsOp attr target local) (fun err =>
                     match err with
                     | .none => .pure .true
-                    | .some msg =>
-                      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
+                    | .some msg => Elab.reportErrorHandled msg)
                 else
-                  Elab.HostM.bind (Elab.reportOp .error
-                    (String.append "attribute '[" (String.append attr "]' takes no arguments")))
-                    (fun _ => .pure .true)
+                  Elab.reportErrorHandled
+                    (String.append "attribute '[" (String.append attr "]' takes no arguments"))
               | _ => .pure .false
-            else .pure .false)
+            | .inline =>
+              if local then
+                Elab.reportErrorHandled
+                  (String.append "only a no-op attribute can be `local`; '"
+                    (String.append attr "' has an effect that outlives its module"))
+              else if !(Elab.Stx.noArgs (Elab.Stx.arg cmd 3)) then
+                Elab.reportErrorHandled
+                  (String.append "attribute '[" (String.append attr "]' takes no arguments"))
+              else
+                Elab.HostM.bind (Elab.resolveNameOp target) (fun resolved =>
+                  let f := match resolved with
+                    | .some x => x
+                    | .none => target;
+                  Elab.HostM.bind (Elab.lookupOp f) (fun d =>
+                    match d with
+                    | .none =>
+                      Elab.reportErrorHandled
+                        (String.append "unknown declaration '" (String.append f "'"))
+                    | .some decl =>
+                      if !(Text.String.eq decl.kind "def") then
+                        Elab.reportErrorHandled
+                          (String.append f " has no definition to inline")
+                      else
+                        Elab.HostM.bind (Elab.builtinKeysOfOp f) (fun keys =>
+                          let conflict := Text.List.any
+                            (fun k => !(Text.String.startsWith k "export:")) keys;
+                          if conflict then
+                            Elab.reportErrorHandled
+                              (String.append f " is a builtin, foreign or inline function already")
+                          else
+                            Elab.HostM.bind (Elab.installInlineOp f)
+                              (fun _ => .pure .true))))
+            | .termElab =>
+              match v.payload with
+              | .name =>
+                let args := Elab.Stx.args (Elab.Stx.arg cmd 3);
+                match args with
+                | .cons a .nil =>
+                  match Elab.Stx.identNameOpt a with
+                  | .none => Elab.reportErrorHandled "attribute '[term_elab]' takes one name argument"
+                  | .some k =>
+                    Elab.HostM.bind (Elab.resolveNameOp target) (fun resolved =>
+                      let f := match resolved with
+                        | .some x => x
+                        | .none => target;
+                      Elab.HostM.bind (Elab.hasSyntaxKindOp k) (fun exists =>
+                        if !exists then
+                          Elab.reportErrorHandled
+                            (String.append "attribute [term_elab " (String.append k
+                              (String.append "]: unknown syntax kind '" (String.append k
+                                "' (declare it with `syntax … : term`)"))))
+                        else
+                          Elab.HostM.bind (Elab.checkHandlerType target "TermElab") (fun err =>
+                            match err with
+                            | .none =>
+                              Elab.HostM.bind (Elab.registerHandlerOp .termElab k f local)
+                                (fun _ => .pure .true)
+                            | .some msg =>
+                              Elab.reportErrorHandled
+                                (String.append f (String.append " is not a term elaborator: " msg)))))
+                | _ => Elab.reportErrorHandled "attribute '[term_elab]' takes one name argument"
+              | _ => Elab.reportErrorHandled "attribute '[term_elab]' takes one name argument"
+            | .other => .pure .false)
 
 def Elab.elabSimpleAttribute (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleAttributeAs cmd .false
-
-/-- Build the term-identifier syntax around an ident token. -/
-def Elab.identTermSyntax (s : Elab.Stx) : Elab.Stx :=
-  Elab.Stx.mkNode "term.ident" [s]
-
-/-- Check in Wiz that the term identifier `f` has the named global type. -/
-def Elab.checkHandlerType (f : String) (tyName : String) : Elab.HostM (Option String) :=
-  Elab.checkHasTypeOp (Elab.identTermSyntax (.ident 0 0 f)) tyName
 
 /-- Register a `[macro]` handler, mirroring the host's command-macro fallback. -/
 def Elab.elabRegisterMacroHandler (k f : String) (local : Bool) : Elab.HostM Bool :=
