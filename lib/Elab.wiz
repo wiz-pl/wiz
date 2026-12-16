@@ -449,6 +449,11 @@ structure Elab.ProtectedView where
   isKind : Bool
   isToken : Bool
 
+/-- One item of a `notation`/`infix` rule: a literal token or a variable argument. -/
+inductive Elab.NotItem where
+  | tok (s : String)
+  | arg (name : String) (prec : Option Nat)
+
 /-- A fully elaborated core declaration (the result of command elaboration for a
 definition, inductive, coinductive or mutual block). Opaque host reference: Wiz code can
 hold and pass it to `declareCore`, which checks/commits it as one declaration step. -/
@@ -700,6 +705,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | syntaxProtected {r : Elab.Res} (kind token : String)
       (k : Elab.ProtectedView → Elab.HostMRes r) : Elab.HostMRes r
   | syntaxPrecedence {r : Elab.Res} (name : String) (k : Option Nat → Elab.HostMRes r) : Elab.HostMRes r
+  | installMacroRuleVars {r : Elab.Res} (pattern template : Elab.Stx) (vars : List String)
+      (start stop : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -830,6 +837,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
     .syntaxProtected kind token (fun p => Elab.HostMRes.bind (k p) f)
   | .syntaxPrecedence name k =>
     .syntaxPrecedence name (fun o => Elab.HostMRes.bind (k o) f)
+  | .installMacroRuleVars pattern template vars start stop k =>
+    .installMacroRuleVars pattern template vars start stop
+      (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1105,6 +1115,9 @@ inductive Elab.HostM (A : Type) where
   | syntaxProtected (kind token : String) (k : Elab.ProtectedView → Elab.HostM A)
   /-- Resolve a named precedence (`max`/`arg`/`lead`/`min`) to its value. -/
   | syntaxPrecedence (name : String) (k : Option Nat → Elab.HostM A)
+  /-- Install a syntax-rule macro with bound pattern variables and a source range. -/
+  | installMacroRuleVars (pattern template : Elab.Stx) (vars : List String) (start stop : Nat)
+      (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1234,6 +1247,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
     .syntaxProtected kind token (fun p => Elab.HostM.bind (k p) f)
   | .syntaxPrecedence name k =>
     .syntaxPrecedence name (fun o => Elab.HostM.bind (k o) f)
+  | .installMacroRuleVars pattern template vars start stop k =>
+    .installMacroRuleVars pattern template vars start stop
+      (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1369,6 +1385,7 @@ structure Elab.Host (M : Type → Type) where
   installSyntaxRule : String → String → Bool → Nat → Nat → Nat → Elab.PD → List String → Nat → Nat → M Unit
   syntaxProtected : String → String → M Elab.ProtectedView
   syntaxPrecedence : String → M (Option Nat)
+  installMacroRuleVars : Elab.Stx → Elab.Stx → List String → Nat → Nat → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1489,6 +1506,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
       .installSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop (fun _ => .pure ()))
     (fun kind token => .syntaxProtected kind token (fun p => .pure p))
     (fun name => .syntaxPrecedence name (fun o => .pure o))
+    (fun pattern template vars start stop =>
+      .installMacroRuleVars pattern template vars start stop (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1655,6 +1674,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
     .syntaxProtected kind token (fun p => Elab.hostMOfRes (k p))
   | .syntaxPrecedence name k =>
     .syntaxPrecedence name (fun o => Elab.hostMOfRes (k o))
+  | .installMacroRuleVars pattern template vars start stop k =>
+    .installMacroRuleVars pattern template vars start stop
+      (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1787,6 +1809,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .installSyntaxRule _ _ _ _ _ _ _ _ _ _ _ => .none
   | .syntaxProtected _ _ _ => .none
   | .syntaxPrecedence _ _ => .none
+  | .installMacroRuleVars _ _ _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2208,6 +2231,11 @@ def Elab.syntaxProtectedOp (kind token : String) : Elab.HostM Elab.ProtectedView
 /-- `syntaxPrecedence` as a `HostM` value. -/
 def Elab.syntaxPrecedenceOp (name : String) : Elab.HostM (Option Nat) :=
   .syntaxPrecedence name (fun o => .pure o)
+
+/-- `installMacroRuleVars` as a `HostM` value. -/
+def Elab.installMacroRuleVarsOp (pattern template : Elab.Stx) (vars : List String)
+    (start stop : Nat) : Elab.HostM Unit :=
+  .installMacroRuleVars pattern template vars start stop (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -4161,6 +4189,150 @@ def Elab.elabSimpleSyntax (cmd : Elab.Stx) : Elab.HostM Bool :=
                                   p raw (Elab.Stx.start cmd) (Elab.Stx.stop cmd))
                                 (fun _ => .pure .true)))))))
 
+def Elab.notItemDescr (it : Elab.NotItem) : Elab.PD :=
+  match it with
+  | .tok s => .atom (Text.String.trim s)
+  | .arg _ pOpt =>
+    match pOpt with
+    | .some p => .cat "term" p
+    | .none => .cat "term" 0
+
+def Elab.notItemPat (it : Elab.NotItem) : Elab.Stx :=
+  match it with
+  | .tok s => .atom 0 0 (Text.String.trim s)
+  | .arg v _ => Elab.Stx.mkNode "antiquot" [.atom 0 0 "$", .ident 0 0 v]
+
+partial def Elab.notItemsDescr : List Elab.NotItem → List Elab.PD
+  | .nil => .nil
+  | .cons it rest => .cons (Elab.notItemDescr it) (Elab.notItemsDescr rest)
+
+partial def Elab.notItemsPat : List Elab.NotItem → List Elab.Stx
+  | .nil => .nil
+  | .cons it rest => .cons (Elab.notItemPat it) (Elab.notItemsPat rest)
+
+partial def Elab.notItemsRaw : List Elab.NotItem → List String
+  | .nil => .nil
+  | .cons it rest =>
+    match it with
+    | .tok s => .cons s (Elab.notItemsRaw rest)
+    | .arg _ _ => Elab.notItemsRaw rest
+
+partial def Elab.notItemsVars : List Elab.NotItem → List String
+  | .nil => .nil
+  | .cons it rest =>
+    match it with
+    | .tok _ => Elab.notItemsVars rest
+    | .arg v _ => .cons v (Elab.notItemsVars rest)
+
+def Elab.syntaxKindFor (cat : String) (p : Elab.PD) : Elab.HostM String :=
+  let toks := Elab.pdTokens p;
+  let base := String.append cat (String.append "."
+    (if Text.List.isEmpty toks then "syntax" else Text.String.intercalate "_" toks));
+  Elab.freshSyntaxKind base 0
+
+partial def Elab.collectNotItems (xs : List Elab.Stx) :
+    Elab.HostM (Elab.Result (List Elab.NotItem)) :=
+  match xs with
+  | .nil => .pure (.ok .nil)
+  | .cons it rest =>
+    let x := Elab.Stx.arg it 0;
+    let itemM : Elab.HostM (Elab.Result Elab.NotItem) :=
+      if Text.String.eq (Elab.Stx.kind x) "str" then
+        match Elab.Stx.textValueOpt x with
+        | .some s => .pure (.ok (.tok s))
+        | .none => .pure (.error "malformed notation item")
+      else match Elab.Stx.identNameOpt x with
+        | .none => .pure (.error "malformed notation item")
+        | .some v =>
+          let po := Elab.Stx.arg it 1;
+          if Elab.Stx.noArgs po then .pure (.ok (.arg v .none))
+          else Elab.HostM.bind (Elab.precedenceValue (Elab.Stx.arg po 1)) (fun pr =>
+            match pr with
+            | .ok n => .pure (.ok (.arg v (.some n)))
+            | .error e => .pure (.error e));
+    Elab.HostM.bind itemM (fun r =>
+      match r with
+      | .error e => .pure (.error e)
+      | .ok item =>
+        Elab.HostM.bind (Elab.collectNotItems rest) (fun r2 =>
+          match r2 with
+          | .error e => .pure (.error e)
+          | .ok items => .pure (.ok (.cons item items))))
+
+def Elab.installNotation (trailing : Bool) (prec lhsPrec : Nat) (items : List Elab.NotItem)
+    (p : Elab.PD) (template : Elab.Stx) (start stop : Nat) : Elab.HostM Bool :=
+  Elab.HostM.bind (Elab.syntaxKindFor "term" p) (fun kind =>
+    let pattern := Elab.Stx.mkNode kind (Elab.notItemsPat items);
+    let raw := Elab.notItemsRaw items;
+    let vars := Elab.notItemsVars items;
+    Elab.HostM.bind
+      (Elab.installSyntaxRuleOp "term" kind (Bool.not trailing) prec lhsPrec 0 p raw start stop)
+      (fun _ =>
+        Elab.HostM.bind (Elab.installMacroRuleVarsOp pattern template vars start stop)
+          (fun _ => .pure .true)))
+
+/-- Elaborate `notation` and `infixl`/`infixr`/`infix` commands in Wiz. -/
+def Elab.elabSimpleNotation (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if Elab.Stx.isOfKind cmd "command.infix" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 0),
+          Elab.Stx.textValueOpt (Elab.Stx.arg cmd 3) with
+    | .some kw, .some op =>
+      let p := Elab.Stx.optNatOr (Elab.Stx.arg cmd 2) 0;
+      let lp := if Text.String.eq kw "infixl" then p else p + 1;
+      let rp := if Text.String.eq kw "infixr" then p else p + 1;
+      let items : List Elab.NotItem := .cons (.arg "a" (.some lp))
+        (.cons (.tok op) (.cons (.arg "b" (.some rp)) .nil));
+      let restItems : List Elab.NotItem :=
+        .cons (.tok op) (.cons (.arg "b" (.some rp)) .nil);
+      let pdesc : Elab.PD := Elab.pdSeqOfList (Elab.notItemsDescr restItems);
+      let f := Elab.Stx.arg cmd 5;
+      let template : Elab.Stx := Elab.Stx.mkNode "term.app" [f,
+        Elab.Stx.mkNode "null" [
+          Elab.Stx.mkNode "term.ident" [.ident 0 0 "a"],
+          Elab.Stx.mkNode "term.ident" [.ident 0 0 "b"]]];
+      Elab.installNotation .true p lp items pdesc template
+        (Elab.Stx.start cmd) (Elab.Stx.stop cmd)
+    | .some _, .none => Elab.reportErrorHandled "infix needs an operator string"
+    | _, _ => .pure .false
+  else if Elab.Stx.isOfKind cmd "command.notation" then
+    let precOpt := Elab.Stx.arg cmd 1;
+    let precM : Elab.HostM (Elab.Result Nat) :=
+      if Elab.Stx.noArgs precOpt then
+        Elab.HostM.bind (Elab.syntaxPrecedenceOp "max") (fun o =>
+          match o with
+          | .some n => .pure (.ok n)
+          | .none => .pure (.ok 0))
+      else Elab.precedenceValue (Elab.Stx.arg precOpt 1);
+    Elab.HostM.bind precM (fun pr =>
+      match pr with
+      | .error e => Elab.reportErrorHandled e
+      | .ok prec =>
+        Elab.HostM.bind
+          (Elab.collectNotItems (Elab.Stx.args (Elab.Stx.arg cmd 2))) (fun ir =>
+          match ir with
+          | .error e => Elab.reportErrorHandled e
+          | .ok items =>
+            match items with
+            | .nil => Elab.reportErrorHandled "empty notation"
+            | .cons first rest =>
+              let trailing : Bool :=
+                match first with
+                | .arg _ _ => .true
+                | .tok _ => .false;
+              let lhsPrec : Nat :=
+                match first with
+                | .arg _ pOpt =>
+                  match pOpt with
+                  | .some p => p
+                  | .none => prec
+                | .tok _ => 0;
+              let restItems := if trailing then rest else items;
+              let pdesc := Elab.pdSeqOfList (Elab.notItemsDescr restItems);
+              let template := Elab.Stx.arg cmd 4;
+              Elab.installNotation trailing prec lhsPrec items pdesc template
+                (Elab.Stx.start cmd) (Elab.Stx.stop cmd)))
+  else .pure .false
+
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/
 partial def Elab.declareCores (s : Elab.CoreDeclStream) : Elab.HostM Unit :=
@@ -4241,7 +4413,11 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                         match handled with
                                                         | .true => .pure ()
                                                         | .false =>
-                                                          Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
+                                                          Elab.HostM.bind (Elab.elabSimpleNotation stx) (fun handled =>
+                                                            match handled with
+                                                            | .true => .pure ()
+                                                            | .false =>
+                                                              Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
                                         match handled with
                                         | .true => .pure ()
                                         | .false =>
@@ -4292,7 +4468,7 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                   Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))
+                                                                    | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

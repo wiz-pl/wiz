@@ -3853,6 +3853,73 @@ def checkWizSyntaxCommands : IO Unit := do
       | .error e => throw (IO.userError s!"probeKw parse failed: {e}")
     | _ => throw (IO.userError s!"wiz syntax reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `notation` and `infix*` commands through parser-table rule and
+macro-rule installation with pattern variables, precedence, and PP refresh. -/
+def checkWizNotationCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "axiom Probe.add : Nat → Nat → Nat\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz notation source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "notation \"probeNot\" x:0 => Probe.add x 1",
+    "infixl:65 \" <+> \" => Probe.add"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.tables.kinds.contains "term.probeNot") "notation kind missing"
+      check (hs.base.tables.kinds.contains "term.<+>") "infix kind missing"
+      check (hs.base.globals.pp.formats.contains "term.probeNot") "notation format missing"
+      check (hs.base.globals.pp.formats.contains "term.<+>") "infix format missing"
+      checkEq (base.macros.length + 2) hs.base.macros.length
+      check (hs.base.macros.any fun r =>
+        r.kind == "term.probeNot" && r.vars == ["x"]) "notation macro rule wrong"
+      check (hs.base.macros.any fun r =>
+        r.kind == "term.<+>" && r.vars == ["a", "b"]) "infix macro rule wrong"
+      match Wiz.parseCategory hs.base.tables "term" "probeNot 41",
+            Wiz.parseCategory hs.base.tables "term" "1 <+> 2" with
+      | .ok syn1, .ok syn2 =>
+        match syn1, syn2 with
+        | .node _ k1 _, .node _ k2 _ =>
+          check (k1 == "term.probeNot") s!"notation parsed to {k1}"
+          check (k2 == "term.<+>") s!"infix parsed to {k2}"
+        | _, _ => throw (IO.userError "notation/infix parsed to non-node syntax")
+      | .error e, _ => throw (IO.userError s!"probeNot parse failed: {e}")
+      | _, .error e => throw (IO.userError s!"infix parse failed: {e}")
+    | _ => throw (IO.userError s!"wiz notation reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4384,7 +4451,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles private simple declarations", run := fun _ => checkWizPrivateCommand },
     { name := "(command state) Wiz handles extern commands", run := fun _ => checkWizExternCommand },
     { name := "(command state) Wiz handles macro_rules commands", run := fun _ => checkWizMacroRules },
-    { name := "(command state) Wiz handles declare_syntax_cat and syntax commands", run := fun _ => checkWizSyntaxCommands }
+    { name := "(command state) Wiz handles declare_syntax_cat and syntax commands", run := fun _ => checkWizSyntaxCommands },
+    { name := "(command state) Wiz handles notation and infix commands", run := fun _ => checkWizNotationCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup

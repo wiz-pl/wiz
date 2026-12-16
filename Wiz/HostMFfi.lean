@@ -70,7 +70,7 @@ when their requests get a consumer).
                   107 tyPiView | 108 tyHead | 109 tyTypeArg | 110 lookupForeignType
                   111 installMacroRule
                   112 lookupSyntaxCat | 113 installSyntaxCat | 114 installSyntaxRule
-                  115 syntaxProtected | 116 syntaxPrecedence
+                  115 syntaxProtected | 116 syntaxPrecedence | 117 installMacroRuleVars
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

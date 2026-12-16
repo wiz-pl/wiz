@@ -2525,6 +2525,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 114 => some ("installSyntaxRule", 11)
   | 115 => some ("syntaxProtected", 3)
   | 116 => some ("syntaxPrecedence", 2)
+  | 117 => some ("installMacroRuleVars", 6)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4815,6 +4816,20 @@ partial def runGo (cb : HostCallbacks R)
           | some n => Wiz.Elab.mkCon 1 [.nat n]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 117 => do
+        let pat ← HostMFfi.decodeStx fs[modeOff]!
+        let tmpl ← HostMFfi.decodeStx fs[modeOff + 1]!
+        let vars ← decodeStringListVal fs[modeOff + 2]!
+        let start ← HostMFfi.checkNat fs[modeOff + 3]!
+        let stop ← HostMFfi.checkNat fs[modeOff + 4]!
+        let info : SourceInfo := { start, stop }
+        let rule : MacroRule :=
+          { kind := pat.kind, pattern := pat, template := tmpl, vars := vars,
+            site := info, module := ctx.base.module }
+        let base := { ctx.base with macros := rule :: ctx.base.macros }
+        let base := base.refreshPP
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
