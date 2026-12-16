@@ -5221,6 +5221,32 @@ partial def Elab.privateTypeRenameAll (module : String) (Ts : List String) (n : 
     | .some r => .some r
     | .none => Elab.privateTypeRenameAll module rest n
 
+partial def Elab.qualifyNamePairs (ns : List String) : Elab.HostM (List (String × String)) :=
+  match ns with
+  | .nil => .pure .nil
+  | .cons n rest =>
+    Elab.HostM.bind (Elab.qualifyDeclName n) (fun q =>
+      Elab.HostM.bind (Elab.qualifyNamePairs rest) (fun rs =>
+        .pure (.cons (n, q) rs)))
+
+def Elab.privateTypeRenameKey (kernel key n : String) : Option String :=
+  if Text.String.eq n key then .some kernel
+  else match Text.String.stripPrefix n (String.append key ".") with
+    | .some suffix => .some (String.append kernel (String.append "." suffix))
+    | .none => .none
+
+partial def Elab.privateTypeRenamePairs (module : String) (ps : List (String × String)) (n : String) :
+    Option String :=
+  match ps with
+  | .nil => .none
+  | .cons p rest =>
+    let kernel := Elab.privateTypeKernelName module p.2;
+    match Elab.privateTypeRenameKey kernel p.1 n with
+    | .some r => .some r
+    | .none => match Elab.privateTypeRenameKey kernel p.2 n with
+      | .some r => .some r
+      | .none => Elab.privateTypeRenamePairs module rest n
+
 def Elab.isTypeCommandStx (s : Elab.Stx) : Bool :=
   Bool.or (Elab.Stx.isOfKind s "command.inductive")
     (Bool.or (Elab.Stx.isOfKind s "command.structure")
@@ -5251,10 +5277,48 @@ def Elab.typeCommandNames (inner : Elab.Stx) : Option (List String) :=
     | .some n => .some (.cons n .nil)
   else .none
 
+partial def Elab.stxListSetAt (xs : List Elab.Stx) (i : Nat) (v : Elab.Stx) :
+    List Elab.Stx :=
+  match xs with
+  | .nil => .nil
+  | .cons x rest => match i with
+    | .zero => .cons v rest
+    | .succ k => .cons x (Elab.stxListSetAt rest k v)
+
+def Elab.rootEscapeTypeNameNode (s : Elab.Stx) : Elab.Stx :=
+  if !(Elab.isTypeCommandStx s) then s
+  else match s with
+    | .node a b k as =>
+      let args := Elab.StxList.toList as;
+      let old := Elab.Stx.nth args 1;
+      let named := match old with
+        | .ident x y n => .ident x y (String.append "__root__." n)
+        | _ => old;
+      .node a b k (Elab.StxList.ofList (Elab.stxListSetAt args 1 named))
+    | _ => s
+
+def Elab.rootEscapeTypeNames (s : Elab.Stx) : Elab.Stx :=
+  if Elab.isTypeCommandStx s then Elab.rootEscapeTypeNameNode s
+  else if Elab.Stx.isOfKind s "command.mutual" then
+    match s with
+    | .node a b k as =>
+      let args := Elab.StxList.toList as;
+      let body := Elab.Stx.nth args 1;
+      let body' := match body with
+        | .node ba bb bk bas =>
+          .node ba bb bk (Elab.StxList.ofList
+            (Text.List.map
+              (fun x => if Elab.isTypeCommandStx x then Elab.rootEscapeTypeNameNode x else x)
+              (Elab.StxList.toList bas)))
+        | _ => body;
+      .node a b k (Elab.StxList.ofList (Elab.stxListSetAt args 1 body'))
+    | _ => s
+  else s
+
 /-- Handle `private inductive`/`structure`/`class`/`coinductive` (and mutual inductive
-blocks) in Wiz when the namespace prefix is empty: in a module, rewrite the type names
-to their private kernel names before the legacy elaborator runs, then record all added
-declarations private. Falls back to the host for namespaced shapes. -/
+blocks) in Wiz: in a module, rewrite the type names to their private kernel names
+(accounting for the namespace prefix and root-escaping the declaration names for the
+legacy frontend), run the legacy elaborator, and record all added declarations private. -/
 def Elab.elabSimplePrivateType (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
   else
@@ -5262,12 +5326,12 @@ def Elab.elabSimplePrivateType (cmd : Elab.Stx) : Elab.HostM Bool :=
     match Elab.typeCommandNames inner with
     | .none => .pure .false
     | .some names =>
-      Elab.HostM.bind Elab.namespacePrefixOp (fun nsPrefix =>
-        if !(Text.String.isEmpty nsPrefix) then .pure .false
-        else Elab.HostM.bind Elab.moduleNameOp (fun modName =>
+      Elab.HostM.bind (Elab.qualifyNamePairs names) (fun pairs =>
+        Elab.HostM.bind Elab.moduleNameOp (fun modName =>
           Elab.HostM.bind Elab.declNamesOp (fun before =>
             let rewritten := if Text.String.isEmpty modName then inner
-              else Elab.renameStxIdents (Elab.privateTypeRenameAll modName names) inner;
+              else Elab.rootEscapeTypeNames
+                (Elab.renameStxIdents (Elab.privateTypeRenamePairs modName pairs) inner);
             Elab.HostM.bind (Elab.elabCommands (.cons rewritten .nil)) (fun _ =>
               Elab.HostM.bind Elab.declNamesOp (fun after =>
                 Elab.HostM.bind (Elab.markPrivateOnlyOp (Elab.newNames before after))

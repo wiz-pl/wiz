@@ -4632,6 +4632,53 @@ def checkWizPrivateLegacyCommands : IO Unit := do
       checkEq (some "PrivLegacy") hs.base.globals.privates[loopName]?
     | _ => throw (IO.userError s!"wiz private legacy reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `private inductive` inside a namespace by qualifying the type name and
+rewriting recursive references to the private kernel name. -/
+def checkWizNamespacedPrivateType : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz namespaced private type source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "private inductive Probe.Color where\n  | red\n  | blue\n  | wrap (c : Probe.Color)"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f arg
+  let e := st.toCommandEnv
+  let base := { e with module := "PrivNS", globals := { e.globals with module := "PrivNS", namespacePrefix := "NS" } }
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      let kernel := "_private.PrivNS._0.NS.Probe.Color"
+      check (hs.base.globals.contains kernel) "namespaced private inductive missing"
+      check (!hs.base.globals.contains "NS.Probe.Color") "public namespaced private name leaked"
+      check (!hs.base.globals.contains "Probe.Color") "public short private name leaked"
+      checkEq (some "PrivNS") hs.base.globals.privates[kernel]?
+    | _ => throw (IO.userError s!"wiz namespaced private type reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5176,7 +5223,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz rejects stray imports and non-inductive sealed", run := fun _ => checkWizImportAndSealedErrors },
     { name := "(command state) Wiz handles private sealed inductive", run := fun _ => checkWizPrivateSealed },
     { name := "(command state) Wiz handles private inductive and structure", run := fun _ => checkWizPrivateTypeCommands },
-    { name := "(command state) Wiz handles private pattern and partial definitions", run := fun _ => checkWizPrivateLegacyCommands }
+    { name := "(command state) Wiz handles private pattern and partial definitions", run := fun _ => checkWizPrivateLegacyCommands },
+    { name := "(command state) Wiz handles namespaced private inductive", run := fun _ => checkWizNamespacedPrivateType }
   ]
 
 builtin_initialize registerGroup tacticGroup
