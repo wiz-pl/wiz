@@ -2019,6 +2019,71 @@ def checkWizDeclareDefMetadata : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz declareDef metadata reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz elaborates `register_attribute` and `register_option` (including string values and
+`set_option` on the new registrations), and reports duplicate registrations. -/
+def checkWizRegisterCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (r1 r2 r3 r4 r5 r6 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand r1;\n" ++
+    "  Elab.elabCommand r2;\n" ++
+    "  Elab.elabCommand r3;\n" ++
+    "  Elab.elabCommand r4;\n" ++
+    "  Elab.elabCommand r5;\n" ++
+    "  Elab.elabCommand r6;\n" ++
+    "  a ← Elab.optionOp \"Probe.answer\";\n" ++
+    "  b ← Elab.optionOp \"Probe.label\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 0\n" ++
+    "  | .some av => match b with\n" ++
+    "    | .none => Elab.HostM.pure 0\n" ++
+    "    | .some bv => if Text.String.eq av \"7\" then\n" ++
+    "        (if Text.String.eq bv \"done\" then Elab.HostM.pure 1 else Elab.HostM.pure 0)\n" ++
+    "      else Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz register source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let r1 ← parse "register_attribute Probe.tag"
+  let r2 ← parse "register_attribute Probe.tag"
+  let r3 ← parse "register_option Probe.answer : Nat := 42"
+  let r4 ← parse "register_option Probe.label : String := \"init\""
+  let r5 ← parse "set_option Probe.answer 7"
+  let r6 ← parse "set_option Probe.label \"done\""
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f r1
+  let f := Wiz.apply code f r2
+  let f := Wiz.apply code f r3
+  let f := Wiz.apply code f r4
+  let f := Wiz.apply code f r5
+  let f := Wiz.apply code f r6
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", msg)] => checkEq "attribute 'Probe.tag' is already registered" msg
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz register reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -2519,7 +2584,8 @@ def tacticGroup : Group where
     { name := "(typed witness) tmNf normalizes under binders and Wiz handles #reduce", run := fun _ => checkTmNfAndReduce },
     { name := "(typed witness) Wiz handles #check with pretty keepFrom metadata", run := fun _ => checkWizCheckCommand },
     { name := "(structured view) Wiz handles #print axioms via lookupAxioms", run := fun _ => checkWizPrintAxiomsCommand },
-    { name := "(core decls) Wiz-declared definitions keep typeWritten for #check keepFrom", run := fun _ => checkWizDeclareDefMetadata }
+    { name := "(core decls) Wiz-declared definitions keep typeWritten for #check keepFrom", run := fun _ => checkWizDeclareDefMetadata },
+    { name := "(command state) Wiz handles register_attribute and register_option", run := fun _ => checkWizRegisterCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup

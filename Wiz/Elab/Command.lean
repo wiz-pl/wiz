@@ -2384,6 +2384,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 59 => some ("prettyTm", 4)
   | 60 => some ("tmNf", 4)
   | 61 => some ("lookupAxioms", 2)
+  | 62 => some ("registerAttribute", 2)
+  | 63 => some ("registerOption", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3016,6 +3018,48 @@ def tmNfAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
   unless tmClosedIn c.levels tm do
     throw "tmNf: open metavariables or universe variables outside the context"
   pure (tm, h')
+
+/-- Register a user no-op attribute; returns an error message if the name is missing or
+already registered. -/
+def registerAttributeAt (h : HostEnv R) (name : String) :
+    Except String (Option String × HostEnv R) := do
+  if name == "_" || name.isEmpty then
+    pure (some "register_attribute needs a name", h)
+  else if let some d := h.base.attrDecls.find? (·.name == name) then
+    pure (some s!"attribute '{d.name}' is already registered", h)
+  else
+    let decl : AttributeDecl := { name := name, payload := .flag, action := .noop }
+    pure (none, { h with base := { h.base with attrDecls := decl :: h.base.attrDecls } })
+
+/-- Register a typed user option from its raw kind and value text; returns an error
+message if the kind/value is invalid or the option is already registered. -/
+def registerOptionAt (h : HostEnv R) (name kindName valueText : String) :
+    Except String (Option String × HostEnv R) := do
+  let kind? : Option OptKind := match kindName with
+    | "Bool" => some .boolean
+    | "Nat" => some .natural
+    | "String" => some .string
+    | "Name" => some .name
+    | _ => none
+  match kind? with
+  | none => pure (some s!"unknown option type '{kindName}' (use Bool, Nat, String or Name)", h)
+  | some kind =>
+    match parseOptText kind valueText with
+    | none => pure (some s!"option '{name}' {kind.expects}", h)
+    | some v =>
+      if name == "_" || name.isEmpty then
+        pure (some "register_option needs a name", h)
+      else if let some d := h.base.optDecl? name then
+        pure (some s!"option '{d.name}' is already registered", h)
+      else
+        let added : HostEnv R :=
+          { h with base := { h.base with optDecls := { name := name, kind := kind, default := v } :: h.base.optDecls } }
+        match h.base.cliOptions.find? (fun kv => kv.1 == name) with
+        | some (_, text) =>
+          match parseOptText kind text with
+          | some _ => pure (none, added)
+          | none => pure (some s!"--set-option {name}={text}: {kind.expects}", h)
+        | none => pure (none, added)
 
 /-- One `[simp]` lemma as the `Elab.SimpLemmaView` structure. -/
 def encodeSimpLemmaView (l : SimpLemma) : RVal :=
@@ -3700,6 +3744,18 @@ partial def runGo (cb : HostCallbacks R)
         let answer := Elab.encodeList (as.map Wiz.Elab.encodeString)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 62 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let (err?, ctx') ← registerAttributeAt ctx name
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 1]! (encodeOptString err?))
+      | 63 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let kind ← HostMFfi.decodeString fs[modeOff + 1]!
+        let value ← HostMFfi.decodeString fs[modeOff + 2]!
+        let (err?, ctx') ← registerOptionAt ctx name kind value
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! (encodeOptString err?))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
