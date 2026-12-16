@@ -2398,6 +2398,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 73 => some ("runTermText", 4)
   | 74 => some ("runTermString", 4)
   | 75 => some ("setOptionResult", 3)
+  | 76 => some ("runTermIrText", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4052,6 +4053,37 @@ partial def runGo (cb : HostCallbacks R)
         let (err?, ctx') := setOptionTryAt ctx key value
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeOptString err?))
+      | 76 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
+        let t : HostRef.TmRef R ← decodeTm fs[modeOff + 2]!
+        unless c.ctx.lvl == 0 do
+          .error "Elab.HostM.runTermIrText: only closed terms are supported"
+        unless ctxValid c ty.ctxId && ctxValid c t.ctxId do
+          .error "Elab.HostM.runTermIrText: the type or term belongs to a different context"
+        unless tyClosedIn c.levels ty && tmClosedIn c.levels t do
+          .error "Elab.HostM.runTermIrText: open metavariables or universe variables outside the context"
+        let g := ctx.base.globals
+        let tm := if t.term.hasHole then
+            (Mark.infer ({ globals := g, sortsOnly := true } : Ctx R) t.term).1
+          else t.term
+        let result : Except String String := do
+          let ctxK : Ctx R := { globals := g, proof := true }
+          let tyK ← inferTermType ctxK tm
+          let e ← match eraseTop ctxK tm tyK with
+            | .ok e => pure e
+            | .error err => throw s!"{err}"
+          let code ← match compileReachable g ctx.base.builtins e.globals.toList (externImpls := false) with
+            | .ok r => pure r
+            | .error err => throw s!"{err}"
+          let decls ← IR.lowerProgram code e
+          let (v, _) ← IR.runProgram (IR.optimizeProgram decls)
+          pure ((readback g ctx.base.builtins tyK v).pretty [] (some g))
+        let answer := match result with
+          | .ok text => Wiz.Elab.mkCon 0 [Wiz.Elab.encodeString text]
+          | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 3]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
