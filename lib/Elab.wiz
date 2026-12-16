@@ -545,6 +545,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Elab.Result (Elab.Tm ty) → Elab.HostMRes r) : Elab.HostMRes r
   | checkTmResult {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Elab.Result (Elab.TmAny ctx) → Elab.HostMRes r) : Elab.HostMRes r
+  | resolveNameResult {r : Elab.Res} (n : String) (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -611,6 +612,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .checkTypeResult ctx stx k => .checkTypeResult ctx stx (fun r => Elab.HostMRes.bind (k r) f)
   | .elabTmResult ctx stx ty k => .elabTmResult ctx stx ty (fun r => Elab.HostMRes.bind (k r) f)
   | .checkTmResult ctx stx k => .checkTmResult ctx stx (fun r => Elab.HostMRes.bind (k r) f)
+  | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.HostMRes.bind (k r) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -779,6 +781,8 @@ inductive Elab.HostM (A : Type) where
   /-- Infer a term's type, returning the error text on failure. -/
   | checkTmResult (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Elab.Result (Elab.TmAny ctx) → Elab.HostM A)
+  /-- Resolve a name, returning the resolved name or the resolver error text. -/
+  | resolveNameResult (n : String) (k : Elab.Result String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -844,6 +848,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .checkTypeResult ctx stx k => .checkTypeResult ctx stx (fun r => Elab.HostM.bind (k r) f)
   | .elabTmResult ctx stx ty k => .elabTmResult ctx stx ty (fun r => Elab.HostM.bind (k r) f)
   | .checkTmResult ctx stx k => .checkTmResult ctx stx (fun r => Elab.HostM.bind (k r) f)
+  | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.HostM.bind (k r) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -926,6 +931,7 @@ structure Elab.Host (M : Type → Type) where
   checkTypeResult : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.Result (Elab.Ty ctx))
   elabTmResult : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Elab.Result (Elab.Tm ty))
   checkTmResult : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.Result (Elab.TmAny ctx))
+  resolveNameResult : String → M (Elab.Result String)
   freshHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → String → M (Elab.Hole ctx ty)
   solveHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → Elab.Tm ty → M Bool
   instantiateHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → M (Option (Elab.Tm ty))
@@ -997,6 +1003,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx stx => .checkTypeResult ctx stx (fun r => .pure r))
     (fun ctx stx ty => .elabTmResult ctx stx ty (fun r => .pure r))
     (fun ctx stx => .checkTmResult ctx stx (fun r => .pure r))
+    (fun n => .resolveNameResult n (fun r => .pure r))
     (fun ctx ty hint => .freshHole ctx ty hint (fun h => .pure h))
     (fun ctx ty h t => .solveHole ctx ty h t (fun r => .pure r))
     (fun ctx ty h => .instantiateHole ctx ty h (fun o => .pure o))
@@ -1104,6 +1111,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .checkTypeResult ctx stx k => .checkTypeResult ctx stx (fun r => Elab.hostMOfRes (k r))
   | .elabTmResult ctx stx ty k => .elabTmResult ctx stx ty (fun r => Elab.hostMOfRes (k r))
   | .checkTmResult ctx stx k => .checkTmResult ctx stx (fun r => Elab.hostMOfRes (k r))
+  | .checkTmResult ctx stx k => .checkTmResult ctx stx (fun r => Elab.hostMOfRes (k r))
+  | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.hostMOfRes (k r))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1183,6 +1192,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .checkTypeResult _ _ _ => .none
   | .elabTmResult _ _ _ _ => .none
   | .checkTmResult _ _ _ => .none
+  | .checkTmResult _ _ _ => .none
+  | .resolveNameResult _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1395,6 +1406,10 @@ def Elab.elabTmResultOp (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx) :
 def Elab.checkTmResultOp (ctx : Elab.Ctx) (stx : Elab.Stx) :
     Elab.HostM (Elab.Result (Elab.TmAny ctx)) :=
   .checkTmResult ctx stx (fun r => .pure r)
+
+/-- `resolveNameResult` as a `HostM` value. -/
+def Elab.resolveNameResultOp (n : String) : Elab.HostM (Elab.Result String) :=
+  .resolveNameResult n (fun r => .pure r)
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -1654,13 +1669,17 @@ def Elab.elabSimpleErase (cmd : Elab.Stx) : Elab.HostM Bool :=
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
     | .none => .pure .false
     | .some raw =>
-      Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+      Elab.HostM.bind (Elab.resolveNameResultOp raw) (fun resolved =>
         match resolved with
-        | .none => .pure .false
-        | .some n =>
+        | .error msg =>
+          Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+        | .ok n =>
           Elab.HostM.bind (Elab.lookupOp n) (fun dOpt =>
             match dOpt with
-            | .none => .pure .false
+            | .none =>
+              Elab.HostM.bind (Elab.reportOp .error
+                (String.append "unknown declaration '" (String.append n "'")))
+                (fun _ => .pure .true)
             | .some _ =>
               Elab.HostM.bind (Elab.eraseDeclTextOp n) (fun r =>
                 match r with
@@ -1677,13 +1696,17 @@ def Elab.elabSimplePrintAxioms (cmd : Elab.Stx) : Elab.HostM Bool :=
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 2) with
     | .none => .pure .false
     | .some raw =>
-      Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+      Elab.HostM.bind (Elab.resolveNameResultOp raw) (fun resolved =>
         match resolved with
-        | .none => .pure .false
-        | .some n =>
+        | .error msg =>
+          Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+        | .ok n =>
           Elab.HostM.bind (Elab.lookupOp n) (fun dOpt =>
             match dOpt with
-            | .none => .pure .false
+            | .none =>
+              Elab.HostM.bind (Elab.reportOp .error
+                (String.append "unknown declaration '" (String.append n "'")))
+                (fun _ => .pure .true)
             | .some _ =>
               Elab.HostM.bind (Elab.lookupAxiomsOp n) (fun as =>
                 Elab.HostM.bind (Elab.reportOp .info (Elab.printAxiomsMessage n as))

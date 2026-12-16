@@ -2392,6 +2392,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 67 => some ("checkTypeResult", 3)
   | 68 => some ("elabTmResult", 4)
   | 69 => some ("checkTmResult", 3)
+  | 70 => some ("resolveNameResult", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3890,6 +3891,13 @@ partial def runGo (cb : HostCallbacks R)
           let msg := stripErrorPrefix "inferTm: " e
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]))
+      | 70 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match ctx.base.globals.resolveName n with
+          | .ok r => Wiz.Elab.mkCon 0 [Wiz.Elab.encodeString r]
+          | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
