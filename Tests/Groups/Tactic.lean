@@ -4033,6 +4033,58 @@ def checkWizSealedCommand : IO Unit := do
       checkEq (some "SealMod") hs.base.globals.privates[sealDecl]?
     | _ => throw (IO.userError s!"wiz sealed reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `private foreign_type` by marking the unrenamed foreign type private,
+and qualifies foreign_type names with the current namespace. -/
+def checkWizPrivateForeignType : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private foreign_type source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let cs ← ["private foreign_type Font (finalizer := \"close_font\")",
+            "foreign_type LocalPtr"].mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let e := st.toCommandEnv
+  let base := { e with module := "PrivFT", globals := { e.globals with module := "PrivFT", namespacePrefix := "NS" } }
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.globals.contains "NS.Font") "private foreign type missing"
+      check (hs.base.globals.contains "NS.LocalPtr") "qualified foreign type missing"
+      check (hs.base.foreignTypes.contains ("NS.Font", "close_font")) "private finalizer missing"
+      check (hs.base.foreignTypes.contains ("NS.LocalPtr", "")) "qualified foreign type finalizer missing"
+      checkEq (some "PrivFT") hs.base.globals.privates["NS.Font"]?
+      check (hs.base.globals.privates["NS.LocalPtr"]? == none) "public foreign type marked private"
+    | _ => throw (IO.userError s!"wiz private foreign_type reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4567,7 +4619,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles declare_syntax_cat and syntax commands", run := fun _ => checkWizSyntaxCommands },
     { name := "(command state) Wiz handles notation and infix commands", run := fun _ => checkWizNotationCommands },
     { name := "(command state) Wiz handles local syntax/notation commands", run := fun _ => checkWizLocalSyntaxCommands },
-    { name := "(command state) Wiz handles sealed inductive commands", run := fun _ => checkWizSealedCommand }
+    { name := "(command state) Wiz handles sealed inductive commands", run := fun _ => checkWizSealedCommand },
+    { name := "(command state) Wiz handles private foreign_type and namespace qualification", run := fun _ => checkWizPrivateForeignType }
   ]
 
 builtin_initialize registerGroup tacticGroup

@@ -3690,29 +3690,36 @@ def Elab.elabSimpleLint (cmd : Elab.Stx) : Elab.HostM Bool :=
 
 /-- Elaborate a simple `foreign_type` command in Wiz: declare a closed `Sort 1`
 axiom for the opaque pointer type and register its finalizer/ctype metadata. -/
-def Elab.elabSimpleForeignType (cmd : Elab.Stx) : Elab.HostM Bool :=
+def Elab.elabSimpleForeignTypeAs (cmd : Elab.Stx) (markPrivate : Bool) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.foreignType") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
     | .none => .pure .false
-    | .some name =>
-      let optFin := Elab.Stx.arg cmd 2;
-      let optCty := Elab.Stx.arg cmd 3;
-      let fin := if Elab.Stx.noArgs optFin then ""
-        else match Elab.Stx.textValueOpt (Elab.Stx.arg optFin 3) with
-          | .some s => s
-          | .none => "";
-      let ctype := if Elab.Stx.noArgs optCty then ""
-        else match Elab.Stx.textValueOpt (Elab.Stx.arg optCty 3) with
-          | .some s => s
-          | .none => "";
-      Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
-        Elab.HostM.bind (Elab.sortLitOp ctx 1) (fun ty =>
-          Elab.HostM.bind (Elab.declareAxiomResultOp ctx name ty) (fun err =>
-            match err with
-            | .some msg => Elab.reportErrorHandled msg
-            | .none =>
-              Elab.HostM.bind (Elab.installForeignTypeOp name fin ctype)
-                (fun _ => .pure .true))))
+    | .some rawName =>
+      Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun name =>
+        let optFin := Elab.Stx.arg cmd 2;
+        let optCty := Elab.Stx.arg cmd 3;
+        let fin := if Elab.Stx.noArgs optFin then ""
+          else match Elab.Stx.textValueOpt (Elab.Stx.arg optFin 3) with
+            | .some s => s
+            | .none => "";
+        let ctype := if Elab.Stx.noArgs optCty then ""
+          else match Elab.Stx.textValueOpt (Elab.Stx.arg optCty 3) with
+            | .some s => s
+            | .none => "";
+        Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+          Elab.HostM.bind (Elab.sortLitOp ctx 1) (fun ty =>
+            Elab.HostM.bind (Elab.declareAxiomResultOp ctx name ty) (fun err =>
+              match err with
+              | .some msg => Elab.reportErrorHandled msg
+              | .none =>
+                Elab.HostM.bind (Elab.installForeignTypeOp name fin ctype) (fun _ =>
+                  if markPrivate then
+                    Elab.HostM.bind (Elab.markPrivateOnlyOp (.cons name .nil))
+                      (fun _ => .pure .true)
+                  else .pure .true)))))
+
+def Elab.elabSimpleForeignType (cmd : Elab.Stx) : Elab.HostM Bool :=
+  Elab.elabSimpleForeignTypeAs cmd .false
 
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
@@ -3773,7 +3780,9 @@ def Elab.elabSimplePrivate (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
   else
     let inner := Elab.Stx.arg cmd 1;
-    if !(Bool.or (Elab.Stx.isOfKind inner "command.def") (Elab.Stx.isOfKind inner "command.axiom")) then .pure .false
+    if Elab.Stx.isOfKind inner "command.foreignType" then
+      Elab.elabSimpleForeignTypeAs inner .true
+    else if !(Bool.or (Elab.Stx.isOfKind inner "command.def") (Elab.Stx.isOfKind inner "command.axiom")) then .pure .false
     else match Elab.SimpleDecl.ofStx inner with
       | .none => .pure .false
       | .some d =>
