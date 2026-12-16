@@ -2380,7 +2380,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 55 => some ("freshHole", 4)
   | 56 => some ("solveHole", 5)
   | 57 => some ("instantiateHole", 4)
-  | 58 => some ("prettyTy", 3)
+  | 58 => some ("prettyTy", 4)
   | 59 => some ("prettyTm", 4)
   | 60 => some ("tmNf", 4)
   | _ => none
@@ -2430,6 +2430,18 @@ def decodeHole (v : RVal) : Except String (HostRef.HoleRef R) :=
   | some h => .ok h
   | none => .error "expected an Elab.Hole host reference"
 
+/-- Decode an `Option Nat` argument (the `#check` keep-from index). -/
+def decodeOptNat (v : RVal) : Except String (Option Nat) :=
+  match v with
+  | .obj 0 fs =>
+    if fs.isEmpty then .ok none else .error "Option.none has fields"
+  | .obj 1 fs =>
+    if fs.size != 1 then .error "Option.some: field count" else
+    match fs[0]! with
+    | .nat n => .ok (some n)
+    | _ => .error "Option.some: expected a Nat"
+  | _ => .error "expected an Option Nat"
+
 def encodeCtx (c : HostRef.CtxRef R) : RVal := RVal.mkHost "Elab.Ctx" c
 def encodeCoreDecl (d : HostRef.CoreDeclRef R) : RVal := RVal.mkHost "Elab.CoreDecl" d
 def encodeCoreDeclStream (s : HostRef.CoreDeclStreamRef R) : RVal :=
@@ -2455,15 +2467,21 @@ continuation-local metavariable state. The updated HostM environment (including 
 holes and level holes the action made) is returned to the caller/continuation. -/
 def runSt (h : HostEnv R) (c : HostRef.CtxRef R) (x : ElabM R α) :
     Except (ElabError R) (α × HostEnv R) :=
-  match (runElabS h.base.globals x (levelParams := c.levels)
+  let (res, infos) := runElabS h.base.globals x (levelParams := c.levels)
     (macros := h.base.macros) (builtins := h.base.builtins)
     (procMacros := h.base.procMacros) (tactics := h.base.tactics)
     (termElabs := h.base.termElabs) (simpLemmas := h.base.simpLemmas)
     (matchPats := h.base.matchPats) (metaCode := h.base.metaCode)
     (classes := h.base.classes) (instances := h.base.instances)
-    (termInfo := h.base.termInfo) (metaState := h.metaState)).1 with
+    (termInfo := h.base.termInfo) (metaState := h.metaState)
+  match res with
   | .error e => .error e
-  | .ok (a, _sides, metaState) => .ok (a, { h with metaState := metaState })
+  | .ok (a, _sides, metaState) =>
+    let traces := infos.toList.filterMap fun i =>
+      match i with
+      | .trace _ text => some ("info", text)
+      | _ => none
+    .ok (a, { h with metaState := metaState, messages := List.append h.messages traces })
 
 /-- Whether a host reference's context identity is valid in `c` (0 = closed, usable in
 any context). -/
@@ -2633,6 +2651,9 @@ def inferTerm (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
     let (t, vty) ← Elab.infer c.ctx stx
     solveSortConstraints
     let t ← zonk c.ctx.lvl t
+    let t := match t with
+      | .ann tm _ => tm
+      | t => t
     ensureNoMVars t stx.info
     let g ← getGlobals
     let vty ← forceMeta vty
@@ -2798,13 +2819,18 @@ def declKind (d : Decl R) : String :=
   if d.value.isSome then "def" else if d.witness.isSome then "partial" else "axiom"
 
 /-- One `Elab.Decl` (a structure: `mkStruct`) as the `lookup` answer's payload. -/
-def encodeDecl (name kind : String) (ty : Option String) (levelParams : List String) : RVal :=
+def encodeDecl (name kind : String) (ty : Option String) (levelParams : List String)
+    (typeWritten : Bool) (valueLambdas : Option Nat) : RVal :=
   let tyR := match ty with
     | some s => .obj 1 #[Wiz.Elab.encodeString s]
     | none => .obj 0 #[]
+  let lamR := match valueLambdas with
+    | some n => .obj 1 #[.nat n]
+    | none => .obj 0 #[]
   Wiz.Elab.mkCon 1
     [HostMFfi.mkStruct [Wiz.Elab.encodeString name, Wiz.Elab.encodeString kind, tyR,
-      Elab.encodeList (levelParams.map Wiz.Elab.encodeString)]]
+      Elab.encodeList (levelParams.map Wiz.Elab.encodeString),
+      HostMFfi.encBool typeWritten, lamR]]
 
 /-- A `Elab.Severity`'s name, as the `report` message's severity. -/
 def severityName : RVal → Except String String
@@ -2927,15 +2953,15 @@ def instantiateHoleAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef
     pure (some tm, h')
 
 /-- Pretty-print a type in its context. -/
-def prettyTyAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) :
-    Except String (String × HostEnv R) := do
+def prettyTyAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (keepFrom : Option Nat) : Except String (String × HostEnv R) := do
   unless ctxValid c ty.ctxId do
     throw "prettyTy: the type belongs to a different context"
   unless tyClosedIn c.levels ty do
     throw "prettyTy: open metavariables or universe variables outside the context"
   match runSt h c do
     let g ← getGlobals
-    pure (ty.term.pretty c.ctx.names (some g))
+    pure (ty.term.pretty c.ctx.names (some g) keepFrom)
   with
   | .error e => throw s!"prettyTy: {e.msg}"
   | .ok p => pure p
@@ -3172,7 +3198,8 @@ partial def runGo (cb : HostCallbacks R)
         let answer := match ctx.base.globals.find? n with
           | some d =>
             let ty := d.type.pretty [] (some ctx.base.globals)
-            encodeDecl d.name (declKind d) (some ty) d.levelParams
+            encodeDecl d.name (declKind d) (some ty) d.levelParams d.typeWritten
+              (d.value.map declLeadingLambdas)
           | none => .obj 0 #[]
         runGo cb ctx code formats source mode frames (apply code fs[modeOff + 1]! answer)
       | 4 => do
@@ -3645,9 +3672,10 @@ partial def runGo (cb : HostCallbacks R)
       | 58 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
-        let (s, ctx') ← prettyTyAt ctx c ty
+        let keepFrom ← decodeOptNat fs[modeOff + 2]!
+        let (s, ctx') ← prettyTyAt ctx c ty keepFrom
         runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 2]! (Wiz.Elab.encodeString s))
+          (apply code fs[modeOff + 3]! (Wiz.Elab.encodeString s))
       | 59 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
@@ -3740,8 +3768,12 @@ def encodeTestOutput (source : String) (globals : Globals R) (msgs : Array Msg)
       encodeTestString m.code, encodeTestString (m.render source)]
   let declVal (d : Decl R) : RVal :=
     let tyR := Wiz.Elab.mkCon 1 [encodeTestString (d.type.pretty [] (some globals))]
+    let lamR := match d.value.map declLeadingLambdas with
+      | some n => .obj 1 #[.nat n]
+      | none => .obj 0 #[]
     HostMFfi.mkStruct [encodeTestString d.name, encodeTestString (HostM.declKind d), tyR,
-      Elab.encodeList (d.levelParams.map encodeTestString)]
+      Elab.encodeList (d.levelParams.map encodeTestString),
+      HostMFfi.encBool d.typeWritten, lamR]
   let decls := added.toList.filterMap fun n => (globals.find? n).map declVal
   Wiz.Elab.mkCon 0 [encodeTestList (msgs.toList.map msgVal), encodeTestList decls]
 
