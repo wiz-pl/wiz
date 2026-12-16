@@ -2504,6 +2504,9 @@ def requestInfo : Nat → Option (String × Nat)
   | 93 => some ("addBuiltinEntry", 3)
   | 94 => some ("installUnexpanderRule", 6)
   | 95 => some ("installUnexpanderFn", 4)
+  | 96 => some ("sortLit", 3)
+  | 97 => some ("declareAxiomResult", 4)
+  | 98 => some ("installForeignType", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4449,6 +4452,36 @@ partial def runGo (cb : HostCallbacks R)
         let base := { ctx.base with
           ppUser := entry :: ctx.base.ppUser, localPP := locs }
         runGo cb { ctx with base := base.refreshPP } code formats source mode frames
+          (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 96 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let n ← match fs[modeOff + 1]! with
+          | .nat n => pure n
+          | _ => .error "sortLit: expected a Nat sort level"
+        let lvl := Level.ofNat n
+        let ty : HostRef.TyRef R :=
+          { term := .sort lvl, sort? := some (concreteLevel (.succ lvl)), ctxId := c.id }
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeTy ty))
+      | 97 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        let (err?, ctx') := match declareClosed ctx c name ty none true "declareAxiom" with
+          | .ok h => (none, h)
+          | .error msg => (some (stripErrorPrefix "declareAxiom: " msg), ctx)
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 3]! (encodeOptString err?))
+      | 98 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let fin ← HostMFfi.decodeString fs[modeOff + 1]!
+        let ctype ← HostMFfi.decodeString fs[modeOff + 2]!
+        let cty := if ctype.isEmpty then [] else [("ctype:" ++ ctype, name)]
+        let g := ctx.base.globals.setBuiltins (cty ++ ctx.base.globals.builtins)
+        let base := { ctx.base with
+          builtins := cty ++ ctx.base.builtins, globals := g,
+          foreignTypes := (name, fin) :: ctx.base.foreignTypes }
+        runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"

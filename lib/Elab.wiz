@@ -614,6 +614,11 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (local : Bool) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | installUnexpanderFn {r : Elab.Res} (head fn : String) (local : Bool)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | sortLit {r : Elab.Res} (ctx : Elab.Ctx) (n : Nat) (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
+  | declareAxiomResult {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+      (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | installForeignType {r : Elab.Res} (name fin ctype : String)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -711,6 +716,10 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
     .installUnexpanderRule head arity pat tmpl local (fun u => Elab.HostMRes.bind (k u) f)
   | .installUnexpanderFn head fn local k =>
     .installUnexpanderFn head fn local (fun u => Elab.HostMRes.bind (k u) f)
+  | .sortLit ctx n k => .sortLit ctx n (fun ty => Elab.HostMRes.bind (k ty) f)
+  | .declareAxiomResult ctx name ty k => .declareAxiomResult ctx name ty (fun e => Elab.HostMRes.bind (k e) f)
+  | .installForeignType name fin ctype k =>
+    .installForeignType name fin ctype (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -938,6 +947,13 @@ inductive Elab.HostM (A : Type) where
       (k : Unit → Elab.HostM A)
   /-- Install one procedural `attribute [app_unexpander]` entry. -/
   | installUnexpanderFn (head fn : String) (local : Bool) (k : Unit → Elab.HostM A)
+  /-- The concrete sort `Sort n` in `ctx`. -/
+  | sortLit (ctx : Elab.Ctx) (n : Nat) (k : Elab.Ty ctx → Elab.HostM A)
+  /-- Add a closed axiom declaration, returning an error text instead of aborting. -/
+  | declareAxiomResult (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+      (k : Option String → Elab.HostM A)
+  /-- Record a foreign pointer type (`foreign_type`) with finalizer and optional ctype. -/
+  | installForeignType (name fin ctype : String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1034,6 +1050,10 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
     .installUnexpanderRule head arity pat tmpl local (fun u => Elab.HostM.bind (k u) f)
   | .installUnexpanderFn head fn local k =>
     .installUnexpanderFn head fn local (fun u => Elab.HostM.bind (k u) f)
+  | .sortLit ctx n k => .sortLit ctx n (fun ty => Elab.HostM.bind (k ty) f)
+  | .declareAxiomResult ctx name ty k => .declareAxiomResult ctx name ty (fun e => Elab.HostM.bind (k e) f)
+  | .installForeignType name fin ctype k =>
+    .installForeignType name fin ctype (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1148,6 +1168,9 @@ structure Elab.Host (M : Type → Type) where
   addBuiltinEntry : String → String → M Unit
   installUnexpanderRule : String → Nat → Elab.Stx → Elab.Stx → Bool → M Unit
   installUnexpanderFn : String → String → Bool → M Unit
+  sortLit : (ctx : Elab.Ctx) → Nat → M (Elab.Ty ctx)
+  declareAxiomResult : (ctx : Elab.Ctx) → String → Elab.Ty ctx → M (Option String)
+  installForeignType : String → String → String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1245,6 +1268,9 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun key name => .addBuiltinEntry key name (fun _ => .pure ()))
     (fun head arity pat tmpl local => .installUnexpanderRule head arity pat tmpl local (fun _ => .pure ()))
     (fun head fn local => .installUnexpanderFn head fn local (fun _ => .pure ()))
+    (fun ctx n => .sortLit ctx n (fun ty => .pure ty))
+    (fun ctx name ty => .declareAxiomResult ctx name ty (fun e => .pure e))
+    (fun name fin ctype => .installForeignType name fin ctype (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1378,6 +1404,10 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
     .installUnexpanderRule head arity pat tmpl local (fun u => Elab.hostMOfRes (k u))
   | .installUnexpanderFn head fn local k =>
     .installUnexpanderFn head fn local (fun u => Elab.hostMOfRes (k u))
+  | .sortLit ctx n k => .sortLit ctx n (fun ty => Elab.hostMOfRes (k ty))
+  | .declareAxiomResult ctx name ty k => .declareAxiomResult ctx name ty (fun e => Elab.hostMOfRes (k e))
+  | .installForeignType name fin ctype k =>
+    .installForeignType name fin ctype (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1489,6 +1519,9 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .addBuiltinEntry _ _ _ => .none
   | .installUnexpanderRule _ _ _ _ _ _ => .none
   | .installUnexpanderFn _ _ _ _ => .none
+  | .sortLit _ _ _ => .none
+  | .declareAxiomResult _ _ _ _ => .none
+  | .installForeignType _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1820,6 +1853,19 @@ def Elab.installUnexpanderRuleOp (head : String) (arity : Nat) (pat tmpl : Elab.
 /-- `installUnexpanderFn` as a `HostM` value. -/
 def Elab.installUnexpanderFnOp (head fn : String) (local : Bool) : Elab.HostM Unit :=
   .installUnexpanderFn head fn local (fun _ => .pure ())
+
+/-- `sortLit` as a `HostM` value. -/
+def Elab.sortLitOp (ctx : Elab.Ctx) (n : Nat) : Elab.HostM (Elab.Ty ctx) :=
+  .sortLit ctx n (fun ty => .pure ty)
+
+/-- `declareAxiomResult` as a `HostM` value. -/
+def Elab.declareAxiomResultOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) :
+    Elab.HostM (Option String) :=
+  .declareAxiomResult ctx name ty (fun e => .pure e)
+
+/-- `installForeignType` as a `HostM` value. -/
+def Elab.installForeignTypeOp (name fin ctype : String) : Elab.HostM Unit :=
+  .installForeignType name fin ctype (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -2942,6 +2988,32 @@ def Elab.elabSimpleExport (cmd : Elab.Stx) : Elab.HostM Bool :=
                                         Elab.HostM.bind (Elab.addBuiltinEntryOp key f)
                                           (fun _ => .pure .true)))))))))
 
+/-- Elaborate a simple `foreign_type` command in Wiz: declare a closed `Sort 1`
+axiom for the opaque pointer type and register its finalizer/ctype metadata. -/
+def Elab.elabSimpleForeignType (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.foreignType") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some name =>
+      let optFin := Elab.Stx.arg cmd 2;
+      let optCty := Elab.Stx.arg cmd 3;
+      let fin := if Elab.Stx.noArgs optFin then ""
+        else match Elab.Stx.textValueOpt (Elab.Stx.arg optFin 3) with
+          | .some s => s
+          | .none => "";
+      let ctype := if Elab.Stx.noArgs optCty then ""
+        else match Elab.Stx.textValueOpt (Elab.Stx.arg optCty 3) with
+          | .some s => s
+          | .none => "";
+      Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+        Elab.HostM.bind (Elab.sortLitOp ctx 1) (fun ty =>
+          Elab.HostM.bind (Elab.declareAxiomResultOp ctx name ty) (fun err =>
+            match err with
+            | .some msg => Elab.reportErrorHandled msg
+            | .none =>
+              Elab.HostM.bind (Elab.installForeignTypeOp name fin ctype)
+                (fun _ => .pure .true))))
+
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
 command has a shape the Wiz path does not handle. The binders are wrapped into the type
@@ -3062,7 +3134,11 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                             match handled with
                                             | .true => .pure ()
                                             | .false =>
-                                              Elab.HostM.bind (Elab.elabSimpleHandlerAttribute stx) (fun handled =>
+                                              Elab.HostM.bind (Elab.elabSimpleForeignType stx) (fun handled =>
+                                                match handled with
+                                                | .true => .pure ()
+                                                | .false =>
+                                                  Elab.HostM.bind (Elab.elabSimpleHandlerAttribute stx) (fun handled =>
                                             match handled with
                                             | .true => .pure ()
                                             | .false =>
@@ -3093,7 +3169,7 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                   Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))
+                                                                    | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

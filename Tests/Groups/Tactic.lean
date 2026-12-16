@@ -3293,6 +3293,69 @@ def checkWizUnexpanders : IO Unit := do
       checkEq (base.localPP.length + 1) hs.base.localPP.length
     | _ => throw (IO.userError s!"wiz unexpander reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `foreign_type` declarations via concrete sorts, axiom insertion,
+and foreign-type metadata registration. -/
+def checkWizForeignType : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.f : Nat := 1\n" ++
+    "def reader (c1 c2 c3 c4 c5 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz foreign_type source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "foreign_type Probe.F",
+    "foreign_type Probe.F",
+    "foreign_type Probe.Fin (finalizer := \"fclose\")",
+    "foreign_type Probe.Cty (finalizer := \"f\") (c := \"T\")",
+    "foreign_type Probe.Cty2 (c := \"S\")"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1)] =>
+        unless m1.contains "already been declared" do
+          throw (IO.userError s!"unexpected duplicate error: {m1}")
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.globals.contains "Probe.F") "foreign_type declaration missing"
+      check (hs.base.foreignTypes.contains ("Probe.Fin", "fclose")) "finalizer missing"
+      check (hs.base.foreignTypes.contains ("Probe.Cty2", "")) "empty finalizer missing"
+      check (hs.base.builtins.contains ("ctype:T", "Probe.Cty")) "ctype builtin missing"
+      check (hs.base.builtins.contains ("ctype:S", "Probe.Cty2")) "ctype2 builtin missing"
+      check (hs.base.globals.builtinOf? "ctype:T" == some "Probe.Cty") "globals ctype missing"
+    | _ => throw (IO.userError s!"wiz foreign_type reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3816,7 +3879,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles match_pattern/default_instance/binop attributes", run := fun _ => checkWizRegistryAttributes },
     { name := "(command state) Wiz handles [hint] and [hint kind] attributes", run := fun _ => checkWizHintAttributes },
     { name := "(command state) Wiz handles export commands", run := fun _ => checkWizExportCommand },
-    { name := "(command state) Wiz handles app_unexpander commands", run := fun _ => checkWizUnexpanders }
+    { name := "(command state) Wiz handles app_unexpander commands", run := fun _ => checkWizUnexpanders },
+    { name := "(command state) Wiz handles foreign_type commands", run := fun _ => checkWizForeignType }
   ]
 
 builtin_initialize registerGroup tacticGroup

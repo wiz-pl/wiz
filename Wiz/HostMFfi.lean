@@ -62,6 +62,7 @@ when their requests get a consumer).
                   89 isConstructor | 90 registerSimpLemma
                   91 ffiCallSig | 92 builtinKeys | 93 addBuiltinEntry
                   94 installUnexpanderRule | 95 installUnexpanderFn
+                  96 sortLit | 97 declareAxiomResult | 98 installForeignType
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`
