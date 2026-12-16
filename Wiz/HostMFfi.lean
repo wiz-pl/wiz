@@ -69,6 +69,8 @@ when their requests get a consumer).
                   106 markPrivateDecls
                   107 tyPiView | 108 tyHead | 109 tyTypeArg | 110 lookupForeignType
                   111 installMacroRule
+                  112 lookupSyntaxCat | 113 installSyntaxCat | 114 installSyntaxRule
+                  115 syntaxProtected | 116 syntaxPrecedence
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`
@@ -288,6 +290,55 @@ partial def decodeStxListGo : RVal → Array Syntax → Except String (Array Syn
 end
 
 def decodeStxList (v : RVal) : Except String (Array Syntax) := decodeStxListGo v #[]
+
+/-- Decode an `Elab.PD` runtime value into a `ParserDescr`. -/
+partial def decodePD (v : RVal) : Except String ParserDescr := do
+  let (t, fs) ← tagOf "Elab.PD" v
+  match t with
+  | 0 => (ParserDescr.atom ·) <$> decodeString fs[0]!
+  | 1 => (ParserDescr.nonReserved ·) <$> decodeString fs[0]!
+  | 2 => pure .ident
+  | 3 => pure .num
+  | 4 => pure .str
+  | 5 => do
+    let n ← decodeString fs[0]!
+    let p ← checkNat fs[1]!
+    pure (.cat n p)
+  | 6 => do
+    let p ← decodePD fs[0]!
+    let q ← decodePD fs[1]!
+    match q with
+    | .seq qs => pure (.seq (#[p] ++ qs))
+    | _ => pure (.seq #[p, q])
+  | 7 => ParserDescr.many <$> decodePD fs[0]!
+  | 8 => ParserDescr.many1 <$> decodePD fs[0]!
+  | 9 => ParserDescr.optional <$> decodePD fs[0]!
+  | 10 => do
+    let p ← decodePD fs[0]!
+    let sep ← decodeString fs[1]!
+    let tr ← checkBool fs[2]!
+    pure (.sepBy p sep tr)
+  | 11 => do
+    let p ← decodePD fs[0]!
+    let sep ← decodeString fs[1]!
+    let tr ← checkBool fs[2]!
+    pure (.sepBy1 p sep tr)
+  | 12 => do
+    let p ← decodePD fs[0]!
+    let q ← decodePD fs[1]!
+    pure (.orelse p q)
+  | 13 => do
+    let k ← decodeString fs[0]!
+    let p ← decodePD fs[1]!
+    pure (.node k p)
+  | 14 => ParserDescr.withPosition <$> decodePD fs[0]!
+  | 15 => ParserDescr.withoutPosition <$> decodePD fs[0]!
+  | 16 => pure .colGt
+  | 17 => pure .colGe
+  | 18 => pure .noWs
+  | 19 => ParserDescr.checkPrec <$> checkNat fs[0]!
+  | 20 => pure (.seq #[])
+  | _ => .error s!"Elab.PD: unknown constructor tag {t}"
 
 /-! ## Validators (the runtime check) -/
 

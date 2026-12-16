@@ -438,6 +438,17 @@ inductive Elab.TyHead where
   | const (name : String) (nArgs : Nat)
   | other
 
+/-- A syntax category's existence and optional keyword scope. -/
+inductive Elab.CatView where
+  | absent
+  | plain
+  | scoped (scope : String)
+
+/-- Whether a syntax kind or token is protected from `syntax` rules. -/
+structure Elab.ProtectedView where
+  isKind : Bool
+  isToken : Bool
+
 /-- A fully elaborated core declaration (the result of command elaboration for a
 definition, inductive, coinductive or mutual block). Opaque host reference: Wiz code can
 hold and pass it to `declareCore`, which checks/commits it as one declaration step. -/
@@ -681,6 +692,14 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | lookupForeignType {r : Elab.Res} (n : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | installMacroRule {r : Elab.Res} (pattern template : Elab.Stx)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | lookupSyntaxCat {r : Elab.Res} (name : String) (k : Elab.CatView → Elab.HostMRes r) : Elab.HostMRes r
+  | installSyntaxCat {r : Elab.Res} (name : String) (scope : Option String) (start stop : Nat)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | installSyntaxRule {r : Elab.Res} (cat kind : String) (leading : Bool) (prec lhsPrec priority : Nat)
+      (descr : Elab.PD) (raw : List String) (start stop : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | syntaxProtected {r : Elab.Res} (kind token : String)
+      (k : Elab.ProtectedView → Elab.HostMRes r) : Elab.HostMRes r
+  | syntaxPrecedence {r : Elab.Res} (name : String) (k : Option Nat → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -801,6 +820,16 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .lookupForeignType n k => .lookupForeignType n (fun o => Elab.HostMRes.bind (k o) f)
   | .installMacroRule pattern template k =>
     .installMacroRule pattern template (fun u => Elab.HostMRes.bind (k u) f)
+  | .lookupSyntaxCat name k => .lookupSyntaxCat name (fun c => Elab.HostMRes.bind (k c) f)
+  | .installSyntaxCat name scope start stop k =>
+    .installSyntaxCat name scope start stop (fun u => Elab.HostMRes.bind (k u) f)
+  | .installSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop k =>
+    .installSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop
+      (fun u => Elab.HostMRes.bind (k u) f)
+  | .syntaxProtected kind token k =>
+    .syntaxProtected kind token (fun p => Elab.HostMRes.bind (k p) f)
+  | .syntaxPrecedence name k =>
+    .syntaxPrecedence name (fun o => Elab.HostMRes.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1064,6 +1093,18 @@ inductive Elab.HostM (A : Type) where
   | lookupForeignType (n : String) (k : Option String → Elab.HostM A)
   /-- Install one syntax-rule macro `(pattern, template)`. -/
   | installMacroRule (pattern template : Elab.Stx) (k : Unit → Elab.HostM A)
+  /-- Look up a syntax category (`absent`/`plain`/`scoped`). -/
+  | lookupSyntaxCat (name : String) (k : Elab.CatView → Elab.HostM A)
+  /-- Declare a syntax category, optionally joining a keyword scope. -/
+  | installSyntaxCat (name : String) (scope : Option String) (start stop : Nat)
+      (k : Unit → Elab.HostM A)
+  /-- Register a leading or trailing syntax rule described by `Elab.PD`. -/
+  | installSyntaxRule (cat kind : String) (leading : Bool) (prec lhsPrec priority : Nat)
+      (descr : Elab.PD) (raw : List String) (start stop : Nat) (k : Unit → Elab.HostM A)
+  /-- Protected-kind and protected-token flags for a syntax rule. -/
+  | syntaxProtected (kind token : String) (k : Elab.ProtectedView → Elab.HostM A)
+  /-- Resolve a named precedence (`max`/`arg`/`lead`/`min`) to its value. -/
+  | syntaxPrecedence (name : String) (k : Option Nat → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1183,6 +1224,16 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .lookupForeignType n k => .lookupForeignType n (fun o => Elab.HostM.bind (k o) f)
   | .installMacroRule pattern template k =>
     .installMacroRule pattern template (fun u => Elab.HostM.bind (k u) f)
+  | .lookupSyntaxCat name k => .lookupSyntaxCat name (fun c => Elab.HostM.bind (k c) f)
+  | .installSyntaxCat name scope start stop k =>
+    .installSyntaxCat name scope start stop (fun u => Elab.HostM.bind (k u) f)
+  | .installSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop k =>
+    .installSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop
+      (fun u => Elab.HostM.bind (k u) f)
+  | .syntaxProtected kind token k =>
+    .syntaxProtected kind token (fun p => Elab.HostM.bind (k p) f)
+  | .syntaxPrecedence name k =>
+    .syntaxPrecedence name (fun o => Elab.HostM.bind (k o) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1313,6 +1364,11 @@ structure Elab.Host (M : Type → Type) where
   tyTypeArg : (ctx : Elab.Ctx) → Elab.Ty ctx → Nat → M (Option (Elab.Ty ctx))
   lookupForeignType : String → M (Option String)
   installMacroRule : Elab.Stx → Elab.Stx → M Unit
+  lookupSyntaxCat : String → M Elab.CatView
+  installSyntaxCat : String → Option String → Nat → Nat → M Unit
+  installSyntaxRule : String → String → Bool → Nat → Nat → Nat → Elab.PD → List String → Nat → Nat → M Unit
+  syntaxProtected : String → String → M Elab.ProtectedView
+  syntaxPrecedence : String → M (Option Nat)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1427,6 +1483,12 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx ty i => .tyTypeArg ctx ty i (fun o => .pure o))
     (fun n => .lookupForeignType n (fun o => .pure o))
     (fun pattern template => .installMacroRule pattern template (fun _ => .pure ()))
+    (fun name => .lookupSyntaxCat name (fun c => .pure c))
+    (fun name scope start stop => .installSyntaxCat name scope start stop (fun _ => .pure ()))
+    (fun cat kind leading prec lhsPrec priority descr raw start stop =>
+      .installSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop (fun _ => .pure ()))
+    (fun kind token => .syntaxProtected kind token (fun p => .pure p))
+    (fun name => .syntaxPrecedence name (fun o => .pure o))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1583,6 +1645,16 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .lookupForeignType n k => .lookupForeignType n (fun o => Elab.hostMOfRes (k o))
   | .installMacroRule pattern template k =>
     .installMacroRule pattern template (fun u => Elab.hostMOfRes (k u))
+  | .lookupSyntaxCat name k => .lookupSyntaxCat name (fun c => Elab.hostMOfRes (k c))
+  | .installSyntaxCat name scope start stop k =>
+    .installSyntaxCat name scope start stop (fun u => Elab.hostMOfRes (k u))
+  | .installSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop k =>
+    .installSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop
+      (fun u => Elab.hostMOfRes (k u))
+  | .syntaxProtected kind token k =>
+    .syntaxProtected kind token (fun p => Elab.hostMOfRes (k p))
+  | .syntaxPrecedence name k =>
+    .syntaxPrecedence name (fun o => Elab.hostMOfRes (k o))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1710,6 +1782,11 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .tyTypeArg _ _ _ _ => .none
   | .lookupForeignType _ _ => .none
   | .installMacroRule _ _ _ => .none
+  | .lookupSyntaxCat _ _ => .none
+  | .installSyntaxCat _ _ _ _ _ => .none
+  | .installSyntaxRule _ _ _ _ _ _ _ _ _ _ _ => .none
+  | .syntaxProtected _ _ _ => .none
+  | .syntaxPrecedence _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2109,6 +2186,28 @@ def Elab.lookupForeignTypeOp (n : String) : Elab.HostM (Option String) :=
 /-- `installMacroRule` as a `HostM` value. -/
 def Elab.installMacroRuleOp (pattern template : Elab.Stx) : Elab.HostM Unit :=
   .installMacroRule pattern template (fun _ => .pure ())
+
+/-- `lookupSyntaxCat` as a `HostM` value. -/
+def Elab.lookupSyntaxCatOp (name : String) : Elab.HostM Elab.CatView :=
+  .lookupSyntaxCat name (fun c => .pure c)
+
+/-- `installSyntaxCat` as a `HostM` value. -/
+def Elab.installSyntaxCatOp (name : String) (scope : Option String) (start stop : Nat) :
+    Elab.HostM Unit :=
+  .installSyntaxCat name scope start stop (fun _ => .pure ())
+
+/-- `installSyntaxRule` as a `HostM` value. -/
+def Elab.installSyntaxRuleOp (cat kind : String) (leading : Bool) (prec lhsPrec priority : Nat)
+    (descr : Elab.PD) (raw : List String) (start stop : Nat) : Elab.HostM Unit :=
+  .installSyntaxRule cat kind leading prec lhsPrec priority descr raw start stop (fun _ => .pure ())
+
+/-- `syntaxProtected` as a `HostM` value. -/
+def Elab.syntaxProtectedOp (kind token : String) : Elab.HostM Elab.ProtectedView :=
+  .syntaxProtected kind token (fun p => .pure p)
+
+/-- `syntaxPrecedence` as a `HostM` value. -/
+def Elab.syntaxPrecedenceOp (name : String) : Elab.HostM (Option Nat) :=
+  .syntaxPrecedence name (fun o => .pure o)
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -3783,6 +3882,285 @@ def Elab.elabSimpleMacroRules (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.macroRules") then .pure .false
   else Elab.installMacroRules (Elab.Stx.args (Elab.Stx.arg cmd 1))
 
+/-- The source spelling atoms of a syntax rule's items. -/
+partial def Elab.stxAtoms (s : Elab.Stx) : List String :=
+  match s with
+  | .node _ _ "stx.atom" args =>
+    match Elab.StxList.toList args with
+    | .cons a _ =>
+      match Elab.Stx.textValueOpt a with
+      | .some v => .cons v .nil
+      | .none => .nil
+    | .nil => .nil
+  | .node _ _ _ _ =>
+    Text.List.concat (Text.List.map Elab.stxAtoms (Elab.Stx.args s))
+  | _ => .nil
+
+/-- The token list of a descriptor, as `ParserDescr.tokens` computes it. -/
+partial def Elab.pdTokens (p : Elab.PD) : List String :=
+  match p with
+  | .atom t => .cons t .nil
+  | .seq a b => List.append (Elab.pdTokens a) (Elab.pdTokens b)
+  | .many q => Elab.pdTokens q
+  | .many1 q => Elab.pdTokens q
+  | .optional q => Elab.pdTokens q
+  | .node _ q => Elab.pdTokens q
+  | .withPosition q => Elab.pdTokens q
+  | .withoutPosition q => Elab.pdTokens q
+  | .sepBy q sep _ => .cons sep (Elab.pdTokens q)
+  | .sepBy1 q sep _ => .cons sep (Elab.pdTokens q)
+  | .orelse a b => List.append (Elab.pdTokens a) (Elab.pdTokens b)
+  | _ => .nil
+
+/-- Sequence a list of PD items into a right-nested binary `seq`. -/
+def Elab.pdSeqOfList : List Elab.PD → Elab.PD
+  | .nil => .empty
+  | .cons p .nil => p
+  | .cons p rest => .seq p (Elab.pdSeqOfList rest)
+
+/-- Resolve a precedence node (`max`/`arg`/`lead`/`min`/num). -/
+def Elab.precedenceValue (s : Elab.Stx) : Elab.HostM (Elab.Result Nat) :=
+  let inner := Elab.Stx.arg s 0;
+  match Elab.Stx.textValueOpt inner with
+  | .none => .pure (.error "invalid precedence")
+  | .some t =>
+    match Text.String.parseNat t with
+    | .some n => .pure (.ok n)
+    | .none =>
+      Elab.HostM.bind (Elab.syntaxPrecedenceOp t) (fun o =>
+        match o with
+        | .some n => .pure (.ok n)
+        | .none => .pure (.error (String.append "invalid precedence " t)))
+
+mutual
+partial def Elab.stxToDescrList (xs : List Elab.Stx) :
+    Elab.HostM (Elab.Result (List Elab.PD)) :=
+  match xs with
+  | .nil => .pure (.ok .nil)
+  | .cons x rest =>
+    Elab.HostM.bind (Elab.stxToDescr x) (fun r =>
+      match r with
+      | .error e => .pure (.error e)
+      | .ok p =>
+        Elab.HostM.bind (Elab.stxToDescrList rest) (fun r2 =>
+          match r2 with
+          | .error e => .pure (.error e)
+          | .ok ps => .pure (.ok (.cons p ps))))
+
+partial def Elab.stxToDescr (s : Elab.Stx) : Elab.HostM (Elab.Result Elab.PD) :=
+  match Elab.Stx.kind s with
+  | "stx.atom" =>
+    match Elab.Stx.textValueOpt (Elab.Stx.arg s 0) with
+    | .some v => .pure (.ok (.atom (Text.String.trim v)))
+    | .none => .pure (.error "malformed stx.atom")
+  | "stx.cat" =>
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
+    | .none => .pure (.error "malformed stx.cat")
+    | .some c =>
+      let precOpt := Elab.Stx.arg s 1;
+      Elab.HostM.bind
+        (if Elab.Stx.noArgs precOpt then .pure (.ok 0)
+         else Elab.precedenceValue (Elab.Stx.arg precOpt 1))
+        (fun pr =>
+          match pr with
+          | .error e => .pure (.error e)
+          | .ok prec =>
+            let special : Option Elab.PD :=
+              if Text.String.eq c "ident" then .some .ident
+              else if Text.String.eq c "num" then .some .num
+              else if Text.String.eq c "str" then .some .str
+              else if Text.String.eq c "colGt" then .some .colGt
+              else if Text.String.eq c "colGe" then .some .colGe
+              else if Text.String.eq c "noWs" then .some .noWs
+              else .none;
+            match special with
+            | .some p => .pure (.ok p)
+            | .none =>
+              Elab.HostM.bind (Elab.lookupSyntaxCatOp c) (fun cv =>
+                match cv with
+                | .absent => .pure (.error (String.append "unknown syntax category " c))
+                | _ => .pure (.ok (.cat c prec))))
+  | "stx.group" =>
+    Elab.HostM.bind (Elab.stxToDescrList (Elab.Stx.args (Elab.Stx.arg s 1))) (fun r =>
+      match r with
+      | .error e => .pure (.error e)
+      | .ok ps => .pure (.ok (Elab.pdSeqOfList ps)))
+  | "stx.sepBy" =>
+    Elab.HostM.bind (Elab.stxToDescrList (Elab.Stx.args (Elab.Stx.arg s 2))) (fun r =>
+      match Elab.Stx.textValueOpt (Elab.Stx.arg s 4) with
+      | .none => .pure (.error "malformed sepBy")
+      | .some sep =>
+        match r with
+        | .error e => .pure (.error e)
+        | .ok ps =>
+          let trailing := !(Elab.Stx.noArgs (Elab.Stx.arg s 5));
+          .pure (.ok (.sepBy (Elab.pdSeqOfList ps) (Text.String.trim sep) trailing)))
+  | "stx.sepBy1" =>
+    Elab.HostM.bind (Elab.stxToDescrList (Elab.Stx.args (Elab.Stx.arg s 2))) (fun r =>
+      match Elab.Stx.textValueOpt (Elab.Stx.arg s 4) with
+      | .none => .pure (.error "malformed sepBy")
+      | .some sep =>
+        match r with
+        | .error e => .pure (.error e)
+        | .ok ps =>
+          let trailing := !(Elab.Stx.noArgs (Elab.Stx.arg s 5));
+          .pure (.ok (.sepBy1 (Elab.pdSeqOfList ps) (Text.String.trim sep) trailing)))
+  | "stx.withPosition" =>
+    Elab.HostM.bind (Elab.stxToDescrList (Elab.Stx.args (Elab.Stx.arg s 2))) (fun r =>
+      match r with
+      | .error e => .pure (.error e)
+      | .ok ps => .pure (.ok (.withPosition (Elab.pdSeqOfList ps))))
+  | "stx.many" =>
+    Elab.HostM.bind (Elab.stxToDescr (Elab.Stx.arg s 0)) (fun r =>
+      match r with
+      | .error e => .pure (.error e)
+      | .ok p => .pure (.ok (.many p)))
+  | "stx.many1" =>
+    Elab.HostM.bind (Elab.stxToDescr (Elab.Stx.arg s 0)) (fun r =>
+      match r with
+      | .error e => .pure (.error e)
+      | .ok p => .pure (.ok (.many1 p)))
+  | "stx.optional" =>
+    Elab.HostM.bind (Elab.stxToDescr (Elab.Stx.arg s 0)) (fun r =>
+      match r with
+      | .error e => .pure (.error e)
+      | .ok p => .pure (.ok (.optional p)))
+  | k => .pure (.error (String.append "unexpected syntax item of kind " k))
+end
+
+partial def Elab.freshSyntaxKind (base : String) (i : Nat) : Elab.HostM String :=
+  let cand := if Nat.beq i 0 then base
+    else String.append base (String.append "_" (Text.Nat.repr i));
+  Elab.HostM.bind (Elab.hasSyntaxKindOp cand) (fun exists =>
+    if exists then Elab.freshSyntaxKind base (i + 1) else .pure cand)
+
+/-- Elaborate `declare_syntax_cat` in Wiz. -/
+def Elab.elabSimpleDeclareSyntaxCat (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.declareSyntaxCat") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some name =>
+      let opt := Elab.Stx.arg cmd 2;
+      let scopeOpt : Option String :=
+        if Elab.Stx.noArgs opt then .none
+        else match Elab.Stx.identNameOpt (Elab.Stx.arg opt 3) with
+          | .some s => .some s
+          | .none => .none;
+      Elab.HostM.bind (Elab.lookupSyntaxCatOp name) (fun cv =>
+        match cv with
+        | .plain =>
+          match scopeOpt with
+          | .some _ => Elab.reportErrorHandled
+              (String.append "syntax category " (String.append name
+                " is already declared, without a keyword scope"))
+          | .none =>
+            Elab.HostM.bind
+              (Elab.installSyntaxCatOp name .none (Elab.Stx.start cmd) (Elab.Stx.stop cmd))
+              (fun _ => .pure .true)
+        | .scoped old =>
+          match scopeOpt with
+          | .some s =>
+            if Text.String.eq old s then .pure .true
+            else Elab.reportErrorHandled
+              (String.append "syntax category " (String.append name
+                (String.append " is already declared, with the keyword scope " old)))
+          | .none => .pure .true
+        | .absent =>
+          Elab.HostM.bind
+            (Elab.installSyntaxCatOp name scopeOpt (Elab.Stx.start cmd) (Elab.Stx.stop cmd))
+            (fun _ => .pure .true))
+
+/-- Elaborate `syntax` rules in Wiz. -/
+def Elab.elabSimpleSyntax (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.syntax") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 6) with
+    | .none => .pure .false
+    | .some cat =>
+      Elab.HostM.bind (Elab.lookupSyntaxCatOp cat) (fun cv =>
+        match cv with
+        | .absent => Elab.reportErrorHandled
+            (String.append "unknown syntax category " cat)
+        | _ =>
+          let precOpt := Elab.Stx.arg cmd 1;
+          let precM : Elab.HostM (Elab.Result Nat) :=
+            if Elab.Stx.noArgs precOpt then
+              Elab.HostM.bind (Elab.syntaxPrecedenceOp "max") (fun o =>
+                match o with
+                | .some n => .pure (.ok n)
+                | .none => .pure (.ok 0))
+            else Elab.precedenceValue (Elab.Stx.arg precOpt 1);
+          Elab.HostM.bind precM (fun pr =>
+            match pr with
+            | .error e => Elab.reportErrorHandled e
+            | .ok prec =>
+              let items := Elab.Stx.args (Elab.Stx.arg cmd 4);
+              match items with
+              | .nil => Elab.reportErrorHandled "empty syntax rule"
+              | .cons first restItems =>
+                let isTrailing := Bool.and (Elab.Stx.isOfKind first "stx.cat")
+                  (match Elab.Stx.identNameOpt (Elab.Stx.arg first 0) with
+                   | .some n => Text.String.eq n cat
+                   | .none => .false);
+                let rest := if isTrailing then restItems else items;
+                Elab.HostM.bind (Elab.stxToDescrList rest) (fun dr =>
+                  match dr with
+                  | .error e => Elab.reportErrorHandled e
+                  | .ok ps =>
+                    let p := Elab.pdSeqOfList ps;
+                    let nameOpt := Elab.Stx.arg cmd 2;
+                    let kindM : Elab.HostM String :=
+                      if !(Elab.Stx.noArgs nameOpt) then
+                        match Elab.Stx.identNameOpt (Elab.Stx.arg nameOpt 3) with
+                        | .some n => .pure (String.append cat (String.append "." n))
+                        | .none =>
+                          let toks := Elab.pdTokens p;
+                          let base := String.append cat (String.append "."
+                            (if Text.List.isEmpty toks then "syntax"
+                             else Text.String.intercalate "_" toks));
+                          Elab.freshSyntaxKind base 0
+                      else
+                        let toks := Elab.pdTokens p;
+                        let base := String.append cat (String.append "."
+                          (if Text.List.isEmpty toks then "syntax"
+                           else Text.String.intercalate "_" toks));
+                        Elab.freshSyntaxKind base 0;
+                    Elab.HostM.bind kindM (fun kind =>
+                      let firstTok :=
+                        if Elab.Stx.isOfKind first "stx.atom" then
+                          match Elab.Stx.textValueOpt (Elab.Stx.arg first 0) with
+                          | .some v => Text.String.trim v
+                          | .none => ""
+                        else "";
+                      Elab.HostM.bind (Elab.syntaxProtectedOp kind firstTok) (fun pv =>
+                        if Bool.and (Bool.not isTrailing)
+                            (Bool.and (Bool.not (Text.String.isEmpty firstTok)) pv.isToken) then
+                          Elab.reportErrorHandled
+                            (String.append "syntax: '" (String.append firstTok
+                              "' is a keyword here: it is parsed before any module is loaded, so a command rule cannot take it"))
+                        else if pv.isKind then
+                          Elab.reportErrorHandled
+                            (String.append "syntax: `" (String.append kind
+                              "` is protected: it is parsed before any module is loaded, so a rule cannot redefine it"))
+                        else
+                          let lhsM : Elab.HostM (Elab.Result Nat) :=
+                            if !isTrailing then .pure (.ok 0)
+                            else
+                              let lhsOpt := Elab.Stx.arg first 1;
+                              if Elab.Stx.noArgs lhsOpt then .pure (.ok 0)
+                              else Elab.precedenceValue (Elab.Stx.arg lhsOpt 1);
+                          Elab.HostM.bind lhsM (fun lr =>
+                            match lr with
+                            | .error e => Elab.reportErrorHandled e
+                            | .ok lhsPrec =>
+                              let priority :=
+                                if Elab.Stx.noArgs (Elab.Stx.arg cmd 3) then 0
+                                else Elab.Stx.optNatOr (Elab.Stx.arg (Elab.Stx.arg cmd 3) 3) 0;
+                              let raw := Elab.stxAtoms (Elab.Stx.arg cmd 4);
+                              Elab.HostM.bind
+                                (Elab.installSyntaxRuleOp cat kind (Bool.not isTrailing) prec lhsPrec priority
+                                  p raw (Elab.Stx.start cmd) (Elab.Stx.stop cmd))
+                                (fun _ => .pure .true)))))))
+
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/
 partial def Elab.declareCores (s : Elab.CoreDeclStream) : Elab.HostM Unit :=
@@ -3855,7 +4233,15 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                 match handled with
                                                 | .true => .pure ()
                                                 | .false =>
-                                                  Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
+                                                  Elab.HostM.bind (Elab.elabSimpleDeclareSyntaxCat stx) (fun handled =>
+                                                    match handled with
+                                                    | .true => .pure ()
+                                                    | .false =>
+                                                      Elab.HostM.bind (Elab.elabSimpleSyntax stx) (fun handled =>
+                                                        match handled with
+                                                        | .true => .pure ()
+                                                        | .false =>
+                                                          Elab.HostM.bind (Elab.elabSimpleAttribute stx) (fun handled =>
                                         match handled with
                                         | .true => .pure ()
                                         | .false =>
@@ -3906,7 +4292,7 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                   Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))
+                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

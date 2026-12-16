@@ -3783,6 +3783,76 @@ def checkWizMacroRules : IO Unit := do
       | [] => throw (IO.userError "macro rule not installed")
     | _ => throw (IO.userError s!"wiz macro_rules reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `declare_syntax_cat` and `syntax` commands through parser-table
+category/rule primitives, including scope conflicts, protected checks, generated kinds,
+raw atoms, and PP refresh. -/
+def checkWizSyntaxCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz syntax source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "declare_syntax_cat ProbeCat",
+    "syntax (name := probeKw) \"probeKw\" term : ProbeCat",
+    "declare_syntax_cat ProbeCat (keywords := probe)",
+    "syntax (name := bad) \"bad\" : UnknownCat",
+    "declare_syntax_cat ScopedCat (keywords := probe)"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2)] =>
+        checkEq "syntax category ProbeCat is already declared, without a keyword scope" m1
+        checkEq "unknown syntax category UnknownCat" m2
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.tables.cats.contains "ProbeCat") "ProbeCat category missing"
+      check (hs.base.tables.cats.contains "ScopedCat") "ScopedCat category missing"
+      check (hs.base.tables.kinds.contains "ProbeCat.probeKw") "probeKw kind missing"
+      match hs.base.tables.cats["ScopedCat"]? with
+      | some cat => check (cat.scope == some "probe") "scope missing"
+      | none => throw (IO.userError "ScopedCat category missing")
+      check (hs.base.globals.pp.formats.contains "ProbeCat.probeKw") "probeKw format missing"
+      match Wiz.parseCategory hs.base.tables "ProbeCat" "probeKw 41" with
+      | .ok syn =>
+        match syn with
+        | .node _ k _ => check (k == "ProbeCat.probeKw") "probeKw did not parse to its kind"
+        | _ => throw (IO.userError s!"probeKw parsed to unexpected syntax: {repr syn}")
+      | .error e => throw (IO.userError s!"probeKw parse failed: {e}")
+    | _ => throw (IO.userError s!"wiz syntax reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4313,7 +4383,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles implemented_by attributes", run := fun _ => checkWizImplementedBy },
     { name := "(command state) Wiz handles private simple declarations", run := fun _ => checkWizPrivateCommand },
     { name := "(command state) Wiz handles extern commands", run := fun _ => checkWizExternCommand },
-    { name := "(command state) Wiz handles macro_rules commands", run := fun _ => checkWizMacroRules }
+    { name := "(command state) Wiz handles macro_rules commands", run := fun _ => checkWizMacroRules },
+    { name := "(command state) Wiz handles declare_syntax_cat and syntax commands", run := fun _ => checkWizSyntaxCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup
