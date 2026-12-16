@@ -2393,6 +2393,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 68 => some ("elabTmResult", 4)
   | 69 => some ("checkTmResult", 3)
   | 70 => some ("resolveNameResult", 2)
+  | 71 => some ("lookupAttribute", 2)
+  | 72 => some ("applyNoopAttribute", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3132,6 +3134,21 @@ def registerBuiltinAt (h : HostEnv R) (key name : String) :
       else
         let warning := s!"builtin {key} := {name} is not checked: it is an axiom of every declaration that depends on {name} (see `#print axioms`)"
         pure (none, { h' with messages := List.append h'.messages [("warning", warning)] })
+
+/-- The `Elab.AttrPayload` mirror for an attribute declaration. -/
+def encodeAttrPayload : AttrPayload → RVal
+  | .flag => Wiz.Elab.mkCon 0 []
+  | .name => Wiz.Elab.mkCon 1 []
+  | .nameOptName => Wiz.Elab.mkCon 2 []
+  | .nameOptNat => Wiz.Elab.mkCon 3 []
+
+/-- One attribute declaration as the `Elab.AttrView` structure. -/
+def encodeAttrView (d : AttributeDecl) : RVal :=
+  HostMFfi.mkStruct [
+    Wiz.Elab.encodeString d.name,
+    encodeAttrPayload d.payload,
+    HostMFfi.encBool (d.action == .noop)
+  ]
 
 /-- One `[simp]` lemma as the `Elab.SimpLemmaView` structure. -/
 def encodeSimpLemmaView (l : SimpLemma) : RVal :=
@@ -3907,6 +3924,24 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 71 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match ctx.base.attrDecls.find? (·.name == name) with
+          | some d => Wiz.Elab.mkCon 1 [encodeAttrView d]
+          | none => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 72 => do
+        let attr ← HostMFfi.decodeString fs[modeOff]!
+        let target ← HostMFfi.decodeString fs[modeOff + 1]!
+        let f := ctx.base.globals.resolve target
+        let (err?, ctx') := match ctx.base.globals.find? f with
+          | none => (some s!"unknown declaration '{f}'", ctx)
+          | some _ =>
+            let base := { ctx.base with attrUses := (attr, f, #[]) :: ctx.base.attrUses }
+            (none, { ctx with base })
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 2]! (encodeOptString err?))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
