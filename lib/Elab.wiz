@@ -4841,7 +4841,10 @@ def Elab.elabSimpleSealed (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.sealed") then .pure .false
   else
     let inner := Elab.Stx.arg cmd 1;
-    if !(Elab.Stx.isOfKind inner "command.inductive") then .pure .false
+    if !(Elab.Stx.isOfKind inner "command.inductive") then
+      if Bool.or (Elab.Stx.isOfKind inner "command.import")
+          (Elab.Stx.isOfKind inner "command.openImport") then .pure .false
+      else Elab.reportErrorHandled "`sealed` applies to an `inductive` declaration"
     else match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
       | .none => .pure .false
       | .some raw =>
@@ -5147,6 +5150,14 @@ def Elab.elabSimpleInstance (cmd : Elab.Stx) : Elab.HostM Bool :=
     else .pure .false
   else .pure .false
 
+/-- Reject an `import`/`open import` command that reached command elaboration (for
+example from a command macro) instead of the file header. -/
+def Elab.elabSimpleImportRejected (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if Bool.or (Elab.Stx.isOfKind cmd "command.import")
+      (Elab.Stx.isOfKind cmd "command.openImport") then
+    Elab.reportErrorHandled "`import` is only allowed at the top level of a file, before every other command (a command macro cannot produce one)"
+  else .pure .false
+
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. -/
 def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
@@ -5269,7 +5280,11 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                       Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                         match handled with
                                                                         | .true => .pure ()
-                                                                        | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))
+                                                                        | .false =>
+                                                                          Elab.HostM.bind (Elab.elabSimpleImportRejected stx) (fun handled =>
+                                                                            match handled with
+                                                                            | .true => .pure ()
+                                                                            | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

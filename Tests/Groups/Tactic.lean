@@ -4426,6 +4426,51 @@ def checkWizPrivateExtern : IO Unit := do
         "extern builtin not re-pointed to private name"
     | _ => throw (IO.userError s!"wiz private extern reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz rejects stray `import` commands and non-inductive `sealed` commands with the
+host's messages. -/
+def checkWizImportAndSealedErrors : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand (Elab.Stx.mkNode \"command.import\" [.atom 0 0 \"import\", .ident 0 0 \"Prelude\"]);\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz import/sealed source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "sealed structure Probe.Bad where\n  x : Nat"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f arg
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2)] =>
+        checkEq "`import` is only allowed at the top level of a file, before every other command (a command macro cannot produce one)" m1
+        checkEq "`sealed` applies to an `inductive` declaration" m2
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz import/sealed reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -4966,7 +5011,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles native implemented_by representations", run := fun _ => checkWizNativeImplementedBy },
     { name := "(command state) Wiz handles instance commands", run := fun _ => checkWizInstanceCommands },
     { name := "(command state) Wiz handles private and local instance wrappers", run := fun _ => checkWizInstanceWrappers },
-    { name := "(command state) Wiz handles private extern declarations", run := fun _ => checkWizPrivateExtern }
+    { name := "(command state) Wiz handles private extern declarations", run := fun _ => checkWizPrivateExtern },
+    { name := "(command state) Wiz rejects stray imports and non-inductive sealed", run := fun _ => checkWizImportAndSealedErrors }
   ]
 
 builtin_initialize registerGroup tacticGroup
