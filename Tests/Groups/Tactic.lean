@@ -2711,6 +2711,47 @@ def checkWizRunCommand : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz run reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `#ir` via name resolution and the declaration IR text primitive. -/
+def checkWizIrCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.id (n : Nat) : Nat := n\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz ir source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "#ir Probe.id"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f cmd
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("info", msg)] => checkEq "def Probe.id x0 :=\n  ret x0" msg
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz ir reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3225,7 +3266,8 @@ def tacticGroup : Group where
     { name := "(typed witness) Wiz handles #eval via runTermString", run := fun _ => checkWizEvalCommand },
     { name := "(command state) Wiz reports set_option errors via setOptionResult", run := fun _ => checkWizSetOptionErrors },
     { name := "(command state) Wiz handles local attribute applications", run := fun _ => checkWizLocalAttribute },
-    { name := "(typed witness) Wiz handles #run via runTermIrText", run := fun _ => checkWizRunCommand }
+    { name := "(typed witness) Wiz handles #run via runTermIrText", run := fun _ => checkWizRunCommand },
+    { name := "(typed witness) Wiz handles #ir via declIrText", run := fun _ => checkWizIrCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup

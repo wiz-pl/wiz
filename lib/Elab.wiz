@@ -569,6 +569,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | setOptionResult {r : Elab.Res} (key value : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | runTermIrText {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
       (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
+  | declIrText {r : Elab.Res} (n : String) (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -642,6 +643,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .runTermString ctx ty t k => .runTermString ctx ty t (fun r => Elab.HostMRes.bind (k r) f)
   | .setOptionResult key value k => .setOptionResult key value (fun e => Elab.HostMRes.bind (k e) f)
   | .runTermIrText ctx ty t k => .runTermIrText ctx ty t (fun r => Elab.HostMRes.bind (k r) f)
+  | .declIrText n k => .declIrText n (fun r => Elab.HostMRes.bind (k r) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -827,6 +829,8 @@ inductive Elab.HostM (A : Type) where
   /-- Run a closed term through the IR evaluator and read back its value. -/
   | runTermIrText (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
       (k : Elab.Result String → Elab.HostM A)
+  /-- Lower declaration `n` to IR, optimize, and return its printed declarations. -/
+  | declIrText (n : String) (k : Elab.Result String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -899,6 +903,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .runTermString ctx ty t k => .runTermString ctx ty t (fun r => Elab.HostM.bind (k r) f)
   | .setOptionResult key value k => .setOptionResult key value (fun e => Elab.HostM.bind (k e) f)
   | .runTermIrText ctx ty t k => .runTermIrText ctx ty t (fun r => Elab.HostM.bind (k r) f)
+  | .declIrText n k => .declIrText n (fun r => Elab.HostM.bind (k r) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -988,6 +993,7 @@ structure Elab.Host (M : Type → Type) where
   runTermString : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Result String)
   setOptionResult : String → String → M (Option String)
   runTermIrText : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Result String)
+  declIrText : String → M (Elab.Result String)
   freshHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → String → M (Elab.Hole ctx ty)
   solveHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → Elab.Tm ty → M Bool
   instantiateHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → M (Option (Elab.Tm ty))
@@ -1066,6 +1072,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx ty t => .runTermString ctx ty t (fun r => .pure r))
     (fun key value => .setOptionResult key value (fun e => .pure e))
     (fun ctx ty t => .runTermIrText ctx ty t (fun r => .pure r))
+    (fun n => .declIrText n (fun r => .pure r))
     (fun ctx ty hint => .freshHole ctx ty hint (fun h => .pure h))
     (fun ctx ty h t => .solveHole ctx ty h t (fun r => .pure r))
     (fun ctx ty h => .instantiateHole ctx ty h (fun o => .pure o))
@@ -1180,6 +1187,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .setOptionResult key value k => .setOptionResult key value (fun e => Elab.hostMOfRes (k e))
   | .setOptionResult key value k => .setOptionResult key value (fun e => Elab.hostMOfRes (k e))
   | .runTermIrText ctx ty t k => .runTermIrText ctx ty t (fun r => Elab.hostMOfRes (k r))
+  | .runTermIrText ctx ty t k => .runTermIrText ctx ty t (fun r => Elab.hostMOfRes (k r))
+  | .declIrText n k => .declIrText n (fun r => Elab.hostMOfRes (k r))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1271,6 +1280,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .setOptionResult _ _ _ => .none
   | .setOptionResult _ _ _ => .none
   | .runTermIrText _ _ _ _ => .none
+  | .runTermIrText _ _ _ _ => .none
+  | .declIrText _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1523,6 +1534,10 @@ def Elab.setOptionResultOp (key value : String) : Elab.HostM (Option String) :=
 def Elab.runTermIrTextOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) :
     Elab.HostM (Elab.Result String) :=
   .runTermIrText ctx ty t (fun r => .pure r)
+
+/-- `declIrText` as a `HostM` value. -/
+def Elab.declIrTextOp (n : String) : Elab.HostM (Elab.Result String) :=
+  .declIrText n (fun r => .pure r)
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -2004,6 +2019,26 @@ def Elab.elabSimpleRun (cmd : Elab.Stx) : Elab.HostM Bool :=
               Elab.HostM.bind (Elab.reportOp .error
                 (String.append "#run: " msg)) (fun _ => .pure .true))))
 
+/-- Elaborate a simple `#ir n` command in Wiz: resolve the declaration, obtain its
+optimized IR text, and report it or `#ir: <error>`. -/
+def Elab.elabSimpleIr (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.ir") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some raw =>
+      Elab.HostM.bind (Elab.resolveNameResultOp raw) (fun rr =>
+        match rr with
+        | .error msg =>
+          Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+        | .ok n =>
+          Elab.HostM.bind (Elab.declIrTextOp n) (fun irr =>
+            match irr with
+            | .ok text =>
+              Elab.HostM.bind (Elab.reportOp .info text) (fun _ => .pure .true)
+            | .error msg =>
+              Elab.HostM.bind (Elab.reportOp .error
+                (String.append "#ir: " msg)) (fun _ => .pure .true)))
+
 /-- Elaborate a simple `#term` command in Wiz: infer the term, run it through the
 host's erased interpreter, read the value back as a term, and report it. -/
 def Elab.elabSimpleTerm (cmd : Elab.Stx) : Elab.HostM Bool :=
@@ -2181,10 +2216,14 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                     match handled with
                                                     | .true => .pure ()
                                                     | .false =>
-                                                      Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                                      Elab.HostM.bind (Elab.elabSimpleIr stx) (fun handled =>
                                                         match handled with
                                                         | .true => .pure ()
-                                                        | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))
+                                                        | .false =>
+                                                          Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
+                                                            match handled with
+                                                            | .true => .pure ()
+                                                            | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

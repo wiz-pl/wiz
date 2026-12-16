@@ -2399,6 +2399,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 74 => some ("runTermString", 4)
   | 75 => some ("setOptionResult", 3)
   | 76 => some ("runTermIrText", 4)
+  | 77 => some ("declIrText", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -4084,6 +4085,22 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 3]! answer)
+      | 77 => do
+        let n ← HostMFfi.decodeString fs[modeOff]!
+        let g := ctx.base.globals
+        let result : Except String String := do
+          let code ← match compileReachable g ctx.base.builtins [n] with
+            | .ok c => pure c
+            | .error err => throw s!"{err}"
+          let decls ← IR.lowerProgram code (.global n)
+          let mine := (IR.optimizeProgram decls).filter fun d =>
+            d.name == n || (d.name.startsWith (n ++ ".") && !d.name.endsWith "._owned")
+          pure ("\n".intercalate (mine.toList.map (·.toString)))
+        let answer := match result with
+          | .ok text => Wiz.Elab.mkCon 0 [Wiz.Elab.encodeString text]
+          | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
