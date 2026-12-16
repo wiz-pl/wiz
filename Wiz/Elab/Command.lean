@@ -246,6 +246,9 @@ structure CommandEnv (R : Type) where
   /-- (9f) the C files to compile and link with the program, and the libraries (`link_lib`) -/
   linkC : Array String := #[]
   linkLibs : Array String := #[]
+  /-- (lint P1) what a package lint module's `lint-set`/`lint` commands declared; the
+  loader reads it once, and a target elaboration never carries it -/
+  lintSetDecl : LintSetDecl := {}
   /-- record the expected type of every checked term (the language server turns it on) -/
   termInfo : Bool := false
   declSites : Std.HashMap Name (SourceInfo × String) := {}
@@ -370,9 +373,6 @@ structure CommandState (R : Type) extends CommandEnv R where
   /-- (lint P1) the package set names enabled for this run (`wiz lint --set NAME`);
   empty means none. A package set is opt-in and never transitive. -/
   lintSets : List String := []
-  /-- (lint P1) what a package lint module's `lint-set`/`lint` commands declared; the
-  loader reads it once, and a target elaboration never carries it -/
-  lintSetDecl : LintSetDecl := {}
   /-- (`runFrontend`) the modules already checked in isolation, with their errors
   (`none` while one is being checked: an import cycle) -/
   checked : Std.HashMap Name (Option (Array Msg)) := {}
@@ -2508,6 +2508,9 @@ def requestInfo : Nat → Option (String × Nat)
   | 97 => some ("declareAxiomResult", 4)
   | 98 => some ("installForeignType", 4)
   | 99 => some ("typeEqShape", 3)
+  | 100 => some ("lintKeyValid", 3)
+  | 101 => some ("installLintSetHeader", 4)
+  | 102 => some ("installLintRule", 8)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3493,6 +3496,19 @@ structure HostCallbacks (R : Type) where
   command : HostEnv R → Syntax → Except String (RVal × HostEnv R)
   /-- one step of command macro/expansion: `.concrete` or `.expanded` syntaxes -/
   expand : HostEnv R → Syntax → Except String (RVal × HostEnv R)
+
+/-- Decode a Wiz `List String` runtime value. -/
+partial def decodeStringListVal (v : RVal) : Except String (List String) :=
+  match v with
+  | .obj 0 fs =>
+    if fs.isEmpty then .ok [] else .error "expected a List String: nil has fields"
+  | .obj 1 fs =>
+    if fs.size != 2 then .error "expected a List String: cons field count"
+    else do
+      let h ← HostMFfi.decodeString fs[0]!
+      let t ← decodeStringListVal fs[1]!
+      pure (h :: t)
+  | _ => .error "expected a List String"
 
 /-- The work loop. `mode` is the current chain's kind (0 = `HostM`, 1 = `HostMRes`); the
 requests are the same tags in both, and a `call` always switches to the callee's
@@ -4502,6 +4518,51 @@ partial def runGo (cb : HostCallbacks R)
           | _ => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! answer)
+      | 100 => do
+        let kind ← HostMFfi.decodeString fs[modeOff]!
+        let key ← HostMFfi.decodeString fs[modeOff + 1]!
+        let ok := match kind with
+          | "category" => (Lint.Category.ofKey? key).isSome
+          | "severity" => (Lint.Severity.ofKey? key).isSome
+          | "scope" => (Lint.Scope.ofKey? key).isSome
+          | "capability" => (Lint.Capability.ofKey? key).isSome
+          | _ => false
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 2]! (HostMFfi.encBool ok))
+      | 101 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let abi ← HostMFfi.decodeString fs[modeOff + 1]!
+        let capKeys ← decodeStringListVal fs[modeOff + 2]!
+        let caps ← capKeys.mapM fun k =>
+          match Lint.Capability.ofKey? k with
+          | some c => pure c
+          | none => .error s!"installLintSetHeader: unknown capability '{k}'"
+        let base := { ctx.base with
+          lintSetDecl := { ctx.base.lintSetDecl with name, abi, capabilities := caps } }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 102 => do
+        let ruleCode ← HostMFfi.decodeString fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        let cat ← HostMFfi.decodeString fs[modeOff + 2]!
+        let sev ← HostMFfi.decodeString fs[modeOff + 3]!
+        let scope ← HostMFfi.decodeString fs[modeOff + 4]!
+        let runner ← HostMFfi.decodeString fs[modeOff + 5]!
+        let capKeys ← decodeStringListVal fs[modeOff + 6]!
+        let caps ← capKeys.mapM fun k =>
+          match Lint.Capability.ofKey? k with
+          | some c => pure c
+          | none => .error s!"installLintRule: unknown capability '{k}'"
+        let rule : LintRuleDecl :=
+          { code := ruleCode, name, category := (Lint.Category.ofKey? cat).getD .api,
+            defaultSeverity := (Lint.Severity.ofKey? sev).getD .warning,
+            scope := (Lint.Scope.ofKey? scope).getD .declaration,
+            requires := caps, runner }
+        let base := { ctx.base with
+          lintSetDecl := { ctx.base.lintSetDecl with
+            rules := ctx.base.lintSetDecl.rules.push rule } }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 7]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

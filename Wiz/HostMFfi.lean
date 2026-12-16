@@ -64,6 +64,7 @@ when their requests get a consumer).
                   94 installUnexpanderRule | 95 installUnexpanderFn
                   96 sortLit | 97 declareAxiomResult | 98 installForeignType
                   99 typeEqShape
+                  100 lintKeyValid | 101 installLintSetHeader | 102 installLintRule
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

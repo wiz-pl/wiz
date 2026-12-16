@@ -3440,6 +3440,81 @@ def checkWizSimpAttributes : IO Unit := do
       checkEq (base.localSimps.length + 1) hs.base.localSimps.length
     | _ => throw (IO.userError s!"wiz simp attr reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `lint-set` and `lint` commands via lint key validation and
+lint-set header/rule registry primitives. -/
+def checkWizLintCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.runner (s : String) : String := s\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz lint source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "lint-set \"probe\" \"wiz-lint/1\" [decl, spans]",
+    "lint-set \"bad\" \"wiz-lint/1\" [decl, nope]",
+    "lint W501 \"no-raw\" api warning declaration [decl, spans] Probe.runner",
+    "lint W502 \"bad\" fuzz warning declaration [decl] Probe.runner",
+    "lint W503 \"bad\" api bogus declaration [decl, nope] Probe.runner",
+    "lint W504 \"bad\" api warning declaration [decl] Probe.missing"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4), ("error", m5)] =>
+        checkEq "unknown lint capability 'nope'" m1
+        checkEq "unknown lint category 'fuzz'" m2
+        checkEq "unknown lint severity 'bogus'" m3
+        checkEq "unknown lint capability 'nope'" m4
+        checkEq "the lint rule W504 names 'Probe.missing', which is not declared above it" m5
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      checkEq "bad" hs.base.lintSetDecl.name
+      checkEq "wiz-lint/1" hs.base.lintSetDecl.abi
+      check (hs.base.lintSetDecl.capabilities == [Wiz.Lint.Capability.decl]) "lint capabilities wrong"
+      checkEq 4 hs.base.lintSetDecl.rules.size
+      check (hs.base.lintSetDecl.rules.any fun r =>
+        r.code == "W501" && r.category == .api && r.defaultSeverity == .warning &&
+        r.requires == [.decl, .spans] && r.runner == "Probe.runner") "W501 wrong"
+      check (hs.base.lintSetDecl.rules.any fun r =>
+        r.code == "W502" && r.category == .api && r.defaultSeverity == .warning) "W502 wrong"
+      check (hs.base.lintSetDecl.rules.any fun r =>
+        r.code == "W503" && r.defaultSeverity == .warning && r.requires == [.decl]) "W503 wrong"
+      check (hs.base.lintSetDecl.rules.any fun r =>
+        r.code == "W504" && r.runner == "Probe.missing") "W504 wrong"
+    | _ => throw (IO.userError s!"wiz lint reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -3965,7 +4040,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles export commands", run := fun _ => checkWizExportCommand },
     { name := "(command state) Wiz handles app_unexpander commands", run := fun _ => checkWizUnexpanders },
     { name := "(command state) Wiz handles foreign_type commands", run := fun _ => checkWizForeignType },
-    { name := "(command state) Wiz handles simp attributes", run := fun _ => checkWizSimpAttributes }
+    { name := "(command state) Wiz handles simp attributes", run := fun _ => checkWizSimpAttributes },
+    { name := "(command state) Wiz handles lint-set and lint commands", run := fun _ => checkWizLintCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup

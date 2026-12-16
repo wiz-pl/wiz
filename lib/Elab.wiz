@@ -627,6 +627,11 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | typeEqShape {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
       (k : Elab.EqShape → Elab.HostMRes r) : Elab.HostMRes r
+  | lintKeyValid {r : Elab.Res} (kind key : String) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
+  | installLintSetHeader {r : Elab.Res} (name abi : String) (caps : List String)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | installLintRule {r : Elab.Res} (code name cat sev scope runner : String) (caps : List String)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -729,6 +734,11 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .installForeignType name fin ctype k =>
     .installForeignType name fin ctype (fun u => Elab.HostMRes.bind (k u) f)
   | .typeEqShape ctx ty k => .typeEqShape ctx ty (fun sh => Elab.HostMRes.bind (k sh) f)
+  | .lintKeyValid kind key k => .lintKeyValid kind key (fun b => Elab.HostMRes.bind (k b) f)
+  | .installLintSetHeader name abi caps k =>
+    .installLintSetHeader name abi caps (fun u => Elab.HostMRes.bind (k u) f)
+  | .installLintRule code name cat sev scope runner caps k =>
+    .installLintRule code name cat sev scope runner caps (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -965,6 +975,13 @@ inductive Elab.HostM (A : Type) where
   | installForeignType (name fin ctype : String) (k : Unit → Elab.HostM A)
   /-- Structural equation shape of `ty` after peeling Π binders. -/
   | typeEqShape (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Elab.EqShape → Elab.HostM A)
+  /-- Whether `key` names a lint category/severity/scope/capability (`kind`). -/
+  | lintKeyValid (kind key : String) (k : Bool → Elab.HostM A)
+  /-- Install a lint-set header with validated capability keys. -/
+  | installLintSetHeader (name abi : String) (caps : List String) (k : Unit → Elab.HostM A)
+  /-- Append one lint rule with validated capability keys. -/
+  | installLintRule (code name cat sev scope runner : String) (caps : List String)
+      (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1066,6 +1083,11 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .installForeignType name fin ctype k =>
     .installForeignType name fin ctype (fun u => Elab.HostM.bind (k u) f)
   | .typeEqShape ctx ty k => .typeEqShape ctx ty (fun sh => Elab.HostM.bind (k sh) f)
+  | .lintKeyValid kind key k => .lintKeyValid kind key (fun b => Elab.HostM.bind (k b) f)
+  | .installLintSetHeader name abi caps k =>
+    .installLintSetHeader name abi caps (fun u => Elab.HostM.bind (k u) f)
+  | .installLintRule code name cat sev scope runner caps k =>
+    .installLintRule code name cat sev scope runner caps (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1184,6 +1206,9 @@ structure Elab.Host (M : Type → Type) where
   declareAxiomResult : (ctx : Elab.Ctx) → String → Elab.Ty ctx → M (Option String)
   installForeignType : String → String → String → M Unit
   typeEqShape : (ctx : Elab.Ctx) → Elab.Ty ctx → M Elab.EqShape
+  lintKeyValid : String → String → M Bool
+  installLintSetHeader : String → String → List String → M Unit
+  installLintRule : String → String → String → String → String → String → List String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1285,6 +1310,10 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx name ty => .declareAxiomResult ctx name ty (fun e => .pure e))
     (fun name fin ctype => .installForeignType name fin ctype (fun _ => .pure ()))
     (fun ctx ty => .typeEqShape ctx ty (fun sh => .pure sh))
+    (fun kind key => .lintKeyValid kind key (fun b => .pure b))
+    (fun name abi caps => .installLintSetHeader name abi caps (fun _ => .pure ()))
+    (fun code name cat sev scope runner caps =>
+      .installLintRule code name cat sev scope runner caps (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1423,6 +1452,11 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .installForeignType name fin ctype k =>
     .installForeignType name fin ctype (fun u => Elab.hostMOfRes (k u))
   | .typeEqShape ctx ty k => .typeEqShape ctx ty (fun sh => Elab.hostMOfRes (k sh))
+  | .lintKeyValid kind key k => .lintKeyValid kind key (fun b => Elab.hostMOfRes (k b))
+  | .installLintSetHeader name abi caps k =>
+    .installLintSetHeader name abi caps (fun u => Elab.hostMOfRes (k u))
+  | .installLintRule code name cat sev scope runner caps k =>
+    .installLintRule code name cat sev scope runner caps (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1538,6 +1572,9 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .declareAxiomResult _ _ _ _ => .none
   | .installForeignType _ _ _ _ => .none
   | .typeEqShape _ _ _ => .none
+  | .lintKeyValid _ _ _ => .none
+  | .installLintSetHeader _ _ _ _ => .none
+  | .installLintRule _ _ _ _ _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -1886,6 +1923,19 @@ def Elab.installForeignTypeOp (name fin ctype : String) : Elab.HostM Unit :=
 /-- `typeEqShape` as a `HostM` value. -/
 def Elab.typeEqShapeOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Elab.HostM Elab.EqShape :=
   .typeEqShape ctx ty (fun sh => .pure sh)
+
+/-- `lintKeyValid` as a `HostM` value. -/
+def Elab.lintKeyValidOp (kind key : String) : Elab.HostM Bool :=
+  .lintKeyValid kind key (fun b => .pure b)
+
+/-- `installLintSetHeader` as a `HostM` value. -/
+def Elab.installLintSetHeaderOp (name abi : String) (caps : List String) : Elab.HostM Unit :=
+  .installLintSetHeader name abi caps (fun _ => .pure ())
+
+/-- `installLintRule` as a `HostM` value. -/
+def Elab.installLintRuleOp (code name cat sev scope runner : String) (caps : List String) :
+    Elab.HostM Unit :=
+  .installLintRule code name cat sev scope runner caps (fun _ => .pure ())
 
 /-- `freshHole` as a `HostM` value: allocate a fresh typed hole. -/
 def Elab.freshHoleOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) : Elab.HostM (Elab.Hole ctx ty) :=
@@ -3081,6 +3131,96 @@ def Elab.elabSimpleExport (cmd : Elab.Stx) : Elab.HostM Bool :=
                                         Elab.HostM.bind (Elab.addBuiltinEntryOp key f)
                                           (fun _ => .pure .true)))))))))
 
+partial def Elab.lintCapNames (xs : List Elab.Stx) : List String :=
+  match xs with
+  | .nil => .nil
+  | .cons x rest =>
+    match Elab.Stx.identNameOpt x with
+    | .some n => .cons n (Elab.lintCapNames rest)
+    | .none => Elab.lintCapNames rest
+
+partial def Elab.validateLintCaps : List String → Elab.HostM (List String)
+  | .nil => .pure .nil
+  | .cons c rest =>
+    Elab.HostM.bind (Elab.lintKeyValidOp "capability" c) (fun ok =>
+      Elab.HostM.bind (Elab.validateLintCaps rest) (fun kept =>
+        if ok then .pure (.cons c kept)
+        else
+          Elab.HostM.bind (Elab.reportOp .error
+            (String.append "unknown lint capability '" (String.append c "'")))
+            (fun _ => .pure kept)))
+
+def Elab.lintCapsOf (cmd : Elab.Stx) (argIndex : Nat) : List String :=
+  Elab.lintCapNames (Elab.Stx.args (Elab.Stx.arg (Elab.Stx.arg cmd argIndex) 1))
+
+def Elab.elabSimpleLintSet (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.lintSet") then .pure .false
+  else
+    let name := match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 1) with
+      | .some s => s
+      | .none => "";
+    let abi := match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 2) with
+      | .some s => s
+      | .none => "";
+    Elab.HostM.bind (Elab.validateLintCaps (Elab.lintCapsOf cmd 3)) (fun caps =>
+      Elab.HostM.bind (Elab.installLintSetHeaderOp name abi caps) (fun _ => .pure .true))
+
+def Elab.elabSimpleLint (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.lint") then .pure .false
+  else
+    let code := match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+      | .some s => s
+      | .none => "_";
+    let name := match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 2) with
+      | .some s => s
+      | .none => "";
+    let cat := match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
+      | .some s => s
+      | .none => "_";
+    let sev := match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 4) with
+      | .some s => s
+      | .none => "_";
+    let scope := match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 5) with
+      | .some s => s
+      | .none => "_";
+    let runnerName := match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 7) with
+      | .some s => s
+      | .none => "_";
+    Elab.HostM.bind (Elab.lintKeyValidOp "category" cat) (fun catOk =>
+      Elab.HostM.bind
+        (if catOk then .pure ()
+         else Elab.reportOp .error
+           (String.append "unknown lint category '" (String.append cat "'")))
+        (fun _ =>
+      Elab.HostM.bind (Elab.lintKeyValidOp "severity" sev) (fun sevOk =>
+        Elab.HostM.bind
+          (if sevOk then .pure ()
+           else Elab.reportOp .error
+             (String.append "unknown lint severity '" (String.append sev "'")))
+          (fun _ =>
+      Elab.HostM.bind (Elab.lintKeyValidOp "scope" scope) (fun scopeOk =>
+        Elab.HostM.bind
+          (if scopeOk then .pure ()
+           else Elab.reportOp .error
+             (String.append "unknown lint scope '" (String.append scope "'")))
+          (fun _ =>
+      Elab.HostM.bind (Elab.validateLintCaps (Elab.lintCapsOf cmd 6)) (fun caps =>
+        Elab.HostM.bind (Elab.resolveNameOp runnerName) (fun res =>
+          let runner := match res with
+            | .some x => x
+            | .none => runnerName;
+          Elab.HostM.bind (Elab.lookupOp runner) (fun dOpt =>
+            Elab.HostM.bind
+              (match dOpt with
+               | .some _ => .pure ()
+               | .none => Elab.reportOp .error
+                 (String.append "the lint rule " (String.append code
+                   (String.append " names '" (String.append runnerName
+                     "', which is not declared above it")))))
+              (fun _ =>
+                Elab.HostM.bind (Elab.installLintRuleOp code name cat sev scope runner caps)
+                  (fun _ => .pure .true)))))))))))
+
 /-- Elaborate a simple `foreign_type` command in Wiz: declare a closed `Sort 1`
 axiom for the opaque pointer type and register its finalizer/ctype metadata. -/
 def Elab.elabSimpleForeignType (cmd : Elab.Stx) : Elab.HostM Bool :=
@@ -3227,7 +3367,15 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                             match handled with
                                             | .true => .pure ()
                                             | .false =>
-                                              Elab.HostM.bind (Elab.elabSimpleForeignType stx) (fun handled =>
+                                              Elab.HostM.bind (Elab.elabSimpleLintSet stx) (fun handled =>
+                                                match handled with
+                                                | .true => .pure ()
+                                                | .false =>
+                                                  Elab.HostM.bind (Elab.elabSimpleLint stx) (fun handled =>
+                                                    match handled with
+                                                    | .true => .pure ()
+                                                    | .false =>
+                                                      Elab.HostM.bind (Elab.elabSimpleForeignType stx) (fun handled =>
                                                 match handled with
                                                 | .true => .pure ()
                                                 | .false =>
@@ -3262,7 +3410,7 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                   Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                     match handled with
                                                                     | .true => .pure ()
-                                                                    | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))
+                                                                    | .false => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=
