@@ -2546,6 +2546,10 @@ def requestInfo : Nat → Option (String × Nat)
   | 135 => some ("addCCode", 2)
   | 136 => some ("ffiCheckGlue", 5)
   | 137 => some ("addCFunc", 4)
+  | 138 => some ("lookupCHeader", 2)
+  | 139 => some ("parseCHeader", 2)
+  | 140 => some ("addCFuncG", 4)
+  | 141 => some ("addCStructHeader", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2575,6 +2579,62 @@ def ffiGTyOfKey (key : String) : Except String FFI.GTy :=
   match RVal.FKind.parseOne key.toList with
   | some (k, []) => .ok (ffiGTyOfFKind k)
   | _ => .error s!"unknown FFI kind key '{key}'"
+
+/-- Decode a GTy name from an `importC` header function/struct field. -/
+def decodeGTyName (s : String) : Except String FFI.GTy :=
+  match s with
+  | "int" => .ok .int
+  | "dbl" => .ok .dbl
+  | "str" => .ok .str
+  | "void" => .ok .void
+  | "ptr" => .ok .ptr
+  | _ => match s.splitOn ":" with
+    | ["struct", sp] => .ok (.struct sp)
+    | ["sptr", sp] => .ok (.sptr sp)
+    | ["addr", sp] => .ok (.addr sp)
+    | _ => .error s!"unknown GTy name '{s}'"
+
+partial def encodeCTypeView : FFI.CType → RVal
+  | .void => Wiz.Elab.mkCon 0 []
+  | .int n => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString n]
+  | .float n => Wiz.Elab.mkCon 2 [Wiz.Elab.encodeString n]
+  | .ptr t => Wiz.Elab.mkCon 3 [encodeCTypeView t]
+  | .const t => Wiz.Elab.mkCon 4 [encodeCTypeView t]
+  | .struct sp => Wiz.Elab.mkCon 5 [Wiz.Elab.encodeString sp]
+  | .array t len =>
+    let lenR := match len with
+      | some n => Wiz.Elab.mkCon 1 [.nat n]
+      | none => Wiz.Elab.mkCon 0 []
+    Wiz.Elab.mkCon 6 [encodeCTypeView t, lenR]
+  | .other w => Wiz.Elab.mkCon 7 [Wiz.Elab.encodeString w]
+
+def encodeCFuncView (f : FFI.CFunc) : RVal :=
+  HostMFfi.mkStruct [
+    Wiz.Elab.encodeString f.name,
+    encodeCTypeView f.ret,
+    Elab.encodeList (f.params.map encodeCTypeView),
+    HostMFfi.encBool f.variadic,
+    Elab.encodeList (f.paramNames.map Wiz.Elab.encodeString)
+  ]
+
+def encodeCFieldView (f : String × FFI.CType) : RVal :=
+  HostMFfi.mkStruct [Wiz.Elab.encodeString f.1, encodeCTypeView f.2]
+
+def encodeCStructView (st : FFI.CStruct) : RVal :=
+  let fieldsR := match st.fields with
+    | some fs => Wiz.Elab.mkCon 1 [Elab.encodeList (fs.map encodeCFieldView)]
+    | none => Wiz.Elab.mkCon 0 []
+  HostMFfi.mkStruct [
+    Wiz.Elab.encodeString st.spelling,
+    fieldsR,
+    Elab.encodeList (st.aliases.map Wiz.Elab.encodeString)
+  ]
+
+def encodeCHeaderView (funcs : Array FFI.CFunc) (structs : Array FFI.CStruct) : RVal :=
+  HostMFfi.mkStruct [
+    Elab.encodeList (funcs.toList.map encodeCFuncView),
+    Elab.encodeList (structs.toList.map encodeCStructView)
+  ]
 
 def encodeLevel (l : HostRef.LevelRef) : RVal := RVal.mkHost "Elab.Level" l
 def encodeTy (t : HostRef.TyRef R) : RVal := RVal.mkHost "Elab.Ty" t
@@ -5089,6 +5149,40 @@ partial def runGo (cb : HostCallbacks R)
           cFuncs := (cname, paramGtys, resGty) :: ctx.base.cFuncs }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 138 => do
+        let header ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match ctx.base.cHeaders header with
+          | some src => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString src]
+          | none => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 139 => do
+        let src ← HostMFfi.decodeString fs[modeOff]!
+        let (funcs, structs) := FFI.parseHeaderFull src
+        let view := encodeCHeaderView funcs structs
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! view)
+      | 140 => do
+        let cname ← HostMFfi.decodeString fs[modeOff]!
+        let params ← decodeStringListVal fs[modeOff + 1]!
+        let result ← HostMFfi.decodeString fs[modeOff + 2]!
+        let ps ← params.mapM decodeGTyName
+        let r ← decodeGTyName result
+        let base := { ctx.base with cFuncs := (cname, ps, r) :: ctx.base.cFuncs }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 141 => do
+        let spelling ← HostMFfi.decodeString fs[modeOff]!
+        let names ← decodeStringListVal fs[modeOff + 1]!
+        let types ← decodeStringListVal fs[modeOff + 2]!
+        if names.length != types.length then
+          .error "addCStructHeader: field name/type count mismatch"
+        else
+          let ts ← types.mapM decodeGTyName
+          let base := { ctx.base with
+            cStructs := (spelling, names.zip ts) :: ctx.base.cStructs }
+          runGo cb { ctx with base := base } code formats source mode frames
+            (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

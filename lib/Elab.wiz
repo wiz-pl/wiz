@@ -354,6 +354,37 @@ structure Elab.MacroView where
   template : Elab.Stx
   vars : List String
 
+/-- A C type from a preprocessed header, as `FFI.parseHeaderFull` reads it. -/
+inductive Elab.CTypeView where
+  | cVoid
+  | cInt (name : String)
+  | cFloat (name : String)
+  | cPtr (to : Elab.CTypeView)
+  | cConst (t : Elab.CTypeView)
+  | cStruct (spelling : String)
+  | cArray (t : Elab.CTypeView) (len : Option Nat)
+  | cOther (what : String)
+
+structure Elab.CFuncView where
+  name : String
+  ret : Elab.CTypeView
+  params : List Elab.CTypeView
+  variadic : Bool
+  paramNames : List String
+
+structure Elab.CFieldView where
+  name : String
+  ty : Elab.CTypeView
+
+structure Elab.CStructView where
+  spelling : String
+  fields : Option (List Elab.CFieldView)
+  aliases : List String
+
+structure Elab.CHeaderView where
+  funcs : List Elab.CFuncView
+  structs : List Elab.CStructView
+
 /-- A Wiz-function handler registry: `attribute [macro …]`/command macros, derivers,
 tactics and term elaborators. -/
 inductive Elab.Registry where
@@ -756,6 +787,12 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (resultKind : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | addCFunc {r : Elab.Res} (cname : String) (paramKinds : List String) (resultKind : String)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | lookupCHeader {r : Elab.Res} (header : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | parseCHeader {r : Elab.Res} (source : String) (k : Elab.CHeaderView → Elab.HostMRes r) : Elab.HostMRes r
+  | addCFuncG {r : Elab.Res} (cname : String) (params : List String) (result : String)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | addCStructHeader {r : Elab.Res} (spelling : String) (names types : List String)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -921,6 +958,11 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
     .ffiCheckGlue body ps ks rk (fun e => Elab.HostMRes.bind (k e) f)
   | .addCFunc cname ks rk k =>
     .addCFunc cname ks rk (fun u => Elab.HostMRes.bind (k u) f)
+  | .lookupCHeader h k => .lookupCHeader h (fun o => Elab.HostMRes.bind (k o) f)
+  | .parseCHeader src k => .parseCHeader src (fun v => Elab.HostMRes.bind (k v) f)
+  | .addCFuncG cname ps r k => .addCFuncG cname ps r (fun u => Elab.HostMRes.bind (k u) f)
+  | .addCStructHeader sp ns ts k =>
+    .addCStructHeader sp ns ts (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1244,6 +1286,14 @@ inductive Elab.HostM (A : Type) where
   /-- Record a checked glue C function in the compiler's FFI function table. -/
   | addCFunc (cname : String) (paramKinds : List String) (resultKind : String)
       (k : Unit → Elab.HostM A)
+  /-- The preprocessed source of a C header, if the driver preprocessed it. -/
+  | lookupCHeader (header : String) (k : Option String → Elab.HostM A)
+  /-- Parse a preprocessed C header into function/struct declarations. -/
+  | parseCHeader (source : String) (k : Elab.CHeaderView → Elab.HostM A)
+  /-- Record a C function by GTy encodings (`int`, `dbl`, `str`, `ptr`, `struct:t`, ...). -/
+  | addCFuncG (cname : String) (params : List String) (result : String) (k : Unit → Elab.HostM A)
+  /-- Record a header struct's fields as GTy encodings. -/
+  | addCStructHeader (spelling : String) (names types : List String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1408,6 +1458,11 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
     .ffiCheckGlue body ps ks rk (fun e => Elab.HostM.bind (k e) f)
   | .addCFunc cname ks rk k =>
     .addCFunc cname ks rk (fun u => Elab.HostM.bind (k u) f)
+  | .lookupCHeader h k => .lookupCHeader h (fun o => Elab.HostM.bind (k o) f)
+  | .parseCHeader src k => .parseCHeader src (fun v => Elab.HostM.bind (k v) f)
+  | .addCFuncG cname ps r k => .addCFuncG cname ps r (fun u => Elab.HostM.bind (k u) f)
+  | .addCStructHeader sp ns ts k =>
+    .addCStructHeader sp ns ts (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1564,6 +1619,10 @@ structure Elab.Host (M : Type → Type) where
   addCCode : String → M Unit
   ffiCheckGlue : String → List String → List String → String → M (Option String)
   addCFunc : String → List String → String → M Unit
+  lookupCHeader : String → M (Option String)
+  parseCHeader : String → M Elab.CHeaderView
+  addCFuncG : String → List String → String → M Unit
+  addCStructHeader : String → List String → List String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1708,6 +1767,10 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun code => .addCCode code (fun _ => .pure ()))
     (fun body ps ks rk => .ffiCheckGlue body ps ks rk (fun e => .pure e))
     (fun cname ks rk => .addCFunc cname ks rk (fun _ => .pure ()))
+    (fun h => .lookupCHeader h (fun o => .pure o))
+    (fun src => .parseCHeader src (fun v => .pure v))
+    (fun cname ps r => .addCFuncG cname ps r (fun _ => .pure ()))
+    (fun sp ns ts => .addCStructHeader sp ns ts (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1909,6 +1972,11 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
     .ffiCheckGlue body ps ks rk (fun e => Elab.hostMOfRes (k e))
   | .addCFunc cname ks rk k =>
     .addCFunc cname ks rk (fun u => Elab.hostMOfRes (k u))
+  | .lookupCHeader h k => .lookupCHeader h (fun o => Elab.hostMOfRes (k o))
+  | .parseCHeader src k => .parseCHeader src (fun v => Elab.hostMOfRes (k v))
+  | .addCFuncG cname ps r k => .addCFuncG cname ps r (fun u => Elab.hostMOfRes (k u))
+  | .addCStructHeader sp ns ts k =>
+    .addCStructHeader sp ns ts (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2062,6 +2130,10 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .addCCode _ _ => .none
   | .ffiCheckGlue _ _ _ _ _ => .none
   | .addCFunc _ _ _ _ => .none
+  | .lookupCHeader _ _ => .none
+  | .parseCHeader _ _ => .none
+  | .addCFuncG _ _ _ _ => .none
+  | .addCStructHeader _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2575,6 +2647,24 @@ def Elab.ffiCheckGlueOp (body : String) (paramNames paramKinds : List String)
 def Elab.addCFuncOp (cname : String) (paramKinds : List String) (resultKind : String) :
     Elab.HostM Unit :=
   .addCFunc cname paramKinds resultKind (fun _ => .pure ())
+
+/-- `lookupCHeader` as a `HostM` value. -/
+def Elab.lookupCHeaderOp (header : String) : Elab.HostM (Option String) :=
+  .lookupCHeader header (fun o => .pure o)
+
+/-- `parseCHeader` as a `HostM` value. -/
+def Elab.parseCHeaderOp (source : String) : Elab.HostM Elab.CHeaderView :=
+  .parseCHeader source (fun v => .pure v)
+
+/-- `addCFuncG` as a `HostM` value. -/
+def Elab.addCFuncGOp (cname : String) (params : List String) (result : String) :
+    Elab.HostM Unit :=
+  .addCFuncG cname params result (fun _ => .pure ())
+
+/-- `addCStructHeader` as a `HostM` value. -/
+def Elab.addCStructHeaderOp (spelling : String) (names types : List String) :
+    Elab.HostM Unit :=
+  .addCStructHeader spelling names types (fun _ => .pure ())
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -6093,6 +6183,469 @@ def Elab.elabSimpleGlue (cmd : Elab.Stx) : Elab.HostM Bool :=
                                                   Elab.HostM.bind (Elab.addCCodeOp code)
                                                     (fun _ => .pure .true)))))))))))))
 
+structure Elab.ImportKind where
+  key : String
+  tyName : String
+  ffiName : Option String
+
+def Elab.cUnwrapConst : Elab.CTypeView → Elab.CTypeView
+  | .cConst t => Elab.cUnwrapConst t
+  | t => t
+
+partial def Elab.cLookupStruct (structs : List Elab.CStructView) (sp : String) :
+    Option Elab.CStructView :=
+  match structs with
+  | .nil => .none
+  | .cons st rest =>
+    if Text.String.eq st.spelling sp then .some st
+    else Elab.cLookupStruct rest sp
+
+def Elab.cSpellings (structs : List Elab.CStructView) (sp : String) : List String :=
+  .cons sp (match Elab.cLookupStruct structs sp with
+    | .some st => st.aliases
+    | .none => .nil)
+
+def Elab.cWizName (structs : List Elab.CStructView) (sp : String) : String :=
+  let suffix := match Elab.cLookupStruct structs sp with
+    | .some st => match st.aliases with
+      | .cons a _ => a
+      | .nil => Text.String.replace sp "struct " "struct_"
+    | .none => Text.String.replace sp "struct " "struct_";
+  String.append "C." suffix
+
+def Elab.cSkipped (structs : List Elab.CStructView) (sp : String) (skips : List String) : Bool :=
+  Text.List.any (fun x => Elab.stringListContains x skips) (Elab.cSpellings structs sp)
+
+partial def Elab.cFindExistingCStruct (spellings : List String) (keys : List String) : Option String :=
+  match keys with
+  | .nil => .none
+  | .cons k rest =>
+    if Text.String.startsWith k "cstruct:" then
+      let key := Text.String.drop 8 k;
+      if Text.List.any (fun sp => Text.String.startsWith key
+          (String.append "<" (String.append sp "|"))) spellings then .some key
+      else Elab.cFindExistingCStruct spellings rest
+    else Elab.cFindExistingCStruct spellings rest
+
+partial def Elab.cGTyName (t : Elab.CTypeView) : Option String :=
+  match t with
+  | .cConst t => Elab.cGTyName t
+  | .cInt _ => .some "int"
+  | .cFloat _ => .some "dbl"
+  | .cVoid => .some "void"
+  | .cStruct sp => .some (String.append "struct:" sp)
+  | .cPtr inner =>
+    match inner with
+    | .cInt n => if Text.String.eq n "char" then .some "str" else .some "ptr"
+    | .cConst (.cInt n) => if Text.String.eq n "char" then .some "str" else .some "ptr"
+    | .cStruct sp => .some (String.append "sptr:" sp)
+    | .cConst (.cStruct sp) => .some (String.append "sptr:" sp)
+    | _ => .some "ptr"
+  | .cArray _ _ => .none
+  | .cOther _ => .none
+
+def Elab.cIsCharType (t : Elab.CTypeView) : Bool :=
+  match t with
+  | .cInt n => Bool.or (Text.String.eq n "char")
+      (Bool.or (Text.String.eq n "unsigned char") (Text.String.eq n "signed char"))
+  | .cConst (.cInt n) => Bool.or (Text.String.eq n "char")
+      (Bool.or (Text.String.eq n "unsigned char") (Text.String.eq n "signed char"))
+  | _ => .false
+
+def Elab.cIsIntType (t : Elab.CTypeView) : Bool :=
+  match t with
+  | .cInt _ => .true
+  | .cConst (.cInt _) => .true
+  | _ => .false
+
+def Elab.cIsBufType (t : Elab.CTypeView) : Bool :=
+  match t with
+  | .cPtr (.cConst .cVoid) => .true
+  | .cPtr inner => Elab.cIsCharType inner
+  | _ => .false
+
+def Elab.cIsConstPtr (t : Elab.CTypeView) : Bool :=
+  match t with
+  | .cPtr (.cConst _) => .true
+  | _ => .false
+
+def Elab.cStructFieldStx (fname tyName : String) : Elab.Stx :=
+  Elab.Stx.mkNode "structure.field" [
+    Elab.Stx.mkNode "null" .nil,
+    Elab.Stx.mkNode "null" .nil,
+    .ident 0 0 fname,
+    .atom 0 0 ":",
+    Elab.Stx.mkNode "term.ident" [.ident 0 0 tyName]]
+
+def Elab.cStrStx (s : String) : Elab.Stx :=
+  Elab.Stx.mkNode "str" [.atom 0 0 s]
+
+def Elab.cStructCommandStx (name sp header : String) (fields : List Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "command.cStruct" [
+    .atom 0 0 "c_struct",
+    Elab.Stx.mkNode "null" [Elab.cStrStx sp],
+    Elab.Stx.mkNode "null" [
+      .atom 0 0 "(", .atom 0 0 "header", .atom 0 0 ":=", Elab.cStrStx header, .atom 0 0 ")"],
+    .ident 0 0 name,
+    .atom 0 0 "where",
+    Elab.Stx.mkNode "null" fields,
+    Elab.Stx.mkNode "null" .nil]
+
+mutual
+partial def Elab.cStructFieldTypes (structs : List Elab.CStructView) (header : String)
+    (noAuto : Bool) (skips : List String) (fuel : Nat) (fs : List Elab.CFieldView) :
+    Elab.HostM (Option (List (String × String))) :=
+  match fs with
+  | .nil => .pure (.some .nil)
+  | .cons f more =>
+    let t := Elab.cUnwrapConst f.ty;
+    let oneM : Elab.HostM (Option String) :=
+      match t with
+      | .cInt "_Bool" => .pure (.some "Bool")
+      | .cInt _ => .pure (.some "Nat")
+      | .cFloat _ => .pure (.some "IO.Float64")
+      | .cPtr (.cInt "char") => .pure (.some "String")
+      | .cPtr (.cConst (.cInt "char")) => .pure (.some "String")
+      | .cArray (.cInt c) (.some _) =>
+        if Elab.cIsCharType (.cInt c) then .pure (.some "IO.Bytes") else .pure .none
+      | .cArray (.cConst (.cInt c)) (.some _) =>
+        if Elab.cIsCharType (.cInt c) then .pure (.some "IO.Bytes") else .pure .none
+      | .cStruct sp' =>
+        Elab.HostM.bind (Elab.cStructFor structs header noAuto skips sp' (Nat.pred fuel))
+          (fun ko =>
+            match ko with
+            | .none => .pure .none
+            | .some k => Elab.HostM.bind
+                (Elab.lookupBuiltinOp (String.append "cstruct:" k)) (fun no =>
+                  match no with
+                  | .some n => .pure (.some n)
+                  | .none => .pure .none))
+      | _ => .pure .none;
+    Elab.HostM.bind oneM (fun topt =>
+      match topt with
+      | .none => .pure .none
+      | .some tyName =>
+        Elab.HostM.bind (Elab.cStructFieldTypes structs header noAuto skips fuel more) (fun ropt =>
+          match ropt with
+          | .none => .pure .none
+          | .some rs => .pure (.some (.cons (f.name, tyName) rs))))
+
+partial def Elab.cStructFor (structs : List Elab.CStructView) (header : String)
+    (noAuto : Bool) (skips : List String) (sp : String) (fuel : Nat) :
+    Elab.HostM (Option String) :=
+  if Bool.or (Nat.beq fuel 0) (Bool.or noAuto (Elab.cSkipped structs sp skips)) then
+    .pure .none
+  else
+    Elab.HostM.bind Elab.builtinKeysOp (fun keys =>
+      match Elab.cFindExistingCStruct (Elab.cSpellings structs sp) keys with
+      | .some k => .pure (.some k)
+      | .none =>
+        match Elab.cLookupStruct structs sp with
+        | .none => .pure .none
+        | .some st =>
+          match st.fields with
+          | .none => .pure .none
+          | .some fs =>
+            if !(Text.List.all (fun f => Elab.isCIdent f.name) fs) then .pure .none
+            else
+              Elab.HostM.bind (Elab.cStructFieldTypes structs header noAuto skips fuel fs) (fun typesOpt =>
+                match typesOpt with
+                | .none => .pure .none
+                | .some types =>
+                  let name := Elab.cWizName structs sp;
+                  Elab.HostM.bind (Elab.lookupOp name) (fun existing =>
+                    match existing with
+                    | .some _ => .pure .none
+                    | .none =>
+                      let fieldStxs := Text.List.map
+                        (fun p => Elab.cStructFieldStx p.1 p.2) types;
+                      let cmdStx := Elab.cStructCommandStx name sp header fieldStxs;
+                      Elab.HostM.bind (Elab.elabSimpleCStruct cmdStx) (fun handled =>
+                        if !handled then .pure .none
+                        else Elab.HostM.bind (Elab.lookupOp name) (fun d =>
+                          match d with
+                          | .none => .pure .none
+                          | .some _ =>
+                            Elab.HostM.bind (Elab.builtinKeysOfOp name) (fun ks =>
+                              match Text.List.find (fun k => Text.String.startsWith k "cstruct:") ks with
+                              | .some k => .pure (.some (Text.String.drop 8 k))
+                              | .none => .pure .none))))))
+end
+
+partial def Elab.cFindCType (xs : List String) : Elab.HostM (Option String) :=
+  match xs with
+  | .nil => .pure .none
+  | .cons s rest =>
+    Elab.HostM.bind (Elab.lookupBuiltinOp (String.append "ctype:" s)) (fun o =>
+      match o with
+      | .some n => .pure (.some n)
+      | .none => Elab.cFindCType rest)
+
+def Elab.cPtrFor (structs : List Elab.CStructView) (noAuto : Bool) (skips : List String)
+    (sp : String) : Elab.HostM (Option String) :=
+  if Bool.or noAuto (Elab.cSkipped structs sp skips) then .pure .none
+  else
+    let spellings := Elab.cSpellings structs sp;
+    Elab.HostM.bind (Elab.cFindCType spellings) (fun existing =>
+      match existing with
+      | .some n => .pure (.some n)
+      | .none =>
+        let n := Elab.cWizName structs sp;
+        Elab.HostM.bind (Elab.lookupForeignTypeOp n) (fun ft =>
+          match ft with
+          | .some _ => .pure (.some n)
+          | .none =>
+            Elab.HostM.bind (Elab.lookupOp n) (fun d =>
+              match d with
+              | .some _ => .pure .none
+              | .none =>
+                Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                  Elab.HostM.bind (Elab.sortLitOp ctx0 1) (fun ty =>
+                    Elab.HostM.bind (Elab.declareAxiomResultOp ctx0 n ty) (fun derr =>
+                      match derr with
+                      | .some _ => .pure .none
+                      | .none =>
+                        Elab.HostM.bind (Elab.installForeignTypeOp n "" sp)
+                          (fun _ => .pure (.some n))))))))
+
+partial def Elab.cKindOf (structs : List Elab.CStructView) (header : String) (noAuto : Bool)
+    (skips : List String) (t : Elab.CTypeView) (isResult : Bool) :
+    Elab.HostM (Option Elab.ImportKind) :=
+  match t with
+  | .cConst t => Elab.cKindOf structs header noAuto skips t isResult
+  | .cInt "_Bool" => .pure (.some (Elab.ImportKind.mk "b" "Bool" .none))
+  | .cInt _ => .pure (.some (Elab.ImportKind.mk "n" "Nat" .none))
+  | .cFloat _ => .pure (.some (Elab.ImportKind.mk "f" "IO.Float64" .none))
+  | .cVoid => if isResult then .pure (.some (Elab.ImportKind.mk "v" "Unit" .none)) else .pure .none
+  | .cStruct sp =>
+    Elab.HostM.bind (Elab.cStructFor structs header noAuto skips sp 8) (fun ko =>
+      match ko with
+      | .none => .pure .none
+      | .some k => Elab.HostM.bind (Elab.lookupBuiltinOp (String.append "cstruct:" k)) (fun no =>
+          match no with
+          | .some n => .pure (.some (Elab.ImportKind.mk k n .none))
+          | .none => .pure .none))
+  | .cPtr inner =>
+    match inner with
+    | .cInt "char" => .pure (.some (Elab.ImportKind.mk "s" "String" .none))
+    | .cConst (.cInt "char") => .pure (.some (Elab.ImportKind.mk "s" "String" .none))
+    | .cStruct sp =>
+      Elab.HostM.bind (Elab.cPtrFor structs noAuto skips sp) (fun no =>
+        match no with
+        | .some n => .pure (.some (Elab.ImportKind.mk "p" n (.some n)))
+        | .none => .pure .none)
+    | .cConst (.cStruct sp) =>
+      Elab.HostM.bind (Elab.cPtrFor structs noAuto skips sp) (fun no =>
+        match no with
+        | .some n => .pure (.some (Elab.ImportKind.mk "p" n (.some n)))
+        | .none => .pure .none)
+    | _ => .pure .none
+  | .cArray _ _ => .pure .none
+  | .cOther _ => .pure .none
+
+partial def Elab.cZipParams (params : List Elab.CTypeView) (names : List String) :
+    List (Elab.CTypeView × String) :=
+  match params with
+  | .nil => .nil
+  | .cons p rest =>
+    match names with
+    | .cons n ns => .cons (p, n) (Elab.cZipParams rest ns)
+    | .nil => .cons (p, "") (Elab.cZipParams rest .nil)
+
+def Elab.cLenNames : List String :=
+  .cons "n" (.cons "__n" (.cons "len" (.cons "__len"
+    (.cons "nbytes" (.cons "__nbytes" (.cons "length" (.cons "__length" .nil)))))))
+
+partial def Elab.cParamsLoop (structs : List Elab.CStructView) (header : String)
+    (noAuto : Bool) (skips : List String) (items : List (Elab.CTypeView × String))
+    (acc : List Elab.ImportKind) : Elab.HostM (Option (List Elab.ImportKind)) :=
+  match items with
+  | .nil => .pure (.some acc)
+  | .cons p rest =>
+    let nextIsLen : Bool := match rest with
+      | .cons q _ => Bool.and (Elab.cIsIntType q.1) (Elab.stringListContains q.2 Elab.cLenNames)
+      | .nil => Bool.false;
+    if Bool.and (Bool.not noAuto) (Bool.and (Elab.cIsBufType p.1) nextIsLen) then
+      let k := if Elab.cIsConstPtr p.1 then "y" else "Y";
+      let rest' : List (Elab.CTypeView × String) := match rest with
+        | .cons _ tail => tail
+        | .nil => .nil;
+      Elab.cParamsLoop structs header noAuto skips rest'
+        (List.append acc (.cons (Elab.ImportKind.mk k "IO.Bytes" .none) .nil))
+    else
+      Elab.HostM.bind (Elab.cKindOf structs header noAuto skips p.1 .false) (fun ko =>
+        match ko with
+        | .none => .pure .none
+        | .some k => Elab.cParamsLoop structs header noAuto skips rest
+            (List.append acc (.cons k .nil)))
+
+def Elab.cTypeStx (name : String) : Elab.Stx :=
+  Elab.Stx.mkNode "term.ident" [.ident 0 0 name]
+
+def Elab.cBinderStx (ty : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "binder.explicit" [
+    .atom 0 0 "(",
+    Elab.Stx.mkNode "null" .nil,
+    Elab.Stx.mkNode "null" [.ident 0 0 "_"],
+    Elab.Stx.mkNode "null" [.atom 0 0 ":", ty],
+    .atom 0 0 ")"]
+
+def Elab.cFuncTypeStx (kinds : List Elab.ImportKind) (ret : Elab.ImportKind)
+    (isPure : Bool) : Elab.Stx :=
+  let retTy := Elab.cTypeStx ret.tyName;
+  let fullRet := if isPure then retTy else Elab.appSyntax "IO" retTy;
+  match kinds with
+  | .nil => fullRet
+  | .cons _ _ =>
+    let binders := Text.List.map (fun k => Elab.cBinderStx (Elab.cTypeStx k.tyName)) kinds;
+    Elab.Stx.mkNode "term.forall"
+      [.atom 0 0 "forall", Elab.Stx.mkNode "null" binders, .atom 0 0 ",", fullRet]
+
+partial def Elab.cAllGTy (ts : List Elab.CTypeView) : Option (List String) :=
+  match ts with
+  | .nil => .some .nil
+  | .cons t rest =>
+    match Elab.cGTyName t, Elab.cAllGTy rest with
+    | .some g, .some gs => .some (.cons g gs)
+    | _, _ => .none
+
+partial def Elab.cUsableFuncs (fs : List Elab.CFuncView) :
+    List (String × List String × String) :=
+  match fs with
+  | .nil => .nil
+  | .cons f rest =>
+    let here : Option (String × List String × String) := if f.variadic then .none else
+      match Elab.cAllGTy f.params, Elab.cGTyName f.ret with
+      | .some ps, .some r => .some (f.name, ps, r)
+      | _, _ => .none;
+    match here with
+    | .none => Elab.cUsableFuncs rest
+    | .some x => .cons x (Elab.cUsableFuncs rest)
+
+partial def Elab.cAddUsableReversed : List (String × List String × String) → Elab.HostM Unit
+  | .nil => .pure ()
+  | .cons x rest =>
+    Elab.HostM.bind (Elab.addCFuncGOp x.1 x.2.1 x.2.2)
+      (fun _ => Elab.cAddUsableReversed rest)
+
+partial def Elab.cHeaderStructEntries (structs : List Elab.CStructView) :
+    List (String × List String × List String) :=
+  match structs with
+  | .nil => .nil
+  | .cons st rest =>
+    match st.fields with
+    | .none => Elab.cHeaderStructEntries rest
+    | .some fs =>
+      let names := Text.List.map (fun f => f.name) fs;
+      let types := Text.List.map (fun f => match Elab.cGTyName f.ty with
+        | .some g => g
+        | .none => "void") fs;
+      let aliases := Text.List.map (fun a => (a, names, types)) st.aliases;
+      List.append (.cons (st.spelling, names, types) aliases)
+        (Elab.cHeaderStructEntries rest)
+
+partial def Elab.cAddStructEntriesReversed :
+    List (String × List String × List String) → Elab.HostM Unit
+  | .nil => .pure ()
+  | .cons x rest =>
+    Elab.HostM.bind (Elab.addCStructHeaderOp x.1 x.2.1 x.2.2)
+      (fun _ => Elab.cAddStructEntriesReversed rest)
+
+partial def Elab.cImportOpts (opts : List Elab.Stx) (noAuto : Bool) (skips : List String) :
+    Bool × List String :=
+  match opts with
+  | .nil => (noAuto, skips)
+  | .cons o rest =>
+    let noAuto' := Bool.or noAuto (Nat.beq (List.length (Elab.Stx.args o)) 3);
+    let skips' := match Elab.Stx.textValueOpt (Elab.Stx.arg o 3) with
+      | .some s => List.append skips
+          (Text.List.filter (fun x => !(Text.String.isEmpty x)) (Text.String.splitOn s " "))
+      | .none => skips;
+    Elab.cImportOpts rest noAuto' skips'
+
+partial def Elab.cImportFuncs (structs : List Elab.CStructView) (header : String)
+    (isPure : Bool) (noAuto : Bool) (skips : List String)
+    (fs : List Elab.CFuncView) : Elab.HostM Unit :=
+  match fs with
+  | .nil => .pure ()
+  | .cons f rest =>
+    match Bool.or f.variadic (Elab.stringListContains f.name skips) with
+    | .true => Elab.cImportFuncs structs header isPure noAuto skips rest
+    | .false =>
+      Elab.HostM.bind (Elab.lookupOp (String.append "C." f.name)) (fun existing =>
+        match existing with
+        | .some _ => Elab.cImportFuncs structs header isPure noAuto skips rest
+        | .none =>
+          let name := String.append "C." f.name;
+          let items := Elab.cZipParams f.params f.paramNames;
+          Elab.HostM.bind (Elab.cParamsLoop structs header noAuto skips items .nil) (fun po =>
+            match po with
+            | .none => Elab.cImportFuncs structs header isPure noAuto skips rest
+            | .some kinds =>
+              Elab.HostM.bind (Elab.cKindOf structs header noAuto skips f.ret .true) (fun ro =>
+                match ro with
+                | .none => Elab.cImportFuncs structs header isPure noAuto skips rest
+                | .some rk =>
+                  let typeStx := Elab.cFuncTypeStx kinds rk isPure;
+                  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                    Elab.HostM.bind (Elab.checkTypeResultOp ctx0 typeStx) (fun tr =>
+                      match tr with
+                      | .error msg =>
+                        Elab.HostM.bind (Elab.reportOp .error msg)
+                          (fun _ => Elab.cImportFuncs structs header isPure noAuto skips rest)
+                      | .ok ty =>
+                        Elab.HostM.bind (Elab.declareAxiomResultOp ctx0 name ty) (fun derr =>
+                          match derr with
+                          | .some msg =>
+                            Elab.HostM.bind (Elab.reportOp .error msg)
+                              (fun _ => Elab.cImportFuncs structs header isPure noAuto skips rest)
+                          | .none =>
+                            let finM : Elab.HostM String := match rk.ffiName with
+                              | .some n => Elab.HostM.bind (Elab.lookupForeignTypeOp n) (fun o =>
+                                  .pure (match o with | .some f => f | .none => ""))
+                              | .none => .pure "";
+                            Elab.HostM.bind finM (fun fin =>
+                              let paramsKey := Text.String.join
+                                (Text.List.map (fun k => k.key) kinds);
+                              let key := String.append "extern:" (String.append f.name
+                                (String.append ":" (String.append paramsKey
+                                  (String.append ":" (String.append rk.key
+                                    (String.append ":" (String.append
+                                      (if isPure then "pure" else "io")
+                                      (String.append ":" (String.append header
+                                        (String.append ":" fin))))))))));
+                              Elab.HostM.bind (Elab.addBuiltinEntryOp key name) (fun _ =>
+                                Elab.cImportFuncs structs header isPure noAuto skips rest))))))))
+
+/-- Elaborate an `import_c` command in Wiz: record header FFI metadata, auto-declare
+marshallable C structs/pointer types, and declare all supported C functions. -/
+def Elab.elabSimpleImportC (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.importC") then .pure .false
+  else
+    let header := match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 1) with
+      | .some s => s
+      | .none => "_";
+    let isPure := !(Elab.Stx.noArgs (Elab.Stx.arg cmd 2));
+    let opts := Elab.Stx.args (Elab.Stx.arg cmd 3);
+    let parsed := Elab.cImportOpts opts .false .nil;
+    let noAuto := parsed.1;
+    let skips := parsed.2;
+    Elab.HostM.bind (Elab.lookupCHeaderOp header) (fun srcOpt =>
+      match srcOpt with
+      | .none => Elab.reportErrorHandled (String.append header
+          " was not preprocessed (run through `wiz check` or `wiz run`)")
+      | .some src =>
+        Elab.HostM.bind (Elab.parseCHeaderOp src) (fun hv =>
+          Elab.HostM.bind (Elab.cAddUsableReversed
+              (Text.List.reverse (Elab.cUsableFuncs hv.funcs))) (fun _ =>
+            Elab.HostM.bind (Elab.cAddStructEntriesReversed
+                (Text.List.reverse (Elab.cHeaderStructEntries hv.structs))) (fun _ =>
+              Elab.HostM.bind (Elab.addCCodeOp
+                  (String.append "#include <" (String.append header ">"))) (fun _ =>
+                Elab.HostM.bind
+                  (Elab.cImportFuncs hv.structs header isPure noAuto skips hv.funcs)
+                  (fun _ => .pure .true))))))
+
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. Syntax-rule
 macros are expanded in Wiz before falling back to the host, and their output re-enters
@@ -6235,6 +6788,10 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                               match handled with
                                                                               | .true => .pure ()
                                                                               | .false =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleImportC stx) (fun handled =>
+                                                                              match handled with
+                                                                              | .true => .pure ()
+                                                                              | .false =>
                                                                               Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                                 match handled with
                                                                                 | .true => .pure ()
@@ -6246,7 +6803,7 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                       Elab.HostM.bind (Elab.expandCommandMacroRule stx) (fun expanded =>
                                                                                         match expanded with
                                                                                         | .some stx' => Elab.elabCommand stx'
-                                                                                        | .none => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))))))
+                                                                                        | .none => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))))))))
 
 partial def Elab.elabSimpleTestCommands (cmd : Elab.Stx) : Elab.HostM Bool :=
   if Text.List.any (fun k => Elab.Stx.isOfKind cmd k)

@@ -79,6 +79,8 @@ when their requests get a consumer).
                   131 addMatchPatCandidate | 132 freshScope
                   133 ffiCName | 134 ffiKindCType | 135 addCCode
                   136 ffiCheckGlue | 137 addCFunc
+                  138 lookupCHeader | 139 parseCHeader | 140 addCFuncG
+                  141 addCStructHeader
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

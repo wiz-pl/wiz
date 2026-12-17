@@ -5425,6 +5425,68 @@ def checkWizGlueCommand : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz glue reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `import_c`: parses a preprocessed header, auto-declares a C struct,
+declares a supported C function, and records header FFI metadata. -/
+def checkWizImportCCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "import IO\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  a ← Elab.lookupOp \"C.add\";\n" ++
+    "  s ← Elab.lookupOp \"C.struct_pair\";\n" ++
+    "  kf ← Elab.lookupBuiltinOp \"extern:add:nn:n:io:probe.h:\";\n" ++
+    "  ks ← Elab.lookupBuiltinOp \"cstruct:<struct pair|probe.h|a=n,b=f>\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match s with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match kf with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some n => if Text.String.eq n \"C.add\" then\n" ++
+    "          match ks with\n" ++
+    "          | .none => Elab.HostM.pure 13\n" ++
+    "          | .some m => if Text.String.eq m \"C.struct_pair\" then Elab.HostM.pure 1 else Elab.HostM.pure 14\n" ++
+    "        else Elab.HostM.pure 15\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz import_c source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let header := "struct pair { int a; double b; };\nint add(int a, int b);\nint pair_sum(struct pair p);\n"
+  let text := "import_c \"probe.h\""
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  let base := { st.toCommandEnv with
+    cHeaders := fun h => if h == "probe.h" then some header else none }
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.cCode.any fun s => s == "#include <probe.h>")
+        s!"import_c code missing: {repr hs.base.cCode}"
+      check (hs.base.cFuncs.any fun (n, _, _) => n == "add")
+        s!"import_c cFuncs missing: {repr hs.base.cFuncs}"
+      check (hs.base.cStructs.any fun (n, _) => n == "struct pair")
+        s!"import_c cStructs missing: {repr hs.base.cStructs}"
+    | _ => throw (IO.userError s!"wiz import_c reader returned {v.tag?} (expected Nat 1); messages={repr hs.messages}; globals={repr hs.base.globals.order}; cFuncs={repr hs.base.cFuncs}; cStructs={repr hs.base.cStructs}; cCode={repr hs.base.cCode}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5984,7 +6046,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz expands syntax-rule command macros", run := fun _ => checkWizCommandMacroExpansion },
     { name := "(command state) Wiz handles c_struct commands", run := fun _ => checkWizCStructCommand },
     { name := "(command state) Wiz handles test DSL commands with runner off", run := fun _ => checkWizTestCommands },
-    { name := "(command state) Wiz handles glue commands", run := fun _ => checkWizGlueCommand }
+    { name := "(command state) Wiz handles glue commands", run := fun _ => checkWizGlueCommand },
+    { name := "(command state) Wiz handles import_c commands", run := fun _ => checkWizImportCCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup
