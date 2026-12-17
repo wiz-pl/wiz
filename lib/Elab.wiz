@@ -7925,15 +7925,21 @@ partial def Elab.structureFieldsInTypeAt (ctx : Elab.Ctx) (fs : List Elab.Stx) :
   match fs with
   | .nil => .pure .true
   | .cons f rest =>
-    Elab.HostM.bind (Elab.checkTypeResultOp ctx (Elab.Stx.arg f 4)) (fun tr =>
-      match tr with
-      | .error _ => .pure .false
-      | .ok ty =>
-        Elab.HostM.bind (Elab.tyLevelOp ctx ty) (fun lo =>
-          match lo with
-          | .some l =>
-            if Nat.le l 1 then Elab.structureFieldsInTypeAt ctx rest else .pure .false
-          | .none => .pure .false))
+    match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
+    | .none => .pure .false
+    | .some fname =>
+      Elab.HostM.bind (Elab.checkTypeResultOp ctx (Elab.Stx.arg f 4)) (fun tr =>
+        match tr with
+        | .error _ => .pure .false
+        | .ok ty =>
+          Elab.HostM.bind (Elab.tyLevelOp ctx ty) (fun lo =>
+            match lo with
+            | .some l =>
+              if Nat.le l 1 then
+                Elab.HostM.bind (Elab.bindCtxOp ctx fname .many ty)
+                  (fun ctx1 => Elab.structureFieldsInTypeAt ctx1 rest)
+              else .pure .false
+            | .none => .pure .false))
 
 def Elab.structureFieldsInType (binders : List Elab.Stx) (fs : List Elab.Stx) :
     Elab.HostM Bool :=
@@ -8018,19 +8024,20 @@ partial def Elab.elabSimpleImportCLoop (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleImportCWith (fun stx => Elab.elabCommand stx) cmd
 
 partial def Elab.elabStructureProjections (rawName : String) (paramNames : List String)
-    (paramBinders : List Elab.Stx) (idx : Nat)
+    (paramBinders : List Elab.Stx) (fmap : List (String × Elab.Stx)) (idx : Nat)
     (fields : List Elab.Stx) (names : List String) : Elab.HostM Unit :=
   match fields, names with
   | .cons f rest, .cons n restNames =>
+    let fmap' := List.append fmap (.cons (n, Elab.structureFieldProj idx) .nil);
     if Elab.cStructFieldZeroQty f then
-      Elab.elabStructureProjections rawName paramNames paramBinders (Nat.add idx 1)
-        rest restNames
+      Elab.elabStructureProjections rawName paramNames paramBinders fmap'
+        (Nat.add idx 1) rest restNames
     else
       let projRaw := String.append rawName (String.append "." n);
       Elab.HostM.bind (Elab.qualifyDeclName projRaw) (fun projFull =>
         Elab.HostM.bind (Elab.lookupOp projFull) (fun existing =>
           match existing with
-          | .some _ => Elab.elabStructureProjections rawName paramNames paramBinders
+          | .some _ => Elab.elabStructureProjections rawName paramNames paramBinders fmap'
               (Nat.add idx 1) rest restNames
           | .none =>
             let selfBinder := Elab.Stx.mkNode "binder.explicit" [
@@ -8041,11 +8048,12 @@ partial def Elab.elabStructureProjections (rawName : String) (paramNames : List 
                 Elab.structureAppStx rawName paramNames],
               .atom 0 0 ")"];
             let binders := List.append paramBinders (.cons selfBinder .nil);
-            let projType := Elab.structureForallStx binders (Elab.Stx.arg f 4);
+            let fieldTy := Elab.partialSubstMap fmap (Elab.Stx.arg f 4);
+            let projType := Elab.structureForallStx binders fieldTy;
             let projVal := Elab.structureFunStx binders (Elab.structureFieldProj idx);
             Elab.HostM.bind
               (Elab.elabCommand (Elab.structureDefStx projRaw projType projVal))
-              (fun _ => Elab.elabStructureProjections rawName paramNames paramBinders
+              (fun _ => Elab.elabStructureProjections rawName paramNames paramBinders fmap'
                 (Nat.add idx 1) rest restNames)))
   | _, _ => .pure ()
 
@@ -8081,7 +8089,6 @@ partial def Elab.elabSimpleStructure (cmd : Elab.Stx) : Elab.HostM Bool :=
               (fun f => Elab.stxMentionsIdent p (Elab.Stx.arg f 4)) fields)
             paramNames;
           if Bool.or overlap !allParamsUsed then .pure .false
-          else if !(Elab.structureFieldsIndependent fieldNames fields) then .pure .false
           else
             let sigOkM : Elab.HostM Bool :=
               if Elab.Stx.noArgs sigNode then Elab.structureFieldsInType binders fields
@@ -8125,7 +8132,7 @@ partial def Elab.elabSimpleStructure (cmd : Elab.Stx) : Elab.HostM Bool :=
                               | .some _ =>
                                 Elab.HostM.bind
                                   (Elab.elabStructureProjections rawName paramNames
-                                    implicitParamBinders 0 fields fieldNames)
+                                    implicitParamBinders .nil 0 fields fieldNames)
                                   (fun _ =>
                                     let deriv := Elab.Stx.arg cmd 7;
                                     let classes := Elab.Stx.args (Elab.Stx.arg deriv 1);
