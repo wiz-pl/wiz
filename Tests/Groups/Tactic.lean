@@ -5574,6 +5574,55 @@ def checkWizProcMacroCommand : IO Unit := do
         throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz proc macro reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz expands a `CommandMacro` through `runMetaStx`, reports traces, sets the next
+scope, and elaborates its output commands without host command callbacks. -/
+def checkWizCommandMacroHandler : IO Unit := do
+  let src := "import Elab\n" ++
+    "syntax (name := paircmd) \"paircmd\" : command\n" ++
+    "def pairM : CommandMacro := fun _ =>\n" ++
+    "  MacroM.pure (.cons `(command| def Probe.a : Nat := 1)\n" ++
+    "              (.cons `(command| def Probe.b : Nat := 2) .nil))\n" ++
+    "attribute [macro command.paircmd] pairM\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  a ← Elab.lookupOp \"Probe.a\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.b\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .some _ => Elab.HostM.pure 1\n" ++
+    "    | .none => Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz command macro source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "paircmd"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz command macro reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -6136,7 +6185,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles glue commands", run := fun _ => checkWizGlueCommand },
     { name := "(command state) Wiz handles import_c commands", run := fun _ => checkWizImportCCommand },
     { name := "(command state) Wiz handles deriving instance commands", run := fun _ => checkWizDerivingCommand },
-    { name := "(command state) Wiz expands procedural command macros", run := fun _ => checkWizProcMacroCommand }
+    { name := "(command state) Wiz expands procedural command macros", run := fun _ => checkWizProcMacroCommand },
+    { name := "(command state) Wiz expands CommandMacro handlers", run := fun _ => checkWizCommandMacroHandler }
   ]
 
 builtin_initialize registerGroup tacticGroup

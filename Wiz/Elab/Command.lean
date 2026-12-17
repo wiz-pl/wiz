@@ -2553,6 +2553,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 142 => some ("tySortLevel", 3)
   | 143 => some ("runMetaString", 7)
   | 144 => some ("runMetaStx", 7)
+  | 145 => some ("setNextScope", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -5238,11 +5239,8 @@ partial def runGo (cb : HostCallbacks R)
             (Wiz.apply mcode (Wiz.run mcode [] (.global runner)) m) (scope + 1)
           let rlist : Except String (List Syntax × Nat) :=
             r.map fun (out, next) => (out.args.toList, next)
-          let base := match rlist with
-            | .ok (_, next) => { ctx.base with nextScope := next }
-            | .error _ => ctx.base
           let answer := encodeMetaResult tr rlist
-          runGo cb { ctx with base := base } code formats source mode frames
+          runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 6]! answer)
       | 144 => do
         let what ← HostMFfi.decodeString fs[modeOff]!
@@ -5272,12 +5270,14 @@ partial def runGo (cb : HostCallbacks R)
           let rlist : Except String (List Syntax × Nat) :=
             r.map fun (out, next) =>
               if runner == "Macro.run" then ([out], next) else (out.args.toList, next)
-          let base := match rlist with
-            | .ok (_, next) => { ctx.base with nextScope := next }
-            | .error _ => ctx.base
           let answer := encodeMetaResult tr rlist
-          runGo cb { ctx with base := base } code formats source mode frames
+          runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 6]! answer)
+      | 145 => do
+        let scope ← HostMFfi.checkNat fs[modeOff]!
+        let base := { ctx.base with nextScope := scope }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
