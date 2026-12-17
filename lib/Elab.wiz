@@ -4425,6 +4425,180 @@ def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
                                         | .some msg =>
                                           Elab.reportErrorHandled msg))))))))
 
+def Elab.defEqnsBinderNameOpt (b : Elab.Stx) : Option String :=
+  if Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+      (Elab.Stx.isOfKind b "binder.implicit") then
+    if !(Elab.Stx.noArgs (Elab.Stx.arg b 1)) then .none
+    else match Elab.Stx.args (Elab.Stx.arg b 2) with
+      | .cons n .nil => Elab.Stx.identNameOpt n
+      | _ => .none
+  else .none
+
+partial def Elab.defEqnsFilterAtoms : List Elab.Stx → List Elab.Stx
+  | .nil => .nil
+  | .cons p rest =>
+    match p with
+    | .atom _ _ _ => Elab.defEqnsFilterAtoms rest
+    | _ => .cons p (Elab.defEqnsFilterAtoms rest)
+
+def Elab.renameBinderStx (b nameNode : Elab.Stx) : Option Elab.Stx :=
+  if Elab.Stx.isOfKind b "binder.explicit" then
+    .some (Elab.Stx.mkNode "binder.explicit"
+      [(.atom 0 0 "("), Elab.Stx.arg b 1, Elab.Stx.mkNode "null" (.cons nameNode .nil),
+       Elab.Stx.arg b 3, .atom 0 0 ")"])
+  else if Elab.Stx.isOfKind b "binder.implicit" then
+    .some (Elab.Stx.mkNode "binder.implicit"
+      [(.atom 0 0 "{"), Elab.Stx.arg b 1, Elab.Stx.mkNode "null" (.cons nameNode .nil),
+       Elab.Stx.arg b 3, .atom 0 0 "}"])
+  else .none
+
+partial def Elab.renameBindersGo (bs names : List Elab.Stx) : Option (List Elab.Stx) :=
+  match bs with
+  | .nil =>
+    match names with
+    | .nil => .some .nil
+    | .cons _ _ => .none
+  | .cons b rest =>
+    match names with
+    | .nil => .none
+    | .cons n ns =>
+      match Elab.renameBinderStx b n with
+      | .none => .none
+      | .some b' =>
+        match Elab.renameBindersGo rest ns with
+        | .none => .none
+        | .some rs => .some (.cons b' rs)
+
+partial def Elab.takeStxs : Nat → List Elab.Stx → List Elab.Stx
+  | .zero, _ => .nil
+  | .succ _, .nil => .nil
+  | .succ k, .cons x rest => .cons x (Elab.takeStxs k rest)
+
+partial def Elab.dropStxs : Nat → List Elab.Stx → List Elab.Stx
+  | .zero, xs => xs
+  | .succ _, .nil => .nil
+  | .succ k, .cons _ rest => Elab.dropStxs k rest
+
+partial def Elab.defEqnsPatternBindersGo (ps : List Elab.Stx) (seen : List String) :
+    Elab.HostM (Option (List Elab.Stx)) :=
+  match ps with
+  | .nil => .pure (.some .nil)
+  | .cons p rest =>
+    if Elab.Stx.isOfKind p "term.hole" then
+      Elab.HostM.bind (Elab.defEqnsPatternBindersGo rest seen) (fun o =>
+        match o with
+        | .none => .pure .none
+        | .some bs => .pure (.some (.cons p bs)))
+    else if Elab.Stx.isOfKind p "term.ident" then
+      match Elab.Stx.identNameOpt p with
+      | .none => .pure .none
+      | .some n =>
+        if Text.List.any (fun x => Text.String.eq x n) seen then .pure .none
+        else
+          let go : Elab.HostM (Option (List Elab.Stx)) :=
+            Elab.HostM.bind (Elab.defEqnsPatternBindersGo rest (.cons n seen)) (fun o =>
+              match o with
+              | .none => .pure .none
+              | .some bs => .pure (.some (.cons (.ident 0 0 n) bs)));
+          Elab.HostM.bind (Elab.resolveNameOp n) (fun resolved =>
+            match resolved with
+            | .none => go
+            | .some rn =>
+              Elab.HostM.bind (Elab.isConstructorOp rn) (fun isC =>
+                if isC then .pure .none else go))
+    else .pure .none
+
+partial def Elab.peelPisTyAt (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (n : Nat) :
+    Elab.HostM (Option Elab.TyAt) :=
+  match n with
+  | .zero => .pure (.some (Elab.TyAt.mk ctx ty))
+  | .succ k =>
+    Elab.HostM.bind (Elab.tyWhnfOp ctx ty) (fun w =>
+      Elab.HostM.bind (Elab.tyPiViewOp ctx w) (fun pvOpt =>
+        match pvOpt with
+        | .none => .pure .none
+        | .some pv => Elab.peelPisTyAt pv.next pv.cod k))
+
+/-- Elaborate a single-clause, non-recursive `def … | p… => rhs` equation whose
+patterns are distinct variables/wildcards matching trailing binders, by translating it
+to a plain `def` value. Constructor patterns and equations on arrows fall back. -/
+def Elab.elabSimpleDefEqns (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.defEqns") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some raw =>
+      let univ := Elab.Stx.arg cmd 2;
+      let levels := if Elab.Stx.noArgs univ then .nil
+        else Elab.Stx.identNamesList (Elab.Stx.arg univ 1);
+      let bindersStx := Elab.Stx.arg cmd 3;
+      let binderList := Elab.Stx.args bindersStx;
+      let tyStx := Elab.Stx.arg (Elab.Stx.arg cmd 4) 1;
+      let alts := Elab.Stx.args (Elab.Stx.arg cmd 5);
+      match alts with
+      | .cons alt .nil =>
+        if !(Elab.Stx.isOfKind alt "match.alt") || Elab.Stx.isMissing tyStx then .pure .false
+        else
+          let rhs := Elab.Stx.arg alt 3;
+          let pats := Elab.defEqnsFilterAtoms (Elab.Stx.args (Elab.Stx.arg alt 1));
+          let m := List.length binderList;
+          let n := List.length pats;
+          if Nat.lt m n then .pure .false
+          else if !(Text.List.all (fun b =>
+              match Elab.defEqnsBinderNameOpt b with
+              | .some _ => .true
+              | .none => .false) binderList) then .pure .false
+          else if Bool.or (Elab.stxHasKind "term.by" tyStx)
+              (Bool.or (Elab.stxHasKind "term.by" rhs)
+                (Elab.Stx.isOfKind rhs "term.nativeRefl")) then .pure .false
+          else Elab.HostM.bind (Elab.qualifyDeclName raw) (fun fullName =>
+            if Bool.or (Elab.stxMentionsIdent raw rhs)
+                (Elab.stxMentionsIdent fullName rhs) then .pure .false
+            else Elab.HostM.bind (Elab.defEqnsPatternBindersGo pats .nil) (fun pbsOpt =>
+              match pbsOpt with
+              | .none => .pure .false
+              | .some pbNames =>
+                Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+                  match existing with
+                  | .some _ =>
+                    Elab.reportErrorHandled
+                      (String.append "'" (String.append fullName "' has already been declared"))
+                  | .none =>
+                    Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                      Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctx =>
+                        let fullTyStx := Elab.wrapBindersForall bindersStx tyStx;
+                        Elab.HostM.bind (Elab.checkTypeResultOp ctx fullTyStx) (fun tr =>
+                          match tr with
+                          | .error msg =>
+                            Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                          | .ok ty =>
+                            Elab.HostM.bind (Elab.peelPisTyAt ctx ty m) (fun atOpt =>
+                              match atOpt with
+                              | .none => .pure .false
+                              | .some at =>
+                                Elab.HostM.bind (Elab.tyWhnfOp at.ctx at.ty) (fun w =>
+                                  Elab.HostM.bind (Elab.tyPiViewOp at.ctx w) (fun pvOpt =>
+                                    match pvOpt with
+                                    | .some _ => .pure .false
+                                    | .none =>
+                                      let kept := Elab.takeStxs (Nat.sub m n) binderList;
+                                      let moved := Elab.dropStxs (Nat.sub m n) binderList;
+                                      match Elab.renameBindersGo moved pbNames with
+                                      | .none => .pure .false
+                                      | .some renamedMoved =>
+                                        let flat := List.append kept renamedMoved;
+                                        let bodyStx := Elab.wrapBindersFun
+                                          (Elab.Stx.mkNode "null" flat) rhs;
+                                        Elab.HostM.bind (Elab.elabTmResultOp ctx bodyStx ty) (fun br =>
+                                          match br with
+                                          | .error msg =>
+                                            Elab.HostM.bind (Elab.reportOp .error msg)
+                                              (fun _ => .pure .true)
+                                          | .ok tm =>
+                                            Elab.HostM.bind
+                                              (Elab.declareDefOp ctx fullName ty tm)
+                                              (fun _ => .pure .true)))))))))))
+      | _ => .pure .false
+
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
 command has a shape the Wiz path does not handle. The binders are wrapped into the type
@@ -4432,6 +4606,7 @@ as a `forall` and, for a `def`, into the value as a `fun`, then the resulting cl
 syntax is elaborated by `checkType`/`elabTm`. -/
 def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
   if Elab.Stx.isOfKind cmd "command.partial" then Elab.elabSimplePartial cmd
+  else if Elab.Stx.isOfKind cmd "command.defEqns" then Elab.elabSimpleDefEqns cmd
   else match Elab.SimpleDecl.ofStx cmd with
   | .none => .pure .false
   | .some d =>
