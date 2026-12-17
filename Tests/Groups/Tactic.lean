@@ -5580,8 +5580,8 @@ def checkWizCommandMacroHandler : IO Unit := do
   let src := "import Elab\n" ++
     "syntax (name := paircmd) \"paircmd\" : command\n" ++
     "def pairM : CommandMacro := fun _ =>\n" ++
-    "  MacroM.pure (.cons (Syntax.infoAt .nil \"macroInfo\")\n" ++
-    "    (.cons (Syntax.sourceAt .nil \"def Probe.a : Nat := 1\\ndef Probe.b : Nat := 2\") .nil))\n" ++
+    "  MacroM.pure (.cons (Syntax.sourceAt .nil \"def Probe.a : Nat := 1\\n#check Probe.a\\ndef Probe.b : Nat := 2\")\n" ++
+    "    (.cons (Syntax.infoAt .nil \"macroInfo\") .nil))\n" ++
     "attribute [macro command.paircmd] pairM\n" ++
     "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand cmd;\n" ++
@@ -5620,9 +5620,53 @@ def checkWizCommandMacroHandler : IO Unit := do
   | .ok (v, hs) => match v with
     | .nat 1 =>
       match hs.messages with
-      | [("info", msg)] => checkEq "macroInfo" msg
+      | [("info", checkMsg), ("info", macroMsg)] =>
+        checkEq "Probe.a : Nat" checkMsg
+        checkEq "macroInfo" macroMsg
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz command macro reader returned {v.tag?} (expected Nat 1)")
+
+/-- A `private deriving instance` wrapper elaborates its inner deriving command
+through the Wiz command loop. -/
+def checkWizPrivateDerivingCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "structure Probe.T where\n  x : Nat\n" ++
+    "def Probe.d : Deriver := fun n => TacticM.bind (TacticM.trace \"privateDerived\") (fun _ => MacroM.pure .nil)\n" ++
+    "attribute [deriver Probe.My] Probe.d\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private deriving source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "private deriving instance Probe.My for Probe.T"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("info", msg)] => checkEq "privateDerived" msg
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz private deriving reader returned {v.tag?} (expected Nat 1)")
 
 def tacticGroup : Group where
   name := "tactics"
@@ -6187,7 +6231,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles import_c commands", run := fun _ => checkWizImportCCommand },
     { name := "(command state) Wiz handles deriving instance commands", run := fun _ => checkWizDerivingCommand },
     { name := "(command state) Wiz expands procedural command macros", run := fun _ => checkWizProcMacroCommand },
-    { name := "(command state) Wiz expands CommandMacro handlers", run := fun _ => checkWizCommandMacroHandler }
+    { name := "(command state) Wiz expands CommandMacro handlers", run := fun _ => checkWizCommandMacroHandler },
+    { name := "(command state) Wiz handles private deriving through the Wiz loop", run := fun _ => checkWizPrivateDerivingCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup

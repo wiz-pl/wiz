@@ -5286,7 +5286,8 @@ end
 
 /-- Expand `stx` with the first matching Wiz-side syntax-rule macro (if any), allocating
 one fresh macro scope for the template. This moves syntax-rule expansion out of the
-host's `expandCommandStx`; command and procedural macros still use the host fallback. -/
+host's `expandCommandStx`; the host fallback remains only for commands whose core
+elaboration is still host-side. -/
 partial def Elab.expandMacroRules (rules : List Elab.MacroView) (stx : Elab.Stx) :
     Elab.HostM (Option Elab.Stx) :=
   match rules with
@@ -5875,26 +5876,6 @@ def Elab.privateLegacyPlan (inner : Elab.Stx) : Option Bool :=
   else if Bool.or (Elab.Stx.isOfKind inner "command.glue")
       (Elab.Stx.isOfKind inner "command.deriving") then .some .false
   else .none
-
-/-- Handle `private` wrappers around legacy commands (pattern definitions, partial,
-mutual blocks, glue, deriving) by elaborating the inner command and then either
-renaming the added declarations private or recording them private. -/
-def Elab.elabSimplePrivateLegacy (cmd : Elab.Stx) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
-  else
-    let inner := Elab.Stx.arg cmd 1;
-    match Elab.privateLegacyPlan inner with
-    | .none => .pure .false
-    | .some shouldRename =>
-      Elab.HostM.bind Elab.declNamesOp (fun before =>
-        Elab.HostM.bind (Elab.elabCommands (.cons inner .nil)) (fun _ =>
-          Elab.HostM.bind Elab.declNamesOp (fun after =>
-            let added := Elab.newNames before after;
-            if Text.List.isEmpty added then .pure .true
-            else Elab.HostM.bind
-              (if shouldRename then Elab.markPrivateDeclsOp added
-               else Elab.markPrivateOnlyOp added)
-              (fun _ => .pure .true))))
 
 /-- Whether a `structure.field`/`c_struct` field has explicit quantity `0`. -/
 def Elab.cStructFieldZeroQty (f : Elab.Stx) : Bool :=
@@ -7107,19 +7088,25 @@ partial def Elab.elabSimpleCommandMacro (stx : Elab.Stx) : Elab.HostM Bool :=
           Elab.HostM.bind (Elab.setNextScopeOp next) (fun _ =>
             Elab.HostM.bind (Elab.reportMetaTraces res.traces) (fun _ =>
               Elab.HostM.bind
-                (Elab.elabMacroOutputsGo what cmds .nil) (fun _ => .pure .true)))))
+                (Elab.elabMacroOutputsGo what cmds) (fun _ => .pure .true)))))
 
-partial def Elab.elabMacroOutputsGo (who : String) (rest : List Elab.Stx)
-    (acc : List Elab.Stx) : Elab.HostM Unit :=
+partial def Elab.elabMacroCommandsGo : List Elab.Stx → Elab.HostM Unit
+  | .nil => .pure ()
+  | .cons c rest =>
+    Elab.HostM.bind (Elab.elabCommand c)
+      (fun _ => Elab.elabMacroCommandsGo rest)
+
+partial def Elab.elabMacroOutputsGo (who : String) (rest : List Elab.Stx) :
+    Elab.HostM Unit :=
   match rest with
-  | .nil => Elab.elabDerivingCmds acc
+  | .nil => .pure ()
   | .cons c more =>
     if Elab.Stx.isOfKind c "macro.error" then
       Elab.HostM.bind (Elab.reportOp .error (Elab.macroPseudoText c))
-        (fun _ => Elab.elabMacroOutputsGo who more acc)
+        (fun _ => Elab.elabMacroOutputsGo who more)
     else if Elab.Stx.isOfKind c "macro.info" then
       Elab.HostM.bind (Elab.reportOp .info (Elab.macroPseudoText c))
-        (fun _ => Elab.elabMacroOutputsGo who more acc)
+        (fun _ => Elab.elabMacroOutputsGo who more)
     else if Elab.Stx.isOfKind c "macro.source" then
       let text := Elab.macroPseudoText c;
       Elab.HostM.bind (Elab.parseCommandsTextOp text) (fun pr =>
@@ -7127,10 +7114,29 @@ partial def Elab.elabMacroOutputsGo (who : String) (rest : List Elab.Stx)
         | .error err =>
           Elab.HostM.bind (Elab.reportOp .error
             (String.append who (String.append ": the generated source does not parse: " err)))
-            (fun _ => Elab.elabMacroOutputsGo who more acc)
+            (fun _ => Elab.elabMacroOutputsGo who more)
         | .ok parsed =>
-          Elab.elabMacroOutputsGo who more (List.append acc parsed))
-    else Elab.elabMacroOutputsGo who more (List.append acc (.cons c .nil))
+          Elab.HostM.bind (Elab.elabMacroCommandsGo parsed)
+            (fun _ => Elab.elabMacroOutputsGo who more))
+    else Elab.HostM.bind (Elab.elabCommand c)
+      (fun _ => Elab.elabMacroOutputsGo who more)
+
+partial def Elab.elabSimplePrivateLegacy (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
+  else
+    let inner := Elab.Stx.arg cmd 1;
+    match Elab.privateLegacyPlan inner with
+    | .none => .pure .false
+    | .some shouldRename =>
+      Elab.HostM.bind Elab.declNamesOp (fun before =>
+        Elab.HostM.bind (Elab.elabCommand inner) (fun _ =>
+          Elab.HostM.bind Elab.declNamesOp (fun after =>
+            let added := Elab.newNames before after;
+            if Text.List.isEmpty added then .pure .true
+            else Elab.HostM.bind
+              (if shouldRename then Elab.markPrivateDeclsOp added
+               else Elab.markPrivateOnlyOp added)
+              (fun _ => .pure .true))))
 
 partial def Elab.elabTestBody : List Elab.Stx → Elab.HostM Unit
   | .nil => .pure ()
