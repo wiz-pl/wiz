@@ -745,6 +745,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | recordLocalInstance {r : Elab.Res} (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | declNames {r : Elab.Res} (k : List String → Elab.HostMRes r) : Elab.HostMRes r
+  | addMatchPatCandidate {r : Elab.Res} (name : String) (binders body : Elab.Stx)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -900,6 +902,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .recordLocalInstance k =>
     .recordLocalInstance (fun u => Elab.HostMRes.bind (k u) f)
   | .declNames k => .declNames (fun ns => Elab.HostMRes.bind (k ns) f)
+  | .addMatchPatCandidate name binders body k =>
+    .addMatchPatCandidate name binders body (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1207,6 +1211,8 @@ inductive Elab.HostM (A : Type) where
   | recordLocalInstance (k : Unit → Elab.HostM A)
   /-- All declaration names in the current environment, in declaration order. -/
   | declNames (k : List String → Elab.HostM A)
+  /-- Record a constructor-shaped definition as a `[match_pattern]` candidate. -/
+  | addMatchPatCandidate (name : String) (binders body : Elab.Stx) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1361,6 +1367,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .recordLocalInstance k =>
     .recordLocalInstance (fun u => Elab.HostM.bind (k u) f)
   | .declNames k => .declNames (fun ns => Elab.HostM.bind (k ns) f)
+  | .addMatchPatCandidate name binders body k =>
+    .addMatchPatCandidate name binders body (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1510,6 +1518,7 @@ structure Elab.Host (M : Type → Type) where
   installInstance : String → String → Nat → M Unit
   recordLocalInstance : M Unit
   declNames : M (List String)
+  addMatchPatCandidate : String → Elab.Stx → Elab.Stx → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1647,6 +1656,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun name cls priority => .installInstance name cls priority (fun _ => .pure ()))
     (Elab.HostM.recordLocalInstance (fun _ => .pure ()))
     (.declNames (fun ns => .pure ns))
+    (fun name binders body => .addMatchPatCandidate name binders body (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1838,6 +1848,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .recordLocalInstance k =>
     .recordLocalInstance (fun u => Elab.hostMOfRes (k u))
   | .declNames k => .declNames (fun ns => Elab.hostMOfRes (k ns))
+  | .addMatchPatCandidate name binders body k =>
+    .addMatchPatCandidate name binders body (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1984,6 +1996,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .installInstance _ _ _ _ => .none
   | .recordLocalInstance _ => .none
   | .declNames _ => .none
+  | .addMatchPatCandidate _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2467,6 +2480,10 @@ def Elab.recordLocalInstanceOp : Elab.HostM Unit :=
 /-- `declNames` as a `HostM` value. -/
 def Elab.declNamesOp : Elab.HostM (List String) :=
   .declNames (fun ns => .pure ns)
+
+/-- `addMatchPatCandidate` as a `HostM` value. -/
+def Elab.addMatchPatCandidateOp (name : String) (binders body : Elab.Stx) : Elab.HostM Unit :=
+  .addMatchPatCandidate name binders body (fun _ => .pure ())
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -3987,6 +4004,28 @@ def Elab.elabSimpleForeignTypeAs (cmd : Elab.Stx) (markPrivate : Bool) : Elab.Ho
 def Elab.elabSimpleForeignType (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleForeignTypeAs cmd .false
 
+/-- Whether a definition body is syntactically constructor-shaped (a `[match_pattern]`
+candidate), matching the host's check. -/
+def Elab.isCtorShapedStx (s : Elab.Stx) : Bool :=
+  match s with
+  | .node _ _ k _ =>
+    Bool.or (Text.String.eq k "term.app")
+      (Bool.or (Text.String.eq k "term.ident")
+        (Bool.or (Text.String.eq k "term.dotIdent")
+          (Bool.or (Text.String.eq k "term.listLit")
+            (Bool.or (Text.String.eq k "term.tuple")
+              (Bool.or (Text.String.eq k "term.num")
+                (Bool.or (Text.String.eq k "term.str")
+                  (Text.String.eq k "term.anon")))))))
+  | _ => Bool.false
+
+partial def Elab.stxMentionsIdent (target : String) (s : Elab.Stx) : Bool :=
+  match s with
+  | .ident _ _ n => Text.String.eq n target
+  | .node _ _ _ as =>
+    Text.List.any (Elab.stxMentionsIdent target) (Elab.StxList.toList as)
+  | _ => Bool.false
+
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
 command has a shape the Wiz path does not handle. The binders are wrapped into the type
@@ -4006,7 +4045,21 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
     Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
       Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
         Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
-          if Elab.Stx.isMissing d.tyStx then
+          let fallback := match d.valStx with
+            | .some v =>
+              Bool.or (Elab.Stx.isOfKind v "term.nativeRefl")
+                (Bool.or (Elab.stxMentionsIdent d.name v)
+                  (Elab.stxMentionsIdent fullName v))
+            | .none => Bool.false;
+          let addCandidate : Elab.HostM Unit := match d.isDef, d.valStx with
+            | .true, .some v =>
+              if Elab.isCtorShapedStx v then
+                Elab.addMatchPatCandidateOp fullName d.binders v
+              else .pure ()
+            | _, _ => .pure ();
+          Elab.HostM.bind addCandidate (fun _ =>
+          if fallback then .pure .false
+          else if Elab.Stx.isMissing d.tyStx then
             match valStxOpt with
             | .none => .pure .false
             | .some valStx =>
@@ -4037,7 +4090,7 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
                       Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm)
                         (fun _ => .pure .true))
                 | .none =>
-                  Elab.HostM.bind (Elab.declareAxiomOp ctx fullName ty) (fun _ => .pure .true)))))
+                  Elab.HostM.bind (Elab.declareAxiomOp ctx fullName ty) (fun _ => .pure .true))))))
 
 /-- Elaborate a `private` wrapper around a simple `def`/`axiom` in Wiz: after the
 declaration is added, mark it private to the current module (renaming it in a module).

@@ -5071,6 +5071,69 @@ def checkWizPrivateImplementedBy : IO Unit := do
       | none => throw (IO.userError "Probe.model missing")
     | _ => throw (IO.userError s!"wiz private implemented_by reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz simple definitions record `[match_pattern]` candidates and fall back to the
+host for recursive pattern-match definitions and `native_refl`. -/
+def checkWizSimpleDefCandidatesAndFallbacks : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz simple def fallback source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  -- match_pattern candidate registration through the Wiz simple-def path
+  let c1 ← parse "def Probe.some (n : Nat) : Option Nat := Option.some n"
+  let c2 ← parse "attribute [match_pattern] Probe.some"
+  let f1 := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f1 with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.matchPatDefs.any fun (n, ps, _) => n == "Probe.some" && ps == ["n"])
+        "match_pattern candidate not recorded"
+      check (hs.base.matchPats.any fun (n, _, _) => n == "Probe.some")
+        "match_pattern not installed"
+    | _ => throw (IO.userError s!"wiz match_pattern reader returned {v.tag?} (expected Nat 1)")
+  -- recursive match definition and native_refl fall back to the host elaborator
+  let d1 ← parse "def Probe.fact (n : Nat) : Nat := match n with\n  | .zero => 1\n  | .succ k => Nat.mul (Nat.succ k) (Probe.fact k)"
+  let d2 ← parse "def Probe.ref : 1 + 1 = 2 := native_refl"
+  let f2 := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) d1) d2
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f2 with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      check (hs.base.globals.contains "Probe.fact") "recursive match definition fallback failed"
+      unless hs.messages.any fun (sev, m) =>
+          sev == "error" && (m.splitOn "native evaluation is not enabled").length > 1 do
+        throw (IO.userError s!"native_refl fallback error missing: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz recursive fallback reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5623,7 +5686,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles private mutual and namespaced sealed", run := fun _ => checkWizPrivateMutualAndNamespacedSealed },
     { name := "(command state) Wiz reports instance errors itself", run := fun _ => checkWizInstanceErrors },
     { name := "(command state) Wiz reports duplicate declaration errors", run := fun _ => checkWizDuplicateDeclarationErrors },
-    { name := "(command state) Wiz handles private implemented_by attributes", run := fun _ => checkWizPrivateImplementedBy }
+    { name := "(command state) Wiz handles private implemented_by attributes", run := fun _ => checkWizPrivateImplementedBy },
+    { name := "(command state) Wiz simple defs record match_pattern candidates and fall back", run := fun _ => checkWizSimpleDefCandidatesAndFallbacks }
   ]
 
 builtin_initialize registerGroup tacticGroup
