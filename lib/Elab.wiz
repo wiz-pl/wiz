@@ -4587,6 +4587,12 @@ partial def Elab.partialWitnessGoNoHyp (fuel : Nat) (hyps : List (String × Elab
       match wo with
       | .none => .pure .none
       | .some w => .pure (.some (Elab.wrapBindersFun binders w)))
+  else if Elab.Stx.isOfKind tyStx "term.prop" then
+    .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "True"]))
+  else if Elab.Stx.isOfKind tyStx "term.type" then
+    if Elab.Stx.noArgs (Elab.Stx.arg tyStx 1) then
+      .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "Unit"]))
+    else .pure .none
   else if Elab.Stx.isOfKind tyStx "term.eq" then
     if Elab.stxEq (Elab.Stx.arg tyStx 0) (Elab.Stx.arg tyStx 2) then
       .pure (.some (Elab.Stx.mkNode "term.rfl" [.atom 0 0 "rfl"]))
@@ -4712,14 +4718,23 @@ partial def Elab.partialWitnessTyCore (ctx : Elab.Ctx)
               .pure (.some (Elab.Stx.mkNode "term.fun"
                 [.atom 0 0 "fun", b, .atom 0 0 "=>", w])))
       | .none =>
-        Elab.HostM.bind (Elab.tyHeadOp ctx ty') (fun head =>
-          match head with
-          | .unit =>
-            let w := Elab.Stx.mkNode "term.unitVal" [(.atom 0 0 "("), (.atom 0 0 ")")];
-            .pure (.some w)
-          | .const cname _ => Elab.partialWitnessCoreInd hyps tyArgs cname fuel
-          | .mu cname => Elab.partialWitnessCoreInd hyps tyArgs cname fuel
-          | _ => .pure .none)))
+        Elab.HostM.bind (Elab.tySortLevelOp ctx ty') (fun sortOpt =>
+          match sortOpt with
+          | .some n =>
+            if Nat.beq n 0 then
+              .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "True"]))
+            else if Nat.beq n 1 then
+              .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "Unit"]))
+            else .pure .none
+          | .none =>
+            Elab.HostM.bind (Elab.tyHeadOp ctx ty') (fun head =>
+              match head with
+              | .unit =>
+                let w := Elab.Stx.mkNode "term.unitVal" [(.atom 0 0 "("), (.atom 0 0 ")")];
+                .pure (.some w)
+              | .const cname _ => Elab.partialWitnessCoreInd hyps tyArgs cname fuel
+              | .mu cname => Elab.partialWitnessCoreInd hyps tyArgs cname fuel
+              | _ => .pure .none))))
 
 def Elab.partialWitnessFromTy (ctx : Elab.Ctx) (binders tyStx : Elab.Stx)
     (ty : Elab.Ty ctx) : Elab.HostM (Option Elab.Stx) :=
@@ -4728,8 +4743,14 @@ def Elab.partialWitnessFromTy (ctx : Elab.Ctx) (binders tyStx : Elab.Stx)
   Elab.HostM.bind (Elab.partialPeelPi ctx ty (List.length hyps)) (fun ta =>
     Elab.HostM.bind (Elab.partialWitnessTyCore ta.ctx hyps tyArgs ta.ty 8) (fun wo =>
       match wo with
-      | .none => .pure .none
-      | .some w => .pure (.some (Elab.wrapBindersFun binders w))))
+      | .some w => .pure (.some (Elab.wrapBindersFun binders w))
+      | .none =>
+        Elab.HostM.bind (Elab.lookupOp "Text.Inhabited.default") (fun dOpt =>
+          match dOpt with
+          | .none => .pure .none
+          | .some _ =>
+            let w := Elab.Stx.mkNode "term.ident" [.ident 0 0 "Text.Inhabited.default"];
+            .pure (.some (Elab.wrapBindersFun binders w)))))
 
 def Elab.partialWithTypedWitness (ctx : Elab.Ctx) (fullName : String)
     (ty : Elab.Ty ctx) (bodyStx : Elab.Stx) (witness : Elab.Tm ty) : Elab.HostM Bool :=
