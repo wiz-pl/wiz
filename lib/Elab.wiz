@@ -752,6 +752,10 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | ffiCName {r : Elab.Res} (name : String) (k : String → Elab.HostMRes r) : Elab.HostMRes r
   | ffiKindCType {r : Elab.Res} (kind : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | addCCode {r : Elab.Res} (code : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | ffiCheckGlue {r : Elab.Res} (body : String) (paramNames paramKinds : List String)
+      (resultKind : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | addCFunc {r : Elab.Res} (cname : String) (paramKinds : List String) (resultKind : String)
+      (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -913,6 +917,10 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .ffiCName name k => .ffiCName name (fun c => Elab.HostMRes.bind (k c) f)
   | .ffiKindCType kind k => .ffiKindCType kind (fun t => Elab.HostMRes.bind (k t) f)
   | .addCCode code k => .addCCode code (fun u => Elab.HostMRes.bind (k u) f)
+  | .ffiCheckGlue body ps ks rk k =>
+    .ffiCheckGlue body ps ks rk (fun e => Elab.HostMRes.bind (k e) f)
+  | .addCFunc cname ks rk k =>
+    .addCFunc cname ks rk (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1230,6 +1238,12 @@ inductive Elab.HostM (A : Type) where
   | ffiKindCType (kind : String) (k : Option String → Elab.HostM A)
   /-- Emit C code once (deduplicated) into the program's compilation unit. -/
   | addCCode (code : String) (k : Unit → Elab.HostM A)
+  /-- Check a glue function's C body against parameter/result kind keys. -/
+  | ffiCheckGlue (body : String) (paramNames paramKinds : List String) (resultKind : String)
+      (k : Option String → Elab.HostM A)
+  /-- Record a checked glue C function in the compiler's FFI function table. -/
+  | addCFunc (cname : String) (paramKinds : List String) (resultKind : String)
+      (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1390,6 +1404,10 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .ffiCName name k => .ffiCName name (fun c => Elab.HostM.bind (k c) f)
   | .ffiKindCType kind k => .ffiKindCType kind (fun t => Elab.HostM.bind (k t) f)
   | .addCCode code k => .addCCode code (fun u => Elab.HostM.bind (k u) f)
+  | .ffiCheckGlue body ps ks rk k =>
+    .ffiCheckGlue body ps ks rk (fun e => Elab.HostM.bind (k e) f)
+  | .addCFunc cname ks rk k =>
+    .addCFunc cname ks rk (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1544,6 +1562,8 @@ structure Elab.Host (M : Type → Type) where
   ffiCName : String → M String
   ffiKindCType : String → M (Option String)
   addCCode : String → M Unit
+  ffiCheckGlue : String → List String → List String → String → M (Option String)
+  addCFunc : String → List String → String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1686,6 +1706,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun name => .ffiCName name (fun c => .pure c))
     (fun kind => .ffiKindCType kind (fun t => .pure t))
     (fun code => .addCCode code (fun _ => .pure ()))
+    (fun body ps ks rk => .ffiCheckGlue body ps ks rk (fun e => .pure e))
+    (fun cname ks rk => .addCFunc cname ks rk (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1883,6 +1905,10 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .ffiCName name k => .ffiCName name (fun c => Elab.hostMOfRes (k c))
   | .ffiKindCType kind k => .ffiKindCType kind (fun t => Elab.hostMOfRes (k t))
   | .addCCode code k => .addCCode code (fun u => Elab.hostMOfRes (k u))
+  | .ffiCheckGlue body ps ks rk k =>
+    .ffiCheckGlue body ps ks rk (fun e => Elab.hostMOfRes (k e))
+  | .addCFunc cname ks rk k =>
+    .addCFunc cname ks rk (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2034,6 +2060,8 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .ffiCName _ _ => .none
   | .ffiKindCType _ _ => .none
   | .addCCode _ _ => .none
+  | .ffiCheckGlue _ _ _ _ _ => .none
+  | .addCFunc _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2537,6 +2565,16 @@ def Elab.ffiKindCTypeOp (kind : String) : Elab.HostM (Option String) :=
 /-- `addCCode` as a `HostM` value. -/
 def Elab.addCCodeOp (code : String) : Elab.HostM Unit :=
   .addCCode code (fun _ => .pure ())
+
+/-- `ffiCheckGlue` as a `HostM` value. -/
+def Elab.ffiCheckGlueOp (body : String) (paramNames paramKinds : List String)
+    (resultKind : String) : Elab.HostM (Option String) :=
+  .ffiCheckGlue body paramNames paramKinds resultKind (fun e => .pure e)
+
+/-- `addCFunc` as a `HostM` value. -/
+def Elab.addCFuncOp (cname : String) (paramKinds : List String) (resultKind : String) :
+    Elab.HostM Unit :=
+  .addCFunc cname paramKinds resultKind (fun _ => .pure ())
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -5874,6 +5912,187 @@ partial def Elab.reportTestErrors : List String → Elab.HostM Unit
   | .cons msg rest =>
     Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => Elab.reportTestErrors rest)
 
+structure Elab.GlueKind where
+  key : String
+  fin : String
+
+structure Elab.GlueSig where
+  paramKinds : List String
+  resultKey : String
+  resultFin : String
+  io : Bool
+
+def Elab.glueBinderNamesOne (b : Elab.Stx) : List String :=
+  if Bool.or (Elab.Stx.isOfKind b "binder.explicit") (Elab.Stx.isOfKind b "binder.implicit") then
+    Text.List.map (fun n => match Elab.Stx.identNameOpt n with
+      | .some x => x
+      | .none => "_") (Elab.Stx.args (Elab.Stx.arg b 2))
+  else if Elab.Stx.isOfKind b "binder.inst" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg (Elab.Stx.arg b 1) 0) with
+    | .some n => .cons n .nil
+    | .none => .cons "inst✝" .nil
+  else
+    match Elab.Stx.identNameOpt b with
+    | .some n => .cons n .nil
+    | .none => .cons "_" .nil
+
+partial def Elab.glueBinderNames (bs : List Elab.Stx) : List String :=
+  match bs with
+  | .nil => .nil
+  | .cons b rest => List.append (Elab.glueBinderNamesOne b) (Elab.glueBinderNames rest)
+
+def Elab.glueKindOf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) :
+    Elab.HostM (Elab.Result Elab.GlueKind) :=
+  Elab.HostM.bind (Elab.tyHeadOp ctx ty) (fun head =>
+    match head with
+    | .unit => .pure (.ok (Elab.GlueKind.mk "v" ""))
+    | .const n _ =>
+      if Text.String.eq n "Nat" then .pure (.ok (Elab.GlueKind.mk "n" ""))
+      else if Text.String.eq n "UInt64" then .pure (.ok (Elab.GlueKind.mk "u" ""))
+      else if Text.String.eq n "Float64" then .pure (.ok (Elab.GlueKind.mk "f" ""))
+      else if Text.String.eq n "IO.UInt64" then .pure (.ok (Elab.GlueKind.mk "u" ""))
+      else if Text.String.eq n "IO.Float64" then .pure (.ok (Elab.GlueKind.mk "f" ""))
+      else if Text.String.eq n "String" then .pure (.ok (Elab.GlueKind.mk "s" ""))
+      else if Text.String.eq n "Bool" then .pure (.ok (Elab.GlueKind.mk "b" ""))
+      else Elab.HostM.bind (Elab.lookupForeignTypeOp n) (fun fin =>
+        match fin with
+        | .some f => .pure (.ok (Elab.GlueKind.mk "p" f))
+        | .none =>
+          Elab.HostM.bind (Elab.builtinKeysOfOp n) (fun keys =>
+            match Text.List.find (fun k => Text.String.startsWith k "cstruct:") keys with
+            | .some k => .pure (.ok (Elab.GlueKind.mk (Text.String.drop 8 k) ""))
+            | .none => .pure (.error "")))
+    | _ => .pure (.error ""))
+
+partial def Elab.glueCollect (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (acc : List String) :
+    Elab.HostM (Elab.Result Elab.GlueSig) :=
+  Elab.HostM.bind (Elab.tyPiViewOp ctx ty) (fun pvOpt =>
+    match pvOpt with
+    | .some pv =>
+      Elab.HostM.bind (Elab.glueKindOf pv.base pv.dom) (fun kr =>
+        match kr with
+        | .error msg => .pure (.error msg)
+        | .ok k => Elab.glueCollect pv.next pv.cod (List.append acc (.cons k.key .nil)))
+    | .none =>
+      Elab.HostM.bind (Elab.tyHeadOp ctx ty) (fun head =>
+        match head with
+        | .const n nArgs =>
+          if Bool.and (Text.String.eq n "IO") (Nat.beq nArgs 1) then
+            Elab.HostM.bind (Elab.tyTypeArgOp ctx ty 0) (fun argOpt =>
+              match argOpt with
+              | .some a =>
+                Elab.HostM.bind (Elab.glueKindOf ctx a) (fun kr =>
+                  match kr with
+                  | .error msg => .pure (.error msg)
+                  | .ok k => .pure (.ok (Elab.GlueSig.mk acc k.key k.fin .true)))
+              | .none => .pure (.error ""))
+          else
+            Elab.HostM.bind (Elab.glueKindOf ctx ty) (fun kr =>
+              match kr with
+              | .error msg => .pure (.error msg)
+              | .ok k => .pure (.ok (Elab.GlueSig.mk acc k.key k.fin .false)))
+        | _ =>
+          Elab.HostM.bind (Elab.glueKindOf ctx ty) (fun kr =>
+            match kr with
+            | .error msg => .pure (.error msg)
+            | .ok k => .pure (.ok (Elab.GlueSig.mk acc k.key k.fin .false)))))
+
+partial def Elab.gluePairs : List String → List String → List (String × String)
+  | .nil, _ => .nil
+  | _, .nil => .nil
+  | .cons n ns, .cons k ks =>
+    if Text.String.eq k "v" then Elab.gluePairs ns ks
+    else .cons (n, k) (Elab.gluePairs ns ks)
+
+partial def Elab.glueCParams (pairs : List (String × String)) : Elab.HostM String :=
+  match pairs with
+  | .nil => .pure ""
+  | .cons p rest =>
+    Elab.HostM.bind (Elab.ffiKindCTypeOp p.2) (fun ctOpt =>
+      let ct := match ctOpt with
+        | .some s => s
+        | .none => "void";
+      Elab.HostM.bind (Elab.glueCParams rest) (fun restStr =>
+        let here := String.append ct (String.append " " p.1);
+        if Text.String.isEmpty restStr then .pure here
+        else .pure (String.append here (String.append ", " restStr))))
+
+/-- Elaborate a `glue` command: check the C body and emit/register its wrapper. -/
+def Elab.elabSimpleGlue (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.glue") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some raw =>
+      Elab.HostM.bind (Elab.qualifyDeclName raw) (fun name =>
+        Elab.HostM.bind (Elab.lookupOp name) (fun existing =>
+          match existing with
+          | .some _ => Elab.reportErrorHandled
+              (String.append "'" (String.append name "' has already been declared"))
+          | .none =>
+            let bindersNode := Elab.Stx.arg cmd 2;
+            let resStx := Elab.Stx.arg cmd 4;
+            let tyStx := if Elab.Stx.noArgs bindersNode then resStx
+              else Elab.Stx.mkNode "term.forall"
+                [.atom 0 0 "forall", bindersNode, .atom 0 0 ",", resStx];
+            let body := match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 6) with
+              | .some s => s
+              | .none => "";
+            Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+              Elab.HostM.bind (Elab.checkTypeResultOp ctx0 tyStx) (fun tr =>
+                match tr with
+                | .error msg => Elab.reportErrorHandled msg
+                | .ok ty =>
+                  Elab.HostM.bind (Elab.glueCollect ctx0 ty .nil) (fun gr =>
+                    match gr with
+                    | .error _ => Elab.reportErrorHandled
+                        "a glue function's arguments and result must be Nat, UInt64, Float64, String, Bool, Unit, a foreign type or a c_struct (the result may be in IO)"
+                    | .ok sig =>
+                      let names := Elab.glueBinderNames (Elab.Stx.args bindersNode);
+                      if !(Nat.beq names.length sig.paramKinds.length) then
+                        Elab.reportErrorHandled "glue: every parameter needs a name"
+                      else
+                        let pairs := Elab.gluePairs names sig.paramKinds;
+                        let pnames := Text.List.map (fun p => p.1) pairs;
+                        let pkinds := Text.List.map (fun p => p.2) pairs;
+                        Elab.HostM.bind
+                          (Elab.ffiCheckGlueOp body pnames pkinds sig.resultKey)
+                          (fun chk =>
+                            match chk with
+                            | .some err => Elab.reportErrorHandled
+                                (String.append "glue: " err)
+                            | .none =>
+                              Elab.HostM.bind (Elab.ffiCNameOp name) (fun mangled =>
+                                let cname := String.append "wiz_glue_" (Text.String.drop 2 mangled);
+                                Elab.HostM.bind (Elab.glueCParams pairs) (fun cparams0 =>
+                                  Elab.HostM.bind (Elab.ffiKindCTypeOp sig.resultKey) (fun rctOpt =>
+                                    let rct := match rctOpt with
+                                      | .some s => s
+                                      | .none => "void";
+                                    let cparams := if Text.String.isEmpty cparams0 then "void" else cparams0;
+                                    let code := String.append "static "
+                                      (String.append rct (String.append " "
+                                        (String.append cname (String.append "("
+                                          (String.append cparams (String.append ") {\n"
+                                            (String.append body "\n}")))))));
+                                    let externKey := String.append "extern:"
+                                      (String.append cname (String.append ":"
+                                        (String.append (Text.String.join sig.paramKinds) (String.append ":"
+                                          (String.append sig.resultKey (String.append ":"
+                                            (String.append (if sig.io then "io" else "pure")
+                                              (String.append "::" sig.resultFin))))))));
+                                    Elab.HostM.bind
+                                      (Elab.declareAxiomResultOp ctx0 name ty) (fun derr =>
+                                        match derr with
+                                        | .some err => Elab.reportErrorHandled err
+                                        | .none =>
+                                          Elab.HostM.bind
+                                            (Elab.addBuiltinEntryOp externKey name) (fun _ =>
+                                              Elab.HostM.bind
+                                                (Elab.addCFuncOp cname pkinds sig.resultKey)
+                                                (fun _ =>
+                                                  Elab.HostM.bind (Elab.addCCodeOp code)
+                                                    (fun _ => .pure .true)))))))))))))
+
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. Syntax-rule
 macros are expanded in Wiz before falling back to the host, and their output re-enters
@@ -6012,6 +6231,10 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                               match handled with
                                                                               | .true => .pure ()
                                                                               | .false =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleGlue stx) (fun handled =>
+                                                                              match handled with
+                                                                              | .true => .pure ()
+                                                                              | .false =>
                                                                               Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                                 match handled with
                                                                                 | .true => .pure ()
@@ -6023,7 +6246,7 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                       Elab.HostM.bind (Elab.expandCommandMacroRule stx) (fun expanded =>
                                                                                         match expanded with
                                                                                         | .some stx' => Elab.elabCommand stx'
-                                                                                        | .none => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))))))
+                                                                                        | .none => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))))))
 
 partial def Elab.elabSimpleTestCommands (cmd : Elab.Stx) : Elab.HostM Bool :=
   if Text.List.any (fun k => Elab.Stx.isOfKind cmd k)

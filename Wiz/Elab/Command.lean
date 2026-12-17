@@ -2544,6 +2544,8 @@ def requestInfo : Nat → Option (String × Nat)
   | 133 => some ("ffiCName", 2)
   | 134 => some ("ffiKindCType", 2)
   | 135 => some ("addCCode", 2)
+  | 136 => some ("ffiCheckGlue", 5)
+  | 137 => some ("addCFunc", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2559,6 +2561,20 @@ structure HostEnv (R : Type) where
   metaState : MetaState R := {}
   /-- the messages `report`/command elaboration produced, in order (`severity`, text) -/
   messages : List (String × String) := []
+
+/-- Convert an FFI kind to its C glue type category. -/
+def ffiGTyOfFKind : RVal.FKind → FFI.GTy
+  | .k 'f' => .dbl
+  | .k 's' => .str
+  | .k 'v' => .void
+  | .k 'p' => .ptr
+  | .struct c _ _ => .struct c
+  | _ => .int
+
+def ffiGTyOfKey (key : String) : Except String FFI.GTy :=
+  match RVal.FKind.parseOne key.toList with
+  | some (k, []) => .ok (ffiGTyOfFKind k)
+  | _ => .error s!"unknown FFI kind key '{key}'"
 
 def encodeLevel (l : HostRef.LevelRef) : RVal := RVal.mkHost "Elab.Level" l
 def encodeTy (t : HostRef.TyRef R) : RVal := RVal.mkHost "Elab.Ty" t
@@ -5040,6 +5056,39 @@ partial def runGo (cb : HostCallbacks R)
           cCode := if ctx.base.cCode.contains text then ctx.base.cCode else ctx.base.cCode.push text }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 136 => do
+        let body ← HostMFfi.decodeString fs[modeOff]!
+        let names ← decodeStringListVal fs[modeOff + 1]!
+        let kinds ← decodeStringListVal fs[modeOff + 2]!
+        let resultKey ← HostMFfi.decodeString fs[modeOff + 3]!
+        if names.length != kinds.length then
+          .error "ffiCheckGlue: parameter name/kind count mismatch"
+        else
+          let paramGtys ← kinds.mapM ffiGTyOfKey
+          let resGty ← ffiGTyOfKey resultKey
+          let declared := ctx.base.builtins.filterMap fun (key, _) =>
+            if !key.startsWith "cstruct:" then none else
+            match RVal.FKind.parseOne (key.drop 8).toString.toList with
+            | some (.struct c _ fs, _) => some (c, fs.filterMap fun (f, k) => match k with
+                | .k 'e' | .k 'y' => none
+                | k => some (f, ffiGTyOfFKind k))
+            | _ => none
+          let answer := match FFI.checkGlue body (names.zip paramGtys) ctx.base.cFuncs resGty
+              (ctx.base.cStructs ++ declared) with
+            | .ok () => Wiz.Elab.mkCon 0 []
+            | .error e => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString e]
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 4]! answer)
+      | 137 => do
+        let cname ← HostMFfi.decodeString fs[modeOff]!
+        let kinds ← decodeStringListVal fs[modeOff + 1]!
+        let resultKey ← HostMFfi.decodeString fs[modeOff + 2]!
+        let paramGtys ← kinds.mapM ffiGTyOfKey
+        let resGty ← ffiGTyOfKey resultKey
+        let base := { ctx.base with
+          cFuncs := (cname, paramGtys, resGty) :: ctx.base.cFuncs }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
