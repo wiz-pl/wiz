@@ -611,17 +611,16 @@ def checkCoreDecls : IO Unit := do
     | .nat 5 => pure ()
     | _ => throw (IO.userError s!"core decls reader returned {v.tag?} (expected Nat 5)")
 
-/-- Concrete command elaboration is a stream: pulling the first core declaration of a
-mutual definition and committing it makes only that declaration visible; the rest stay
-invisible until their `declareCore` steps run. -/
+/-- Concrete command elaboration yields core declarations as a list: committing the
+first core declaration of a mutual definition makes only that declaration visible; the
+rest stay invisible until their `declareCore` steps run. -/
 def checkLazyCoreDecls : IO Unit := do
   let src := "import Elab\n" ++
     "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
-    "  s ← Elab.elabCommandStx cmd;\n" ++
-    "  n ← Elab.nextCoreDeclOp s;\n" ++
-    "  match n with\n" ++
-    "  | .done => Elab.HostM.pure 0\n" ++
-    "  | .more d rest => do\n" ++
+    "  ds ← Elab.elabCommandStx cmd;\n" ++
+    "  match ds with\n" ++
+    "  | .nil => Elab.HostM.pure 0\n" ++
+    "  | .cons d rest => do\n" ++
     "    Elab.declareCoreOp d;\n" ++
     "    a ← Elab.lookupOp \"Probe.f\";\n" ++
     "    b ← Elab.lookupOp \"Probe.g\";\n" ++
@@ -5762,7 +5761,7 @@ variables matching the trailing binders, elaborating it as a plain definition. -
 def checkWizDefEqnsCommand : IO Unit := do
   let src := "import Elab\n" ++
     "inductive Probe.Box where\n  | none\n  | some (n : Nat)\n" ++
-    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
     "  Elab.elabCommand c2;\n" ++
     "  Elab.elabCommand c3;\n" ++
@@ -5770,6 +5769,7 @@ def checkWizDefEqnsCommand : IO Unit := do
     "  Elab.elabCommand c5;\n" ++
     "  Elab.elabCommand c6;\n" ++
     "  Elab.elabCommand c7;\n" ++
+    "  Elab.elabCommand c8;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -5799,6 +5799,7 @@ def checkWizDefEqnsCommand : IO Unit := do
   let c5 ← parse "def Probe.unbox (b : Probe.Box) : Nat | .none => 0 | .some n => n"
   let c6 ← parse "def Probe.unboxFn : Probe.Box -> Nat | .none => 0 | .some n => n"
   let c7 ← parse "def Probe.unboxFn2 : Probe.Box -> Nat -> Nat | .none => fun n => n | .some k => fun n => k"
+  let c8 ← parse "def Probe.unboxForall : forall (b : Probe.Box), Nat | .none => 0 | .some n => n"
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f c1
   let f := Wiz.apply code f c2
@@ -5807,6 +5808,7 @@ def checkWizDefEqnsCommand : IO Unit := do
   let f := Wiz.apply code f c5
   let f := Wiz.apply code f c6
   let f := Wiz.apply code f c7
+  let f := Wiz.apply code f c8
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
@@ -5821,6 +5823,7 @@ def checkWizDefEqnsCommand : IO Unit := do
       check (hs.base.globals.contains "Probe.unbox") "defEqns Probe.unbox missing"
       check (hs.base.globals.contains "Probe.unboxFn") "defEqns Probe.unboxFn missing"
       check (hs.base.globals.contains "Probe.unboxFn2") "defEqns Probe.unboxFn2 missing"
+      check (hs.base.globals.contains "Probe.unboxForall") "defEqns Probe.unboxForall missing"
     | _ => throw (IO.userError s!"wiz defEqns reader returned {v.tag?} (expected Nat 1)")
 
 def tacticGroup : Group where

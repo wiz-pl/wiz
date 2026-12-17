@@ -38,57 +38,57 @@ when their requests get a consumer).
                   17 elabCommandStx
                   18 emptyCtx | 19 bindCtx | 20 defineCtx
                   21 weakenTy | 22 weakenTm | 23 weakenVal
-                  24 nextCoreDecl | 25 checkType | 26 declareAxiom | 27 declareDef
-                  28 tmExpr | 29 lookupInductive | 30 tyExpr | 31 lookupTypeSyntax
-                  32 namedLevel | 33 lookupValueSyntax | 34 ctxBinders
-                  35 lookupBuiltin | 36 setOption | 37 elabTmOpt | 38 tyLevel
-                  39 checkTypeOpt | 40 checkTmOpt | 41 lookupMacroRules
-                  42 unifyTy | 43 ctxLevels | 44 lookupHandlers
-                  45 namespacePrefix | 46 resolveName | 47 namespaceEnter
-                  48 namespaceExit | 49 openNamespace
-                  50 lookupClasses | 51 lookupInstances | 52 tmWhnf
-                  53 lookupSimpLemmas | 54 freshHole | 55 solveHole
-                  56 instantiateHole | 57 prettyTy | 58 prettyTm | 59 tmNf
-                  60 lookupAxioms | 61 registerAttribute | 62 registerOption
-                  63 lookupDeclTerms | 64 registerBuiltin | 65 eraseDeclText
-                  66 checkTypeResult | 67 elabTmResult | 68 checkTmResult
-                  69 resolveNameResult | 70 lookupAttribute | 71 applyNoopAttribute
-                  72 runTermText | 73 runTermString | 74 setOptionResult
-                  75 runTermIrText | 76 declIrText | 77 linkCFile | 78 linkLibrary
-                  79 checkHasType | 80 registerHandler
-                  81 builtinKeysOf | 82 installInline | 83 hasSyntaxKind
-                  84 lookupMatchPattern | 85 installMatchPattern
-                  86 markDefaultInstance | 87 markBinop
-                  88 isConstructor | 89 registerSimpLemma
-                  90 ffiCallSig | 91 builtinKeys | 92 addBuiltinEntry
-                  93 installUnexpanderRule | 94 installUnexpanderFn
-                  95 sortLit | 96 declareAxiomResult | 97 installForeignType
-                  98 typeEqShape
-                  99 lintKeyValid | 100 installLintSetHeader | 101 installLintRule
-                  102 lookupDeclTyAtLevels | 103 typeShape | 104 installImplementation
-                  105 markPrivateDecls
-                  106 tyPiView | 107 tyHead | 108 tyTypeArg | 109 lookupForeignType
-                  110 installMacroRule
-                  111 lookupSyntaxCat | 112 installSyntaxCat | 113 installSyntaxRule
-                  114 syntaxProtected | 115 syntaxPrecedence | 116 installMacroRuleVars
-                  117 installLocalSyntaxCat | 118 installLocalSyntaxRule
-                  119 installLocalMacroRule | 120 installLocalMacroRuleVars
-                  121 sealNames | 122 markPrivateOnly
-                  123 tyWhnf | 124 ctorErasedShape | 125 privateOwner | 126 moduleName
-                  127 installInstance | 128 recordLocalInstance | 129 declNames
-                  130 addMatchPatCandidate | 131 freshScope
-                  132 ffiCName | 133 ffiKindCType | 134 addCCode
-                  135 ffiCheckGlue | 136 addCFunc
-                  137 lookupCHeader | 138 parseCHeader | 139 addCFuncG
-                  140 addCStructHeader
-                  141 tySortLevel | 142 runMetaString | 143 runMetaStx
-                  144 setNextScope | 145 parseCommandsText
-                  146 declarePartialDef | 147 errorCount
+                  24 checkType | 25 declareAxiom | 26 declareDef
+                  27 tmExpr | 28 lookupInductive | 29 tyExpr | 30 lookupTypeSyntax
+                  31 namedLevel | 32 lookupValueSyntax | 33 ctxBinders
+                  34 lookupBuiltin | 35 setOption | 36 elabTmOpt | 37 tyLevel
+                  38 checkTypeOpt | 39 checkTmOpt | 40 lookupMacroRules
+                  41 unifyTy | 42 ctxLevels | 43 lookupHandlers
+                  44 namespacePrefix | 45 resolveName | 46 namespaceEnter
+                  47 namespaceExit | 48 openNamespace
+                  49 lookupClasses | 50 lookupInstances | 51 tmWhnf
+                  52 lookupSimpLemmas | 53 freshHole | 54 solveHole
+                  55 instantiateHole | 56 prettyTy | 57 prettyTm | 58 tmNf
+                  59 lookupAxioms | 60 registerAttribute | 61 registerOption
+                  62 lookupDeclTerms | 63 registerBuiltin | 64 eraseDeclText
+                  65 checkTypeResult | 66 elabTmResult | 67 checkTmResult
+                  68 resolveNameResult | 69 lookupAttribute | 70 applyNoopAttribute
+                  71 runTermText | 72 runTermString | 73 setOptionResult
+                  74 runTermIrText | 75 declIrText | 76 linkCFile | 77 linkLibrary
+                  78 checkHasType | 79 registerHandler
+                  80 builtinKeysOf | 81 installInline | 82 hasSyntaxKind
+                  83 lookupMatchPattern | 84 installMatchPattern
+                  85 markDefaultInstance | 86 markBinop
+                  87 isConstructor | 88 registerSimpLemma
+                  89 ffiCallSig | 90 builtinKeys | 91 addBuiltinEntry
+                  92 installUnexpanderRule | 93 installUnexpanderFn
+                  94 sortLit | 95 declareAxiomResult | 96 installForeignType
+                  97 typeEqShape
+                  98 lintKeyValid | 99 installLintSetHeader | 100 installLintRule
+                  101 lookupDeclTyAtLevels | 102 typeShape | 103 installImplementation
+                  104 markPrivateDecls
+                  105 tyPiView | 106 tyHead | 107 tyTypeArg | 108 lookupForeignType
+                  109 installMacroRule
+                  110 lookupSyntaxCat | 111 installSyntaxCat | 112 installSyntaxRule
+                  113 syntaxProtected | 114 syntaxPrecedence | 115 installMacroRuleVars
+                  116 installLocalSyntaxCat | 117 installLocalSyntaxRule
+                  118 installLocalMacroRule | 119 installLocalMacroRuleVars
+                  120 sealNames | 121 markPrivateOnly
+                  122 tyWhnf | 123 ctorErasedShape | 124 privateOwner | 125 moduleName
+                  126 installInstance | 127 recordLocalInstance | 128 declNames
+                  129 addMatchPatCandidate | 130 freshScope
+                  131 ffiCName | 132 ffiKindCType | 133 addCCode
+                  134 ffiCheckGlue | 135 addCFunc
+                  136 lookupCHeader | 137 parseCHeader | 138 addCFuncG
+                  139 addCStructHeader
+                  140 tySortLevel | 141 runMetaString | 142 runMetaStx
+                  143 setNextScope | 144 parseCommandsText
+                  145 declarePartialDef | 146 errorCount
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`
                (scoped to its context), `Elab.Ctx`, `Elab.Ty`, `Elab.Tm`, `Elab.Val`,
-               `Elab.CoreDecl`, `Elab.CoreDeclStream`
+               `Elab.CoreDecl`
 -/
 
 namespace Wiz.HostMFfi
