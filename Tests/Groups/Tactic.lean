@@ -6179,8 +6179,8 @@ def checkWizStructurePhantom : IO Unit := do
       match Wiz.HostMFfi.checkStx arg with
       | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
       | .ok () => pure arg
-  let cmd ← parse "structure Probe.Ph (A : Type) where\n  x : Nat"
-  let use ← parse "def Probe.phVal (A : Type) : Probe.Ph A := Probe.Ph.mk 0"
+  let cmd ← parse "structure Probe.Ph (A : Type) (n : Nat) where\n  x : Nat"
+  let use ← parse "def Probe.phVal (A : Type) (n : Nat) : Probe.Ph A n := Probe.Ph.mk 0"
   let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) cmd) use
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with

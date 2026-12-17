@@ -7998,34 +7998,113 @@ def Elab.structureIsSortTy (ty : Elab.Stx) : Bool :=
   Bool.or (Elab.Stx.isOfKind ty "term.type")
     (Bool.or (Elab.Stx.isOfKind ty "term.sort") (Elab.Stx.isOfKind ty "term.prop"))
 
-def Elab.structurePhantomBinder (name : String) : Elab.Stx :=
+partial def Elab.structureFreshName (base : String) (used : List String) (fuel : Nat) :
+    String :=
+  if Nat.beq fuel 0 then base
+  else if Text.List.any (fun u => Text.String.eq u base) used then
+    Elab.structureFreshName (String.append base "'") used (Nat.pred fuel)
+  else base
+
+def Elab.structurePhantomBinderTy (domain : Elab.Stx) : Elab.Stx :=
   let q := Elab.Stx.mkNode "quantity" [Elab.structureNumStx 0];
   Elab.Stx.mkNode "binder.explicit" [
     .atom 0 0 "(",
     Elab.Stx.mkNode "null" [q],
     Elab.Stx.mkNode "null" [.ident 0 0 "phantom✝"],
-    Elab.Stx.mkNode "null" [.atom 0 0 ":", Elab.structureTermIdent name],
+    Elab.Stx.mkNode "null" [.atom 0 0 ":", domain],
     .atom 0 0 ")"]
 
-partial def Elab.structureWrapPhantomType (names : List String) (tail : Elab.Stx) :
+partial def Elab.structureWrapPhantomType (domains : List Elab.Stx) (tail : Elab.Stx) :
     Elab.Stx :=
-  match names with
+  match domains with
   | .nil => tail
-  | .cons n rest =>
+  | .cons d rest =>
     Elab.Stx.mkNode "term.depArrow" [
-      Elab.structurePhantomBinder n, .atom 0 0 "→",
+      Elab.structurePhantomBinderTy d, .atom 0 0 "→",
       Elab.structureWrapPhantomType rest tail]
 
-partial def Elab.structureWrapPhantomVal (names : List String) (body : Elab.Stx) :
+partial def Elab.structureWrapPhantomVal (domains : List Elab.Stx) (body : Elab.Stx) :
     Elab.Stx :=
-  match names with
+  match domains with
   | .nil => body
-  | .cons n rest =>
+  | .cons d rest =>
     Elab.Stx.mkNode "term.fun" [
       .atom 0 0 "fun",
-      Elab.Stx.mkNode "null" [Elab.structurePhantomBinder n],
+      Elab.Stx.mkNode "null" [Elab.structurePhantomBinderTy d],
       .atom 0 0 "=>",
       Elab.structureWrapPhantomVal rest body]
+
+partial def Elab.structurePhantomForNames (allParamNames : List String)
+    (fields : List Elab.Stx) (tyStx : Elab.Stx) (lvlOpt : Option Nat)
+    (names : List String) : Option (List Elab.Stx) :=
+  match names with
+  | .nil => .some .nil
+  | .cons n rest =>
+    let used := Text.List.any
+      (fun f => Elab.stxMentionsIdent n (Elab.Stx.arg f 4)) fields;
+    let here : Option (List Elab.Stx) :=
+      if used then .some .nil
+      else if Elab.structureIsSortTy tyStx then
+        .some (.cons (Elab.structureTermIdent n) .nil)
+      else
+        let headName := Elab.partialHeadName tyStx;
+        let isQtySize : Bool := match headName with
+          | .some h => Bool.or (Text.String.eq h "Qty") (Text.String.eq h "Size")
+          | .none => Elab.Stx.isOfKind tyStx "term.sized";
+        if isQtySize then .some .nil
+        else match lvlOpt with
+          | .some 0 => .some .nil
+          | .some _ =>
+            let argName := Elab.structureFreshName "x" allParamNames 16;
+            let sigBinder := Elab.Stx.mkNode "binder.explicit" [
+              .atom 0 0 "(",
+              Elab.Stx.mkNode "null" [Elab.Stx.mkNode "quantity" [Elab.structureNumStx 0]],
+              Elab.Stx.mkNode "null" [.ident 0 0 argName],
+              Elab.Stx.mkNode "null" [.atom 0 0 ":", tyStx],
+              .atom 0 0 ")"];
+            let eqTerm := Elab.Stx.mkNode "term.eq" [
+              Elab.structureTermIdent argName, .atom 0 0 "=",
+              Elab.structureTermIdent n];
+            let domain := Elab.Stx.mkNode "term.depSigma" [
+              sigBinder, .atom 0 0 "×", eqTerm];
+            .some (.cons domain .nil)
+          | .none => .none;
+    match here, Elab.structurePhantomForNames allParamNames fields tyStx lvlOpt rest with
+    | .some hs, .some rs => .some (List.append hs rs)
+    | _, _ => .none
+
+partial def Elab.structurePhantomDomainsGo (allParamNames : List String)
+    (fields : List Elab.Stx) (binders : List Elab.Stx) (ctx : Elab.Ctx) :
+    Elab.HostM (Option (List Elab.Stx)) :=
+  match binders with
+  | .nil => .pure (.some .nil)
+  | .cons b rest =>
+    let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
+    let tyStx := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+    Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun tr =>
+      match tr with
+      | .error _ => .pure .none
+      | .ok ty =>
+        Elab.HostM.bind (Elab.tyLevelOp ctx ty) (fun lvlOpt =>
+          match Elab.structurePhantomForNames allParamNames fields tyStx lvlOpt names with
+          | .none => .pure .none
+          | .some here =>
+            Elab.HostM.bind (Elab.structureBindNames ctx names ty) (fun cOpt =>
+              match cOpt with
+              | .none => .pure .none
+              | .some ctx1 =>
+                Elab.HostM.bind
+                  (Elab.structurePhantomDomainsGo allParamNames fields rest ctx1)
+                  (fun ro =>
+                  match ro with
+                  | .none => .pure .none
+                  | .some rdom => .pure (.some (List.append here rdom))))))
+
+def Elab.structurePhantomDomains (allParamNames : List String)
+    (fields : List Elab.Stx) (binders : List Elab.Stx) :
+    Elab.HostM (Option (List Elab.Stx)) :=
+  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+    Elab.structurePhantomDomainsGo allParamNames fields binders ctx0)
 
 partial def Elab.structureOutParamsList (binders : List Elab.Stx) : List Bool :=
   match binders with
@@ -8194,14 +8273,7 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
           let overlap := Text.List.any
             (fun p => Text.List.any (fun f => Text.String.eq p f) fieldNames)
             paramNames;
-          let paramEntries := Elab.structureParamEntries binders;
-          let phantomEntries := Text.List.filter
-            (fun pe => !(Text.List.any
-              (fun f => Elab.stxMentionsIdent pe.1 (Elab.Stx.arg f 4)) fields))
-            paramEntries;
-          let phantomOk := Text.List.all (fun pe => Elab.structureIsSortTy pe.2) phantomEntries;
-          let phantomNames := Text.List.map (fun pe => pe.1) phantomEntries;
-          if Bool.or overlap !phantomOk then .pure .false
+          if overlap then .pure .false
           else match Elab.structureTailUnitStx sigGiven sigTy with
           | .none => .pure .false
           | .some tailUnit =>
@@ -8210,16 +8282,20 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
               else Elab.structureFieldsInType binders fields;
             Elab.HostM.bind sigOkM (fun sigOk =>
             if !sigOk then .pure .false
-            else
+            else Elab.HostM.bind
+              (Elab.structurePhantomDomains paramNames fields binders) (fun domOpt =>
+            match domOpt with
+            | .none => .pure .false
+            | .some phantomDomains =>
               let fieldBinders := Text.List.map Elab.structureFieldBinder fields;
               let implicitParamBinders := Text.List.map Elab.structureImplicitBinder binders;
               let emptyFields := Text.List.isEmpty fields;
               let tailTypeBase := if emptyFields then tailUnit
                 else Elab.structureMarkerPiStx tailUnit;
-              let tailType := Elab.structureWrapPhantomType phantomNames tailTypeBase;
+              let tailType := Elab.structureWrapPhantomType phantomDomains tailTypeBase;
               let tailValBase := if emptyFields then Elab.structureUnitValStx
                 else Elab.structureTailLambdaStx;
-              let tailVal := Elab.structureWrapPhantomVal phantomNames tailValBase;
+              let tailVal := Elab.structureWrapPhantomVal phantomDomains tailValBase;
               let sigmaBody := Elab.structureSigmaBody fields tailType;
               let sapp := Elab.structureAppStx rawName paramNames;
               let mkBinders := List.append implicitParamBinders fieldBinders;
@@ -8260,7 +8336,7 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
                                       let deriv := Elab.Stx.arg cmd 7;
                                       let classes := Elab.Stx.args (Elab.Stx.arg deriv 1);
                                       Elab.HostM.bind (Elab.elabDerivingClasses fullName classes)
-                                        (fun _ => .pure .true))))))))))
+                                        (fun _ => .pure .true)))))))))))
 
 partial def Elab.elabSimpleStructure (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleTypeCommand .false cmd
