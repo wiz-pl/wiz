@@ -4059,38 +4059,45 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
             | _, _ => .pure ();
           Elab.HostM.bind addCandidate (fun _ =>
           if fallback then .pure .false
-          else if Elab.Stx.isMissing d.tyStx then
-            match valStxOpt with
-            | .none => .pure .false
-            | .some valStx =>
-              Elab.HostM.bind (Elab.checkTmResultOp ctx valStx) (fun r =>
-                match r with
-                | .error msg =>
-                  Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
-                | .ok p =>
-                  Elab.HostM.bind (Elab.declareDefInferredOp ctx fullName p.1 p.2)
-                    (fun _ => .pure .true))
-          else
-            let typeStx := if hasBinders
-              then Elab.Stx.mkNode "term.forall"
-                [.atom 0 0 "forall", d.binders, .atom 0 0 ",", d.tyStx]
-              else d.tyStx;
-            Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStx) (fun tr =>
-              match tr with
-              | .error msg =>
-                Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
-              | .ok ty =>
+          else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+            match existing with
+            | .some _ =>
+              Elab.reportErrorHandled
+                (String.append "'" (String.append fullName "' has already been declared"))
+            | .none =>
+              if Elab.Stx.isMissing d.tyStx then
                 match valStxOpt with
+                | .none => .pure .false
                 | .some valStx =>
-                  Elab.HostM.bind (Elab.elabTmResultOp ctx valStx ty) (fun vr =>
-                    match vr with
+                  Elab.HostM.bind (Elab.checkTmResultOp ctx valStx) (fun r =>
+                    match r with
                     | .error msg =>
                       Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
-                    | .ok tm =>
-                      Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm)
+                    | .ok p =>
+                      Elab.HostM.bind (Elab.declareDefInferredOp ctx fullName p.1 p.2)
                         (fun _ => .pure .true))
-                | .none =>
-                  Elab.HostM.bind (Elab.declareAxiomOp ctx fullName ty) (fun _ => .pure .true))))))
+              else
+                let typeStx := if hasBinders
+                  then Elab.Stx.mkNode "term.forall"
+                    [.atom 0 0 "forall", d.binders, .atom 0 0 ",", d.tyStx]
+                  else d.tyStx;
+                Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStx) (fun tr =>
+                  match tr with
+                  | .error msg =>
+                    Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                  | .ok ty =>
+                    match valStxOpt with
+                    | .some valStx =>
+                      Elab.HostM.bind (Elab.elabTmResultOp ctx valStx ty) (fun vr =>
+                        match vr with
+                        | .error msg =>
+                          Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                        | .ok tm =>
+                          Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm)
+                            (fun _ => .pure .true))
+                    | .none =>
+                      Elab.HostM.bind (Elab.declareAxiomOp ctx fullName ty)
+                        (fun _ => .pure .true)))))))
 
 /-- Elaborate a `private` wrapper around a simple `def`/`axiom` in Wiz: after the
 declaration is added, mark it private to the current module (renaming it in a module).
