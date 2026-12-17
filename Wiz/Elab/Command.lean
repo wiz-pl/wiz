@@ -2540,6 +2540,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 129 => some ("recordLocalInstance", 1)
   | 130 => some ("declNames", 1)
   | 131 => some ("addMatchPatCandidate", 4)
+  | 132 => some ("freshScope", 1)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3387,8 +3388,8 @@ def encodeHandler (p : Name × Name) : RVal :=
 def encodeMacroView (r : MacroRule) : RVal :=
   HostMFfi.mkStruct [
     Wiz.Elab.encodeString r.kind,
-    Elab.encodeSyntax r.pattern,
-    Elab.encodeSyntax r.template,
+    HostMFfi.encodeStx r.pattern,
+    HostMFfi.encodeStx r.template,
     Elab.encodeList (r.vars.map Wiz.Elab.encodeString)
   ]
 
@@ -5014,6 +5015,11 @@ partial def runGo (cb : HostCallbacks R)
           matchPatDefs := (name, params, body) :: ctx.base.matchPatDefs }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 132 => do
+        let scope := ctx.base.nextScope
+        let base := { ctx.base with nextScope := scope + 1 }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff]! (.nat scope))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

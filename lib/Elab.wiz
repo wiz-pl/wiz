@@ -346,11 +346,12 @@ structure Elab.Binder where
   isLet : Bool
   ty : Syntax
 
-/-- One syntax-rule macro in scope, as `lookupMacroRules` reports it. -/
+/-- One syntax-rule macro in scope, as `lookupMacroRules` reports it: the pattern and
+template carry source positions so Wiz-side expansion preserves them. -/
 structure Elab.MacroView where
   kind : String
-  pattern : Syntax
-  template : Syntax
+  pattern : Elab.Stx
+  template : Elab.Stx
   vars : List String
 
 /-- A Wiz-function handler registry: `attribute [macro …]`/command macros, derivers,
@@ -747,6 +748,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | declNames {r : Elab.Res} (k : List String → Elab.HostMRes r) : Elab.HostMRes r
   | addMatchPatCandidate {r : Elab.Res} (name : String) (binders body : Elab.Stx)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | freshScope {r : Elab.Res} (k : Nat → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -904,6 +906,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .declNames k => .declNames (fun ns => Elab.HostMRes.bind (k ns) f)
   | .addMatchPatCandidate name binders body k =>
     .addMatchPatCandidate name binders body (fun u => Elab.HostMRes.bind (k u) f)
+  | .freshScope k => .freshScope (fun n => Elab.HostMRes.bind (k n) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1213,6 +1216,8 @@ inductive Elab.HostM (A : Type) where
   | declNames (k : List String → Elab.HostM A)
   /-- Record a constructor-shaped definition as a `[match_pattern]` candidate. -/
   | addMatchPatCandidate (name : String) (binders body : Elab.Stx) (k : Unit → Elab.HostM A)
+  /-- Allocate one fresh macro scope (the old next-scope counter, incremented by one). -/
+  | freshScope (k : Nat → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1369,6 +1374,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .declNames k => .declNames (fun ns => Elab.HostM.bind (k ns) f)
   | .addMatchPatCandidate name binders body k =>
     .addMatchPatCandidate name binders body (fun u => Elab.HostM.bind (k u) f)
+  | .freshScope k => .freshScope (fun n => Elab.HostM.bind (k n) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1519,6 +1525,7 @@ structure Elab.Host (M : Type → Type) where
   recordLocalInstance : M Unit
   declNames : M (List String)
   addMatchPatCandidate : String → Elab.Stx → Elab.Stx → M Unit
+  freshScope : M Nat
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1657,6 +1664,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (Elab.HostM.recordLocalInstance (fun _ => .pure ()))
     (.declNames (fun ns => .pure ns))
     (fun name binders body => .addMatchPatCandidate name binders body (fun _ => .pure ()))
+    (.freshScope (fun n => .pure n))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1850,6 +1858,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .declNames k => .declNames (fun ns => Elab.hostMOfRes (k ns))
   | .addMatchPatCandidate name binders body k =>
     .addMatchPatCandidate name binders body (fun u => Elab.hostMOfRes (k u))
+  | .freshScope k => .freshScope (fun n => Elab.hostMOfRes (k n))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -1997,6 +2006,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .recordLocalInstance _ => .none
   | .declNames _ => .none
   | .addMatchPatCandidate _ _ _ _ => .none
+  | .freshScope _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2484,6 +2494,10 @@ def Elab.declNamesOp : Elab.HostM (List String) :=
 /-- `addMatchPatCandidate` as a `HostM` value. -/
 def Elab.addMatchPatCandidateOp (name : String) (binders body : Elab.Stx) : Elab.HostM Unit :=
   .addMatchPatCandidate name binders body (fun _ => .pure ())
+
+/-- `freshScope` as a `HostM` value. -/
+def Elab.freshScopeOp : Elab.HostM Nat :=
+  .freshScope (fun n => .pure n)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -4906,6 +4920,130 @@ def Elab.elabSimplePrivate (cmd : Elab.Stx) : Elab.HostM Bool :=
                       (fun _ => .pure .true)
                   | .none => .pure .true))))
 
+/-- The antiquotation name of a macro pattern node (`$x`), if it is one. -/
+def Elab.macroAntiquotNameOpt (s : Elab.Stx) : Option String :=
+  match s with
+  | .node _ _ "antiquot" args =>
+    match Elab.Stx.nth (Elab.StxList.toList args) 1 with
+    | .ident _ _ n => .some n
+    | _ => .none
+  | _ => .none
+
+def Elab.stringListHas (n : String) (xs : List String) : Bool :=
+  Text.List.any (fun x => Text.String.eq x n) xs
+
+def Elab.bindLookup (binds : List (String × Elab.Stx)) (x : String) : Option Elab.Stx :=
+  match binds with
+  | .nil => .none
+  | .cons p rest =>
+    if Text.String.eq p.1 x then .some p.2 else Elab.bindLookup rest x
+
+mutual
+partial def Elab.matchMacroPattern (pat stx : Elab.Stx)
+    (acc : List (String × Elab.Stx)) : Option (List (String × Elab.Stx)) :=
+  match Elab.macroAntiquotNameOpt pat with
+  | .some x => .some (.cons (x, stx) acc)
+  | .none =>
+    match pat with
+    | .node _ _ k _ =>
+      match stx with
+      | .node _ _ k2 _ =>
+        if Text.String.eq k k2 then
+          Elab.matchMacroPatternArgs (Elab.Stx.args pat) (Elab.Stx.args stx) acc
+        else .none
+      | _ => .none
+    | .atom _ _ v =>
+      match stx with
+      | .atom _ _ v2 => if Text.String.eq v v2 then .some acc else .none
+      | _ => .none
+    | .ident _ _ n =>
+      match stx with
+      | .ident _ _ n2 => if Text.String.eq n n2 then .some acc else .none
+      | _ => .none
+    | .missing => match stx with | .missing => .some acc | _ => .none
+
+partial def Elab.matchMacroPatternArgs (ps ss : List Elab.Stx) (acc : List (String × Elab.Stx)) :
+    Option (List (String × Elab.Stx)) :=
+  match ps, ss with
+  | .nil, .nil => .some acc
+  | .cons p ps, .cons s ss =>
+    match Elab.matchMacroPattern p s acc with
+    | .some acc1 => Elab.matchMacroPatternArgs ps ss acc1
+    | .none => .none
+  | _, _ => .none
+end
+
+def Elab.macroUnscopedParent (k : String) : Bool :=
+  Bool.or (Text.String.eq k "term.dotIdent")
+    (Bool.or (Text.String.eq k "term.field")
+      (Bool.or (Text.String.eq k "level.param")
+        (Text.String.eq k "term.syntheticHole")))
+
+def Elab.macroScopeName (n : String) (scope : Nat) : String :=
+  String.append n (String.append "✝" (Text.Nat.repr scope))
+
+mutual
+partial def Elab.instantiateMacro (binds : List (String × Elab.Stx)) (vars : List String)
+    (scope : Nat) (parent : String) (t : Elab.Stx) : Elab.Stx :=
+  match Elab.macroAntiquotNameOpt t with
+  | .some x =>
+    match Elab.bindLookup binds x with
+    | .some v => v
+    | .none => t
+  | .none =>
+    match t with
+    | .node s e k as =>
+      if Text.String.eq k "term.ident" then
+        match Elab.StxList.toList as with
+        | .cons (.ident is ie n) .nil =>
+          if Elab.stringListHas n vars then
+            match Elab.bindLookup binds n with
+            | .some v => v
+            | .none => t
+          else
+            let child := Elab.instantiateMacro binds vars scope "term.ident" (.ident is ie n);
+            .node s e k (.cons child .nil)
+        | _ =>
+          .node s e k (Elab.instantiateMacroArgs binds vars scope k as)
+      else
+        .node s e k (Elab.instantiateMacroArgs binds vars scope k as)
+    | .ident s e n =>
+      if Elab.stringListHas n vars then
+        match Elab.bindLookup binds n with
+        | .some v => v
+        | .none => t
+      else if Bool.or (Elab.macroUnscopedParent parent) (Text.String.contains n ".") then t
+      else .ident s e (Elab.macroScopeName n scope)
+    | _ => t
+
+partial def Elab.instantiateMacroArgs (binds : List (String × Elab.Stx)) (vars : List String)
+    (scope : Nat) (parent : String) : Elab.StxList → Elab.StxList
+  | .nil => .nil
+  | .cons x rest =>
+    .cons (Elab.instantiateMacro binds vars scope parent x)
+      (Elab.instantiateMacroArgs binds vars scope parent rest)
+end
+
+/-- Expand `stx` with the first matching Wiz-side syntax-rule macro (if any), allocating
+one fresh macro scope for the template. This moves syntax-rule expansion out of the
+host's `expandCommandStx`; command and procedural macros still use the host fallback. -/
+partial def Elab.expandMacroRules (rules : List Elab.MacroView) (stx : Elab.Stx) :
+    Elab.HostM (Option Elab.Stx) :=
+  match rules with
+  | .nil => .pure .none
+  | .cons r rest =>
+    if Text.String.eq r.kind (Elab.Stx.kind stx) then
+      match Elab.matchMacroPattern r.pattern stx .nil with
+      | .some binds =>
+        Elab.HostM.bind Elab.freshScopeOp (fun scope =>
+          .pure (.some (Elab.instantiateMacro binds r.vars scope "" r.template)))
+      | .none => Elab.expandMacroRules rest stx
+    else Elab.expandMacroRules rest stx
+
+def Elab.expandCommandMacroRule (stx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
+  Elab.HostM.bind (Elab.lookupMacroRulesOp (Elab.Stx.kind stx)) (fun rules =>
+    Elab.expandMacroRules rules stx)
+
 /-- Submit every remaining core declaration of a stream in order through the
 `declareCore` primitive, pulling one declaration per request. -/
 partial def Elab.declareCores (s : Elab.CoreDeclStream) : Elab.HostM Unit :=
@@ -5499,8 +5637,10 @@ def Elab.elabSimplePrivateLegacy (cmd : Elab.Stx) : Elab.HostM Bool :=
               (fun _ => .pure .true))))
 
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
-inductive/coinductive block, etc.) through the core declaration primitive. -/
-def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
+inductive/coinductive block, etc.) through the core declaration primitive. Syntax-rule
+macros are expanded in Wiz before falling back to the host, and their output re-enters
+the Wiz command loop. -/
+partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
   Elab.HostM.bind (Elab.elabSimpleSetOption stx) (fun handled =>
     match handled with
     | .true => .pure ()
@@ -5632,7 +5772,11 @@ def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                   Elab.HostM.bind (Elab.elabSimpleImportRejected stx) (fun handled =>
                                                                                     match handled with
                                                                                     | .true => .pure ()
-                                                                                    | .false => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))
+                                                                                    | .false =>
+                                                                                      Elab.HostM.bind (Elab.expandCommandMacroRule stx) (fun expanded =>
+                                                                                        match expanded with
+                                                                                        | .some stx' => Elab.elabCommand stx'
+                                                                                        | .none => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=
