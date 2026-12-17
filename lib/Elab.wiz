@@ -8384,6 +8384,196 @@ def Elab.structureFieldsInType (binders : List Elab.Stx) (fs : List Elab.Stx) :
       | .none => .pure .false
       | .some ctx => Elab.structureFieldsInTypeAt ctx fs))
 
+structure Elab.PartialMemberPlan where
+  rawName : String
+  binders : Elab.Stx
+  tyStx : Elab.Stx
+  valStx : Elab.Stx
+  defaultStx : Option Elab.Stx
+  levels : List String
+
+structure Elab.PartialMember where
+  rawName : String
+  fullName : String
+  binders : Elab.Stx
+  tyStx : Elab.Stx
+  valStx : Elab.Stx
+  defaultStx : Option Elab.Stx
+  levels : List String
+
+inductive Elab.PartialStageResult where
+  | done
+  | failed
+  | fallback
+
+partial def Elab.parsePartialMemberPlans (members : List Elab.Stx)
+    (seen : List String) : Option (List Elab.PartialMemberPlan) :=
+  match members with
+  | .nil => .some .nil
+  | .cons d rest =>
+    if !(Elab.Stx.isOfKind d "command.partial") then .none
+    else
+      let inner := Elab.Stx.arg d 2;
+      let opt := Elab.Stx.arg d 1;
+      let wNode := Elab.Stx.arg opt 3;
+      let defaultStx : Option Elab.Stx :=
+        if Elab.Stx.isMissing wNode then .none else .some wNode;
+      let innerOk := Elab.Stx.isOfKind inner "command.def";
+      let genericOk : Bool := match defaultStx with
+        | .some w => !(Elab.Stx.isOfKind w "term.nativeRefl")
+        | .none => .true;
+      if Bool.or !innerOk !genericOk then .none
+      else match Elab.SimpleDecl.ofStx inner with
+      | .none => .none
+      | .some d =>
+        match d.valStx with
+        | .none => .none
+        | .some vStx =>
+          if Elab.Stx.isMissing d.tyStx then .none
+          else if Elab.Stx.isOfKind vStx "term.nativeRefl" then .none
+          else if Text.List.any (fun n => Text.String.eq n d.name) seen then .none
+          else
+            let plan := Elab.PartialMemberPlan.mk d.name d.binders d.tyStx vStx
+              defaultStx d.levels;
+            match Elab.parsePartialMemberPlans rest (.cons d.name seen) with
+            | .none => .none
+            | .some rs => .some (.cons plan rs)
+
+partial def Elab.qualifyPartialMembers (plans : List Elab.PartialMemberPlan)
+    (seen : List String) : Elab.HostM (Option (List Elab.PartialMember)) :=
+  match plans with
+  | .nil => .pure (.some .nil)
+  | .cons p rest =>
+    Elab.HostM.bind (Elab.qualifyDeclName p.rawName) (fun fullName =>
+      if Text.List.any (fun n => Text.String.eq n fullName) seen then .pure .none
+      else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+        match existing with
+        | .some _ => .pure .none
+        | .none =>
+          Elab.HostM.bind
+            (Elab.qualifyPartialMembers rest (.cons fullName seen)) (fun ro =>
+            match ro with
+            | .none => .pure .none
+            | .some rs => .pure (.some (.cons
+                (Elab.PartialMember.mk p.rawName fullName p.binders p.tyStx
+                  p.valStx p.defaultStx p.levels) rs)))))
+
+partial def Elab.elabMutualSigs (members : List Elab.PartialMember) :
+    Elab.HostM Elab.PartialStageResult :=
+  match members with
+  | .nil => .pure .done
+  | .cons m rest =>
+    Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+      Elab.HostM.bind (Elab.withLevels ctx0 m.levels) (fun ctx =>
+        let typeStx := Elab.wrapBindersForall m.binders m.tyStx;
+        Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStx) (fun tr =>
+          match tr with
+          | .error msg =>
+            Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .failed)
+          | .ok ty =>
+            let explicit : Bool := match m.defaultStx with
+              | .some _ => .true
+              | .none => .false;
+            let wSrcM : Elab.HostM (Option Elab.Stx) :=
+              match m.defaultStx with
+              | .some w => .pure (.some w)
+              | .none =>
+                Elab.HostM.bind (Elab.partialWitnessFull m.binders m.tyStx) (fun wo =>
+                  match wo with
+                  | .some w => .pure (.some w)
+                  | .none =>
+                    Elab.partialWitnessFromTy ctx m.binders m.tyStx ty);
+            Elab.HostM.bind wSrcM (fun wOpt =>
+              match wOpt with
+              | .none => .pure .fallback
+              | .some wStx =>
+                Elab.HostM.bind (Elab.elabTmCheckedOp ctx wStx ty) (fun wor =>
+                  match wor with
+                  | .none => .pure .fallback
+                  | .some wr =>
+                    match wr with
+                    | .error msg =>
+                      if explicit then
+                        Elab.HostM.bind (Elab.reportOp .error msg)
+                          (fun _ => .pure .failed)
+                      else .pure .fallback
+                    | .ok witness =>
+                      Elab.HostM.bind
+                        (Elab.declarePartialSigOp ctx m.fullName ty witness .true)
+                        (fun err =>
+                        match err with
+                        | .some msg =>
+                          Elab.HostM.bind (Elab.reportOp .error msg)
+                            (fun _ => .pure .failed)
+                        | .none => Elab.elabMutualSigs rest))))))
+
+partial def Elab.elabMutualBodies (members : List Elab.PartialMember) :
+    Elab.HostM Elab.PartialStageResult :=
+  match members with
+  | .nil => .pure .done
+  | .cons m rest =>
+    Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+      Elab.HostM.bind (Elab.withLevels ctx0 m.levels) (fun ctx =>
+        let typeStx := Elab.wrapBindersForall m.binders m.tyStx;
+        Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStx) (fun tr =>
+          match tr with
+          | .error msg =>
+            Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .failed)
+          | .ok ty =>
+            let bodyStx := Elab.wrapBindersFun m.binders m.valStx;
+            Elab.HostM.bind (Elab.elabTmCheckedOp ctx bodyStx ty) (fun bor =>
+              match bor with
+              | .none => .pure .fallback
+              | .some br =>
+                match br with
+                | .error msg =>
+                  Elab.HostM.bind (Elab.reportOp .error msg)
+                    (fun _ => .pure .failed)
+                | .ok body =>
+                  Elab.HostM.bind (Elab.declarePartialImplOp ctx m.fullName ty body)
+                    (fun err =>
+                    match err with
+                    | .some msg =>
+                      Elab.HostM.bind (Elab.reportOp .error msg)
+                        (fun _ => .pure .failed)
+                    | .none => Elab.elabMutualBodies rest)))))
+
+partial def Elab.elabSimpleMutualPartial (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.mutual") then .pure .false
+  else match Elab.parsePartialMemberPlans (Elab.Stx.args (Elab.Stx.arg cmd 1)) .nil with
+    | .none => .pure .false
+    | .some plans =>
+      Elab.HostM.bind (Elab.qualifyPartialMembers plans .nil) (fun mo =>
+        match mo with
+        | .none => .pure .false
+        | .some members =>
+          let defaultsClean := Text.List.all (fun m =>
+            match m.defaultStx with
+            | .none => .true
+            | .some w => !(Text.List.any (fun q =>
+                Bool.or (Elab.stxMentionsIdent q.rawName w)
+                  (Elab.stxMentionsIdent q.fullName w)) members)) members;
+          if !defaultsClean then .pure .false
+          else Elab.HostM.bind Elab.saveStateOp (fun snap =>
+            Elab.HostM.bind (Elab.elabMutualSigs members) (fun sr =>
+              match sr with
+              | .fallback =>
+                Elab.HostM.bind (Elab.restoreStateOp snap)
+                  (fun _ => .pure .false)
+              | .failed =>
+                Elab.HostM.bind (Elab.restoreStateOp snap)
+                  (fun _ => .pure .true)
+              | .done =>
+                Elab.HostM.bind (Elab.elabMutualBodies members) (fun br =>
+                  match br with
+                  | .fallback =>
+                    Elab.HostM.bind (Elab.restoreStateOp snap)
+                      (fun _ => .pure .false)
+                  | .failed =>
+                    Elab.HostM.bind (Elab.restoreStateOp snap)
+                      (fun _ => .pure .true)
+                  | .done => .pure .true))))
+
 mutual
 /-- Elaborate a `sealed inductive` wrapper in Wiz: declare the private seal axiom,
 register its builtin key, and elaborate the inner inductive command. -/
@@ -8758,6 +8948,10 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                               match handled with
                                                                               | .true => .pure ()
                                                                               | .false =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleMutualPartial stx) (fun handled =>
+                                                                              match handled with
+                                                                              | .true => .pure ()
+                                                                              | .false =>
                                                                               Elab.HostM.bind (Elab.elabSimpleCStructLoop stx) (fun handled =>
                                                                               match handled with
                                                                               | .true => .pure ()
@@ -8794,7 +8988,7 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                             if handled then .pure ()
                                                                                             else Elab.HostM.bind (Elab.elabSimpleProcMacro stx) (fun handled2 =>
                                                                                               if handled2 then .pure ()
-                                                                                              else Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))))))))))))
+                                                                                              else Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))))))))))))))
 
 partial def Elab.elabSimpleTestCommands (cmd : Elab.Stx) : Elab.HostM Bool :=
   if Text.List.any (fun k => Elab.Stx.isOfKind cmd k)
