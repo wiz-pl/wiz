@@ -4369,6 +4369,77 @@ def Elab.partialArrowBinder (dom : Elab.Stx) : Elab.Stx :=
      Elab.Stx.mkNode "null" [(.atom 0 0 ":"), dom],
      (.atom 0 0 ")")]
 
+mutual
+partial def Elab.syntaxToStx (s : Syntax) : Elab.Stx :=
+  match s with
+  | .missing => .missing
+  | .atom v => .atom 0 0 v
+  | .ident v => .ident 0 0 v
+  | .node k as => .node 0 0 k (Elab.syntaxArgsToStx as)
+
+partial def Elab.syntaxArgsToStx : SyntaxF .false → Elab.StxList
+  | .nil => .nil
+  | .cons x xs => .cons (Elab.syntaxToStx x) (Elab.syntaxArgsToStx xs)
+end
+
+def Elab.partialCtorFullName (iv : IndView) (cname : String) : String :=
+  match Text.String.splitOn cname "." with
+  | .cons _ (.cons _ _) => cname
+  | _ => String.append (IndView.name iv) (String.append "." cname)
+
+partial def Elab.partialFieldsExplicit : List FieldView → Bool
+  | .nil => Bool.true
+  | .cons f rest =>
+    match FieldView.kind f with
+    | .default => Elab.partialFieldsExplicit rest
+    | _ => Bool.false
+
+mutual
+partial def Elab.partialFieldWitnesses (fuel : Nat) (fs : List FieldView) :
+    Elab.HostM (Option (List Elab.Stx)) :=
+  match fs with
+  | .nil => .pure (.some .nil)
+  | .cons f rest =>
+    Elab.HostM.bind
+      (Elab.partialWitnessGo fuel (Elab.syntaxToStx (FieldView.type f))) (fun wo =>
+        match wo with
+        | .none => .pure .none
+        | .some w =>
+          Elab.HostM.bind (Elab.partialFieldWitnesses fuel rest) (fun ro =>
+            match ro with
+            | .none => .pure .none
+            | .some rs => .pure (.some (.cons w rs))))
+
+partial def Elab.partialCtorFieldsWitness (fuel : Nat) (iv : IndView)
+    (ctors : List CtorView) : Elab.HostM (Option Elab.Stx) :=
+  match ctors with
+  | .nil => .pure .none
+  | .cons c rest =>
+    let ok := match CtorView.indices c with
+      | .nil => Elab.partialFieldsExplicit (CtorView.fields c)
+      | .cons _ _ => Bool.false;
+    let tryThis : Elab.HostM (Option Elab.Stx) :=
+      if !ok then .pure .none
+      else match CtorView.fields c with
+        | .nil => .pure .none
+        | .cons _ _ =>
+          Elab.HostM.bind (Elab.partialFieldWitnesses (Nat.pred fuel) (CtorView.fields c))
+            (fun argsOpt =>
+              match argsOpt with
+              | .none => .pure .none
+              | .some args =>
+                let ctorNode := Elab.Stx.mkNode "term.ident"
+                  [.ident 0 0 (Elab.partialCtorFullName iv (CtorView.name c))];
+                let app := match args with
+                  | .nil => ctorNode
+                  | .cons _ _ => Elab.Stx.mkNode "term.app"
+                      [ctorNode, Elab.Stx.mkNode "null" args];
+                .pure (.some app));
+    Elab.HostM.bind tryThis (fun o =>
+      match o with
+      | .some w => .pure (.some w)
+      | .none => Elab.partialCtorFieldsWitness fuel iv rest)
+
 partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
     Elab.HostM (Option Elab.Stx) :=
   if Nat.beq fuel 0 then .pure .none
@@ -4446,12 +4517,11 @@ partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
           | .none => .pure .none
           | .some iv =>
             match Elab.partialZeroCtor (IndView.ctors iv) with
-            | .none => .pure .none
             | .some cname =>
-              let fullCtor := match Text.String.splitOn cname "." with
-                | .cons _ (.cons _ _) => cname
-                | _ => String.append (IndView.name iv) (String.append "." cname);
-              .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 fullCtor]))))
+              let fullCtor := Elab.partialCtorFullName iv cname;
+              .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 fullCtor]))
+            | .none => Elab.partialCtorFieldsWitness (Nat.pred fuel) iv (IndView.ctors iv)))
+end
 
 def Elab.partialWitnessStx (tyStx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
   Elab.partialWitnessGo 16 tyStx
