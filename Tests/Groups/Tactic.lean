@@ -5761,11 +5761,13 @@ def checkWizCommandMacroRejected : IO Unit := do
 variables matching the trailing binders, elaborating it as a plain definition. -/
 def checkWizDefEqnsCommand : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (c1 c2 c3 c4 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "inductive Probe.Box where\n  | none\n  | some (n : Nat)\n" ++
+    "def reader (c1 c2 c3 c4 c5 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
     "  Elab.elabCommand c2;\n" ++
     "  Elab.elabCommand c3;\n" ++
     "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -5792,11 +5794,13 @@ def checkWizDefEqnsCommand : IO Unit := do
   let c2 ← parse "def Probe.id2 {A : Type} (x : A) : A | x => x"
   let c3 ← parse "def Probe.second (a b : Nat) : Nat | a, b => b"
   let c4 ← parse "def Probe.fn : Nat -> Nat | n => n"
+  let c5 ← parse "def Probe.unbox (b : Probe.Box) : Nat | .none => 0 | .some n => n"
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f c1
   let f := Wiz.apply code f c2
   let f := Wiz.apply code f c3
   let f := Wiz.apply code f c4
+  let f := Wiz.apply code f c5
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
@@ -5808,6 +5812,7 @@ def checkWizDefEqnsCommand : IO Unit := do
       check (hs.base.globals.contains "Probe.id2") "defEqns Probe.id2 missing"
       check (hs.base.globals.contains "Probe.second") "defEqns Probe.second missing"
       check (hs.base.globals.contains "Probe.fn") "defEqns Probe.fn missing"
+      check (hs.base.globals.contains "Probe.unbox") "defEqns Probe.unbox missing"
     | _ => throw (IO.userError s!"wiz defEqns reader returned {v.tag?} (expected Nat 1)")
 
 def tacticGroup : Group where
