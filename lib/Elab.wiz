@@ -473,6 +473,16 @@ structure Elab.PiView where
   next : Elab.Ctx
   cod : Elab.Ty next
 
+/-- One Σ-telescope step: domain in base context, binder erased flag, codomain in
+the extended context. -/
+structure Elab.SigmaView where
+  base : Elab.Ctx
+  dom : Elab.Ty base
+  name : String
+  erased : Bool
+  next : Elab.Ctx
+  cod : Elab.Ty next
+
 /-- A type together with the context it belongs to. -/
 structure Elab.TyAt where
   ctx : Elab.Ctx
@@ -816,6 +826,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (body : Elab.Tm ty) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | lookupCandidates {r : Elab.Res} (head : String)
       (k : List String → Elab.HostMRes r) : Elab.HostMRes r
+  | tySigmaView {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+      (k : Option Elab.SigmaView → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -1013,6 +1025,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
     .declarePartialImpl ctx name ty body (fun e => Elab.HostMRes.bind (k e) f)
   | .lookupCandidates head k =>
     .lookupCandidates head (fun ns => Elab.HostMRes.bind (k ns) f)
+  | .tySigmaView ctx ty k =>
+    .tySigmaView ctx ty (fun o => Elab.HostMRes.bind (k o) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1381,6 +1395,9 @@ inductive Elab.HostM (A : Type) where
       (body : Elab.Tm ty) (k : Option String → Elab.HostM A)
   /-- Declaration names whose type's conclusion head is `head`, constructors first. -/
   | lookupCandidates (head : String) (k : List String → Elab.HostM A)
+  /-- Peel one Σ binder from a type. -/
+  | tySigmaView (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+      (k : Option Elab.SigmaView → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1577,6 +1594,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
     .declarePartialImpl ctx name ty body (fun e => Elab.HostM.bind (k e) f)
   | .lookupCandidates head k =>
     .lookupCandidates head (fun ns => Elab.HostM.bind (k ns) f)
+  | .tySigmaView ctx ty k =>
+    .tySigmaView ctx ty (fun o => Elab.HostM.bind (k o) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
@@ -1754,6 +1773,7 @@ structure Elab.Host (M : Type → Type) where
   declarePartialImpl : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty →
     M (Option String)
   lookupCandidates : String → M (List String)
+  tySigmaView : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Elab.SigmaView)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1921,6 +1941,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx name ty body =>
       .declarePartialImpl ctx name ty body (fun e => .pure e))
     (fun head => .lookupCandidates head (fun ns => .pure ns))
+    (fun ctx ty => .tySigmaView ctx ty (fun o => .pure o))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2154,6 +2175,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
     .declarePartialImpl ctx name ty body (fun e => Elab.hostMOfRes (k e))
   | .lookupCandidates head k =>
     .lookupCandidates head (fun ns => Elab.hostMOfRes (k ns))
+  | .tySigmaView ctx ty k =>
+    .tySigmaView ctx ty (fun o => Elab.hostMOfRes (k o))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2325,6 +2348,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .declarePartialSig _ _ _ _ _ _ => .none
   | .declarePartialImpl _ _ _ _ _ => .none
   | .lookupCandidates _ _ => .none
+  | .tySigmaView _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2932,6 +2956,11 @@ def Elab.declarePartialImplOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx
 /-- Declaration candidates by the head of their type's conclusion. -/
 def Elab.lookupCandidatesOp (head : String) : Elab.HostM (List String) :=
   .lookupCandidates head (fun ns => .pure ns)
+
+/-- `tySigmaView` as a `HostM` value: peel one Σ binder from a type. -/
+def Elab.tySigmaViewOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) :
+    Elab.HostM (Option Elab.SigmaView) :=
+  .tySigmaView ctx ty (fun o => .pure o)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -4848,6 +4877,18 @@ def Elab.partialWitnessCoreInd (hyps : List (String × Elab.Stx))
             | .none => .pure .none
             | .some w => .pure (.some w)))
 
+partial def Elab.partialWitnessTryCandidates (ctx : Elab.Ctx) (binders : Elab.Stx)
+    (ty : Elab.Ty ctx) (cands : List String) : Elab.HostM (Option Elab.Stx) :=
+  match cands with
+  | .nil => .pure .none
+  | .cons n rest =>
+    let w := Elab.wrapBindersFun binders
+      (Elab.Stx.mkNode "term.ident" [.ident 0 0 n]);
+    Elab.HostM.bind (Elab.elabTmOptOp ctx w ty) (fun topt =>
+      match topt with
+      | .some _ => .pure (.some w)
+      | .none => Elab.partialWitnessTryCandidates ctx binders ty rest)
+
 partial def Elab.partialWitnessTyCore (ctx : Elab.Ctx)
     (hyps : List (String × Elab.Stx)) (tyArgs : List Elab.Stx)
     (ty : Elab.Ty ctx) (fuel : Nat) :
@@ -4866,35 +4907,56 @@ partial def Elab.partialWitnessTyCore (ctx : Elab.Ctx)
               .pure (.some (Elab.Stx.mkNode "term.fun"
                 [.atom 0 0 "fun", b, .atom 0 0 "=>", w])))
       | .none =>
-        Elab.HostM.bind (Elab.tySortLevelOp ctx ty') (fun sortOpt =>
-          match sortOpt with
-          | .some n =>
-            if Nat.beq n 0 then
-              .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "True"]))
-            else if Nat.beq n 1 then
-              .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "Unit"]))
-            else .pure .none
+        Elab.HostM.bind (Elab.tySigmaViewOp ctx ty') (fun sigOpt =>
+          match sigOpt with
+          | .some sv =>
+            Elab.HostM.bind
+              (Elab.partialWitnessTyCore sv.base hyps tyArgs sv.dom (Nat.pred fuel))
+              (fun wao =>
+              match wao with
+              | .none => .pure .none
+              | .some wa =>
+                Elab.HostM.bind
+                  (Elab.partialWitnessTyCore sv.next hyps tyArgs sv.cod (Nat.pred fuel))
+                  (fun wbo =>
+                  match wbo with
+                  | .none => .pure .none
+                  | .some wb =>
+                    .pure (.some (Elab.Stx.mkNode "term.tuple"
+                      [(.atom 0 0 "("), wa, (.atom 0 0 ","),
+                       (Elab.Stx.mkNode "null" [wb]), (.atom 0 0 ")")]))))
           | .none =>
-            Elab.HostM.bind (Elab.tyHeadOp ctx ty') (fun head =>
-              match head with
-              | .unit =>
-                let w := Elab.Stx.mkNode "term.unitVal" [(.atom 0 0 "("), (.atom 0 0 ")")];
-                .pure (.some w)
-              | .const cname _ => Elab.partialWitnessCoreInd hyps tyArgs cname fuel
-              | .mu cname => Elab.partialWitnessCoreInd hyps tyArgs cname fuel
-              | _ => .pure .none))))
-
-partial def Elab.partialWitnessTryCandidates (ctx : Elab.Ctx) (binders : Elab.Stx)
-    (ty : Elab.Ty ctx) (cands : List String) : Elab.HostM (Option Elab.Stx) :=
-  match cands with
-  | .nil => .pure .none
-  | .cons n rest =>
-    let w := Elab.wrapBindersFun binders
-      (Elab.Stx.mkNode "term.ident" [.ident 0 0 n]);
-    Elab.HostM.bind (Elab.elabTmOptOp ctx w ty) (fun topt =>
-      match topt with
-      | .some _ => .pure (.some w)
-      | .none => Elab.partialWitnessTryCandidates ctx binders ty rest)
+            Elab.HostM.bind (Elab.tySortLevelOp ctx ty') (fun sortOpt =>
+              match sortOpt with
+              | .some n =>
+                if Nat.beq n 0 then
+                  .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "True"]))
+                else if Nat.beq n 1 then
+                  .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "Unit"]))
+                else .pure .none
+              | .none =>
+                Elab.HostM.bind (Elab.tyHeadOp ctx ty') (fun head =>
+                  match head with
+                  | .unit =>
+                    let w := Elab.Stx.mkNode "term.unitVal"
+                      [(.atom 0 0 "("), (.atom 0 0 ")")];
+                    .pure (.some w)
+                  | .const cname _ =>
+                    Elab.HostM.bind (Elab.partialWitnessCoreInd hyps tyArgs cname fuel)
+                      (fun wo =>
+                      match wo with
+                      | .some w => .pure (.some w)
+                      | .none =>
+                        Elab.HostM.bind (Elab.lookupCandidatesOp cname) (fun cands =>
+                          Elab.partialWitnessTryCandidates ctx
+                            (Elab.Stx.mkNode "null" []) ty' cands))
+                  | .mu cname => Elab.partialWitnessCoreInd hyps tyArgs cname fuel
+                  | _ =>
+                    Elab.HostM.bind (Elab.typeEqShapeOp ctx ty') (fun shape =>
+                      match shape with
+                      | .equation _ _ =>
+                        .pure (.some (Elab.Stx.mkNode "term.rfl" [.atom 0 0 "rfl"]))
+                      | _ => .pure .none))))))
 
 def Elab.partialWitnessInhabited (binders : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
   Elab.HostM.bind (Elab.lookupOp "Text.Inhabited.default") (fun dOpt =>

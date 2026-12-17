@@ -2563,6 +2563,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 153 => some ("declarePartialSig", 6)
   | 154 => some ("declarePartialImpl", 5)
   | 155 => some ("lookupCandidates", 2)
+  | 156 => some ("tySigmaView", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -5640,6 +5641,41 @@ partial def runGo (cb : HostCallbacks R)
         let answer := Elab.encodeList (names.map Wiz.Elab.encodeString)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 156 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.tySigmaView: the type belongs to a different context"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.tySigmaView: open metavariables or universe variables outside the context"
+        match ty.term with
+        | .sigma x q A B _ =>
+          let tyVal := eval ctx.base.globals c.ctx.env A
+          let qOpt : Option R := match q with
+            | .qlit r => some r
+            | _ => none
+          let qView : HostRef.QtyRef := match q with
+            | .qlit r => if r == 0 then .zero else if r == 1 then .one else .many
+            | .var i => .var i
+            | _ => .many
+          let erased := match q with
+            | .qlit r => r == 0
+            | _ => false
+          let id := ctx.metaState.nextCtxId + 1
+          let metaState := { ctx.metaState with nextCtxId := id }
+          let c' : HostRef.CtxRef R :=
+            { ctx := bindCtxQty c.ctx x tyVal qOpt, id := id, ancestors := c.id :: c.ancestors,
+              levels := c.levels, qtys := qView :: c.qtys }
+          let dom : HostRef.TyRef R := { term := A, sort? := none, ctxId := c.id }
+          let cod : HostRef.TyRef R := { term := B, sort? := none, ctxId := id }
+          let view := HostMFfi.mkStruct
+            [encodeCtx c, encodeTy dom, Wiz.Elab.encodeString x,
+             HostMFfi.encBool erased, encodeCtx c', encodeTy cod]
+          runGo cb { ctx with metaState := metaState } code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [view]))
+        | _ =>
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
