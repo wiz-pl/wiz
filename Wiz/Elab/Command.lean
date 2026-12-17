@@ -2552,6 +2552,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 147 => some ("trustNative", 1)
   | 148 => some ("registerClass", 4)
   | 149 => some ("markOpaque", 2)
+  | 150 => some ("tySortLevelView", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3538,6 +3539,21 @@ def encodeSimpLemmaView (l : SimpLemma) : RVal :=
     HostMFfi.encBool l.hint,
     Wiz.Elab.encodeString l.kind
   ]
+
+/-- Encode a universe level as an `Elab.LevelView` (none on level metavariables/holes). -/
+partial def encodeLevelView? : Level → Option RVal
+  | .zero => some (Wiz.Elab.mkCon 0 [])
+  | .succ l => (encodeLevelView? l).map fun v => Wiz.Elab.mkCon 1 [v]
+  | .max a b => do
+    let va ← encodeLevelView? a
+    let vb ← encodeLevelView? b
+    return Wiz.Elab.mkCon 2 [va, vb]
+  | .imax a b => do
+    let va ← encodeLevelView? a
+    let vb ← encodeLevelView? b
+    return Wiz.Elab.mkCon 3 [va, vb]
+  | .param n => some (Wiz.Elab.mkCon 4 [Wiz.Elab.encodeString n])
+  | _ => none
 
 /-- One type class as the `Elab.ClassView` structure. -/
 def encodeClassView (c : ClassInfo) : RVal :=
@@ -5470,6 +5486,26 @@ partial def runGo (cb : HostCallbacks R)
         let base := { ctx.base with globals := { g with opaques := g.opaques.insert name ctx.base.module } }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 150 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.tySortLevelView: the type belongs to a different context"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.tySortLevelView: open metavariables or universe variables outside the context"
+        let lvl? : Option Level := match ty.sort? with
+          | some l => some l
+          | none =>
+            let tys := c.ctx.types.reverse.toArray
+            let v := eval ctx.base.globals c.ctx.env ty.term
+            typeSort? ctx.base.globals tys v
+        let answer := match lvl? with
+          | some l => match encodeLevelView? l with
+            | some v => Wiz.Elab.mkCon 1 [v]
+            | none => Wiz.Elab.mkCon 0 []
+          | none => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 2]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

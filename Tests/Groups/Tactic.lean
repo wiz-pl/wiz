@@ -6075,7 +6075,7 @@ def checkWizStructureUniverses : IO Unit := do
       match Wiz.HostMFfi.checkStx arg with
       | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
       | .ok () => pure arg
-  let cmd ← parse "structure Probe.Box.{u} (A : Type u) where\n  val : A"
+  let cmd ← parse "structure Probe.Box.{u} (A : Type u) where\n  val : A\n  fn : A → A\n  ty : Type u"
   let use ← parse "def Probe.getBox.{u} (A : Type u) (b : Probe.Box A) : A := b.val"
   let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) cmd) use
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code

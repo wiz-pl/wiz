@@ -88,6 +88,14 @@ inductive Elab.EqShape where
   | conditional
   | equation (sameSides : Bool) (looping : Bool)
 
+/-- A universe level as a Wiz value (the solver/elaborator level expression). -/
+inductive Elab.LevelView where
+  | zero
+  | succ (l : Elab.LevelView)
+  | max (a b : Elab.LevelView)
+  | imax (a b : Elab.LevelView)
+  | param (name : String)
+
 /-- Runtime-shape classification of a type after peeling its Π binders. -/
 structure Elab.TypeShape where
   contentless : Bool
@@ -793,6 +801,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | registerClass {r : Elab.Res} (name : String) (outParams : List Bool)
       (fields : List String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | markOpaque {r : Elab.Res} (name : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | tySortLevelView {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+      (k : Option Elab.LevelView → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -980,6 +990,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .registerClass name ops fields k =>
     .registerClass name ops fields (fun u => Elab.HostMRes.bind (k u) f)
   | .markOpaque name k => .markOpaque name (fun u => Elab.HostMRes.bind (k u) f)
+  | .tySortLevelView ctx ty k =>
+    .tySortLevelView ctx ty (fun o => Elab.HostMRes.bind (k o) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1332,6 +1344,9 @@ inductive Elab.HostM (A : Type) where
       (k : Unit → Elab.HostM A)
   /-- Mark `name` opaque outside the current module. -/
   | markOpaque (name : String) (k : Unit → Elab.HostM A)
+  /-- The universe level of `ty`'s sort as a structural `LevelView`, if closed. -/
+  | tySortLevelView (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+      (k : Option Elab.LevelView → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1518,6 +1533,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .registerClass name ops fields k =>
     .registerClass name ops fields (fun u => Elab.HostM.bind (k u) f)
   | .markOpaque name k => .markOpaque name (fun u => Elab.HostM.bind (k u) f)
+  | .tySortLevelView ctx ty k =>
+    .tySortLevelView ctx ty (fun o => Elab.HostM.bind (k o) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
@@ -1687,6 +1704,7 @@ structure Elab.Host (M : Type → Type) where
   trustNative : M Bool
   registerClass : String → List Bool → List String → M Unit
   markOpaque : String → M Unit
+  tySortLevelView : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Elab.LevelView)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1846,6 +1864,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (.trustNative (fun b => .pure b))
     (fun name ops fields => .registerClass name ops fields (fun _ => .pure ()))
     (fun name => .markOpaque name (fun _ => .pure ()))
+    (fun ctx ty => .tySortLevelView ctx ty (fun o => .pure o))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2069,6 +2088,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .registerClass name ops fields k =>
     .registerClass name ops fields (fun u => Elab.hostMOfRes (k u))
   | .markOpaque name k => .markOpaque name (fun u => Elab.hostMOfRes (k u))
+  | .tySortLevelView ctx ty k =>
+    .tySortLevelView ctx ty (fun o => Elab.hostMOfRes (k o))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2234,6 +2255,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .trustNative _ => .none
   | .registerClass _ _ _ _ => .none
   | .markOpaque _ _ => .none
+  | .tySortLevelView _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2814,6 +2836,11 @@ def Elab.registerClassOp (name : String) (outParams : List Bool) (fields : List 
 /-- `markOpaque` as a `HostM` value: make `name` opaque outside the current module. -/
 def Elab.markOpaqueOp (name : String) : Elab.HostM Unit :=
   .markOpaque name (fun _ => .pure ())
+
+/-- `tySortLevelView` as a `HostM` value: the universe level of `ty`'s sort. -/
+def Elab.tySortLevelViewOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) :
+    Elab.HostM (Option Elab.LevelView) :=
+  .tySortLevelView ctx ty (fun o => .pure o)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -7988,66 +8015,23 @@ def Elab.structureLevelAddOne (l : Elab.Stx) : Elab.Stx :=
   Elab.Stx.mkNode "level.add"
     [l, .atom 0 0 "+", Elab.Stx.mkNode "num" [.atom 0 0 "1"]]
 
-partial def Elab.structurePredBoundLevel (l : Elab.Stx) : Option (Option Elab.Stx) :=
-  if Elab.Stx.isOfKind l "level.num" then
-    match Elab.Stx.textValueOpt (Elab.Stx.arg (Elab.Stx.arg l 0) 0) with
-    | .some s => match Text.String.parseNat s with
-      | .some n => if Nat.le n 1 then .some .none
-        else .some (.some (Elab.structureLevelNumStx (Nat.sub n 1)))
-      | .none => .none
-    | .none => .none
-  else if Elab.Stx.isOfKind l "level.param" then .some (.some l)
-  else .none
+partial def Elab.structureLevelViewPredBound : Elab.LevelView → Elab.LevelView
+  | .zero => .zero
+  | .succ l => l
+  | .max a b => .max (Elab.structureLevelViewPredBound a) (Elab.structureLevelViewPredBound b)
+  | .imax a b => .max (Elab.structureLevelViewPredBound a) (Elab.structureLevelViewPredBound b)
+  | .param n => .param n
 
-def Elab.structureParamLevelEntry (paramTy : Elab.Stx) : Option (Option Elab.Stx) :=
-  if Elab.Stx.isOfKind paramTy "term.type" then
-    let lvlNode := Elab.Stx.arg paramTy 1;
-    if Elab.Stx.noArgs lvlNode then .some .none
-    else match Elab.Stx.args lvlNode with
-      | .cons l .nil => .some (.some l)
-      | _ => .none
-  else if Elab.Stx.isOfKind paramTy "term.sort" then
-    let lvlNode := Elab.Stx.arg paramTy 1;
-    if Elab.Stx.noArgs lvlNode then .some .none
-    else match Elab.Stx.args lvlNode with
-      | .cons l .nil => Elab.structurePredBoundLevel l
-      | _ => .none
-  else .none
+partial def Elab.structureLevelViewToStx : Elab.LevelView → Elab.Stx
+  | .zero => Elab.structureLevelNumStx 0
+  | .succ l => Elab.structureLevelAddOne (Elab.structureLevelViewToStx l)
+  | .max a b => Elab.Stx.mkNode "level.max"
+      [.atom 0 0 "max", Elab.structureLevelViewToStx a, Elab.structureLevelViewToStx b]
+  | .imax a b => Elab.Stx.mkNode "level.imax"
+      [.atom 0 0 "imax", Elab.structureLevelViewToStx a, Elab.structureLevelViewToStx b]
+  | .param n => Elab.Stx.mkNode "level.param" [.ident 0 0 n]
 
-partial def Elab.structureLookupParamTy (params : List (String × Elab.Stx)) (n : String) :
-    Option Elab.Stx :=
-  match params with
-  | .nil => .none
-  | .cons p rest =>
-    if Text.String.eq p.1 n then .some p.2
-    else Elab.structureLookupParamTy rest n
-
-def Elab.structureFieldLevelSyntax (params : List (String × Elab.Stx))
-    (tyStx : Elab.Stx) : Option (Option Elab.Stx) :=
-  if Elab.Stx.isOfKind tyStx "term.type" then
-    let lvlNode := Elab.Stx.arg tyStx 1;
-    if Elab.Stx.noArgs lvlNode then
-      .some (.some (Elab.structureLevelNumStx 1))
-    else match Elab.Stx.args lvlNode with
-      | .cons l .nil => .some (.some (Elab.structureLevelAddOne l))
-      | _ => .none
-  else if Elab.Stx.isOfKind tyStx "term.sort" then
-    let lvlNode := Elab.Stx.arg tyStx 1;
-    if Elab.Stx.noArgs lvlNode then .some .none
-    else match Elab.Stx.args lvlNode with
-      | .cons l .nil => Elab.structurePredBoundLevel l
-      | _ => .none
-  else if Elab.Stx.isOfKind tyStx "term.prop" then .some .none
-  else if Elab.Stx.isOfKind tyStx "term.ident" then
-    match Elab.Stx.identNameOpt tyStx with
-    | .some n =>
-      match Elab.structureLookupParamTy params n with
-      | .some paramTy => Elab.structureParamLevelEntry paramTy
-      | .none => .none
-    | .none => .none
-  else .none
-
-partial def Elab.structureInferFieldsGo (params : List (String × Elab.Stx))
+partial def Elab.structureInferFieldsGo
     (ctx : Elab.Ctx) (fields : List Elab.Stx) (acc : List Elab.Stx) :
     Elab.HostM (Option (List Elab.Stx)) :=
   match fields with
@@ -8058,28 +8042,19 @@ partial def Elab.structureInferFieldsGo (params : List (String × Elab.Stx))
       match tr with
       | .error _ => .pure .none
       | .ok ty =>
-        let contribM : Elab.HostM (Option (Option Elab.Stx)) :=
-          match Elab.structureFieldLevelSyntax params tyStx with
-          | .some c => .pure (.some c)
-          | .none =>
-            Elab.HostM.bind (Elab.tyLevelOp ctx ty) (fun lo =>
-              match lo with
-              | .some l =>
-                if Nat.le l 1 then .pure (.some .none)
-                else .pure (.some (.some (Elab.structureLevelNumStx (Nat.sub l 1))))
-              | .none => .pure .none);
-        Elab.HostM.bind contribM (fun cOpt =>
-          match cOpt with
+        Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
+          match lo with
           | .none => .pure .none
-          | .some c =>
-            let acc' := match c with
-              | .some lv => List.append acc (.cons lv .nil)
-              | .none => acc;
+          | .some lv =>
+            let bound := Elab.structureLevelViewPredBound lv;
+            let acc' := match bound with
+              | .zero => acc
+              | _ => List.append acc (.cons (Elab.structureLevelViewToStx bound) .nil);
             match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
             | .none => .pure .none
             | .some fname =>
               Elab.HostM.bind (Elab.bindCtxOp ctx fname .many ty) (fun ctx1 =>
-                Elab.structureInferFieldsGo params ctx1 rest acc')))
+                Elab.structureInferFieldsGo ctx1 rest acc')))
 
 partial def Elab.structureJoinLevels (ls : List Elab.Stx) : Option Elab.Stx :=
   match ls with
@@ -8113,8 +8088,7 @@ def Elab.structureInferSignature (binders : List Elab.Stx) (fields : List Elab.S
         match pOpt with
         | .none => .pure .none
         | .some ctx =>
-          let params := Elab.structureParamEntries binders;
-          Elab.HostM.bind (Elab.structureInferFieldsGo params ctx fields .nil) (fun csOpt =>
+          Elab.HostM.bind (Elab.structureInferFieldsGo ctx fields .nil) (fun csOpt =>
             match csOpt with
             | .none => .pure .none
             | .some cs =>
@@ -8191,7 +8165,7 @@ partial def Elab.structureWrapPhantomVal (domains : List Elab.Stx) (body : Elab.
       Elab.structureWrapPhantomVal rest body]
 
 partial def Elab.structurePhantomForNames (allParamNames : List String)
-    (fields : List Elab.Stx) (tyStx : Elab.Stx) (lvlOpt : Option Nat)
+    (fields : List Elab.Stx) (tyStx : Elab.Stx) (lvlOpt : Option Elab.LevelView)
     (names : List String) : Option (List Elab.Stx) :=
   match names with
   | .nil => .some .nil
@@ -8209,7 +8183,7 @@ partial def Elab.structurePhantomForNames (allParamNames : List String)
           | .none => Elab.Stx.isOfKind tyStx "term.sized";
         if isQtySize then .some .nil
         else match lvlOpt with
-          | .some 0 => .some .nil
+          | .some .zero => .some .nil
           | .some _ =>
             let argName := Elab.structureFreshName "x" allParamNames 16;
             let sigBinder := Elab.Stx.mkNode "binder.explicit" [
@@ -8241,7 +8215,7 @@ partial def Elab.structurePhantomDomainsGo (allParamNames : List String)
       match tr with
       | .error _ => .pure .none
       | .ok ty =>
-        Elab.HostM.bind (Elab.tyLevelOp ctx ty) (fun lvlOpt =>
+        Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lvlOpt =>
           match Elab.structurePhantomForNames allParamNames fields tyStx lvlOpt names with
           | .none => .pure .none
           | .some here =>
