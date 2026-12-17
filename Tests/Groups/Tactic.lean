@@ -6192,6 +6192,59 @@ def checkWizStructurePhantom : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz phantom reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz phantom reader returned {v.tag?}; messages={repr hs.messages}")
 
+/-- Wiz elaborates a `private` structure field: the projection stays declared but is
+marked private and the structure is opaque outside the module. -/
+def checkWizPrivateStructureFields : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  a ← Elab.lookupOp \"Probe.Priv\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.Priv.x\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.Priv.y\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private field source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "structure Probe.Priv where\n  private x : Nat\n  y : Nat"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  let e := st.toCommandEnv
+  let base := { e with module := "PrivField", globals := { e.globals with module := "PrivField" } }
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      checkEq (some "PrivField") hs.base.globals.privates["Probe.Priv.x"]?
+      checkEq (some "PrivField") hs.base.globals.opaques["Probe.Priv"]?
+      check (!hs.base.globals.privates.contains "Probe.Priv.y") "public field marked private"
+    | .nat n => throw (IO.userError s!"wiz private field reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz private field reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -6762,7 +6815,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles simple equation definitions", run := fun _ => checkWizDefEqnsCommand },
     { name := "(command state) Wiz handles universe-polymorphic structures", run := fun _ => checkWizStructureUniverses },
     { name := "(command state) Wiz handles type class declarations and registry", run := fun _ => checkWizClassCommand },
-    { name := "(command state) Wiz handles phantom parameters in structures", run := fun _ => checkWizStructurePhantom }
+    { name := "(command state) Wiz handles phantom parameters in structures", run := fun _ => checkWizStructurePhantom },
+    { name := "(command state) Wiz handles private structure fields", run := fun _ => checkWizPrivateStructureFields }
   ]
 
 builtin_initialize registerGroup tacticGroup

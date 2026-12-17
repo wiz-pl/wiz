@@ -2551,6 +2551,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 146 => some ("inferTmChecked", 3)
   | 147 => some ("trustNative", 1)
   | 148 => some ("registerClass", 4)
+  | 149 => some ("markOpaque", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -5463,6 +5464,12 @@ partial def runGo (cb : HostCallbacks R)
         let base := { ctx.base with classes := { name, outParams, fields } :: ctx.base.classes }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 149 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let g := ctx.base.globals
+        let base := { ctx.base with globals := { g with opaques := g.opaques.insert name ctx.base.module } }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

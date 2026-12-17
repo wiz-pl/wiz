@@ -792,6 +792,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | trustNative {r : Elab.Res} (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
   | registerClass {r : Elab.Res} (name : String) (outParams : List Bool)
       (fields : List String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | markOpaque {r : Elab.Res} (name : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -978,6 +979,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .trustNative k => .trustNative (fun b => Elab.HostMRes.bind (k b) f)
   | .registerClass name ops fields k =>
     .registerClass name ops fields (fun u => Elab.HostMRes.bind (k u) f)
+  | .markOpaque name k => .markOpaque name (fun u => Elab.HostMRes.bind (k u) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1328,6 +1330,8 @@ inductive Elab.HostM (A : Type) where
   /-- Register a type class's `outParam` flags and method fields. -/
   | registerClass (name : String) (outParams : List Bool) (fields : List String)
       (k : Unit → Elab.HostM A)
+  /-- Mark `name` opaque outside the current module. -/
+  | markOpaque (name : String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1513,6 +1517,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .trustNative k => .trustNative (fun b => Elab.HostM.bind (k b) f)
   | .registerClass name ops fields k =>
     .registerClass name ops fields (fun u => Elab.HostM.bind (k u) f)
+  | .markOpaque name k => .markOpaque name (fun u => Elab.HostM.bind (k u) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
@@ -1681,6 +1686,7 @@ structure Elab.Host (M : Type → Type) where
   inferTmChecked : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.Result (Elab.TmAny ctx)))
   trustNative : M Bool
   registerClass : String → List Bool → List String → M Unit
+  markOpaque : String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1839,6 +1845,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun ctx stx => .inferTmChecked ctx stx (fun o => .pure o))
     (.trustNative (fun b => .pure b))
     (fun name ops fields => .registerClass name ops fields (fun _ => .pure ()))
+    (fun name => .markOpaque name (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2061,6 +2068,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .trustNative k => .trustNative (fun b => Elab.hostMOfRes (k b))
   | .registerClass name ops fields k =>
     .registerClass name ops fields (fun u => Elab.hostMOfRes (k u))
+  | .markOpaque name k => .markOpaque name (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2225,6 +2233,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .inferTmChecked _ _ _ => .none
   | .trustNative _ => .none
   | .registerClass _ _ _ _ => .none
+  | .markOpaque _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2801,6 +2810,10 @@ def Elab.trustNativeOp : Elab.HostM Bool :=
 def Elab.registerClassOp (name : String) (outParams : List Bool) (fields : List String) :
     Elab.HostM Unit :=
   .registerClass name outParams fields (fun _ => .pure ())
+
+/-- `markOpaque` as a `HostM` value: make `name` opaque outside the current module. -/
+def Elab.markOpaqueOp (name : String) : Elab.HostM Unit :=
+  .markOpaque name (fun _ => .pure ())
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -7878,8 +7891,7 @@ partial def Elab.structureFieldNamesGo (acc : List String) (fs : List Elab.Stx) 
   match fs with
   | .nil => .some .nil
   | .cons f rest =>
-    if !(Elab.Stx.noArgs (Elab.Stx.arg f 0)) then .none
-    else match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
+    match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
     | .none => .none
     | .some name =>
       if Text.List.any (fun n => Text.String.eq n name) acc then .none
@@ -7887,6 +7899,17 @@ partial def Elab.structureFieldNamesGo (acc : List String) (fs : List Elab.Stx) 
       else match Elab.structureFieldNamesGo (.cons name acc) rest with
       | .none => .none
       | .some ns => .some (.cons name ns)
+
+partial def Elab.structurePrivateFieldNames (fs : List Elab.Stx) : List String :=
+  match fs with
+  | .nil => .nil
+  | .cons f rest =>
+    let here : List String :=
+      if Elab.Stx.noArgs (Elab.Stx.arg f 0) then .nil
+      else match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
+        | .some n => .cons n .nil
+        | .none => .nil;
+    List.append here (Elab.structurePrivateFieldNames rest)
 
 partial def Elab.structureFieldsIndependent (names : List String) (fs : List Elab.Stx) :
     Bool :=
@@ -8254,16 +8277,23 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
       let sigNode := Elab.Stx.arg cmd 4;
       let whereNode := Elab.Stx.arg cmd 5;
       let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
-      let anyPrivate := Text.List.any (fun f => !(Elab.Stx.noArgs (Elab.Stx.arg f 0))) fields;
+      let privateFieldNames := Elab.structurePrivateFieldNames fields;
+      let anyPrivate := !(Text.List.isEmpty privateFieldNames);
+      let ctorSpec := Elab.Stx.arg whereNode 1;
+      let ctorOk : Bool := if Elab.Stx.noArgs ctorSpec then .true
+        else match Elab.Stx.identNameOpt (Elab.Stx.arg ctorSpec 1) with
+          | .some n => Text.String.eq n "mk"
+          | .none => .false;
+      let privateMk := Bool.and (Bool.not (Elab.Stx.noArgs ctorSpec))
+        (Bool.not (Elab.Stx.noArgs (Elab.Stx.arg ctorSpec 0)));
       let sigTy := Elab.Stx.arg sigNode 1;
       let sigGiven := !(Elab.Stx.noArgs sigNode);
       let sigGivenOk := Bool.and sigGiven (Elab.Stx.isOfKind sigTy "term.type");
       if Bool.and isClass anyPrivate then
         Elab.reportErrorHandled "a class's methods can't be private"
-      else if Bool.and !isClass anyPrivate then .pure .false
+      else if !ctorOk then .pure .false
       else if sigGiven && !sigGivenOk then .pure .false
       else if !sigGiven && !(Elab.Stx.noArgs univ) then .pure .false
-      else if !(Elab.Stx.noArgs (Elab.Stx.arg whereNode 1)) then .pure .false
       else match Elab.structureParamNamesGo binders with
       | .none => .pure .false
       | .some paramNames =>
@@ -8328,15 +8358,29 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
                                   (Elab.elabStructureProjections univ isClass rawName paramNames
                                     implicitParamBinders .nil 0 fields fieldNames)
                                   (fun _ =>
-                                    let outParams := Elab.structureOutParamsList binders;
+                                    let privProjNames := Text.List.map
+                                      (fun n => String.append fullName (String.append "." n))
+                                      privateFieldNames;
+                                    let markNames := if privateMk then
+                                      List.append privProjNames
+                                        (.cons (String.append fullName ".mk") .nil)
+                                      else privProjNames;
+                                    let markOpaque := Bool.or privateMk anyPrivate;
                                     Elab.HostM.bind
-                                      (if isClass then
-                                        Elab.registerClassOp fullName outParams fieldNames
-                                       else .pure ()) (fun _ =>
-                                      let deriv := Elab.Stx.arg cmd 7;
-                                      let classes := Elab.Stx.args (Elab.Stx.arg deriv 1);
-                                      Elab.HostM.bind (Elab.elabDerivingClasses fullName classes)
-                                        (fun _ => .pure .true)))))))))))
+                                      (if Text.List.isEmpty markNames then .pure ()
+                                       else Elab.markPrivateOnlyOp markNames) (fun _ =>
+                                    Elab.HostM.bind
+                                      (if markOpaque then Elab.markOpaqueOp fullName else .pure ())
+                                      (fun _ =>
+                                      let outParams := Elab.structureOutParamsList binders;
+                                      Elab.HostM.bind
+                                        (if isClass then
+                                          Elab.registerClassOp fullName outParams fieldNames
+                                         else .pure ()) (fun _ =>
+                                        let deriv := Elab.Stx.arg cmd 7;
+                                        let classes := Elab.Stx.args (Elab.Stx.arg deriv 1);
+                                        Elab.HostM.bind (Elab.elabDerivingClasses fullName classes)
+                                          (fun _ => .pure .true)))))))))))))
 
 partial def Elab.elabSimpleStructure (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleTypeCommand .false cmd
