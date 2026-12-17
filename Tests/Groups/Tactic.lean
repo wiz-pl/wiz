@@ -5759,10 +5759,12 @@ def checkWizPartialDefCommand : IO Unit := do
     "structure Probe.B (A : Type) where\n  a : A\n" ++
     "inductive Probe.I where\n  | mk (x : Nat)\n" ++
     "def Probe.MyS : Type := Probe.I\n" ++
+    "def Probe.MyStruct : Type := Probe.S\n" ++
     "def Probe.MyFn : Type := Nat -> Nat\n" ++
+    "def Probe.MyB (A : Type) : Type := Probe.B A\n" ++
     "structure Probe.Dep where\n  n : Nat\n  h : n = n\n" ++
     "def Probe.MyNat : Type := Nat\n" ++
-    "def reader (cmd cmd2 cmd3 cmd4 cmd5 cmd6 cmd7 cmd8 cmd9 cmd10 cmd11 cmd12 cmd13 cmd14 cmd15 cmd16 cmd17 cmd18 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (cmd cmd2 cmd3 cmd4 cmd5 cmd6 cmd7 cmd8 cmd9 cmd10 cmd11 cmd12 cmd13 cmd14 cmd15 cmd16 cmd17 cmd18 cmd19 cmd20 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand cmd;\n" ++
     "  Elab.elabCommand cmd2;\n" ++
     "  Elab.elabCommand cmd3;\n" ++
@@ -5781,6 +5783,8 @@ def checkWizPartialDefCommand : IO Unit := do
     "  Elab.elabCommand cmd16;\n" ++
     "  Elab.elabCommand cmd17;\n" ++
     "  Elab.elabCommand cmd18;\n" ++
+    "  Elab.elabCommand cmd19;\n" ++
+    "  Elab.elabCommand cmd20;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -5821,6 +5825,8 @@ def checkWizPartialDefCommand : IO Unit := do
   let c16 ← parse "partial def Probe.autoUnit : Unit := ()"
   let c17 ← parse "partial def Probe.autoAliasStruct : Probe.MyS := Probe.I.mk 0"
   let c18 ← parse "partial def Probe.autoAliasFn : Probe.MyFn := fun n => n"
+  let c19 ← parse "partial def Probe.autoAliasParam (X : Type) (x : X) : Probe.MyB X := Probe.B.mk x"
+  let c20 ← parse "partial def Probe.autoAliasStructure : Probe.MyStruct := Probe.S.mk 0"
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f c1
   let f := Wiz.apply code f c2
@@ -5840,6 +5846,8 @@ def checkWizPartialDefCommand : IO Unit := do
   let f := Wiz.apply code f c16
   let f := Wiz.apply code f c17
   let f := Wiz.apply code f c18
+  let f := Wiz.apply code f c19
+  let f := Wiz.apply code f c20
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
@@ -5849,7 +5857,8 @@ def checkWizPartialDefCommand : IO Unit := do
           "Probe.autoForallKw", "Probe.autoEq", "Probe.autoPair", "Probe.autoSigma",
           "Probe.autoStruct", "Probe.autoHyp", "Probe.autoParam", "Probe.autoDep",
           "Probe.autoDepSigma", "Probe.autoAlias", "Probe.autoAliasFun",
-          "Probe.autoUnit", "Probe.autoAliasStruct", "Probe.autoAliasFn"] do
+          "Probe.autoUnit", "Probe.autoAliasStruct", "Probe.autoAliasFn",
+          "Probe.autoAliasParam", "Probe.autoAliasStructure"] do
         match hs.base.globals.find? n with
         | none => throw (IO.userError s!"partial declaration {n} missing; messages={repr hs.messages}")
         | some d =>
