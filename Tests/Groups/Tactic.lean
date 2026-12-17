@@ -5711,6 +5711,52 @@ def checkWizPartialDefCommand : IO Unit := do
           throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz partial reader returned {v.tag?} (expected Nat 1)")
 
+/-- A `macro.source` generated command that fails elaboration gets the host's
+"generated source was rejected" diagnostic from Wiz. -/
+def checkWizCommandMacroRejected : IO Unit := do
+  let src := "import Elab\n" ++
+    "syntax (name := badcmd) \"badcmd\" : command\n" ++
+    "def badM : CommandMacro := fun _ =>\n" ++
+    "  MacroM.pure (.cons (Syntax.sourceAt .nil \"def Probe.bad : Nat := zzz\") .nil)\n" ++
+    "attribute [macro command.badcmd] badM\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz rejected macro source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "badcmd"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", first), ("error", rejected)] =>
+        check (first.contains "zzz") s!"unexpected elaboration error: {first}"
+        check (rejected.contains "the generated source was rejected")
+          s!"missing rejection diagnostic: {rejected}"
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz rejected macro source reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -6276,7 +6322,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz expands procedural command macros", run := fun _ => checkWizProcMacroCommand },
     { name := "(command state) Wiz expands CommandMacro handlers", run := fun _ => checkWizCommandMacroHandler },
     { name := "(command state) Wiz handles private deriving through the Wiz loop", run := fun _ => checkWizPrivateDerivingCommand },
-    { name := "(command state) Wiz handles partial definitions with explicit witnesses", run := fun _ => checkWizPartialDefCommand }
+    { name := "(command state) Wiz handles partial definitions with explicit witnesses", run := fun _ => checkWizPartialDefCommand },
+    { name := "(command state) Wiz reports rejected generated macro source", run := fun _ => checkWizCommandMacroRejected }
   ]
 
 builtin_initialize registerGroup tacticGroup

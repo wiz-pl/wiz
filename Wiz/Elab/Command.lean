@@ -2556,6 +2556,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 145 => some ("setNextScope", 2)
   | 146 => some ("parseCommandsText", 2)
   | 147 => some ("declarePartialDef", 7)
+  | 148 => some ("errorCount", 1)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -5357,6 +5358,10 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => (some (stripErrorPrefix "declarePartialDef: " msg), ctx)
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 6]! (encodeOptString err?))
+      | 148 => do
+        let n := ctx.messages.foldl (fun n p => if p.1 == "error" then n + 1 else n) 0
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff]! (.nat n))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
