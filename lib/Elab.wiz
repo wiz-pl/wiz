@@ -5056,9 +5056,30 @@ partial def Elab.instanceWhereArgs (fields : List String) (given : List (String 
         let w := Elab.Stx.mkNode "term.paren" [.atom 0 0 "(", p.2, .atom 0 0 ")"];
         .some (.cons w vs)
 
-def Elab.instanceWhereValue (typeStx body : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
+partial def Elab.instanceGivenError (C : String) (fields seen : List String)
+    (rest : List (String × Elab.Stx)) : Option String :=
+  match rest with
+  | .nil => .none
+  | .cons p tail =>
+    if !(Elab.stringListContains p.1 fields) then
+      .some (String.append C (String.append " has no field " p.1))
+    else if Elab.stringListContains p.1 seen then
+      .some (String.append "field '" (String.append p.1 "' was already given"))
+    else Elab.instanceGivenError C fields (List.append seen (.cons p.1 .nil)) tail
+
+partial def Elab.instanceMissingField (fields : List String) (given : List (String × Elab.Stx)) :
+    Option String :=
+  match fields with
+  | .nil => .none
+  | .cons f rest =>
+    if !(Text.List.any (fun p => Text.String.eq p.1 f) given) then
+      .some (String.append "missing field " f)
+    else Elab.instanceMissingField rest given
+
+def Elab.instanceWhereValue (typeStx body : Elab.Stx) :
+    Elab.HostM (Elab.Result Elab.Stx) :=
   match Elab.headIdentName typeStx with
-  | .none => .pure .none
+  | .none => .pure (.error "an instance's type must be an application of a class")
   | .some raw =>
     Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
       let C := match resolved with
@@ -5066,22 +5087,33 @@ def Elab.instanceWhereValue (typeStx body : Elab.Stx) : Elab.HostM (Option Elab.
         | .none => raw;
       Elab.HostM.bind Elab.lookupClassesOp (fun classes =>
         match Text.List.find (fun c => Text.String.eq c.name C) classes with
-        | .none => .pure .none
+        | .none =>
+          Elab.HostM.bind (Elab.lookupOp C) (fun dOpt =>
+            match dOpt with
+            | .some _ => .pure (.error (String.append C " is not a class"))
+            | .none =>
+              .pure (.error (String.append "unknown class '"
+                (String.append C "'"))))
         | .some info =>
           match Elab.instanceGivenPairs (Elab.Stx.args body) with
-          | .none => .pure .none
+          | .none => .pure (.error "malformed instance field list")
           | .some given =>
-            if !(Elab.instanceCheckGiven info.fields given) then .pure .none
-            else match Elab.instanceWhereArgs info.fields given with
-              | .none => .pure .none
-              | .some args =>
-                let head := Elab.Stx.mkNode "term.ident"
-                  [.ident 0 0 (String.append C ".mk")];
-                let val := match args with
-                  | .nil => head
-                  | .cons _ _ => Elab.Stx.mkNode "term.app"
-                    [head, Elab.Stx.mkNode "null" args];
-                .pure (.some val)))
+            match Elab.instanceGivenError C info.fields .nil given with
+            | .some msg => .pure (.error msg)
+            | .none =>
+              match Elab.instanceMissingField info.fields given with
+              | .some msg => .pure (.error msg)
+              | .none =>
+                match Elab.instanceWhereArgs info.fields given with
+                | .none => .pure (.error "malformed instance field list")
+                | .some args =>
+                  let head := Elab.Stx.mkNode "term.ident"
+                    [.ident 0 0 (String.append C ".mk")];
+                  let val := match args with
+                    | .nil => head
+                    | .cons _ _ => Elab.Stx.mkNode "term.app"
+                      [head, Elab.Stx.mkNode "null" args];
+                  .pure (.ok val)))
 
 partial def Elab.classHeadOf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (fuel : Nat) :
     Elab.HostM (Option String) :=
@@ -5099,10 +5131,10 @@ partial def Elab.classHeadOf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (fuel : Nat) :
 
 /-- The value syntax of an `instance` command: explicit `:= v` or a `where` clause. -/
 def Elab.instanceValueStx (isWhere : Bool) (typeStx body : Elab.Stx) :
-    Elab.HostM (Option Elab.Stx) :=
+    Elab.HostM (Elab.Result Elab.Stx) :=
   if isWhere then Elab.instanceWhereValue typeStx body
-  else if Elab.Stx.isMissing body then .pure .none
-  else .pure (.some body)
+  else if Elab.Stx.isMissing body then .pure (.error "an instance needs a value")
+  else .pure (.ok body)
 
 /-- Elaborate one concrete `instance` command, optionally marking it private or local. -/
 def Elab.elabSimpleInstanceCore (cmd : Elab.Stx) (markPrivate localInst : Bool) :
@@ -5116,10 +5148,10 @@ def Elab.elabSimpleInstanceCore (cmd : Elab.Stx) (markPrivate localInst : Bool) 
       | _ => Bool.false;
     let body := Elab.Stx.arg cmd 7;
     let hasBinders := !(Elab.Stx.noArgs bindersNode);
-    Elab.HostM.bind (Elab.instanceValueStx isWhere typeStx body) (fun valOpt =>
-      match valOpt with
-      | .none => .pure .false
-      | .some valRaw =>
+    Elab.HostM.bind (Elab.instanceValueStx isWhere typeStx body) (fun valRes =>
+      match valRes with
+      | .error msg => Elab.reportErrorHandled msg
+      | .ok valRaw =>
         Elab.HostM.bind (Elab.instanceName given typeStx) (fun nameOpt =>
           match nameOpt with
           | .none => .pure .false
@@ -5139,16 +5171,16 @@ def Elab.elabSimpleInstanceCore (cmd : Elab.Stx) (markPrivate localInst : Bool) 
                       else typeStx;
                     Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStxFull) (fun tr =>
                       match tr with
-                      | .error _ => .pure .false
+                      | .error msg => Elab.reportErrorHandled msg
                       | .ok ty =>
                         Elab.HostM.bind (Elab.classHeadOf ctx ty 10000) (fun headOpt =>
                           match headOpt with
-                          | .none => .pure .false
+                          | .none => Elab.reportErrorHandled "an instance's type must be an application of a class"
                           | .some cls =>
                             Elab.HostM.bind Elab.lookupClassesOp (fun classes =>
                               if !(Text.List.any
                                   (fun c => Text.String.eq c.name cls) classes) then
-                                .pure .false
+                                Elab.reportErrorHandled (String.append cls " is not a class")
                               else
                                 let valStxFull := if hasBinders
                                   then Elab.Stx.mkNode "term.fun"
@@ -5156,7 +5188,7 @@ def Elab.elabSimpleInstanceCore (cmd : Elab.Stx) (markPrivate localInst : Bool) 
                                   else valRaw;
                                 Elab.HostM.bind (Elab.elabTmResultOp ctx valStxFull ty) (fun vr =>
                                   match vr with
-                                  | .error _ => .pure .false
+                                  | .error msg => Elab.reportErrorHandled msg
                                   | .ok tm =>
                                     Elab.HostM.bind
                                       (Elab.declareDefOp ctx name ty tm) (fun _ =>
