@@ -4026,6 +4026,13 @@ partial def Elab.stxMentionsIdent (target : String) (s : Elab.Stx) : Bool :=
     Text.List.any (Elab.stxMentionsIdent target) (Elab.StxList.toList as)
   | _ => Bool.false
 
+partial def Elab.stxHasKind (kind : String) (s : Elab.Stx) : Bool :=
+  match s with
+  | .node _ _ k as =>
+    if Text.String.eq k kind then .true
+    else Text.List.any (Elab.stxHasKind kind) (Elab.StxList.toList as)
+  | _ => Bool.false
+
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
 command has a shape the Wiz path does not handle. The binders are wrapped into the type
@@ -4048,8 +4055,9 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
           let fallback := match d.valStx with
             | .some v =>
               Bool.or (Elab.Stx.isOfKind v "term.nativeRefl")
-                (Bool.or (Elab.stxMentionsIdent d.name v)
-                  (Elab.stxMentionsIdent fullName v))
+                (Bool.or (Elab.stxHasKind "term.by" v)
+                  (Bool.or (Elab.stxMentionsIdent d.name v)
+                    (Elab.stxMentionsIdent fullName v)))
             | .none => Bool.false;
           let addCandidate : Elab.HostM Unit := match d.isDef, d.valStx with
             | .true, .some v =>

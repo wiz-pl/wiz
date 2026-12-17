@@ -5183,6 +5183,48 @@ def checkWizSimpleDuplicateErrors : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz simple duplicate reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz simple defs with `by` tactic bodies fall back to the host elaborator so side
+declarations and tactic diagnostics are handled identically. -/
+def checkWizSimpleDefByFallback : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz simple by source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "def Probe.thm (n : Nat) : n = n := by rfl"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f arg
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      check (hs.base.globals.contains "Probe.thm") "by-def fallback did not declare Probe.thm"
+    | _ => throw (IO.userError s!"wiz simple by reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5737,7 +5779,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports duplicate declaration errors", run := fun _ => checkWizDuplicateDeclarationErrors },
     { name := "(command state) Wiz handles private implemented_by attributes", run := fun _ => checkWizPrivateImplementedBy },
     { name := "(command state) Wiz simple defs record match_pattern candidates and fall back", run := fun _ => checkWizSimpleDefCandidatesAndFallbacks },
-    { name := "(command state) Wiz reports simple def/axiom duplicates", run := fun _ => checkWizSimpleDuplicateErrors }
+    { name := "(command state) Wiz reports simple def/axiom duplicates", run := fun _ => checkWizSimpleDuplicateErrors },
+    { name := "(command state) Wiz simple defs with by fall back to host", run := fun _ => checkWizSimpleDefByFallback }
   ]
 
 builtin_initialize registerGroup tacticGroup
