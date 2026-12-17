@@ -2562,6 +2562,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 152 => some ("restoreState", 2)
   | 153 => some ("declarePartialSig", 6)
   | 154 => some ("declarePartialImpl", 5)
+  | 155 => some ("lookupCandidates", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3554,6 +3555,13 @@ def encodeSimpLemmaView (l : SimpLemma) : RVal :=
     HostMFfi.encBool l.hint,
     Wiz.Elab.encodeString l.kind
   ]
+
+/-- The head constant of the conclusion of a declaration's type. -/
+private def declResultHead : Term R → Option Name
+  | .pi _ _ _ _ b _ => declResultHead b
+  | t => match t.spine.1 with
+    | .const n _ => some n
+    | _ => none
 
 /-- Encode a universe level as an `Elab.LevelView` (none on level metavariables/holes). -/
 partial def encodeLevelView? : Level → Option RVal
@@ -5613,6 +5621,25 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => (some (stripErrorPrefix "declarePartialImpl: " msg), ctx)
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 4]! (encodeOptString err?))
+      | 155 => do
+        let head ← HostMFfi.decodeString fs[modeOff]!
+        let g := ctx.base.globals
+        let mut ctors : List String := []
+        let mut others : List String := []
+        for n in g.order do
+          match g.find? n with
+          | some d =>
+            match declResultHead d.type with
+            | some h =>
+              if h == head && h != n then
+                if d.inline then ctors := List.append ctors [n]
+                else others := List.append others [n]
+            | none => pure ()
+          | none => pure ()
+        let names := List.append ctors others
+        let answer := Elab.encodeList (names.map Wiz.Elab.encodeString)
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

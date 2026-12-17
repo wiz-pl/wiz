@@ -73,7 +73,7 @@ when their requests get a consumer).
                   | 145 elabTmChecked | 146 inferTmChecked | 147 trustNative
                   | 148 registerClass | 149 markOpaque | 150 tySortLevelView
                   | 151 saveState | 152 restoreState | 153 declarePartialSig
-                  | 154 declarePartialImpl
+                  | 154 declarePartialImpl | 155 lookupCandidates
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`
