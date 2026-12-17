@@ -5193,11 +5193,13 @@ def checkWizSimpleDuplicateErrors : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz simple duplicate reader returned {v.tag?} (expected Nat 1)")
 
-/-- Wiz handles simple defs with `by` tactic bodies that produce no side declarations. -/
+/-- Wiz handles simple defs with `by` tactic bodies that produce no side declarations,
+including inferred types. -/
 def checkWizSimpleDefBy : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -5211,17 +5213,20 @@ def checkWizSimpleDefBy : IO Unit := do
       unless failed.isEmpty do
         throw (IO.userError s!"reader has unerasable declarations: {failed}")
       pure code
-  let text := "def Probe.thm (n : Nat) : n = n := by rfl"
-  let chars := text.toList.toArray
-  let cmd ← match parseCommand chars st.tables 0 with
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
     | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
-    | .ok (cmd, _) => pure cmd
-  let arg := Wiz.HostMFfi.encodeStx cmd
-  match Wiz.HostMFfi.checkStx arg with
-  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
-  | .ok () => pure ()
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.thm (n : Nat) : n = n := by rfl"
+  let c2 ← parse "def Probe.thmInferred := by exact (1 + 1)"
   let f := Wiz.run code [] (.global "reader")
-  let f := Wiz.apply code f arg
+  let f := Wiz.apply code f c1
+  let f := Wiz.apply code f c2
   let base := st.toCommandEnv
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
@@ -5232,6 +5237,7 @@ def checkWizSimpleDefBy : IO Unit := do
       unless hs.messages.isEmpty do
         throw (IO.userError s!"unexpected messages: {repr hs.messages}")
       check (hs.base.globals.contains "Probe.thm") "by-tactic definition did not declare Probe.thm"
+      check (hs.base.globals.contains "Probe.thmInferred") "inferred by-tactic definition did not declare Probe.thmInferred"
     | _ => throw (IO.userError s!"wiz simple by reader returned {v.tag?} (expected Nat 1)")
 
 /-- Wiz expands syntax-rule command macros itself: with host command/expansion

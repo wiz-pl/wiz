@@ -790,6 +790,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | errorCount {r : Elab.Res} (k : Nat → Elab.HostMRes r) : Elab.HostMRes r
   | elabTmChecked {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
       (k : Option (Elab.Result (Elab.Tm ty)) → Elab.HostMRes r) : Elab.HostMRes r
+  | inferTmChecked {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
+      (k : Option (Elab.Result (Elab.TmAny ctx)) → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -973,6 +975,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .errorCount k => .errorCount (fun n => Elab.HostMRes.bind (k n) f)
   | .elabTmChecked ctx stx ty k =>
     .elabTmChecked ctx stx ty (fun o => Elab.HostMRes.bind (k o) f)
+  | .inferTmChecked ctx stx k =>
+    .inferTmChecked ctx stx (fun o => Elab.HostMRes.bind (k o) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1321,6 +1325,8 @@ inductive Elab.HostM (A : Type) where
   produced side declarations (for the host command fallback) and otherwise a result. -/
   | elabTmChecked (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
       (k : Option (Elab.Result (Elab.Tm ty)) → Elab.HostM A)
+  | inferTmChecked (ctx : Elab.Ctx) (stx : Elab.Stx)
+      (k : Option (Elab.Result (Elab.TmAny ctx)) → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1503,6 +1509,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .errorCount k => .errorCount (fun n => Elab.HostM.bind (k n) f)
   | .elabTmChecked ctx stx ty k =>
     .elabTmChecked ctx stx ty (fun o => Elab.HostM.bind (k o) f)
+  | .inferTmChecked ctx stx k =>
+    .inferTmChecked ctx stx (fun o => Elab.HostM.bind (k o) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
@@ -1670,6 +1678,7 @@ structure Elab.Host (M : Type → Type) where
   errorCount : M Nat
   elabTmChecked : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) →
     M (Option (Elab.Result (Elab.Tm ty)))
+  inferTmChecked : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.Result (Elab.TmAny ctx)))
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1827,6 +1836,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
       .declarePartialDef ctx name ty witness body tw (fun e => .pure e))
     (.errorCount (fun n => .pure n))
     (fun ctx stx ty => .elabTmChecked ctx stx ty (fun o => .pure o))
+    (fun ctx stx => .inferTmChecked ctx stx (fun o => .pure o))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2046,6 +2056,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .errorCount k => .errorCount (fun n => Elab.hostMOfRes (k n))
   | .elabTmChecked ctx stx ty k =>
     .elabTmChecked ctx stx ty (fun o => Elab.hostMOfRes (k o))
+  | .inferTmChecked ctx stx k =>
+    .inferTmChecked ctx stx (fun o => Elab.hostMOfRes (k o))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2209,6 +2221,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .declarePartialDef _ _ _ _ _ _ _ => .none
   | .errorCount _ => .none
   | .elabTmChecked _ _ _ _ => .none
+  | .inferTmChecked _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2778,6 +2791,12 @@ side declarations and the command should fall back to the host. -/
 def Elab.elabTmCheckedOp (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx) :
     Elab.HostM (Option (Elab.Result (Elab.Tm ty))) :=
   .elabTmChecked ctx stx ty (fun o => .pure o)
+
+/-- `inferTmChecked` as a `HostM` value: `none` means the term elaboration produced
+side declarations and the command should fall back to the host. -/
+def Elab.inferTmCheckedOp (ctx : Elab.Ctx) (stx : Elab.Stx) :
+    Elab.HostM (Option (Elab.Result (Elab.TmAny ctx))) :=
+  .inferTmChecked ctx stx (fun o => .pure o)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -4858,11 +4877,13 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
         Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
           let fallback := match d.valStx with
             | .some v =>
+              let byFallback := Bool.and (Elab.stxHasKind "term.by" v)
+                (Bool.and (Elab.Stx.isMissing d.tyStx)
+                  (Bool.not (Bool.and (Bool.not hasBinders)
+                    (Elab.Stx.isOfKind v "term.by"))));
               Bool.or (Elab.Stx.isOfKind v "term.nativeRefl")
                 (Bool.or (Elab.stxMentionsIdent d.name v)
-                  (Bool.or (Elab.stxMentionsIdent fullName v)
-                    (Bool.and (Elab.stxHasKind "term.by" v)
-                      (Elab.Stx.isMissing d.tyStx))))
+                  (Bool.or (Elab.stxMentionsIdent fullName v) byFallback))
             | .none => Bool.false;
           let addCandidate : Elab.HostM Unit := match d.isDef, d.valStx with
             | .true, .some v =>
@@ -4882,13 +4903,16 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
                 match valStxOpt with
                 | .none => .pure .false
                 | .some valStx =>
-                  Elab.HostM.bind (Elab.checkTmResultOp ctx valStx) (fun r =>
-                    match r with
-                    | .error msg =>
-                      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
-                    | .ok p =>
-                      Elab.HostM.bind (Elab.declareDefInferredOp ctx fullName p.1 p.2)
-                        (fun _ => .pure .true))
+                  Elab.HostM.bind (Elab.inferTmCheckedOp ctx valStx) (fun or =>
+                    match or with
+                    | .none => .pure .false
+                    | .some r =>
+                      match r with
+                      | .error msg =>
+                        Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                      | .ok p =>
+                        Elab.HostM.bind (Elab.declareDefInferredOp ctx fullName p.1 p.2)
+                          (fun _ => .pure .true))
               else
                 let typeStx := if hasBinders
                   then Elab.Stx.mkNode "term.forall"

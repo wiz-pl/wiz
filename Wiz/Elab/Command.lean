@@ -2550,6 +2550,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 145 => some ("declarePartialDef", 7)
   | 146 => some ("errorCount", 1)
   | 147 => some ("elabTmChecked", 4)
+  | 148 => some ("inferTmChecked", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2992,6 +2993,45 @@ def elaborateAtChecked (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRe
     unless tmClosedIn c.levels tm do
       throw "elabTm: open metavariables or universe variables outside the context"
     pure (some (tm, h'))
+
+private partial def isDirectBySyntax (stx : Syntax) : Bool :=
+  stx.isOfKind "term.by" ||
+    (stx.isOfKind "term.paren" && isDirectBySyntax (stx.getArg 1))
+
+/-- Elaborate `stx` in context `c`; `none` means side declarations were produced
+(the host fallback should handle the command), `some` carries the inferred type, term,
+and updated environment or an error. -/
+def inferTermChecked (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
+    Except String (Option (HostRef.TyRef R × HostRef.TmRef R × HostEnv R)) := do
+  let ((t, tyTerm, tySort?), sides, h') ← match runStSides h c do
+    let (t, vty) ← if isDirectBySyntax stx then do
+        let ty ← freshTypeMeta c.ctx "the type of this definition"
+        let t ← Elab.check c.ctx stx (← evalIn c.ctx ty)
+        pure (t, ← forceMeta (← evalIn c.ctx ty))
+      else Elab.infer c.ctx stx
+    solveSortConstraints
+    let t ← zonk c.ctx.lvl t
+    let t := match t with
+      | .ann tm _ => tm
+      | t => t
+    ensureNoMVars t stx.info
+    let g ← getGlobals
+    let vty ← forceMeta vty
+    let tyTerm ← zonk c.ctx.lvl (quote g c.ctx.lvl vty)
+    ensureNoMVars tyTerm stx.info
+    let tySort? := typeSort? g c.ctx.types.reverse.toArray vty
+    pure (t, tyTerm, tySort?)
+  with
+  | .error e => throw s!"inferTm: {e.msg}"
+  | .ok p => pure p
+  if !sides.isEmpty then pure none
+  else
+    let sort? := tySort?.map concreteLevel
+    let ty : HostRef.TyRef R := { term := tyTerm, sort?, ctxId := c.id }
+    let tm : HostRef.TmRef R := { term := t, ty := tyTerm, sort?, ctxId := c.id }
+    unless tyClosedIn c.levels ty && tmClosedIn c.levels tm do
+      throw "inferTm: open metavariables or universe variables outside the context"
+    pure (some (ty, tm, h'))
 
 /-- Evaluate a fully elaborated term in its context (after checking it has the expected
 type) and return the updated HostM environment. -/
@@ -5395,6 +5435,23 @@ partial def runGo (cb : HostCallbacks R)
           let answer := Wiz.Elab.mkCon 1 [Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]]
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 3]! answer)
+      | 148 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        match inferTermChecked ctx c stx with
+        | .ok none =>
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+        | .ok (some (ty, tm, ctx')) =>
+          let pair := Wiz.Elab.mkCon 0 [encodeTy ty, encodeTm tm]
+          let answer := Wiz.Elab.mkCon 1 [Wiz.Elab.mkCon 0 [pair]]
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 2]! answer)
+        | .error e =>
+          let msg := stripErrorPrefix "inferTm: " e
+          let answer := Wiz.Elab.mkCon 1 [Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]]
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 2]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
