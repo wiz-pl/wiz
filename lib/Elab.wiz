@@ -8936,20 +8936,46 @@ partial def Elab.coindFieldPlans (rawName fullName : String) (paramNames : List 
               .some (.cons (Elab.CoindFieldPlan.mk name ty qty isRec) plans)
     | _, _ => .none
 
-partial def Elab.coindValidatePlans (ctx : Elab.Ctx) (plans : List Elab.CoindFieldPlan) :
-    Elab.HostM Bool :=
+def Elab.coindIndexTypeStx (sigTy : Elab.Stx) : Option Elab.Stx :=
+  let lvlNode := Elab.Stx.arg sigTy 1;
+  if Elab.Stx.noArgs lvlNode then .some Elab.structureUnitStx
+  else match Elab.Stx.args lvlNode with
+    | .cons lvl .nil =>
+      let succLvl := Elab.Stx.mkNode "level.add"
+        [lvl, .atom 0 0 "+", Elab.Stx.mkNode "num" [.atom 0 0 "1"]];
+      .some (Elab.Stx.mkNode "term.identUniv" [
+        .ident 0 0 "Unit", .atom 0 0 ".{",
+        Elab.Stx.mkNode "null" [succLvl], .atom 0 0 "}"])
+    | _ => .none
+
+partial def Elab.coindLevelViewEq (a b : Elab.LevelView) : Bool :=
+  match a, b with
+  | .zero, .zero => .true
+  | .succ x, .succ y => Elab.coindLevelViewEq x y
+  | .max x1 x2, .max y1 y2 =>
+    Bool.and (Elab.coindLevelViewEq x1 y1) (Elab.coindLevelViewEq x2 y2)
+  | .imax x1 x2, .imax y1 y2 =>
+    Bool.and (Elab.coindLevelViewEq x1 y1) (Elab.coindLevelViewEq x2 y2)
+  | .param x, .param y => Text.String.eq x y
+  | _, _ => .false
+
+partial def Elab.coindValidatePlans (ctx : Elab.Ctx) (allowed : Elab.LevelView)
+    (plans : List Elab.CoindFieldPlan) : Elab.HostM Bool :=
   match plans with
   | .nil => .pure .true
   | .cons p rest =>
-    if p.recursive then Elab.coindValidatePlans ctx rest
+    if p.recursive then Elab.coindValidatePlans ctx allowed rest
     else Elab.HostM.bind (Elab.checkTypeResultOp ctx p.ty) (fun tr =>
       match tr with
       | .error _ => .pure .false
       | .ok ty =>
         Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
           match lo with
-          | .some (.succ .zero) => Elab.coindValidatePlans ctx rest
-          | _ => .pure .false))
+          | .some lv =>
+            if Elab.coindLevelViewEq lv allowed then
+              Elab.coindValidatePlans ctx allowed rest
+            else .pure .false
+          | .none => .pure .false))
 
 def Elab.coindFunOne (name : String) (body : Elab.Stx) : Elab.Stx :=
   Elab.Stx.mkNode "term.fun" [
@@ -9051,84 +9077,100 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
     | .none => .pure .false
     | .some rawName =>
       let univ := Elab.Stx.arg cmd 2;
+      let levels := Elab.structureUnivLevels univ;
       let binders := Elab.Stx.args (Elab.Stx.arg cmd 3);
       let sigNode := Elab.Stx.arg cmd 4;
-      let sigOk : Bool := if Elab.Stx.noArgs sigNode then .true
+      let sigOpt : Option Elab.Stx :=
+        if Elab.Stx.noArgs sigNode then .some Elab.structureTypeStx
         else
           let sigTy := Elab.Stx.arg sigNode 1;
-          Bool.and (Elab.Stx.isOfKind sigTy "term.type")
-            (Elab.Stx.noArgs (Elab.Stx.arg sigTy 1));
+          if Elab.Stx.isOfKind sigTy "term.type" then .some sigTy else .none;
       let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
       let privFields := Elab.structurePrivateFieldNames fields;
-      if !(Text.List.isEmpty (Elab.structureUnivLevels univ)) then .pure .false
-      else if !sigOk then .pure .false
-      else match Elab.structureParamNamesGo binders with
+      match sigOpt with
       | .none => .pure .false
-      | .some paramNames =>
-        match Elab.structureFieldNamesGo .nil fields with
+      | .some sigTy =>
+        match Elab.coindIndexTypeStx sigTy with
         | .none => .pure .false
-        | .some fieldNames =>
-          let namesOk := Bool.and (Elab.coindNamesUnique .nil paramNames)
-            (Elab.coindNamesUnique .nil fieldNames);
-          let overlap := Text.List.any (fun p =>
-            Text.List.any (fun f => Text.String.eq p f) fieldNames) paramNames;
-          if !namesOk then .pure .false
-          else if overlap then .pure .false
-          else if !(Elab.coindAllParamsUsed paramNames fields) then .pure .false
-          else if !(Elab.structureFieldsIndependent fieldNames fields) then .pure .false
-          else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
-            Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
-              match existing with
-              | .some _ => .pure .false
-              | .none =>
-                match Elab.coindFieldPlans rawName fullName paramNames fields with
-                | .none => .pure .false
-                | .some plans =>
-                  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
-                    Elab.HostM.bind (Elab.structureParamCtxGo binders ctx0) (fun pctxOpt =>
-                      match pctxOpt with
-                      | .none => .pure .false
-                      | .some pctx =>
-                        Elab.HostM.bind (Elab.coindValidatePlans pctx plans) (fun ok =>
-                          if !ok then .pure .false
-                          else
-                            let implicitParams := Text.List.map Elab.structureImplicitBinder binders;
-                            let tApp := Elab.structureAppStx rawName paramNames;
-                            let descApp := Elab.structureAppStx
-                              (String.append rawName ".desc") paramNames;
-                            let descCmd := Elab.structureDefStx univ
-                              (String.append rawName ".desc")
-                              (Elab.structureForallStx binders
-                                (Elab.coindTermApp "Desc" [Elab.structureUnitStx]))
-                              (Elab.structureFunStx binders (Elab.coindDescBody plans));
-                            let typeCmd := Elab.structureDefStx univ rawName
-                              (Elab.structureForallStx binders Elab.structureTypeStx)
-                              (Elab.structureFunStx binders
-                                (Elab.coindTermApp "ν"
-                                  [descApp, Elab.structureUnitValStx]));
-                            let obsCmds := Elab.coindObsCmds univ rawName implicitParams
-                              tApp plans 0;
-                            let mkCmds := Elab.coindMkCmds univ rawName implicitParams
-                              tApp plans;
-                            let cmds := List.append
-                              (List.append (.cons descCmd (.cons typeCmd .nil)) obsCmds)
-                              mkCmds;
-                            let markM : Elab.HostM Unit :=
-                              if Text.List.isEmpty privFields then .pure ()
-                              else
-                                let privNames := Text.List.map (fun n =>
-                                  String.append fullName (String.append "." n)) privFields;
-                                let markNames := List.append privNames
-                                  (.cons (String.append fullName ".mk")
-                                    (.cons (String.append fullName ".desc") .nil));
-                                Elab.HostM.bind (Elab.markPrivateOnlyOp markNames)
-                                  (fun _ => Elab.markOpaqueOp fullName);
-                            Elab.HostM.bind (Elab.coindRunCmds cmds) (fun _ =>
-                              Elab.HostM.bind markM (fun _ =>
-                                Elab.HostM.bind
-                                  (Elab.registerCoinductiveOp fullName
-                                    (Elab.coindObsNames plans) (Elab.coindObsRec plans))
-                                  (fun _ => .pure .true))))))))
+        | .some indexTy =>
+          match Elab.structureParamNamesGo binders with
+          | .none => .pure .false
+          | .some paramNames =>
+            match Elab.structureFieldNamesGo .nil fields with
+            | .none => .pure .false
+            | .some fieldNames =>
+              let namesOk := Bool.and (Elab.coindNamesUnique .nil paramNames)
+                (Elab.coindNamesUnique .nil fieldNames);
+              let overlap := Text.List.any (fun p =>
+                Text.List.any (fun f => Text.String.eq p f) fieldNames) paramNames;
+              if !namesOk then .pure .false
+              else if overlap then .pure .false
+              else if !(Elab.coindAllParamsUsed paramNames fields) then .pure .false
+              else if !(Elab.structureFieldsIndependent fieldNames fields) then .pure .false
+              else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+                Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+                  match existing with
+                  | .some _ => .pure .false
+                  | .none =>
+                    match Elab.coindFieldPlans rawName fullName paramNames fields with
+                    | .none => .pure .false
+                    | .some plans =>
+                      Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                        Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
+                        Elab.HostM.bind (Elab.structureParamCtxGo binders ctxL) (fun pctxOpt =>
+                          match pctxOpt with
+                          | .none => .pure .false
+                          | .some pctx =>
+                            Elab.HostM.bind (Elab.checkTypeResultOp pctx sigTy) (fun str =>
+                              match str with
+                              | .error _ => .pure .false
+                              | .ok sigElab =>
+                                Elab.HostM.bind (Elab.tySortLevelViewOp pctx sigElab) (fun svo =>
+                                  match svo with
+                                  | .none => .pure .false
+                                  | .some sv =>
+                                    let allowed := Elab.structureLevelViewPredBound sv;
+                                    Elab.HostM.bind
+                                      (Elab.coindValidatePlans pctx allowed plans) (fun ok =>
+                                      if !ok then .pure .false
+                                      else
+                                        let implicitParams := Text.List.map Elab.structureImplicitBinder binders;
+                                        let tApp := Elab.structureAppStx rawName paramNames;
+                                        let descApp := Elab.structureAppStx
+                                          (String.append rawName ".desc") paramNames;
+                                        let descCmd := Elab.structureDefStx univ
+                                          (String.append rawName ".desc")
+                                          (Elab.structureForallStx binders
+                                            (Elab.coindTermApp "Desc" [indexTy]))
+                                          (Elab.structureFunStx binders (Elab.coindDescBody plans));
+                                        let typeCmd := Elab.structureDefStx univ rawName
+                                          (Elab.structureForallStx binders sigTy)
+                                          (Elab.structureFunStx binders
+                                            (Elab.coindTermApp "ν"
+                                              [descApp, Elab.structureUnitValStx]));
+                                        let obsCmds := Elab.coindObsCmds univ rawName implicitParams
+                                          tApp plans 0;
+                                        let mkCmds := Elab.coindMkCmds univ rawName implicitParams
+                                          tApp plans;
+                                        let cmds := List.append
+                                          (List.append (.cons descCmd (.cons typeCmd .nil)) obsCmds)
+                                          mkCmds;
+                                        let markM : Elab.HostM Unit :=
+                                          if Text.List.isEmpty privFields then .pure ()
+                                          else
+                                            let privNames := Text.List.map (fun n =>
+                                              String.append fullName (String.append "." n)) privFields;
+                                            let markNames := List.append privNames
+                                              (.cons (String.append fullName ".mk")
+                                                (.cons (String.append fullName ".desc") .nil));
+                                            Elab.HostM.bind (Elab.markPrivateOnlyOp markNames)
+                                              (fun _ => Elab.markOpaqueOp fullName);
+                                        Elab.HostM.bind (Elab.coindRunCmds cmds) (fun _ =>
+                                          Elab.HostM.bind markM (fun _ =>
+                                            Elab.HostM.bind
+                                              (Elab.registerCoinductiveOp fullName
+                                                (Elab.coindObsNames plans) (Elab.coindObsRec plans))
+                                              (fun _ => .pure .true)))))))))))
 
 partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (rawName : String) (paramNames : List String)
