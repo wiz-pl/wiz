@@ -4196,7 +4196,9 @@ def Elab.elabSimpleExtern (cmd : Elab.Stx) : Elab.HostM Bool :=
       Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun name =>
         Elab.HostM.bind (Elab.lookupOp name) (fun existing =>
           match existing with
-          | .some _ => .pure .false
+          | .some _ =>
+            Elab.reportErrorHandled
+              (String.append "'" (String.append name "' has already been declared"))
           | .none =>
             Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
               Elab.HostM.bind (Elab.checkTypeResultOp ctx0 (Elab.Stx.arg cmd 5)) (fun tr =>
@@ -4878,7 +4880,9 @@ def Elab.elabSimpleSealedBody (inner : Elab.Stx) : Elab.HostM Bool :=
       Elab.HostM.bind (Elab.qualifyDeclName raw) (fun T =>
         Elab.HostM.bind (Elab.lookupOp T) (fun existing =>
           match existing with
-          | .some _ => .pure .false
+          | .some _ =>
+            Elab.reportErrorHandled
+              (String.append "'" (String.append T "' has already been declared"))
           | .none =>
             Elab.HostM.bind (Elab.sealNamesOp T) (fun sn =>
               Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
@@ -5158,7 +5162,9 @@ def Elab.elabSimpleInstanceCore (cmd : Elab.Stx) (markPrivate localInst : Bool) 
           | .some name =>
             Elab.HostM.bind (Elab.lookupOp name) (fun existing =>
               match existing with
-              | .some _ => .pure .false
+              | .some _ =>
+                Elab.reportErrorHandled
+                  (String.append "'" (String.append name "' has already been declared"))
               | .none =>
                 let levels := Elab.dedupStrings
                   (Elab.stxLevelNamesAppend bindersNode
