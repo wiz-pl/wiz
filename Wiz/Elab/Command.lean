@@ -2426,137 +2426,136 @@ def requestInfo : Nat → Option (String × Nat)
   | 15 => some ("tmType", 4)
   | 16 => some ("valExpr", 4)
   | 17 => some ("elabCommandStx", 2)
-  | 18 => some ("expandCommandStx", 2)
-  | 19 => some ("emptyCtx", 1)
-  | 20 => some ("bindCtx", 5)
-  | 21 => some ("defineCtx", 6)
-  | 22 => some ("weakenTy", 4)
-  | 23 => some ("weakenTm", 6)
-  | 24 => some ("weakenVal", 6)
-  | 25 => some ("nextCoreDecl", 2)
-  | 26 => some ("checkType", 3)
-  | 27 => some ("declareAxiom", 4)
-  | 28 => some ("declareDef", 6)
-  | 29 => some ("tmExpr", 4)
-  | 30 => some ("lookupInductive", 2)
-  | 31 => some ("tyExpr", 3)
-  | 32 => some ("lookupTypeSyntax", 2)
-  | 33 => some ("namedLevel", 3)
-  | 34 => some ("lookupValueSyntax", 2)
-  | 35 => some ("ctxBinders", 2)
-  | 36 => some ("lookupBuiltin", 2)
-  | 37 => some ("setOption", 3)
-  | 38 => some ("elabTmOpt", 4)
-  | 39 => some ("tyLevel", 3)
-  | 40 => some ("checkTypeOpt", 3)
-  | 41 => some ("checkTmOpt", 3)
-  | 42 => some ("lookupMacroRules", 2)
-  | 43 => some ("unifyTy", 4)
-  | 44 => some ("ctxLevels", 2)
-  | 45 => some ("lookupHandlers", 2)
-  | 46 => some ("namespacePrefix", 1)
-  | 47 => some ("resolveName", 2)
-  | 48 => some ("namespaceEnter", 2)
-  | 49 => some ("namespaceExit", 2)
-  | 50 => some ("openNamespace", 3)
-  | 51 => some ("lookupClasses", 1)
-  | 52 => some ("lookupInstances", 1)
-  | 53 => some ("tmWhnf", 4)
-  | 54 => some ("lookupSimpLemmas", 1)
-  | 55 => some ("freshHole", 4)
-  | 56 => some ("solveHole", 5)
-  | 57 => some ("instantiateHole", 4)
-  | 58 => some ("prettyTy", 4)
-  | 59 => some ("prettyTm", 4)
-  | 60 => some ("tmNf", 4)
-  | 61 => some ("lookupAxioms", 2)
-  | 62 => some ("registerAttribute", 3)
-  | 63 => some ("registerOption", 5)
-  | 64 => some ("lookupDeclTerms", 2)
-  | 65 => some ("registerBuiltin", 3)
-  | 66 => some ("eraseDeclText", 2)
-  | 67 => some ("checkTypeResult", 3)
-  | 68 => some ("elabTmResult", 4)
-  | 69 => some ("checkTmResult", 3)
-  | 70 => some ("resolveNameResult", 2)
-  | 71 => some ("lookupAttribute", 2)
-  | 72 => some ("applyNoopAttribute", 4)
-  | 73 => some ("runTermText", 4)
-  | 74 => some ("runTermString", 4)
-  | 75 => some ("setOptionResult", 3)
-  | 76 => some ("runTermIrText", 4)
-  | 77 => some ("declIrText", 2)
-  | 78 => some ("linkCFile", 2)
-  | 79 => some ("linkLibrary", 2)
-  | 80 => some ("checkHasType", 3)
-  | 81 => some ("registerHandler", 5)
-  | 82 => some ("builtinKeysOf", 2)
-  | 83 => some ("installInline", 2)
-  | 84 => some ("hasSyntaxKind", 2)
-  | 85 => some ("lookupMatchPattern", 2)
-  | 86 => some ("installMatchPattern", 2)
-  | 87 => some ("markDefaultInstance", 3)
-  | 88 => some ("markBinop", 2)
-  | 89 => some ("isConstructor", 2)
-  | 90 => some ("registerSimpLemma", 6)
-  | 91 => some ("ffiCallSig", 3)
-  | 92 => some ("builtinKeys", 1)
-  | 93 => some ("addBuiltinEntry", 3)
-  | 94 => some ("installUnexpanderRule", 6)
-  | 95 => some ("installUnexpanderFn", 4)
-  | 96 => some ("sortLit", 3)
-  | 97 => some ("declareAxiomResult", 4)
-  | 98 => some ("installForeignType", 4)
-  | 99 => some ("typeEqShape", 3)
-  | 100 => some ("lintKeyValid", 3)
-  | 101 => some ("installLintSetHeader", 4)
-  | 102 => some ("installLintRule", 8)
-  | 103 => some ("lookupDeclTyAtLevels", 3)
-  | 104 => some ("typeShape", 3)
-  | 105 => some ("installImplementation", 3)
-  | 106 => some ("markPrivateDecls", 2)
-  | 107 => some ("tyPiView", 3)
-  | 108 => some ("tyHead", 3)
-  | 109 => some ("tyTypeArg", 4)
-  | 110 => some ("lookupForeignType", 2)
-  | 111 => some ("installMacroRule", 3)
-  | 112 => some ("lookupSyntaxCat", 2)
-  | 113 => some ("installSyntaxCat", 5)
-  | 114 => some ("installSyntaxRule", 11)
-  | 115 => some ("syntaxProtected", 3)
-  | 116 => some ("syntaxPrecedence", 2)
-  | 117 => some ("installMacroRuleVars", 6)
-  | 118 => some ("installLocalSyntaxCat", 5)
-  | 119 => some ("installLocalSyntaxRule", 11)
-  | 120 => some ("installLocalMacroRule", 3)
-  | 121 => some ("installLocalMacroRuleVars", 6)
-  | 122 => some ("sealNames", 2)
-  | 123 => some ("markPrivateOnly", 2)
-  | 124 => some ("tyWhnf", 3)
-  | 125 => some ("ctorErasedShape", 2)
-  | 126 => some ("privateOwner", 2)
-  | 127 => some ("moduleName", 1)
-  | 128 => some ("installInstance", 4)
-  | 129 => some ("recordLocalInstance", 1)
-  | 130 => some ("declNames", 1)
-  | 131 => some ("addMatchPatCandidate", 4)
-  | 132 => some ("freshScope", 1)
-  | 133 => some ("ffiCName", 2)
-  | 134 => some ("ffiKindCType", 2)
-  | 135 => some ("addCCode", 2)
-  | 136 => some ("ffiCheckGlue", 5)
-  | 137 => some ("addCFunc", 4)
-  | 138 => some ("lookupCHeader", 2)
-  | 139 => some ("parseCHeader", 2)
-  | 140 => some ("addCFuncG", 4)
-  | 141 => some ("addCStructHeader", 4)
-  | 142 => some ("tySortLevel", 3)
-  | 143 => some ("runMetaString", 7)
-  | 144 => some ("runMetaStx", 7)
-  | 145 => some ("setNextScope", 2)
-  | 146 => some ("parseCommandsText", 2)
-  | 147 => some ("declarePartialDef", 7)
-  | 148 => some ("errorCount", 1)
+  | 18 => some ("emptyCtx", 1)
+  | 19 => some ("bindCtx", 5)
+  | 20 => some ("defineCtx", 6)
+  | 21 => some ("weakenTy", 4)
+  | 22 => some ("weakenTm", 6)
+  | 23 => some ("weakenVal", 6)
+  | 24 => some ("nextCoreDecl", 2)
+  | 25 => some ("checkType", 3)
+  | 26 => some ("declareAxiom", 4)
+  | 27 => some ("declareDef", 6)
+  | 28 => some ("tmExpr", 4)
+  | 29 => some ("lookupInductive", 2)
+  | 30 => some ("tyExpr", 3)
+  | 31 => some ("lookupTypeSyntax", 2)
+  | 32 => some ("namedLevel", 3)
+  | 33 => some ("lookupValueSyntax", 2)
+  | 34 => some ("ctxBinders", 2)
+  | 35 => some ("lookupBuiltin", 2)
+  | 36 => some ("setOption", 3)
+  | 37 => some ("elabTmOpt", 4)
+  | 38 => some ("tyLevel", 3)
+  | 39 => some ("checkTypeOpt", 3)
+  | 40 => some ("checkTmOpt", 3)
+  | 41 => some ("lookupMacroRules", 2)
+  | 42 => some ("unifyTy", 4)
+  | 43 => some ("ctxLevels", 2)
+  | 44 => some ("lookupHandlers", 2)
+  | 45 => some ("namespacePrefix", 1)
+  | 46 => some ("resolveName", 2)
+  | 47 => some ("namespaceEnter", 2)
+  | 48 => some ("namespaceExit", 2)
+  | 49 => some ("openNamespace", 3)
+  | 50 => some ("lookupClasses", 1)
+  | 51 => some ("lookupInstances", 1)
+  | 52 => some ("tmWhnf", 4)
+  | 53 => some ("lookupSimpLemmas", 1)
+  | 54 => some ("freshHole", 4)
+  | 55 => some ("solveHole", 5)
+  | 56 => some ("instantiateHole", 4)
+  | 57 => some ("prettyTy", 4)
+  | 58 => some ("prettyTm", 4)
+  | 59 => some ("tmNf", 4)
+  | 60 => some ("lookupAxioms", 2)
+  | 61 => some ("registerAttribute", 3)
+  | 62 => some ("registerOption", 5)
+  | 63 => some ("lookupDeclTerms", 2)
+  | 64 => some ("registerBuiltin", 3)
+  | 65 => some ("eraseDeclText", 2)
+  | 66 => some ("checkTypeResult", 3)
+  | 67 => some ("elabTmResult", 4)
+  | 68 => some ("checkTmResult", 3)
+  | 69 => some ("resolveNameResult", 2)
+  | 70 => some ("lookupAttribute", 2)
+  | 71 => some ("applyNoopAttribute", 4)
+  | 72 => some ("runTermText", 4)
+  | 73 => some ("runTermString", 4)
+  | 74 => some ("setOptionResult", 3)
+  | 75 => some ("runTermIrText", 4)
+  | 76 => some ("declIrText", 2)
+  | 77 => some ("linkCFile", 2)
+  | 78 => some ("linkLibrary", 2)
+  | 79 => some ("checkHasType", 3)
+  | 80 => some ("registerHandler", 5)
+  | 81 => some ("builtinKeysOf", 2)
+  | 82 => some ("installInline", 2)
+  | 83 => some ("hasSyntaxKind", 2)
+  | 84 => some ("lookupMatchPattern", 2)
+  | 85 => some ("installMatchPattern", 2)
+  | 86 => some ("markDefaultInstance", 3)
+  | 87 => some ("markBinop", 2)
+  | 88 => some ("isConstructor", 2)
+  | 89 => some ("registerSimpLemma", 6)
+  | 90 => some ("ffiCallSig", 3)
+  | 91 => some ("builtinKeys", 1)
+  | 92 => some ("addBuiltinEntry", 3)
+  | 93 => some ("installUnexpanderRule", 6)
+  | 94 => some ("installUnexpanderFn", 4)
+  | 95 => some ("sortLit", 3)
+  | 96 => some ("declareAxiomResult", 4)
+  | 97 => some ("installForeignType", 4)
+  | 98 => some ("typeEqShape", 3)
+  | 99 => some ("lintKeyValid", 3)
+  | 100 => some ("installLintSetHeader", 4)
+  | 101 => some ("installLintRule", 8)
+  | 102 => some ("lookupDeclTyAtLevels", 3)
+  | 103 => some ("typeShape", 3)
+  | 104 => some ("installImplementation", 3)
+  | 105 => some ("markPrivateDecls", 2)
+  | 106 => some ("tyPiView", 3)
+  | 107 => some ("tyHead", 3)
+  | 108 => some ("tyTypeArg", 4)
+  | 109 => some ("lookupForeignType", 2)
+  | 110 => some ("installMacroRule", 3)
+  | 111 => some ("lookupSyntaxCat", 2)
+  | 112 => some ("installSyntaxCat", 5)
+  | 113 => some ("installSyntaxRule", 11)
+  | 114 => some ("syntaxProtected", 3)
+  | 115 => some ("syntaxPrecedence", 2)
+  | 116 => some ("installMacroRuleVars", 6)
+  | 117 => some ("installLocalSyntaxCat", 5)
+  | 118 => some ("installLocalSyntaxRule", 11)
+  | 119 => some ("installLocalMacroRule", 3)
+  | 120 => some ("installLocalMacroRuleVars", 6)
+  | 121 => some ("sealNames", 2)
+  | 122 => some ("markPrivateOnly", 2)
+  | 123 => some ("tyWhnf", 3)
+  | 124 => some ("ctorErasedShape", 2)
+  | 125 => some ("privateOwner", 2)
+  | 126 => some ("moduleName", 1)
+  | 127 => some ("installInstance", 4)
+  | 128 => some ("recordLocalInstance", 1)
+  | 129 => some ("declNames", 1)
+  | 130 => some ("addMatchPatCandidate", 4)
+  | 131 => some ("freshScope", 1)
+  | 132 => some ("ffiCName", 2)
+  | 133 => some ("ffiKindCType", 2)
+  | 134 => some ("addCCode", 2)
+  | 135 => some ("ffiCheckGlue", 5)
+  | 136 => some ("addCFunc", 4)
+  | 137 => some ("lookupCHeader", 2)
+  | 138 => some ("parseCHeader", 2)
+  | 139 => some ("addCFuncG", 4)
+  | 140 => some ("addCStructHeader", 4)
+  | 141 => some ("tySortLevel", 3)
+  | 142 => some ("runMetaString", 7)
+  | 143 => some ("runMetaStx", 7)
+  | 144 => some ("setNextScope", 2)
+  | 145 => some ("parseCommandsText", 2)
+  | 146 => some ("declarePartialDef", 7)
+  | 147 => some ("errorCount", 1)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3667,8 +3666,6 @@ after `elabCommand` is defined. -/
 structure HostCallbacks (R : Type) where
   /-- elaborate one concrete command syntax into its core declarations -/
   command : HostEnv R → Syntax → Except String (RVal × HostEnv R)
-  /-- one step of command macro/expansion: `.concrete` or `.expanded` syntaxes -/
-  expand : HostEnv R → Syntax → Except String (RVal × HostEnv R)
 
 /-- Decode a Wiz `List String` runtime value. -/
 partial def decodeStringListVal (v : RVal) : Except String (List String) :=
@@ -3859,12 +3856,7 @@ partial def runGo (cb : HostCallbacks R)
         let (answer, ctx') ← cb.command ctx stx
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 18 => do
-        let stx ← HostMFfi.decodeStx fs[modeOff]!
-        let (answer, ctx') ← cb.expand ctx stx
-        runGo cb ctx' code formats source mode frames
-          (apply code fs[modeOff + 1]! answer)
-      | 25 => do
+      | 24 => do
         let s ← decodeCoreDeclStream fs[modeOff]!
         let answer := match s.decls with
           | [] => Wiz.Elab.mkCon 0 []
@@ -3873,13 +3865,13 @@ partial def runGo (cb : HostCallbacks R)
               [encodeCoreDecl d, encodeCoreDeclStream ({ decls := rest } : HostRef.CoreDeclStreamRef R)]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 19 => do
+      | 18 => do
         let id := ctx.metaState.nextCtxId + 1
         let metaState := { ctx.metaState with nextCtxId := id }
         let c : HostRef.CtxRef R := { ctx := {}, id := id }
         runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff]! (encodeCtx c))
-      | 20 => do
+      | 19 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let (qView, q) ← decodeQty c.ctx fs[modeOff + 2]!
@@ -3896,7 +3888,7 @@ partial def runGo (cb : HostCallbacks R)
             levels := c.levels, qtys := qView :: c.qtys }
         runGo cb { ctx with metaState := metaState } code formats source mode frames
           (apply code fs[modeOff + 4]! (encodeCtx c'))
-      | 21 => do
+      | 20 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let (qView, q) ← decodeQty c.ctx fs[modeOff + 2]!
@@ -3923,14 +3915,14 @@ partial def runGo (cb : HostCallbacks R)
             levels := c.levels, qtys := qView :: c.qtys }
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 5]! (encodeCtx c'))
-      | 22 => do
+      | 21 => do
         let target ← decodeCtx (R := R) fs[modeOff]!
         let src ← decodeCtx (R := R) fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
         let (ty', ctx') ← weakenTyAt ctx target src ty
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (encodeTy ty'))
-      | 23 => do
+      | 22 => do
         let target ← decodeCtx (R := R) fs[modeOff]!
         let src ← decodeCtx (R := R) fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
@@ -3939,7 +3931,7 @@ partial def runGo (cb : HostCallbacks R)
         let (t', ctx') ← weakenTmAt ctx target src ty ty' t
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 5]! (encodeTm t'))
-      | 24 => do
+      | 23 => do
         let target ← decodeCtx (R := R) fs[modeOff]!
         let src ← decodeCtx (R := R) fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
@@ -3948,20 +3940,20 @@ partial def runGo (cb : HostCallbacks R)
         let (v', ctx') ← weakenValAt ctx target src ty ty' v
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 5]! (encodeVal v'))
-      | 26 => do
+      | 25 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
         let (ty, ctx') ← checkTypeAt ctx c stx
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeTy ty))
-      | 27 => do
+      | 26 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
         let ctx' ← declareClosed ctx c name ty none true "declareAxiom"
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
-      | 28 => do
+      | 27 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
@@ -3970,34 +3962,34 @@ partial def runGo (cb : HostCallbacks R)
         let ctx' ← declareClosed ctx c name ty (some val) typeWritten "declareDef"
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
-      | 29 => do
+      | 28 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         let t ← decodeTm fs[modeOff + 2]!
         let (e, ctx') ← tmExprAt ctx c ty t
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! e)
-      | 30 => do
+      | 29 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := match Elab.inductiveView ctx.base.globals n with
           | some v => Wiz.Elab.mkCon 1 [v]
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 31 => do
+      | 30 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         let (e, ctx') ← tyExprAt ctx c ty
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! e)
-      | 32 => do
+      | 31 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := match Elab.declTypeSyntax ctx.base.globals n with
           | some s => Wiz.Elab.mkCon 1 [s]
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 33 => do
+      | 32 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         if name.isEmpty then
@@ -4013,32 +4005,32 @@ partial def runGo (cb : HostCallbacks R)
           let fl := HostMFfi.mkStruct [encodeCtx c', encodeLevel lvl]
           runGo cb { ctx with metaState := metaState } code formats source mode frames
             (apply code fs[modeOff + 2]! fl)
-      | 34 => do
+      | 33 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := match Elab.declValueSyntax ctx.base.globals n with
           | some s => Wiz.Elab.mkCon 1 [s]
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 35 => do
+      | 34 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let answer ← ctxBindersAt ctx.base.globals c
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 36 => do
+      | 35 => do
         let key ← HostMFfi.decodeString fs[modeOff]!
         let answer := match ctx.base.globals.builtinOf? key with
           | some n => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString n]
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 37 => do
+      | 36 => do
         let key ← HostMFfi.decodeString fs[modeOff]!
         let value ← HostMFfi.decodeString fs[modeOff + 1]!
         let ctx' ← setOptionAt ctx key value
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
-      | 38 => do
+      | 37 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
@@ -4049,7 +4041,7 @@ partial def runGo (cb : HostCallbacks R)
         | .error _ =>
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
-      | 39 => do
+      | 38 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         let lvl? ← tyLevelAt ctx c ty
@@ -4058,7 +4050,7 @@ partial def runGo (cb : HostCallbacks R)
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! answer)
-      | 40 => do
+      | 39 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
         match checkTypeAt ctx c stx with
@@ -4068,7 +4060,7 @@ partial def runGo (cb : HostCallbacks R)
         | .error _ =>
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
-      | 41 => do
+      | 40 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
         match inferTerm ctx c stx with
@@ -4079,13 +4071,13 @@ partial def runGo (cb : HostCallbacks R)
         | .error _ =>
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
-      | 42 => do
+      | 41 => do
         let kind ← HostMFfi.decodeString fs[modeOff]!
         let rules := ctx.base.macros.filter fun r => r.kind == kind
         let answer := Elab.encodeList (rules.map encodeMacroView)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 43 => do
+      | 42 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let a ← decodeTy fs[modeOff + 1]!
         let b ← decodeTy fs[modeOff + 2]!
@@ -4098,12 +4090,12 @@ partial def runGo (cb : HostCallbacks R)
           (eval ctx.base.globals c.ctx.env b.term)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 3]! (HostMFfi.encBool eq))
-      | 44 => do
+      | 43 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let answer := Elab.encodeList (c.levels.map Wiz.Elab.encodeString)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 45 => do
+      | 44 => do
         let (tag, rfs) ← HostMFfi.tagOf "Elab.Registry" fs[modeOff]!
         unless rfs.isEmpty do
           .error s!"Elab.Registry: constructor {tag} has {rfs.size} fields, expected 0"
@@ -4117,60 +4109,60 @@ partial def runGo (cb : HostCallbacks R)
         let answer := Elab.encodeList (pairs.map encodeHandler)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 46 => do
+      | 45 => do
         let answer := Wiz.Elab.encodeString ctx.base.globals.namespacePrefix
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! answer)
-      | 47 => do
+      | 46 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := match ctx.base.globals.resolveName n with
           | .ok r => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString r]
           | .error _ => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 48 => do
+      | 47 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let ctx' := namespaceEnterAt ctx name
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
-      | 49 => do
+      | 48 => do
         let given ← HostMFfi.decodeOptString fs[modeOff]!
         let (err, ctx') := namespaceExitAt ctx given
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 1]! (encodeOptString err))
-      | 50 => do
+      | 49 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let alias? ← HostMFfi.decodeOptString fs[modeOff + 1]!
         let (err, ctx') := openNamespaceAt ctx name alias?
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeOptString err))
-      | 51 => do
+      | 50 => do
         let answer := Elab.encodeList (ctx.base.classes.map encodeClassView)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! answer)
-      | 52 => do
+      | 51 => do
         let answer := Elab.encodeList (ctx.base.instances.toList.map encodeInstanceView)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! answer)
-      | 53 => do
+      | 52 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         let t ← decodeTm fs[modeOff + 2]!
         let (t', ctx') ← tmWhnfAt ctx c ty t
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (encodeTm t'))
-      | 54 => do
+      | 53 => do
         let answer := Elab.encodeList (ctx.base.simpLemmas.map encodeSimpLemmaView)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! answer)
-      | 55 => do
+      | 54 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         let hint ← HostMFfi.decodeString fs[modeOff + 2]!
         let (hole, ctx') ← freshHoleAt ctx c ty hint
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (encodeHole hole))
-      | 56 => do
+      | 55 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         let hole ← decodeHole fs[modeOff + 2]!
@@ -4178,7 +4170,7 @@ partial def runGo (cb : HostCallbacks R)
         let (ok, ctx') ← solveHoleAt ctx c ty hole t
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 4]! (HostMFfi.encBool ok))
-      | 57 => do
+      | 56 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         let hole ← decodeHole fs[modeOff + 2]!
@@ -4188,40 +4180,40 @@ partial def runGo (cb : HostCallbacks R)
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! answer)
-      | 58 => do
+      | 57 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         let keepFrom ← decodeOptNat fs[modeOff + 2]!
         let (s, ctx') ← prettyTyAt ctx c ty keepFrom
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.encodeString s))
-      | 59 => do
+      | 58 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         let t ← decodeTm fs[modeOff + 2]!
         let (s, ctx') ← prettyTmAt ctx c ty t
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.encodeString s))
-      | 60 => do
+      | 59 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         let t ← decodeTm fs[modeOff + 2]!
         let (n, ctx') ← tmNfAt ctx c ty t
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (encodeTm n))
-      | 61 => do
+      | 60 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let as := ctx.base.globals.axiomsOf n
         let answer := Elab.encodeList (as.map Wiz.Elab.encodeString)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 62 => do
+      | 61 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let isLocal ← decodeBoolArg fs[modeOff + 1]!
         let (err?, ctx') ← registerAttributeAt ctx name isLocal
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeOptString err?))
-      | 63 => do
+      | 62 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let kind ← HostMFfi.decodeString fs[modeOff + 1]!
         let value ← HostMFfi.decodeString fs[modeOff + 2]!
@@ -4229,7 +4221,7 @@ partial def runGo (cb : HostCallbacks R)
         let (err?, ctx') ← registerOptionAt ctx name kind value isLocal
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 4]! (encodeOptString err?))
-      | 64 => do
+      | 63 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         match ctx.base.globals.find? n with
         | none =>
@@ -4249,13 +4241,13 @@ partial def runGo (cb : HostCallbacks R)
           let answer := Wiz.Elab.mkCon 1 [encodeDeclTermsStruct c ty val?]
           runGo cb ctx' code formats source mode frames
             (apply code fs[modeOff + 1]! answer)
-      | 65 => do
+      | 64 => do
         let key ← HostMFfi.decodeString fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let (err?, ctx') ← registerBuiltinAt ctx key name
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeOptString err?))
-      | 66 => do
+      | 65 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := match ctx.base.globals.find? n with
           | none => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString s!"unknown declaration '{n}'"]
@@ -4265,7 +4257,7 @@ partial def runGo (cb : HostCallbacks R)
             | .error err => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString s!"cannot erase {n}: {err}"]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 67 => do
+      | 66 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
         match checkTypeAt ctx c stx with
@@ -4276,7 +4268,7 @@ partial def runGo (cb : HostCallbacks R)
           let msg := stripErrorPrefix "checkType: " e
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]))
-      | 68 => do
+      | 67 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
@@ -4288,7 +4280,7 @@ partial def runGo (cb : HostCallbacks R)
           let msg := stripErrorPrefix "elabTm: " e
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]))
-      | 69 => do
+      | 68 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
         match inferTerm ctx c stx with
@@ -4300,21 +4292,21 @@ partial def runGo (cb : HostCallbacks R)
           let msg := stripErrorPrefix "inferTm: " e
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]))
-      | 70 => do
+      | 69 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := match ctx.base.globals.resolveName n with
           | .ok r => Wiz.Elab.mkCon 0 [Wiz.Elab.encodeString r]
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 71 => do
+      | 70 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let answer := match ctx.base.attrDecls.find? (·.name == name) with
           | some d => Wiz.Elab.mkCon 1 [encodeAttrView d]
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 72 => do
+      | 71 => do
         let attr ← HostMFfi.decodeString fs[modeOff]!
         let target ← HostMFfi.decodeString fs[modeOff + 1]!
         let isLocal ← decodeBoolArg fs[modeOff + 2]!
@@ -4329,7 +4321,7 @@ partial def runGo (cb : HostCallbacks R)
             (none, { ctx with base })
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (encodeOptString err?))
-      | 73 => do
+      | 72 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
         let t : HostRef.TmRef R ← decodeTm fs[modeOff + 2]!
@@ -4365,7 +4357,7 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString s!"cannot run this: {msg}"]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 3]! answer)
-      | 74 => do
+      | 73 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
         let t : HostRef.TmRef R ← decodeTm fs[modeOff + 2]!
@@ -4401,13 +4393,13 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString s!"cannot run this: {msg}"]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 3]! answer)
-      | 75 => do
+      | 74 => do
         let key ← HostMFfi.decodeString fs[modeOff]!
         let value ← HostMFfi.decodeString fs[modeOff + 1]!
         let (err?, ctx') := setOptionTryAt ctx key value
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeOptString err?))
-      | 76 => do
+      | 75 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
         let t : HostRef.TmRef R ← decodeTm fs[modeOff + 2]!
@@ -4438,7 +4430,7 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 3]! answer)
-      | 77 => do
+      | 76 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let g := ctx.base.globals
         let result : Except String String := do
@@ -4454,7 +4446,7 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 78 => do
+      | 77 => do
         let rel ← HostMFfi.decodeString fs[modeOff]!
         let resolved := match ctx.base.cSources with
           | none => some rel
@@ -4466,13 +4458,13 @@ partial def runGo (cb : HostCallbacks R)
             else { ctx with base := { ctx.base with linkC := ctx.base.linkC.push path } }
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 1]! (encodeOptString resolved))
-      | 79 => do
+      | 78 => do
         let lib ← HostMFfi.decodeString fs[modeOff]!
         let ctx' := if ctx.base.linkLibs.contains lib then ctx
           else { ctx with base := { ctx.base with linkLibs := ctx.base.linkLibs.push lib } }
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
-      | 80 => do
+      | 79 => do
         let stx ← HostMFfi.decodeStx fs[modeOff]!
         let tyName ← HostMFfi.decodeString fs[modeOff + 1]!
         let c : HostRef.CtxRef R := { ctx := {}, id := 0 }
@@ -4486,7 +4478,7 @@ partial def runGo (cb : HostCallbacks R)
         | .error e => some e.msg
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeOptString answer))
-      | 81 => do
+      | 80 => do
         let (tag, rfs) ← HostMFfi.tagOf "Elab.Registry" fs[modeOff]!
         unless rfs.isEmpty do
           .error s!"Elab.Registry: constructor {tag} has {rfs.size} fields, expected 0"
@@ -4517,25 +4509,25 @@ partial def runGo (cb : HostCallbacks R)
         let base2 := { base' with metaCode := metaCode }
         runGo cb { ctx with base := base2 } code formats source mode frames
           (apply code fs[modeOff + 4]! (Wiz.Elab.mkCon 0 []))
-      | 82 => do
+      | 81 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let keys := (ctx.base.builtins.filter fun (_, x) => x == n).map (·.1)
         let answer := Elab.encodeList (keys.map Wiz.Elab.encodeString)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 83 => do
+      | 82 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let g := ctx.base.globals.addBuiltinBack inlineKey n
         let base := { ctx.base with
           builtins := ctx.base.builtins ++ [(inlineKey, n)], globals := g }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
-      | 84 => do
+      | 83 => do
         let kind ← HostMFfi.decodeString fs[modeOff]!
         let answer := HostMFfi.encBool (ctx.base.tables.kinds.contains kind)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 85 => do
+      | 84 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := match ctx.base.matchPatDefs.find? (·.1 == n) with
           | none => Wiz.Elab.mkCon 0 []
@@ -4544,7 +4536,7 @@ partial def runGo (cb : HostCallbacks R)
               [HostMFfi.encBool (ctx.base.matchPats.any (·.1 == n))]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 86 => do
+      | 85 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let ctx' ← match ctx.base.matchPatDefs.find? (·.1 == n) with
           | none => .error s!"installMatchPattern: '{n}' is not a candidate"
@@ -4553,7 +4545,7 @@ partial def runGo (cb : HostCallbacks R)
               matchPats := mp :: ctx.base.matchPats } }
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
-      | 87 => do
+      | 86 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let prio ← match fs[modeOff + 1]! with
           | .nat n => pure n
@@ -4566,19 +4558,19 @@ partial def runGo (cb : HostCallbacks R)
           let ctx' := { ctx with base := { ctx.base with instances := instances } }
           runGo cb ctx' code formats source mode frames
             (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
-      | 88 => do
+      | 87 => do
         let cname ← HostMFfi.decodeString fs[modeOff]!
         let classes := ctx.base.classes.map fun c =>
           if c.name == cname then { c with binop := true } else c
         runGo cb { ctx with base := { ctx.base with classes := classes } }
           code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
-      | 89 => do
+      | 88 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := HostMFfi.encBool ((ctorInfo? ctx.base.globals n).isSome)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 90 => do
+      | 89 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let prio ← match fs[modeOff + 1]! with
           | .nat n => pure n
@@ -4594,7 +4586,7 @@ partial def runGo (cb : HostCallbacks R)
           simpLemmas := lemma :: ctx.base.simpLemmas, localSimps := locs }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
-      | 91 => do
+      | 90 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty ← decodeTy fs[modeOff + 1]!
         unless ctxValid c ty.ctxId do
@@ -4606,19 +4598,19 @@ partial def runGo (cb : HostCallbacks R)
           | some sig => Wiz.Elab.mkCon 1 [encodeFfiSig sig]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! answer)
-      | 92 => do
+      | 91 => do
         let answer := Elab.encodeList
           (ctx.base.builtins.map fun (k, _) => Wiz.Elab.encodeString k)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! answer)
-      | 93 => do
+      | 92 => do
         let key ← HostMFfi.decodeString fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let g := ctx.base.globals.addBuiltin key name
         let base := { ctx.base with builtins := (key, name) :: ctx.base.builtins, globals := g }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
-      | 94 => do
+      | 93 => do
         let head ← HostMFfi.decodeString fs[modeOff]!
         let arity ← match fs[modeOff + 1]! with
           | .nat n => pure n
@@ -4633,7 +4625,7 @@ partial def runGo (cb : HostCallbacks R)
           ppUser := entry :: ctx.base.ppUser, localPP := locs }
         runGo cb { ctx with base := base.refreshPP } code formats source mode frames
           (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
-      | 95 => do
+      | 94 => do
         let head ← HostMFfi.decodeString fs[modeOff]!
         let fn ← HostMFfi.decodeString fs[modeOff + 1]!
         let isLocal ← decodeBoolArg fs[modeOff + 2]!
@@ -4644,7 +4636,7 @@ partial def runGo (cb : HostCallbacks R)
           ppUser := entry :: ctx.base.ppUser, localPP := locs }
         runGo cb { ctx with base := base.refreshPP } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
-      | 96 => do
+      | 95 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let n ← match fs[modeOff + 1]! with
           | .nat n => pure n
@@ -4654,7 +4646,7 @@ partial def runGo (cb : HostCallbacks R)
           { term := .sort lvl, sort? := some (concreteLevel (.succ lvl)), ctxId := c.id }
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeTy ty))
-      | 97 => do
+      | 96 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
@@ -4663,7 +4655,7 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => (some (stripErrorPrefix "declareAxiom: " msg), ctx)
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 3]! (encodeOptString err?))
-      | 98 => do
+      | 97 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let fin ← HostMFfi.decodeString fs[modeOff + 1]!
         let ctype ← HostMFfi.decodeString fs[modeOff + 2]!
@@ -4674,7 +4666,7 @@ partial def runGo (cb : HostCallbacks R)
           foreignTypes := (name, fin) :: ctx.base.foreignTypes }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
-      | 99 => do
+      | 98 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
         unless ctxValid c ty.ctxId do
@@ -4692,7 +4684,7 @@ partial def runGo (cb : HostCallbacks R)
           | _ => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! answer)
-      | 100 => do
+      | 99 => do
         let kind ← HostMFfi.decodeString fs[modeOff]!
         let key ← HostMFfi.decodeString fs[modeOff + 1]!
         let ok := match kind with
@@ -4703,7 +4695,7 @@ partial def runGo (cb : HostCallbacks R)
           | _ => false
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! (HostMFfi.encBool ok))
-      | 101 => do
+      | 100 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let abi ← HostMFfi.decodeString fs[modeOff + 1]!
         let capKeys ← decodeStringListVal fs[modeOff + 2]!
@@ -4715,7 +4707,7 @@ partial def runGo (cb : HostCallbacks R)
           lintSetDecl := { ctx.base.lintSetDecl with name, abi, capabilities := caps } }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
-      | 102 => do
+      | 101 => do
         let ruleCode ← HostMFfi.decodeString fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let cat ← HostMFfi.decodeString fs[modeOff + 2]!
@@ -4737,7 +4729,7 @@ partial def runGo (cb : HostCallbacks R)
             rules := ctx.base.lintSetDecl.rules.push rule } }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 7]! (Wiz.Elab.mkCon 0 []))
-      | 103 => do
+      | 102 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let c ← decodeCtx (R := R) fs[modeOff + 1]!
         match ctx.base.globals.find? n with
@@ -4755,7 +4747,7 @@ partial def runGo (cb : HostCallbacks R)
               .error "Elab.HostM.lookupDeclTyAtLevels: open metavariables or universe variables outside the context"
             runGo cb ctx code formats source mode frames
               (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [encodeTy ty]))
-      | 104 => do
+      | 103 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
         unless ctxValid c ty.ctxId do
@@ -4768,7 +4760,7 @@ partial def runGo (cb : HostCallbacks R)
         let answer := HostMFfi.mkStruct [HostMFfi.encBool contentless, HostMFfi.encBool prop]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! answer)
-      | 105 => do
+      | 104 => do
         let f ← HostMFfi.decodeString fs[modeOff]!
         let impl ← HostMFfi.decodeString fs[modeOff + 1]!
         let (err?, ctx') := match ctx.base.globals.find? f with
@@ -4784,7 +4776,7 @@ partial def runGo (cb : HostCallbacks R)
               | .error e => (some s!"{e}", ctx)
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeOptString err?))
-      | 106 => do
+      | 105 => do
         let ns ← decodeStringListVal fs[modeOff]!
         let present := ns.filter fun n => (ctx.base.globals.find? n).isSome
         let base := if ctx.base.module.isEmpty then
@@ -4813,7 +4805,7 @@ partial def runGo (cb : HostCallbacks R)
           { ctx.base with builtins := rb ctx.base.builtins, globals := { g' with privates := privs } }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
-      | 107 => do
+      | 106 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
         unless ctxValid c ty.ctxId do
@@ -4848,7 +4840,7 @@ partial def runGo (cb : HostCallbacks R)
         | _ =>
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
-      | 108 => do
+      | 107 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
         unless ctxValid c ty.ctxId do
@@ -4867,7 +4859,7 @@ partial def runGo (cb : HostCallbacks R)
             | _ => Wiz.Elab.mkCon 4 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! answer)
-      | 109 => do
+      | 108 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
         let i ← match fs[modeOff + 2]! with
@@ -4885,12 +4877,12 @@ partial def runGo (cb : HostCallbacks R)
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 3]! answer)
-      | 110 => do
+      | 109 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let fin := (ctx.base.foreignTypes.find? (·.1 == n)).map (·.2)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! (encodeOptString fin))
-      | 111 => do
+      | 110 => do
         let pat ← HostMFfi.decodeStx fs[modeOff]!
         let tmpl ← HostMFfi.decodeStx fs[modeOff + 1]!
         let rule : MacroRule :=
@@ -4900,7 +4892,7 @@ partial def runGo (cb : HostCallbacks R)
         let base := base.refreshPP
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
-      | 112 => do
+      | 111 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let answer := match ctx.base.tables.cats[name]? with
           | none => Wiz.Elab.mkCon 0 []
@@ -4909,7 +4901,7 @@ partial def runGo (cb : HostCallbacks R)
             | some sc => Wiz.Elab.mkCon 2 [Wiz.Elab.encodeString sc]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 113 => do
+      | 112 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let scopeOpt ← HostMFfi.decodeOptString fs[modeOff + 1]!
         let start ← HostMFfi.checkNat fs[modeOff + 2]!
@@ -4926,7 +4918,7 @@ partial def runGo (cb : HostCallbacks R)
         let base := base.refreshPP
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 4]! (Wiz.Elab.mkCon 0 []))
-      | 114 => do
+      | 113 => do
         let cat ← HostMFfi.decodeString fs[modeOff]!
         let kind ← HostMFfi.decodeString fs[modeOff + 1]!
         let leading ← decodeBoolArg fs[modeOff + 2]!
@@ -4953,7 +4945,7 @@ partial def runGo (cb : HostCallbacks R)
         let base := base.refreshPP
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 10]! (Wiz.Elab.mkCon 0 []))
-      | 115 => do
+      | 114 => do
         let kind ← HostMFfi.decodeString fs[modeOff]!
         let token ← HostMFfi.decodeString fs[modeOff + 1]!
         let pv := HostMFfi.mkStruct [
@@ -4962,7 +4954,7 @@ partial def runGo (cb : HostCallbacks R)
         ]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! pv)
-      | 116 => do
+      | 115 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let v? : Option Nat := match name with
           | "max" => some maxPrec
@@ -4975,7 +4967,7 @@ partial def runGo (cb : HostCallbacks R)
           | some n => Wiz.Elab.mkCon 1 [.nat n]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 117 => do
+      | 116 => do
         let pat ← HostMFfi.decodeStx fs[modeOff]!
         let tmpl ← HostMFfi.decodeStx fs[modeOff + 1]!
         let vars ← decodeStringListVal fs[modeOff + 2]!
@@ -4989,7 +4981,7 @@ partial def runGo (cb : HostCallbacks R)
         let base := base.refreshPP
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
-      | 118 => do
+      | 117 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let scopeOpt ← HostMFfi.decodeOptString fs[modeOff + 1]!
         let start ← HostMFfi.checkNat fs[modeOff + 2]!
@@ -5008,7 +5000,7 @@ partial def runGo (cb : HostCallbacks R)
         let base := base.refreshPP
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 4]! (Wiz.Elab.mkCon 0 []))
-      | 119 => do
+      | 118 => do
         let cat ← HostMFfi.decodeString fs[modeOff]!
         let kind ← HostMFfi.decodeString fs[modeOff + 1]!
         let leading ← decodeBoolArg fs[modeOff + 2]!
@@ -5038,7 +5030,7 @@ partial def runGo (cb : HostCallbacks R)
         let base := base.refreshPP
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 10]! (Wiz.Elab.mkCon 0 []))
-      | 120 => do
+      | 119 => do
         let pat ← HostMFfi.decodeStx fs[modeOff]!
         let tmpl ← HostMFfi.decodeStx fs[modeOff + 1]!
         let idx := ctx.base.macros.length
@@ -5050,7 +5042,7 @@ partial def runGo (cb : HostCallbacks R)
         let base := base.refreshPP
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
-      | 121 => do
+      | 120 => do
         let pat ← HostMFfi.decodeStx fs[modeOff]!
         let tmpl ← HostMFfi.decodeStx fs[modeOff + 1]!
         let vars ← decodeStringListVal fs[modeOff + 2]!
@@ -5066,20 +5058,20 @@ partial def runGo (cb : HostCallbacks R)
         let base := base.refreshPP
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 5]! (Wiz.Elab.mkCon 0 []))
-      | 122 => do
+      | 121 => do
         let ty ← HostMFfi.decodeString fs[modeOff]!
         let sn := HostMFfi.mkStruct
           [Wiz.Elab.encodeString (sealName ty), Wiz.Elab.encodeString (sealKey ty)]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! sn)
-      | 123 => do
+      | 122 => do
         let names ← decodeStringListVal fs[modeOff]!
         let g := ctx.base.globals
         let privs := names.foldl (fun m n => m.insert n ctx.base.module) g.privates
         let base := { ctx.base with globals := { g with privates := privs } }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
-      | 124 => do
+      | 123 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
         unless ctxValid c ty.ctxId do
@@ -5099,7 +5091,7 @@ partial def runGo (cb : HostCallbacks R)
           .error "Elab.HostM.tyWhnf: open metavariables or universe variables outside the context"
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 2]! (encodeTy ty'))
-      | 125 => do
+      | 124 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let answer := match ctx.base.globals.find? n with
           | none => Wiz.Elab.mkCon 0 []
@@ -5121,15 +5113,15 @@ partial def runGo (cb : HostCallbacks R)
                 [.nat tag, .nat nfields, .nat r, .nat mkArity, .nat p]]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 126 => do
+      | 125 => do
         let n ← HostMFfi.decodeString fs[modeOff]!
         let owner := ctx.base.globals.privates.get? n
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! (encodeOptString owner))
-      | 127 => do
+      | 126 => do
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! (Wiz.Elab.encodeString ctx.base.module))
-      | 128 => do
+      | 127 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let cls ← HostMFfi.decodeString fs[modeOff + 1]!
         let priority ← HostMFfi.checkNat fs[modeOff + 2]!
@@ -5137,19 +5129,19 @@ partial def runGo (cb : HostCallbacks R)
           instances := ctx.base.instances.push { name := name, cls := cls, priority := priority } }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
-      | 129 => do
+      | 128 => do
         unless !ctx.base.instances.isEmpty do
           .error "Elab.HostM.recordLocalInstance: no instance has been installed"
         let base := { ctx.base with
           localInsts := (ctx.base.instances.size - 1) :: ctx.base.localInsts }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff]! (Wiz.Elab.mkCon 0 []))
-      | 130 => do
+      | 129 => do
         let answer := Elab.encodeList
           (ctx.base.globals.order.toList.map Wiz.Elab.encodeString)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! answer)
-      | 131 => do
+      | 130 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         let binders ← HostMFfi.decodeStx fs[modeOff + 1]!
         let body ← HostMFfi.decodeStx fs[modeOff + 2]!
@@ -5158,29 +5150,29 @@ partial def runGo (cb : HostCallbacks R)
           matchPatDefs := (name, params, body) :: ctx.base.matchPatDefs }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
-      | 132 => do
+      | 131 => do
         let scope := ctx.base.nextScope
         let base := { ctx.base with nextScope := scope + 1 }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff]! (.nat scope))
-      | 133 => do
+      | 132 => do
         let name ← HostMFfi.decodeString fs[modeOff]!
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.encodeString (C.mangle name)))
-      | 134 => do
+      | 133 => do
         let kind ← HostMFfi.decodeString fs[modeOff]!
         let answer := match RVal.FKind.parseOne kind.toList with
           | some (k, []) => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString (C.ftype k)]
           | _ => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 135 => do
+      | 134 => do
         let text ← HostMFfi.decodeString fs[modeOff]!
         let base := { ctx.base with
           cCode := if ctx.base.cCode.contains text then ctx.base.cCode else ctx.base.cCode.push text }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
-      | 136 => do
+      | 135 => do
         let body ← HostMFfi.decodeString fs[modeOff]!
         let names ← decodeStringListVal fs[modeOff + 1]!
         let kinds ← decodeStringListVal fs[modeOff + 2]!
@@ -5203,7 +5195,7 @@ partial def runGo (cb : HostCallbacks R)
             | .error e => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString e]
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 4]! answer)
-      | 137 => do
+      | 136 => do
         let cname ← HostMFfi.decodeString fs[modeOff]!
         let kinds ← decodeStringListVal fs[modeOff + 1]!
         let resultKey ← HostMFfi.decodeString fs[modeOff + 2]!
@@ -5213,20 +5205,20 @@ partial def runGo (cb : HostCallbacks R)
           cFuncs := (cname, paramGtys, resGty) :: ctx.base.cFuncs }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
-      | 138 => do
+      | 137 => do
         let header ← HostMFfi.decodeString fs[modeOff]!
         let answer := match ctx.base.cHeaders header with
           | some src => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString src]
           | none => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 139 => do
+      | 138 => do
         let src ← HostMFfi.decodeString fs[modeOff]!
         let (funcs, structs) := FFI.parseHeaderFull src
         let view := encodeCHeaderView funcs structs
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! view)
-      | 140 => do
+      | 139 => do
         let cname ← HostMFfi.decodeString fs[modeOff]!
         let params ← decodeStringListVal fs[modeOff + 1]!
         let result ← HostMFfi.decodeString fs[modeOff + 2]!
@@ -5235,7 +5227,7 @@ partial def runGo (cb : HostCallbacks R)
         let base := { ctx.base with cFuncs := (cname, ps, r) :: ctx.base.cFuncs }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
-      | 141 => do
+      | 140 => do
         let spelling ← HostMFfi.decodeString fs[modeOff]!
         let names ← decodeStringListVal fs[modeOff + 1]!
         let types ← decodeStringListVal fs[modeOff + 2]!
@@ -5247,7 +5239,7 @@ partial def runGo (cb : HostCallbacks R)
             cStructs := (spelling, names.zip ts) :: ctx.base.cStructs }
           runGo cb { ctx with base := base } code formats source mode frames
             (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
-      | 142 => do
+      | 141 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
         unless ctxValid c ty.ctxId do
@@ -5261,7 +5253,7 @@ partial def runGo (cb : HostCallbacks R)
           | _ => Wiz.Elab.mkCon 0 []
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 2]! answer)
-      | 143 => do
+      | 142 => do
         let what ← HostMFfi.decodeString fs[modeOff]!
         let runner ← HostMFfi.decodeString fs[modeOff + 1]!
         let fn ← HostMFfi.decodeString fs[modeOff + 2]!
@@ -5291,7 +5283,7 @@ partial def runGo (cb : HostCallbacks R)
           let answer := encodeMetaResult tr rlist
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 6]! answer)
-      | 144 => do
+      | 143 => do
         let what ← HostMFfi.decodeString fs[modeOff]!
         let runner ← HostMFfi.decodeString fs[modeOff + 1]!
         let fn ← HostMFfi.decodeString fs[modeOff + 2]!
@@ -5322,12 +5314,12 @@ partial def runGo (cb : HostCallbacks R)
           let answer := encodeMetaResult tr rlist
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 6]! answer)
-      | 145 => do
+      | 144 => do
         let scope ← HostMFfi.checkNat fs[modeOff]!
         let base := { ctx.base with nextScope := scope }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
-      | 146 => do
+      | 145 => do
         let text ← HostMFfi.decodeString fs[modeOff]!
         let chars := text.toList.toArray
         let rec go (fuel pos : Nat) (acc : List Syntax) :
@@ -5345,7 +5337,7 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
-      | 147 => do
+      | 146 => do
         let c ← decodeCtx (R := R) fs[modeOff]!
         let name ← HostMFfi.decodeString fs[modeOff + 1]!
         let ty ← decodeTy fs[modeOff + 2]!
@@ -5358,7 +5350,7 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => (some (stripErrorPrefix "declarePartialDef: " msg), ctx)
         runGo cb ctx' code formats source mode frames
           (apply code fs[modeOff + 6]! (encodeOptString err?))
-      | 148 => do
+      | 147 => do
         let n := ctx.messages.foldl (fun n p => if p.1 == "error" then n + 1 else n) 0
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! (.nat n))
@@ -5381,8 +5373,7 @@ def runHostMResWith (cb : HostCallbacks R) (ctx : HostEnv R)
 /-- The runner for a context that does not supply command elaboration (the test DSL's
 expectation handlers): typed command requests fail with named errors. -/
 def unavailableCallbacks (R : Type) : HostCallbacks R :=
-  { command := fun _ _ => .error "Elab.HostM.elabCommandStx is unavailable in this host context"
-    expand := fun _ _ => .error "Elab.HostM.expandCommandStx is unavailable in this host context" }
+  { command := fun _ _ => .error "Elab.HostM.elabCommandStx is unavailable in this host context" }
 
 /-- Interpret a `HostM` value from `ctx` on the work loop (mode 0). -/
 def runHostMInForTest (ctx : HostEnv R) (code : Code) (formats source : RVal) (v : RVal) :
@@ -8256,96 +8247,6 @@ def commandMetaCodeFor (env : CommandEnv R) (f : Name) (runner : Name := "Comman
       (s!"cannot compile {f}: {·}")
   | .error e => .error e
 
-/-- Encode a list of syntax trees as the `Elab.Stx` runtime list (nil tag 0, cons tag 1). -/
-def encodeStxList : List Syntax → RVal
-  | [] => .obj 0 #[]
-  | x :: xs => .obj 1 #[HostMFfi.encodeStx x, encodeStxList xs]
-
-/-- Encode a `CommandExpansion`: `concrete` is tag 0, `expanded` is tag 1 with a list. -/
-def encodeCommandExpansion : Option (List Syntax) → RVal
-  | none => .obj 0 #[]
-  | some cmds => .obj 1 #[encodeStxList cmds]
-
-/-- Parse the source a command macro produced, positioning each parsed command at the
-macro's marked spans and reporting any parse error as a HostM message. -/
-def parseMacroSource (cmd : Syntax) (info : SourceInfo) (spans : Array Elab.MarkSpan)
-    (who text : String) (tables : ParserTables) : List Syntax × List (String × String) :=
-  let chars := text.toList.toArray
-  let rec go (fuel pos : Nat) (acc : List Syntax) (msgs : List (String × String)) :
-      List Syntax × List (String × String) :=
-    match fuel with
-    | 0 => (acc.reverse, msgs.reverse)
-    | n + 1 =>
-      if skipWs chars pos >= chars.size then (acc.reverse, msgs.reverse)
-      else match parseCommand chars tables pos with
-      | .ok (stx, stop) =>
-        let stx := Elab.locateMarked cmd info spans stx
-        go n stop (stx :: acc) msgs
-      | .error e =>
-        (acc.reverse, msgs.reverse ++
-          [("error", s!"{who}: the generated source does not parse: {e.render text}\n{text}")])
-  go (chars.size + 1) 0 [] []
-
-/-- Interpret a command macro's output pseudo-commands: diagnostics become HostM
-messages, `macro.source` is parsed into commands, and ordinary commands are returned in
-order for the lazy work loop. -/
-def expandMacroCmds (cmd : Syntax) (who : String) (h : HostM.HostEnv R)
-    (cmds : Array Syntax) : HostM.HostEnv R × List Syntax :=
-  let rec go (cs : List Syntax) (h : HostM.HostEnv R) (acc : List Syntax) :
-      HostM.HostEnv R × List Syntax :=
-    match cs with
-    | [] => (h, acc)
-    | c :: rest =>
-      let info := Elab.pathInfo cmd (c.getArg 0)
-      let (text, spans) := Elab.stripMarks (Elab.atomText (c.getArg 1))
-      match c.kind with
-      | "macro.error" => go rest { h with messages := h.messages ++ [("error", text)] } acc
-      | "macro.info" => go rest { h with messages := h.messages ++ [("info", text)] } acc
-      | "macro.source" =>
-        let (parsed, msgs) := parseMacroSource cmd info spans who text h.base.tables
-        go rest { h with messages := h.messages ++ msgs } (acc ++ parsed)
-      | _ => go rest h (acc ++ [c])
-  go cmds.toList h []
-
-/-- One lazy command-expansion step: try syntax macro rules, command macros, then
-procedural macros. `none` means the syntax is concrete and ready for core elaboration;
-`some cmds` means the macro expanded to those commands (possibly empty for a diagnostic
-or no-op macro). -/
-def expandCommandStxAt (h : HostM.HostEnv R) (cmd : Syntax) :
-    Except String (RVal × HostM.HostEnv R) := do
-  match Elab.expandMacroRule? h.base.macros cmd h.base.nextScope with
-  | some (cmd', _rule) =>
-    let h' := { h with base := { h.base with nextScope := h.base.nextScope + 1 } }
-    pure (encodeCommandExpansion (some [cmd']), h')
-  | none =>
-    match h.base.cmdMacros.lookup cmd.kind with
-    | some f =>
-      let code ← commandMetaCodeFor h.base f
-      let (traces, r) := Elab.runCommandMacro code f cmd h.base.nextScope (macroEnv h.base.globals)
-      let h1 := { h with messages := h.messages ++ traces.toList.map fun t => ("info", t) }
-      match r with
-      | .error e =>
-        pure (encodeCommandExpansion (some []),
-          { h1 with messages := h1.messages ++ [("error", s!"macro {f}: {e}")] })
-      | .ok (cmds, next) =>
-        let h2 := { h1 with base := { h1.base with nextScope := next } }
-        let (h3, out) := expandMacroCmds cmd s!"macro {f}" h2 cmds
-        pure (encodeCommandExpansion (some out), h3)
-    | none =>
-      match h.base.procMacros.lookup cmd.kind with
-      | some f =>
-        let code ← commandMetaCodeFor h.base f "Macro.run"
-        let (traces, r) := Elab.runProcMacro code f cmd h.base.nextScope (macroEnv h.base.globals)
-        let h1 := { h with messages := h.messages ++ traces.toList.map fun t => ("info", t) }
-        match r with
-        | .error e =>
-          pure (encodeCommandExpansion (some []),
-            { h1 with messages := h1.messages ++ [("error", s!"macro {f}: {e}")] })
-        | .ok (out, next) =>
-          let h2 := { h1 with base := { h1.base with nextScope := next } }
-          pure (encodeCommandExpansion (some [out]), h2)
-      | none => pure (encodeCommandExpansion none, h)
-
 /-- A `CommandEnv` as a fresh `CommandState` with default session fields: the starting
 point of one command inside a HostM run. -/
 def commandStateOfEnv (e : CommandEnv R) : CommandState R :=
@@ -8394,11 +8295,10 @@ namespace HostM
 /-- The public runner: answers every HostM request, including command syntax elaboration
 through the existing host command elaborator. -/
 def runHostMInCallbacks (R : Type) [QRig R] [DecidableEq R] [ToString R] [QuantitySyntax R] : HostCallbacks R :=
-  { command := fun h cmd => elabCommandStxAt h cmd
-    expand := fun h cmd => expandCommandStxAt h cmd }
+  { command := fun h cmd => elabCommandStxAt h cmd }
 
-/-- The public runner: answers every HostM request, including lazy command syntax
-expansion/macro expansion and core declaration elaboration. -/
+/-- The public runner: answers every HostM request, including command syntax
+elaboration and core declaration elaboration. -/
 def runHostMIn (ctx : HostEnv R) (code : Code) (formats source : RVal) (v : RVal) :
     Except String (RVal × HostEnv R) :=
   runHostMInWith (runHostMInCallbacks R) ctx code formats source v
