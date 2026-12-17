@@ -4784,6 +4784,8 @@ def Elab.elabSimplePrivate (cmd : Elab.Stx) : Elab.HostM Bool :=
       Elab.elabSimpleAttribute inner
     else if Elab.Stx.isOfKind inner "command.attrBinop" then
       Elab.elabSimpleAttribute inner
+    else if Elab.Stx.isOfKind inner "command.attrImplementedBy" then
+      Elab.elabSimpleAttribute inner
     else if Elab.Stx.isOfKind inner "command.declareSyntaxCat" then
       Elab.elabSimpleDeclareSyntaxCat inner
     else if Elab.Stx.isOfKind inner "command.syntax" then

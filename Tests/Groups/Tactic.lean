@@ -5022,6 +5022,55 @@ def checkWizDuplicateDeclarationErrors : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz duplicate reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `private attribute [implemented_by ...]` through the same handler as a
+plain implemented_by attribute. -/
+def checkWizPrivateImplementedBy : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.model (n : Nat) : Nat := n\n" ++
+    "def Probe.impl (n : Nat) : Nat := n\n" ++
+    "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private implemented_by source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "private attribute [implemented_by Probe.impl] Probe.model"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f arg
+  let base := st.toCommandEnv
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      match hs.base.globals.find? "Probe.model" with
+      | some d =>
+        check (match d.impl with
+          | some (.const n []) => n == "Probe.impl"
+          | _ => false) "private implemented_by missing or wrong"
+      | none => throw (IO.userError "Probe.model missing")
+    | _ => throw (IO.userError s!"wiz private implemented_by reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5573,7 +5622,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz rejects unsupported commands inside local", run := fun _ => checkWizLocalInvalidCommands },
     { name := "(command state) Wiz handles private mutual and namespaced sealed", run := fun _ => checkWizPrivateMutualAndNamespacedSealed },
     { name := "(command state) Wiz reports instance errors itself", run := fun _ => checkWizInstanceErrors },
-    { name := "(command state) Wiz reports duplicate declaration errors", run := fun _ => checkWizDuplicateDeclarationErrors }
+    { name := "(command state) Wiz reports duplicate declaration errors", run := fun _ => checkWizDuplicateDeclarationErrors },
+    { name := "(command state) Wiz handles private implemented_by attributes", run := fun _ => checkWizPrivateImplementedBy }
   ]
 
 builtin_initialize registerGroup tacticGroup
