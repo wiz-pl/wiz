@@ -6915,7 +6915,8 @@ def Elab.cStructStructureStx (name : String) (fields : List Elab.Stx)
     .ident 0 0 name,
     Elab.Stx.mkNode "null" .nil,
     Elab.Stx.mkNode "null" .nil,
-    Elab.Stx.mkNode "null" .nil,
+    Elab.Stx.mkNode "null" [.atom 0 0 ":",
+      Elab.Stx.mkNode "term.type" [.atom 0 0 "Type", Elab.Stx.mkNode "null" .nil]],
     Elab.Stx.mkNode "structure.where" [.atom 0 0 "where", Elab.Stx.mkNode "null" .nil],
     Elab.Stx.mkNode "null" fields,
     derivingClause]
@@ -6923,7 +6924,8 @@ def Elab.cStructStructureStx (name : String) (fields : List Elab.Stx)
 /-- Elaborate a `c_struct` command in Wiz: validate fields and their FFI kinds, elaborate
 the underlying structure command, register its `cstruct:` builtin key and emit its C
 definition. -/
-def Elab.elabSimpleCStruct (cmd : Elab.Stx) : Elab.HostM Bool :=
+def Elab.elabSimpleCStructWith (runCmd : Elab.Stx → Elab.HostM Unit) (cmd : Elab.Stx) :
+    Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.cStruct") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
     | .none => .pure .false
@@ -6963,8 +6965,7 @@ def Elab.elabSimpleCStruct (cmd : Elab.Stx) : Elab.HostM Bool :=
                     | .error msg => Elab.reportErrorHandled msg
                     | .ok kinds =>
                       Elab.HostM.bind
-                        (Elab.elabCommands (.cons
-                          (Elab.cStructStructureStx name fields (Elab.Stx.arg cmd 6)) .nil))
+                        (runCmd (Elab.cStructStructureStx name fields (Elab.Stx.arg cmd 6)))
                         (fun _ =>
                           Elab.HostM.bind (Elab.lookupOp name) (fun after =>
                             match after with
@@ -6982,6 +6983,10 @@ def Elab.elabSimpleCStruct (cmd : Elab.Stx) : Elab.HostM Bool :=
                                   Elab.HostM.bind (Elab.cStructCode ctype header kinds) (fun code =>
                                     Elab.HostM.bind (Elab.addCCodeOp code)
                                       (fun _ => .pure .true))))))))))
+
+def Elab.elabSimpleCStruct (cmd : Elab.Stx) : Elab.HostM Bool :=
+  Elab.elabSimpleCStructWith
+    (fun stx => Elab.elabCommands (.cons stx .nil)) cmd
 
 structure Elab.TestOptions where
   impls : List String
@@ -7728,6 +7733,130 @@ def Elab.reportMacroRejected (who text : String) (before : Nat) : Elab.HostM Boo
     else .pure .false;
   Elab.HostM.bind Elab.errorCountOp k
 
+def Elab.structureTermIdent (name : String) : Elab.Stx :=
+  Elab.Stx.mkNode "term.ident" [.ident 0 0 name]
+
+def Elab.structureNumStx (n : Nat) : Elab.Stx :=
+  Elab.Stx.mkNode "num" [.atom 0 0 (Text.Nat.repr n)]
+
+def Elab.structureTypeStx : Elab.Stx :=
+  Elab.Stx.mkNode "term.type" [.atom 0 0 "Type", Elab.Stx.mkNode "null" .nil]
+
+def Elab.structureUnitStx : Elab.Stx :=
+  Elab.structureTermIdent "Unit"
+
+def Elab.structureUnitValStx : Elab.Stx :=
+  Elab.Stx.mkNode "term.unitVal" [.atom 0 0 "(", .atom 0 0 ")"]
+
+def Elab.structureFieldBinder (f : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "binder.explicit" [
+    .atom 0 0 "(",
+    Elab.Stx.arg f 1,
+    Elab.Stx.mkNode "null" [Elab.Stx.arg f 2],
+    Elab.Stx.mkNode "null" [.atom 0 0 ":", Elab.Stx.arg f 4],
+    .atom 0 0 ")"]
+
+def Elab.structureEnumStx : Elab.Stx :=
+  Elab.Stx.mkNode "term.enum" [
+    .atom 0 0 "Enum", .atom 0 0 "[",
+    Elab.Stx.mkNode "null" [.ident 0 0 "fields✝"],
+    .atom 0 0 "]"]
+
+def Elab.structureMarkerBinder : Elab.Stx :=
+  let q := Elab.Stx.mkNode "quantity" [Elab.structureNumStx 0];
+  Elab.Stx.mkNode "binder.explicit" [
+    .atom 0 0 "(",
+    Elab.Stx.mkNode "null" [q],
+    Elab.Stx.mkNode "null" [.ident 0 0 "fields✝"],
+    Elab.Stx.mkNode "null" [.atom 0 0 ":", Elab.structureEnumStx],
+    .atom 0 0 ")"]
+
+def Elab.structureMarkerPiStx : Elab.Stx :=
+  Elab.Stx.mkNode "term.depArrow" [
+    Elab.structureMarkerBinder, .atom 0 0 "→", Elab.structureUnitStx]
+
+def Elab.structureTailLambdaStx : Elab.Stx :=
+  Elab.Stx.mkNode "term.fun" [
+    .atom 0 0 "fun",
+    Elab.Stx.mkNode "null" [Elab.structureMarkerBinder],
+    .atom 0 0 "=>",
+    Elab.structureUnitValStx]
+
+partial def Elab.structureSigmaBody (fs : List Elab.Stx) (tail : Elab.Stx) : Elab.Stx :=
+  match fs with
+  | .nil => tail
+  | .cons f rest =>
+    Elab.Stx.mkNode "term.depSigma" [
+      Elab.structureFieldBinder f, .atom 0 0 "×",
+      Elab.structureSigmaBody rest tail]
+
+partial def Elab.structureMkTuple (names : List String) (tail : Elab.Stx) : Elab.Stx :=
+  match names with
+  | .nil => tail
+  | .cons n rest =>
+    Elab.Stx.mkNode "term.tuple" [
+      .atom 0 0 "(", Elab.structureTermIdent n, .atom 0 0 ",",
+      Elab.Stx.mkNode "null" [Elab.structureMkTuple rest tail],
+      .atom 0 0 ")"]
+
+def Elab.structureFunStx (binders : List Elab.Stx) (body : Elab.Stx) : Elab.Stx :=
+  if Text.List.isEmpty binders then body
+  else Elab.Stx.mkNode "term.fun" [
+    .atom 0 0 "fun", Elab.Stx.mkNode "null" binders,
+    .atom 0 0 "=>", body]
+
+def Elab.structureForallStx (binders : List Elab.Stx) (cod : Elab.Stx) : Elab.Stx :=
+  if Text.List.isEmpty binders then cod
+  else Elab.Stx.mkNode "term.forall" [
+    .atom 0 0 "forall", Elab.Stx.mkNode "null" binders,
+    .atom 0 0 ",", cod]
+
+partial def Elab.structureNestSnd (i : Nat) (s : Elab.Stx) : Elab.Stx :=
+  match i with
+  | .zero => s
+  | .succ k =>
+    Elab.structureNestSnd k (Elab.Stx.mkNode "term.proj"
+      [s, .atom 0 0 ".", Elab.structureNumStx 2])
+
+def Elab.structureFieldProj (i : Nat) : Elab.Stx :=
+  Elab.Stx.mkNode "term.proj" [
+    Elab.structureNestSnd i (Elab.structureTermIdent "self"),
+    .atom 0 0 ".", Elab.structureNumStx 1]
+
+def Elab.structureDefStx (rawName : String) (ty val : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "command.def" [
+    .atom 0 0 "def",
+    .ident 0 0 rawName,
+    Elab.Stx.mkNode "null" .nil,
+    Elab.Stx.mkNode "null" .nil,
+    Elab.Stx.mkNode "null" [.atom 0 0 ":", ty],
+    .atom 0 0 ":=",
+    val]
+
+partial def Elab.structureFieldNamesGo (acc : List String) (fs : List Elab.Stx) :
+    Option (List String) :=
+  match fs with
+  | .nil => .some .nil
+  | .cons f rest =>
+    if !(Elab.Stx.noArgs (Elab.Stx.arg f 0)) then .none
+    else match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
+    | .none => .none
+    | .some name =>
+      if Text.List.any (fun n => Text.String.eq n name) acc then .none
+      else if Elab.Stx.isMissing (Elab.Stx.arg f 4) then .none
+      else match Elab.structureFieldNamesGo (.cons name acc) rest with
+      | .none => .none
+      | .some ns => .some (.cons name ns)
+
+partial def Elab.structureFieldsIndependent (names : List String) (fs : List Elab.Stx) :
+    Bool :=
+  match fs with
+  | .nil => .true
+  | .cons f rest =>
+    let ty := Elab.Stx.arg f 4;
+    if Text.List.any (fun n => Elab.stxMentionsIdent n ty) names then .false
+    else Elab.structureFieldsIndependent names rest
+
 mutual
 /-- Elaborate a `sealed inductive` wrapper in Wiz: declare the private seal axiom,
 register its builtin key, and elaborate the inner inductive command. -/
@@ -7795,6 +7924,100 @@ partial def Elab.elabSimplePrivateType (cmd : Elab.Stx) : Elab.HostM Bool :=
               Elab.HostM.bind Elab.declNamesOp (fun after =>
                 Elab.HostM.bind (Elab.markPrivateOnlyOp (Elab.newNames before after))
                   (fun _ => .pure .true))))))
+
+partial def Elab.elabSimpleCStructLoop (cmd : Elab.Stx) : Elab.HostM Bool :=
+  Elab.elabSimpleCStructWith (fun stx => Elab.elabCommand stx) cmd
+
+partial def Elab.elabStructureProjections (rawName : String) (idx : Nat)
+    (fields : List Elab.Stx) (names : List String) : Elab.HostM Unit :=
+  match fields, names with
+  | .cons f rest, .cons n restNames =>
+    if Elab.cStructFieldZeroQty f then
+      Elab.elabStructureProjections rawName (Nat.add idx 1) rest restNames
+    else
+      let projRaw := String.append rawName (String.append "." n);
+      Elab.HostM.bind (Elab.qualifyDeclName projRaw) (fun projFull =>
+        Elab.HostM.bind (Elab.lookupOp projFull) (fun existing =>
+          match existing with
+          | .some _ => Elab.elabStructureProjections rawName (Nat.add idx 1) rest restNames
+          | .none =>
+            let selfBinder := Elab.Stx.mkNode "binder.explicit" [
+              .atom 0 0 "(",
+              Elab.Stx.mkNode "null" .nil,
+              Elab.Stx.mkNode "null" [.ident 0 0 "self"],
+              Elab.Stx.mkNode "null" [.atom 0 0 ":", Elab.structureTermIdent rawName],
+              .atom 0 0 ")"];
+            let projType := Elab.Stx.mkNode "term.depArrow" [
+              selfBinder, .atom 0 0 "→", Elab.Stx.arg f 4];
+            let projVal := Elab.Stx.mkNode "term.fun" [
+              .atom 0 0 "fun",
+              Elab.Stx.mkNode "null" [selfBinder],
+              .atom 0 0 "=>",
+              Elab.structureFieldProj idx];
+            Elab.HostM.bind
+              (Elab.elabCommand (Elab.structureDefStx projRaw projType projVal))
+              (fun _ => Elab.elabStructureProjections rawName (Nat.add idx 1) rest restNames)))
+  | _, _ => .pure ()
+
+partial def Elab.elabSimpleStructure (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.structure") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some rawName =>
+      let univ := Elab.Stx.arg cmd 2;
+      let binders := Elab.Stx.arg cmd 3;
+      let sigNode := Elab.Stx.arg cmd 4;
+      let whereNode := Elab.Stx.arg cmd 5;
+      let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
+      let sigTy := Elab.Stx.arg sigNode 1;
+      if !(Bool.and (Elab.Stx.noArgs univ) (Elab.Stx.noArgs binders)) then .pure .false
+      else if Elab.Stx.noArgs sigNode then .pure .false
+      else if !(Elab.Stx.isOfKind sigTy "term.type") then .pure .false
+      else if !(Elab.Stx.noArgs (Elab.Stx.arg sigTy 1)) then .pure .false
+      else if !(Elab.Stx.noArgs (Elab.Stx.arg whereNode 1)) then .pure .false
+      else match Elab.structureFieldNamesGo .nil fields with
+      | .none => .pure .false
+      | .some fieldNames =>
+        if !(Elab.structureFieldsIndependent fieldNames fields) then .pure .false
+        else
+          let fieldBinders := Text.List.map Elab.structureFieldBinder fields;
+          let emptyFields := Text.List.isEmpty fields;
+          let tailType := if emptyFields then Elab.structureUnitStx
+            else Elab.structureMarkerPiStx;
+          let tailVal := if emptyFields then Elab.structureUnitValStx
+            else Elab.structureTailLambdaStx;
+          let sigmaBody := Elab.structureSigmaBody fields tailType;
+          let mkTy := Elab.structureForallStx fieldBinders
+            (Elab.structureTermIdent rawName);
+          let mkVal := Elab.structureFunStx fieldBinders
+            (Elab.structureMkTuple fieldNames tailVal);
+          let sCmd := Elab.structureDefStx rawName
+            Elab.structureTypeStx sigmaBody;
+          let mkCmd := Elab.structureDefStx (String.append rawName ".mk") mkTy mkVal;
+          Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+            Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+              match existing with
+              | .some _ => Elab.reportErrorHandled
+                  (String.append "'" (String.append fullName "' has already been declared"))
+              | .none =>
+                Elab.HostM.bind (Elab.elabCommand sCmd) (fun _ =>
+                  Elab.HostM.bind (Elab.lookupOp fullName) (fun afterS =>
+                    match afterS with
+                    | .none => .pure .true
+                    | .some _ =>
+                      Elab.HostM.bind (Elab.elabCommand mkCmd) (fun _ =>
+                        Elab.HostM.bind (Elab.lookupOp (String.append fullName ".mk"))
+                          (fun afterMk =>
+                          match afterMk with
+                          | .none => .pure .true
+                          | .some _ =>
+                            Elab.HostM.bind
+                              (Elab.elabStructureProjections rawName 0 fields fieldNames)
+                              (fun _ =>
+                                let deriv := Elab.Stx.arg cmd 7;
+                                let classes := Elab.Stx.args (Elab.Stx.arg deriv 1);
+                                Elab.HostM.bind (Elab.elabDerivingClasses fullName classes)
+                                  (fun _ => .pure .true))))))))
 
 partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
   Elab.HostM.bind (Elab.elabSimpleSetOption stx) (fun handled =>
@@ -7921,7 +8144,11 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                             match handled with
                                                                             | .true => .pure ()
                                                                             | .false =>
-                                                                              Elab.HostM.bind (Elab.elabSimpleCStruct stx) (fun handled =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleStructure stx) (fun handled =>
+                                                                              match handled with
+                                                                              | .true => .pure ()
+                                                                              | .false =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleCStructLoop stx) (fun handled =>
                                                                               match handled with
                                                                               | .true => .pure ()
                                                                               | .false =>
@@ -7957,7 +8184,7 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                             if handled then .pure ()
                                                                                             else Elab.HostM.bind (Elab.elabSimpleProcMacro stx) (fun handled2 =>
                                                                                               if handled2 then .pure ()
-                                                                                              else Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))))))))))
+                                                                                              else Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))))))))))))
 
 partial def Elab.elabSimpleTestCommands (cmd : Elab.Stx) : Elab.HostM Bool :=
   if Text.List.any (fun k => Elab.Stx.isOfKind cmd k)

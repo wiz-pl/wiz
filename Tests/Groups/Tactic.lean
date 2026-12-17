@@ -5342,10 +5342,13 @@ def checkWizCStructCommand : IO Unit := do
     "  Elab.elabCommand ok;\n" ++
     "  Elab.elabCommand bad;\n" ++
     "  v ← Elab.lookupOp \"Probe.CS\";\n" ++
+    "  p ← Elab.lookupOp \"Probe.CS.x\";\n" ++
     "  k ← Elab.lookupBuiltinOp \"cstruct:<wiz_s_Probe_2e_CS||x=n,y=b>\";\n" ++
     "  match v with\n" ++
-    "  | .some _ => match k with\n" ++
-    "    | .some n => if Text.String.eq n \"Probe.CS\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "  | .some _ => match p with\n" ++
+    "    | .some _ => match k with\n" ++
+    "      | .some n => if Text.String.eq n \"Probe.CS\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "      | .none => Elab.HostM.pure 0\n" ++
     "    | .none => Elab.HostM.pure 0\n" ++
     "  | .none => Elab.HostM.pure 0\n"
   let mods ← Module.loadClosure ["lib"] src
@@ -5372,9 +5375,9 @@ def checkWizCStructCommand : IO Unit := do
   let ok ← parse "c_struct Probe.CS where\n  x : Nat\n  y : Bool"
   let bad ← parse "c_struct Probe.Bad where\n  x : List Nat"
   let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) ok) bad
-  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
-  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
   | .ok (v, hs) => match v with
     | .nat 1 =>
       check (hs.base.cCode.any fun s =>
