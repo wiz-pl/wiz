@@ -7977,6 +7977,153 @@ partial def Elab.structureParamCtxGo (binders : List Elab.Stx) (ctx : Elab.Ctx) 
           | .none => .pure .none
           | .some ctx1 => Elab.structureParamCtxGo rest ctx1))
 
+def Elab.structureUnivLevels (univ : Elab.Stx) : List String :=
+  if Elab.Stx.noArgs univ then .nil
+  else Elab.Stx.identNamesList (Elab.Stx.arg univ 1)
+
+def Elab.structureLevelNumStx (n : Nat) : Elab.Stx :=
+  Elab.Stx.mkNode "level.num" [Elab.Stx.mkNode "num" [.atom 0 0 (Text.Nat.repr n)]]
+
+def Elab.structureLevelAddOne (l : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "level.add"
+    [l, .atom 0 0 "+", Elab.Stx.mkNode "num" [.atom 0 0 "1"]]
+
+partial def Elab.structurePredBoundLevel (l : Elab.Stx) : Option (Option Elab.Stx) :=
+  if Elab.Stx.isOfKind l "level.num" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg (Elab.Stx.arg l 0) 0) with
+    | .some s => match Text.String.parseNat s with
+      | .some n => if Nat.le n 1 then .some .none
+        else .some (.some (Elab.structureLevelNumStx (Nat.sub n 1)))
+      | .none => .none
+    | .none => .none
+  else if Elab.Stx.isOfKind l "level.param" then .some (.some l)
+  else .none
+
+def Elab.structureParamLevelEntry (paramTy : Elab.Stx) : Option (Option Elab.Stx) :=
+  if Elab.Stx.isOfKind paramTy "term.type" then
+    let lvlNode := Elab.Stx.arg paramTy 1;
+    if Elab.Stx.noArgs lvlNode then .some .none
+    else match Elab.Stx.args lvlNode with
+      | .cons l .nil => .some (.some l)
+      | _ => .none
+  else if Elab.Stx.isOfKind paramTy "term.sort" then
+    let lvlNode := Elab.Stx.arg paramTy 1;
+    if Elab.Stx.noArgs lvlNode then .some .none
+    else match Elab.Stx.args lvlNode with
+      | .cons l .nil => Elab.structurePredBoundLevel l
+      | _ => .none
+  else .none
+
+partial def Elab.structureLookupParamTy (params : List (String × Elab.Stx)) (n : String) :
+    Option Elab.Stx :=
+  match params with
+  | .nil => .none
+  | .cons p rest =>
+    if Text.String.eq p.1 n then .some p.2
+    else Elab.structureLookupParamTy rest n
+
+def Elab.structureFieldLevelSyntax (params : List (String × Elab.Stx))
+    (tyStx : Elab.Stx) : Option (Option Elab.Stx) :=
+  if Elab.Stx.isOfKind tyStx "term.type" then
+    let lvlNode := Elab.Stx.arg tyStx 1;
+    if Elab.Stx.noArgs lvlNode then
+      .some (.some (Elab.structureLevelNumStx 1))
+    else match Elab.Stx.args lvlNode with
+      | .cons l .nil => .some (.some (Elab.structureLevelAddOne l))
+      | _ => .none
+  else if Elab.Stx.isOfKind tyStx "term.sort" then
+    let lvlNode := Elab.Stx.arg tyStx 1;
+    if Elab.Stx.noArgs lvlNode then .some .none
+    else match Elab.Stx.args lvlNode with
+      | .cons l .nil => Elab.structurePredBoundLevel l
+      | _ => .none
+  else if Elab.Stx.isOfKind tyStx "term.prop" then .some .none
+  else if Elab.Stx.isOfKind tyStx "term.ident" then
+    match Elab.Stx.identNameOpt tyStx with
+    | .some n =>
+      match Elab.structureLookupParamTy params n with
+      | .some paramTy => Elab.structureParamLevelEntry paramTy
+      | .none => .none
+    | .none => .none
+  else .none
+
+partial def Elab.structureInferFieldsGo (params : List (String × Elab.Stx))
+    (ctx : Elab.Ctx) (fields : List Elab.Stx) (acc : List Elab.Stx) :
+    Elab.HostM (Option (List Elab.Stx)) :=
+  match fields with
+  | .nil => .pure (.some acc)
+  | .cons f rest =>
+    let tyStx := Elab.Stx.arg f 4;
+    Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun tr =>
+      match tr with
+      | .error _ => .pure .none
+      | .ok ty =>
+        let contribM : Elab.HostM (Option (Option Elab.Stx)) :=
+          match Elab.structureFieldLevelSyntax params tyStx with
+          | .some c => .pure (.some c)
+          | .none =>
+            Elab.HostM.bind (Elab.tyLevelOp ctx ty) (fun lo =>
+              match lo with
+              | .some l =>
+                if Nat.le l 1 then .pure (.some .none)
+                else .pure (.some (.some (Elab.structureLevelNumStx (Nat.sub l 1))))
+              | .none => .pure .none);
+        Elab.HostM.bind contribM (fun cOpt =>
+          match cOpt with
+          | .none => .pure .none
+          | .some c =>
+            let acc' := match c with
+              | .some lv => List.append acc (.cons lv .nil)
+              | .none => acc;
+            match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
+            | .none => .pure .none
+            | .some fname =>
+              Elab.HostM.bind (Elab.bindCtxOp ctx fname .many ty) (fun ctx1 =>
+                Elab.structureInferFieldsGo params ctx1 rest acc')))
+
+partial def Elab.structureJoinLevels (ls : List Elab.Stx) : Option Elab.Stx :=
+  match ls with
+  | .nil => .none
+  | .cons x rest =>
+    match Elab.structureJoinLevels rest with
+    | .none => .some x
+    | .some r =>
+      .some (Elab.Stx.mkNode "level.max" [.atom 0 0 "max", x, r])
+
+partial def Elab.structureParamEntriesGo (ty : Elab.Stx) (names : List String) :
+    List (String × Elab.Stx) :=
+  match names with
+  | .nil => .nil
+  | .cons n rest => .cons (n, ty) (Elab.structureParamEntriesGo ty rest)
+
+partial def Elab.structureParamEntries : List Elab.Stx → List (String × Elab.Stx)
+  | .nil => .nil
+  | .cons b rest =>
+    let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
+    let ty := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+    List.append (Elab.structureParamEntriesGo ty names)
+      (Elab.structureParamEntries rest)
+
+
+def Elab.structureInferSignature (binders : List Elab.Stx) (fields : List Elab.Stx)
+    (levels : List String) : Elab.HostM (Option Elab.Stx) :=
+  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+    Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
+      Elab.HostM.bind (Elab.structureParamCtxGo binders ctxL) (fun pOpt =>
+        match pOpt with
+        | .none => .pure .none
+        | .some ctx =>
+          let params := Elab.structureParamEntries binders;
+          Elab.HostM.bind (Elab.structureInferFieldsGo params ctx fields .nil) (fun csOpt =>
+            match csOpt with
+            | .none => .pure .none
+            | .some cs =>
+              match Elab.structureJoinLevels cs with
+              | .none => .pure (.some Elab.structureTypeStx)
+              | .some lv => .pure (.some (Elab.Stx.mkNode "term.type"
+                  [.atom 0 0 "Type", Elab.Stx.mkNode "null" [lv]]))))))
+
+
 partial def Elab.structureFieldsInTypeAt (ctx : Elab.Ctx) (fs : List Elab.Stx) :
     Elab.HostM Bool :=
   match fs with
@@ -8002,20 +8149,6 @@ partial def Elab.structureRepeatBool (n : Nat) (b : Bool) : List Bool :=
   match n with
   | .zero => .nil
   | .succ k => .cons b (Elab.structureRepeatBool k b)
-
-partial def Elab.structureParamEntriesGo (ty : Elab.Stx) (names : List String) :
-    List (String × Elab.Stx) :=
-  match names with
-  | .nil => .nil
-  | .cons n rest => .cons (n, ty) (Elab.structureParamEntriesGo ty rest)
-
-partial def Elab.structureParamEntries : List Elab.Stx → List (String × Elab.Stx)
-  | .nil => .nil
-  | .cons b rest =>
-    let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
-    let ty := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
-    List.append (Elab.structureParamEntriesGo ty names)
-      (Elab.structureParamEntries rest)
 
 def Elab.structureIsSortTy (ty : Elab.Stx) : Bool :=
   Bool.or (Elab.Stx.isOfKind ty "term.type")
@@ -8124,10 +8257,11 @@ partial def Elab.structurePhantomDomainsGo (allParamNames : List String)
                   | .some rdom => .pure (.some (List.append here rdom))))))
 
 def Elab.structurePhantomDomains (allParamNames : List String)
-    (fields : List Elab.Stx) (binders : List Elab.Stx) :
+    (fields : List Elab.Stx) (binders : List Elab.Stx) (levels : List String) :
     Elab.HostM (Option (List Elab.Stx)) :=
   Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
-    Elab.structurePhantomDomainsGo allParamNames fields binders ctx0)
+    Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
+      Elab.structurePhantomDomainsGo allParamNames fields binders ctxL))
 
 partial def Elab.structureOutParamsList (binders : List Elab.Stx) : List Bool :=
   match binders with
@@ -8293,7 +8427,6 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
         Elab.reportErrorHandled "a class's methods can't be private"
       else if !ctorOk then .pure .false
       else if sigGiven && !sigGivenOk then .pure .false
-      else if !sigGiven && !(Elab.Stx.noArgs univ) then .pure .false
       else match Elab.structureParamNamesGo binders with
       | .none => .pure .false
       | .some paramNames =>
@@ -8303,17 +8436,21 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
           let overlap := Text.List.any
             (fun p => Text.List.any (fun f => Text.String.eq p f) fieldNames)
             paramNames;
+          let sigM : Elab.HostM (Option Elab.Stx) :=
+            if sigGiven then .pure (.some sigTy)
+            else Elab.structureInferSignature binders fields
+              (Elab.structureUnivLevels univ);
           if overlap then .pure .false
-          else match Elab.structureTailUnitStx sigGiven sigTy with
+          else Elab.HostM.bind sigM (fun sigOpt =>
+          match sigOpt with
+          | .none => .pure .false
+          | .some sigUsed =>
+          match Elab.structureTailUnitStx .true sigUsed with
           | .none => .pure .false
           | .some tailUnit =>
-            let sigOkM : Elab.HostM Bool :=
-              if sigGiven then .pure .true
-              else Elab.structureFieldsInType binders fields;
-            Elab.HostM.bind sigOkM (fun sigOk =>
-            if !sigOk then .pure .false
-            else Elab.HostM.bind
-              (Elab.structurePhantomDomains paramNames fields binders) (fun domOpt =>
+            Elab.HostM.bind
+              (Elab.structurePhantomDomains paramNames fields binders
+                (Elab.structureUnivLevels univ)) (fun domOpt =>
             match domOpt with
             | .none => .pure .false
             | .some phantomDomains =>
@@ -8332,8 +8469,7 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
               let mkTy := Elab.structureForallStx mkBinders sapp;
               let mkVal := Elab.structureFunStx mkBinders
                 (Elab.structureMkTuple fieldNames tailVal);
-              let sigStx := if sigGiven then sigTy else Elab.structureTypeStx;
-              let sTy := Elab.structureForallStx binders sigStx;
+              let sTy := Elab.structureForallStx binders sigUsed;
               let sVal := Elab.structureFunStx binders sigmaBody;
               let sCmd := Elab.structureDefStx univ rawName sTy sVal;
               let mkCmd := Elab.structureDefStx univ (String.append rawName ".mk") mkTy mkVal;
