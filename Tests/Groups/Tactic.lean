@@ -5243,9 +5243,10 @@ def checkWizSimpleDuplicateErrors : IO Unit := do
 including inferred types. -/
 def checkWizSimpleDefBy : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
     "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -5270,9 +5271,11 @@ def checkWizSimpleDefBy : IO Unit := do
       | .ok () => pure arg
   let c1 ← parse "def Probe.thm (n : Nat) : n = n := by rfl"
   let c2 ← parse "def Probe.thmInferred := by exact (1 + 1)"
+  let c3 ← parse "def Probe.thmBound (n : Nat) := by exact n"
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f c1
   let f := Wiz.apply code f c2
+  let f := Wiz.apply code f c3
   let base := st.toCommandEnv
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
@@ -5284,6 +5287,7 @@ def checkWizSimpleDefBy : IO Unit := do
         throw (IO.userError s!"unexpected messages: {repr hs.messages}")
       check (hs.base.globals.contains "Probe.thm") "by-tactic definition did not declare Probe.thm"
       check (hs.base.globals.contains "Probe.thmInferred") "inferred by-tactic definition did not declare Probe.thmInferred"
+      check (hs.base.globals.contains "Probe.thmBound") "inferred bound by-tactic definition did not declare Probe.thmBound"
     | _ => throw (IO.userError s!"wiz simple by reader returned {v.tag?} (expected Nat 1)")
 
 /-- Wiz expands syntax-rule command macros itself: with host command/expansion

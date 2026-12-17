@@ -4892,12 +4892,8 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
             | .none => Bool.false;
           let fallback := match d.valStx with
             | .some v =>
-              let byFallback := Bool.and (Elab.stxHasKind "term.by" v)
-                (Bool.and (Elab.Stx.isMissing d.tyStx)
-                  (Bool.not (Bool.and (Bool.not hasBinders)
-                    (Elab.Stx.isOfKind v "term.by"))));
               Bool.or (Elab.stxMentionsIdent d.name v)
-                (Bool.or (Elab.stxMentionsIdent fullName v) byFallback)
+                (Elab.stxMentionsIdent fullName v)
             | .none => Bool.false;
           let addCandidate : Elab.HostM Unit := match d.isDef, d.valStx with
             | .true, .some v =>

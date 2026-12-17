@@ -3005,7 +3005,14 @@ and updated environment or an error. -/
 def inferTermChecked (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
     Except String (Option (HostRef.TyRef R × HostRef.TmRef R × HostEnv R)) := do
   let ((t, tyTerm, tySort?), sides, h') ← match runStSides h c do
-    let (t, vty) ← if isDirectBySyntax stx then do
+    let (t, vty) ← if stx.isOfKind "term.fun" && isDirectBySyntax (stx.getArg 3) then do
+        let (ty, valOpt) ← elabDeclTerms (stx.getArg 1).args none (some (stx.getArg 3)) stx.info
+        let g ← getGlobals
+        let ty := Sorts.term g #[] [] ty
+        match valOpt with
+        | some val => pure (val, eval g [] ty)
+        | none => throwAt stx.info "internal error: inferred definition has no value"
+      else if isDirectBySyntax stx then do
         let ty ← freshTypeMeta c.ctx "the type of this definition"
         let t ← Elab.check c.ctx stx (← evalIn c.ctx ty)
         pure (t, ← forceMeta (← evalIn c.ctx ty))
