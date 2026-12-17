@@ -5668,6 +5668,49 @@ def checkWizPrivateDerivingCommand : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz private deriving reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles a non-recursive `partial (default := w) def` with an explicit witness
+through the `declarePartialDef` core primitive. -/
+def checkWizPartialDefCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "partial (default := fun (n : Nat) => 0) def Probe.part (n : Nat) : Nat := n"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.base.globals.find? "Probe.part" with
+      | none => throw (IO.userError "partial declaration missing")
+      | some d =>
+        check d.witness.isSome "partial declaration has no witness"
+        check d.impl.isSome "partial declaration has no implementation"
+        unless hs.messages.isEmpty do
+          throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -6232,7 +6275,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles deriving instance commands", run := fun _ => checkWizDerivingCommand },
     { name := "(command state) Wiz expands procedural command macros", run := fun _ => checkWizProcMacroCommand },
     { name := "(command state) Wiz expands CommandMacro handlers", run := fun _ => checkWizCommandMacroHandler },
-    { name := "(command state) Wiz handles private deriving through the Wiz loop", run := fun _ => checkWizPrivateDerivingCommand }
+    { name := "(command state) Wiz handles private deriving through the Wiz loop", run := fun _ => checkWizPrivateDerivingCommand },
+    { name := "(command state) Wiz handles partial definitions with explicit witnesses", run := fun _ => checkWizPartialDefCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup

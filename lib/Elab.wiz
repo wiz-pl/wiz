@@ -811,6 +811,9 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | setNextScope {r : Elab.Res} (scope : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | parseCommandsText {r : Elab.Res} (text : String)
       (k : Elab.Result (List Elab.Stx) → Elab.HostMRes r) : Elab.HostMRes r
+  | declarePartialDef {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+      (witness : Elab.Tm ty) (body : Elab.Tm ty) (typeWritten : Bool)
+      (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -989,6 +992,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .setNextScope scope k => .setNextScope scope (fun u => Elab.HostMRes.bind (k u) f)
   | .parseCommandsText text k =>
     .parseCommandsText text (fun res => Elab.HostMRes.bind (k res) f)
+  | .declarePartialDef ctx name ty witness body tw k =>
+    .declarePartialDef ctx name ty witness body tw
+      (fun e => Elab.HostMRes.bind (k e) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1332,6 +1338,10 @@ inductive Elab.HostM (A : Type) where
   | setNextScope (scope : Nat) (k : Unit → Elab.HostM A)
   /-- Parse zero or more top-level commands from source text using the current tables. -/
   | parseCommandsText (text : String) (k : Elab.Result (List Elab.Stx) → Elab.HostM A)
+  /-- Add a closed partial definition with its witness and implementation. -/
+  | declarePartialDef (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+      (witness : Elab.Tm ty) (body : Elab.Tm ty) (typeWritten : Bool)
+      (k : Option String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1509,6 +1519,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .setNextScope scope k => .setNextScope scope (fun u => Elab.HostM.bind (k u) f)
   | .parseCommandsText text k =>
     .parseCommandsText text (fun res => Elab.HostM.bind (k res) f)
+  | .declarePartialDef ctx name ty witness body tw k =>
+    .declarePartialDef ctx name ty witness body tw
+      (fun e => Elab.HostM.bind (k e) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1674,6 +1687,8 @@ structure Elab.Host (M : Type → Type) where
   runMetaStx : String → String → String → Elab.Stx → Nat → Nat → M Elab.MetaResult
   setNextScope : Nat → M Unit
   parseCommandsText : String → M (Elab.Result (List Elab.Stx))
+  declarePartialDef : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty →
+    Elab.Tm ty → Bool → M (Option String)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1829,6 +1844,8 @@ def Elab.hostM : Elab.Host Elab.HostM :=
       .runMetaStx what runner fn stx start stop (fun res => .pure res))
     (fun scope => .setNextScope scope (fun _ => .pure ()))
     (fun text => .parseCommandsText text (fun res => .pure res))
+    (fun ctx name ty witness body tw =>
+      .declarePartialDef ctx name ty witness body tw (fun e => .pure e))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2043,6 +2060,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .setNextScope scope k => .setNextScope scope (fun u => Elab.hostMOfRes (k u))
   | .parseCommandsText text k =>
     .parseCommandsText text (fun res => Elab.hostMOfRes (k res))
+  | .declarePartialDef ctx name ty witness body tw k =>
+    .declarePartialDef ctx name ty witness body tw
+      (fun e => Elab.hostMOfRes (k e))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2205,6 +2225,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .runMetaStx _ _ _ _ _ _ _ => .none
   | .setNextScope _ _ => .none
   | .parseCommandsText _ _ => .none
+  | .declarePartialDef _ _ _ _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2758,6 +2779,13 @@ def Elab.setNextScopeOp (scope : Nat) : Elab.HostM Unit :=
 /-- `parseCommandsText` as a `HostM` value. -/
 def Elab.parseCommandsTextOp (text : String) : Elab.HostM (Elab.Result (List Elab.Stx)) :=
   .parseCommandsText text (fun res => .pure res)
+
+/-- `declarePartialDef` as a `HostM` value: add a closed partial definition with its
+witness and implementation, returning a kernel error if rejected. -/
+def Elab.declarePartialDefOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+    (witness : Elab.Tm ty) (body : Elab.Tm ty) (typeWritten : Bool) :
+    Elab.HostM (Option String) :=
+  .declarePartialDef ctx name ty witness body typeWritten (fun e => .pure e)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -4307,13 +4335,92 @@ partial def Elab.stxHasKind (kind : String) (s : Elab.Stx) : Bool :=
     else Text.List.any (Elab.stxHasKind kind) (Elab.StxList.toList as)
   | _ => Bool.false
 
+def Elab.wrapBindersFun (binders : Elab.Stx) (v : Elab.Stx) : Elab.Stx :=
+  if Elab.Stx.noArgs binders then v
+  else Elab.Stx.mkNode "term.fun"
+    [.atom 0 0 "fun", binders, .atom 0 0 "=>", v]
+
+def Elab.wrapBindersForall (binders : Elab.Stx) (ty : Elab.Stx) : Elab.Stx :=
+  if Elab.Stx.noArgs binders then ty
+  else Elab.Stx.mkNode "term.forall"
+    [.atom 0 0 "forall", binders, .atom 0 0 ",", ty]
+
+/-- Elaborate a non-recursive `partial (default := w) def` with a written type and
+explicit witness in Wiz, committing the signature/witness/body in one core step.
+Recursive bodies, equation definitions and inferred witnesses fall back to the host. -/
+def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.partial") then .pure .false
+  else
+    let inner := Elab.Stx.arg cmd 2;
+    if !(Elab.Stx.isOfKind inner "command.def") then .pure .false
+    else match Elab.SimpleDecl.ofStx inner with
+      | .none => .pure .false
+      | .some d =>
+        let opt := Elab.Stx.arg cmd 1;
+        if Elab.Stx.isMissing opt then .pure .false
+        else
+          let wStx := Elab.Stx.arg opt 3;
+          if Elab.Stx.isMissing wStx then .pure .false
+          else
+            let valStxOpt := d.valStx;
+            let fallbackStx := fun (v : Elab.Stx) =>
+              Bool.or (Elab.Stx.isOfKind v "term.nativeRefl")
+                (Bool.or (Elab.stxHasKind "term.by" v)
+                  (Elab.stxMentionsIdent d.name v));
+            Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
+              match valStxOpt with
+              | .none => .pure .false
+              | .some vStx =>
+                if Bool.or (Elab.stxHasKind "term.by" wStx)
+                    (Bool.or (Elab.Stx.isOfKind wStx "term.nativeRefl")
+                      (Bool.or (fallbackStx vStx)
+                        (Bool.or (Elab.stxMentionsIdent d.name wStx)
+                          (Bool.or (Elab.stxMentionsIdent fullName wStx)
+                            (Elab.stxMentionsIdent fullName vStx))))) then .pure .false
+                else if Elab.Stx.isMissing d.tyStx then
+                  Elab.reportErrorHandled "a partial definition needs a type"
+                else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+                  match existing with
+                  | .some _ =>
+                    Elab.reportErrorHandled
+                      (String.append "'" (String.append fullName "' has already been declared"))
+                  | .none =>
+                    Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                      Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
+                        let typeStx := Elab.wrapBindersForall d.binders d.tyStx;
+                        let witnessStx := Elab.wrapBindersFun d.binders wStx;
+                        let bodyStx := Elab.wrapBindersFun d.binders vStx;
+                        Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStx) (fun tr =>
+                          match tr with
+                          | .error msg =>
+                            Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                          | .ok ty =>
+                            Elab.HostM.bind (Elab.elabTmResultOp ctx witnessStx ty) (fun wr =>
+                              match wr with
+                              | .error msg =>
+                                Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                              | .ok witness =>
+                                Elab.HostM.bind (Elab.elabTmResultOp ctx bodyStx ty) (fun br =>
+                                  match br with
+                                  | .error msg =>
+                                    Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                                  | .ok body =>
+                                    Elab.HostM.bind
+                                      (Elab.declarePartialDefOp ctx fullName ty witness body .true)
+                                      (fun err =>
+                                        match err with
+                                        | .none => .pure .true
+                                        | .some msg =>
+                                          Elab.reportErrorHandled msg))))))))
+
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
 command has a shape the Wiz path does not handle. The binders are wrapped into the type
 as a `forall` and, for a `def`, into the value as a `fun`, then the resulting closed
 syntax is elaborated by `checkType`/`elabTm`. -/
 def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
-  match Elab.SimpleDecl.ofStx cmd with
+  if Elab.Stx.isOfKind cmd "command.partial" then Elab.elabSimplePartial cmd
+  else match Elab.SimpleDecl.ofStx cmd with
   | .none => .pure .false
   | .some d =>
     let hasBinders := !(Elab.Stx.noArgs d.binders);

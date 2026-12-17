@@ -2555,6 +2555,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 144 => some ("runMetaStx", 7)
   | 145 => some ("setNextScope", 2)
   | 146 => some ("parseCommandsText", 2)
+  | 147 => some ("declarePartialDef", 7)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3613,6 +3614,52 @@ def declareClosed (h : HostEnv R) (c : HostRef.CtxRef R) (name : String)
   match addDeclSorted h.base.globals d with
   | .error e => throw s!"{what}: {kernelRejected name e}"
   | .ok g' => pure { h with base := { h.base with globals := g' } }
+
+/-- Add a Wiz-constructed closed partial definition: its declared signature and witness
+are checked by the kernel (`addPartialDecl`), then its body is checked as the compiled
+implementation (`addPartialImpl`). -/
+def declarePartialClosed (h : HostEnv R) (c : HostRef.CtxRef R) (name : String)
+    (ty : HostRef.TyRef R) (witness : HostRef.TmRef R) (body : HostRef.TmRef R)
+    (typeWritten : Bool) (what : String) : Except String (HostEnv R) := do
+  unless c.ctx.lvl == 0 do
+    throw s!"{what}: the context has local variables; a core declaration must be closed"
+  unless ctxValid c ty.ctxId do
+    throw s!"{what}: the type belongs to a different context"
+  unless tyClosedIn c.levels ty do
+    throw s!"{what}: open metavariables or universe variables outside the context"
+  unless ctxValid c witness.ctxId do
+    throw s!"{what}: the witness belongs to a different context"
+  unless tmClosedIn c.levels witness do
+    throw s!"{what}: the witness has open metavariables or universe variables outside the context"
+  unless ctxValid c body.ctxId do
+    throw s!"{what}: the body belongs to a different context"
+  unless tmClosedIn c.levels body do
+    throw s!"{what}: the body has open metavariables or universe variables outside the context"
+  let g := h.base.globals
+  let d := ({ name, levelParams := c.levels, type := ty.term, value := none,
+              witness := some witness.term, typeWritten := typeWritten } : Decl R).withSorts g
+  if d.type.hasHole || d.value.any (·.hasHole) || d.impl.any (·.hasHole) ||
+      d.witness.any (·.hasHole) then
+    throw s!"{what}: a Π/Σ/ULift sort could not be inferred: the sorts pass left it a hole (add a type annotation to the term that contains it)"
+  let addP := fun (g' : Globals R) (d' : Decl R) =>
+    withMarksOnDemand g' d' (addPartialDecl g')
+  let g1 ← match addP g d with
+    | .error e => throw s!"{what}: {kernelRejected name e}"
+    | .ok g' => pure g'
+  match privacyCheck g d addP with
+  | .error e => throw s!"{what}: {kernelRejected name e}"
+  | .ok () =>
+    let v := if body.term.hasHole then
+      Mark.check { globals := g1, sortsOnly := true } body.term (eval g1 [] d.type)
+    else body.term
+    let r := match addPartialImpl g1 name v with
+      | .error (.unmarkedProof ..) => match g1.find? name with
+        | some dd => addPartialImpl g1 name (Mark.check { globals := g1 } v (eval g1 [] dd.type))
+        | none => addPartialImpl g1 name v
+      | r => r
+    match r with
+    | .error e => throw s!"{what}: {kernelRejected name e}"
+    | .ok g2 => pure { h with base := { h.base with globals := g2 } }
 
 /-- The Lean host callbacks for command elaboration, supplied by the public runner
 after `elabCommand` is defined. -/
@@ -5297,6 +5344,19 @@ partial def runGo (cb : HostCallbacks R)
           | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff + 1]! answer)
+      | 147 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        let witness ← decodeTm fs[modeOff + 3]!
+        let body ← decodeTm fs[modeOff + 4]!
+        let typeWritten ← decodeBoolArg fs[modeOff + 5]!
+        let (err?, ctx') :=
+          match declarePartialClosed ctx c name ty witness body typeWritten "declarePartialDef" with
+          | .ok h => (none, h)
+          | .error msg => (some (stripErrorPrefix "declarePartialDef: " msg), ctx)
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 6]! (encodeOptString err?))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
