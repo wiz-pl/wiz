@@ -7980,6 +7980,53 @@ partial def Elab.structureRepeatBool (n : Nat) (b : Bool) : List Bool :=
   | .zero => .nil
   | .succ k => .cons b (Elab.structureRepeatBool k b)
 
+partial def Elab.structureParamEntriesGo (ty : Elab.Stx) (names : List String) :
+    List (String × Elab.Stx) :=
+  match names with
+  | .nil => .nil
+  | .cons n rest => .cons (n, ty) (Elab.structureParamEntriesGo ty rest)
+
+partial def Elab.structureParamEntries : List Elab.Stx → List (String × Elab.Stx)
+  | .nil => .nil
+  | .cons b rest =>
+    let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
+    let ty := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+    List.append (Elab.structureParamEntriesGo ty names)
+      (Elab.structureParamEntries rest)
+
+def Elab.structureIsSortTy (ty : Elab.Stx) : Bool :=
+  Bool.or (Elab.Stx.isOfKind ty "term.type")
+    (Bool.or (Elab.Stx.isOfKind ty "term.sort") (Elab.Stx.isOfKind ty "term.prop"))
+
+def Elab.structurePhantomBinder (name : String) : Elab.Stx :=
+  let q := Elab.Stx.mkNode "quantity" [Elab.structureNumStx 0];
+  Elab.Stx.mkNode "binder.explicit" [
+    .atom 0 0 "(",
+    Elab.Stx.mkNode "null" [q],
+    Elab.Stx.mkNode "null" [.ident 0 0 "phantom✝"],
+    Elab.Stx.mkNode "null" [.atom 0 0 ":", Elab.structureTermIdent name],
+    .atom 0 0 ")"]
+
+partial def Elab.structureWrapPhantomType (names : List String) (tail : Elab.Stx) :
+    Elab.Stx :=
+  match names with
+  | .nil => tail
+  | .cons n rest =>
+    Elab.Stx.mkNode "term.depArrow" [
+      Elab.structurePhantomBinder n, .atom 0 0 "→",
+      Elab.structureWrapPhantomType rest tail]
+
+partial def Elab.structureWrapPhantomVal (names : List String) (body : Elab.Stx) :
+    Elab.Stx :=
+  match names with
+  | .nil => body
+  | .cons n rest =>
+    Elab.Stx.mkNode "term.fun" [
+      .atom 0 0 "fun",
+      Elab.Stx.mkNode "null" [Elab.structurePhantomBinder n],
+      .atom 0 0 "=>",
+      Elab.structureWrapPhantomVal rest body]
+
 partial def Elab.structureOutParamsList (binders : List Elab.Stx) : List Bool :=
   match binders with
   | .nil => .nil
@@ -8147,11 +8194,14 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
           let overlap := Text.List.any
             (fun p => Text.List.any (fun f => Text.String.eq p f) fieldNames)
             paramNames;
-          let allParamsUsed := Text.List.all
-            (fun p => Text.List.any
-              (fun f => Elab.stxMentionsIdent p (Elab.Stx.arg f 4)) fields)
-            paramNames;
-          if Bool.or overlap !allParamsUsed then .pure .false
+          let paramEntries := Elab.structureParamEntries binders;
+          let phantomEntries := Text.List.filter
+            (fun pe => !(Text.List.any
+              (fun f => Elab.stxMentionsIdent pe.1 (Elab.Stx.arg f 4)) fields))
+            paramEntries;
+          let phantomOk := Text.List.all (fun pe => Elab.structureIsSortTy pe.2) phantomEntries;
+          let phantomNames := Text.List.map (fun pe => pe.1) phantomEntries;
+          if Bool.or overlap !phantomOk then .pure .false
           else match Elab.structureTailUnitStx sigGiven sigTy with
           | .none => .pure .false
           | .some tailUnit =>
@@ -8164,10 +8214,12 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
               let fieldBinders := Text.List.map Elab.structureFieldBinder fields;
               let implicitParamBinders := Text.List.map Elab.structureImplicitBinder binders;
               let emptyFields := Text.List.isEmpty fields;
-              let tailType := if emptyFields then tailUnit
+              let tailTypeBase := if emptyFields then tailUnit
                 else Elab.structureMarkerPiStx tailUnit;
-              let tailVal := if emptyFields then Elab.structureUnitValStx
+              let tailType := Elab.structureWrapPhantomType phantomNames tailTypeBase;
+              let tailValBase := if emptyFields then Elab.structureUnitValStx
                 else Elab.structureTailLambdaStx;
+              let tailVal := Elab.structureWrapPhantomVal phantomNames tailValBase;
               let sigmaBody := Elab.structureSigmaBody fields tailType;
               let sapp := Elab.structureAppStx rawName paramNames;
               let mkBinders := List.append implicitParamBinders fieldBinders;
