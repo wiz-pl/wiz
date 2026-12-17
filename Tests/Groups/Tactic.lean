@@ -6585,6 +6585,61 @@ def checkWizPartialEquationCommand : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz partial equation reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz partial equation reader returned {v.tag?}")
 
+/-- Wiz handles `mutual` blocks whose members are partial equation definitions,
+translating each member to a match body and staging the whole block with rollback. -/
+def checkWizMutualPartialEquations : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  a ← Elab.lookupOp \"Probe.ev\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.od\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.bev\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.bod\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .some _ => Elab.HostM.pure 12\n" ++
+    "      | .none => match d with\n" ++
+    "        | .some _ => Elab.HostM.pure 13\n" ++
+    "        | .none => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mutual partial equations source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\npartial def Probe.ev (n : Nat) : Nat\n  | .zero => 0\n  | .succ k => Nat.succ (Probe.od k)\npartial def Probe.od (n : Nat) : Nat\n  | .zero => 0\n  | .succ k => Nat.succ (Probe.ev k)\nend"
+  let c2 ← parse "mutual\npartial def Probe.bev (n : Nat) : Nat\n  | .zero => 0\n  | .succ k => Probe.bod\npartial def Probe.bod (n : Nat) : Nat\n  | .zero => 0\n  | .succ k => Probe.bev k\nend"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", _)] => pure ()
+      | _ => throw (IO.userError s!"unexpected mutual partial equation messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz mutual partial equation reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mutual partial equation reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -7161,7 +7216,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles mutual partial definitions with rollback", run := fun _ => checkWizMutualPartial },
     { name := "(command state) Wiz handles coinductive declarations", run := fun _ => checkWizCoinductiveCommand },
     { name := "(command state) Wiz handles private coinductive fields", run := fun _ => checkWizPrivateCoinductiveFields },
-    { name := "(command state) Wiz handles partial equation definitions", run := fun _ => checkWizPartialEquationCommand }
+    { name := "(command state) Wiz handles partial equation definitions", run := fun _ => checkWizPartialEquationCommand },
+    { name := "(command state) Wiz handles mutual partial equation definitions", run := fun _ => checkWizMutualPartialEquations }
   ]
 
 builtin_initialize registerGroup tacticGroup

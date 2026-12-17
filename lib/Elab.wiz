@@ -8599,31 +8599,38 @@ partial def Elab.parsePartialMemberPlans (members : List Elab.Stx)
   | .cons d rest =>
     if !(Elab.Stx.isOfKind d "command.partial") then .none
     else
-      let inner := Elab.Stx.arg d 2;
+      let inner0 := Elab.Stx.arg d 2;
+      let innerOpt : Option Elab.Stx :=
+        if Elab.Stx.isOfKind inner0 "command.def" then .some inner0
+        else if Elab.Stx.isOfKind inner0 "command.defEqns" then
+          Elab.defEqnsToDefStxCmd inner0
+        else .none;
       let opt := Elab.Stx.arg d 1;
       let wNode := Elab.Stx.arg opt 3;
       let defaultStx : Option Elab.Stx :=
         if Elab.Stx.isMissing wNode then .none else .some wNode;
-      let innerOk := Elab.Stx.isOfKind inner "command.def";
       let genericOk : Bool := match defaultStx with
         | .some w => !(Elab.Stx.isOfKind w "term.nativeRefl")
         | .none => .true;
-      if Bool.or !innerOk !genericOk then .none
-      else match Elab.SimpleDecl.ofStx inner with
+      match innerOpt with
       | .none => .none
-      | .some d =>
-        match d.valStx with
+      | .some inner =>
+        if !genericOk then .none
+        else match Elab.SimpleDecl.ofStx inner with
         | .none => .none
-        | .some vStx =>
-          if Elab.Stx.isMissing d.tyStx then .none
-          else if Elab.Stx.isOfKind vStx "term.nativeRefl" then .none
-          else if Text.List.any (fun n => Text.String.eq n d.name) seen then .none
-          else
-            let plan := Elab.PartialMemberPlan.mk d.name d.binders d.tyStx vStx
-              defaultStx d.levels;
-            match Elab.parsePartialMemberPlans rest (.cons d.name seen) with
-            | .none => .none
-            | .some rs => .some (.cons plan rs)
+        | .some d =>
+          match d.valStx with
+          | .none => .none
+          | .some vStx =>
+            if Elab.Stx.isMissing d.tyStx then .none
+            else if Elab.Stx.isOfKind vStx "term.nativeRefl" then .none
+            else if Text.List.any (fun n => Text.String.eq n d.name) seen then .none
+            else
+              let plan := Elab.PartialMemberPlan.mk d.name d.binders d.tyStx vStx
+                defaultStx d.levels;
+              match Elab.parsePartialMemberPlans rest (.cons d.name seen) with
+              | .none => .none
+              | .some rs => .some (.cons plan rs)
 
 partial def Elab.qualifyPartialMembers (plans : List Elab.PartialMemberPlan)
     (seen : List String) : Elab.HostM (Option (List Elab.PartialMember)) :=
