@@ -336,6 +336,10 @@ passed to context operations is only source metadata for resolving identifiers. 
 constants live separately in the host term language (not as context entries). -/
 axiom Elab.Ctx : Type
 
+/-- A continuation-local snapshot of the HostM base environment and metavariable state,
+captured by `saveState` and restored by `restoreState`. -/
+axiom Elab.State : Type
+
 /-- An opaque universe level scoped to `ctx`: any rigid universe variable it mentions is
 declared in that context. -/
 axiom Elab.Level (ctx : Elab.Ctx) : Type
@@ -803,6 +807,13 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | markOpaque {r : Elab.Res} (name : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | tySortLevelView {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
       (k : Option Elab.LevelView → Elab.HostMRes r) : Elab.HostMRes r
+  | saveState {r : Elab.Res} (k : Elab.State → Elab.HostMRes r) : Elab.HostMRes r
+  | restoreState {r : Elab.Res} (s : Elab.State) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | declarePartialSig {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+      (witness : Elab.Tm ty) (typeWritten : Bool)
+      (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | declarePartialImpl {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+      (body : Elab.Tm ty) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -992,6 +1003,12 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .markOpaque name k => .markOpaque name (fun u => Elab.HostMRes.bind (k u) f)
   | .tySortLevelView ctx ty k =>
     .tySortLevelView ctx ty (fun o => Elab.HostMRes.bind (k o) f)
+  | .saveState k => .saveState (fun st => Elab.HostMRes.bind (k st) f)
+  | .restoreState st k => .restoreState st (fun u => Elab.HostMRes.bind (k u) f)
+  | .declarePartialSig ctx name ty witness tw k =>
+    .declarePartialSig ctx name ty witness tw (fun e => Elab.HostMRes.bind (k e) f)
+  | .declarePartialImpl ctx name ty body k =>
+    .declarePartialImpl ctx name ty body (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1347,6 +1364,17 @@ inductive Elab.HostM (A : Type) where
   /-- The universe level of `ty`'s sort as a structural `LevelView`, if closed. -/
   | tySortLevelView (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
       (k : Option Elab.LevelView → Elab.HostM A)
+  /-- Snapshot the persistent base and metavariable state. -/
+  | saveState (k : Elab.State → Elab.HostM A)
+  /-- Restore a snapshot's persistent base and metavariable state. -/
+  | restoreState (s : Elab.State) (k : Unit → Elab.HostM A)
+  /-- Add a closed partial definition's signature and witness (without implementation). -/
+  | declarePartialSig (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+      (witness : Elab.Tm ty) (typeWritten : Bool)
+      (k : Option String → Elab.HostM A)
+  /-- Attach the checked implementation body to a declared partial definition. -/
+  | declarePartialImpl (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+      (body : Elab.Tm ty) (k : Option String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1535,6 +1563,12 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .markOpaque name k => .markOpaque name (fun u => Elab.HostM.bind (k u) f)
   | .tySortLevelView ctx ty k =>
     .tySortLevelView ctx ty (fun o => Elab.HostM.bind (k o) f)
+  | .saveState k => .saveState (fun st => Elab.HostM.bind (k st) f)
+  | .restoreState st k => .restoreState st (fun u => Elab.HostM.bind (k u) f)
+  | .declarePartialSig ctx name ty witness tw k =>
+    .declarePartialSig ctx name ty witness tw (fun e => Elab.HostM.bind (k e) f)
+  | .declarePartialImpl ctx name ty body k =>
+    .declarePartialImpl ctx name ty body (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
@@ -1705,6 +1739,12 @@ structure Elab.Host (M : Type → Type) where
   registerClass : String → List Bool → List String → M Unit
   markOpaque : String → M Unit
   tySortLevelView : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Elab.LevelView)
+  saveState : M Elab.State
+  restoreState : Elab.State → M Unit
+  declarePartialSig : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty →
+    Bool → M (Option String)
+  declarePartialImpl : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty →
+    M (Option String)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1865,6 +1905,12 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun name ops fields => .registerClass name ops fields (fun _ => .pure ()))
     (fun name => .markOpaque name (fun _ => .pure ()))
     (fun ctx ty => .tySortLevelView ctx ty (fun o => .pure o))
+    (.saveState (fun st => .pure st))
+    (fun st => .restoreState st (fun _ => .pure ()))
+    (fun ctx name ty witness tw =>
+      .declarePartialSig ctx name ty witness tw (fun e => .pure e))
+    (fun ctx name ty body =>
+      .declarePartialImpl ctx name ty body (fun e => .pure e))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2090,6 +2136,12 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .markOpaque name k => .markOpaque name (fun u => Elab.hostMOfRes (k u))
   | .tySortLevelView ctx ty k =>
     .tySortLevelView ctx ty (fun o => Elab.hostMOfRes (k o))
+  | .saveState k => .saveState (fun st => Elab.hostMOfRes (k st))
+  | .restoreState st k => .restoreState st (fun u => Elab.hostMOfRes (k u))
+  | .declarePartialSig ctx name ty witness tw k =>
+    .declarePartialSig ctx name ty witness tw (fun e => Elab.hostMOfRes (k e))
+  | .declarePartialImpl ctx name ty body k =>
+    .declarePartialImpl ctx name ty body (fun e => Elab.hostMOfRes (k e))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2256,6 +2308,10 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .registerClass _ _ _ _ => .none
   | .markOpaque _ _ => .none
   | .tySortLevelView _ _ _ => .none
+  | .saveState _ => .none
+  | .restoreState _ _ => .none
+  | .declarePartialSig _ _ _ _ _ _ => .none
+  | .declarePartialImpl _ _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2841,6 +2897,24 @@ def Elab.markOpaqueOp (name : String) : Elab.HostM Unit :=
 def Elab.tySortLevelViewOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) :
     Elab.HostM (Option Elab.LevelView) :=
   .tySortLevelView ctx ty (fun o => .pure o)
+
+/-- Snapshot the HostM state. -/
+def Elab.saveStateOp : Elab.HostM Elab.State :=
+  .saveState (fun st => .pure st)
+
+/-- Restore a HostM state snapshot. -/
+def Elab.restoreStateOp (st : Elab.State) : Elab.HostM Unit :=
+  .restoreState st (fun _ => .pure ())
+
+/-- Declare a partial definition's signature and witness. -/
+def Elab.declarePartialSigOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+    (witness : Elab.Tm ty) (typeWritten : Bool) : Elab.HostM (Option String) :=
+  .declarePartialSig ctx name ty witness typeWritten (fun e => .pure e)
+
+/-- Attach an elaborated implementation body to a partial definition. -/
+def Elab.declarePartialImplOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+    (body : Elab.Tm ty) : Elab.HostM (Option String) :=
+  .declarePartialImpl ctx name ty body (fun e => .pure e)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -4831,6 +4905,55 @@ def Elab.partialWithTypedWitness (ctx : Elab.Ctx) (fullName : String)
             | .none => .pure .true
             | .some msg => Elab.reportErrorHandled msg))
 
+def Elab.partialWithStagedWitness (ctx : Elab.Ctx) (fullName : String)
+    (ty : Elab.Ty ctx) (bodyStx : Elab.Stx) (witness : Elab.Tm ty) : Elab.HostM Bool :=
+  Elab.HostM.bind Elab.saveStateOp (fun snap =>
+    Elab.HostM.bind (Elab.declarePartialSigOp ctx fullName ty witness .true) (fun err =>
+      match err with
+      | .some msg =>
+        Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ =>
+          Elab.reportErrorHandled msg)
+      | .none =>
+        Elab.HostM.bind (Elab.elabTmCheckedOp ctx bodyStx ty) (fun bor =>
+          match bor with
+          | .none =>
+            Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ => .pure .false)
+          | .some br =>
+            match br with
+            | .error msg =>
+              Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ =>
+                Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
+            | .ok body =>
+              Elab.HostM.bind (Elab.declarePartialImplOp ctx fullName ty body) (fun ierr =>
+                match ierr with
+                | .none => .pure .true
+                | .some msg =>
+                  Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ =>
+                    Elab.reportErrorHandled msg)))))
+
+def Elab.partialWithStagedWitnessSyntax (ctx : Elab.Ctx) (fullName : String)
+    (ty : Elab.Ty ctx) (bodyStx wStx : Elab.Stx) : Elab.HostM Bool :=
+  Elab.HostM.bind (Elab.elabTmCheckedOp ctx wStx ty) (fun wor =>
+    match wor with
+    | .none => .pure .false
+    | .some wr =>
+      match wr with
+      | .error msg =>
+        Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+      | .ok witness =>
+        Elab.partialWithStagedWitness ctx fullName ty bodyStx witness)
+
+def Elab.partialTryAutoWitnessStaged (ctx : Elab.Ctx) (fullName : String)
+    (ty : Elab.Ty ctx) (bodyStx : Elab.Stx) (wFull : Elab.Stx) : Elab.HostM Bool :=
+  Elab.HostM.bind (Elab.elabTmCheckedOp ctx wFull ty) (fun wor =>
+    match wor with
+    | .none => .pure .false
+    | .some wr =>
+      match wr with
+      | .error _ => .pure .false
+      | .ok witness =>
+        Elab.partialWithStagedWitness ctx fullName ty bodyStx witness)
+
 def Elab.partialWithWitnessSyntax (ctx : Elab.Ctx) (fullName : String)
     (ty : Elab.Ty ctx) (bodyStx wStx : Elab.Stx) : Elab.HostM Bool :=
   Elab.HostM.bind (Elab.elabTmCheckedOp ctx wStx ty) (fun wor =>
@@ -4868,9 +4991,6 @@ def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
         let wStx := Elab.Stx.arg opt 3;
         let autoWitness := Elab.Stx.isMissing wStx;
         let valStxOpt := d.valStx;
-        let fallbackStx := fun (v : Elab.Stx) =>
-          Bool.or (Elab.Stx.isOfKind v "term.nativeRefl")
-            (Elab.stxMentionsIdent d.name v);
         Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
           match valStxOpt with
           | .none => .pure .false
@@ -4879,9 +4999,10 @@ def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
               else Bool.or (Elab.Stx.isOfKind wStx "term.nativeRefl")
                 (Bool.or (Elab.stxMentionsIdent d.name wStx)
                   (Elab.stxMentionsIdent fullName wStx));
-            if Bool.or wFallback
-                (Bool.or (fallbackStx vStx)
-                  (Elab.stxMentionsIdent fullName vStx)) then .pure .false
+            let bodyNative := Elab.Stx.isOfKind vStx "term.nativeRefl";
+            let bodyRec := Bool.or (Elab.stxMentionsIdent d.name vStx)
+              (Elab.stxMentionsIdent fullName vStx);
+            if Bool.or wFallback bodyNative then .pure .false
             else if Elab.Stx.isMissing d.tyStx then
               Elab.reportErrorHandled "a partial definition needs a type"
             else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
@@ -4903,14 +5024,20 @@ def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
                           Elab.HostM.bind (Elab.partialWitnessFull d.binders d.tyStx) (fun wo =>
                             match wo with
                             | .some wFull =>
-                              Elab.partialTryAutoWitness ctx fullName ty bodyStx wFull
+                              if bodyRec then
+                                Elab.partialTryAutoWitnessStaged ctx fullName ty bodyStx wFull
+                              else Elab.partialTryAutoWitness ctx fullName ty bodyStx wFull
                             | .none =>
                               Elab.HostM.bind
                                 (Elab.partialWitnessFromTy ctx d.binders d.tyStx ty) (fun wo2 =>
                                   match wo2 with
                                   | .none => .pure .false
                                   | .some wFull2 =>
-                                    Elab.partialTryAutoWitness ctx fullName ty bodyStx wFull2))
+                                    if bodyRec then
+                                      Elab.partialTryAutoWitnessStaged ctx fullName ty bodyStx wFull2
+                                    else Elab.partialTryAutoWitness ctx fullName ty bodyStx wFull2))
+                        else if bodyRec then
+                          Elab.partialWithStagedWitnessSyntax ctx fullName ty bodyStx wStx
                         else
                           Elab.partialWithWitnessSyntax ctx fullName ty bodyStx wStx)))))
 
