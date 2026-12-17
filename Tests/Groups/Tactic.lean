@@ -5755,12 +5755,13 @@ def checkWizPrivateDerivingCommand : IO Unit := do
 through the `declarePartialDef` core primitive. -/
 def checkWizPartialDefCommand : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (cmd cmd2 cmd3 cmd4 cmd5 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (cmd cmd2 cmd3 cmd4 cmd5 cmd6 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand cmd;\n" ++
     "  Elab.elabCommand cmd2;\n" ++
     "  Elab.elabCommand cmd3;\n" ++
     "  Elab.elabCommand cmd4;\n" ++
     "  Elab.elabCommand cmd5;\n" ++
+    "  Elab.elabCommand cmd6;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -5788,18 +5789,21 @@ def checkWizPartialDefCommand : IO Unit := do
   let c3 ← parse "partial def Probe.autoFn (n : Nat) : Nat -> Nat := fun m => n"
   let c4 ← parse "partial def Probe.autoForall : (n : Nat) -> Nat := fun n => n"
   let c5 ← parse "partial def Probe.autoForallKw : forall (n : Nat), Nat := fun n => n"
+  let c6 ← parse "partial def Probe.autoEq : 0 = 0 := rfl"
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f c1
   let f := Wiz.apply code f c2
   let f := Wiz.apply code f c3
   let f := Wiz.apply code f c4
   let f := Wiz.apply code f c5
+  let f := Wiz.apply code f c6
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
   | .ok (v, hs) => match v with
     | .nat 1 =>
-      for n in ["Probe.part", "Probe.auto", "Probe.autoFn", "Probe.autoForall", "Probe.autoForallKw"] do
+      for n in ["Probe.part", "Probe.auto", "Probe.autoFn", "Probe.autoForall",
+          "Probe.autoForallKw", "Probe.autoEq"] do
         match hs.base.globals.find? n with
         | none => throw (IO.userError s!"partial declaration {n} missing")
         | some d =>

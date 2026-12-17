@@ -4375,6 +4375,24 @@ partial def Elab.partialZeroCtor (ctors : List CtorView) : Option String :=
     | .nil, .nil => .some (CtorView.name c)
     | _, _ => Elab.partialZeroCtor rest
 
+mutual
+partial def Elab.stxEq (a b : Elab.Stx) : Bool :=
+  match a, b with
+  | .missing, .missing => Bool.true
+  | .atom _ _ x, .atom _ _ y => Text.String.eq x y
+  | .ident _ _ x, .ident _ _ y => Text.String.eq x y
+  | .node _ _ k as, .node _ _ k2 bs =>
+    Bool.and (Text.String.eq k k2)
+      (Elab.stxListEq (Elab.StxList.toList as) (Elab.StxList.toList bs))
+  | _, _ => Bool.false
+
+partial def Elab.stxListEq (xs ys : List Elab.Stx) : Bool :=
+  match xs, ys with
+  | .nil, .nil => Bool.true
+  | .cons x xs, .cons y ys => Bool.and (Elab.stxEq x y) (Elab.stxListEq xs ys)
+  | _, _ => Bool.false
+end
+
 def Elab.partialArrowBinder (dom : Elab.Stx) : Elab.Stx :=
   Elab.Stx.mkNode "binder.explicit"
     [(.atom 0 0 "("), Elab.Stx.mkNode "null" [],
@@ -4411,6 +4429,10 @@ partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
       match wo with
       | .none => .pure .none
       | .some w => .pure (.some (Elab.wrapBindersFun binders w)))
+  else if Elab.Stx.isOfKind tyStx "term.eq" then
+    if Elab.stxEq (Elab.Stx.arg tyStx 0) (Elab.Stx.arg tyStx 2) then
+      .pure (.some (Elab.Stx.mkNode "term.rfl" [.atom 0 0 "rfl"]))
+    else .pure .none
   else match Elab.partialHeadName tyStx with
     | .none => .pure .none
     | .some raw =>
