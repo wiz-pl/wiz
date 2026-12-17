@@ -8592,8 +8592,50 @@ inductive Elab.PartialStageResult where
   | failed
   | fallback
 
+partial def Elab.mutualArrowCount (s : Elab.Stx) : Option Nat :=
+  if Elab.Stx.isOfKind s "term.arrow" then
+    let rest := Elab.Stx.arg s 2;
+    if Elab.Stx.isMissing rest then .none
+    else match Elab.mutualArrowCount rest with
+      | .some n => .some (Nat.add n 1)
+      | .none => .none
+  else if Elab.Stx.isOfKind s "term.paren" then
+    let inner := Elab.Stx.arg s 1;
+    if Elab.Stx.isMissing inner then .none
+    else Elab.mutualArrowCount inner
+  else .some 0
+
+partial def Elab.mutualPlainApplicable (members : List Elab.Stx) : Bool :=
+  match members with
+  | .nil => .true
+  | .cons d rest =>
+    if !(Elab.Stx.isOfKind d "command.defEqns") then .false
+    else
+      let binders := Elab.Stx.args (Elab.Stx.arg d 3);
+      let bindersOk := Text.List.all (fun b =>
+        Elab.Stx.isOfKind b "binder.explicit") binders;
+      let tyStx := Elab.Stx.arg (Elab.Stx.arg d 4) 1;
+      let alts := Elab.Stx.args (Elab.Stx.arg d 5);
+      let shapeOk : Bool := match Elab.mutualArrowCount tyStx with
+        | .none => .false
+        | .some n =>
+          let nonEmpty := !(Text.List.isEmpty alts);
+          let countsOk := Text.List.all (fun a =>
+            Nat.beq (List.length (Elab.defEqnsFilterAtoms
+              (Elab.Stx.args (Elab.Stx.arg a 1)))) n) alts;
+          Bool.and nonEmpty countsOk;
+      if Bool.and bindersOk shapeOk then Elab.mutualPlainApplicable rest
+      else .false
+
+partial def Elab.mutualPlainMembers (members : List Elab.Stx) : List Elab.Stx :=
+  match members with
+  | .nil => .nil
+  | .cons d rest =>
+    if Elab.Stx.isOfKind d "command.partial" then Elab.mutualPlainMembers rest
+    else .cons d (Elab.mutualPlainMembers rest)
+
 partial def Elab.parsePartialMemberPlans (members : List Elab.Stx)
-    (seen : List String) : Option (List Elab.PartialMemberPlan) :=
+    (seen : List String) (allowPlainEqns : Bool) : Option (List Elab.PartialMemberPlan) :=
   match members with
   | .nil => .some .nil
   | .cons d rest =>
@@ -8617,6 +8659,11 @@ partial def Elab.parsePartialMemberPlans (members : List Elab.Stx)
           | .none => .none
           | .some inner => .some (inner, defaultStx)
       else if Elab.Stx.isOfKind d "command.def" then .some (d, .none)
+      else if Elab.Stx.isOfKind d "command.defEqns" then
+        if !allowPlainEqns then .none
+        else match Elab.defEqnsToDefStxCmd d with
+          | .none => .none
+          | .some defCmd => .some (defCmd, .none)
       else .none;
     match memberOpt with
     | .none => .none
@@ -8635,7 +8682,7 @@ partial def Elab.parsePartialMemberPlans (members : List Elab.Stx)
           else
             let plan := Elab.PartialMemberPlan.mk d.name d.binders d.tyStx vStx
               defaultStx d.levels;
-            match Elab.parsePartialMemberPlans rest (.cons d.name seen) with
+            match Elab.parsePartialMemberPlans rest (.cons d.name seen) allowPlainEqns with
             | .none => .none
             | .some rs => .some (.cons plan rs)
 
@@ -8740,7 +8787,13 @@ partial def Elab.elabMutualBodies (members : List Elab.PartialMember) :
 
 partial def Elab.elabSimpleMutualPartial (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.mutual") then .pure .false
-  else match Elab.parsePartialMemberPlans (Elab.Stx.args (Elab.Stx.arg cmd 1)) .nil with
+  else
+    let memberStxs := Elab.Stx.args (Elab.Stx.arg cmd 1);
+    let plain := Elab.mutualPlainMembers memberStxs;
+    let possible := if Text.List.isEmpty plain then .false
+      else Elab.mutualPlainApplicable plain;
+    let allowPlainEqns := !possible;
+    match Elab.parsePartialMemberPlans memberStxs .nil allowPlainEqns with
     | .none => .pure .false
     | .some plans =>
       Elab.HostM.bind (Elab.qualifyPartialMembers plans .nil) (fun mo =>
