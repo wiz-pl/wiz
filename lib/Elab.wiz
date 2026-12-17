@@ -4678,31 +4678,28 @@ def Elab.peelForallOne (ty : Elab.Stx) : Option (Elab.Stx × Elab.Stx) :=
     | .nil => .none
 
 partial def Elab.peelArrowBinders (n : Nat) (ty : Elab.Stx) (idx : Nat) :
-    Option (List Elab.Stx × Elab.Stx) :=
+    List Elab.Stx × Elab.Stx :=
   match n with
-  | .zero => .some (.nil, ty)
+  | .zero => (.nil, ty)
   | .succ k =>
     if Elab.Stx.isOfKind ty "term.depArrow" then
       let b := Elab.Stx.arg ty 0;
       let rest := Elab.Stx.arg ty 2;
-      match Elab.peelArrowBinders k rest (Nat.add idx 1) with
-      | .none => .none
-      | .some p => .some (.cons b p.1, p.2)
+      let p := Elab.peelArrowBinders k rest (Nat.add idx 1);
+      (.cons b p.1, p.2)
     else if Elab.Stx.isOfKind ty "term.arrow" then
       let dom := Elab.Stx.arg ty 0;
       let rest := Elab.Stx.arg ty 2;
       let b := Elab.freshArrowBinder dom idx;
-      match Elab.peelArrowBinders k rest (Nat.add idx 1) with
-      | .none => .none
-      | .some p => .some (.cons b p.1, p.2)
+      let p := Elab.peelArrowBinders k rest (Nat.add idx 1);
+      (.cons b p.1, p.2)
     else if Elab.Stx.isOfKind ty "term.forall" then
       match Elab.peelForallOne ty with
-      | .none => .none
+      | .none => (.nil, ty)
       | .some p =>
-        match Elab.peelArrowBinders k p.2 (Nat.add idx 1) with
-        | .none => .none
-        | .some r => .some (.cons p.1 r.1, r.2)
-    else .none
+        let r := Elab.peelArrowBinders k p.2 (Nat.add idx 1);
+        (.cons p.1 r.1, r.2)
+    else (.nil, ty)
 
 def Elab.finishDefEqnsMatch (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (fullName : String)
     (binderList scrutinees alts : List Elab.Stx) : Elab.HostM Bool :=
@@ -4750,12 +4747,13 @@ def Elab.elabSimpleDefEqnsMatch (cmd : Elab.Stx) : Elab.HostM Bool :=
         | .none => .pure .false
         | .some n =>
           let peeled := Elab.peelArrowBinders n tyStx 0;
-          let parsed : Option Elab.DefEqnsPlan := match peeled with
-            | .some p =>
-              .some (Elab.DefEqnsPlan.mk (List.append baseBinders p.1) p.2 .true)
-            | .none =>
-              if Elab.stxIsArrowTy tyStx then .none
-              else .some (Elab.DefEqnsPlan.mk baseBinders tyStx .false);
+          let extracted := peeled.1;
+          let t := List.length extracted;
+          let parsed : Option Elab.DefEqnsPlan :=
+            if Nat.lt 0 t then
+              .some (Elab.DefEqnsPlan.mk (List.append baseBinders extracted) peeled.2 .true)
+            else if Elab.stxIsArrowTy tyStx then .none
+            else .some (Elab.DefEqnsPlan.mk baseBinders tyStx .false);
           match parsed with
           | .none => .pure .false
           | .some bp =>
@@ -5818,8 +5816,6 @@ partial def Elab.elabCommands : List Elab.Stx → Elab.HostM Unit
     .elabCommandStx stx (fun ds =>
       Elab.HostM.bind (Elab.declareCores ds) (fun _ => Elab.elabCommands rest))
 
-/-- Elaborate a `sealed inductive` wrapper in Wiz: declare the private seal axiom,
-register its builtin key, and elaborate the inner inductive command. -/
 def Elab.stringListContains (n : String) (xs : List String) : Bool :=
   Text.List.any (fun x => Text.String.eq x n) xs
 
@@ -5828,48 +5824,6 @@ def Elab.newNames (before after : List String) : List String :=
   Text.List.foldl (fun acc n =>
     if Elab.stringListContains n before then acc else List.append acc (.cons n .nil))
     .nil after
-
-def Elab.elabSimpleSealedBody (inner : Elab.Stx) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind inner "command.inductive") then
-    if Bool.or (Elab.Stx.isOfKind inner "command.import")
-        (Elab.Stx.isOfKind inner "command.openImport") then
-      Elab.reportErrorHandled "`import` is not allowed inside `sealed`: imports go to the top level of a file, before every other command"
-    else Elab.reportErrorHandled "`sealed` applies to an `inductive` declaration"
-  else match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
-    | .none => .pure .false
-    | .some raw =>
-      Elab.HostM.bind (Elab.qualifyDeclName raw) (fun T =>
-        Elab.HostM.bind (Elab.lookupOp T) (fun existing =>
-          match existing with
-          | .some _ =>
-            Elab.reportErrorHandled
-              (String.append "'" (String.append T "' has already been declared"))
-          | .none =>
-            Elab.HostM.bind (Elab.sealNamesOp T) (fun sn =>
-              Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
-                Elab.HostM.bind (Elab.sortLitOp ctx 1) (fun ty =>
-                  Elab.HostM.bind (Elab.declareAxiomResultOp ctx sn.name ty) (fun err =>
-                    match err with
-                    | .some msg => Elab.reportErrorHandled msg
-                    | .none =>
-                      Elab.HostM.bind (Elab.addBuiltinEntryOp sn.key sn.name) (fun _ =>
-                        Elab.HostM.bind (Elab.markPrivateOnlyOp (.cons sn.name .nil))
-                          (fun _ => Elab.HostM.bind (Elab.elabCommands (.cons inner .nil))
-                            (fun _ => .pure .true)))))))))
-
-def Elab.elabSimpleSealed (cmd : Elab.Stx) : Elab.HostM Bool :=
-  let isPrivate := Elab.Stx.isOfKind cmd "command.private";
-  let outer := if isPrivate then Elab.Stx.arg cmd 1 else cmd;
-  if !(Elab.Stx.isOfKind outer "command.sealed") then .pure .false
-  else
-    let inner := Elab.Stx.arg outer 1;
-    if !isPrivate then Elab.elabSimpleSealedBody inner
-    else Elab.HostM.bind Elab.declNamesOp (fun before =>
-      Elab.HostM.bind (Elab.elabSimpleSealedBody inner) (fun handled =>
-        if !handled then .pure .false
-        else Elab.HostM.bind Elab.declNamesOp (fun after =>
-          Elab.HostM.bind (Elab.markPrivateOnlyOp (Elab.newNames before after))
-            (fun _ => .pure .true))))
 
 /-- Capitalize the first ASCII lowercase letter of a name. -/
 def Elab.capitalizeAscii (s : String) : String :=
@@ -6326,28 +6280,6 @@ def Elab.rootEscapeTypeNames (s : Elab.Stx) : Elab.Stx :=
       .node a b k (Elab.StxList.ofList (Elab.stxListSetAt args 1 body'))
     | _ => s
   else s
-
-/-- Handle `private inductive`/`structure`/`class`/`coinductive` (and mutual inductive
-blocks) in Wiz: in a module, rewrite the type names to their private kernel names
-(accounting for the namespace prefix and root-escaping the declaration names for the
-legacy frontend), run the legacy elaborator, and record all added declarations private. -/
-def Elab.elabSimplePrivateType (cmd : Elab.Stx) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
-  else
-    let inner := Elab.Stx.arg cmd 1;
-    match Elab.typeCommandNames inner with
-    | .none => .pure .false
-    | .some names =>
-      Elab.HostM.bind (Elab.qualifyNamePairs names) (fun pairs =>
-        Elab.HostM.bind Elab.moduleNameOp (fun modName =>
-          Elab.HostM.bind Elab.declNamesOp (fun before =>
-            let rewritten := if Text.String.isEmpty modName then inner
-              else Elab.rootEscapeTypeNames
-                (Elab.renameStxIdents (Elab.privateTypeRenamePairs modName pairs) inner);
-            Elab.HostM.bind (Elab.elabCommands (.cons rewritten .nil)) (fun _ =>
-              Elab.HostM.bind Elab.declNamesOp (fun after =>
-                Elab.HostM.bind (Elab.markPrivateOnlyOp (Elab.newNames before after))
-                  (fun _ => .pure .true))))))
 
 /-- How a legacy command wrapped in `private` is made private: `some true` means rename
 the added declarations to private kernel names after elaboration (`defEqns`, `partial`
@@ -7280,6 +7212,73 @@ def Elab.reportMacroRejected (who text : String) (before : Nat) : Elab.HostM Boo
   Elab.HostM.bind Elab.errorCountOp k
 
 mutual
+/-- Elaborate a `sealed inductive` wrapper in Wiz: declare the private seal axiom,
+register its builtin key, and elaborate the inner inductive command. -/
+partial def Elab.elabSimpleSealedBody (inner : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind inner "command.inductive") then
+    if Bool.or (Elab.Stx.isOfKind inner "command.import")
+        (Elab.Stx.isOfKind inner "command.openImport") then
+      Elab.reportErrorHandled "`import` is not allowed inside `sealed`: imports go to the top level of a file, before every other command"
+    else Elab.reportErrorHandled "`sealed` applies to an `inductive` declaration"
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
+    | .none => .pure .false
+    | .some raw =>
+      Elab.HostM.bind (Elab.qualifyDeclName raw) (fun T =>
+        Elab.HostM.bind (Elab.lookupOp T) (fun existing =>
+          match existing with
+          | .some _ =>
+            Elab.reportErrorHandled
+              (String.append "'" (String.append T "' has already been declared"))
+          | .none =>
+            Elab.HostM.bind (Elab.sealNamesOp T) (fun sn =>
+              Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+                Elab.HostM.bind (Elab.sortLitOp ctx 1) (fun ty =>
+                  Elab.HostM.bind (Elab.declareAxiomResultOp ctx sn.name ty) (fun err =>
+                    match err with
+                    | .some msg => Elab.reportErrorHandled msg
+                    | .none =>
+                      Elab.HostM.bind (Elab.addBuiltinEntryOp sn.key sn.name) (fun _ =>
+                        Elab.HostM.bind (Elab.markPrivateOnlyOp (.cons sn.name .nil))
+                          (fun _ => Elab.HostM.bind (Elab.elabCommand inner)
+                            (fun _ => .pure .true)))))))))
+
+partial def Elab.elabSimpleSealed (cmd : Elab.Stx) : Elab.HostM Bool :=
+  let isPrivate := Elab.Stx.isOfKind cmd "command.private";
+  let outer := if isPrivate then Elab.Stx.arg cmd 1 else cmd;
+  if !(Elab.Stx.isOfKind outer "command.sealed") then .pure .false
+  else
+    let inner := Elab.Stx.arg outer 1;
+    if !isPrivate then Elab.elabSimpleSealedBody inner
+    else Elab.HostM.bind Elab.declNamesOp (fun before =>
+      Elab.HostM.bind (Elab.elabSimpleSealedBody inner) (fun handled =>
+        if !handled then .pure .false
+        else Elab.HostM.bind Elab.declNamesOp (fun after =>
+          Elab.HostM.bind (Elab.markPrivateOnlyOp (Elab.newNames before after))
+            (fun _ => .pure .true))))
+
+/-- Handle `private inductive`/`structure`/`class`/`coinductive` (and mutual inductive
+blocks) in Wiz: in a module, rewrite the type names to their private kernel names
+(accounting for the namespace prefix and root-escaping the declaration names for the
+legacy frontend), run the command through the Wiz loop, and record all added
+declarations private. -/
+partial def Elab.elabSimplePrivateType (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.private") then .pure .false
+  else
+    let inner := Elab.Stx.arg cmd 1;
+    match Elab.typeCommandNames inner with
+    | .none => .pure .false
+    | .some names =>
+      Elab.HostM.bind (Elab.qualifyNamePairs names) (fun pairs =>
+        Elab.HostM.bind Elab.moduleNameOp (fun modName =>
+          Elab.HostM.bind Elab.declNamesOp (fun before =>
+            let rewritten := if Text.String.isEmpty modName then inner
+              else Elab.rootEscapeTypeNames
+                (Elab.renameStxIdents (Elab.privateTypeRenamePairs modName pairs) inner);
+            Elab.HostM.bind (Elab.elabCommand rewritten) (fun _ =>
+              Elab.HostM.bind Elab.declNamesOp (fun after =>
+                Elab.HostM.bind (Elab.markPrivateOnlyOp (Elab.newNames before after))
+                  (fun _ => .pure .true))))))
+
 partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
   Elab.HostM.bind (Elab.elabSimpleSetOption stx) (fun handled =>
     match handled with

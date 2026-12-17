@@ -4579,9 +4579,10 @@ def checkWizPrivateTypeCommands : IO Unit := do
 by elaborating the legacy command and renaming the added declarations private. -/
 def checkWizPrivateLegacyCommands : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
     "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -4606,7 +4607,8 @@ def checkWizPrivateLegacyCommands : IO Unit := do
       | .ok () => pure arg
   let texts := [
     "private def Probe.id (n : Nat) : Nat\n  | n => n",
-    "private partial def Probe.loop (n : Nat) : Nat := Probe.loop n"]
+    "private partial def Probe.loop (n : Nat) : Nat := Probe.loop n",
+    "private partial (default := fun (n : Nat) => 0) def Probe.pw (n : Nat) : Nat := n"]
   let cs ← texts.mapM parse
   let mut f := Wiz.run code [] (.global "reader")
   for c in cs do
@@ -4623,12 +4625,21 @@ def checkWizPrivateLegacyCommands : IO Unit := do
         throw (IO.userError s!"unexpected messages: {repr hs.messages}")
       let idName := "_private.PrivLegacy._0.Probe.id"
       let loopName := "_private.PrivLegacy._0.Probe.loop"
+      let pwName := "_private.PrivLegacy._0.Probe.pw"
       check (hs.base.globals.contains idName) "private defEqns not renamed"
       check (hs.base.globals.contains loopName) "private partial def not renamed"
+      check (hs.base.globals.contains pwName) "private explicit-witness partial not renamed"
       check (!hs.base.globals.contains "Probe.id") "public defEqns name leaked"
       check (!hs.base.globals.contains "Probe.loop") "public partial name leaked"
+      check (!hs.base.globals.contains "Probe.pw") "public explicit-witness partial leaked"
       checkEq (some "PrivLegacy") hs.base.globals.privates[idName]?
       checkEq (some "PrivLegacy") hs.base.globals.privates[loopName]?
+      checkEq (some "PrivLegacy") hs.base.globals.privates[pwName]?
+      match hs.base.globals.find? pwName with
+      | some d =>
+        check d.witness.isSome "private partial declaration lost its witness"
+        check d.impl.isSome "private partial declaration lost its implementation"
+      | none => throw (IO.userError "private partial declaration missing")
     | _ => throw (IO.userError s!"wiz private legacy reader returned {v.tag?} (expected Nat 1)")
 
 /-- Wiz handles `private inductive` inside a namespace by qualifying the type name and
@@ -5761,7 +5772,7 @@ variables matching the trailing binders, elaborating it as a plain definition. -
 def checkWizDefEqnsCommand : IO Unit := do
   let src := "import Elab\n" ++
     "inductive Probe.Box where\n  | none\n  | some (n : Nat)\n" ++
-    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
     "  Elab.elabCommand c2;\n" ++
     "  Elab.elabCommand c3;\n" ++
@@ -5770,6 +5781,8 @@ def checkWizDefEqnsCommand : IO Unit := do
     "  Elab.elabCommand c6;\n" ++
     "  Elab.elabCommand c7;\n" ++
     "  Elab.elabCommand c8;\n" ++
+    "  Elab.elabCommand c9;\n" ++
+    "  Elab.elabCommand c10;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -5800,6 +5813,8 @@ def checkWizDefEqnsCommand : IO Unit := do
   let c6 ← parse "def Probe.unboxFn : Probe.Box -> Nat | .none => 0 | .some n => n"
   let c7 ← parse "def Probe.unboxFn2 : Probe.Box -> Nat -> Nat | .none => fun n => n | .some k => fun n => k"
   let c8 ← parse "def Probe.unboxForall : forall (b : Probe.Box), Nat | .none => 0 | .some n => n"
+  let c9 ← parse "def Probe.mix (x : Nat) : Probe.Box -> Nat | y, .none => y | y, .some n => n"
+  let c10 ← parse "def Probe.dep (x : Nat) : (b : Probe.Box) -> Nat | .none => x | .some n => n"
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f c1
   let f := Wiz.apply code f c2
@@ -5809,6 +5824,8 @@ def checkWizDefEqnsCommand : IO Unit := do
   let f := Wiz.apply code f c6
   let f := Wiz.apply code f c7
   let f := Wiz.apply code f c8
+  let f := Wiz.apply code f c9
+  let f := Wiz.apply code f c10
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
@@ -5824,6 +5841,8 @@ def checkWizDefEqnsCommand : IO Unit := do
       check (hs.base.globals.contains "Probe.unboxFn") "defEqns Probe.unboxFn missing"
       check (hs.base.globals.contains "Probe.unboxFn2") "defEqns Probe.unboxFn2 missing"
       check (hs.base.globals.contains "Probe.unboxForall") "defEqns Probe.unboxForall missing"
+      check (hs.base.globals.contains "Probe.mix") "defEqns Probe.mix missing"
+      check (hs.base.globals.contains "Probe.dep") "defEqns Probe.dep missing"
     | _ => throw (IO.userError s!"wiz defEqns reader returned {v.tag?} (expected Nat 1)")
 
 def tacticGroup : Group where
