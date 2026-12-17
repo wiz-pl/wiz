@@ -620,7 +620,6 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | lookupValueSyntax {r : Elab.Res} (n : String) (k : Option Syntax → Elab.HostMRes r) : Elab.HostMRes r
   | ctxBinders {r : Elab.Res} (ctx : Elab.Ctx) (k : List Elab.Binder → Elab.HostMRes r) : Elab.HostMRes r
   | lookupBuiltin {r : Elab.Res} (key : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
-  | setOption {r : Elab.Res} (key value : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | elabTmOpt {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
       (k : Option (Elab.Tm ty) → Elab.HostMRes r) : Elab.HostMRes r
   | tyLevel {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Option Nat → Elab.HostMRes r) : Elab.HostMRes r
@@ -823,7 +822,6 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .lookupValueSyntax n k => .lookupValueSyntax n (fun s => Elab.HostMRes.bind (k s) f)
   | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.HostMRes.bind (k bs) f)
   | .lookupBuiltin key k => .lookupBuiltin key (fun v => Elab.HostMRes.bind (k v) f)
-  | .setOption key value k => .setOption key value (fun u => Elab.HostMRes.bind (k u) f)
   | .elabTmOpt ctx stx ty k => .elabTmOpt ctx stx ty (fun o => Elab.HostMRes.bind (k o) f)
   | .tyLevel ctx ty k => .tyLevel ctx ty (fun n => Elab.HostMRes.bind (k n) f)
   | .checkTypeOpt ctx stx k => .checkTypeOpt ctx stx (fun o => Elab.HostMRes.bind (k o) f)
@@ -1069,7 +1067,6 @@ inductive Elab.HostM (A : Type) where
   /-- The declaration registered under builtin `key`, if any. -/
   | lookupBuiltin (key : String) (k : Option String → Elab.HostM A)
   /-- Set the option `key` to the already-rendered text `value`. -/
-  | setOption (key value : String) (k : Unit → Elab.HostM A)
   /-- Elaborate `stx` at type `ty`; on failure roll back HostM state and return `none`. -/
   | elabTmOpt (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
       (k : Option (Elab.Tm ty) → Elab.HostM A)
@@ -1355,7 +1352,6 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .lookupValueSyntax n k => .lookupValueSyntax n (fun s => Elab.HostM.bind (k s) f)
   | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.HostM.bind (k bs) f)
   | .lookupBuiltin key k => .lookupBuiltin key (fun v => Elab.HostM.bind (k v) f)
-  | .setOption key value k => .setOption key value (fun u => Elab.HostM.bind (k u) f)
   | .elabTmOpt ctx stx ty k => .elabTmOpt ctx stx ty (fun o => Elab.HostM.bind (k o) f)
   | .tyLevel ctx ty k => .tyLevel ctx ty (fun n => Elab.HostM.bind (k n) f)
   | .checkTypeOpt ctx stx k => .checkTypeOpt ctx stx (fun o => Elab.HostM.bind (k o) f)
@@ -1560,7 +1556,6 @@ structure Elab.Host (M : Type → Type) where
   lookupValueSyntax : String → M (Option Syntax)
   ctxBinders : (ctx : Elab.Ctx) → M (List Elab.Binder)
   lookupBuiltin : String → M (Option String)
-  setOption : String → String → M Unit
   elabTmOpt : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Option (Elab.Tm ty))
   tyLevel : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Nat)
   checkTypeOpt : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.Ty ctx))
@@ -1712,7 +1707,6 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun n => .lookupValueSyntax n (fun s => .pure s))
     (fun ctx => .ctxBinders ctx (fun bs => .pure bs))
     (fun key => .lookupBuiltin key (fun v => .pure v))
-    (fun key value => .setOption key value (fun _ => .pure ()))
     (fun ctx stx ty => .elabTmOpt ctx stx ty (fun o => .pure o))
     (fun ctx ty => .tyLevel ctx ty (fun n => .pure n))
     (fun ctx stx => .checkTypeOpt ctx stx (fun o => .pure o))
@@ -1903,7 +1897,6 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .lookupValueSyntax n k => .lookupValueSyntax n (fun s => Elab.hostMOfRes (k s))
   | .ctxBinders ctx k => .ctxBinders ctx (fun bs => Elab.hostMOfRes (k bs))
   | .lookupBuiltin key k => .lookupBuiltin key (fun v => Elab.hostMOfRes (k v))
-  | .setOption key value k => .setOption key value (fun u => Elab.hostMOfRes (k u))
   | .elabTmOpt ctx stx ty k => .elabTmOpt ctx stx ty (fun o => Elab.hostMOfRes (k o))
   | .tyLevel ctx ty k => .tyLevel ctx ty (fun n => Elab.hostMOfRes (k n))
   | .checkTypeOpt ctx stx k => .checkTypeOpt ctx stx (fun o => Elab.hostMOfRes (k o))
@@ -2102,7 +2095,6 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .lookupValueSyntax _ _ => .none
   | .ctxBinders _ _ => .none
   | .lookupBuiltin _ _ => .none
-  | .setOption _ _ _ => .none
   | .elabTmOpt _ _ _ _ => .none
   | .tyLevel _ _ _ => .none
   | .checkTypeOpt _ _ _ => .none
@@ -2443,9 +2435,6 @@ def Elab.lookupAttributeOp (name : String) : Elab.HostM (Option Elab.AttrView) :
 /-- `applyNoopAttribute` as a `HostM` value. -/
 def Elab.applyNoopAttributeAsOp (name target : String) (local : Bool) : Elab.HostM (Option String) :=
   .applyNoopAttribute name target local (fun e => .pure e)
-
-def Elab.applyNoopAttributeOp (name target : String) : Elab.HostM (Option String) :=
-  Elab.applyNoopAttributeAsOp name target .false
 
 /-- `runTermText` as a `HostM` value. -/
 def Elab.runTermTextOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) :
@@ -2912,10 +2901,6 @@ def Elab.ctxBindersOp (ctx : Elab.Ctx) : Elab.HostM (List Elab.Binder) :=
 /-- `lookupBuiltin` as a `HostM` value: the declaration registered under a builtin key. -/
 def Elab.lookupBuiltinOp (key : String) : Elab.HostM (Option String) :=
   .lookupBuiltin key (fun v => .pure v)
-
-/-- `setOption` as a `HostM` value: set option `key` to the rendered text `value`. -/
-def Elab.setOptionOp (key value : String) : Elab.HostM Unit :=
-  .setOption key value (fun _ => .pure ())
 
 /-- `declareCore` as a `HostM` value: commit one fully elaborated core declaration. -/
 def Elab.declareCoreOp (d : Elab.CoreDecl) : Elab.HostM Unit :=
