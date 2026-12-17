@@ -5338,16 +5338,27 @@ def checkWizCommandMacroExpansion : IO Unit := do
 structure, registers the cstruct builtin key and emits its C definition. -/
 def checkWizCStructCommand : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (ok bad : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (ok bad extra use : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand ok;\n" ++
     "  Elab.elabCommand bad;\n" ++
+    "  Elab.elabCommand extra;\n" ++
+    "  Elab.elabCommand use;\n" ++
     "  v ← Elab.lookupOp \"Probe.CS\";\n" ++
     "  p ← Elab.lookupOp \"Probe.CS.x\";\n" ++
     "  k ← Elab.lookupBuiltinOp \"cstruct:<wiz_s_Probe_2e_CS||x=n,y=b>\";\n" ++
+    "  q ← Elab.lookupOp \"Probe.U\";\n" ++
+    "  qp ← Elab.lookupOp \"Probe.U.x\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.getU\";\n" ++
     "  match v with\n" ++
     "  | .some _ => match p with\n" ++
     "    | .some _ => match k with\n" ++
-    "      | .some n => if Text.String.eq n \"Probe.CS\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "      | .some n => match q with\n" ++
+    "        | .some _ => match qp with\n" ++
+    "          | .some _ => match g with\n" ++
+    "            | .some _ => if Text.String.eq n \"Probe.CS\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "            | .none => Elab.HostM.pure 0\n" ++
+    "          | .none => Elab.HostM.pure 0\n" ++
+    "        | .none => Elab.HostM.pure 0\n" ++
     "      | .none => Elab.HostM.pure 0\n" ++
     "    | .none => Elab.HostM.pure 0\n" ++
     "  | .none => Elab.HostM.pure 0\n"
@@ -5374,7 +5385,10 @@ def checkWizCStructCommand : IO Unit := do
       | .ok () => pure arg
   let ok ← parse "c_struct Probe.CS where\n  x : Nat\n  y : Bool"
   let bad ← parse "c_struct Probe.Bad where\n  x : List Nat"
-  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) ok) bad
+  let extra ← parse "structure Probe.U where\n  x : Nat"
+  let use ← parse "def Probe.getU (u : Probe.U) : Nat := u.x"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code
+    (Wiz.run code [] (.global "reader")) ok) bad) extra) use
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")

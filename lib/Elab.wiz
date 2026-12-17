@@ -7863,6 +7863,21 @@ partial def Elab.structureFieldsIndependent (names : List String) (fs : List Ela
     if Text.List.any (fun n => Elab.stxMentionsIdent n ty) names then .false
     else Elab.structureFieldsIndependent names rest
 
+partial def Elab.structureFieldsInType (fs : List Elab.Stx) : Elab.HostM Bool :=
+  match fs with
+  | .nil => .pure .true
+  | .cons f rest =>
+    Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+      Elab.HostM.bind (Elab.checkTypeResultOp ctx (Elab.Stx.arg f 4)) (fun tr =>
+        match tr with
+        | .error _ => .pure .false
+        | .ok ty =>
+          Elab.HostM.bind (Elab.tyLevelOp ctx ty) (fun lo =>
+            match lo with
+            | .some l =>
+              if Nat.le l 1 then Elab.structureFieldsInType rest else .pure .false
+            | .none => .pure .false)))
+
 mutual
 /-- Elaborate a `sealed inductive` wrapper in Wiz: declare the private seal axiom,
 register its builtin key, and elaborate the inner inductive command. -/
@@ -7979,16 +7994,23 @@ partial def Elab.elabSimpleStructure (cmd : Elab.Stx) : Elab.HostM Bool :=
       let whereNode := Elab.Stx.arg cmd 5;
       let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
       let sigTy := Elab.Stx.arg sigNode 1;
+      let sigGivenOk := Bool.and (Bool.not (Elab.Stx.noArgs sigNode))
+        (Bool.and (Elab.Stx.isOfKind sigTy "term.type")
+          (Elab.Stx.noArgs (Elab.Stx.arg sigTy 1)));
       if !(Bool.and (Elab.Stx.noArgs univ) (Elab.Stx.noArgs binders)) then .pure .false
-      else if Elab.Stx.noArgs sigNode then .pure .false
-      else if !(Elab.Stx.isOfKind sigTy "term.type") then .pure .false
-      else if !(Elab.Stx.noArgs (Elab.Stx.arg sigTy 1)) then .pure .false
+      else if !(Elab.Stx.noArgs sigNode) && !sigGivenOk then .pure .false
       else if !(Elab.Stx.noArgs (Elab.Stx.arg whereNode 1)) then .pure .false
       else match Elab.structureFieldNamesGo .nil fields with
       | .none => .pure .false
       | .some fieldNames =>
         if !(Elab.structureFieldsIndependent fieldNames fields) then .pure .false
         else
+          let sigOkM : Elab.HostM Bool :=
+            if Elab.Stx.noArgs sigNode then Elab.structureFieldsInType fields
+            else .pure .true;
+          Elab.HostM.bind sigOkM (fun sigOk =>
+          if !sigOk then .pure .false
+          else
           let fieldBinders := Text.List.map Elab.structureFieldBinder fields;
           let emptyFields := Text.List.isEmpty fields;
           let tailType := if emptyFields then Elab.structureUnitStx
@@ -8026,7 +8048,7 @@ partial def Elab.elabSimpleStructure (cmd : Elab.Stx) : Elab.HostM Bool :=
                                 let deriv := Elab.Stx.arg cmd 7;
                                 let classes := Elab.Stx.args (Elab.Stx.arg deriv 1);
                                 Elab.HostM.bind (Elab.elabDerivingClasses fullName classes)
-                                  (fun _ => .pure .true))))))))
+                                  (fun _ => .pure .true)))))))))
 
 partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
   Elab.HostM.bind (Elab.elabSimpleSetOption stx) (fun handled =>
