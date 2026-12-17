@@ -8988,9 +8988,9 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
           Bool.and (Elab.Stx.isOfKind sigTy "term.type")
             (Elab.Stx.noArgs (Elab.Stx.arg sigTy 1));
       let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
+      let privFields := Elab.structurePrivateFieldNames fields;
       if !(Text.List.isEmpty (Elab.structureUnivLevels univ)) then .pure .false
       else if !sigOk then .pure .false
-      else if !(Text.List.isEmpty (Elab.structurePrivateFieldNames fields)) then .pure .false
       else match Elab.structureParamNamesGo binders with
       | .none => .pure .false
       | .some paramNames =>
@@ -9042,11 +9042,22 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                             let cmds := List.append
                               (List.append (.cons descCmd (.cons typeCmd .nil)) obsCmds)
                               mkCmds;
+                            let markM : Elab.HostM Unit :=
+                              if Text.List.isEmpty privFields then .pure ()
+                              else
+                                let privNames := Text.List.map (fun n =>
+                                  String.append fullName (String.append "." n)) privFields;
+                                let markNames := List.append privNames
+                                  (.cons (String.append fullName ".mk")
+                                    (.cons (String.append fullName ".desc") .nil));
+                                Elab.HostM.bind (Elab.markPrivateOnlyOp markNames)
+                                  (fun _ => Elab.markOpaqueOp fullName);
                             Elab.HostM.bind (Elab.coindRunCmds cmds) (fun _ =>
-                              Elab.HostM.bind
-                                (Elab.registerCoinductiveOp fullName
-                                  (Elab.coindObsNames plans) (Elab.coindObsRec plans))
-                                (fun _ => .pure .true)))))))
+                              Elab.HostM.bind markM (fun _ =>
+                                Elab.HostM.bind
+                                  (Elab.registerCoinductiveOp fullName
+                                    (Elab.coindObsNames plans) (Elab.coindObsRec plans))
+                                  (fun _ => .pure .true))))))))
 
 partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (rawName : String) (paramNames : List String)

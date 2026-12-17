@@ -6454,6 +6454,76 @@ def checkWizCoinductiveCommand : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz coinductive reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz coinductive reader returned {v.tag?}; messages={repr hs.messages}")
 
+/-- Wiz marks private coinductive observations, the constructor and description private,
+and the type opaque, matching the host's private-observation semantics. -/
+def checkWizPrivateCoinductiveFields : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  a ← Elab.lookupOp \"Probe.C\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.C.hd\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.C.tl\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.C.tag\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.C.mk\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.C.desc\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private coinductive source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "coinductive Probe.C (A : Type) where\n  private hd : A\n  tl : Probe.C A\n  tag : Nat"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  let e := st.toCommandEnv
+  let base := { e with module := "PrivCoind", globals := { e.globals with module := "PrivCoind" } }
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      checkEq (some "PrivCoind") hs.base.globals.privates["Probe.C.hd"]?
+      checkEq (some "PrivCoind") hs.base.globals.privates["Probe.C.mk"]?
+      checkEq (some "PrivCoind") hs.base.globals.privates["Probe.C.desc"]?
+      checkEq (some "PrivCoind") hs.base.globals.opaques["Probe.C"]?
+      check (!hs.base.globals.privates.contains "Probe.C.tl") "public observation marked private"
+      check (!hs.base.globals.privates.contains "Probe.C.tag") "public observation marked private"
+      match hs.base.coinductives.find? (·.1 == "Probe.C") with
+      | some (_, obs) =>
+        check (obs == [("hd", false), ("tl", true), ("tag", false)])
+          s!"unexpected coinductive observations: {repr obs}"
+      | none => throw (IO.userError "private coinductive registry entry missing")
+    | .nat n => throw (IO.userError s!"wiz private coinductive reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz private coinductive reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -7028,7 +7098,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles private structure fields", run := fun _ => checkWizPrivateStructureFields },
     { name := "(command state) Wiz handles recursive partial definitions with rollback", run := fun _ => checkWizRecursivePartial },
     { name := "(command state) Wiz handles mutual partial definitions with rollback", run := fun _ => checkWizMutualPartial },
-    { name := "(command state) Wiz handles coinductive declarations", run := fun _ => checkWizCoinductiveCommand }
+    { name := "(command state) Wiz handles coinductive declarations", run := fun _ => checkWizCoinductiveCommand },
+    { name := "(command state) Wiz handles private coinductive fields", run := fun _ => checkWizPrivateCoinductiveFields }
   ]
 
 builtin_initialize registerGroup tacticGroup
