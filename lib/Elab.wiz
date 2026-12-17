@@ -5840,10 +5840,45 @@ def Elab.elabSimpleCStruct (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     Elab.HostM.bind (Elab.addCCodeOp code)
                                       (fun _ => .pure .true))))))))))
 
+structure Elab.TestOptions where
+  impls : List String
+  errors : List String
+
+partial def Elab.parseTestOpts (opts : List Elab.Stx) (acc : Elab.TestOptions) :
+    Elab.TestOptions :=
+  match opts with
+  | .nil => acc
+  | .cons opt rest =>
+    let k := Elab.Stx.kind opt;
+    let acc' :=
+      if Text.String.eq k "test_opt.optImpl" then
+        match Elab.Stx.identNameOpt (Elab.Stx.arg opt 1) with
+        | .some n => { acc with impls := List.append acc.impls (.cons n .nil) }
+        | .none => { acc with errors := List.append acc.errors
+            (.cons "impl needs an implementation (lean, wiz or both)" .nil) }
+      else if Text.String.eq k "test_opt.optTimeout" then
+        match Elab.Stx.textValueOpt (Elab.Stx.arg opt 1) with
+        | .some t => match Text.String.parseNat t with
+          | .some _ => acc
+          | .none => { acc with errors := List.append acc.errors
+              (.cons "timeout needs a number of seconds" .nil) }
+        | .none => { acc with errors := List.append acc.errors
+            (.cons "timeout needs a number of seconds" .nil) }
+      else
+        { acc with errors := List.append acc.errors
+            (.cons (String.append "unknown test option '" (String.append k "'")) .nil) };
+    Elab.parseTestOpts rest acc'
+
+partial def Elab.reportTestErrors : List String → Elab.HostM Unit
+  | .nil => .pure ()
+  | .cons msg rest =>
+    Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => Elab.reportTestErrors rest)
+
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. Syntax-rule
 macros are expanded in Wiz before falling back to the host, and their output re-enters
 the Wiz command loop. -/
+mutual
 partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
   Elab.HostM.bind (Elab.elabSimpleSetOption stx) (fun handled =>
     match handled with
@@ -5973,6 +6008,10 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                               match handled with
                                                                               | .true => .pure ()
                                                                               | .false =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleTestCommands stx) (fun handled =>
+                                                                              match handled with
+                                                                              | .true => .pure ()
+                                                                              | .false =>
                                                                               Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                                 match handled with
                                                                                 | .true => .pure ()
@@ -5984,7 +6023,46 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                       Elab.HostM.bind (Elab.expandCommandMacroRule stx) (fun expanded =>
                                                                                         match expanded with
                                                                                         | .some stx' => Elab.elabCommand stx'
-                                                                                        | .none => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))))
+                                                                                        | .none => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))))))
+
+partial def Elab.elabSimpleTestCommands (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if Text.List.any (fun k => Elab.Stx.isOfKind cmd k)
+      (.cons "command.testBegin" (.cons "command.expectRun" .nil)) then
+    Elab.HostM.bind (Elab.optionOp "test.runner") (fun runner =>
+      let runnerOn : Bool := match runner with
+        | .some v => Text.String.eq v "true"
+        | .none => Bool.false;
+      if runnerOn then .pure .false
+      else if Elab.Stx.isOfKind cmd "command.expectRun" then
+        Elab.HostM.bind (Elab.elabCommand (Elab.Stx.arg cmd 2)) (fun _ => .pure .true)
+      else
+        let descOpt := Elab.Stx.textValueOpt (Elab.Stx.arg (Elab.Stx.arg cmd 1) 0);
+        let opts := Elab.Stx.args (Elab.Stx.arg (Elab.Stx.arg cmd 2) 0);
+        let o := Elab.parseTestOpts opts (Elab.TestOptions.mk .nil .nil);
+        let impls : List String := if Text.List.isEmpty o.impls then (.cons "both" .nil) else o.impls;
+        let allowed : List String := .cons "lean" (.cons "wiz" (.cons "both" .nil));
+        let bad : List String := Text.List.filter (fun i => !(Elab.stringListContains i allowed)) impls;
+        let errMsgs : List String := List.append
+          (Text.List.map (fun e => String.append "test: " e) o.errors)
+          (Text.List.map (fun i => String.append "test: unknown implementation \""
+            (String.append i "\" (use lean, wiz or both)")) bad);
+        Elab.HostM.bind (Elab.reportTestErrors errMsgs) (fun _ =>
+          match descOpt with
+          | .none =>
+            Elab.HostM.bind (Elab.reportOp .error
+              "test: the description must be a string literal") (fun _ => .pure .true)
+          | .some _ =>
+            if !(Text.List.isEmpty bad) then .pure .true
+            else Elab.HostM.bind (Elab.elabTestBody
+                (Elab.Stx.args (Elab.Stx.arg (Elab.Stx.arg cmd 4) 0))) (fun _ => .pure .true)))
+  else .pure .false
+
+partial def Elab.elabTestBody : List Elab.Stx → Elab.HostM Unit
+  | .nil => .pure ()
+  | .cons c rest =>
+    Elab.HostM.bind (Elab.elabCommand c) (fun _ => Elab.elabTestBody rest)
+
+end
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

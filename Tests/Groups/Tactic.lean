@@ -5321,6 +5321,56 @@ def checkWizCStructCommand : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz c_struct reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles the test DSL commands with `test.runner` off: `test … end` expands
+to `_test_begin` and elaborates its body through the Wiz command loop; `#expect`
+elaborates its inner command. -/
+def checkWizTestCommands : IO Unit := do
+  let src := "import Elab\n" ++
+    "import Test\n" ++
+    "set_option test.runner false\n" ++
+    "def reader (t1 t2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand t1;\n" ++
+    "  Elab.elabCommand t2;\n" ++
+    "  a ← Elab.lookupOp \"Probe.testDef\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.expectDef\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .some _ => Elab.HostM.pure 1\n" ++
+    "    | .none => Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz test command source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let t1 ← parse "test \"desc\" expect (Test.expectSuccess)\n  def Probe.testDef : Nat := 1\nend"
+  let t2 ← parse "#expect (Test.expectSuccess) def Probe.expectDef : Nat := 2"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) t1) t2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz test command reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5878,7 +5928,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports simple def/axiom duplicates", run := fun _ => checkWizSimpleDuplicateErrors },
     { name := "(command state) Wiz simple defs with by fall back to host", run := fun _ => checkWizSimpleDefByFallback },
     { name := "(command state) Wiz expands syntax-rule command macros", run := fun _ => checkWizCommandMacroExpansion },
-    { name := "(command state) Wiz handles c_struct commands", run := fun _ => checkWizCStructCommand }
+    { name := "(command state) Wiz handles c_struct commands", run := fun _ => checkWizCStructCommand },
+    { name := "(command state) Wiz handles test DSL commands with runner off", run := fun _ => checkWizTestCommands }
   ]
 
 builtin_initialize registerGroup tacticGroup
