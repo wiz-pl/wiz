@@ -4637,39 +4637,59 @@ def Elab.partialPeelPi (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (n : Nat) :
       | .none => .pure (Elab.TyAt.mk ctx ty)
       | .some pv => Elab.partialPeelPi pv.next pv.cod k)
 
+def Elab.partialWitnessCoreInd (hyps : List (String × Elab.Stx)) (cname : String)
+    (fuel : Nat) : Elab.HostM (Option Elab.Stx) :=
+  Elab.HostM.bind (Elab.lookupInductiveOp cname) (fun ivOpt =>
+    match ivOpt with
+    | .none => .pure .none
+    | .some iv =>
+      match Elab.partialZeroCtor (IndView.ctors iv) with
+      | .some ctor =>
+        let w := Elab.Stx.mkNode "term.ident"
+          [.ident 0 0 (Elab.partialCtorFullName iv ctor)];
+        .pure (.some w)
+      | .none =>
+        Elab.HostM.bind
+          (Elab.partialCtorFieldsWitness (Nat.pred fuel) hyps .nil iv (IndView.ctors iv))
+          (fun wo =>
+            match wo with
+            | .none => .pure .none
+            | .some w => .pure (.some w)))
+
+partial def Elab.partialWitnessTyCore (ctx : Elab.Ctx)
+    (hyps : List (String × Elab.Stx)) (ty : Elab.Ty ctx) (fuel : Nat) :
+    Elab.HostM (Option Elab.Stx) :=
+  if Nat.beq fuel 0 then .pure .none
+  else Elab.HostM.bind (Elab.tyWhnfOp ctx ty) (fun ty' =>
+    Elab.HostM.bind (Elab.tyPiViewOp ctx ty') (fun poOpt =>
+      match poOpt with
+      | .some pv =>
+        Elab.HostM.bind
+          (Elab.partialWitnessTyCore pv.next hyps pv.cod (Nat.pred fuel)) (fun wo =>
+            match wo with
+            | .none => .pure .none
+            | .some w =>
+              let b := Elab.Stx.mkNode "null" [.ident 0 0 "__partialArg"];
+              .pure (.some (Elab.Stx.mkNode "term.fun"
+                [.atom 0 0 "fun", b, .atom 0 0 "=>", w])))
+      | .none =>
+        Elab.HostM.bind (Elab.tyHeadOp ctx ty') (fun head =>
+          match head with
+          | .unit =>
+            let w := Elab.Stx.mkNode "term.unitVal" [(.atom 0 0 "("), (.atom 0 0 ")")];
+            .pure (.some w)
+          | .const cname _ => Elab.partialWitnessCoreInd hyps cname fuel
+          | .mu cname => Elab.partialWitnessCoreInd hyps cname fuel
+          | _ => .pure .none)))
+
 def Elab.partialWitnessFromTy (ctx : Elab.Ctx) (binders : Elab.Stx)
     (ty : Elab.Ty ctx) : Elab.HostM (Option Elab.Stx) :=
-  let n := List.length (Elab.partialBinderHyps binders);
-  Elab.HostM.bind (Elab.partialPeelPi ctx ty n) (fun ta =>
-    Elab.HostM.bind (Elab.tyWhnfOp ta.ctx ta.ty) (fun ty' =>
-      Elab.HostM.bind (Elab.tyHeadOp ta.ctx ty') (fun head =>
-        match head with
-        | .unit =>
-          let w := Elab.Stx.mkNode "term.unitVal" [(.atom 0 0 "("), (.atom 0 0 ")")];
-          .pure (.some (Elab.wrapBindersFun binders w))
-        | .const cname _ =>
-          Elab.HostM.bind (Elab.lookupInductiveOp cname) (fun ivOpt =>
-            match ivOpt with
-            | .none => .pure .none
-            | .some iv =>
-              match Elab.partialZeroCtor (IndView.ctors iv) with
-              | .none => .pure .none
-              | .some ctor =>
-                let w := Elab.Stx.mkNode "term.ident"
-                  [.ident 0 0 (Elab.partialCtorFullName iv ctor)];
-                .pure (.some (Elab.wrapBindersFun binders w)))
-        | .mu cname =>
-          Elab.HostM.bind (Elab.lookupInductiveOp cname) (fun ivOpt =>
-            match ivOpt with
-            | .none => .pure .none
-            | .some iv =>
-              match Elab.partialZeroCtor (IndView.ctors iv) with
-              | .none => .pure .none
-              | .some ctor =>
-                let w := Elab.Stx.mkNode "term.ident"
-                  [.ident 0 0 (Elab.partialCtorFullName iv ctor)];
-                .pure (.some (Elab.wrapBindersFun binders w)))
-        | _ => .pure .none)))
+  let hyps := Elab.partialBinderHyps binders;
+  Elab.HostM.bind (Elab.partialPeelPi ctx ty (List.length hyps)) (fun ta =>
+    Elab.HostM.bind (Elab.partialWitnessTyCore ta.ctx hyps ta.ty 8) (fun wo =>
+      match wo with
+      | .none => .pure .none
+      | .some w => .pure (.some (Elab.wrapBindersFun binders w))))
 
 def Elab.partialWithTypedWitness (ctx : Elab.Ctx) (fullName : String)
     (ty : Elab.Ty ctx) (bodyStx : Elab.Stx) (witness : Elab.Tm ty) : Elab.HostM Bool :=
