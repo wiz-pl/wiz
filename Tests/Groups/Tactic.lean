@@ -6038,6 +6038,55 @@ def checkWizDefEqnsCommand : IO Unit := do
       check (hs.base.globals.contains "Probe.byeq") "defEqns Probe.byeq missing"
     | _ => throw (IO.userError s!"wiz defEqns reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles universe-polymorphic structures with an explicit signature. -/
+def checkWizStructureUniverses : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd use : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.elabCommand use;\n" ++
+    "  b ← Elab.lookupOp \"Probe.Box\";\n" ++
+    "  p ← Elab.lookupOp \"Probe.Box.val\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.getBox\";\n" ++
+    "  match b with\n" ++
+    "  | .some _ => match p with\n" ++
+    "    | .some _ => match g with\n" ++
+    "      | .some _ => Elab.HostM.pure 1\n" ++
+    "      | .none => Elab.HostM.pure 0\n" ++
+    "    | .none => Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz universe structure source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let cmd ← parse "structure Probe.Box.{u} (A : Type u) : Type u where\n  val : A"
+  let use ← parse "def Probe.getBox.{u} (A : Type u) (b : Probe.Box A) : A := b.val"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) cmd) use
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz universe structure reader returned {v.tag?} (expected Nat 1); messages={repr hs.messages}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -6605,7 +6654,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles private deriving through the Wiz loop", run := fun _ => checkWizPrivateDerivingCommand },
     { name := "(command state) Wiz handles partial definitions with explicit witnesses", run := fun _ => checkWizPartialDefCommand },
     { name := "(command state) Wiz reports rejected generated macro source", run := fun _ => checkWizCommandMacroRejected },
-    { name := "(command state) Wiz handles simple equation definitions", run := fun _ => checkWizDefEqnsCommand }
+    { name := "(command state) Wiz handles simple equation definitions", run := fun _ => checkWizDefEqnsCommand },
+    { name := "(command state) Wiz handles universe-polymorphic structures", run := fun _ => checkWizStructureUniverses }
   ]
 
 builtin_initialize registerGroup tacticGroup
