@@ -5757,7 +5757,8 @@ def checkWizPartialDefCommand : IO Unit := do
   let src := "import Elab\n" ++
     "structure Probe.S where\n  x : Nat\n" ++
     "structure Probe.B (A : Type) where\n  a : A\n" ++
-    "def reader (cmd cmd2 cmd3 cmd4 cmd5 cmd6 cmd7 cmd8 cmd9 cmd10 cmd11 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "structure Probe.Dep where\n  n : Nat\n  h : n = n\n" ++
+    "def reader (cmd cmd2 cmd3 cmd4 cmd5 cmd6 cmd7 cmd8 cmd9 cmd10 cmd11 cmd12 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand cmd;\n" ++
     "  Elab.elabCommand cmd2;\n" ++
     "  Elab.elabCommand cmd3;\n" ++
@@ -5769,6 +5770,7 @@ def checkWizPartialDefCommand : IO Unit := do
     "  Elab.elabCommand cmd9;\n" ++
     "  Elab.elabCommand cmd10;\n" ++
     "  Elab.elabCommand cmd11;\n" ++
+    "  Elab.elabCommand cmd12;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -5802,6 +5804,7 @@ def checkWizPartialDefCommand : IO Unit := do
   let c9 ← parse "partial def Probe.autoStruct : Probe.S := Probe.S.mk 0"
   let c10 ← parse "partial def Probe.autoHyp (A : Type) (x : A) : A := x"
   let c11 ← parse "partial def Probe.autoParam (X : Type) (x : X) : Probe.B X := Probe.B.mk x"
+  let c12 ← parse "partial def Probe.autoDep : Probe.Dep := Probe.Dep.mk 0 rfl"
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f c1
   let f := Wiz.apply code f c2
@@ -5814,6 +5817,7 @@ def checkWizPartialDefCommand : IO Unit := do
   let f := Wiz.apply code f c9
   let f := Wiz.apply code f c10
   let f := Wiz.apply code f c11
+  let f := Wiz.apply code f c12
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
@@ -5821,7 +5825,7 @@ def checkWizPartialDefCommand : IO Unit := do
     | .nat 1 =>
       for n in ["Probe.part", "Probe.auto", "Probe.autoFn", "Probe.autoForall",
           "Probe.autoForallKw", "Probe.autoEq", "Probe.autoPair", "Probe.autoSigma",
-          "Probe.autoStruct", "Probe.autoHyp", "Probe.autoParam"] do
+          "Probe.autoStruct", "Probe.autoHyp", "Probe.autoParam", "Probe.autoDep"] do
         match hs.base.globals.find? n with
         | none => throw (IO.userError s!"partial declaration {n} missing; messages={repr hs.messages}")
         | some d =>

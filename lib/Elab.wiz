@@ -4469,21 +4469,23 @@ partial def Elab.partialFieldsExplicit : List FieldView → Bool
 
 mutual
 partial def Elab.partialFieldWitnesses (fuel : Nat) (hyps : List (String × Elab.Stx))
-    (pmap : List (String × Elab.Stx)) (fs : List FieldView) :
+    (pmap fmap : List (String × Elab.Stx)) (fs : List FieldView) :
     Elab.HostM (Option (List Elab.Stx)) :=
   match fs with
   | .nil => .pure (.some .nil)
   | .cons f rest =>
-    Elab.HostM.bind
-      (Elab.partialWitnessGo fuel hyps
-        (Elab.partialSubstMap pmap (Elab.syntaxToStx (FieldView.type f)))) (fun wo =>
-        match wo with
-        | .none => .pure .none
-        | .some w =>
-          Elab.HostM.bind (Elab.partialFieldWitnesses fuel hyps pmap rest) (fun ro =>
-            match ro with
-            | .none => .pure .none
-            | .some rs => .pure (.some (.cons w rs))))
+    let ty := Elab.partialSubstMap fmap
+      (Elab.partialSubstMap pmap (Elab.syntaxToStx (FieldView.type f)));
+    Elab.HostM.bind (Elab.partialWitnessGo fuel hyps ty) (fun wo =>
+      match wo with
+      | .none => .pure .none
+      | .some w =>
+        Elab.HostM.bind
+          (Elab.partialFieldWitnesses fuel hyps pmap
+            (.cons (FieldView.name f, w) fmap) rest) (fun ro =>
+          match ro with
+          | .none => .pure .none
+          | .some rs => .pure (.some (.cons w rs))))
 
 partial def Elab.partialCtorFieldsWitness (fuel : Nat) (hyps : List (String × Elab.Stx))
     (pmap : List (String × Elab.Stx)) (iv : IndView) (ctors : List CtorView) :
@@ -4500,7 +4502,7 @@ partial def Elab.partialCtorFieldsWitness (fuel : Nat) (hyps : List (String × E
         | .nil => .pure .none
         | .cons _ _ =>
           Elab.HostM.bind
-            (Elab.partialFieldWitnesses (Nat.pred fuel) hyps pmap (CtorView.fields c))
+            (Elab.partialFieldWitnesses (Nat.pred fuel) hyps pmap .nil (CtorView.fields c))
             (fun argsOpt =>
               match argsOpt with
               | .none => .pure .none
