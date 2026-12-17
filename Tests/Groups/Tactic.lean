@@ -5379,9 +5379,9 @@ def checkWizCStructCommand : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz c_struct reader returned {v.tag?} (expected Nat 1)")
 
-/-- Wiz handles the test DSL commands with `test.runner` off: `test … end` expands
+/-- Wiz handles the test DSL commands with `test.runner` off (`test … end` expands
 to `_test_begin` and elaborates its body through the Wiz command loop; `#expect`
-elaborates its inner command. -/
+elaborates its inner command) and invalid test options with the runner on. -/
 def checkWizTestCommands : IO Unit := do
   let src := "import Elab\n" ++
     "import Test\n" ++
@@ -5395,14 +5395,17 @@ def checkWizTestCommands : IO Unit := do
     "  | .some _ => match b with\n" ++
     "    | .some _ => Elab.HostM.pure 1\n" ++
     "    | .none => Elab.HostM.pure 0\n" ++
-    "  | .none => Elab.HostM.pure 0\n"
+    "  | .none => Elab.HostM.pure 0\n" ++
+    "def one (c : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c;\n" ++
+    "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
     { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
   let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
   unless errs.isEmpty do
     throw (IO.userError s!"wiz test command source errors:\n{"\n".intercalate errs.toList}")
-  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader", "one"] (externImpls := false) with
     | .error e => throw (IO.userError s!"cannot compile reader: {e}")
     | .ok (code, failed) =>
       unless failed.isEmpty do
@@ -5419,8 +5422,9 @@ def checkWizTestCommands : IO Unit := do
       | .ok () => pure arg
   let t1 ← parse "test \"desc\" expect (Test.expectSuccess)\n  def Probe.testDef : Nat := 1\nend"
   let t2 ← parse "#expect (Test.expectSuccess) def Probe.expectDef : Nat := 2"
+  let base := st.toCommandEnv
   let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) t1) t2
-  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
   | .ok (v, hs) => match v with
@@ -5428,6 +5432,20 @@ def checkWizTestCommands : IO Unit := do
       unless hs.messages.isEmpty do
         throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz test command reader returned {v.tag?} (expected Nat 1)")
+  let bad ← parse "test \"desc\" impl nope expect (Test.expectSuccess)\n  def Probe.badTestDef : Nat := 1\nend"
+  let runnerBase := { base with optValues := base.optValues.insert "test.runner" (.bool true) }
+  let fBad := Wiz.apply code (Wiz.run code [] (.global "one")) bad
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := runnerBase } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") fBad with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m)] =>
+        checkEq "test: unknown implementation \"nope\" (use lean, wiz or both)" m
+      | _ => throw (IO.userError s!"unexpected test-runner messages: {repr hs.messages}")
+      check (!hs.base.globals.contains "Probe.badTestDef") "invalid test command elaborated its body"
+    | _ => throw (IO.userError s!"wiz test command runner reader returned {v.tag?} (expected Nat 1)")
 
 /-- Wiz handles `glue`: it checks the C body, declares the axiom, registers the extern
 key, records the C function signature and emits the wrapper. -/

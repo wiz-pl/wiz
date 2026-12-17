@@ -7544,29 +7544,39 @@ partial def Elab.elabSimpleTestCommands (cmd : Elab.Stx) : Elab.HostM Bool :=
       let runnerOn : Bool := match runner with
         | .some v => Text.String.eq v "true"
         | .none => Bool.false;
-      if runnerOn then .pure .false
-      else if Elab.Stx.isOfKind cmd "command.expectRun" then
-        Elab.HostM.bind (Elab.elabCommand (Elab.Stx.arg cmd 2)) (fun _ => .pure .true)
+      if Elab.Stx.isOfKind cmd "command.expectRun" then
+        if runnerOn then .pure .false
+        else Elab.HostM.bind (Elab.elabCommand (Elab.Stx.arg cmd 2)) (fun _ => .pure .true)
       else
         let descOpt := Elab.Stx.textValueOpt (Elab.Stx.arg (Elab.Stx.arg cmd 1) 0);
+        let descMissing := match descOpt with
+          | .none => Bool.true
+          | .some _ => Bool.false;
         let opts := Elab.Stx.args (Elab.Stx.arg (Elab.Stx.arg cmd 2) 0);
         let o := Elab.parseTestOpts opts (Elab.TestOptions.mk .nil .nil);
         let impls : List String := if Text.List.isEmpty o.impls then (.cons "both" .nil) else o.impls;
         let allowed : List String := .cons "lean" (.cons "wiz" (.cons "both" .nil));
         let bad : List String := Text.List.filter (fun i => !(Elab.stringListContains i allowed)) impls;
+        let badNonEmpty := !(Text.List.isEmpty bad);
         let errMsgs : List String := List.append
           (Text.List.map (fun e => String.append "test: " e) o.errors)
           (Text.List.map (fun i => String.append "test: unknown implementation \""
             (String.append i "\" (use lean, wiz or both)")) bad);
-        Elab.HostM.bind (Elab.reportTestErrors errMsgs) (fun _ =>
-          match descOpt with
-          | .none =>
+        let reportInvalid : Elab.HostM Bool :=
+          Elab.HostM.bind (Elab.reportTestErrors errMsgs) (fun _ =>
+            if descMissing then
+              Elab.HostM.bind (Elab.reportOp .error
+                "test: the description must be a string literal") (fun _ => .pure .true)
+            else .pure .true);
+        if runnerOn then
+          if Bool.or descMissing badNonEmpty then reportInvalid else .pure .false
+        else Elab.HostM.bind (Elab.reportTestErrors errMsgs) (fun _ =>
+          if descMissing then
             Elab.HostM.bind (Elab.reportOp .error
               "test: the description must be a string literal") (fun _ => .pure .true)
-          | .some _ =>
-            if !(Text.List.isEmpty bad) then .pure .true
-            else Elab.HostM.bind (Elab.elabTestBody
-                (Elab.Stx.args (Elab.Stx.arg (Elab.Stx.arg cmd 4) 0))) (fun _ => .pure .true)))
+          else if badNonEmpty then .pure .true
+          else Elab.HostM.bind (Elab.elabTestBody
+              (Elab.Stx.args (Elab.Stx.arg (Elab.Stx.arg cmd 4) 0))) (fun _ => .pure .true)))
   else .pure .false
 
 partial def Elab.elabDerivingCmds : List Elab.Stx → Elab.HostM Unit
