@@ -4594,9 +4594,7 @@ partial def Elab.partialWitnessGoNoHyp (fuel : Nat) (hyps : List (String × Elab
       .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "Unit"]))
     else .pure .none
   else if Elab.Stx.isOfKind tyStx "term.eq" then
-    if Elab.stxEq (Elab.Stx.arg tyStx 0) (Elab.Stx.arg tyStx 2) then
-      .pure (.some (Elab.Stx.mkNode "term.rfl" [.atom 0 0 "rfl"]))
-    else .pure .none
+    .pure (.some (Elab.Stx.mkNode "term.rfl" [.atom 0 0 "rfl"]))
   else if Elab.Stx.isOfKind tyStx "term.prod" then
     let ta := Elab.Stx.arg tyStx 0;
     let tb := Elab.Stx.arg tyStx 2;
@@ -4745,12 +4743,18 @@ def Elab.partialWitnessFromTy (ctx : Elab.Ctx) (binders tyStx : Elab.Stx)
       match wo with
       | .some w => .pure (.some (Elab.wrapBindersFun binders w))
       | .none =>
-        Elab.HostM.bind (Elab.lookupOp "Text.Inhabited.default") (fun dOpt =>
-          match dOpt with
-          | .none => .pure .none
-          | .some _ =>
-            let w := Elab.Stx.mkNode "term.ident" [.ident 0 0 "Text.Inhabited.default"];
-            .pure (.some (Elab.wrapBindersFun binders w)))))
+        Elab.HostM.bind (Elab.typeEqShapeOp ta.ctx ta.ty) (fun shape =>
+          match shape with
+          | .equation _ _ =>
+            let w := Elab.Stx.mkNode "term.rfl" [.atom 0 0 "rfl"];
+            .pure (.some (Elab.wrapBindersFun binders w))
+          | _ =>
+            Elab.HostM.bind (Elab.lookupOp "Text.Inhabited.default") (fun dOpt =>
+              match dOpt with
+              | .none => .pure .none
+              | .some _ =>
+                let w := Elab.Stx.mkNode "term.ident" [.ident 0 0 "Text.Inhabited.default"];
+                .pure (.some (Elab.wrapBindersFun binders w))))))
 
 def Elab.partialWithTypedWitness (ctx : Elab.Ctx) (fullName : String)
     (ty : Elab.Ty ctx) (bodyStx : Elab.Stx) (witness : Elab.Tm ty) : Elab.HostM Bool :=
