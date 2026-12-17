@@ -4375,9 +4375,42 @@ partial def Elab.partialZeroCtor (ctors : List CtorView) : Option String :=
     | .nil, .nil => .some (CtorView.name c)
     | _, _ => Elab.partialZeroCtor rest
 
-partial def Elab.partialWitnessStx (tyStx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
-  if Elab.Stx.isOfKind tyStx "term.paren" then
-    Elab.partialWitnessStx (Elab.Stx.arg tyStx 1)
+def Elab.partialArrowBinder (dom : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "binder.explicit"
+    [(.atom 0 0 "("), Elab.Stx.mkNode "null" [],
+     Elab.Stx.mkNode "null" [(.ident 0 0 "__partialArg")],
+     Elab.Stx.mkNode "null" [(.atom 0 0 ":"), dom],
+     (.atom 0 0 ")")]
+
+partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
+    Elab.HostM (Option Elab.Stx) :=
+  if Nat.beq fuel 0 then .pure .none
+  else if Elab.Stx.isOfKind tyStx "term.paren" then
+    Elab.partialWitnessGo fuel (Elab.Stx.arg tyStx 1)
+  else if Elab.Stx.isOfKind tyStx "term.arrow" then
+    let dom := Elab.Stx.arg tyStx 0;
+    let cod := Elab.Stx.arg tyStx 2;
+    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) cod) (fun wo =>
+      match wo with
+      | .none => .pure .none
+      | .some w => .pure (.some (Elab.Stx.mkNode "term.fun"
+          [.atom 0 0 "fun", Elab.Stx.mkNode "null" [(Elab.partialArrowBinder dom)],
+           .atom 0 0 "=>", w])))
+  else if Elab.Stx.isOfKind tyStx "term.depArrow" then
+    let b := Elab.Stx.arg tyStx 0;
+    let cod := Elab.Stx.arg tyStx 2;
+    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) cod) (fun wo =>
+      match wo with
+      | .none => .pure .none
+      | .some w => .pure (.some (Elab.Stx.mkNode "term.fun"
+          [.atom 0 0 "fun", Elab.Stx.mkNode "null" [b], .atom 0 0 "=>", w])))
+  else if Elab.Stx.isOfKind tyStx "term.forall" then
+    let binders := Elab.Stx.arg tyStx 1;
+    let cod := Elab.Stx.arg tyStx 3;
+    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) cod) (fun wo =>
+      match wo with
+      | .none => .pure .none
+      | .some w => .pure (.some (Elab.wrapBindersFun binders w)))
   else match Elab.partialHeadName tyStx with
     | .none => .pure .none
     | .some raw =>
@@ -4396,6 +4429,9 @@ partial def Elab.partialWitnessStx (tyStx : Elab.Stx) : Elab.HostM (Option Elab.
                 | .cons _ (.cons _ _) => cname
                 | _ => String.append (IndView.name iv) (String.append "." cname);
               .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 fullCtor]))))
+
+def Elab.partialWitnessStx (tyStx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
+  Elab.partialWitnessGo 16 tyStx
 
 def Elab.partialWitnessFull (binders tyStx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
   Elab.HostM.bind (Elab.partialWitnessStx tyStx) (fun wo =>
