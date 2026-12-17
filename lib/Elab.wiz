@@ -4446,6 +4446,25 @@ partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
           | .some wb => .pure (.some (Elab.Stx.mkNode "term.tuple"
               [(.atom 0 0 "("), wa, (.atom 0 0 ","),
                (Elab.Stx.mkNode "null" [wb]), (.atom 0 0 ")")]))))
+  else if Elab.Stx.isOfKind tyStx "term.depSigma" then
+    let b := Elab.Stx.arg tyStx 0;
+    let ta := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+    let tb := Elab.Stx.arg tyStx 2;
+    let mentions := match Elab.Stx.identNameOpt (Elab.Stx.arg b 2) with
+      | .some n => Elab.stxMentionsIdent n tb
+      | .none => Bool.false;
+    if mentions then .pure .none
+    else
+      Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) ta) (fun waOpt =>
+        match waOpt with
+        | .none => .pure .none
+        | .some wa =>
+          Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) tb) (fun wbOpt =>
+            match wbOpt with
+            | .none => .pure .none
+            | .some wb => .pure (.some (Elab.Stx.mkNode "term.tuple"
+                [(.atom 0 0 "("), wa, (.atom 0 0 ","),
+                 (Elab.Stx.mkNode "null" [wb]), (.atom 0 0 ")")]))))
   else match Elab.partialHeadName tyStx with
     | .none => .pure .none
     | .some raw =>
