@@ -6202,23 +6202,26 @@ def Elab.elabSimpleInstanceCore (cmd : Elab.Stx) (markPrivate localInst : Bool) 
                                   then Elab.Stx.mkNode "term.fun"
                                     [.atom 0 0 "fun", bindersNode, .atom 0 0 "=>", valRaw]
                                   else valRaw;
-                                Elab.HostM.bind (Elab.elabTmResultOp ctx valStxFull ty) (fun vr =>
-                                  match vr with
-                                  | .error msg => Elab.reportErrorHandled msg
-                                  | .ok tm =>
-                                    Elab.HostM.bind
-                                      (Elab.declareDefOp ctx name ty tm) (fun _ =>
+                                Elab.HostM.bind (Elab.elabTmCheckedOp ctx valStxFull ty) (fun vor =>
+                                  match vor with
+                                  | .none => .pure .false
+                                  | .some vr =>
+                                    match vr with
+                                    | .error msg => Elab.reportErrorHandled msg
+                                    | .ok tm =>
                                       Elab.HostM.bind
-                                        (Elab.installInstanceOp name cls priority)
-                                        (fun _ =>
-                                          Elab.HostM.bind
-                                            (if localInst then Elab.recordLocalInstanceOp else .pure ())
-                                            (fun _ =>
-                                              if markPrivate then
-                                                Elab.HostM.bind
-                                                  (Elab.markPrivateOnlyOp (.cons name .nil))
-                                                  (fun _ => .pure .true)
-                                              else .pure .true))))))))))))
+                                        (Elab.declareDefOp ctx name ty tm) (fun _ =>
+                                        Elab.HostM.bind
+                                          (Elab.installInstanceOp name cls priority)
+                                          (fun _ =>
+                                            Elab.HostM.bind
+                                              (if localInst then Elab.recordLocalInstanceOp else .pure ())
+                                              (fun _ =>
+                                                if markPrivate then
+                                                  Elab.HostM.bind
+                                                    (Elab.markPrivateOnlyOp (.cons name .nil))
+                                                    (fun _ => .pure .true)
+                                                else .pure .true))))))))))))
 
 /-- Elaborate `instance` commands (including `private`/`local` wrappers) in Wiz when
 the type is a class application and the value is explicit or a well-formed `where`
