@@ -662,8 +662,6 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | eraseDeclText {r : Elab.Res} (n : String) (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
   | checkTypeResult {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Elab.Result (Elab.Ty ctx) → Elab.HostMRes r) : Elab.HostMRes r
-  | elabTmResult {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
-      (k : Elab.Result (Elab.Tm ty) → Elab.HostMRes r) : Elab.HostMRes r
   | checkTmResult {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Elab.Result (Elab.TmAny ctx) → Elab.HostMRes r) : Elab.HostMRes r
   | resolveNameResult {r : Elab.Res} (n : String) (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
@@ -856,7 +854,6 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .registerBuiltin key name k => .registerBuiltin key name (fun e => Elab.HostMRes.bind (k e) f)
   | .eraseDeclText n k => .eraseDeclText n (fun e => Elab.HostMRes.bind (k e) f)
   | .checkTypeResult ctx stx k => .checkTypeResult ctx stx (fun r => Elab.HostMRes.bind (k r) f)
-  | .elabTmResult ctx stx ty k => .elabTmResult ctx stx ty (fun r => Elab.HostMRes.bind (k r) f)
   | .checkTmResult ctx stx k => .checkTmResult ctx stx (fun r => Elab.HostMRes.bind (k r) f)
   | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.HostMRes.bind (k r) f)
   | .lookupAttribute name k => .lookupAttribute name (fun o => Elab.HostMRes.bind (k o) f)
@@ -1136,9 +1133,6 @@ inductive Elab.HostM (A : Type) where
   | eraseDeclText (n : String) (k : Elab.Result String → Elab.HostM A)
   /-- Elaborate a type, returning the error text on failure. -/
   | checkTypeResult (ctx : Elab.Ctx) (stx : Elab.Stx) (k : Elab.Result (Elab.Ty ctx) → Elab.HostM A)
-  /-- Elaborate a term at a type, returning the error text on failure. -/
-  | elabTmResult (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
-      (k : Elab.Result (Elab.Tm ty) → Elab.HostM A)
   /-- Infer a term's type, returning the error text on failure. -/
   | checkTmResult (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Elab.Result (Elab.TmAny ctx) → Elab.HostM A)
@@ -1392,7 +1386,6 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .registerBuiltin key name k => .registerBuiltin key name (fun e => Elab.HostM.bind (k e) f)
   | .eraseDeclText n k => .eraseDeclText n (fun e => Elab.HostM.bind (k e) f)
   | .checkTypeResult ctx stx k => .checkTypeResult ctx stx (fun r => Elab.HostM.bind (k r) f)
-  | .elabTmResult ctx stx ty k => .elabTmResult ctx stx ty (fun r => Elab.HostM.bind (k r) f)
   | .checkTmResult ctx stx k => .checkTmResult ctx stx (fun r => Elab.HostM.bind (k r) f)
   | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.HostM.bind (k r) f)
   | .lookupAttribute name k => .lookupAttribute name (fun o => Elab.HostM.bind (k o) f)
@@ -1592,7 +1585,6 @@ structure Elab.Host (M : Type → Type) where
   registerBuiltin : String → String → M (Option String)
   eraseDeclText : String → M (Elab.Result String)
   checkTypeResult : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.Result (Elab.Ty ctx))
-  elabTmResult : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Elab.Result (Elab.Tm ty))
   checkTmResult : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.Result (Elab.TmAny ctx))
   resolveNameResult : String → M (Elab.Result String)
   lookupAttribute : String → M (Option Elab.AttrView)
@@ -1745,7 +1737,6 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun key name => .registerBuiltin key name (fun e => .pure e))
     (fun n => .eraseDeclText n (fun e => .pure e))
     (fun ctx stx => .checkTypeResult ctx stx (fun r => .pure r))
-    (fun ctx stx ty => .elabTmResult ctx stx ty (fun r => .pure r))
     (fun ctx stx => .checkTmResult ctx stx (fun r => .pure r))
     (fun n => .resolveNameResult n (fun r => .pure r))
     (fun name => .lookupAttribute name (fun o => .pure o))
@@ -1937,7 +1928,6 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .registerBuiltin key name k => .registerBuiltin key name (fun e => Elab.hostMOfRes (k e))
   | .eraseDeclText n k => .eraseDeclText n (fun e => Elab.hostMOfRes (k e))
   | .checkTypeResult ctx stx k => .checkTypeResult ctx stx (fun r => Elab.hostMOfRes (k r))
-  | .elabTmResult ctx stx ty k => .elabTmResult ctx stx ty (fun r => Elab.hostMOfRes (k r))
   | .checkTmResult ctx stx k => .checkTmResult ctx stx (fun r => Elab.hostMOfRes (k r))
   | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.hostMOfRes (k r))
   | .resolveNameResult n k => .resolveNameResult n (fun r => Elab.hostMOfRes (k r))
@@ -2140,7 +2130,6 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .eraseDeclText _ _ => .none
   | .eraseDeclText _ _ => .none
   | .checkTypeResult _ _ _ => .none
-  | .elabTmResult _ _ _ _ => .none
   | .checkTmResult _ _ _ => .none
   | .checkTmResult _ _ _ => .none
   | .resolveNameResult _ _ => .none
@@ -2437,11 +2426,6 @@ def Elab.eraseDeclTextOp (n : String) : Elab.HostM (Elab.Result String) :=
 def Elab.checkTypeResultOp (ctx : Elab.Ctx) (stx : Elab.Stx) :
     Elab.HostM (Elab.Result (Elab.Ty ctx)) :=
   .checkTypeResult ctx stx (fun r => .pure r)
-
-/-- `elabTmResult` as a `HostM` value. -/
-def Elab.elabTmResultOp (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx) :
-    Elab.HostM (Elab.Result (Elab.Tm ty)) :=
-  .elabTmResult ctx stx ty (fun r => .pure r)
 
 /-- `checkTmResult` as a `HostM` value. -/
 def Elab.checkTmResultOp (ctx : Elab.Ctx) (stx : Elab.Stx) :
