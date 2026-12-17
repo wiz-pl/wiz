@@ -6374,6 +6374,86 @@ def checkWizMutualPartial : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mutual partial reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mutual partial reader returned {v.tag?}")
 
+/-- Wiz elaborates a coinductive declaration with parameters/recursive observations
+into desc/type/observations/mk, registers it for copatterns, and computes through the
+generated definitions without host command callbacks. -/
+def checkWizCoinductiveCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  a ← Elab.lookupOp \"Probe.S\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.S.desc\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.S.hd\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.S.tl\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.S.mk\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.sample\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.getHd\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz coinductive source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "coinductive Probe.S (A : Type) where\n  hd : A\n  tl : Probe.S A"
+  let c2 ← parse "axiom Probe.nilS : Probe.S Nat"
+  let c3 ← parse "def Probe.sample : Probe.S Nat := Probe.S.mk 7 Probe.nilS"
+  let c4 ← parse "def Probe.getHd (s : Probe.S Nat) : Nat := Probe.S.hd s"
+  let c5 ← parse "#reduce Probe.getHd Probe.sample"
+  let f := Wiz.run code [] (.global "reader")
+  let f := Wiz.apply code f c1
+  let f := Wiz.apply code f c2
+  let f := Wiz.apply code f c3
+  let f := Wiz.apply code f c4
+  let f := Wiz.apply code f c5
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.base.coinductives.find? (·.1 == "Probe.S") with
+      | some (_, obs) =>
+        check (obs == [("hd", false), ("tl", true)])
+          s!"unexpected coinductive observations: {repr obs}"
+      | none => throw (IO.userError "coinductive registry entry missing")
+      check (hs.messages.any fun m => m.2 == "7")
+        s!"unexpected coinductive messages: {repr hs.messages}"
+    | .nat n => throw (IO.userError s!"wiz coinductive reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz coinductive reader returned {v.tag?}; messages={repr hs.messages}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -6947,7 +7027,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles phantom parameters in structures", run := fun _ => checkWizStructurePhantom },
     { name := "(command state) Wiz handles private structure fields", run := fun _ => checkWizPrivateStructureFields },
     { name := "(command state) Wiz handles recursive partial definitions with rollback", run := fun _ => checkWizRecursivePartial },
-    { name := "(command state) Wiz handles mutual partial definitions with rollback", run := fun _ => checkWizMutualPartial }
+    { name := "(command state) Wiz handles mutual partial definitions with rollback", run := fun _ => checkWizMutualPartial },
+    { name := "(command state) Wiz handles coinductive declarations", run := fun _ => checkWizCoinductiveCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup

@@ -828,6 +828,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : List String → Elab.HostMRes r) : Elab.HostMRes r
   | tySigmaView {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
       (k : Option Elab.SigmaView → Elab.HostMRes r) : Elab.HostMRes r
+  | registerCoinductive {r : Elab.Res} (name : String) (obs : List String)
+      (rec : List Bool) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -1027,6 +1029,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
     .lookupCandidates head (fun ns => Elab.HostMRes.bind (k ns) f)
   | .tySigmaView ctx ty k =>
     .tySigmaView ctx ty (fun o => Elab.HostMRes.bind (k o) f)
+  | .registerCoinductive name obs rec k =>
+    .registerCoinductive name obs rec (fun u => Elab.HostMRes.bind (k u) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1398,6 +1402,9 @@ inductive Elab.HostM (A : Type) where
   /-- Peel one Σ binder from a type. -/
   | tySigmaView (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
       (k : Option Elab.SigmaView → Elab.HostM A)
+  /-- Register a coinductive type's observations (names and recursive flags). -/
+  | registerCoinductive (name : String) (obs : List String) (rec : List Bool)
+      (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1596,6 +1603,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
     .lookupCandidates head (fun ns => Elab.HostM.bind (k ns) f)
   | .tySigmaView ctx ty k =>
     .tySigmaView ctx ty (fun o => Elab.HostM.bind (k o) f)
+  | .registerCoinductive name obs rec k =>
+    .registerCoinductive name obs rec (fun u => Elab.HostM.bind (k u) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
@@ -1774,6 +1783,7 @@ structure Elab.Host (M : Type → Type) where
     M (Option String)
   lookupCandidates : String → M (List String)
   tySigmaView : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Elab.SigmaView)
+  registerCoinductive : String → List String → List Bool → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1942,6 +1952,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
       .declarePartialImpl ctx name ty body (fun e => .pure e))
     (fun head => .lookupCandidates head (fun ns => .pure ns))
     (fun ctx ty => .tySigmaView ctx ty (fun o => .pure o))
+    (fun name obs rec => .registerCoinductive name obs rec (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2177,6 +2188,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
     .lookupCandidates head (fun ns => Elab.hostMOfRes (k ns))
   | .tySigmaView ctx ty k =>
     .tySigmaView ctx ty (fun o => Elab.hostMOfRes (k o))
+  | .registerCoinductive name obs rec k =>
+    .registerCoinductive name obs rec (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2349,6 +2362,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .declarePartialImpl _ _ _ _ _ => .none
   | .lookupCandidates _ _ => .none
   | .tySigmaView _ _ _ => .none
+  | .registerCoinductive _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2961,6 +2975,11 @@ def Elab.lookupCandidatesOp (head : String) : Elab.HostM (List String) :=
 def Elab.tySigmaViewOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) :
     Elab.HostM (Option Elab.SigmaView) :=
   .tySigmaView ctx ty (fun o => .pure o)
+
+/-- `registerCoinductive` as a `HostM` value. -/
+def Elab.registerCoinductiveOp (name : String) (obs : List String) (rec : List Bool) :
+    Elab.HostM Unit :=
+  .registerCoinductive name obs rec (fun _ => .pure ())
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -8677,6 +8696,12 @@ partial def Elab.elabSimpleMutualPartial (cmd : Elab.Stx) : Elab.HostM Bool :=
                       (fun _ => .pure .true)
                   | .done => .pure .true))))
 
+structure Elab.CoindFieldPlan where
+  name : String
+  ty : Elab.Stx
+  qty : Elab.Stx
+  recursive : Bool
+
 mutual
 /-- Elaborate a `sealed inductive` wrapper in Wiz: declare the private seal axiom,
 register its builtin key, and elaborate the inner inductive command. -/
@@ -8750,6 +8775,278 @@ partial def Elab.elabSimpleCStructLoop (cmd : Elab.Stx) : Elab.HostM Bool :=
 
 partial def Elab.elabSimpleImportCLoop (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleImportCWith (fun stx => Elab.elabCommand stx) cmd
+
+def Elab.coindTermApp (head : String) (args : List Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "term.app" [
+    Elab.structureTermIdent head,
+    Elab.Stx.mkNode "null" args]
+
+partial def Elab.coindStripParen (s : Elab.Stx) : Elab.Stx :=
+  if Elab.Stx.isOfKind s "term.paren" then
+    Elab.coindStripParen (Elab.Stx.arg s 1)
+  else s
+
+partial def Elab.coindHeadApp (s : Elab.Stx) : Option (String × List Elab.Stx) :=
+  let s' := Elab.coindStripParen s;
+  if Elab.Stx.isOfKind s' "term.ident" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s' 0) with
+    | .some n => .some (n, .nil)
+    | .none => .none
+  else if Elab.Stx.isOfKind s' "term.app" then
+    match Elab.coindHeadApp (Elab.Stx.arg s' 0) with
+    | .some h => .some (h.1, List.append h.2 (Elab.Stx.args (Elab.Stx.arg s' 1)))
+    | .none => .none
+  else .none
+
+partial def Elab.coindArgName (a : Elab.Stx) : Option String :=
+  let a' := Elab.coindStripParen a;
+  if Elab.Stx.isOfKind a' "term.ident" then
+    Elab.Stx.identNameOpt (Elab.Stx.arg a' 0)
+  else .none
+
+partial def Elab.coindArgsMatch (args : List Elab.Stx) (names : List String) : Bool :=
+  match args, names with
+  | .nil, .nil => .true
+  | .cons a as, .cons n ns =>
+    match Elab.coindArgName a with
+    | .some x => Bool.and (Text.String.eq x n) (Elab.coindArgsMatch as ns)
+    | .none => .false
+  | _, _ => .false
+
+def Elab.coindFieldQty (f : Elab.Stx) : Option Elab.Stx :=
+  let q := Elab.Stx.arg f 1;
+  let omega := Elab.Stx.mkNode "term.omega" [.atom 0 0 "ω"];
+  if Bool.or (Elab.Stx.isMissing q) (Elab.Stx.noArgs q) then .some omega
+  else match Elab.Stx.args q with
+    | .cons a .nil =>
+      if Elab.Stx.isOfKind a "num" then
+        .some (Elab.Stx.mkNode "term.num" [a])
+      else match a with
+        | .atom _ _ v => if Text.String.eq v "ω" then .some omega else .none
+        | _ => .none
+    | _ => .none
+
+partial def Elab.coindNamesUnique (seen : List String) (ns : List String) : Bool :=
+  match ns with
+  | .nil => .true
+  | .cons n rest =>
+    if Text.List.any (fun x => Text.String.eq x n) seen then .false
+    else Elab.coindNamesUnique (.cons n seen) rest
+
+partial def Elab.coindAllParamsUsed (paramNames : List String) (fields : List Elab.Stx) : Bool :=
+  Text.List.all (fun p =>
+    Text.List.any (fun f => Elab.stxMentionsIdent p (Elab.Stx.arg f 4)) fields)
+    paramNames
+
+partial def Elab.coindFieldPlans (rawName fullName : String) (paramNames : List String)
+    (fields : List Elab.Stx) : Option (List Elab.CoindFieldPlan) :=
+  match fields with
+  | .nil => .some .nil
+  | .cons f rest =>
+    match Elab.Stx.identNameOpt (Elab.Stx.arg f 2), Elab.coindFieldQty f with
+    | .some name, .some qty =>
+      let ty := Elab.Stx.arg f 4;
+      if Elab.Stx.isMissing ty then .none
+      else
+        let recOpt : Option Bool := match Elab.coindHeadApp ty with
+          | .some h =>
+            if Bool.or (Text.String.eq h.1 rawName) (Text.String.eq h.1 fullName) then
+              if Elab.coindArgsMatch h.2 paramNames then .some .true else .none
+            else .some .false
+          | .none => .some .false;
+        match recOpt with
+        | .none => .none
+        | .some isRec =>
+          if Bool.and !isRec (Bool.or (Elab.stxMentionsIdent rawName ty)
+              (Elab.stxMentionsIdent fullName ty)) then .none
+          else match Elab.coindFieldPlans rawName fullName paramNames rest with
+            | .none => .none
+            | .some plans =>
+              .some (.cons (Elab.CoindFieldPlan.mk name ty qty isRec) plans)
+    | _, _ => .none
+
+partial def Elab.coindValidatePlans (ctx : Elab.Ctx) (plans : List Elab.CoindFieldPlan) :
+    Elab.HostM Bool :=
+  match plans with
+  | .nil => .pure .true
+  | .cons p rest =>
+    if p.recursive then Elab.coindValidatePlans ctx rest
+    else Elab.HostM.bind (Elab.checkTypeResultOp ctx p.ty) (fun tr =>
+      match tr with
+      | .error _ => .pure .false
+      | .ok ty =>
+        Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
+          match lo with
+          | .some (.succ .zero) => Elab.coindValidatePlans ctx rest
+          | _ => .pure .false))
+
+def Elab.coindFunOne (name : String) (body : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "term.fun" [
+    .atom 0 0 "fun",
+    Elab.Stx.mkNode "null" [.ident 0 0 name],
+    .atom 0 0 "=>", body]
+
+partial def Elab.coindDescBody (plans : List Elab.CoindFieldPlan) : Elab.Stx :=
+  match plans with
+  | .nil => Elab.coindTermApp "Desc.ret" [Elab.structureUnitValStx]
+  | .cons p rest =>
+    let inner := Elab.coindDescBody rest;
+    if p.recursive then
+      Elab.coindTermApp "Desc.rec" [p.qty, Elab.structureUnitValStx, inner]
+    else
+      Elab.coindTermApp "Desc.arg" [p.qty, p.ty, Elab.coindFunOne p.name inner]
+
+def Elab.coindSelfBinder (ty : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "binder.explicit" [
+    .atom 0 0 "(",
+    Elab.Stx.mkNode "null" [],
+    Elab.Stx.mkNode "null" [.ident 0 0 "x"],
+    Elab.Stx.mkNode "null" [.atom 0 0 ":", ty],
+    .atom 0 0 ")"]
+
+def Elab.coindFieldBinder (p : Elab.CoindFieldPlan) : Elab.Stx :=
+  Elab.Stx.mkNode "binder.explicit" [
+    .atom 0 0 "(",
+    Elab.Stx.mkNode "null" [],
+    Elab.Stx.mkNode "null" [.ident 0 0 p.name],
+    Elab.Stx.mkNode "null" [.atom 0 0 ":", p.ty],
+    .atom 0 0 ")"]
+
+def Elab.coindOutProj (k : Nat) : Elab.Stx :=
+  let outx := Elab.coindTermApp "out" [Elab.structureTermIdent "x"];
+  let base := Elab.structureNestSnd k outx;
+  Elab.Stx.mkNode "term.proj" [base, .atom 0 0 ".", Elab.structureNumStx 1]
+
+def Elab.coindTupleStx (items : List Elab.Stx) : Elab.Stx :=
+  match items with
+  | .nil => Elab.structureUnitValStx
+  | .cons first rest =>
+    Elab.Stx.mkNode "term.tuple" [
+      .atom 0 0 "(", first, .atom 0 0 ",",
+      Elab.Stx.mkNode "null" rest,
+      .atom 0 0 ")"]
+
+partial def Elab.coindObsCmds (univ : Elab.Stx) (rawName : String)
+    (implicitParams : List Elab.Stx) (tApp : Elab.Stx)
+    (plans : List Elab.CoindFieldPlan) (idx : Nat) : List Elab.Stx :=
+  match plans with
+  | .nil => .nil
+  | .cons p rest =>
+    let binders := List.append implicitParams (.cons (Elab.coindSelfBinder tApp) .nil);
+    let cmd := Elab.structureDefStx univ (String.append rawName (String.append "." p.name))
+      (Elab.structureForallStx binders p.ty)
+      (Elab.structureFunStx binders (Elab.coindOutProj idx));
+    .cons cmd (Elab.coindObsCmds univ rawName implicitParams tApp rest (Nat.add idx 1))
+
+partial def Elab.coindHasFieldNamed (n : String) (plans : List Elab.CoindFieldPlan) : Bool :=
+  match plans with
+  | .nil => .false
+  | .cons p rest => Bool.or (Text.String.eq p.name n) (Elab.coindHasFieldNamed n rest)
+
+def Elab.coindMkCmds (univ : Elab.Stx) (rawName : String)
+    (implicitParams : List Elab.Stx) (tApp : Elab.Stx)
+    (plans : List Elab.CoindFieldPlan) : List Elab.Stx :=
+  if Elab.coindHasFieldNamed "mk" plans then .nil
+  else
+    let fieldBinders := Text.List.map Elab.coindFieldBinder plans;
+    let binders := List.append implicitParams fieldBinders;
+    let fieldVals := Text.List.map (fun p => Elab.structureTermIdent p.name) plans;
+    let items := List.append fieldVals
+      (.cons Elab.structureUnitValStx (.cons Elab.structureUnitValStx .nil));
+    let payload := Elab.coindTermApp "cocon" [Elab.coindTupleStx items];
+    let cmd := Elab.structureDefStx univ (String.append rawName ".mk")
+      (Elab.structureForallStx binders tApp)
+      (Elab.structureFunStx binders payload);
+    .cons cmd .nil
+
+partial def Elab.coindObsNames (plans : List Elab.CoindFieldPlan) : List String :=
+  match plans with
+  | .nil => .nil
+  | .cons p rest => .cons p.name (Elab.coindObsNames rest)
+
+partial def Elab.coindObsRec (plans : List Elab.CoindFieldPlan) : List Bool :=
+  match plans with
+  | .nil => .nil
+  | .cons p rest => .cons p.recursive (Elab.coindObsRec rest)
+
+partial def Elab.coindRunCmds : List Elab.Stx → Elab.HostM Unit
+  | .nil => .pure ()
+  | .cons c rest =>
+    Elab.HostM.bind (Elab.elabCommand c) (fun _ => Elab.coindRunCmds rest)
+
+partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.coinductive") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some rawName =>
+      let univ := Elab.Stx.arg cmd 2;
+      let binders := Elab.Stx.args (Elab.Stx.arg cmd 3);
+      let sigNode := Elab.Stx.arg cmd 4;
+      let sigOk : Bool := if Elab.Stx.noArgs sigNode then .true
+        else
+          let sigTy := Elab.Stx.arg sigNode 1;
+          Bool.and (Elab.Stx.isOfKind sigTy "term.type")
+            (Elab.Stx.noArgs (Elab.Stx.arg sigTy 1));
+      let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
+      if !(Text.List.isEmpty (Elab.structureUnivLevels univ)) then .pure .false
+      else if !sigOk then .pure .false
+      else if !(Text.List.isEmpty (Elab.structurePrivateFieldNames fields)) then .pure .false
+      else match Elab.structureParamNamesGo binders with
+      | .none => .pure .false
+      | .some paramNames =>
+        match Elab.structureFieldNamesGo .nil fields with
+        | .none => .pure .false
+        | .some fieldNames =>
+          let namesOk := Bool.and (Elab.coindNamesUnique .nil paramNames)
+            (Elab.coindNamesUnique .nil fieldNames);
+          let overlap := Text.List.any (fun p =>
+            Text.List.any (fun f => Text.String.eq p f) fieldNames) paramNames;
+          if !namesOk then .pure .false
+          else if overlap then .pure .false
+          else if !(Elab.coindAllParamsUsed paramNames fields) then .pure .false
+          else if !(Elab.structureFieldsIndependent fieldNames fields) then .pure .false
+          else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+            Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+              match existing with
+              | .some _ => .pure .false
+              | .none =>
+                match Elab.coindFieldPlans rawName fullName paramNames fields with
+                | .none => .pure .false
+                | .some plans =>
+                  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                    Elab.HostM.bind (Elab.structureParamCtxGo binders ctx0) (fun pctxOpt =>
+                      match pctxOpt with
+                      | .none => .pure .false
+                      | .some pctx =>
+                        Elab.HostM.bind (Elab.coindValidatePlans pctx plans) (fun ok =>
+                          if !ok then .pure .false
+                          else
+                            let implicitParams := Text.List.map Elab.structureImplicitBinder binders;
+                            let tApp := Elab.structureAppStx rawName paramNames;
+                            let descApp := Elab.structureAppStx
+                              (String.append rawName ".desc") paramNames;
+                            let descCmd := Elab.structureDefStx univ
+                              (String.append rawName ".desc")
+                              (Elab.structureForallStx binders
+                                (Elab.coindTermApp "Desc" [Elab.structureUnitStx]))
+                              (Elab.structureFunStx binders (Elab.coindDescBody plans));
+                            let typeCmd := Elab.structureDefStx univ rawName
+                              (Elab.structureForallStx binders Elab.structureTypeStx)
+                              (Elab.structureFunStx binders
+                                (Elab.coindTermApp "ν"
+                                  [descApp, Elab.structureUnitValStx]));
+                            let obsCmds := Elab.coindObsCmds univ rawName implicitParams
+                              tApp plans 0;
+                            let mkCmds := Elab.coindMkCmds univ rawName implicitParams
+                              tApp plans;
+                            let cmds := List.append
+                              (List.append (.cons descCmd (.cons typeCmd .nil)) obsCmds)
+                              mkCmds;
+                            Elab.HostM.bind (Elab.coindRunCmds cmds) (fun _ =>
+                              Elab.HostM.bind
+                                (Elab.registerCoinductiveOp fullName
+                                  (Elab.coindObsNames plans) (Elab.coindObsRec plans))
+                                (fun _ => .pure .true)))))))
 
 partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (rawName : String) (paramNames : List String)
@@ -9047,6 +9344,10 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                               match handled with
                                                                               | .true => .pure ()
                                                                               | .false =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleCoinductive stx) (fun handled =>
+                                                                              match handled with
+                                                                              | .true => .pure ()
+                                                                              | .false =>
                                                                               Elab.HostM.bind (Elab.elabSimpleStructure stx) (fun handled =>
                                                                               match handled with
                                                                               | .true => .pure ()
@@ -9091,7 +9392,7 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                             if handled then .pure ()
                                                                                             else Elab.HostM.bind (Elab.elabSimpleProcMacro stx) (fun handled2 =>
                                                                                               if handled2 then .pure ()
-                                                                                              else Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))))))))))))))
+                                                                                              else Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))))))))))))))
 
 partial def Elab.elabSimpleTestCommands (cmd : Elab.Stx) : Elab.HostM Bool :=
   if Text.List.any (fun k => Elab.Stx.isOfKind cmd k)

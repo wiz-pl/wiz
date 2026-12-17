@@ -74,6 +74,7 @@ when their requests get a consumer).
                   | 148 registerClass | 149 markOpaque | 150 tySortLevelView
                   | 151 saveState | 152 restoreState | 153 declarePartialSig
                   | 154 declarePartialImpl | 155 lookupCandidates | 156 tySigmaView
+                  | 157 registerCoinductive
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

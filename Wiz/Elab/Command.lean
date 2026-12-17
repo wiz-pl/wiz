@@ -2564,6 +2564,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 154 => some ("declarePartialImpl", 5)
   | 155 => some ("lookupCandidates", 2)
   | 156 => some ("tySigmaView", 3)
+  | 157 => some ("registerCoinductive", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3710,6 +3711,23 @@ def setOptionTryAt (h : HostEnv R) (key value : String) : Option String × HostE
           | _, _ => base
         (none, { h with base })
 
+/-- De Bruijn variables of a binder telescope of depth `d`, outermost first. -/
+private def telescopeTermVars (d : Nat) : List (Term R) :=
+  (List.range d).map fun j => .var (d - 1 - j)
+
+/-- Give a directly built `μ`/`ν` value in a closed definition its nominal display
+provider `(name, universe params, binder args)`. A Wiz-elaborated nominal type is a
+definition whose value is lambdas over `μ`/`ν`; without this hint pattern matching,
+`out`, and copatterns cannot recover the type's name and parameters. Existing hints are
+left alone. -/
+private def deriveNominalHint (name : String) (us : List Level) : Nat → Term R → Term R
+  | d, .lam x b => .lam x (deriveNominalHint name us (d + 1) b)
+  | d, .mu l I D i s none prop =>
+    .mu l I D i s (some (name, us, telescopeTermVars d)) prop
+  | d, .nu l I D i s none =>
+    .nu l I D i s (some (name, us, telescopeTermVars d))
+  | _, t => t
+
 /-- Add a Wiz-constructed closed core declaration (`declareAxiom`/`declareDef`) to the
 HostM environment's persistent command environment. The declaration's term context must
 have no local binders; its `levels` become the declaration's universe parameters. -/
@@ -3728,7 +3746,7 @@ def declareClosed (h : HostEnv R) (c : HostRef.CtxRef R) (name : String)
         throw s!"{what}: the value belongs to a different context"
       unless tmClosedIn c.levels val do
         throw s!"{what}: open metavariables or universe variables outside the context"
-      pure (some val.term)
+      pure (some (deriveNominalHint name (c.levels.map Level.param) 0 val.term))
     | none => pure none
   let d : Decl R := { name, levelParams := c.levels, type := ty.term, value := valTerm,
                       typeWritten := typeWritten }
@@ -5676,6 +5694,17 @@ partial def runGo (cb : HostCallbacks R)
         | _ =>
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 []))
+      | 157 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let names ← decodeStringListVal fs[modeOff + 1]!
+        let recs ← decodeBoolListVal fs[modeOff + 2]!
+        if names.length != recs.length then
+          .error "Elab.HostM.registerCoinductive: observation names and flags differ in length"
+        else
+          let base := { ctx.base with
+            coinductives := ctx.base.coinductives ++ [(name, names.zip recs)] }
+          runGo cb { ctx with base := base } code formats source mode frames
+            (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
