@@ -2550,6 +2550,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 145 => some ("elabTmChecked", 4)
   | 146 => some ("inferTmChecked", 3)
   | 147 => some ("trustNative", 1)
+  | 148 => some ("registerClass", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3758,6 +3759,18 @@ partial def decodeStringListVal (v : RVal) : Except String (List String) :=
       let t ← decodeStringListVal fs[1]!
       pure (h :: t)
   | _ => .error "expected a List String"
+
+partial def decodeBoolListVal (v : RVal) : Except String (List Bool) :=
+  match v with
+  | .obj 0 fs =>
+    if fs.isEmpty then .ok [] else .error "expected a List Bool: nil has fields"
+  | .obj 1 fs =>
+    if fs.size != 2 then .error "expected a List Bool: cons field count"
+    else do
+      let h ← decodeBoolArg fs[0]!
+      let t ← decodeBoolListVal fs[1]!
+      pure (h :: t)
+  | _ => .error "expected a List Bool"
 
 /-- The work loop. `mode` is the current chain's kind (0 = `HostM`, 1 = `HostMRes`); the
 requests are the same tags in both, and a `call` always switches to the callee's
@@ -5443,6 +5456,13 @@ partial def runGo (cb : HostCallbacks R)
       | 147 =>
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! (HostMFfi.encBool ctx.base.trustNative))
+      | 148 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let outParams ← decodeBoolListVal fs[modeOff + 1]!
+        let fields ← decodeStringListVal fs[modeOff + 2]!
+        let base := { ctx.base with classes := { name, outParams, fields } :: ctx.base.classes }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

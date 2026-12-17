@@ -71,6 +71,7 @@ when their requests get a consumer).
                   | 139 runMetaString | 140 runMetaStx | 141 setNextScope
                   | 142 parseCommandsText | 143 declarePartialDef | 144 errorCount
                   | 145 elabTmChecked | 146 inferTmChecked | 147 trustNative
+                  | 148 registerClass
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`
