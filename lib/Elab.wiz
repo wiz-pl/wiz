@@ -4382,6 +4382,42 @@ partial def Elab.syntaxArgsToStx : SyntaxF .false → Elab.StxList
   | .cons x xs => .cons (Elab.syntaxToStx x) (Elab.syntaxArgsToStx xs)
 end
 
+mutual
+partial def Elab.partialBinderHyps (binders : Elab.Stx) : List (String × Elab.Stx) :=
+  Elab.partialBinderHypsList (Elab.Stx.args binders)
+
+partial def Elab.partialBinderHypsList : List Elab.Stx → List (String × Elab.Stx)
+  | .nil => .nil
+  | .cons b rest =>
+    let restHyps := Elab.partialBinderHypsList rest;
+    if Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+        (Elab.Stx.isOfKind b "binder.implicit") then
+      let ty := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+      List.append
+        (Elab.partialNamesHyps (Elab.Stx.args (Elab.Stx.arg b 2)) ty) restHyps
+    else restHyps
+
+partial def Elab.partialNamesHyps (names : List Elab.Stx) (ty : Elab.Stx) :
+    List (String × Elab.Stx) :=
+  match names with
+  | .nil => .nil
+  | .cons n rest =>
+    match Elab.Stx.identNameOpt n with
+    | .some x =>
+      if Text.String.eq x "_" then Elab.partialNamesHyps rest ty
+      else .cons (x, ty) (Elab.partialNamesHyps rest ty)
+    | .none => Elab.partialNamesHyps rest ty
+end
+
+partial def Elab.partialHypWitness (hyps : List (String × Elab.Stx))
+    (tyStx : Elab.Stx) : Option Elab.Stx :=
+  match hyps with
+  | .nil => .none
+  | .cons h rest =>
+    if Elab.stxEq h.2 tyStx then
+      .some (Elab.Stx.mkNode "term.ident" [.ident 0 0 h.1])
+    else Elab.partialHypWitness rest tyStx
+
 def Elab.partialCtorFullName (iv : IndView) (cname : String) : String :=
   match Text.String.splitOn cname "." with
   | .cons _ (.cons _ _) => cname
@@ -4395,23 +4431,23 @@ partial def Elab.partialFieldsExplicit : List FieldView → Bool
     | _ => Bool.false
 
 mutual
-partial def Elab.partialFieldWitnesses (fuel : Nat) (fs : List FieldView) :
-    Elab.HostM (Option (List Elab.Stx)) :=
+partial def Elab.partialFieldWitnesses (fuel : Nat) (hyps : List (String × Elab.Stx))
+    (fs : List FieldView) : Elab.HostM (Option (List Elab.Stx)) :=
   match fs with
   | .nil => .pure (.some .nil)
   | .cons f rest =>
     Elab.HostM.bind
-      (Elab.partialWitnessGo fuel (Elab.syntaxToStx (FieldView.type f))) (fun wo =>
+      (Elab.partialWitnessGo fuel hyps (Elab.syntaxToStx (FieldView.type f))) (fun wo =>
         match wo with
         | .none => .pure .none
         | .some w =>
-          Elab.HostM.bind (Elab.partialFieldWitnesses fuel rest) (fun ro =>
+          Elab.HostM.bind (Elab.partialFieldWitnesses fuel hyps rest) (fun ro =>
             match ro with
             | .none => .pure .none
             | .some rs => .pure (.some (.cons w rs))))
 
-partial def Elab.partialCtorFieldsWitness (fuel : Nat) (iv : IndView)
-    (ctors : List CtorView) : Elab.HostM (Option Elab.Stx) :=
+partial def Elab.partialCtorFieldsWitness (fuel : Nat) (hyps : List (String × Elab.Stx))
+    (iv : IndView) (ctors : List CtorView) : Elab.HostM (Option Elab.Stx) :=
   match ctors with
   | .nil => .pure .none
   | .cons c rest =>
@@ -4423,7 +4459,7 @@ partial def Elab.partialCtorFieldsWitness (fuel : Nat) (iv : IndView)
       else match CtorView.fields c with
         | .nil => .pure .none
         | .cons _ _ =>
-          Elab.HostM.bind (Elab.partialFieldWitnesses (Nat.pred fuel) (CtorView.fields c))
+          Elab.HostM.bind (Elab.partialFieldWitnesses (Nat.pred fuel) hyps (CtorView.fields c))
             (fun argsOpt =>
               match argsOpt with
               | .none => .pure .none
@@ -4438,17 +4474,25 @@ partial def Elab.partialCtorFieldsWitness (fuel : Nat) (iv : IndView)
     Elab.HostM.bind tryThis (fun o =>
       match o with
       | .some w => .pure (.some w)
-      | .none => Elab.partialCtorFieldsWitness fuel iv rest)
+      | .none => Elab.partialCtorFieldsWitness fuel hyps iv rest)
 
-partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
-    Elab.HostM (Option Elab.Stx) :=
+partial def Elab.partialWitnessGo (fuel : Nat) (hyps : List (String × Elab.Stx))
+    (tyStx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
   if Nat.beq fuel 0 then .pure .none
   else if Elab.Stx.isOfKind tyStx "term.paren" then
-    Elab.partialWitnessGo fuel (Elab.Stx.arg tyStx 1)
+    Elab.partialWitnessGo fuel hyps (Elab.Stx.arg tyStx 1)
+  else match Elab.partialHypWitness hyps tyStx with
+  | .some w => .pure (.some w)
+  | .none =>
+    Elab.partialWitnessGoNoHyp fuel hyps tyStx
+
+partial def Elab.partialWitnessGoNoHyp (fuel : Nat) (hyps : List (String × Elab.Stx))
+    (tyStx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
+  if Nat.beq fuel 0 then .pure .none
   else if Elab.Stx.isOfKind tyStx "term.arrow" then
     let dom := Elab.Stx.arg tyStx 0;
     let cod := Elab.Stx.arg tyStx 2;
-    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) cod) (fun wo =>
+    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) hyps cod) (fun wo =>
       match wo with
       | .none => .pure .none
       | .some w => .pure (.some (Elab.Stx.mkNode "term.fun"
@@ -4457,7 +4501,7 @@ partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
   else if Elab.Stx.isOfKind tyStx "term.depArrow" then
     let b := Elab.Stx.arg tyStx 0;
     let cod := Elab.Stx.arg tyStx 2;
-    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) cod) (fun wo =>
+    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) hyps cod) (fun wo =>
       match wo with
       | .none => .pure .none
       | .some w => .pure (.some (Elab.Stx.mkNode "term.fun"
@@ -4465,7 +4509,7 @@ partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
   else if Elab.Stx.isOfKind tyStx "term.forall" then
     let binders := Elab.Stx.arg tyStx 1;
     let cod := Elab.Stx.arg tyStx 3;
-    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) cod) (fun wo =>
+    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) hyps cod) (fun wo =>
       match wo with
       | .none => .pure .none
       | .some w => .pure (.some (Elab.wrapBindersFun binders w)))
@@ -4476,11 +4520,11 @@ partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
   else if Elab.Stx.isOfKind tyStx "term.prod" then
     let ta := Elab.Stx.arg tyStx 0;
     let tb := Elab.Stx.arg tyStx 2;
-    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) ta) (fun waOpt =>
+    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) hyps ta) (fun waOpt =>
       match waOpt with
       | .none => .pure .none
       | .some wa =>
-        Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) tb) (fun wbOpt =>
+        Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) hyps tb) (fun wbOpt =>
           match wbOpt with
           | .none => .pure .none
           | .some wb => .pure (.some (Elab.Stx.mkNode "term.tuple"
@@ -4495,11 +4539,11 @@ partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
       | .none => Bool.false;
     if mentions then .pure .none
     else
-      Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) ta) (fun waOpt =>
+      Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) hyps ta) (fun waOpt =>
         match waOpt with
         | .none => .pure .none
         | .some wa =>
-          Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) tb) (fun wbOpt =>
+          Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) hyps tb) (fun wbOpt =>
             match wbOpt with
             | .none => .pure .none
             | .some wb => .pure (.some (Elab.Stx.mkNode "term.tuple"
@@ -4520,14 +4564,15 @@ partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
             | .some cname =>
               let fullCtor := Elab.partialCtorFullName iv cname;
               .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 fullCtor]))
-            | .none => Elab.partialCtorFieldsWitness (Nat.pred fuel) iv (IndView.ctors iv)))
+            | .none => Elab.partialCtorFieldsWitness (Nat.pred fuel) hyps iv (IndView.ctors iv)))
 end
 
-def Elab.partialWitnessStx (tyStx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
-  Elab.partialWitnessGo 16 tyStx
+def Elab.partialWitnessStx (hyps : List (String × Elab.Stx)) (tyStx : Elab.Stx) :
+    Elab.HostM (Option Elab.Stx) :=
+  Elab.partialWitnessGo 16 hyps tyStx
 
 def Elab.partialWitnessFull (binders tyStx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
-  Elab.HostM.bind (Elab.partialWitnessStx tyStx) (fun wo =>
+  Elab.HostM.bind (Elab.partialWitnessStx (Elab.partialBinderHyps binders) tyStx) (fun wo =>
     match wo with
     | .none => .pure .none
     | .some w => .pure (.some (Elab.wrapBindersFun binders w)))
