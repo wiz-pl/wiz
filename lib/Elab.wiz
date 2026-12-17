@@ -4349,18 +4349,16 @@ def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
             let valStxOpt := d.valStx;
             let fallbackStx := fun (v : Elab.Stx) =>
               Bool.or (Elab.Stx.isOfKind v "term.nativeRefl")
-                (Bool.or (Elab.stxHasKind "term.by" v)
-                  (Elab.stxMentionsIdent d.name v));
+                (Elab.stxMentionsIdent d.name v);
             Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
               match valStxOpt with
               | .none => .pure .false
               | .some vStx =>
-                if Bool.or (Elab.stxHasKind "term.by" wStx)
-                    (Bool.or (Elab.Stx.isOfKind wStx "term.nativeRefl")
-                      (Bool.or (fallbackStx vStx)
-                        (Bool.or (Elab.stxMentionsIdent d.name wStx)
-                          (Bool.or (Elab.stxMentionsIdent fullName wStx)
-                            (Elab.stxMentionsIdent fullName vStx))))) then .pure .false
+                if Bool.or (Elab.Stx.isOfKind wStx "term.nativeRefl")
+                    (Bool.or (fallbackStx vStx)
+                      (Bool.or (Elab.stxMentionsIdent d.name wStx)
+                        (Bool.or (Elab.stxMentionsIdent fullName wStx)
+                          (Elab.stxMentionsIdent fullName vStx)))) then .pure .false
                 else if Elab.Stx.isMissing d.tyStx then
                   Elab.reportErrorHandled "a partial definition needs a type"
                 else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
@@ -4378,23 +4376,30 @@ def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
                           | .error msg =>
                             Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
                           | .ok ty =>
-                            Elab.HostM.bind (Elab.elabTmResultOp ctx wStx ty) (fun wr =>
-                              match wr with
-                              | .error msg =>
-                                Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
-                              | .ok witness =>
-                                Elab.HostM.bind (Elab.elabTmResultOp ctx bodyStx ty) (fun br =>
-                                  match br with
-                                  | .error msg =>
-                                    Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
-                                  | .ok body =>
-                                    Elab.HostM.bind
-                                      (Elab.declarePartialDefOp ctx fullName ty witness body .true)
-                                      (fun err =>
-                                        match err with
-                                        | .none => .pure .true
-                                        | .some msg =>
-                                          Elab.reportErrorHandled msg))))))))
+                            Elab.HostM.bind (Elab.elabTmCheckedOp ctx wStx ty) (fun wor =>
+                              match wor with
+                              | .none => .pure .false
+                              | .some wr =>
+                                match wr with
+                                | .error msg =>
+                                  Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                                | .ok witness =>
+                                  Elab.HostM.bind (Elab.elabTmCheckedOp ctx bodyStx ty) (fun bor =>
+                                    match bor with
+                                    | .none => .pure .false
+                                    | .some br =>
+                                      match br with
+                                      | .error msg =>
+                                        Elab.HostM.bind (Elab.reportOp .error msg)
+                                          (fun _ => .pure .true)
+                                      | .ok body =>
+                                        Elab.HostM.bind
+                                          (Elab.declarePartialDefOp ctx fullName ty witness body .true)
+                                          (fun err =>
+                                            match err with
+                                            | .none => .pure .true
+                                            | .some msg =>
+                                              Elab.reportErrorHandled msg))))))))
 
 def Elab.renameBinderStx (b nameNode : Elab.Stx) : Option Elab.Stx :=
   if Elab.Stx.isOfKind b "binder.explicit" then
@@ -4557,8 +4562,7 @@ def Elab.elabSimpleDefEqnsDirect (cmd : Elab.Stx) : Elab.HostM Bool :=
           let m := List.length binderList;
           let n := List.length pats;
           if Bool.or (Elab.stxHasKind "term.by" tyStx)
-              (Bool.or (Elab.stxHasKind "term.by" rhs)
-                (Elab.Stx.isOfKind rhs "term.nativeRefl")) then .pure .false
+              (Elab.Stx.isOfKind rhs "term.nativeRefl") then .pure .false
           else Elab.HostM.bind (Elab.qualifyDeclName raw) (fun fullName =>
             if Bool.or (Elab.stxMentionsIdent raw rhs)
                 (Elab.stxMentionsIdent fullName rhs) then .pure .false
@@ -4597,28 +4601,34 @@ def Elab.elabSimpleDefEqnsDirect (cmd : Elab.Stx) : Elab.HostM Bool :=
                                         let flat := List.append kept renamedMoved;
                                         let bodyStx := Elab.wrapBindersFun
                                           (Elab.Stx.mkNode "null" flat) rhs;
-                                        Elab.HostM.bind (Elab.elabTmResultOp ctx bodyStx ty) (fun br =>
-                                          match br with
-                                          | .error msg =>
-                                            Elab.HostM.bind (Elab.reportOp .error msg)
-                                              (fun _ => .pure .true)
-                                          | .ok tm =>
-                                            Elab.HostM.bind
-                                              (Elab.declareDefOp ctx fullName ty tm)
-                                              (fun _ => .pure .true))
+                                        Elab.HostM.bind (Elab.elabTmCheckedOp ctx bodyStx ty) (fun or =>
+                                          match or with
+                                          | .none => .pure .false
+                                          | .some br =>
+                                            match br with
+                                            | .error msg =>
+                                              Elab.HostM.bind (Elab.reportOp .error msg)
+                                                (fun _ => .pure .true)
+                                            | .ok tm =>
+                                              Elab.HostM.bind
+                                                (Elab.declareDefOp ctx fullName ty tm)
+                                                (fun _ => .pure .true))
                                   else
                                     let flat := List.append binderList pbNames;
                                     let bodyStx := Elab.wrapBindersFun
                                       (Elab.Stx.mkNode "null" flat) rhs;
-                                    Elab.HostM.bind (Elab.elabTmResultOp ctx bodyStx ty) (fun br =>
-                                      match br with
-                                      | .error msg =>
-                                        Elab.HostM.bind (Elab.reportOp .error msg)
-                                          (fun _ => .pure .true)
-                                      | .ok tm =>
-                                        Elab.HostM.bind
-                                          (Elab.declareDefOp ctx fullName ty tm)
-                                          (fun _ => .pure .true))))))))))
+                                    Elab.HostM.bind (Elab.elabTmCheckedOp ctx bodyStx ty) (fun or =>
+                                      match or with
+                                      | .none => .pure .false
+                                      | .some br =>
+                                        match br with
+                                        | .error msg =>
+                                          Elab.HostM.bind (Elab.reportOp .error msg)
+                                            (fun _ => .pure .true)
+                                        | .ok tm =>
+                                          Elab.HostM.bind
+                                            (Elab.declareDefOp ctx fullName ty tm)
+                                            (fun _ => .pure .true))))))))))
       | _ => .pure .false
 
 def Elab.defEqnsBinderTermIdent (b : Elab.Stx) : Option Elab.Stx :=
@@ -4663,10 +4673,9 @@ partial def Elab.defEqnsAltsClean (raw fullName : String) (alts : List Elab.Stx)
   | .nil => .true
   | .cons alt rest =>
     let rhs := Elab.Stx.arg alt 3;
-    if Bool.or (Elab.stxHasKind "term.by" rhs)
-        (Bool.or (Elab.Stx.isOfKind rhs "term.nativeRefl")
-          (Bool.or (Elab.stxMentionsIdent raw rhs)
-            (Elab.stxMentionsIdent fullName rhs))) then .false
+    if Bool.or (Elab.Stx.isOfKind rhs "term.nativeRefl")
+        (Bool.or (Elab.stxMentionsIdent raw rhs)
+          (Elab.stxMentionsIdent fullName rhs)) then .false
     else Elab.defEqnsAltsClean raw fullName rest
 
 def Elab.stxIsArrowTy (s : Elab.Stx) : Bool :=
@@ -4732,13 +4741,16 @@ def Elab.finishDefEqnsMatch (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (fullName : Stri
      Elab.Stx.mkNode "null" alts];
   let bodyStx := Elab.wrapBindersFun
     (Elab.Stx.mkNode "null" binderList) matchStx;
-  Elab.HostM.bind (Elab.elabTmResultOp ctx bodyStx ty) (fun br =>
-    match br with
-    | .error msg =>
-      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
-    | .ok tm =>
-      Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm)
-        (fun _ => .pure .true))
+  Elab.HostM.bind (Elab.elabTmCheckedOp ctx bodyStx ty) (fun or =>
+    match or with
+    | .none => .pure .false
+    | .some br =>
+      match br with
+      | .error msg =>
+        Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+      | .ok tm =>
+        Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm)
+          (fun _ => .pure .true))
 
 structure Elab.DefEqnsPlan where
   binders : List Elab.Stx

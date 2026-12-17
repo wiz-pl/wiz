@@ -5696,7 +5696,7 @@ def checkWizPartialDefCommand : IO Unit := do
       unless failed.isEmpty do
         throw (IO.userError s!"reader has unerasable declarations: {failed}")
       pure code
-  let text := "partial (default := fun (n : Nat) => 0) def Probe.part (n : Nat) : Nat := n"
+  let text := "partial (default := fun (n : Nat) => 0) def Probe.part (n : Nat) : Nat := by exact n"
   let chars := text.toList.toArray
   let cmd ← match parseCommand chars st.tables 0 with
     | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
@@ -5771,7 +5771,7 @@ variables matching the trailing binders, elaborating it as a plain definition. -
 def checkWizDefEqnsCommand : IO Unit := do
   let src := "import Elab\n" ++
     "inductive Probe.Box where\n  | none\n  | some (n : Nat)\n" ++
-    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
     "  Elab.elabCommand c2;\n" ++
     "  Elab.elabCommand c3;\n" ++
@@ -5782,6 +5782,7 @@ def checkWizDefEqnsCommand : IO Unit := do
     "  Elab.elabCommand c8;\n" ++
     "  Elab.elabCommand c9;\n" ++
     "  Elab.elabCommand c10;\n" ++
+    "  Elab.elabCommand c11;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -5814,6 +5815,7 @@ def checkWizDefEqnsCommand : IO Unit := do
   let c8 ← parse "def Probe.unboxForall : forall (b : Probe.Box), Nat | .none => 0 | .some n => n"
   let c9 ← parse "def Probe.mix (x : Nat) : Probe.Box -> Nat | y, .none => y | y, .some n => n"
   let c10 ← parse "def Probe.dep (x : Nat) : (b : Probe.Box) -> Nat | .none => x | .some n => n"
+  let c11 ← parse "def Probe.byeq (n : Nat) : Nat | n => by exact n"
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f c1
   let f := Wiz.apply code f c2
@@ -5825,6 +5827,7 @@ def checkWizDefEqnsCommand : IO Unit := do
   let f := Wiz.apply code f c8
   let f := Wiz.apply code f c9
   let f := Wiz.apply code f c10
+  let f := Wiz.apply code f c11
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
@@ -5842,6 +5845,7 @@ def checkWizDefEqnsCommand : IO Unit := do
       check (hs.base.globals.contains "Probe.unboxForall") "defEqns Probe.unboxForall missing"
       check (hs.base.globals.contains "Probe.mix") "defEqns Probe.mix missing"
       check (hs.base.globals.contains "Probe.dep") "defEqns Probe.dep missing"
+      check (hs.base.globals.contains "Probe.byeq") "defEqns Probe.byeq missing"
     | _ => throw (IO.userError s!"wiz defEqns reader returned {v.tag?} (expected Nat 1)")
 
 def tacticGroup : Group where
