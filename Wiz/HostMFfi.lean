@@ -81,6 +81,7 @@ when their requests get a consumer).
                   136 ffiCheckGlue | 137 addCFunc
                   138 lookupCHeader | 139 parseCHeader | 140 addCFuncG
                   141 addCStructHeader
+                  142 tySortLevel | 143 runMetaString | 144 runMetaStx
     Elab.Qty:     0 zero | 1 one | 2 many | 3 var (ix : Nat)
     Elab.FreshLevel: structure: ctx (Elab.Ctx) | level (Elab.Level ctx)
     Host refs: opaque `RVal.host` values (no constructor/value tags): `Elab.Level`

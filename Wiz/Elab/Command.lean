@@ -2550,6 +2550,9 @@ def requestInfo : Nat → Option (String × Nat)
   | 139 => some ("parseCHeader", 2)
   | 140 => some ("addCFuncG", 4)
   | 141 => some ("addCStructHeader", 4)
+  | 142 => some ("tySortLevel", 3)
+  | 143 => some ("runMetaString", 7)
+  | 144 => some ("runMetaStx", 7)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2634,6 +2637,17 @@ def encodeCHeaderView (funcs : Array FFI.CFunc) (structs : Array FFI.CStruct) : 
   HostMFfi.mkStruct [
     Elab.encodeList (funcs.toList.map encodeCFuncView),
     Elab.encodeList (structs.toList.map encodeCStructView)
+  ]
+
+def encodeMetaOutcome : Except String (List Syntax × Nat) → RVal
+  | .ok (cmds, next) =>
+    Wiz.Elab.mkCon 0 [Elab.encodeList (cmds.map HostMFfi.encodeStx), .nat next]
+  | .error e => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString e]
+
+def encodeMetaResult (traces : Array String) (outcome : Except String (List Syntax × Nat)) : RVal :=
+  HostMFfi.mkStruct [
+    Elab.encodeList (traces.toList.map Wiz.Elab.encodeString),
+    encodeMetaOutcome outcome
   ]
 
 def encodeLevel (l : HostRef.LevelRef) : RVal := RVal.mkHost "Elab.Level" l
@@ -5183,6 +5197,87 @@ partial def runGo (cb : HostCallbacks R)
             cStructs := (spelling, names.zip ts) :: ctx.base.cStructs }
           runGo cb { ctx with base := base } code formats source mode frames
             (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 142 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let ty : HostRef.TyRef R ← decodeTy fs[modeOff + 1]!
+        unless ctxValid c ty.ctxId do
+          .error "Elab.HostM.tySortLevel: the type belongs to a different context"
+        unless tyClosedIn c.levels ty do
+          .error "Elab.HostM.tySortLevel: open metavariables or universe variables outside the context"
+        let answer := match ty.term with
+          | .sort l => match Level.toNat? l with
+            | some n => Wiz.Elab.mkCon 1 [.nat n]
+            | none => Wiz.Elab.mkCon 0 []
+          | _ => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 2]! answer)
+      | 143 => do
+        let what ← HostMFfi.decodeString fs[modeOff]!
+        let runner ← HostMFfi.decodeString fs[modeOff + 1]!
+        let fn ← HostMFfi.decodeString fs[modeOff + 2]!
+        let arg ← HostMFfi.decodeString fs[modeOff + 3]!
+        let start ← HostMFfi.checkNat fs[modeOff + 4]!
+        let stop ← HostMFfi.checkNat fs[modeOff + 5]!
+        let code? : Except String Code :=
+          match ctx.base.metaCode.get with
+          | .ok c =>
+            if c.contains fn && c.contains runner then .ok c
+            else (compileReachable ctx.base.globals ctx.base.builtins [fn, runner]
+              (externImpls := false)).mapError (s!"cannot compile {fn}: {·}")
+          | .error e => .error e
+        match code? with
+        | .error e =>
+          let answer := encodeMetaResult #[] (.error e)
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 6]! answer)
+        | .ok mcode =>
+          let scope := ctx.base.nextScope
+          let m := Wiz.apply mcode (Wiz.run mcode [] (.global fn)) (Wiz.Elab.encodeString arg)
+          let info : SourceInfo := { start := start, stop := stop }
+          let (tr, r) := Elab.runMacroTac mcode (Elab.macroEnv ctx.base.globals) what info scope
+            (Wiz.apply mcode (Wiz.run mcode [] (.global runner)) m) (scope + 1)
+          let rlist : Except String (List Syntax × Nat) :=
+            r.map fun (out, next) => (out.args.toList, next)
+          let base := match rlist with
+            | .ok (_, next) => { ctx.base with nextScope := next }
+            | .error _ => ctx.base
+          let answer := encodeMetaResult tr rlist
+          runGo cb { ctx with base := base } code formats source mode frames
+            (apply code fs[modeOff + 6]! answer)
+      | 144 => do
+        let what ← HostMFfi.decodeString fs[modeOff]!
+        let runner ← HostMFfi.decodeString fs[modeOff + 1]!
+        let fn ← HostMFfi.decodeString fs[modeOff + 2]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 3]!
+        let start ← HostMFfi.checkNat fs[modeOff + 4]!
+        let stop ← HostMFfi.checkNat fs[modeOff + 5]!
+        let code? : Except String Code :=
+          match ctx.base.metaCode.get with
+          | .ok c =>
+            if c.contains fn && c.contains runner then .ok c
+            else (compileReachable ctx.base.globals ctx.base.builtins [fn, runner]
+              (externImpls := false)).mapError (s!"cannot compile {fn}: {·}")
+          | .error e => .error e
+        match code? with
+        | .error e =>
+          let answer := encodeMetaResult #[] (.error e)
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 6]! answer)
+        | .ok mcode =>
+          let scope := ctx.base.nextScope
+          let m := Wiz.apply mcode (Wiz.run mcode [] (.global fn)) (Elab.encodeSyntax stx)
+          let info : SourceInfo := { start := start, stop := stop }
+          let (tr, r) := Elab.runMacroTac mcode (Elab.macroEnv ctx.base.globals) what info scope
+            (Wiz.apply mcode (Wiz.run mcode [] (.global runner)) m) (scope + 1)
+          let rlist : Except String (List Syntax × Nat) :=
+            r.map fun (out, next) =>
+              if runner == "Macro.run" then ([out], next) else (out.args.toList, next)
+          let base := match rlist with
+            | .ok (_, next) => { ctx.base with nextScope := next }
+            | .error _ => ctx.base
+          let answer := encodeMetaResult tr rlist
+          runGo cb { ctx with base := base } code formats source mode frames
+            (apply code fs[modeOff + 6]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
