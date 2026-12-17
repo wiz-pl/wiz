@@ -7312,7 +7312,8 @@ def Elab.cStructCommandStx (name sp header : String) (fields : List Elab.Stx) : 
     Elab.Stx.mkNode "null" .nil]
 
 mutual
-partial def Elab.cStructFieldTypes (structs : List Elab.CStructView) (header : String)
+partial def Elab.cStructFieldTypes (runCmd : Elab.Stx → Elab.HostM Unit)
+    (structs : List Elab.CStructView) (header : String)
     (noAuto : Bool) (skips : List String) (fuel : Nat) (fs : List Elab.CFieldView) :
     Elab.HostM (Option (List (String × String))) :=
   match fs with
@@ -7331,7 +7332,7 @@ partial def Elab.cStructFieldTypes (structs : List Elab.CStructView) (header : S
       | .cArray (.cConst (.cInt c)) (.some _) =>
         if Elab.cIsCharType (.cInt c) then .pure (.some "IO.Bytes") else .pure .none
       | .cStruct sp' =>
-        Elab.HostM.bind (Elab.cStructFor structs header noAuto skips sp' (Nat.pred fuel))
+        Elab.HostM.bind (Elab.cStructFor runCmd structs header noAuto skips sp' (Nat.pred fuel))
           (fun ko =>
             match ko with
             | .none => .pure .none
@@ -7345,12 +7346,13 @@ partial def Elab.cStructFieldTypes (structs : List Elab.CStructView) (header : S
       match topt with
       | .none => .pure .none
       | .some tyName =>
-        Elab.HostM.bind (Elab.cStructFieldTypes structs header noAuto skips fuel more) (fun ropt =>
+        Elab.HostM.bind (Elab.cStructFieldTypes runCmd structs header noAuto skips fuel more) (fun ropt =>
           match ropt with
           | .none => .pure .none
           | .some rs => .pure (.some (.cons (f.name, tyName) rs))))
 
-partial def Elab.cStructFor (structs : List Elab.CStructView) (header : String)
+partial def Elab.cStructFor (runCmd : Elab.Stx → Elab.HostM Unit)
+    (structs : List Elab.CStructView) (header : String)
     (noAuto : Bool) (skips : List String) (sp : String) (fuel : Nat) :
     Elab.HostM (Option String) :=
   if Bool.or (Nat.beq fuel 0) (Bool.or noAuto (Elab.cSkipped structs sp skips)) then
@@ -7368,7 +7370,7 @@ partial def Elab.cStructFor (structs : List Elab.CStructView) (header : String)
           | .some fs =>
             if !(Text.List.all (fun f => Elab.isCIdent f.name) fs) then .pure .none
             else
-              Elab.HostM.bind (Elab.cStructFieldTypes structs header noAuto skips fuel fs) (fun typesOpt =>
+              Elab.HostM.bind (Elab.cStructFieldTypes runCmd structs header noAuto skips fuel fs) (fun typesOpt =>
                 match typesOpt with
                 | .none => .pure .none
                 | .some types =>
@@ -7380,7 +7382,7 @@ partial def Elab.cStructFor (structs : List Elab.CStructView) (header : String)
                       let fieldStxs := Text.List.map
                         (fun p => Elab.cStructFieldStx p.1 p.2) types;
                       let cmdStx := Elab.cStructCommandStx name sp header fieldStxs;
-                      Elab.HostM.bind (Elab.elabSimpleCStruct cmdStx) (fun handled =>
+                      Elab.HostM.bind (Elab.elabSimpleCStructWith runCmd cmdStx) (fun handled =>
                         if !handled then .pure .none
                         else Elab.HostM.bind (Elab.lookupOp name) (fun d =>
                           match d with
@@ -7428,17 +7430,18 @@ def Elab.cPtrFor (structs : List Elab.CStructView) (noAuto : Bool) (skips : List
                         Elab.HostM.bind (Elab.installForeignTypeOp n "" sp)
                           (fun _ => .pure (.some n))))))))
 
-partial def Elab.cKindOf (structs : List Elab.CStructView) (header : String) (noAuto : Bool)
+partial def Elab.cKindOf (runCmd : Elab.Stx → Elab.HostM Unit)
+    (structs : List Elab.CStructView) (header : String) (noAuto : Bool)
     (skips : List String) (t : Elab.CTypeView) (isResult : Bool) :
     Elab.HostM (Option Elab.ImportKind) :=
   match t with
-  | .cConst t => Elab.cKindOf structs header noAuto skips t isResult
+  | .cConst t => Elab.cKindOf runCmd structs header noAuto skips t isResult
   | .cInt "_Bool" => .pure (.some (Elab.ImportKind.mk "b" "Bool" .none))
   | .cInt _ => .pure (.some (Elab.ImportKind.mk "n" "Nat" .none))
   | .cFloat _ => .pure (.some (Elab.ImportKind.mk "f" "IO.Float64" .none))
   | .cVoid => if isResult then .pure (.some (Elab.ImportKind.mk "v" "Unit" .none)) else .pure .none
   | .cStruct sp =>
-    Elab.HostM.bind (Elab.cStructFor structs header noAuto skips sp 8) (fun ko =>
+    Elab.HostM.bind (Elab.cStructFor runCmd structs header noAuto skips sp 8) (fun ko =>
       match ko with
       | .none => .pure .none
       | .some k => Elab.HostM.bind (Elab.lookupBuiltinOp (String.append "cstruct:" k)) (fun no =>
@@ -7476,7 +7479,8 @@ def Elab.cLenNames : List String :=
   .cons "n" (.cons "__n" (.cons "len" (.cons "__len"
     (.cons "nbytes" (.cons "__nbytes" (.cons "length" (.cons "__length" .nil)))))))
 
-partial def Elab.cParamsLoop (structs : List Elab.CStructView) (header : String)
+partial def Elab.cParamsLoop (runCmd : Elab.Stx → Elab.HostM Unit)
+    (structs : List Elab.CStructView) (header : String)
     (noAuto : Bool) (skips : List String) (items : List (Elab.CTypeView × String))
     (acc : List Elab.ImportKind) : Elab.HostM (Option (List Elab.ImportKind)) :=
   match items with
@@ -7490,13 +7494,13 @@ partial def Elab.cParamsLoop (structs : List Elab.CStructView) (header : String)
       let rest' : List (Elab.CTypeView × String) := match rest with
         | .cons _ tail => tail
         | .nil => .nil;
-      Elab.cParamsLoop structs header noAuto skips rest'
+      Elab.cParamsLoop runCmd structs header noAuto skips rest'
         (List.append acc (.cons (Elab.ImportKind.mk k "IO.Bytes" .none) .nil))
     else
-      Elab.HostM.bind (Elab.cKindOf structs header noAuto skips p.1 .false) (fun ko =>
+      Elab.HostM.bind (Elab.cKindOf runCmd structs header noAuto skips p.1 .false) (fun ko =>
         match ko with
         | .none => .pure .none
-        | .some k => Elab.cParamsLoop structs header noAuto skips rest
+        | .some k => Elab.cParamsLoop runCmd structs header noAuto skips rest
             (List.append acc (.cons k .nil)))
 
 def Elab.cTypeStx (name : String) : Elab.Stx :=
@@ -7583,28 +7587,29 @@ partial def Elab.cImportOpts (opts : List Elab.Stx) (noAuto : Bool) (skips : Lis
       | .none => skips;
     Elab.cImportOpts rest noAuto' skips'
 
-partial def Elab.cImportFuncs (structs : List Elab.CStructView) (header : String)
+partial def Elab.cImportFuncs (runCmd : Elab.Stx → Elab.HostM Unit)
+    (structs : List Elab.CStructView) (header : String)
     (isPure : Bool) (noAuto : Bool) (skips : List String)
     (fs : List Elab.CFuncView) : Elab.HostM Unit :=
   match fs with
   | .nil => .pure ()
   | .cons f rest =>
     match Bool.or f.variadic (Elab.stringListContains f.name skips) with
-    | .true => Elab.cImportFuncs structs header isPure noAuto skips rest
+    | .true => Elab.cImportFuncs runCmd structs header isPure noAuto skips rest
     | .false =>
       Elab.HostM.bind (Elab.lookupOp (String.append "C." f.name)) (fun existing =>
         match existing with
-        | .some _ => Elab.cImportFuncs structs header isPure noAuto skips rest
+        | .some _ => Elab.cImportFuncs runCmd structs header isPure noAuto skips rest
         | .none =>
           let name := String.append "C." f.name;
           let items := Elab.cZipParams f.params f.paramNames;
-          Elab.HostM.bind (Elab.cParamsLoop structs header noAuto skips items .nil) (fun po =>
+          Elab.HostM.bind (Elab.cParamsLoop runCmd structs header noAuto skips items .nil) (fun po =>
             match po with
-            | .none => Elab.cImportFuncs structs header isPure noAuto skips rest
+            | .none => Elab.cImportFuncs runCmd structs header isPure noAuto skips rest
             | .some kinds =>
-              Elab.HostM.bind (Elab.cKindOf structs header noAuto skips f.ret .true) (fun ro =>
+              Elab.HostM.bind (Elab.cKindOf runCmd structs header noAuto skips f.ret .true) (fun ro =>
                 match ro with
-                | .none => Elab.cImportFuncs structs header isPure noAuto skips rest
+                | .none => Elab.cImportFuncs runCmd structs header isPure noAuto skips rest
                 | .some rk =>
                   let typeStx := Elab.cFuncTypeStx kinds rk isPure;
                   Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
@@ -7612,13 +7617,13 @@ partial def Elab.cImportFuncs (structs : List Elab.CStructView) (header : String
                       match tr with
                       | .error msg =>
                         Elab.HostM.bind (Elab.reportOp .error msg)
-                          (fun _ => Elab.cImportFuncs structs header isPure noAuto skips rest)
+                          (fun _ => Elab.cImportFuncs runCmd structs header isPure noAuto skips rest)
                       | .ok ty =>
                         Elab.HostM.bind (Elab.declareAxiomResultOp ctx0 name ty) (fun derr =>
                           match derr with
                           | .some msg =>
                             Elab.HostM.bind (Elab.reportOp .error msg)
-                              (fun _ => Elab.cImportFuncs structs header isPure noAuto skips rest)
+                              (fun _ => Elab.cImportFuncs runCmd structs header isPure noAuto skips rest)
                           | .none =>
                             let finM : Elab.HostM String := match rk.ffiName with
                               | .some n => Elab.HostM.bind (Elab.lookupForeignTypeOp n) (fun o =>
@@ -7635,11 +7640,12 @@ partial def Elab.cImportFuncs (structs : List Elab.CStructView) (header : String
                                       (String.append ":" (String.append header
                                         (String.append ":" fin))))))))));
                               Elab.HostM.bind (Elab.addBuiltinEntryOp key name) (fun _ =>
-                                Elab.cImportFuncs structs header isPure noAuto skips rest))))))))
+                                Elab.cImportFuncs runCmd structs header isPure noAuto skips rest))))))))
 
 /-- Elaborate an `import_c` command in Wiz: record header FFI metadata, auto-declare
 marshallable C structs/pointer types, and declare all supported C functions. -/
-def Elab.elabSimpleImportC (cmd : Elab.Stx) : Elab.HostM Bool :=
+def Elab.elabSimpleImportCWith (runCmd : Elab.Stx → Elab.HostM Unit) (cmd : Elab.Stx) :
+    Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.importC") then .pure .false
   else
     let header := match Elab.Stx.textValueOpt (Elab.Stx.arg cmd 1) with
@@ -7663,7 +7669,7 @@ def Elab.elabSimpleImportC (cmd : Elab.Stx) : Elab.HostM Bool :=
               Elab.HostM.bind (Elab.addCCodeOp
                   (String.append "#include <" (String.append header ">"))) (fun _ =>
                 Elab.HostM.bind
-                  (Elab.cImportFuncs hv.structs header isPure noAuto skips hv.funcs)
+                  (Elab.cImportFuncs runCmd hv.structs header isPure noAuto skips hv.funcs)
                   (fun _ => .pure .true))))))
 
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
@@ -7928,6 +7934,9 @@ partial def Elab.elabSimplePrivateType (cmd : Elab.Stx) : Elab.HostM Bool :=
 partial def Elab.elabSimpleCStructLoop (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleCStructWith (fun stx => Elab.elabCommand stx) cmd
 
+partial def Elab.elabSimpleImportCLoop (cmd : Elab.Stx) : Elab.HostM Bool :=
+  Elab.elabSimpleImportCWith (fun stx => Elab.elabCommand stx) cmd
+
 partial def Elab.elabStructureProjections (rawName : String) (idx : Nat)
     (fields : List Elab.Stx) (names : List String) : Elab.HostM Unit :=
   match fields, names with
@@ -8160,7 +8169,7 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                               match handled with
                                                                               | .true => .pure ()
                                                                               | .false =>
-                                                                              Elab.HostM.bind (Elab.elabSimpleImportC stx) (fun handled =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleImportCLoop stx) (fun handled =>
                                                                               match handled with
                                                                               | .true => .pure ()
                                                                               | .false =>

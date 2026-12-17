@@ -5558,9 +5558,9 @@ def checkWizImportCCommand : IO Unit := do
   let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
   let base := { st.toCommandEnv with
     cHeaders := fun h => if h == "probe.h" then some header else none }
-  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
-  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
   | .ok (v, hs) => match v with
     | .nat 1 =>
       unless hs.messages.isEmpty do
