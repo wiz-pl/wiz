@@ -2551,6 +2551,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 146 => some ("errorCount", 1)
   | 147 => some ("elabTmChecked", 4)
   | 148 => some ("inferTmChecked", 3)
+  | 149 => some ("trustNative", 1)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -5452,6 +5453,9 @@ partial def runGo (cb : HostCallbacks R)
           let answer := Wiz.Elab.mkCon 1 [Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]]
           runGo cb ctx code formats source mode frames
             (apply code fs[modeOff + 2]! answer)
+      | 149 =>
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff]! (HostMFfi.encBool ctx.base.trustNative))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

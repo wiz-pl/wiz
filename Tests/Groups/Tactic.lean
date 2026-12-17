@@ -5081,13 +5081,17 @@ def checkWizPrivateImplementedBy : IO Unit := do
       | none => throw (IO.userError "Probe.model missing")
     | _ => throw (IO.userError s!"wiz private implemented_by reader returned {v.tag?} (expected Nat 1)")
 
-/-- Wiz simple definitions record `[match_pattern]` candidates and fall back to the
-host for recursive pattern-match definitions and `native_refl`. -/
+/-- Wiz simple definitions record `[match_pattern]` candidates, report invalid
+`native_refl` commands, and fall back to the host for recursive pattern-match definitions
+and accepted `native_refl` equations. -/
 def checkWizSimpleDefCandidatesAndFallbacks : IO Unit := do
   let src := "import Elab\n" ++
     "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
     "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n" ++
+    "def readerNR (c : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -5095,7 +5099,7 @@ def checkWizSimpleDefCandidatesAndFallbacks : IO Unit := do
   let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
   unless errs.isEmpty do
     throw (IO.userError s!"wiz simple def fallback source errors:\n{"\n".intercalate errs.toList}")
-  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader", "readerNR"] (externImpls := false) with
     | .error e => throw (IO.userError s!"cannot compile reader: {e}")
     | .ok (code, failed) =>
       unless failed.isEmpty do
@@ -5128,9 +5132,9 @@ def checkWizSimpleDefCandidatesAndFallbacks : IO Unit := do
       check (hs.base.matchPats.any fun (n, _, _) => n == "Probe.some")
         "match_pattern not installed"
     | _ => throw (IO.userError s!"wiz match_pattern reader returned {v.tag?} (expected Nat 1)")
-  -- recursive match definition and native_refl fall back to the host elaborator
+  -- recursive match definitions still fall back to the host elaborator
   let d1 ← parse "def Probe.fact (n : Nat) : Nat := match n with\n  | .zero => 1\n  | .succ k => Nat.mul (Nat.succ k) (Probe.fact k)"
-  let d2 ← parse "def Probe.ref : 1 + 1 = 2 := native_refl"
+  let d2 ← parse "attribute [match_pattern] Probe.some"
   let f2 := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) d1) d2
   match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f2 with
@@ -5139,10 +5143,49 @@ def checkWizSimpleDefCandidatesAndFallbacks : IO Unit := do
     match v with
     | .nat 1 =>
       check (hs.base.globals.contains "Probe.fact") "recursive match definition fallback failed"
-      unless hs.messages.any fun (sev, m) =>
-          sev == "error" && (m.splitOn "native evaluation is not enabled").length > 1 do
-        throw (IO.userError s!"native_refl fallback error missing: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz recursive fallback reader returned {v.tag?} (expected Nat 1)")
+  -- `native_refl` diagnostics are reported in Wiz without host command callbacks
+  let nrUntrusted ← parse "def Probe.ref : 1 + 1 = 2 := native_refl"
+  let nrShape ← parse "def Probe.nrBad (n : Nat) : n = n := native_refl"
+  let nrNotEq ← parse "def Probe.nrNotEq : Nat := native_refl"
+  let fNR := Wiz.run code [] (.global "readerNR")
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") (Wiz.apply code fNR nrUntrusted) with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m)] =>
+        checkEq "native evaluation is not enabled: `native_refl` decides an equation by running compiled code, which the kernel does not check; run with --trust-native to allow it" m
+      | _ => throw (IO.userError s!"unexpected native_refl messages: {repr hs.messages}")
+      check (!hs.base.globals.contains "Probe.ref") "untrusted native_refl declared Probe.ref"
+    | _ => throw (IO.userError s!"wiz native_refl reader returned {v.tag?} (expected Nat 1)")
+  let trustedBase := { base with trustNative := true }
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := trustedBase } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") (Wiz.apply code fNR nrShape) with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m)] =>
+        checkEq "native_refl proves a closed equation: `def X : a = b := native_refl`, with a type and without parameters or universe parameters" m
+      | _ => throw (IO.userError s!"unexpected native_refl shape messages: {repr hs.messages}")
+      check (!hs.base.globals.contains "Probe.nrBad") "invalid native_refl declared Probe.nrBad"
+    | _ => throw (IO.userError s!"wiz native_refl shape reader returned {v.tag?} (expected Nat 1)")
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := trustedBase } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") (Wiz.apply code fNR nrNotEq) with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m)] =>
+        checkEq "native_refl proves an equation `a = b`; this type is not one" m
+      | _ => throw (IO.userError s!"unexpected native_refl non-equation messages: {repr hs.messages}")
+      check (!hs.base.globals.contains "Probe.nrNotEq") "non-equation native_refl declared Probe.nrNotEq"
+    | _ => throw (IO.userError s!"wiz native_refl non-equation reader returned {v.tag?} (expected Nat 1)")
 
 /-- Wiz simple `def`/`axiom` commands report duplicate declarations themselves. -/
 def checkWizSimpleDuplicateErrors : IO Unit := do

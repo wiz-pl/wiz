@@ -792,6 +792,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Option (Elab.Result (Elab.Tm ty)) → Elab.HostMRes r) : Elab.HostMRes r
   | inferTmChecked {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Option (Elab.Result (Elab.TmAny ctx)) → Elab.HostMRes r) : Elab.HostMRes r
+  | trustNative {r : Elab.Res} (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -977,6 +978,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
     .elabTmChecked ctx stx ty (fun o => Elab.HostMRes.bind (k o) f)
   | .inferTmChecked ctx stx k =>
     .inferTmChecked ctx stx (fun o => Elab.HostMRes.bind (k o) f)
+  | .trustNative k => .trustNative (fun b => Elab.HostMRes.bind (k b) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1327,6 +1329,7 @@ inductive Elab.HostM (A : Type) where
       (k : Option (Elab.Result (Elab.Tm ty)) → Elab.HostM A)
   | inferTmChecked (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Option (Elab.Result (Elab.TmAny ctx)) → Elab.HostM A)
+  | trustNative (k : Bool → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1511,6 +1514,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
     .elabTmChecked ctx stx ty (fun o => Elab.HostM.bind (k o) f)
   | .inferTmChecked ctx stx k =>
     .inferTmChecked ctx stx (fun o => Elab.HostM.bind (k o) f)
+  | .trustNative k => .trustNative (fun b => Elab.HostM.bind (k b) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
@@ -1679,6 +1683,7 @@ structure Elab.Host (M : Type → Type) where
   elabTmChecked : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) →
     M (Option (Elab.Result (Elab.Tm ty)))
   inferTmChecked : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.Result (Elab.TmAny ctx)))
+  trustNative : M Bool
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1837,6 +1842,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (.errorCount (fun n => .pure n))
     (fun ctx stx ty => .elabTmChecked ctx stx ty (fun o => .pure o))
     (fun ctx stx => .inferTmChecked ctx stx (fun o => .pure o))
+    (.trustNative (fun b => .pure b))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2058,6 +2064,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
     .elabTmChecked ctx stx ty (fun o => Elab.hostMOfRes (k o))
   | .inferTmChecked ctx stx k =>
     .inferTmChecked ctx stx (fun o => Elab.hostMOfRes (k o))
+  | .trustNative k => .trustNative (fun b => Elab.hostMOfRes (k b))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2222,6 +2229,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .errorCount _ => .none
   | .elabTmChecked _ _ _ _ => .none
   | .inferTmChecked _ _ _ => .none
+  | .trustNative _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2797,6 +2805,10 @@ side declarations and the command should fall back to the host. -/
 def Elab.inferTmCheckedOp (ctx : Elab.Ctx) (stx : Elab.Stx) :
     Elab.HostM (Option (Elab.Result (Elab.TmAny ctx))) :=
   .inferTmChecked ctx stx (fun o => .pure o)
+
+/-- `trustNative` as a `HostM` value: whether `native_refl` may run compiled code. -/
+def Elab.trustNativeOp : Elab.HostM Bool :=
+  .trustNative (fun b => .pure b)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -4875,15 +4887,17 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
     Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
       Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
         Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
+          let isNativeRefl := match d.valStx with
+            | .some v => Elab.Stx.isOfKind v "term.nativeRefl"
+            | .none => Bool.false;
           let fallback := match d.valStx with
             | .some v =>
               let byFallback := Bool.and (Elab.stxHasKind "term.by" v)
                 (Bool.and (Elab.Stx.isMissing d.tyStx)
                   (Bool.not (Bool.and (Bool.not hasBinders)
                     (Elab.Stx.isOfKind v "term.by"))));
-              Bool.or (Elab.Stx.isOfKind v "term.nativeRefl")
-                (Bool.or (Elab.stxMentionsIdent d.name v)
-                  (Bool.or (Elab.stxMentionsIdent fullName v) byFallback))
+              Bool.or (Elab.stxMentionsIdent d.name v)
+                (Bool.or (Elab.stxMentionsIdent fullName v) byFallback)
             | .none => Bool.false;
           let addCandidate : Elab.HostM Unit := match d.isDef, d.valStx with
             | .true, .some v =>
@@ -4899,7 +4913,26 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
               Elab.reportErrorHandled
                 (String.append "'" (String.append fullName "' has already been declared"))
             | .none =>
-              if Elab.Stx.isMissing d.tyStx then
+              if isNativeRefl then
+                Elab.HostM.bind Elab.trustNativeOp (fun enabled =>
+                  if !enabled then
+                    Elab.reportErrorHandled
+                      "native evaluation is not enabled: `native_refl` decides an equation by running compiled code, which the kernel does not check; run with --trust-native to allow it"
+                  else if Bool.or hasBinders
+                      (Bool.or !(Text.List.isEmpty d.levels) (Elab.Stx.isMissing d.tyStx)) then
+                    Elab.reportErrorHandled
+                      "native_refl proves a closed equation: `def X : a = b := native_refl`, with a type and without parameters or universe parameters"
+                  else Elab.HostM.bind (Elab.checkTypeResultOp ctx d.tyStx) (fun tr =>
+                    match tr with
+                    | .error msg =>
+                      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                    | .ok ty =>
+                      Elab.HostM.bind (Elab.typeEqShapeOp ctx ty) (fun shape =>
+                        match shape with
+                        | .equation _ _ => .pure .false
+                        | _ => Elab.reportErrorHandled
+                            "native_refl proves an equation `a = b`; this type is not one")))
+              else if Elab.Stx.isMissing d.tyStx then
                 match valStxOpt with
                 | .none => .pure .false
                 | .some valStx =>
