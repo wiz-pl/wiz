@@ -5269,6 +5269,58 @@ def checkWizCommandMacroExpansion : IO Unit := do
         throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz command macro reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `c_struct`: it checks fields and FFI kinds, elaborates the underlying
+structure, registers the cstruct builtin key and emits its C definition. -/
+def checkWizCStructCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (ok bad : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand ok;\n" ++
+    "  Elab.elabCommand bad;\n" ++
+    "  v ← Elab.lookupOp \"Probe.CS\";\n" ++
+    "  k ← Elab.lookupBuiltinOp \"cstruct:<wiz_s_Probe_2e_CS||x=n,y=b>\";\n" ++
+    "  match v with\n" ++
+    "  | .some _ => match k with\n" ++
+    "    | .some n => if Text.String.eq n \"Probe.CS\" then Elab.HostM.pure 1 else Elab.HostM.pure 0\n" ++
+    "    | .none => Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz c_struct source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let ok ← parse "c_struct Probe.CS where\n  x : Nat\n  y : Bool"
+  let bad ← parse "c_struct Probe.Bad where\n  x : List Nat"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) ok) bad
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      check (hs.base.cCode.any fun s =>
+          s == "typedef struct {\n  uint64_t x;\n  int y;\n} wiz_s_Probe_2e_CS;\n")
+        s!"c_struct code missing: {repr hs.base.cCode}"
+      match hs.messages with
+      | [("error", msg)] =>
+        checkEq "c_struct field x: a field must be Nat, UInt64, Float64, String, Bool, a foreign type, another c_struct or (with a header) Bytes" msg
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz c_struct reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5825,7 +5877,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz simple defs record match_pattern candidates and fall back", run := fun _ => checkWizSimpleDefCandidatesAndFallbacks },
     { name := "(command state) Wiz reports simple def/axiom duplicates", run := fun _ => checkWizSimpleDuplicateErrors },
     { name := "(command state) Wiz simple defs with by fall back to host", run := fun _ => checkWizSimpleDefByFallback },
-    { name := "(command state) Wiz expands syntax-rule command macros", run := fun _ => checkWizCommandMacroExpansion }
+    { name := "(command state) Wiz expands syntax-rule command macros", run := fun _ => checkWizCommandMacroExpansion },
+    { name := "(command state) Wiz handles c_struct commands", run := fun _ => checkWizCStructCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup

@@ -749,6 +749,9 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | addMatchPatCandidate {r : Elab.Res} (name : String) (binders body : Elab.Stx)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | freshScope {r : Elab.Res} (k : Nat → Elab.HostMRes r) : Elab.HostMRes r
+  | ffiCName {r : Elab.Res} (name : String) (k : String → Elab.HostMRes r) : Elab.HostMRes r
+  | ffiKindCType {r : Elab.Res} (kind : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | addCCode {r : Elab.Res} (code : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -907,6 +910,9 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .addMatchPatCandidate name binders body k =>
     .addMatchPatCandidate name binders body (fun u => Elab.HostMRes.bind (k u) f)
   | .freshScope k => .freshScope (fun n => Elab.HostMRes.bind (k n) f)
+  | .ffiCName name k => .ffiCName name (fun c => Elab.HostMRes.bind (k c) f)
+  | .ffiKindCType kind k => .ffiKindCType kind (fun t => Elab.HostMRes.bind (k t) f)
+  | .addCCode code k => .addCCode code (fun u => Elab.HostMRes.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1218,6 +1224,12 @@ inductive Elab.HostM (A : Type) where
   | addMatchPatCandidate (name : String) (binders body : Elab.Stx) (k : Unit → Elab.HostM A)
   /-- Allocate one fresh macro scope (the old next-scope counter, incremented by one). -/
   | freshScope (k : Nat → Elab.HostM A)
+  /-- The C identifier mangle of a Wiz name (the compiler's C backend rule). -/
+  | ffiCName (name : String) (k : String → Elab.HostM A)
+  /-- The C type of an FFI kind key (a kind letter or a struct key), if valid. -/
+  | ffiKindCType (kind : String) (k : Option String → Elab.HostM A)
+  /-- Emit C code once (deduplicated) into the program's compilation unit. -/
+  | addCCode (code : String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1375,6 +1387,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .addMatchPatCandidate name binders body k =>
     .addMatchPatCandidate name binders body (fun u => Elab.HostM.bind (k u) f)
   | .freshScope k => .freshScope (fun n => Elab.HostM.bind (k n) f)
+  | .ffiCName name k => .ffiCName name (fun c => Elab.HostM.bind (k c) f)
+  | .ffiKindCType kind k => .ffiKindCType kind (fun t => Elab.HostM.bind (k t) f)
+  | .addCCode code k => .addCCode code (fun u => Elab.HostM.bind (k u) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1526,6 +1541,9 @@ structure Elab.Host (M : Type → Type) where
   declNames : M (List String)
   addMatchPatCandidate : String → Elab.Stx → Elab.Stx → M Unit
   freshScope : M Nat
+  ffiCName : String → M String
+  ffiKindCType : String → M (Option String)
+  addCCode : String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1665,6 +1683,9 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (.declNames (fun ns => .pure ns))
     (fun name binders body => .addMatchPatCandidate name binders body (fun _ => .pure ()))
     (.freshScope (fun n => .pure n))
+    (fun name => .ffiCName name (fun c => .pure c))
+    (fun kind => .ffiKindCType kind (fun t => .pure t))
+    (fun code => .addCCode code (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -1859,6 +1880,9 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .addMatchPatCandidate name binders body k =>
     .addMatchPatCandidate name binders body (fun u => Elab.hostMOfRes (k u))
   | .freshScope k => .freshScope (fun n => Elab.hostMOfRes (k n))
+  | .ffiCName name k => .ffiCName name (fun c => Elab.hostMOfRes (k c))
+  | .ffiKindCType kind k => .ffiKindCType kind (fun t => Elab.hostMOfRes (k t))
+  | .addCCode code k => .addCCode code (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2007,6 +2031,9 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .declNames _ => .none
   | .addMatchPatCandidate _ _ _ _ => .none
   | .freshScope _ => .none
+  | .ffiCName _ _ => .none
+  | .ffiKindCType _ _ => .none
+  | .addCCode _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2498,6 +2525,18 @@ def Elab.addMatchPatCandidateOp (name : String) (binders body : Elab.Stx) : Elab
 /-- `freshScope` as a `HostM` value. -/
 def Elab.freshScopeOp : Elab.HostM Nat :=
   .freshScope (fun n => .pure n)
+
+/-- `ffiCName` as a `HostM` value. -/
+def Elab.ffiCNameOp (name : String) : Elab.HostM String :=
+  .ffiCName name (fun c => .pure c)
+
+/-- `ffiKindCType` as a `HostM` value. -/
+def Elab.ffiKindCTypeOp (kind : String) : Elab.HostM (Option String) :=
+  .ffiKindCType kind (fun t => .pure t)
+
+/-- `addCCode` as a `HostM` value. -/
+def Elab.addCCodeOp (code : String) : Elab.HostM Unit :=
+  .addCCode code (fun _ => .pure ())
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -5636,6 +5675,171 @@ def Elab.elabSimplePrivateLegacy (cmd : Elab.Stx) : Elab.HostM Bool :=
                else Elab.markPrivateOnlyOp added)
               (fun _ => .pure .true))))
 
+/-- Whether a `structure.field`/`c_struct` field has explicit quantity `0`. -/
+def Elab.cStructFieldZeroQty (f : Elab.Stx) : Bool :=
+  let qopt := Elab.Stx.arg f 1;
+  if Elab.Stx.noArgs qopt then .false
+  else match Elab.Stx.textValueOpt (Elab.Stx.arg (Elab.Stx.arg qopt 0) 0) with
+    | .none => .false
+    | .some t => match Text.String.parseNat t with
+      | .some n => Nat.beq n 0
+      | .none => .false
+
+def Elab.cStructFieldBad (fname : String) : String :=
+  String.append "c_struct field " (String.append fname
+    ": a field must be Nat, UInt64, Float64, String, Bool, a foreign type, another c_struct or (with a header) Bytes")
+
+/-- Classify a `c_struct` field's type as an FFI kind key. -/
+def Elab.cStructFieldKind (ctx : Elab.Ctx) (hasHeader : Bool) (fname : String)
+    (tyStx : Elab.Stx) : Elab.HostM (Elab.Result String) :=
+  Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun r =>
+    match r with
+    | .error msg =>
+      .pure (.error (String.append "c_struct field " (String.append fname
+        (String.append ": " (String.append msg " (fields may not depend on other fields)")))))
+    | .ok ty =>
+      Elab.HostM.bind (Elab.tyHeadOp ctx ty) (fun head =>
+        match head with
+        | .const n _ =>
+          if Text.String.eq n "Nat" then .pure (.ok "n")
+          else if Text.String.eq n "UInt64" then .pure (.ok "u")
+          else if Text.String.eq n "Float64" then .pure (.ok "f")
+          else if Text.String.eq n "IO.UInt64" then .pure (.ok "u")
+          else if Text.String.eq n "IO.Float64" then .pure (.ok "f")
+          else if Text.String.eq n "String" then .pure (.ok "s")
+          else if Text.String.eq n "Bool" then .pure (.ok "b")
+          else if Text.String.eq n "IO.Bytes" then
+            if hasHeader then .pure (.ok "y")
+            else .pure (.error (Elab.cStructFieldBad fname))
+          else Elab.HostM.bind (Elab.lookupForeignTypeOp n) (fun fin =>
+            match fin with
+            | .some _ => .pure (.ok "p")
+            | .none =>
+              Elab.HostM.bind (Elab.builtinKeysOfOp n) (fun keys =>
+                match Text.List.find (fun k => Text.String.startsWith k "cstruct:") keys with
+                | .some k => .pure (.ok (Text.String.drop 8 k))
+                | .none => .pure (.error (Elab.cStructFieldBad fname))))
+        | _ => .pure (.error (Elab.cStructFieldBad fname))))
+
+partial def Elab.cStructFieldKinds (ctx : Elab.Ctx) (hasHeader : Bool)
+    (fields : List Elab.Stx) : Elab.HostM (Elab.Result (List (String × String))) :=
+  match fields with
+  | .nil => .pure (.ok .nil)
+  | .cons f rest =>
+    let fname := match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
+      | .some n => n
+      | .none => "_";
+    let kindM : Elab.HostM (Elab.Result String) :=
+      if Elab.cStructFieldZeroQty f then .pure (.ok "e")
+      else Elab.cStructFieldKind ctx hasHeader fname (Elab.Stx.arg f 4);
+    Elab.HostM.bind kindM (fun kr =>
+      match kr with
+      | .error msg => .pure (.error msg)
+      | .ok k =>
+        Elab.HostM.bind (Elab.cStructFieldKinds ctx hasHeader rest) (fun rr =>
+          match rr with
+          | .error msg => .pure (.error msg)
+          | .ok ks => .pure (.ok (.cons (fname, k) ks))))
+
+partial def Elab.cStructFieldBody (fields : List (String × String)) : Elab.HostM String :=
+  match fields with
+  | .nil => .pure ""
+  | .cons p rest =>
+    if Text.String.eq p.2 "e" then Elab.cStructFieldBody rest
+    else Elab.HostM.bind (Elab.ffiKindCTypeOp p.2) (fun ctOpt =>
+      let ct := match ctOpt with
+        | .some s => s
+        | .none => "void";
+      Elab.HostM.bind (Elab.cStructFieldBody rest) (fun restBody =>
+        .pure (String.append "  " (String.append ct
+          (String.append " " (String.append p.1 (String.append ";\n" restBody)))))))
+
+def Elab.cStructCode (ctype header : String) (fields : List (String × String)) :
+    Elab.HostM String :=
+  if !(Text.String.isEmpty header) then
+    .pure (String.append "#include <" (String.append header ">"))
+  else Elab.HostM.bind (Elab.cStructFieldBody fields) (fun body =>
+    if Text.String.startsWith ctype "struct " then
+      .pure (String.append ctype (String.append " {\n" (String.append body "};\n")))
+    else
+      .pure (String.append "typedef struct {\n" (String.append body
+        (String.append "} " (String.append ctype ";\n")))))
+
+def Elab.cStructStructureStx (name : String) (fields : List Elab.Stx)
+    (derivingClause : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "command.structure" [
+    .atom 0 0 "structure",
+    .ident 0 0 name,
+    Elab.Stx.mkNode "null" .nil,
+    Elab.Stx.mkNode "null" .nil,
+    Elab.Stx.mkNode "null" .nil,
+    Elab.Stx.mkNode "structure.where" [.atom 0 0 "where", Elab.Stx.mkNode "null" .nil],
+    Elab.Stx.mkNode "null" fields,
+    derivingClause]
+
+/-- Elaborate a `c_struct` command in Wiz: validate fields and their FFI kinds, elaborate
+the underlying structure command, register its `cstruct:` builtin key and emit its C
+definition. -/
+def Elab.elabSimpleCStruct (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.cStruct") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3) with
+    | .none => .pure .false
+    | .some rawName =>
+      Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun name =>
+        Elab.HostM.bind (Elab.lookupOp name) (fun existing =>
+          match existing with
+          | .some _ => Elab.reportErrorHandled
+              (String.append "'" (String.append name "' has already been declared"))
+          | .none =>
+            let fields := Elab.Stx.args (Elab.Stx.arg cmd 5);
+            if Text.List.isEmpty fields then
+              Elab.reportErrorHandled "a c_struct needs at least one field"
+            else
+              let ctypeOpt :=
+                if Elab.Stx.noArgs (Elab.Stx.arg cmd 1) then .none
+                else Elab.Stx.textValueOpt (Elab.Stx.arg (Elab.Stx.arg cmd 1) 0);
+              let header :=
+                if Elab.Stx.noArgs (Elab.Stx.arg cmd 2) then ""
+                else match Elab.Stx.textValueOpt (Elab.Stx.arg (Elab.Stx.arg cmd 2) 3) with
+                  | .some s => s
+                  | .none => "";
+              let ctypeM : Elab.HostM String := match ctypeOpt with
+                | .some s => .pure s
+                | .none => Elab.HostM.bind (Elab.ffiCNameOp name) (fun m =>
+                    .pure (String.append "wiz_s" (Text.String.drop 1 m)));
+              Elab.HostM.bind ctypeM (fun ctype =>
+                if Bool.or (Text.String.contains ctype ":")
+                    (Bool.or (Text.String.contains ctype "|")
+                      (Bool.or (Text.String.contains ctype "<")
+                        (Bool.or (Text.String.contains header ":")
+                          (Text.String.contains header "|")))) then
+                  Elab.reportErrorHandled "c_struct: unexpected characters in the C type or header"
+                else Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+                  Elab.HostM.bind (Elab.cStructFieldKinds ctx (!(Text.String.isEmpty header)) fields) (fun kr =>
+                    match kr with
+                    | .error msg => Elab.reportErrorHandled msg
+                    | .ok kinds =>
+                      Elab.HostM.bind
+                        (Elab.elabCommands (.cons
+                          (Elab.cStructStructureStx name fields (Elab.Stx.arg cmd 6)) .nil))
+                        (fun _ =>
+                          Elab.HostM.bind (Elab.lookupOp name) (fun after =>
+                            match after with
+                            | .none => .pure .true
+                            | .some _ =>
+                              let fieldsText := Text.String.intercalate ","
+                                (Text.List.map (fun p => String.append p.1 (String.append "=" p.2)) kinds);
+                              let kindKey := String.append "<"
+                                (String.append ctype (String.append "|"
+                                  (String.append header (String.append "|"
+                                    (String.append fieldsText ">")))));
+                              Elab.HostM.bind
+                                (Elab.addBuiltinEntryOp (String.append "cstruct:" kindKey) name)
+                                (fun _ =>
+                                  Elab.HostM.bind (Elab.cStructCode ctype header kinds) (fun code =>
+                                    Elab.HostM.bind (Elab.addCCodeOp code)
+                                      (fun _ => .pure .true))))))))))
+
 /-- Elaborate one command from its syntax and submit all its core declarations (a def,
 inductive/coinductive block, etc.) through the core declaration primitive. Syntax-rule
 macros are expanded in Wiz before falling back to the host, and their output re-enters
@@ -5765,6 +5969,10 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                             match handled with
                                                                             | .true => .pure ()
                                                                             | .false =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleCStruct stx) (fun handled =>
+                                                                              match handled with
+                                                                              | .true => .pure ()
+                                                                              | .false =>
                                                                               Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                                 match handled with
                                                                                 | .true => .pure ()
@@ -5776,7 +5984,7 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                       Elab.HostM.bind (Elab.expandCommandMacroRule stx) (fun expanded =>
                                                                                         match expanded with
                                                                                         | .some stx' => Elab.elabCommand stx'
-                                                                                        | .none => Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))))
+                                                                                        | .none => Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))))
 
 /-- `unify` as a `HostM` value: are the two elaborated terms definitionally equal? -/
 def Elab.unifyOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) : Elab.HostM Bool :=

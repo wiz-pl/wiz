@@ -2541,6 +2541,9 @@ def requestInfo : Nat → Option (String × Nat)
   | 130 => some ("declNames", 1)
   | 131 => some ("addMatchPatCandidate", 4)
   | 132 => some ("freshScope", 1)
+  | 133 => some ("ffiCName", 2)
+  | 134 => some ("ffiKindCType", 2)
+  | 135 => some ("addCCode", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -5020,6 +5023,23 @@ partial def runGo (cb : HostCallbacks R)
         let base := { ctx.base with nextScope := scope + 1 }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff]! (.nat scope))
+      | 133 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.encodeString (C.mangle name)))
+      | 134 => do
+        let kind ← HostMFfi.decodeString fs[modeOff]!
+        let answer := match RVal.FKind.parseOne kind.toList with
+          | some (k, []) => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString (C.ftype k)]
+          | _ => Wiz.Elab.mkCon 0 []
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
+      | 135 => do
+        let text ← HostMFfi.decodeString fs[modeOff]!
+        let base := { ctx.base with
+          cCode := if ctx.base.cCode.contains text then ctx.base.cCode else ctx.base.cCode.push text }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
