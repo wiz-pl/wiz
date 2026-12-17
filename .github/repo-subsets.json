@@ -27,7 +27,7 @@
         "lake-manifest.json",
         "lean-toolchain"
       ],
-      "sha256": "5ddf4eec40570941d8993cbde0a56bb1c5047239450bfa5671cd690b0c35e00f"
+      "sha256": "b5d3e4a42d154148351f181cf4f54274394a1e1b2ee27e542f32ff7d24896c4e"
     },
     "packages": {
       "files": 995,
@@ -52,14 +52,14 @@
         "Tests/**",
         "web/**"
       ],
-      "sha256": "99bac0294010706ef5e7fae630acfbf8940ceadd944d4c11090630240b1c7673"
+      "sha256": "30a10c56ed1c78fc1ad4e8a3f3ac8807615b5f9491818c63d870569640a3b703"
     },
     "wizlib": {
       "files": 116,
       "paths": [
         "lib/**"
       ],
-      "sha256": "39af623b46c4af111561f6c87f1eee40ff2464c56900d5aeb56200ccd2dc3f67"
+      "sha256": "18ef517a6715d6289b290ec63da7f713b763f6aa185785bcd8d400b07658c504"
     }
   }
 }

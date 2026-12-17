@@ -5580,8 +5580,8 @@ def checkWizCommandMacroHandler : IO Unit := do
   let src := "import Elab\n" ++
     "syntax (name := paircmd) \"paircmd\" : command\n" ++
     "def pairM : CommandMacro := fun _ =>\n" ++
-    "  MacroM.pure (.cons `(command| def Probe.a : Nat := 1)\n" ++
-    "              (.cons `(command| def Probe.b : Nat := 2) .nil))\n" ++
+    "  MacroM.pure (.cons (Syntax.infoAt .nil \"macroInfo\")\n" ++
+    "    (.cons (Syntax.sourceAt .nil \"def Probe.a : Nat := 1\\ndef Probe.b : Nat := 2\") .nil))\n" ++
     "attribute [macro command.paircmd] pairM\n" ++
     "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand cmd;\n" ++
@@ -5619,8 +5619,9 @@ def checkWizCommandMacroHandler : IO Unit := do
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
   | .ok (v, hs) => match v with
     | .nat 1 =>
-      unless hs.messages.isEmpty do
-        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      match hs.messages with
+      | [("info", msg)] => checkEq "macroInfo" msg
+      | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz command macro reader returned {v.tag?} (expected Nat 1)")
 
 def tacticGroup : Group where

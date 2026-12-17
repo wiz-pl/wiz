@@ -809,6 +809,8 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | runMetaStx {r : Elab.Res} (what runner fn : String) (stx : Elab.Stx) (start stop : Nat)
       (k : Elab.MetaResult → Elab.HostMRes r) : Elab.HostMRes r
   | setNextScope {r : Elab.Res} (scope : Nat) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
+  | parseCommandsText {r : Elab.Res} (text : String)
+      (k : Elab.Result (List Elab.Stx) → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -985,6 +987,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .runMetaStx what runner fn stx start stop k =>
     .runMetaStx what runner fn stx start stop (fun res => Elab.HostMRes.bind (k res) f)
   | .setNextScope scope k => .setNextScope scope (fun u => Elab.HostMRes.bind (k u) f)
+  | .parseCommandsText text k =>
+    .parseCommandsText text (fun res => Elab.HostMRes.bind (k res) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1326,6 +1330,8 @@ inductive Elab.HostM (A : Type) where
       (k : Elab.MetaResult → Elab.HostM A)
   /-- Set the macro scope counter (after a meta-function invocation). -/
   | setNextScope (scope : Nat) (k : Unit → Elab.HostM A)
+  /-- Parse zero or more top-level commands from source text using the current tables. -/
+  | parseCommandsText (text : String) (k : Elab.Result (List Elab.Stx) → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1501,6 +1507,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .runMetaStx what runner fn stx start stop k =>
     .runMetaStx what runner fn stx start stop (fun res => Elab.HostM.bind (k res) f)
   | .setNextScope scope k => .setNextScope scope (fun u => Elab.HostM.bind (k u) f)
+  | .parseCommandsText text k =>
+    .parseCommandsText text (fun res => Elab.HostM.bind (k res) f)
   | .expandCommandStx stx k => .expandCommandStx stx (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
@@ -1665,6 +1673,7 @@ structure Elab.Host (M : Type → Type) where
   runMetaString : String → String → String → String → Nat → Nat → M Elab.MetaResult
   runMetaStx : String → String → String → Elab.Stx → Nat → Nat → M Elab.MetaResult
   setNextScope : Nat → M Unit
+  parseCommandsText : String → M (Elab.Result (List Elab.Stx))
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1819,6 +1828,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun what runner fn stx start stop =>
       .runMetaStx what runner fn stx start stop (fun res => .pure res))
     (fun scope => .setNextScope scope (fun _ => .pure ()))
+    (fun text => .parseCommandsText text (fun res => .pure res))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2031,6 +2041,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .runMetaStx what runner fn stx start stop k =>
     .runMetaStx what runner fn stx start stop (fun res => Elab.hostMOfRes (k res))
   | .setNextScope scope k => .setNextScope scope (fun u => Elab.hostMOfRes (k u))
+  | .parseCommandsText text k =>
+    .parseCommandsText text (fun res => Elab.hostMOfRes (k res))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2192,6 +2204,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .runMetaString _ _ _ _ _ _ _ => .none
   | .runMetaStx _ _ _ _ _ _ _ => .none
   | .setNextScope _ _ => .none
+  | .parseCommandsText _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2741,6 +2754,10 @@ def Elab.runMetaStxOp (what runner fn : String) (stx : Elab.Stx) (start stop : N
 /-- `setNextScope` as a `HostM` value. -/
 def Elab.setNextScopeOp (scope : Nat) : Elab.HostM Unit :=
   .setNextScope scope (fun _ => .pure ())
+
+/-- `parseCommandsText` as a `HostM` value. -/
+def Elab.parseCommandsTextOp (text : String) : Elab.HostM (Elab.Result (List Elab.Stx)) :=
+  .parseCommandsText text (fun res => .pure res)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -6758,32 +6775,24 @@ partial def Elab.reportMetaTraces : List String → Elab.HostM Unit
   | .cons t rest =>
     Elab.HostM.bind (Elab.reportOp .info t) (fun _ => Elab.reportMetaTraces rest)
 
-partial def Elab.macroOutputHasSource : List Elab.Stx → Bool
-  | .nil => .false
-  | .cons c rest =>
-    if Elab.Stx.isOfKind c "macro.source" then .true
-    else Elab.macroOutputHasSource rest
+partial def Elab.stripMarkChars : List Char → Bool → List Char
+  | .nil, _ => .nil
+  | .cons c rest, inPath =>
+    let code := Char.code c;
+    if inPath then
+      if Nat.beq code 57345 then Elab.stripMarkChars rest .false
+      else Elab.stripMarkChars rest .true
+    else if Nat.beq code 57344 then Elab.stripMarkChars rest .true
+    else if Nat.beq code 57346 then Elab.stripMarkChars rest .false
+    else .cons c (Elab.stripMarkChars rest .false)
 
-partial def Elab.reportMacroPseudo : List Elab.Stx → Elab.HostM Unit
-  | .nil => .pure ()
-  | .cons c rest =>
-    let text := match Elab.Stx.textValueOpt (Elab.Stx.arg c 1) with
-      | .some s => s
-      | .none => "";
-    if Elab.Stx.isOfKind c "macro.error" then
-      Elab.HostM.bind (Elab.reportOp .error text) (fun _ => Elab.reportMacroPseudo rest)
-    else if Elab.Stx.isOfKind c "macro.info" then
-      Elab.HostM.bind (Elab.reportOp .info text) (fun _ => Elab.reportMacroPseudo rest)
-    else Elab.reportMacroPseudo rest
+def Elab.stripMacroMarks (s : String) : String :=
+  Text.String.ofChars (Elab.stripMarkChars (Text.String.chars s) .false)
 
-partial def Elab.macroOutputCommands : List Elab.Stx → List Elab.Stx
-  | .nil => .nil
-  | .cons c rest =>
-    if Bool.or (Elab.Stx.isOfKind c "macro.error")
-        (Bool.or (Elab.Stx.isOfKind c "macro.info")
-          (Elab.Stx.isOfKind c "macro.source")) then
-      Elab.macroOutputCommands rest
-    else .cons c (Elab.macroOutputCommands rest)
+def Elab.macroPseudoText (c : Elab.Stx) : String :=
+  Elab.stripMacroMarks (match Elab.Stx.textValueOpt (Elab.Stx.arg c 1) with
+    | .some s => s
+    | .none => "")
 
 mutual
 partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
@@ -7095,12 +7104,33 @@ partial def Elab.elabSimpleCommandMacro (stx : Elab.Stx) : Elab.HostM Bool :=
             Elab.HostM.bind (Elab.reportOp .error
               (String.append what (String.append ": " msg))) (fun _ => .pure .true))
         | .ok cmds next =>
-          if Elab.macroOutputHasSource cmds then .pure .false
-          else Elab.HostM.bind (Elab.setNextScopeOp next) (fun _ =>
+          Elab.HostM.bind (Elab.setNextScopeOp next) (fun _ =>
             Elab.HostM.bind (Elab.reportMetaTraces res.traces) (fun _ =>
-              Elab.HostM.bind (Elab.reportMacroPseudo cmds) (fun _ =>
-                Elab.HostM.bind (Elab.elabDerivingCmds (Elab.macroOutputCommands cmds))
-                  (fun _ => .pure .true))))))
+              Elab.HostM.bind
+                (Elab.elabMacroOutputsGo what cmds .nil) (fun _ => .pure .true)))))
+
+partial def Elab.elabMacroOutputsGo (who : String) (rest : List Elab.Stx)
+    (acc : List Elab.Stx) : Elab.HostM Unit :=
+  match rest with
+  | .nil => Elab.elabDerivingCmds acc
+  | .cons c more =>
+    if Elab.Stx.isOfKind c "macro.error" then
+      Elab.HostM.bind (Elab.reportOp .error (Elab.macroPseudoText c))
+        (fun _ => Elab.elabMacroOutputsGo who more acc)
+    else if Elab.Stx.isOfKind c "macro.info" then
+      Elab.HostM.bind (Elab.reportOp .info (Elab.macroPseudoText c))
+        (fun _ => Elab.elabMacroOutputsGo who more acc)
+    else if Elab.Stx.isOfKind c "macro.source" then
+      let text := Elab.macroPseudoText c;
+      Elab.HostM.bind (Elab.parseCommandsTextOp text) (fun pr =>
+        match pr with
+        | .error err =>
+          Elab.HostM.bind (Elab.reportOp .error
+            (String.append who (String.append ": the generated source does not parse: " err)))
+            (fun _ => Elab.elabMacroOutputsGo who more acc)
+        | .ok parsed =>
+          Elab.elabMacroOutputsGo who more (List.append acc parsed))
+    else Elab.elabMacroOutputsGo who more (List.append acc (.cons c .nil))
 
 partial def Elab.elabTestBody : List Elab.Stx → Elab.HostM Unit
   | .nil => .pure ()

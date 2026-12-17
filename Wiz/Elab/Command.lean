@@ -2554,6 +2554,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 143 => some ("runMetaString", 7)
   | 144 => some ("runMetaStx", 7)
   | 145 => some ("setNextScope", 2)
+  | 146 => some ("parseCommandsText", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -5278,6 +5279,24 @@ partial def runGo (cb : HostCallbacks R)
         let base := { ctx.base with nextScope := scope }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 146 => do
+        let text ← HostMFfi.decodeString fs[modeOff]!
+        let chars := text.toList.toArray
+        let rec go (fuel pos : Nat) (acc : List Syntax) :
+            Except String (List Syntax) :=
+          match fuel with
+          | 0 => .ok acc.reverse
+          | n + 1 =>
+            if skipWs chars pos >= chars.size then .ok acc.reverse
+            else match parseCommand chars ctx.base.tables pos with
+            | .ok (stx, stop) => go n stop (stx :: acc)
+            | .error e => .error s!"{e.render text}\n{text}"
+        let answer := match go (chars.size + 1) 0 [] with
+          | .ok cmds =>
+            Wiz.Elab.mkCon 0 [Elab.encodeList (cmds.map HostMFfi.encodeStx)]
+          | .error msg => Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]
+        runGo cb ctx code formats source mode frames
+          (apply code fs[modeOff + 1]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
