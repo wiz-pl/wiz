@@ -5097,72 +5097,6 @@ def Elab.partialTryAutoWitness (ctx : Elab.Ctx) (fullName : String)
       | .error _ => .pure .false
       | .ok witness => Elab.partialWithTypedWitness ctx fullName ty bodyStx witness)
 
-/-- Elaborate a non-recursive `partial (default := w) def` with a written type and
-witness in Wiz, committing the signature/witness/body in one core step. An omitted
-witness is found for a type whose head is an inductive with a field-less constructor;
-recursive bodies, equation definitions and other inferred witnesses fall back to the host. -/
-def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind cmd "command.partial") then .pure .false
-  else
-    let inner := Elab.Stx.arg cmd 2;
-    if !(Elab.Stx.isOfKind inner "command.def") then .pure .false
-    else match Elab.SimpleDecl.ofStx inner with
-      | .none => .pure .false
-      | .some d =>
-        let opt := Elab.Stx.arg cmd 1;
-        let wStx := Elab.Stx.arg opt 3;
-        let autoWitness := Elab.Stx.isMissing wStx;
-        let valStxOpt := d.valStx;
-        Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
-          match valStxOpt with
-          | .none => .pure .false
-          | .some vStx =>
-            let wFallback := if autoWitness then Bool.false
-              else Bool.or (Elab.Stx.isOfKind wStx "term.nativeRefl")
-                (Bool.or (Elab.stxMentionsIdent d.name wStx)
-                  (Elab.stxMentionsIdent fullName wStx));
-            let bodyNative := Elab.Stx.isOfKind vStx "term.nativeRefl";
-            let bodyRec := Bool.or (Elab.stxMentionsIdent d.name vStx)
-              (Elab.stxMentionsIdent fullName vStx);
-            if Bool.or wFallback bodyNative then .pure .false
-            else if Elab.Stx.isMissing d.tyStx then
-              Elab.reportErrorHandled "a partial definition needs a type"
-            else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
-              match existing with
-              | .some _ =>
-                Elab.reportErrorHandled
-                  (String.append "'" (String.append fullName "' has already been declared"))
-              | .none =>
-                Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
-                  Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
-                    let typeStx := Elab.wrapBindersForall d.binders d.tyStx;
-                    let bodyStx := Elab.wrapBindersFun d.binders vStx;
-                    Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStx) (fun tr =>
-                      match tr with
-                      | .error msg =>
-                        Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
-                      | .ok ty =>
-                        if autoWitness then
-                          Elab.HostM.bind (Elab.partialWitnessFull d.binders d.tyStx) (fun wo =>
-                            match wo with
-                            | .some wFull =>
-                              if bodyRec then
-                                Elab.partialTryAutoWitnessStaged ctx fullName ty bodyStx wFull
-                              else Elab.partialTryAutoWitness ctx fullName ty bodyStx wFull
-                            | .none =>
-                              Elab.HostM.bind
-                                (Elab.partialWitnessFromTy ctx d.binders d.tyStx ty) (fun wo2 =>
-                                  match wo2 with
-                                  | .none => .pure .false
-                                  | .some wFull2 =>
-                                    if bodyRec then
-                                      Elab.partialTryAutoWitnessStaged ctx fullName ty bodyStx wFull2
-                                    else Elab.partialTryAutoWitness ctx fullName ty bodyStx wFull2))
-                        else if bodyRec then
-                          Elab.partialWithStagedWitnessSyntax ctx fullName ty bodyStx wStx
-                        else
-                          Elab.partialWithWitnessSyntax ctx fullName ty bodyStx wStx)))))
-
 def Elab.renameBinderStx (b nameNode : Elab.Stx) : Option Elab.Stx :=
   if Elab.Stx.isOfKind b "binder.explicit" then
     .some (Elab.Stx.mkNode "binder.explicit"
@@ -5592,6 +5526,136 @@ def Elab.elabSimpleDefEqnsMatch (cmd : Elab.Stx) : Elab.HostM Bool :=
                                   if !(Nat.beq pis 0) then .pure .false
                                   else Elab.finishDefEqnsMatch ctx ty fullName binderList
                                     scrutinees alts)))))))
+
+/-- Translate a partial equation definition `partial def f … | p => rhs` into the
+equivalent `command.def` whose body is a `match` on the trailing binders. Recursive
+equations are allowed because the partial signature is staged before the body, so the
+body elaborates with the partial constant in scope. -/
+def Elab.defEqnsToDefStxCmd (inner : Elab.Stx) : Option Elab.Stx :=
+  if !(Elab.Stx.isOfKind inner "command.defEqns") then .none
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg inner 1) with
+    | .none => .none
+    | .some _ =>
+      let univ := Elab.Stx.arg inner 2;
+      let rawBinderList := Elab.Stx.args (Elab.Stx.arg inner 3);
+      let tyStx := Elab.Stx.arg (Elab.Stx.arg inner 4) 1;
+      let alts := Elab.Stx.args (Elab.Stx.arg inner 5);
+      if Elab.Stx.isMissing tyStx then .none
+      else if Elab.stxHasKind "term.by" tyStx then .none
+      else if Elab.stxHasKind "term.nativeRefl" (Elab.Stx.arg inner 5) then .none
+      else match Elab.expandBinderList rawBinderList with
+      | .none => .none
+      | .some baseBinders =>
+        match Elab.defEqnsAltPatCount alts with
+        | .none => .none
+        | .some n =>
+          let peeled := Elab.peelArrowBinders n tyStx 0;
+          let extracted := peeled.1;
+          let t := List.length extracted;
+          let plan : Option (List Elab.Stx × Elab.Stx) :=
+            if Nat.lt 0 t then
+              .some (List.append baseBinders extracted, peeled.2)
+            else if Elab.stxIsArrowTy tyStx then .none
+            else .some (baseBinders, tyStx);
+          match plan with
+          | .none => .none
+          | .some bp =>
+            let binderList := bp.1;
+            let tyFinal := bp.2;
+            let m := List.length binderList;
+            if Nat.lt m n then .none
+            else
+              let moved := Elab.dropStxs (Nat.sub m n) binderList;
+              match Elab.defEqnsBindersTerms moved with
+              | .none => .none
+              | .some scrutinees =>
+                let matchStx := Elab.Stx.mkNode "term.match" [
+                  .atom 0 0 "match",
+                  Elab.Stx.mkNode "null" scrutinees,
+                  .atom 0 0 "with",
+                  Elab.Stx.mkNode "null" alts];
+                .some (Elab.Stx.mkNode "command.def" [
+                  .atom 0 0 "def",
+                  Elab.Stx.arg inner 1,
+                  univ,
+                  Elab.Stx.mkNode "null" binderList,
+                  Elab.Stx.mkNode "null" [.atom 0 0 ":", tyFinal],
+                  .atom 0 0 ":=",
+                  matchStx])
+
+/-- Elaborate a `partial (default := w) def` (including an equation definition translated
+to a `match` body) with a written type and witness in Wiz. An omitted witness is found by
+the Wiz-side witness search; recursive bodies stage the signature/witness before the body
+and fall back to the host for unsupported shapes. -/
+def Elab.elabSimplePartialOfDef (cmd inner : Elab.Stx) : Elab.HostM Bool :=
+  match Elab.SimpleDecl.ofStx inner with
+  | .none => .pure .false
+  | .some d =>
+    let opt := Elab.Stx.arg cmd 1;
+    let wStx := Elab.Stx.arg opt 3;
+    let autoWitness := Elab.Stx.isMissing wStx;
+    let valStxOpt := d.valStx;
+    Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
+      match valStxOpt with
+      | .none => .pure .false
+      | .some vStx =>
+        let wFallback := if autoWitness then Bool.false
+          else Bool.or (Elab.Stx.isOfKind wStx "term.nativeRefl")
+            (Bool.or (Elab.stxMentionsIdent d.name wStx)
+              (Elab.stxMentionsIdent fullName wStx));
+        let bodyNative := Elab.Stx.isOfKind vStx "term.nativeRefl";
+        let bodyRec := Bool.or (Elab.stxMentionsIdent d.name vStx)
+          (Elab.stxMentionsIdent fullName vStx);
+        if Bool.or wFallback bodyNative then .pure .false
+        else if Elab.Stx.isMissing d.tyStx then
+          Elab.reportErrorHandled "a partial definition needs a type"
+        else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+          match existing with
+          | .some _ =>
+            Elab.reportErrorHandled
+              (String.append "'" (String.append fullName "' has already been declared"))
+          | .none =>
+            Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+              Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
+                let typeStx := Elab.wrapBindersForall d.binders d.tyStx;
+                let bodyStx := Elab.wrapBindersFun d.binders vStx;
+                Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStx) (fun tr =>
+                  match tr with
+                  | .error msg =>
+                    Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                  | .ok ty =>
+                    if autoWitness then
+                      Elab.HostM.bind (Elab.partialWitnessFull d.binders d.tyStx) (fun wo =>
+                        match wo with
+                        | .some wFull =>
+                          if bodyRec then
+                            Elab.partialTryAutoWitnessStaged ctx fullName ty bodyStx wFull
+                          else Elab.partialTryAutoWitness ctx fullName ty bodyStx wFull
+                        | .none =>
+                          Elab.HostM.bind
+                            (Elab.partialWitnessFromTy ctx d.binders d.tyStx ty) (fun wo2 =>
+                              match wo2 with
+                              | .none => .pure .false
+                              | .some wFull2 =>
+                                if bodyRec then
+                                  Elab.partialTryAutoWitnessStaged ctx fullName ty bodyStx wFull2
+                                else Elab.partialTryAutoWitness ctx fullName ty bodyStx wFull2))
+                    else if bodyRec then
+                      Elab.partialWithStagedWitnessSyntax ctx fullName ty bodyStx wStx
+                    else
+                      Elab.partialWithWitnessSyntax ctx fullName ty bodyStx wStx)))))
+
+def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.partial") then .pure .false
+  else
+    let inner := Elab.Stx.arg cmd 2;
+    if Elab.Stx.isOfKind inner "command.def" then
+      Elab.elabSimplePartialOfDef cmd inner
+    else if Elab.Stx.isOfKind inner "command.defEqns" then
+      match Elab.defEqnsToDefStxCmd inner with
+      | .none => .pure .false
+      | .some defCmd => Elab.elabSimplePartialOfDef cmd defCmd
+    else .pure .false
 
 def Elab.elabSimpleDefEqns (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.HostM.bind (Elab.elabSimpleDefEqnsDirect cmd) (fun handled =>

@@ -6524,6 +6524,67 @@ def checkWizPrivateCoinductiveFields : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz private coinductive reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz private coinductive reader returned {v.tag?}")
 
+/-- Wiz translates partial equation definitions into staged `match` bodies, including
+recursive calls to the partial constant, and rolls back a bad equation body. -/
+def checkWizPartialEquationCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  a ← Elab.lookupOp \"Probe.count\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.pick\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.bad\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .some _ => Elab.HostM.pure 12\n" ++
+    "      | .none => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial equation source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "partial def Probe.count (n : Nat) : Nat\n  | .zero => 0\n  | .succ k => Nat.succ (Probe.count k)"
+  let c2 ← parse "partial def Probe.pick : Nat → Nat\n  | .zero => 7\n  | .succ k => Probe.pick k"
+  let c3 ← parse "partial def Probe.bad (n : Nat) : Nat\n  | .zero => 0\n  | .succ k => Probe.bad"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2) c3
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", _)] => pure ()
+      | _ => throw (IO.userError s!"unexpected partial equation messages: {repr hs.messages}")
+      for n in ["Probe.count", "Probe.pick"] do
+        match hs.base.globals.find? n with
+        | none => throw (IO.userError s!"partial equation {n} missing")
+        | some d =>
+          check d.witness.isSome s!"partial equation {n} has no witness"
+          check d.impl.isSome s!"partial equation {n} has no implementation"
+      check (!hs.base.globals.contains "Probe.bad") "bad partial equation left a declaration"
+    | .nat n => throw (IO.userError s!"wiz partial equation reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial equation reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -7099,7 +7160,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles recursive partial definitions with rollback", run := fun _ => checkWizRecursivePartial },
     { name := "(command state) Wiz handles mutual partial definitions with rollback", run := fun _ => checkWizMutualPartial },
     { name := "(command state) Wiz handles coinductive declarations", run := fun _ => checkWizCoinductiveCommand },
-    { name := "(command state) Wiz handles private coinductive fields", run := fun _ => checkWizPrivateCoinductiveFields }
+    { name := "(command state) Wiz handles private coinductive fields", run := fun _ => checkWizPrivateCoinductiveFields },
+    { name := "(command state) Wiz handles partial equation definitions", run := fun _ => checkWizPartialEquationCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup
