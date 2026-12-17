@@ -4433,6 +4433,19 @@ partial def Elab.partialWitnessGo (fuel : Nat) (tyStx : Elab.Stx) :
     if Elab.stxEq (Elab.Stx.arg tyStx 0) (Elab.Stx.arg tyStx 2) then
       .pure (.some (Elab.Stx.mkNode "term.rfl" [.atom 0 0 "rfl"]))
     else .pure .none
+  else if Elab.Stx.isOfKind tyStx "term.prod" then
+    let ta := Elab.Stx.arg tyStx 0;
+    let tb := Elab.Stx.arg tyStx 2;
+    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) ta) (fun waOpt =>
+      match waOpt with
+      | .none => .pure .none
+      | .some wa =>
+        Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) tb) (fun wbOpt =>
+          match wbOpt with
+          | .none => .pure .none
+          | .some wb => .pure (.some (Elab.Stx.mkNode "term.tuple"
+              [(.atom 0 0 "("), wa, (.atom 0 0 ","),
+               (Elab.Stx.mkNode "null" [wb]), (.atom 0 0 ")")]))))
   else match Elab.partialHeadName tyStx with
     | .none => .pure .none
     | .some raw =>
