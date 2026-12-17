@@ -4846,6 +4846,64 @@ def checkWizLocalInvalidCommands : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz local invalid reader returned {v.tag?} (expected Nat 1)")
 
+/-- Wiz handles `private mutual` inductive blocks and namespaced `private sealed`
+inductive declarations. -/
+def checkWizPrivateMutualAndNamespacedSealed : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private advanced source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let texts := [
+    "private mutual\n  inductive Probe.A where\n    | a\n  inductive Probe.B where\n    | b\nend",
+    "private sealed inductive Probe.W where\n  | mk : Probe.W"]
+  let cs ← texts.mapM parse
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in cs do
+    f := Wiz.apply code f c
+  let e := st.toCommandEnv
+  let base := { e with module := "PrivAdv", globals := { e.globals with module := "PrivAdv", namespacePrefix := "NS" } }
+  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .ok (v, hs) =>
+    match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+      let aName := "_private.PrivAdv._0.NS.Probe.A"
+      let bName := "_private.PrivAdv._0.NS.Probe.B"
+      check (hs.base.globals.contains aName) "private mutual inductive A missing"
+      check (hs.base.globals.contains bName) "private mutual inductive B missing"
+      checkEq (some "PrivAdv") hs.base.globals.privates[aName]?
+      checkEq (some "PrivAdv") hs.base.globals.privates[bName]?
+      let wName := "NS.Probe.W"
+      check (hs.base.globals.contains wName) "namespaced private sealed type missing"
+      checkEq (some "PrivAdv") hs.base.globals.privates[wName]?
+      checkEq (some "PrivAdv") hs.base.globals.privates["NS.Probe.W.seal✝"]?
+    | _ => throw (IO.userError s!"wiz private advanced reader returned {v.tag?} (expected Nat 1)")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -5394,7 +5452,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles namespaced private inductive", run := fun _ => checkWizNamespacedPrivateType },
     { name := "(command state) Wiz handles private class, coinductive and local instance", run := fun _ => checkWizPrivateClassCoinductiveAndLocalInstance },
     { name := "(command state) Wiz rejects imports inside private/local/sealed", run := fun _ => checkWizWrapperImportRejection },
-    { name := "(command state) Wiz rejects unsupported commands inside local", run := fun _ => checkWizLocalInvalidCommands }
+    { name := "(command state) Wiz rejects unsupported commands inside local", run := fun _ => checkWizLocalInvalidCommands },
+    { name := "(command state) Wiz handles private mutual and namespaced sealed", run := fun _ => checkWizPrivateMutualAndNamespacedSealed }
   ]
 
 builtin_initialize registerGroup tacticGroup
