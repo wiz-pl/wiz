@@ -5193,9 +5193,8 @@ def checkWizSimpleDuplicateErrors : IO Unit := do
       | _ => throw (IO.userError s!"unexpected messages: {repr hs.messages}")
     | _ => throw (IO.userError s!"wiz simple duplicate reader returned {v.tag?} (expected Nat 1)")
 
-/-- Wiz simple defs with `by` tactic bodies fall back to the host elaborator so side
-declarations and tactic diagnostics are handled identically. -/
-def checkWizSimpleDefByFallback : IO Unit := do
+/-- Wiz handles simple defs with `by` tactic bodies that produce no side declarations. -/
+def checkWizSimpleDefBy : IO Unit := do
   let src := "import Elab\n" ++
     "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
@@ -5224,15 +5223,15 @@ def checkWizSimpleDefByFallback : IO Unit := do
   let f := Wiz.run code [] (.global "reader")
   let f := Wiz.apply code f arg
   let base := st.toCommandEnv
-  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
-  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
   | .ok (v, hs) =>
     match v with
     | .nat 1 =>
       unless hs.messages.isEmpty do
         throw (IO.userError s!"unexpected messages: {repr hs.messages}")
-      check (hs.base.globals.contains "Probe.thm") "by-def fallback did not declare Probe.thm"
+      check (hs.base.globals.contains "Probe.thm") "by-tactic definition did not declare Probe.thm"
     | _ => throw (IO.userError s!"wiz simple by reader returned {v.tag?} (expected Nat 1)")
 
 /-- Wiz expands syntax-rule command macros itself: with host command/expansion
@@ -6400,7 +6399,7 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles private implemented_by attributes", run := fun _ => checkWizPrivateImplementedBy },
     { name := "(command state) Wiz simple defs record match_pattern candidates and fall back", run := fun _ => checkWizSimpleDefCandidatesAndFallbacks },
     { name := "(command state) Wiz reports simple def/axiom duplicates", run := fun _ => checkWizSimpleDuplicateErrors },
-    { name := "(command state) Wiz simple defs with by fall back to host", run := fun _ => checkWizSimpleDefByFallback },
+    { name := "(command state) Wiz handles simple defs with by tactics", run := fun _ => checkWizSimpleDefBy },
     { name := "(command state) Wiz expands syntax-rule command macros", run := fun _ => checkWizCommandMacroExpansion },
     { name := "(command state) Wiz handles c_struct commands", run := fun _ => checkWizCStructCommand },
     { name := "(command state) Wiz handles test DSL commands with runner off", run := fun _ => checkWizTestCommands },

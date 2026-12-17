@@ -2549,6 +2549,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 144 => some ("parseCommandsText", 2)
   | 145 => some ("declarePartialDef", 7)
   | 146 => some ("errorCount", 1)
+  | 147 => some ("elabTmChecked", 4)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2732,6 +2733,26 @@ def runSt (h : HostEnv R) (c : HostRef.CtxRef R) (x : ElabM R α) :
       | .trace _ text => some ("info", text)
       | _ => none
     .ok (a, { h with metaState := metaState, messages := List.append h.messages traces })
+
+/-- Run an `ElabM` action and return the side declarations it produced as well
+(`TacticM.define` values and tactic axioms). -/
+def runStSides (h : HostEnv R) (c : HostRef.CtxRef R) (x : ElabM R α) :
+    Except (ElabError R) (α × Array (Decl R) × HostEnv R) :=
+  let (res, infos) := runElabS h.base.globals x (levelParams := c.levels)
+    (macros := h.base.macros) (builtins := h.base.builtins)
+    (procMacros := h.base.procMacros) (tactics := h.base.tactics)
+    (termElabs := h.base.termElabs) (simpLemmas := h.base.simpLemmas)
+    (matchPats := h.base.matchPats) (metaCode := h.base.metaCode)
+    (classes := h.base.classes) (instances := h.base.instances)
+    (termInfo := h.base.termInfo) (metaState := h.metaState)
+  match res with
+  | .error e => .error e
+  | .ok (a, sides, metaState) =>
+    let traces := infos.toList.filterMap fun i =>
+      match i with
+      | .trace _ text => some ("info", text)
+      | _ => none
+    .ok (a, sides, { h with metaState := metaState, messages := List.append h.messages traces })
 
 /-- Whether a host reference's context identity is valid in `c` (0 = closed, usable in
 any context). -/
@@ -2944,6 +2965,33 @@ def elaborateAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) (s
   unless tmClosedIn c.levels tm do
     throw "elabTm: open metavariables or universe variables outside the context"
   pure (tm, h')
+
+/-- Elaborate `stx` against `ty`; `none` means side declarations were produced (the
+host fallback should handle the command), `some` carries the result or error. -/
+def elaborateAtChecked (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
+    (stx : Syntax) :
+    Except String (Option (HostRef.TmRef R × HostEnv R)) := do
+  unless ctxValid c ty.ctxId do
+    throw "elabTm: the type belongs to a different context"
+  unless tyClosedIn c.levels ty do
+    throw "elabTm: open metavariables or universe variables outside the context"
+  let (t, sides, h') ← match runStSides h c do
+    let tyVal ← evalIn c.ctx ty.term
+    let t ← Elab.check c.ctx stx tyVal
+    solveSortConstraints
+    let t ← zonk c.ctx.lvl t
+    ensureNoMVars t stx.info
+    pure t
+  with
+  | .error e => throw s!"elabTm: {e.msg}"
+  | .ok p => pure p
+  if !sides.isEmpty then pure none
+  else
+    let tm : HostRef.TmRef R :=
+      { term := t, ty := ty.term, sort? := ty.sort?.map concreteLevel, ctxId := c.id }
+    unless tmClosedIn c.levels tm do
+      throw "elabTm: open metavariables or universe variables outside the context"
+    pure (some (tm, h'))
 
 /-- Evaluate a fully elaborated term in its context (after checking it has the expected
 type) and return the updated HostM environment. -/
@@ -5330,6 +5378,23 @@ partial def runGo (cb : HostCallbacks R)
         let n := ctx.messages.foldl (fun n p => if p.1 == "error" then n + 1 else n) 0
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! (.nat n))
+      | 147 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        match elaborateAtChecked ctx c ty stx with
+        | .ok none =>
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+        | .ok (some (tm, ctx')) =>
+          let answer := Wiz.Elab.mkCon 1 [Wiz.Elab.mkCon 0 [encodeTm tm]]
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 3]! answer)
+        | .error e =>
+          let msg := stripErrorPrefix "elabTm: " e
+          let answer := Wiz.Elab.mkCon 1 [Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]]
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 3]! answer)
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
