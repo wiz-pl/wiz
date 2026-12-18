@@ -9797,6 +9797,36 @@ partial def Elab.inductiveValidateIndexBinders (ctx : Elab.Ctx)
               | .some ctx1 => Elab.inductiveValidateIndexBinders ctx1 rest)
           | _ => .pure .none))
 
+partial def Elab.inductiveExpandBinderNames (b : Elab.Stx)
+    (names : List Elab.Stx) : Option (List Elab.Stx) :=
+  match names with
+  | .nil => .some .nil
+  | .cons n rest =>
+    match Elab.renameBinderNameNode n with
+    | .none => .none
+    | .some nn =>
+      match Elab.renameBinderStx b nn with
+      | .none => .none
+      | .some b' =>
+        match Elab.inductiveExpandBinderNames b rest with
+        | .none => .none
+        | .some rs => .some (.cons b' rs)
+
+partial def Elab.inductiveExpandCtorBinders : List Elab.Stx →
+    Option (List Elab.Stx)
+  | .nil => .some .nil
+  | .cons b rest =>
+    if !(Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+        (Elab.Stx.isOfKind b "binder.implicit")) then .none
+    else if Elab.Stx.isMissing (Elab.Stx.arg (Elab.Stx.arg b 3) 1) then .none
+    else match Elab.inductiveExpandBinderNames b
+        (Elab.Stx.args (Elab.Stx.arg b 2)) with
+      | .none => .none
+      | .some bs =>
+        match Elab.inductiveExpandCtorBinders rest with
+        | .none => .none
+        | .some rs => .some (List.append bs rs)
+
 partial def Elab.inductiveFieldPlans (rawName fullName : String)
     (paramNames : List String) (nIndices : Nat) (binders : List Elab.Stx) :
     Option (List Elab.IndFieldPlan) :=
@@ -9881,7 +9911,7 @@ partial def Elab.inductiveCtorPlans (rawName fullName : String)
           let target := tp.2;
           if Text.String.contains name "." then .none
           else if Text.List.any (fun n => Text.String.eq n name) seen then .none
-          else match Elab.expandBinderList (Elab.Stx.args (Elab.Stx.arg c 3)) with
+          else match Elab.inductiveExpandCtorBinders (Elab.Stx.args (Elab.Stx.arg c 3)) with
           | .none => .none
           | .some bs =>
             match Elab.inductiveFieldPlans rawName fullName paramNames nIndices bs with
