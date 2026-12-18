@@ -9730,11 +9730,23 @@ partial def Elab.inductiveIndexBindersGo : List Elab.Stx → Nat → List Elab.S
     | .some p =>
       Elab.inductiveIndexBindersGo rest p.2 (List.append acc p.1)
 
+def Elab.inductiveLevelIsZero (l : Elab.Stx) : Bool :=
+  if Elab.Stx.isOfKind l "level.num" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg l 0) with
+    | .some v => Text.String.eq v "0"
+    | .none => .false
+  else .false
+
 partial def Elab.inductiveIndexSigGo (s : Elab.Stx) (idx : Nat)
     (acc : List Elab.Stx) : Option (List Elab.Stx × Elab.Stx × Nat) :=
   let s' := Elab.coindStripParen s;
   if Elab.Stx.isOfKind s' "term.type" then
-    if Elab.Stx.noArgs (Elab.Stx.arg s' 1) then .some (acc, s', idx) else .none
+    let lvlNode := Elab.Stx.arg s' 1;
+    if Elab.Stx.noArgs lvlNode then .some (acc, s', idx)
+    else match Elab.Stx.args lvlNode with
+      | .cons l .nil =>
+        if Elab.inductiveLevelIsZero l then .some (acc, s', idx) else .none
+      | _ => .none
   else if Elab.Stx.isOfKind s' "term.arrow" then
     let dom := Elab.Stx.arg s' 0;
     let cod := Elab.Stx.arg s' 2;
