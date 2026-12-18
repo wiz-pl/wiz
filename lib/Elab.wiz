@@ -10203,7 +10203,11 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
           let sigTy := Elab.Stx.arg sigNode 1;
           if Elab.Stx.isMissing sigTy then .none else .some sigTy;
       let ctorNodes := Elab.Stx.args (Elab.Stx.arg cmd 6);
-      let deriv := Elab.Stx.args (Elab.Stx.arg cmd 7);
+      let derivNode := Elab.Stx.arg cmd 7;
+      let derivClasses : List Elab.Stx :=
+        if Bool.or (Elab.Stx.noArgs derivNode) (Elab.Stx.isMissing derivNode) then .nil
+        else Elab.derivingIdentsList
+          (Elab.Stx.args (Elab.Stx.arg derivNode 1));
       if !(Text.List.isEmpty (Elab.structureUnivLevels univ)) then .pure .false
       else match sigTyOpt with
       | .none => .pure .false
@@ -10214,8 +10218,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
           let indexBinders := isig.1;
           let nIndices := List.length indexBinders;
           let indexed := Nat.lt 0 nIndices;
-          if !(Text.List.isEmpty deriv) then .pure .false
-          else match Elab.structureParamNamesGo binders with
+          match Elab.structureParamNamesGo binders with
           | .none => .pure .false
           | .some paramNames =>
             if !(Elab.coindNamesUnique .nil paramNames) then .pure .false
@@ -10291,19 +10294,23 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                       (Elab.addRecursorShapes fullName ctorNames shapes)
                                       (fun ok2 =>
                                       if !ok2 then .pure .false
-                                      else if !(Elab.inductiveHasPrivateCtor ctors) then
-                                        .pure .true
                                       else
-                                        let privNames := List.append
-                                          (Elab.inductiveRecursorNames fullName shapes)
-                                          (List.append
-                                            (Elab.inductivePrivateCtorNames fullName ctors)
-                                            (.cons (String.append fullName ".desc") .nil));
-                                        Elab.HostM.bind (Elab.markPrivateOnlyOp privNames)
-                                          (fun _ =>
+                                        let markPriv : Elab.HostM Unit :=
+                                          if !(Elab.inductiveHasPrivateCtor ctors) then
+                                            .pure ()
+                                          else
+                                            let privNames := List.append
+                                              (Elab.inductiveRecursorNames fullName shapes)
+                                              (List.append
+                                                (Elab.inductivePrivateCtorNames fullName ctors)
+                                                (.cons (String.append fullName ".desc") .nil));
                                             Elab.HostM.bind
-                                              (Elab.markOpaqueOp fullName)
-                                              (fun _ => .pure .true)))))))))))
+                                              (Elab.markPrivateOnlyOp privNames)
+                                              (fun _ => Elab.markOpaqueOp fullName);
+                                        Elab.HostM.bind markPriv (fun _ =>
+                                          Elab.HostM.bind
+                                            (Elab.elabDerivingClasses fullName derivClasses)
+                                            (fun _ => .pure .true)))))))))))
 
 partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (rawName : String) (paramNames : List String)
