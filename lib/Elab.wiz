@@ -8592,6 +8592,313 @@ inductive Elab.PartialStageResult where
   | failed
   | fallback
 
+partial def Elab.mutualLastGo (acc : String) (parts : List String) : String :=
+  match parts with
+  | .nil => acc
+  | .cons x rest => Elab.mutualLastGo x rest
+
+def Elab.mutualLastSegment (n : String) : String :=
+  match Text.String.splitOn n "." with
+  | .nil => n
+  | .cons x rest => Elab.mutualLastGo x rest
+
+partial def Elab.mutualFilterAtoms : List Elab.Stx → List Elab.Stx
+  | .nil => .nil
+  | .cons a rest =>
+    match a with
+    | .atom _ _ _ => Elab.mutualFilterAtoms rest
+    | _ => .cons a (Elab.mutualFilterAtoms rest)
+
+partial def Elab.mutualListGet (n : Nat) (xs : List Elab.Stx) : Option Elab.Stx :=
+  match xs with
+  | .nil => .none
+  | .cons x rest =>
+    if Nat.beq n 0 then .some x
+    else Elab.mutualListGet (Nat.sub n 1) rest
+
+mutual
+partial def Elab.mutualPatArgsInfo (args : List Elab.Stx) :
+    Elab.HostM (Option (List String)) :=
+  match args with
+  | .nil => .pure (.some .nil)
+  | .cons a rest =>
+    Elab.HostM.bind (Elab.mutualPatInfo a) (fun ao =>
+      match ao with
+      | .none => .pure .none
+      | .some info =>
+        Elab.HostM.bind (Elab.mutualPatArgsInfo rest) (fun ro =>
+          match ro with
+          | .none => .pure .none
+          | .some rs => .pure (.some (List.append info.2 rs))))
+
+partial def Elab.mutualPatInfo (s : Elab.Stx) :
+    Elab.HostM (Option (Bool × List String)) :=
+  if Elab.Stx.isOfKind s "term.paren" then
+    Elab.mutualPatInfo (Elab.Stx.arg s 1)
+  else if Elab.Stx.isOfKind s "term.hole" then
+    .pure (.some (.false, .nil))
+  else if Bool.or (Elab.Stx.isOfKind s "term.num")
+      (Elab.Stx.isOfKind s "term.str") then
+    .pure (.some (.true, .nil))
+  else if Elab.Stx.isOfKind s "term.dotIdent" then
+    .pure (.some (.true, .nil))
+  else if Elab.Stx.isOfKind s "term.ident" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
+    | .none => .pure .none
+    | .some raw =>
+      Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+        match resolved with
+        | .none => .pure (.some (.false, (.cons raw .nil)))
+        | .some n =>
+          Elab.HostM.bind (Elab.isConstructorOp n) (fun isC =>
+            if isC then .pure (.some (.true, .nil))
+            else .pure (.some (.false, (.cons raw .nil)))))
+  else if Elab.Stx.isOfKind s "term.app" then
+    let h := Elab.Stx.arg s 0;
+    let args := Elab.Stx.args (Elab.Stx.arg s 1);
+    let headCtor : Elab.HostM (Option Bool) :=
+      if Elab.Stx.isOfKind h "term.dotIdent" then .pure (.some .true)
+      else if Elab.Stx.isOfKind h "term.ident" then
+        match Elab.Stx.identNameOpt (Elab.Stx.arg h 0) with
+        | .none => .pure .none
+        | .some raw =>
+          Elab.HostM.bind (Elab.resolveNameOp raw) (fun resolved =>
+            match resolved with
+            | .none => .pure .none
+            | .some n =>
+              Elab.HostM.bind (Elab.isConstructorOp n) (fun isC =>
+                if isC then .pure (.some .true) else .pure .none))
+      else .pure .none;
+    Elab.HostM.bind headCtor (fun hopt =>
+      match hopt with
+      | .none => .pure .none
+      | .some _ =>
+        Elab.HostM.bind (Elab.mutualPatArgsInfo args) (fun varsOpt =>
+          match varsOpt with
+          | .none => .pure .none
+          | .some vars => .pure (.some (.true, vars))))
+  else .pure .none
+
+end
+
+partial def Elab.mutualAltBoundVars (small : List String) (alts : List Elab.Stx) :
+    Elab.HostM (Option (List String)) :=
+  match alts with
+  | .nil => .pure (.some small)
+  | .cons alt rest =>
+    let pats := Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg alt 1));
+    Elab.HostM.bind (Elab.mutualPatArgsInfo pats) (fun vo =>
+      match vo with
+      | .none => .pure .none
+      | .some vars =>
+        Elab.HostM.bind
+          (Elab.mutualAltBoundVars (List.append small vars) rest) (fun ro =>
+          match ro with
+          | .none => .pure .none
+          | .some rs => .pure (.some rs)))
+
+mutual
+partial def Elab.mutualSmallerChildren (small : List String) (cs : List Elab.Stx) :
+    Elab.HostM (Option (List String)) :=
+  match cs with
+  | .nil => .pure (.some small)
+  | .cons c rest =>
+    Elab.HostM.bind (Elab.mutualSmallerVars small c) (fun so =>
+      match so with
+      | .none => .pure .none
+      | .some small' => Elab.mutualSmallerChildren small' rest)
+
+partial def Elab.mutualSmallerVars (small : List String) (s : Elab.Stx) :
+    Elab.HostM (Option (List String)) :=
+  if Elab.Stx.isOfKind s "term.match" then
+    let scruts := Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg s 1));
+    let onSmall : Bool := match scruts with
+      | .cons sc .nil =>
+        if Elab.Stx.isOfKind sc "term.ident" then
+          match Elab.Stx.identNameOpt (Elab.Stx.arg sc 0) with
+          | .some n => Text.List.any (fun x => Text.String.eq x n) small
+          | .none => .false
+        else .false
+      | _ => .false;
+    let smallM : Elab.HostM (Option (List String)) :=
+      if !onSmall then .pure (.some small)
+      else Elab.mutualAltBoundVars small (Elab.Stx.args (Elab.Stx.arg s 3));
+    Elab.HostM.bind smallM (fun so =>
+      match so with
+      | .none => .pure .none
+      | .some small' =>
+        Elab.mutualSmallerChildren small' (Elab.Stx.args s))
+  else Elab.mutualSmallerChildren small (Elab.Stx.args s)
+
+end
+
+mutual
+partial def Elab.mutualCallsInList (group : List String) (cs : List Elab.Stx) :
+    Option (List (String × List Elab.Stx)) :=
+  match cs with
+  | .nil => .some .nil
+  | .cons c rest =>
+    match Elab.mutualCallsIn group c with
+    | .none => .none
+    | .some hs =>
+      match Elab.mutualCallsInList group rest with
+      | .none => .none
+      | .some rs => .some (List.append hs rs)
+
+partial def Elab.mutualCallsIn (group : List String) (s : Elab.Stx) :
+    Option (List (String × List Elab.Stx)) :=
+  let here : Option (List (String × List Elab.Stx)) :=
+    if Elab.Stx.isOfKind s "term.app" then
+      let h := Elab.Stx.arg s 0;
+      let args := Elab.Stx.args (Elab.Stx.arg s 1);
+      if Elab.Stx.isOfKind h "term.ident" then
+        match Elab.Stx.identNameOpt (Elab.Stx.arg h 0) with
+        | .none => .some .nil
+        | .some name =>
+          if Text.List.any (fun g => Text.String.eq g name) group then
+            .some (.cons (name, args) .nil)
+          else
+            let last := Elab.mutualLastSegment name;
+            if Text.List.any (fun g =>
+                Text.String.eq (Elab.mutualLastSegment g) last) group then .none
+            else .some .nil
+      else if Elab.Stx.isOfKind h "term.explicit" then
+        let inner := Elab.Stx.arg h 1;
+        if Elab.Stx.isOfKind inner "term.ident" then
+          match Elab.Stx.identNameOpt (Elab.Stx.arg inner 0) with
+          | .some name =>
+            if Text.List.any (fun g => Text.String.eq g name) group then .none
+            else .some .nil
+          | .none => .some .nil
+        else .some .nil
+      else .some .nil
+    else .some .nil;
+  match here with
+  | .none => .none
+  | .some hs =>
+    match Elab.mutualCallsInList group (Elab.Stx.args s) with
+    | .none => .none
+    | .some rest => .some (List.append hs rest)
+
+end
+
+partial def Elab.mutualBinderNameCount (binders : List Elab.Stx) : Nat :=
+  match binders with
+  | .nil => 0
+  | .cons b rest =>
+    Nat.add (List.length (Elab.Stx.args (Elab.Stx.arg b 2)))
+      (Elab.mutualBinderNameCount rest)
+
+partial def Elab.mutualClauseList (alts : List Elab.Stx) :
+    Option (List (Elab.Stx × Elab.Stx)) :=
+  match alts with
+  | .nil => .some .nil
+  | .cons a rest =>
+    if !(Elab.Stx.isOfKind a "match.alt") then .none
+    else
+      let pats := Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg a 1));
+      match pats with
+      | .cons p0 _ =>
+        match Elab.mutualClauseList rest with
+        | .none => .none
+        | .some cs => .some (.cons (p0, Elab.Stx.arg a 3) cs)
+      | .nil => .none
+
+partial def Elab.mutualMemberInfos (members : List Elab.Stx) :
+    Option (List (String × Nat × List (Elab.Stx × Elab.Stx))) :=
+  match members with
+  | .nil => .some .nil
+  | .cons d rest =>
+    if !(Elab.Stx.isOfKind d "command.defEqns") then .none
+    else match Elab.Stx.identNameOpt (Elab.Stx.arg d 1) with
+      | .none => .none
+      | .some name =>
+        let binders := Elab.Stx.args (Elab.Stx.arg d 3);
+        let mParams := Elab.mutualBinderNameCount binders;
+        let alts := Elab.Stx.args (Elab.Stx.arg d 5);
+        match Elab.mutualClauseList alts with
+        | .none => .none
+        | .some clauses =>
+          match Elab.mutualMemberInfos rest with
+          | .none => .none
+          | .some rs => .some (.cons (name, mParams, clauses) rs)
+
+partial def Elab.mutualGroupNames
+    (infos : List (String × Nat × List (Elab.Stx × Elab.Stx))) : List String :=
+  match infos with
+  | .nil => .nil
+  | .cons i rest => .cons i.1 (Elab.mutualGroupNames rest)
+
+partial def Elab.mutualMemberParams (name : String)
+    (infos : List (String × Nat × List (Elab.Stx × Elab.Stx))) : Option Nat :=
+  match infos with
+  | .nil => .none
+  | .cons i rest =>
+    if Text.String.eq i.1 name then .some i.2.1
+    else Elab.mutualMemberParams name rest
+
+partial def Elab.mutualCheckCalls
+    (infos : List (String × Nat × List (Elab.Stx × Elab.Stx)))
+    (small : List String) (calls : List (String × List Elab.Stx)) :
+    Elab.HostM Bool :=
+  match calls with
+  | .nil => .pure .true
+  | .cons call rest =>
+    match Elab.mutualMemberParams call.1 infos with
+    | .none => .pure .false
+    | .some mp =>
+      match Elab.mutualListGet mp call.2 with
+      | .none => .pure .false
+      | .some a0 =>
+        let a := if Elab.Stx.isOfKind a0 "term.paren" then Elab.Stx.arg a0 1 else a0;
+        if Elab.Stx.isOfKind a "term.ident" then
+          match Elab.Stx.identNameOpt (Elab.Stx.arg a 0) with
+          | .some n =>
+            if Text.List.any (fun x => Text.String.eq x n) small then
+              Elab.mutualCheckCalls infos small rest
+            else .pure .false
+          | .none => .pure .false
+        else .pure .false
+
+partial def Elab.mutualCheckClauses
+    (group : List String)
+    (infos : List (String × Nat × List (Elab.Stx × Elab.Stx)))
+    (clauses : List (Elab.Stx × Elab.Stx)) : Elab.HostM Bool :=
+  match clauses with
+  | .nil => .pure .true
+  | .cons cl rest =>
+    Elab.HostM.bind (Elab.mutualPatInfo cl.1) (fun po =>
+      match po with
+      | .none => .pure .false
+      | .some pi =>
+        if !pi.1 then .pure .false
+        else
+          Elab.HostM.bind (Elab.mutualSmallerVars pi.2 cl.2) (fun so =>
+            match so with
+            | .none => .pure .false
+            | .some small =>
+              match Elab.mutualCallsIn group cl.2 with
+              | .none => .pure .false
+              | .some calls =>
+                Elab.HostM.bind (Elab.mutualCheckCalls infos small calls) (fun ok =>
+                  if !ok then .pure .false
+                  else Elab.mutualCheckClauses group infos rest)))
+
+partial def Elab.mutualCheckInfosGo (group : List String)
+    (infos : List (String × Nat × List (Elab.Stx × Elab.Stx)))
+    (todo : List (String × Nat × List (Elab.Stx × Elab.Stx))) : Elab.HostM Bool :=
+  match todo with
+  | .nil => .pure .true
+  | .cons i rest =>
+    Elab.HostM.bind (Elab.mutualCheckClauses group infos i.2.2) (fun ok =>
+      if !ok then .pure .false
+      else Elab.mutualCheckInfosGo group infos rest)
+
+partial def Elab.mutualCheckInfos
+    (infos : List (String × Nat × List (Elab.Stx × Elab.Stx))) :
+    Elab.HostM Bool :=
+  Elab.mutualCheckInfosGo (Elab.mutualGroupNames infos) infos infos
+
 partial def Elab.mutualArrowCount (s : Elab.Stx) : Option Nat :=
   if Elab.Stx.isOfKind s "term.arrow" then
     let rest := Elab.Stx.arg s 2;
@@ -8792,40 +9099,47 @@ partial def Elab.elabSimpleMutualPartial (cmd : Elab.Stx) : Elab.HostM Bool :=
     let plain := Elab.mutualPlainMembers memberStxs;
     let possible := if Text.List.isEmpty plain then .false
       else Elab.mutualPlainApplicable plain;
-    let allowPlainEqns := !possible;
-    match Elab.parsePartialMemberPlans memberStxs .nil allowPlainEqns with
-    | .none => .pure .false
-    | .some plans =>
-      Elab.HostM.bind (Elab.qualifyPartialMembers plans .nil) (fun mo =>
-        match mo with
+    let validatedM : Elab.HostM Bool :=
+      if !possible then .pure .true
+      else match Elab.mutualMemberInfos plain with
         | .none => .pure .false
-        | .some members =>
-          let defaultsClean := Text.List.all (fun m =>
-            match m.defaultStx with
-            | .none => .true
-            | .some w => !(Text.List.any (fun q =>
-                Bool.or (Elab.stxMentionsIdent q.rawName w)
-                  (Elab.stxMentionsIdent q.fullName w)) members)) members;
-          if !defaultsClean then .pure .false
-          else Elab.HostM.bind Elab.saveStateOp (fun snap =>
-            Elab.HostM.bind (Elab.elabMutualSigs members) (fun sr =>
-              match sr with
-              | .fallback =>
-                Elab.HostM.bind (Elab.restoreStateOp snap)
-                  (fun _ => .pure .false)
-              | .failed =>
-                Elab.HostM.bind (Elab.restoreStateOp snap)
-                  (fun _ => .pure .true)
-              | .done =>
-                Elab.HostM.bind (Elab.elabMutualBodies members) (fun br =>
-                  match br with
-                  | .fallback =>
-                    Elab.HostM.bind (Elab.restoreStateOp snap)
-                      (fun _ => .pure .false)
-                  | .failed =>
-                    Elab.HostM.bind (Elab.restoreStateOp snap)
-                      (fun _ => .pure .true)
-                  | .done => .pure .true))))
+        | .some infos =>
+          Elab.HostM.bind (Elab.mutualCheckInfos infos) (fun ok => .pure ok);
+    Elab.HostM.bind validatedM (fun validated =>
+      if !validated then .pure .false
+      else match Elab.parsePartialMemberPlans memberStxs .nil .true with
+      | .none => .pure .false
+      | .some plans =>
+        Elab.HostM.bind (Elab.qualifyPartialMembers plans .nil) (fun mo =>
+          match mo with
+          | .none => .pure .false
+          | .some members =>
+            let defaultsClean := Text.List.all (fun m =>
+              match m.defaultStx with
+              | .none => .true
+              | .some w => !(Text.List.any (fun q =>
+                  Bool.or (Elab.stxMentionsIdent q.rawName w)
+                    (Elab.stxMentionsIdent q.fullName w)) members)) members;
+            if !defaultsClean then .pure .false
+            else Elab.HostM.bind Elab.saveStateOp (fun snap =>
+              Elab.HostM.bind (Elab.elabMutualSigs members) (fun sr =>
+                match sr with
+                | .fallback =>
+                  Elab.HostM.bind (Elab.restoreStateOp snap)
+                    (fun _ => .pure .false)
+                | .failed =>
+                  Elab.HostM.bind (Elab.restoreStateOp snap)
+                    (fun _ => .pure .true)
+                | .done =>
+                  Elab.HostM.bind (Elab.elabMutualBodies members) (fun br =>
+                    match br with
+                    | .fallback =>
+                      Elab.HostM.bind (Elab.restoreStateOp snap)
+                        (fun _ => .pure .false)
+                    | .failed =>
+                      Elab.HostM.bind (Elab.restoreStateOp snap)
+                        (fun _ => .pure .true)
+                    | .done => .pure .true)))))
 
 structure Elab.CoindFieldPlan where
   name : String
