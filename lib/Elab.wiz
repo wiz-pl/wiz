@@ -10194,8 +10194,7 @@ partial def Elab.inductiveIndexSigGo (s : Elab.Stx) (idx : Nat)
     let lvlNode := Elab.Stx.arg s' 1;
     if Elab.Stx.noArgs lvlNode then .some (acc, s', idx)
     else match Elab.Stx.args lvlNode with
-      | .cons l .nil =>
-        if Elab.inductiveLevelIsZero l then .some (acc, s', idx) else .none
+      | .cons _ .nil => .some (acc, s', idx)
       | _ => .none
   else if Elab.Stx.isOfKind s' "term.prop" then
     .some (acc, s', idx)
@@ -10289,6 +10288,33 @@ partial def Elab.inductiveIndexVarList : List Elab.Stx → List Elab.Stx
       | .none => Elab.inductiveIndexVarList rest
     | _ => Elab.inductiveIndexVarList rest
 
+def Elab.structureUnitStxAtLevel (lvl : Elab.Stx) : Elab.Stx :=
+  let succLvl := Elab.Stx.mkNode "level.add"
+    [lvl, .atom 0 0 "+", Elab.Stx.mkNode "num" [.atom 0 0 "1"]];
+  Elab.Stx.mkNode "term.identUniv" [
+    .ident 0 0 "Unit", .atom 0 0 ".{",
+    Elab.Stx.mkNode "null" [succLvl], .atom 0 0 "}"]
+
+partial def Elab.inductiveParamCtx (binders : List Elab.Stx)
+    (levels : List String) : Elab.HostM (Option Elab.Ctx) :=
+  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+    Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
+      Elab.structureParamCtxGo binders ctxL))
+
+partial def Elab.inductiveAllowedLevel (ctx : Elab.Ctx) (resultSig : Elab.Stx)
+    (prop : Bool) (levels : List String) : Elab.HostM (Option Elab.LevelView) :=
+  if Bool.or prop (Text.List.isEmpty levels) then
+    .pure (.some (.succ .zero))
+  else
+    Elab.HostM.bind (Elab.checkTypeResultOp ctx resultSig) (fun sres =>
+      match sres with
+      | .error _ => .pure .none
+      | .ok sigElab =>
+        Elab.HostM.bind (Elab.tySortLevelViewOp ctx sigElab) (fun svo =>
+          match svo with
+          | .none => .pure .none
+          | .some sv => .pure (.some (Elab.structureLevelViewPredBound sv))))
+
 partial def Elab.inductiveValidateIndexBinders (ctx : Elab.Ctx)
     (binders : List Elab.Stx) : Elab.HostM (Option Elab.Ctx) :=
   match binders with
@@ -10302,7 +10328,7 @@ partial def Elab.inductiveValidateIndexBinders (ctx : Elab.Ctx)
       | .ok ty =>
         Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
           match lo with
-          | .some (.succ .zero) =>
+          | .some (.succ _) =>
             Elab.HostM.bind (Elab.structureBindNames ctx names ty) (fun cOpt =>
               match cOpt with
               | .none => .pure .none
@@ -10520,32 +10546,41 @@ partial def Elab.inductiveCtorsClean (ctors : List Elab.IndCtorPlan) : Bool :=
       (Bool.and (Elab.inductiveCtorTargetClean c) (Elab.inductiveCtorsClean rest))
 
 partial def Elab.inductiveValidateFields (ctx : Elab.Ctx)
-    (fields : List Elab.IndFieldPlan) : Elab.HostM Bool :=
+    (allowed : Elab.LevelView) (fields : List Elab.IndFieldPlan) : Elab.HostM Bool :=
   match fields with
   | .nil => .pure .true
   | .cons f rest =>
-    if f.recursive then Elab.inductiveValidateFields ctx rest
+    if f.recursive then Elab.inductiveValidateFields ctx allowed rest
     else Elab.HostM.bind (Elab.checkTypeResultOp ctx f.ty) (fun tr =>
       match tr with
       | .error _ => .pure .false
       | .ok ty =>
         Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
           match lo with
-          | .some (.succ .zero) =>
-            Elab.HostM.bind (Elab.structureBindNames ctx (.cons f.name .nil) ty)
-              (fun cOpt =>
-              match cOpt with
-              | .none => .pure .false
-              | .some ctx1 => Elab.inductiveValidateFields ctx1 rest)
-          | _ => .pure .false))
+          | .some lv =>
+            if Elab.coindLevelViewEq lv allowed then
+              Elab.HostM.bind (Elab.structureBindNames ctx (.cons f.name .nil) ty)
+                (fun cOpt =>
+                match cOpt with
+                | .none => .pure .false
+                | .some ctx1 => Elab.inductiveValidateFields ctx1 allowed rest)
+            else .pure .false
+          | .none => .pure .false))
 
-partial def Elab.inductiveValidateCtors (ctx : Elab.Ctx)
-    (ctors : List Elab.IndCtorPlan) : Elab.HostM Bool :=
+partial def Elab.inductiveValidateCtorsWith (ctx : Elab.Ctx)
+    (allowed : Elab.LevelView) (ctors : List Elab.IndCtorPlan) : Elab.HostM Bool :=
   match ctors with
   | .nil => .pure .true
   | .cons c rest =>
-    Elab.HostM.bind (Elab.inductiveValidateFields ctx c.fields) (fun ok =>
-      if !ok then .pure .false else Elab.inductiveValidateCtors ctx rest)
+    Elab.HostM.bind (Elab.inductiveValidateFields ctx allowed c.fields) (fun ok =>
+      if !ok then .pure .false else Elab.inductiveValidateCtorsWith ctx allowed rest)
+
+partial def Elab.inductiveValidateCtors (ctx : Elab.Ctx) (resultSig : Elab.Stx)
+    (prop : Bool) (levels : List String) (ctors : List Elab.IndCtorPlan) : Elab.HostM Bool :=
+  Elab.HostM.bind (Elab.inductiveAllowedLevel ctx resultSig prop levels) (fun ao =>
+    match ao with
+    | .none => .pure .false
+    | .some allowed => Elab.inductiveValidateCtorsWith ctx allowed ctors)
 
 partial def Elab.inductiveDescBody (tailVal targetVal : Elab.Stx)
     (fields : List Elab.IndFieldPlan) : Elab.Stx :=
@@ -10589,12 +10624,18 @@ def Elab.inductiveDescTyStx (indexTy : Elab.Stx) (wrap : Bool) : Elab.Stx :=
     Elab.coindTermApp "Desc" [letStx]
 
 def Elab.inductiveDescExpr (tailVal : Elab.Stx)
-    (ctors : List Elab.IndCtorPlan) : Elab.Stx :=
+    (ctors : List Elab.IndCtorPlan) (tagLifted : Bool) : Elab.Stx :=
   let omega := Elab.Stx.mkNode "term.omega" [.atom 0 0 "ω"];
-  let tagEnum := Elab.inductiveEnumStx (Elab.inductiveCtorNames ctors);
+  let tagEnum0 := Elab.inductiveEnumStx (Elab.inductiveCtorNames ctors);
+  let tagEnum := if tagLifted then
+      Elab.coindTermApp "ULift" [tagEnum0]
+    else tagEnum0;
+  let scrutinee := if tagLifted then
+      Elab.coindTermApp "down" [Elab.structureTermIdent "t"]
+    else Elab.structureTermIdent "t";
   let ecase := Elab.Stx.mkNode "term.ecase" [
     .atom 0 0 "ecase",
-    Elab.structureTermIdent "t",
+    scrutinee,
     .atom 0 0 "[",
     Elab.Stx.mkNode "null" (Elab.inductiveDescBranches tailVal ctors),
     .atom 0 0 "]"];
@@ -10602,7 +10643,7 @@ def Elab.inductiveDescExpr (tailVal : Elab.Stx)
 
 partial def Elab.inductiveCtorCmds (univ : Elab.Stx) (rawName : String)
     (paramNames : List String) (implicitParams : List Elab.Stx)
-    (useRfl : Bool) (ctors : List Elab.IndCtorPlan) : List Elab.Stx :=
+    (useRfl : Bool) (tagLifted : Bool) (ctors : List Elab.IndCtorPlan) : List Elab.Stx :=
   match ctors with
   | .nil => .nil
   | .cons c rest =>
@@ -10612,8 +10653,11 @@ partial def Elab.inductiveCtorCmds (univ : Elab.Stx) (rawName : String)
       | .some rt => rt
       | .none => Elab.structureAppStx rawName paramNames;
     let fieldVals := Text.List.map (fun f => Elab.structureTermIdent f.name) c.fields;
-    let tagStx : Elab.Stx := Elab.Stx.mkNode "term.tag" [
+    let tagBase : Elab.Stx := Elab.Stx.mkNode "term.tag" [
       .atom 0 0 "'", .ident 0 0 c.name];
+    let tagStx : Elab.Stx := if tagLifted then
+        Elab.coindTermApp "up" [tagBase]
+      else tagBase;
     let proofStx := if useRfl then Elab.coindRflStx
       else Elab.structureUnitValStx;
     let items : List Elab.Stx := .cons tagStx (List.append fieldVals
@@ -10623,7 +10667,8 @@ partial def Elab.inductiveCtorCmds (univ : Elab.Stx) (rawName : String)
     let cmd : Elab.Stx := Elab.structureDefStx univ ctorFull
       (Elab.structureForallStx binders resTy)
       (Elab.structureFunStx binders conExpr);
-    .cons cmd (Elab.inductiveCtorCmds univ rawName paramNames implicitParams useRfl rest)
+    .cons cmd (Elab.inductiveCtorCmds univ rawName paramNames implicitParams
+      useRfl tagLifted rest)
 
 def Elab.recursorShapes (ctors : List String) (indexed : Bool) (prop : Bool) :
     List Elab.RecursorShape :=
@@ -10704,15 +10749,20 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         if Bool.or (Elab.Stx.noArgs derivNode) (Elab.Stx.isMissing derivNode) then .nil
         else Elab.derivingIdentsList
           (Elab.Stx.args (Elab.Stx.arg derivNode 1));
-      if !(Text.List.isEmpty (Elab.structureUnivLevels univ)) then .pure .false
-      else match sigTyOpt with
+      let levels := Elab.structureUnivLevels univ;
+      match sigTyOpt with
       | .none => .pure .false
       | .some sigTy =>
         match Elab.inductiveIndexSigGo sigTy 0 .nil with
         | .none => .pure .false
         | .some isig =>
           let indexBinders := isig.1;
-          let prop := Elab.Stx.isOfKind isig.2.1 "term.prop";
+          let resultSig := isig.2.1;
+          let prop := Elab.Stx.isOfKind resultSig "term.prop";
+          let tagLifted : Bool := if prop then .false
+            else match Elab.Stx.args (Elab.Stx.arg resultSig 1) with
+              | .cons lvl .nil => !(Elab.inductiveLevelIsZero lvl)
+              | _ => .false;
           let nIndices := List.length indexBinders;
           let indexed := Nat.lt 0 nIndices;
           match Elab.structureParamNamesGo binders with
@@ -10732,8 +10782,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                   match existing with
                   | .some _ => .pure .false
                   | .none =>
-                    Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
-                      Elab.HostM.bind (Elab.structureParamCtxGo binders ctx0)
+                    Elab.HostM.bind (Elab.inductiveParamCtx binders levels)
                         (fun pctxOpt =>
                         match pctxOpt with
                         | .none => .pure .false
@@ -10745,7 +10794,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                             | .none => .pure .false
                             | .some _ =>
                               Elab.HostM.bind
-                                (Elab.inductiveValidateCtors pctx ctors) (fun ok =>
+                                (Elab.inductiveValidateCtors pctx resultSig prop levels ctors) (fun ok =>
                                 if !ok then .pure .false
                                 else
                                   let usedNames := Elab.inductiveParamUsedNames
@@ -10753,7 +10802,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                   Elab.HostM.bind
                                     (Elab.structurePhantomDomains paramNames
                                       (Elab.inductiveUsedFields usedNames)
-                                      binders .nil) (fun phantomOpt =>
+                                      binders levels) (fun phantomOpt =>
                                     match phantomOpt with
                                     | .none => .pure .false
                                     | .some phantomDomains =>
@@ -10762,8 +10811,16 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     | .none => .nil;
                                   let allDomains := List.append sealDomains phantomDomains;
                                   let hasTail := !(Text.List.isEmpty allDomains);
+                                  let tailBase : Elab.Stx :=
+                                    if prop then Elab.structureUnitStx
+                                    else match Elab.Stx.args (Elab.Stx.arg resultSig 1) with
+                                      | .cons lvl .nil =>
+                                        if Elab.inductiveLevelIsZero lvl then
+                                          Elab.structureUnitStx
+                                        else Elab.structureUnitStxAtLevel lvl
+                                      | _ => Elab.structureUnitStx;
                                   let tailTy := Elab.structureWrapPhantomType
-                                    allDomains Elab.structureUnitStx;
+                                    allDomains tailBase;
                                   let tailVal := Elab.structureWrapPhantomVal
                                     allDomains Elab.structureUnitValStx;
                                   let implicitParams := Text.List.map
@@ -10778,7 +10835,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                       (Elab.inductiveDescTyStx indexTy
                                         (Bool.or indexed hasTail)))
                                     (Elab.structureFunStx binders
-                                      (Elab.inductiveDescExpr tailVal ctors));
+                                      (Elab.inductiveDescExpr tailVal ctors tagLifted));
                                   let indexVars := Elab.inductiveIndexValStxWithTail
                                     tailVal (Elab.inductiveIndexVarList indexBinders);
                                   let typeBody := Elab.structureFunStx indexBinders
@@ -10788,7 +10845,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     (Elab.structureFunStx binders typeBody);
                                   let ctorCmds := Elab.inductiveCtorCmds univ rawName
                                     paramNames implicitParams
-                                    (Bool.or (Nat.lt 0 nIndices) hasTail) ctors;
+                                    (Bool.or (Nat.lt 0 nIndices) hasTail) tagLifted ctors;
                                   let cmds : List Elab.Stx :=
                                     .cons descCmd (.cons typeCmd ctorCmds);
                                   let ctorNames := Elab.inductiveCtorNames ctors;
@@ -10814,7 +10871,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                         Elab.HostM.bind markPriv (fun _ =>
                                           Elab.HostM.bind
                                             (Elab.elabDerivingClasses fullName derivClasses)
-                                            (fun _ => .pure .true))))))))))))
+                                            (fun _ => .pure .true)))))))))))
 
 partial def Elab.mutualRunIndCmds (cmds : List Elab.Stx) : Elab.HostM Unit :=
   match cmds with

@@ -186,7 +186,7 @@ This is the `Desc`/`μ`/`ν`/`con`/… table, not the data-primitive *spellings*
 `builtins` (`builtin unit := …`, B1; see `mkStringLit` and the ident case of `infer`). -/
 def builtinNames : List Name :=
   ["Desc", "Desc.ret", "Desc.arg", "Desc.rec", "Desc.hrec", "Desc.elim", "Desc.interp", "Desc.All",
-   "μ", "ν", "con", "ind", "out", "coit", "cocon", "scofix"]
+   "μ", "ν", "con", "ind", "out", "coit", "cocon", "scofix", "ULift", "up", "down"]
 
 /-- `f a₁ … aₙ` where `f` is an unshadowed built-in name. -/
 def builtinApp? (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Option (Name × Array Syntax)) := do
@@ -1998,6 +1998,11 @@ partial def checkData? (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) :
     unifyLevel lH (.succ l)
     let jTy : VTy R := ctx.sortVal g (.pi "h" .default (.qlit w) (← evalIn ctx H') (.mk ctx.env (quote g (ctx.lvl + 1) I)) ⟨.succ l, .succ l⟩)
     return some (.dhrec (← check ctx qs .qty) H' (← check ctx j jTy) (← check ctx D (.desc l I)))
+  | "ULift", #[A], .sort l =>
+    let (A', k) ← checkType ctx A
+    return some (.ulift k l A')
+  | "up", #[a], .ulift _ _ A =>
+    return some (.up (← check ctx a A))
   | "μ", #[D, i], .sort lvl =>
     if !lvl.isZero then return none
     else
@@ -2101,6 +2106,11 @@ partial def inferData? (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Option (Term
     let vP ← evalIn ctx P'
     let m' ← check ctx m (indMethodTy g l v I D vP w prop)
     return some (.ind l (q I) (q D) v P' m' (q i) x' prop, vApp g (vApp g vP i) (← evalIn ctx x'))
+  | "down", #[t] =>
+    let (t', ty) ← infer ctx t
+    match ← force ty with
+    | .ulift _ _ A => return some (.down t', A)
+    | _ => throwAt ctx.info "down expects a value of a lifted type (ULift)"
   | "out", #[x] =>
     let (x', xty) ← infer ctx x
     let .nu l I D i s _ ← force xty | throwAt ctx.info s!"out expects a coinductive value, got {← showVal ctx xty}"
