@@ -2565,6 +2565,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 155 => some ("lookupCandidates", 2)
   | 156 => some ("tySigmaView", 3)
   | 157 => some ("registerCoinductive", 4)
+  | 158 => some ("addRecursor", 8)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -3728,6 +3729,10 @@ private def deriveNominalHint (name : String) (us : List Level) : Nat → Term R
     .nu l I D i s (some (name, us, telescopeTermVars d))
   | _, t => t
 
+private partial def declBodyAfterLams : Nat → Term R → Term R
+  | d, .lam _ b => declBodyAfterLams (d + 1) b
+  | _, t => t
+
 /-- Add a Wiz-constructed closed core declaration (`declareAxiom`/`declareDef`) to the
 HostM environment's persistent command environment. The declaration's term context must
 have no local binders; its `levels` become the declaration's universe parameters. -/
@@ -3748,8 +3753,13 @@ def declareClosed (h : HostEnv R) (c : HostRef.CtxRef R) (name : String)
         throw s!"{what}: open metavariables or universe variables outside the context"
       pure (some (deriveNominalHint name (c.levels.map Level.param) 0 val.term))
     | none => pure none
+  let inline := match valTerm with
+    | some v => match declBodyAfterLams 0 v with
+      | .con _ | .cocon _ => true
+      | _ => false
+    | none => false
   let d : Decl R := { name, levelParams := c.levels, type := ty.term, value := valTerm,
-                      typeWritten := typeWritten }
+                      typeWritten := typeWritten, inline := inline }
   match addDeclSorted h.base.globals d with
   | .error e => throw s!"{what}: {kernelRejected name e}"
   | .ok g' => pure { h with base := { h.base with globals := g' } }
@@ -5705,6 +5715,24 @@ partial def runGo (cb : HostCallbacks R)
             coinductives := ctx.base.coinductives ++ [(name, names.zip recs)] }
           runGo cb { ctx with base := base } code formats source mode frames
             (apply code fs[modeOff + 3]! (Wiz.Elab.mkCon 0 []))
+      | 158 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let ctors ← decodeStringListVal fs[modeOff + 1]!
+        let withIH ← decodeBoolArg fs[modeOff + 2]!
+        let sized ← decodeBoolArg fs[modeOff + 3]!
+        let nondep ← decodeBoolArg fs[modeOff + 4]!
+        let additive ← decodeBoolArg fs[modeOff + 5]!
+        let linear ← decodeBoolArg fs[modeOff + 6]!
+        let (err?, g') : Option String × Globals R :=
+          match mkRecursor ctx.base.globals name ctors withIH sized nondep additive linear with
+          | .error msg => (some msg, ctx.base.globals)
+          | .ok d =>
+            match addDeclSorted ctx.base.globals d with
+            | .error e => (some s!"kernel rejected {d.name}: {kernelRejected d.name e}", ctx.base.globals)
+            | .ok g1 => (none, g1)
+        let base := { ctx.base with globals := g' }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 7]! (encodeOptString err?))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

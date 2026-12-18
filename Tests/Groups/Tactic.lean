@@ -7012,6 +7012,82 @@ def checkWizMutualAsPattern : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mutual as-pattern reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mutual as-pattern reader returned {v.tag?}")
 
+/-- Wiz elaborates a simple recursive inductive declaration (`Nat`-like), generates its
+description, type, constructors, and all recursors without host command callbacks. -/
+def checkWizInductiveCommand : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  a ← Elab.lookupOp \"Probe.N\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.N.desc\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.N.zero\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.N.succ\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.N.casesOn\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.N.rec\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.N.scasesOn\";\n" ++
+    "  h ← Elab.lookupOp \"Probe.N.casesOnA\";\n" ++
+    "  i ← Elab.lookupOp \"Probe.N.casesOn1\";\n" ++
+    "  j ← Elab.lookupOp \"Probe.isZero\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => match h with\n" ++
+    "                | .none => Elab.HostM.pure 17\n" ++
+    "                | .some _ => match i with\n" ++
+    "                  | .none => Elab.HostM.pure 18\n" ++
+    "                  | .some _ => match j with\n" ++
+    "                    | .none => Elab.HostM.pure 19\n" ++
+    "                    | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz inductive source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.N where\n  | zero\n  | succ (n : Probe.N)"
+  let c2 ← parse "def Probe.isZero (n : Probe.N) : Nat :=\n  match n with\n  | .zero => 1\n  | .succ _ => 0"
+  let c3 ← parse "#reduce Probe.isZero Probe.N.zero"
+  let c4 ← parse "#reduce Probe.isZero (Probe.N.succ Probe.N.zero)"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2) c3) c4
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.length == 2 do
+        throw (IO.userError s!"unexpected inductive messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz inductive reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz inductive reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -7596,7 +7672,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles plain mutual equation definitions", run := fun _ => checkWizMutualPlainEquations },
     { name := "(command state) Wiz handles structurally recursive mutual equations", run := fun _ => checkWizMutualStructuralEquations },
     { name := "(command state) Wiz finds partial witnesses from arrow-bound parameters", run := fun _ => checkWizPartialPiWitness },
-    { name := "(command state) Wiz handles structural mutual equations with as-patterns", run := fun _ => checkWizMutualAsPattern }
+    { name := "(command state) Wiz handles structural mutual equations with as-patterns", run := fun _ => checkWizMutualAsPattern },
+    { name := "(command state) Wiz handles simple inductive declarations", run := fun _ => checkWizInductiveCommand }
   ]
 
 builtin_initialize registerGroup tacticGroup
