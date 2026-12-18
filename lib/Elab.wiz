@@ -9226,10 +9226,13 @@ structure Elab.IndFieldPlan where
   ty : Elab.Stx
   qty : Elab.Stx
   recursive : Bool
+  recArgs : List Elab.Stx
 
 structure Elab.IndCtorPlan where
   name : String
   isPrivate : Bool
+  retTy : Option Elab.Stx
+  target : List Elab.Stx
   fields : List Elab.IndFieldPlan
 
 structure Elab.RecursorShape where
@@ -9687,8 +9690,115 @@ def Elab.inductiveBinderQty (b : Elab.Stx) : Option Elab.Stx :=
       | .atom _ _ v => if Text.String.eq v "ω" then .some omega else .none
       | _ => .none
 
+def Elab.inductiveExplicitBinder (name : String) (ty : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "binder.explicit" [
+    .atom 0 0 "(",
+    Elab.Stx.mkNode "null" [],
+    Elab.Stx.mkNode "null" [.ident 0 0 name],
+    Elab.Stx.mkNode "null" [.atom 0 0 ":", ty],
+    .atom 0 0 ")"]
+
+partial def Elab.inductiveIdxBindersForNames (names : List String) (k : Nat)
+    (ty : Elab.Stx) : List Elab.Stx × Nat :=
+  match names with
+  | .nil => (.nil, k)
+  | .cons n rest =>
+    let name := if Text.String.eq n "_" then
+      String.append "__ix" (Text.Nat.repr k) else n;
+    let tail := Elab.inductiveIdxBindersForNames rest (Nat.add k 1) ty;
+    (.cons (Elab.inductiveExplicitBinder name ty) tail.1, tail.2)
+
+def Elab.inductiveIndexBinderNames (b : Elab.Stx) (idx : Nat) :
+    Option (List Elab.Stx × Nat) :=
+  if !(Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+      (Elab.Stx.isOfKind b "binder.implicit")) then .none
+  else if !(Elab.Stx.noArgs (Elab.Stx.arg b 1)) then .none
+  else
+    let tyNode := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+    if Elab.Stx.isMissing tyNode then .none
+    else
+      let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
+      if Text.List.isEmpty names then .none
+      else .some (Elab.inductiveIdxBindersForNames names idx tyNode)
+
+partial def Elab.inductiveIndexBindersGo : List Elab.Stx → Nat → List Elab.Stx →
+    Option (List Elab.Stx × Nat)
+  | .nil, idx, acc => .some (acc, idx)
+  | .cons b rest, idx, acc =>
+    match Elab.inductiveIndexBinderNames b idx with
+    | .none => .none
+    | .some p =>
+      Elab.inductiveIndexBindersGo rest p.2 (List.append acc p.1)
+
+partial def Elab.inductiveIndexSigGo (s : Elab.Stx) (idx : Nat)
+    (acc : List Elab.Stx) : Option (List Elab.Stx × Elab.Stx × Nat) :=
+  let s' := Elab.coindStripParen s;
+  if Elab.Stx.isOfKind s' "term.type" then
+    if Elab.Stx.noArgs (Elab.Stx.arg s' 1) then .some (acc, s', idx) else .none
+  else if Elab.Stx.isOfKind s' "term.arrow" then
+    let dom := Elab.Stx.arg s' 0;
+    let cod := Elab.Stx.arg s' 2;
+    let name := String.append "__ix" (Text.Nat.repr idx);
+    let b := Elab.inductiveExplicitBinder name dom;
+    Elab.inductiveIndexSigGo cod (Nat.add idx 1) (List.append acc (.cons b .nil))
+  else if Elab.Stx.isOfKind s' "term.depArrow" then
+    let b := Elab.Stx.arg s' 0;
+    let cod := Elab.Stx.arg s' 2;
+    match Elab.inductiveIndexBinderNames b idx with
+    | .none => .none
+    | .some p =>
+      Elab.inductiveIndexSigGo cod p.2 (List.append acc p.1)
+  else if Elab.Stx.isOfKind s' "term.forall" then
+    let bs := Elab.Stx.args (Elab.Stx.arg s' 1);
+    let cod := Elab.Stx.arg s' 3;
+    match Elab.inductiveIndexBindersGo bs idx acc with
+    | .none => .none
+    | .some p => Elab.inductiveIndexSigGo cod p.2 p.1
+  else .none
+
+partial def Elab.inductiveIndexTypeStx : List Elab.Stx → Elab.Stx
+  | .nil => Elab.structureUnitStx
+  | .cons b rest =>
+    Elab.Stx.mkNode "term.depSigma" [
+      b, .atom 0 0 "×", Elab.inductiveIndexTypeStx rest]
+
+def Elab.inductiveIndexValStx (items : List Elab.Stx) : Elab.Stx :=
+  if Text.List.isEmpty items then Elab.structureUnitValStx
+  else Elab.coindTupleStx (List.append items (.cons Elab.structureUnitValStx .nil))
+
+partial def Elab.inductiveIndexVarList : List Elab.Stx → List Elab.Stx
+  | .nil => .nil
+  | .cons b rest =>
+    match Elab.Stx.args (Elab.Stx.arg b 2) with
+    | .cons n .nil =>
+      match Elab.Stx.identNameOpt n with
+      | .some name => .cons (Elab.structureTermIdent name)
+          (Elab.inductiveIndexVarList rest)
+      | .none => Elab.inductiveIndexVarList rest
+    | _ => Elab.inductiveIndexVarList rest
+
+partial def Elab.inductiveValidateIndexBinders (ctx : Elab.Ctx)
+    (binders : List Elab.Stx) : Elab.HostM (Option Elab.Ctx) :=
+  match binders with
+  | .nil => .pure (.some ctx)
+  | .cons b rest =>
+    let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
+    let tyStx := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+    Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun tr =>
+      match tr with
+      | .error _ => .pure .none
+      | .ok ty =>
+        Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
+          match lo with
+          | .some (.succ .zero) =>
+            Elab.HostM.bind (Elab.structureBindNames ctx names ty) (fun cOpt =>
+              match cOpt with
+              | .none => .pure .none
+              | .some ctx1 => Elab.inductiveValidateIndexBinders ctx1 rest)
+          | _ => .pure .none))
+
 partial def Elab.inductiveFieldPlans (rawName fullName : String)
-    (paramNames : List String) (binders : List Elab.Stx) :
+    (paramNames : List String) (nIndices : Nat) (binders : List Elab.Stx) :
     Option (List Elab.IndFieldPlan) :=
   match binders with
   | .nil => .some .nil
@@ -9704,48 +9814,84 @@ partial def Elab.inductiveFieldPlans (rawName fullName : String)
       else if Elab.Stx.isMissing ty then .none
       else if Text.List.any (fun p => Text.String.eq p name) paramNames then .none
       else
-        let recOpt : Option Bool := match Elab.coindHeadApp ty with
+        let recArgsOpt : Option (Option (List Elab.Stx)) :=
+          match Elab.coindHeadApp ty with
           | .some h =>
             if Bool.or (Text.String.eq h.1 rawName) (Text.String.eq h.1 fullName) then
-              if Elab.coindArgsMatch h.2 paramNames then .some .true else .none
-            else .some .false
-          | .none => .some .false;
-        match recOpt with
+              if Nat.lt (List.length h.2) (List.length paramNames) then .none
+              else
+                let ps := Elab.takeStxs (List.length paramNames) h.2;
+                let idxArgs := Elab.dropStxs (List.length paramNames) h.2;
+                if Bool.and (Elab.coindArgsMatch ps paramNames)
+                    (Nat.beq (List.length idxArgs) nIndices)
+                then .some (.some idxArgs) else .none
+            else .some .none
+          | .none => .some .none;
+        match recArgsOpt with
         | .none => .none
-        | .some isRec =>
+        | .some ra =>
+          let isRec := match ra with | .some _ => Bool.true | .none => Bool.false;
+          let recArgs : List Elab.Stx := match ra with | .some xs => xs | .none => .nil;
           if Bool.and !isRec (Bool.or (Elab.stxMentionsIdent rawName ty)
               (Elab.stxMentionsIdent fullName ty)) then .none
-          else match Elab.inductiveFieldPlans rawName fullName paramNames rest with
+          else match Elab.inductiveFieldPlans rawName fullName paramNames nIndices rest with
             | .none => .none
             | .some fs => .some (.cons
-                (Elab.IndFieldPlan.mk name b ty qty isRec) fs)
+                (Elab.IndFieldPlan.mk name b ty qty isRec recArgs) fs)
     | _, _ => .none
 
 partial def Elab.inductiveCtorPlans (rawName fullName : String)
-    (paramNames : List String) (ctors : List Elab.Stx) (seen : List String) :
-    Option (List Elab.IndCtorPlan) :=
+    (paramNames : List String) (nIndices : Nat) (ctors : List Elab.Stx)
+    (seen : List String) : Option (List Elab.IndCtorPlan) :=
   match ctors with
   | .nil => .some .nil
   | .cons c rest =>
     if !(Elab.Stx.isOfKind c "inductive.ctor") then .none
-    else if !(Bool.or (Elab.Stx.noArgs (Elab.Stx.arg c 4))
-        (Elab.Stx.isMissing (Elab.Stx.arg c 4))) then .none
     else match Elab.Stx.identNameOpt (Elab.Stx.arg c 2) with
       | .none => .none
       | .some name =>
         let isPrivate := !(Text.List.isEmpty (Elab.Stx.args (Elab.Stx.arg c 1)));
-        if Text.String.contains name "." then .none
-        else if Text.List.any (fun n => Text.String.eq n name) seen then .none
-        else match Elab.expandBinderList (Elab.Stx.args (Elab.Stx.arg c 3)) with
-        | .none => .none
-        | .some bs =>
-          match Elab.inductiveFieldPlans rawName fullName paramNames bs with
-          | .none => .none
-          | .some fs =>
-            match Elab.inductiveCtorPlans rawName fullName paramNames rest
-                (.cons name seen) with
+        let retTyOpt : Option Elab.Stx :=
+          if Bool.or (Elab.Stx.noArgs (Elab.Stx.arg c 4))
+              (Elab.Stx.isMissing (Elab.Stx.arg c 4)) then .none
+          else
+            let rt := Elab.Stx.arg (Elab.Stx.arg c 4) 1;
+            if Elab.Stx.isMissing rt then .none else .some rt;
+        let targetOpt : Option (Option Elab.Stx × List Elab.Stx) :=
+          match retTyOpt with
+          | .some rt =>
+            match Elab.coindHeadApp rt with
             | .none => .none
-            | .some cs => .some (.cons (Elab.IndCtorPlan.mk name isPrivate fs) cs)
+            | .some h =>
+              if !(Bool.or (Text.String.eq h.1 rawName)
+                  (Text.String.eq h.1 fullName)) then .none
+              else if Nat.lt (List.length h.2) (List.length paramNames) then .none
+              else
+                let ps := Elab.takeStxs (List.length paramNames) h.2;
+                let idxArgs := Elab.dropStxs (List.length paramNames) h.2;
+                if Bool.and (Elab.coindArgsMatch ps paramNames)
+                    (Nat.beq (List.length idxArgs) nIndices)
+                then .some (.some rt, idxArgs) else .none
+          | .none =>
+            if Nat.beq nIndices 0 then .some (.none, .nil) else .none;
+        match targetOpt with
+        | .none => .none
+        | .some tp =>
+          let retTy := tp.1;
+          let target := tp.2;
+          if Text.String.contains name "." then .none
+          else if Text.List.any (fun n => Text.String.eq n name) seen then .none
+          else match Elab.expandBinderList (Elab.Stx.args (Elab.Stx.arg c 3)) with
+          | .none => .none
+          | .some bs =>
+            match Elab.inductiveFieldPlans rawName fullName paramNames nIndices bs with
+            | .none => .none
+            | .some fs =>
+              match Elab.inductiveCtorPlans rawName fullName paramNames nIndices rest
+                  (.cons name seen) with
+              | .none => .none
+              | .some cs => .some (.cons
+                  (Elab.IndCtorPlan.mk name isPrivate retTy target fs) cs)
 
 partial def Elab.inductiveCtorNames (ctors : List Elab.IndCtorPlan) : List String :=
   match ctors with
@@ -9757,11 +9903,25 @@ partial def Elab.inductiveFieldsIndependent (fields : List Elab.IndFieldPlan) : 
   Text.List.all (fun f =>
     !(Text.List.any (fun n => Elab.stxMentionsIdent n f.ty) names)) fields
 
+partial def Elab.inductiveRecFieldNames (fields : List Elab.IndFieldPlan) : List String :=
+  match fields with
+  | .nil => .nil
+  | .cons f rest =>
+    if f.recursive then
+      .cons f.name (Elab.inductiveRecFieldNames rest)
+    else Elab.inductiveRecFieldNames rest
+
+partial def Elab.inductiveCtorTargetClean (c : Elab.IndCtorPlan) : Bool :=
+  let recs := Elab.inductiveRecFieldNames c.fields;
+  Text.List.all (fun idx =>
+    Text.List.all (fun n => !(Elab.stxMentionsIdent n idx)) recs) c.target
+
 partial def Elab.inductiveCtorsClean (ctors : List Elab.IndCtorPlan) : Bool :=
   match ctors with
   | .nil => .true
   | .cons c rest =>
-    Bool.and (Elab.inductiveFieldsIndependent c.fields) (Elab.inductiveCtorsClean rest)
+    Bool.and (Elab.inductiveFieldsIndependent c.fields)
+      (Bool.and (Elab.inductiveCtorTargetClean c) (Elab.inductiveCtorsClean rest))
 
 partial def Elab.inductiveAllParamsUsed (paramNames : List String)
     (ctors : List Elab.IndCtorPlan) : Bool :=
@@ -9792,14 +9952,15 @@ partial def Elab.inductiveValidateCtors (ctx : Elab.Ctx)
     Elab.HostM.bind (Elab.inductiveValidateFields ctx c.fields) (fun ok =>
       if !ok then .pure .false else Elab.inductiveValidateCtors ctx rest)
 
-partial def Elab.inductiveDescBody (tailVal : Elab.Stx)
+partial def Elab.inductiveDescBody (targetVal : Elab.Stx)
     (fields : List Elab.IndFieldPlan) : Elab.Stx :=
   match fields with
-  | .nil => Elab.coindTermApp "Desc.ret" [tailVal]
+  | .nil => Elab.coindTermApp "Desc.ret" [targetVal]
   | .cons f rest =>
-    let inner := Elab.inductiveDescBody tailVal rest;
+    let inner := Elab.inductiveDescBody targetVal rest;
     if f.recursive then
-      Elab.coindTermApp "Desc.rec" [f.qty, tailVal, inner]
+      Elab.coindTermApp "Desc.rec" [
+        f.qty, Elab.inductiveIndexValStx f.recArgs, inner]
     else
       Elab.coindTermApp "Desc.arg" [f.qty, f.ty, Elab.coindFunOne f.name inner]
 
@@ -9809,52 +9970,76 @@ def Elab.inductiveEnumStx (names : List String) : Elab.Stx :=
     Elab.Stx.mkNode "null" (Text.List.map (fun n => .ident 0 0 n) names),
     .atom 0 0 "]"]
 
-partial def Elab.inductiveDescBranches (tailVal : Elab.Stx)
+partial def Elab.inductiveDescBranches
     (ctors : List Elab.IndCtorPlan) : List Elab.Stx :=
   match ctors with
   | .nil => .nil
-  | .cons c rest => .cons (Elab.inductiveDescBody tailVal c.fields)
-      (Elab.inductiveDescBranches tailVal rest)
+  | .cons c rest =>
+    let targetVal := Elab.inductiveIndexValStx c.target;
+    .cons (Elab.inductiveDescBody targetVal c.fields)
+      (Elab.inductiveDescBranches rest)
 
-def Elab.inductiveDescExpr (tailVal : Elab.Stx)
-    (ctors : List Elab.IndCtorPlan) : Elab.Stx :=
+def Elab.inductiveDescTyStx (indexTy : Elab.Stx) (indexed : Bool) : Elab.Stx :=
+  if !indexed then Elab.coindTermApp "Desc" [indexTy]
+  else
+    let letStx := Elab.Stx.mkNode "term.let" [
+      .atom 0 0 "let",
+      Elab.Stx.mkNode "null" [],
+      .ident 0 0 "__indexType",
+      Elab.Stx.mkNode "null" [.atom 0 0 ":", Elab.structureTypeStx],
+      .atom 0 0 ":=",
+      indexTy,
+      Elab.Stx.mkNode "null" [],
+      Elab.structureTermIdent "__indexType"];
+    Elab.coindTermApp "Desc" [letStx]
+
+def Elab.inductiveDescExpr (ctors : List Elab.IndCtorPlan) : Elab.Stx :=
   let omega := Elab.Stx.mkNode "term.omega" [.atom 0 0 "ω"];
   let tagEnum := Elab.inductiveEnumStx (Elab.inductiveCtorNames ctors);
   let ecase := Elab.Stx.mkNode "term.ecase" [
     .atom 0 0 "ecase",
     Elab.structureTermIdent "t",
     .atom 0 0 "[",
-    Elab.Stx.mkNode "null" (Elab.inductiveDescBranches tailVal ctors),
+    Elab.Stx.mkNode "null" (Elab.inductiveDescBranches ctors),
     .atom 0 0 "]"];
   Elab.coindTermApp "Desc.arg" [omega, tagEnum, Elab.coindFunOne "t" ecase]
 
 partial def Elab.inductiveCtorCmds (univ : Elab.Stx) (rawName : String)
     (paramNames : List String) (implicitParams : List Elab.Stx)
-    (ctors : List Elab.IndCtorPlan) : List Elab.Stx :=
+    (nIndices : Nat) (ctors : List Elab.IndCtorPlan) : List Elab.Stx :=
   match ctors with
   | .nil => .nil
   | .cons c rest =>
     let binders := List.append implicitParams
       (Text.List.map (fun f => f.binder) c.fields);
-    let resTy := Elab.structureAppStx rawName paramNames;
+    let resTy := match c.retTy with
+      | .some rt => rt
+      | .none => Elab.structureAppStx rawName paramNames;
     let fieldVals := Text.List.map (fun f => Elab.structureTermIdent f.name) c.fields;
     let tagStx : Elab.Stx := Elab.Stx.mkNode "term.tag" [
       .atom 0 0 "'", .ident 0 0 c.name];
+    let proofStx := if Nat.lt 0 nIndices then Elab.coindRflStx
+      else Elab.structureUnitValStx;
     let items : List Elab.Stx := .cons tagStx (List.append fieldVals
-      (.cons Elab.structureUnitValStx (.cons Elab.structureUnitValStx .nil)));
+      (.cons proofStx (.cons Elab.structureUnitValStx .nil)));
     let conExpr := Elab.coindTermApp "con" [Elab.coindTupleStx items];
     let cmd : Elab.Stx := Elab.structureDefStx univ (String.append rawName (String.append "." c.name))
       (Elab.structureForallStx binders resTy)
       (Elab.structureFunStx binders conExpr);
-    .cons cmd (Elab.inductiveCtorCmds univ rawName paramNames implicitParams rest)
+    .cons cmd (Elab.inductiveCtorCmds univ rawName paramNames implicitParams nIndices rest)
 
-def Elab.recursorShapes (ctors : List String) : List Elab.RecursorShape :=
+def Elab.recursorShapes (ctors : List String) (indexed : Bool) :
+    List Elab.RecursorShape :=
   let base : List Elab.RecursorShape :=
     .cons (Elab.RecursorShape.mk .false .false .false .false .false)
       (.cons (Elab.RecursorShape.mk .true .false .false .false .false)
         (.cons (Elab.RecursorShape.mk .false .true .false .false .false) .nil));
-  if Text.List.isEmpty ctors then base
-  else List.append base
+  let withIndexed := if indexed then List.append base
+      (.cons (Elab.RecursorShape.mk .false .false .true .false .false)
+        (.cons (Elab.RecursorShape.mk .true .false .true .false .false) .nil))
+    else base;
+  if Text.List.isEmpty ctors then withIndexed
+  else List.append withIndexed
     (.cons (Elab.RecursorShape.mk .false .false .false .true .false)
       (.cons (Elab.RecursorShape.mk .false .false .false .true .true) .nil))
 
@@ -9910,73 +10095,97 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       let univ := Elab.Stx.arg cmd 2;
       let binders := Elab.Stx.args (Elab.Stx.arg cmd 3);
       let sigNode := Elab.Stx.arg cmd 4;
-      let sigOk : Bool := if Elab.Stx.noArgs sigNode then .true
+      let sigTyOpt : Option Elab.Stx :=
+        if Elab.Stx.noArgs sigNode then .some Elab.structureTypeStx
         else
           let sigTy := Elab.Stx.arg sigNode 1;
-          Bool.and (Elab.Stx.isOfKind sigTy "term.type")
-            (Elab.Stx.noArgs (Elab.Stx.arg sigTy 1));
+          if Elab.Stx.isMissing sigTy then .none else .some sigTy;
       let ctorNodes := Elab.Stx.args (Elab.Stx.arg cmd 6);
       let deriv := Elab.Stx.args (Elab.Stx.arg cmd 7);
       if !(Text.List.isEmpty (Elab.structureUnivLevels univ)) then .pure .false
-      else if !sigOk then .pure .false
-      else if !(Text.List.isEmpty deriv) then .pure .false
-      else match Elab.structureParamNamesGo binders with
+      else match sigTyOpt with
       | .none => .pure .false
-      | .some paramNames =>
-        if !(Elab.coindNamesUnique .nil paramNames) then .pure .false
-        else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
-          match Elab.inductiveCtorPlans rawName fullName paramNames ctorNodes .nil with
+      | .some sigTy =>
+        match Elab.inductiveIndexSigGo sigTy 0 .nil with
+        | .none => .pure .false
+        | .some isig =>
+          let indexBinders := isig.1;
+          let nIndices := List.length indexBinders;
+          let indexed := Nat.lt 0 nIndices;
+          if !(Text.List.isEmpty deriv) then .pure .false
+          else match Elab.structureParamNamesGo binders with
           | .none => .pure .false
-          | .some ctors =>
-            if !(Elab.inductiveCtorsClean ctors) then .pure .false
-            else if !(Elab.inductiveAllParamsUsed paramNames ctors) then .pure .false
-            else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
-              match existing with
-              | .some _ => .pure .false
-              | .none =>
-                Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
-                  Elab.HostM.bind (Elab.structureParamCtxGo binders ctx0) (fun pctxOpt =>
-                    match pctxOpt with
-                    | .none => .pure .false
-                    | .some pctx =>
-                      Elab.HostM.bind (Elab.inductiveValidateCtors pctx ctors) (fun ok =>
-                        if !ok then .pure .false
-                        else
-                          let implicitParams := Text.List.map Elab.structureImplicitBinder binders;
-                          let tailVal := Elab.structureUnitValStx;
-                          let descApp := Elab.structureAppStx
-                            (String.append rawName ".desc") paramNames;
-                          let descCmd := Elab.structureDefStx univ
-                            (String.append rawName ".desc")
-                            (Elab.structureForallStx binders
-                              (Elab.coindTermApp "Desc" [Elab.structureUnitStx]))
-                            (Elab.structureFunStx binders
-                              (Elab.inductiveDescExpr tailVal ctors));
-                          let typeCmd := Elab.structureDefStx univ rawName
-                            (Elab.structureForallStx binders Elab.structureTypeStx)
-                            (Elab.structureFunStx binders
-                              (Elab.coindTermApp "μ" [descApp, tailVal]));
-                          let ctorCmds := Elab.inductiveCtorCmds univ rawName paramNames
-                            implicitParams ctors;
-                          let cmds : List Elab.Stx := .cons descCmd (.cons typeCmd ctorCmds);
-                          let ctorNames := Elab.inductiveCtorNames ctors;
-                          let shapes := Elab.recursorShapes ctorNames;
-                          Elab.HostM.bind (Elab.coindRunCmds cmds) (fun _ =>
-                            Elab.HostM.bind
-                              (Elab.addRecursorShapes fullName ctorNames shapes) (fun ok =>
-                              if !ok then .pure .false
-                              else if !(Elab.inductiveHasPrivateCtor ctors) then .pure .true
-                              else
-                                let privNames := List.append
-                                  (Elab.inductiveRecursorNames fullName shapes)
-                                  (List.append
-                                    (Elab.inductivePrivateCtorNames fullName ctors)
-                                    (.cons (String.append fullName ".desc") .nil));
-                                Elab.HostM.bind (Elab.markPrivateOnlyOp privNames)
-                                  (fun _ =>
-                                    Elab.HostM.bind (Elab.markOpaqueOp fullName)
-                                      (fun _ => .pure .true)))))))))
-
+          | .some paramNames =>
+            if !(Elab.coindNamesUnique .nil paramNames) then .pure .false
+            else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+              match Elab.inductiveCtorPlans rawName fullName paramNames nIndices
+                  ctorNodes .nil with
+              | .none => .pure .false
+              | .some ctors =>
+                if !(Elab.inductiveCtorsClean ctors) then .pure .false
+                else if !(Elab.inductiveAllParamsUsed paramNames ctors) then .pure .false
+                else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+                  match existing with
+                  | .some _ => .pure .false
+                  | .none =>
+                    Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                      Elab.HostM.bind (Elab.structureParamCtxGo binders ctx0)
+                        (fun pctxOpt =>
+                        match pctxOpt with
+                        | .none => .pure .false
+                        | .some pctx =>
+                          Elab.HostM.bind
+                            (Elab.inductiveValidateIndexBinders pctx indexBinders)
+                            (fun ictxOpt =>
+                            match ictxOpt with
+                            | .none => .pure .false
+                            | .some _ =>
+                              Elab.HostM.bind
+                                (Elab.inductiveValidateCtors pctx ctors) (fun ok =>
+                                if !ok then .pure .false
+                                else
+                                  let implicitParams := Text.List.map
+                                    Elab.structureImplicitBinder binders;
+                                  let indexTy := Elab.inductiveIndexTypeStx indexBinders;
+                                  let descApp := Elab.structureAppStx
+                                    (String.append rawName ".desc") paramNames;
+                                  let descCmd := Elab.structureDefStx univ
+                                    (String.append rawName ".desc")
+                                    (Elab.structureForallStx binders
+                                      (Elab.inductiveDescTyStx indexTy indexed))
+                                    (Elab.structureFunStx binders
+                                      (Elab.inductiveDescExpr ctors));
+                                  let indexVars := Elab.inductiveIndexValStx
+                                    (Elab.inductiveIndexVarList indexBinders);
+                                  let typeBody := Elab.structureFunStx indexBinders
+                                    (Elab.coindTermApp "μ" [descApp, indexVars]);
+                                  let typeCmd := Elab.structureDefStx univ rawName
+                                    (Elab.structureForallStx binders sigTy)
+                                    (Elab.structureFunStx binders typeBody);
+                                  let ctorCmds := Elab.inductiveCtorCmds univ rawName
+                                    paramNames implicitParams nIndices ctors;
+                                  let cmds : List Elab.Stx :=
+                                    .cons descCmd (.cons typeCmd ctorCmds);
+                                  let ctorNames := Elab.inductiveCtorNames ctors;
+                                  let shapes := Elab.recursorShapes ctorNames indexed;
+                                  Elab.HostM.bind (Elab.coindRunCmds cmds) (fun _ =>
+                                    Elab.HostM.bind
+                                      (Elab.addRecursorShapes fullName ctorNames shapes)
+                                      (fun ok2 =>
+                                      if !ok2 then .pure .false
+                                      else if !(Elab.inductiveHasPrivateCtor ctors) then
+                                        .pure .true
+                                      else
+                                        let privNames := List.append
+                                          (Elab.inductiveRecursorNames fullName shapes)
+                                          (List.append
+                                            (Elab.inductivePrivateCtorNames fullName ctors)
+                                            (.cons (String.append fullName ".desc") .nil));
+                                        Elab.HostM.bind (Elab.markPrivateOnlyOp privNames)
+                                          (fun _ =>
+                                            Elab.HostM.bind
+                                              (Elab.markOpaqueOp fullName)
+                                              (fun _ => .pure .true))))))))))
 
 partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (rawName : String) (paramNames : List String)
