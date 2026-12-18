@@ -4764,7 +4764,9 @@ partial def Elab.partialWitnessGoNoHyp (fuel : Nat) (hyps : List (String × Elab
   else if Elab.Stx.isOfKind tyStx "term.arrow" then
     let dom := Elab.Stx.arg tyStx 0;
     let cod := Elab.Stx.arg tyStx 2;
-    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) hyps cod) (fun wo =>
+    Elab.HostM.bind
+      (Elab.partialWitnessGo (Nat.pred fuel)
+        (.cons ("__partialArg", dom) hyps) cod) (fun wo =>
       match wo with
       | .none => .pure .none
       | .some w => .pure (.some (Elab.Stx.mkNode "term.fun"
@@ -4773,7 +4775,10 @@ partial def Elab.partialWitnessGoNoHyp (fuel : Nat) (hyps : List (String × Elab
   else if Elab.Stx.isOfKind tyStx "term.depArrow" then
     let b := Elab.Stx.arg tyStx 0;
     let cod := Elab.Stx.arg tyStx 2;
-    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) hyps cod) (fun wo =>
+    let bHyps := Elab.partialBinderHypsList (.cons b .nil);
+    Elab.HostM.bind
+      (Elab.partialWitnessGo (Nat.pred fuel) (List.append bHyps hyps) cod)
+      (fun wo =>
       match wo with
       | .none => .pure .none
       | .some w => .pure (.some (Elab.Stx.mkNode "term.fun"
@@ -4781,7 +4786,10 @@ partial def Elab.partialWitnessGoNoHyp (fuel : Nat) (hyps : List (String × Elab
   else if Elab.Stx.isOfKind tyStx "term.forall" then
     let binders := Elab.Stx.arg tyStx 1;
     let cod := Elab.Stx.arg tyStx 3;
-    Elab.HostM.bind (Elab.partialWitnessGo (Nat.pred fuel) hyps cod) (fun wo =>
+    let bHyps := Elab.partialBinderHyps binders;
+    Elab.HostM.bind
+      (Elab.partialWitnessGo (Nat.pred fuel) (List.append bHyps hyps) cod)
+      (fun wo =>
       match wo with
       | .none => .pure .none
       | .some w => .pure (.some (Elab.wrapBindersFun binders w)))
