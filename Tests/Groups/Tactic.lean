@@ -7508,6 +7508,95 @@ def checkWizQuantityFieldInductive : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz quantity field reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz quantity field reader returned {v.tag?}")
 
+/-- Wiz elaborates inductives with unused parameters by emitting phantom tail domains
+(parameter itself for a type parameter, sigma equality for a value parameter), both
+unindexed and indexed. -/
+def checkWizPhantomParameterInductive : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  a ← Elab.lookupOp \"Probe.Ph\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.Ph.desc\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.Ph.mk\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.Tag\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.Tag.tag\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.PVec\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.PVec.desc\";\n" ++
+    "  h ← Elab.lookupOp \"Probe.PVec.mkp\";\n" ++
+    "  i ← Elab.lookupOp \"Probe.phNat\";\n" ++
+    "  j ← Elab.lookupOp \"Probe.phBool\";\n" ++
+    "  k ← Elab.lookupOp \"Probe.tag0\";\n" ++
+    "  l ← Elab.lookupOp \"Probe.pv\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => match h with\n" ++
+    "                | .none => Elab.HostM.pure 17\n" ++
+    "                | .some _ => match i with\n" ++
+    "                  | .none => Elab.HostM.pure 18\n" ++
+    "                  | .some _ => match j with\n" ++
+    "                    | .none => Elab.HostM.pure 19\n" ++
+    "                    | .some _ => match k with\n" ++
+    "                      | .none => Elab.HostM.pure 20\n" ++
+    "                      | .some _ => match l with\n" ++
+    "                        | .none => Elab.HostM.pure 21\n" ++
+    "                        | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz phantom inductive source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.Ph (A : Type) where\n  | mk"
+  let c2 ← parse "inductive Probe.Tag (n : Nat) where\n  | tag"
+  let c3 ← parse "inductive Probe.PVec (A : Type) (tag : Nat) : Bool → Type where\n  | mkp : Probe.PVec A tag .true"
+  let c4 ← parse "def Probe.phNat : Probe.Ph Nat := Probe.Ph.mk"
+  let c5 ← parse "def Probe.phBool : Probe.Ph Bool := Probe.Ph.mk"
+  let c6 ← parse "def Probe.tag0 : Probe.Tag 0 := Probe.Tag.tag"
+  let c7 ← parse "def Probe.pv : Probe.PVec Nat 0 .true := Probe.PVec.mkp"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2) c3) c4) c5) c6) c7
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected phantom inductive messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz phantom inductive reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz phantom inductive reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -8099,7 +8188,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles private inductive constructors", run := fun _ => checkWizPrivateInductiveConstructors },
     { name := "(command state) Wiz handles indexed inductive declarations", run := fun _ => checkWizIndexedInductiveCommand },
     { name := "(command state) Wiz handles dependent fields in indexed inductives", run := fun _ => checkWizDependentFieldInductive },
-    { name := "(command state) Wiz handles implicit and quantity field binders in inductives", run := fun _ => checkWizQuantityFieldInductive }
+    { name := "(command state) Wiz handles implicit and quantity field binders in inductives", run := fun _ => checkWizQuantityFieldInductive },
+    { name := "(command state) Wiz handles phantom parameters in inductives", run := fun _ => checkWizPhantomParameterInductive }
   ]
 
 builtin_initialize registerGroup tacticGroup
