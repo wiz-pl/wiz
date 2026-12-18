@@ -11482,7 +11482,8 @@ partial def Elab.copatternResultInfo (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
           | .some lv => .pure (.some (count, lv)))))
 
 partial def Elab.copatternFieldKindGo (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
-    (n : Nat) (T rawT : String) : Elab.HostM (Option (Bool × Bool)) :=
+    (n : Nat) (allowed : Elab.LevelView) (T rawT : String) :
+    Elab.HostM (Option (Bool × Bool)) :=
   match n with
   | .zero =>
     Elab.HostM.bind (Elab.tyHeadOp ctx ty) (fun head =>
@@ -11494,9 +11495,9 @@ partial def Elab.copatternFieldKindGo (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
         match lo with
         | .none => .pure .none
         | .some lv =>
-          let same := Elab.coindLevelViewEq lv (.succ .zero);
+          let same := Elab.coindLevelViewEq lv allowed;
           if same then .pure (.some (.false, .false))
-          else if Elab.inductiveLevelViewLE lv (.succ .zero) then
+          else if Elab.inductiveLevelViewLE lv allowed then
             .pure (.some (.false, .true))
           else .pure .none))
   | .succ k =>
@@ -11504,28 +11505,30 @@ partial def Elab.copatternFieldKindGo (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
       Elab.HostM.bind (Elab.tyPiViewOp ctx w) (fun pvOpt =>
         match pvOpt with
         | .none => .pure .none
-        | .some pv => Elab.copatternFieldKindGo pv.next pv.cod k T rawT))
+        | .some pv => Elab.copatternFieldKindGo pv.next pv.cod k allowed T rawT))
 
 partial def Elab.copatternObsKind (T rawT : String) (paramsCount : Nat)
-    (obs : String) : Elab.HostM (Option (Bool × Bool)) :=
+    (allowed : Elab.LevelView) (obs : String) :
+    Elab.HostM (Option (Bool × Bool)) :=
   Elab.HostM.bind (Elab.lookupDeclTermsOp (String.append T (String.append "." obs)))
     (fun dtOpt =>
     match dtOpt with
     | .none => .pure .none
     | .some dt =>
-      Elab.copatternFieldKindGo dt.ctx dt.ty (Nat.add paramsCount 1) T rawT)
+      Elab.copatternFieldKindGo dt.ctx dt.ty (Nat.add paramsCount 1) allowed T rawT)
 
 partial def Elab.copatternObsKinds (T rawT : String) (paramsCount : Nat)
-    (names : List String) :
+    (allowed : Elab.LevelView) (names : List String) :
     Elab.HostM (Option (List (String × Bool × Bool))) :=
   match names with
   | .nil => .pure (.some .nil)
   | .cons n rest =>
-    Elab.HostM.bind (Elab.copatternObsKind T rawT paramsCount n) (fun ko =>
+    Elab.HostM.bind (Elab.copatternObsKind T rawT paramsCount allowed n) (fun ko =>
       match ko with
       | .none => .pure .none
       | .some kb =>
-        Elab.HostM.bind (Elab.copatternObsKinds T rawT paramsCount rest) (fun ro =>
+        Elab.HostM.bind (Elab.copatternObsKinds T rawT paramsCount allowed rest)
+          (fun ro =>
           match ro with
           | .none => .pure .none
           | .some rs => .pure (.some (.cons (n, kb.1, kb.2) rs))))
@@ -11604,12 +11607,19 @@ def Elab.copatternBinderName (b : Elab.Stx) : String :=
 def Elab.copatternBinderType (b : Elab.Stx) : Elab.Stx :=
   Elab.Stx.arg (Elab.Stx.arg b 3) 1
 
-partial def Elab.copatternStateType (bs : List Elab.Stx) : Elab.Stx :=
+def Elab.copatternUnitAtLevel (lv : Elab.LevelView) : Elab.Stx :=
+  Elab.Stx.mkNode "term.identUniv" [
+    .ident 0 0 "Unit", .atom 0 0 ".{",
+    Elab.Stx.mkNode "null" [Elab.structureLevelViewToStx lv],
+    .atom 0 0 "}"]
+
+partial def Elab.copatternStateType (base : Elab.Stx) (bs : List Elab.Stx) :
+    Elab.Stx :=
   match bs with
-  | .nil => Elab.structureUnitStx
+  | .nil => base
   | .cons b rest =>
     Elab.Stx.mkNode "term.depSigma" [
-      b, .atom 0 0 "×", Elab.copatternStateType rest]
+      b, .atom 0 0 "×", Elab.copatternStateType base rest]
 
 partial def Elab.copatternStateLets (bs : List Elab.Stx) (stateVar : String)
     (idx : Nat) (body : Elab.Stx) : Elab.Stx :=
@@ -11663,10 +11673,8 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
                   match infoOpt with
                   | .none => .pure .false
                   | .some info =>
-                    if !(Elab.coindLevelViewEq info.2 (.succ (.succ .zero))) then
-                      .pure .false
-                    else
-                      Elab.HostM.bind
+                    let allowed := Elab.structureLevelViewPredBound info.2;
+                    Elab.HostM.bind
                         (Elab.lookupDeclTermsOp (String.append T ".mk"))
                         (fun dtOpt =>
                         match dtOpt with
@@ -11683,7 +11691,8 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
                               if !(Nat.beq (List.length order) (List.length altNames)) then
                                 .pure .false
                               else Elab.HostM.bind
-                                (Elab.copatternObsKinds T h.1 info.1 order) (fun ko =>
+                                (Elab.copatternObsKinds T h.1 info.1 allowed order)
+                                (fun ko =>
                                     match ko with
                                     | .none => .pure .false
                                     | .some kinds =>
@@ -11701,7 +11710,9 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
                                           let body := Elab.copatternStateLets
                                             explicitBinders "__cp_s" 0 payload;
                                           let Sfun := Elab.coindFunOne "__cp_i"
-                                            (Elab.copatternStateType explicitBinders);
+                                            (Elab.copatternStateType
+                                              (Elab.copatternUnitAtLevel allowed)
+                                              explicitBinders);
                                           let step := Elab.coindFunOne "__cp_i"
                                             (Elab.coindFunOne "__cp_s" body);
                                           let seed := if Text.List.isEmpty explicitBinders then
