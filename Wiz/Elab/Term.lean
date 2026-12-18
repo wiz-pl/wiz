@@ -4032,14 +4032,23 @@ partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) 
       if let some (ix, ty) := lookupLocal ctx x then
         record x ctx ty
         return (.var ix, ty)
-    -- a macro-scoped name that isn't a local refers to the global of its base name
+    -- A macro-scoped name that isn't a local refers to the global of its base name,
+    -- unless the exact scoped name itself is declared (generated terms such as a sealed
+    -- type's `T.seal✝` index tail). This mirrors the selfhost's `Scope.lookupV`.
+    let rawX := x
     let x := stripScope x
+    let exactX : Option Name ← if rawX == x then pure none
+      else match (← getGlobals).resolveName rawX with
+        | .ok n => pure (if (← getGlobals).decls.contains n then some n else none)
+        | .error _ => pure none
     -- (13t) this namespace's, this module's, and the open namespaces' declaration of the
     -- name (an ambiguity is an error naming both); (13b) a private one of this module
     -- resolves to its kernel name
-    let x ← match (← getGlobals).resolveName x with
-      | .ok x => pure x
-      | .error e => throwAt ctx.info e ErrorCode.ambiguousName
+    let x ← match exactX with
+      | some n => pure n
+      | none => match (← getGlobals).resolveName x with
+        | .ok x => pure x
+        | .error e => throwAt ctx.info e ErrorCode.ambiguousName
     match (← getGlobals).find? x with
     | some d =>
       -- (13b) a private name of another module

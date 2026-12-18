@@ -3153,6 +3153,7 @@ def Elab.qualifyDeclName (name : String) : Elab.HostM String :=
     else if Text.String.startsWith name "__root__." then
       .pure (Text.String.drop 9 name)
     else if Text.String.contains name "__root__" then .pure name
+    else if Text.String.startsWith name "_private." then .pure name
     else if Text.String.isEmpty p then .pure name
     else if Text.String.startsWith name (String.append p ".") then .pure name
     else if Text.String.eq name "main" then .pure name
@@ -9410,8 +9411,18 @@ def Elab.mutualFamilyName (names : List String) : String :=
   else String.append (Text.String.intercalate "." nsParts)
     (String.append "." stem)
 
+partial def Elab.mutualPrivateBase (n : String) : String :=
+  if Text.String.startsWith n "_private." then
+    match Text.String.splitOn n "._0." with
+    | .cons _ rest =>
+      match rest with
+      | .cons _ _ => Text.String.intercalate "._0." rest
+      | .nil => n
+    | .nil => n
+  else n
+
 def Elab.mutualTagOf (name : String) : String :=
-  Text.String.intercalate "_" (Text.String.splitOn name ".")
+  Text.String.intercalate "_" (Text.String.splitOn (Elab.mutualPrivateBase name) ".")
 
 partial def Elab.mutualParseMembers (mi : Nat) (commands : List Elab.Stx) :
     Option (List Elab.MutualIndMember) :=
@@ -9422,7 +9433,10 @@ partial def Elab.mutualParseMembers (mi : Nat) (commands : List Elab.Stx) :
     else if !(Elab.Stx.noArgs (Elab.Stx.arg d 2)) then .none
     else match Elab.Stx.identNameOpt (Elab.Stx.arg d 1) with
     | .none => .none
-    | .some name =>
+    | .some rawName =>
+      let name := match Text.String.stripPrefix rawName "__root__." with
+        | .some n => n
+        | .none => rawName;
       let sigOpt : Option Elab.Stx :=
         let sn := Elab.Stx.arg d 4;
         if Elab.Stx.noArgs sn then .none
@@ -10677,9 +10691,6 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
               Elab.HostM.bind
                 (Elab.lookupBuiltinOp (String.append "seal:" fullName))
                 (fun sealOpt =>
-              match sealOpt with
-              | .some _ => .pure .false
-              | .none =>
               match Elab.inductiveCtorPlans rawName fullName paramNames nIndices
                   ctorNodes .nil with
               | .none => .pure .false
@@ -10714,11 +10725,15 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     match phantomOpt with
                                     | .none => .pure .false
                                     | .some phantomDomains =>
-                                  let hasPhantom := !(Text.List.isEmpty phantomDomains);
+                                  let sealDomains : List Elab.Stx := match sealOpt with
+                                    | .some sn => .cons (Elab.structureTermIdent sn) .nil
+                                    | .none => .nil;
+                                  let allDomains := List.append sealDomains phantomDomains;
+                                  let hasTail := !(Text.List.isEmpty allDomains);
                                   let tailTy := Elab.structureWrapPhantomType
-                                    phantomDomains Elab.structureUnitStx;
+                                    allDomains Elab.structureUnitStx;
                                   let tailVal := Elab.structureWrapPhantomVal
-                                    phantomDomains Elab.structureUnitValStx;
+                                    allDomains Elab.structureUnitValStx;
                                   let implicitParams := Text.List.map
                                     Elab.structureImplicitBinder binders;
                                   let indexTy := Elab.inductiveIndexTypeStxWithTail
@@ -10729,7 +10744,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     (String.append rawName ".desc")
                                     (Elab.structureForallStx binders
                                       (Elab.inductiveDescTyStx indexTy
-                                        (Bool.or indexed hasPhantom)))
+                                        (Bool.or indexed hasTail)))
                                     (Elab.structureFunStx binders
                                       (Elab.inductiveDescExpr tailVal ctors));
                                   let indexVars := Elab.inductiveIndexValStxWithTail
@@ -10741,7 +10756,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     (Elab.structureFunStx binders typeBody);
                                   let ctorCmds := Elab.inductiveCtorCmds univ rawName
                                     paramNames implicitParams
-                                    (Bool.or (Nat.lt 0 nIndices) hasPhantom) ctors;
+                                    (Bool.or (Nat.lt 0 nIndices) hasTail) ctors;
                                   let cmds : List Elab.Stx :=
                                     .cons descCmd (.cons typeCmd ctorCmds);
                                   let ctorNames := Elab.inductiveCtorNames ctors;
@@ -10787,8 +10802,7 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
     | .some members =>
       let names := Text.List.map (fun m => m.name) members;
       let badName := Text.List.any (fun n =>
-        Bool.or (Text.String.contains n "__root__")
-          (Text.String.startsWith n "_private.")) names;
+        Text.String.contains n "__root__") names;
       if badName then .pure .false
       else if !(Elab.mutualNamesUnique .nil names) then .pure .false
       else

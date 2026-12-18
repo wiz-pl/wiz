@@ -4016,9 +4016,9 @@ def checkWizSealedCommand : IO Unit := do
   let f := Wiz.apply code f arg
   let e := st.toCommandEnv
   let base := { e with module := "SealMod", globals := { e.globals with module := "SealMod" } }
-  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
-  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
   | .ok (v, hs) =>
     match v with
     | .nat 1 =>
@@ -4026,6 +4026,7 @@ def checkWizSealedCommand : IO Unit := do
         throw (IO.userError s!"unexpected messages: {repr hs.messages}")
       let sealDecl := "Probe.Sealed.seal✝"
       check (hs.base.globals.contains "Probe.Sealed") "sealed type missing"
+      check (hs.base.globals.contains "Probe.Sealed.mk") "sealed constructor missing"
       check (hs.base.globals.contains sealDecl) "seal declaration missing"
       check (hs.base.builtins.contains ("seal:Probe.Sealed", sealDecl)) "seal builtin missing"
       check (hs.base.globals.builtinOf? "seal:Probe.Sealed" == some sealDecl) "globals seal builtin missing"
@@ -4505,9 +4506,9 @@ def checkWizPrivateSealed : IO Unit := do
   let f := Wiz.apply code f arg
   let e := st.toCommandEnv
   let base := { e with module := "PrivSeal", globals := { e.globals with module := "PrivSeal" } }
-  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
-  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
   | .ok (v, hs) =>
     match v with
     | .nat 1 =>
@@ -4897,9 +4898,9 @@ def checkWizPrivateMutualAndNamespacedSealed : IO Unit := do
     f := Wiz.apply code f c
   let e := st.toCommandEnv
   let base := { e with module := "PrivAdv", globals := { e.globals with module := "PrivAdv", namespacePrefix := "NS" } }
-  match Wiz.HostM.runHostMIn (R := ZeroOneMany) { base := base } code
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
-  | .error e => throw (IO.userError s!"runHostMIn: {e}")
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
   | .ok (v, hs) =>
     match v with
     | .nat 1 =>
