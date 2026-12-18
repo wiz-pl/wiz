@@ -10147,36 +10147,40 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                     match Elab.coindFieldPlans rawName fullName paramNames fields with
                     | .none => .pure .false
                     | .some plans =>
-                      Elab.HostM.bind
-                        (Elab.structurePhantomDomains paramNames fields binders levels)
-                        (fun phantomOpt =>
-                        match phantomOpt with
-                        | .none => .pure .false
-                        | .some phantomDomains =>
-                          let hasPhantom := !(Text.List.isEmpty phantomDomains);
-                          let tailVal := Elab.structureWrapPhantomVal phantomDomains
-                            Elab.structureUnitValStx;
-                          let fullIndexTy := Elab.structureWrapPhantomType phantomDomains indexTy;
-                          Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
-                            Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
-                            Elab.HostM.bind (Elab.structureParamCtxGo binders ctxL) (fun pctxOpt =>
-                              match pctxOpt with
-                              | .none => .pure .false
-                              | .some pctx =>
-                                Elab.HostM.bind (Elab.checkTypeResultOp pctx sigTy) (fun str =>
-                                  match str with
-                                  | .error _ => .pure .false
-                                  | .ok sigElab =>
-                                    Elab.HostM.bind (Elab.tySortLevelViewOp pctx sigElab) (fun svo =>
-                                      match svo with
+                      Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                        Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
+                        Elab.HostM.bind (Elab.structureParamCtxGo binders ctxL)
+                          (fun pctxOpt =>
+                          match pctxOpt with
+                          | .none => .pure .false
+                          | .some pctx =>
+                            Elab.HostM.bind (Elab.checkTypeResultOp pctx sigTy)
+                              (fun str =>
+                              match str with
+                              | .error _ => .pure .false
+                              | .ok sigElab =>
+                                Elab.HostM.bind (Elab.tySortLevelViewOp pctx sigElab)
+                                  (fun svo =>
+                                  match svo with
+                                  | .none => .pure .false
+                                  | .some sv =>
+                                    let allowed := Elab.structureLevelViewPredBound sv;
+                                    Elab.HostM.bind
+                                      (Elab.coindPreparePlans pctx allowed plans)
+                                      (fun po =>
+                                      match po with
                                       | .none => .pure .false
-                                      | .some sv =>
-                                        let allowed := Elab.structureLevelViewPredBound sv;
+                                      | .some plans =>
                                         Elab.HostM.bind
-                                          (Elab.coindPreparePlans pctx allowed plans) (fun po =>
-                                          match po with
+                                          (Elab.structurePhantomDomainsBounded paramNames
+                                            fields binders levels allowed) (fun phantomOpt =>
+                                          match phantomOpt with
                                           | .none => .pure .false
-                                          | .some plans =>
+                                          | .some phantomDomains =>
+                                            let hasPhantom := !(Text.List.isEmpty phantomDomains);
+                                            let tailVal := Elab.structureWrapPhantomVal phantomDomains
+                                              Elab.structureUnitValStx;
+                                            let fullIndexTy := Elab.structureWrapPhantomType phantomDomains indexTy;
                                             let implicitParams := Text.List.map Elab.structureImplicitBinder binders;
                                             let tApp := Elab.structureAppAtLevelsStx rawName levels paramNames;
                                             let descApp := Elab.structureAppAtLevelsStx
