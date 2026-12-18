@@ -11398,6 +11398,137 @@ partial def Elab.elabSimpleStructure (cmd : Elab.Stx) : Elab.HostM Bool :=
 partial def Elab.elabSimpleClass (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleTypeCommand .true cmd
 
+partial def Elab.stxFirstIdentNameList : List Elab.Stx → Option String
+  | .nil => .none
+  | .cons x xs =>
+    match x with
+    | .ident _ _ v => .some v
+    | .node _ _ _ as =>
+      match Elab.stxFirstIdentNameList (Elab.StxList.toList as) with
+      | .some n => .some n
+      | .none => Elab.stxFirstIdentNameList xs
+    | _ => Elab.stxFirstIdentNameList xs
+
+def Elab.stxFirstIdentName (s : Elab.Stx) : Option String :=
+  match s with
+  | .ident _ _ v => .some v
+  | .node _ _ _ as => Elab.stxFirstIdentNameList (Elab.StxList.toList as)
+  | _ => .none
+
+def Elab.copatternAltParts (alt : Elab.Stx) : Option (String × Elab.Stx) :=
+  if !(Elab.Stx.isOfKind alt "match.alt") then .none
+  else match Elab.defEqnsFilterAtoms (Elab.Stx.args (Elab.Stx.arg alt 1)) with
+    | .cons pat .nil =>
+      if !(Elab.Stx.isOfKind pat "term.dotIdent") then .none
+      else match Elab.stxFirstIdentName pat with
+        | .some n => .some (n, Elab.Stx.arg alt 3)
+        | .none => .none
+    | _ => .none
+
+partial def Elab.copatternAlts (alts : List Elab.Stx) (seen : List String) :
+    Option (List (String × Elab.Stx)) :=
+  match alts with
+  | .nil => .some .nil
+  | .cons a rest =>
+    match Elab.copatternAltParts a with
+    | .none => .none
+    | .some e =>
+      if Elab.stringListContains e.1 seen then .none
+      else match Elab.copatternAlts rest (.cons e.1 seen) with
+        | .none => .none
+        | .some rs => .some (.cons e rs)
+
+partial def Elab.copatternFindRhs (name : String) (entries : List (String × Elab.Stx)) :
+    Option Elab.Stx :=
+  match entries with
+  | .nil => .none
+  | .cons e rest =>
+    if Text.String.eq e.1 name then .some e.2
+    else Elab.copatternFindRhs name rest
+
+partial def Elab.copatternBinderNamesGo (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+    (acc : List String) : Elab.HostM (Option (List String)) :=
+  Elab.HostM.bind (Elab.tyWhnfOp ctx ty) (fun w =>
+    Elab.HostM.bind (Elab.tyPiViewOp ctx w) (fun pvOpt =>
+      match pvOpt with
+      | .none => .pure (.some acc)
+      | .some pv =>
+        Elab.copatternBinderNamesGo pv.next pv.cod
+          (List.append acc (.cons pv.name .nil))))
+
+partial def Elab.copatternMkArgs (names : List String)
+    (entries : List (String × Elab.Stx)) : Option (List Elab.Stx) :=
+  match names with
+  | .nil => .some .nil
+  | .cons n rest =>
+    match Elab.copatternFindRhs n entries with
+    | .none => .none
+    | .some rhs =>
+      match Elab.copatternMkArgs rest entries with
+      | .none => .none
+      | .some rs => .some (.cons rhs rs)
+
+/-- Elaborate a non-recursive copattern definition `def f params : T args | .o => rhs`
+as a plain definition using `T.mk`, orders alternatives by the constructor's fields,
+and checks every observation is given exactly once. Recursive copatterns fall back. -/
+def Elab.elabSimpleCopatternsDef (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.defEqns") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some raw =>
+      let univ := Elab.Stx.arg cmd 2;
+      let bindersNode := Elab.Stx.arg cmd 3;
+      let tyNode := Elab.Stx.arg cmd 4;
+      let tyStx := Elab.Stx.arg tyNode 1;
+      let alts := Elab.Stx.args (Elab.Stx.arg cmd 5);
+      if Elab.Stx.isMissing tyStx || Elab.Stx.isMissing tyNode then .pure .false
+      else if Elab.stxHasKind "term.by" tyStx then .pure .false
+      else if Text.List.isEmpty alts then .pure .false
+      else match Elab.copatternAlts alts .nil with
+        | .none => .pure .false
+        | .some entries =>
+          let altNames := Text.List.map (fun e => e.1) entries;
+          Elab.HostM.bind (Elab.qualifyDeclName raw) (fun fullName =>
+            let rhsRec := Text.List.any (fun e =>
+              Bool.or (Elab.stxMentionsIdent raw e.2)
+                (Elab.stxMentionsIdent fullName e.2)) entries;
+            if rhsRec then .pure .false
+            else
+              let tyS := Elab.coindStripParen tyStx;
+              match Elab.coindHeadApp tyS with
+              | .none => .pure .false
+              | .some h =>
+                Elab.HostM.bind (Elab.resolveNameOp h.1) (fun resolved =>
+                  let T := match resolved with
+                    | .some n => n
+                    | .none => h.1;
+                  Elab.HostM.bind (Elab.lookupDeclTermsOp (String.append T ".mk"))
+                    (fun dtOpt =>
+                    match dtOpt with
+                    | .none => .pure .false
+                    | .some dt =>
+                      Elab.HostM.bind
+                        (Elab.copatternBinderNamesGo dt.ctx dt.ty .nil) (fun no =>
+                        match no with
+                        | .none => .pure .false
+                        | .some binderNames =>
+                          let order := Text.List.filter
+                            (fun n => Elab.stringListContains n altNames) binderNames;
+                          if !(Nat.beq (List.length order) (List.length altNames)) then
+                            .pure .false
+                          else match Elab.copatternMkArgs order entries with
+                          | .none => .pure .false
+                          | .some args =>
+                            let mkName := String.append T ".mk";
+                            let body := if Text.List.isEmpty args then
+                                Elab.structureTermIdent mkName
+                              else Elab.Stx.mkNode "term.app" [
+                                Elab.structureTermIdent mkName,
+                                Elab.Stx.mkNode "null" args];
+                            let defCmd := Elab.mutualDefStx univ raw bindersNode
+                              tyNode body;
+                            Elab.elabSimpleCommand defCmd))))
+
 partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
   Elab.HostM.bind (Elab.elabSimpleSetOption stx) (fun handled =>
     match handled with
@@ -11567,6 +11698,10 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                               match handled with
                                                                               | .true => .pure ()
                                                                               | .false =>
+                                                                              Elab.HostM.bind (Elab.elabSimpleCopatternsDef stx) (fun handled =>
+                                                                              match handled with
+                                                                              | .true => .pure ()
+                                                                              | .false =>
                                                                               Elab.HostM.bind (Elab.elabSimpleCommand stx) (fun handled =>
                                                                                 match handled with
                                                                                 | .true => .pure ()
@@ -11587,7 +11722,7 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                             if handled then .pure ()
                                                                                             else Elab.HostM.bind (Elab.elabSimpleProcMacro stx) (fun handled2 =>
                                                                                               if handled2 then .pure ()
-                                                                                              else Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))))))))))))))))))
+                                                                                              else Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))))))))))))))))))
 
 partial def Elab.elabSimpleTestCommands (cmd : Elab.Stx) : Elab.HostM Bool :=
   if Text.List.any (fun k => Elab.Stx.isOfKind cmd k)
