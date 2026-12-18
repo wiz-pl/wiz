@@ -9898,10 +9898,34 @@ partial def Elab.inductiveCtorNames (ctors : List Elab.IndCtorPlan) : List Strin
   | .nil => .nil
   | .cons c rest => .cons c.name (Elab.inductiveCtorNames rest)
 
-partial def Elab.inductiveFieldsIndependent (fields : List Elab.IndFieldPlan) : Bool :=
-  let names := Text.List.map (fun f => f.name) fields;
-  Text.List.all (fun f =>
-    !(Text.List.any (fun n => Elab.stxMentionsIdent n f.ty) names)) fields
+partial def Elab.inductiveFieldNames (fields : List Elab.IndFieldPlan) : List String :=
+  match fields with
+  | .nil => .nil
+  | .cons f rest => .cons f.name (Elab.inductiveFieldNames rest)
+
+partial def Elab.inductiveMentionsOnly (allNames allowed : List String)
+    (s : Elab.Stx) : Bool :=
+  Text.List.all (fun n =>
+    Bool.or (Elab.stringListContains n allowed)
+      !(Elab.stxMentionsIdent n s)) allNames
+
+partial def Elab.inductiveFieldsOrderGo (allNames allowed : List String)
+    (fields : List Elab.IndFieldPlan) : Bool :=
+  match fields with
+  | .nil => .true
+  | .cons f rest =>
+    let here := if f.recursive then
+        Text.List.all (fun arg => Elab.inductiveMentionsOnly allNames allowed arg)
+          f.recArgs
+      else Elab.inductiveMentionsOnly allNames allowed f.ty;
+    if !here then .false
+    else
+      let allowed' : List String := if f.recursive then allowed
+        else .cons f.name allowed;
+      Elab.inductiveFieldsOrderGo allNames allowed' rest
+
+partial def Elab.inductiveFieldsOrderClean (fields : List Elab.IndFieldPlan) : Bool :=
+  Elab.inductiveFieldsOrderGo (Elab.inductiveFieldNames fields) .nil fields
 
 partial def Elab.inductiveRecFieldNames (fields : List Elab.IndFieldPlan) : List String :=
   match fields with
@@ -9920,7 +9944,7 @@ partial def Elab.inductiveCtorsClean (ctors : List Elab.IndCtorPlan) : Bool :=
   match ctors with
   | .nil => .true
   | .cons c rest =>
-    Bool.and (Elab.inductiveFieldsIndependent c.fields)
+    Bool.and (Elab.inductiveFieldsOrderClean c.fields)
       (Bool.and (Elab.inductiveCtorTargetClean c) (Elab.inductiveCtorsClean rest))
 
 partial def Elab.inductiveAllParamsUsed (paramNames : List String)
@@ -9941,7 +9965,12 @@ partial def Elab.inductiveValidateFields (ctx : Elab.Ctx)
       | .ok ty =>
         Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
           match lo with
-          | .some (.succ .zero) => Elab.inductiveValidateFields ctx rest
+          | .some (.succ .zero) =>
+            Elab.HostM.bind (Elab.structureBindNames ctx (.cons f.name .nil) ty)
+              (fun cOpt =>
+              match cOpt with
+              | .none => .pure .false
+              | .some ctx1 => Elab.inductiveValidateFields ctx1 rest)
           | _ => .pure .false))
 
 partial def Elab.inductiveValidateCtors (ctx : Elab.Ctx)
