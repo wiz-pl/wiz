@@ -9225,6 +9225,16 @@ partial def Elab.elabSimpleMutualPartial (cmd : Elab.Stx) : Elab.HostM Bool :=
                         (fun _ => .pure .true)
                     | .done => .pure .true)))))
 
+partial def Elab.elabSimpleDefEqnsRecursive (stx : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind stx "command.defEqns") then .pure .false
+  else if !(Elab.mutualPlainApplicable (.cons stx .nil)) then .pure .false
+  else
+    let synth := Elab.Stx.mkNode "command.mutual" [
+      .atom 0 0 "mutual",
+      Elab.Stx.mkNode "null" (.cons stx .nil),
+      .atom 0 0 "end"];
+    Elab.elabSimpleMutualPartial synth
+
 structure Elab.CoindFieldPlan where
   name : String
   ty : Elab.Stx
@@ -11182,6 +11192,10 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                 match handled with
                                                                                 | .true => .pure ()
                                                                                 | .false =>
+                                                                                  Elab.HostM.bind (Elab.elabSimpleDefEqnsRecursive stx) (fun handled =>
+                                                                                  match handled with
+                                                                                  | .true => .pure ()
+                                                                                  | .false =>
                                                                                   Elab.HostM.bind (Elab.elabSimpleImportRejected stx) (fun handled =>
                                                                                     match handled with
                                                                                     | .true => .pure ()
@@ -11194,7 +11208,7 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                             if handled then .pure ()
                                                                                             else Elab.HostM.bind (Elab.elabSimpleProcMacro stx) (fun handled2 =>
                                                                                               if handled2 then .pure ()
-                                                                                              else Elab.elabCommands (.cons stx .nil))))))))))))))))))))))))))))))))))))))))))))))))
+                                                                                              else Elab.elabCommands (.cons stx .nil)))))))))))))))))))))))))))))))))))))))))))))))))
 
 partial def Elab.elabSimpleTestCommands (cmd : Elab.Stx) : Elab.HostM Bool :=
   if Text.List.any (fun k => Elab.Stx.isOfKind cmd k)

@@ -8037,6 +8037,47 @@ def checkWizMutualInductiveParamsDeriving : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz parameterized mutual reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz parameterized mutual reader returned {v.tag?}")
 
+/-- Wiz handles a structurally recursive single arrow-style equation definition
+without host callbacks. -/
+def checkWizRecursiveDefEqns : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  a ← Elab.lookupOp \"Probe.step\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz recursive defEqns source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let chars := "def Probe.step : Nat → Nat\n  | .zero => 0\n  | .succ k => Probe.step k".toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse recursive defEqns: {e.render "def Probe.step"}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected recursive defEqns messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz recursive defEqns reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz recursive defEqns reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -8636,7 +8677,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles Type 0 and forall-index inductive signatures", run := fun _ => checkWizType0ForallInductive },
     { name := "(command state) Wiz handles namespaced private inductive and empty coinductive through the Wiz loop", run := fun _ => checkWizPrivateInductiveAndEmptyCoinductiveLoop },
     { name := "(command state) Wiz handles mutual inductive blocks", run := fun _ => checkWizMutualInductiveCommand },
-    { name := "(command state) Wiz handles parameterized and deriving mutual inductives", run := fun _ => checkWizMutualInductiveParamsDeriving }
+    { name := "(command state) Wiz handles parameterized and deriving mutual inductives", run := fun _ => checkWizMutualInductiveParamsDeriving },
+    { name := "(command state) Wiz handles recursive arrow equation definitions", run := fun _ => checkWizRecursiveDefEqns }
   ]
 
 builtin_initialize registerGroup tacticGroup
