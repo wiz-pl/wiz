@@ -4916,6 +4916,10 @@ partial def Elab.partialWitnessTryCandidates (ctx : Elab.Ctx) (binders : Elab.St
       | .some _ => .pure (.some w)
       | .none => Elab.partialWitnessTryCandidates ctx binders ty rest)
 
+def Elab.partialWrapPiArg (w : Elab.Stx) : Elab.Stx :=
+  let b := Elab.Stx.mkNode "null" [.ident 0 0 "__partialArg"];
+  Elab.Stx.mkNode "term.fun" [.atom 0 0 "fun", b, .atom 0 0 "=>", w]
+
 partial def Elab.partialWitnessTyCore (ctx : Elab.Ctx)
     (hyps : List (String × Elab.Stx)) (tyArgs : List Elab.Stx)
     (ty : Elab.Ty ctx) (fuel : Nat) :
@@ -4928,11 +4932,14 @@ partial def Elab.partialWitnessTyCore (ctx : Elab.Ctx)
         Elab.HostM.bind
           (Elab.partialWitnessTyCore pv.next hyps tyArgs pv.cod (Nat.pred fuel)) (fun wo =>
             match wo with
-            | .none => .pure .none
-            | .some w =>
-              let b := Elab.Stx.mkNode "null" [.ident 0 0 "__partialArg"];
-              .pure (.some (Elab.Stx.mkNode "term.fun"
-                [.atom 0 0 "fun", b, .atom 0 0 "=>", w])))
+            | .some w => .pure (.some (Elab.partialWrapPiArg w))
+            | .none =>
+              Elab.HostM.bind (Elab.weakenTyOp pv.next pv.base pv.dom) (fun domW =>
+                Elab.HostM.bind (Elab.unifyTyOp pv.next domW pv.cod) (fun same =>
+                  if same then
+                    .pure (.some (Elab.partialWrapPiArg
+                      (Elab.Stx.mkNode "term.ident" [.ident 0 0 "__partialArg"])))
+                  else .pure .none)))
       | .none =>
         Elab.HostM.bind (Elab.tySigmaViewOp ctx ty') (fun sigOpt =>
           match sigOpt with

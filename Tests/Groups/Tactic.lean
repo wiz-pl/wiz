@@ -6910,16 +6910,21 @@ def checkWizMutualStructuralEquations : IO Unit := do
 hypotheses, so `(A : Type) -> A -> A` is witnessed by the identity. -/
 def checkWizPartialPiWitness : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "axiom Probe.Tok : Type\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
     "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
     "  a ← Elab.lookupOp \"Probe.autoPi\";\n" ++
     "  b ← Elab.lookupOp \"Probe.autoArrow\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.autoBeta\";\n" ++
     "  match a with\n" ++
     "  | .none => Elab.HostM.pure 10\n" ++
     "  | .some _ => match b with\n" ++
     "    | .none => Elab.HostM.pure 11\n" ++
-    "    | .some _ => Elab.HostM.pure 1\n"
+    "    | .some _ => match d with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
     { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
@@ -6943,7 +6948,8 @@ def checkWizPartialPiWitness : IO Unit := do
       | .ok () => pure arg
   let c1 ← parse "partial def Probe.autoPi : (A : Type) -> A -> A := fun A x => x"
   let c2 ← parse "partial def Probe.autoArrow (A : Type) : A -> A := fun x => x"
-  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  let c3 ← parse "partial def Probe.autoBeta : (fun (X : Type) => X -> X) Probe.Tok := fun x => x"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2) c3
   match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
       (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
   | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
@@ -6951,7 +6957,7 @@ def checkWizPartialPiWitness : IO Unit := do
     | .nat 1 =>
       unless hs.messages.isEmpty do
         throw (IO.userError s!"unexpected partial Pi messages: {repr hs.messages}")
-      for n in ["Probe.autoPi", "Probe.autoArrow"] do
+      for n in ["Probe.autoPi", "Probe.autoArrow", "Probe.autoBeta"] do
         match hs.base.globals.find? n with
         | none => throw (IO.userError s!"partial {n} missing")
         | some d =>
