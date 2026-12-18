@@ -8670,6 +8670,70 @@ def checkWizUniverseCoinductiveLiftedField : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz coinductive lifted reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz coinductive lifted reader returned {v.tag?}")
 
+/-- Wiz elaborates universe-polymorphic mutual inductive blocks and constructor values. -/
+def checkWizUniverseMutualInductive : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  a ← Elab.lookupOp \"Probe.KEven\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.KOdd\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.KEven.evenZero\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.KEven.evenSucc\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.KOdd.oddSucc\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.e0\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.o0\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz universe mutual source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\ninductive Probe.KEven.{u} (A : Type u) : Type u where\n  | evenZero (n : Nat) : Probe.KEven A\n  | evenSucc (o : Probe.KOdd A) : Probe.KEven A\ninductive Probe.KOdd.{u} (A : Type u) : Type u where\n  | oddSucc (e : Probe.KEven A) : Probe.KOdd A\nend"
+  let c2 ← parse "def Probe.e0.{u} {A : Type u} : Probe.KEven A :=\n  Probe.KEven.evenZero 7"
+  let c3 ← parse "def Probe.o0.{u} {A : Type u} : Probe.KOdd A :=\n  Probe.KOdd.oddSucc Probe.e0"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2) c3
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected universe mutual messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz universe mutual reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz universe mutual reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -9281,7 +9345,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles universe-polymorphic indexed inductives", run := fun _ => checkWizUniverseIndexedInductive },
     { name := "(command state) Wiz handles parameterized Prop inductives", run := fun _ => checkWizParameterizedPropInductive },
     { name := "(command state) Wiz handles indexed Prop inductives", run := fun _ => checkWizIndexedPropInductive },
-    { name := "(command state) Wiz handles lifted fields in universe-polymorphic coinductives", run := fun _ => checkWizUniverseCoinductiveLiftedField }
+    { name := "(command state) Wiz handles lifted fields in universe-polymorphic coinductives", run := fun _ => checkWizUniverseCoinductiveLiftedField },
+    { name := "(command state) Wiz handles universe-polymorphic mutual inductive blocks", run := fun _ => checkWizUniverseMutualInductive }
   ]
 
 builtin_initialize registerGroup tacticGroup

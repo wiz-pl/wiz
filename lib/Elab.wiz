@@ -8430,6 +8430,18 @@ partial def Elab.structureLevelViewToStx : Elab.LevelView → Elab.Stx
       [.atom 0 0 "imax", Elab.structureLevelViewToStx a, Elab.structureLevelViewToStx b]
   | .param n => Elab.Stx.mkNode "level.param" [.ident 0 0 n]
 
+partial def Elab.inductiveLevelViewLE (a b : Elab.LevelView) : Bool :=
+  match a, b with
+  | .zero, _ => .true
+  | _, .zero => .false
+  | .succ x, .succ y => Elab.inductiveLevelViewLE x y
+  | .param x, .param y => Text.String.eq x y
+  | .max x1 x2, _ =>
+    Bool.and (Elab.inductiveLevelViewLE x1 b) (Elab.inductiveLevelViewLE x2 b)
+  | _, .max y1 y2 =>
+    Bool.or (Elab.inductiveLevelViewLE a y1) (Elab.inductiveLevelViewLE a y2)
+  | _, _ => .false
+
 partial def Elab.structureInferFieldsGo
     (ctx : Elab.Ctx) (fields : List Elab.Stx) (acc : List Elab.Stx) :
     Elab.HostM (Option (List Elab.Stx)) :=
@@ -8565,14 +8577,20 @@ partial def Elab.structureWrapPhantomVal (domains : List Elab.Stx) (body : Elab.
 
 partial def Elab.structurePhantomForNames (allParamNames : List String)
     (fields : List Elab.Stx) (tyStx : Elab.Stx) (lvlOpt : Option Elab.LevelView)
+    (boundOpt : Option Elab.LevelView)
     (names : List String) : Option (List Elab.Stx) :=
   match names with
   | .nil => .some .nil
   | .cons n rest =>
     let used := Text.List.any
       (fun f => Elab.stxMentionsIdent n (Elab.Stx.arg f 4)) fields;
+    let allowedHere : Bool := match boundOpt, lvlOpt with
+      | .some b, .some lv =>
+        Elab.inductiveLevelViewLE (Elab.structureLevelViewPredBound lv) b
+      | _, _ => .true;
     let here : Option (List Elab.Stx) :=
-      if used then .some .nil
+      if !allowedHere then .some .nil
+      else if used then .some .nil
       else if Elab.structureIsSortTy tyStx then
         .some (.cons (Elab.structureTermIdent n) .nil)
       else
@@ -8598,12 +8616,14 @@ partial def Elab.structurePhantomForNames (allParamNames : List String)
               sigBinder, .atom 0 0 "×", eqTerm];
             .some (.cons domain .nil)
           | .none => .none;
-    match here, Elab.structurePhantomForNames allParamNames fields tyStx lvlOpt rest with
+    match here, Elab.structurePhantomForNames allParamNames fields tyStx lvlOpt
+        boundOpt rest with
     | .some hs, .some rs => .some (List.append hs rs)
     | _, _ => .none
 
 partial def Elab.structurePhantomDomainsGo (allParamNames : List String)
-    (fields : List Elab.Stx) (binders : List Elab.Stx) (ctx : Elab.Ctx) :
+    (fields : List Elab.Stx) (boundOpt : Option Elab.LevelView)
+    (binders : List Elab.Stx) (ctx : Elab.Ctx) :
     Elab.HostM (Option (List Elab.Stx)) :=
   match binders with
   | .nil => .pure (.some .nil)
@@ -8615,7 +8635,8 @@ partial def Elab.structurePhantomDomainsGo (allParamNames : List String)
       | .error _ => .pure .none
       | .ok ty =>
         Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lvlOpt =>
-          match Elab.structurePhantomForNames allParamNames fields tyStx lvlOpt names with
+          match Elab.structurePhantomForNames allParamNames fields tyStx lvlOpt
+              boundOpt names with
           | .none => .pure .none
           | .some here =>
             Elab.HostM.bind (Elab.structureBindNames ctx names ty) (fun cOpt =>
@@ -8623,7 +8644,7 @@ partial def Elab.structurePhantomDomainsGo (allParamNames : List String)
               | .none => .pure .none
               | .some ctx1 =>
                 Elab.HostM.bind
-                  (Elab.structurePhantomDomainsGo allParamNames fields rest ctx1)
+                  (Elab.structurePhantomDomainsGo allParamNames fields boundOpt rest ctx1)
                   (fun ro =>
                   match ro with
                   | .none => .pure .none
@@ -8634,7 +8655,14 @@ def Elab.structurePhantomDomains (allParamNames : List String)
     Elab.HostM (Option (List Elab.Stx)) :=
   Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
     Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
-      Elab.structurePhantomDomainsGo allParamNames fields binders ctxL))
+      Elab.structurePhantomDomainsGo allParamNames fields .none binders ctxL))
+
+def Elab.structurePhantomDomainsBounded (allParamNames : List String)
+    (fields : List Elab.Stx) (binders : List Elab.Stx) (levels : List String)
+    (bound : Elab.LevelView) : Elab.HostM (Option (List Elab.Stx)) :=
+  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+    Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
+      Elab.structurePhantomDomainsGo allParamNames fields (.some bound) binders ctxL))
 
 partial def Elab.structureOutParamsList (binders : List Elab.Stx) : List Bool :=
   match binders with
@@ -9338,6 +9366,13 @@ def Elab.mutualApp (head : String) (args : List Elab.Stx) : Elab.Stx :=
   if Text.List.isEmpty args then Elab.structureTermIdent head
   else Elab.Stx.mkNode "term.app" [
     Elab.structureTermIdent head, Elab.Stx.mkNode "null" args]
+
+def Elab.mutualAppAtLevels (head : String) (levels : List String)
+    (args : List Elab.Stx) : Elab.Stx :=
+  let h := Elab.structureTermIdentAtLevels head levels;
+  match args with
+  | .nil => h
+  | .cons _ _ => Elab.Stx.mkNode "term.app" [h, Elab.Stx.mkNode "null" args]
 def Elab.mutualExplicitApp (head : String) (args : List Elab.Stx) : Elab.Stx :=
   if Text.List.isEmpty args then Elab.structureTermIdent head
   else Elab.Stx.mkNode "term.app" [
@@ -9453,12 +9488,7 @@ def Elab.mutualResultTypeOk (s : Elab.Stx) : Bool :=
     let lvlNode := Elab.Stx.arg s' 1;
     if Elab.Stx.noArgs lvlNode then .true
     else match Elab.Stx.args lvlNode with
-      | .cons l .nil =>
-        if Elab.Stx.isOfKind l "level.num" then
-          match Elab.Stx.textValueOpt (Elab.Stx.arg l 0) with
-          | .some v => Text.String.eq v "0"
-          | .none => .false
-        else .false
+      | .cons _ .nil => .true
       | _ => .false
 
 partial def Elab.mutualDropLast : List String → List String
@@ -9495,7 +9525,6 @@ partial def Elab.mutualParseMembers (mi : Nat) (commands : List Elab.Stx) :
   | .nil => .some .nil
   | .cons d rest =>
     if !(Elab.Stx.isOfKind d "command.inductive") then .none
-    else if !(Elab.Stx.noArgs (Elab.Stx.arg d 2)) then .none
     else match Elab.Stx.identNameOpt (Elab.Stx.arg d 1) with
     | .none => .none
     | .some rawName =>
@@ -9538,7 +9567,7 @@ partial def Elab.mutualFindMember (n : String)
     else Elab.mutualFindMember n rest
 
 partial def Elab.mutualRewrite (fam : String) (paramNames : List String)
-    (members : List Elab.MutualIndMember) (s : Elab.Stx) : Elab.Stx :=
+    (levels : List String) (members : List Elab.MutualIndMember) (s : Elab.Stx) : Elab.Stx :=
   match s with
   | .node _ _ "term.app" _ =>
     let head := Elab.Stx.arg s 0;
@@ -9549,21 +9578,21 @@ partial def Elab.mutualRewrite (fam : String) (paramNames : List String)
       | .none => .none;
     match mOpt with
     | .some m =>
-      let args' := Text.List.map (Elab.mutualRewrite fam paramNames members) args;
+      let args' := Text.List.map (Elab.mutualRewrite fam paramNames levels members) args;
       let np := if Nat.lt (List.length paramNames) (List.length args')
         then List.length paramNames else List.length args';
       let ps := Elab.takeStxs np args';
       let is := Elab.dropStxs np args';
       let tagName := String.append fam (String.append ".Index." m.tag);
       let tagApp := if Text.List.isEmpty paramNames then
-          Elab.mutualApp tagName is
+          Elab.mutualAppAtLevels tagName levels is
         else Elab.mutualExplicitApp tagName (List.append ps is);
-      Elab.mutualApp fam (List.append ps (.cons tagApp .nil))
+      Elab.mutualAppAtLevels fam levels (List.append ps (.cons tagApp .nil))
     | .none =>
       Elab.Stx.mkNode "term.app" [
-        Elab.mutualRewrite fam paramNames members head,
+        Elab.mutualRewrite fam paramNames levels members head,
         Elab.Stx.mkNode "null"
-          (Text.List.map (Elab.mutualRewrite fam paramNames members) args)]
+          (Text.List.map (Elab.mutualRewrite fam paramNames levels members) args)]
   | .node _ _ "term.ident" _ =>
     match Elab.Stx.identNameOpt s with
     | .some n =>
@@ -9571,15 +9600,15 @@ partial def Elab.mutualRewrite (fam : String) (paramNames : List String)
       | .some m =>
         if Bool.and (Text.List.isEmpty paramNames)
             (Text.List.isEmpty m.idxBinders) then
-          Elab.mutualApp fam [
-            Elab.structureTermIdent
-              (String.append fam (String.append ".Index." m.tag))]
+          Elab.mutualAppAtLevels fam levels [
+            Elab.mutualAppAtLevels
+              (String.append fam (String.append ".Index." m.tag)) levels .nil]
         else s
       | .none => s
     | .none => s
   | .node _ _ k as =>
     Elab.Stx.mkNode k (Text.List.map
-      (Elab.mutualRewrite fam paramNames members)
+      (Elab.mutualRewrite fam paramNames levels members)
       (Elab.StxList.toList as))
   | _ => s
 
@@ -9591,20 +9620,20 @@ def Elab.mutualCtorStx (name : String) (privateNode bindersNode : Elab.Stx)
   Elab.Stx.mkNode "inductive.ctor" [
     .atom 0 0 "|", privateNode, .ident 0 0 name, bindersNode, sigNode]
 
-def Elab.mutualInductiveStx (name : String) (bindersNode : Elab.Stx)
+def Elab.mutualInductiveStx (name : String) (univ : Elab.Stx) (bindersNode : Elab.Stx)
     (sigOpt : Option Elab.Stx) (ctors : List Elab.Stx) : Elab.Stx :=
   let sigNode := match sigOpt with
     | .some t => Elab.Stx.mkNode "null" [.atom 0 0 ":", t]
     | .none => Elab.Stx.mkNode "null" [];
   Elab.Stx.mkNode "command.inductive" [
-    .atom 0 0 "inductive", .ident 0 0 name, Elab.Stx.mkNode "null" [],
+    .atom 0 0 "inductive", .ident 0 0 name, univ,
     bindersNode, sigNode, .atom 0 0 "where",
     Elab.Stx.mkNode "null" ctors, Elab.Stx.mkNode "null" []]
 
-def Elab.mutualDefStx (name : String) (bindersNode typSpecNode body : Elab.Stx) :
-    Elab.Stx :=
+def Elab.mutualDefStx (univ : Elab.Stx) (name : String)
+    (bindersNode typSpecNode body : Elab.Stx) : Elab.Stx :=
   Elab.Stx.mkNode "command.def" [
-    .atom 0 0 "def", .ident 0 0 name, Elab.Stx.mkNode "null" [],
+    .atom 0 0 "def", .ident 0 0 name, univ,
     bindersNode, typSpecNode, .atom 0 0 ":=", body]
 
 def Elab.mutualIdxBinderNames (bs : List Elab.MutualIdxBinder) : List String :=
@@ -9663,6 +9692,7 @@ partial def Elab.mutualIdxConstructors (members : List Elab.MutualIndMember) :
       (Elab.mutualIdxConstructors rest)
 
 partial def Elab.mutualMemberCtors (fam : String) (paramNames : List String)
+    (levels : List String)
     (members : List Elab.MutualIndMember) (m : Elab.MutualIndMember)
     (ctors : List Elab.Stx) : Option (List Elab.Stx) :=
   match ctors with
@@ -9672,24 +9702,25 @@ partial def Elab.mutualMemberCtors (fam : String) (paramNames : List String)
     else match Elab.Stx.identNameOpt (Elab.Stx.arg c 2) with
     | .none => .none
     | .some short =>
-      let binders := Elab.mutualRewrite fam paramNames members (Elab.Stx.arg c 3);
+      let binders := Elab.mutualRewrite fam paramNames levels members (Elab.Stx.arg c 3);
       let res :=
         let sn := Elab.Stx.arg c 4;
         if Elab.Stx.noArgs sn || Elab.Stx.isMissing sn then
-          Elab.mutualRewrite fam paramNames members
+          Elab.mutualRewrite fam paramNames levels members
             (Elab.mutualApp m.name (Text.List.map Elab.structureTermIdent paramNames))
         else
           let t := Elab.Stx.arg sn 1;
-          if Elab.Stx.isMissing t then Elab.mutualRewrite fam paramNames members
+          if Elab.Stx.isMissing t then Elab.mutualRewrite fam paramNames levels members
             (Elab.mutualApp m.name (Text.List.map Elab.structureTermIdent paramNames))
-          else Elab.mutualRewrite fam paramNames members t;
+          else Elab.mutualRewrite fam paramNames levels members t;
       let cname := String.append m.name (String.append "." short);
       let node := Elab.mutualCtorStx cname (Elab.Stx.arg c 1) binders (.some res);
-      match Elab.mutualMemberCtors fam paramNames members m rest with
+      match Elab.mutualMemberCtors fam paramNames levels members m rest with
       | .none => .none
       | .some rs => .some (.cons node rs)
 
 partial def Elab.mutualFamConstructors (fam : String) (paramNames : List String)
+    (levels : List String)
     (allMembers : List Elab.MutualIndMember)
     (members : List Elab.MutualIndMember) (orig : List Elab.Stx) :
     Option (List Elab.Stx) :=
@@ -9697,15 +9728,16 @@ partial def Elab.mutualFamConstructors (fam : String) (paramNames : List String)
   | .nil, .nil => .some .nil
   | .cons m ms, .cons d ds =>
     let ctors := Elab.Stx.args (Elab.Stx.arg d 6);
-    match Elab.mutualMemberCtors fam paramNames allMembers m ctors with
+    match Elab.mutualMemberCtors fam paramNames levels allMembers m ctors with
     | .none => .none
     | .some cs =>
-      match Elab.mutualFamConstructors fam paramNames allMembers ms ds with
+      match Elab.mutualFamConstructors fam paramNames levels allMembers ms ds with
       | .none => .none
       | .some rs => .some (List.append cs rs)
   | _, _ => .none
 
 partial def Elab.mutualMemberTypeDefs (fam : String) (paramNames : List String)
+    (univ : Elab.Stx) (levels : List String)
     (paramBindersNode : Elab.Stx) (members : List Elab.MutualIndMember) :
     List Elab.Stx :=
   match members with
@@ -9716,9 +9748,9 @@ partial def Elab.mutualMemberTypeDefs (fam : String) (paramNames : List String)
     let pTerms := Text.List.map Elab.structureTermIdent paramNames;
     let iTerms := Text.List.map Elab.structureTermIdent idxNames;
     let tagApp := if Text.List.isEmpty paramNames then
-        Elab.mutualApp tagName iTerms
+        Elab.mutualAppAtLevels tagName levels iTerms
       else Elab.mutualExplicitApp tagName (List.append pTerms iTerms);
-    let famApp := Elab.mutualApp fam
+    let famApp := Elab.mutualAppAtLevels fam levels
       (List.append (Text.List.map Elab.structureTermIdent paramNames)
         (.cons tagApp .nil));
     let body := if Text.List.isEmpty m.idxBinders then famApp
@@ -9726,8 +9758,9 @@ partial def Elab.mutualMemberTypeDefs (fam : String) (paramNames : List String)
     let typSpec := match m.sig with
       | .some t => Elab.Stx.mkNode "null" [.atom 0 0 ":", t]
       | .none => Elab.Stx.mkNode "null" [.atom 0 0 ":", Elab.structureTypeStx];
-    let node := Elab.mutualDefStx m.name paramBindersNode typSpec body;
-    .cons node (Elab.mutualMemberTypeDefs fam paramNames paramBindersNode rest)
+    let node := Elab.mutualDefStx univ m.name paramBindersNode typSpec body;
+    .cons node (Elab.mutualMemberTypeDefs fam paramNames univ levels
+      paramBindersNode rest)
 
 mutual
 /-- Elaborate a `sealed inductive` wrapper in Wiz: declare the private seal axiom,
@@ -9819,6 +9852,10 @@ partial def Elab.coindHeadApp (s : Elab.Stx) : Option (String × List Elab.Stx) 
     match Elab.Stx.identNameOpt (Elab.Stx.arg s' 0) with
     | .some n => .some (n, .nil)
     | .none => .none
+  else if Elab.Stx.isOfKind s' "term.identUniv" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s' 0) with
+    | .some n => .some (n, .nil)
+    | .none => .none
   else if Elab.Stx.isOfKind s' "term.app" then
     match Elab.coindHeadApp (Elab.Stx.arg s' 0) with
     | .some h => .some (h.1, List.append h.2 (Elab.Stx.args (Elab.Stx.arg s' 1)))
@@ -9903,18 +9940,6 @@ def Elab.coindIndexTypeStx (sigTy : Elab.Stx) : Option Elab.Stx :=
         .ident 0 0 "Unit", .atom 0 0 ".{",
         Elab.Stx.mkNode "null" [succLvl], .atom 0 0 "}"])
     | _ => .none
-
-partial def Elab.inductiveLevelViewLE (a b : Elab.LevelView) : Bool :=
-  match a, b with
-  | .zero, _ => .true
-  | _, .zero => .false
-  | .succ x, .succ y => Elab.inductiveLevelViewLE x y
-  | .param x, .param y => Text.String.eq x y
-  | .max x1 x2, _ =>
-    Bool.and (Elab.inductiveLevelViewLE x1 b) (Elab.inductiveLevelViewLE x2 b)
-  | _, .max y1 y2 =>
-    Bool.or (Elab.inductiveLevelViewLE a y1) (Elab.inductiveLevelViewLE a y2)
-  | _, _ => .false
 
 partial def Elab.coindLevelViewEq (a b : Elab.LevelView) : Bool :=
   match a, b with
@@ -10670,11 +10695,15 @@ partial def Elab.inductiveApplyCtorsWith (ctx : Elab.Ctx)
 
 partial def Elab.inductivePrepareCtors (ctx : Elab.Ctx) (resultSig : Elab.Stx)
     (prop : Bool) (levels : List String) (ctors : List Elab.IndCtorPlan) :
-    Elab.HostM (Option (List Elab.IndCtorPlan)) :=
+    Elab.HostM (Option (List Elab.IndCtorPlan × Elab.LevelView)) :=
   Elab.HostM.bind (Elab.inductiveAllowedLevel ctx resultSig prop levels) (fun ao =>
     match ao with
     | .none => .pure .none
-    | .some allowed => Elab.inductiveApplyCtorsWith ctx allowed ctors)
+    | .some allowed =>
+      Elab.HostM.bind (Elab.inductiveApplyCtorsWith ctx allowed ctors) (fun co =>
+        match co with
+        | .none => .pure .none
+        | .some cs => .pure (.some (cs, allowed))))
 
 partial def Elab.inductiveDownIdent (name : String) (s : Elab.Stx) : Elab.Stx :=
   match s with
@@ -10916,13 +10945,15 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                 (fun prepared =>
                                 match prepared with
                                 | .none => .pure .false
-                                | .some ctors =>
+                                | .some prepared =>
+                                  let ctors := prepared.1;
+                                  let allowed := prepared.2;
                                   let usedNames := Elab.inductiveParamUsedNames
                                     paramNames indexBinders ctors;
                                   Elab.HostM.bind
-                                    (Elab.structurePhantomDomains paramNames
+                                    (Elab.structurePhantomDomainsBounded paramNames
                                       (Elab.inductiveUsedFields usedNames)
-                                      binders levels) (fun phantomOpt =>
+                                      binders levels allowed) (fun phantomOpt =>
                                     match phantomOpt with
                                     | .none => .pure .false
                                     | .some phantomDomains =>
@@ -11016,13 +11047,25 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         Elab.Stx.isOfKind (Elab.mutualStripParen m.result) "term.prop") members;
       let anyProp := Text.List.any (fun m =>
         Elab.Stx.isOfKind (Elab.mutualStripParen m.result) "term.prop") members;
+      let firstResult := match members with
+        | .cons m _ => m.result
+        | .nil => Elab.structureTypeStx;
+      let resultSame := Text.List.all (fun m =>
+        Elab.stxEq m.result firstResult) members;
       let badName := Text.List.any (fun n =>
         Text.String.contains n "__root__") names;
       if Bool.and anyProp !allProp then .pure .false
+      else if !resultSame then .pure .false
       else if badName then .pure .false
       else if !(Elab.mutualNamesUnique .nil names) then .pure .false
       else
         let firstCmd := Elab.Stx.nth memberStxs 0;
+        let univNode := Elab.Stx.arg firstCmd 2;
+        let levels := Elab.structureUnivLevels univNode;
+        let univSame := Text.List.all (fun d =>
+          Elab.stxEq (Elab.Stx.arg d 2) univNode) memberStxs;
+        if !univSame then .pure .false
+        else
         let paramBindersNode := Elab.Stx.arg firstCmd 3;
         if !(Elab.mutualSameBinders paramBindersNode memberStxs) then .pure .false
         else match Elab.structureParamNamesGo (Elab.Stx.args paramBindersNode) with
@@ -11033,24 +11076,25 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
             let fam := Elab.mutualFamilyName names;
             let origCtors : List Elab.Stx :=
               Text.List.map (fun d => d) memberStxs;
-            match Elab.mutualFamConstructors fam paramNames members members origCtors with
+            match Elab.mutualFamConstructors fam paramNames levels
+                members members origCtors with
             | .none => .pure .false
             | .some famCtors =>
               let idxName := String.append fam ".Index";
               let idxCtors := Elab.mutualIdxConstructors members;
-              let idxCmd := Elab.mutualInductiveStx idxName paramBindersNode
+              let idxCmd := Elab.mutualInductiveStx idxName univNode paramBindersNode
                 (.some Elab.structureTypeStx) idxCtors;
-              let idxTypeApp := Elab.mutualApp idxName
+              let idxTypeApp := Elab.mutualAppAtLevels idxName levels
                 (Text.List.map Elab.structureTermIdent paramNames);
               let sortStx := if allProp then
                   Elab.Stx.mkNode "term.prop" []
-                else Elab.structureTypeStx;
+                else firstResult;
               let famSig := Elab.Stx.mkNode "term.arrow" [
                 idxTypeApp, .atom 0 0 "→", sortStx];
-              let famCmd := Elab.mutualInductiveStx fam paramBindersNode
+              let famCmd := Elab.mutualInductiveStx fam univNode paramBindersNode
                 (.some famSig) famCtors;
               let typeDefs := Elab.mutualMemberTypeDefs fam paramNames
-                paramBindersNode members;
+                univNode levels paramBindersNode members;
               let derived := Elab.mutualDedupText .nil
                 (Elab.mutualDerivClasses members);
               let cmds := List.append
