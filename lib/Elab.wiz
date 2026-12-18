@@ -9227,7 +9227,6 @@ partial def Elab.elabSimpleMutualPartial (cmd : Elab.Stx) : Elab.HostM Bool :=
 
 partial def Elab.elabSimpleDefEqnsRecursive (stx : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind stx "command.defEqns") then .pure .false
-  else if !(Elab.mutualPlainApplicable (.cons stx .nil)) then .pure .false
   else
     let synth := Elab.Stx.mkNode "command.mutual" [
       .atom 0 0 "mutual",
