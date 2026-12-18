@@ -9890,7 +9890,6 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       if !(Text.List.isEmpty (Elab.structureUnivLevels univ)) then .pure .false
       else if !sigOk then .pure .false
       else if !(Text.List.isEmpty deriv) then .pure .false
-      else if Text.List.isEmpty ctorNodes then .pure .false
       else match Elab.structureParamNamesGo binders with
       | .none => .pure .false
       | .some paramNames =>
