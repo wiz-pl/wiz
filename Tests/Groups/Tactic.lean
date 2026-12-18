@@ -8423,6 +8423,191 @@ def checkWizUniverseInductiveRecursive : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz recursive universe reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz recursive universe reader returned {v.tag?}")
 
+/-- Wiz elaborates a universe-polymorphic indexed inductive (`Nat → Type u`). -/
+def checkWizUniverseIndexedInductive : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  a ← Elab.lookupOp \"Probe.UVec\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.UVec.desc\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.UVec.nil\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.UVec.cons\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.UVec.rec\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.UVec.casesOnN\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.UVec.recN\";\n" ++
+    "  h ← Elab.lookupOp \"Probe.uv0\";\n" ++
+    "  i ← Elab.lookupOp \"Probe.uv1\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => match h with\n" ++
+    "                | .none => Elab.HostM.pure 17\n" ++
+    "                | .some _ => match i with\n" ++
+    "                  | .none => Elab.HostM.pure 18\n" ++
+    "                  | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz universe indexed source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.UVec.{u} (A : Type u) : Nat → Type u where\n  | nil : Probe.UVec A 0\n  | cons (n : Nat) (a : A) (xs : Probe.UVec A n) : Probe.UVec A (Nat.succ n)"
+  let c2 ← parse "def Probe.uv0 : Probe.UVec Nat 0 := Probe.UVec.nil"
+  let c3 ← parse "def Probe.uv1 : Probe.UVec Nat (Nat.succ 0) :=\n  Probe.UVec.cons 0 7 Probe.uv0"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2) c3
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected universe indexed messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz universe indexed reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz universe indexed reader returned {v.tag?}")
+
+/-- Wiz elaborates a parameterized Prop inductive with a proof field. -/
+def checkWizParameterizedPropInductive : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  a ← Elab.lookupOp \"Probe.All\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.All.desc\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.All.intro\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.All.rec\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.allIntro\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz parameterized Prop source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.All (A : Type) (P : A → Prop) : Prop where\n  | intro (a : A) (h : P a)"
+  let c2 ← parse "def Probe.allIntro (A : Type) (P : A → Prop) (a : A) (h : P a) : Probe.All A P :=\n  Probe.All.intro a h"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected parameterized Prop messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz parameterized Prop reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz parameterized Prop reader returned {v.tag?}")
+
+/-- Wiz elaborates an indexed Prop inductive with a constructor index equation. -/
+def checkWizIndexedPropInductive : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  a ← Elab.lookupOp \"Probe.At\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.At.desc\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.At.zero\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.At.rec\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.At.recN\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.at0\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz indexed Prop source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.At : Nat → Prop where\n  | zero : Probe.At 0"
+  let c2 ← parse "def Probe.at0 : Probe.At 0 := Probe.At.zero"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected indexed Prop messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz indexed Prop reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz indexed Prop reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -9030,7 +9215,10 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles mutual Prop inductive blocks", run := fun _ => checkWizPropMutualInductive },
     { name := "(command state) Wiz handles universe-polymorphic inductive declarations", run := fun _ => checkWizUniverseInductive },
     { name := "(command state) Wiz handles lifted fields in universe-polymorphic inductives", run := fun _ => checkWizUniverseInductiveLiftedField },
-    { name := "(command state) Wiz handles recursive universe-polymorphic inductives", run := fun _ => checkWizUniverseInductiveRecursive }
+    { name := "(command state) Wiz handles recursive universe-polymorphic inductives", run := fun _ => checkWizUniverseInductiveRecursive },
+    { name := "(command state) Wiz handles universe-polymorphic indexed inductives", run := fun _ => checkWizUniverseIndexedInductive },
+    { name := "(command state) Wiz handles parameterized Prop inductives", run := fun _ => checkWizParameterizedPropInductive },
+    { name := "(command state) Wiz handles indexed Prop inductives", run := fun _ => checkWizIndexedPropInductive }
   ]
 
 builtin_initialize registerGroup tacticGroup

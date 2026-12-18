@@ -10699,14 +10699,14 @@ partial def Elab.inductiveDescBranches (tailVal : Elab.Stx)
     .cons (Elab.inductiveDescBody tailVal targetVal c.fields)
       (Elab.inductiveDescBranches tailVal rest)
 
-def Elab.inductiveDescTyStx (indexTy : Elab.Stx) (wrap : Bool) : Elab.Stx :=
+def Elab.inductiveDescTyStx (indexTy univTy : Elab.Stx) (wrap : Bool) : Elab.Stx :=
   if !wrap then Elab.coindTermApp "Desc" [indexTy]
   else
     let letStx := Elab.Stx.mkNode "term.let" [
       .atom 0 0 "let",
       Elab.Stx.mkNode "null" [],
       .ident 0 0 "__indexType",
-      Elab.Stx.mkNode "null" [.atom 0 0 ":", Elab.structureTypeStx],
+      Elab.Stx.mkNode "null" [.atom 0 0 ":", univTy],
       .atom 0 0 ":=",
       indexTy,
       Elab.Stx.mkNode "null" [],
@@ -10925,10 +10925,12 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     tailTy indexBinders;
                                   let descApp := Elab.structureAppAtLevelsStx
                                     (String.append rawName ".desc") levels paramNames;
+                                  let indexUnivTy : Elab.Stx :=
+                                    if prop then Elab.structureTypeStx else resultSig;
                                   let descCmd := Elab.structureDefStx univ
                                     (String.append rawName ".desc")
                                     (Elab.structureForallStx binders
-                                      (Elab.inductiveDescTyStx indexTy
+                                      (Elab.inductiveDescTyStx indexTy indexUnivTy
                                         (Bool.or indexed hasTail)))
                                     (Elab.structureFunStx binders
                                       (Elab.inductiveDescExpr tailVal ctors tagLifted));
