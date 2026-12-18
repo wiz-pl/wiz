@@ -11508,7 +11508,7 @@ partial def Elab.copatternObsKinds (T rawT : String) (names : List String) :
           | .none => .pure .none
           | .some rs => .pure (.some (.cons (n, kb.1, kb.2) rs))))
 
-partial def Elab.copatternStepComps (raw fullName : String)
+partial def Elab.copatternStepComps (raw fullName : String) (explicitCount : Nat)
     (entries : List (String × Elab.Stx))
     (kinds : List (String × Bool × Bool)) : Elab.HostM (Option (List Elab.Stx)) :=
   match kinds with
@@ -11518,17 +11518,24 @@ partial def Elab.copatternStepComps (raw fullName : String)
     | .none => .pure .none
     | .some rhs =>
       if k.2.1 then
-        let ok : Bool := match Elab.coindHeadApp (Elab.coindStripParen rhs) with
-          | .some h =>
-            Bool.and (Bool.or (Text.String.eq h.1 raw)
-              (Text.String.eq h.1 fullName)) (Text.List.isEmpty h.2)
-          | .none => .false;
-        if !ok then .pure .none
-        else Elab.HostM.bind (Elab.copatternStepComps raw fullName entries rest)
-          (fun ro =>
-          match ro with
-          | .none => .pure .none
-          | .some rs => .pure (.some (.cons Elab.structureUnitValStx rs)))
+        let parsed := Elab.coindHeadApp (Elab.coindStripParen rhs);
+        match parsed with
+        | .none => .pure .none
+        | .some h =>
+          if !(Bool.or (Text.String.eq h.1 raw) (Text.String.eq h.1 fullName)) then
+            .pure .none
+          else if !(Nat.beq (List.length h.2) explicitCount) then .pure .none
+          else
+            let nextState := if Nat.beq explicitCount 0 then
+                Elab.structureUnitValStx
+              else Elab.coindTupleStx
+                (List.append h.2 (.cons Elab.structureUnitValStx .nil));
+            Elab.HostM.bind
+              (Elab.copatternStepComps raw fullName explicitCount entries rest)
+              (fun ro =>
+              match ro with
+              | .none => .pure .none
+              | .some rs => .pure (.some (.cons nextState rs)))
       else
         if Bool.or (Elab.stxMentionsIdent raw rhs)
             (Elab.stxMentionsIdent fullName rhs) then .pure .none
@@ -11536,18 +11543,83 @@ partial def Elab.copatternStepComps (raw fullName : String)
           let comp := if k.2.2 then
               Elab.coindTermApp "up" [rhs]
             else rhs;
-          Elab.HostM.bind (Elab.copatternStepComps raw fullName entries rest)
+          Elab.HostM.bind
+            (Elab.copatternStepComps raw fullName explicitCount entries rest)
             (fun ro =>
             match ro with
             | .none => .pure .none
             | .some rs => .pure (.some (.cons comp rs)))
 
+partial def Elab.copatternExplicitBinders (bs : List Elab.Stx) :
+    Option (List Elab.Stx) :=
+  match bs with
+  | .nil => .some .nil
+  | .cons b rest =>
+    if Elab.Stx.isOfKind b "binder.explicit" then
+      match Elab.Stx.args (Elab.Stx.arg b 2) with
+      | .cons n .nil =>
+        match Elab.Stx.identNameOpt n with
+        | .some nm =>
+          if Text.String.eq nm "_" then .none
+          else match Elab.copatternExplicitBinders rest with
+            | .none => .none
+            | .some rs => .some (.cons b rs)
+        | .none => .none
+      | _ => .none
+    else if Bool.or (Elab.Stx.isOfKind b "binder.implicit")
+        (Elab.Stx.isOfKind b "binder.inst") then
+      Elab.copatternExplicitBinders rest
+    else .none
+
+def Elab.copatternBinderName (b : Elab.Stx) : String :=
+  match Elab.Stx.args (Elab.Stx.arg b 2) with
+    | .cons n .nil =>
+      match Elab.Stx.identNameOpt n with
+      | .some nm => nm
+      | .none => "_"
+    | _ => "_"
+
+def Elab.copatternBinderType (b : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.arg (Elab.Stx.arg b 3) 1
+
+partial def Elab.copatternStateType (bs : List Elab.Stx) : Elab.Stx :=
+  match bs with
+  | .nil => Elab.structureUnitStx
+  | .cons b rest =>
+    Elab.Stx.mkNode "term.depSigma" [
+      b, .atom 0 0 "×", Elab.copatternStateType rest]
+
+partial def Elab.copatternStateLets (bs : List Elab.Stx) (stateVar : String)
+    (idx : Nat) (body : Elab.Stx) : Elab.Stx :=
+  match bs with
+  | .nil => body
+  | .cons b rest =>
+    let proj := Elab.Stx.mkNode "term.proj" [
+      Elab.structureNestSnd idx (Elab.structureTermIdent stateVar),
+      .atom 0 0 ".", Elab.structureNumStx 1];
+    let inner := Elab.copatternStateLets rest stateVar (Nat.add idx 1) body;
+    Elab.Stx.mkNode "term.let" [
+      .atom 0 0 "let",
+      Elab.Stx.mkNode "null" [],
+      .ident 0 0 (Elab.copatternBinderName b),
+      Elab.Stx.mkNode "null" [.atom 0 0 ":", Elab.copatternBinderType b],
+      .atom 0 0 ":=",
+      proj,
+      Elab.Stx.mkNode "null" [],
+      inner]
+
 def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
     (univ bindersNode tyNode tyStx : Elab.Stx)
     (entries : List (String × Elab.Stx)) (altNames : List String) :
     Elab.HostM Bool :=
-  if !(Elab.Stx.noArgs bindersNode) then .pure .false
-  else
+  match Elab.copatternExplicitBinders (Elab.Stx.args bindersNode) with
+  | .none => .pure .false
+  | .some explicitBinders =>
+    let explicitNames := Text.List.map Elab.copatternBinderName explicitBinders;
+    if !(Elab.coindNamesUnique .nil explicitNames) then .pure .false
+    else if Bool.or (Elab.stringListContains "__cp_i" explicitNames)
+        (Elab.stringListContains "__cp_s" explicitNames) then .pure .false
+    else
     let tyS := Elab.coindStripParen tyStx;
     match Elab.coindHeadApp tyS with
     | .none => .pure .false
@@ -11598,7 +11670,8 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
                                     | .none => .pure .false
                                     | .some kinds =>
                                       Elab.HostM.bind
-                                        (Elab.copatternStepComps raw fullName entries kinds)
+                                        (Elab.copatternStepComps raw fullName
+                                          (List.length explicitBinders) entries kinds)
                                         (fun co =>
                                         match co with
                                         | .none => .pure .false
@@ -11606,13 +11679,22 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
                                           let items := List.append comps
                                             (.cons Elab.structureUnitValStx
                                               (.cons Elab.structureUnitValStx .nil));
-                                          let body := Elab.coindTupleStx items;
-                                          let Sfun := Elab.coindFunOne "__i"
-                                            Elab.structureUnitStx;
-                                          let step := Elab.coindFunOne "__i"
-                                            (Elab.coindFunOne "__s" body);
+                                          let payload := Elab.coindTupleStx items;
+                                          let body := Elab.copatternStateLets
+                                            explicitBinders "__cp_s" 0 payload;
+                                          let Sfun := Elab.coindFunOne "__cp_i"
+                                            (Elab.copatternStateType explicitBinders);
+                                          let step := Elab.coindFunOne "__cp_i"
+                                            (Elab.coindFunOne "__cp_s" body);
+                                          let seed := if Text.List.isEmpty explicitBinders then
+                                              Elab.structureUnitValStx
+                                            else Elab.coindTupleStx
+                                              (List.append
+                                                (Text.List.map Elab.structureTermIdent
+                                                  explicitNames)
+                                                (.cons Elab.structureUnitValStx .nil));
                                           let coit := Elab.coindTermApp "coit" [
-                                            Sfun, step, Elab.structureUnitValStx];
+                                            Sfun, step, seed];
                                           let defCmd := Elab.mutualDefStx univ raw
                                             bindersNode tyNode coit;
                                           Elab.elabSimpleCommand defCmd)))))))))
