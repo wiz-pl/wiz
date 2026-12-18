@@ -10196,6 +10196,8 @@ partial def Elab.inductiveIndexSigGo (s : Elab.Stx) (idx : Nat)
       | .cons l .nil =>
         if Elab.inductiveLevelIsZero l then .some (acc, s', idx) else .none
       | _ => .none
+  else if Elab.Stx.isOfKind s' "term.prop" then
+    .some (acc, s', idx)
   else if Elab.Stx.isOfKind s' "term.arrow" then
     let dom := Elab.Stx.arg s' 0;
     let cod := Elab.Stx.arg s' 2;
@@ -10622,17 +10624,18 @@ partial def Elab.inductiveCtorCmds (univ : Elab.Stx) (rawName : String)
       (Elab.structureFunStx binders conExpr);
     .cons cmd (Elab.inductiveCtorCmds univ rawName paramNames implicitParams useRfl rest)
 
-def Elab.recursorShapes (ctors : List String) (indexed : Bool) :
+def Elab.recursorShapes (ctors : List String) (indexed : Bool) (prop : Bool) :
     List Elab.RecursorShape :=
   let base : List Elab.RecursorShape :=
     .cons (Elab.RecursorShape.mk .false .false .false .false .false)
       (.cons (Elab.RecursorShape.mk .true .false .false .false .false)
-        (.cons (Elab.RecursorShape.mk .false .true .false .false .false) .nil));
+        (if prop then .nil else
+        .cons (Elab.RecursorShape.mk .false .true .false .false .false) .nil));
   let withIndexed := if indexed then List.append base
       (.cons (Elab.RecursorShape.mk .false .false .true .false .false)
         (.cons (Elab.RecursorShape.mk .true .false .true .false .false) .nil))
     else base;
-  if Text.List.isEmpty ctors then withIndexed
+  if Bool.or (Text.List.isEmpty ctors) prop then withIndexed
   else List.append withIndexed
     (.cons (Elab.RecursorShape.mk .false .false .false .true .false)
       (.cons (Elab.RecursorShape.mk .false .false .false .true .true) .nil))
@@ -10708,6 +10711,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         | .none => .pure .false
         | .some isig =>
           let indexBinders := isig.1;
+          let prop := Elab.Stx.isOfKind isig.2.1 "term.prop";
           let nIndices := List.length indexBinders;
           let indexed := Nat.lt 0 nIndices;
           match Elab.structureParamNamesGo binders with
@@ -10787,7 +10791,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                   let cmds : List Elab.Stx :=
                                     .cons descCmd (.cons typeCmd ctorCmds);
                                   let ctorNames := Elab.inductiveCtorNames ctors;
-                                  let shapes := Elab.recursorShapes ctorNames indexed;
+                                  let shapes := Elab.recursorShapes ctorNames indexed prop;
                                   Elab.HostM.bind (Elab.coindRunCmds cmds) (fun _ =>
                                     Elab.HostM.bind
                                       (Elab.addRecursorShapes fullName ctorNames shapes)

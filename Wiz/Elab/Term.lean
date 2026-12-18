@@ -1998,6 +1998,15 @@ partial def checkData? (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) :
     unifyLevel lH (.succ l)
     let jTy : VTy R := ctx.sortVal g (.pi "h" .default (.qlit w) (← evalIn ctx H') (.mk ctx.env (quote g (ctx.lvl + 1) I)) ⟨.succ l, .succ l⟩)
     return some (.dhrec (← check ctx qs .qty) H' (← check ctx j jTy) (← check ctx D (.desc l I)))
+  | "μ", #[D, i], .sort lvl =>
+    if !lvl.isZero then return none
+    else
+      let (D', dty) ← infer ctx D
+      match ← force dty with
+      | .desc l I =>
+        let i' ← check ctx i I
+        return some (.mu l (q I) D' i' .szInf none true)
+      | _ => shapeError "μ builds an inductive proposition from a description"
   | "con", #[x], .mu l I D i _ _ prop => return some (.con (← check ctx x (vInterp g l I D (muFamily l I D prop) i prop)))
   | "coit", #[S, st, s], .nu l I D i _ _ =>
     let S' ← check ctx S (coitStateTy l I w)
