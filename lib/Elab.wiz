@@ -11468,42 +11468,64 @@ partial def Elab.copatternMkArgs (names : List String)
       | .none => .none
       | .some rs => .some (.cons rhs rs)
 
-partial def Elab.copatternObsKind (T rawT : String) (obs : String) :
-    Elab.HostM (Option (Bool × Bool)) :=
+partial def Elab.copatternResultInfo (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+    (count : Nat) : Elab.HostM (Option (Nat × Elab.LevelView)) :=
+  Elab.HostM.bind (Elab.tyWhnfOp ctx ty) (fun w =>
+    Elab.HostM.bind (Elab.tyPiViewOp ctx w) (fun pvOpt =>
+      match pvOpt with
+      | .some pv =>
+        Elab.copatternResultInfo pv.next pv.cod (Nat.add count 1)
+      | .none =>
+        Elab.HostM.bind (Elab.tySortLevelViewOp ctx w) (fun lo =>
+          match lo with
+          | .none => .pure .none
+          | .some lv => .pure (.some (count, lv)))))
+
+partial def Elab.copatternFieldKindGo (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
+    (n : Nat) (T rawT : String) : Elab.HostM (Option (Bool × Bool)) :=
+  match n with
+  | .zero =>
+    Elab.HostM.bind (Elab.tyHeadOp ctx ty) (fun head =>
+      let isSelf : Bool := match head with
+        | .const nm _ => Bool.or (Text.String.eq nm T) (Text.String.eq nm rawT)
+        | _ => .false;
+      if isSelf then .pure (.some (.true, .false))
+      else Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
+        match lo with
+        | .none => .pure .none
+        | .some lv =>
+          let same := Elab.coindLevelViewEq lv (.succ .zero);
+          if same then .pure (.some (.false, .false))
+          else if Elab.inductiveLevelViewLE lv (.succ .zero) then
+            .pure (.some (.false, .true))
+          else .pure .none))
+  | .succ k =>
+    Elab.HostM.bind (Elab.tyWhnfOp ctx ty) (fun w =>
+      Elab.HostM.bind (Elab.tyPiViewOp ctx w) (fun pvOpt =>
+        match pvOpt with
+        | .none => .pure .none
+        | .some pv => Elab.copatternFieldKindGo pv.next pv.cod k T rawT))
+
+partial def Elab.copatternObsKind (T rawT : String) (paramsCount : Nat)
+    (obs : String) : Elab.HostM (Option (Bool × Bool)) :=
   Elab.HostM.bind (Elab.lookupDeclTermsOp (String.append T (String.append "." obs)))
     (fun dtOpt =>
     match dtOpt with
     | .none => .pure .none
     | .some dt =>
-      Elab.HostM.bind (Elab.tyPiViewOp dt.ctx dt.ty) (fun pvOpt =>
-        match pvOpt with
-        | .none => .pure .none
-        | .some pv =>
-          Elab.HostM.bind (Elab.tyHeadOp pv.next pv.cod) (fun head =>
-            let isSelf : Bool := match head with
-              | .const n _ => Bool.or (Text.String.eq n T) (Text.String.eq n rawT)
-              | _ => .false;
-            if isSelf then .pure (.some (.true, .false))
-            else Elab.HostM.bind (Elab.tySortLevelViewOp pv.next pv.cod) (fun lo =>
-              match lo with
-              | .none => .pure .none
-              | .some lv =>
-                let same := Elab.coindLevelViewEq lv (.succ .zero);
-                if same then .pure (.some (.false, .false))
-                else if Elab.inductiveLevelViewLE lv (.succ .zero) then
-                  .pure (.some (.false, .true))
-                else .pure .none))))
+      Elab.copatternFieldKindGo dt.ctx dt.ty (Nat.add paramsCount 1) T rawT)
 
-partial def Elab.copatternObsKinds (T rawT : String) (names : List String) :
+partial def Elab.copatternObsKinds (T rawT : String) (paramsCount : Nat)
+    (names : List String) :
     Elab.HostM (Option (List (String × Bool × Bool))) :=
   match names with
   | .nil => .pure (.some .nil)
   | .cons n rest =>
-    Elab.HostM.bind (Elab.copatternObsKind T rawT n) (fun ko =>
+    Elab.HostM.bind (Elab.copatternObsKind T rawT paramsCount n) (fun ko =>
       match ko with
       | .none => .pure .none
       | .some kb =>
-        Elab.HostM.bind (Elab.copatternObsKinds T rawT rest) (fun ro =>
+        Elab.HostM.bind (Elab.copatternObsKinds T rawT paramsCount rest) (fun ro =>
           match ro with
           | .none => .pure .none
           | .some rs => .pure (.some (.cons (n, kb.1, kb.2) rs))))
@@ -11636,36 +11658,32 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
               match tdtOpt with
               | .none => .pure .false
               | .some tdt =>
-                Elab.HostM.bind (Elab.tyPiViewOp tdt.ctx tdt.ty) (fun tpv =>
-                  match tpv with
-                  | .some _ => .pure .false
-                  | .none =>
-                    Elab.HostM.bind (Elab.tySortLevelViewOp tdt.ctx tdt.ty)
-                      (fun tlo =>
-                      match tlo with
-                      | .none => .pure .false
-                      | .some tlv =>
-                        if !(Elab.coindLevelViewEq tlv (.succ (.succ .zero))) then
-                          .pure .false
-                        else
+                Elab.HostM.bind (Elab.copatternResultInfo tdt.ctx tdt.ty 0)
+                  (fun infoOpt =>
+                  match infoOpt with
+                  | .none => .pure .false
+                  | .some info =>
+                    if !(Elab.coindLevelViewEq info.2 (.succ (.succ .zero))) then
+                      .pure .false
+                    else
+                      Elab.HostM.bind
+                        (Elab.lookupDeclTermsOp (String.append T ".mk"))
+                        (fun dtOpt =>
+                        match dtOpt with
+                        | .none => .pure .false
+                        | .some dt =>
                           Elab.HostM.bind
-                            (Elab.lookupDeclTermsOp (String.append T ".mk"))
-                            (fun dtOpt =>
-                            match dtOpt with
+                            (Elab.copatternBinderNamesGo dt.ctx dt.ty .nil)
+                            (fun no =>
+                            match no with
                             | .none => .pure .false
-                            | .some dt =>
-                              Elab.HostM.bind
-                                (Elab.copatternBinderNamesGo dt.ctx dt.ty .nil)
-                                (fun no =>
-                                match no with
-                                | .none => .pure .false
-                                | .some binderNames =>
-                                  let order := Text.List.filter
-                                    (fun n => Elab.stringListContains n altNames) binderNames;
-                                  if !(Nat.beq (List.length order) (List.length altNames)) then
-                                    .pure .false
-                                  else Elab.HostM.bind
-                                    (Elab.copatternObsKinds T h.1 order) (fun ko =>
+                            | .some binderNames =>
+                              let order := Text.List.filter
+                                (fun n => Elab.stringListContains n altNames) binderNames;
+                              if !(Nat.beq (List.length order) (List.length altNames)) then
+                                .pure .false
+                              else Elab.HostM.bind
+                                (Elab.copatternObsKinds T h.1 info.1 order) (fun ko =>
                                     match ko with
                                     | .none => .pure .false
                                     | .some kinds =>
@@ -11697,7 +11715,7 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
                                             Sfun, step, seed];
                                           let defCmd := Elab.mutualDefStx univ raw
                                             bindersNode tyNode coit;
-                                          Elab.elabSimpleCommand defCmd)))))))))
+                                          Elab.elabSimpleCommand defCmd))))))))
 
 /-- Elaborate a non-recursive copattern definition `def f params : T args | .o => rhs`
 as a plain definition using `T.mk`, orders alternatives by the constructor's fields,
