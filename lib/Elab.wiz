@@ -9225,14 +9225,32 @@ partial def Elab.elabSimpleMutualPartial (cmd : Elab.Stx) : Elab.HostM Bool :=
                         (fun _ => .pure .true)
                     | .done => .pure .true)))))
 
-partial def Elab.elabSimpleDefEqnsRecursive (stx : Elab.Stx) : Elab.HostM Bool :=
-  if !(Elab.Stx.isOfKind stx "command.defEqns") then .pure .false
-  else
+partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
+  if Elab.Stx.isOfKind stx "command.defEqns" then
     let synth := Elab.Stx.mkNode "command.mutual" [
       .atom 0 0 "mutual",
       Elab.Stx.mkNode "null" (.cons stx .nil),
       .atom 0 0 "end"];
     Elab.elabSimpleMutualPartial synth
+  else if Elab.Stx.isOfKind stx "command.def" then
+    match Elab.SimpleDecl.ofStx stx with
+    | .none => .pure .false
+    | .some d =>
+      match d.valStx with
+      | .none => .pure .false
+      | .some v =>
+        if Elab.Stx.isMissing d.tyStx then .pure .false
+        else Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
+          let bodyRec := Bool.or (Elab.stxMentionsRef d.name v)
+            (Elab.stxMentionsRef fullName v);
+          if !bodyRec then .pure .false
+          else
+            let synth := Elab.Stx.mkNode "command.mutual" [
+              .atom 0 0 "mutual",
+              Elab.Stx.mkNode "null" (.cons stx .nil),
+              .atom 0 0 "end"];
+            Elab.elabSimpleMutualPartial synth)
+  else .pure .false
 
 structure Elab.CoindFieldPlan where
   name : String
@@ -11191,7 +11209,7 @@ partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
                                                                                 match handled with
                                                                                 | .true => .pure ()
                                                                                 | .false =>
-                                                                                  Elab.HostM.bind (Elab.elabSimpleDefEqnsRecursive stx) (fun handled =>
+                                                                                  Elab.HostM.bind (Elab.elabSimpleRecursiveDef stx) (fun handled =>
                                                                                   match handled with
                                                                                   | .true => .pure ()
                                                                                   | .false =>
