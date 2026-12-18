@@ -10475,7 +10475,8 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
                                           Elab.registerClassOp fullName outParams fieldNames
                                          else .pure ()) (fun _ =>
                                         let deriv := Elab.Stx.arg cmd 7;
-                                        let classes := Elab.Stx.args (Elab.Stx.arg deriv 1);
+                                        let classes := Elab.derivingIdentsList
+                                          (Elab.Stx.args (Elab.Stx.arg deriv 1));
                                         Elab.HostM.bind (Elab.elabDerivingClasses fullName classes)
                                           (fun _ => .pure .true)))))))))))))
 

@@ -7655,6 +7655,115 @@ def checkWizInductiveDeriving : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz deriving inductive reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz deriving inductive reader returned {v.tag?}")
 
+/-- A structure's `deriving A, B` clause filters separators and runs both registered
+Wiz derivers in order. -/
+def checkWizStructureMultipleDeriving : IO Unit := do
+  let src := "import Elab\n" ++
+    "structure Probe.T where\n  x : Nat\n" ++
+    "def Probe.dA : Deriver := fun n => TacticM.bind (TacticM.trace \"derivedA\") (fun _ => MacroM.pure .nil)\n" ++
+    "def Probe.dB : Deriver := fun n => TacticM.bind (TacticM.trace \"derivedB\") (fun _ => MacroM.pure .nil)\n" ++
+    "attribute [deriver Probe.A] Probe.dA\n" ++
+    "attribute [deriver Probe.B] Probe.dB\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz multiple deriving source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "structure Probe.S where\n  y : Nat\nderiving Probe.A, Probe.B"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("info", m1), ("info", m2)] =>
+        checkEq "derivedA" m1
+        checkEq "derivedB" m2
+      | _ => throw (IO.userError s!"unexpected multiple deriving messages: {repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz multiple deriving reader returned {v.tag?}")
+
+/-- Wiz elaborates an inductive with two Bool indices, generating and checking
+constructors and indexed recursors. -/
+def checkWizMultiIndexInductive : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  a ← Elab.lookupOp \"Probe.Rel\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.Rel.rr\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.Rel.casesOn\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.Rel.rec\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.Rel.casesOnN\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.Rel.recN\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.rel\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz multi-index inductive source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.Rel : Bool → Bool → Type where\n  | rr : Probe.Rel .true .false"
+  let c2 ← parse "def Probe.rel : Probe.Rel .true .false := Probe.Rel.rr"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected multi-index messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz multi-index reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz multi-index reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -8248,7 +8357,9 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles dependent fields in indexed inductives", run := fun _ => checkWizDependentFieldInductive },
     { name := "(command state) Wiz handles implicit and quantity field binders in inductives", run := fun _ => checkWizQuantityFieldInductive },
     { name := "(command state) Wiz handles phantom parameters in inductives", run := fun _ => checkWizPhantomParameterInductive },
-    { name := "(command state) Wiz runs deriving classes on Wiz-side inductives", run := fun _ => checkWizInductiveDeriving }
+    { name := "(command state) Wiz runs deriving classes on Wiz-side inductives", run := fun _ => checkWizInductiveDeriving },
+    { name := "(command state) Wiz runs multiple deriving classes on Wiz-side structures", run := fun _ => checkWizStructureMultipleDeriving },
+    { name := "(command state) Wiz handles multi-index inductive declarations", run := fun _ => checkWizMultiIndexInductive }
   ]
 
 builtin_initialize registerGroup tacticGroup
