@@ -2106,6 +2106,10 @@ partial def inferData? (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Option (Term
     let vP ← evalIn ctx P'
     let m' ← check ctx m (indMethodTy g l v I D vP w prop)
     return some (.ind l (q I) (q D) v P' m' (q i) x' prop, vApp g (vApp g vP i) (← evalIn ctx x'))
+  | "ULift", #[A] =>
+    let (A', k) ← checkType ctx A
+    let l ← freshLevelMeta
+    return some (.ulift k l A', .sort l)
   | "down", #[t] =>
     let (t', ty) ← infer ctx t
     match ← force ty with

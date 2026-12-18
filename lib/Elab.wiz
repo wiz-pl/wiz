@@ -9330,6 +9330,9 @@ structure Elab.IndFieldPlan where
   recursive : Bool
   recArgs : List Elab.Stx
   lifted : Bool
+  infDom : Option Elab.Stx
+  infName : Option String
+  domLifted : Bool
 
 structure Elab.IndCtorPlan where
   name : String
@@ -10347,7 +10350,10 @@ partial def Elab.inductiveParamIsUsedInFields (p : String)
   | .nil => .false
   | .cons f rest =>
     let here := if f.recursive then
-        Text.List.any (fun a => Elab.stxMentionsIdent p a) f.recArgs
+        Bool.or (Text.List.any (fun a => Elab.stxMentionsIdent p a) f.recArgs)
+          (match f.infDom with
+           | .some d => Elab.stxMentionsIdent p d
+           | .none => .false)
       else Elab.stxMentionsIdent p f.ty;
     Bool.or here (Elab.inductiveParamIsUsedInFields p rest)
 
@@ -10404,7 +10410,7 @@ partial def Elab.inductiveParamCtx (binders : List Elab.Stx)
 
 partial def Elab.inductiveAllowedLevel (ctx : Elab.Ctx) (resultSig : Elab.Stx)
     (prop : Bool) (levels : List String) : Elab.HostM (Option Elab.LevelView) :=
-  if Bool.or prop (Text.List.isEmpty levels) then
+  if prop then
     .pure (.some (.succ .zero))
   else
     Elab.HostM.bind (Elab.checkTypeResultOp ctx resultSig) (fun sres =>
@@ -10508,6 +10514,22 @@ def Elab.inductiveCtorFullName (rawName ctorName : String) : String :=
   if Text.String.contains ctorName "." then ctorName
   else String.append rawName (String.append "." ctorName)
 
+def Elab.inductiveSelfAppInfo (rawName fullName : String)
+    (paramNames : List String) (nIndices : Nat) (ty : Elab.Stx) :
+    Option (Option (List Elab.Stx)) :=
+  match Elab.coindHeadApp ty with
+  | .some h =>
+    if Bool.or (Text.String.eq h.1 rawName) (Text.String.eq h.1 fullName) then
+      if Nat.lt (List.length h.2) (List.length paramNames) then .none
+      else
+        let ps := Elab.takeStxs (List.length paramNames) h.2;
+        let idxArgs := Elab.dropStxs (List.length paramNames) h.2;
+        if Bool.and (Elab.coindArgsMatch ps paramNames)
+            (Nat.beq (List.length idxArgs) nIndices)
+        then .some (.some idxArgs) else .none
+    else .some .none
+  | .none => .some .none
+
 partial def Elab.inductiveFieldPlans (rawName fullName : String)
     (paramNames : List String) (nIndices : Nat) (binders : List Elab.Stx) :
     Option (List Elab.IndFieldPlan) :=
@@ -10525,30 +10547,66 @@ partial def Elab.inductiveFieldPlans (rawName fullName : String)
       else if Elab.Stx.isMissing ty then .none
       else if Text.List.any (fun p => Text.String.eq p name) paramNames then .none
       else
-        let recArgsOpt : Option (Option (List Elab.Stx)) :=
-          match Elab.coindHeadApp ty with
-          | .some h =>
-            if Bool.or (Text.String.eq h.1 rawName) (Text.String.eq h.1 fullName) then
-              if Nat.lt (List.length h.2) (List.length paramNames) then .none
-              else
-                let ps := Elab.takeStxs (List.length paramNames) h.2;
-                let idxArgs := Elab.dropStxs (List.length paramNames) h.2;
-                if Bool.and (Elab.coindArgsMatch ps paramNames)
-                    (Nat.beq (List.length idxArgs) nIndices)
-                then .some (.some idxArgs) else .none
-            else .some .none
-          | .none => .some .none;
-        match recArgsOpt with
+        let tyS := Elab.coindStripParen ty;
+        let arrowParts : Option (Option Elab.Stx × Option String × Elab.Stx) :=
+          if Elab.Stx.isOfKind tyS "term.arrow" then
+            let dom := Elab.Stx.arg tyS 0;
+            let cod := Elab.Stx.arg tyS 2;
+            if Elab.Stx.isMissing dom || Elab.Stx.isMissing cod then .none
+            else .some (.some dom, .some (String.append "__inf" name), cod)
+          else if Elab.Stx.isOfKind tyS "term.depArrow" then
+            let bnd := Elab.Stx.arg tyS 0;
+            let cod := Elab.Stx.arg tyS 2;
+            let dom := Elab.Stx.arg (Elab.Stx.arg bnd 3) 1;
+            if Elab.Stx.isMissing dom || Elab.Stx.isMissing cod then .none
+            else match Elab.Stx.args (Elab.Stx.arg bnd 2) with
+              | .cons n .nil =>
+                match Elab.Stx.identNameOpt n with
+                | .some hn =>
+                  if Text.String.eq hn "_" then
+                    .some (.some dom, .some (String.append "__inf" name), cod)
+                  else .some (.some dom, .some hn, cod)
+                | .none => .none
+              | _ => .none
+          else .some (.none, .none, tyS);
+        match arrowParts with
         | .none => .none
-        | .some ra =>
-          let isRec := match ra with | .some _ => Bool.true | .none => Bool.false;
-          let recArgs : List Elab.Stx := match ra with | .some xs => xs | .none => .nil;
-          if Bool.and !isRec (Bool.or (Elab.stxMentionsIdent rawName ty)
-              (Elab.stxMentionsIdent fullName ty)) then .none
-          else match Elab.inductiveFieldPlans rawName fullName paramNames nIndices rest with
+        | .some ap =>
+          match ap.1 with
+          | .some dom =>
+            if Bool.or (Elab.stxMentionsIdent rawName dom)
+                (Elab.stxMentionsIdent fullName dom) then .none
+            else match Elab.inductiveSelfAppInfo rawName fullName paramNames nIndices ap.2.2 with
+              | .none => .none
+              | .some ra =>
+                match ra with
+                | .some idxArgs =>
+                  match Elab.inductiveFieldPlans rawName fullName paramNames nIndices rest with
+                  | .none => .none
+                  | .some fs => .some (.cons
+                      (Elab.IndFieldPlan.mk name b ty qty .true idxArgs .false
+                        (.some dom) ap.2.1 .false) fs)
+                | .none =>
+                  if Bool.or (Elab.stxMentionsIdent rawName ty)
+                      (Elab.stxMentionsIdent fullName ty) then .none
+                  else match Elab.inductiveFieldPlans rawName fullName paramNames nIndices rest with
+                    | .none => .none
+                    | .some fs => .some (.cons
+                        (Elab.IndFieldPlan.mk name b ty qty .false .nil .false
+                          .none .none .false) fs)
+          | .none =>
+            match Elab.inductiveSelfAppInfo rawName fullName paramNames nIndices ty with
             | .none => .none
-            | .some fs => .some (.cons
-                (Elab.IndFieldPlan.mk name b ty qty isRec recArgs .false) fs)
+            | .some ra =>
+              let isRec := match ra with | .some _ => Bool.true | .none => Bool.false;
+              let recArgs : List Elab.Stx := match ra with | .some xs => xs | .none => .nil;
+              if Bool.and !isRec (Bool.or (Elab.stxMentionsIdent rawName ty)
+                  (Elab.stxMentionsIdent fullName ty)) then .none
+              else match Elab.inductiveFieldPlans rawName fullName paramNames nIndices rest with
+                | .none => .none
+                | .some fs => .some (.cons
+                    (Elab.IndFieldPlan.mk name b ty qty isRec recArgs .false
+                      .none .none .false) fs)
     | _, _ => .none
 
 partial def Elab.inductiveCtorPlans (rawName fullName : String)
@@ -10627,8 +10685,11 @@ partial def Elab.inductiveFieldsOrderGo (allNames allowed : List String)
   | .nil => .true
   | .cons f rest =>
     let here := if f.recursive then
-        Text.List.all (fun arg => Elab.inductiveMentionsOnly allNames allowed arg)
-          f.recArgs
+        Bool.and (Text.List.all (fun arg => Elab.inductiveMentionsOnly allNames allowed arg)
+          f.recArgs)
+          (match f.infDom with
+           | .some d => Elab.inductiveMentionsOnly allNames allowed d
+           | .none => .true)
       else Elab.inductiveMentionsOnly allNames allowed f.ty;
     if !here then .false
     else
@@ -10666,10 +10727,30 @@ partial def Elab.inductiveApplyFieldLifts (ctx : Elab.Ctx)
   | .nil => .pure (.some .nil)
   | .cons f rest =>
     if f.recursive then
-      Elab.HostM.bind (Elab.inductiveApplyFieldLifts ctx allowed rest) (fun ro =>
-        match ro with
-        | .none => .pure .none
-        | .some rs => .pure (.some (.cons f rs)))
+      match f.infDom with
+      | .none =>
+        Elab.HostM.bind (Elab.inductiveApplyFieldLifts ctx allowed rest) (fun ro =>
+          match ro with
+          | .none => .pure .none
+          | .some rs => .pure (.some (.cons f rs)))
+      | .some dom =>
+        Elab.HostM.bind (Elab.checkTypeResultOp ctx dom) (fun tr =>
+          match tr with
+          | .error _ => .pure .none
+          | .ok ty =>
+            Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
+              match lo with
+              | .none => .pure .none
+              | .some lv =>
+                let same := Elab.coindLevelViewEq lv allowed;
+                if Bool.or same (Elab.inductiveLevelViewLE lv allowed) then
+                  let f' := Elab.IndFieldPlan.mk f.name f.binder f.ty f.qty
+                    .true f.recArgs f.lifted f.infDom f.infName (!same);
+                  Elab.HostM.bind (Elab.inductiveApplyFieldLifts ctx allowed rest) (fun ro =>
+                    match ro with
+                    | .none => .pure .none
+                    | .some rs => .pure (.some (.cons f' rs)))
+                else .pure .none))
     else Elab.HostM.bind (Elab.checkTypeResultOp ctx f.ty) (fun tr =>
       match tr with
       | .error _ => .pure .none
@@ -10681,7 +10762,7 @@ partial def Elab.inductiveApplyFieldLifts (ctx : Elab.Ctx)
             let same := Elab.coindLevelViewEq lv allowed;
             if Bool.or same (Elab.inductiveLevelViewLE lv allowed) then
               let f' := Elab.IndFieldPlan.mk f.name f.binder f.ty f.qty
-                f.recursive f.recArgs (!same);
+                f.recursive f.recArgs (!same) .none .none .false;
               Elab.HostM.bind (Elab.structureBindNames ctx (.cons f.name .nil) ty)
                 (fun cOpt =>
                 match cOpt with
@@ -10743,8 +10824,23 @@ partial def Elab.inductiveDescBody (tailVal targetVal : Elab.Stx)
   | .cons f rest =>
     let inner := Elab.inductiveDescBody tailVal targetVal rest;
     if f.recursive then
-      Elab.coindTermApp "Desc.rec" [
-        f.qty, Elab.inductiveIndexValStxWithTail tailVal f.recArgs, inner]
+      match f.infDom with
+      | .some dom =>
+        let domTy := if f.domLifted then
+            Elab.coindTermApp "ULift" [dom]
+          else dom;
+        let hName := match f.infName with
+          | .some h => h
+          | .none => "__h";
+        let tgt := Elab.inductiveIndexValStxWithTail tailVal f.recArgs;
+        let tgt' := if f.domLifted then
+            Elab.inductiveDownIdent hName tgt
+          else tgt;
+        Elab.coindTermApp "Desc.hrec" [
+          f.qty, domTy, Elab.coindFunOne hName tgt', inner]
+      | .none =>
+        Elab.coindTermApp "Desc.rec" [
+          f.qty, Elab.inductiveIndexValStxWithTail tailVal f.recArgs, inner]
     else
       let fieldTy := if f.lifted then
           Elab.coindTermApp "ULift" [f.ty]
@@ -10816,7 +10912,20 @@ partial def Elab.inductiveCtorCmds (univ : Elab.Stx) (rawName : String)
       | .none => Elab.structureAppAtLevelsStx rawName levels paramNames;
     let fieldVals := Text.List.map (fun f =>
       if f.lifted then Elab.coindTermApp "up" [Elab.structureTermIdent f.name]
-      else Elab.structureTermIdent f.name) c.fields;
+      else match f.infDom with
+      | .some _ =>
+        if f.domLifted then
+          let hName := match f.infName with
+            | .some h => h
+            | .none => "__h";
+          let downH := Elab.coindTermApp "down" [Elab.structureTermIdent hName];
+          let app := Elab.Stx.mkNode "term.app" [
+            Elab.structureTermIdent f.name, Elab.Stx.mkNode "null" [downH]];
+          Elab.Stx.mkNode "term.fun" [
+            .atom 0 0 "fun", Elab.Stx.mkNode "null" [.ident 0 0 hName],
+            .atom 0 0 "=>", app]
+        else Elab.structureTermIdent f.name
+      | .none => Elab.structureTermIdent f.name) c.fields;
     let tagBase : Elab.Stx := Elab.Stx.mkNode "term.tag" [
       .atom 0 0 "'", .ident 0 0 c.name];
     let tagStx : Elab.Stx := if tagLifted then

@@ -8968,6 +8968,73 @@ def checkWizMaxUniverseInductive : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz max universe reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz max universe reader returned {v.tag?}")
 
+/-- Wiz elaborates infinitary recursive fields, lifting smaller-domined branches. -/
+def checkWizInfinitaryInductive : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  a ← Elab.lookupOp \"Probe.T3\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.T3.leaf\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.T3.node\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.T3.desc\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.T3.rec\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.Tr\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.Tr.node\";\n" ++
+    "  h ← Elab.lookupOp \"Probe.tr0\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => match h with\n" ++
+    "                | .none => Elab.HostM.pure 17\n" ++
+    "                | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz infinitary source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.T3 : Type 1 where\n  | leaf\n  | node (f : Nat → Probe.T3)"
+  let c2 ← parse "inductive Probe.Tr : Type 1 where\n  | leaf\n  | node (T : Type) (f : T → Probe.Tr)"
+  let c3 ← parse "def Probe.tr0 : Probe.Tr :=\n  Probe.Tr.node Nat (fun _ => Probe.Tr.leaf)"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2) c3
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected infinitary messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz infinitary reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz infinitary reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -9584,7 +9651,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles universe-polymorphic coinductives with phantom parameters", run := fun _ => checkWizUniverseCoinductivePhantom },
     { name := "(command state) Wiz handles universe-polymorphic structures with phantom parameters", run := fun _ => checkWizUniverseStructurePhantom },
     { name := "(command state) Wiz handles indexed mutual inductive blocks", run := fun _ => checkWizIndexedMutualInductive },
-    { name := "(command state) Wiz handles two-universe max inductive declarations", run := fun _ => checkWizMaxUniverseInductive }
+    { name := "(command state) Wiz handles two-universe max inductive declarations", run := fun _ => checkWizMaxUniverseInductive },
+    { name := "(command state) Wiz handles infinitary inductive fields with lifted domains", run := fun _ => checkWizInfinitaryInductive }
   ]
 
 builtin_initialize registerGroup tacticGroup
