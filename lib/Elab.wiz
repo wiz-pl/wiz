@@ -11502,32 +11502,36 @@ def Elab.elabSimpleCopatternsDef (cmd : Elab.Stx) : Elab.HostM Bool :=
                   let T := match resolved with
                     | .some n => n
                     | .none => h.1;
-                  Elab.HostM.bind (Elab.lookupDeclTermsOp (String.append T ".mk"))
-                    (fun dtOpt =>
-                    match dtOpt with
-                    | .none => .pure .false
-                    | .some dt =>
-                      Elab.HostM.bind
-                        (Elab.copatternBinderNamesGo dt.ctx dt.ty .nil) (fun no =>
-                        match no with
+                  Elab.HostM.bind (Elab.lookupInductiveOp T) (fun ivOpt =>
+                    match ivOpt with
+                    | .some _ => .pure .false
+                    | .none =>
+                      Elab.HostM.bind (Elab.lookupDeclTermsOp (String.append T ".mk"))
+                        (fun dtOpt =>
+                        match dtOpt with
                         | .none => .pure .false
-                        | .some binderNames =>
-                          let order := Text.List.filter
-                            (fun n => Elab.stringListContains n altNames) binderNames;
-                          if !(Nat.beq (List.length order) (List.length altNames)) then
-                            .pure .false
-                          else match Elab.copatternMkArgs order entries with
-                          | .none => .pure .false
-                          | .some args =>
-                            let mkName := String.append T ".mk";
-                            let body := if Text.List.isEmpty args then
-                                Elab.structureTermIdent mkName
-                              else Elab.Stx.mkNode "term.app" [
-                                Elab.structureTermIdent mkName,
-                                Elab.Stx.mkNode "null" args];
-                            let defCmd := Elab.mutualDefStx univ raw bindersNode
-                              tyNode body;
-                            Elab.elabSimpleCommand defCmd))))
+                        | .some dt =>
+                          Elab.HostM.bind
+                            (Elab.copatternBinderNamesGo dt.ctx dt.ty .nil) (fun no =>
+                            match no with
+                            | .none => .pure .false
+                            | .some binderNames =>
+                              let order := Text.List.filter
+                                (fun n => Elab.stringListContains n altNames) binderNames;
+                              if !(Nat.beq (List.length order) (List.length altNames)) then
+                                .pure .false
+                              else match Elab.copatternMkArgs order entries with
+                              | .none => .pure .false
+                              | .some args =>
+                                let mkName := String.append T ".mk";
+                                let body := if Text.List.isEmpty args then
+                                    Elab.structureTermIdent mkName
+                                  else Elab.Stx.mkNode "term.app" [
+                                    Elab.structureTermIdent mkName,
+                                    Elab.Stx.mkNode "null" args];
+                                let defCmd := Elab.mutualDefStx univ raw bindersNode
+                                  tyNode body;
+                                Elab.elabSimpleCommand defCmd)))))
 
 partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
   Elab.HostM.bind (Elab.elabSimpleSetOption stx) (fun handled =>
