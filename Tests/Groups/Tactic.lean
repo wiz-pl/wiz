@@ -8790,6 +8790,64 @@ def checkWizUniverseCoinductivePhantom : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz coinductive phantom reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz coinductive phantom reader returned {v.tag?}")
 
+/-- Wiz elaborates a universe-polymorphic structure with an unused high-universe parameter. -/
+def checkWizUniverseStructurePhantom : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  a ← Elab.lookupOp \"Probe.SPh\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.SPh.mk\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.SPh.n\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.sphVal\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.sphN\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz universe structure phantom source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "structure Probe.SPh.{u} (A : Type u) : Type where\n  n : Nat"
+  let c2 ← parse "def Probe.sphVal.{u} (A : Type u) : Probe.SPh A :=\n  Probe.SPh.mk 7"
+  let c3 ← parse "def Probe.sphN.{u} (A : Type u) (s : Probe.SPh A) : Nat :=\n  Probe.SPh.n s"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2) c3
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected universe structure phantom messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz universe structure phantom reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz universe structure phantom reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -9403,7 +9461,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles indexed Prop inductives", run := fun _ => checkWizIndexedPropInductive },
     { name := "(command state) Wiz handles lifted fields in universe-polymorphic coinductives", run := fun _ => checkWizUniverseCoinductiveLiftedField },
     { name := "(command state) Wiz handles universe-polymorphic mutual inductive blocks", run := fun _ => checkWizUniverseMutualInductive },
-    { name := "(command state) Wiz handles universe-polymorphic coinductives with phantom parameters", run := fun _ => checkWizUniverseCoinductivePhantom }
+    { name := "(command state) Wiz handles universe-polymorphic coinductives with phantom parameters", run := fun _ => checkWizUniverseCoinductivePhantom },
+    { name := "(command state) Wiz handles universe-polymorphic structures with phantom parameters", run := fun _ => checkWizUniverseStructurePhantom }
   ]
 
 builtin_initialize registerGroup tacticGroup

@@ -10416,6 +10416,19 @@ partial def Elab.inductiveAllowedLevel (ctx : Elab.Ctx) (resultSig : Elab.Stx)
           | .none => .pure .none
           | .some sv => .pure (.some (Elab.structureLevelViewPredBound sv))))
 
+def Elab.structurePhantomDomainsForType (allParamNames : List String)
+    (fields binders : List Elab.Stx) (levels : List String) (sig : Elab.Stx) :
+    Elab.HostM (Option (List Elab.Stx)) :=
+  Elab.HostM.bind (Elab.inductiveParamCtx binders levels) (fun pctxOpt =>
+    match pctxOpt with
+    | .none => .pure .none
+    | .some pctx =>
+      Elab.HostM.bind (Elab.inductiveAllowedLevel pctx sig .false levels) (fun ao =>
+        match ao with
+        | .none => .pure .none
+        | .some bound =>
+          Elab.structurePhantomDomainsBounded allParamNames fields binders levels bound))
+
 partial def Elab.inductiveValidateIndexBinders (ctx : Elab.Ctx)
     (binders : List Elab.Stx) : Elab.HostM (Option Elab.Ctx) :=
   match binders with
@@ -11200,8 +11213,8 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
           | .none => .pure .false
           | .some tailUnit =>
             Elab.HostM.bind
-              (Elab.structurePhantomDomains paramNames fields binders
-                (Elab.structureUnivLevels univ)) (fun domOpt =>
+              (Elab.structurePhantomDomainsForType paramNames fields binders
+                (Elab.structureUnivLevels univ) sigUsed) (fun domOpt =>
             match domOpt with
             | .none => .pure .false
             | .some phantomDomains =>
