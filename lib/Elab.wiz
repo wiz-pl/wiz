@@ -9410,7 +9410,8 @@ partial def Elab.mutualPeelIndex (mi k : Nat) (t : Elab.Stx) :
 
 def Elab.mutualResultTypeOk (s : Elab.Stx) : Bool :=
   let s' := Elab.mutualStripParen s;
-  if !(Elab.Stx.isOfKind s' "term.type") then .false
+  if Elab.Stx.isOfKind s' "term.prop" then .true
+  else if !(Elab.Stx.isOfKind s' "term.type") then .false
   else
     let lvlNode := Elab.Stx.arg s' 1;
     if Elab.Stx.noArgs lvlNode then .true
@@ -10832,9 +10833,14 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
     | .none => .pure .false
     | .some members =>
       let names := Text.List.map (fun m => m.name) members;
+      let allProp := Text.List.all (fun m =>
+        Elab.Stx.isOfKind (Elab.mutualStripParen m.result) "term.prop") members;
+      let anyProp := Text.List.any (fun m =>
+        Elab.Stx.isOfKind (Elab.mutualStripParen m.result) "term.prop") members;
       let badName := Text.List.any (fun n =>
         Text.String.contains n "__root__") names;
-      if badName then .pure .false
+      if Bool.and anyProp !allProp then .pure .false
+      else if badName then .pure .false
       else if !(Elab.mutualNamesUnique .nil names) then .pure .false
       else
         let firstCmd := Elab.Stx.nth memberStxs 0;
@@ -10857,8 +10863,11 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                 (.some Elab.structureTypeStx) idxCtors;
               let idxTypeApp := Elab.mutualApp idxName
                 (Text.List.map Elab.structureTermIdent paramNames);
+              let sortStx := if allProp then
+                  Elab.Stx.mkNode "term.prop" []
+                else Elab.structureTypeStx;
               let famSig := Elab.Stx.mkNode "term.arrow" [
-                idxTypeApp, .atom 0 0 "→", Elab.structureTypeStx];
+                idxTypeApp, .atom 0 0 "→", sortStx];
               let famCmd := Elab.mutualInductiveStx fam paramBindersNode
                 (.some famSig) famCtors;
               let typeDefs := Elab.mutualMemberTypeDefs fam paramNames

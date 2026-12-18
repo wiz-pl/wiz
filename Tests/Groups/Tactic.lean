@@ -8215,6 +8215,61 @@ def checkWizPropInductive : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz Prop inductive reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz Prop inductive reader returned {v.tag?}")
 
+/-- Wiz expands a mutual block of inductive propositions into a Prop family. -/
+def checkWizPropMutualInductive : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  a ← Elab.lookupOp \"Probe.Even\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.Even.zero\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.Even.succ\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.Odd\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.Odd.succ\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.Even_Odd.rec\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz Prop mutual source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let chars := "mutual\ninductive Probe.Even : Prop where\n  | zero\n  | succ (n : Probe.Odd)\ninductive Probe.Odd : Prop where\n  | succ (n : Probe.Even)\nend".toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse Prop mutual inductive: {e.render "mutual"}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected Prop mutual inductive messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz Prop mutual reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz Prop mutual reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -8818,7 +8873,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles recursive arrow equation definitions", run := fun _ => checkWizRecursiveDefEqns },
     { name := "(command state) Wiz handles recursive explicit-binder equation definitions", run := fun _ => checkWizRecursiveDefEqnsBinder },
     { name := "(command state) Wiz handles recursive match definitions", run := fun _ => checkWizRecursiveDefMatch },
-    { name := "(command state) Wiz handles Prop inductive declarations", run := fun _ => checkWizPropInductive }
+    { name := "(command state) Wiz handles Prop inductive declarations", run := fun _ => checkWizPropInductive },
+    { name := "(command state) Wiz handles mutual Prop inductive blocks", run := fun _ => checkWizPropMutualInductive }
   ]
 
 builtin_initialize registerGroup tacticGroup
