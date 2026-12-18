@@ -8657,6 +8657,31 @@ partial def Elab.mutualPatInfo (s : Elab.Stx) :
     .pure (.some (.true, .nil))
   else if Elab.Stx.isOfKind s "term.dotIdent" then
     .pure (.some (.true, .nil))
+  else if Elab.Stx.isOfKind s "term.asPat" then
+    let xStx := Elab.Stx.arg s 0;
+    let inner := Elab.Stx.arg s 2;
+    Elab.HostM.bind (Elab.mutualPatInfo inner) (fun io =>
+      match io with
+      | .none => .pure .none
+      | .some info =>
+        if Elab.Stx.isOfKind xStx "term.ident" then
+          match Elab.Stx.identNameOpt (Elab.Stx.arg xStx 0) with
+          | .some n => .pure (.some (info.1, (.cons n info.2)))
+          | .none => .pure .none
+        else .pure .none)
+  else if Elab.Stx.isOfKind s "term.tuple" then
+    let first := Elab.Stx.arg s 1;
+    let rest := Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg s 3));
+    Elab.HostM.bind (Elab.mutualPatArgsInfo (.cons first rest)) (fun vo =>
+      match vo with
+      | .none => .pure .none
+      | .some vars => .pure (.some (.false, vars)))
+  else if Elab.Stx.isOfKind s "term.anon" then
+    let fields := Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg s 1));
+    Elab.HostM.bind (Elab.mutualPatArgsInfo fields) (fun vo =>
+      match vo with
+      | .none => .pure .none
+      | .some vars => .pure (.some (.false, vars)))
   else if Elab.Stx.isOfKind s "term.ident" then
     match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
     | .none => .pure .none
@@ -8681,8 +8706,16 @@ partial def Elab.mutualPatInfo (s : Elab.Stx) :
             match resolved with
             | .none => .pure .none
             | .some n =>
-              Elab.HostM.bind (Elab.isConstructorOp n) (fun isC =>
-                if isC then .pure (.some .true) else .pure .none))
+              if Bool.or (Text.String.eq n "Add.add")
+                  (Text.String.eq n "HAdd.hAdd") then
+                match args with
+                | .cons p (.cons k .nil) =>
+                  if Elab.Stx.isOfKind k "term.num" then .pure (.some .false)
+                  else .pure .none
+                | _ => .pure .none
+              else
+                Elab.HostM.bind (Elab.isConstructorOp n) (fun isC =>
+                  if isC then .pure (.some .true) else .pure .none))
       else .pure .none;
     Elab.HostM.bind headCtor (fun hopt =>
       match hopt with
