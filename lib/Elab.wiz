@@ -9229,6 +9229,7 @@ structure Elab.IndFieldPlan where
 
 structure Elab.IndCtorPlan where
   name : String
+  isPrivate : Bool
   fields : List Elab.IndFieldPlan
 
 structure Elab.RecursorShape where
@@ -9727,12 +9728,12 @@ partial def Elab.inductiveCtorPlans (rawName fullName : String)
   | .nil => .some .nil
   | .cons c rest =>
     if !(Elab.Stx.isOfKind c "inductive.ctor") then .none
-    else if !(Text.List.isEmpty (Elab.Stx.args (Elab.Stx.arg c 1))) then .none
     else if !(Bool.or (Elab.Stx.noArgs (Elab.Stx.arg c 4))
         (Elab.Stx.isMissing (Elab.Stx.arg c 4))) then .none
     else match Elab.Stx.identNameOpt (Elab.Stx.arg c 2) with
       | .none => .none
       | .some name =>
+        let isPrivate := !(Text.List.isEmpty (Elab.Stx.args (Elab.Stx.arg c 1)));
         if Text.String.contains name "." then .none
         else if Text.List.any (fun n => Text.String.eq n name) seen then .none
         else match Elab.expandBinderList (Elab.Stx.args (Elab.Stx.arg c 3)) with
@@ -9744,7 +9745,7 @@ partial def Elab.inductiveCtorPlans (rawName fullName : String)
             match Elab.inductiveCtorPlans rawName fullName paramNames rest
                 (.cons name seen) with
             | .none => .none
-            | .some cs => .some (.cons (Elab.IndCtorPlan.mk name fs) cs)
+            | .some cs => .some (.cons (Elab.IndCtorPlan.mk name isPrivate fs) cs)
 
 partial def Elab.inductiveCtorNames (ctors : List Elab.IndCtorPlan) : List String :=
   match ctors with
@@ -9857,6 +9858,35 @@ def Elab.recursorShapes (ctors : List String) : List Elab.RecursorShape :=
     (.cons (Elab.RecursorShape.mk .false .false .false .true .false)
       (.cons (Elab.RecursorShape.mk .false .false .false .true .true) .nil))
 
+partial def Elab.inductiveRecursorNames (name : String)
+    (shapes : List Elab.RecursorShape) : List String :=
+  match shapes with
+  | .nil => .nil
+  | .cons sh rest =>
+    let base := if sh.linear then "casesOn1"
+      else if sh.additive then "casesOnA"
+      else if sh.sized then "scasesOn"
+      else if sh.withIH then "rec"
+      else "casesOn";
+    let suffix := if sh.nondep then "N" else "";
+    let nm := String.append name (String.append "." (String.append base suffix));
+    .cons nm (Elab.inductiveRecursorNames name rest)
+
+partial def Elab.inductivePrivateCtorNames (fullName : String)
+    (ctors : List Elab.IndCtorPlan) : List String :=
+  match ctors with
+  | .nil => .nil
+  | .cons c rest =>
+    if c.isPrivate then
+      .cons (String.append fullName (String.append "." c.name))
+        (Elab.inductivePrivateCtorNames fullName rest)
+    else Elab.inductivePrivateCtorNames fullName rest
+
+partial def Elab.inductiveHasPrivateCtor (ctors : List Elab.IndCtorPlan) : Bool :=
+  match ctors with
+  | .nil => .false
+  | .cons c rest => Bool.or c.isPrivate (Elab.inductiveHasPrivateCtor rest)
+
 partial def Elab.addRecursorShapes (name : String) (ctors : List String)
     (shapes : List Elab.RecursorShape) : Elab.HostM Bool :=
   match shapes with
@@ -9929,10 +9959,24 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                           let ctorCmds := Elab.inductiveCtorCmds univ rawName paramNames
                             implicitParams ctors;
                           let cmds : List Elab.Stx := .cons descCmd (.cons typeCmd ctorCmds);
+                          let ctorNames := Elab.inductiveCtorNames ctors;
+                          let shapes := Elab.recursorShapes ctorNames;
                           Elab.HostM.bind (Elab.coindRunCmds cmds) (fun _ =>
-                            Elab.addRecursorShapes fullName
-                              (Elab.inductiveCtorNames ctors)
-                              (Elab.recursorShapes (Elab.inductiveCtorNames ctors))))))))
+                            Elab.HostM.bind
+                              (Elab.addRecursorShapes fullName ctorNames shapes) (fun ok =>
+                              if !ok then .pure .false
+                              else if !(Elab.inductiveHasPrivateCtor ctors) then .pure .true
+                              else
+                                let privNames := List.append
+                                  (Elab.inductiveRecursorNames fullName shapes)
+                                  (List.append
+                                    (Elab.inductivePrivateCtorNames fullName ctors)
+                                    (.cons (String.append fullName ".desc") .nil));
+                                Elab.HostM.bind (Elab.markPrivateOnlyOp privNames)
+                                  (fun _ =>
+                                    Elab.HostM.bind (Elab.markOpaqueOp fullName)
+                                      (fun _ => .pure .true)))))))))
+
 
 partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (rawName : String) (paramNames : List String)

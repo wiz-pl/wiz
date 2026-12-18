@@ -7210,6 +7210,79 @@ def checkWizEmptyInductiveCommand : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz empty inductive reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz empty inductive reader returned {v.tag?}")
 
+/-- Wiz marks private inductive constructors, all recursors and the description private,
+and the type opaque, matching the host's private-constructor semantics. -/
+def checkWizPrivateInductiveConstructors : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  a ← Elab.lookupOp \"Probe.P\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.P.pub\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.P.secret\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.P.casesOn\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.P.rec\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.P.scasesOn\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.P.casesOnA\";\n" ++
+    "  h ← Elab.lookupOp \"Probe.P.casesOn1\";\n" ++
+    "  i ← Elab.lookupOp \"Probe.P.desc\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => match h with\n" ++
+    "                | .none => Elab.HostM.pure 17\n" ++
+    "                | .some _ => match i with\n" ++
+    "                  | .none => Elab.HostM.pure 18\n" ++
+    "                  | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz private inductive source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "inductive Probe.P where\n  | pub\n  | private secret (n : Nat)"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  let e := st.toCommandEnv
+  let base := { e with module := "PrivInd", globals := { e.globals with module := "PrivInd" } }
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected private inductive messages: {repr hs.messages}")
+      for n in ["Probe.P.secret", "Probe.P.casesOn", "Probe.P.rec", "Probe.P.scasesOn",
+          "Probe.P.casesOnA", "Probe.P.casesOn1", "Probe.P.desc"] do
+        checkEq (some "PrivInd") hs.base.globals.privates[n]?
+      check (!hs.base.globals.privates.contains "Probe.P.pub") "public constructor marked private"
+      checkEq (some "PrivInd") hs.base.globals.opaques["Probe.P"]?
+    | .nat n => throw (IO.userError s!"wiz private inductive reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz private inductive reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -7797,7 +7870,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles structural mutual equations with as-patterns", run := fun _ => checkWizMutualAsPattern },
     { name := "(command state) Wiz handles simple inductive declarations", run := fun _ => checkWizInductiveCommand },
     { name := "(command state) Wiz handles parameterized inductive declarations", run := fun _ => checkWizInductiveParamCommand },
-    { name := "(command state) Wiz handles empty inductive declarations", run := fun _ => checkWizEmptyInductiveCommand }
+    { name := "(command state) Wiz handles empty inductive declarations", run := fun _ => checkWizEmptyInductiveCommand },
+    { name := "(command state) Wiz handles private inductive constructors", run := fun _ => checkWizPrivateInductiveConstructors }
   ]
 
 builtin_initialize registerGroup tacticGroup
