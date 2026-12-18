@@ -10223,6 +10223,12 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
           | .some paramNames =>
             if !(Elab.coindNamesUnique .nil paramNames) then .pure .false
             else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+              Elab.HostM.bind
+                (Elab.lookupBuiltinOp (String.append "seal:" fullName))
+                (fun sealOpt =>
+              match sealOpt with
+              | .some _ => .pure .false
+              | .none =>
               match Elab.inductiveCtorPlans rawName fullName paramNames nIndices
                   ctorNodes .nil with
               | .none => .pure .false
@@ -10310,7 +10316,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                         Elab.HostM.bind markPriv (fun _ =>
                                           Elab.HostM.bind
                                             (Elab.elabDerivingClasses fullName derivClasses)
-                                            (fun _ => .pure .true)))))))))))
+                                            (fun _ => .pure .true))))))))))))
 
 partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (rawName : String) (paramNames : List String)
