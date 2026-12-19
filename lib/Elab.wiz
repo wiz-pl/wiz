@@ -11581,9 +11581,9 @@ partial def Elab.inductiveCtorsClean (ctors : List Elab.IndCtorPlan) : Bool :=
 
 partial def Elab.inductiveApplyFieldLifts (ctx : Elab.Ctx)
     (allowed : Elab.LevelView) (fields : List Elab.IndFieldPlan) :
-    Elab.HostM (Option (List Elab.IndFieldPlan)) :=
+    Elab.HostM (Option (Elab.Result (List Elab.IndFieldPlan))) :=
   match fields with
-  | .nil => .pure (.some .nil)
+  | .nil => .pure (.some (.ok .nil))
   | .cons f rest =>
     if f.recursive then
       match f.infDom with
@@ -11591,11 +11591,12 @@ partial def Elab.inductiveApplyFieldLifts (ctx : Elab.Ctx)
         Elab.HostM.bind (Elab.inductiveApplyFieldLifts ctx allowed rest) (fun ro =>
           match ro with
           | .none => .pure .none
-          | .some rs => .pure (.some (.cons f rs)))
+          | .some (.error e) => .pure (.some (.error e))
+          | .some (.ok rs) => .pure (.some (.ok (.cons f rs))))
       | .some dom =>
         Elab.HostM.bind (Elab.checkTypeResultOp ctx dom) (fun tr =>
           match tr with
-          | .error _ => .pure .none
+          | .error msg => .pure (.some (.error msg))
           | .ok ty =>
             Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
               match lo with
@@ -11608,11 +11609,12 @@ partial def Elab.inductiveApplyFieldLifts (ctx : Elab.Ctx)
                   Elab.HostM.bind (Elab.inductiveApplyFieldLifts ctx allowed rest) (fun ro =>
                     match ro with
                     | .none => .pure .none
-                    | .some rs => .pure (.some (.cons f' rs)))
+                    | .some (.error e) => .pure (.some (.error e))
+                    | .some (.ok rs) => .pure (.some (.ok (.cons f' rs))))
                 else .pure .none))
     else Elab.HostM.bind (Elab.checkTypeResultOp ctx f.ty) (fun tr =>
       match tr with
-      | .error _ => .pure .none
+      | .error msg => .pure (.some (.error msg))
       | .ok ty =>
         Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
           match lo with
@@ -11631,28 +11633,31 @@ partial def Elab.inductiveApplyFieldLifts (ctx : Elab.Ctx)
                     (Elab.inductiveApplyFieldLifts ctx1 allowed rest) (fun ro =>
                     match ro with
                     | .none => .pure .none
-                    | .some rs => .pure (.some (.cons f' rs))))
+                    | .some (.error e) => .pure (.some (.error e))
+                    | .some (.ok rs) => .pure (.some (.ok (.cons f' rs)))))
             else .pure .none))
 
 partial def Elab.inductiveApplyCtorsWith (ctx : Elab.Ctx)
     (allowed : Elab.LevelView) (ctors : List Elab.IndCtorPlan) :
-    Elab.HostM (Option (List Elab.IndCtorPlan)) :=
+    Elab.HostM (Option (Elab.Result (List Elab.IndCtorPlan))) :=
   match ctors with
-  | .nil => .pure (.some .nil)
+  | .nil => .pure (.some (.ok .nil))
   | .cons c rest =>
     Elab.HostM.bind (Elab.inductiveApplyFieldLifts ctx allowed c.fields) (fun fo =>
       match fo with
       | .none => .pure .none
-      | .some fs =>
+      | .some (.error e) => .pure (.some (.error e))
+      | .some (.ok fs) =>
         Elab.HostM.bind (Elab.inductiveApplyCtorsWith ctx allowed rest) (fun ro =>
           match ro with
           | .none => .pure .none
-          | .some rs => .pure (.some (.cons
-              (Elab.IndCtorPlan.mk c.name c.isPrivate c.retTy c.target fs) rs))))
+          | .some (.error e) => .pure (.some (.error e))
+          | .some (.ok rs) => .pure (.some (.ok (.cons
+              (Elab.IndCtorPlan.mk c.name c.isPrivate c.retTy c.target fs) rs)))))
 
 partial def Elab.inductivePrepareCtors (ctx : Elab.Ctx) (resultSig : Elab.Stx)
     (prop : Bool) (levels : List String) (ctors : List Elab.IndCtorPlan) :
-    Elab.HostM (Option (List Elab.IndCtorPlan × Elab.LevelView)) :=
+    Elab.HostM (Option (Elab.Result (List Elab.IndCtorPlan × Elab.LevelView))) :=
   Elab.HostM.bind (Elab.inductiveAllowedLevel ctx resultSig prop levels) (fun ao =>
     match ao with
     | .none => .pure .none
@@ -11660,7 +11665,8 @@ partial def Elab.inductivePrepareCtors (ctx : Elab.Ctx) (resultSig : Elab.Stx)
       Elab.HostM.bind (Elab.inductiveApplyCtorsWith ctx allowed ctors) (fun co =>
         match co with
         | .none => .pure .none
-        | .some cs => .pure (.some (cs, allowed))))
+        | .some (.error e) => .pure (.some (.error e))
+        | .some (.ok cs) => .pure (.some (.ok (cs, allowed)))))
 
 partial def Elab.inductiveDownIdent (name : String) (s : Elab.Stx) : Elab.Stx :=
   match s with
@@ -12210,7 +12216,8 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                 (fun prepared =>
                                 match prepared with
                                 | .none => .pure .false
-                                | .some prepared =>
+                                | .some (.error msg) => Elab.reportErrorHandled msg
+                                | .some (.ok prepared) =>
                                   let ctors := prepared.1;
                                   let allowed := prepared.2;
                                   let usedNames := Elab.inductiveParamUsedNames
