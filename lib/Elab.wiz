@@ -12641,6 +12641,45 @@ partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
                 paramBinders fmap' (Nat.add idx 1) rest restNames)))
   | _, _ => .pure ()
 
+def Elab.structureSetFieldNode (f : Elab.Stx) (name : String) (ty : Elab.Stx) :
+    Option Elab.Stx :=
+  match f with
+  | .node a b k as =>
+    let xs := Elab.StxList.toList as;
+    if Nat.lt (List.length xs) 5 then .none
+    else
+      let xs1 := Elab.stxListSetAt xs 2 (.ident 0 0 name);
+      let xs2 := Elab.stxListSetAt xs1 4 ty;
+      .some (.node a b k (Elab.StxList.ofList xs2))
+  | _ => .none
+
+partial def Elab.structureInternalFieldsGo (used : List String)
+    (ren : List (String × String)) (fields : List Elab.Stx) :
+    Option (List Elab.Stx × List String) :=
+  match fields with
+  | .nil => .some (.nil, .nil)
+  | .cons f rest =>
+    match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
+    | .none => .none
+    | .some raw =>
+      let smap := Text.List.map
+        (fun p => (p.1, Elab.structureTermIdent p.2)) ren;
+      let ty := Elab.partialSubstMap smap (Elab.Stx.arg f 4);
+      let collides := Text.List.any (fun u => Text.String.eq u raw) used;
+      let internal := if collides then Elab.structureFreshName raw used 64 else raw;
+      if Text.List.any (fun u => Text.String.eq u internal) used then .none
+      else match Elab.structureSetFieldNode f internal ty with
+        | .none => .none
+        | .some f' =>
+          match Elab.structureInternalFieldsGo (.cons internal used)
+              (.cons (raw, internal) ren) rest with
+          | .none => .none
+          | .some p => .some (.cons f' p.1, .cons internal p.2)
+
+def Elab.structureInternalFields (paramNames : List String)
+    (fields : List Elab.Stx) : Option (List Elab.Stx × List String) :=
+  Elab.structureInternalFieldsGo paramNames .nil fields
+
 partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.HostM Bool :=
   let kindOk := if isClass then Elab.Stx.isOfKind cmd "command.class"
     else Elab.Stx.isOfKind cmd "command.structure";
@@ -12693,15 +12732,16 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
         match Elab.structureFieldNamesGo .nil fields with
         | .none => .pure .false
         | .some fieldNames =>
-          let overlap := Text.List.any
-            (fun p => Text.List.any (fun f => Text.String.eq p f) fieldNames)
-            paramNames;
+          match Elab.structureInternalFields paramNames fields with
+          | .none => .pure .false
+          | .some internalPair =>
+          let fieldsI := internalPair.1;
+          let internalNames := internalPair.2;
           let sigM : Elab.HostM (Option Elab.Stx) :=
             if sigGiven then .pure (.some sigTy)
-            else Elab.structureInferSignature binders fields
+            else Elab.structureInferSignature binders fieldsI
               (Elab.structureUnivLevels univ);
-          if overlap then .pure .false
-          else Elab.HostM.bind sigM (fun sigOpt =>
+          Elab.HostM.bind sigM (fun sigOpt =>
           match sigOpt with
           | .none => .pure .false
           | .some sigUsed =>
@@ -12709,27 +12749,27 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
           | .none => .pure .false
           | .some tailUnit =>
             Elab.HostM.bind
-              (Elab.structurePhantomDomainsForType paramNames fields binders
+              (Elab.structurePhantomDomainsForType paramNames fieldsI binders
                 (Elab.structureUnivLevels univ) sigUsed) (fun domOpt =>
             match domOpt with
             | .none => .pure .false
             | .some phantomDomains =>
-              let fieldBinders := Text.List.map Elab.structureFieldBinder fields;
+              let fieldBinders := Text.List.map Elab.structureFieldBinder fieldsI;
               let implicitParamBinders := Text.List.map Elab.structureImplicitBinder binders;
-              let emptyFields := Text.List.isEmpty fields;
+              let emptyFields := Text.List.isEmpty fieldsI;
               let tailTypeBase := if emptyFields then tailUnit
                 else Elab.structureMarkerPiStx tailUnit;
               let tailType := Elab.structureWrapPhantomType phantomDomains tailTypeBase;
               let tailValBase := if emptyFields then Elab.structureUnitValStx
                 else Elab.structureTailLambdaStx;
               let tailVal := Elab.structureWrapPhantomVal phantomDomains tailValBase;
-              let sigmaBody := Elab.structureSigmaBody fields tailType;
+              let sigmaBody := Elab.structureSigmaBody fieldsI tailType;
               let levels := Elab.structureUnivLevels univ;
               let sapp := Elab.structureAppAtLevelsStx rawName levels paramNames;
               let mkBinders := List.append implicitParamBinders fieldBinders;
               let mkTy := Elab.structureForallStx mkBinders sapp;
               let mkVal := Elab.structureFunStx mkBinders
-                (Elab.structureMkTuple fieldNames tailVal);
+                (Elab.structureMkTuple internalNames tailVal);
               let sTy := Elab.structureForallStx binders sigUsed;
               let sVal := Elab.structureFunStx binders sigmaBody;
               let sCmd := Elab.structureDefStx univ rawName sTy sVal;
