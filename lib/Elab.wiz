@@ -10107,6 +10107,12 @@ partial def Elab.coindRunCmds : List Elab.Stx → Elab.HostM Unit
   | .cons c rest =>
     Elab.HostM.bind (Elab.elabCommand c) (fun _ => Elab.coindRunCmds rest)
 
+def Elab.coindPhantomFields (plans : List Elab.CoindFieldPlan) : List Elab.Stx :=
+  let dummy := Elab.structureUnitValStx;
+  Text.List.map (fun p =>
+    let ty := if p.recursive then Elab.structureUnitStx else p.ty;
+    Elab.Stx.mkNode "field" [dummy, dummy, dummy, dummy, ty]) plans
+
 partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.coinductive") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
@@ -10176,7 +10182,8 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                       | .some plans =>
                                         Elab.HostM.bind
                                           (Elab.structurePhantomDomainsBounded paramNames
-                                            fields binders levels allowed) (fun phantomOpt =>
+                                            (Elab.coindPhantomFields plans)
+                                            binders levels allowed) (fun phantomOpt =>
                                           match phantomOpt with
                                           | .none => .pure .false
                                           | .some phantomDomains =>
@@ -11988,9 +11995,6 @@ partial def Elab.copatternPhantomIndexStx (k : Nat) : Nat → Elab.Stx
     let name := String.append "__cp_ph" (Text.Nat.repr k);
     Elab.coindFunOne name (Elab.copatternPhantomIndexStx (Nat.add k 1) m)
 
-def Elab.copatternReflStx (value : Elab.Stx) : Elab.Stx :=
-  Elab.Stx.mkNode "term.refl" [.atom 0 0 "refl", value]
-
 def Elab.elabSimpleSizedRecursiveCopatternsDef (raw fullName : String)
     (univ bindersNode tyNode tyStx : Elab.Stx)
     (entries : List (String × Elab.Stx)) (altNames : List String) :
@@ -12100,8 +12104,7 @@ def Elab.elabSimpleSizedRecursiveCopatternsDef (raw fullName : String)
                                             | .some comps =>
                                               let indexEq := if Nat.beq phantomCount 0 then
                                                   Elab.structureUnitValStx
-                                                else Elab.copatternReflStx
-                                                  (Elab.structureTermIdent idxName);
+                                                else Elab.coindRflStx;
                                               let items := List.append comps
                                                 (.cons indexEq
                                                   (.cons Elab.structureUnitValStx .nil));
@@ -12164,6 +12167,10 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
         let T := match resolved with
           | .some n => n
           | .none => h.1;
+        Elab.HostM.bind (Elab.copatternCoindPhantomCount T) (fun phOpt =>
+        match phOpt with
+        | .none => .pure .false
+        | .some phantomCount =>
         Elab.HostM.bind (Elab.lookupInductiveOp T) (fun ivOpt =>
           match ivOpt with
           | .some _ => .pure .false
@@ -12207,8 +12214,11 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
                                         match co with
                                         | .none => .pure .false
                                         | .some comps =>
+                                          let indexEq := if Nat.beq phantomCount 0 then
+                                              Elab.structureUnitValStx
+                                            else Elab.coindRflStx;
                                           let items := List.append comps
-                                            (.cons Elab.structureUnitValStx
+                                            (.cons indexEq
                                               (.cons Elab.structureUnitValStx .nil));
                                           let payload := Elab.coindTupleStx items;
                                           let body := Elab.copatternStateLets
@@ -12230,7 +12240,7 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
                                             Sfun, step, seed];
                                           let defCmd := Elab.mutualDefStx univ raw
                                             bindersNode tyNode coit;
-                                          Elab.elabSimpleCommand defCmd))))))))
+                                          Elab.elabSimpleCommand defCmd)))))))))
 
 partial def Elab.copatternCoconComps (entries : List (String × Elab.Stx))
     (kinds : List (String × Bool × Bool)) : Option (List Elab.Stx) :=
@@ -12311,8 +12321,7 @@ def Elab.elabSimpleSizedCopatternsDef (raw fullName : String)
                                   | .some comps =>
                                     let indexEq := if Nat.beq phantomCount 0 then
                                         Elab.structureUnitValStx
-                                      else Elab.copatternReflStx
-                                        (Elab.copatternPhantomIndexStx 0 phantomCount);
+                                      else Elab.coindRflStx;
                                     let items := List.append comps
                                       (.cons indexEq
                                         (.cons Elab.structureUnitValStx .nil));

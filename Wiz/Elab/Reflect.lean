@@ -51,7 +51,11 @@ def encodeBinderKind : BinderInfo → RVal
 
 /-- A term as syntax, given the names of the variables in scope (innermost first). -/
 def termSyntax (names : List Name) (t : Term R) : Syntax :=
-  match parseCategory Builtin.tables "term" (t.prettyPrec names 0) with
+  -- Internal binder names carry the marker `✝`, which the surface lexer does not accept;
+  -- replace it with a prime (consistently for binder names and their references) so the
+  -- printed term parses back.
+  let text := (t.prettyPrec names 0).replace "✝" "'"
+  match parseCategory Builtin.tables "term" text with
   | .ok stx => stx
   | .error _ => .node {} "term.hole" #[.atom {} "_"]
 
