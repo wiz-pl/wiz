@@ -467,6 +467,13 @@ private def isImplicitFun (stx : Syntax) : Bool :=
     | some b => b.isOfKind "binder.implicit"
     | none => false
 
+/-- Does `stx` start with a written instance-implicit lambda binder (`fun [C] => …`)? -/
+private def isInstanceFun (stx : Syntax) : Bool :=
+  stx.isOfKind "term.fun" &&
+    match (stx.getArg 1).args[0]? with
+    | some b => b.isOfKind "binder.inst"
+    | none => false
+
 /-- `t.f` as `D.f t`, for a type `D a…` that is a glued definition (a structure, say)
 with a declaration `D.f` (or, if `D a…` unfolds to another glued definition `E b…`, by
 `E.f`, and so on): `D.f`'s implicits become holes and its first explicit argument is
@@ -1670,9 +1677,11 @@ partial def check (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) : ElabM R
   -- `fun {r} [_] => f`, with an instance hole created while `?r` is unsolved). Lean
   -- doesn't unfold a definition to find implicit binders either.
   if let some t ← sameDefinition? ctx stx expected then return t
-  -- (given, stage 7) against `[x : C A] → B`, bind the instance as a local
+  -- (given, stage 7) against `[x : C A] → B`, bind the instance as a local;
+  -- an explicitly written `fun [x] => …` is matched by `checkFun` instead
   if let .pi x .instImplicit _ dom cod _ ← force expected then
-    return .lam x (← check (ctx.bind x dom) stx (← instM cod (Val.var ctx.lvl)))
+    if isInstanceFun stx then return ← checkOther ctx stx expected
+    else return .lam x (← check (ctx.bind x dom) stx (← instM cod (Val.var ctx.lvl)))
   --<sol
   match ← force expected with
   | .pi x .implicit _ dom cod _ =>

@@ -8503,10 +8503,11 @@ partial def Elab.structureFieldsIndependent (names : List String) (fs : List Ela
     else Elab.structureFieldsIndependent names rest
 
 def Elab.structureAppStx (rawName : String) (paramNames : List String) : Elab.Stx :=
-  let head := Elab.structureTermIdent rawName;
   match paramNames with
-  | .nil => head
+  | .nil => Elab.structureTermIdent rawName
   | .cons _ _ =>
+    let head := Elab.Stx.mkNode "term.explicit" [
+      .atom 0 0 "@", .ident 0 0 rawName];
     Elab.Stx.mkNode "term.app"
       [head, Elab.Stx.mkNode "null" (Text.List.map Elab.structureTermIdent paramNames)]
 
@@ -8522,12 +8523,15 @@ def Elab.structureTermIdentAtLevels (name : String) (levels : List String) : Ela
 
 def Elab.structureAppAtLevelsStx (name : String) (levels : List String)
     (paramNames : List String) : Elab.Stx :=
-  let head := Elab.structureTermIdentAtLevels name levels;
-  match paramNames with
-  | .nil => head
+  match levels with
+  | .nil => Elab.structureAppStx name paramNames
   | .cons _ _ =>
-    Elab.Stx.mkNode "term.app"
-      [head, Elab.Stx.mkNode "null" (Text.List.map Elab.structureTermIdent paramNames)]
+    let head := Elab.structureTermIdentAtLevels name levels;
+    match paramNames with
+    | .nil => head
+    | .cons _ _ =>
+      Elab.Stx.mkNode "term.app"
+        [head, Elab.Stx.mkNode "null" (Text.List.map Elab.structureTermIdent paramNames)]
 
 partial def Elab.inductiveAnnotateLeveled (name : String) (levels : List String)
     (s : Elab.Stx) : Elab.Stx :=
@@ -8545,24 +8549,57 @@ partial def Elab.inductiveAnnotateLeveled (name : String) (levels : List String)
       (Elab.StxList.toList as))
   | _ => s
 
+/-- The names node of a declaration binder (explicit, implicit or instance-implicit).
+For an instance binder, an omitted name gets the host's `inst✝`. -/
+def Elab.declBinderNamesNode (b : Elab.Stx) : Option Elab.Stx :=
+  if Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+      (Elab.Stx.isOfKind b "binder.implicit") then
+    .some (Elab.Stx.arg b 2)
+  else if Elab.Stx.isOfKind b "binder.inst" then
+    let name := match Elab.Stx.identNameOpt (Elab.Stx.arg (Elab.Stx.arg b 1) 0) with
+      | .some n => n
+      | .none => "inst✝";
+    .some (Elab.Stx.mkNode "null" [.ident 0 0 name])
+  else .none
+
+def Elab.declBinderNamesList (b : Elab.Stx) : List String :=
+  match Elab.declBinderNamesNode b with
+  | .some ns => Elab.Stx.identNamesList ns
+  | .none => .nil
+
+/-- The type syntax of a declaration binder (explicit, implicit or instance-implicit). -/
+def Elab.declBinderTypeStx (b : Elab.Stx) : Option Elab.Stx :=
+  if Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+      (Elab.Stx.isOfKind b "binder.implicit") then
+    let ty := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+    if Elab.Stx.isMissing ty then .none else .some ty
+  else if Elab.Stx.isOfKind b "binder.inst" then
+    let ty := Elab.Stx.arg b 2;
+    if Elab.Stx.isMissing ty then .none else .some ty
+  else .none
+
 def Elab.structureImplicitBinder (b : Elab.Stx) : Elab.Stx :=
   let q := Elab.Stx.mkNode "quantity" [Elab.structureNumStx 0];
+  let names := match Elab.declBinderNamesNode b with
+    | .some ns => ns
+    | .none => Elab.Stx.arg b 2;
+  let tyNode := match Elab.declBinderTypeStx b with
+    | .some ty => Elab.Stx.mkNode "null" [.atom 0 0 ":", ty]
+    | .none => Elab.Stx.arg b 3;
   Elab.Stx.mkNode "binder.implicit" [
     .atom 0 0 "{",
     Elab.Stx.mkNode "null" [q],
-    Elab.Stx.arg b 2,
-    Elab.Stx.arg b 3,
+    names,
+    tyNode,
     .atom 0 0 "}"]
 
 partial def Elab.structureParamNamesGo : List Elab.Stx → Option (List String)
   | .nil => .some .nil
   | .cons b rest =>
-    let tyNode := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
-    if !(Bool.or (Elab.Stx.isOfKind b "binder.explicit")
-        (Elab.Stx.isOfKind b "binder.implicit")) then .none
-    else if Elab.Stx.isMissing tyNode then .none
-    else
-      let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
+    match Elab.declBinderTypeStx b with
+    | .none => .none
+    | .some _ =>
+      let names := Elab.declBinderNamesList b;
       let bad := Text.List.any (fun n => Text.String.eq n "_") names;
       if Bool.or bad (Text.List.isEmpty names) then .none
       else match Elab.structureParamNamesGo rest with
@@ -8583,8 +8620,10 @@ partial def Elab.structureParamCtxGo (binders : List Elab.Stx) (ctx : Elab.Ctx) 
   match binders with
   | .nil => .pure (.some ctx)
   | .cons b rest =>
-    let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
-    let tyStx := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+    match Elab.declBinderTypeStx b with
+    | .none => .pure .none
+    | .some tyStx =>
+    let names := Elab.declBinderNamesList b;
     Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun tr =>
       match tr with
       | .error _ => .pure .none
@@ -8676,10 +8715,11 @@ partial def Elab.structureParamEntriesGo (ty : Elab.Stx) (names : List String) :
 partial def Elab.structureParamEntries : List Elab.Stx → List (String × Elab.Stx)
   | .nil => .nil
   | .cons b rest =>
-    let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
-    let ty := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
-    List.append (Elab.structureParamEntriesGo ty names)
-      (Elab.structureParamEntries rest)
+    let names := Elab.declBinderNamesList b;
+    match Elab.declBinderTypeStx b with
+    | .none => Elab.structureParamEntries rest
+    | .some ty => List.append (Elab.structureParamEntriesGo ty names)
+        (Elab.structureParamEntries rest)
 
 
 def Elab.structureInferSignature (binders : List Elab.Stx) (fields : List Elab.Stx)
@@ -8819,8 +8859,10 @@ partial def Elab.structurePhantomDomainsGo (allParamNames : List String)
   match binders with
   | .nil => .pure (.some .nil)
   | .cons b rest =>
-    let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
-    let tyStx := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+    match Elab.declBinderTypeStx b with
+    | .none => .pure .none
+    | .some tyStx =>
+    let names := Elab.declBinderNamesList b;
     Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun tr =>
       match tr with
       | .error _ => .pure .none
@@ -8859,11 +8901,13 @@ partial def Elab.structureOutParamsList (binders : List Elab.Stx) : List Bool :=
   match binders with
   | .nil => .nil
   | .cons b rest =>
-    let ty := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
-    let isOut : Bool := match Elab.partialHeadName ty with
-      | .some n => Text.String.eq n "outParam"
+    let isOut : Bool := match Elab.declBinderTypeStx b with
+      | .some ty =>
+        match Elab.partialHeadName ty with
+        | .some n => Text.String.eq n "outParam"
+        | .none => .false
       | .none => .false;
-    let names := Elab.Stx.identNamesList (Elab.Stx.arg b 2);
+    let names := Elab.declBinderNamesList b;
     List.append (Elab.structureRepeatBool (List.length names) isOut)
       (Elab.structureOutParamsList rest)
 
@@ -10439,7 +10483,8 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
 def Elab.inductiveBinderQty (b : Elab.Stx) : Option Elab.Stx :=
   let q := Elab.Stx.arg b 1;
   let omega := Elab.Stx.mkNode "term.omega" [.atom 0 0 "ω"];
-  if Bool.or (Elab.Stx.isMissing q) (Elab.Stx.noArgs q) then .some omega
+  if Elab.Stx.isOfKind b "binder.inst" then .some omega
+  else if Bool.or (Elab.Stx.isMissing q) (Elab.Stx.noArgs q) then .some omega
   else
     let q' := if Elab.Stx.isOfKind q "null" then
         match Elab.Stx.args q with
@@ -10716,7 +10761,14 @@ partial def Elab.inductiveExpandCtorBinders : List Elab.Stx →
     Option (List Elab.Stx)
   | .nil => .some .nil
   | .cons b rest =>
-    if !(Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+    if Elab.Stx.isOfKind b "binder.inst" then
+      match Elab.declBinderTypeStx b with
+      | .none => .none
+      | .some _ =>
+        match Elab.inductiveExpandCtorBinders rest with
+        | .none => .none
+        | .some rs => .some (.cons b rs)
+    else if !(Bool.or (Elab.Stx.isOfKind b "binder.explicit")
         (Elab.Stx.isOfKind b "binder.implicit")) then .none
     else if Elab.Stx.isMissing (Elab.Stx.arg (Elab.Stx.arg b 3) 1) then .none
     else match Elab.inductiveExpandBinderNames b
@@ -10778,15 +10830,13 @@ partial def Elab.inductiveFieldPlans (rawName fullName : String)
   match binders with
   | .nil => .some .nil
   | .cons b rest =>
-    let nameOpt : Option String := match Elab.Stx.args (Elab.Stx.arg b 2) with
-      | .cons n .nil => Elab.Stx.identNameOpt n
+    let nameOpt : Option String := match Elab.declBinderNamesList b with
+      | .cons n .nil => .some n
       | _ => .none;
     let qtyOpt := Elab.inductiveBinderQty b;
-    let ty := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
-    match nameOpt, qtyOpt with
-    | .some name, .some qty =>
+    match nameOpt, qtyOpt, Elab.declBinderTypeStx b with
+    | .some name, .some qty, .some ty =>
       if Text.String.eq name "_" then .none
-      else if Elab.Stx.isMissing ty then .none
       else if Text.List.any (fun p => Text.String.eq p name) paramNames then .none
       else
         let tyS := Elab.coindStripParen ty;
@@ -10799,17 +10849,13 @@ partial def Elab.inductiveFieldPlans (rawName fullName : String)
           else if Elab.Stx.isOfKind tyS "term.depArrow" then
             let bnd := Elab.Stx.arg tyS 0;
             let cod := Elab.Stx.arg tyS 2;
-            let dom := Elab.Stx.arg (Elab.Stx.arg bnd 3) 1;
-            if Elab.Stx.isMissing dom || Elab.Stx.isMissing cod then .none
-            else match Elab.Stx.args (Elab.Stx.arg bnd 2) with
-              | .cons n .nil =>
-                match Elab.Stx.identNameOpt n with
-                | .some hn =>
-                  if Text.String.eq hn "_" then
-                    .some (.some dom, .some (String.append "__inf" name), cod)
-                  else .some (.some dom, .some hn, cod)
-                | .none => .none
-              | _ => .none
+            if Elab.Stx.isMissing cod then .none
+            else match Elab.declBinderTypeStx bnd, Elab.declBinderNamesList bnd with
+              | .some dom, .cons n .nil =>
+                if Text.String.eq n "_" then
+                  .some (.some dom, .some (String.append "__inf" name), cod)
+                else .some (.some dom, .some n, cod)
+              | _, _ => .none
           else .some (.none, .none, tyS);
         match arrowParts with
         | .none => .none
@@ -10849,7 +10895,7 @@ partial def Elab.inductiveFieldPlans (rawName fullName : String)
                 | .some fs => .some (.cons
                     (Elab.IndFieldPlan.mk name b ty qty isRec recArgs .false
                       .none .none .false) fs)
-    | _, _ => .none
+    | _, _, _ => .none
 
 partial def Elab.inductiveCtorPlans (rawName fullName : String)
     (paramNames : List String) (nIndices : Nat) (ctors : List Elab.Stx)

@@ -10687,6 +10687,90 @@ def checkWizInferredInductiveSignature : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz inferred inductive reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz inferred inductive reader returned {v.tag?}")
 
+/-- Wiz handles instance-implicit binders in type declaration parameters and
+inductive constructor fields, including omitted instance-binder names. -/
+def checkWizInstanceBinderDecls : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  a ← Elab.lookupOp \"Probe.SInst\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.SInst.mk\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.SInst.x\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.SAnon\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.CInst.val\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.CoInst.hd\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.IInst.mk\";\n" ++
+    "  h ← Elab.lookupOp \"Probe.IField.mk\";\n" ++
+    "  i ← Elab.lookupOp \"Probe.IField.desc\";\n" ++
+    "  j ← Elab.lookupOp \"Probe.instFn\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => match h with\n" ++
+    "                | .none => Elab.HostM.pure 17\n" ++
+    "                | .some _ => match i with\n" ++
+    "                  | .none => Elab.HostM.pure 18\n" ++
+    "                  | .some _ => match j with\n" ++
+    "                    | .none => Elab.HostM.pure 19\n" ++
+    "                    | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz instance binder source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "structure Probe.SInst [C : Type] where\n  x : C"
+  let c2 ← parse "structure Probe.SAnon [Type] where\n  x : Nat"
+  let c3 ← parse "class Probe.CInst [A : Type] where\n  val : A"
+  let c4 ← parse "coinductive Probe.CoInst [A : Type] where\n  hd : A"
+  let c5 ← parse "inductive Probe.IInst [A : Type] where\n  | mk (a : A)"
+  let c6 ← parse "inductive Probe.IField where\n  | mk [C : Type] (x : C)"
+  let c7 ← parse "def Probe.instFn [A : Type] (x : A) : A := x"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6, c7] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected instance binder messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz instance binder reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz instance binder reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -11329,7 +11413,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles parenthesized type signatures", run := fun _ => checkWizParenthesizedSignatures },
     { name := "(command state) Wiz normalizes closed level arithmetic in type signatures", run := fun _ => checkWizNormalizedSignatureLevels },
     { name := "(command state) Wiz handles cyclic mixed inductive/axiom mutual blocks", run := fun _ => checkWizCyclicMixedMutual },
-    { name := "(command state) Wiz infers omitted inductive universe signatures", run := fun _ => checkWizInferredInductiveSignature }
+    { name := "(command state) Wiz infers omitted inductive universe signatures", run := fun _ => checkWizInferredInductiveSignature },
+    { name := "(command state) Wiz handles instance binders in type declarations", run := fun _ => checkWizInstanceBinderDecls }
   ]
 
 builtin_initialize registerGroup tacticGroup
