@@ -11302,13 +11302,16 @@ partial def Elab.inductiveValidateIndexBinders (ctx : Elab.Ctx)
         | .error _ => .pure .none
         | .ok ty =>
           Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
-            match lo with
-            | .some (.succ _) =>
+            let ok := match lo with
+              | .some .zero => Bool.true
+              | .some (.succ _) => Bool.true
+              | _ => Bool.false;
+            if ok then
               Elab.HostM.bind (Elab.structureBindNames ctx names ty) (fun cOpt =>
                 match cOpt with
                 | .none => .pure .none
                 | .some ctx1 => Elab.inductiveValidateIndexBinders ctx1 rest)
-            | _ => .pure .none))
+            else .pure .none))
 
 partial def Elab.inductiveExpandBinderNames (b : Elab.Stx)
     (names : List Elab.Stx) : Option (List Elab.Stx) :=
