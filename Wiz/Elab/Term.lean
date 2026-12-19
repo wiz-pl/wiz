@@ -4047,9 +4047,21 @@ partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) 
     | none => pure ()
   match stx.kind with
   | "term.ident" | "term.explicit" | "term.identUniv" =>
-    let x := (stx.getArg (if stx.isOfKind "term.explicit" then 1 else 0)).getId?.getD "_"
-    let explicitLevels : Option (Array Syntax) := if stx.isOfKind "term.identUniv" then
-        some ((stx.getArg 2).args.filter (!· matches .atom ..)) else none
+    let xNode : Syntax :=
+      if stx.isOfKind "term.explicit" then
+        let h := stx.getArg 1
+        if h.isOfKind "term.identUniv" then h.getArg 0 else h
+      else stx.getArg 0
+    let x := xNode.getId?.getD "_"
+    let explicitLevels : Option (Array Syntax) :=
+      if stx.isOfKind "term.explicit" then
+        let h := stx.getArg 1
+        if h.isOfKind "term.identUniv" then
+          some ((h.getArg 2).args.filter (!· matches .atom ..))
+        else none
+      else if stx.isOfKind "term.identUniv" then
+        some ((stx.getArg 2).args.filter (!· matches .atom ..))
+      else none
     -- (stage 11) remember identifiers and their types, for hovers and go-to-definition
     let record (n : Name) (c : LocalCtx R) (ty : VTy R) : ElabM R Unit := do
       if stx.info.stop > 0 then pushInfo (.ident stx.info n (c.lvl > 0) c ty)

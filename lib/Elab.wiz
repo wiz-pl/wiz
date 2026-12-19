@@ -8502,15 +8502,6 @@ partial def Elab.structureFieldsIndependent (names : List String) (fs : List Ela
     if Text.List.any (fun n => Elab.stxMentionsIdent n ty) names then .false
     else Elab.structureFieldsIndependent names rest
 
-def Elab.structureAppStx (rawName : String) (paramNames : List String) : Elab.Stx :=
-  match paramNames with
-  | .nil => Elab.structureTermIdent rawName
-  | .cons _ _ =>
-    let head := Elab.Stx.mkNode "term.explicit" [
-      .atom 0 0 "@", .ident 0 0 rawName];
-    Elab.Stx.mkNode "term.app"
-      [head, Elab.Stx.mkNode "null" (Text.List.map Elab.structureTermIdent paramNames)]
-
 def Elab.structureTermIdentAtLevels (name : String) (levels : List String) : Elab.Stx :=
   match levels with
   | .nil => Elab.structureTermIdent name
@@ -8521,17 +8512,23 @@ def Elab.structureTermIdentAtLevels (name : String) (levels : List String) : Ela
         Elab.Stx.mkNode "level.param" [.ident 0 0 l]) levels),
       .atom 0 0 "}"]
 
+def Elab.structureExplicitHeadStx (name : String) (levels : List String) : Elab.Stx :=
+  let head : Elab.Stx := match levels with
+    | .nil => .ident 0 0 name
+    | .cons _ _ => Elab.structureTermIdentAtLevels name levels;
+  Elab.Stx.mkNode "term.explicit" [.atom 0 0 "@", head]
+
 def Elab.structureAppAtLevelsStx (name : String) (levels : List String)
     (paramNames : List String) : Elab.Stx :=
-  match levels with
-  | .nil => Elab.structureAppStx name paramNames
+  match paramNames with
+  | .nil => Elab.structureTermIdentAtLevels name levels
   | .cons _ _ =>
-    let head := Elab.structureTermIdentAtLevels name levels;
-    match paramNames with
-    | .nil => head
-    | .cons _ _ =>
-      Elab.Stx.mkNode "term.app"
-        [head, Elab.Stx.mkNode "null" (Text.List.map Elab.structureTermIdent paramNames)]
+    Elab.Stx.mkNode "term.app"
+      [Elab.structureExplicitHeadStx name levels,
+       Elab.Stx.mkNode "null" (Text.List.map Elab.structureTermIdent paramNames)]
+
+def Elab.structureAppStx (rawName : String) (paramNames : List String) : Elab.Stx :=
+  Elab.structureAppAtLevelsStx rawName .nil paramNames
 
 partial def Elab.inductiveAnnotateLeveled (name : String) (levels : List String)
     (s : Elab.Stx) : Elab.Stx :=
@@ -9607,23 +9604,17 @@ def Elab.mutualApp (head : String) (args : List Elab.Stx) : Elab.Stx :=
 
 def Elab.mutualAppAtLevels (head : String) (levels : List String)
     (args : List Elab.Stx) : Elab.Stx :=
-  match levels with
-  | .nil =>
-    match args with
-    | .nil => Elab.structureTermIdent head
-    | .cons _ _ =>
-      let h := Elab.Stx.mkNode "term.explicit" [.atom 0 0 "@", .ident 0 0 head];
-      Elab.Stx.mkNode "term.app" [h, Elab.Stx.mkNode "null" args]
+  match args with
+  | .nil => Elab.structureTermIdentAtLevels head levels
   | .cons _ _ =>
-    let h := Elab.structureTermIdentAtLevels head levels;
-    match args with
-    | .nil => h
-    | .cons _ _ => Elab.Stx.mkNode "term.app" [h, Elab.Stx.mkNode "null" args]
-def Elab.mutualExplicitApp (head : String) (args : List Elab.Stx) : Elab.Stx :=
-  if Text.List.isEmpty args then Elab.structureTermIdent head
-  else Elab.Stx.mkNode "term.app" [
-    Elab.Stx.mkNode "term.explicit" [.atom 0 0 "@", .ident 0 0 head],
-    Elab.Stx.mkNode "null" args]
+    Elab.Stx.mkNode "term.app"
+      [Elab.structureExplicitHeadStx head levels, Elab.Stx.mkNode "null" args]
+
+def Elab.mutualExplicitApp (head : String) (levels : List String)
+    (args : List Elab.Stx) : Elab.Stx :=
+  if Text.List.isEmpty args then Elab.structureTermIdentAtLevels head levels
+  else Elab.Stx.mkNode "term.app"
+    [Elab.structureExplicitHeadStx head levels, Elab.Stx.mkNode "null" args]
 
 def Elab.mutualExplicitBinder1 (name : String) (ty : Elab.Stx) : Elab.Stx :=
   Elab.Stx.mkNode "binder.explicit" [
@@ -9852,7 +9843,7 @@ partial def Elab.mutualRewrite (fam : String) (paramNames : List String)
       let tagName := String.append fam (String.append ".Index." m.tag);
       let tagApp := if Text.List.isEmpty paramNames then
           Elab.mutualAppAtLevels tagName levels is
-        else Elab.mutualExplicitApp tagName (List.append ps is);
+        else Elab.mutualExplicitApp tagName levels (List.append ps is);
       Elab.mutualAppAtLevels fam levels (List.append ps (.cons tagApp .nil))
     | .none =>
       Elab.Stx.mkNode "term.app" [
@@ -10015,7 +10006,7 @@ partial def Elab.mutualMemberTypeDefs (fam : String) (paramNames : List String)
     let iTerms := Text.List.map Elab.structureTermIdent idxNames;
     let tagApp := if Text.List.isEmpty paramNames then
         Elab.mutualAppAtLevels tagName levels iTerms
-      else Elab.mutualExplicitApp tagName (List.append pTerms iTerms);
+      else Elab.mutualExplicitApp tagName levels (List.append pTerms iTerms);
     let famApp := Elab.mutualAppAtLevels fam levels
       (List.append (Text.List.map Elab.structureTermIdent paramNames)
         (.cons tagApp .nil));
@@ -11852,7 +11843,8 @@ partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
           | .some _ => Elab.elabStructureProjections univ isClass rawName paramNames
               paramBinders fmap' (Nat.add idx 1) rest restNames
           | .none =>
-            let selfType := Elab.structureAppStx rawName paramNames;
+            let levels := Elab.structureUnivLevels univ;
+            let selfType := Elab.structureAppAtLevelsStx rawName levels paramNames;
             let selfBinder := if isClass then
               Elab.Stx.mkNode "binder.inst" [
                 .atom 0 0 "[",
@@ -11953,7 +11945,8 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
                 else Elab.structureTailLambdaStx;
               let tailVal := Elab.structureWrapPhantomVal phantomDomains tailValBase;
               let sigmaBody := Elab.structureSigmaBody fields tailType;
-              let sapp := Elab.structureAppStx rawName paramNames;
+              let levels := Elab.structureUnivLevels univ;
+              let sapp := Elab.structureAppAtLevelsStx rawName levels paramNames;
               let mkBinders := List.append implicitParamBinders fieldBinders;
               let mkTy := Elab.structureForallStx mkBinders sapp;
               let mkVal := Elab.structureFunStx mkBinders
