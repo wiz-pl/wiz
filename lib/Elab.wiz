@@ -10386,6 +10386,27 @@ def Elab.coindPhantomFields (plans : List Elab.CoindFieldPlan) : List Elab.Stx :
     let ty := if p.recursive then Elab.structureUnitStx else p.ty;
     Elab.Stx.mkNode "field" [dummy, dummy, dummy, dummy, ty]) plans
 
+/-- Whether a type signature syntactically ends in `Prop` (`some true`), in a
+positive `Type`/`Sort` (`some false`), or in an unrecognized form (`none`). -/
+partial def Elab.typeSigEndPropOpt (s : Elab.Stx) : Option Bool :=
+  let s := Elab.stripParenStx s;
+  if Elab.Stx.isOfKind s "term.prop" then .some .true
+  else if Elab.Stx.isOfKind s "term.type" then .some .false
+  else if Elab.Stx.isOfKind s "term.sort" then
+    match Elab.Stx.args (Elab.Stx.arg s 1) with
+    | .cons lvl .nil =>
+      if Elab.inductiveLevelZeroStx lvl then .some .true
+      else if Elab.structureLevelPositiveStx lvl then .some .false
+      else .none
+    | _ => .none
+  else if Elab.Stx.isOfKind s "term.arrow" then
+    Elab.typeSigEndPropOpt (Elab.Stx.arg s 2)
+  else if Elab.Stx.isOfKind s "term.depArrow" then
+    Elab.typeSigEndPropOpt (Elab.Stx.arg s 2)
+  else if Elab.Stx.isOfKind s "term.forall" then
+    Elab.typeSigEndPropOpt (Elab.Stx.arg s 3)
+  else .none
+
 partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.coinductive") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
@@ -10395,10 +10416,11 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       let levels := Elab.structureUnivLevels univ;
       let binders := Elab.Stx.args (Elab.Stx.arg cmd 3);
       let sigNode := Elab.Stx.arg cmd 4;
+      let explicitSig := Elab.normalizeSortTypeStx (Elab.Stx.arg sigNode 1);
       let sigOpt : Option Elab.Stx :=
         if Elab.Stx.noArgs sigNode then .some Elab.structureTypeStx
         else
-          let sigTy := Elab.normalizeSortTypeStx (Elab.Stx.arg sigNode 1);
+          let sigTy := explicitSig;
           let sortSigOk := Bool.and (Elab.Stx.isOfKind sigTy "term.sort")
             (match Elab.Stx.args (Elab.Stx.arg sigTy 1) with
              | .cons lvl .nil => Elab.structureLevelPositiveStx lvl
@@ -10408,7 +10430,13 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
       let privFields := Elab.structurePrivateFieldNames fields;
       match sigOpt with
-      | .none => .pure .false
+      | .none =>
+        match Elab.typeSigEndPropOpt explicitSig with
+        | .some .true => Elab.reportErrorHandled
+            "a coinductive type must be in Type u, not Prop"
+        | .some .false => Elab.reportErrorHandled
+            "a coinductive type has no indices (yet)"
+        | .none => .pure .false
       | .some sigTy =>
         match Elab.coindIndexTypeStx sigTy with
         | .none => .pure .false
@@ -11879,9 +11907,15 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
       let sigGivenOk := Bool.and sigGiven
         (Bool.or (Elab.Stx.isOfKind sigTy "term.type") sigSortOk);
       if Bool.and isClass anyPrivate then
-        Elab.reportErrorHandled "a class's methods can't be private"
-      else if !ctorOk then .pure .false
-      else if sigGiven && !sigGivenOk then .pure .false
+        Elab.reportErrorHandled "a class's methods can't be private (make the class private instead)"
+      else if !ctorOk then
+        Elab.reportErrorHandled "a structure's constructor is `mk` (only `private mk ::` can be written)"
+      else if sigGiven && !sigGivenOk then
+        match Elab.typeSigEndPropOpt sigTy with
+        | .some .true => Elab.reportErrorHandled
+            "a structure must be in Type u, not Prop"
+        | .some .false => Elab.reportErrorHandled "a structure has no indices"
+        | .none => .pure .false
       else match Elab.structureParamNamesGo binders with
       | .none => .pure .false
       | .some paramNames =>
