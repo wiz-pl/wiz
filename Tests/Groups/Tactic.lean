@@ -7434,6 +7434,61 @@ def checkWizInductiveSortZero : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz inductive Sort 0 reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz inductive Sort 0 reader returned {v.tag?}")
 
+
+/-- Wiz handles a mutual block of opaque `axiom` declarations whose signatures mention
+each other in reverse dependency order, without host callbacks. -/
+def checkWizMutualAxioms : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  a ← Elab.lookupOp \"Probe.X\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.Y\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.W\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.useW\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mutual axioms source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\naxiom Probe.W (x : Probe.X) : Probe.Y x\naxiom Probe.Y (x : Probe.X) : Type\naxiom Probe.X : Type\nend"
+  let c2 ← parse "def Probe.useW (x : Probe.X) : Probe.Y x := Probe.W x"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected mutual axiom messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz mutual axioms reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mutual axioms reader returned {v.tag?}")
+
 /-- The Wiz structural mutual checker recognizes as-patterns (and tuple/anonymous
 patterns) when collecting smaller variables. -/
 def checkWizMutualAsPattern : IO Unit := do
@@ -10776,7 +10831,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles Sort-signature structures and classes", run := fun _ => checkWizStructureSortSignature },
     { name := "(command state) Wiz handles Sort-signature coinductives", run := fun _ => checkWizCoinductiveSortSignature },
     { name := "(command state) Wiz handles Sort-signature inductives", run := fun _ => checkWizInductiveSortSignature },
-    { name := "(command state) Wiz handles Sort 0 inductive signatures", run := fun _ => checkWizInductiveSortZero }
+    { name := "(command state) Wiz handles Sort 0 inductive signatures", run := fun _ => checkWizInductiveSortZero },
+    { name := "(command state) Wiz handles mutual axiom blocks", run := fun _ => checkWizMutualAxioms }
   ]
 
 builtin_initialize registerGroup tacticGroup
