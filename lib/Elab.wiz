@@ -11744,6 +11744,14 @@ def Elab.elabSimpleMutualMixed (members : List Elab.Stx) : Elab.HostM Bool :=
               Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ => .pure .false)
             else Elab.mutualMixedRunMembers members))))
 
+partial def Elab.mutualBindersHaveUnnamed : List Elab.Stx → Bool
+  | .nil => .false
+  | .cons b rest =>
+    let names := Elab.declBinderNamesList b;
+    Bool.or (Bool.or (Text.List.isEmpty names)
+      (Text.List.any (fun n => Text.String.eq n "_") names))
+      (Elab.mutualBindersHaveUnnamed rest)
+
 partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.mutual") then .pure .false
   else
@@ -11775,7 +11783,9 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         Elab.stxEq m.result firstResult) members;
       let badName := Text.List.any (fun n =>
         Text.String.contains n "__root__") names;
-      if Bool.and anyProp !allProp then .pure .false
+      if Bool.and anyProp !allProp then
+        Elab.reportErrorHandled
+          "mutual inductive types must be all Prop or all Type (they share one family)"
       else if !resultSame then .pure .false
       else if badName then .pure .false
       else if !(Elab.mutualNamesUnique .nil names) then .pure .false
@@ -11788,7 +11798,11 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         if !univSame then .pure .false
         else
         let paramBindersNode := Elab.Stx.arg firstCmd 3;
-        if !(Elab.mutualSameBinders paramBindersNode memberStxs) then .pure .false
+        if !(Elab.mutualSameBinders paramBindersNode memberStxs) then
+          Elab.reportErrorHandled
+            "mutual inductive types must share the same parameters"
+        else if Elab.mutualBindersHaveUnnamed (Elab.Stx.args paramBindersNode) then
+          Elab.reportErrorHandled "mutual inductive parameters must be named"
         else match Elab.structureParamNamesGo (Elab.Stx.args paramBindersNode) with
         | .none => .pure .false
         | .some paramNames =>
