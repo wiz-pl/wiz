@@ -10224,6 +10224,134 @@ partial def Elab.coindArgsMatch (args : List Elab.Stx) (names : List String) : B
     | .none => .false
   | _, _ => .false
 
+def Elab.fieldSelfAppArgs (rawName fullName : String) (ty : Elab.Stx) :
+    Option (List Elab.Stx) :=
+  match Elab.coindHeadApp ty with
+  | .some h =>
+    if Bool.or (Text.String.eq h.1 rawName) (Text.String.eq h.1 fullName) then
+      .some h.2
+    else .none
+  | .none => .none
+
+def Elab.fieldSelfArgsOk (paramNames : List String) (args : List Elab.Stx) : Bool :=
+  Bool.and (Nat.le (List.length paramNames) (List.length args))
+    (Elab.coindArgsMatch (Elab.takeStxs (List.length paramNames) args) paramNames)
+
+def Elab.fieldArrowParts (ty : Elab.Stx) : Option (Elab.Stx × Elab.Stx) :=
+  let ty := Elab.coindStripParen ty;
+  if Elab.Stx.isOfKind ty "term.arrow" then
+    let dom := Elab.Stx.arg ty 0;
+    let cod := Elab.Stx.arg ty 2;
+    if Bool.or (Elab.Stx.isMissing dom) (Elab.Stx.isMissing cod) then .none
+    else .some (dom, cod)
+  else if Elab.Stx.isOfKind ty "term.depArrow" then
+    let b := Elab.Stx.arg ty 0;
+    let cod := Elab.Stx.arg ty 2;
+    if Elab.Stx.isMissing cod then .none
+    else match Elab.declBinderTypeStx b with
+      | .some dom => .some (dom, cod)
+      | .none => .none
+  else .none
+
+def Elab.fieldShapeSkippable (ty : Elab.Stx) : Bool :=
+  let ty := Elab.coindStripParen ty;
+  if Elab.Stx.isOfKind ty "term.forall" then .true
+  else if Elab.Stx.isOfKind ty "term.depArrow" then
+    match Elab.declBinderTypeStx (Elab.Stx.arg ty 0) with
+    | .some _ => .false
+    | .none => .true
+  else .false
+
+def Elab.fieldRecShaped (rawName fullName : String) (ty : Elab.Stx) : Bool :=
+  let ty := Elab.coindStripParen ty;
+  if Elab.fieldShapeSkippable ty then .false
+  else match Elab.fieldSelfAppArgs rawName fullName ty with
+    | .some _ => .true
+    | .none =>
+      match Elab.fieldArrowParts ty with
+      | .some (_, cod) =>
+        match Elab.fieldSelfAppArgs rawName fullName cod with
+        | .some _ => .true
+        | .none => .false
+      | .none => .false
+
+def Elab.fieldShapeError (rawName fullName : String) (paramNames : List String)
+    (name : String) (ty : Elab.Stx) : Option String :=
+  let ty0 := Elab.coindStripParen ty;
+  if Elab.fieldShapeSkippable ty0 then .none
+  else match Elab.fieldArrowParts ty0 with
+    | .some (dom, cod) =>
+      match Elab.fieldSelfAppArgs rawName fullName cod with
+      | .some args =>
+        if !(Elab.fieldSelfArgsOk paramNames args) then
+          .some (String.append "the recursive field " (String.append name
+            " must use the same parameters"))
+        else if Bool.or (Elab.stxMentionsIdent rawName dom)
+            (Elab.stxMentionsIdent fullName dom) then
+          .some (String.append "the type being defined may not occur in the domain of "
+            name)
+        else .none
+      | .none => .none
+    | .none =>
+      match Elab.fieldSelfAppArgs rawName fullName ty0 with
+      | .some args =>
+        if !(Elab.fieldSelfArgsOk paramNames args) then
+          .some (String.append "the recursive field " (String.append name
+            " must use the same parameters"))
+        else .none
+      | .none => .none
+
+partial def Elab.fieldDiagReverse (rawName fullName : String)
+    (paramNames : List String) (fields : List (String × Elab.Stx)) :
+    Option String :=
+  match fields with
+  | .nil => .none
+  | .cons (name, ty) rest =>
+    match Elab.fieldDiagReverse rawName fullName paramNames rest with
+    | .some e => .some e
+    | .none =>
+      let dep := Bool.and (Elab.fieldRecShaped rawName fullName ty)
+        (Text.List.any (fun p => Elab.stxMentionsIdent name p.2) rest);
+      if dep then
+        .some (String.append "a field may not depend on the recursive field " name)
+      else Elab.fieldShapeError rawName fullName paramNames name ty
+
+partial def Elab.fieldGenericError (rawName fullName : String)
+    (paramNames : List String) (fields : List (String × Elab.Stx)) :
+    Option String :=
+  match fields with
+  | .nil => .none
+  | .cons (_name, ty) rest =>
+    let ty0 := Elab.coindStripParen ty;
+    if Elab.fieldShapeSkippable ty0 then
+      Elab.fieldGenericError rawName fullName paramNames rest
+    else if !(Bool.or (Elab.stxMentionsIdent rawName ty0)
+        (Elab.stxMentionsIdent fullName ty0)) then
+      Elab.fieldGenericError rawName fullName paramNames rest
+    else
+      let valid : Bool :=
+        match Elab.fieldSelfAppArgs rawName fullName ty0 with
+        | .some args => Elab.fieldSelfArgsOk paramNames args
+        | .none =>
+          match Elab.fieldArrowParts ty0 with
+          | .some (dom, cod) =>
+            match Elab.fieldSelfAppArgs rawName fullName cod with
+            | .some args =>
+              Bool.and (Elab.fieldSelfArgsOk paramNames args)
+                (Bool.not (Bool.or (Elab.stxMentionsIdent rawName dom)
+                  (Elab.stxMentionsIdent fullName dom)))
+            | .none => .false
+          | .none => .false;
+      if valid then Elab.fieldGenericError rawName fullName paramNames rest
+      else .some "the type being defined may only occur as the type of a field or the result"
+
+def Elab.recursiveFieldDiagnostic (rawName fullName : String)
+    (paramNames : List String) (fields : List (String × Elab.Stx)) :
+    Option String :=
+  match Elab.fieldDiagReverse rawName fullName paramNames fields with
+  | .some e => .some e
+  | .none => Elab.fieldGenericError rawName fullName paramNames fields
+
 def Elab.coindFieldQty (f : Elab.Stx) : Option Elab.Stx :=
   let q := Elab.Stx.arg f 1;
   let omega := Elab.Stx.mkNode "term.omega" [.atom 0 0 "ω"];
@@ -10509,6 +10637,18 @@ partial def Elab.coindEarlierObservationError (fields : List Elab.Stx)
           " may not depend on earlier observations"))
       else Elab.coindEarlierObservationError rest (.cons name seen)
 
+partial def Elab.coindFieldPairs : List Elab.Stx → Option (List (String × Elab.Stx))
+  | .nil => .some .nil
+  | .cons f rest =>
+    match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
+    | .none => .none
+    | .some name =>
+      let ty := Elab.Stx.arg f 4;
+      if Elab.Stx.isMissing ty then .none
+      else match Elab.coindFieldPairs rest with
+        | .none => .none
+        | .some rs => .some (.cons (name, ty) rs)
+
 partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.coinductive") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
@@ -10566,6 +10706,13 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
               else if overlap then .pure .false
               else if !(Elab.structureFieldsIndependent fieldNames fields) then .pure .false
               else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+                let fieldDiag : Option String := match Elab.coindFieldPairs fields with
+                  | .some pairs =>
+                    Elab.recursiveFieldDiagnostic rawName fullName paramNames pairs
+                  | .none => .none;
+                match fieldDiag with
+                | .some msg => Elab.reportErrorHandled msg
+                | .none =>
                 Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
                   match existing with
                   | .some _ => .pure .false
@@ -11629,6 +11776,41 @@ partial def Elab.inductiveCtorTargetError (rawName fullName : String)
       | .none =>
         Elab.inductiveCtorTargetError rawName fullName paramNames nIndices rest
 
+partial def Elab.inductiveBinderFieldPairs : List Elab.Stx →
+    Option (List (String × Elab.Stx))
+  | .nil => .some .nil
+  | .cons b rest =>
+    match Elab.declBinderNamesList b with
+    | .cons n .nil =>
+      match Elab.declBinderTypeStx b with
+      | .none => .none
+      | .some ty =>
+        match Elab.inductiveBinderFieldPairs rest with
+        | .none => .none
+        | .some rs => .some (.cons (n, ty) rs)
+    | _ => .none
+
+partial def Elab.inductiveCtorFieldError (rawName fullName : String)
+    (paramNames : List String) (ctors : List Elab.Stx) : Option String :=
+  match ctors with
+  | .nil => .none
+  | .cons c rest =>
+    if !(Elab.Stx.isOfKind c "inductive.ctor") then
+      Elab.inductiveCtorFieldError rawName fullName paramNames rest
+    else match Elab.Stx.identNameOpt (Elab.Stx.arg c 2) with
+      | .none => .none
+      | .some cname =>
+        match Elab.inductiveExpandCtorBinders (Elab.Stx.args (Elab.Stx.arg c 3)) with
+        | .none => Elab.inductiveCtorFieldError rawName fullName paramNames rest
+        | .some bs =>
+          match Elab.inductiveBinderFieldPairs bs with
+          | .none => Elab.inductiveCtorFieldError rawName fullName paramNames rest
+          | .some pairs =>
+            match Elab.recursiveFieldDiagnostic rawName fullName paramNames pairs with
+            | .some e => .some (String.append "constructor " (String.append cname
+                (String.append ": " e)))
+            | .none => Elab.inductiveCtorFieldError rawName fullName paramNames rest
+
 partial def Elab.levelStxRender (l : Elab.Stx) : Option String :=
   if Elab.Stx.isOfKind l "level.paren" then
     Elab.levelStxRender (Elab.Stx.arg l 1)
@@ -11754,6 +11936,10 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
               | .none =>
               match Elab.inductiveCtorTargetError rawName fullName paramNames
                   nIndices ctorNodes with
+              | .some msg => Elab.reportErrorHandled msg
+              | .none =>
+              match Elab.inductiveCtorFieldError rawName fullName paramNames
+                  ctorNodes with
               | .some msg => Elab.reportErrorHandled msg
               | .none =>
               match Elab.inductiveCtorPlans rawName fullName paramNames nIndices
