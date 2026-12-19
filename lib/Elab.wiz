@@ -4851,11 +4851,13 @@ partial def Elab.levelStxToNat (l : Elab.Stx) : Option Nat :=
     | .some a, .some b => .some (Nat.max a b)
     | _, _ => .none
   else if Elab.Stx.isOfKind l "level.imax" then
-    match Elab.levelStxToNat (Elab.Stx.arg l 1),
-        Elab.levelStxToNat (Elab.Stx.arg l 2) with
-    | .some a, .some b =>
-      .some (if Nat.beq b 0 then 0 else Nat.max a b)
-    | _, _ => .none
+    match Elab.levelStxToNat (Elab.Stx.arg l 2) with
+    | .some b =>
+      if Nat.beq b 0 then .some 0
+      else match Elab.levelStxToNat (Elab.Stx.arg l 1) with
+        | .some a => .some (Nat.max a b)
+        | .none => .none
+    | .none => .none
   else .none
 
 def Elab.normalizeLevelStx (lvl : Elab.Stx) : Elab.Stx :=
@@ -11588,6 +11590,67 @@ partial def Elab.inductiveCtorTargetError (rawName fullName : String)
       | .none =>
         Elab.inductiveCtorTargetError rawName fullName paramNames nIndices rest
 
+partial def Elab.levelStxRender (l : Elab.Stx) : Option String :=
+  if Elab.Stx.isOfKind l "level.paren" then
+    Elab.levelStxRender (Elab.Stx.arg l 1)
+  else if Elab.Stx.isOfKind l "level.num" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg l 0) with
+    | .some v => match Text.String.parseNat v with
+      | .some n => .some (Text.Nat.repr n)
+      | .none => .none
+    | .none => .none
+  else if Elab.Stx.isOfKind l "level.param" then
+    Elab.Stx.identNameOpt (Elab.Stx.arg l 0)
+  else if Elab.Stx.isOfKind l "level.add" then
+    match Elab.levelStxRender (Elab.Stx.arg l 0),
+        Elab.Stx.textValueOpt (Elab.Stx.arg l 2) with
+    | .some a, .some v =>
+      match Text.String.parseNat v with
+      | .some k =>
+        if Nat.beq k 0 then .some a
+        else .some (String.append a (String.append "+" (Text.Nat.repr k)))
+      | .none => .none
+    | _, _ => .none
+  else if Elab.Stx.isOfKind l "level.max" then
+    match Elab.levelStxRender (Elab.Stx.arg l 1),
+        Elab.levelStxRender (Elab.Stx.arg l 2) with
+    | .some a, .some b => .some (String.append "max " (String.append a
+        (String.append " " b)))
+    | _, _ => .none
+  else if Elab.Stx.isOfKind l "level.imax" then
+    match Elab.levelStxRender (Elab.Stx.arg l 1),
+        Elab.levelStxRender (Elab.Stx.arg l 2) with
+    | .some a, .some b => .some (String.append "imax " (String.append a
+        (String.append " " b)))
+    | _, _ => .none
+  else .none
+
+partial def Elab.inductiveSigEndStx (s : Elab.Stx) : Elab.Stx :=
+  let s := Elab.stripParenStx s;
+  if Elab.Stx.isOfKind s "term.arrow" then
+    Elab.inductiveSigEndStx (Elab.Stx.arg s 2)
+  else if Elab.Stx.isOfKind s "term.depArrow" then
+    Elab.inductiveSigEndStx (Elab.Stx.arg s 2)
+  else if Elab.Stx.isOfKind s "term.forall" then
+    Elab.inductiveSigEndStx (Elab.Stx.arg s 3)
+  else s
+
+def Elab.inductiveSigErrorOpt (s : Elab.Stx) : Option String :=
+  let final := Elab.inductiveSigEndStx s;
+  if Elab.Stx.isOfKind final "term.sort" then
+    match Elab.Stx.args (Elab.Stx.arg final 1) with
+    | .cons lvl .nil =>
+      if Bool.or (Elab.inductiveLevelZeroStx lvl)
+          (Elab.structureLevelPositiveStx lvl) then .none
+      else match Elab.levelStxRender lvl with
+        | .some txt => .some (String.append
+            "the type of an inductive must end in Type u or Prop, not Sort " txt)
+        | .none => .none
+    | _ => .none
+  else if Bool.or (Elab.Stx.isOfKind final "term.type")
+      (Elab.Stx.isOfKind final "term.prop") then .none
+  else .some "the type of an inductive must be a sequence of arrows ending in Type u or Prop"
+
 partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.inductive") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
@@ -11614,7 +11677,10 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       | .none => .pure .false
       | .some sigTy =>
         match Elab.inductiveIndexSigGo sigTy 0 .nil with
-        | .none => .pure .false
+        | .none =>
+          match Elab.inductiveSigErrorOpt sigTy with
+          | .some msg => Elab.reportErrorHandled msg
+          | .none => .pure .false
         | .some isig =>
           let indexBinders := isig.1;
           let resultSig := isig.2.1;

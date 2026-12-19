@@ -11390,6 +11390,62 @@ def checkWizPartialParamImplicitCtorFields : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz partial param ctor reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz partial param ctor reader returned {v.tag?}")
 
+/-- Wiz reports inductive signature shape errors itself and accepts `Sort (imax u 0)`
+as `Prop`/`Sort 0`. -/
+def checkWizInductiveSignatureDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz inductive signature source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.ImaxProp.{u} : Sort (imax u 0) where\n  | mk"
+  let c2 ← parse "inductive Probe.BadNat : Nat where\n  | mk"
+  let c3 ← parse "inductive Probe.BadSort.{u} : Sort u where\n  | mk"
+  let c4 ← parse "inductive Probe.BadArrow : Type → Nat where\n  | mk"
+  let c5 ← parse "inductive Probe.BadMax.{u} : Sort (max u 0) where\n  | mk"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      check (hs.base.globals.contains "Probe.ImaxProp") "Sort (imax u 0) inductive missing"
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4)] =>
+        checkEq "the type of an inductive must be a sequence of arrows ending in Type u or Prop" m1
+        checkEq "the type of an inductive must end in Type u or Prop, not Sort u" m2
+        checkEq "the type of an inductive must be a sequence of arrows ending in Type u or Prop" m3
+        checkEq "the type of an inductive must end in Type u or Prop, not Sort max u 0" m4
+      | msgs => throw (IO.userError s!"unexpected inductive signature messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz inductive signature reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz inductive signature reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -12043,7 +12099,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports inductive constructor diagnostics itself", run := fun _ => checkWizInductiveCtorDiagnostics },
     { name := "(command state) Wiz partial witnesses fill implicit constructor fields", run := fun _ => checkWizPartialImplicitCtorFields },
     { name := "(command state) Wiz reports field declaration diagnostics itself", run := fun _ => checkWizFieldDiagnostics },
-    { name := "(command state) Wiz partial witnesses handle parameterized implicit fields", run := fun _ => checkWizPartialParamImplicitCtorFields }
+    { name := "(command state) Wiz partial witnesses handle parameterized implicit fields", run := fun _ => checkWizPartialParamImplicitCtorFields },
+    { name := "(command state) Wiz reports inductive signature diagnostics itself", run := fun _ => checkWizInductiveSignatureDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup
