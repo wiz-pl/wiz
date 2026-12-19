@@ -11902,61 +11902,72 @@ partial def Elab.copatternCoidBinders (T rawT : String) (obsNames : List String)
             .pure (.cons (x, obsNames) rs)
           else .pure rs))
 
-def Elab.exprListHasNat (n : Nat) (xs : List Nat) : Bool :=
-  Text.List.any (fun x => Nat.beq x n) xs
-
-partial def Elab.exprParamsScan (paramsCount depth : Nat) (used : List Nat)
-    (e : Expr) : Option (List Nat) :=
-  match e with
-  | .var i =>
-    if Nat.lt i depth then
-      let pos := Nat.sub (Nat.sub depth 1) i;
-      if Nat.lt pos paramsCount then
-        if Elab.exprListHasNat pos used then .some used
-        else .some (.cons pos used)
-      else .some used
+def Elab.copatternDescArgStx (s : Elab.Stx) : Option Elab.Stx :=
+  let s := Elab.coindStripParen s;
+  match Elab.coindHeadApp s with
+  | .some h =>
+    if Text.String.eq h.1 "Desc" then
+      match h.2 with
+      | .cons a .nil => .some (Elab.coindStripParen a)
+      | _ => .none
     else .none
-  | .pi _ _ _ dom body =>
-    match Elab.exprParamsScan paramsCount depth used dom with
-    | .none => .none
-    | .some u => Elab.exprParamsScan paramsCount (Nat.add depth 1) u body
-  | .lam _ body =>
-    Elab.exprParamsScan paramsCount (Nat.add depth 1) used body
-  | .app f a =>
-    match Elab.exprParamsScan paramsCount depth used f with
-    | .none => .none
-    | .some u => Elab.exprParamsScan paramsCount depth u a
-  | .opaque _ => .none
-  | _ => .some used
+  | .none => .none
 
-partial def Elab.exprFieldParams (paramsCount depth : Nat) (used : List Nat)
-    (e : Expr) : Option (List Nat) :=
-  match e with
-  | .pi _ _ _ dom body =>
-    let usedOpt := if Nat.lt depth paramsCount then .some used
-      else Elab.exprParamsScan paramsCount depth used dom;
-    match usedOpt with
+partial def Elab.copatternDescResultStx (s : Elab.Stx) : Elab.Stx :=
+  let s := Elab.coindStripParen s;
+  if Elab.Stx.isOfKind s "term.forall" then
+    Elab.copatternDescResultStx (Elab.Stx.arg s 3)
+  else if Elab.Stx.isOfKind s "term.depArrow" then
+    Elab.copatternDescResultStx (Elab.Stx.arg s 2)
+  else if Elab.Stx.isOfKind s "term.arrow" then
+    Elab.copatternDescResultStx (Elab.Stx.arg s 2)
+  else s
+
+def Elab.copatternDescIndexStx (s : Elab.Stx) : Option Elab.Stx :=
+  let result := Elab.copatternDescResultStx s;
+  if Elab.Stx.isOfKind result "term.let" then
+    let nameOpt := Elab.Stx.identNameOpt (Elab.Stx.arg result 2);
+    let val := Elab.Stx.arg result 5;
+    let body := Elab.copatternDescResultStx (Elab.Stx.arg result 7);
+    match nameOpt, Elab.copatternDescArgStx body with
+    | .some n, .some arg =>
+      match Elab.Stx.identNameOpt arg with
+      | .some a => if Text.String.eq n a then .some val else .none
+      | .none => .none
+    | _, _ => .none
+  else Elab.copatternDescArgStx result
+
+partial def Elab.copatternCountPiStx (s : Elab.Stx) : Option Nat :=
+  let s := Elab.coindStripParen s;
+  if Elab.Stx.isOfKind s "term.depArrow" then
+    match Elab.copatternCountPiStx (Elab.Stx.arg s 2) with
+    | .some n => .some (Nat.add n 1)
     | .none => .none
-    | .some u => Elab.exprFieldParams paramsCount (Nat.add depth 1) u body
-  | _ => .some used
+  else if Elab.Stx.isOfKind s "term.arrow" then
+    match Elab.copatternCountPiStx (Elab.Stx.arg s 2) with
+    | .some n => .some (Nat.add n 1)
+    | .none => .none
+  else if Elab.Stx.isOfKind s "term.forall" then
+    let bs := Elab.Stx.args (Elab.Stx.arg s 1);
+    match Elab.copatternCountPiStx (Elab.Stx.arg s 3) with
+    | .some n => .some (Nat.add n (List.length bs))
+    | .none => .none
+  else
+    match Elab.coindHeadApp s with
+    | .some h =>
+      if Bool.and (Text.String.eq h.1 "Unit") (Text.List.isEmpty h.2) then .some 0
+      else .none
+    | .none => .none
 
-partial def Elab.exprAllParamsUsed (paramsCount : Nat) (used : List Nat)
-    (k : Nat) : Bool :=
-  if Nat.beq k paramsCount then .true
-  else if Elab.exprListHasNat k used then
-    Elab.exprAllParamsUsed paramsCount used (Nat.add k 1)
-  else .false
-
-def Elab.copatternCoindIndexReady (T : String) (paramsCount : Nat) : Elab.HostM Bool :=
-  if Nat.beq paramsCount 0 then .pure .true
-  else Elab.HostM.bind (Elab.lookupDeclTermsOp (String.append T ".mk")) (fun dtOpt =>
-    match dtOpt with
-    | .none => .pure .false
-    | .some dt =>
-      Elab.HostM.bind (Elab.tyExprOp dt.ctx dt.ty) (fun e =>
-        match Elab.exprFieldParams paramsCount 0 .nil e with
-        | .none => .pure .false
-        | .some used => .pure (Elab.exprAllParamsUsed paramsCount used 0)))
+def Elab.copatternCoindPhantomCount (T : String) : Elab.HostM (Option Nat) :=
+  Elab.HostM.bind (Elab.lookupTypeSyntaxOp (String.append T ".desc")) (fun synOpt =>
+    match synOpt with
+    | .none => .pure .none
+    | .some syn =>
+      let stx := Elab.syntaxToStx syn;
+      match Elab.copatternDescIndexStx stx with
+      | .none => .pure .none
+      | .some idx => .pure (Elab.copatternCountPiStx idx))
 
 partial def Elab.copatternRenameIdentStx (from to : String) (stx : Elab.Stx) : Elab.Stx :=
   if Elab.Stx.isOfKind stx "term.ident" then
@@ -11970,6 +11981,15 @@ partial def Elab.copatternRenameIdentStx (from to : String) (stx : Elab.Stx) : E
         (fun a => Elab.copatternRenameIdentStx from to a)
         (Elab.Stx.args stx);
       Elab.Stx.mkNode (Elab.Stx.kind stx) mapped
+
+partial def Elab.copatternPhantomIndexStx (k : Nat) : Nat → Elab.Stx
+  | .zero => Elab.structureUnitValStx
+  | .succ m =>
+    let name := String.append "__cp_ph" (Text.Nat.repr k);
+    Elab.coindFunOne name (Elab.copatternPhantomIndexStx (Nat.add k 1) m)
+
+def Elab.copatternReflStx (value : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "term.refl" [.atom 0 0 "refl", value]
 
 def Elab.elabSimpleSizedRecursiveCopatternsDef (raw fullName : String)
     (univ bindersNode tyNode tyStx : Elab.Stx)
@@ -11986,11 +12006,7 @@ def Elab.elabSimpleSizedRecursiveCopatternsDef (raw fullName : String)
       let innerTy := parts.1;
       let sizeName := parts.2;
       let generatedConflict := Text.List.any (fun n =>
-        Bool.or (Text.String.eq n "__cp_j")
-          (Bool.or (Text.String.eq n "__cp_rec")
-            (Bool.or (Text.String.eq n "__cp_idx")
-              (Bool.or (Text.String.eq n "__cp_a") (Text.String.eq n "__cp_ix")))))
-        allNames;
+        Text.String.startsWith n "__cp_") allNames;
       let sizeCount := List.length (Text.List.filter
         (fun n => Text.String.eq n sizeName) allNames);
       let sizeShadow := Text.List.any (fun n => Text.String.eq n sizeName)
@@ -12021,10 +12037,12 @@ def Elab.elabSimpleSizedRecursiveCopatternsDef (raw fullName : String)
                       | .none => .pure .false
                       | .some info =>
                         let allowed := Elab.structureLevelViewPredBound info.2;
-                        Elab.HostM.bind (Elab.copatternCoindIndexReady T info.1)
-                          (fun ready =>
-                          if !ready then .pure .false
-                          else Elab.HostM.bind
+                        Elab.HostM.bind (Elab.copatternCoindPhantomCount T)
+                          (fun phOpt =>
+                          match phOpt with
+                          | .none => .pure .false
+                          | .some phantomCount =>
+                          Elab.HostM.bind
                             (Elab.lookupDeclTermsOp (String.append T ".mk"))
                             (fun dtOpt =>
                             match dtOpt with
@@ -12078,8 +12096,12 @@ def Elab.elabSimpleSizedRecursiveCopatternsDef (raw fullName : String)
                                                 recName idxName n entries kinds coid with
                                             | .none => .pure .false
                                             | .some comps =>
+                                              let indexEq := if Nat.beq phantomCount 0 then
+                                                  Elab.structureUnitValStx
+                                                else Elab.copatternReflStx
+                                                  (Elab.structureTermIdent idxName);
                                               let items := List.append comps
-                                                (.cons Elab.structureUnitValStx
+                                                (.cons indexEq
                                                   (.cons Elab.structureUnitValStx .nil));
                                               let payload := Elab.coindTupleStx items;
                                               let cocon := Elab.coindTermApp "cocon" [payload];
@@ -12105,10 +12127,12 @@ def Elab.elabSimpleSizedRecursiveCopatternsDef (raw fullName : String)
                                                     (Text.List.map Elab.structureTermIdent
                                                       explicitNames)
                                                     (.cons Elab.structureUnitValStx .nil));
+                                              let idxSeed := Elab.copatternPhantomIndexStx
+                                                0 phantomCount;
                                               let scofix := Elab.coindTermApp "scofix" [
                                                 stateFun, step,
                                                 Elab.structureTermIdent sizeName,
-                                                Elab.structureUnitValStx, seed];
+                                                idxSeed, seed];
                                               let defCmd := Elab.mutualDefStx univ raw
                                                 bindersNode tyNode scofix;
                                               Elab.elabSimpleCommand defCmd)))))))))
@@ -12236,6 +12260,10 @@ def Elab.elabSimpleSizedCopatternsDef (raw fullName : String)
           let T := match resolved with
             | .some n => n
             | .none => h.1;
+          Elab.HostM.bind (Elab.copatternCoindPhantomCount T) (fun phOpt =>
+          match phOpt with
+          | .none => .pure .false
+          | .some phantomCount =>
           Elab.HostM.bind (Elab.lookupInductiveOp T) (fun ivOpt =>
             match ivOpt with
             | .some _ => .pure .false
@@ -12275,14 +12303,18 @@ def Elab.elabSimpleSizedCopatternsDef (raw fullName : String)
                                   match Elab.copatternCoconComps entries kinds with
                                   | .none => .pure .false
                                   | .some comps =>
+                                    let indexEq := if Nat.beq phantomCount 0 then
+                                        Elab.structureUnitValStx
+                                      else Elab.copatternReflStx
+                                        (Elab.copatternPhantomIndexStx 0 phantomCount);
                                     let items := List.append comps
-                                      (.cons Elab.structureUnitValStx
+                                      (.cons indexEq
                                         (.cons Elab.structureUnitValStx .nil));
                                     let body := Elab.coindTermApp "cocon" [
                                       Elab.coindTupleStx items];
                                     let defCmd := Elab.mutualDefStx univ raw
                                       bindersNode tyNode body;
-                                    Elab.elabSimpleCommand defCmd)))))))
+                                    Elab.elabSimpleCommand defCmd))))))))
 
 /-- Elaborate a non-recursive copattern definition `def f params : T args | .o => rhs`
 as a plain definition using `T.mk`, orders alternatives by the constructor's fields,

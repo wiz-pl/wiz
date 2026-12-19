@@ -9504,6 +9504,75 @@ def checkWizSizedRecursiveCopattern : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz sized recursive copattern reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz sized recursive copattern reader returned {v.tag?}")
 
+/-- Wiz compiles sized recursive and non-recursive copattern definitions for a
+coinductive with a phantom parameter (descriptor index arrows to Unit). -/
+def checkWizSizedPhantomCopattern : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.elabCommand c8;\n" ++
+    "  a ← Elab.lookupOp \"Probe.PhS\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.phSeed\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.phS\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.phReg\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz sized phantom copattern source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "coinductive Probe.PhS (A : Type) where\n  hd : Nat\n  tl : Probe.PhS A"
+  let c2 ← parse "def Probe.phSeed : Probe.PhS Nat\n  | .hd => 4\n  | .tl => Probe.phSeed"
+  let c3 ← parse "def Probe.phS {A : Type} {i : Size} (k : Nat) (s : (Probe.PhS A)^i) : (Probe.PhS A)^i\n  | .hd => k\n  | .tl => Probe.phS (Nat.succ k) s.tl"
+  let c4 ← parse "#reduce Probe.PhS.hd (Probe.phS (i := ∞) 5 Probe.phSeed)"
+  let c5 ← parse "#reduce Probe.PhS.hd (Probe.PhS.tl (Probe.phS (i := ∞) 5 Probe.phSeed))"
+  let c6 ← parse "def Probe.phReg {A : Type} {i : Size} (k : Nat) (s : (Probe.PhS A)^i) : (Probe.PhS A)^(↑i)\n  | .hd => k\n  | .tl => s"
+  let c7 ← parse "#reduce Probe.PhS.hd (Probe.phReg (i := ∞) 7 Probe.phSeed)"
+  let c8 ← parse "#reduce Probe.PhS.hd (Probe.PhS.tl (Probe.phReg (i := ∞) 7 Probe.phSeed))"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2) c3) c4) c5) c6) c7) c8
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      check (hs.messages.length == 4) s!"unexpected sized phantom copattern messages: {repr hs.messages}"
+      check (hs.messages.any fun m => m.2 == "5") s!"sized phantom copattern head missing: {repr hs.messages}"
+      check (hs.messages.any fun m => m.2 == "6") s!"sized phantom copattern tail missing: {repr hs.messages}"
+      check (hs.messages.any fun m => m.2 == "7") s!"sized phantom coconstructor head missing: {repr hs.messages}"
+      check (hs.messages.any fun m => m.2 == "4") s!"sized phantom coconstructor tail missing: {repr hs.messages}"
+    | .nat n => throw (IO.userError s!"wiz sized phantom copattern reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz sized phantom copattern reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -10130,7 +10199,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles universe-polymorphic recursive copattern definitions", run := fun _ => checkWizRecursiveCopatternUniverse },
     { name := "(command state) Wiz handles multi-binder recursive copattern definitions with projections", run := fun _ => checkWizRecursiveCopatternMealy },
     { name := "(command state) Wiz handles sized non-recursive copattern definitions", run := fun _ => checkWizSizedCopatternCocon },
-    { name := "(command state) Wiz handles sized recursive copattern definitions", run := fun _ => checkWizSizedRecursiveCopattern }
+    { name := "(command state) Wiz handles sized recursive copattern definitions", run := fun _ => checkWizSizedRecursiveCopattern },
+    { name := "(command state) Wiz handles phantom-index sized copattern definitions", run := fun _ => checkWizSizedPhantomCopattern }
   ]
 
 builtin_initialize registerGroup tacticGroup
