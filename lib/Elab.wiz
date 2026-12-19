@@ -4780,6 +4780,52 @@ partial def Elab.partialLookupConstraint (n : String) :
     if Text.String.eq p.1 n then .some p.2
     else Elab.partialLookupConstraint n rest
 
+partial def Elab.partialStripParensDeep (s : Elab.Stx) : Elab.Stx :=
+  let s := Elab.stripParenStx s;
+  match s with
+  | .node a b k as =>
+    .node a b k (Elab.StxList.ofList
+      (Text.List.map Elab.partialStripParensDeep (Elab.StxList.toList as)))
+  | _ => s
+
+mutual
+partial def Elab.partialMatchIndex (fieldNames : List String) (i t : Elab.Stx)
+    (acc : List (String × Elab.Stx)) : Option (List (String × Elab.Stx)) :=
+  let i := Elab.partialStripParensDeep i;
+  let t := Elab.partialStripParensDeep t;
+  if Elab.Stx.isOfKind i "term.ident" then
+    match Elab.Stx.identNameOpt i with
+    | .some n =>
+      if Text.List.any (fun f => Text.String.eq f n) fieldNames then
+        match Elab.partialLookupConstraint n acc with
+        | .some prev =>
+          if Elab.stxEq prev t then .some acc else .none
+        | .none => .some (.cons (n, t) acc)
+      else if Elab.stxEq i t then .some acc else .none
+    | .none => if Elab.stxEq i t then .some acc else .none
+  else match i with
+    | .node _ _ k as =>
+      match t with
+      | .node _ _ k2 bs =>
+        if Text.String.eq k k2 then
+          Elab.partialMatchIndexList fieldNames
+            (Elab.StxList.toList as) (Elab.StxList.toList bs) acc
+        else if Elab.stxEq i t then .some acc else .none
+      | _ => if Elab.stxEq i t then .some acc else .none
+    | _ => if Elab.stxEq i t then .some acc else .none
+
+partial def Elab.partialMatchIndexList (fieldNames : List String)
+    (is ts : List Elab.Stx) (acc : List (String × Elab.Stx)) :
+    Option (List (String × Elab.Stx)) :=
+  match is, ts with
+  | .nil, .nil => .some acc
+  | .cons i is, .cons t ts =>
+    match Elab.partialMatchIndex fieldNames i t acc with
+    | .some acc' => Elab.partialMatchIndexList fieldNames is ts acc'
+    | .none => .none
+  | _, _ => .none
+end
+
 partial def Elab.partialCtorConstraints (pmap : List (String × Elab.Stx))
     (fieldNames : List String) (indices target : List Elab.Stx)
     (acc : List (String × Elab.Stx)) : Option (List (String × Elab.Stx)) :=
@@ -4787,25 +4833,9 @@ partial def Elab.partialCtorConstraints (pmap : List (String × Elab.Stx))
   | .nil, .nil => .some acc
   | .cons i is, .cons t ts =>
     let i' := Elab.partialSubstMap pmap i;
-    if Elab.Stx.isOfKind i' "term.ident" then
-      match Elab.Stx.identNameOpt i' with
-      | .some n =>
-        if Text.List.any (fun f => Text.String.eq f n) fieldNames then
-          match Elab.partialLookupConstraint n acc with
-          | .some prev =>
-            if Elab.stxEq prev t then
-              Elab.partialCtorConstraints pmap fieldNames is ts acc
-            else .none
-          | .none =>
-            Elab.partialCtorConstraints pmap fieldNames is ts (.cons (n, t) acc)
-        else if Elab.stxEq i' t then
-          Elab.partialCtorConstraints pmap fieldNames is ts acc
-        else .none
-      | .none =>
-        if Elab.stxEq i' t then Elab.partialCtorConstraints pmap fieldNames is ts acc
-        else .none
-    else if Elab.stxEq i' t then Elab.partialCtorConstraints pmap fieldNames is ts acc
-    else .none
+    match Elab.partialMatchIndex fieldNames i' t acc with
+    | .some acc' => Elab.partialCtorConstraints pmap fieldNames is ts acc'
+    | .none => .none
   | _, _ => .none
 
 mutual
@@ -4858,8 +4888,10 @@ partial def Elab.partialCtorIndicesMatch (pmap fmap : List (String × Elab.Stx))
   match indices, target with
   | .nil, .nil => Bool.true
   | .cons i is, .cons t ts =>
-    let i' := Elab.partialSubstMap fmap (Elab.partialSubstMap pmap i);
-    Bool.and (Elab.stxEq i' t)
+    let i' := Elab.partialStripParensDeep
+      (Elab.partialSubstMap fmap (Elab.partialSubstMap pmap i));
+    let t' := Elab.partialStripParensDeep t;
+    Bool.and (Elab.stxEq i' t')
       (Elab.partialCtorIndicesMatch pmap fmap is ts)
   | _, _ => Bool.false
 
