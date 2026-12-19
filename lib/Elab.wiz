@@ -8763,18 +8763,6 @@ partial def Elab.structurePrivateFieldNames (fs : List Elab.Stx) : List String :
         | .none => .nil;
     List.append here (Elab.structurePrivateFieldNames rest)
 
-partial def Elab.structureFieldsIndependent (paramNames names : List String)
-    (fs : List Elab.Stx) : Bool :=
-  match fs with
-  | .nil => .true
-  | .cons f rest =>
-    let ty := Elab.Stx.arg f 4;
-    let bad := Text.List.any (fun n =>
-      Bool.and !(Elab.stringListContains n paramNames)
-        (Elab.stxMentionsIdent n ty)) names;
-    if bad then .false
-    else Elab.structureFieldsIndependent paramNames names rest
-
 def Elab.structureTermIdentAtLevels (name : String) (levels : List String) : Elab.Stx :=
   match levels with
   | .nil => Elab.structureTermIdent name
@@ -10973,7 +10961,6 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
               let namesOk := Bool.and (Elab.coindNamesUnique .nil paramNames)
                 (Elab.coindNamesUnique .nil fieldNames);
               if !namesOk then .pure .false
-              else if !(Elab.structureFieldsIndependent paramNames fieldNames fields) then .pure .false
               else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
                 let fieldDiag : Option String := match Elab.coindFieldPairs fields with
                   | .some pairs =>

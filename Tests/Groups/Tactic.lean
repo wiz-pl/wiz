@@ -12491,6 +12491,55 @@ def checkWizCoinductiveParamFieldOverlap : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz coinductive overlap reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz coinductive overlap reader returned {v.tag?}")
 
+/-- Wiz reports coinductive field types referencing self, later or unknown names
+as the host's unknown-identifier diagnostics. -/
+def checkWizCoinductiveFieldUnknownDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz coind unknown field source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "coinductive Probe.C1 where\n  x : x = x"
+  let c2 ← parse "coinductive Probe.C2 where\n  x : y = y\n  y : Nat"
+  let c3 ← parse "coinductive Probe.C3 where\n  x : z = z"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code
+    (Wiz.run code [] (.global "reader")) c1) c2) c3
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq "unknown identifier 'x'" m1
+        checkEq "unknown identifier 'y'" m2
+        checkEq "unknown identifier 'z'" m3
+      | msgs => throw (IO.userError s!"unexpected coind unknown field messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz coind unknown field reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz coind unknown field reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -13162,7 +13211,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz names anonymous inductive constructor fields", run := fun _ => checkWizInductiveAnonymousFields },
     { name := "(command state) Wiz renames colliding inductive constructor fields", run := fun _ => checkWizInductiveFieldNameCollisions },
     { name := "(command state) Wiz handles parameter-field name overlap in structures and classes", run := fun _ => checkWizStructureParamFieldOverlap },
-    { name := "(command state) Wiz handles parameter-field name overlap in coinductives", run := fun _ => checkWizCoinductiveParamFieldOverlap }
+    { name := "(command state) Wiz handles parameter-field name overlap in coinductives", run := fun _ => checkWizCoinductiveParamFieldOverlap },
+    { name := "(command state) Wiz reports coinductive field unknown identifier diagnostics", run := fun _ => checkWizCoinductiveFieldUnknownDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup
