@@ -11415,13 +11415,84 @@ def Elab.elabSimpleMutualAxioms (members : List Elab.Stx) : Elab.HostM Bool :=
             else Elab.HostM.bind (Elab.restoreStateOp snap)
               (fun _ => .pure .false)))))
 
+partial def Elab.mutualInductiveMemberInfoGo (members : List Elab.Stx)
+    (seen : List String) :
+    Elab.HostM (Option (List (String × String))) :=
+  match members with
+  | .nil => .pure (.some .nil)
+  | .cons d rest =>
+    if !(Elab.Stx.isOfKind d "command.inductive") then .pure .none
+    else if !(Text.List.isEmpty (Elab.structureUnivLevels (Elab.Stx.arg d 2))) then
+      .pure .none
+    else match Elab.Stx.identNameOpt (Elab.Stx.arg d 1) with
+      | .none => .pure .none
+      | .some raw =>
+        Elab.HostM.bind (Elab.qualifyDeclName raw) (fun full =>
+          if Elab.stringListContains full seen then .pure .none
+          else Elab.HostM.bind (Elab.lookupOp full) (fun existing =>
+            match existing with
+            | .some _ => .pure .none
+            | .none =>
+              Elab.HostM.bind (Elab.mutualInductiveMemberInfoGo rest
+                (.cons full seen)) (fun ro =>
+                match ro with
+                | .none => .pure .none
+                | .some rs => .pure (.some (.cons (raw, full) rs)))))
+
+partial def Elab.mutualMixedCrossClean (members : List Elab.Stx)
+    (infos : List (String × String)) : Bool :=
+  match members with
+  | .nil => .true
+  | .cons d rest =>
+    let ownRaw := Elab.Stx.identNameOpt (Elab.Stx.arg d 1);
+    let cleanOne : Bool := Text.List.all (fun p =>
+      match ownRaw with
+      | .some own => if Text.String.eq own p.1 then .true
+        else Bool.not (Bool.or (Elab.stxMentionsIdent p.1 d)
+          (Elab.stxMentionsIdent p.2 d))
+      | .none => .false) infos;
+    Bool.and cleanOne (Elab.mutualMixedCrossClean rest infos)
+
+def Elab.mutualMixedNamesDisjoint (infos : List (String × String))
+    (plans : List (String × Elab.SimpleDecl)) : Bool :=
+  Text.List.all (fun p => Text.List.all (fun q =>
+    Bool.not (Text.String.eq p.2 q.1)) plans) infos
+
+def Elab.elabSimpleMutualMixed (members axioms inductives : List Elab.Stx) :
+    Elab.HostM Bool :=
+  Elab.HostM.bind (Elab.mutualAxiomPlans axioms .nil) (fun aop =>
+    match aop with
+    | .none => .pure .false
+    | .some aplans =>
+      Elab.HostM.bind (Elab.mutualInductiveMemberInfoGo inductives .nil)
+        (fun io =>
+        match io with
+        | .none => .pure .false
+        | .some infos =>
+          if !(Elab.mutualMixedCrossClean inductives infos) then .pure .false
+          else if !(Elab.mutualMixedNamesDisjoint infos aplans) then .pure .false
+          else Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+            Elab.HostM.bind Elab.saveStateOp (fun snap =>
+              Elab.HostM.bind (Elab.mutualAxiomStageAll ctx aplans) (fun ok =>
+                if !ok then
+                  Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ => .pure .false)
+                else Elab.HostM.bind (Elab.mutualRunIndCmds inductives)
+                  (fun _ => .pure .true))))))
+
 partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.mutual") then .pure .false
   else
     let memberStxs := Elab.Stx.args (Elab.Stx.arg cmd 1);
+    let axioms := Text.List.filter (fun d => Elab.Stx.isOfKind d "command.axiom") memberStxs;
+    let inductives := Text.List.filter (fun d => Elab.Stx.isOfKind d "command.inductive") memberStxs;
     if Text.List.isEmpty memberStxs then .pure .false
     else if Text.List.all (fun d => Elab.Stx.isOfKind d "command.axiom") memberStxs then
       Elab.elabSimpleMutualAxioms memberStxs
+    else if Bool.and (Bool.not (Text.List.isEmpty axioms))
+        (Bool.not (Text.List.isEmpty inductives)) then
+      if !(Nat.beq (Nat.add (List.length axioms) (List.length inductives))
+          (List.length memberStxs)) then .pure .false
+      else Elab.elabSimpleMutualMixed memberStxs axioms inductives
     else if !(Text.List.all (fun d => Elab.Stx.isOfKind d "command.inductive") memberStxs) then
       .pure .false
     else match Elab.mutualParseMembers 0 memberStxs with
