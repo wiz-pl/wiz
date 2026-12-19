@@ -11412,20 +11412,38 @@ def Elab.inductiveSelfAppInfo (rawName fullName : String)
     else .some .none
   | .none => .some .none
 
-partial def Elab.inductiveFieldPlans (rawName fullName : String)
-    (paramNames : List String) (nIndices : Nat) (binders : List Elab.Stx) :
+partial def Elab.inductiveFieldPlansGo (rawName fullName : String)
+    (paramNames : List String) (nIndices : Nat)
+    (used : List String) (binders : List Elab.Stx) :
     Option (List Elab.IndFieldPlan) :=
   match binders with
   | .nil => .some .nil
   | .cons b rest =>
-    let nameOpt : Option String := match Elab.declBinderNamesList b with
-      | .cons n .nil => .some n
-      | _ => .none;
+    let binderNames := Elab.declBinderNamesList b;
+    let anonymous := match binderNames with
+      | .nil => Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+          (Elab.Stx.isOfKind b "binder.implicit")
+      | .cons n .nil => Text.String.eq n "_"
+      | _ => .false;
+    let nameOpt : Option String :=
+      if anonymous then .some "_"
+      else match binderNames with
+        | .cons n .nil => .some n
+        | _ => .none;
     let qtyOpt := Elab.inductiveBinderQty b;
     match nameOpt, qtyOpt, Elab.declBinderTypeStx b with
-    | .some name, .some qty, .some ty =>
-      if Text.String.eq name "_" then .none
-      else if Text.List.any (fun p => Text.String.eq p name) paramNames then .none
+    | .some rawNameField, .some qty, .some ty =>
+      let generated := Text.String.eq rawNameField "_";
+      let name := if generated then Elab.structureFreshName "x" used 64
+        else rawNameField;
+      let b' := if generated then
+          match Elab.renameBinderStx b (.ident 0 0 name) with
+          | .some nb => nb
+          | .none => b
+        else b;
+      let used' : List String := .cons name used;
+      if Bool.and !generated (Text.List.any (fun p => Text.String.eq p name) paramNames)
+      then .none
       else
         let tyS := Elab.coindStripParen ty;
         let arrowParts : Option (Option Elab.Stx × Option String × Elab.Stx) :=
@@ -11457,18 +11475,18 @@ partial def Elab.inductiveFieldPlans (rawName fullName : String)
               | .some ra =>
                 match ra with
                 | .some idxArgs =>
-                  match Elab.inductiveFieldPlans rawName fullName paramNames nIndices rest with
+                  match Elab.inductiveFieldPlansGo rawName fullName paramNames nIndices used' rest with
                   | .none => .none
                   | .some fs => .some (.cons
-                      (Elab.IndFieldPlan.mk name b ty qty .true idxArgs .false
+                      (Elab.IndFieldPlan.mk name b' ty qty .true idxArgs .false
                         (.some dom) ap.2.1 .false) fs)
                 | .none =>
                   if Bool.or (Elab.stxMentionsIdent rawName ty)
                       (Elab.stxMentionsIdent fullName ty) then .none
-                  else match Elab.inductiveFieldPlans rawName fullName paramNames nIndices rest with
+                  else match Elab.inductiveFieldPlansGo rawName fullName paramNames nIndices used' rest with
                     | .none => .none
                     | .some fs => .some (.cons
-                        (Elab.IndFieldPlan.mk name b ty qty .false .nil .false
+                        (Elab.IndFieldPlan.mk name b' ty qty .false .nil .false
                           .none .none .false) fs)
           | .none =>
             match Elab.inductiveSelfAppInfo rawName fullName paramNames nIndices ty with
@@ -11478,12 +11496,17 @@ partial def Elab.inductiveFieldPlans (rawName fullName : String)
               let recArgs : List Elab.Stx := match ra with | .some xs => xs | .none => .nil;
               if Bool.and !isRec (Bool.or (Elab.stxMentionsIdent rawName ty)
                   (Elab.stxMentionsIdent fullName ty)) then .none
-              else match Elab.inductiveFieldPlans rawName fullName paramNames nIndices rest with
+              else match Elab.inductiveFieldPlansGo rawName fullName paramNames nIndices used' rest with
                 | .none => .none
                 | .some fs => .some (.cons
-                    (Elab.IndFieldPlan.mk name b ty qty isRec recArgs .false
+                    (Elab.IndFieldPlan.mk name b' ty qty isRec recArgs .false
                       .none .none .false) fs)
     | _, _, _ => .none
+
+def Elab.inductiveFieldPlans (rawName fullName : String)
+    (paramNames : List String) (nIndices : Nat) (binders : List Elab.Stx) :
+    Option (List Elab.IndFieldPlan) :=
+  Elab.inductiveFieldPlansGo rawName fullName paramNames nIndices paramNames binders
 
 partial def Elab.inductiveCtorPlans (rawName fullName : String)
     (paramNames : List String) (nIndices : Nat) (ctors : List Elab.Stx)
