@@ -11433,8 +11433,11 @@ partial def Elab.inductiveFieldPlansGo (rawName fullName : String)
     let qtyOpt := Elab.inductiveBinderQty b;
     match nameOpt, qtyOpt, Elab.declBinderTypeStx b with
     | .some rawNameField, .some qty, .some ty =>
-      let generated := Text.String.eq rawNameField "_";
-      let name := if generated then Elab.structureFreshName "x" used 64
+      let anonymous := Text.String.eq rawNameField "_";
+      let collides := Text.List.any (fun u => Text.String.eq u rawNameField) used;
+      let generated := Bool.or anonymous collides;
+      let baseName := if anonymous then "x" else rawNameField;
+      let name := if generated then Elab.structureFreshName baseName used 64
         else rawNameField;
       let b' := if generated then
           match Elab.renameBinderStx b (.ident 0 0 name) with
@@ -11442,8 +11445,7 @@ partial def Elab.inductiveFieldPlansGo (rawName fullName : String)
           | .none => b
         else b;
       let used' : List String := .cons name used;
-      if Bool.and !generated (Text.List.any (fun p => Text.String.eq p name) paramNames)
-      then .none
+      if Text.List.any (fun u => Text.String.eq u name) used then .none
       else
         let tyS := Elab.coindStripParen ty;
         let arrowParts : Option (Option Elab.Stx × Option String × Elab.Stx) :=

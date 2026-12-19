@@ -12308,6 +12308,67 @@ def checkWizInductiveAnonymousFields : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz anonymous inductive field reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz anonymous inductive field reader returned {v.tag?}")
 
+/-- Wiz gives duplicate or parameter-colliding inductive constructor field names
+fresh names, matching the host's distinct naming. -/
+def checkWizInductiveFieldNameCollisions : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  a ← Elab.lookupOp \"Probe.diVal\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.piVal\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.miVal\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz inductive field collision source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.DI : Type where\n  | mk (x : Nat) (x : Nat)"
+  let c2 ← parse "inductive Probe.PI (x : Nat) where\n  | mk (x : Nat)"
+  let c3 ← parse "inductive Probe.MI (x : Nat) where\n  | mk (_ : Nat) (_ : Nat) (x : Nat)"
+  let c4 ← parse "def Probe.diVal : Probe.DI := Probe.DI.mk 1 2"
+  let c5 ← parse "def Probe.miVal : Probe.MI 1 := Probe.MI.mk 2 3 4"
+  let c6 ← parse "def Probe.piVal : Probe.PI 3 := Probe.PI.mk 4"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected inductive field collision messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz inductive field collision reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz inductive field collision reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -12976,7 +13037,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports inductive field type diagnostics itself", run := fun _ => checkWizInductiveFieldTypeDiagnostics },
     { name := "(command state) Wiz reports inferred inductive and coinductive field diagnostics", run := fun _ => checkWizInferredAndCoindFieldDiagnostics },
     { name := "(command state) Wiz partial witnesses unfold aliased indexed family fields", run := fun _ => checkWizPartialAliasFieldWitness },
-    { name := "(command state) Wiz names anonymous inductive constructor fields", run := fun _ => checkWizInductiveAnonymousFields }
+    { name := "(command state) Wiz names anonymous inductive constructor fields", run := fun _ => checkWizInductiveAnonymousFields },
+    { name := "(command state) Wiz renames colliding inductive constructor fields", run := fun _ => checkWizInductiveFieldNameCollisions }
   ]
 
 builtin_initialize registerGroup tacticGroup
