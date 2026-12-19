@@ -10425,6 +10425,31 @@ partial def Elab.typeSigEndPropOpt (s : Elab.Stx) : Option Bool :=
     Elab.typeSigEndPropOpt (Elab.Stx.arg s 3)
   else .none
 
+partial def Elab.fieldDuplicateName (fields : List Elab.Stx) (seen : List String) :
+    Option String :=
+  match fields with
+  | .nil => .none
+  | .cons f rest =>
+    match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
+    | .none => .none
+    | .some name =>
+      if Elab.stringListContains name seen then .some name
+      else Elab.fieldDuplicateName rest (.cons name seen)
+
+partial def Elab.coindEarlierObservationError (fields : List Elab.Stx)
+    (seen : List String) : Option String :=
+  match fields with
+  | .nil => .none
+  | .cons f rest =>
+    match Elab.Stx.identNameOpt (Elab.Stx.arg f 2) with
+    | .none => .none
+    | .some name =>
+      let ty := Elab.Stx.arg f 4;
+      if Text.List.any (fun n => Elab.stxMentionsIdent n ty) seen then
+        .some (String.append "the observation " (String.append name
+          " may not depend on earlier observations"))
+      else Elab.coindEarlierObservationError rest (.cons name seen)
+
 partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.coinductive") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
@@ -10447,6 +10472,15 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
             .some sigTy else .none;
       let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
       let privFields := Elab.structurePrivateFieldNames fields;
+      match Elab.fieldDuplicateName fields .nil with
+      | .some fname =>
+        Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+          Elab.reportErrorHandled (String.append "'" (String.append fullName
+            (String.append "." (String.append fname "' has already been declared")))))
+      | .none =>
+      match Elab.coindEarlierObservationError fields .nil with
+      | .some msg => Elab.reportErrorHandled msg
+      | .none =>
       match sigOpt with
       | .none =>
         match Elab.typeSigEndPropOpt explicitSig with
@@ -12031,7 +12065,13 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
             "a structure must be in Type u, not Prop"
         | .some .false => Elab.reportErrorHandled "a structure has no indices"
         | .none => .pure .false
-      else match Elab.structureParamNamesGo binders with
+      else match Elab.fieldDuplicateName fields .nil with
+      | .some fname =>
+        Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+          Elab.reportErrorHandled (String.append "'" (String.append fullName
+            (String.append "." (String.append fname "' has already been declared")))))
+      | .none =>
+      match Elab.structureParamNamesGo binders with
       | .none => .pure .false
       | .some paramNames =>
         match Elab.structureFieldNamesGo .nil fields with
