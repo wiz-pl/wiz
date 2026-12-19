@@ -12352,8 +12352,16 @@ partial def Elab.mutualAxiomStageAll (ctx : Elab.Ctx)
       else if !res.2 then .pure .false
       else Elab.mutualAxiomStageAll ctx res.1)
 
+partial def Elab.mutualMembersHaveUniverseLevels : List Elab.Stx → Bool
+  | .nil => .false
+  | .cons m rest =>
+    Bool.or !(Text.List.isEmpty (Elab.structureUnivLevels (Elab.Stx.arg m 2)))
+      (Elab.mutualMembersHaveUniverseLevels rest)
+
 def Elab.elabSimpleMutualAxioms (members : List Elab.Stx) : Elab.HostM Bool :=
-  Elab.HostM.bind (Elab.mutualAxiomPlans members .nil) (fun po =>
+  if Elab.mutualMembersHaveUniverseLevels members then
+    Elab.reportErrorHandled "mutual opaque/inductive declarations may not have universe parameters (yet)"
+  else Elab.HostM.bind (Elab.mutualAxiomPlans members .nil) (fun po =>
     match po with
     | .none => .pure .false
     | .some plans =>
@@ -12425,7 +12433,9 @@ partial def Elab.mutualMixedRunMembers : List Elab.Stx → Elab.HostM Bool
                     else Elab.mutualMixedRunMembers rest))))))
 
 def Elab.elabSimpleMutualMixed (members : List Elab.Stx) : Elab.HostM Bool :=
-  Elab.HostM.bind (Elab.mutualMixedPlans members .nil) (fun po =>
+  if Elab.mutualMembersHaveUniverseLevels members then
+    Elab.reportErrorHandled "mutual opaque/inductive declarations may not have universe parameters (yet)"
+  else Elab.HostM.bind (Elab.mutualMixedPlans members .nil) (fun po =>
     match po with
     | .none => .pure .false
     | .some plans =>
