@@ -11451,6 +11451,78 @@ def Elab.inductiveInferSignature (rawName : String) (binders : List Elab.Stx)
                   | .some lv => .pure (.some (Elab.Stx.mkNode "term.type"
                       [.atom 0 0 "Type", Elab.Stx.mkNode "null" [lv]])))))))
 
+partial def Elab.inductiveCtorDottedError (rawName : String)
+    (ctors : List Elab.Stx) : Option String :=
+  match ctors with
+  | .nil => .none
+  | .cons c rest =>
+    if !(Elab.Stx.isOfKind c "inductive.ctor") then .none
+    else match Elab.Stx.identNameOpt (Elab.Stx.arg c 2) with
+      | .none => .none
+      | .some name =>
+        if Bool.and (Text.String.contains name ".")
+            !(Elab.inductiveDottedNameAllowed rawName name) then
+          .some (String.append "a constructor's name is a single identifier, not "
+            name)
+        else Elab.inductiveCtorDottedError rawName rest
+
+partial def Elab.inductiveCtorDuplicateError (fullName : String)
+    (ctors : List Elab.Stx) (seen : List String) : Option String :=
+  match ctors with
+  | .nil => .none
+  | .cons c rest =>
+    if !(Elab.Stx.isOfKind c "inductive.ctor") then .none
+    else match Elab.Stx.identNameOpt (Elab.Stx.arg c 2) with
+      | .none => .none
+      | .some name =>
+        if Elab.stringListContains name seen then
+          .some (String.append "the constructor " (String.append name
+            (String.append " is declared twice in " fullName)))
+        else Elab.inductiveCtorDuplicateError fullName rest (.cons name seen)
+
+partial def Elab.inductiveCtorTargetError (rawName fullName : String)
+    (paramNames : List String) (nIndices : Nat) (ctors : List Elab.Stx) :
+    Option String :=
+  match ctors with
+  | .nil => .none
+  | .cons c rest =>
+    if !(Elab.Stx.isOfKind c "inductive.ctor") then .none
+    else match Elab.Stx.identNameOpt (Elab.Stx.arg c 2) with
+    | .none => .none
+    | .some name =>
+      let retTyOpt : Option Elab.Stx :=
+        if Bool.or (Elab.Stx.noArgs (Elab.Stx.arg c 4))
+            (Elab.Stx.isMissing (Elab.Stx.arg c 4)) then .none
+        else
+          let rt := Elab.Stx.arg (Elab.Stx.arg c 4) 1;
+          if Elab.Stx.isMissing rt then .none else .some rt;
+      let bad : Option String := .some (String.append "constructor " (String.append name
+        (String.append " must return " (String.append fullName
+          (String.append " applied to its parameters and "
+            (String.append (Text.Nat.repr nIndices) " indices"))))));
+      let here : Option String :=
+        match retTyOpt with
+        | .none => if Nat.lt 0 nIndices then bad else .none
+        | .some rt =>
+          match Elab.coindHeadApp rt with
+          | .none => .none
+          | .some h =>
+            if Bool.or (Text.String.eq h.1 rawName)
+                (Text.String.eq h.1 fullName) then
+              let nParams := List.length paramNames;
+              if Nat.lt (List.length h.2) nParams then bad
+              else
+                let ps := Elab.takeStxs nParams h.2;
+                let idx := Elab.dropStxs nParams h.2;
+                if Bool.and (Elab.coindArgsMatch ps paramNames)
+                    (Nat.beq (List.length idx) nIndices) then .none
+                else bad
+            else bad;
+      match here with
+      | .some msg => .some msg
+      | .none =>
+        Elab.inductiveCtorTargetError rawName fullName paramNames nIndices rest
+
 partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.inductive") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
@@ -11504,6 +11576,16 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
               Elab.HostM.bind
                 (Elab.lookupBuiltinOp (String.append "seal:" fullName))
                 (fun sealOpt =>
+              match Elab.inductiveCtorDottedError rawName ctorNodes with
+              | .some msg => Elab.reportErrorHandled msg
+              | .none =>
+              match Elab.inductiveCtorDuplicateError fullName ctorNodes .nil with
+              | .some msg => Elab.reportErrorHandled msg
+              | .none =>
+              match Elab.inductiveCtorTargetError rawName fullName paramNames
+                  nIndices ctorNodes with
+              | .some msg => Elab.reportErrorHandled msg
+              | .none =>
               match Elab.inductiveCtorPlans rawName fullName paramNames nIndices
                   ctorNodes .nil with
               | .none => .pure .false
