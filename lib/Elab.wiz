@@ -8763,14 +8763,17 @@ partial def Elab.structurePrivateFieldNames (fs : List Elab.Stx) : List String :
         | .none => .nil;
     List.append here (Elab.structurePrivateFieldNames rest)
 
-partial def Elab.structureFieldsIndependent (names : List String) (fs : List Elab.Stx) :
-    Bool :=
+partial def Elab.structureFieldsIndependent (paramNames names : List String)
+    (fs : List Elab.Stx) : Bool :=
   match fs with
   | .nil => .true
   | .cons f rest =>
     let ty := Elab.Stx.arg f 4;
-    if Text.List.any (fun n => Elab.stxMentionsIdent n ty) names then .false
-    else Elab.structureFieldsIndependent names rest
+    let bad := Text.List.any (fun n =>
+      Bool.and !(Elab.stringListContains n paramNames)
+        (Elab.stxMentionsIdent n ty)) names;
+    if bad then .false
+    else Elab.structureFieldsIndependent paramNames names rest
 
 def Elab.structureTermIdentAtLevels (name : String) (levels : List String) : Elab.Stx :=
   match levels with
@@ -9790,6 +9793,7 @@ partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
 
 structure Elab.CoindFieldPlan where
   name : String
+  binder : String
   ty : Elab.Stx
   qty : Elab.Stx
   recursive : Bool
@@ -10555,13 +10559,19 @@ def Elab.fieldInfArrow (fieldName : String) (ty : Elab.Stx) :
       | _, _ => .none
   else .none
 
-partial def Elab.coindFieldPlans (rawName fullName : String) (paramNames : List String)
-    (fields : List Elab.Stx) : Option (List Elab.CoindFieldPlan) :=
+partial def Elab.coindFieldPlansGo (rawName fullName : String)
+    (paramNames used : List String) (fields : List Elab.Stx) :
+    Option (List Elab.CoindFieldPlan) :=
   match fields with
   | .nil => .some .nil
   | .cons f rest =>
     match Elab.Stx.identNameOpt (Elab.Stx.arg f 2), Elab.coindFieldQty f with
     | .some name, .some qty =>
+      let collides := Text.List.any (fun u => Text.String.eq u name) used;
+      let binder := if collides then Elab.structureFreshName name used 64 else name;
+      if Text.List.any (fun u => Text.String.eq u binder) used then .none
+      else
+      let used' : List String := .cons binder used;
       let ty := Elab.Stx.arg f 4;
       if Elab.Stx.isMissing ty then .none
       else
@@ -10569,16 +10579,16 @@ partial def Elab.coindFieldPlans (rawName fullName : String) (paramNames : List 
           (Elab.stxMentionsIdent fullName ty);
         let ordinary : Option (List Elab.CoindFieldPlan) :=
           if mentionsSelf then .none
-          else match Elab.coindFieldPlans rawName fullName paramNames rest with
+          else match Elab.coindFieldPlansGo rawName fullName paramNames used' rest with
             | .none => .none
-            | .some plans => .some (.cons (Elab.CoindFieldPlan.mk name ty qty
+            | .some plans => .some (.cons (Elab.CoindFieldPlan.mk name binder ty qty
                 .false .false .none .none .false) plans);
         match Elab.fieldSelfAppArgs rawName fullName ty with
         | .some args =>
           if !(Elab.coindArgsMatch args paramNames) then .none
-          else match Elab.coindFieldPlans rawName fullName paramNames rest with
+          else match Elab.coindFieldPlansGo rawName fullName paramNames used' rest with
             | .none => .none
-            | .some plans => .some (.cons (Elab.CoindFieldPlan.mk name ty qty
+            | .some plans => .some (.cons (Elab.CoindFieldPlan.mk name binder ty qty
                 .true .false .none .none .false) plans)
         | .none =>
           match Elab.fieldInfArrow name ty with
@@ -10588,13 +10598,17 @@ partial def Elab.coindFieldPlans (rawName fullName : String) (paramNames : List 
               if !(Elab.coindArgsMatch args paramNames) then .none
               else if Bool.or (Elab.stxMentionsIdent rawName dom)
                   (Elab.stxMentionsIdent fullName dom) then .none
-              else match Elab.coindFieldPlans rawName fullName paramNames rest with
+              else match Elab.coindFieldPlansGo rawName fullName paramNames used' rest with
                 | .none => .none
-                | .some plans => .some (.cons (Elab.CoindFieldPlan.mk name ty qty
+                | .some plans => .some (.cons (Elab.CoindFieldPlan.mk name binder ty qty
                     .false .false (.some dom) (.some hName) .false) plans)
             | .none => ordinary
           | .none => ordinary
     | _, _ => .none
+
+def Elab.coindFieldPlans (rawName fullName : String) (paramNames : List String)
+    (fields : List Elab.Stx) : Option (List Elab.CoindFieldPlan) :=
+  Elab.coindFieldPlansGo rawName fullName paramNames paramNames fields
 
 def Elab.coindIndexTypeStx (sigTy : Elab.Stx) : Option Elab.Stx :=
   let sigTy := Elab.stripParenStx sigTy;
@@ -10649,7 +10663,7 @@ partial def Elab.coindPreparePlans (ctx : Elab.Ctx) (allowed : Elab.LevelView)
               | .some lv =>
                 let same := Elab.coindLevelViewEq lv allowed;
                 if Bool.or same (Elab.inductiveLevelViewLE lv allowed) then
-                  let p' := Elab.CoindFieldPlan.mk p.name p.ty p.qty .false .false
+                  let p' := Elab.CoindFieldPlan.mk p.name p.binder p.ty p.qty .false .false
                     p.infDom p.infName (!same);
                   Elab.HostM.bind (Elab.coindPreparePlans ctx allowed rest) (fun ro =>
                     match ro with
@@ -10668,7 +10682,7 @@ partial def Elab.coindPreparePlans (ctx : Elab.Ctx) (allowed : Elab.LevelView)
             | .some lv =>
               let same := Elab.coindLevelViewEq lv allowed;
               if Bool.or same (Elab.inductiveLevelViewLE lv allowed) then
-                let p' := Elab.CoindFieldPlan.mk p.name p.ty p.qty .false (!same)
+                let p' := Elab.CoindFieldPlan.mk p.name p.binder p.ty p.qty .false (!same)
                   .none .none .false;
                 Elab.HostM.bind (Elab.coindPreparePlans ctx allowed rest) (fun ro =>
                   match ro with
@@ -10705,7 +10719,7 @@ partial def Elab.coindDescBody (tailVal : Elab.Stx)
         let fieldTy := if p.lifted then
             Elab.coindTermApp "ULift" [p.ty]
           else p.ty;
-        Elab.coindTermApp "Desc.arg" [p.qty, fieldTy, Elab.coindFunOne p.name inner]
+        Elab.coindTermApp "Desc.arg" [p.qty, fieldTy, Elab.coindFunOne p.binder inner]
 
 def Elab.coindRflStx : Elab.Stx :=
   Elab.Stx.mkNode "term.rfl" [.atom 0 0 "rfl"]
@@ -10723,11 +10737,11 @@ def Elab.coindDescTyStx (univTy indexTy : Elab.Stx) (hasPhantom : Bool) : Elab.S
       Elab.Stx.mkNode "null" [],
       Elab.coindTermApp "Desc" [Elab.structureTermIdent "__phantomIndex"]]
 
-def Elab.coindSelfBinder (ty : Elab.Stx) : Elab.Stx :=
+def Elab.coindSelfBinder (name : String) (ty : Elab.Stx) : Elab.Stx :=
   Elab.Stx.mkNode "binder.explicit" [
     .atom 0 0 "(",
     Elab.Stx.mkNode "null" [],
-    Elab.Stx.mkNode "null" [.ident 0 0 "x"],
+    Elab.Stx.mkNode "null" [.ident 0 0 name],
     Elab.Stx.mkNode "null" [.atom 0 0 ":", ty],
     .atom 0 0 ")"]
 
@@ -10739,8 +10753,8 @@ def Elab.coindFieldBinder (name : String) (ty : Elab.Stx) : Elab.Stx :=
     Elab.Stx.mkNode "null" [.atom 0 0 ":", ty],
     .atom 0 0 ")"]
 
-def Elab.coindOutProj (k : Nat) : Elab.Stx :=
-  let outx := Elab.coindTermApp "out" [Elab.structureTermIdent "x"];
+def Elab.coindOutProj (selfName : String) (k : Nat) : Elab.Stx :=
+  let outx := Elab.coindTermApp "out" [Elab.structureTermIdent selfName];
   let base := Elab.structureNestSnd k outx;
   Elab.Stx.mkNode "term.proj" [base, .atom 0 0 ".", Elab.structureNumStx 1]
 
@@ -10754,15 +10768,16 @@ def Elab.coindTupleStx (items : List Elab.Stx) : Elab.Stx :=
       .atom 0 0 ")"]
 
 partial def Elab.coindObsCmds (univ : Elab.Stx) (rawName : String)
-    (implicitParams : List Elab.Stx) (tApp : Elab.Stx)
+    (implicitParams : List Elab.Stx) (tApp : Elab.Stx) (selfName : String)
     (plans : List Elab.CoindFieldPlan) (idx : Nat) : List Elab.Stx :=
   let levels := Elab.structureUnivLevels univ;
   match plans with
   | .nil => .nil
   | .cons p rest =>
-    let binders := List.append implicitParams (.cons (Elab.coindSelfBinder tApp) .nil);
+    let binders := List.append implicitParams
+      (.cons (Elab.coindSelfBinder selfName tApp) .nil);
     let retTy := Elab.inductiveAnnotateLeveled rawName levels p.ty;
-    let proj := Elab.coindOutProj idx;
+    let proj := Elab.coindOutProj selfName idx;
     let body := if p.lifted then Elab.coindTermApp "down" [proj]
       else match p.infDom with
       | .some _ =>
@@ -10781,7 +10796,8 @@ partial def Elab.coindObsCmds (univ : Elab.Stx) (rawName : String)
     let cmd := Elab.structureDefStx univ (String.append rawName (String.append "." p.name))
       (Elab.structureForallStx binders retTy)
       (Elab.structureFunStx binders body);
-    .cons cmd (Elab.coindObsCmds univ rawName implicitParams tApp rest (Nat.add idx 1))
+    .cons cmd (Elab.coindObsCmds univ rawName implicitParams tApp selfName rest
+      (Nat.add idx 1))
 
 partial def Elab.coindHasFieldNamed (n : String) (plans : List Elab.CoindFieldPlan) : Bool :=
   match plans with
@@ -10796,10 +10812,10 @@ def Elab.coindMkCmds (univ : Elab.Stx) (rawName : String)
     let levels := Elab.structureUnivLevels univ;
     let levelAnnot := Elab.inductiveAnnotateLeveled rawName levels;
     let fieldBinders := Text.List.map
-      (fun p => Elab.coindFieldBinder p.name (levelAnnot p.ty)) plans;
+      (fun p => Elab.coindFieldBinder p.binder (levelAnnot p.ty)) plans;
     let binders := List.append implicitParams fieldBinders;
     let fieldVals := Text.List.map (fun p =>
-      if p.lifted then Elab.coindTermApp "up" [Elab.structureTermIdent p.name]
+      if p.lifted then Elab.coindTermApp "up" [Elab.structureTermIdent p.binder]
       else match p.infDom with
       | .some _ =>
         if p.domLifted then
@@ -10808,12 +10824,12 @@ def Elab.coindMkCmds (univ : Elab.Stx) (rawName : String)
             | .none => "__h";
           let downH := Elab.coindTermApp "down" [Elab.structureTermIdent hName];
           let app := Elab.Stx.mkNode "term.app"
-            [Elab.structureTermIdent p.name, Elab.Stx.mkNode "null" [downH]];
+            [Elab.structureTermIdent p.binder, Elab.Stx.mkNode "null" [downH]];
           Elab.Stx.mkNode "term.fun" [
             .atom 0 0 "fun", Elab.Stx.mkNode "null" [.ident 0 0 hName],
             .atom 0 0 "=>", app]
-        else Elab.structureTermIdent p.name
-      | .none => Elab.structureTermIdent p.name) plans;
+        else Elab.structureTermIdent p.binder
+      | .none => Elab.structureTermIdent p.binder) plans;
     let eqVal := if hasPhantom then Elab.coindRflStx else Elab.structureUnitValStx;
     let items := List.append fieldVals
       (.cons eqVal (.cons Elab.structureUnitValStx .nil));
@@ -10956,11 +10972,8 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
             | .some fieldNames =>
               let namesOk := Bool.and (Elab.coindNamesUnique .nil paramNames)
                 (Elab.coindNamesUnique .nil fieldNames);
-              let overlap := Text.List.any (fun p =>
-                Text.List.any (fun f => Text.String.eq p f) fieldNames) paramNames;
               if !namesOk then .pure .false
-              else if overlap then .pure .false
-              else if !(Elab.structureFieldsIndependent fieldNames fields) then .pure .false
+              else if !(Elab.structureFieldsIndependent paramNames fieldNames fields) then .pure .false
               else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
                 let fieldDiag : Option String := match Elab.coindFieldPairs fields with
                   | .some pairs =>
@@ -11027,8 +11040,9 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                               (Elab.structureFunStx binders
                                                 (Elab.coindTermApp "ν"
                                                   [descApp, tailVal]));
+                                            let selfName := Elab.structureFreshName "x" paramNames 64;
                                             let obsCmds := Elab.coindObsCmds univ rawName implicitParams
-                                              tApp plans 0;
+                                              tApp selfName plans 0;
                                             let mkCmds := Elab.coindMkCmds univ rawName implicitParams
                                               tApp plans hasPhantom;
                                             let cmds := List.append
