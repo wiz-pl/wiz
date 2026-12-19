@@ -11245,6 +11245,91 @@ partial def Elab.addRecursorShapes (name : String) (ctors : List String)
           (String.append "could not generate the recursor: " msg))
           (fun _ => .pure .false))
 
+partial def Elab.inductiveInferFieldLevelsGo (ctx : Elab.Ctx)
+    (fields : List Elab.IndFieldPlan) (acc : List Elab.Stx) :
+    Elab.HostM (Option (List Elab.Stx)) :=
+  match fields with
+  | .nil => .pure (.some acc)
+  | .cons f rest =>
+    let collect : Elab.Stx → Bool → Elab.HostM (Option (List Elab.Stx)) :=
+      fun tyStx bindField =>
+      Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun tr =>
+        match tr with
+        | .error _ => .pure .none
+        | .ok ty =>
+          Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
+            match lo with
+            | .none => .pure .none
+            | .some lv =>
+              let bound := Elab.structureLevelViewPredBound lv;
+              let acc' := match bound with
+                | .zero => acc
+                | _ => List.append acc
+                    (.cons (Elab.structureLevelViewToStx bound) .nil);
+              if bindField then
+                Elab.HostM.bind (Elab.structureBindNames ctx (.cons f.name .nil) ty)
+                  (fun cOpt =>
+                  match cOpt with
+                  | .none => .pure .none
+                  | .some ctx1 =>
+                    Elab.inductiveInferFieldLevelsGo ctx1 rest acc')
+              else Elab.inductiveInferFieldLevelsGo ctx rest acc'));
+    if f.recursive then
+      match f.infDom with
+      | .none => Elab.inductiveInferFieldLevelsGo ctx rest acc
+      | .some dom => collect dom .false
+    else collect f.ty .true
+
+partial def Elab.inductiveInferCtorsGo (ctx : Elab.Ctx)
+    (rawName fullName : String) (paramNames : List String)
+    (ctors : List Elab.Stx) (acc : List Elab.Stx) :
+    Elab.HostM (Option (List Elab.Stx)) :=
+  match ctors with
+  | .nil => .pure (.some acc)
+  | .cons c rest =>
+    if !(Elab.Stx.isOfKind c "inductive.ctor") then .pure .none
+    else match Elab.inductiveExpandCtorBinders
+        (Elab.Stx.args (Elab.Stx.arg c 3)) with
+      | .none => .pure .none
+      | .some bs =>
+        match Elab.inductiveFieldPlans rawName fullName paramNames 0 bs with
+        | .none => .pure .none
+        | .some fields =>
+          Elab.HostM.bind (Elab.inductiveInferFieldLevelsGo ctx fields acc)
+            (fun accOpt =>
+            match accOpt with
+            | .none => .pure .none
+            | .some acc' =>
+              Elab.inductiveInferCtorsGo ctx rawName fullName paramNames
+                rest acc')
+
+/-- Infer the universe signature of an `inductive` written without one, mirroring the
+host: scan every constructor field's type level (and infinitary domain) and take the
+join, so the inferred signature is `Type l` with `l` the largest field level. -/
+def Elab.inductiveInferSignature (rawName : String) (binders : List Elab.Stx)
+    (ctors : List Elab.Stx) (levels : List String) :
+    Elab.HostM (Option Elab.Stx) :=
+  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+    Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
+      Elab.HostM.bind (Elab.structureParamCtxGo binders ctxL) (fun pctxOpt =>
+        match pctxOpt with
+        | .none => .pure .none
+        | .some pctx =>
+          match Elab.structureParamNamesGo binders with
+          | .none => .pure .none
+          | .some paramNames =>
+            Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+              Elab.HostM.bind
+                (Elab.inductiveInferCtorsGo pctx rawName fullName paramNames
+                  ctors .nil) (fun lsOpt =>
+                match lsOpt with
+                | .none => .pure .none
+                | .some ls =>
+                  match Elab.structureJoinLevels ls with
+                  | .none => .pure (.some Elab.structureTypeStx)
+                  | .some lv => .pure (.some (Elab.Stx.mkNode "term.type"
+                      [.atom 0 0 "Type", Elab.Stx.mkNode "null" [lv]])))))))
+
 partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.inductive") then .pure .false
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
@@ -11253,11 +11338,6 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       let univ := Elab.Stx.arg cmd 2;
       let binders := Elab.Stx.args (Elab.Stx.arg cmd 3);
       let sigNode := Elab.Stx.arg cmd 4;
-      let sigTyOpt : Option Elab.Stx :=
-        if Elab.Stx.noArgs sigNode then .some Elab.structureTypeStx
-        else
-          let sigTy := Elab.Stx.arg sigNode 1;
-          if Elab.Stx.isMissing sigTy then .none else .some sigTy;
       let ctorNodes := Elab.Stx.args (Elab.Stx.arg cmd 6);
       let derivNode := Elab.Stx.arg cmd 7;
       let derivClasses : List Elab.Stx :=
@@ -11265,6 +11345,13 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         else Elab.derivingIdentsList
           (Elab.Stx.args (Elab.Stx.arg derivNode 1));
       let levels := Elab.structureUnivLevels univ;
+      let sigM : Elab.HostM (Option Elab.Stx) :=
+        if Elab.Stx.noArgs sigNode then
+          Elab.inductiveInferSignature rawName binders ctorNodes levels
+        else
+          let sigTy := Elab.Stx.arg sigNode 1;
+          if Elab.Stx.isMissing sigTy then .pure .none else .pure (.some sigTy);
+      Elab.HostM.bind sigM (fun sigTyOpt =>
       match sigTyOpt with
       | .none => .pure .false
       | .some sigTy =>
@@ -11404,7 +11491,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                         Elab.HostM.bind markPriv (fun _ =>
                                           Elab.HostM.bind
                                             (Elab.elabDerivingClasses fullName derivClasses)
-                                            (fun _ => .pure .true)))))))))))
+                                            (fun _ => .pure .true))))))))))))
 
 partial def Elab.mutualRunIndCmds (cmds : List Elab.Stx) : Elab.HostM Unit :=
   match cmds with
