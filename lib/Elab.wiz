@@ -13086,6 +13086,77 @@ def Elab.copatternSizedIsCorecCall (raw fullName : String) (rhs : Elab.Stx) : Bo
     | .none => .false
   else .false
 
+partial def Elab.copatternMissingName (obsNames altNames : List String) :
+    Option String :=
+  match obsNames with
+  | .nil => .none
+  | .cons n rest =>
+    if Elab.stringListContains n altNames then
+      Elab.copatternMissingName rest altNames
+    else .some n
+
+partial def Elab.copatternAnyCorec (raw fullName : String)
+    (entries : List (String × Elab.Stx))
+    (kinds : List (String × Bool × Bool)) : Bool :=
+  match kinds with
+  | .nil => .false
+  | .cons k rest =>
+    let here : Bool := if !(k.2.1) then Bool.false
+      else match Elab.copatternFindRhs k.1 entries with
+        | .none => Bool.false
+        | .some rhs => Elab.copatternSizedIsCorecCall raw fullName rhs;
+    Bool.or here (Elab.copatternAnyCorec raw fullName entries rest)
+
+partial def Elab.copatternCoconDiag (raw : String)
+    (entries : List (String × Elab.Stx))
+    (kinds : List (String × Bool × Bool)) : Option String :=
+  match kinds with
+  | .nil => .none
+  | .cons k rest =>
+    match Elab.copatternFindRhs k.1 entries with
+    | .none => .some (String.append "missing copattern ." k.1)
+    | .some rhs =>
+      if Elab.stxMentionsIdent raw rhs then
+        .some (String.append "the observation ." (String.append k.1
+          (String.append " must be a corecursive call of " (String.append raw
+            " (guardedness)"))))
+      else Elab.copatternCoconDiag raw entries rest
+
+partial def Elab.copatternCoitDiag (raw fullName : String) (explicitCount : Nat)
+    (entries : List (String × Elab.Stx))
+    (kinds : List (String × Bool × Bool)) : Option String :=
+  match kinds with
+  | .nil => .none
+  | .cons k rest =>
+    match Elab.copatternFindRhs k.1 entries with
+    | .none => .some (String.append "missing copattern ." k.1)
+    | .some rhs =>
+      if !(k.2.1) then Elab.copatternCoitDiag raw fullName explicitCount entries rest
+      else
+        let guarded : String := String.append "the observation ." (String.append k.1
+          (String.append " must be a corecursive call of " (String.append raw
+            " (guardedness)")));
+        match Elab.coindHeadApp (Elab.coindStripParen rhs) with
+        | .none => .some guarded
+        | .some h =>
+          if !(Bool.or (Text.String.eq h.1 raw) (Text.String.eq h.1 fullName)) then
+            .some guarded
+          else if !(Nat.beq (List.length h.2) explicitCount) then
+            let argWord := if Nat.beq explicitCount 1 then "explicit argument"
+              else "explicit arguments";
+            .some (String.append raw (String.append " takes "
+              (String.append (Text.Nat.repr explicitCount) (String.append " "
+                (String.append argWord (String.append ", but is given "
+                  (Text.Nat.repr (List.length h.2))))))))
+          else Elab.copatternCoitDiag raw fullName explicitCount entries rest
+
+def Elab.copatternRecDiag (raw fullName : String) (explicitCount : Nat)
+    (entries : List (String × Elab.Stx))
+    (kinds : List (String × Bool × Bool)) : Option String :=
+  if Elab.copatternAnyCorec raw fullName entries kinds then
+    Elab.copatternCoitDiag raw fullName explicitCount entries kinds
+  else Elab.copatternCoconDiag raw entries kinds
+
 partial def Elab.copatternBinderNamesAllGo : List Elab.Stx → List String
   | .nil => .nil
   | .cons b rest =>
@@ -13415,8 +13486,17 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
                             match no with
                             | .none => .pure .false
                             | .some binderNames =>
+                              let obsNames := Text.List.drop info.1 binderNames;
+                              let hasExtra := Text.List.any (fun n =>
+                                !(Elab.stringListContains n obsNames)) altNames;
+                              let missing := if hasExtra then .none
+                                else Elab.copatternMissingName obsNames altNames;
+                              match missing with
+                              | .some o => Elab.reportErrorHandled
+                                  (String.append "missing copattern ." o)
+                              | .none =>
                               let order := Text.List.filter
-                                (fun n => Elab.stringListContains n altNames) binderNames;
+                                (fun n => Elab.stringListContains n altNames) obsNames;
                               if !(Nat.beq (List.length order) (List.length altNames)) then
                                 .pure .false
                               else Elab.HostM.bind
@@ -13425,6 +13505,10 @@ def Elab.elabSimpleRecursiveCopatternsDef (raw fullName : String)
                                     match ko with
                                     | .none => .pure .false
                                     | .some kinds =>
+                                      match Elab.copatternRecDiag raw fullName
+                                          (List.length explicitBinders) entries kinds with
+                                      | .some msg => Elab.reportErrorHandled msg
+                                      | .none =>
                                       Elab.HostM.bind
                                         (Elab.copatternStepComps raw fullName
                                           (List.length explicitBinders) entries kinds)
@@ -13592,32 +13676,52 @@ def Elab.elabSimpleCopatternsDef (cmd : Elab.Stx) : Elab.HostM Bool :=
                     match ivOpt with
                     | .some _ => .pure .false
                     | .none =>
-                      Elab.HostM.bind (Elab.lookupDeclTermsOp (String.append T ".mk"))
-                        (fun dtOpt =>
-                        match dtOpt with
-                        | .none => .pure .false
-                        | .some dt =>
-                          Elab.HostM.bind
-                            (Elab.copatternBinderNamesGo dt.ctx dt.ty .nil) (fun no =>
-                            match no with
-                            | .none => .pure .false
-                            | .some binderNames =>
-                              let order := Text.List.filter
-                                (fun n => Elab.stringListContains n altNames) binderNames;
-                              if !(Nat.beq (List.length order) (List.length altNames)) then
-                                .pure .false
-                              else match Elab.copatternMkArgs order entries with
+                      Elab.HostM.bind (Elab.lookupDeclTermsOp T) (fun tdtOpt =>
+                      match tdtOpt with
+                      | .none => .pure .false
+                      | .some tdt =>
+                        Elab.HostM.bind (Elab.copatternResultInfo tdt.ctx tdt.ty 0)
+                          (fun infoOpt =>
+                          match infoOpt with
+                          | .none => .pure .false
+                          | .some info =>
+                            Elab.HostM.bind
+                              (Elab.lookupDeclTermsOp (String.append T ".mk"))
+                              (fun dtOpt =>
+                              match dtOpt with
                               | .none => .pure .false
-                              | .some args =>
-                                let mkName := String.append T ".mk";
-                                let body := if Text.List.isEmpty args then
-                                    Elab.structureTermIdent mkName
-                                  else Elab.Stx.mkNode "term.app" [
-                                    Elab.structureTermIdent mkName,
-                                    Elab.Stx.mkNode "null" args];
-                                let defCmd := Elab.mutualDefStx univ raw bindersNode
-                                  tyNode body;
-                                Elab.elabSimpleCommand defCmd)))))
+                              | .some dt =>
+                                Elab.HostM.bind
+                                  (Elab.copatternBinderNamesGo dt.ctx dt.ty .nil)
+                                  (fun no =>
+                                  match no with
+                                  | .none => .pure .false
+                                  | .some binderNames =>
+                                    let obsNames := Text.List.drop info.1 binderNames;
+                                    let hasExtra := Text.List.any (fun n =>
+                                      !(Elab.stringListContains n obsNames)) altNames;
+                                    let missing := if hasExtra then .none
+                                      else Elab.copatternMissingName obsNames altNames;
+                                    match missing with
+                                    | .some o => Elab.reportErrorHandled
+                                        (String.append "missing copattern ." o)
+                                    | .none =>
+                                    let order := Text.List.filter
+                                      (fun n => Elab.stringListContains n altNames) obsNames;
+                                    if !(Nat.beq (List.length order) (List.length altNames)) then
+                                      .pure .false
+                                    else match Elab.copatternMkArgs order entries with
+                                    | .none => .pure .false
+                                    | .some args =>
+                                      let mkName := String.append T ".mk";
+                                      let body := if Text.List.isEmpty args then
+                                          Elab.structureTermIdent mkName
+                                        else Elab.Stx.mkNode "term.app" [
+                                          Elab.structureTermIdent mkName,
+                                          Elab.Stx.mkNode "null" args];
+                                      let defCmd := Elab.mutualDefStx univ raw bindersNode
+                                        tyNode body;
+                                      Elab.elabSimpleCommand defCmd)))))))
 
 partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
   Elab.HostM.bind (Elab.elabSimpleSetOption stx) (fun handled =>
