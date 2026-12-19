@@ -10424,6 +10424,45 @@ def Elab.inductiveLevelIsZero (l : Elab.Stx) : Bool :=
     | .none => .false
   else .false
 
+partial def Elab.inductiveLevelZeroStx (l : Elab.Stx) : Bool :=
+  if Elab.Stx.isOfKind l "level.paren" then
+    Elab.inductiveLevelZeroStx (Elab.Stx.arg l 1)
+  else if Elab.Stx.isOfKind l "level.num" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg l 0) with
+    | .some v => match Text.String.parseNat v with
+      | .some n => Nat.beq n 0
+      | .none => .false
+    | .none => .false
+  else if Elab.Stx.isOfKind l "level.add" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg l 2) with
+    | .some v => match Text.String.parseNat v with
+      | .some n => if Nat.beq n 0 then
+          Elab.inductiveLevelZeroStx (Elab.Stx.arg l 0)
+        else .false
+      | .none => .false
+    | .none => .false
+  else .false
+
+partial def Elab.inductiveSortTagLiftedStx (lvl : Elab.Stx) : Bool :=
+  if Elab.Stx.isOfKind lvl "level.paren" then
+    Elab.inductiveSortTagLiftedStx (Elab.Stx.arg lvl 1)
+  else if Elab.Stx.isOfKind lvl "level.num" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg lvl 0) with
+    | .some v => match Text.String.parseNat v with
+      | .some n => Nat.lt 1 n
+      | .none => .true
+    | .none => .true
+  else if Elab.Stx.isOfKind lvl "level.add" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg lvl 2) with
+    | .some v => match Text.String.parseNat v with
+      | .some k =>
+        if Nat.beq k 1 then
+          !(Elab.inductiveLevelZeroStx (Elab.Stx.arg lvl 0))
+        else .true
+      | .none => .true
+    | .none => .true
+  else .true
+
 partial def Elab.inductiveIndexSigGo (s : Elab.Stx) (idx : Nat)
     (acc : List Elab.Stx) : Option (List Elab.Stx × Elab.Stx × Nat) :=
   let s' := Elab.coindStripParen s;
@@ -10432,6 +10471,11 @@ partial def Elab.inductiveIndexSigGo (s : Elab.Stx) (idx : Nat)
     if Elab.Stx.noArgs lvlNode then .some (acc, s', idx)
     else match Elab.Stx.args lvlNode with
       | .cons _ .nil => .some (acc, s', idx)
+      | _ => .none
+  else if Elab.Stx.isOfKind s' "term.sort" then
+    match Elab.Stx.args (Elab.Stx.arg s' 1) with
+      | .cons lvl .nil =>
+        if Elab.structureLevelPositiveStx lvl then .some (acc, s', idx) else .none
       | _ => .none
   else if Elab.Stx.isOfKind s' "term.prop" then
     .some (acc, s', idx)
@@ -11166,6 +11210,10 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
           let resultSig := isig.2.1;
           let prop := Elab.Stx.isOfKind resultSig "term.prop";
           let tagLifted : Bool := if prop then .false
+            else if Elab.Stx.isOfKind resultSig "term.sort" then
+              match Elab.Stx.args (Elab.Stx.arg resultSig 1) with
+                | .cons lvl .nil => Elab.inductiveSortTagLiftedStx lvl
+                | _ => .false
             else match Elab.Stx.args (Elab.Stx.arg resultSig 1) with
               | .cons lvl .nil => !(Elab.inductiveLevelIsZero lvl)
               | _ => .false;
@@ -11223,6 +11271,10 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                   let hasTail := !(Text.List.isEmpty allDomains);
                                   let tailBase : Elab.Stx :=
                                     if prop then Elab.structureUnitStx
+                                    else if Elab.Stx.isOfKind resultSig "term.sort" then
+                                      match Elab.Stx.args (Elab.Stx.arg resultSig 1) with
+                                      | .cons lvl .nil => Elab.partialUnitAtLevelStx lvl
+                                      | _ => Elab.structureUnitStx
                                     else match Elab.Stx.args (Elab.Stx.arg resultSig 1) with
                                       | .cons lvl .nil =>
                                         if Elab.inductiveLevelIsZero lvl then
