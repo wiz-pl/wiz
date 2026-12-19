@@ -4784,6 +4784,11 @@ partial def Elab.partialCtorFieldsWitness (fuel : Nat) (hyps : List (String × E
       | .some w => .pure (.some w)
       | .none => Elab.partialCtorFieldsWitness fuel hyps pmap iv rest)
 
+def Elab.partialUnitAtLevelStx (lvl : Elab.Stx) : Elab.Stx :=
+  Elab.Stx.mkNode "term.identUniv" [
+    .ident 0 0 "Unit", .atom 0 0 ".{",
+    Elab.Stx.mkNode "null" [lvl], .atom 0 0 "}"]
+
 partial def Elab.partialWitnessGo (fuel : Nat) (hyps : List (String × Elab.Stx))
     (tyStx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
   if Nat.beq fuel 0 then .pure .none
@@ -4831,10 +4836,20 @@ partial def Elab.partialWitnessGoNoHyp (fuel : Nat) (hyps : List (String × Elab
       | .some w => .pure (.some (Elab.wrapBindersFun binders w)))
   else if Elab.Stx.isOfKind tyStx "term.prop" then
     .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "True"]))
+  else if Elab.Stx.isOfKind tyStx "term.sort" then
+    match Elab.Stx.args (Elab.Stx.arg tyStx 1) with
+    | .nil => .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "True"]))
+    | .cons lvl .nil =>
+      .pure (.some (Elab.partialUnitAtLevelStx lvl))
+    | _ => .pure .none
   else if Elab.Stx.isOfKind tyStx "term.type" then
-    if Elab.Stx.noArgs (Elab.Stx.arg tyStx 1) then
-      .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "Unit"]))
-    else .pure .none
+    match Elab.Stx.args (Elab.Stx.arg tyStx 1) with
+    | .nil => .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "Unit"]))
+    | .cons lvl .nil =>
+      let lvl1 := Elab.Stx.mkNode "level.add"
+        [lvl, .atom 0 0 "+", Elab.Stx.mkNode "num" [.atom 0 0 "1"]];
+      .pure (.some (Elab.partialUnitAtLevelStx lvl1))
+    | _ => .pure .none
   else if Elab.Stx.isOfKind tyStx "term.eq" then
     .pure (.some (Elab.Stx.mkNode "term.rfl" [.atom 0 0 "rfl"]))
   else if Elab.Stx.isOfKind tyStx "term.prod" then
@@ -5003,7 +5018,10 @@ partial def Elab.partialWitnessTyCore (ctx : Elab.Ctx)
                   .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "True"]))
                 else if Nat.beq n 1 then
                   .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 "Unit"]))
-                else .pure .none
+                else
+                  let lvl := Elab.Stx.mkNode "level.num"
+                    [Elab.Stx.mkNode "num" [.atom 0 0 (Text.Nat.repr n)]];
+                  .pure (.some (Elab.partialUnitAtLevelStx lvl))
               | .none =>
                 Elab.HostM.bind (Elab.tyHeadOp ctx ty') (fun head =>
                   match head with

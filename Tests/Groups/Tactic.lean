@@ -6967,6 +6967,84 @@ def checkWizPartialPiWitness : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz partial Pi reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz partial Pi reader returned {v.tag?}")
 
+
+/-- Wiz finds partial witnesses for sorts and type formers at arbitrary universe levels,
+including the elaborated-type witness path, without host command callbacks. -/
+def checkWizPartialSortWitness : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  a ← Elab.lookupOp \"Probe.autoSort0\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.autoSort2\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.autoSortU\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.autoType1\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.autoTypeU\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.autoCoreSort\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial sort source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "partial def Probe.autoSort0 : Sort 0 := True"
+  let c2 ← parse "partial def Probe.autoSort2 : Sort 2 := Type"
+  let c3 ← parse "partial def Probe.autoSortU.{u} : Sort u := Unit.{u}"
+  let c4 ← parse "partial def Probe.autoType1 : Type 1 := Type"
+  let c5 ← parse "partial def Probe.autoTypeU.{u} : Type u := Unit.{u + 1}"
+  let c6 ← parse "partial def Probe.autoCoreSort : (fun (X : Type 2) => X) (Sort 2) := Type"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected partial sort messages: {repr hs.messages}")
+      for n in ["Probe.autoSort0", "Probe.autoSort2", "Probe.autoSortU",
+                "Probe.autoType1", "Probe.autoTypeU", "Probe.autoCoreSort"] do
+        match hs.base.globals.find? n with
+        | none => throw (IO.userError s!"partial {n} missing")
+        | some d =>
+          check d.witness.isSome s!"partial {n} has no witness"
+          check d.impl.isSome s!"partial {n} has no implementation"
+    | .nat n => throw (IO.userError s!"wiz partial sort reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial sort reader returned {v.tag?}")
+
 /-- The Wiz structural mutual checker recognizes as-patterns (and tuple/anonymous
 patterns) when collecting smaller variables. -/
 def checkWizMutualAsPattern : IO Unit := do
@@ -10303,7 +10381,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles sized recursive copattern definitions", run := fun _ => checkWizSizedRecursiveCopattern },
     { name := "(command state) Wiz handles phantom-index sized copattern definitions", run := fun _ => checkWizSizedPhantomCopattern },
     { name := "(command state) Wiz reports sized copattern errors itself", run := fun _ => checkWizSizedCopatternErrors },
-    { name := "(command state) Wiz handles unsized recursive copatterns on phantom coinductives", run := fun _ => checkWizUnsizedPhantomCopattern }
+    { name := "(command state) Wiz handles unsized recursive copatterns on phantom coinductives", run := fun _ => checkWizUnsizedPhantomCopattern },
+    { name := "(command state) Wiz finds partial witnesses for sorts at arbitrary levels", run := fun _ => checkWizPartialSortWitness }
   ]
 
 builtin_initialize registerGroup tacticGroup
