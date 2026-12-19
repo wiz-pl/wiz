@@ -5314,6 +5314,35 @@ def Elab.partialTryAutoWitness (ctx : Elab.Ctx) (fullName : String)
       | .error _ => .pure .false
       | .ok witness => Elab.partialWithTypedWitness ctx fullName ty bodyStx witness)
 
+/-- The names node of a declaration binder (explicit, implicit or instance-implicit).
+For an instance binder, an omitted name gets the host's `inst✝`. -/
+def Elab.declBinderNamesNode (b : Elab.Stx) : Option Elab.Stx :=
+  if Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+      (Elab.Stx.isOfKind b "binder.implicit") then
+    .some (Elab.Stx.arg b 2)
+  else if Elab.Stx.isOfKind b "binder.inst" then
+    let name := match Elab.Stx.identNameOpt (Elab.Stx.arg (Elab.Stx.arg b 1) 0) with
+      | .some n => n
+      | .none => "inst✝";
+    .some (Elab.Stx.mkNode "null" [.ident 0 0 name])
+  else .none
+
+def Elab.declBinderNamesList (b : Elab.Stx) : List String :=
+  match Elab.declBinderNamesNode b with
+  | .some ns => Elab.Stx.identNamesList ns
+  | .none => .nil
+
+/-- The type syntax of a declaration binder (explicit, implicit or instance-implicit). -/
+def Elab.declBinderTypeStx (b : Elab.Stx) : Option Elab.Stx :=
+  if Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+      (Elab.Stx.isOfKind b "binder.implicit") then
+    let ty := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
+    if Elab.Stx.isMissing ty then .none else .some ty
+  else if Elab.Stx.isOfKind b "binder.inst" then
+    let ty := Elab.Stx.arg b 2;
+    if Elab.Stx.isMissing ty then .none else .some ty
+  else .none
+
 def Elab.renameBinderStx (b nameNode : Elab.Stx) : Option Elab.Stx :=
   if Elab.Stx.isOfKind b "binder.explicit" then
     .some (Elab.Stx.mkNode "binder.explicit"
@@ -5323,6 +5352,15 @@ def Elab.renameBinderStx (b nameNode : Elab.Stx) : Option Elab.Stx :=
     .some (Elab.Stx.mkNode "binder.implicit"
       [(.atom 0 0 "{"), Elab.Stx.arg b 1, Elab.Stx.mkNode "null" (.cons nameNode .nil),
        Elab.Stx.arg b 3, .atom 0 0 "}"])
+  else if Elab.Stx.isOfKind b "binder.inst" then
+    match Elab.declBinderTypeStx b with
+    | .none => .none
+    | .some ty =>
+      .some (Elab.Stx.mkNode "binder.inst" [
+        .atom 0 0 "[",
+        Elab.Stx.mkNode "null" [nameNode, .atom 0 0 ":"],
+        ty,
+        .atom 0 0 "]"])
   else .none
 
 def Elab.renameBinderNameNode (n : Elab.Stx) : Option Elab.Stx :=
@@ -5352,7 +5390,14 @@ partial def Elab.expandBinderNames (b : Elab.Stx) (names : List Elab.Stx) :
 partial def Elab.expandBinderList : List Elab.Stx → Option (List Elab.Stx)
   | .nil => .some .nil
   | .cons b rest =>
-    if !(Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+    if Elab.Stx.isOfKind b "binder.inst" then
+      match Elab.declBinderTypeStx b with
+      | .none => .none
+      | .some _ =>
+        match Elab.expandBinderList rest with
+        | .none => .none
+        | .some rs => .some (.cons b rs)
+    else if !(Bool.or (Elab.Stx.isOfKind b "binder.explicit")
         (Elab.Stx.isOfKind b "binder.implicit")) then .none
     else if !(Elab.Stx.noArgs (Elab.Stx.arg b 1)) then .none
     else match Elab.expandBinderNames b (Elab.Stx.args (Elab.Stx.arg b 2)) with
@@ -5545,13 +5590,10 @@ def Elab.elabSimpleDefEqnsDirect (cmd : Elab.Stx) : Elab.HostM Bool :=
       | _ => .pure .false
 
 def Elab.defEqnsBinderTermIdent (b : Elab.Stx) : Option Elab.Stx :=
-  match Elab.Stx.args (Elab.Stx.arg b 2) with
-  | .cons n .nil =>
-    match Elab.Stx.identNameOpt n with
-    | .some raw =>
-      if Text.String.eq raw "_" then .none
-      else .some (Elab.Stx.mkNode "term.ident" [(.ident 0 0 raw)])
-    | .none => .none
+  match Elab.declBinderNamesList b with
+  | .cons raw .nil =>
+    if Text.String.eq raw "_" then .none
+    else .some (Elab.Stx.mkNode "term.ident" [(.ident 0 0 raw)])
   | _ => .none
 
 partial def Elab.defEqnsBindersTerms (bs : List Elab.Stx) :
@@ -5608,8 +5650,9 @@ def Elab.peelForallOne (ty : Elab.Stx) : Option (Elab.Stx × Elab.Stx) :=
   if !(Elab.Stx.isOfKind ty "term.forall") then .none
   else match Elab.Stx.args (Elab.Stx.arg ty 1) with
     | .cons b rest =>
-      if !(Bool.or (Elab.Stx.isOfKind b "binder.explicit")
-          (Elab.Stx.isOfKind b "binder.implicit")) then .none
+      if !(Bool.or (Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+          (Elab.Stx.isOfKind b "binder.implicit"))
+          (Elab.Stx.isOfKind b "binder.inst")) then .none
       else
         let cod := Elab.Stx.arg ty 3;
         let restTy := match rest with
@@ -8545,35 +8588,6 @@ partial def Elab.inductiveAnnotateLeveled (name : String) (levels : List String)
       (Elab.inductiveAnnotateLeveled name levels)
       (Elab.StxList.toList as))
   | _ => s
-
-/-- The names node of a declaration binder (explicit, implicit or instance-implicit).
-For an instance binder, an omitted name gets the host's `inst✝`. -/
-def Elab.declBinderNamesNode (b : Elab.Stx) : Option Elab.Stx :=
-  if Bool.or (Elab.Stx.isOfKind b "binder.explicit")
-      (Elab.Stx.isOfKind b "binder.implicit") then
-    .some (Elab.Stx.arg b 2)
-  else if Elab.Stx.isOfKind b "binder.inst" then
-    let name := match Elab.Stx.identNameOpt (Elab.Stx.arg (Elab.Stx.arg b 1) 0) with
-      | .some n => n
-      | .none => "inst✝";
-    .some (Elab.Stx.mkNode "null" [.ident 0 0 name])
-  else .none
-
-def Elab.declBinderNamesList (b : Elab.Stx) : List String :=
-  match Elab.declBinderNamesNode b with
-  | .some ns => Elab.Stx.identNamesList ns
-  | .none => .nil
-
-/-- The type syntax of a declaration binder (explicit, implicit or instance-implicit). -/
-def Elab.declBinderTypeStx (b : Elab.Stx) : Option Elab.Stx :=
-  if Bool.or (Elab.Stx.isOfKind b "binder.explicit")
-      (Elab.Stx.isOfKind b "binder.implicit") then
-    let ty := Elab.Stx.arg (Elab.Stx.arg b 3) 1;
-    if Elab.Stx.isMissing ty then .none else .some ty
-  else if Elab.Stx.isOfKind b "binder.inst" then
-    let ty := Elab.Stx.arg b 2;
-    if Elab.Stx.isMissing ty then .none else .some ty
-  else .none
 
 def Elab.structureImplicitBinder (b : Elab.Stx) : Elab.Stx :=
   let q := Elab.Stx.mkNode "quantity" [Elab.structureNumStx 0];
