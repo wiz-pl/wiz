@@ -4586,6 +4586,11 @@ def Elab.wrapBindersForall (binders : Elab.Stx) (ty : Elab.Stx) : Elab.Stx :=
   else Elab.Stx.mkNode "term.forall"
     [.atom 0 0 "forall", binders, .atom 0 0 ",", ty]
 
+partial def Elab.stripParenStx (s : Elab.Stx) : Elab.Stx :=
+  if Elab.Stx.isOfKind s "term.paren" then
+    Elab.stripParenStx (Elab.Stx.arg s 1)
+  else s
+
 partial def Elab.partialHeadName (s : Elab.Stx) : Option String :=
   match Elab.Stx.kind s with
   | "term.ident" => Elab.Stx.identNameOpt (Elab.Stx.arg s 0)
@@ -8386,21 +8391,23 @@ partial def Elab.structureLevelPositiveStx (lvl : Elab.Stx) : Bool :=
 
 def Elab.structureTailUnitStx (sigGiven : Bool) (sigTy : Elab.Stx) : Option Elab.Stx :=
   if !sigGiven then .some Elab.structureUnitStx
-  else if Elab.Stx.isOfKind sigTy "term.sort" then
-    match Elab.Stx.args (Elab.Stx.arg sigTy 1) with
-      | .cons lvl .nil => .some (Elab.partialUnitAtLevelStx lvl)
-      | _ => .none
   else
-    let lvlNode := Elab.Stx.arg sigTy 1;
-    if Elab.Stx.noArgs lvlNode then .some Elab.structureUnitStx
-    else match Elab.Stx.args lvlNode with
-      | .cons lvl .nil =>
-        let succLvl := Elab.Stx.mkNode "level.add"
-          [lvl, .atom 0 0 "+", Elab.Stx.mkNode "num" [.atom 0 0 "1"]];
-        .some (Elab.Stx.mkNode "term.identUniv"
-          [.ident 0 0 "Unit", .atom 0 0 ".{",
-           Elab.Stx.mkNode "null" [succLvl], .atom 0 0 "}"])
-      | _ => .none
+    let sigTy := Elab.stripParenStx sigTy;
+    if Elab.Stx.isOfKind sigTy "term.sort" then
+      match Elab.Stx.args (Elab.Stx.arg sigTy 1) with
+        | .cons lvl .nil => .some (Elab.partialUnitAtLevelStx lvl)
+        | _ => .none
+    else
+      let lvlNode := Elab.Stx.arg sigTy 1;
+      if Elab.Stx.noArgs lvlNode then .some Elab.structureUnitStx
+      else match Elab.Stx.args lvlNode with
+        | .cons lvl .nil =>
+          let succLvl := Elab.Stx.mkNode "level.add"
+            [lvl, .atom 0 0 "+", Elab.Stx.mkNode "num" [.atom 0 0 "1"]];
+          .some (Elab.Stx.mkNode "term.identUniv"
+            [.ident 0 0 "Unit", .atom 0 0 ".{",
+             Elab.Stx.mkNode "null" [succLvl], .atom 0 0 "}"])
+        | _ => .none
 
 partial def Elab.structureFieldNamesGo (acc : List String) (fs : List Elab.Stx) :
     Option (List String) :=
@@ -10062,6 +10069,7 @@ partial def Elab.coindFieldPlans (rawName fullName : String) (paramNames : List 
     | _, _ => .none
 
 def Elab.coindIndexTypeStx (sigTy : Elab.Stx) : Option Elab.Stx :=
+  let sigTy := Elab.stripParenStx sigTy;
   if Elab.Stx.isOfKind sigTy "term.sort" then
     match Elab.Stx.args (Elab.Stx.arg sigTy 1) with
       | .cons lvl .nil => .some (Elab.partialUnitAtLevelStx lvl)
@@ -10259,7 +10267,7 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       let sigOpt : Option Elab.Stx :=
         if Elab.Stx.noArgs sigNode then .some Elab.structureTypeStx
         else
-          let sigTy := Elab.Stx.arg sigNode 1;
+          let sigTy := Elab.stripParenStx (Elab.Stx.arg sigNode 1);
           let sortSigOk := Bool.and (Elab.Stx.isOfKind sigTy "term.sort")
             (match Elab.Stx.args (Elab.Stx.arg sigTy 1) with
              | .cons lvl .nil => Elab.structureLevelPositiveStx lvl
@@ -11637,7 +11645,7 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
           | .none => .false;
       let privateMk := Bool.and (Bool.not (Elab.Stx.noArgs ctorSpec))
         (Bool.not (Elab.Stx.noArgs (Elab.Stx.arg ctorSpec 0)));
-      let sigTy := Elab.Stx.arg sigNode 1;
+      let sigTy := Elab.stripParenStx (Elab.Stx.arg sigNode 1);
       let sigGiven := !(Elab.Stx.noArgs sigNode);
       let sigSortOk := Bool.and (Elab.Stx.isOfKind sigTy "term.sort")
         (match Elab.Stx.args (Elab.Stx.arg sigTy 1) with
