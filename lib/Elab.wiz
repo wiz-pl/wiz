@@ -4794,20 +4794,50 @@ partial def Elab.partialFieldWitnesses (fuel : Nat) (hyps : List (String × Elab
           | .none => .pure .none
           | .some rs => .pure (.some (.cons w rs))))
 
+partial def Elab.syntaxListToStx : List Syntax → List Elab.Stx
+  | .nil => .nil
+  | .cons x xs => .cons (Elab.syntaxToStx x) (Elab.syntaxListToStx xs)
+
+partial def Elab.partialDropStxs : Nat → List Elab.Stx → List Elab.Stx
+  | 0, xs => xs
+  | Nat.succ k, .nil => .nil
+  | .succ k, .cons _ rest => Elab.partialDropStxs k rest
+
+partial def Elab.partialFieldMap (fs : List FieldView) (args : List Elab.Stx) :
+    List (String × Elab.Stx) :=
+  match fs, args with
+  | .nil, _ => .nil
+  | _, .nil => .nil
+  | .cons f fs, .cons a args =>
+    .cons (FieldView.name f, a) (Elab.partialFieldMap fs args)
+
+partial def Elab.partialCtorIndicesMatch (pmap fmap : List (String × Elab.Stx))
+    (indices target : List Elab.Stx) : Bool :=
+  match indices, target with
+  | .nil, .nil => Bool.true
+  | .cons i is, .cons t ts =>
+    let i' := Elab.partialSubstMap fmap (Elab.partialSubstMap pmap i);
+    Bool.and (Elab.stxEq i' t)
+      (Elab.partialCtorIndicesMatch pmap fmap is ts)
+  | _, _ => Bool.false
+
 partial def Elab.partialCtorFieldsWitness (fuel : Nat) (hyps : List (String × Elab.Stx))
     (pmap : List (String × Elab.Stx)) (tyArgs : List Elab.Stx)
     (iv : IndView) (ctors : List CtorView) :
     Elab.HostM (Option Elab.Stx) :=
+  let targetIndices := Elab.partialDropStxs (List.length (IndView.params iv)) tyArgs;
   match ctors with
   | .nil => .pure .none
   | .cons c rest =>
-    let ok := match CtorView.indices c with
-      | .nil => Elab.partialFieldsExplicit (CtorView.fields c)
-      | .cons _ _ => Bool.false;
+    let fullCtor := Elab.partialCtorFullName iv (CtorView.name c);
     let tryThis : Elab.HostM (Option Elab.Stx) :=
-      if !ok then .pure .none
+      if !(Elab.partialFieldsExplicit (CtorView.fields c)) then .pure .none
       else match CtorView.fields c with
-        | .nil => .pure .none
+        | .nil =>
+          if Elab.partialCtorIndicesMatch pmap .nil
+              (Elab.syntaxListToStx (CtorView.indices c)) targetIndices then
+            .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 fullCtor]))
+          else .pure .none
         | .cons _ _ =>
           Elab.HostM.bind
             (Elab.partialFieldWitnesses (Nat.pred fuel) hyps pmap .nil (CtorView.fields c))
@@ -4815,8 +4845,11 @@ partial def Elab.partialCtorFieldsWitness (fuel : Nat) (hyps : List (String × E
               match argsOpt with
               | .none => .pure .none
               | .some args =>
-                let fullCtor := Elab.partialCtorFullName iv (CtorView.name c);
-                if Elab.partialFieldsNeedExplicit (CtorView.fields c) then
+                let fmap := Elab.partialFieldMap (CtorView.fields c) args;
+                if !(Elab.partialCtorIndicesMatch pmap fmap
+                    (Elab.syntaxListToStx (CtorView.indices c)) targetIndices) then
+                  .pure .none
+                else if Elab.partialFieldsNeedExplicit (CtorView.fields c) then
                   match Elab.partialParamValues (IndView.params iv) tyArgs with
                   | .none => .pure .none
                   | .some paramVals =>

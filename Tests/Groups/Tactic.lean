@@ -11510,6 +11510,87 @@ def checkWizPartialInstanceCtorFields : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz partial instance ctor reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz partial instance ctor reader returned {v.tag?}")
 
+/-- Wiz partial witnesses accept indexed constructors when their result indices match
+the target type's indices, with parameters substituted. -/
+def checkWizPartialIndexedCtorWitness : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.elabCommand c8;\n" ++
+    "  Elab.elabCommand c9;\n" ++
+    "  Elab.elabCommand c10;\n" ++
+    "  a ← Elab.lookupOp \"Probe.izVal\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.izfVal\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.iz2Val\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.pizVal\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.pnatVal\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial indexed ctor source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.IZ : Nat → Type where\n  | mk : Probe.IZ 0"
+  let c2 ← parse "partial def Probe.izVal : Probe.IZ 0 := Probe.IZ.mk"
+  let c3 ← parse "inductive Probe.IZF : Nat → Type where\n  | mk (n : Nat) : Probe.IZF 1"
+  let c4 ← parse "partial def Probe.izfVal : Probe.IZF 1 := Probe.IZF.mk 0"
+  let c5 ← parse "inductive Probe.IZ2 : Nat → Type where\n  | z : Probe.IZ2 0\n  | s : Probe.IZ2 1"
+  let c6 ← parse "partial def Probe.iz2Val : Probe.IZ2 1 := Probe.IZ2.s"
+  let c7 ← parse "inductive Probe.PIZ (A : Type) : Nat → Type where\n  | mk (x : A) : Probe.PIZ A 2"
+  let c8 ← parse "partial def Probe.pizVal : Probe.PIZ Nat 2 := Probe.PIZ.mk 0"
+  let c9 ← parse "inductive Probe.PNat (A : Type) (n : Nat) : Nat → Type where\n  | mk (x : A) : Probe.PNat A n n"
+  let c10 ← parse "partial def Probe.pnatVal : Probe.PNat Nat 5 5 := Probe.PNat.mk 0"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected partial indexed ctor messages: {repr hs.messages}")
+      for n in ["Probe.izVal", "Probe.izfVal", "Probe.iz2Val", "Probe.pizVal", "Probe.pnatVal"] do
+        match hs.base.globals.find? n with
+        | none => throw (IO.userError s!"partial definition {n} missing")
+        | some d =>
+          check d.witness.isSome s!"{n} has no witness"
+          check d.impl.isSome s!"{n} has no implementation"
+    | .nat n => throw (IO.userError s!"wiz partial indexed ctor reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial indexed ctor reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -12165,7 +12246,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports field declaration diagnostics itself", run := fun _ => checkWizFieldDiagnostics },
     { name := "(command state) Wiz partial witnesses handle parameterized implicit fields", run := fun _ => checkWizPartialParamImplicitCtorFields },
     { name := "(command state) Wiz reports inductive signature diagnostics itself", run := fun _ => checkWizInductiveSignatureDiagnostics },
-    { name := "(command state) Wiz partial witnesses fill instance-implicit constructor fields", run := fun _ => checkWizPartialInstanceCtorFields }
+    { name := "(command state) Wiz partial witnesses fill instance-implicit constructor fields", run := fun _ => checkWizPartialInstanceCtorFields },
+    { name := "(command state) Wiz partial witnesses match indexed constructors", run := fun _ => checkWizPartialIndexedCtorWitness }
   ]
 
 builtin_initialize registerGroup tacticGroup
