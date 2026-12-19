@@ -833,6 +833,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | addRecursor {r : Elab.Res} (name : String) (ctors : List String)
       (withIH sized nondep additive linear : Bool)
       (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+  | dropDecl {r : Elab.Res} (name : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -1037,6 +1038,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .addRecursor name ctors withIH sized nondep additive linear k =>
     .addRecursor name ctors withIH sized nondep additive linear
       (fun e => Elab.HostMRes.bind (k e) f)
+  | .dropDecl name k => .dropDecl name (fun u => Elab.HostMRes.bind (k u) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1415,6 +1417,8 @@ inductive Elab.HostM (A : Type) where
   | addRecursor (name : String) (ctors : List String)
       (withIH sized nondep additive linear : Bool)
       (k : Option String → Elab.HostM A)
+  /-- Remove a placeholder declaration from the persistent environment. -/
+  | dropDecl (name : String) (k : Unit → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1618,6 +1622,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .addRecursor name ctors withIH sized nondep additive linear k =>
     .addRecursor name ctors withIH sized nondep additive linear
       (fun e => Elab.HostM.bind (k e) f)
+  | .dropDecl name k => .dropDecl name (fun u => Elab.HostM.bind (k u) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
@@ -1798,6 +1803,7 @@ structure Elab.Host (M : Type → Type) where
   tySigmaView : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Elab.SigmaView)
   registerCoinductive : String → List String → List Bool → M Unit
   addRecursor : String → List String → Bool → Bool → Bool → Bool → Bool → M (Option String)
+  dropDecl : String → M Unit
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1969,6 +1975,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun name obs rec => .registerCoinductive name obs rec (fun _ => .pure ()))
     (fun name ctors withIH sized nondep additive linear =>
       .addRecursor name ctors withIH sized nondep additive linear (fun e => .pure e))
+    (fun name => .dropDecl name (fun _ => .pure ()))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2209,6 +2216,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .addRecursor name ctors withIH sized nondep additive linear k =>
     .addRecursor name ctors withIH sized nondep additive linear
       (fun e => Elab.hostMOfRes (k e))
+  | .dropDecl name k => .dropDecl name (fun u => Elab.hostMOfRes (k u))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2383,6 +2391,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .tySigmaView _ _ _ => .none
   | .registerCoinductive _ _ _ _ => .none
   | .addRecursor _ _ _ _ _ _ _ _ => .none
+  | .dropDecl _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -3005,6 +3014,10 @@ def Elab.registerCoinductiveOp (name : String) (obs : List String) (rec : List B
 def Elab.addRecursorOp (name : String) (ctors : List String)
     (withIH sized nondep additive linear : Bool) : Elab.HostM (Option String) :=
   .addRecursor name ctors withIH sized nondep additive linear (fun e => .pure e)
+
+/-- `dropDecl` as a `HostM` value. -/
+def Elab.dropDeclOp (name : String) : Elab.HostM Unit :=
+  .dropDecl name (fun _ => .pure ())
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -11465,69 +11478,77 @@ def Elab.elabSimpleMutualAxioms (members : List Elab.Stx) : Elab.HostM Bool :=
             else Elab.HostM.bind (Elab.restoreStateOp snap)
               (fun _ => .pure .false)))))
 
-partial def Elab.mutualInductiveMemberInfoGo (members : List Elab.Stx)
+partial def Elab.mutualMixedPlanCons (d : Elab.SimpleDecl) (full : String)
+    (seen : List String) (rest : List Elab.Stx) :
+    Elab.HostM (Option (List (String × Elab.SimpleDecl))) :=
+  if Elab.stringListContains full seen then .pure .none
+  else Elab.HostM.bind (Elab.lookupOp full) (fun existing =>
+    match existing with
+    | .some _ => .pure .none
+    | .none =>
+      Elab.HostM.bind (Elab.mutualMixedPlans rest (.cons full seen)) (fun ro =>
+        match ro with
+        | .none => .pure .none
+        | .some rs => .pure (.some (.cons (full, d) rs))))
+
+partial def Elab.mutualMixedPlans (members : List Elab.Stx)
     (seen : List String) :
-    Elab.HostM (Option (List (String × String))) :=
+    Elab.HostM (Option (List (String × Elab.SimpleDecl))) :=
   match members with
   | .nil => .pure (.some .nil)
-  | .cons d rest =>
-    if !(Elab.Stx.isOfKind d "command.inductive") then .pure .none
-    else if !(Text.List.isEmpty (Elab.structureUnivLevels (Elab.Stx.arg d 2))) then
-      .pure .none
-    else match Elab.Stx.identNameOpt (Elab.Stx.arg d 1) with
+  | .cons m rest =>
+    if Elab.Stx.isOfKind m "command.axiom" then
+      match Elab.SimpleDecl.ofStx m with
       | .none => .pure .none
+      | .some d =>
+        if !(Text.List.isEmpty d.levels) then .pure .none
+        else Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun full =>
+          Elab.mutualMixedPlanCons d full seen rest)
+    else if Elab.Stx.isOfKind m "command.inductive" then
+      if !(Text.List.isEmpty (Elab.structureUnivLevels (Elab.Stx.arg m 2))) then
+        .pure .none
+      else match Elab.Stx.identNameOpt (Elab.Stx.arg m 1) with
+        | .none => .pure .none
+        | .some raw =>
+          let sigNode := Elab.Stx.arg m 4;
+          let tyStx :=
+            let t := Elab.Stx.arg sigNode 1;
+            if Elab.Stx.isMissing t then Elab.structureTypeStx else t;
+          let d := Elab.SimpleDecl.mk raw .false .nil (Elab.Stx.arg m 3) tyStx .none;
+          Elab.HostM.bind (Elab.qualifyDeclName raw) (fun full =>
+            Elab.mutualMixedPlanCons d full seen rest)
+    else .pure .none
+
+partial def Elab.mutualMixedRunMembers : List Elab.Stx → Elab.HostM Bool
+  | .nil => .pure .true
+  | .cons m rest =>
+    if !(Elab.Stx.isOfKind m "command.inductive") then
+      Elab.mutualMixedRunMembers rest
+    else match Elab.Stx.identNameOpt (Elab.Stx.arg m 1) with
+      | .none => .pure .false
       | .some raw =>
         Elab.HostM.bind (Elab.qualifyDeclName raw) (fun full =>
-          if Elab.stringListContains full seen then .pure .none
-          else Elab.HostM.bind (Elab.lookupOp full) (fun existing =>
-            match existing with
-            | .some _ => .pure .none
-            | .none =>
-              Elab.HostM.bind (Elab.mutualInductiveMemberInfoGo rest
-                (.cons full seen)) (fun ro =>
-                match ro with
-                | .none => .pure .none
-                | .some rs => .pure (.some (.cons (raw, full) rs)))))
+          Elab.HostM.bind Elab.saveStateOp (fun snap =>
+            Elab.HostM.bind Elab.errorCountOp (fun errsBefore =>
+              Elab.HostM.bind (Elab.dropDeclOp full) (fun _ =>
+                Elab.HostM.bind (Elab.elabCommand m) (fun _ =>
+                  Elab.HostM.bind Elab.errorCountOp (fun errsAfter =>
+                    if Nat.lt errsBefore errsAfter then
+                      Elab.HostM.bind (Elab.restoreStateOp snap)
+                        (fun _ => .pure .true)
+                    else Elab.mutualMixedRunMembers rest))))))
 
-partial def Elab.mutualMixedCrossClean (members : List Elab.Stx)
-    (infos : List (String × String)) : Bool :=
-  match members with
-  | .nil => .true
-  | .cons d rest =>
-    let ownRaw := Elab.Stx.identNameOpt (Elab.Stx.arg d 1);
-    let cleanOne : Bool := Text.List.all (fun p =>
-      match ownRaw with
-      | .some own => if Text.String.eq own p.1 then .true
-        else Bool.not (Bool.or (Elab.stxMentionsIdent p.1 d)
-          (Elab.stxMentionsIdent p.2 d))
-      | .none => .false) infos;
-    Bool.and cleanOne (Elab.mutualMixedCrossClean rest infos)
-
-def Elab.mutualMixedNamesDisjoint (infos : List (String × String))
-    (plans : List (String × Elab.SimpleDecl)) : Bool :=
-  Text.List.all (fun p => Text.List.all (fun q =>
-    Bool.not (Text.String.eq p.2 q.1)) plans) infos
-
-def Elab.elabSimpleMutualMixed (members axioms inductives : List Elab.Stx) :
-    Elab.HostM Bool :=
-  Elab.HostM.bind (Elab.mutualAxiomPlans axioms .nil) (fun aop =>
-    match aop with
+def Elab.elabSimpleMutualMixed (members : List Elab.Stx) : Elab.HostM Bool :=
+  Elab.HostM.bind (Elab.mutualMixedPlans members .nil) (fun po =>
+    match po with
     | .none => .pure .false
-    | .some aplans =>
-      Elab.HostM.bind (Elab.mutualInductiveMemberInfoGo inductives .nil)
-        (fun io =>
-        match io with
-        | .none => .pure .false
-        | .some infos =>
-          if !(Elab.mutualMixedCrossClean inductives infos) then .pure .false
-          else if !(Elab.mutualMixedNamesDisjoint infos aplans) then .pure .false
-          else Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
-            Elab.HostM.bind Elab.saveStateOp (fun snap =>
-              Elab.HostM.bind (Elab.mutualAxiomStageAll ctx aplans) (fun ok =>
-                if !ok then
-                  Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ => .pure .false)
-                else Elab.HostM.bind (Elab.mutualRunIndCmds inductives)
-                  (fun _ => .pure .true))))))
+    | .some plans =>
+      Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+        Elab.HostM.bind Elab.saveStateOp (fun snap =>
+          Elab.HostM.bind (Elab.mutualAxiomStageAll ctx plans) (fun ok =>
+            if !ok then
+              Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ => .pure .false)
+            else Elab.mutualMixedRunMembers members))))
 
 partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.mutual") then .pure .false
@@ -11542,7 +11563,7 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         (Bool.not (Text.List.isEmpty inductives)) then
       if !(Nat.beq (Nat.add (List.length axioms) (List.length inductives))
           (List.length memberStxs)) then .pure .false
-      else Elab.elabSimpleMutualMixed memberStxs axioms inductives
+      else Elab.elabSimpleMutualMixed memberStxs
     else if !(Text.List.all (fun d => Elab.Stx.isOfKind d "command.inductive") memberStxs) then
       .pure .false
     else match Elab.mutualParseMembers 0 memberStxs with

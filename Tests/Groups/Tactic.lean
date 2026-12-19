@@ -7800,6 +7800,85 @@ def checkWizNormalizedSignatureLevels : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz normalized signature level reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz normalized signature level reader returned {v.tag?}")
 
+
+/-- Wiz handles cyclic mixed inductive/axiom mutual blocks (mutually recursive
+inductives plus an opaque axiom, and an axiom whose signature mentions an inductive
+member) without host callbacks, using placeholder axioms and dropDecl replacement. -/
+def checkWizCyclicMixedMutual : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  a ← Elab.lookupOp \"Probe.A\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.B\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.C\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.A.a1\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.B.b0\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.a\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.b\";\n" ++
+    "  h ← Elab.lookupOp \"Probe.F\";\n" ++
+    "  i ← Elab.lookupOp \"Probe.fVal\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => match h with\n" ++
+    "                | .none => Elab.HostM.pure 17\n" ++
+    "                | .some _ => match i with\n" ++
+    "                  | .none => Elab.HostM.pure 18\n" ++
+    "                  | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz cyclic mixed mutual source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\ninductive Probe.A where\n  | a0\n  | a1 (b : Probe.B)\ninductive Probe.B where\n  | b0 (a : Probe.A)\naxiom Probe.C : Type\nend"
+  let c2 ← parse "def Probe.a : Probe.A := Probe.A.a0"
+  let c3 ← parse "def Probe.b : Probe.B := Probe.B.b0 Probe.a"
+  let c4 ← parse "mutual\ninductive Probe.I where\n  | i0\naxiom Probe.F : Probe.I → Type\nend"
+  let c5 ← parse "axiom Probe.fVal : Probe.F Probe.I.i0"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected cyclic mixed mutual messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz cyclic mixed mutual reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz cyclic mixed mutual reader returned {v.tag?}")
+
 /-- The Wiz structural mutual checker recognizes as-patterns (and tuple/anonymous
 patterns) when collecting smaller variables. -/
 def checkWizMutualAsPattern : IO Unit := do
@@ -11147,7 +11226,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles mixed inductive/axiom mutual blocks", run := fun _ => checkWizMutualMixedInductiveAxiom },
     { name := "(command state) Wiz handles Sort 1 mutual inductive signatures", run := fun _ => checkWizMutualInductiveSortSignature },
     { name := "(command state) Wiz handles parenthesized type signatures", run := fun _ => checkWizParenthesizedSignatures },
-    { name := "(command state) Wiz normalizes closed level arithmetic in type signatures", run := fun _ => checkWizNormalizedSignatureLevels }
+    { name := "(command state) Wiz normalizes closed level arithmetic in type signatures", run := fun _ => checkWizNormalizedSignatureLevels },
+    { name := "(command state) Wiz handles cyclic mixed inductive/axiom mutual blocks", run := fun _ => checkWizCyclicMixedMutual }
   ]
 
 builtin_initialize registerGroup tacticGroup

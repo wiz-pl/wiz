@@ -2566,6 +2566,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 156 => some ("tySigmaView", 3)
   | 157 => some ("registerCoinductive", 4)
   | 158 => some ("addRecursor", 8)
+  | 159 => some ("dropDecl", 2)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -5733,6 +5734,11 @@ partial def runGo (cb : HostCallbacks R)
         let base := { ctx.base with globals := g' }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 7]! (encodeOptString err?))
+      | 159 => do
+        let name ← HostMFfi.decodeString fs[modeOff]!
+        let base := { ctx.base with globals := dropDecl ctx.base.globals name }
+        runGo cb { ctx with base := base } code formats source mode frames
+          (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
