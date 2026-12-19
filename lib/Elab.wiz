@@ -4749,13 +4749,14 @@ partial def Elab.partialFieldsExplicit : List FieldView → Bool
     match FieldView.kind f with
     | .default => Elab.partialFieldsExplicit rest
     | .implicit => Elab.partialFieldsExplicit rest
-    | _ => Bool.false
+    | .instImplicit => Elab.partialFieldsExplicit rest
 
 partial def Elab.partialFieldsNeedExplicit : List FieldView → Bool
   | .nil => Bool.false
   | .cons f rest =>
     Bool.or (match FieldView.kind f with
       | .implicit => Bool.true
+      | .instImplicit => Bool.true
       | _ => Bool.false)
       (Elab.partialFieldsNeedExplicit rest)
 
@@ -4777,7 +4778,12 @@ partial def Elab.partialFieldWitnesses (fuel : Nat) (hyps : List (String × Elab
   | .cons f rest =>
     let ty := Elab.partialSubstMap fmap
       (Elab.partialSubstMap pmap (Elab.syntaxToStx (FieldView.type f)));
-    Elab.HostM.bind (Elab.partialWitnessGo fuel hyps ty) (fun wo =>
+    let witnessM : Elab.HostM (Option Elab.Stx) :=
+      match FieldView.kind f with
+      | .instImplicit =>
+        .pure (.some (Elab.Stx.mkNode "term.hole" [.atom 0 0 "_"]))
+      | _ => Elab.partialWitnessGo fuel hyps ty;
+    Elab.HostM.bind witnessM (fun wo =>
       match wo with
       | .none => .pure .none
       | .some w =>
