@@ -10771,6 +10771,76 @@ def checkWizInstanceBinderDecls : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz instance binder reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz instance binder reader returned {v.tag?}")
 
+/-- Wiz handles instance-implicit binders in mutual inductive parameters and
+mutual definition members, including instance-implicit mutual indices. -/
+def checkWizMutualInstanceBinders : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  a ← Elab.lookupOp \"Probe.MA\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.MB\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.MA.ma\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.MB.mb\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.mid1\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.mid2\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.IA\";\n" ++
+    "  h ← Elab.lookupOp \"Probe.IB\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => match h with\n" ++
+    "                | .none => Elab.HostM.pure 17\n" ++
+    "                | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mutual instance binder source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\ninductive Probe.MA [T : Type] where\n  | ma\ninductive Probe.MB [T : Type] where\n  | mb (a : Probe.MA T)\nend"
+  let c2 ← parse "mutual\ndef Probe.mid1 [T : Type] (x : T) : T := x\ndef Probe.mid2 [T : Type] (x : T) : T := x\nend"
+  let c3 ← parse "mutual\ninductive Probe.IA : [Nat] → Type where\n  | ia : Probe.IA 0\ninductive Probe.IB : [Nat] → Type where\n  | ib : Probe.IB 0\nend"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected mutual instance binder messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz mutual instance binder reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mutual instance binder reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -11414,7 +11484,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz normalizes closed level arithmetic in type signatures", run := fun _ => checkWizNormalizedSignatureLevels },
     { name := "(command state) Wiz handles cyclic mixed inductive/axiom mutual blocks", run := fun _ => checkWizCyclicMixedMutual },
     { name := "(command state) Wiz infers omitted inductive universe signatures", run := fun _ => checkWizInferredInductiveSignature },
-    { name := "(command state) Wiz handles instance binders in type declarations", run := fun _ => checkWizInstanceBinderDecls }
+    { name := "(command state) Wiz handles instance binders in type declarations", run := fun _ => checkWizInstanceBinderDecls },
+    { name := "(command state) Wiz handles instance binders in mutual declarations", run := fun _ => checkWizMutualInstanceBinders }
   ]
 
 builtin_initialize registerGroup tacticGroup

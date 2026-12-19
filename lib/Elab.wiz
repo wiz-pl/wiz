@@ -9607,10 +9607,18 @@ def Elab.mutualApp (head : String) (args : List Elab.Stx) : Elab.Stx :=
 
 def Elab.mutualAppAtLevels (head : String) (levels : List String)
     (args : List Elab.Stx) : Elab.Stx :=
-  let h := Elab.structureTermIdentAtLevels head levels;
-  match args with
-  | .nil => h
-  | .cons _ _ => Elab.Stx.mkNode "term.app" [h, Elab.Stx.mkNode "null" args]
+  match levels with
+  | .nil =>
+    match args with
+    | .nil => Elab.structureTermIdent head
+    | .cons _ _ =>
+      let h := Elab.Stx.mkNode "term.explicit" [.atom 0 0 "@", .ident 0 0 head];
+      Elab.Stx.mkNode "term.app" [h, Elab.Stx.mkNode "null" args]
+  | .cons _ _ =>
+    let h := Elab.structureTermIdentAtLevels head levels;
+    match args with
+    | .nil => h
+    | .cons _ _ => Elab.Stx.mkNode "term.app" [h, Elab.Stx.mkNode "null" args]
 def Elab.mutualExplicitApp (head : String) (args : List Elab.Stx) : Elab.Stx :=
   if Text.List.isEmpty args then Elab.structureTermIdent head
   else Elab.Stx.mkNode "term.app" [
@@ -9703,6 +9711,22 @@ partial def Elab.mutualPeelIndex (mi k : Nat) (t : Elab.Stx) :
     let b := Elab.Stx.arg s 0;
     let cod := Elab.Stx.arg s 2;
     if Elab.Stx.isMissing cod then .none
+    else if Elab.Stx.isOfKind b "binder.inst" then
+      match Elab.declBinderTypeStx b with
+      | .none => .none
+      | .some ty =>
+        let rawName := match Elab.Stx.identNameOpt (Elab.Stx.arg (Elab.Stx.arg b 1) 0) with
+          | .some n => if Text.String.eq n "_" then Elab.mutualIdxFresh mi k 0 else n
+          | .none => Elab.mutualIdxFresh mi k 0;
+        let wb := Elab.Stx.mkNode "binder.inst" [
+          .atom 0 0 "[",
+          Elab.Stx.mkNode "null" [.ident 0 0 rawName, .atom 0 0 ":"],
+          ty,
+          .atom 0 0 "]"];
+        match Elab.mutualPeelIndex mi (Nat.add k 1) cod with
+        | .none => .none
+        | .some rest => .some (.cons
+            (Elab.MutualIdxBinder.mk wb wb (.cons rawName .nil)) rest.1, rest.2)
     else match Elab.mutualBinderType b with
     | .none => .none
     | .some ty =>
@@ -10096,6 +10120,10 @@ partial def Elab.coindHeadApp (s : Elab.Stx) : Option (String × List Elab.Stx) 
     | .none => .none
   else if Elab.Stx.isOfKind s' "term.identUniv" then
     match Elab.Stx.identNameOpt (Elab.Stx.arg s' 0) with
+    | .some n => .some (n, .nil)
+    | .none => .none
+  else if Elab.Stx.isOfKind s' "term.explicit" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s' 1) with
     | .some n => .some (n, .nil)
     | .none => .none
   else if Elab.Stx.isOfKind s' "term.app" then
