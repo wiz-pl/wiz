@@ -8358,8 +8358,29 @@ def Elab.structureDefStx (univ : Elab.Stx) (rawName : String) (ty val : Elab.Stx
     .atom 0 0 ":=",
     val]
 
+partial def Elab.structureLevelPositiveStx (lvl : Elab.Stx) : Bool :=
+  if Elab.Stx.isOfKind lvl "level.paren" then
+    Elab.structureLevelPositiveStx (Elab.Stx.arg lvl 1)
+  else if Elab.Stx.isOfKind lvl "level.num" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg lvl 0) with
+    | .some v => match Text.String.parseNat v with
+      | .some n => Nat.lt 0 n
+      | .none => .false
+    | .none => .false
+  else if Elab.Stx.isOfKind lvl "level.add" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg lvl 2) with
+    | .some v => match Text.String.parseNat v with
+      | .some n => Nat.lt 0 n
+      | .none => .false
+    | .none => .false
+  else .false
+
 def Elab.structureTailUnitStx (sigGiven : Bool) (sigTy : Elab.Stx) : Option Elab.Stx :=
   if !sigGiven then .some Elab.structureUnitStx
+  else if Elab.Stx.isOfKind sigTy "term.sort" then
+    match Elab.Stx.args (Elab.Stx.arg sigTy 1) with
+      | .cons lvl .nil => .some (Elab.partialUnitAtLevelStx lvl)
+      | _ => .none
   else
     let lvlNode := Elab.Stx.arg sigTy 1;
     if Elab.Stx.noArgs lvlNode then .some Elab.structureUnitStx
@@ -11366,7 +11387,8 @@ partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
             let binders := List.append paramBinders (.cons selfBinder .nil);
             let fieldTy := Elab.partialSubstMap fmap (Elab.Stx.arg f 4);
             let projType := Elab.structureForallStx binders fieldTy;
-            let projVal := Elab.structureFunStx binders (Elab.structureFieldProj idx);
+            let projVal := if isClass then Elab.structureFieldProj idx
+              else Elab.structureFunStx binders (Elab.structureFieldProj idx);
             Elab.HostM.bind
               (Elab.elabCommand (Elab.structureDefStx univ projRaw projType projVal))
               (fun _ => Elab.elabStructureProjections univ isClass rawName paramNames
@@ -11397,7 +11419,12 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
         (Bool.not (Elab.Stx.noArgs (Elab.Stx.arg ctorSpec 0)));
       let sigTy := Elab.Stx.arg sigNode 1;
       let sigGiven := !(Elab.Stx.noArgs sigNode);
-      let sigGivenOk := Bool.and sigGiven (Elab.Stx.isOfKind sigTy "term.type");
+      let sigSortOk := Bool.and (Elab.Stx.isOfKind sigTy "term.sort")
+        (match Elab.Stx.args (Elab.Stx.arg sigTy 1) with
+         | .cons lvl .nil => Elab.structureLevelPositiveStx lvl
+         | _ => .false);
+      let sigGivenOk := Bool.and sigGiven
+        (Bool.or (Elab.Stx.isOfKind sigTy "term.type") sigSortOk);
       if Bool.and isClass anyPrivate then
         Elab.reportErrorHandled "a class's methods can't be private"
       else if !ctorOk then .pure .false

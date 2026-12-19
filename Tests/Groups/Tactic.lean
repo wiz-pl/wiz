@@ -7119,6 +7119,89 @@ def checkWizPartialPrimitiveWitness : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz partial primitive reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz partial primitive reader returned {v.tag?}")
 
+
+/-- Wiz handles structures and classes whose explicit signature is `Sort l` (a positive
+level, e.g. `Sort 1` or `Sort (u + 1)`) instead of `Type l`, including field projections,
+constructor tail units at the right level, and class registry registration. -/
+def checkWizStructureSortSignature : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  a ← Elab.lookupOp \"Probe.S1\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.S1.x\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.s1\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.S2.mk\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.s2\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.SU.val\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.mkSU\";\n" ++
+    "  h ← Elab.lookupOp \"Probe.CS\";\n" ++
+    "  i ← Elab.lookupOp \"Probe.CS.op\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => match h with\n" ++
+    "                | .none => Elab.HostM.pure 17\n" ++
+    "                | .some _ => match i with\n" ++
+    "                  | .none => Elab.HostM.pure 18\n" ++
+    "                  | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz structure sort signature source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "structure Probe.S1 : Sort 1 where\n  x : Nat"
+  let c2 ← parse "def Probe.s1 : Probe.S1 := Probe.S1.mk 7"
+  let c3 ← parse "structure Probe.S2 : Sort 2 where\n  x : Nat"
+  let c4 ← parse "def Probe.s2 : Probe.S2 := Probe.S2.mk 3"
+  let c5 ← parse "structure Probe.SU.{u} (X : Type u) : Sort (u + 1) where\n  val : X"
+  let c6 ← parse "def Probe.mkSU.{u} (X : Type u) (x : X) : Probe.SU X := Probe.SU.mk x"
+  let c7 ← parse "class Probe.CS : Sort 1 where\n  op : Nat"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6, c7] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected structure sort signature messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz structure sort signature reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz structure sort signature reader returned {v.tag?}")
+
 /-- The Wiz structural mutual checker recognizes as-patterns (and tuple/anonymous
 patterns) when collecting smaller variables. -/
 def checkWizMutualAsPattern : IO Unit := do
@@ -10457,7 +10540,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports sized copattern errors itself", run := fun _ => checkWizSizedCopatternErrors },
     { name := "(command state) Wiz handles unsized recursive copatterns on phantom coinductives", run := fun _ => checkWizUnsizedPhantomCopattern },
     { name := "(command state) Wiz finds partial witnesses for sorts at arbitrary levels", run := fun _ => checkWizPartialSortWitness },
-    { name := "(command state) Wiz finds partial witnesses for primitive formers and convertible hypotheses", run := fun _ => checkWizPartialPrimitiveWitness }
+    { name := "(command state) Wiz finds partial witnesses for primitive formers and convertible hypotheses", run := fun _ => checkWizPartialPrimitiveWitness },
+    { name := "(command state) Wiz handles Sort-signature structures and classes", run := fun _ => checkWizStructureSortSignature }
   ]
 
 builtin_initialize registerGroup tacticGroup
