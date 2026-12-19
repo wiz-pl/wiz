@@ -4583,10 +4583,11 @@ def checkWizPrivateTypeCommands : IO Unit := do
 by elaborating the legacy command and renaming the added declarations private. -/
 def checkWizPrivateLegacyCommands : IO Unit := do
   let src := "import Elab\n" ++
-    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "def reader (c1 c2 c3 c4 : Elab.Stx) : Elab.HostM Nat := do\n" ++
     "  Elab.elabCommand c1;\n" ++
     "  Elab.elabCommand c2;\n" ++
     "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
     "  Elab.HostM.pure 1\n"
   let mods ← Module.loadClosure ["lib"] src
   let st := runFrontend (R := ZeroOneMany) src
@@ -4612,7 +4613,8 @@ def checkWizPrivateLegacyCommands : IO Unit := do
   let texts := [
     "private def Probe.id (n : Nat) : Nat\n  | n => n",
     "private partial def Probe.loop (n : Nat) : Nat := Probe.loop n",
-    "private partial (default := fun (n : Nat) => 0) def Probe.pw (n : Nat) : Nat := n"]
+    "private partial (default := fun (n : Nat) => 0) def Probe.pw (n : Nat) : Nat := n",
+    "private def Probe.recNat (n : Nat) : Nat :=\n  match n with\n  | .zero => 0\n  | .succ k => Probe.recNat k"]
   let cs ← texts.mapM parse
   let mut f := Wiz.run code [] (.global "reader")
   for c in cs do
@@ -4630,15 +4632,19 @@ def checkWizPrivateLegacyCommands : IO Unit := do
       let idName := "_private.PrivLegacy._0.Probe.id"
       let loopName := "_private.PrivLegacy._0.Probe.loop"
       let pwName := "_private.PrivLegacy._0.Probe.pw"
+      let recName := "_private.PrivLegacy._0.Probe.recNat"
       check (hs.base.globals.contains idName) "private defEqns not renamed"
       check (hs.base.globals.contains loopName) "private partial def not renamed"
       check (hs.base.globals.contains pwName) "private explicit-witness partial not renamed"
+      check (hs.base.globals.contains recName) "private recursive def not renamed"
       check (!hs.base.globals.contains "Probe.id") "public defEqns name leaked"
       check (!hs.base.globals.contains "Probe.loop") "public partial name leaked"
       check (!hs.base.globals.contains "Probe.pw") "public explicit-witness partial leaked"
+      check (!hs.base.globals.contains "Probe.recNat") "public recursive def leaked"
       checkEq (some "PrivLegacy") hs.base.globals.privates[idName]?
       checkEq (some "PrivLegacy") hs.base.globals.privates[loopName]?
       checkEq (some "PrivLegacy") hs.base.globals.privates[pwName]?
+      checkEq (some "PrivLegacy") hs.base.globals.privates[recName]?
       match hs.base.globals.find? pwName with
       | some d =>
         check d.witness.isSome "private partial declaration lost its witness"

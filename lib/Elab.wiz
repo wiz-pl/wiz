@@ -7559,6 +7559,8 @@ def Elab.privateLegacyPlan (inner : Elab.Stx) : Option Bool :=
         (Elab.Stx.isOfKind body "command.defEqns") then .some .true
     else .none
   else if Elab.Stx.isOfKind inner "command.defEqns" then .some .true
+  else if Elab.Stx.isOfKind inner "command.def" then
+    .some .true
   else if Elab.Stx.isOfKind inner "command.mutual" then
     let members := Elab.Stx.args (Elab.Stx.arg inner 1);
     let allNonInductive := Text.List.all
