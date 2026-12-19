@@ -4788,6 +4788,53 @@ partial def Elab.partialStripParensDeep (s : Elab.Stx) : Elab.Stx :=
       (Text.List.map Elab.partialStripParensDeep (Elab.StxList.toList as)))
   | _ => s
 
+def Elab.partialNatNumStx (n : Nat) : Elab.Stx :=
+  Elab.Stx.mkNode "term.num"
+    [Elab.Stx.mkNode "num" [.atom 0 0 (Text.Nat.repr n)]]
+
+partial def Elab.partialStxNatValue (s : Elab.Stx) : Option Nat :=
+  let s := Elab.partialStripParensDeep s;
+  if Elab.Stx.isOfKind s "term.num" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg s 0) with
+    | .some v => Text.String.parseNat v
+    | .none => .none
+  else if Elab.Stx.isOfKind s "term.ident" then
+    match Elab.Stx.identNameOpt s with
+    | .some n => if Text.String.eq n "Nat.zero" then .some 0 else .none
+    | .none => .none
+  else if Elab.Stx.isOfKind s "term.app" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
+    | .some hn =>
+      if Text.String.eq hn "Nat.succ" then
+        match Elab.Stx.args (Elab.Stx.arg s 1) with
+        | .cons a .nil =>
+          match Elab.partialStxNatValue a with
+          | .some k => .some (Nat.add k 1)
+          | .none => .none
+        | _ => .none
+      else .none
+    | .none => .none
+  else .none
+
+def Elab.partialNatSuccArg (s : Elab.Stx) : Option Elab.Stx :=
+  let s := Elab.partialStripParensDeep s;
+  if !(Elab.Stx.isOfKind s "term.app") then .none
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
+    | .some hn =>
+      if Text.String.eq hn "Nat.succ" then
+        match Elab.Stx.args (Elab.Stx.arg s 1) with
+        | .cons a .nil => .some a
+        | _ => .none
+      else .none
+    | .none => .none
+
+def Elab.partialIndexStxEq (a b : Elab.Stx) : Bool :=
+  let a := Elab.partialStripParensDeep a;
+  let b := Elab.partialStripParensDeep b;
+  match Elab.partialStxNatValue a, Elab.partialStxNatValue b with
+  | .some x, .some y => Nat.beq x y
+  | _, _ => Elab.stxEq a b
+
 mutual
 partial def Elab.partialMatchIndex (fieldNames : List String) (i t : Elab.Stx)
     (acc : List (String × Elab.Stx)) : Option (List (String × Elab.Stx)) :=
@@ -4799,20 +4846,35 @@ partial def Elab.partialMatchIndex (fieldNames : List String) (i t : Elab.Stx)
       if Text.List.any (fun f => Text.String.eq f n) fieldNames then
         match Elab.partialLookupConstraint n acc with
         | .some prev =>
-          if Elab.stxEq prev t then .some acc else .none
+          if Elab.partialIndexStxEq prev t then .some acc else .none
         | .none => .some (.cons (n, t) acc)
-      else if Elab.stxEq i t then .some acc else .none
-    | .none => if Elab.stxEq i t then .some acc else .none
-  else match i with
-    | .node _ _ k as =>
-      match t with
-      | .node _ _ k2 bs =>
-        if Text.String.eq k k2 then
-          Elab.partialMatchIndexList fieldNames
-            (Elab.StxList.toList as) (Elab.StxList.toList bs) acc
-        else if Elab.stxEq i t then .some acc else .none
-      | _ => if Elab.stxEq i t then .some acc else .none
-    | _ => if Elab.stxEq i t then .some acc else .none
+      else if Elab.partialIndexStxEq i t then .some acc else .none
+    | .none => if Elab.partialIndexStxEq i t then .some acc else .none
+  else
+    let structural : Option (List (String × Elab.Stx)) :=
+      match i with
+      | .node _ _ k as =>
+        match t with
+        | .node _ _ k2 bs =>
+          if Text.String.eq k k2 then
+            Elab.partialMatchIndexList fieldNames
+              (Elab.StxList.toList as) (Elab.StxList.toList bs) acc
+          else if Elab.partialIndexStxEq i t then .some acc else .none
+        | _ => if Elab.partialIndexStxEq i t then .some acc else .none
+      | _ => if Elab.partialIndexStxEq i t then .some acc else .none;
+    match structural with
+    | .some r => .some r
+    | .none =>
+      match Elab.partialNatSuccArg i with
+      | .some arg =>
+        match Elab.partialStxNatValue t with
+        | .some n =>
+          if Nat.lt 0 n then
+            Elab.partialMatchIndex fieldNames arg
+              (Elab.partialNatNumStx (Nat.sub n 1)) acc
+          else .none
+        | .none => .none
+      | .none => .none
 
 partial def Elab.partialMatchIndexList (fieldNames : List String)
     (is ts : List Elab.Stx) (acc : List (String × Elab.Stx)) :
@@ -4891,7 +4953,7 @@ partial def Elab.partialCtorIndicesMatch (pmap fmap : List (String × Elab.Stx))
     let i' := Elab.partialStripParensDeep
       (Elab.partialSubstMap fmap (Elab.partialSubstMap pmap i));
     let t' := Elab.partialStripParensDeep t;
-    Bool.and (Elab.stxEq i' t')
+    Bool.and (Elab.partialIndexStxEq i' t')
       (Elab.partialCtorIndicesMatch pmap fmap is ts)
   | _, _ => Bool.false
 

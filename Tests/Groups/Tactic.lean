@@ -11919,6 +11919,63 @@ def checkWizPartialStructuralIndexConstraints : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz partial structural index reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz partial structural index reader returned {v.tag?}")
 
+/-- Wiz partial witnesses solve `Nat.succ` constructor index expressions against
+numeric literal target indices by counting down. -/
+def checkWizPartialNumericIndexConstraints : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  a ← Elab.lookupOp \"Probe.nvec2\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.nvec3\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial numeric index source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.NVec (A : Type) : Nat → Type where\n  | nnil : Probe.NVec A 0\n  | ncons (n : Nat) (a : A) (xs : Probe.NVec A n) : Probe.NVec A (Nat.succ n)"
+  let c2 ← parse "partial def Probe.nvec2 : Probe.NVec Nat 2 :=\n  Probe.NVec.ncons 1 7 (Probe.NVec.ncons 0 8 Probe.NVec.nnil)"
+  let c3 ← parse "partial def Probe.nvec3 : Probe.NVec Nat 3 :=\n  Probe.NVec.ncons 2 7 (Probe.NVec.ncons 1 8 (Probe.NVec.ncons 0 9 Probe.NVec.nnil))"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code
+    (Wiz.run code [] (.global "reader")) c1) c2) c3
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected partial numeric index messages: {repr hs.messages}")
+      for n in ["Probe.nvec2", "Probe.nvec3"] do
+        match hs.base.globals.find? n with
+        | none => throw (IO.userError s!"partial definition {n} missing")
+        | some d =>
+          check d.witness.isSome s!"{n} has no witness"
+          check d.impl.isSome s!"{n} has no implementation"
+    | .nat n => throw (IO.userError s!"wiz partial numeric index reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial numeric index reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -12580,7 +12637,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles infinitary recursive coinductive fields", run := fun _ => checkWizInfinitaryCoinductive },
     { name := "(command state) Wiz partial witnesses solve constructor index constraints", run := fun _ => checkWizPartialIndexConstraints },
     { name := "(command state) Wiz reports copattern diagnostics itself", run := fun _ => checkWizCopatternDiagnostics },
-    { name := "(command state) Wiz partial witnesses solve structural index constraints", run := fun _ => checkWizPartialStructuralIndexConstraints }
+    { name := "(command state) Wiz partial witnesses solve structural index constraints", run := fun _ => checkWizPartialStructuralIndexConstraints },
+    { name := "(command state) Wiz partial witnesses solve numeric index constraints", run := fun _ => checkWizPartialNumericIndexConstraints }
   ]
 
 builtin_initialize registerGroup tacticGroup
