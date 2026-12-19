@@ -4729,6 +4729,16 @@ def Elab.partialTypeArgs (tyStx : Elab.Stx) : List Elab.Stx :=
     Elab.Stx.args (Elab.Stx.arg tyStx 1)
   else .nil
 
+def Elab.partialAppendArgs (f : Elab.Stx) (args : List Elab.Stx) : Elab.Stx :=
+  if Text.List.isEmpty args then f
+  else if Elab.Stx.isOfKind f "term.app" then
+    Elab.Stx.mkNode "term.app" [
+      Elab.Stx.arg f 0,
+      Elab.Stx.mkNode "null"
+        (List.append (Elab.Stx.args (Elab.Stx.arg f 1)) args)]
+  else Elab.Stx.mkNode "term.app"
+    [f, Elab.Stx.mkNode "null" args]
+
 partial def Elab.partialParamMap (params : List ParamView) (args : List Elab.Stx) :
     List (String × Elab.Stx) :=
   match params, args with
@@ -5144,10 +5154,13 @@ partial def Elab.partialWitnessConstantGo (fuel : Nat)
                 if Elab.Stx.isOfKind v "term.fun" then
                   let binders := Elab.Stx.arg v 1;
                   let body := Elab.Stx.arg v 3;
-                  let smap := Elab.partialNameMap (Elab.partialBinderNames binders)
-                    (Elab.partialTypeArgs tyStx);
-                  Elab.partialWitnessGo (Nat.pred fuel) hyps
-                    (Elab.partialSubstMap smap body)
+                  let names := Elab.partialBinderNames binders;
+                  let args := Elab.partialTypeArgs tyStx;
+                  let smap := Elab.partialNameMap names args;
+                  let body' := Elab.partialSubstMap smap body;
+                  let remaining := Elab.partialDropStxs (List.length names) args;
+                  let unfolded := Elab.partialAppendArgs body' remaining;
+                  Elab.partialWitnessGo (Nat.pred fuel) hyps unfolded
                 else Elab.partialWitnessGo (Nat.pred fuel) hyps v)
           | .some iv =>
             match Elab.partialZeroCtor (IndView.ctors iv) with

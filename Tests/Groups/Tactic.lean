@@ -12185,6 +12185,72 @@ def checkWizInferredAndCoindFieldDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz inferred/coind field reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz inferred/coind field reader returned {v.tag?}")
 
+/-- Wiz partial witnesses unfold type aliases whose bodies return partial applications
+of indexed families, applying the remaining type arguments. -/
+def checkWizPartialAliasFieldWitness : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  a ← Elab.lookupOp \"Probe.boxVal\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.box2Val\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial alias field source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.AVec (A : Type) : Nat → Type where\n  | anil : Probe.AVec A 0\n  | asuc (n : Nat) (a : A) (xs : Probe.AVec A n) : Probe.AVec A (Nat.succ n)"
+  let c2 ← parse "def Probe.MyVec (A : Type) : Nat → Type := Probe.AVec A"
+  let c3 ← parse "inductive Probe.Box where\n  | mk (v : Probe.MyVec Nat 1)"
+  let c4 ← parse "partial def Probe.boxVal : Probe.Box :=\n  Probe.Box.mk (Probe.AVec.asuc 0 0 Probe.AVec.anil)"
+  let c5 ← parse "def Probe.MyVec2 (A : Type) (B : Type) : Nat → Type := Probe.AVec A"
+  let c6 ← parse "inductive Probe.Box2 where\n  | mk (v : Probe.MyVec2 Nat Bool 0)"
+  let c7 ← parse "partial def Probe.box2Val : Probe.Box2 :=\n  Probe.Box2.mk (Probe.AVec.anil)"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6, c7] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected partial alias field messages: {repr hs.messages}")
+      for n in ["Probe.boxVal", "Probe.box2Val"] do
+        match hs.base.globals.find? n with
+        | none => throw (IO.userError s!"partial definition {n} missing")
+        | some d =>
+          check d.witness.isSome s!"{n} has no witness"
+          check d.impl.isSome s!"{n} has no implementation"
+    | .nat n => throw (IO.userError s!"wiz partial alias field reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial alias field reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -12851,7 +12917,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports mutual opaque universe diagnostics itself", run := fun _ => checkWizMutualOpaqueUniverseDiagnostics },
     { name := "(command state) Wiz handles Prop, function and product inductive index binders", run := fun _ => checkWizInductiveIndexShapes },
     { name := "(command state) Wiz reports inductive field type diagnostics itself", run := fun _ => checkWizInductiveFieldTypeDiagnostics },
-    { name := "(command state) Wiz reports inferred inductive and coinductive field diagnostics", run := fun _ => checkWizInferredAndCoindFieldDiagnostics }
+    { name := "(command state) Wiz reports inferred inductive and coinductive field diagnostics", run := fun _ => checkWizInferredAndCoindFieldDiagnostics },
+    { name := "(command state) Wiz partial witnesses unfold aliased indexed family fields", run := fun _ => checkWizPartialAliasFieldWitness }
   ]
 
 builtin_initialize registerGroup tacticGroup
