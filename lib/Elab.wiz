@@ -8358,6 +8358,15 @@ def Elab.structureDefStx (univ : Elab.Stx) (rawName : String) (ty val : Elab.Stx
     .atom 0 0 ":=",
     val]
 
+partial def Elab.structureLevelIsOneStx (lvl : Elab.Stx) : Bool :=
+  if Elab.Stx.isOfKind lvl "level.paren" then
+    Elab.structureLevelIsOneStx (Elab.Stx.arg lvl 1)
+  else if Elab.Stx.isOfKind lvl "level.num" then
+    match Elab.Stx.textValueOpt (Elab.Stx.arg lvl 0) with
+    | .some v => Text.String.eq v "1"
+    | .none => .false
+  else .false
+
 partial def Elab.structureLevelPositiveStx (lvl : Elab.Stx) : Bool :=
   if Elab.Stx.isOfKind lvl "level.paren" then
     Elab.structureLevelPositiveStx (Elab.Stx.arg lvl 1)
@@ -9602,6 +9611,10 @@ partial def Elab.mutualPeelIndex (mi k : Nat) (t : Elab.Stx) :
 def Elab.mutualResultTypeOk (s : Elab.Stx) : Bool :=
   let s' := Elab.mutualStripParen s;
   if Elab.Stx.isOfKind s' "term.prop" then .true
+  else if Elab.Stx.isOfKind s' "term.sort" then
+    match Elab.Stx.args (Elab.Stx.arg s' 1) with
+      | .cons lvl .nil => Elab.structureLevelIsOneStx lvl
+      | _ => .false
   else if !(Elab.Stx.isOfKind s' "term.type") then .false
   else
     let lvlNode := Elab.Stx.arg s' 1;
