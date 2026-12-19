@@ -4759,6 +4759,15 @@ partial def Elab.partialFieldsNeedExplicit : List FieldView → Bool
       | _ => Bool.false)
       (Elab.partialFieldsNeedExplicit rest)
 
+partial def Elab.partialParamValues : List ParamView → List Elab.Stx →
+    Option (List Elab.Stx)
+  | .nil, _ => .some .nil
+  | .cons _ rest, .cons a args =>
+    match Elab.partialParamValues rest args with
+    | .none => .none
+    | .some tail => .some (.cons a tail)
+  | .cons _ _, .nil => .none
+
 mutual
 partial def Elab.partialFieldWitnesses (fuel : Nat) (hyps : List (String × Elab.Stx))
     (pmap fmap : List (String × Elab.Stx)) (fs : List FieldView) :
@@ -4780,7 +4789,8 @@ partial def Elab.partialFieldWitnesses (fuel : Nat) (hyps : List (String × Elab
           | .some rs => .pure (.some (.cons w rs))))
 
 partial def Elab.partialCtorFieldsWitness (fuel : Nat) (hyps : List (String × Elab.Stx))
-    (pmap : List (String × Elab.Stx)) (iv : IndView) (ctors : List CtorView) :
+    (pmap : List (String × Elab.Stx)) (tyArgs : List Elab.Stx)
+    (iv : IndView) (ctors : List CtorView) :
     Elab.HostM (Option Elab.Stx) :=
   match ctors with
   | .nil => .pure .none
@@ -4800,20 +4810,25 @@ partial def Elab.partialCtorFieldsWitness (fuel : Nat) (hyps : List (String × E
               | .none => .pure .none
               | .some args =>
                 let fullCtor := Elab.partialCtorFullName iv (CtorView.name c);
-                let ctorNode :=
-                  if Elab.partialFieldsNeedExplicit (CtorView.fields c) then
-                    Elab.Stx.mkNode "term.explicit" [
-                      .atom 0 0 "@", .ident 0 0 fullCtor]
-                  else Elab.Stx.mkNode "term.ident" [.ident 0 0 fullCtor];
-                let app := match args with
-                  | .nil => ctorNode
-                  | .cons _ _ => Elab.Stx.mkNode "term.app"
-                      [ctorNode, Elab.Stx.mkNode "null" args];
-                .pure (.some app));
+                if Elab.partialFieldsNeedExplicit (CtorView.fields c) then
+                  match Elab.partialParamValues (IndView.params iv) tyArgs with
+                  | .none => .pure .none
+                  | .some paramVals =>
+                    let ctorNode := Elab.Stx.mkNode "term.explicit" [
+                      .atom 0 0 "@", .ident 0 0 fullCtor];
+                    let allArgs := List.append paramVals args;
+                    let app := Elab.Stx.mkNode "term.app"
+                      [ctorNode, Elab.Stx.mkNode "null" allArgs];
+                    .pure (.some app)
+                else
+                  let ctorNode := Elab.Stx.mkNode "term.ident" [.ident 0 0 fullCtor];
+                  let app := Elab.Stx.mkNode "term.app"
+                    [ctorNode, Elab.Stx.mkNode "null" args];
+                  .pure (.some app));
     Elab.HostM.bind tryThis (fun o =>
       match o with
       | .some w => .pure (.some w)
-      | .none => Elab.partialCtorFieldsWitness fuel hyps pmap iv rest)
+      | .none => Elab.partialCtorFieldsWitness fuel hyps pmap tyArgs iv rest)
 
 partial def Elab.levelStxToNat (l : Elab.Stx) : Option Nat :=
   if Elab.Stx.isOfKind l "level.paren" then
@@ -4959,8 +4974,10 @@ partial def Elab.partialWitnessConstantGo (fuel : Nat)
               let fullCtor := Elab.partialCtorFullName iv cname;
               .pure (.some (Elab.Stx.mkNode "term.ident" [.ident 0 0 fullCtor]))
             | .none =>
-              let pmap := Elab.partialParamMap (IndView.params iv) (Elab.partialTypeArgs tyStx);
-              Elab.partialCtorFieldsWitness (Nat.pred fuel) hyps pmap iv (IndView.ctors iv)))
+              let tyArgs := Elab.partialTypeArgs tyStx;
+              let pmap := Elab.partialParamMap (IndView.params iv) tyArgs;
+              Elab.partialCtorFieldsWitness (Nat.pred fuel) hyps pmap tyArgs iv
+                (IndView.ctors iv)))
 
 partial def Elab.partialWitnessGoNoHyp (fuel : Nat) (hyps : List (String × Elab.Stx))
     (tyStx : Elab.Stx) : Elab.HostM (Option Elab.Stx) :=
@@ -5094,7 +5111,8 @@ def Elab.partialWitnessCoreInd (hyps : List (String × Elab.Stx))
       | .none =>
         let pmap := Elab.partialParamMap (IndView.params iv) tyArgs;
         Elab.HostM.bind
-          (Elab.partialCtorFieldsWitness (Nat.pred fuel) hyps pmap iv (IndView.ctors iv))
+          (Elab.partialCtorFieldsWitness (Nat.pred fuel) hyps pmap tyArgs iv
+            (IndView.ctors iv))
           (fun wo =>
             match wo with
             | .none => .pure .none
