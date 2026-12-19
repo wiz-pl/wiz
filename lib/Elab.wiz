@@ -10614,20 +10614,21 @@ partial def Elab.coindLevelViewEq (a b : Elab.LevelView) : Bool :=
 
 partial def Elab.coindPreparePlans (ctx : Elab.Ctx) (allowed : Elab.LevelView)
     (plans : List Elab.CoindFieldPlan) :
-    Elab.HostM (Option (List Elab.CoindFieldPlan)) :=
+    Elab.HostM (Option (Elab.Result (List Elab.CoindFieldPlan))) :=
   match plans with
-  | .nil => .pure (.some .nil)
+  | .nil => .pure (.some (.ok .nil))
   | .cons p rest =>
     if p.recursive then
       Elab.HostM.bind (Elab.coindPreparePlans ctx allowed rest) (fun ro =>
         match ro with
         | .none => .pure .none
-        | .some rs => .pure (.some (.cons p rs)))
+        | .some (.error e) => .pure (.some (.error e))
+        | .some (.ok rs) => .pure (.some (.ok (.cons p rs))))
     else match p.infDom with
       | .some dom =>
         Elab.HostM.bind (Elab.checkTypeResultOp ctx dom) (fun tr =>
           match tr with
-          | .error _ => .pure .none
+          | .error msg => .pure (.some (.error msg))
           | .ok ty =>
             Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
               match lo with
@@ -10640,12 +10641,13 @@ partial def Elab.coindPreparePlans (ctx : Elab.Ctx) (allowed : Elab.LevelView)
                   Elab.HostM.bind (Elab.coindPreparePlans ctx allowed rest) (fun ro =>
                     match ro with
                     | .none => .pure .none
-                    | .some rs => .pure (.some (.cons p' rs)))
+                    | .some (.error e) => .pure (.some (.error e))
+                    | .some (.ok rs) => .pure (.some (.ok (.cons p' rs))))
                 else .pure .none))
       | .none =>
         Elab.HostM.bind (Elab.checkTypeResultOp ctx p.ty) (fun tr =>
         match tr with
-        | .error _ => .pure .none
+        | .error msg => .pure (.some (.error msg))
         | .ok ty =>
           Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
             match lo with
@@ -10658,7 +10660,8 @@ partial def Elab.coindPreparePlans (ctx : Elab.Ctx) (allowed : Elab.LevelView)
                 Elab.HostM.bind (Elab.coindPreparePlans ctx allowed rest) (fun ro =>
                   match ro with
                   | .none => .pure .none
-                  | .some rs => .pure (.some (.cons p' rs)))
+                  | .some (.error e) => .pure (.some (.error e))
+                  | .some (.ok rs) => .pure (.some (.ok (.cons p' rs))))
               else .pure .none))
 
 def Elab.coindFunOne (name : String) (body : Elab.Stx) : Elab.Stx :=
@@ -10983,7 +10986,8 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                       (fun po =>
                                       match po with
                                       | .none => .pure .false
-                                      | .some plans =>
+                                      | .some (.error msg) => Elab.reportErrorHandled msg
+                                      | .some (.ok plans) =>
                                         Elab.HostM.bind
                                           (Elab.structurePhantomDomainsBounded paramNames
                                             (Elab.coindPhantomFields plans)
@@ -11870,15 +11874,16 @@ partial def Elab.addRecursorShapes (name : String) (ctors : List String)
 
 partial def Elab.inductiveInferFieldLevelsGo (ctx : Elab.Ctx)
     (fields : List Elab.IndFieldPlan) (acc : List Elab.Stx) :
-    Elab.HostM (Option (List Elab.Stx)) :=
+    Elab.HostM (Option (Elab.Result (List Elab.Stx))) :=
   match fields with
-  | .nil => .pure (.some acc)
+  | .nil => .pure (.some (.ok acc))
   | .cons f rest =>
-    let collect : Elab.Stx → Bool → Elab.HostM (Option (List Elab.Stx)) :=
+    let collect : Elab.Stx → Bool →
+        Elab.HostM (Option (Elab.Result (List Elab.Stx))) :=
       fun tyStx bindField =>
       Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun tr =>
         match tr with
-        | .error _ => .pure .none
+        | .error msg => .pure (.some (.error msg))
         | .ok ty =>
           Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
             match lo with
@@ -11906,9 +11911,9 @@ partial def Elab.inductiveInferFieldLevelsGo (ctx : Elab.Ctx)
 partial def Elab.inductiveInferCtorsGo (ctx : Elab.Ctx)
     (rawName fullName : String) (paramNames : List String)
     (ctors : List Elab.Stx) (acc : List Elab.Stx) :
-    Elab.HostM (Option (List Elab.Stx)) :=
+    Elab.HostM (Option (Elab.Result (List Elab.Stx))) :=
   match ctors with
-  | .nil => .pure (.some acc)
+  | .nil => .pure (.some (.ok acc))
   | .cons c rest =>
     if !(Elab.Stx.isOfKind c "inductive.ctor") then .pure .none
     else match Elab.inductiveExpandCtorBinders
@@ -11922,7 +11927,8 @@ partial def Elab.inductiveInferCtorsGo (ctx : Elab.Ctx)
             (fun accOpt =>
             match accOpt with
             | .none => .pure .none
-            | .some acc' =>
+            | .some (.error e) => .pure (.some (.error e))
+            | .some (.ok acc') =>
               Elab.inductiveInferCtorsGo ctx rawName fullName paramNames
                 rest acc')
 
@@ -11931,7 +11937,7 @@ host: scan every constructor field's type level (and infinitary domain) and take
 join, so the inferred signature is `Type l` with `l` the largest field level. -/
 def Elab.inductiveInferSignature (rawName : String) (binders : List Elab.Stx)
     (ctors : List Elab.Stx) (levels : List String) :
-    Elab.HostM (Option Elab.Stx) :=
+    Elab.HostM (Option (Elab.Result Elab.Stx)) :=
   Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
     Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
       Elab.HostM.bind (Elab.structureParamCtxGo binders ctxL) (fun pctxOpt =>
@@ -11947,11 +11953,12 @@ def Elab.inductiveInferSignature (rawName : String) (binders : List Elab.Stx)
                   ctors .nil) (fun lsOpt =>
                 match lsOpt with
                 | .none => .pure .none
-                | .some ls =>
+                | .some (.error e) => .pure (.some (.error e))
+                | .some (.ok ls) =>
                   match Elab.structureJoinLevels ls with
-                  | .none => .pure (.some Elab.structureTypeStx)
-                  | .some lv => .pure (.some (Elab.Stx.mkNode "term.type"
-                      [.atom 0 0 "Type", Elab.Stx.mkNode "null" [lv]])))))))
+                  | .none => .pure (.some (.ok Elab.structureTypeStx))
+                  | .some lv => .pure (.some (.ok (Elab.Stx.mkNode "term.type"
+                      [.atom 0 0 "Type", Elab.Stx.mkNode "null" [lv]]))))))))
 
 partial def Elab.inductiveCtorDottedError (rawName : String)
     (ctors : List Elab.Stx) : Option String :=
@@ -12136,16 +12143,18 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         else Elab.derivingIdentsList
           (Elab.Stx.args (Elab.Stx.arg derivNode 1));
       let levels := Elab.structureUnivLevels univ;
-      let sigM : Elab.HostM (Option Elab.Stx) :=
+      let sigM : Elab.HostM (Option (Elab.Result Elab.Stx)) :=
         if Elab.Stx.noArgs sigNode then
           Elab.inductiveInferSignature rawName binders ctorNodes levels
         else
           let sigTy := Elab.Stx.arg sigNode 1;
-          if Elab.Stx.isMissing sigTy then .pure .none else .pure (.some sigTy);
-      Elab.HostM.bind sigM (fun sigTyOpt =>
-      match sigTyOpt with
+          if Elab.Stx.isMissing sigTy then .pure .none
+          else .pure (.some (.ok sigTy));
+      Elab.HostM.bind sigM (fun sigRes =>
+      match sigRes with
       | .none => .pure .false
-      | .some sigTy =>
+      | .some (.error msg) => Elab.reportErrorHandled msg
+      | .some (.ok sigTy) =>
         match Elab.inductiveIndexSigGo sigTy 0 .nil with
         | .none =>
           match Elab.inductiveSigErrorOpt sigTy with
