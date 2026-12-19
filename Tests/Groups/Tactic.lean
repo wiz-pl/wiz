@@ -7202,6 +7202,90 @@ def checkWizStructureSortSignature : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz structure sort signature reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz structure sort signature reader returned {v.tag?}")
 
+
+/-- Wiz handles coinductive declarations whose explicit signature is `Sort l` (a
+positive level, e.g. `Sort 1`, `Sort 2`, or `Sort (u + 1)`) instead of `Type l`,
+including descriptions, observations, and the coconstructor. -/
+def checkWizCoinductiveSortSignature : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  a ← Elab.lookupOp \"Probe.CS1\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.CS1.hd\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.CS1.tl\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.CS1.mk\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.getCS1\";\n" ++
+    "  f ← Elab.lookupOp \"Probe.CSU.hd\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.getCSU\";\n" ++
+    "  h ← Elab.lookupOp \"Probe.CS2\";\n" ++
+    "  i ← Elab.lookupOp \"Probe.CS2.mk\";\n" ++
+    "  j ← Elab.lookupOp \"Probe.getCS2\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => match c with\n" ++
+    "      | .none => Elab.HostM.pure 12\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 13\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .none => Elab.HostM.pure 14\n" ++
+    "          | .some _ => match f with\n" ++
+    "            | .none => Elab.HostM.pure 15\n" ++
+    "            | .some _ => match g with\n" ++
+    "              | .none => Elab.HostM.pure 16\n" ++
+    "              | .some _ => match h with\n" ++
+    "                | .none => Elab.HostM.pure 17\n" ++
+    "                | .some _ => match i with\n" ++
+    "                  | .none => Elab.HostM.pure 18\n" ++
+    "                  | .some _ => match j with\n" ++
+    "                    | .none => Elab.HostM.pure 19\n" ++
+    "                    | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz coinductive sort signature source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "coinductive Probe.CS1 : Sort 1 where\n  hd : Nat\n  tl : Probe.CS1"
+  let c2 ← parse "def Probe.getCS1 (s : Probe.CS1) : Nat := Probe.CS1.hd s"
+  let c3 ← parse "coinductive Probe.CSU.{u} (A : Type u) : Sort (u + 1) where\n  hd : A\n  tl : Probe.CSU A"
+  let c4 ← parse "def Probe.getCSU.{u} {A : Type u} (s : Probe.CSU A) : A := Probe.CSU.hd s"
+  let c5 ← parse "coinductive Probe.CS2 : Sort 2 where\n  hd : Nat\n  tl : Probe.CS2"
+  let c6 ← parse "def Probe.getCS2 (s : Probe.CS2) : Nat := Probe.CS2.hd s"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected coinductive sort signature messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz coinductive sort signature reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz coinductive sort signature reader returned {v.tag?}")
+
 /-- The Wiz structural mutual checker recognizes as-patterns (and tuple/anonymous
 patterns) when collecting smaller variables. -/
 def checkWizMutualAsPattern : IO Unit := do
@@ -10541,7 +10625,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles unsized recursive copatterns on phantom coinductives", run := fun _ => checkWizUnsizedPhantomCopattern },
     { name := "(command state) Wiz finds partial witnesses for sorts at arbitrary levels", run := fun _ => checkWizPartialSortWitness },
     { name := "(command state) Wiz finds partial witnesses for primitive formers and convertible hypotheses", run := fun _ => checkWizPartialPrimitiveWitness },
-    { name := "(command state) Wiz handles Sort-signature structures and classes", run := fun _ => checkWizStructureSortSignature }
+    { name := "(command state) Wiz handles Sort-signature structures and classes", run := fun _ => checkWizStructureSortSignature },
+    { name := "(command state) Wiz handles Sort-signature coinductives", run := fun _ => checkWizCoinductiveSortSignature }
   ]
 
 builtin_initialize registerGroup tacticGroup

@@ -10049,16 +10049,21 @@ partial def Elab.coindFieldPlans (rawName fullName : String) (paramNames : List 
     | _, _ => .none
 
 def Elab.coindIndexTypeStx (sigTy : Elab.Stx) : Option Elab.Stx :=
-  let lvlNode := Elab.Stx.arg sigTy 1;
-  if Elab.Stx.noArgs lvlNode then .some Elab.structureUnitStx
-  else match Elab.Stx.args lvlNode with
-    | .cons lvl .nil =>
-      let succLvl := Elab.Stx.mkNode "level.add"
-        [lvl, .atom 0 0 "+", Elab.Stx.mkNode "num" [.atom 0 0 "1"]];
-      .some (Elab.Stx.mkNode "term.identUniv" [
-        .ident 0 0 "Unit", .atom 0 0 ".{",
-        Elab.Stx.mkNode "null" [succLvl], .atom 0 0 "}"])
-    | _ => .none
+  if Elab.Stx.isOfKind sigTy "term.sort" then
+    match Elab.Stx.args (Elab.Stx.arg sigTy 1) with
+      | .cons lvl .nil => .some (Elab.partialUnitAtLevelStx lvl)
+      | _ => .none
+  else
+    let lvlNode := Elab.Stx.arg sigTy 1;
+    if Elab.Stx.noArgs lvlNode then .some Elab.structureUnitStx
+    else match Elab.Stx.args lvlNode with
+      | .cons lvl .nil =>
+        let succLvl := Elab.Stx.mkNode "level.add"
+          [lvl, .atom 0 0 "+", Elab.Stx.mkNode "num" [.atom 0 0 "1"]];
+        .some (Elab.Stx.mkNode "term.identUniv" [
+          .ident 0 0 "Unit", .atom 0 0 ".{",
+          Elab.Stx.mkNode "null" [succLvl], .atom 0 0 "}"])
+      | _ => .none
 
 partial def Elab.coindLevelViewEq (a b : Elab.LevelView) : Bool :=
   match a, b with
@@ -10242,7 +10247,12 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         if Elab.Stx.noArgs sigNode then .some Elab.structureTypeStx
         else
           let sigTy := Elab.Stx.arg sigNode 1;
-          if Elab.Stx.isOfKind sigTy "term.type" then .some sigTy else .none;
+          let sortSigOk := Bool.and (Elab.Stx.isOfKind sigTy "term.sort")
+            (match Elab.Stx.args (Elab.Stx.arg sigTy 1) with
+             | .cons lvl .nil => Elab.structureLevelPositiveStx lvl
+             | _ => .false);
+          if Bool.or (Elab.Stx.isOfKind sigTy "term.type") sortSigOk then
+            .some sigTy else .none;
       let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
       let privFields := Elab.structurePrivateFieldNames fields;
       match sigOpt with
