@@ -12084,7 +12084,9 @@ def Elab.elabSimpleSizedRecursiveCopatternsDef (raw fullName : String)
                                           let sameSize := Text.List.any (fun e =>
                                             Elab.copatternSizedSameSizeRec raw fullName
                                               coidNames e.2) entries;
-                                          if sameSize then .pure .false
+                                          if sameSize then
+                                            Elab.reportErrorHandled
+                                              "type mismatch: the recursive call must be at the predecessor size, not the body size (a combinational loop)"
                                           else
                                             let jName := "__cp_j";
                                             let recName := "__cp_rec";
@@ -12252,7 +12254,11 @@ def Elab.elabSimpleSizedCopatternsDef (raw fullName : String)
   | _ =>
     let innerTy := Elab.coindStripParen (Elab.Stx.arg tyStx 0);
     let szExpr := Elab.coindStripParen (Elab.Stx.arg tyStx 2);
-    if Elab.Stx.isOfKind szExpr "term.ident" then .pure .false
+    if Elab.Stx.isOfKind szExpr "term.ident" then
+      match Elab.Stx.identNameOpt (Elab.Stx.arg szExpr 0) with
+      | .some nm => Elab.reportErrorHandled
+          (String.append "a copattern definition builds a value of size ↑s or ∞, not " nm)
+      | .none => .pure .false
     else match Elab.coindHeadApp innerTy with
       | .none => .pure .false
       | .some h =>

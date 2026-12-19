@@ -52,14 +52,14 @@
         "Tests/**",
         "web/**"
       ],
-      "sha256": "41720db56f18891897942a086d7be360db3c1aca5622ce6bb9f3b7b042101bfb"
+      "sha256": "ca6d5f971becd4dde0a721776658d72adf04b5f217174cc92e7b0ec76bd4cc2a"
     },
     "wizlib": {
       "files": 116,
       "paths": [
         "lib/**"
       ],
-      "sha256": "e7192f579938aacab4ebfe9cd57ec1cd486be02d15f9d69f308ada77c7b7f7d5"
+      "sha256": "bfd8678be90dc92a0224a7922d56e5bb78e659a0e1b7c65ce7fab919e1fa12ec"
     }
   }
 }
