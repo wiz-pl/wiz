@@ -10475,7 +10475,9 @@ partial def Elab.inductiveIndexSigGo (s : Elab.Stx) (idx : Nat)
   else if Elab.Stx.isOfKind s' "term.sort" then
     match Elab.Stx.args (Elab.Stx.arg s' 1) with
       | .cons lvl .nil =>
-        if Elab.structureLevelPositiveStx lvl then .some (acc, s', idx) else .none
+        if Bool.or (Elab.structureLevelPositiveStx lvl) (Elab.inductiveLevelZeroStx lvl) then
+          .some (acc, s', idx)
+        else .none
       | _ => .none
   else if Elab.Stx.isOfKind s' "term.prop" then
     .some (acc, s', idx)
@@ -11208,7 +11210,11 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         | .some isig =>
           let indexBinders := isig.1;
           let resultSig := isig.2.1;
-          let prop := Elab.Stx.isOfKind resultSig "term.prop";
+          let prop := Bool.or (Elab.Stx.isOfKind resultSig "term.prop")
+            (Bool.and (Elab.Stx.isOfKind resultSig "term.sort")
+              (match Elab.Stx.args (Elab.Stx.arg resultSig 1) with
+               | .cons lvl .nil => Elab.inductiveLevelZeroStx lvl
+               | _ => .false));
           let tagLifted : Bool := if prop then .false
             else if Elab.Stx.isOfKind resultSig "term.sort" then
               match Elab.Stx.args (Elab.Stx.arg resultSig 1) with
