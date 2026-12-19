@@ -11219,6 +11219,65 @@ def checkWizInductiveCtorDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz inductive diagnostics reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz inductive diagnostics reader returned {v.tag?}")
 
+/-- Wiz partial-definition witness search fills implicit constructor fields, using
+explicit @ constructor applications when needed. -/
+def checkWizPartialImplicitCtorFields : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  a ← Elab.lookupOp \"Probe.impVal\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.imp2Val\";\n" ++
+    "  match a with\n" ++
+    "  | .none => Elab.HostM.pure 10\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .none => Elab.HostM.pure 11\n" ++
+    "    | .some _ => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial implicit ctor source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.Imp where\n  | mk {n : Nat} (x : Nat)"
+  let c2 ← parse "inductive Probe.Imp2 where\n  | mk {n : Nat} {m : Nat} (x : Nat) (h : x = x)"
+  let c3 ← parse "partial def Probe.impVal : Probe.Imp := @Probe.Imp.mk 0 0"
+  let c4 ← parse "partial def Probe.imp2Val : Probe.Imp2 := @Probe.Imp2.mk 0 0 0 rfl"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.apply code (Wiz.apply code
+    (Wiz.run code [] (.global "reader")) c1) c2) c3) c4
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected partial implicit ctor messages: {repr hs.messages}")
+      for n in ["Probe.impVal", "Probe.imp2Val"] do
+        match hs.base.globals.find? n with
+        | none => throw (IO.userError s!"partial definition {n} missing")
+        | some d =>
+          check d.witness.isSome s!"{n} has no witness"
+          check d.impl.isSome s!"{n} has no implementation"
+    | .nat n => throw (IO.userError s!"wiz partial implicit ctor reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial implicit ctor reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -11869,7 +11928,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles universe-polymorphic instance binders", run := fun _ => checkWizUniverseInstanceBinders },
     { name := "(command state) Wiz reports mutual inductive diagnostics itself", run := fun _ => checkWizMutualInductiveDiagnostics },
     { name := "(command state) Wiz handles instance binders in equation definitions", run := fun _ => checkWizDefEqnsInstanceBinders },
-    { name := "(command state) Wiz reports inductive constructor diagnostics itself", run := fun _ => checkWizInductiveCtorDiagnostics }
+    { name := "(command state) Wiz reports inductive constructor diagnostics itself", run := fun _ => checkWizInductiveCtorDiagnostics },
+    { name := "(command state) Wiz partial witnesses fill implicit constructor fields", run := fun _ => checkWizPartialImplicitCtorFields }
   ]
 
 builtin_initialize registerGroup tacticGroup

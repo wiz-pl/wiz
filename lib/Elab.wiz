@@ -4748,7 +4748,16 @@ partial def Elab.partialFieldsExplicit : List FieldView → Bool
   | .cons f rest =>
     match FieldView.kind f with
     | .default => Elab.partialFieldsExplicit rest
+    | .implicit => Elab.partialFieldsExplicit rest
     | _ => Bool.false
+
+partial def Elab.partialFieldsNeedExplicit : List FieldView → Bool
+  | .nil => Bool.false
+  | .cons f rest =>
+    Bool.or (match FieldView.kind f with
+      | .implicit => Bool.true
+      | _ => Bool.false)
+      (Elab.partialFieldsNeedExplicit rest)
 
 mutual
 partial def Elab.partialFieldWitnesses (fuel : Nat) (hyps : List (String × Elab.Stx))
@@ -4790,8 +4799,12 @@ partial def Elab.partialCtorFieldsWitness (fuel : Nat) (hyps : List (String × E
               match argsOpt with
               | .none => .pure .none
               | .some args =>
-                let ctorNode := Elab.Stx.mkNode "term.ident"
-                  [.ident 0 0 (Elab.partialCtorFullName iv (CtorView.name c))];
+                let fullCtor := Elab.partialCtorFullName iv (CtorView.name c);
+                let ctorNode :=
+                  if Elab.partialFieldsNeedExplicit (CtorView.fields c) then
+                    Elab.Stx.mkNode "term.explicit" [
+                      .atom 0 0 "@", .ident 0 0 fullCtor]
+                  else Elab.Stx.mkNode "term.ident" [.ident 0 0 fullCtor];
                 let app := match args with
                   | .nil => ctorNode
                   | .cons _ _ => Elab.Stx.mkNode "term.app"
