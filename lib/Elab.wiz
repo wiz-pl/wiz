@@ -9333,6 +9333,11 @@ def Elab.structureFieldsInType (binders : List Elab.Stx) (fs : List Elab.Stx) :
       | .none => .pure .false
       | .some ctx => Elab.structureFieldsInTypeAt ctx fs))
 
+structure Elab.SingleRewriteInfo where
+  params : List (String × Bool)
+  colExplicit : List Bool
+  changed : List (String × Nat)
+
 structure Elab.PartialMemberPlan where
   rawName : String
   binders : Elab.Stx
@@ -9340,6 +9345,7 @@ structure Elab.PartialMemberPlan where
   valStx : Elab.Stx
   defaultStx : Option Elab.Stx
   levels : List String
+  rewrite : Option Elab.SingleRewriteInfo
 
 structure Elab.PartialMember where
   rawName : String
@@ -9349,6 +9355,7 @@ structure Elab.PartialMember where
   valStx : Elab.Stx
   defaultStx : Option Elab.Stx
   levels : List String
+  rewrite : Option Elab.SingleRewriteInfo
 
 inductive Elab.PartialStageResult where
   | done
@@ -10038,6 +10045,7 @@ structure Elab.SingleCallPlan where
   a0 : Elab.Stx
   rest : List Elab.Stx
   leavesOut : Bool
+  normArgs : List Elab.Stx
 
 def Elab.singleBinderExplicit (b : Elab.Stx) : Option Bool :=
   if Elab.Stx.isOfKind b "binder.explicit" then .some .true
@@ -10388,6 +10396,28 @@ def Elab.singleAtOtherColArgs (nCols : Nat) (given : List Elab.Stx) :
   if Nat.le nCols 1 then .nil
   else Elab.singleAtOtherColArgsGo given 1 (Nat.pred nCols)
 
+partial def Elab.singleExplicitParamIdents (ps : List (String × Bool)) :
+    List Elab.Stx :=
+  match ps with
+  | .nil => .nil
+  | .cons p rest =>
+    let tail := Elab.singleExplicitParamIdents rest;
+    if p.2 then .cons (Elab.structureTermIdent p.1) tail else tail
+
+partial def Elab.singleAtParamValues (params : List (String × Bool))
+    (explicitVals : List Elab.Stx) (idx : Nat) : List Elab.Stx :=
+  match params with
+  | .nil => .nil
+  | .cons p rest =>
+    if p.2 then
+      let v := match Elab.singleNthStx idx explicitVals with
+        | .some x => x
+        | .none => Elab.structureTermIdent p.1;
+      .cons v (Elab.singleAtParamValues rest explicitVals (Nat.add idx 1))
+    else
+      .cons (Elab.structureTermIdent p.1)
+        (Elab.singleAtParamValues rest explicitVals idx)
+
 def Elab.singleAtPlan (target : String) (fields : List String)
     (nCols : Nat) (params : List (String × Bool))
     (changed : List (String × Nat)) (args : List Elab.Stx) :
@@ -10412,6 +10442,10 @@ def Elab.singleAtPlan (target : String) (fields : List String)
     | .some msg => .some (.error msg)
     | .none =>
       let given := Elab.dropStxs np callArgs;
+      let explicitVals : List Elab.Stx :=
+        if Nat.lt 0 np then Elab.takeStxs nP callArgs else .nil;
+      let normArgs := List.append
+        (Elab.singleAtParamValues params explicitVals 0) given;
       match Elab.singleNthStx 0 given with
       | .none =>
         .some (.error (String.append "recursive call of "
@@ -10425,7 +10459,7 @@ def Elab.singleAtPlan (target : String) (fields : List String)
             (Elab.singleAtOtherColArgs nCols given)
             (Elab.singleChangedArgExprsGo changed np callArgs))
           extras;
-        .some (.ok (Elab.SingleCallPlan.mk a0 rest leavesOut))
+        .some (.ok (Elab.SingleCallPlan.mk a0 rest leavesOut normArgs))
 
 def Elab.singleNonAtPlan (target : String) (fields : List String)
     (nCols : Nat) (params : List (String × Bool))
@@ -10473,7 +10507,104 @@ def Elab.singleNonAtPlan (target : String) (fields : List String)
             (Elab.singleOtherColArgs colExplicit colArgs)
             (Elab.singleChangedArgExprsGo changed np args))
           extras;
-        .some (.ok (Elab.SingleCallPlan.mk a0 rest leavesOut))
+        let explicitVals : List Elab.Stx :=
+          if Nat.lt 0 np then Elab.takeStxs nP args
+          else Elab.singleExplicitParamIdents params;
+        let normArgs := List.append explicitVals given;
+        .some (.ok (Elab.SingleCallPlan.mk a0 rest leavesOut normArgs))
+
+def Elab.singleCallHeadInfo (raw full : String) (h : Elab.Stx) :
+    Option (String × Bool) :=
+  if Elab.Stx.isOfKind h "term.explicit" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg h 1) with
+    | .some n =>
+      if Bool.or (Text.String.eq n raw) (Text.String.eq n full) then
+        .some (n, .true)
+      else .none
+    | .none => .none
+  else if Elab.Stx.isOfKind h "term.ident" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg h 0) with
+    | .some n =>
+      if Bool.or (Text.String.eq n raw) (Text.String.eq n full) then
+        .some (n, .false)
+      else .none
+    | .none => .none
+  else .none
+
+mutual
+partial def Elab.singleRewriteExpr (raw full : String)
+    (info : Elab.SingleRewriteInfo) (fields : List String)
+    (s : Elab.Stx) : Elab.Stx :=
+  if Elab.Stx.isOfKind s "term.app" then
+    let h := Elab.Stx.arg s 0;
+    let args := Elab.Stx.args (Elab.Stx.arg s 1);
+    match Elab.singleCallHeadInfo raw full h with
+    | .some hi =>
+      let nCols := List.length info.colExplicit;
+      let planOpt :=
+        if hi.2 then
+          Elab.singleAtPlan hi.1 fields nCols info.params info.changed args
+        else
+          Elab.singleNonAtPlan hi.1 fields nCols info.params info.colExplicit
+            info.changed args;
+      match planOpt with
+      | .some (.ok plan) =>
+        let newArgs := Text.List.map
+          (Elab.singleRewriteExpr raw full info fields) plan.normArgs;
+        Elab.Stx.mkNode "term.app" [h, Elab.Stx.mkNode "null" newArgs]
+      | _ => Elab.singleRewriteGeneric raw full info fields s
+    | .none => Elab.singleRewriteGeneric raw full info fields s
+  else if Elab.Stx.isOfKind s "term.match" then
+    let scruts := Text.List.map
+      (Elab.singleRewriteExpr raw full info fields)
+      (Elab.Stx.args (Elab.Stx.arg s 1));
+    let alts := Elab.singleRewriteAlts raw full info fields
+      (Elab.Stx.args (Elab.Stx.arg s 3));
+    Elab.Stx.mkNode "term.match" [
+      Elab.Stx.arg s 0,
+      Elab.Stx.mkNode "null" scruts,
+      Elab.Stx.arg s 2,
+      Elab.Stx.mkNode "null" alts]
+  else Elab.singleRewriteGeneric raw full info fields s
+
+partial def Elab.singleRewriteAlts (raw full : String)
+    (info : Elab.SingleRewriteInfo) (fields : List String)
+    (alts : List Elab.Stx) : List Elab.Stx :=
+  match alts with
+  | .nil => .nil
+  | .cons alt rest =>
+    if Elab.Stx.isOfKind alt "match.alt" then
+      let pats := Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg alt 1));
+      let newFields : List String :=
+        match pats with
+        | .cons p0 _ =>
+          match Elab.singlePatVars p0 with
+          | .some pv => List.append fields pv.1
+          | .none => fields
+        | .nil => fields;
+      let rhs := Elab.singleRewriteExpr raw full info newFields
+        (Elab.Stx.arg alt 3);
+      let alt' := Elab.Stx.mkNode "match.alt" [
+        Elab.Stx.arg alt 0,
+        Elab.Stx.arg alt 1,
+        Elab.Stx.arg alt 2,
+        rhs];
+      .cons alt' (Elab.singleRewriteAlts raw full info fields rest)
+    else .cons alt (Elab.singleRewriteAlts raw full info fields rest)
+
+partial def Elab.singleRewriteGeneric (raw full : String)
+    (info : Elab.SingleRewriteInfo) (fields : List String)
+    (s : Elab.Stx) : Elab.Stx :=
+  match s with
+  | .node _ _ k _ =>
+    Elab.Stx.mkNode k (Text.List.map
+      (Elab.singleRewriteExpr raw full info fields) (Elab.Stx.args s))
+  | other => other
+end
+
+def Elab.singleRewriteBody (raw full : String)
+    (info : Elab.SingleRewriteInfo) (s : Elab.Stx) : Elab.Stx :=
+  Elab.singleRewriteExpr raw full info .nil s
 
 mutual
 /-- Check one expression of a single recursive definition for the initial host
@@ -10697,15 +10828,15 @@ partial def Elab.mutualArrowCount (s : Elab.Stx) : Option Nat :=
 partial def Elab.singleRecursionFailureMsg
     (members : List Elab.Stx)
     (infos : List (String × Nat × List (Elab.Stx × Elab.Stx))) :
-    Elab.HostM (Option String) :=
+    Elab.HostM Elab.MutualCheck :=
   match infos, members with
   | .cons i .nil, .cons d .nil =>
     match Elab.singleBinderParamsGo (Elab.Stx.args (Elab.Stx.arg d 3)) with
-    | .none => .pure .none
+    | .none => .pure .notApplicable
     | .some params =>
       let tyStx := Elab.Stx.arg (Elab.Stx.arg d 4) 1;
       match Elab.singleArrowCols tyStx with
-      | .none => .pure .none
+      | .none => .pure .notApplicable
       | .some colExplicit =>
         let nCols : Nat := List.length colExplicit;
         let alts := Elab.Stx.args (Elab.Stx.arg d 5);
@@ -10715,17 +10846,18 @@ partial def Elab.singleRecursionFailureMsg
         let changed := Elab.singleChangedFilter explIdx found;
         Elab.HostM.bind (Elab.singleAtCheckMember i.1 params d) (fun r =>
           match r with
-          | .failed msg => .pure (.some msg)
+          | .failed msg => .pure (.failed msg)
           | _ =>
             Elab.HostM.bind (Elab.mutualFirstPatCtorOk members) (fun ok =>
-              if !ok then .pure .none
+              if !ok then .pure .notApplicable
               else Elab.HostM.bind
                 (Elab.singleRecCheckMember i.1 nCols params colExplicit changed d)
                 (fun rr =>
                 match rr with
-                | .failed msg => .pure (.some msg)
-                | _ => .pure .none)))
-  | _, _ => .pure .none
+                | .failed msg => .pure (.failed msg)
+                | .ok => .pure .ok
+                | .notApplicable => .pure .notApplicable)))
+  | _, _ => .pure .notApplicable
 
 partial def Elab.mutualPlainApplicable (members : List Elab.Stx) : Bool :=
   match members with
@@ -10761,6 +10893,24 @@ partial def Elab.parsePartialMemberPlans (members : List Elab.Stx)
   match members with
   | .nil => .some .nil
   | .cons d rest =>
+    let rewriteInfo : Option Elab.SingleRewriteInfo :=
+      if Elab.Stx.isOfKind d "command.defEqns" then
+        match Elab.singleBinderParamsGo (Elab.Stx.args (Elab.Stx.arg d 3)) with
+        | .none => .none
+        | .some params =>
+          match Elab.singleArrowCols (Elab.Stx.arg (Elab.Stx.arg d 4) 1) with
+          | .none => .none
+          | .some cols =>
+            match Elab.Stx.identNameOpt (Elab.Stx.arg d 1) with
+            | .none => .none
+            | .some raw =>
+              let alts := Elab.Stx.args (Elab.Stx.arg d 5);
+              let explIdx := Elab.singleExplicitParamsIdx params 0;
+              let nP := List.length explIdx;
+              let found := Elab.singleChangedAlts raw params nP cols alts;
+              let changed := Elab.singleChangedFilter explIdx found;
+              .some (Elab.SingleRewriteInfo.mk params cols changed)
+      else .none;
     let memberOpt : Option (Elab.Stx × Option Elab.Stx) :=
       if Elab.Stx.isOfKind d "command.partial" then
         let inner0 := Elab.Stx.arg d 2;
@@ -10803,7 +10953,7 @@ partial def Elab.parsePartialMemberPlans (members : List Elab.Stx)
           else if Text.List.any (fun n => Text.String.eq n d.name) seen then .none
           else
             let plan := Elab.PartialMemberPlan.mk d.name d.binders d.tyStx vStx
-              defaultStx d.levels;
+              defaultStx d.levels rewriteInfo;
             match Elab.parsePartialMemberPlans rest (.cons d.name seen) allowPlainEqns with
             | .none => .none
             | .some rs => .some (.cons plan rs)
@@ -10825,7 +10975,7 @@ partial def Elab.qualifyPartialMembers (plans : List Elab.PartialMemberPlan)
             | .none => .pure .none
             | .some rs => .pure (.some (.cons
                 (Elab.PartialMember.mk p.rawName fullName p.binders p.tyStx
-                  p.valStx p.defaultStx p.levels) rs)))))
+                  p.valStx p.defaultStx p.levels p.rewrite) rs)))))
 
 partial def Elab.elabMutualSigs (members : List Elab.PartialMember) :
     Elab.HostM Elab.PartialStageResult :=
@@ -10889,7 +11039,10 @@ partial def Elab.elabMutualBodies (members : List Elab.PartialMember) :
           | .error msg =>
             Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .failed)
           | .ok ty =>
-            let bodyStx := Elab.wrapBindersFun m.binders m.valStx;
+            let valStx := match m.rewrite with
+              | .some info => Elab.singleRewriteBody m.rawName m.fullName info m.valStx
+              | .none => m.valStx;
+            let bodyStx := Elab.wrapBindersFun m.binders valStx;
             Elab.HostM.bind (Elab.elabTmCheckedOp ctx bodyStx ty) (fun bor =>
               match bor with
               | .none => .pure .fallback
@@ -10954,10 +11107,11 @@ partial def Elab.elabSimpleMutualPartialCore (isSingle : Bool) (cmd : Elab.Stx) 
         match Elab.mutualMemberInfos plain with
         | .none => .pure (.ok .false)
         | .some infos =>
-          Elab.HostM.bind (Elab.singleRecursionFailureMsg plain infos) (fun mo =>
-            match mo with
-            | .some msg => .pure (.error msg)
-            | .none =>
+          Elab.HostM.bind (Elab.singleRecursionFailureMsg plain infos) (fun mc =>
+            match mc with
+            | .failed msg => .pure (.error msg)
+            | .ok => .pure (.ok .true)
+            | .notApplicable =>
               if !possible then .pure (.ok .true)
               else Elab.HostM.bind (Elab.mutualCheckInfos infos) (fun ok =>
                 if ok then .pure (.ok .true) else .pure (.ok .false)))
