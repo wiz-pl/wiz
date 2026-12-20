@@ -13019,7 +13019,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
           else .pure (.some (.ok sigTy));
       Elab.HostM.bind sigM (fun sigRes =>
       match sigRes with
-      | .none => .pure .false
+      | .none => Elab.structureParamCtxErrorDiag binders levels
       | .some (.error msg) => Elab.reportErrorHandled msg
       | .some (.ok sigTy) =>
         match Elab.inductiveIndexSigGo sigTy 0 .nil with
