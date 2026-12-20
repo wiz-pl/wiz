@@ -11271,6 +11271,259 @@ partial def Elab.elabSimpleMutualPartial (isSingle : Bool) (cmd : Elab.Stx) :
         Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
       | .none => Elab.elabSimpleMutualPartialCore isSingle cmd)
 
+structure Elab.DefMatchItem where
+  name : String
+  binder : Option Elab.Stx
+  explicitTyped : Bool
+
+partial def Elab.defMatchBinderSingles (b : Elab.Stx) (ns : List Elab.Stx)
+    (typed : Bool) : List Elab.DefMatchItem :=
+  match ns with
+  | .nil => .nil
+  | .cons n rest =>
+    let nm := match Elab.Stx.identNameOpt n with
+      | .some s => s
+      | .none => "_";
+    let single := Elab.Stx.mkNode (Elab.Stx.kind b) [
+      Elab.Stx.arg b 0, Elab.Stx.arg b 1, Elab.Stx.mkNode "null" [n],
+      Elab.Stx.arg b 3, Elab.Stx.arg b 4];
+    .cons (Elab.DefMatchItem.mk nm (.some single) typed)
+      (Elab.defMatchBinderSingles b rest typed)
+
+partial def Elab.defMatchBinderItems (bs : List Elab.Stx) :
+    Option (List Elab.DefMatchItem) :=
+  match bs with
+  | .nil => .some .nil
+  | .cons b rest =>
+    match Elab.defMatchBinderItems rest with
+    | .none => .none
+    | .some rs =>
+      if Bool.or (Elab.Stx.isOfKind b "binder.explicit")
+          (Elab.Stx.isOfKind b "binder.implicit") then
+        let typed := Bool.and (Elab.Stx.isOfKind b "binder.explicit")
+          (!(Elab.Stx.noArgs (Elab.Stx.arg b 3)));
+        let here := Elab.defMatchBinderSingles b
+          (Elab.Stx.args (Elab.Stx.arg b 2)) typed;
+        .some (List.append here rs)
+      else if Elab.Stx.isOfKind b "binder.inst" then
+        .some (.cons (Elab.DefMatchItem.mk "inst✝" (.some b) .false) rs)
+      else .none
+
+partial def Elab.defMatchFunBinderNames (bs : List Elab.Stx) :
+    Option (List String) :=
+  match bs with
+  | .nil => .some .nil
+  | .cons b rest =>
+    match Elab.defMatchFunBinderNames rest with
+    | .none => .none
+    | .some rs =>
+      match b with
+      | .ident _ _ n => .some (.cons n rs)
+      | _ =>
+        if Elab.Stx.isOfKind b "term.hole" then .some (.cons "_" rs)
+        else if Elab.Stx.isOfKind b "binder.explicit" then
+          let here := Text.List.map (fun n =>
+            match Elab.Stx.identNameOpt n with
+            | .some s => s
+            | .none => "_") (Elab.Stx.args (Elab.Stx.arg b 2));
+          .some (List.append here rs)
+        else .none
+
+partial def Elab.defMatchFunBindersGo (t : Elab.Stx) (acc : List String) :
+    Option (List String × Elab.Stx) :=
+  if Elab.Stx.isOfKind t "term.fun" then
+    match Elab.defMatchFunBinderNames (Elab.Stx.args (Elab.Stx.arg t 1)) with
+    | .none => .none
+    | .some names => Elab.defMatchFunBindersGo (Elab.Stx.arg t 3)
+        (List.append acc names)
+  else .some (acc, t)
+
+partial def Elab.defMatchScrutNames (scruts : List Elab.Stx)
+    (acc : List String) : Option (List String) :=
+  match scruts with
+  | .nil => .some acc
+  | .cons sc rest =>
+    if !(Elab.Stx.isOfKind sc "term.ident") then .none
+    else match Elab.Stx.identNameOpt (Elab.Stx.arg sc 0) with
+      | .some n => Elab.defMatchScrutNames rest (List.append acc (.cons n .nil))
+      | .none => .none
+
+partial def Elab.defMatchNamesUnique (seen : List String)
+    (ns : List String) : Bool :=
+  match ns with
+  | .nil => .true
+  | .cons n rest =>
+    if Text.List.any (fun x => Text.String.eq x n) seen then .false
+    else Elab.defMatchNamesUnique (.cons n seen) rest
+
+partial def Elab.defMatchCountName (name : String)
+    (items : List Elab.DefMatchItem) : Nat :=
+  match items with
+  | .nil => 0
+  | .cons it rest =>
+    let here := if Text.String.eq it.name name then 1 else 0;
+    Nat.add here (Elab.defMatchCountName name rest)
+
+partial def Elab.defMatchItemIndex (scrutNames : List String)
+    (items : List Elab.DefMatchItem) (i : Nat) : Option Nat :=
+  match items with
+  | .nil => .none
+  | .cons it rest =>
+    if Text.List.any (fun n => Text.String.eq n it.name) scrutNames then .some i
+    else Elab.defMatchItemIndex scrutNames rest (Nat.add i 1)
+
+partial def Elab.defMatchDropItems : Nat → List Elab.DefMatchItem →
+    List Elab.DefMatchItem
+  | 0, xs => xs
+  | Nat.succ k, .nil => .nil
+  | Nat.succ k, .cons _ rest => Elab.defMatchDropItems k rest
+
+partial def Elab.defMatchTakeItems : Nat → List Elab.DefMatchItem →
+    List Elab.DefMatchItem
+  | 0, _ => .nil
+  | Nat.succ _, .nil => .nil
+  | Nat.succ k, .cons x rest => .cons x (Elab.defMatchTakeItems k rest)
+
+partial def Elab.defMatchKeptBinders (items : List Elab.DefMatchItem) :
+    List Elab.Stx :=
+  match items with
+  | .nil => .nil
+  | .cons it rest =>
+    match it.binder with
+    | .some b => .cons b (Elab.defMatchKeptBinders rest)
+    | .none => Elab.defMatchKeptBinders rest
+
+partial def Elab.defMatchBuildTy (movedDef : List Elab.DefMatchItem)
+    (acc : Elab.Stx) : Elab.Stx :=
+  match movedDef with
+  | .nil => acc
+  | .cons it rest =>
+    match it.binder with
+    | .none => Elab.defMatchBuildTy rest acc
+    | .some b =>
+      Elab.Stx.mkNode "term.depArrow"
+        [b, .atom 0 0 "→", Elab.defMatchBuildTy rest acc]
+
+partial def Elab.defMatchNameIndex (name : String) (ns : List String)
+    (i : Nat) : Option Nat :=
+  match ns with
+  | .nil => .none
+  | .cons x rest =>
+    if Text.String.eq x name then .some i
+    else Elab.defMatchNameIndex name rest (Nat.add i 1)
+
+def Elab.defMatchColFor (it : Elab.DefMatchItem) (scrutNames : List String)
+    (pats : List Elab.Stx) (rhs : Elab.Stx) : Option Elab.Stx :=
+  match Elab.defMatchNameIndex it.name scrutNames 0 with
+  | .some k =>
+    match Elab.singleNthStx k pats with
+    | .none => .none
+    | .some p =>
+      let simple := Bool.and (Elab.Stx.isOfKind p "term.ident")
+        (match Elab.Stx.identNameOpt (Elab.Stx.arg p 0) with
+         | .some x => Text.String.eq x it.name
+         | .none => .false);
+      if Bool.and !simple (Elab.stxMentionsIdent it.name rhs) then
+        .some (Elab.Stx.mkNode "term.asPat" [
+          Elab.structureTermIdent it.name, .atom 0 0 "@", p])
+      else .some p
+  | .none =>
+    if Text.String.eq it.name "_" then
+      .some (Elab.Stx.mkNode "term.hole" [.atom 0 0 "_"])
+    else .some (Elab.structureTermIdent it.name)
+
+partial def Elab.defMatchCols (moved : List Elab.DefMatchItem)
+    (scrutNames : List String) (pats : List Elab.Stx) (rhs : Elab.Stx) :
+    Option (List Elab.Stx) :=
+  match moved with
+  | .nil => .some .nil
+  | .cons it rest =>
+    match Elab.defMatchColFor it scrutNames pats rhs with
+    | .none => .none
+    | .some c =>
+      match Elab.defMatchCols rest scrutNames pats rhs with
+      | .none => .none
+      | .some cs => .some (.cons c cs)
+
+partial def Elab.defMatchJoinComma : List Elab.Stx → List Elab.Stx
+  | .nil => .nil
+  | .cons c .nil => .cons c .nil
+  | .cons c rest =>
+    .cons c (.cons (.atom 0 0 ",") (Elab.defMatchJoinComma rest))
+
+partial def Elab.defMatchAltsGo (moved : List Elab.DefMatchItem)
+    (scrutNames : List String) (alts : List Elab.Stx) :
+    Option (List Elab.Stx) :=
+  match alts with
+  | .nil => .some .nil
+  | .cons a rest =>
+    if !(Elab.Stx.isOfKind a "match.alt") then .none
+    else
+      let ps := Elab.defEqnsFilterAtoms (Elab.Stx.args (Elab.Stx.arg a 1));
+      if !(Nat.beq (List.length ps) (List.length scrutNames)) then .none
+      else
+        let rhs := Elab.Stx.arg a 3;
+        match Elab.defMatchCols moved scrutNames ps rhs with
+        | .none => .none
+        | .some cols =>
+          let alt := Elab.Stx.mkNode "match.alt" [
+            Elab.Stx.arg a 0,
+            Elab.Stx.mkNode "null" (Elab.defMatchJoinComma cols),
+            Elab.Stx.arg a 2,
+            rhs];
+          match Elab.defMatchAltsGo moved scrutNames rest with
+          | .none => .none
+          | .some rs => .some (.cons alt rs)
+
+def Elab.defMatchToEqnsStx (name : String) (cmd : Elab.Stx) :
+    Option Elab.Stx :=
+  let tyStx := Elab.Stx.arg (Elab.Stx.arg cmd 4) 1;
+  if Elab.Stx.isMissing tyStx then .none
+  else match Elab.defMatchBinderItems (Elab.Stx.args (Elab.Stx.arg cmd 3)) with
+  | .none => .none
+  | .some items =>
+    match Elab.defMatchFunBindersGo (Elab.Stx.arg cmd 6) .nil with
+    | .none => .none
+    | .some pair =>
+      let funNames := pair.1;
+      let body := pair.2;
+      if !(Elab.Stx.isOfKind body "term.match") then .none
+      else
+        let nDef := List.length items;
+        let itemsAll := List.append items
+          (Text.List.map (fun n => Elab.DefMatchItem.mk n .none .true) funNames);
+        let scruts := Elab.defEqnsFilterAtoms (Elab.Stx.args (Elab.Stx.arg body 1));
+        match Elab.defMatchScrutNames scruts .nil with
+        | .none => .none
+        | .some scrutNames =>
+          if !(Elab.defMatchNamesUnique .nil scrutNames) then .none
+          else if !(Text.List.all (fun x =>
+              Bool.and !(Text.String.eq x "_")
+                (Nat.beq (Elab.defMatchCountName x itemsAll) 1)) scrutNames) then .none
+          else match Elab.defMatchItemIndex scrutNames itemsAll 0 with
+          | .none => .none
+          | .some i0 =>
+            let moved := Elab.defMatchDropItems i0 itemsAll;
+            let movedDef := Elab.defMatchTakeItems (Nat.sub nDef i0) moved;
+            let keptCount := if Nat.lt i0 nDef then i0 else nDef;
+            let keptItems := Elab.defMatchTakeItems keptCount itemsAll;
+            let movedOk := Text.List.all (fun it => it.explicitTyped) moved;
+            if !movedOk then .none
+            else
+              let keptBinders := Elab.defMatchKeptBinders keptItems;
+              let ty := Elab.defMatchBuildTy movedDef tyStx;
+              let alts := Elab.Stx.args (Elab.Stx.arg body 3);
+              match Elab.defMatchAltsGo moved scrutNames alts with
+              | .none => .none
+              | .some newAlts =>
+                .some (Elab.Stx.mkNode "command.defEqns" [
+                  Elab.Stx.arg cmd 0,
+                  Elab.Stx.arg cmd 1,
+                  Elab.Stx.arg cmd 2,
+                  Elab.Stx.mkNode "null" keptBinders,
+                  Elab.Stx.mkNode "null" [.atom 0 0 ":", ty],
+                  Elab.Stx.mkNode "null" newAlts])
+
 partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
   if Elab.Stx.isOfKind stx "command.defEqns" then
     let synth := Elab.Stx.mkNode "command.mutual" [
@@ -11290,12 +11543,14 @@ partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
           let bodyRec := Bool.or (Elab.stxMentionsRef d.name v)
             (Elab.stxMentionsRef fullName v);
           if !bodyRec then .pure .false
-          else
-            let synth := Elab.Stx.mkNode "command.mutual" [
-              .atom 0 0 "mutual",
-              Elab.Stx.mkNode "null" (.cons stx .nil),
-              .atom 0 0 "end"];
-            Elab.elabSimpleMutualPartial .true synth)
+          else match Elab.defMatchToEqnsStx d.name stx with
+            | .some eqns => Elab.elabSimpleRecursiveDef eqns
+            | .none =>
+              let synth := Elab.Stx.mkNode "command.mutual" [
+                .atom 0 0 "mutual",
+                Elab.Stx.mkNode "null" (.cons stx .nil),
+                .atom 0 0 "end"];
+              Elab.elabSimpleMutualPartial .true synth)
   else .pure .false
 
 structure Elab.CoindFieldPlan where
