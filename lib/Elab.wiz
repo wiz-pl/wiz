@@ -10054,6 +10054,13 @@ partial def Elab.singlePatCtorShaped (s : Elab.Stx) : Bool :=
     Elab.Stx.isOfKind (Elab.Stx.arg s 0) "term.dotIdent"
   else .false
 
+partial def Elab.singlePatPlainVar (s : Elab.Stx) : Bool :=
+  if Elab.Stx.isOfKind s "term.paren" then
+    Elab.singlePatPlainVar (Elab.Stx.arg s 1)
+  else if Bool.or (Elab.Stx.isOfKind s "term.ident")
+      (Elab.Stx.isOfKind s "term.hole") then .true
+  else .false
+
 partial def Elab.singleCtorPosGo (pats : List Elab.Stx) (i : Nat) : Option Nat :=
   match pats with
   | .nil => .none
@@ -10069,25 +10076,43 @@ partial def Elab.singleFirstAltPats (alts : List Elab.Stx) : Option (List Elab.S
       .some (Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg alt 1)))
     else .none
 
+def Elab.singleAllVarsBranch (alts : List Elab.Stx) : Bool :=
+  match Elab.singleFirstAltPats alts with
+  | .some pats =>
+    Bool.and (!(Text.List.isEmpty pats))
+      (Text.List.all Elab.singlePatPlainVar pats)
+  | .none => .false
+
 def Elab.singleCtorPosOfAlts (alts : List Elab.Stx) : Option Nat :=
   match Elab.singleFirstAltPats alts with
-  | .some pats => Elab.singleCtorPosGo pats 0
+  | .some pats =>
+    match Elab.singleCtorPosGo pats 0 with
+    | .some pos => .some pos
+    | .none =>
+      if Bool.and (!(Text.List.isEmpty pats))
+          (Text.List.all Elab.singlePatPlainVar pats) then .some 0
+      else .none
   | .none => .none
 
-partial def Elab.singlePatVarsAtGo (pos : Nat) (pats : List Elab.Stx) :
-    Option (List String × List String) :=
+partial def Elab.singlePatVarsAtGo (includeNonCtor : Bool) (pos : Nat)
+    (pats : List Elab.Stx) : Option (List String × List String) :=
   match pats with
   | .nil => .none
   | .cons p rest =>
     match Elab.singlePatVars p with
     | .none => .none
     | .some pv =>
+      let shaped := Elab.singlePatCtorShaped p;
+      let chosenFields : List String := if shaped then pv.1 else .nil;
       if Nat.beq pos 0 then
         match Elab.singlePatVarsList rest with
         | .none => .none
-        | .some rv => .some (pv.1, List.append pv.1 rv.1)
+        | .some rv =>
+          let chosenAll : List String := if shaped then pv.1
+            else if includeNonCtor then pv.1 else (.nil : List String);
+          .some (chosenFields, List.append chosenAll rv.1)
       else
-        match Elab.singlePatVarsAtGo (Nat.pred pos) rest with
+        match Elab.singlePatVarsAtGo includeNonCtor (Nat.pred pos) rest with
         | .none => .none
         | .some r => .some (r.1, List.append pv.1 r.2)
 
@@ -10285,7 +10310,7 @@ partial def Elab.singleChangedAlts (target : String)
   | .cons alt rest =>
     let pats := Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg alt 1));
     let fields : List String :=
-      match Elab.singlePatVarsAtGo pos pats with
+      match Elab.singlePatVarsAtGo .false pos pats with
       | .some pv => pv.1
       | .none => .nil;
     let rhs := Elab.Stx.arg alt 3;
@@ -10625,7 +10650,7 @@ partial def Elab.singleRewriteAlts (raw full : String)
     if Elab.Stx.isOfKind alt "match.alt" then
       let pats := Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg alt 1));
       let newFields : List String :=
-        match Elab.singlePatVarsAtGo info.pos pats with
+        match Elab.singlePatVarsAtGo .false info.pos pats with
         | .some pv => List.append fields pv.1
         | .none => fields;
       let rhs := Elab.singleRewriteExpr raw full info newFields
@@ -10770,9 +10795,9 @@ partial def Elab.singleRecCheckList (target : String) (fields : List String)
       | other => .pure other)
 
 partial def Elab.singleRecCheckAlts (target : String) (nCols : Nat) (pos : Nat)
-    (params : List (String × Bool)) (colExplicit : List Bool)
-    (changed : List (String × Nat)) (alts : List Elab.Stx) :
-    Elab.HostM Elab.MutualCheck :=
+    (includeNonCtor : Bool) (params : List (String × Bool))
+    (colExplicit : List Bool) (changed : List (String × Nat))
+    (alts : List Elab.Stx) : Elab.HostM Elab.MutualCheck :=
   match alts with
   | .nil => .pure .ok
   | .cons alt rest =>
@@ -10780,21 +10805,23 @@ partial def Elab.singleRecCheckAlts (target : String) (nCols : Nat) (pos : Nat)
     else
       let pats := Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg alt 1));
       let rhs := Elab.Stx.arg alt 3;
-      match Elab.singlePatVarsAtGo pos pats with
+      match Elab.singlePatVarsAtGo includeNonCtor pos pats with
       | .none => .pure .notApplicable
       | .some pv =>
         Elab.HostM.bind
           (Elab.singleRecCheckExpr target pv.1 pv.2 nCols pos params colExplicit
             changed rhs) (fun r =>
           match r with
-          | .ok => Elab.singleRecCheckAlts target nCols pos params colExplicit changed rest
+          | .ok => Elab.singleRecCheckAlts target nCols pos includeNonCtor
+              params colExplicit changed rest
           | other => .pure other)
 
 partial def Elab.singleRecCheckMember (target : String) (nCols : Nat) (pos : Nat)
     (params : List (String × Bool)) (colExplicit : List Bool)
     (changed : List (String × Nat)) (d : Elab.Stx) : Elab.HostM Elab.MutualCheck :=
-  Elab.singleRecCheckAlts target nCols pos params colExplicit changed
-    (Elab.Stx.args (Elab.Stx.arg d 5))
+  let alts := Elab.Stx.args (Elab.Stx.arg d 5);
+  Elab.singleRecCheckAlts target nCols pos (Elab.singleAllVarsBranch alts)
+    params colExplicit changed alts
 end
 
 mutual
