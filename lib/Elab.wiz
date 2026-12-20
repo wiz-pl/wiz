@@ -13402,7 +13402,14 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
           (List.length memberStxs)) then .pure .false
       else Elab.elabSimpleMutualMixed memberStxs
     else if !(Text.List.all (fun d => Elab.Stx.isOfKind d "command.inductive") memberStxs) then
-      .pure .false
+      if Bool.and !(Text.List.any (fun d =>
+            Bool.or (Elab.Stx.isOfKind d "command.import")
+              (Elab.Stx.isOfKind d "command.openImport")) memberStxs)
+          (Text.List.any (fun d =>
+            Bool.or (Elab.Stx.isOfKind d "command.inductive")
+              (Elab.Stx.isOfKind d "command.axiom")) memberStxs) then
+        Elab.reportErrorHandled "only definitions can be partial"
+      else .pure .false
     else match Elab.mutualParseMembers 0 memberStxs with
     | .none => .pure .false
     | .some members =>
