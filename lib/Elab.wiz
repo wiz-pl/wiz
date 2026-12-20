@@ -9964,11 +9964,33 @@ partial def Elab.singlePatVarsList (ps : List Elab.Stx) :
       | .some rv => .some (List.append pv.1 rv.1, List.append pv.2 rv.2)
 end
 
+/-- Split a recursive call's arguments into its structural argument and the rest,
+when the leading explicit parameters are passed unchanged by name. -/
+partial def Elab.singleSplitCallArgs (paramNames : List String) (args : List Elab.Stx) :
+    Option (Elab.Stx × List Elab.Stx) :=
+  match paramNames with
+  | .nil =>
+    match args with
+    | .cons a rest => .some (a, rest)
+    | .nil => .none
+  | .cons p rest =>
+    match args with
+    | .cons a restArgs =>
+      let ok : Bool :=
+        if Elab.Stx.isOfKind a "term.ident" then
+          match Elab.Stx.identNameOpt (Elab.Stx.arg a 0) with
+          | .some n => Text.String.eq n p
+          | .none => .false
+        else .false;
+      if ok then Elab.singleSplitCallArgs rest restArgs else .none
+    | .nil => .none
+
 mutual
 /-- Check one expression of a single recursive definition for the initial host
 structural-recursion diagnostics. -/
 partial def Elab.singleRecCheckExpr (target : String) (fields : List String)
-    (allVars : List String) (s : Elab.Stx) : Elab.HostM Elab.MutualCheck :=
+    (allVars : List String) (paramNames : List String) (s : Elab.Stx) :
+    Elab.HostM Elab.MutualCheck :=
   if Elab.Stx.isOfKind s "term.ident" then
     match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
     | .some n =>
@@ -9995,18 +10017,20 @@ partial def Elab.singleRecCheckExpr (target : String) (fields : List String)
         | .some n => Text.String.eq n target
         | .none => .false;
       if isTarget then .pure .notApplicable
-      else Elab.singleRecCheckList target fields allVars (Elab.Stx.args s)
+      else Elab.singleRecCheckList target fields allVars paramNames (Elab.Stx.args s)
     else match headTarget with
     | .some _ =>
-      match args with
-      | .nil => .pure .notApplicable
-      | .cons a0 restArgs =>
+      match Elab.singleSplitCallArgs paramNames args with
+      | .none => .pure .notApplicable
+      | .some pair =>
+        let a0 := pair.1;
+        let restArgs := pair.2;
         let a := if Elab.Stx.isOfKind a0 "term.paren" then Elab.Stx.arg a0 1 else a0;
         if Elab.Stx.isOfKind a "term.ident" then
           match Elab.Stx.identNameOpt (Elab.Stx.arg a 0) with
           | .some y =>
             if Text.List.any (fun f => Text.String.eq f y) fields then
-              Elab.singleRecCheckList target fields allVars restArgs
+              Elab.singleRecCheckList target fields allVars paramNames restArgs
             else if Text.List.any (fun f => Text.String.eq f y) allVars then
               .pure (.failed (Elab.singleRecArgMsg target a ", which is not structurally smaller"))
             else
@@ -10025,10 +10049,10 @@ partial def Elab.singleRecCheckExpr (target : String) (fields : List String)
           | .some y =>
             if Text.List.any (fun f => Text.String.eq f y) fields then
               Elab.HostM.bind
-                (Elab.singleRecCheckList target fields allVars
+                (Elab.singleRecCheckList target fields allVars paramNames
                   (Elab.Stx.args (Elab.Stx.arg a 1))) (fun r =>
                 match r with
-                | .ok => Elab.singleRecCheckList target fields allVars restArgs
+                | .ok => Elab.singleRecCheckList target fields allVars paramNames restArgs
                 | other => .pure other)
             else if Text.List.any (fun f => Text.String.eq f y) allVars then
               .pure (.failed (Elab.singleRecArgMsg target a ", which is not structurally smaller"))
@@ -10036,21 +10060,21 @@ partial def Elab.singleRecCheckExpr (target : String) (fields : List String)
               .pure (.failed (Elab.singleRecArgMsg target a ", which is not a recursive field"))
           | .none =>
             .pure (.failed (Elab.singleRecMustVarMsg target a))
-    | .none => Elab.singleRecCheckList target fields allVars (Elab.Stx.args s)
-  else Elab.singleRecCheckList target fields allVars (Elab.Stx.args s)
+    | .none => Elab.singleRecCheckList target fields allVars paramNames (Elab.Stx.args s)
+  else Elab.singleRecCheckList target fields allVars paramNames (Elab.Stx.args s)
 
 partial def Elab.singleRecCheckList (target : String) (fields : List String)
-    (allVars : List String) (cs : List Elab.Stx) : Elab.HostM Elab.MutualCheck :=
+    (allVars paramNames : List String) (cs : List Elab.Stx) : Elab.HostM Elab.MutualCheck :=
   match cs with
   | .nil => .pure .ok
   | .cons c rest =>
-    Elab.HostM.bind (Elab.singleRecCheckExpr target fields allVars c) (fun r =>
+    Elab.HostM.bind (Elab.singleRecCheckExpr target fields allVars paramNames c) (fun r =>
       match r with
-      | .ok => Elab.singleRecCheckList target fields allVars rest
+      | .ok => Elab.singleRecCheckList target fields allVars paramNames rest
       | other => .pure other)
 
-partial def Elab.singleRecCheckAlts (target : String) (alts : List Elab.Stx) :
-    Elab.HostM Elab.MutualCheck :=
+partial def Elab.singleRecCheckAlts (target : String) (paramNames : List String)
+    (alts : List Elab.Stx) : Elab.HostM Elab.MutualCheck :=
   match alts with
   | .nil => .pure .ok
   | .cons alt rest =>
@@ -10069,14 +10093,14 @@ partial def Elab.singleRecCheckAlts (target : String) (alts : List Elab.Stx) :
           | .some ov =>
             let allVars := List.append p0v.1 ov.1;
             Elab.HostM.bind
-              (Elab.singleRecCheckExpr target p0v.1 allVars rhs) (fun r =>
+              (Elab.singleRecCheckExpr target p0v.1 allVars paramNames rhs) (fun r =>
               match r with
-              | .ok => Elab.singleRecCheckAlts target rest
+              | .ok => Elab.singleRecCheckAlts target paramNames rest
               | other => .pure other)
 
-partial def Elab.singleRecCheckMember (target : String) (d : Elab.Stx) :
-    Elab.HostM Elab.MutualCheck :=
-  Elab.singleRecCheckAlts target (Elab.Stx.args (Elab.Stx.arg d 5))
+partial def Elab.singleRecCheckMember (target : String) (paramNames : List String)
+    (d : Elab.Stx) : Elab.HostM Elab.MutualCheck :=
+  Elab.singleRecCheckAlts target paramNames (Elab.Stx.args (Elab.Stx.arg d 5))
 end
 
 mutual
@@ -10146,11 +10170,20 @@ partial def Elab.singleRecursionFailureMsg
         Elab.HostM.bind (Elab.singleAtCheckMember i.1 params d) (fun r =>
           match r with
           | .failed msg => .pure (.some msg)
-          | _ => .pure .none)
+          | _ =>
+            if Text.List.all (fun p => p.2) params then
+              let names := Text.List.map (fun p => p.1) params;
+              Elab.HostM.bind (Elab.mutualFirstPatCtorOk members) (fun ok =>
+                if !ok then .pure .none
+                else Elab.HostM.bind (Elab.singleRecCheckMember i.1 names d) (fun rr =>
+                  match rr with
+                  | .failed msg => .pure (.some msg)
+                  | _ => .pure .none))
+            else .pure .none)
       else
         Elab.HostM.bind (Elab.mutualFirstPatCtorOk members) (fun ok =>
           if !ok then .pure .none
-          else Elab.HostM.bind (Elab.singleRecCheckMember i.1 d) (fun r =>
+          else Elab.HostM.bind (Elab.singleRecCheckMember i.1 .nil d) (fun r =>
             match r with
             | .failed msg => .pure (.some msg)
             | _ => .pure .none))
