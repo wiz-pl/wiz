@@ -15307,6 +15307,66 @@ def checkWizMutualMixedFailureState : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mixed mutual failure reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mixed mutual failure reader returned {v.tag?}")
 
+/-- Wiz reports partial-definition duplicate and missing-type diagnostics with
+the host's precedence, including bodies/default witnesses that otherwise fall back. -/
+def checkWizPartialDefDiagnosticPrecedence : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.p : Nat := 1\n" ++
+    "def reader (c1 c2 c3 c4 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  a ← Elab.lookupOp \"Probe.q\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.r\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => Elab.HostM.pure 0\n" ++
+    "  | .none => match b with\n" ++
+    "    | .some _ => Elab.HostM.pure 0\n" ++
+    "    | .none => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial diagnostic source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "partial def Probe.p := 1"
+  let c2 ← parse "partial def Probe.q := native_refl"
+  let c3 ← parse "partial def Probe.r := 1"
+  let c4 ← parse "partial (default := Probe.p) def Probe.p : Nat := 1"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4)] =>
+        checkEq "'Probe.p' has already been declared" m1
+        checkEq "a partial definition needs a type" m2
+        checkEq "a partial definition needs a type" m3
+        checkEq "'Probe.p' has already been declared" m4
+      | msgs => throw (IO.userError s!"unexpected partial diagnostic messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz partial diagnostic reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial diagnostic reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16030,7 +16090,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports structure field order and type diagnostics", run := fun _ => checkWizStructureFieldOrderAndTypeDiagnostics },
     { name := "(command state) Wiz reports inferred recursive definition diagnostics", run := fun _ => checkWizInferredRecursiveDefDiagnostics },
     { name := "(command state) Wiz matches mutual inductive generated-command cascades", run := fun _ => checkWizMutualGeneratedCommandCascades },
-    { name := "(command state) Wiz matches mixed mutual failure rollback state", run := fun _ => checkWizMutualMixedFailureState }
+    { name := "(command state) Wiz matches mixed mutual failure rollback state", run := fun _ => checkWizMutualMixedFailureState },
+    { name := "(command state) Wiz reports partial definition diagnostic precedence", run := fun _ => checkWizPartialDefDiagnosticPrecedence }
   ]
 
 builtin_initialize registerGroup tacticGroup

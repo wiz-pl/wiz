@@ -6259,26 +6259,26 @@ def Elab.elabSimplePartialOfDef (cmd inner : Elab.Stx) : Elab.HostM Bool :=
     let autoWitness := Elab.Stx.isMissing wStx;
     let valStxOpt := d.valStx;
     Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
-      match valStxOpt with
-      | .none => .pure .false
-      | .some vStx =>
-        let wFallback := if autoWitness then Bool.false
-          else Bool.or (Elab.Stx.isOfKind wStx "term.nativeRefl")
-            (Bool.or (Elab.stxMentionsIdent d.name wStx)
-              (Elab.stxMentionsIdent fullName wStx));
-        let bodyNative := Elab.Stx.isOfKind vStx "term.nativeRefl";
-        let bodyRec := Bool.or (Elab.stxMentionsIdent d.name vStx)
-          (Elab.stxMentionsIdent fullName vStx);
-        if Bool.or wFallback bodyNative then .pure .false
-        else if Elab.Stx.isMissing d.tyStx then
-          Elab.reportErrorHandled "a partial definition needs a type"
-        else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
-          match existing with
-          | .some _ =>
-            Elab.reportErrorHandled
-              (String.append "'" (String.append fullName "' has already been declared"))
-          | .none =>
-            Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+      Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+        match existing with
+        | .some _ =>
+          Elab.reportErrorHandled
+            (String.append "'" (String.append fullName "' has already been declared"))
+        | .none =>
+          if Elab.Stx.isMissing d.tyStx then
+            Elab.reportErrorHandled "a partial definition needs a type"
+          else match valStxOpt with
+          | .none => .pure .false
+          | .some vStx =>
+            let wFallback := if autoWitness then Bool.false
+              else Bool.or (Elab.Stx.isOfKind wStx "term.nativeRefl")
+                (Bool.or (Elab.stxMentionsIdent d.name wStx)
+                  (Elab.stxMentionsIdent fullName wStx));
+            let bodyNative := Elab.Stx.isOfKind vStx "term.nativeRefl";
+            let bodyRec := Bool.or (Elab.stxMentionsIdent d.name vStx)
+              (Elab.stxMentionsIdent fullName vStx);
+            if Bool.or wFallback bodyNative then .pure .false
+            else Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
               Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
                 let typeStx := Elab.wrapBindersForall d.binders d.tyStx;
                 let bodyStx := Elab.wrapBindersFun d.binders vStx;
