@@ -13393,6 +13393,69 @@ def checkWizSignatureUniverseLevelDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz signature level diagnostic reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz signature level diagnostic reader returned {v.tag?}")
 
+/-- Wiz reports invalid quantity literals on declaration parameters and fields for
+structures, classes, inductives and coinductives itself. -/
+def checkWizDeclarationQuantityDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz declaration quantity source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "structure Probe.SQ where\n  2 x : Nat"
+  let c2 ← parse "class Probe.KQ where\n  2 x : Nat"
+  let c3 ← parse "inductive Probe.IQ where\n  | mk (2 x : Nat)"
+  let c4 ← parse "coinductive Probe.CQ where\n  2 x : Nat"
+  let c5 ← parse "structure Probe.SP (2 x : Nat) where\n  y : Nat"
+  let c6 ← parse "inductive Probe.IP (2 x : Nat) where\n  | mk"
+  let c7 ← parse "coinductive Probe.CP (2 x : Nat) where\n  y : Nat"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6, c7] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4),
+         ("error", m5), ("error", m6), ("error", m7)] =>
+        checkEq "'2' is not a quantity of this rig" m1
+        checkEq "'2' is not a quantity of this rig" m2
+        checkEq "'2' is not a quantity of this rig" m3
+        checkEq "'2' is not a quantity of this rig" m4
+        checkEq "'2' is not a quantity of this rig" m5
+        checkEq "'2' is not a quantity of this rig" m6
+        checkEq "'2' is not a quantity of this rig" m7
+      | msgs => throw (IO.userError s!"unexpected declaration quantity messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz declaration quantity reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz declaration quantity reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -14080,7 +14143,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports partial non-definition diagnostics", run := fun _ => checkWizPartialNonDefinitionDiagnostics },
     { name := "(command state) Wiz reports mutual non-definition diagnostics", run := fun _ => checkWizMutualNonDefinitionDiagnostics },
     { name := "(command state) Wiz handles coinductive field quantities", run := fun _ => checkWizCoinductiveFieldQuantities },
-    { name := "(command state) Wiz reports signature universe level diagnostics", run := fun _ => checkWizSignatureUniverseLevelDiagnostics }
+    { name := "(command state) Wiz reports signature universe level diagnostics", run := fun _ => checkWizSignatureUniverseLevelDiagnostics },
+    { name := "(command state) Wiz reports declaration quantity diagnostics", run := fun _ => checkWizDeclarationQuantityDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup

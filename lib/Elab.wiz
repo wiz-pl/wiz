@@ -5609,6 +5609,51 @@ def Elab.declBinderNamesList (b : Elab.Stx) : List String :=
   | .some ns => Elab.Stx.identNamesList ns
   | .none => .nil
 
+/-- Check a binder/field quantity slot for a literal outside this rig's quantities. -/
+def Elab.declQtySlotError (slot : Elab.Stx) : Option String :=
+  if Elab.Stx.noArgs slot then .none
+  else
+    let q := if Elab.Stx.isOfKind slot "null" then
+        match Elab.Stx.args slot with
+        | .cons x .nil => x
+        | _ => slot
+      else slot;
+    if !(Elab.Stx.isOfKind q "quantity") then .none
+    else match Elab.Stx.args q with
+      | .cons lit .nil =>
+        match Elab.Stx.textValueOpt lit with
+        | .some v =>
+          if Bool.or (Text.String.eq v "0")
+              (Bool.or (Text.String.eq v "1") (Text.String.eq v "ω")) then .none
+          else .some (String.append "'" (String.append v
+            "' is not a quantity of this rig"))
+        | .none => .none
+      | _ => .none
+
+partial def Elab.declBindersQtyError (bs : List Elab.Stx) : Option String :=
+  match bs with
+  | .nil => .none
+  | .cons b rest =>
+    match Elab.declQtySlotError (Elab.Stx.arg b 1) with
+    | .some e => .some e
+    | .none => Elab.declBindersQtyError rest
+
+partial def Elab.declFieldsQtyError (fs : List Elab.Stx) : Option String :=
+  match fs with
+  | .nil => .none
+  | .cons f rest =>
+    match Elab.declQtySlotError (Elab.Stx.arg f 1) with
+    | .some e => .some e
+    | .none => Elab.declFieldsQtyError rest
+
+partial def Elab.declCtorsQtyError (cs : List Elab.Stx) : Option String :=
+  match cs with
+  | .nil => .none
+  | .cons c rest =>
+    match Elab.declBindersQtyError (Elab.Stx.args (Elab.Stx.arg c 3)) with
+    | .some e => .some e
+    | .none => Elab.declCtorsQtyError rest
+
 /-- The type syntax of a declaration binder (explicit, implicit or instance-implicit). -/
 def Elab.declBinderTypeStx (b : Elab.Stx) : Option Elab.Stx :=
   if Bool.or (Elab.Stx.isOfKind b "binder.explicit")
@@ -11673,6 +11718,13 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       let fields := Text.List.map (Elab.partialSubstMap renStx)
         (Elab.Stx.args (Elab.Stx.arg cmd 6));
       let privFields := Elab.structurePrivateFieldNames fields;
+      let qtyErr : Option String :=
+        match Elab.declBindersQtyError (Elab.Stx.args (Elab.Stx.arg cmd 3)) with
+        | .some e => .some e
+        | .none => Elab.declFieldsQtyError fields;
+      match qtyErr with
+      | .some msg => Elab.reportErrorHandled msg
+      | .none =>
       match Elab.fieldDuplicateName fields .nil with
       | .some fname =>
         Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
@@ -12938,6 +12990,13 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         else Elab.derivingIdentsList
           (Elab.Stx.args (Elab.Stx.arg derivNode 1));
       let levels := Elab.structureUnivLevels univ;
+      let qtyErr : Option String :=
+        match Elab.declBindersQtyError (Elab.Stx.args (Elab.Stx.arg cmd 3)) with
+        | .some e => .some e
+        | .none => Elab.declCtorsQtyError (Elab.Stx.args (Elab.Stx.arg cmd 6));
+      match qtyErr with
+      | .some msg => Elab.reportErrorHandled msg
+      | .none =>
       let sigM : Elab.HostM (Option (Elab.Result Elab.Stx)) :=
         if Elab.Stx.noArgs sigNode then
           Elab.inductiveInferSignature rawName binders ctorNodes levels
@@ -13566,11 +13625,18 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
          | _ => .false);
       let sigGivenOk := Bool.and sigGiven
         (Bool.or (Elab.Stx.isOfKind sigTy "term.type") sigSortOk);
+      let fieldQtyErr : Option String :=
+        match Elab.declBindersQtyError (Elab.Stx.args bindersNode) with
+        | .some e => .some e
+        | .none => Elab.declFieldsQtyError fields;
       if Bool.and isClass anyPrivate then
         Elab.reportErrorHandled "a class's methods can't be private (make the class private instead)"
       else if !ctorOk then
         Elab.reportErrorHandled "a structure's constructor is `mk` (only `private mk ::` can be written)"
-      else if sigGiven && !sigGivenOk then
+      else match fieldQtyErr with
+      | .some msg => Elab.reportErrorHandled msg
+      | .none =>
+      if sigGiven && !sigGivenOk then
         match Elab.typeSigEndPropOpt sigTy with
         | .some .true => Elab.reportErrorHandled
             "a structure must be in Type u, not Prop"
