@@ -4319,7 +4319,11 @@ def Elab.elabSimplePlot (cmd : Elab.Stx) : Elab.HostM Bool :=
                     | .ok text =>
                       Elab.HostM.bind (Elab.reportOp .info text) (fun _ => .pure .true)
                     | .error msg =>
-                      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))))))
+                      let msg' := if Text.String.eq msg
+                          "cannot run this: the Repr instance's result is not a string"
+                        then "#plot: the value is not a string (expected a Plot.Chart)"
+                        else msg;
+                      Elab.HostM.bind (Elab.reportOp .error msg') (fun _ => .pure .true))))))
 
 /-- A `link_lib` name is nonempty, does not start with `-`, and has no whitespace. -/
 def Elab.validLinkLibrary (lib : String) : Bool :=

@@ -14942,6 +14942,47 @@ def checkWizMutualMissingTypeDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mutual missing type reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mutual missing type reader returned {v.tag?}")
 
+/-- Wiz reports a non-string `#plot` widget result with the host diagnostic. -/
+def checkWizPlotNonStringDiagnostic : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Plot.widget (x : Nat) : Nat := 1\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz plot non-string source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let text := "#plot 1"
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) cmd
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", msg)] =>
+        checkEq "#plot: the value is not a string (expected a Plot.Chart)" msg
+      | msgs => throw (IO.userError s!"unexpected plot non-string messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz plot non-string reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz plot non-string reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -15658,7 +15699,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports inductive generated recursor conflicts", run := fun _ => checkWizInductiveRecursorConflicts },
     { name := "(command state) Wiz reports inductive recursive target diagnostics", run := fun _ => checkWizInductiveRecursiveTargetDiagnostics },
     { name := "(command state) Wiz reports mutual inductive result mismatch diagnostics", run := fun _ => checkWizMutualInductiveResultMismatch },
-    { name := "(command state) Wiz reports mutual missing-type diagnostics", run := fun _ => checkWizMutualMissingTypeDiagnostics }
+    { name := "(command state) Wiz reports mutual missing-type diagnostics", run := fun _ => checkWizMutualMissingTypeDiagnostics },
+    { name := "(command state) Wiz reports #plot non-string diagnostics", run := fun _ => checkWizPlotNonStringDiagnostic }
   ]
 
 builtin_initialize registerGroup tacticGroup
