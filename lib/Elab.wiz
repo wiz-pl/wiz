@@ -11189,11 +11189,36 @@ partial def Elab.mutualDuplicateDiag (members : List Elab.Stx) :
     Elab.HostM (Option String) :=
   Elab.mutualDuplicateDiagGo members .nil
 
+partial def Elab.mutualMissingTypeGo (members : List Elab.Stx) :
+    Option Bool :=
+  match members with
+  | .nil => .some .false
+  | .cons m rest =>
+    let defStx : Option Elab.Stx :=
+      if Elab.Stx.isOfKind m "command.partial" then
+        let inner := Elab.Stx.arg m 2;
+        if Bool.or (Elab.Stx.isOfKind inner "command.def")
+            (Elab.Stx.isOfKind inner "command.defEqns") then .some inner
+        else .none
+      else if Bool.or (Elab.Stx.isOfKind m "command.def")
+          (Elab.Stx.isOfKind m "command.defEqns") then .some m
+      else .none;
+    match defStx with
+    | .none => .none
+    | .some d =>
+      let missing := Elab.Stx.isMissing (Elab.Stx.arg (Elab.Stx.arg d 4) 1);
+      match Elab.mutualMissingTypeGo rest with
+      | .none => .none
+      | .some r => .some (Bool.or missing r)
+
 partial def Elab.elabSimpleMutualPartialCore (isSingle : Bool) (cmd : Elab.Stx) :
     Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.mutual") then .pure .false
   else
     let memberStxs := Elab.Stx.args (Elab.Stx.arg cmd 1);
+    match Elab.mutualMissingTypeGo memberStxs with
+    | .some .true => Elab.reportErrorHandled "a partial definition needs a type"
+    | _ =>
     let plain := Elab.mutualPlainMembers memberStxs;
     let possible := if Text.List.isEmpty plain then .false
       else Elab.mutualPlainApplicable plain;
