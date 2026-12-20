@@ -10898,6 +10898,71 @@ partial def Elab.typeSigFallbackDiagnostic (binders : List Elab.Stx)
               | .none => Elab.reportErrorHandled
                   "the type of an inductive must be a sequence of arrows ending in Type u or Prop"))))
 
+/-- Elaborate declaration parameter binders one by one, returning the first
+type-elaboration error message (if any). -/
+partial def Elab.structureParamCtxErrorGo (binders : List Elab.Stx) (ctx : Elab.Ctx) :
+    Elab.HostM (Option String) :=
+  match binders with
+  | .nil => .pure .none
+  | .cons b rest =>
+    match Elab.declBinderTypeStx b with
+    | .none => .pure .none
+    | .some tyStx =>
+      let names := Elab.declBinderNamesList b;
+      Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun tr =>
+        match tr with
+        | .error msg => .pure (.some msg)
+        | .ok ty =>
+          Elab.HostM.bind (Elab.structureBindNames ctx names ty) (fun cOpt =>
+            match cOpt with
+            | .none => .pure .none
+            | .some ctx1 => Elab.structureParamCtxErrorGo rest ctx1))
+
+partial def Elab.structureParamCtxErrorDiag (binders : List Elab.Stx)
+    (levels : List String) : Elab.HostM Bool :=
+  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+    Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
+      Elab.HostM.bind (Elab.structureParamCtxErrorGo binders ctxL) (fun mo =>
+        match mo with
+        | .some msg =>
+          Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+        | .none => .pure .false)))
+
+/-- Elaborate inductive index binders, returning the first type-elaboration error
+message (if any). -/
+partial def Elab.inductiveIndexBindersErrorGo (ctx : Elab.Ctx)
+    (binders : List Elab.Stx) : Elab.HostM (Option String) :=
+  match binders with
+  | .nil => .pure .none
+  | .cons b rest =>
+    match Elab.declBinderTypeStx b with
+    | .none => .pure .none
+    | .some tyStx =>
+      let names := Elab.declBinderNamesList b;
+      Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun tr =>
+        match tr with
+        | .error msg => .pure (.some msg)
+        | .ok ty =>
+          Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
+            let ok := match lo with
+              | .some .zero => Bool.true
+              | .some (.succ _) => Bool.true
+              | _ => Bool.false;
+            if ok then
+              Elab.HostM.bind (Elab.structureBindNames ctx names ty) (fun cOpt =>
+                match cOpt with
+                | .none => .pure .none
+                | .some ctx1 => Elab.inductiveIndexBindersErrorGo ctx1 rest)
+            else .pure .none))
+
+partial def Elab.inductiveIndexBindersErrorDiag (ctx : Elab.Ctx)
+    (binders : List Elab.Stx) : Elab.HostM Bool :=
+  Elab.HostM.bind (Elab.inductiveIndexBindersErrorGo ctx binders) (fun mo =>
+    match mo with
+    | .some msg =>
+      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+    | .none => .pure .false)
+
 partial def Elab.fieldDuplicateName (fields : List Elab.Stx) (seen : List String) :
     Option String :=
   match fields with
@@ -11011,7 +11076,7 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                         Elab.HostM.bind (Elab.structureParamCtxGo binders ctxL)
                           (fun pctxOpt =>
                           match pctxOpt with
-                          | .none => .pure .false
+                          | .none => Elab.structureParamCtxErrorDiag binders levels
                           | .some pctx =>
                             Elab.HostM.bind (Elab.checkTypeResultOp pctx sigTy)
                               (fun str =>
@@ -12285,13 +12350,14 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                     Elab.HostM.bind (Elab.inductiveParamCtx binders levels)
                         (fun pctxOpt =>
                         match pctxOpt with
-                        | .none => .pure .false
+                        | .none => Elab.structureParamCtxErrorDiag binders levels
                         | .some pctx =>
                           Elab.HostM.bind
                             (Elab.inductiveValidateIndexBinders pctx indexBinders)
                             (fun ictxOpt =>
                             match ictxOpt with
-                            | .none => .pure .false
+                            | .none =>
+                              Elab.inductiveIndexBindersErrorDiag pctx indexBinders
                             | .some _ =>
                               Elab.HostM.bind
                                 (Elab.inductivePrepareCtors pctx resultSig prop levels ctors)
@@ -12856,7 +12922,8 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
               (Elab.structureUnivLevels univ);
           Elab.HostM.bind sigM (fun sigOpt =>
           match sigOpt with
-          | .none => .pure .false
+          | .none => Elab.structureParamCtxErrorDiag binders
+              (Elab.structureUnivLevels univ)
           | .some sigUsed =>
           match Elab.structureTailUnitStx .true sigUsed with
           | .none => .pure .false
@@ -12865,7 +12932,8 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
               (Elab.structurePhantomDomainsForType paramNames fieldsI binders
                 (Elab.structureUnivLevels univ) sigUsed) (fun domOpt =>
             match domOpt with
-            | .none => .pure .false
+            | .none => Elab.structureParamCtxErrorDiag binders
+                (Elab.structureUnivLevels univ)
             | .some phantomDomains =>
               let fieldBinders := Text.List.map Elab.structureFieldBinder fieldsI;
               let implicitParamBinders := Text.List.map Elab.structureImplicitBinder binders;

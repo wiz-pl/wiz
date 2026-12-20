@@ -12678,6 +12678,69 @@ def checkWizTypeSignatureAndDuplicateDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz type signature diagnostics reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz type signature diagnostics reader returned {v.tag?}")
 
+/-- Wiz reports declaration parameter and inductive index binder type errors in
+structures, inductives and coinductives itself instead of falling back. -/
+def checkWizDeclarationBinderTypeDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz binder type diagnostics source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.I1 (x : Foo) : Type where\n  | mk"
+  let c2 ← parse "coinductive Probe.C1 (x : Foo) : Type where\n  y : Nat"
+  let c3 ← parse "structure Probe.S1 (x : Foo) where\n  y : Nat"
+  let c4 ← parse "inductive Probe.I2 (x : Nat) (y : Foo) : Type where\n  | mk"
+  let c5 ← parse "coinductive Probe.C2 (x : Nat) (y : Foo) : Type where\n  y : Nat"
+  let c6 ← parse "inductive Probe.I3 : (x : Foo) → Type where\n  | mk : Probe.I3 x"
+  let c7 ← parse "structure Probe.S2 (x : Foo) : Type where\n  y : Nat"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6, c7] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4),
+         ("error", m5), ("error", m6), ("error", m7)] =>
+        checkEq "unknown identifier 'Foo'" m1
+        checkEq "unknown identifier 'Foo'" m2
+        checkEq "unknown identifier 'Foo'" m3
+        checkEq "unknown identifier 'Foo'" m4
+        checkEq "unknown identifier 'Foo'" m5
+        checkEq "unknown identifier 'Foo'" m6
+        checkEq "unknown identifier 'Foo'" m7
+      | msgs => throw (IO.userError s!"unexpected binder diagnostics messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz binder diagnostics reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz binder diagnostics reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -13352,7 +13415,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles parameter-field name overlap in coinductives", run := fun _ => checkWizCoinductiveParamFieldOverlap },
     { name := "(command state) Wiz reports coinductive field unknown identifier diagnostics", run := fun _ => checkWizCoinductiveFieldUnknownDiagnostics },
     { name := "(command state) Wiz handles duplicate declaration parameter names", run := fun _ => checkWizDuplicateDeclarationParams },
-    { name := "(command state) Wiz reports type signature and duplicate declaration diagnostics", run := fun _ => checkWizTypeSignatureAndDuplicateDiagnostics }
+    { name := "(command state) Wiz reports type signature and duplicate declaration diagnostics", run := fun _ => checkWizTypeSignatureAndDuplicateDiagnostics },
+    { name := "(command state) Wiz reports declaration binder type diagnostics", run := fun _ => checkWizDeclarationBinderTypeDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup
