@@ -12618,10 +12618,14 @@ partial def Elab.coindObsRec (plans : List Elab.CoindFieldPlan) : List Bool :=
   | .nil => .nil
   | .cons p rest => .cons p.recursive (Elab.coindObsRec rest)
 
-partial def Elab.coindRunCmds : List Elab.Stx → Elab.HostM Unit
-  | .nil => .pure ()
+partial def Elab.coindRunCmds : List Elab.Stx → Elab.HostM Bool
+  | .nil => .pure .true
   | .cons c rest =>
-    Elab.HostM.bind (Elab.elabCommand c) (fun _ => Elab.coindRunCmds rest)
+    Elab.HostM.bind Elab.errorCountOp (fun before =>
+      Elab.HostM.bind (Elab.elabCommand c) (fun _ =>
+        Elab.HostM.bind Elab.errorCountOp (fun after =>
+          if Nat.lt before after then .pure .false
+          else Elab.coindRunCmds rest)))
 
 def Elab.coindPhantomFields (plans : List Elab.CoindFieldPlan) : List Elab.Stx :=
   let dummy := Elab.structureUnitValStx;
@@ -12928,12 +12932,15 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                                     (.cons (String.append fullName ".desc") .nil));
                                                 Elab.HostM.bind (Elab.markPrivateOnlyOp markNames)
                                                   (fun _ => Elab.markOpaqueOp fullName);
-                                            Elab.HostM.bind (Elab.coindRunCmds cmds) (fun _ =>
-                                              Elab.HostM.bind markM (fun _ =>
-                                                Elab.HostM.bind
-                                                  (Elab.registerCoinductiveOp fullName
-                                                    (Elab.coindObsNames plans) (Elab.coindObsRec plans))
-                                                  (fun _ => .pure .true))))))))))))
+                                            Elab.HostM.bind (Elab.coindRunCmds cmds) (fun cmdOk =>
+                                              match cmdOk with
+                                              | .false => .pure .true
+                                              | .true =>
+                                                Elab.HostM.bind markM (fun _ =>
+                                                  Elab.HostM.bind
+                                                    (Elab.registerCoinductiveOp fullName
+                                                      (Elab.coindObsNames plans) (Elab.coindObsRec plans))
+                                                    (fun _ => .pure .true))))))))))))
 
 def Elab.inductiveBinderQty (b : Elab.Stx) : Option Elab.Stx :=
   let q := Elab.Stx.arg b 1;
@@ -14228,7 +14235,10 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     .cons descCmd (.cons typeCmd ctorCmds);
                                   let ctorNames := Elab.inductiveCtorNames ctors;
                                   let shapes := Elab.recursorShapes ctorNames indexed prop;
-                                  Elab.HostM.bind (Elab.coindRunCmds cmds) (fun _ =>
+                                  Elab.HostM.bind (Elab.coindRunCmds cmds) (fun cmdOk =>
+                                    match cmdOk with
+                                    | .false => .pure .true
+                                    | .true =>
                                     Elab.HostM.bind
                                       (Elab.addRecursorShapes fullName ctorNames shapes)
                                       (fun ok2 =>

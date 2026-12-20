@@ -14700,6 +14700,50 @@ def checkWizRecursiveMatchDefinitionsNoFallback : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz recursive match definition reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz recursive match definition reader returned {v.tag?}")
 
+/-- Wiz stops generating an inductive's commands after the first generated
+target-index error, avoiding cascading generated-command diagnostics. -/
+def checkWizInductiveGeneratedCommandErrors : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz inductive generated-command diagnostics source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.T1 : Nat → Type where\n  | mk (n : Bool) : Probe.T1 n"
+  let c2 ← parse "inductive Probe.T2 : Nat → Type where\n  | mk (n : Nat) : Probe.T2 n"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m)] =>
+        checkEq "type mismatch\n  expected: Nat\n  inferred: Bool" m
+      | msgs => throw (IO.userError s!"unexpected inductive generated-command messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz inductive generated-command reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz inductive generated-command reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -15411,7 +15455,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles later structural columns in single recursive definitions", run := fun _ => checkWizSingleRecursiveLaterStructuralColumn },
     { name := "(command state) Wiz reports single recursive all-variable clause diagnostics", run := fun _ => checkWizSingleRecursiveAllVariableClauses },
     { name := "(command state) Wiz handles n + k patterns in single recursive definitions", run := fun _ => checkWizSingleRecursivePlusKPatterns },
-    { name := "(command state) Wiz handles recursive match definitions without fallback", run := fun _ => checkWizRecursiveMatchDefinitionsNoFallback }
+    { name := "(command state) Wiz handles recursive match definitions without fallback", run := fun _ => checkWizRecursiveMatchDefinitionsNoFallback },
+    { name := "(command state) Wiz stops inductive generated commands after errors", run := fun _ => checkWizInductiveGeneratedCommandErrors }
   ]
 
 builtin_initialize registerGroup tacticGroup
