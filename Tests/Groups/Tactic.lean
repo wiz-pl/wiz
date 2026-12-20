@@ -13662,6 +13662,53 @@ def checkWizMutualDefinitionMixDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mutual definition mix reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mutual definition mix reader returned {v.tag?}")
 
+/-- Wiz reads single recursive calls with explicit parameters in the host's old
+form when the call has at most one argument per matched column. -/
+def checkWizSingleRecursiveOldFormDiagnostic : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz single old-form source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.p3 (p : Nat) : Nat → Nat\n  | .zero => .zero\n  | .succ n => Probe.p3 p"
+  let c2 ← parse "def Probe.p6 (p : Nat) : Nat → Nat → Nat\n  | .zero, m => .zero\n  | .succ n, m => Probe.p6 p n m"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2] do
+    f := Wiz.apply code f c
+  let tail := "\n  (structural recursion: a recursive call must be on a field of the matched constructor, like n in `| .succ n => … f n …`; for any other recursion, use `partial def`)"
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1)] =>
+        checkEq ("recursive call of Probe.p3 on p, which is not a recursive field" ++ tail) m1
+      | msgs => throw (IO.userError s!"unexpected single old-form diagnostics messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz single old-form reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz single old-form reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -14354,7 +14401,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports coinductive zero-quantity diagnostics", run := fun _ => checkWizCoinductiveZeroQuantityDiagnostic },
     { name := "(command state) Wiz reports omitted-signature binder diagnostics", run := fun _ => checkWizOmittedSignatureBinderDiagnostics },
     { name := "(command state) Wiz reports single recursive parameter diagnostics", run := fun _ => checkWizSingleRecursiveParameterDiagnostics },
-    { name := "(command state) Wiz reports mutual definition mix diagnostics", run := fun _ => checkWizMutualDefinitionMixDiagnostics }
+    { name := "(command state) Wiz reports mutual definition mix diagnostics", run := fun _ => checkWizMutualDefinitionMixDiagnostics },
+    { name := "(command state) Wiz reports single recursive old-form diagnostics", run := fun _ => checkWizSingleRecursiveOldFormDiagnostic }
   ]
 
 builtin_initialize registerGroup tacticGroup
