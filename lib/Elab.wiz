@@ -14714,6 +14714,18 @@ partial def Elab.mutualBindersHaveUnnamed : List Elab.Stx → Bool
       (Text.List.any (fun n => Text.String.eq n "_") names))
       (Elab.mutualBindersHaveUnnamed rest)
 
+/-- Whether a `mutual` block member is a definition (`def`/equation) or a `partial`
+wrapper around one; other wrappers (including `private def`) are rejected by the host
+partial path as non-definitions. -/
+partial def Elab.mutualMemberDefLike (d : Elab.Stx) : Bool :=
+  if Bool.or (Elab.Stx.isOfKind d "command.def")
+      (Elab.Stx.isOfKind d "command.defEqns") then .true
+  else if Elab.Stx.isOfKind d "command.partial" then
+    let inner := Elab.Stx.arg d 2;
+    Bool.or (Elab.Stx.isOfKind inner "command.def")
+      (Elab.Stx.isOfKind inner "command.defEqns")
+  else .false
+
 partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.mutual") then .pure .false
   else
@@ -14725,27 +14737,22 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         Bool.or (Elab.Stx.isOfKind d "command.import")
           (Elab.Stx.isOfKind d "command.openImport")) memberStxs then
       Elab.reportErrorHandled "`import` is not allowed inside a `mutual` block: imports go at the top level of a file, before every other command"
-    else if Text.List.any (fun d =>
-        Bool.or (Elab.Stx.isOfKind d "command.structure")
-          (Bool.or (Elab.Stx.isOfKind d "command.class")
-            (Elab.Stx.isOfKind d "command.coinductive"))) memberStxs then
+    else if !(Text.List.all (fun d =>
+        Bool.or (Elab.Stx.isOfKind d "command.axiom")
+          (Bool.or (Elab.Stx.isOfKind d "command.inductive")
+            (Elab.mutualMemberDefLike d))) memberStxs) then
       Elab.reportErrorHandled "only definitions can be partial"
     else if Text.List.all (fun d => Elab.Stx.isOfKind d "command.axiom") memberStxs then
       Elab.elabSimpleMutualAxioms memberStxs
     else if Bool.and (Bool.not (Text.List.isEmpty axioms))
         (Bool.not (Text.List.isEmpty inductives)) then
       if !(Nat.beq (Nat.add (List.length axioms) (List.length inductives))
-          (List.length memberStxs)) then .pure .false
+          (List.length memberStxs)) then
+        Elab.reportErrorHandled "only definitions can be partial"
       else Elab.elabSimpleMutualMixed memberStxs
     else if !(Text.List.all (fun d => Elab.Stx.isOfKind d "command.inductive") memberStxs) then
-      if Bool.and !(Text.List.any (fun d =>
-            Bool.or (Elab.Stx.isOfKind d "command.import")
-              (Elab.Stx.isOfKind d "command.openImport")) memberStxs)
-          (Text.List.any (fun d =>
-            Bool.or (Elab.Stx.isOfKind d "command.inductive")
-              (Elab.Stx.isOfKind d "command.axiom")) memberStxs) then
-        Elab.reportErrorHandled "only definitions can be partial"
-      else .pure .false
+      if Text.List.all Elab.mutualMemberDefLike memberStxs then .pure .false
+      else Elab.reportErrorHandled "only definitions can be partial"
     else match Elab.mutualParseMembers 0 memberStxs with
     | .none => .pure .false
     | .some members =>
