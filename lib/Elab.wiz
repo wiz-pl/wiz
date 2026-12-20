@@ -11755,12 +11755,9 @@ partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
                             | .some vr =>
                               match vr with
                               | .error msg =>
-                                let unkRaw := String.append "unknown identifier '"
-                                  (String.append d.name "'");
                                 let unkFull := String.append "unknown identifier '"
                                   (String.append fullName "'");
-                                if Bool.or (Text.String.eq msg unkRaw)
-                                    (Text.String.eq msg unkFull) then
+                                if Text.String.eq msg unkFull then
                                   Elab.reportErrorHandled
                                     (String.append "recursive call to "
                                       (String.append fullName
