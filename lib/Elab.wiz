@@ -837,6 +837,9 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | inferTmOpen {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Elab.Result (Elab.TmAny ctx) → Elab.HostMRes r) : Elab.HostMRes r
   | listAttributes {r : Elab.Res} (k : List String → Elab.HostMRes r) : Elab.HostMRes r
+  | declareDefResult {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+      (val : Elab.Tm ty) (typeWritten : Bool)
+      (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -1044,6 +1047,8 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
   | .dropDecl name k => .dropDecl name (fun u => Elab.HostMRes.bind (k u) f)
   | .inferTmOpen ctx stx k => .inferTmOpen ctx stx (fun r => Elab.HostMRes.bind (k r) f)
   | .listAttributes k => .listAttributes (fun ns => Elab.HostMRes.bind (k ns) f)
+  | .declareDefResult ctx name ty val typeWritten k =>
+    .declareDefResult ctx name ty val typeWritten (fun e => Elab.HostMRes.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1429,6 +1434,9 @@ inductive Elab.HostM (A : Type) where
       (k : Elab.Result (Elab.TmAny ctx) → Elab.HostM A)
   /-- Names of registered attributes, in host order. -/
   | listAttributes (k : List String → Elab.HostM A)
+  /-- Add a closed definition declaration; error text on kernel rejection. -/
+  | declareDefResult (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
+      (val : Elab.Tm ty) (typeWritten : Bool) (k : Option String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1635,6 +1643,8 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .dropDecl name k => .dropDecl name (fun u => Elab.HostM.bind (k u) f)
   | .inferTmOpen ctx stx k => .inferTmOpen ctx stx (fun r => Elab.HostM.bind (k r) f)
   | .listAttributes k => .listAttributes (fun ns => Elab.HostM.bind (k ns) f)
+  | .declareDefResult ctx name ty val typeWritten k =>
+    .declareDefResult ctx name ty val typeWritten (fun e => Elab.HostM.bind (k e) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
@@ -1818,6 +1828,8 @@ structure Elab.Host (M : Type → Type) where
   dropDecl : String → M Unit
   inferTmOpen : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.Result (Elab.TmAny ctx))
   listAttributes : M (List String)
+  declareDefResult : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty →
+    Bool → M (Option String)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1992,6 +2004,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
     (fun name => .dropDecl name (fun _ => .pure ()))
     (fun ctx stx => .inferTmOpen ctx stx (fun r => .pure r))
     (Elab.HostM.listAttributes (fun ns => .pure ns))
+    (fun ctx name ty val tw => .declareDefResult ctx name ty val tw (fun e => .pure e))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2235,6 +2248,8 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
   | .dropDecl name k => .dropDecl name (fun u => Elab.hostMOfRes (k u))
   | .inferTmOpen ctx stx k => .inferTmOpen ctx stx (fun r => Elab.hostMOfRes (k r))
   | .listAttributes k => .listAttributes (fun ns => Elab.hostMOfRes (k ns))
+  | .declareDefResult ctx name ty val typeWritten k =>
+    .declareDefResult ctx name ty val typeWritten (fun e => Elab.hostMOfRes (k e))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2412,6 +2427,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .dropDecl _ _ => .none
   | .inferTmOpen _ _ _ => .none
   | .listAttributes _ => .none
+  | .declareDefResult _ _ _ _ _ _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -2503,19 +2519,9 @@ def Elab.declareAxiomOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) : El
 
 /-- `declareDef` as a `HostM` value: add a closed definition declaration with an
 explicit `typeWritten` flag. -/
-def Elab.declareDefMetaOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
-    (typeWritten : Bool) : Elab.HostM Unit :=
-  .declareDef ctx name ty val typeWritten (fun _ => .pure ())
-
-/-- `declareDef` as a `HostM` value: add a closed definition declaration (written type). -/
-def Elab.declareDefOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty) :
-    Elab.HostM Unit :=
-  Elab.declareDefMetaOp ctx name ty val .true
-
-/-- `declareDef` with an inferred type. -/
-def Elab.declareDefInferredOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty) :
-    Elab.HostM Unit :=
-  Elab.declareDefMetaOp ctx name ty val .false
+def Elab.declareDefResultOp (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
+    (typeWritten : Bool) : Elab.HostM (Option String) :=
+  .declareDefResult ctx name ty val typeWritten (fun e => .pure e)
 
 /-- `tmType` as a `HostM` value: the fully elaborated type retained by a term. -/
 def Elab.tmTypeOp (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) : Elab.HostM (Elab.Ty ctx) :=
@@ -3454,6 +3460,12 @@ def Elab.checkHandlerType (f : String) (tyName : String) : Elab.HostM (Option St
 /-- Report an error and report the command handled. -/
 def Elab.reportErrorHandled (msg : String) : Elab.HostM Bool :=
   Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+
+/-- Report an optional declaration error as a handled command error. -/
+def Elab.reportDeclResult (e : Option String) : Elab.HostM Bool :=
+  match e with
+  | .none => .pure .true
+  | .some msg => Elab.reportErrorHandled msg
 
 /-- Unwrap the parser's `null` wrapper around an optional item. -/
 def Elab.Stx.unwrapNull (s : Elab.Stx) : Elab.Stx :=
@@ -6005,8 +6017,8 @@ def Elab.elabSimpleDefEqnsDirect (cmd : Elab.Stx) : Elab.HostM Bool :=
                                                 (fun _ => .pure .true)
                                             | .ok tm =>
                                               Elab.HostM.bind
-                                                (Elab.declareDefOp ctx fullName ty tm)
-                                                (fun _ => .pure .true))
+                                                (Elab.declareDefResultOp ctx fullName ty tm .true)
+                                                (fun derr => Elab.reportDeclResult derr))
                                   else
                                     let flat := List.append binderList pbNames;
                                     let bodyStx := Elab.wrapBindersFun
@@ -6021,8 +6033,8 @@ def Elab.elabSimpleDefEqnsDirect (cmd : Elab.Stx) : Elab.HostM Bool :=
                                             (fun _ => .pure .true)
                                         | .ok tm =>
                                           Elab.HostM.bind
-                                            (Elab.declareDefOp ctx fullName ty tm)
-                                            (fun _ => .pure .true))))))))))
+                                            (Elab.declareDefResultOp ctx fullName ty tm .true)
+                                            (fun derr => Elab.reportDeclResult derr))))))))))
       | _ => .pure .false
 
 def Elab.defEqnsBinderTermIdent (b : Elab.Stx) : Option Elab.Stx :=
@@ -6141,8 +6153,8 @@ def Elab.finishDefEqnsMatch (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (fullName : Stri
       | .error msg =>
         Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
       | .ok tm =>
-        Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm)
-          (fun _ => .pure .true))
+        Elab.HostM.bind (Elab.declareDefResultOp ctx fullName ty tm .true)
+          (fun derr => Elab.reportDeclResult derr))
 
 structure Elab.DefEqnsPlan where
   binders : List Elab.Stx
@@ -6438,8 +6450,9 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
                       | .error msg =>
                         Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
                       | .ok p =>
-                        Elab.HostM.bind (Elab.declareDefInferredOp ctx fullName p.1 p.2)
-                          (fun _ => .pure .true))
+                        Elab.HostM.bind
+                          (Elab.declareDefResultOp ctx fullName p.1 p.2 .false)
+                          (fun derr => Elab.reportDeclResult derr))
               else
                 let typeStx := if hasBinders
                   then Elab.Stx.mkNode "term.forall"
@@ -6460,11 +6473,12 @@ def Elab.elabSimpleCommand (cmd : Elab.Stx) : Elab.HostM Bool :=
                           | .error msg =>
                             Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
                           | .ok tm =>
-                            Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm)
-                              (fun _ => .pure .true))
+                            Elab.HostM.bind
+                              (Elab.declareDefResultOp ctx fullName ty tm .true)
+                              (fun derr => Elab.reportDeclResult derr))
                     | .none =>
-                      Elab.HostM.bind (Elab.declareAxiomOp ctx fullName ty)
-                        (fun _ => .pure .true)))))))
+                      Elab.HostM.bind (Elab.declareAxiomResultOp ctx fullName ty)
+                        (fun derr => Elab.reportDeclResult derr)))))))
 
 /-- Elaborate a `private` wrapper around a simple `def`/`axiom` in Wiz: after the
 declaration is added, mark it private to the current module (renaming it in a module).
@@ -7704,7 +7718,11 @@ def Elab.elabSimpleInstanceCore (cmd : Elab.Stx) (markPrivate localInst : Bool) 
                                     | .error msg => Elab.reportErrorHandled msg
                                     | .ok tm =>
                                       Elab.HostM.bind
-                                        (Elab.declareDefOp ctx name ty tm) (fun _ =>
+                                        (Elab.declareDefResultOp ctx name ty tm .true)
+                                        (fun derr =>
+                                        match derr with
+                                        | .some msg => Elab.reportErrorHandled msg
+                                        | .none =>
                                         Elab.HostM.bind
                                           (Elab.installInstanceOp name cls priority)
                                           (fun _ =>
@@ -11703,8 +11721,9 @@ partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
                             Elab.HostM.bind (Elab.reportOp .error msg)
                               (fun _ => .pure .true)
                         | .ok p =>
-                          Elab.HostM.bind (Elab.declareDefInferredOp ctx fullName p.1 p.2)
-                            (fun _ => .pure .true)))))
+                          Elab.HostM.bind
+                            (Elab.declareDefResultOp ctx fullName p.1 p.2 .false)
+                            (fun derr => Elab.reportDeclResult derr)))))
           else match Elab.defMatchToEqnsStx d.name stx with
             | .some eqns => Elab.elabSimpleRecursiveDef eqns
             | .none =>
@@ -11751,8 +11770,9 @@ partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
                                   Elab.HostM.bind (Elab.reportOp .error msg)
                                     (fun _ => .pure .true)
                               | .ok tm =>
-                                Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm)
-                                  (fun _ => .pure .true)))))))
+                                Elab.HostM.bind
+                                  (Elab.declareDefResultOp ctx fullName ty tm .true)
+                                  (fun derr => Elab.reportDeclResult derr)))))))
   else .pure .false
 
 structure Elab.CoindFieldPlan where

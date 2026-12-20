@@ -16190,6 +16190,58 @@ def checkWizMutualNonDefinitionMembers : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mutual non-definition reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mutual non-definition reader returned {v.tag?}")
 
+/-- Wiz reports kernel quantity rejections from simple definitions (written and
+inferred types) as elaborator diagnostics instead of aborting the HostM run. -/
+def checkWizSimpleDefKernelRejection : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  a ← Elab.lookupOp \"Probe.bad1\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.bad2\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => Elab.HostM.pure 10\n" ++
+    "  | .none => match b with\n" ++
+    "    | .some _ => Elab.HostM.pure 11\n" ++
+    "    | .none => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz simple def kernel rejection source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.bad1 {1 n : Nat} : Nat := Nat.add n n"
+  let c2 ← parse "def Probe.bad2 {1 n : Nat} := Nat.add n n"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  let want := "variable n declared with quantity 1 but used ω\n  (a linear variable, of quantity 1, must be used exactly once, and n is used more than once)"
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2)] =>
+        checkEq want m1
+        checkEq want m2
+      | msgs => throw (IO.userError s!"unexpected simple def kernel rejection messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz simple def kernel rejection reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz simple def kernel rejection reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16928,7 +16980,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports unknown attribute diagnostics itself", run := fun _ => checkWizUnknownAttributeDiagnostic },
     { name := "(command state) Wiz reports explicit recursive definition diagnostics", run := fun _ => checkWizExplicitRecursiveDefDiagnostics },
     { name := "(command state) Wiz reports mutual partial missing-witness diagnostics", run := fun _ => checkWizMutualPartialNoWitness },
-    { name := "(command state) Wiz reports non-definition mutual member diagnostics", run := fun _ => checkWizMutualNonDefinitionMembers }
+    { name := "(command state) Wiz reports non-definition mutual member diagnostics", run := fun _ => checkWizMutualNonDefinitionMembers },
+    { name := "(command state) Wiz reports simple def kernel rejections as diagnostics", run := fun _ => checkWizSimpleDefKernelRejection }
   ]
 
 builtin_initialize registerGroup tacticGroup

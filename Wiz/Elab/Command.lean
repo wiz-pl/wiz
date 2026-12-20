@@ -2569,6 +2569,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 159 => some ("dropDecl", 2)
   | 160 => some ("inferTmOpen", 3)
   | 161 => some ("listAttributes", 1)
+  | 162 => some ("declareDefResult", 6)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -5802,6 +5803,17 @@ partial def runGo (cb : HostCallbacks R)
           (ctx.base.attrDecls.map fun d => Wiz.Elab.encodeString d.name)
         runGo cb ctx code formats source mode frames
           (apply code fs[modeOff]! answer)
+      | 162 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let name ← HostMFfi.decodeString fs[modeOff + 1]!
+        let ty ← decodeTy fs[modeOff + 2]!
+        let val ← decodeTm fs[modeOff + 3]!
+        let typeWritten ← decodeBoolArg fs[modeOff + 4]!
+        let (err?, ctx') := match declareClosed ctx c name ty (some val) typeWritten "declareDef" with
+          | .ok h => (none, h)
+          | .error msg => (some (stripErrorPrefix "declareDef: " msg), ctx)
+        runGo cb ctx' code formats source mode frames
+          (apply code fs[modeOff + 5]! (encodeOptString err?))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
