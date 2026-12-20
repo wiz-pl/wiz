@@ -13164,10 +13164,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       | .some (.error msg) => Elab.reportErrorHandled msg
       | .some (.ok sigTy) =>
         match Elab.inductiveIndexSigGo sigTy 0 .nil with
-        | .none =>
-          match Elab.inductiveSigErrorOpt sigTy with
-          | .some msg => Elab.reportErrorHandled msg
-          | .none => .pure .false
+        | .none => Elab.typeSigFallbackDiagnostic binders levels sigTy
         | .some isig =>
           let indexBinders := isig.1;
           let resultSig := isig.2.1;
