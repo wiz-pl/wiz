@@ -8955,14 +8955,14 @@ partial def Elab.inductiveLevelViewLE (a b : Elab.LevelView) : Bool :=
 
 partial def Elab.structureInferFieldsGo
     (ctx : Elab.Ctx) (fields : List Elab.Stx) (acc : List Elab.Stx) :
-    Elab.HostM (Option (List Elab.Stx)) :=
+    Elab.HostM (Option (Elab.Result (List Elab.Stx))) :=
   match fields with
-  | .nil => .pure (.some acc)
+  | .nil => .pure (.some (.ok acc))
   | .cons f rest =>
     let tyStx := Elab.Stx.arg f 4;
     Elab.HostM.bind (Elab.checkTypeResultOp ctx tyStx) (fun tr =>
       match tr with
-      | .error _ => .pure .none
+      | .error msg => .pure (.some (.error msg))
       | .ok ty =>
         Elab.HostM.bind (Elab.tySortLevelViewOp ctx ty) (fun lo =>
           match lo with
@@ -8976,7 +8976,12 @@ partial def Elab.structureInferFieldsGo
             | .none => .pure .none
             | .some fname =>
               Elab.HostM.bind (Elab.bindCtxOp ctx fname .many ty) (fun ctx1 =>
-                Elab.structureInferFieldsGo ctx1 rest acc')))
+                Elab.HostM.bind (Elab.structureInferFieldsGo ctx1 rest acc')
+                  (fun ro =>
+                  match ro with
+                  | .some (.error msg) => .pure (.some (.error msg))
+                  | .some (.ok cs) => .pure (.some (.ok cs))
+                  | .none => .pure .none))))
 
 partial def Elab.structureJoinLevels (ls : List Elab.Stx) : Option Elab.Stx :=
   match ls with
@@ -9004,7 +9009,7 @@ partial def Elab.structureParamEntries : List Elab.Stx → List (String × Elab.
 
 
 def Elab.structureInferSignature (binders : List Elab.Stx) (fields : List Elab.Stx)
-    (levels : List String) : Elab.HostM (Option Elab.Stx) :=
+    (levels : List String) : Elab.HostM (Option (Elab.Result Elab.Stx)) :=
   Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
     Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
       Elab.HostM.bind (Elab.structureParamCtxGo binders ctxL) (fun pOpt =>
@@ -9014,11 +9019,12 @@ def Elab.structureInferSignature (binders : List Elab.Stx) (fields : List Elab.S
           Elab.HostM.bind (Elab.structureInferFieldsGo ctx fields .nil) (fun csOpt =>
             match csOpt with
             | .none => .pure .none
-            | .some cs =>
+            | .some (.error msg) => .pure (.some (.error msg))
+            | .some (.ok cs) =>
               match Elab.structureJoinLevels cs with
-              | .none => .pure (.some Elab.structureTypeStx)
-              | .some lv => .pure (.some (Elab.Stx.mkNode "term.type"
-                  [.atom 0 0 "Type", Elab.Stx.mkNode "null" [lv]]))))))
+              | .none => .pure (.some (.ok Elab.structureTypeStx))
+              | .some lv => .pure (.some (.ok (Elab.Stx.mkNode "term.type"
+                  [.atom 0 0 "Type", Elab.Stx.mkNode "null" [lv]])))))))
 
 
 partial def Elab.structureFieldsInTypeAt (ctx : Elab.Ctx) (fs : List Elab.Stx) :
@@ -13432,15 +13438,17 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
           | .some internalPair =>
           let fieldsI := internalPair.1;
           let internalNames := internalPair.2;
-          let sigM : Elab.HostM (Option Elab.Stx) :=
-            if sigGiven then .pure (.some sigTy)
+          let sigM : Elab.HostM (Option (Elab.Result Elab.Stx)) :=
+            if sigGiven then .pure (.some (.ok sigTy))
             else Elab.structureInferSignature binders fieldsI
               (Elab.structureUnivLevels univ);
           Elab.HostM.bind sigM (fun sigOpt =>
           match sigOpt with
           | .none => Elab.structureParamCtxErrorDiag binders
               (Elab.structureUnivLevels univ)
-          | .some sigUsed =>
+          | .some (.error msg) =>
+            Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+          | .some (.ok sigUsed) =>
           match Elab.structureTailUnitStx .true sigUsed with
           | .none => .pure .false
           | .some tailUnit =>
