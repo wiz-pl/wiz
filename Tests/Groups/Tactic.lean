@@ -15244,6 +15244,69 @@ def checkWizMutualGeneratedCommandCascades : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mutual cascade reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mutual cascade reader returned {v.tag?}")
 
+/-- Wiz matches the host's mixed mutual inductive/axiom failure state: a failure
+on the first inductive member rolls staged placeholders back, while a failure
+after an earlier inductive member leaves the host's staged placeholder state. -/
+def checkWizMutualMixedFailureState : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.I.rec : Nat := 1\n" ++
+    "def Probe.J.rec : Nat := 1\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  a ← Elab.lookupOp \"Probe.ax\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.I\";\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  d ← Elab.lookupOp \"Probe.ax2\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.I2\";\n" ++
+    "  g ← Elab.lookupOp \"Probe.J\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => Elab.HostM.pure 0\n" ++
+    "  | .none => match b with\n" ++
+    "    | .some _ => Elab.HostM.pure 0\n" ++
+    "    | .none => match d with\n" ++
+    "      | .some _ => match e with\n" ++
+    "        | .some _ => match g with\n" ++
+    "          | .some _ => Elab.HostM.pure 1\n" ++
+    "          | .none => Elab.HostM.pure 0\n" ++
+    "        | .none => Elab.HostM.pure 0\n" ++
+    "      | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mixed mutual failure source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\naxiom Probe.ax : Nat\ninductive Probe.I where\n  | mk : Probe.I\nend"
+  let c2 ← parse "mutual\ninductive Probe.I2 where\n  | mk : Probe.I2\naxiom Probe.ax2 : Nat\ninductive Probe.J where\n  | mk : Probe.J\nend"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2)] =>
+        checkEq "'Probe.I.rec' has already been declared\n  (0 motive : Probe.I → Sort v) → motive Probe.I.mk → (x : Probe.I) → motive x" m1
+        checkEq "'Probe.J.rec' has already been declared\n  (0 motive : Probe.J → Sort v) → motive Probe.J.mk → (x : Probe.J) → motive x" m2
+      | msgs => throw (IO.userError s!"unexpected mixed mutual failure messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz mixed mutual failure reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mixed mutual failure reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -15966,7 +16029,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports single recursive plus-k non-Nat diagnostics", run := fun _ => checkWizSingleRecursivePlusKNonNatDiagnostic },
     { name := "(command state) Wiz reports structure field order and type diagnostics", run := fun _ => checkWizStructureFieldOrderAndTypeDiagnostics },
     { name := "(command state) Wiz reports inferred recursive definition diagnostics", run := fun _ => checkWizInferredRecursiveDefDiagnostics },
-    { name := "(command state) Wiz matches mutual inductive generated-command cascades", run := fun _ => checkWizMutualGeneratedCommandCascades }
+    { name := "(command state) Wiz matches mutual inductive generated-command cascades", run := fun _ => checkWizMutualGeneratedCommandCascades },
+    { name := "(command state) Wiz matches mixed mutual failure rollback state", run := fun _ => checkWizMutualMixedFailureState }
   ]
 
 builtin_initialize registerGroup tacticGroup

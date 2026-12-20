@@ -14562,11 +14562,12 @@ partial def Elab.mutualMixedPlans (members : List Elab.Stx)
             Elab.mutualMixedPlanCons d full seen rest)
     else .pure .none
 
-partial def Elab.mutualMixedRunMembers : List Elab.Stx → Elab.HostM Bool
+partial def Elab.mutualMixedRunMembers (preStage : Elab.State) (seen : Bool) :
+    List Elab.Stx → Elab.HostM Bool
   | .nil => .pure .true
   | .cons m rest =>
     if !(Elab.Stx.isOfKind m "command.inductive") then
-      Elab.mutualMixedRunMembers rest
+      Elab.mutualMixedRunMembers preStage seen rest
     else match Elab.Stx.identNameOpt (Elab.Stx.arg m 1) with
       | .none => .pure .false
       | .some raw =>
@@ -14577,9 +14578,10 @@ partial def Elab.mutualMixedRunMembers : List Elab.Stx → Elab.HostM Bool
                 Elab.HostM.bind (Elab.elabCommand m) (fun _ =>
                   Elab.HostM.bind Elab.errorCountOp (fun errsAfter =>
                     if Nat.lt errsBefore errsAfter then
-                      Elab.HostM.bind (Elab.restoreStateOp snap)
+                      Elab.HostM.bind
+                        (Elab.restoreStateOp (if seen then snap else preStage))
                         (fun _ => .pure .true)
-                    else Elab.mutualMixedRunMembers rest))))))
+                    else Elab.mutualMixedRunMembers preStage .true rest))))))
 
 def Elab.elabSimpleMutualMixed (members : List Elab.Stx) : Elab.HostM Bool :=
   if Elab.mutualMembersHaveUniverseLevels members then
@@ -14597,7 +14599,7 @@ def Elab.elabSimpleMutualMixed (members : List Elab.Stx) : Elab.HostM Bool :=
             Elab.HostM.bind (Elab.mutualAxiomStageAll ctx plans) (fun ok =>
               if !ok then
                 Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ => .pure .false)
-              else Elab.mutualMixedRunMembers members)))))
+              else Elab.mutualMixedRunMembers snap .false members)))))
 
 partial def Elab.mutualBindersHaveUnnamed : List Elab.Stx → Bool
   | .nil => .false
