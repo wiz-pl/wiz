@@ -6270,15 +6270,9 @@ def Elab.elabSimplePartialOfDef (cmd inner : Elab.Stx) : Elab.HostM Bool :=
           else match valStxOpt with
           | .none => .pure .false
           | .some vStx =>
-            let wFallback := if autoWitness then Bool.false
-              else Bool.or (Elab.Stx.isOfKind wStx "term.nativeRefl")
-                (Bool.or (Elab.stxMentionsIdent d.name wStx)
-                  (Elab.stxMentionsIdent fullName wStx));
-            let bodyNative := Elab.Stx.isOfKind vStx "term.nativeRefl";
             let bodyRec := Bool.or (Elab.stxMentionsIdent d.name vStx)
               (Elab.stxMentionsIdent fullName vStx);
-            if Bool.or wFallback bodyNative then .pure .false
-            else Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+            Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
               Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
                 let typeStx := Elab.wrapBindersForall d.binders d.tyStx;
                 let bodyStx := Elab.wrapBindersFun d.binders vStx;

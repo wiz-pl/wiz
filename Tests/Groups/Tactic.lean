@@ -15481,6 +15481,69 @@ def checkWizTypeCommandDuplicatePrecedence : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz type duplicate reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz type duplicate reader returned {v.tag?}")
 
+/-- Partial definitions elaborate explicit witnesses and bodies containing
+`native_refl`, self-references or shadowed names in Wiz, reporting witness/body errors
+like the host without falling back. -/
+def checkWizPartialNativeAndWitnessErrors : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  a ← Elab.lookupOp \"Probe.b\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.d\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.e\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => Elab.HostM.pure 0\n" ++
+    "  | .none => match b with\n" ++
+    "    | .some _ => Elab.HostM.pure 0\n" ++
+    "    | .none => match c with\n" ++
+    "      | .some _ => Elab.HostM.pure 1\n" ++
+    "      | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial native/witness source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "partial (default := native_refl) def Probe.a : Nat := 1"
+  let c2 ← parse "partial (default := Probe.b) def Probe.b : Nat := 1"
+  let c3 ← parse "partial def Probe.d : Nat := native_refl"
+  let c4 ← parse "partial (default := (fun (Probe.e : Nat) => Probe.e) 0) def Probe.e : Nat := Probe.e"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      let nativeMsg := "native_refl can only be the whole body of a definition, `def X : a = b := native_refl` (with --trust-native)"
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq nativeMsg m1
+        checkEq "unknown identifier 'Probe.b'" m2
+        checkEq nativeMsg m3
+      | msgs => throw (IO.userError s!"unexpected partial native/witness messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz partial native/witness reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial native/witness reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16207,7 +16270,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz matches mixed mutual failure rollback state", run := fun _ => checkWizMutualMixedFailureState },
     { name := "(command state) Wiz reports partial definition diagnostic precedence", run := fun _ => checkWizPartialDefDiagnosticPrecedence },
     { name := "(command state) Wiz reports equation definition duplicate precedence", run := fun _ => checkWizDefEqnsDuplicatePrecedence },
-    { name := "(command state) Wiz reports type declaration duplicate precedence", run := fun _ => checkWizTypeCommandDuplicatePrecedence }
+    { name := "(command state) Wiz reports type declaration duplicate precedence", run := fun _ => checkWizTypeCommandDuplicatePrecedence },
+    { name := "(command state) Wiz reports partial native_refl and witness errors", run := fun _ => checkWizPartialNativeAndWitnessErrors }
   ]
 
 builtin_initialize registerGroup tacticGroup
