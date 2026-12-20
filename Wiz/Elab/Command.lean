@@ -2567,6 +2567,7 @@ def requestInfo : Nat → Option (String × Nat)
   | 157 => some ("registerCoinductive", 4)
   | 158 => some ("addRecursor", 8)
   | 159 => some ("dropDecl", 2)
+  | 160 => some ("inferTmOpen", 3)
   | _ => none
 
 /-- The HostM environment: a persistent snapshot of the command/kernel environment
@@ -2846,6 +2847,22 @@ def tyClosedIn (ps : List Name) (ty : HostRef.TyRef R) : Bool :=
 def tmClosedIn (ps : List Name) (t : HostRef.TmRef R) : Bool :=
   termClosedIn ps t.term && termClosedIn ps t.ty && t.sort?.all (levelClosedIn ps)
 
+/-- Like `termClosedIn` but permits unsolved metavariables and
+elaboration-time sort holes (for `#check` display); level parameters still
+have to belong to the context. -/
+def levelInspectClosedIn (ps : List Name) (l : Level) : Bool :=
+  l.params.all ps.contains
+
+def termInspectClosedIn (ps : List Name) (t : Term R) : Bool :=
+  t.levelParamsUsed.all ps.contains
+
+def tyInspectClosedIn (ps : List Name) (ty : HostRef.TyRef R) : Bool :=
+  termInspectClosedIn ps ty.term && ty.sort?.all (levelInspectClosedIn ps)
+
+def tmInspectClosedIn (ps : List Name) (t : HostRef.TmRef R) : Bool :=
+  termInspectClosedIn ps t.term && termInspectClosedIn ps t.ty &&
+    t.sort?.all (levelInspectClosedIn ps)
+
 def valClosedIn (ps : List Name) (v : HostRef.ValRef R) : Bool :=
   termClosedIn ps v.term && termClosedIn ps v.ty && v.sort?.all (levelClosedIn ps)
 
@@ -2963,6 +2980,29 @@ def inferTerm (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
   let tm : HostRef.TmRef R := { term := t, ty := tyTerm, sort?, ctxId := c.id }
   unless tyClosedIn c.levels ty && tmClosedIn c.levels tm do
     throw "inferTm: open metavariables or universe variables outside the context"
+  pure (ty, tm, h')
+
+/-- Infer a term for `#check`, preserving unsolved metavariables in its type and term. -/
+def inferTermOpen (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
+    Except String (HostRef.TyRef R × HostRef.TmRef R × HostEnv R) := do
+  let ((t, tyTerm, tySort?), h') ← match runSt h c do
+    let (t, vty) ← Elab.infer c.ctx stx
+    solveSortConstraints
+    let t ← zonk c.ctx.lvl t
+    let t := match t with
+      | .ann tm _ => tm
+      | t => t
+    let g ← getGlobals
+    let vty ← forceMeta vty
+    let tyTerm ← zonk c.ctx.lvl (quote g c.ctx.lvl vty)
+    let tySort? := typeSort? g c.ctx.types.reverse.toArray vty
+    pure (t, tyTerm, tySort?)
+  with
+  | .error e => throw s!"inferTm: {e.msg}"
+  | .ok p => pure p
+  let sort? := tySort?.map concreteLevel
+  let ty : HostRef.TyRef R := { term := tyTerm, sort?, ctxId := c.id }
+  let tm : HostRef.TmRef R := { term := t, ty := tyTerm, sort?, ctxId := c.id }
   pure (ty, tm, h')
 
 /-- Elaborate `stx` at a host type in context `c` and return its fully elaborated term
@@ -3109,7 +3149,7 @@ def tmExprAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     (t : HostRef.TmRef R) : Except String (RVal × HostEnv R) := do
   unless ctxValid c ty.ctxId && ctxValid c t.ctxId do
     throw "tmExpr: the type or term belongs to a different context"
-  unless tyClosedIn c.levels ty && tmClosedIn c.levels t do
+  unless tyInspectClosedIn c.levels ty && tmInspectClosedIn c.levels t do
     throw "tmExpr: open metavariables or universe variables outside the context"
   let (r, h') ← match runSt h c do
     let tyVal ← evalIn c.ctx ty.term
@@ -3332,7 +3372,7 @@ def prettyTyAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     (keepFrom : Option Nat) : Except String (String × HostEnv R) := do
   unless ctxValid c ty.ctxId do
     throw "prettyTy: the type belongs to a different context"
-  unless tyClosedIn c.levels ty do
+  unless tyInspectClosedIn c.levels ty do
     throw "prettyTy: open metavariables or universe variables outside the context"
   match runSt h c do
     let g ← getGlobals
@@ -3346,7 +3386,7 @@ def prettyTmAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R)
     (t : HostRef.TmRef R) : Except String (String × HostEnv R) := do
   unless ctxValid c ty.ctxId && ctxValid c t.ctxId do
     throw "prettyTm: the type or term belongs to a different context"
-  unless tyClosedIn c.levels ty && tmClosedIn c.levels t do
+  unless tyInspectClosedIn c.levels ty && tmInspectClosedIn c.levels t do
     throw "prettyTm: open metavariables or universe variables outside the context"
   match runSt h c do
     let tv ← evalIn c.ctx ty.term
@@ -5744,6 +5784,18 @@ partial def runGo (cb : HostCallbacks R)
         let base := { ctx.base with globals := dropDecl ctx.base.globals name }
         runGo cb { ctx with base := base } code formats source mode frames
           (apply code fs[modeOff + 1]! (Wiz.Elab.mkCon 0 []))
+      | 160 => do
+        let c ← decodeCtx (R := R) fs[modeOff]!
+        let stx ← HostMFfi.decodeStx fs[modeOff + 1]!
+        match inferTermOpen ctx c stx with
+        | .ok (ty, tm, ctx') =>
+          let pair := Wiz.Elab.mkCon 0 [encodeTy ty, encodeTm tm]
+          runGo cb ctx' code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 0 [pair]))
+        | .error e =>
+          let msg := stripErrorPrefix "inferTm: " e
+          runGo cb ctx code formats source mode frames
+            (apply code fs[modeOff + 2]! (Wiz.Elab.mkCon 1 [Wiz.Elab.encodeString msg]))
       | _ => .error s!"Elab.HostM: unknown request tag {t}"
   | .stuck m => .error s!"Elab.HostM: {m}"
   | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"

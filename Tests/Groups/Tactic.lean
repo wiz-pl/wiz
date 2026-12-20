@@ -15775,6 +15775,50 @@ def checkWizCStructErrorSkipsRegistration : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz c_struct error reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz c_struct error reader returned {v.tag?}")
 
+/-- Wiz `#check` preserves unsolved metavariables in inferred terms and types,
+printing the `?mN` placeholders like the host instead of rejecting open terms. -/
+def checkWizCheckMetavariables : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz check metavariables source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let runOne (text want : String) : IO Unit := do
+    let cmd ← parse text
+    let f := Wiz.apply code (Wiz.run code [] (.global "reader")) cmd
+    match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+        (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+    | .error e => throw (IO.userError s!"runHostMInForTest ({text}): {e}")
+    | .ok (v, hs) => match v with
+      | .nat 1 =>
+        match hs.messages with
+        | [("info", msg)] => checkEq want msg
+        | msgs => throw (IO.userError s!"unexpected #check metas messages: {repr msgs}")
+      | .nat n => throw (IO.userError s!"wiz #check metas reader returned {n}; messages={repr hs.messages}")
+      | _ => throw (IO.userError s!"wiz #check metas reader returned {v.tag?}")
+  runOne "#check Nat.succ _" "Nat.succ ?m0 : Nat"
+  runOne "#check (fun (x : Nat) => _)" "fun x => ?m1 x : (x : Nat) → ?m0 x"
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16506,7 +16550,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports mutual partial native_refl and witness errors", run := fun _ => checkWizMutualPartialWitnessAndNativeErrors },
     { name := "(command state) Wiz reports partial equation native_refl errors", run := fun _ => checkWizPartialEquationsNativeRefl },
     { name := "(command state) Wiz suppresses failed auto C struct diagnostics", run := fun _ => checkWizImportCDuplicateStructSuppressed },
-    { name := "(command state) Wiz skips c_struct registration after command errors", run := fun _ => checkWizCStructErrorSkipsRegistration }
+    { name := "(command state) Wiz skips c_struct registration after command errors", run := fun _ => checkWizCStructErrorSkipsRegistration },
+    { name := "(command state) Wiz #check preserves unresolved metavariables", run := fun _ => checkWizCheckMetavariables }
   ]
 
 builtin_initialize registerGroup tacticGroup
