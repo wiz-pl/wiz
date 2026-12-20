@@ -10155,7 +10155,40 @@ partial def Elab.elabMutualBodies (members : List Elab.PartialMember) :
                         (fun _ => .pure .failed)
                     | .none => Elab.elabMutualBodies rest)))))
 
-partial def Elab.elabSimpleMutualPartial (isSingle : Bool) (cmd : Elab.Stx) :
+partial def Elab.mutualMemberNameOpt (m : Elab.Stx) : Option String :=
+  if Elab.Stx.isOfKind m "command.partial" then
+    let inner := Elab.Stx.arg m 2;
+    if Bool.or (Elab.Stx.isOfKind inner "command.def")
+        (Elab.Stx.isOfKind inner "command.defEqns") then
+      Elab.Stx.identNameOpt (Elab.Stx.arg inner 1)
+    else .none
+  else if Bool.or (Elab.Stx.isOfKind m "command.def")
+      (Bool.or (Elab.Stx.isOfKind m "command.defEqns")
+        (Elab.Stx.isOfKind m "command.axiom")) then
+    Elab.Stx.identNameOpt (Elab.Stx.arg m 1)
+  else .none
+
+partial def Elab.mutualDuplicateDiagGo (members : List Elab.Stx)
+    (seen : List String) : Elab.HostM (Option String) :=
+  match members with
+  | .nil => .pure .none
+  | .cons m rest =>
+    match Elab.mutualMemberNameOpt m with
+    | .none => .pure .none
+    | .some raw =>
+      Elab.HostM.bind (Elab.qualifyDeclName raw) (fun full =>
+        let declMsg := String.append "'" (String.append full "' has already been declared");
+        if Elab.stringListContains full seen then .pure (.some declMsg)
+        else Elab.HostM.bind (Elab.lookupOp full) (fun existing =>
+          match existing with
+          | .some _ => .pure (.some declMsg)
+          | .none => Elab.mutualDuplicateDiagGo rest (.cons full seen)))
+
+partial def Elab.mutualDuplicateDiag (members : List Elab.Stx) :
+    Elab.HostM (Option String) :=
+  Elab.mutualDuplicateDiagGo members .nil
+
+partial def Elab.elabSimpleMutualPartialCore (isSingle : Bool) (cmd : Elab.Stx) :
     Elab.HostM Bool :=
   if !(Elab.Stx.isOfKind cmd "command.mutual") then .pure .false
   else
@@ -10219,6 +10252,17 @@ partial def Elab.elabSimpleMutualPartial (isSingle : Bool) (cmd : Elab.Stx) :
                       Elab.HostM.bind (Elab.restoreStateOp snap)
                         (fun _ => .pure .true)
                     | .done => .pure .true)))))
+
+partial def Elab.elabSimpleMutualPartial (isSingle : Bool) (cmd : Elab.Stx) :
+    Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.mutual") then .pure .false
+  else
+    let memberStxs := Elab.Stx.args (Elab.Stx.arg cmd 1);
+    Elab.HostM.bind (Elab.mutualDuplicateDiag memberStxs) (fun dupOpt =>
+      match dupOpt with
+      | .some msg =>
+        Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+      | .none => Elab.elabSimpleMutualPartialCore isSingle cmd)
 
 partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
   if Elab.Stx.isOfKind stx "command.defEqns" then
@@ -12987,16 +13031,20 @@ partial def Elab.mutualMembersHaveUniverseLevels : List Elab.Stx → Bool
 def Elab.elabSimpleMutualAxioms (members : List Elab.Stx) : Elab.HostM Bool :=
   if Elab.mutualMembersHaveUniverseLevels members then
     Elab.reportErrorHandled "mutual opaque/inductive declarations may not have universe parameters (yet)"
-  else Elab.HostM.bind (Elab.mutualAxiomPlans members .nil) (fun po =>
-    match po with
-    | .none => .pure .false
-    | .some plans =>
-      Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
-        Elab.HostM.bind Elab.saveStateOp (fun snap =>
-          Elab.HostM.bind (Elab.mutualAxiomStageAll ctx plans) (fun ok =>
-            if ok then .pure .true
-            else Elab.HostM.bind (Elab.restoreStateOp snap)
-              (fun _ => .pure .false)))))
+  else Elab.HostM.bind (Elab.mutualDuplicateDiag members) (fun dupOpt =>
+    match dupOpt with
+    | .some msg =>
+      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+    | .none => Elab.HostM.bind (Elab.mutualAxiomPlans members .nil) (fun po =>
+      match po with
+      | .none => .pure .false
+      | .some plans =>
+        Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+          Elab.HostM.bind Elab.saveStateOp (fun snap =>
+            Elab.HostM.bind (Elab.mutualAxiomStageAll ctx plans) (fun ok =>
+              if ok then .pure .true
+              else Elab.HostM.bind (Elab.restoreStateOp snap)
+                (fun _ => .pure .false))))))
 
 partial def Elab.mutualMixedPlanCons (d : Elab.SimpleDecl) (full : String)
     (seen : List String) (rest : List Elab.Stx) :

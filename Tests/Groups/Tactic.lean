@@ -12901,6 +12901,66 @@ def checkWizSingleRecursiveVariableDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz single variable diagnostics reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz single variable diagnostics reader returned {v.tag?}")
 
+/-- Wiz reports duplicate and existing-declaration conflicts inside mutual plain,
+partial and axiom blocks itself. -/
+def checkWizMutualDuplicateDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mutual duplicate diagnostics source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\ndef Probe.f : Nat → Nat\n  | .zero => .zero\n  | .succ n => Probe.f n\ndef Probe.f : Nat → Nat\n  | .zero => .zero\n  | .succ n => Probe.f n\nend"
+  let c2 ← parse "mutual\npartial def Probe.p : Nat := Probe.p\npartial def Probe.p : Nat := Probe.p\nend"
+  let c3 ← parse "def Probe.e : Nat := 1"
+  let c4 ← parse "mutual\ndef Probe.e : Nat → Nat\n  | .zero => .zero\n  | .succ n => Probe.e n\ndef Probe.g : Nat → Nat\n  | .zero => .zero\n  | .succ n => Probe.g n\nend"
+  let c5 ← parse "axiom Probe.A : Type"
+  let c6 ← parse "mutual\naxiom Probe.A : Type\naxiom Probe.B : Type\nend"
+  let c7 ← parse "mutual\naxiom Probe.X : Type\naxiom Probe.X : Type\nend"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6, c7] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4), ("error", m5)] =>
+        checkEq "'Probe.f' has already been declared" m1
+        checkEq "'Probe.p' has already been declared" m2
+        checkEq "'Probe.e' has already been declared" m3
+        checkEq "'Probe.A' has already been declared" m4
+        checkEq "'Probe.X' has already been declared" m5
+      | msgs => throw (IO.userError s!"unexpected mutual duplicate diagnostics messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz mutual duplicate diagnostics reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mutual duplicate diagnostics reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -13579,7 +13639,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports declaration binder type diagnostics", run := fun _ => checkWizDeclarationBinderTypeDiagnostics },
     { name := "(command state) Wiz reports mutual structural recursion diagnostics", run := fun _ => checkWizMutualStructuralRecursionDiagnostics },
     { name := "(command state) Wiz reports single recursive definition diagnostics", run := fun _ => checkWizSingleRecursiveDefDiagnostics },
-    { name := "(command state) Wiz classifies non-smaller recursive variables", run := fun _ => checkWizSingleRecursiveVariableDiagnostics }
+    { name := "(command state) Wiz classifies non-smaller recursive variables", run := fun _ => checkWizSingleRecursiveVariableDiagnostics },
+    { name := "(command state) Wiz reports mutual duplicate declaration diagnostics", run := fun _ => checkWizMutualDuplicateDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup
