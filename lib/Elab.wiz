@@ -10034,44 +10034,6 @@ partial def Elab.singlePatVarsList (ps : List Elab.Stx) :
       | .some rv => .some (List.append pv.1 rv.1, List.append pv.2 rv.2)
 end
 
-partial def Elab.singleSplitParamArgs (paramNames : List String)
-    (args : List Elab.Stx) : Option (Elab.Stx × List Elab.Stx) :=
-  match paramNames with
-  | .nil =>
-    match args with
-    | .cons a rest => .some (a, rest)
-    | .nil => .none
-  | .cons p rest =>
-    match args with
-    | .cons a restArgs =>
-      let ok : Bool :=
-        if Elab.Stx.isOfKind a "term.ident" then
-          match Elab.Stx.identNameOpt (Elab.Stx.arg a 0) with
-          | .some n => Text.String.eq n p
-          | .none => .false
-        else .false;
-      if ok then Elab.singleSplitParamArgs rest restArgs else .none
-    | .nil => .none
-
-/-- Split a recursive call's arguments into its structural argument and the rest.
-For calls with explicit parameters before the colon, mirror the host's two forms:
-when the call has at most one argument per matched column it is read in the old
-form (no leading parameters), otherwise the leading parameters must be passed
-unchanged by name. -/
-def Elab.singleSplitCallArgs (nCols : Nat) (paramNames : List String)
-    (args : List Elab.Stx) : Option (Elab.Stx × List Elab.Stx) :=
-  match paramNames with
-  | .nil =>
-    match args with
-    | .cons a rest => .some (a, rest)
-    | .nil => .none
-  | .cons _ _ =>
-    if Nat.le (List.length args) nCols then
-      match args with
-      | .cons a rest => .some (a, rest)
-      | .nil => .none
-    else Elab.singleSplitParamArgs paramNames args
-
 partial def Elab.singleSplitAtArgs (params : List (String × Bool))
     (args : List Elab.Stx) : Option (List Elab.Stx) :=
   match params, args with
@@ -10079,11 +10041,402 @@ partial def Elab.singleSplitAtArgs (params : List (String × Bool))
   | .cons _ rp, .cons _ ra => Elab.singleSplitAtArgs rp ra
   | .cons _ _, .nil => .none
 
+structure Elab.SingleCallPlan where
+  a0 : Elab.Stx
+  rest : List Elab.Stx
+  leavesOut : Bool
+
+def Elab.singleBinderExplicit (b : Elab.Stx) : Option Bool :=
+  if Elab.Stx.isOfKind b "binder.explicit" then .some .true
+  else if Bool.or (Elab.Stx.isOfKind b "binder.implicit")
+      (Elab.Stx.isOfKind b "binder.inst") then .some .false
+  else .none
+
+partial def Elab.singleBindersExplicit (bs : List Elab.Stx) : Option (List Bool) :=
+  match bs with
+  | .nil => .some .nil
+  | .cons b rest =>
+    match Elab.singleBinderExplicit b with
+    | .none => .none
+    | .some e =>
+      match Elab.singleBindersExplicit rest with
+      | .none => .none
+      | .some rs => .some (.cons e rs)
+
+partial def Elab.singleArrowCols (s : Elab.Stx) : Option (List Bool) :=
+  if Elab.Stx.isOfKind s "term.paren" then
+    let inner := Elab.Stx.arg s 1;
+    if Elab.Stx.isMissing inner then .none else Elab.singleArrowCols inner
+  else if Elab.Stx.isOfKind s "term.arrow" then
+    let rest := Elab.Stx.arg s 2;
+    if Elab.Stx.isMissing rest then .none
+    else match Elab.singleArrowCols rest with
+      | .none => .none
+      | .some rs => .some (.cons .true rs)
+  else if Elab.Stx.isOfKind s "term.depArrow" then
+    match Elab.singleBinderExplicit (Elab.Stx.arg s 0) with
+    | .none => .none
+    | .some e =>
+      let rest := Elab.Stx.arg s 2;
+      if Elab.Stx.isMissing rest then .none
+      else match Elab.singleArrowCols rest with
+        | .none => .none
+        | .some rs => .some (.cons e rs)
+  else if Elab.Stx.isOfKind s "term.forall" then
+    match Elab.singleBindersExplicit (Elab.Stx.args (Elab.Stx.arg s 1)) with
+    | .none => .none
+    | .some ks =>
+      let rest := Elab.Stx.arg s 3;
+      if Elab.Stx.isMissing rest then .none
+      else match Elab.singleArrowCols rest with
+        | .none => .none
+        | .some rs => .some (List.append ks rs)
+  else .some .nil
+
+partial def Elab.singleNthStx : Nat → List Elab.Stx → Option Elab.Stx
+  | _, .nil => .none
+  | 0, .cons x _ => .some x
+  | Nat.succ k, .cons _ rest => Elab.singleNthStx k rest
+
+partial def Elab.singleIdentNameIs (s : Elab.Stx) (name : String) : Bool :=
+  if Elab.Stx.isOfKind s "term.ident" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
+    | .some n => Text.String.eq n name
+    | .none => .false
+  else .false
+
+partial def Elab.singleIdentInList (ns : List String) (s : Elab.Stx) : Bool :=
+  if Elab.Stx.isOfKind s "term.ident" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
+    | .some n => Text.List.any (fun x => Text.String.eq x n) ns
+    | .none => .false
+  else .false
+
+partial def Elab.singleExplicitParamsIdx (ps : List (String × Bool)) (i : Nat) :
+    List (String × Nat) :=
+  match ps with
+  | .nil => .nil
+  | .cons p rest =>
+    if p.2 then .cons (p.1, i) (Elab.singleExplicitParamsIdx rest (Nat.add i 1))
+    else Elab.singleExplicitParamsIdx rest i
+
+partial def Elab.singleFixedParams (idx : List (String × Nat))
+    (changed : List (String × Nat)) : List (String × Nat) :=
+  match idx with
+  | .nil => .nil
+  | .cons p rest =>
+    if Text.List.any (fun q => Text.String.eq q.1 p.1) changed then
+      Elab.singleFixedParams rest changed
+    else .cons p (Elab.singleFixedParams rest changed)
+
+partial def Elab.singleChangedFromArgs (idx : List (String × Nat))
+    (args : List Elab.Stx) : List (String × Nat) :=
+  match idx with
+  | .nil => .nil
+  | .cons p rest =>
+    match Elab.singleNthStx p.2 args with
+    | .none => Elab.singleChangedFromArgs rest args
+    | .some a =>
+      let same := Bool.or (Elab.Stx.isOfKind a "term.hole")
+        (Elab.singleIdentNameIs a p.1);
+      if same then Elab.singleChangedFromArgs rest args
+      else .cons p (Elab.singleChangedFromArgs rest args)
+
+partial def Elab.singleAtKeptGo (allParams : List (String × Bool))
+    (args : List Elab.Stx) (i : Nat) : List Elab.Stx :=
+  match allParams with
+  | .nil => .nil
+  | .cons p rest =>
+    let next := Elab.singleAtKeptGo rest args (Nat.add i 1);
+    if p.2 then
+      match Elab.singleNthStx i args with
+      | .some a => .cons a next
+      | .none => next
+    else next
+
+def Elab.singleNormAtArgs (allParams : List (String × Bool))
+    (args : List Elab.Stx) : List Elab.Stx :=
+  List.append (Elab.singleAtKeptGo allParams args 0)
+    (Elab.dropStxs (List.length allParams) args)
+
+def Elab.singleFirstColExplicit (flags : List Bool) : Bool :=
+  match flags with
+  | .cons e _ => e
+  | .nil => .false
+
+mutual
+partial def Elab.singleChangedExpr (target : String)
+    (allParams : List (String × Bool)) (nP : Nat)
+    (colExplicit : List Bool) (fields : List String)
+    (s : Elab.Stx) : List (String × Nat) :=
+  let here : List (String × Nat) :=
+    if Elab.Stx.isOfKind s "term.app" then
+      let h := Elab.Stx.arg s 0;
+      let args := Elab.Stx.args (Elab.Stx.arg s 1);
+      let atF : Bool :=
+        if Elab.Stx.isOfKind h "term.explicit" then
+          match Elab.Stx.identNameOpt (Elab.Stx.arg h 1) with
+          | .some n => Text.String.eq n target
+          | .none => .false
+        else .false;
+      let identF : Bool :=
+        if Elab.Stx.isOfKind h "term.ident" then
+          match Elab.Stx.identNameOpt (Elab.Stx.arg h 0) with
+          | .some n => Text.String.eq n target
+          | .none => .false
+        else .false;
+      if Bool.or atF identF then
+        let nArgs := if atF then Elab.singleNormAtArgs allParams args else args;
+        let posE : Option Nat :=
+          if atF then .some 0
+          else if Elab.singleFirstColExplicit colExplicit then .some 0
+          else .none;
+        match posE with
+        | .none => .nil
+        | .some pe =>
+          match Elab.singleNthStx (Nat.add nP pe) nArgs with
+          | .some a =>
+            if Elab.singleIdentInList fields a then
+              let explIdx := Elab.singleExplicitParamsIdx allParams 0;
+              Elab.singleChangedFromArgs explIdx nArgs
+            else .nil
+          | .none => .nil
+      else .nil
+    else .nil;
+  List.append here
+    (Elab.singleChangedChildren target allParams nP colExplicit fields
+      (Elab.Stx.args s))
+
+partial def Elab.singleChangedChildren (target : String)
+    (allParams : List (String × Bool)) (nP : Nat)
+    (colExplicit : List Bool) (fields : List String)
+    (cs : List Elab.Stx) : List (String × Nat) :=
+  match cs with
+  | .nil => .nil
+  | .cons c rest =>
+    List.append (Elab.singleChangedExpr target allParams nP colExplicit fields c)
+      (Elab.singleChangedChildren target allParams nP colExplicit fields rest)
+end
+
+partial def Elab.singleChangedAlts (target : String)
+    (allParams : List (String × Bool)) (nP : Nat)
+    (colExplicit : List Bool) (alts : List Elab.Stx) : List (String × Nat) :=
+  match alts with
+  | .nil => .nil
+  | .cons alt rest =>
+    let pats := Elab.mutualFilterAtoms (Elab.Stx.args (Elab.Stx.arg alt 1));
+    let fields : List String :=
+      match pats with
+      | .cons p0 _ =>
+        match Elab.singlePatVars p0 with
+        | .some pv => pv.1
+        | .none => .nil
+      | .nil => .nil;
+    let rhs := Elab.Stx.arg alt 3;
+    List.append
+      (Elab.singleChangedExpr target allParams nP colExplicit fields rhs)
+      (Elab.singleChangedAlts target allParams nP colExplicit rest)
+
+partial def Elab.singleChangedFilter (idx : List (String × Nat))
+    (found : List (String × Nat)) : List (String × Nat) :=
+  match idx with
+  | .nil => .nil
+  | .cons p rest =>
+    if Text.List.any (fun q => Text.String.eq q.1 p.1) found then
+      .cons p (Elab.singleChangedFilter rest found)
+    else Elab.singleChangedFilter rest found
+
+partial def Elab.singleCountTrue (bs : List Bool) : Nat :=
+  match bs with
+  | .nil => 0
+  | .cons b rest =>
+    if b then Nat.add 1 (Elab.singleCountTrue rest)
+    else Elab.singleCountTrue rest
+
+partial def Elab.singleAllGivenGo (flags : List Bool) (given : List Elab.Stx)
+    (rem : Nat) : Bool :=
+  if Nat.beq rem 0 then .true
+  else match given with
+  | .nil => .false
+  | .cons a rest =>
+    match flags with
+    | .nil => .true
+    | .cons e fs =>
+      let ok := Bool.or e (Elab.Stx.isOfKind a "term.hole");
+      if !ok then .false
+      else Elab.singleAllGivenGo fs rest (Nat.pred rem)
+
+def Elab.singleAllGiven (flags : List Bool) (nCols : Nat)
+    (given : List Elab.Stx) : Bool :=
+  if Nat.lt (List.length given) nCols then .false
+  else Elab.singleAllGivenGo flags given nCols
+
+partial def Elab.singleExplicitColPairs (flags : List Bool) (i : Nat)
+    (ord : Nat) : List (Nat × Nat) :=
+  match flags with
+  | .nil => .nil
+  | .cons e rest =>
+    if e then .cons (i, ord)
+        (Elab.singleExplicitColPairs rest (Nat.add i 1) (Nat.add ord 1))
+    else Elab.singleExplicitColPairs rest (Nat.add i 1) ord
+
+partial def Elab.singleExplicitOrdinalGo (flags : List Bool) (col : Nat)
+    (i : Nat) (ord : Nat) : Option Nat :=
+  match flags with
+  | .nil => .none
+  | .cons e rest =>
+    if Nat.beq i col then (if e then .some ord else .none)
+    else Elab.singleExplicitOrdinalGo rest col (Nat.add i 1)
+      (if e then Nat.add ord 1 else ord)
+
+partial def Elab.singleOldFormColArgsGo (flags : List Bool)
+    (given : List Elab.Stx) (i : Nat) : List Elab.Stx :=
+  match flags with
+  | .nil => .nil
+  | .cons e rest =>
+    let chk := Elab.singleOldFormColArgsGo rest given (Nat.add i 1);
+    if e then
+      match Elab.singleNthStx i given with
+      | .some a => .cons a chk
+      | .none => chk
+    else chk
+
+def Elab.singleOldFormColArgs (flags : List Bool) (given : List Elab.Stx)
+    (nCols : Nat) : List Elab.Stx :=
+  List.append (Elab.singleOldFormColArgsGo flags given 0)
+    (Elab.dropStxs nCols given)
+
+partial def Elab.singleColsDoneGo (pairs : List (Nat × Nat))
+    (colArgs : List Elab.Stx) : Bool :=
+  match pairs with
+  | .nil => .false
+  | .cons p rest =>
+    if Nat.beq p.1 0 then Elab.singleColsDoneGo rest colArgs
+    else match Elab.singleNthStx p.2 colArgs with
+      | .some _ => Elab.singleColsDoneGo rest colArgs
+      | .none => .true
+
+def Elab.singleColsDone (flags : List Bool) (colArgs : List Elab.Stx) : Bool :=
+  Elab.singleColsDoneGo (Elab.singleExplicitColPairs flags 0 0) colArgs
+
+partial def Elab.singleOtherColArgsGo (flags : List Bool)
+    (colArgs : List Elab.Stx) (i : Nat) (ord : Nat) : List Elab.Stx :=
+  match flags with
+  | .nil => .nil
+  | .cons e rest =>
+    let nextOrd := if e then Nat.add ord 1 else ord;
+    let tail := Elab.singleOtherColArgsGo rest colArgs (Nat.add i 1) nextOrd;
+    if Nat.beq i 0 then tail
+    else if e then
+      match Elab.singleNthStx ord colArgs with
+      | .some a => .cons a tail
+      | .none => tail
+    else tail
+
+def Elab.singleOtherColArgs (flags : List Bool) (colArgs : List Elab.Stx) :
+    List Elab.Stx :=
+  Elab.singleOtherColArgsGo flags colArgs 0 0
+
+partial def Elab.singleChangedArgExprsGo (changed : List (String × Nat))
+    (np : Nat) (args : List Elab.Stx) : List Elab.Stx :=
+  match changed with
+  | .nil => .nil
+  | .cons p rest =>
+    let tail := Elab.singleChangedArgExprsGo rest np args;
+    if Nat.lt p.2 np then
+      match Elab.singleNthStx p.2 args with
+      | .some a => .cons a tail
+      | .none => tail
+    else tail
+
+partial def Elab.singleFixedArgsMatchGo (fixed : List (String × Nat))
+    (args : List Elab.Stx) : Bool :=
+  match fixed with
+  | .nil => .true
+  | .cons p rest =>
+    match Elab.singleNthStx p.2 args with
+    | .some a =>
+      if Elab.singleIdentNameIs a p.1 then
+        Elab.singleFixedArgsMatchGo rest args
+      else .false
+    | .none => .false
+
+def Elab.singleIsFieldArg (fields : List String) (idx : Nat)
+    (args : List Elab.Stx) : Bool :=
+  match Elab.singleNthStx idx args with
+  | .some a => Elab.singleIdentInList fields a
+  | .none => .false
+
+partial def Elab.singleFixedCheckGo (target : String)
+    (fixed : List (String × Nat)) (np : Nat) (args : List Elab.Stx) :
+    Option String :=
+  match fixed with
+  | .nil => .none
+  | .cons p rest =>
+    if Nat.lt p.2 np then
+      let ok : Bool := match Elab.singleNthStx p.2 args with
+        | .some a => Elab.singleIdentNameIs a p.1
+        | .none => .false;
+      if ok then Elab.singleFixedCheckGo target rest np args
+      else .some (String.append "recursive call of "
+        (String.append target (String.append " must pass the parameter "
+          (String.append p.1 " unchanged"))))
+    else Elab.singleFixedCheckGo target rest np args
+
+def Elab.singleNonAtPlan (target : String) (fields : List String)
+    (nCols : Nat) (params : List (String × Bool))
+    (colExplicit : List Bool) (changed : List (String × Nat))
+    (args : List Elab.Stx) : Option (Elab.Result Elab.SingleCallPlan) :=
+  let explIdx := Elab.singleExplicitParamsIdx params 0;
+  let nP := List.length explIdx;
+  let fixed := Elab.singleFixedParams explIdx changed;
+  let nExpl := Elab.singleCountTrue colExplicit;
+  let allGivenArgs := Elab.singleAllGiven colExplicit nCols args;
+  let paramsAt0 := Bool.and (Nat.lt 0 nP)
+    (Bool.and (Nat.lt nP (List.length args))
+      (Bool.and (Elab.singleFixedArgsMatchGo fixed args)
+        (Elab.singleIsFieldArg fields nP args)));
+  let np :=
+    if paramsAt0 then nP
+    else if Bool.or (Nat.le (List.length args) nExpl)
+        (Bool.and (Nat.le (List.length args) nCols) allGivenArgs) then 0
+    else nP;
+  match Elab.singleFixedCheckGo target fixed np args with
+  | .some msg => .some (.error msg)
+  | .none =>
+    let given := Elab.dropStxs np args;
+    let allGivenGiven := Elab.singleAllGiven colExplicit nCols given;
+    let colArgs :=
+      if Bool.and (Nat.lt nExpl (List.length given)) allGivenGiven then
+        Elab.singleOldFormColArgs colExplicit given nCols
+      else given;
+    match Elab.singleExplicitOrdinalGo colExplicit 0 0 0 with
+    | .none =>
+      .some (.error (String.append "recursive call of "
+        (String.append target (String.append ": its structural argument is implicit; use @"
+          target))))
+    | .some posE =>
+      match Elab.singleNthStx posE colArgs with
+      | .none =>
+        .some (.error (String.append "recursive call of "
+          (String.append target " without its structural argument")))
+      | .some a0 =>
+        let done := Elab.singleColsDone colExplicit colArgs;
+        let leavesOut := Bool.and done (!(Text.List.isEmpty changed));
+        let extras := Elab.dropStxs nExpl colArgs;
+        let rest := List.append
+          (List.append
+            (Elab.singleOtherColArgs colExplicit colArgs)
+            (Elab.singleChangedArgExprsGo changed np args))
+          extras;
+        .some (.ok (Elab.SingleCallPlan.mk a0 rest leavesOut))
+
 mutual
 /-- Check one expression of a single recursive definition for the initial host
 structural-recursion diagnostics. -/
 partial def Elab.singleRecCheckExpr (target : String) (fields : List String)
     (allVars : List String) (nCols : Nat) (params : List (String × Bool))
+    (colExplicit : List Bool) (changed : List (String × Nat))
     (s : Elab.Stx) : Elab.HostM Elab.MutualCheck :=
   if Elab.Stx.isOfKind s "term.ident" then
     match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
@@ -10124,32 +10477,37 @@ partial def Elab.singleRecCheckExpr (target : String) (fields : List String)
               (String.append target " without its structural argument")))
           | .cons a0 restArgs =>
             Elab.singleRecCheckStructuralArg target fields allVars nCols params
-              a0 restArgs
+              colExplicit changed .false a0 restArgs
     | .none =>
       match headTarget with
       | .some _ =>
-        let allExplicit := Text.List.all (fun p => p.2) params;
-        if !allExplicit then .pure .notApplicable
-        else
-          let names := Text.List.map (fun p => p.1) params;
-          match Elab.singleSplitCallArgs nCols names args with
-          | .none => .pure .notApplicable
-          | .some pair =>
-            Elab.singleRecCheckStructuralArg target fields allVars nCols params
-              pair.1 pair.2
+        match Elab.singleNonAtPlan target fields nCols params colExplicit changed args with
+        | .none => .pure .notApplicable
+        | .some (.error msg) => .pure (.failed msg)
+        | .some (.ok plan) =>
+          Elab.singleRecCheckStructuralArg target fields allVars nCols params
+            colExplicit changed plan.leavesOut plan.a0 plan.rest
       | .none =>
-        Elab.singleRecCheckList target fields allVars nCols params (Elab.Stx.args s)
-  else Elab.singleRecCheckList target fields allVars nCols params (Elab.Stx.args s)
+        Elab.singleRecCheckList target fields allVars nCols params colExplicit changed
+          (Elab.Stx.args s)
+  else Elab.singleRecCheckList target fields allVars nCols params colExplicit changed
+    (Elab.Stx.args s)
 
 partial def Elab.singleRecCheckStructuralArg (target : String) (fields : List String)
     (allVars : List String) (nCols : Nat) (params : List (String × Bool))
-    (a0 : Elab.Stx) (restArgs : List Elab.Stx) : Elab.HostM Elab.MutualCheck :=
+    (colExplicit : List Bool) (changed : List (String × Nat))
+    (leavesOut : Bool) (a0 : Elab.Stx) (restArgs : List Elab.Stx) :
+    Elab.HostM Elab.MutualCheck :=
+  let leavesMsg := String.append "recursive call of " (String.append target
+    " leaves out matched arguments, so it cannot change a parameter before the colon");
   let a := if Elab.Stx.isOfKind a0 "term.paren" then Elab.Stx.arg a0 1 else a0;
   if Elab.Stx.isOfKind a "term.ident" then
     match Elab.Stx.identNameOpt (Elab.Stx.arg a 0) with
     | .some y =>
       if Text.List.any (fun f => Text.String.eq f y) fields then
-        Elab.singleRecCheckList target fields allVars nCols params restArgs
+        if leavesOut then .pure (.failed leavesMsg)
+        else Elab.singleRecCheckList target fields allVars nCols params colExplicit
+          changed restArgs
       else if Text.List.any (fun f => Text.String.eq f y) allVars then
         .pure (.failed (Elab.singleRecArgMsg target a ", which is not structurally smaller"))
       else
@@ -10167,11 +10525,13 @@ partial def Elab.singleRecCheckStructuralArg (target : String) (fields : List St
     match headIdent with
     | .some y =>
       if Text.List.any (fun f => Text.String.eq f y) fields then
-        Elab.HostM.bind
-          (Elab.singleRecCheckList target fields allVars nCols params
+        if leavesOut then .pure (.failed leavesMsg)
+        else Elab.HostM.bind
+          (Elab.singleRecCheckList target fields allVars nCols params colExplicit changed
             (Elab.Stx.args (Elab.Stx.arg a 1))) (fun r =>
           match r with
-          | .ok => Elab.singleRecCheckList target fields allVars nCols params restArgs
+          | .ok => Elab.singleRecCheckList target fields allVars nCols params
+              colExplicit changed restArgs
           | other => .pure other)
       else if Text.List.any (fun f => Text.String.eq f y) allVars then
         .pure (.failed (Elab.singleRecArgMsg target a ", which is not structurally smaller"))
@@ -10182,17 +10542,23 @@ partial def Elab.singleRecCheckStructuralArg (target : String) (fields : List St
 
 partial def Elab.singleRecCheckList (target : String) (fields : List String)
     (allVars : List String) (nCols : Nat) (params : List (String × Bool))
+    (colExplicit : List Bool) (changed : List (String × Nat))
     (cs : List Elab.Stx) : Elab.HostM Elab.MutualCheck :=
   match cs with
   | .nil => .pure .ok
   | .cons c rest =>
-    Elab.HostM.bind (Elab.singleRecCheckExpr target fields allVars nCols params c) (fun r =>
+    Elab.HostM.bind
+      (Elab.singleRecCheckExpr target fields allVars nCols params colExplicit changed c)
+      (fun r =>
       match r with
-      | .ok => Elab.singleRecCheckList target fields allVars nCols params rest
+      | .ok => Elab.singleRecCheckList target fields allVars nCols params
+          colExplicit changed rest
       | other => .pure other)
 
 partial def Elab.singleRecCheckAlts (target : String) (nCols : Nat)
-    (params : List (String × Bool)) (alts : List Elab.Stx) : Elab.HostM Elab.MutualCheck :=
+    (params : List (String × Bool)) (colExplicit : List Bool)
+    (changed : List (String × Nat)) (alts : List Elab.Stx) :
+    Elab.HostM Elab.MutualCheck :=
   match alts with
   | .nil => .pure .ok
   | .cons alt rest =>
@@ -10211,14 +10577,17 @@ partial def Elab.singleRecCheckAlts (target : String) (nCols : Nat)
           | .some ov =>
             let allVars := List.append p0v.1 ov.1;
             Elab.HostM.bind
-              (Elab.singleRecCheckExpr target p0v.1 allVars nCols params rhs) (fun r =>
+              (Elab.singleRecCheckExpr target p0v.1 allVars nCols params colExplicit
+                changed rhs) (fun r =>
               match r with
-              | .ok => Elab.singleRecCheckAlts target nCols params rest
+              | .ok => Elab.singleRecCheckAlts target nCols params colExplicit changed rest
               | other => .pure other)
 
 partial def Elab.singleRecCheckMember (target : String) (nCols : Nat)
-    (params : List (String × Bool)) (d : Elab.Stx) : Elab.HostM Elab.MutualCheck :=
-  Elab.singleRecCheckAlts target nCols params (Elab.Stx.args (Elab.Stx.arg d 5))
+    (params : List (String × Bool)) (colExplicit : List Bool)
+    (changed : List (String × Nat)) (d : Elab.Stx) : Elab.HostM Elab.MutualCheck :=
+  Elab.singleRecCheckAlts target nCols params colExplicit changed
+    (Elab.Stx.args (Elab.Stx.arg d 5))
 end
 
 mutual
@@ -10297,21 +10666,28 @@ partial def Elab.singleRecursionFailureMsg
     match Elab.singleBinderParamsGo (Elab.Stx.args (Elab.Stx.arg d 3)) with
     | .none => .pure .none
     | .some params =>
-      let nCols : Nat := match Elab.mutualArrowCount
-          (Elab.Stx.arg (Elab.Stx.arg d 4) 1) with
-        | .some n => n
-        | .none => 0;
-      Elab.HostM.bind (Elab.singleAtCheckMember i.1 params d) (fun r =>
-        match r with
-        | .failed msg => .pure (.some msg)
-        | _ =>
-          Elab.HostM.bind (Elab.mutualFirstPatCtorOk members) (fun ok =>
-            if !ok then .pure .none
-            else Elab.HostM.bind
-              (Elab.singleRecCheckMember i.1 nCols params d) (fun rr =>
-              match rr with
-              | .failed msg => .pure (.some msg)
-              | _ => .pure .none)))
+      let tyStx := Elab.Stx.arg (Elab.Stx.arg d 4) 1;
+      match Elab.singleArrowCols tyStx with
+      | .none => .pure .none
+      | .some colExplicit =>
+        let nCols : Nat := List.length colExplicit;
+        let alts := Elab.Stx.args (Elab.Stx.arg d 5);
+        let explIdx := Elab.singleExplicitParamsIdx params 0;
+        let nP := List.length explIdx;
+        let found := Elab.singleChangedAlts i.1 params nP colExplicit alts;
+        let changed := Elab.singleChangedFilter explIdx found;
+        Elab.HostM.bind (Elab.singleAtCheckMember i.1 params d) (fun r =>
+          match r with
+          | .failed msg => .pure (.some msg)
+          | _ =>
+            Elab.HostM.bind (Elab.mutualFirstPatCtorOk members) (fun ok =>
+              if !ok then .pure .none
+              else Elab.HostM.bind
+                (Elab.singleRecCheckMember i.1 nCols params colExplicit changed d)
+                (fun rr =>
+                match rr with
+                | .failed msg => .pure (.some msg)
+                | _ => .pure .none)))
   | _, _ => .pure .none
 
 partial def Elab.mutualPlainApplicable (members : List Elab.Stx) : Bool :=
