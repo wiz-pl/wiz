@@ -5656,6 +5656,23 @@ partial def Elab.declFieldsHasZeroQty (fs : List Elab.Stx) : Bool :=
       | .none => .false;
     Bool.or here (Elab.declFieldsHasZeroQty rest)
 
+partial def Elab.classProjectionConflictGo (fullName : String)
+    (names : List String) : Elab.HostM (Option String) :=
+  match names with
+  | .nil => .pure .none
+  | .cons n rest =>
+    let proj := String.append fullName (String.append "." n);
+    let msg := String.append "'" (String.append proj "' has already been declared");
+    if Text.String.eq n "mk" then .pure (.some msg)
+    else Elab.HostM.bind (Elab.lookupOp proj) (fun existing =>
+      match existing with
+      | .some _ => .pure (.some msg)
+      | .none => Elab.classProjectionConflictGo fullName rest)
+
+def Elab.classProjectionConflict (fullName : String)
+    (names : List String) : Elab.HostM (Option String) :=
+  Elab.classProjectionConflictGo fullName names
+
 partial def Elab.declCtorsQtyError (cs : List Elab.Stx) : Option String :=
   match cs with
   | .nil => .none
@@ -13806,6 +13823,15 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
                   | .some _ => Elab.reportErrorHandled
                       (String.append "'" (String.append fullName "' has already been declared"))
                   | .none =>
+                    let conflictM : Elab.HostM (Option String) :=
+                      if isClass then Elab.classProjectionConflict fullName fieldNames
+                      else .pure .none;
+                    Elab.HostM.bind conflictM (fun conflict =>
+                      match conflict with
+                      | .some msg =>
+                        Elab.HostM.bind (Elab.reportOp .error msg)
+                          (fun _ => .pure .true)
+                      | .none =>
                     Elab.HostM.bind (Elab.elabCommand sCmd) (fun _ =>
                       Elab.HostM.bind (Elab.lookupOp fullName) (fun afterS =>
                         match afterS with
@@ -13844,7 +13870,7 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
                                         let classes := Elab.derivingIdentsList
                                           (Elab.Stx.args (Elab.Stx.arg deriv 1));
                                         Elab.HostM.bind (Elab.elabDerivingClasses fullName classes)
-                                          (fun _ => .pure .true)))))))))))))
+                                          (fun _ => .pure .true))))))))))))))
 
 partial def Elab.elabSimpleStructure (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleTypeCommand .false cmd
