@@ -10034,13 +10034,6 @@ partial def Elab.singlePatVarsList (ps : List Elab.Stx) :
       | .some rv => .some (List.append pv.1 rv.1, List.append pv.2 rv.2)
 end
 
-partial def Elab.singleSplitAtArgs (params : List (String × Bool))
-    (args : List Elab.Stx) : Option (List Elab.Stx) :=
-  match params, args with
-  | .nil, _ => .some args
-  | .cons _ rp, .cons _ ra => Elab.singleSplitAtArgs rp ra
-  | .cons _ _, .nil => .none
-
 structure Elab.SingleCallPlan where
   a0 : Elab.Stx
   rest : List Elab.Stx
@@ -10383,6 +10376,57 @@ partial def Elab.singleFixedCheckGo (target : String)
           (String.append p.1 " unchanged"))))
     else Elab.singleFixedCheckGo target rest np args
 
+partial def Elab.singleAtOtherColArgsGo (given : List Elab.Stx) (i : Nat)
+    (rem : Nat) : List Elab.Stx :=
+  if Nat.beq rem 0 then .nil
+  else match Elab.singleNthStx i given with
+    | .some a => .cons a (Elab.singleAtOtherColArgsGo given (Nat.add i 1) (Nat.pred rem))
+    | .none => .nil
+
+def Elab.singleAtOtherColArgs (nCols : Nat) (given : List Elab.Stx) :
+    List Elab.Stx :=
+  if Nat.le nCols 1 then .nil
+  else Elab.singleAtOtherColArgsGo given 1 (Nat.pred nCols)
+
+def Elab.singleAtPlan (target : String) (fields : List String)
+    (nCols : Nat) (params : List (String × Bool))
+    (changed : List (String × Nat)) (args : List Elab.Stx) :
+    Option (Elab.Result Elab.SingleCallPlan) :=
+  match Elab.singleAtParamsError target params args with
+  | .some msg => .some (.error msg)
+  | .none =>
+    let callArgs := List.append (Elab.singleAtKeptGo params args 0)
+      (Elab.dropStxs (List.length params) args);
+    let explIdx := Elab.singleExplicitParamsIdx params 0;
+    let nP := List.length explIdx;
+    let fixed := Elab.singleFixedParams explIdx changed;
+    let paramsAt0 := Bool.and (Nat.lt 0 nP)
+      (Bool.and (Nat.lt nP (List.length callArgs))
+        (Bool.and (Elab.singleFixedArgsMatchGo fixed callArgs)
+          (Elab.singleIsFieldArg fields nP callArgs)));
+    let np :=
+      if paramsAt0 then nP
+      else if Nat.le (List.length callArgs) nCols then 0
+      else nP;
+    match Elab.singleFixedCheckGo target fixed np callArgs with
+    | .some msg => .some (.error msg)
+    | .none =>
+      let given := Elab.dropStxs np callArgs;
+      match Elab.singleNthStx 0 given with
+      | .none =>
+        .some (.error (String.append "recursive call of "
+          (String.append target " without its structural argument")))
+      | .some a0 =>
+        let done := Nat.lt (List.length given) nCols;
+        let leavesOut := Bool.and done (!(Text.List.isEmpty changed));
+        let extras := Elab.dropStxs nCols given;
+        let rest := List.append
+          (List.append
+            (Elab.singleAtOtherColArgs nCols given)
+            (Elab.singleChangedArgExprsGo changed np callArgs))
+          extras;
+        .some (.ok (Elab.SingleCallPlan.mk a0 rest leavesOut))
+
 def Elab.singleNonAtPlan (target : String) (fields : List String)
     (nCols : Nat) (params : List (String × Bool))
     (colExplicit : List Bool) (changed : List (String × Nat))
@@ -10465,19 +10509,12 @@ partial def Elab.singleRecCheckExpr (target : String) (fields : List String)
       else .none;
     match explicitTarget with
     | .some _ =>
-      match Elab.singleAtParamsError target params args with
-      | .some msg => .pure (.failed msg)
-      | .none =>
-        match Elab.singleSplitAtArgs params args with
-        | .none => .pure .notApplicable
-        | .some remaining =>
-          match remaining with
-          | .nil =>
-            .pure (.failed (String.append "recursive call of "
-              (String.append target " without its structural argument")))
-          | .cons a0 restArgs =>
-            Elab.singleRecCheckStructuralArg target fields allVars nCols params
-              colExplicit changed .false a0 restArgs
+      match Elab.singleAtPlan target fields nCols params changed args with
+      | .none => .pure .notApplicable
+      | .some (.error msg) => .pure (.failed msg)
+      | .some (.ok plan) =>
+        Elab.singleRecCheckStructuralArg target fields allVars nCols params
+          colExplicit changed plan.leavesOut plan.a0 plan.rest
     | .none =>
       match headTarget with
       | .some _ =>
