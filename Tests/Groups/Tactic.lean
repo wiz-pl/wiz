@@ -15819,6 +15819,70 @@ def checkWizCheckMetavariables : IO Unit := do
   runOne "#check Nat.succ _" "Nat.succ ?m0 : Nat"
   runOne "#check (fun (x : Nat) => _)" "fun x => ?m1 x : (x : Nat) → ?m0 x"
 
+/-- Wiz rejects `__root__` anywhere but the leading segment of a declaration name,
+matching the host diagnostic for regular, wrapped and valid root-escaped declarations. -/
+def checkWizRootDeclNameDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  a ← Elab.lookupOp \"Probe.bad.__root__.x\";\n" ++
+    "  b ← Elab.lookupOp \"__root__\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.good\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.priv.__root__.y\";\n" ++
+    "  match a with\n" ++
+    "  | .none => match b with\n" ++
+    "    | .none => match c with\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 1\n" ++
+    "        | .some _ => Elab.HostM.pure 14\n" ++
+    "      | .none => Elab.HostM.pure 13\n" ++
+    "    | .some _ => Elab.HostM.pure 12\n" ++
+    "  | .some _ => Elab.HostM.pure 11\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz root-name source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.bad.__root__.x : Nat := 1"
+  let c2 ← parse "def __root__ : Nat := 2"
+  let c3 ← parse "private def Probe.priv.__root__.y : Nat := 3"
+  let c4 ← parse "def __root__.Probe.good : Nat := 4"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq "`__root__` is only meaningful as the first segment of a name ('Probe.bad.__root__.x')" m1
+        checkEq "`__root__` is only meaningful as the first segment of a name ('__root__')" m2
+        checkEq "`__root__` is only meaningful as the first segment of a name ('Probe.priv.__root__.y')" m3
+      | msgs => throw (IO.userError s!"unexpected root-name messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz root-name reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz root-name reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16551,7 +16615,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports partial equation native_refl errors", run := fun _ => checkWizPartialEquationsNativeRefl },
     { name := "(command state) Wiz suppresses failed auto C struct diagnostics", run := fun _ => checkWizImportCDuplicateStructSuppressed },
     { name := "(command state) Wiz skips c_struct registration after command errors", run := fun _ => checkWizCStructErrorSkipsRegistration },
-    { name := "(command state) Wiz #check preserves unresolved metavariables", run := fun _ => checkWizCheckMetavariables }
+    { name := "(command state) Wiz #check preserves unresolved metavariables", run := fun _ => checkWizCheckMetavariables },
+    { name := "(command state) Wiz rejects misplaced __root__ declaration names", run := fun _ => checkWizRootDeclNameDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup

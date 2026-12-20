@@ -16206,7 +16206,51 @@ def Elab.elabSimpleCopatternsDef (cmd : Elab.Stx) : Elab.HostM Bool :=
                                         tyNode body;
                                       Elab.elabSimpleCommand defCmd)))))))
 
+/-- The declaration name of a command, if it declares one (matching the host's
+`cmdDeclName?`, including `private`/`sealed`/`local`/`partial` wrappers). -/
+partial def Elab.cmdDeclNameOpt (cmd : Elab.Stx) : Option String :=
+  if Text.List.any (fun k => Elab.Stx.isOfKind cmd k)
+      (.cons "command.def" (.cons "command.defEqns" (.cons "command.axiom"
+        (.cons "command.glue" (.cons "command.foreignType"
+          (.cons "command.inductive" (.cons "command.structure"
+            (.cons "command.class" (.cons "command.coinductive" .nil))))))))) then
+    Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1)
+  else if Text.List.any (fun k => Elab.Stx.isOfKind cmd k)
+      (.cons "command.extern" (.cons "command.cStruct" .nil)) then
+    Elab.Stx.identNameOpt (Elab.Stx.arg cmd 3)
+  else if Elab.Stx.isOfKind cmd "command.instance" then
+    Elab.Stx.identNameOpt (Elab.Stx.arg cmd 2)
+  else if Elab.Stx.isOfKind cmd "command.private" then
+    Elab.cmdDeclNameOpt (Elab.Stx.arg cmd 1)
+  else if Elab.Stx.isOfKind cmd "command.sealed" then
+    Elab.cmdDeclNameOpt (Elab.Stx.arg cmd 1)
+  else if Elab.Stx.isOfKind cmd "command.local" then
+    Elab.cmdDeclNameOpt (Elab.Stx.arg cmd 1)
+  else if Elab.Stx.isOfKind cmd "command.partial" then
+    Elab.cmdDeclNameOpt (Elab.Stx.arg cmd 2)
+  else .none
+
+/-- `__root__` is only meaningful as the first segment of a declaration name. -/
+def Elab.badRootDeclName (n : String) : Bool :=
+  if Text.String.eq n "__root__" then .true
+  else
+    Elab.stringListContains "__root__"
+      (Text.List.drop 1 (Text.String.splitOn n "."))
+
 partial def Elab.elabCommand (stx : Elab.Stx) : Elab.HostM Unit :=
+  match Elab.cmdDeclNameOpt stx with
+  | .some n =>
+    if Elab.badRootDeclName n then
+      Elab.HostM.bind
+        (Elab.reportOp .error
+          (String.append "`__root__` is only meaningful as the first segment of a name ('"
+            (String.append n "')")))
+        (fun _ => .pure ())
+    else Elab.elabCommandCore stx
+  | .none => Elab.elabCommandCore stx
+
+/-- Elaborate one command after the declaration-name checks. -/
+partial def Elab.elabCommandCore (stx : Elab.Stx) : Elab.HostM Unit :=
   Elab.HostM.bind (Elab.elabSimpleSetOption stx) (fun handled =>
     match handled with
     | .true => .pure ()
