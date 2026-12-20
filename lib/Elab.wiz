@@ -11165,17 +11165,7 @@ def Elab.recursiveFieldDiagnostic (rawName fullName : String)
   | .none => Elab.fieldGenericError rawName fullName paramNames fields
 
 def Elab.coindFieldQty (f : Elab.Stx) : Option Elab.Stx :=
-  let q := Elab.Stx.arg f 1;
-  let omega := Elab.Stx.mkNode "term.omega" [.atom 0 0 "ω"];
-  if Bool.or (Elab.Stx.isMissing q) (Elab.Stx.noArgs q) then .some omega
-  else match Elab.Stx.args q with
-    | .cons a .nil =>
-      if Elab.Stx.isOfKind a "num" then
-        .some (Elab.Stx.mkNode "term.num" [a])
-      else match a with
-        | .atom _ _ v => if Text.String.eq v "ω" then .some omega else .none
-        | _ => .none
-    | _ => .none
+  Elab.inductiveBinderQty f
 
 partial def Elab.coindNamesUnique (seen : List String) (ns : List String) : Bool :=
   match ns with
