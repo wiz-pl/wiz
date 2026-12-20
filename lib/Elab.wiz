@@ -13284,6 +13284,11 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
     let axioms := Text.List.filter (fun d => Elab.Stx.isOfKind d "command.axiom") memberStxs;
     let inductives := Text.List.filter (fun d => Elab.Stx.isOfKind d "command.inductive") memberStxs;
     if Text.List.isEmpty memberStxs then .pure .false
+    else if Text.List.any (fun d =>
+        Bool.or (Elab.Stx.isOfKind d "command.structure")
+          (Bool.or (Elab.Stx.isOfKind d "command.class")
+            (Elab.Stx.isOfKind d "command.coinductive"))) memberStxs then
+      Elab.reportErrorHandled "only definitions can be partial"
     else if Text.List.all (fun d => Elab.Stx.isOfKind d "command.axiom") memberStxs then
       Elab.elabSimpleMutualAxioms memberStxs
     else if Bool.and (Bool.not (Text.List.isEmpty axioms))

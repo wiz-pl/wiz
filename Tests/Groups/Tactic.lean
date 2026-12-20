@@ -13243,6 +13243,56 @@ def checkWizPartialNonDefinitionDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz partial non-definition reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz partial non-definition reader returned {v.tag?}")
 
+/-- Wiz rejects structure/class/coinductive declarations in `mutual` blocks with the
+host's `only definitions can be partial` diagnostic. -/
+def checkWizMutualNonDefinitionDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mutual non-definition source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\nstructure Probe.S where\n  x : Nat\nend"
+  let c2 ← parse "mutual\nclass Probe.K where\n  m : Nat\nend"
+  let c3 ← parse "mutual\ncoinductive Probe.C where\n  x : Nat\nend"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq "only definitions can be partial" m1
+        checkEq "only definitions can be partial" m2
+        checkEq "only definitions can be partial" m3
+      | msgs => throw (IO.userError s!"unexpected mutual non-definition messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz mutual non-definition reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mutual non-definition reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -13927,7 +13977,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports mixed mutual duplicate declaration diagnostics", run := fun _ => checkWizMixedMutualDuplicateDiagnostics },
     { name := "(command state) Wiz handles anonymous declaration parameters", run := fun _ => checkWizAnonymousDeclarationParams },
     { name := "(command state) Wiz reports @-call parameter diagnostics in single recursive definitions", run := fun _ => checkWizSingleRecursiveAtParameterDiagnostics },
-    { name := "(command state) Wiz reports partial non-definition diagnostics", run := fun _ => checkWizPartialNonDefinitionDiagnostics }
+    { name := "(command state) Wiz reports partial non-definition diagnostics", run := fun _ => checkWizPartialNonDefinitionDiagnostics },
+    { name := "(command state) Wiz reports mutual non-definition diagnostics", run := fun _ => checkWizMutualNonDefinitionDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup
