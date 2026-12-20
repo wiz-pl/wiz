@@ -12919,6 +12919,19 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
     | .none => .pure .false
     | .some rawName =>
+      Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+        Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+          match existing with
+          | .some _ =>
+            Elab.reportErrorHandled
+              (String.append "'" (String.append fullName "' has already been declared"))
+          | .none => Elab.elabSimpleCoinductiveCore cmd))
+
+partial def Elab.elabSimpleCoinductiveCore (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.coinductive") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some rawName =>
       let univ := Elab.Stx.arg cmd 2;
       let levels := Elab.structureUnivLevels univ;
       let rb := Elab.renameDeclBinders (Elab.Stx.args (Elab.Stx.arg cmd 3));
@@ -14247,6 +14260,19 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
   else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
     | .none => .pure .false
     | .some rawName =>
+      Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+        Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+          match existing with
+          | .some _ =>
+            Elab.reportErrorHandled
+              (String.append "'" (String.append fullName "' has already been declared"))
+          | .none => Elab.elabSimpleInductiveCore cmd))
+
+partial def Elab.elabSimpleInductiveCore (cmd : Elab.Stx) : Elab.HostM Bool :=
+  if !(Elab.Stx.isOfKind cmd "command.inductive") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some rawName =>
       let univ := Elab.Stx.arg cmd 2;
       let rb := Elab.renameDeclBinders (Elab.Stx.args (Elab.Stx.arg cmd 3));
       let binders := rb.binders;
@@ -14886,6 +14912,21 @@ def Elab.structureInternalFields (paramNames : List String)
   Elab.structureInternalFieldsGo paramNames paramRen fields
 
 partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.HostM Bool :=
+  let kindOk := if isClass then Elab.Stx.isOfKind cmd "command.class"
+    else Elab.Stx.isOfKind cmd "command.structure";
+  if !kindOk then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some rawName =>
+      Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+        Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+          match existing with
+          | .some _ =>
+            Elab.reportErrorHandled
+              (String.append "'" (String.append fullName "' has already been declared"))
+          | .none => Elab.elabSimpleTypeCommandCore isClass cmd))
+
+partial def Elab.elabSimpleTypeCommandCore (isClass : Bool) (cmd : Elab.Stx) : Elab.HostM Bool :=
   let kindOk := if isClass then Elab.Stx.isOfKind cmd "command.class"
     else Elab.Stx.isOfKind cmd "command.structure";
   if !kindOk then .pure .false
