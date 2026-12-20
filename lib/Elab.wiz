@@ -10255,6 +10255,11 @@ partial def Elab.mutualMemberTypeDefs (fam : String) (paramNames : List String)
     .cons node (Elab.mutualMemberTypeDefs fam paramNames univ levels
       paramBindersNode rest)
 
+structure Elab.RenamedDeclBinders where
+  binders : List Elab.Stx
+  names : List String
+  ren : List (String × String)
+
 mutual
 /-- Elaborate a `sealed inductive` wrapper in Wiz: declare the private seal axiom,
 register its builtin key, and elaborate the inner inductive command. -/
@@ -10916,8 +10921,11 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
     | .some rawName =>
       let univ := Elab.Stx.arg cmd 2;
       let levels := Elab.structureUnivLevels univ;
-      let binders := Elab.Stx.args (Elab.Stx.arg cmd 3);
-      let sigNode := Elab.Stx.arg cmd 4;
+      let rb := Elab.renameDeclBinders (Elab.Stx.args (Elab.Stx.arg cmd 3));
+      let binders := rb.binders;
+      let renStx := Text.List.map
+        (fun p => (p.1, Elab.structureTermIdent p.2)) rb.ren;
+      let sigNode := Elab.partialSubstMap renStx (Elab.Stx.arg cmd 4);
       let explicitSig := Elab.normalizeSortTypeStx (Elab.Stx.arg sigNode 1);
       let sigOpt : Option Elab.Stx :=
         if Elab.Stx.noArgs sigNode then .some Elab.structureTypeStx
@@ -10929,7 +10937,8 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
              | _ => .false);
           if Bool.or (Elab.Stx.isOfKind sigTy "term.type") sortSigOk then
             .some sigTy else .none;
-      let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
+      let fields := Text.List.map (Elab.partialSubstMap renStx)
+        (Elab.Stx.args (Elab.Stx.arg cmd 6));
       let privFields := Elab.structurePrivateFieldNames fields;
       match Elab.fieldDuplicateName fields .nil with
       | .some fname =>
@@ -10958,8 +10967,7 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
             match Elab.structureFieldNamesGo .nil fields with
             | .none => .pure .false
             | .some fieldNames =>
-              let namesOk := Bool.and (Elab.coindNamesUnique .nil paramNames)
-                (Elab.coindNamesUnique .nil fieldNames);
+              let namesOk := Elab.coindNamesUnique .nil fieldNames;
               if !namesOk then .pure .false
               else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
                 let fieldDiag : Option String := match Elab.coindFieldPairs fields with
@@ -12173,9 +12181,13 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
     | .none => .pure .false
     | .some rawName =>
       let univ := Elab.Stx.arg cmd 2;
-      let binders := Elab.Stx.args (Elab.Stx.arg cmd 3);
-      let sigNode := Elab.Stx.arg cmd 4;
-      let ctorNodes := Elab.Stx.args (Elab.Stx.arg cmd 6);
+      let rb := Elab.renameDeclBinders (Elab.Stx.args (Elab.Stx.arg cmd 3));
+      let binders := rb.binders;
+      let renStx := Text.List.map
+        (fun p => (p.1, Elab.structureTermIdent p.2)) rb.ren;
+      let sigNode := Elab.partialSubstMap renStx (Elab.Stx.arg cmd 4);
+      let ctorNodes := Text.List.map (Elab.partialSubstMap renStx)
+        (Elab.Stx.args (Elab.Stx.arg cmd 6));
       let derivNode := Elab.Stx.arg cmd 7;
       let derivClasses : List Elab.Stx :=
         if Bool.or (Elab.Stx.noArgs derivNode) (Elab.Stx.isMissing derivNode) then .nil
@@ -12220,8 +12232,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
           match Elab.structureParamNamesGo binders with
           | .none => .pure .false
           | .some paramNames =>
-            if !(Elab.coindNamesUnique .nil paramNames) then .pure .false
-            else Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
+            Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
               Elab.HostM.bind
                 (Elab.lookupBuiltinOp (String.append "seal:" fullName))
                 (fun sealOpt =>
@@ -12601,21 +12612,22 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
 
 partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (rawName : String) (paramNames : List String)
-    (paramBinders : List Elab.Stx) (fmap : List (String × Elab.Stx)) (idx : Nat)
+    (paramBinders : List Elab.Stx) (paramRen : List (String × String))
+    (fmap : List (String × Elab.Stx)) (idx : Nat)
     (fields : List Elab.Stx) (names : List String) : Elab.HostM Unit :=
   match fields, names with
   | .cons f rest, .cons n restNames =>
     let fmap' := List.append fmap (.cons (n, Elab.structureFieldProj idx) .nil);
     if Elab.cStructFieldZeroQty f then
-      Elab.elabStructureProjections univ isClass rawName paramNames paramBinders fmap'
-        (Nat.add idx 1) rest restNames
+      Elab.elabStructureProjections univ isClass rawName paramNames paramBinders
+        paramRen fmap' (Nat.add idx 1) rest restNames
     else
       let projRaw := String.append rawName (String.append "." n);
       Elab.HostM.bind (Elab.qualifyDeclName projRaw) (fun projFull =>
         Elab.HostM.bind (Elab.lookupOp projFull) (fun existing =>
           match existing with
           | .some _ => Elab.elabStructureProjections univ isClass rawName paramNames
-              paramBinders fmap' (Nat.add idx 1) rest restNames
+              paramBinders paramRen fmap' (Nat.add idx 1) rest restNames
           | .none =>
             let levels := Elab.structureUnivLevels univ;
             let selfType := Elab.structureAppAtLevelsStx rawName levels paramNames;
@@ -12632,15 +12644,86 @@ partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
               Elab.Stx.mkNode "null" [.atom 0 0 ":", selfType],
               .atom 0 0 ")"];
             let binders := List.append paramBinders (.cons selfBinder .nil);
-            let fieldTy := Elab.partialSubstMap fmap (Elab.Stx.arg f 4);
+            let renStx := Text.List.map
+              (fun p => (p.1, Elab.structureTermIdent p.2)) paramRen;
+            let fieldTy := Elab.partialSubstMap renStx
+              (Elab.partialSubstMap fmap (Elab.Stx.arg f 4));
             let projType := Elab.structureForallStx binders fieldTy;
             let projVal := if isClass then Elab.structureFieldProj idx
               else Elab.structureFunStx binders (Elab.structureFieldProj idx);
             Elab.HostM.bind
               (Elab.elabCommand (Elab.structureDefStx univ projRaw projType projVal))
               (fun _ => Elab.elabStructureProjections univ isClass rawName paramNames
-                paramBinders fmap' (Nat.add idx 1) rest restNames)))
+                paramBinders paramRen fmap' (Nat.add idx 1) rest restNames)))
   | _, _ => .pure ()
+
+partial def Elab.renameParamNamesGo : List String → List String →
+    List (String × String) → List String →
+    Option (List String × List String × List (String × String))
+  | .nil, used, ren, acc => .some (acc, used, ren)
+  | .cons raw rest, used, ren, acc =>
+    let collides := Text.List.any (fun u => Text.String.eq u raw) used;
+    let internal := if collides then Elab.structureFreshName raw used 64 else raw;
+    if Text.List.any (fun u => Text.String.eq u internal) used then .none
+    else Elab.renameParamNamesGo rest (.cons internal used)
+      (.cons (raw, internal) ren) (List.append acc (.cons internal .nil))
+
+def Elab.renameDeclBinderNode (b : Elab.Stx) (names : List String) (ty : Elab.Stx) :
+    Option Elab.Stx :=
+  let namesNode := Elab.Stx.mkNode "null"
+    (Text.List.map (fun n => .ident 0 0 n) names);
+  let tyNode := Elab.Stx.mkNode "null" [.atom 0 0 ":", ty];
+  if Elab.Stx.isOfKind b "binder.explicit" then
+    .some (Elab.Stx.mkNode "binder.explicit"
+      [.atom 0 0 "(", Elab.Stx.arg b 1, namesNode, tyNode, .atom 0 0 ")"])
+  else if Elab.Stx.isOfKind b "binder.implicit" then
+    .some (Elab.Stx.mkNode "binder.implicit"
+      [.atom 0 0 "{", Elab.Stx.arg b 1, namesNode, tyNode, .atom 0 0 "}"])
+  else if Elab.Stx.isOfKind b "binder.inst" then
+    match names with
+    | .cons n .nil =>
+      .some (Elab.Stx.mkNode "binder.inst" [
+        .atom 0 0 "[",
+        Elab.Stx.mkNode "null" [.ident 0 0 n, .atom 0 0 ":"],
+        ty,
+        .atom 0 0 "]"])
+    | _ => .none
+  else .none
+
+partial def Elab.renameDeclBindersGo (used : List String)
+    (ren : List (String × String)) (binders : List Elab.Stx) :
+    Option Elab.RenamedDeclBinders :=
+  match binders with
+  | .nil => .some (Elab.RenamedDeclBinders.mk .nil .nil ren)
+  | .cons b rest =>
+    match Elab.declBinderTypeStx b with
+    | .none => .none
+    | .some ty =>
+      let renStx := Text.List.map
+        (fun p => (p.1, Elab.structureTermIdent p.2)) ren;
+      let ty' := Elab.partialSubstMap renStx ty;
+      let rawNames := Elab.declBinderNamesList b;
+      if Text.List.isEmpty rawNames ||
+          Text.List.any (fun n => Text.String.eq n "_") rawNames then .none
+      else match Elab.renameParamNamesGo rawNames used ren .nil with
+        | .none => .none
+        | .some p =>
+          let names := p.1;
+          let used' := p.2.1;
+          let ren' := p.2.2;
+          match Elab.renameDeclBinderNode b names ty' with
+          | .none => .none
+          | .some b' =>
+            match Elab.renameDeclBindersGo used' ren' rest with
+            | .none => .none
+            | .some rb =>
+              .some (Elab.RenamedDeclBinders.mk (.cons b' rb.binders)
+                (List.append names rb.names) rb.ren)
+
+def Elab.renameDeclBinders (binders : List Elab.Stx) : Elab.RenamedDeclBinders :=
+  match Elab.renameDeclBindersGo .nil .nil binders with
+  | .some rb => rb
+  | .none => Elab.RenamedDeclBinders.mk binders .nil .nil
 
 def Elab.structureSetFieldNode (f : Elab.Stx) (name : String) (ty : Elab.Stx) :
     Option Elab.Stx :=
@@ -12678,8 +12761,9 @@ partial def Elab.structureInternalFieldsGo (used : List String)
           | .some p => .some (.cons f' p.1, .cons internal p.2)
 
 def Elab.structureInternalFields (paramNames : List String)
-    (fields : List Elab.Stx) : Option (List Elab.Stx × List String) :=
-  Elab.structureInternalFieldsGo paramNames .nil fields
+    (paramRen : List (String × String)) (fields : List Elab.Stx) :
+    Option (List Elab.Stx × List String) :=
+  Elab.structureInternalFieldsGo paramNames paramRen fields
 
 partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.HostM Bool :=
   let kindOk := if isClass then Elab.Stx.isOfKind cmd "command.class"
@@ -12690,8 +12774,12 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
     | .some rawName =>
       let univ := Elab.Stx.arg cmd 2;
       let bindersNode := Elab.Stx.arg cmd 3;
-      let binders := Elab.Stx.args bindersNode;
-      let sigNode := Elab.Stx.arg cmd 4;
+      let rb := Elab.renameDeclBinders (Elab.Stx.args bindersNode);
+      let binders := rb.binders;
+      let paramRen := rb.ren;
+      let renStx := Text.List.map
+        (fun p => (p.1, Elab.structureTermIdent p.2)) paramRen;
+      let sigNode := Elab.partialSubstMap renStx (Elab.Stx.arg cmd 4);
       let whereNode := Elab.Stx.arg cmd 5;
       let fields := Elab.Stx.args (Elab.Stx.arg cmd 6);
       let privateFieldNames := Elab.structurePrivateFieldNames fields;
@@ -12733,7 +12821,7 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
         match Elab.structureFieldNamesGo .nil fields with
         | .none => .pure .false
         | .some fieldNames =>
-          match Elab.structureInternalFields paramNames fields with
+          match Elab.structureInternalFields paramNames paramRen fields with
           | .none => .pure .false
           | .some internalPair =>
           let fieldsI := internalPair.1;
@@ -12794,7 +12882,7 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
                               | .some _ =>
                                 Elab.HostM.bind
                                   (Elab.elabStructureProjections univ isClass rawName paramNames
-                                    implicitParamBinders .nil 0 fields fieldNames)
+                                    implicitParamBinders paramRen .nil 0 fields fieldNames)
                                   (fun _ =>
                                     let privProjNames := Text.List.map
                                       (fun n => String.append fullName (String.append "." n))
