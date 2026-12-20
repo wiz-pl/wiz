@@ -14306,11 +14306,15 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                             (Elab.elabDerivingClasses fullName derivClasses)
                                             (fun _ => .pure .true)))))))))))))
 
-partial def Elab.mutualRunIndCmds (cmds : List Elab.Stx) : Elab.HostM Unit :=
+partial def Elab.mutualRunIndCmds (cmds : List Elab.Stx) : Elab.HostM Bool :=
   match cmds with
-  | .nil => .pure ()
+  | .nil => .pure .true
   | .cons c rest =>
-    Elab.HostM.bind (Elab.elabCommand c) (fun _ => Elab.mutualRunIndCmds rest)
+    Elab.HostM.bind Elab.errorCountOp (fun before =>
+      Elab.HostM.bind (Elab.elabCommand c) (fun _ =>
+        Elab.HostM.bind Elab.errorCountOp (fun after =>
+          if Nat.lt before after then .pure .false
+          else Elab.mutualRunIndCmds rest)))
 
 partial def Elab.mutualAxiomPlans (members : List Elab.Stx)
     (seen : List String) :
@@ -14519,14 +14523,11 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       let firstResult := match members with
         | .cons m _ => m.result
         | .nil => Elab.structureTypeStx;
-      let resultSame := Text.List.all (fun m =>
-        Elab.stxEq m.result firstResult) members;
       let badName := Text.List.any (fun n =>
         Text.String.contains n "__root__") names;
       if Bool.and anyProp !allProp then
         Elab.reportErrorHandled
           "mutual inductive types must be all Prop or all Type (they share one family)"
-      else if !resultSame then .pure .false
       else if badName then .pure .false
       else if !(Elab.mutualNamesUnique .nil names) then .pure .false
       else
@@ -14574,10 +14575,13 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                 (Elab.mutualDerivClasses members);
               let cmds := List.append
                 (.cons idxCmd (.cons famCmd .nil)) typeDefs;
-              Elab.HostM.bind (Elab.mutualRunIndCmds cmds) (fun _ =>
-                Elab.HostM.bind (Elab.qualifyDeclName fam) (fun famFull =>
-                  Elab.HostM.bind (Elab.elabDerivingClasses famFull derived)
-                    (fun _ => .pure .true)))
+              Elab.HostM.bind (Elab.mutualRunIndCmds cmds) (fun cmdOk =>
+                match cmdOk with
+                | .false => .pure .true
+                | .true =>
+                  Elab.HostM.bind (Elab.qualifyDeclName fam) (fun famFull =>
+                    Elab.HostM.bind (Elab.elabDerivingClasses famFull derived)
+                      (fun _ => .pure .true)))
 
 partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (rawName : String) (paramNames : List String)
