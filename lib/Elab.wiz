@@ -6192,7 +6192,9 @@ def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
       match Elab.defEqnsToDefStxCmd inner with
       | .none => .pure .false
       | .some defCmd => Elab.elabSimplePartialOfDef cmd defCmd
-    else .pure .false
+    else if Bool.or (Elab.Stx.isOfKind inner "command.import")
+        (Elab.Stx.isOfKind inner "command.openImport") then .pure .false
+    else Elab.reportErrorHandled "only definitions can be partial"
 
 def Elab.elabSimpleDefEqns (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.HostM.bind (Elab.elabSimpleDefEqnsDirect cmd) (fun handled =>
