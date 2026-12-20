@@ -11206,7 +11206,9 @@ partial def Elab.elabMutualSigs (members : List Elab.PartialMember) :
                     Elab.partialWitnessFromTy ctx m.binders m.tyStx ty);
             Elab.HostM.bind wSrcM (fun wOpt =>
               match wOpt with
-              | .none => .pure .fallback
+              | .none =>
+                Elab.HostM.bind (Elab.reportPartialNoWitness ctx m.fullName ty)
+                  (fun _ => .pure .failed)
               | .some wStx =>
                 Elab.HostM.bind (Elab.elabTmCheckedOp ctx wStx ty) (fun wor =>
                   match wor with
@@ -11217,7 +11219,10 @@ partial def Elab.elabMutualSigs (members : List Elab.PartialMember) :
                       if explicit then
                         Elab.HostM.bind (Elab.reportOp .error msg)
                           (fun _ => .pure .failed)
-                      else .pure .fallback
+                      else
+                        Elab.HostM.bind
+                          (Elab.reportPartialNoWitness ctx m.fullName ty)
+                          (fun _ => .pure .failed)
                     | .ok witness =>
                       Elab.HostM.bind
                         (Elab.declarePartialSigOp ctx m.fullName ty witness .true)

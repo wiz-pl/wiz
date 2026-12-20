@@ -16068,6 +16068,62 @@ def checkWizExplicitRecursiveDefDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz explicit recursive def reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz explicit recursive def reader returned {v.tag?}")
 
+/-- Wiz reports missing witnesses for mutual partial definitions itself and rolls
+back every member's staged declarations, matching the host diagnostic. -/
+def checkWizMutualPartialNoWitness : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  a ← Elab.lookupOp \"Probe.nw1\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.nw2\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.nwOk\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => Elab.HostM.pure 10\n" ++
+    "  | .none => match b with\n" ++
+    "    | .some _ => Elab.HostM.pure 11\n" ++
+    "    | .none => match c with\n" ++
+    "      | .some _ => Elab.HostM.pure 12\n" ++
+    "      | .none => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mutual no witness source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\npartial def Probe.nw1 (A : Type) : A := Probe.nw1 A\nend"
+  let c2 ← parse "mutual\npartial def Probe.nw2 : Empty := Probe.nw2\npartial def Probe.nwOk : Nat := 0\nend"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2)] =>
+        checkEq "partial definition Probe.nw1: no witness found for its type (A : Type) → A; give one with `partial (default := w) def Probe.nw1 …` (the kernel takes Probe.nw1 only if its type is inhabited)" m1
+        checkEq "partial definition Probe.nw2: no witness found for its type Empty; give one with `partial (default := w) def Probe.nw2 …` (the kernel takes Probe.nw2 only if its type is inhabited)" m2
+      | msgs => throw (IO.userError s!"unexpected mutual no witness messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz mutual no witness reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mutual no witness reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16804,7 +16860,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz rejects misplaced __root__ declaration names", run := fun _ => checkWizRootDeclNameDiagnostics },
     { name := "(command state) Wiz reports equation by-type diagnostics itself", run := fun _ => checkWizDefEqnsByTypeDiagnostics },
     { name := "(command state) Wiz reports unknown attribute diagnostics itself", run := fun _ => checkWizUnknownAttributeDiagnostic },
-    { name := "(command state) Wiz reports explicit recursive definition diagnostics", run := fun _ => checkWizExplicitRecursiveDefDiagnostics }
+    { name := "(command state) Wiz reports explicit recursive definition diagnostics", run := fun _ => checkWizExplicitRecursiveDefDiagnostics },
+    { name := "(command state) Wiz reports mutual partial missing-witness diagnostics", run := fun _ => checkWizMutualPartialNoWitness }
   ]
 
 builtin_initialize registerGroup tacticGroup
