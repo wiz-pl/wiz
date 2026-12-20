@@ -14744,6 +14744,67 @@ def checkWizInductiveGeneratedCommandErrors : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz inductive generated-command reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz inductive generated-command reader returned {v.tag?}")
 
+/-- Wiz reports inductive generated-recursor conflicts with the host's detailed
+type message for normal, indexed and additive/linear recursors. -/
+def checkWizInductiveRecursorConflicts : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 c8 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.elabCommand c8;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz inductive recursor conflict source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.I.rec : Nat := 1"
+  let c2 ← parse "inductive Probe.I where\n  | mk"
+  let c3 ← parse "def Probe.J.casesOn : Nat := 1"
+  let c4 ← parse "inductive Probe.J where\n  | mk"
+  let c5 ← parse "def Probe.L.casesOnA : Nat := 1"
+  let c6 ← parse "inductive Probe.L where\n  | mk"
+  let c7 ← parse "def Probe.K.recN : Nat := 1"
+  let c8 ← parse "inductive Probe.K : Nat → Type where\n  | mk : Probe.K 0"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6, c7, c8] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4)] =>
+        checkEq "'Probe.I.rec' has already been declared\n  (0 motive : Probe.I → Sort v) → motive Probe.I.mk → (x : Probe.I) → motive x" m1
+        checkEq "'Probe.J.casesOn' has already been declared\n  (0 motive : Probe.J → Sort v) → motive Probe.J.mk → (x : Probe.J) → motive x" m2
+        checkEq "kernel rejected Probe.L.casesOnA: 'Probe.L.casesOnA' has already been declared\n  (0 motive : Probe.L → Sort v) → (1 m : (t : Enum [mk]) → ecase t [ULift (motive Probe.L.mk)]) → (x : Probe.L) → motive x" m3
+        checkEq "'Probe.K.recN' has already been declared\n  (0 motive : Sort v) → motive → {0 x : Nat} → Probe.K x → motive" m4
+      | msgs => throw (IO.userError s!"unexpected inductive recursor conflict messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz inductive recursor conflict reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz inductive recursor conflict reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -15456,7 +15517,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports single recursive all-variable clause diagnostics", run := fun _ => checkWizSingleRecursiveAllVariableClauses },
     { name := "(command state) Wiz handles n + k patterns in single recursive definitions", run := fun _ => checkWizSingleRecursivePlusKPatterns },
     { name := "(command state) Wiz handles recursive match definitions without fallback", run := fun _ => checkWizRecursiveMatchDefinitionsNoFallback },
-    { name := "(command state) Wiz stops inductive generated commands after errors", run := fun _ => checkWizInductiveGeneratedCommandErrors }
+    { name := "(command state) Wiz stops inductive generated commands after errors", run := fun _ => checkWizInductiveGeneratedCommandErrors },
+    { name := "(command state) Wiz reports inductive generated recursor conflicts", run := fun _ => checkWizInductiveRecursorConflicts }
   ]
 
 builtin_initialize registerGroup tacticGroup

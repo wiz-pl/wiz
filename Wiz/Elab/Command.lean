@@ -5726,10 +5726,15 @@ partial def runGo (cb : HostCallbacks R)
         let linear ← decodeBoolArg fs[modeOff + 6]!
         let (err?, g') : Option String × Globals R :=
           match mkRecursor ctx.base.globals name ctors withIH sized nondep additive linear with
-          | .error msg => (some msg, ctx.base.globals)
+          | .error msg => (some s!"could not generate the recursor: {msg}", ctx.base.globals)
           | .ok d =>
             match addDeclSorted ctx.base.globals d with
-            | .error e => (some s!"kernel rejected {d.name}: {kernelRejected d.name e}", ctx.base.globals)
+            | .error e =>
+              let detail := d.type.pretty [] (some ctx.base.globals)
+              if additive then
+                (some s!"kernel rejected {d.name}: {e}\n  {detail}", ctx.base.globals)
+              else
+                (some s!"{kernelRejected d.name e}\n  {detail}", ctx.base.globals)
             | .ok g1 => (none, g1)
         let base := { ctx.base with globals := g' }
         runGo cb { ctx with base := base } code formats source mode frames

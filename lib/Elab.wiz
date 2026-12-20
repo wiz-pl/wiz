@@ -13805,8 +13805,7 @@ partial def Elab.addRecursorShapes (name : String) (ctors : List String)
       match err with
       | .none => Elab.addRecursorShapes name ctors rest
       | .some msg =>
-        Elab.HostM.bind (Elab.reportOp .error
-          (String.append "could not generate the recursor: " msg))
+        Elab.HostM.bind (Elab.reportOp .error msg)
           (fun _ => .pure .false))
 
 partial def Elab.inductiveInferFieldLevelsGo (ctx : Elab.Ctx)
@@ -14242,7 +14241,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     Elab.HostM.bind
                                       (Elab.addRecursorShapes fullName ctorNames shapes)
                                       (fun ok2 =>
-                                      if !ok2 then .pure .false
+                                      if !ok2 then .pure .true
                                       else
                                         let markPriv : Elab.HostM Unit :=
                                           if !(Elab.inductiveHasPrivateCtor ctors) then
