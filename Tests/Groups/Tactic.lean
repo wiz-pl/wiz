@@ -15996,6 +15996,78 @@ def checkWizUnknownAttributeDiagnostic : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz unknown attribute reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz unknown attribute reader returned {v.tag?}")
 
+/-- Wiz explicit-type recursive definitions report the recursive-call diagnostic
+without falling back, honor shadowing of the defining name, and check duplicates first. -/
+def checkWizExplicitRecursiveDefDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.dupT (n : Nat) : Nat := n\n" ++
+    "def reader (c1 c2 c3 c4 c5 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  a ← Elab.lookupOp \"Probe.recT\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.recT2\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.shadowT\";\n" ++
+    "  d ← Elab.lookupOp \"Probe.shadowTLet\";\n" ++
+    "  e ← Elab.lookupOp \"Probe.dupT\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => Elab.HostM.pure 11\n" ++
+    "  | .none => match b with\n" ++
+    "    | .some _ => Elab.HostM.pure 12\n" ++
+    "    | .none => match c with\n" ++
+    "      | .none => Elab.HostM.pure 13\n" ++
+    "      | .some _ => match d with\n" ++
+    "        | .none => Elab.HostM.pure 14\n" ++
+    "        | .some _ => match e with\n" ++
+    "          | .some _ => Elab.HostM.pure 1\n" ++
+    "          | .none => Elab.HostM.pure 15\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz explicit recursive def source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.recT (n : Nat) : Nat := Probe.recT n"
+  let c2 ← parse "def Probe.recT2 : Nat := Probe.recT2"
+  let c3 ← parse "def Probe.shadowT (n : Nat) : Nat := (fun (Probe.shadowT : Nat) => Probe.shadowT) n"
+  let c4 ← parse "def Probe.shadowTLet (n : Nat) : Nat := let Probe.shadowTLet := n; Probe.shadowTLet"
+  let c5 ← parse "def Probe.dupT (n : Nat) : Nat := Probe.dupT n"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      let tail := " in a definition without equations; write it as equations (`def X … : T | p => …`), or as `:= match y with | p => …` on its own parameters, or make it `partial`"
+      let recMsg (n : String) := String.append "recursive call to " (String.append n (String.replace tail "X" n))
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq (recMsg "Probe.recT") m1
+        checkEq (recMsg "Probe.recT2") m2
+        checkEq "'Probe.dupT' has already been declared" m3
+      | msgs => throw (IO.userError s!"unexpected explicit recursive def messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz explicit recursive def reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz explicit recursive def reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16731,7 +16803,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz #check preserves unresolved metavariables", run := fun _ => checkWizCheckMetavariables },
     { name := "(command state) Wiz rejects misplaced __root__ declaration names", run := fun _ => checkWizRootDeclNameDiagnostics },
     { name := "(command state) Wiz reports equation by-type diagnostics itself", run := fun _ => checkWizDefEqnsByTypeDiagnostics },
-    { name := "(command state) Wiz reports unknown attribute diagnostics itself", run := fun _ => checkWizUnknownAttributeDiagnostic }
+    { name := "(command state) Wiz reports unknown attribute diagnostics itself", run := fun _ => checkWizUnknownAttributeDiagnostic },
+    { name := "(command state) Wiz reports explicit recursive definition diagnostics", run := fun _ => checkWizExplicitRecursiveDefDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup

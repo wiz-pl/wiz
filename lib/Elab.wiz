@@ -11703,11 +11703,51 @@ partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
           else match Elab.defMatchToEqnsStx d.name stx with
             | .some eqns => Elab.elabSimpleRecursiveDef eqns
             | .none =>
-              let synth := Elab.Stx.mkNode "command.mutual" [
-                .atom 0 0 "mutual",
-                Elab.Stx.mkNode "null" (.cons stx .nil),
-                .atom 0 0 "end"];
-              Elab.elabSimpleMutualPartial .true synth)
+              Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+                match existing with
+                | .some _ =>
+                  Elab.reportErrorHandled
+                    (String.append "'" (String.append fullName "' has already been declared"))
+                | .none =>
+                  let hasBinders := !(Elab.Stx.noArgs d.binders);
+                  let typeStx := if hasBinders
+                    then Elab.Stx.mkNode "term.forall"
+                      [.atom 0 0 "forall", d.binders, .atom 0 0 ",", d.tyStx]
+                    else d.tyStx;
+                  let valStx := if hasBinders
+                    then Elab.Stx.mkNode "term.fun"
+                      [.atom 0 0 "fun", d.binders, .atom 0 0 "=>", v]
+                    else v;
+                  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                    Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
+                      Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStx) (fun tr =>
+                        match tr with
+                        | .error msg =>
+                          Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+                        | .ok ty =>
+                          Elab.HostM.bind (Elab.elabTmCheckedOp ctx valStx ty) (fun or =>
+                            match or with
+                            | .none => .pure .false
+                            | .some vr =>
+                              match vr with
+                              | .error msg =>
+                                let unkRaw := String.append "unknown identifier '"
+                                  (String.append d.name "'");
+                                let unkFull := String.append "unknown identifier '"
+                                  (String.append fullName "'");
+                                if Bool.or (Text.String.eq msg unkRaw)
+                                    (Text.String.eq msg unkFull) then
+                                  Elab.reportErrorHandled
+                                    (String.append "recursive call to "
+                                      (String.append fullName
+                                        (String.append " in a definition without equations; write it as equations (`def "
+                                          (String.append fullName " … : T | p => …`), or as `:= match y with | p => …` on its own parameters, or make it `partial`"))))
+                                else
+                                  Elab.HostM.bind (Elab.reportOp .error msg)
+                                    (fun _ => .pure .true)
+                              | .ok tm =>
+                                Elab.HostM.bind (Elab.declareDefOp ctx fullName ty tm)
+                                  (fun _ => .pure .true)))))))
   else .pure .false
 
 structure Elab.CoindFieldPlan where
