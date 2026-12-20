@@ -5938,8 +5938,7 @@ def Elab.elabSimpleDefEqnsDirect (cmd : Elab.Stx) : Elab.HostM Bool :=
           let pats := Elab.defEqnsFilterAtoms (Elab.Stx.args (Elab.Stx.arg alt 1));
           let m := List.length binderList;
           let n := List.length pats;
-          if Bool.or (Elab.stxHasKind "term.by" tyStx)
-              (Elab.Stx.isOfKind rhs "term.nativeRefl") then .pure .false
+          if Elab.Stx.isOfKind rhs "term.nativeRefl" then .pure .false
           else Elab.HostM.bind (Elab.qualifyDeclName raw) (fun fullName =>
             if Bool.or (Elab.stxMentionsIdent raw rhs)
                 (Elab.stxMentionsIdent fullName rhs) then .pure .false
@@ -6148,7 +6147,6 @@ def Elab.elabSimpleDefEqnsMatch (cmd : Elab.Stx) : Elab.HostM Bool :=
       let tyStx := Elab.Stx.arg (Elab.Stx.arg cmd 4) 1;
       let alts := Elab.Stx.args (Elab.Stx.arg cmd 5);
       if Elab.Stx.isMissing tyStx then .pure .false
-      else if Elab.stxHasKind "term.by" tyStx then .pure .false
       else match Elab.expandBinderList rawBinderList with
       | .none => .pure .false
       | .some baseBinders =>
@@ -6220,7 +6218,6 @@ def Elab.defEqnsToDefStxCmd (inner : Elab.Stx) : Option Elab.Stx :=
       let tyStx := Elab.Stx.arg (Elab.Stx.arg inner 4) 1;
       let alts := Elab.Stx.args (Elab.Stx.arg inner 5);
       if Elab.Stx.isMissing tyStx then .none
-      else if Elab.stxHasKind "term.by" tyStx then .none
       else match Elab.expandBinderList rawBinderList with
       | .none => .none
       | .some baseBinders =>

@@ -15883,6 +15883,66 @@ def checkWizRootDeclNameDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz root-name reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz root-name reader returned {v.tag?}")
 
+/-- Wiz equation definitions with a `by` tactic in their result type report the
+host's `term.by` diagnostic directly instead of falling back to the host elaborator. -/
+def checkWizDefEqnsByTypeDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  a ← Elab.lookupOp \"Probe.badDirect\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.badMatch\";\n" ++
+    "  c ← Elab.lookupOp \"Probe.badPartial\";\n" ++
+    "  match a with\n" ++
+    "  | .none => match b with\n" ++
+    "    | .none => match c with\n" ++
+    "      | .none => Elab.HostM.pure 1\n" ++
+    "      | .some _ => Elab.HostM.pure 13\n" ++
+    "    | .some _ => Elab.HostM.pure 12\n" ++
+    "  | .some _ => Elab.HostM.pure 11\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz defEqns by-type source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.badDirect (n : Nat) : (by exact Nat) | n => n"
+  let c2 ← parse "def Probe.badMatch (n : Nat) : (by exact Nat)\n  | 0 => 0\n  | Nat.succ k => k"
+  let c3 ← parse "partial def Probe.badPartial (n : Nat) : (by exact Nat)\n  | n => n"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3] do
+    f := Wiz.apply code f c
+  let want := "the syntax term.by has no meaning: no `macro_rules` (or `attribute [macro term.by] f`) for it is in scope (if one is defined above, it was rejected: see its error)"
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq want m1
+        checkEq want m2
+        checkEq want m3
+      | msgs => throw (IO.userError s!"unexpected defEqns by-type messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz defEqns by-type reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz defEqns by-type reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16616,7 +16676,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz suppresses failed auto C struct diagnostics", run := fun _ => checkWizImportCDuplicateStructSuppressed },
     { name := "(command state) Wiz skips c_struct registration after command errors", run := fun _ => checkWizCStructErrorSkipsRegistration },
     { name := "(command state) Wiz #check preserves unresolved metavariables", run := fun _ => checkWizCheckMetavariables },
-    { name := "(command state) Wiz rejects misplaced __root__ declaration names", run := fun _ => checkWizRootDeclNameDiagnostics }
+    { name := "(command state) Wiz rejects misplaced __root__ declaration names", run := fun _ => checkWizRootDeclNameDiagnostics },
+    { name := "(command state) Wiz reports equation by-type diagnostics itself", run := fun _ => checkWizDefEqnsByTypeDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup
