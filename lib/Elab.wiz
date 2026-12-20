@@ -9791,7 +9791,82 @@ def Elab.singleRecArgMsg (target : String) (a : Elab.Stx) (why : String) : Strin
     (String.append " on " (String.append (Elab.Stx.reprint a)
       (String.append why Elab.singleRecSuffix))))
 
+partial def Elab.declBinderNameEntriesGo : List Elab.Stx →
+    Option (List (Option String))
+  | .nil => .some .nil
+  | .cons x rest =>
+    if Elab.Stx.isOfKind x "term.hole" then
+      match Elab.declBinderNameEntriesGo rest with
+      | .none => .none
+      | .some rs => .some (.cons .none rs)
+    else match Elab.Stx.identNameOpt x with
+      | .none => .none
+      | .some n =>
+        let entry : Option String := if Text.String.eq n "_" then .none else .some n;
+        match Elab.declBinderNameEntriesGo rest with
+        | .none => .none
+        | .some rs => .some (.cons entry rs)
+
+def Elab.declBinderNameEntries (b : Elab.Stx) : Option (List (Option String)) :=
+  match Elab.declBinderNamesNode b with
+  | .none => .none
+  | .some ns => Elab.declBinderNameEntriesGo (Elab.Stx.args ns)
+
 mutual
+partial def Elab.singleParamNamesGo (entries : List (Option String)) (expl : Bool) :
+    Option (List (String × Bool)) :=
+  match entries with
+  | .nil => .some .nil
+  | .cons e rest =>
+    match e with
+    | .none => .none
+    | .some n =>
+      match Elab.singleParamNamesGo rest expl with
+      | .none => .none
+      | .some rs => .some (.cons (n, expl) rs)
+
+partial def Elab.singleBinderParamsGo (binders : List Elab.Stx) :
+    Option (List (String × Bool)) :=
+  match binders with
+  | .nil => .some .nil
+  | .cons b rest =>
+    let expl := Elab.Stx.isOfKind b "binder.explicit";
+    let ok := Bool.or expl (Bool.or (Elab.Stx.isOfKind b "binder.implicit")
+      (Elab.Stx.isOfKind b "binder.inst"));
+    if !ok then .none
+    else match Elab.declBinderNameEntries b with
+      | .none => .none
+      | .some entries =>
+        match Elab.singleParamNamesGo entries expl with
+        | .none => .none
+        | .some ps =>
+          match Elab.singleBinderParamsGo rest with
+          | .none => .none
+          | .some rs => .some (List.append ps rs)
+
+/-- Check `@f` parameter arguments for the host's parameter diagnostics. -/
+partial def Elab.singleAtParamsError (target : String)
+    (params : List (String × Bool)) (args : List Elab.Stx) : Option String :=
+  match params with
+  | .nil => .none
+  | .cons p rest =>
+    match args with
+    | .nil => .some (String.append "recursive call of @"
+        (String.append target (String.append " without its parameter " p.1)))
+    | .cons a restArgs =>
+      let ok : Bool :=
+        if p.2 then .true
+        else if Elab.Stx.isOfKind a "term.hole" then .true
+        else if Elab.Stx.isOfKind a "term.ident" then
+          match Elab.Stx.identNameOpt (Elab.Stx.arg a 0) with
+          | .some n => Text.String.eq n p.1
+          | .none => .false
+        else .false;
+      if !ok then .some (String.append "recursive call of "
+        (String.append target (String.append " must pass the parameter "
+          (String.append p.1 " unchanged"))))
+      else Elab.singleAtParamsError target rest restArgs
+
 /-- Pattern variables of a single-definition pattern: `(recursiveFields, nonFields)`,
 where as-pattern names are non-fields. `none` for pattern shapes not analyzed here. -/
 partial def Elab.singlePatVars (s : Elab.Stx) : Option (List String × List String) :=
@@ -9844,12 +9919,9 @@ partial def Elab.singleRecCheckExpr (target : String) (fields : List String)
       else .pure .ok
     | .none => .pure .ok
   else if Elab.Stx.isOfKind s "term.explicit" then
-    let inner := Elab.Stx.arg s 1;
-    if Elab.Stx.isOfKind inner "term.ident" then
-      match Elab.Stx.identNameOpt (Elab.Stx.arg inner 0) with
-      | .some n => if Text.String.eq n target then .pure .notApplicable else .pure .ok
-      | .none => .pure .ok
-    else .pure .ok
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s 1) with
+    | .some n => if Text.String.eq n target then .pure .notApplicable else .pure .ok
+    | .none => .pure .ok
   else if Elab.Stx.isOfKind s "term.app" then
     let h := Elab.Stx.arg s 0;
     let args := Elab.Stx.args (Elab.Stx.arg s 1);
@@ -9861,13 +9933,10 @@ partial def Elab.singleRecCheckExpr (target : String) (fields : List String)
       else .none;
     let explicitHead := Elab.Stx.isOfKind h "term.explicit";
     if explicitHead then
-      let inner := Elab.Stx.arg h 1;
       let isTarget : Bool :=
-        if Elab.Stx.isOfKind inner "term.ident" then
-          match Elab.Stx.identNameOpt (Elab.Stx.arg inner 0) with
-          | .some n => Text.String.eq n target
-          | .none => .false
-        else .false;
+        match Elab.Stx.identNameOpt (Elab.Stx.arg h 1) with
+        | .some n => Text.String.eq n target
+        | .none => .false;
       if isTarget then .pure .notApplicable
       else Elab.singleRecCheckList target fields allVars (Elab.Stx.args s)
     else match headTarget with
@@ -9953,19 +10022,81 @@ partial def Elab.singleRecCheckMember (target : String) (d : Elab.Stx) :
   Elab.singleRecCheckAlts target (Elab.Stx.args (Elab.Stx.arg d 5))
 end
 
+mutual
+partial def Elab.singleAtCheckExpr (target : String)
+    (params : List (String × Bool)) (s : Elab.Stx) : Elab.HostM Elab.MutualCheck :=
+  if Elab.Stx.isOfKind s "term.explicit" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s 1) with
+    | .some n =>
+      if Text.String.eq n target then
+        .pure (.failed (Elab.singleRecBareMsg target))
+      else .pure .ok
+    | .none => .pure .ok
+  else if Elab.Stx.isOfKind s "term.ident" then
+    match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
+    | .some n =>
+      if Text.String.eq n target then .pure (.failed (Elab.singleRecBareMsg target))
+      else .pure .ok
+    | .none => .pure .ok
+  else if Elab.Stx.isOfKind s "term.app" then
+    let h := Elab.Stx.arg s 0;
+    let args := Elab.Stx.args (Elab.Stx.arg s 1);
+    if Elab.Stx.isOfKind h "term.explicit" then
+      let isTarget : Bool :=
+        match Elab.Stx.identNameOpt (Elab.Stx.arg h 1) with
+        | .some n => Text.String.eq n target
+        | .none => .false;
+      if isTarget then
+        match Elab.singleAtParamsError target params args with
+        | .some msg => .pure (.failed msg)
+        | .none => .pure .notApplicable
+      else Elab.singleAtCheckList target params (Elab.Stx.args s)
+    else if Elab.Stx.isOfKind h "term.ident" then
+      match Elab.Stx.identNameOpt (Elab.Stx.arg h 0) with
+      | .some n =>
+        if Text.String.eq n target then .pure .notApplicable
+        else Elab.singleAtCheckList target params (Elab.Stx.args s)
+      | .none => Elab.singleAtCheckList target params (Elab.Stx.args s)
+    else Elab.singleAtCheckList target params (Elab.Stx.args s)
+  else Elab.singleAtCheckList target params (Elab.Stx.args s)
+
+partial def Elab.singleAtCheckList (target : String)
+    (params : List (String × Bool)) (cs : List Elab.Stx) :
+    Elab.HostM Elab.MutualCheck :=
+  match cs with
+  | .nil => .pure .ok
+  | .cons c rest =>
+    Elab.HostM.bind (Elab.singleAtCheckExpr target params c) (fun r =>
+      match r with
+      | .ok => Elab.singleAtCheckList target params rest
+      | other => .pure other)
+
+partial def Elab.singleAtCheckMember (target : String)
+    (params : List (String × Bool)) (d : Elab.Stx) : Elab.HostM Elab.MutualCheck :=
+  Elab.singleAtCheckList target params (Elab.Stx.args (Elab.Stx.arg d 5))
+end
+
 partial def Elab.singleRecursionFailureMsg
     (members : List Elab.Stx)
     (infos : List (String × Nat × List (Elab.Stx × Elab.Stx))) :
     Elab.HostM (Option String) :=
   match infos, members with
   | .cons i .nil, .cons d .nil =>
-    if !(Nat.beq i.2.1 0) then .pure .none
-    else Elab.HostM.bind (Elab.mutualFirstPatCtorOk members) (fun ok =>
-      if !ok then .pure .none
-      else Elab.HostM.bind (Elab.singleRecCheckMember i.1 d) (fun r =>
-        match r with
-        | .failed msg => .pure (.some msg)
-        | _ => .pure .none))
+    match Elab.singleBinderParamsGo (Elab.Stx.args (Elab.Stx.arg d 3)) with
+    | .none => .pure .none
+    | .some params =>
+      if !(Text.List.isEmpty params) then
+        Elab.HostM.bind (Elab.singleAtCheckMember i.1 params d) (fun r =>
+          match r with
+          | .failed msg => .pure (.some msg)
+          | _ => .pure .none)
+      else
+        Elab.HostM.bind (Elab.mutualFirstPatCtorOk members) (fun ok =>
+          if !ok then .pure .none
+          else Elab.HostM.bind (Elab.singleRecCheckMember i.1 d) (fun r =>
+            match r with
+            | .failed msg => .pure (.some msg)
+            | _ => .pure .none))
   | _, _ => .pure .none
 
 partial def Elab.mutualArrowCount (s : Elab.Stx) : Option Nat :=
@@ -10204,18 +10335,23 @@ partial def Elab.elabSimpleMutualPartialCore (isSingle : Bool) (cmd : Elab.Stx) 
     let possible := if Text.List.isEmpty plain then .false
       else Elab.mutualPlainApplicable plain;
     let validatedM : Elab.HostM (Elab.Result Bool) :=
-      if !possible then .pure (.ok .true)
+      if isSingle then
+        match Elab.mutualMemberInfos plain with
+        | .none => .pure (.ok .false)
+        | .some infos =>
+          Elab.HostM.bind (Elab.singleRecursionFailureMsg plain infos) (fun mo =>
+            match mo with
+            | .some msg => .pure (.error msg)
+            | .none =>
+              if !possible then .pure (.ok .true)
+              else Elab.HostM.bind (Elab.mutualCheckInfos infos) (fun ok =>
+                if ok then .pure (.ok .true) else .pure (.ok .false)))
+      else if !possible then .pure (.ok .true)
       else match Elab.mutualMemberInfos plain with
         | .none => .pure (.ok .false)
         | .some infos =>
           Elab.HostM.bind (Elab.mutualCheckInfos infos) (fun ok =>
-            if isSingle then
-              Elab.HostM.bind (Elab.singleRecursionFailureMsg plain infos) (fun mo =>
-                match mo with
-                | .some msg => .pure (.error msg)
-                | .none =>
-                  if ok then .pure (.ok .true) else .pure (.ok .false))
-            else if ok then .pure (.ok .true)
+            if ok then .pure (.ok .true)
             else Elab.HostM.bind (Elab.mutualCheckFailureMsg plain infos) (fun mo =>
               match mo with
               | .some msg => .pure (.error msg)
@@ -13272,27 +13408,6 @@ partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
               (fun _ => Elab.elabStructureProjections univ isClass rawName paramNames
                 paramBinders paramRen fmap' (Nat.add idx 1) rest restNames)))
   | _, _ => .pure ()
-
-partial def Elab.declBinderNameEntriesGo : List Elab.Stx →
-    Option (List (Option String))
-  | .nil => .some .nil
-  | .cons x rest =>
-    if Elab.Stx.isOfKind x "term.hole" then
-      match Elab.declBinderNameEntriesGo rest with
-      | .none => .none
-      | .some rs => .some (.cons .none rs)
-    else match Elab.Stx.identNameOpt x with
-      | .none => .none
-      | .some n =>
-        let entry : Option String := if Text.String.eq n "_" then .none else .some n;
-        match Elab.declBinderNameEntriesGo rest with
-        | .none => .none
-        | .some rs => .some (.cons entry rs)
-
-def Elab.declBinderNameEntries (b : Elab.Stx) : Option (List (Option String)) :=
-  match Elab.declBinderNamesNode b with
-  | .none => .none
-  | .some ns => Elab.declBinderNameEntriesGo (Elab.Stx.args ns)
 
 partial def Elab.renameParamEntriesGo : List (Option String) → List String →
     List (String × String) → List String →
