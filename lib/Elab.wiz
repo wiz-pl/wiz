@@ -6205,7 +6205,6 @@ def Elab.defEqnsToDefStxCmd (inner : Elab.Stx) : Option Elab.Stx :=
       let alts := Elab.Stx.args (Elab.Stx.arg inner 5);
       if Elab.Stx.isMissing tyStx then .none
       else if Elab.stxHasKind "term.by" tyStx then .none
-      else if Elab.stxHasKind "term.nativeRefl" (Elab.Stx.arg inner 5) then .none
       else match Elab.expandBinderList rawBinderList with
       | .none => .none
       | .some baseBinders =>

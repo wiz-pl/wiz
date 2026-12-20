@@ -15618,6 +15618,59 @@ def checkWizMutualPartialWitnessAndNativeErrors : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mutual partial witness reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mutual partial witness reader returned {v.tag?}")
 
+/-- Partial equation definitions with `native_refl` branches translate through
+the Wiz partial-definition path and report the host native_refl diagnostic without
+host callbacks. -/
+def checkWizPartialEquationsNativeRefl : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  a ← Elab.lookupOp \"Probe.f\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.g\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => Elab.HostM.pure 0\n" ++
+    "  | .none => match b with\n" ++
+    "    | .some _ => Elab.HostM.pure 0\n" ++
+    "    | .none => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial equations native source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "partial def Probe.f (n : Nat) : Nat\n  | _ => native_refl"
+  let c2 ← parse "mutual\npartial def Probe.g (n : Nat) : Nat\n  | _ => native_refl\nend"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      let nativeMsg := "native_refl can only be the whole body of a definition, `def X : a = b := native_refl` (with --trust-native)"
+      match hs.messages with
+      | [("error", m1), ("error", m2)] =>
+        checkEq nativeMsg m1
+        checkEq nativeMsg m2
+      | msgs => throw (IO.userError s!"unexpected partial equations native messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz partial equations native reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial equations native reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16346,7 +16399,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports equation definition duplicate precedence", run := fun _ => checkWizDefEqnsDuplicatePrecedence },
     { name := "(command state) Wiz reports type declaration duplicate precedence", run := fun _ => checkWizTypeCommandDuplicatePrecedence },
     { name := "(command state) Wiz reports partial native_refl and witness errors", run := fun _ => checkWizPartialNativeAndWitnessErrors },
-    { name := "(command state) Wiz reports mutual partial native_refl and witness errors", run := fun _ => checkWizMutualPartialWitnessAndNativeErrors }
+    { name := "(command state) Wiz reports mutual partial native_refl and witness errors", run := fun _ => checkWizMutualPartialWitnessAndNativeErrors },
+    { name := "(command state) Wiz reports partial equation native_refl errors", run := fun _ => checkWizPartialEquationsNativeRefl }
   ]
 
 builtin_initialize registerGroup tacticGroup
