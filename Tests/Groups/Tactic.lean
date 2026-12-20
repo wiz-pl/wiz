@@ -15943,6 +15943,59 @@ def checkWizDefEqnsByTypeDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz defEqns by-type reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz defEqns by-type reader returned {v.tag?}")
 
+/-- Wiz reports unknown generic attributes itself with the host's registered-attribute
+list, including inside `local` and `private` wrappers, instead of falling back. -/
+def checkWizUnknownAttributeDiagnostic : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.f : Nat := 1\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz unknown attribute source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "attribute [bogus] Probe.f"
+  let c2 ← parse "local attribute [bogus] Probe.f"
+  let c3 ← parse "private attribute [bogus] Probe.f"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      let names := hs.base.attrDecls.map (·.name)
+      let want := s!"unknown attribute 'bogus' (registered: {", ".intercalate names})"
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq want m1
+        checkEq want m2
+        checkEq want m3
+      | msgs => throw (IO.userError s!"unexpected unknown attribute messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz unknown attribute reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz unknown attribute reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16677,7 +16730,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz skips c_struct registration after command errors", run := fun _ => checkWizCStructErrorSkipsRegistration },
     { name := "(command state) Wiz #check preserves unresolved metavariables", run := fun _ => checkWizCheckMetavariables },
     { name := "(command state) Wiz rejects misplaced __root__ declaration names", run := fun _ => checkWizRootDeclNameDiagnostics },
-    { name := "(command state) Wiz reports equation by-type diagnostics itself", run := fun _ => checkWizDefEqnsByTypeDiagnostics }
+    { name := "(command state) Wiz reports equation by-type diagnostics itself", run := fun _ => checkWizDefEqnsByTypeDiagnostics },
+    { name := "(command state) Wiz reports unknown attribute diagnostics itself", run := fun _ => checkWizUnknownAttributeDiagnostic }
   ]
 
 builtin_initialize registerGroup tacticGroup

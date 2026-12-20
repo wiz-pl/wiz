@@ -836,6 +836,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | dropDecl {r : Elab.Res} (name : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | inferTmOpen {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Elab.Result (Elab.TmAny ctx) → Elab.HostMRes r) : Elab.HostMRes r
+  | listAttributes {r : Elab.Res} (k : List String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
 def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
@@ -1042,6 +1043,7 @@ def Elab.HostMRes.bind {r1 r2 : Elab.Res} (x : Elab.HostMRes r1)
       (fun e => Elab.HostMRes.bind (k e) f)
   | .dropDecl name k => .dropDecl name (fun u => Elab.HostMRes.bind (k u) f)
   | .inferTmOpen ctx stx k => .inferTmOpen ctx stx (fun r => Elab.HostMRes.bind (k r) f)
+  | .listAttributes k => .listAttributes (fun ns => Elab.HostMRes.bind (k ns) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostMRes.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostMRes.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostMRes.bind (k c') f)
@@ -1425,6 +1427,8 @@ inductive Elab.HostM (A : Type) where
   /-- Infer a term for display, preserving unsolved metavariables. -/
   | inferTmOpen (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Elab.Result (Elab.TmAny ctx) → Elab.HostM A)
+  /-- Names of registered attributes, in host order. -/
+  | listAttributes (k : List String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1630,6 +1634,7 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
       (fun e => Elab.HostM.bind (k e) f)
   | .dropDecl name k => .dropDecl name (fun u => Elab.HostM.bind (k u) f)
   | .inferTmOpen ctx stx k => .inferTmOpen ctx stx (fun r => Elab.HostM.bind (k r) f)
+  | .listAttributes k => .listAttributes (fun ns => Elab.HostM.bind (k ns) f)
   | .emptyCtx k => .emptyCtx (fun c => Elab.HostM.bind (k c) f)
   | .bindCtx c name qty ty k => .bindCtx c name qty ty (fun c' => Elab.HostM.bind (k c') f)
   | .defineCtx c name qty ty val k => .defineCtx c name qty ty val (fun c' => Elab.HostM.bind (k c') f)
@@ -1812,6 +1817,7 @@ structure Elab.Host (M : Type → Type) where
   addRecursor : String → List String → Bool → Bool → Bool → Bool → Bool → M (Option String)
   dropDecl : String → M Unit
   inferTmOpen : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.Result (Elab.TmAny ctx))
+  listAttributes : M (List String)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
 def Elab.hostM : Elab.Host Elab.HostM :=
@@ -1985,6 +1991,7 @@ def Elab.hostM : Elab.Host Elab.HostM :=
       .addRecursor name ctors withIH sized nondep additive linear (fun e => .pure e))
     (fun name => .dropDecl name (fun _ => .pure ()))
     (fun ctx stx => .inferTmOpen ctx stx (fun r => .pure r))
+    (Elab.HostM.listAttributes (fun ns => .pure ns))
 
 /-- The span of a node, as the formatter's `Ctx` wants it. -/
 def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
@@ -2227,6 +2234,7 @@ def Elab.hostMOfRes {r : Elab.Res} : Elab.HostMRes r → Elab.HostM (Elab.ElRes 
       (fun e => Elab.hostMOfRes (k e))
   | .dropDecl name k => .dropDecl name (fun u => Elab.hostMOfRes (k u))
   | .inferTmOpen ctx stx k => .inferTmOpen ctx stx (fun r => Elab.hostMOfRes (k r))
+  | .listAttributes k => .listAttributes (fun ns => Elab.hostMOfRes (k ns))
   | .freshHole ctx ty hint k => .freshHole ctx ty hint (fun h => Elab.hostMOfRes (k h))
   | .solveHole ctx ty h t k => .solveHole ctx ty h t (fun r => Elab.hostMOfRes (k r))
   | .instantiateHole ctx ty h k => .instantiateHole ctx ty h (fun o => Elab.hostMOfRes (k o))
@@ -2403,6 +2411,7 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .addRecursor _ _ _ _ _ _ _ _ => .none
   | .dropDecl _ _ => .none
   | .inferTmOpen _ _ _ => .none
+  | .listAttributes _ => .none
   | .freshHole _ _ _ _ => .none
   | .solveHole _ _ _ _ _ => .none
   | .instantiateHole _ _ _ _ => .none
@@ -3034,6 +3043,10 @@ def Elab.dropDeclOp (name : String) : Elab.HostM Unit :=
 def Elab.inferTmOpenOp (ctx : Elab.Ctx) (stx : Elab.Stx) :
     Elab.HostM (Elab.Result (Elab.TmAny ctx)) :=
   .inferTmOpen ctx stx (fun r => .pure r)
+
+/-- `listAttributes` as a `HostM` value: registered attribute names in host order. -/
+def Elab.listAttributesOp : Elab.HostM (List String) :=
+  .listAttributes (fun ns => .pure ns)
 
 def Elab.installSyntaxCatChoice (local : Bool) (name : String) (scope : Option String)
     (start stop : Nat) : Elab.HostM Unit :=
@@ -4007,7 +4020,12 @@ def Elab.elabSimpleAttributeAs (cmd : Elab.Stx) (local : Bool) : Elab.HostM Bool
       | .some target =>
         Elab.HostM.bind (Elab.lookupAttributeOp attr) (fun o =>
           match o with
-          | .none => .pure .false
+          | .none =>
+            Elab.HostM.bind Elab.listAttributesOp (fun names =>
+              Elab.reportErrorHandled
+                (String.append "unknown attribute '" (String.append attr
+                  (String.append "' (registered: " (String.append
+                    (Text.String.intercalate ", " names) ")")))))
           | .some v =>
             match v.action with
             | .noop =>
