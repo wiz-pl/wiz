@@ -15671,6 +15671,59 @@ def checkWizPartialEquationsNativeRefl : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz partial equations native reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz partial equations native reader returned {v.tag?}")
 
+/-- `import_c` silently skips an auto-declared C struct whose generated
+`c_struct`/structure command would fail (duplicate fields), matching the host's
+error suppression while still declaring usable functions. -/
+def checkWizImportCDuplicateStructSuppressed : IO Unit := do
+  let src := "import Elab\n" ++
+    "import IO\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  a ← Elab.lookupOp \"C.add\";\n" ++
+    "  u ← Elab.lookupOp \"C.use_dup\";\n" ++
+    "  d ← Elab.lookupOp \"C.dup\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => match u with\n" ++
+    "    | .some _ => Elab.HostM.pure 0\n" ++
+    "    | .none => match d with\n" ++
+    "      | .some _ => Elab.HostM.pure 0\n" ++
+    "      | .none => Elab.HostM.pure 1\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz import_c duplicate struct source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let header := "struct dup { int x; int x; };\nint use_dup(struct dup p);\nint add(int a, int b);\n"
+  let text := "import_c \"dup.h\""
+  let chars := text.toList.toArray
+  let cmd ← match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) => pure cmd
+  let arg := Wiz.HostMFfi.encodeStx cmd
+  match Wiz.HostMFfi.checkStx arg with
+  | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+  | .ok () => pure ()
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) arg
+  let base := { st.toCommandEnv with
+    cHeaders := fun h => if h == "dup.h" then some header else none }
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := base } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      unless hs.messages.isEmpty do
+        throw (IO.userError s!"unexpected messages: {repr hs.messages}")
+    | .nat n => throw (IO.userError s!"wiz import_c duplicate struct reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz import_c duplicate struct reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16400,7 +16453,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports type declaration duplicate precedence", run := fun _ => checkWizTypeCommandDuplicatePrecedence },
     { name := "(command state) Wiz reports partial native_refl and witness errors", run := fun _ => checkWizPartialNativeAndWitnessErrors },
     { name := "(command state) Wiz reports mutual partial native_refl and witness errors", run := fun _ => checkWizMutualPartialWitnessAndNativeErrors },
-    { name := "(command state) Wiz reports partial equation native_refl errors", run := fun _ => checkWizPartialEquationsNativeRefl }
+    { name := "(command state) Wiz reports partial equation native_refl errors", run := fun _ => checkWizPartialEquationsNativeRefl },
+    { name := "(command state) Wiz suppresses failed auto C struct diagnostics", run := fun _ => checkWizImportCDuplicateStructSuppressed }
   ]
 
 builtin_initialize registerGroup tacticGroup

@@ -8397,6 +8397,13 @@ partial def Elab.cStructFieldTypes (runCmd : Elab.Stx → Elab.HostM Unit)
           | .none => .pure .none
           | .some rs => .pure (.some (.cons (f.name, tyName) rs))))
 
+partial def Elab.cFieldNamesUnique (seen : List String) :
+    List Elab.CFieldView → Bool
+  | .nil => .true
+  | .cons f rest =>
+    if Elab.stringListContains f.name seen then .false
+    else Elab.cFieldNamesUnique (.cons f.name seen) rest
+
 partial def Elab.cStructFor (runCmd : Elab.Stx → Elab.HostM Unit)
     (structs : List Elab.CStructView) (header : String)
     (noAuto : Bool) (skips : List String) (sp : String) (fuel : Nat) :
@@ -8414,7 +8421,8 @@ partial def Elab.cStructFor (runCmd : Elab.Stx → Elab.HostM Unit)
           match st.fields with
           | .none => .pure .none
           | .some fs =>
-            if !(Text.List.all (fun f => Elab.isCIdent f.name) fs) then .pure .none
+            if Bool.or !(Text.List.all (fun f => Elab.isCIdent f.name) fs)
+                !(Elab.cFieldNamesUnique .nil fs) then .pure .none
             else
               Elab.HostM.bind (Elab.cStructFieldTypes runCmd structs header noAuto skips fuel fs) (fun typesOpt =>
                 match typesOpt with
