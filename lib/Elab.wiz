@@ -5695,6 +5695,15 @@ def Elab.coindGeneratedConflict (fullName : String)
     (List.append (.cons fullName (.cons (String.append fullName ".desc") .nil))
       (List.append obsNames mkNames))
 
+partial def Elab.inductiveGeneratedConflict (rawName fullName : String)
+    (ctorNames : List String) : Elab.HostM (Option String) :=
+  let ctorFulls := Text.List.map (fun n =>
+    if Text.String.contains n "." then n
+    else String.append rawName (String.append "." n)) ctorNames;
+  Elab.coindGeneratedConflictGo fullName
+    (List.append (.cons fullName (.cons (String.append fullName ".desc") .nil))
+      ctorFulls)
+
 partial def Elab.declCtorsQtyError (cs : List Elab.Stx) : Option String :=
   match cs with
   | .nil => .none
@@ -13186,10 +13195,11 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
               | .none => .pure .false
               | .some ctors =>
                 if !(Elab.inductiveCtorsClean ctors) then .pure .false
-                else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
-                  match existing with
-                  | .some _ => Elab.reportErrorHandled
-                      (String.append "'" (String.append fullName "' has already been declared"))
+                else Elab.HostM.bind
+                  (Elab.inductiveGeneratedConflict rawName fullName
+                    (Elab.inductiveCtorNames ctors)) (fun conflict =>
+                  match conflict with
+                  | .some msg => Elab.reportErrorHandled msg
                   | .none =>
                     Elab.HostM.bind (Elab.inductiveParamCtx binders levels)
                         (fun pctxOpt =>
