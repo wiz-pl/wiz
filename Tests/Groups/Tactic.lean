@@ -12795,6 +12795,59 @@ def checkWizMutualStructuralRecursionDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mutual structural diagnostics reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mutual structural diagnostics reader returned {v.tag?}")
 
+/-- Wiz reports single recursive definition structural-recursion diagnostics with the
+host's `recursive call of ...` wording instead of the mutual-block wording. -/
+def checkWizSingleRecursiveDefDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz single recursive diagnostics source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.f1 : Nat → Nat\n  | .zero => .zero\n  | .succ n => Probe.f1 (.succ n)"
+  let c2 ← parse "def Probe.f2 : Nat → Nat\n  | .zero => .zero\n  | .succ n => Probe.f2 .zero"
+  let c3 ← parse "def Probe.f3 : Nat → Nat\n  | .zero => .zero\n  | .succ n => Probe.f3"
+  let c4 ← parse "def Probe.ok : Nat → Nat\n  | .zero => .zero\n  | .succ n => Probe.ok n"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4] do
+    f := Wiz.apply code f c
+  let tail := "\n  (structural recursion: a recursive call must be on a field of the matched constructor, like n in `| .succ n => … f n …`; for any other recursion, use `partial def`)"
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq ("recursive call of Probe.f1 must be on a variable, not (. succ) n" ++ tail) m1
+        checkEq ("recursive call of Probe.f2 must be on a variable, not . zero" ++ tail) m2
+        checkEq "Probe.f3 may only be used in structurally recursive calls (inside its equations, Probe.f3 is the definition: rename a local variable called Probe.f3)" m3
+      | msgs => throw (IO.userError s!"unexpected single recursive diagnostics messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz single recursive diagnostics reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz single recursive diagnostics reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -13471,7 +13524,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz handles duplicate declaration parameter names", run := fun _ => checkWizDuplicateDeclarationParams },
     { name := "(command state) Wiz reports type signature and duplicate declaration diagnostics", run := fun _ => checkWizTypeSignatureAndDuplicateDiagnostics },
     { name := "(command state) Wiz reports declaration binder type diagnostics", run := fun _ => checkWizDeclarationBinderTypeDiagnostics },
-    { name := "(command state) Wiz reports mutual structural recursion diagnostics", run := fun _ => checkWizMutualStructuralRecursionDiagnostics }
+    { name := "(command state) Wiz reports mutual structural recursion diagnostics", run := fun _ => checkWizMutualStructuralRecursionDiagnostics },
+    { name := "(command state) Wiz reports single recursive definition diagnostics", run := fun _ => checkWizSingleRecursiveDefDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup
