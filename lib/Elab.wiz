@@ -11089,13 +11089,9 @@ partial def Elab.parsePartialMemberPlans (members : List Elab.Stx)
         let wNode := Elab.Stx.arg opt 3;
         let defaultStx : Option Elab.Stx :=
           if Elab.Stx.isMissing wNode then .none else .some wNode;
-        let genericOk : Bool := match defaultStx with
-          | .some w => !(Elab.Stx.isOfKind w "term.nativeRefl")
-          | .none => .true;
-        if !genericOk then .none
-        else match innerOpt with
-          | .none => .none
-          | .some inner => .some (inner, defaultStx)
+        match innerOpt with
+        | .none => .none
+        | .some inner => .some (inner, defaultStx)
       else if Elab.Stx.isOfKind d "command.def" then .some (d, .none)
       else if Elab.Stx.isOfKind d "command.defEqns" then
         if !allowPlainEqns then .none
@@ -11115,7 +11111,6 @@ partial def Elab.parsePartialMemberPlans (members : List Elab.Stx)
         | .none => .none
         | .some vStx =>
           if Elab.Stx.isMissing d.tyStx then .none
-          else if Elab.Stx.isOfKind vStx "term.nativeRefl" then .none
           else if Text.List.any (fun n => Text.String.eq n d.name) seen then .none
           else
             let plan := Elab.PartialMemberPlan.mk d.name d.binders d.tyStx vStx
@@ -11329,14 +11324,7 @@ partial def Elab.elabSimpleMutualPartialCore (isSingle : Bool) (cmd : Elab.Stx) 
           match mo with
           | .none => .pure .false
           | .some members =>
-            let defaultsClean := Text.List.all (fun m =>
-              match m.defaultStx with
-              | .none => .true
-              | .some w => !(Text.List.any (fun q =>
-                  Bool.or (Elab.stxMentionsIdent q.rawName w)
-                    (Elab.stxMentionsIdent q.fullName w)) members)) members;
-            if !defaultsClean then .pure .false
-            else Elab.HostM.bind Elab.saveStateOp (fun snap =>
+            Elab.HostM.bind Elab.saveStateOp (fun snap =>
               Elab.HostM.bind (Elab.elabMutualSigs members) (fun sr =>
                 match sr with
                 | .fallback =>
