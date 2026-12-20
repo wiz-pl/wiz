@@ -6326,8 +6326,19 @@ def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
     else Elab.reportErrorHandled "only definitions can be partial"
 
 def Elab.elabSimpleDefEqns (cmd : Elab.Stx) : Elab.HostM Bool :=
-  Elab.HostM.bind (Elab.elabSimpleDefEqnsDirect cmd) (fun handled =>
-    if handled then .pure .true else Elab.elabSimpleDefEqnsMatch cmd)
+  if !(Elab.Stx.isOfKind cmd "command.defEqns") then .pure .false
+  else match Elab.Stx.identNameOpt (Elab.Stx.arg cmd 1) with
+    | .none => .pure .false
+    | .some raw =>
+      Elab.HostM.bind (Elab.qualifyDeclName raw) (fun fullName =>
+        Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+          match existing with
+          | .some _ =>
+            Elab.reportErrorHandled
+              (String.append "'" (String.append fullName "' has already been declared"))
+          | .none =>
+            Elab.HostM.bind (Elab.elabSimpleDefEqnsDirect cmd) (fun handled =>
+              if handled then .pure .true else Elab.elabSimpleDefEqnsMatch cmd)))
 
 /-- Elaborate a simple closed `def`/`axiom` (`command.def`/`command.axiom`, with
 binders and universe parameters) using the core primitives; returns `false` when the
