@@ -10170,7 +10170,8 @@ partial def Elab.mutualMemberNameOpt (m : Elab.Stx) : Option String :=
     else .none
   else if Bool.or (Elab.Stx.isOfKind m "command.def")
       (Bool.or (Elab.Stx.isOfKind m "command.defEqns")
-        (Elab.Stx.isOfKind m "command.axiom")) then
+        (Bool.or (Elab.Stx.isOfKind m "command.axiom")
+          (Elab.Stx.isOfKind m "command.inductive"))) then
     Elab.Stx.identNameOpt (Elab.Stx.arg m 1)
   else .none
 
@@ -13115,16 +13116,20 @@ partial def Elab.mutualMixedRunMembers : List Elab.Stx → Elab.HostM Bool
 def Elab.elabSimpleMutualMixed (members : List Elab.Stx) : Elab.HostM Bool :=
   if Elab.mutualMembersHaveUniverseLevels members then
     Elab.reportErrorHandled "mutual opaque/inductive declarations may not have universe parameters (yet)"
-  else Elab.HostM.bind (Elab.mutualMixedPlans members .nil) (fun po =>
-    match po with
-    | .none => .pure .false
-    | .some plans =>
-      Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
-        Elab.HostM.bind Elab.saveStateOp (fun snap =>
-          Elab.HostM.bind (Elab.mutualAxiomStageAll ctx plans) (fun ok =>
-            if !ok then
-              Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ => .pure .false)
-            else Elab.mutualMixedRunMembers members))))
+  else Elab.HostM.bind (Elab.mutualDuplicateDiag members) (fun dupOpt =>
+    match dupOpt with
+    | .some msg =>
+      Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+    | .none => Elab.HostM.bind (Elab.mutualMixedPlans members .nil) (fun po =>
+      match po with
+      | .none => .pure .false
+      | .some plans =>
+        Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
+          Elab.HostM.bind Elab.saveStateOp (fun snap =>
+            Elab.HostM.bind (Elab.mutualAxiomStageAll ctx plans) (fun ok =>
+              if !ok then
+                Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ => .pure .false)
+              else Elab.mutualMixedRunMembers members)))))
 
 partial def Elab.mutualBindersHaveUnnamed : List Elab.Stx → Bool
   | .nil => .false
