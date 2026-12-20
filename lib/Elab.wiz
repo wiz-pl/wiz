@@ -13485,11 +13485,52 @@ partial def Elab.inductiveCtorTargetClean (c : Elab.IndCtorPlan) : Bool :=
   Text.List.all (fun idx =>
     Text.List.all (fun n => !(Elab.stxMentionsIdent n idx)) recs) c.target
 
-partial def Elab.inductiveCtorsClean (ctors : List Elab.IndCtorPlan) : Bool :=
+partial def Elab.inductiveFirstDirtyTarget (ctors : List Elab.IndCtorPlan) :
+    Option Elab.IndCtorPlan :=
   match ctors with
-  | .nil => .true
+  | .nil => .none
   | .cons c rest =>
-    Bool.and (Elab.inductiveCtorTargetClean c) (Elab.inductiveCtorsClean rest)
+    if !(Elab.inductiveCtorTargetClean c) then .some c
+    else Elab.inductiveFirstDirtyTarget rest
+
+partial def Elab.inductiveTargetFieldCheck (binders : List Elab.Stx)
+    (levels : List String) (rawName fullName : String) (sigTy : Elab.Stx)
+    (univ : Elab.Stx) (ctors : List Elab.IndCtorPlan) : Elab.HostM (Option String) :=
+  match Elab.inductiveFirstDirtyTarget ctors with
+  | .none => .pure .none
+  | .some c =>
+    match c.retTy with
+    | .none => .pure .none
+    | .some rt =>
+      let levelAnnot := Elab.inductiveAnnotateLeveled rawName
+        (Elab.structureUnivLevels univ);
+      let implicitParams := Text.List.map Elab.structureImplicitBinder binders;
+      let fieldBinders := Text.List.map (fun f => levelAnnot f.binder) c.fields;
+      let ctorBinders := List.append implicitParams fieldBinders;
+      let resTy := levelAnnot rt;
+      let ctorTyStx := Elab.structureForallStx ctorBinders resTy;
+      Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+        Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
+          Elab.HostM.bind (Elab.checkTypeResultOp ctxL
+              (Elab.structureForallStx binders sigTy)) (fun str =>
+            match str with
+            | .error msg => .pure (.some msg)
+            | .ok ty =>
+              Elab.HostM.bind Elab.saveStateOp (fun snap =>
+                Elab.HostM.bind (Elab.declareAxiomResultOp ctxL fullName ty)
+                  (fun derr =>
+                  match derr with
+                  | .some _ =>
+                    Elab.HostM.bind (Elab.restoreStateOp snap)
+                      (fun _ => .pure .none)
+                  | .none =>
+                    Elab.HostM.bind (Elab.checkTypeResultOp ctxL ctorTyStx)
+                      (fun tr =>
+                      let out : Option String := match tr with
+                        | .error msg => .some msg
+                        | .ok _ => .none;
+                      Elab.HostM.bind (Elab.restoreStateOp snap)
+                        (fun _ => .pure out)))))))
 
 partial def Elab.inductiveCheckArgTypes (ctx : Elab.Ctx)
     (args : List Elab.Stx) : Elab.HostM (Option String) :=
@@ -14147,13 +14188,18 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                   ctorNodes .nil with
               | .none => .pure .false
               | .some ctors =>
-                if !(Elab.inductiveCtorsClean ctors) then .pure .false
-                else Elab.HostM.bind
+                Elab.HostM.bind
                   (Elab.inductiveGeneratedConflict rawName fullName
                     (Elab.inductiveCtorNames ctors)) (fun conflict =>
                   match conflict with
                   | .some msg => Elab.reportErrorHandled msg
                   | .none =>
+                    Elab.HostM.bind
+                      (Elab.inductiveTargetFieldCheck binders levels rawName
+                        fullName sigTy univ ctors) (fun tErr =>
+                      match tErr with
+                      | .some msg => Elab.reportErrorHandled msg
+                      | .none =>
                     Elab.HostM.bind (Elab.inductiveParamCtx binders levels)
                         (fun pctxOpt =>
                         match pctxOpt with
@@ -14258,7 +14304,7 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                         Elab.HostM.bind markPriv (fun _ =>
                                           Elab.HostM.bind
                                             (Elab.elabDerivingClasses fullName derivClasses)
-                                            (fun _ => .pure .true))))))))))))
+                                            (fun _ => .pure .true)))))))))))))
 
 partial def Elab.mutualRunIndCmds (cmds : List Elab.Stx) : Elab.HostM Unit :=
   match cmds with
