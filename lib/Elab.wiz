@@ -5673,6 +5673,28 @@ def Elab.classProjectionConflict (fullName : String)
     (names : List String) : Elab.HostM (Option String) :=
   Elab.classProjectionConflictGo fullName names
 
+partial def Elab.coindGeneratedConflictGo (fullName : String)
+    (names : List String) : Elab.HostM (Option String) :=
+  match names with
+  | .nil => .pure .none
+  | .cons name rest =>
+    let msg := String.append "'" (String.append name "' has already been declared");
+    Elab.HostM.bind (Elab.lookupOp name) (fun existing =>
+      match existing with
+      | .some _ => .pure (.some msg)
+      | .none => Elab.coindGeneratedConflictGo fullName rest)
+
+def Elab.coindGeneratedConflict (fullName : String)
+    (fieldNames : List String) : Elab.HostM (Option String) :=
+  let obsNames := Text.List.map (fun n => String.append fullName
+    (String.append "." n)) fieldNames;
+  let mkNames : List String :=
+    if Text.List.any (fun n => Text.String.eq n "mk") fieldNames then .nil
+    else .cons (String.append fullName ".mk") .nil;
+  Elab.coindGeneratedConflictGo fullName
+    (List.append (.cons fullName (.cons (String.append fullName ".desc") .nil))
+      (List.append obsNames mkNames))
+
 partial def Elab.declCtorsQtyError (cs : List Elab.Stx) : Option String :=
   match cs with
   | .nil => .none
@@ -11868,10 +11890,10 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                 match fieldDiag with
                 | .some msg => Elab.reportErrorHandled msg
                 | .none =>
-                Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
-                  match existing with
-                  | .some _ => Elab.reportErrorHandled
-                      (String.append "'" (String.append fullName "' has already been declared"))
+                Elab.HostM.bind
+                  (Elab.coindGeneratedConflict fullName fieldNames) (fun conflict =>
+                  match conflict with
+                  | .some msg => Elab.reportErrorHandled msg
                   | .none =>
                     match Elab.coindFieldPlans rawName fullName paramNames fields with
                     | .none => .pure .false
