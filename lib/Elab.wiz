@@ -5673,8 +5673,8 @@ def Elab.classProjectionConflict (fullName : String)
     (names : List String) : Elab.HostM (Option String) :=
   Elab.classProjectionConflictGo fullName names
 
-partial def Elab.coindGeneratedConflictGo (fullName : String)
-    (names : List String) : Elab.HostM (Option String) :=
+partial def Elab.generatedNameConflictGo (names : List String) :
+    Elab.HostM (Option String) :=
   match names with
   | .nil => .pure .none
   | .cons name rest =>
@@ -5682,7 +5682,7 @@ partial def Elab.coindGeneratedConflictGo (fullName : String)
     Elab.HostM.bind (Elab.lookupOp name) (fun existing =>
       match existing with
       | .some _ => .pure (.some msg)
-      | .none => Elab.coindGeneratedConflictGo fullName rest)
+      | .none => Elab.generatedNameConflictGo rest)
 
 def Elab.coindGeneratedConflict (fullName : String)
     (fieldNames : List String) : Elab.HostM (Option String) :=
@@ -5691,7 +5691,7 @@ def Elab.coindGeneratedConflict (fullName : String)
   let mkNames : List String :=
     if Text.List.any (fun n => Text.String.eq n "mk") fieldNames then .nil
     else .cons (String.append fullName ".mk") .nil;
-  Elab.coindGeneratedConflictGo fullName
+  Elab.generatedNameConflictGo
     (List.append (.cons fullName (.cons (String.append fullName ".desc") .nil))
       (List.append obsNames mkNames))
 
@@ -5700,9 +5700,14 @@ partial def Elab.inductiveGeneratedConflict (rawName fullName : String)
   let ctorFulls := Text.List.map (fun n =>
     if Text.String.contains n "." then n
     else String.append rawName (String.append "." n)) ctorNames;
-  Elab.coindGeneratedConflictGo fullName
+  Elab.generatedNameConflictGo
     (List.append (.cons fullName (.cons (String.append fullName ".desc") .nil))
       ctorFulls)
+
+def Elab.structureGeneratedConflict (fullName : String) :
+    Elab.HostM (Option String) :=
+  Elab.generatedNameConflictGo
+    (.cons fullName (.cons (String.append fullName ".mk") .nil))
 
 partial def Elab.declCtorsQtyError (cs : List Elab.Stx) : Option String :=
   match cs with
@@ -13855,10 +13860,9 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
               let sCmd := Elab.structureDefStx univ rawName sTy sVal;
               let mkCmd := Elab.structureDefStx univ (String.append rawName ".mk") mkTy mkVal;
               Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
-                Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
-                  match existing with
-                  | .some _ => Elab.reportErrorHandled
-                      (String.append "'" (String.append fullName "' has already been declared"))
+                Elab.HostM.bind (Elab.structureGeneratedConflict fullName) (fun genConflict =>
+                  match genConflict with
+                  | .some msg => Elab.reportErrorHandled msg
                   | .none =>
                     let conflictM : Elab.HostM (Option String) :=
                       if isClass then Elab.classProjectionConflict fullName fieldNames
