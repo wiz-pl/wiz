@@ -8792,9 +8792,9 @@ partial def Elab.structureNestSnd (i : Nat) (s : Elab.Stx) : Elab.Stx :=
     Elab.structureNestSnd k (Elab.Stx.mkNode "term.proj"
       [s, .atom 0 0 ".", Elab.structureNumStx 2])
 
-def Elab.structureFieldProj (i : Nat) : Elab.Stx :=
+def Elab.structureFieldProj (selfName : String) (i : Nat) : Elab.Stx :=
   Elab.Stx.mkNode "term.proj" [
-    Elab.structureNestSnd i (Elab.structureTermIdent "self"),
+    Elab.structureNestSnd i (Elab.structureTermIdent selfName),
     .atom 0 0 ".", Elab.structureNumStx 1]
 
 def Elab.structureDefStx (univ : Elab.Stx) (rawName : String) (ty val : Elab.Stx) :
@@ -13530,7 +13530,9 @@ partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (fields : List Elab.Stx) (names : List String) : Elab.HostM Unit :=
   match fields, names with
   | .cons f rest, .cons n restNames =>
-    let fmap' := List.append fmap (.cons (n, Elab.structureFieldProj idx) .nil);
+    let selfName := Elab.structureFreshName "self" paramNames 64;
+    let fmap' := List.append fmap
+      (.cons (n, Elab.structureFieldProj selfName idx) .nil);
     if Elab.cStructFieldZeroQty f then
       Elab.elabStructureProjections univ isClass rawName paramNames paramBinders
         paramRen fmap' (Nat.add idx 1) rest restNames
@@ -13547,13 +13549,13 @@ partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
             let selfBinder := if isClass then
               Elab.Stx.mkNode "binder.inst" [
                 .atom 0 0 "[",
-                Elab.Stx.mkNode "null" [.ident 0 0 "self", .atom 0 0 ":"],
+                Elab.Stx.mkNode "null" [.ident 0 0 selfName, .atom 0 0 ":"],
                 selfType,
                 .atom 0 0 "]"]
             else Elab.Stx.mkNode "binder.explicit" [
               .atom 0 0 "(",
               Elab.Stx.mkNode "null" .nil,
-              Elab.Stx.mkNode "null" [.ident 0 0 "self"],
+              Elab.Stx.mkNode "null" [.ident 0 0 selfName],
               Elab.Stx.mkNode "null" [.atom 0 0 ":", selfType],
               .atom 0 0 ")"];
             let binders := List.append paramBinders (.cons selfBinder .nil);
@@ -13562,8 +13564,8 @@ partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
             let fieldTy := Elab.partialSubstMap renStx
               (Elab.partialSubstMap fmap (Elab.Stx.arg f 4));
             let projType := Elab.structureForallStx binders fieldTy;
-            let projVal := if isClass then Elab.structureFieldProj idx
-              else Elab.structureFunStx binders (Elab.structureFieldProj idx);
+            let projVal := if isClass then Elab.structureFieldProj selfName idx
+              else Elab.structureFunStx binders (Elab.structureFieldProj selfName idx);
             Elab.HostM.bind
               (Elab.elabCommand (Elab.structureDefStx univ projRaw projType projVal))
               (fun _ => Elab.elabStructureProjections univ isClass rawName paramNames
