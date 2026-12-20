@@ -15724,6 +15724,57 @@ def checkWizImportCDuplicateStructSuppressed : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz import_c duplicate struct reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz import_c duplicate struct reader returned {v.tag?}")
 
+/-- A `c_struct` whose underlying structure command reports an error (such as a
+failing deriving clause) still reports the error but does not register its `cstruct:`
+builtin key or C definition, matching the host. -/
+def checkWizCStructErrorSkipsRegistration : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  a ← Elab.lookupOp \"Probe.CS\";\n" ++
+    "  k ← Elab.lookupBuiltinOp \"cstruct:<wiz_s_Probe_2e_CS||x=n>\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => match k with\n" ++
+    "    | .some _ => Elab.HostM.pure 0\n" ++
+    "    | .none => Elab.HostM.pure 1\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz c_struct error source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "c_struct Probe.CS where\n  x : Nat\nderiving Bogus"
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) c1
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m)] =>
+        checkEq "no deriver for Bogus (register one with `attribute [deriver Bogus] f`)" m
+      | msgs => throw (IO.userError s!"unexpected c_struct error messages: {repr msgs}")
+      check (!hs.base.cCode.any fun code => code.contains "wiz_s_Probe_2e_CS")
+        s!"failed c_struct emitted code: {repr hs.base.cCode}"
+    | .nat n => throw (IO.userError s!"wiz c_struct error reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz c_struct error reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -16454,7 +16505,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports partial native_refl and witness errors", run := fun _ => checkWizPartialNativeAndWitnessErrors },
     { name := "(command state) Wiz reports mutual partial native_refl and witness errors", run := fun _ => checkWizMutualPartialWitnessAndNativeErrors },
     { name := "(command state) Wiz reports partial equation native_refl errors", run := fun _ => checkWizPartialEquationsNativeRefl },
-    { name := "(command state) Wiz suppresses failed auto C struct diagnostics", run := fun _ => checkWizImportCDuplicateStructSuppressed }
+    { name := "(command state) Wiz suppresses failed auto C struct diagnostics", run := fun _ => checkWizImportCDuplicateStructSuppressed },
+    { name := "(command state) Wiz skips c_struct registration after command errors", run := fun _ => checkWizCStructErrorSkipsRegistration }
   ]
 
 builtin_initialize registerGroup tacticGroup

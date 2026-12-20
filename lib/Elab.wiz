@@ -8010,10 +8010,13 @@ def Elab.elabSimpleCStructWith (runCmd : Elab.Stx → Elab.HostM Unit) (cmd : El
                     match kr with
                     | .error msg => Elab.reportErrorHandled msg
                     | .ok kinds =>
+                      Elab.HostM.bind Elab.errorCountOp (fun errsBefore =>
                       Elab.HostM.bind
                         (runCmd (Elab.cStructStructureStx name fields (Elab.Stx.arg cmd 6)))
                         (fun _ =>
-                          Elab.HostM.bind (Elab.lookupOp name) (fun after =>
+                        Elab.HostM.bind Elab.errorCountOp (fun errsAfter =>
+                        if Nat.lt errsBefore errsAfter then .pure .true
+                        else Elab.HostM.bind (Elab.lookupOp name) (fun after =>
                             match after with
                             | .none => .pure .true
                             | .some _ =>
@@ -8028,7 +8031,7 @@ def Elab.elabSimpleCStructWith (runCmd : Elab.Stx → Elab.HostM Unit) (cmd : El
                                 (fun _ =>
                                   Elab.HostM.bind (Elab.cStructCode ctype header kinds) (fun code =>
                                     Elab.HostM.bind (Elab.addCCodeOp code)
-                                      (fun _ => .pure .true))))))))))
+                                      (fun _ => .pure .true))))))))))))
 
 def Elab.elabSimpleCStruct (cmd : Elab.Stx) : Elab.HostM Bool :=
   Elab.elabSimpleCStructWith
