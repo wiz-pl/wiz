@@ -11629,11 +11629,43 @@ partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
       match d.valStx with
       | .none => .pure .false
       | .some v =>
-        if Elab.Stx.isMissing d.tyStx then .pure .false
-        else Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
+        Elab.HostM.bind (Elab.qualifyDeclName d.name) (fun fullName =>
           let bodyRec := Bool.or (Elab.stxMentionsRef d.name v)
             (Elab.stxMentionsRef fullName v);
           if !bodyRec then .pure .false
+          else if Elab.Stx.isMissing d.tyStx then
+            Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
+              match existing with
+              | .some _ =>
+                Elab.reportErrorHandled
+                  (String.append "'" (String.append fullName "' has already been declared"))
+              | .none =>
+                let hasBinders := !(Elab.Stx.noArgs d.binders);
+                let valStx := if hasBinders
+                  then Elab.Stx.mkNode "term.fun"
+                    [.atom 0 0 "fun", d.binders, .atom 0 0 "=>", v]
+                  else v;
+                Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+                  Elab.HostM.bind (Elab.withLevels ctx0 d.levels) (fun ctx =>
+                    Elab.HostM.bind (Elab.inferTmCheckedOp ctx valStx) (fun or =>
+                      match or with
+                      | .none => .pure .false
+                      | .some r =>
+                        match r with
+                        | .error msg =>
+                          let unknownMsg := String.append "unknown identifier '"
+                            (String.append fullName "'");
+                          if Text.String.eq msg unknownMsg then
+                            let recMsg := String.append "recursive call to " (String.append fullName
+                              (String.append " in a definition without equations; write it as equations (`def "
+                                (String.append fullName " … : T | p => …`), or as `:= match y with | p => …` on its own parameters, or make it `partial`")));
+                            Elab.reportErrorHandled recMsg
+                          else
+                            Elab.HostM.bind (Elab.reportOp .error msg)
+                              (fun _ => .pure .true)
+                        | .ok p =>
+                          Elab.HostM.bind (Elab.declareDefInferredOp ctx fullName p.1 p.2)
+                            (fun _ => .pure .true)))))
           else match Elab.defMatchToEqnsStx d.name stx with
             | .some eqns => Elab.elabSimpleRecursiveDef eqns
             | .none =>

@@ -15121,6 +15121,72 @@ def checkWizStructureFieldOrderAndTypeDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz structure field order/type reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz structure field order/type reader returned {v.tag?}")
 
+/-- Wiz handles inferred recursive definitions: it reports the host
+recursive-without-equations diagnostic for an unshadowed self-call, while
+local shadowing still declares an inferred definition and duplicate names are
+reported before body inference. -/
+def checkWizInferredRecursiveDefDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.dup (n : Nat) : Nat := n\n" ++
+    "def reader (c1 c2 c3 c4 c5 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  a ← Elab.lookupOp \"Probe.shadow\";\n" ++
+    "  b ← Elab.lookupOp \"Probe.shadowLet\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => match b with\n" ++
+    "    | .some _ => Elab.HostM.pure 1\n" ++
+    "    | .none => Elab.HostM.pure 0\n" ++
+    "  | .none => Elab.HostM.pure 0\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz inferred recursive def source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.rec (n : Nat) := Probe.rec n"
+  let c2 ← parse "def Probe.mrec (n : Nat) := match n with\n  | .zero => Probe.mrec n\n  | .succ k => k"
+  let c3 ← parse "def Probe.shadow (n : Nat) := (fun (Probe.shadow : Nat) => Probe.shadow) n"
+  let c4 ← parse "def Probe.shadowLet (n : Nat) := let Probe.shadowLet := n; Probe.shadowLet"
+  let c5 ← parse "def Probe.dup (n : Nat) := Probe.dup n"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      check (!hs.base.globals.contains "Probe.rec") "invalid inferred recursive Probe.rec was declared"
+      check (!hs.base.globals.contains "Probe.mrec") "invalid inferred recursive Probe.mrec was declared"
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        let tail := " in a definition without equations; write it as equations (`def X … : T | p => …`), or as `:= match y with | p => …` on its own parameters, or make it `partial`"
+        checkEq (String.append "recursive call to Probe.rec" (String.replace tail "X" "Probe.rec")) m1
+        checkEq (String.append "recursive call to Probe.mrec" (String.replace tail "X" "Probe.mrec")) m2
+        checkEq "'Probe.dup' has already been declared" m3
+      | msgs => throw (IO.userError s!"unexpected inferred recursive def messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz inferred recursive def reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz inferred recursive def reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -15841,7 +15907,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports #plot non-string diagnostics", run := fun _ => checkWizPlotNonStringDiagnostic },
     { name := "(command state) Wiz reports single recursive literal pattern diagnostics", run := fun _ => checkWizSingleRecursiveLiteralPatternDiagnostics },
     { name := "(command state) Wiz reports single recursive plus-k non-Nat diagnostics", run := fun _ => checkWizSingleRecursivePlusKNonNatDiagnostic },
-    { name := "(command state) Wiz reports structure field order and type diagnostics", run := fun _ => checkWizStructureFieldOrderAndTypeDiagnostics }
+    { name := "(command state) Wiz reports structure field order and type diagnostics", run := fun _ => checkWizStructureFieldOrderAndTypeDiagnostics },
+    { name := "(command state) Wiz reports inferred recursive definition diagnostics", run := fun _ => checkWizInferredRecursiveDefDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup
