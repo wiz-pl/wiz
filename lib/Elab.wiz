@@ -10238,8 +10238,13 @@ def Elab.singleLiteralPatternError (tyStx : Elab.Stx) (pos : Nat)
     | .some pat0 =>
       let pat := if Elab.Stx.isOfKind pat0 "term.paren" then
           Elab.Stx.arg pat0 1 else pat0;
-      if !(Bool.or (Elab.Stx.isOfKind pat "term.num")
-          (Elab.Stx.isOfKind pat "term.str")) then .none
+      let plusPat : Bool := if Elab.Stx.isOfKind pat "term.+" then
+          match Elab.Stx.args pat with
+          | .cons _ (.cons _ (.cons k .nil)) => Elab.Stx.isOfKind k "term.num"
+          | _ => .false
+        else .false;
+      if !(Bool.or (Bool.or (Elab.Stx.isOfKind pat "term.num")
+          (Elab.Stx.isOfKind pat "term.str")) plusPat) then .none
       else match Elab.singleNthStx pos (Elab.singleArrowDomains tyStx) with
         | .none => .none
         | .some dom0 =>
@@ -10251,6 +10256,9 @@ def Elab.singleLiteralPatternError (tyStx : Elab.Stx) (pos : Nat)
               | .none => .false
             else .false;
           if isNat then .none
+          else if plusPat then
+            .some (String.append "a pattern `n + k` needs a Nat, not "
+              (Elab.Stx.reprint dom))
           else .some (String.append "structural recursion: the first argument must be matched by its constructors, and a literal pattern on "
             (String.append (Elab.Stx.reprint dom) " is an equality test"))
 

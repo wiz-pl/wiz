@@ -15029,6 +15029,48 @@ def checkWizSingleRecursiveLiteralPatternDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz literal pattern reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz literal pattern reader returned {v.tag?}")
 
+/-- Wiz reports the host `n + k`-pattern diagnostic on a non-Nat structural
+type. -/
+def checkWizSingleRecursivePlusKNonNatDiagnostic : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz plus-k non-Nat source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.f : String → Nat\n  | s + 1 => 0\n  | _ => Probe.f \"a\""
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) c1
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m)] =>
+        checkEq "a pattern `n + k` needs a Nat, not String" m
+      | msgs => throw (IO.userError s!"unexpected plus-k non-Nat messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz plus-k non-Nat reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz plus-k non-Nat reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -15747,7 +15789,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports mutual inductive result mismatch diagnostics", run := fun _ => checkWizMutualInductiveResultMismatch },
     { name := "(command state) Wiz reports mutual missing-type diagnostics", run := fun _ => checkWizMutualMissingTypeDiagnostics },
     { name := "(command state) Wiz reports #plot non-string diagnostics", run := fun _ => checkWizPlotNonStringDiagnostic },
-    { name := "(command state) Wiz reports single recursive literal pattern diagnostics", run := fun _ => checkWizSingleRecursiveLiteralPatternDiagnostics }
+    { name := "(command state) Wiz reports single recursive literal pattern diagnostics", run := fun _ => checkWizSingleRecursiveLiteralPatternDiagnostics },
+    { name := "(command state) Wiz reports single recursive plus-k non-Nat diagnostics", run := fun _ => checkWizSingleRecursivePlusKNonNatDiagnostic }
   ]
 
 builtin_initialize registerGroup tacticGroup
