@@ -10203,6 +10203,57 @@ partial def Elab.singleNthStx : Nat → List Elab.Stx → Option Elab.Stx
   | 0, .cons x _ => .some x
   | Nat.succ k, .cons _ rest => Elab.singleNthStx k rest
 
+partial def Elab.structureBinderTypes (bs : List Elab.Stx) : List Elab.Stx :=
+  match bs with
+  | .nil => .nil
+  | .cons b rest =>
+    let here : List Elab.Stx := match Elab.declBinderTypeStx b with
+      | .some t => .cons t .nil
+      | .none => .nil;
+    List.append here (Elab.structureBinderTypes rest)
+
+partial def Elab.singleArrowDomains (s : Elab.Stx) : List Elab.Stx :=
+  if Elab.Stx.isOfKind s "term.paren" then
+    Elab.singleArrowDomains (Elab.Stx.arg s 1)
+  else if Elab.Stx.isOfKind s "term.arrow" then
+    .cons (Elab.Stx.arg s 0) (Elab.singleArrowDomains (Elab.Stx.arg s 2))
+  else if Elab.Stx.isOfKind s "term.depArrow" then
+    let b := Elab.Stx.arg s 0;
+    let here : List Elab.Stx := match Elab.declBinderTypeStx b with
+      | .some t => .cons t .nil
+      | .none => .nil;
+    List.append here (Elab.singleArrowDomains (Elab.Stx.arg s 2))
+  else if Elab.Stx.isOfKind s "term.forall" then
+    let bs := Elab.structureBinderTypes (Elab.Stx.args (Elab.Stx.arg s 1));
+    List.append bs (Elab.singleArrowDomains (Elab.Stx.arg s 3))
+  else .nil
+
+def Elab.singleLiteralPatternError (tyStx : Elab.Stx) (pos : Nat)
+    (alts : List Elab.Stx) : Option String :=
+  match Elab.singleFirstAltPats alts with
+  | .none => .none
+  | .some pats =>
+    match Elab.singleNthStx pos pats with
+    | .none => .none
+    | .some pat0 =>
+      let pat := if Elab.Stx.isOfKind pat0 "term.paren" then
+          Elab.Stx.arg pat0 1 else pat0;
+      if !(Bool.or (Elab.Stx.isOfKind pat "term.num")
+          (Elab.Stx.isOfKind pat "term.str")) then .none
+      else match Elab.singleNthStx pos (Elab.singleArrowDomains tyStx) with
+        | .none => .none
+        | .some dom0 =>
+          let dom := if Elab.Stx.isOfKind dom0 "term.paren" then
+              Elab.Stx.arg dom0 1 else dom0;
+          let isNat : Bool := if Elab.Stx.isOfKind dom "term.ident" then
+              match Elab.Stx.identNameOpt (Elab.Stx.arg dom 0) with
+              | .some n => Text.String.eq n "Nat"
+              | .none => .false
+            else .false;
+          if isNat then .none
+          else .some (String.append "structural recursion: the first argument must be matched by its constructors, and a literal pattern on "
+            (String.append (Elab.Stx.reprint dom) " is an equality test"))
+
 partial def Elab.singleIdentNameIs (s : Elab.Stx) (name : String) : Bool :=
   if Elab.Stx.isOfKind s "term.ident" then
     match Elab.Stx.identNameOpt (Elab.Stx.arg s 0) with
@@ -10938,6 +10989,9 @@ partial def Elab.singleRecursionFailureMsg
         match Elab.singleCtorPosOfAlts alts with
         | .none => .pure .notApplicable
         | .some pos =>
+          match Elab.singleLiteralPatternError tyStx pos alts with
+          | .some msg => .pure (.failed msg)
+          | .none =>
           let explIdx := Elab.singleExplicitParamsIdx params 0;
           let nP := List.length explIdx;
           let found := Elab.singleChangedAlts i.1 params nP pos colExplicit alts;
