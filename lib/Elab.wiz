@@ -10877,6 +10877,27 @@ partial def Elab.typeSigEndPropOpt (s : Elab.Stx) : Option Bool :=
     Elab.typeSigEndPropOpt (Elab.Stx.arg s 3)
   else .none
 
+/-- When a structure/coinductive signature is not syntactically one of the recognized
+Sort/Type shapes, report the host's type-elaboration error for the signature, or the
+inductive signature shape error once it elaborates. -/
+partial def Elab.typeSigFallbackDiagnostic (binders : List Elab.Stx)
+    (levels : List String) (sigStx : Elab.Stx) : Elab.HostM Bool :=
+  Elab.HostM.bind Elab.emptyCtxOp (fun ctx0 =>
+    Elab.HostM.bind (Elab.withLevels ctx0 levels) (fun ctxL =>
+      Elab.HostM.bind (Elab.structureParamCtxGo binders ctxL) (fun pctxOpt =>
+        match pctxOpt with
+        | .none => .pure .false
+        | .some pctx =>
+          Elab.HostM.bind (Elab.checkTypeResultOp pctx sigStx) (fun tr =>
+            match tr with
+            | .error msg =>
+              Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+            | .ok _ =>
+              match Elab.inductiveSigErrorOpt sigStx with
+              | .some msg => Elab.reportErrorHandled msg
+              | .none => Elab.reportErrorHandled
+                  "the type of an inductive must be a sequence of arrows ending in Type u or Prop"))))
+
 partial def Elab.fieldDuplicateName (fields : List Elab.Stx) (seen : List String) :
     Option String :=
   match fields with
@@ -10956,7 +10977,7 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
             "a coinductive type must be in Type u, not Prop"
         | .some .false => Elab.reportErrorHandled
             "a coinductive type has no indices (yet)"
-        | .none => .pure .false
+        | .none => Elab.typeSigFallbackDiagnostic binders levels explicitSig
       | .some sigTy =>
         match Elab.coindIndexTypeStx sigTy with
         | .none => .pure .false
@@ -10979,7 +11000,8 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                 | .none =>
                 Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
                   match existing with
-                  | .some _ => .pure .false
+                  | .some _ => Elab.reportErrorHandled
+                      (String.append "'" (String.append fullName "' has already been declared"))
                   | .none =>
                     match Elab.coindFieldPlans rawName fullName paramNames fields with
                     | .none => .pure .false
@@ -12257,7 +12279,8 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                 if !(Elab.inductiveCtorsClean ctors) then .pure .false
                 else Elab.HostM.bind (Elab.lookupOp fullName) (fun existing =>
                   match existing with
-                  | .some _ => .pure .false
+                  | .some _ => Elab.reportErrorHandled
+                      (String.append "'" (String.append fullName "' has already been declared"))
                   | .none =>
                     Elab.HostM.bind (Elab.inductiveParamCtx binders levels)
                         (fun pctxOpt =>
@@ -12808,7 +12831,8 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
         | .some .true => Elab.reportErrorHandled
             "a structure must be in Type u, not Prop"
         | .some .false => Elab.reportErrorHandled "a structure has no indices"
-        | .none => .pure .false
+        | .none => Elab.typeSigFallbackDiagnostic binders
+            (Elab.structureUnivLevels univ) sigTy
       else match Elab.fieldDuplicateName fields .nil with
       | .some fname =>
         Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>
