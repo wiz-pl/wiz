@@ -6265,7 +6265,8 @@ def Elab.elabSimplePartial (cmd : Elab.Stx) : Elab.HostM Bool :=
       | .none => .pure .false
       | .some defCmd => Elab.elabSimplePartialOfDef cmd defCmd
     else if Bool.or (Elab.Stx.isOfKind inner "command.import")
-        (Elab.Stx.isOfKind inner "command.openImport") then .pure .false
+        (Elab.Stx.isOfKind inner "command.openImport") then
+      Elab.reportErrorHandled "`import` is not allowed inside `partial`: imports go at the top level of a file, before every other command"
     else Elab.reportErrorHandled "only definitions can be partial"
 
 def Elab.elabSimpleDefEqns (cmd : Elab.Stx) : Elab.HostM Bool :=
@@ -13448,6 +13449,10 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
     let axioms := Text.List.filter (fun d => Elab.Stx.isOfKind d "command.axiom") memberStxs;
     let inductives := Text.List.filter (fun d => Elab.Stx.isOfKind d "command.inductive") memberStxs;
     if Text.List.isEmpty memberStxs then .pure .false
+    else if Text.List.any (fun d =>
+        Bool.or (Elab.Stx.isOfKind d "command.import")
+          (Elab.Stx.isOfKind d "command.openImport")) memberStxs then
+      Elab.reportErrorHandled "`import` is not allowed inside a `mutual` block: imports go at the top level of a file, before every other command"
     else if Text.List.any (fun d =>
         Bool.or (Elab.Stx.isOfKind d "command.structure")
           (Bool.or (Elab.Stx.isOfKind d "command.class")

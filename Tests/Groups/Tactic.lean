@@ -13876,6 +13876,58 @@ def checkWizClassProjectionConflictDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz class projection conflict reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz class projection conflict reader returned {v.tag?}")
 
+/-- Wiz rejects imports inside `partial` and `mutual` wrappers with the host's
+dedicated diagnostics. -/
+def checkWizImportWrapperDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz import wrapper source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "partial import Prelude"
+  let c2 ← parse "mutual\nimport Prelude\ndef Probe.x : Nat := 1\nend"
+  let c3 ← parse "mutual\nimport Prelude\nstructure Probe.S where\n  x : Nat\nend"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3] do
+    f := Wiz.apply code f c
+  let partialMsg := "`import` is not allowed inside `partial`: imports go at the top level of a file, before every other command"
+  let mutualMsg := "`import` is not allowed inside a `mutual` block: imports go at the top level of a file, before every other command"
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq partialMsg m1
+        checkEq mutualMsg m2
+        checkEq mutualMsg m3
+      | msgs => throw (IO.userError s!"unexpected import wrapper messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz import wrapper reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz import wrapper reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -14572,7 +14624,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports single recursive old-form diagnostics", run := fun _ => checkWizSingleRecursiveOldFormDiagnostic },
     { name := "(command state) Wiz reports @-structural diagnostics in single recursive definitions", run := fun _ => checkWizSingleRecursiveAtStructuralDiagnostics },
     { name := "(command state) Wiz handles self-named declaration binders", run := fun _ => checkWizSelfNamedDeclarationBinders },
-    { name := "(command state) Wiz reports class projection conflict diagnostics", run := fun _ => checkWizClassProjectionConflictDiagnostics }
+    { name := "(command state) Wiz reports class projection conflict diagnostics", run := fun _ => checkWizClassProjectionConflictDiagnostics },
+    { name := "(command state) Wiz reports import wrapper diagnostics", run := fun _ => checkWizImportWrapperDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup
