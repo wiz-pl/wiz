@@ -11728,7 +11728,9 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                             Elab.HostM.bind (Elab.checkTypeResultOp pctx sigTy)
                               (fun str =>
                               match str with
-                              | .error _ => .pure .false
+                              | .error msg =>
+                                Elab.HostM.bind (Elab.reportOp .error msg)
+                                  (fun _ => .pure .true)
                               | .ok sigElab =>
                                 Elab.HostM.bind (Elab.tySortLevelViewOp pctx sigElab)
                                   (fun svo =>
@@ -12022,22 +12024,23 @@ partial def Elab.inductiveParamCtx (binders : List Elab.Stx)
       Elab.structureParamCtxGo binders ctxL))
 
 partial def Elab.inductiveAllowedLevel (ctx : Elab.Ctx) (resultSig : Elab.Stx)
-    (prop : Bool) (levels : List String) : Elab.HostM (Option Elab.LevelView) :=
+    (prop : Bool) (levels : List String) :
+    Elab.HostM (Option (Elab.Result Elab.LevelView)) :=
   if prop then
-    .pure (.some (.succ .zero))
+    .pure (.some (.ok (.succ .zero)))
   else
     Elab.HostM.bind (Elab.checkTypeResultOp ctx resultSig) (fun sres =>
       match sres with
-      | .error _ => .pure .none
+      | .error msg => .pure (.some (.error msg))
       | .ok sigElab =>
         Elab.HostM.bind (Elab.tySortLevelViewOp ctx sigElab) (fun svo =>
           match svo with
           | .none => .pure .none
-          | .some sv => .pure (.some (Elab.structureLevelViewPredBound sv))))
+          | .some sv => .pure (.some (.ok (Elab.structureLevelViewPredBound sv)))))
 
 def Elab.structurePhantomDomainsForType (allParamNames : List String)
     (fields binders : List Elab.Stx) (levels : List String) (sig : Elab.Stx) :
-    Elab.HostM (Option (List Elab.Stx)) :=
+    Elab.HostM (Option (Elab.Result (List Elab.Stx))) :=
   Elab.HostM.bind (Elab.inductiveParamCtx binders levels) (fun pctxOpt =>
     match pctxOpt with
     | .none => .pure .none
@@ -12045,8 +12048,14 @@ def Elab.structurePhantomDomainsForType (allParamNames : List String)
       Elab.HostM.bind (Elab.inductiveAllowedLevel pctx sig .false levels) (fun ao =>
         match ao with
         | .none => .pure .none
-        | .some bound =>
-          Elab.structurePhantomDomainsBounded allParamNames fields binders levels bound))
+        | .some (.error msg) => .pure (.some (.error msg))
+        | .some (.ok bound) =>
+          Elab.HostM.bind
+            (Elab.structurePhantomDomainsBounded allParamNames fields binders levels bound)
+            (fun dOpt =>
+            match dOpt with
+            | .none => .pure .none
+            | .some doms => .pure (.some (.ok doms)))))
 
 partial def Elab.inductiveValidateIndexBinders (ctx : Elab.Ctx)
     (binders : List Elab.Stx) : Elab.HostM (Option Elab.Ctx) :=
@@ -12446,7 +12455,8 @@ partial def Elab.inductivePrepareCtors (ctx : Elab.Ctx) (resultSig : Elab.Stx)
   Elab.HostM.bind (Elab.inductiveAllowedLevel ctx resultSig prop levels) (fun ao =>
     match ao with
     | .none => .pure .none
-    | .some allowed =>
+    | .some (.error msg) => .pure (.some (.error msg))
+    | .some (.ok allowed) =>
       Elab.HostM.bind (Elab.inductiveApplyCtorsWith ctx allowed ctors) (fun co =>
         match co with
         | .none => .pure .none
@@ -13604,7 +13614,9 @@ partial def Elab.elabSimpleTypeCommand (isClass : Bool) (cmd : Elab.Stx) : Elab.
             match domOpt with
             | .none => Elab.structureParamCtxErrorDiag binders
                 (Elab.structureUnivLevels univ)
-            | .some phantomDomains =>
+            | .some (.error msg) =>
+              Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+            | .some (.ok phantomDomains) =>
               let fieldBinders := Text.List.map Elab.structureFieldBinder fieldsI;
               let implicitParamBinders := Text.List.map Elab.structureImplicitBinder binders;
               let emptyFields := Text.List.isEmpty fieldsI;
