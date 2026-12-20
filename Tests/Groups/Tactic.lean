@@ -14591,6 +14591,60 @@ def checkWizSingleRecursiveAllVariableClauses : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz all-variable clause reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz all-variable clause reader returned {v.tag?}")
 
+/-- Wiz handles `n + k` patterns in single recursive definitions, reporting
+host diagnostics for non-variable recursive arguments. -/
+def checkWizSingleRecursivePlusKPatterns : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz plus-k pattern source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "def Probe.pk : Nat → Nat\n  | 0 => 0\n  | n + 1 => Probe.pk n"
+  let c2 ← parse "def Probe.pk1 (p : Nat) : Nat → Nat\n  | 0 => p\n  | n + 1 => Probe.pk1 p n"
+  let c3 ← parse "def Probe.pk2 : Nat → Nat\n  | 0 => 0\n  | n + 1 => Probe.pk2 (n + 1)"
+  let c4 ← parse "def Probe.pk3 : Nat → Nat\n  | 0 => 0\n  | 1 => 0\n  | n + 2 => Probe.pk3 (n + 1)"
+  let c5 ← parse "def Probe.pk5 (p : Nat) : Nat → Nat\n  | 0 => p\n  | n + 1 => Probe.pk5 n"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5] do
+    f := Wiz.apply code f c
+  let tail := "\n  (structural recursion: a recursive call must be on a field of the matched constructor, like n in `| .succ n => … f n …`; for any other recursion, use `partial def`)"
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2)] =>
+        checkEq ("recursive call of Probe.pk2 must be on a variable, not n + 1" ++ tail) m1
+        checkEq ("recursive call of Probe.pk3 must be on a variable, not n + 1" ++ tail) m2
+      | msgs => throw (IO.userError s!"unexpected plus-k pattern messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz plus-k pattern reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz plus-k pattern reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -15300,7 +15354,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz normalizes old-form single recursive calls", run := fun _ => checkWizSingleRecursiveOldFormNormalization },
     { name := "(command state) Wiz reports inductive field-order diagnostics", run := fun _ => checkWizInductiveFieldOrderDiagnostics },
     { name := "(command state) Wiz handles later structural columns in single recursive definitions", run := fun _ => checkWizSingleRecursiveLaterStructuralColumn },
-    { name := "(command state) Wiz reports single recursive all-variable clause diagnostics", run := fun _ => checkWizSingleRecursiveAllVariableClauses }
+    { name := "(command state) Wiz reports single recursive all-variable clause diagnostics", run := fun _ => checkWizSingleRecursiveAllVariableClauses },
+    { name := "(command state) Wiz handles n + k patterns in single recursive definitions", run := fun _ => checkWizSingleRecursivePlusKPatterns }
   ]
 
 builtin_initialize registerGroup tacticGroup
