@@ -5609,8 +5609,7 @@ def Elab.declBinderNamesList (b : Elab.Stx) : List String :=
   | .some ns => Elab.Stx.identNamesList ns
   | .none => .nil
 
-/-- Check a binder/field quantity slot for a literal outside this rig's quantities. -/
-def Elab.declQtySlotError (slot : Elab.Stx) : Option String :=
+def Elab.declQtySlotLitOpt (slot : Elab.Stx) : Option String :=
   if Elab.Stx.noArgs slot then .none
   else
     let q := if Elab.Stx.isOfKind slot "null" then
@@ -5620,15 +5619,17 @@ def Elab.declQtySlotError (slot : Elab.Stx) : Option String :=
       else slot;
     if !(Elab.Stx.isOfKind q "quantity") then .none
     else match Elab.Stx.args q with
-      | .cons lit .nil =>
-        match Elab.Stx.textValueOpt lit with
-        | .some v =>
-          if Bool.or (Text.String.eq v "0")
-              (Bool.or (Text.String.eq v "1") (Text.String.eq v "ω")) then .none
-          else .some (String.append "'" (String.append v
-            "' is not a quantity of this rig"))
-        | .none => .none
+      | .cons lit .nil => Elab.Stx.textValueOpt lit
       | _ => .none
+
+/-- Check a binder/field quantity slot for a literal outside this rig's quantities. -/
+def Elab.declQtySlotError (slot : Elab.Stx) : Option String :=
+  match Elab.declQtySlotLitOpt slot with
+  | .some v =>
+    if Bool.or (Text.String.eq v "0")
+        (Bool.or (Text.String.eq v "1") (Text.String.eq v "ω")) then .none
+    else .some (String.append "'" (String.append v "' is not a quantity of this rig"))
+  | .none => .none
 
 partial def Elab.declBindersQtyError (bs : List Elab.Stx) : Option String :=
   match bs with
@@ -5645,6 +5646,15 @@ partial def Elab.declFieldsQtyError (fs : List Elab.Stx) : Option String :=
     match Elab.declQtySlotError (Elab.Stx.arg f 1) with
     | .some e => .some e
     | .none => Elab.declFieldsQtyError rest
+
+partial def Elab.declFieldsHasZeroQty (fs : List Elab.Stx) : Bool :=
+  match fs with
+  | .nil => .false
+  | .cons f rest =>
+    let here : Bool := match Elab.declQtySlotLitOpt (Elab.Stx.arg f 1) with
+      | .some v => Text.String.eq v "0"
+      | .none => .false;
+    Bool.or here (Elab.declFieldsHasZeroQty rest)
 
 partial def Elab.declCtorsQtyError (cs : List Elab.Stx) : Option String :=
   match cs with
@@ -11725,6 +11735,9 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       match qtyErr with
       | .some msg => Elab.reportErrorHandled msg
       | .none =>
+      if Elab.declFieldsHasZeroQty fields then
+        Elab.reportErrorHandled "cannot project the field s, which has quantity 0; use let (x, y) := ... instead"
+      else
       match Elab.fieldDuplicateName fields .nil with
       | .some fname =>
         Elab.HostM.bind (Elab.qualifyDeclName rawName) (fun fullName =>

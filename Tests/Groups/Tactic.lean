@@ -13456,6 +13456,57 @@ def checkWizDeclarationQuantityDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz declaration quantity reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz declaration quantity reader returned {v.tag?}")
 
+/-- Wiz rejects zero-quantity coinductive observations with the host projection
+diagnostic instead of falling back. -/
+def checkWizCoinductiveZeroQuantityDiagnostic : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz coinductive zero quantity source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "coinductive Probe.C0 where\n  0 y : Nat"
+  let c2 ← parse "coinductive Probe.C1 where\n  a : Nat\n  0 y : Nat"
+  let c3 ← parse "coinductive Probe.C2 where\n  0 y : Nat\n  a : Nat"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        let msg := "cannot project the field s, which has quantity 0; use let (x, y) := ... instead"
+        checkEq msg m1
+        checkEq msg m2
+        checkEq msg m3
+      | msgs => throw (IO.userError s!"unexpected coinductive zero quantity messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz coinductive zero quantity reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz coinductive zero quantity reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -14144,7 +14195,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports mutual non-definition diagnostics", run := fun _ => checkWizMutualNonDefinitionDiagnostics },
     { name := "(command state) Wiz handles coinductive field quantities", run := fun _ => checkWizCoinductiveFieldQuantities },
     { name := "(command state) Wiz reports signature universe level diagnostics", run := fun _ => checkWizSignatureUniverseLevelDiagnostics },
-    { name := "(command state) Wiz reports declaration quantity diagnostics", run := fun _ => checkWizDeclarationQuantityDiagnostics }
+    { name := "(command state) Wiz reports declaration quantity diagnostics", run := fun _ => checkWizDeclarationQuantityDiagnostics },
+    { name := "(command state) Wiz reports coinductive zero-quantity diagnostics", run := fun _ => checkWizCoinductiveZeroQuantityDiagnostic }
   ]
 
 builtin_initialize registerGroup tacticGroup
