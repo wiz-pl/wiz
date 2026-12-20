@@ -13273,16 +13273,44 @@ partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
                 paramBinders paramRen fmap' (Nat.add idx 1) rest restNames)))
   | _, _ => .pure ()
 
-partial def Elab.renameParamNamesGo : List String → List String →
+partial def Elab.declBinderNameEntriesGo : List Elab.Stx →
+    Option (List (Option String))
+  | .nil => .some .nil
+  | .cons x rest =>
+    if Elab.Stx.isOfKind x "term.hole" then
+      match Elab.declBinderNameEntriesGo rest with
+      | .none => .none
+      | .some rs => .some (.cons .none rs)
+    else match Elab.Stx.identNameOpt x with
+      | .none => .none
+      | .some n =>
+        let entry : Option String := if Text.String.eq n "_" then .none else .some n;
+        match Elab.declBinderNameEntriesGo rest with
+        | .none => .none
+        | .some rs => .some (.cons entry rs)
+
+def Elab.declBinderNameEntries (b : Elab.Stx) : Option (List (Option String)) :=
+  match Elab.declBinderNamesNode b with
+  | .none => .none
+  | .some ns => Elab.declBinderNameEntriesGo (Elab.Stx.args ns)
+
+partial def Elab.renameParamEntriesGo : List (Option String) → List String →
     List (String × String) → List String →
     Option (List String × List String × List (String × String))
   | .nil, used, ren, acc => .some (acc, used, ren)
-  | .cons raw rest, used, ren, acc =>
-    let collides := Text.List.any (fun u => Text.String.eq u raw) used;
-    let internal := if collides then Elab.structureFreshName raw used 64 else raw;
-    if Text.List.any (fun u => Text.String.eq u internal) used then .none
-    else Elab.renameParamNamesGo rest (.cons internal used)
-      (.cons (raw, internal) ren) (List.append acc (.cons internal .nil))
+  | .cons rawOpt rest, used, ren, acc =>
+    match rawOpt with
+    | .none =>
+      let internal := Elab.structureFreshName "__anon" used 64;
+      if Text.List.any (fun u => Text.String.eq u internal) used then .none
+      else Elab.renameParamEntriesGo rest (.cons internal used) ren
+        (List.append acc (.cons internal .nil))
+    | .some raw =>
+      let collides := Text.List.any (fun u => Text.String.eq u raw) used;
+      let internal := if collides then Elab.structureFreshName raw used 64 else raw;
+      if Text.List.any (fun u => Text.String.eq u internal) used then .none
+      else Elab.renameParamEntriesGo rest (.cons internal used)
+        (.cons (raw, internal) ren) (List.append acc (.cons internal .nil))
 
 def Elab.renameDeclBinderNode (b : Elab.Stx) (names : List String) (ty : Elab.Stx) :
     Option Elab.Stx :=
@@ -13318,23 +13346,24 @@ partial def Elab.renameDeclBindersGo (used : List String)
       let renStx := Text.List.map
         (fun p => (p.1, Elab.structureTermIdent p.2)) ren;
       let ty' := Elab.partialSubstMap renStx ty;
-      let rawNames := Elab.declBinderNamesList b;
-      if Text.List.isEmpty rawNames ||
-          Text.List.any (fun n => Text.String.eq n "_") rawNames then .none
-      else match Elab.renameParamNamesGo rawNames used ren .nil with
-        | .none => .none
-        | .some p =>
-          let names := p.1;
-          let used' := p.2.1;
-          let ren' := p.2.2;
-          match Elab.renameDeclBinderNode b names ty' with
+      match Elab.declBinderNameEntries b with
+      | .none => .none
+      | .some entries =>
+        if Text.List.isEmpty entries then .none
+        else match Elab.renameParamEntriesGo entries used ren .nil with
           | .none => .none
-          | .some b' =>
-            match Elab.renameDeclBindersGo used' ren' rest with
+          | .some p =>
+            let names := p.1;
+            let used' := p.2.1;
+            let ren' := p.2.2;
+            match Elab.renameDeclBinderNode b names ty' with
             | .none => .none
-            | .some rb =>
-              .some (Elab.RenamedDeclBinders.mk (.cons b' rb.binders)
-                (List.append names rb.names) rb.ren)
+            | .some b' =>
+              match Elab.renameDeclBindersGo used' ren' rest with
+              | .none => .none
+              | .some rb =>
+                .some (Elab.RenamedDeclBinders.mk (.cons b' rb.binders)
+                  (List.append names rb.names) rb.ren)
 
 def Elab.renameDeclBinders (binders : List Elab.Stx) : Elab.RenamedDeclBinders :=
   match Elab.renameDeclBindersGo .nil .nil binders with
