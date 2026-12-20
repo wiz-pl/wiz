@@ -5559,6 +5559,16 @@ def Elab.partialWithStagedWitnessSyntax (ctx : Elab.Ctx) (fullName : String)
       | .ok witness =>
         Elab.partialWithStagedWitness ctx fullName ty bodyStx witness)
 
+def Elab.reportPartialNoWitness (ctx : Elab.Ctx) (fullName : String)
+    (ty : Elab.Ty ctx) : Elab.HostM Unit :=
+  Elab.HostM.bind (Elab.prettyTyOp ctx ty) (fun tyText =>
+    Elab.HostM.bind (Elab.reportOp .error (String.append "partial definition "
+      (String.append fullName (String.append ": no witness found for its type "
+        (String.append tyText (String.append "; give one with `partial (default := w) def "
+          (String.append fullName (String.append " …` (the kernel takes "
+            (String.append fullName " only if its type is inhabited)")))))))))
+      (fun _ => .pure ()))
+
 def Elab.partialTryAutoWitnessStaged (ctx : Elab.Ctx) (fullName : String)
     (ty : Elab.Ty ctx) (bodyStx : Elab.Stx) (wFull : Elab.Stx) : Elab.HostM Bool :=
   Elab.HostM.bind (Elab.elabTmCheckedOp ctx wFull ty) (fun wor =>
@@ -5566,7 +5576,9 @@ def Elab.partialTryAutoWitnessStaged (ctx : Elab.Ctx) (fullName : String)
     | .none => .pure .false
     | .some wr =>
       match wr with
-      | .error _ => .pure .false
+      | .error _ =>
+        Elab.HostM.bind (Elab.reportPartialNoWitness ctx fullName ty)
+          (fun _ => .pure .true)
       | .ok witness =>
         Elab.partialWithStagedWitness ctx fullName ty bodyStx witness)
 
@@ -5588,7 +5600,9 @@ def Elab.partialTryAutoWitness (ctx : Elab.Ctx) (fullName : String)
     | .none => .pure .false
     | .some wr =>
       match wr with
-      | .error _ => .pure .false
+      | .error _ =>
+        Elab.HostM.bind (Elab.reportPartialNoWitness ctx fullName ty)
+          (fun _ => .pure .true)
       | .ok witness => Elab.partialWithTypedWitness ctx fullName ty bodyStx witness)
 
 /-- The names node of a declaration binder (explicit, implicit or instance-implicit).
@@ -6280,7 +6294,9 @@ def Elab.elabSimplePartialOfDef (cmd inner : Elab.Stx) : Elab.HostM Bool :=
                           Elab.HostM.bind
                             (Elab.partialWitnessFromTy ctx d.binders d.tyStx ty) (fun wo2 =>
                               match wo2 with
-                              | .none => .pure .false
+                              | .none =>
+                                Elab.HostM.bind (Elab.reportPartialNoWitness ctx fullName ty)
+                                  (fun _ => .pure .true)
                               | .some wFull2 =>
                                 if bodyRec then
                                   Elab.partialTryAutoWitnessStaged ctx fullName ty bodyStx wFull2
