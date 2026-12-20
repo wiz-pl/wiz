@@ -13115,33 +13115,6 @@ partial def Elab.inductiveFieldNames (fields : List Elab.IndFieldPlan) : List St
   | .nil => .nil
   | .cons f rest => .cons f.name (Elab.inductiveFieldNames rest)
 
-partial def Elab.inductiveMentionsOnly (allNames allowed : List String)
-    (s : Elab.Stx) : Bool :=
-  Text.List.all (fun n =>
-    Bool.or (Elab.stringListContains n allowed)
-      !(Elab.stxMentionsIdent n s)) allNames
-
-partial def Elab.inductiveFieldsOrderGo (allNames allowed : List String)
-    (fields : List Elab.IndFieldPlan) : Bool :=
-  match fields with
-  | .nil => .true
-  | .cons f rest =>
-    let here := if f.recursive then
-        Bool.and (Text.List.all (fun arg => Elab.inductiveMentionsOnly allNames allowed arg)
-          f.recArgs)
-          (match f.infDom with
-           | .some d => Elab.inductiveMentionsOnly allNames allowed d
-           | .none => .true)
-      else Elab.inductiveMentionsOnly allNames allowed f.ty;
-    if !here then .false
-    else
-      let allowed' : List String := if f.recursive then allowed
-        else .cons f.name allowed;
-      Elab.inductiveFieldsOrderGo allNames allowed' rest
-
-partial def Elab.inductiveFieldsOrderClean (fields : List Elab.IndFieldPlan) : Bool :=
-  Elab.inductiveFieldsOrderGo (Elab.inductiveFieldNames fields) .nil fields
-
 partial def Elab.inductiveRecFieldNames (fields : List Elab.IndFieldPlan) : List String :=
   match fields with
   | .nil => .nil
@@ -13159,8 +13132,17 @@ partial def Elab.inductiveCtorsClean (ctors : List Elab.IndCtorPlan) : Bool :=
   match ctors with
   | .nil => .true
   | .cons c rest =>
-    Bool.and (Elab.inductiveFieldsOrderClean c.fields)
-      (Bool.and (Elab.inductiveCtorTargetClean c) (Elab.inductiveCtorsClean rest))
+    Bool.and (Elab.inductiveCtorTargetClean c) (Elab.inductiveCtorsClean rest)
+
+partial def Elab.inductiveCheckArgTypes (ctx : Elab.Ctx)
+    (args : List Elab.Stx) : Elab.HostM (Option String) :=
+  match args with
+  | .nil => .pure .none
+  | .cons a rest =>
+    Elab.HostM.bind (Elab.checkTmResultOp ctx a) (fun tr =>
+      match tr with
+      | .error msg => .pure (.some msg)
+      | .ok _ => Elab.inductiveCheckArgTypes ctx rest)
 
 partial def Elab.inductiveApplyFieldLifts (ctx : Elab.Ctx)
     (allowed : Elab.LevelView) (fields : List Elab.IndFieldPlan) :
@@ -13171,11 +13153,15 @@ partial def Elab.inductiveApplyFieldLifts (ctx : Elab.Ctx)
     if f.recursive then
       match f.infDom with
       | .none =>
-        Elab.HostM.bind (Elab.inductiveApplyFieldLifts ctx allowed rest) (fun ro =>
-          match ro with
-          | .none => .pure .none
-          | .some (.error e) => .pure (.some (.error e))
-          | .some (.ok rs) => .pure (.some (.ok (.cons f rs))))
+        Elab.HostM.bind (Elab.inductiveCheckArgTypes ctx f.recArgs) (fun aerr =>
+          match aerr with
+          | .some msg => .pure (.some (.error msg))
+          | .none =>
+            Elab.HostM.bind (Elab.inductiveApplyFieldLifts ctx allowed rest) (fun ro =>
+              match ro with
+              | .none => .pure .none
+              | .some (.error e) => .pure (.some (.error e))
+              | .some (.ok rs) => .pure (.some (.ok (.cons f rs)))))
       | .some dom =>
         Elab.HostM.bind (Elab.checkTypeResultOp ctx dom) (fun tr =>
           match tr with
@@ -13187,13 +13173,27 @@ partial def Elab.inductiveApplyFieldLifts (ctx : Elab.Ctx)
               | .some lv =>
                 let same := Elab.coindLevelViewEq lv allowed;
                 if Bool.or same (Elab.inductiveLevelViewLE lv allowed) then
-                  let f' := Elab.IndFieldPlan.mk f.name f.binder f.ty f.qty
-                    .true f.recArgs f.lifted f.infDom f.infName (!same);
-                  Elab.HostM.bind (Elab.inductiveApplyFieldLifts ctx allowed rest) (fun ro =>
-                    match ro with
+                  let hName := match f.infName with
+                    | .some h => h
+                    | .none => "__h";
+                  Elab.HostM.bind
+                    (Elab.structureBindNames ctx (.cons hName .nil) ty) (fun cOpt =>
+                    match cOpt with
                     | .none => .pure .none
-                    | .some (.error e) => .pure (.some (.error e))
-                    | .some (.ok rs) => .pure (.some (.ok (.cons f' rs))))
+                    | .some ctx' =>
+                      Elab.HostM.bind
+                        (Elab.inductiveCheckArgTypes ctx' f.recArgs) (fun aerr =>
+                        match aerr with
+                        | .some msg => .pure (.some (.error msg))
+                        | .none =>
+                          let f' := Elab.IndFieldPlan.mk f.name f.binder f.ty f.qty
+                            .true f.recArgs f.lifted f.infDom f.infName (!same);
+                          Elab.HostM.bind
+                            (Elab.inductiveApplyFieldLifts ctx allowed rest) (fun ro =>
+                            match ro with
+                            | .none => .pure .none
+                            | .some (.error e) => .pure (.some (.error e))
+                            | .some (.ok rs) => .pure (.some (.ok (.cons f' rs))))))
                 else .pure .none))
     else Elab.HostM.bind (Elab.checkTypeResultOp ctx f.ty) (fun tr =>
       match tr with

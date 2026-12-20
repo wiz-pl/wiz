@@ -14419,6 +14419,65 @@ def checkWizSingleRecursiveOldFormNormalization : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz old-form normalization reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz old-form normalization reader returned {v.tag?}")
 
+/-- Wiz elaborates inductive constructor fields in declaration order, so references
+to later or self fields report the host's unknown-identifier diagnostics. -/
+def checkWizInductiveFieldOrderDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (c1 c2 c3 c4 c5 c6 c7 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  Elab.elabCommand c5;\n" ++
+    "  Elab.elabCommand c6;\n" ++
+    "  Elab.elabCommand c7;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz inductive field-order source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "inductive Probe.IO1 where\n  | mk (a : b = b) (b : Nat)"
+  let c2 ← parse "inductive Probe.IO2 where\n  | mk (f : (h : b) → Probe.IO2) (b : Nat)"
+  let c3 ← parse "inductive Probe.IO3 : Nat → Type where\n  | mk (f : Probe.IO3 b) (b : Nat) : Probe.IO3 0"
+  let c4 ← parse "inductive Probe.IO4 where\n  | mk (b : Nat) (a : b = b)"
+  let c5 ← parse "inductive Probe.IO5 : Nat → Type where\n  | mk (b : Nat) (f : Probe.IO5 b) : Probe.IO5 0"
+  let c6 ← parse "inductive Probe.IO6 : Nat → Type where\n  | mk (f : (h : Nat) → Probe.IO6 h) : Probe.IO6 0"
+  let c7 ← parse "inductive Probe.IO7 where\n  | mk (a : a = a)"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4, c5, c6, c7] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4)] =>
+        checkEq "unknown identifier 'b'" m1
+        checkEq "unknown identifier 'b'" m2
+        checkEq "unknown identifier 'b'" m3
+        checkEq "unknown identifier 'a'" m4
+      | msgs => throw (IO.userError s!"unexpected inductive field-order messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz inductive field-order reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz inductive field-order reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -15125,7 +15184,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports partial no-witness diagnostics", run := fun _ => checkWizPartialNoWitnessDiagnostics },
     { name := "(command state) Wiz reports single recursive call shape diagnostics", run := fun _ => checkWizSingleRecursiveCallShapeDiagnostics },
     { name := "(command state) Wiz reports @-call shape diagnostics in single recursive definitions", run := fun _ => checkWizSingleRecursiveAtCallShapeDiagnostics },
-    { name := "(command state) Wiz normalizes old-form single recursive calls", run := fun _ => checkWizSingleRecursiveOldFormNormalization }
+    { name := "(command state) Wiz normalizes old-form single recursive calls", run := fun _ => checkWizSingleRecursiveOldFormNormalization },
+    { name := "(command state) Wiz reports inductive field-order diagnostics", run := fun _ => checkWizInductiveFieldOrderDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup
