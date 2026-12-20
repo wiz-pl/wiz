@@ -15187,6 +15187,63 @@ def checkWizInferredRecursiveDefDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz inferred recursive def reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz inferred recursive def reader returned {v.tag?}")
 
+/-- Wiz elaborates every generated command of a mutual inductive block and its
+deriving clauses even after an earlier generated recursor conflict, matching the
+host's cascade of unknown-identifier diagnostics for the member aliases. -/
+def checkWizMutualGeneratedCommandCascades : IO Unit := do
+  let src := "import Elab\n" ++
+    "import Deriving\n" ++
+    "def Probe.A_B.rec : Nat := 1\n" ++
+    "def Probe.E_F.casesOn : Nat := 1\n" ++
+    "def reader (c1 c2 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mutual command cascades source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\ninductive Probe.A where\n  | a\ninductive Probe.B where\n  | b\nend"
+  let c2 ← parse "mutual\ninductive Probe.E where\n  | e\ninductive Probe.F where\n  | f\nderiving Text.Repr\nend"
+  let f := Wiz.apply code (Wiz.apply code (Wiz.run code [] (.global "reader")) c1) c2
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      check (!hs.base.globals.contains "Probe.A_B") "failed mutual family Probe.A_B was declared"
+      check (!hs.base.globals.contains "Probe.E_F") "failed mutual family Probe.E_F was declared"
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3),
+         ("error", m4), ("error", m5), ("error", m6), ("error", m7)] =>
+        checkEq "'Probe.A_B.rec' has already been declared\n  (0 motive : (x : Probe.A_B.Index) → Probe.A_B x → Sort v) → motive Probe.A_B.Index.Probe_A Probe.A.a → motive Probe.A_B.Index.Probe_B Probe.B.b → {0 x : Probe.A_B.Index} → (x' : Probe.A_B x) → motive x x'" m1
+        checkEq "unknown identifier 'Probe.A_B'" m2
+        checkEq "unknown identifier 'Probe.A_B'" m3
+        checkEq "'Probe.E_F.casesOn' has already been declared\n  (0 motive : (x : Probe.E_F.Index) → Probe.E_F x → Sort v) → motive Probe.E_F.Index.Probe_E Probe.E.e → motive Probe.E_F.Index.Probe_F Probe.F.f → {0 x : Probe.E_F.Index} → (x' : Probe.E_F x) → motive x x'" m4
+        checkEq "unknown identifier 'Probe.E_F'" m5
+        checkEq "unknown identifier 'Probe.E_F'" m6
+        checkEq "deriving Text.Repr for Probe.E_F: not an inductive type or structure: Probe.E_F" m7
+      | msgs => throw (IO.userError s!"unexpected mutual cascade messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz mutual cascade reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mutual cascade reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -15908,7 +15965,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports single recursive literal pattern diagnostics", run := fun _ => checkWizSingleRecursiveLiteralPatternDiagnostics },
     { name := "(command state) Wiz reports single recursive plus-k non-Nat diagnostics", run := fun _ => checkWizSingleRecursivePlusKNonNatDiagnostic },
     { name := "(command state) Wiz reports structure field order and type diagnostics", run := fun _ => checkWizStructureFieldOrderAndTypeDiagnostics },
-    { name := "(command state) Wiz reports inferred recursive definition diagnostics", run := fun _ => checkWizInferredRecursiveDefDiagnostics }
+    { name := "(command state) Wiz reports inferred recursive definition diagnostics", run := fun _ => checkWizInferredRecursiveDefDiagnostics },
+    { name := "(command state) Wiz matches mutual inductive generated-command cascades", run := fun _ => checkWizMutualGeneratedCommandCascades }
   ]
 
 builtin_initialize registerGroup tacticGroup

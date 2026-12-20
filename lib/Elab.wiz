@@ -13055,15 +13055,18 @@ partial def Elab.elabSimpleCoinductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                                     (.cons (String.append fullName ".desc") .nil));
                                                 Elab.HostM.bind (Elab.markPrivateOnlyOp markNames)
                                                   (fun _ => Elab.markOpaqueOp fullName);
+                                            Elab.HostM.bind Elab.saveStateOp (fun snap =>
                                             Elab.HostM.bind (Elab.coindRunCmds cmds) (fun cmdOk =>
                                               match cmdOk with
-                                              | .false => .pure .true
+                                              | .false =>
+                                                Elab.HostM.bind (Elab.restoreStateOp snap)
+                                                  (fun _ => .pure .true)
                                               | .true =>
                                                 Elab.HostM.bind markM (fun _ =>
                                                   Elab.HostM.bind
                                                     (Elab.registerCoinductiveOp fullName
                                                       (Elab.coindObsNames plans) (Elab.coindObsRec plans))
-                                                    (fun _ => .pure .true))))))))))))
+                                                    (fun _ => .pure .true)))))))))))))
 
 def Elab.inductiveBinderQty (b : Elab.Stx) : Option Elab.Stx :=
   let q := Elab.Stx.arg b 1;
@@ -14403,14 +14406,19 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     .cons descCmd (.cons typeCmd ctorCmds);
                                   let ctorNames := Elab.inductiveCtorNames ctors;
                                   let shapes := Elab.recursorShapes ctorNames indexed prop;
+                                  Elab.HostM.bind Elab.saveStateOp (fun snap =>
                                   Elab.HostM.bind (Elab.coindRunCmds cmds) (fun cmdOk =>
                                     match cmdOk with
-                                    | .false => .pure .true
+                                    | .false =>
+                                      Elab.HostM.bind (Elab.restoreStateOp snap)
+                                        (fun _ => .pure .true)
                                     | .true =>
                                     Elab.HostM.bind
                                       (Elab.addRecursorShapes fullName ctorNames shapes)
                                       (fun ok2 =>
-                                      if !ok2 then .pure .true
+                                      if !ok2 then
+                                        Elab.HostM.bind (Elab.restoreStateOp snap)
+                                          (fun _ => .pure .true)
                                       else
                                         let markPriv : Elab.HostM Unit :=
                                           if !(Elab.inductiveHasPrivateCtor ctors) then
@@ -14427,17 +14435,13 @@ partial def Elab.elabSimpleInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                                         Elab.HostM.bind markPriv (fun _ =>
                                           Elab.HostM.bind
                                             (Elab.elabDerivingClasses fullName derivClasses)
-                                            (fun _ => .pure .true)))))))))))))
+                                            (fun _ => .pure .true))))))))))))))
 
-partial def Elab.mutualRunIndCmds (cmds : List Elab.Stx) : Elab.HostM Bool :=
+partial def Elab.mutualRunIndCmds (cmds : List Elab.Stx) : Elab.HostM Unit :=
   match cmds with
-  | .nil => .pure .true
+  | .nil => .pure ()
   | .cons c rest =>
-    Elab.HostM.bind Elab.errorCountOp (fun before =>
-      Elab.HostM.bind (Elab.elabCommand c) (fun _ =>
-        Elab.HostM.bind Elab.errorCountOp (fun after =>
-          if Nat.lt before after then .pure .false
-          else Elab.mutualRunIndCmds rest)))
+    Elab.HostM.bind (Elab.elabCommand c) (fun _ => Elab.mutualRunIndCmds rest)
 
 partial def Elab.mutualAxiomPlans (members : List Elab.Stx)
     (seen : List String) :
@@ -14698,13 +14702,10 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                 (Elab.mutualDerivClasses members);
               let cmds := List.append
                 (.cons idxCmd (.cons famCmd .nil)) typeDefs;
-              Elab.HostM.bind (Elab.mutualRunIndCmds cmds) (fun cmdOk =>
-                match cmdOk with
-                | .false => .pure .true
-                | .true =>
-                  Elab.HostM.bind (Elab.qualifyDeclName fam) (fun famFull =>
-                    Elab.HostM.bind (Elab.elabDerivingClasses famFull derived)
-                      (fun _ => .pure .true)))
+              Elab.HostM.bind (Elab.mutualRunIndCmds cmds) (fun _ =>
+                Elab.HostM.bind (Elab.qualifyDeclName fam) (fun famFull =>
+                  Elab.HostM.bind (Elab.elabDerivingClasses famFull derived)
+                    (fun _ => .pure .true)))
 
 partial def Elab.elabStructureProjections (univ : Elab.Stx) (isClass : Bool)
     (rawName : String) (paramNames : List String)
