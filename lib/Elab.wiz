@@ -4653,6 +4653,13 @@ partial def Elab.stxMentionsIdent (target : String) (s : Elab.Stx) : Bool :=
 
 /-- Mention of a term reference `target`, ignoring constructor tags (`term.tag`) whose
 name may be the full constructor name in a mutual family. -/
+/-- Whether a host error message is exactly the unknown-identifier diagnostic for
+`name` (possibly followed by a did-you-mean hint). -/
+def Elab.isUnknownIdentError (name : String) (msg : String) : Bool :=
+  let full := String.append "unknown identifier '" (String.append name "'");
+  Bool.or (Text.String.eq msg full)
+    (Text.String.startsWith msg (String.append full "; "))
+
 partial def Elab.stxMentionsRef (target : String) (s : Elab.Stx) : Bool :=
   match s with
   | .node _ _ "term.tag" _ => Bool.false
@@ -11710,9 +11717,7 @@ partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
                       | .some r =>
                         match r with
                         | .error msg =>
-                          let unknownMsg := String.append "unknown identifier '"
-                            (String.append fullName "'");
-                          if Text.String.eq msg unknownMsg then
+                          if Elab.isUnknownIdentError fullName msg then
                             let recMsg := String.append "recursive call to " (String.append fullName
                               (String.append " in a definition without equations; write it as equations (`def "
                                 (String.append fullName " … : T | p => …`), or as `:= match y with | p => …` on its own parameters, or make it `partial`")));
@@ -11755,9 +11760,7 @@ partial def Elab.elabSimpleRecursiveDef (stx : Elab.Stx) : Elab.HostM Bool :=
                             | .some vr =>
                               match vr with
                               | .error msg =>
-                                let unkFull := String.append "unknown identifier '"
-                                  (String.append fullName "'");
-                                if Text.String.eq msg unkFull then
+                                if Elab.isUnknownIdentError fullName msg then
                                   Elab.reportErrorHandled
                                     (String.append "recursive call to "
                                       (String.append fullName
