@@ -6026,7 +6026,11 @@ def Elab.elabSimpleDefEqnsDirect (cmd : Elab.Stx) : Elab.HostM Bool :=
                               | .none => .pure .false
                               | .some at =>
                                 Elab.HostM.bind (Elab.countPisUpTo at.ctx at.ty n) (fun pis =>
-                                  if Nat.lt pis n then
+                                  if Nat.lt (Nat.add m pis) n then
+                                    Elab.reportErrorHandled (String.append fullName
+                                      (String.append " takes fewer than "
+                                        (String.append (Text.Nat.repr n) " arguments")))
+                                  else if Nat.lt pis n then
                                     if Bool.or (!(Nat.beq pis 0)) (Nat.lt m n) then .pure .false
                                     else
                                       let kept := Elab.takeStxs (Nat.sub m n) binderList;
@@ -6228,7 +6232,11 @@ def Elab.elabSimpleDefEqnsMatch (cmd : Elab.Stx) : Elab.HostM Bool :=
             let tyFinal := bp.ty;
             let peeledArrows := bp.peeled;
             let m := List.length binderList;
-            if Nat.lt m n then .pure .false
+            if Nat.lt m n then
+              Elab.HostM.bind (Elab.qualifyDeclName raw) (fun fullName =>
+                Elab.reportErrorHandled (String.append fullName
+                  (String.append " takes fewer than "
+                    (String.append (Text.Nat.repr n) " arguments"))))
             else Elab.HostM.bind (Elab.qualifyDeclName raw) (fun fullName =>
             if !(Elab.defEqnsAltsClean raw fullName alts) then .pure .false
             else
