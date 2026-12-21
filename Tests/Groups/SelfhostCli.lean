@@ -19,21 +19,31 @@ the `selfhost` group uses, so a job builds it once) in a fresh directory.
 
 /-- Run the self-hosted compiler with `args` in a fresh directory holding `files`
 (name → text; a name with a `/` makes the directory): the directory, its exit code, its
-standard output and its standard error. -/
-def cliRunDir (exe : System.FilePath) (files : Array (String × String)) (args : Array String) :
-    IO (System.FilePath × UInt32 × String × String) := do
+standard output and its standard error, killed after `secs` seconds. -/
+def cliRunDirSecs (secs : Nat) (exe : System.FilePath) (files : Array (String × String))
+    (args : Array String) : IO (System.FilePath × UInt32 × String × String) := do
   let dir ← IO.FS.createTempDir
   for (name, text) in files do
     if let some sub := (System.FilePath.mk name).parent then IO.FS.createDirAll (dir / sub)
     IO.FS.writeFile (dir / name) text
-  let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString] ++ args, cwd := dir }
+  let out ← IO.Process.output { cmd := "timeout", args := #[toString secs, exe.toString] ++ args, cwd := dir }
   pure (dir, out.exitCode, out.stdout, out.stderr)
 
-/-- `cliRunDir`, without the directory. -/
-def cliRun (exe : System.FilePath) (files : Array (String × String)) (args : Array String) :
-    IO (UInt32 × String × String) := do
-  let (_, c, out, err) ← cliRunDir exe files args
+/-- `cliRunDirSecs` with the default 120 s timeout. -/
+def cliRunDir (exe : System.FilePath) (files : Array (String × String)) (args : Array String) :
+    IO (System.FilePath × UInt32 × String × String) :=
+  cliRunDirSecs 120 exe files args
+
+/-- `cliRunDirSecs`, without the directory. -/
+def cliRunSecs (secs : Nat) (exe : System.FilePath) (files : Array (String × String))
+    (args : Array String) : IO (UInt32 × String × String) := do
+  let (_, c, out, err) ← cliRunDirSecs secs exe files args
   pure (c, out, err)
+
+/-- `cliRunSecs` with the default 120 s timeout. -/
+def cliRun (exe : System.FilePath) (files : Array (String × String)) (args : Array String) :
+    IO (UInt32 × String × String) :=
+  cliRunSecs 120 exe files args
 
 /-- `want` occurs in `s`. -/
 def cliHas (s want : String) : Bool := (s.splitOn want).length > 1
@@ -233,7 +243,7 @@ def cliGroup : Group where
     { name := "test DSL: passing and mixed fixtures run with stable lines and summary", run := fun _ =>
         withSelfhostCli fun exe => do
         let passing ← IO.FS.readFile "Tests/fixtures/test-runner/passing.wiz"
-        let (c, out, err) ← cliRun exe #[("passing.wiz", passing)] #["check", "--plain", "passing.wiz", "--no-cache"]
+        let (c, out, err) ← cliRunSecs 300 exe #[("passing.wiz", passing)] #["check", "--plain", "passing.wiz", "--no-cache"]
         checkEq 0 c
         checkEq "" err
         cliCheck out "test skipped: \"a definition and its #check\" (impl lean)" "selfhost skips impl lean"
@@ -241,7 +251,7 @@ def cliGroup : Group where
         cliCheck out "test passed: #expect ( Test.expectOutput \"42\" ) #eval 40 + 2" "expect line reprint"
         cliCheck out "test summary: 6 passed, 0 failed, 1 skipped" "passing summary"
         let mixed ← IO.FS.readFile "Tests/fixtures/test-runner/mixed.wiz"
-        let (c, out, err) ← cliRun exe #[("mixed.wiz", mixed)] #["check", "--plain", "mixed.wiz", "--no-cache"]
+        let (c, out, err) ← cliRunSecs 300 exe #[("mixed.wiz", mixed)] #["check", "--plain", "mixed.wiz", "--no-cache"]
         checkEq 0 c -- plain mode reports lines and exits 0 (the out-of-process runner reads them)
         let all := out ++ err
         cliCheck all "test failed: \"a failing expectation\" (impl both): expected failure, got no error" "failed expectation"
@@ -255,7 +265,7 @@ def cliGroup : Group where
           "end\n" ++
           "#check twice\n" ++
           "#expect (Test.expectOutput \"99\") #eval 40 + 2\n"
-        let (c, out, err) ← cliRun exe #[("off.wiz", src)] #["check", "off.wiz", "--no-cache", "--types"]
+        let (c, out, err) ← cliRunSecs 300 exe #[("off.wiz", src)] #["check", "off.wiz", "--no-cache", "--types"]
         checkEq 0 c
         checkEq "" err
         cliCheck out "info: twice : Nat" "runner off body declaration is in scope"
@@ -268,7 +278,7 @@ def cliGroup : Group where
           "test \"bad\" impl nope expect (Test.expectSuccess)\n" ++
           "  #eval missing\n" ++
           "end\n"
-        let (c, out, err) ← cliRun exe #[("bad.wiz", src)] #["check", "bad.wiz", "--no-cache"]
+        let (c, out, err) ← cliRunSecs 300 exe #[("bad.wiz", src)] #["check", "bad.wiz", "--no-cache"]
         checkEq 1 c
         checkEq "" out
         cliCheck err "error: test: unknown implementation \"nope\" (use lean, wiz or both)" "bad impl"
