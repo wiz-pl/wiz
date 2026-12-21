@@ -5562,6 +5562,16 @@ def Elab.partialWitnessFromTy (ctx : Elab.Ctx) (binders tyStx : Elab.Stx)
                 | .some w => .pure (.some w)
                 | .none => Elab.partialWitnessInhabited binders)))))
 
+/-- Append the host's partial forward-reference note to a plain unknown-identifier
+body error (messages with a field/other `: ` explanation are left unchanged). -/
+def Elab.partialBodyErrorText (msg : String) : String :=
+  if Text.String.startsWith msg "unknown identifier '" then
+    match Text.String.splitOn msg ": " with
+    | .cons _ .nil =>
+      String.append msg "\n  (a `partial` definition has no forward references: if it calls another `partial` below, put both in a `mutual … end` block)"
+    | _ => msg
+  else msg
+
 def Elab.partialWithTypedWitness (ctx : Elab.Ctx) (fullName : String)
     (ty : Elab.Ty ctx) (bodyStx : Elab.Stx) (witness : Elab.Tm ty) : Elab.HostM Bool :=
   Elab.HostM.bind (Elab.elabTmCheckedOp ctx bodyStx ty) (fun bor =>
@@ -5570,7 +5580,8 @@ def Elab.partialWithTypedWitness (ctx : Elab.Ctx) (fullName : String)
     | .some br =>
       match br with
       | .error msg =>
-        Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
+        Elab.HostM.bind (Elab.reportOp .error (Elab.partialBodyErrorText msg))
+          (fun _ => .pure .true)
       | .ok body =>
         Elab.HostM.bind (Elab.declarePartialDefOp ctx fullName ty witness body .true)
           (fun err =>
@@ -5595,7 +5606,8 @@ def Elab.partialWithStagedWitness (ctx : Elab.Ctx) (fullName : String)
             match br with
             | .error msg =>
               Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ =>
-                Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true))
+                Elab.HostM.bind (Elab.reportOp .error (Elab.partialBodyErrorText msg))
+                  (fun _ => .pure .true))
             | .ok body =>
               Elab.HostM.bind (Elab.declarePartialImplOp ctx fullName ty body) (fun ierr =>
                 match ierr with
@@ -11281,7 +11293,7 @@ partial def Elab.elabMutualBodies (members : List Elab.PartialMember) :
               | .some br =>
                 match br with
                 | .error msg =>
-                  Elab.HostM.bind (Elab.reportOp .error msg)
+                  Elab.HostM.bind (Elab.reportOp .error (Elab.partialBodyErrorText msg))
                     (fun _ => .pure .failed)
                 | .ok body =>
                   Elab.HostM.bind (Elab.declarePartialImplOp ctx m.fullName ty body)
