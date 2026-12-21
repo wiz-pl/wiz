@@ -272,6 +272,10 @@ text. Growing it to the full kernel, with differential tests, is next.
 
 * **Pattern matching on `Stx`.** Add pattern matching over `Elab.Stx` syntax trees and
   migrate the elaborator's `if`/`else` dispatch trees to `Stx` patterns.
+* **Self-host per-module C parity.** Give the self-hosted C backend the host's one
+  `.c`/`.o` unit per Wiz module plus `modules.d` dependency metadata (and `--build-dir`),
+  so the host C compiler can be removed once the self-hosted compiler is the only C
+  compiler.
 
 ## Stretch: cubical type theory
 
