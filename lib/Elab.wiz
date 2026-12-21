@@ -8312,8 +8312,8 @@ def Elab.elabSimpleGlue (cmd : Elab.Stx) : Elab.HostM Bool :=
                           (Elab.ffiCheckGlueOp body pnames pkinds sig.resultKey)
                           (fun chk =>
                             match chk with
-                            | .some err => Elab.reportErrorHandled
-                                (String.append "glue: " err)
+                            | .some emsg => Elab.reportErrorHandled
+                                (String.append "glue: " emsg)
                             | .none =>
                               Elab.HostM.bind (Elab.ffiCNameOp name) (fun mangled =>
                                 let cname := String.append "wiz_glue_" (Text.String.drop 2 mangled);
@@ -8337,7 +8337,7 @@ def Elab.elabSimpleGlue (cmd : Elab.Stx) : Elab.HostM Bool :=
                                     Elab.HostM.bind
                                       (Elab.declareAxiomResultOp ctx0 name ty) (fun derr =>
                                         match derr with
-                                        | .some err => Elab.reportErrorHandled err
+                                        | .some emsg => Elab.reportErrorHandled emsg
                                         | .none =>
                                           Elab.HostM.bind
                                             (Elab.addBuiltinEntryOp externKey name) (fun _ =>
@@ -16797,9 +16797,9 @@ partial def Elab.elabMacroOutputsGo (who : String) (rest : List Elab.Stx) :
       Elab.HostM.bind Elab.errorCountOp (fun before =>
         Elab.HostM.bind (Elab.parseCommandsTextOp text) (fun (pr : Elab.Result (List Elab.Stx)) =>
           match pr with
-          | .error err =>
+          | .error perr =>
             Elab.HostM.bind (Elab.reportOp .error
-              (String.append who (String.append ": the generated source does not parse: " err)))
+              (String.append who (String.append ": the generated source does not parse: " perr)))
               (fun _ => Elab.HostM.bind (Elab.reportMacroRejected who text before)
                 (fun _ => Elab.elabMacroOutputsGo who more))
           | .ok parsed =>
