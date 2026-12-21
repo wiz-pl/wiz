@@ -2721,6 +2721,15 @@ def decodeBoolArg (v : RVal) : Except String Bool :=
 def stripErrorPrefix (pre s : String) : String :=
   if s.startsWith pre then (s.drop pre.length).toString else s
 
+/-- Message text for an elaboration error, with the host's did-you-mean hint for an
+unknown identifier (using the locals recorded in the error's info tree). -/
+def elabErrorText (g : Globals R) (e : ElabError R) : String :=
+  let hint := if e.code != "unknown-identifier" then "" else
+    match e.state?.bind fun st => st.infos.findRev? (· matches .done (.unknownIdent ..)) with
+    | some (.done (.unknownIdent _ x locals)) => didYouMean g x locals
+    | _ => ""
+  e.msg ++ hint
+
 def encodeCtx (c : HostRef.CtxRef R) : RVal := RVal.mkHost "Elab.Ctx" c
 def encodeCoreDecl (d : HostRef.CoreDeclRef R) : RVal := RVal.mkHost "Elab.CoreDecl" d
 def encodeState (s : HostRef.SnapshotRef R) : RVal := RVal.mkHost "Elab.State" s
@@ -2949,7 +2958,7 @@ def checkTypeAt (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
     let l ← instLevel l
     pure (ty, l)
   with
-  | .error e => throw s!"checkType: {e.msg}"
+  | .error e => throw s!"checkType: {elabErrorText h.base.globals e}"
   | .ok p => pure p
   let tyRef : HostRef.TyRef R := { term := ty, sort? := some (concreteLevel l), ctxId := c.id }
   unless tyClosedIn c.levels tyRef do
@@ -2975,7 +2984,7 @@ def inferTerm (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
     let tySort? := typeSort? g c.ctx.types.reverse.toArray vty
     pure (t, tyTerm, tySort?)
   with
-  | .error e => throw s!"inferTm: {e.msg}"
+  | .error e => throw s!"inferTm: {elabErrorText h.base.globals e}"
   | .ok p => pure p
   let sort? := tySort?.map concreteLevel
   let ty : HostRef.TyRef R := { term := tyTerm, sort?, ctxId := c.id }
@@ -3000,7 +3009,7 @@ def inferTermOpen (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
     let tySort? := typeSort? g c.ctx.types.reverse.toArray vty
     pure (t, tyTerm, tySort?)
   with
-  | .error e => throw s!"inferTm: {e.msg}"
+  | .error e => throw s!"inferTm: {elabErrorText h.base.globals e}"
   | .ok p => pure p
   let sort? := tySort?.map concreteLevel
   let ty : HostRef.TyRef R := { term := tyTerm, sort?, ctxId := c.id }
@@ -3024,7 +3033,7 @@ def elaborateAt (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRef R) (s
     ensureNoMVars t stx.info
     pure t
   with
-  | .error e => throw s!"elabTm: {e.msg}"
+  | .error e => throw s!"elabTm: {elabErrorText h.base.globals e}"
   | .ok p => pure p
   let tm : HostRef.TmRef R := { term := t, ty := ty.term, sort? := ty.sort?.map concreteLevel, ctxId := c.id }
   unless tmClosedIn c.levels tm do
@@ -3048,7 +3057,7 @@ def elaborateAtChecked (h : HostEnv R) (c : HostRef.CtxRef R) (ty : HostRef.TyRe
     ensureNoMVars t stx.info
     pure t
   with
-  | .error e => throw s!"elabTm: {e.msg}"
+  | .error e => throw s!"elabTm: {elabErrorText h.base.globals e}"
   | .ok p => pure p
   if !sides.isEmpty then pure none
   else
@@ -3093,7 +3102,7 @@ def inferTermChecked (h : HostEnv R) (c : HostRef.CtxRef R) (stx : Syntax) :
     let tySort? := typeSort? g c.ctx.types.reverse.toArray vty
     pure (t, tyTerm, tySort?)
   with
-  | .error e => throw s!"inferTm: {e.msg}"
+  | .error e => throw s!"inferTm: {elabErrorText h.base.globals e}"
   | .ok p => pure p
   if !sides.isEmpty then pure none
   else
