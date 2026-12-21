@@ -16854,6 +16854,64 @@ def checkWizMutualPartialDiagnosticOrder : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mutual partial order reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mutual partial order reader returned {v.tag?}")
 
+/-- Mutual opaque/inductive blocks report the host's last staged-signature error
+without falling back, stripping did-you-mean hints and rolling back staged axioms. -/
+def checkWizMutualAxiomStageDiagnostics : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.Similar : Nat := 1\n" ++
+    "def reader (c1 c2 c3 c4 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.elabCommand c4;\n" ++
+    "  a ← Elab.lookupOp \"Probe.ok\";\n" ++
+    "  match a with\n" ++
+    "  | .some _ => Elab.HostM.pure 2\n" ++
+    "  | .none => Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mutual axiom stage source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "mutual\n  axiom Probe.a : Simila\n  axiom Probe.b : Nat\nend"
+  let c2 ← parse "mutual\n  axiom Probe.x (y : Probe.y) : Type\n  axiom Probe.y (x : Probe.x) : Type\nend"
+  let c3 ← parse "mutual\n  axiom Probe.c : MissingC\n  inductive Probe.I where\n  | mk\nend"
+  let c4 ← parse "mutual\n  axiom Probe.ok : Type\n  axiom Probe.bad : MissingX\nend"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3, c4] do
+    f := Wiz.apply code f c
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4)] =>
+        checkEq "unknown identifier 'Simila'" m1
+        checkEq "unknown identifier 'Probe.x'" m2
+        checkEq "unknown identifier 'MissingC'" m3
+        checkEq "unknown identifier 'MissingX'" m4
+      | msgs => throw (IO.userError s!"unexpected mutual axiom stage messages: {repr msgs}")
+    | .nat 2 => throw (IO.userError "failed mutual axiom staging left Probe.ok declared")
+    | .nat n => throw (IO.userError s!"wiz mutual axiom stage reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mutual axiom stage reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -17605,7 +17663,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz adds the partial forward-reference note", run := fun _ => checkWizPartialForwardReferenceNote },
     { name := "(command state) Wiz strips hints from partial body forward-reference errors", run := fun _ => checkWizPartialBodyHintInteraction },
     { name := "(command state) Wiz strips hints from c_struct field errors", run := fun _ => checkWizCStructFieldHintStrip },
-    { name := "(command state) Wiz orders mutual partial diagnostics per member", run := fun _ => checkWizMutualPartialDiagnosticOrder }
+    { name := "(command state) Wiz orders mutual partial diagnostics per member", run := fun _ => checkWizMutualPartialDiagnosticOrder },
+    { name := "(command state) Wiz reports mutual axiom staging errors", run := fun _ => checkWizMutualAxiomStageDiagnostics }
   ]
 
 builtin_initialize registerGroup tacticGroup

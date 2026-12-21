@@ -14651,33 +14651,36 @@ partial def Elab.mutualAxiomPlans (members : List Elab.Stx)
 
 partial def Elab.mutualAxiomPassGo (ctx : Elab.Ctx)
     (pending : List (String × Elab.SimpleDecl))
-    (remaining : List (String × Elab.SimpleDecl)) (progressed : Bool) :
-    Elab.HostM (List (String × Elab.SimpleDecl) × Bool) :=
+    (remaining : List (String × Elab.SimpleDecl)) (progressed : Bool)
+    (lastErr : Option String) :
+    Elab.HostM (List (String × Elab.SimpleDecl) × Bool × Option String) :=
   match pending with
-  | .nil => .pure (remaining, progressed)
+  | .nil => .pure (remaining, progressed, lastErr)
   | .cons p rest =>
     let typeStx := Elab.wrapBindersForall p.2.binders p.2.tyStx;
     Elab.HostM.bind (Elab.checkTypeResultOp ctx typeStx) (fun tr =>
       match tr with
-      | .error _ =>
+      | .error msg =>
         Elab.mutualAxiomPassGo ctx rest (List.append remaining (.cons p .nil))
-          progressed
+          progressed (.some msg)
       | .ok ty =>
         Elab.HostM.bind (Elab.declareAxiomResultOp ctx p.1 ty) (fun err =>
           match err with
-          | .none => Elab.mutualAxiomPassGo ctx rest remaining .true
-          | .some _ =>
+          | .none =>
+            Elab.mutualAxiomPassGo ctx rest remaining .true lastErr
+          | .some msg =>
             Elab.mutualAxiomPassGo ctx rest (List.append remaining (.cons p .nil))
-              progressed))
+              progressed (.some msg)))
 
 partial def Elab.mutualAxiomStageAll (ctx : Elab.Ctx)
-    (pending : List (String × Elab.SimpleDecl)) : Elab.HostM Bool :=
+    (pending : List (String × Elab.SimpleDecl)) : Elab.HostM (Option String) :=
   match pending with
-  | .nil => .pure .true
+  | .nil => .pure .none
   | .cons _ _ =>
-    Elab.HostM.bind (Elab.mutualAxiomPassGo ctx pending .nil .false) (fun res =>
-      if Text.List.isEmpty res.1 then .pure .true
-      else if !res.2 then .pure .false
+    Elab.HostM.bind
+      (Elab.mutualAxiomPassGo ctx pending .nil .false .none) (fun res =>
+      if Text.List.isEmpty res.1 then .pure .none
+      else if !res.2.1 then .pure res.2.2
       else Elab.mutualAxiomStageAll ctx res.1)
 
 partial def Elab.mutualMembersHaveUniverseLevels : List Elab.Stx → Bool
@@ -14699,10 +14702,14 @@ def Elab.elabSimpleMutualAxioms (members : List Elab.Stx) : Elab.HostM Bool :=
       | .some plans =>
         Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
           Elab.HostM.bind Elab.saveStateOp (fun snap =>
-            Elab.HostM.bind (Elab.mutualAxiomStageAll ctx plans) (fun ok =>
-              if ok then .pure .true
-              else Elab.HostM.bind (Elab.restoreStateOp snap)
-                (fun _ => .pure .false))))))
+            Elab.HostM.bind (Elab.mutualAxiomStageAll ctx plans) (fun errOpt =>
+              match errOpt with
+              | .none => .pure .true
+              | .some msg =>
+                Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ =>
+                  Elab.HostM.bind
+                    (Elab.reportOp .error (Elab.stripDidYouMeanHint msg))
+                    (fun _ => .pure .true)))))))
 
 partial def Elab.mutualMixedPlanCons (d : Elab.SimpleDecl) (full : String)
     (seen : List String) (rest : List Elab.Stx) :
@@ -14779,10 +14786,14 @@ def Elab.elabSimpleMutualMixed (members : List Elab.Stx) : Elab.HostM Bool :=
       | .some plans =>
         Elab.HostM.bind Elab.emptyCtxOp (fun ctx =>
           Elab.HostM.bind Elab.saveStateOp (fun snap =>
-            Elab.HostM.bind (Elab.mutualAxiomStageAll ctx plans) (fun ok =>
-              if !ok then
-                Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ => .pure .false)
-              else Elab.mutualMixedRunMembers snap .false members)))))
+            Elab.HostM.bind (Elab.mutualAxiomStageAll ctx plans) (fun errOpt =>
+              match errOpt with
+              | .none => Elab.mutualMixedRunMembers snap .false members
+              | .some msg =>
+                Elab.HostM.bind (Elab.restoreStateOp snap) (fun _ =>
+                  Elab.HostM.bind
+                    (Elab.reportOp .error (Elab.stripDidYouMeanHint msg))
+                    (fun _ => .pure .true)))))))
 
 partial def Elab.mutualBindersHaveUnnamed : List Elab.Stx → Bool
   | .nil => .false
