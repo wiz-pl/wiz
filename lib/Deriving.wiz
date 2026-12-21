@@ -478,7 +478,33 @@ def Deriving.deriveDecidableEq : Deriver := fun n => do
 attribute [deriver Text.DecidableEq] Deriving.deriveDecidableEq
 
 -- The prelude's types. (`List` has a hand-written `Text.Repr` above, so a list prints as
--- `[1, 2, 3]` rather than `List.cons 1 …`; `Text.Inhabited` and `Text.BEq` stay derived.)
-deriving instance Text.Inhabited, Text.BEq for Option, List
-deriving instance Text.Repr for Option
-deriving instance Text.Inhabited, Text.BEq, Text.Repr, Text.DecidableEq for Bool
+-- `[1, 2, 3]` rather than `List.cons 1 …`; `Text.Inhabited` and `Text.BEq` are explicit
+-- here so importing this module does not need a deriver runner.)
+instance {A : Type} [Text.Inhabited A] : Text.Inhabited (Option A) := Text.Inhabited.mk Option.none
+instance {A : Type} [Text.Inhabited A] : Text.Inhabited (List A) := Text.Inhabited.mk List.nil
+instance {A : Type} [Text.BEq A] : Text.BEq (Option A) :=
+  Text.BEq.mk (fun a b => match a, b with
+    | .none, .none => .true
+    | .some x, .some y => Text.BEq.beq x y
+    | _, _ => .false)
+instance {A : Type} [Text.BEq A] : Text.BEq (List A) :=
+  Text.BEq.mk (fun a b => Text.List.beqBy (fun x y => Text.BEq.beq x y) a b)
+instance {A : Type} [Text.Repr A] : Text.Repr (Option A) :=
+  Text.Repr.mk (fun o p => match o with
+    | .none => "Option.none"
+    | .some x => Text.Repr.addAppParen (String.append "Option.some " (Text.Repr.reprPrec x 1024)) p)
+instance : Text.Inhabited Bool := Text.Inhabited.mk Bool.false
+instance : Text.BEq Bool :=
+  Text.BEq.mk (fun a b => match a, b with
+    | .false, .false => .true
+    | .true, .true => .true
+    | _, _ => .false)
+instance : Text.Repr Bool :=
+  Text.Repr.mk (fun b p => match b with
+    | .false => "Bool.false"
+    | .true => "Bool.true")
+instance : Text.DecidableEq Bool :=
+  Text.DecidableEq.mk (fun a b => match a, b with
+    | .false, .false => .true
+    | .true, .true => .true
+    | _, _ => .false)
