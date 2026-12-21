@@ -1718,10 +1718,10 @@ partial def runTestBody (capture : Bool) (cmds : List Syntax) (sps : List TSynSp
     | .done => runTestBody capture rest spsRest input cols gs cats tokens notes
     | .next ls _ gs1 cats1 tokens1 notes1 =>
       let added := Nat.lt oldSize (Std.Array.size (Globals.all gs1));
-      let curLines := match capture with
+      let curLines : List String := match capture with
         | .true => .nil
         | .false => ls;
-      let curMsgs := match capture with
+      let curMsgs : List TMsg := match capture with
         | .true => tMsgsOfLines added input stop ls
         | .false => .nil;
       match runTestBody capture rest spsRest input cols gs1 cats1 tokens1 notes1 with
