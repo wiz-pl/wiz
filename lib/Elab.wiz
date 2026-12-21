@@ -7964,7 +7964,8 @@ def Elab.cStructFieldKind (ctx : Elab.Ctx) (hasHeader : Bool) (fname : String)
     match r with
     | .error msg =>
       .pure (.error (String.append "c_struct field " (String.append fname
-        (String.append ": " (String.append msg " (fields may not depend on other fields)")))))
+        (String.append ": " (String.append (Elab.stripDidYouMeanHint msg)
+          " (fields may not depend on other fields)")))))
     | .ok ty =>
       Elab.HostM.bind (Elab.tyHeadOp ctx ty) (fun head =>
         match head with
