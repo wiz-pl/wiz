@@ -1744,7 +1744,7 @@ partial def testBeginStep (cats : List Cat) (tokens : List String) (notes : List
   let descMsg : List String := match descOpt with
     | .some _ => .nil
     | .none => .cons "error: test: the description must be a string literal" .nil;
-  let invalid := match descOpt with
+  let invalid : Bool := match descOpt with
     | .none => .true
     | .some _ => match badImpls with
       | .cons _ _ => .true
@@ -1754,7 +1754,7 @@ partial def testBeginStep (cats : List Cat) (tokens : List String) (notes : List
   match invalid with
   | .true => .next errLines stop gs cats tokens notes
   | .false =>
-    let runnerOn := match Globals.optionValue gs "test.runner" with
+    let runnerOn : Bool := match Globals.optionValue gs "test.runner" with
       | .some v => strEq v "true"
       | .none => .false;
     match runnerOn with
@@ -1811,7 +1811,7 @@ partial def expectRunStep (cats : List Cat) (tokens : List String) (notes : List
     | .none => .none;
   let iStart := tSpanStart innerSp start;
   let iStop := tSpanStop innerSp stop;
-  let runnerOn := match Globals.optionValue gs "test.runner" with
+  let runnerOn : Bool := match Globals.optionValue gs "test.runner" with
     | .some v => strEq v "true"
     | .none => .false;
   match runnerOn with
