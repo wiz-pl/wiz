@@ -11350,6 +11350,42 @@ partial def Elab.mutualDuplicateDiag (members : List Elab.Stx) :
     Elab.HostM (Option String) :=
   Elab.mutualDuplicateDiagGo members .nil
 
+/-- Sequential duplicate / missing-type precheck for partial and mutual blocks,
+matching the host signature loop order (kind, duplicate, missing type, per member). -/
+partial def Elab.mutualPartialValidateGo (members : List Elab.Stx) (seen : List String) :
+    Elab.HostM (Option String) :=
+  match members with
+  | .nil => .pure .none
+  | .cons m rest =>
+    let innerOpt : Option Elab.Stx :=
+      if Elab.Stx.isOfKind m "command.partial" then
+        let inner := Elab.Stx.arg m 2;
+        if Bool.or (Elab.Stx.isOfKind inner "command.def")
+            (Elab.Stx.isOfKind inner "command.defEqns") then .some inner else .none
+      else if Bool.or (Elab.Stx.isOfKind m "command.def")
+          (Elab.Stx.isOfKind m "command.defEqns") then .some m
+      else .none;
+    match innerOpt with
+    | .none => .pure (.some "only definitions can be partial")
+    | .some d =>
+      match Elab.Stx.identNameOpt (Elab.Stx.arg d 1) with
+      | .none => .pure .none
+      | .some raw =>
+        Elab.HostM.bind (Elab.qualifyDeclName raw) (fun full =>
+          let declMsg := String.append "'" (String.append full "' has already been declared");
+          if Elab.stringListContains full seen then .pure (.some declMsg)
+          else Elab.HostM.bind (Elab.lookupOp full) (fun existing =>
+            match existing with
+            | .some _ => .pure (.some declMsg)
+            | .none =>
+              if Elab.Stx.isMissing (Elab.Stx.arg (Elab.Stx.arg d 4) 1) then
+                .pure (.some "a partial definition needs a type")
+              else Elab.mutualPartialValidateGo rest (.cons full seen)))
+
+def Elab.mutualPartialValidate (members : List Elab.Stx) :
+    Elab.HostM (Option String) :=
+  Elab.mutualPartialValidateGo members .nil
+
 partial def Elab.mutualMissingTypeGo (members : List Elab.Stx) :
     Option Bool :=
   match members with
@@ -11444,7 +11480,7 @@ partial def Elab.elabSimpleMutualPartial (isSingle : Bool) (cmd : Elab.Stx) :
   if !(Elab.Stx.isOfKind cmd "command.mutual") then .pure .false
   else
     let memberStxs := Elab.Stx.args (Elab.Stx.arg cmd 1);
-    Elab.HostM.bind (Elab.mutualDuplicateDiag memberStxs) (fun dupOpt =>
+    Elab.HostM.bind (Elab.mutualPartialValidate memberStxs) (fun dupOpt =>
       match dupOpt with
       | .some msg =>
         Elab.HostM.bind (Elab.reportOp .error msg) (fun _ => .pure .true)
