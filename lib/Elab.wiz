@@ -12029,20 +12029,18 @@ partial def Elab.mutualParseMembers (mi : Nat) (commands : List Elab.Stx) :
       match Elab.mutualPeelIndex mi 0 sigForPeel with
       | .none => .none
       | .some p =>
-        if !(Elab.mutualResultTypeOk p.2) then .none
-        else
-          let ctorNodes := Elab.Stx.args (Elab.Stx.arg d 6);
-          let derivNode := Elab.Stx.arg d 7;
-          let derivs : List Elab.Stx :=
-            if Bool.or (Elab.Stx.noArgs derivNode)
-                (Elab.Stx.isMissing derivNode) then .nil
-            else Elab.derivingIdentsList
-              (Elab.Stx.args (Elab.Stx.arg derivNode 1));
-          match Elab.mutualParseMembers (Nat.add mi 1) rest with
-          | .none => .none
-          | .some rs => .some (.cons
-              (Elab.MutualIndMember.mk name (Elab.mutualTagOf name)
-                sigOpt p.2 p.1 ctorNodes derivs) rs)
+        let ctorNodes := Elab.Stx.args (Elab.Stx.arg d 6);
+        let derivNode := Elab.Stx.arg d 7;
+        let derivs : List Elab.Stx :=
+          if Bool.or (Elab.Stx.noArgs derivNode)
+              (Elab.Stx.isMissing derivNode) then .nil
+          else Elab.derivingIdentsList
+            (Elab.Stx.args (Elab.Stx.arg derivNode 1));
+        match Elab.mutualParseMembers (Nat.add mi 1) rest with
+        | .none => .none
+        | .some rs => .some (.cons
+            (Elab.MutualIndMember.mk name (Elab.mutualTagOf name)
+              sigOpt p.2 p.1 ctorNodes derivs) rs)
 
 partial def Elab.mutualFindMember (n : String)
     (members : List Elab.MutualIndMember) : Option Elab.MutualIndMember :=
@@ -14816,7 +14814,9 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
                 (Text.List.map Elab.structureTermIdent paramNames);
               let sortStx := if allProp then
                   Elab.Stx.mkNode "term.prop" []
-                else Elab.normalizeSortTypeStx firstResult;
+                else if Elab.mutualResultTypeOk firstResult then
+                  Elab.normalizeSortTypeStx firstResult
+                else Elab.structureTypeStx;
               let famSig := Elab.Stx.mkNode "term.arrow" [
                 idxTypeApp, .atom 0 0 "→", sortStx];
               let famCmd := Elab.mutualInductiveStx fam univNode paramBindersNode
