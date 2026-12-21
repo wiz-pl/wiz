@@ -598,7 +598,7 @@ inductive InstInfo where
 -- `#reduce`, since `quote` doesn't unfold constants), its parameters' binder kinds, and
 -- their names (A9, for named arguments)
 inductive Global where
-  | mk (name : String) (lparams : List String) (ty val inlined : Tm) (implicits : List BKind) (paramNames : List String)
+  | mk (name : String) (lparams : List String) (ty val inlined : Tm) (implicits : List BKind) (paramNames : List String) (modName : String)
 -- an inductive type (stage 16): its description (with constants, and inlined), and
 -- each constructor's fields: name, whether recursive, and type (over the fields before)
 inductive CField where
@@ -903,11 +903,11 @@ def Globals.declName (gs : Globals) (x : String) : String := match gs with
     | .false => x
 def Globals.add (gs : Globals) (g : Global) : Globals := match gs with
   | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt tacs => match g with
-    | .mk x ps ty v iv im ns =>
+    | .mk x ps ty v iv im ns _ =>
       let k := match p with
         | .true => privName (Scope.cur sc) x
         | .false => x;
-      .mk (Std.Array.push all (.mk k ps ty v iv im ns)) (Scope.addGlobal sc k x (Scope.cur sc) p) inds ffi cls ins hs p d np o a st t s l simps0 bt tacs
+      .mk (Std.Array.push all (.mk k ps ty v iv im ns (Scope.cur sc))) (Scope.addGlobal sc k x (Scope.cur sc) p) inds ffi cls ins hs p d np o a st t s l simps0 bt tacs
 def Globals.addInd (gs : Globals) (T : String) (info : IndInfo) : Globals := match gs with
   | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt tacs =>
     let k := match p with

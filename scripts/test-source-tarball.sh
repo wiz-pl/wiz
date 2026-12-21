@@ -121,7 +121,7 @@ prefix=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["name"]
 tar -tzf "$a" > "$tmp/names"
 for p in LICENSE COPYING.RUNTIME README.md CHANGELOG.md docs/index.md docs/building.md \
          lib/Prelude.wiz runtime/wiz_rt.h runtime/WizRuntime.lean lakefile.lean \
-         lake-manifest.json lean-toolchain Wiz.lean Wiz/Version.lean selfhost/rt.c \
+         lake-manifest.json lean-toolchain Wiz.lean Wiz/Version.lean selfhost/rt.c selfhost/rt.h \
          scripts/source-tarball.py scripts/sbom.py scripts/release-sbom.py; do
   grep -qx "$prefix/$p" "$tmp/names" || fail "the tarball has no $p"
 done

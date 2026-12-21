@@ -102,7 +102,7 @@ if [ "$build" = 1 ]; then
       || die "two builds of $p are identical: was a define ignored?"
   done
   # ... and the three stage-1 compilers emit the same C
-  for v in $variants; do (cd "$out/run" && "$out/compiler-$v" build input.wiz -o "$out/self1-$v.c" -I "$out/toolchain"); done
+  for v in $variants; do (cd "$out/run" && "$out/compiler-$v" -I "$out/toolchain" > "$out/self1-$v.c"); done
   for v in st atomic; do
     cmp -s "$out/self1-mt.c" "$out/self1-$v.c" || die "stage 1 ($v) emits different C from mt"
   done

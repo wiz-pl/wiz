@@ -138,13 +138,16 @@ structure Opts where
   plain : Bool
   -- `--set-option NAME=VALUE` (repeatable): seeded into the run's globals as `cli:NAME`
   setOptions : List (String × String)
+  -- `--build-dir DIR`: the per-module C tree (default `<out>.split/`)
+  buildDir : Option String
+-- (the options record is extended at the end so existing field updates keep working)
 -- (the cache directory is `$HOME/.cache/wiz` unless `--cache` says otherwise; the
 -- `.cache/wiz` here is the fallback for a process without `HOME`, as the host's is)
 def optsDefault : Opts :=
   -- (the runtime is reference-counted and its numbers are GMP-backed, as the host's:
   -- `run` links `-lgmp` by default; `--ldflags` adds to it)
   Opts.mk .nil (.some ".cache/wiz") .nil .none .none .false .false "cc" "llc" "selfhost" .nil
-    (.cons "-lgmp" .nil) .nil "warn" .none .false .false .false .nil
+    (.cons "-lgmp" .nil) .nil "warn" .none .false .false .false .nil .none
 -- ------------------------------------------------------------------------------------
 -- The file system (whole-file read and write, directories; `access` is `Backend.wiz`'s
 -- `cAccessFails`)
@@ -1410,35 +1413,41 @@ partial def parseOptsGo : List String → Opts → Option String → List String
                                           | .true => parseOptsGo rest { o with target := .some "llvm" } file extra
                                           | .false => match strEq a "--wasm" with
                                             | .true => .fail "unsupported target wasm: the self-hosted backend emits C and LLVM (C5)"
-                                            | .false => match strEq a "--split" with
+                                            | .false => match strEq a "--build-dir" with
                                               | .true => match rest with
-                                                | .nil => .err "unknown flag: --split"
-                                                | .cons n r2 => .fail (String.append "unsupported --split " (String.append n ": the self-hosted backend emits one C unit (C5)"))
-                                              | .false => match strEq a "--trust-smt" with
-                                                | .true => parseOptsGo rest { o with trustSmt := .true } file extra
-                                                | .false => match isBackendFlag a with
-                                                  | .true => parseOptsGo rest { o with backend := List.append o.backend (singleton a) } file extra
-                                                  | .false => match strStarts "-" a with
-                                                    -- (A14) a root with its directory attached: `-IDIR`,
-                                                    -- `-I=DIR`, `--include=DIR` (the loader's `modRoots`)
-                                                    | .true => match modAttachedRoot a with
-                                                      | .some d => parseOptsGo rest { o with roots := List.append o.roots (singleton d) } file extra
-                                                      -- (27a) the host's `--trust-native`: a switch,
-                                                      -- before or after the command, as in its
-                                                      -- `parseFlags` (the value form is not one: the
-                                                      -- host leaves `--trust-native=…` over as an
-                                                      -- unknown flag, and so does this)
-                                                      | .none => match strEq a "--trust-native" with
-                                                        | .true => parseOptsGo rest { o with trustNative := .true } file extra
-                                                        | .false => match strEq a "--key" with
-                                                          -- (A14) the module graph's cache key, as the host's
-                                                          -- `wiz check --key`: `moduleMain` reads it from `IO.args`;
-                                                          -- the parser only has to accept it
-                                                          | .true => parseOptsGo rest o file extra
-                                                          | .false => .err (String.append "unknown flag: " a)
-                                                    | .false => match file with
-                                                      | .none => parseOptsGo rest o (.some a) extra
-                                                      | .some _ => parseOptsGo rest o file (.cons a extra)
+                                                | .nil => .fail "--build-dir needs a directory"
+                                                | .cons d r2 => match strStarts "-" d with
+                                                  | .true => .fail "--build-dir needs a directory"
+                                                  | .false => parseOptsGo r2 { o with buildDir := .some d } file extra
+                                              | .false => match strEq a "--split" with
+                                                | .true => match rest with
+                                                  | .nil => .err "unknown flag: --split"
+                                                  | .cons n r2 => .fail (String.append "unsupported --split " (String.append n ": the self-hosted backend emits one C unit (C5)"))
+                                                | .false => match strEq a "--trust-smt" with
+                                                  | .true => parseOptsGo rest { o with trustSmt := .true } file extra
+                                                  | .false => match isBackendFlag a with
+                                                    | .true => parseOptsGo rest { o with backend := List.append o.backend (singleton a) } file extra
+                                                    | .false => match strStarts "-" a with
+                                                      -- (A14) a root with its directory attached: `-IDIR`,
+                                                      -- `-I=DIR`, `--include=DIR` (the loader's `modRoots`)
+                                                      | .true => match modAttachedRoot a with
+                                                        | .some d => parseOptsGo rest { o with roots := List.append o.roots (singleton d) } file extra
+                                                        -- (27a) the host's `--trust-native`: a switch,
+                                                        -- before or after the command, as in its
+                                                        -- `parseFlags` (the value form is not one: the
+                                                        -- host leaves `--trust-native=…` over as an
+                                                        -- unknown flag, and so does this)
+                                                        | .none => match strEq a "--trust-native" with
+                                                          | .true => parseOptsGo rest { o with trustNative := .true } file extra
+                                                          | .false => match strEq a "--key" with
+                                                            -- (A14) the module graph's cache key, as the host's
+                                                            -- `wiz check --key`: `moduleMain` reads it from `IO.args`;
+                                                            -- the parser only has to accept it
+                                                            | .true => parseOptsGo rest o file extra
+                                                            | .false => .err (String.append "unknown flag: " a)
+                                                      | .false => match file with
+                                                        | .none => parseOptsGo rest o (.some a) extra
+                                                        | .some _ => parseOptsGo rest o file (.cons a extra)
 def parseOpts (args : List String) (o : Opts) : Arg := parseOptsGo args o .none .nil
 
 def usageText : String :=
@@ -1468,7 +1477,8 @@ def usageText : String :=
   "  --cache-verify off|warn|strict (check an entry against its output manifest;\n" +++
   "  strict: only manifested entries), --target " +++ targetOkText +++ " (LLVM is a first slice, C5:\n" +++
   "  a closed `main : Nat` lowered to the host's IR; `--llvm` is its alias;\n" +++
-  "  --wasm/--split are the host's and are refused),\n" +++
+  "  --wasm/--split are the host's and are refused; --build-dir DIR writes the\n" +++
+  "  per-module C tree (with modules.d) there, or in <out>.split by default),\n" +++
   "  -v (cache hits and misses), --types (each declaration's type),\n" +++
   "  --key (A14) print the module graph's cache key instead of the output lines,\n" +++
   "  --trust-native (27a: `def X : a = b := native_refl` is decided by running a and\n" +++
@@ -2048,26 +2058,351 @@ def writeLib (o : Opts) (out : String) (l : LibText) : IO Unit := do
 def libMode (o : Opts) : Bool :=
   Bool.and (listHas "--lib" o.backend) (Bool.not (listHas "--header" o.backend))
 
+-- ------------------------------------------------------------------------------------
+-- Per-module C trees (the default C build and run path): one `.c`/`.o` unit per module,
+-- `wiz_split.h`, a support unit (runtime, foreign glue, exports and `main`) and
+-- `modules.d` in Make syntax. `--lib`/`--header`/LLVM stay single-unit as on the host.
+
+structure CSplitText where
+  header : String
+  support : String
+  mods : List (String × String)
+
+def splitMode (o : Opts) : Bool :=
+  Bool.and (Bool.not (targetIsLLVM o))
+    (Bool.and (Bool.not (libMode o))
+      (Bool.and (Bool.not (listHas "--header" o.backend))
+        (Bool.and (Bool.not (listHas "--rc-ir" o.backend)) (Bool.not (listHas "--gc" o.backend)))))
+
+def splitDirOf (o : Opts) (out : String) : String := match o.buildDir with
+  | .some d => d
+  | .none => String.append out ".split"
+
+def charBetween (lo hi k : Nat) : Bool := Bool.and (Nat.le lo k) (Nat.le k hi)
+
+def baseArtChar (c : Char) : Char :=
+  let k := Char.code c;
+  match Nat.beq k 46 with
+  | .true => ch 47
+  | .false => match Bool.or (Bool.or (charBetween 48 57 k) (charBetween 65 90 k))
+      (Bool.or (charBetween 97 122 k) (Nat.beq k 95)) with
+    | .true => c
+    | .false => ch 95
+
+-- `A.B` -> `A/B`, root `Main` -> `core` (the host's `Module.artifactPath`)
+def splitModBase (name : String) : String :=
+  match strEq name "Main" with
+  | .true => "core"
+  | .false => match strEq name "" with
+    | .true => "core"
+    | .false => match name with
+      | .mk cs => String.mk (mapL baseArtChar cs)
+
+def pathJoin (d p : String) : String := match strEq d "" with
+  | .true => p
+  | .false => match strSuffix d "/" with
+    | .true => String.append d p
+    | .false => String.append d (String.append "/" p)
+
+-- The default `--rt` is the checkout/Nix-installed `selfhost` directory; when the
+-- compiler runs from another working directory, find it beside the embedded library
+-- root (`lib/`'s parent, then the packaged `share/wiz/selfhost`).
+def resolveRt (o : Opts) : IO Opts := do
+  ok ← pathExists (pathJoin o.rt "rt.c");
+  match ok with
+  | .true => IO.pure o
+  | .false => do
+    let root := modDirOf defaultLibRoot;
+    let cand1 := pathJoin root "selfhost";
+    ok1 ← pathExists (pathJoin cand1 "rt.c");
+    match ok1 with
+    | .true => IO.pure { o with rt := cand1 }
+    | .false => do
+      let cand2 := pathJoin root "share/wiz/selfhost";
+      ok2 ← pathExists (pathJoin cand2 "rt.c");
+      match ok2 with
+      | .true => IO.pure { o with rt := cand2 }
+      | .false => IO.pure o
+
+def concatStrs : List String → String
+  | .nil => ""
+  | .cons x rest => String.append x (concatStrs rest)
+
+def joinSp : List String → String
+  | .nil => ""
+  | .cons x .nil => x
+  | .cons x rest => String.append x (String.append " " (joinSp rest))
+
+def splitModNames (st : CSplitText) : List String :=
+  mapL (fun (p : String × String) => match p with | (n, _) => n) st.mods
+
+def splitBodyText (mods : List (String × String)) (name : String) : Option String :=
+  match mods with
+  | .nil => .none
+  | .cons p rest => match p with
+    | (n, text) => match strEq n name with
+      | .true => .some text
+      | .false => splitBodyText rest name
+
+def keepListed (allowed : List String) : List String → List String
+  | .nil => .nil
+  | .cons x rest => match elemStr x allowed with
+    | .true => .cons x (keepListed allowed rest)
+    | .false => keepListed allowed rest
+
+def dropListed (banned : List String) : List String → List String
+  | .nil => .nil
+  | .cons x rest => match elemStr x banned with
+    | .true => dropListed banned rest
+    | .false => .cons x (dropListed banned rest)
+
+-- the units in dependency order, from the import graph (`loadPlanOf`: dependencies
+-- first), not from the checker's `order` (which conses the root first)
+def splitUnitOrder (tab : List ModSrc) (st : CSplitText) : List String :=
+  let order := match loadPlanOf tab with
+    | .mk ord _ => ord;
+  let mods := splitModNames st;
+  let first := keepListed mods order;
+  List.append first (dropListed first mods)
+
+def splitUnitDeps (tab : List ModSrc) (units : List String) (m : String) : List String :=
+  match modFind tab m with
+  | .none => .nil
+  | .some src => dropListed (.cons m .nil) (keepListed units (modImports src))
+
+def splitDepsText (tab : List ModSrc) (units : List String) (dir : String) : String :=
+  let headerPath := pathJoin dir "wiz_split.h";
+  let supportC := pathJoin dir "support.c";
+  let supportObj := pathJoin dir "support.o";
+  let modObjs := mapL (fun m => pathJoin dir (splitModBase m +++ ".o")) units;
+  let objLine := joinSp modObjs;
+  let topoLine := joinSp (mapL splitModBase units);
+  let mapLines := concatStrs (mapL (fun m =>
+    let disp := match strEq m "Main" with
+      | .true => "core"
+      | .false => m;
+    let deps := splitUnitDeps tab units m;
+    let depBases := mapL splitModBase deps;
+    let depText := match depBases with
+      | .nil => "(none)"
+      | .cons _ _ => joinSp depBases;
+    "# module " +++ disp +++ " -> " +++ pathJoin dir (splitModBase m +++ ".o") +++ "; deps: " +++ depText +++ "\n") units);
+  let supportDeps := match modObjs with
+    | .nil => ""
+    | .cons _ _ => String.append " " objLine;
+  let rules := concatStrs (mapL (fun m =>
+    let deps := splitUnitDeps tab units m;
+    let depObjs := mapL (fun d => pathJoin dir (splitModBase d +++ ".o")) deps;
+    let depText := match depObjs with
+      | .nil => ""
+      | .cons _ _ => String.append " " (joinSp depObjs);
+    pathJoin dir (splitModBase m +++ ".o") +++ ": " +++ pathJoin dir (splitModBase m +++ ".c") +++ " " +++ headerPath +++ depText +++ "\n") units)
+    +++ supportObj +++ ": " +++ supportC +++ " " +++ headerPath +++ supportDeps +++ "\n";
+  let allObjs := match modObjs with
+    | .nil => supportObj
+    | .cons _ _ => String.append objLine (String.append " " supportObj);
+  "# generated by wiz build: per-module C dependency metadata (Make syntax)\n" +++ mapLines +++
+    "WIZ_MODULES := " +++ topoLine +++ "\n" +++
+    "WIZ_MODULE_OBJECTS := " +++ objLine +++ "\n" +++
+    "WIZ_SUPPORT_OBJECT := " +++ supportObj +++ "\n" +++
+    "WIZ_OBJECTS := " +++ allObjs +++ "\n" +++ rules
+
+def splitObjectCommand (o : Opts) (dir src out : String) : String :=
+  shellQuote o.cc +++ " -O2 -w -c -o " +++ shellQuote out +++ " " +++ shellQuote src +++
+    " -I" +++ shellQuote dir +++ " -I" +++ shellQuote o.rt +++ quoteFlags o.cflags
+
+def splitLinkCommand (o : Opts) (objs : List String) (prog : String) : String :=
+  shellQuote o.cc +++ " -O2 -w -o " +++ shellQuote prog +++ quoteFlags o.cflags +++
+    quoteAll objs +++ quoteFlags o.ldflags
+
+def splitCompileOne (o : Opts) (dir src obj : String) : IO Unit := do
+  ensureDir (modDirOf obj);
+  let cmd := splitObjectCommand o dir src obj;
+  st ← cSystem cmd;
+  match Nat.beq (exitCodeOf st) 0 with
+  | .true => IO.pure ()
+  | .false => do
+    Sys.IO.ePrintln ("error: the C compiler failed (the C is " +++ src +++ "):");
+    Sys.IO.ePrintln cmd;
+    Sys.Process.exit 1
+
+partial def splitWriteCompileUnits (o : Opts) (dir : String) (units : List String) (st : CSplitText) : IO Unit :=
+  match units with
+  | .nil => IO.pure ()
+  | .cons m rest => match splitBodyText st.mods m with
+    | .none => splitWriteCompileUnits o dir rest st
+    | .some text => do
+      let base := splitModBase m;
+      let cpath := pathJoin dir (base +++ ".c");
+      let opath := pathJoin dir (base +++ ".o");
+      ensureDir (modDirOf cpath);
+      writeOut cpath ("#include \"wiz_split.h\"\n\n" +++ text);
+      splitCompileOne o dir cpath opath;
+      splitWriteCompileUnits o dir rest st
+
+def splitWriteTree (o : Opts) (dir : String) (tab : List ModSrc) (units : List String) (st : CSplitText) : IO Unit := do
+  ensureDir dir;
+  writeOut (pathJoin dir "wiz_split.h") st.header;
+  writeOut (pathJoin dir "support.c") st.support;
+  writeOut (pathJoin dir "modules.d") (splitDepsText tab units dir);
+  splitWriteCompileUnits o dir units st;
+  splitCompileOne o dir (pathJoin dir "support.c") (pathJoin dir "support.o")
+
+def splitTextOf (sp : CSplit) : CSplitText :=
+  let mods := mapL (fun (p : String × List Doc) => match p with
+    | (n, ds) => (n, docsText ds)) sp.mods;
+  CSplitText.mk (docsText sp.header) (docsText sp.support) mods
+
+def someSplitText (s : CSplitText) : IO (Option CSplitText) := IO.pure (.some s)
+def noneSplitText : IO (Option CSplitText) := IO.pure (.none : Option CSplitText)
+
+def splitTextGen (o : Opts) (p : Prepared) (lines : List String) : CSplitText :=
+  let sp := genProgramSplit o.backend (modTextOr p.tab "Main" "") (Run.gs p.run);
+  let st := splitTextOf sp;
+  let comments := commentsOf (mapL (fun l => stripAt l) lines);
+  CSplitText.mk st.header (String.append comments st.support) st.mods
+
+def splitCOf (o : Opts) (p : Prepared) (lines : List String) : IO (Option CSplitText) := do
+  let ds := diagsOf p.tab lines;
+  match hasError ds with
+  | .true => IO.bind (emitErrors ds) (fun u => noneSplitText)
+  | .false => IO.bind (missingLinks (List.reverseOf (Globals.ffi (Run.gs p.run)) .nil)) (fun missing => match missing with
+    | .cons _ _ => IO.bind (ePrintAll missing) (fun u => noneSplitText)
+    | .nil => someSplitText (splitTextGen o p lines))
+
+-- the per-module bundle stored in the `.wizr` cache entry: a magic line, then
+-- `F TAG NAME NLINES` followed by that many lines (newline-separated, exact).
+def encLines : List String → String
+  | .nil => ""
+  | .cons l rest => String.append l (String.append "\n" (encLines rest))
+
+def encSplitFile (tag name text : String) : String :=
+  let ls := splitLines text;
+  let head := "F " +++ tag +++ " " +++ name +++ " " +++ IO.Nat.toString (List.length ls);
+  String.append (String.append head "\n") (encLines (mapL (fun cs => String.mk cs) ls))
+
+def splitEncode (st : CSplitText) : String :=
+  let mods := concatStrs (mapL (fun (p : String × String) => match p with
+    | (n, text) => encSplitFile "M" n text) st.mods);
+  "WIZSPLIT1\n" +++ encSplitFile "H" "wiz_split.h" st.header +++
+    encSplitFile "S" "support.c" st.support +++ mods
+
+def joinStrLines : List String → String
+  | .nil => ""
+  | .cons x .nil => x
+  | .cons x rest => String.append x (String.append "\n" (joinStrLines rest))
+
+inductive BHead where
+  | mk (tag name : String) (n : Nat)
+
+def parseBundleHead (l : String) : Option BHead :=
+  match wordsOf l with
+  | .cons a rest => match strEq a "F" with
+    | .false => .none
+    | .true => match rest with
+      | .cons tag r2 => match r2 with
+        | .cons name r3 => match r3 with
+          | .cons n r4 => match r4 with
+            | .nil => match readNatFull n with
+              | .some k => .some (BHead.mk tag name k)
+              | .none => .none
+            | .cons _ _ => .none
+          | .nil => .none
+        | .nil => .none
+      | .nil => .none
+  | .nil => .none
+
+def takeLineList : Nat → List String → Option (List String × List String)
+  | .zero, ls => .some (.nil, ls)
+  | .succ _k, .nil => .none
+  | .succ k, .cons x rest => match takeLineList k rest with
+    | .some p => match p with
+      | (xs, r) => .some (.cons x xs, r)
+    | .none => .none
+
+def allEmptyLines : List String → Bool
+  | .nil => .true
+  | .cons l rest => Bool.and (strEq l "") (allEmptyLines rest)
+
+structure SplitParsed where
+  header : Option String
+  support : Option String
+  mods : List (String × String)
+
+def splitParsedPut (acc : SplitParsed) (tag name text : String) : SplitParsed :=
+  match strEq tag "H" with
+  | .true => SplitParsed.mk (.some text) acc.support acc.mods
+  | .false => match strEq tag "S" with
+    | .true => SplitParsed.mk acc.header (.some text) acc.mods
+    | .false => match strEq tag "M" with
+      | .true => SplitParsed.mk acc.header acc.support (List.append acc.mods (.cons (name, text) .nil))
+      | .false => acc
+
+partial def splitParseGo : List String → SplitParsed → Option SplitParsed
+  | .nil, acc => .some acc
+  | .cons l rest, acc => match parseBundleHead l with
+    | .none => match allEmptyLines (.cons l rest) with
+      | .true => .some acc
+      | .false => .none
+    | .some (.mk tag name n) => match takeLineList n rest with
+      | .none => .none
+      | .some p => match p with
+        | (xs, rest2) => splitParseGo rest2 (splitParsedPut acc tag name (joinStrLines xs))
+
+def splitDecode (text : String) : Option CSplitText :=
+  match stripPrefix "WIZSPLIT1\n" text with
+  | .none => .none
+  | .some rest => match splitParseGo (mapL (fun cs => String.mk cs) (splitLines rest)) (SplitParsed.mk .none .none .nil) with
+    | .none => .none
+    | .some p => match p.header with
+      | .none => .none
+      | .some h => match p.support with
+        | .none => .none
+        | .some s => .some (CSplitText.mk h s p.mods)
+
 -- the C for `p`, through the cache: `build` and `run` share the `.wizr` entry (the key
 -- covers the backend flags), so a second build is a hit, as the Lean-hosted `wiz`'s is.
 -- The key is the graph's (`keyOfGraph`), so a hit skips elaboration; a miss, or
 -- `--no-cache` (no key at all), elaborates and writes the per-module `.wizc` entries.
 def emptyPlan : CachePlan := CachePlan.mk .nil Std.StrMap.empty "" .false
 
+def graphTab (g : Graph) : List ModSrc := match g with
+  | .mk tab _ _ => tab
+
+def splitWriteBuildTree (o : Opts) (out dir : String) (tab : List ModSrc)
+    (st : CSplitText) : IO Unit := do
+  let units := splitUnitOrder tab st;
+  writeOut out st.support;
+  splitWriteTree o dir tab units st
+
 def buildMiss (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) (out : String)
     (p : Prepared) : IO Unit := do
   on ← timeOn;
   t0 ← nowMs;
-  c ← cOf o p;
-  phase on "backend" t0;
-  match c with
-  | .none => Sys.Process.exit 1
-  | .some ctext => do
-    t1 ← nowMs;
-    if useCache then writeModuleEntries o plan p.flat else IO.pure ();
-    cacheWriteIf o useCache cKey cExt 0 ctext;
-    writeOut out ctext;
-    phase on "write" t1
+  match splitMode o with
+  | .true => do
+    let lines := linesOf p.run;
+    sto ← splitCOf o p lines;
+    phase on "backend" t0;
+    match sto with
+    | .none => Sys.Process.exit 1
+    | .some st => do
+      t1 ← nowMs;
+      if useCache then writeModuleEntries o plan p.flat else IO.pure ();
+      cacheWriteIf o useCache cKey cExt 0 (splitEncode st);
+      splitWriteBuildTree o out (splitDirOf o out) p.tab st;
+      phase on "write" t1
+  | .false => do
+    c ← cOf o p;
+    phase on "backend" t0;
+    match c with
+    | .none => Sys.Process.exit 1
+    | .some ctext => do
+      t1 ← nowMs;
+      if useCache then writeModuleEntries o plan p.flat else IO.pure ();
+      cacheWriteIf o useCache cKey cExt 0 ctext;
+      writeOut out ctext;
+      phase on "write" t1
 
 def buildWith (o : Opts) (out : String) (g : Graph) : IO Unit := match cacheOn o with
   | .false => do
@@ -2086,7 +2421,11 @@ def buildWith (o : Opts) (out : String) (g : Graph) : IO Unit := match cacheOn o
     match cached with
     | .some (.mk st ctext from ro) => do
       cacheHitMsg o key from ro;
-      writeOut out ctext
+      match splitMode o with
+      | .true => match splitDecode ctext with
+        | .some st => splitWriteBuildTree o out (splitDirOf o out) (graphTab g) st
+        | .none => writeOut out ctext
+      | .false => writeOut out ctext
     | .none => do
       cacheMissMsg o .true key;
       plan ← planOf o g;
@@ -2129,6 +2468,18 @@ def buildLibWith (o : Opts) (out : String) (g : Graph) : IO Unit := match cacheO
 
 def buildCmd (o : Opts) (file : String) : IO Unit := do
   refuseJsTarget o;
+  match o.buildDir with
+  | .some _ =>
+    match Bool.or (libMode o) (listHas "--no-main" o.backend) with
+    | .true => do
+      Sys.IO.ePrintln "--build-dir writes one C unit per module: it cannot be combined with --lib, --no-main or --split";
+      Sys.Process.exit 2
+    | .false => match Bool.or (targetIsLLVM o) (Bool.not (strEq (targetName o) "c")) with
+      | .true => do
+        Sys.IO.ePrintln "--build-dir writes the C per-module tree; use --target c";
+        Sys.Process.exit 2
+      | .false => IO.pure ()
+  | .none => IO.pure ();
   match o.out with
   | .none => usageError "build needs -o OUT"
   | .some out => do
@@ -2243,13 +2594,54 @@ def runText (o : Opts) (key : String) (text : String) (extra : List String) : IO
   | .true => compileAndRunLLVM o key text extra
   | .false => compileAndRun o key text extra
 
+def splitObjList (dir : String) (units : List String) : List String :=
+  List.append (mapL (fun m => pathJoin dir (splitModBase m +++ ".o")) units)
+    (.cons (pathJoin dir "support.o") .nil)
+
+def compileAndRunSplit (o : Opts) (key : String) (tab : List ModSrc)
+    (st : CSplitText) (extra : List String) : IO Unit := do
+  let dir := String.append "/tmp/wiz-selfhost-" key;
+  ensureDir dir;
+  match o.out with
+  | .some p => do
+    ok ← writeFile p st.support;
+    match ok with
+    | .true => IO.pure ()
+    | .false => do Sys.IO.ePrintln (String.append "error: cannot write " p); Sys.Process.exit 1
+  | .none => IO.pure ();
+  let units := splitUnitOrder tab st;
+  splitWriteTree o dir tab units st;
+  let prog := pathJoin dir "prog";
+  let cmd := splitLinkCommand o (splitObjList dir units) prog;
+  lst ← cSystem cmd;
+  match Nat.beq (exitCodeOf lst) 0 with
+  | .false => do
+    Sys.IO.ePrintln (String.append "error: the C compiler failed to link " (String.append prog ":"));
+    Sys.IO.ePrintln cmd;
+    Sys.Process.exit 1
+  | .true => do
+    st2 ← cSystem (programCommand prog extra);
+    match Nat.beq (exitCodeOf st2) 0 with
+    | .true => IO.pure ()
+    | .false => do
+      reportProgramStatus st2;
+      Sys.Process.exit 1
+
+def runCachedText (o : Opts) (key : String) (ctext : String) (extra : List String)
+    (tab : List ModSrc) : IO Unit :=
+  match splitMode o with
+  | .true => match splitDecode ctext with
+    | .some st => compileAndRunSplit o key tab st extra
+    | .none => compileAndRun o key ctext extra
+  | .false => runText o key ctext extra
+
 def runPrepared (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) (p : Prepared)
     (extra : List String) : IO Unit := do
   cached ← cacheReadIf o useCache cKey cExt;
   match cached with
   | .some (.mk st ctext from ro) => do
     cacheHitMsg o cKey from ro;
-    runText o cKey ctext extra
+    runCachedText o cKey ctext extra p.tab
   | .none => do
     cacheMissMsg o useCache cKey;
     let lines := linesOf p.run;
@@ -2269,11 +2661,16 @@ def runPrepared (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) 
         missing ← missingLinks (List.reverseOf (Globals.ffi (Run.gs p.run)) .nil);
         match missing with
         | .cons _ _ => do ePrintAll missing; Sys.Process.exit 1
-        | .nil => do
-          let ctext := String.append (commentsOf (mapL (fun l => stripAt l) lines))
-            (docsText (backendText o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)));
-          cacheWriteIf o useCache cKey cExt 0 ctext;
-          runText o cKey ctext extra
+        | .nil => match splitMode o with
+          | .true => do
+            let stext := splitTextGen o p lines;
+            cacheWriteIf o useCache cKey cExt 0 (splitEncode stext);
+            compileAndRunSplit o cKey p.tab stext extra
+          | .false => do
+            let ctext := String.append (commentsOf (mapL (fun l => stripAt l) lines))
+              (docsText (backendText o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)));
+            cacheWriteIf o useCache cKey cExt 0 ctext;
+            runText o cKey ctext extra
 
 def runCmd (o : Opts) (file : String) (extra : List String) : IO Unit := do
   refuseJsTarget o;
@@ -2288,7 +2685,7 @@ def runCmd (o : Opts) (file : String) (extra : List String) : IO Unit := do
       match cached with
       | .some (.mk st ctext from ro) => do
         cacheHitMsg o cKey from ro;
-        runText o cKey ctext extra
+        runCachedText o cKey ctext extra (graphTab g)
       | .none => do
         plan ← planOf o g;
         runPrepared o .true plan cKey (runGraph o.trustNative o.trustSmt g) extra
@@ -3574,7 +3971,8 @@ def parseThen (k : Kind) (args : List String) : IO Unit := do
     | .err msg => match strEq msg "no FILE" with
       | .true => usageError (String.append "unknown command: " (kindName k))
       | .false => usageError msg
-    | .ok o file extra => do
+    | .ok o0 file extra => do
+      o ← resolveRt o0;
       -- (`--cache-prune`: before the command, so this process has not read what it deletes)
       pruneMaybe o;
       match k with
@@ -3601,7 +3999,7 @@ def parseThen (k : Kind) (args : List String) : IO Unit := do
 
 def takesValueFlag (a : String) : Bool :=
   elemStr a ["-I", "--include", "-o", "--cache", "--cache-ro", "--cache-prune",
-    "--cache-verify", "--target", "--split", "--set-option", "--cc", "--llc",
+    "--cache-verify", "--target", "--split", "--build-dir", "--set-option", "--cc", "--llc",
     "--rt", "--cflags", "--ldflags", "--width"]
 
 def knownTopFlag (a : String) : Bool :=

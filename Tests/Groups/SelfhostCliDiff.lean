@@ -361,7 +361,8 @@ def cliDiffDriverHelp : String :=
   "  --cache-verify off|warn|strict (check an entry against its output manifest;\n" ++
   "  strict: only manifested entries), --target c|llvm|js (LLVM is a first slice, C5:\n" ++
   "  a closed `main : Nat` lowered to the host's IR; `--llvm` is its alias;\n" ++
-  "  --wasm/--split are the host's and are refused),\n" ++
+  "  --wasm/--split are the host's and are refused; --build-dir DIR writes the\n" ++
+  "  per-module C tree (with modules.d) there, or in <out>.split by default),\n" ++
   "  -v (cache hits and misses), --types (each declaration's type),\n" ++
   "  --key (A14) print the module graph's cache key instead of the output lines,\n" ++
   "  --trust-native (27a: `def X : a = b := native_refl` is decided by running a and\n" ++

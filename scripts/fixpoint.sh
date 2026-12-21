@@ -257,10 +257,10 @@ if [ "$compare_only" = 0 ]; then
   done_
 
   step "stage 1 compiles the toolchain (self1.c)"
-  # (`build`, not the one-shot mode: the one-shot mode takes no `-I` roots, and the
-  # toolchain is a module graph now; `build` writes the C to `-o`)
-  run_step "stage 1 compiles the toolchain (self1.c)" "$out/run" /dev/null \
-    "$out/compiler" build input.wiz -o "$out/self1.c" -I "$out/toolchain" "${mode[@]}"
+  # (the fixpoint uses the one-shot monolithic-C mode with the toolchain as `-I`; the
+  # normal `build`/`run` commands emit one C unit per Wiz module now)
+  run_step "stage 1 compiles the toolchain (self1.c)" "$out/run" "$out/self1.c" \
+    "$out/compiler" -I "$out/toolchain" "${mode[@]}"
   done_
 
   k=2
@@ -279,8 +279,8 @@ if [ "$compare_only" = 0 ]; then
     done_
 
     step "stage $k compiles the toolchain (self$k.c)"
-    run_step "stage $k compiles the toolchain (self$k.c)" "$out/run" /dev/null \
-      "$out/stage$k" build input.wiz -o "$out/self$k.c" -I "$out/toolchain" "${mode[@]}"
+    run_step "stage $k compiles the toolchain (self$k.c)" "$out/run" "$out/self$k.c" \
+      "$out/stage$k" -I "$out/toolchain" "${mode[@]}"
     done_
     k=$((k + 1))
   done

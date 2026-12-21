@@ -3735,9 +3735,9 @@ def lspAddCommand (gs : Globals) (stx : Syntax) (tyT : Tm) (es : ES) : Globals :
 -- the command, so `Globals.ind`/`Globals.class` classify a type (CompletionItemKind 7)
 -- before the type's shape classifies a function (3) or a plain value (6).
 def Global.name : Global → String
-  | .mk n _ _ _ _ _ _ => n
+  | .mk n _ _ _ _ _ _ _ => n
 def Global.ty : Global → Tm
-  | .mk _ _ ty _ _ _ _ => ty
+  | .mk _ _ ty _ _ _ _ _ => ty
 def declKind (gs : Globals) (n : String) (ty : Tm) : Nat :=
   match Globals.ind gs n with
   | .some _ => 7
@@ -3787,8 +3787,8 @@ partial def recordDeclsGo (gs : Globals) (input : Std.Array Nat) (sp : Option Sp
     (all : Std.Array Global) (i : Nat) : Globals :=
   match Nat.lt i (Std.Array.size all) with
   | .false => gs
-  | .true => match Std.Array.getD all i (.mk "?" .nil .star .star .star .nil .nil) with
-    | .mk n _ ty _ _ _ _ =>
+  | .true => match Std.Array.getD all i (.mk "?" .nil .star .star .star .nil .nil "") with
+    | .mk n _ ty _ _ _ _ _ =>
       let base := privBase n;
       match declSpanFor input sp base with
         | .none => recordDeclsGo gs input sp all (i + 1)
@@ -3917,7 +3917,7 @@ def matchDefCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 1 with
                           | .bad m => errStep gs m
                           | .good fn => .mk (withTraces (String.append f (String.append " : " (show .nil 0 tyT))) esT)
                               (Globals.add gs (.mk f us tyT fn (inlineTm gs fn) (declParamMask stx)
-                                (declParamNames stx)))
+                                (declParamNames stx) ""))
     | _ => errStep gs "a definition needs a type"
   | _ => errStep gs "a definition needs a name"
 

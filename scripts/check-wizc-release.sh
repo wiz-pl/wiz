@@ -13,7 +13,7 @@
 #
 #   1. the seed pin (R2): scripts/wizc-seed.json holds the sha256 of the assembled
 #      `self.wiz`, the seed's `seed.c` (C*), and the checked-in chain inputs
-#      (`selfhost/Tables.wiz`, `selfhost/rt.c`). A mismatch prints the file and both
+#      (`selfhost/Tables.wiz`, `selfhost/rt.c`, `selfhost/rt.h`). A mismatch prints the file and both
 #      hashes; a reviewed update is `--write-pin --seed DIR`.
 #   2. the behaviour (R1): extract the packed tarball, run its `bin/wizc` on a frozen
 #      program with a known stdout, compile the C it prints with that same runtime, run
@@ -134,7 +134,7 @@ write_pin() {
       printf '%s    {"path": "%s", "from": "seed", "sha256": "%s"}' "$sep" "$f" "$got"
       sep=$',\n'
     done
-    for f in selfhost/Tables.wiz selfhost/rt.c Wiz/Selfhost.lean Wiz/Version.lean; do
+    for f in selfhost/Tables.wiz selfhost/rt.c selfhost/rt.h Wiz/Selfhost.lean Wiz/Version.lean; do
       [ -f "$root/$f" ] || { rm -f "$tmp"; die "missing $f"; }
       got=$(sha256sum "$root/$f" | cut -d' ' -f1)
       printf '%s    {"path": "%s", "from": "checkout", "sha256": "%s"}' "$sep" "$f" "$got"
@@ -236,6 +236,7 @@ self_test() {
   trap "rm -rf '$d'" RETURN
   mkdir -p "$d/repo/selfhost" "$d/repo/scripts" "$d/seed" "$d/tar/wizc-test/bin" "$d/tar/wizc-blind/bin"
   : > "$d/repo/selfhost/rt.c"
+  : > "$d/repo/selfhost/rt.h"
   : > "$d/repo/selfhost/Tables.wiz"
   printf 'self.wiz bytes\n' > "$d/seed/self.wiz"
   printf 'seed.c bytes\n' > "$d/seed/seed.c"
@@ -290,7 +291,8 @@ EOF
     printf '{"path": "self.wiz", "from": "seed", "sha256": "%s"},' "$(sha256sum "$d/seed/self.wiz" | cut -d' ' -f1)"
     printf '{"path": "seed.c", "from": "seed", "sha256": "%s"},' "$(sha256sum "$d/seed/seed.c" | cut -d' ' -f1)"
     printf '{"path": "selfhost/Tables.wiz", "from": "checkout", "sha256": "%s"},' "$(sha256sum "$d/repo/selfhost/Tables.wiz" | cut -d' ' -f1)"
-    printf '{"path": "selfhost/rt.c", "from": "checkout", "sha256": "%s"}]}\n' "$(sha256sum "$d/repo/selfhost/rt.c" | cut -d' ' -f1)"
+    printf '{"path": "selfhost/rt.c", "from": "checkout", "sha256": "%s"},' "$(sha256sum "$d/repo/selfhost/rt.c" | cut -d' ' -f1)"
+    printf '{"path": "selfhost/rt.h", "from": "checkout", "sha256": "%s"}]}\n' "$(sha256sum "$d/repo/selfhost/rt.h" | cut -d' ' -f1)"
   } > "$p"
 
   run() { # WANT NAME ARGS...

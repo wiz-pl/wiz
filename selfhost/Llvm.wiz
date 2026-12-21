@@ -395,8 +395,8 @@ def irAnyLink : List Foreign → Bool
 -- from a `Nat` value (the `C`-shaped `IO` action is an application, not a λ).
 partial def mainTypeGo (all : Std.Array Global) (i : Nat) : Option Tm :=
   match Nat.lt i (Std.Array.size all) with
-  | .true => match Std.Array.getD all i (.mk "?" .nil .star .star .star .nil .nil) with
-    | .mk n _ ty _ _ _ _ => match strEq n "main" with
+  | .true => match Std.Array.getD all i (.mk "?" .nil .star .star .star .nil .nil "") with
+    | .mk n _ ty _ _ _ _ _ => match strEq n "main" with
       | .true => .some ty
       | .false => mainTypeGo all (Nat.succ i)
   | .false => .none

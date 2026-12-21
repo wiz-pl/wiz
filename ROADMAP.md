@@ -280,6 +280,50 @@ text. Growing it to the full kernel, with differential tests, is next.
   (registration, tabled resolution, defaults, priorities) into one implementation
   written in Wiz against the `HostM` primitive interface, so the Lean host and the
   self-hosted frontend share it instead of maintaining two implementations.
+* **One shared C runtime (`runtime/wiz_rt.c`) for both compilers.** Today the
+  Lean-hosted toolchain pastes `runtime/wiz_rt.h` + `runtime/rt_*.inc` (assembled by
+  `runtime/WizRuntime.lean`) into every generated C program, while the self-hosted
+  toolchain builds `selfhost/rt.h` + `selfhost/rt.c` as a support unit. They already
+  share `rt_num.inc`, `rt_apply.inc`, `rt_ryu.inc`, `rt_str.inc`, `rt_array.inc`,
+  `rt_map.inc`, `rt_bytes.inc` and `rt_sys.inc`, and the value header and object
+  layouts agree (`WIZ_TAG_*`, scalar boxing, 62-bit small `Nat` + GMP). Unify the
+  remaining halves in one runtime C file/header compiled once and linked by both,
+  taking the better side of each difference:
+  * **Packaging / build:** keep the host's subsystem split (`.inc` areas, one source of
+    truth) and the self-hosted backend's compiled support-unit model (`WIZ_API`
+    exports, generated module units include the header and link one runtime object)
+    instead of pasting the runtime text into every program or maintaining two copies.
+  * **Allocation:** keep the self-hosted runtime's per-thread 16-byte size-class free
+    lists carved from 1 MiB blocks (measured faster in the compiler) for fixed small
+    objects, with the host's `malloc`/`realloc` path for growable `Str`/`Array` cells;
+    combine with the host's env-gated diagnostics (`WIZ_LEAKS`/`WIZ_WATCH`) and
+    clean-stop recovery boundary (`wiz_stop_run`).
+  * **Counts / threads:** keep the host's `WIZ_RC` macros (plain arithmetic on owned
+    `rc > 0`, atomics only when shared `rc < 0`; `WIZ_NO_THREADS` one-thread build;
+    `WIZ_RC_ATOMIC` debug switch) and full `rt_con.inc` thread/task/channel/MVar/lock
+    runtime over the self-hosted `inc`/`dec` that always load atomically and its
+    partial thread implementation.
+  * **Constructors / tags:** keep the host's flat constructors (object tag is the
+    constructor index, fields inline, nullary as scalars) over the self-hosted payload
+    encoding (`[tag, [f0, …]]` nested pairs matched with `tagof(fld(x, 0))`), and
+    retire the payload encoding in the self-hosted emitters (`C.wiz`/`BackendC.wiz`).
+    Put `T_HYP = 0xFFFF000C` (lazy `ind`
+    hypotheses) in the shared header only as a self-hosted extension until those
+    suspensions move to compiled/shared code.
+  * **ABI / leaf surface:** keep the host's `wiz_*` ABI and complete data structures
+    (`Bytes`/`Array`/`Str`/maps, `WordArray`/`WordMap`/`Intern`, storage/`Sys`) over
+    the self-hosted `rt_*` marshalling shims and frontend-only subset; migrate the
+    self-hosted emitter to `wiz_*` plus thin inline wrappers, then move leaves into
+    shared `lib/Runtime/*.wiz` over the C primitives (`wiz-notes/runtime-in-wiz.md`).
+    Keep the self-hosted reuse tokens (`reset`/`reuseobj`) as backend-requested
+    primitives in the shared runtime, and the host's storage engine optional (not
+    linked into the compiler).
+  * **Entry / stack / exit:** keep the host's in-process big-stack main thread
+    (`WIZ_STACK_MB`, no re-exec) over `rt_start`'s 8 GiB `RLIMIT_STACK` re-exec; use
+    one leak exit code (4, keeping usage errors distinct at 2) and merge
+    `WIZ_STATS`/`WIZ_LEAKS`/`WIZ_WATCH` diagnostic builds.
+  Acceptance: both toolchains emit C against the same header and link the same runtime
+  object; differential tests run both binaries; the fixpoint check compares output.
 
 ## Stretch: cubical type theory
 

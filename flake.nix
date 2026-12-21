@@ -1501,7 +1501,7 @@ EOF
             inherit (unwrapped) version;
             src = fs.toSource {
               root = ./.;
-              fileset = fs.unions [ ./selfhost ./lib ];
+              fileset = fs.unions [ ./selfhost ./lib ./runtime ];
             };
             nativeBuildInputs = [ wizPkg testsPkg ];
             buildInputs = [ pkgs.gmp pkgs.boehmgc ];
@@ -1552,6 +1552,10 @@ EOF
               # files its prewarm writes.
               mkdir -p $out/share/wiz
               cp -R selfhost $out/share/wiz/selfhost
+              # `selfhost/rt.c` includes `../runtime/rt_*.inc`; install the shared C
+              # runtime beside `selfhost/`, as the checkout has it.
+              mkdir -p $out/share/wiz/runtime
+              cp -R runtime/. $out/share/wiz/runtime/
               # The identity the harness checks for an override (`<exe>.selfhost-id` must
               # equal `tests --selfhost-identity <name>` for this tree): a property of the
               # artifact, so a store path from CI is accepted and a stale /tmp binary is
@@ -1560,7 +1564,7 @@ EOF
               chmod 444 $out/bin/${name}.selfhost-id
               runHook postInstall
             '';
-            passthru.subset = "selfhost/ + lib/ (the composed program and its prelude)";
+            passthru.subset = "selfhost/ + lib/ + runtime/ (the composed program, its prelude and its C runtime)";
             meta = {
               description = "The self-hosted ${name} of the Wiz frontend (Wiz.Selfhost, as a store path)";
               platforms = systems;
@@ -1614,7 +1618,7 @@ EOF
           bootstrapChain = import ./nix/bootstrap-chain.nix {
             inherit pkgs lib;
             hostWiz = wiz;
-            selfhostSrc = fs.toSource { root = ./.; fileset = ./selfhost; };
+            selfhostSrc = fs.toSource { root = ./.; fileset = fs.unions [ ./selfhost ./runtime ]; };
             inherit (unwrapped) version;
           };
         in {

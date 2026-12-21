@@ -408,7 +408,7 @@ def addCtors (T : String) (us : List String) (lv : Lvl) (ps : List String) (pts 
         | .err _ => .err
         | .ok _ _ => match addCtors T us lv ps pts nidx I Tc TcI k strct (liftTail lifts) (Globals.add gs (.mk (String.append (String.append T ".") (ctorName c)) us ty v v
           (List.append (impls np) (fieldKinds (ctorFields c)))
-          (List.append ps (fieldNames cfs)))) (i + 1) cs with
+          (List.append ps (fieldNames cfs)) "")) (i + 1) cs with
         | .ok gs' rest => .ok gs' (.cons (.mk (ctorName c) fs (match ics with
           | .tcons ic _ => ic
           | .tnil => .star) (match strct with
@@ -685,7 +685,7 @@ def inductiveCmdL (gs : Globals) (stx0 : Syntax) (seal : Option Tm) : Step := ma
                 -- (stage 21n: a private declaration's kernel name, in the terms it is
                 -- built into)
                 let Tn := Globals.declName gs T;
-                let gs1 := Globals.add gs (.mk T us ty val valI .nil .nil);
+                let gs1 := Globals.add gs (.mk T us ty val valI .nil .nil "");
                 let Tc : Tm := .const Tn us (lvlArgs us) val ty;
                 -- (U2b) which fields the description lifted
                 let lifts := descLiftsAll (mkD ds);

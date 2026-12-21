@@ -16,7 +16,7 @@ record is [stages 12–21](stages/12-towards-selfhosting.md) and
 | `selfhost/Kernel.wiz` | the kernel: terms, definitions, conversion, typing (`docs/stages/14-selfhost-kernel.md`) |
 | `selfhost/Check.wiz` | the checking entry points the driver and the tests use |
 | `selfhost/Backend.wiz` | erasure to the backend's `ETm` and C generation (`docs/stages/21-bootstrap.md`, 21a–b) |
-| `selfhost/rt.c` | the C runtime: tagged words, objects, the collector, native operations |
+| `selfhost/rt.c`, `selfhost/rt.h` | the C runtime: tagged words, objects, the collector, native operations, and the header the per-module C units share |
 | `selfhost/Cli.wiz`, `Main.wiz` | the driver (`check`, `build`, `run`, `eval`, `version`) and its entry point |
 | `selfhost/CGlue.wiz`, `CParse.wiz` | C header/FFI support for the self-hosted path |
 | `selfhost/Cof.wiz` | the interval/cofibration solver for the cubical fragment (Cub-F1): a **standalone module** (`import Prelude`), checked on its own and not reachable from `selfhost/Main.wiz` until that fragment is wired |
@@ -37,7 +37,13 @@ toolchain flags and the backend flags (`selfhost/Cli.wiz`). Its diagnostics are 
 per error (`file:line:col: severity: message [code]`), using the Lean frontend's error
 code where the message names the same mistake (`selfhost/Cli.wiz`).
 
-`run`/`eval` compile with the C toolchain and then run the program with its own words.
+`build` writes one C translation unit per Wiz module (root `Main` is `core`), a shared
+`wiz_split.h`, a support unit (the runtime, foreign glue, exports and `main`) and Make
+syntax `modules.d`, in `<out>.split/` or `--build-dir DIR`, and compiles the units to
+objects in dependency order (module units first, the support unit last); `OUT` holds the
+support C. `run`/`eval` compile and link those units with the C toolchain and then run
+the program with its own words. The one-shot mode (`input.wiz` to standard output, with
+`-I` roots) remains the monolithic-C path the bootstrap fixpoint and seed use.
 `--cc PATH` and `--llc PATH` are **one executable each**, not a command line (use a
 wrapper script to add arguments), `--rt DIR` is the directory holding `rt.c`, and
 `--cflags`/`--ldflags` are whitespace-separated word lists, as the Lean-hosted `wiz`

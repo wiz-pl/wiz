@@ -50,9 +50,10 @@ inductive ETms where
   | cons (t : ETm) (rest : ETms)
 end
 
--- an erased definition: its name and body (`Erased.lean`'s `ErasedDef`)
+-- an erased definition: its name, body (`Erased.lean`'s `ErasedDef`), and the Wiz module
+-- its declaration belongs to (the per-module C unit it is emitted in)
 inductive Erased where
-  | mk (name : String) (e : ETm)
+  | mk (name : String) (e : ETm) (modName : String)
 
 -- the shared term helpers every backend and the driver use: an application's head and
 -- arguments, a definition's λ-chain (its arity), and the `ETms` ↔ `List ETm` conversions
@@ -234,10 +235,10 @@ inductive LiftR where
 inductive LiftRE where
   | mk (es : ETms) (k : Nat) (ds : List Erased)
 mutual
-def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
+def liftGo (owner : String) (k : Nat) (ds : List Erased) (m : String) : ETm → LiftR
   | .lam body =>
     -- (the body first, so a nested `λ` inside it is already lifted and `etmFV` sees no `λ`s)
-    match liftGo (owner +++ "_b") k ds body with
+    match liftGo (owner +++ "_b") k ds m body with
     | .mk b k1 ds1 =>
       -- (`etmFV` of the `lam` already drops its own binder and renumbers the rest: the
       -- captures are indices into the scope the closure is built in)
@@ -247,27 +248,27 @@ def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
       match etmSubst n caps 0 b with
       | .none => .mk (.lam b) k1 ds1
       | .some b2 => .mk (eapps (.glob nm) (liftArgs caps)) (Nat.add k1 1)
-          (.cons (.mk nm (addLams (Nat.add n 1) b2)) ds1)
-  | .app f a => match liftGo owner k ds f with
-    | .mk f1 k1 ds1 => match liftGo owner k1 ds1 a with
+          (.cons (.mk nm (addLams (Nat.add n 1) b2) m) ds1)
+  | .app f a => match liftGo owner k ds m f with
+    | .mk f1 k1 ds1 => match liftGo owner k1 ds1 m a with
       | .mk a1 k2 ds2 => .mk (.app f1 a1) k2 ds2
-  | .letE v b => match liftGo owner k ds v with
-    | .mk v1 k1 ds1 => match liftGo owner k1 ds1 b with
+  | .letE v b => match liftGo owner k ds m v with
+    | .mk v1 k1 ds1 => match liftGo owner k1 ds1 m b with
       | .mk b1 k2 ds2 => .mk (.letE v1 b1) k2 ds2
-  | .obj tag fs => match liftGoEs owner k ds fs with
+  | .obj tag fs => match liftGoEs owner k ds m fs with
     | .mk fs1 k1 ds1 => .mk (.obj tag fs1) k1 ds1
-  | .proj i t => match liftGo owner k ds t with
+  | .proj i t => match liftGo owner k ds m t with
     | .mk t1 k1 ds1 => .mk (.proj i t1) k1 ds1
-  | .case sc brs => match liftGo owner k ds sc with
-    | .mk sc1 k1 ds1 => match liftGoEs owner k1 ds1 brs with
+  | .case sc brs => match liftGo owner k ds m sc with
+    | .mk sc1 k1 ds1 => match liftGoEs owner k1 ds1 m brs with
       | .mk brs1 k2 ds2 => .mk (.case sc1 brs1) k2 ds2
-  | .prim op as => match liftGoEs owner k ds as with
+  | .prim op as => match liftGoEs owner k ds m as with
     | .mk as1 k1 ds1 => .mk (.prim op as1) k1 ds1
   | e => .mk e k ds
-def liftGoEs (owner : String) (k : Nat) (ds : List Erased) : ETms → LiftRE
+def liftGoEs (owner : String) (k : Nat) (ds : List Erased) (m : String) : ETms → LiftRE
   | .nil => .mk .nil k ds
-  | .cons e rest => match liftGo owner k ds e with
-    | .mk e1 k1 ds1 => match liftGoEs owner k1 ds1 rest with
+  | .cons e rest => match liftGo owner k ds m e with
+    | .mk e1 k1 ds1 => match liftGoEs owner k1 ds1 m rest with
       | .mk rest1 k2 ds2 => .mk (.cons e1 rest1) k2 ds2
 end
 
@@ -279,10 +280,10 @@ end
 -- from their `glob`s, so `lowerReachGo` finds them)
 partial def liftAllGo : List Erased → List Erased → Nat → List Erased
   | .nil, acc, _ => acc
-  | .cons (.mk n e) rest, acc, k =>
+  | .cons (.mk n e m) rest, acc, k =>
     let d := lamsOf e;
-    match liftGo n k .nil (underLams d e) with
-    | .mk e1 k1 ds1 => liftAllGo rest (List.append acc (.cons (.mk n (addLams d e1)) ds1)) k1
+    match liftGo n k .nil m (underLams d e) with
+    | .mk e1 k1 ds1 => liftAllGo rest (List.append acc (.cons (.mk n (addLams d e1) m) ds1)) k1
 def liftAll (es : List Erased) : List Erased := liftAllGo es .nil 0
 
 -- ## Dictionary inlining (stage 22i: the host's `dict?`, `Wiz/Compiler/Inline.lean`)
@@ -620,7 +621,7 @@ end
 -- the definitions the pass may substitute (small, and only selecting)
 def knownBodies : List Erased → Bodies
   | .nil => Std.StrMap.empty
-  | .cons (.mk n e) rest =>
+  | .cons (.mk n e _) rest =>
     let m := knownBodies rest;
     match selTerm e with
     | .true => match Nat.le (eNodes e) 48 with
@@ -629,10 +630,10 @@ def knownBodies : List Erased → Bodies
     | .false => m
 def inlBodies (bs : Bodies) : List Erased → List Erased
   | .nil => .nil
-  | .cons (.mk n e) rest =>
+  | .cons (.mk n e modName) rest =>
     -- (a definition is not inlined into itself: `fuel` alone would copy it 8 deep)
     let m := Std.StrMap.insert bs (Std.Str.ofString n) .none;
-    .cons (.mk n (eInl m .nil 8 e)) (inlBodies bs rest)
+    .cons (.mk n (eInl m .nil 8 e) modName) (inlBodies bs rest)
 def inlineDicts (es : List Erased) : List Erased := inlBodies (knownBodies es) es
 
 def etms1 (a : ETm) : ETms := .cons a .nil
@@ -1346,22 +1347,22 @@ partial def eraseGlobals (sl unbox : Bool) (ffi : List Foreign) (all : Std.Array
   -- (stage 22i: the dictionaries of class instances inlined away, before λ-lifting;
   -- every backend takes its program from here)
   | .zero => .ok (inlineDicts acc)
-  | .succ k => match Std.Array.getD all k (.mk "?" .nil .star .star .star .nil .nil) with
-    | .mk n _ ty v _ _ _ => match Bool.or (elemStr n seen) (isNative n) with
+  | .succ k => match Std.Array.getD all k (.mk "?" .nil .star .star .star .nil .nil "") with
+    | .mk n _ ty v _ _ _ m => match Bool.or (elemStr n seen) (isNative n) with
       | .true => eraseGlobals sl unbox ffi all seen acc k
       -- (an implemented definition's code is its implementation's)
       | .false => match implOf n ffi with
-      | .some g => eraseGlobals sl unbox ffi all (.cons n seen) (.cons (.mk n (.glob g)) acc) k
+      | .some g => eraseGlobals sl unbox ffi all (.cons n seen) (.cons (.mk n (.glob g) m) acc) k
       | .none => match v with
         | .axiomC _ _ => eraseGlobals sl unbox ffi all (.cons n seen) acc k
         | _ => match eraseCheck ffi (TCtx.mk .nil .nil 0 .false 0 .false .false .none unbox) v (eval .nil ty) with
-          | .err m => .err (n +++ ": " +++ m)
+          | .err e => .err (n +++ ": " +++ e)
           | .ok e =>
             let e' := match sl with
               | .true => markLets e
               | .false => lazyLets .false e;
-            eraseGlobals sl unbox ffi all (.cons n seen) (.cons (.mk n e') acc) k
+            eraseGlobals sl unbox ffi all (.cons n seen) (.cons (.mk n e' m) acc) k
 def arities : Std.StrMap Nat → List Erased → Std.StrMap Nat
   | ar, .nil => ar
-  | ar, .cons (.mk n e) rest => arities (Std.StrMap.insert ar (Std.Str.ofString n) (lamsOf e)) rest
+  | ar, .cons (.mk n e _) rest => arities (Std.StrMap.insert ar (Std.Str.ofString n) (lamsOf e)) rest
 end

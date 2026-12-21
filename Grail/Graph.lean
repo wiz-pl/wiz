@@ -481,7 +481,15 @@ def Runner.prep (r : Runner) (update : Bool) (results : TestResults) (n : Node)
   | .stage2 =>
     let self1 := (d 0).out / "self1.c"
     let rt ← IO.FS.readFile (r.ctx.dir / "selfhost" / "rt.c")
-    let key := mixHash (hash "stage2 -O2") (hash (toString [← IO.FS.readFile self1, rt, tc.cc,
+    let rtH ← IO.FS.readFile (r.ctx.dir / "selfhost" / "rt.h")
+    let rtDir0 := r.ctx.dir / "runtime"
+    let entries ← rtDir0.readDir
+    let incs := entries.toList.mergeSort (fun a b => a.fileName < b.fileName)
+    let mut rtIncs := ""
+    for e in incs do
+      if e.fileName.endsWith ".inc" then
+        rtIncs := rtIncs ++ (← IO.FS.readFile e.path)
+    let key := mixHash (hash "stage2 -O2") (hash (toString [← IO.FS.readFile self1, rt, rtH, rtIncs, tc.cc,
       " ".intercalate tc.gcCflags, " ".intercalate tc.gcLdflags]))
     let rtDir ← IO.FS.realPath (r.ctx.dir / "selfhost")
     pure (.job {

@@ -1316,7 +1316,7 @@ inductive Code where
   | mk (protos defs : List Doc) (st : CG)
 def genCode : CG → List Doc → List Doc → List Erased → Code
   | st, protos, defs, .nil => .mk protos defs st
-  | st, protos, defs, .cons (.mk n e) rest =>
+  | st, protos, defs, .cons (.mk n e m) rest =>
     let g := mangle n;
     let k := lamsOf e;
     match k with
@@ -1819,7 +1819,7 @@ partial def etmsGlobNames : ETms → List String → List String
 end
 partial def globNamesAll : List Erased → List String
   | .nil => .nil
-  | .cons (.mk _ e) rest => etmGlobNames e (globNamesAll rest)
+  | .cons (.mk _ e _) rest => etmGlobNames e (globNamesAll rest)
 partial def usedFFI (names : List String) : List Foreign → List Foreign
   | .nil => .nil
   | .cons f rest => match f with
@@ -1872,11 +1872,11 @@ def pushEs (ts : ETms) : ETms := match ts with
 end
 def pushGlobals : List Erased → List Erased
   | .nil => .nil
-  | .cons (.mk n e) rest => .cons (.mk n (pushE e)) (pushGlobals rest)
+  | .cons (.mk n e m) rest => .cons (.mk n (pushE e) m) (pushGlobals rest)
 -- (the marked `let`s decided by their demands, `placeLet`)
 def decideGlobals : List Erased → List Erased
   | .nil => .nil
-  | .cons (.mk n e) rest => .cons (.mk n (decideLets 0 e)) (decideGlobals rest)
+  | .cons (.mk n e m) rest => .cons (.mk n (decideLets 0 e) m) (decideGlobals rest)
 -- (stage 21s) the C `main`, unless the program is a library (`--lib`, `--no-main`)
 def mainDocs (lib : Bool) (m : String) : List Doc := match lib with
   | .true => .nil
@@ -1921,7 +1921,7 @@ def isNulE : ETm → Bool
   | _ => .false
 def consMap : Std.StrMap ETm → List Erased → Std.StrMap ETm
   | m, .nil => m
-  | m, .cons (.mk n e) rest => match lamsOf e with
+  | m, .cons (.mk n e _) rest => match lamsOf e with
     -- (a constant constructor: when it is a static object)
     | .zero => match isNulE e with
       | .true => consMap (Std.StrMap.insert m (Std.Str.ofString n) e) rest
@@ -1960,7 +1960,7 @@ def caseShaped (k : Nat) (b : ETm) : Bool := match b with
   | _ => .false
 def caseMap : Std.StrMap ETm → List Erased → Std.StrMap ETm
   | m, .nil => m
-  | m, .cons (.mk n e) rest => match lamsOf e with
+  | m, .cons (.mk n e _) rest => match lamsOf e with
     | .zero => caseMap m rest
     | .succ _ => match caseShaped (lamsOf e) (underLams (lamsOf e) e) with
       | .true => caseMap (Std.StrMap.insert m (Std.Str.ofString n) (.prim "lazyInl" (etms1 e))) rest
@@ -2027,7 +2027,7 @@ def inlL (m : Std.StrMap ETm) (ts : List ETm) : List ETm := match ts with
 end
 def inlGlobals (m : Std.StrMap ETm) : List Erased → List Erased
   | .nil => .nil
-  | .cons (.mk n e) rest => .cons (.mk n (inlE m e)) (inlGlobals m rest)
+  | .cons (.mk n e modName) rest => .cons (.mk n (inlE m e) modName) (inlGlobals m rest)
 
 -- **Borrowed parameters** (as in Lean): a parameter of a global function that its body
 -- only reads (projections, a `case`'s tag, borrowed arguments of direct calls) is
@@ -2123,7 +2123,7 @@ inductive SigR where
   | mk (sigs : Std.StrMap (List Bool)) (borrowed : Nat)
 def sigsInit : Std.StrMap (List Bool) → List Erased → Std.StrMap (List Bool)
   | m, .nil => m
-  | m, .cons (.mk n e) rest => sigsInit (Std.StrMap.insert m (Std.Str.ofString n) (allTrue (lamsOf e))) rest
+  | m, .cons (.mk n e _) rest => sigsInit (Std.StrMap.insert m (Std.Str.ofString n) (allTrue (lamsOf e))) rest
 -- **Tail calls kept** (as Lean's `preserveTailCall`): a function calling itself in tail
 -- position with a borrowed parameter given something it would release after the call
 -- (a variable it owns, or a temporary) makes that parameter owned, so that nothing
@@ -2171,7 +2171,7 @@ def ownAt : List Bool → Nat → List Nat → List Bool
 -- one round: every function's parameters, from the current signatures
 def sigsRound (old : Std.StrMap (List Bool)) : Std.StrMap (List Bool) → Nat → List Erased → SigR
   | m, c, .nil => .mk m c
-  | m, c, .cons (.mk n e) rest =>
+  | m, c, .cons (.mk n e _) rest =>
     let k := lamsOf e;
     let sig0 := borSig (consumed old k (underLams k e) .nil) 0 k;
     let sig := ownAt sig0 0 (tailOwned sig0 n k k (underLams k e) .nil);
@@ -2370,13 +2370,13 @@ def indvEs (ts : ETms) : ETms := match ts with
 end
 def indvGlobals : List Erased → List Erased
   | .nil => .nil
-  | .cons (.mk n e) rest => .cons (.mk n (indvE e)) (indvGlobals rest)
+  | .cons (.mk n e m) rest => .cons (.mk n (indvE e) m) (indvGlobals rest)
 
 -- the same under reference counting: a constant global is built by `init_g` and kept
 -- (a root, released at exit); `get_g()` returns a new reference
 def genCodeRC (sigs : Std.StrMap (List Bool)) : CG → List Doc → List Doc → List Erased → Code
   | st, protos, defs, .nil => .mk protos defs st
-  | st, protos, defs, .cons (.mk n e) rest =>
+  | st, protos, defs, .cons (.mk n e m) rest =>
     let g := mangle n;
     let k := lamsOf e;
     match k with
@@ -2414,6 +2414,113 @@ def genProgramRC (lib : Bool) (borrow unbox : Bool) (gs : Globals) : List Doc :=
           List.append (linkDocs (List.reverseOf ffi .nil)) (.cons (.t "#define WIZ_RC 1") (.cons (.t "#include \"rt.c\"") (List.append (ffiDocs .true unbox (usedFFI (globNamesAll es) ffi)) (List.append protos
             (List.append (List.reverseOf fns .nil) (List.append defs (List.append (exportDocs .true (List.reverseOf ffi .nil))
               (mainDocs lib "int main(int argc, char **argv) { (void)argc; rt_start(argv); dec(ap(get_main(), BOX(0))); rt_finish(); return 0; }"))))))))
+
+-- ------------------------------------------------------------------------------------
+-- Per-module C output (the self-hosted counterpart of the host's module build): one C
+-- unit per Wiz module, a shared header (`wiz_split.h`), and a support unit (the runtime,
+-- foreign glue, exports and `main`). Each erased declaration carries its module, so the
+-- generated functions stay grouped by the module that declared them (lifted lambdas
+-- belong to their owner's module).
+
+inductive CFns where
+  | mk (fns : List Doc) (st : CG)
+def CG.drainFns (st : CG) : CFns := match st with
+  | .mk fns n ar p pe => .mk fns (.mk .nil n ar p pe)
+
+inductive CM where
+  | mk (modName : String) (fns : List Doc) (defs : List Doc)
+
+def cmAdd (mods : List CM) (m : String) (newFns : List Doc) (newDefs : List Doc) : List CM :=
+  match mods with
+  | .nil => .cons (.mk m newFns (List.reverseOf newDefs .nil)) .nil
+  | .cons (.mk n fs ds) rest => match strEq n m with
+    | .true => .cons (.mk n (List.append newFns fs) (List.append (List.reverseOf newDefs .nil) ds)) rest
+    | .false => .cons (.mk n fs ds) (cmAdd rest m newFns newDefs)
+
+def cmFlatten : List CM → List (String × List Doc)
+  | .nil => .nil
+  | .cons (.mk n fs ds) rest =>
+    .cons (n, List.append (List.reverseOf fs .nil) (List.reverseOf ds .nil)) (cmFlatten rest)
+
+inductive SplitCode where
+  | mk (protos : List Doc) (mods : List CM) (st : CG)
+
+def genCodeRCSplit (sigs : Std.StrMap (List Bool)) : CG → List Doc → List CM → List Erased → SplitCode
+  | st, protos, mods, .nil => .mk protos mods st
+  | st, protos, mods, .cons (.mk n e m) rest =>
+    let g := mangle n;
+    let k := lamsOf e;
+    match k with
+    | .zero => match rcHead (.mk .nil sigs .nil) st .nil 0 .nil .nil e with
+      | .mk code atom _ st1 => match CG.drainFns st1 with
+        | .mk fns st2 =>
+          let ddoc : Doc := .t ("static V g_" +++ g +++ "; static V init_" +++ g +++ "(void) { ") ⧺ code ⧺
+            .t "return " ⧺ atom ⧺ .t ("; } V get_" +++ g +++ "(void) { return rt_caf(&g_" +++ g +++ ", init_" +++ g +++ "); }");
+          let proto : Doc := .t ("V get_" +++ g +++ "(void);");
+          genCodeRCSplit sigs st2 (.cons proto protos) (cmAdd mods m fns (.cons ddoc .nil)) rest
+    | .succ _ =>
+      let names := paramNames k k;
+      let sig := match Std.StrMap.findD sigs (Std.Str.ofString n) .nil with
+        | .nil => allFalse k
+        | sg => sg;
+      match rcHead (.mk (borLevels 0 sig) sigs .nil) st names k .nil .nil (markSelf n k sig (borLevels 0 sig) k (underLams k e)) with
+      | .mk code atom live st1 =>
+        let ps := paramDecls 0 k;
+        match CG.drainFns st1 with
+        | .mk fns st2 =>
+          let ddoc : Doc := .t ("V d_" +++ g +++ "(" +++ ps +++ ") { top_: ; ") ⧺ entryDrops names k live (ownedIdx k 0 sig) ⧺ code ⧺ .t "return " ⧺ atom ⧺ .t "; }";
+          let wdoc : Doc := .t ("static V w_" +++ g +++ "(V *a) { V r = d_" +++ g +++ "(" +++ argList 0 k +++ "); " +++ wrapDecs 0 sig +++ "return r; } " +++
+             "static V mk_" +++ g +++ "(void) { return native(w_" +++ g +++ ", " +++ IO.Nat.toString k +++ "); } " +++
+             "V get_" +++ g +++ "(void) { static V c = 0; return rt_caf(&c, mk_" +++ g +++ "); }");
+          let proto : Doc := .t ("V d_" +++ g +++ "(" +++ ps +++ "); V get_" +++ g +++ "(void);");
+          genCodeRCSplit sigs st2 (.cons proto protos) (cmAdd mods m fns (.cons ddoc (.cons wdoc .nil))) rest
+
+def ffiProtoOf (f : Foreign) : List Doc := match f with
+  | .fn n _ _ ps _ io _ =>
+    let g := mangle n;
+    let k := ffiArity ps io;
+    match k with
+    | .zero => .cons (.t ("V get_" +++ g +++ "(void);")) .nil
+    | .succ _ => .cons (.t ("V d_" +++ g +++ "(" +++ paramDecls 0 k +++ "); V get_" +++ g +++ "(void);")) .nil
+  | _ => .nil
+
+def ffiProtos : List Foreign → List Doc
+  | .nil => .nil
+  | .cons f rest => List.append (ffiProtoOf f) (ffiProtos rest)
+
+def splitHeaderDocs (protos : List Doc) (used : List Foreign) : List Doc :=
+  .cons (.t "#ifndef WIZ_SPLIT_H")
+    (.cons (.t "#define WIZ_SPLIT_H")
+      (.cons (.t "#include \"rt.h\"")
+        (List.append (List.reverseOf protos .nil)
+          (List.append (ffiProtos used) (.cons (.t "#endif") .nil)))))
+
+structure CSplit where
+  header : List Doc
+  support : List Doc
+  mods : List (String × List Doc)
+
+def genProgramRCSplit (lib borrow unbox : Bool) (gs : Globals) : CSplit := match gs with
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match eraseGlobals .true unbox ffi all .nil .nil (Std.Array.size all) with
+    | .err m => CSplit.mk .nil (.cons (.t ("#error " +++ m)) .nil) .nil
+    | .ok es0 =>
+      let es1 := pushGlobals es0;
+      let es := indvGlobals (decideGlobals (inlGlobals (caseMap (consMap Std.StrMap.empty es1) es1) es1));
+      let sigs : Std.StrMap (List Bool) := match borrow with
+        | .true => sigsFix (sigsInit Std.StrMap.empty es) 0 es
+        | .false => Std.StrMap.empty;
+      let used := usedFFI (globNamesAll es) ffi;
+      match genCodeRCSplit sigs (.mk .nil 0 (arities (ffiArities Std.StrMap.empty ffi) es) .idle .nil) .nil .nil es with
+      | .mk protos mods _ =>
+        let header := splitHeaderDocs protos used;
+        let support := List.append (linkDocs (List.reverseOf ffi .nil))
+          (.cons (.t "#define WIZ_RC 1")
+            (.cons (.t "#include \"rt.c\"")
+              (.cons (.t "#include \"wiz_split.h\"")
+                (List.append (ffiDocs .true unbox used)
+                  (List.append (exportDocs .true (List.reverseOf ffi .nil))
+                    (mainDocs lib "int main(int argc, char **argv) { (void)argc; rt_start(argv); dec(ap(get_main(), BOX(0))); rt_finish(); return 0; }")))))));
+        CSplit.mk header support (cmFlatten (List.reverseOf mods .nil))
 
 -- The backend a program asks for: reference counting if its first line is `-- wiz: rc`,
 -- else the garbage collector. (A command-line flag, once programs can read their
@@ -2458,6 +2565,23 @@ def genProgramArgs (args : List String) (text : String) (gs : Globals) : List Do
       -- withdrawn: one memory model (reference counting) for every program
       | .true => .cons (.t "#error --gc: the runtime is reference-counted; use --rc or --rc-owned") .nil
       | .false => genProgramFor lib unbox text gs
+
+-- The per-module form of `genProgramArgs` (the build/run C path): same backend flag
+-- selection, returning the header, support unit and module units separately.
+def genProgramSplit (args : List String) (text : String) (gs : Globals) : CSplit :=
+  let lib := Bool.or (elemStr "--lib" args) (elemStr "--no-main" args);
+  let unbox := elemStr "--unbox-structs" args;
+  match elemStr "--rc-owned" args with
+  | .true => genProgramRCSplit lib .false unbox gs
+  | .false => match elemStr "--rc" args with
+    | .true => genProgramRCSplit lib .true unbox gs
+    | .false => match elemStr "--gc" args with
+      | .true => CSplit.mk .nil (.cons (.t "#error --gc: the runtime is reference-counted; use --rc or --rc-owned") .nil) .nil
+      | .false => match wantsRC text with
+        | .true => genProgramRCSplit lib (match text with
+          | .mk cs => match "-- wiz: rc-owned" with
+            | .mk ps => Bool.not (charsPrefix ps cs)) unbox gs
+        | .false => genProgramRCSplit lib .true unbox gs
 
 -- printing a program: each line's pieces, then a newline
 def printDoc : Doc → IO Unit

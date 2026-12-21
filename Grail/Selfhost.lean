@@ -39,9 +39,10 @@ def Runner.selfhostSources (r : Runner) (_role : String) : IO (String × String)
 def genFile (role : String) : String := s!".grail/gen/{role}.wiz"
 def genSelf (role : String) : String := s!".grail/gen/{role}-self.wiz"
 
-/-- Run `exe` in a fresh directory with `input` as `input.wiz`, as a module build of
+/-- Run `exe` in a fresh directory with `input` as `input.wiz`, as a one-shot compile of
 `input.wiz` rooted at `root` (the package directory the `selfhost.*` imports are under);
-its C goes to `file`. -/
+its monolithic C goes to `file`. The bootstrap chain uses the one-shot mode, while the
+normal `build`/`run` commands emit one C unit per module. -/
 def runOn (exe : System.FilePath) (input : String) (out : System.FilePath) (file : String)
     (root : System.FilePath) : IO (Except String Unit) := do
   let exe ← IO.FS.realPath exe  -- it runs in another directory
@@ -49,13 +50,12 @@ def runOn (exe : System.FilePath) (input : String) (out : System.FilePath) (file
   let work := out / "work"
   IO.FS.createDirAll work
   IO.FS.writeFile (work / "input.wiz") input
-  let c := work / "out.c"
-  let o ← IO.Process.output { cmd := exe.toString, cwd := work, args := #["build", "input.wiz", "-o", c.toString, "-I", root.toString] }
-  let text ← if ← c.pathExists then pure (some (← IO.FS.readFile c)) else pure none
+  let o ← IO.Process.output { cmd := exe.toString, cwd := work, args := #["-I", root.toString] }
   IO.FS.removeDirAll work
   if o.exitCode != 0 then return .error s!"{exe} failed ({o.exitCode}): {o.stderr.take 2000}"
-  let some text := text | return .error s!"{exe} wrote no C"
-  IO.FS.writeFile (out / file) text
+  unless (o.stdout.splitOn "int main").length > 1 do
+    return .error s!"{exe} wrote no C: {o.stderr.take 2000}"
+  IO.FS.writeFile (out / file) o.stdout
   pure (.ok ())
 
 /-- The first line where stage 1's and stage 2's C differ. -/

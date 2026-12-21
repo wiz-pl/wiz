@@ -49,10 +49,10 @@ def nativeAdd (gs : Globals) (x : String) (ty : Tm) : Step :=
   let axSrc : String := String.append x ".native✝";
   let ax := Globals.declName gs axSrc;
   let axTy : Tm := .axiomC ax ty;
-  let gs1 := Globals.add gs (.mk axSrc .nil ty axTy axTy .nil .nil);
+  let gs1 := Globals.add gs (.mk axSrc .nil ty axTy axTy .nil .nil "");
   let v : Tm := .const ax .nil .nil axTy ty;
   .mk (String.append x (String.append " : " (show .nil 0 ty)))
-    (Globals.add gs1 (.mk x .nil ty v axTy .nil .nil))
+    (Globals.add gs1 (.mk x .nil ty v axTy .nil .nil ""))
 
 -- decide `a = b` at the type `A`: run both sides, check each value at `A` (cheap: `A` is
 -- data), and compare the normal forms. The equation is never handed to the kernel.
@@ -268,17 +268,17 @@ end
 -- the global with the kernel name `n`, from the latest declaration down
 partial def globalByKeyFrom (all : Std.Array Global) : Nat → String → Option Global
   | .zero, _ => .none
-  | .succ j, n => match Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
-    | .mk k ps ty v iv im ns => match strEq k n with
-      | .true => .some (.mk k ps ty v iv im ns)
+  | .succ j, n => match Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil "") with
+    | .mk k ps ty v iv im ns m => match strEq k n with
+      | .true => .some (.mk k ps ty v iv im ns m)
       | .false => globalByKeyFrom all j n
 def globalByKey (gs : Globals) (n : String) : Option Global :=
   globalByKeyFrom (Globals.all gs) (Std.Array.size (Globals.all gs)) n
 -- is some declaration with the kernel name `n` an axiom (`.axiomC`)?
 partial def keyAxiomFrom (all : Std.Array Global) : Nat → String → Bool
   | .zero, _ => .false
-  | .succ j, n => match Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
-    | .mk k _ _ v _ _ _ => match strEq k n with
+  | .succ j, n => match Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil "") with
+    | .mk k _ _ v _ _ _ _ => match strEq k n with
       | .true => match isAxiomTm v with
         | .true => .true
         | .false => keyAxiomFrom all j n
@@ -286,8 +286,8 @@ partial def keyAxiomFrom (all : Std.Array Global) : Nat → String → Bool
 -- is some declaration with the kernel name `n` a definition (a value that is not an axiom)?
 partial def keyValueFrom (all : Std.Array Global) : Nat → String → Bool
   | .zero, _ => .false
-  | .succ j, n => match Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
-    | .mk k _ _ v _ _ _ => match strEq k n with
+  | .succ j, n => match Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil "") with
+    | .mk k _ _ v _ _ _ _ => match strEq k n with
       | .true => match isAxiomTm v with
         | .true => keyValueFrom all j n
         | .false => .true
@@ -359,7 +359,7 @@ inductive AxWork where
 -- an implementation is walked only if it has something to walk: the host skips one that
 -- is an axiom, which the `native` line already names
 def implWork (gs : Globals) (t : String) : List AxWork := match globalByKey gs t with
-  | .some (.mk _ _ _ tv _ _ _) => match isAxiomTm tv with
+  | .some (.mk _ _ _ tv _ _ _ _) => match isAxiomTm tv with
     | .true => .nil
     | .false => .cons (.mk t .true) .nil
   | .none => .nil
@@ -381,7 +381,7 @@ partial def axiomsGo (gs : Globals) (todo : List AxWork) (seen ran : List String
           | .false => ran;
         match globalByKey gs c with
         | .none => axiomsGo gs rest seen' ran' out
-        | .some (.mk k _ ty v _ _ _) =>
+        | .some (.mk k _ ty v _ _ _ _) =>
             let ax := isAxiomTm v;
             let isPart := isPartialKey gs k;
             -- (a partial definition is named by neither its signature nor its body: the
@@ -419,8 +419,8 @@ def printAxiomsCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 2 with
   | .ident n => match Scope.lookup (Globals.scope gs) n with
     | .none => errStep gs (String.append (String.append "unknown declaration '" n) "'")
     | .some i => match Std.Array.getD (Globals.all gs) (Std.Array.size (Globals.all gs) - 1 - i)
-        (.mk "?" .nil .star .star .star .nil .nil) with
-      | .mk k _ _ _ _ _ _ =>
+        (.mk "?" .nil .star .star .star .nil .nil "") with
+      | .mk k _ _ _ _ _ _ _ =>
         let as := axiomsOf gs k;
         match as with
         | .nil => .mk (String.append (String.append "'" n) "' does not depend on any axioms") gs
@@ -531,7 +531,7 @@ def command (gs : Globals) (stx : Syntax) (sp0 : Option SpT) : Step :=
                 | .bad m => errStep gs m
                 | .good v =>
                   let gs1 := Globals.add gsI (.mk x us tyT v (inlineTm gsI v) (paramMask (kids (kid stx 3)))
-                    (declParamNames stx));
+                    (declParamNames stx) "");
                   let gs2 := match Globals.watch gs with
                     | .true => lspAddSnaps (ES.snaps es) gs1
                     | .false => gs1;
@@ -688,7 +688,7 @@ def addMembers (F FI : Tm) (np : Nat) (pts : Tms) (m : Nat) : Globals → Nat �
   | gs, _, .nil => gs
   | gs, j, .cons n rest =>
     let at := fun (f : Tm) => tLams np (.app (tApps f (pvars np np)) (.tag m j));
-    addMembers F FI np pts m (Globals.add gs (.mk n .nil (sortTy (piTele pts (.univ 0))) (at F) (at FI) .nil .nil)) (j + 1) rest
+    addMembers F FI np pts m (Globals.add gs (.mk n .nil (sortTy (piTele pts (.univ 0))) (at F) (at FI) .nil .nil "")) (j + 1) rest
 -- the member constructors `A.c := fun ps fields => con (tag, fields…, refl, tt)`
 inductive MAdded where
   | ok (gs : Globals) (ctors : List Ctor)
@@ -721,7 +721,7 @@ def addMCtors (members ps : List String) (pts : Tms) (m k : Nat) : Globals → N
         match check empty v (eval .nil ty) with
         | .err e => .err e
         | .ok _ _ => match addMCtors members ps pts m k (Globals.add gs (.mk (String.append (String.append T ".") (ctorName c)) .nil ty v v
-            (List.append (impls np) (fieldKinds fs0)) .nil)) (ci + 1) rest with
+            (List.append (impls np) (fieldKinds fs0)) .nil "")) (ci + 1) rest with
           | .ok gs' cs => .ok gs' (.cons (.mk (ctorName c) fs (.tag m j) (fieldQs fs0) (fieldImpl fs0) .nil) cs)
           | e => e
 def addMemberInds (np : Nat) (I D DI : Tm) (cs : List Ctor) (fam : Tm) (params : List Syntax) (m : Nat) : Globals → Nat → List String → Globals
@@ -766,7 +766,7 @@ def mutualInductiveCmd0 (gs : Globals) (defs : List Syntax) : Step := match mutu
         | .ok _ _ =>
           let fvalI := markClosed (body (mkD dsI)) fty;
           let Fn := Globals.declName gs F;
-          let gs1 := Globals.add gs (.mk F .nil fty fval fvalI .nil .nil);
+          let gs1 := Globals.add gs (.mk F .nil fty fval fvalI .nil .nil "");
           let Fc : Tm := .const Fn .nil .nil fval fty;
           let gs2 := addMembers Fc fvalI np pts m gs1 0 members;
           match addMCtors members ps pts m k gs2 0 mcs with
@@ -1324,7 +1324,7 @@ inductive AddG where
 def addGlobalChecked (gs : Globals) (x : String) (us : List String) (ty val : Tm) (mask : List BKind) (pn : List String) : AddG :=
   match check empty val (eval .nil ty) with
   | .err m => .err (String.append (String.append (String.append "in " x) ": ") m)
-  | .ok _ _ => .ok (Globals.add gs (.mk x us ty val (inlineTm gs val) mask pn))
+  | .ok _ _ => .ok (Globals.add gs (.mk x us ty val (inlineTm gs val) mask pn ""))
 
 -- the observations: `T.f := fun params x => (projection of (out x))`
 def coinAddObs (T : String) (us : List String) (pts : Tms) (Tapp : Tm) (np : Nat) : Globals → List CoinF → Nat → Step
@@ -1668,7 +1668,7 @@ def copatternDef (gs : Globals) (stx : Syntax) : Option Step :=
                   | .bad m => .some (errStep gs m)
                   | .good v' => .some (.mk (withTraces (String.append f (String.append " : " (show .nil 0 ty))) es')
                       (Globals.add gs (.mk f (univParamsOf stx) ty v' (inlineTm gs v') (paramMask (kids (kid stx 3)))
-                        (declParamNames stx))))
+                        (declParamNames stx) "")))
         | .none => .none
     | _ => .none
 
@@ -1684,7 +1684,7 @@ def sealedCmd (gs : Globals) (stx : Syntax) : Step :=
       let K := String.append T ".seal✝";
       let Kn := Globals.declName gs K;
       let ax : Tm := .axiomC Kn (.univ 0);
-      inductiveCmdS (Globals.add gs (.mk K .nil (.univ 0) ax ax .nil .nil)) inner (.some ax)
+      inductiveCmdS (Globals.add gs (.mk K .nil (.univ 0) ax ax .nil .nil "")) inner (.some ax)
     | _ => errStep gs "an inductive type needs a name"
 -- one definition (or inductive type), by its form
 -- (recursive-name) The binders of a `fun`, in order, for `def f … := fun x => match x …`:
@@ -1912,18 +1912,18 @@ def sortWit (l : Lvl) : Option Tm := match l with
 inductive WEnv where
   | mk (all : Std.Array Global) (ix : Std.StrMap (List Nat))
 def globalHead (g : Global) : Option String := match g with
-  | .mk _ _ gty _ _ _ _ => match tmConcl gty 0 with
+  | .mk _ _ gty _ _ _ _ _ => match tmConcl gty 0 with
     | .mk concl _ => tmHeadName concl
 -- (from the latest global down, so each list is in declaration order)
 partial def headIndex (all : Std.Array Global) (i : Nat) (m : Std.StrMap (List Nat)) : Std.StrMap (List Nat) := match i with
   | .zero => m
-  | .succ j => headIndex all j (match globalHead (Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil)) with
+  | .succ j => headIndex all j (match globalHead (Std.Array.getD all j (.mk "?" .nil .star .star .star .nil .nil "")) with
     | .none => m
     | .some h => Std.StrMap.insert m (Std.Str.ofString h) (.cons j (Std.StrMap.findD m (Std.Str.ofString h) .nil)))
 def WEnv.of (gs : Globals) : WEnv := match gs with
   | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => .mk all (headIndex all (Std.Array.size all) Std.StrMap.empty)
 def WEnv.global (we : WEnv) (i : Nat) : Global := match we with
-  | .mk all _ => Std.Array.getD all i (.mk "?" .nil .star .star .star .nil .nil)
+  | .mk all _ => Std.Array.getD all i (.mk "?" .nil .star .star .star .nil .nil "")
 def WEnv.cands (we : WEnv) (h : HeadArgs) : List Nat := match we with
   | .mk _ ix => match h with
     | .mk n _ => Std.StrMap.findD ix (Std.Str.ofString n) .nil
@@ -1965,7 +1965,7 @@ def byGlobals (we : WEnv) (c : TCtx) (ty : Val) (hs : List HeadArgs) (f : Nat) :
     | .none => byGlobals we c ty hs f rest
 def tryGlobal (we : WEnv) (c : TCtx) (ty : Val) (hs : List HeadArgs) (f : Nat) (g : Global) : Option Tm :=
   match g with
-  | .mk n _ gty v _ _ _ => match tmConcl gty 0 with
+  | .mk n _ gty v _ _ _ _ => match tmConcl gty 0 with
     | .mk concl k => match tmHeadName concl with
       | .none => .none
       | .some h => match headArgs h hs with
@@ -2013,7 +2013,7 @@ def addAxioms : Globals → List Syntax → AxR
     | .ok f ty =>
       let fn := Globals.declName gs f;
       addAxioms (Globals.add gs (.mk f (univParamsOf d) ty (.axiomC fn ty) (.axiomC fn ty)
-        (declParamMask d) (declParamNames d))) rest
+        (declParamMask d) (declParamNames d) "")) rest
 -- a member of a partial group: `def …`, or `partial (default := w) def …`
 def unwrapDef (d : Syntax) : Syntax := match strEq (kindOf d) "command.partial" with
   | .true => kid d 2
@@ -2050,7 +2050,7 @@ def addPartials : Globals → List Syntax → AxR
         | .ok _ _ =>
           let fn := Globals.declName gs f;
           addPartials (Globals.add gs (.mk f (univParamsOf (unwrapDef d)) ty (.axiomC fn ty) (.axiomC fn ty)
-            (paramMask (kids (kid (unwrapDef d) 3))) (declParamNames (unwrapDef d)))) rest
+            (paramMask (kids (kid (unwrapDef d) 3))) (declParamNames (unwrapDef d)) "")) rest
 -- `axiom f (bs) : T` (stage 19c), printed like a definition
 def axiomCmd (gs : Globals) (stx : Syntax) : Step := match addAxioms gs (one stx) with
   | .err m => errStep gs m
@@ -2282,8 +2282,8 @@ def externCmd (gs : Globals) (stx : Syntax) : Step :=
     | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match Nat.beq (Std.Array.size all) (match gs with
       | .mk all0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => Std.Array.size all0) with
       | .true => .mk line gs'
-      | .false => match Std.Array.getD all (Std.Array.size all - 1) (.mk "?" .nil .star .star .star .nil .nil) with
-        | .mk _ _ ty _ _ _ _ => match ffiSig (Globals.ffi gs) (isNativeC cname) ty with
+      | .false => match Std.Array.getD all (Std.Array.size all - 1) (.mk "?" .nil .star .star .star .nil .nil "") with
+        | .mk _ _ ty _ _ _ _ _ => match ffiSig (Globals.ffi gs) (isNativeC cname) ty with
           | .bad => errStep gs "a foreign function's arguments and result must be Nat, IO.UInt64, IO.Float64, String, Bool, Unit, a c_struct, a Wiz data type or a function of those (a callback; the result may be in IO)"
           | .mk ks r io fin => match Bool.and (Bool.not io) (ioCallback ks) with
             | .true => errStep gs "a foreign function that takes a callback in IO must be in IO itself"
@@ -2295,7 +2295,7 @@ def foreignTypeCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 1 with
     | .some _ => errStep gs (String.append (String.append "'" T) "' has already been declared")
     | .none =>
       let Tn := Globals.declName gs T;
-      let gs' := Globals.add gs (.mk T .nil (.univ 0) (.axiomC Tn (.univ 0)) (.axiomC Tn (.univ 0)) .nil .nil);
+      let gs' := Globals.add gs (.mk T .nil (.univ 0) (.axiomC Tn (.univ 0)) (.axiomC Tn (.univ 0)) .nil .nil "");
       .mk (String.append T " : U0") (Globals.addFFI gs' (.ty Tn (strValue (kid (kid stx 2) 3)) (strValue (kid (kid stx 3) 3))))
   | _ => errStep gs "a foreign type needs a name"
 -- (stage 21o) `link_c` and `link_lib`, as `command.linkC`/`linkLib` in the Lean
@@ -2929,7 +2929,7 @@ def instanceCmd (gs : Globals) (stx : Syntax) : Step :=
                 | .ok _ _ => match checkMarking v0z tyT with
                     | .bad m => errStep gs m
                     | .good v => .mk (String.append name (String.append " : " (show .nil 0 tyT)))
-                        (Globals.addInst (Globals.add gs (.mk name .nil tyT v (inlineTm gs v) (paramMask bs) (binderParamNames bs)))
+                        (Globals.addInst (Globals.add gs (.mk name .nil tyT v (inlineTm gs v) (paramMask bs) (binderParamNames bs) ""))
                           (.mk C name prio (List.length (Globals.insts gs)) .false))
 
 -- (stage 21r) `c_struct ["ctype"] [(header := "h")] T where fields` (`command.cStruct`):
@@ -3089,7 +3089,7 @@ def addForeignType (gs : Globals) (name cname : String) : Option Globals :=
   match Scope.lookup (Globals.scope gs) name with
   | .some _ => .none
   | .none =>
-    let gs1 := Globals.add gs (.mk name .nil (.univ 0) (.axiomC name (.univ 0)) (.axiomC name (.univ 0)) .nil .nil);
+    let gs1 := Globals.add gs (.mk name .nil (.univ 0) (.axiomC name (.univ 0)) (.axiomC name (.univ 0)) .nil .nil "");
     .some (Globals.addFFI gs1 (.ty name "" cname))
 -- the kind of a C type: scalar C, a `char *`, a foreign pointer, or a declared c_struct
 inductive KR where
@@ -3248,7 +3248,7 @@ partial def importFuncs (gs : Globals) (header : String) (noAuto : Bool) (skips 
                     | .some x => x
                     | .none => ""
                   | .false => ""
-                let gsC := Globals.add gsB (.mk gname .nil ty (.axiomC gname ty) (.axiomC gname ty) (dfltKinds (lenL ks)) .nil);
+                let gsC := Globals.add gsB (.mk gname .nil ty (.axiomC gname ty) (.axiomC gname ty) (dfltKinds (lenL ks)) .nil "");
                 Globals.addFFI gsC (.fn gname name header ks rk (Bool.not isPure) fin)
     importFuncs gs1 header noAuto skips isPure rest
 def addImportedFuncs (gs : Globals) (header : String) (fs : List CFn) (noAuto : Bool) (skips : List String) (isPure : Bool) : Globals :=
@@ -3372,7 +3372,7 @@ def glueCmd (gs : Globals) (stx : Syntax) : Step :=
         match Scope.lookup (Globals.scope gs) name with
         | .some _ => errStep gs (String.append "error: '" (String.append name "' has already been declared"))
         | .none =>
-          let gs1 := Globals.add gs (.mk name .nil ty (.axiomC name ty) (.axiomC name ty) (dfltKinds (lenL ks)) .nil);
+          let gs1 := Globals.add gs (.mk name .nil ty (.axiomC name ty) (.axiomC name ty) (dfltKinds (lenL ks)) .nil "");
           let gs2 := Globals.addFFI gs1 (.code ("static " +++ kindCType gs rk +++ " " +++ cname +++ "(" +++
             (if strEq cparams "" then "void" else cparams) +++ ") {\n" +++ body +++ "\n}"));
           .mk "" (Globals.addFFI gs2 (.fn name cname "" ks rk io ""))

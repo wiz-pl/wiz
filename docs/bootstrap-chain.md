@@ -48,7 +48,7 @@ Requirements this design meets, each in its own section below:
 | `self.wiz` | the toolchain's source as one program: the `selfhost/Main.wiz` module graph (imports kept; the root and its closure, with `wizVersion` and `toolchainId` from the closure) |
 | `wizc` | the self-hosted compiler as an executable: run in a directory holding `input.wiz`, it prints C (`--rc` picks reference counting) |
 | `T(B)` | the C that executable `B` prints for `self.wiz` |
-| `CC(c)` | the executable built from C text `c` with the pinned recipe (nixpkgs' static cc, `-O2 -w`, `selfhost/rt.c`) |
+| `CC(c)` | the executable built from C text `c` with the pinned recipe (nixpkgs' static cc, `-O2 -w`, `selfhost/rt.c` and `selfhost/rt.h`) |
 | `C*` | the **fixpoint C**: `T(CC(C*)) = C*` |
 | release | `CC(C*)`, checked to print `C*`, packed reproducibly with a manifest |
 | link | one commit's release, built from its predecessor's release |
@@ -135,7 +135,7 @@ far simpler language than dependent type theory.
 |---|---|---|
 | `self.wiz` | the `.#wizc-seed` derivation | the exact program every stage compiles |
 | `selfhost/Tables.wiz` | the checkout | the parser tables are the bootstrap ABI (a seed parses them) |
-| `selfhost/rt.c` | the checkout | the runtime the release's C is linked with |
+| `selfhost/rt.c`, `selfhost/rt.h` | the checkout | the runtime the release's C is linked with, and the header its module units include |
 | `Wiz/Selfhost.lean`, `Wiz/Version.lean` | the checkout | the assembly and the version it bakes into `self.wiz` |
 
 `seed.c` (`C*`) is an **output** of that derivation, not an input: it is not pinned. A
@@ -154,7 +154,7 @@ scripts/check-wizc-release.sh --write-pin --seed "$seed"
 
 and read the diff. A changed `self.wiz` means the assembled source changed; a change to
 `Wiz/Selfhost.lean`'s assembly or to `Wiz.version` moves it too. `--write-pin` writes
-the same five entries the checked-in file has.
+the same six entries the checked-in file has.
 
 ## The artifact: a static executable
 

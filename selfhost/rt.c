@@ -18,96 +18,9 @@
    program checks at exit that every object was freed. The count rules (`rc > 0` owned,
    `rc < 0` shared, `rc == 0` immortal) are `wiz.c`'s, as in `runtime/`. */
 
-#include <stddef.h>
-#ifndef WIZ_NO_THREADS
-#include <pthread.h>
-#endif
-#include <sys/resource.h>
-#include <sys/stat.h>
-#include <dirent.h>
-#include <errno.h>
-#include <time.h>
-#include <unistd.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <stddef.h>
-#include <alloca.h>
-#include <gmp.h>
+#include "rt.h"
 
-/* ---- the shared value representation ----
-   The same as `runtime/wiz.c` (and its header half `runtime/wiz_rt.h`, once the
-   runtime split lands): scalar boxing, tag numbers, the object header and the layouts
-   of constructors, closures, text, arrays, maps and foreign pointers. A value built by
-   a self-hosted program and one built by the Lean toolchain then mean the same thing,
-   so a runtime leaf can be moved from one to the other. The self-hosted extensions
-   (kept out of the shared part) are listed after the layouts. */
-typedef uintptr_t V;
-#define BOX(n) ((((V)(n)) << 1) | 1)
-#define ISBOX(v) (((v) & 1) != 0)
-#define UNBOX(v) ((v) >> 1)
-
-/* runtime/wiz.c's `WIZ_TAG_*`; `T_HYP` is the self-hosted compiler's own (the next
-   free number, reserved here so it can be added to `wiz_rt.h` before values cross) */
-enum { T_CLO = 0xFFFF0000u, T_BIG = 0xFFFF0001u, T_RAW = 0xFFFF0002u,
-       T_EXT = 0xFFFF0003u, T_BYTES = 0xFFFF0004u, T_ARR = 0xFFFF0005u,
-       T_STR = 0xFFFF0006u, T_MAP = 0xFFFF0007u, T_THUNK = 0xFFFF0008u,
-       T_WARRAY = 0xFFFF0009u, T_WMAP = 0xFFFF000Au, T_ITAB = 0xFFFF000Bu };
-enum { T_HYP = 0xFFFF000Cu }; /* self-hosted only: a suspension of `ind` */
-
-/* runtime/wiz.c's `wiz_hdr`: the header of every object. `rc` is always present (the
-   collector ignores it), so the layout does not depend on the memory mode. */
-typedef struct { int64_t rc; uint32_t tag, size; } VHdr;
-#define TAG(o) ((o)->h.tag)
-#define SIZE(o) ((o)->h.size)
-#define RC(o) ((o)->h.rc)
-
-/* a constructor: `wiz_ctor` (`size` = number of fields) */
-typedef struct { VHdr h; V f[]; } Obj;
-/* a closure: `wiz_clo` (`size` = captured arguments, `arity` = all of them). `fn` gets
-   the captured arguments followed by the applied ones, as one array. */
-typedef V (*Fn)(V *a);
-typedef struct { VHdr h; Fn fn; uint32_t arity; V args[]; } Clo;
-/* a memoised suspension: `wiz_thunk` (`fn` is 0 once forced) */
-typedef struct { VHdr h; V fn; V val; } Thunk;
-/* a foreign pointer: `wiz_ext` */
-typedef struct { VHdr h; void *ptr; void (*fin)(void *); } Ext;
-/* UTF-8 text: `wiz_str` (`size` is its capacity word, `len` the byte count) */
-typedef struct { VHdr h; size_t len; char data[]; } Str;
-/* an array of values: `wiz_array` */
-typedef struct Arr { VHdr h; size_t len, cap; V *data; } Arr;
-/* a hash map from text to values: `wiz_map` (open addressing, keys are `Str` objects,
-   0 marks an empty slot) */
-typedef struct Map { VHdr h; size_t count, cap; V *keys; V *vals; } Map;
-/* a big number (`wiz_big` in `runtime/wiz_rt.h`): an `mpz_t` payload */
-typedef struct { VHdr h; mpz_t z; } wiz_big;
-
-/* the layouts above are `wiz_hdr`, `wiz_ctor`, `wiz_clo`, `wiz_thunk`, `wiz_ext`,
-   `wiz_str`, `wiz_array` and `wiz_map`; these checks fail if one drifts */
-_Static_assert(sizeof(VHdr) == 16 && offsetof(VHdr, tag) == 8 && offsetof(VHdr, size) == 12, "VHdr != wiz_hdr");
-_Static_assert(sizeof(Obj) == 16 && offsetof(Obj, f) == 16, "Obj != wiz_ctor");
-_Static_assert(sizeof(Clo) == 32 && offsetof(Clo, args) == 32, "Clo != wiz_clo");
-_Static_assert(sizeof(Thunk) == 32, "Thunk != wiz_thunk");
-_Static_assert(sizeof(Ext) == 32, "Ext != wiz_ext");
-_Static_assert(sizeof(Str) == 24 && offsetof(Str, len) == 16, "Str != wiz_str");
-_Static_assert(sizeof(Arr) == 40 && offsetof(Arr, len) == 16 && offsetof(Arr, data) == 32, "Arr != wiz_array");
-_Static_assert(sizeof(Map) == 48 && offsetof(Map, count) == 16 && offsetof(Map, vals) == 40, "Map != wiz_map");
-
-/* ---- self-hosted extensions (not in `runtime/wiz_rt.h`) ----
-   * Constructor payloads: a value of `μ D i` is `(tag, fields…)`, the host runtime's
-     flat object (`mkobj(tag, n, …)`; tag 0 is a pair), and a match reads `tagof(x)`.
-     Pairs are nested two-field objects, as in `runtime/`: the old chain flattening
-     (`chainE`, offsets in bits 1–3) was removed on 2026-11-30 so the representation is
-     one. (`runtime/wiz.c` never had chains.)
-   * `T_HYP`, the suspension of `ind`.
-   * the numbers are the host runtime's (`runtime/rt_num.inc`): 62-bit scalars and GMP
-     objects, exact — the old 63-bit wrapping words were retired with the one-runtime
-     numbers. */
-#define OBJ(v) ((Obj *)((v) & ~(V)0xE))
-#define OFF(v) ((unsigned)(((v) >> 1) & 7))
-
-static V unreach(void) { fprintf(stderr, "wiz: unreachable\n"); exit(3); }
+V unreach(void) { fprintf(stderr, "wiz: unreachable\n"); exit(3); }
 static void die(const char *m) { fprintf(stderr, "wiz: %s\n", m); exit(3); }
 /* A failed `IO` file operation: the message the host runtime prints
    (runtime/rt_data.inc, `wiz_io_fail`), and exit 1. An `IO` call has no error
@@ -213,30 +126,10 @@ static void *rt_alloc(size_t sz) {
 #define MALLOC_OBJ(sz) rt_alloc(sz)
 #define MALLOC_BUF(sz) malloc(sz)
 #define FREE_BUF(b) free(b)
-static void rt_free(Obj *o);
 /* the same count rules as `runtime/wiz.c`: rc > 0 belongs to one thread, rc < 0 is
    shared (atomic), rc == 0 is immortal. The self-hosted backend has no thread library,
    but the rules are kept so the representation is the same. */
-static inline void inc(V v) {
-  if (ISBOX(v)) return;
-  VHdr *h = &OBJ(v)->h;
-  int64_t rc = __atomic_load_n(&h->rc, __ATOMIC_RELAXED);
-  if (rc > 0) h->rc = rc + 1;
-  else if (rc < 0) __atomic_fetch_sub(&h->rc, 1, __ATOMIC_RELAXED);
-}
-static inline void dec(V v) {
-  if (ISBOX(v)) return;
-  Obj *o = OBJ(v);
-  int64_t rc = __atomic_load_n(&o->h.rc, __ATOMIC_RELAXED);
-  if (rc > 1) o->h.rc = rc - 1;
-  else if (rc == 1) rt_free(o);
-  else if (rc < 0 && __atomic_add_fetch(&o->h.rc, 1, __ATOMIC_ACQ_REL) == 0) rt_free(o);
-}
-
-/* (copies of a few words: inlined loops, not `memcpy` calls of a variable length,
-   which were half of a compiler's time) */
-#define INLINE static inline __attribute__((always_inline))
-INLINE void copyV(V *d, const V *s, uint32_t n) { for (uint32_t i = 0; i < n; i++) d[i] = s[i]; }
+#define INLINE
 INLINE V mkobj(uint32_t t, uint32_t n, V *fs) {
   STAT(rt_nobj++);
   Obj *o = (Obj *)MALLOC_OBJ(sizeof(Obj) + n * sizeof(V));
@@ -265,8 +158,8 @@ INLINE V mkclo(Fn fn, uint32_t n, V *env) {
    thread can see) is forced under one recursive lock, and its value is marked shared
    before the others can see it: pure code never blocks, so the lock can't deadlock
    (the same rule as `runtime/wiz.c`, stage 25a) */
-static void rt_mark_mt(V v);
-static void rt_root(V *p);
+void rt_mark_mt(V v);
+void rt_root(V *p);
 static void rt_immortal(V v);
 #ifndef WIZ_NO_THREADS
 static pthread_mutex_t rt_thunk_mu;
@@ -301,8 +194,7 @@ static void rt_thunk_unlock(void) {}
 #define WIZ_IS_SCALAR(v) ISBOX(v)
 #define WIZ_TAG_BIG T_BIG
 #define WIZ_MAX_SMALL (((uintptr_t)1 << 62) - 1)
-#define WIZ_API static
-#define WIZ_RC(h) ((h)->rc)
+#define WIZ_API
 #define wiz_panic die
 #define wiz_thunk_lock rt_thunk_lock
 #define wiz_thunk_unlock rt_thunk_unlock
@@ -335,19 +227,17 @@ static void *wiz_xrealloc(void *p, size_t n) {
   if (!q) die("out of memory");
   return q;
 }
-static inline void wiz_inc(V v) { inc(v); }
-static inline void wiz_dec(V v) { dec(v); }
 #include "../runtime/rt_num.inc"
 #include "../runtime/rt_apply.inc"
 
 /* the generated code's names (`mkfun`, `ap`, `apn`) are the shared definitions */
-static V mkfun(Fn f, uint32_t arity, uint32_t n, V *args) { return wiz_clo_new(f, arity, n, args); }
-static V ap(V f, V a) { return wiz_apply(f, 1, &a); }
-static V apn(V f, uint32_t n, V *args) { return wiz_apply(f, n, args); }
+V mkfun(Fn f, uint32_t arity, uint32_t n, V *args) { return wiz_clo_new(f, arity, n, args); }
+V ap(V f, V a) { return wiz_apply(f, 1, &a); }
+V apn(V f, uint32_t n, V *args) { return wiz_apply(f, n, args); }
 /* a field (of `◾`, an erased payload, `◾` again). A hypothesis of `ind` (`T_HYP`:
    `[suspension, rest, done]`) is computed when its field is first read. (Under
    reference counting the field is borrowed: the caller `inc`s it to keep it.) */
-static V fld(V o, int i) {
+V fld(V o, int i) {
   if (ISBOX(o)) return BOX(0);
   Obj *p = OBJ(o);
   if (TAG(p) == T_HYP && i == 0) {
@@ -360,8 +250,7 @@ static V fld(V o, int i) {
   }
   return (uint32_t)i < SIZE(p) ? p->f[i] : BOX(0);
 }
-static uint32_t tagof(V v) { return ISBOX(v) ? (uint32_t)UNBOX(v) : TAG(OBJ(v)); }
-static V pair(V a, V b) { V fs[2] = {a, b}; return mkobj(0, 2, fs); }
+V pair(V a, V b) { V fs[2] = {a, b}; return mkobj(0, 2, fs); }
 
 /* ---- data the natives build: Bool, Prod, List, Char, String ---- */
 
@@ -382,7 +271,7 @@ INLINE V nul(uint32_t k) { return (V)&rt_nul[k]; }
    `Bool` global: the IR backend emits no `get_Bool_46_true`, which was an undefined
    symbol at link (case 42). The shared `wiz_nat_beq` and friends return the host's
    scalar; the wrappers convert through this. */
-static V boolv(int b) { return nul(b ? 1 : 0); }
+V boolv(int b) { return nul(b ? 1 : 0); }
 /* (the old flat spines `[tag, a, b, ◾]` are gone with the pair chains: the emitter
    builds a constructor as `[tag, [f0, [f1, … tt]]]`, and `fld` is a flat field read;
    `cstr`/`wstr` walk exactly that shape) */
@@ -395,7 +284,7 @@ static V ctorv2(V tag, V f0, V f1) { return pair(tag, pair(f0, pair(f1, BOX(0)))
    a four-field spine: `fld(p, 0)` read its sentinel (0) and `fld(p, 1)` a cursor,
    so every value-returning native gave the program 0 and a bogus world (Unit
    actions still looked fine: their value is 0 and the world is only threaded). */
-static V prodv(V a, V b) { return mkobj(0, 2, (V[]){a, b}); }
+V prodv(V a, V b) { return mkobj(0, 2, (V[]){a, b}); }
 static V nilv(void) {
   return nul(0);
 }
@@ -449,7 +338,7 @@ static char *cstr(V s) {
   return buf;
 }
 /* UTF-8 text as a Wiz string */
-static V wstr(const char *s, size_t n) {
+V wstr(const char *s, size_t n) {
   /* decode to code points, then build the list from the end */
   uint32_t *cps = (uint32_t *)MALLOC_BUF((n + 1) * sizeof(uint32_t));
   size_t k = 0;
@@ -466,7 +355,7 @@ static V wstr(const char *s, size_t n) {
 }
 
 /* a string literal from its code points */
-static V wcodes(const uint32_t *cps, size_t k) {
+V wcodes(const uint32_t *cps, size_t k) {
   V l = nilv();
   while (k > 0) l = consv(charv(cps[--k]), l);
   return stringv(l);
@@ -474,15 +363,15 @@ static V wcodes(const uint32_t *cps, size_t k) {
 
 /* ---- primitives the erased code uses ---- */
 
-static V p_unreachable(void) { return unreach(); }
-static V p_natSucc(V n) { return wiz_nat_succ(n); }
+V p_unreachable(void) { return unreach(); }
+V p_natSucc(V n) { return wiz_nat_succ(n); }
 /* a number's payload for a match: `(tag 0, ◾)` or `(tag 1, (n - 1, ◾))` */
-static V p_natUnpack(V n) {
+V p_natUnpack(V n) {
   /* the match payload: the zero ctor (`◾`), or the succ ctor with the predecessor */
   if (n == BOX(0)) return nul(0);
   return ctorv1(BOX(1), wiz_nat_pred(n));
 }
-static V p_natPack(V p) {
+V p_natPack(V p) {
   V r;
   if (tagof(fld(p, 0)) == 0) r = BOX(0);
   else { V pr = fld(fld(p, 1), 0); inc(pr); r = wiz_nat_succ(pr); }
@@ -492,8 +381,8 @@ static V p_natPack(V p) {
 
 /* `ind D m i x`: `m i payload hyps`, the hypotheses computed by walking the description
    (`⟨0 i⟩` ret, `⟨1 ◾ F⟩` arg, `⟨2 j E⟩` rec, `⟨3 ◾ j E⟩` hrec) along the payload */
-static V apn(V f, uint32_t n, V *args);
-static V p_ind(V nat, V D, V m, V i, V x);
+V apn(V f, uint32_t n, V *args);
+V p_ind(V nat, V D, V m, V i, V x);
 #ifdef WIZ_STATS
 /* (per method of `ind`: hypotheses created and forced, keyed by the method's code) */
 static size_t hypSlot(V m) {
@@ -549,7 +438,7 @@ static V hyps(V nat, V D, V m, V d, V pl) {
   default: return BOX(0);
   }
 }
-static V p_ind(V nat, V D, V m, V i, V x) {
+V p_ind(V nat, V D, V m, V i, V x) {
   V pl = UNBOX(nat) ? p_natUnpack(x) : x;
   V h = hyps(nat, D, m, D, pl);
   dec(D);
@@ -560,7 +449,7 @@ static V p_ind(V nat, V D, V m, V i, V x) {
    `[nat, D, m, payload]` instead of the chain, and reads the `j`-th hypothesis with
    `p_hypAt`, computed there (the backend uses this only for methods that read each at
    most once on a path, or whose result is a function) */
-static V p_indv(V nat, V D, V m, V i, V x) {
+V p_indv(V nat, V D, V m, V i, V x) {
   V pl = UNBOX(nat) ? p_natUnpack(x) : x;
   inc(m); inc(pl);
   V vw = mkobj(0, 4, (V[]){nat, D, m, pl});
@@ -575,7 +464,7 @@ static V hrecFnV(V *a) {
 }
 /* (the view is owned and released; the description is walked along the payload as
    `hyps` does, keeping the descriptions it computes alive until the end) */
-static V p_hypAt(V vw, V jj) {
+V p_hypAt(V vw, V jj) {
   Obj *o = OBJ(vw);
   V nat = o->f[0], D = o->f[1], m = o->f[2], p = o->f[3], d = D, own = BOX(0), r = BOX(0);
   uintptr_t k = UNBOX(jj);
@@ -643,7 +532,7 @@ done:
 /* ---- natives: curried functions of `n` arguments ---- */
 
 typedef Fn NF;
-static V native(NF f, int arity) { return mkfun(f, (uint32_t)arity, 0, NULL); }
+V native(NF f, int arity) { return mkfun(f, (uint32_t)arity, 0, NULL); }
 /* a value every thread can reach (a constant): rc == 0, counted nowhere, never freed
    (`wiz_immortal` in runtime/wiz.c). The walk is `rt_mark_mt`'s; each object it takes
    out of this thread's balance is one this thread built. */
@@ -693,13 +582,13 @@ static void rt_caf_mu_init(void) {
   pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
   pthread_mutex_init(&rt_caf_mu, &a);
 }
-static void rt_caf_lock(void) { pthread_once(&rt_caf_once, rt_caf_mu_init); pthread_mutex_lock(&rt_caf_mu); }
-static void rt_caf_unlock(void) { pthread_mutex_unlock(&rt_caf_mu); }
+void rt_caf_lock(void) { pthread_once(&rt_caf_once, rt_caf_mu_init); pthread_mutex_lock(&rt_caf_mu); }
+void rt_caf_unlock(void) { pthread_mutex_unlock(&rt_caf_mu); }
 #else
-static void rt_caf_lock(void) {}
-static void rt_caf_unlock(void) {}
+void rt_caf_lock(void) {}
+void rt_caf_unlock(void) {}
 #endif
-static V rt_caf(V *slot, V (*build)(void)) {
+V rt_caf(V *slot, V (*build)(void)) {
   V v = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
   if (!v) {
     rt_caf_lock();
@@ -716,7 +605,7 @@ static V rt_caf(V *slot, V (*build)(void)) {
   return v;
 }
 /* a constant slot's value (see `rt_caf`), for the constants a body builds itself */
-static V rt_peek(V *slot) { return __atomic_load_n(slot, __ATOMIC_ACQUIRE); }
+V rt_peek(V *slot) { return __atomic_load_n(slot, __ATOMIC_ACQUIRE); }
 #define NATIVE(name, arity, ...) \
   static V nf_##name(V *a) { __VA_ARGS__ } \
   static V mk_##name(void) { return native(nf_##name, arity); } \
@@ -804,7 +693,7 @@ static V mkthunk_val(V f) {
   t->fn = f; t->val = BOX(0);
   return (V)t;
 }
-static V p_memo(V f) { return mkthunk_val(f); }
+V p_memo(V f) { return mkthunk_val(f); }
 /* a suspended `let`: the code (a function of the captured variables and the unit) as a
    closure, then a thunk over it */
 INLINE V mkthunk(NF f, uint32_t nc, V *caps) {
@@ -871,7 +760,7 @@ _Static_assert(sizeof(wiz_bytes) == 40 && offsetof(wiz_bytes, len) == 16 && offs
 
 static inline void bdrop(V v) { dec(v); }
 /* `n` bytes at `p` as a new buffer (a `c_struct` field by value) */
-static V rt_bytes_new(const void *p, size_t n) {
+V rt_bytes_new(const void *p, size_t n) {
   wiz_bytes *b = (wiz_bytes *)wiz_bytes_empty();
   if (n) {
     b->data = (unsigned char *)malloc(n);
@@ -948,7 +837,7 @@ static void rt_freeShell(Obj *o) {
 }
 static __thread int rt_freeing;
 static void rt_drain(void);
-static void rt_free(Obj *o) {
+void rt_free(Obj *o) {
   rt_push(o);
   rt_drain();
 }
@@ -996,7 +885,7 @@ static inline size_t rt_cls(uint32_t n) { size_t c = (sizeof(Obj) + n * sizeof(V
 /* `x` dies, and an allocation of `n` fields follows: if `x` is a unique constructor
    (offset 0) of the same size class, its fields are released and its cell is the token,
    else `x` is released and the token is 0 */
-static V reset(V x, uint32_t n) {
+V reset(V x, uint32_t n) {
   if (ISBOX(x)) return 0;
   Obj *o = OBJ(x);
   if (RC(o) == 1 && OFF(x) == 0 && TAG(o) < T_CLO && rt_cls(SIZE(o)) == rt_cls(n) && rt_cls(n)) {
@@ -1020,7 +909,7 @@ INLINE V reuseobj(V w, uint32_t t, uint32_t n, V *fs) {
    (if `r` is one of its fields) and releases the others; its cell is kept as the token
    when `n` (> 0) fits; otherwise `r` is `inc`ed and `x` released. (`r` is a field of `x`,
    or a part of one, or a tail of `x`'s own chain.) */
-static V resetTakeU(V x, uint32_t n, V r) {
+V resetTakeU(V x, uint32_t n, V r) {
   Obj *o = OBJ(x);
   uint32_t k = SIZE(o);
   if (!ISBOX(r)) { for (k = 0; k < SIZE(o) && o->f[k] != r; k++) {} if (k == SIZE(o)) inc(r); }
@@ -1048,7 +937,7 @@ static int64_t rt_live_exited;
    owned reference per use; `takeArgs`/`resetTake` then consumed a reference that never
    existed (the 15g leak case). Rooted and counted again, as `cb7e778b` had them. */
 static V **rt_roots; static size_t rt_nroots, rt_caproots;
-static void rt_root(V *p) {
+void rt_root(V *p) {
   if (rt_nroots == rt_caproots) {
     rt_caproots = rt_caproots ? 2 * rt_caproots : 256;
     rt_roots = (V **)realloc(rt_roots, rt_caproots * sizeof(V *));
@@ -1060,7 +949,7 @@ static void rt_wait_threads(void);
 
 /* at exit: wait for the threads, release the constant slots' references (a constant is a
    rooted value, freed here), then every object left must have been freed */
-static void rt_finish(void) {
+void rt_finish(void) {
   rt_wait_threads();
 #ifdef WIZ_STATS
   fprintf(stderr, "wiz stats: %zu allocations, %zu reused, peak %zu live (mkobj %zu, mkclo %zu, mkfun %zu, mkthunk %zu; hypotheses %zu, forced %zu; capture-free mkfun %zu)\n",
@@ -1097,7 +986,7 @@ INLINE void rt_dup(V v) {
 }
 /* (21p, one runtime) a `Nat` argument to C: a scalar, or a big that fits in 64 bits
    (`wiz_in_nat`'s rules; the value is owned and released here, as the other `rt_in_*`) */
-static uint64_t rt_in_nat(V v) {
+uint64_t rt_in_nat(V v) {
   if (ISBOX(v)) return (uint64_t)UNBOX(v);
   if (mpz_sizeinbase(((wiz_big *)v)->z, 2) > 64) die("a number is too big for a C integer");
   uint64_t r = (uint64_t)mpz_get_ui(((wiz_big *)v)->z);
@@ -1105,46 +994,46 @@ static uint64_t rt_in_nat(V v) {
   return r;
 }
 /* (21p, one runtime) a C integer as a `Nat`: a boxed scalar, or a big (`wiz_out_nat`) */
-static V rt_out_nat(uint64_t n) {
+V rt_out_nat(uint64_t n) {
   if (n <= WIZ_MAX_SMALL) return BOX(n);
   mpz_t z;
   mpz_init_set_ui(z, n);
   return wiz_big_norm(z);
 }
-static uint64_t rt_in_u64(V v) {
+uint64_t rt_in_u64(V v) {
   if (ISBOX(v)) return (uint64_t)UNBOX(v);
   uint64_t b = (uint64_t)OBJ(v)->f[0];
   rt_drop(v);
   return b;
 }
-static V rt_out_u64(uint64_t b) {
+V rt_out_u64(uint64_t b) {
   if (!(b >> 63)) return BOX(b);
   V fs[1] = {(V)b};
   return mkobj(T_RAW, 1, fs);
 }
-static double rt_in_f64(V v) { uint64_t b = rt_in_u64(v); double d; memcpy(&d, &b, 8); return d; }
-static V rt_out_f64(double d) { uint64_t b; memcpy(&b, &d, 8); return rt_out_u64(b); }
-static int rt_in_bool(V v) {
+double rt_in_f64(V v) { uint64_t b = rt_in_u64(v); double d; memcpy(&d, &b, 8); return d; }
+V rt_out_f64(double d) { uint64_t b; memcpy(&b, &d, 8); return rt_out_u64(b); }
+int rt_in_bool(V v) {
   int b = ISBOX(v) ? UNBOX(v) != 0 : tagof(fld(v, 0)) != 0;
   rt_drop(v);
   return b;
 }
-static char *rt_in_str(V v) {
+char *rt_in_str(V v) {
   char *s = cstr(v);
   rt_drop(v);
   return s;
 }
-static void rt_free_cstr(char *s) {
+void rt_free_cstr(char *s) {
   free(s);
 }
-static V rt_out_str(const char *s) { return s ? wstr(s, strlen(s)) : wstr("", 0); }
+V rt_out_str(const char *s) { return s ? wstr(s, strlen(s)) : wstr("", 0); }
 /* (21o) an exported function's `String` result: a `malloc`ed copy the caller frees */
-static char *rt_export_str(V v) {
+char *rt_export_str(V v) {
   char *s = rt_in_str(v);
   return s;
 }
-static void *rt_in_ptr(V v) { return ISBOX(v) ? NULL : ((Ext *)OBJ(v))->ptr; }
-static V rt_out_ptr(void *p, void (*fin)(void *)) {
+void *rt_in_ptr(V v) { return ISBOX(v) ? NULL : ((Ext *)OBJ(v))->ptr; }
+V rt_out_ptr(void *p, void (*fin)(void *)) {
   Ext *e = (Ext *)MALLOC_OBJ(sizeof(Ext));
   if (!e) die("out of memory");
   e->h.rc = 1; e->h.tag = T_EXT; e->h.size = 0;
@@ -1171,7 +1060,7 @@ static V rt_out_ptr(void *p, void (*fin)(void *)) {
    shared, which is what a shared thunk is forced under (the lock below). The walk is the
    collector's graph (`rt_drain`), with the self-hosted extensions: `T_HYP` has fields,
    and a flat chain is marked from its root (its tails share the object). */
-static void rt_mark_mt(V v) {
+void rt_mark_mt(V v) {
   size_t cap = 64, n = 0;
   V *st = (V *)malloc(cap * sizeof(V));
   if (!st) die("out of memory");
@@ -1504,7 +1393,7 @@ static int wiz_kernel_end(uint64_t x) { (void)x; wiz_kernel_on = 0; return wiz_k
 /* (21s) the runtime's set-up, once: by `rt_start`, or by the first exported function a C
    program calls (a library has no `main`) */
 static int rt_ready;
-static void rt_ensure(void) {
+void rt_ensure(void) {
   if (rt_ready) return;
   rt_ready = 1;
   rt_nulInit();
@@ -1617,7 +1506,7 @@ static void wiz_clean_exit(int code) { fflush(NULL); exit(code); }
 /* the program needs a big stack (deep recursion): raise the limit and start again (a
    thread with a big stack would do, but the collector's stopping of the world lost
    its signals) */
-static void rt_start(char **argv) {
+void rt_start(char **argv) {
   rt_argv = argv;
   for (rt_argc = 0; argv[rt_argc]; rt_argc++) ;
   struct rlimit r;

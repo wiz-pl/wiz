@@ -154,7 +154,7 @@ def irFoldOp (op : String) (ns : List Nat) : Option IREx := match ns with
 -- The erased definition of a global, if it has one (natives and axioms have none).
 def llvmEntry : String → List Erased → Option ETm
   | _, .nil => .none
-  | n, .cons (.mk m e) rest => match strEq n m with
+  | n, .cons (.mk m e _) rest => match strEq n m with
     | .true => .some e
     | .false => llvmEntry n rest
 
