@@ -14784,7 +14784,6 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       if Bool.and anyProp !allProp then
         Elab.reportErrorHandled
           "mutual inductive types must be all Prop or all Type (they share one family)"
-      else if !(Elab.mutualNamesUnique .nil names) then .pure .false
       else
         let firstCmd := Elab.Stx.nth memberStxs 0;
         let univNode := Elab.Stx.arg firstCmd 2;
