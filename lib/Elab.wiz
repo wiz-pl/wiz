@@ -14781,12 +14781,9 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
       let firstResult := match members with
         | .cons m _ => m.result
         | .nil => Elab.structureTypeStx;
-      let badName := Text.List.any (fun n =>
-        Text.String.contains n "__root__") names;
       if Bool.and anyProp !allProp then
         Elab.reportErrorHandled
           "mutual inductive types must be all Prop or all Type (they share one family)"
-      else if badName then .pure .false
       else if !(Elab.mutualNamesUnique .nil names) then .pure .false
       else
         let firstCmd := Elab.Stx.nth memberStxs 0;

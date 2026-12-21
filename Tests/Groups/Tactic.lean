@@ -16306,6 +16306,53 @@ def checkWizNamespacedRecursiveDefDiagnostics : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz namespaced recursive def reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz namespaced recursive def reader returned {v.tag?}")
 
+/-- A mutual inductive member with a misplaced `__root__` name now runs through the
+Wiz-generated commands and reports the same root-name cascade as the host. -/
+def checkWizMutualInductiveRootNameCascade : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mutual root-name source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let cmd ← parse "mutual\n  inductive Probe.bad.__root__.A where\n    | a\n  inductive Probe.B where\n    | b\nend"
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) cmd
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      let msg (n : String) := String.append "`__root__` is only meaningful as the first segment of a name ('"
+        (String.append n "')")
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3), ("error", m4)] =>
+        checkEq (msg "Probe.bad.__root__.A_B.Index") m1
+        checkEq (msg "Probe.bad.__root__.A_B") m2
+        checkEq (msg "Probe.bad.__root__.A") m3
+        checkEq "'__root__' is only meaningful as the first segment of a name ('Probe.bad.__root__.A_B')" m4
+      | msgs => throw (IO.userError s!"unexpected mutual root-name messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz mutual root-name reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mutual root-name reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -17046,7 +17093,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports mutual partial missing-witness diagnostics", run := fun _ => checkWizMutualPartialNoWitness },
     { name := "(command state) Wiz reports non-definition mutual member diagnostics", run := fun _ => checkWizMutualNonDefinitionMembers },
     { name := "(command state) Wiz reports simple def kernel rejections as diagnostics", run := fun _ => checkWizSimpleDefKernelRejection },
-    { name := "(command state) Wiz distinguishes namespaced recursive definition diagnostics", run := fun _ => checkWizNamespacedRecursiveDefDiagnostics }
+    { name := "(command state) Wiz distinguishes namespaced recursive definition diagnostics", run := fun _ => checkWizNamespacedRecursiveDefDiagnostics },
+    { name := "(command state) Wiz matches mutual inductive root-name cascades", run := fun _ => checkWizMutualInductiveRootNameCascade }
   ]
 
 builtin_initialize registerGroup tacticGroup
