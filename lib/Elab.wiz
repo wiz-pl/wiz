@@ -5562,13 +5562,24 @@ def Elab.partialWitnessFromTy (ctx : Elab.Ctx) (binders tyStx : Elab.Stx)
                 | .some w => .pure (.some w)
                 | .none => Elab.partialWitnessInhabited binders)))))
 
+/-- Drop a did-you-mean hint suffix from an elaboration error message. -/
+def Elab.stripDidYouMeanHint (msg : String) : String :=
+  let a := match Text.String.splitOn msg "; did you mean" with
+    | .cons base _ => base
+    | .nil => msg;
+  match Text.String.splitOn a "; the hypothesis" with
+    | .cons base _ => base
+    | .nil => a
+
 /-- Append the host's partial forward-reference note to a plain unknown-identifier
-body error (messages with a field/other `: ` explanation are left unchanged). -/
+body error (the host reports it from the raw `e.msg`, without a did-you-mean hint;
+messages with a field/other `: ` explanation are left unchanged). -/
 def Elab.partialBodyErrorText (msg : String) : String :=
-  if Text.String.startsWith msg "unknown identifier '" then
-    match Text.String.splitOn msg ": " with
+  let base := Elab.stripDidYouMeanHint msg;
+  if Text.String.startsWith base "unknown identifier '" then
+    match Text.String.splitOn base ": " with
     | .cons _ .nil =>
-      String.append msg "\n  (a `partial` definition has no forward references: if it calls another `partial` below, put both in a `mutual … end` block)"
+      String.append base "\n  (a `partial` definition has no forward references: if it calls another `partial` below, put both in a `mutual … end` block)"
     | _ => msg
   else msg
 

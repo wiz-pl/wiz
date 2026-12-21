@@ -16695,6 +16695,58 @@ def checkWizPartialForwardReferenceNote : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz partial forward-reference reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz partial forward-reference reader returned {v.tag?}")
 
+/-- Partial body errors strip did-you-mean hints before the host forward-reference
+note, while explicit partial witness errors keep the did-you-mean hint. -/
+def checkWizPartialBodyHintInteraction : IO Unit := do
+  let src := "import Elab\n" ++
+    "def Probe.Missing : Nat := 1\n" ++
+    "def reader (c1 c2 c3 : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand c1;\n" ++
+    "  Elab.elabCommand c2;\n" ++
+    "  Elab.elabCommand c3;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz partial hint source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let c1 ← parse "partial def Probe.pf : Nat := Probe.MissingF"
+  let c2 ← parse "mutual\n  partial def Probe.pm : Nat := Probe.MissingG\nend"
+  let c3 ← parse "partial (default := Probe.MissingW) def Probe.pw : Nat := 1"
+  let mut f := Wiz.run code [] (.global "reader")
+  for c in [c1, c2, c3] do
+    f := Wiz.apply code f c
+  let note := "\n  (a `partial` definition has no forward references: if it calls another `partial` below, put both in a `mutual … end` block)"
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq (String.append "unknown identifier 'Probe.MissingF'" note) m1
+        checkEq (String.append "unknown identifier 'Probe.MissingG'" note) m2
+        checkEq "unknown identifier 'Probe.MissingW'; did you mean 'Probe.Missing'?" m3
+      | msgs => throw (IO.userError s!"unexpected partial hint messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz partial hint reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz partial hint reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -17443,7 +17495,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz matches mutual inductive invalid result-type diagnostics", run := fun _ => checkWizMutualInvalidResultTypes },
     { name := "(command state) Wiz keeps recursive diagnostics over did-you-mean siblings", run := fun _ => checkWizRecursiveDefWithDidYouMeanSibling },
     { name := "(command state) Wiz reports mutual inductive universe mismatches", run := fun _ => checkWizMutualUniverseMismatch },
-    { name := "(command state) Wiz adds the partial forward-reference note", run := fun _ => checkWizPartialForwardReferenceNote }
+    { name := "(command state) Wiz adds the partial forward-reference note", run := fun _ => checkWizPartialForwardReferenceNote },
+    { name := "(command state) Wiz strips hints from partial body forward-reference errors", run := fun _ => checkWizPartialBodyHintInteraction }
   ]
 
 builtin_initialize registerGroup tacticGroup
