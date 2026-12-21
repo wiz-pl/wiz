@@ -526,7 +526,9 @@ def codeTable : List CodeEntry :=
   (.cons (.mk "cannot infer" "cannot-infer")
   (.cons (.mk "unknown declaration" "unknown-declaration")
   (.cons (.mk "unsupported command " "unknown-syntax")
-  (.cons (.mk "unsupported syntax " "unknown-syntax") .nil))))))))
+  (.cons (.mk "unsupported syntax " "unknown-syntax")
+  (.cons (.mk "test failed:" "test-failure")
+  (.cons (.mk "test: " "test-failure") .nil))))))))))
 
 def codeOf (s : String) : String := match stripPrefix "error: " s with
   | .none => match strStarts "parse error" s with
@@ -624,6 +626,11 @@ def infoPrefix (tab : List ModSrc) (m : String) (off : Nat) : String :=
       | .nil => ""
       | a => String.append (String.mk a) " : "
 
+-- (`test passed:`, `test skipped:` and the summary are messages of the test runner, not
+-- declaration types; they print without `--types`)
+def isTestInfoLine (s : String) : Bool :=
+  Bool.or (strStarts "test passed:" s) (Bool.or (strStarts "test skipped:" s) (strStarts "test summary:" s))
+
 -- (`#check c`, `#reduce c`, `#eval c` and `#term c` print their result without `--types`,
 -- as the Lean-hosted `wiz check` does; a declaration's own type line does not)
 def printsInfo (tab : List ModSrc) (m : String) (off : Nat) : Bool :=
@@ -635,9 +642,11 @@ def printsInfo (tab : List ModSrc) (m : String) (off : Nat) : Bool :=
 
 def sevOfTagged (tab : List ModSrc) (m : String) (off : Nat) (rest : String) : Sev :=
   match sevOf rest with
-  | .info => match printsInfo tab m off with
+  | .info => match isTestInfoLine rest with
     | .true => .infoEval
-    | .false => .info
+    | .false => match printsInfo tab m off with
+      | .true => .infoEval
+      | .false => .info
   | s => s
 
 -- the message: a `#check`'s with the term in front (see `infoPrefix`)

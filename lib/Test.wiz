@@ -73,10 +73,10 @@ The module imports `Deriving`, so `#eval` in a body has the standard `Text.Repr`
 (`Text.Repr Nat`, `Text.Repr String`, …); a body without `#eval` does not need them.
 
 The surface is written as ordinary syntax rules and `macro_rules`, the forms both
-frontends implement. Running the bodies is the Lean host's first cut: the self-hosted
-frontend (`selfhost/Commands.wiz`) has the option registry and `set_option` now, but no
-`_test_begin`/`_expect` command handler yet, so it cannot run this module's cases; the
-pieces it needs are listed in `docs/dsls.md`.
+frontends implement. Both run the bodies: the Lean host elaborates and interprets the
+handler through `Elab.HostM`, and the self-hosted frontend (`selfhost/TestDsl.wiz`)
+evaluates the handler in its kernel evaluator, so `test … end`, `#expect` and the result
+lines work with either toolchain.
 -/
 
 -- Print the result of every registered test while the file is checked.

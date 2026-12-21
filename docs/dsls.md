@@ -103,11 +103,11 @@ one line per file plus `--jsonl` records per case. It
 exits 1 on a failed case, a timeout, or a file that ran no cases. Build it with
 `wiz build tools/test-runner.wiz -o .lake/build/bin/wiz-test`.
 
-The Lean host implements the runner. The self-hosted frontend has `register_option`,
-`set_option` and `--set-option`, but its command loop has no `_test_begin`/`_expect`
-handler yet (the syntax rules and `macro_rules` are forms it already supports). A host
-run skips `impl wiz` cases with the `test skipped:` line, so the gap is visible, not
-silent.
+Both toolchains implement the runner: the Lean host interprets the handler through
+`Elab.HostM`, and the self-hosted frontend (`selfhost/TestDsl.wiz`) captures the body's
+messages and declarations, evaluates the handler in its kernel evaluator, and prints the
+same result lines and summary. The host skips `impl wiz` cases with the `test skipped:`
+line; the self-hosted compiler skips `impl lean` cases the same way.
 
 ## Symbols and precedence
 

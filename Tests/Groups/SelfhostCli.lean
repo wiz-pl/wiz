@@ -230,6 +230,49 @@ def cliGroup : Group where
           unless ← (dir2 / "tree" / f).pathExists do throw (IO.userError s!"missing --build-dir artifact {f}")
         let md2 ← IO.FS.readFile (dir2 / "tree" / "modules.d")
         cliCheck md2 "WIZ_MODULES := Prelude B A core" "--build-dir modules.d" },
+    { name := "test DSL: passing and mixed fixtures run with stable lines and summary", run := fun _ =>
+        withSelfhostCli fun exe => do
+        let passing ← IO.FS.readFile "Tests/fixtures/test-runner/passing.wiz"
+        let (c, out, err) ← cliRun exe #[("passing.wiz", passing)] #["check", "--plain", "passing.wiz", "--no-cache"]
+        checkEq 0 c
+        checkEq "" err
+        cliCheck out "test skipped: \"a definition and its #check\" (impl lean)" "selfhost skips impl lean"
+        cliCheck out "test passed: \"a wiz-only case\" (impl wiz)" "impl wiz runs"
+        cliCheck out "test passed: #expect ( Test.expectOutput \"42\" ) #eval 40 + 2" "expect line reprint"
+        cliCheck out "test summary: 6 passed, 0 failed, 1 skipped" "passing summary"
+        let mixed ← IO.FS.readFile "Tests/fixtures/test-runner/mixed.wiz"
+        let (c, out, err) ← cliRun exe #[("mixed.wiz", mixed)] #["check", "--plain", "mixed.wiz", "--no-cache"]
+        checkEq 0 c -- plain mode reports lines and exits 0 (the out-of-process runner reads them)
+        let all := out ++ err
+        cliCheck all "test failed: \"a failing expectation\" (impl both): expected failure, got no error" "failed expectation"
+        cliCheck all "test failed: #expect ( Test.expectOutput \"41\" ) #eval 40 + 2: expected output \"41\", got \"42\"" "failing expect"
+        cliCheck all "test summary: 2 passed, 3 failed, 0 skipped" "mixed summary" },
+    { name := "test DSL: test.runner off elaborates the body in place and #expect runs its command", run := fun _ =>
+        withSelfhostCli fun exe => do
+        let src := "import Test\n" ++
+          "test \"off\" expect (Test.expectSuccess)\n" ++
+          "  def twice (n : Nat) : Nat := n + n\n" ++
+          "end\n" ++
+          "#check twice\n" ++
+          "#expect (Test.expectOutput \"99\") #eval 40 + 2\n"
+        let (c, out, err) ← cliRun exe #[("off.wiz", src)] #["check", "off.wiz", "--no-cache"]
+        checkEq 0 c
+        checkEq "" err
+        cliCheck out "info: twice : Nat" "runner off body declaration is in scope"
+        cliCheck out "info: 42" "#expect off runs its command"
+        unless !(cliHas out "test passed:") do throw (IO.userError "runner off printed a test line") },
+    { name := "test DSL: an invalid impl is a test-failure and does not run the body", run = fun _ =>
+        withSelfhostCli fun exe => do
+        let src := "import Test\n" ++
+          "set_option test.runner true\n" ++
+          "test \"bad\" impl nope expect (Test.expectSuccess)\n" ++
+          "  #eval missing\n" ++
+          "end\n"
+        let (c, out, err) ← cliRun exe #[("bad.wiz", src)] #["check", "bad.wiz", "--no-cache"]
+        checkEq 1 c
+        checkEq "" out
+        cliCheck err "error: test: unknown implementation \"nope\" (use lean, wiz or both)" "bad impl"
+        unless !(cliHas err "unknown identifier 'missing'") do throw (IO.userError "invalid test ran its body") },
     { name := "run: a multi-module program links its per-module units in dependency order", run := fun _ => do
         match ← cliRunOptions with
         | none => skipMissing "no garbage collector, --gc-cflags"

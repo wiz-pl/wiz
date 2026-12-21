@@ -18,9 +18,8 @@ wiz-test --impl both --wiz .lake/build/bin/selfhost-compiler tests/
 The host is `--lean PATH` (default `$WIZ_LEAN`, then `wiz` on `PATH`); the self-hosted
 compiler is `--wiz PATH` (default `$WIZ_SELFHOST`). The runner sets
 `test.runner=true` for both checkers with `--set-option`, so a test file does not have to
-carry the option. The self-hosted frontend has the option registry and `set_option` but
-not the test command handlers yet: a `wiz` run reports its error, it does not pass
-silently.
+carry the option. Both checkers run the test DSL; the host skips `impl wiz` cases and the
+self-hosted compiler skips `impl lean` cases, each printing `test skipped:`.
 
 A directory is walked for `*.wiz` files that mention `import Test`; a file argument is
 run as given. Exit status: 0 when every case passed or was skipped, 1 when a case

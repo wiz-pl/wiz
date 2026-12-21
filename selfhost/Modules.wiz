@@ -1,5 +1,6 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Macros
+import selfhost.TestDsl
 import selfhost.BuildInfo
 import Text
 namespace __root__
@@ -374,7 +375,19 @@ def modRunBody (r : Run) (name : String) (text : String) (root : Bool) : Run :=
         input cols 0 gs0 (Run.out r);
   match r' with
   | .mk out gs' cats' tokens' notes' =>
-    .mk (tagFirst name (Nat.sub (List.length out) (List.length (Run.out r))) out) gs' cats' tokens' notes'
+    let out1 := match root with
+      | .true => match tSummaryOf gs' with
+        | .some line => .cons line out
+        | .none => out
+      | .false => out;
+    -- an imported module's cases belong to it, not to the importer's summary
+    let gsRestored := match root with
+      | .true => gs'
+      | .false => tSetCount (tSetCount (tSetCount gs'
+          "test:passed" (tPassed (Run.gs r))) "test:failed" (tFailed (Run.gs r)))
+          "test:skipped" (tSkipped (Run.gs r));
+    let added := Nat.sub (List.length out1) (List.length (Run.out r));
+    .mk (tagFirst name added out1) gsRestored cats' tokens' notes'
 
 -- (D6) emit one nesting line per broken direct import of `name`, at the `import`'s own
 -- offset, tagged to `name`; returns the run and the rendered blocks for `name`'s own

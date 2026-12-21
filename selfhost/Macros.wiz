@@ -1,5 +1,6 @@
 -- (this file is a module: its dependencies, named as such)
 import selfhost.Commands
+import selfhost.TestDsl
 import Text
 namespace __root__
 -- Notation and macros (stage 19b; A12). `notation`, `infixl`/`infixr`/`infix`, `syntax`
@@ -1583,7 +1584,7 @@ def Run.addLine (r : Run) (l : String) : Run := match r with
 -- it; `done` at the end of the input
 inductive StepR where
   | done
-  | next (line : Option String) (stop : Nat) (gs : Globals) (cats : List Cat) (tokens : List String) (notes : List Note)
+  | next (lines : List String) (stop : Nat) (gs : Globals) (cats : List Cat) (tokens : List String) (notes : List Note)
 def commandStep (gs0 : Globals) (stx : Syntax) (sp : Option SpT) : Step :=
   match strEq (kindOf stx) "command.partial" with
     | .true => partialCmd gs0 (one stx)
@@ -1651,20 +1652,24 @@ def commandSteps (stx : Syntax) : Nat :=
 def kernelBudgetMsg (steps : Nat) : String :=
   String.append (String.append "the kernel evaluation hit its " (IO.Nat.toString steps))
     "-step budget: this kernel computes Nat one successor at a time, so a large numeral operation (for example Nat.pow 2 32) cannot be decided here"
--- the state a command's step leaves behind (its output line, the globals after it, and
+-- the state a command's step leaves behind (its output lines, the globals after it, and
 -- the declaration records), with the duplicate-declaration check
+def oneLine (l : Option String) : List String := match l with
+  | .some s => .cons s .nil
+  | .none => .nil
+
 def finishStep (stop start : Nat) (gs gs' : Globals) (input : Std.Array Nat) (sp : Option SpT)
     (line : String) (cats : List Cat) (tokens : List String) (notes : List Note) (stx : Syntax) : StepR :=
   match newDuplicate gs gs' with
   -- (D6) the declared name's own token, not the command's start
-  | .some x => .next (atLine start (.some (errMarkAt (declSpanFor input sp x)
-      (String.append (String.append "error: '" x) "' has already been declared")))) stop gs cats tokens notes
+  | .some x => .next (oneLine (atLine start (.some (errMarkAt (declSpanFor input sp x)
+      (String.append (String.append "error: '" x) "' has already been declared"))))) stop gs cats tokens notes
   -- (A11) `deriving instance` prints no line, as in the Lean toolchain
-  | .none => .next (atLine start (match Bool.and (strEq (kindOf stx) "command.deriving") (strEq line "") with
+  | .none => .next (oneLine (atLine start (match Bool.and (strEq (kindOf stx) "command.deriving") (strEq line "") with
       | .true => .none
       | .false => match Bool.and (quietCommand (kindOf stx)) (strEq line "") with
         | .true => .none
-        | .false => .some line)) stop (recordDecls gs (Globals.setPrivate gs' .false) input sp) cats tokens notes
+        | .false => .some line))) stop (recordDecls gs (Globals.setPrivate gs' .false) input sp) cats tokens notes
 -- is the command at `pos` an `import`? (`import_c` is not: the next character is an id
 -- character). `runCommands` uses this to keep the header open across imports and close it
 -- at the first declaration.
@@ -1672,88 +1677,245 @@ def startsImport (input : Std.Array Nat) (pos : Nat) : Bool :=
   let i := skipWs input pos;
   Bool.and (cStarts (toChars "import") (slice 6 input i))
     (Bool.not (isIdRest (at input (Nat.add i 6))))
+
+-- (test) expand a command's macro rules, but stop at the `_test_begin`/`_test_one`
+-- wrappers: their body and expectation are expanded when they run (with the tables in
+-- effect there), just as the host elaborates them inside the handler.
+def expandCommandTree (gs : Globals) (notes : List Note) (stx : Syntax) : Syntax :=
+  match stx with
+  | .node _ _ =>
+    match expandTop (fun f x => Globals.userMacro gs f x) notes 64 0 stx with
+    | .node k args =>
+      match Bool.or (strEq k "command.testBegin") (strEq k "command.expectRun") with
+      | .true => .node k args
+      | .false => .node k (expandNotesArgs (fun f x => Globals.userMacro gs f x) notes 1 args)
+    | other => other
+  | _ => stx
+
+partial def linesAt (start : Nat) : List String → List String
+  | .nil => .nil
+  | .cons m rest => match atLine start (.some m) with
+    | .some l => .cons l (linesAt start rest)
+    | .none => linesAt start rest
+
+inductive TBody where
+  | mk (lines : List String) (msgs : List TMsg) (gs : Globals) (cats : List Cat)
+       (tokens : List String) (notes : List Note)
+
 mutual
+partial def runTestBody (capture : Bool) (cmds : List Syntax) (sps : List TSynSp)
+    (input : Std.Array Nat) (cols : Std.Array Nat) (gs : Globals) (cats : List Cat)
+    (tokens : List String) (notes : List Note) : TBody :=
+  match cmds with
+  | .nil => TBody.mk .nil .nil gs cats tokens notes
+  | .cons cmd rest =>
+    let spOpt := tSpanOf sps;
+    let spsRest := tSpTail sps;
+    let start := tSpanStart spOpt 0;
+    let stop := tSpanStop spOpt start;
+    let oldSize := Std.Array.size (Globals.all gs);
+    match elabStx true cats tokens notes input cols start stop gs cmd spOpt with
+    | .done => runTestBody capture rest spsRest input cols gs cats tokens notes
+    | .next ls _ gs1 cats1 tokens1 notes1 =>
+      let added := Nat.lt oldSize (Std.Array.size (Globals.all gs1));
+      let curLines := match capture with
+        | .true => .nil
+        | .false => ls;
+      let curMsgs := match capture with
+        | .true => tMsgsOfLines added input stop ls
+        | .false => .nil;
+      match runTestBody capture rest spsRest input cols gs1 cats1 tokens1 notes1 with
+      | TBody.mk linesR msgsR gs2 cats2 tokens2 notes2 =>
+        TBody.mk (List.append curLines linesR) (List.append curMsgs msgsR) gs2 cats2 tokens2 notes2
+
+partial def testBeginStep (cats : List Cat) (tokens : List String) (notes : List Note)
+    (input : Std.Array Nat) (cols : Std.Array Nat) (start stop : Nat) (gs : Globals)
+    (cmd : Syntax) (orig : Syntax) (osp : Option SpT) : StepR :=
+  let descOpt := tDescOf cmd;
+  let opts := tOptsOf cmd;
+  let impls := tImplsOf opts;
+  let desc := match descOpt with
+    | .some d => d
+    | .none => "";
+  let descStart := tDescStart orig osp start;
+  let optMsgs := tOptMessages opts;
+  let badImpls := tBadImpls impls;
+  let badMsgs := tBadImplMessages impls;
+  let descMsg := match descOpt with
+    | .some _ => .nil
+    | .none => .cons "error: test: the description must be a string literal" .nil;
+  let invalid := match descOpt with
+    | .none => .true
+    | .some _ => match badImpls with
+      | .cons _ _ => .true
+      | .nil => .false;
+  let errLines := List.append (List.append (linesAt descStart optMsgs) (linesAt descStart badMsgs))
+    (linesAt descStart descMsg);
+  match invalid with
+  | .true => .next errLines stop gs cats tokens notes
+  | .false =>
+    let runnerOn := match Globals.optionValue gs "test.runner" with
+      | .some v => strEq v "true"
+      | .none => .false;
+    match runnerOn with
+    | .false =>
+      let body := tBodyOf cmd;
+      let sps := tBodySpans cmd orig osp;
+      match runTestBody .false body sps input cols gs cats tokens notes with
+      | TBody.mk blines _ gs1 cats1 tokens1 notes1 =>
+        .next (List.append (linesAt descStart optMsgs) blines) stop gs1 cats1 tokens1 notes1
+    | .true =>
+      match tWants opts "wiz" with
+      | .false =>
+        let line := tLineText "skipped" desc (tImplText opts) "";
+        let gs1 := tBumpCount gs "test:skipped";
+        .next (List.append (linesAt descStart optMsgs) (oneLine (atLine descStart (.some line)))) stop gs1 cats tokens notes
+      | .true =>
+        let oldSize := Std.Array.size (Globals.all gs);
+        let body := tBodyOf cmd;
+        let sps := tBodySpans cmd orig osp;
+        match runTestBody .true body sps input cols gs cats tokens notes with
+        | TBody.mk _ msgs gsAfter catsAfter tokensAfter notesAfter =>
+          let src := tArrString input;
+          let hstx := tHandlerOf cmd;
+          let expandedH := expandNotes (fun f x => Globals.userMacro gsAfter f x) notesAfter 0 hstx;
+          let tv := tEvalHandler gsAfter src expandedH msgs oldSize;
+          let verdict := match tv with
+            | .passed => "passed"
+            | .failed _ => "failed"
+            | .skipped _ => "skipped";
+          let detail := match tv with
+            | .passed => ""
+            | .failed d => d
+            | .skipped d => d;
+          let line := tLineText verdict desc (tImplText opts) detail;
+          let raw := match strEq verdict "failed" with
+            | .true => String.append "error: " line
+            | .false => line;
+          let key := match strEq verdict "failed" with
+            | .true => "test:failed"
+            | .false => match strEq verdict "skipped" with
+              | .true => "test:skipped"
+              | .false => "test:passed";
+          let gs1 := tBumpCount gs key;
+          .next (List.append (linesAt descStart optMsgs) (oneLine (atLine descStart (.some raw)))) stop gs1 cats tokens notes
+
+partial def expectRunStep (cats : List Cat) (tokens : List String) (notes : List Note)
+    (input : Std.Array Nat) (cols : Std.Array Nat) (start stop : Nat) (gs : Globals)
+    (cmd : Syntax) (orig : Syntax) (osp : Option SpT) : StepR :=
+  let handlerStx := tExpectHandlerOf cmd;
+  let inner := tExpectInnerOf cmd;
+  let innerEntry := tExpectInnerSp orig osp;
+  let innerSp := match innerEntry with
+    | .some (.mk _ sp) => sp
+    | .none => .none;
+  let iStart := tSpanStart innerSp start;
+  let iStop := tSpanStop innerSp stop;
+  let runnerOn := match Globals.optionValue gs "test.runner" with
+    | .some v => strEq v "true"
+    | .none => .false;
+  match runnerOn with
+  | .false =>
+    match elabStx true cats tokens notes input cols iStart iStop gs inner innerSp with
+    | .done => .next .nil stop gs cats tokens notes
+    | .next ls _ gs1 cats1 tokens1 notes1 => .next ls stop gs1 cats1 tokens1 notes1
+  | .true =>
+    let oldSize := Std.Array.size (Globals.all gs);
+    match elabStx true cats tokens notes input cols iStart iStop gs inner innerSp with
+    | .done => .next .nil stop gs cats tokens notes
+    | .next ls _ gsAfter catsAfter tokensAfter notesAfter =>
+      let added := Nat.lt oldSize (Std.Array.size (Globals.all gsAfter));
+      let msgs := tMsgsOfLines added input iStop ls;
+      let src := tArrString input;
+      let expandedH := expandNotes (fun f x => Globals.userMacro gsAfter f x) notesAfter 0 handlerStx;
+      let tv := tEvalHandler gsAfter src expandedH msgs oldSize;
+      let verdict := match tv with
+        | .passed => "passed"
+        | .failed _ => "failed"
+        | .skipped _ => "skipped";
+      let detail := match tv with
+        | .passed => ""
+        | .failed d => d
+        | .skipped d => d;
+      let what := String.append "#expect " (String.append (tReprint handlerStx) (String.append " " (tReprint inner)));
+      let line := match strEq verdict "passed" with
+        | .true => String.append "test passed: " what
+        | .false => match strEq verdict "skipped" with
+          | .true => String.append "test skipped: " what
+          | .false => String.append "test failed: " (String.append what (String.append ": " detail));
+      let raw := match strEq verdict "failed" with
+        | .true => String.append "error: " line
+        | .false => line;
+      let key := match strEq verdict "failed" with
+        | .true => "test:failed"
+        | .false => match strEq verdict "skipped" with
+          | .true => "test:skipped"
+          | .false => "test:passed";
+      let gs1 := tBumpCount gs key;
+      .next (oneLine (atLine iStart (.some raw))) stop gs1 cats tokens notes
+
+partial def elabStx (expand : Bool) (cats : List Cat) (tokens : List String) (notes : List Note)
+    (input : Std.Array Nat) (cols : Std.Array Nat) (start stop : Nat) (gs : Globals)
+    (stx0 : Syntax) (sp0 : Option SpT) : StepR :=
+  let stx0a := unwrapLocal stx0;
+  let spA := unwrapSp sp0 stx0 "command.local";
+  match tabStep gs cats tokens stx0a with
+  | .some (.mk cats' tokens' notes' err) => match err with
+    | .some e => .next (oneLine (atLine start (.some (String.append "error: " e)))) stop gs cats tokens notes
+    | .none => .next .nil stop gs cats' tokens' (List.append notes' notes)
+  | .none =>
+    let stx1 := match expand with
+      | .true => expandCommandTree gs notes stx0a
+      | .false => stx0a;
+    let stx := unwrapPrivate stx1;
+    let sp := unwrapSp spA stx1 "command.private";
+    let stx := prefixDeclName (Globals.nsPrefix gs) stx;
+    let gs0 := Globals.setPrivate gs (strEq (kindOf stx1) "command.private");
+    match strEq (kindOf stx) "command.testBegin" with
+    | .true => testBeginStep cats tokens notes input cols start stop gs0 stx stx0a spA
+    | .false => match strEq (kindOf stx) "command.expectRun" with
+      | .true => expectRunStep cats tokens notes input cols start stop gs0 stx stx0a spA
+      | .false =>
+        match linkStep gs0 stx with
+        | .some r => (match r with
+          | LinkR.mk line gs' => StepR.next (oneLine (atLine start line)) stop (Globals.setPrivate gs' .false) cats tokens notes)
+        | .none =>
+          let budget := commandSteps stx;
+          let runStep : Unit → Step := fun (_ : Unit) => match commandStep gs0 stx sp with
+            | .mk line gs' => match nsCommand gs0 stx start with
+              | .some s => s
+              | .none => .mk line gs'
+          match kernelStart budget with
+          | .false =>
+            match runStep () with
+            | .mk line gs' => finishStep stop start gs gs' input sp line cats tokens notes stx
+          | .true =>
+            match runStep () with
+            | .mk line gs' => match kernelEnd 0 with
+              | .true => finishStep stop start gs gs' input sp line cats tokens notes stx
+              | .false => .next (oneLine (atLine start (.some (String.append "error: " (kernelBudgetMsg budget))))) stop gs0 cats tokens notes
+
 def stepCommand (header : Bool) (cats : List Cat) (tokens : List String) (notes : List Note)
     (input : Std.Array Nat) (cols : Std.Array Nat) (pos : Nat) (gs : Globals) : StepR :=
   let start := skipWs input pos;
   match Nat.lt start (Std.Array.size input) with
   | .false => .done
   | .true => match parseCommandAtLines cats tokens input cols pos with
-    | .err m => .next (atLine start (.some (String.append "parse " m))) (Std.Array.size input) gs cats tokens notes
+    | .err m => .next (oneLine (atLine start (.some (String.append "parse " m)))) (Std.Array.size input) gs cats tokens notes
     | .ok stx0 stop =>
-      -- (D8 goals) the command's source range, for the language server's entries
       let gs := Globals.setCmd gs input start stop;
-      -- (playground LSP, stage 2) the parser's span side table for this command; `none`
-      -- unless the playground asked for the position index (the compiler path stays free)
       let sp0 : Option SpT := spansAt input tokens pos stx0;
       match strEq (kindOf stx0) "command.import" with
-    -- (A14) the module loader loaded the import before the file: skip it here.
-    -- The header is fixed: an `import` after a declaration is an error (code import-order).
-    | .true => match header with
-      | .false => .next (atLine start (.some "error: imports must precede declarations: an `import` may appear only at the top of the file, before every other command (comments are not commands)")) stop gs cats tokens notes
-      | .true => .next .none stop gs cats tokens notes
-    | .false =>
-      -- (A12) the grammar-changing commands: `syntax`, `notation`, `infixl`/`infixr`/
-      -- `infix`, `macro_rules`, `declare_syntax_cat`, and the macro/tactic registrations
-      -- (which this frontend checks but does not run). They change the tables the next
-      -- command is parsed with, and add macro rules.
-      let stx0a := unwrapLocal stx0;
-      let spA := unwrapSp sp0 stx0 "command.local";
-      match tabStep gs cats tokens stx0a with
-      | .some (.mk cats' tokens' notes' err) => match err with
-        | .some e => .next (atLine start (.some (String.append "error: " e))) stop gs cats tokens notes
-        | .none => .next .none stop gs cats' tokens' (List.append notes' notes)
-      | .none =>
-      -- (A12) expand the command's macro rules (term and command rules) before it is
-      -- elaborated; 64 expansions are plenty for a rule that rewrites into another
-      let stx1 := expandNotes (fun f s => Globals.userMacro gs f s) notes 0 stx0a;
-      -- (stage 21n) `private def …` declares the same names in the current module, and
-      -- they are private to it: `Globals.add` gives them the module's kernel names
-      -- (`privName`), and `stepCommand` clears the flag again after this command
-      let stx := unwrapPrivate stx1;
-      let sp := unwrapSp spA stx1 "command.private";
-      -- (13t) a declaration in a namespace is named `Foo.bar`: prefix it here, once
-      let stx := prefixDeclName (Globals.nsPrefix gs) stx;
-      let gs0 := Globals.setPrivate gs (strEq (kindOf stx1) "command.private");
-      match linkStep gs0 stx with
-      | .some r => (match r with
-        | LinkR.mk line gs' => StepR.next (atLine start line) stop (Globals.setPrivate gs' .false) cats tokens notes)
-      | .none =>
-      -- (the kernel step budget, see `kernelSteps`; it covers the command's elaboration
-      -- and checking, not its parse.)
-      let budget := commandSteps stx;
-      -- (13t) a namespace command changes the state (and validates it), not the globals;
-      -- it takes the step's place when it is one, as on train9's side.
-      -- (F43) the step is a thunk: Wiz evaluates a `let` eagerly, so a `let step := …`
-      -- ran the command — and the kernel's evaluation — *before* `kernelStart` armed the
-      -- budget, and every `kernelTick` then saw no budget (a 200000-step bound that
-      -- bounded nothing: `Nat.pow 2 32` still ran away). It is applied inside the
-      -- branches, after the arming call.
-      let runStep : Unit → Step := fun (_ : Unit) => match commandStep gs0 stx sp with
-        | .mk line gs' => match nsCommand gs0 stx start with
-          | .some s => s
-          | .none => .mk line gs'
-      match kernelStart budget with
-      | .false =>
-        match runStep () with
-        | .mk line gs' => finishStep stop start gs gs' input sp line cats tokens notes stx
-      | .true =>
-        match runStep () with
-        | .mk line gs' => match kernelEnd 0 with
-          | .true => finishStep stop start gs gs' input sp line cats tokens notes stx
-          -- (the evaluator gave up mid-command: report the limit, not the stuck value
-          -- the rest of the elaboration would make of it; the declaration is dropped)
-          | .false => .next (atLine start (.some (String.append "error: " (kernelBudgetMsg budget)))) stop
-              gs0 cats tokens notes
+      | .true => match header with
+        | .false => .next (oneLine (atLine start (.some "error: imports must precede declarations: an `import` may appear only at the top of the file, before every other command (comments are not commands)"))) stop gs cats tokens notes
+        | .true => .next .nil stop gs cats tokens notes
+      | .false => elabStx true cats tokens notes input cols start stop gs stx0 sp0
+
 def runCommands (header : Bool) (cats : List Cat) (tokens : List String) (notes : List Note)
     (input : Std.Array Nat) (cols : Std.Array Nat) (pos : Nat) (gs : Globals) (out : List String) : Run :=
   match stepCommand header cats tokens notes input cols pos gs with
-  -- (13t) a namespace the file left open is an error at its `namespace` (the output is
-  -- reversed, so prepending innermost-first leaves them last, outermost first)
   | .done => .mk (List.append (nsUnclosedLines (Globals.nsStack gs)) out) (Globals.atModuleStart gs) cats tokens notes
-  | .next line stop gs' cats' tokens' notes' => runCommands (Bool.and header (startsImport input pos)) cats' tokens' notes' input cols stop gs' (match line with
-    | .some l => .cons l out
-    | .none => out)
+  | .next lines stop gs' cats' tokens' notes' => runCommands (Bool.and header (startsImport input pos)) cats' tokens' notes' input cols stop gs' (List.append (List.reverseOf lines .nil) out)
 end
 
 -- (D6) a line's tag: `@NAME:OFFSET text` for a module of the loader's graph, `@OFFSET

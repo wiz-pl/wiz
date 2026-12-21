@@ -1,0 +1,834 @@
+-- (test DSL) The self-hosted side of `lib/Test.wiz`: reading `_test_begin` /
+-- `_test_one` commands, evaluating the expectation handler on the captured
+-- `Test.Output` in the self-hosted kernel, and rendering the stable result lines.
+-- `Macros.wiz` owns the command loop (the body's commands are elaborated by
+-- `elabStx`); everything else lives here so the frontend does not grow a second
+-- copy of the datatype encoders.
+import selfhost.Commands
+import Text
+namespace __root__
+
+-- ------------------------------------------------------------------------------------
+-- String / source helpers
+
+private partial def tDropPfx : List Char → List Char → Option (List Char)
+  | .nil, rest => .some rest
+  | .cons a as, .cons b bs => match Nat.beq (Char.code a) (Char.code b) with
+    | .true => tDropPfx as bs
+    | .false => .none
+  | _, .nil => .none
+
+def tStripPrefix (p s : String) : Option String := match p, s with
+  | .mk ps, .mk ss => match tDropPfx ps ss with
+    | .some rest => .some (String.mk rest)
+    | .none => .none
+
+def tStarts (p s : String) : Bool := match tStripPrefix p s with
+  | .some _ => .true
+  | .none => .false
+
+def tIsDigit (c : Char) : Bool :=
+  Bool.and (Nat.le 48 (Char.code c)) (Nat.le (Char.code c) 57)
+
+private partial def tReadNat (cs : List Char) (acc n : Nat) : Option (Nat × List Char) :=
+  match cs with
+  | .cons c rest =>
+    match tIsDigit c with
+    | .true => tReadNat rest (Nat.add (Nat.mul acc 10) (Nat.sub (Char.code c) 48)) (Nat.succ n)
+    | .false =>
+      match Nat.lt 0 n with
+      | .true => .some (acc, cs)
+      | .false => .none
+  | .nil =>
+    match Nat.lt 0 n with
+    | .true => .some (acc, .nil)
+    | .false => .none
+
+def tCharsString (cs : List Char) : String := String.mk cs
+
+private partial def tDropCs (p : List Char → Bool) : List Char → List Char
+  | .nil => .nil
+  | .cons c cs => match p (.cons c .nil) with
+    | .true => tDropCs p cs
+    | .false => .cons c cs
+
+def tTrimStr (s : String) : String := match s with
+  | .mk cs =>
+    let lead := tDropCs (fun x => match x with
+      | .cons c _ => Bool.or (Nat.beq (Char.code c) 32) (Nat.beq (Char.code c) 9)
+      | _ => .false) cs;
+    String.mk (List.reverseOf (tDropCs (fun x => match x with
+      | .cons c _ => Bool.or (Nat.beq (Char.code c) 32) (Nat.beq (Char.code c) 9)
+      | _ => .false) (List.reverseOf lead .nil)) .nil)
+
+private partial def tLineEndGo (input : Std.Array Nat) (i n : Nat) : Nat :=
+  match Nat.lt i n with
+  | .false => n
+  | .true => match Nat.beq (Std.Array.getD input i 10) 10 with
+    | .true => i
+    | .false => tLineEndGo input (Nat.succ i) n
+
+def tLineEnd (input : Std.Array Nat) (off : Nat) : Nat :=
+  tLineEndGo input off (Std.Array.size input)
+
+private partial def tArrChars (input : Std.Array Nat) (i hi : Nat) : List Char :=
+  match Nat.lt i hi with
+  | .true => .cons (Char.mk (Std.Array.getD input i 0)) (tArrChars input (Nat.succ i) hi)
+  | .false => .nil
+
+def tArrString (input : Std.Array Nat) : String :=
+  tCharsString (tArrChars input 0 (Std.Array.size input))
+
+inductive TLCP where
+  | mk (ln col : Nat)
+
+private partial def tLCGo (input : Std.Array Nat) (i n ln col : Nat) : TLCP :=
+  match Nat.lt i n with
+  | .false => TLCP.mk ln col
+  | .true => match Nat.beq (Std.Array.getD input i 10) 10 with
+    | .true => tLCGo input (Nat.succ i) n (Nat.succ ln) 1
+    | .false => tLCGo input (Nat.succ i) n ln (Nat.succ col)
+
+def tLineColAt (input : Std.Array Nat) (off : Nat) : TLCP :=
+  tLCGo input 0 off 1 1
+
+-- `@OFFSET text` as every command line carries it (`atLine` in Macros.wiz)
+inductive TTagged where
+  | mk (off : Nat) (text : String)
+
+def tParseTagged (s : String) : TTagged := match s with
+  | .mk cs => match cs with
+    | .cons c rest =>
+      match Nat.beq (Char.code c) 64 with
+      | .false => TTagged.mk 0 s
+      | .true => match tReadNat rest 0 0 with
+        | .some (n, after) => match after with
+          | .cons sp more =>
+            match Nat.beq (Char.code sp) 32 with
+            | .true => TTagged.mk n (String.mk more)
+            | .false => TTagged.mk 0 s
+          | .nil => TTagged.mk 0 s
+        | .none => TTagged.mk 0 s
+    | .nil => TTagged.mk 0 s
+
+-- the `#check` term prefix the CLI's `infoPrefix` adds; the frontend prints only
+-- the type, and `Test.Output` carries the host's `c : T` message text.
+def tCheckPrefix (input : Std.Array Nat) (off stop : Nat) : String :=
+  let lineEnd := tLineEnd input off;
+  let lim := match Nat.lt off stop with
+    | .true => match Nat.lt stop lineEnd with
+      | .true => stop
+      | .false => lineEnd
+    | .false => lineEnd;
+  let line := tCharsString (tArrChars input off lim);
+  let trimmed := tTrimStr (String.mk (tDropCs (fun x => match x with
+    | .cons c _ => Bool.or (Nat.beq (Char.code c) 32) (Nat.beq (Char.code c) 9)
+    | _ => .false) (match line with | .mk cs => cs)));
+  match tStripPrefix "#check" trimmed with
+  | .none => ""
+  | .some arg =>
+    let a := tTrimStr arg;
+    match strEq a "" with
+    | .true => ""
+    | .false => String.append a " : "
+
+-- the children of a `null` list node (a `syntax x* : cat` wraps its null item)
+def tItemsOf (n : Syntax) : List Syntax := match kindOf n with
+  | k => match strEq k "null" with
+    | .true => kids n
+    | .false => match kids n with
+      | .cons x _ => match strEq (kindOf x) "null" with
+        | .true => kids x
+        | .false => kids n
+      | .nil => .nil
+
+-- ------------------------------------------------------------------------------------
+-- Test options, messages and result lines
+
+inductive TOpts where
+  | mk (impls : List String) (errs : List String)
+
+def tOptsDefault : TOpts := TOpts.mk .nil .nil
+
+partial def tParseOpts (opts : List Syntax) (acc : TOpts) : TOpts :=
+  match opts, acc with
+  | .nil, .mk impls errs => .mk impls errs
+  | .cons opt rest, .mk impls errs =>
+    let k := kindOf opt;
+    match strEq k "test_opt.optImpl" with
+    | .true => match getIdOpt (kid opt 1) with
+      | .some n => tParseOpts rest (.mk (List.append impls (.cons n .nil)) errs)
+      | .none => tParseOpts rest (.mk impls (List.append errs
+          (.cons "impl needs an implementation (lean, wiz or both)" .nil)))
+    | .false => match strEq k "test_opt.optTimeout" with
+      | .true => match strEq (kindOf (kid opt 1)) "num" with
+        | .true => tParseOpts rest (.mk impls errs)
+        | .false => tParseOpts rest (.mk impls (List.append errs
+            (.cons "timeout needs a number of seconds" .nil)))
+      | .false => tParseOpts rest (.mk impls (List.append errs
+          (.cons (String.append "unknown test option '" (String.append k "'")) .nil)))
+
+def tOptsOf (cmd : Syntax) : TOpts :=
+  tParseOpts (tItemsOf (kid cmd 2)) tOptsDefault
+
+def tImplsOf (o : TOpts) : List String := match o with
+  | .mk impls _ => match impls with
+    | .nil => .cons "both" .nil
+    | _ => impls
+
+def tOptErrsOf (o : TOpts) : List String := match o with
+  | .mk _ errs => errs
+
+def tJoinCommaSp : List String → String
+  | .nil => ""
+  | .cons x .nil => x
+  | .cons x rest => String.append x (String.append ", " (tJoinCommaSp rest))
+
+def tImplText (o : TOpts) : String := tJoinCommaSp (tImplsOf o)
+
+def tWants (o : TOpts) (impl : String) : Bool :=
+  let is := tImplsOf o;
+  Bool.or (elemStr impl is) (elemStr "both" is)
+
+def tLineText (verdict desc implText detail : String) : String :=
+  let suffix := match strEq detail "" with
+    | .true => ""
+    | .false => String.append ": " detail;
+  String.append (String.append (String.append (String.append (String.append "test " verdict)
+    ": \"") desc) "\" (impl ") (String.append implText (String.append ")" suffix))
+
+inductive TMsg where
+  | mk (sev : String) (text : String) (code : String) (rendered : String)
+
+inductive Sevd where
+  | mk (sev : String) (text : String)
+
+def tClassifyLine (text : String) : Sevd :=
+  match tStripPrefix "error: " text with
+  | .some m => Sevd.mk "error" m
+  | .none => match tStripPrefix "warning: " text with
+    | .some m => Sevd.mk "warning" m
+    | .none => match tStarts "parse error" text with
+      | .true => Sevd.mk "error" text
+      | .false => Sevd.mk "info" text
+
+def tMsgOfLine (added : Bool) (input : Std.Array Nat) (stop : Nat) (line : String) : Option TMsg :=
+  match tParseTagged line with
+  | .mk off text => match tClassifyLine text with
+    | .mk sev body => match strEq sev "info" with
+      | .true => match added with
+        | .true => .none
+        | .false =>
+          let pref := tCheckPrefix input off stop;
+          let full := String.append pref body;
+          match tLineColAt input off with
+          | .mk ln col =>
+            .some (TMsg.mk sev full ""
+              (String.append (String.append (IO.Nat.toString ln) ":")
+                (String.append (IO.Nat.toString col)
+                  (String.append ": info: " full))))
+      | .false => match tLineColAt input off with
+        | .mk ln col =>
+          .some (TMsg.mk sev body ""
+            (String.append (String.append (IO.Nat.toString ln) ":")
+              (String.append (IO.Nat.toString col)
+                (String.append ": " (String.append sev (String.append ": " body))))))
+
+-- ------------------------------------------------------------------------------------
+-- Test command syntax
+
+def tDescOf (cmd : Syntax) : Option String :=
+  let d := kid (kid cmd 1) 0;
+  match d with
+  | .node k args => match strEq k "str" with
+    | .true => match args with
+      | .cons power _ => match power with
+        | .atom v => .some v
+        | _ => .none
+      | .nil => .none
+    | .false => .none
+  | _ => .none
+
+def tHandlerOf (cmd : Syntax) : Syntax := kid (kid cmd 3) 2
+
+def tBodyOf (cmd : Syntax) : List Syntax := tItemsOf (kid cmd 4)
+
+def tExpectHandlerOf (cmd : Syntax) : Syntax := kid cmd 1
+
+def tExpectInnerOf (cmd : Syntax) : Syntax := kid cmd 2
+
+-- ------------------------------------------------------------------------------------
+-- Body spans: the `test_body` node in the parser's span side table
+
+inductive TFound where
+  | mk (stx : Syntax) (sp : SpT)
+
+inductive TSynSp where
+  | mk (stx : Syntax) (sp : Option SpT)
+
+mutual
+partial def tFindKind (stx : Syntax) (sp : SpT) (pre : String) : Option TFound :=
+  match tStarts pre (kindOf stx) with
+  | .true => .some (TFound.mk stx sp)
+  | .false => match stx, sp with
+    | .node _ args, .node _ _ _ _ =>
+      tFindList (argsOf args) (spKids sp) pre
+    | _, _ => .none
+
+partial def tFindList (ss : List Syntax) (sps : List SpT) (pre : String) : Option TFound :=
+  match ss, sps with
+  | .nil, _ => .none
+  | .cons s rest, .cons sp rests => match tFindKind s sp pre with
+    | .some f => .some f
+    | .none => tFindList rest rests pre
+  | .cons _ rest, .nil => tFindList rest .nil pre
+end
+
+mutual
+partial def tFirstCmdChild (stx : Syntax) (sp : SpT) : Option TSynSp :=
+  match stx, sp with
+  | .node _ args, .node _ _ _ _ =>
+    tFirstCmdList (argsOf args) (spKids sp)
+  | _, _ => .none
+
+partial def tFirstCmdList (ss : List Syntax) (sps : List SpT) : Option TSynSp :=
+  match ss, sps with
+  | .nil, _ => .none
+  | .cons s rest, .cons sp rests =>
+    match tStarts "command." (kindOf s) with
+    | .true => .some (TSynSp.mk s (.some sp))
+    | .false => tFirstCmdList rest rests
+  | .cons s rest, .nil =>
+    match tStarts "command." (kindOf s) with
+    | .true => .some (TSynSp.mk s .none)
+    | .false => tFirstCmdList rest .nil
+end
+
+partial def tPairSps (ss : List Syntax) (sps : List SpT) : List TSynSp :=
+  match ss, sps with
+  | .nil, _ => .nil
+  | .cons s rest, .cons sp rests => .cons (TSynSp.mk s (.some sp)) (tPairSps rest rests)
+  | .cons s rest, .nil => .cons (TSynSp.mk s .none) (tPairSps rest .nil)
+
+def tBodySpans (cmd : Syntax) (orig : Syntax) (osp : Option SpT) : List TSynSp :=
+  let cmds := tBodyOf cmd;
+  match osp with
+  | .some sp => match tFindKind orig sp "test_body" with
+    | .some (.mk _ bsp) => match spKids bsp with
+      | .cons nullSp _ => tPairSps cmds (spKids nullSp)
+      | .nil => tPairSps cmds .nil
+    | .none => tPairSps cmds .nil
+  | .none => tPairSps cmds .nil
+
+def tExpectInnerSp (orig : Syntax) (osp : Option SpT) : Option TSynSp :=
+  match osp with
+  | .some sp => tFirstCmdChild orig sp
+  | .none => .none
+
+def tDescStart (orig : Syntax) (osp : Option SpT) (fallbn : Nat) : Nat :=
+  match osp with
+  | .some sp => match tFindKind orig sp "test_desc" with
+    | .some (.mk _ dsp) => SpT.start dsp
+    | .none => fallbn
+  | .none => fallbn
+
+-- ------------------------------------------------------------------------------------
+-- Kernel values for `Test.Output`
+
+def tPayload : List Tm → Tm
+  | .nil => .pair .star .star
+  | .cons f rest => .pair f (tPayload rest)
+
+def tCon (gs : Globals) (ty ctor : String) (fields : List Tm) : Option Tm :=
+  match Globals.ind gs ty with
+  | .some (.mk _ lv _ _ _ ctors _ _ _) =>
+    match ctorTagOf gs ty ctor with
+    | .some i => .some (.con (.pair (tagTm lv (lenL ctors) i) (tPayload fields)))
+    | .none => .none
+  | .none => .none
+
+def tStrTm (gs : Globals) (s : String) : Option Tm :=
+  let cx := Cx.mk empty (Globals.scope gs) .nil;
+  match stringLit gs ES.empty cx s with
+  | .ok t _ _ => .some t
+  | .err _ => .none
+
+def tNatTm (gs : Globals) (n : Nat) : Option Tm :=
+  let cx := Cx.mk empty (Globals.scope gs) .nil;
+  match numeral gs ES.empty cx n with
+  | .ok t _ _ => .some t
+  | .err _ => .none
+
+partial def tListTm (gs : Globals) (xs : List Tm) : Option Tm :=
+  let nilTm := tCon gs "List" "nil" .nil;
+  match xs with
+  | .nil => nilTm
+  | .cons x rest => match tListTm gs rest with
+    | .none => .none
+    | .some tl => tCon gs "List" "cons" (.cons x (.cons tl .nil))
+
+def tOptTm (gs : Globals) : Option Tm → Option Tm
+  | .none => tCon gs "Option" "none" .nil
+  | .some x => tCon gs "Option" "some" (.cons x .nil)
+
+def tOptStrTm (gs : Globals) : Option String → Option Tm
+  | .none => tOptTm gs .none
+  | .some x => match tStrTm gs x with
+    | .some t => tOptTm gs (.some t)
+    | .none => .none
+
+def tBoolTm (gs : Globals) (b : Bool) : Option Tm := match b with
+  | .true => tCon gs "Bool" "true" .nil
+  | .false => tCon gs "Bool" "false" .nil
+
+def tSuffixTm (gs : Globals) (s : Option String) : Option Tm := match s with
+  | .none => tOptTm gs .none
+  | .some x => match tStrTm gs x with
+    | .some t => tOptTm gs (.some t)
+    | .none => .none
+
+def tStrListTm (gs : Globals) (xs : List String) : Option Tm :=
+  match xs with
+  | .nil => tListTm gs .nil
+  | .cons x rest => match tStrTm gs x with
+    | .none => .none
+    | .some t => match tStrListTm gs rest with
+      | .none => .none
+      | .some tail => tCon gs "List" "cons" (.cons t (.cons tail .nil))
+
+def tLamCount : Tm → Nat
+  | .lam b => Nat.succ (tLamCount b)
+  | .prf _ t => tLamCount t
+  | _ => 0
+
+def tIsAxiomV : Tm → Bool
+  | .axiomC _ _ => .true
+  | _ => .false
+
+def tDeclTm (gs : Globals) (g : Global) : Option Tm :=
+  match g with
+  | .mk n us ty v _ _ _ _ =>
+    match tStrTm gs n with
+    | .none => .none
+    | .some nTm =>
+      let kind := match tIsAxiomV v with | .true => "axiom" | .false => "def";
+      match tStrTm gs kind with
+      | .none => .none
+      | .some kTm =>
+        let tyS := show .nil 0 ty;
+        match tStrTm gs tyS with
+        | .none => .none
+        | .some tyTm => match tOptTm gs (.some tyTm) with
+          | .none => .none
+          | .some tyOpt =>
+            match tStrListTm gs us with
+            | .none => .none
+            | .some usTm =>
+              let written := tBoolTm gs .true;
+              match written with
+              | .none => .none
+              | .some writtenTm =>
+                let lamOpt : Option Tm := match tIsAxiomV v with
+                  | .true => .none
+                  | .false => match tNatTm gs (tLamCount v) with
+                    | .some t => tOptTm gs (.some t)
+                    | .none => .none;
+                match lamOpt with
+                | .none => .none
+                | .some lamTm => tCon gs "Elab.Decl" "mk"
+                    (.cons nTm (.cons kTm (.cons tyOpt (.cons usTm (.cons writtenTm (.cons lamTm .nil))))))
+
+partial def tDeclsTms (gs : Globals) (i lim : Nat) (acc : List Tm) : List Tm :=
+  match Nat.lt i lim with
+  | .false => List.reverseOf acc .nil
+  | .true =>
+    let g := Std.Array.getD (Globals.all gs) i (.mk "?" .nil .star .star .star .nil .nil "");
+    match tDeclTm gs g with
+    | .some tm => tDeclsTms gs (Nat.succ i) lim (.cons tm acc)
+    | .none => tDeclsTms gs (Nat.succ i) lim acc
+
+def tDeclsTm (gs : Globals) (oldCount : Nat) : Option Tm :=
+  let lim := Std.Array.size (Globals.all gs);
+  let xs := tDeclsTms gs oldCount lim .nil;
+  tListTm gs xs
+
+def tMsgTm (gs : Globals) (m : TMsg) : Option Tm :=
+  match m with
+  | .mk sev text code rendered =>
+    match tCon gs "Elab.Severity" sev .nil with
+    | .none => .none
+    | .some sevTm => match tStrTm gs text with
+      | .none => .none
+      | .some tTm => match tStrTm gs code with
+        | .none => .none
+        | .some cTm => match tStrTm gs rendered with
+          | .none => .none
+          | .some rTm => tCon gs "Test.Message" "mk" (.cons sevTm (.cons tTm (.cons cTm (.cons rTm .nil))))
+
+partial def tMsgsTm (gs : Globals) (xs : List TMsg) : Option Tm :=
+  match xs with
+  | .nil => tListTm gs .nil
+  | .cons m rest => match tMsgTm gs m with
+    | .none => .none
+    | .some tm => match tMsgsTm gs rest with
+      | .none => .none
+      | .some tail => tCon gs "List" "cons" (.cons tm (.cons tail .nil))
+
+def tOutputTm (gs : Globals) (msgs : List TMsg) (oldCount : Nat) : Option Tm :=
+  match tMsgsTm gs msgs with
+  | .none => .none
+  | .some msgsTm => match tDeclsTm gs oldCount with
+    | .none => .none
+    | .some declsTm => tCon gs "Test.Output" "mk" (.cons msgsTm (.cons declsTm .nil))
+
+-- ------------------------------------------------------------------------------------
+-- Running the expectation handler on the kernel evaluator
+
+def tFieldAt (v : Val) (i : Nat) : Option Val :=
+  match i with
+  | .zero => pairFst v
+  | .succ k => match pairSnd v with
+    | .some rest => tFieldAt rest k
+    | .none => .none
+
+inductive HRes where
+  | done (verdict : String) (detail : String)
+  | fail (msg : String)
+
+partial def tDecodeResult (gs : Globals) (c : Ctors) (v : Val) : HRes :=
+  match conParts v with
+  | .none => HRes.fail "test handler returned a malformed Test.Result"
+  | .some (tag, fs) =>
+    match ctorTagOf gs "Test.Result" "passed" with
+    | .none => HRes.fail "the Prelude has no Test.Result constructors"
+    | .some p => match ctorTagOf gs "Test.Result" "failed" with
+      | .none => HRes.fail "the Prelude has no Test.Result constructors"
+      | .some f => match ctorTagOf gs "Test.Result" "skipped" with
+        | .none => HRes.fail "the Prelude has no Test.Result constructors"
+        | .some sk =>
+          match Nat.beq tag p with
+          | .true => HRes.done "passed" ""
+          | .false => match Nat.beq tag f with
+            | .true => match tFieldAt fs 0 with
+              | .some d => match stringVal c d with
+                | .some s => HRes.done "failed" s
+                | .none => HRes.fail "test handler returned a malformed Test.Result"
+              | .none => HRes.fail "test handler returned a malformed Test.Result"
+            | .false => match Nat.beq tag sk with
+              | .true => match tFieldAt fs 0 with
+                | .some d => match stringVal c d with
+                  | .some s => HRes.done "skipped" s
+                  | .none => HRes.fail "test handler returned a malformed Test.Result"
+                | .none => HRes.fail "test handler returned a malformed Test.Result"
+              | .false => HRes.fail "test handler returned a malformed Test.Result"
+
+partial def tLookupGlobal (gs : Globals) (n : String) : Option Global :=
+  match Scope.find (Globals.scope gs) n with
+  | .some i =>
+    let all := Globals.all gs;
+    let g := Std.Array.getD all (Std.Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil "");
+    .some g
+  | .none => globalByKey gs n
+
+def tDeclOptionTm (gs : Globals) (n : String) : Option Tm :=
+  match tLookupGlobal gs n with
+  | .none => tOptTm gs .none
+  | .some g => match tDeclTm gs g with
+    | .some d => tOptTm gs (.some d)
+    | .none => tOptTm gs .none
+
+partial def tEvalHostM (gs : Globals) (src : String) (c : Ctors) (fuel : Nat) (v : Val) : HRes :=
+  match fuel with
+  | .zero => HRes.fail "the test handler did not finish"
+  | .succ f =>
+    match conParts v with
+    | .none => HRes.fail "test handler returned a malformed Elab.HostM"
+    | .some (tag, fs) =>
+      let is : String → Bool := fun (name : String) => match ctorTagOf gs "Elab.HostM" name with
+        | .some t => Nat.beq t tag
+        | .none => .false;
+      match is "pure" with
+      | .true => match tFieldAt fs 0 with
+        | .some res => tDecodeResult gs c res
+        | .none => HRes.fail "test handler returned a malformed Elab.HostM.pure"
+      | .false => match is "source" with
+        | .true => match tFieldAt fs 0 with
+          | .some k => match tStrTm gs src with
+            | .some s =>
+              let ans := eval .nil s;
+              tEvalHostM gs src c f (whnf (vapp k ans))
+            | .none => HRes.fail "source request: no String"
+          | .none => HRes.fail "malformed Elab.HostM.source"
+        | .false => match is "report" with
+          | .true => match tFieldAt fs 2 with
+            | .some k =>
+              let u := eval .nil .star;
+              tEvalHostM gs src c f (whnf (vapp k u))
+            | .none => HRes.fail "malformed Elab.HostM.report"
+          | .false => match is "option" with
+            | .true => match tFieldAt fs 0 with
+              | .some keyV => match stringVal c keyV with
+                | .some key =>
+                  let ansOpt := tOptStrTm gs (Globals.optionValue gs key);
+                  match ansOpt with
+                  | .some ansTm => match tFieldAt fs 1 with
+                    | .some k =>
+                      let ans := eval .nil ansTm;
+                      tEvalHostM gs src c f (whnf (vapp k ans))
+                    | .none => HRes.fail "malformed Elab.HostM.option"
+                  | .none => HRes.fail "option request: could not build Option String"
+                | .none => HRes.fail "malformed Elab.HostM.option"
+              | .none => HRes.fail "malformed Elab.HostM.option"
+            | .false => match is "lookup" with
+              | .true => match tFieldAt fs 0 with
+                | .some nameV => match stringVal c nameV with
+                  | .some name => match tDeclOptionTm gs name with
+                    | .some ansTm => match tFieldAt fs 1 with
+                      | .some k =>
+                        let ans := eval .nil ansTm;
+                        tEvalHostM gs src c f (whnf (vapp k ans))
+                      | .none => HRes.fail "malformed Elab.HostM.lookup"
+                    | .none => HRes.fail "lookup request: could not build Option Decl"
+                  | .none => HRes.fail "malformed Elab.HostM.lookup"
+                | .none => HRes.fail "malformed Elab.HostM.lookup"
+              | .false => match is "lookupBuiltin" with
+                | .true => match tFieldAt fs 0 with
+                  | .some keyV => match stringVal c keyV with
+                    | .some key =>
+                      let ansOpt := tOptStrTm gs (Globals.builtinOf gs key);
+                      match ansOpt with
+                      | .some ansTm => match tFieldAt fs 1 with
+                        | .some k =>
+                          let ans := eval .nil ansTm;
+                          tEvalHostM gs src c f (whnf (vapp k ans))
+                        | .none => HRes.fail "malformed Elab.HostM.lookupBuiltin"
+                      | .none => HRes.fail "lookupBuiltin: could not build Option String"
+                    | .none => HRes.fail "malformed Elab.HostM.lookupBuiltin"
+                  | .none => HRes.fail "malformed Elab.HostM.lookupBuiltin"
+                | .false => match is "errorCount" with
+                  | .true => match tNatTm gs 0 with
+                    | .some nTm => match tFieldAt fs 0 with
+                      | .some k =>
+                        let ans := eval .nil nTm;
+                        tEvalHostM gs src c f (whnf (vapp k ans))
+                      | .none => HRes.fail "malformed Elab.HostM.errorCount"
+                    | .none => HRes.fail "errorCount: no Nat"
+                  | .false => HRes.fail "the self-hosted test runner does not answer this Elab.HostM request yet"
+
+inductive TElab where
+  | ok (t : Tm)
+  | err (msg : String)
+
+def tElabHandler (gs : Globals) (stx : Syntax) : TElab :=
+  let cx := Cx.mk empty (Globals.scope gs) .nil;
+  match inferT gs ES.empty cx stx .none with
+  | .err m => TElab.err m
+  | .ok t _ es => match finishElab gs es with
+    | .err m => TElab.err m
+    | .wait _ => TElab.err "an instance problem was left waiting"
+    | .ok es2 => match zonk es2 0 t with
+      | .some tz => TElab.ok tz
+      | .none => TElab.err "could not infer an implicit argument"
+
+inductive TV where
+  | passed
+  | failed (detail : String)
+  | skipped (detail : String)
+
+def tEvalHandler (gs : Globals) (src : String) (handlerStx : Syntax) (msgs : List TMsg) (oldCount : Nat) : TV :=
+  match tElabHandler gs handlerStx with
+  | .err m => TV.failed (String.append "the test handler failed: " m)
+  | .ok tm => match tOutputTm gs msgs oldCount with
+    | .none => TV.failed "the test handler failed: could not build the Test.Output value"
+    | .some outTm => match ctorsOf gs with
+      | .err m => TV.failed (String.append "the test handler failed: " m)
+      | .ok c =>
+        let fv := eval .nil tm;
+        let outVal := eval .nil outTm;
+        let hv := whnf (vapp fv outVal);
+        match tEvalHostM gs src c 10000 hv with
+        | .fail m => TV.failed (String.append "the test handler failed: " m)
+        | .done verdict detail => match strEq verdict "failed" with
+          | .true => TV.failed detail
+          | .false => match strEq verdict "skipped" with
+            | .true => TV.skipped detail
+            | .false => TV.passed
+
+-- ------------------------------------------------------------------------------------
+-- Test-runner counters (stored in the globals' option table)
+
+def tCountOf (gs : Globals) (k : String) : Nat :=
+  match Globals.builtinOf gs k with
+  | .some s => match Text.String.parseNat s with
+    | .some n => n
+    | .none => 0
+  | .none => 0
+
+def tBumpCount (gs : Globals) (k : String) : Globals :=
+  Globals.addBuiltin gs k (IO.Nat.toString (Nat.add (tCountOf gs k) 1))
+
+def tPassed (gs : Globals) : Nat := tCountOf gs "test:passed"
+def tFailed (gs : Globals) : Nat := tCountOf gs "test:failed"
+def tSkipped (gs : Globals) : Nat := tCountOf gs "test:skipped"
+
+def tSetCount (gs : Globals) (k : String) (n : Nat) : Globals :=
+  Globals.addBuiltin gs k (IO.Nat.toString n)
+
+def tSummaryOf (gs : Globals) : Option String :=
+  let p := tPassed gs;
+  let f := tFailed gs;
+  let s := tSkipped gs;
+  match Nat.lt 0 (Nat.add p (Nat.add f s)) with
+  | .false => .none
+  | .true =>
+    .some (String.append "test summary: " (String.append (IO.Nat.toString p)
+      (String.append " passed, " (String.append (IO.Nat.toString f)
+        (String.append " failed, " (String.append (IO.Nat.toString s) " skipped"))))))
+
+-- ------------------------------------------------------------------------------------
+-- Line capture, validation messages and the syntax reprint (`#expect` lines)
+
+partial def tMsgsOfLines (added : Bool) (input : Std.Array Nat) (stop : Nat) (ls : List String) : List TMsg :=
+  match ls with
+  | .nil => .nil
+  | .cons l rest => match tMsgOfLine added input stop l with
+    | .some m => .cons m (tMsgsOfLines added input stop rest)
+    | .none => tMsgsOfLines added input stop rest
+
+def tSpanOf (xs : List TSynSp) : Option SpT := match xs with
+  | .nil => .none
+  | .cons (.mk _ sp) _ => sp
+
+def tSpTail (xs : List TSynSp) : List TSynSp := match xs with
+  | .nil => .nil
+  | .cons _ rest => rest
+
+def tSpanStart (sp : Option SpT) (dflt : Nat) : Nat := match sp with
+  | .some t => SpT.start t
+  | .none => dflt
+
+def tSpanStop (sp : Option SpT) (dflt : Nat) : Nat := match sp with
+  | .some t => SpT.stop t
+  | .none => dflt
+
+partial def tBadImpls : List String → List String
+  | .nil => .nil
+  | .cons i rest =>
+    match Bool.or (strEq i "lean") (Bool.or (strEq i "wiz") (strEq i "both")) with
+    | .true => tBadImpls rest
+    | .false => .cons i (tBadImpls rest)
+
+partial def tOptMsgList : List String → List String
+  | .nil => .nil
+  | .cons e rest => .cons (String.append "error: " (String.append "test: " e)) (tOptMsgList rest)
+
+def tOptMessages (o : TOpts) : List String := tOptMsgList (tOptErrsOf o)
+
+partial def tBadImplMsgList : List String → List String
+  | .nil => .nil
+  | .cons i rest => .cons
+      (String.append "error: " (String.append "test: unknown implementation \"" (String.append i "\" (use lean, wiz or both)")))
+      (tBadImplMsgList rest)
+
+def tBadImplMessages (impls : List String) : List String := tBadImplMsgList (tBadImpls impls)
+
+partial def tContainsSpace : List Char → Bool
+  | .nil => .false
+  | .cons c cs =>
+    match Nat.beq (Char.code c) 32 with
+    | .true => .true
+    | .false => tContainsSpace cs
+
+def tStrHasSpace (s : String) : Bool := match s with
+  | .mk cs => tContainsSpace cs
+
+inductive RGo where
+  | mk (text : String) (plain : Bool)
+
+partial def tReprChars : List Char → String
+  | .nil => ""
+  | .cons c cs =>
+    let code := Char.code c;
+    let head := match Nat.beq code 34 with
+      | .true => "\\\""
+      | .false => match Nat.beq code 92 with
+        | .true => "\\\\"
+        | .false => match Nat.beq code 10 with
+          | .true => "\\n"
+          | .false => match Nat.beq code 9 with
+            | .true => "\\t"
+            | .false => match Nat.beq code 13 with
+              | .true => "\\r"
+              | .false => String.mk (.cons c .nil);
+    String.append head (tReprChars cs)
+
+def tReprStr (s : String) : String := match s with
+  | .mk cs => String.append "\"" (String.append (tReprChars cs) "\"")
+
+partial def tJoinParts : List RGo → List String
+  | .nil => .nil
+  | .cons (.mk t p) rest =>
+    match strEq t "" with
+    | .true => tJoinParts rest
+    | .false => .cons t (tJoinParts rest)
+
+def tJoinSpace : List String → String
+  | .nil => ""
+  | .cons x rest => match rest with
+    | .nil => x
+    | _ => String.append x (String.append " " (tJoinSpace rest))
+
+def tKnownAtomic (s : Syntax) : Bool := match s with
+  | .node k _ =>
+    Bool.or (strEq k "term.paren")
+      (Bool.or (strEq k "num")
+        (Bool.or (strEq k "str")
+          (Bool.or (strEq k "term.ident")
+            (Bool.or (strEq k "term.tuple") (strEq k "term.anon")))))
+  | _ => .false
+
+mutual
+partial def tRGo (s : Syntax) : RGo := match s with
+  | .missing => RGo.mk "" .true
+  | .atom v => RGo.mk v (Bool.not (tStrHasSpace v))
+  | .ident n => RGo.mk n (Bool.not (tStrHasSpace n))
+  | .node k args => tRNode k (argsOf args)
+partial def tRNode (k : String) (args : List Syntax) : RGo :=
+  match strEq k "num" with
+  | .true => match args with
+    | .cons (.atom v) _ => RGo.mk v .true
+    | _ => tRDefault args
+  | .false => match strEq k "str" with
+    | .true => match args with
+      | .cons (.atom v) _ => RGo.mk (tReprStr v) .true
+      | _ => tRDefault args
+    | .false => match strEq k "term.app" with
+      | .true => match args with
+        | .cons fn (.cons restNode .nil) =>
+          let parts := List.cons (tRArg fn) (tMapRArgList (kids restNode));
+          let t := tJoinSpace parts;
+          RGo.mk t (Bool.not (tStrHasSpace t))
+        | _ => tRDefault args
+      | .false => tRDefault args
+partial def tRDefault (args : List Syntax) : RGo :=
+  let rgs := tMapR args;
+  let t := tJoinSpace (tJoinParts rgs);
+  RGo.mk t (Bool.not (tStrHasSpace t))
+partial def tMapR : List Syntax → List RGo
+  | .nil => .nil
+  | .cons s rest => .cons (tRGo s) (tMapR rest)
+partial def tRArg (s : Syntax) : String :=
+  match tRGo s with
+  | .mk t plain =>
+    match Bool.or (tKnownAtomic s) plain with
+    | .true => t
+    | .false => String.append "(" (String.append t ")")
+partial def tMapRArgList : List Syntax → List String
+  | .nil => .nil
+  | .cons s rest => .cons (tRArg s) (tMapRArgList rest)
+end
+
+def tReprint (s : Syntax) : String := match tRGo s with
+  | .mk t _ => t
+
+end

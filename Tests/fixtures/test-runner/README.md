@@ -34,7 +34,6 @@ host, passes `-I DIR` for each comma-separated root in `--include DIRS`, applies
         Tests/fixtures/test-runner/passing.wiz Tests/fixtures/test-runner/forced.wiz
     .lake/build/bin/wiz-test --lean .lake/build/bin/wiz --impl lean --jsonl Tests/fixtures/test-runner
 
-`--impl wiz|both` runs the self-hosted compiler (`--wiz PATH`); it reports the DSL's
-current selfhost gap as an error, not a pass. The `impl wiz` case under `passing.wiz`
-is skipped by the Lean host and says so; the self-hosted compiler has the option
-registry but not the test command handlers yet (`docs/dsls.md`).
+`--impl wiz|both` runs the self-hosted compiler (`--wiz PATH`) on the same files. The
+`impl wiz` case under `passing.wiz` is skipped by the Lean host and says so; the
+self-hosted compiler runs it and skips the file's `impl lean` case (`docs/dsls.md`).
