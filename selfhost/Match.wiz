@@ -708,10 +708,42 @@ def litClauses (col : Col) (l : Syntax) (k : Nat) : List Clause → List Clause
       | .false => List.cons holeStx (one p);
     .cons (.mk (List.append (takeL k pats) (List.append two (dropL (k + 1) pats))) binds0 rhs) (litClauses col l k rest)
 def colsInsert (k : Nat) (c : Col) (cols : List Col) : List Col := List.append (takeL k cols) (.cons c (dropL k cols))
--- the type `T` of `T.beq` for a column's type (at depth `d`)
+-- the equality test a literal pattern uses for the type named `S`: `S.beq`, or the
+-- unique declaration ending in `.S.beq` when the test lives in another module
+-- (`Text.String.beq` is `String`'s)
+partial def beqSuffixGo (all : Std.Array Global) (needle : String) (i : Nat) (found : Option String) : Option (Option String) :=
+  match Nat.lt i (Std.Array.size all) with
+  | .false => .some found
+  | .true => match Std.Array.getD all i (.mk "?" .nil .star .star .star .nil .nil "") with
+    | .mk n _ _ _ _ _ _ _ => match Text.String.endsWith n needle with
+      | .true => match found with
+        | .some _ => .none
+        | .none => beqSuffixGo all needle (i + 1) (.some n)
+      | .false => beqSuffixGo all needle (i + 1) found
+def beqNameS (gs : Globals) (S : String) : Option String :=
+  let own := String.append S ".beq";
+  match Scope.lookup (Globals.scope gs) own with
+  | .some _ => .some own
+  | .none =>
+    let needle := String.append "." (String.append S ".beq");
+    match beqSuffixGo (Globals.all gs) needle 0 .none with
+    | .some (.some n) => .some n
+    | _ => .none
+-- map the free variables of a term to a new base context: `f` maps an old free
+-- variable's index (relative to the base context, 0 = innermost) to its index in the
+-- new base context; binders inside the term are untouched
+partial def mapBaseIdx (f : Nat → Nat) (depth : Nat) (t : Tm) : Tm := match t with
+  | .var i => match Nat.lt i depth with
+    | .true => .var i
+    | .false => .var (depth + f (i - depth))
+  | t => tmMapChildren (fun inc child => mapBaseIdx f (depth + inc) child) t
+def colHasLvl : List Col → Nat → Bool
+  | .nil, _ => .false
+  | .cons (.mk l _ _ _) rest, x => Bool.or (Nat.beq l x) (colHasLvl rest x)
+-- the equality test for a column's type (at depth `d`)
 partial def beqHead (gs : Globals) (d : Nat) (ty : Tm) : Option String := match headOf ty .tnil with
-  | .mk T _ args => match Scope.lookup (Globals.scope gs) (String.append T ".beq") with
-    | .some _ => .some T
+  | .mk T _ args => match beqNameS gs T with
+    | .some n => .some n
     | .none => match Globals.ind gs T with
       | .some _ => .none
       | .none => match headTm ty with

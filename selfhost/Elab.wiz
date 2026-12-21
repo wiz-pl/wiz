@@ -2669,7 +2669,7 @@ def litTest (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val) 
               let x : Tm := .var (d - 1 - L);
               let cx1 := Cx.define cx "lit✝" (eval env x) xty;
               let ident := fun (n : String) => mkNode "term.ident" (one (.ident n));
-              let testS := mkNode "term.app" (.cons (ident (String.append T ".beq")) (one (mkNull (.cons (ident "lit✝") (one p0)))));
+              let testS := mkNode "term.app" (.cons (ident T) (one (mkNull (.cons (ident "lit✝") (one p0)))));
               match inferT gs es cx1 testS .none with
               | .err m => .err m
               | .ok tt bty es1 => match drain gs es1 with
@@ -2685,6 +2685,22 @@ def litTest (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val) 
                     match compileM gs mc es2 cx2 expected (colsInsert k (.mk (d + 1) B B .qw) cols) top ihLvls (litClauses (.mk L ty0 tyI q) p0 k cls) with
                     | .ok body es3 => .ok (.letE xA x (.letE B tt' body)) es3
                     | e => e
+-- (mode A) transform the reverted parameters' types for the mode-A motive: old
+-- variables for parameters after the structural `p` map to the new binders, the
+-- scrutinee's index variable maps to the motive's index binder (`m + 1` under `m`
+-- reverted binders), and the rest shift past the motive's two binders
+partial def genTysModeA (p G idxLvl : Nat) : Nat → Tms → Tms
+  | m, .tnil => .tnil
+  | m, .tcons t rest =>
+    let l := p + 1 + m;
+    let mapT := fun (j : Nat) =>
+      let lvl := l - 1 - j;
+      match Nat.beq lvl idxLvl with
+      | .true => m + 1
+      | .false => match Nat.lt p lvl with
+        | .true => j
+        | .false => j + G + 2;
+    .tcons (mapBaseIdx mapT 0 t) (genTysModeA p G idxLvl (m + 1) rest)
 def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val) (cols : List Col)
     (top : Bool) (ihLvls : List Nat) (cls : List Clause) (k : Nat) : CE :=
   let d := Cx.lvl cx;
@@ -2720,6 +2736,26 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
           let nidxE := match fixed with
             | .some _ => 1
             | .none => tmsLenF (tmsDrop np args);
+          -- (mode A) an index that is a local variable: generalize it in the motive
+          -- (and refine each branch to the constructor's index, cast along the payload's
+          -- index equation). Not when the goal mentions the scrutinee: those keep the
+          -- equation mode below.
+          let idxVarLvl : Option Nat := match idx with
+            | .var j => match Nat.lt j L with
+              | .true => match Nat.beq (L - 1 - j) L with
+                | .true => .none
+                | .false => let lv0 := L - 1 - j; match colHasLvl cols lv0 with
+                  | .true => .none
+                  | .false => .some lv0
+              | .false => .none
+            | _ => .none;
+          let scrutInGoal := tmContains (.var (d - 1 - L)) (quote d expected);
+          let modeA : Bool := match idxVarLvl with
+            | .some _ => Bool.and (Nat.beq nidxE 1) (Bool.not scrutInGoal)
+            | .none => .false;
+          let idxA : Nat := match idxVarLvl with
+            | .some x => x
+            | .none => 0;
           -- the description and index type with the parameters, at depth `dd`
           let DAt := fun (dd : Nat) => nfAt dd (tApps (tLams np D) (shiftTms (dd - L) pargs));
           let IAt := fun (dd : Nat) => nfAt dd (tApps (tLams np I) (shiftTms (dd - L) pargs));
@@ -2751,16 +2787,36 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
           let Lx := match nthCol cols k with
             | .mk Lx _ _ _ => Lx;
           let MB : Tm := match top with
-            | .true => piTele (genTys p (d + 2) 0 (tmsDrop (p + 1) pts)) (shiftTm (d + 1 - p) G R)
+            | .true => match modeA with
+              | .true =>
+                let mapR := fun (j : Nat) =>
+                  let lvl := d - 1 - j;
+                  match Nat.beq lvl idxA with
+                  | .true => G + 1
+                  | .false => match Nat.lt p lvl with
+                    | .true => j
+                    | .false => j + G + 2;
+                piTele (genTysModeA p G idxA 0 (tmsDrop (p + 1) pts)) (mapBaseIdx mapR 0 R)
+              | .false => piTele (genTys p (d + 2) 0 (tmsDrop (p + 1) pts)) (shiftTm (d + 1 - p) G R)
             -- (the *current* expected, not the root `R`: a nested split must keep the
             -- outer split's constructor; `R` is the original result type and re-using it
             -- loses `a := con` when matching `b`)
-            | .false => shiftTm 1 1 (abstractOcc (.var (d - 1 - Lx)) (quote d expected) 0);
+            | .false => match modeA with
+              | .true =>
+                let mapE := fun (j : Nat) =>
+                  let lvl := d - 1 - j;
+                  match Nat.beq lvl Lx with
+                  | .true => 0
+                  | .false => match Nat.beq lvl idxA with
+                    | .true => 1
+                    | .false => j + 2;
+                mapBaseIdx mapE 0 (quote d expected)
+              | .false => shiftTm 1 1 (abstractOcc (.var (d - 1 - Lx)) (quote d expected) 0);
           -- a closed index (a tag, say): the motive also takes `e :0 i = idx`, so that the
           -- constructors whose index differs can be ruled out
-          let modeB := Bool.and (Nat.beq nidxE 1) (match lowerTm L 0 idx with
+          let modeB := Bool.and (Bool.not modeA) (Bool.and (Nat.beq nidxE 1) (match lowerTm L 0 idx with
             | .some _ => .true
-            | .none => .false);
+            | .none => .false));
           let MB0 := MB;
           let MB : Tm := match modeB with
             | .true => piTm .qz (.eq (IAt (d + 2)) (.var 1) (shiftTm (d + 2 - L) 0 idx)) (shiftTm 1 0 MB0)
@@ -2803,7 +2859,7 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
             | .false => Cx.define cx2 "ih✝" .vtt (.vunit (ln 1));
           -- the motive's body as a value (it doesn't use `i` and `y`)
           let MBv := eval (.cons .vtt (.cons .vtt env)) MB;
-          match branches gs mc es cx3 expected cols top ihLvls cls k (.mk L ty tyI .qw) T np tagL pargs nidxE I idx fam modeB MB0 MB MBv MT G b (lenL ctors) 0 ctors with
+          match branches gs mc es cx3 expected cols top ihLvls cls k (.mk L ty tyI .qw) T np tagL pargs nidxE I idx fam modeB modeA MB0 MB MBv MT G b (lenL ctors) 0 ctors with
           | .err m => .err m
           | .ok bs es' =>
             let convoyTag : Tm := match tagL with
@@ -2830,7 +2886,7 @@ def otherMember (idx res : Tm) : Bool := match idx with
 -- `d + 3`): `fun rest ih => let fields; (let hyps; let cur✝; fun q =>) …`
 def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val) (cols : List Col)
     (top : Bool) (ihLvls : List Nat) (cls : List Clause) (k : Nat) (col : Col) (T : String) (np : Nat) (lifted : Bool)
-    (args : Tms) (nidx : Nat) (I idx fam : Tm) (modeB : Bool) (MB0 MB : Tm) (MBv : Val) (MT : Tm) (G b : Nat) (nc i : Nat) : List Ctor → BE
+    (args : Tms) (nidx : Nat) (I idx fam : Tm) (modeB modeA : Bool) (MB0 MB : Tm) (MBv : Val) (MT : Tm) (G b : Nat) (nc i : Nat) : List Ctor → BE
   | .nil => .ok .tnil es
   | .cons (.mk c fs res qs impl ls) rest =>
     let F := lenL fs;
@@ -2845,7 +2901,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
         | .vpi _ _ _ ihTy _ _ => Cx.bind cx4 "ihs✝" ihTy
         | _ => Cx.bind cx4 "ihs✝" .vtt
       | _ => Cx.bind (Cx.bind cx3 "rest✝" .vtt) "ihs✝" .vtt;
-    let next := fun (es1 : ES) => branches gs mc es1 cx3 expected cols top ihLvls cls k col T np lifted args nidx I idx fam modeB MB0 MB MBv MT G b nc (i + 1) rest;
+    let next := fun (es1 : ES) => branches gs mc es1 cx3 expected cols top ihLvls cls k col T np lifted args nidx I idx fam modeB modeA MB0 MB MBv MT G b nc (i + 1) rest;
     -- the motive's body at the method's `i` (level `d`; the motive itself is over the
     -- context before the method's binders, and `j`)
     let MBi := eval (.cons .vtt (.cons (fresh d) (dropEnv (3 + b) (TCtx.env (Cx.c cx3))))) MB;
@@ -2896,6 +2952,13 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
               let cx8 := match top with
                 | .true => Cx.define cx7 "cur✝" (eval env7 curVal) (eval env7 curTy)
                 | .false => cx7;
+              -- (mode A) the constructor's result index from its fields, and the branch's
+              -- refined expected type `P res con` (motive `MB` abstracted the index)
+              let Dbr0 := Cx.lvl cx8;
+              let resValTm := nfAt Dbr0 (tApps (tLams np (tLams F res))
+                (tmsAppend (shiftTms (Dbr0 - L) args) (fieldVarsAt Dbr0 d0 F 0)));
+              let oldEnv := dropEnv (3 + b) (TCtx.env (Cx.c cx3));
+              let remSrc := eval (.cons .vtt (.cons (eval (TCtx.env (Cx.c cx8)) resValTm) oldEnv)) MB;
               -- with a closed index at the structural split, `cur✝` (at the method's index)
               -- is moved along `e` to the scrutinee's index: `cur'✝ := coe … cur✝`
               let De := base + 2;
@@ -2913,22 +2976,24 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
               let goalMentionsScrutinee : Bool :=
                 let baseD := Cx.lvl cx3 - (3 + b);
                 tmContains (.var (baseD - 1 - L)) (quote baseD expected);
-              let afterE := match modeB with
-                | .true => match whnf MBi with
-                  | .vpi _ _ _ eTy envE codE =>
-                    let cxe := Cx.bind cx8 "e✝" eTy;
-                    let rem := eval (.cons (fresh (Cx.lvl cx8)) envE) codE;
-                    match top with
-                    | .true =>
-                      let enve := TCtx.env (Cx.c cxe);
-                      Gen.mk (Cx.define cxe "cur'✝" (eval enve curValB) (eval enve curTyB)) rem
-                    | .false => Gen.mk cxe rem
-                  | t => Gen.mk cx8 t
-                | .false => Gen.mk cx8 (match top with
-                  | .true => MBi
-                  | .false => match goalMentionsScrutinee with
-                    | .true => mtB
-                    | .false => expected);
+              let afterE := match modeA with
+                | .true => Gen.mk cx8 remSrc
+                | .false => match modeB with
+                  | .true => match whnf MBi with
+                    | .vpi _ _ _ eTy envE codE =>
+                      let cxe := Cx.bind cx8 "e✝" eTy;
+                      let rem := eval (.cons (fresh (Cx.lvl cx8)) envE) codE;
+                      match top with
+                      | .true =>
+                        let enve := TCtx.env (Cx.c cxe);
+                        Gen.mk (Cx.define cxe "cur'✝" (eval enve curValB) (eval enve curTyB)) rem
+                      | .false => Gen.mk cxe rem
+                    | t => Gen.mk cx8 t
+                  | .false => Gen.mk cx8 (match top with
+                    | .true => MBi
+                    | .false => match goalMentionsScrutinee with
+                      | .true => mtB
+                      | .false => expected);
               match afterE with
               | .mk cxE rem =>
                 let gen := match top with
@@ -2949,11 +3014,29 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                     | .true => String.append "missing case " c
                     | .false => m)
                   | .ok body es' =>
-                    let inE : Tm := match modeB with
+                    let inE0 : Tm := match modeB with
                       | .true => .lam (match top with
                         | .true => .letE curTyB curValB (tLams G body)
                         | .false => tLams G body)
                       | .false => tLams G body;
+                    -- (mode A) cast the branch's refined result `P res con` to the
+                    -- method's result `P i✝ con` along the payload's index equation
+                    let inE : Tm := match modeA with
+                      | .true =>
+                        let Dbr := Cx.lvl cxE;
+                        let dOrig := d - b;
+                        let MBL : Tm := shiftTm (Dbr - dOrig) 2 MB;
+                        let Ptm : Tm := .lam (.lam MBL);
+                        let iDTm : Tm := .var (Dbr - 1 - d);
+                        let SrcTy : Tm := .app (.app Ptm resValTm) .star;
+                        let TgtTy : Tm := .app (.app Ptm iDTm) .star;
+                        let ITm : Tm := nfAt Dbr (tApps (tLams np I) (shiftTms (Dbr - L) args));
+                        let pProof : Tm := .fst (sndN F (.var (Dbr - 1 - (d + 3))));
+                        let Pmotive : Tm := .lam (.lam (.eqTy (shiftTm 2 0 SrcTy)
+                          (.app (.app (shiftTm 2 0 Ptm) (.var 1)) .star)));
+                        let tyEq : Tm := .subst ITm resValTm Pmotive (.tyRefl SrcTy) iDTm pProof;
+                        .coe SrcTy TgtTy tyEq inE0
+                      | .false => inE0;
                     let inner : Tm := match top with
                       | .true => .letE curTy curVal inE
                       | .false => inE;

@@ -718,16 +718,15 @@ end
 -- the seed table: the library's five modules (`lib/Prelude.wiz`, `IO`, `Text`, `Std`,
 -- `Sys`) followed by the root. There is no embedded prelude to fall back to: a missing
 -- library module is an error the caller reports.
-def modSeedLib (cats : List Cat) (tokens : List String) (roots : List String)
+def modSeedLib (cats : List Cat) (tokens : List String) (rootsAll : List String)
     (root : ModSrc) : IO (List ModSrc) :=
   -- the library's five modules come from the build's library root first, then the user
   -- roots: a `Prelude.wiz` in a `-I` root is a shadow the host ignores (it warns), so it
   -- must not replace the prelude here either (the local file would import itself).
-  IO.bind modLibFallbacks (fun fb =>
-    IO.bind (modLibLoad cats tokens (List.append fb roots) modLibOrder .nil) (fun ms =>
-      match ms with
-      | .none => IO.pure (.cons root .nil)
-      | .some ls => IO.pure (List.append ls (.cons root .nil))))
+  IO.bind (modLibLoad cats tokens rootsAll modLibOrder .nil) (fun ms =>
+    match ms with
+    | .none => IO.pure (.cons root .nil)
+    | .some ls => IO.pure (List.append ls (.cons root .nil)))
 
 -- the root module and, from it, the modules it imports: its name and the path its
 -- diagnostics are reported at (the driver's FILE; the checker's `input.wiz`). The seed
@@ -737,8 +736,10 @@ def moduleRootSourcesAs (cats0 : List Cat) (tokens : List String) (roots : List 
     (name path text : String) : IO (List ModSrc) :=
   let cats := withMetaParsers cats0;
   let root : ModSrc := ModSrc.mk name path text (moduleImports cats tokens text);
-  IO.bind (modSeedLib cats tokens roots root) (fun tab =>
-    modDiscover cats tokens roots tab (moduleImports cats tokens text))
+  IO.bind modLibFallbacks (fun fb =>
+    let rootsAll := List.append fb roots;
+    IO.bind (modSeedLib cats tokens rootsAll root) (fun tab =>
+      modDiscover cats tokens rootsAll tab (moduleImports cats tokens text)))
 
 -- the root module (`Main` is the file `input.wiz`) and, from it, the modules it imports.
 def moduleRootSources (cats : List Cat) (tokens : List String) (roots : List String)

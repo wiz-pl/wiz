@@ -146,9 +146,15 @@ def ctorFieldTys (gs : Globals) (T : String) (ps : List String) (nidx : Nat) (Tc
       | .yes j => match idxArgs gs sc d j with
         | .ok js => .ok (.cons (.mk x .true (tApps Tc (tmsAppend (pvars np d) js)) (tApps TcI (tmsAppend (pvars np d) js))) .nil)
         | .err m => .err m
-      | .no => match elab sc ty with
-        | .ok A => .ok (.cons (.mk x .false (closeG .false gs d A) (closeG .true gs d A)) .nil)
-        | .err m => .err m;
+      | .no => match hrecField T ps nidx ty with
+        -- an infinitary recursive field `(h : H) → T ps i` is recursive for the match
+        -- compiler too: the recursor carries a function hypothesis for it
+        | .yes _ _ _ => match elab sc ty with
+          | .ok A => .ok (.cons (.mk x .true (closeG .false gs d A) (closeG .true gs d A)) .nil)
+          | .err m => .err m
+        | .no => match elab sc ty with
+          | .ok A => .ok (.cons (.mk x .false (closeG .false gs d A) (closeG .true gs d A)) .nil)
+          | .err m => .err m;
     match A with
     | .err m => .err m
     | .ok f => match ctorFieldTys gs T ps nidx Tc TcI (Scope.bind sc x) (d + 1) rest with
