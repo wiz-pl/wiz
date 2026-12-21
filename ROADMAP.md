@@ -268,6 +268,11 @@ inductive types, recursion on any argument, tuple patterns, inferred `match`), a
 stage 14 (a, b, c) has a Wiz type checker for a core calculus, with a frontend from
 text. Growing it to the full kernel, with differential tests, is next.
 
+## Planned language work
+
+* **Pattern matching on `Stx`.** Add pattern matching over `Elab.Stx` syntax trees and
+  migrate the elaborator's `if`/`else` dispatch trees to `Stx` patterns.
+
 ## Stretch: cubical type theory
 
 I don't know of an established theory that combines cubical type theory with QTT,
