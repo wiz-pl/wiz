@@ -1714,7 +1714,7 @@ partial def runTestBody (capture : Bool) (cmds : List Syntax) (sps : List TSynSp
     let start := tSpanStart spOpt 0;
     let stop := tSpanStop spOpt start;
     let oldSize := Std.Array.size (Globals.all gs);
-    match elabStx true cats tokens notes input cols start stop gs cmd spOpt with
+    match elabStx .true cats tokens notes input cols start stop gs cmd spOpt with
     | .done => runTestBody capture rest spsRest input cols gs cats tokens notes
     | .next ls _ gs1 cats1 tokens1 notes1 =>
       let added := Nat.lt oldSize (Std.Array.size (Globals.all gs1));
@@ -1816,12 +1816,12 @@ partial def expectRunStep (cats : List Cat) (tokens : List String) (notes : List
     | .none => .false;
   match runnerOn with
   | .false =>
-    match elabStx true cats tokens notes input cols iStart iStop gs inner innerSp with
+    match elabStx .true cats tokens notes input cols iStart iStop gs inner innerSp with
     | .done => .next .nil stop gs cats tokens notes
     | .next ls _ gs1 cats1 tokens1 notes1 => .next ls stop gs1 cats1 tokens1 notes1
   | .true =>
     let oldSize := Std.Array.size (Globals.all gs);
-    match elabStx true cats tokens notes input cols iStart iStop gs inner innerSp with
+    match elabStx .true cats tokens notes input cols iStart iStop gs inner innerSp with
     | .done => .next .nil stop gs cats tokens notes
     | .next ls _ gsAfter catsAfter tokensAfter notesAfter =>
       let added := Nat.lt oldSize (Std.Array.size (Globals.all gsAfter));
@@ -1909,7 +1909,7 @@ def stepCommand (header : Bool) (cats : List Cat) (tokens : List String) (notes 
       | .true => match header with
         | .false => .next (oneLine (atLine start (.some "error: imports must precede declarations: an `import` may appear only at the top of the file, before every other command (comments are not commands)"))) stop gs cats tokens notes
         | .true => .next .nil stop gs cats tokens notes
-      | .false => elabStx true cats tokens notes input cols start stop gs stx0 sp0
+      | .false => elabStx .true cats tokens notes input cols start stop gs stx0 sp0
 
 def runCommands (header : Bool) (cats : List Cat) (tokens : List String) (notes : List Note)
     (input : Std.Array Nat) (cols : Std.Array Nat) (pos : Nat) (gs : Globals) (out : List String) : Run :=

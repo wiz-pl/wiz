@@ -255,7 +255,7 @@ def cliGroup : Group where
           "end\n" ++
           "#check twice\n" ++
           "#expect (Test.expectOutput \"99\") #eval 40 + 2\n"
-        let (c, out, err) ← cliRun exe #[("off.wiz", src)] #["check", "off.wiz", "--no-cache"]
+        let (c, out, err) ← cliRun exe #[("off.wiz", src)] #["check", "off.wiz", "--no-cache", "--types"]
         checkEq 0 c
         checkEq "" err
         cliCheck out "info: twice : Nat" "runner off body declaration is in scope"
