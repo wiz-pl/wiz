@@ -14791,7 +14791,9 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         let levels := Elab.structureUnivLevels univNode;
         let univSame := Text.List.all (fun d =>
           Elab.stxEq (Elab.Stx.arg d 2) univNode) memberStxs;
-        if !univSame then .pure .false
+        if !univSame then
+          Elab.reportErrorHandled
+            "mutual inductive types may not have universe parameters (yet)"
         else
         let paramBindersNode := Elab.Stx.arg firstCmd 3;
         if !(Elab.mutualSameBinders paramBindersNode memberStxs) then
