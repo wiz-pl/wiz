@@ -2613,18 +2613,34 @@ def fieldIdents : List Syntax → List Syntax
 def erasedField (f : Syntax) : Bool := match writtenQ (kid f 1) with
   | .is q => qEq q .qz
   | _ => .false
-def projections (T : String) (us : Syntax) (bs : List Syntax) (sTy pat : Syntax) : List Syntax → List Syntax
+-- replace an earlier field name in a projection's type with the projection of `sName`
+mutual
+partial def prevFieldRefArgs (sName : String) (prev : List String) : SyntaxF .false → SyntaxF .false
+  | .nil => .nil
+  | .cons x rest => .cons (prevFieldRef sName prev x) (prevFieldRefArgs sName prev rest)
+partial def prevFieldRef (sName : String) (prev : List String) (t : Syntax) : Syntax := match t with
+  | .ident n => match elemStr n prev with
+    | .true => mkNode "term.field" (.cons (.ident sName) (.cons (.atom ".") (.cons (.ident n) .nil)))
+    | .false => t
+  | .node k args => .node k (prevFieldRefArgs sName prev args)
+  | _ => t
+end
+partial def projectionsGo (T : String) (us : Syntax) (bs : List Syntax) (sTy pat : Syntax)
+    (prev : List String) : List Syntax → List Syntax
   | .nil => .nil
   | .cons f rest => match erasedField f with
-  | .true => projections T us bs sTy pat rest
+  | .true => projectionsGo T us bs sTy pat (List.append prev (.cons (fieldName f) .nil)) rest
   | .false =>
     let alt := mkNode "match.alt" (.cons (.atom "|") (.cons (mkNull (one pat)) (.cons (.atom "=>") (one (identStx (fieldName f))))));
     let body := mkNode "term.match" (.cons (.atom "match") (.cons (mkNull (one (identStx "s✝")))
       (.cons (.atom "with") (one (mkNull (one alt))))));
+    let fty := prevFieldRef "s✝" prev (kid f 4);
     let d := mkNode "command.def" (.cons (.atom "def") (.cons (.ident (String.append (String.append T ".") (fieldName f)))
       (.cons us (.cons (mkNull (List.append (implicitBinders bs) (one (binderStx "(" ")" "s✝" sTy))))
-        (.cons (mkNull (.cons (.atom ":") (one (kid f 4)))) (.cons (.atom ":=") (one body)))))));
-    .cons d (projections T us bs sTy pat rest)
+        (.cons (mkNull (.cons (.atom ":") (one fty))) (.cons (.atom ":=") (one body)))))));
+    .cons d (projectionsGo T us bs sTy pat (List.append prev (.cons (fieldName f) .nil)) rest)
+def projections (T : String) (us : Syntax) (bs : List Syntax) (sTy pat : Syntax) : List Syntax → List Syntax :=
+  projectionsGo T us bs sTy pat .nil
 def strIdents : List String → List Syntax
   | .nil => .nil
   | .cons x rest => .cons (identStx x) (strIdents rest)
@@ -2694,18 +2710,22 @@ def maskProjections (gs : Globals) (T : String) (bs : List Syntax) (sTy : Syntax
       let fs := fieldSplit (kid f 4);
       maskProjections (Globals.setMask gs (String.append (String.append T ".") (fieldName f)) (projMask bs sTy fs.1)) T bs sTy rest
 -- the projections with an instance `self` (a class's methods)
-def instProjections (T : String) (us : Syntax) (bs : List Syntax) (sTy pat : Syntax) : List Syntax → List Syntax
+partial def instProjectionsGo (T : String) (us : Syntax) (bs : List Syntax) (sTy pat : Syntax)
+    (prev : List String) : List Syntax → List Syntax
   | .nil => .nil
   | .cons f rest => match erasedField f with
-  | .true => instProjections T us bs sTy pat rest
+  | .true => instProjectionsGo T us bs sTy pat (List.append prev (.cons (fieldName f) .nil)) rest
   | .false =>
     let alt := mkNode "match.alt" (.cons (.atom "|") (.cons (mkNull (one pat)) (.cons (.atom "=>") (one (identStx (fieldName f))))));
     let body := mkNode "term.match" (.cons (.atom "match") (.cons (mkNull (one (identStx "self✝")))
       (.cons (.atom "with") (one (mkNull (one alt))))));
+    let fty := prevFieldRef "self✝" prev (kid f 4);
     let d := mkNode "command.def" (.cons (.atom "def") (.cons (.ident (String.append (String.append T ".") (fieldName f)))
       (.cons us (.cons (mkNull (List.append (classMethBinders bs) (one (binderStx "[" "]" "self✝" sTy))))
-        (.cons (mkNull (.cons (.atom ":") (one (kid f 4)))) (.cons (.atom ":=") (one body)))))));
-    .cons d (instProjections T us bs sTy pat rest)
+        (.cons (mkNull (.cons (.atom ":") (one fty))) (.cons (.atom ":=") (one body)))))));
+    .cons d (instProjectionsGo T us bs sTy pat (List.append prev (.cons (fieldName f) .nil)) rest)
+def instProjections (T : String) (us : Syntax) (bs : List Syntax) (sTy pat : Syntax) : List Syntax → List Syntax :=
+  instProjectionsGo T us bs sTy pat .nil
 -- (an optional wraps its item in a `null` node: `["private"]` is `null [atom "private"]`)
 partial def hasPrivate (s : Syntax) : Bool := match s with
   | .atom a => strEq a "private"

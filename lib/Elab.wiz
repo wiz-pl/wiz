@@ -456,12 +456,19 @@ axiom Elab.Val {ctx : Elab.Ctx} (ty : Elab.Ty ctx) : Type
 /-- A typed metavariable/hole in `ctx` at type `ty`. -/
 axiom Elab.Hole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Type
 
+/-- `Elab.Tm ty` with its implicit context written out, for declaration field types
+that are elaborated without implicit insertion. -/
+def Elab.TmAt (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Type := Elab.Tm ty
+/-- `Elab.Val ty` with its implicit context written out, for declaration field types
+that are elaborated without implicit insertion. -/
+def Elab.ValAt (ctx : Elab.Ctx) (ty : Elab.Ty ctx) : Type := Elab.Val ty
+
 /-- The elaborated type and optional value of a declaration, in a fresh context
 carrying the declaration's universe level parameters. -/
 structure Elab.DeclTerms where
   ctx : Elab.Ctx
   ty : Elab.Ty ctx
-  value : Option (Elab.Tm ty)
+  value : Option (Elab.TmAt ctx ty)
 
 /-- One Π-telescope step: the domain in the base context, the binder erased flag,
 and the codomain in the context extended with that binder. -/
@@ -543,10 +550,10 @@ axiom Elab.CoreDecl : Type
 
 /-- A term in `ctx` whose type is only known at runtime (inference/heterogeneous
 storage). -/
-def Elab.TmAny (ctx : Elab.Ctx) : Type := (ty : Elab.Ty ctx) × Elab.Tm ty
+def Elab.TmAny (ctx : Elab.Ctx) : Type := (ty : Elab.Ty ctx) × Elab.TmAt ctx ty
 
 /-- A value whose type is only known at runtime. -/
-def Elab.ValAny (ctx : Elab.Ctx) : Type := (ty : Elab.Ty ctx) × Elab.Val ty
+def Elab.ValAny (ctx : Elab.Ctx) : Type := (ty : Elab.Ty ctx) × Elab.ValAt ctx ty
 
 /-- The small result codes the callee chains (`HostMRes`) use. -/
 inductive Elab.Res where
@@ -579,8 +586,8 @@ def Elab.ElRes : Elab.Res → Type
   | .optString => Option String
   | .level ctx => Elab.Level ctx
   | .ty ctx => Elab.Ty ctx
-  | .tm ctx ty => Elab.Tm ty
-  | .val ctx ty => Elab.Val ty
+  | .tm ctx ty => Elab.TmAt ctx ty
+  | .val ctx ty => Elab.ValAt ctx ty
   | .tmAny ctx => Elab.TmAny ctx
   | .stx => Elab.Stx
   | .stxList => Elab.StxList
@@ -602,38 +609,38 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | lookup {r : Elab.Res} (n : String) (k : Option Elab.Decl → Elab.HostMRes r) : Elab.HostMRes r
   | declareCore {r : Elab.Res} (d : Elab.CoreDecl) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | freshMeta {r : Elab.Res} (hint : String) (k : Nat → Elab.HostMRes r) : Elab.HostMRes r
-  | unify {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
+  | unify {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.TmAt ctx ty) (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
   | option {r : Elab.Res} (key : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | report {r : Elab.Res} (sev : Elab.Severity) (msg : String) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
-  | elabTm {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx) (k : Elab.Tm ty → Elab.HostMRes r) : Elab.HostMRes r
-  | evalTm {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Val ty → Elab.HostMRes r) : Elab.HostMRes r
+  | elabTm {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx) (k : Elab.TmAt ctx ty → Elab.HostMRes r) : Elab.HostMRes r
+  | evalTm {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty) (k : Elab.ValAt ctx ty → Elab.HostMRes r) : Elab.HostMRes r
   | checkTm {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (k : Elab.TmAny ctx → Elab.HostMRes r) : Elab.HostMRes r
   | call {r1 r2 r : Elab.Res} (f : Elab.ElRes r1 → Elab.HostMRes r2) (a : Elab.ElRes r1)
       (k : Elab.ElRes r2 → Elab.HostMRes r) : Elab.HostMRes r
   | freshLevel {r : Elab.Res} (ctx : Elab.Ctx) (k : Elab.FreshLevel → Elab.HostMRes r) : Elab.HostMRes r
   | sortAt {r : Elab.Res} (ctx : Elab.Ctx) (u : Elab.Level ctx) (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
-  | tmType {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
-  | valExpr {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (v : Elab.Val ty) (k : Expr → Elab.HostMRes r) : Elab.HostMRes r
+  | tmType {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty) (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
+  | valExpr {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (v : Elab.ValAt ctx ty) (k : Expr → Elab.HostMRes r) : Elab.HostMRes r
   | elabCommandStx {r : Elab.Res} (stx : Elab.Stx)
       (k : List Elab.CoreDecl → Elab.HostMRes r) : Elab.HostMRes r
   | emptyCtx {r : Elab.Res} (k : Elab.Ctx → Elab.HostMRes r) : Elab.HostMRes r
   | bindCtx {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (qty : Elab.Qty) (ty : Elab.Ty ctx)
       (k : Elab.Ctx → Elab.HostMRes r) : Elab.HostMRes r
-  | defineCtx {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (qty : Elab.Qty) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
+  | defineCtx {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (qty : Elab.Qty) (ty : Elab.Ty ctx) (val : Elab.TmAt ctx ty)
       (k : Elab.Ctx → Elab.HostMRes r) : Elab.HostMRes r
   | weakenTy {r : Elab.Res} (ctx from : Elab.Ctx) (ty : Elab.Ty from)
       (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
-  | weakenTm {r : Elab.Res} (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (t : Elab.Tm ty)
-      (k : Elab.Tm ty' → Elab.HostMRes r) : Elab.HostMRes r
-  | weakenVal {r : Elab.Res} (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (v : Elab.Val ty)
-      (k : Elab.Val ty' → Elab.HostMRes r) : Elab.HostMRes r
+  | weakenTm {r : Elab.Res} (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (t : Elab.TmAt from ty)
+      (k : Elab.TmAt ctx ty' → Elab.HostMRes r) : Elab.HostMRes r
+  | weakenVal {r : Elab.Res} (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (v : Elab.ValAt from ty)
+      (k : Elab.ValAt ctx ty' → Elab.HostMRes r) : Elab.HostMRes r
   | checkType {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Elab.Ty ctx → Elab.HostMRes r) : Elab.HostMRes r
   | declareAxiom {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
       (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
-  | declareDef {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
+  | declareDef {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.TmAt ctx ty)
       (typeWritten : Bool) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
-  | tmExpr {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+  | tmExpr {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty)
       (k : Expr → Elab.HostMRes r) : Elab.HostMRes r
   | lookupInductive {r : Elab.Res} (n : String) (k : Option IndView → Elab.HostMRes r) : Elab.HostMRes r
   | tyExpr {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Expr → Elab.HostMRes r) : Elab.HostMRes r
@@ -643,7 +650,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | ctxBinders {r : Elab.Res} (ctx : Elab.Ctx) (k : List Elab.Binder → Elab.HostMRes r) : Elab.HostMRes r
   | lookupBuiltin {r : Elab.Res} (key : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | elabTmOpt {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
-      (k : Option (Elab.Tm ty) → Elab.HostMRes r) : Elab.HostMRes r
+      (k : Option (Elab.TmAt ctx ty) → Elab.HostMRes r) : Elab.HostMRes r
   | tyLevel {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Option Nat → Elab.HostMRes r) : Elab.HostMRes r
   | checkTypeOpt {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Option (Elab.Ty ctx) → Elab.HostMRes r) : Elab.HostMRes r
@@ -660,21 +667,21 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | openNamespace {r : Elab.Res} (name : String) (alias : Option String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | lookupClasses {r : Elab.Res} (k : List Elab.ClassView → Elab.HostMRes r) : Elab.HostMRes r
   | lookupInstances {r : Elab.Res} (k : List Elab.InstanceView → Elab.HostMRes r) : Elab.HostMRes r
-  | tmWhnf {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
-      (k : Elab.Tm ty → Elab.HostMRes r) : Elab.HostMRes r
+  | tmWhnf {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty)
+      (k : Elab.TmAt ctx ty → Elab.HostMRes r) : Elab.HostMRes r
   | lookupSimpLemmas {r : Elab.Res} (k : List Elab.SimpLemmaView → Elab.HostMRes r) : Elab.HostMRes r
   | freshHole {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String)
       (k : Elab.Hole ctx ty → Elab.HostMRes r) : Elab.HostMRes r
-  | solveHole {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty) (t : Elab.Tm ty)
+  | solveHole {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty) (t : Elab.TmAt ctx ty)
       (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
   | instantiateHole {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty)
-      (k : Option (Elab.Tm ty) → Elab.HostMRes r) : Elab.HostMRes r
+      (k : Option (Elab.TmAt ctx ty) → Elab.HostMRes r) : Elab.HostMRes r
   | prettyTy {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (keepFrom : Option Nat)
       (k : String → Elab.HostMRes r) : Elab.HostMRes r
-  | prettyTm {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+  | prettyTm {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty)
       (k : String → Elab.HostMRes r) : Elab.HostMRes r
-  | tmNf {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
-      (k : Elab.Tm ty → Elab.HostMRes r) : Elab.HostMRes r
+  | tmNf {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty)
+      (k : Elab.TmAt ctx ty → Elab.HostMRes r) : Elab.HostMRes r
   | lookupAxioms {r : Elab.Res} (n : String) (k : List String → Elab.HostMRes r) : Elab.HostMRes r
   | registerAttribute {r : Elab.Res} (name : String) (local : Bool) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | registerOption {r : Elab.Res} (name kind value : String) (local : Bool) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
@@ -689,12 +696,12 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | lookupAttribute {r : Elab.Res} (name : String) (k : Option Elab.AttrView → Elab.HostMRes r) : Elab.HostMRes r
   | applyNoopAttribute {r : Elab.Res} (name target : String) (local : Bool)
       (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
-  | runTermText {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+  | runTermText {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty)
       (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
-  | runTermString {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+  | runTermString {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty)
       (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
   | setOptionResult {r : Elab.Res} (key value : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
-  | runTermIrText {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+  | runTermIrText {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty)
       (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
   | declIrText {r : Elab.Res} (n : String) (k : Elab.Result String → Elab.HostMRes r) : Elab.HostMRes r
   | linkCFile {r : Elab.Res} (rel : String) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
@@ -804,11 +811,11 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | parseCommandsText {r : Elab.Res} (text : String)
       (k : Elab.Result (List Elab.Stx) → Elab.HostMRes r) : Elab.HostMRes r
   | declarePartialDef {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
-      (witness : Elab.Tm ty) (body : Elab.Tm ty) (typeWritten : Bool)
+      (witness : Elab.TmAt ctx ty) (body : Elab.TmAt ctx ty) (typeWritten : Bool)
       (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | errorCount {r : Elab.Res} (k : Nat → Elab.HostMRes r) : Elab.HostMRes r
   | elabTmChecked {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
-      (k : Option (Elab.Result (Elab.Tm ty)) → Elab.HostMRes r) : Elab.HostMRes r
+      (k : Option (Elab.Result (Elab.TmAt ctx ty)) → Elab.HostMRes r) : Elab.HostMRes r
   | inferTmChecked {r : Elab.Res} (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Option (Elab.Result (Elab.TmAny ctx)) → Elab.HostMRes r) : Elab.HostMRes r
   | trustNative {r : Elab.Res} (k : Bool → Elab.HostMRes r) : Elab.HostMRes r
@@ -820,10 +827,10 @@ inductive Elab.HostMRes : Elab.Res → Type where
   | saveState {r : Elab.Res} (k : Elab.State → Elab.HostMRes r) : Elab.HostMRes r
   | restoreState {r : Elab.Res} (s : Elab.State) (k : Unit → Elab.HostMRes r) : Elab.HostMRes r
   | declarePartialSig {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
-      (witness : Elab.Tm ty) (typeWritten : Bool)
+      (witness : Elab.TmAt ctx ty) (typeWritten : Bool)
       (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | declarePartialImpl {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
-      (body : Elab.Tm ty) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
+      (body : Elab.TmAt ctx ty) (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
   | lookupCandidates {r : Elab.Res} (head : String)
       (k : List String → Elab.HostMRes r) : Elab.HostMRes r
   | tySigmaView {r : Elab.Res} (ctx : Elab.Ctx) (ty : Elab.Ty ctx)
@@ -838,7 +845,7 @@ inductive Elab.HostMRes : Elab.Res → Type where
       (k : Elab.Result (Elab.TmAny ctx) → Elab.HostMRes r) : Elab.HostMRes r
   | listAttributes {r : Elab.Res} (k : List String → Elab.HostMRes r) : Elab.HostMRes r
   | declareDefResult {r : Elab.Res} (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
-      (val : Elab.Tm ty) (typeWritten : Bool)
+      (val : Elab.TmAt ctx ty) (typeWritten : Bool)
       (k : Option String → Elab.HostMRes r) : Elab.HostMRes r
 
 /-- The explicit-index bind: the result code changes from `r1` to `r2`. -/
@@ -1074,15 +1081,15 @@ inductive Elab.HostM (A : Type) where
   /-- A fresh metavariable/number, for generated names. -/
   | freshMeta (hint : String) (k : Nat → Elab.HostM A)
   /-- Are the two elaborated terms definitionally equal (unifying metavariables)? -/
-  | unify (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.Tm ty) (k : Bool → Elab.HostM A)
+  | unify (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (a b : Elab.TmAt ctx ty) (k : Bool → Elab.HostM A)
   /-- The value of an option (`pp.notation`, `width`, …). -/
   | option (key : String) (k : Option String → Elab.HostM A)
   /-- Report a message at the current command. -/
   | report (sev : Elab.Severity) (msg : String) (k : Unit → Elab.HostM A)
   /-- Elaborate `stx` at type `ty` and return the certified fully elaborated term. -/
-  | elabTm (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx) (k : Elab.Tm ty → Elab.HostM A)
+  | elabTm (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx) (k : Elab.TmAt ctx ty → Elab.HostM A)
   /-- Evaluate a typed term; the host validates the type index and context. -/
-  | evalTm (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Val ty → Elab.HostM A)
+  | evalTm (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty) (k : Elab.ValAt ctx ty → Elab.HostM A)
   /-- Infer a term's type in `ctx`, then return it with the dependent pair. -/
   | checkTm (ctx : Elab.Ctx) (stx : Elab.Stx) (k : Elab.TmAny ctx → Elab.HostM A)
   /-- Apply a Wiz function to a typed callee chain and continue the upper layer with its
@@ -1096,10 +1103,10 @@ inductive Elab.HostM (A : Type) where
   /-- The type `Sort u` at a universe level in `ctx`. -/
   | sortAt (ctx : Elab.Ctx) (u : Elab.Level ctx) (k : Elab.Ty ctx → Elab.HostM A)
   /-- The fully elaborated type of a term, cheaply from its retained metadata. -/
-  | tmType (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Ty ctx → Elab.HostM A)
+  | tmType (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty) (k : Elab.Ty ctx → Elab.HostM A)
   /-- The reflected value of an evaluated value (on demand; no deep value is built
   until this query asks for it). -/
-  | valExpr (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (v : Elab.Val ty) (k : Expr → Elab.HostM A)
+  | valExpr (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (v : Elab.ValAt ctx ty) (k : Expr → Elab.HostM A)
   /-- Elaborate one concrete command syntax into a stream of its core declarations,
   in dependency order. -/
   | elabCommandStx (stx : Elab.Stx) (k : List Elab.CoreDecl → Elab.HostM A)
@@ -1108,25 +1115,25 @@ inductive Elab.HostM (A : Type) where
   /-- Extend a context with a bound variable of type `ty`. -/
   | bindCtx (ctx : Elab.Ctx) (name : String) (qty : Elab.Qty) (ty : Elab.Ty ctx) (k : Elab.Ctx → Elab.HostM A)
   /-- Extend a context with a let-bound variable `name : ty := val`. -/
-  | defineCtx (ctx : Elab.Ctx) (name : String) (qty : Elab.Qty) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
+  | defineCtx (ctx : Elab.Ctx) (name : String) (qty : Elab.Qty) (ty : Elab.Ty ctx) (val : Elab.TmAt ctx ty)
       (k : Elab.Ctx → Elab.HostM A)
   /-- Lift a type from `from` to an extension `ctx` (shifting its de Bruijn variables). -/
   | weakenTy (ctx from : Elab.Ctx) (ty : Elab.Ty from) (k : Elab.Ty ctx → Elab.HostM A)
   /-- Lift a term to an extension `ctx`, at the lifted type `ty'`. -/
-  | weakenTm (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (t : Elab.Tm ty)
-      (k : Elab.Tm ty' → Elab.HostM A)
+  | weakenTm (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (t : Elab.TmAt from ty)
+      (k : Elab.TmAt ctx ty' → Elab.HostM A)
   /-- Lift an evaluated value to an extension `ctx`, at the lifted type `ty'`. -/
-  | weakenVal (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (v : Elab.Val ty)
-      (k : Elab.Val ty' → Elab.HostM A)
+  | weakenVal (ctx from : Elab.Ctx) (ty : Elab.Ty from) (ty' : Elab.Ty ctx) (v : Elab.ValAt from ty)
+      (k : Elab.ValAt ctx ty' → Elab.HostM A)
   /-- Elaborate a type syntax in `ctx` to a host type reference. -/
   | checkType (ctx : Elab.Ctx) (stx : Elab.Stx) (k : Elab.Ty ctx → Elab.HostM A)
   /-- Add a closed axiom declaration `name : ty` (in a context with no term binders). -/
   | declareAxiom (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (k : Unit → Elab.HostM A)
   /-- Add a closed definition `name : ty := val` (in a context with no term binders). -/
-  | declareDef (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.Tm ty)
+  | declareDef (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx) (val : Elab.TmAt ctx ty)
       (typeWritten : Bool) (k : Unit → Elab.HostM A)
   /-- Reflect an elaborated term into the shallow `Expr` view (without evaluating it). -/
-  | tmExpr (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Expr → Elab.HostM A)
+  | tmExpr (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty) (k : Expr → Elab.HostM A)
   /-- The inductive/structure view of the declaration `n`, if it is one. -/
   | lookupInductive (n : String) (k : Option IndView → Elab.HostM A)
   /-- Reflect an elaborated type into the shallow `Expr` view. -/
@@ -1144,7 +1151,7 @@ inductive Elab.HostM (A : Type) where
   /-- Set the option `key` to the already-rendered text `value`. -/
   /-- Elaborate `stx` at type `ty`; on failure roll back HostM state and return `none`. -/
   | elabTmOpt (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
-      (k : Option (Elab.Tm ty) → Elab.HostM A)
+      (k : Option (Elab.TmAt ctx ty) → Elab.HostM A)
   /-- The concrete universe level of `ty`, if it is a closed numeral. -/
   | tyLevel (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (k : Option Nat → Elab.HostM A)
   /-- Elaborate a type syntax; return `none` with rollback on failure. -/
@@ -1174,23 +1181,23 @@ inductive Elab.HostM (A : Type) where
   /-- Registered type-class instances. -/
   | lookupInstances (k : List Elab.InstanceView → Elab.HostM A)
   /-- Reduce an elaborated term to weak head normal form. -/
-  | tmWhnf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Tm ty → Elab.HostM A)
+  | tmWhnf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty) (k : Elab.TmAt ctx ty → Elab.HostM A)
   /-- Registered `[simp]` lemmas, latest first. -/
   | lookupSimpLemmas (k : List Elab.SimpLemmaView → Elab.HostM A)
   /-- Allocate a fresh typed hole in `ctx`. -/
   | freshHole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (hint : String) (k : Elab.Hole ctx ty → Elab.HostM A)
   /-- Assign a hole to an elaborated term (transactional `false` on failure). -/
-  | solveHole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty) (t : Elab.Tm ty)
+  | solveHole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty) (t : Elab.TmAt ctx ty)
       (k : Bool → Elab.HostM A)
   /-- Read a solved hole back as a fully elaborated term. -/
   | instantiateHole (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (h : Elab.Hole ctx ty)
-      (k : Option (Elab.Tm ty) → Elab.HostM A)
+      (k : Option (Elab.TmAt ctx ty) → Elab.HostM A)
   /-- Pretty-print a type in `ctx` (surface syntax). -/
   | prettyTy (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (keepFrom : Option Nat) (k : String → Elab.HostM A)
   /-- Pretty-print a term in `ctx` (surface syntax). -/
-  | prettyTm (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : String → Elab.HostM A)
+  | prettyTm (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty) (k : String → Elab.HostM A)
   /-- Normalize an elaborated term to full normal form. -/
-  | tmNf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty) (k : Elab.Tm ty → Elab.HostM A)
+  | tmNf (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty) (k : Elab.TmAt ctx ty → Elab.HostM A)
   /-- The axioms a declaration depends on. -/
   | lookupAxioms (n : String) (k : List String → Elab.HostM A)
   /-- Register a user no-op attribute; returns an error message if invalid/duplicate. -/
@@ -1215,15 +1222,15 @@ inductive Elab.HostM (A : Type) where
   /-- Record a no-op attribute application to a declaration; returns error text on failure. -/
   | applyNoopAttribute (name target : String) (local : Bool) (k : Option String → Elab.HostM A)
   /-- Erase, compile, run and read back a closed term as its normal-form text. -/
-  | runTermText (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+  | runTermText (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty)
       (k : Elab.Result String → Elab.HostM A)
   /-- Erase, compile, run a closed term and return its string result (or an error). -/
-  | runTermString (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+  | runTermString (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty)
       (k : Elab.Result String → Elab.HostM A)
   /-- Set option `key` to `value`; returns an error message if invalid. -/
   | setOptionResult (key value : String) (k : Option String → Elab.HostM A)
   /-- Run a closed term through the IR evaluator and read back its value. -/
-  | runTermIrText (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.Tm ty)
+  | runTermIrText (ctx : Elab.Ctx) (ty : Elab.Ty ctx) (t : Elab.TmAt ctx ty)
       (k : Elab.Result String → Elab.HostM A)
   /-- Lower declaration `n` to IR, optimize, and return its printed declarations. -/
   | declIrText (n : String) (k : Elab.Result String → Elab.HostM A)
@@ -1385,14 +1392,14 @@ inductive Elab.HostM (A : Type) where
   | parseCommandsText (text : String) (k : Elab.Result (List Elab.Stx) → Elab.HostM A)
   /-- Add a closed partial definition with its witness and implementation. -/
   | declarePartialDef (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
-      (witness : Elab.Tm ty) (body : Elab.Tm ty) (typeWritten : Bool)
+      (witness : Elab.TmAt ctx ty) (body : Elab.TmAt ctx ty) (typeWritten : Bool)
       (k : Option String → Elab.HostM A)
   /-- The number of error messages reported so far in this HostM run. -/
   | errorCount (k : Nat → Elab.HostM A)
   /-- Elaborate a term syntax against `ty`, returning `none` when the elaboration
   produced side declarations (for the host command fallback) and otherwise a result. -/
   | elabTmChecked (ctx : Elab.Ctx) (stx : Elab.Stx) (ty : Elab.Ty ctx)
-      (k : Option (Elab.Result (Elab.Tm ty)) → Elab.HostM A)
+      (k : Option (Elab.Result (Elab.TmAt ctx ty)) → Elab.HostM A)
   | inferTmChecked (ctx : Elab.Ctx) (stx : Elab.Stx)
       (k : Option (Elab.Result (Elab.TmAny ctx)) → Elab.HostM A)
   | trustNative (k : Bool → Elab.HostM A)
@@ -1410,11 +1417,11 @@ inductive Elab.HostM (A : Type) where
   | restoreState (s : Elab.State) (k : Unit → Elab.HostM A)
   /-- Add a closed partial definition's signature and witness (without implementation). -/
   | declarePartialSig (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
-      (witness : Elab.Tm ty) (typeWritten : Bool)
+      (witness : Elab.TmAt ctx ty) (typeWritten : Bool)
       (k : Option String → Elab.HostM A)
   /-- Attach the checked implementation body to a declared partial definition. -/
   | declarePartialImpl (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
-      (body : Elab.Tm ty) (k : Option String → Elab.HostM A)
+      (body : Elab.TmAt ctx ty) (k : Option String → Elab.HostM A)
   /-- Declaration names whose type's conclusion head is `head`, constructors first. -/
   | lookupCandidates (head : String) (k : List String → Elab.HostM A)
   /-- Peel one Σ binder from a type. -/
@@ -1436,7 +1443,7 @@ inductive Elab.HostM (A : Type) where
   | listAttributes (k : List String → Elab.HostM A)
   /-- Add a closed definition declaration; error text on kernel rejection. -/
   | declareDefResult (ctx : Elab.Ctx) (name : String) (ty : Elab.Ty ctx)
-      (val : Elab.Tm ty) (typeWritten : Bool) (k : Option String → Elab.HostM A)
+      (val : Elab.TmAt ctx ty) (typeWritten : Bool) (k : Option String → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -1672,24 +1679,24 @@ structure Elab.Host (M : Type → Type) where
   checkType : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.Ty ctx)
   emptyCtx : M Elab.Ctx
   bindCtx : (ctx : Elab.Ctx) → String → Elab.Qty → Elab.Ty ctx → M Elab.Ctx
-  defineCtx : (ctx : Elab.Ctx) → String → Elab.Qty → (ty : Elab.Ty ctx) → Elab.Tm ty → M Elab.Ctx
+  defineCtx : (ctx : Elab.Ctx) → String → Elab.Qty → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → M Elab.Ctx
   weakenTy : (ctx from : Elab.Ctx) → (ty : Elab.Ty from) → M (Elab.Ty ctx)
-  weakenTm : (ctx from : Elab.Ctx) → (ty : Elab.Ty from) → (ty' : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Tm ty')
-  weakenVal : (ctx from : Elab.Ctx) → (ty : Elab.Ty from) → (ty' : Elab.Ty ctx) → Elab.Val ty → M (Elab.Val ty')
-  unify : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → Elab.Tm ty → M Bool
-  elabTm : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Elab.Tm ty)
-  evalTm : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Val ty)
+  weakenTm : (ctx from : Elab.Ctx) → (ty : Elab.Ty from) → (ty' : Elab.Ty ctx) → Elab.TmAt from ty → M (Elab.TmAt ctx ty')
+  weakenVal : (ctx from : Elab.Ctx) → (ty : Elab.Ty from) → (ty' : Elab.Ty ctx) → Elab.ValAt from ty → M (Elab.ValAt ctx ty')
+  unify : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → Elab.TmAt ctx ty → M Bool
+  elabTm : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Elab.TmAt ctx ty)
+  evalTm : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → M (Elab.ValAt ctx ty)
   checkTm : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.TmAny ctx)
   freshLevel : (ctx : Elab.Ctx) → M Elab.FreshLevel
   sortAt : (ctx : Elab.Ctx) → Elab.Level ctx → M (Elab.Ty ctx)
-  tmType : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Ty ctx)
-  valExpr : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Val ty → M Expr
+  tmType : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → M (Elab.Ty ctx)
+  valExpr : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.ValAt ctx ty → M Expr
   freshMeta : String → M Nat
   option : String → M (Option String)
   report : Elab.Severity → String → M Unit
   declareAxiom : (ctx : Elab.Ctx) → String → Elab.Ty ctx → M Unit
-  declareDef : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty → Bool → M Unit
-  tmExpr : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M Expr
+  declareDef : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → Bool → M Unit
+  tmExpr : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → M Expr
   lookupInductive : String → M (Option IndView)
   tyExpr : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M Expr
   lookupTypeSyntax : String → M (Option Syntax)
@@ -1697,7 +1704,7 @@ structure Elab.Host (M : Type → Type) where
   lookupValueSyntax : String → M (Option Syntax)
   ctxBinders : (ctx : Elab.Ctx) → M (List Elab.Binder)
   lookupBuiltin : String → M (Option String)
-  elabTmOpt : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Option (Elab.Tm ty))
+  elabTmOpt : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) → M (Option (Elab.TmAt ctx ty))
   tyLevel : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Nat)
   checkTypeOpt : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.Ty ctx))
   checkTmOpt : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.TmAny ctx))
@@ -1712,7 +1719,7 @@ structure Elab.Host (M : Type → Type) where
   openNamespace : String → Option String → M (Option String)
   lookupClasses : M (List Elab.ClassView)
   lookupInstances : M (List Elab.InstanceView)
-  tmWhnf : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Tm ty)
+  tmWhnf : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → M (Elab.TmAt ctx ty)
   lookupSimpLemmas : M (List Elab.SimpLemmaView)
   lookupAxioms : String → M (List String)
   registerAttribute : String → Bool → M (Option String)
@@ -1725,17 +1732,17 @@ structure Elab.Host (M : Type → Type) where
   resolveNameResult : String → M (Elab.Result String)
   lookupAttribute : String → M (Option Elab.AttrView)
   applyNoopAttribute : String → String → Bool → M (Option String)
-  runTermText : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Result String)
-  runTermString : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Result String)
+  runTermText : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → M (Elab.Result String)
+  runTermString : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → M (Elab.Result String)
   setOptionResult : String → String → M (Option String)
-  runTermIrText : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Result String)
+  runTermIrText : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → M (Elab.Result String)
   declIrText : String → M (Elab.Result String)
   freshHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → String → M (Elab.Hole ctx ty)
-  solveHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → Elab.Tm ty → M Bool
-  instantiateHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → M (Option (Elab.Tm ty))
+  solveHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → Elab.TmAt ctx ty → M Bool
+  instantiateHole : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Hole ctx ty → M (Option (Elab.TmAt ctx ty))
   prettyTy : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Option Nat → M String
-  prettyTm : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M String
-  tmNf : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.Tm ty → M (Elab.Tm ty)
+  prettyTm : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → M String
+  tmNf : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty → M (Elab.TmAt ctx ty)
   linkCFile : String → M (Option String)
   linkLibrary : String → M Unit
   checkHasType : Elab.Stx → String → M (Option String)
@@ -1805,11 +1812,11 @@ structure Elab.Host (M : Type → Type) where
   runMetaStx : String → String → String → Elab.Stx → Nat → Nat → M Elab.MetaResult
   setNextScope : Nat → M Unit
   parseCommandsText : String → M (Elab.Result (List Elab.Stx))
-  declarePartialDef : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty →
-    Elab.Tm ty → Bool → M (Option String)
+  declarePartialDef : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty →
+    Elab.TmAt ctx ty → Bool → M (Option String)
   errorCount : M Nat
   elabTmChecked : (ctx : Elab.Ctx) → Elab.Stx → (ty : Elab.Ty ctx) →
-    M (Option (Elab.Result (Elab.Tm ty)))
+    M (Option (Elab.Result (Elab.TmAt ctx ty)))
   inferTmChecked : (ctx : Elab.Ctx) → Elab.Stx → M (Option (Elab.Result (Elab.TmAny ctx)))
   trustNative : M Bool
   registerClass : String → List Bool → List String → M Unit
@@ -1817,9 +1824,9 @@ structure Elab.Host (M : Type → Type) where
   tySortLevelView : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Elab.LevelView)
   saveState : M Elab.State
   restoreState : Elab.State → M Unit
-  declarePartialSig : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty →
+  declarePartialSig : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty →
     Bool → M (Option String)
-  declarePartialImpl : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty →
+  declarePartialImpl : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty →
     M (Option String)
   lookupCandidates : String → M (List String)
   tySigmaView : (ctx : Elab.Ctx) → (ty : Elab.Ty ctx) → M (Option Elab.SigmaView)
@@ -1828,7 +1835,7 @@ structure Elab.Host (M : Type → Type) where
   dropDecl : String → M Unit
   inferTmOpen : (ctx : Elab.Ctx) → Elab.Stx → M (Elab.Result (Elab.TmAny ctx))
   listAttributes : M (List String)
-  declareDefResult : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.Tm ty →
+  declareDefResult : (ctx : Elab.Ctx) → String → (ty : Elab.Ty ctx) → Elab.TmAt ctx ty →
     Bool → M (Option String)
 
 /-- The Wiz-side instance: every operation is its `HostM` request. -/
