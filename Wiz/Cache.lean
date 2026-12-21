@@ -2902,7 +2902,9 @@ where
       IO (CommandState R × Nat) := do
     let chars := input.toList.toArray
     let mut pos := 0
-    let mut s := s₀
+    -- (the current text is the diagnostic/render source even when every command is a
+    -- cache hit; `s₀` may carry the previous module's source)
+    let mut s := { s₀ with source := input }
     let mut key := key₀
     let _ : Inhabited (CommandState R) := ⟨init⟩
     let mut hits := 0

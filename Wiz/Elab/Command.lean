@@ -5993,7 +5993,8 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
   -- (TT-04) so is anything `local` registered
   let g2 : PPTable := { inner.globals.pp with useNotation := outer.globals.pp.useNotation }
   let g1 : Globals R := { inner.globals with pp := g2, namespacePrefix := outer.globals.namespacePrefix, opens := outer.globals.opens, aliases := outer.globals.aliases }
-  let reset := { inner with localKinds := outer.localKinds, localCats := outer.localCats,
+  let reset := { inner with source := outer.source,
+                            localKinds := outer.localKinds, localCats := outer.localCats,
                             localRules := outer.localRules, localProcs := outer.localProcs,
                             localInsts := outer.localInsts, localSimps := outer.localSimps,
                             localTermElabs := outer.localTermElabs, localTactics := outer.localTactics,
