@@ -1741,7 +1741,7 @@ partial def testBeginStep (cats : List Cat) (tokens : List String) (notes : List
   let optMsgs := tOptMessages opts;
   let badImpls := tBadImpls impls;
   let badMsgs := tBadImplMessages impls;
-  let descMsg := match descOpt with
+  let descMsg : List String := match descOpt with
     | .some _ => .nil
     | .none => .cons "error: test: the description must be a string literal" .nil;
   let invalid := match descOpt with
@@ -1806,7 +1806,7 @@ partial def expectRunStep (cats : List Cat) (tokens : List String) (notes : List
   let handlerStx := tExpectHandlerOf cmd;
   let inner := tExpectInnerOf cmd;
   let innerEntry := tExpectInnerSp orig osp;
-  let innerSp := match innerEntry with
+  let innerSp : Option SpT := match innerEntry with
     | .some (.mk _ sp) => sp
     | .none => .none;
   let iStart := tSpanStart innerSp start;
