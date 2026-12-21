@@ -276,6 +276,10 @@ text. Growing it to the full kernel, with differential tests, is next.
   `.c`/`.o` unit per Wiz module plus `modules.d` dependency metadata (and `--build-dir`),
   so the host C compiler can be removed once the self-hosted compiler is the only C
   compiler.
+* **Typeclasses in pure Wiz over `HostM`.** Move typeclass and instance handling
+  (registration, tabled resolution, defaults, priorities) into one implementation
+  written in Wiz against the `HostM` primitive interface, so the Lean host and the
+  self-hosted frontend share it instead of maintaining two implementations.
 
 ## Stretch: cubical type theory
 
