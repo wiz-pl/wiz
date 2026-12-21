@@ -2519,7 +2519,7 @@ def genProgramRCSplit (lib borrow unbox : Bool) (gs : Globals) : CSplit := match
               (.cons (.t "#include \"wiz_split.h\"")
                 (List.append (ffiDocs .true unbox used)
                   (List.append (exportDocs .true (List.reverseOf ffi .nil))
-                    (mainDocs lib "int main(int argc, char **argv) { (void)argc; rt_start(argv); dec(ap(get_main(), BOX(0))); rt_finish(); return 0; }")))))));
+                    (mainDocs lib "int main(int argc, char **argv) { (void)argc; rt_start(argv); dec(ap(get_main(), BOX(0))); rt_finish(); return 0; }"))))));
         CSplit.mk header support (cmFlatten (List.reverseOf mods .nil))
 
 -- The backend a program asks for: reference counting if its first line is `-- wiz: rc`,

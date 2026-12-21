@@ -16788,7 +16788,7 @@ partial def Elab.elabMacroOutputsGo (who : String) (rest : List Elab.Stx) :
     else if Elab.Stx.isOfKind c "macro.source" then
       let text := Elab.macroPseudoText c;
       Elab.HostM.bind Elab.errorCountOp (fun before =>
-        Elab.HostM.bind (Elab.parseCommandsTextOp text) (fun pr =>
+        Elab.HostM.bind (Elab.parseCommandsTextOp text) (fun (pr : Elab.Result (List Elab.Stx)) =>
           match pr with
           | .error err =>
             Elab.HostM.bind (Elab.reportOp .error
