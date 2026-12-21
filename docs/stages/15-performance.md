@@ -327,7 +327,10 @@ time but its link costs more, so the build is no faster than single. The split i
 therefore **opt-in** (`--split N`, default 1), for fast iteration rather than release
 builds. The partition is deterministic (declaration order, balanced by C text), and each
 part keeps its object in `<out>.split/` with a stamp of its text and flags, so a rebuild
-to the same output compiles only the parts that changed.
+to the same output compiles only the parts that changed. Without `--split`, a multi-module
+program is already one C unit per Wiz module plus the support unit; its `<out>.split/`
+also contains `modules.d`, the Make-syntax object/module dependency file (and a
+`--build-dir DIR` tree writes `<module>.c`/`.o` plus `DIR/modules.d`).
 
 What is left:
 

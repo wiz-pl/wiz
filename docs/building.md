@@ -1710,7 +1710,12 @@ the generated reference manual (`result/index.md`, and `result/site`).
   (`selfhost/Main.owiz`). A source outside the working tree (a toolchain's read-only
   `lib/`) is read but not written. `--build-dir DIR` is the C per-module tree
   (`<module>.c`/`.o`) only, and cannot be combined with `--split`, `--lib` or
-  `--no-main`. The Nix `selfhost` derivation installs `lib/` and the `selfhost/` source
+  `--no-main`; it also writes `DIR/modules.d`, a Make-syntax dependency file whose
+  `WIZ_MODULES`/`WIZ_MODULE_OBJECTS`/`WIZ_OBJECTS` lists are in build order and whose
+  per-object rules name each module's C file, `wiz_split.h` and the emitted modules it
+  imports (`# module ...` comments give the Wiz names). A default multi-module
+  `wiz build` writes the same `modules.d` in `<out>.split/`. The Nix `selfhost`
+  derivation installs `lib/` and the `selfhost/` source
   tree under `share/wiz/selfhost`; the packaged `wiz` prewarm writes the `.iwiz` info
   files beside `share/wiz/lib`'s sources (the `.owiz` deltas are not served by its
   read-only wrapper cache; see the packaged-cache section).

@@ -36,11 +36,40 @@ def papOk : IR.Decl :=
 def jmpOk : IR.Decl :=
   { name := "h", params := #[], body := .jdecl 0 #[] (.ret 0) (.jmp 0 #[]) }
 
+/-- The per-module C build records its object/file/module dependencies in `modules.d` in
+Make syntax, with direct Wiz imports in source order and modules topologically ordered. -/
+def moduleDepsCase : Case :=
+  { name := "per-module C builds write modules.d with module deps in build order", run := fun _ => do
+      let dir := System.FilePath.mk "build"
+      let units : Array (Name × String) :=
+        #[("Prelude", "Prelude"), ("B", "B"), ("A", "A"), ("", "core")]
+      let imports : Name → List Name := fun
+        | "Prelude" => []
+        | "B" => ["Prelude"]
+        | "A" => ["B", "Prelude"]
+        | _ => ["Prelude", "A"]
+      let text := Build.moduleDepsText dir "wiz_split.h" units imports
+      let lines := text.splitOn "\n"
+      let has (line : String) : Bool := lines.contains line
+      check (has "WIZ_MODULES := Prelude B A core") s!"bad module order:\n{text}"
+      check (has "WIZ_MODULE_OBJECTS := build/Prelude.o build/B.o build/A.o build/core.o")
+        s!"bad module objects:\n{text}"
+      check (has "WIZ_SUPPORT_OBJECT := build/support.o") s!"bad support object:\n{text}"
+      check (has "WIZ_OBJECTS := build/Prelude.o build/B.o build/A.o build/core.o build/support.o")
+        s!"bad all objects:\n{text}"
+      check (has "build/A.o: build/A.c build/wiz_split.h build/B.o build/Prelude.o")
+        s!"bad A rule:\n{text}"
+      check (has "build/core.o: build/core.c build/wiz_split.h build/Prelude.o build/A.o")
+        s!"bad core rule:\n{text}"
+      check (has "build/support.o: build/support.c build/wiz_split.h build/Prelude.o build/B.o build/A.o build/core.o")
+        s!"bad support rule:\n{text}"
+      check (has "# module A -> build/A.o; deps: B Prelude") s!"bad module comment:\n{text}" }
+
 def cGroup : Group where
   name := "c"
   exercise := "Exercise 8.2"
   parallel := true
-  cases := nativeCases false ++ [splitCase,
+  cases := nativeCases false ++ [splitCase, moduleDepsCase,
     { name := "a body's locals are declared once each, in first-occurrence order (F25)", run := fun _ =>
         checkEq [1, 3, 4, 5] ((C.bound localsBody).toList) },
     { name := "a partial application with no known arity and a jump with no join point are compile errors (F25)", run := fun _ => do

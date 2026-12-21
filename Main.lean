@@ -47,10 +47,11 @@ def usage : String := "usage:
                                    (default 1: one unit; a split build is faster but the
                                    generated program runs somewhat slower, stage 15k)
   wiz build FILE -o OUT --build-dir DIR
-                                   also write the per-module C tree DIR/<module>.c/.o
-                                   (one unit per module; implies the C per-module build,
-                                   not --split/--lib/--no-main); the .owiz/.iwiz artifacts
-                                   are written beside the .wiz sources by default
+                                   also write the per-module C tree DIR/<module>.c/.o and
+                                   DIR/modules.d (Make-syntax object/module deps in build
+                                   order; one unit per module; implies the C per-module
+                                   build, not --split/--lib/--no-main); the .owiz/.iwiz
+                                   artifacts are written beside the .wiz sources by default
   wiz symbols MODULE [--iwiz-dir DIR] [--json]
                                    print a module's declarations, sites and docs from
                                    its .iwiz (DIR/<module>.iwiz, else <source>.iwiz),
