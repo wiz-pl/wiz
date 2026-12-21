@@ -16398,6 +16398,50 @@ def checkWizMutualInductiveDuplicateNameCascade : IO Unit := do
     | .nat n => throw (IO.userError s!"wiz mutual duplicate-name reader returned {n}; messages={repr hs.messages}")
     | _ => throw (IO.userError s!"wiz mutual duplicate-name reader returned {v.tag?}")
 
+/-- Duplicate parameter names in a mutual inductive block run Wiz's generated commands
+and reproduce the host constructor-target / unknown-family cascade. -/
+def checkWizMutualInductiveDuplicateParamCascade : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (cmd : Elab.Stx) : Elab.HostM Nat := do\n" ++
+    "  Elab.elabCommand cmd;\n" ++
+    "  Elab.HostM.pure 1\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"wiz mutual duplicate-param source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let parse (text : String) : IO Wiz.RVal := do
+    let chars := text.toList.toArray
+    match parseCommand chars st.tables 0 with
+    | .error e => throw (IO.userError s!"cannot parse `{text}`: {e.render text}")
+    | .ok (cmd, _) =>
+      let arg := Wiz.HostMFfi.encodeStx cmd
+      match Wiz.HostMFfi.checkStx arg with
+      | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+      | .ok () => pure arg
+  let cmd ← parse "mutual\n  inductive Probe.B (x : Nat) (x : Nat) where\n    | b\n  inductive Probe.C (x : Nat) (x : Nat) where\n    | c\nend"
+  let f := Wiz.apply code (Wiz.run code [] (.global "reader")) cmd
+  match Wiz.HostM.runHostMInForTest (R := ZeroOneMany) { base := st.toCommandEnv } code
+      (Wiz.Elab.mkCon 0 []) (Wiz.HostMFfi.encodeSource "") f with
+  | .error e => throw (IO.userError s!"runHostMInForTest: {e}")
+  | .ok (v, hs) => match v with
+    | .nat 1 =>
+      match hs.messages with
+      | [("error", m1), ("error", m2), ("error", m3)] =>
+        checkEq "constructor Probe.B.b must return Probe.B_C applied to its parameters and 1 indices" m1
+        checkEq "unknown identifier 'Probe.B_C'" m2
+        checkEq "unknown identifier 'Probe.B_C'" m3
+      | msgs => throw (IO.userError s!"unexpected mutual duplicate-param messages: {repr msgs}")
+    | .nat n => throw (IO.userError s!"wiz mutual duplicate-param reader returned {n}; messages={repr hs.messages}")
+    | _ => throw (IO.userError s!"wiz mutual duplicate-param reader returned {v.tag?}")
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -17140,7 +17184,8 @@ def tacticGroup : Group where
     { name := "(command state) Wiz reports simple def kernel rejections as diagnostics", run := fun _ => checkWizSimpleDefKernelRejection },
     { name := "(command state) Wiz distinguishes namespaced recursive definition diagnostics", run := fun _ => checkWizNamespacedRecursiveDefDiagnostics },
     { name := "(command state) Wiz matches mutual inductive root-name cascades", run := fun _ => checkWizMutualInductiveRootNameCascade },
-    { name := "(command state) Wiz matches mutual inductive duplicate-name cascades", run := fun _ => checkWizMutualInductiveDuplicateNameCascade }
+    { name := "(command state) Wiz matches mutual inductive duplicate-name cascades", run := fun _ => checkWizMutualInductiveDuplicateNameCascade },
+    { name := "(command state) Wiz matches mutual inductive duplicate-parameter cascades", run := fun _ => checkWizMutualInductiveDuplicateParamCascade }
   ]
 
 builtin_initialize registerGroup tacticGroup

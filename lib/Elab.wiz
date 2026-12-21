@@ -14801,9 +14801,7 @@ partial def Elab.elabSimpleMutualInductive (cmd : Elab.Stx) : Elab.HostM Bool :=
         else match Elab.structureParamNamesGo (Elab.Stx.args paramBindersNode) with
         | .none => .pure .false
         | .some paramNames =>
-          if !(Elab.mutualNamesUnique .nil paramNames) then .pure .false
-          else
-            let fam := Elab.mutualFamilyName names;
+          let fam := Elab.mutualFamilyName names;
             let origCtors : List Elab.Stx :=
               Text.List.map (fun d => d) memberStxs;
             match Elab.mutualFamConstructors fam paramNames levels
