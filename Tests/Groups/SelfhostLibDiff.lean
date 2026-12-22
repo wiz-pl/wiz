@@ -64,13 +64,15 @@ def libDiffRoots : List String :=
   ["lib", "Tests/fixtures/feral/lib", "scry/src", "scry/gen", "scry", "scry/tests", "scry/tools",
    "hdl/src"]
 
-/-- Every `*.wiz` under `dir`, recursively. -/
+/-- Every `*.wiz` under `dir`, recursively, skipping ignored build outputs
+(`.grail/` and `build/` hold generated copies, not corpus sources). -/
 partial def libDiffWalk (dir : System.FilePath) (acc : Array String) : IO (Array String) := do
   unless ← dir.pathExists do return acc
   let mut acc := acc
   for e in ← dir.readDir do
     if ← e.path.isDir then
-      acc ← libDiffWalk e.path acc
+      if !(e.fileName == ".grail" || e.fileName == "build") then
+        acc ← libDiffWalk e.path acc
     else if e.path.extension == some "wiz" then
       acc := acc.push e.path.toString
   pure acc

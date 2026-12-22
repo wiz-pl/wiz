@@ -74,8 +74,10 @@ check() {
   # The list as written (blank lines and comments removed), and its canonical form.
   awk 'NF && $1 !~ /^#/' "$corpus" > "$tmp/list"
   LC_ALL=C sort "$tmp/list" > "$tmp/list.sorted"
-  # The tree the group actually walks.
-  ( cd "$root" && find lib scry -name '*.wiz' ! -name 'grail.local.wiz' ) | LC_ALL=C sort > "$tmp/disk"
+  # The tree the group actually walks (pruning ignored build outputs: `scry/build`
+  # and `scry/.grail` hold generated copies, not corpus sources).
+  ( cd "$root" && find lib scry \( -name .grail -o -name build \) -prune -o \
+      -name '*.wiz' ! -name 'grail.local.wiz' -print ) | LC_ALL=C sort > "$tmp/disk"
 
   if ! cmp -s "$tmp/list" "$tmp/list.sorted"; then
     echo "libdiff corpus: entries are not in LC_ALL=C order; first out-of-order line:" >&2
@@ -151,6 +153,9 @@ self_test() {
   : > "$d/tree/scry/C.wiz"
   : > "$d/tree/scry/tests/D.wiz"
   : > "$d/tree/hdl/src/Hdl/E.wiz"
+  mkdir -p "$d/tree/scry/build" "$d/tree/scry/.grail/build"
+  : > "$d/tree/scry/build/Generated.wiz"
+  : > "$d/tree/scry/.grail/build/Generated.wiz"
   # hdl/src/Hdl/E.wiz exists but is a pending root: not in the corpus, not scanned
   printf '# a comment\n\nlib/A.wiz\nlib/Sub/B.wiz\nscry/C.wiz\nscry/tests/D.wiz\n' > "$d/good"
 
