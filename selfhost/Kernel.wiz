@@ -1964,7 +1964,7 @@ def vEqNat (A0 a0 b0 A a b : Val) : Val := match natView a with
 def vEqW (A0 a0 b0 : Val) : Val → Val → Val → Val
   | .vpi _ i _ a1 env b1, a, b => .vpi .qz i (ln 0) a1 (.cons b (.cons a (.cons (.vlam env b1) .nil)))
       (.eq (.app (.var 3) (.var 0)) (.app (.var 2) (.var 0)) (.app (.var 1) (.var 0)))
-  | .vsigma _ i j a1 env b1, a, b =>
+  | .vsigma q i j a1 env b1, a, b =>
     let P : Tm := .lam (.lam (.eqTy (.app (.var 5) (.fst (.var 4))) (.app (.var 5) (.var 1))));
     -- (mandatory sorts: whether a component is a proposition is read off the sorts, so a
     -- neutral proposition is seen as one too. A proof first component: `B p.1 ≡ B q.1` by
@@ -1980,7 +1980,7 @@ def vEqW (A0 a0 b0 : Val) : Val → Val → Val → Val
     let fstEq : Val := match lvlIsZero i with
       | .true => .vunit (ln 0)
       | .false => vEq a1 (vfst a) (vfst b);
-    .vsigma .qz (ln 0) (ln 0) fstEq (envSnoc (envSnoc (.cons b (.cons a (.cons (.vlam env b1) (.cons a1 .nil)))) A) eqReductMark) body
+    .vsigma .qz (ln 0) (ln 0) fstEq (envSnoc (envSnoc (.cons b (.cons a (.cons (.vlam env b1) (.cons a1 .nil)))) (.vsigma q i j a1 env b1)) eqReductMark) body
   | .vunit _, _, _ => .vunit (ln 0)
   | .vempty _, _, _ => .vunit (ln 0)
   -- (Q4) by the lifted type; a lifted proposition has one inhabitant
