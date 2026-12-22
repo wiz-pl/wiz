@@ -737,6 +737,12 @@ partial def mapBaseIdx (f : Nat → Nat) (depth : Nat) (t : Tm) : Tm := match t 
     | .true => .var i
     | .false => .var (depth + f (i - depth))
   | t => tmMapChildren (fun inc child => mapBaseIdx f (depth + inc) child) t
+-- replace the free variable at depth `d` by `v`, without removing the binder
+partial def replaceVarAt (v : Tm) (d : Nat) (t : Tm) : Tm := match t with
+  | .var i => match Nat.beq i d with
+    | .true => shiftTm d 0 v
+    | .false => t
+  | t => tmMapChildren (fun inc child => replaceVarAt v (d + inc) child) t
 def colHasLvl : List Col → Nat → Bool
   | .nil, _ => .false
   | .cons (.mk l _ _ _) rest, x => Bool.or (Nat.beq l x) (colHasLvl rest x)

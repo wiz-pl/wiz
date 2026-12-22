@@ -3018,15 +3018,19 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                         let Dbr := Cx.lvl cxE;
                         let dOrig := d - b;
                         let MBL : Tm := shiftTm (Dbr - dOrig) 2 MB;
-                        let Ptm : Tm := .lam (.lam MBL);
+                        let resHere : Tm := shiftTm (Dbr - Dbr0) 0 resValTm;
+                        -- apply `MBL` (under its two motive binders) directly: an
+                        -- applied raw lambda is not inferable by the kernel
+                        let applyMotive : Tm → Tm → Tm := fun (ix sc : Tm) =>
+                          instAt sc 0 (instAt ix 1 MBL);
                         let iDTm : Tm := .var (Dbr - 1 - d);
-                        let SrcTy : Tm := .app (.app Ptm resValTm) .star;
-                        let TgtTy : Tm := .app (.app Ptm iDTm) .star;
+                        let SrcTy : Tm := applyMotive resHere .star;
+                        let TgtTy : Tm := applyMotive iDTm .star;
                         let ITm : Tm := nfAt Dbr (tApps (tLams np I) (shiftTms (Dbr - L) args));
                         let pProof : Tm := .fst (sndN F (.var (Dbr - 1 - (d + 3))));
-                        let Pmotive : Tm := .lam (.lam (.eqTy (shiftTm 2 0 SrcTy)
-                          (.app (.app (shiftTm 2 0 Ptm) (.var 1)) .star)));
-                        let tyEq : Tm := .subst ITm resValTm Pmotive (.tyRefl SrcTy) iDTm pProof;
+                        let PbTc : Tm := replaceVarAt .star 0 MBL;
+                        let Pmotive : Tm := .lam (.lam (.eqTy (shiftTm 2 0 SrcTy) PbTc));
+                        let tyEq : Tm := .subst ITm resHere Pmotive (.tyRefl SrcTy) iDTm pProof;
                         .coe SrcTy TgtTy tyEq inE0
                       | .false => inE0;
                     let inner : Tm := match top with

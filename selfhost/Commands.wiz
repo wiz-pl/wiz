@@ -2624,7 +2624,15 @@ partial def prevFieldRef (sName : String) (prev : List String) (t : Syntax) : Sy
     -- `term.field` node would need a source position the generated declarations lack)
     | .true => identStx (String.append (String.append sName ".") n)
     | .false => t
-  | .node k args => .node k (prevFieldRefArgs sName prev args)
+  | .node k args => match strEq k "term.ident" with
+    | .true => match args with
+      | .cons (.ident n) rest => match elemStr n prev with
+        -- rewrite the whole identifier node: recursing would put a `term.ident` node
+        -- inside the existing one, which the elaborator reads as `_`
+        | .true => identStx (String.append (String.append sName ".") n)
+        | .false => t
+      | _ => t
+    | .false => .node k (prevFieldRefArgs sName prev args)
   | _ => t
 end
 partial def projectionsGo (T : String) (us : Syntax) (bs : List Syntax) (sTy pat : Syntax)
