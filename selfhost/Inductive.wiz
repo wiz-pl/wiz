@@ -1711,9 +1711,24 @@ mutual
 def unifyHeadsGo (es : ES) (cx : Cx) (h h' : Head) : Option ES := match h, h' with
   | .heq A a b, .heq A' a' b' => match unify es cx A A' with
     | .none => .none
-    | .some es1 => match unify es1 cx a a' with
-      | .none => .none
-      | .some es2 => unify es2 cx b b'
+    | .some es1 =>
+      let viaSides : Option ES := match unify es1 cx a a' with
+        | .some es2 => unify es2 cx b b'
+        | .none => .none;
+      match viaSides with
+      | .some es2 => .some es2
+      | .none =>
+        -- an equation stuck on a metavariable type may compute now (`succ ?a = succ ?b`
+        -- at a solved `Nat` is `?a = ?b`): compare the recomputed equations, as the host's
+        -- `unifyHead` does
+        let d := Cx.lvl cx;
+        let orig : Val := .vne (.heq A a b) .snil;
+        let orig' : Val := .vne (.heq A' a' b') .snil;
+        let v := vEq (force es1 A) a b;
+        let v' := vEq (force es1 A') a' b';
+        match Bool.and (tmEq (quote d v) (quote d orig)) (tmEq (quote d v') (quote d orig')) with
+        | .true => .none
+        | .false => unify es1 cx v v'
   | .heqTy A B, .heqTy A' B' => match unify es cx A A' with
     | .none => .none
     | .some es1 => unify es1 cx B B'

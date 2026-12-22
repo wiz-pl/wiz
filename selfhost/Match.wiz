@@ -330,23 +330,78 @@ inductive MatchCtx where
       -- for any of them (the motive abstracts all n columns)
       (colsIdx : List Nat)
 mutual
+-- a head naming the recursive function: `f` or `@f` (explicit mode)
+def recHeadName (s : Syntax) : String := match s with
+  | .ident n => n
+  | _ => match strEq (kindOf s) "term.ident" with
+    | .true => identOf s
+    | .false => match strEq (kindOf s) "term.explicit" with
+      | .true => match kid s 1 with
+        | .ident n => n
+        | t => match strEq (kindOf t) "term.ident" with
+          | .true => identOf t
+          | .false => ""
+      | .false => ""
+-- one call argument per parameter: an ordinary call supplies only explicit parameters
+-- (implicit/instance columns get `_`), a `@f` call supplies every parameter
+def colArgsFill (atF : Bool) : List BKind → List Syntax → List Syntax
+  | .nil, _ => .nil
+  | .cons b bs, rest => match atF with
+    | .true => match rest with
+      | .cons a as => .cons a (colArgsFill .true bs as)
+      | .nil => .nil
+    | .false => match b with
+      | .dflt => match rest with
+        | .cons a as => .cons a (colArgsFill .false bs as)
+        | .nil => .nil
+      | _ => .cons holeStx (colArgsFill .false bs rest)
+-- the explicit-kind arguments of the columns (what `recCallIH` walks, skipping implicit
+-- and instance parameters without consuming)
+def explicitArgsOf : List BKind → List Syntax → List Syntax
+  | .nil, _ => .nil
+  | _, .nil => .nil
+  | .cons b bs, .cons a as => match b with
+    | .dflt => .cons a (explicitArgsOf bs as)
+    | _ => explicitArgsOf bs as
+def countExplicit : List BKind → Nat
+  | .nil => 0
+  | .cons b bs => match b with
+    | .dflt => Nat.succ (countExplicit bs)
+    | _ => countExplicit bs
 -- replace the recursive calls `f …` by hypotheses
 def rewriteRec (mc : MatchCtx) (binds : List Bind) (ihs : List IHName) (stx : Syntax) : Syntax :=
   match mc with
   | .mk f params p _ _ _ _ _ _ mask colsIdx => match stx with
-    | .node k args => match Bool.and (strEq k "term.app") (strEq (identOf (kid stx 0)) f) with
-      | .true => match recCallIH params colsIdx mask binds p ihs (kids (kid stx 1)) 0 with
+    | .node k args =>
+      let head := kid stx 0;
+      let atF := strEq (kindOf head) "term.explicit";
+      match Bool.and (strEq k "term.app") (strEq (recHeadName head) f) with
+      | .true =>
+        let raw := kids (kid stx 1);
+        let colArgs := colArgsFill atF mask raw;
+        let expArgs := explicitArgsOf mask colArgs;
+        match recCallIH params colsIdx mask binds p ihs expArgs 0 with
         | .some h => match strEq h "" with
           | .true => .node k (rewriteArgs mc binds ihs args)
           | .false =>
             -- (through a function field `y`, the structural argument `y a…` gives `ih a…`)
-            let sa := unparen (nthS' (kids (kid stx 1)) (explicitUpTo mask p - 1));
+            let sa := unparen (nthS' expArgs (explicitUpTo mask p - 1));
             let ih := match strEq (kindOf sa) "term.app" with
               | .true => mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident h))) (one (kid sa 1)))
               | .false => mkNode "term.ident" (one (.ident h));
-            match dropL (explicitUpTo mask p) (kids (kid stx 1)) with
+            -- the hypothesis takes every reverted parameter after the structural one
+            -- (`_` for an implicit one in an ordinary call), then any extra arguments
+            let nMask := List.length mask;
+            let extras : List Syntax := match atF with
+              | .true => dropL nMask raw
+              | .false => dropL (countExplicit mask) raw;
+            let tailExtras : List Syntax := match Nat.beq (List.length colArgs) nMask with
+              | .true => extras
+              | .false => List.nil;
+            let later : List Syntax := List.append (dropL (p + 1) colArgs) tailExtras;
+            match later with
             | .nil => ih
-            | later => mkNode "term.app" (.cons ih (one (.node "null" (rewriteArgs mc binds ihs (toArgs later)))))
+            | _ => mkNode "term.app" (.cons ih (one (.node "null" (rewriteArgs mc binds ihs (toArgs later)))))
         | .none => .node k (rewriteArgs mc binds ihs args)
       | .false => .node k (rewriteArgs mc binds ihs args)
     | s => s
@@ -394,7 +449,10 @@ def bindNames : List Bind → List String
 -- binders at depth `base` (the parameters up to `p` stay where they are)
 def genTys (p base : Nat) : Nat → Tms → Tms
   | _, .tnil => .tnil
-  | m, .tcons t rest => .tcons (shiftTm (base - p - 1) m t) (genTys p base (m + 1) rest)
+  | m, .tcons t rest =>
+    -- do not shift the structural parameter at index `m`: it becomes the motive's
+    -- scrutinee binder (only fixed parameters before `p` shift past the new binders)
+    .tcons (shiftTm (base - p - 1) (m + 1) t) (genTys p base (m + 1) rest)
 def nthTm : Tms → Nat → Tm
   | .tnil, _ => .star
   | .tcons t rest, i => match i with
@@ -404,8 +462,8 @@ def nthTm : Tms → Nat → Tm
 def regen (p n base : Nat) (pts ptsI : Tms) : List Col → List Col
   | .nil => .nil
   | .cons (.mk l ty tyI q) rest => match Bool.and (Nat.lt p l) (Nat.lt l n) with
-    | .true => .cons (.mk (base + (l - p - 1)) (shiftTm (base - p - 1) (l - p - 1) (nthTm pts l))
-        (shiftTm (base - p - 1) (l - p - 1) (nthTm ptsI l)) q) (regen p n base pts ptsI rest)
+    | .true => .cons (.mk (base + (l - p - 1)) (shiftTm (base - p - 1) (l - p) (nthTm pts l))
+        (shiftTm (base - p - 1) (l - p) (nthTm ptsI l)) q) (regen p n base pts ptsI rest)
     | .false => .cons (.mk l ty tyI q) (regen p n base pts ptsI rest)
 def genVars (d : Nat) : Nat → Nat → Tms
   | .zero, _ => .tnil

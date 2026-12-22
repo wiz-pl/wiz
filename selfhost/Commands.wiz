@@ -797,6 +797,19 @@ def identNodes : List String → List Syntax
 def mkGroupBinder (ns : List String) (A : Syntax) : Syntax :=
   mkNode "binder.explicit" (.cons (.atom "(") (.cons (mkNull .nil)
     (.cons (mkNull (identNodes ns)) (.cons (mkNull (.cons (.atom ":") (one A))) (one (.atom ")"))))))
+-- a binder node like `b` (same kind, quantity and delimiters), with the given names and
+-- type: the equation compiler expands a dependent arrow group into one binder per name and
+-- must keep the binder kind (`{0 m n : Nat}` is two implicit binders at quantity 0, not
+-- two explicit ω ones)
+def mkBinderLike (b : Syntax) (ns : List String) (A : Syntax) : Syntax :=
+  let k := kindOf b;
+  match Bool.or (strEq k "binder.explicit") (strEq k "binder.implicit") with
+  | .true => mkNode k (.cons (kid b 0) (.cons (kid b 1)
+      (.cons (mkNull (identNodes ns)) (.cons (mkNull (.cons (.atom ":") (one A))) (one (kid b 4))))))
+  | .false => match ns with
+    | .cons x _ => mkNode "binder.inst" (.cons (.atom "[")
+        (.cons (mkNull (.cons (.ident x) (.cons (.atom ":") .nil))) (.cons A (one (.atom "]")))))
+    | .nil => b
 def peelArrows : Nat → Nat → Syntax → Peel
   | .zero, _, ty => .mk .nil .nil ty
   | .succ k, i, ty =>
@@ -815,9 +828,9 @@ def peelArrows : Nat → Nat → Syntax → Peel
           | .cons x ns =>
             let ty' : Syntax := match ns with
               | .nil => kid ty 2
-              | _ => mkNode "term.depArrow" (.cons (mkGroupBinder ns A) (.cons (kid ty 1) (one (kid ty 2))))
+              | _ => mkNode "term.depArrow" (.cons (mkBinderLike (kid ty 0) ns A) (.cons (kid ty 1) (one (kid ty 2))))
             match peelArrows k (i + 1) ty' with
-            | .mk bs xs res => .mk (.cons (mkGroupBinder (.cons x .nil) A) bs) (.cons (mkNode "term.ident" (one (.ident x))) xs) res
+            | .mk bs xs res => .mk (.cons (mkBinderLike (kid ty 0) (.cons x .nil) A) bs) (.cons (mkNode "term.ident" (one (.ident x))) xs) res
             | .fail => .fail
       | .false =>
         let x := String.append "x✝" (IO.Nat.toString i);
@@ -825,19 +838,61 @@ def peelArrows : Nat → Nat → Syntax → Peel
         match peelArrows k (i + 1) (kid ty 2) with
         | .mk bs xs res => .mk (.cons (mkGroupBinder (.cons x .nil) A) bs) (.cons (mkNode "term.ident" (one (.ident x))) xs) res
         | .fail => .fail
+-- one single-name binder per name of a declaration binder group (the host's `tele` view:
+-- the equation compiler moves trailing signature binders into the type, one binder per name)
+def splitBinderOne (b : Syntax) : List Syntax :=
+  match binderType b with
+  | .none => .cons b .nil
+  | .some A =>
+    let k := kindOf b;
+    match Bool.or (strEq k "binder.explicit") (strEq k "binder.implicit") with
+    | .true => mapL (fun n => mkBinderLike b (.cons n .nil) A) (binderNames b)
+    | .false => .cons b .nil
+def splitBinderList : List Syntax → List Syntax
+  | .nil => .nil
+  | .cons b rest => List.append (splitBinderOne b) (splitBinderList rest)
+-- the arrows a result type provides, one per binder name of a dependent group
+partial def arrowCountTy (ty : Syntax) : Nat := match strEq (kindOf ty) "term.arrow" with
+  | .true => Nat.succ (arrowCountTy (kid ty 2))
+  | .false => match strEq (kindOf ty) "term.depArrow" with
+    | .true => Nat.add (lenL (binderNames (kid ty 0))) (arrowCountTy (kid ty 2))
+    | .false => 0
+def prependArrows : List Syntax → Syntax → Syntax
+  | .nil, ty => ty
+  | .cons b rest, ty => mkNode "term.depArrow" (.cons b (.cons (.atom "→") (one (prependArrows rest ty))))
 def eqnsToMatch (stx : Syntax) : Option Syntax := match kids (kid stx 4) with
   | .cons colon (.cons ty _) =>
     let m := match kids (kid stx 5) with
       | .cons a _ => lenL (nonAtoms (kids (kid a 1)))
       | .nil => 1;
-    match peelArrows m 0 ty with
-    | .fail => .none
-    | .mk bs xs res =>
-      let body := mkNode "term.match" (.cons (.atom "match") (.cons (mkNull xs)
-        (.cons (.atom "with") (one (kid stx 5)))));
-      .some (mkNode "command.def" (.cons (.atom "def") (.cons (kid stx 1) (.cons (kid stx 2)
-        (.cons (mkNull (List.append (kids (kid stx 3)) bs))
-          (.cons (mkNull (.cons colon (one res))) (.cons (.atom ":=") (one body))))))))
+    let avail := arrowCountTy ty;
+    let bk := kids (kid stx 3);
+    match Nat.lt avail m with
+    | .false => match peelArrows m 0 ty with
+      | .fail => .none
+      | .mk bs xs res =>
+        let body := mkNode "term.match" (.cons (.atom "match") (.cons (mkNull xs)
+          (.cons (.atom "with") (one (kid stx 5)))));
+        .some (mkNode "command.def" (.cons (.atom "def") (.cons (kid stx 1) (.cons (kid stx 2)
+          (.cons (mkNull (List.append bk bs))
+            (.cons (mkNull (.cons colon (one res))) (.cons (.atom ":=") (one body))))))))
+    | .true =>
+      let missing := Nat.sub m avail;
+      let flat := splitBinderList bk;
+      match Nat.lt (lenL flat) missing with
+      | .true => .none
+      | .false =>
+        let keepLen := Nat.sub (lenL flat) missing;
+        let kept := takeL keepLen flat;
+        let moved := dropL keepLen flat;
+        match peelArrows m 0 (prependArrows moved ty) with
+        | .fail => .none
+        | .mk bs xs res =>
+          let body := mkNode "term.match" (.cons (.atom "match") (.cons (mkNull xs)
+            (.cons (.atom "with") (one (kid stx 5)))));
+          .some (mkNode "command.def" (.cons (.atom "def") (.cons (kid stx 1) (.cons (kid stx 2)
+            (.cons (mkNull (List.append kept bs))
+              (.cons (mkNull (.cons colon (one res))) (.cons (.atom ":=") (one body))))))))
   | _ => .none
 
 -- (a definition's `match` on its parameters is compiled with recursion; on anything else

@@ -2704,9 +2704,11 @@ partial def genTysModeA (p G idxLvl : Nat) : Nat → Tms → Tms
       let lvl := l - 1 - j;
       match Nat.beq lvl idxLvl with
       | .true => m + 1
-      | .false => match Nat.lt p lvl with
-        | .true => j
-        | .false => j + G + 2;
+      | .false => match Nat.beq lvl p with
+        | .true => m
+        | .false => match Nat.lt p lvl with
+          | .true => j
+          | .false => j + G + 2;
     .tcons (mapBaseIdx mapT 0 t) (genTysModeA p G idxLvl (m + 1) rest)
 def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val) (cols : List Col)
     (top : Bool) (ihLvls : List Nat) (cls : List Clause) (k : Nat) : CE :=
@@ -2796,7 +2798,7 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
                     | .true => j
                     | .false => j + G + 2;
                 piTele (genTysModeA p G idxA 0 (tmsDrop (p + 1) pts)) (mapBaseIdx mapR 0 R)
-              | .false => piTele (genTys p (d + 2) 0 (tmsDrop (p + 1) pts)) (shiftTm (d + 1 - p) G R)
+              | .false => piTele (genTys p (d + 2) 0 (tmsDrop (p + 1) pts)) (shiftTm (d + 1 - p) (G + 1) R)
             -- (the *current* expected, not the root `R`: a nested split must keep the
             -- outer split's constructor; `R` is the original result type and re-using it
             -- loses `a := con` when matching `b`)
@@ -2834,9 +2836,13 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
           -- (in case analysis the payload is at `μ^j`, and the motive is applied to
           -- `y := con (tag, rest) : μ^{↑j} D i`, below `μ D i`)
           let MT : Tm := match top with
-            | .true => piH (nfAt (d + 4) (interpApp lv (IAt (d + 4)) (DtAt (d + 4) 0) (XAt (d + 4)) (.var 3)))
-                (piH (nfAt (d + 5) (tApps (allTm lv v) (args6 (IAt (d + 5)) (DtAt (d + 5) 1) (XAt (d + 5)) (PAt (d + 5)) (.var 4) (.var 0))))
-                  (shiftTm 4 0 MB))
+            | .true =>
+                let conTerm : Tm := .con (.pair (match tagL with
+                  | .true => .up (.var 2)
+                  | .false => .var 2) (.var 1));
+                piH (nfAt (d + 4) (interpApp lv (IAt (d + 4)) (DtAt (d + 4) 0) (XAt (d + 4)) (.var 3)))
+                  (piH (nfAt (d + 5) (tApps (allTm lv v) (args6 (IAt (d + 5)) (DtAt (d + 5) 1) (XAt (d + 5)) (PAt (d + 5)) (.var 4) (.var 0))))
+                    (instAt conTerm 0 (instAt (.var 5) 1 (shiftTm 6 2 MB))))
             | .false => piH (nfAt (e + 4) (interpApp lv (IAt (e + 4)) (DtAt (e + 4) 0) (XsAt (e + 4) (.var 4)) (.var 3)))
                 (piH (.unit (ln 1)) (.letE (.mus lv (IAt (e + 6)) (DAt (e + 6)) (.var 5) (.szSuc (.var 6))) (.con (.pair (match tagL with
                   | .true => .up (.var 2)
@@ -2942,6 +2948,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                   | .succ _ => .tcons (.var (base - 1 - d)) .tnil));
               let curVal : Tm := .con (.pair (tagTmB lifted nc i) (.var (F + Rc + 1)));
               let env7 := TCtx.env (Cx.c cx7);
+              let curValV : Val := eval env7 curVal;
               let top1 := match top with
                 | .true => 1
                 | .false => 0;
@@ -2949,7 +2956,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                 | .true => 1
                 | .false => 0;
               let cx8 := match top with
-                | .true => Cx.define cx7 "cur✝" (eval env7 curVal) (eval env7 curTy)
+                | .true => Cx.define cx7 "cur✝" curValV (eval env7 curTy)
                 | .false => cx7;
               -- (mode A) the constructor's result index from its fields, and the branch's
               -- refined expected type `P res con` (motive `MB` abstracted the index)
@@ -2989,7 +2996,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                       | .false => Gen.mk cxe rem
                     | t => Gen.mk cx8 t
                   | .false => Gen.mk cx8 (match top with
-                    | .true => MBi
+                    | .true => eval (.cons curValV (.cons (fresh d) oldEnv)) MB
                     | .false => match goalMentionsScrutinee with
                       | .true => mtB
                       | .false => expected);
