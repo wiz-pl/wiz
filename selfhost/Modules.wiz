@@ -680,7 +680,12 @@ def modLibFallbacks : IO (List String) := do
   -- `pathExists`, not a read: a missing file would throw, and "is the library there" is a
   -- question about a path, not about its contents
   found ← firstLib candidates;
-  IO.pure (List.append found (.cons "lib" (.cons "/usr/share/wiz" .nil)))
+  -- the first existing library root is the toolchain library; the relative/installed
+  -- fallbacks apply only when no candidate has a Prelude, so a project's `./lib` cannot
+  -- answer user imports as if it were the toolchain library
+  match found with
+  | .cons _ _ => IO.pure found
+  | .nil => IO.pure (.cons "lib" (.cons "/usr/share/wiz" .nil))
 
 -- `name.wiz` and `lib/name.wiz` under `dir`
 def modLibPaths (dir name : String) : List String :=

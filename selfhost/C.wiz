@@ -1877,10 +1877,19 @@ def pushGlobals : List Erased → List Erased
 def decideGlobals : List Erased → List Erased
   | .nil => .nil
   | .cons (.mk n e m) rest => .cons (.mk n (decideLets 0 e) m) (decideGlobals rest)
--- (stage 21s) the C `main`, unless the program is a library (`--lib`, `--no-main`)
-def mainDocs (lib : Bool) (m : String) : List Doc := match lib with
-  | .true => .nil
-  | .false => .cons (.t m) .nil
+-- whether the erased module graph defines an entry `main` (a file without one is built
+-- as modules only: the host's `--no-main`, and the driver's `build` accepts such files)
+def hasMainErased : List Erased → Bool
+  | .nil => .false
+  | .cons (.mk n _ _) rest => match strEq n "main" with
+    | .true => .true
+    | .false => hasMainErased rest
+-- (stage 21s) the C `main`, unless the program is a library (`--lib`, `--no-main`) or has
+-- no `main` definition
+def mainDocs (lib hasMain : Bool) (m : String) : List Doc :=
+  match Bool.and (Bool.not lib) hasMain with
+  | .true => .cons (.t m) .nil
+  | .false => .nil
 -- the program's C text, one `Doc` per line
 def genProgram (lib unbox : Bool) (gs : Globals) : List Doc := match gs with
   | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match eraseGlobals .false unbox ffi all .nil .nil (Std.Array.size all) with
@@ -1894,7 +1903,7 @@ def genProgram (lib unbox : Bool) (gs : Globals) : List Doc := match gs with
         | .mk fns _ _ _ _ =>
           List.append (linkDocs (List.reverseOf ffi .nil)) (.cons (.t "#include \"rt.c\"") (List.append (ffiDocs .false unbox (usedFFI (globNamesAll es) ffi)) (List.append protos
             (List.append (List.reverseOf fns .nil) (List.append defs (List.append (exportDocs .false (List.reverseOf ffi .nil))
-              (mainDocs lib "int main(int argc, char **argv) { (void)argc; rt_start(argv); ap(get_main(), BOX(0)); rt_finishGC(); return 0; }")))))))
+              (mainDocs lib (hasMainErased es) "int main(int argc, char **argv) { (void)argc; rt_start(argv); ap(get_main(), BOX(0)); rt_finishGC(); return 0; }")))))))
 
 -- **Constructors inlined** (reference counting mode): a global whose body, under its
 -- `λ`s, only builds an object from its parameters and constants (a constructor, as
@@ -2413,7 +2422,7 @@ def genProgramRC (lib : Bool) (borrow unbox : Bool) (gs : Globals) : List Doc :=
         | .mk fns _ _ _ _ =>
           List.append (linkDocs (List.reverseOf ffi .nil)) (.cons (.t "#define WIZ_RC 1") (.cons (.t "#include \"rt.c\"") (List.append (ffiDocs .true unbox (usedFFI (globNamesAll es) ffi)) (List.append protos
             (List.append (List.reverseOf fns .nil) (List.append defs (List.append (exportDocs .true (List.reverseOf ffi .nil))
-              (mainDocs lib "int main(int argc, char **argv) { (void)argc; rt_start(argv); dec(ap(get_main(), BOX(0))); rt_finish(); return 0; }"))))))))
+              (mainDocs lib (hasMainErased es) "int main(int argc, char **argv) { (void)argc; rt_start(argv); dec(ap(get_main(), BOX(0))); rt_finish(); return 0; }"))))))))
 
 -- ------------------------------------------------------------------------------------
 -- Per-module C output (the self-hosted counterpart of the host's module build): one C
@@ -2519,7 +2528,7 @@ def genProgramRCSplit (lib borrow unbox : Bool) (gs : Globals) : CSplit := match
               (.cons (.t "#include \"wiz_split.h\"")
                 (List.append (ffiDocs .true unbox used)
                   (List.append (exportDocs .true (List.reverseOf ffi .nil))
-                    (mainDocs lib "int main(int argc, char **argv) { (void)argc; rt_start(argv); dec(ap(get_main(), BOX(0))); rt_finish(); return 0; }"))))));
+                    (mainDocs lib (hasMainErased es) "int main(int argc, char **argv) { (void)argc; rt_start(argv); dec(ap(get_main(), BOX(0))); rt_finish(); return 0; }"))))));
         CSplit.mk header support (cmFlatten (List.reverseOf mods .nil))
 
 -- The backend a program asks for: reference counting if its first line is `-- wiz: rc`,
