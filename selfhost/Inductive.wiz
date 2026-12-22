@@ -1850,8 +1850,12 @@ def unifyHeadsGo (es : ES) (cx : Cx) (h h' : Head) : Option ES := match h, h' wi
         let d := Cx.lvl cx;
         let orig : Val := .vne (.heq A a b) .snil;
         let orig' : Val := .vne (.heq A' a' b') .snil;
-        let v := vEq (force es1 A) a b;
-        let v' := vEq (force es1 A') a' b';
+        -- (the sides may be solved metavariables applied to arguments — a postponed
+        -- lambda meta `?f a`, or an endpoint meta solved to a constructor — so force all
+        -- five parts before recomputing: `vEq` reduces constructor equations to payload
+        -- equations only when it sees the constructors)
+        let v := vEq (force es1 A) (force es1 a) (force es1 b);
+        let v' := vEq (force es1 A') (force es1 a') (force es1 b');
         match Bool.and (tmEq (quote d v) (quote d orig)) (tmEq (quote d v') (quote d orig')) with
         | .true => .none
         | .false => unify es1 cx v v'
