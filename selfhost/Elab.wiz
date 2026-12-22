@@ -2032,9 +2032,15 @@ def appExpected (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : 
 -- values. (Evaluating `t` would run a `match` on a closed scrutinee while compiling.)
 def postSolve (es : ES) (cx : Cx) (dom : Val) (mt t : Tm) : Option ES :=
   let env := TCtx.env (Cx.c cx);
-  match metaApp es (force es (eval env mt)) with
+  -- (read the hole from the placeholder term itself, not its forced value: expected-type
+  -- unification can already have guessed a solution for it — e.g. `?f a =?= a` guesses
+  -- `identity` — and the elaborated argument is the definition that must replace that
+  -- guess; the expected type is checked again against the resulting term afterwards)
+  match metaHead mt 0 with
   | .mk i k => match Nat.beq k (Cx.lvl cx) with
-    | .true => solveTm es cx i k (appArgs mt .nil) t (fun _ => eval env t)
+    | .true => match solveTm es cx i k (appArgs mt .nil) t (fun _ => eval env t) with
+      | .some es1 => .some es1
+      | .none => unifyAtFun es cx dom (eval env mt) (eval env t)
     | .false => unifyAtFun es cx dom (eval env mt) (eval env t)
   | .none => unifyAtFun es cx dom (eval env mt) (eval env t)
 -- the postponed arguments, each unified with its metavariable (one whose type is
