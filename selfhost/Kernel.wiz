@@ -1376,6 +1376,34 @@ def usesVar : Nat → Tm → Bool
   | i, .natFn _ _ d => usesVar i d
   | _, _ => .true
 
+-- the markers a computed equation carries in its closure (`markDataEq`,
+-- `eqReductMark` in `Eval.lean`), so the unifier and `rfl` can recover the sides
+-- it was computed from (`eqDataSidesO`)
+def eqReductMark : Val := .vne (.haxiom " eq-reduct" .star) .snil
+def eqDataMark : Val := .vne (.haxiom " eq-reduct-data" .star) .snil
+def envSnoc (e : Env) (v : Val) : Env := match e with
+  | .nil => .cons v .nil
+  | .cons x rest => .cons x (envSnoc rest v)
+def markDataEq (v A a b : Val) : Val := match v with
+  | .vsigma q i j fst env body =>
+    .vsigma q i j fst (envSnoc (envSnoc (envSnoc (envSnoc env b) a) A) eqDataMark) body
+  | _ => v
+-- the original sides `(A, a, b)` of a data type's computed equation, read from the end
+-- of the outermost Σ's environment after `eqDataMark`
+inductive EqSides where
+  | mk (A a b : Val)
+def dataSidesEnv : Env → Option EqSides
+  | .cons b (.cons a (.cons A (.cons m .nil))) => match m with
+    | .vne (.haxiom n _) .snil => match kStrEq n " eq-reduct-data" with
+      | .true => .some (.mk A a b)
+      | .false => .none
+    | _ => .none
+  | .cons _ rest => dataSidesEnv rest
+  | .nil => .none
+def eqDataSidesO : Val → Option EqSides
+  | .vsigma _ _ _ _ env _ => dataSidesEnv env
+  | _ => .none
+
 mutual
 def eval : Env → Tm → Val
   --<sol
@@ -1903,33 +1931,6 @@ def nuFamily (l : Lvl) (I D : Val) : Val :=
   .vlam (.cons D (.cons I .nil)) (.nu l (.var 2) (.var 1) (.var 0) .szInf)
 def nuFamilyAt (l : Lvl) (I D sz : Val) : Val :=
   .vlam (.cons sz (.cons D (.cons I .nil))) (.nu l (.var 3) (.var 2) (.var 0) (.var 1))
--- the markers a computed equation carries in its closure (`markDataEq`,
--- `eqReductMark` in `Eval.lean`), so the unifier and `rfl` can recover the sides
--- it was computed from (`eqDataSidesO`)
-def eqReductMark : Val := .vne (.haxiom " eq-reduct" .star) .snil
-def eqDataMark : Val := .vne (.haxiom " eq-reduct-data" .star) .snil
-def envSnoc (e : Env) (v : Val) : Env := match e with
-  | .nil => .cons v .nil
-  | .cons x rest => .cons x (envSnoc rest v)
-def markDataEq (v A a b : Val) : Val := match v with
-  | .vsigma q i j fst env body =>
-    .vsigma q i j fst (envSnoc (envSnoc (envSnoc (envSnoc env b) a) A) eqDataMark) body
-  | _ => v
--- the original sides `(A, a, b)` of a data type's computed equation, read from the end
--- of the outermost Σ's environment after `eqDataMark`
-inductive EqSides where
-  | mk (A a b : Val)
-def dataSidesEnv : Env → Option EqSides
-  | .cons b (.cons a (.cons A (.cons m .nil))) => match m with
-    | .vne (.haxiom n _) .snil => match kStrEq n " eq-reduct-data" with
-      | .true => .some (.mk A a b)
-      | .false => .none
-    | _ => .none
-  | .cons _ rest => dataSidesEnv rest
-  | .nil => .none
-def eqDataSidesO : Val → Option EqSides
-  | .vsigma _ _ _ _ env _ => dataSidesEnv env
-  | _ => .none
 -- `a = b` at `A`, by `A` (`vEq` in `Eval.lean`; the closures are the same templates)
 -- at a proposition, `True` (proof irrelevance: the equation would be ill typed, and two
 -- proofs are always convertible); otherwise by `A`
