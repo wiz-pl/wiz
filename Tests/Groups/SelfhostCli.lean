@@ -268,7 +268,7 @@ def cliGroup : Group where
         let (c, out, err) ← cliRunSecs 300 exe #[("off.wiz", src)] #["check", "off.wiz", "--no-cache", "--types"]
         checkEq 0 c
         checkEq "" err
-        cliCheck out "info: twice : Nat" "runner off body declaration is in scope"
+        cliCheck out "info: twice : (x0 : Nat) → Nat" "runner off body declaration is in scope"
         cliCheck out "info: 42" "#expect off runs its command"
         unless !(cliHas out "test passed:") do throw (IO.userError "runner off printed a test line") },
     { name := "test DSL: an invalid impl is a test-failure and does not run the body", run = fun _ =>
