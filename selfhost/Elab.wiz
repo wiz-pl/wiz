@@ -3734,7 +3734,15 @@ inductive DefR where
 mutual
 def defT (gs : Globals) (es : ES) (cx : Cx) (bs : List Syntax) (tyS vS : Syntax) (spv : Option SpT) : DefR := match bs with
   | .nil => match inferType gs es cx tyS with
-    | .ok R _ es1 => match checkT gs (resolveTypeBest gs es1) cx vS (eval (TCtx.env (Cx.c cx)) R) spv with
+    | .ok R _ es1 =>
+      -- resolve the type's class problems and read the solved metavariables into the
+      -- term before evaluating it: evaluating raw `R` would see the unsolved instance
+      -- and result-type metavariables stuck (`a + b = b` in an annotation)
+      let es1' := resolveTypeBest gs es1;
+      let Rz := match zonk es1' (Cx.lvl cx) R with
+        | .some r => r
+        | .none => R;
+      match checkT gs es1' cx vS (eval (TCtx.env (Cx.c cx)) Rz) spv with
       | .ok v _ es2 => .ok R v es2
       | .err m => .err m
     | .err m => .err m
@@ -3749,9 +3757,13 @@ def defNames (gs : Globals) (es : ES) (cx : Cx) (d : Bool) (q : Q) (xs : List St
   | .nil => defT gs es cx rest tyS vS spv
   | .cons x xs' => match inferType gs es cx aS with
     | .ok A la es1 =>
-      let Av := eval (TCtx.env (Cx.c cx)) A;
-      match defNames gs es1 (Cx.bind cx x Av) d q xs' aS rest tyS vS spv with
-      | .ok ty v es2 => .ok (piTm (implicitQ d q es1 Av la) A ty) (.lam v) es2
+      let es1' := resolveTypeBest gs es1;
+      let Az := match zonk es1' (Cx.lvl cx) A with
+        | .some a => a
+        | .none => A;
+      let Av := eval (TCtx.env (Cx.c cx)) Az;
+      match defNames gs es1' (Cx.bind cx x Av) d q xs' aS rest tyS vS spv with
+      | .ok ty v es2 => .ok (piTm (implicitQ d q es1' Av la) A ty) (.lam v) es2
       | e => e
     | .err m => .err m
 end
