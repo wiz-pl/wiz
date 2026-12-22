@@ -1959,22 +1959,42 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
           | .mk mt es' => appArgsT gs es' cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) m' args post expected .nil sps
       | _ => .err "too many implicit arguments"
     | _ => match whnf (force es fty) with
-      | .vpi _ _ _ dom env cod => match Bool.and (postponable a) (Bool.or (isMetaApp es dom) (funDomMeta es a dom)) with
-        | .true => match strEq (kindOf (unparen a)) "term.match" with
-          -- a `match` is checked at its position: its type comes from its leaves, so the
-          -- check solves the expected metavariable (`(match k with …) + 1` is
-          -- `HAdd ?α ?β Nat`, which no instance solves). A failed check postpones.
-          | .true => match checkT gs es cx a dom (spHead sps) with
-            | .ok ta _ es1 => appArgsT gs es1 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre (spTail sps)
-            | .err _ => match newMeta es cx dom with
+      | .vpi _ _ _ dom env cod => match pre with
+        -- (an expected-first placeholder for this explicit argument: the argument's term
+        -- must replace it, so the expected type's metavariables that were solved to the
+        -- placeholder see the real term; a postponed argument solves it later)
+        | .cons mt pre' =>
+          match Bool.and (postponable a) (Bool.or (isMetaApp es dom) (funDomMeta es a dom)) with
+          | .true => match strEq (kindOf (unparen a)) "term.match" with
+            | .true => match checkT gs es cx a dom (spHead sps) with
+              | .ok ta _ es1 => match unify es1 cx (eval (TCtx.env (Cx.c cx)) mt) (eval (TCtx.env (Cx.c cx)) ta) with
+                | .some es2 => appArgsT gs es2 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre' (spTail sps)
+                | .none => TE.err "could not elaborate a constructor argument"
+              | .err _ => appArgsT gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+                  (.cons (.mk a dom mt) post) expected pre' (spTail sps)
+            | .false => appArgsT gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+                (.cons (.mk a dom mt) post) expected pre' (spTail sps)
+          | .false => match checkT gs es cx a dom (spHead sps) with
+            | .ok ta _ es1 => match unify es1 cx (eval (TCtx.env (Cx.c cx)) mt) (eval (TCtx.env (Cx.c cx)) ta) with
+              | .some es2 => appArgsT gs es2 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre' (spTail sps)
+              | .none => TE.err "could not elaborate a constructor argument"
+            | e => e
+        | .nil => match Bool.and (postponable a) (Bool.or (isMetaApp es dom) (funDomMeta es a dom)) with
+          | .true => match strEq (kindOf (unparen a)) "term.match" with
+            -- a `match` is checked at its position: its type comes from its leaves, so the
+            -- check solves the expected metavariable (`(match k with …) + 1` is
+            -- `HAdd ?α ?β Nat`, which no instance solves). A failed check postpones.
+            | .true => match checkT gs es cx a dom (spHead sps) with
+              | .ok ta _ es1 => appArgsT gs es1 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre (spTail sps)
+              | .err _ => match newMeta es cx dom with
+                | .mk mt es1 => appArgsT gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+                    (.cons (.mk a dom mt) post) expected pre (spTail sps)
+            | .false => match newMeta es cx dom with
               | .mk mt es1 => appArgsT gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
                   (.cons (.mk a dom mt) post) expected pre (spTail sps)
-          | .false => match newMeta es cx dom with
-            | .mk mt es1 => appArgsT gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
-                (.cons (.mk a dom mt) post) expected pre (spTail sps)
-        | .false => match checkT gs es cx a dom (spHead sps) with
-          | .ok ta _ es1 => appArgsT gs es1 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre (spTail sps)
-          | e => e
+          | .false => match checkT gs es cx a dom (spHead sps) with
+            | .ok ta _ es1 => appArgsT gs es1 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre (spTail sps)
+            | e => e
       | ty => .err (String.append "not a function: its type is " (show .nil (Cx.lvl cx) (quote (Cx.lvl cx) ty)))
 -- the arguments of an application; with named ones, rewritten to positional first
 def appArgsNamed (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : Val) (m : List BKind)

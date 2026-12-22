@@ -685,7 +685,9 @@ partial def preArgs (es : ES) (cx : Cx) (fty : Val) (m : List BKind) (args : Lis
     | .nil => .some (.mk .nil fty es)
     | .cons _ rest => match whnf (force es fty) with
       | .vpi _ _ _ dom env cod => match newImplicit es cx dom with
-        | .mk mt es1 => preArgs es1 cx (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+        | .mk mt es1 => match preArgs es1 cx (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest with
+          | .some (.mk ims rty es2) => .some (.mk (.cons mt ims) rty es2)
+          | .none => .none
       | _ => .none
 -- Literal patterns (13q; `compileLitTest` in the Lean elaborator). At `Nat` a numeral
 -- pattern is its constructors (`patOf`), up to 256; at another type `T` with a `T.beq`
