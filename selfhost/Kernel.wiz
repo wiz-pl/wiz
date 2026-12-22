@@ -1993,16 +1993,19 @@ def vEqW (origA origX origY : Val) : Val → Val → Val → Val
     | .false => .vempty (ln 0)
   | .vmu l I D i s, .vcon x, .vcon y => match eqPayload l I (muFamily l I D) i (whnf D) x y with
     | .some r => markDataEq r origA origX origY
-    | .none => .vne (.heq (.vmu l I D i s) (.vcon x) (.vcon y)) .snil
+    -- (the equation stays on its original sides, as in `Eval.lean`'s `stuck`: the evaluator
+    -- viewed them to look for numerals, but a type with metavariables (`?f a =?= HAdd … a`)
+    -- can only unify against the sides as written, not the unfolded numerals/definitions)
+    | .none => .vne (.heq origA origX origY) .snil
   | .vsort l, a, b => match lvlEquiv l (.lnum 0) with
     -- propositions: equal when equivalent
     | .true => vIff a b
     | .false => match lvlNeverZero l with
       | .true => vEqType a b
-      | .false => .vne (.heq (.vsort l) a b) .snil
+      | .false => .vne (.heq origA origX origY) .snil
   -- (4g) equality of description codes, structurally
   | .vdesc l I, a, b => vEqDesc l I a b
-  | A, a, b => .vne (.heq A a b) .snil
+  | A, a, b => .vne (.heq origA origX origY) .snil
 -- equality of two payloads, constructor by constructor (`vEqPayload` in `Eval.lean`):
 -- `.none` when a tag is not known (the equation is stuck)
 def eqPayload (l : Lvl) (I X i : Val) : Val → Val → Val → Option Val
