@@ -1831,8 +1831,8 @@ def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
   let b' := force es b;
   match unifyEqPre es cx a' b' with
   | .done res => res
-  | .skip => unifyCore es cx a' b'
-def unifyCore (es : ES) (cx : Cx) (a' b' : Val) : Option ES :=
+  | .skip => unifyCore es cx a b a' b'
+def unifyCore (es : ES) (cx : Cx) (a b a' b' : Val) : Option ES :=
   match flexOf es a' with
   | .flex i k sp => match flexOf es b' with
     | .flex j k2 sp2 => match Nat.beq i j with
