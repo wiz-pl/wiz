@@ -2326,6 +2326,8 @@ def setOptionProgram : String :=
   "set_option pp.notation maybe\n" ++
   "set_option pp.all 1\n" ++
   "set_option pp.other true\n" ++
+  "register_option myopt : Bool := false\nset_option myopt maybe\n" ++
+  "set_option pp.other true\nregister_option pp.all : Bool := true\n" ++
   "set_option pp.notation false\n#print axioms f\n"
 
 /-- (B13) A *source-level* numeral: the frontend does not emit `Tm.nlit`/`Tm.natFn` yet
@@ -3428,8 +3430,10 @@ def selfHostGroup : Group where
         -- `Modules.wiz`'s `modLibFallbacks` has an unknown identifier
         let src := "def defaultLibRoot : String := \"lib\"\n" ++ "\n".intercalate srcs
         let body := "\n".intercalate ((src.splitOn "\n").filter (!·.startsWith "import"))
-        -- every declaration is reported, none with an error
+        -- every declaration is reported, none with an error (a `private` declaration
+        -- still reports its `name : type` line, without the modifier)
         let decls := (src.splitOn "\n").filter fun l =>
+          let l := if l.startsWith "private " then (l.drop 8).toString else l
           ["def ", "partial def ", "inductive ", "structure ", "extern "].any (fun (p : String) => l.startsWith p)
         -- a `structure` also reports each projection (`T.f`), which is not a source line
         let structs : List String := (src.splitOn "\n").filterMap fun l =>

@@ -761,6 +761,10 @@ def builtinFind (k : String) : List (String × String) → Option String
     | .false => builtinFind k rest
 def Globals.builtinOf (gs : Globals) (k : String) : Option String := match gs with
   | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => builtinFind k bt
+-- (`builtin key := name` pairs, newest first: the `option:` keys give the user's
+-- registered option names for the unknown-option message)
+def Globals.builtins (gs : Globals) : List (String × String) := match gs with
+  | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => bt
 -- (TT-04) the effective value of a registered option: the command line's `--set-option`
 -- (`cli:`), then the module's `set_option` (`optv:`), then the default recorded by
 -- `register_option` (`option:` = `Kind|default`). The runner reads it.

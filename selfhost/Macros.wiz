@@ -644,6 +644,37 @@ def optionStxOk (kind : String) (s : Syntax) : Bool := match strEq kind "Bool" w
       | .true => strEq (kindOf s) "str"
       | .false => strEq (kindOf s) "ident"
 def optionEntry (kind dv : String) : String := kind +++ "|" +++ dv
+/-- The `Kind.expects` wording (the host's `OptKind.expects`). -/
+def optionExpects (kind : String) : String := match strEq kind "Bool" with
+  | .true => "expects `true` or `false`"
+  | .false => match strEq kind "Nat" with
+    | .true => "expects a numeral"
+    | .false => match strEq kind "String" with
+      | .true => "expects a string"
+      | .false => match strEq kind "Name" with
+        | .true => "expects a name"
+        | .false => "expects a " +++ kind
+/-- The error messages of the link commands carry their `error: ` severity prefix
+here, as the other `linkStep` commands do (there is no separate severity field). -/
+def optionErr (m : String) : Option String := .some ("error: " +++ m)
+/-- The option names `unknown option` lists: the module's `register_option`s, newest
+first, then the built-in options (the host's `optDecls` order). -/
+def optionUserNames : List (String × String) → List String
+  | .nil => .nil
+  | .cons (k, _) rest => match startsWithS "option:" k with
+    | .true => match k with
+      | .mk cs => .cons (.mk (dropNChars 7 cs)) (optionUserNames rest)
+    | .false => optionUserNames rest
+def builtinOptionNames : List String := .cons "pp.notation" (.cons "pp.all" (.cons "trace.elab" .nil))
+def optionNames (gs : Globals) : List String :=
+  List.append (optionUserNames (Globals.builtins gs)) builtinOptionNames
+def builtinOptionKind (n : String) : Option String := match strEq n "pp.notation" with
+  | .true => .some "Bool"
+  | .false => match strEq n "pp.all" with
+    | .true => .some "Bool"
+    | .false => match strEq n "trace.elab" with
+      | .true => .some "Bool"
+      | .false => .none
 /-- The text before the first `|` in `s` (`Kind|default`), without `Text.splitOn`. -/
 partial def beforeBarGo (acc : List Char) : List Char → Option String
   | .nil => .none
@@ -655,35 +686,39 @@ def beforeBar (s : String) : Option String := match s with
 def registerOptionLink (gs : Globals) (stx : Syntax) : LinkR :=
   let n := identOf' (kid stx 1);
   let kind := identOf' (kid stx 3);
-  match optionText (kid stx 5) with
-  | .none => LinkR.mk (.some "register_option needs a value") gs
-  | .some dv => match optionKindOk kind with
-    | .false => LinkR.mk (.some ("unknown option type '" +++ kind +++ "' (use Bool, Nat, String or Name)")) gs
-    | .true => match optionStxOk kind (kid stx 5) with
-      | .false => LinkR.mk (.some ("option '" +++ n +++ "' has a default that is not a " +++ kind)) gs
-      | .true => match Globals.builtinOf gs ("option:" +++ n) with
-        | .some _ => LinkR.mk (.some ("option '" +++ n +++ "' is already registered")) gs
-        | .none => LinkR.mk .none (Globals.addBuiltin gs ("option:" +++ n) (optionEntry kind dv))
+  match optionKindOk kind with
+  | .false => LinkR.mk (optionErr ("unknown option type '" +++ kind +++ "' (use Bool, Nat, String or Name)")) gs
+  | .true => match optionText (kid stx 5) with
+    | .none => LinkR.mk (optionErr ("option '" +++ n +++ "' " +++ optionExpects kind)) gs
+    | .some dv => match optionStxOk kind (kid stx 5) with
+      | .false => LinkR.mk (optionErr ("option '" +++ n +++ "' " +++ optionExpects kind)) gs
+      | .true => match Bool.or (strEq n "_") (strEq n "") with
+        | .true => LinkR.mk (optionErr "register_option needs a name") gs
+        | .false => match Globals.builtinOf gs ("option:" +++ n) with
+          | .some _ => LinkR.mk (optionErr ("option '" +++ n +++ "' is already registered")) gs
+          | .none => match builtinOptionKind n with
+            | .some _ => LinkR.mk (optionErr ("option '" +++ n +++ "' is already registered")) gs
+            | .none => LinkR.mk .none (Globals.addBuiltin gs ("option:" +++ n) (optionEntry kind dv))
 def setOptionLink (gs : Globals) (stx : Syntax) : LinkR :=
   let n := identOf' (kid stx 1);
   match optionText (kid stx 2) with
-  | .none => LinkR.mk (.some "a set_option needs a value") gs
+  | .none => LinkR.mk (optionErr "a set_option needs a value") gs
   | .some v => match Globals.builtinOf gs ("option:" +++ n) with
     | .some entry => match beforeBar entry with
       | .some kind => match optionStxOk kind (kid stx 2) with
         | .true => LinkR.mk .none (Globals.addBuiltin gs ("optv:" +++ n) v)
-        | .false => LinkR.mk (.some ("option '" +++ n +++ "' expects a " +++ kind)) gs
-      | .none => LinkR.mk (.some "malformed option registry entry") gs
-    | .none => match Bool.or (strEq n "pp.notation") (Bool.or (strEq n "pp.all") (strEq n "trace.elab")) with
-      | .true => match optionStxOk "Bool" (kid stx 2) with
+        | .false => LinkR.mk (optionErr ("option '" +++ n +++ "' " +++ optionExpects kind)) gs
+      | .none => LinkR.mk (optionErr "malformed option registry entry") gs
+    | .none => match builtinOptionKind n with
+      | .some kind => match optionStxOk kind (kid stx 2) with
         | .true =>
           let gs := Globals.addBuiltin gs ("optv:" +++ n) v;
           let gs := match strEq n "trace.elab" with
             | .true => Globals.addBuiltin gs "trace.elab" v
             | .false => gs;
           LinkR.mk .none gs
-        | .false => LinkR.mk (.some ("option '" +++ n +++ "' expects `true` or `false`")) gs
-      | .false => LinkR.mk (.some ("unknown option '" +++ n +++ "' (registered: pp.notation, pp.all, trace.elab, and this module's register_option declarations)")) gs
+        | .false => LinkR.mk (optionErr ("option '" +++ n +++ "' " +++ optionExpects kind)) gs
+      | .none => LinkR.mk (optionErr ("unknown option '" +++ n +++ "' (registered: " +++ commaJoin (optionNames gs) +++ ")")) gs
 def unwrapLocal (s : Syntax) : Syntax := match strEq (kindOf s) "command.local" with
   | .true => kid s 1
   | .false => s
