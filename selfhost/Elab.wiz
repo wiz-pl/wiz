@@ -1200,7 +1200,7 @@ def inferEq (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) : 
     let d := Cx.lvl cx;
     let A := force es1 ty;
     match checkT gs es1 cx (kid s 2) A (spKid sp 2) with
-    | .ok b _ es2 => .ok (.eq (quote d A) a b) (.vsort (.lnum 0)) es2
+    | .ok b _ es2 => .ok (.eq (quote d (force es2 A)) a b) (.vsort (.lnum 0)) es2
     | e => e
   | e => e
 -- `refl a`: `reflTy a` when `a` is a type (`EqTy a a`), else `refl A a` (`a =_A a`)

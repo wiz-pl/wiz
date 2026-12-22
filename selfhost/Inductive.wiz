@@ -1702,7 +1702,60 @@ def headUnfold (v : Val) : Option Val := match v with
     | .none => .none
   | _ => .none
 
+inductive EqPre where
+  | skip
+  | done (res : Option ES)
 mutual
+-- `isEq` in `Elab/Unify.lean`: a stuck equation against something that is not one may
+-- compute now (`recomputeEq`), or unify its original sides with a data type's computed
+-- equation (`eqDataSides?`), solving the holes the computation hid.
+def isEqVal (v : Val) : Bool := match v with
+  | .vne (.heq _ _ _) _ => .true
+  | _ => .false
+def metaSolvedVal (es : ES) (v : Val) : Bool := match v with
+  | .vne (.haxiom n _) _ => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk _ sol _ _ => match sol with
+        | .some _ => .true
+        | .none => .false
+    | .none => .false
+  | _ => .false
+def recomputeEq (es : ES) (v : Val) : Option Val := match v with
+  | .vne (.heq A a b) .snil =>
+    match Bool.or (metaSolvedVal es A) (Bool.or (metaSolvedVal es a) (metaSolvedVal es b)) with
+    | .true => .some (vEq (force es A) (force es a) (force es b))
+    | .false => .none
+  | _ => .none
+def tryEqSides (es : ES) (cx : Cx) (eq : Val) (v : Val) : Option ES :=
+  match eq with
+  | .vne (.heq A a b) .snil => match eqDataSides? v with
+    | .some (.mk A' a' b') => match unify es cx A A' with
+      | .some es1 => match unify es1 cx a a' with
+        | .some es2 => unify es2 cx b b'
+        | .none => .none
+      | .none => .none
+    | .none => .none
+  | _ => .none
+def unifyEqPre (es : ES) (cx : Cx) (a b : Val) : EqPre :=
+  match isEqVal a with
+  | .true => match isEqVal b with
+    | .true => .skip
+    | .false => match recomputeEq es a with
+      | .some a2 => .done (unify es cx a2 b)
+      | .none => match recomputeEq es b with
+        | .some b2 => .done (unify es cx a b2)
+        | .none => match tryEqSides es cx a b with
+          | .some es1 => .done (.some es1)
+          | .none => .skip
+  | .false => match isEqVal b with
+    | .false => .skip
+    | .true => match recomputeEq es a with
+      | .some a2 => .done (unify es cx a2 b)
+      | .none => match recomputeEq es b with
+        | .some b2 => .done (unify es cx a b2)
+        | .none => match tryEqSides es cx b a with
+          | .some es1 => .done (.some es1)
+          | .none => .skip
 -- two stuck heads, their components unified (`unifyHead` in `Elab/Unify.lean`): an
 -- equation's sides and type, a type equation's, a cast's. `convHead`'s comparison is the
 -- kernel's view (metavariables rigid), so `Eq ?A ?a ?b =?= Eq A a b` (a transport's motive)
@@ -1776,6 +1829,10 @@ def flexFlex (es : ES) (cx : Cx) (i k : Nat) (sp : List Val) (j k2 : Nat) (sp2 :
 def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
   let a' := force es a;
   let b' := force es b;
+  match unifyEqPre es cx a' b' with
+  | .done res => res
+  | .skip => unifyCore es cx a' b'
+def unifyCore (es : ES) (cx : Cx) (a' b' : Val) : Option ES :=
   match flexOf es a' with
   | .flex i k sp => match flexOf es b' with
     | .flex j k2 sp2 => match Nat.beq i j with

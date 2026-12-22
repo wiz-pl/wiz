@@ -1903,15 +1903,46 @@ def nuFamily (l : Lvl) (I D : Val) : Val :=
   .vlam (.cons D (.cons I .nil)) (.nu l (.var 2) (.var 1) (.var 0) .szInf)
 def nuFamilyAt (l : Lvl) (I D sz : Val) : Val :=
   .vlam (.cons sz (.cons D (.cons I .nil))) (.nu l (.var 3) (.var 2) (.var 0) (.var 1))
+-- the markers a computed equation carries in its closure (`markDataEq`,
+-- `eqReductMark` in `Eval.lean`), so the unifier and `rfl` can recover the sides
+-- it was computed from (`eqDataSides?`)
+def eqReductMark : Val := .vne (.haxiom " eq-reduct" .star) .snil
+def eqDataMark : Val := .vne (.haxiom " eq-reduct-data" .star) .snil
+def envSnoc (e : Env) (v : Val) : Env := match e with
+  | .nil => .cons v .nil
+  | .cons x rest => .cons x (envSnoc rest v)
+def markDataEq (v A a b : Val) : Val := match v with
+  | .vsigma q i j fst env body =>
+    .vsigma q i j fst (envSnoc (envSnoc (envSnoc (envSnoc env b) a) A) eqDataMark) body
+  | _ => v
+-- the original sides `(A, a, b)` of a data type's computed equation, read from the end
+-- of the outermost Σ's environment after `eqDataMark`
+inductive EqSides where
+  | mk (A a b : Val)
+def dataSidesEnv : Env → Option EqSides
+  | .cons b (.cons a (.cons A (.cons m .nil))) => match m with
+    | .vne (.haxiom n _) .snil => match kStrEq n " eq-reduct-data" with
+      | .true => .some (.mk A a b)
+      | .false => .none
+    | _ => .none
+  | .cons _ rest => dataSidesEnv rest
+  | .nil => .none
+def eqDataSides? : Val → Option EqSides
+  | .vsigma _ _ _ _ env _ => dataSidesEnv env
+  | _ => .none
 -- `a = b` at `A`, by `A` (`vEq` in `Eval.lean`; the closures are the same templates)
 -- at a proposition, `True` (proof irrelevance: the equation would be ill typed, and two
 -- proofs are always convertible); otherwise by `A`
-def vEq (A a b : Val) : Val := vEqLit A (whnfNumeral a) (whnfNumeral b)
+def vEq (A a b : Val) : Val :=
+  let A0 := A;
+  let a0 := a;
+  let b0 := b;
+  vEqLit A0 a0 b0 A (whnfNumeral a) (whnfNumeral b)
 -- (E-K) two literals: decided by their numbers (`True` or `False`), as in the Lean kernel.
 -- The sides are already `whnfNumeral`'d, so an expansive operation (`Nat.pow 2
 -- (Nat.pow 2 28)`) is still glued here and the equation stays stuck instead of building
 -- the value.
-def vEqLit (A a b : Val) : Val := match natLitsEq a b with
+def vEqLit (A0 a0 b0 A a b : Val) : Val := match natLitsEq a b with
   | .some r => match r with
     | .true => .vunit (ln 0)
     | .false => .vempty (ln 0)
@@ -1920,16 +1951,16 @@ def vEqLit (A a b : Val) : Val := match natLitsEq a b with
     match propSort A' with
     | .some p => match p with
       | .true => .vunit (ln 0)
-      | .false => vEqNat A' a b
-    | .none => vEqNat A' a b
+      | .false => vEqNat A0 a0 b0 A' a b
+    | .none => vEqNat A0 a0 b0 A' a b
 -- (E-K) a literal side one step inside (`vNatView`) when both sides are then constructors;
 -- a stuck equation keeps its sides as they were
-def vEqNat (A a b : Val) : Val := match natView a with
+def vEqNat (A0 a0 b0 A a b : Val) : Val := match natView a with
   | .vcon x => match natView b with
-    | .vcon y => vEqW A (.vcon x) (.vcon y)
-    | _ => vEqW A a b
-  | _ => vEqW A a b
-def vEqW : Val → Val → Val → Val
+    | .vcon y => vEqW A0 a0 b0 A (.vcon x) (.vcon y)
+    | _ => vEqW A0 a0 b0 A a b
+  | _ => vEqW A0 a0 b0 A a b
+def vEqW (A0 a0 b0 : Val) : Val → Val → Val → Val
   | .vpi _ i _ a1 env b1, a, b => .vpi .qz i (ln 0) a1 (.cons b (.cons a (.cons (.vlam env b1) .nil)))
       (.eq (.app (.var 3) (.var 0)) (.app (.var 2) (.var 0)) (.app (.var 1) (.var 0)))
   | .vsigma _ i j a1 env b1, a, b =>
@@ -1948,7 +1979,7 @@ def vEqW : Val → Val → Val → Val
     let fstEq : Val := match lvlIsZero i with
       | .true => .vunit (ln 0)
       | .false => vEq a1 (vfst a) (vfst b);
-    .vsigma .qz (ln 0) (ln 0) fstEq (.cons b (.cons a (.cons (.vlam env b1) (.cons a1 .nil)))) body
+    .vsigma .qz (ln 0) (ln 0) fstEq (envSnoc (envSnoc (.cons b (.cons a (.cons (.vlam env b1) (.cons a1 .nil)))) A) eqReductMark) body
   | .vunit _, _, _ => .vunit (ln 0)
   | .vempty _, _, _ => .vunit (ln 0)
   -- (Q4) by the lifted type; a lifted proposition has one inhabitant
@@ -1960,7 +1991,7 @@ def vEqW : Val → Val → Val → Val
     | .true => .vunit (ln 0)
     | .false => .vempty (ln 0)
   | .vmu l I D i s, .vcon x, .vcon y => match eqPayload l I (muFamily l I D) i (whnf D) x y with
-    | .some r => r
+    | .some r => markDataEq r A0 a0 b0
     | .none => .vne (.heq (.vmu l I D i s) (.vcon x) (.vcon y)) .snil
   | .vsort l, a, b => match lvlEquiv l (.lnum 0) with
     -- propositions: equal when equivalent
