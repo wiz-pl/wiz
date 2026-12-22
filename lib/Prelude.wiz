@@ -2222,17 +2222,18 @@ def Syntax.decPowersGo (n p : Nat) : Nat → List Nat → List Nat
 `Syntax.decimal`: a decimal numeral as text, for macros (`Nat.toString` is an extern:
 it only runs compiled). -/
 def Syntax.decPowers (n p : Nat) (acc : List Nat) : List Nat :=
-  Syntax.decPowersGo n p (Nat.succ n) acc
+  Syntax.decPowersGo n p (Nat.succ (Nat.log2 n)) acc
 /-- `Syntax.decDigit` with fuel: at most `fuel` subtractions, so the recursion is
-structural on the fuel rather than a `partial` loop. Each step subtracts a positive
-power, so `n` bounds the loop and `Syntax.decDigit` passes `Nat.succ n`. -/
+structural on the fuel rather than a `partial` loop. The quotient `n / p` of the remaining
+digits is at most 9 at each power, so a constant fuel of 10 suffices (and keeps the
+kernel evaluator's eager induction hypotheses small). -/
 def Syntax.decDigitGo (n p d : Nat) : Nat → Nat
   | .zero => d
   | .succ fuel => match Nat.lt n p with
     | .true => d
     | .false => Syntax.decDigitGo (n - p) p (d + 1) fuel
 /-- The decimal digit of `n` at the power `p` (counting from `d`). -/
-def Syntax.decDigit (n p d : Nat) : Nat := Syntax.decDigitGo n p d (Nat.succ n)
+def Syntax.decDigit (n p d : Nat) : Nat := Syntax.decDigitGo n p d 10
 /-- The digits of `n` at the powers `ps`, as characters. -/
 def Syntax.decDigits : List Nat → Nat → List Char
   | .nil, _ => .nil

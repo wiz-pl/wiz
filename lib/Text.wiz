@@ -317,11 +317,10 @@ def Text.String.elem (s : String) (l : List String) : Bool := Text.List.any (Tex
 
 -- ## Numbers
 
-/-- The decimal digits of `n` in front of `tail` (`Nat.div`/`Nat.mod` run natively on
-numerals). A helper for `Text.Nat.repr`. -/
-partial def Text.Nat.reprGo (n : Nat) (tail : List Char) : List Char := match Nat.lt n 10 with
-  | .true => .cons (Char.mk (48 + n)) tail
-  | .false => Text.Nat.reprGo (Nat.div n 10) (.cons (Char.mk (48 + Nat.mod n 10)) tail)
+/-- The decimal digits of `n` in front of `tail` (structural via `Syntax.decimal`, so the
+kernel evaluator can reduce it: a `partial` loop is opaque to `#eval`). -/
+def Text.Nat.reprGo (n : Nat) (tail : List Char) : List Char :=
+  List.append (Text.String.chars (Syntax.decimal n)) tail
 /-- `n` in decimal: `Text.Nat.repr 42` is `"42"` (pure; `Nat.toString` is the same as a foreign
 function). -/
 def Text.Nat.repr (n : Nat) : String := .mk (Text.Nat.reprGo n .nil)

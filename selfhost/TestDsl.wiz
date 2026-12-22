@@ -212,6 +212,15 @@ def tClassifyLine (text : String) : Sevd :=
       | .true => Sevd.mk "error" text
       | .false => Sevd.mk "info" text
 
+-- The host's `Test` reports unknown identifiers with the name in single quotes
+-- (`unknown identifier 'missing'`), while the frontend's own lines carry it bare.
+def tHostErrBody (body : String) : String :=
+  match tStripPrefix "unknown identifier " body with
+  | .some rest => match tStarts "'" rest with
+    | .true => body
+    | .false => String.append "unknown identifier '" (String.append rest "'")
+  | .none => body
+
 def tMsgOfLine (added : Bool) (input : Std.Array Nat) (stop : Nat) (line : String) : Option TMsg :=
   match tParseTagged line with
   | .mk off text => match tClassifyLine text with
@@ -227,7 +236,9 @@ def tMsgOfLine (added : Bool) (input : Std.Array Nat) (stop : Nat) (line : Strin
               (String.append (String.append (IO.Nat.toString ln) ":")
                 (String.append (IO.Nat.toString col)
                   (String.append ": info: " full))))
-      | .false => match tLineColAt input off with
+      | .false =>
+        let body := tHostErrBody body;
+        match tLineColAt input off with
         | .mk ln col =>
           .some (TMsg.mk sev body ""
             (String.append (String.append (IO.Nat.toString ln) ":")

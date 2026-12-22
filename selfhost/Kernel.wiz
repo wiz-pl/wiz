@@ -221,6 +221,24 @@ partial def knBit (f : Nat → Nat → Nat) : List Nat → List Nat → List Nat
 def knLand (a b : KNat) : KNat := .mk (knTrim (knBit Nat.landRaw (knLimbs a) (knLimbs b)))
 def knLor (a b : KNat) : KNat := .mk (knTrim (knBit Nat.lorRaw (knLimbs a) (knLimbs b)))
 def knXor (a b : KNat) : KNat := .mk (knTrim (knBit Nat.xorRaw (knLimbs a) (knLimbs b)))
+-- `floor(log2 x)` for a machine number `x`: the number of halvings to reach 0 or 1.
+partial def knLog2Nat (n : Nat) : Nat := match Nat.lt n 2 with
+  | .true => 0
+  | .false => Nat.succ (knLog2Nat (Nat.div n 2))
+-- the exponent of the highest set bit (0 for zero): limb count of the top limb plus its bits
+def knLog2 (a : KNat) : KNat := match knRev (knLimbs a) .nil with
+  | .nil => knZero
+  | .cons top rest => knOfNat (Nat.add (Nat.mul (knLen rest) 24) (knLog2Nat top))
+-- `a * 2 ^ b` and `a / 2 ^ b`, native, as `Nat.shiftLeft`/`Nat.shiftRight`: the right shift
+-- must not build `2 ^ b` when `b` is past the bit length of `a` (`b > log2 a` gives 0)
+def knShiftLeft (a b : KNat) : KNat := match knIsZero a with
+  | .true => knZero
+  | .false => knMul a (knPow (knOfNat 2) b)
+def knShiftRight (a b : KNat) : KNat := match knIsZero a with
+  | .true => knZero
+  | .false => match knLt (knLog2 a) b with
+    | .true => knZero
+    | .false => knDiv a (knPow (knOfNat 2) b)
 -- a small `KNat` as a machine number (the caller knows it is small)
 def knToNatL : List Nat → Nat
   | .nil => 0
@@ -257,6 +275,9 @@ inductive NatOp where
   | nland
   | nlor
   | nxor
+  | nshiftLeft
+  | nshiftRight
+  | nlog2
 def natOpCode : NatOp → Nat
   | .nsucc => 0
   | .npred => 1
@@ -271,10 +292,14 @@ def natOpCode : NatOp → Nat
   | .nland => 10
   | .nlor => 11
   | .nxor => 12
+  | .nshiftLeft => 13
+  | .nshiftRight => 14
+  | .nlog2 => 15
 def natOpEq (a b : NatOp) : Bool := Nat.beq (natOpCode a) (natOpCode b)
 def natOpArity : NatOp → Nat
   | .nsucc => 1
   | .npred => 1
+  | .nlog2 => 1
   | _ => 2
 def natOpKey : NatOp → String
   | .nsucc => "nat.succ"
@@ -290,6 +315,9 @@ def natOpKey : NatOp → String
   | .nland => "nat.land"
   | .nlor => "nat.lor"
   | .nxor => "nat.xor"
+  | .nshiftLeft => "nat.shiftLeft"
+  | .nshiftRight => "nat.shiftRight"
+  | .nlog2 => "nat.log2"
 
 mutual
 inductive Tm where
@@ -1660,6 +1688,7 @@ def vNatOp1 (force : Bool) (op : NatOp) (nb : NatB) (d : Tm) (a : Val) : Val :=
   | .some n => match op with
     | .nsucc => .vnat (knSucc n) nb
     | .npred => .vnat (knPred n) nb
+    | .nlog2 => .vnat (knLog2 n) nb
     | _ => natDefApp d a
   | .none => match op with
     -- (`succ` is a constructor: its definition applied, not glued)
@@ -1743,6 +1772,8 @@ def natNative (op : NatOp) (nb : NatB) (d : Tm) (x y : KNat) : Val := match op w
   | .nland => .vnat (knLand x y) nb
   | .nlor => .vnat (knLor x y) nb
   | .nxor => .vnat (knXor x y) nb
+  | .nshiftLeft => .vnat (knShiftLeft x y) nb
+  | .nshiftRight => .vnat (knShiftRight x y) nb
   | _ => vapp (natDefApp d (.vnat x nb)) (.vnat y nb)
 def natUnfold (op : NatOp) (nb : NatB) (d : Tm) (a b : Val) : Val := match natStuckSub op nb a b with
   | .true => (match d with
@@ -5428,7 +5459,13 @@ def natOpOfKey (k : String) : Option NatOp := match kStrEq k "nat.succ" with
                         | .true => .some .nlor
                         | .false => match kStrEq k "nat.xor" with
                           | .true => .some .nxor
-                          | .false => .none
+                          | .false => match kStrEq k "nat.shiftLeft" with
+                            | .true => .some .nshiftLeft
+                            | .false => match kStrEq k "nat.shiftRight" with
+                              | .true => .some .nshiftRight
+                              | .false => match kStrEq k "nat.log2" with
+                                | .true => .some .nlog2
+                                | .false => .none
 def natLitTm (nb : NatB) (n : Nat) : Tm := .nlit (knOfNat n) nb
 def natLitDigits (nb : NatB) (digits : String) : Tm := .nlit (knOfDigits digits) nb
 def natRegistered (nb : NatB) (key : String) (c : Tm) : Tm := match natOpOfKey key with
