@@ -309,12 +309,13 @@ the names `builtinApp?`/`inferData?` read as built-ins. (`List Name`, not string
 scripts' list resolver reads every `List String` in this file.) -/
 def hostBuiltinNames : List Name := Wiz.Elab.builtinNames
 
-/-- The built-in names the self-hosted frontend does **not** implement: the kernel's forms
-are there, but `inferData?`/`checkData?` are not, so a source that writes one gets
+/-- The built-in names the self-hosted frontend does **not** implement: the kernel's
+`inferData?`/`checkData?` forms are there, but the frontend's data primitives and the
+surface `ULift`/`up`/`down` forms are not, so a source that writes one gets
 "unknown identifier" instead of a half-checked term (a stated gap, `docs/stages/21-bootstrap.md`
 21as). A capability declaration, not a copy of the host's table. -/
 def descBuiltinNotImplemented : List String :=
-  ["Desc.elim", "Desc.interp", "Desc.All", "con", "ind", "scofix"]
+  ["Desc.elim", "Desc.interp", "Desc.All", "con", "ind", "scofix", "ULift", "up", "down"]
 
 /-- `selfhost/DescNames.wiz`: the derived list as a checked-in module. Generated rather
 than copied, so a built-in added to the host's table cannot silently disappear from the

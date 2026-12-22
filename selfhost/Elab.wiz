@@ -1307,9 +1307,10 @@ def inferTransp (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT
 -- have their index type in their type, which inferring a bare `Desc.arg` cannot recover).
 -- The guardedness walk is the kernel's (`Kernel.wiz` `descGuarded` in the `μ` rule), so
 -- `μ X. X` is rejected on both sides. `Desc.elim`, `Desc.interp`, `Desc.All`, `con`,
--- `ind` and `scofix` are in the Lean table but not implemented here: they are left out
--- of this list (a source that writes one gets "unknown identifier", not a half-checked
--- term; the gap is stated in `docs/stages/21-bootstrap.md` 21as).
+-- `ind`, `scofix` and the surface `ULift`/`up`/`down` forms are in the Lean table but
+-- not implemented here: they are left out of this list (a source that writes one gets
+-- "unknown identifier", not a half-checked term; the gap is stated in
+-- `docs/stages/21-bootstrap.md` 21as).
 -- (the list is `selfhost/DescNames.wiz`, generated from the host's `builtinNames`: a name
 -- added to the host's table cannot silently disappear here; the unimplemented ones are a
 -- stated exclusion in `Wiz/Selfhost.lean`)
