@@ -4029,6 +4029,9 @@ def selfHostGroup : Group where
           "def tr (a b c : Nat) (h₁ : a = b) (h₂ : b = c) : a = c := by\n" ++
           "  calc a = b := h₁\n" ++
           "       _ = c := h₂\n" ++
+          "def tc (a b c : Nat) (h₁ : a = b) (h₂ : b = c) : a = c :=\n" ++
+          "  calc a = b := h₁\n" ++
+          "       _ = c := h₂\n" ++
           "def hv (a b : Nat) (h : a = b) : a = b := by\n" ++
           "  have h₂ : a = b := h\n" ++
           "  exact h₂\n" ++
@@ -4039,7 +4042,7 @@ def selfHostGroup : Group where
           "def ob (p : Nat × Nat) : Nat := by\n" ++
           "  obtain ⟨x, y⟩ := p\n" ++
           "  exact x\n" ++
-          "#check ap\n#check tr\n#check ob\n"
+          "#check ap\n#check tr\n#check tc\n#check ob\n"
         let some out ← selfhostOutput src | return
         let errs := (out.splitOn "\n").filter (fun l => l.startsWith "error" || l.startsWith "parse error")
         unless errs.isEmpty do throw (IO.userError s!"the self-hosted frontend rejects the core tactics:\n{out}")

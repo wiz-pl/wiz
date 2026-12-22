@@ -1558,7 +1558,10 @@ def checkTKinds : Std.StrMap CheckEntry :=
     ("term.letUnit", fun gs es cx s ty _ => .some (letUnitT gs es cx s (.some ty))),
     ("term.letPair", fun gs es cx s ty _ => .some (letPairT gs es cx s ty)),
     ("term.letTuple", fun gs es cx s ty _ => .some (letPairT gs es cx (letTupleToPairs s) ty)),
-    ("term.letPat", fun gs es cx s ty _ => .some (letPatT gs es cx s (.some ty)))
+    ("term.letPat", fun gs es cx s ty _ => .some (letPatT gs es cx s (.some ty))),
+    ("term.calc", fun gs es cx s ty _ => .some (match calcRun gs es cx s with
+      | .err m => .err m
+      | .ok pf ty' es1 => checkUnified gs es1 cx ty ty' pf))
   ]
 def inferT1 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp0 : Option SpT) : TE :=
   kindEntryInfer inferT1Kinds1 (kindOf s) gs es cx s sp0 (inferT1_0 gs es cx s sp0)
@@ -1803,7 +1806,10 @@ def inferT2Kinds : Std.StrMap InferEntry :=
     -- `dotCtor` arm); saying so is better than "unsupported syntax" (the host does this
     -- for `.c` with no expected type too)
     ("term.dotIdent", fun _ _ _ s _ => .some (.err (dotCtorErr s))),
-    ("term.namedArg", fun _ _ _ _ _ => .some (.err "a named argument `(x := e)` is only allowed as an argument of an application"))
+    ("term.namedArg", fun _ _ _ _ _ => .some (.err "a named argument `(x := e)` is only allowed as an argument of an application")),
+    ("term.calc", fun gs es cx s _ => .some (match calcRun gs es cx s with
+      | .err m => .err m
+      | .ok pf ty es1 => .ok pf ty es1))
   ]
 
 -- `(a, b, c)` without an expected type: `A × (B × C)`
