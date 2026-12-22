@@ -1909,7 +1909,32 @@ def unifyFamOther (es : ES) (cx : Cx) (a b : Val) : Option ES := match headUnfol
 def unifyOtherFam (es : ES) (cx : Cx) (a b : Val) : Option ES := match headUnfold a with
   | .some u => unify es cx u b
   | .none => unifyConv es cx a b
+def unifyNatArgs (es : ES) (cx : Cx) : Env → Env → Option ES
+  | .nil, .nil => .some es
+  | .cons a r, .cons b r' => match unify es cx a b with
+    | .some es1 => unifyNatArgs es1 cx r r'
+    | .none => .none
+  | _, _ => .none
 def unifyW (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
+  -- (registered Nat operations: the host keeps them glued (`.unfold`) while unifying,
+  -- comparing the arguments, so a metavariable in an argument (`Nat.pred ?a =?= Nat.pred x`)
+  -- is solved before `whnf` computes the definition into a `case` on a stuck scrutinee)
+  | .vnatglue op nb d args _ => match b with
+    | .vnatglue op' nb' d' args' _ =>
+      match Bool.and (natOpEq op op') (Bool.and (natBEq nb nb') (tmEq d d')) with
+      | .true => match unifyNatArgs es cx args args' with
+        | .some es1 => .some es1
+        | .none => unifyS es cx (whnf a) (whnf b)
+      | .false => unifyS es cx (whnf a) (whnf b)
+    | _ => unifyS es cx (whnf a) (whnf b)
+  | .vnatfn op nb d args => match b with
+    | .vnatfn op' nb' d' args' =>
+      match Bool.and (natOpEq op op') (Bool.and (natBEq nb nb') (tmEq d d')) with
+      | .true => match unifyNatArgs es cx args args' with
+        | .some es1 => .some es1
+        | .none => unifyS es cx (whnf a) (whnf b)
+      | .false => unifyS es cx (whnf a) (whnf b)
+    | _ => unifyS es cx (whnf a) (whnf b)
   | .vglued h sp va => match b with
     | .vglued h' sp' vb => match unifyHeads es cx h h' with
       | .some es0 => match unifySpine es0 cx h sp sp' with
