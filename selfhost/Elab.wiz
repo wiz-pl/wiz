@@ -2740,15 +2740,7 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
           -- (and refine each branch to the constructor's index, cast along the payload's
           -- index equation). Not when the goal mentions the scrutinee: those keep the
           -- equation mode below.
-          let idxVarLvl : Option Nat := match idx with
-            | .var j => match Nat.lt j L with
-              | .true => match Nat.beq (L - 1 - j) L with
-                | .true => .none
-                | .false => let lv0 := L - 1 - j; match colHasLvl cols lv0 with
-                  | .true => .none
-                  | .false => .some lv0
-              | .false => .none
-            | _ => .none;
+          let idxVarLvl : Option Nat := idxVarLvlOf idx L cols;
           let scrutInGoal := tmContains (.var (d - 1 - L)) (quote d expected);
           let modeA : Bool := match idxVarLvl with
             | .some _ => Bool.and (Nat.beq nidxE 1) (Bool.not scrutInGoal)

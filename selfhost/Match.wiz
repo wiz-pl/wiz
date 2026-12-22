@@ -740,6 +740,18 @@ partial def mapBaseIdx (f : Nat → Nat) (depth : Nat) (t : Tm) : Tm := match t 
 def colHasLvl : List Col → Nat → Bool
   | .nil, _ => .false
   | .cons (.mk l _ _ _) rest, x => Bool.or (Nat.beq l x) (colHasLvl rest x)
+-- (mode A) the level of a local-variable index, unless it is a matched column. A
+-- top-level helper: matching the let-bound `idx` directly inside the elaborator's
+-- mutual block made the host elaborator explode.
+def idxVarLvlOf (idx : Tm) (L : Nat) (cols : List Col) : Option Nat := match idx with
+  | .var j => match Nat.lt j L with
+    | .true => match Nat.beq (L - 1 - j) L with
+      | .true => .none
+      | .false => let lv0 := L - 1 - j; match colHasLvl cols lv0 with
+        | .true => .none
+        | .false => .some lv0
+    | .false => .none
+  | _ => .none
 -- the equality test for a column's type (at depth `d`)
 partial def beqHead (gs : Globals) (d : Nat) (ty : Tm) : Option String := match headOf ty .tnil with
   | .mk T _ args => match beqNameS gs T with
