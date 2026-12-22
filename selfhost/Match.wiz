@@ -1150,13 +1150,29 @@ partial def applyCand (gs : Globals) (es : ES) (cx : Cx) (t : Tm) (ty : Val) (m 
       | .some l => match conv (Cx.c cx) (.vsort l) ty goal with
         | .true => .ok es t
         | .false => .no
+-- a local hypothesis can be an instance only when its type already has the goal's class
+-- head (the host's `candidates` checks `classOf?` first): a hypothesis whose type is still
+-- an unsolved metavariable (`x : ?A` under a lambda checked against an unknown function
+-- type) must not turn `?A` into the class type (`HAdd Nat Nat Nat`) to pretend to be a
+-- dictionary for a closed goal
+def classHeadOf (es : ES) (v : Val) : Option String := match goalOf es v with
+  | .mk C _ => .some C
+  | .other => .none
 -- the local hypotheses, innermost first
 partial def tryLocals (gs : Globals) (es : ES) (cx : Cx) (goal : Val) (i : Nat) : InstCand :=
   match Nat.lt i (Cx.lvl cx) with
   | .false => .no
-  | .true => match unify es cx (lookup (TCtx.types (Cx.c cx)) i) goal with
-    | .some es' => .ok es' (.var i)
-    | .none => tryLocals gs es cx goal (i + 1)
+  | .true => match classHeadOf es goal with
+    | .none => .no
+    | .some C =>
+      let ty := lookup (TCtx.types (Cx.c cx)) i;
+      match classHeadOf es ty with
+      | .some C' => match strEq C C' with
+        | .false => tryLocals gs es cx goal (i + 1)
+        | .true => match unify es cx ty goal with
+          | .some es' => .ok es' (.var i)
+          | .none => tryLocals gs es cx goal (i + 1)
+      | .none => tryLocals gs es cx goal (i + 1)
 def prioOf : InstInfo → Nat
   | .mk _ _ p _ _ => p
 def nameOf : InstInfo → String
