@@ -2210,9 +2210,8 @@ syntax (name := sectionHole) "·" : term
 -- (end of the notation section)
 
 /-- `Syntax.decPowers` with fuel: at most `fuel` powers, so the recursion is
-structural on the fuel rather than a `partial` loop. `n` bounds the loop (each
-step multiplies a power of ten that is already at most `n`), so `Syntax.decPowers`
-passes `Nat.succ n`. -/
+structural on the fuel rather than a `partial` loop. A `d`-digit number is at least
+`10^(d-1)`, so `d ≤ log2 n + 1`; `Syntax.decPowers` passes `Nat.succ (Nat.log2 n)`. -/
 def Syntax.decPowersGo (n p : Nat) : Nat → List Nat → List Nat
   | .zero, acc => acc
   | .succ fuel, acc => match Nat.lt n p with
