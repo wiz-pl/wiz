@@ -2024,13 +2024,13 @@ def appExpected (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : 
 -- (#422) a postponed argument's metavariable `mt` and its elaborated term `t`: the
 -- metavariable, still unsolved, takes `t` as it is (`solveTm`); else the two are unified as
 -- values. (Evaluating `t` would run a `match` on a closed scrutinee while compiling.)
-def postSolve (es : ES) (cx : Cx) (mt t : Tm) : Option ES :=
+def postSolve (es : ES) (cx : Cx) (dom : Val) (mt t : Tm) : Option ES :=
   let env := TCtx.env (Cx.c cx);
   match metaApp es (force es (eval env mt)) with
   | .mk i k => match Nat.beq k (Cx.lvl cx) with
     | .true => solveTm es cx i k (appArgs mt .nil) t (fun _ => eval env t)
-    | .false => unify es cx (eval env mt) (eval env t)
-  | .none => unify es cx (eval env mt) (eval env t)
+    | .false => unifyAtFun es cx dom (eval env mt) (eval env t)
+  | .none => unifyAtFun es cx dom (eval env mt) (eval env t)
 -- the postponed arguments, each unified with its metavariable (one whose type is
 -- still unknown waits longer: `drain`)
 def resolvePosts (gs : Globals) (es : ES) (cx : Cx) : List Post → Option ES
@@ -2039,7 +2039,7 @@ def resolvePosts (gs : Globals) (es : ES) (cx : Cx) : List Post → Option ES
     | .some es1 => match isMetaApp es1 dom with
       | .true => .some (ES.pend es1 (.mk a dom mt cx))
       | .false => match checkT gs es1 cx a dom .none with
-        | .ok t _ es2 => postSolve es2 cx mt t
+        | .ok t _ es2 => postSolve es2 cx dom mt t
         | .err _ => .none
     | .none => .none
 -- the arguments still waiting, while some can be done (`drainList` walks the list, the
@@ -2050,7 +2050,7 @@ def drainList (gs : Globals) : ES → Bool → List Pend → DR
   | es, pr, .cons (.mk a dom mt cx) rest => match isMetaApp es dom with
     | .true => drainList gs (ES.pend es (.mk a dom mt cx)) pr rest
     | .false => match checkT gs es cx a dom .none with
-      | .ok t _ es2 => match postSolve es2 cx mt t with
+      | .ok t _ es2 => match postSolve es2 cx dom mt t with
         | .some es3 => drainList gs es3 .true rest
         | .none => .err
       | .err _ => .err

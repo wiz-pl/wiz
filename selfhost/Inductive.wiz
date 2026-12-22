@@ -1893,6 +1893,13 @@ def unifyCont (es : ES) (cx : Cx) (dom : Val) (a b : Val) : Option ES :=
   match unifyLam es cx dom a b with
   | .some es1 => .some es1
   | .none => unify es cx a b
+-- two values of a function type: compare their λ bodies at the domain, else as before
+def unifyAtFun (es : ES) (cx : Cx) (funTy : Val) (a b : Val) : Option ES :=
+  match whnf (force es funTy) with
+  | .vpi _ _ _ dom _ _ => match unifyLam es cx dom a b with
+    | .some es1 => .some es1
+    | .none => unify es cx a b
+  | _ => unify es cx a b
 
 -- the other side of a μ/ν comparison: a stuck constant application unfolds one step
 -- (`headUnfold`), else the kernel's conversion
@@ -2965,8 +2972,13 @@ partial def isDotStx (s : Syntax) : Bool := match strEq (kindOf s) "term.paren" 
     | .true => .true
     | .false => Bool.and (strEq (kindOf s) "term.app") (strEq (kindOf (kid s 0)) "term.dotIdent")
 -- an argument that needs its expected type: `.c …`, and (stage 20a) a `match` or a `fun`
+def anyBinderNoType : List Syntax → Bool
+  | .nil => .false
+  | .cons b rest => match binderType b with
+    | .none => .true
+    | .some _ => anyBinderNoType rest
 def postponable (a : Syntax) : Bool := Bool.or (isDotStx a) (Bool.or (strEq (kindOf (unparen a)) "term.match")
-  (strEq (kindOf (unparen a)) "term.fun"))
+  (Bool.and (strEq (kindOf (unparen a)) "term.fun") (anyBinderNoType (kids (kid (unparen a) 1)))))
 def isMetaApp (es : ES) (ty : Val) : Bool := match metaApp es (force es ty) with
   | .mk _ _ => .true
   | .none => .false
