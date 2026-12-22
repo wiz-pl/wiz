@@ -2211,22 +2211,120 @@ def unifyConv (es : ES) (cx : Cx) (a b : Val) : Option ES := match convTy (Cx.c 
 -- (`1 + 1` through the instance projection in `change`) is convertible without being
 -- unifiable. Nothing is solved by the conversion (the state is as it was); the remaining
 -- arguments still unify normally.
-def unifySpine (es : ES) (cx : Cx) (x : Head) (sp sp' : Spine) : Option ES := match sp with
-  | .snil => match sp' with
-    | .snil => .some es
-    | _ => .none
-  | .sapp r a => match sp' with
-    | .sapp r' a' => match unifySpine es cx x r r' with
-      | .some es1 => match unify es1 cx a a' with
-        | .some es2 => .some es2
-        | .none => match whnf (typeOfNe (Cx.c cx) x r) with
-          | .vpi _ _ _ dom _ _ => match conv (Cx.c cx) dom a a' with
-            | .true => .some es1
-            | .false => .none
-          | _ => .none
+def unifyClosure1 (es : ES) (cx : Cx) (env : Env) (m : Tm) (env' : Env) (m' : Tm) : Option ES :=
+  let x := fresh (Cx.lvl cx);
+  unify es (Cx.bind cx "_" (.vunit (ln 0))) (eval (.cons x env) m) (eval (.cons x env') m')
+def unifyClosure2 (es : ES) (cx : Cx) (env : Env) (b : Tm) (env' : Env) (b' : Tm) : Option ES :=
+  let l := Cx.lvl cx;
+  let cx2 := Cx.bind (Cx.bind cx "_" (.vunit (ln 0))) "_" (.vunit (ln 0));
+  unify es cx2 (eval (.cons (fresh (l + 1)) (.cons (fresh l) env)) b)
+    (eval (.cons (fresh (l + 1)) (.cons (fresh l) env')) b')
+def unifyBranches (es : ES) (cx : Cx) (env env' : Env) : Tms → Tms → Option ES
+  | .tnil, .tnil => .some es
+  | .tcons b rest, .tcons b' rest' => match unify es cx (eval env b) (eval env' b') with
+    | .some es1 => unifyBranches es1 cx env env' rest rest'
+    | .none => .none
+  | _, _ => .none
+def unify4 (es : ES) (cx : Cx) (a b c d a' b' c' d' : Val) : Option ES :=
+  match unify es cx a a' with
+  | .none => .none
+  | .some es1 => match unify es1 cx b b' with
+    | .none => .none
+    | .some es2 => match unify es2 cx c c' with
       | .none => .none
-    | _ => .none
-  | _ => .none
+      | .some es3 => unify es3 cx d d'
+def unify5 (es : ES) (cx : Cx) (a b c d e a' b' c' d' e' : Val) : Option ES :=
+  match unify4 es cx a b c d a' b' c' d' with
+  | .none => .none
+  | .some es1 => unify es1 cx e e'
+def unify6 (es : ES) (cx : Cx) (a b c d e f a' b' c' d' e' f' : Val) : Option ES :=
+  match unify5 es cx a b c d e a' b' c' d' e' with
+  | .none => .none
+  | .some es1 => unify es1 cx f f'
+-- the arguments' spine, pairwise. `x` is the head the spine applies (its Π domains
+-- type the arguments); on a failure to *unify* two arguments the comparison still
+-- succeeds when the kernel's conversion does at that domain — a stuck case or definition
+-- (`1 + 1` through the instance projection in `change`) is convertible without being
+-- unifiable. Nothing is solved by the conversion (the state is as it was); the remaining
+-- arguments still unify normally. Every elimination form must be compared (the host's
+-- `unifySpine`): a stuck recursor/case/description elimination is a `Spine` here, not a
+-- `Head`, and `conv` cannot solve a metavariable inside its motive or arguments.
+def unifySpine (es : ES) (cx : Cx) (x : Head) (sp sp' : Spine) : Option ES := match sp, sp' with
+  | .snil, .snil => .some es
+  | .sapp r a, .sapp r' a' => match unifySpine es cx x r r' with
+    | .some es1 => match unify es1 cx a a' with
+      | .some es2 => .some es2
+      | .none => match whnf (typeOfNe (Cx.c cx) x r) with
+        | .vpi _ _ _ dom _ _ => match conv (Cx.c cx) dom a a' with
+          | .true => .some es1
+          | .false => .none
+        | _ => .none
+    | .none => .none
+  | .sfst r, .sfst r' => unifySpine es cx x r r'
+  | .ssnd r, .ssnd r' => unifySpine es cx x r r'
+  | .secase r env m bs, .secase r' env' m' bs' =>
+    match unifySpine es cx x r r' with
+    | .some es1 => match unifyClosure1 es1 cx env m env' m' with
+      | .some es2 => unifyBranches es2 cx env env' bs bs'
+      | .none => .none
+    | .none => .none
+  | .ssplit r env q m b, .ssplit r' env' q' m' b' =>
+    match qEq q q' with
+    | .false => .none
+    | .true => match unifySpine es cx x r r' with
+      | .some es1 => match unifyClosure1 es1 cx env m env' m' with
+        | .some es2 => unifyClosure2 es2 cx env b env' b'
+        | .none => .none
+      | .none => .none
+  | .sabsurd r m, .sabsurd r' m' =>
+    match unifySpine es cx x r r' with
+    | .some es1 => unify es1 cx m m'
+    | .none => .none
+  | .sdelim r v P a b c d, .sdelim r' v' P' a' b' c' d' =>
+    match unifySpine es cx x r r' with
+    | .some es1 => match unifyLevel es1 v v' with
+      | .some es2 => unify5 es2 cx P a b c d P' a' b' c' d'
+      | .none => .none
+    | .none => .none
+  | .sind r l I D v P m i, .sind r' l' I' D' v' P' m' i' =>
+    match unifySpine es cx x r r' with
+    | .some es1 => match unifyLevel es1 l l' with
+      | .some es2 => match unifyLevel es2 v v' with
+        | .some es3 => unify5 es3 cx I D P m i I' D' P' m' i'
+        | .none => .none
+      | .none => .none
+    | .none => .none
+  | .ssfix r l I D v P f s i, .ssfix r' l' I' D' v' P' f' s' i' =>
+    match unifySpine es cx x r r' with
+    | .some es1 => match unifyLevel es1 l l' with
+      | .some es2 => match unifyLevel es2 v v' with
+        | .some es3 => unify6 es3 cx I D P f s i I' D' P' f' s' i'
+        | .none => .none
+      | .none => .none
+    | .none => .none
+  | .sscase r l q I D v P m s i, .sscase r' l' q' I' D' v' P' m' s' i' =>
+    match qEq q q' with
+    | .false => .none
+    | .true => match unifySpine es cx x r r' with
+      | .some es1 => match unifyLevel es1 l l' with
+        | .some es2 => match unifyLevel es2 v v' with
+          | .some es3 => unify6 es3 cx I D P m s i I' D' P' m' s' i'
+          | .none => .none
+        | .none => .none
+      | .none => .none
+  | .sout r, .sout r' => unifySpine es cx x r r'
+  | .sdown r, .sdown r' => unifySpine es cx x r r'
+  | .ssigq r i j A env B, .ssigq r' i' j' A' env' B' =>
+    match unifySpine es cx x r r' with
+    | .some es1 => match unifyLevel es1 i i' with
+      | .some es2 => match unifyLevel es2 j j' with
+        | .some es3 => match unify es3 cx A A' with
+          | .some es4 => unifyClosure1 es4 cx env B env' B'
+          | .none => .none
+        | .none => .none
+      | .none => .none
+    | .none => .none
+  | _, _ => .none
 def unifyArgs (es : ES) (cx : Cx) : List Val → List Val → Option ES
   | .nil, .nil => .some es
   | .cons x xs, .cons y ys => match unify es cx x y with
