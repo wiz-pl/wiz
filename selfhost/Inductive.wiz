@@ -1037,10 +1037,39 @@ def applyMetaSpine (k : Nat) (sol : Tm) (sp : Spine) : Option Val :=
   match ctxArgsOpt (takeL k ops) with
   | .some as => .some (applySpOps (eval (envOf as .nil) sol) (dropL k ops))
   | .none => .none
+-- solved metavariables only, without unfolding glued definitions (`forceMeta` in the
+-- host): the unifier compares two glued applications of one definition by their spines
+-- before either is unfolded (`Nat.pred ?a =?= Nat.pred a`, `HAdd.hAdd ... ?a =?= ... a`)
+partial def forceMeta (es : ES) (v : Val) : Val := match v with
+  | .vne (.haxiom n _) sp => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk k (.some sol) _ _ => match applyMetaSpine k sol sp with
+        | .some v1 => forceMeta es v1
+        | .none => v
+      | _ => v
+    | .none => v
+  | _ => v
 -- a solved metavariable's application, replaced by its solution. Level metavariables are
 -- solved after the values that mention them were built, so a forced value is rebuilt
 -- with their solutions in every level it carries (the frontend's `instLevel`).
-partial def force (es : ES) (v : Val) : Val := match whnf v with
+mutual
+partial def force (es : ES) (v : Val) : Val := match v with
+  -- (a registered operation's stored arguments may contain solved metavariables:
+  -- `Nat.add c ?a` with `?a := a`; resolve them before computing the definition, or its
+  -- unfolding carries the raw `?a` inside an elimination the unifier compares with
+  -- `Nat.add c a`)
+  | .vnatglue op nb d args _ =>
+    match Nat.beq (natOpArity op) 1 with
+    | .true => match args with
+      | .cons a .nil => force es (vNatOp1 .true op nb d (forceMeta es a))
+      | _ => forceWhnf es v
+    | .false => match args with
+      | .cons b rest => match rest with
+        | .cons a .nil => force es (vNatOp2Now op nb d (forceMeta es a) (forceMeta es b))
+        | _ => forceWhnf es v
+      | .nil => forceWhnf es v
+  | _ => forceWhnf es v
+partial def forceWhnf (es : ES) (v : Val) : Val := match whnf v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
       | .mk k (.some sol) _ _ => match applyMetaSpine k sol sp with
@@ -1057,18 +1086,7 @@ partial def force (es : ES) (v : Val) : Val := match whnf v with
   | .vpi q i j dom env cod => .vpi q (instLvl es i) (instLvl es j) dom env cod
   | .vsigma q i j fst env snd => .vsigma q (instLvl es i) (instLvl es j) fst env snd
   | _ => v
--- solved metavariables only, without unfolding glued definitions (`forceMeta` in the
--- host): the unifier compares two glued applications of one definition by their spines
--- before either is unfolded (`Nat.pred ?a =?= Nat.pred a`, `HAdd.hAdd ... ?a =?= ... a`)
-partial def forceMeta (es : ES) (v : Val) : Val := match v with
-  | .vne (.haxiom n _) sp => match metaId n with
-    | .some i => match ES.get es i with
-      | .mk k (.some sol) _ _ => match applyMetaSpine k sol sp with
-        | .some v1 => forceMeta es v1
-        | .none => v
-      | _ => v
-    | .none => v
-  | _ => v
+end
 -- an unsolved metavariable applied to its context: its number and depth
 inductive MetaApp where
   | mk (i k : Nat)
