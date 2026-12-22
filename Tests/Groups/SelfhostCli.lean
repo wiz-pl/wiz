@@ -271,7 +271,7 @@ def cliGroup : Group where
         cliCheck out "info: twice : (x0 : Nat) → Nat" "runner off body declaration is in scope"
         cliCheck out "info: 42" "#expect off runs its command"
         unless !(cliHas out "test passed:") do throw (IO.userError "runner off printed a test line") },
-    { name := "test DSL: an invalid impl is a test-failure and does not run the body", run = fun _ =>
+    { name := "test DSL: an invalid impl is a test-failure and does not run the body", run := fun _ =>
         withSelfhostCli fun exe => do
         let src := "import Test\n" ++
           "set_option test.runner true\n" ++
