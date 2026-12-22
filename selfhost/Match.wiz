@@ -795,6 +795,59 @@ partial def mapBaseIdx (f : Nat → Nat) (depth : Nat) (t : Tm) : Tm := match t 
     | .true => .var i
     | .false => .var (depth + f (i - depth))
   | t => tmMapChildren (fun inc child => mapBaseIdx f (depth + inc) child) t
+-- map a term at context depth `d` under a split whose current column is at level `L`
+-- and whose `prev` earlier later-column variables are already bound by the motive's
+-- telescope (`levels`: all later columns' old levels, in order). The motive's own
+-- binders are `λ i y` outside the telescope: `y` is at index `prev`, the later columns
+-- at `prev - 1 - j`, and the other context variables shift past the `2 + prev` binders.
+def natIndexOpt (x : Nat) : List Nat → Option Nat
+  | .nil => .none
+  | .cons y ys => match Nat.beq x y with
+    | .true => .some 0
+    | .false => match natIndexOpt x ys with
+      | .some j => .some (Nat.succ j)
+      | .none => .none
+def mapRevertVar (d L prev : Nat) (levels : List Nat) (k : Nat) : Nat :=
+  let lvl := d - 1 - k;
+  match Nat.beq lvl L with
+    | .true => prev
+    | .false => match natIndexOpt lvl levels with
+      | .some j => match Nat.lt j prev with
+        | .true => prev - 1 - j
+        | .false => k + 2 + prev
+      | .none => k + 2 + prev
+def mapRevertTm (d L prev : Nat) (levels : List Nat) (t : Tm) : Tm :=
+  mapBaseIdx (fun k => mapRevertVar d L prev levels k) 0 t
+def colLevels : List Col → List Nat
+  | .nil => .nil
+  | .cons (.mk l _ _ _) rest => .cons l (colLevels rest)
+-- the later columns' types as a telescope, each mapped at its binder position (`i`
+-- earlier reverted columns bound)
+def revTypes (d L : Nat) (levels : List Nat) : Nat → List Col → Tms
+  | _, .nil => .tnil
+  | i, .cons (.mk l ty _ _) rest =>
+    let tyD := shiftTm (d - l) 0 ty;
+    .tcons (mapRevertTm d L i levels tyD) (revTypes d L levels (Nat.succ i) rest)
+-- bind the columns of a reverted telescope from its Π type: fresh variables, fresh
+-- columns (types quoted at their own levels), and the final codomain
+inductive GenC where
+  | mk (cx : Cx) (expected : Val) (cols : List Col)
+def genCols : Cx → Val → List Col → GenC
+  | cx, ty, .nil => .mk cx ty .nil
+  | cx, ty, .cons (.mk _ _ _ q) rest =>
+    match whnf ty with
+      | .vpi _ _ _ dom env cod =>
+        let d := Cx.lvl cx;
+        let tyQ := quote d dom;
+        let cx1 := Cx.bind cx (String.append "x✝" (IO.Nat.toString d)) dom;
+        let codV := eval (.cons (fresh d) env) cod;
+        match genCols cx1 codV rest with
+        | .mk cx2 exp cols2 => .mk cx2 exp (.cons (.mk d tyQ tyQ q) cols2)
+      | _ => .mk cx ty .nil
+-- variables for a list of column levels, at context depth `d`
+def genVarsL (d : Nat) : List Nat → Tms
+  | .nil => .tnil
+  | .cons l rest => .tcons (.var (d - 1 - l)) (genVarsL d rest)
 -- replace the free variable at depth `d` by `v`, without removing the binder
 partial def replaceVarAt (v : Tm) (d : Nat) (t : Tm) : Tm := match t with
   | .var i => match Nat.beq i d with

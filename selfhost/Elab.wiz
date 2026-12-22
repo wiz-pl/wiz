@@ -2766,11 +2766,25 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
           let DtAt := fun (dd t : Nat) => nfAt dd (.app (descFn (DAt dd)) (match tagL with
             | .true => .up (.var t)
             | .false => .var t));
+          let laterCols := dropL (k + 1) cols;
+          -- a closed index (a tag, say): the motive also takes `e :0 i = idx`, so that the
+          -- constructors whose index differs can be ruled out
+          let modeB := Bool.and (Bool.not modeA) (Bool.and (Nat.beq nidxE 1) (match lowerTm L 0 idx with
+            | .some _ => .true
+            | .none => .false));
+          -- nested (non-structural) splits revert the columns after the split one into
+          -- the motive too: their types may depend on the scrutinee (`Nat.beq_eq`'s
+          -- hypothesis `h : Nat.beq 0 n = true`), and a branch re-binds them refined.
+          let laterLvls := colLevels laterCols;
+          let revertCols := Bool.and (Bool.not top)
+            (Bool.and (Bool.not modeA) (Bool.and (Bool.not modeB) (Nat.lt 0 (lenL laterCols))));
           -- the motive's body (at depth `d + 2`): `R`, or at the structural split
           -- `(q : …) → R` over the parameters after the structural one
           let G := match top with
             | .true => n - 1 - p
-            | .false => 0;
+            | .false => match revertCols with
+              | .true => lenL laterCols
+              | .false => 0;
           -- (the host's `motive` is `λ i x. G` with the goal's scrutinee `x` **abstracted**
           -- into the motive's binder (`body.abstract (varTm x)`): the branch's `y` must
           -- replace the split column in the goal, or the equation keeps the telescope
@@ -2812,12 +2826,10 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
                     | .true => 1
                     | .false => j + 2;
                 mapBaseIdx mapE 0 (quote d expected)
-              | .false => shiftTm 1 1 (abstractOcc (.var (d - 1 - Lx)) (quote d expected) 0);
-          -- a closed index (a tag, say): the motive also takes `e :0 i = idx`, so that the
-          -- constructors whose index differs can be ruled out
-          let modeB := Bool.and (Bool.not modeA) (Bool.and (Nat.beq nidxE 1) (match lowerTm L 0 idx with
-            | .some _ => .true
-            | .none => .false));
+              | .false => match revertCols with
+                | .true => piTele (revTypes d Lx laterLvls 0 laterCols)
+                    (mapRevertTm d Lx G laterLvls (quote d expected))
+                | .false => shiftTm 1 1 (abstractOcc (.var (d - 1 - Lx)) (quote d expected) 0);
           let MB0 := MB;
           let MB : Tm := match modeB with
             | .true => piTm .qz (.eq (IAt (d + 2)) (.var 1) (shiftTm (d + 2 - L) 0 idx)) (shiftTm 1 0 MB0)
@@ -2878,7 +2890,10 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
             let withE : Tm := match modeB with
               | .true => .app indT (.eqRefl (IAt d) (shiftTm (d - L) 0 idx))
               | .false => indT;
-            .ok (tApps withE (genVars d G (p + 1))) es'
+            let appArgs : Tms := match revertCols with
+              | .true => genVarsL d laterLvls
+              | .false => genVars d G (p + 1);
+            .ok (tApps withE appArgs) es'
 -- a constructor of another member of a mutual family (its index `res`, the tag of its
 -- member) at a member's closed index `idx`: ruled out whatever the clauses say (two
 -- members may have constructors of the same name, `.s`)
@@ -2936,6 +2951,8 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
           match ihLetsB gs MB0 MB (d + 2) d0 F np L args I idx modeB fcols cx6 0 recsT with
           | .mk wrapIH cx7 => match mc with
             | .mk _ params p n _ _ _ pts ptsI _ _ =>
+              let revertCols := Bool.and (Bool.not top)
+                (Bool.and (Bool.not modeA) (Bool.and (Bool.not modeB) (Nat.lt 0 G)));
               let base := d0 + F + Rc;
               let cols' := List.append (takeL k cols) (List.append fcols (dropL (k + 1) cols));
               -- at the structural split, the method also runs for the hypotheses: a
@@ -2997,24 +3014,28 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                     | t => Gen.mk cx8 t
                   | .false => Gen.mk cx8 (match top with
                     | .true => eval (.cons curValV (.cons (fresh d) oldEnv)) MB
-                    | .false => match goalMentionsScrutinee with
+                    | .false => match revertCols with
                       | .true => mtB
-                      | .false => expected);
+                      | .false => match goalMentionsScrutinee with
+                        | .true => mtB
+                        | .false => expected);
               match afterE with
               | .mk cxE rem =>
-                let gen := match top with
-                  | .true => genBind es cxE rem (dropL (p + 1) params)
-                  | .false => Gen.mk cxE rem;
-                match gen with
-                | .mk cx9 expected' =>
+                let genR : GenC := match top with
+                  | .true => match genBind es cxE rem (dropL (p + 1) params) with
+                    | .mk cx9 expected' => GenC.mk cx9 expected' (regen p n (base + 1 + eB + eB) pts pts cols')
+                  | .false => match revertCols with
+                    | .true => match genCols cxE rem (dropL (k + 1) cols) with
+                      | .mk cx9 expected' newLater =>
+                        GenC.mk cx9 expected' (List.append (takeL k cols) (List.append fcols newLater))
+                    | .false => GenC.mk cxE rem cols';
+                match genR with
+                | .mk cx9 expected' cols'' =>
                   let curCol := match top with
                     | .true => match modeB with
                       | .true => Col.mk (base + 2) curTyB curTyB .qw
                       | .false => Col.mk base curTy curTy .qw
                     | .false => col;
-                  let cols'' := match top with
-                    | .true => regen p n (base + 1 + eB + eB) pts pts cols'
-                    | .false => cols';
                   match compileM gs mc es cx9 expected' cols'' .false ihLvls' (specialize gs T c k F impl curCol cls) with
                   | .err m => .err (match strEq m "missing case" with
                     | .true => String.append "missing case " c
