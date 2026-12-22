@@ -976,14 +976,75 @@ def envOf : List Val → Env → Env
 def applyAll : Val → List Val → Val
   | f, .nil => f
   | f, .cons a rest => applyAll (vapp f a) rest
+-- a metavariable solution can be applied to any eliminations after its context
+-- arguments, not only applications (a solved `?a` can be the scrutinee of a stuck
+-- `scase`): mirror `Spine` as a list of outer eliminations, apply the context arguments
+-- to the solution term, then the rest with `forceSp` (as the host's `elimsChecked`)
+inductive SpOp where
+  | sapp (a : Val)
+  | sfst
+  | ssnd
+  | secase (env : Env) (motive : Tm) (branches : Tms)
+  | ssplit (env : Env) (q : Q) (motive body : Tm)
+  | sabsurd (motive : Val)
+  | sdelim (v : Lvl) (P mret marg mrec mhrec : Val)
+  | sind (l : Lvl) (I D : Val) (v : Lvl) (P m i : Val)
+  | ssfix (l : Lvl) (I D : Val) (v : Lvl) (P f s i : Val)
+  | sscase (l : Lvl) (q : Q) (I D : Val) (v : Lvl) (P m s i : Val)
+  | sout
+  | sdown
+  | ssigq (i j : Lvl) (A : Val) (env : Env) (B : Tm)
+def spineToOps : Spine → List SpOp
+  | .snil => .nil
+  | .sapp sp a => List.append (spineToOps sp) (.cons (SpOp.sapp a) .nil)
+  | .sfst sp => List.append (spineToOps sp) (.cons SpOp.sfst .nil)
+  | .ssnd sp => List.append (spineToOps sp) (.cons SpOp.ssnd .nil)
+  | .secase sp env m bs => List.append (spineToOps sp) (.cons (SpOp.secase env m bs) .nil)
+  | .ssplit sp env q m b => List.append (spineToOps sp) (.cons (SpOp.ssplit env q m b) .nil)
+  | .sabsurd sp m => List.append (spineToOps sp) (.cons (SpOp.sabsurd m) .nil)
+  | .sdelim sp v P a b c d => List.append (spineToOps sp) (.cons (SpOp.sdelim v P a b c d) .nil)
+  | .sind sp l I D v P m i => List.append (spineToOps sp) (.cons (SpOp.sind l I D v P m i) .nil)
+  | .ssfix sp l I D v P f sz i => List.append (spineToOps sp) (.cons (SpOp.ssfix l I D v P f sz i) .nil)
+  | .sscase sp l q I D v P m sz i => List.append (spineToOps sp) (.cons (SpOp.sscase l q I D v P m sz i) .nil)
+  | .sout sp => List.append (spineToOps sp) (.cons SpOp.sout .nil)
+  | .sdown sp => List.append (spineToOps sp) (.cons SpOp.sdown .nil)
+  | .ssigq sp i j A env B => List.append (spineToOps sp) (.cons (SpOp.ssigq i j A env B) .nil)
+def spOpSpine : SpOp → Spine
+  | .sapp a => .sapp .snil a
+  | .sfst => .sfst .snil
+  | .ssnd => .ssnd .snil
+  | .secase env m bs => .secase .snil env m bs
+  | .ssplit env q m b => .ssplit .snil env q m b
+  | .sabsurd m => .sabsurd .snil m
+  | .sdelim v P a b c d => .sdelim .snil v P a b c d
+  | .sind l I D v P m i => .sind .snil l I D v P m i
+  | .ssfix l I D v P f sz i => .ssfix .snil l I D v P f sz i
+  | .sscase l q I D v P m sz i => .sscase .snil l q I D v P m sz i
+  | .sout => .sout .snil
+  | .sdown => .sdown .snil
+  | .ssigq i j A env B => .ssigq .snil i j A env B
+def applySpOps (v : Val) : List SpOp → Val
+  | .nil => v
+  | .cons op rest => applySpOps (forceSp v (spOpSpine op)) rest
+def ctxArgsOpt : List SpOp → Option (List Val)
+  | .nil => .some .nil
+  | .cons (.sapp a) rest => match ctxArgsOpt rest with
+    | .some as => .some (.cons a as)
+    | .none => .none
+  | _ => .none
+def applyMetaSpine (k : Nat) (sol : Tm) (sp : Spine) : Option Val :=
+  let ops := spineToOps sp;
+  match ctxArgsOpt (takeL k ops) with
+  | .some as => .some (applySpOps (eval (envOf as .nil) sol) (dropL k ops))
+  | .none => .none
 -- a solved metavariable's application, replaced by its solution. Level metavariables are
 -- solved after the values that mention them were built, so a forced value is rebuilt
 -- with their solutions in every level it carries (the frontend's `instLevel`).
 partial def force (es : ES) (v : Val) : Val := match whnf v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
-      | .mk k (.some sol) _ _ => match spineArgs sp with
-        | .some as => force es (applyAll (eval (envOf (takeL k as) .nil) sol) (dropL k as))
+      | .mk k (.some sol) _ _ => match applyMetaSpine k sol sp with
+        | .some v1 => force es v1
         | .none => v
       | _ => v
     | .none => v
@@ -995,6 +1056,18 @@ partial def force (es : ES) (v : Val) : Val := match whnf v with
     | .false => .vglued (.hconst n ps ls' val ty) sp (memo (fun _ => eval .nil (substIfAny ps ls' val)))
   | .vpi q i j dom env cod => .vpi q (instLvl es i) (instLvl es j) dom env cod
   | .vsigma q i j fst env snd => .vsigma q (instLvl es i) (instLvl es j) fst env snd
+  | _ => v
+-- solved metavariables only, without unfolding glued definitions (`forceMeta` in the
+-- host): the unifier compares two glued applications of one definition by their spines
+-- before either is unfolded (`Nat.pred ?a =?= Nat.pred a`, `HAdd.hAdd ... ?a =?= ... a`)
+partial def forceMeta (es : ES) (v : Val) : Val := match v with
+  | .vne (.haxiom n _) sp => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk k (.some sol) _ _ => match applyMetaSpine k sol sp with
+        | .some v1 => forceMeta es v1
+        | .none => v
+      | _ => v
+    | .none => v
   | _ => v
 -- an unsolved metavariable applied to its context: its number and depth
 inductive MetaApp where
@@ -1181,8 +1254,8 @@ inductive VK where
 partial def forceSolved (es : ES) (v : Val) : Val := match v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
-      | .mk k (.some sol) _ _ => match spineArgs sp with
-        | .some as => forceSolved es (applyAll (eval (envOf (takeL k as) .nil) sol) (dropL k as))
+      | .mk k (.some sol) _ _ => match applyMetaSpine k sol sp with
+        | .some v1 => forceSolved es v1
         | .none => v
       | _ => v
     | .none => v
@@ -1825,13 +1898,41 @@ def flexFlex (es : ES) (cx : Cx) (i k : Nat) (sp : List Val) (j k2 : Nat) (sp2 :
   | .true => match unifyArgs es cx rest rest2 with
     | .none => .none
     | .some es1 => unify es1 cx (metaVal es1 i (takeL kp sp)) (metaVal es1 j (takeL kp2 sp2))
+-- two glued values of one head (a definition, or a registered Nat operation): compare
+-- their spines pairwise before unfolding either (the host's `unifyGlued` before `force`).
+-- Without this, `force` computes `Nat.pred ?m` into a `case` on the stuck scrutinee `?m`,
+-- which the unifier cannot solve (the meta is behind a `.secase` elimination).
+def unifyGluedPre (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
+  | .vnatglue op nb d args _ => match b with
+    | .vnatglue op' nb' d' args' _ =>
+      match Bool.and (natOpEq op op') (Bool.and (natBEq nb nb') (tmEq d d')) with
+      | .true => unifyNatArgs es cx args args'
+      | .false => .none
+    | _ => .none
+  | .vnatfn op nb d args => match b with
+    | .vnatfn op' nb' d' args' =>
+      match Bool.and (natOpEq op op') (Bool.and (natBEq nb nb') (tmEq d d')) with
+      | .true => unifyNatArgs es cx args args'
+      | .false => .none
+    | _ => .none
+  | .vglued h sp va => match b with
+    | .vglued h' sp' vb => match unifyHeads es cx h h' with
+      | .some es0 => unifySpine es0 cx h sp sp'
+      | .none => .none
+    | _ => .none
+  | _ => .none
 -- unify two values (types, mostly) at depth `cx`, solving metavariables
 def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
-  let a' := force es a;
-  let b' := force es b;
-  match unifyEqPre es cx a' b' with
-  | .done res => res
-  | .skip => unifyCore es cx a b a' b'
+  let ag := forceMeta es a;
+  let bg := forceMeta es b;
+  match unifyGluedPre es cx ag bg with
+  | .some es1 => .some es1
+  | .none =>
+    let a' := force es ag;
+    let b' := force es bg;
+    match unifyEqPre es cx a' b' with
+    | .done res => res
+    | .skip => unifyCore es cx a b a' b'
 def unifyCore (es : ES) (cx : Cx) (a b a' b' : Val) : Option ES :=
   match flexOf es a' with
   | .flex i k sp => match flexOf es b' with
@@ -1916,25 +2017,6 @@ def unifyNatArgs (es : ES) (cx : Cx) : Env → Env → Option ES
     | .none => .none
   | _, _ => .none
 def unifyW (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
-  -- (registered Nat operations: the host keeps them glued (`.unfold`) while unifying,
-  -- comparing the arguments, so a metavariable in an argument (`Nat.pred ?a =?= Nat.pred x`)
-  -- is solved before `whnf` computes the definition into a `case` on a stuck scrutinee)
-  | .vnatglue op nb d args _ => match b with
-    | .vnatglue op' nb' d' args' _ =>
-      match Bool.and (natOpEq op op') (Bool.and (natBEq nb nb') (tmEq d d')) with
-      | .true => match unifyNatArgs es cx args args' with
-        | .some es1 => .some es1
-        | .none => unifyS es cx (whnf a) (whnf b)
-      | .false => unifyS es cx (whnf a) (whnf b)
-    | _ => unifyS es cx (whnf a) (whnf b)
-  | .vnatfn op nb d args => match b with
-    | .vnatfn op' nb' d' args' =>
-      match Bool.and (natOpEq op op') (Bool.and (natBEq nb nb') (tmEq d d')) with
-      | .true => match unifyNatArgs es cx args args' with
-        | .some es1 => .some es1
-        | .none => unifyS es cx (whnf a) (whnf b)
-      | .false => unifyS es cx (whnf a) (whnf b)
-    | _ => unifyS es cx (whnf a) (whnf b)
   | .vglued h sp va => match b with
     | .vglued h' sp' vb => match unifyHeads es cx h h' with
       | .some es0 => match unifySpine es0 cx h sp sp' with
