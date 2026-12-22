@@ -1905,7 +1905,7 @@ def nuFamilyAt (l : Lvl) (I D sz : Val) : Val :=
   .vlam (.cons sz (.cons D (.cons I .nil))) (.nu l (.var 3) (.var 2) (.var 0) (.var 1))
 -- the markers a computed equation carries in its closure (`markDataEq`,
 -- `eqReductMark` in `Eval.lean`), so the unifier and `rfl` can recover the sides
--- it was computed from (`eqDataSides?`)
+-- it was computed from (`eqDataSidesO`)
 def eqReductMark : Val := .vne (.haxiom " eq-reduct" .star) .snil
 def eqDataMark : Val := .vne (.haxiom " eq-reduct-data" .star) .snil
 def envSnoc (e : Env) (v : Val) : Env := match e with
@@ -1927,7 +1927,7 @@ def dataSidesEnv : Env → Option EqSides
     | _ => .none
   | .cons _ rest => dataSidesEnv rest
   | .nil => .none
-def eqDataSides? : Val → Option EqSides
+def eqDataSidesO : Val → Option EqSides
   | .vsigma _ _ _ _ env _ => dataSidesEnv env
   | _ => .none
 -- `a = b` at `A`, by `A` (`vEq` in `Eval.lean`; the closures are the same templates)

@@ -1708,7 +1708,7 @@ inductive EqPre where
 mutual
 -- `isEq` in `Elab/Unify.lean`: a stuck equation against something that is not one may
 -- compute now (`recomputeEq`), or unify its original sides with a data type's computed
--- equation (`eqDataSides?`), solving the holes the computation hid.
+-- equation (`eqDataSidesO`), solving the holes the computation hid.
 def isEqVal (v : Val) : Bool := match v with
   | .vne (.heq _ _ _) _ => .true
   | _ => .false
@@ -1728,7 +1728,7 @@ def recomputeEq (es : ES) (v : Val) : Option Val := match v with
   | _ => .none
 def tryEqSides (es : ES) (cx : Cx) (eq : Val) (v : Val) : Option ES :=
   match eq with
-  | .vne (.heq A a b) .snil => match eqDataSides? v with
+  | .vne (.heq A a b) .snil => match eqDataSidesO v with
     | .some (.mk A' a' b') => match unify es cx A A' with
       | .some es1 => match unify es1 cx a a' with
         | .some es2 => unify es2 cx b b'
