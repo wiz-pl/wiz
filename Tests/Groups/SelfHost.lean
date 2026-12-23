@@ -5057,6 +5057,16 @@ def selfHostGroup : Group where
         | some out =>
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Ring/IntRing/IntOrder/Rat/RingTactic: {es}") },
+
+    -- `lib/Omega.wiz` exercises match-branch expected types under `do`/`Monad.bind`
+    -- (`TacticM.*` in the certificate checker and tactic).
+    { name := "the selfhost checks lib/Omega.wiz", run := fun _ => do
+        let src := "import Omega\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error" || (l.contains "errors:"))
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Omega: {es}") },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
