@@ -5086,6 +5086,18 @@ def selfHostGroup : Group where
         | some out =>
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejected recursive nested pattern: {es}") },
+
+    -- `lib/Word.wiz`: the fixed-width words cover scope-checked field types with Nat
+    -- numerals and Bool equations, plus the dependent nested-pattern range lemmas.
+    { name := "the selfhost checks lib/Word.wiz", run := fun _ => do
+        let src := "import Word\n" ++
+          "def w : Word.U8 := Word.U8.ofNat 250\n" ++
+          "def n : Nat := Word.UIntN.toNat w\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Word: {es}") },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
